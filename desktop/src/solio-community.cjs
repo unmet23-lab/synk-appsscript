@@ -8,26 +8,34 @@
 //   개인정보와 내 컴퓨터 사용자 이름은 ●●●로 가린 글만 보낸다(화면이 무엇을 건네든).
 // - 토큰과 서버의 원본 오류는 화면에 돌려주지도 기록하지도 않는다.
 const { scanPost, scanText } = require('./solio-community-scanner.cjs');
+const { scanAndNormalizeDiagnostic, normalizeBountyCredits, sharedConsentStore, verifyConsentOwner } = require('./solio-community-diagnose.cjs');
 
 const COMMUNITY_API_BASE = 'https://qiwxeddwwnzkwalpsuty.supabase.co/functions/v1';
 const COMMUNITY_WEB_URL = 'https://synk.im/solio/community/';
 const ENDPOINTS = Object.freeze({
   read: 'community-read', post: 'community-post', editPost: 'community-edit-post', comment: 'community-comment', accept: 'community-accept',
   react: 'community-react', appeal: 'community-appeal', report: 'community-report', myPosts: 'community-my-posts', remove: 'community-delete',
+  credits: 'community-credits', diagnostics: 'community-diagnostics',
 });
 const BOARDS = Object.freeze(['cases', 'qna', 'rules']);
-const SORTS = Object.freeze(['latest', 'reactions', 'unanswered']);
+const SORTS = Object.freeze(['latest', 'bounty', 'reactions', 'unanswered']);
 const TARGETS = Object.freeze(['post', 'comment']);
 // 서버(SYNK-talk/lib/solio-community-server.js) REPORT_REASONS · META_KEYS와 같다
 const REPORT_REASONS = Object.freeze(['spam', 'pii', 'abuse', 'copyright', 'illegal', 'other']);
 const META_KEYS = Object.freeze(['industry', 'feature', 'department', 'before', 'after', 'ruleSource', 'fileName']);
 const ERROR_CODES = Object.freeze(['SIGN_IN_REQUIRED', 'SANCTIONED', 'RATE_LIMIT', 'SECRET_DETECTED', 'DUPLICATE', 'VALUE', 'NOT_OWNER', 'NOT_EDITABLE', 'NOT_FOUND',
-  'NOT_ELIGIBLE', 'ALREADY_APPEALED', 'ALREADY_REPORTED', 'NOT_DELETABLE', 'NETWORK', 'SERVER', 'UNKNOWN']);
+  'NOT_ELIGIBLE', 'ALREADY_APPEALED', 'ALREADY_REPORTED', 'NOT_DELETABLE', 'NETWORK', 'SERVER', 'UNKNOWN',
+  'INSUFFICIENT_CREDITS', 'BOUNTY_QNA_ONLY', 'BOUNTY_LIMIT', 'SELF_ACCEPT_NOT_ALLOWED', 'SELF_ASSIGN_NOT_ALLOWED',
+  'BOUNTY_ALREADY_AWARDED', 'BOUNTY_EXPIRED', 'HAS_ANSWERS', 'EDIT_LOCKED_AFTER_ANSWERS', 'HAS_UNSETTLED_BOUNTY',
+  'TOO_EARLY_TO_ACCEPT', 'INVALID_WINNER', 'ALREADY_SETTLED', 'ALREADY_PROCESSED', 'WALLET_FROZEN', 'HASH_MISMATCH',
+  'REPLY_NOT_SHAREABLE', 'PURGED', 'CONFLICT']);
 // 서버(SYNK-talk/lib/solio-community-server.js)의 칸 길이와 같다. meta 한 칸은 서버(500)보다 짧게 둔다
-const LIMITS = Object.freeze({ title: 120, body: 20000, comment: 5000, meta: 200, q: 100, note: 500, appeal: 2000, page: 1000, pageSize: 50 });
+const LIMITS = Object.freeze({ title: 120, body: 20000, comment: 5000, meta: 200, q: 100, note: 500, appeal: 2000, followup: 2000, reviewReason: 500, page: 1000, pageSize: 50 });
 const MAX_BYTES = 1048576, MAX_TOKEN = 16384, TIMEOUT_MS = 15000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const HEX64 = /^[0-9a-f]{64}$/;
+const CONTROL_CHECK = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const CONTROL_STRIP = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /* 시험이 주입한 주소는 https이거나 이 PC(127.0.0.1 · localhost)여야 한다. 그 밖은 고정 주소로 돌린다 */
 function resolveApiBase(value) {
@@ -54,20 +62,39 @@ function mapError(status, body) {
   return 'UNKNOWN';
 }
 
-const clean = (v, max) => {
-  // 서버처럼 유니코드 글자(코드포인트) 수로 잰다
-  if (typeof v !== 'string' || v.length > max * 2 || [...v].length > max) return null;
-  return v.replace(/\r\n?/g, '\n').replace(CONTROL, '').trim();
+const MAX_RAW_CHARS = 200_000;
+const clean = (v, max, { strict = false } = {}) => {
+  // GA10 · CA3: 일반 글 · 댓글 · 검색어는 기존처럼 제어문자(ESC/ANSI/세로탭 등)를 제거해 호환성을 유지하고,
+  // 동의 해시 정합이 필요한 진단 포함 경로(strict:true)는 prepareConsent와 동일하게 제어문자를 거절한다
+  if (typeof v !== 'string' || v.length > MAX_RAW_CHARS) return null;
+  const norm = v.replace(/\r\n?/g, '\n');
+  if (strict) {
+    const out = norm.trim().normalize('NFC');
+    if (CONTROL_CHECK.test(out) || [...out].length > max) return null;
+    return out;
+  }
+  const out = norm.replace(CONTROL_STRIP, '').trim().normalize('NFC');
+  if ([...out].length > max) return null;
+  return out;
 };
 // 서버는 글 · 댓글 번호를 UUID로만 받는다
 const idOf = v => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null);
+const hex64Of = v => (typeof v === 'string' && HEX64.test(v) ? v : null);
+function diagInput(raw) {
+  try {
+    const r = scanAndNormalizeDiagnostic(raw);
+    return { value: { ...r.diagnostic, diagnosticSource: r.diagnosticSource }, masked: r.masked };
+  } catch (e) {
+    return { code: e?.code === 'SECRET_DETECTED' ? 'SECRET_DETECTED' : 'VALUE' };
+  }
+}
 const target = input => {
   const t = input && typeof input === 'object' ? input : {};
   const id = idOf(t.targetId);
   return TARGETS.includes(t.targetType) && id ? { targetType: t.targetType, targetId: id } : null;
 };
 // 서버 meta 꼴(SYNK-talk meta()): 글, 글 목록(20개, 한 줄 200자), 참거짓, 숫자(절댓값 10억 미만). 글을 고칠 때 전과 후 같은 목록 칸도 그대로 보낸다
-function metaOf(raw) {
+function metaOf(raw, { strict = false } = {}) {
   if (raw == null) return {};
   if (typeof raw !== 'object' || Array.isArray(raw)) return null;
   const out = {};
@@ -77,12 +104,12 @@ function metaOf(raw) {
     if (typeof v === 'number') { if (!Number.isFinite(v) || Math.abs(v) >= 1e9) return null; out[k] = v; continue; }
     if (Array.isArray(v)) {
       if (v.length > 20 || !v.every(x => typeof x === 'string')) return null;
-      const items = v.map(x => clean(x, LIMITS.meta));
+      const items = v.map(x => clean(x, LIMITS.meta, { strict }));
       if (items.some(x => x === null)) return null;
       out[k] = items;
       continue;
     }
-    const s = clean(v, LIMITS.meta);
+    const s = clean(v, LIMITS.meta, { strict });
     if (s === null) return null;
     if (s) out[k] = s;
   }
@@ -90,9 +117,9 @@ function metaOf(raw) {
   return out;
 }
 /* 글 묶음을 다시 만들고 검사한다. 비밀값이면 SECRET_DETECTED, 빈칸 · 너무 긴 칸이면 VALUE, 아니면 가린 글 */
-function postInput(input) {
+function postInput(input, { strict = false } = {}) {
   const v = input && typeof input === 'object' ? input : {};
-  const title = clean(v.title, LIMITS.title), body = clean(v.body, LIMITS.body), meta = metaOf(v.meta);
+  const title = clean(v.title, LIMITS.title, { strict }), body = clean(v.body, LIMITS.body, { strict }), meta = metaOf(v.meta, { strict });
   if (!title || !body || meta === null) return { code: 'VALUE' };
   const scan = scanPost({ title, body, meta });
   if (scan.blocked) return { code: 'SECRET_DETECTED' };
@@ -116,9 +143,14 @@ async function readLimited(response) {
 }
 
 /* current(): 지금 로그인 {id, generation} 또는 null. openExternal(url): 기본 브라우저로 연다 */
-function createSolioCommunity({ current, getAccessToken, fetcher, apikey = '', apiBase, openExternal, timeoutMs = TIMEOUT_MS, webUrl = COMMUNITY_WEB_URL } = {}) {
+function createSolioCommunity({ current, ownerKey = null, consentStore = sharedConsentStore, getAccessToken, fetcher, apikey = '', apiBase, openExternal, timeoutMs = TIMEOUT_MS, webUrl = COMMUNITY_WEB_URL, onError = null } = {}) {
   const base = resolveApiBase(apiBase);
   const live = () => { try { const c = typeof current === 'function' ? current() : null; return c && typeof c.id === 'string' && c.id ? c : null; } catch { return null; } };
+  const liveOwner = () => {
+    if (typeof ownerKey === 'function') { try { return String(ownerKey() || ''); } catch { return ''; } }
+    const c = live();
+    return c ? `${c.id}:${c.generation}` : '';
+  };
   const same = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.generation;
   const failed = (error, code) => ({ ok: false, code: error?.retryable === true ? 'NETWORK' : code });
   let writing = false;
@@ -180,18 +212,52 @@ function createSolioCommunity({ current, getAccessToken, fetcher, apikey = '', a
       if (page !== null && !(Number.isInteger(page) && page >= 1 && page <= LIMITS.page)) return { ok: false, code: 'VALUE' };
       const pageSize = v.pageSize == null || v.pageSize === '' ? null : v.pageSize;
       if (pageSize !== null && !(Number.isInteger(pageSize) && pageSize >= 1 && pageSize <= LIMITS.pageSize)) return { ok: false, code: 'VALUE' };
-      return request('read', { method: 'GET', need: false, query: { board, sort, q, page, pageSize } });
+      if (v.onlyBounty !== undefined && typeof v.onlyBounty !== 'boolean') return { ok: false, code: 'VALUE' };
+      if (v.hasDiagnostic !== undefined && typeof v.hasDiagnostic !== 'boolean') return { ok: false, code: 'VALUE' };
+      return request('read', { method: 'GET', need: false, query: { board, sort, q, page, pageSize, onlyBounty: v.onlyBounty ? '1' : null, hasDiagnostic: v.hasDiagnostic ? '1' : null } });
     },
     readPost(postId) {
       const id = idOf(postId);
       return id ? request('read', { method: 'GET', need: false, query: { postId: id } }) : { ok: false, code: 'VALUE' };
     },
     createPost(input) {
-      const board = input && typeof input === 'object' ? input.board : null;
+      const v = input && typeof input === 'object' ? input : {};
+      const board = v.board;
       if (!BOARDS.includes(board)) return { ok: false, code: 'VALUE' };
-      const p = postInput(input);
+      const hasDiag = v.diagnostic !== undefined && v.diagnostic !== null;
+      const p = postInput(v, { strict: hasDiag });
       if (p.code) return { ok: false, code: p.code };
-      return write(async () => { const r = await request('post', { payload: { board, ...p.value } }); return r.ok ? { ...r, masked: r.masked === true || p.masked } : r; });
+      const extra = {};
+      let masked = p.masked;
+      if (v.bountyCredits !== undefined && v.bountyCredits !== null && v.bountyCredits !== 0) {
+        let amt;
+        try { amt = normalizeBountyCredits(v.bountyCredits); } catch { return { ok: false, code: 'VALUE' }; }
+        if (board !== 'qna') return { ok: false, code: 'BOUNTY_QNA_ONLY' };
+        extra.bountyCredits = amt;
+      }
+      if (v.diagnostic !== undefined && v.diagnostic !== null) {
+        if (board !== 'qna') return { ok: false, code: 'VALUE' };
+        const d = diagInput(v.diagnostic);
+        if (d.code) return { ok: false, code: d.code };
+        const h = hex64Of(v.consentHash);
+        if (!h) return { ok: false, code: 'VALUE' };
+        extra.diagnostic = d.value;
+        extra.consentHash = h;
+        masked = masked || d.masked;
+      }
+      if (v.requestId !== undefined && v.requestId !== null && v.requestId !== '') {
+        const rid = idOf(v.requestId);
+        if (!rid) return { ok: false, code: 'VALUE' };
+        extra.requestId = rid;
+      } else if (extra.bountyCredits || extra.diagnostic) {
+        // 바운티·진단 포함 글은 재시도 멱등성을 보장하기 위해 호출자가 고정 UUIDv4 requestId를 반드시 전달해야 한다
+        return { ok: false, code: 'VALUE' };
+      }
+      return write(async () => {
+        if (extra.consentHash && !verifyConsentOwner(consentStore, extra.consentHash, live())) return { ok: false, code: 'ACCOUNT_CHANGED' };
+        const r = await request('post', { payload: { board, ...p.value, ...extra } });
+        return r.ok ? { ...r, masked: r.masked === true || masked } : r;
+      });
     },
     editPost(input) {
       const postId = idOf(input?.postId);
@@ -244,15 +310,115 @@ function createSolioCommunity({ current, getAccessToken, fetcher, apikey = '', a
       if (typeof openExternal !== 'function') return { ok: false, code: 'OPEN_FAILED' };
       try { await openExternal(url); return { ok: true }; } catch { return { ok: false, code: 'OPEN_FAILED' }; }
     },
+    // ── 솔리오 크레딧 지갑 · 바운티 취소 · 검토 요청(community-credits) ──
+    wallet() { return request('credits', { method: 'GET', need: true }); },
+    cancelBounty(input) {
+      const postId = idOf(input?.postId);
+      return postId ? write(() => request('credits', { payload: { action: 'cancel_bounty', postId } })) : { ok: false, code: 'VALUE' };
+    },
+    requestBountyReview(input) {
+      const postId = idOf(input?.postId);
+      if (!postId) return { ok: false, code: 'VALUE' };
+      const reason = textInput(input?.reason, LIMITS.reviewReason);
+      if (reason.code) return { ok: false, code: reason.code };
+      if ([...reason.value].length < 2) return { ok: false, code: 'VALUE' };
+      return write(() => request('credits', { payload: { action: 'request_review', postId, reason: reason.value } }));
+    },
+    // ── 비공개 진단 요청(community-diagnostics) ──
+    listDiagnostics() { return request('diagnostics', { method: 'GET', need: true }); },
+    readDiagnostic(diagnosticId) {
+      const id = idOf(diagnosticId);
+      return id ? request('diagnostics', { method: 'GET', need: true, query: { diagnosticId: id } }) : { ok: false, code: 'VALUE' };
+    },
+    createDiagnostic(input) {
+      const v = input && typeof input === 'object' ? input : {};
+      const d = diagInput(v.diagnostic);
+      if (d.code) return { ok: false, code: d.code };
+      const consentHash = hex64Of(v.consentHash);
+      if (!consentHash) return { ok: false, code: 'VALUE' };
+      let bountyCredits = 0;
+      try { bountyCredits = normalizeBountyCredits(v.bountyCredits); } catch { return { ok: false, code: 'VALUE' }; }
+      const payload = { action: 'create', diagnostic: d.value, consentHash, ...(bountyCredits ? { bountyCredits } : {}) };
+      if (v.sourcePostId != null && v.sourcePostId !== '') {
+        const sp = idOf(v.sourcePostId);
+        if (!sp) return { ok: false, code: 'VALUE' };
+        payload.sourcePostId = sp;
+      }
+      const rid = idOf(v.requestId);
+      if (!rid) return { ok: false, code: 'VALUE' };
+      payload.requestId = rid;
+      return write(async () => {
+        if (!verifyConsentOwner(consentStore, consentHash, live())) return { ok: false, code: 'ACCOUNT_CHANGED' };
+        const r = await request('diagnostics', { payload });
+        return r.ok ? { ...r, masked: r.masked === true || d.masked } : r;
+      });
+    },
+    followupDiagnostic(input) {
+      const diagnosticId = idOf(input?.diagnosticId);
+      if (!diagnosticId) return { ok: false, code: 'VALUE' };
+      const msg = textInput(input?.message, LIMITS.followup);
+      if (msg.code) return { ok: false, code: msg.code };
+      return write(() => request('diagnostics', { payload: { action: 'followup', diagnosticId, message: msg.value } }));
+    },
+    resolveDiagnostic(input) {
+      const v = input && typeof input === 'object' ? input : {};
+      const diagnosticId = idOf(v.diagnosticId);
+      if (!diagnosticId) return { ok: false, code: 'VALUE' };
+      const payload = { action: 'resolve', diagnosticId };
+      if (v.replyId != null && v.replyId !== '') {
+        const rid = idOf(v.replyId);
+        if (!rid) return { ok: false, code: 'VALUE' };
+        payload.replyId = rid;
+      }
+      return write(() => request('diagnostics', { payload }));
+    },
+    deleteDiagnostic(input) {
+      const v = input && typeof input === 'object' ? input : {};
+      const diagnosticId = idOf(v.diagnosticId);
+      if (!diagnosticId) return { ok: false, code: 'VALUE' };
+      if (v.deleteWithReview !== undefined && typeof v.deleteWithReview !== 'boolean') return { ok: false, code: 'VALUE' };
+      return write(() => request('diagnostics', { payload: { action: 'delete', diagnosticId, ...(v.deleteWithReview === true ? { deleteWithReview: true } : {}) } }));
+    },
+    publishDiagnosticToQna(input) {
+      const v = input && typeof input === 'object' ? input : {};
+      const diagnosticId = idOf(v.diagnosticId);
+      const consentHash = hex64Of(v.consentHash);
+      if (!diagnosticId || !consentHash) return { ok: false, code: 'VALUE' };
+      const p = postInput({ title: v.title, body: v.body, meta: {} }, { strict: true });
+      if (p.code) return { ok: false, code: p.code };
+      if (v.includeReply !== undefined && typeof v.includeReply !== 'boolean') return { ok: false, code: 'VALUE' };
+      const includeReply = v.includeReply === true;
+      const payload = { action: 'publish_to_qna', diagnosticId, title: p.value.title, body: p.value.body, consentHash, includeReply };
+      if (includeReply) {
+        const rid = idOf(v.replyId);
+        if (!rid) return { ok: false, code: 'VALUE' };
+        payload.replyId = rid;
+      }
+      return write(() => {
+        if (!verifyConsentOwner(consentStore, consentHash, live())) return { ok: false, code: 'ACCOUNT_CHANGED' };
+        return request('diagnostics', { payload });
+      });
+    },
   };
   const ACTIONS = Object.freeze(Object.keys(actions));
   /* IPC 한 길: 정해진 낱말만 받는다 */
   async function call(action, input) {
     if (typeof action !== 'string' || !ACTIONS.includes(action)) return { ok: false, code: 'VALUE' };
-    try { return await actions[action](input); } catch { return { ok: false, code: 'UNKNOWN' }; }
+    const startOwner = liveOwner();
+    try {
+      const r = await actions[action](input);
+      const endOwner = liveOwner();
+      if (startOwner === endOwner && r && r.ok === false && typeof r.code === 'string' && r.code !== 'VALUE' && r.code !== 'BUSY' && r.code !== 'ACCOUNT_CHANGED') {
+        try { onError?.(action, r.code, startOwner); } catch {}
+      }
+      return r;
+    } catch { return { ok: false, code: 'UNKNOWN' }; }
   }
   return { call, ...actions, apiBase: base };
 }
 
-const COMMUNITY_ACTIONS = Object.freeze(['readFeed', 'readPost', 'createPost', 'editPost', 'createComment', 'acceptComment', 'toggleReact', 'report', 'deleteOwn', 'myPosts', 'appeal', 'openWeb']);
+const COMMUNITY_ACTIONS = Object.freeze([
+  'readFeed', 'readPost', 'createPost', 'editPost', 'createComment', 'acceptComment', 'toggleReact', 'report', 'deleteOwn', 'myPosts', 'appeal', 'openWeb',
+  'wallet', 'cancelBounty', 'requestBountyReview', 'listDiagnostics', 'readDiagnostic', 'createDiagnostic', 'followupDiagnostic', 'resolveDiagnostic', 'deleteDiagnostic', 'publishDiagnosticToQna',
+]);
 module.exports = { createSolioCommunity, mapError, resolveApiBase, COMMUNITY_API_BASE, COMMUNITY_WEB_URL, COMMUNITY_ACTIONS, ENDPOINTS, BOARDS, SORTS, REPORT_REASONS, META_KEYS, LIMITS };

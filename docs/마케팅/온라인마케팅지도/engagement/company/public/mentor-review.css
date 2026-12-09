@@ -7,10 +7,36 @@
 html,body{margin:0;background:#000;color:var(--paper);font:400 15px/1.6 var(--sans);word-break:keep-all;overflow-wrap:break-word;color-scheme:dark}
 p{margin:0}
 button{font:inherit;color:inherit;border:0;cursor:pointer}
-button:focus-visible,textarea:focus-visible,input:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:3px}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:3px}
 .mr-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:28px clamp(20px,6vw,80px) 0}
 .mr-brand{font:500 12.5px/1 var(--sans);letter-spacing:.18em;color:var(--soft)}
 .mr-who{font:400 13px/1.4 var(--sans);color:var(--dim)}
+.mr-tabs{display:flex;flex-wrap:wrap;gap:6px;width:min(860px,calc(100% - 40px));margin:20px auto 0;padding-bottom:14px;border-bottom:1px solid var(--hair)}
+.mr-tablist{display:flex;flex-wrap:wrap;gap:6px}
+.mr-tabs[hidden]{display:none}
+.mr-tab{min-height:38px;padding:0 16px;border-radius:999px;background:transparent;color:var(--dim);font:500 14px/1 var(--sans);border:1px solid transparent}
+.mr-tab:hover{color:var(--paper)}
+.mr-tab[aria-selected="true"]{background:var(--paper);color:#0B0B0A;font-weight:600}
+.mr-badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.mr-badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font:500 12px/1.3 var(--sans);border:1px solid var(--hair);color:var(--soft);background:rgba(243,241,236,.04)}
+.mr-badge-strong{border-color:rgba(243,241,236,.36);color:var(--paper)}
+.mr-item-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 280px}
+.mr-item-title{font:500 15px/1.45 var(--sans);color:var(--paper)}
+.mr-item-meta{font:400 13px/1.45 var(--sans);color:var(--dim)}
+.mr-item-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mr-select{min-height:36px;padding:0 12px;border:0;border-radius:10px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);color:var(--paper);font:400 13.5px/1.4 var(--sans)}
+.mr-dl{margin:12px 0 0;display:grid;gap:14px}
+.mr-dl-row{display:grid;gap:4px;padding-top:12px;border-top:1px solid var(--hair)}
+.mr-dl-row:first-child{padding-top:0;border-top:0}
+.mr-dl-k{font:600 12.5px/1.4 var(--sans);color:var(--dim)}
+.mr-dl-v{font:400 14.5px/1.65 var(--sans);color:var(--paper);white-space:pre-wrap}
+.mr-steps-ul{margin:6px 0 0;padding-left:20px;color:var(--paper);font:400 14.5px/1.65 var(--sans)}
+.mr-code{margin:8px 0 0;padding:12px 14px;border-radius:10px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);font:400 13px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-x:auto}
+.mr-check-row{display:flex;align-items:flex-start;gap:10px;margin-top:16px;font:400 13.5px/1.5 var(--sans);color:var(--soft);cursor:pointer}
+.mr-check-row input{margin-top:3px;flex:none}
+.mr-reply-item{padding:14px 0;border-top:1px solid var(--hair)}
+.mr-reply-item:first-child{padding-top:0;border-top:0}
+.mr-divider{margin:28px 0 0;padding-top:22px;border-top:1px solid var(--hair)}
 .mr-main{position:relative;z-index:1;width:min(860px,calc(100% - 40px));margin:0 auto;padding:28px 0 80px}
 .mr-h{margin:0;font:300 clamp(24px,2.4vw,32px)/1.3 var(--sans);letter-spacing:-.02em}
 .mr-sub{margin-top:10px;color:var(--soft)}
@@ -27,6 +53,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:1px soli
 .mr-input{display:block;width:100%;margin-top:8px;padding:10px 12px;border:0;border-radius:12px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);color:var(--paper);font:400 14.5px/1.55 var(--sans)}
 textarea.mr-input{resize:vertical;min-height:72px}
 .mr-grid{display:grid;grid-template-columns:minmax(140px,1fr) 2fr;gap:8px 12px}
+@media (max-width:520px){.mr-top{padding:20px 16px 0}.mr-tabs,.mr-main{width:calc(100% - 32px)}.mr-grid{grid-template-columns:1fr}}
 /* 의뢰 자료: 글로만, 고르기 · 끌기 막음 */
 .mr-packet{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .mr-packet .mr-serif{margin-top:10px;font:400 15px/1.8 var(--serif);white-space:pre-wrap}

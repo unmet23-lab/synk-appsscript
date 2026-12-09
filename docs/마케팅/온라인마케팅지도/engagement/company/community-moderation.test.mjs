@@ -44,7 +44,7 @@ test('every op maps to exactly one allowed endpoint, action and payload; confirm
     assert.equal(parsed.endpoint,endpoint,input.op);assert.equal(parsed.write,write,input.op);assert.deepEqual(parsed.payload,payload,input.op);
     assert.ok(COMMUNITY_ENDPOINTS.includes(parsed.endpoint));
   }
-  assert.deepEqual(Object.keys(COMMUNITY_OPS).sort(),['delete','dismiss_reports','inspect','overdue_summary','queue','resolve_appeal','restore','sanction','takedown_pii']);
+  assert.deepEqual(Object.keys(COMMUNITY_OPS).sort(),['bounty_queue','bounty_resolve','credit_adjust','credit_freeze','credit_overview','delete','dismiss_reports','inspect','member_badge','overdue_summary','queue','resolve_appeal','restore','sanction','takedown_pii']);
   assert.equal(COMMUNITY_OPS.inspect.write,false,'inspect is read-only');
   assert.throws(()=>parseCommunityAdminRequest({op:'inspect',targetType:'post',targetId:postId,confirm:true}),error=>error.code==='COMMUNITY_INVALID_REQUEST','a read takes no confirm');
   assert.throws(()=>parseCommunityAdminRequest({op:'inspect',targetType:'post'}),error=>error.code==='COMMUNITY_INVALID_REQUEST');
@@ -1937,4 +1937,106 @@ test('r4 GA2: the SYNK ID reauth restore treats the same instant in another time
   assert.equal(edited.context.communitySameInstant('2026-12-03T00:00:00Z','2026-12-03T09:00:00.000000000+09:00'),true);
   assert.equal(edited.context.communitySameInstant('not a time','not a time'),true,'identical strings are equal as they are');
   assert.equal(edited.context.communitySameInstant('2026-02-30T00:00:00Z','2026-03-02T00:00:00Z'),false,'an impossible date never matches');
+});
+
+test('커뮤니티 3단계(바운티·크레딧·배지) 운영자 요청 계약과 응답 정제',()=>{
+  const bountyId='eeeeeeee-5555-4eee-8eee-eeeeeeeeeeee';
+  assert.deepEqual(parseCommunityAdminRequest({op:'bounty_queue'}).payload,{action:'bounty_queue'});
+  assert.deepEqual(parseCommunityAdminRequest({op:'credit_overview',targetUserId:authorId.toUpperCase()}).payload,{action:'credit_overview',targetUserId:authorId});
+  assert.deepEqual(parseCommunityAdminRequest({op:'bounty_resolve',bountyId,outcome:'award',winnerCommentId:commentId,reason:'해결 확인',confirm:true}).payload,
+    {action:'bounty_resolve',bountyId,outcome:'award',winnerCommentId:commentId,reason:'해결 확인'});
+  const reqId='ffffffff-6666-4fff-8fff-ffffffffffff';
+  assert.deepEqual(parseCommunityAdminRequest({op:'credit_adjust',targetUserId:authorId,delta:100,bucket:'promo',reason:'이벤트 보너스',requestId:reqId,confirm:true}).payload,
+    {action:'credit_adjust',targetUserId:authorId,delta:100,bucket:'promo',reason:'이벤트 보너스',requestId:reqId});
+  assert.throws(()=>parseCommunityAdminRequest({op:'credit_adjust',targetUserId:authorId,delta:100,bucket:'promo',reason:'키 누락 차단',confirm:true}),{code:'COMMUNITY_INVALID_REQUEST'});
+  assert.deepEqual(parseCommunityAdminRequest({op:'credit_freeze',targetUserId:authorId,frozen:true,reason:'이상 거래 확인',confirm:true}).payload,
+    {action:'credit_freeze',targetUserId:authorId,frozen:true,reason:'이상 거래 확인'});
+  assert.deepEqual(parseCommunityAdminRequest({op:'member_badge',targetUserId:authorId,badge:'mentor',enabled:true,reason:'공개 배지 동의',confirm:true}).payload,
+    {action:'member_badge',targetUserId:authorId,badge:'mentor',enabled:true,reason:'공개 배지 동의'});
+  assert.deepEqual(parseCommunityAdminRequest({op:'delete',targetType:'post',targetId:postId,reason:'스팸 삭제',bountyOutcome:'forfeit',confirm:true}).payload,
+    {action:'delete',targetType:'post',targetId:postId,reason:'스팸 삭제',bountyOutcome:'forfeit'});
+  assert.throws(()=>parseCommunityAdminRequest({op:'credit_adjust',targetUserId:authorId,delta:0,reason:'0 불가',requestId:reqId,confirm:true}),{code:'COMMUNITY_INVALID_REQUEST'});
+  const wallet={available:300,escrowed:0,buckets:{promoAvailable:300,earnedAvailable:0,paidAvailable:0,promoEscrowed:0,earnedEscrowed:0,paidEscrowed:0},lifetimeEarned:300,lifetimeSpent:0,welcomeGrantedAt:'2026-12-09T00:00:00Z',frozen:false,extraDrop:'x'};
+  const adj=readCommunityResponse('credit_adjust',200,{ok:true,wallet});
+  assert.equal(adj.wallet.available,300);
+  assert.equal('extraDrop' in adj.wallet,false);
+  const bq=readCommunityResponse('bounty_queue',200,{ok:true,bounties:[{id:bountyId,postId,postTitle:'제목',postState:'visible',sponsorId:authorId,amount:100,status:'review_requested',winnerCommentId:null,winnerUserId:null,reviewRequestedBy:null,reviewReason:'검토',expiresAt:'2026-12-23T00:00:00Z',createdAt:'2026-12-09T00:00:00Z'}],privateDiagnostics:[{id:bountyId,state:'open',feature:'자동 답장',symptomExcerpt:'요약',bountyAmount:100,bountyStatus:'review_requested',reviewReason:'가'.repeat(450),createdAt:'2026-12-09T00:00:00Z'}]});
+  assert.equal(bq.bounties.length,1);
+  assert.equal(bq.privateDiagnostics[0].symptomExcerpt,'요약');
+  assert.equal(bq.privateDiagnostics[0].reviewReason.length,450);
+
+  // r1·r2 회귀(GA3 · GA6 · GA9 · GA10 · GA12 · CA6 · CA11): requestId 필수, 32비트 상한, 필수 배열 누락 503, 2xx 형식 불일치 UNCERTAIN, inspect 파기·화이트리스트 정제
+  assert.throws(()=>parseCommunityAdminRequest({op:'credit_adjust',targetUserId:authorId,delta:2147483648,reason:'32비트 초과',requestId:reqId,confirm:true}),{code:'COMMUNITY_INVALID_REQUEST'});
+  const inspPurged=readCommunityResponse('inspect',200,{ok:true,target:{targetType:'post',id:postId,boardSlug:'qna',state:'deleted_by_admin',bodyPurged:true,reportCount:0,createdAt:'2026-12-09T00:00:00Z',title:null,body:null,meta:null,diagnostic:{feature:'자동 답장',privateNote:'노출금지'}},reports:[],appeals:[],audit:[]});
+  assert.equal('diagnostic' in inspPurged.target,false);
+  const longSymptom='😀'.repeat(3000);
+  const inspLive=readCommunityResponse('inspect',200,{ok:true,target:{targetType:'post',id:postId,boardSlug:'qna',state:'visible',bodyPurged:false,reportCount:0,createdAt:'2026-12-09T00:00:00Z',title:'제목',body:'본문',meta:{},diagnostic:{feature:'자동 답장',symptom:longSymptom,environment:{appVersion:'1.0',recentErrorCodes:[]},triedSteps:[],suspectedCauses:[],humanAsk:'질문',selfChecks:[],privateNote:'제거되어야함'}},reports:[],appeals:[],audit:[]});
+  assert.equal(inspLive.target.diagnostic.feature,'자동 답장');
+  assert.equal([...inspLive.target.diagnostic.symptom].length,3000);
+  assert.equal('privateNote' in inspLive.target.diagnostic,false);
+  // A5(r3) · Fable P3: 필수 feature/symptom 없는 빈 diagnostic 객체는 503 거부, 작성 상한 최대 경계(80/3000/1000/10×300/5×120)는 통과
+  assert.throws(()=>readCommunityResponse('inspect',200,{ok:true,target:{targetType:'post',id:postId,boardSlug:'qna',state:'visible',bodyPurged:false,reportCount:0,createdAt:'2026-12-09T00:00:00Z',title:'제목',body:'본문',meta:{},diagnostic:{}},reports:[],appeals:[],audit:[]}),{status:503,code:'COMMUNITY_UNAVAILABLE'});
+  const maxDiag={feature:'가'.repeat(80),symptom:'나'.repeat(3000),humanAsk:'다'.repeat(1000),triedSteps:Array.from({length:10},()=>'라'.repeat(300)),suspectedCauses:Array.from({length:10},()=>'마'.repeat(300)),selfChecks:Array.from({length:10},()=>'바'.repeat(300)),environment:{appVersion:'1'.repeat(40),platform:'2'.repeat(40),arch:'3'.repeat(40),aiTool:'4'.repeat(40),recentErrorCodes:Array.from({length:5},()=>'E'.repeat(120))},diagnosticSource:'local_fallback'};
+  const inspMax=readCommunityResponse('inspect',200,{ok:true,target:{targetType:'post',id:postId,boardSlug:'qna',state:'visible',bodyPurged:false,reportCount:0,createdAt:'2026-12-09T00:00:00Z',title:'제목',body:'본문',meta:{},diagnostic:maxDiag},reports:[],appeals:[],audit:[]});
+  assert.equal([...inspMax.target.diagnostic.feature].length,80);
+  assert.equal([...inspMax.target.diagnostic.symptom].length,3000);
+  assert.equal(inspMax.target.diagnostic.triedSteps.length,10);
+  assert.equal(inspMax.target.diagnostic.environment.recentErrorCodes.length,5);
+  assert.throws(()=>readCommunityResponse('bounty_queue',200,{ok:true,bounties:[]}),{status:503,code:'COMMUNITY_UNAVAILABLE'});
+  assert.throws(()=>readCommunityResponse('credit_overview',200,{ok:true,wallet}),{status:503,code:'COMMUNITY_UNAVAILABLE'});
+  assert.throws(()=>readCommunityResponse('credit_adjust',200,{ok:true,wallet:{broken:true}}),{status:502,code:'COMMUNITY_RESULT_UNCERTAIN'});
+  assert.throws(()=>readCommunityResponse('bounty_resolve',200,{ok:true,bounty:{}}),{status:502,code:'COMMUNITY_RESULT_UNCERTAIN'});
+  assert.throws(()=>readCommunityResponse('bounty_resolve',200,{ok:true,bountyId,outcome:'award',settled:false}),{status:502,code:'COMMUNITY_RESULT_UNCERTAIN'});
+  assert.equal(readCommunityResponse('bounty_resolve',200,{ok:true,bountyId,outcome:'forfeit',settled:true}).outcome,'forfeit');
+  assert.equal(readCommunityResponse('delete',200,{ok:true,state:'deleted_by_admin',bountySettled:{bountyId,outcome:'forfeited',amount:100}}).bountySettled.outcome,'forfeited');
+  // r4~r6 GA7·GA8: 공개 동의가 통과시키는 ZWNJ/ZWJ(U+200C~U+200D)는 보존하되, 글자 방향 강제 BiDi(U+202E/U+202C)는 공백으로 치환한다
+  const inspZwj=readCommunityResponse('inspect',200,{ok:true,target:{targetType:'post',id:postId,boardSlug:'qna',state:'visible',bodyPurged:false,reportCount:0,createdAt:'2026-12-09T00:00:00Z',title:'제목',body:'본문',meta:{},diagnostic:{feature:'\u200c\u200d',symptom:'증상\u200d\u202e123\u202c테스트',environment:{appVersion:'1.0',recentErrorCodes:[]},triedSteps:[],suspectedCauses:[],humanAsk:'',selfChecks:[]}},reports:[],appeals:[],audit:[]});
+  assert.equal(inspZwj.target.diagnostic.feature,'\u200c\u200d');
+  assert.equal(inspZwj.target.diagnostic.symptom,'증상\u200d 123 테스트');
+});
+
+test('server startup directTaskCancellations migration handles tabs, preserves malformed rows, and enforces 410 cancellation blocks (r3 GA1/GA2/GA9/CA1)',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'company-cancel-mig-'));
+  const opts={dataDir:dir,port:0,allowTestHost:true,schedule:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})}};
+  let app1=null,app2=null;
+  t.after(async()=>{
+    if(app2)await app2.stop();
+    if(app1)await app1.stop();
+    assert.ok(resolve(dir).startsWith(resolve(tmpdir())+sep));
+    await rm(dir,{recursive:true,force:true});
+  });
+  app1=createCompanyApp(opts);
+  const uid='u-mig-1';
+  const idTab='aaaaaaaa-1111-4111-8111-111111111111';
+  const idBad='bbbbbbbb-2222-4222-8222-222222222222';
+  const idBoth='cccccccc-3333-4333-8333-333333333333';
+  // 기존 완료 마커를 지우고 3종 레거시 행(탭 공백 정상행, 손상 단독행, 정규행 공존 손상행)을 직접 삽입한다
+  app1.store.remove('migrations','directTaskCancellations_canonical_v1');
+  const ins=app1.store.db.prepare("INSERT OR REPLACE INTO documents(kind, id, body) VALUES('directTaskCancellations', ?, ?)");
+  ins.run(`${uid}:\t${idTab}\n`,JSON.stringify({id:`${uid}:\t${idTab}\n`,cancelledAt:'2026-12-09T01:00:00Z'}));
+  ins.run(`${uid}:${idBad.toUpperCase()}`,'{"cancelledAt":"2026-12-09T01:00:00Z"');
+  ins.run(`${uid}:${idBoth}`,JSON.stringify({id:`${uid}:${idBoth}`,cancelledAt:'2026-12-09T02:00:00Z'}));
+  ins.run(`${uid}:${idBoth.toUpperCase()}`,'{"cancelledAt":"2026-12-09T01:00:00Z"');
+  await app1.stop();
+  app1=null;
+
+  app2=createCompanyApp(opts);
+  // GA2: 탭·줄바꿈 포함 소문자 키도 정규화 이관되고 원본이 삭제된다
+  assert.ok(app2.store.get('directTaskCancellations',`${uid}:${idTab}`));
+  assert.equal(app2.store.get('directTaskCancellations',`${uid}:\t${idTab}\n`),null);
+  // GA1 · CA1: 손상 단독행은 원본을 보존하면서도 정규 키에 410 차단 표식을 남긴다
+  const rawBad=app2.store.db.prepare("SELECT body FROM documents WHERE kind='directTaskCancellations' AND id=?").get(`${uid}:${idBad.toUpperCase()}`);
+  assert.equal(rawBad?.body,'{"cancelledAt":"2026-12-09T01:00:00Z"');
+  const markerBad=app2.store.get('directTaskCancellations',`${uid}:${idBad}`);
+  assert.equal(markerBad?.malformed,true);
+  // GA9: 정규 키가 이미 있어도 손상 원본은 절대 삭제하지 않는다
+  const rawBoth=app2.store.db.prepare("SELECT body FROM documents WHERE kind='directTaskCancellations' AND id=?").get(`${uid}:${idBoth.toUpperCase()}`);
+  assert.equal(rawBoth?.body,'{"cancelledAt":"2026-12-09T01:00:00Z"');
+  assert.equal(app2.store.get('directTaskCancellations',`${uid}:${idBoth}`)?.cancelledAt,'2026-12-09T02:00:00Z');
+  // 완료 마커가 기록되어 기동마다 오류 로그가 반복되지 않는다
+  assert.equal(app2.store.get('migrations','directTaskCancellations_canonical_v1')?.malformedPreserved,2);
+  // 실제 취소 차단(410)이 탭 키·손상 키 모두에서 동작한다
+  for(const reqId of [idTab,idBad,idBoth]){
+    assert.throws(()=>app2.messenger.createTaskForCompanyUser(uid,{requestId:reqId}),err=>err?.status===410);
+  }
 });

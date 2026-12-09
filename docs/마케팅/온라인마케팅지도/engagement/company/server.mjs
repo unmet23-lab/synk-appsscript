@@ -409,9 +409,14 @@ export function createCompanyApp(options={}) {
   const rawCreateTask=messenger.createTaskForCompanyUser,rawRemoveTask=messenger.removeTaskForCompanyUser;
   const inCancelTx=fn=>store.db.isTransaction?fn():store.transaction(fn);
   const normReqId=requestId=>{if(typeof requestId!=='string')return null;const norm=requestId.trim().toLowerCase();return norm||null;};
-  // r6 GA4: 기동 시 기존 대소문자 혼용 취소 키를 1회 소문자 정규화 이관해 생성 경로가 전체 스캔 없이 (kind, id) 기본키 O(1) 조회만 수행하도록 한다.
+  // r6 GA4 · r2 GA3/GA5 · r3 GA1/GA2/GA9/CA1: 기동 시 전체 취소 키를 요청 경로와 동일한 normReqId로 1회 정규화 이관한다.
+  // 손상 본문 행은 원본을 삭제하지 않고 그대로 보존하면서 정규 키가 없을 때만 410 차단 표식을 함께 기록해 삭제 취소 차단을 유지한다.
+  const hasCancelRow=store.db.prepare("SELECT 1 FROM documents WHERE kind='directTaskCancellations' AND id=?");
   inCancelTx(()=>{
+    if(store.get('migrations','directTaskCancellations_canonical_v1'))return;
     const rows=store.db.prepare("SELECT id, body FROM documents WHERE kind='directTaskCancellations'").all();
+    let malformedPreserved=0;
+    const migratedAt=new Date().toISOString();
     for(const row of rows){
       const sep=row.id.indexOf(':');
       if(sep<1)continue;
@@ -419,15 +424,24 @@ export function createCompanyApp(options={}) {
       if(!norm)continue;
       const canonical=`${uid}:${norm}`;
       if(canonical===row.id)continue;
-      if(!store.get('directTaskCancellations',canonical)){
-        let parsed=null;
-        try{parsed=JSON.parse(row.body);}catch{parsed=null;}
-        store.put('directTaskCancellations',canonical,{...(parsed&&typeof parsed==='object'?parsed:{}),id:canonical});
+      let parsed=null;
+      try{parsed=JSON.parse(row.body);}catch{parsed=null;}
+      if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)){
+        malformedPreserved++;
+        console.error('[company-server] directTaskCancellations migration preserved malformed row:',row.id);
+        if(!hasCancelRow.get(canonical)){
+          store.put('directTaskCancellations',canonical,{id:canonical,legacyId:row.id,malformed:true,migratedAt});
+        }
+        continue;
+      }
+      if(!hasCancelRow.get(canonical)){
+        store.put('directTaskCancellations',canonical,{...parsed,id:canonical});
       }
       store.remove('directTaskCancellations',row.id);
     }
+    store.put('migrations','directTaskCancellations_canonical_v1',{version:1,migratedAt,malformedPreserved});
   });
-  const isTaskCancelled=(companyUserId,norm)=>Boolean(store.get('directTaskCancellations',`${companyUserId}:${norm}`));
+  const isTaskCancelled=(companyUserId,norm)=>Boolean(hasCancelRow.get(`${companyUserId}:${norm}`));
   messenger.removeTaskForCompanyUser=(companyUserId,input)=>inCancelTx(()=>{
     const res=rawRemoveTask(companyUserId,input);
     const norm=typeof companyUserId==='string'&&companyUserId?normReqId(input?.requestId):null;
@@ -929,7 +943,9 @@ export function createCompanyApp(options={}) {
   // 솔리오 「사람 멘토 피드백」 1단계(12-05): 멘토 정보 · 정산 원장 · 멘토 웹. 운영자는 회사 관리자 세션, 멘토는 SYNK ID 고객 세션, 자료는 get-mentor-packet 관문 한 길(solio-mentor-ops.mjs)
   const solioMentorEnv=options.solioMentorEnv??process.env;
   const solioMentorOps=createSolioMentorOps({store,now:()=>Date.parse(clock()),gateway:createMentorGateway({env:solioMentorEnv,fetchImpl:options.solioMentorFetch??globalThis.fetch}),
-    outboxSecret:()=>solioMentorEnv.SOLIO_MENTOR_OUTBOX_SECRET,staff:req=>session(req),origin,mentorIdentity:req=>customerIdentity.authenticate(req),
+    outboxSecret:()=>solioMentorEnv.SOLIO_MENTOR_OUTBOX_SECRET,staff:req=>session(req),
+    adminSynkId:(_req,auth)=>synkIdentity.status(auth)?.synkUserId||null,
+    origin,mentorIdentity:req=>customerIdentity.authenticate(req),
     requireMentorCsrf:(req,auth)=>customerIdentity.requireCsrf(req,auth),headers:type=>responseHeaders(type),stopping:()=>stopRequested});
   const aiMarketRoutes=aiMarketEnabled?createAiMarketRoutes({identity:customerIdentity,market:createAiMarketStore({store,now:clock}),origin,send,body,stopping:()=>stopRequested,clientAddress}):null;
   // PULSE 내 모델 회원 경로(판 4, /api/customer/pulse/*): 고객 SYNK ID 세션만, 스위치 myModels가 꺼져 있으면 모두 404.
@@ -1009,7 +1025,7 @@ export function createCompanyApp(options={}) {
   function recordCommunityWrite(actor,request,code,result){
     try{
       const p=request.payload;
-      audit(actor,'community-moderation',p.targetId||p.memberId||p.appealId||'',{op:request.op,targetType:p.targetType||null,level:p.level||null,decision:p.decision||null,takedownReason:request.op==='takedown_pii'?p.reason:null,result:code,bodySha256:result?.bodySha256||null,purgedAt:result?.purgedAt||null,alreadyPurged:result?.alreadyPurged===true?true:null,restored:typeof result?.restored==='boolean'?result.restored:null});
+      audit(actor,'community-moderation',p.targetId||p.memberId||p.appealId||p.bountyId||p.targetUserId||'',{op:request.op,targetType:p.targetType||null,level:p.level||null,decision:p.decision||null,outcome:p.outcome||p.bountyOutcome||null,bountyOutcome:p.bountyOutcome||null,winnerCommentId:p.winnerCommentId||null,bountySettled:result?.bountySettled||null,delta:Number.isInteger(p.delta)?p.delta:null,bucket:p.bucket||null,frozen:typeof p.frozen==='boolean'?p.frozen:null,badge:p.badge||null,enabled:typeof p.enabled==='boolean'?p.enabled:null,requestId:p.requestId||null,takedownReason:request.op==='takedown_pii'?p.reason:null,result:code,bodySha256:result?.bodySha256||null,purgedAt:result?.purgedAt||null,alreadyPurged:result?.alreadyPurged===true?true:null,restored:typeof result?.restored==='boolean'?result.restored:null});
     }catch{/* 회사 쪽 기록이 실패해도 운영자 함수의 결과와 정본 감사 기록은 그대로다. */}
   }
   // 72시간 넘은 신고 아침 알림: 관리자가 SYNK ID로 대기열을 읽은 그날(한국 시간) 처음 한 번만 회사 주인 알림에 올린다.

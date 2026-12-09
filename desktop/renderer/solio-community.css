@@ -128,3 +128,62 @@ html[data-motion="reduced"] #portal-entry .room-community:not([hidden]){animatio
 #portal-entry .cm .cm-import-bans li{overflow-wrap:anywhere}
 #portal-entry .cm .cm-import-acts{margin-top:4px}
 @media (max-width:620px){#portal-entry .cm .oss-track:not(.cm-tabs){flex-wrap:wrap;border-radius:18px;overflow:visible}#portal-entry .cm .cm-sorts{margin-left:0}}
+
+/* 3단계: 지갑 배지 · 크레딧 배지 · 진단서 필터 · 1차 진단 · 비공개 진단 요청. 1px 헤어라인과 굵기 대비로만 나누고, 꽉 찬 흰 알약은 화면마다 주 행동 하나다 */
+#portal-entry .cm .cm-wallet{appearance:none;display:inline-flex;align-items:baseline;gap:8px;height:34px;margin:0;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;background:none;color:var(--paper);font:600 13px/34px var(--orb-sans);cursor:pointer;white-space:nowrap;transition:border-color .2s ease}
+#portal-entry .cm .cm-wallet:hover{border-color:rgba(243,241,236,.5)}
+#portal-entry .cm .cm-wallet:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+#portal-entry .cm .cm-wallet-n{font-variant-numeric:tabular-nums}
+#portal-entry .cm .cm-wallet-esc{font-weight:400;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+#portal-entry .cm .cm-top .cm-new{height:36px}
+#portal-entry .cm .cm-welcome{margin:16px 0 0;padding:12px 16px;border:1px solid var(--hair2);border-radius:12px;font:500 14px/1.6 var(--orb-sans);color:var(--paper);word-break:keep-all}
+#portal-entry .cm .cm-tag.cm-credit{border-color:rgba(243,241,236,.42);color:var(--paper);font-variant-numeric:tabular-nums}
+#portal-entry .cm .cm-tag.cm-credit.ok{border-color:rgba(125,180,90,.5);color:#b9dca2}
+#portal-entry .cm .cm-tag.cm-credit.warn{border-color:var(--hair2);color:var(--soft)}
+#portal-entry .cm .cm-tag.cm-diag-tag,#portal-entry .cm .cm-tag.cm-badge{border-color:var(--hair2);color:rgba(243,241,236,.86);font-weight:600}
+#portal-entry .cm .cm-check{display:inline-flex;align-items:flex-start;gap:10px;margin:12px 0 0;font:400 13.5px/1.55 var(--orb-sans);color:rgba(243,241,236,.86);cursor:pointer;word-break:keep-all}
+#portal-entry .cm .cm-check input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--paper);cursor:pointer}
+#portal-entry .cm .cm-check input:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+#portal-entry .cm .cm-filter{display:flex;width:max-content;max-width:100%}
+#portal-entry .cm .cm-agree{display:flex;padding-top:12px;border-top:1px solid var(--hair);color:var(--paper)}
+#portal-entry .cm .cm-row.is-gone{cursor:default;opacity:.6}
+/* 진단 카드: 항목명은 작은 흐린 글, 값은 본문 굵기 */
+#portal-entry .cm .cm-dcard{margin-top:18px;max-width:44em;padding:14px 16px;border:1px solid var(--hair2);border-radius:12px;background:#08080a}
+#portal-entry .cm .cm-dl{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:8px 18px;margin:0}
+#portal-entry .cm .cm-dt{font:500 12.5px/1.6 var(--orb-sans);color:var(--dim)}
+#portal-entry .cm .cm-dd{margin:0;font:400 14px/1.6 var(--orb-sans);color:rgba(243,241,236,.9);white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+#portal-entry .cm .cm-dlist,#portal-entry .cm .cm-steps{margin:0;padding:0 0 0 18px;display:grid;gap:4px}
+#portal-entry .cm .cm-steps{font:400 14.5px/1.65 var(--orb-sans);color:rgba(243,241,236,.9)}
+@media (max-width:620px){#portal-entry .cm .cm-dl{grid-template-columns:1fr;gap:2px}#portal-entry .cm .cm-dd{margin-bottom:8px}}
+/* 크레딧 고르기 */
+#portal-entry .cm .cm-bounty{display:grid;gap:8px;margin-top:4px;padding-top:14px;border-top:1px solid var(--hair)}
+#portal-entry .cm .cm-bounty .oss-track{justify-self:start;max-width:100%;flex-wrap:wrap;border-radius:18px}
+#portal-entry .cm .cm-bounty .oss-track button{padding:7px 12px;font-size:12.5px;font-variant-numeric:tabular-nums}
+#portal-entry .cm .cm-bounty-in{max-width:180px;font-variant-numeric:tabular-nums}
+/* 1차 진단 */
+#portal-entry .cm .cm-notice{margin:14px 0 0;max-width:44em;padding:2px 0 2px 12px;border-left:1px solid rgba(243,241,236,.42);font:400 13.5px/1.6 var(--orb-sans);color:rgba(243,241,236,.86);word-break:keep-all}
+#portal-entry .cm .cm-byok{margin-top:10px}
+#portal-entry .cm .cm-diag-run{margin-top:10px}
+#portal-entry .cm .cm-self,#portal-entry .cm .cm-human{display:grid;gap:12px;margin-top:22px;max-width:44em;padding-top:18px;border-top:1px solid var(--hair)}
+#portal-entry .cm .cm-sec-h{margin:0;font:600 16px/1.45 var(--orb-sans);letter-spacing:-.01em;color:var(--paper);word-break:keep-all}
+#portal-entry .cm .cm-self .oss-ghost{justify-self:start}
+#portal-entry .cm .cm-dform{margin-top:0}
+#portal-entry .cm .cm-env{margin:0;font:400 13.5px/1.55 var(--orb-sans);color:var(--dim);overflow-wrap:anywhere}
+#portal-entry .cm .cm-routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+#portal-entry .cm .cm-route{appearance:none;display:grid;gap:6px;margin:0;padding:14px 16px;border:1px solid var(--hair2);border-radius:12px;background:none;text-align:left;color:inherit;font:inherit;cursor:pointer;transition:border-color .2s ease,background-color .2s ease}
+#portal-entry .cm .cm-route b{font:600 14.5px/1.4 var(--orb-sans);color:var(--paper)}
+#portal-entry .cm .cm-route span{font:400 13px/1.55 var(--orb-sans);color:var(--dim);word-break:keep-all}
+#portal-entry .cm .cm-route:hover{background:rgba(243,241,236,.04)}
+#portal-entry .cm .cm-route[aria-pressed="true"]{border-color:var(--paper);box-shadow:inset 0 0 0 1px var(--paper)}
+#portal-entry .cm .cm-route:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+#portal-entry .cm .cm-route[disabled]{cursor:default;opacity:.6}
+#portal-entry .cm .cm-consent .cm-dcard{margin-top:0}
+/* 비공개 진단 요청 상세와 답변 */
+#portal-entry .cm .cm-reply .cm-dl{margin-top:8px}
+#portal-entry .cm .cm-reply.is-mine{padding-left:14px;box-shadow:inset 1px 0 0 var(--hair2)}
+/* 지갑 창 */
+#portal-entry .cm .cm-wallet-sum .cm-dd{font-size:15px;font-weight:600;color:var(--paper)}
+#portal-entry .cm .cm-ledger{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair)}
+#portal-entry .cm .cm-ledger li{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--hair);font:400 13.5px/1.4 var(--orb-sans);color:rgba(243,241,236,.86)}
+#portal-entry .cm .cm-ledger .fx-num.on{color:#b9dca2}
+#portal-entry .cm .cm-ledger .cm-when{font-size:12px;color:var(--dim)}

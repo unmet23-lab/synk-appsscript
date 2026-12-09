@@ -11,9 +11,63 @@ export const boardName = id => BOARDS.find(b => b.id === id)?.name || '';
 
 export const SORTS = Object.freeze([
   { id: 'latest', name: '최신순' },
+  { id: 'bounty', name: '크레딧 의뢰순' },
   { id: 'reactions', name: '공감순' },
   { id: 'unanswered', name: '답변 기다림' },
 ]);
+
+export const BOUNTY_PRESETS = Object.freeze([0, 50, 100, 300, 500]);
+export const UNSETTLED_BOUNTY_STATUSES = Object.freeze(['open', 'review_requested', 'review_expired']);
+
+export function bountyBadgeInfo(bounty) {
+  if (!bounty || !Number(bounty.amount)) return null;
+  const amount = Number(bounty.amount);
+  if (bounty.status === 'open') return { text: `${amount} 크레딧 예치됨`, cls: 'badge bounty-open' };
+  if (bounty.status === 'awarded') return { text: `해결 완료 (${amount} 크레딧 지급)`, cls: 'badge bounty-awarded' };
+  if (bounty.status === 'review_requested' || bounty.status === 'review_expired') return { text: '크레딧 정산 검토 중', cls: 'badge bounty-review' };
+  return { text: '크레딧 의뢰 종료됨', cls: 'badge bounty-closed' };
+}
+
+export function authorBadgeLabel(badge) {
+  if (badge === 'mentor') return '공식 멘토';
+  if (badge === 'admin') return 'SYNK 팀';
+  return null;
+}
+
+const AI_TOOL_LABELS = Object.freeze({ byok: '직접 연결 키', none: '연결된 AI 도구 없음' });
+function formatAiToolLabel(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  if (raw.startsWith('cli_')) return '구독 AI 도구';
+  return AI_TOOL_LABELS[raw] || raw;
+}
+export function diagnosticCard(h, diag) {
+  if (!diag || typeof diag !== 'object') return null;
+  const env = diag.environment && typeof diag.environment === 'object' ? diag.environment : {};
+  const toolLabel = formatAiToolLabel(env.aiTool);
+  const envParts = [
+    env.appVersion ? `앱 ${env.appVersion}` : '',
+    env.platform ? `${env.platform}${env.arch ? '/' + env.arch : ''}` : '',
+    toolLabel,
+  ].filter(Boolean);
+  if (Array.isArray(env.recentErrorCodes) && env.recentErrorCodes.length) {
+    envParts.push(`오류 코드: ${env.recentErrorCodes.join(', ')}`);
+  }
+  const listOrText = arr => (Array.isArray(arr) && arr.length
+    ? h('ul', { class: 'diag-list' }, arr.map(item => h('li', {}, item)))
+    : h('span', { class: 'sub' }, '없음'));
+  const row = (label, valueNode) => h('div', { class: 'diag-row' },
+    h('dt', { class: 'diag-key' }, label),
+    h('dd', { class: 'diag-val' }, valueNode));
+  return h('section', { class: 'diag-card', 'aria-label': '솔리오 1차 진단서' },
+    h('p', { class: 'diag-head' }, '솔리오 1차 진단서'),
+    h('dl', { class: 'diag-dl' },
+      row('관련 기능', diag.feature || '기타'),
+      row('증상 요약', diag.symptom || ''),
+      row('확인된 환경', envParts.join(' / ') || '없음'),
+      row('시도해 본 조치', listOrText(diag.triedSteps)),
+      row('의심되는 원인', listOrText(diag.suspectedCauses)),
+      row('사람에게 확인할 질문', diag.humanAsk || '없음')));
+}
 
 export const REPORT_REASONS = Object.freeze([
   { id: 'spam', name: '스팸이나 광고' },
@@ -129,10 +183,15 @@ export function metaChips(h, meta) {
 }
 
 export function postRow(h, item, now = Date.now()) {
+  const bounty = bountyBadgeInfo(item.bounty);
   return h('li', { class: 'row', dataset: { board: item.board } },
     h('a', { class: 'row-link', href: '#/p/' + encodeURIComponent(item.id) },
       h('span', { class: 'row-main' },
-        h('span', { class: 'row-board' }, h('span', { class: 'board-dot', 'aria-hidden': 'true' }), boardName(item.board)),
+        h('span', { class: 'row-board' },
+          h('span', { class: 'board-dot', 'aria-hidden': 'true' }),
+          boardName(item.board),
+          bounty ? h('span', { class: bounty.cls }, bounty.text) : null,
+          item.diagnosticSummary ? h('span', { class: 'badge diag-tag' }, '솔리오 진단서') : null),
         h('span', { class: 'row-title' }, item.title || ''),
         item.excerpt ? h('span', { class: 'row-excerpt' }, excerptText(item.excerpt, EXCERPT_MAX, { truncated: [...String(item.excerpt)].length >= 200 })) : null,
         h('span', { class: 'row-meta' },

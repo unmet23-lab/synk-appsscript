@@ -18,9 +18,10 @@ const BYOK = Object.freeze(['claude', 'openai', 'gemini']);
 const IMAGE = Object.freeze(['openai', 'gemini']);
 const VENDOR = Object.freeze({'cli:claude': 'anthropic', 'cli:codex': 'openai', 'byok:claude': 'anthropic', 'byok:openai': 'openai', 'byok:gemini': 'google'});
 const AUTH_STOP = new Set(['AUTH_CHANGED', 'account_changed', 'authentication_required']);
-// GH1: BYOK 모드에서 다음 유료 공급자로 넘어가도 이중 과금 위험이 없는 사전 거절 · 무과금 확정 코드
+// GH1: BYOK 모드에서 다음 유료 공급자로 넘어가도 이중 과금 위험이 없는 사전 거절 · 무과금 확정 코드(duplicate_request는 앞선 요청 과금 불명확으로 제외)
 const BYOK_RETRYABLE_PRE_SEND = new Set([
   'key_unavailable', 'consent_or_budget_missing', 'unsupported_provider',
+  'secure_storage_not_ready', 'invalid_request',
   'daily_budget', 'monthly_budget', 'reservation_refused', 'reservation_unavailable',
   'invalid_key', 'insufficient_quota', 'payment_required', 'circuit_open',
   'policy_changed', 'reservation_period_changed', 'NO_BYOK',
@@ -150,6 +151,7 @@ function matchesSchema(value, schema, depth = 0) {
     }
   }
   if (Array.isArray(value)) {
+    if (Number.isInteger(schema.minItems) && value.length < schema.minItems) return false;
     if (Number.isInteger(schema.maxItems) && value.length > schema.maxItems) return false;
     if (schema.items) for (const v of value) if (!matchesSchema(v, schema.items, depth + 1)) return false;
   }
@@ -208,20 +210,109 @@ function pickJudge(runtime, author, preferred = 'auto', lockedMode = null) {
   const sameOne = (author && all.find(c => c.mode === author.mode && c.provider === author.provider)) || all[0];
   return {...sameOne, vendor: vendorOf(sameOne), crossVendor: false};
 }
-/* GF1 · GH1: 과금이 확인됐거나 BYOK에서 무과금(unbilled:true 또는 전송 전 로컬 거절 코드)이 확정되지 않은 실패는 다음 공급자로 재시도하지 않는다 */
+const TOP_COST_KEYS = Object.freeze(['chargedMicros', 'cost', 'costUsd']);
+const USAGE_TOKEN_KEYS = Object.freeze([
+  'inputTokens', 'outputTokens', 'totalTokens',
+  'input_tokens', 'output_tokens', 'total_tokens',
+  'promptTokens', 'completionTokens',
+  'prompt_tokens', 'completion_tokens',
+]);
+function inspectNumericField(v, { integer = false } = {}) {
+  if (v === null || v === undefined || v === '') return { positive: false, malformed: false, value: null };
+  let n;
+  if (typeof v === 'number') {
+    n = v;
+  } else if (typeof v === 'string') {
+    const trimmed = v.trim();
+    if (!trimmed) return { positive: false, malformed: false, value: null };
+    n = Number(trimmed);
+  } else {
+    return { positive: false, malformed: true, value: null };
+  }
+  if (!Number.isFinite(n) || n < 0) return { positive: false, malformed: true, value: null };
+  if (integer && !Number.isSafeInteger(n)) return { positive: false, malformed: true, value: null };
+  return { positive: n > 0, malformed: false, value: n };
+}
+function parsePositiveNum(v, opts) {
+  const r = inspectNumericField(v, opts);
+  return r.positive ? r.value : null;
+}
+function isDuplicateRequest(r) {
+  return r?.code === 'duplicate_request' || r?.reason === 'duplicate_request';
+}
+function hasPositiveUsageOrCost(r) {
+  if (!r || typeof r !== 'object') return false;
+  for (const k of TOP_COST_KEYS) {
+    if (!Object.hasOwn(r, k)) continue;
+    if (inspectNumericField(r[k], { integer: k === 'chargedMicros' }).positive) return true;
+  }
+  for (const k of USAGE_TOKEN_KEYS) {
+    if (!Object.hasOwn(r, k)) continue;
+    if (inspectNumericField(r[k]).positive) return true;
+  }
+  if (r.usage && typeof r.usage === 'object' && !Array.isArray(r.usage)) {
+    for (const k of USAGE_TOKEN_KEYS) {
+      if (!Object.hasOwn(r.usage, k)) continue;
+      if (inspectNumericField(r.usage[k]).positive) return true;
+    }
+  }
+  return false;
+}
+function hasMalformedUsageOrCost(r) {
+  if (!r || typeof r !== 'object') return false;
+  for (const bk of ['charged', 'settlementPending', 'unbilled']) {
+    if (Object.hasOwn(r, bk) && r[bk] !== undefined && r[bk] !== null && typeof r[bk] !== 'boolean') return true;
+  }
+  for (const k of TOP_COST_KEYS) {
+    if (!Object.hasOwn(r, k)) continue;
+    if (inspectNumericField(r[k], { integer: k === 'chargedMicros' }).malformed) return true;
+  }
+  for (const k of USAGE_TOKEN_KEYS) {
+    if (!Object.hasOwn(r, k)) continue;
+    if (inspectNumericField(r[k]).malformed) return true;
+  }
+  if (Object.hasOwn(r, 'usage') && r.usage !== null && r.usage !== undefined) {
+    if (typeof r.usage !== 'object' || Array.isArray(r.usage)) return true;
+    for (const k of USAGE_TOKEN_KEYS) {
+      if (!Object.hasOwn(r.usage, k)) continue;
+      if (inspectNumericField(r.usage[k]).malformed) return true;
+    }
+  }
+  return false;
+}
+/* GF1 · GH1 · r2 GA7/GA8 · r3 GA10/GA11 · r4 설계검토: 과금/사용량이 확인되거나 모순되거나 duplicate_request이거나 BYOK에서 무과금 확정되지 않은 실패는 다음 공급자로 재시도하지 않는다 */
+function hasConflictingReason(e) {
+  return typeof e?.reason === 'string' && e.reason.trim() !== '' && !BYOK_RETRYABLE_PRE_SEND.has(e.reason);
+}
 function paidFailure(e, mode = null) {
-  if ((Number.isSafeInteger(e?.chargedMicros) && e.chargedMicros > 0)
+  if (isDuplicateRequest(e)
+    || hasPositiveUsageOrCost(e)
+    || hasMalformedUsageOrCost(e)
+    || e?.charged === true
     || e?.settlementPending === true
     || e?.unbilled === false) return true;
   if (mode === null || mode === 'byok') {
-    if (e?.unbilled === true || BYOK_RETRYABLE_PRE_SEND.has(e?.code)) return false;
+    if (e?.unbilled === true && !hasConflictingReason(e)) return false;
+    if (BYOK_RETRYABLE_PRE_SEND.has(e?.code) && !hasConflictingReason(e)) return false;
     return true;
   }
   return false;
 }
 function billingOf(r) {
   const out = {};
-  if (Number.isSafeInteger(r?.chargedMicros) && r.chargedMicros > 0) out.chargedMicros = r.chargedMicros;
+  const cm = parsePositiveNum(r?.chargedMicros, { integer: true });
+  if (cm !== null) out.chargedMicros = cm;
+  const cost = parsePositiveNum(r?.cost);
+  if (cost !== null) out.cost = cost;
+  const costUsd = parsePositiveNum(r?.costUsd);
+  if (costUsd !== null) out.costUsd = costUsd;
+  if (r?.usage && typeof r.usage === 'object' && !Array.isArray(r.usage)) out.usage = r.usage;
+  for (const k of USAGE_TOKEN_KEYS) {
+    if (!Object.hasOwn(r || {}, k)) continue;
+    const tok = parsePositiveNum(r[k]);
+    if (tok !== null) out[k] = tok;
+  }
+  if (typeof r?.charged === 'boolean') out.charged = r.charged;
   if (r?.settlementPending === true) out.settlementPending = true;
   if (r?.meterOverrun === true) out.meterOverrun = true;
   if (r?.estimatedAtCeiling === true) out.estimatedAtCeiling = true;
@@ -258,8 +349,21 @@ function createDesignLlm({subscriptions = null, byokApp = null, getByokApp = nul
     if (!res?.ok) {
       // r6 GH3: 재시도 판단 전에 code · reason 양쪽에서 인증 중단 사유를 확인해 AUTH_CHANGED로 즉시 중단한다
       if (AUTH_STOP.has(res?.code) || AUTH_STOP.has(res?.reason)) throw Object.assign(fail('AUTH_CHANGED'), billing);
-      const err = Object.assign(fail(res?.code || res?.reason || 'BYOK_FAILED'), billing);
-      if (typeof res?.unbilled === 'boolean') err.unbilled = res.unbilled;
+      // r3 GA10: code:'BYOK_FAILED'와 reason:'duplicate_request'가 함께 와도 중복 요청으로 판정해 2차 공급자 호출을 차단한다
+      const isDup = isDuplicateRequest(res);
+      const code = isDup ? 'duplicate_request' : (res?.code || res?.reason || 'BYOK_FAILED');
+      const err = Object.assign(fail(code), billing);
+      if (typeof res?.reason === 'string' && res.reason) err.reason = res.reason;
+      // r2 GA7 · GA8 · r3 GA10/GA11 · r4 설계검토: duplicate_request · 양수/비정상 비용·사용량 · 사전거절과 충돌하는 reason은 무과금 재시도하지 않는다
+      if (isDup || hasPositiveUsageOrCost(res) || hasMalformedUsageOrCost(res) || hasConflictingReason(res) || res?.charged === true || res?.settlementPending === true) {
+        err.unbilled = false;
+      } else if (typeof res?.unbilled === 'boolean') {
+        err.unbilled = res.unbilled;
+      } else if (res?.chargedMicros === 0 && res?.settlementPending === false && res?.charged !== true) {
+        err.unbilled = true;
+      }
+      if (res?.chargedMicros === 0) err.chargedMicros = 0;
+      if (res?.settlementPending === false) err.settlementPending = false;
       throw err;
     }
     let value;
@@ -280,9 +384,19 @@ function createDesignLlm({subscriptions = null, byokApp = null, getByokApp = nul
       : candidatesFor(rt, preferred, lockedMode);
     if (!list.length) return {ok: false, code: 'NO_AI', notice: NOTICE.none};
     let last = 'NO_AI';
+    let lastUnbilled = false;
+    const deadline = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Date.now() + timeoutMs : null;
     for (const c of list) {
+      const remainingMs = deadline !== null ? deadline - Date.now() : timeoutMs;
+      if (deadline !== null && remainingMs <= 0) {
+        return {ok: false, code: 'TIMEOUT', ...(lastUnbilled ? {unbilled: true} : {})};
+      }
+      const timeoutSig = deadline !== null ? AbortSignal.timeout(remainingMs) : null;
+      const attemptSignal = timeoutSig
+        ? (signal ? AbortSignal.any([signal, timeoutSig]) : timeoutSig)
+        : signal;
       try {
-        const out = await once(c, {prompt, schema, isCurrent, maxTokens, timeoutMs, signal});
+        const out = await once(c, {prompt, schema, isCurrent, maxTokens, timeoutMs: remainingMs, signal: attemptSignal});
         return {
           ok: true, value: out.value, mode: c.mode, provider: c.provider, vendor: vendorOf(c),
           chargedMicros: out.chargedMicros,
@@ -293,19 +407,26 @@ function createDesignLlm({subscriptions = null, byokApp = null, getByokApp = nul
           notice: noticeFor(c.mode, rt),
         };
       } catch (e) {
-        last = e?.code || 'AI';
+        last = (typeof e?.code === 'string' && e.code) ? e.code : (e?.name === 'TimeoutError' ? 'TIMEOUT' : 'AI');
         const billing = billingOf(e);
+        // r3 GA7: 전체 마감은 공용 timeoutSig와 deadline으로만 판단해 개별 공급자의 조기 TimeoutError가 다음 후보 재시도를 막지 않게 한다
+        const timedOut = Boolean(timeoutSig?.aborted) || (deadline !== null && Date.now() >= deadline);
+        if (timedOut && !signal?.aborted) {
+          if (!isCurrent()) return {ok: false, code: 'AUTH_CHANGED', ...billing};
+          return {ok: false, code: 'TIMEOUT', ...billing, ...(paidFailure(e, c.mode) ? {unbilled: false} : (lastUnbilled ? {unbilled: true} : {}))};
+        }
         if (last === 'CANCELLED' || e?.name === 'AbortError') {
           if (!isCurrent()) return {ok: false, code: 'AUTH_CHANGED', ...billing};
           return {ok: false, code: 'CANCELLED', ...billing};
         }
         if (AUTH_STOP.has(last) || AUTH_STOP.has(e?.reason)) return {ok: false, code: 'AUTH_CHANGED', ...billing};
-        // GD1 · GF1: 보낸 뒤 실패(비용이 0원이라고 확인되지 않음)는 다른 유료 길로 다시 보내지 않는다
-        if (paidFailure(e, c.mode)) return {ok: false, code: last, ...billing};
+        // GD1 · GF1: 보낸 뒤 실패(비용이 0원이라고 확인되지 않음)는 다른 유료 길로 다시 보내지 않고 unbilled:false를 명시 보존한다
+        if (paidFailure(e, c.mode)) return {ok: false, code: last, ...billing, unbilled: false};
+        lastUnbilled = true;
         if (only) break;
       }
     }
-    return {ok: false, code: last};
+    return {ok: false, code: last, ...(lastUnbilled ? {unbilled: true} : {})};
   }
   /* GD2 · GF18: 고른 preferred의 실제 실행 길(작성 + 심판)을 그대로 안내한다 */
   function describe({preferred = 'auto'} = {}) {
@@ -321,4 +442,4 @@ function createDesignLlm({subscriptions = null, byokApp = null, getByokApp = nul
   return {runJson, describe, runtime, pickJudge: (author, preferred = 'auto', lockedMode = null) => pickJudge(runtime(), author, preferred, lockedMode), candidatesFor: (pref, lockedMode = null) => candidatesFor(runtime(), pref, lockedMode)};
 }
 
-module.exports = {createDesignLlm, detectRuntime, candidatesFor, pickJudge, findCli, parseJsonText, matchesSchema, defaultRunCli, paidFailure, vendorOf, NOTICE, CLI, BYOK, IMAGE};
+module.exports = {createDesignLlm, detectRuntime, candidatesFor, pickJudge, findCli, parseJsonText, matchesSchema, defaultRunCli, paidFailure, hasPositiveUsageOrCost, hasMalformedUsageOrCost, hasConflictingReason, parsePositiveNum, isDuplicateRequest, BYOK_RETRYABLE_PRE_SEND, USAGE_TOKEN_KEYS, vendorOf, NOTICE, CLI, BYOK, IMAGE};

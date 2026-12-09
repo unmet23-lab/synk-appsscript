@@ -12,10 +12,11 @@ export const ENDPOINTS = Object.freeze({
   report: 'community-report',
   myPosts: 'community-my-posts',
   remove: 'community-delete',
+  credits: 'community-credits',
 });
 
 /** 로그인해야 하는 함수. 손님 상태에서는 서버에 보내기 전에 로그인 안내로 돌린다. */
-export const SIGN_IN_ENDPOINTS = new Set(['post', 'editPost', 'comment', 'accept', 'react', 'appeal', 'report', 'myPosts', 'remove']);
+export const SIGN_IN_ENDPOINTS = new Set(['post', 'editPost', 'comment', 'accept', 'react', 'appeal', 'report', 'myPosts', 'remove', 'credits']);
 
 export const ERROR_MESSAGES = Object.freeze({
   SIGN_IN_REQUIRED: 'SYNK ID로 로그인하면 이어서 할 수 있습니다.',
@@ -32,6 +33,25 @@ export const ERROR_MESSAGES = Object.freeze({
   ALREADY_APPEALED: '이 글은 이미 이의 신청을 보냈습니다.',
   ALREADY_REPORTED: '이미 신고한 글입니다. 운영자가 확인하고 있습니다.',
   NOT_DELETABLE: '검토 중이거나 이미 지운 글은 지울 수 없습니다.',
+  INSUFFICIENT_CREDITS: '사용할 수 있는 솔리오 크레딧이 부족합니다.',
+  BOUNTY_QNA_ONLY: '해결 감사 크레딧은 질문과 답변 게시판에서만 걸 수 있습니다.',
+  BOUNTY_LIMIT: '가입 후 7일 동안은 한 번에 100 크레딧, 하루 두 번까지 크레딧 의뢰를 올릴 수 있습니다.',
+  SELF_ACCEPT_NOT_ALLOWED: '내가 쓴 댓글이나 요청에는 크레딧을 전달할 수 없습니다.',
+  SELF_ASSIGN_NOT_ALLOWED: '본인이 올린 진단 요청은 직접 수락하거나 답변할 수 없습니다.',
+  BOUNTY_ALREADY_AWARDED: '이미 크레딧이 전달된 질문은 채택을 바꿀 수 없습니다.',
+  BOUNTY_EXPIRED: '의뢰 기간 14일이 지나 채택할 수 없습니다.',
+  HAS_ANSWERS: '이미 다른 회원의 답변이 달려 있어 크레딧 의뢰를 취소하거나 글을 지울 수 없습니다.',
+  EDIT_LOCKED_AFTER_ANSWERS: '다른 회원의 답변이 달린 크레딧 질문은 본문을 고칠 수 없습니다. 추가 내용은 댓글로 남겨 주세요.',
+  HAS_UNSETTLED_BOUNTY: '답변이 도착한 크레딧 요청입니다. 해결 확인으로 크레딧을 전달하거나 환불 검토 요청을 선택한 뒤 지워 주세요.',
+  TOO_EARLY_TO_ACCEPT: '글을 올린 직후 1분 동안은 채택할 수 없습니다. 잠시 뒤 다시 눌러 주세요.',
+  INVALID_WINNER: '탈퇴했거나 활동이 제한된 회원의 답변에는 크레딧을 전달할 수 없습니다.',
+  ALREADY_SETTLED: '이미 정산이 끝난 의뢰입니다.',
+  ALREADY_PROCESSED: '이미 처리되거나 삭제된 요청입니다. 새 요청으로 다시 시도해 주세요.',
+  WALLET_FROZEN: '크레딧 지갑이 일시 제한된 상태입니다. 운영팀에 문의해 주세요.',
+  HASH_MISMATCH: '미리보기에서 확인한 내용과 달라 보내지 않았습니다. 미리보기를 다시 확인해 주세요.',
+  REPLY_NOT_SHAREABLE: '답변 작성자가 비공개 전용으로 보낸 답변이라 질문과 진단서만 공유할 수 있습니다.',
+  PURGED: '보관 기간이 지났거나 지워진 진단 요청이라 열 수 없습니다.',
+  CONFLICT: '같은 요청 번호로 다른 내용이 들어왔습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.',
   NETWORK: '인터넷 연결을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
   SERVER: '서버가 잠시 답하지 않습니다. 잠시 뒤 다시 시도해 주세요.',
   UNKNOWN: '알 수 없는 문제로 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
@@ -86,7 +106,7 @@ export function toDetail(reply) {
 }
 
 export const PAGE_SIZE = 20;
-const SORT_IDS = ['latest', 'reactions', 'unanswered'];
+const SORT_IDS = ['latest', 'bounty', 'reactions', 'unanswered'];
 
 export function createCommunityApi({ apiBase, apikey, auth, fetcher = globalThis.fetch, timeoutMs = 12000 }) {
   const base = String(apiBase).replace(/\/+$/, '');
@@ -126,8 +146,8 @@ export function createCommunityApi({ apiBase, apikey, auth, fetcher = globalThis
   }
   return {
     call,
-    /** 목록: {board, sort, q, page, pageSize} → {items, page, hasMore, nextPage, boards, viewer}. 글 하나: {postId} → {post, comments, viewer}. */
-    async read({ postId, board, sort, q, page, pageSize } = {}) {
+    /** 목록: {board, sort, q, page, pageSize, onlyBounty, hasDiagnostic} → {items, page, hasMore, nextPage, boards, viewer}. 글 하나: {postId} → {post, comments, viewer}. */
+    async read({ postId, board, sort, q, page, pageSize, onlyBounty, hasDiagnostic } = {}) {
       if (postId) return toDetail(await call('read', null, { method: 'GET', query: { postId } }));
       const query = {
         board: ['cases', 'qna', 'rules'].includes(board) ? board : 'all',
@@ -135,11 +155,18 @@ export function createCommunityApi({ apiBase, apikey, auth, fetcher = globalThis
         q: typeof q === 'string' ? q.trim() : undefined,
         page: Number.isInteger(page) && page > 1 ? page : undefined,
         pageSize: Number.isInteger(pageSize) ? pageSize : PAGE_SIZE,
+        onlyBounty: onlyBounty === true ? '1' : undefined,
+        hasDiagnostic: hasDiagnostic === true ? '1' : undefined,
       };
       return toFeed(await call('read', null, { method: 'GET', query }));
     },
     // 쓰기와 내 글 요청은 두 번째 인자 { owner }로 창을 연 계정 ID를 받는다. 다른 계정의 토큰으로는 절대 보내지 않는다.
-    post: ({ board, title, body, meta }, { owner } = {}) => call('post', meta ? { board, title, body, meta } : { board, title, body }, { owner }),
+    post: ({ board, title, body, meta, bountyCredits, requestId }, { owner } = {}) => {
+      const payload = meta ? { board, title, body, meta } : { board, title, body };
+      if (Number.isInteger(bountyCredits) && bountyCredits > 0) payload.bountyCredits = bountyCredits;
+      if (typeof requestId === 'string' && requestId) payload.requestId = requestId;
+      return call('post', payload, { owner });
+    },
     editPost: ({ postId, title, body, meta }, { owner } = {}) => call('editPost', meta ? { postId, title, body, meta } : { postId, title, body }, { owner }),
     comment: ({ postId, body }, { owner } = {}) => call('comment', { postId, body }, { owner }),
     accept: ({ commentId }, { owner } = {}) => call('accept', { commentId }, { owner }),
@@ -149,5 +176,9 @@ export function createCommunityApi({ apiBase, apikey, auth, fetcher = globalThis
     /** 내가 쓴 글과 댓글: {items:[{targetType, id, state, blind_reason, created_at, deleted_at, appealed}]}. 본문은 오지 않는다. */
     myPosts: ({ owner } = {}) => call('myPosts', {}, { owner }),
     remove: ({ targetType, targetId }, { owner } = {}) => call('remove', { targetType, targetId }, { owner }),
+    /** 솔리오 크레딧 지갑과 최근 원장 조회(첫 조회 시 웰컴 200 지급). */
+    wallet: ({ owner } = {}) => call('credits', null, { method: 'GET', owner }),
+    cancelBounty: ({ postId }, { owner } = {}) => call('credits', { action: 'cancel_bounty', postId }, { owner }),
+    requestBountyReview: ({ postId, reason }, { owner } = {}) => call('credits', { action: 'request_review', postId, reason }, { owner }),
   };
 }

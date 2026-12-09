@@ -219,6 +219,7 @@ time, time.num { font-family: var(--sans); font-variant-numeric: tabular-nums; l
   background-color: var(--paper); font-size: 15px; line-height: 1.5; color: var(--text); outline: none;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
+.field[hidden], .bounty-custom[hidden] { display: none; }
 .field::placeholder { color: #9A9A9A; }
 .field:hover { border-color: var(--line-strong); }
 .field:focus, .field:focus-visible { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); outline: none; }
@@ -373,6 +374,17 @@ select.field {
   .row-author { color: #111111; font-weight: 600; }
   .row-meta-nums { display: inline-flex; margin-left: auto; color: #262626; }
 }
+/* ── 3단계: 솔리오 크레딧 지갑 · 바운티 · 1차 진단 카드(순수 흑/백 + 1px 헤어라인) ── */
+#account { display: inline-flex; align-items: center; gap: 10px; }
+.wallet-chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: border-color 160ms var(--ease), background 160ms var(--ease);
+}
+.wallet-chip:hover { border-color: var(--ink); background: var(--card); }
+.wallet-esc { color: var(--sub); font-weight: 500; padding-left: 8px; border-left: 1px solid var(--line-strong); }
+
 @media (max-width: 560px) {
   .top { flex-wrap: wrap; height: auto; padding: 10px 16px; row-gap: 10px; }
   .search { order: 3; flex-basis: 100%; max-width: none; }
@@ -387,7 +399,54 @@ select.field {
   .modal-body { padding: 16px 18px 20px; }
   .modal-foot { padding: 12px 18px 14px; flex-wrap: wrap; }
   .modal-foot .grow { flex-basis: 100%; }
+  .wallet-chip { padding: 0 10px; font-size: 12px; }
+  .wallet-esc { display: none; }
+  .feed-tools { flex-wrap: wrap; gap: 10px; }
 }
+.welcome-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--ink); border-radius: 10px; background: var(--card);
+  font-size: 13.5px; line-height: 1.5;
+}
+.welcome-banner p { margin: 0; }
+.welcome-banner button { flex: none; white-space: nowrap; }
+.filter-check {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); cursor: pointer; user-select: none; white-space: nowrap;
+}
+.filter-check input { margin: 0; accent-color: var(--ink); }
+.row-board { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.badge.bounty-open { background: var(--ink); color: var(--paper); border: 1px solid var(--ink); font-weight: 600; }
+.badge.bounty-awarded { background: var(--card); color: var(--ink); border: 1px solid var(--ink); font-weight: 600; }
+.badge.bounty-review { background: var(--card); color: var(--sub); border: 1px solid var(--line-strong); }
+.badge.bounty-closed { background: var(--pill-bg); color: var(--sub); border: 1px solid var(--line); }
+.badge.diag-tag { background: var(--paper); color: var(--text); border: 1px solid var(--line-strong); font-weight: 500; }
+.badge.role-mentor { background: var(--ink); color: var(--paper); font-weight: 600; }
+.badge.role-admin { background: var(--paper); color: var(--ink); border: 1px solid var(--ink); font-weight: 600; }
+.diag-card {
+  margin: 20px 0 22px; padding: 18px 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card);
+}
+.diag-head { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink); }
+.diag-dl { margin: 0; display: grid; gap: 12px; }
+.diag-row { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.diag-row:first-child { padding-top: 0; border-top: 0; }
+.diag-key { font-size: 12px; font-weight: 600; color: var(--sub); }
+.diag-val { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.diag-list { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.bounty-box { padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); }
+.bounty-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.bounty-chip {
+  height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--text);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.bounty-chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.bounty-custom { width: 110px; height: 34px; padding: 0 10px; font-size: 13px; }
+.wallet-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.wallet-stat { padding: 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); display: grid; gap: 4px; }
+.wallet-stat strong { font-size: 18px; font-weight: 700; color: var(--ink); }
+.wallet-ledger { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.wallet-row { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.wallet-row-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -10,6 +10,7 @@ import * as R from '../renderer/solio-community-scanner.mjs';
 import * as W from '../../experiences/solio-community/src/scanner.mjs';
 import { createSolioCommunityRoom, composePreview, splitBody, appealable, fenceFor, REPORT_REASONS as ROOM_REASONS, PENDING_MESSAGE, COMMUNITY_BODY_MAX } from '../renderer/solio-community-room.mjs';
 import { createSolioCommunityView } from '../renderer/solio-community-view.mjs';
+import { CREDIT_COPY, COMMUNITY_MESSAGES, COMMUNITY_SORTS, bountyBadge, bountyAmount, privateBountyBadge, newRequestId, DIAG_STATE_LABELS } from '../renderer/solio-community-room.mjs';
 import { createEmployeeRulesRoom, rulesShareDraft } from '../renderer/office-employee-rules-room.mjs';
 import { createEmployeeRulesView } from '../renderer/office-employee-rules-view.mjs';
 import { createMiniWindow, MiniKeyboardEvent } from './fixtures/mini-dom.mjs';
@@ -201,7 +202,7 @@ test('본체: 열한 가지 동작이 정해진 함수와 칸으로 나가고, �
     if (body) { assert.equal(c.init.method, 'POST'); assert.deepEqual(c.body, body, action); assert.equal(c.init.headers.Authorization, 'Bearer tok-1'); }
   }
   assert.equal(h.calls.length, 11);
-  assert.deepEqual(COMMUNITY_ACTIONS.filter(a => a !== 'openWeb'), steps.map(s => s[0]));
+  assert.deepEqual(COMMUNITY_ACTIONS.slice(0, 11), steps.map(s => s[0]));
   assert.equal((await h.svc.call('createPost', { board: 'cases', title: 'a', body: 'b' })).masked, false);
   for (const bad of [['createPost', { board: 'free', title: 'a', body: 'b' }], ['createPost', { board: 'qna', title: '', body: 'b' }], ['readFeed', { sort: 'old' }], ['toggleReact', { targetType: 'user', targetId: 'x' }],
     ['report', { targetType: 'post', targetId: P1, reason: 'hate' }], ['readPost', '../x'], ['readPost', 'p1'], ['acceptComment', 'a b'], ['report', { targetType: 'post', targetId: P1, reason: 'privacy' }], ['toggleReact', { targetType: 'post', targetId: 'p1' }], ['readFeed', { page: 0 }], ['readFeed', { page: '2' }], ['readFeed', { pageSize: 51 }], ['nope', {}]]) assert.equal((await h.svc.call(...bad)).code, 'VALUE', JSON.stringify(bad));
@@ -237,15 +238,16 @@ test('본체: 웹에서 열기는 고정 주소만 열고 글 번호는 UUID 꼴
   assert.equal(resolveApiBase('https://test.example/fn'), 'https://test.example/fn');
   for (const bad of ['http://evil.example/fn', 'file:///c:/x', 'https://u:p@x.example', 'https://x.example/?a=1', 'nope', '']) assert.equal(resolveApiBase(bad), COMMUNITY_API_BASE, bad);
 });
-test('본체 배선: main은 한 길(synk:solio-community)로 낱말과 값을 넘기고, preload는 정해진 열두 동작과 칸만 건넨다', async () => {
+test('본체 배선: main은 서버 길(synk:solio-community)과 로컬 진단 길(synk:solio-community-diagnose)을 열고, preload는 정해진 동작과 칸만 건넨다', async () => {
   const main = source('src/main.cjs');
   assert.match(main, /'synk:solio-community':\(action,input\)=>solioCommunityCall\(action,input\)/);
+  assert.match(main, /'synk:solio-community-diagnose':\(action,input\)=>solioCommunityDiagnoseCall\(action,input\)/);
   assert.match(main, /createSolioCommunity\(\{getAccessToken:\(\)=>auth\.getAccessToken\(\),apikey:authConfig\?\.publishableKey\|\|'',apiBase:process\.env\.SYNK_COMMUNITY_API_BASE/);
   assert.match(main, /runtime\.clientId!=='platform'\|\|smoke\?\{ok:false,code:'LAUNCHER_ONLY'\}:solioCommunity\(\)\.call\(action,input\)/);
   const preload = source('src/preload.cjs').replace(/\r/g, ''), at = preload.indexOf('  solioCommunity:(()=>{'), end = preload.indexOf('\n  })(),', at) + 7;
   const sent = [];
   const bridge = vm.runInNewContext('({' + preload.slice(at, end) + '})', { Object, Promise, Array, ipcRenderer: { invoke: (...args) => { sent.push(JSON.parse(JSON.stringify(args))); return Promise.resolve({ ok: true }); } } }).solioCommunity;
-  assert.deepEqual(Object.keys(bridge).sort(), [...COMMUNITY_ACTIONS].sort());
+  assert.deepEqual(Object.keys(bridge).sort(), [...COMMUNITY_ACTIONS, 'diagnoseLocal', 'prepareConsent'].sort());
   await bridge.createPost({ board: 'rules', title: 't', body: 'b', meta: { department: '개발부' }, token: 'x' });
   await bridge.readFeed({ board: 'all', extra: 1 });
   await bridge.openWeb();
@@ -264,7 +266,7 @@ const FEED = [{ id: POST_ID, boardSlug: 'rules', boardName: '규칙과 지시문
 function fakeApi(over = {}) {
   const calls = [];
   const answer = (name, input) => { calls.push([name, input]); const a = over[name]; return Promise.resolve(typeof a === 'function' ? a(input) : a); };
-  const api = Object.fromEntries(COMMUNITY_ACTIONS.map(n => [n, input => answer(n, input)]));
+  const api = Object.fromEntries([...COMMUNITY_ACTIONS, 'diagnoseLocal', 'prepareConsent'].map(n => [n, input => answer(n, input)]));
   over.readFeed ??= () => ({ ok: true, signedIn: true, boards: [], posts: FEED, page: 1, pageSize: 20, hasMore: true, viewer: { signedIn: true } });
   over.readPost ??= id => ({ ok: true, signedIn: true, post: { id, boardSlug: 'rules', boardName: '규칙과 지시문 공유', state: 'visible', deletedPlaceholder: false, title: '리뷰 답글 규칙', body: '쓰는 법\n\n```\n- 손님이라고 부른다\n```', authorName: '나', isAuthor: true, reactionCount: 1, commentCount: 1, acceptedCommentId: null, myReacted: false, createdAt: new Date().toISOString(), editedAt: null, meta: { department: '손님 응대' } },
     comments: [{ id: 'c1', postId: id, body: '잘 맞습니다', authorName: '원장', isAuthor: false, accepted: false, reactionCount: 0, myReacted: false, createdAt: new Date().toISOString() }] });
@@ -281,7 +283,7 @@ test('방: 열면 전체 목록을 읽고, 게시판 · 정렬 · 찾기 · 더 
   let sc = h.r.scene();
   assert.deepEqual([sc.view, sc.tab, sc.board, sc.sort, sc.feed.items.length, sc.feed.more], ['list', 'feed', 'all', 'latest', 2, true]);
   assert.deepEqual(sc.boards.map(b => b[0]), ['전체', 'AI 활용 사례', '질문과 답변', '규칙과 지시문 공유']);
-  assert.deepEqual(sc.sorts.map(s => s[0]), ['최신순', '공감순', '답변 기다림']);
+  assert.deepEqual(sc.sorts.map(s => s[0]), ['최신순', '크레딧 의뢰순', '공감순', '답변 기다림']);
   assert.deepEqual(sc.feed.items.map(i => [i.board, i.excerpt, i.reacted, i.answered]), [['rules', '손님이라고 부른다', false, false], ['qna', '', true, true]], '서버 칸(boardSlug · bodyExcerpt · myReacted · acceptedCommentId)을 읽는다');
   await h.r.handle({ act: 'cm-board', arg: 'qna' }); await h.r.handle({ act: 'cm-sort', arg: 'unanswered' });
   await h.r.handle({ act: 'cm-search', fields: { 'cm-q': ' 말투 ' } }); await flush();
@@ -312,7 +314,7 @@ test('방: 글 상세는 원문 복사 · 공감 · 댓글 · 채택 · 고치�
   await h.r.handle({ act: 'cm-report', arg: 'comment:c1' });
   assert.equal(h.r.scene().modal.kind, 'report');
   await h.r.handle({ act: 'cm-report-send', fields: {} });
-  assert.equal(h.r.scene().modal.error, '신고 까닭을 하나 골라 주세요.');
+  assert.equal(h.r.scene().modal.error, '신고 사유를 하나 골라 주세요.');
   await h.r.handle({ act: 'cm-report-reason', arg: 'spam' }); await h.r.handle({ act: 'cm-report-send', fields: { 'cm-modal-text': '' } });
   assert.deepEqual(h.calls.find(c => c[0] === 'report')[1], { targetType: 'comment', targetId: 'c1', reason: 'spam' });
   assert.equal(h.r.scene().modal, null);
@@ -386,15 +388,16 @@ function mini() {
   return { window, document, host };
 }
 const words = el => el.textContent.replace(/\s+/g, ' ');
-test('그리기: 목록에는 탭 · 게시판 · 정렬 · 찾기 · 웹에서 열기와 꽉 찬 흰 알약 하나(새 글 쓰기)가 서고, 글쓰기 미리 보기는 쓰는 대로 바뀐다', async () => {
+test('그리기: 목록에는 탭 · 게시판 · 정렬 · 찾기 · 웹에서 열기 · 새 글 쓰기와 꽉 찬 흰 알약 하나(솔리오에게 먼저 진단받기)가 서고, 글쓰기 미리 보기는 쓰는 대로 바뀐다', async () => {
   const { document, host } = mini();
   const h = room({ createPost: { ok: true, id: POST_ID } });
   const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
   h.r.open(); await flush(); view.render(h.r.scene());
   assert.equal(host.querySelectorAll('.oss-pill').length, 1);
-  assert.equal(host.querySelector('.oss-pill').textContent, '새 글 쓰기');
+  assert.equal(host.querySelector('.oss-pill').textContent, '솔리오에게 먼저 진단받기');
+  assert.equal(host.querySelector('[data-fx-act="cm-new"]').textContent, '새 글 쓰기');
   assert.ok(host.querySelector('[data-fx-act="cm-web"]'));
-  assert.deepEqual([...host.querySelectorAll('[data-fx-act="cm-tab"]')].map(b => b.textContent), ['글 둘러보기', '내가 쓴 글']);
+  assert.deepEqual([...host.querySelectorAll('[data-fx-act="cm-tab"]')].map(b => b.textContent), ['글 둘러보기', '내 진단 요청', '내가 쓴 글']);
   assert.equal(host.querySelectorAll('[data-fx-act="cm-open"]').length, 2);
   host.querySelector('[data-fx-act="cm-new"]').click(); await flush(); view.render(h.r.scene());
   const body = host.querySelector('[data-fx-f="cm-body"]'), title = host.querySelector('[data-fx-f="cm-title"]'), submit = host.querySelector('[data-cm-submit]');
@@ -1860,4 +1863,381 @@ test('v3 검수 회귀(GA2 · GA3 · GA4 · GA5 · GA6 · CA2 · CA3): 일반 �
   await erDel.handle({ act: 'er-reload-rules', fields: {} });
   assert.equal(erDel.scene().stage, 'error', 'v3-r3 GA2: 삭제된 부서(NOT_FOUND)면 편집기를 거두고 오류 화면으로 바꾼다');
   assert.equal(erDel.hasUnsavedDraft(), false, '삭제된 부서는 미저장 초안으로 남지 않는다');
+});
+/* ── 8. 3단계(12-09): 솔리오 크레딧 지갑 · 크레딧 의뢰 · 1차 진단 · 비공개 진단 요청. 자료는 모두 지어낸 것이다 ── */
+const D1 = '30000000-0000-4000-8000-000000000001', R1 = '40000000-0000-4000-8000-000000000001', R2 = '40000000-0000-4000-8000-000000000002';
+function room3(over = {}, { ids = null } = {}) {
+  const f = fakeApi(over); let n = 0;
+  const r = createSolioCommunityRoom({ api: f.api, changed: () => {}, copy: async () => true, makeId: () => (ids ? ids[n++] : `5000000${n++}-0000-4000-8000-000000000000`) });
+  return { r, ...f, last: name => f.calls.filter(c => c[0] === name).at(-1)?.[1], count: name => f.calls.filter(c => c[0] === name).length };
+}
+const WALLET = { ok: true, wallet: { available: 200, escrowed: 50, buckets: {}, lifetimeEarned: 30, lifetimeSpent: 10, welcomeGrantedAt: new Date().toISOString(), frozen: false }, welcomeJustGranted: true,
+  ledger: [{ kind: 'welcome', delta_available: 200, delta_escrowed: 0, created_at: new Date().toISOString() }, { kind: 'bounty_lock', delta_available: -50, delta_escrowed: 50, created_at: new Date().toISOString() }] };
+const FALLBACK = { ok: true, diagnosticSource: 'local_fallback', fallbackReason: 'no_tool', byokAvailable: true, preMasked: true,
+  draftDiagnostic: { feature: '자동 답장', symptom: '권한 오류가 계속 뜹니다 ●●●', environment: { appVersion: '1.2.0', platform: 'win32', arch: 'x64', aiTool: 'none', recentErrorCodes: ['AUTH_EXPIRED'] },
+    triedSteps: ['다시 연결', '재시작'], suspectedCauses: ['연결 만료'], humanAsk: '먼저 확인할 설정을 알려 주세요.', selfChecks: ['하나', '둘', '셋'], diagnosticSource: 'local_fallback' } };
+const consentOf = input => ({ ok: true, masked: false, consentHash: 'f'.repeat(64), title: input.title, body: input.body, meta: null, bountyCredits: input.bountyCredits, diagnostic: input.diagnostic,
+  ...(input.kind === 'publish_diagnostic_to_qna' ? { diagnosticId: input.diagnosticId, includeReply: !!input.includeReply, replyId: input.includeReply ? input.replyId : null, replyBody: input.includeReply ? '핵심 원인: 토큰 만료' : null } : {}) });
+
+test('3단계 문구: 오류 19종과 확정 문구를 그대로 등록하고, 가운뎃점과 줄표를 쓰지 않는다', () => {
+  const want = { INSUFFICIENT_CREDITS: '사용할 수 있는 솔리오 크레딧이 부족합니다.', BOUNTY_QNA_ONLY: '해결 감사 크레딧은 질문과 답변 게시판에서만 걸 수 있습니다.',
+    BOUNTY_LIMIT: '가입 후 7일 동안은 한 번에 100 크레딧, 하루 두 번까지 크레딧 의뢰를 올릴 수 있습니다.', SELF_ACCEPT_NOT_ALLOWED: '내가 쓴 댓글이나 요청에는 크레딧을 전달할 수 없습니다.',
+    SELF_ASSIGN_NOT_ALLOWED: '본인이 올린 진단 요청은 직접 수락하거나 답변할 수 없습니다.', BOUNTY_ALREADY_AWARDED: '이미 크레딧이 전달된 질문은 채택을 바꿀 수 없습니다.', BOUNTY_EXPIRED: '의뢰 기간 14일이 지나 채택할 수 없습니다.',
+    HAS_ANSWERS: '이미 다른 회원의 답변이 달려 있어 크레딧 의뢰를 취소하거나 글을 지울 수 없습니다.', EDIT_LOCKED_AFTER_ANSWERS: '다른 회원의 답변이 달린 크레딧 질문은 본문을 고칠 수 없습니다. 추가 내용은 댓글로 남겨 주세요.',
+    HAS_UNSETTLED_BOUNTY: '답변이 도착한 크레딧 요청입니다. 해결 확인으로 크레딧을 전달하거나 환불 검토 요청을 선택한 뒤 지워 주세요.', TOO_EARLY_TO_ACCEPT: '글을 올린 직후 1분 동안은 채택할 수 없습니다. 잠시 뒤 다시 눌러 주세요.',
+    INVALID_WINNER: '탈퇴했거나 활동이 제한된 회원의 답변에는 크레딧을 전달할 수 없습니다.', ALREADY_SETTLED: '이미 정산이 끝난 의뢰입니다.', ALREADY_PROCESSED: '이미 처리되거나 삭제된 요청입니다. 새 요청으로 다시 시도해 주세요.',
+    WALLET_FROZEN: '크레딧 지갑이 일시 제한된 상태입니다. 운영팀에 문의해 주세요.', HASH_MISMATCH: '미리보기에서 확인한 내용과 달라 보내지 않았습니다. 미리보기를 다시 확인해 주세요.',
+    REPLY_NOT_SHAREABLE: '답변 작성자가 비공개 전용으로 보낸 답변이라 질문과 진단서만 공유할 수 있습니다.', PURGED: '보관 기간이 지났거나 지워진 진단 요청이라 열 수 없습니다.',
+    CONFLICT: '같은 요청 번호로 다른 내용이 들어왔습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.' };
+  assert.equal(Object.keys(want).length, 19);
+  for (const [k, v] of Object.entries(want)) assert.equal(COMMUNITY_MESSAGES[k], v, k);
+  assert.deepEqual(COMMUNITY_SORTS.find(s => s.id === 'bounty'), { id: 'bounty', name: '크레딧 의뢰순' });
+  assert.deepEqual(Object.values(DIAG_STATE_LABELS), ['접수됨', '담당자 확인 중', '답변 도착', '해결 완료', '종료 및 환불됨', '삭제됨', '파기됨']);
+  assert.equal(CREDIT_COPY.welcome, '처음 오신 기념으로 200 솔리오 크레딧을 드렸습니다. 막힌 문제가 있을 때 해결 감사 크레딧으로 걸어 보세요.');
+  assert.equal(CREDIT_COPY.maskNotice, 'API 키나 비밀번호는 올라가지 않으며, 이메일과 전화번호, 내 컴퓨터 경로의 사용자 이름은 자동으로 가려집니다.');
+  for (const v of [...Object.values(CREDIT_COPY), ...Object.values(COMMUNITY_MESSAGES)]) assert.ok(!/[·—]/.test(v), v);
+  assert.deepEqual([bountyBadge({ amount: 100, status: 'open' })?.text, bountyBadge({ amount: 100, status: 'awarded' })?.text, bountyBadge({ amount: 100, status: 'review_expired' })?.text,
+    bountyBadge({ amount: 100, status: 'cancelled_refunded' })?.text, bountyBadge(null), bountyBadge({ amount: 0, status: 'open' })], ['100 크레딧 예치됨', '해결 완료 (100 크레딧 지급)', '크레딧 정산 검토 중', '크레딧 의뢰 종료됨', null, null]);
+  assert.deepEqual([privateBountyBadge(300, 'escrowed')?.text, privateBountyBadge(300, 'refunded')?.text, privateBountyBadge(0, 'none')], ['300 크레딧 예치됨', '크레딧 의뢰 종료됨', null]);
+  assert.deepEqual([bountyAmount('0'), bountyAmount('500'), bountyAmount('custom', '10'), bountyAmount('custom', '2000'), bountyAmount('custom', '9'), bountyAmount('custom', '2001'), bountyAmount('custom', '1.5'), bountyAmount('custom', '')], [0, 500, 10, 2000, null, null, null, null]);
+  const id = newRequestId({ getRandomValues: b => b.fill(255) });
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.match(newRequestId(), /^[0-9a-f-]{36}$/);
+});
+test('3단계 방: 로그인하면 지갑을 읽어 배지와 웰컴 안내를 보이고, 크레딧 의뢰순과 진단서 필터가 readFeed 칸으로 나가며, 지갑 창은 원장을 사람 말로 보인다', async () => {
+  const feed = [{ ...FEED[0], bounty: { id: 'b1', amount: 100, status: 'open', expiresAt: null }, diagnosticSummary: { id: D1, feature: '자동 답장' } }, { ...FEED[1], bounty: { id: 'b2', amount: 50, status: 'awarded' }, diagnosticSummary: null }];
+  const h = room3({ readFeed: () => ({ ok: true, signedIn: true, posts: feed, page: 1, hasMore: false, viewer: { signedIn: true, creditBalance: { available: 180, escrowed: 0 } } }), wallet: WALLET });
+  h.r.open(); await flush();
+  let sc = h.r.scene();
+  assert.deepEqual(sc.wallet, { available: 200, escrowed: 50, welcome: true, frozen: false });
+  assert.equal(sc.feed.welcome, CREDIT_COPY.welcome);
+  assert.deepEqual(sc.feed.items.map(i => [i.bounty?.text, i.hasDiagnostic]), [['100 크레딧 예치됨', true], ['해결 완료 (50 크레딧 지급)', false]]);
+  assert.equal(h.count('wallet'), 1);
+  assert.deepEqual(h.last('readFeed'), { board: 'all', sort: 'latest', q: undefined, page: undefined }, '필터를 쓰지 않으면 칸을 보내지 않는다');
+  await h.r.handle({ act: 'cm-sort', arg: 'bounty' }); await flush();
+  assert.deepEqual(h.last('readFeed'), { board: 'all', sort: 'bounty', q: undefined, page: undefined, onlyBounty: true });
+  await h.r.handle({ act: 'cm-filter-diag' }); await flush();
+  assert.deepEqual(h.last('readFeed'), { board: 'all', sort: 'bounty', q: undefined, page: undefined, onlyBounty: true, hasDiagnostic: true });
+  assert.equal(h.r.scene().hasDiagnostic, true);
+  await h.r.handle({ act: 'cm-filter-diag' }); await h.r.handle({ act: 'cm-sort', arg: 'latest' }); await flush();
+  assert.deepEqual(h.last('readFeed'), { board: 'all', sort: 'latest', q: undefined, page: undefined });
+  await h.r.handle({ act: 'cm-wallet' });
+  const m = h.r.scene().modal;
+  assert.deepEqual([m.kind, m.available, m.escrowed, m.earned, m.spent, m.about], ['wallet', 200, 50, 30, 10, CREDIT_COPY.about]);
+  assert.deepEqual(m.ledger.map(e => [e.label, e.delta]), [['처음 오신 기념', '+200'], ['크레딧 의뢰 예치', '-50']]);
+  // 로그아웃 상태에서는 지갑을 묻지 않고 배지도 없다
+  const out = room3({ readFeed: { ok: true, signedIn: false, posts: [], page: 1, hasMore: false } });
+  out.r.open(); await flush();
+  assert.deepEqual([out.count('wallet'), out.r.scene().wallet], [0, null]);
+  await out.r.handle({ act: 'cm-diagnose' });
+  assert.deepEqual([out.r.scene().view, out.r.scene().live], ['list', COMMUNITY_MESSAGES.SIGN_IN_REQUIRED]);
+});
+test('3단계 방: 1차 진단은 빈칸과 비밀값을 화면에서 막고, 도구가 없으면 정직한 폴백 안내와 내 API 키 재실행을 내며, 미리보기 동의 뒤 같은 요청 번호로 다시 보낸다', async () => {
+  let sendN = 0;
+  const h = room3({ wallet: WALLET, diagnoseLocal: input => (input.useByok ? { ...FALLBACK, diagnosticSource: 'byok', fallbackReason: null, byokAvailable: true, draftDiagnostic: { ...FALLBACK.draftDiagnostic, diagnosticSource: 'byok' } } : FALLBACK),
+    prepareConsent: consentOf, createPost: () => (++sendN === 1 ? { ok: false, code: 'NETWORK' } : { ok: true, id: POST_ID }) }, { ids: [R1, R2] });
+  h.r.open(); await flush();
+  await h.r.handle({ act: 'cm-diagnose' });
+  let sc = h.r.scene();
+  assert.deepEqual([sc.view, sc.diagnose.step, sc.diagnose.features.includes('자동 답장')], ['diagnose', 'input', true]);
+  await h.r.handle({ act: 'cm-diag-start', fields: { 'dg-in-feature': '', 'dg-in-symptom': '' } });
+  assert.equal(h.r.scene().diagnose.error, COMMUNITY_MESSAGES.DIAG_EMPTY);
+  await h.r.handle({ act: 'cm-diag-start', fields: { 'dg-in-feature': '자동 답장', 'dg-in-symptom': `키 ${KEY.ghp}` } });
+  assert.deepEqual([h.count('diagnoseLocal'), h.r.scene().diagnose.error], [0, COMMUNITY_MESSAGES.SECRET_DETECTED], '비밀값이면 본체에도 보내지 않는다');
+  await h.r.handle({ act: 'cm-diag-start', fields: { 'dg-in-feature': '자동 답장', 'dg-in-symptom': '짧은 증상' } });
+  assert.deepEqual([h.count('diagnoseLocal'), h.r.scene().diagnose.error], [0, COMMUNITY_MESSAGES.DIAG_SHORT], '10자 미만 증상은 화면에서 먼저 안내한다');
+  await h.r.handle({ act: 'cm-diag-start', fields: { 'dg-in-feature': '자동 답장', 'dg-in-symptom': '권한 오류 a@b.co', 'dg-in-tried': '다시 연결\n재시작' } });
+  assert.deepEqual(h.last('diagnoseLocal'), { feature: '자동 답장', symptom: '권한 오류 a@b.co', triedNote: '다시 연결\n재시작' });
+  sc = h.r.scene();
+  const res = sc.diagnose.result;
+  assert.deepEqual([sc.diagnose.step, res.notice, res.byok, res.preMasked, res.selfChecks, res.route], ['result', CREDIT_COPY.noTool, true, true, ['하나', '둘', '셋'], 'public']);
+  assert.equal(res.environment, '앱 1.2.0, win32 x64, 연결된 AI 도구 없음, 최근 오류 AUTH_EXPIRED');
+  await h.r.handle({ act: 'cm-diag-byok' });
+  assert.deepEqual(h.last('diagnoseLocal').useByok, true);
+  sc = h.r.scene();
+  assert.deepEqual([sc.diagnose.byokRun, sc.diagnose.result.notice, sc.diagnose.result.byok], [true, '', false]);
+  // 직접 입력 크레딧은 10~2000만
+  await h.r.handle({ act: 'cm-bounty', arg: 'custom' });
+  await h.r.handle({ act: 'cm-diag-preview', fields: { 'cm-bounty-custom': '5', 'dg-ask': '권한 설정 순서를 알려 주세요' } });
+  assert.deepEqual([h.count('prepareConsent'), h.r.scene().diagnose.error], [0, COMMUNITY_MESSAGES.BOUNTY_RANGE]);
+  await h.r.handle({ act: 'cm-diag-preview', fields: { 'cm-bounty-custom': '150' } });
+  const pc = h.last('prepareConsent');
+  assert.deepEqual([pc.kind, pc.bountyCredits, pc.body, pc.diagnostic.humanAsk, pc.diagnostic.diagnosticSource], ['public_post_diagnostic', 150, '권한 설정 순서를 알려 주세요', '권한 설정 순서를 알려 주세요', 'byok']);
+  assert.deepEqual(Object.keys(pc.diagnostic).sort(), ['diagnosticSource', 'environment', 'feature', 'humanAsk', 'selfChecks', 'suspectedCauses', 'symptom', 'triedSteps']);
+  sc = h.r.scene();
+  assert.deepEqual([sc.diagnose.result.consent.rows.map(r => r[0]), sc.diagnose.result.canSend, sc.diagnose.result.agreeText],
+    [['관련 기능', '증상 요약', '확인된 환경', '시도해 본 조치', '의심되는 원인', '사람에게 확인할 질문'], false, CREDIT_COPY.agree]);
+  await h.r.handle({ act: 'cm-diag-send' });
+  assert.equal(h.count('createPost'), 0, '동의 전에는 보내지 않는다');
+  // 미리보기 뒤 진단서를 고치면 미리보기와 동의를 거둔다
+  await h.r.handle({ act: 'cm-diag-agree' });
+  await h.r.handle({ act: 'cm-input', fields: { 'dg-symptom': '고친 증상' } });
+  assert.deepEqual([h.r.scene().diagnose.result.consent, h.r.scene().diagnose.result.agree], [null, false]);
+  await h.r.handle({ act: 'cm-diag-preview', fields: {} });
+  await h.r.handle({ act: 'cm-diag-agree' });
+  assert.equal(h.r.scene().diagnose.result.canSend, true);
+  await h.r.handle({ act: 'cm-diag-send' });
+  assert.equal(h.r.scene().diagnose.error, COMMUNITY_MESSAGES.NETWORK);
+  await h.r.handle({ act: 'cm-diag-send' }); await flush();
+  const sends = h.calls.filter(c => c[0] === 'createPost').map(c => c[1]);
+  assert.equal(sends.length, 2);
+  assert.deepEqual([sends[0].requestId, sends[1].requestId], [R1, R1], '같은 전송을 다시 보낼 때는 같은 요청 번호다');
+  assert.deepEqual([sends[1].board, sends[1].bountyCredits, sends[1].consentHash, sends[1].diagnostic.symptom], ['qna', 150, 'f'.repeat(64), '고친 증상']);
+  sc = h.r.scene();
+  assert.deepEqual([sc.view, sc.live], ['post', '진단서를 커뮤니티에 올렸습니다.']);
+});
+test('3단계 방: 비공개 전송은 30일 파기 동의를 덧붙여 createDiagnostic으로 보내고, 해시가 어긋나면 미리보기와 요청 번호를 새로 받는다. 셀프 해결은 목록으로 돌아간다', async () => {
+  let n = 0;
+  const h = room3({ diagnoseLocal: FALLBACK, prepareConsent: consentOf, createDiagnostic: () => (++n === 1 ? { ok: false, code: 'HASH_MISMATCH' } : { ok: true, diagnostic: { id: D1 }, masked: false }),
+    readDiagnostic: id => ({ ok: true, diagnostic: { id, state: 'open', feature: '자동 답장', symptom: 's', bountyAmount: 0, bountyStatus: 'none', purgeAt: new Date(Date.now() + 30 * 864e5).toISOString() }, replies: [] }) }, { ids: [R1, R2] });
+  h.r.open(); await flush();
+  await h.r.handle({ act: 'cm-diagnose' });
+  await h.r.handle({ act: 'cm-diag-start', fields: { 'dg-in-feature': '사무실', 'dg-in-symptom': '부서가 계속 멈춥니다.' } });
+  await h.r.handle({ act: 'cm-diag-route', arg: 'private' });
+  await h.r.handle({ act: 'cm-bounty', arg: '300' });
+  await h.r.handle({ act: 'cm-diag-preview' });
+  assert.deepEqual([h.last('prepareConsent').kind, h.last('prepareConsent').bountyCredits], ['private_diagnostic', 300]);
+  assert.equal(h.r.scene().diagnose.result.agreeText, `${CREDIT_COPY.agree} ${CREDIT_COPY.agreePrivate}`);
+  await h.r.handle({ act: 'cm-diag-agree' }); await h.r.handle({ act: 'cm-diag-send' });
+  assert.deepEqual([h.r.scene().diagnose.error, h.r.scene().diagnose.result.consent], [COMMUNITY_MESSAGES.HASH_MISMATCH, null]);
+  await h.r.handle({ act: 'cm-diag-preview' }); await h.r.handle({ act: 'cm-diag-agree' }); await h.r.handle({ act: 'cm-diag-send' }); await flush();
+  const sends = h.calls.filter(c => c[0] === 'createDiagnostic').map(c => c[1]);
+  assert.deepEqual(sends.map(s => s.requestId), [R1, R2], '어긋난 뒤에는 새 요청 번호다');
+  assert.deepEqual([sends[1].bountyCredits, sends[1].consentHash], [300, 'f'.repeat(64)]);
+  const sc = h.r.scene();
+  assert.deepEqual([sc.view, sc.tab, sc.diagnostic.id, sc.live], ['diagnostic', 'diagnostics', D1, '진단서를 멘토와 운영팀에게 비공개로 보냈습니다.']);
+  const g = room3({ diagnoseLocal: FALLBACK });
+  g.r.open(); await flush();
+  await g.r.handle({ act: 'cm-diagnose' });
+  await g.r.handle({ act: 'cm-diag-start', fields: { 'dg-in-feature': '사무실', 'dg-in-symptom': '부서가 계속 멈춥니다.' } });
+  await g.r.handle({ act: 'cm-diag-solved' });
+  assert.deepEqual([g.r.scene().view, g.r.scene().live, g.count('createPost') + g.count('createDiagnostic')], ['list', '해결되셨다니 다행입니다. 다음에 막히면 언제든 다시 진단받아 보세요.', 0]);
+});
+const BOUNTY_POST = (over = {}, comments = null) => id => ({ ok: true, signedIn: true, post: { id, boardSlug: 'qna', boardName: '질문과 답변', state: 'visible', deletedPlaceholder: false, title: '권한 오류', body: '도와주세요', authorName: '나', isAuthor: true,
+  reactionCount: 0, commentCount: 2, acceptedCommentId: null, myReacted: false, createdAt: new Date().toISOString(), editedAt: null, meta: null,
+  bounty: { id: 'b1', amount: 100, status: 'open', expiresAt: null, winnerCommentId: null, winnerUserId: null, reviewRequestedAt: null },
+  diagnostic: { id: D1, feature: '자동 답장', symptom: '권한 오류', environment: { platform: 'win32', arch: 'x64', aiTool: 'cli_claude', recentErrorCodes: [] }, triedSteps: [], suspectedCauses: ['연결 만료'], humanAsk: '확인할 설정은?', selfChecks: [], diagnosticSource: 'cli_claude' }, ...over },
+  comments: comments ?? [{ id: 'c1', postId: id, body: '다시 연결해 보세요', authorName: '멘토', isAuthor: false, accepted: false, authorBadge: 'mentor', reactionCount: 0, myReacted: false, createdAt: new Date().toISOString() },
+    { id: 'c2', postId: id, body: '운영팀입니다', authorName: '운영', isAuthor: false, accepted: false, authorBadge: 'admin', reactionCount: 0, myReacted: false, createdAt: new Date().toISOString() }] });
+test('3단계 방: 크레딧 질문은 진단 카드와 배지를 보이고, 채택은 확인 창을 거쳐 보내며 자동 한도 검토 전환을 알린다. 답이 없으면 의뢰를 취소한다', async () => {
+  const h = room3({ readPost: BOUNTY_POST(), acceptComment: { ok: true, accepted: true, bountyStatus: 'review_requested' }, wallet: WALLET });
+  h.r.open({ postId: POST_ID }); await flush();
+  let sc = h.r.scene();
+  assert.equal(sc.post.bounty.text, '100 크레딧 예치됨');
+  assert.deepEqual(sc.post.diagnostic.map(r => r[0]), ['관련 기능', '증상 요약', '확인된 환경', '시도해 본 조치', '의심되는 원인', '사람에게 확인할 질문']);
+  assert.equal(sc.post.diagnostic[2][1], 'win32 x64, Claude 구독 도구');
+  assert.deepEqual(sc.comments.map(c => [c.badge, c.acceptLabel, c.canAccept]), [['공식 멘토', '해결로 채택하고 100 크레딧 전달', true], ['SYNK 팀', '해결로 채택하고 100 크레딧 전달', true]]);
+  assert.equal(sc.post.canCancelBounty, false, '다른 회원의 답이 있으면 취소할 수 없다');
+  await h.r.handle({ act: 'cm-accept', arg: 'c1' });
+  assert.equal(h.count('acceptComment'), 0, '확인 전에는 채택하지 않는다');
+  const m = h.r.scene().modal;
+  assert.deepEqual([m.kind, m.title, m.confirm], ['accept', '이 답변을 해결로 채택하고 100 솔리오 크레딧을 전달할까요? 한 번 전달된 크레딧은 되돌릴 수 없습니다.', '해결로 채택하고 100 크레딧 전달']);
+  await h.r.handle({ act: 'cm-accept-yes' }); await flush();
+  assert.equal(h.last('acceptComment'), 'c1');
+  assert.deepEqual([h.r.scene().modal, h.r.scene().live], [null, CREDIT_COPY.autoReview]);
+  // 무료 질문은 확인 없이 바로 고른다
+  const free = room3({ readPost: BOUNTY_POST({ bounty: null, diagnostic: null }), acceptComment: { ok: true, accepted: true } });
+  free.r.open({ postId: POST_ID }); await flush();
+  assert.equal(free.r.scene().comments[0].acceptLabel, CREDIT_COPY.freeAccept);
+  await free.r.handle({ act: 'cm-accept', arg: 'c1' });
+  assert.deepEqual([free.count('acceptComment'), free.r.scene().modal], [1, null]);
+  // 지급된 질문은 채택을 바꿀 수 없다
+  const done = room3({ readPost: BOUNTY_POST({ bounty: { id: 'b1', amount: 100, status: 'awarded', winnerCommentId: 'c1' } }) });
+  done.r.open({ postId: POST_ID }); await flush();
+  assert.deepEqual([done.r.scene().post.bounty.text, done.r.scene().comments.some(c => c.canAccept)], ['해결 완료 (100 크레딧 지급)', false]);
+  // 다른 회원 답이 없으면 의뢰를 취소하고 돌려받는다
+  const c = room3({ readPost: BOUNTY_POST({}, []), cancelBounty: { ok: true, refunded: 100, available: 300, escrowed: 0 } });
+  c.r.open({ postId: POST_ID }); await flush();
+  assert.equal(c.r.scene().post.canCancelBounty, true);
+  await c.r.handle({ act: 'cm-bounty-cancel' }); await flush();
+  assert.deepEqual([c.last('cancelBounty'), c.r.scene().live], [{ postId: POST_ID }, '크레딧 의뢰를 취소하고 100 크레딧을 돌려받았습니다.']);
+});
+test('3단계 방: 다른 회원의 답변자는 72시간이 지나야 지급 검토를 요청하고, 질문 글쓰기는 감사 크레딧을 질문 게시판에서만 건다', async () => {
+  const old = new Date(Date.now() - 73 * 3600e3).toISOString(), fresh = new Date().toISOString();
+  const mk = when => BOUNTY_POST({ isAuthor: false, authorName: '질문한 분' }, [{ id: 'c9', postId: POST_ID, body: '제 답입니다', authorName: '나', isAuthor: true, accepted: false, authorBadge: null, reactionCount: 0, myReacted: false, createdAt: when }]);
+  const h = room3({ readPost: mk(old), requestBountyReview: { ok: true, bountyStatus: 'review_requested' } });
+  h.r.open({ postId: POST_ID }); await flush();
+  assert.equal(h.r.scene().comments[0].canRequestReview, true);
+  await h.r.handle({ act: 'cm-bounty-review' });
+  assert.equal(h.r.scene().modal.kind, 'review');
+  await h.r.handle({ act: 'cm-bounty-review-send', fields: { 'cm-modal-text': '' } }); await flush();
+  assert.deepEqual(h.last('requestBountyReview'), { postId: POST_ID, reason: '답변을 달고 72시간이 지나도록 채택 응답이 없습니다.' });
+  const early = room3({ readPost: mk(fresh) });
+  early.r.open({ postId: POST_ID }); await flush();
+  assert.equal(early.r.scene().comments[0].canRequestReview, false);
+  const w = room3({ createPost: { ok: true, id: POST_ID } });
+  w.r.open(); await flush();
+  await w.r.handle({ act: 'cm-new' });
+  await w.r.handle({ act: 'cm-draft-board', arg: 'rules', fields: {} });
+  assert.equal(w.r.scene().compose.bounty, null);
+  await w.r.handle({ act: 'cm-draft-board', arg: 'qna', fields: {} });
+  const b = w.r.scene().compose.bounty;
+  assert.deepEqual([b.label, b.note, b.presets.map(p => p[0])], [CREDIT_COPY.bountyLabel, CREDIT_COPY.bountyNote, ['무료', '50', '100', '300', '500', '직접 입력']]);
+  await w.r.handle({ act: 'cm-bounty', arg: '100' });
+  await w.r.handle({ act: 'cm-submit', fields: { 'cm-title': '질문', 'cm-body': '막혔어요' } }); await flush();
+  assert.deepEqual(w.last('createPost'), { board: 'qna', title: '질문', body: '막혔어요', meta: {}, bountyCredits: 100, requestId: '50000000-0000-4000-8000-000000000000' });
+});
+test('3단계 방: 내 비공개 진단 요청은 상태 일곱 가지와 파기 예정일을 보이고, 보충 설명과 해결 확인, 미정산 3분기 지우기를 잇는다', async () => {
+  const purge = new Date(Date.now() + 20 * 864e5).toISOString();
+  const items = ['open', 'assigned', 'answered', 'resolved', 'closed', 'deleted', 'purged'].map((state, i) => ({ id: `6000000${i}-0000-4000-8000-000000000000`, state, feature: '자동 답장', symptomSummary: '권한 오류', bountyAmount: i === 2 ? 300 : 0, bountyStatus: i === 2 ? 'escrowed' : 'none', purgeAt: purge, publishedOnce: false, createdAt: new Date().toISOString() }));
+  const detail = { id: D1, state: 'answered', feature: '자동 답장', symptom: '권한 오류', environment: null, triedSteps: [], suspectedCauses: [], humanAsk: '', selfChecks: [], diagnosticSource: 'manual', bountyAmount: 300, bountyStatus: 'escrowed', assignedMentorAlias: '멘토 A', publishedOnce: false, purgeAt: purge, createdAt: new Date().toISOString() };
+  const replies = [{ id: R1, authorRole: 'mentor', authorAlias: '멘토 A', summary: '토큰 만료', steps: ['다시 로그인', '권한 허용'], prevention: '월 1회 확인', suggestedRule: '- 만료 알림', allowPublicShare: false, waiveBounty: false, createdAt: new Date().toISOString() },
+    { id: R2, authorRole: 'requester', authorAlias: null, summary: '해 봤어요', steps: [], createdAt: new Date().toISOString() }];
+  let del = 0;
+  const h = room3({ listDiagnostics: { ok: true, items }, readDiagnostic: () => ({ ok: true, diagnostic: detail, replies }), followupDiagnostic: { ok: true, reply: {}, masked: true },
+    resolveDiagnostic: { ok: true, bountyOutcome: 'awarded', awardedAmount: 300 }, deleteDiagnostic: () => (++del === 1 ? { ok: false, code: 'HAS_UNSETTLED_BOUNTY' } : { ok: true, deleted: true, refunded: 0, reviewQueued: true }) });
+  h.r.open(); await flush();
+  await h.r.handle({ act: 'cm-tab', arg: 'diagnostics' }); await flush();
+  let sc = h.r.scene();
+  assert.equal(sc.view, 'diagnostics');
+  assert.deepEqual(sc.diagnostics.items.map(i => i.stateLabel), ['접수됨', '담당자 확인 중', '답변 도착', '해결 완료', '종료 및 환불됨', '삭제됨', '파기됨']);
+  assert.equal(sc.diagnostics.items[2].bounty.text, '300 크레딧 예치됨');
+  assert.match(sc.diagnostics.items[0].purge, /^\d{4}\.\d{2}\.\d{2} 자동 파기 예정$/);
+  assert.deepEqual([sc.diagnostics.items[6].purge, sc.diagnostics.items[6].canOpen], ['', false]);
+  await h.r.handle({ act: 'cm-diag-open', arg: D1 }); await flush();
+  sc = h.r.scene();
+  assert.deepEqual([sc.view, sc.diagnostic.canResolve, sc.diagnostic.resolveLabel, sc.diagnostic.followupLeft, sc.diagnostic.mentor], ['diagnostic', true, '해결됐어요 (300 크레딧 전달)', 2, '멘토 A']);
+  assert.deepEqual([sc.diagnostic.replies[0].role, sc.diagnostic.replies[0].steps, sc.diagnostic.replies[1].role], ['공식 멘토', ['다시 로그인', '권한 허용'], '내 보충 설명']);
+  await h.r.handle({ act: 'cm-diag-followup', fields: { 'cm-diag-followup': `키 ${KEY.ghp}` } });
+  assert.equal(h.count('followupDiagnostic'), 0);
+  await h.r.handle({ act: 'cm-diag-followup', fields: { 'cm-diag-followup': '메일 a@b.co 로 왔어요' } });
+  assert.deepEqual(h.last('followupDiagnostic'), { diagnosticId: D1, message: '메일 ●●● 로 왔어요' });
+  // 미정산 답변 건: 지우기는 3분기 안내를 띄우고, 그냥 지우기는 보내지 않는다
+  await h.r.handle({ act: 'cm-diag-delete' });
+  const m = h.r.scene().modal;
+  assert.deepEqual([m.kind, m.unsettled, m.note, m.resolveLabel], ['diag-delete', true, CREDIT_COPY.unsettledDelete, '해결됐어요 (300 크레딧 전달)']);
+  await h.r.handle({ act: 'cm-diag-delete-yes', arg: '' });
+  assert.equal(h.count('deleteDiagnostic'), 0);
+  await h.r.handle({ act: 'cm-diag-delete-yes', arg: 'review' });
+  assert.deepEqual(h.last('deleteDiagnostic'), { diagnosticId: D1, deleteWithReview: true });
+  assert.equal(h.r.scene().modal.error, COMMUNITY_MESSAGES.HAS_UNSETTLED_BOUNTY);
+  await h.r.handle({ act: 'cm-diag-delete-yes', arg: 'review' }); await flush();
+  sc = h.r.scene();
+  assert.deepEqual([sc.view, sc.modal, sc.live], ['diagnostics', null, '진단 요청을 지웠습니다. 크레딧 정산은 운영팀이 검토합니다.']);
+  await h.r.handle({ act: 'cm-diag-open', arg: D1 }); await flush();
+  await h.r.handle({ act: 'cm-diag-resolve' }); await flush();
+  assert.deepEqual(h.last('resolveDiagnostic'), { diagnosticId: D1, replyId: R1 });
+  assert.equal(h.r.scene().live, '해결 확인과 함께 300 크레딧을 전달했습니다.');
+  // 정산할 것이 없는 건은 바로 지우기 확인만 띄운다. 파기된 건은 PURGED 문구로 알린다
+  const plain = room3({ readDiagnostic: () => ({ ok: true, diagnostic: { ...detail, state: 'open', bountyAmount: 0, bountyStatus: 'none' }, replies: [] }) });
+  plain.r.open(); await flush();
+  await plain.r.handle({ act: 'cm-diag-open', arg: D1 }); await flush();
+  assert.equal(plain.r.scene().diagnostic.canResolve, false);
+  await plain.r.handle({ act: 'cm-diag-delete' });
+  assert.equal(plain.r.scene().modal.unsettled, false);
+  const gone = room3({ readDiagnostic: { ok: false, code: 'PURGED' } });
+  gone.r.open(); await flush();
+  await gone.r.handle({ act: 'cm-diag-open', arg: D1 }); await flush();
+  assert.equal(gone.r.scene().diagnostic.error, COMMUNITY_MESSAGES.PURGED);
+});
+test('3단계 방: 해결한 비공개 진단은 공유 허용 답변일 때만 답변 포함을 묻고, 미리보기 동의 뒤 질문과 답변 게시판으로 올린다', async () => {
+  const detail = { id: D1, state: 'resolved', feature: '자동 답장', symptom: '권한 오류가 납니다\n둘째 줄', environment: { platform: 'win32', extra: 'x' }, triedSteps: ['재시작'], suspectedCauses: [], humanAsk: '무엇을 볼까요?', selfChecks: ['하나'], diagnosticSource: 'cli_claude',
+    bountyAmount: 0, bountyStatus: 'none', publishedOnce: false, purgeAt: new Date(Date.now() + 864e5).toISOString(), createdAt: new Date().toISOString() };
+  const reply = share => ({ id: R1, authorRole: 'mentor', authorAlias: '멘토 A', summary: '토큰 만료', steps: ['다시 로그인'], prevention: '', suggestedRule: '', allowPublicShare: share, waiveBounty: false, createdAt: new Date().toISOString() });
+  const h = room3({ readDiagnostic: () => ({ ok: true, diagnostic: detail, replies: [reply(true)] }), prepareConsent: consentOf, publishDiagnosticToQna: { ok: true, postId: POST_ID } });
+  h.r.open(); await flush();
+  await h.r.handle({ act: 'cm-diag-open', arg: D1 }); await flush();
+  assert.equal(h.r.scene().diagnostic.canPublish, true);
+  await h.r.handle({ act: 'cm-diag-publish' });
+  let m = h.r.scene().modal;
+  assert.deepEqual([m.kind, m.title, m.postTitle, m.body, m.canInclude, m.includeReply], ['publish', CREDIT_COPY.share, '권한 오류가 납니다', '무엇을 볼까요?', true, false]);
+  await h.r.handle({ act: 'cm-pub-include' });
+  await h.r.handle({ act: 'cm-pub-preview', fields: { 'cm-pub-title': '권한 오류 해결', 'cm-pub-body': '무엇을 볼까요?' } });
+  const pc = h.last('prepareConsent');
+  assert.deepEqual([pc.kind, pc.diagnosticId, pc.title, pc.includeReply, pc.replyId, pc.reply.summary], ['publish_diagnostic_to_qna', D1, '권한 오류 해결', true, R1, '토큰 만료']);
+  assert.deepEqual(pc.diagnostic.environment, { platform: 'win32', recentErrorCodes: [] }, '본체가 받지 않는 환경 칸은 빼고 보낸다');
+  m = h.r.scene().modal;
+  assert.deepEqual([m.preview.replyBody, m.agreeText, m.canSend], ['핵심 원인: 토큰 만료', CREDIT_COPY.shareAgree, false]);
+  await h.r.handle({ act: 'cm-pub-send' });
+  assert.equal(h.count('publishDiagnosticToQna'), 0);
+  await h.r.handle({ act: 'cm-pub-agree' }); await h.r.handle({ act: 'cm-pub-send' }); await flush();
+  assert.deepEqual(h.last('publishDiagnosticToQna'), { diagnosticId: D1, title: '권한 오류 해결', body: '무엇을 볼까요?', includeReply: true, replyId: R1, consentHash: 'f'.repeat(64) });
+  assert.deepEqual([h.r.scene().view, h.r.scene().live], ['post', '커뮤니티 질문과 답변 게시판에 공유했습니다.']);
+  const closed = room3({ readDiagnostic: () => ({ ok: true, diagnostic: detail, replies: [reply(false)] }) });
+  closed.r.open(); await flush();
+  await closed.r.handle({ act: 'cm-diag-open', arg: D1 }); await flush();
+  await closed.r.handle({ act: 'cm-diag-publish' });
+  assert.deepEqual([closed.r.scene().modal.canInclude, closed.r.scene().modal.notShareable], [false, true]);
+  await closed.r.handle({ act: 'cm-pub-include' });
+  assert.equal(closed.r.scene().modal.includeReply, false, '공유를 허용하지 않은 답변은 담을 수 없다');
+});
+test('3단계 그리기: 목록 위 지갑 배지와 진단서 필터, 진단 화면의 단계별 문구와 동의 체크, 크레딧 채택 확인 창을 그리고, 글은 모두 textContent로 넣는다', async () => {
+  const { document, host } = mini();
+  const h = room3({ readFeed: () => ({ ok: true, signedIn: true, posts: [{ ...FEED[0], bounty: { amount: 100, status: 'open' }, diagnosticSummary: { id: D1, feature: '자동 답장' } }], page: 1, hasMore: false }),
+    wallet: WALLET, diagnoseLocal: FALLBACK, prepareConsent: consentOf, readPost: BOUNTY_POST(), acceptComment: { ok: true, accepted: true, bountyStatus: 'awarded', awardedAmount: 100 } });
+  const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open(); await flush(); view.render(h.r.scene());
+  assert.deepEqual([...host.querySelectorAll('.cm-wallet span')].map(s => s.textContent), ['내 크레딧 200', '예치 중 50']);
+  assert.equal(words(host.querySelector('.cm-welcome')), CREDIT_COPY.welcome);
+  assert.equal(host.querySelectorAll('.oss-pill').length, 1);
+  assert.match(words(host.querySelector('.cm-row')), /100 크레딧 예치됨/);
+  assert.match(words(host.querySelector('.cm-row')), /솔리오 진단서 포함/);
+  assert.deepEqual([...host.querySelectorAll('[data-fx-act="cm-sort"]')].map(b => b.textContent), ['최신순', '크레딧 의뢰순', '공감순', '답변 기다림']);
+  const filter = host.querySelector('[data-fx-act="cm-filter-diag"]');
+  assert.equal(words(filter.parentNode), '솔리오 진단서 포함만 보기');
+  filter.click(); await flush(); view.render(h.r.scene());
+  assert.equal(host.querySelector('[data-fx-act="cm-filter-diag"]').checked, true);
+  assert.equal(h.last('readFeed').hasDiagnostic, true);
+  host.querySelector('[data-fx-act="cm-wallet"]').click(); await flush(); view.render(h.r.scene());
+  assert.ok(words(host.querySelector('[data-cm-modal="wallet"]')).includes(CREDIT_COPY.about));
+  host.querySelector('[data-fx-act="cm-modal-close"]').click(); await flush();
+  // 진단 화면: 입력 → 결과 → 미리보기와 동의
+  host.querySelector('[data-fx-act="cm-diagnose"]').click(); await flush(); view.render(h.r.scene());
+  const text = () => words(host);
+  for (const s of [CREDIT_COPY.diagnoseCta, CREDIT_COPY.diagnoseSub, CREDIT_COPY.aiNotice, CREDIT_COPY.featureLabel, CREDIT_COPY.symptomLabel, CREDIT_COPY.triedLabel, CREDIT_COPY.start]) assert.ok(text().includes(s), s);
+  assert.equal(host.querySelector('[data-fx-f="dg-in-symptom"]').placeholder, CREDIT_COPY.symptomHint);
+  assert.equal(host.querySelectorAll('.oss-pill').length, 1, '진단 입력에서는 진단 시작만 꽉 찬 알약이다');
+  host.querySelector('[data-fx-f="dg-in-feature"]').value = '자동 답장'; host.querySelector('[data-fx-f="dg-in-symptom"]').value = '메일 발송 권한 오류가 납니다';
+  host.querySelector('[data-fx-act="cm-diag-start"]').click(); await flush(); view.render(h.r.scene());
+  for (const s of [CREDIT_COPY.noTool, CREDIT_COPY.byokBtn, CREDIT_COPY.selfTitle, CREDIT_COPY.selfDone, CREDIT_COPY.humanTitle, CREDIT_COPY.routePublic, CREDIT_COPY.routePublicNote, CREDIT_COPY.routePrivate, CREDIT_COPY.routePrivateNote,
+    CREDIT_COPY.bountyLabel, CREDIT_COPY.bountyNote, '관련 기능', '증상 요약', '확인된 환경', '시도해 본 조치', '의심되는 원인', '사람에게 확인할 질문']) assert.ok(text().includes(s), s);
+  assert.deepEqual([...host.querySelectorAll('.cm-steps li')].map(li => li.textContent), ['하나', '둘', '셋']);
+  assert.equal(host.querySelectorAll('.oss-pill').length, 1);
+  host.querySelector('[data-fx-act="cm-diag-route"][data-fx-arg="private"]').click(); await flush(); view.render(h.r.scene());
+  assert.equal(host.querySelector('[data-fx-act="cm-diag-route"][data-fx-arg="private"]').getAttribute('aria-pressed'), 'true');
+  host.querySelector('[data-fx-act="cm-diag-preview"]').click(); await flush(); view.render(h.r.scene());
+  const consent = host.querySelector('[data-cm-consent]');
+  assert.ok(words(consent).includes(CREDIT_COPY.maskNotice));
+  assert.ok(words(consent).includes(`${CREDIT_COPY.agree} ${CREDIT_COPY.agreePrivate}`));
+  assert.equal(host.querySelector('[data-cm-diag-send]').disabled, true, '동의 전에는 보내기가 잠긴다');
+  host.querySelector('[data-fx-act="cm-diag-agree"]').click(); await flush(); view.render(h.r.scene());
+  assert.equal(host.querySelector('[data-cm-diag-send]').disabled, false);
+  assert.equal(host.querySelectorAll('.oss-pill').length, 1, '미리보기 뒤에는 보내기만 꽉 찬 알약이다');
+  // 글 상세: 크레딧 배지, 작성자 배지, 채택 확인 창
+  host.querySelector('[data-fx-act="cm-back"]').click(); await flush();
+  await h.r.handle({ act: 'cm-open', arg: POST_ID }); await flush(); view.render(h.r.scene());
+  assert.match(words(host.querySelector('.cm-post')), /100 크레딧 예치됨/);
+  assert.deepEqual([...host.querySelectorAll('.cm-comment .cm-badge')].map(b => b.textContent), ['공식 멘토', 'SYNK 팀']);
+  assert.equal(host.querySelectorAll('.cm-dcard .cm-dt').length, 6);
+  host.querySelector('[data-fx-act="cm-accept"]').click(); await flush(); view.render(h.r.scene());
+  const modal = host.querySelector('[data-cm-modal="accept"]');
+  assert.equal(host.querySelector('#cm-modal-h').textContent, '이 답변을 해결로 채택하고 100 솔리오 크레딧을 전달할까요? 한 번 전달된 크레딧은 되돌릴 수 없습니다.');
+  assert.equal(modal.querySelectorAll('.oss-pill').length, 1);
+  assert.equal(h.count('acceptComment'), 0);
+  modal.querySelector('[data-fx-act="cm-accept-yes"]').click(); await flush();
+  assert.equal(h.last('acceptComment'), 'c1');
+  assert.ok(!/[·—]/.test(host.textContent));
+  // 사용자 글과 진단 카드, 답변은 textContent로만 넣는다
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(source('renderer/solio-community-view.mjs')));
+});
+test('3단계 그리기: 내 비공개 진단 요청 상세는 답변 네 칸 이름과 해결 확인 알약을 보이고, 미정산 지우기 창은 세 갈래를 낸다', async () => {
+  const { document, host } = mini();
+  const detail = { id: D1, state: 'answered', feature: '자동 답장', symptom: '<b>권한</b> 오류', environment: null, triedSteps: [], suspectedCauses: [], humanAsk: '', selfChecks: [], diagnosticSource: 'manual', bountyAmount: 300, bountyStatus: 'escrowed', publishedOnce: false, purgeAt: new Date(Date.now() + 864e5).toISOString(), createdAt: new Date().toISOString() };
+  const h = room3({ listDiagnostics: { ok: true, items: [{ id: D1, state: 'answered', feature: '자동 답장', symptomSummary: '권한 오류', bountyAmount: 300, bountyStatus: 'escrowed', purgeAt: detail.purgeAt, createdAt: detail.createdAt }] },
+    readDiagnostic: () => ({ ok: true, diagnostic: detail, replies: [{ id: R1, authorRole: 'admin', authorAlias: '운영', summary: '토큰 만료', steps: ['다시 로그인'], prevention: '자주 확인', suggestedRule: '규칙', allowPublicShare: false, waiveBounty: false, createdAt: new Date().toISOString() }] }) });
+  const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open(); await flush(); view.render(h.r.scene());
+  host.querySelector('[data-fx-act="cm-tab"][data-fx-arg="diagnostics"]').click(); await flush(); view.render(h.r.scene());
+  assert.ok(words(host).includes(CREDIT_COPY.diagsTitle));
+  assert.match(words(host.querySelector('.cm-diags')), /답변 도착.*300 크레딧 예치됨.*자동 파기 예정/);
+  host.querySelector('[data-fx-act="cm-diag-open"]').click(); await flush(); view.render(h.r.scene());
+  for (const s of ['핵심 원인 한 줄', '따라 할 해결 순서', '다시 막히지 않는 팁', '부서 규칙 보완안', 'SYNK 팀', CREDIT_COPY.deleteNow]) assert.ok(words(host).includes(s), s);
+  assert.equal(host.querySelector('.cm-post .oss-pill').textContent, '해결됐어요 (300 크레딧 전달)');
+  assert.equal(host.querySelectorAll('.oss-pill').length, 1, '상세에서는 해결 확인만 꽉 찬 알약이다');
+  assert.ok([...host.querySelectorAll('.cm-dd')].some(d => d.textContent === '<b>권한</b> 오류'), '사용자 글은 글자 그대로 넣는다');
+  host.querySelector('[data-fx-act="cm-diag-delete"]').click(); await flush(); view.render(h.r.scene());
+  const modal = host.querySelector('[data-cm-modal="diag-delete"]');
+  assert.ok(words(modal).includes(CREDIT_COPY.unsettledDelete));
+  assert.deepEqual([...modal.querySelectorAll('button')].map(b => b.textContent), ['해결됐어요 (300 크레딧 전달)', '환불 검토 요청 후 본문 먼저 지우기', '닫기']);
+  assert.ok(!/[·—]/.test(host.textContent));
 });

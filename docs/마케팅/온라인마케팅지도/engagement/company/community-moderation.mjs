@@ -22,6 +22,8 @@ export const COMMUNITY_TARGET_REASON_MAX=200;
 const uuid=value=>typeof value==='string'&&UUID.test(value);
 const oneOf=(...values)=>value=>values.includes(value);
 const reasonText=({min=2,max=COMMUNITY_REASON_MAX}={})=>value=>typeof value==='string'&&value.length<=max&&!CONTROL.test(value)&&value.trim()===value&&value.length>=min;
+const creditDelta=value=>Number.isSafeInteger(value)&&value!==0&&Math.abs(value)<=100_000;
+const boolVal=value=>typeof value==='boolean';
 const targetType=oneOf('post','comment');
 // 시각은 시간대(Z 또는 +09:00 꼴)가 붙은 ISO-8601만 받는다. 시간대가 없으면 읽는 곳마다 다른 시각이 되어 판 확인과 요약 비교가 어긋난다(r3 GA1, GA4).
 // 달력에 없는 날(2026-02-30)과 틀린 시간대(+25:00)도 거절한다. 화면(public/admin-community.js communityIsoNanos)과 같은 기준이다(r4 GA5, GA6, GA7).
@@ -53,17 +55,24 @@ export const COMMUNITY_OPS=Object.freeze({
   inspect:{endpoint:'community-moderate',action:'inspect',write:false,keys:{targetType:[targetType,true],targetId:[uuid,true]}},
   // 되살리기는 화면에 열려 있던 상태(블라인드 또는 운영자 삭제)와 고친 시각을 함께 보낸다. 그사이 바뀌었으면 커뮤니티 서버가 409 STATE_CHANGED로 막는다(r3 GA2, GA5).
   restore:{endpoint:'community-moderate',action:'restore',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true],expectedState:[oneOf('blinded','deleted_by_admin'),true],expectedEditedAt:[editedAtValue,true]}},
-  delete:{endpoint:'community-moderate',action:'delete',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true]}},
+  delete:{endpoint:'community-moderate',action:'delete',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true],bountyOutcome:[oneOf('refund','forfeit'),false]}},
   // 남은 신고 닫기: 공개 중이거나 작성자가 지운 대상의 미처리 신고만 종결한다(작성자 삭제에 개인정보 · 불법 신고가 남았으면 커뮤니티 서버가 즉시 파기를 먼저 요구한다).
   // 공개 중(visible)이나 작성자 삭제(deleted) 가운데 화면에 열려 있던 상태와 고친 시각을 함께 보낸다(r3 GA2, GA5).
   dismiss_reports:{endpoint:'community-moderate',action:'dismiss_reports',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true],expectedState:[oneOf('visible','deleted'),true],expectedEditedAt:[editedAtValue,true]}},
   sanction:{endpoint:'community-moderate',action:'sanction',write:true,keys:{memberId:[uuid,true],level:[oneOf(...SANCTION_LEVELS),true],reason:[reasonText(),true]}},
   resolve_appeal:{endpoint:'community-moderate',action:'resolve_appeal',write:true,keys:{appealId:[uuid,true],decision:[oneOf('accepted','rejected'),true],note:[reasonText({min:0})]}},
-  takedown_pii:{endpoint:'community-admin-takedown-pii',action:null,write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[oneOf('pii','secret','illegal'),true],expectedEditedAt:[editedAtValue,true]}},
+  takedown_pii:{endpoint:'community-admin-takedown-pii',action:null,write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[oneOf('pii','secret','illegal'),true],expectedEditedAt:[editedAtValue,true],bountyOutcome:[oneOf('refund','forfeit'),false]}},
+  bounty_queue:{endpoint:'community-moderate',action:'bounty_queue',write:false,keys:{}},
+  bounty_resolve:{endpoint:'community-moderate',action:'bounty_resolve',write:true,keys:{bountyId:[uuid,true],outcome:[oneOf('award','refund','forfeit'),true],winnerCommentId:[uuid,false],reason:[reasonText({max:300}),true]}},
+  credit_adjust:{endpoint:'community-moderate',action:'credit_adjust',write:true,keys:{targetUserId:[uuid,true],delta:[creditDelta,true],bucket:[oneOf('promo','earned','paid'),false],reason:[reasonText({max:300}),true],requestId:[uuid,true]}},
+  credit_freeze:{endpoint:'community-moderate',action:'credit_freeze',write:true,keys:{targetUserId:[uuid,true],frozen:[boolVal,true],reason:[reasonText({max:300}),true]}},
+  credit_overview:{endpoint:'community-moderate',action:'credit_overview',write:false,keys:{targetUserId:[uuid,true]}},
+  member_badge:{endpoint:'community-moderate',action:'member_badge',write:true,keys:{targetUserId:[uuid,true],badge:[oneOf('mentor'),true],enabled:[boolVal,true],reason:[reasonText({max:300}),true]}},
 });
 export const COMMUNITY_OP_LABELS=Object.freeze({
   queue:'신고 대기열 보기',overdue_summary:'72시간 넘은 신고 보기',inspect:'원문 전체 보기',restore:'되살리기',delete:'일반 정책 삭제',dismiss_reports:'남은 신고 닫기',
   sanction:'작성자 제재',resolve_appeal:'이의 신청 처리',takedown_pii:'개인정보, 비밀값, 불법 내용 즉시 파기',
+  bounty_queue:'크레딧 정산 대기열 보기',bounty_resolve:'크레딧 의뢰 정산',credit_adjust:'솔리오 크레딧 조정',credit_freeze:'크레딧 지갑 제한 변경',credit_overview:'회원 크레딧 원장 조회',member_badge:'공식 멘토 공개 배지 변경',
 });
 
 // 오류 코드마다 처음 읽는 사람이 알아듣는 한 문장.
@@ -89,8 +98,13 @@ const MESSAGES={
   CONTRACT_UNSUPPORTED:'회사 서버와 커뮤니티 서버의 판이 맞지 않아요. 관리자에게 알려 주세요.',
   COMMUNITY_NOT_CONFIGURED:'커뮤니티 운영 연결이 아직 설정 전이에요. SYNK ID 로그인 서버 설정을 확인해 주세요.',
   COMMUNITY_UNAVAILABLE:'커뮤니티 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.',
-  COMMUNITY_RESULT_UNCERTAIN:'파기 요청의 확인 영수증을 확인하지 못했어요. 다시 보내기 전에 대기열을 새로고침해 처리 여부를 확인해 주세요.',
+  COMMUNITY_RESULT_UNCERTAIN:'처리 확인 영수증을 확인하지 못했어요. 다시 보내기 전에 대기열이나 원장을 새로고침해 반영 여부를 먼저 확인해 주세요.',
   COMMUNITY_UNCONFIRMED:'처리됐는지 확인하지 못했어요. 그사이 로그인 상태를 다시 확인해야 했어요. 대기열을 새로 불러와 결과를 확인해 주세요.',
+  ALREADY_SETTLED:'이미 정산이 끝난 의뢰예요.',
+  INVALID_WINNER:'탈퇴했거나 활동이 제한된 회원의 답변에는 크레딧을 전달할 수 없어요.',
+  INSUFFICIENT_CREDITS:'해당 버킷의 사용 가능 크레딧이 부족해 차감할 수 없어요.',
+  WALLET_FROZEN:'대상 회원의 크레딧 지갑이 제한된 상태예요.',
+  SELF_ACCEPT_NOT_ALLOWED:'의뢰자 본인의 댓글에는 크레딧을 전달할 수 없어요.',
 };
 const OP_MESSAGES={
   takedown_pii:{NOT_FOUND:'파기할 글이나 댓글을 찾지 못했어요. 이미 파기됐을 수 있으니 대기열을 새로 불러와 주세요.'},
@@ -127,7 +141,7 @@ export function parseCommunityAdminRequest(input){
     if(input.confirm!==true)throw communityError(400,'CONFIRM_REQUIRED');
     if(op==='takedown_pii'&&input.acknowledgeIrreversible!==true)throw communityError(400,'IRREVERSIBLE_CONFIRM_REQUIRED');
   }
-  for(const key of ['targetId','memberId','appealId'])if(typeof fields[key]==='string')fields[key]=fields[key].toLowerCase();
+  for(const key of ['targetId','memberId','appealId','bountyId','winnerCommentId','targetUserId','requestId'])if(typeof fields[key]==='string')fields[key]=fields[key].toLowerCase();
   if(fields.note==='')delete fields.note;
   const payload=spec.action?{action:spec.action,...fields}:fields;
   return {op,endpoint:spec.endpoint,write:spec.write,payload};
@@ -226,17 +240,74 @@ const INSPECT_TARGET={targetType:[targetType],id:[uuid],postId:[nullable(uuid),t
   bodyPurged:[bool],accepted:[bool,true],reportCount:[count],createdAt:[time],editedAt:[nullable(time),true],deletedAt:[nullable(time),true],purgeAt:[nullable(time),true]};
 const INSPECT_REPORT={id:[uuid],reason:[code],createdAt:[time],resolvedAt:[nullable(time),true],resolution:[nullable(code),true]};
 const INSPECT_APPEAL={id:[uuid],authorId:[nullable(uuid),true],status:[oneOf('open','accepted','rejected')],createdAt:[time],resolvedAt:[nullable(time),true]};
+// GA7·GA8(r4~r6): 이모지·문자 결합용 ZWNJ/ZWJ(U+200C~U+200D)는 보존하고, 제어문자 · 글자 방향 강제 BiDi(U+202A~U+202E, U+2066~U+2069 등)는 공백 치환한다.
+const DIAG_CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+function cpText(value,max){
+  if(value===undefined||value===null)return null;
+  if(typeof value!=='string'||value.length>200_000)return undefined;
+  const cleaned=value.replace(/\r\n?/g,'\n').replace(DIAG_CONTROL,' ');
+  return [...cleaned].length<=max?cleaned:undefined;
+}
+function readInspectDiagnostic(raw){
+  if(raw==null)return null;
+  if(typeof raw!=='object'||Array.isArray(raw))return undefined;
+  if(typeof raw.feature!=='string'||typeof raw.symptom!=='string')return undefined;
+  const feature=cpText(raw.feature,80),symptom=cpText(raw.symptom,3000);
+  const humanAsk=raw.humanAsk==null?'':cpText(raw.humanAsk,1000);
+  if(!feature||!feature.trim()||!symptom||!symptom.trim()||humanAsk===undefined)return undefined;
+  const strList=(arr,maxItems,maxLen)=>{
+    if(arr==null)return [];
+    if(!Array.isArray(arr)||arr.length>maxItems)return undefined;
+    const out=[];
+    for(const x of arr){if(typeof x!=='string')return undefined;const s=cpText(x,maxLen);if(s===undefined||s===null)return undefined;out.push(s);}
+    return out;
+  };
+  const triedSteps=strList(raw.triedSteps,10,300),suspectedCauses=strList(raw.suspectedCauses,10,300),selfChecks=strList(raw.selfChecks,10,300);
+  if(!triedSteps||!suspectedCauses||!selfChecks)return undefined;
+  if(raw.environment!=null&&(typeof raw.environment!=='object'||Array.isArray(raw.environment)))return undefined;
+  const srcEnv=raw.environment||{};
+  const errCodes=strList(srcEnv.recentErrorCodes,5,120);
+  if(!errCodes)return undefined;
+  const env={};
+  for(const k of ['appVersion','platform','arch','aiTool']){
+    const v=cpText(srcEnv[k],60);
+    if(v===undefined)return undefined;
+    if(v!==null)env[k]=v;
+  }
+  env.recentErrorCodes=errCodes;
+  const diagnosticSource=cpText(raw.diagnosticSource,40);
+  if(diagnosticSource===undefined)return undefined;
+  return {feature,symptom,environment:env,triedSteps,suspectedCauses,humanAsk,selfChecks,...(diagnosticSource!==null?{diagnosticSource}:{})};
+}
 function readInspect(data){
   const source=data?.target;const target=pick(source,INSPECT_TARGET);if(!target)return null;
   const title=fullText(source.title,200),body=fullText(source.body,20000),meta=readMeta(source.meta);
   if(title===undefined||body===undefined||meta===undefined)return null;
   if(target.bodyPurged!==(body===null))return null;
+  const diagnostic=target.bodyPurged?null:readInspectDiagnostic(source.diagnostic);
+  if(diagnostic===undefined)return null;
   const reports=list(data.reports,item=>{const row=pick(item,INSPECT_REPORT);if(!row)return null;const note=fullText(item.note,500);return note===undefined?null:{...row,note};});
   const appeals=list(data.appeals,item=>{const row=pick(item,INSPECT_APPEAL);if(!row)return null;const reason=fullText(item.reason,2000),note=fullText(item.note,2000);return reason===undefined||note===undefined?null:{...row,reason,note};});
   const audit=list(Array.isArray(data.audit)?data.audit.map(rawAudit):data.audit??[],readAudit);
   if(!reports||!appeals||!audit)return null;
-  return {target:{...target,title,body,meta},reports,appeals,audit};
+  return {target:{...target,title,body,meta,...(diagnostic?{diagnostic}:{})},reports,appeals,audit};
 }
+const CREDIT_MAX=2_147_483_647;
+const creditCount=value=>Number.isSafeInteger(value)&&value>=0&&value<=CREDIT_MAX;
+const signedCreditCount=value=>Number.isSafeInteger(value)&&Math.abs(value)<=CREDIT_MAX;
+const WALLET_BUCKETS={promoAvailable:[creditCount],earnedAvailable:[creditCount],paidAvailable:[creditCount],promoEscrowed:[creditCount],earnedEscrowed:[creditCount],paidEscrowed:[creditCount]};
+const readWallet=value=>{
+  const row=pick(value,{available:[creditCount],escrowed:[creditCount],lifetimeEarned:[creditCount],lifetimeSpent:[creditCount],welcomeGrantedAt:[nullable(time),true],frozen:[bool]});
+  if(!row)return null;
+  const buckets=pick(value.buckets,WALLET_BUCKETS);
+  return buckets?{...row,buckets}:null;
+};
+const LEDGER_ROW={id:[value=>typeof value==='string'&&value.length>0&&value.length<=64&&!CONTROL.test(value)],kind:[code],bucket:[oneOf('promo','earned','paid')],deltaAvailable:[signedCreditCount],deltaEscrowed:[signedCreditCount],afterAvailable:[creditCount],afterEscrowed:[creditCount],refType:[nullable(code),true],refId:[nullable(uuid),true],counterpartyId:[nullable(uuid),true],actorId:[nullable(uuid),true],createdAt:[time]};
+const readLedgerRow=item=>{const row=pick(item,LEDGER_ROW);return row&&texts(row,item,{note:300});};
+const BOUNTY_QUEUE_ROW={id:[uuid],postId:[uuid],postState:[STATE],sponsorId:[nullable(uuid)],amount:[creditCount],status:[oneOf('open','awarded','expired_refunded','cancelled_refunded','admin_refunded','forfeited','review_expired','review_requested')],winnerCommentId:[nullable(uuid),true],winnerUserId:[nullable(uuid),true],reviewRequestedBy:[nullable(uuid),true],expiresAt:[time],createdAt:[time]};
+const readBountyQueueRow=item=>{const row=pick(item,BOUNTY_QUEUE_ROW);return row&&texts(row,item,{postTitle:200,reviewReason:500});};
+const DIAG_QUEUE_ROW={id:[uuid],state:[oneOf('open','assigned','answered','resolved','closed','deleted','purged')],bountyAmount:[creditCount],bountyStatus:[oneOf('none','escrowed','awarded','refunded','forfeited','review_expired','review_requested')],bountyExpiresAt:[nullable(time),true],purgeAt:[nullable(time),true],createdAt:[time]};
+const readDiagQueueRow=item=>{const row=pick(item,DIAG_QUEUE_ROW);return row&&texts(row,item,{feature:80,symptomExcerpt:200,symptomSummary:200,reviewReason:500});};
 const READS={
   inspect:readInspect,
   queue(data){
@@ -251,10 +322,23 @@ const READS={
   },
   // 요약도 집계 시각(generatedAt)이 꼭 있어야 한다. 화면은 대기열 요약과 별도 요약 가운데 더 늦게 집계된 쪽을 쓴다(GA3, GA10, r3 GA1).
   overdue_summary(data){if(!time(data.generatedAt))return null;const summary=readSummary(data.summary??data);return summary?{generatedAt:data.generatedAt,summary}:null;},
+  bounty_queue(data){
+    if(!Array.isArray(data.bounties)||!Array.isArray(data.privateDiagnostics))return null;
+    const bounties=list(data.bounties,readBountyQueueRow);
+    const privateDiagnostics=list(data.privateDiagnostics,readDiagQueueRow);
+    return bounties&&privateDiagnostics?{bounties,privateDiagnostics}:null;
+  },
+  credit_overview(data){
+    if(!Array.isArray(data.ledger))return null;
+    const wallet=readWallet(data.wallet);
+    const ledger=list(data.ledger,readLedgerRow);
+    return wallet&&ledger?{wallet,ledger}:null;
+  },
 };
+const bountySettledOk=value=>value===null||Boolean(pick(value,{bountyId:[uuid],outcome:[oneOf('refund','forfeit','admin_refunded','forfeited')],amount:[creditCount]}));
 const WRITES={
   restore:{state:[oneOf('visible'),true]},
-  delete:{state:[oneOf('deleted_by_admin'),true],purgeAt:[nullable(time),true]},
+  delete:{state:[oneOf('deleted_by_admin'),true],purgeAt:[nullable(time),true],bountySettled:[bountySettledOk,true]},
   dismiss_reports:{closed:[count],resolution:[oneOf('dismissed','author_deleted')]},
   sanction:{sanctionId:[uuid,true],memberId:[uuid,true],level:[oneOf(...SANCTION_LEVELS),true],until:[nullable(time),true]},
   resolve_appeal:{appealId:[uuid,true],status:[oneOf('accepted','rejected'),true],restored:[bool,true]},
@@ -262,7 +346,11 @@ const WRITES={
 // 즉시 파기는 덮어쓴 시각과 지운 본문의 SHA-256 해시가 영수증이다. 둘 중 하나라도 없으면 확정으로 보지 않는다.
   // 이미 파기된 건을 다시 누르면 커뮤니티 서버가 처음 파기의 시각과 해시를 alreadyPurged:true로 돌려준다(중복 클릭 멱등).
   // 예약 파기처럼 해시를 남기지 않은 옛 건만 해시가 null일 수 있고, 그때도 alreadyPurged:true여야 영수증으로 받는다.
-  takedown_pii:{purgedAt:[time],bodySha256:[nullable(value=>typeof value==='string'&&HEX64.test(value))],alreadyPurged:[bool,true]},
+  takedown_pii:{purgedAt:[time],bodySha256:[nullable(value=>typeof value==='string'&&HEX64.test(value))],alreadyPurged:[bool,true],bountySettled:[bountySettledOk,true]},
+  bounty_resolve:{bountyId:[uuid],outcome:[oneOf('award','refund','forfeit')],settled:[v=>v===true]},
+  credit_adjust:{wallet:[value=>Boolean(readWallet(value))],replayed:[bool,true]},
+  credit_freeze:{wallet:[value=>Boolean(readWallet(value))]},
+  member_badge:{targetUserId:[uuid],badge:[oneOf('mentor')],enabled:[bool]},
 };
 // 결과마다 화면에 그대로 보일 한 문장(있을 때만).
 export const COMMUNITY_RESULT_MESSAGES=Object.freeze({
@@ -288,11 +376,13 @@ export function readCommunityResponse(op,status,data){
     // 즉시 파기가 200 ok:true로 돌아왔는데 영수증이 빠졌으면 운영자 함수에는 닿았다는 뜻이다. 연결 실패처럼 다시 누르게 하지 않고 결과 미확인으로 잠근다(GA3).
     const uncertain=()=>communityError(502,'COMMUNITY_RESULT_UNCERTAIN');
     const result=COMMUNITY_OPS[op].write?pick(data,WRITES[op]):READS[op](data);
-    if(!result)throw op==='takedown_pii'?uncertain():unavailable();
+    if(!result)throw (op==='takedown_pii'||op==='credit_adjust'||op==='bounty_resolve'||(op==='delete'&&data?.bountySettled!=null))?uncertain():unavailable();
     if(op==='takedown_pii'){
       if(result.bodySha256===null&&result.alreadyPurged!==true)throw uncertain();
       if(result.bodySha256!==null)result.bodySha256=result.bodySha256.toLowerCase();
     }
+    if(op==='credit_adjust'||op==='credit_freeze')result.wallet=readWallet(result.wallet);
+    if((op==='delete'||op==='takedown_pii')&&result.bountySettled)result.bountySettled=pick(result.bountySettled,{bountyId:[uuid],outcome:[oneOf('refund','forfeit','admin_refunded','forfeited')],amount:[creditCount]});
     const message=resultMessage(op,result);
     return {ok:true,op,...result,...(message?{message}:{})};
   }

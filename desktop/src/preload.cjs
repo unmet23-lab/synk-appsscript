@@ -782,20 +782,57 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         return str(dir,4096)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-open-folder',dir,{account}):bad('VALUE');},
     });
   })(),
-  // 솔리오 「커뮤니티」(12-05): 글 · 댓글 · 신고 · 공감 · 내가 쓴 글 · 이의 신청과 웹에서 열기. 넘기는 칸은 정해진 이름뿐이고, 본체 solio-community.cjs가 다시 거르고 검사한다
+  // 솔리오 「커뮤니티」(12-05 · 12-09 3단계): 글 · 댓글 · 신고 · 공감 · 크레딧 지갑 · 1차 진단 · 비공개 진단 요청. 넘기는 칸은 정해진 이름뿐이고 본체가 다시 거르고 검사한다
   solioCommunity:(()=>{
     const go=(action,input)=>ipcRenderer.invoke('synk:solio-community',action,input);
+    const goDiag=(action,input)=>ipcRenderer.invoke('synk:solio-community-diagnose',action,input);
     const str=(v,max)=>typeof v==='string'&&v.length<=max;
     const opt=(v,max)=>v==null||str(v,max);
-    const obj=v=>v&&typeof v==='object'?v:{};
+    const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
-    const metaOf=m=>{if(m==null)return undefined;if(typeof m!=='object'||Array.isArray(m))return null;const out={};for(const [k,v] of Object.entries(m).slice(0,12)){if(!str(k,20))return null;if(v==null)continue;if(!str(v,400))return null;out[k]=v;}return out;};
-    const post=(input,withId)=>{const {board,postId,title,body,meta}=obj(input),m=metaOf(meta);
+    const listOf=(arr,maxItems,maxLen)=>arr==null?[]:(Array.isArray(arr)&&arr.length<=maxItems&&arr.every(x=>str(x,maxLen))?arr.slice():null);
+    const metaOf=m=>{if(m==null)return undefined;if(typeof m!=='object'||Array.isArray(m))return null;const out={};for(const [k,v] of Object.entries(m).slice(0,12)){if(!str(k,20))return null;if(v==null||v==='')continue;if(typeof v==='boolean'){out[k]=v;continue;}if(typeof v==='number'){if(!Number.isFinite(v)||Math.abs(v)>=1e9)return null;out[k]=v;continue;}if(Array.isArray(v)){if(v.length>20||!v.every(x=>str(x,400)))return null;out[k]=v.slice();continue;}if(!str(v,400))return null;out[k]=v;}return out;};
+    const diagOf=d=>{
+      if(d==null)return undefined;
+      if(typeof d!=='object'||Array.isArray(d))return null;
+      const {feature,symptom,environment,triedSteps,suspectedCauses,humanAsk,selfChecks,diagnosticSource}=d;
+      if(!str(feature,160)||!str(symptom,6000)||!opt(humanAsk,2000)||!opt(diagnosticSource,30))return null;
+      const tried=listOf(triedSteps,10,600),causes=listOf(suspectedCauses,10,600),checks=listOf(selfChecks,10,600);
+      if(!tried||!causes||!checks)return null;
+      let env;
+      if(environment!=null){
+        if(typeof environment!=='object'||Array.isArray(environment))return null;
+        const {appVersion,platform,arch,aiTool,recentErrorCodes}=environment;
+        const codes=listOf(recentErrorCodes,5,240);
+        if(!opt(appVersion,80)||!opt(platform,80)||!opt(arch,80)||!opt(aiTool,80)||!codes)return null;
+        env={...(appVersion!=null?{appVersion}:{}),...(platform!=null?{platform}:{}),...(arch!=null?{arch}:{}),...(aiTool!=null?{aiTool}:{}),recentErrorCodes:codes};
+      }
+      return {feature,symptom,...(env?{environment:env}:{}),triedSteps:tried,suspectedCauses:causes,...(humanAsk!=null?{humanAsk}:{}),selfChecks:checks,...(diagnosticSource!=null?{diagnosticSource}:{})};
+    };
+    const bountyOf=v=>v==null?undefined:(Number.isInteger(v)&&v>=0&&v<=2000?v:null);
+    const post=(input,withId)=>{
+      const raw=obj(input),{board,postId,title,body,meta,bountyCredits,diagnostic,consentHash,requestId}=raw,m=metaOf(meta);
       if(m===null||!str(title,400)||!str(body,40000)||(withId?!str(postId,64):!str(board,20)))return bad();
-      return go(withId?'editPost':'createPost',withId?{postId,title,body,meta:m}:{board,title,body,meta:m});};
+      if(withId)return go('editPost',{postId,title,body,meta:m});
+      const bc=bountyOf(bountyCredits),dg=diagOf(diagnostic);
+      if(bc===null||dg===null||!opt(consentHash,64)||!opt(requestId,64))return bad();
+      return go('createPost',{board,title,body,meta:m,...(bc!==undefined?{bountyCredits:bc}:{}),...(dg!==undefined?{diagnostic:dg}:{}),...(consentHash!=null?{consentHash}:{}),...(requestId!=null?{requestId}:{})});
+    };
     const targetOf=input=>{const {targetType,targetId}=obj(input);return str(targetType,10)&&str(targetId,64)?{targetType,targetId}:null;};
+    const replyOf=r=>{
+      if(r==null)return undefined;
+      if(typeof r!=='object'||Array.isArray(r))return null;
+      const {summary,steps,prevention}=r,suggestedRule=r.suggestedRule!==undefined?r.suggestedRule:r.suggested_rule,st=listOf(steps,10,800);
+      if(!opt(summary,4000)||!st||!opt(prevention,2000)||!opt(suggestedRule,8000))return null;
+      return {...(summary!=null?{summary}:{}),steps:st,...(prevention!=null?{prevention}:{}),...(suggestedRule!=null?{suggestedRule}:{})};
+    };
     return Object.freeze({
-      readFeed:input=>{const {board,sort,q,page}=obj(input);return opt(board,20)&&opt(sort,20)&&opt(q,200)&&(page==null||str(page,200)||(typeof page==='number'&&Number.isFinite(page)))?go('readFeed',{board,sort,q,page}):bad();},
+      readFeed:input=>{
+        const {board,sort,q,page,onlyBounty,hasDiagnostic}=obj(input);
+        const flagsOk=(onlyBounty===undefined||typeof onlyBounty==='boolean')&&(hasDiagnostic===undefined||typeof hasDiagnostic==='boolean');
+        return opt(board,20)&&opt(sort,20)&&opt(q,200)&&(page==null||str(page,200)||(typeof page==='number'&&Number.isFinite(page)))&&flagsOk
+          ?go('readFeed',{board,sort,q,page,...(onlyBounty!==undefined?{onlyBounty}:{}),...(hasDiagnostic!==undefined?{hasDiagnostic}:{})}):bad();
+      },
       readPost:postId=>str(postId,64)?go('readPost',postId):bad(),
       createPost:input=>post(input,false),
       editPost:input=>post(input,true),
@@ -807,6 +844,35 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       myPosts:()=>go('myPosts'),
       appeal:input=>{const t=targetOf(input),{reason}=obj(input);return t&&str(reason,2000)?go('appeal',{...t,reason}):bad();},
       openWeb:postId=>postId==null||postId===''?go('openWeb'):str(postId,64)?go('openWeb',postId):bad(),
+      wallet:()=>go('wallet'),
+      cancelBounty:input=>{const {postId}=obj(input);return str(postId,64)?go('cancelBounty',{postId}):bad();},
+      requestBountyReview:input=>{const {postId,reason}=obj(input);return str(postId,64)&&str(reason,1000)?go('requestBountyReview',{postId,reason}):bad();},
+      listDiagnostics:()=>go('listDiagnostics'),
+      readDiagnostic:diagnosticId=>str(diagnosticId,64)?go('readDiagnostic',diagnosticId):bad(),
+      createDiagnostic:input=>{
+        const {diagnostic,consentHash,bountyCredits,sourcePostId,requestId}=obj(input),dg=diagOf(diagnostic),bc=bountyOf(bountyCredits);
+        if(!dg||!str(consentHash,64)||bc===null||!opt(sourcePostId,64)||!opt(requestId,64))return bad();
+        return go('createDiagnostic',{diagnostic:dg,consentHash,...(bc!==undefined?{bountyCredits:bc}:{}),...(sourcePostId!=null?{sourcePostId}:{}),...(requestId!=null?{requestId}:{})});
+      },
+      followupDiagnostic:input=>{const {diagnosticId,message}=obj(input);return str(diagnosticId,64)&&str(message,4000)?go('followupDiagnostic',{diagnosticId,message}):bad();},
+      resolveDiagnostic:input=>{const {diagnosticId,replyId}=obj(input);return str(diagnosticId,64)&&opt(replyId,64)?go('resolveDiagnostic',{diagnosticId,...(replyId!=null?{replyId}:{})}):bad();},
+      deleteDiagnostic:input=>{const {diagnosticId,deleteWithReview}=obj(input);return str(diagnosticId,64)&&(deleteWithReview===undefined||typeof deleteWithReview==='boolean')?go('deleteDiagnostic',{diagnosticId,...(deleteWithReview!==undefined?{deleteWithReview}:{})}):bad();},
+      publishDiagnosticToQna:input=>{
+        const {diagnosticId,title,body,includeReply,replyId,consentHash}=obj(input);
+        if(!str(diagnosticId,64)||!str(title,400)||!str(body,40000)||!str(consentHash,64)||(includeReply!==undefined&&typeof includeReply!=='boolean')||!opt(replyId,64))return bad();
+        return go('publishDiagnosticToQna',{diagnosticId,title,body,consentHash,...(includeReply!==undefined?{includeReply}:{}),...(replyId!=null?{replyId}:{})});
+      },
+      diagnoseLocal:input=>{
+        const {feature,symptom,triedNote,useByok}=obj(input);
+        return str(feature,160)&&str(symptom,6000)&&opt(triedNote,4000)&&(useByok===undefined||typeof useByok==='boolean')
+          ?goDiag('diagnoseLocal',{feature,symptom,...(triedNote!=null?{triedNote}:{}),...(useByok!==undefined?{useByok}:{})}):bad();
+      },
+      prepareConsent:input=>{
+        const {kind,title,body,meta,bountyCredits,diagnostic,sourcePostId,diagnosticId,includeReply,replyId,reply}=obj(input);
+        const m=metaOf(meta),dg=diagOf(diagnostic),bc=bountyOf(bountyCredits),rp=replyOf(reply);
+        if(!str(kind,40)||m===null||dg===null||bc===null||rp===null||!opt(title,400)||!opt(body,40000)||!opt(sourcePostId,64)||!opt(diagnosticId,64)||!opt(replyId,64)||(includeReply!==undefined&&typeof includeReply!=='boolean'))return bad();
+        return goDiag('prepareConsent',{kind,...(title!=null?{title}:{}),...(body!=null?{body}:{}),...(m!==undefined?{meta:m}:{}),...(bc!==undefined?{bountyCredits:bc}:{}),...(dg!==undefined?{diagnostic:dg}:{}),...(sourcePostId!=null?{sourcePostId}:{}),...(diagnosticId!=null?{diagnosticId}:{}),...(includeReply!==undefined?{includeReply}:{}),...(replyId!=null?{replyId}:{}),...(rp!==undefined?{reply:rp}:{})});
+      },
     });
   })(),
   // 솔리오 워크플로우(12-02): 오브제를 세울지만 묻는다(넘기는 값 없음). 방 안 계기판의 자리는 {shown, top}, 창 아래로 내려간 「다음 일」 줄이 있으면 {shown, top, bottom}으로만 건넌다

@@ -718,8 +718,9 @@ function fakePage(routes, { csrf = 'c1', globals = {} } = {}) {
   const body = new Elem('body');
   const mark = new Elem('div'); mark.setAttribute('id', 'mr-mark');
   const who = new Elem('span'); who.setAttribute('id', 'mr-who');
+  const tabs = new Elem('nav'); tabs.setAttribute('id', 'mr-tabs'); tabs.hidden = true;
   const main = new Elem('main'); main.setAttribute('id', 'mr-main'); main.className = 'mr-main';
-  body.append(mark, who, main);
+  body.append(mark, who, tabs, main);
   const sent = [];
   const docListeners = {};
   const document = { createElement: t => new Elem(t), createTextNode: s => new Text(s), getElementById: id => { for (const n of body.walk()) if (n.attrs.id === id) return n; return null; },
@@ -747,7 +748,7 @@ function fakePage(routes, { csrf = 'c1', globals = {} } = {}) {
     await flush();
   };
   const submit = async () => { const form = find(n => n.tagName === 'FORM'); for (const f of form.listeners.submit) await f({ preventDefault() {} }); await flush(); };
-  return { body, main, mark, sent, location, flush, find, button, click, submit, fire, dispatchSubmit, byId: id => document.getElementById(id), text: () => main.textContent };
+  return { body, main, mark, tabs, sent, location, flush, find, button, click, submit, fire, dispatchSubmit, byId: id => document.getElementById(id), text: () => main.textContent };
 }
 const okReply = data => ({ status: 200, data });
 const AUTH = () => okReply({ authenticated: true, csrfToken: 'c1' });
@@ -1139,11 +1140,11 @@ test('CE6: 예상치 못한 500은 오류 이름과 코드만 기록하고, 메�
   } finally { t.done(); }
 });
 
-test('CE8: 관문 설명 주석이 실제 GATEWAY_FNS 3종 · OPS_ACTIONS 4종과 같다', () => {
+test('CE8: 관문 설명 주석이 실제 GATEWAY_FNS 4종 · OPS_ACTIONS 4종과 같다', () => {
   const src = readFileSync(join(HERE, 'solio-mentor-ops.mjs'), 'utf8');
   const list = name => JSON.parse(new RegExp(`const ${name} = Object\\.freeze\\((\\[[^\\]]*\\])\\)`).exec(src)[1].replace(/'/g, '"'));
   const fns = list('GATEWAY_FNS'), ops = list('OPS_ACTIONS');
-  assert.deepEqual(fns, ['get-mentor-packet', 'mentor-submit', 'mentor-accept']);
+  assert.deepEqual(fns, ['get-mentor-packet', 'mentor-submit', 'mentor-accept', 'community-diagnostics-ops']);
   assert.deepEqual(ops, ['assign', 'mentor-admin-queue', 'mentor-assignments', 'profile_upsert']);
   const comment = /\/\* Supabase[\s\S]*?\*\//.exec(src)[0];
   assert.match(comment, new RegExp(`GATEWAY_FNS ${fns.length}종`)); assert.match(comment, new RegExp(`OPS_ACTIONS ${ops.length}종`));
@@ -2193,4 +2194,679 @@ test('7차 GA1 · GA15 · GA19 · CA3 · CA4: 선점자 A가 은행 이체 후 �
     assert.equal(t.store.get(t.ops.kinds.ledger, 'sr_7ga1take01').status, 'paid');
     assert.ok(t.store.all(t.ops.kinds.audit).some(a => a.action === 'batch-paid-takeover' && a.actorId === 'admin-2' && a.note.includes('previousClaimer=admin-1') && a.note.includes('이체확인증')));
   } finally { t.done(); }
+});
+
+test('커뮤니티 진단 요청 포털(3단계): 관리자 직접 답변·배정·정산, 활성 멘토 수락·열람·답변, 사업계획서 탭 권한 분리', async () => {
+  const ADMIN_SYNK = '99999999-9999-4999-8999-999999999999';
+  const DIAG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const REPLY_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const directory = mkdtempSync(join(tmpdir(), 'synk-mentor-diag-'));
+  const store = new Store(directory);
+  const clock = { t: Date.parse('2026-12-09T03:00:00Z') };
+  const calls = [];
+  let staffUser = { id: 'admin-1', name: '유호', active: true, role: 'admin' };
+  let staffSynk = ADMIN_SYNK;
+  let mentorSynk = null;
+  const gateway = async (fn, payload) => {
+    calls.push([fn, payload]);
+    if (fn === 'profile_upsert') return { ok: true };
+    if (fn === 'community-diagnostics-ops') {
+      if (payload.action === 'list_queue') return { ok: true, items: [{ id: DIAG_ID, state: 'open', feature: '자동 답장', symptomSummary: '권한 오류', bountyAmount: 100 }] };
+      if (payload.action === 'read_detail') return { ok: true, diagnostic: { id: DIAG_ID, state: 'assigned', feature: '자동 답장', symptom: '상세 증상' }, replies: [] };
+      if (payload.action === 'claim') return { ok: true, diagnostic: { id: DIAG_ID, state: 'assigned' } };
+      if (payload.action === 'assign') return { ok: true, diagnostic: { id: DIAG_ID, state: 'assigned', assignedMentorId: payload.mentorId, assignedUserId: payload.expectedMentorUserId } };
+      if (payload.action === 'submit_reply') return { ok: true, reply: { id: REPLY_ID, summary: payload.summary, allowPublicShare: payload.allowPublicShare }, masked: false };
+      if (payload.action === 'request_review') return { ok: true, bountyStatus: 'review_requested' };
+      if (payload.action === 'close_refund') return { ok: true, refunded: true };
+      if (payload.action === 'bounty_resolve') return { ok: true, outcome: payload.outcome, settled: true };
+      if (payload.action === 'list_unsettled_bounties') return { ok: true, items: [{ id: DIAG_ID, state: 'deleted', bountyStatus: 'review_requested', bountyAmount: 100 }] };
+    }
+    return { ok: true };
+  };
+  const ops = createSolioMentorOps({
+    store, now: () => clock.t, gateway, outboxSecret: () => SECRET, origin: ORIGIN,
+    staff: () => (staffUser ? { user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: staffSynk } } : null),
+    mentorIdentity: async () => (mentorSynk ? { user: { synkUserId: mentorSynk }, csrfToken: 'cust-csrf' } : null),
+    requireMentorCsrf: (req, auth) => { if (req.headers['x-csrf-token'] !== auth.csrfToken) throw Object.assign(new Error('CSRF'), { status: 403, code: 'CSRF' }); },
+    headers: type => ({ 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }),
+  });
+  try {
+    // 1. 회사 관리자만 로그인(공식 멘토 미등록): capabilities에서 diagnostics=true, bizplanMentor=false
+    const capAdmin = await call(ops, 'GET', '/api/mentor-portal/capabilities');
+    assert.equal(capAdmin.status, 200);
+    assert.equal(capAdmin.json.isAdmin, true);
+    assert.equal(capAdmin.json.diagnostics, true);
+    assert.equal(capAdmin.json.bizplanMentor, false);
+    assert.equal(capAdmin.json.adminCsrfToken, 'staff-csrf');
+    // 사업계획서 탭은 여전히 공식 멘토 전용(401)
+    assert.equal((await call(ops, 'GET', '/api/mentor-portal/assignments')).status, 401);
+
+    // 2. 관리자가 진단 목록 조회 + 상세 열람 + 직접 답변(allowPublicShare 기본 false)
+    const listAdm = await call(ops, 'GET', '/api/mentor-portal/diagnostics');
+    assert.equal(listAdm.status, 200);
+    assert.equal(listAdm.json.actorRole, 'admin');
+    assert.equal(listAdm.json.items.length, 1);
+    assert.equal(calls.at(-1)[0], 'community-diagnostics-ops');
+    assert.equal(calls.at(-1)[1].actorUserId, ADMIN_SYNK);
+
+    // 관리자 CSRF 누락 시 403 CSRF
+    assert.equal((await call(ops, 'POST', '/api/mentor-portal/diagnostics/detail', { body: { diagnosticId: DIAG_ID }, headers: { origin: ORIGIN } })).status, 403);
+    const detAdm = await adminPost(ops, '/api/mentor-portal/diagnostics/detail', { diagnosticId: DIAG_ID });
+    assert.equal(detAdm.status, 200);
+    assert.equal(detAdm.json.diagnostic.id, DIAG_ID);
+    assert.equal(detAdm.json.watermark.alias, '유호');
+    assert.equal(detAdm.head['Cache-Control'], 'no-store, private');
+
+    const repAdm = await adminPost(ops, '/api/mentor-portal/diagnostics/reply', {
+      diagnosticId: DIAG_ID, summary: '메일 OAuth 권한 만료', steps: ['설정을 엽니다', '다시 연결합니다'], prevention: '월 1회 점검',
+    });
+    assert.equal(repAdm.status, 200);
+    assert.equal(repAdm.json.reply.allowPublicShare, false);
+
+    // 3. 멘토 등록 + 활성화 → 관리자가 멘토에게 배정 + 정산/종료
+    const m = ops.registerMentor('admin-1', { alias: '진단멘토', field: 'general', careerSummary: '5년', realName: '김멘토', bank: '신한', accountNumber: '110-123-456789', synkUserId: MENTOR_SYNK });
+    ops.updateMentor('admin-1', m.mentorId, { action: 'trial', passed: true });
+    const row = store.get(ops.kinds.mentor, m.mentorId);
+    store.put(ops.kinds.mentor, m.mentorId, { ...row, ndaVersion: SOLIO_MENTOR_SETTINGS.ndaVersion, ndaSignedAt: new Date(clock.t).toISOString() });
+    ops.updateMentor('admin-1', m.mentorId, { action: 'activate' });
+
+    const assigned = await adminPost(ops, '/api/admin/solio-mentor/diagnostics/assign', { diagnosticId: DIAG_ID, mentorId: m.mentorId });
+    assert.equal(assigned.status, 200);
+    assert.equal(assigned.json.mentor.alias, '진단멘토');
+    assert.equal((await adminPost(ops, '/api/admin/solio-mentor/diagnostics/close', { diagnosticId: DIAG_ID, reason: '고객 요청 취소' })).json.refunded, true);
+    assert.equal((await adminPost(ops, '/api/admin/solio-mentor/diagnostics/resolve-bounty', { diagnosticId: DIAG_ID, outcome: 'award', replyId: REPLY_ID, reason: '답변 완료 확인' })).json.outcome, 'award');
+    assert.equal((await call(ops, 'GET', '/api/admin/solio-mentor/diagnostics/unsettled-bounties')).json.items.length, 1);
+
+    // 4. 공식 멘토 로그인 전환 → 수락·상세·답변·검토 요청 가능, 비활성화 후 즉시 차단
+    staffUser = null;
+    mentorSynk = MENTOR_SYNK;
+    const capMentor = await call(ops, 'GET', '/api/mentor-portal/capabilities');
+    assert.equal(capMentor.status, 200);
+    assert.equal(capMentor.json.bizplanMentor, true);
+    assert.equal(capMentor.json.diagnostics, true);
+    assert.equal(capMentor.json.isAdmin, false);
+
+    assert.equal((await mentorPost(ops, '/api/mentor-portal/diagnostics/claim', { diagnosticId: DIAG_ID })).status, 200);
+    assert.equal((await mentorPost(ops, '/api/mentor-portal/diagnostics/detail', { diagnosticId: DIAG_ID })).status, 200);
+    assert.equal((await mentorPost(ops, '/api/mentor-portal/diagnostics/request-review', { diagnosticId: DIAG_ID, reason: '72시간 경과' })).json.bountyStatus, 'review_requested');
+
+    // 비활성화하면 진단 포털 즉시 403 NOT_ACTIVE
+    ops.updateMentor('admin-1', m.mentorId, { action: 'deactivate' });
+    assert.equal((await call(ops, 'GET', '/api/mentor-portal/diagnostics')).json.code, 'NOT_ACTIVE');
+    assert.equal((await mentorPost(ops, '/api/mentor-portal/diagnostics/claim', { diagnosticId: DIAG_ID })).json.code, 'NOT_ACTIVE');
+
+    // r1 회귀(GB1 · GB2 · GB4 · GB6 · GB7 · CB1 · CB2 · CB3):
+    // 1) GB1/GB7/CB3: 감사 로그에 비공개 diagnosticId 원문이 평문 노출되지 않으며 diag-view / diag-review-request가 분리 기록된다
+    const audits = store.all(ops.kinds.audit);
+    assert.ok(audits.some(a => a.action === 'diag-view'), 'diag-view 감사가 분리 기록된다');
+    assert.ok(audits.some(a => a.action === 'diag-review-request'), 'diag-review-request 감사가 기록된다');
+    assert.ok(!audits.some(a => String(a.target || '').includes(DIAG_ID) || String(a.note || '').includes(DIAG_ID)), '회사 감사 로그에 비공개 진단 ID 원문을 남기지 않는다');
+
+    // 2) GB6/CB2: diagnostics/reply가 16KB 초과~32KB 이하 한국어 본문을 수용한다(10단계×400자+요약+예방+규칙 ≈ 21KB)
+    ops.updateMentor('admin-1', m.mentorId, { action: 'activate' });
+    const bigReply = await mentorPost(ops, '/api/mentor-portal/diagnostics/reply', {
+      diagnosticId: DIAG_ID,
+      summary: '가'.repeat(390),
+      steps: Array.from({ length: 10 }, () => '나'.repeat(390)),
+      prevention: '다'.repeat(580),
+      suggestedRule: '라'.repeat(1900),
+    });
+    assert.equal(bigReply.status, 200, '16KB 초과 32KB 이하 한국어 진단 답변 허용');
+
+    // 3) GB4/CB1: staff.body.csrfToken이 undefined일 때 헤더 없는 요청이 undefined===undefined로 통과하지 않는다
+    mentorSynk = null;
+    staffUser = { id: 'admin-1', name: '유호', active: true, role: 'admin' };
+    const opsNoCsrf = createSolioMentorOps({
+      store, now: () => clock.t, gateway, outboxSecret: () => SECRET, origin: ORIGIN,
+      staff: () => ({ user: staffUser, body: { synkIdentity: ADMIN_SYNK } }),
+      mentorIdentity: async () => null,
+      headers: type => ({ 'Content-Type': type }),
+    });
+    assert.equal((await call(opsNoCsrf, 'POST', '/api/mentor-portal/diagnostics/detail', { body: { diagnosticId: DIAG_ID }, headers: { origin: ORIGIN } })).status, 403);
+    assert.equal((await call(opsNoCsrf, 'POST', '/api/admin/solio-mentor/diagnostics/close', { body: { diagnosticId: DIAG_ID, reason: '사유' }, headers: { origin: ORIGIN } })).status, 403);
+
+    // 4) r2 GA11 · CA4: 목록 조회(GET /diagnostics) 중 게이트웨이가 NOT_ACTIVE를 돌려주면 profile_upsert로 원격 회수를 덮어쓰지 않고 그대로 NOT_ACTIVE를 반환한다
+    let syncedCount = 0;
+    const opsNoAutoSync = createSolioMentorOps({
+      store, now: () => clock.t, outboxSecret: () => SECRET, origin: ORIGIN,
+      staff: () => null,
+      mentorIdentity: async () => ({ user: { synkUserId: MENTOR_SYNK }, csrfToken: 'cust-csrf' }),
+      requireMentorCsrf: () => {},
+      headers: type => ({ 'Content-Type': type }),
+      gateway: async (fn, payload) => {
+        if (fn === 'profile_upsert') { syncedCount += 1; return { ok: true }; }
+        if (fn === 'community-diagnostics-ops' && payload.action === 'list_queue') {
+          throw Object.assign(new Error('not active'), { status: 403, code: 'NOT_ACTIVE' });
+        }
+        return { ok: true };
+      },
+    });
+    const noAutoList = await call(opsNoAutoSync, 'GET', '/api/mentor-portal/diagnostics');
+    assert.equal(noAutoList.status, 403);
+    assert.equal(noAutoList.json.code, 'NOT_ACTIVE');
+    assert.equal(syncedCount, 0);
+
+    // 5) B2 · GA5: 순수 운영자(고객 세션만 있고 멘토 미등록)가 고객 CSRF를 보내면 403 NOT_MENTOR가 아니라 403 CSRF,
+    //    관리자 겸 활성 멘토가 멘토 CSRF로 diagnostics/claim을 호출하면 멘토 행위자로 200 통과
+    const NON_MENTOR_SYNK = '88888888-8888-4888-8888-888888888888';
+    const opsPureAdmin = createSolioMentorOps({
+      store, now: () => clock.t, gateway, outboxSecret: () => SECRET, origin: ORIGIN,
+      staff: () => ({ user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: ADMIN_SYNK } }),
+      mentorIdentity: async () => ({ user: { synkUserId: NON_MENTOR_SYNK }, csrfToken: 'cust-csrf' }),
+      requireMentorCsrf: (req, auth) => { if (req.headers['x-csrf-token'] !== auth.csrfToken) throw Object.assign(new Error('CSRF'), { status: 403, code: 'CSRF' }); },
+      headers: type => ({ 'Content-Type': type }),
+    });
+    const pureAdmRes = await call(opsPureAdmin, 'POST', '/api/mentor-portal/diagnostics/detail', { body: { diagnosticId: DIAG_ID }, headers: { origin: ORIGIN, 'x-csrf-token': 'cust-csrf' } });
+    assert.equal(pureAdmRes.status, 403);
+    assert.equal(pureAdmRes.json.code, 'CSRF');
+
+    const opsDual = createSolioMentorOps({
+      store, now: () => clock.t, gateway, outboxSecret: () => SECRET, origin: ORIGIN,
+      staff: () => ({ user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: ADMIN_SYNK } }),
+      mentorIdentity: async () => ({ user: { synkUserId: MENTOR_SYNK }, csrfToken: 'cust-csrf' }),
+      requireMentorCsrf: (req, auth) => { if (req.headers['x-csrf-token'] !== auth.csrfToken) throw Object.assign(new Error('CSRF'), { status: 403, code: 'CSRF' }); },
+      headers: type => ({ 'Content-Type': type }),
+    });
+    const dualClaim = await call(opsDual, 'POST', '/api/mentor-portal/diagnostics/claim', { body: { diagnosticId: DIAG_ID }, headers: { origin: ORIGIN, 'x-csrf-token': 'cust-csrf' } });
+    assert.equal(dualClaim.status, 200);
+
+    // 6) GA8 · GA11 · GA19 · Fable M1~M5: 키셋 cursor 검증(hasMore without cursor 502), 동기화 이력 멘토 link 차단(409), 활성화 응답 유실 시 remoteDirty 마킹 및 sync 해제
+    const pageRes = await call(ops, 'GET', '/api/admin/solio-mentor/diagnostics/unsettled-bounties?cursor=2026-12-09T03:00:00.000Z|2026-12-09T03:00:00.000Z|' + DIAG_ID);
+    assert.equal(pageRes.status, 200);
+    assert.equal(pageRes.json.hasMore, false);
+    assert.equal(pageRes.json.nextCursor, null);
+    const badCursorOps = createSolioMentorOps({
+      store, now: () => clock.t, outboxSecret: () => SECRET, origin: ORIGIN,
+      staff: () => ({ user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: ADMIN_SYNK } }),
+      headers: type => ({ 'Content-Type': type }),
+      gateway: async () => ({ ok: true, items: [], hasMore: true, nextCursor: null }),
+    });
+    assert.equal((await call(badCursorOps, 'GET', '/api/admin/solio-mentor/diagnostics/unsettled-bounties')).status, 502);
+    // 이미 활성화된 멘토에 HTTP link로 다른 계정 덮어쓰기 시도 → 409 MENTOR_ACCOUNT_LOCKED (원격 소유자 불변식 보호)
+    const lockLinkRes = await adminPost(ops, `/api/admin/solio-mentor/mentors/${m.mentorId}`, { action: 'link', synkUserId: '77777777-7777-4777-8777-777777777777' });
+    assert.equal(lockLinkRes.status, 409);
+    assert.equal(lockLinkRes.json.code, 'MENTOR_ACCOUNT_LOCKED');
+    // 활성화 중 원격 503(응답 유실 가능) 시 remoteDirty:true 마킹 → /sync 성공 시 remoteSyncPending:false 해제
+    ops.updateMentor('admin-1', m.mentorId, { action: 'deactivate' });
+    const flakyOps = createSolioMentorOps({
+      store, now: () => clock.t, outboxSecret: () => SECRET, origin: ORIGIN,
+      staff: () => ({ user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: ADMIN_SYNK } }),
+      headers: type => ({ 'Content-Type': type }),
+      gateway: async () => { throw Object.assign(new Error('timeout'), { status: 502, code: 'UPSTREAM' }); },
+    });
+    assert.equal((await adminPost(flakyOps, `/api/admin/solio-mentor/mentors/${m.mentorId}`, { action: 'activate' })).status, 503);
+    assert.equal(store.get(ops.kinds.mentor, m.mentorId).remoteDirty, true);
+    const syncedRes = await adminPost(ops, `/api/admin/solio-mentor/mentors/${m.mentorId}/sync`, {});
+    assert.equal(syncedRes.status, 200);
+    assert.equal(syncedRes.json.ok, true);
+    assert.equal(store.get(ops.kinds.mentor, m.mentorId).remoteDirty, false);
+    const listAfterSync = await call(ops, 'GET', '/api/admin/solio-mentor/mentors');
+    assert.equal(listAfterSync.json.mentors.find(x => x.mentorId === m.mentorId).remoteSyncPending, false);
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('멘토 웹 포털 화면(3단계): 관리자 자동 커뮤니티 진단 탭 진입, 6항목 진단서 열람, allowPublicShare 기본 해제 답변 제출', async () => {
+  const DIAG_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let replySent = null;
+  const page = fakePage(async (path, body) => {
+    if (path === '/api/mentor-portal/capabilities') {
+      return okReply({ ok: true, bizplanMentor: false, diagnostics: true, isAdmin: true, alias: '유호', adminCsrfToken: 'adm-csrf' });
+    }
+    if (path === '/api/mentor-portal/diagnostics') {
+      return okReply({ ok: true, actorRole: 'admin', items: [{ id: DIAG_ID, state: 'open', feature: '자동 답장', symptomSummary: '권한 오류', bountyAmount: 100, bountyStatus: 'escrowed', createdAt: '2026-12-09T03:00:00Z' }], mentors: [] });
+    }
+    if (path === '/api/admin/solio-mentor/diagnostics/unsettled-bounties') return okReply({ ok: true, items: [] });
+    if (path === '/api/mentor-portal/diagnostics/detail') {
+      return okReply({
+        ok: true,
+        diagnostic: { id: DIAG_ID, state: 'open', feature: '자동 답장', symptom: '메일 연결 권한 오류', environment: { appVersion: '2.4.0', platform: 'win32', arch: 'x64', aiTool: 'cli_claude', recentErrorCodes: ['ERR_401'] }, triedSteps: ['재시작'], suspectedCauses: ['토큰 만료'], humanAsk: '해결 순서 알려 주세요', bountyAmount: 100, bountyStatus: 'escrowed' },
+        replies: [],
+        watermark: { alias: '유호', viewedAt: '2026-12-09T03:05:00Z' },
+      });
+    }
+    if (path === '/api/mentor-portal/diagnostics/reply') { replySent = body; return okReply({ ok: true, reply: { id: 'r1', ...body } }); }
+    return { status: 404, data: {} };
+  }, { csrf: 'adm-csrf' });
+  await page.flush();
+  assert.equal(page.tabs.hidden, false);
+  assert.ok(page.tabs.textContent.includes('커뮤니티 진단 요청'));
+  assert.ok(!page.tabs.textContent.includes('사업계획서 멘토'), '관리자 전용 세션은 사업계획서 탭을 열지 않는다');
+  assert.ok(page.text().includes('100 크레딧 예치됨'));
+  await page.click(page.button('열기'));
+  for (const label of ['관련 기능', '증상 요약', '확인된 환경', '시도해 본 조치', '의심되는 원인', '사람에게 확인할 질문']) {
+    assert.ok(page.text().includes(label), '진단서 항목명 표시: ' + label);
+  }
+  assert.equal(page.byId('mr-diag-share').checked, false, '공개 공유 동의 체크박스는 기본 해제(fail-closed)');
+  page.byId('mr-diag-sum').value = 'OAuth 권한 만료';
+  page.byId('mr-diag-steps').value = '설정 열기\n메일 다시 연결';
+  page.byId('mr-diag-prev').value = '월 1회 연결 점검';
+  await page.click(page.button('해결 답변 보내기'));
+  assert.equal(replySent.diagnosticId, DIAG_ID);
+  assert.deepEqual(replySent.steps, ['설정 열기', '메일 다시 연결']);
+  assert.equal(replySent.allowPublicShare, false);
+});
+
+test('r4 회귀(GA1·GA2·GA5·GA11·GA12·GA13·GA14·GA15·GA17·GA18·A2·A3·A5·A7): WAL 선기록, trial 재통과 동기화, dirty deactivate 회수, /sync 응답 유실 보호, 레거시 link 잠금, 배정 정지 capabilities 차단, 201행·nextOffset 키셋 합성', async () => {
+  const ADMIN_SYNK = '99999999-9999-4999-8999-999999999999';
+  const SYNK_A = '11111111-1111-4111-8111-111111111111';
+  const SYNK_B = '22222222-2222-4222-8222-222222222222';
+  const SYNK_C = '33333333-3333-4333-8333-333333333333';
+  const directory = mkdtempSync(join(tmpdir(), 'synk-mentor-r4-'));
+  const store = new Store(directory);
+  const clock = { t: Date.parse('2026-12-09T03:00:00Z') };
+  const gwCalls = [];
+  let failGateway = false;
+  let gatewayItemsMode = '201';
+  const makeItems = n => Array.from({ length: n }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    state: i % 2 === 0 ? 'open' : 'assigned',
+    bountyAmount: 100,
+    bountyExpiresAt: '2026-12-23T00:00:00.000Z',
+    createdAt: new Date(clock.t + i * 1000).toISOString(),
+  }));
+  const gateway = async (fn, payload) => {
+    gwCalls.push([fn, payload]);
+    if (failGateway) throw Object.assign(new Error('timeout'), { status: 502, code: 'UPSTREAM' });
+    if (fn === 'profile_upsert') return { ok: true };
+    if (fn === 'community-diagnostics-ops') {
+      if (gatewayItemsMode === 'keyset') {
+        const all = makeItems(201);
+        if (!payload.cursor) return { ok: true, items: all.slice(0, 200), hasMore: true, nextCursor: 'page2' };
+        if (payload.cursor === 'page2') return { ok: true, items: all.slice(200), hasMore: false, nextCursor: null };
+        return { ok: true, items: [], hasMore: false, nextCursor: null };
+      }
+      if (gatewayItemsMode === 'over200') return { ok: true, items: makeItems(201) };
+      if (gatewayItemsMode === 'broken_hasmore') return { ok: true, items: [{ id: 'not-a-uuid' }], hasMore: true };
+    }
+    return { ok: true };
+  };
+  let mentorSynk = null;
+  let staffUser = { id: 'admin-1', name: '유호', active: true, role: 'admin' };
+  const ops = createSolioMentorOps({
+    store, now: () => clock.t, gateway, outboxSecret: () => SECRET, origin: ORIGIN,
+    staff: () => (staffUser ? { user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: ADMIN_SYNK } } : null),
+    mentorIdentity: async () => (mentorSynk ? { user: { synkUserId: mentorSynk }, csrfToken: 'cust-csrf' } : null),
+    requireMentorCsrf: (req, auth) => { if (req.headers['x-csrf-token'] !== auth.csrfToken) throw Object.assign(new Error('CSRF'), { status: 403, code: 'CSRF' }); },
+    headers: type => ({ 'Content-Type': type }),
+  });
+  try {
+    // 1) GA1 · GA12: 원격 활성화 성공 직후 최종 로컬 store.put 실패(500)해도 WAL로 remoteDirty:true가 남아 link 변경이 409 차단된다
+    const reg = await adminPost(ops, '/api/admin/solio-mentor/mentors', { ...PORTAL_REG, alias: '월멘토', synkUserId: SYNK_A });
+    assert.equal(reg.status, 201);
+    const mid = reg.json.mentorId;
+    await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'trial', passed: true });
+    store.put(ops.kinds.mentor, mid, { ...store.get(ops.kinds.mentor, mid), ndaVersion: SOLIO_MENTOR_SETTINGS.ndaVersion });
+    const origPut = store.put.bind(store);
+    let failSecondPut = 0;
+    store.put = (kind, key, val) => {
+      if (kind === ops.kinds.mentor && key === mid && val.active === true) {
+        failSecondPut++;
+        throw new Error('DISK_FULL');
+      }
+      return origPut(kind, key, val);
+    };
+    const actFail = await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'activate' });
+    store.put = origPut;
+    assert.equal(actFail.status, 500);
+    assert.equal(failSecondPut, 1);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteDirty, true, 'WAL로 remoteDirty:true가 디스크에 남는다');
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'link', synkUserId: SYNK_B })).status, 409);
+
+    // 2) A2 · A7: remoteDirty:true가 남은 비활성 멘토에게 deactivate 호출 시 원격 active:false를 보내 권한을 회수하고 remoteDirty를 정리한다
+    gwCalls.length = 0;
+    const deactDirty = await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'deactivate' });
+    assert.equal(deactDirty.status, 200);
+    assert.equal(gwCalls.filter(([fn, p]) => fn === 'profile_upsert' && p.active === false).length, 1);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteDirty, false);
+
+    // 3) GA2 · A3: 활성 멘토에게 trial.passed=false → true 정정 시 두 번째 요청도 원격 profile_upsert(active:true)를 호출한다
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'activate' })).status, 200);
+    gwCalls.length = 0;
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'trial', passed: false })).status, 200);
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'trial', passed: true })).status, 200);
+    assert.deepEqual(gwCalls.filter(([fn]) => fn === 'profile_upsert').map(([, p]) => p.active), [false, true]);
+
+    // 4) GA17: 배정 정지 상태에서 activate 후 capabilities.diagnostics는 false, 포털 diagnostics는 403 NOT_ACTIVE
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'deactivate' })).status, 200);
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'pause' })).status, 200);
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'activate' })).status, 200);
+    staffUser = null;
+    mentorSynk = SYNK_A;
+    const capPaused = await call(ops, 'GET', '/api/mentor-portal/capabilities');
+    assert.equal(capPaused.status, 200);
+    assert.equal(capPaused.json.diagnostics, false, '배정 정지 중에는 커뮤니티 진단 탭을 열지 않는다');
+    const listPaused = await call(ops, 'GET', '/api/mentor-portal/diagnostics');
+    assert.equal(listPaused.status, 403);
+    assert.equal(listPaused.json.code, 'NOT_ACTIVE');
+    staffUser = { id: 'admin-1', name: '유호', active: true, role: 'admin' };
+    mentorSynk = null;
+
+    // 5) A5: 첫 활성화 전 신규 멘토의 /sync 응답 유실 시 remoteDirty:true가 남아 link 변경이 409 차단된다
+    const reg2 = await adminPost(ops, '/api/admin/solio-mentor/mentors', { ...PORTAL_REG, alias: '신규멘토', synkUserId: SYNK_B });
+    assert.equal(reg2.status, 201);
+    const mid2 = reg2.json.mentorId;
+    failGateway = true;
+    const syncFail = await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid2}/sync`, {});
+    assert.ok(syncFail.status >= 500, '원격 오류 시 5xx 반환');
+    failGateway = false;
+    assert.equal(store.get(ops.kinds.mentor, mid2).remoteDirty, true);
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid2}`, { action: 'link', synkUserId: SYNK_C })).status, 409);
+
+    // 6) r4 GA11·GA15 + r5 GA3 + r6 GA1·GA12: 원격 이력 레거시 행 409 차단, 같은 계정 link 시 remoteDirty 보존, 구판 계좌 변경 후에도 오기입 정정 200 허용
+    const legRow = { ...store.get(ops.kinds.mentor, mid2), mentorId: '44444444-4444-4444-8444-444444444444', alias: '레거시멘토', synkUserId: SYNK_C, active: false, trialPassed: true, ndaVersion: SOLIO_MENTOR_SETTINGS.ndaVersion, remoteDirty: true };
+    delete legRow.remoteSynced;
+    store.put(ops.kinds.mentor, legRow.mentorId, legRow);
+    // r6 GA1: 같은 계정 link 재호출 시 remoteDirty:true가 지워지지 않는다
+    const sameLink = await adminPost(ops, `/api/admin/solio-mentor/mentors/${legRow.mentorId}`, { action: 'link', synkUserId: SYNK_C });
+    assert.equal(sameLink.status, 200);
+    assert.equal(sameLink.json.remoteSyncPending, true);
+    assert.equal(store.get(ops.kinds.mentor, legRow.mentorId).remoteDirty, true);
+    const legLink = await adminPost(ops, `/api/admin/solio-mentor/mentors/${legRow.mentorId}`, { action: 'link', synkUserId: '55555555-5555-4555-8555-555555555555' });
+    assert.equal(legLink.status, 409);
+    assert.equal(legLink.json.code, 'MENTOR_ACCOUNT_LOCKED');
+
+    // r6 GA12: 구판 초기 등록 행에서 계좌(payout)만 수정해 updatedAt이 바뀌었어도 원격 미접촉이면 오기입 link 정정 200 허용
+    const pureLegacy = { ...store.get(ops.kinds.mentor, mid2), mentorId: '66666666-6666-4666-8666-666666666666', alias: '구판신규멘토', synkUserId: '55555555-5555-4555-8555-555555555555', active: false, trialPassed: false, ndaVersion: null, ndaSignedAt: null };
+    delete pureLegacy.remoteSynced;
+    delete pureLegacy.remoteDirty;
+    store.put(ops.kinds.mentor, pureLegacy.mentorId, pureLegacy);
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${pureLegacy.mentorId}`, { action: 'payout', bank: '신한은행', accountNumber: '110-123-456789' })).status, 200);
+    const pureLegLink = await adminPost(ops, `/api/admin/solio-mentor/mentors/${pureLegacy.mentorId}`, { action: 'link', synkUserId: '77777777-7777-4777-8777-777777777777' });
+    assert.equal(pureLegLink.status, 200, '구판 미접촉 행은 계좌 수정 후에도 오기입 정정을 허용한다');
+
+    // r5 GA4: 이미 로컬 배정 가능한 멘토에게 명시적 activate 재호출 시 원격 profile_upsert(active:true)를 다시 동기화한다
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'resume' })).status, 200);
+    gwCalls.length = 0;
+    assert.equal((await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'activate' })).status, 200);
+    assert.equal(gwCalls.filter(([fn, p]) => fn === 'profile_upsert' && p.active === true).length, 1);
+
+    // 7) 신형 키셋/불투명 커서 단일 계약: 2페이지 도달(불투명 커서 page2 포함) 및 200건 초과 · 커서 누락 hasMore 502 거절
+    gatewayItemsMode = 'keyset';
+    const u1 = await call(ops, 'GET', '/api/admin/solio-mentor/diagnostics/unsettled-bounties');
+    assert.equal(u1.status, 200);
+    assert.equal(u1.json.items.length, 200);
+    assert.equal(u1.json.hasMore, true);
+    assert.equal(u1.json.nextCursor, 'page2');
+    const u2 = await call(ops, 'GET', '/api/admin/solio-mentor/diagnostics/unsettled-bounties?cursor=page2');
+    assert.equal(u2.status, 200);
+    assert.equal(u2.json.items.length, 1);
+    assert.equal(u2.json.items[0].id, '00000000-0000-4000-8000-000000000201');
+    assert.equal(u2.json.hasMore, false);
+
+    const p1 = await call(ops, 'GET', '/api/mentor-portal/diagnostics');
+    assert.equal(p1.status, 200);
+    assert.equal(p1.json.items.length, 200);
+    assert.equal(p1.json.nextCursor, 'page2');
+    const p2 = await call(ops, 'GET', '/api/mentor-portal/diagnostics?cursor=page2');
+    assert.equal(p2.status, 200);
+    assert.equal(p2.json.items.length, 1);
+    assert.equal(p2.json.items[0].id, '00000000-0000-4000-8000-000000000201');
+
+    for (const badMode of ['over200', 'broken_hasmore']) {
+      gatewayItemsMode = badMode;
+      assert.equal((await call(ops, 'GET', '/api/admin/solio-mentor/diagnostics/unsettled-bounties')).status, 502, badMode);
+      assert.equal((await call(ops, 'GET', '/api/mentor-portal/diagnostics')).status, 502, badMode);
+    }
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('app-final 회귀(GB1·GB2·GB3·GB4·GB5·GB6·GB8·GB9·GB10·B1): 원격회수 덮어쓰기 차단, 권한없는 관리자+멘토 공존, 관리자 세션 재검증, 평점정정 양방향 WAL 동기화, 정산 영수증 검증, 구판 link 허용', async () => {
+  const SYNK_ADM = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const SYNK_M = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const SYNK_M2 = 'cccccccc-3333-4333-8333-333333333333';
+  const DIAG_ID = 'dddddddd-4444-4444-8444-444444444444';
+  const directory = mkdtempSync(join(tmpdir(), 'synk-mentor-final-'));
+  const store = new Store(directory);
+  const clock = { t: Date.parse('2026-12-09T04:00:00Z') };
+  const gwCalls = [];
+  let staffUser = { id: 'admin-1', name: '일반관리자', active: true, role: 'admin' };
+  let mentorSynk = null;
+  let adminAllowedOnEdge = true;
+  let mentorNotActiveOnEdge = false;
+  let emptyBountyResolve = false;
+  let dropItemsField = false;
+  const ops = createSolioMentorOps({
+    store,
+    now: () => clock.t,
+    origin: ORIGIN,
+    staff: () => (staffUser ? { user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: SYNK_ADM } } : null),
+    mentorIdentity: async () => (mentorSynk ? { user: { synkUserId: mentorSynk } } : null),
+    requireMentorCsrf: () => {},
+    gateway: async (fn, payload) => {
+      gwCalls.push([fn, payload]);
+      if (fn === 'profile_upsert') return { ok: true };
+      if (fn === 'community-diagnostics-ops') {
+        if (payload.actorRole === 'admin' && !adminAllowedOnEdge) {
+          throw Object.assign(new Error('NOT_ALLOWED'), { status: 403, code: 'NOT_ALLOWED' });
+        }
+        if (payload.actorRole === 'mentor' && mentorNotActiveOnEdge) {
+          throw Object.assign(new Error('NOT_ACTIVE'), { status: 403, code: 'NOT_ACTIVE' });
+        }
+        if (payload.action === 'list_queue') {
+          if (dropItemsField) return { ok: true };
+          return { ok: true, items: [], hasMore: false, nextCursor: null };
+        }
+        if (payload.action === 'read_detail') {
+          if (staffUser && staffUser.role === 'admin' && payload._revokeDuringRead) staffUser = { ...staffUser, role: 'member' };
+          return { ok: true, diagnostic: { id: DIAG_ID }, replies: [] };
+        }
+        if (payload.action === 'assign') return { ok: true, diagnostic: { id: DIAG_ID, assignedMentorId: payload.mentorId, assignedUserId: payload.expectedMentorUserId } };
+        if (payload.action === 'bounty_resolve') return emptyBountyResolve ? { ok: true } : { ok: true, outcome: payload.outcome, settled: true };
+      }
+      return { ok: true };
+    },
+  });
+  try {
+    // 멘토 등록 · 서약 · 시험 · 활성화(remoteSynced:true)
+    const reg = await adminPost(ops, '/api/admin/solio-mentor/mentors', { ...PORTAL_REG, alias: '멘토F', synkUserId: SYNK_M });
+    const mid = reg.json.mentorId;
+    store.put(ops.kinds.mentor, mid, { ...store.get(ops.kinds.mentor, mid), ndaVersion: SOLIO_MENTOR_SETTINGS.ndaVersion, ndaSignedAt: new Date(clock.t).toISOString() });
+    await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'trial', passed: true });
+    await adminPost(ops, `/api/admin/solio-mentor/mentors/${mid}`, { action: 'activate' });
+
+    // GB3: 비공개 상세 요청 본문 수신 중 회사 관리자 역할이 회수되면 Edge 호출 전 403 NOT_ALLOWED 차단
+    let detailCalled = 0;
+    const opsRevoke = createSolioMentorOps({
+      store,
+      now: () => clock.t,
+      origin: ORIGIN,
+      staff: () => (staffUser ? { user: staffUser, body: { csrfToken: 'staff-csrf', synkIdentity: SYNK_ADM } } : null),
+      mentorIdentity: async () => null,
+      gateway: async () => { detailCalled++; return { ok: true, diagnostic: { id: DIAG_ID }, replies: [] }; },
+    });
+    const revChunks = (async function* () {
+      yield Buffer.from('{"diagnosticId":');
+      staffUser = { ...staffUser, role: 'member' };
+      yield Buffer.from(`"${DIAG_ID}"}`);
+    })();
+    const revDetail = await call(opsRevoke, 'POST', '/api/mentor-portal/diagnostics/detail', { chunks: revChunks, headers: { origin: ORIGIN, 'x-csrf-token': 'staff-csrf', 'content-type': 'application/json' } });
+    assert.equal(revDetail.status, 403);
+    assert.equal(detailCalled, 0);
+    staffUser = { id: 'admin-1', name: '일반관리자', active: true, role: 'admin' };
+
+    // GB1: 이미 remoteSynced:true인 멘토가 원격 NOT_ACTIVE를 받으면 profile_upsert(active:true)로 회수를 덮어쓰지 않고 403 반환
+    gwCalls.length = 0;
+    staffUser = null;
+    mentorSynk = SYNK_M;
+    mentorNotActiveOnEdge = true;
+    const revList = await call(ops, 'GET', '/api/mentor-portal/diagnostics');
+    assert.equal(revList.status, 403);
+    assert.equal(gwCalls.filter(([fn]) => fn === 'profile_upsert').length, 0, '이미 동기화된 멘토의 원격 회수는 덮어쓰지 않는다');
+    mentorNotActiveOnEdge = false;
+
+    // GB2 · B1: 진단 운영 권한 없는 관리자 + 활성 멘토 공존 → capabilities isAdmin:false, diagnostics:true, 목록 멘토 폴백, assign profile_upsert 0회
+    staffUser = { id: 'admin-1', name: '일반관리자', active: true, role: 'admin' };
+    mentorSynk = SYNK_M;
+    adminAllowedOnEdge = false;
+    const capCo = await call(ops, 'GET', '/api/mentor-portal/capabilities');
+    assert.equal(capCo.status, 200);
+    assert.equal(capCo.json.isAdmin, false);
+    assert.equal(capCo.json.diagnostics, true);
+    assert.equal(capCo.json.alias, '멘토F');
+    const listCo = await call(ops, 'GET', '/api/mentor-portal/diagnostics');
+    assert.equal(listCo.status, 200);
+    assert.equal(listCo.json.actorRole, 'mentor');
+    gwCalls.length = 0;
+    const denyAssign = await adminPost(ops, '/api/admin/solio-mentor/diagnostics/assign', { diagnosticId: DIAG_ID, mentorId: mid });
+    assert.equal(denyAssign.status, 403);
+    assert.equal(gwCalls.filter(([fn]) => fn === 'profile_upsert').length, 0, '권한 없는 관리자 assign에서 profile_upsert를 선실행하지 않는다');
+    adminAllowedOnEdge = true;
+
+    // GB6: Edge가 outcome 없이 { ok:true }만 반환하면 502 GATEWAY 차단
+    emptyBountyResolve = true;
+    const badResolve = await adminPost(ops, '/api/admin/solio-mentor/diagnostics/resolve-bounty', { diagnosticId: DIAG_ID, outcome: 'refund', reason: '환불 확인' });
+    assert.equal(badResolve.status, 502);
+    emptyBountyResolve = false;
+
+    // GB9: 응답에 items가 빠지면 빈 목록으로 속이지 않고 502 GATEWAY
+    dropItemsField = true;
+    const noItems = await call(ops, 'GET', '/api/mentor-portal/diagnostics');
+    assert.equal(noItems.status, 502);
+    dropItemsField = false;
+
+    // GB4 · GB5: 저평점 3건 자동 정지(WAL remoteDirty:true + profile_upsert false) 및 늦은 5점 평점 정정 복구(profile_upsert true) 양방향 동기화
+    gwCalls.length = 0;
+    const sendOutbox = (id, stars, t) => ops.recordLedgerEvent({ eventId: id, type: 'rated', mentorId: mid, stars, at: new Date(t).toISOString() });
+    sendOutbox('ev-r-1', 1, clock.t + 1000);
+    sendOutbox('ev-r-2', 1, clock.t + 3000);
+    sendOutbox('ev-r-3', 1, clock.t + 4000);
+    // GB4: recordLedgerEvent만으로 정지됐을 때(후속 원격 호출 전 중단 시뮬레이션) 이미 remoteDirty:true가 영속 기록됨
+    assert.equal(store.get(ops.kinds.mentor, mid).assignmentPaused, true);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteDirty, true, '자동 정지는 이벤트 커밋과 같은 트랜잭션에 remoteDirty:true를 남긴다');
+    // GB5: HTTP outbox 경로로 첫째와 둘째 사이 시각의 5점 평가가 도착해 자동 정지가 풀리면 원격 profile_upsert(active:true)가 호출된다
+    const hmacKey = 'outbox-secret-for-test-12345678901234567890';
+    const ops2 = createSolioMentorOps({
+      store,
+      now: () => clock.t + 5000,
+      origin: ORIGIN,
+      outboxSecret: () => hmacKey,
+      gateway: async (fn, payload) => { gwCalls.push([fn, payload]); return { ok: true }; },
+    });
+    const outboxTime = clock.t + 5000;
+    const body5 = JSON.stringify({ eventId: 'ev-r-4', type: 'rated', mentorId: mid, stars: 5, at: new Date(clock.t + 2000).toISOString() });
+    const sig = createHmac('sha256', hmacKey).update(`${outboxTime}.`).update(body5).digest('hex');
+    const res5 = await call(ops2, 'POST', '/api/admin/solio-mentor/outbox', { raw: body5, headers: { 'x-synk-outbox-time': String(outboxTime), 'x-synk-outbox-signature': sig } });
+    assert.equal(res5.status, 200);
+    assert.equal(store.get(ops.kinds.mentor, mid).assignmentPaused, false);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteDirty, false);
+    assert.deepEqual(gwCalls.filter(([fn]) => fn === 'profile_upsert').map(([, p]) => p.active), [true], '자동 정지 해제 시 원격 active:true 동기화');
+
+    // GB8: 구판에서 초기 mentor-link 기록만 있는 미접촉 비활성 행은 계정 오기입 정정 200 허용
+    const legacyLinkId = 'eeeeeeee-5555-4555-8555-555555555555';
+    const leg = { ...store.get(ops.kinds.mentor, mid), mentorId: legacyLinkId, alias: '구판링크멘토', synkUserId: SYNK_M2, active: false, trialPassed: false, assignmentPaused: false, ndaVersion: null, ndaSignedAt: null, pausedBy: null, ratings: { count: 0 } };
+    delete leg.remoteSynced;
+    delete leg.remoteDirty;
+    store.put(ops.kinds.mentor, legacyLinkId, leg);
+    store.put(ops.kinds.audit, 'aud-legacy-link', { id: 'aud-legacy-link', actor: 'admin-1', action: 'mentor-link', target: legacyLinkId, at: new Date(clock.t).toISOString() });
+    const fixLeg = await adminPost(ops, `/api/admin/solio-mentor/mentors/${legacyLinkId}`, { action: 'link', synkUserId: 'ffffffff-6666-4666-8666-666666666666' });
+    assert.equal(fixLeg.status, 200, '구판 초기 mentor-link 감사만 있는 행은 계정 정정을 허용한다');
+
+    // GB10: createMentorGateway가 상위 HTTP 400을 502가 아니라 400으로 전달한다
+    const gw400 = createMentorGateway({
+      env: { SOLIO_MENTOR_OPS_URL: 'https://ops.example/fn', SOLIO_MENTOR_OPS_KEY: 'k'.repeat(40) },
+      fetchImpl: async () => new Response(JSON.stringify({ ok: false, error: { code: 'VALUE' } }), { status: 400 }),
+    });
+    await assert.rejects(() => gw400('profile_upsert', {}), err => err.status === 400 && err.code === 'VALUE');
+
+    // app-final-r2 · r3 회귀(A2 · GA1 · GA4 · GA5 · GA8 · GA12 · GA13 · CA1 · CA3):
+    // 1) A2 · GA12 · r3 GA4: 평점 미동기화(ratingSyncPending:true) 재전송은 원격 회수를 재시도하되, 평점과 무관한 remoteDirty는 과거 평점 재전송이 덮어쓰지 않는다
+    const mPaused = store.get(ops.kinds.mentor, mid);
+    store.put(ops.kinds.mentor, mid, { ...mPaused, assignmentPaused: true, remoteDirty: true, ratingSyncPending: true, ratingSyncTargetActive: false, ratingSyncEventId: 'ev-r-3' });
+    gwCalls.length = 0;
+    const dupBody = JSON.stringify({ eventId: 'ev-r-3', type: 'rated', mentorId: mid, stars: 1, at: new Date(clock.t + 4000).toISOString() });
+    const dupTime = clock.t + 6000;
+    const dupSig = createHmac('sha256', hmacKey).update(`${dupTime}.`).update(dupBody).digest('hex');
+    const dupRes = await call(ops2, 'POST', '/api/admin/solio-mentor/outbox', { raw: dupBody, headers: { 'x-synk-outbox-time': String(dupTime), 'x-synk-outbox-signature': dupSig } });
+    assert.equal(dupRes.status, 200);
+    assert.equal(dupRes.json.duplicate, true);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteDirty, false);
+    assert.equal(store.get(ops.kinds.mentor, mid).ratingSyncPending, false);
+    assert.deepEqual(gwCalls.filter(([fn]) => fn === 'profile_upsert').map(([, p]) => p.active), [false], '평점 미동기화 재전송 시 원격 회수 재시도');
+    // r3 GA4: 평점 외 사유로 remoteDirty:true가 남은 활성 멘토에 과거 평점 이벤트가 재전송되어도 profile_upsert를 보내거나 remoteDirty를 지우지 않는다
+    store.put(ops.kinds.mentor, mid, { ...store.get(ops.kinds.mentor, mid), assignmentPaused: false, remoteDirty: true, ratingSyncPending: false, ratingSyncEventId: null });
+    gwCalls.length = 0;
+    const unrelatedDup = await call(ops2, 'POST', '/api/admin/solio-mentor/outbox', { raw: dupBody, headers: { 'x-synk-outbox-time': String(dupTime), 'x-synk-outbox-signature': dupSig } });
+    assert.equal(unrelatedDup.status, 200);
+    assert.equal(gwCalls.filter(([fn]) => fn === 'profile_upsert').length, 0, '무관한 remoteDirty는 과거 평점 재전송으로 덮어쓰지 않는다');
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteDirty, true);
+    store.put(ops.kinds.mentor, mid, { ...store.get(ops.kinds.mentor, mid), assignmentPaused: false, remoteSynced: false, remoteDirty: true });
+
+    // 2) r3 GA5 · GA8 · CA3: assign을 먼저 호출해 404 대상에 profile_upsert 선실행을 막고, 미동기화 409 NOT_ASSIGNABLE 시에만 1회 동기화 재시도하며 assignedUserId 누락·불일치는 502 차단
+    const assignSeq = [];
+    let assignMode = 'not_found';
+    let remoteSyncedOnce = false;
+    const opsAssignChk = createSolioMentorOps({
+      store, now: () => clock.t + 7000, origin: ORIGIN, outboxSecret: () => hmacKey,
+      staff: () => ({ user: { id: 'admin-1', name: '관리자', active: true, role: 'admin' }, body: { csrfToken: 'staff-csrf', synkIdentity: SYNK_ADM } }),
+      mentorIdentity: async () => null,
+      headers: type => ({ 'Content-Type': type }),
+      gateway: async (fn, payload) => {
+        assignSeq.push(fn === 'community-diagnostics-ops' ? payload.action : fn);
+        if (fn === 'profile_upsert') { remoteSyncedOnce = true; return { ok: true }; }
+        if (fn === 'community-diagnostics-ops' && payload.action === 'assign') {
+          assert.equal(payload.expectedMentorUserId, SYNK_M);
+          if (assignMode === 'not_found') throw Object.assign(new Error('NOT_FOUND'), { status: 404, code: 'NOT_FOUND' });
+          if (assignMode === 'sync_then_ok' && !remoteSyncedOnce) throw Object.assign(new Error('NOT_ASSIGNABLE'), { status: 409, code: 'NOT_ASSIGNABLE' });
+          if (assignMode === 'missing_user') return { ok: true, diagnostic: { id: DIAG_ID, assignedMentorId: mid } };
+          if (assignMode === 'mismatch_user') return { ok: true, diagnostic: { id: DIAG_ID, assignedMentorId: mid, assignedUserId: SYNK_M2 } };
+          return { ok: true, diagnostic: { id: DIAG_ID, assignedMentorId: mid, assignedUserId: SYNK_M } };
+        }
+        return { ok: true };
+      },
+    });
+    // GA5: 404 진단 ID에는 profile_upsert를 한 번도 호출하지 않고 remoteSynced도 유지한다
+    const nfAsgn = await adminPost(opsAssignChk, '/api/admin/solio-mentor/diagnostics/assign', { diagnosticId: DIAG_ID, mentorId: mid });
+    assert.equal(nfAsgn.status, 404);
+    assert.deepEqual(assignSeq, ['assign']);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteSynced, false);
+    // 정상 미동기화 멘토: 1차 assign(409 NOT_ASSIGNABLE) → profile_upsert → 2차 assign(200)
+    assignSeq.length = 0;
+    assignMode = 'sync_then_ok';
+    const okAsgn = await adminPost(opsAssignChk, '/api/admin/solio-mentor/diagnostics/assign', { diagnosticId: DIAG_ID, mentorId: mid });
+    assert.equal(okAsgn.status, 200);
+    assert.deepEqual(assignSeq, ['assign', 'profile_upsert', 'assign']);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteSynced, true);
+    // GA8 · CA3: 응답에 assignedUserId 누락 시 502 차단
+    assignMode = 'missing_user';
+    const missAsgn = await adminPost(opsAssignChk, '/api/admin/solio-mentor/diagnostics/assign', { diagnosticId: DIAG_ID, mentorId: mid });
+    assert.equal(missAsgn.status, 502);
+    assert.ok(store.all(ops.kinds.audit).some(a => a.action === 'diag-assign-unverified'));
+    // GA8 · CA3: 응답 assignedUserId 불일치 시 502 차단 + remoteDirty 마킹
+    assignMode = 'mismatch_user';
+    const badAsgn = await adminPost(opsAssignChk, '/api/admin/solio-mentor/diagnostics/assign', { diagnosticId: DIAG_ID, mentorId: mid });
+    assert.equal(badAsgn.status, 502);
+    assert.equal(store.get(ops.kinds.mentor, mid).remoteDirty, true);
+
+    // 3) GA13 · CA1: resolve-bounty 응답에 settled 누락({ ok:true, outcome:'refund' }) 시 502 차단 + 미확인 감사 기록
+    const opsNoSettled = createSolioMentorOps({
+      store, now: () => clock.t + 8000, origin: ORIGIN, outboxSecret: () => hmacKey,
+      staff: () => ({ user: { id: 'admin-1', name: '관리자', active: true, role: 'admin' }, body: { csrfToken: 'staff-csrf', synkIdentity: SYNK_ADM } }),
+      mentorIdentity: async () => null,
+      headers: type => ({ 'Content-Type': type }),
+      gateway: async () => ({ ok: true, outcome: 'refund' }),
+    });
+    const noSet = await adminPost(opsNoSettled, '/api/admin/solio-mentor/diagnostics/resolve-bounty', { diagnosticId: DIAG_ID, outcome: 'refund', reason: '환불 확인' });
+    assert.equal(noSet.status, 502);
+    assert.ok(store.all(ops.kinds.audit).some(a => a.action === 'diag-bounty-resolve-unverified'));
+
+    // 4) GA4: GET /capabilities에서 Edge 503 장애 시 isAdmin:false 200으로 숨기지 않고 오류 반환
+    const opsCap503 = createSolioMentorOps({
+      store, now: () => clock.t + 9000, origin: ORIGIN, outboxSecret: () => hmacKey,
+      staff: () => ({ user: { id: 'admin-1', name: '관리자', active: true, role: 'admin' }, body: { csrfToken: 'staff-csrf', synkIdentity: SYNK_ADM } }),
+      mentorIdentity: async () => null,
+      headers: type => ({ 'Content-Type': type }),
+      gateway: async () => { throw Object.assign(new Error('unavailable'), { status: 503, code: 'GATEWAY' }); },
+    });
+    const capErr = await call(opsCap503, 'GET', '/api/mentor-portal/capabilities');
+    assert.equal(capErr.status, 503);
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

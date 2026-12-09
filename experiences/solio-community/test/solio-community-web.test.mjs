@@ -14,7 +14,7 @@ import * as rendererScanner from '../../../desktop/renderer/solio-community-scan
 import { createMockFetch, parseMockOptions } from '../src/mock.mjs';
 import { createMockAuth } from '../src/auth.mjs';
 import { createH, safeUrl } from '../src/dom.mjs';
-import { postRow, appealable, splitBody, maskSummary, secretMessages, excerptText, metaChips, REPORT_REASONS, STATE_LABELS } from '../src/views.mjs';
+import { postRow, appealable, splitBody, maskSummary, secretMessages, excerptText, metaChips, REPORT_REASONS, STATE_LABELS, SORTS, bountyBadgeInfo, authorBadgeLabel, diagnosticCard } from '../src/views.mjs';
 import { deepLinkHash, mergeEditedMeta, PENDING_MESSAGE } from '../src/app.mjs';
 import { communityAccountConfig } from '../src/config.mjs';
 import { buildSolioCommunity, cspPolicy, SUIT_FONT, SUPABASE_UMD } from '../build.mjs';
@@ -185,8 +185,8 @@ function fakeAuth(token) {
   return { status: token ? 'authenticated' : 'guest', accessToken: async () => token };
 }
 
-test('API: 열 개 사용자 함수 이름과 서버 계약대로의 요청 모양', async () => {
-  assert.deepEqual(Object.values(ENDPOINTS).sort(), ['community-accept', 'community-appeal', 'community-comment', 'community-delete', 'community-edit-post', 'community-my-posts', 'community-post', 'community-react', 'community-read', 'community-report'].sort());
+test('API: 열한 개 사용자 함수 이름과 서버 계약대로의 요청 모양', async () => {
+  assert.deepEqual(Object.values(ENDPOINTS).sort(), ['community-accept', 'community-appeal', 'community-comment', 'community-credits', 'community-delete', 'community-edit-post', 'community-my-posts', 'community-post', 'community-react', 'community-read', 'community-report'].sort());
   const calls = [];
   const fetcher = async (url, init) => {
     calls.push({ url, init });
@@ -830,7 +830,7 @@ test('화면 원천: 세션 철회 재로그인 · 초안 보존 · 깨진 주�
   const composer = src.slice(src.indexOf('function openComposer'), src.indexOf('// ── 내가 쓴 글'));
   const signIn = composer.slice(composer.indexOf("e.code === 'SIGN_IN_REQUIRED'"), composer.indexOf('else panels.prepend'));
   assert.ok(signIn.includes('relogin') && !signIn.includes('close()'), '서버가 로그인을 풀면 창을 닫지 않고 창 안에서 안내한다');
-  assert.match(composer, /api\.post\(\{ board, \.\.\.send \}, \{ owner: ownerAtOpen \}\)/);
+  assert.match(composer, /api\.post\(\{ board, \.\.\.send/);
   assert.match(composer, /api\.editPost\(\{ postId: post\.id, \.\.\.send \}, \{ owner: ownerAtOpen \}\)/);
   assert.match(composer, /rows: '4'/);
   assert.match(composer, /'쓰는 부서 '/);
@@ -866,4 +866,53 @@ test('3차 미학: 토스트 가운데 맞춤 애니메이션, 글쓰기 높이,
   assert.equal(blocks[0].type, 'code');
   assert.ok(!blocks[0].text.includes('쓰는 법'));
   assert.ok(blocks.some(b => b.type === 'p' && b.text.startsWith('쓰는 법')));
+});
+
+test('3단계 공개 웹: 크레딧 지갑 · 바운티 정렬/필터 · 6항목 진단 카드 · 작성자 배지 · 의뢰 취소/채택', async () => {
+  assert.deepEqual(SORTS.map(s => s.name), ['최신순', '크레딧 의뢰순', '공감순', '답변 기다림']);
+  assert.equal(bountyBadgeInfo({ amount: 100, status: 'open' }).text, '100 크레딧 예치됨');
+  assert.equal(bountyBadgeInfo({ amount: 300, status: 'awarded' }).text, '해결 완료 (300 크레딧 지급)');
+  assert.equal(bountyBadgeInfo({ amount: 100, status: 'review_requested' }).text, '크레딧 정산 검토 중');
+  assert.equal(bountyBadgeInfo({ amount: 100, status: 'expired_refunded' }).text, '크레딧 의뢰 종료됨');
+  assert.equal(authorBadgeLabel('mentor'), '공식 멘토');
+  assert.equal(authorBadgeLabel('admin'), 'SYNK 팀');
+
+  const api = createCommunityApi({ apiBase: 'https://mock.invalid/functions/v1', apikey: 'mock', auth: createMockAuth({ signedIn: true, userId: 'mock-me' }), fetcher: createMockFetch({}) });
+  const w1 = await api.wallet();
+  assert.equal(w1.welcomeJustGranted, true);
+  assert.equal(w1.wallet.available, 100);
+  assert.equal(w1.wallet.escrowed, 100);
+  assert.equal((await api.wallet()).welcomeJustGranted, false);
+
+  const feedBounty = await api.read({ board: 'qna', sort: 'bounty', hasDiagnostic: true });
+  assert.equal(feedBounty.items.length, 1);
+  assert.equal(feedBounty.items[0].id, 'p2');
+  assert.equal(feedBounty.items[0].bounty.amount, 100);
+  assert.equal(feedBounty.items[0].diagnosticSummary.feature, '자동 답장');
+
+  const detail = await api.read({ postId: 'p2' });
+  assert.ok(detail.post.diagnostic);
+  assert.equal(detail.comments[0].authorBadge, 'mentor');
+  assert.equal(detail.comments[1].authorBadge, 'admin');
+
+  const h = createH(fakeDocument());
+  const card = diagnosticCard(h, detail.post.diagnostic);
+  const cardTexts = [];
+  walk(card, n => { if ('text' in n) cardTexts.push(n.text); });
+  const joined = cardTexts.join(' ');
+  for (const label of ['관련 기능', '증상 요약', '확인된 환경', '시도해 본 조치', '의심되는 원인', '사람에게 확인할 질문']) {
+    assert.ok(joined.includes(label), '진단 카드 항목명: ' + label);
+  }
+
+  // 새 바운티 질문 생성(답변 0건) → 취소 전액 환불
+  const created = await api.post({ board: 'qna', title: '새 바운티 질문', body: '도움이 필요합니다', bountyCredits: 50, requestId: '11111111-1111-4111-8111-111111111111' });
+  assert.equal(created.bounty.amount, 50);
+  const cancelled = await api.cancelBounty({ postId: created.id });
+  assert.equal(cancelled.refunded, 50);
+
+  // p2 답변 채택 → 크레딧 지급 완료
+  const acc = await api.accept({ commentId: 'c1' });
+  assert.equal(acc.bountyStatus, 'awarded');
+  assert.equal(acc.awardedAmount, 100);
+  await assert.rejects(api.accept({ commentId: 'c2' }), e => e.code === 'BOUNTY_ALREADY_AWARDED');
 });
