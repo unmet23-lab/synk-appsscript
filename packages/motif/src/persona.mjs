@@ -78,6 +78,28 @@ export function checkpointEventHash(id) {
   return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
 }
 
+// srv8-r2: 잠금(l) · 자동 학습(d) 재발급 카드 ID. 정제한 사건 ID가 24자 이하이면 구판 형식을 그대로 쓰고, 24자를 넘어 절단 충돌 위험이 있을 때만 전체 해시를 쓴다.
+// 같은 발급 사건의 다른 표기(구판 24자 절단 · 해시)는 별칭으로 함께 싣고, 확인 · 되돌리기 CAS에서 인정해 구판 원장의 confirm_seq가 떨어지지 않게 한다.
+function reissueCardCheckpoint(next, tag, rawId) {
+  const prefix = `ckpt-${next.wipe_epoch}-${next.confirm_seq}-${tag}`;
+  const cleanId = String(rawId ?? '').replace(/[^A-Za-z0-9_-]/g, '');
+  const hashed = `${prefix}${checkpointEventHash(rawId)}`;
+  const legacy = `${prefix}${cleanId.slice(-24)}`;
+  const reissued = cleanId && cleanId.length <= 24 ? legacy : hashed;
+  next.card_checkpoint_id = reissued;
+  if (next.last_confirmed_checkpoint) next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+  next.card_checkpoint_aliases = { card_checkpoint_id: reissued, ids: [hashed, ...(cleanId ? [legacy] : [])].filter(id => id !== reissued) };
+}
+
+
+// 현재 카드 ID이거나, 바로 그 카드를 발급한 같은 사건의 다른 표기(구판 절단 · 해시)인지 확인한다(카드가 다시 바뀌면 별칭도 효력을 잃는다)
+export function matchesCardCheckpoint(state, cardCheckpointId) {
+  if (typeof cardCheckpointId !== 'string' || !cardCheckpointId) return false;
+  if (cardCheckpointId === state?.card_checkpoint_id) return true;
+  const aliases = state?.card_checkpoint_aliases;
+  return Boolean(aliases) && aliases.card_checkpoint_id === state.card_checkpoint_id && Array.isArray(aliases.ids) && aliases.ids.includes(cardCheckpointId);
+}
+
 export function computePriorDecay(effectiveInteractions = 0) {
   const n = Math.max(0, Number(effectiveInteractions) || 0);
   return Math.round((1 / (1 + n / 6)) * 10000) / 10000;
@@ -500,11 +522,9 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
   const afterDriftKey = driftKeyOf(next);
   const prevShownKey = next.last_shown_drift_key || beforeDriftKey || '';
   // sync5 GA1: 원장 사건(eventId 있음) 기반 잠금·슬라이더 변경은 직전 학습 상태와 무관하게 결정론적 체크포인트 ID를 발급해, 잠긴 축의 과거 신호를 지워도 다른 축의 확정 확인(weekly_confirmed)이 풀리지 않게 한다
-  // sync8 GA7: 접미사는 끝 24자 절단 대신 사건 ID 전체의 결정론적 해시로 만들어 끝이 같은 두 사건도 서로 다른 체크포인트를 받는다
+  // sync8 GA7 · srv8-r2: 24자를 넘는 사건 ID는 절단 대신 전체 해시로 만들어 끝이 같은 두 사건도 서로 다른 체크포인트를 받는다(짧은 ID는 구판 형식 유지)
   if (eventId || (prevShownKey && prevShownKey !== afterDriftKey)) {
-    const reissued = `ckpt-${next.wipe_epoch}-${next.confirm_seq}-l${checkpointEventHash(eventId || `${scope}_${axis}`)}`;
-    next.card_checkpoint_id = reissued;
-    if (next.last_confirmed_checkpoint) next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+    reissueCardCheckpoint(next, 'l', eventId || `${scope}_${axis}`);
   }
   next.last_shown_drift_key = afterDriftKey || null;
   return { ok: true, state: next };
@@ -686,14 +706,12 @@ export function applySlowLearningSignal(
   // GA5 · GA2 · srv3 GA3 · CA8: 주간 드리프트 카드의 표시 여부 · 축 구성 · 방향이 바뀌면(카드 소멸 포함) 뒤쪽 고유 식별자로 card_checkpoint_id를 재발급한다
   const afterDriftKey = driftKeyOf(next);
   const prevShownKey = next.last_shown_drift_key || beforeDriftKey || '';
-  // sync8 GA7: 접미사는 끝 24자 절단 대신 사건 ID 전체의 결정론적 해시로 만들어 끝이 같은 두 사건도 서로 다른 체크포인트를 받는다
+  // sync8 GA7 · srv8-r2: 24자를 넘는 사건 ID는 절단 대신 전체 해시로 만들어 끝이 같은 두 사건도 서로 다른 체크포인트를 받는다(짧은 ID는 구판 형식 유지)
   // srv8 GA8: 일상 대화 도메인의 미확인 변화량이 0.05 임계치를 처음 넘어 카드가 처음 생길 때(직전 표시 키 없음 → daily_social 새 키)도 재발급해,
   //   카드가 생기기 전 토큰으로 새 카드를 확인하지 못하게 한다(0.12 임계치 도메인의 첫 카드는 기존 체크포인트를 유지하는 승인 시험 계약을 따른다)
   const firstDailySocialCard = !prevShownKey && Boolean(afterDriftKey) && afterDriftKey.split(',').some(k => k.startsWith('daily_social:'));
   if ((prevShownKey && prevShownKey !== afterDriftKey) || firstDailySocialCard) {
-    const reissued = `ckpt-${next.wipe_epoch}-${next.confirm_seq}-d${checkpointEventHash(eventId || next.delta_contributions.length)}`;
-    next.card_checkpoint_id = reissued;
-    if (next.last_confirmed_checkpoint) next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+    reissueCardCheckpoint(next, 'd', eventId || next.delta_contributions.length);
   }
   next.last_shown_drift_key = afterDriftKey || null;
 
@@ -883,7 +901,7 @@ export function confirmWeeklyCard(
     compartmentId !== state.compartment_id ||
     wipeEpoch !== state.wipe_epoch ||
     confirmSeq !== state.confirm_seq ||
-    cardCheckpointId !== state.card_checkpoint_id
+    !matchesCardCheckpoint(state, cardCheckpointId)
   ) {
     return {
       ok: false,
@@ -936,7 +954,7 @@ export function rollbackWeeklyCard(
     compartmentId !== state.compartment_id ||
     wipeEpoch !== state.wipe_epoch ||
     confirmSeq !== state.confirm_seq ||
-    cardCheckpointId !== state.card_checkpoint_id
+    !matchesCardCheckpoint(state, cardCheckpointId)
   ) {
     return {
       ok: false,
@@ -1362,7 +1380,12 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     const [d, axis] = pk.split(':');
     if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
     const remFbs = remaining.filter(c => c.kind === 'directional_feedback' && c.domain_id === d && c.axis === axis);
-    if (!remFbs.length) continue;
+    if (!remFbs.length) {
+      // 남은 직접 피드백이 없어도 남은 자동 학습분이 삭제 뒤 0/1 경계를 넘으면 실제 이동량으로 다시 접는다
+      const naiveLong = computeEffectivePersona(next, { domainId: d }).p_base[axis] + (next.deltas[d][axis] || 0);
+      const overflows = naiveLong > 1 + 1e-9 || naiveLong < -1e-9;
+      if (!overflows || !remaining.some(c => c.kind === 'slow_learning' && c.domain_id === d && c.axis === axis)) continue;
+    }
     replayedPairs.add(pk);
     const curAlpha = computePriorDecay(next.domain_interactions?.[d] || 0);
     const delFbs = deletedFbByPair.get(pk) || [];
@@ -1382,7 +1405,26 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     let curPLong = clamp01(beforePLong - totalOldFbMove);
     for (const c of replaySeq) {
       if (c.kind !== 'directional_feedback') {
-        if (c.kind === 'slow_learning') curPLong = clamp01(curPLong + (c.delta || 0));
+        if (c.kind === 'slow_learning') {
+          // sync8-r2 카본#3: 다시 접을 때 0/1 경계에 잘린 자동 학습분은 실제 이동량으로 낮추고, 같은 차이를 deltas · auto_deltas에 반영한다(확인 기준선에는 확인이 끝난 기여만)
+          const oldMove = c.delta || 0;
+          const nextPLong = clamp01(curPLong + oldMove);
+          const eff = Math.round((nextPLong - curPLong) * 10000) / 10000;
+          const diff = Math.round((eff - oldMove) * 10000) / 10000;
+          if (Math.abs(diff) > 1e-9) {
+            c.delta = eff;
+            const addDiff = map => {
+              if (map?.[d]) map[d][axis] = Math.round(((map[d][axis] || 0) + diff) * 10000) / 10000;
+            };
+            addDiff(next.deltas);
+            addDiff(next.auto_deltas);
+            if (c.confirmed_at_seq !== undefined) {
+              addDiff(next.last_confirmed_checkpoint?.deltas);
+              addDiff(next.last_confirmed_checkpoint?.auto_deltas);
+            }
+          }
+          curPLong = nextPLong;
+        }
         continue;
       }
       const stepDir = typeof c.dir === 'number' ? c.dir : ((c.delta || 0) >= 0 ? 1 : -1);
@@ -1570,8 +1612,9 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     }
   }
   // sync6 B3: 삭제 후 auto_deltas 변동에 맞춰 last_shown_drift_key를 최신 상태로 갱신한다
-  // srv8 GB3: 삭제 전에 아직 카드를 보여 주지 않은 상태(null)였다면 무관한 기억을 지워도 채우지 않고 null로 둔다
-  next.last_shown_drift_key = state.last_shown_drift_key == null ? null : (driftKeyOf(next) || null);
+  // srv8 GB3 · srv8-r2 Q20: 삭제 전에 보여 준 카드와 삭제 뒤 카드가 똑같을 때만 표시 기록을 잇는다. 아직 안 보여 줬거나(null) 구성이 바뀐 새 카드(A·B → B)는 null로 둔다
+  const prevShownKey = state.last_shown_drift_key || null;
+  next.last_shown_drift_key = prevShownKey && prevShownKey === (driftKeyOf(next) || null) ? prevShownKey : null;
 
   // srv8 GB1: 삭제된 사건이 전환 복원 지점에 들어 있으면 무효 표시와 함께 복원용 스냅샷(지운 기억의 흔적)을 모두 비우고 취소 기한 안내용 최소 정보만 남긴다
   if (inSwitch && next.pre_switch_checkpoint) {

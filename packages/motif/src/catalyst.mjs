@@ -830,8 +830,38 @@ const RULE_MATCHERS = Object.freeze({
 // GB16 · GB4 · B9 · CB2 · srv3~srv7: RULE_MATCHERS 어간 전체('목록 없이'·'빼고'·'제외하고' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
 const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운|여지|완곡|열어\s*두)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|없이|빼고|제외하고|(?<!지\s*)(?:말고|말아|아니라)))/gu;
 
-// srv8 GB6: 'A 대신 B' · 'A 말고 B'의 대체 대상 A(바로 앞 어절)를 후보에서 빼고 B만 남긴다('번호 대신 문단으로' -> 문단). 부정 구절 제거 뒤에 적용한다
-const SUBSTITUTED_PREF_RE = /(?:[^\s,.;!?]+\s*)?(?:대신(?:에)?|말고)(?![가-힣])/gu;
+// srv8 GB6 · srv8-r2 Q23: 'A(번호 목록 · 번호로 쓰는 등 다어절 포함) 대신(에)/말고 B'에서 B에 다른 선호 낱말이 이어질 때만 A를 걷어낸다.
+// '문단으로 대신 써 주세요'처럼 대체 대안이 없는 부사 '대신'은 앞 선호를 지우지 않는다. 부정 구절 제거 뒤에 적용한다
+const SUBSTITUTED_PREF_RE = /(대신(?:에)?|말고)(?![가-힣])/u;
+const ADVERBIAL_PREF_TAIL_RE = /(?:로|게|히|서)\s*$/u;
+
+function lastPrefIndex(text, matchers) {
+  let last = -1;
+  for (const { re } of matchers) {
+    for (const m of text.matchAll(new RegExp(re.source, 'gu'))) last = Math.max(last, m.index);
+  }
+  return last;
+}
+
+function stripSubstitutedPref(clause, slot) {
+  const m = SUBSTITUTED_PREF_RE.exec(clause);
+  if (!m) return clause;
+  const before = clause.slice(0, m.index);
+  const after = clause.slice(m.index + m[0].length);
+  const rest = `${m[0]}${stripSubstitutedPref(after, slot)}`;
+  const matchers = RULE_MATCHERS[slot];
+  const own = matchers.find(x => x.re.test(before));
+  if (!own) return `${before}${rest}`;
+  // 같은 항목의 다른 선호가 뒤에 오면 그쪽이 본인이 고른 답이다
+  const replacedInSlot = matchers.some(x => x.mode !== own.mode && x.re.test(after));
+  // 다른 항목의 선호가 뒤에 오면('번호 목록 대신 짧게') '대신' 바로 앞에 놓인 선호만 대체 대상으로 본다
+  const adverbial = m[1].startsWith('대신') && ADVERBIAL_PREF_TAIL_RE.test(before);
+  const ownLast = lastPrefIndex(before, matchers);
+  const nearest = Object.entries(RULE_MATCHERS).every(([s, ms]) => s === slot || lastPrefIndex(before, ms) <= ownLast);
+  const replacedByOther = !adverbial && nearest
+    && Object.entries(RULE_MATCHERS).some(([s, ms]) => s !== slot && ms.some(x => x.re.test(after)));
+  return replacedInSlot || replacedByOther ? ` ${rest}` : `${before}${rest}`;
+}
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};
@@ -845,8 +875,10 @@ function resolveRuleModes(state) {
     // GB10 · srv3 CB5: 절 경계('두고/하고/주고/하되/쓰고/는데/지만/,') 단위로 먼저 나눈 뒤 각 절 안에서만 부정 구절을 제거해 앞 절의 긍정 선호를 지킨다
     const positiveValue = value
       .normalize('NFKC')
+      // '번호 목록 대신에, 문단으로'의 쉼표는 절 경계가 아니라 대체 구문 안의 쉼이다
+      .replace(/(대신(?:에)?|말고)\s*,\s*/gu, '$1 ')
       .split(/(?:[,.;!?\n]+|(?<=두고|하고|주고|하되|쓰고|는데|지만)\s+)/u)
-      .map(clause => clause.replace(NEGATED_PREF_CLAUSE_RE, ' ').replace(SUBSTITUTED_PREF_RE, ' '))
+      .map(clause => stripSubstitutedPref(clause.replace(NEGATED_PREF_CLAUSE_RE, ' '), slot))
       .join(' ');
     const hit = matchers.find(m => m.re.test(positiveValue));
     if (hit) modes[slot] = hit.mode;

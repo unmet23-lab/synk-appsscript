@@ -320,7 +320,7 @@ const REALTIME_RULES = Object.freeze([
   // srv5 GC9 · srv6 C1 · srv6 GC8 · srv6-r2 CA2/GA8: 일반 '환율 알려/궁금/보여/확인/변동/어떻게 돼요?'와 통화명+환율 실시간 조회를 모두 잡되, 개념 질문('환율의 뜻', '원 달러 환율이 뭔지')만 통과시킨다
   Object.freeze({ kind: 'fx', re: /(?:(?:오늘|지금|현재|최신|실시간|요즘)\s*(?:[가-힣A-Za-z]+\s*){0,2}(?:환율|달러\s*시세|엔화\s*시세)|(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)?\s*환율(?:이|은|는|을|를)?\s*(?:얼마|몇|어때|어떨까|어떻게\s*돼|어떻게\s*되|시세|변동|오르|내리|떨어|올랐|내렸|떨어졌)|(?:달러|엔화|유로|위안)\s*(?:시세|얼마)|(?:(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)\s*)?환율(?:이|은|는|을|를)?\s*(?:좀\s*)?(?!.*(?:뜻|의미|개념|정의|원리|무엇|뭔지|뭔가요|뭐야))(?:알려|궁금|보여|확인|변동))/u }),
   Object.freeze({ kind: 'crypto', re: /(?:코인\s*시세|비트코인\s*(?:가격|시세|얼마)|이더리움\s*(?:가격|시세|얼마)|가상\s*화폐\s*시세)/u }),
-  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|모레|지금|현재|이번\s*주|주말)(?:\s+[가-힣A-Za-z0-9]{1,10}){0,2}\s*날씨|날씨(?:가|는|도)?\s*(?:좀\s*)?(?:어때|어떨까|알려|예보|궁금|보여|확인)|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
+  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|모레|지금|현재|이번\s*주|주말)(?:\s+[가-힣A-Za-z0-9]{1,10}){0,2}\s*날씨|날씨(?:가|는|도|을|를)?\s*(?:좀\s*)?(?:어때|어떨까|알려|예보|궁금|보여|확인)|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
   Object.freeze({ kind: 'price', re: /(?:(?:최신|현재|지금|오늘|실시간|요즘)\s*(?:가격|시세|금값|유가|기름값)|(?:금값|유가|기름값)\s*(?:얼마|어때))/u }),
   Object.freeze({ kind: 'news', re: /(?:(?<![가-힣])속보|(?:최신|오늘|지금|실시간)\s*뉴스|방금\s*(?:나온|뜬)\s*소식)/u }),
 ]);
@@ -410,6 +410,68 @@ const RECURRING_VERB_LABEL = Object.freeze({
 const RECURRING_RE = /(매주|매일|매달|매월|주마다|날마다)\s+([^,.!?\uFF1F\n]{2,30}?)(?:(?:\s*(?:을|를)\s*(해요|합니다|해))|\s*(?:을|를)?\s*(써요|씁니다|작성해요|작성합니다|보내요|보냅니다|만들어요|만듭니다|정리해요|정리합니다|검토해요|검토합니다|공유해요|공유합니다|기록해요|기록합니다|보고해요|보고합니다|진행해요|진행합니다|복습해요|복습합니다|확인해요|확인합니다|공부해요|공부합니다|운동해요|운동합니다|제출해요|제출합니다))(?=$|[\s,.!?\uFF1F])/u;
 // srv8 GD12: 문장의 주어가 제3자(팀장님 · 동료 · 가족 등)이면 본인 반복 과업으로 저장하지 않는다
 const THIRD_PARTY_SUBJECT_RE = /(?:^|\s)(?:팀장님|부장님|과장님|대표님|사장님|동료|친구|아내|남편|배우자|동생|형|오빠|누나|언니|어머니|아버지|엄마|아빠|부모님|선생님|교수님|아이|아들|딸|직원)(?:께서|이|가|은|는)(?=$|\s)/u;
+// srv8-r2 Q54: 문두 주어를 가려 본인 과업과 제3자 과업을 나눈다(1인칭 주어 문장 속 '팀장님이 시킨 대로' 같은 종속절은 본인 과업이다)
+const FIRST_PERSON_HEAD_RE = /^(?:(?:저|나|우리|저희)(?:는|도|만)|(?:내|제|우리|저희)가|난)(?=\s)(?!\s+알기로)/u;
+const LEADING_ADVERB_RE = /^(?:(?:(?:제|내)가\s+알기로|그리고|그래서|그런데|근데|그럼|사실|음|아|참|혹시|매일|매주|매달|매월|주마다|날마다|요즘|요새|최근|평소|보통|주로|항상|늘|대개|가끔|자주|오늘|내일|어제|지금|현재|이제|이번\s*주|다음\s*주|평일|주말|아침|점심|저녁|오전|오후|새벽|밤|[월화수목금토일]요일)(?:마다|에는|에|은|는|엔)?\s+)+/u;
+const THIRD_PARTY_ROLE_HEAD_RE = /^(?:[가-힣]{1,4}\s+)?(?:씨|님|사원|주임|대리|과장|차장|부장|팀장|실장|본부장|이사|대표|사장|매니저|선배|후배|상사|비서|동료|팀원)(?:님)?(?:께서|이|가|은|는)(?=\s)/u;
+const NAME_HEAD_RE = /^([가-힣]{2,4}?)(께서|이|가|은|는)(?=\s)/u;
+const NON_PERSON_HEAD_RE = /(?:매일|매주|매달|매월|주로|보통|회사|업무|보고서|견적서|제안서|계획서|기획서|계약서|문서|서류|자료|일정|회의|회의록|기록|일지|일기|메일|이메일|메시지|답장|답변|견적|매출|주문|재고|영수증|장부|가계부|목록|메모|숙제|과제|수업|강의|시험|공부|복습|예습|운동|산책|청소|빨래|요리|식사|독서|영어|수학|한국어|단어|발표|영상|사진|콘텐츠|게시물|블로그|뉴스|날씨|시간|주말|평일|아침|점심|저녁|오전|오후|새벽|퇴근|출근|하루|이번|다음|요즘|최근|평소|현재|지금|나머지|부분|내용|작업|프로젝트|결과|상황|문제|이유|목표|습관|루틴|컨디션|기분|마음|건강|가게|매장|학교|학원|사무실|우리|저희|본인|혼자|이것|그것|저것|여기|거기|틈틈|일일|나날|곰곰|낱낱|다같|하루같)$/u;
+const ADNOMINAL_STEM_RE = /(?:[가-힣]{2}하|있|없|되|끝나|일어나|지나|만나|다니|나오|돌아오|읽|먹|듣|걷|씻)$/u;
+const SUBORDINATE_TAIL_RE = /(?:면|(?<!에)서|때|뒤|후|니까|도록|느라|전에|대로)$/u;
+const endsAdnominal = token => {
+  if (/(?:는|던)$/u.test(token)) return true;
+  const cp = token.codePointAt(token.length - 1) || 0;
+  const jong = cp >= 0xAC00 && cp <= 0xD7A3 ? (cp - 0xAC00) % 28 : 0;
+  return (jong === 4 || jong === 8) && !/(?:은|을|를)$/u.test(token);
+};
+
+// 절 머리의 주어 판정: 'first'(본인) · 'third'(제3자) · 'third_embedded'(제3자가 종속절 주어일 수 있음) · null(주어 없음)
+function clauseSubjectKind(rawClause) {
+  const clause = rawClause.trim().replace(LEADING_ADVERB_RE, '');
+  if (FIRST_PERSON_HEAD_RE.test(clause)) return 'first';
+  const role = THIRD_PARTY_ROLE_HEAD_RE.exec(clause);
+  const titled = THIRD_PARTY_SUBJECT_RE.exec(clause);
+  const known = role || titled;
+  if (known) {
+    const next = clause.slice(known.index + known[0].length).trim().split(/\s+/u);
+    if (/^(?:매주|매일|매달|매월|주마다|날마다)$/u.test(next[0] || '')) return 'third';
+    return next.slice(0, 2).some(t => SUBORDINATE_TAIL_RE.test(t) || endsAdnominal(t)) ? 'third_embedded' : 'third';
+  }
+  const named = NAME_HEAD_RE.exec(clause);
+  if (!named || NON_PERSON_HEAD_RE.test(named[1]) || (named[2] === '이' && /없$/u.test(named[1]))) return null;
+  const rest = clause.slice(named[0].length).trim();
+  const next = rest.split(/\s+/u);
+  const beforeRecurring = /^(?:매주|매일|매달|매월|주마다|날마다)$/u.test(next[0] || '');
+  if (named[2] === '는' && ADNOMINAL_STEM_RE.test(named[1]) && !beforeRecurring) return null;
+  // '시간이 나면 매일 …'처럼 조건 · 까닭 절의 주어는 과업의 주인이 아니다
+  if (!beforeRecurring && next.slice(0, 2).some(t => SUBORDINATE_TAIL_RE.test(t))) return null;
+  // '영수증은 매일 표로 정리해요'처럼 목적어가 따로 없는 은/는은 주어가 아니라 과업 대상이다
+  if ((named[2] === '은' || named[2] === '는') && !/(?:을|를)(?=\s|$)/u.test(rest)) {
+    const beforeVerb = next.at(-2) || '';
+    if (!beforeVerb || /(?:로|에|게|히|씩|에서|해서|면서|하고|같이|까지|마다|도|매주|매일|매달|매월|아침|점심|저녁|오전|오후|새벽|밤)$/u.test(beforeVerb)) return null;
+  }
+  return 'third';
+}
+
+function isThirdPartyTask(sent) {
+  const at = /(?:매주|매일|매달|매월|주마다|날마다)\s/u.exec(sent)?.index ?? sent.length;
+  const clauses = [];
+  let from = 0;
+  for (const m of sent.matchAll(/(?:(?<=[가-힣](?:고|며|지만|는데|은데)),?|,)\s+/gu)) {
+    clauses.push({ start: from, text: sent.slice(from, m.index) });
+    from = m.index + m[0].length;
+  }
+  clauses.push({ start: from, text: sent.slice(from) });
+  let embedded = false;
+  // 반복 낱말이 든 절부터 앞으로 거슬러 가며 가장 가까운 주어를 과업의 주인으로 본다
+  for (const clause of clauses.filter(c => c.start <= at).reverse()) {
+    const kind = clauseSubjectKind(clause.text);
+    if (kind === 'first') return false;
+    if (kind === 'third') return true;
+    if (kind === 'third_embedded') embedded = true;
+  }
+  return embedded;
+}
 const RECURRING_QUESTION_RE = /(?:^|\s)(?:뭐|무엇|무슨|어떻게|언제|왜|어디|누가|몇\s*시|얼마나)(?=$|\s|[을를은는이가])/u;
 const FORBID_RE = /([^,.!?\n]{2,24}?)\s*(?:이야기|얘기)?\s*(?:은|는)?\s*먼저\s*(?:꺼내지|묻지|말하지)\s*(?:마|말아)/u;
 
@@ -518,7 +580,7 @@ export function extractTurnMemoryDeclarations({
     if (SECRET_OR_PII_RE.test(sent)) continue;
     // srv4 CC1 · srv4 GC11: 의문문('?'/'？')이나 의문사가 포함된 일상 질문은 반복 과업 선언으로 저장하지 않는다
     if (/^[?\uFF1F]/u.test(rawNorm.slice(entry.end).trimStart()) || RECURRING_QUESTION_RE.test(sent)) continue;
-    if (THIRD_PARTY_SUBJECT_RE.test(sent)) continue;
+    if (isThirdPartyTask(sent)) continue;
     const rec = RECURRING_RE.exec(sent);
     if (rec) {
       const objPart = rec[2].trim();
@@ -953,6 +1015,19 @@ export function processOneTapVoiceTurn({
       .map((ev, i) => ({ ev, label: decl.event_labels[i] }))
       .filter(x => keptIds.has(x.ev.id));
     if (decl.blocked_sensitive_raw) result.sensitive_raw_not_stored = true;
+  } else if (isEphemeral) {
+    // srv8-r2 Q44: 이번만 대화는 아무것도 저장하지 않지만, 금지선 · 민감 원문 선언이 든 발화는 저장 여부와 무관하게 외부 LLM으로 보내지 않는다
+    const probe = extractTurnMemoryDeclarations({
+      text: rawNorm,
+      compartmentId: st.compartment_id,
+      ageStatus: result.minor_safe_track && ageStatus !== 'minor_under_14' ? 'minor_14_18' : ageStatus,
+      trialTier,
+      now,
+      subjectId: st.subject_id,
+      wipeEpoch,
+    });
+    if (FORBID_RE.test(rawNorm) || probe.events.some(ev => ev.payload?.slot_key === 'forbid_list')) block('forbid_list_declared');
+    if (probe.blocked_sensitive_raw || probe.events.some(ev => ev.sensitivity_tag === 'sensitive_raw' && ev.payload?.slot_key !== 'forbid_list')) block('sensitive_raw_declared');
   }
   if (receiptItems.length) {
     const labels = [...new Set(receiptItems.map(x => x.label).filter(Boolean))];

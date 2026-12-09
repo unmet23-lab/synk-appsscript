@@ -35,18 +35,19 @@ import {
   rollbackWeeklyCard,
   setAxisHardLock,
   checkpointEventHash,
+  matchesCardCheckpoint,
   setHonorific,
   switchCategory,
 } from './persona.mjs';
 
-// srv8 C3: 보호·구조 사건(연령 보호 · 동의 · 본인인증 · 파기 경계 · 압축 앵커 · 삭제 사건 자신)은 event_deleted로 지우거나 본문을 비우지 못한다(삭제로 아동 보호 · 파기 경계가 풀리는 우회 차단)
+// srv8 C3: 보호·구조 사건(연령 보호 · 동의 · 파기 경계 · 압축 앵커 · 삭제 사건 자신)은 event_deleted로 지우거나 본문을 비우지 못한다(삭제로 아동 보호 · 파기 경계가 풀리는 우회 차단)
+// sync8-r2: adult_verified는 보호를 푸는 사건이므로 삭제(본인인증 취소)를 허용한다. 막으면 취소한 성인 인증이 되살아나 재잠금을 풀어 버린다
 export const PROTECTED_NON_DELETABLE_KINDS = new Set([
   'under_14_pending',
   'under_14_dismissed',
   'under_14_confirmed',
   'minor_relocked',
   'consent_updated',
-  'adult_verified',
   'wipe_requested',
   'wipe_cancelled',
   'wipe_header',
@@ -67,12 +68,15 @@ const REF_ID_RE = /^[A-Za-z0-9._:-]{1,120}$/;
 const safeRefId = v => (typeof v === 'string' && REF_ID_RE.test(v) ? v : null);
 // srv8 GC9: (proposal_id, branch_id) 쌍을 구분자 충돌 없이 하나의 열쇠로 묶는다('a::b'와 'a:' + ':b' 같은 쌍이 겹치지 않는다)
 const branchKeyOf = (proposalId, branchId) => (proposalId && branchId ? JSON.stringify([String(proposalId), String(branchId)]) : null);
-// srv8 GC9: 압축 메타에 구형 'proposal::branch' 단일 문자열만 남은 경우 첫 '::'에서 안전하게 나눠 읽는다(둘 중 하나라도 비면 무시)
-const legacyBranchPair = raw => {
+// srv8 GC9: 압축 메타에 구형 'proposal::branch' 단일 문자열만 남은 경우의 갈래 열쇠
+// srv8-r2 Q33: 'a::b::c'처럼 나눌 자리가 둘 이상이면 임의로 나누지 않고, 원장에 실제로 있는 쌍(knownPairs: 'proposal::branch' → 열쇠 집합)과 하나로 맞을 때만 잇는다
+const legacyBranchKeyOf = (raw, knownPairs, proposalId = null) => {
   if (typeof raw !== 'string') return null;
   const at = raw.indexOf('::');
   if (at <= 0 || at + 2 >= raw.length) return null;
-  return { proposal_id: raw.slice(0, at), branch_id: raw.slice(at + 2) };
+  if (proposalId && raw.startsWith(`${proposalId}::`) && raw.length > proposalId.length + 2) return branchKeyOf(proposalId, raw.slice(proposalId.length + 2));
+  const matched = knownPairs.get(raw);
+  return matched && matched.size === 1 ? [...matched][0] : `legacy:${raw}`;
 };
 // srv8 GC2: 사건 세대(wipe_epoch). 누락(undefined · null · '')된 구판 사건은 createEvent 기본값과 같은 세대 0, 유한하지 않은 비정상 값은 NaN(격리 대상)
 const eventEpochOf = ev => {
@@ -186,6 +190,8 @@ export function stripDeletedPayloads(events, deletedIds) {
         ...(refDraft ? { ref_draft_id: refDraft } : {}),
         ...(refBranch ? { ref_branch_id: refBranch } : {}),
         ...(refSwitchMode ? { ref_switch_mode: refSwitchMode } : {}),
+        // srv8-r2 Q17: 잘못된 방식으로 거절됐던 전환은 본문을 비운 뒤에도 효력이 없음을 남긴다
+        ...(ev.kind === 'category_switched' && p.mode !== undefined && p.mode !== 'A' && p.mode !== 'B' ? { ref_cas_valid: false } : {}),
         ...(refSeq !== null ? { ref_confirm_seq: refSeq } : {}),
         ...(refCkpt ? { ref_card_checkpoint_id: refCkpt } : {}),
         ...(refEpoch !== null ? { ref_wipe_epoch: refEpoch } : {}),
@@ -200,7 +206,7 @@ export function stripDeletedPayloads(events, deletedIds) {
 /**
  * 통째 삭제 확정(finalizeWipe) 시 원장 본문 전체를 파기하고 무덤 헤더 1줄만 남긴다.
  */
-export function purgeForWipe({ subjectId, compartmentId, wipeEpoch, wipedAt, storageFrozenUnder14 = false, minorRelocked = false }) {
+export function purgeForWipe({ subjectId, compartmentId, wipeEpoch, wipedAt, storageFrozenUnder14 = false, minorRelocked = false, ageStatus = null }) {
   return [
     {
       id: `wipe-header-${wipeEpoch}`,
@@ -215,6 +221,8 @@ export function purgeForWipe({ subjectId, compartmentId, wipeEpoch, wipedAt, sto
       payload: {
         storage_frozen_under_14: !!storageFrozenUnder14,
         ...(minorRelocked ? { minor_relocked: true } : {}),
+        // srv8-r2 Q30: 확인된 미성년 연령대는 헤더 한 줄만 남아도 이어지게 함께 적는다(성인 · 미확인은 적지 않는다)
+        ...(ageStatus === 'minor_14_18' || ageStatus === 'minor_under_14' ? { age_status: ageStatus } : {}),
       },
     },
   ];
@@ -269,6 +277,10 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
   const deadBranchCutoff = new Map(); // branchKey -> { idx, ms } | null(무제한)
   const deletedAtById = new Map();
   const deleteEventInfoByTarget = new Map();
+  // sync8-r2 Q1: 압축 초안(원래 가상 색인 m.index)과 살아 있는 사건의 앞뒤는 같은 자(가상 색인)로 잰다
+  const vIdx = resolveVirtualIndices(list);
+  const metaPos = (m, anchorIdx) => ({ idx: anchorIdx, v: Number.isFinite(m.index) ? m.index : vIdx[anchorIdx], compacted: true });
+  const isAfterCutoff = (pos, cutoff) => (pos.compacted || cutoff.fromCompacted ? pos.v > cutoff.v : pos.idx > cutoff.idx);
   list.forEach((ev, idx) => {
     if (ev && typeof ev === 'object' && ev.kind === 'event_deleted' && ev.payload?.target_event_id) {
       const targetId = ev.payload.target_event_id;
@@ -276,90 +288,120 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
       const ms = Number.isFinite(parsedMs) ? parsedMs : null;
       const prev = deletedAtById.get(targetId);
       // srv6 GB1 · srv6-r2 GA21: 같은 사건의 뒤늦은 중복 event_deleted(더 늦거나 시계 오차로 더 이른 ts 모두)가 최초 삭제 경계(idx · ms)를 덮어쓰지 않도록 첫 삭제 사건의 경계를 고정한다
-      if (!prev) deletedAtById.set(targetId, { idx, ms });
-      if (!deleteEventInfoByTarget.has(targetId)) {
-        deleteEventInfoByTarget.set(targetId, { idx, ms, epoch: eventEpochOf(ev), eventId: typeof ev.id === 'string' ? ev.id : null, targetId });
+      if (!prev) {
+        const info = { idx, v: vIdx[idx], ms, epoch: eventEpochOf(ev), eventId: typeof ev.id === 'string' ? ev.id : null, targetId, draftId: null, live: true };
+        deleteEventInfoByTarget.set(targetId, info);
+        deletedAtById.set(targetId, { idx, v: vIdx[idx], ms, sources: [info] });
       }
     }
   });
-  // srv8 GC8: foldLedger와 같은 갈래 상속 — 초안에 branch_id가 없으면 그 제안의 최초 수락 갈래(살아 있는 catalyst_accepted)를 쓴다
-  const acceptedBranchByProposal = new Map();
-  for (const ev of list) {
+  // srv8 GC8 · srv8-r2: foldLedger와 같은 갈래 상속 — 초안에 branch_id가 없으면 그 초안보다 앞에서 처음 수락된 갈래(살아 있는 catalyst_accepted)를 쓴다.
+  //   나중에 온 수락을 앞선 초안에 소급하지 않는다(수락 전 초안 D0 삭제가 수락 뒤 초안 D1을 지우지 않는다)
+  const acceptedBranchByProposal = new Map(); // proposalId -> { branchId, idx, v }
+  for (let i = 0; i < list.length; i++) {
+    const ev = list[i];
     if (!ev || typeof ev !== 'object' || ev.kind !== 'catalyst_accepted') continue;
     if (seed.has(ev.id) || ev.purged === true || (ev.payload === null && ev.payload_stripped_t1 !== true)) continue;
     const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
     const proposalId = p.proposal_id || ev.ref_proposal_id || null;
     const branchId = p.branch_id || ev.ref_branch_id || null;
-    if (proposalId && branchId && !acceptedBranchByProposal.has(proposalId)) acceptedBranchByProposal.set(proposalId, branchId);
+    if (proposalId && branchId && !acceptedBranchByProposal.has(proposalId)) acceptedBranchByProposal.set(proposalId, { branchId, idx: i, v: vIdx[i] });
   }
-  const draftBranchKeyOf = (proposalId, explicitBranchId) => branchKeyOf(proposalId, explicitBranchId || (proposalId ? acceptedBranchByProposal.get(proposalId) : null) || null);
-  const metaBranchKeyOf = m => {
-    if (m.proposal_id && m.branch_id) return branchKeyOf(m.proposal_id, m.branch_id);
-    const legacy = legacyBranchPair(m.branch_key);
-    if (legacy) return branchKeyOf(legacy.proposal_id, legacy.branch_id);
-    return m.kind === 'catalyst_draft_generated' && m.proposal_id ? draftBranchKeyOf(m.proposal_id, null) : null;
+  const draftBranchKeyOf = (proposalId, explicitBranchId, pos) => {
+    if (explicitBranchId) return branchKeyOf(proposalId, explicitBranchId);
+    const accepted = proposalId ? acceptedBranchByProposal.get(proposalId) : null;
+    return accepted && (pos.compacted ? accepted.v < pos.v : accepted.idx < pos.idx) ? branchKeyOf(proposalId, accepted.branchId) : null;
   };
-  // sync8 GA2: 갈래별 실제 event_deleted 기록(원장 위치 · 세대 · 삭제 사건 ID)과 삭제 전부터 원장에 있던 초안 ID
-  const branchDeleteEvents = new Map();
-  const preDeleteDraftIdsByBranch = new Map();
-  list.forEach(ev => {
-    if (!ev || typeof ev !== 'object' || ev.kind !== 'catalyst_draft_generated' || !ev.id) return;
+  // srv8-r2 Q33: 원장 사건과 새 압축 메타에 실제로 적힌 (proposal_id, branch_id) 쌍 — 구판 branch_key 문자열을 이을 때만 쓴다
+  const knownBranchPairs = new Map();
+  const noteBranchPair = (proposalId, branchId) => {
+    if (typeof proposalId !== 'string' || typeof branchId !== 'string' || !proposalId || !branchId) return;
+    const raw = `${proposalId}::${branchId}`;
+    if (!knownBranchPairs.has(raw)) knownBranchPairs.set(raw, new Set());
+    knownBranchPairs.get(raw).add(branchKeyOf(proposalId, branchId));
+  };
+  for (const ev of list) {
+    if (!ev || typeof ev !== 'object') continue;
     const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
-    const key = draftBranchKeyOf(p.proposal_id || ev.ref_proposal_id || null, p.branch_id || ev.ref_branch_id || null);
-    if (!key) return;
-    const info = deleteEventInfoByTarget.get(ev.id);
-    if (info) {
-      if (!branchDeleteEvents.has(key)) branchDeleteEvents.set(key, []);
-      branchDeleteEvents.get(key).push({ ...info, draftId: p.draft_id || ev.ref_draft_id || null });
+    noteBranchPair(p.proposal_id || ev.ref_proposal_id, p.branch_id || ev.ref_branch_id);
+    if (ev.kind === 'catalyst_proposed' && Array.isArray(p.branches)) for (const b of p.branches) noteBranchPair(p.proposal_id || ev.ref_proposal_id, b?.branch_id);
+    if (ev.kind === 'compacted_checkpoint' && p.compacted_meta && typeof p.compacted_meta === 'object') {
+      for (const m of Object.values(p.compacted_meta)) if (m && typeof m === 'object') noteBranchPair(m.proposal_id, m.branch_id);
+    }
+  }
+  const metaBranchKeyOf = (m, pos) => {
+    if (m.proposal_id && m.branch_id) return branchKeyOf(m.proposal_id, m.branch_id);
+    const legacy = legacyBranchKeyOf(m.branch_key, knownBranchPairs, m.proposal_id || null);
+    if (legacy) return legacy;
+    return m.kind === 'catalyst_draft_generated' && m.proposal_id ? draftBranchKeyOf(m.proposal_id, null, pos) : null;
+  };
+  // sync8 GA2 · sync8-r2: 갈래별로 원장(압축 메타 포함)에 적힌 초안의 위치. 삭제 정보에는 지워진 초안 ID를 채운다
+  const draftSightings = new Map();
+  const noteDraft = (key, draftId, eventId, pos) => {
+    const info = deleteEventInfoByTarget.get(eventId);
+    if (info && draftId && !info.draftId) info.draftId = draftId;
+    if (!key || !draftId) return;
+    if (!draftSightings.has(key)) draftSightings.set(key, []);
+    draftSightings.get(key).push({ draftId, eventId, pos });
+  };
+  list.forEach((ev, idx) => {
+    if (!ev || typeof ev !== 'object') return;
+    const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
+    if (ev.kind === 'catalyst_draft_generated' && ev.id) {
+      const pos = { idx, v: vIdx[idx] };
+      noteDraft(draftBranchKeyOf(p.proposal_id || ev.ref_proposal_id || null, p.branch_id || ev.ref_branch_id || null, pos), p.draft_id || ev.ref_draft_id || null, ev.id, pos);
+    } else if (ev.kind === 'compacted_checkpoint' && p.compacted_meta) {
+      for (const [cid, m] of Object.entries(p.compacted_meta)) {
+        if (!m || typeof m !== 'object' || m.kind !== 'catalyst_draft_generated') continue;
+        const pos = metaPos(m, idx);
+        noteDraft(metaBranchKeyOf(m, pos), m.draft_id || null, cid, pos);
+      }
     }
   });
-  for (const ev of list) {
-    if (!ev || typeof ev !== 'object' || ev.kind !== 'compacted_checkpoint' || !ev.payload?.compacted_meta) continue;
-    for (const [cid, m] of Object.entries(ev.payload.compacted_meta)) {
-      if (!m || typeof m !== 'object' || m.kind !== 'catalyst_draft_generated') continue;
-      const info = deleteEventInfoByTarget.get(cid);
-      const key = metaBranchKeyOf(m);
-      if (!info || !key) continue;
-      if (!branchDeleteEvents.has(key)) branchDeleteEvents.set(key, []);
-      branchDeleteEvents.get(key).push({ ...info, draftId: m.draft_id || null });
-    }
-  }
-  for (const [key, dels] of branchDeleteEvents.entries()) {
-    const firstDelIdx = Math.min(...dels.map(d => d.idx));
-    const ids = new Set(dels.map(d => d.draftId).filter(Boolean));
-    list.forEach((ev, idx) => {
-      if (idx >= firstDelIdx || !ev || typeof ev !== 'object' || ev.kind !== 'catalyst_draft_generated') return;
-      const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
-      if (draftBranchKeyOf(p.proposal_id || ev.ref_proposal_id || null, p.branch_id || ev.ref_branch_id || null) !== key) return;
-      const did = p.draft_id || ev.ref_draft_id || null;
-      if (did) ids.add(did);
-    });
-    preDeleteDraftIdsByBranch.set(key, ids);
-  }
-  // sync8 GA2: 삭제 사건보다 명백히 뒤 위치이며(i > cutoff.idx, 압축 경계 아님) 삭제 전에 없던 새 draft_id이고,
-  //   삭제 이후 세대(wipe_epoch가 삭제 사건보다 큼)이거나 삭제 사건 · 삭제된 초안 이후로 명시된(regenerated_after_event_id · replaces_draft_id) 초안은
-  //   기기 시계가 느려 ts가 삭제 시각 이하여도 새로 만든 초안으로 본다. 명시 근거가 없는 늦은 병합 별칭은 그대로 함께 파기된다.
-  const explicitlyRecreatedAfterDelete = (ev, p, i, branchKey, cutoff, draftId) => {
-    if (!cutoff || cutoff.fromCompacted || !Number.isFinite(cutoff.idx) || i <= cutoff.idx || !draftId) return false;
-    const dels = branchDeleteEvents.get(branchKey);
-    if (!dels || !dels.length) return false;
-    if (preDeleteDraftIdsByBranch.get(branchKey)?.has(draftId)) return false;
-    const evEpoch = eventEpochOf(ev);
-    const afterRef = typeof p.regenerated_after_event_id === 'string' ? p.regenerated_after_event_id : null;
-    const replaces = typeof p.replaces_draft_id === 'string' ? p.replaces_draft_id : null;
-    return dels.some(d => d.idx < i && d.idx <= cutoff.idx && (
-      (Number.isFinite(evEpoch) && Number.isFinite(d.epoch) && evEpoch > d.epoch)
-      || (afterRef !== null && (afterRef === d.eventId || afterRef === d.targetId))
-      || (replaces !== null && replaces === d.draftId)
-    ));
+  // sync8 GA2 · sync8-r2: 지금 적용 중인 가장 최신 삭제 경계(cutoff)를 기준으로, 그 삭제 뒤에 새로 만든 초안인지 본다(앞선 1차 삭제를 가리키는 근거로 2차 삭제를 넘지 못한다).
+  //   ① 새 세대(wipe_epoch)이거나 삭제 사건 · 삭제된 초안을 명시한(regenerated_after_event_id · replaces_draft_id) 초안. 압축 경계(deleted_at_ms · ref_deleted_at_ms)도 남은 초안 · 삭제 사건 ID로 같은 근거를 인정한다
+  //   ② sync8-r2 Q7: 명시 근거가 없어도 살아 있는 삭제 사건보다 뒤 위치 · 같은 세대 · 처음 보는 draft_id이고 기기 시계가 조금(60초 안) 느릴 뿐인 초안
+  //   그 밖에 삭제 시각보다 한참 이른 늦은 병합 별칭은 그대로 함께 파기된다.
+  const CLOCK_SKEW_MS = 60_000;
+  const explicitlyRecreatedAfterDelete = (src, pos, branchKey, cutoff) => {
+    const { draftId, eventId, epoch, ms } = src;
+    if (!cutoff || !draftId || (!cutoff.fromCompacted && !isAfterCutoff(pos, cutoff))) return false;
+    const sources = cutoff.sources || [];
+    if (sources.some(d => d.draftId === draftId || d.targetId === eventId)) return false;
+    if (!cutoff.fromCompacted && (draftSightings.get(branchKey) || []).some(s => s.draftId === draftId && s.eventId !== eventId && !isAfterCutoff(s.pos, cutoff))) return false;
+    if (sources.some(d => (Number.isFinite(epoch) && Number.isFinite(d.epoch) && epoch > d.epoch)
+      || (src.afterRef !== null && (src.afterRef === d.eventId || src.afterRef === d.targetId))
+      || (src.replaces !== null && src.replaces === d.draftId))) return true;
+    if (src.afterRef !== null || src.replaces !== null) return false;
+    return !cutoff.fromCompacted && !pos.compacted && Number.isFinite(ms) && Number.isFinite(cutoff.ms) && ms <= cutoff.ms && cutoff.ms - ms <= CLOCK_SKEW_MS
+      && sources.some(d => d.live === true && d.epoch === epoch);
   };
+  const refOrNull = v => (typeof v === 'string' && v ? v : null);
+  const recreateSourceOfEvent = (ev, p) => ({
+    draftId: p.draft_id || ev.ref_draft_id || null, eventId: ev.id, epoch: eventEpochOf(ev), ms: Date.parse(ev.ts || ''),
+    afterRef: refOrNull(p.regenerated_after_event_id) || refOrNull(ev.ref_regenerated_after_event_id), replaces: refOrNull(p.replaces_draft_id) || refOrNull(ev.ref_replaces_draft_id),
+  });
+  const recreateSourceOfMeta = (cid, m, anchor) => ({
+    draftId: m.draft_id || null, eventId: cid, epoch: eventEpochOf(m.wipe_epoch === undefined ? anchor : m), ms: Date.parse(m.ts || ''),
+    afterRef: refOrNull(m.regenerated_after_event_id), replaces: refOrNull(m.replaces_draft_id),
+  });
+  const stubCutoffOf = (ev, i, ms, fromCompacted) => ({
+    idx: i, v: vIdx[i], ms, ...(fromCompacted ? { fromCompacted: true } : {}),
+    sources: [{ eventId: ev.ref_deleted_event_id || null, targetId: ev.id, draftId: ev.payload?.draft_id || ev.ref_draft_id || null, epoch: fromCompacted ? NaN : eventEpochOf(ev) }],
+  });
+  const metaCutoffOf = (cid, m, anchor, anchorIdx) => ({
+    idx: anchorIdx, v: metaPos(m, anchorIdx).v, ms: Number(m.deleted_at_ms), fromCompacted: true,
+    sources: [{ eventId: m.deleted_event_id || null, targetId: cid, draftId: m.draft_id || null, epoch: eventEpochOf(m.wipe_epoch === undefined ? anchor : m) }],
+  });
   const markDeadBranch = (branchKey, cutoff) => {
     let added = false;
     const normCutoff = cutoff === null
       ? null
       : {
         idx: cutoff.idx,
+        v: cutoff.v,
         ms: Number.isFinite(cutoff.ms) ? cutoff.ms : null,
+        sources: cutoff.sources || [],
         ...(cutoff.fromCompacted ? { fromCompacted: true } : {}),
       };
     if (!deadBranches.has(branchKey)) {
@@ -377,29 +419,42 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
         let nextIdx = cur.idx;
         let nextMs = curMs;
         let nextFromCompacted = Boolean(cur.fromCompacted);
+        // 경계를 이루는 삭제 정보(sources)도 채택한 쪽을 따라가고, 시각까지 같은 경계끼리만 합친다
+        let nextV = cur.v;
+        let nextSources = cur.sources;
+        const adopt = () => { nextV = normCutoff.v; nextSources = normCutoff.sources; };
+        const mergeTie = () => {
+          if (nextIdx === normCutoff.idx) nextV = normCutoff.v;
+          const extra = normCutoff.sources.filter(d => !cur.sources.some(c => c.targetId === d.targetId && c.eventId === d.eventId));
+          if (extra.length) nextSources = [...cur.sources, ...extra];
+        };
         if (normCutoff.ms !== null && curMs !== null) {
           if (normCutoff.ms > curMs) {
             nextMs = normCutoff.ms;
             nextIdx = normCutoff.idx;
             nextFromCompacted = Boolean(normCutoff.fromCompacted);
+            adopt();
           } else if (normCutoff.ms === curMs) {
             nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
             nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
               ? normCutoff.idx
               : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+            mergeTie();
           }
         } else if (normCutoff.ms !== null && curMs === null) {
           nextMs = normCutoff.ms;
           nextIdx = normCutoff.idx;
           nextFromCompacted = Boolean(normCutoff.fromCompacted);
+          adopt();
         } else if (normCutoff.ms === null && curMs === null) {
           nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
           nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
             ? normCutoff.idx
             : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+          mergeTie();
         }
-        if (nextIdx !== cur.idx || nextMs !== curMs || nextFromCompacted !== Boolean(cur.fromCompacted)) {
-          deadBranchCutoff.set(branchKey, { idx: nextIdx, ms: nextMs, ...(nextFromCompacted ? { fromCompacted: true } : {}) });
+        if (nextIdx !== cur.idx || nextMs !== curMs || nextFromCompacted !== Boolean(cur.fromCompacted) || nextSources.length !== cur.sources.length) {
+          deadBranchCutoff.set(branchKey, { idx: nextIdx, v: nextV, ms: nextMs, sources: nextSources, ...(nextFromCompacted ? { fromCompacted: true } : {}) });
           added = true;
         }
       }
@@ -415,10 +470,14 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
       if (!ev || typeof ev !== 'object' || ev.kind !== 'compacted_checkpoint' || !ev.payload?.compacted_meta) continue;
       for (const [cid, m] of Object.entries(ev.payload.compacted_meta)) {
         if (!m || typeof m !== 'object') continue;
-        const mBranchKey = metaBranchKeyOf(m);
+        const mPos = metaPos(m, anchorIdx);
+        const mBranchKey = metaBranchKeyOf(m, mPos);
         const mBranchCutoff = mBranchKey ? deadBranchCutoff.get(mBranchKey) : null;
         const mMs = Date.parse(m.ts || '');
-        const mRecreatedAfterDelete = mBranchCutoff && (mBranchCutoff.fromCompacted || anchorIdx > mBranchCutoff.idx) && Number.isFinite(mMs) && Number.isFinite(mBranchCutoff.ms) && mMs > mBranchCutoff.ms;
+        const mRecreatedAfterDelete = Boolean(mBranchCutoff) && (
+          ((mBranchCutoff.fromCompacted || isAfterCutoff(mPos, mBranchCutoff)) && Number.isFinite(mMs) && Number.isFinite(mBranchCutoff.ms) && mMs > mBranchCutoff.ms)
+          || explicitlyRecreatedAfterDelete(recreateSourceOfMeta(cid, m, ev), mPos, mBranchKey, mBranchCutoff)
+        );
         const parentDead = (m.proposal_id && deadProposals.has(m.proposal_id))
           || (m.draft_id && deadDrafts.has(m.draft_id))
           || (m.kind === 'catalyst_draft_generated' && mBranchKey && deadBranches.has(mBranchKey) && !mRecreatedAfterDelete);
@@ -436,10 +495,9 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
             if (!propDead) {
               if (deletedAtById.has(cid)) {
                 // sync8 GA1: 원본 초안이 압축됐어도 실제 event_deleted가 원장에 남아 있으면 그 위치(del.idx)를 순서 경계로 유지해 압축 전 별칭이 삭제 뒤 새 초안으로 오인되지 않게 한다
-                const del = deletedAtById.get(cid);
-                cutoff = { idx: del.idx, ms: del.ms };
+                cutoff = deletedAtById.get(cid);
               } else if (m.deleted_at_ms !== null && m.deleted_at_ms !== undefined && m.deleted_at_ms !== '' && Number.isFinite(Number(m.deleted_at_ms)) && Number(m.deleted_at_ms) > 0) {
-                cutoff = { idx: anchorIdx, ms: Number(m.deleted_at_ms), fromCompacted: true };
+                cutoff = metaCutoffOf(cid, m, ev, anchorIdx);
               } else if (deadBranches.has(mBranchKey) && deadBranchCutoff.get(mBranchKey) !== null && !mRecreatedAfterDelete) {
                 // sync8 Carbon A1: 기존 유한 경계 이후에 다시 만든 새 세대 초안(mRecreatedAfterDelete)이 시각 없이 파기되면 옛 경계를 쓰지 않고 아래 무제한(null)으로 올린다
                 cutoff = deadBranchCutoff.get(mBranchKey);
@@ -461,7 +519,7 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
     if (!ev || typeof ev !== 'object' || ev.kind !== 'catalyst_draft_generated' || !ev.id) continue;
     const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
     const proposalId = p.proposal_id || ev.ref_proposal_id || null;
-    const branchKey = draftBranchKeyOf(proposalId, p.branch_id || ev.ref_branch_id || null);
+    const branchKey = draftBranchKeyOf(proposalId, p.branch_id || ev.ref_branch_id || null, { idx: i, v: vIdx[i] });
     if (!branchKey) continue;
     if (deletedAtById.has(ev.id)) {
       markDeadBranch(branchKey, deletedAtById.get(ev.id));
@@ -471,7 +529,7 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
         ? Number(ev.ref_deleted_at_ms)
         : (isJournalDraftStub ? Date.parse(ev.ts || '') : NaN);
       if (Number.isFinite(rawStubDelMs) && rawStubDelMs > 0) {
-        markDeadBranch(branchKey, { idx: i, ms: rawStubDelMs, ...(isJournalDraftStub ? { fromCompacted: true } : {}) });
+        markDeadBranch(branchKey, stubCutoffOf(ev, i, rawStubDelMs, isJournalDraftStub));
       }
     }
   }
@@ -482,13 +540,13 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
     for (const [cid, m] of Object.entries(ev.payload.compacted_meta)) {
       if (!m || typeof m !== 'object' || m.kind !== 'catalyst_draft_generated') continue;
       if (m.class !== 'dead' && !dead.has(cid)) continue;
-      const mBranchKey = metaBranchKeyOf(m);
+      const mBranchKey = metaBranchKeyOf(m, metaPos(m, anchorIdx));
       if (!mBranchKey) continue;
       if (deletedAtById.has(cid)) {
         const del = deletedAtById.get(cid);
-        if (Number.isFinite(del.ms)) markDeadBranch(mBranchKey, { idx: del.idx, ms: del.ms });
+        if (Number.isFinite(del.ms)) markDeadBranch(mBranchKey, del);
       } else if (m.deleted_at_ms !== null && m.deleted_at_ms !== undefined && m.deleted_at_ms !== '' && Number.isFinite(Number(m.deleted_at_ms)) && Number(m.deleted_at_ms) > 0) {
-        markDeadBranch(mBranchKey, { idx: anchorIdx, ms: Number(m.deleted_at_ms), fromCompacted: true });
+        markDeadBranch(mBranchKey, metaCutoffOf(cid, m, ev, anchorIdx));
       }
     }
   }
@@ -505,7 +563,7 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
       const proposalId = p.proposal_id || ev.ref_proposal_id || null;
       const draftId = p.draft_id || ev.ref_draft_id || null;
       const branchKey = ev.kind === 'catalyst_draft_generated'
-        ? draftBranchKeyOf(proposalId, p.branch_id || ev.ref_branch_id || null)
+        ? draftBranchKeyOf(proposalId, p.branch_id || ev.ref_branch_id || null, { idx: i, v: vIdx[i] })
         : branchKeyOf(proposalId, p.branch_id || ev.ref_branch_id || null);
       // GC1: T1 가림(payload_stripped_t1)은 물리 파기가 아니므로 연쇄 삭제 씨앗으로 삼지 않는다
       const alreadyPurged = ev.purged === true || (ev.payload === null && ev.payload_stripped_t1 !== true);
@@ -523,7 +581,7 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
           const cutoff = deadBranchCutoff.get(branchKey);
           const evMs = Date.parse(ev.ts || '');
           const recreatedAfterDelete = (cutoff && (cutoff.fromCompacted || i > cutoff.idx) && Number.isFinite(evMs) && Number.isFinite(cutoff.ms) && evMs > cutoff.ms)
-            || explicitlyRecreatedAfterDelete(ev, p, i, branchKey, cutoff, draftId);
+            || explicitlyRecreatedAfterDelete(recreateSourceOfEvent(ev, p), { idx: i, v: vIdx[i] }, branchKey, cutoff);
           if (!recreatedAfterDelete) hit = true;
         }
         if ((hit || alreadyPurged) && ev.kind === 'catalyst_draft_generated') {
@@ -535,7 +593,7 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
             const prevEvMs = Date.parse(ev.ts || '');
             const selfRecreatedAfterCutoff = Boolean(prevCutoff) && (
               ((prevCutoff.fromCompacted || i > prevCutoff.idx) && Number.isFinite(prevEvMs) && Number.isFinite(prevCutoff.ms) && prevEvMs > prevCutoff.ms)
-              || explicitlyRecreatedAfterDelete(ev, p, i, branchKey, prevCutoff, draftId)
+              || explicitlyRecreatedAfterDelete(recreateSourceOfEvent(ev, p), { idx: i, v: vIdx[i] }, branchKey, prevCutoff)
             );
             // srv4 CB1 · srv5 B2 · GB1 · CB1: 제안이 살아 있을 때 이미 물리 파기(alreadyPurged)된 초안도 event_deleted 시각 또는 유한 cutoff를 우선 유지해 삭제 뒤 재생성된 새 초안을 죽이지 않는다
             const propDead = Boolean(proposalId && deadProposals.has(proposalId));
@@ -549,7 +607,7 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
                   ? Number(ev.ref_deleted_at_ms)
                   : (isJournalDraftStub ? Date.parse(ev.ts || '') : NaN);
                 if (Number.isFinite(rawStubDelMs) && rawStubDelMs > 0) {
-                  cutoff = { idx: i, ms: rawStubDelMs, ...(isJournalDraftStub ? { fromCompacted: true } : {}) };
+                  cutoff = stubCutoffOf(ev, i, rawStubDelMs, isJournalDraftStub);
                 } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null && !selfRecreatedAfterCutoff) {
                   cutoff = deadBranchCutoff.get(branchKey);
                 } else {
@@ -832,6 +890,18 @@ export function foldLedger(
   if (hasFinalWipe) {
     // srv8 GC4 · sync8 GB1: 파기 전 스캔에서도 현재까지 본 파기 헤더 세대(activeWipeEpoch)를 따라가, 그보다 오래된 세대의 지연 adult_verified가 보호를 풀지 못하게 한다
     let activeWipeEpoch = 0;
+    let activeWipeMs = NaN;
+    // srv8-r2 Q2: 보호 상태를 바꾸는 모든 사건에 같은 세대 검사를 쓴다. 세대가 적히지 않은 구판 사건은 직전 파기 헤더보다 뒤 시각일 때만 지금 세대로 본다
+    const inActiveGeneration = (ev, evEpoch) => {
+      const raw = ev.wipe_epoch;
+      if (raw === undefined || raw === null || raw === '') return activeWipeEpoch === 0 || Date.parse(ev.ts || '') > activeWipeMs;
+      return Number.isFinite(evEpoch) && evEpoch >= activeWipeEpoch;
+    };
+    const applyPreAge = age => {
+      if (typeof age !== 'string' || !Object.hasOwn(PRE_AGE_RANK, age) || PRE_AGE_RANK[age] < PRE_AGE_RANK.minor_14_18) return;
+      if (age === 'minor_under_14') preWipeUnder14Frozen = true;
+      if (PRE_AGE_RANK[age] > PRE_AGE_RANK[preAge]) preAge = age;
+    };
     // srv8 GC7: 같은 세대에서 이미 끝난 본인인증 성인 확인을 그 세대의 지연 중복 파기 헤더가 되돌리지 않게 세대를 기억한다
     let adultVerifiedEpoch = -Infinity;
     // sync8 Carbon B3: 파기 전 구간도 본 접기와 같은 규칙(event_deleted 반영 · 가상 색인 순서 · AGE_RANK 단조 전이 · 확인 대기 · 재잠금 · 본인인증)으로 접는다
@@ -862,7 +932,12 @@ export function foldLedger(
         const staleDuplicate = boundaryEpoch <= activeWipeEpoch && boundaryEpoch <= adultVerifiedEpoch;
         if (ev.payload?.storage_frozen_under_14 === true) preWipeUnder14Frozen = true;
         if (ev.payload?.minor_relocked === true && !staleDuplicate) preWipeMinorRelocked = true;
-        if (boundaryEpoch > activeWipeEpoch) activeWipeEpoch = boundaryEpoch;
+        // srv8-r2 Q30: 앞선 파기 헤더에 적힌 미성년 연령대도 단조 규칙으로 잇는다
+        if (ev.payload?.age_status === 'minor_under_14' || !staleDuplicate) applyPreAge(ev.payload?.age_status);
+        if (boundaryEpoch > activeWipeEpoch) {
+          activeWipeEpoch = boundaryEpoch;
+          activeWipeMs = Date.parse(ev.ts || '');
+        }
         continue;
       }
       // srv8 GC5: purged 처리 · 삭제된 under_14_confirmed도 건너뛰지 않고 영구 동결을 유지한다(본 접기와 같이 사건 종류만으로 충분하다)
@@ -871,6 +946,7 @@ export function foldLedger(
         preWipePendingUnder14 = false;
         continue;
       }
+      if (!inActiveGeneration(ev, evEpoch)) continue;
       if (ev.kind === 'under_14_pending') { preWipePendingUnder14 = true; continue; }
       if (ev.kind === 'under_14_dismissed') { preWipePendingUnder14 = false; continue; }
       if (ev.purged === true || ev.payload === null || (ev.id && preDeletedIds.has(ev.id))) continue;
@@ -906,7 +982,7 @@ export function foldLedger(
     if (preWipeUnder14Frozen) preWipePendingUnder14 = false;
   }
   // srv8 GC2: 유한하지 않은 비정상 wipe_epoch 사건은 언제나 격리(무시)한다. 확정 파기 경계가 있으면 wipe_epoch가 누락된 구판 사건은 세대 0으로 보되,
-  //   기존 계약(CA5: 파기 헤더 뒤에 새로 쓰인 세대 미기재 사건은 살아남는다)과 양립하도록 시각이 최신 파기 헤더보다 이른(=파기 전에 쓰인) 사건만 오래된 사건으로 뺀다
+  //   기존 계약(CA5: 파기 헤더 뒤에 새로 쓰인 세대 미기재 사건은 살아남는다)과 양립하도록 최신 파기 헤더와 같거나 이른 시각의 사건과 시각 자체가 없는 사건(srv8-r2 Q26)만 오래된 사건으로 뺀다
   const finalWipeHeaderMs = hasFinalWipe ? Date.parse(rawList[rawFinalWipeIndex]?.ts || '') : NaN;
   const isStaleEpoch = ev => {
     if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') return false;
@@ -917,7 +993,8 @@ export function foldLedger(
     if (highestFinalWipeEpoch <= 0) return false;
     if (missing) {
       const evMs = Date.parse(ev.ts || '');
-      return Number.isFinite(finalWipeHeaderMs) && Number.isFinite(evMs) && evMs < finalWipeHeaderMs;
+      if (!Number.isFinite(evMs)) return true;
+      return Number.isFinite(finalWipeHeaderMs) && evMs <= finalWipeHeaderMs;
     }
     return e < highestFinalWipeEpoch;
   };
@@ -934,6 +1011,10 @@ export function foldLedger(
   // CA13/GA15: 압축 앵커가 있으면 사건별 원래 위치(가상 색인)를 복원해 전환 복원 지점 비교가 압축 전과 같게 한다.
   const vIndex = resolveVirtualIndices(list);
 
+  // srv8-r2 Q4: 구판 압축 메타가 보호 사건(특히 under_14_confirmed)을 dead로 적었더라도 그 원본은 계속 효력을 갖는다.
+  //   삭제 요청 · 취소 쌍만은 예외로 dead를 지킨다(짝이 접힌 뒤 늦게 온 요청 하나가 파기 유예를 되살리지 않게)
+  const isDeadMeta = m => m && typeof m === 'object' && m.class === 'dead'
+    && (!PROTECTED_NON_DELETABLE_KINDS.has(m.kind) || m.kind === 'wipe_requested' || m.kind === 'wipe_cancelled');
   // 현재 에포크의 개별 삭제 목록 및 불변 메타 색인 파악
   const deletedIds = new Set();
   const compactedDeadIds = new Set();
@@ -943,7 +1024,7 @@ export function foldLedger(
   for (const ev of list) {
     if (ev.kind !== 'compacted_checkpoint') continue;
     for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) {
-      if (m && typeof m === 'object' && m.class === 'dead') compactedDeadIds.add(cid);
+      if (isDeadMeta(m)) compactedDeadIds.add(cid);
     }
   }
   // srv8 C3: 보호·구조 사건 ID(압축 메타에 남은 종류 포함)는 개별 삭제 · 톰스톤 대상에서 뺀다
@@ -1102,7 +1183,7 @@ export function foldLedger(
     if (isStaleEpoch(ev)) continue;
     if (ev.kind === 'compacted_checkpoint' && ev.payload?.compacted_meta) {
       for (const [cid, m] of Object.entries(ev.payload.compacted_meta)) {
-        if (m && typeof m === 'object' && m.class === 'dead' && !state.tombstones.includes(cid)) state.tombstones.push(cid);
+        if (isDeadMeta(m) && !state.tombstones.includes(cid)) state.tombstones.push(cid);
       }
       continue;
     }
@@ -1412,6 +1493,8 @@ export function foldLedger(
   let lastReissueTsMs = -Infinity;
   // srv4 Carbon B2: 같은 세대 오프라인 복수 wipe_requested를 wipe_id별로 추적해 한쪽 취소로 미취소 유예가 풀리지 않게 한다
   const activePendingWipes = [];
+  // srv8-r2 · sync8-r2: 취소가 끝난 wipe_id. 같은 요청이 늦게 다시 와도 유예를 되살리지 않고, 확정되지 않은 세대의 새 요청은 막지 않는다
+  const cancelledWipeIdsSet = new Set();
   // srv4 GB3: 압축 앵커에 흡수된 사건의 가상 색인(m.index)에 맞춰 취소 체크포인트를 원래 순서대로 발동한다
   const pendingCancelByVIdx = [];
   let pendingCancelOrder = 0;
@@ -1466,7 +1549,7 @@ export function foldLedger(
     if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
       if (ev.id) lastFoldedEventId = ev.id;
       const evEpoch = Number(ev.wipe_epoch) || 0;
-      if (ev.payload?.storage_frozen_under_14) {
+      if (ev.payload?.storage_frozen_under_14 || ev.payload?.age_status === 'minor_under_14') {
         // C1: 만 14세 미만 동결 파기 헤더는 연령 · 격리 · 민감 동의 차단을 모두 함께 복원한다
         state.storage_frozen_under_14 = true;
         state.age_status = 'minor_under_14';
@@ -1480,6 +1563,12 @@ export function foldLedger(
       if (ev.payload?.minor_relocked && !adultAlreadyVerifiedInGen) {
         state.minor_relocked = true;
         if (state.age_status !== 'minor_under_14') state.age_status = 'minor_14_18';
+        state.sensitive_derived_consent = false;
+        state.destination_sensitive_consents = {};
+      }
+      // srv8-r2 Q30: 헤더에 적힌 만 14~18세 연령대는 단조 규칙으로 복원한다(더 강한 보호를 낮추지 않고, 같은 세대에서 끝난 본인인증을 되돌리지 않는다)
+      if (ev.payload?.age_status === 'minor_14_18' && !adultAlreadyVerifiedInGen && state.age_status !== 'minor_under_14') {
+        state.age_status = 'minor_14_18';
         state.sensitive_derived_consent = false;
         state.destination_sensitive_consents = {};
       }
@@ -1699,12 +1788,12 @@ export function foldLedger(
       const reqEpoch = rawReqEpoch !== null && rawReqEpoch !== undefined && rawReqEpoch !== '' ? Number(rawReqEpoch) : NaN;
       const explicitReq = Number.isFinite(reqEpoch) && reqEpoch > 0;
       const reqWipeId = normWipeId(ev.payload?.wipe_id);
-      // srv8 GC11: 명시적 target_wipe_epoch가 현재 세대 이하이면 오래된 요청이다. 같은 세대에 아직 활성 유예가 있을 때의 동시 요청(다른 기기 · 같은 wipe_id 재전송)만
-      //   같은 세대로 합쳐 추적하고, 그 밖(이미 확정 · 취소된 세대, 더 낮은 세대)은 무시해 새 세대(+1)나 활성 유예를 만들지 않는다
+      if (reqWipeId && cancelledWipeIdsSet.has(reqWipeId)) continue;
+      // srv8 GC11 · sync8-r2: 명시적 target_wipe_epoch가 현재 세대 이하이면 오래된 요청이다. 단 확정 파기 세대보다 높은 목표라면
+      //   같은 세대에 활성 유예가 있는 동시 요청이거나, 앞 요청이 취소된 뒤의 새 wipe_id 요청은 같은 세대로 추적한다. 그 밖(이미 확정된 세대)은 무시한다
       if (explicitReq && reqEpoch <= state.wipe_epoch) {
-        const sameGenActive = reqEpoch === state.wipe_epoch && reqEpoch > highestFinalWipeEpoch
-          && activePendingWipes.some(w => w.target_wipe_epoch === reqEpoch);
-        if (!sameGenActive) continue;
+        const sameGenActive = reqEpoch === state.wipe_epoch && activePendingWipes.some(w => w.target_wipe_epoch === reqEpoch);
+        if (reqEpoch <= highestFinalWipeEpoch || (!sameGenActive && !reqWipeId)) continue;
       }
       const nextEpoch = explicitReq ? Math.max(state.wipe_epoch, reqEpoch) : state.wipe_epoch + 1;
       state.wipe_epoch = nextEpoch;
@@ -1732,6 +1821,7 @@ export function foldLedger(
     if (ev.kind === 'wipe_cancelled') {
       // A8 · srv4 Carbon B2 · sync2-r2 GA2 · GA18: 활성 유예가 있으면 일치하는 요청만 해제하고, 5,000건 상한으로 대응 wipe_requested만 잘려나간 구판 원장의 합법적 wipe_cancelled도 체크포인트 재발급을 복원해 기존 주간 확정 CAS를 보존한다
       const cancelWipeId = normWipeId(ev.payload?.wipe_id);
+      if (cancelWipeId) cancelledWipeIdsSet.add(cancelWipeId);
       const rawTargetEpoch = ev.payload?.target_wipe_epoch;
       const cancelTargetEpoch = rawTargetEpoch !== null && rawTargetEpoch !== undefined && rawTargetEpoch !== '' && Number.isFinite(Number(rawTargetEpoch)) ? Number(rawTargetEpoch) : null;
       const rawEvEpoch = ev.wipe_epoch;
@@ -1861,14 +1951,19 @@ export function foldLedger(
         const isSwitchCancelStub = ev.kind === 'category_switch_cancelled';
         if ((deletedIds.has(ev.id) || ev.purged === true) && (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && switchMode !== 'B'))) {
           let stubCasOk = ev.ref_cas_valid !== false;
+          // srv8-r2 Q17: 방식이 잘못돼(명시적 null 등) 애초에 거절됐던 전환은 지운 뒤에도 confirm_seq를 올리지 않는다
+          if (ev.kind === 'category_switched' && ev.payload && ev.payload.mode !== undefined && ev.payload.mode !== 'A') stubCasOk = false;
           if (stubCasOk && (isWeeklyStub || isSwitchCancelStub)) {
             const refSeq = ev.payload?.confirm_seq ?? ev.ref_confirm_seq;
             const refCkpt = ev.payload?.card_checkpoint_id ?? ev.ref_card_checkpoint_id;
             const refEpoch = ev.payload?.wipe_epoch ?? ev.ref_wipe_epoch;
             const refSwitchId = ev.payload?.switch_id ?? ev.ref_switch_id;
+            // srv8-r2 · sync8-r2 Q3: 주간 확인 · 되돌리기 스텁에 CAS 메타가 하나도 없으면 삭제 전에 유효했는지 알 수 없으므로 효력을 주지 않는다(무효 확인이 삭제 뒤 되살아나지 않게)
+            const hasAnyCasRef = typeof refSeq === 'number' || typeof refEpoch === 'number' || (typeof refCkpt === 'string' && refCkpt !== '');
+            if (isWeeklyStub && ev.ref_cas_valid !== true && !hasAnyCasRef) stubCasOk = false;
             if (typeof refSeq === 'number' && refSeq !== state.persona.confirm_seq) stubCasOk = false;
             if (typeof refEpoch === 'number' && refEpoch !== state.persona.wipe_epoch) stubCasOk = false;
-            if (isWeeklyStub && typeof refCkpt === 'string' && refCkpt && refCkpt !== state.persona.card_checkpoint_id && ev.ref_cas_valid !== true) {
+            if (isWeeklyStub && typeof refCkpt === 'string' && refCkpt && !matchesCardCheckpoint(state.persona, refCkpt) && ev.ref_cas_valid !== true) {
               // sync7 Carbon B2: 선행 체크포인트 발급 사건(category_selected·persona_slow_signal·persona_locked 등)이 함께 삭제되어 refCkpt를 낸 원본 사건이 살아 있지 않을 때는 confirm_seq·wipe_epoch 일치 기준으로 유효성을 인정한다
               const issuedByDeletedOrMissingPred = (() => {
                 const isLiveId = id => list.some(x => x && x.id === id && x.purged !== true && !deletedIds.has(x.id) && x.payload !== null && !compactedDeadIds.has(x.id));
@@ -2034,7 +2129,8 @@ export function foldLedger(
       case 'category_switched': {
         const allowed = allowedCategoriesForCompartment(compartmentId);
         if (!allowed.includes(p.next_category_id)) break;
-        const switchMode = p.mode === 'B' ? 'B' : 'A';
+        // srv8-r2 Q17: 방식이 생략된 구판만 A로 보고, 명시적 null 같은 잘못된 값은 그대로 넘겨 switchCategory가 거절하게 한다
+        const switchMode = p.mode === undefined ? 'A' : p.mode;
         const res = switchCategory(state.persona, {
           nextCategoryId: p.next_category_id,
           mode: switchMode,
