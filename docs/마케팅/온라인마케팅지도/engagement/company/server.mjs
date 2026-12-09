@@ -420,7 +420,20 @@ export function createCompanyApp(options={}) {
   const isCancelObject=v=>Boolean(v&&typeof v==='object'&&!Array.isArray(v));
   // web-r12 GA8: 빈 객체처럼 실제 취소 기록 필드가 없는 본문은 유효한 취소 기록으로 보지 않는다
   // web-r13 GA5: cancelledAt은 실제로 파싱되는 시각일 때만 유효하다. "invalid-date" 같은 문자열은 손상 본문으로 본다
-  const isValidCancelAt=v=>(typeof v==='string'&&v.trim().length>0&&Number.isFinite(Date.parse(v)))||(typeof v==='number'&&Number.isFinite(v));
+  // web-r14 GA6: Date.parse silently rolls 2026-02-30 over to March 2, so a calendar-impossible date must be rejected before parsing.
+  const ISO_CANCEL_AT_RE=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
+  const isValidCancelAt=v=>{
+    if(typeof v==='number')return Number.isFinite(v)&&!Number.isNaN(new Date(v).getTime());
+    if(typeof v!=='string')return false;
+    const s=v.trim(),m=ISO_CANCEL_AT_RE.exec(s);
+    if(!m)return false;
+    const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=Number(m[4]),mi=Number(m[5]),sc=Number(m[6]),tz=m[8];
+    if(mo<1||mo>12||d<1||d>31||h>23||mi>59||sc>59)return false;
+    if(tz!=='Z'){const tzh=Number(tz.slice(1,3)),tzm=Number(tz.slice(4,6));if(tzh>23||tzm>59)return false;}
+    const cal=new Date(Date.UTC(y,mo-1,d));
+    if(cal.getUTCFullYear()!==y||cal.getUTCMonth()+1!==mo||cal.getUTCDate()!==d)return false;
+    return Number.isFinite(Date.parse(s));
+  };
   const isValidCancel=v=>isCancelObject(v)&&v.malformed!==true&&(isValidCancelAt(v.cancelledAt)||(v.cancelled===true&&(v.cancelledAt===undefined||v.cancelledAt===null)));
   const readCancelRow=id=>{try{return store.get('directTaskCancellations',id);}catch{return null;}};
   inCancelTx(()=>{
@@ -1451,33 +1464,69 @@ export function createCompanyApp(options={}) {
   }
   // web-r12 GA1: legacy rows already imported into a manually registered channel leave 'legacy:' posts behind.
   // When a later rename breaks the canonicalUrl match, those posts still point at the original channel, so importLegacy must adopt it instead of creating a duplicate.
-  // web-r13 GA1: only the 'legacy:' posts actually imported from this ledger row count as attribution evidence. Snapshot date/value equality is never used,
-  // because two different channels can share identical snapshots and the ledger row would then land on the wrong channel.
+  // web-r13 GA1: the 'legacy:' posts actually imported from this ledger row are the primary attribution evidence, and an address match comes before
+  // any snapshot inference. Snapshot equality is only a last resort for unlinked snapshot-only channels and never resolves an ambiguous match.
   const legacyImportScope=row=>Boolean(row&&((row.channelScope==='기존 운영'&&row.publishable)||row.channelScope==='확장 확보'));
+  // web-r14 GA2 · GA3 · GA5: one attribution rule shared by importLegacy and legacyRowIdForChannel.
+  // A manual-import snapshot only counts as evidence when both its date and every stored value equal the ledger row's snapshot.
+  const legacySnapshotKey=v=>{
+    if(!v||typeof v!=='object')return '';
+    const {id,channelId,source,...rest}=v;
+    return JSON.stringify(Object.keys(rest).sort().map(key=>[key,rest[key]]));
+  };
+  const legacyChannelSnapshots=legacy=>Array.isArray(legacy?.channelSnapshots)?legacy.channelSnapshots:[];
+  const legacyPosts=legacy=>Array.isArray(legacy?.posts)?legacy.posts:[];
+  function snapshotMatchesRow(chId,rowId,legacy){
+    const snaps=legacyChannelSnapshots(legacy).filter(s=>s?.channelId===rowId&&s.date);
+    if(snaps.length===0)return false;
+    return snaps.every(s=>{const got=store.get('channelSnapshots',`${chId}:${s.date}`);return got?.source==='manual-import'&&legacySnapshotKey(got)===legacySnapshotKey(s);});
+  }
+  const hasManualImportPosts=chId=>store.all('posts').some(p=>p.channelId===chId&&p.source==='manual-import');
   function legacyLinkedChannel(rowId,legacy){
     const ids=new Set();
-    for(const p of Array.isArray(legacy?.posts)?legacy.posts:[]){if(p?.channelId!==rowId||p.id==null)continue;const post=store.get('posts','legacy:'+p.id);if(post?.channelId)ids.add(post.channelId);}
-    const found=[...ids].map(id=>store.get('channels',id)).filter(ch=>ch&&(!ch.legacyId||ch.legacyId===rowId));
-    return ids.size===1&&found.length===1?found[0]:null;
+    for(const p of legacyPosts(legacy)){if(p?.channelId!==rowId||p.id==null)continue;const post=store.get('posts','legacy:'+p.id);if(post?.channelId)ids.add(post.channelId);}
+    if(ids.size!==1)return null;
+    const ch=store.get('channels',[...ids][0]);
+    return ch&&(!ch.legacyId||ch.legacyId===rowId)?ch:null;
+  }
+  // Only runs when no channel matched by legacyId, legacy posts or address: an unlinked channel that holds exactly this row's manual snapshots
+  // (an old snapshot-only import that was renamed since) is adopted. Any ambiguity is reported as a conflict instead of guessing or duplicating.
+  function legacySnapshotFallback(rowId,legacy,scopeRowIds){
+    const none={channel:null,conflict:false};
+    if(legacyPosts(legacy).some(p=>p?.channelId===rowId))return none;
+    if(!legacyChannelSnapshots(legacy).some(s=>s?.channelId===rowId&&s.date))return none;
+    const cand=store.all('channels').filter(ch=>!ch.legacyId&&!hasManualImportPosts(ch.id)&&snapshotMatchesRow(ch.id,rowId,legacy));
+    if(cand.length===0)return none;
+    if(cand.length>1)return {channel:null,conflict:true};
+    const ch=cand[0];
+    for(const otherId of scopeRowIds)if(otherId!==rowId&&snapshotMatchesRow(ch.id,otherId,legacy))return {channel:null,conflict:true};
+    return {channel:ch,conflict:false};
   }
   // web-r12 GA1: before a rename drops the old address, find the legacy ledger row this channel was actually imported from so its legacyId survives. Any read failure keeps the old behavior.
-  // web-r13 GA2: a bare URL match is not import history. An unlinked channel that was never imported must return null, otherwise correcting @a to @b would carry @a's legacyId to @b.
+  // web-r13 GA2 · web-r14 GA5: a bare URL match or a shared snapshot date is not import history. Snapshot evidence must match dates and values,
+  // belong to this row alone, and the channel must hold no extra manual snapshots from another row.
   async function legacyRowIdForChannel(channel){
     try{
       const map=JSON.parse(await readFile(legacyMapPath,'utf8'));const rows=Array.isArray(map?.queries?.channels?.rows)?map.queries.channels.rows:[];
       const current=canonicalOf(channel.canonicalUrl);
       let legacy=null;try{legacy=JSON.parse(await readFile(legacyRecordsPath,'utf8'));}catch{legacy=null;}
       const scoped=rows.filter(legacyImportScope),rowIds=new Set(scoped.map(row=>row.id));
+      const takenElsewhere=rowId=>store.all('channels').some(x=>x.id!==channel.id&&x.legacyId===rowId);
       const matched=new Set();
-      for(const p of Array.isArray(legacy?.posts)?legacy.posts:[]){if(!rowIds.has(p?.channelId)||p.id==null)continue;if(store.get('posts','legacy:'+p.id)?.channelId===channel.id)matched.add(p.channelId);}
-      if(matched.size===1)return [...matched][0];
+      for(const p of legacyPosts(legacy)){if(!rowIds.has(p?.channelId)||p.id==null)continue;if(store.get('posts','legacy:'+p.id)?.channelId===channel.id)matched.add(p.channelId);}
+      if(matched.size===1){const rowId=[...matched][0];return takenElsewhere(rowId)?null:rowId;}
       if(matched.size>1)return null;
-      const channelSnaps=Array.isArray(legacy?.channelSnapshots)?legacy.channelSnapshots:[];
+      if(hasManualImportPosts(channel.id))return null;
+      const manualDates=store.all('channelSnapshots').filter(s=>s?.channelId===channel.id&&s.source==='manual-import').map(s=>s.date);
       for(const row of scoped){
         let rowUrl=null;try{rowUrl=normalizeChannelUrl(row.publicUrl).canonicalUrl;}catch{continue;}
         if(rowUrl!==current)continue;
-        const snaps=channelSnaps.filter(s=>s?.channelId===row.id&&s.date);
-        if(snaps.length&&snaps.every(s=>store.get('channelSnapshots',`${channel.id}:${s.date}`)?.source==='manual-import'))return row.id;
+        if(!snapshotMatchesRow(channel.id,row.id,legacy))continue;
+        if([...rowIds].some(otherId=>otherId!==row.id&&snapshotMatchesRow(channel.id,otherId,legacy)))continue;
+        const rowDates=new Set(legacyChannelSnapshots(legacy).filter(s=>s?.channelId===row.id&&s.date).map(s=>s.date));
+        if(!manualDates.every(date=>rowDates.has(date)))continue;
+        if(takenElsewhere(row.id))continue;
+        return row.id;
       }
     }catch{}
     return null;
@@ -1485,9 +1534,26 @@ export function createCompanyApp(options={}) {
   async function importLegacy(user){admin(user);const map=JSON.parse(await readFile(legacyMapPath,'utf8'));
     let legacy={posts:[],snapshots:[],channelSnapshots:[]};try{legacy=JSON.parse(await readFile(legacyRecordsPath,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
     return store.transaction(()=>{const mappings=new Map(),added=[],skipped=[];
+      const scopeRowIds=map.queries.channels.rows.filter(legacyImportScope).map(row=>row.id);
       for(const row of map.queries.channels.rows){if(!legacyImportScope(row))continue;
-        try{const parsed=normalizeChannelUrl(row.publicUrl);let c=store.all('channels').find(x=>x.legacyId&&x.legacyId===row.id)||legacyLinkedChannel(row.id,legacy)||store.all('channels').find(x=>canonicalOf(x.canonicalUrl)===parsed.canonicalUrl&&(!x.legacyId||x.legacyId===row.id));if(c&&!c.legacyId){c={...c,legacyId:row.id};store.put('channels',c.id,c);}if(!c){const id=randomUUID();c={...parsed,id,displayName:[row.brand,row.country,row.handle].filter(Boolean).join(' · '),ownerIds:[user.id],active:true,status:'not-connected',createdAt:clock(),teamId:user.teamId||null,legacyId:row.id};store.put('channels',id,c);seedOwnership(store,c,clock());added.push(id);}mappings.set(row.id,c.id);
-        }catch{skipped.push({id:row.id,url:row.publicUrl,reason:'지원하지 않는 주소라 예전 기록장에 그대로 뒀어요.'});}}
+        let parsed;try{parsed=normalizeChannelUrl(row.publicUrl);}catch{skipped.push({id:row.id,url:row.publicUrl,reason:'지원하지 않는 주소라 예전 기록장에 그대로 뒀어요.'});continue;}
+        let c=store.all('channels').find(x=>x.legacyId&&x.legacyId===row.id)||legacyLinkedChannel(row.id,legacy)||null;
+        if(!c){
+          // web-r14 GA3: an address match always wins over snapshot inference, and a channel already linked to another ledger row is never duplicated.
+          const byUrl=store.all('channels').find(x=>canonicalOf(x.canonicalUrl)===parsed.canonicalUrl);
+          if(byUrl&&byUrl.legacyId&&byUrl.legacyId!==row.id){skipped.push({id:row.id,url:row.publicUrl,reason:'이미 다른 예전 기록과 연결된 채널이 같은 주소를 쓰고 있어 건너뛰었어요.'});continue;}
+          if(byUrl)c=byUrl;
+        }
+        if(!c){
+          // web-r14 GA2: a renamed snapshot-only channel from an older manual import is adopted instead of duplicated; ambiguity is skipped.
+          const snap=legacySnapshotFallback(row.id,legacy,scopeRowIds);
+          if(snap.conflict){skipped.push({id:row.id,url:row.publicUrl,reason:'예전 수동 가져오기 스냅샷과 겹치는 기존 채널이 있어 귀속을 확정한 뒤 다시 가져와 주세요.'});continue;}
+          if(snap.channel)c=snap.channel;
+        }
+        if(c&&!c.legacyId){c={...c,legacyId:row.id};store.put('channels',c.id,c);}
+        if(!c){const id=randomUUID();c={...parsed,id,displayName:[row.brand,row.country,row.handle].filter(Boolean).join(' · '),ownerIds:[user.id],active:true,status:'not-connected',createdAt:clock(),teamId:user.teamId||null,legacyId:row.id};store.put('channels',id,c);seedOwnership(store,c,clock());added.push(id);}
+        mappings.set(row.id,c.id);
+      }
       for(const p of legacy.posts){const channelId=mappings.get(p.channelId);if(!channelId)continue;const id='legacy:'+p.id;store.put('posts',id,{...p,id,channelId,source:'manual-import'});}
       for(const s of legacy.snapshots){const postId='legacy:'+s.postId;if(!store.get('posts',postId))continue;const id=`${postId}:${s.date}`;store.put('snapshots',id,{...s,id,postId,source:'manual-import'});}
       for(const s of legacy.channelSnapshots){const channelId=mappings.get(s.channelId);if(!channelId)continue;const id=`${channelId}:${s.date}`;store.put('channelSnapshots',id,{...s,id,channelId,source:'manual-import'});}
@@ -2911,6 +2977,8 @@ export function createCompanyApp(options={}) {
               const authorizeRename=()=>{const cur=session(req);if(!cur||cur.hash!==auth.hash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);const liveUser=store.get('users',cur.user.id);if(!liveUser?.active)throw httpError('로그인 상태를 다시 확인해 주세요.',401);admin(liveUser);return liveUser;};
               // web-r13 GA3: an expired access token with a valid refresh token must go through the shared renewal path (credentialsFor) instead of failing the rename.
               // The token actually used for /v2/user/info/ is the one the commit transaction later re-checks.
+              // web-r14 GA1: authorization loss and connection/hold changes are never softened into a fallback to the old token.
+              const RENAME_HOLD_CODES=new Set(['CONNECTION_CHANGED','CHANNEL_INACTIVE','COLLECTION_DISABLED','CONNECTION_OWNER_INACTIVE']);
               const renameFail=(message,status)=>Object.assign(httpError(message,status),{renameMapped:true});
               const changedText='확인하는 동안 계정 연결 상태가 바뀌었어요. 다시 시도해 주세요.';
               let activeCreds=preCreds,refreshed=false;
@@ -2918,22 +2986,38 @@ export function createCompanyApp(options={}) {
                 let fresh;
                 try{fresh=await credentialsFor(c);}
                 catch(error){
-                  authorizeRename();
-                  if(error?.code==='CONNECTION_CHANGED'||error?.status===409)throw Object.assign(error,{renameMapped:true});
+                  try{authorizeRename();}catch(authError){throw Object.assign(authError,{renameHard:true});}
+                  if(RENAME_HOLD_CODES.has(error?.code))throw Object.assign(error,{renameMapped:true,renameHard:true});
+                  if(error?.status===409)throw Object.assign(error,{renameMapped:true});
                   if(error?.status===401||error?.code==='reconnect_required')throw renameFail('TikTok 계정 연결이 만료됐어요. 다시 연결한 뒤 주소를 바꿔 주세요.',409);
                   if(error?.status===503)throw Object.assign(error,{renameMapped:true});
                   throw renameFail('연결된 계정의 현재 핸들을 확인하지 못했어요.',502);
                 }
-                authorizeRename();
+                try{authorizeRename();}catch(authError){throw Object.assign(authError,{renameHard:true});}
                 refreshed=true;
                 const afterLive=store.get('channels',c.id),stored=store.secret('channel:'+c.id);
-                if(!fresh?.accessToken||(afterLive?.connectionVersion||0)!==preVersion||!stored?.accessToken||stored.accessToken!==fresh.accessToken)throw renameFail(changedText,409);
+                if(!fresh?.accessToken||(afterLive?.connectionVersion||0)!==preVersion||!stored?.accessToken||stored.accessToken!==fresh.accessToken)throw Object.assign(renameFail(changedText,409),{renameHard:true});
                 activeCreds=stored;
               };
               const expMs=Date.parse(preCreds.expiresAt||'');
               let tiktokUser=null;
               try{
-                if(Number.isFinite(expMs)&&expMs<=Date.parse(clock())+5*60_000)await refreshRenameCreds();
+                const nowMs=Date.parse(clock());
+                if(Number.isFinite(expMs)&&expMs<=nowMs+5*60_000){
+                  if(expMs<=nowMs)await refreshRenameCreds();
+                  else{
+                    // web-r14 GA1: the access token is still valid (inside the 5 minute renewal window). If only the renewal fails
+                    // (expired refresh token, reconnect_required, transient 502/503), keep proving the identity with the unchanged, still-live token.
+                    try{await refreshRenameCreds();}
+                    catch(error){
+                      if(error?.renameHard)throw error;
+                      authorizeRename();
+                      const afterLive=store.get('channels',c.id),stored=store.secret('channel:'+c.id);
+                      if(refreshed||!afterLive||(afterLive.connectionVersion||0)!==preVersion||!stored?.accessToken||stored.accessToken!==preCreds.accessToken||!(expMs>Date.parse(clock())))throw error;
+                      activeCreds=preCreds;
+                    }
+                  }
+                }
                 const fetchImpl=options.tiktokConnectionFetch||fetch;
                 const fetchUserInfo=async token=>{const response=await fetchImpl('https://open.tiktokapis.com/v2/user/info/?fields=open_id,username',{headers:{Authorization:`Bearer ${token}`},signal:socialAbort.signal});authorizeRename();return response;};
                 let response=await fetchUserInfo(activeCreds.accessToken);
