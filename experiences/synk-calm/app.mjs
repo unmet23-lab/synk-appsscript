@@ -94,6 +94,8 @@ export function mountSynkCalm(root) {
   const finePointer = mq('(hover: hover) and (pointer: fine)').matches;
   const reduceMotionQuery = mq('(prefers-reduced-motion: reduce)');
   const compactQuery = mq('(max-width: 720px)');
+  // 두 칸 판(app.css의 같은 조건). 여기서는 시트가 아래가 아니라 오른쪽 글 판 자리에 열린다
+  const sideSheetQuery = mq('(min-width: 861px), (orientation: landscape) and (min-width: 560px)');
 
   let view = 'home'; // 'home' | 'session' | 'done'
   let openSheet = null; // null | 'sound' | 'records' | 'science'
@@ -249,7 +251,7 @@ export function mountSynkCalm(root) {
           aria-valuemin="1" aria-valuemax="5" aria-valuenow="3" aria-valuetext="${escapeHtml(NEW_COPY.liftUnrated)}" style="--v: 0.5;">
           <span class="k-lift-line" aria-hidden="true"><span class="k-lift-fill"></span></span>
           <span class="k-lift-stops" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i style="--i: ${i};"></i>`).join('')}</span>
-          <span class="k-lift-knob lift-knob" aria-hidden="true"></span>
+          <span class="k-lift-knob" aria-hidden="true"></span>
         </div>
         <div class="k-lift-ends" aria-hidden="true">
           <span>${escapeHtml(RATING_LABELS[1])}</span>
@@ -731,7 +733,7 @@ export function mountSynkCalm(root) {
     let velocity = 0;
     let dragging = false;
     const onDown = (e) => {
-      if (!compactQuery.matches || e.target.closest('button')) return;
+      if (!compactQuery.matches || sideSheetQuery.matches || e.target.closest('button')) return;
       dragging = true;
       startY = lastY = e.clientY;
       lastT = performance.now();

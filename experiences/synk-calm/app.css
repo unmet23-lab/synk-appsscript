@@ -72,12 +72,6 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
-
-  --tile-w: 124px;
-  --tile-w-focus: 228px;
-  --tile-h: 80px;
-  --tile-gap: 10px;
-  --row-bottom: calc(var(--safe-b) + 40px);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -772,14 +766,6 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* ------------------------------------------------------------------ 휴대폰 */
 @media (max-width: 720px) {
-  :root {
-    --tile-w: 62px;
-    --tile-w-focus: 124px;
-    --tile-h: 62px;
-    --tile-gap: 8px;
-    --row-bottom: calc(var(--safe-b) + 30px);
-  }
-
   .more-menu {
     left: calc(var(--safe-l) + 10px);
     right: calc(var(--safe-r) + 10px);
@@ -822,12 +808,6 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* 낮은 가로 화면(가로로 든 휴대폰, 낮은 노트북 창) */
 @media (max-height: 540px) {
-  :root {
-    --tile-w: 84px;
-    --tile-w-focus: 152px;
-    --tile-h: 54px;
-    --row-bottom: calc(var(--safe-b) + 16px);
-  }
   .btn-ivory { height: 40px; }
 }
 
@@ -851,87 +831,14 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 :root {
-  --tile-w: 100px;
-  --tile-w-focus: 176px;
-  --tile-h: 64px;
-  --tile-gap: 10px;
   --font-thin-num: 'Inter Tight Var', 'Inter Tight', 'SUIT Variable', system-ui, sans-serif;
 }
 #previewToggle[aria-checked="false"] { color: var(--ink-3); }
 #previewToggle[aria-checked="false"] .wave { opacity: 0; }
 #previewToggle[aria-checked="false"] .mute { opacity: 1; }
-.lift {
-  --v: 0.5;
-  --pad: 14px;
-  position: relative;
-  width: min(440px, 100%);
-  height: 60px;
-  margin: 0 auto;
-  cursor: pointer;
-  touch-action: none;
-}
-.lift:focus-visible { outline: none; }
-.lift-knob {
-  position: absolute;
-  top: 50%;
-  left: calc(var(--pad) + (100% - var(--pad) * 2) * var(--v));
-  width: 30px;
-  height: 30px;
-  margin: -15px 0 0 -15px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(245, 243, 238, 0.78);
-  background: rgba(20, 22, 28, 0.5);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  transition: left 460ms var(--spring-soft), transform 420ms var(--spring-soft), background-color 260ms var(--ease-out), border-color 260ms var(--ease-out), box-shadow 260ms var(--ease-out);
-}
-.has-fine-pointer .lift:hover .lift-knob { transform: scale(1.08); }
-.lift.is-rated .lift-knob {
-  border-color: transparent;
-  background: linear-gradient(180deg, #FFFFFF, #ECEAE4);
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
-}
-.lift.is-dragging .lift-knob {
-  transform: scale(1.14);
-  transition: transform 420ms var(--spring-soft), background-color 260ms var(--ease-out);
-}
-.lift:focus-visible .lift-knob {
-  outline: 2px solid rgba(245, 243, 238, 0.92);
-  outline-offset: 4px;
-}
-
 /* ------------------------------------------------------------------ 사운드 공간: 막대가 곧 값이다 */
 .cc-val { display: none; }
 .cc-slider:not(.is-on) .cc-name { color: var(--ink-3); }
-
-/* ------------------------------------------------------------------ 휴대폰 */
-@media (max-width: 720px) {
-  :root {
-    --tile-w: 62px;
-    --tile-w-focus: 116px;
-    --tile-h: 56px;
-    --tile-gap: 8px;
-  }
-}
-
-/* 낮은 가로 화면(가로로 든 휴대폰, 낮은 노트북 창) */
-@media (max-height: 540px) {
-  .lift { height: 48px; }
-}
-
-/* ================================================================== 겉: 유리 구슬(look=glass)
- * 구슬 하나가 시작, 숨 안내, 멈춤, 끝 화면의 손잡이를 모두 맡는다.
- * 보고 알게 되는 것: 구슬 안의 재생 그림 = 누르면 시작. 구슬이 부풂 = 들이마심, 가라앉음 = 내쉼.
- * 구슬의 유리와 굴절은 장면 캔버스가 그린다. 여기 단추는 누르는 자리와 그림 글자만 가진다.
- */
-:root { --orb: 148px; --orb-y: 41%; }
-
-@media (max-width: 720px) {
-  :root { --orb: 126px; --orb-y: 40%; }
-}
-@media (max-height: 540px) {
-  :root { --orb: 96px; --orb-y: 38%; }
-}
 
 /* ================================================================== 숨 곡선판 */
 
@@ -1580,12 +1487,13 @@ button { -webkit-tap-highlight-color: transparent; }
   }
   .calm-app[data-look="ink"] .sheet.is-open { transform: none; }
   .calm-app[data-look="ink"] .sheet-grabber { display: none; }
-  .calm-app[data-look="ink"] .sheet-head { cursor: auto; }
+  .calm-app[data-look="ink"] .sheet-head { cursor: auto; touch-action: auto; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
   [data-look="ink"] .k-panel { padding-top: 56px; }
   [data-look="ink"] .k-phase { margin-top: 2px; height: 20px; font-size: 14px; line-height: 20px; }
-  [data-look="ink"] .k-guide { display: none; }
+  /* 낮은 화면에도 안내 한 줄은 남긴다. 숨기면 더보기에서 켠 직접 호흡 · 신체 이완 안내가 아무 일도 하지 않는 것처럼 보였다(12-10 Fable) */
+  [data-look="ink"] .k-guide { margin-top: 0; height: 18px; font-size: 13px; line-height: 18px; }
   [data-look="ink"] .k-live canvas { height: 84px; }
   [data-look="ink"] .k-done-h { font-size: 28px; }
   [data-look="ink"] .k-tabs { margin-top: 8px; }
@@ -1831,8 +1739,21 @@ button { -webkit-tap-highlight-color: transparent; }
   [data-look="ink"] .k-title { font-size: 30px; }
   [data-look="ink"] .k-done-h { font-size: 26px; }
   [data-look="ink"][data-frame="horizon"] .k-score canvas { height: 44px; }
+  /* 숨 방향 아래 안내 한 줄이 눌리지 않을 만큼 곡선을 낮춘다 */
+  [data-look="ink"][data-frame="horizon"] .k-live canvas { height: 64px; }
 }
 /* 주소창이 보이는 작은 휴대폰 세로 화면(320 x 460)에서는 장면 줄만 한 단 낮춘다(시작 단추가 7px 밀렸다) */
 @media (orientation: portrait) and (max-height: 479px) {
   [data-look="ink"] .k-tab { height: 48px; }
+}
+
+/* ================================================================== 안내 한 줄이 잘리지 않는 폭
+ * 가장 긴 안내 「배가 부드럽게 부풀었다 가라앉는 움직임만 느낍니다」는 18px 글자에서 357px, 15px에서 298px이다.
+ * 글 기둥이 344px인 좁은 두 칸 판과 280px인 작은 휴대폰에서 끝이 「…」로 끊겼다(12-10 Fable) */
+@media (min-width: 861px) and (max-width: 1140px) and (min-height: 541px),
+  (orientation: landscape) and (min-width: 560px) and (max-width: 860px) and (min-height: 541px) {
+  [data-look="ink"] .k-guide { font-size: 17px; }
+}
+@media (max-width: 345px) {
+  [data-look="ink"] .k-guide { font-size: 13.5px; }
 }

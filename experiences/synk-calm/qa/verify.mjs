@@ -336,7 +336,7 @@ const PANEL_FIT = (sample) => {
   const panel = layer.querySelector('.k-panel');
   if (!panel) return { err: '글 판 없음', bad: [] };
   const g = panel.querySelector('.k-guide-text');
-  if (sample && g && !g.textContent.trim()) g.textContent = sample;
+  if (sample && g) g.textContent = sample;
   const pcs = getComputedStyle(panel);
   const pr = panel.getBoundingClientRect();
   const cTop = pr.top + parseFloat(pcs.paddingTop);
@@ -376,6 +376,7 @@ const PANEL_FIT = (sample) => {
     if (b.bottom > cBot + 0.5) bad.push(`${name(n)} 판 아래로 ${Math.round(b.bottom - cBot)}px 넘침`);
     if (b.top < cTop - 0.5) bad.push(`${name(n)} 판 위로 ${Math.round(cTop - b.top)}px 넘침`);
     if ((cs.overflow !== 'visible' || cs.overflowY !== 'visible') && n.scrollHeight > n.clientHeight + 1) bad.push(`${name(n)} 세로 잘림 ${n.clientHeight}/${n.scrollHeight}`);
+    if (cs.overflow !== 'visible' && n.scrollWidth > n.clientWidth + 1) bad.push(`${name(n)} 가로 잘림 ${n.clientWidth}/${n.scrollWidth}`);
     if (prevBottom !== null && b.top < prevBottom - 0.5) bad.push(`${prevName}과 ${name(n)} ${Math.round(prevBottom - b.top)}px 겹침`);
     prevBottom = b.bottom;
     prevName = name(n);
@@ -1176,7 +1177,7 @@ async function fitSweep(browser, appUrl, errors) {
   console.log('\n[5] 여러 화면 크기 맞춤 훑기: 글 판 안의 줄이 잘리거나 겹치거나 넘치지 않는다');
   const touch = { deviceScaleFactor: 2, isMobile: true, hasTouch: true };
   const views = [
-    ...[[861, 700], [900, 560], [1024, 600], [1280, 600], [1280, 720], [1280, 800], [1366, 657], [1366, 768], [1440, 789], [1440, 900], [1470, 836], [1536, 730], [1536, 864], [1920, 960], [1920, 1080], [2560, 1300]]
+    ...[[600, 541], [800, 600], [861, 700], [900, 560], [1024, 600], [1280, 600], [1280, 720], [1280, 800], [1366, 657], [1366, 768], [1440, 789], [1440, 900], [1470, 836], [1536, 730], [1536, 864], [1920, 960], [1920, 1080], [2560, 1300]]
       .map(([w, h]) => ({ name: `${w}x${h}`, viewport: { width: w, height: h }, deviceScaleFactor: 1 })),
     ...[[1024, 768], [1180, 820], [1366, 1024]].map(([w, h]) => ({ name: `${w}x${h}t`, viewport: { width: w, height: h }, ...touch })),
     ...[[320, 568], [360, 640], [375, 667], [360, 780], [390, 844], [414, 896], [430, 932], [768, 1024], [820, 1180], [834, 1194], [667, 375], [740, 360], [844, 390], [932, 430]]
@@ -1210,7 +1211,8 @@ async function fitSweep(browser, appUrl, errors) {
           continue;
         }
         await page.waitForTimeout(sname.startsWith('session') ? 900 : 300);
-        const r = await page.evaluate(PANEL_FIT, '눈꺼풀에 들어간 힘을 천천히 뺍니다');
+        // 가장 긴 안내로 잰다(짧은 본보기로 재던 때는 좁은 화면의 말줄임을 놓쳤다, 12-10 Fable)
+        const r = await page.evaluate(PANEL_FIT, '배가 부드럽게 부풀었다 가라앉는 움직임만 느낍니다');
         rows.push({ view: v.name, screen: sname, ...r });
       } catch (e) {
         rows.push({ view: v.name, screen: sname, err: `열기 실패 ${String(e.message || e).split('\n')[0].slice(0, 80)}`, bad: [] });
