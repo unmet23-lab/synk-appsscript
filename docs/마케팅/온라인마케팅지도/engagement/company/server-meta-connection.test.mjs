@@ -439,8 +439,8 @@ test('admin renames a channel public URL safely and clears only stale ACCOUNT_MI
 
 // Release 160 (Yuhokorean) and origin/master (synkshift) ship different catalog handles, so read them from the live catalog.
 const catalogRow=id=>{const row=accountCatalog.accounts.find(a=>a.id===id);assert.ok(row,id);return row;};
-const yuhokoreanRow=catalogRow('yuhokorean-facebook'),yuhokoreanHandle=String(yuhokoreanRow.handle).replace(/^@/,'');
-const politicsHandle=String(catalogRow('politics-facebook').handle||'').replace(/^@/,'');
+const yuhokoreanRow=catalogRow('yuhokorean-facebook'),yuhokoreanHandle=String(yuhokoreanRow.handle).replace(/^@/,'').toLowerCase();
+const politicsHandle=String(catalogRow('politics-facebook').handle||'').replace(/^@/,'').toLowerCase();
 
 test('unconnected legacy Facebook public profile channel promotes only to its own catalog Graph ID or handle',async t=>{
   const f=await fixture(t),store=f.app.store,legacyUrl='https://www.facebook.com/profile.php?id=61596244437180',handleUrl='https://www.facebook.com/'+yuhokoreanHandle;
