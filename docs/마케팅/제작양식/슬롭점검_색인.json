@@ -1,9 +1,9 @@
 {
   "schema": "synk-slop-index/v1",
   "source": "docs/마케팅/제작양식/광고영상_슬롭점검표.md",
-  "sourceSha256": "497ebf06af6729e3566c3521c2659e0c49f53606489350b1b1dc229af40dd0fe",
+  "sourceSha256": "0247a6f6eab6691526581c2692fe3ae5f885cb7c5ce5cf72151388e893ae9459",
   "generatedAt": "2026-12-09",
-  "count": 67,
+  "count": 68,
   "items": [
     {
       "id": 1,
@@ -749,6 +749,18 @@
       ],
       "owner": "machine",
       "rule1line": "화면 속 인물이 노래하거나 말하는 컷은 무음 생성 후 더빙을 절대 금지한다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 68,
+      "place": "콘티 · 그림 · 영상 — 액션 · 결투 · 대치 장면이 과정 없이 정적 결과 포즈(칼 맞댄 채 서 있기 등)부터 뜬금없이 시작하고, 다양한 역동 카메라 기법(로우 앵글 · 불릿 타임/궤도 · 트래킹 · 극접) 없이 정적으로 흘러 액션 쾌감이 없다",
+      "stages": [
+        "콘티",
+        "그림",
+        "굽기"
+      ],
+      "owner": "reviewer",
+      "rule1line": "액션·대결 장면은 정적 대치 포즈부터 시작하지 않는다.",
       "isScreenOnly": false
     }
   ]
