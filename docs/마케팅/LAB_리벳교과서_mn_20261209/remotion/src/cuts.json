@@ -1,0 +1,212 @@
+[
+  {
+    "id": "C01a",
+    "kind": "hook",
+    "startFrame": 0,
+    "frames": 85,
+    "member": "RIVET",
+    "role": "SYNK LAB",
+    "noFadeOut": true,
+    "lines": [
+      "Сурах бичиг биш, жинхэнэ солонгос!",
+      "Өдөр тутмын 4 ялгааг RIVET-тэй суръя!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C01a.wav",
+    "sfx": "amp_hit.wav"
+  },
+  {
+    "id": "C01b",
+    "kind": "hook",
+    "startFrame": 85,
+    "frames": 125,
+    "member": "RIVET",
+    "role": "SYNK LAB",
+    "noFadeIn": true,
+    "lines": [
+      "Сурах бичиг биш, жинхэнэ солонгос!",
+      "Өдөр тутмын 4 ялгааг RIVET-тэй суръя!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C01b.wav"
+  },
+  {
+    "id": "C02a",
+    "kind": "lesson",
+    "startFrame": 210,
+    "frames": 111,
+    "member": "REA",
+    "role": "RIVET",
+    "stepNum": 1,
+    "textbook": "어떻게 지내세요?",
+    "korean": "요즘 어때?",
+    "pron": "ёжым өттэ?",
+    "noFadeOut": true,
+    "lines": [
+      "Ойрд яаж байна гэж асуудаг!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C02a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C02b",
+    "kind": "lesson",
+    "startFrame": 321,
+    "frames": 81,
+    "member": "REA",
+    "role": "RIVET",
+    "stepNum": 1,
+    "textbook": "어떻게 지내세요?",
+    "korean": "요즘 어때?",
+    "pron": "ёжым өттэ?",
+    "noFadeIn": true,
+    "lines": [
+      "Ойрд яаж байна гэж асуудаг!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C02b.wav"
+  },
+  {
+    "id": "C03a",
+    "kind": "lesson",
+    "startFrame": 402,
+    "frames": 125,
+    "member": "BONI",
+    "role": "RIVET",
+    "stepNum": 2,
+    "textbook": "감사합니다?",
+    "korean": "진짜 고마워!",
+    "pron": "жинжжа комавө!",
+    "noFadeOut": true,
+    "lines": [
+      "Найздаа үнэхээр баярлалаа гэхдээ!"
+    ],
+    "accent": "#38BDF8",
+    "voiceFile": "C03a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C03b",
+    "kind": "lesson",
+    "startFrame": 527,
+    "frames": 89,
+    "member": "BONI",
+    "role": "RIVET",
+    "stepNum": 2,
+    "textbook": "감사합니다?",
+    "korean": "진짜 고마워!",
+    "pron": "жинжжа комавө!",
+    "noFadeIn": true,
+    "lines": [
+      "Найздаа үнэхээр баярлалаа гэхдээ!"
+    ],
+    "accent": "#38BDF8",
+    "voiceFile": "C03b.wav"
+  },
+  {
+    "id": "C04a",
+    "kind": "lesson",
+    "startFrame": 616,
+    "frames": 149,
+    "member": "RUI",
+    "role": "RIVET",
+    "stepNum": 3,
+    "textbook": "정말 그렇습니까?",
+    "korean": "어, 맞아 맞아!",
+    "pron": "ө, мажа мажа!",
+    "noFadeOut": true,
+    "lines": [
+      "Яг тийм шүү гэж дэмжихдээ!"
+    ],
+    "accent": "#C4B5FD",
+    "voiceFile": "C04a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C04b",
+    "kind": "lesson",
+    "startFrame": 765,
+    "frames": 73,
+    "member": "RUI",
+    "role": "RIVET",
+    "stepNum": 3,
+    "textbook": "정말 그렇습니까?",
+    "korean": "어, 맞아 맞아!",
+    "pron": "ө, мажа мажа!",
+    "noFadeIn": true,
+    "lines": [
+      "Яг тийм шүү гэж дэмжихдээ!"
+    ],
+    "accent": "#C4B5FD",
+    "voiceFile": "C04b.wav"
+  },
+  {
+    "id": "C05a",
+    "kind": "lesson",
+    "startFrame": 838,
+    "frames": 125,
+    "member": "KARIN",
+    "role": "RIVET",
+    "stepNum": 4,
+    "textbook": "안녕히 가세요?",
+    "korean": "조심해서 가!",
+    "pron": "жошимхэсө га!",
+    "noFadeOut": true,
+    "lines": [
+      "Болгоомжтой яваарай гэж үдэхдээ!"
+    ],
+    "accent": "#FDA4AF",
+    "voiceFile": "C05a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C05b",
+    "kind": "lesson",
+    "startFrame": 963,
+    "frames": 91,
+    "member": "KARIN",
+    "role": "RIVET",
+    "stepNum": 4,
+    "textbook": "안녕히 가세요?",
+    "korean": "조심해서 가!",
+    "pron": "жошимхэсө га!",
+    "noFadeIn": true,
+    "lines": [
+      "Болгоомжтой яваарай гэж үдэхдээ!"
+    ],
+    "accent": "#FDA4AF",
+    "voiceFile": "C05b.wav"
+  },
+  {
+    "id": "C06a",
+    "kind": "outro",
+    "startFrame": 1054,
+    "frames": 161,
+    "member": "RIVET",
+    "role": "SYNK LAB",
+    "noFadeOut": true,
+    "lines": [
+      "Аль ялгаа нь хамгийн хэрэгтэй байсан бэ?",
+      "Нэгээс дөрөв хүртэл бичээрэй!"
+    ],
+    "accent": "#FDE68A",
+    "voiceFile": "C06a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C06b",
+    "kind": "outro",
+    "startFrame": 1215,
+    "frames": 53,
+    "member": "RIVET",
+    "role": "SYNK LAB",
+    "noFadeIn": true,
+    "lines": [
+      "Аль ялгаа нь хамгийн хэрэгтэй байсан бэ?",
+      "Нэгээс дөрөв хүртэл бичээрэй!"
+    ],
+    "accent": "#FDE68A",
+    "voiceFile": "C06b.wav"
+  }
+]

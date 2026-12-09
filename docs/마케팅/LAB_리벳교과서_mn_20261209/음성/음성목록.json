@@ -1,0 +1,130 @@
+[
+  {
+    "id": "C01",
+    "file": "C01_karin_hook.mp3",
+    "wav": "C01_karin_hook.wav",
+    "speaker": "카린",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Сурах бичиг биш, жинхэнэ солонгос яриа! Дөрвөн ялгааг сонсоорой!",
+        "dur": 4.38
+      }
+    ],
+    "speechStart": 0.25,
+    "speechEnd": 4.3,
+    "durSpeech": 4.05,
+    "durTotal": 4.62
+  },
+  {
+    "id": "C02",
+    "file": "C02_rea_howareyou.mp3",
+    "wav": "C02_rea_howareyou.wav",
+    "speaker": "레아",
+    "voice": "Aoede",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "어떻게 지내세요? 아니, 요즘 어때?",
+        "dur": 2.32
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Ойрд яаж байна гэж асуудаг!",
+        "dur": 1.52
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 4.43,
+    "durSpeech": 4.08,
+    "durTotal": 4.78
+  },
+  {
+    "id": "C03",
+    "file": "C03_boni_thanks.mp3",
+    "wav": "C03_boni_thanks.wav",
+    "speaker": "보니",
+    "voice": "Leda",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "감사합니다? 아니, 진짜 고마워!",
+        "dur": 2.49
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Найздаа үнэхээр баярлалаа гэхдээ!",
+        "dur": 2.24
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 5.3,
+    "durSpeech": 4.95,
+    "durTotal": 5.65
+  },
+  {
+    "id": "C04",
+    "file": "C04_rui_agree.mp3",
+    "wav": "C04_rui_agree.wav",
+    "speaker": "루이",
+    "voice": "Despina",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "정말 그렇습니까? 아니, 어 맞아 맞아!",
+        "dur": 3.29
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Яг тийм шүү гэж дэмжихдээ!",
+        "dur": 1.5
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 5.36,
+    "durSpeech": 5.01,
+    "durTotal": 5.71
+  },
+  {
+    "id": "C05",
+    "file": "C05_karin_goodbye.mp3",
+    "wav": "C05_karin_goodbye.wav",
+    "speaker": "카린",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "ko-KR",
+        "text": "안녕히 가세요? 아니, 조심해서 가!",
+        "dur": 2.66
+      },
+      {
+        "lang": "mn-MN",
+        "text": "Болгоомжтой яваарай гэж үдэхдээ!",
+        "dur": 1.69
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 4.94,
+    "durSpeech": 4.59,
+    "durTotal": 5.29
+  },
+  {
+    "id": "C06",
+    "file": "C06_karin_cta.mp3",
+    "wav": "C06_karin_cta.wav",
+    "speaker": "카린",
+    "voice": "Kore",
+    "parts": [
+      {
+        "lang": "mn-MN",
+        "text": "Аль ялгаа нь хамгийн хэрэгтэй байсан бэ? Нэгээс дөрөв хүртэл бичээрэй!",
+        "dur": 3.21
+      }
+    ],
+    "speechStart": 0.35,
+    "speechEnd": 3.56,
+    "durSpeech": 3.21,
+    "durTotal": 3.91
+  }
+]
