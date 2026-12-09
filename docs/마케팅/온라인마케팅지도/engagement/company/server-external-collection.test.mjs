@@ -691,8 +691,8 @@ test('a newly registered Facebook row with a Graph number also accepts its ledge
   const accepted=await send('public-page',profile,{externalId:publicId});
   assert.equal(accepted.status,201,JSON.stringify(accepted.body));
   assert.deepEqual([accepted.body.records[0].identity.externalId,accepted.body.records[0].identity.matchedBy],[publicId,['externalId']]);
-  for(const identity of [{externalId:graphId},{handle:'Yuhokorean',externalId:publicId}])assert.equal((await send('public-page',profile,identity)).status,201,JSON.stringify(identity));
-  for(const identity of [{externalId:otherId},{externalId:'99999999999999'},{handle:'someone.else',externalId:publicId},{handle:'Yuhokorean',externalId:otherId}])assert.equal((await send('public-page',profile,identity)).body.code,'SYNK_EXTERNAL_IDENTITY',JSON.stringify(identity));
+  for(const identity of [{externalId:graphId},{handle:'synkshift',externalId:publicId}])assert.equal((await send('public-page',profile,identity)).status,201,JSON.stringify(identity));
+  for(const identity of [{externalId:otherId},{externalId:'99999999999999'},{handle:'someone.else',externalId:publicId},{handle:'synkshift',externalId:otherId}])assert.equal((await send('public-page',profile,identity)).body.code,'SYNK_EXTERNAL_IDENTITY',JSON.stringify(identity));
   assert.equal((await send('public-page',`https://www.facebook.com/profile.php?id=${otherId}`,{externalId:publicId})).body.code,'SYNK_EXTERNAL_SOURCE','another public profile is another account');
   const suite=assetId=>send('official-export',`https://business.facebook.com/latest/insights/results?asset_id=${assetId}`,{externalId:publicId},{exportFormat:'csv'});
   assert.equal((await suite(publicId)).body.code,'SYNK_EXTERNAL_SOURCE','the public profile number is not a Business Suite asset');

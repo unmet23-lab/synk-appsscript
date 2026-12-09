@@ -718,13 +718,13 @@
       "secondaryBusinesses": [],
       "contentTrack": "SHIFT",
       "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 yuhokorean 전환)",
-      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 yuhokorean 5종을 SYNK SHIFT 글로벌 채널로 전환했다. 프로필 사진·커버·영문 소개 반영 완료, 페이지 이름(SYNK SHIFT)과 사용자 이름(synkshift)은 비밀번호 재확인 후 반영.",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 yuhokorean 5종을 SYNK SHIFT 글로벌 채널로 전환했다. 프로필 사진·커버·영문 소개·웹사이트/SNS 링크·페이지 이름(SYNK SHIFT)·사용자 이름(synkshift) 반영 완료.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
         "docs/마케팅/sns-계정.json"
       ],
       "platform": "facebook",
-      "handle": "Yuhokorean",
+      "handle": "synkshift",
       "publicUrl": "https://www.facebook.com/profile.php?id=61596244437180",
       "externalId": "1439595579236894",
       "country": "글로벌·영어",
@@ -813,13 +813,13 @@
       "secondaryBusinesses": [],
       "contentTrack": "SHIFT",
       "purpose": "SYNK SHIFT Korea 한국어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 몽글몽글 전환)",
-      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 몽글몽글 2종을 SYNK SHIFT Korea 한국어 채널로 전환했다. 프로필 사진·커버·한국어 소개 반영 완료, 페이지 이름(SYNK SHIFT Korea)과 사용자 이름(synkshift.kr)은 비밀번호 재확인 후 반영.",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 몽글몽글 2종을 SYNK SHIFT Korea 한국어 채널로 전환했다. 프로필 사진·커버·한국어 소개·웹사이트 링크·페이지 이름(SYNK SHIFT Korea)·사용자 이름(synkshift.kr) 반영 완료.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
         "docs/마케팅/sns-계정.json"
       ],
       "platform": "facebook",
-      "handle": "몽글몽글",
+      "handle": "synkshift.kr",
       "publicUrl": "https://www.facebook.com/profile.php?id=61596409163072",
       "externalId": "1488754250980734",
       "country": "한국",
