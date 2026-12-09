@@ -6,7 +6,7 @@
 // 설계 정본: docs/오리진/SYNK_모티프_3단계_확장설계.md 2절 · 5-1절 · 5-3절
 
 import { COMPANY_ALLOWED_INTENTS, PACKET_INTENTS, humanSlotLabel } from './constants.mjs';
-import { HEALTH_SENSITIVE_RAW_RE, runDeterministicGate } from './gate.mjs';
+import { FAMILY_PRIVATE_SENSITIVE_RE, HEALTH_SENSITIVE_RAW_RE, runDeterministicGate } from './gate.mjs';
 
 export const CATALYST_WEEKLY_CAP = 2;
 export const CATALYST_DRAFT_MAX_CHARS = 4000;
@@ -594,6 +594,10 @@ const hitsForbidden = (text, forbid) => {
       const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       return new RegExp(`(?<![a-z0-9])${esc}(?![a-z0-9])`, 'i').test(norm);
     }
+    if (/^[가-힣]+$/u.test(t)) {
+      const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?<![가-힣])${esc}`, 'u').test(norm);
+    }
     return norm.includes(t);
   };
   const hitPhraseItem = item => (Array.isArray(item) ? item.some(hitWord) : hitWord(item));
@@ -604,7 +608,7 @@ const hitsForbidden = (text, forbid) => {
     Array.isArray(group) && group.length > 0 && group.every(hitPhraseItem))) {
     return true;
   }
-  return forbid.raw_lines.some(r => r.length >= 2 && (ASCII_WORD_RE.test(r) ? hitWord(r) : norm.includes(r.toLowerCase())));
+  return forbid.raw_lines.some(r => r.length >= 2 && (ASCII_WORD_RE.test(r) || /^[가-힣]+$/u.test(r) ? hitWord(r) : norm.includes(r.toLowerCase())));
 };
 
 function collectEvidence(state) {
@@ -801,8 +805,8 @@ const RULE_MATCHERS = Object.freeze({
   ],
 });
 
-// GB16 · GB4 · B9 · CB2 · srv3 GB6 · CB5 · srv4 GB7 · srv5 GB6 · srv6 GB5: RULE_MATCHERS 어간 전체('장단점 비교/선택지 비교/설명형/상세/구체' 및 '원하지 않/싫어/별로' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
-const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운|여지|완곡|열어\s*두)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|(?<!지\s*)(?:말고|말아|아니라)))/gu;
+// GB16 · GB4 · B9 · CB2 · srv3~srv7: RULE_MATCHERS 어간 전체('목록 없이'·'빼고'·'제외하고' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
+const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운|여지|완곡|열어\s*두)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|없이|빼고|제외하고|(?<!지\s*)(?:말고|말아|아니라)))/gu;
 
 function resolveRuleModes(state) {
   const core = state?.universal_core || {};
@@ -901,18 +905,20 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
 
   // 금지선 원문 · 핵심어가 섞인 줄은 통째로 뺀다(사람 직접 실행 고지는 고정 문구라 유지)
   let safeLines = lines.filter(line => line === CATALYST_TEXT.catalystHumanNotice || !line || !hitsForbidden(line, forbidNow));
-  // srv5 GB5: 여러 줄에 걸쳐 다단어 금지선 구절(phrase_groups, 예: '답장 순서')이 완성되는 경우도 전체 초안 기준으로 차단·정리해 isTextBlockedByForbid와 일치시킨다
+  // srv5 GB5 · srv7 Carbon B3: 여러 줄에 걸쳐 다단어 금지선 구절이 완성되는 경우 반환될 draftTitle과 핵심 초안 줄 보존까지 함께 검증한다
   const draftTitle = `${t.title} (${b.label})`;
+  const coreDraftLines = b.draft.map(d => (modes.answer_structure === 'numbered' ? `- ${d}` : d));
   const userTextOf = arr => arr.filter(l => l !== CATALYST_TEXT.catalystHumanNotice).join('\n').trim();
+  const combinedWithTitle = arr => `${draftTitle}\n${userTextOf(arr)}`.trim();
   if (hitsForbidden(draftTitle, forbidNow)) {
     return { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' };
   }
-  if (Array.isArray(forbidNow.phrase_groups) && forbidNow.phrase_groups.length && hitsForbidden(userTextOf(safeLines), forbidNow)) {
+  if (Array.isArray(forbidNow.phrase_groups) && forbidNow.phrase_groups.length && hitsForbidden(combinedWithTitle(safeLines), forbidNow)) {
     for (const group of forbidNow.phrase_groups) {
       if (!Array.isArray(group) || !group.length) continue;
       const singleForbid = { keywords: [], single_keywords: [], phrase_groups: [group], raw_lines: [] };
-      if (!hitsForbidden(userTextOf(safeLines), singleForbid)) continue;
-      // 마지막 구절 항목을 담은 줄을 제거해 교차 줄 매칭을 해소한다
+      if (!hitsForbidden(combinedWithTitle(safeLines), singleForbid)) continue;
+      // 마지막 구절 항목을 담은 줄을 제거해 교차 줄 매칭을 해소한다(제목이 포함되면 제목이 살아 있으므로 아래 재검사에서 차단)
       const lastItem = group[group.length - 1];
       const itemTerms = Array.isArray(lastItem) ? lastItem : [lastItem];
       const itemForbid = {
@@ -923,7 +929,8 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
       };
       safeLines = safeLines.filter(line => line === CATALYST_TEXT.catalystHumanNotice || !line || !hitsForbidden(line, itemForbid));
     }
-    if (hitsForbidden(userTextOf(safeLines), forbidNow) || !userTextOf(safeLines)) {
+    const hasCoreDraft = coreDraftLines.some(line => safeLines.includes(line));
+    if (safeLines[0] !== draftTitle || !hasCoreDraft || hitsForbidden(combinedWithTitle(safeLines), forbidNow) || !userTextOf(safeLines)) {
       return { ok: false, code: 'FORBIDDEN_TOPIC_BLOCKED' };
     }
   }
@@ -998,9 +1005,12 @@ export function computeDraftEditMetrics(originalText, editedText) {
 export function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = 'unknown' } = {}) {
   const text = typeof editedText === 'string' ? editedText : String(editedText ?? '');
   if ([...text].length > CATALYST_DRAFT_MAX_CHARS) return { ok: false, code: 'DRAFT_TOO_LONG' };
-  // GA3: NFD로 자모를 풀어 쓴 우회 입력도 같은 글자로 보고 검사한다
+  // GA3 · srv7 GB3: NFD 정규화 후 고위험 및 T1 건강·경미 컨디션·가족 민감 원문(sensitive_raw) 모두 차단한다
   const probe = text.normalize('NFKC');
-  if (runDeterministicGate({ text: probe, channel: 'in_app', ageStatus }).blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
-  if (trialTier !== 'T2' && HEALTH_SENSITIVE_RAW_RE.test(probe)) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+  const gateRes = runDeterministicGate({ text: probe, channel: 'in_app', ageStatus });
+  if (gateRes.blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
+  if (trialTier !== 'T2' && (gateRes.sensitivity_tag === 'sensitive_raw' || HEALTH_SENSITIVE_RAW_RE.test(probe) || FAMILY_PRIVATE_SENSITIVE_RE.test(probe))) {
+    return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+  }
   return { ok: true, text };
 }

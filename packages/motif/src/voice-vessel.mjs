@@ -465,12 +465,16 @@ export function extractTurnMemoryDeclarations({
   }
   const sentOverlapsFamily = entry => familySpans.some(([a, b]) => a < entry.end && b > entry.start);
   const seenBoundaryCodes = new Set();
+  const boundarySentences = new Set();
   for (const sent of sentences) {
     if (ONE_OFF_RE.test(sent)) continue;
     for (const b of extractSafeBoundaries(sent)) {
       if (seenBoundaryCodes.has(b.code)) continue;
       seenBoundaryCodes.add(b.code);
-      if (compartment === 'personal') push('safe_boundary_added', { code: b.code, text: b.text }, 'daily_taste', b.text);
+      boundarySentences.add(sent);
+      if (compartment === 'personal') {
+        push('safe_boundary_added', { code: b.code, text: b.text }, 'daily_taste', b.text);
+      }
     }
   }
 
@@ -478,23 +482,26 @@ export function extractTurnMemoryDeclarations({
     out.blocked_sensitive_raw = true;
     return out;
   }
-  // C9: 고위험 발화와 주의 모드(caution_mode)에서는 안전 제외 경계 외 어떤 영구 선언도 뽑지 않는다(processOneTapVoiceTurn 12단계 · 덮어쓰기 확인창과 일관화)
+  // C9 · srv7 Carbon D4: 고위험 발화와 경미 컨디션 주의 모드에서는 영구 선언을 뽑지 않되, 안전 제외 경계와 별도 문장의 금지선 선언은 문장 단위로 구분해 보존한다
   const declGate = runDeterministicGate({ text: rawNorm, channel: 'in_app', ageStatus });
-  if (declGate.blocked_high_risk || declGate.caution_mode) return out;
+  if (declGate.blocked_high_risk || (declGate.caution_mode && declGate.category !== 'safe_boundary_exclusion')) return out;
+  const allowNormalPrefs = !declGate.caution_mode;
 
   const seenSlots = new Set();
-  for (const sent of sentences) {
-    if (ONE_OFF_RE.test(sent)) continue;
-    const hasCue = PREF_CUE_RE.test(sent);
-    const positiveSent = sent.replace(NEGATED_DECL_RE, ' ');
-    for (const rule of DECL_RULES) {
-      if (seenSlots.has(rule.slot)) continue;
-      if (rule.needsCue && !hasCue) continue;
-      if (!rule.re.test(positiveSent)) continue;
-      // srv3 GC9: '앞으로 소개 영상은 짧게 해 주세요'처럼 답변 길이가 아닌 작업 대상(영상·회의·운동 등)의 길이 요청은 answer_length로 오인하지 않는다
-      if (rule.slot === 'answer_length' && NON_ANSWER_LENGTH_TARGET_RE.test(positiveSent) && !ANSWER_LENGTH_CONTEXT_RE.test(positiveSent)) continue;
-      seenSlots.add(rule.slot);
-      push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
+  if (allowNormalPrefs) {
+    for (const sent of sentences) {
+      if (ONE_OFF_RE.test(sent)) continue;
+      const hasCue = PREF_CUE_RE.test(sent);
+      const positiveSent = sent.replace(NEGATED_DECL_RE, ' ');
+      for (const rule of DECL_RULES) {
+        if (seenSlots.has(rule.slot)) continue;
+        if (rule.needsCue && !hasCue) continue;
+        if (!rule.re.test(positiveSent)) continue;
+        // srv3 GC9: '앞으로 소개 영상은 짧게 해 주세요'처럼 답변 길이가 아닌 작업 대상(영상·회의·운동 등)의 길이 요청은 answer_length로 오인하지 않는다
+        if (rule.slot === 'answer_length' && NON_ANSWER_LENGTH_TARGET_RE.test(positiveSent) && !ANSWER_LENGTH_CONTEXT_RE.test(positiveSent)) continue;
+        seenSlots.add(rule.slot);
+        push('core_declared', { slot_key: rule.slot, value: rule.value, source: 'voice_turn' }, compartment === 'company' ? 'work_strength' : 'daily_taste', `${humanSlotLabel(rule.slot)} 선호`);
+      }
     }
   }
 
@@ -502,7 +509,7 @@ export function extractTurnMemoryDeclarations({
   const HARD_SECRET_VALUE_RE = /(?:(?<!\d)(?:\d{6}-[1-8]\d{6}|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6})(?!\d)|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,}|(?:비밀\s*번호|패스워드|password|passwd|otp|인증\s*번호|계좌\s*번호|카드\s*번호|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token)\s*(?:는|은|가|이|:|=)?\s*[A-Za-z0-9!@#$%^&*_-]{4,})/iu;
   const turnHasHardSecretValue = HARD_SECRET_VALUE_RE.test(rawNorm);
 
-  for (const entry of sentenceEntries) {
+  if (allowNormalPrefs) for (const entry of sentenceEntries) {
     if (turnHasHardSecretValue) break;
     const sent = entry.text;
     if (ONE_OFF_RE.test(sent)) continue;
@@ -531,14 +538,24 @@ export function extractTurnMemoryDeclarations({
     }
   }
 
-  // GC23 · GA6 · C3 · srv3 GC2 · CC1 · CC2 · srv6 GC2 · srv6-r2 GA18: 안전 경계가 이미 추출된 경우 중복 금지선을 뽑지 않고, 실제 비밀값이 든 턴이나 문장 내 비밀·PII·가족·건강 민감 원문을 차단한다
-  if (seenBoundaryCodes.size === 0 && !turnHasHardSecretValue) {
+  // GC23 · GA6 · C3 · srv3 GC2 · CC1 · CC2 · srv6 GC2 · srv6-r2 GA18 · srv7 Carbon D4: 안전 제외 경계 문장 및 같은 안전 경계 주제의 중복 금지선만 건너뛰어 독립된 다른 문장·회사 칸 금지선을 보존한다
+  const SAFE_BOUNDARY_TOPIC_RES = Object.freeze({
+    exclude_lower_body_exercise: /(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝))/iu,
+    exclude_lumbar_load_exercise: /(?:허리|데드리프트|윗몸|코어\s*과부하|등\s*운동)/iu,
+    exclude_shoulder_load_exercise: /(?:어깨|팔굽혀펴기|푸시업|오버헤드|벤치\s*프레스)/iu,
+    exclude_dairy_diet: /(?:유제품|우유|치즈|유당)/iu,
+    exclude_nut_diet: /(?:견과류|땅콩|호두|아몬드|피스타치오|캐슈넛)/iu,
+    exclude_shellfish_diet: /(?:갑각류|새우|(?<![가-힣])(?:꽃게|대게|홍게|게살)|랍스터)/iu,
+    exclude_gluten_diet: /(?:밀가루|글루텐)/iu,
+  });
+  if (!turnHasHardSecretValue) {
     for (const entry of sentenceEntries) {
       const sent = entry.text;
-      if (ONE_OFF_RE.test(sent)) continue;
+      if (ONE_OFF_RE.test(sent) || boundarySentences.has(sent)) continue;
       const forbid = FORBID_RE.exec(sent);
       if (!forbid) continue;
       const value = forbid[1].trim().replace(/^(?:(?:앞으로|이제부터|이제|제발|절대|절대로|다시는|다신|항상|늘|매번|그리고|근데|그런데|아|음)\s+)+/u, '');
+      if (seenBoundaryCodes.size > 0 && [...seenBoundaryCodes].some(code => SAFE_BOUNDARY_TOPIC_RES[code]?.test(value))) continue;
       if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
       const blockFamilySensitive = (compartment === 'company' || blockSensitiveRawForAge) && (sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent));
       const blockHealthForAge = (blockSensitiveRawForAge || compartment === 'company') && (HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC')));

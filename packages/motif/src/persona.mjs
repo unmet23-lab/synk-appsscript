@@ -393,7 +393,7 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
             scope: 'global',
             p_core_shift: Math.round(shift * 10000) / 10000,
             ...(rawStep !== 0 ? { raw_p_core_step: rawStep } : {}),
-            preserve_domain_base: true,
+            preserved_domains: [...PERSONA_DOMAINS],
           });
         }
       }
@@ -553,9 +553,10 @@ export function applySlowLearningSignal(
   const sign = normalizedSignal > 0 ? 1 : -1;
   const bucket = Array.isArray(next.pending_signals[key]) ? next.pending_signals[key] : [];
   bucket.push({ day_key: String(dayKey), sign, magnitude: Math.abs(normalizedSignal), event_id: eventId });
-  next.pending_signals[key] = bucket.slice(-12);
+  const trimmedBucket = bucket.slice(-12);
+  next.pending_signals[key] = trimmedBucket;
 
-  const matchingSignals = bucket.filter(s => s.sign === sign);
+  const matchingSignals = trimmedBucket.filter(s => s.sign === sign);
   const sameSignDays = new Set(matchingSignals.map(s => s.day_key));
   const requiredDays = Math.max(2, Math.min(3, Number(minDistinctDays) || 2));
   if (sameSignDays.size < requiredDays) {
@@ -717,7 +718,8 @@ export function switchCategory(
   }
 
   const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${next.confirm_seq + 1}`;
-  const nowMs = Date.parse(now) || Date.now();
+  const parsedNowMs = Date.parse(now);
+  const nowMs = Number.isFinite(parsedNowMs) ? parsedNowMs : Date.now();
   // r10 GA2 · A8: grace_days가 null · 빈 문자열 · '7일' 등 비유한 값이면 기본 7일로 정규화한다
   const parsedGrace = graceDays === null || graceDays === undefined || graceDays === '' ? NaN : Number(graceDays);
   const safeGraceDays = Number.isFinite(parsedGrace) && parsedGrace >= 0 && parsedGrace <= 365 ? parsedGrace : 7;
@@ -973,7 +975,8 @@ export function cancelCategorySwitch(
   { subjectId, compartmentId, wipeEpoch, confirmSeq, switchId, now = new Date().toISOString(), idGen = null } = {},
 ) {
   const snap = state.pre_switch_checkpoint;
-  const nowMs = Date.parse(now) || Date.now();
+  const parsedNowMs = Date.parse(now);
+  const nowMs = Number.isFinite(parsedNowMs) ? parsedNowMs : Date.now();
   const expMs = snap ? Date.parse(snap.expires_at) : 0;
   if (
     !snap ||
@@ -1268,9 +1271,22 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     }
     next.p_core[axis] = curCore;
   }
-  // srv6 A4 · sync6 B2: 0/1 클램핑이 있었던 방향 피드백 삭제 시 남은 방향 피드백을 기준선부터 재접기해 도메인 deltas·체크포인트·남은 c.delta 불변식을 보존한다
+  // srv6 A4 · sync6 B2 · srv7 Carbon B2: 0/1 클램핑이 있었던 방향 피드백 삭제 시 남은 방향 피드백과 p_core_shift가 변한 전역 도메인 쌍을 기준선부터 재접기해 도메인 deltas·체크포인트·남은 c.delta 불변식을 보존한다
+  const pairsToReplay = new Set(deletedGuardPairs);
+  for (const axis of pCoreRevertedAxes) {
+    for (const c of remaining) {
+      if (c.kind === 'directional_feedback' && c.scope === 'global' && c.axis === axis && c.domain_id) {
+        const k = `${c.event_id}:${axis}`;
+        const oldS = oldShiftByEvAxis.get(k) || 0;
+        const newS = newShiftByEvAxis.has(k) ? newShiftByEvAxis.get(k) : oldS;
+        if (Math.abs(newS - oldS) > 1e-9) {
+          pairsToReplay.add(`${c.domain_id}:${axis}`);
+        }
+      }
+    }
+  }
   const replayedPairs = new Set();
-  for (const pk of deletedGuardPairs) {
+  for (const pk of pairsToReplay) {
     const [d, axis] = pk.split(':');
     if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
     const remFbs = remaining.filter(c => c.kind === 'directional_feedback' && c.domain_id === d && c.axis === axis);

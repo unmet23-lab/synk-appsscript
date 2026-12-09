@@ -190,6 +190,9 @@ const S = {
   loginFailed: false,
   loggingOut: false,
   refreshSeq: 0,
+  appliedRefreshSeq: 0,
+  refreshInFlight: null,
+  hiddenSeq: 0,
   switchSeq: 0,
   runSeq: 0,
   turnStatusSeq: 0,
@@ -261,6 +264,9 @@ async function api(path, { method = 'GET', body, timeoutMs = 35_000 } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const init = { method, credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal, headers: { Accept: 'application/json' } };
+  if (S.csrf && path !== '/session') {
+    init.headers['X-CSRF-Token'] = S.csrf;
+  }
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.headers['X-CSRF-Token'] = S.csrf;
@@ -285,7 +291,7 @@ const post = (path, body, opts) => api(path, { method: 'POST', body, ...opts });
 function errorText(err) {
   const code = err?.code || '';
   if (err?.status === 0 || code === 'NETWORK') return UI.errNetwork;
-  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED') return T.errAuth;
+  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED' || code === 'SESSION_USER_MISMATCH') return T.errAuth;
   if (code === 'COMPANY_ACCESS_REVOKED') return T.errCompanyRevoked;
   if (code === 'E2E_SEALED_LOCAL_ONLY') return T.errE2eSealed;
   if (code === 'MOTIF_LOCKED' || code === 'WIPE_GRACE_ACTIVE') return T.errLocked;
@@ -320,10 +326,14 @@ function resetCompartmentView() {
   S.selectedDrafts.clear();
   S.noticeSig = '';
   S.refreshSeq += 1;
+  S.appliedRefreshSeq = S.refreshSeq;
+  S.refreshInFlight = null;
 }
 function resetSessionState() {
   S.authEpoch += 1;
   S.refreshSeq += 1;
+  S.appliedRefreshSeq = S.refreshSeq;
+  S.refreshInFlight = null;
   S.switchSeq += 1;
   S.runSeq += 1;
   S.turnStatusSeq += 1;
@@ -374,7 +384,7 @@ function resetSessionState() {
 async function handleError(err, { inBoot = false } = {}) {
   toast(errorText(err));
   const code = err?.code || '';
-  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED') {
+  if (err?.status === 401 || code === 'AUTH_REQUIRED' || code === 'CSRF_REJECTED' || code === 'SESSION_USER_MISMATCH') {
     if (inBoot) {
       resetSessionState();
       S.user = null;
@@ -557,6 +567,7 @@ function boot() {
     abortListening();
     closeDrawer();
     try {
+      let authRetries = 0;
       while (true) {
         S.bootPending = false;
         S.sessionSyncQueued = false;
@@ -596,16 +607,22 @@ function boot() {
         S.sessionSyncAt = Date.now();
         const epoch = S.authEpoch;
         show('app');
-        if (!S.bootPending && !S.sessionSyncQueued) setSessionMask(false);
         try {
-          await refresh();
+          await refresh(undefined, { inBoot: true });
         } catch (err) {
+          if ((err?.code === 'SESSION_USER_MISMATCH' || err?.code === 'CSRF_REJECTED') && authRetries < 2) {
+            authRetries += 1;
+            resetSessionState();
+            S.user = null;
+            S.bootPending = true;
+            continue;
+          }
           if (err?.code === 'COMPANY_ACCESS_REVOKED') {
             S.pendingTextRetryByComp.delete('company');
             S.compartment = 'personal';
             resetCompartmentView();
             toast(T.errCompanyRevoked);
-            await refresh().catch(e => handleError(e, { inBoot: true }));
+            await refresh(undefined, { inBoot: true }).catch(e => handleError(e, { inBoot: true }));
           } else await handleError(err, { inBoot: true });
         }
         // web-r8 GA2, GA4: 초기 /state 실패로 세션이 비었을 때만 boot 루프로 복귀를 재조회하고, 정상 세션이 유지된 복귀 예약은 boot 종료 뒤 checkSessionSync의 600ms 재시도와 fail-closed 덮개에 맡긴다
@@ -613,7 +630,8 @@ function boot() {
         // A2: 초기 조회 중 401 등으로 로그아웃, 재기동되었으면 앱 화면을 덮어쓰지 않는다
         if (epoch !== S.authEpoch || !S.user) return;
         setVessel(S.vessel, false, true);
-        if (S.pendingWipe && !S.sessionSyncQueued) openDrawer();
+        if (!S.bootPending && !S.sessionSyncQueued) setSessionMask(false);
+        if (S.pendingWipe && !S.bootPending && !S.sessionSyncQueued) openDrawer();
         if (S.bootPending) continue;
         break;
       }
@@ -685,28 +703,68 @@ async function logout(event) {
 }
 
 // ── 상태 ──
-async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice') {
-  const seq = ++S.refreshSeq;
+async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice', { deferApply = false, inBoot = false } = {}) {
   const epoch = S.authEpoch;
   const reqComp = S.compartment;
-  try {
-    const data = await api(`/state?compartment=${encodeURIComponent(reqComp)}&vessel=${vessel}`);
-    // GA1, A7: 칸 전환이나 로그아웃, 더 최신 조회가 먼저 반영됐으면 늦게 온 옛 응답은 버린다
-    if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
-    S.eduLoadFailed = false;
-    applyState(data);
-    return data;
-  } catch (err) {
-    if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
-    if (vessel === 'education') {
-      S.eduLoadFailed = true;
-      if (S.vessel === 'education') renderEdu();
+  const expectedUserId = S.user?.id || null;
+  const hiddenSnap = S.hiddenSeq;
+  // web-r10 GA2: 같은 탭과 세대에서 이미 진행 중인 동일 조회가 있으면 중복 요청으로 순번을 밀지 않고 결과를 공유한다
+  const cur = S.refreshInFlight;
+  if (cur && cur.epoch === epoch && cur.comp === reqComp && cur.vessel === vessel && cur.hiddenSeq === hiddenSnap) {
+    const shared = await cur.promise;
+    if (!shared) return null;
+    if (epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+    if (typeof shared.data?.user_id === 'string' && expectedUserId && shared.data.user_id !== expectedUserId) {
+      throw new MotifError(409, 'SESSION_USER_MISMATCH', shared.data);
     }
-    throw err;
+    if (!deferApply && (!S.sessionMasked || inBoot) && !shared.applied && shared.seq >= S.appliedRefreshSeq) {
+      S.eduLoadFailed = false;
+      S.appliedRefreshSeq = shared.seq;
+      shared.applied = true;
+      applyState(shared.data);
+    }
+    return deferApply ? shared : shared.data;
   }
+  const seq = ++S.refreshSeq;
+  const entry = { seq, epoch, comp: reqComp, vessel, hiddenSeq: hiddenSnap, promise: null };
+  const task = (async () => {
+    try {
+      const data = await api(`/state?compartment=${encodeURIComponent(reqComp)}&vessel=${vessel}`);
+      // web-r10 GA1: 서버가 내려준 user_id가 현재 세션 사용자와 다르면 상태를 적용하지 않고 즉시 세션 불일치로 중단한다
+      if (typeof data?.user_id === 'string' && expectedUserId && data.user_id !== expectedUserId) {
+        throw new MotifError(409, 'SESSION_USER_MISMATCH', data);
+      }
+      // GA1, A7, web-r10 GA2: 칸 전환이나 로그아웃, 더 최신 조회가 먼저 반영됐으면 늦게 온 옛 응답은 버린다
+      if (seq < S.appliedRefreshSeq || seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+      const result = { data, seq, epoch, comp: reqComp, vessel, applied: false };
+      if (!deferApply && (!S.sessionMasked || inBoot)) {
+        S.eduLoadFailed = false;
+        S.appliedRefreshSeq = seq;
+        result.applied = true;
+        applyState(data);
+      }
+      return result;
+    } catch (err) {
+      if (err?.code === 'SESSION_USER_MISMATCH' || err?.code === 'CSRF_REJECTED') throw err;
+      if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+      if (vessel === 'education') {
+        S.eduLoadFailed = true;
+        if (S.vessel === 'education') renderEdu();
+      }
+      throw err;
+    } finally {
+      if (S.refreshInFlight === entry) S.refreshInFlight = null;
+    }
+  })();
+  entry.promise = task;
+  S.refreshInFlight = entry;
+  const out = await task;
+  if (!out) return null;
+  return deferApply ? out : out.data;
 }
 function applyState(data) {
   if (!S.user || !data || data.ok !== true) return;
+  if (typeof data.user_id === 'string' && S.user?.id && data.user_id !== S.user.id) return;
   if (typeof data.compartment === 'string' && data.compartment !== S.compartment) return;
   // web-r7 GA1, web-r8 GA1: 칸별 마지막 삭제 세대와 재시도 세대를 함께 비교해 다른 탭 삭제 뒤 복귀한 이전 세대 복원 초안이 새 세대로 전송되지 않게 비운다
   const comp = S.compartment;
@@ -717,6 +775,7 @@ function applyState(data) {
   const compEpochAdvanced = typeof data.wipe_epoch === 'number' && typeof prevKnownCompEpoch === 'number' && data.wipe_epoch !== prevKnownCompEpoch;
   if (typeof data.wipe_epoch === 'number') S.lastWipeEpochByComp.set(comp, data.wipe_epoch);
   S.refreshSeq += 1;
+  S.appliedRefreshSeq = S.refreshSeq;
   S.state = data;
   // GA2, r4 Finding 2: /action의 vessel:'voice', edu:null 응답이 학습 탭의 S.edu를 지우지 않게 하되, 보호나 격리 또는 wipe_epoch 변경 시에는 즉시 비우고 재조회한다
   const sf = data.safety_flags || {};
@@ -813,21 +872,75 @@ async function checkSessionSync({ force = false, mask = false, refreshState = fa
       await boot();
       return;
     }
-    // web-r9 GA1, Fable 설계 검토: 재조회 요구는 실제 /state 갱신 성공까지 유지하고 성공 시 최신 pendingWipe 기준으로만 서랍을 연다
+    // web-r9 GA1, web-r10 GA1/GA2/GA3, Fable 설계 검토: 상태 응답을 직전 세션 사용자와 묶어 검증하고, 실제 반영 성공 뒤 가림막을 푼 다음 서랍을 연다
     if (wantRefresh && gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
       let fresh = false;
       try {
-        await refresh();
-        fresh = true;
+        let fetched = await refresh(undefined, { deferApply: true });
+        while (!fetched && S.refreshInFlight && S.refreshInFlight.epoch === epoch && epoch === S.authEpoch && S.user && !S.sessionSyncQueued) {
+          fetched = await S.refreshInFlight.promise;
+        }
+        if (epoch !== S.authEpoch || !S.user) return;
+        if (fetched?.data) {
+          const boundId = typeof fetched.data.user_id === 'string' ? fetched.data.user_id : null;
+          if (boundId) {
+            if (boundId !== prevUserId) {
+              await boot();
+              return;
+            }
+          } else {
+            const verify = await api('/session', { timeoutMs: 10_000 });
+            if (epoch !== S.authEpoch || !S.user) return;
+            if (typeof verify?.csrfToken === 'string') S.csrf = verify.csrfToken;
+            if (!verify?.authenticated) {
+              const hadQueued = S.sessionSyncQueued;
+              S.sessionSyncQueued = false;
+              resetSessionState();
+              S.user = null;
+              if (hadQueued && !S.loggingOut) {
+                await boot();
+                return;
+              }
+              show('login');
+              $('loginNote').textContent = T.errAuth;
+              $('loginBtn').disabled = verify?.loginAvailable === false;
+              return;
+            }
+            if (!verify.user?.id || verify.user.id !== prevUserId) {
+              await boot();
+              return;
+            }
+          }
+          if (fetched.comp === S.compartment && (fetched.applied || fetched.seq >= S.appliedRefreshSeq)) {
+            if (!fetched.applied) {
+              S.eduLoadFailed = false;
+              S.appliedRefreshSeq = fetched.seq;
+              fetched.applied = true;
+              applyState(fetched.data);
+            }
+            fresh = true;
+          }
+        }
       } catch (err) {
+        if (epoch !== S.authEpoch || !S.user) return;
+        if (err?.code === 'SESSION_USER_MISMATCH' || err?.status === 401 || err?.code === 'AUTH_REQUIRED' || err?.code === 'CSRF_REJECTED') {
+          await boot();
+          return;
+        }
         await handleError(err);
       }
       if (epoch !== S.authEpoch || !S.user) return;
       refreshed = fresh;
-      if (fresh && S.pendingWipe && !S.sessionSyncQueued) openDrawer();
+      if (!fresh) {
+        if (S.sessionMasked && gen === S.sessionSyncGen && !S.sessionSyncQueued) {
+          setSessionMask(true, { failed: true });
+        }
+        return;
+      }
     }
     if (gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
       setSessionMask(false);
+      if (wantRefresh && refreshed && S.pendingWipe && !S.sessionSyncQueued) openDrawer();
     }
   } catch (err) {
     if (epoch !== S.authEpoch || !S.user) return;
@@ -1933,6 +2046,7 @@ function wire() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       S.sessionSyncAt = 0;
+      S.hiddenSeq += 1;
       return;
     }
     if (document.visibilityState === 'visible') {
