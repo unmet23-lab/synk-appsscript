@@ -310,3 +310,164 @@ test('실제 미등록·끊긴 상세 링크를 알리고 메모를 제외한 �
   assert.equal(결정.코드, 0, 결정.오류); assert.match(결정.글, /입구 시험/);
   assert.doesNotMatch(결정.글, /메모점검|목록에 없는/);
 });
+
+// 12-10 Wave 5: Linux · macOS(synk-worker-1)에서는 AppData/Local 대신 XDG 데이터 폴더에 실행 권한(0o755)으로 둔다.
+function 플랫폼바꿈(t, platform, env) {
+  const 원래 = Object.getOwnPropertyDescriptor(process, 'platform');
+  const 옛값 = {};
+  for (const k of Object.keys(env)) { 옛값[k] = process.env[k]; if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+  Object.defineProperty(process, 'platform', { ...원래, value: platform });
+  t.after(() => {
+    Object.defineProperty(process, 'platform', 원래);
+    for (const [k, v] of Object.entries(옛값)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  });
+}
+
+test('Rust 실행 파일 자리 — Windows는 LOCALAPPDATA, POSIX는 XDG_DATA_HOME 또는 ~/.local/share, 지정값은 절대 경로', (t) => {
+  const { rust실행파일 } = require('../tools/기록찾기.js');
+  const 설치 = require('../tools/record-search/install.cjs');
+  const 홈 = os.homedir();
+  플랫폼바꿈(t, 'linux', { SYNK_RECORD_SEARCH_BINARY: undefined, XDG_DATA_HOME: '/srv/xdg', LOCALAPPDATA: 'C:/Users/x/AppData/Local' });
+  assert.equal(rust실행파일(), path.join('/srv/xdg', 'synk', 'record-search', 'synk-record-search'));
+  assert.equal(설치.설치폴더(), path.join('/srv/xdg', 'synk', 'record-search'));
+  assert.equal(설치.설치경로(), rust실행파일(), '설치 자리와 찾는 자리가 같다');
+  // XDG 명세: 상대 경로 XDG_DATA_HOME은 무시하고 ~/.local/share로
+  process.env.XDG_DATA_HOME = 'data';
+  assert.equal(rust실행파일(), path.join(홈, '.local', 'share', 'synk', 'record-search', 'synk-record-search'));
+  assert.equal(설치.설치폴더(), path.join(홈, '.local', 'share', 'synk', 'record-search'));
+  delete process.env.XDG_DATA_HOME;
+  assert.equal(rust실행파일(), path.join(홈, '.local', 'share', 'synk', 'record-search', 'synk-record-search'));
+  assert.ok(!rust실행파일().includes('AppData'));
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true, enumerable: true, writable: false });
+  assert.equal(설치.설치경로(), path.join(홈, '.local', 'share', 'synk', 'record-search', 'synk-record-search'));
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true, enumerable: true, writable: false });
+  process.env.LOCALAPPDATA = path.join(홈, 'LAD');
+  assert.equal(rust실행파일(), path.join(홈, 'LAD', 'SYNK', 'record-search', 'synk-record-search.exe'));
+  assert.equal(설치.설치경로(), rust실행파일());
+  process.env.SYNK_RECORD_SEARCH_BINARY = 'rel/bin/synk-record-search';
+  assert.equal(rust실행파일(), path.resolve('rel/bin/synk-record-search'));
+  delete process.env.SYNK_RECORD_SEARCH_BINARY;
+});
+
+test('설치 원자 쓰기 — mode를 준 실행 파일만 POSIX에서 0o755로, 설정 파일(mode 없음)은 chmod하지 않고 임시 파일을 남기지 않는다', (t) => {
+  const 설치 = require('../tools/record-search/install.cjs');
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '기록찾기-설치-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  const 원래 = Object.getOwnPropertyDescriptor(process, 'platform');
+  const chmod = fs.chmodSync;
+  const 호출 = [];
+  t.after(() => { fs.chmodSync = chmod; Object.defineProperty(process, 'platform', 원래); });
+  fs.chmodSync = (p, mode) => { 호출.push([path.dirname(p), mode]); return chmod(p, mode); };
+  Object.defineProperty(process, 'platform', { ...원래, value: 'linux' });
+  const 대상 = path.join(폴더, 'synk-record-search');
+  설치.atomicWriteFile(대상, Buffer.from('#!/bin/sh\necho ok\n'), { mode: 0o755 });
+  assert.deepEqual(호출, [[폴더, 0o755]]);
+  assert.equal(fs.readFileSync(대상, 'utf8'), '#!/bin/sh\necho ok\n');
+  if (원래.value !== 'win32') assert.equal(fs.statSync(대상).mode & 0o777, 0o755);
+  설치.atomicWriteFile(path.join(폴더, 'fallback.json'), '{}\n');
+  assert.equal(호출.length, 1, 'mode 없는 설정 파일은 POSIX에서도 chmod하지 않는다(umask를 따른다)');
+  if (원래.value !== 'win32') assert.equal(fs.statSync(path.join(폴더, 'fallback.json')).mode & 0o111, 0, 'fallback.json은 실행 비트가 없다');
+  Object.defineProperty(process, 'platform', { ...원래, value: 'win32' });
+  설치.atomicWriteFile(path.join(폴더, 'b.exe'), 'x', { mode: 0o755 });
+  assert.equal(호출.length, 1, 'Windows에서는 chmod하지 않는다');
+  assert.deepEqual(fs.readdirSync(폴더).sort(), ['b.exe', 'fallback.json', 'synk-record-search']);
+});
+
+test('install() — POSIX에서 같은 해시라도 권한이 0o755가 아닌(0o644 · 0o777 · 0o4755 · 0o2755) 파일이나 심볼릭 링크는 0o755로 갈아 끼우고, 0o755 일반 파일이면 건너뛰며, fallback.json은 chmod하지 않는다', (t) => {
+  const 설치 = require('../tools/record-search/install.cjs');
+  const 진짜Windows = process.platform === 'win32';
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '기록찾기-install-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  플랫폼바꿈(t, 'linux', { XDG_DATA_HOME: path.join(폴더, 'xdg'), SYNK_RECORD_SEARCH_BINARY: undefined });
+  const 원본 = path.join(폴더, 'built-synk-record-search');
+  fs.writeFileSync(원본, '#!/bin/sh\necho record-search\n');
+  const 대상 = 설치.설치경로();
+  assert.equal(대상, path.join(폴더, 'xdg', 'synk', 'record-search', 'synk-record-search'));
+  // Windows에서도 POSIX 권한을 결정적으로 보도록 대상 파일의 lstat mode는 가짜 표에서 읽는다.
+  // 가짜링크에 든 경로는 심볼릭 링크처럼(isFile 거짓, S_IFLNK 0o120000) 보인다.
+  const 가짜권한 = new Map();
+  const 가짜링크 = new Set();
+  const stat = fs.statSync;
+  const lstat = fs.lstatSync;
+  const chmod = fs.chmodSync;
+  const chmod호출 = [];
+  t.after(() => { fs.lstatSync = lstat; fs.chmodSync = chmod; });
+  fs.lstatSync = function (p, ...rest) {
+    const st = lstat.call(fs, p, ...rest);
+    const key = path.resolve(String(p));
+    if (!st || !가짜권한.has(key)) return st;
+    const 링크 = 가짜링크.has(key);
+    const 바꿈 = { mode: (링크 ? 0o120000 : (st.mode & ~0o7777)) | 가짜권한.get(key) };
+    if (링크) Object.assign(바꿈, { isFile: () => false, isSymbolicLink: () => true });
+    return Object.assign(Object.create(Object.getPrototypeOf(st)), st, 바꿈);
+  };
+  fs.chmodSync = (p, mode) => {
+    chmod호출.push([path.basename(String(p)), mode]);
+    return chmod(p, mode);
+  };
+  const 검증 = [];
+  const 실행검증 = (file, 이름) => { 검증.push([path.basename(file), 이름]); };
+
+  // 처음 설치 — 바뀜
+  const 첫 = 설치.install(['--from', 원본], { 실행검증 });
+  assert.equal(첫.바뀜, true);
+  assert.equal(fs.readFileSync(대상, 'utf8'), fs.readFileSync(원본, 'utf8'));
+  assert.equal(검증.length, 1);
+  assert.equal(검증[0][1], 원본, '검증은 임시 파일로 하고 이름은 원본');
+
+  // 같은 해시 · 실행 비트 없음(0o644) → 건너뛰지 않고 0o755 임시 파일로 갈아 끼움
+  가짜권한.set(path.resolve(대상), 0o644);
+  chmod호출.length = 0;
+  const 복구 = 설치.install(['--from', 원본], { 실행검증 });
+  assert.equal(복구.바뀜, true, '0o644면 같은 해시여도 다시 설치');
+  assert.ok(chmod호출.length >= 1 && chmod호출.every(([이름, mode]) => 이름.startsWith('synk-record-search.') && 이름.endsWith('.tmp.exe') && mode === 0o755), JSON.stringify(chmod호출));
+  assert.ok(!chmod호출.some(([이름]) => 이름.startsWith('fallback.json')), 'fallback.json에는 chmod가 없다');
+  if (!진짜Windows) assert.equal(stat.call(fs, 대상).mode & 0o777, 0o755);
+
+  // GA5: 같은 해시 · 실행 비트는 있으나 그룹 · 남 쓰기가 열린(0o777) 파일도 0o755로 갈아 끼움
+  if (!진짜Windows) chmod.call(fs, 대상, 0o777);
+  가짜권한.set(path.resolve(대상), 0o777);
+  chmod호출.length = 0;
+  const 넓은권한 = 설치.install(['--from', 원본], { 실행검증 });
+  assert.equal(넓은권한.바뀜, true, '0o777이면 같은 해시여도 다시 설치');
+  assert.ok(chmod호출.length >= 1 && chmod호출.every(([이름, mode]) => 이름.startsWith('synk-record-search.') && 이름.endsWith('.tmp.exe') && mode === 0o755), JSON.stringify(chmod호출));
+  if (!진짜Windows) assert.equal(stat.call(fs, 대상).mode & 0o777, 0o755);
+
+  // GA3 r3: 같은 해시 · setuid(0o4755) · setgid(0o2755)가 붙은 파일도 정확히 0o0755가 아니니 0o755 임시 파일로 갈아 끼움
+  for (const 특수 of [0o4755, 0o2755]) {
+    가짜권한.set(path.resolve(대상), 특수);
+    chmod호출.length = 0;
+    const 특수권한 = 설치.install(['--from', 원본], { 실행검증 });
+    assert.equal(특수권한.바뀜, true, `0o${특수.toString(8)}이면 같은 해시여도 다시 설치`);
+    assert.ok(chmod호출.length >= 1 && chmod호출.every(([이름, mode]) => 이름.startsWith('synk-record-search.') && 이름.endsWith('.tmp.exe') && mode === 0o755), JSON.stringify(chmod호출));
+    if (!진짜Windows) assert.equal(stat.call(fs, 대상).mode & 0o7777, 0o755);
+  }
+
+  // 같은 해시 · 0o755 대상을 가리키는 심볼릭 링크(0o120777 · 0o120755)는 일반 파일이 아니니 실제 0o755 바이너리로 갈아 끼움
+  for (const 링크권한 of [0o777, 0o755]) {
+    가짜링크.add(path.resolve(대상));
+    가짜권한.set(path.resolve(대상), 링크권한);
+    chmod호출.length = 0;
+    const 링크 = 설치.install(['--from', 원본], { 실행검증 });
+    assert.equal(링크.바뀜, true, `심볼릭 링크(0o120${링크권한.toString(8)})면 같은 해시여도 다시 설치`);
+    assert.ok(chmod호출.length >= 1 && chmod호출.every(([이름, mode]) => 이름.startsWith('synk-record-search.') && 이름.endsWith('.tmp.exe') && mode === 0o755), JSON.stringify(chmod호출));
+    가짜링크.delete(path.resolve(대상));
+    if (!진짜Windows) {
+      assert.ok(lstat.call(fs, 대상).isFile(), '교체 뒤에는 일반 파일');
+      assert.equal(lstat.call(fs, 대상).mode & 0o7777, 0o755);
+    }
+  }
+
+  // 같은 해시 · 0o755 일반 파일 → 건너뜀
+  가짜권한.set(path.resolve(대상), 0o755);
+  chmod호출.length = 0;
+  const 그대로 = 설치.install(['--from', 원본], { 실행검증 });
+  assert.equal(그대로.바뀜, false);
+  assert.ok(!chmod호출.some(([이름]) => 이름.startsWith('fallback.json')), 'fallback.json에는 chmod가 없다');
+
+  // fallback.json은 설치 폴더에 남고 남은 임시 파일은 없다
+  assert.deepEqual(fs.readdirSync(path.dirname(대상)).sort(), ['fallback.json', 'synk-record-search']);
+  const fb = JSON.parse(fs.readFileSync(path.join(path.dirname(대상), 'fallback.json'), 'utf8'));
+  assert.equal(fb.script, path.join(__dirname, '..', 'tools', '기록찾기.js'));
+  if (!진짜Windows) assert.equal(stat.call(fs, path.join(path.dirname(대상), 'fallback.json')).mode & 0o111, 0, 'fallback.json은 실행 비트가 없다');
+});

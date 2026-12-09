@@ -13,16 +13,25 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const NAME = process.platform === 'win32' ? 'synk-record-search.exe' : 'synk-record-search';
+const 실행이름 = () => (process.platform === 'win32' ? 'synk-record-search.exe' : 'synk-record-search');
 const TARGET = 'synk-record-search';
 
+// Windows는 %LOCALAPPDATA%\SYNK\record-search, Linux · macOS는 ($XDG_DATA_HOME 또는 ~/.local/share)/synk/record-search
+// (tools/기록찾기.js rust실행파일()과 같은 자리).
 function 설치폴더() {
-  const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  return path.join(base, 'SYNK', 'record-search');
+  if (process.platform === 'win32') {
+    const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(base, 'SYNK', 'record-search');
+  }
+  // XDG 명세: 상대 경로 XDG_DATA_HOME은 무시한다
+  const xdg = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
+    ? process.env.XDG_DATA_HOME
+    : path.join(os.homedir(), '.local', 'share');
+  return path.join(xdg, 'synk', 'record-search');
 }
 
 function 설치경로() {
-  return path.join(설치폴더(), NAME);
+  return path.join(설치폴더(), 실행이름());
 }
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
@@ -54,11 +63,14 @@ function build(env = process.env, cwd = process.cwd()) {
   return path.resolve(cwd, exe);
 }
 
-function atomicWriteFile(dest, data) {
+// mode를 주면 POSIX에서 rename 전에 그 권한을 준다(실행 파일은 0o755 — 「Permission denied」로 Node 폴백에 빠지지 않게).
+// mode가 없으면(설정 파일 fallback.json) chmod하지 않고 프로세스 umask를 따른다.
+function atomicWriteFile(dest, data, { mode } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const staging = `${dest}.${crypto.randomUUID()}.tmp`;
   try {
     fs.writeFileSync(staging, data, { flag: 'wx' });
+    if (process.platform !== 'win32' && mode != null) fs.chmodSync(staging, mode);
     let last;
     for (let i = 0; i < 5; i++) {
       try { fs.renameSync(staging, dest); last = null; break; } catch (e) {
@@ -115,7 +127,16 @@ function fallback저장(destDir) {
   return { configPath, node, script, repo };
 }
 
-function install(args = []) {
+// POSIX에서 권한이 특수 비트까지 정확히 0o0755인 일반 파일인지(실행 비트가 빠진 0o644도, 그룹 · 남 쓰기가 열린 0o777도, setuid · setgid · sticky가 붙은 0o4755 · 0o2755 · 0o1755도 아니다).
+// lstat으로 보니 0o755 대상을 가리키는 심볼릭 링크도 일반 파일이 아니라 건너뛰지 않고 실제 0o755 바이너리로 갈아 끼운다. Windows는 늘 참.
+const 권한맞음 = (p) => {
+  if (process.platform === 'win32') return true;
+  const st = fs.lstatSync(p);
+  return st.isFile() && (st.mode & 0o7777) === 0o755;
+};
+
+// opts.실행검증은 시험에서 실제 실행 대신 넣는 자리다.
+function install(args = [], { 실행검증: 검증 = 실행검증 } = {}) {
   const fromAt = args.indexOf('--from');
   if (fromAt >= 0 && !args[fromAt + 1]) throw Error('--from 뒤에 실행 파일 경로가 필요합니다.');
   const candidate = fromAt >= 0 ? path.resolve(args[fromAt + 1]) : build();
@@ -127,9 +148,11 @@ function install(args = []) {
   let changed = false;
   try {
     fs.writeFileSync(staging, bytes, { flag: 'wx' });
+    if (process.platform !== 'win32') fs.chmodSync(staging, 0o755);
     if (sha256(fs.readFileSync(staging)) !== digest) throw Error('임시 파일 SHA-256이 원본과 다릅니다.');
-    실행검증(staging, candidate);
-    if (fs.existsSync(file) && sha256(fs.readFileSync(file)) === digest) {
+    검증(staging, candidate);
+    // 같은 내용이어도 권한이 0o755가 아니면(0o644 · 0o777 등) 0o755 임시 파일로 갈아 끼워 바로잡는다
+    if (fs.existsSync(file) && sha256(fs.readFileSync(file)) === digest && 권한맞음(file)) {
       changed = false;
     } else {
       let last;
@@ -141,7 +164,7 @@ function install(args = []) {
         }
       }
       if (last) {
-        if (fs.existsSync(file) && sha256(fs.readFileSync(file)) === digest) changed = false;
+        if (fs.existsSync(file) && sha256(fs.readFileSync(file)) === digest && 권한맞음(file)) changed = false;
         else throw last;
       } else {
         if (sha256(fs.readFileSync(file)) !== digest) throw Error('설치한 파일 SHA-256이 원본과 다릅니다.');
@@ -166,4 +189,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build, install, 설치경로, 설치폴더, 산출물경로, 실행검증, fallback저장 };
+module.exports = { build, install, 설치경로, 설치폴더, 산출물경로, 실행검증, fallback저장, atomicWriteFile };

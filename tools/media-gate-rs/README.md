@@ -1,6 +1,6 @@
 # `synk-media-gate` (`tools/media-gate-rs`)
 
-SYNK 영상·오디오 0토큰 검사(`tools/모션색연속성.js`, `tools/미디어지문.js`, Wave 4부터 `tools/바탕잡음.py` · `tools/lib/바탕소리관문.js`, `tools/정지구간.js`, `tools/최종본검사.py` 화소)의 핵심 연산을 단일 **Rust + x86_64 SIMD(AVX2/SSE2)** 바이너리로 통합한 실행기다.  
+SYNK 영상·오디오 0토큰 검사(`tools/모션색연속성.js`, `tools/미디어지문.js`, Wave 4부터 `tools/바탕잡음.py` · `tools/lib/바탕소리관문.js`, `tools/정지구간.js`, `tools/최종본검사.py` 화소, Wave 5부터 `tools/목소리엉킴.py` · `tools/올리기전검사.js` ⑭ 목소리 엉킴)의 핵심 연산을 단일 **Rust + x86_64 SIMD(AVX2/SSE2)** 바이너리로 통합한 실행기다.  
 함께 진행한 라디오 렌더러(`tools/synkbrief-radio-render/src/yuv.rs`) BT.709 RGB24 → YUV420p AVX2/SSE2 SIMD 가속 실측 결과도 아래에 함께 기록한다.
 
 ## 3줄 한계 잣대
@@ -15,6 +15,12 @@ SYNK 영상·오디오 0토큰 검사(`tools/모션색연속성.js`, `tools/미�
 2. **제외 경계:** OpenCV 컴퓨터 비전(`FlowCut`, ORB, `사람움직임.py`, silero VAD v6)은 보정된 문턱을 지키려고 기존 Python 경로에 둔다. 별도 `.asm`/`.s` 파일과 같은 사용자 파일을 동시에 바꾸는 TOCTOU는 다루지 않는다.
 3. **실패 동작:** 미설치 · 손상 · 실행 실패 · 타임아웃 · 출력 형식 오류, 또는 `SYNK_BG_NOISE_ENGINE=python` / `SYNK_STILL_ENGINE=ffmpeg` / `SYNK_FINAL_CHECK_ENGINE=python`이면 예외 없이 기존 Python · FFmpeg · Node 경로로 넘어간다.
 
+### Wave 5 한계 잣대(목소리엉킴 · 올리기전검사 ⑭)
+
+1. **막을 위협:** Rust+AVX2 경로와 Python `목소리엉킴.py`의 엉킨비율 · 프레임 수 · 중앙 기본음 · 최고 음높이 불일치, FFmpeg 비정상 종료 · 부분 디코딩 · NaN/Inf 표본 · 빈/비정상/중복 키 JSON으로 인한 조용한 통과.
+2. **제외 경계:** 실행 파일 자체를 변조해 모든 수치 제약을 통과하는 거짓 수치를 넣는 공격, 같은 사용자 파일을 동시에 바꾸는 TOCTOU, 별도 `.asm` 파일.
+3. **실패 동작:** 미설치 · 손상 · 실행 실패 · 시간 초과 · 형식 오류, 또는 `SYNK_VOICE_ENGINE=python`(`목소리엉킴.py --python`)이면 예외 없이 기존 Python `analyse()` · `top_pitch()`로 넘어간다(출력 글자는 같다).
+
 ## 구성
 
 - `src/simd.rs`: x86_64 AVX2 / SSE2 런타임 분기 + 포터블 스칼라 폴백 커널 4종
@@ -25,6 +31,8 @@ SYNK 영상·오디오 0토큰 검사(`tools/모션색연속성.js`, `tools/미�
   - (Wave 4) `sum_sq_f32_to_f64`: AVX2 `_mm256_cvtps_pd` + `_mm256_mul_pd` + `_mm256_add_pd`(FMA 가정 없음). NumPy `pairwise_sum`의 8칸 누적 · 128개 덩이 재귀 순서를 그대로 따라 세 경로가 비트 단위로 같고 `np.mean(seg.astype(np.float64) ** 2)`와도 비트 단위로 같다
   - (Wave 4) `mse_diff_f32`: `mean((a − b)²)`를 f64로 같은 순서로 누적
   - (Wave 4) `gaussian_blur_f32_2d`: OpenCV `GaussianBlur(g, (0, 0), σ)`(CV_32F, `BORDER_REFLECT_101`) — 커널 크기 `round(σ·8 + 1) | 1`(σ1 → 9, σ3 → 25), 가중치는 `getGaussianKernelBitExact` 순서(OpenCV 커널과 비트 단위로 같음), 너비 · 높이 1이면 그 방향 1칸, 가로(RowFilter 순서) → 세로(대칭 SymmColumnFilter 순서, AVX2 8칸 / SSE2 4칸 `mul_ps` + `add_ps`)
+  - (Wave 5) `sum_sq_diff_f64` · `dot_f64`: f64 두 슬라이스의 차 제곱합 · 내적. Wave 4와 같은 NumPy pairwise 순서(AVX2 `__m256d` 둘 · SSE2 `__m128d` 넷 · 스칼라 8칸)라 세 경로가 비트 단위로 같고, `np.sum((f − g) ** 2)`(YIN 차이 함수) · `(seg ** 2).mean()` 분자와도 비트 단위로 같다. FMA 없음, 길이가 다르면 `assert_eq!`
+- (Wave 5) `src/voice_check.rs`: `voice-check` 서브커맨드 — `목소리엉킴.py analyse()`(16kHz, `np.hanning(640)`, 160 hop 엄격한 `<`, RMS ≥ 최대×0.12, 자기상관 lag 26..177 첫 최댓값 · 0.3 미만 거름, 자체 4096점 기수 2 FFT, `rfftfreq` 그대로, 80 < f < 5000 · `round_ties_even` 배음 ±0.12, pairwise 합) · `top_pitch()`(48kHz YIN 1920창 · 480 hop · τ 56..400 · 0.1 문턱 · 포물선 보간 · 3프레임 2반음 고름). `--no-pitch`면 48kHz 디코딩을 통째로 건너뛰고 `"최고음높이": null`. 파일 넷까지 동시에, 출력 순서와 `"파일"` 원문 유지. 파일 없음 · FFmpeg 비0 종료(부분 PCM 포함) · 표본 경계 어긋남 · NaN/Inf · 비유한 결과는 실행 전체 종료 2
 - (Wave 4) `src/bg_noise.rs`: `bg-noise` 서브커맨드 — `바탕잡음.py measure()`와 같은 셈(32kHz mono f32le 흘려 받기, 1초 칸 RMS · −60dB 거름, `np.hanning(2048)` 그대로, 자체 2048점 기수 2 FFT(f64), 1~12kHz 705칸 `hypot² + 1e-18` 평탄도, `np.median` · `np.std`(ddof 0) · Python `round`), 파일 넷까지 동시에, 출력 순서와 `"파일"` 원문 유지
 - (Wave 4) `src/freeze_check.rs`: `freeze-check` 서브커맨드 — `scale=270:-1,format=yuv420p|yuvj420p|yuv422p|yuvj422p|yuv444p|yuvj444p,extractplanes=y,showinfo` rawvideo를 stdout · stderr 두 스레드로 동시에 비우며 `sad_u8`로 이웃 장 차이 평균을 내고 signalstats처럼 `%g`(유효 6자리)로 맞춘다. `-fps_mode passthrough`(VFR에서 장이 덧붙지 않게), 종료 0 · 장 수 = `pts_time` 수(빈 결과 거부) · `showinfo` `n:` 연속 증가(필터 재초기화 감지) · 8비트 YUV(또는 rgb24) 입력일 때만 성공
 - (Wave 4) `src/final_check.rs`: `detail-ratio`(고른 장만 계산 스레드 넷으로 σ1 · σ3 흐림 → 가는 결 비) · `audio-rms`(0.25초 칸 RMS dB, `--dur` 채움) 서브커맨드
@@ -41,6 +49,7 @@ cargo test --release --locked --manifest-path tools/media-gate-rs/Cargo.toml
 node tools/media-gate-rs/install.cjs
 node --test tests/media-gate-rs.test.mjs tests/바탕소리관문.test.js tests/모션색연속성.test.mjs tests/미디어지문.test.js tests/올리기전검사.test.js tests/최종본관문.test.js
 node --test tests/최종본검사.test.js
+node --test tests/media-gate-rs.test.mjs tests/올리기전검사.test.js tests/기록찾기.test.js   # Wave 5
 ```
 
 ### 사용 예시
@@ -64,6 +73,11 @@ node --test tests/최종본검사.test.js
 # 최종본검사 화소는 tools/최종본검사.py가 자동 우선 호출, audio-rms는 파이썬이 아닌 호출기용 독립 명령
 & "$env:LOCALAPPDATA\SYNK\media-gate-rs\synk-media-gate.exe" detail-ratio -- video.mp4 --size 1080x1920 --fps 24 --idxs 94,288,480 --detail-min 5.0
 & "$env:LOCALAPPDATA\SYNK\media-gate-rs\synk-media-gate.exe" audio-rms -- video.mp4 --dur 30.016 --rate 16000
+
+# 목소리 엉킴 (tools/목소리엉킴.py가 자동 우선 호출, tools/올리기전검사.js measureTangle은 --no-pitch로 호출)
+& "$env:LOCALAPPDATA\SYNK\media-gate-rs\synk-media-gate.exe" voice-check --문턱 0.35 -- vo/a1.wav vo/b1.wav
+& "$env:LOCALAPPDATA\SYNK\media-gate-rs\synk-media-gate.exe" voice-check --no-pitch -- vo/a1.wav
+# → [{"파일":"vo/a1.wav","프레임":66,"엉킨비율":12.1,"최악3":0.41,"중앙":0.08,"중앙기본음":240.0,"최고음높이":525.3}, {"파일":…,"모음없음":true}]
 ```
 
 ### 폴백 환경변수
@@ -73,6 +87,7 @@ node --test tests/최종본검사.test.js
 - `SYNK_MEDIA_FP_ENGINE=node`: `tools/미디어지문.js`에서 기존 Node 4단계 순차 경로를 강제 사용한다.
 - `SYNK_MEDIA_GATE_BIN`: 설치 경로 대신 다른 바이너리 경로를 지정할 때 사용한다.
 - `SYNK_BG_NOISE_ENGINE=python`: `tools/lib/바탕소리관문.js` · `tools/바탕잡음.py`에서 기존 Python `measure()`를 강제 사용한다(`바탕잡음.py --python`도 같다. 바탕소리관문이 파이썬으로 넘어갈 때는 `--python`을 붙여 Rust를 두 번 부르지 않는다).
+- `SYNK_VOICE_ENGINE=python`: `tools/목소리엉킴.py` · `tools/올리기전검사.js` `measureTangle`에서 기존 Python `analyse()` · `top_pitch()`를 강제 사용한다(`목소리엉킴.py --python`도 같다. `measureTangle`이 파이썬으로 넘어갈 때는 `--python`을 붙여 Rust를 두 번 부르지 않는다). 두 호출부 모두 중복 키 · 파일 수/순서/원문 · `모음없음` 행과 수치 행의 상호 배타 · 정수 `프레임 ≥ 1` · `0 ≤ 엉킨비율 ≤ 100` · `0 ≤ 최악3, 중앙 ≤ 1` · `중앙기본음 > 0` · `최고음높이`(null 또는 유한 양수)를 검증하고, `measureTangle`은 파이썬 `f'{x:.1f}'` · `f'{x:.0f}'`과 같은 반올림(딱 반이면 짝수 쪽)으로 `parseTangle`과 같은 값을 만든다.
 - `SYNK_STILL_ENGINE=ffmpeg`: `tools/정지구간.js`에서 기존 `tblend + signalstats` 경로를 강제 사용한다.
 - `SYNK_FINAL_CHECK_ENGINE=python`: `tools/최종본검사.py`의 화소(`pick` + OpenCV `detail_ratio`)를 기존 경로로 강제한다.
 - `audio-rms`는 파이썬이 아닌 호출기용 독립 명령이다. `tools/최종본검사.py`는 `detail-ratio`만 Rust로 부르고 소리 칸(`audio_rms`)은 늘 직접 FFmpeg+NumPy로 잰다(실측상 NumPy 계산이 1ms 미만이라 실행기를 한 번 더 띄우는 쪽이 느리다). 예전 `SYNK_FINAL_CHECK_AUDIO_ENGINE`은 Fable 5.2 검토로 없앴다.
@@ -129,3 +144,19 @@ node --test tests/최종본검사.test.js
 - 넓은 표본 패리티(같은 날, 무작위 표본): LAB 최종본 14편 + `remotion/public` 소리 20개의 `bg-noise`가 `measure()`와 34/34 완전 일치(파이썬 3.3초 → Rust 0.9초), LAB 최종본 10편의 `freeze-check`가 `tblend` 경로와 10/10 완전 일치.
 - 형식별 `freeze-check` 실측: yuvj420p · yuv420p · yuv422p · yuv444p · rgb24 · VFR(60 → 20fps)은 시각 · 값 완전 일치. yuv420p10le는 tblend가 10비트 눈금으로 재어 값이 달라 Rust가 거절하고(종료 2) JS가 tblend로 넘어간다. VFR은 `-fps_mode passthrough`가 없으면 rawvideo 쪽에 장이 덧붙어 장 수가 어긋난다.
 - 시험: `cargo test --release --locked` 41개, `tests/media-gate-rs.test.mjs` 46개(Wave 4 신규 38, 검수·잘린 MP4·복수 오디오 트랙·지연 MKV·WebM Opus 회귀 포함), 지정 묶음 6개 파일 185개, `tests/최종본검사.test.js` 50개(총 235개) 모두 통과.
+
+### 5. Wave 5 — 실제 LAB `vo/*.wav` 12개 (2026-12-10, 3회 중앙값)
+
+`docs/마케팅/LAB_*/remotion/public/vo/*.wav`에서 LAB 폴더를 고르게 12곳 골라 각 폴더 첫 줄(합 20.3초, `TOPIK4맛보기수업/a1` · `내립시다/a1` · `눈물/m1` · `또와라/h1` · `먹어요/b1` · `방빵팡/b1` · `사진부탁/b1` · `수고하세요/a1` · `약속네마디/g1` · `자음입모양/k1` · `처음쓰는ㄹ/a1` · `키읔/f1`). 다른 세션 작업으로 CPU 부하가 있어 두 번 재어 2차 값을 적는다(1차: 3.35 → 0.83초 · Rust 0.94초 · `--no-pitch` 0.37초).
+
+| 경로 | 중앙값 | 배수 | 출력 비교 |
+|---|---:|---:|---|
+| `목소리엉킴.py --python`(기존 NumPy) | 2.93 s | 1.00× | 기준 |
+| `목소리엉킴.py`(Rust `voice-check` 우선, 파이썬 시동 포함) | 0.90 s | **3.26×** | 출력 글자 12/12 줄 완전 일치 |
+| `synk-media-gate voice-check`(최고 음높이 포함) | 0.62 s | **4.72×** | 수치 12/12 일치 — `프레임` · `엉킨비율` · `중앙기본음` · `최고음높이` 비트 동일, `최악3` · `중앙` 최대 차 2.2e-16 |
+| `synk-media-gate voice-check --no-pitch` | 0.40 s | **7.25×** | `최고음높이`만 null |
+| `올리기전검사.js measureTangle` — 기존(파이썬, 최고 음높이까지 잼) | 4.03 s | 1.00× | 기준 |
+| `올리기전검사.js measureTangle` — Rust `--no-pitch` | 0.37 s | **11.0×** | `measured` 12/12 완전 일치(`deepEqual`) |
+
+- 자기상관(`np.correlate`)과 FFT(pocketfft)는 NumPy와 더하는 순서가 달라 마지막 자리가 다를 수 있지만, 이 12개와 합성 시험 소리에서는 판정에 쓰는 값이 모두 같았다. YIN 차이 함수와 RMS는 NumPy pairwise 순서 그대로라 비트 단위로 같다.
+- 시험: `cargo test --release --locked` 54개(Wave 5 신규 13 — SIMD 3경로 비트 일치 · 길이 불일치 패닉 · 창 · FFT · rfftfreq 경계 · 유성/무음/잡음 · YIN · PCM NaN/부분 표본 · 인자), `tests/media-gate-rs.test.mjs` 57개(Wave 5 신규 11 — 합성 유성 220Hz · 고음 700Hz · 잡음 엉킴 · 무음 패리티, CLI 글자 일치, 스텁 비정상 JSON · 중복 키 · 미설치 폴백, `measureTangle` 두 경로 `deepEqual`, 파이썬 반올림), `tests/올리기전검사.test.js` 60개, `tests/기록찾기.test.js` 19개(POSIX XDG · 0o755 신규 2) — 136개 모두 통과, 건너뜀 0.

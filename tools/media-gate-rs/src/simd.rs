@@ -1054,6 +1054,159 @@ unsafe fn leaf_diff_sq_sse2(a: &[f32], b: &[f32], lo: usize, n: usize) -> f64 {
 }
 
 // ============================================================================
+// 8. sum_sq_diff_f64 / 9. dot_f64: f64 두 슬라이스의 차 제곱합 · 내적(NumPy pairwise 순서, 목소리엉킴 voice-check)
+// ============================================================================
+//
+// 5~6번과 같은 pairwise + 8칸 누적기 순서를 쓴다 — `np.sum((f - g) ** 2)`(YIN 차이 함수) · `(seg ** 2).mean()` 분자와
+// 비트 단위로 같고, AVX2(`__m256d` 둘) · SSE2(`__m128d` 넷) · 스칼라 세 경로도 비트 단위로 같다. FMA는 쓰지 않는다.
+
+/// `Σ (a[i] − b[i])²` — 길이가 같아야 한다.
+pub fn sum_sq_diff_f64(a: &[f64], b: &[f64]) -> f64 {
+    sum_sq_diff_f64_with(simd_level(), a, b)
+}
+
+pub fn sum_sq_diff_f64_with(level: SimdLevel, a: &[f64], b: &[f64]) -> f64 {
+    assert_eq!(a.len(), b.len());
+    let level = usable(level);
+    pairwise(0, a.len(), |lo, n| {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            match level {
+                SimdLevel::Avx2 => return unsafe { leaf_f64_avx2::<true>(a, b, lo, n) },
+                SimdLevel::Sse2 => return unsafe { leaf_f64_sse2::<true>(a, b, lo, n) },
+                SimdLevel::Scalar => {}
+            }
+        }
+        let _ = level;
+        leaf_scalar(lo, n, |i| {
+            let d = a[i] - b[i];
+            d * d
+        })
+    })
+}
+
+/// `Σ a[i] · b[i]` — 길이가 같아야 한다.
+pub fn dot_f64(a: &[f64], b: &[f64]) -> f64 {
+    dot_f64_with(simd_level(), a, b)
+}
+
+pub fn dot_f64_with(level: SimdLevel, a: &[f64], b: &[f64]) -> f64 {
+    assert_eq!(a.len(), b.len());
+    let level = usable(level);
+    pairwise(0, a.len(), |lo, n| {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            match level {
+                SimdLevel::Avx2 => return unsafe { leaf_f64_avx2::<false>(a, b, lo, n) },
+                SimdLevel::Sse2 => return unsafe { leaf_f64_sse2::<false>(a, b, lo, n) },
+                SimdLevel::Scalar => {}
+            }
+        }
+        let _ = level;
+        leaf_scalar(lo, n, |i| a[i] * b[i])
+    })
+}
+
+#[inline(always)]
+fn term_f64<const DIFF: bool>(a: f64, b: f64) -> f64 {
+    if DIFF {
+        let d = a - b;
+        d * d
+    } else {
+        a * b
+    }
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn leaf_f64_avx2<const DIFF: bool>(a: &[f64], b: &[f64], lo: usize, n: usize) -> f64 {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    assert!(lo + n <= a.len() && lo + n <= b.len());
+    if n < 8 {
+        return leaf_scalar(lo, n, |i| term_f64::<DIFF>(a[i], b[i]));
+    }
+    let pa = a.as_ptr().add(lo);
+    let pb = b.as_ptr().add(lo);
+    let term4 = |off: usize| {
+        let x = _mm256_loadu_pd(pa.add(off));
+        let y = _mm256_loadu_pd(pb.add(off));
+        if DIFF {
+            let d = _mm256_sub_pd(x, y);
+            _mm256_mul_pd(d, d)
+        } else {
+            _mm256_mul_pd(x, y)
+        }
+    };
+    let mut a0 = term4(0);
+    let mut a1 = term4(4);
+    let end = n - n % 8;
+    let mut i = 8usize;
+    while i < end {
+        a0 = _mm256_add_pd(a0, term4(i));
+        a1 = _mm256_add_pd(a1, term4(i + 4));
+        i += 8;
+    }
+    let mut r = [0.0_f64; 8];
+    _mm256_storeu_pd(r.as_mut_ptr(), a0);
+    _mm256_storeu_pd(r.as_mut_ptr().add(4), a1);
+    let mut res = combine8(&r);
+    while i < n {
+        res += term_f64::<DIFF>(*pa.add(i), *pb.add(i));
+        i += 1;
+    }
+    res
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "sse2")]
+unsafe fn leaf_f64_sse2<const DIFF: bool>(a: &[f64], b: &[f64], lo: usize, n: usize) -> f64 {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    assert!(lo + n <= a.len() && lo + n <= b.len());
+    if n < 8 {
+        return leaf_scalar(lo, n, |i| term_f64::<DIFF>(a[i], b[i]));
+    }
+    let pa = a.as_ptr().add(lo);
+    let pb = b.as_ptr().add(lo);
+    let term2 = |off: usize| {
+        let x = _mm_loadu_pd(pa.add(off));
+        let y = _mm_loadu_pd(pb.add(off));
+        if DIFF {
+            let d = _mm_sub_pd(x, y);
+            _mm_mul_pd(d, d)
+        } else {
+            _mm_mul_pd(x, y)
+        }
+    };
+    let mut acc = [term2(0), term2(2), term2(4), term2(6)];
+    let end = n - n % 8;
+    let mut i = 8usize;
+    while i < end {
+        for (k, slot) in acc.iter_mut().enumerate() {
+            *slot = _mm_add_pd(*slot, term2(i + 2 * k));
+        }
+        i += 8;
+    }
+    let mut r = [0.0_f64; 8];
+    for (k, v) in acc.iter().enumerate() {
+        _mm_storeu_pd(r.as_mut_ptr().add(2 * k), *v);
+    }
+    let mut res = combine8(&r);
+    while i < n {
+        res += term_f64::<DIFF>(*pa.add(i), *pb.add(i));
+        i += 1;
+    }
+    res
+}
+
+// ============================================================================
 // 7. gaussian_blur_f32_2d: OpenCV `cv2.GaussianBlur(g, (0, 0), sigma)` (CV_32F, BORDER_REFLECT_101)
 // ============================================================================
 //
@@ -1543,6 +1696,58 @@ mod tests {
             let got = sum_sq_f32_to_f64_with(lv, &big);
             assert!(got.is_finite() && ((got - want) / want).abs() < 1e-12, "{lv:?}");
         }
+    }
+
+    fn lcg_f64(len: usize, seed: u32) -> Vec<f64> {
+        let mut x = seed;
+        (0..len)
+            .map(|_| {
+                x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+                ((x >> 8) as f64 / (1u32 << 24) as f64 * 2.0 - 1.0) * 0.731
+            })
+            .collect()
+    }
+
+    #[test]
+    fn sum_sq_diff_and_dot_f64_paths_bit_identical() {
+        for &len in &[0usize, 1, 3, 7, 8, 9, 15, 16, 17, 127, 128, 129, 600, 614, 640, 1920, 4097, 48_000 + 3] {
+            let a = lcg_f64(len, 0x0BAD_F00D);
+            let b = lcg_f64(len, 0x1234_5678);
+            let d: Vec<f64> = a.iter().zip(&b).map(|(&p, &q)| (p - q) * (p - q)).collect();
+            let m: Vec<f64> = a.iter().zip(&b).map(|(&p, &q)| p * q).collect();
+            let want_d = np_reference_sum(&d);
+            let want_m = np_reference_sum(&m);
+            for lv in levels() {
+                assert_eq!(sum_sq_diff_f64_with(lv, &a, &b).to_bits(), want_d.to_bits(), "diff {lv:?} len={len}");
+                assert_eq!(dot_f64_with(lv, &a, &b).to_bits(), want_m.to_bits(), "dot {lv:?} len={len}");
+            }
+            assert_eq!(sum_sq_diff_f64(&a, &b).to_bits(), want_d.to_bits());
+            assert_eq!(dot_f64(&a, &b).to_bits(), want_m.to_bits());
+            // 자기 내적 = 제곱합, 같은 슬라이스의 차는 0
+            let sq: Vec<f64> = a.iter().map(|&v| v * v).collect();
+            assert_eq!(dot_f64(&a, &a).to_bits(), np_reference_sum(&sq).to_bits());
+            assert_eq!(sum_sq_diff_f64(&a, &a), 0.0);
+        }
+        // 어긋난 시작(겹친 창) — 정렬되지 않은 자리에서 시작해도 같다
+        let x = lcg_f64(3000, 99);
+        for &lag in &[1usize, 26, 101, 176] {
+            let want = np_reference_sum(&x[..640 - lag].iter().zip(&x[lag..640]).map(|(&p, &q)| p * q).collect::<Vec<_>>());
+            for lv in levels() {
+                assert_eq!(dot_f64_with(lv, &x[..640 - lag], &x[lag..640]).to_bits(), want.to_bits(), "{lv:?} lag={lag}");
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn dot_f64_rejects_length_mismatch() {
+        let _ = dot_f64(&[1.0, 2.0], &[1.0]);
+    }
+
+    #[test]
+    #[should_panic]
+    fn sum_sq_diff_f64_rejects_length_mismatch() {
+        let _ = sum_sq_diff_f64(&[1.0], &[1.0, 2.0]);
     }
 
     #[test]

@@ -30,7 +30,7 @@ function mediaGateBin(env = process.env) {
     const base = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     return path.join(base, 'SYNK', 'media-gate-rs', 'synk-media-gate.exe');
   }
-  const xdg = env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  const xdg = env.XDG_DATA_HOME && path.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : path.join(os.homedir(), '.local', 'share');
   return path.join(xdg, 'synk', 'media-gate-rs', 'synk-media-gate');
 }
 

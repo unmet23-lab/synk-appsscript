@@ -244,6 +244,24 @@ function withEnv(vars, fn) {
   }
 }
 
+/** withEnv의 비동기 판(fn이 끝날 때까지 바꿔 둔다). */
+async function withEnvAsync(vars, fn) {
+  const prev = {};
+  for (const [k, v] of Object.entries(vars)) {
+    prev[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
 /** PATH만 바꾼 환경(Windows는 대소문자 구분 없이 하나만 둔다). */
 function envWithPath(p) {
   const env = {};
@@ -607,6 +625,13 @@ process.exit(0);
 `);
 // NODE_OPTIONS의 큰따옴표 안에서는 역슬래시가 이스케이프로 읽히므로 슬래시로 적는다.
 const stubEnv = (vars) => ({ SYNK_MEDIA_GATE_BIN: process.execPath, NODE_OPTIONS: `--require "${STUB.split(path.sep).join('/')}"`, ...vars });
+// 띄워지면 SYNK_STUB_MARKER 자리에 표지 파일을 쓰고 종료 99로 끝나는 실행기(한 번도 안 띄웠음을 증명할 때)
+const MARKER_STUB = path.join(dir, 'gate-marker.cjs');
+fs.writeFileSync(MARKER_STUB, `'use strict';
+require('node:fs').writeFileSync(process.env.SYNK_STUB_MARKER, 'ran');
+process.exit(99);
+`);
+const markerEnv = (mark) => ({ SYNK_MEDIA_GATE_BIN: process.execPath, NODE_OPTIONS: `--require "${MARKER_STUB.split(path.sep).join('/')}"`, SYNK_STUB_MARKER: mark });
 
 test('스텁 실행기가 정해 둔 JSON을 종료 0으로 찍는다(아래 회귀 시험의 전제)', () => {
   const r = spawnSync(process.execPath, ['detail-ratio', '--', 'x.mp4'], { encoding: 'utf8', windowsHide: true, env: { ...process.env, ...stubEnv({ SYNK_STUB_OUT: '{"ratios":{"10":0.2}}' }) } });
@@ -1108,4 +1133,832 @@ except RuntimeError as e:
     print(json.dumps({"error": str(e)}))`;
   assert.deepEqual(runPy(mock, [FINAL_SCRIPT, opusWebm, '240000']), { len: 60 }, '15.0초 · 60칸 통과');
   assert.deepEqual(runPy(mock, [FINAL_SCRIPT, opusWebm, '232000']), { error: '소리를 끝까지 읽지 못했다(길이 부족)' }, '14.5초 · 58칸 차단');
+});
+
+// ──────────────────────────────────────────────────────────────────────────
+// Wave 5: voice-check(목소리엉킴.py analyse · top_pitch) 패리티 · 경계 · 폴백
+// ──────────────────────────────────────────────────────────────────────────
+const 검사 = require('../tools/올리기전검사.js');
+const VOICE_SCRIPT = path.join(TOOLS, '목소리엉킴.py');
+
+// 합성 소리: 220Hz 기본음 + 배음(모음 꼴, 떨림 포함) · 700Hz 고음 · 잡음 섞인 엉킨 소리 · 무음
+const voicedWav = path.join(dir, 'voiced220.wav');
+ff(['-f', 'lavfi', '-i', 'aevalsrc=(0.5*sin(2*PI*220*t)+0.25*sin(2*PI*440*t)+0.12*sin(2*PI*660*t)+0.06*sin(2*PI*880*t))*(0.6+0.4*sin(2*PI*1.5*t)):s=48000:d=2', voicedWav]);
+const highWav = path.join(dir, 'high700.wav');
+ff(['-f', 'lavfi', '-i', 'aevalsrc=0.5*sin(2*PI*(700+40*sin(2*PI*2*t))*t)+0.15*sin(2*PI*1400*t):s=44100:d=1.5', highWav]);
+const tangleWav = path.join(dir, 'tangle.wav');
+ff(['-f', 'lavfi', '-i', 'aevalsrc=0.35*sin(2*PI*250*t)+0.2*sin(2*PI*500*t):s=24000:d=2',
+  '-f', 'lavfi', '-i', 'anoisesrc=color=white:amplitude=0.6:duration=2:sample_rate=24000:seed=7',
+  '-filter_complex', '[0][1]amix=inputs=2:normalize=0', tangleWav]);
+const silentWav = path.join(dir, 'silent.wav');
+ff(['-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-t', '1', silentWav]);
+const VOICE_FILES = [voicedWav, highWav, tangleWav, silentWav];
+
+/** 32비트 float mono WAV(NaN 표본을 일부러 넣는다). */
+function floatWav(file, samples, sr = 16000) {
+  const data = Buffer.alloc(samples.length * 4);
+  samples.forEach((v, i) => data.writeFloatLE(v, i * 4));
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8);
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(3, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(sr, 24); h.writeUInt32LE(sr * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(32, 34);
+  h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  fs.writeFileSync(file, Buffer.concat([h, data]));
+  return file;
+}
+const nanWav = floatWav(path.join(dir, 'nan.wav'), Array.from({ length: 16000 }, (_, i) => (i === 8000 ? NaN : 0.3 * Math.sin(2 * Math.PI * 220 * i / 16000))));
+
+const voiceRust = (args, env = {}) => spawnSync(BIN, ['voice-check', ...args], { encoding: 'utf8', windowsHide: true, env: { ...process.env, ...env } });
+const voiceCli = (args, env = {}) => spawnSync(PY, ['-X', 'utf8', VOICE_SCRIPT, ...args], { encoding: 'utf8', windowsHide: true, timeout: 300000, env: { ...process.env, ...env } });
+
+// 파이썬 함수(analyse · top_pitch)를 직접 불러 voice-check JSON과 같은 꼴로 만든다.
+const PY_VOICE = `import importlib.util, json, sys
+import numpy as np
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+out = []
+for f in sys.argv[2:]:
+    a = m.analyse(m.load(f))
+    if not a:
+        out.append({"파일": f, "모음없음": True}); continue
+    v = np.array([x[1] for x in a])
+    out.append({"파일": f, "프레임": len(v), "엉킨비율": float(100 * (v > 0.35).mean()), "최악3": float(np.sort(v)[-3:].mean()),
+                "중앙": float(np.median(v)), "중앙기본음": float(np.median([x[2] for x in a])), "최고음높이": m.top_pitch(f)})
+print(json.dumps(out, ensure_ascii=False))`;
+
+test('voice-check: --simd-info에 7개 서브커맨드가 실리고 voice-check가 들어 있다', NEED_BIN, () => {
+  const info = JSON.parse(spawnSync(BIN, ['--simd-info'], { encoding: 'utf8', windowsHide: true }).stdout.trim());
+  assert.deepEqual(info.subcommands, ['motion-color', 'media-fp', 'bg-noise', 'freeze-check', 'detail-ratio', 'audio-rms', 'voice-check']);
+});
+
+test('voice-check: 유성 · 고음 · 엉킴 · 무음 WAV에서 프레임 · 엉킨비율 · 최악3 · 중앙 · 중앙기본음 · 최고음높이가 파이썬과 같다', NEED_BIN_NP, () => {
+  const r = voiceRust(['--', ...VOICE_FILES]);
+  assert.equal(r.status, 0, r.stderr);
+  const rust = JSON.parse(r.stdout);
+  const py = runPy(PY_VOICE, [VOICE_SCRIPT, ...VOICE_FILES]);
+  assert.equal(rust.length, 4);
+  rust.forEach((m, i) => {
+    assert.equal(m.파일, VOICE_FILES[i], '입력 원문 · 순서 그대로');
+    if (py[i].모음없음) { assert.deepEqual(m, py[i]); return; }
+    assert.equal(m.프레임, py[i].프레임, `${i} 프레임`);
+    for (const k of ['엉킨비율', '최악3', '중앙', '중앙기본음']) assert.ok(Math.abs(m[k] - py[i][k]) <= 1e-9 * Math.max(1, Math.abs(py[i][k])), `${i} ${k}: ${m[k]} vs ${py[i][k]}`);
+    assert.equal(m.최고음높이 === null, py[i].최고음높이 === null, `${i} 최고음높이 있음/없음`);
+    if (m.최고음높이 !== null) assert.ok(Math.abs(m.최고음높이 - py[i].최고음높이) <= 1e-6, `${i} 최고음높이 ${m.최고음높이} vs ${py[i].최고음높이}`);
+  });
+  // 성질: 깨끗한 220Hz 모음은 엉킴 0 · 기본음 16000/73, 고음은 600Hz를 넘고, 잡음 섞인 소리가 더 엉키고, 무음은 모음 없음
+  assert.equal(rust[0].엉킨비율, 0);
+  assert.ok(Math.abs(rust[0].중앙기본음 - 16000 / 73) < 1e-9, String(rust[0].중앙기본음));
+  assert.ok(rust[1].최고음높이 > 600, String(rust[1].최고음높이));
+  assert.ok(rust[2].중앙 > rust[0].중앙, `${rust[2].중앙} > ${rust[0].중앙}`);
+  assert.deepEqual(rust[3], { 파일: silentWav, 모음없음: true });
+});
+
+test('voice-check: --no-pitch는 최고음높이만 null이고 나머지 · 문턱 --limit/--문턱 · 4개 넘는 파일 순서가 같다', NEED_BIN, () => {
+  const full = JSON.parse(voiceRust(['--', ...VOICE_FILES]).stdout);
+  const fast = JSON.parse(voiceRust(['--no-pitch', '--', ...VOICE_FILES]).stdout);
+  assert.deepEqual(fast, full.map((m) => (m.모음없음 ? m : { ...m, 최고음높이: null })));
+  const a = JSON.parse(voiceRust(['--문턱', '0.05', '--no-pitch', '--', tangleWav]).stdout)[0];
+  const b = JSON.parse(voiceRust(['--limit', '0.05', '--no-pitch', tangleWav]).stdout)[0];
+  assert.deepEqual(a, b);
+  assert.ok(a.엉킨비율 >= fast[2].엉킨비율);
+  const rel = path.relative(process.cwd(), voicedWav);
+  const many = [voicedWav, rel, silentWav, tangleWav, voicedWav, highWav];
+  const out = JSON.parse(voiceRust(['--no-pitch', '--', ...many]).stdout);
+  assert.deepEqual(out.map((m) => m.파일), many, '6개(4스레드 초과)도 입력 순서 · 원문 그대로');
+  assert.deepEqual({ ...out[1], 파일: voicedWav }, out[0], '상대 경로도 같은 값');
+});
+
+test('voice-check: 빈 목록 · 나쁜 문턱 · 없는 파일 · 손상 파일 · NaN 표본은 종료 2(호출부 폴백)', NEED_BIN, () => {
+  const bad = path.join(dir, 'broken.wav');
+  fs.writeFileSync(bad, crypto.randomBytes(4096));
+  for (const args of [[], ['--no-pitch'], ['--문턱', '1.5', voicedWav], ['--limit', 'nan', voicedWav], ['--문턱'], ['--모름', voicedWav],
+    ['--', path.join(dir, '없는.wav')], ['--', dir], ['--', bad], ['--', voicedWav, nanWav]]) {
+    const r = voiceRust(args);
+    assert.equal(r.status, 2, `${args.join(' ')} → ${r.status} ${r.stdout}`);
+    assert.equal(r.stdout, '', '실패 때는 표준출력이 비어 있다');
+    assert.match(r.stderr, /^확인 불가: /);
+  }
+  assert.match(voiceRust(['--', nanWav]).stderr, /비유한 오디오 표본/);
+  assert.match(voiceRust(['--', path.join(dir, '없는.wav')]).stderr, /파일이 없다/);
+});
+
+test('목소리엉킴.py: NaN 표본 · ffmpeg 실패는 파이썬 경로에서도 RuntimeError로 막는다', NEED_NP, () => {
+  const code = `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+out = []
+for f in sys.argv[2:]:
+    for fn in (m.load, m.top_pitch):
+        try:
+            fn(f); out.append("ok")
+        except RuntimeError as e:
+            out.append(str(e)[:12])
+print(json.dumps(out, ensure_ascii=False))`;
+  const out = runPy(code, [VOICE_SCRIPT, nanWav, path.join(dir, '없는.wav'), voicedWav]);
+  assert.match(out[0], /^비유한/); assert.match(out[1], /^비유한/);
+  assert.match(out[2], /^ffmpeg 실패/); assert.match(out[3], /^ffmpeg 실패/);
+  assert.deepEqual(out.slice(4), ['ok', 'ok']);
+});
+
+test('목소리엉킴.py CLI: Rust 우선 출력이 SYNK_VOICE_ENGINE=python · --python 출력과 글자 단위로 같다', NEED_BIN_NP, () => {
+  for (const extra of [[], ['--문턱', '0.1']]) {
+    const py = voiceCli([...extra, ...VOICE_FILES], { SYNK_VOICE_ENGINE: 'python' });
+    const flag = voiceCli(['--python', ...extra, ...VOICE_FILES], { SYNK_MEDIA_GATE_BIN: BIN });
+    const rs = voiceCli([...extra, ...VOICE_FILES], { SYNK_MEDIA_GATE_BIN: BIN });
+    assert.equal(py.status, 0, py.stderr);
+    assert.equal(rs.status, 0, rs.stderr);
+    assert.ok(!rs.stderr.includes('[media-gate]'), rs.stderr);
+    assert.equal(rs.stdout, py.stdout);
+    assert.equal(flag.stdout, py.stdout);
+    assert.equal(py.stdout.split(/\r?\n/).filter(Boolean).length, 4);
+    assert.match(py.stdout, /\t모음 없음/);
+    // GA10: --python · SYNK_VOICE_ENGINE=python이면 실행기를 한 번도 띄우지 않는다(띄우면 표지 파일을 쓰고 종료 99)
+    for (const [args, vars] of [[['--python', ...extra, ...VOICE_FILES], {}], [[...extra, ...VOICE_FILES], { SYNK_VOICE_ENGINE: 'python' }]]) {
+      const mark = path.join(dir, `marker-${crypto.randomUUID()}`);
+      const r = voiceCli(args, { ...markerEnv(mark), ...vars });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, py.stdout);
+      assert.ok(!r.stderr.includes('[media-gate]'), r.stderr);
+      assert.equal(fs.existsSync(mark), false, `실행기를 띄웠다: ${args.join(' ')}`);
+    }
+  }
+});
+
+test('목소리엉킴.py CLI: 실행기 실패 · 형식 오류 · 중복 키 · 미설치면 파이썬으로 폴백하고 출력은 같다', NEED_NP, () => {
+  const files = [voicedWav, silentWav];
+  const want = voiceCli(files, { SYNK_VOICE_ENGINE: 'python' });
+  assert.equal(want.status, 0, want.stderr);
+  const good = { 파일: voicedWav, 프레임: 10, 엉킨비율: 0, 최악3: 0.1, 중앙: 0.1, 중앙기본음: 220, 최고음높이: null };
+  const cases = [
+    ['not json', 'JSONDecodeError'],
+    ['{}', '파일 수 다름'],
+    ['[]', '파일 수 다름'],
+    [JSON.stringify([good]), '파일 수 다름'],
+    [JSON.stringify([{ ...good, 엉킨비율: 100.5 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 프레임: 0 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 프레임: 3.5 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 모음없음: true }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([good, { 파일: silentWav, 모음없음: true, 프레임: 1 }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 파일: 'other.wav' }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 최고음높이: -3 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 중앙기본음: 0 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([good, { 파일: silentWav, 모음없음: true }]).replace('"프레임":10', '"프레임":10,"프레임":11'), '중복 키'],
+    // GA3: 행 수치끼리 summarise() 산식으로 나올 수 없는 조합
+    [JSON.stringify([{ ...good, 프레임: 1, 엉킨비율: 12.25, 중앙: 0.8, 최악3: 0.8 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 프레임: 1, 엉킨비율: 0, 중앙: 0.8, 최악3: 0.8 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 프레임: 7, 엉킨비율: 12.25, 중앙: 0.2, 최악3: 0.5 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    [JSON.stringify([{ ...good, 프레임: 5, 엉킨비율: 20, 중앙: 0.5, 최악3: 0.2 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    // Fable 지적: 1/8 = 12.5%에서 1e-11 어긋난 엉킨비율은 PCT_EPS(3e-14) 밖이라 거절
+    [JSON.stringify([{ ...good, 프레임: 8, 엉킨비율: 12.50000000001, 중앙: 0.1, 최악3: 0.2 }, { 파일: silentWav, 모음없음: true }]), '행 형식 오류'],
+    // GA8: float으로 못 바꾸는 거대 정수도 크래시 없이 형식 오류
+    [JSON.stringify([good, { 파일: silentWav, 모음없음: true }]).replace('"엉킨비율":0', `"엉킨비율":1${'0'.repeat(400)}`), '행 형식 오류'],
+    // 거대 정수 프레임도 산식(pct * n)에서 OverflowError 없이 형식 오류로 폴백
+    [JSON.stringify([good, { 파일: silentWav, 모음없음: true }]).replace(/"프레임":\d+/, `"프레임":1${'0'.repeat(400)}`), '행 형식 오류'],
+  ];
+  for (const [out, why] of cases) {
+    const r = voiceCli(files, stubEnv({ SYNK_STUB_OUT: out }));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, want.stdout, `${why}: 파이썬과 같은 출력`);
+    assert.match(r.stderr, /\[media-gate\] 목소리엉킴 폴백: /, why);
+    assert.ok(r.stderr.includes(why), `${why} ← ${r.stderr}`);
+    assert.equal(r.stderr.trim().split(/\r?\n/).length, 1, '폴백 사유는 한 줄');
+  }
+  // 바른 스텁 행은 그대로 쓴다(Rust 경로가 실제로 켜져 있음)
+  const ok = voiceCli(files, stubEnv({ SYNK_STUB_OUT: JSON.stringify([good, { 파일: silentWav, 모음없음: true }]) }));
+  assert.equal(ok.stderr, '');
+  assert.match(ok.stdout, /프레임 10 · 최고 음높이 - · 중앙 기본음 220Hz/);
+  // 미설치는 말없이 파이썬
+  const miss = voiceCli(files, { SYNK_MEDIA_GATE_BIN: MISSING_BIN });
+  assert.equal(miss.stdout, want.stdout);
+  assert.equal(miss.stderr, '');
+});
+
+test('목소리엉킴.py CLI: Rust가 거절하는 문턱(1.5)이면 폴백 한 줄 뒤 파이썬과 같은 출력', NEED_BIN_NP, () => {
+  const want = voiceCli(['--문턱', '1.5', voicedWav], { SYNK_VOICE_ENGINE: 'python' });
+  const r = voiceCli(['--문턱', '1.5', voicedWav], { SYNK_MEDIA_GATE_BIN: BIN });
+  assert.equal(r.stdout, want.stdout);
+  assert.match(r.stderr, /^\[media-gate\] 목소리엉킴 폴백: 종료 2/);
+});
+
+test('올리기전검사 measureTangle: --no-pitch Rust 경로와 SYNK_VOICE_ENGINE=python 경로의 measured가 완전히 같다', NEED_BIN_NP, () => {
+  const env = { ...process.env, SYNK_MEDIA_GATE_BIN: BIN };
+  const rust = 검사.measureTangleRust(VOICE_FILES, env);
+  assert.ok(rust && rust.measured, 'Rust 경로가 쓰였다');
+  const viaRust = 검사.measureTangle(VOICE_FILES, env);
+  const viaPy = 검사.measureTangle(VOICE_FILES, { ...env, SYNK_VOICE_ENGINE: 'python' });
+  assert.deepEqual(viaRust, rust);
+  assert.deepEqual(viaRust, viaPy);
+  assert.equal(Object.keys(viaRust.measured).length, 3, '무음 줄은 measured에서 빠진다');
+  assert.deepEqual(viaRust.measured[path.resolve(voicedWav)], { pct: 0, frames: viaRust.measured[path.resolve(voicedWav)].frames, f0: 219 });
+  assert.equal(검사.measureTangleRust(VOICE_FILES, { ...env, SYNK_VOICE_ENGINE: 'python' }), null);
+});
+
+test('올리기전검사 measureTangle: 비정상 JSON · 미설치면 파이썬(--python)으로 안전 폴백하고 바른 스텁은 parseTangle과 같은 반올림', NEED_NP, () => {
+  const files = [voicedWav, silentWav];
+  const want = 검사.measureTangle(files, { ...process.env, SYNK_VOICE_ENGINE: 'python' });
+  assert.ok(want.measured && Object.keys(want.measured).length === 1, JSON.stringify(want));
+  // 49 / 400 = 12.25% 정확히 — 엉킨비율 · 중앙 · 최악3이 서로 맞물리는 값
+  const good = { 파일: voicedWav, 프레임: 400, 엉킨비율: 12.25, 최악3: 0.5, 중앙: 0.2, 중앙기본음: 126.5, 최고음높이: null };
+  const none = { 파일: silentWav, 모음없음: true };
+  const bads = [
+    'not json', 'null', '{}', '[]', JSON.stringify([good]), JSON.stringify([good, none, none]),
+    JSON.stringify([{ ...good, 엉킨비율: 100.1 }, none]), JSON.stringify([{ ...good, 엉킨비율: -1 }, none]),
+    JSON.stringify([{ ...good, 엉킨비율: '12' }, none]), JSON.stringify([{ ...good, 엉킨비율: null }, none]),
+    JSON.stringify([{ ...good, 프레임: 0 }, none]), JSON.stringify([{ ...good, 프레임: 1.5 }, none]),
+    JSON.stringify([{ ...good, 모음없음: true }, none]), JSON.stringify([good, { ...none, 프레임: 3 }]), JSON.stringify([good, { ...none, 모음없음: false }]),
+    JSON.stringify([{ ...good, 파일: path.resolve(voicedWav) + 'x' }, none]), JSON.stringify([none, good]),
+    JSON.stringify([{ ...good, 중앙기본음: 0 }, none]), JSON.stringify([{ ...good, 중앙: 1.2 }, none]), JSON.stringify([{ ...good, 최고음높이: 0 }, none]),
+    JSON.stringify([{ ...good, 덤: 1 }, none]), JSON.stringify([(({ 최악3, ...rest }) => rest)(good), none]),
+    JSON.stringify([good, none]).replace('"프레임":400', '"프레임":400,"프레임":9'),
+    // GA3: 행 수치끼리 모순
+    JSON.stringify([{ ...good, 프레임: 1, 엉킨비율: 12.25, 중앙: 0.8, 최악3: 0.8 }, none]),
+    JSON.stringify([{ ...good, 프레임: 1, 엉킨비율: 0, 중앙: 0.8, 최악3: 0.8 }, none]),
+    JSON.stringify([{ ...good, 프레임: 7 }, none]),
+    JSON.stringify([{ ...good, 프레임: 5, 엉킨비율: 20, 중앙: 0.5, 최악3: 0.2 }, none]),
+    // Fable 지적: 1/8 = 12.5%에서 1e-11 어긋난 엉킨비율은 PCT_EPS(3e-14) 밖이라 거절
+    JSON.stringify([{ ...good, 프레임: 8, 엉킨비율: 12.50000000001, 중앙: 0.1, 최악3: 0.2 }, none]),
+  ];
+  for (const out of bads) {
+    const env = { ...process.env, ...stubEnv({ SYNK_STUB_OUT: out }) };
+    assert.equal(검사.measureTangleRust(files, env), null, out);
+    assert.deepEqual(검사.measureTangle(files, env), want, out);
+  }
+  const env = { ...process.env, ...stubEnv({ SYNK_STUB_OUT: JSON.stringify([good, none]) }) };
+  // 파이썬 f'{12.25:5.1f}' = 12.2 · f'{126.5:.0f}' = 126(딱 반은 짝수 쪽) — toFixed · Math.round라면 12.3 · 127
+  assert.deepEqual(검사.measureTangle(files, env), { measured: { [path.resolve(voicedWav)]: { pct: 12.2, frames: 400, f0: 126 } } });
+  assert.deepEqual(검사.parseTangle(`${voicedWav}\t엉킨 프레임  12.2% · 최악 3프레임 0.50 · 중앙 0.20 · 프레임 400 · 최고 음높이 - · 중앙 기본음 126Hz`), 검사.measureTangle(files, env).measured);
+  assert.deepEqual(검사.measureTangle(files, { ...process.env, SYNK_MEDIA_GATE_BIN: MISSING_BIN }), want, '미설치');
+  assert.equal(검사.measureTangleRust(files, { ...process.env, SYNK_MEDIA_GATE_BIN: MISSING_BIN }), null);
+  // 폴백 사유는 stderr 한 줄(실행기가 있을 때만)
+  // 검사 프로세스 자신은 스텁 없이 띄우고, 스텁 옵션은 measureTangleRust에 넘기는 env에만 싣는다.
+  const probe = `const m = require(${JSON.stringify(path.join(TOOLS, '올리기전검사.js'))}); m.measureTangleRust(${JSON.stringify(files)}, { ...process.env, NODE_OPTIONS: process.env.STUB_NODE_OPTIONS });`;
+  const stub = stubEnv({ SYNK_STUB_OUT: '[]' });
+  const r = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', windowsHide: true, env: { ...process.env, ...stub, NODE_OPTIONS: '', STUB_NODE_OPTIONS: stub.NODE_OPTIONS } });
+  assert.match(r.stderr, /\[media-gate\] 올리기전검사 목소리엉킴 폴백: /);
+  const silent = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_MEDIA_GATE_BIN: MISSING_BIN } });
+  assert.equal(silent.stderr, '', '미설치는 말없이');
+});
+
+// ── Wave 5 핵심 교차 검수 r1(GA1~GA10 · A1~A2) 회귀 ──
+// 0표본 WAV(44바이트)와 헤더는 1초인데 4096바이트에서 끊긴 WAV
+const emptyWav = floatWav(path.join(dir, 'empty0.wav'), []);
+const cutWav = path.join(dir, 'cut4096.wav');
+fs.writeFileSync(cutWav, fs.readFileSync(floatWav(path.join(dir, 'cut_src.wav'), Array.from({ length: 16000 }, (_, i) => 0.3 * Math.sin(2 * Math.PI * 220 * i / 16000)))).subarray(0, 4096));
+// voiceFindings가 읽는 16비트 판: 엉킨 소리(18% · 250Hz)와 4096바이트에서 끊긴 유성 소리
+const tangle16 = path.join(dir, 'tangle16.wav');
+ff(['-i', tangleWav, '-c:a', 'pcm_s16le', tangle16]);
+const voiced16 = path.join(dir, 'voiced16.wav');
+ff(['-i', voicedWav, '-c:a', 'pcm_s16le', voiced16]);
+const cut16 = path.join(dir, 'cut16_4096.wav');
+fs.writeFileSync(cut16, fs.readFileSync(voiced16).subarray(0, 4096));
+
+const PY_LOAD_ERR = `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+out = []
+for f in sys.argv[2:]:
+    try:
+        a = m.analyse(m.load(f)); out.append("모음없음" if not a else "유성")
+    except RuntimeError as e:
+        out.append("오류:" + str(e))
+print(json.dumps(out, ensure_ascii=False))`;
+
+test('GA1: 0표본 WAV · 4096바이트 경계에서 잘린 WAV는 Rust(종료 2) · 파이썬(RuntimeError) 모두 거절하고, 진짜 무음은 모음 없음', NEED_BIN_NP, () => {
+  assert.equal(fs.statSync(emptyWav).size, 44);
+  assert.equal(fs.statSync(cutWav).size, 4096);
+  for (const [f, why] of [[emptyWav, /빈 오디오/], [cutWav, /잘린 오디오/], [cut16, /잘린 오디오/]]) {
+    const r = voiceRust(['--no-pitch', '--', f]);
+    assert.equal(r.status, 2, `${f}: ${r.stdout}`);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, why);
+  }
+  const ok = JSON.parse(voiceRust(['--no-pitch', '--', silentWav]).stdout);
+  assert.deepEqual(ok, [{ 파일: silentWav, 모음없음: true }]);
+  const py = runPy(PY_LOAD_ERR, [VOICE_SCRIPT, emptyWav, cutWav, cut16, silentWav, voicedWav]);
+  assert.match(py[0], /^오류:.*빈 오디오/);
+  assert.match(py[1], /^오류:.*잘린 오디오/);
+  assert.match(py[2], /^오류:.*잘린 오디오/);
+  assert.deepEqual(py.slice(3), ['모음없음', '유성']);
+  // CLI 텍스트도 무음은 그대로 「모음 없음」
+  const cli = voiceCli(['--python', silentWav]);
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.match(cli.stdout, /\t모음 없음/);
+});
+
+test('GA1: 0표본 · 빈 data 청크는 FFmpeg를 거치는 경로(비WAV 확장자 없이)에서도 빈 오디오로 막는다', NEED_NP, () => {
+  // 헤더 검사를 건너뛰는 비RIFF 입력: FFmpeg가 표본 0개로 0 종료해도 _decode()가 막는다
+  const code = `import importlib.util, json, subprocess, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.check_wav_header = lambda p: None
+class R: returncode = 0; stdout = b''; stderr = b''
+m.subprocess.run = lambda *a, **k: R()
+try:
+    m.load(sys.argv[2]); print(json.dumps("ok"))
+except RuntimeError as e:
+    print(json.dumps(str(e), ensure_ascii=False))`;
+  assert.match(runPy(code, [VOICE_SCRIPT, voicedWav]), /빈 오디오/);
+});
+
+test('GA2 · A2: 한 줄이 잘려 묶음 측정이 실패해도 measureTangle은 잰 줄을 살리고, voiceFindings는 voice-tangle(고칠 것)과 voice-tangle-unknown(확인할 것)을 함께 낸다', NEED_BIN_NP, async () => {
+  const env = { ...process.env, SYNK_MEDIA_GATE_BIN: BIN };
+  delete env.SYNK_VOICE_ENGINE;
+  for (const e of [env, { ...env, SYNK_VOICE_ENGINE: 'python' }, { ...env, SYNK_MEDIA_GATE_BIN: MISSING_BIN }]) {
+    const r = 검사.measureTangle([tangle16, cut16], e);
+    assert.ok(r.measured && r.measured[path.resolve(tangle16)], JSON.stringify(r));
+    assert.equal(r.measured[path.resolve(cut16)], undefined);
+    assert.ok(r.measured[path.resolve(tangle16)].pct > 15, JSON.stringify(r));
+    assert.match(r.error, /cut16_4096\.wav: /);
+    assert.ok(r.error.length <= 160);
+  }
+  // 모두 실패하면 error만
+  const all = 검사.measureTangle([cut16, emptyWav], env);
+  assert.equal(all.measured, undefined);
+  assert.match(all.error, /cut16_4096\.wav: .* · empty0\.wav: /);
+  // 한 파일만이면 줄마다 다시 재지 않고 error
+  assert.deepEqual(Object.keys(검사.measureTangle([cut16], env)), ['error']);
+
+  const bundleDir = fs.mkdtempSync(path.join(dir, 'bundle-'));
+  const files = [{ id: '엉킴', wav: tangle16, declared: '하나' }, { id: '잘림', wav: cut16, declared: '하나' }];
+  const { findings } = await withEnvAsync({ SYNK_MEDIA_GATE_BIN: BIN, SYNK_VOICE_ENGINE: undefined }, () => 검사.voiceFindings({ dir: bundleDir, name: 'LAB_시험_20261210', prep: {} }, [], { files }));
+  const codes = findings.map((f) => `${f.code}:${f.level}`);
+  const tangled = findings.find((f) => f.code === 'voice-tangle');
+  const unknown = findings.find((f) => f.code === 'voice-tangle-unknown');
+  assert.ok(tangled, codes.join(', '));
+  assert.ok(unknown, codes.join(', '));
+  assert.equal(tangled.level, '고칠 것');
+  assert.equal(unknown.level, '확인할 것');
+  assert.match(tangled.message, /하나 줄 1개/);
+  assert.match(unknown.message, /cut16_4096\.wav/);
+});
+
+test('A2: 빈 목록은 실행기 · 파이썬을 띄우지 않고 경고 없이 { measured: {} }', () => {
+  const mark = path.join(dir, `marker-${crypto.randomUUID()}`);
+  const env = { ...process.env, ...markerEnv(mark), SYNK_PYTHON: path.join(dir, '없는-python.exe') };
+  assert.deepEqual(검사.measureTangle([], env), { measured: {} });
+  assert.deepEqual(검사.measureTangleRust([], env), { measured: {} });
+  assert.deepEqual(검사.measureTanglePython([], env), { measured: {} });
+  assert.equal(검사.measureTangleRust([], { ...env, SYNK_VOICE_ENGINE: 'python' }), null);
+  assert.equal(fs.existsSync(mark), false);
+  const probe = `const m = require(${JSON.stringify(path.join(TOOLS, '올리기전검사.js'))}); process.stdout.write(JSON.stringify([m.measureTangle([]), m.measureTangleRust([])]));`;
+  const r = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_MEDIA_GATE_BIN: BIN } });
+  assert.equal(r.stdout, '[{"measured":{}},{"measured":{}}]');
+  assert.equal(r.stderr, '', '경고 없음');
+});
+
+test('GA10: SYNK_VOICE_ENGINE=python이면 measureTangle이 실행기를 한 번도 띄우지 않고 파이썬 결과와 같다, 꺼 두지 않으면 띄운다', NEED_NP, () => {
+  const files = [voicedWav, silentWav];
+  const want = 검사.measureTangle(files, { ...process.env, SYNK_VOICE_ENGINE: 'python', SYNK_MEDIA_GATE_BIN: MISSING_BIN });
+  const mark = path.join(dir, `marker-${crypto.randomUUID()}`);
+  const env = { ...process.env, ...markerEnv(mark), SYNK_VOICE_ENGINE: 'python' };
+  assert.deepEqual(검사.measureTangle(files, env), want);
+  assert.equal(검사.measureTangleRust(files, env), null);
+  assert.equal(fs.existsSync(mark), false, '실행기를 띄우지 않았다');
+  // 대조: 엔진을 정하지 않으면 같은 스텁을 띄운다(표지가 생기고 종료 99 → 파이썬 폴백)
+  const on = { ...env };
+  delete on.SYNK_VOICE_ENGINE;
+  const probe = `const m = require(${JSON.stringify(path.join(TOOLS, '올리기전검사.js'))}); process.stdout.write(JSON.stringify(m.measureTangle(${JSON.stringify(files)}, { ...process.env, NODE_OPTIONS: process.env.STUB_NODE_OPTIONS })));`;
+  const r = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', windowsHide: true, env: { ...on, NODE_OPTIONS: '', STUB_NODE_OPTIONS: on.NODE_OPTIONS } });
+  assert.deepEqual(JSON.parse(r.stdout), want);
+  assert.match(r.stderr, /\[media-gate\] 올리기전검사 목소리엉킴 폴백: 종료 99/);
+  assert.equal(fs.existsSync(mark), true, '대조: 엔진을 안 정하면 실행기를 띄운다');
+});
+
+test('GA4: parseTangle은 마지막 탭에서 갈라 탭이 든 경로를 지키고, --python --no-pitch --json은 voice-check --no-pitch와 같은 JSON', NEED_BIN_NP, () => {
+  const line = 'C:/e/vo/대사\t1.wav\t엉킨 프레임  30.0% · 최악 3프레임 0.50 · 중앙 0.20 · 프레임 20 · 최고 음높이 - · 중앙 기본음 220Hz';
+  assert.deepEqual(검사.parseTangle(line), { [path.resolve('C:/e/vo/대사\t1.wav')]: { pct: 30, frames: 20, f0: 220 } });
+  assert.deepEqual(검사.parseTangle('\t엉킨 프레임  30.0% · 프레임 20 · 중앙 기본음 220Hz\n탭 없음'), {});
+  const rs = voiceRust(['--no-pitch', '--', ...VOICE_FILES]);
+  const py = voiceCli(['--python', '--no-pitch', '--json', '--', ...VOICE_FILES]);
+  assert.equal(py.status, 0, py.stderr);
+  assert.equal(py.stdout.trim().split(/\r?\n/).length, 1, 'JSON 한 줄');
+  closeDeep(JSON.parse(py.stdout), JSON.parse(rs.stdout), 1e-9);
+  // Rust 경로의 --json도 voice-check 원문과 같은 값
+  const viaRust = voiceCli(['--no-pitch', '--json', '--', ...VOICE_FILES], { SYNK_MEDIA_GATE_BIN: BIN });
+  assert.deepEqual(JSON.parse(viaRust.stdout), JSON.parse(rs.stdout));
+  // --no-pitch 텍스트는 최고 음높이가 「-」
+  const txt = voiceCli(['--python', '--no-pitch', voicedWav, highWav]);
+  assert.match(txt.stdout, /최고 음높이 - · 중앙 기본음/);
+  assert.doesNotMatch(txt.stdout, /최고 음높이 \d/);
+  // -- 뒤의 「--no-pitch」는 파일 이름
+  const sep = voiceCli(['--python', '--json', '--', '--no-pitch']);
+  assert.notEqual(sep.status, 0);
+  assert.match(sep.stderr, /ffmpeg 실패/);
+  // measureTanglePython은 Rust measured와 같다
+  assert.deepEqual(검사.measureTanglePython(VOICE_FILES), 검사.measureTangleRust(VOICE_FILES, { ...process.env, SYNK_MEDIA_GATE_BIN: BIN }));
+  // POSIX에서는 탭 · 줄바꿈이 든 파일 이름도 두 경로가 같은 자리로 읽는다(Windows는 그런 이름을 못 만든다)
+  if (process.platform !== 'win32') {
+    const odd = path.join(dir, '대사\t줄\n바꿈.wav');
+    fs.copyFileSync(voicedWav, odd);
+    const a = 검사.measureTanglePython([odd]);
+    const b = 검사.measureTangleRust([odd], { ...process.env, SYNK_MEDIA_GATE_BIN: BIN });
+    assert.deepEqual(a, b);
+    assert.ok(a.measured[path.resolve(odd)]);
+  }
+});
+
+test('GA7: 상대 경로 XDG_DATA_HOME은 무시하고 ~/.local/share로(바탕소리관문 · 목소리엉킴.py)', NEED_NP, () => {
+  const 원래 = Object.getOwnPropertyDescriptor(process, 'platform');
+  const 홈 = os.homedir();
+  try {
+    Object.defineProperty(process, 'platform', { ...원래, value: 'linux' });
+    assert.equal(바탕.mediaGateBin({ XDG_DATA_HOME: 'data' }), path.join(홈, '.local', 'share', 'synk', 'media-gate-rs', 'synk-media-gate'));
+    assert.equal(바탕.mediaGateBin({}), path.join(홈, '.local', 'share', 'synk', 'media-gate-rs', 'synk-media-gate'));
+    const abs = path.join(dir, 'xdg');
+    assert.equal(바탕.mediaGateBin({ XDG_DATA_HOME: abs }), path.join(abs, 'synk', 'media-gate-rs', 'synk-media-gate'));
+  } finally {
+    Object.defineProperty(process, 'platform', 원래);
+  }
+  const code = `import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.os.name = 'posix'
+os.environ.pop('SYNK_MEDIA_GATE_BIN', None)
+out = []
+for v in ('data', sys.argv[2]):
+    os.environ['XDG_DATA_HOME'] = v
+    out.append(m.media_gate_bin())
+print(json.dumps(out, ensure_ascii=False))`;
+  const abs = path.join(dir, 'xdg');
+  const [rel, ok] = runPy(code, [VOICE_SCRIPT, abs]);
+  assert.equal(path.normalize(rel), path.join(홈, '.local', 'share', 'synk', 'media-gate-rs', 'synk-media-gate'));
+  assert.equal(path.normalize(ok), path.join(abs, 'synk', 'media-gate-rs', 'synk-media-gate'));
+});
+
+test('GA9: _decode()는 FFmpeg에 시간 한도(기본 120초 · SYNK_MEDIA_GATE_TIMEOUT_SEC)를 주고 시간 초과는 RuntimeError', NEED_NP, () => {
+  const code = `import importlib.util, json, os, subprocess, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+seen = []
+def fake(cmd, **k):
+    seen.append([k.get('timeout'), '-err_detect' in cmd and '-xerror' in cmd and cmd.index('-xerror') < cmd.index('-i')])
+    raise subprocess.TimeoutExpired(cmd, k.get('timeout'))
+m.subprocess.run = fake
+out = []
+for v in (None, '7.5', 'abc', '-1', 'inf'):
+    if v is None:
+        os.environ.pop('SYNK_MEDIA_GATE_TIMEOUT_SEC', None)
+    else:
+        os.environ['SYNK_MEDIA_GATE_TIMEOUT_SEC'] = v
+    try:
+        m.load(sys.argv[2]); out.append('ok')
+    except RuntimeError as e:
+        out.append(str(e))
+print(json.dumps([out, seen], ensure_ascii=False))`;
+  const [out, seen] = runPy(code, [VOICE_SCRIPT, voicedWav]);
+  assert.deepEqual(out, ['ffmpeg 시간 초과(120초)', 'ffmpeg 시간 초과(7.5초)', 'ffmpeg 시간 초과(120초)', 'ffmpeg 시간 초과(120초)', 'ffmpeg 시간 초과(120초)']);
+  assert.deepEqual(seen, [[120, true], [7.5, true], [120, true], [120, true], [120, true]]);
+});
+
+test('올리기전검사 pyFixed: 파이썬 형식 반올림(딱 반은 짝수 쪽)과 같다', () => {
+  const cases = [[12.25, 1, 12.2], [12.35, 1, 12.3], [0.75, 1, 0.8], [0.05, 1, 0.1], [0.25, 1, 0.2], [100, 1, 100], [0, 1, 0], [33.333, 1, 33.3], [126.5, 0, 126], [127.5, 0, 128], [219.17808219178082, 0, 219], [0.5, 0, 0], [1.5, 0, 2]];
+  for (const [x, d, want] of cases) assert.equal(검사.pyFixed(x, d), want, `${x} ${d}`);
+});
+
+// ── Wave 5 핵심 교차 검수 r2(GA1~GA12) 회귀 ──
+// 수치 행 바탕: n=400, 49/400 = 12.25%, 중앙 0.2 · 최악3 0.5 · 기본음 126.5Hz는 summarise()로 나올 수 있는 값이다
+const r2Good = { 프레임: 400, 엉킨비율: 12.25, 최악3: 0.5, 중앙: 0.2, 중앙기본음: 126.5, 최고음높이: null };
+const r2Bad = [
+  ['GA3 n=4 over=0', { 프레임: 4, 엉킨비율: 0, 중앙: 0.05, 최악3: 0.30, 중앙기본음: 200 }],
+  ['GA3 n=5 over=0', { 프레임: 5, 엉킨비율: 0, 중앙: 0.05, 최악3: 0.30, 중앙기본음: 200 }],
+  ['GA3 n=6 over=0', { 프레임: 6, 엉킨비율: 0, 중앙: 0.05, 최악3: 0.30, 중앙기본음: 200 }],
+  ['GA3 n=2 over=1', { 프레임: 2, 엉킨비율: 50, 중앙: 0.1, 최악3: 0.1, 중앙기본음: 200 }],
+  ['GA4 기본음 1Hz', { 중앙기본음: 1 }],
+  ['GA4 기본음 700Hz', { 중앙기본음: 700 }],
+];
+// pitch=false(--no-pitch)에서 최고음높이 700은 거절, pitch=true에서는 받는다
+const PY_ROWS = `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+rows = json.loads(sys.argv[2])
+print(json.dumps([[m.형식맞음(r, r["파일"], 0.35, False), m.형식맞음(r, r["파일"], 0.35, True)] for r in rows]))`;
+
+test('GA3 · GA4 · GA8 r2: 모순 수치 · 불가능한 기본음 · --no-pitch의 최고음높이는 JS(measureTangleRust)와 파이썬(형식맞음) 모두 거절한다', () => {
+  const none = { 파일: silentWav, 모음없음: true };
+  const rows = r2Bad.map(([, d]) => ({ 파일: voicedWav, ...r2Good, ...d }));
+  const goodRow = { 파일: voicedWav, ...r2Good };
+  const pitchRow = { ...goodRow, 최고음높이: 700 };
+  // 기본음 범위 끝(16000/176 · 16000/26)은 받는다
+  const edges = [{ ...goodRow, 중앙기본음: 16000 / 176 }, { ...goodRow, 중앙기본음: 16000 / 26 }];
+  const py = runPy(PY_ROWS, [VOICE_SCRIPT, JSON.stringify([...rows, goodRow, pitchRow, ...edges])]);
+  rows.forEach((_, i) => assert.deepEqual(py[i], [false, false], r2Bad[i][0]));
+  assert.deepEqual(py[rows.length], [true, true], '바른 행');
+  assert.deepEqual(py[rows.length + 1], [false, true], 'GA8: --no-pitch에서만 최고음높이 700 거절');
+  assert.deepEqual(py.slice(rows.length + 2), [[true, true], [true, true]], '기본음 범위 끝');
+  const files = [voicedWav, silentWav];
+  for (const [i, row] of [...rows, pitchRow].entries()) {
+    const env = { ...process.env, ...stubEnv({ SYNK_STUB_OUT: JSON.stringify([row, none]) }) };
+    assert.equal(검사.measureTangleRust(files, env, { quiet: true }), null, r2Bad[i]?.[0] || 'GA8 최고음높이 700');
+  }
+  for (const row of [goodRow, ...edges]) {
+    const env = { ...process.env, ...stubEnv({ SYNK_STUB_OUT: JSON.stringify([row, none]) }) };
+    assert.ok(검사.measureTangleRust(files, env, { quiet: true })?.measured, JSON.stringify(row));
+  }
+});
+
+test('GA3 · GA4 · GA8 r2: 목소리엉킴.py CLI는 모순 행 · --no-pitch 최고음높이 행을 받으면 파이썬으로 폴백한다', NEED_NP, () => {
+  const none = { 파일: silentWav, 모음없음: true };
+  const files = [voicedWav, silentWav];
+  const want = voiceCli(['--no-pitch', '--json', '--', ...files], { SYNK_VOICE_ENGINE: 'python' });
+  assert.equal(want.status, 0, want.stderr);
+  const rows = [...r2Bad.map(([, d]) => ({ 파일: voicedWav, ...r2Good, ...d })), { 파일: voicedWav, ...r2Good, 최고음높이: 700 }];
+  for (const row of rows) {
+    const r = voiceCli(['--no-pitch', '--json', '--', ...files], stubEnv({ SYNK_STUB_OUT: JSON.stringify([row, none]) }));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, want.stdout, JSON.stringify(row));
+    assert.match(r.stderr, /목소리엉킴 폴백: 행 형식 오류/);
+  }
+});
+
+test('GA1 r2: 같은 이름 다른 폴더 줄 하나만 못 읽어도 다른 폴더의 엉킨 줄은 voice-tangle(고칠 것)로 판정한다', NEED_BIN, async () => {
+  const bundleDir = fs.mkdtempSync(path.join(dir, 'bundle-same-'));
+  const A = path.join(bundleDir, 'A'), B = path.join(bundleDir, 'B');
+  fs.mkdirSync(A); fs.mkdirSync(B);
+  fs.copyFileSync(tangle16, path.join(A, 'a1.wav'));
+  fs.copyFileSync(path.join(dir, 'cut_src.wav'), path.join(B, 'a1.wav')); // 32비트 float — readWavMono16이 못 읽는다
+  const files = [{ id: 'a1', wav: path.join(A, 'a1.wav'), declared: '하나' }, { id: 'a1', wav: path.join(B, 'a1.wav'), declared: '하나' }];
+  const { findings } = await withEnvAsync({ SYNK_MEDIA_GATE_BIN: BIN, SYNK_VOICE_ENGINE: undefined }, () => 검사.voiceFindings({ dir: bundleDir, name: 'LAB_시험_20261210', prep: {} }, [], { files }));
+  const codes = findings.map((f) => `${f.code}:${f.level}`);
+  const tangled = findings.find((f) => f.code === 'voice-tangle');
+  const unread = findings.find((f) => f.code === 'voice-unread');
+  assert.ok(tangled, codes.join(', '));
+  assert.ok(unread, codes.join(', '));
+  assert.equal(tangled.level, '고칠 것');
+  assert.equal(unread.level, '확인할 것');
+  assert.match(tangled.message, /하나 줄 1개/);
+});
+
+test('GA2 r2: Rust는 있고 Python이 없어도(ENOENT) 묶음이 실패하면 줄마다 Rust로 재어 잰 줄을 살리고 error도 낸다', NEED_BIN, () => {
+  const env = { ...process.env, SYNK_MEDIA_GATE_BIN: BIN, SYNK_PYTHON: path.join(dir, 'no-such-python') };
+  delete env.SYNK_VOICE_ENGINE;
+  const r = 검사.measureTangle([tangle16, cut16], env);
+  assert.ok(r.measured && r.measured[path.resolve(tangle16)], JSON.stringify(r));
+  assert.ok(r.measured[path.resolve(tangle16)].pct > 15, JSON.stringify(r));
+  assert.equal(r.measured[path.resolve(cut16)], undefined);
+  assert.match(r.error, /cut16_4096\.wav: /);
+  // Rust도 없으면 Python 실행 실패 error만
+  const none = 검사.measureTangle([tangle16, cut16], { ...env, SYNK_MEDIA_GATE_BIN: MISSING_BIN });
+  assert.deepEqual(Object.keys(none), ['error']);
+});
+
+test('GA6 · GA7 r2: _decode는 ffmpeg -i에 절대 경로를 넘기고, check_wav_header는 일반 파일이 아니면 open() 전에 거절한다', () => {
+  const code = `import builtins, importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+seen = []
+class R: returncode = 1; stdout = b''; stderr = b'x'
+def fake(cmd, **k):
+    seen.append(cmd[cmd.index('-i') + 1]); return R()
+m.subprocess.run = fake
+os.chdir(sys.argv[2])
+# r4: realpath(strict=True)는 없는 파일을 거절하니 실제 파일을 둔다(Windows에서 「:」는 대체 데이터 스트림이라 이름만 바꾼다)
+name = 'file:take.wav' if os.name != 'nt' else 'ga6-take.wav'
+open(name, 'wb').close()
+try:
+    m._decode(name, 16000)
+except RuntimeError:
+    pass
+opened = []
+real_open = builtins.open
+builtins.open = lambda *a, **k: (opened.append(a[0]), real_open(*a, **k))[1]
+try:
+    m.check_wav_header(sys.argv[2]); err = None
+except RuntimeError as e:
+    err = str(e)
+builtins.open = real_open
+print(json.dumps([seen, os.path.realpath(name) if os.name != 'nt' else None, err, opened], ensure_ascii=False))`;
+  const [seen, want, err, opened] = runPy(code, [VOICE_SCRIPT, dir]);
+  assert.equal(seen.length, 1);
+  assert.ok(path.isAbsolute(seen[0]), seen[0]);
+  if (want) assert.equal(seen[0], want);
+  assert.equal(err, '일반 파일이 아니다');
+  assert.deepEqual(opened, [], 'open()을 부르지 않았다');
+});
+
+test('GA9 r2: 텍스트 CLI 파이썬 경로는 뒤 파일이 실패해도 앞 파일 줄을 먼저 찍는다', NEED_NP, () => {
+  const missing = path.join(dir, '없는-r2.wav');
+  const r = voiceCli(['--python', voicedWav, missing]);
+  assert.notEqual(r.status, 0);
+  const first = r.stdout.split(/\r?\n/)[0];
+  assert.ok(first.startsWith(`${voicedWav}\t엉킨 프레임`), r.stdout);
+});
+
+test('GA10 r2: numpy를 막아도 Rust 실행기가 있으면 목소리엉킴.py가 종료 0으로 같은 출력을 낸다', NEED_BIN, () => {
+  const wrap = `import runpy, sys
+sys.modules['numpy'] = None
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')`;
+  const env = { ...process.env, SYNK_MEDIA_GATE_BIN: BIN };
+  delete env.SYNK_VOICE_ENGINE;
+  for (const extra of [[], ['--no-pitch', '--json']]) {
+    const blocked = spawnSync(PY, ['-X', 'utf8', '-c', wrap, VOICE_SCRIPT, ...extra, '--', ...VOICE_FILES], { encoding: 'utf8', windowsHide: true, timeout: 300000, env });
+    const normal = voiceCli([...extra, '--', ...VOICE_FILES], { SYNK_MEDIA_GATE_BIN: BIN });
+    assert.equal(blocked.status, 0, blocked.stderr);
+    assert.equal(blocked.stderr, '');
+    assert.equal(blocked.stdout, normal.stdout);
+    assert.ok(blocked.stdout.trim(), '출력이 있다');
+  }
+});
+
+test('GA11 r2: --json에 파일이 없으면 종료 2 · stderr 오류 · 빈 stdout, 글자 모드는 도움말 종료 0', () => {
+  const r = voiceCli(['--json']);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /오류: 검사할 파일이 없다/);
+  assert.equal(r.stdout, '');
+  const h = voiceCli([]);
+  assert.equal(h.status, 0, h.stderr);
+  assert.match(h.stdout, /목소리 엉킴 재기/);
+});
+
+// ── Wave 5 r3 재검수(GA1 · GA2 · GA4 · GA5) 회귀 ──
+const r3Rows = [
+  // GA2: 계산된 최댓값 3*0.1500000001 - 2*0.05 = 0.3500000003이 문턱 0.35를 넘는다(1e-9 허용 오차면 통과하던 모순)
+  ['GA2 최악3 0.1500000001', { 프레임: 4, 엉킨비율: 0, 중앙: 0.05, 최악3: 0.1500000001, 중앙기본음: 200, 최고음높이: null }],
+  // GA4: 홀수 프레임의 중앙기본음은 16000 / k 격자값이어야 한다(164Hz는 격자 밖)
+  ['GA4 홀수 프레임 164Hz', { 프레임: 21, 엉킨비율: 100, 중앙: 0.5, 최악3: 0.5, 중앙기본음: 164, 최고음높이: null }],
+];
+const PY_ROWS_R3 = `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+rows = json.loads(sys.argv[2])
+print(json.dumps([[m.형식맞음(r, r["파일"], 0.35, False), m.형식맞음(r, r["파일"], 0.35, True)] for r in rows]))`;
+
+test('GA2 · GA4 · GA5 r3: 문턱을 넘는 모순 행 · 격자 밖 중앙기본음 · 범위 밖 최고음높이는 JS와 파이썬 모두 거절하고, 격자 위 값은 받는다', () => {
+  const rows = r3Rows.map(([, d]) => ({ 파일: voicedWav, ...d }));
+  // 격자 위 값: 홀수 21프레임 200Hz(k=80) · 짝수 400프레임 126.5Hz((125, 128)) · 짝수 10프레임 220Hz((48, 150))
+  const okRows = [
+    { 파일: voicedWav, 프레임: 21, 엉킨비율: 100, 중앙: 0.5, 최악3: 0.5, 중앙기본음: 200, 최고음높이: null },
+    { 파일: voicedWav, ...r2Good },
+    { 파일: voicedWav, 프레임: 10, 엉킨비율: 0, 최악3: 0.1, 중앙: 0.1, 중앙기본음: 220, 최고음높이: null },
+    // GA2 경계: 정확히 문턱(0.35)에 닿는 최댓값은 받는다
+    { 파일: voicedWav, 프레임: 4, 엉킨비율: 0, 중앙: 0.05, 최악3: 0.15, 중앙기본음: 200, 최고음높이: null },
+  ];
+  // GA5: pitch=true에서 최고음높이는 48000/400.5 ~ 48000/55.5 안만 받는다
+  const base = { 파일: voicedWav, ...r2Good };
+  const pitchBad = [9000, 48000 / 400.5 - 1e-6, 48000 / 55.5 + 1e-6, 50].map((hz) => ({ ...base, 최고음높이: hz }));
+  const pitchOk = [48000 / 400.5, 48000 / 55.5, 220, 700].map((hz) => ({ ...base, 최고음높이: hz }));
+  const py = runPy(PY_ROWS_R3, [VOICE_SCRIPT, JSON.stringify([...rows, ...okRows, ...pitchBad, ...pitchOk])]);
+  let i = 0;
+  for (const [name] of r3Rows) assert.deepEqual(py[i++], [false, false], `파이썬 ${name}`);
+  for (const row of okRows) assert.deepEqual(py[i++], [true, true], `파이썬 받음 ${JSON.stringify(row)}`);
+  for (const row of pitchBad) assert.deepEqual(py[i++], [false, false], `파이썬 GA5 ${row.최고음높이}`);
+  for (const row of pitchOk) assert.deepEqual(py[i++], [false, true], `파이썬 GA5 받음 ${row.최고음높이}`);
+  // JS 엉킴행맞음도 같은 판정(pitch 끔 · 켬)
+  const js = (row) => [검사.엉킴행맞음(row, row.파일, 0.35), 검사.엉킴행맞음(row, row.파일, 0.35, { pitch: true })];
+  for (const [k, row] of rows.entries()) assert.deepEqual(js(row), [false, false], `JS ${r3Rows[k][0]}`);
+  for (const row of okRows) assert.deepEqual(js(row), [true, true], `JS 받음 ${JSON.stringify(row)}`);
+  for (const row of pitchBad) assert.deepEqual(js(row), [false, false], `JS GA5 ${row.최고음높이}`);
+  for (const row of pitchOk) assert.deepEqual(js(row), [false, true], `JS GA5 받음 ${row.최고음높이}`);
+  // measureTangleRust(--no-pitch 경로)도 GA2 · GA4 행이면 null(파이썬으로)
+  const none = { 파일: silentWav, 모음없음: true };
+  const files = [voicedWav, silentWav];
+  for (const [k, row] of rows.entries()) {
+    const env = { ...process.env, ...stubEnv({ SYNK_STUB_OUT: JSON.stringify([row, none]) }) };
+    assert.equal(검사.measureTangleRust(files, env, { quiet: true }), null, r3Rows[k][0]);
+  }
+  for (const row of okRows) {
+    const env = { ...process.env, ...stubEnv({ SYNK_STUB_OUT: JSON.stringify([row, none]) }) };
+    assert.ok(검사.measureTangleRust(files, env, { quiet: true })?.measured, JSON.stringify(row));
+  }
+});
+
+test('GA2 · GA4 · GA5 r3: 목소리엉킴.py CLI는 모순 행 · 격자 밖 기본음 · 최고음높이 9000 행을 받으면 파이썬으로 폴백한다', NEED_NP, () => {
+  const none = { 파일: silentWav, 모음없음: true };
+  const files = [voicedWav, silentWav];
+  // --no-pitch --json 경로: GA2 · GA4
+  const wantFast = voiceCli(['--no-pitch', '--json', '--', ...files], { SYNK_VOICE_ENGINE: 'python' });
+  assert.equal(wantFast.status, 0, wantFast.stderr);
+  for (const [name, d] of r3Rows) {
+    const r = voiceCli(['--no-pitch', '--json', '--', ...files], stubEnv({ SYNK_STUB_OUT: JSON.stringify([{ 파일: voicedWav, ...d }, none]) }));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, wantFast.stdout, name);
+    assert.match(r.stderr, /목소리엉킴 폴백: 행 형식 오류/, name);
+  }
+  // 기본 CLI(pitch=True) 경로: GA2 · GA4 · GA5(최고음높이 9000)
+  const want = voiceCli(files, { SYNK_VOICE_ENGINE: 'python' });
+  assert.equal(want.status, 0, want.stderr);
+  const pitchRows = [...r3Rows.map(([, d]) => ({ 파일: voicedWav, ...d })), { 파일: voicedWav, ...r2Good, 최고음높이: 9000 }];
+  for (const row of pitchRows) {
+    const r = voiceCli(files, stubEnv({ SYNK_STUB_OUT: JSON.stringify([row, none]) }));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, want.stdout, JSON.stringify(row));
+    assert.match(r.stderr, /목소리엉킴 폴백: 행 형식 오류/, JSON.stringify(row));
+  }
+  // 범위 안 최고음높이(700Hz) 행은 그대로 쓴다 — 기본 CLI에서 스텁이 실제로 쓰인다
+  const ok = voiceCli(files, stubEnv({ SYNK_STUB_OUT: JSON.stringify([{ 파일: voicedWav, ...r2Good, 최고음높이: 700 }, none]) }));
+  assert.equal(ok.stderr, '');
+  assert.match(ok.stdout, /프레임 400 · 최고 음높이 700Hz/);
+});
+
+test('GA1 r3 · r4: check_wav_header · _decode는 os.path.realpath(strict=True)로 심볼릭 링크를 먼저 풀어 커널이 여는 같은 파일만 검사 · 디코딩하고, 풀 수 없으면 거절한다', () => {
+  // (1) 결정적 확인 — realpath를 바꿔 끼워 두 함수가 realpath를 부르고 그 결과만 열고 ffmpeg -i에 넘기는지 본다(모든 OS).
+  const code = `import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+empty, good = sys.argv[2], sys.argv[3]
+calls = []
+strict = []
+target = [empty]
+def fake_realpath(p, *a, **k):
+    calls.append(p); strict.append(k.get('strict') is True); return target[0]
+def no_abspath(p):
+    raise AssertionError('abspath를 불렀다: ' + str(p))
+m.os.path.realpath = fake_realpath
+m.os.path.abspath = no_abspath
+try:
+    m.check_wav_header('link/../take.wav'); header_err = None
+except RuntimeError as e:
+    header_err = str(e)
+header_calls = list(calls)
+seen = []
+class R: returncode = 1; stdout = b''; stderr = b'x'
+def fake_run(cmd, **k):
+    seen.append(cmd[cmd.index('-i') + 1]); return R()
+m.subprocess.run = fake_run
+calls.clear(); target[0] = good
+try:
+    m._decode('link/../take.wav', 16000)
+except RuntimeError:
+    pass
+print(json.dumps([header_err, header_calls, seen, calls, strict], ensure_ascii=False))`;
+  const [headerErr, headerCalls, seen, decodeCalls, strictFlags] = runPy(code, [VOICE_SCRIPT, emptyWav, voicedWav]);
+  assert.equal(headerErr, 'WAV 오디오 표본이 없다(빈 오디오)', 'check_wav_header는 realpath가 준 파일을 검사한다');
+  assert.deepEqual(headerCalls, ['link/../take.wav']);
+  assert.deepEqual(seen, [voicedWav], 'ffmpeg -i에는 realpath 결과가 그대로 간다');
+  assert.equal(decodeCalls[0], 'link/../take.wav', '_decode가 받은 경로를 realpath로 푼다');
+  assert.ok(strictFlags.length >= 2 && strictFlags.every(Boolean), `realpath는 모두 strict=True로 부른다: ${JSON.stringify(strictFlags)}`);
+
+  // (1b) r4 — realpath(strict=True)가 FileNotFoundError를 내면(링크 대상 디렉터리가 사라진 「link/../take.wav」 등)
+  //      다른 경로로 접어 열지 않고, 파일을 열거나 ffmpeg를 부르지 않은 채 「ffmpeg 실패(…)」 RuntimeError로 거절한다(모든 OS).
+  const gone = `import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+touched = []
+strict = []
+def gone_realpath(p, *a, **k):
+    strict.append(k.get('strict') is True)
+    raise FileNotFoundError(2, 'No such file or directory', p)
+def no_open(*a, **k):
+    touched.append(['open', str(a[0])]); raise AssertionError('open을 불렀다')
+real_stat = m.os.stat
+def watch_stat(p, *a, **k):
+    touched.append(['stat', str(p)]); return real_stat(p, *a, **k)
+def no_run(cmd, **k):
+    touched.append(['ffmpeg', cmd]); raise AssertionError('ffmpeg를 불렀다')
+m.os.path.realpath = gone_realpath
+m.open = no_open
+m.os.stat = watch_stat
+m.subprocess.run = no_run
+errs = []
+for f in (lambda: m.check_wav_header('link/../take.wav'), lambda: m._decode('link/../take.wav', 16000)):
+    try:
+        f(); errs.append(None)
+    except RuntimeError as e:
+        errs.append(str(e))
+print(json.dumps([errs, touched, strict], ensure_ascii=False))`;
+  const [goneErrs, goneTouched, goneStrict] = runPy(gone, [VOICE_SCRIPT]);
+  assert.equal(goneErrs.length, 2);
+  for (const e of goneErrs) assert.match(e ?? '', /^ffmpeg 실패\(경로 확인 불가\)/, `거절 문구: ${e}`);
+  assert.deepEqual(goneTouched, [], '경로를 풀지 못하면 stat · open · ffmpeg를 하나도 부르지 않는다');
+  assert.deepEqual(goneStrict, [true, true]);
+
+  // (2) POSIX에서는 실제 심볼릭 링크로 「link/../take.wav」가 링크 대상 쪽 파일을 연다(abspath였다면 dir/take.wav를 열었다).
+  //     Windows Win32 경로는 ..를 글자로 먼저 접으니 이 차이가 없다 — 위 (1)로 결정적으로 본다.
+  if (process.platform === 'win32') return;
+  const root = fs.mkdtempSync(path.join(dir, 'ga1-r3-'));
+  fs.mkdirSync(path.join(root, 'real', 'sub'), { recursive: true });
+  fs.copyFileSync(voicedWav, path.join(root, 'real', 'take.wav'));
+  fs.copyFileSync(emptyWav, path.join(root, 'take.wav')); // abspath가 가리켰을 엉뚱한 파일(빈 오디오)
+  fs.symlinkSync(path.join(root, 'real', 'sub'), path.join(root, 'link'));
+  const real = `import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+os.chdir(sys.argv[2])
+m.check_wav_header('link/../take.wav')
+seen = []
+class R: returncode = 1; stdout = b''; stderr = b'x'
+def fake_run(cmd, **k):
+    seen.append(cmd[cmd.index('-i') + 1]); return R()
+m.subprocess.run = fake_run
+try:
+    m._decode('link/../take.wav', 16000)
+except RuntimeError:
+    pass
+print(json.dumps(seen))`;
+  const realSeen = runPy(real, [VOICE_SCRIPT, root]);
+  assert.deepEqual(realSeen, [fs.realpathSync(path.join(root, 'real', 'take.wav'))]);
+
+  // (3) r4 — 링크 대상 디렉터리(/archive/day)를 지운 뒤 「link/../take.wav」는 형제 파일 /archive/take.wav로 접히지 않고 거절한다.
+  const archive = fs.mkdtempSync(path.join(dir, 'ga1-r4-archive-'));
+  fs.mkdirSync(path.join(archive, 'day'));
+  fs.copyFileSync(voicedWav, path.join(archive, 'take.wav')); // strict 없는 realpath라면 이 파일로 접혔다
+  fs.symlinkSync(path.join(archive, 'day'), path.join(archive, 'link'));
+  fs.rmdirSync(path.join(archive, 'day'));
+  const dangling = `import importlib.util, json, os, sys
+spec = importlib.util.spec_from_file_location("vc", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+os.chdir(sys.argv[2])
+loose = os.path.realpath('link/../take.wav')
+seen = []
+def no_run(cmd, **k):
+    seen.append(cmd[cmd.index('-i') + 1]); raise AssertionError('ffmpeg를 불렀다')
+m.subprocess.run = no_run
+errs = []
+for f in (lambda: m.check_wav_header('link/../take.wav'), lambda: m._decode('link/../take.wav', 16000)):
+    try:
+        f(); errs.append(None)
+    except RuntimeError as e:
+        errs.append(str(e))
+print(json.dumps([loose, errs, seen], ensure_ascii=False))`;
+  const [loose, danglingErrs, danglingSeen] = runPy(dangling, [VOICE_SCRIPT, archive]);
+  assert.equal(loose, fs.realpathSync(path.join(archive, 'take.wav')), '전제: strict 없는 realpath는 형제 파일로 접는다');
+  for (const e of danglingErrs) assert.match(e ?? '', /^ffmpeg 실패\(경로 확인 불가\)/, `끊긴 링크 거절: ${e}`);
+  assert.deepEqual(danglingSeen, [], 'ffmpeg를 부르지 않는다');
 });

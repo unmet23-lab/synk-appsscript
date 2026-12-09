@@ -290,11 +290,19 @@ function 메모점검화면(점검) {
   return 줄.join('\n');
 }
 
+// 설치 자리: Windows는 %LOCALAPPDATA%\SYNK\record-search, Linux · macOS(synk-worker-1 포함)는 XDG 데이터 폴더
+// ($XDG_DATA_HOME 또는 ~/.local/share)/synk/record-search — tools/record-search/install.cjs 설치폴더()와 같다.
 function rust실행파일() {
-  if (process.env.SYNK_RECORD_SEARCH_BINARY) return process.env.SYNK_RECORD_SEARCH_BINARY;
-  const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  const name = process.platform === 'win32' ? 'synk-record-search.exe' : 'synk-record-search';
-  return path.join(base, 'SYNK', 'record-search', name);
+  if (process.env.SYNK_RECORD_SEARCH_BINARY) return path.resolve(process.env.SYNK_RECORD_SEARCH_BINARY);
+  if (process.platform === 'win32') {
+    const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(base, 'SYNK', 'record-search', 'synk-record-search.exe');
+  }
+  // XDG 명세: 상대 경로 XDG_DATA_HOME은 무시한다
+  const xdg = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
+    ? process.env.XDG_DATA_HOME
+    : path.join(os.homedir(), '.local', 'share');
+  return path.join(xdg, 'synk', 'record-search', 'synk-record-search');
 }
 
 function main() {
@@ -350,4 +358,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { 찾기, 화면, 메모점검, 메모점검화면, 줄보기, 몫나누기, 저장소길들, 메모한도, 출력한도 };
+module.exports = { 찾기, 화면, 메모점검, 메모점검화면, 줄보기, 몫나누기, 저장소길들, 메모한도, 출력한도, rust실행파일 };

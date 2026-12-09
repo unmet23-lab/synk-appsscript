@@ -130,7 +130,7 @@ const { aestheticFindings, AESTHETIC_FROM } = require('./lib/미학관문.js');
 const { musicLayerFindings } = require('./lib/음악층관문.js');
 const 예외 = require('./lib/예외판단.js');   // 목소리속도판단 · 한구성판단과 통합 칸 「판단」(12-04)
 const 경고정리 = require('./lib/경고정리.js');
-const { bedNoiseFindings } = require('./lib/바탕소리관문.js');
+const { bedNoiseFindings, mediaGateBin } = require('./lib/바탕소리관문.js');
 const { audioAuditFindings } = require('./lib/오디오청취관문.js');
 const { soundRhythmFindings } = require('./lib/소리박자관문.js'); // ㉗ 소리 박자(12-07) — 2주 기록 전용, 게시를 막지 않는다
 const { visualDiversityFindings } = require('./lib/시각다양성관문.js'); // ㉘ 시각 다양성(12-07) — 확인할 것 · 기록만, 게시를 막지 않는다
@@ -652,11 +652,15 @@ const TANGLE_MIN_F0 = 165;
 const MALE_VOICES = /^(범수|모르|Moru|우니|Woony|ElevenLabs v4 (Taehyung|MrK))$/;
 
 // 목소리엉킴.py 출력 「<경로>\t엉킨 프레임  12.1% · … · 프레임 66 · 최고 음높이 525Hz · 중앙 기본음 240Hz」 → { 경로: {pct, frames, f0} }
+// 경로에 탭이 들어 있어도 되도록 마지막 탭에서 가른다.
 function parseTangle(text) {
   const out = {};
   for (const line of String(text).split(/\r?\n/)) {
-    const [file, rest] = line.split('\t');
-    const m = rest && rest.match(/엉킨 프레임\s+([\d.]+)%.*프레임 (\d+).*중앙 기본음 ([\d.]+)Hz/);
+    const tab = line.lastIndexOf('\t');
+    if (tab <= 0) continue;
+    const file = line.slice(0, tab);
+    const rest = line.slice(tab + 1);
+    const m = rest.match(/엉킨 프레임\s+([\d.]+)%.*프레임 (\d+).*중앙 기본음 ([\d.]+)Hz/);
     if (m) out[path.resolve(file)] = { pct: Number(m[1]), frames: Number(m[2]), f0: Number(m[3]) };
   }
   return out;
@@ -822,6 +826,7 @@ async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), s
   const 굽기 = await import(pathToFileURL(path.join(__dirname, '나레이션굽기.mjs')).href);
   const out = [];
   const high = [], clipped = [], newer = [], unread = [];
+  const unreadFiles = new Set(); // 같은 이름 다른 폴더 줄을 가르려고 경로로 센다
   const slowSpeed = [], slowTempo = [];
   let top = null;
   const times = videoFiles.filter((f) => fs.existsSync(f)).map((f) => fs.statSync(f).mtimeMs);
@@ -835,7 +840,7 @@ async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), s
     const tp = 느린값([meta?.tempo, meta?.source?.tempo, meta?.source?.settings?.tempo, meta?.line?.tempo, meta?.source?.prompt?.tempo], SLOW_TEMPO);
     if (tp !== undefined) slowTempo.push(`${v.id}(tempo ${tp})`);
     let x;
-    try { x = 굽기.readWavMono16(v.wav); } catch { unread.push(v.id); continue; }
+    try { x = 굽기.readWavMono16(v.wav); } catch { unread.push(v.id); unreadFiles.add(path.resolve(v.wav)); continue; }
     const voiceKey = meta?.source?.voice?.name || meta?.source?.voice?.id || (typeof meta?.source?.voice === 'string' ? meta.source.voice : null);
     v.voice = voiceKey || v.declared || path.relative(bundle.dir, path.dirname(v.wav)).split(path.sep).join('/') || '.';
     const pitch = 굽기.topPitch(x);
@@ -851,12 +856,13 @@ async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), s
     if (clip >= 굽기.CLIP_WARN) clipped.push(`${v.id} ${clip}표본`);
     if (videoTime !== null && v.made && v.made > videoTime + 60 * 1000) newer.push(v.id);
   }
-  const readable = files.filter((v) => !unread.includes(v.id));
+  const readable = files.filter((v) => !unreadFiles.has(path.resolve(v.wav)));
   let tangled = [];
   if (readable.length) {
     const r = measureTangle(readable.map((v) => v.wav));
+    // 일부 줄만 못 재도 잰 줄의 엉킴 판정은 그대로 낸다
     if (r.error) out.push({ level: LOOK, code: 'voice-tangle-unknown', where: '목소리', message: `목소리 엉킴을 못 쟀다(${r.error}) — 귀로 듣는다` });
-    else tangled = tangledVoices(readable, r.measured);
+    if (r.measured) tangled = tangledVoices(readable, r.measured);
   }
   const where = (list) => list.slice(0, 6).join(' · ') + (list.length > 6 ? ` 외 ${list.length - 6}` : '');
   if (tangled.length) out.push({ level: FIX, code: 'voice-tangle', where: '목소리', message: `목소리 엉킴 — ${tangled.map((g) => `${g.voice} 줄 ${g.lines}개 평균 ${g.pct}%(기본음 ${Math.round(g.f0)}Hz)`).join(' · ')} — 깨끗한 여자 목소리는 0~8%, 지지직 깨지는 하나는 25~33%다. 목소리를 바꿔 다시 굽고(LAB 장부 「목소리」) 다시 렌더한다` });
@@ -903,12 +909,237 @@ async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), s
   return { findings: out, summary: { 줄: files.length, 최고음높이: top, 잘림: clipped.length, 엉킨목소리: tangled.map((g) => `${g.voice} ${g.pct}%`) } };
 }
 
-// tools/목소리엉킴.py를 한 번 불러 줄마다 엉킴 % · 프레임 · 중앙 기본음을 잰다 → { measured } | { error }
-function measureTangle(wavs) {
-  const py = process.env.SYNK_PYTHON || 'python';
-  const r = spawnSync(py, ['-X', 'utf8', path.join(__dirname, '목소리엉킴.py'), ...wavs], { encoding: 'utf8', windowsHide: true, timeout: 600000, maxBuffer: 16 * 1024 * 1024 });
-  if (r.error || r.status !== 0) return { error: (r.error?.message || String(r.stderr || '').trim().split('\n').slice(-1)[0] || `종료 ${r.status}`).slice(0, 160) };
-  return { measured: parseTangle(r.stdout) };
+// 줄마다 엉킴 % · 프레임 · 중앙 기본음을 잰다 → { measured } | { measured, error }(일부만 못 잼) | { error }
+// 12-10 Wave 5: synk-media-gate voice-check --no-pitch(Rust + SIMD, 목소리엉킴.py analyse()와 같은 셈, 최고 음높이는 안 잰다)를 먼저 쓰고,
+// SYNK_VOICE_ENGINE=python · 미설치 · 실패 · 형식 오류면 tools/목소리엉킴.py --python --no-pitch --json을 한 번 부른다.
+// 둘 다 묶음째 실패하면(한 줄 디코딩 실패 등) 줄마다 따로 재어 잰 줄의 판정을 살린다.
+function measureTangle(wavs, env = process.env) {
+  if (!Array.isArray(wavs) || wavs.length === 0) return { measured: {} };
+  const rust = measureTangleRust(wavs, env);
+  if (rust) return rust;
+  const py = measureTanglePython(wavs, env);
+  if (py.measured) return { measured: py.measured };
+  const useRustInit = String(env.SYNK_VOICE_ENGINE || '').toLowerCase() !== 'python' && fs.existsSync(mediaGateBin(env));
+  const usePyInit = !py.실행실패;
+  // Rust가 있으면 Python이 없어도(ENOENT) 줄마다 Rust로 따로 재어 잰 줄의 판정을 살린다
+  if (wavs.length <= 1 || (!useRustInit && (!usePyInit || !py.종료실패))) return { error: py.error };
+  let useRust = useRustInit;
+  const measured = {};
+  const errors = [];
+  for (const w of wavs) {
+    const one = useRust ? measureTangleRust([w], env, { quiet: true }) : null;
+    if (one) { Object.assign(measured, one.measured); continue; }
+    if (!usePyInit) { errors.push(`${path.basename(w)}: ${py.error}`); continue; }
+    const p = measureTanglePython([w], env);
+    if (p.measured) {
+      Object.assign(measured, p.measured);
+      useRust = false; // Rust만 못 쓰는 실행기면 줄마다 다시 띄우지 않는다
+      continue;
+    }
+    errors.push(`${path.basename(w)}: ${p.error}`);
+  }
+  if (errors.length === 0) return { measured };
+  const error = errors.join(' · ').slice(0, 160);
+  return Object.keys(measured).length > 0 ? { measured, error } : { error };
+}
+
+// tools/목소리엉킴.py --python --no-pitch --json → { measured } | { error, 실행실패?, 종료실패? }
+// JSON이라 탭 · 줄바꿈 · 「-」로 시작하는 파일 이름도 Rust와 같이 읽고, 검사는 measureTangleRust와 같다.
+function measureTanglePython(wavs, env = process.env) {
+  if (!Array.isArray(wavs) || wavs.length === 0) return { measured: {} };
+  const py = env.SYNK_PYTHON || 'python';
+  const r = spawnSync(py, ['-X', 'utf8', path.join(__dirname, '목소리엉킴.py'), '--python', '--no-pitch', '--json', '--', ...wavs], { env, encoding: 'utf8', windowsHide: true, timeout: 600000, maxBuffer: 16 * 1024 * 1024 });
+  if (r.error) return { error: String(r.error.message || r.error.code).slice(0, 160), 실행실패: true };
+  if (r.status !== 0) return { error: (String(r.stderr || '').trim().split('\n').slice(-1)[0].trim() || `종료 ${r.status}`).slice(0, 160), 종료실패: true };
+  const measured = 엉킴목록(String(r.stdout || '').trim(), wavs);
+  return typeof measured === 'string' ? { error: `목소리엉킴.py JSON ${measured}` } : { measured };
+}
+
+// Python 「f'{x:.nf}'」과 같은 반올림(이진 값 그대로, 딱 반이면 짝수 쪽). toFixed는 딱 반을 올려(12.25 → 12.3, 파이썬 12.2)
+// parseTangle 값과 어긋날 수 있다. 0 이상 값만 쓴다(엉킨비율 · 중앙기본음).
+function pyFixed(x, digits) {
+  const exact = x.toFixed(60); // 이진 값의 정확한 십진 전개(0~1e21 범위)
+  const dot = exact.indexOf('.');
+  const rest = exact.slice(dot + 1 + digits);
+  if (/^50*$/.test(rest)) {
+    const lastDigit = Number(exact[digits ? dot + digits : dot - 1]);
+    if (lastDigit % 2 === 0) return Number(exact.slice(0, digits ? dot + 1 + digits : dot));
+  }
+  return Number(x.toFixed(digits));
+}
+
+// JSON 객체 안 같은 키가 두 번 나오면 true(JSON.parse는 뒤 값으로 조용히 덮는다). 문법은 JSON.parse가 따로 본다.
+function JSON중복키(text) {
+  const stack = [];
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      const raw = text.slice(i, j + 1);
+      i = j + 1;
+      const top = stack[stack.length - 1];
+      if (top && top.keys && top.expectKey) {
+        let key;
+        try { key = JSON.parse(raw); } catch { return true; }
+        if (top.keys.has(key)) return true;
+        top.keys.add(key);
+        top.expectKey = false;
+      }
+      continue;
+    }
+    if (c === '{') stack.push({ keys: new Set(), expectKey: true });
+    else if (c === '[') stack.push({ keys: null });
+    else if (c === '}' || c === ']') stack.pop();
+    else if (c === ',') { const top = stack[stack.length - 1]; if (top && top.keys) top.expectKey = true; }
+    i++;
+  }
+  return false;
+}
+
+const 엉킴수치키 = ['프레임', '엉킨비율', '최악3', '중앙', '중앙기본음', '최고음높이'];
+const 유한수 = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// f64 반올림 허용 오차 — 0~1 범위 필드(중앙 · 최악3) 전용. 「3*fl((fl(v1+v2)+v3)/3) - 2*fl((v1+v2)/2)」의 해석적 최악 오차는
+// 6*u(u = 2^-53) ≈ 1.33e-15 이하라 2e-15 안에 든다(실측 최대 4.44e-16). 1e-9처럼 크면 계산된 최댓값이 문턱을 넘는 모순 행(최악3=0.1500000001 등)이 통과한다. 목소리엉킴.py _EPS와 같은 값.
+const EPS = 2e-15;
+// 엉킨비율 허용 오차 — Rust(100.0 * (over as f64 / n as f64)) · Python(100 * (over / n))과 같은 연산 순서로 다시 계산하면
+// 100 근처 1 ULP = 1.42e-14이니 2 ULP 여유인 3e-14로 둔다. 1e-11이면 12.50000000001(프레임 8) 같은 값이 통과한다.
+const PCT_EPS = 3e-14;
+// f0_of()는 SR 16000에서 지연 k ∈ [26, 176]만 고르니 중앙 기본음은 16000/176 ~ 16000/26Hz 안에만 나온다.
+const F0_MIN = 16000 / 176 - 1e-6;
+const F0_MAX = 16000 / 26 + 1e-6;
+// 중앙기본음 이산 격자 — f0_of()는 16000 / k(정수 k ∈ [26, 176])만 내니 중앙값은 홀수 프레임이면 격자값 하나,
+// 짝수 프레임이면 두 격자값의 평균이다. 목소리엉킴.py _기본음맞음()과 같은 조건.
+// F0_EPS는 615Hz 근처 1 ULP(1.14e-13)의 약 90배 여유다.
+const F0_SR = 16000, F0_LO = 26, F0_HI = 176, F0_EPS = 1e-11;
+// top_pitch()는 48000Hz에서 지연 t ∈ [56, 400]에 포물선 보간(±0.5)을 더하니 최고음높이는 이 범위 안에만 나온다.
+const PITCH_MIN = 48000 / 400.5;
+const PITCH_MAX = 48000 / 55.5;
+
+function 기본음맞음(f0, n) {
+  if (!(F0_SR / F0_HI - F0_EPS <= f0 && f0 <= F0_SR / F0_LO + F0_EPS)) return false;
+  if (n % 2 === 1) {
+    // 파이썬 round()와 달리 Math.round는 .5를 올리지만, 격자값과 F0_EPS 안이어야 하니 결과가 같다.
+    const k = Math.round(F0_SR / f0);
+    return k >= F0_LO && k <= F0_HI && Math.abs(F0_SR / k - f0) <= F0_EPS;
+  }
+  for (let k1 = F0_LO; k1 <= F0_HI; k1++) {
+    const rem = 2 * f0 - F0_SR / k1;
+    if (rem <= 0) continue;
+    const k2 = Math.round(F0_SR / rem);
+    if (k2 >= k1 && k2 <= F0_HI && Math.abs(0.5 * (F0_SR / k1 + F0_SR / k2) - f0) <= F0_EPS) return true;
+  }
+  return false;
+}
+// 엉킨비율 · 중앙 · 최악3이 summarise() 산식(100·over/n, 중앙값, 큰 셋 평균)으로 함께 나올 수 있는 값인지 — 목소리엉킴.py _수치맞물림()과 같다.
+// 정렬한 비율 v[0..n-1]이 [lo(i), hi(i)] 안(문턱 넘은 over개는 맨 위)에 있을 때 중앙 · 큰 셋 평균이 함께 나올 수 있는지를 n마다 정확히 본다.
+function 엉킴수치맞물림(m, limit) {
+  const n = m.프레임;
+  const { 엉킨비율: pct, 중앙: med, 최악3: w3 } = m;
+  const over = Math.round((pct * n) / 100);
+  if (!(over >= 0 && over <= n) || Math.abs(pct - 100 * (over / n)) > PCT_EPS) return false;
+  // 문턱을 모르면 over 구간 없이 [0, 1]만 본다
+  if (!Number.isFinite(limit)) return 엉킴구간맞음(n, med, w3, () => 0, () => 1);
+  if (limit < 0 && over !== n) return false;
+  if (limit >= 1 && over !== 0) return false;
+  const lim = Math.min(1, Math.max(0, limit));
+  const lo = (i) => (i >= n - over ? lim : 0);
+  const hi = (i) => (i < n - over ? lim : 1);
+  return 엉킴구간맞음(n, med, w3, lo, hi);
+}
+
+function 엉킴구간맞음(n, med, w3, lo, hi) {
+  const max = Math.max, min = Math.min;
+  if (n === 1) return Math.abs(med - w3) <= EPS && lo(0) - EPS <= med && med <= hi(0) + EPS;
+  if (n === 2) return Math.abs(med - w3) <= EPS && lo(0) + lo(1) - EPS <= 2 * med && 2 * med <= hi(0) + hi(1) + EPS;
+  if (n === 3) {
+    const s = 3 * w3 - med;
+    return lo(1) - EPS <= med && med <= hi(1) + EPS
+      && lo(0) + max(med, lo(2)) - EPS <= s && s <= min(med, hi(0)) + hi(2) + EPS;
+  }
+  if (n === 4) {
+    const v3 = 3 * w3 - 2 * med;
+    return max(med, lo(3)) - EPS <= v3 && v3 <= hi(3) + EPS
+      && lo(1) <= min(med, hi(1)) + EPS
+      && max(med, lo(2)) <= min(v3, hi(2)) + EPS
+      && lo(1) + max(med, lo(2)) - EPS <= 2 * med && 2 * med <= min(med, hi(1)) + min(v3, hi(2)) + EPS;
+  }
+  if (n === 5) {
+    const s = 3 * w3 - med;
+    return lo(2) - EPS <= med && med <= hi(2) + EPS
+      && max(med, lo(3)) + max(med, lo(4)) - EPS <= s && s <= hi(3) + hi(4) + EPS;
+  }
+  if (n === 6) {
+    const a = max(med, lo(3), 2 * med - hi(2));
+    const b = min(hi(3), 2 * med - lo(2));
+    return a <= b + EPS
+      && a + max(a, lo(4)) + max(a, lo(5)) - EPS <= 3 * w3 && 3 * w3 <= b + hi(4) + hi(5) + EPS;
+  }
+  let a;
+  if (n % 2 === 1) {
+    const mid = (n - 1) / 2;
+    if (!(lo(mid) - EPS <= med && med <= hi(mid) + EPS)) return false;
+    a = med;
+  } else {
+    const m1 = n / 2 - 1, m2 = n / 2;
+    a = max(med, lo(m2), 2 * med - hi(m1));
+    const b = min(hi(m2), 2 * med - lo(m1));
+    if (!(a <= b + EPS)) return false;
+  }
+  return max(a, lo(n - 3)) + max(a, lo(n - 2)) + max(a, lo(n - 1)) - EPS <= 3 * w3
+    && 3 * w3 <= hi(n - 3) + hi(n - 2) + hi(n - 1) + EPS;
+}
+
+// voice-check 한 행 — tools/목소리엉킴.py 형식맞음()과 같은 조건. 「모음없음」 행과 수치 행은 서로 배타다.
+// 이 검사는 늘 --no-pitch로 부르니 기본(pitch=false)은 최고음높이 null만 받는다.
+function 엉킴행맞음(m, file, limit = 0.35, { pitch = false } = {}) {
+  if (!m || typeof m !== 'object' || Array.isArray(m) || m.파일 !== file) return false;
+  const keys = Object.keys(m);
+  if ('모음없음' in m) return m.모음없음 === true && keys.length === 2;
+  if (keys.length !== 7 || !엉킴수치키.every((k) => k in m)) return false;
+  // 프레임 상한 1e12 — 목소리엉킴.py _최대프레임과 같은 값(Rust 4시간 상한의 약 144만 프레임에 넉넉한 여유).
+  return Number.isSafeInteger(m.프레임) && m.프레임 >= 1 && m.프레임 <= 1e12
+    && 유한수(m.엉킨비율) && m.엉킨비율 >= 0 && m.엉킨비율 <= 100
+    && 유한수(m.최악3) && m.최악3 >= 0 && m.최악3 <= 1
+    && 유한수(m.중앙) && m.중앙 >= 0 && m.중앙 <= 1
+    && 유한수(m.중앙기본음) && m.중앙기본음 >= F0_MIN && m.중앙기본음 <= F0_MAX && 기본음맞음(m.중앙기본음, m.프레임)
+    && (pitch ? m.최고음높이 === null || (유한수(m.최고음높이) && m.최고음높이 >= PITCH_MIN && m.최고음높이 <= PITCH_MAX) : m.최고음높이 === null)
+    && 엉킴수치맞물림(m, limit);
+}
+
+// voice-check JSON 글 → measured(parseTangle과 같은 값) | 실패 사유 글자
+function 엉킴목록(text, wavs) {
+  let list;
+  try {
+    if (JSON중복키(text)) return '중복 키';
+    list = JSON.parse(text);
+  } catch {
+    return 'JSON 아님';
+  }
+  if (!Array.isArray(list) || list.length !== wavs.length) return '파일 수 다름';
+  if (!list.every((m, i) => 엉킴행맞음(m, wavs[i]))) return '행 형식 오류';
+  const measured = {};
+  for (const m of list) {
+    if (m.모음없음 === true) continue; // parseTangle도 「모음 없음」 줄은 뺀다
+    measured[path.resolve(m.파일)] = { pct: pyFixed(m.엉킨비율, 1), frames: m.프레임, f0: pyFixed(m.중앙기본음, 0) };
+  }
+  return measured;
+}
+
+// synk-media-gate voice-check --no-pitch → { measured }(parseTangle과 같은 값) | null(파이썬으로). quiet면 폴백 사유를 적지 않는다.
+function measureTangleRust(wavs, env = process.env, opts = {}) {
+  if (String(env.SYNK_VOICE_ENGINE || '').toLowerCase() === 'python') return null;
+  if (!Array.isArray(wavs) || wavs.length === 0) return { measured: {} };
+  const bin = mediaGateBin(env);
+  if (!fs.existsSync(bin)) return null;
+  const 폴백 = (why) => { if (!opts.quiet) process.stderr.write(`[media-gate] 올리기전검사 목소리엉킴 폴백: ${why}\n`); return null; };
+  const r = spawnSync(bin, ['voice-check', '--no-pitch', '--', ...wavs], { env, encoding: 'utf8', windowsHide: true, timeout: 600000, maxBuffer: 16 * 1024 * 1024 });
+  if (r.error) return 폴백(`실행 실패(${r.error.code || r.error.message})`);
+  if (r.status !== 0) return 폴백(`종료 ${r.status}`);
+  const measured = 엉킴목록(String(r.stdout || '').trim(), wavs);
+  return typeof measured === 'string' ? 폴백(measured) : { measured };
 }
 
 // ── 링크 ──
@@ -1684,7 +1915,7 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
+module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
   AI_LABEL_PLATFORMS, AI_POLICY_FIX_FROM, bundleDateInfo, bundleDateYmd, aiEvidenceItems, aiEvidenceOf, aiLabelReason, reasonCoversEvidence, aiLabelFindings, aiLabelBlock,

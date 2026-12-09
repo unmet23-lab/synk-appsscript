@@ -7,6 +7,7 @@
 //!   synk-media-gate freeze-check [--] <영상.mp4>                          (tools/정지구간.js frameDiffs)
 //!   synk-media-gate detail-ratio [--] <영상.mp4> --size WxH --fps <f> --idxs <csv> [--detail-min 2.0]   (tools/최종본검사.py 화소)
 //!   synk-media-gate audio-rms [--] <영상.mp4> [--dur <초>] [--rate 16000]   (tools/최종본검사.py audio_rms)
+//!   synk-media-gate voice-check [--문턱 0.35] [--no-pitch] [--] <소리 파일…>   (tools/목소리엉킴.py)
 //!   synk-media-gate --simd-info
 
 mod bg_noise;
@@ -15,10 +16,11 @@ mod freeze_check;
 mod media_fp;
 mod motion_color;
 mod simd;
+mod voice_check;
 
 use std::process::ExitCode;
 
-const SUBCOMMANDS: [&str; 6] = ["motion-color", "media-fp", "bg-noise", "freeze-check", "detail-ratio", "audio-rms"];
+const SUBCOMMANDS: [&str; 7] = ["motion-color", "media-fp", "bg-noise", "freeze-check", "detail-ratio", "audio-rms", "voice-check"];
 
 /// 새 서브커맨드(bg-noise · freeze-check · detail-ratio · audio-rms)가 함께 쓰는 FFmpeg 실행 · 경로 · 반올림 도구.
 pub(crate) mod common {
@@ -353,6 +355,7 @@ fn run_main() -> i32 {
         "freeze-check" => run_sub(freeze_check::run(&args[1..])),
         "detail-ratio" => run_sub(final_check::run_detail_ratio(&args[1..])),
         "audio-rms" => run_sub(final_check::run_audio_rms(&args[1..])),
+        "voice-check" => run_sub(voice_check::run(&args[1..])),
         "--simd-info" => {
             let subs = SUBCOMMANDS.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(",");
             println!(
