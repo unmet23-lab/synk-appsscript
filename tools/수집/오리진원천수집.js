@@ -714,7 +714,7 @@ async function main(argv, 옵션 = {}) {
   const o = 인자(argv);
   const 지금 = 옵션.지금 ?? Date.now();
   const 날짜 = 서울날짜(지금);
-  const 문서뿌리 = 옵션.문서뿌리 || 뿌리;
+  const 문서뿌리 = 옵션.문서뿌리 || process.env.SYNK_ORIGIN_DOC_ROOT || 뿌리;
   const 저장뿌리 = 옵션.저장뿌리 || 기본저장뿌리();
   const 날폴더 = path.join(저장뿌리, 날짜);
   const 파일 = (끝) => path.join(날폴더, `${o.부서}_${끝}`);

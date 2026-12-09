@@ -304,6 +304,11 @@ test('운영 장부 보호: 틀린 인자면 쓰기 전에 멈추고, 자료를 
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const p = (n) => path.join(dir, n);
   fs.mkdirSync(p('판'));
+  // { 요약 } · { 하루 } · { 급증 }만 줄 때 기본 판 자리를 빈 임시 판으로 돌린다(실제 docs/오리진/판을 읽지 않게).
+  fs.mkdirSync(p('기본판'));
+  const 옛판 = process.env.SYNK_ORIGIN_BOARD_DIR;
+  process.env.SYNK_ORIGIN_BOARD_DIR = p('기본판');
+  t.after(() => { if (옛판 === undefined) delete process.env.SYNK_ORIGIN_BOARD_DIR; else process.env.SYNK_ORIGIN_BOARD_DIR = 옛판; });
   fs.writeFileSync(p('요약.json'), JSON.stringify(요약('2026-12-12T01:00:00Z', [{ 날: '2026-12-10', 방문: 5, 핵심행동: 1 }])));
   fs.writeFileSync(p('하루.jsonl'), '');
   const 기본장부 = path.join(require('../tools/lib/공용작업본.js').공용작업본(path.join(__dirname, '..')), '.tmp', '오리진', '반응장부.jsonl');

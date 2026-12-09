@@ -144,7 +144,7 @@ function 판환경(t, 지금) {
   const dir = 임시(t);
   const 원장 = path.join(dir, '선점.sqlite');
   const 판 = (이름 = '판') => { const p = path.join(dir, 이름); fs.mkdirSync(p, { recursive: true }); return p; };
-  const env = (폴더) => ({ ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8', SYNK_ORIGIN_BOARD_NOW: String(지금), SYNK_ORIGIN_BOARD_DIR: 폴더, SYNK_ORIGIN_LEASE_DB: 원장 });
+  const env = (폴더) => ({ ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8', SYNK_ORIGIN_BOARD_NOW: String(지금), SYNK_ORIGIN_BOARD_DIR: 폴더, SYNK_ORIGIN_LEASE_DB: 원장, SYNK_ORIGIN_BOARD_GIT: path.join(dir, '없는-저장소') });
   const 실행 = (폴더, ...a) => spawnSync(process.execPath, [판도구, ...a], { encoding: 'utf8', env: env(폴더) });
   const 따로 = (폴더, ...a) => new Promise((풀림) => {
     const c = spawn(process.execPath, [판도구, ...a], { env: env(폴더) });

@@ -12,6 +12,9 @@ on:
       - 'docs/_ops/보관/**'
       - 'docs/_ops/*.jsonl'
       - 'docs/현장노트/**'
+      - 'docs/오리진/수집함/**'
+      - 'docs/오리진/판/**'
+      - 'docs/오리진/작업장부.md'
   workflow_dispatch:
 
 permissions:

@@ -59,9 +59,10 @@ function 준비(t) {
   fs.writeFileSync(p('원천', '2026-12-04', `오리진-000001-${contentHash.slice(0, 12)}.json`), JSON.stringify(v));
 
   const 자료 = ['--판', p('판'), '--요약', p('요약.json'), '--하루', p('하루.jsonl'), '--급증', p('급증.json'), '--행동목록', p('행동목록.json'), '--걸주소', p('걸주소.json'), '--원천', p('원천'), '--수집함', p('수집함')];
-  const 부름 = (...a) => spawnSync(process.execPath, [도구, ...a], { encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8', SYNK_ORIGIN_BOARD_NOW: String(지금),
-    SYNK_SITE_VISITS_LEDGER: p('방문'), SYNK_SITE_VISITS_SUMMARY: p('요약.json'), SYNK_ORIGIN_SERVER_COLLECT_DIR: p('원천') } });
-  return { p, 자료, 부름, 쓰기: ['--장부', p('출력', '장부.jsonl'), '--상태', p('출력', '상태.json')], 상태: () => JSON.parse(fs.readFileSync(p('출력', '상태.json'), 'utf8')),
+  const 부름에 = (더할환경, ...a) => spawnSync(process.execPath, [도구, ...a], { encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8', SYNK_ORIGIN_BOARD_NOW: String(지금),
+    SYNK_SITE_VISITS_LEDGER: p('방문'), SYNK_SITE_VISITS_SUMMARY: p('요약.json'), SYNK_ORIGIN_SERVER_COLLECT_DIR: p('원천'), ...더할환경 } });
+  const 부름 = (...a) => 부름에({}, ...a);
+  return { p, 자료, 부름, 부름에, 쓰기: ['--장부', p('출력', '장부.jsonl'), '--상태', p('출력', '상태.json')], 상태: () => JSON.parse(fs.readFileSync(p('출력', '상태.json'), 'utf8')),
     장부: () => fs.readFileSync(p('출력', '장부.jsonl'), 'utf8').trim().split('\n').map(JSON.parse) };
 }
 
@@ -135,15 +136,27 @@ test('운영 보호: 자료를 하나라도 따로 주면, 자리를 주지 않�
   const 운영장부 = path.join(path.dirname(동기.기본상태()), '반응장부.jsonl');
   const 앞 = 지문(동기.기본상태()), 앞장부 = 지문(운영장부);
   const 짝들 = [...Array(s.자료.length / 2).keys()].map((i) => s.자료.slice(i * 2, i * 2 + 2));
+  // 한 칸만 줄 때 기본 판 · 수집함 자리는 임시 폴더로 돌린다(실제 docs/오리진/판 · 수집함을 읽지 않게). 보호 판정은 그대로다.
+  const 기본자리 = { SYNK_ORIGIN_BOARD_DIR: s.p('판'), SYNK_ORIGIN_INBOX_DIR: s.p('수집함') };
   for (const 짝 of [...짝들, ['--장부', s.p('출력', '장부.jsonl')]]) {
     if (짝[0] === '--급증') fs.writeFileSync(짝[1], 'null');
-    const r = s.부름(...짝, '--json');
+    const r = s.부름에(기본자리, ...짝, '--json');
     assert.notEqual(r.stdout, '', `${짝[0]} ${r.stderr}`);
     const v = JSON.parse(r.stdout);
     assert.deepEqual([v.운영상태보호, v.상태파일], [true, null], 짝[0]);
     assert.equal(지문(동기.기본상태()), 앞, 짝[0]);
     assert.equal(지문(운영장부), 앞장부, 짝[0]);
     if (짝[0] !== '--장부') assert.deepEqual([v.반응.운영장부보호, v.반응.장부줄], [true, null], `${짝[0]} ${v.반응.오류}`);
+  }
+  // [검수 GA1] 환경 변수(SYNK_ORIGIN_INBOX_DIR)만으로 임시 수집함을 주고 출력 인자를 빼도 운영 상태 · 장부 · SHIFT 원장을 보호한다
+  {
+    const rEnv = s.부름에(기본자리, '--json');
+    assert.notEqual(rEnv.stdout, '', rEnv.stderr);
+    const vEnv = JSON.parse(rEnv.stdout);
+    assert.deepEqual([vEnv.운영상태보호, vEnv.상태파일, vEnv.반응.운영장부보호, vEnv.반응.장부줄, vEnv.shift.상태], [true, null, true, null, '건너뜀']);
+    assert.match(vEnv.shift.까닭, /운영 SHIFT 원장을 건드리지 않았다/);
+    assert.equal(지문(동기.기본상태()), 앞);
+    assert.equal(지문(운영장부), 앞장부);
   }
   const r = s.부름(...s.자료);
   assert.equal(r.status, 0, r.stderr);
@@ -212,11 +225,29 @@ test('쓸 자리 보호: 기본 폴더 · 남의 파일 · 서로 겹치는 자�
     assert.deepEqual(폴더해시(s.p()), 앞, `${장부} ${상태}`);
   };
   const 상태 = s.p('출력', '상태.json'), 장부 = s.p('출력', '장부.jsonl');
-  for (const 안 of ['docs/오리진/수집함', 'docs/오리진/판', 'docs', 'tools', 'tests']) {
+  // 저장소의 docs/오리진/수집함 · 판은 기록 전용 경로라 자식 명령 인자로 넘기지 않는다(ci읽기대조 ②) — 그 둘은 docs 규칙이 덮고,
+  // 판 · 수집함 규칙 자체는 아래 기본 판 자리(SYNK_ORIGIN_BOARD_DIR)와 「경로 충돌」 시험의 --판 · --수집함이 잰다.
+  for (const 안 of ['docs/오리진', 'docs', 'tools', 'tests']) {
     const f = path.join(저장소, 안, '없는-시험-장부.jsonl');
     밖.push(f);
     거절(f, 상태);
     거절(장부, f);
+  }
+  {
+    fs.mkdirSync(s.p('기본판'));
+    fs.mkdirSync(s.p('기본수집함'));
+    const 앞기본 = 폴더해시(s.p());
+    for (const [환경키, 폴더명, 문구] of [['SYNK_ORIGIN_BOARD_DIR', '기본판', /판 폴더와 겹친다/], ['SYNK_ORIGIN_INBOX_DIR', '기본수집함', /수집함 폴더와 겹친다/]]) {
+      const f = s.p(폴더명, '없는-시험-장부.jsonl');
+      for (const [장부자리, 상태자리] of [[f, 상태], [장부, f]]) {
+        const r = s.부름에({ [환경키]: s.p(폴더명) }, ...s.자료, '--장부', 장부자리, '--상태', 상태자리);
+        assert.equal(r.status, 2, `${폴더명} ${장부자리} ${상태자리}`);
+        assert.match(r.stderr, 문구, r.stderr);
+        assert.deepEqual(폴더해시(s.p()), 앞기본);
+      }
+    }
+    fs.rmdirSync(s.p('기본판'));
+    fs.rmdirSync(s.p('기본수집함'));
   }
   거절(s.p('문서링크', '없는-시험-장부.jsonl'), 상태);
   거절(장부, path.join(path.dirname(동기.기본상태()), '수집서버', '없는-시험-상태.json'));
@@ -229,7 +260,7 @@ test('쓸 자리 보호: 기본 폴더 · 남의 파일 · 서로 겹치는 자�
   거절(s.p('out', '장부.jsonl'), s.p('out'));
   거절(s.p('out'), s.p('out.lock', 'state.json'));
   거절(장부, 장부);
-  for (const f of 밖) assert.ok(!fs.existsSync(f), f);
+  for (const f of 밖) assert.ok(!fs.readdirSync(path.dirname(f)).includes(path.basename(f)), f);
 });
 
 test('방문 요약: 파일이 없으면 정상이고, 있는데 깨졌거나 필수 칸이 빠졌으면 오류다', (t) => {
