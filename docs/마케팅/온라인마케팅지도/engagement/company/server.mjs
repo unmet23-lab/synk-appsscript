@@ -418,7 +418,8 @@ export function createCompanyApp(options={}) {
   // 손상 본문 행은 원본을 삭제하지 않고 그대로 보존하면서 정규 키가 없을 때만 410 차단 표식을 함께 기록해 삭제 취소 차단을 유지한다.
   const hasCancelRow=store.db.prepare("SELECT 1 FROM documents WHERE kind='directTaskCancellations' AND id=?");
   const isCancelObject=v=>Boolean(v&&typeof v==='object'&&!Array.isArray(v));
-  const isValidCancel=v=>isCancelObject(v)&&v.malformed!==true;
+  // web-r12 GA8: 빈 객체처럼 실제 취소 기록 필드가 없는 본문은 유효한 취소 기록으로 보지 않는다
+  const isValidCancel=v=>isCancelObject(v)&&v.malformed!==true&&((typeof v.cancelledAt==='string'&&v.cancelledAt.length>0)||(typeof v.cancelledAt==='number'&&Number.isFinite(v.cancelledAt))||v.cancelled===true);
   const readCancelRow=id=>{try{return store.get('directTaskCancellations',id);}catch{return null;}};
   inCancelTx(()=>{
     if(store.get('migrations','directTaskCancellations_canonical_v1'))return;
@@ -436,10 +437,12 @@ export function createCompanyApp(options={}) {
       try{parsed=JSON.parse(row.body);}catch{parsed=null;}
       // web-r11 GA5: 정규 키 본문이 null이나 비객체면 유효한 취소 기록이 없는 것으로 보고 덮어쓰며, 정규 키에 유효한 기록이 확인된 뒤에만 구 키를 지운다
       const existing=readCancelRow(canonical);
-      if(!isCancelObject(parsed)){
+      // web-r12 GA8: 객체여도 취소 기록 필드가 없는 본문(예: {})은 손상 본문과 같이 원본을 보존하고 차단 표식만 남긴다
+      if(!isValidCancel(parsed)){
         malformedPreserved++;
         console.error('[company-server] directTaskCancellations migration preserved malformed row:',row.id);
-        if(!isCancelObject(existing)){
+        // web-r12 GA2: 정규 키 행이 아예 없을 때만 차단 표식을 쓴다. 이미 있는 정규 키 본문(손상본 포함)은 복구 가능성을 위해 절대 덮어쓰지 않는다
+        if(!hasCancelRow.get(canonical)){
           store.put('directTaskCancellations',canonical,{id:canonical,legacyId:row.id,malformed:true,migratedAt});
         }
         continue;
@@ -1444,11 +1447,37 @@ export function createCompanyApp(options={}) {
     const checked=connected.map(c=>c.recentLastCollectedAt||c.lastCollectedAt).filter(x=>x&&Number.isFinite(Date.parse(x))&&Date.parse(x)<=Date.parse(at));
     return {...buildHypeFeed({channels:safe,posts,observations,users:visibleMembers(store,user),now:at}),collection:{intervalMinutes:RECENT_INTERVAL_MINUTES,activeChannels:channels.length,connectedChannels:connected.length,waitingChannels:connected.filter(c=>!c.recentLastCollectedAt&&!c.lastCollectedAt).length,collectingChannels:busy.length,partialChannels:connected.filter(c=>c.recentCoverage?.status==='partial').length,backoffChannels:backoffs.length,failedChannels:backoffs.filter(x=>!x.nextRetryAt).length,nextCheckAt:next.length?next.sort()[0]:null,lastCheckedAt:checked.length?checked.sort().at(-1):null,enabled:settings.enabled===true,backoffs}};
   }
+  // web-r12 GA1: legacy rows already imported into a manually registered channel leave 'legacy:' posts (or manual-import channel snapshots) behind.
+  // When a later rename breaks the canonicalUrl match, those rows still point at the original channel, so importLegacy must adopt it instead of creating a duplicate.
+  const legacyImportScope=row=>Boolean(row&&((row.channelScope==='기존 운영'&&row.publishable)||row.channelScope==='확장 확보'));
+  const legacySnapshotKey=v=>{if(!v||typeof v!=='object')return '';const {id,channelId,source,...rest}=v;return JSON.stringify(Object.keys(rest).sort().map(k=>[k,rest[k]]));};
+  function legacyLinkedChannel(rowId,legacy){
+    const ids=new Set();
+    for(const p of Array.isArray(legacy?.posts)?legacy.posts:[]){if(p?.channelId!==rowId||p.id==null)continue;const post=store.get('posts','legacy:'+p.id);if(post?.channelId)ids.add(post.channelId);}
+    if(!ids.size){
+      const snaps=(Array.isArray(legacy?.channelSnapshots)?legacy.channelSnapshots:[]).filter(s=>s?.channelId===rowId&&s.date);
+      if(snaps.length)for(const ch of store.all('channels')){if(snaps.every(s=>{const got=store.get('channelSnapshots',`${ch.id}:${s.date}`);return got?.source==='manual-import'&&legacySnapshotKey(got)===legacySnapshotKey(s);}))ids.add(ch.id);}
+    }
+    const found=[...ids].map(id=>store.get('channels',id)).filter(ch=>ch&&(!ch.legacyId||ch.legacyId===rowId));
+    return found.length===1?found[0]:null;
+  }
+  // web-r12 GA1: before a rename drops the old address, find the legacy ledger row that still matches the channel so its legacyId survives. Any read failure keeps the old behavior.
+  async function legacyRowIdForChannel(channel){
+    try{
+      const map=JSON.parse(await readFile(legacyMapPath,'utf8'));const rows=Array.isArray(map?.queries?.channels?.rows)?map.queries.channels.rows:[];
+      const current=canonicalOf(channel.canonicalUrl);
+      for(const row of rows){if(!legacyImportScope(row))continue;try{if(normalizeChannelUrl(row.publicUrl).canonicalUrl===current)return row.id;}catch{}}
+      let legacy=null;try{legacy=JSON.parse(await readFile(legacyRecordsPath,'utf8'));}catch{legacy=null;}
+      const rowIds=new Set(rows.filter(legacyImportScope).map(row=>row.id));
+      for(const p of Array.isArray(legacy?.posts)?legacy.posts:[]){if(!rowIds.has(p?.channelId)||p.id==null)continue;if(store.get('posts','legacy:'+p.id)?.channelId===channel.id)return p.channelId;}
+    }catch{}
+    return null;
+  }
   async function importLegacy(user){admin(user);const map=JSON.parse(await readFile(legacyMapPath,'utf8'));
     let legacy={posts:[],snapshots:[],channelSnapshots:[]};try{legacy=JSON.parse(await readFile(legacyRecordsPath,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
     return store.transaction(()=>{const mappings=new Map(),added=[],skipped=[];
-      for(const row of map.queries.channels.rows){if(!((row.channelScope==='기존 운영'&&row.publishable)||row.channelScope==='확장 확보'))continue;
-        try{const parsed=normalizeChannelUrl(row.publicUrl);let c=store.all('channels').find(x=>x.legacyId&&x.legacyId===row.id)||store.all('channels').find(x=>canonicalOf(x.canonicalUrl)===parsed.canonicalUrl);if(c&&!c.legacyId){c={...c,legacyId:row.id};store.put('channels',c.id,c);}if(!c){const id=randomUUID();c={...parsed,id,displayName:[row.brand,row.country,row.handle].filter(Boolean).join(' · '),ownerIds:[user.id],active:true,status:'not-connected',createdAt:clock(),teamId:user.teamId||null,legacyId:row.id};store.put('channels',id,c);seedOwnership(store,c,clock());added.push(id);}mappings.set(row.id,c.id);
+      for(const row of map.queries.channels.rows){if(!legacyImportScope(row))continue;
+        try{const parsed=normalizeChannelUrl(row.publicUrl);let c=store.all('channels').find(x=>x.legacyId&&x.legacyId===row.id)||legacyLinkedChannel(row.id,legacy)||store.all('channels').find(x=>canonicalOf(x.canonicalUrl)===parsed.canonicalUrl);if(c&&!c.legacyId){c={...c,legacyId:row.id};store.put('channels',c.id,c);}if(!c){const id=randomUUID();c={...parsed,id,displayName:[row.brand,row.country,row.handle].filter(Boolean).join(' · '),ownerIds:[user.id],active:true,status:'not-connected',createdAt:clock(),teamId:user.teamId||null,legacyId:row.id};store.put('channels',id,c);seedOwnership(store,c,clock());added.push(id);}mappings.set(row.id,c.id);
         }catch{skipped.push({id:row.id,url:row.publicUrl,reason:'지원하지 않는 주소라 예전 기록장에 그대로 뒀어요.'});}}
       for(const p of legacy.posts){const channelId=mappings.get(p.channelId);if(!channelId)continue;const id='legacy:'+p.id;store.put('posts',id,{...p,id,channelId,source:'manual-import'});}
       for(const s of legacy.snapshots){const postId='legacy:'+s.postId;if(!store.get('posts',postId))continue;const id=`${postId}:${s.date}`;store.put('snapshots',id,{...s,id,postId,source:'manual-import'});}
@@ -2836,6 +2865,8 @@ export function createCompanyApp(options={}) {
           // GA4 · A3: only an actual address change needs an admin; channel writers may resend the current address with other details.
           const urlDiffers=Boolean(parsedUrl&&parsedUrl.canonicalUrl!==canonicalOf(c.canonicalUrl));
           if(urlDiffers)admin(user);
+          // web-r12 GA1: keep the legacy ledger link before the old address that matched it disappears.
+          const preLegacyId=urlDiffers&&!c.legacyId?await legacyRowIdForChannel(c):null;
           // Connected Instagram/Threads renames must prove the live token's username matches the target handle before mutating DB or clearing ACCOUNT_MISMATCH.
           let verifiedRename=null;
           if(urlDiffers&&['instagram','threads'].includes(c.platform)){
@@ -2859,6 +2890,37 @@ export function createCompanyApp(options={}) {
               verifiedRename={preVersion,preCredsSnap,identityId:verified?.identity?.id||null,appScopedId:verified?.identity?.appScopedId||null};
             }
           }
+          // web-r12 GA3: a connected TikTok rename must prove the live token's open_id and username match the target handle, or the next collection hits ACCOUNT_MISMATCH.
+          if(urlDiffers&&c.platform==='tiktok'){
+            const preCreds=store.secret('channel:'+c.id);
+            if(c.externalId&&!preCreds?.accessToken)throw httpError('이미 공식 계정 ID가 확인된 채널은 계정이 연결된 상태에서만 주소를 바꿀 수 있어요.',409);
+            if(preCreds?.accessToken){
+              if(c.status==='collecting'||c.recentStatus==='collecting')throw httpError('수집이 진행 중인 채널은 끝난 뒤 주소를 바꿔 주세요.',409);
+              const preHold=credentialHoldReason(c,c,preCreds.connectedBy?store.get('users',preCreds.connectedBy):undefined);
+              if(preHold)throw httpError(preHold[1],409);
+              const preCredsSnap=JSON.stringify([preCreds.accessToken,preCreds.authType,preCreds.accountId,preCreds.appScopedId,preCreds.expiresAt,preCreds.dataAccessExpiresAt]);
+              const preVersion=c.connectionVersion||0;
+              const authorizeRename=()=>{const cur=session(req);if(!cur||cur.hash!==auth.hash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);const liveUser=store.get('users',cur.user.id);if(!liveUser?.active)throw httpError('로그인 상태를 다시 확인해 주세요.',401);admin(liveUser);return liveUser;};
+              let tiktokUser=null;
+              try{
+                const fetchImpl=options.tiktokConnectionFetch||fetch;
+                const response=await fetchImpl('https://open.tiktokapis.com/v2/user/info/?fields=open_id,username',{headers:{Authorization:`Bearer ${preCreds.accessToken}`},signal:socialAbort.signal});
+                authorizeRename();
+                if(!response?.ok)throw Object.assign(new Error('tiktok user info failed'),{tiktokStatus:response?.status||0});
+                const body=await response.json();
+                authorizeRename();
+                tiktokUser=body?.data?.user||null;
+              }catch(error){
+                if(error?.status===401||error?.status===403)throw error;
+                if(error?.tiktokStatus===401)throw httpError('TikTok 계정 연결이 만료됐어요. 다시 연결한 뒤 주소를 바꿔 주세요.',409);
+                throw httpError('연결된 계정의 현재 핸들을 확인하지 못했어요.',502);
+              }
+              if(typeof tiktokUser?.open_id!=='string'||!tiktokUser.open_id||typeof tiktokUser?.username!=='string'||!tiktokUser.username)throw httpError('연결된 계정의 현재 핸들을 확인하지 못했어요.',502);
+              if(tiktokUser.username.toLowerCase()!==(parsedUrl.handle||'').toLowerCase())throw httpError('연결된 TikTok 계정의 사용자명이 새 주소와 달라요. 주소를 확인하거나 맞는 계정으로 다시 연결해 주세요.',409);
+              if((preCreds.accountId&&preCreds.accountId!==tiktokUser.open_id)||(c.externalId&&c.externalId!==tiktokUser.open_id))throw httpError('연결된 TikTok 계정이 이 채널의 공식 계정 ID와 달라요. 맞는 계정으로 다시 연결해 주세요.',409);
+              verifiedRename={preVersion,preCredsSnap,identityId:tiktokUser.open_id,appScopedId:null};
+            }
+          }
           store.transaction(()=>{
             // P3 #4: the verification await may outlive a logout, deactivation or demotion, so re-read the live session and user.
             const curSession=session(req);if(!curSession||curSession.hash!==auth.hash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);
@@ -2874,7 +2936,7 @@ export function createCompanyApp(options={}) {
             if(urlChanged){
               admin(liveUser);
               if(live.status==='collecting'||live.recentStatus==='collecting')throw httpError('수집이 진행 중인 채널은 끝난 뒤 주소를 바꿔 주세요.',409);
-              if(['instagram','threads'].includes(live.platform)){
+              if(['instagram','threads','tiktok'].includes(live.platform)){
                 const curCreds=store.secret('channel:'+live.id);
                 if(verifiedRename){
                   // GA2 · GA3: the token proven before the await must still be the live, usable connection.
@@ -2887,6 +2949,7 @@ export function createCompanyApp(options={}) {
                   const commitNowIso=new Date(clock()).toISOString(),commitNowMs=Date.parse(commitNowIso);
                   const expiredText='확인하는 동안 계정 연결이 만료됐어요. 다시 연결한 뒤 시도해 주세요.';
                   if(live.platform==='threads'&&(!curCreds.expiresAt||!Number.isFinite(Date.parse(curCreds.expiresAt))||Date.parse(curCreds.expiresAt)<=commitNowMs))throw httpError(expiredText,409);
+                  if(live.platform==='tiktok'&&curCreds.expiresAt!=null&&curCreds.expiresAt!==''&&(!Number.isFinite(Date.parse(curCreds.expiresAt))||Date.parse(curCreds.expiresAt)<=commitNowMs))throw httpError(expiredText,409);
                   if(live.platform==='instagram'&&((curCreds.expiresAt!=null&&curCreds.expiresAt!==''&&(!Number.isFinite(Date.parse(curCreds.expiresAt))||Date.parse(curCreds.expiresAt)<=commitNowMs))||metaDataAccessExpired(live,curCreds,{purpose:'comments',requiredScopes:metaCommentScopes(live.platform,curCreds.authType),now:commitNowIso})))throw httpError(expiredText,409);
                   // P3 #3: promoting an app-scoped externalId to the canonical user_id must move credentials.accountId too, or the collector/replies hit ACCOUNT_MISMATCH right after.
                   if(verifiedRename.identityId&&curCreds.accountId!==verifiedRename.identityId)renameCreds={...curCreds,accountId:verifiedRename.identityId,...(verifiedRename.appScopedId?{appScopedId:verifiedRename.appScopedId}:{})};
@@ -2901,6 +2964,7 @@ export function createCompanyApp(options={}) {
               if(store.all('channels').some(other=>other.id!==c.id&&canonicalOf(other.canonicalUrl)===parsedUrl.canonicalUrl))throw httpError('이미 등록된 채널 주소예요.',409);
               if(nextExternalId&&store.all('channels').some(other=>other.id!==c.id&&other.platform===live.platform&&other.externalId===nextExternalId))throw httpError('이미 등록된 공식 계정 ID예요.',409);
               const prevHealthGen=socialReplies.binding(c.id);
+              if(!live.legacyId&&preLegacyId&&canonicalOf(live.canonicalUrl)===canonicalOf(c.canonicalUrl)&&!store.all('channels').some(other=>other.id!==c.id&&other.legacyId===preLegacyId))updated.legacyId=preLegacyId;
               updated.canonicalUrl=parsedUrl.canonicalUrl;updated.handle=parsedUrl.handle||null;updated.externalId=nextExternalId;updated.label=parsedUrl.label||parsedUrl.handle||nextExternalId||live.label;
               const identityChanged=(updated.canonicalUrl||null)!==(live.canonicalUrl||null)||(updated.handle||null)!==(live.handle||null)||(updated.externalId||null)!==(live.externalId||null);
               if(identityChanged){

@@ -110,6 +110,8 @@ const UI = Object.freeze({
   wipeGraceExpired: '30초 유예가 끝났습니다. 지금 삭제를 확정하거나 취소할 수 있습니다.',
   done: '반영했습니다.',
   undone: '방금 기억을 취소했습니다.',
+  confirmExpired: '확인 시간이 지나 카드를 닫았습니다. 필요하시면 다시 말씀해 주세요.',
+  confirmCancelled: '취소했습니다.',
   close: '닫기',
   tutorPulse: 'PULSE 튜터',
   tutorNone: '튜터 없이 공부하기',
@@ -292,12 +294,13 @@ function markStateMutation() {
   S.stateMutSeq += 1;
   S.refreshInFlight = null;
 }
-async function post(path, body, opts) {
-  markStateMutation();
+// web-r12 GA4: 화면 표시 설정처럼 대화 상태를 바꾸지 않는 저장은 bumpMut: false로 진행 중인 /state 조회를 무효화하지 않는다
+async function post(path, body, { bumpMut = true, ...opts } = {}) {
+  if (bumpMut) markStateMutation();
   try {
     return await api(path, { method: 'POST', body, ...opts });
   } finally {
-    markStateMutation();
+    if (bumpMut) markStateMutation();
   }
 }
 
@@ -419,7 +422,7 @@ async function handleError(err, { inBoot = false } = {}) {
     await refresh().catch(() => { renderAll(); });
     return;
   }
-  if (err?.status === 409) await refresh().catch(() => {});
+  if (err?.status === 409) await refresh(undefined, { forceFresh: true }).catch(() => {});
 }
 // 같은 단추를 두 번 눌러 겹치지 않게 한 번에 하나만 보낸다(A8: 비활성화 직전 포커스 키 기록, A1/GA2: 로그아웃과 칸 전환 뒤 도착한 늦은 응답 차단)
 async function run(task, button = null, { checkCompartment = true, onError = null } = {}) {
@@ -488,7 +491,7 @@ function withEduStateGuard(body) {
 function saveLook() {
   if (!S.state || S.state.locked || S.state.e2e_sealed_local_only) return;
   const settings = { theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', largeText: document.documentElement.dataset.largeText === '1' };
-  post('/action', withEduStateGuard({ type: 'update_settings', compartment: S.compartment, settings })).catch(() => {});
+  post('/action', withEduStateGuard({ type: 'update_settings', compartment: S.compartment, settings }), { bumpMut: false }).catch(() => {});
 }
 
 // ── 시작 ──
@@ -722,7 +725,7 @@ async function logout(event) {
 }
 
 // ── 상태 ──
-async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice', { deferApply = false, inBoot = false, forceFresh = false } = {}) {
+async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice', { deferApply = false, inBoot = false, forceFresh = false, mutRetry = 0 } = {}) {
   const epoch = S.authEpoch;
   const reqComp = S.compartment;
   const expectedUserId = S.user?.id || null;
@@ -747,7 +750,7 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
     return deferApply ? shared : shared.data;
   }
   const seq = ++S.refreshSeq;
-  const entry = { seq, epoch, comp: reqComp, vessel, hiddenSeq: hiddenSnap, mutSeq: mutSnap, promise: null };
+  const entry = { seq, epoch, comp: reqComp, vessel, hiddenSeq: hiddenSnap, mutSeq: mutSnap, promise: null, mutStale: false };
   const task = (async () => {
     try {
       const data = await api(`/state?compartment=${encodeURIComponent(reqComp)}&vessel=${vessel}`);
@@ -756,7 +759,11 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
         throw new MotifError(409, 'SESSION_USER_MISMATCH', data);
       }
       // GA1, A7, web-r10 GA2: 칸 전환이나 로그아웃, 더 최신 조회가 먼저 반영됐으면 늦게 온 옛 응답은 버린다
-      if (seq < S.appliedRefreshSeq || seq !== S.refreshSeq || mutSnap !== S.stateMutSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+      if (seq < S.appliedRefreshSeq || seq !== S.refreshSeq || mutSnap !== S.stateMutSeq || epoch !== S.authEpoch || reqComp !== S.compartment) {
+        // web-r12 GA4: 오직 상태 변경 세대 때문에 버린 응답인지 기록해 활성 탭 조회가 최신 상태로 다시 받게 한다
+        entry.mutStale = seq >= S.appliedRefreshSeq && seq === S.refreshSeq && epoch === S.authEpoch && reqComp === S.compartment && mutSnap !== S.stateMutSeq;
+        return null;
+      }
       const result = { data, seq, epoch, comp: reqComp, vessel, applied: false };
       if (!deferApply && (!S.sessionMasked || inBoot)) {
         S.eduLoadFailed = false;
@@ -782,7 +789,13 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
   entry.promise = task;
   S.refreshInFlight = entry;
   const out = await task;
-  if (!out) return null;
+  if (!out) {
+    // web-r12 GA4: 같은 세션, 같은 칸, 같은 활성 탭의 조회가 쓰기 응답 때문에만 버려졌으면 최대 2회 최신 조회를 다시 실행해 화면에 반영한다
+    if (entry.mutStale && !deferApply && !inBoot && mutRetry < 2 && epoch === S.authEpoch && reqComp === S.compartment && S.user && vessel === (S.vessel === 'education' ? 'education' : 'voice')) {
+      return refresh(vessel, { forceFresh: true, mutRetry: mutRetry + 1 });
+    }
+    return null;
+  }
   return deferApply ? out : out.data;
 }
 function applyState(data) {
@@ -899,28 +912,26 @@ async function checkSessionSync({ force = false, mask = false, refreshState = fa
     if (wantRefresh && gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
       let fresh = false;
       try {
-        let fetched = null;
-        try {
-          fetched = await refresh(undefined, { deferApply: true });
-          while (!fetched && S.refreshInFlight && S.refreshInFlight.epoch === epoch && epoch === S.authEpoch && S.user && !S.sessionSyncQueued) {
-            fetched = await S.refreshInFlight.promise;
+        // web-r12 GA6: /session 확인이 끝난 뒤의 조회와 재시도는 모두 forceFresh로 새로 받아, /session 이전에 시작된 조회를 절대 재사용하지 않는다
+        // web-r11 GA4, web-r12 GA7: 회사 칸 권한 회수는 첫 조회든 재조회든 같은 확인 흐름에서 개인 칸으로 옮겨 상태를 받아 검증하고 가림막 해제까지 마친다
+        const fetchFresh = async () => {
+          try {
+            return await refresh(undefined, { deferApply: true, forceFresh: true });
+          } catch (revokeErr) {
+            if (revokeErr?.code !== 'COMPANY_ACCESS_REVOKED' || epoch !== S.authEpoch || !S.user) throw revokeErr;
+            toast(T.errCompanyRevoked);
+            S.pendingTextRetryByComp.delete('company');
+            S.compartment = 'personal';
+            resetCompartmentView();
+            if ($('textInput')) $('textInput').value = S.draftInputs.get(draftInputKey('personal')) || '';
+            return await refresh(undefined, { deferApply: true, forceFresh: true });
           }
-        } catch (revokeErr) {
-          // web-r11 GA4: 회사 칸 권한 회수는 개인 칸으로 옮긴 뒤 같은 확인 흐름에서 개인 칸 상태를 받아 검증하고 가림막 해제까지 마친다
-          if (revokeErr?.code !== 'COMPANY_ACCESS_REVOKED' || epoch !== S.authEpoch || !S.user) throw revokeErr;
-          toast(T.errCompanyRevoked);
-          S.pendingTextRetryByComp.delete('company');
-          S.compartment = 'personal';
-          resetCompartmentView();
-          if ($('textInput')) $('textInput').value = S.draftInputs.get(draftInputKey('personal')) || '';
-          fetched = await refresh(undefined, { deferApply: true, forceFresh: true });
-        }
+        };
+        let fetched = await fetchFresh();
         // web-r11 GA3: 같은 세션의 정상 쓰기 응답이 순번을 밀어 복귀 조회가 버려졌으면 최신 상태를 최대 2회 새로 받아 판단한다
         const sameSync = () => epoch === S.authEpoch && S.user && !S.sessionSyncQueued && !S.loggingOut;
         for (let retry = 0; retry < 2 && !fetched && sameSync(); retry++) {
-          const pending = S.refreshInFlight;
-          if (pending && pending.epoch === epoch) fetched = await pending.promise;
-          if (!fetched && sameSync()) fetched = await refresh(undefined, { deferApply: true, forceFresh: true });
+          fetched = await fetchFresh();
         }
         if (epoch !== S.authEpoch || !S.user) return;
         if (fetched?.data) {
@@ -1386,7 +1397,7 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
   scrollToEnd(stream);
   // A2: 응답 대기 중 다른 탭으로 옮겼을 수 있으므로 현재 열린 탭(S.vessel)으로 서버 정본을 다시 받는다
   if (data.stored_event_ids?.length || data.under_14_detected || data.weekly_card?.needed) {
-    refresh(S.vessel === 'education' ? 'education' : 'voice').catch(() => {});
+    refresh(S.vessel === 'education' ? 'education' : 'voice', { forceFresh: true }).catch(() => {});
   } else renderAll();
 }
 function receiptRow(receipt) {
@@ -1411,7 +1422,15 @@ function confirmCard(data, text) {
   // srv8 GE5, GE6: 서버가 확인창마다 발급한 1회용 confirm_id를 그대로 돌려보내 다른 확인창과 섞이지 않게 한다
   const confirmId = typeof data.pending_action.confirm_id === 'string' && data.pending_action.confirm_id ? data.pending_action.confirm_id : null;
   const openedWipeEpoch = Number.isSafeInteger(S.state?.wipe_epoch) ? S.state.wipe_epoch : null;
-  const card = el('div', { class: 'confirm', role: 'group' }, el('p', { class: 'confirm-text', text: data.confirmation_prompt || '' }));
+  const promptEl = el('p', { class: 'confirm-text', text: data.confirmation_prompt || '' });
+  const card = el('div', { class: 'confirm', role: 'group' }, promptEl);
+  // web-r12 GA5: 확인 카드를 닫을 때는 두 단추를 즉시 없애고 안내 문구만 남긴다
+  const closeCard = message => {
+    for (const b of row.querySelectorAll('button')) b.disabled = true;
+    row.remove();
+    promptEl.textContent = message;
+    card.classList.add('is-closed');
+  };
   const decide = async (decision, button) => {
     const epoch = S.authEpoch;
     const reqComp = S.compartment;
@@ -1419,9 +1438,17 @@ function confirmCard(data, text) {
     if (intent !== 'wipe_all' && intent !== 'switch_casual_honorific') body.text = text;
     if (decision === 'confirm' && openedWipeEpoch !== null) body.expectedWipeEpoch = openedWipeEpoch;
     if (confirmId) body.confirm_id = confirmId;
-    const res = await run(() => post('/action', body), button);
-    if (!res || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
-    row.remove();
+    let failure = null;
+    const res = await run(() => post('/action', body), button, { onError: err => { failure = err; } });
+    if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
+    if (!res) {
+      // web-r12 GA5: 30분이 지나 만료된 확인 카드는 서버가 409를 돌려주므로 확인이든 취소든 카드를 닫아 같은 오류가 반복되지 않게 한다
+      const code = String(failure?.code || '');
+      if (failure && (failure.status === 409 || code === 'STATE_CHANGED_RETRY' || (decision === 'cancel' && code.includes('EXPIRED')))) closeCard(UI.confirmExpired);
+      return;
+    }
+    if (decision === 'cancel') closeCard(UI.confirmCancelled);
+    else row.remove();
     applyState(res);
     if (decision === 'confirm') {
       if (intent === 'wipe_all') { toast(res.notice || T.wipeGraceNotice); openDrawer('wipe'); } else toast(UI.done);
@@ -1802,7 +1829,7 @@ async function requestWipe(button) {
   toast(data.notice || T.wipeGraceNotice);
   renderAll();
   renderDrawer();
-  await refresh().catch(() => {});
+  await refresh(undefined, { forceFresh: true }).catch(() => {});
 }
 async function cancelWipe(button) {
   const reqComp = S.compartment;
@@ -1853,7 +1880,7 @@ async function cancelWipe(button) {
   toast(UI.done);
   renderAll();
   renderDrawer();
-  await refresh().catch(handleError);
+  await refresh(undefined, { forceFresh: true }).catch(handleError);
 }
 async function finalizeWipe(button) {
   if (!S.pendingWipe || remainingSeconds() > 0) return;
@@ -1868,7 +1895,7 @@ async function finalizeWipe(button) {
   toast(UI.done);
   renderAll();
   renderDrawer();
-  await refresh().catch(handleError);
+  await refresh(undefined, { forceFresh: true }).catch(handleError);
   if (epoch === S.authEpoch && S.user) renderDrawer();
 }
 
