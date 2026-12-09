@@ -264,6 +264,15 @@ export function parsePeImports(buf) {
     }
     throw new Error(`RVA ${rva.toString(16)} 매핑 실패`);
   };
+  // RVA 기준 [rva, rva+len) 구간이 한 구역의 파일상 원시 데이터 안에 통째로 있어야 한다 → 파일 오프셋
+  const span = (rva, len, what) => {
+    const s = secs.find(x => rva >= x.va && rva < x.va + x.rsize);
+    if (!s) throw new Error(`${what}: RVA ${rva.toString(16)} 매핑 실패`);
+    if (rva + len > s.va + s.rsize) throw new Error(`${what}: RVA ${rva.toString(16)}+${len}가 구역 경계를 넘음`);
+    const o = rva - s.va + s.raw;
+    if (o + len > buf.length) throw new Error(`${what}: RVA ${rva.toString(16)}+${len}가 파일 밖`);
+    return o;
+  };
   // C 문자열: 담고 있는 구역의 원시 파일 범위 안에서 NUL로 끝나야 한다
   const cstr = o => {
     const s = secs.find(x => o >= x.raw && o < x.raw + x.rsize);
@@ -274,34 +283,53 @@ export function parsePeImports(buf) {
     if (e >= end) throw new Error(`문자열 오프셋 ${o.toString(16)}이 구역 안에서 NUL로 끝나지 않음`);
     return buf.toString('latin1', o, e);
   };
-  const thunks = rva => {
+  // thunk 배열: RVA 0 · 빈 목록 · 구역 경계 넘침은 닫힌 실패(가져오기를 못 읽은 채 통과하지 않는다)
+  const thunks = (rva, dll) => {
     const out = [];
-    if (!rva) return out;
-    let o = off(rva);
-    for (;;) {
+    if (!rva) throw new Error(`${dll}: thunk RVA 0(가져오기 심볼을 읽을 수 없음)`);
+    const step = pe64 ? 8 : 4;
+    for (let i = 0; ; i++) {
+      if (i > 65536) throw new Error(`${dll}: thunk 배열이 끝나지 않음`);
+      const o = span(rva + i * step, step, `${dll} thunk`);
       const lo = buf.readUInt32LE(o), hi = pe64 ? buf.readUInt32LE(o + 4) : 0;
       if (!lo && !hi) break;
       const ordinalFlag = pe64 ? (hi & 0x80000000) !== 0 : (lo & 0x80000000) !== 0;
-      out.push(ordinalFlag ? { ordinal: lo & 0xffff } : { name: cstr(off(lo & 0x7fffffff) + 2) });
-      o += pe64 ? 8 : 4;
+      if (!ordinalFlag && pe64 && hi) throw new Error(`${dll}: 이름 thunk의 상위 32비트가 0이 아님`);
+      out.push(ordinalFlag ? { ordinal: lo & 0xffff } : { name: cstr(span(lo & 0x7fffffff, 3, `${dll} 이름`) + 2) });
     }
+    if (!out.length) throw new Error(`${dll}: 가져오기 심볼 목록이 비어 있음`);
     return out;
   };
+  // 데이터 디렉터리: 선언 크기 전체가 한 구역 안이어야 한다
+  const dirSpan = (d, what) => {
+    if (!d.rva) return null;
+    if (d.size === 0) throw new Error(`${what} 디렉터리 크기 0`);
+    span(d.rva, d.size, `${what} 디렉터리`);
+    return d;
+  };
   const dlls = [];
-  const imp = dir(1);
-  if (imp.rva) {
-    for (let o = off(imp.rva); ; o += 20) {
+  const imp = dirSpan(dir(1), 'Import');
+  if (imp) {
+    for (let k = 0; ; k++) {
+      const o = span(imp.rva + k * 20, 20, 'Import Descriptor');
       const oft = buf.readUInt32LE(o), nameRva = buf.readUInt32LE(o + 12), ft = buf.readUInt32LE(o + 16);
       if (!oft && !nameRva && !ft) break;
-      dlls.push({ dll: cstr(off(nameRva)).toLowerCase(), delay: false, symbols: thunks(oft || ft) });
+      if (!nameRva) throw new Error('Import Descriptor: DLL 이름 RVA 0');
+      const dll = cstr(off(nameRva)).toLowerCase();
+      dlls.push({ dll, delay: false, symbols: thunks(oft || ft, dll) });
     }
   }
-  const delayDir = dir(13);
-  if (delayDir.rva) {
-    for (let o = off(delayDir.rva); ; o += 32) {
+  const delayDir = dirSpan(dir(13), 'Delay-Load');
+  if (delayDir) {
+    for (let k = 0; ; k++) {
+      const o = span(delayDir.rva + k * 32, 32, 'Delay-Load Descriptor');
+      let allZero = true;
+      for (let j = 0; j < 32; j += 4) if (buf.readUInt32LE(o + j)) { allZero = false; break; }
+      if (allZero) break;
       const nameRva = buf.readUInt32LE(o + 4), intRva = buf.readUInt32LE(o + 16);
-      if (!nameRva) break;
-      dlls.push({ dll: cstr(off(nameRva)).toLowerCase(), delay: true, symbols: thunks(intRva) });
+      if (!nameRva) throw new Error('Delay-Load Descriptor: DLL 이름 RVA 0');
+      const dll = cstr(off(nameRva)).toLowerCase();
+      dlls.push({ dll, delay: true, symbols: thunks(intRva, dll) });
     }
   }
   return { pe64, machine: buf.readUInt16LE(coff), dlls };
@@ -747,7 +775,47 @@ function verifyRecordAndStage(stage) {
   return { staged, detail: { ...staged.files, buildRecord: rec.createdAt, sourceHash: now.hash.slice(0, 16) } };
 }
 
-// 모든 필수 단계 통과 시에만: 전부 임시 파일로 먼저 복사(하나라도 실패하면 아무것도 바꾸지 않음) → rename
+// 여러 파일 원자 교체: plan = [[원본, 대상 폴더, 이름], …]
+// ① 전부 임시 사본으로 복사 · 해시 대조(실패하면 아무것도 바꾸지 않음) ② 기존 파일을 백업 이름으로 옮겨 둠
+// ③ 임시 사본을 제자리로 rename ④ 중간에 하나라도 실패하면 이미 바꾼 파일을 지우고 백업을 되돌려 바이너리 · 해시 핀을 원래 쌍으로 복구
+// rename 함수는 시험에서 실패를 주입하려고 받는다
+export function commitReplace(plan, { rename = fs.renameSync } = {}) {
+  const tag = crypto.randomBytes(6).toString('hex');
+  const tmps = [];
+  const backups = [];   // [백업 경로, 원래 경로]
+  const placed = [];    // 새로 놓은 대상 경로(백업 없는 새 파일 포함)
+  try {
+    for (const [src, dir, name] of plan) {
+      const tmp = path.join(dir, `${name}.${tag}.tmp`);
+      fs.copyFileSync(src, tmp);
+      tmps.push([tmp, dir, name]);
+      if (fileSha(tmp) !== fileSha(src)) throw new Error(`임시 사본 해시 불일치: ${name}`);
+    }
+    for (const [, dir, name] of tmps) {
+      const dest = path.join(dir, name);
+      if (!fs.existsSync(dest)) continue;
+      const bak = path.join(dir, `${name}.${tag}.bak`);
+      rename(dest, bak);
+      backups.push([bak, dest]);
+    }
+    for (const [tmp, dir, name] of tmps) {
+      const dest = path.join(dir, name);
+      rename(tmp, dest);
+      placed.push(dest);
+    }
+  } catch (e) {
+    const rollbackErrors = [];
+    for (const dest of placed) { try { fs.rmSync(dest, { force: true }); } catch (re) { rollbackErrors.push(`${dest}: ${re.message}`); } }
+    for (const [bak, dest] of backups.reverse()) { try { fs.renameSync(bak, dest); } catch (re) { rollbackErrors.push(`${dest}: ${re.message}`); } }
+    for (const [tmp] of tmps) fs.rmSync(tmp, { force: true });
+    throw new Error(`native 교체 실패 → ${rollbackErrors.length ? `롤백 일부 실패(${rollbackErrors.join('; ')}, 백업 .${tag}.bak 확인)` : '원래 파일로 되돌림'}: ${e.message}`);
+  }
+  for (const [tmp] of tmps) fs.rmSync(tmp, { force: true });
+  for (const [bak] of backups) fs.rmSync(bak, { force: true });
+  return { replaced: plan.length };
+}
+
+// 모든 필수 단계 통과 시에만: 전부 임시 파일로 먼저 복사(하나라도 실패하면 아무것도 바꾸지 않음) → rename(실패하면 롤백)
 // 순서: 바이너리 → .sha256 → SBOM.json · THIRD_PARTY_NOTICES.txt(같은 실행의 스테이징 산출물만 함께 게시)
 function installNative(staged) {
   fs.mkdirSync(NATIVE, { recursive: true });
@@ -757,19 +825,8 @@ function installNative(staged) {
     [staged.docs.sbom, WS, 'SBOM.json'],
     [staged.docs.notices, WS, 'THIRD_PARTY_NOTICES.txt'],
   ];
-  const tmps = [];
   const docHashes = { sbom: fileSha(staged.docs.sbom), notices: fileSha(staged.docs.notices) };
-  try {
-    for (const [src, dir, name] of plan) {
-      const tmp = path.join(dir, `${name}.${crypto.randomBytes(6).toString('hex')}.tmp`);
-      fs.copyFileSync(src, tmp);
-      if (fileSha(tmp) !== fileSha(src)) throw new Error(`임시 사본 해시 불일치: ${name}`);
-      tmps.push([tmp, dir, name]);
-    }
-    for (const [tmp, dir, name] of tmps) fs.renameSync(tmp, path.join(dir, name));
-  } finally {
-    for (const [tmp] of tmps) fs.rmSync(tmp, { force: true });
-  }
+  commitReplace(plan);
   const nodeHash = fileSha(path.join(NATIVE, 'shield-win-x64.node')), cliHash = fileSha(path.join(NATIVE, 'synk-shield-cli.exe'));
   if (nodeHash !== staged.files.node.sha256 || cliHash !== staged.files.cli.sha256) throw new Error('교체 뒤 native 해시가 스테이징과 다름');
   if (fileSha(path.join(WS, 'SBOM.json')) !== docHashes.sbom || fileSha(path.join(WS, 'THIRD_PARTY_NOTICES.txt')) !== docHashes.notices) throw new Error('게시 뒤 SBOM · 고지 해시가 스테이징과 다름');
@@ -1064,7 +1121,11 @@ export function denyFallbackCheck(meta, denyText) {
   const exceptions = new Map();
   for (const e of d['licenses.exceptions'] || []) {
     const name = String(e.crate ?? e.name ?? '').split('@')[0];
-    if (name) exceptions.set(name, new Set([...(exceptions.get(name) || []), ...(e.allow || [])]));
+    // 예외도 관문 정책 안의 라이선스만 허용한다(예외로 정책 밖 라이선스를 들여오지 않게)
+    const exAllow = Array.isArray(e.allow) ? e.allow.map(String) : [];
+    const outside = exAllow.filter(x => !ALLOWED_LICENSES.has(x));
+    if (outside.length) bad.push(`deny.toml licenses.exceptions(${name || '?'}) 허용 밖 라이선스: ${outside.join(',')}`);
+    if (name) exceptions.set(name, new Set([...(exceptions.get(name) || []), ...exAllow.filter(x => ALLOWED_LICENSES.has(x))]));
   }
   const ignorePrivate = d['licenses.private.ignore'] === true;
   let licChecked = 0, privateIgnored = 0;
@@ -1078,9 +1139,23 @@ export function denyFallbackCheck(meta, denyText) {
     if (!v.allowed) bad.push(`허용 밖 라이선스: ${p.name} ${p.version} (${p.license})`);
   }
   // bans: deny 목록 크레이트가 그래프 어디에도 없어야 한다 + 와일드카드 버전 요구 금지
-  const denyNames = (d['bans.deny'] || []).map(e => String(typeof e === 'string' ? e : (e.crate ?? e.name ?? '')).split('@')[0]).filter(Boolean);
+  const denyNames = [];
+  for (const e of d['bans.deny'] || []) {
+    const spec = String(typeof e === 'string' ? e : (e?.crate ?? e?.name ?? ''));
+    const name = spec.split('@')[0];
+    if (!name) { bad.push('deny.toml bans.deny 항목에 크레이트 이름 없음'); continue; }
+    denyNames.push(name);
+    // 관문 금지 크레이트는 모든 버전 · 모든 경로에서 막는다: @버전 축소 · version 범위 · wrappers 예외 금지
+    if (!FORBIDDEN_CRATES.has(name)) continue;
+    if (spec.includes('@')) bad.push(`deny.toml bans.deny ${spec}: 금지 크레이트의 @버전 축소 금지`);
+    if (e && typeof e === 'object') {
+      if (e.wrappers !== undefined && (!Array.isArray(e.wrappers) || e.wrappers.length)) bad.push(`deny.toml bans.deny ${name}: 금지 크레이트의 wrappers 예외 금지`);
+      if (e.version !== undefined && e.version !== '*') bad.push(`deny.toml bans.deny ${name}: 금지 크레이트의 version 범위 축소 금지(${e.version})`);
+    }
+  }
   if (!denyNames.length) bad.push('deny.toml [bans] deny 목록 없음');
   const missingBans = [...FORBIDDEN_CRATES].filter(n => !denyNames.includes(n));
+  if (missingBans.length) bad.push(`deny.toml bans.deny에 관문 금지 크레이트 빠짐: ${missingBans.join(',')}`);
   for (const p of meta.packages) if (denyNames.includes(p.name)) bad.push(`금지(bans.deny) 크레이트: ${p.name} ${p.version}`);
   let wildcardPathDeps = 0;
   if (d['bans.wildcards'] === 'deny') {
@@ -1223,14 +1298,15 @@ export function parseTapSummary(out) {
   return r;
 }
 
-function nodeTests(stage) {
-  const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'tests/synk-shield-core.test.mjs', 'tests/synk-shield-ui.test.mjs'], {
-    cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024, windowsHide: true,
-    env: { ...process.env, SYNK_SHIELD_NATIVE_DIR: stage.dir },
-  });
-  if (r.error) throw r.error;
-  const out = `${r.stdout || ''}\n${r.stderr || ''}`;
-  const s = parseTapSummary(r.stdout || '');
+// 자식 시험 환경: 부모의 폴백 시험 허용 스위치를 물려받지 않는다(네이티브 없이 폴백으로 통과하는 일을 막는다)
+export function nodeTestEnv(base, stageDir) {
+  const env = { ...base, SYNK_SHIELD_NATIVE_DIR: stageDir };
+  for (const k of Object.keys(env)) if (k.toUpperCase() === 'SYNK_SHIELD_ALLOW_FALLBACK_TEST') delete env[k];
+  return env;
+}
+
+// TAP 요약 판정(관문 실패 사유 목록). Windows 실행에서는 PII 4KB 성능 지표가 반드시 있어야 하고 5ms 미만이어야 한다
+export function nodeTestProblems(s, status, platform = process.platform) {
   const problems = [];
   const missing = ['tests', 'pass', 'fail', 'skipped', 'todo', 'cancelled'].filter(k => s[k] === null);
   if (missing.length) problems.push(`TAP 요약 누락: ${missing.join(', ')}`);
@@ -1240,7 +1316,23 @@ function nodeTests(stage) {
   if (s.skipped > 0) problems.push(`건너뜀 ${s.skipped}건(Windows 기본 실행에서는 0이어야 함)`);
   if (s.todo > 0) problems.push(`todo ${s.todo}건(0이어야 함)`);
   if (s.tests !== null && s.pass !== null && s.pass !== s.tests) problems.push(`통과 ${s.pass}건 ≠ 전체 ${s.tests}건`);
-  if (r.status !== 0) problems.push(`node --test 종료 코드 ${r.status}`);
+  if (platform === 'win32') {
+    if (s.pii4kbMedianMs === null || s.pii4kbMedianMs === undefined || !Number.isFinite(s.pii4kbMedianMs)) problems.push('PII 4KB 성능 지표 없음');
+    else if (s.pii4kbMedianMs >= 5) problems.push(`PII 4KB 중앙값 ${s.pii4kbMedianMs}ms(5ms 미만이어야 함)`);
+  }
+  if (status !== 0) problems.push(`node --test 종료 코드 ${status}`);
+  return problems;
+}
+
+function nodeTests(stage) {
+  const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'tests/synk-shield-core.test.mjs', 'tests/synk-shield-ui.test.mjs'], {
+    cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024, windowsHide: true,
+    env: nodeTestEnv(process.env, stage.dir),
+  });
+  if (r.error) throw r.error;
+  const out = `${r.stdout || ''}\n${r.stderr || ''}`;
+  const s = parseTapSummary(r.stdout || '');
+  const problems = nodeTestProblems(s, r.status);
   if (problems.length) {
     process.stdout.write(`--- node --test 출력 끝부분 ---\n${out.slice(-6000)}\n--- 끝 ---\n`);
     throw new Error(`Node 시험: ${problems.join(', ')}`);

@@ -1,5 +1,5 @@
 SYNK Shield — THIRD PARTY NOTICES
-생성: 2026-12-09T20:18:47.598Z (tools/check-shield-gates.mjs)
+생성: 2026-12-09T21:31:43.950Z (tools/check-shield-gates.mjs)
 
 이 소프트웨어(shield-win-x64.node, synk-shield-cli.exe, PC 보안 화면)는 아래 오픈소스 구성 요소를 포함합니다.
 각 구성 요소는 표시된 라이선스를 따르며, 라이선스 원문은 이 문서 뒷부분에 실었습니다.

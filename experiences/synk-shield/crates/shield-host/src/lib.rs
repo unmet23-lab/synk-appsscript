@@ -123,6 +123,12 @@ fn read_json(p: &Path) -> Option<Value> {
 /// JSON 파일 읽기. 파일이 없으면 `Ok(None)`, 읽기 실패·32 MiB 초과·구문 오류는 사유 코드로 돌려준다.
 fn read_json_checked(p: &Path) -> Result<Option<Value>, &'static str> {
     use std::io::Read;
+    // 열기 전에 경로 전체(조상의 링크 · 정션 · 네트워크 드라이브 · 자리표시 · 예약 장치명)를 확인한다.
+    match safe_fs_path(p) {
+        Ok(()) => {}
+        Err(PathIssue::Missing) => return Ok(None),
+        Err(PathIssue::Unsafe(_)) => return Err("SETTINGS_UNSAFE_PATH"),
+    }
     let meta = match fs::metadata(p) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -174,6 +180,43 @@ fn local_drive_path(p: &Path) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// 파일 시스템 경로 확인 결과: 없는 경로(`Missing`)와 열면 안 되는 경로(`Unsafe(사유)`)를 나눈다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PathIssue {
+    Missing,
+    Unsafe(&'static str),
+}
+
+/// 실제로 열기 전에 경로를 확인한다. Windows에서는 `shield_core::pathsafe::check_root`로
+/// 매핑 네트워크 드라이브(DRIVE_REMOTE) · 모든 조상의 심볼릭 링크 · 정션(원격 UNC를 가리키는 것 포함) ·
+/// 클라우드 자리표시 조상 · 예약 장치명을 닫힌 실패로 거부하고, 대상 자신의 자리표시 속성도 본다(열면 내려받기가 일어난다).
+fn safe_fs_path(p: &Path) -> Result<(), PathIssue> {
+    local_drive_path(p).map_err(PathIssue::Unsafe)?;
+    #[cfg(windows)]
+    {
+        use shield_core::pathsafe;
+        let s = p.to_string_lossy();
+        match pathsafe::check_root(&s) {
+            Ok(norm) => {
+                if !pathsafe::is_drive_root(&norm) {
+                    match pathsafe::entry_info(&norm) {
+                        None => return Err(PathIssue::Missing),
+                        Some(i) if pathsafe::is_placeholder(i.attrs) => return Err(PathIssue::Unsafe("ONEDRIVE_PLACEHOLDER")),
+                        Some(_) => {}
+                    }
+                }
+                Ok(())
+            }
+            Err("FILE_MISSING_OR_REMOVED") => Err(PathIssue::Missing),
+            Err(e) => Err(PathIssue::Unsafe(e)),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(())
+    }
+}
+
 /// 프로필 설정에 기록된 권한 묶음(`active_permissions`·`granted_permissions`)의 API·호스트 권한 이름.
 /// 매니페스트의 `optional_permissions`를 사용자가 나중에 허용하면 매니페스트가 아니라 여기에만 남는다.
 fn recorded_permissions(set: &Value) -> Vec<String> {
@@ -207,24 +250,44 @@ fn ext_settings(profile: &Path) -> (Map<String, Value>, Vec<(&'static str, &'sta
         if let Some(v) = v {
             if let Some(m) = v.pointer("/extensions/settings").and_then(Value::as_object) {
                 for (k, x) in m {
-                    let e = merged.entry(k.clone()).or_insert_with(|| json!({}));
-                    if let (Some(dst), Some(src)) = (e.as_object_mut(), x.as_object()) {
-                        for (kk, vv) in src {
-                            if ["state", "disable_reasons", "location", "from_webstore", "path"].contains(&kk.as_str()) {
-                                dst.insert(kk.clone(), vv.clone());
-                            } else if ["active_permissions", "granted_permissions"].contains(&kk.as_str()) {
-                                // 두 설정 파일·두 묶음을 덮어쓰지 않고 합친다
-                                if let Some(a) = dst.entry("recorded").or_insert_with(|| json!([])).as_array_mut() {
-                                    a.extend(recorded_permissions(vv).into_iter().map(Value::from));
-                                }
-                            }
-                        }
-                    }
+                    // 한 확장의 설정은 한 파일에만 유효하다. 뒤에 읽는 `Secure Preferences`에 같은 ID가 있으면
+                    // 옛 `Preferences` 항목의 필드(지운 뒤 남은 path · 권한 등)를 섞지 않고 통째로 바꾼다.
+                    merged.insert(k.clone(), pick_settings(x));
                 }
             }
         }
     }
     (merged, errors)
+}
+
+/// 설정 항목 하나에서 판정에 쓰는 필드만 고른다(같은 항목 안의 `active_permissions` · `granted_permissions`는 합친다).
+fn pick_settings(x: &Value) -> Value {
+    let mut dst = Map::new();
+    let Some(src) = x.as_object() else { return Value::Object(dst) };
+    let mut recorded = Vec::new();
+    for (kk, vv) in src {
+        if ["state", "disable_reasons", "location", "from_webstore", "path", "external_uninstall", "ack_external"].contains(&kk.as_str()) {
+            dst.insert(kk.clone(), vv.clone());
+        } else if ["active_permissions", "granted_permissions"].contains(&kk.as_str()) {
+            recorded.extend(recorded_permissions(vv).into_iter().map(Value::from));
+        }
+    }
+    if !recorded.is_empty() {
+        dst.insert("recorded".into(), Value::Array(recorded));
+    }
+    Value::Object(dst)
+}
+
+/// 지운 확장이 설정에 남긴 흔적(tombstone)인지: 외부 설치를 사용자가 지웠다는 표시(`external_uninstall`) ·
+/// 외부 설치 확인 표시(`ack_external`)가 참이거나, 설치 위치 · 경로 · 활성 상태가 하나도 없는 항목.
+/// 이런 항목은 폴더가 없으니 활성 확장으로 열거하면 `MANIFEST_NOT_FOUND` 오탐이 된다.
+fn is_tombstone(s: &Value) -> bool {
+    let flag = |k: &str| s.get(k).and_then(Value::as_bool) == Some(true);
+    if flag("external_uninstall") || flag("ack_external") {
+        return true;
+    }
+    let has = |k: &str| !matches!(s.get(k), None | Some(Value::Null));
+    !(has("location") || has("path") || has("state") || has("disable_reasons"))
 }
 
 /// 프로필 설정 기준 활성 여부: `disable_reasons`가 비어 있지 않거나 0이 아니면 비활성,
@@ -327,6 +390,15 @@ fn ext_dir(profile: &Path, id: &str, s: &Value) -> Result<PathBuf, &'static str>
 pub fn scan_extensions(roots: &[(String, PathBuf)]) -> Vec<Value> {
     let mut out = Vec::new();
     for (browser, root) in roots {
+        // 루트를 열거하기 전에 정션 · 링크 · 네트워크 드라이브 · 자리표시를 확인한다(없는 루트는 설치하지 않은 브라우저).
+        match safe_fs_path(root) {
+            Ok(()) => {}
+            Err(PathIssue::Missing) => continue,
+            Err(PathIssue::Unsafe(_)) => {
+                out.push(rejected_root(&json!(browser), "UNSAFE_ROOT"));
+                continue;
+            }
+        }
         let rd = match fs::read_dir(root) {
             Ok(rd) => rd,
             // 설치하지 않은 브라우저는 보고하지 않는다
@@ -347,6 +419,13 @@ pub fn scan_extensions(roots: &[(String, PathBuf)]) -> Vec<Value> {
                 continue;
             }
             let ppath = prof.path();
+            if let Err(issue) = safe_fs_path(&ppath) {
+                let reason = if issue == PathIssue::Missing { "PROFILE_UNREADABLE" } else { "UNSAFE_PATH" };
+                let mut v = uninspectable(browser, &pname, "", reason);
+                v["id"] = Value::Null;
+                out.push(v);
+                continue;
+            }
             // 프로필 폴더 자체를 열지 못하면 안쪽 설정 파일이 「없음」으로 읽힐 수 있으므로 먼저 확인한다
             if fs::read_dir(&ppath).is_err() {
                 let mut v = uninspectable(browser, &pname, "", "PROFILE_UNREADABLE");
@@ -364,7 +443,7 @@ pub fn scan_extensions(roots: &[(String, PathBuf)]) -> Vec<Value> {
                 out.push(v);
             }
             for (id, s) in &settings {
-                if !is_active(s) || is_component(s) {
+                if is_tombstone(s) || !is_active(s) || is_component(s) {
                     continue;
                 }
                 let dir = match ext_dir(&ppath, id, s) {
@@ -374,6 +453,11 @@ pub fn scan_extensions(roots: &[(String, PathBuf)]) -> Vec<Value> {
                         continue;
                     }
                 };
+                // 확장 폴더를 열거하기 전에 원격 · 링크 · 자리표시 경로를 닫힌 실패로 거부한다(없는 폴더는 아래에서 MANIFEST_NOT_FOUND).
+                if let Err(PathIssue::Unsafe(r)) = safe_fs_path(&dir) {
+                    out.push(uninspectable(browser, &pname, id, r));
+                    continue;
+                }
                 let vdir = if dir.join("manifest.json").is_file() { Ok(Some(dir.clone())) } else { latest_version_dir(&dir) };
                 let vdir = match vdir {
                     Ok(Some(d)) => d,
@@ -446,6 +530,16 @@ fn rejected_root(browser: &Value, reason: &str) -> Value {
     })
 }
 
+/// 요청 루트의 문자열 검사: 로컬 드라이브 절대 경로 + (Windows) 예약 장치명 · ADS · 와일드카드 등 `pathsafe::lexical_check`.
+/// 링크 · 네트워크 드라이브 · 자리표시는 열거 직전 `safe_fs_path`가 본다.
+fn lexical_root(ud: &str, p: &Path) -> Result<(), &'static str> {
+    local_drive_path(p).map_err(|_| "UNSAFE_ROOT")?;
+    #[cfg(windows)]
+    shield_core::pathsafe::lexical_check(ud).map_err(|_| "UNSAFE_ROOT")?;
+    let _ = ud;
+    Ok(())
+}
+
 type Roots = (Vec<(String, PathBuf)>, Vec<Value>);
 
 /// 요청의 `roots`(없으면 기본 브라우저 폴더). 로컬 드라이브 절대 경로가 아닌 `userData`는 걸러서 「확인하지 못함」 행으로 돌려준다.
@@ -461,7 +555,7 @@ fn request_roots(req: &Value) -> Result<Roots, &'static str> {
             continue;
         };
         let p = PathBuf::from(ud);
-        let check = if ud.is_empty() || !p.is_absolute() { Err("INVALID_ROOT") } else { local_drive_path(&p).map_err(|_| "UNSAFE_ROOT") };
+        let check = if ud.is_empty() || !p.is_absolute() { Err("INVALID_ROOT") } else { lexical_root(ud, &p) };
         match check {
             Ok(()) => roots.push((browser.to_string(), p)),
             Err(reason) => rejected.push(rejected_root(&json!(browser), reason)),
@@ -719,12 +813,12 @@ mod tests {
         let write = |f: &str, v: Value| fs::write(prof.join(f), serde_json::to_vec(&json!({"extensions": {"settings": v}})).unwrap()).unwrap();
         write("Preferences", json!({
             "act": {"state": 1, "active_permissions": {"api": ["storage", "cookies"], "explicit_host": ["https://*/*"]}},
-            "split": {"state": 1, "granted_permissions": {"explicit_host": ["*://*/"]}},
+            "split": {"state": 1, "granted_permissions": {"explicit_host": ["https://example.com/*"]}},
             "plain": {"state": 1, "active_permissions": {"api": ["storage"]}}
         }));
         write("Secure Preferences", json!({
             "grant": {"state": 1, "granted_permissions": {"api": [{"cookies": {}}], "scriptable_host": ["<all_urls>"]}},
-            "split": {"active_permissions": {"api": ["cookies"]}}
+            "split": {"state": 1, "granted_permissions": {"explicit_host": ["*://*/"]}, "active_permissions": {"api": ["cookies"]}}
         }));
         let r = scan_extensions(&[("Chrome".into(), root.clone())]);
         let by = |id: &str| r.iter().find(|x| x["id"] == id).cloned().unwrap();
@@ -754,6 +848,122 @@ mod tests {
         assert!(has("Edge", "PROFILE_UNREADABLE"), "{r:?}");
         assert!(has("Edge", "EXTENSION_DIR_UNREADABLE"), "{r:?}");
         assert_eq!(r.len(), 3, "설치하지 않은 브라우저(없는 폴더)는 보고하지 않는다: {r:?}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn secure_preferences_replaces_entry_and_tombstones_are_skipped() {
+        let root = std::env::temp_dir().join(format!("shield-host-tomb-{}", shield_core::util::random_hex(6)));
+        let prof = root.join("Default");
+        let d = prof.join("Extensions").join("live").join("1.0.0_0");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("manifest.json"), serde_json::to_vec(&json!({"name": "live", "version": "1.0.0", "permissions": ["storage"]})).unwrap()).unwrap();
+        let write = |f: &str, v: Value| fs::write(prof.join(f), serde_json::to_vec(&json!({"extensions": {"settings": v}})).unwrap()).unwrap();
+        write("Preferences", json!({
+            // 옛 Preferences에 남은 위험 권한 · 원격 경로는 Secure Preferences 항목이 있으면 섞이지 않는다
+            "live": {"state": 1, "path": "\\\\server\\share\\ext", "active_permissions": {"api": ["cookies"], "explicit_host": ["<all_urls>"]}},
+            "gone": {"state": 1, "location": 1},
+            "ghost": {"active_permissions": {"api": ["storage"]}}
+        }));
+        write("Secure Preferences", json!({
+            "live": {"state": 1, "location": 1, "path": "live\\1.0.0_0"},
+            // 사용자가 지운 외부 설치 확장의 흔적
+            "gone": {"external_uninstall": true},
+            "acked": {"ack_external": true, "location": 3, "state": 1},
+            "empty": {}
+        }));
+        let r = scan_extensions(&[("Chrome".into(), root.clone())]);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert_eq!(r[0]["id"], "live");
+        assert_eq!(r[0]["status"], "ok", "{r:?}");
+        assert!(r[0]["sensitivePermissions"].as_array().unwrap().is_empty(), "{r:?}");
+        assert!(r.iter().all(|x| x["reason"] != "MANIFEST_NOT_FOUND"));
+        assert!(is_tombstone(&json!({})));
+        assert!(is_tombstone(&json!({"external_uninstall": true, "state": 1, "location": 1})));
+        assert!(!is_tombstone(&json!({"state": 1})));
+        assert!(!is_tombstone(&json!({"location": 1})));
+    }
+
+    #[cfg(windows)]
+    fn make_junction(link: &Path, target: &Path) {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT};
+        use windows_sys::Win32::System::IO::DeviceIoControl;
+        const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
+        fs::create_dir_all(link).unwrap();
+        let sub: Vec<u16> = format!(r"\??\{}", target.to_string_lossy()).encode_utf16().collect();
+        let print: Vec<u16> = target.to_string_lossy().encode_utf16().collect();
+        let mut names = sub.clone();
+        names.push(0);
+        names.extend_from_slice(&print);
+        names.push(0);
+        let mut b: Vec<u8> = Vec::new();
+        b.extend_from_slice(&shield_core::pathsafe::IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());
+        b.extend_from_slice(&((8 + names.len() * 2) as u16).to_le_bytes());
+        b.extend_from_slice(&0u16.to_le_bytes());
+        for v in [0, sub.len() * 2, (sub.len() + 1) * 2, print.len() * 2] {
+            b.extend_from_slice(&(v as u16).to_le_bytes());
+        }
+        for w in &names {
+            b.extend_from_slice(&w.to_le_bytes());
+        }
+        let d = fs::OpenOptions::new().write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).open(link).unwrap();
+        let mut ret = 0u32;
+        let ok = unsafe { DeviceIoControl(d.as_raw_handle() as _, FSCTL_SET_REPARSE_POINT, b.as_ptr() as _, b.len() as u32, std::ptr::null_mut(), 0, &mut ret, std::ptr::null_mut()) };
+        assert_ne!(ok, 0, "FSCTL_SET_REPARSE_POINT failed: {:?}", std::io::Error::last_os_error());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn links_placeholders_and_reserved_names_fail_closed() {
+        use windows_sys::Win32::Storage::FileSystem::SetFileAttributesW;
+        let base = std::env::temp_dir().join(format!("shield-host-safe-{}", shield_core::util::random_hex(6)));
+        let real = base.join("real");
+        let prof = real.join("Default");
+        let d = prof.join("Extensions").join("aaa").join("1.0.0_0");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("manifest.json"), br#"{"name":"aaa","version":"1.0.0","permissions":["storage"]}"#).unwrap();
+        let elsewhere = base.join("elsewhere");
+        let ed = elsewhere.join("1.0.0_0");
+        fs::create_dir_all(&ed).unwrap();
+        fs::write(ed.join("manifest.json"), br#"{"name":"bbb","version":"1.0.0","permissions":["storage"]}"#).unwrap();
+        fs::write(prof.join("Preferences"), br#"{"extensions":{"settings":{"aaa":{"state":1},"bbb":{"state":1,"path":"bbb"}}}}"#).unwrap();
+        // 확장 폴더 자리의 정션(원격 UNC를 가리킬 수도 있는 링크) → 열거하지 않고 UNSAFE_PATH
+        make_junction(&prof.join("Extensions").join("bbb"), &elsewhere);
+        // userData 루트 자체가 정션인 경우
+        let linked_root = base.join("linked");
+        make_junction(&linked_root, &real);
+        let r = scan_extensions(&[("Chrome".into(), real.clone()), ("Edge".into(), linked_root.clone())]);
+        let chrome: Vec<&Value> = r.iter().filter(|x| x["browser"] == "Chrome").collect();
+        assert!(chrome.iter().any(|x| x["id"] == "aaa" && x["status"] == "ok"), "{r:?}");
+        assert!(chrome.iter().any(|x| x["id"] == "bbb" && x["status"] == "unknown" && x["reason"] == "UNSAFE_PATH"), "{r:?}");
+        let edge: Vec<&Value> = r.iter().filter(|x| x["browser"] == "Edge").collect();
+        assert_eq!(edge.len(), 1, "{r:?}");
+        assert_eq!(edge[0]["reason"], "UNSAFE_ROOT");
+        // 설정 파일이 클라우드 자리표시면 열지 않는다(열면 내려받기가 일어난다)
+        let prefs = prof.join("Preferences");
+        let w = shield_core::util::wide(&prefs.to_string_lossy());
+        assert_ne!(unsafe { SetFileAttributesW(w.as_ptr(), shield_core::pathsafe::FILE_ATTRIBUTE_OFFLINE) }, 0);
+        let pr = read_json_checked(&prefs);
+        unsafe { SetFileAttributesW(w.as_ptr(), 0x80) };
+        assert_eq!(pr, Err("SETTINGS_UNSAFE_PATH"));
+        // 없는 파일은 여전히 오류가 아니다
+        assert_eq!(read_json_checked(&prof.join("Secure Preferences")), Ok(None));
+        // 예약 장치명 · ADS 표기 루트는 요청 단계에서 거부
+        let (roots, rejected) = request_roots(&json!({"roots": [
+            {"browser": "Chrome", "userData": "C:\\x\\CON"},
+            {"browser": "Edge", "userData": "C:\\x\\nul.txt\\User Data"},
+            {"browser": "Whale", "userData": "C:\\x\\a:stream"}
+        ]})).unwrap();
+        assert!(roots.is_empty(), "{roots:?}");
+        assert!(rejected.iter().all(|x| x["reason"] == "UNSAFE_ROOT"), "{rejected:?}");
+        assert_eq!(safe_fs_path(&base.join("nope")), Err(PathIssue::Missing));
+        // 정션 아래 파일도 조상 검사에서 걸린다
+        assert!(matches!(safe_fs_path(&linked_root.join("Default").join("Preferences")), Err(PathIssue::Unsafe(_))));
+        let _ = fs::remove_dir(prof.join("Extensions").join("bbb"));
+        let _ = fs::remove_dir(&linked_root);
         let _ = fs::remove_dir_all(&base);
     }
 }

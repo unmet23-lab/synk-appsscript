@@ -36,7 +36,7 @@ pub const RULES: &[Rule] = &[
     Rule { id: "discord-webhook", label: "Discord 웹훅", pattern: r"https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/[0-9]{6,}/[A-Za-z0-9_\-]{40,}", group: 0, min_entropy: 0.0, need_digit: false },
     Rule { id: "private-key", label: "개인 키", pattern: r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----", group: 0, min_entropy: 0.0, need_digit: false },
     Rule { id: "jwt", label: "JWT 토큰", pattern: r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}", group: 0, min_entropy: 3.0, need_digit: false },
-    Rule { id: "generic-api-key", label: "비밀키", pattern: r#"(?i)(?:api[_\-]?key|apikey|secret[_\-]?key|client[_\-]?secret|access[_\-]?token|auth[_\-]?token|private[_\-]?token)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-+/=.]{20,128})"#, group: 1, min_entropy: 3.6, need_digit: true },
+    Rule { id: "generic-api-key", label: "비밀키", pattern: r#"(?i)(?:api[_\-]?key|apikey|secret[_\-]?key|client[_\-]?secret|access[_\-]?token|auth[_\-]?token|private[_\-]?token)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-+/=.]{20,1024})"#, group: 1, min_entropy: 3.6, need_digit: true },
 ];
 
 fn compiled() -> &'static Vec<Regex> {
@@ -62,6 +62,37 @@ fn base64_token(t: &str) -> bool {
     !t.is_empty() && t.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=' | b'-' | b'_'))
 }
 
+/// `i`에서 시작하는 줄바꿈의 (길이, CR인지). 실제 LF·CR, JSON 안의 글자 그대로 `\n`·`\r`,
+/// 그리고 이중 직렬화로 역슬래시가 겹친 `\\n`·`\\\\n`(연속 역슬래시 묶음 + n/r)을 모두 줄바꿈으로 본다.
+fn break_len(b: &[u8], i: usize, limit: usize) -> Option<(usize, bool)> {
+    if i >= limit {
+        return None;
+    }
+    match b[i] {
+        b'\n' => Some((1, false)),
+        b'\r' => Some((1, true)),
+        b'\\' => {
+            let run = b[i..limit].iter().take_while(|&&c| c == b'\\').count();
+            if i + run >= limit {
+                return None;
+            }
+            match b[i + run] {
+                b'n' => Some((run + 1, false)),
+                b'r' => Some((run + 1, true)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Base64 본문 낱말 바로 뒤에 닫는 글자(`"`, `'`, `}`, `]`, `,`, `;`, 역슬래시)가 붙은 꼴이면 앞쪽 본문 길이.
+fn base64_prefix_before_closer(t: &str) -> Option<usize> {
+    let n = t.bytes().take_while(|&c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=' | b'-' | b'_')).count();
+    let closer = t.as_bytes().get(n).is_some_and(|c| matches!(c, b'"' | b'\'' | b'}' | b']' | b',' | b';' | b'\\'));
+    (n > 0 && closer).then_some(n)
+}
+
 /// `-----BEGIN ... PRIVATE KEY-----` 머리 뒤로 키 블록의 끝을 찾는다.
 /// 짝 `-----END ...-----`가 있으면 그 끝까지, 없으면 뒤따르는 Base64 본문 줄들의 끝까지 넓혀 키 본문이 평문으로 남지 않게 한다.
 /// 줄 구분은 실제 줄바꿈과 JSON 안의 글자 그대로 `\n`·`\r`를 모두 받는다.
@@ -72,28 +103,21 @@ fn private_key_block_end(text: &str, header_end: usize) -> usize {
     while limit > header_end && !text.is_char_boundary(limit) {
         limit -= 1;
     }
-    let is_break = |i: usize| b[i] == b'\n' || b[i] == b'\r' || (b[i] == b'\\' && matches!(b.get(i + 1), Some(b'n' | b'r')));
     let mut end = header_end;
     let mut pos = header_end;
     let mut blank = 0usize;
     while pos < limit {
         let mut le = pos;
-        while le < limit && !is_break(le) {
+        while le < limit && break_len(b, le, limit).is_none() {
             le += 1;
         }
-        // CRLF(실제 또는 글자 그대로 `\r\n`)는 줄바꿈 하나로 센다.
-        let next = if le >= limit {
-            limit
-        } else if b[le] == b'\\' {
-            if b.get(le + 1) == Some(&b'r') && b.get(le + 2) == Some(&b'\\') && b.get(le + 3) == Some(&b'n') {
-                le + 4
-            } else {
-                le + 2
-            }
-        } else if b[le] == b'\r' && b.get(le + 1) == Some(&b'\n') {
-            le + 2
-        } else {
-            le + 1
+        // CR 다음 LF(실제, 글자 그대로 `\r\n`, 이중 직렬화 `\\r\\n` 모두)는 줄바꿈 하나로 센다.
+        let next = match break_len(b, le, limit) {
+            None => limit,
+            Some((n, cr)) => match break_len(b, le + n, limit) {
+                Some((m, false)) if cr => le + n + m,
+                _ => le + n,
+            },
         };
         let line = &text[pos..le];
         let t = line.trim();
@@ -122,7 +146,8 @@ fn private_key_block_end(text: &str, header_end: usize) -> usize {
         }
         let mut line_end = None;
         let mut long = false;
-        for &(off, tok) in &tokens {
+        // seen: 이 줄에서 앞서 본 Base64 낱말 수(Base64가 아닌 낱말을 만나면 바로 돌아가므로 순번과 같다).
+        for (seen, &(off, tok)) in tokens.iter().enumerate() {
             if tok.starts_with("-----END") {
                 return match pem_end().find(&text[off..]) {
                     Some(m) => off + m.end(),
@@ -131,7 +156,15 @@ fn private_key_block_end(text: &str, header_end: usize) -> usize {
                 };
             }
             if !base64_token(tok) {
-                return line_end.unwrap_or(end);
+                // END 줄 없이 닫는 따옴표(`BODY"}`)로 끝나는 마지막 줄: 앞쪽 Base64 본문까지는 블록에 넣는다.
+                // 문장 낱말(`help.`)로 번지지 않게 줄 첫 낱말이거나, 긴 본문 낱말과 같은 줄이거나, 그 자체가 길 때만.
+                if let Some(n) = base64_prefix_before_closer(tok) {
+                    if line_end.is_none() || long || n >= 40 {
+                        return off + n;
+                    }
+                }
+                // 짧은 낱말 여럿 뒤의 문장 꼬리(`thanks for the help,`)면 이 줄은 본문이 아니다.
+                return if long || seen <= 1 { line_end.unwrap_or(end) } else { end };
             }
             long |= tok.len() >= 40;
             line_end = Some(off + tok.len());
@@ -176,6 +209,14 @@ fn is_word(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
+/// 값 그룹 규칙의 값 글자(정규식 값 글자 모음과 같다).
+fn value_char(rule: &str, c: u8) -> bool {
+    match rule {
+        "aws-secret-access-key" => c.is_ascii_alphanumeric() || matches!(c, b'/' | b'+' | b'='),
+        _ => is_word(c) || matches!(c, b'-' | b'+' | b'/' | b'=' | b'.'),
+    }
+}
+
 /// `at` 바로 앞이 글자 그대로의 탈출 문자(`\n`·`\r`·`\t`, 앞 역슬래시가 홀수 개)인지. JSON 안 `"...\nsk-..."`는 낱말 경계다.
 fn after_escape(b: &[u8], at: usize) -> bool {
     if at < 2 || !matches!(b[at - 1], b'n' | b'r' | b't') {
@@ -213,7 +254,24 @@ pub fn find(text: &str) -> Vec<SecretHit> {
                     continue;
                 }
             }
-            let v = m.as_str();
+            // 값 그룹 규칙(group != 0)도 값 앞뒤 경계를 본다. 앞이 낱말 글자면 더 긴 낱말의 일부다.
+            let mut value_end = m.end();
+            if rule.group != 0 {
+                if m.start() > 0 && is_word(bytes[m.start() - 1]) && !after_escape(bytes, m.start()) {
+                    continue;
+                }
+                if value_end < bytes.len() && value_char(rule.id, bytes[value_end]) {
+                    if rule.id != "generic-api-key" {
+                        // 고정 길이 값(AWS 비밀키 40자) 뒤에 값 글자가 더 붙으면 그 형식이 아니다.
+                        continue;
+                    }
+                    // 상한에 닿은 아주 긴 토큰은 꼬리가 평문으로 남지 않게 값 글자가 끝날 때까지 넓힌다.
+                    while value_end < bytes.len() && value_char(rule.id, bytes[value_end]) {
+                        value_end += 1;
+                    }
+                }
+            }
+            let v = &text[m.start()..value_end];
             // 무작위 토큰다움: 숫자가 있거나 대소문자가 섞여 있어야 한다(보통 낱말 오탐 방지). 일반 규칙은 숫자 필수.
             let digit = v.bytes().any(|b| b.is_ascii_digit());
             let mixed = v.bytes().any(|b| b.is_ascii_uppercase()) && v.bytes().any(|b| b.is_ascii_lowercase());
@@ -226,7 +284,7 @@ pub fn find(text: &str) -> Vec<SecretHit> {
             if rule.id == "generic-api-key" && placeholder(v) {
                 continue;
             }
-            let end = if rule.id == "private-key" { private_key_block_end(text, m.end()) } else { m.end() };
+            let end = if rule.id == "private-key" { private_key_block_end(text, m.end()) } else { value_end };
             // 겹침: 앞 규칙 우선이되, 더 넓은 자리(개인 키 블록 · 웹훅 등)는 안쪽의 작은 자리를 흡수한다.
             let ov: Vec<usize> = (0..hits.len()).filter(|&j| m.start() < hits[j].end && end > hits[j].start).collect();
             if ov.iter().any(|&j| hits[j].end - hits[j].start >= end - m.start()) {
@@ -352,6 +410,72 @@ mod tests {
         assert!(find(&format!("x\\\\n{key}")).is_empty());
         // 그냥 낱말 글자 뒤는 여전히 경계가 아니다
         assert!(find(&format!("abc{key}")).is_empty());
+    }
+
+    #[test]
+    fn double_escaped_pem_body_is_covered() {
+        // JSON을 두 번 직렬화하면 줄바꿈이 역슬래시 두 개 + n이 된다.
+        let (b, e) = (pem_begin(""), pem_end(""));
+        let nl = "\\\\n";
+        let key = format!("{b}{nl}{BODY1}{nl}{BODY2}{nl}{e}");
+        let t = format!("{{\"cfg\": \"{{\\\"private_key\\\": \\\"{key}{nl}\\\"}}\"}}");
+        assert_eq!(only_key(&t), key);
+        // 역슬래시 네 개 + r + 역슬래시 네 개 + n(삼중 직렬화 CRLF)도 줄바꿈 하나다
+        let crlf = "\\\\\\\\r\\\\\\\\n";
+        let key3 = format!("{b}{crlf}{BODY1}{crlf}{BODY2}{crlf}{e}");
+        assert_eq!(only_key(&format!("x \"{key3}\" y")), key3);
+        // END 줄 없이 이중 직렬화 본문만 있어도 본문 끝까지 잡는다
+        let open = format!("{b}{nl}{BODY1}{nl}{BODY2}");
+        let t = format!("\"{open}{nl}\"");
+        let k = only_key(&t);
+        assert!(k.ends_with(BODY2), "{k}");
+    }
+
+    #[test]
+    fn pem_body_before_closing_quote_is_covered() {
+        let b = pem_begin("RSA");
+        // END 없이 닫는 따옴표·중괄호로 끝나는 마지막 줄(짧은 꼬리 줄 포함)
+        for tail in ["\"}", "\",", "'", "\\\"}"] {
+            let t = format!("{{\"k\": \"{b}\\n{BODY1}\\nAbC={tail} 다음");
+            let k = only_key(&t);
+            assert!(k.ends_with("AbC="), "{tail}: {k}");
+        }
+        // 한 줄에 본문과 닫는 따옴표가 붙은 꼴
+        let t = format!("v = \"{b} {BODY1} {BODY2}\"; done");
+        assert!(only_key(&t).ends_with(BODY2));
+        // 문장 낱말은 블록으로 번지지 않는다
+        let t = format!("{b}\n{BODY1}\nthanks for the help, bye");
+        let k = only_key(&t);
+        assert!(k.ends_with(BODY1), "{k}");
+    }
+
+    /// 영숫자 62자를 고르게 도는 시험용 토큰(엔트로피가 충분히 높다).
+    fn rand_token(n: usize, step: usize) -> String {
+        let a = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        (0..n).map(|i| a[(i * step + i / 62) % a.len()] as char).collect()
+    }
+
+    #[test]
+    fn generic_value_long_token_and_boundaries() {
+        // 300자 OAuth 토큰: 꼬리 없이 값 전체를 잡는다
+        let tok = rand_token(300, 7);
+        let t = format!("access_token = \"{tok}\" ok");
+        let h = find(&t);
+        assert_eq!(h.len(), 1, "{h:?}");
+        assert_eq!(&t[h[0].start..h[0].end], tok);
+        // 상한(1024자)보다 긴 값도 끝까지 넓힌다
+        let long = rand_token(1500, 11);
+        let t = format!("api_key={long}");
+        let h = find(&t);
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].end, t.len());
+        // AWS 비밀키 형식(40자) 뒤에 값 글자가 더 붙으면 그 형식이 아니다
+        let v40 = "Ab3/Cd5+Ef7Gh9Ij1Kl3Mn5Op7Qr9St1Uv3Wx5Yz";
+        assert_eq!(v40.len(), 40);
+        let ok = format!("aws_secret_access_key={v40}");
+        assert!(find(&ok).iter().any(|h| h.rule == "aws-secret-access-key"));
+        let longer = format!("aws_secret_access_key={v40}Q7");
+        assert!(!find(&longer).iter().any(|h| h.rule == "aws-secret-access-key"));
     }
 
     #[test]

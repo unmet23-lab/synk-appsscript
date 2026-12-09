@@ -77,18 +77,44 @@ function assertNoPathLeak(value, secrets, label) {
   return strings;
 }
 const fallback = await import(pathToFileURL(path.join(SHIELD, 'js', 'shield-pii-fallback.mjs')));
+const gates = await import(pathToFileURL(path.join(ROOT, 'tools', 'check-shield-gates.mjs')));
 const model = await import(pathToFileURL(path.join(ROOT, 'desktop', 'renderer', 'solio-mentor-model.mjs')));
 const bridgeMod = require(path.join(SHIELD, 'js', 'shield-bridge.cjs'));
 const updaterMod = require(path.join(SHIELD, 'js', 'shield-updater.cjs'));
 
 // 임시 폴더: C:(os.tmpdir)와 D:(작업본 target 아래, git 무시) 두 볼륨
+// 작업본이 %TEMP%와 같은 드라이브(C: 하나뿐인 기기)면 쓰기 가능한 다른 고정 드라이브를 찾고, 없으면 같은 볼륨으로 돈다(CROSS_VOLUME=false).
+const volRoot = p => path.parse(path.resolve(p)).root.toLowerCase();
 const TMP_C = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-shield-test-'));
 fs.mkdirSync(path.join(SHIELD, 'target'), { recursive: true });
-const TMP_D = fs.mkdtempSync(path.join(SHIELD, 'target', 'test-tmp-'));
+let otherVolumeBase = null;
+function pickOtherVolumeBase() {
+  const shieldTarget = path.join(SHIELD, 'target');
+  if (!WIN || volRoot(shieldTarget) !== volRoot(TMP_C)) return shieldTarget;
+  for (const letter of 'DEFGHIJKLMNOPQRSTUVWXYZ') {
+    const root = `${letter}:\\`;
+    if (root.toLowerCase() === volRoot(TMP_C)) continue;
+    try {
+      if (!fs.statSync(root).isDirectory()) continue;
+      const base = path.join(root, '.synk-shield-test');
+      fs.mkdirSync(base, { recursive: true });
+      fs.accessSync(base, fs.constants.W_OK);
+      otherVolumeBase = base;
+      return base;
+    } catch { /* 빈 이동식 드라이브 · 쓰기 금지 드라이브는 넘어간다 */ }
+  }
+  return shieldTarget;
+}
+const TMP_D = fs.mkdtempSync(path.join(pickOtherVolumeBase(), 'test-tmp-'));
+const CROSS_VOLUME = volRoot(TMP_D) !== volRoot(TMP_C);
+if (WIN && !CROSS_VOLUME) console.log(`# 단일 볼륨 기기: 타 볼륨 격리 시험을 같은 볼륨(${volRoot(TMP_C)})으로 돈다`);
 let seq = 0;
 const tmp = (base = TMP_C) => { const d = path.join(base, `t${++seq}`); fs.mkdirSync(d, { recursive: true }); return d; };
 function writeTmpJson(obj) { const p = path.join(TMP_C, `req-${++seq}.json`); fs.writeFileSync(p, JSON.stringify(obj)); return p; }
-test.after(() => { for (const d of [TMP_C, TMP_D]) fs.rmSync(d, { recursive: true, force: true }); });
+test.after(() => {
+  for (const d of [TMP_C, TMP_D]) fs.rmSync(d, { recursive: true, force: true });
+  if (otherVolumeBase) try { fs.rmdirSync(otherVolumeBase); } catch { /* 다른 실행이 쓰는 중이면 남긴다 */ }
+});
 
 const ps = cmd => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', windowsHide: true }).trim();
 const sddlOf = p => ps(`(Get-Acl -LiteralPath '${p.replace(/'/g, "''")}').Sddl`);
@@ -304,8 +330,9 @@ function makeVictim(dir, name = 'report.exe', content = 'SYNK vault sample ' + c
 nativeTest('격리↔복원: 바이트 · 원본 DACL · 모든 이름 있는 ADS 일치, 타 볼륨(D:→C: 금고), 평문 메타 비노출', () => {
   const vroot = tmp(TMP_C);
   const src = tmp(TMP_D);
-  // 실제 타 볼륨: 작업본(D:) ↔ %TEMP%(C:) 금고
-  assert.notEqual(path.parse(path.resolve(src)).root.toLowerCase(), path.parse(path.resolve(vroot)).root.toLowerCase(), `원본과 금고가 같은 드라이브다: ${src} / ${vroot}`);
+  // 실제 타 볼륨: 작업본(D:) ↔ %TEMP%(C:) 금고. 단일 볼륨 기기에서는 같은 볼륨 경로로 같은 보존 조건을 본다
+  if (CROSS_VOLUME) assert.notEqual(volRoot(src), volRoot(vroot), `원본과 금고가 같은 드라이브다: ${src} / ${vroot}`);
+  else assert.equal(volRoot(src), volRoot(vroot));
   const v = makeVictim(src);
   const scan = run({ op: 'scan-path', path: v.f });
   const q = run({ op: 'quarantine', vaultRoot: vroot, member: 'mA', compartment: 'c1', path: v.f, expectIdentity: scan.items[0].identity, rule: 'SYNK_TEST' });
@@ -1122,6 +1149,178 @@ nativeTest('번들: Ed25519 서명 · 종류 바꿔치기 · 만료 · 다운그
   // 내장 기본 번들이 더 새로우면 내장 채택
   const u2 = updaterMod.createUpdater({ dir, publicKeys: [publicKey.export({ type: 'spki', format: 'pem' })], now: () => clock, compile, builtin: { 'yara-core': { version: '2027.1.1', expiresAt: '2027-03-01T00:00:00Z' } } });
   assert.equal(u2.status()['yara-core'].source, 'builtin');
+});
+
+// ───────────── 10. 여러 줄 PEM 개인키 본문 · 꼬리글 유출 회귀 ─────────────
+// 머리 · 꼬리 줄은 런타임에 조립한다(저장소에 PEM 머리 리터럴을 두지 않는다)
+const pemLine = kind => ['-----', kind, ' RSA ', 'PRIVATE', ' KEY', '-----'].join('');
+function pemFixture() {
+  const body = crypto.randomBytes(48 * 6).toString('base64').match(/.{1,64}/g);
+  const block = [pemLine('BEGIN'), ...body, pemLine('END')].join('\n');
+  // 본문 줄에서 32자 이상 조각, 꼬리 줄 전체를 유출 표지로 쓴다
+  const needles = [...body.map(l => l.slice(0, 32)).filter(n => n.length >= 32), pemLine('END')];
+  return { body, block, needles };
+}
+function pemCases() {
+  const { body, block, needles } = pemFixture();
+  const once = JSON.stringify({ key: block });
+  return [
+    ['여러 줄 원문', `설정 메모\n${block}\n끝 문장`, needles, '끝 문장'],
+    ['JSON 한 번 직렬화(\\n 이스케이프)', `요청 본문 ${once} 끝`, needles, ' 끝'],
+    ['JSON 이중 직렬화(\\\\n 이스케이프)', `로그 ${JSON.stringify(once)} 끝`, needles, ' 끝'],
+    ['END 없이 JSON 닫는 따옴표로 끝남', `{"key":"${[pemLine('BEGIN'), ...body].join('\\n')}"}`, needles.slice(0, -1), null],
+  ];
+}
+function assertPemMasked(who, label, masked, needles, tail) {
+  for (const n of needles) assert.equal(masked.includes(n), false, `${who} ${label}: 본문 · 꼬리 유출 ${n.slice(0, 12)}… (${masked.slice(0, 200)})`);
+  // 본문 Base64 조각(24자 이상 연속)도 남지 않아야 한다
+  assert.equal(/[A-Za-z0-9+/]{24,}={0,2}/.test(masked.replace(/⟪PII_[0-9a-f]{8}:[^⟫]+⟫/g, '')), false, `${who} ${label}: Base64 꼬리 잔존 (${masked.slice(0, 200)})`);
+  if (tail !== null) assert.ok(masked.endsWith(tail), `${who} ${label}: 뒤 문장 보존 (${masked.slice(-60)})`);
+}
+for (const [who, E] of [['JS 폴백', { run: q => fallback.run(q) }], ['N-API', { run: q => run(q) }], ['CLI', { run: q => cliJson(q) }]]) {
+  const t = who === 'JS 폴백' ? test : who === 'N-API' ? nativeTest : nativeCliTest;
+  t(`여러 줄 PEM 개인키: 본문과 꼬리글이 남지 않는다 (${who})`, () => {
+    for (const [label, text, needles, tail] of pemCases()) {
+      const m = E.run({ op: 'pii-mask', text, mode: 'gateway' });
+      assert.equal(m.ok !== false, true, `${who} ${label}: ${JSON.stringify(m).slice(0, 200)}`);
+      assertPemMasked(who, label, m.masked, needles, tail);
+      if (m.handle && who !== 'CLI') E.run({ op: 'pii-clear', handle: m.handle });
+    }
+  });
+}
+
+// ───────────── 11. 관문 스크립트 자체 회귀(deny.toml · PE 가져오기 · Node 시험 환경 · native 교체 롤백) ─────────────
+
+test('관문 deny.toml 대체 검사: 금지 크레이트 누락 · @버전 · wrappers · 예외 라이선스 밖이면 실패', () => {
+  const real = fs.readFileSync(path.join(SHIELD, 'deny.toml'), 'utf8');
+  const meta = { packages: [] };
+  const ok = gates.denyFallbackCheck(meta, real);
+  assert.deepEqual(ok.forbiddenCratesNotInDenyToml, []);
+  const drop = real.replace(/^\s*\{ crate = "mio",.*\r?\n/m, '');
+  assert.notEqual(drop, real);
+  assert.throws(() => gates.denyFallbackCheck(meta, drop), /금지 크레이트 빠짐: mio/);
+  assert.throws(() => gates.denyFallbackCheck(meta, real.replace('{ crate = "mio",', '{ crate = "mio@0.8",')), /@버전 축소/);
+  assert.throws(() => gates.denyFallbackCheck(meta, real.replace('{ crate = "h2", reason', '{ crate = "h2", wrappers = ["tonic"], reason')), /wrappers 예외/);
+  const exc = real.replace('[licenses.private]','exceptions = [{ crate = "foo", allow = ["GPL-3.0"] }]\n[licenses.private]');
+  assert.throws(() => gates.denyFallbackCheck(meta, exc), /licenses\.exceptions\(foo\) 허용 밖 라이선스: GPL-3\.0/);
+});
+
+test('관문 Node 시험: 폴백 허용 스위치를 자식에 넘기지 않고 Windows 성능 지표가 없거나 5ms 이상이면 실패', () => {
+  const env = gates.nodeTestEnv({ PATH: 'x', SYNK_SHIELD_ALLOW_FALLBACK_TEST: '1', synk_shield_allow_fallback_test: '1' }, 'D:\\stage');
+  assert.equal(Object.keys(env).some(k => k.toUpperCase() === 'SYNK_SHIELD_ALLOW_FALLBACK_TEST'), false);
+  assert.equal(env.SYNK_SHIELD_NATIVE_DIR, 'D:\\stage');
+  const base = { tests: 3, pass: 3, fail: 0, skipped: 0, todo: 0, cancelled: 0 };
+  assert.deepEqual(gates.nodeTestProblems({ ...base, pii4kbMedianMs: 1.2 }, 0, 'win32'), []);
+  assert.match(gates.nodeTestProblems({ ...base, pii4kbMedianMs: null }, 0, 'win32').join(), /성능 지표 없음/);
+  assert.match(gates.nodeTestProblems({ ...base, pii4kbMedianMs: 5 }, 0, 'win32').join(), /5ms 미만/);
+  assert.deepEqual(gates.nodeTestProblems({ ...base, pii4kbMedianMs: null }, 0, 'linux'), []);
+});
+
+// 최소 PE32+ 한 구역(.idata) 이미지: 가져오기 설명자 하나(ws2_32.dll)
+function tinyPe({ oft = 0x1080, ft = 0x10c0, thunkNames = ['closesocket'], importSize = 40, delay = null } = {}) {
+  const buf = Buffer.alloc(0x400);
+  buf.writeUInt16LE(0x5a4d, 0);
+  buf.writeUInt32LE(0x40, 0x3c);
+  buf.writeUInt32LE(0x00004550, 0x40);
+  const coff = 0x44, opt = coff + 20, optSize = 240;
+  buf.writeUInt16LE(0x8664, coff);
+  buf.writeUInt16LE(1, coff + 2);
+  buf.writeUInt16LE(optSize, coff + 16);
+  buf.writeUInt16LE(0x20b, opt);
+  buf.writeUInt32LE(16, opt + 108);
+  buf.writeUInt32LE(0x1000, opt + 112 + 8);
+  buf.writeUInt32LE(importSize, opt + 112 + 12);
+  if (delay) {
+    buf.writeUInt32LE(delay.rva, opt + 112 + 13 * 8);
+    buf.writeUInt32LE(delay.size, opt + 112 + 13 * 8 + 4);
+    // 지연 설명자: DLL 이름만 있고 INT(이름 표) RVA는 delay.intRva(기본 0)
+    buf.writeUInt32LE(0x1100, delay.rva - 0x1000 + 0x200 + 4);
+    buf.writeUInt32LE(delay.intRva || 0, delay.rva - 0x1000 + 0x200 + 16);
+  }
+  const sec = opt + optSize;
+  buf.write('.idata', sec, 'latin1');
+  buf.writeUInt32LE(0x200, sec + 8);   // VirtualSize
+  buf.writeUInt32LE(0x1000, sec + 12); // VirtualAddress
+  buf.writeUInt32LE(0x200, sec + 16);  // SizeOfRawData
+  buf.writeUInt32LE(0x200, sec + 20);  // PointerToRawData
+  const raw = rva => rva - 0x1000 + 0x200;
+  buf.writeUInt32LE(oft, raw(0x1000));
+  buf.writeUInt32LE(0x1100, raw(0x1000) + 12);
+  buf.writeUInt32LE(ft, raw(0x1000) + 16);
+  buf.write('ws2_32.dll\0', raw(0x1100), 'latin1');
+  thunkNames.forEach((n, i) => {
+    const hint = 0x1140 + i * 0x20;
+    buf.write(`\0\0${n}\0`, raw(hint), 'latin1');
+    for (const t of [oft, ft]) if (t) buf.writeUInt32LE(hint, raw(t) + i * 8);
+  });
+  return buf;
+}
+
+test('관문 PE 가져오기 파서: thunk RVA 0 · 빈 심볼 목록 · 디렉터리 구역 넘침은 닫힌 실패', () => {
+  const okPe = gates.parsePeImports(tinyPe());
+  assert.deepEqual(okPe.dlls.map(d => [d.dll, d.symbols.map(s => s.name)]), [['ws2_32.dll', ['closesocket']]]);
+  assert.throws(() => gates.parsePeImports(tinyPe({ oft: 0, ft: 0 })), /thunk RVA 0/);
+  assert.throws(() => gates.parsePeImports(tinyPe({ thunkNames: [] })), /심볼 목록이 비어/);
+  assert.throws(() => gates.parsePeImports(tinyPe({ importSize: 0x400 })), /구역 경계를 넘음/);
+  assert.throws(() => gates.parsePeImports(tinyPe({ oft: 0x11f8, thunkNames: [] })), /구역 경계를 넘음|비어/);
+  assert.throws(() => gates.parsePeImports(tinyPe({ delay: { rva: 0x1180, size: 64 } })), /thunk RVA 0/);
+  assert.throws(() => gates.parsePeImports(tinyPe({ delay: { rva: 0x11e8, size: 64 } })), /Delay-Load.*구역 경계를 넘음/);
+});
+
+test('관문 native 교체: 중간 rename이 실패하면 바이너리와 해시 핀을 원래 쌍으로 되돌린다', () => {
+  const dir = tmp(), src = tmp();
+  const names = ['a.node', 'a.sha256', 'b.exe'];
+  for (const n of names) { fs.writeFileSync(path.join(dir, n), `old-${n}`); fs.writeFileSync(path.join(src, n), `new-${n}`); }
+  const plan = names.map(n => [path.join(src, n), dir, n]);
+  let calls = 0;
+  const flaky = (a, b) => { if (++calls === names.length + 2) throw new Error('주입한 rename 실패'); fs.renameSync(a, b); };
+  assert.throws(() => gates.commitReplace(plan, { rename: flaky }), /원래 파일로 되돌림.*주입한 rename 실패/);
+  for (const n of names) assert.equal(fs.readFileSync(path.join(dir, n), 'utf8'), `old-${n}`, n);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...names].sort(), '임시 · 백업 파일이 남지 않는다');
+  gates.commitReplace(plan);
+  for (const n of names) assert.equal(fs.readFileSync(path.join(dir, n), 'utf8'), `new-${n}`, n);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...names].sort());
+});
+
+// 비웹 // 스킴 · 인접 카드 · 비밀키 경계: Rust 정본과 JS 폴백 판정 일치
+nativeTest('비웹 // 스킴 · 인접 카드: Rust와 JS 폴백 판정 일치', () => {
+  const pw = 'p' + 'w';
+  const urls = [`postgres://user:${pw}@10.0.0.1/db`, `sftp://user:${pw}@192.168.0.5/x`, `redis://:${pw}@127.0.0.1:6379/0`, 'ssh://0x7f.1/', 'smb://127.0.0.08/share',
+    'mongodb://db.internal/app', 'ssh://[::1]/', `redis://user:${pw}@/0`, 'foo:///path', 'sftp://files.example.com/x', 'ssh://evil.example\\@10.0.0.1/', 'file://server/share',
+    'ldap://192.168.1.1:389/', 'smb://nav3r.com/x', 'mailto:help@example.com', 'http://192.168.1.09/'];
+  const n = run({ op: 'check-urls', urls }).results, j = fallback.checkUrls(urls).results;
+  assert.deepEqual(n.map(x => [x.url, x.verdict, x.reasons]), j.map(x => [x.url, x.verdict, x.reasons]));
+  for (const i of [0, 1, 2]) for (const want of ['CREDENTIALS_IN_URL', 'PRIVATE_NETWORK', 'UNUSUAL_SCHEME']) assert.ok(n[i].reasons.includes(want), `${urls[i]} ${want}`);
+  assert.ok(!JSON.stringify(n).includes(`:${pw}@`));
+  assert.ok(n[4].reasons.includes('URL_UNPARSEABLE'));
+  assert.equal(n[15].verdict, 'block');
+  assert.deepEqual([n[8].verdict, n[9].verdict, n[11].reasons], ['caution', 'caution', ['DANGEROUS_SCHEME']]);
+  for (const t of ['4532 0151 1283 0366 4111-1111-1111-1111', '4532-0151-1283-0366 4111 1111 1111 1111']) {
+    const req = { op: 'pii-mask', text: t, mode: 'gateway', member: 'm1', compartment: 'c1' };
+    assert.equal(run(req).count, 2, t);
+    assert.equal(fallback.run(req).count, 2, t);
+    assert.deepEqual(fallback.findChecksum(t).filter(h => h.kind === 'card').map(h => [h.start, h.end]), [[0, 19], [20, 39]]);
+  }
+});
+
+nativeTest('비밀키 경계 · 긴 토큰 · 이중 직렬화 PEM: Rust와 JS 폴백 가린 글 일치', () => {
+  const norm = s => s.replace(/⟪PII_[0-9a-f]{8}:/g, '⟪PII_N:');
+  const B = '-----BEGIN ' + 'PRIVATE KEY-----', E = '-----END ' + 'PRIVATE KEY-----', R = '-----BEGIN ' + 'RSA PRIVATE KEY-----';
+  const b64 = k => crypto.randomBytes(k).toString('base64').slice(0, k), tok = k => crypto.randomBytes(k).toString('base64url').slice(0, k);
+  const L = [b64(64), b64(64), b64(40)];
+  const cases = [
+    JSON.stringify(JSON.stringify({ k: `${B}\n${L.join('\n')}\n${E}\n` })), JSON.stringify(JSON.stringify({ k: `${B}\r\n${L.join('\r\n')}\r\n` })),
+    `{"k":"${B}\\\\n${L[0]}\\\\n${L[1]}\\\\n${L[2]}"}`, `${B}\n${L[0]}\nthanks for the help, bye`,
+    `${R}\nProc-Type: 4,ENCRYPTED\nComment: user@example.com\n\n${L[0]}\n${L[1]}"}, next`, `${B} ${L[0]}" end`,
+    `api_key=${tok(300)}9 trailing`, `"access_token": "${tok(1100)}7a"`, `aws_secret_access_key = ${b64(40)}`, `aws_secret_access_key = ${b64(44)}`,
+    `"\\napi_key=${tok(40)}9"`, `client_secret: ${tok(160)}.${tok(30)}1`,
+  ];
+  for (const t of cases) {
+    const req = { op: 'pii-mask', text: t, mode: 'gateway', member: 'm1', compartment: 'c1' };
+    const a = norm(run(req).masked), b = norm(fallback.run(req).masked);
+    assert.equal(a, b, t.slice(0, 80));
+    for (const l of L) if (t.includes(l)) assert.ok(!a.includes(l.slice(0, 24)), `PEM 본문 잔존: ${t.slice(0, 60)}`);
+  }
 });
 
 // ───────────── 8. MCP · 비밀키 · CVE(조각) ─────────────

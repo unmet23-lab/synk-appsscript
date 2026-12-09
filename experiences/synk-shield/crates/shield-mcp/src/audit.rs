@@ -197,16 +197,63 @@ fn unpinned_remote(cmd: &str, args: &[String]) -> Option<String> {
     }
 }
 
+/// 래퍼 실행 파일 이름(경로의 마지막 부분)이 정확히 `synk-shield-cli(.exe)`인지.
+fn wrapper_exe(cmd: &str) -> bool {
+    let base = cmd.rsplit(['\\', '/']).next().unwrap_or("").to_ascii_lowercase();
+    base == "synk-shield-cli" || base == "synk-shield-cli.exe"
+}
+
+/// 래퍼 서브커맨드 뒤 `--` 앞에 올 수 있는 옵션(각각 값 하나, 한 번만). --host · --server는 반드시 있어야 한다.
+const WRAP_OPTIONS: &[&str] = &["--host", "--server", "--state-dir"];
+
+/// 래퍼 인자(`mcp-wrap-stdio --host h --server s [--state-dir d] -- 명령 …`)를 엄격히 확인하고 `--` 위치를 돌려준다.
+fn wrapper_split(args: &[String]) -> Option<usize> {
+    if !matches!(args.first().map(String::as_str), Some("mcp-wrap-stdio" | "mcp-wrap")) {
+        return None;
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    let mut i = 1;
+    loop {
+        let a = args.get(i)?.as_str();
+        if a == "--" {
+            break;
+        }
+        let opt = WRAP_OPTIONS.iter().find(|o| **o == a)?;
+        if seen.contains(opt) {
+            return None;
+        }
+        let v = args.get(i + 1)?;
+        if v.is_empty() || v == "--" {
+            return None;
+        }
+        seen.push(opt);
+        i += 2;
+    }
+    let ok = seen.contains(&"--host") && seen.contains(&"--server") && args.get(i + 1).is_some_and(|c| !c.is_empty());
+    ok.then_some(i)
+}
+
 /// 래퍼(`synk-shield-cli mcp-wrap-stdio … -- 원래 명령`)로 감싼 항목이면 원래 명령을 꺼낸다.
+/// 실행 파일 이름이 정확히 래퍼이고 서브커맨드 · 허용된 래퍼 옵션만 있을 때만 감싼 것으로 본다
+/// (경로 일부에 `synk-shield-cli`가 들어간 다른 프로그램 · 알 수 없는 옵션은 감싼 것으로 보지 않는다).
 pub fn unwrap_command(s: &ServerDef) -> (bool, String, Vec<String>) {
-    if s.command.to_ascii_lowercase().contains("synk-shield-cli") && s.args.iter().any(|a| a == "mcp-wrap-stdio" || a == "mcp-wrap") {
-        if let Some(i) = s.args.iter().position(|a| a == "--") {
-            if let Some(c) = s.args.get(i + 1) {
-                return (true, c.clone(), s.args[i + 2..].to_vec());
-            }
+    if wrapper_exe(&s.command) {
+        if let Some(i) = wrapper_split(&s.args) {
+            return (true, s.args[i + 1].clone(), s.args[i + 2..].to_vec());
         }
     }
     (false, s.command.clone(), s.args.clone())
+}
+
+/// 감사할 모든 인자: 감싼 항목이면 래퍼 옵션(`--` 앞, 예: --state-dir 값)과 원래 명령의 인자.
+fn audited_args(s: &ServerDef, wrapped: bool, args: &[String]) -> Vec<String> {
+    if !wrapped {
+        return args.to_vec();
+    }
+    let split = s.args.iter().position(|a| a == "--").unwrap_or(s.args.len());
+    let mut all: Vec<String> = s.args[1..split].to_vec();
+    all.extend(args.iter().cloned());
+    all
 }
 
 /// 솔리오 자체 등록 항목 제외 조건: 신뢰된 로컬 설치 폴더 아래 실제 실행 엔트리 파일의 해시.
@@ -323,7 +370,9 @@ pub fn audit_server(s: &ServerDef, home: Option<&str>, exclusion: &Exclusion) ->
         check_url(u, &mut f);
     }
     let mut prev: Option<&str> = None;
-    for a in &args {
+    // 래퍼 옵션(`--` 앞) 인자도 비밀값 · 민감 경로 검사에서 빼지 않는다.
+    let all_args = audited_args(s, wrapped, &args);
+    for a in &all_args {
         let (name, val) = match a.split_once('=') {
             Some((n, v)) if n.starts_with('-') => (Some(n), v),
             _ => (prev.filter(|p| p.starts_with('-')), a.as_str()),
@@ -396,6 +445,36 @@ mod tests {
         let u = audit_server(&s("uvx", &["mcp-server-fetch"], &[]), None, &none());
         assert_eq!(w["serverKey"], u["serverKey"]);
         assert_eq!(w["wrapped"], true);
+    }
+
+    #[test]
+    fn unwrap_command_strict() {
+        let k = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+        let wrapped = |cmd: &str, a: &[&str]| unwrap_command(&s(cmd, a, &[])).0;
+        let ok = ["mcp-wrap-stdio", "--host", "h", "--server", "n", "--", "uvx", "x"];
+        assert!(wrapped("C:\\x\\synk-shield-cli.exe", &ok));
+        assert!(wrapped("synk-shield-cli", &ok));
+        assert!(wrapped("D:/tools/SYNK-SHIELD-CLI.EXE", &ok));
+        // 경로 일부 · 다른 이름의 실행 파일은 래퍼가 아니다.
+        assert!(!wrapped("C:\\synk-shield-cli\\evil.exe", &ok));
+        assert!(!wrapped("C:\\x\\synk-shield-cli-fake.exe", &ok));
+        assert!(!wrapped("node", &["synk-shield-cli", "mcp-wrap-stdio", "--host", "h", "--server", "n", "--", "uvx", "x"]));
+        // 서브커맨드가 첫 인자가 아니거나, 허용 밖 옵션 · 중복 · 필수 옵션 누락 · 빈 명령은 래퍼로 보지 않는다.
+        assert!(!wrapped("synk-shield-cli.exe", &["--x", "mcp-wrap-stdio", "--host", "h", "--server", "n", "--", "uvx"]));
+        assert!(!wrapped("synk-shield-cli.exe", &["mcp-wrap-stdio", "--host", "h", "--server", "n", "--evil", "v", "--", "uvx"]));
+        assert!(!wrapped("synk-shield-cli.exe", &["mcp-wrap-stdio", "--host", "h", "--host", "g", "--server", "n", "--", "uvx"]));
+        assert!(!wrapped("synk-shield-cli.exe", &["mcp-wrap-stdio", "--host", "h", "--", "uvx"]));
+        assert!(!wrapped("synk-shield-cli.exe", &["mcp-wrap-stdio", "--host", "h", "--server", "n", "--"]));
+        assert!(!wrapped("synk-shield-cli.exe", &["scan-path", "--host", "h", "--server", "n", "--", "uvx"]));
+        // 감싼 것으로 보지 않으면 전체 인자를 감사한다(서버 키도 원래 명령으로 바꾸지 않는다).
+        let fake = audit_server(&s("C:\\synk-shield-cli\\evil.exe", &ok, &[]), None, &none());
+        assert_eq!(fake["wrapped"], false);
+        // `--` 앞 래퍼 옵션 값의 비밀값 · 민감 경로도 잡는다.
+        let r = audit_server(&s("synk-shield-cli.exe", &["mcp-wrap-stdio", "--host", &k, "--server", "n", "--state-dir", "C:\\Users\\me\\.ssh", "--", "uvx", "mcp-server-fetch==1.0"], &[]), None, &none());
+        assert_eq!(r["wrapped"], true);
+        let c = codes(&r);
+        assert!(c.contains(&"MCP_PLAINTEXT_SECRET".into()) && c.contains(&"MCP_SENSITIVE_PATH".into()), "{c:?}");
+        assert!(!serde_json::to_string(&r).unwrap().contains(&k));
     }
 
     #[test]

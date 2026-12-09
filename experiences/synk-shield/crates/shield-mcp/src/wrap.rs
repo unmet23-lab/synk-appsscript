@@ -82,7 +82,7 @@ pub fn client_line(proxy: &mut Proxy, buf: &[u8]) -> Vec<Out> {
     }
 }
 
-/// 서버에서 온 한 줄을 처리한다. 읽지 못한 줄은 버린다.
+/// 서버에서 온 한 줄을 처리한다. 읽지 못한 줄은 버리고, 그 줄을 기다리던 붙잡힌 호출은 풀어 다시 판정한다.
 pub fn server_line(proxy: &mut Proxy, buf: &[u8]) -> Vec<Out> {
     if buf.iter().all(u8::is_ascii_whitespace) {
         return vec![];
@@ -91,10 +91,20 @@ pub fn server_line(proxy: &mut Proxy, buf: &[u8]) -> Vec<Out> {
         Ok(v) => proxy.on_server(v),
         Err(_) => {
             eprintln!("synk-shield: AI 도구가 보낸 읽을 수 없는 메시지를 버렸습니다.");
-            vec![]
+            proxy.on_server_dropped()
         }
     }
 }
+
+/// 서버에서 온 줄이 크기 상한을 넘어 버려졌다: 클라이언트에 알리고 붙잡힌 호출을 풀어 다시 판정한다.
+pub fn server_overflow(proxy: &mut Proxy) -> Vec<Out> {
+    let mut out = vec![Out::ToClient(too_large())];
+    out.extend(proxy.on_server_dropped());
+    out
+}
+
+/// 붙잡힌 호출 점검 주기.
+pub const TICK: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// PATH · PATHEXT로 실행 파일을 찾는다(`npx` → `npx.cmd`).
 pub fn resolve(cmd: &str) -> PathBuf {
@@ -280,13 +290,9 @@ pub fn wrap_stdio(host: &str, server: &str, cmd: &[String], state_dir: Option<Pa
             let mut r = BufReader::with_capacity(1 << 16, so);
             let mut buf = Vec::new();
             while let Ok(Some(overflow)) = read_line_limited(&mut r, &mut buf, MAX_MESSAGE) {
-                if overflow {
-                    write_line(&out, &too_large());
-                    continue;
-                }
                 let (outs, to_child) = {
                     let mut g = proxy.lock().unwrap_or_else(|e| e.into_inner());
-                    let outs = server_line(&mut g, &buf);
+                    let outs = if overflow { server_overflow(&mut g) } else { server_line(&mut g, &buf) };
                     let to_child = outs.iter().any(|o| matches!(o, Out::ToServer(_)));
                     if to_child {
                         releasing.fetch_add(1, Ordering::SeqCst);
@@ -307,7 +313,36 @@ pub fn wrap_stdio(host: &str, server: &str, cmd: &[String], state_dir: Option<Pa
             let _ = r.read_to_end(&mut sink);
         })
     });
+    // 목록 대기 시간 제한을 넘긴 붙잡힌 호출을 주기적으로 풀어 준다(서버가 목록에 끝내 답하지 않아도 멈추지 않게).
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let (proxy, out, child_in, releasing, done) = (proxy.clone(), out.clone(), child_in.clone(), releasing.clone(), done.clone());
+        std::thread::spawn(move || {
+            while !done.load(Ordering::SeqCst) {
+                std::thread::sleep(TICK);
+                let (outs, to_child) = {
+                    let mut g = proxy.lock().unwrap_or_else(|e| e.into_inner());
+                    let outs = g.tick();
+                    let to_child = outs.iter().any(|o| matches!(o, Out::ToServer(_)));
+                    if to_child {
+                        releasing.fetch_add(1, Ordering::SeqCst);
+                    }
+                    (outs, to_child)
+                };
+                for o in outs {
+                    match o {
+                        Out::ToServer(v) => write_child(&child_in, &v),
+                        Out::ToClient(v) => write_line(&out, &v),
+                    }
+                }
+                if to_child {
+                    releasing.fetch_sub(1, Ordering::SeqCst);
+                }
+            }
+        });
+    }
     let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
+    done.store(true, Ordering::SeqCst);
     // 직접 자식이 끝나면 작업을 닫아 자손(stdout을 쥔 손자 포함)을 먼저 정리한 뒤 stdout 스레드를 기다린다.
     drop(job);
     if let Some(t) = t2 {

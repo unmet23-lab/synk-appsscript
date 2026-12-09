@@ -139,10 +139,13 @@ export function findChecksum(text) {
   const out = [];
   // 카드 꼴은 구분자별로 따로 찾는다(하이픈 · 빈칸 · 연속). 섞인 숫자열은 카드 꼴이 아니다
   for (const re of [/[0-9]{4}(?:-[0-9]{2,7}){2,4}/, /[0-9]{4}(?: [0-9]{2,7}){2,4}/, /[0-9]{13,19}/]) {
-    scanFrom(text, re, (s, me) => {
-      if (out.some(h => s < h.end && me > h.start)) return null;
+    scanFrom(text, re, (s, me0) => {
+      // 시작이 이미 잡힌 카드 안이면 버린다. 뒤쪽에 잡힌 카드가 있으면 탐색 끝을 그 시작까지 먼저 자른 뒤
+      // 앞 카드를 찾는다(「4532 0151 1283 0366 4111-1111-1111-1111」에서 빈칸 꼴이 뒤 카드 첫 묶음을 삼켜 앞 카드를 놓치지 않게)
+      if (out.some(h => s >= h.start && s < h.end)) return null;
+      const me = out.reduce((m, h) => (h.start > s && h.start < m ? h.start : m), me0);
       const e = cardPrefixEnd(text, s, me);
-      if (e < 0) return null;
+      if (e < 0 || out.some(h => s < h.end && e > h.start)) return null;
       out.push({ kind: 'card', start: s, end: e, strong: true });
       return e;
     });
@@ -192,7 +195,7 @@ export const SECRET_RULES = [
   { id: 'discord-webhook', label: 'Discord 웹훅', re: /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[0-9]{6,}\/[A-Za-z0-9_\-]{40,}/g, group: 0, minEntropy: 0, needDigit: false },
   { id: 'private-key', label: '개인 키', re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/g, group: 0, minEntropy: 0, needDigit: false, tailFree: true },
   { id: 'jwt', label: 'JWT 토큰', re: /eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}/g, group: 0, minEntropy: 3.0, needDigit: false },
-  { id: 'generic-api-key', label: '비밀키', re: /(?:api[_\-]?key|apikey|secret[_\-]?key|client[_\-]?secret|access[_\-]?token|auth[_\-]?token|private[_\-]?token)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-+/=.]{20,128})/gi, group: 1, minEntropy: 3.6, needDigit: true, generic: true },
+  { id: 'generic-api-key', label: '비밀키', re: /(?:api[_\-]?key|apikey|secret[_\-]?key|client[_\-]?secret|access[_\-]?token|auth[_\-]?token|private[_\-]?token)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-+/=.]{20,1024})/gi, group: 1, minEntropy: 3.6, needDigit: true, generic: true },
 ];
 export function shannonEntropy(s) {
   const counts = new Map();
@@ -215,18 +218,38 @@ const PEM_END = /^-----END (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KE
 const MAX_PEM_BODY = 64 * 1024;
 const pemHeaderLine = t => ['Proc-Type:', 'DEK-Info:', 'Comment:', 'Version:', 'Hash:', 'Charset:'].some(h => t.startsWith(h));
 const base64Token = t => t.length > 0 && /^[A-Za-z0-9+/=_-]+$/.test(t);
+/* i에서 시작하는 줄바꿈의 [길이, CR인지] 또는 null. 실제 LF · CR, 글자 그대로 \n · \r, 이중 직렬화로 역슬래시가 겹친
+   \\n · \\\\n(연속 역슬래시 묶음 + n/r)을 모두 줄바꿈으로 본다(secrets.rs break_len과 같다) */
+function breakLen(text, i, limit) {
+  if (i >= limit) return null;
+  const c = text[i];
+  if (c === '\n') return [1, false];
+  if (c === '\r') return [1, true];
+  if (c !== '\\') return null;
+  let run = 0;
+  while (i + run < limit && text[i + run] === '\\') run++;
+  if (i + run >= limit) return null;
+  const d = text[i + run];
+  return d === 'n' ? [run + 1, false] : d === 'r' ? [run + 1, true] : null;
+}
+/* Base64 본문 낱말 바로 뒤에 닫는 글자(" ' } ] , ; 역슬래시)가 붙은 꼴이면 앞쪽 본문 길이(secrets.rs base64_prefix_before_closer와 같다) */
+function base64PrefixBeforeCloser(t) {
+  const n = /^[A-Za-z0-9+/=_-]*/.exec(t)[0].length;
+  return n > 0 && n < t.length && `"'}],;\\`.includes(t[n]) ? n : null;
+}
 export function privateKeyBlockEnd(text, headerEnd) {
   const limit = Math.min(text.length, headerEnd + MAX_PEM_BODY);
-  const isBreak = i => text[i] === '\n' || text[i] === '\r' || (text[i] === '\\' && (text[i + 1] === 'n' || text[i + 1] === 'r'));
   let end = headerEnd, pos = headerEnd, blank = 0;
   while (pos < limit) {
     let le = pos;
-    while (le < limit && !isBreak(le)) le++;
-    let next;
-    if (le >= limit) next = limit;
-    else if (text[le] === '\\') next = text[le + 1] === 'r' && text[le + 2] === '\\' && text[le + 3] === 'n' ? le + 4 : le + 2;
-    else if (text[le] === '\r' && text[le + 1] === '\n') next = le + 2;
-    else next = le + 1;
+    while (le < limit && !breakLen(text, le, limit)) le++;
+    // CR 다음 LF(실제, 글자 그대로 \r\n, 이중 직렬화 \\r\\n 모두)는 줄바꿈 하나로 센다
+    let next = limit;
+    const b1 = breakLen(text, le, limit);
+    if (b1) {
+      const b2 = breakLen(text, le + b1[0], limit);
+      next = b1[1] && b2 && !b2[1] ? le + b1[0] + b2[0] : le + b1[0];
+    }
     const line = text.slice(pos, le);
     const t = line.trim();
     if (!t) { if (++blank > 2) break; pos = next; continue; }
@@ -236,9 +259,17 @@ export function privateKeyBlockEnd(text, headerEnd) {
     let at = 0;
     for (const part of line.split(/[ \t]/)) { if (part) tokens.push([pos + at, part]); at += part.length + 1; }
     let lineEnd = null, long = false;
-    for (const [off, tok] of tokens) {
+    for (let seen = 0; seen < tokens.length; seen++) {
+      const [off, tok] = tokens[seen];
       if (tok.startsWith('-----END')) { const m = PEM_END.exec(text.slice(off)); return m ? off + m[0].length : lineEnd ?? end; }
-      if (!base64Token(tok)) return lineEnd ?? end;
+      if (!base64Token(tok)) {
+        // END 줄 없이 닫는 따옴표(BODY"})로 끝나는 마지막 줄: 앞쪽 Base64 본문까지는 블록에 넣는다.
+        // 문장 낱말(help.)로 번지지 않게 줄 첫 낱말이거나, 긴 본문 낱말과 같은 줄이거나, 그 자체가 길 때만
+        const n = base64PrefixBeforeCloser(tok);
+        if (n !== null && (lineEnd === null || long || n >= 40)) return off + n;
+        // 짧은 낱말 여럿 뒤의 문장 꼬리(thanks for the help,)면 이 줄은 본문이 아니다
+        return long || seen <= 1 ? lineEnd ?? end : end;
+      }
       long ||= tok.length >= 40;
       lineEnd = off + tok.length;
     }
@@ -265,7 +296,19 @@ export function findSecrets(text) {
     for (const m of text.matchAll(r.re)) {
       const whole = { start: m.index, end: m.index + m[0].length };
       let start = whole.start, end = whole.end, v = m[0];
-      if (r.group) { v = m[1]; start = m.index + m[0].lastIndexOf(v); end = start + v.length; }
+      if (r.group) {
+        v = m[1]; start = m.index + m[0].lastIndexOf(v); end = start + v.length;
+        // 값 그룹 규칙도 값 앞뒤 경계를 본다(secrets.rs와 같다). 앞이 낱말 글자면 더 긴 낱말의 일부다
+        if (isWord(text[start - 1]) && !escapedBreakBefore(text, start)) continue;
+        const valueChar = c => !!c && (r.id === 'aws-secret-access-key' ? /[A-Za-z0-9/+=]/ : /[A-Za-z0-9_\-+/=.]/).test(c);
+        if (valueChar(text[end])) {
+          // 고정 길이 값(AWS 비밀키 40자) 뒤에 값 글자가 더 붙으면 그 형식이 아니다
+          if (!r.generic) continue;
+          // 상한에 닿은 아주 긴 토큰은 꼬리가 평문으로 남지 않게 값 글자가 끝날 때까지 넓힌다
+          while (valueChar(text[end])) end++;
+          v = text.slice(start, end);
+        }
+      }
       if (r.group === 0) {
         // 개인 키 머리 줄은 앞 글자와 붙어 있어도 잡는다(「…key-----BEGIN」). 그 밖은 글자 그대로 \n · \r · \t 뒤만 예외로 받는다
         if (isWord(m[0][0]) && isWord(text[whole.start - 1]) && !escapedBreakBefore(text, whole.start)) continue;
@@ -680,6 +723,7 @@ export const KNOWN_SCHEMES = ['javascript', 'data', 'vbscript', 'file', 'blob', 
   'chrome', 'chrome-extension', 'edge', 'filesystem', 'http', 'https', 'ftp', 'ws', 'wss'];
 export const MAX_URLS = 500;
 const HIER_SCHEMES = ['http', 'https', 'ftp', 'ws', 'wss'];
+const DANGEROUS_SCHEMES = ['javascript', 'data', 'vbscript', 'file'];
 /* 스킴: 알려진 스킴이거나 뒤가 「//」일 때만 스킴으로 본다(「example.com:8080」 「localhost:3000」의 host:port를 스킴으로 오인하지 않는다) */
 function schemeOf(t) {
   const i = t.indexOf(':');
@@ -712,13 +756,19 @@ export function parseUrl(raw) {
   if (/^\\[\\/]|^[\\/]\\|^[\\/]{2}[.?][\\/]|^[A-Za-z]:[\\/]/.test(t)) return { scheme: 'file', userinfo: false, host: '', port: null };
   const s = schemeOf(t);
   const [scheme, rest0] = s || ['https', t];
-  if (!HIER_SCHEMES.includes(scheme)) return { scheme, userinfo: false, host: '', port: null };
-  // 브라우저처럼 「/」와 「\」를 같은 구분자로 본다(http:\\127.0.0.1\x)
-  const rest = rest0.replace(/^[/\\]+/, '');
-  const authEnd = rest.search(/[/\\?#]/);
+  const special = HIER_SCHEMES.includes(scheme);
+  // postgres:// · sftp:// · smb://처럼 「//」 권한 부분이 있는 비웹 스킴도 자격 증명 · 사설망 · 숨긴 IP를 웹 스킴과 같게 본다.
+  // 위험 스킴은 호스트와 상관없이 막으므로 권한 부분을 읽지 않는다(shield-core url.rs parse와 같다)
+  const authority = !special && !DANGEROUS_SCHEMES.includes(scheme) && rest0.startsWith('//');
+  if (!special && !authority) return { scheme, userinfo: false, host: '', port: null };
+  // 브라우저처럼 특수 스킴에서는 「/」와 「\」를 같은 구분자로 본다(http:\\127.0.0.1\x). 비웹 스킴은 「//」 하나만 걷고 「\」는 구분자가 아니다
+  const rest = special ? rest0.replace(/^[/\\]+/, '') : rest0.slice(2);
+  const authEnd = rest.search(special ? /[/\\?#]/ : /[/?#]/);
   const auth = authEnd < 0 ? rest : rest.slice(0, authEnd);
   const at = auth.lastIndexOf('@');
   const userinfo = at >= 0, hostport = at >= 0 ? auth.slice(at + 1) : auth;
+  // 비웹 스킴은 빈 호스트(foo:///path)를 허용한다(자격 증명이 있으면 그대로 알린다)
+  if (!special && !hostport) return { scheme, userinfo, host: '', port: null };
   let host, port = null;
   if (hostport.startsWith('[')) {
     const end = hostport.indexOf(']');
@@ -860,11 +910,12 @@ export function checkUrl(raw) {
   const p = parseUrl(raw);
   // 해석 불가(이상 호스트 · 닫는 「]」 없음 · 빈 호스트 등)는 안전 쪽으로 막는다(닫힌 실패)
   if (!p) return { verdict: 'block', reasons: ['URL_UNPARSEABLE'] };
-  if (['javascript', 'data', 'vbscript', 'file'].includes(p.scheme)) block.push('DANGEROUS_SCHEME');
+  if (DANGEROUS_SCHEMES.includes(p.scheme)) block.push('DANGEROUS_SCHEME');
   else if (p.scheme === 'http' || p.scheme === 'ws') caution.push('INSECURE_HTTP');
   else if (!(p.scheme === 'https' || p.scheme === 'wss')) caution.push('UNUSUAL_SCHEME');
-  if (block.length || !p.host) return { verdict: block.length ? 'block' : 'caution', reasons: [...block, ...caution] };
-  if (p.userinfo) block.push('CREDENTIALS_IN_URL');
+  // 자격 증명은 호스트가 비어 있어도(redis://user:pw@/0) 알린다
+  if (!block.length && p.userinfo) block.push('CREDENTIALS_IN_URL');
+  if (block.includes('DANGEROUS_SCHEME') || !p.host) return { verdict: block.length ? 'block' : 'caution', reasons: [...block, ...caution] };
   if (p.port && p.port !== '80' && p.port !== '443') caution.push('UNUSUAL_PORT');
   const host = p.host;
   const v4 = host.startsWith('[') ? null : parseIpv4(host);

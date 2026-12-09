@@ -64,7 +64,9 @@ pub fn scan_text(text: &str, file: &str, rows: &mut Vec<Value>) {
         let line_no = line_starts.partition_point(|&s| s <= h.start);
         let ls = line_starts[line_no - 1];
         let le = text[ls..].find('\n').map(|i| ls + i).unwrap_or(text.len());
-        if fixture_value(v) || explicit_allow(&text[ls..le]) {
+        // 개인 키 블록은 머리 줄·Comment·Base64 본문까지 넓은 자리라 우연한 부분 문자열(`example` 등)로 면제하지 않는다.
+        let fixture = h.rule != "private-key" && fixture_value(v);
+        if fixture || explicit_allow(&text[ls..le]) {
             continue;
         }
         rows.push(json!({
@@ -240,6 +242,26 @@ mod tests {
         assert!(rows.is_empty(), "{rows:?}");
         let ex = format!("aws_secret_access_key = {}K7MDENG/bPxRfiCYEXAMPLEKEY\nid={}IOSFODNN7EXAMPLE\n", "wJalrXUtnFEMI/", "AKIA");
         scan_text(&ex, "a", &mut rows);
+        assert!(rows.is_empty(), "{rows:?}");
+    }
+
+    #[test]
+    fn private_key_block_not_exempted_by_substring() {
+        let begin = format!("-----BEG{} RSA PRIV{} KEY-----", "IN", "ATE");
+        let end = format!("-----EN{} RSA PRIV{} KEY-----", "D", "ATE");
+        let body = "MIIEowIBAAKCAQEAyZx3mN8pQ2rT5vW7yB9cD1eF3gH5iJ7kL9mN1oP3qR5sT7u";
+        // 머리 줄 Comment에 example, 본문 안에 우연한 부분 문자열(Example·0이 16개)이 있어도 실제 키는 잡는다.
+        for extra in ["Comment: user@example.com", "Comment: \"placeholder\"", "Comment: x"] {
+            let text = format!("{begin}\n{extra}\n{body}\nAbExampleQ0000000000000000Zz9\n{end}\n");
+            let mut rows = Vec::new();
+            scan_text(&text, "id_rsa", &mut rows);
+            assert_eq!(rows.len(), 1, "{extra}: {rows:?}");
+            assert_eq!(rows[0]["rule"], "private-key");
+            assert!(!serde_json::to_string(&rows).unwrap().contains(body));
+        }
+        // 명시적 허용 표시는 그대로 존중한다.
+        let mut rows = Vec::new();
+        scan_text(&format!("{begin} # gitleaks:allow\n{body}\n{end}\n"), "a", &mut rows);
         assert!(rows.is_empty(), "{rows:?}");
     }
 

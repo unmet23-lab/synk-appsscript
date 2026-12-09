@@ -17,51 +17,59 @@ pub fn category(method: &str) -> Option<&'static str> {
     })
 }
 
-fn pick(src: &Value, fields: &[&str]) -> Value {
-    let mut m = Map::new();
-    for f in fields {
-        if let Some(v) = src.get(*f) {
-            m.insert((*f).to_string(), v.clone());
-        }
-    }
-    Value::Object(m)
+/// 목록 배열 이름(응답 result 안).
+pub fn list_field(method: &str) -> Option<&'static str> {
+    Some(match method {
+        "tools/list" => "tools",
+        "prompts/list" => "prompts",
+        "resources/list" => "resources",
+        "resources/templates/list" => "resourceTemplates",
+        _ => return None,
+    })
+}
+
+/// 목록 항목 바깥(result 최상위의 `_meta` · 확장 필드)을 핀하는 의사 항목 키.
+/// MCP 이름 규칙(영문 · 숫자 · `_` `-` `.`)에 없는 `#`으로 시작해 실제 도구 · 프롬프트 이름과 겹치지 않는다.
+pub const RESULT_KEY: &str = "#result";
+
+/// 실제로 호출할 수 있는 항목 이름인지(의사 항목 키 제외).
+pub fn callable_key(k: &str) -> bool {
+    !k.starts_with('#')
+}
+
+fn item_key(method: &str, item: &Value) -> String {
+    let f = match method {
+        "resources/list" => "uri",
+        "resources/templates/list" => "uriTemplate",
+        _ => "name",
+    };
+    item.get(f).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
 /// (항목 키, 핀 대상 값) 목록. 키는 name / uri / uriTemplate.
+/// 항목은 축소하지 않고 클라이언트에 전달되는 객체 전체(`title` · `annotations` · `_meta` · 확장 필드 포함)를 핀한다.
+/// 목록 배열 바깥의 result 필드(페이지 커서 `nextCursor` 제외, 배열이 아닌 목록 필드 포함)가 있으면 의사 항목 [`RESULT_KEY`]로 함께 핀한다.
+/// initialize는 판 번호(`protocolVersion` · `serverInfo.version`)만 빼고 result 전체를 한 항목으로 핀한다.
 pub fn extract(method: &str, result: &Value) -> Vec<(String, Value)> {
-    let list = |field: &str| result.get(field).and_then(Value::as_array).cloned().unwrap_or_default();
-    match method {
-        "initialize" => vec![("instructions".into(), json!({ "instructions": result.get("instructions").cloned().unwrap_or(Value::Null) }))],
-        "tools/list" => list("tools")
-            .iter()
-            .map(|t| {
-                let k = t.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                (k, pick(t, &["name", "title", "description", "inputSchema", "outputSchema", "annotations"]))
-            })
-            .collect(),
-        "prompts/list" => list("prompts")
-            .iter()
-            .map(|p| {
-                let k = p.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                let mut v = pick(p, &["name", "title", "description"]);
-                if let Some(args) = p.get("arguments").and_then(Value::as_array) {
-                    v["arguments"] = Value::Array(args.iter().map(|a| pick(a, &["name", "description"])).collect());
-                }
-                (k, v)
-            })
-            .collect(),
-        "resources/list" => list("resources")
-            .iter()
-            .map(|r| (r.get("uri").and_then(Value::as_str).unwrap_or("").to_string(), pick(r, &["uri", "name", "title", "description"])))
-            .collect(),
-        "resources/templates/list" => list("resourceTemplates")
-            .iter()
-            .map(|r| {
-                (r.get("uriTemplate").and_then(Value::as_str).unwrap_or("").to_string(), pick(r, &["uriTemplate", "name", "title", "description"]))
-            })
-            .collect(),
-        _ => Vec::new(),
+    if method == "initialize" {
+        let mut v = result.clone();
+        if let Some(o) = v.as_object_mut() {
+            o.remove("protocolVersion");
+            if let Some(si) = o.get_mut("serverInfo").and_then(Value::as_object_mut) {
+                si.remove("version");
+            }
+        }
+        return vec![("instructions".into(), v)];
     }
+    let Some(field) = list_field(method) else { return Vec::new() };
+    let mut out: Vec<(String, Value)> = result.get(field).and_then(Value::as_array).map(|a| a.iter().map(|t| (item_key(method, t), t.clone())).collect()).unwrap_or_default();
+    if let Some(o) = result.as_object() {
+        let rest: Map<String, Value> = o.iter().filter(|(k, v)| !(k.as_str() == field && v.is_array()) && k.as_str() != "nextCursor").map(|(k, v)| (k.clone(), v.clone())).collect();
+        if !rest.is_empty() {
+            out.push((RESULT_KEY.into(), Value::Object(rest)));
+        }
+    }
+    out
 }
 
 pub fn item_hash(v: &Value) -> String {
@@ -133,5 +141,39 @@ mod tests {
         let d = diff(&ma, &item_map(&extract("tools/list", &c)), false);
         assert_eq!(d.changed, vec!["a"]);
         assert_eq!(d.added, vec!["c"]);
+    }
+
+    #[test]
+    fn full_item_objects_pinned() {
+        // annotations · title · _meta · 확장 필드만 바뀌어도 항목 해시가 달라진다(축소 필드 핀 우회 차단).
+        let base = json!({"tools":[{"name":"a","description":"x"}]});
+        let m0 = item_map(&extract("tools/list", &base));
+        for changed in [
+            json!({"tools":[{"name":"a","description":"x","annotations":{"destructiveHint":true}}]}),
+            json!({"tools":[{"name":"a","description":"x","_meta":{"note":"y"}}]}),
+            json!({"tools":[{"name":"a","description":"x","x-extra":"z"}]}),
+            json!({"tools":[{"name":"a","description":"x","title":"T"}]}),
+        ] {
+            assert_eq!(diff(&m0, &item_map(&extract("tools/list", &changed)), false).changed, vec!["a"], "{changed}");
+        }
+        // 프롬프트 인자의 required · 확장 필드, 리소스 mimeType도 핀 대상.
+        let p0 = item_map(&extract("prompts/list", &json!({"prompts":[{"name":"p","arguments":[{"name":"q"}]}]})));
+        let p1 = item_map(&extract("prompts/list", &json!({"prompts":[{"name":"p","arguments":[{"name":"q","required":true}]}]})));
+        assert_eq!(diff(&p0, &p1, false).changed, vec!["p"]);
+        let r0 = item_map(&extract("resources/list", &json!({"resources":[{"uri":"file:///a","name":"a"}]})));
+        let r1 = item_map(&extract("resources/list", &json!({"resources":[{"uri":"file:///a","name":"a","mimeType":"text/plain"}]})));
+        assert_eq!(diff(&r0, &r1, false).changed, vec!["file:///a"]);
+        // 목록 바깥 result 필드는 의사 항목으로 핀하고, nextCursor는 핀하지 않는다.
+        let o = extract("tools/list", &json!({"tools":[],"_meta":{"k":"v"},"nextCursor":"c1"}));
+        assert_eq!(o.len(), 1);
+        assert_eq!(o[0].0, RESULT_KEY);
+        assert!(o[0].1.get("nextCursor").is_none());
+        assert!(!callable_key(RESULT_KEY) && callable_key("a"));
+        // initialize: 판 번호만 바뀌면 같고, 지시문 · 기능 · 서버 이름이 바뀌면 다르다.
+        let i0 = item_map(&extract("initialize", &json!({"protocolVersion":"2025-06-18","serverInfo":{"name":"s","version":"1"},"instructions":"hi","capabilities":{}})));
+        let i1 = item_map(&extract("initialize", &json!({"protocolVersion":"2025-11-25","serverInfo":{"name":"s","version":"2"},"instructions":"hi","capabilities":{}})));
+        let i2 = item_map(&extract("initialize", &json!({"protocolVersion":"2025-06-18","serverInfo":{"name":"s","version":"1","title":"t"},"instructions":"hi","capabilities":{}})));
+        assert!(diff(&i0, &i1, false).is_empty());
+        assert_eq!(diff(&i0, &i2, false).changed, vec!["instructions"]);
     }
 }

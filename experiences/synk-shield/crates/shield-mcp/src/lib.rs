@@ -52,12 +52,19 @@ pub fn mcp_audit(req: &Value) -> Value {
                 hosts.push(json!({"hostId": id, "path": p.to_string_lossy(), "found": true, "servers": list.len()}));
                 rows.extend(list.iter().map(|sv| audit::audit_server(sv, home.as_deref(), &excl)));
             }
-            Err(e) => hosts.push(json!({"hostId": id, "path": p.to_string_lossy(), "found": false, "error": if e == "NOT_FOUND" { Value::Null } else { json!(e) }})),
+            Err(e) if e == "NOT_FOUND" => hosts.push(json!({"hostId": id, "path": p.to_string_lossy(), "found": false, "error": Value::Null})),
+            // 파일은 있는데 읽거나 해석하지 못했다(PARSE_FAILED · SIZE_LIMIT · ACCESS_UNAVAILABLE): "설정 없음 · 위험 0"으로
+            // 묻지 않고 확인하지 못한 설정으로 닫힌 실패 집계한다.
+            Err(e) => hosts.push(json!({
+                "hostId": id, "path": p.to_string_lossy(), "found": true, "error": e, "complete": false,
+                "finding": {"code": "MCP_CONFIG_UNREADABLE", "severity": "caution", "detail": "AI 도구 설정 파일을 읽지 못해 안전한지 확인하지 못했습니다."},
+            })),
         }
     }
     let count = |sev: &str| rows.iter().map(|r| r["findings"].as_array().map_or(0, |a| a.iter().filter(|f| f["severity"] == sev).count())).sum::<usize>();
-    let (danger, caution) = (count("danger"), count("caution"));
-    json!({ "ok": true, "hosts": hosts, "servers": rows, "summary": {"danger": danger, "caution": caution}, "processesStarted": 0 })
+    let failed = hosts.iter().filter(|h| h["complete"] == false).count();
+    let (danger, caution) = (count("danger"), count("caution") + failed);
+    json!({ "ok": true, "hosts": hosts, "servers": rows, "summary": {"danger": danger, "caution": caution, "failed": failed, "complete": failed == 0}, "processesStarted": 0 })
 }
 
 fn pins_list(l: &Ledger) -> Value {
@@ -309,6 +316,34 @@ mod tests {
             assert_eq!(dispatch(op, &json!({"stateDir": "\\\\server\\share\\mcp"})).unwrap()["error"], "INVALID_ARGUMENT", "{op}");
         }
         assert_eq!(dispatch("mcp-reset-pins", &json!({"stateDir": "\\\\server\\share\\mcp", "all": true})).unwrap()["error"], "INVALID_ARGUMENT");
+    }
+
+    #[test]
+    fn audit_unreadable_config_fails_closed() {
+        let d = std::env::temp_dir().join(format!("shield-mcp-auditfail-{}", shield_core::util::random_hex(6)));
+        std::fs::create_dir_all(&d).unwrap();
+        let bad_toml = d.join("config.toml");
+        std::fs::write(&bad_toml, "[mcp_servers.a]\ncommand = \"npx\n").unwrap();
+        let bad_json = d.join("mcp.json");
+        std::fs::write(&bad_json, "{\"mcpServers\": {").unwrap();
+        let big = d.join("big.json");
+        std::fs::File::create(&big).unwrap().set_len(servers::MAX_CONFIG_BYTES + 1).unwrap();
+        let none = d.join("none.json");
+        let cfg = |h: &str, p: &Path| json!({"hostId": h, "path": p.to_string_lossy()});
+        let r = mcp_audit(&json!({"home": d.to_string_lossy(), "configs": [cfg("codex", &bad_toml), cfg("cursor", &bad_json), cfg("big", &big), cfg("none", &none)]}));
+        let hosts = r["hosts"].as_array().unwrap();
+        for (i, code) in [(0, "PARSE_FAILED"), (1, "PARSE_FAILED"), (2, "SIZE_LIMIT")] {
+            assert_eq!(hosts[i]["found"], true, "{i}");
+            assert_eq!(hosts[i]["error"], code, "{i}");
+            assert_eq!(hosts[i]["complete"], false, "{i}");
+        }
+        // 없는 파일만 found: false로 조용히 넘어간다.
+        assert_eq!(hosts[3]["found"], false);
+        assert!(hosts[3]["error"].is_null());
+        assert_eq!(r["summary"]["failed"], 3);
+        assert_eq!(r["summary"]["complete"], false);
+        assert_eq!(r["summary"]["caution"], 3);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

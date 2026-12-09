@@ -196,10 +196,16 @@ pub fn find(text: &str) -> Vec<Hit> {
     let mut out: Vec<Hit> = Vec::new();
     for re in &r.cards {
         scan(text, re, |s, me| {
-            if out.iter().any(|h| s < h.end && me > h.start) {
+            // 시작이 이미 잡힌 카드 안이면 버린다. 뒤쪽에 잡힌 카드가 있으면 탐색 끝을 그 시작까지 먼저 자른 뒤 앞 카드를 찾는다
+            // (`4532 0151 1283 0366 4111-1111-1111-1111`에서 빈칸 꼴이 뒤 카드 첫 묶음을 삼켜 앞 카드를 놓치지 않게)
+            if out.iter().any(|h| s >= h.start && s < h.end) {
                 return None;
             }
+            let me = out.iter().filter(|h| h.start > s).map(|h| h.start).fold(me, usize::min);
             let e = card_prefix_end(text, s, me)?;
+            if out.iter().any(|h| s < h.end && e > h.start) {
+                return None;
+            }
             out.push(Hit { kind: "card", start: s, end: e, strong: true });
             Some(e)
         });
@@ -315,5 +321,16 @@ mod tests {
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].kind, "bizno");
         assert!(find("사업자번호는 2208162517.5").is_empty());
+    }
+
+    #[test]
+    fn adjacent_cards_with_mixed_separators_are_both_found() {
+        for t in ["4532 0151 1283 0366 4111-1111-1111-1111", "4532-0151-1283-0366 4111 1111 1111 1111"] {
+            let cards: Vec<(usize, usize)> = find(t).iter().filter(|h| h.kind == "card").map(|h| (h.start, h.end)).collect();
+            assert_eq!(cards, vec![(0, 19), (20, 39)], "{t}");
+        }
+        let t = "4532015112830366 4111-1111-1111-1111";
+        let cards: Vec<(usize, usize)> = find(t).iter().filter(|h| h.kind == "card").map(|h| (h.start, h.end)).collect();
+        assert_eq!(cards, vec![(0, 16), (17, 36)]);
     }
 }

@@ -75,8 +75,9 @@ pub fn parse_json(host: &str, text: &str, path: &str) -> Result<Vec<ServerDef>, 
 
 // ── 작은 TOML 해석기(Codex `[mcp_servers.<name>]`) ──
 // 문서 전체를 글자 단위로 읽어 따옴표·괄호 깊이를 정확히 따라간다(관심 없는 여러 줄 배열·중첩 배열·인라인 표도
-// 끝까지 건너뛰어, 그 안의 글을 섹션이나 키로 오해하지 않는다). 여러 줄 문자열(`"""`·`'''`), 닫히지 않은
-// 따옴표·괄호, 줄 끝의 잔여 글, 관심 키의 타입 오류는 모두 `PARSE_FAILED`(일부만 읽은 값으로 판정하지 않는다).
+// 끝까지 건너뛰어, 그 안의 글을 섹션이나 키로 오해하지 않는다). 표준 여러 줄 문자열(`"""…"""` · `'''…'''`)은
+// TOML 규칙대로 해석하고(여는 따옴표 뒤 첫 줄바꿈 제거 · 줄 끝 역슬래시 이음 · 닫는 따옴표 앞 따옴표 1~2개 허용),
+// 닫히지 않은 따옴표·괄호, 줄 끝의 잔여 글, 관심 키의 타입 오류는 모두 `PARSE_FAILED`(일부만 읽은 값으로 판정하지 않는다).
 
 const PARSE_FAILED: &str = "PARSE_FAILED";
 const MAX_TOML_DEPTH: usize = 64;
@@ -158,28 +159,76 @@ impl Cur<'_> {
         self.i += n;
         u32::from_str_radix(h, 16).ok().and_then(char::from_u32).ok_or_else(|| PARSE_FAILED.to_string())
     }
-    /// 한 줄 기본(`"…"`)·리터럴(`'…'`) 문자열.
+    /// 기본 문자열의 `\` 다음 탈출 글자.
+    fn escape(&mut self) -> Result<char, String> {
+        Ok(match self.next_char()? {
+            'n' => '\n',
+            't' => '\t',
+            'r' => '\r',
+            'b' => '\u{8}',
+            'f' => '\u{c}',
+            '"' => '"',
+            '\\' => '\\',
+            'u' => self.hex_char(4)?,
+            'U' => self.hex_char(8)?,
+            _ => return pf(),
+        })
+    }
+    /// 여러 줄 기본(`"""…"""`)·리터럴(`'''…'''`) 문자열. 여는 따옴표 세 개는 이미 먹었다.
+    fn ml_string(&mut self, basic: bool) -> Result<String, String> {
+        // 여는 따옴표 바로 뒤의 줄바꿈 하나는 내용이 아니다.
+        if self.starts("\r\n") {
+            self.i += 2;
+        } else {
+            self.eat(b'\n');
+        }
+        let (close, qc) = if basic { ("\"\"\"", b'"') } else { ("'''", b'\'') };
+        let mut out = String::new();
+        loop {
+            if self.starts(close) {
+                self.i += 3;
+                // 닫는 따옴표 바로 앞의 따옴표 한두 개는 내용이다(`""""` → `"`).
+                for _ in 0..2 {
+                    if self.eat(qc) {
+                        out.push(qc as char);
+                    }
+                }
+                return Ok(out);
+            }
+            match self.next_char()? {
+                '\\' if basic => {
+                    // 줄 끝 역슬래시: 다음 공백 아닌 글자까지 공백 · 줄바꿈을 모두 건너뛴다.
+                    let save = self.i;
+                    self.skip_ws();
+                    if self.peek() == Some(b'\n') || self.starts("\r\n") {
+                        while matches!(self.peek(), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+                            self.i += 1;
+                        }
+                    } else {
+                        self.i = save;
+                        out.push(self.escape()?);
+                    }
+                }
+                '\n' => out.push('\n'),
+                '\r' if self.eat(b'\n') => out.push('\n'),
+                c if c != '\t' && (c < ' ' || c == '\u{7f}') => return pf(),
+                c => out.push(c),
+            }
+        }
+    }
+    /// 한 줄 기본(`"…"`)·리터럴(`'…'`) 문자열과 여러 줄 문자열.
     fn string(&mut self) -> Result<String, String> {
         if self.starts("\"\"\"") || self.starts("'''") {
-            return pf(); // 여러 줄 문자열은 해석하지 않는다(닫힌 실패).
+            let basic = self.peek() == Some(b'"');
+            self.i += 3;
+            return self.ml_string(basic);
         }
         let q = self.next_char()?;
         let mut out = String::new();
         loop {
             match self.next_char()? {
                 c if c == q => return Ok(out),
-                '\\' if q == '"' => out.push(match self.next_char()? {
-                    'n' => '\n',
-                    't' => '\t',
-                    'r' => '\r',
-                    'b' => '\u{8}',
-                    'f' => '\u{c}',
-                    '"' => '"',
-                    '\\' => '\\',
-                    'u' => self.hex_char(4)?,
-                    'U' => self.hex_char(8)?,
-                    _ => return pf(),
-                }),
+                '\\' if q == '"' => out.push(self.escape()?),
                 // 줄바꿈·제어 문자가 나오면 따옴표가 깨진 것이다.
                 c if c != '\t' && (c < ' ' || c == '\u{7f}') => return pf(),
                 c => out.push(c),
@@ -192,6 +241,9 @@ impl Cur<'_> {
         loop {
             self.skip_ws();
             if matches!(self.peek(), Some(b'"' | b'\'')) {
+                if self.starts("\"\"\"") || self.starts("'''") {
+                    return pf(); // 키에는 여러 줄 문자열을 쓸 수 없다.
+                }
                 segs.push(self.string()?);
             } else {
                 let st = self.i;
@@ -470,8 +522,11 @@ mod tests {
             "[mcp_servers.a]\ncommand = \"npx\n",
             "[mcp_servers.a]\ncommand = \"npx\nargs = [\"x\"]\n",
             "[mcp_servers.a]\ncommand = 'npx\n",
-            "[mcp_servers.a]\ncommand = \"\"\"npx\"\"\"\n",
-            "note = '''\n[mcp_servers.hidden]\ncommand = \"x\"\n'''\n",
+            "[mcp_servers.a]\ncommand = \"\"\"npx\n",
+            "note = '''\n[mcp_servers.hidden]\ncommand = \"x\"\n",
+            "[mcp_servers.a]\ncommand = \"\"\"a\\qb\"\"\"\n",
+            "[mcp_servers.\"\"\"a\"\"\"]\ncommand = \"x\"\n",
+            "[mcp_servers.a]\ncommand = \"\"\"x\"\"\" tail\n",
             "[mcp_servers.a]\nenv = { K = \"v\"\n",
             "[mcp_servers.a\ncommand = \"x\"\n",
             "[mcp_servers.a]\ncommand = \"npx\" trailing\n",
@@ -490,6 +545,28 @@ mod tests {
         let s = parse_codex_toml("codex", "[mcp_servers.\"한글\"]\ncommand = \"\\u0041b\"\n[mcp_servers.\"한글\".env]\n\"키\" = '값'\n", "c").unwrap();
         assert_eq!((s[0].name.as_str(), s[0].command.as_str()), ("한글", "Ab"));
         assert_eq!(s[0].env, vec![("키".to_string(), "값".to_string())]);
+    }
+
+    #[test]
+    fn toml_multiline_strings() {
+        let t = concat!(
+            "note = '''\n[mcp_servers.hidden]\ncommand = \"x\"\n'''\n",
+            "[mcp_servers.a]\ncommand = \"\"\"npx\"\"\"\n",
+            "args = [\"\"\"\n-y\"\"\", '''C:\\Users\\me''', \"\"\"one \\\n    two\"\"\", \"\"\"q\"\"\"\"\"]\n",
+            "[mcp_servers.a.env]\nTOKEN = \"\"\"\r\nline1\r\nline2\\u0041\"\"\"\n",
+        );
+        let s = parse_codex_toml("codex", t, "c").unwrap();
+        assert_eq!(s.len(), 1, "{s:?}");
+        assert_eq!(s[0].name, "a");
+        assert_eq!(s[0].command, "npx");
+        assert_eq!(s[0].args, vec!["-y", "C:\\Users\\me", "one two", "q\"\""]);
+        assert_eq!(s[0].env, vec![("TOKEN".to_string(), "line1\nline2A".to_string())]);
+        // 여러 줄 문자열에 든 평문 비밀값도 감사에서 잡힌다.
+        let k = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+        let t2 = format!("[mcp_servers.g]\ncommand = '''npx'''\n[mcp_servers.g.env]\nGITHUB_TOKEN = \"\"\"\n{k}\"\"\"\n");
+        let s = parse_codex_toml("codex", &t2, "c").unwrap();
+        let r = crate::audit::audit_server(&s[0], None, &crate::audit::Exclusion::default());
+        assert!(r["findings"].as_array().unwrap().iter().any(|f| f["code"] == "MCP_PLAINTEXT_SECRET"));
     }
 
     #[test]

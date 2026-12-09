@@ -39,6 +39,15 @@ deny = [
     { crate = "isahc", reason = "Zero-Cloud" },
     { crate = "attohttpc", reason = "Zero-Cloud" },
     { crate = "tonic", reason = "Zero-Cloud" },
+    { crate = "hyper-util", reason = "Zero-Cloud" },
+    { crate = "hyper-rustls", reason = "Zero-Cloud" },
+    { crate = "mio", reason = "Zero-Cloud" },
+    { crate = "h2", reason = "Zero-Cloud" },
+    { crate = "rustls", reason = "Zero-Cloud" },
+    { crate = "native-tls", reason = "Zero-Cloud" },
+    { crate = "openssl", reason = "Zero-Cloud" },
+    { crate = "openssl-sys", reason = "Zero-Cloud" },
+    { crate = "wasmtime", reason = "Zero-Cloud" },
 ]
 
 [advisories]

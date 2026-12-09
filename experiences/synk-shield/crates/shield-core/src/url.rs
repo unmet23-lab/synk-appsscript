@@ -57,6 +57,8 @@ pub const KNOWN_SCHEMES: &[&str] = &[
 pub const MAX_URLS: usize = 500;
 
 const HIER_SCHEMES: &[&str] = &["http", "https", "ftp", "ws", "wss"];
+/// 호스트와 상관없이 막는 위험 스킴.
+const DANGEROUS_SCHEMES: &[&str] = &["javascript", "data", "vbscript", "file"];
 
 /// 첫 글자가 ASCII 영문이고, 알려진 스킴이거나 뒤에 `//`가 올 때만 스킴으로 본다.
 fn scheme_of(t: &str) -> Option<(String, &str)> {
@@ -133,17 +135,30 @@ pub fn parse(raw: &str) -> Option<Parsed> {
         Some((s, r)) => (s, r),
         None => ("https".to_string(), t),
     };
-    if !HIER_SCHEMES.contains(&scheme.as_str()) {
+    let special = HIER_SCHEMES.contains(&scheme.as_str());
+    // `postgres://`·`sftp://`·`smb://`처럼 `//` 권한 부분이 있는 비웹 스킴도 자격 증명·사설망·숨긴 IP를 웹 스킴과 같게 본다.
+    // 위험 스킴(javascript·data·vbscript·file)은 호스트와 상관없이 막으므로 권한 부분을 읽지 않는다.
+    let authority = !special && !DANGEROUS_SCHEMES.contains(&scheme.as_str()) && rest.starts_with("//");
+    if !special && !authority {
         return Some(Parsed { scheme, ..Default::default() });
     }
-    // 브라우저는 특수 스킴에서 `\`를 `/`와 같이 다룬다(권한 부분 끝 포함)
-    let rest = rest.trim_start_matches(['/', '\\']);
-    let auth_end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
+    // 브라우저는 특수 스킴에서 `\`를 `/`와 같이 다룬다(권한 부분 끝 포함). 비웹 스킴은 `//` 하나만 걷고 `\`는 구분자가 아니다
+    let (rest, auth_end) = if special {
+        let r = rest.trim_start_matches(['/', '\\']);
+        (r, r.find(['/', '\\', '?', '#']).unwrap_or(r.len()))
+    } else {
+        let r = &rest[2..];
+        (r, r.find(['/', '?', '#']).unwrap_or(r.len()))
+    };
     let auth = &rest[..auth_end];
     let (userinfo, hostport) = match auth.rfind('@') {
         Some(i) => (true, &auth[i + 1..]),
         None => (false, auth),
     };
+    // 비웹 스킴은 빈 호스트(`foo:///path`)를 허용한다(자격 증명이 있으면 그대로 알린다)
+    if !special && hostport.is_empty() {
+        return Some(Parsed { scheme, userinfo, ..Default::default() });
+    }
     let (host, port) = if let Some(h) = hostport.strip_prefix('[') {
         let end = h.find(']')?;
         let after = &h[end + 1..];
@@ -469,19 +484,20 @@ pub fn check(raw: &str) -> (String, Vec<&'static str>) {
     // 읽을 수 없는 주소(빈 호스트·금지 문자·잘못된 대괄호·포트)는 닫힌 실패로 막는다
     let Some(p) = parse(raw) else { return ("block".into(), vec!["URL_UNPARSEABLE"]) };
     match p.scheme.as_str() {
-        "javascript" | "data" | "vbscript" | "file" => block.push("DANGEROUS_SCHEME"),
+        s if DANGEROUS_SCHEMES.contains(&s) => block.push("DANGEROUS_SCHEME"),
         "http" | "ws" => caution.push("INSECURE_HTTP"),
         "https" | "wss" => {}
         _ => caution.push("UNUSUAL_SCHEME"),
     }
-    if !block.is_empty() || p.host.is_empty() {
+    // 자격 증명은 호스트가 비어 있어도(`redis://user:pw@/0`) 알린다
+    if block.is_empty() && p.userinfo {
+        block.push("CREDENTIALS_IN_URL");
+    }
+    if block.contains(&"DANGEROUS_SCHEME") || p.host.is_empty() {
         let v = if block.is_empty() { "caution" } else { "block" };
         let mut r = block;
         r.extend(caution);
         return (v.into(), r);
-    }
-    if p.userinfo {
-        block.push("CREDENTIALS_IN_URL");
     }
     if let Some(port) = &p.port {
         if !matches!(port.as_str(), "80" | "443") {
@@ -862,6 +878,34 @@ mod tests {
         assert_eq!(check("https://www。naver。com/").0, "safe");
         // 정규화 뒤 금지 문자가 되면 닫힌 실패
         assert_eq!(reasons("https://a／b.com/"), vec!["URL_UNPARSEABLE"]);
+    }
+
+    #[test]
+    fn non_web_authority_schemes_get_same_host_checks() {
+        let pw = ["p", "w"].concat();
+        // 자격 증명 + 사설망
+        for u in [format!("postgres://user:{pw}@10.0.0.1/db"), format!("sftp://user:{pw}@192.168.0.5/x"), format!("redis://:{pw}@127.0.0.1:6379/0")] {
+            let r = reasons(&u);
+            assert_eq!(check(&u).0, "block", "{u}");
+            for want in ["CREDENTIALS_IN_URL", "PRIVATE_NETWORK", "UNUSUAL_SCHEME"] {
+                assert!(r.contains(&want), "{u} {r:?}");
+            }
+        }
+        // 숨긴 IP·잘못된 8진 옥텟·로컬 이름
+        assert!(reasons("ssh://0x7f.1/").contains(&"OBFUSCATED_IP"));
+        assert!(reasons("smb://127.0.0.08/share").contains(&"URL_UNPARSEABLE"));
+        assert!(reasons("mongodb://db.internal/app").contains(&"PRIVATE_NETWORK"));
+        assert!(reasons("ssh://[::1]/").contains(&"PRIVATE_NETWORK"));
+        // 호스트가 비어도 자격 증명은 알린다, 빈 호스트만이면 caution
+        assert_eq!(check(&format!("redis://user:{pw}@/0")).0, "block");
+        assert_eq!(check("foo:///path"), ("caution".to_string(), vec!["UNUSUAL_SCHEME"]));
+        // 공개 호스트면 caution(UNUSUAL_SCHEME)만, 비웹 스킴의 `\`는 구분자가 아니므로 호스트에 남으면 닫힌 실패
+        assert_eq!(check("sftp://files.example.com/x"), ("caution".to_string(), vec!["UNUSUAL_SCHEME"]));
+        assert_eq!(check(r"ssh://evil.example\@10.0.0.1/").0, "block");
+        // 위험 스킴은 권한 부분을 읽지 않는다
+        assert_eq!(reasons("file://server/share"), vec!["DANGEROUS_SCHEME"]);
+        let p = parse("postgres://u@db.example:5432/app").unwrap();
+        assert_eq!((p.userinfo, p.host.as_str(), p.port.as_deref()), (true, "db.example", Some("5432")));
     }
 
     #[test]

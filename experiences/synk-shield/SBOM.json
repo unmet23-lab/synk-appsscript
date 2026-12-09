@@ -2,15 +2,15 @@
   "bomFormat": "SYNK-SBOM",
   "specVersion": "1",
   "name": "SYNK Shield 1단계",
-  "generated": "2026-12-09T20:18:47.584Z",
+  "generated": "2026-12-09T21:31:43.881Z",
   "binaries": [
     {
       "file": "shield-win-x64.node",
-      "sha256": "47b686275d4577ac6aefe354b7aeb209fd808e183d224868f4902e473fcb81cd"
+      "sha256": "dc36590206480ebbb977801e1a8647c775bab659a3cecbf721149b714c165d2d"
     },
     {
       "file": "synk-shield-cli.exe",
-      "sha256": "9914beef34a7c6515971b853352bbcc80dbb936fcb99e321ff1fd9e53b5a2f1e"
+      "sha256": "e44675172771642456356c9fb6b9a6128e04ab45220edb957fb4de1b9a759f1c"
     }
   ],
   "licensePolicy": [
@@ -627,11 +627,11 @@
     {
       "type": "data",
       "name": "synk-core.yar",
-      "version": "575137478b49",
+      "version": "f7a307d4c4b1",
       "license": "Apache-2.0",
       "repository": "experiences/synk-shield/rules",
       "source": "SYNK 자체 규칙",
-      "sha256": "575137478b4960ce6bf7028c88548b512b69a33f3732588f9711eb2447c7c7e1"
+      "sha256": "f7a307d4c4b1fdea9072102d657dadd3252b5ec4e98669f197e108bbf5e58a6b"
     },
     {
       "type": "data",
@@ -640,7 +640,7 @@
       "license": "CC-BY-4.0 AND CC0-1.0",
       "repository": "https://osv.dev",
       "source": "GitHub Advisory Database, PyPA Advisory Database, Go Vulnerability Database, RustSec Advisory Database",
-      "sha256": "fd079fc856278e753e04314da9f0974bd7bf53ad1cf63a2e2bfcfb6cea9b3381"
+      "sha256": "755279f33bf027b43d2ca64ec44e66bbfe9e592b2043cb85b3458d07dbcbc7e3"
     },
     {
       "type": "font",
