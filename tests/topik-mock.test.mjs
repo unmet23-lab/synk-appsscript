@@ -928,7 +928,7 @@ test('첫 쪽은 링크 미리 보기 · 대표 주소 · 파비콘(PNG 먼저, 
 test('방문 측정 핵심 행동(topik_mock_complete)은 실전 결과가 처음 열리는 한 곳에서만 부르고, 앱은 서버로 보내지 않는다', () => {
   const code = fs.readFileSync(path.join(MOCK, 'src', 'app.mjs'), 'utf8');
   assert.match(code, /const CORE_ACTION = 'topik_mock_complete';/);
-  assert.match(code, /^function markComplete\(\) \{\n {2}window\.dispatchEvent\(new CustomEvent\('synk:core-action'/m);
+  assert.match(code, /^function markComplete\(\) \{\r?\n {2}window\.dispatchEvent\(new CustomEvent\('synk:core-action'/m);
   assert.equal(code.match(/\bmarkComplete\(\)/g).length, 2, '정의 하나와 부르는 곳 하나');
   // 다른 창에 자리를 내준 창(ui.paused)에서는 부르지 않는다(Fable 12-10).
   assert.match(code, /if \(last && !ui\.paused && ui\.state\?\.stage === 'result' && ui\.state\.mode === 'real'\) markComplete\(\);/);
