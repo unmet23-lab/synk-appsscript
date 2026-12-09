@@ -61,7 +61,11 @@ process.stdin.on('end', () => {
 });
 `;
 
-function 판(계정들) {
+/** 굽기우선 칸이 하나도 없는 장부는 모두 굽기우선: false(명시적 해제 · 장부 순서)로 적는다 — 칸이 빠진 옛 장부는 r3 GA7부터 멈추므로(㉔). 옛장부: true면 그대로 둔다. */
+const 굽기우선명시 = (계정들, 옛장부 = false) => (!계정들 || 옛장부 || 계정들.some((a) => Object.hasOwn(a, '굽기우선')) ? 계정들 : 계정들.map((a) => ({ 굽기우선: false, ...a })));
+
+function 판(계정들, { 옛장부 = false } = {}) {
+  계정들 = 굽기우선명시(계정들, 옛장부);
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'codex계정-'));
   const bin = path.join(뿌리, 'fake-codex.js');
   fs.writeFileSync(bin, 가짜);
@@ -120,12 +124,14 @@ test('③ 로그인이 풀린 계정은 표시하고 건너뛴다', () => {
   assert.strictEqual(장부()[0].로그인필요, true);
 });
 
-test('④ 굽기 계정이 하나도 없으면 예전처럼 본 계정으로 부른다', () => {
-  const { 부르기 } = 판(null);
-  const r = 부르기();
-  assert.strictEqual(r.status, 0);
-  assert.match(r.stdout, /done\[\] 5/);
-  assert.match(r.stderr, /굽기 계정이 아직 없다/);
+test('④ 굽기 계정이 하나도 없으면(장부 없음 · 빈 장부) 본 계정(~/.codex)으로 넘어가지 않고 3으로 끝난다(r2 GA4)', () => {
+  for (const 계정들 of [null, []]) {
+    const { 부르기 } = 판(계정들);
+    const r = 부르기();
+    assert.strictEqual(r.status, 3, r.stderr);
+    assert.doesNotMatch(r.stdout, /done\[/, '본 계정으로 codex를 부르지 않는다');
+    assert.match(r.stderr, /등록된 굽기 계정이 없다 — 안전을 위해 본 계정\(~\/\.codex\)으로 넘어가지 않고 종료한다/);
+  }
 });
 
 test('④-1 굽기 뿌리가 정션이면 codex에는 정션을 푼 실제 자리를 CODEX_HOME으로 넘긴다(11-14 PC 멈춤)', (t) => {
@@ -294,7 +300,8 @@ if (args[0] === 'app-server') {
 `;
 const 먼날 = new Date(2099, 0, 1).getTime();
 
-function 실시간판(t, 계정들, 덧env = {}) {
+function 실시간판(t, 계정들, 덧env = {}, { 옛장부 = false } = {}) {
+  계정들 = 굽기우선명시(계정들, 옛장부);
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'codex계정-실시간-'));
   t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
   const bin = path.join(뿌리, 'fake-codex.js');
@@ -502,40 +509,77 @@ test('⑲ 예비의 실시간 한도를 기다리는 사이 보조 계정의 막
   assert.deepStrictEqual(열린예비.찌꺼기(), []);
 });
 
-test('⑳ 검수전용 성역 격리: 검수전용 계정은 보조·예비 어느 층에서도 굽기(exec)에 쓰지 않고 --검수전용으로 켜고 끈다(2026-12-09)', (t) => {
-  const 판 = 실시간판(t, [
+test('⑳ 굽기우선(synk.yuh) 1순위 → 막히면 일반 계정(bake2 → bake1)으로, 옛 검수전용 칸은 무시하고 정상 굽는다(2026-12-09)', (t) => {
+  /* 굽기우선이 장부 맨 뒤에 있어도 먼저 쓴다 */
+  const 우선 = 실시간판(t, [
+    { 이름: 'bake2', 메일: 'sub2@example.com' },
+    { 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true },
+    { 이름: 'bake3', 메일: 'yuh3@example.com', 굽기우선: true },
+  ]);
+  const r0 = 우선.부르기();
+  assert.strictEqual(r0.status, 0, r0.stderr);
+  assert.match(r0.stdout, /done\[bake3\]/);
+  assert.deepStrictEqual(우선.차례(), ['exec bake3'], '굽기우선 계정이 열려 있으면 그 계정만 쓴다');
+
+  /* bake3가 한도로 막히면 실시간으로 다시 보고(100%) 일반 층 bake2로 넘어간다 */
+  const 넘김 = 실시간판(t, [
+    { 이름: 'bake2', 메일: 'sub2@example.com' },
+    { 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true },
+    { 이름: 'bake3', 메일: 'yuh3@example.com', 굽기우선: true, 막힘까지: 먼날 },
+  ]);
+  const r1 = 넘김.부르기();
+  assert.strictEqual(r1.status, 0, r1.stderr);
+  assert.match(r1.stdout, /done\[bake2\]/);
+  assert.deepStrictEqual(넘김.차례(), ['app-server bake3', 'exec bake2']);
+  assert.match(r1.stderr, /굽기우선 계정이 막혀 bake2\(su\*\*\*@example\.com\)로 굽는다/);
+  assert.doesNotMatch(r1.stderr, /yuh3@example\.com|sub2@example\.com/, '메일은 가린다');
+
+  /* bake3 · bake2가 모두 막히면 옛 검수전용 칸이 남은 bake1도 정상 굽기 후보로 쓴다 */
+  const 끝층 = 실시간판(t, [
     { 이름: 'bake2', 메일: 'sub2@example.com', 막힘까지: 먼날 },
-    { 이름: 'bake1', 메일: 'pro1@example.com', 예비: true, 검수전용: true },
-  ], { FAKE_LIVE: 'bake2:100,bake1:5' });
-  const r = 판.부르기();
-  assert.strictEqual(r.status, 3, '보조가 막혀도 검수전용 예비 bake1으로 넘어가지 않고 3으로 종료');
-  assert.deepStrictEqual(판.차례(), ['app-server bake2'], '검수전용 계정은 실시간 확인도 실행도 하지 않는다');
-  assert.match(r.stderr, /bake1.*검수전용/);
-  assert.match(r.stderr, /모두 한도/, '굽기 대상(bake2)만 모두 한도이므로 모두 한도로 판정');
+    { 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true },
+    { 이름: 'bake3', 메일: 'yuh3@example.com', 굽기우선: true, 막힘까지: 먼날 },
+  ]);
+  const r2 = 끝층.부르기();
+  assert.deepStrictEqual(끝층.차례(), ['app-server bake3', 'exec bake1', 'app-server bake2'], '굽기우선을 먼저 다시 보고, 일반 층의 열린 bake1을 검수전용 칸이 있어도 정상으로 쓴다');
+  /* 가짜 codex의 bake1은 실행하면 한도로 실패한다 — 모두 한도로 끝나고 본 계정으로 넘어가지 않는다 */
+  assert.strictEqual(r2.status, 3, r2.stderr);
+  assert.match(r2.stderr, /모두 한도/);
+  assert.doesNotMatch(r2.stderr, /검수전용|성역/);
+  assert.match(r2.stderr, /bake3 yu\*\*\*@example\.com\(굽기우선\)[\s\S]*bake2[\s\S]*bake1/, '안내 표도 굽기우선 → 일반 순서');
 
-  // --검수전용 해제 → 다시 예비로 굽기 가능, --검수전용 켜기 → 다시 격리
-  const off = spawnSync(process.execPath, [도구, '--검수전용', 'bake1', '해제'], { env: 판.env, encoding: 'utf8', windowsHide: true });
-  assert.strictEqual(off.status, 0, off.stderr);
-  assert.strictEqual(판.장부().find((a) => a.이름 === 'bake1').검수전용, false);
-
-  const on = spawnSync(process.execPath, [도구, '--검수전용', 'bake1'], { env: 판.env, encoding: 'utf8', windowsHide: true });
-  assert.strictEqual(on.status, 0, on.stderr);
-  assert.strictEqual(판.장부().find((a) => a.이름 === 'bake1').검수전용, true);
-  assert.doesNotMatch(on.stdout, /pro1@example\.com/, '검수전용 설정 출력도 메일을 가린다');
-
-  // 20-b) 성역 계정과 동일 메일의 별칭 계정 제외 + 손상된 계정.json에서는 본 계정으로 폴백하지 않고 종료 3
-  const 판별칭 = 실시간판(t, [
-    { 이름: 'bake1', 메일: 'pro1@example.com', 예비: true, 검수전용: true },
-    { 이름: 'alias1', 메일: 'PRO1@example.com' },
-  ], { FAKE_LIVE: 'alias1:5,bake1:5' });
-  const rAlias = 판별칭.부르기();
-  assert.strictEqual(rAlias.status, 3, '성역과 같은 메일의 별칭 계정은 굽기에서 제외');
-  assert.deepStrictEqual(판별칭.차례(), [], '성역 동일 메일 별칭은 실행하지 않는다');
-
-  fs.writeFileSync(path.join(판별칭.뿌리, '계정.json'), '{corrupt json');
-  const rCorrupt = 판별칭.부르기();
+  /* 손상된 계정.json에서는 본 계정으로 폴백하지 않고 종료 3 */
+  fs.writeFileSync(path.join(끝층.뿌리, '계정.json'), '{corrupt json');
+  const rCorrupt = 끝층.부르기();
   assert.strictEqual(rCorrupt.status, 3, '손상된 장부는 본 계정으로 넘어가지 않고 종료 3');
   assert.match(rCorrupt.stderr, /손상/);
+});
+
+test('⑳-1 --굽기우선 <이름>은 그 계정만 1순위로 켜고(다른 계정은 끔), 해제로 끈다 — 출력 메일은 가린다', (t) => {
+  const 판 = 실시간판(t, [
+    { 이름: 'bake1', 메일: 'pro1@example.com' },
+    { 이름: 'bake2', 메일: 'sub2@example.com', 굽기우선: true },
+    { 이름: 'bake3', 메일: 'yuh3@example.com' },
+  ]);
+  const 부름 = (...인자) => spawnSync(process.execPath, [도구, ...인자], { env: 판.env, encoding: 'utf8', windowsHide: true });
+  const on = 부름('--굽기우선', 'bake3');
+  assert.strictEqual(on.status, 0, on.stderr);
+  assert.match(on.stdout, /bake3 \(yu\*\*\*@example\.com\) → 굽기우선/);
+  assert.doesNotMatch(on.stdout, /yuh3@example\.com/, '설정 출력도 메일을 가린다');
+  const 우선값 = () => Object.fromEntries(판.장부().map((a) => [a.이름, a.굽기우선 === true]));
+  assert.deepStrictEqual(우선값(), { bake1: false, bake2: false, bake3: true });
+  assert.deepStrictEqual(판.찌꺼기(), []);
+
+  const off = 부름('--굽기우선', 'bake3', '해제');
+  assert.strictEqual(off.status, 0, off.stderr);
+  assert.match(off.stdout, /굽기우선 해제/);
+  assert.deepStrictEqual(우선값(), { bake1: false, bake2: false, bake3: false });
+
+  const 없음 = 부름('--굽기우선', 'nope');
+  assert.strictEqual(없음.status, 1);
+  assert.match(없음.stderr, /장부에 nope 계정이 없다/);
+  const 옛 = 부름('--검수전용', 'bake1');
+  assert.strictEqual(옛.status, 2, '없앤 --검수전용은 모르는 명령이다');
 });
 
 /* 마친 뒤 쓰기(12-09) — 아래 셋은 고치기 전 판에서 이 도구가 통째로 죽었다. end 뒤의 write와 끊긴 파이프에 쓰는 write는 예외를 바로 던지지 않고
@@ -600,5 +644,201 @@ test('㉓ exec — codex가 지시문을 다 읽기 전에 끝나도(시작하�
   assert.match(r.stderr, /early 로그인이 풀렸다/);
   assert.deepStrictEqual(판.차례(), ['exec early', 'exec bake2']);
   assert.strictEqual(판.장부().find((a) => a.이름 === 'early').로그인필요, true);
+  assert.deepStrictEqual(판.찌꺼기(), []);
+});
+
+/* ── r2 교차 검수(GA3 · GA5 · GA6 · GA7 · 카본 A1) ─────────────────────────────────────────────── */
+
+/** 계정.json을 N번째로 읽을 때 끼어드는 미리 싣기 — HOOK_WRITE가 있으면 그 읽기 직전에 파일을 그 글로 바꿔 쓰고, 없으면 그 한 번만 깨진 글을 돌려준다. */
+function 읽기끼어들기(t) {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'codex계정-끼어들기-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  const 파일 = path.join(폴더, 'hook.js');
+  fs.writeFileSync(파일, `
+const fs = require('fs');
+const 원래 = fs.readFileSync;
+let n = 0;
+fs.readFileSync = function (p, ...rest) {
+  if (typeof p === 'string' && p.endsWith('계정.json') && ++n === Number(process.env.HOOK_AT)) {
+    if (process.env.HOOK_WRITE) fs.writeFileSync(p, process.env.HOOK_WRITE);
+    else return '{corrupt';
+  }
+  return 원래.call(this, p, ...rest);
+};
+`);
+  return 파일;
+}
+
+test('㉔ 굽기우선 칸이 하나도 없는 옛 장부(비예비 2개 이상)는 요금제로 짐작하지 않고 exec 0회 · 종료 3, --굽기우선으로 정하면 그 계정이 1순위, 해제하면 장부 순서(r3 GA7)', (t) => {
+  const 판 = 실시간판(t, [
+    { 이름: 'bake2', 메일: 'pro2@example.com', 요금제: 'pro' },
+    { 이름: 'bake3', 메일: 'yuh3@example.com', 요금제: 'plus' },
+  ], {}, { 옛장부: true });
+  assert.ok(판.장부().every((a) => !Object.hasOwn(a, '굽기우선')), '시험 장부에 굽기우선 칸이 없다');
+  const r0 = 판.부르기();
+  assert.strictEqual(r0.status, 3, r0.stderr);
+  assert.deepStrictEqual(판.차례(), [], 'exec 0회 · app-server 0회');
+  assert.match(r0.stderr, /\[codex계정\] 굽기우선 계정이 설정되지 않았다 — 먼저 node tools\/codex계정\.js --굽기우선 <이름> 으로 1순위 계정을 지정한다\(지정 없이 순서대로 쓰려면 --굽기우선 <이름> 해제\)/);
+  assert.doesNotMatch(r0.stderr, /모두 한도|쓸 수 있는 굽기 계정이 없다/, '설정 누락은 「모두 한도」가 아니다');
+
+  /* 계정 표는 Plus를 굽기우선으로 짐작해 보이지 않는다 */
+  const 표 = 판.부르기([]);
+  assert.strictEqual(표.status, 0, 표.stderr);
+  assert.doesNotMatch(표.stdout, /\(굽기우선\)/);
+  assert.match(표.stderr, /굽기우선 계정이 설정되지 않았다/);
+
+  /* 비예비가 하나뿐이면 순서가 없으니 그대로 굽는다 */
+  const 하나 = 실시간판(t, [{ 이름: 'bake2', 메일: 'pro2@example.com' }, { 이름: 'spare', 메일: 'spare@example.com', 예비: true }], {}, { 옛장부: true });
+  const r하나 = 하나.부르기();
+  assert.strictEqual(r하나.status, 0, r하나.stderr);
+  assert.deepStrictEqual(하나.차례(), ['exec bake2']);
+
+  const 부름 = (...인자) => spawnSync(process.execPath, [도구, ...인자], { env: 판.env, encoding: 'utf8' });
+  const on = 부름('--굽기우선', 'bake3');
+  assert.strictEqual(on.status, 0, on.stderr);
+  fs.rmSync(path.join(판.뿌리, 'log.txt'), { force: true });
+  const r1 = 판.부르기();
+  assert.strictEqual(r1.status, 0, r1.stderr);
+  assert.deepStrictEqual(판.차례(), ['exec bake3'], '--굽기우선 bake3 뒤에는 bake3가 1순위');
+
+  const off = 부름('--굽기우선', 'bake3', '해제');
+  assert.strictEqual(off.status, 0, off.stderr);
+  assert.strictEqual(판.장부().find((a) => a.이름 === 'bake3').굽기우선, false, '명시적 해제(false)');
+  fs.rmSync(path.join(판.뿌리, 'log.txt'), { force: true });
+  const r2 = 판.부르기();
+  assert.strictEqual(r2.status, 0, r2.stderr);
+  assert.deepStrictEqual(판.차례(), ['exec bake2'], '명시적으로 해제하면 장부 순서대로(bake2 먼저) 쓴다');
+  assert.doesNotMatch(r2.stderr, /설정되지 않았다/);
+});
+
+const 손상글 = /\[codex계정\] 굽기 장부\(.*계정\.json\)가 손상되어 실행을 중단한다 — 본 계정\(~\/\.codex\)으로 넘어가지 않는다\./;
+
+test('㉕ 열린 계정을 고른 뒤 장부를 다시 읽을 때 손상되면 그 계정으로 exec하지 않고 손상으로 밝혀 3으로 멈춘다(r2 GA5 · r3 GA1)', (t) => {
+  const 판 = 실시간판(t, [{ 이름: 'bake2', 메일: 'pro2@example.com' }]);
+  /* 1 첫 장부 · 2 다음계정의 0층(굽기우선) 읽기 · 3 1층 읽기(bake2를 고름) · 4 열린앞층의 다시 읽기 */
+  const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, 'exec', '--skip-git-repo-check', '-'], {
+    input: 'hello', env: { ...판.env, HOOK_AT: '4' }, encoding: 'utf8', timeout: 60000,
+  });
+  assert.strictEqual(r.status, 3, r.stderr);
+  assert.deepStrictEqual(판.차례(), [], 'exec 0회');
+  assert.doesNotMatch(r.stdout, /done\[/);
+  assert.match(r.stderr, 손상글);
+  assert.doesNotMatch(r.stderr, /모두 한도|쓸 수 있는 굽기 계정이 없다/);
+});
+
+test('㉕-1 다음계정의 바퀴 시작 · exec 바로 앞 · 후보 소진 뒤 어느 장부 읽기가 손상돼도 「모두 한도」로 알리지 않고 exec 없이 3으로 멈춘다(r3 GA1 · GA8)', (t) => {
+  /* HOOK_AT 2 = 다음계정 0층(바퀴 시작) 읽기 · 5 = exec 바로 앞 지금장객체 읽기 */
+  for (const 몇째 of ['2', '5']) {
+    const 판 = 실시간판(t, [{ 이름: 'bake2', 메일: 'pro2@example.com' }]);
+    const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, 'exec', '--skip-git-repo-check', '-'], {
+      input: 'hello', env: { ...판.env, HOOK_AT: 몇째 }, encoding: 'utf8', timeout: 60000,
+    });
+    assert.strictEqual(r.status, 3, `${몇째}: ${r.stderr}`);
+    assert.deepStrictEqual(판.차례(), [], `${몇째}: exec 0회`);
+    assert.match(r.stderr, 손상글, 몇째);
+    assert.doesNotMatch(r.stderr, /모두 한도|쓸 수 있는 굽기 계정이 없다/, 몇째);
+  }
+
+  /* 후보 소진 뒤 안내용 최신 장부 읽기가 손상: 1 첫 장부 · 2 0층 · 3 1층 · 4 열린앞층 · 5 exec 앞 · (exec bake1 한도) 6 계정고치기 · 7 0층 · 8 1층 · 9 2층 · 10 최신장 */
+  const 소진 = 실시간판(t, [{ 이름: 'bake1', 메일: 'bakeone@example.com' }]);
+  const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, 'exec', '--skip-git-repo-check', '-'], {
+    input: 'hello', env: { ...소진.env, HOOK_AT: '10' }, encoding: 'utf8', timeout: 60000,
+  });
+  assert.strictEqual(r.status, 3, r.stderr);
+  assert.deepStrictEqual(소진.차례(), ['exec bake1']);
+  assert.match(r.stderr, 손상글);
+  assert.doesNotMatch(r.stderr, /모두 한도/);
+});
+
+test('㉕-2 열린 계정을 고른 뒤 다시 읽은 장부에서 그 계정이 로그인 필요 · 막힘이 됐거나, exec 바로 앞에서 사라졌으면 그 계정으로 exec하지 않고 최신 장부로 다시 고른다(r3 GA2)', (t) => {
+  const 처음 = [{ 이름: 'bake2', 메일: 'pro2@example.com' }, { 이름: 'bake4', 메일: 'pro4@example.com' }];
+  const 바꿈 = {
+    /* 4 = 열린앞층의 다시 읽기 */
+    로그인필요: ['4', [{ ...처음[0], 로그인필요: true }, 처음[1]]],
+    막힘: ['4', [{ ...처음[0], 막힘까지: 먼날, 막힌때: 1 }, 처음[1]]],
+    /* 5 = exec 바로 앞 지금장객체 읽기 */
+    사라짐: ['5', [처음[1]]],
+    메일바뀜: ['5', [{ ...처음[0], 메일: 'other2@example.com', 로그인필요: true }, 처음[1]]],
+  };
+  for (const [경우, [몇째, 바뀐]] of Object.entries(바꿈)) {
+    const 판 = 실시간판(t, 처음);
+    const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, 'exec', '--skip-git-repo-check', '-'], {
+      input: 'hello', env: { ...판.env, HOOK_AT: 몇째, HOOK_WRITE: JSON.stringify({ 계정: 바뀐.map((a) => ({ 굽기우선: false, ...a })) }) }, encoding: 'utf8', timeout: 60000,
+    });
+    assert.strictEqual(r.status, 0, `${경우}: ${r.stderr}`);
+    assert.deepStrictEqual(판.차례(), ['exec bake4'], `${경우}: bake2로는 exec하지 않고 bake4로 다시 고른다`);
+    assert.match(r.stdout, /done\[bake4\]/, 경우);
+  }
+
+  /* exec 바로 앞에서 메일만 바뀌었으면(로그인 정상) 옛 메일로 고른 판단으로 부르지 않고, 다시 고른 바퀴에서 새 메일로 확인한 뒤 부른다 */
+  const 판 = 실시간판(t, [처음[0]]);
+  const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, 'exec', '--skip-git-repo-check', '-'], {
+    input: 'hello', env: { ...판.env, HOOK_AT: '5', HOOK_WRITE: JSON.stringify({ 계정: [{ ...처음[0], 굽기우선: false, 메일: 'other2@example.com' }] }) }, encoding: 'utf8', timeout: 60000,
+  });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(판.차례(), ['exec bake2'], '한 번만 부른다');
+});
+
+test('㉕-3 exec 바로 앞 마지막 읽기에서 고른 계정이 막혔으면 그 계정으로 exec하지 않고 열린 다른 계정으로 다시 고른다(r3 GA1 · GA3)', (t) => {
+  const 처음 = [{ 이름: 'bake2', 메일: 'pro2@example.com' }, { 이름: 'bake4', 메일: 'pro4@example.com' }];
+  const 판 = 실시간판(t, 처음);
+  /* 5 = exec 바로 앞 지금장객체 읽기 — bake2의 막힘까지만 미래로 바꾼다 */
+  const 바뀐 = [{ ...처음[0], 막힘까지: 먼날, 막힌때: 1 }, 처음[1]];
+  const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, 'exec', '--skip-git-repo-check', '-'], {
+    input: 'hello', env: { ...판.env, HOOK_AT: '5', HOOK_WRITE: JSON.stringify({ 계정: 바뀐.map((a) => ({ 굽기우선: false, ...a })) }) }, encoding: 'utf8', timeout: 60000,
+  });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(판.차례(), ['exec bake4'], 'bake2는 부르지 않고 bake4만 부른다');
+  assert.match(r.stdout, /done\[bake4\]/);
+});
+
+test('㉕-4 후보 소진 뒤 안내용 마지막 읽기에서 굽기우선 설정이 빠졌으면 「모두 한도」로 알리지 않고 미설정 안내로 3으로 멈춘다(r3 GA2 · GA4)', (t) => {
+  const 소진 = 실시간판(t, [{ 이름: 'bake1', 메일: 'bakeone@example.com' }]);
+  /* 10 = 후보 소진 뒤 최신장 읽기(㉕-1과 같은 차례) — 굽기우선 칸이 없는 비예비 2계정으로 바꾼다 */
+  const 바뀐 = [{ 이름: 'bake1', 메일: 'bakeone@example.com', 막힘까지: 먼날, 막힌때: 1 }, { 이름: 'bake3', 메일: 'yuh3@example.com', 막힘까지: 먼날, 막힌때: 1 }];
+  const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, 'exec', '--skip-git-repo-check', '-'], {
+    input: 'hello', env: { ...소진.env, HOOK_AT: '10', HOOK_WRITE: JSON.stringify({ 계정: 바뀐 }) }, encoding: 'utf8', timeout: 60000,
+  });
+  assert.strictEqual(r.status, 3, r.stderr);
+  assert.deepStrictEqual(소진.차례(), ['exec bake1']);
+  assert.match(r.stderr, /굽기우선 계정이 설정되지 않았다/);
+  assert.doesNotMatch(r.stderr, /모두 한도|쓸 수 있는 굽기 계정이 없다/);
+});
+
+test('㉖ --굽기우선은 잠금 안에서 대상이 사라졌거나 다른 메일로 바뀌었으면 아무 계정도 고치지 않는다(r2 GA6)', (t) => {
+  const 처음 = [
+    { 이름: 'bake1', 메일: 'pro1@example.com' },
+    { 이름: 'bake2', 메일: 'sub2@example.com', 굽기우선: true },
+    { 이름: 'bake3', 메일: 'yuh3@example.com' },
+  ];
+  const 바뀐장부들 = {
+    사라짐: [처음[0], 처음[1]],
+    교체: [처음[0], 처음[1], { 이름: 'bake3', 메일: 'other3@example.com' }],
+  };
+  for (const [경우, 바뀐] of Object.entries(바뀐장부들)) {
+    const 판 = 실시간판(t, 처음);
+    /* 1 잠금 전 확인 · 2 잠금 안 다시 읽기 — 2번째 읽기 직전에 장부를 바꾼다 */
+    const r = spawnSync(process.execPath, ['-r', 읽기끼어들기(t), 도구, '--굽기우선', 'bake3'], {
+      env: { ...판.env, HOOK_AT: '2', HOOK_WRITE: JSON.stringify({ 계정: 바뀐 }) }, encoding: 'utf8', timeout: 60000,
+    });
+    assert.strictEqual(r.status, 1, `${경우}: ${r.stderr}`);
+    assert.match(r.stderr, /아무 계정의 굽기우선도 바꾸지 않았다/, 경우);
+    assert.deepStrictEqual(판.장부(), 바뀐, `${경우}: 기존 굽기우선(bake2)과 장부가 그대로`);
+    assert.deepStrictEqual(판.찌꺼기(), []);
+  }
+});
+
+test('㉗ --굽기우선 인자는 <이름> [해제]만 받는다 — --help · --해제 · off · 여분 인자 · 이름 없음은 장부를 건드리지 않고 2로 거절(r2 GA7 · 카본 A1)', (t) => {
+  const 판 = 실시간판(t, [
+    { 이름: 'bake1', 메일: 'pro1@example.com', 굽기우선: true },
+    { 이름: 'bake2', 메일: 'sub2@example.com' },
+  ]);
+  const 앞 = fs.readFileSync(path.join(판.뿌리, '계정.json'), 'utf8');
+  for (const 인자 of [['bake2', '--help'], ['bake1', '--해제'], ['bake1', 'off'], ['bake1', '해제', 'extra'], []]) {
+    const r = spawnSync(process.execPath, [도구, '--굽기우선', ...인자], { env: 판.env, encoding: 'utf8' });
+    assert.strictEqual(r.status, 2, `${인자.join(' ')}: ${r.stderr}`);
+    assert.match(r.stderr, /--굽기우선 인자가 틀렸다/);
+    assert.strictEqual(fs.readFileSync(path.join(판.뿌리, '계정.json'), 'utf8'), 앞, `${인자.join(' ')}: 장부 그대로`);
+  }
   assert.deepStrictEqual(판.찌꺼기(), []);
 });

@@ -10,6 +10,7 @@ const {
   조용히, 끝까지, 잠깐, 나올때까지, 무대,
   가짜flock, 가짜ps, 가짜sudo, 가짜pkill, 가짜findmnt, 길더하기,
 } = require('./lib/원격오푸스워커_무대.js');
+const 크레딧 = require('../tools/lib/오푸스워커크레딧.js');
 
 const 슬롯들 = [1, 2, 3, 4, 5, 6, 7, 8];
 const 슬롯사용자들 = 슬롯들.map(n => `claude-worker-${n}`);
@@ -1247,4 +1248,305 @@ test('GA3 · GA4 · GA5 · GA6 · CA1 · CA2 · node_modules는 체크아웃 뒤
   assert.ok(!판2.명령들.some(c => c.input.includes('tok-bbb')), '장부 오류인데 임대 없이 다음 계정의 로그인을 보냈다');
   assert.equal(r2.로컬부름.length, 0, '장부 오류인데 이 PC에서 대신 돌았다');
   assert.ok(!있음(판2.뿌리, 'b.txt'));
+});
+
+// ── 원격 포화 시 20초만 확인하고 이 PC의 오푸스 워커로 넘기기(2026-12-09 유호님 지시) ──────────────
+
+const 잠금명령대기초 = 판 => {
+  const c = 판.명령들.find(x => /@@LOCKED/.test(x.명령));
+  assert.ok(c, '잠금 명령을 보내지 않았다');
+  return Number(/flock (?:-s )?-w (\d+) /.exec(c.명령)?.[1]);
+};
+
+test('로컬대체 · --로컬대체면 기본 잠금대기초가 로컬대체잠금대기초(20초)이고, 없으면 900초 그대로이며, 덧.잠금대기초가 늘 우선한다', 끝까지, async t => {
+  assert.deepEqual([원격.로컬대체잠금대기초, 원격.잠금대기초], [20, 900]);
+  const 대체 = 무대(t);
+  const r = await 대체.돌기({ aaa: { write: { 'remote-only.txt': 'r' } } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(잠금명령대기초(대체), 20);
+  const 기본 = 무대(t);
+  const r2 = await 기본.돌기({ aaa: { write: { 'remote-only.txt': 'r' } } }, { 인자: [] });
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.equal(잠금명령대기초(기본), 900);
+  // 오푸스워커 auto 모드가 넣는 값(30초 · 5초)과 시험 주입값은 --로컬대체여도 그대로 쓴다.
+  const 주입 = 무대(t);
+  const r3 = await 주입.돌기({ aaa: { write: { 'remote-only.txt': 'r' } } }, { 덧: { 잠금대기초: 30 } });
+  assert.equal(r3.code, 0, r3.stderr);
+  assert.equal(잠금명령대기초(주입), 30);
+});
+
+test('로컬대체 · 서버 슬롯을 다른 작업이 쥐고 있으면 --로컬대체는 20초만 기다린 뒤 지시문을 보내지 않고 이 PC의 실행기로 넘긴다', 끝까지, async t => {
+  const 판 = 무대(t);
+  await 판.잠금쥐기(t, 'c-other');
+  const 시작 = Date.now();
+  const r = await 판.돌기({ aaa: { write: { 'remote-only.txt': 'r' } } });
+  const 걸림 = Date.now() - 시작;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /끝나기를 기다린다\(최대 20초\)/);
+  assert.match(r.stderr, /서버를 쓰지 못해 이 PC에서 돈다/);
+  assert.equal(잠금명령대기초(판), 20, '기본 20초를 서버 잠금 명령에 넘기지 않았다');
+  assert.equal(r.로컬부름.length, 1, r.stderr);
+  assert.ok(걸림 >= 19000 && 걸림 < 30000, `기다린 시간이 어긋났다(${걸림}ms)`);
+  assert.ok(!판.명령들.some(c => c.input.includes('tok-')), '슬롯을 못 잡았는데 로그인을 보냈다');
+  assert.ok(!있음(판.뿌리, 'remote-only.txt'));
+});
+
+test('로컬대체 · 단순 임대시간초과는 로컬대체불가가 아니고, 장부오류 · 자기교착은 여전히 로컬대체불가다', async t => {
+  const 판 = 임대판(t, 2);
+  const [가, 나] = 판.계정들;
+  const 남 = 원격.계정임대잡기(판.db, { 후보목록: [가, 나], 작업ID: 'c-other' });
+  const 남2 = 원격.계정임대잡기(판.db, { 후보목록: [가, 나], 작업ID: 'c-other2' });
+  assert.ok(남.계정 && 남2.계정);
+  const 임대 = { db: 판.db, 지금: null, 슬롯: 1, 작업ID: 'c-me', 대기초: 0, 간격ms: 10, env: {} };
+  for (const 기다리기 of [원격.빈계정기다리기, 원격.임대기다리기]) {
+    const r = await 조용히(async () => { try { await 기다리기(임대, [가, 나]); return null; } catch (e) { return e; } });
+    assert.equal(r.code?.임대시간초과, true, `${기다리기.name}: ${r.code?.message}`);
+    assert.equal(r.code.로컬대체불가, undefined, `${기다리기.name}가 임대시간초과에 로컬대체불가를 걸었다`);
+  }
+  // 장부(SQLite)를 열지 못하면 fail-closed다.
+  const 망가진 = path.join(방(t, 'broken'), 'pin.sqlite');
+  fs.mkdirSync(망가진);
+  for (const 기다리기 of [원격.빈계정기다리기, 원격.임대기다리기]) {
+    const r = await 조용히(async () => { try { await 기다리기({ ...임대, db: 망가진 }, [가]); return null; } catch (e) { return e; } });
+    assert.equal(r.code?.로컬대체불가, true, `${기다리기.name}: ${r.code?.message}`);
+    assert.match(r.code.message, /계정 임대 장부를 쓰지 못해 멈춘다/);
+  }
+  // 남은 계정을 이 워커를 부른 부모만 쥐고 있으면 자기교착 — 기다리지 않고 로컬대체불가로 멈춘다.
+  const 부모판 = 임대판(t, 1);
+  const 부모 = 원격.계정임대잡기(부모판.db, { 후보목록: 부모판.계정들, 작업ID: 'c-parent' });
+  const 부모env = { SYNK_OPUS_PARENT_LEASE_KEY: 부모.열쇠, SYNK_OPUS_PARENT_LEASE_ID: 부모.leaseId };
+  for (const 기다리기 of [원격.빈계정기다리기, 원격.임대기다리기]) {
+    const r = await 조용히(async () => { try { await 기다리기({ ...임대, db: 부모판.db, 대기초: 60, env: 부모env }, 부모판.계정들); return null; } catch (e) { return e; } });
+    assert.deepEqual([r.code?.자기교착, r.code?.로컬대체불가], [true, true], `${기다리기.name}: ${r.code?.message}`);
+    assert.match(r.code.message, /SELF_PARENT_LEASE_DEADLOCK/);
+  }
+});
+
+test('로컬대체 · 모든 계정을 다른 원격 작업이 빌려 쓰면 --로컬대체는 서버를 깨우지 않고 20초만 기다린 뒤 이 PC로 넘기고, --로컬대체가 없으면 종료 1이다', 끝까지, async t => {
+  const 판 = 슬롯무대(t);
+  const 남들 = 판.계정들.map((a, i) => 원격.계정임대잡기(판.상태파일, { 후보목록: [a], 작업ID: `c-other${i}` }));
+  assert.ok(남들.every(x => x.계정));
+  let 깨움 = 0;
+  const 일꾼서버 = { 주소얻기: async () => { 깨움++; return '1.2.3.4'; } };
+  const 시작 = Date.now();
+  const r = await 판.돌기({ aaa: {}, bbb: {} }, { 덧: { ...판.슬롯덧, 일꾼서버 } });
+  const 걸림 = Date.now() - 시작;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /모두 다른 원격 작업이 쓰고 있어 기다린다/);
+  assert.match(r.stderr, /서버를 쓰지 못해 이 PC에서 돈다 · 구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다/);
+  assert.equal(r.로컬부름.length, 1, r.stderr);
+  assert.ok(걸림 >= 19000 && 걸림 < 30000, `기다린 시간이 어긋났다(${걸림}ms)`);
+  assert.deepEqual([깨움, 판.명령들.length], [0, 0], '계정을 빌리지 못했는데 서버를 깨웠다');
+  // --로컬대체가 없으면 예전처럼 종료 1이고 이 PC에서 돌지 않는다.
+  const 없음 = await 판.돌기({ aaa: {}, bbb: {} }, { 인자: [], 덧: { ...판.슬롯덧, 일꾼서버, 잠금대기초: 1 } });
+  assert.equal(없음.code, 1, 없음.stderr);
+  assert.match(없음.stderr, /서버를 쓰지 못했다 · 구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다/);
+  assert.deepEqual([없음.로컬부름.length, 깨움], [0, 0]);
+  assert.deepEqual(판.임대행().map(x => x.job_id).sort(), 남들.map((_, i) => `c-other${i}`));
+});
+
+test('로컬대체 · 슬롯을 쥔 뒤 계정 임대가 시간 초과되면 지시문을 보내기 전이므로 --로컬대체는 이 PC로 넘기고, 없으면 예전처럼 멈춘다', 끝까지, async t => {
+  for (const 대체 of [true, false]) {
+    const 판 = 슬롯무대(t);
+    let 남들 = null;
+    // 슬롯 잠금을 띄우는 순간 다른 작업이 모든 계정을 빌린다 — 서버를 깨우기 전 확인은 통과하고 슬롯 안의 임대에서 막힌다.
+    판.스폰끼우기 = 명령 => { if (!남들 && /@@LOCKED/.test(명령)) 남들 = 판.계정들.map((a, i) => 원격.계정임대잡기(판.상태파일, { 후보목록: [a], 작업ID: `c-late${i}` })); };
+    const r = await 판.돌기({ aaa: { write: { 'remote-only.txt': 'r' } }, bbb: {} }, { 인자: 대체 ? ['--로컬대체'] : [], 덧: { ...판.슬롯덧, 잠금대기초: 1 } });
+    assert.ok(남들?.every(x => x.계정), '슬롯을 잡는 사이 계정을 빌리지 못했다');
+    assert.ok(!판.명령들.some(c => c.input.includes('tok-')), '계정을 빌리지 못했는데 로그인을 보냈다');
+    assert.ok(!있음(판.뿌리, 'remote-only.txt'));
+    if (대체) {
+      assert.equal(r.code, 0, r.stderr);
+      assert.match(r.stderr, /서버를 쓰지 못해 이 PC에서 돈다 · 구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다/);
+      assert.equal(r.로컬부름.length, 1, r.stderr);
+    } else {
+      assert.equal(r.code, 1, r.stderr);
+      assert.match(r.stderr, /모두 다른 원격 작업이 쓰고 있어 더 넘어가지 않는다/);
+      assert.equal(r.로컬부름.length, 0, r.stderr);
+    }
+    assert.deepEqual(판.임대행().map(x => x.job_id).sort(), 판.계정들.map((_, i) => `c-late${i}`), '내 임대를 남겼다');
+  }
+});
+
+/** 흉내 시계 — 앞당기기(초)만큼 Date.now를 앞으로 민다(시험이 끝나면 되돌린다). 실제 걸린 시간은 performance.now로 잰다. */
+const 흉내시계 = t => {
+  const 원래 = Date.now;
+  let 더함 = 0;
+  t.after(() => { Date.now = 원래; });
+  Date.now = () => 원래() + 더함;
+  return { 앞당기기: 초 => { 더함 += 초 * 1000; } };
+};
+const 될때까지 = async (확인, 말, ms = 120000) => {
+  const 시작 = performance.now();
+  while (!확인()) { if (performance.now() - 시작 > ms) throw new Error(말); await 잠깐(50); }
+};
+
+test('로컬대체 · GA10 · 짧은 대기초를 주면 슬롯이 찼을 때 그 시간만 기다리고 이 PC로 넘긴다', 끝까지, async t => {
+  const 판 = 무대(t);
+  await 판.잠금쥐기(t, 'c-other');
+  const 시작 = performance.now();
+  const r = await 판.돌기({ aaa: {} }, { 덧: { 잠금대기초: 2 } });
+  const 걸림 = performance.now() - 시작;
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(잠금명령대기초(판), 2);
+  assert.equal(r.로컬부름.length, 1, r.stderr);
+  assert.ok(걸림 >= 1500 && 걸림 < 15000, `기다린 시간이 어긋났다(${걸림}ms)`);
+});
+
+test('로컬대체 · GB1 · 지시문을 보낸 뒤의 계정 교체는 --로컬대체나 덧.잠금대기초 30초여도 900초까지 기다리고(덧.전송후임대대기초를 주면 그 값), 앞 계정이 고친 파일까지 되받는다', 끝까지, async t => {
+  const 시계 = 흉내시계(t);
+  for (const { 덧더, 지남, 풀기 } of [
+    { 덧더: {}, 지남: 800, 풀기: true }, { 덧더: {}, 지남: 901, 풀기: false },
+    { 덧더: { 잠금대기초: 30 }, 지남: 800, 풀기: true }, { 덧더: { 잠금대기초: 30 }, 지남: 901, 풀기: false }, // 오푸스워커.js auto 모드
+    { 덧더: { 잠금대기초: 30, 전송후임대대기초: 100 }, 지남: 80, 풀기: true }, { 덧더: { 잠금대기초: 30, 전송후임대대기초: 100 }, 지남: 101, 풀기: false },
+  ]) {
+    const 판 = 슬롯무대(t);
+    const 남 = 원격.계정임대잡기(판.상태파일, { 후보목록: [판.계정들[1]], 작업ID: 'c-other' });
+    assert.ok(남.계정);
+    // aaa가 파일을 고친 뒤 한도에 걸린다 — 다음 계정 bbb는 다른 작업이 쓰고 있다. 잠금대기초는 전송 전 예산만 바꾸고, 전송 뒤는 전송후임대대기초(기본 900초)로 돈다.
+    const 일 = 판.돌기({ aaa: { write: { 'a.txt': 'a' }, limit: true }, bbb: { write: { 'b.txt': 'b' } } }, { 덧: { ...판.슬롯덧, ...덧더 } });
+    let 끝남 = false;
+    일.finally(() => { 끝남 = true; }).catch(() => {});
+    await 될때까지(() => 끝남 || (판.기록().some(x => x.who === 'aaa' && x.prompt) && !판.임대행().some(x => x.job_id !== 'c-other')), 'aaa의 임대가 풀리지 않았다');
+    await 잠깐(500); // 다음 임대를 기다리기 시작했다
+    assert.equal(끝남, false, '다음 계정을 기다리지 않고 끝났다');
+    시계.앞당기기(지남);
+    if (풀기) {
+      await 잠깐(1000); // 간격(100ms)마다 여러 번 다시 본다 — 전송 전 예산(20초 · 30초)이면 여기서 중단된다
+      assert.equal(끝남, false, `${지남}초에 중단됐다`);
+      원격.계정임대풀기(판.상태파일, 남.열쇠, 남.leaseId);
+    }
+    const r = await 일;
+    assert.deepEqual(판.기록().filter(x => x.prompt).map(x => x.who), 풀기 ? ['aaa', 'bbb'] : ['aaa']);
+    assert.equal(r.로컬부름.length, 0, '지시문을 보낸 뒤인데 이 PC에서 다시 돌았다');
+    if (풀기) {
+      assert.equal(r.code, 0, r.stderr);
+      assert.deepEqual([읽기(판.뿌리, 'a.txt'), 읽기(판.뿌리, 'b.txt')], ['a', 'b'], '앞 계정이 고친 파일을 되받지 못했다');
+    } else {
+      assert.notEqual(r.code, 0, r.stderr);
+      assert.match(r.stderr, /모두 다른 원격 작업이 쓰고 있어 더 넘어가지 않는다/);
+    }
+  }
+});
+
+test('로컬대체 · GB2 · 계정 대기와 슬롯 대기는 예산 하나를 함께 써서 뒤 단계가 새로 세지 않는다', 끝까지, async t => {
+  const 판 = 슬롯무대(t);
+  await 판.잠금쥐기(t, 'c-old'); // 예전 판 단일 슬롯 작업 — 8슬롯 잠금도 이것을 기다린다
+  const 남들 = 판.계정들.map((a, i) => 원격.계정임대잡기(판.상태파일, { 후보목록: [a], 작업ID: `c-other${i}` }));
+  const 시작 = performance.now();
+  const 일 = 판.돌기({ aaa: {}, bbb: {} }, { 덧: { ...판.슬롯덧, 잠금대기초: 6 } });
+  await 잠깐(4000);
+  assert.deepEqual(판.명령들, [], '계정을 기다리는데 서버에 명령을 보냈다');
+  원격.계정임대풀기(판.상태파일, 남들[0].열쇠, 남들[0].leaseId);
+  const r = await 일;
+  const 걸림 = performance.now() - 시작;
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.로컬부름.length, 1, r.stderr);
+  assert.ok([1, 2].includes(잠금명령대기초(판)), `슬롯 대기가 남은 예산이 아니다(${잠금명령대기초(판)}초)`);
+  assert.ok(걸림 >= 4500 && 걸림 < 9500, `합친 대기가 예산을 넘겼다(${걸림}ms)`);
+});
+
+test('로컬대체 · GB2 · 계정을 기다리다 예산을 다 쓰면 슬롯을 기다리지 않고, 슬롯에서 다 쓰면 임대를 한 번만 본다 · 서버를 켜는 시간은 예산에서 빼지 않는다', 끝까지, async t => {
+  const 시계 = 흉내시계(t);
+  // ① 계정이 풀린 순간 예산도 다 됐다 — 서버를 깨우지도 잠금 명령을 보내지도 않는다.
+  const 가 = 슬롯무대(t);
+  const 남들 = 가.계정들.map((a, i) => 원격.계정임대잡기(가.상태파일, { 후보목록: [a], 작업ID: `c-other${i}` }));
+  let 깨움 = 0;
+  const 일 = 가.돌기({ aaa: {}, bbb: {} }, { 덧: { ...가.슬롯덧, 잠금대기초: 60, 일꾼서버: { 주소얻기: async () => { 깨움++; return '1.2.3.4'; } } } });
+  await 잠깐(700);
+  시계.앞당기기(61);
+  원격.계정임대풀기(가.상태파일, 남들[0].열쇠, 남들[0].leaseId);
+  const r = await 일;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /서버를 쓰지 못해 이 PC에서 돈다 · 서버의 작업 잠금을 잡지 못했다\(대기 예산 초과\)/);
+  assert.deepEqual([r.로컬부름.length, 깨움, 가.명령들.length], [1, 0, 0]);
+  // ② 슬롯을 잡는 사이 예산이 다 되고 모든 계정이 빌려졌다 — 임대를 한 번만 보고 넘긴다(60초를 새로 세지 않는다).
+  const 나 = 슬롯무대(t);
+  let 늦음 = null;
+  나.스폰끼우기 = 명령 => {
+    if (늦음 || !/@@LOCKED/.test(명령)) return;
+    늦음 = 나.계정들.map((a, i) => 원격.계정임대잡기(나.상태파일, { 후보목록: [a], 작업ID: `c-late${i}` }));
+    시계.앞당기기(61);
+  };
+  const 시작 = performance.now();
+  const r2 = await 나.돌기({ aaa: {}, bbb: {} }, { 덧: { ...나.슬롯덧, 잠금대기초: 60 } });
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.ok(늦음?.every(x => x.계정));
+  assert.match(r2.stderr, /이 PC에서 돈다 · 구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다/);
+  assert.equal(r2.로컬부름.length, 1, r2.stderr);
+  assert.ok(performance.now() - 시작 < 50000, '예산을 다 썼는데 임대를 새로 기다렸다');
+  // ③ 꺼진 서버를 켜느라 예산보다 오래 걸려도 빈 슬롯을 두고 넘어가지 않는다.
+  const 다 = 슬롯무대(t);
+  const r3 = await 다.돌기({ aaa: { write: { 'n.txt': 'n' } } }, { 덧: { ...다.슬롯덧, 일꾼서버: { 주소얻기: async () => { 시계.앞당기기(60); return '1.2.3.4'; } } } });
+  assert.equal(r3.code, 0, r3.stderr);
+  assert.equal(잠금명령대기초(다), 20);
+  assert.deepEqual([읽기(다.뿌리, 'n.txt'), r3.로컬부름.length], ['n', 0]);
+});
+
+test('로컬대체 · GA4 · --로컬대체가 없는 원격 전용 호출은 계정을 기다린 시간을 슬롯 대기에서 빼지 않고 잠금대기초를 그대로 준다', 끝까지, async t => {
+  const 시계 = 흉내시계(t);
+  const 판 = 슬롯무대(t);
+  const 남들 = 판.계정들.map((a, i) => 원격.계정임대잡기(판.상태파일, { 후보목록: [a], 작업ID: `c-other${i}` }));
+  const 일 = 판.돌기({ aaa: { write: { 'r.txt': 'r' } }, bbb: {} }, { 인자: [], 덧: { ...판.슬롯덧, 잠금대기초: 60 } });
+  await 잠깐(700);
+  assert.deepEqual(판.명령들, [], '계정을 기다리는데 서버에 명령을 보냈다');
+  시계.앞당기기(50); // 합산이면 슬롯에 10초만 남는다
+  원격.계정임대풀기(판.상태파일, 남들[0].열쇠, 남들[0].leaseId);
+  const r = await 일;
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(잠금명령대기초(판), 60, '원격 전용인데 계정 대기 시간을 슬롯 대기에서 뺐다');
+  assert.deepEqual([읽기(판.뿌리, 'r.txt'), r.로컬부름.length], ['r', 0]);
+});
+
+test('로컬대체 · GB3 · 잠금대기초 0은 기본값으로 덮이지 않고, 한 번만 보고 이 PC로 넘긴다', 끝까지, async t => {
+  const 판 = 무대(t);
+  await 판.잠금쥐기(t, 'c-other');
+  const 시작 = performance.now();
+  const r = await 판.돌기({ aaa: {} }, { 덧: { 잠금대기초: 0 } });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(잠금명령대기초(판), 0);
+  assert.equal(r.로컬부름.length, 1, r.stderr);
+  assert.ok(performance.now() - 시작 < 15000, '0초인데 기다렸다');
+  // 비어 있으면 0초여도 첫 시도로 잡아 서버에서 돈다.
+  const 빈판 = 슬롯무대(t);
+  const r2 = await 빈판.돌기({ aaa: { write: { 'n.txt': 'n' } } }, { 덧: { ...빈판.슬롯덧, 잠금대기초: 0 } });
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.deepEqual([읽기(빈판.뿌리, 'n.txt'), r2.로컬부름.length], ['n', 0]);
+  // 계정이 모두 빌려졌어도 한 번만 본다.
+  const 찬판 = 슬롯무대(t);
+  for (const [i, a] of 찬판.계정들.entries()) assert.ok(원격.계정임대잡기(찬판.상태파일, { 후보목록: [a], 작업ID: `c-other${i}` }).계정);
+  const r3 = await 찬판.돌기({ aaa: {}, bbb: {} }, { 덧: { ...찬판.슬롯덧, 잠금대기초: 0 } });
+  assert.equal(r3.code, 0, r3.stderr);
+  assert.deepEqual([r3.로컬부름.length, 찬판.명령들.length], [1, 0]);
+});
+
+test('슬롯 잠금 · GB3 · 대기초 0이면 비었을 때는 첫 시도로 쥐고, 찼으면 기다리지 않고 75로 끝난다(단일 슬롯 · 8슬롯)', 끝까지, async t => {
+  for (const 준비 of [true, false]) {
+    const 판 = 슬롯판(t, { 준비 });
+    const 슬롯 = 준비 ? 3 : null;
+    const 쥔것 = await 판.쥐기('c-zero', { 대기초: 0, 슬롯 });
+    const 시작 = performance.now();
+    const 막힘 = 판.잡기('c-busy', { 대기초: 0, 슬롯 });
+    assert.equal(await 막힘.닫힘(), 75, 막힘.오류());
+    assert.ok(performance.now() - 시작 < 10000, '0초인데 기다렸다');
+    assert.ok(!/@@LOCKED/.test(막힘.글()));
+    await 판.놓기(쥔것);
+  }
+});
+
+test('점검 · GB4 · 일수 제한이 없으면 「구독보다 먼저 사용」, 일수를 주면 「임박」으로 낸다', async t => {
+  const d = 방(t, 'credit');
+  const 날 = (n, timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(Date.now() + n * 86400000));
+  const 키 = [['soon', 3], ['later', 25]].map(([이름, 일]) => {
+    const 값 = `sk-ant-api03-test-${이름}`;
+    fs.writeFileSync(path.join(d, `${이름}.txt`), 값);
+    return { 이름, 키파일: `${이름}.txt`, 갱신일: null, 만료일: 날(일), 결제수단없음확인: 날(0, 'Asia/Seoul'), 키지문: 크레딧.키지문계산(값) };
+  });
+  fs.writeFileSync(path.join(d, '목록.json'), JSON.stringify({ 키, 한도키: [] }));
+  const env = { SYNK_CLAUDE_KEYS: path.join(d, '목록.json'), SYNK_CLAUDE_KEY_STATE: path.join(d, '상태.json'), SYNK_CLAUDE_KEY_LEDGER: path.join(d, '기록.jsonl') };
+  const 돌기 = 인자 => 조용히(() => 원격.실행(['--점검', ...인자], { SYNK_OPUS_WORKER_STATE: path.join(d, 'pin.sqlite'), ...env }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
+  const 무제한 = await 돌기([]);
+  assert.match(무제한.stdout, /^무료 API 크레딧\(auto · 일수 제한 없음\): 구독보다 먼저 사용 soon\(D-\d+\), later\(D-\d+\) · 나머지 없음$/m);
+  const 좁힘 = await 돌기(['--크레딧임박일', '10']);
+  assert.match(좁힘.stdout, /^무료 API 크레딧\(auto · 임박 10일\): 임박 soon\(D-\d+\) · 나머지 later\(D-\d+\)$/m);
 });

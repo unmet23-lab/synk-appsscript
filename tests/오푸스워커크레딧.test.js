@@ -117,15 +117,16 @@ test('크레딧모드 · 임박일수 · 계획 — 플래그 > 환경, Fable과
   assert.equal(크레딧.크레딧모드({ 구독만: true }, { SYNK_OPUS_CREDIT_MODE: 'only' }), 'off');
   for (const m of ['auto', 'only', 'fallback', 'off']) assert.equal(크레딧.크레딧모드({}, { SYNK_OPUS_CREDIT_MODE: m.toUpperCase() }), m);
   assert.equal(크레딧.크레딧모드({}, { SYNK_OPUS_CREDIT_MODE: 'weird' }), 'auto');
-  assert.equal(크레딧.임박일수읽기({}, {}), 10);
-  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: 31 }), 31);
-  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: 0 }), 0);
-  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: 99 }), 10);
-  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: -1 }), 10);
-  assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: '31' }), 10);
+  // 2026-12-09부터 기본은 null(제한 없음)이다 — 목록.워커임박일수는 보지 않고, 플래그 > 환경변수(0~31 정수)만 호환 필터로 쓴다.
+  assert.equal(크레딧.기본임박일, null);
+  assert.equal(크레딧.임박일수읽기({}, {}), null);
+  for (const v of [31, 0, 10, 99, -1, '31']) {
+    assert.equal(크레딧.임박일수읽기({}, {}, { 워커임박일수: v }), null, String(v));
+    assert.equal(크레딧.목록임박일수읽기({ 워커임박일수: v }), null, String(v));
+  }
   assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '5' }, { 워커임박일수: 31 }), 5);
-  assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }), 10);
-  assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }, { 워커임박일수: 31 }), 31);
+  assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }), null);
+  assert.equal(크레딧.임박일수읽기({}, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }, { 워커임박일수: 31 }), null);
   assert.equal(크레딧.임박일수읽기({ 크레딧임박일: 0 }, { SYNK_OPUS_CREDIT_EXPIRY_DAYS: '5' }, { 워커임박일수: 31 }), 0);
   assert.throws(() => 크레딧.임박일값('32'), /0~31/);
   assert.throws(() => 크레딧.크레딧모드검사({ model: 'claude-fable-5-2' }, { SYNK_OPUS_CREDIT_MODE: 'only' }), e => e.종료 === 2);
@@ -134,37 +135,55 @@ test('크레딧모드 · 임박일수 · 계획 — 플래그 > 환경, Fable과
   assert.equal(크레딧.크레딧계획({ model: 'm', 세션: 'abc' }, {}).모드, 'off');
 });
 
-test('목록의 워커임박일수(0~31)가 기본 10일 대신 쓰이고, 플래그 · 환경변수가 우선한다', t => {
+test('기본(제한 없음) — 만료 12일 · 45일 남은 키와 만료일 없는 키도 모두 1단계이고, 목록의 워커임박일수(10 · 0 · 99)는 1단계를 좁히지 않는다', t => {
+  const 지금 = new Date();
+  const 키들 = [{ 이름: 'far', 만료더할일: 45 }, { 이름: 'mid', 만료더할일: 12 }, { 이름: 'noEnd', 만료더할일: null }, { 이름: 'soon', 만료더할일: 3 }];
+  for (const 위 of [{}, { 워커임박일수: 10 }, { 워커임박일수: 0 }, { 워커임박일수: 99 }]) {
+    const 판 = 키판(t, 키들, { 위 });
+    const 글 = JSON.stringify(위);
+    // 끝이 이른 차례(모르면 뒤)로 전부 1단계, 나머지는 비었다.
+    const 풀 = 크레딧.무료키후보조회(판.env, { 지금 });
+    assert.equal(풀.임박일수, null, 글);
+    assert.deepEqual(풀.임박.map(k => k.이름), ['soon', 'mid', 'far', 'noEnd'], 글);
+    assert.deepEqual(풀.나머지, [], 글);
+    const 계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 판.env, { 지금 });
+    assert.equal(계획.모드, 'auto', 글);
+    assert.equal(계획.임박일수, null, 글);
+    assert.deepEqual(계획.임박.map(k => k.이름), ['soon', 'mid', 'far', 'noEnd'], 글);
+    assert.deepEqual(계획.나머지, [], 글);
+    // --점검 요약도 null을 그대로 JSON으로 낸다.
+    const 요약 = JSON.parse(JSON.stringify(크레딧.크레딧점검요약(판.env, { 지금 })));
+    assert.equal(요약.임박일수, null, 글);
+    assert.deepEqual(요약.임박.map(k => k.이름), ['soon', 'mid', 'far', 'noEnd'], 글);
+    assert.deepEqual(요약.임박.map(k => k.남은일 == null), [false, false, false, true], 글);
+    assert.deepEqual(요약.나머지, [], 글);
+    // 3단계 직전 다시 읽기도 null을 받으면 전체를 1단계 차례로 본다(이미 시도한 이름은 뺀다).
+    assert.deepEqual(크레딧.삼단계후보조회({ 경로: 판.경로, 임박일수: null }, { 지금, 뺄이름: new Set(['soon']) }).후보들.map(k => k.이름), ['mid', 'far', 'noEnd'], 글);
+  }
+});
+
+test('호환 필터 — --크레딧임박일 · SYNK_OPUS_CREDIT_EXPIRY_DAYS를 명시했을 때만 그 일수로 좁히고, 플래그가 환경변수보다 우선한다', t => {
   const 지금 = new Date();
   const 판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 31 } });
-  const 계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 판.env, { 지금 });
-  assert.equal(계획.임박일수, 31);
-  assert.deepEqual(계획.임박.map(k => k.이름), ['soon', 'later']);
-  assert.deepEqual(계획.나머지, []);
-  const 요약 = 크레딧.크레딧점검요약(판.env, { 지금 });
-  assert.equal(요약.임박일수, 31);
-  assert.deepEqual(요약.임박.map(k => k.이름), ['soon', 'later']);
-  // 환경변수 · 플래그는 목록의 워커임박일수보다 우선한다.
   const 환경 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
   assert.equal(환경.임박일수, 10);
   assert.deepEqual(환경.임박.map(k => k.이름), ['soon']);
   assert.deepEqual(환경.나머지.map(k => k.이름), ['later']);
+  const 환경요약 = 크레딧.크레딧점검요약({ ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
+  assert.equal(환경요약.임박일수, 10);
+  assert.deepEqual(환경요약.나머지.map(k => k.이름), ['later']);
   const 플래그 = 크레딧.크레딧계획({ model: 'claude-opus-5-5', 크레딧임박일: 0 }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
   assert.equal(플래그.임박일수, 0);
   assert.deepEqual(플래그.임박, []);
   assert.deepEqual(플래그.나머지.map(k => k.이름), ['soon', 'later']);
-  // 목록의 워커임박일수 0도 실제 실행 계획에 반영되어 3일 뒤 키가 1단계에 들어가지 않는다(GA1).
-  const 영판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 0 } });
-  const 영계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 영판.env, { 지금 });
-  assert.equal(영계획.임박일수, 0);
-  assert.deepEqual(영계획.임박, []);
-  assert.deepEqual(영계획.나머지.map(k => k.이름), ['soon', 'later']);
-  // 틀린 워커임박일수는 기본 10일로 돌아간다.
-  const 틀림판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 99 } });
-  const 틀림계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 틀림판.env, { 지금 });
-  assert.equal(틀림계획.임박일수, 10);
-  assert.deepEqual(틀림계획.임박.map(k => k.이름), ['soon']);
-  assert.deepEqual(틀림계획.나머지.map(k => k.이름), ['later']);
+  // 틀린 환경변수는 무시하고 기본(제한 없음)으로 돌아간다 — 목록의 워커임박일수(31)도 보지 않는다.
+  const 틀림 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }, { 지금 });
+  assert.equal(틀림.임박일수, null);
+  assert.deepEqual(틀림.임박.map(k => k.이름), ['soon', 'later']);
+  assert.deepEqual(틀림.나머지, []);
+  // fallback 모드는 예전처럼 1단계 없이 전부 3단계다.
+  const 폴백 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, { ...판.env, SYNK_OPUS_CREDIT_MODE: 'fallback' }, { 지금 });
+  assert.deepEqual([폴백.임박, 폴백.나머지.map(k => k.이름)], [[], ['soon', 'later']]);
 });
 
 test('크레딧초기화점검 · 크레딧막힘종류', () => {
@@ -611,8 +630,10 @@ globalThis.fetch = async (url, init) => {
 };
 `;
 
-function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10, 프로모 = null } = {}) {
-  const 키 = 키판(t, 키들, { 프로모 });
+// 호환임박일: 2026-12-09부터 기본은 일수 제한 없음(전체 1단계)이라, 3단계(나머지 키) 흐름을 보는 시험은 SYNK_OPUS_CREDIT_EXPIRY_DAYS로 호환 필터를 켠다.
+function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10, 프로모 = null, 호환임박일 = null, 위 = {} } = {}) {
+  const 키 = 키판(t, 키들, { 프로모, 위 });
+  if (호환임박일 != null) 키.env = { ...키.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: String(호환임박일) };
   const d = 방(t, 'local');
   const subs = path.join(d, 'subs');
   for (const f of 폴더들) fs.mkdirSync(path.join(subs, 'accounts', f), { recursive: true });
@@ -641,7 +662,26 @@ function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10
 const 키샘없음 = r => assert.ok(!/sk-ant-/.test(r.stdout + r.stderr), `출력에 키 원문이 있다:\n${r.stderr}`);
 const 고정읽기 = 판 => 오푸스.고정계정읽기(판.고정);
 
-test('1단계 · 만료 임박 무료 키를 구독보다 먼저 쓰고, 끝나면 구독 계정 검사를 아예 하지 않는다 · 비용을 기록하고 고정은 건드리지 않는다', t => {
+test('1단계 · 기본(일수 제한 없음)이면 만료 12일 · 45일 남은 키와 만료일 없는 키도 구독보다 먼저 쓰고, 목록의 워커임박일수 10은 1단계를 좁히지 않는다', t => {
+  const 판 = 로컬판(t, [{ 이름: 'far', 만료더할일: 45 }, { 이름: 'noEnd', 만료더할일: null }, { 이름: 'mid', 만료더할일: 12 }], { 위: { 워커임박일수: 10 } });
+  const r = 판.돌기();
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim(), 'done:key-mid');
+  assert.deepEqual(r.인증, [], '1단계에서 끝났는데 구독 auth status를 봤다');
+  assert.deepEqual(r.지시.map(x => x.누구), ['key-mid']);
+  assert.match(r.stderr, /1단계 · 무료 API 크레딧을 구독보다 먼저 쓴다: API mid\(D-1[23]\) → API far\(D-4[56]\) → API noEnd\r?\n/);
+  assert.ok(!/3단계/.test(r.stderr), r.stderr);
+  키샘없음(r);
+  // 첫 키가 소진되면 45일 · 만료일 없는 키도 구독보다 먼저 이어 쓴다.
+  const 판2 = 로컬판(t, [{ 이름: 'far', 만료더할일: 45 }, { 이름: 'noEnd', 만료더할일: null }, { 이름: 'mid', 만료더할일: 12 }], { 위: { 워커임박일수: 10 } });
+  const r2 = 판2.돌기({ 사전: { 'key-mid': 'credit', 'key-far': 'credit' } });
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.equal(r2.stdout.trim(), 'done:key-noEnd');
+  assert.deepEqual(r2.인증, [], '무료 키가 남았는데 구독 auth status를 봤다');
+  assert.deepEqual(r2.사전.map(x => x.who), ['key-mid', 'key-far', 'key-noEnd']);
+});
+
+test('1단계 · 무료 키를 구독보다 먼저 쓰고, 끝나면 구독 계정 검사를 아예 하지 않는다 · 비용을 기록하고 고정은 건드리지 않는다', t => {
   const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }, { 이름: 'soon', 만료더할일: 3 }]);
   const r = 판.돌기();
   assert.equal(r.code, 0, r.stderr);
@@ -661,7 +701,7 @@ test('1단계 · 만료 임박 무료 키를 구독보다 먼저 쓰고, 끝나�
   assert.equal(크레딧.크레딧자식환경('m').CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, undefined);
   assert.deepEqual(실행.남은키, [], `구독 · 클라우드 환경변수가 남았다: ${실행.남은키}`);
   assert.ok(!실행.files.includes('.credentials.json'));
-  assert.match(r.stderr, /1단계 · 만료 임박 무료 API 크레딧을 먼저 쓴다: API soon\(D-\d+\)/);
+  assert.match(r.stderr, /1단계 · 무료 API 크레딧을 구독보다 먼저 쓴다: API soon\(D-\d+\)/);
   const 비용 = 판.키.기록().find(x => x.용도 === 'opus-worker:local');
   assert.deepEqual([비용.키이름, 비용.추정USD, 비용.model], ['soon', 0.0125, 'claude-opus-5-5']);
   assert.equal(고정읽기(판), null, '크레딧 실행이 고정 계정을 적었다');
@@ -685,7 +725,7 @@ test('1단계 키가 실행 중 크레딧이 다하면 소진 표시 뒤 구독 
 });
 
 test('3단계 · 임박 키가 없으면 구독을 먼저 쓰고, 구독이 모두 한도면 나머지 무료 키로 이어서 끝낸다', t => {
-  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = 판.돌기({ 계획: { 'claude-aaa': 'limit', default: 'limit' } });
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(r.지시.map(x => x.누구), ['claude-aaa', 'default', 'key-later']);
@@ -773,14 +813,14 @@ test('시험 격리 · SYNK_CLAUDE_KEYS가 없으면 기존처럼 구독만 돌�
 });
 
 test('2단계 · 구독에서 확인실패가 나면 3단계 무료 키를 쓰지 않고 종료 1(1단계 임박 키는 그 전에 먼저 돈다)', t => {
-  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = 판.돌기({ 계획: { 'claude-aaa': 'usage-unknown', default: 'limit' } });
   assert.equal(r.code, 1, r.stderr);
   assert.deepEqual(r.지시.map(x => x.누구), ['default']);
   assert.deepEqual(r.사전, [], '구독 확인실패인데 3단계 키를 사전 확인했다');
   assert.match(r.stderr, /3단계 무료 API 크레딧으로 넘어가지 않는다 · 구독 계정 claude-aaa 확인실패/);
   // 1단계 임박 키는 그대로 먼저 돌고, 그 뒤 구독이 확인실패면 3단계로 가지 않는다.
-  const 판2 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }]);
+  const 판2 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r2 = 판2.돌기({ 계획: { 'key-soon': 'credit-low', 'claude-aaa': 'usage-unknown', default: 'limit' } });
   assert.equal(r2.code, 1, r2.stderr);
   assert.deepEqual(r2.지시.map(x => x.누구), ['key-soon', 'default']);
@@ -798,7 +838,7 @@ test('3단계 관문 · 구독 걸림이 모두 한도 · 종량제 · 인증 ·
 // ── 2026-12-07 교차 검수 반영 ─────────────────────────────────────────────
 test('GA1 · CA3 · 구독을 도는 사이 3단계 키에 결제수단이 붙거나 한도키로 옮기면 3단계에서 사전 확인(fetch 0회)도 실행도 하지 않는다', t => {
   for (const 바꿀값 of [{ 결제수단있음: true }, '한도키']) {
-    const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }]);
+    const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
     const r = 판.돌기({ 계획: { 'claude-aaa': 'limit', default: 'limit' }, 바꿈: { 'claude-aaa': { later: 바꿀값 } } });
     assert.equal(r.code, 3, r.stderr);
     assert.deepEqual(r.지시.map(x => x.누구), ['claude-aaa', 'default']);
@@ -807,7 +847,7 @@ test('GA1 · CA3 · 구독을 도는 사이 3단계 키에 결제수단이 붙�
     assert.match(r.stderr, /3단계 직전 다시 본 키 목록에서 빠진 무료 API 크레딧 키: later/);
   }
   // 1단계(임박 키) 실행 도중 바뀌어도 같다 — --크레딧(1 → 3).
-  const 판 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = 판.돌기({ 인자: ['--크레딧'], 계획: { 'key-soon': 'credit-low' }, 바꿈: { 'key-soon': { later: { 결제수단있음: true } } } });
   assert.equal(r.code, 3, r.stderr);
   assert.deepEqual(r.사전.map(x => x.who), ['key-soon']);
@@ -815,7 +855,7 @@ test('GA1 · CA3 · 구독을 도는 사이 3단계 키에 결제수단이 붙�
 });
 
 test('GA5 · GB1 · 구독 후보 목록이 불완전하면(accounts/ 읽기 실패) 기본 계정이 한도여도 3단계로 가지 않고 종료 1', t => {
-  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   fs.rmSync(path.join(판.subs, 'accounts'), { recursive: true, force: true });
   fs.writeFileSync(path.join(판.subs, 'accounts'), '폴더가 아니다');
   const r = 판.돌기({ 계획: { default: 'limit' } });
@@ -825,8 +865,27 @@ test('GA5 · GB1 · 구독 후보 목록이 불완전하면(accounts/ 읽기 실
   assert.match(r.stderr, /3단계 무료 API 크레딧으로 넘어가지 않는다 · 구독 계정 구독목록 확인실패/);
 });
 
+test('r2 GA9 · 기본 모드(3단계 키 없음)에서 무료 키가 다 소진되고 기본 구독도 한도일 때 accounts/ 읽기가 실패하면 종료 3이 아니라 1', t => {
+  const 돌리기 = 깨짐 => {
+    const 판 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }]);
+    fs.rmSync(path.join(판.subs, 'accounts'), { recursive: true, force: true });
+    if (깨짐) fs.writeFileSync(path.join(판.subs, 'accounts'), '폴더가 아니다');
+    else fs.mkdirSync(path.join(판.subs, 'accounts'));
+    const r = 판.돌기({ 사전: { 'key-soon': 'credit', 'key-later': 'credit' }, 계획: { default: 'limit' } });
+    assert.deepEqual(r.사전.map(x => x.who), ['key-soon', 'key-later']);
+    assert.deepEqual(r.지시.map(x => x.누구), ['default']);
+    return r;
+  };
+  const r = 돌리기(true);
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /구독목록 확인실패/);
+  // 대조 — 목록을 제대로 읽었으면 모두 막힘(종료 3)이다.
+  const 정상 = 돌리기(false);
+  assert.equal(정상.code, 3, 정상.stderr);
+});
+
 test('GA6 · 구독 실행이 일시적 429(rate_limit_error)면 다음 구독으로는 넘어가되 3단계로 가지 않고 종료 1', t => {
-  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = 판.돌기({ 계획: { 'claude-aaa': 'rate', default: 'limit' } });
   assert.equal(r.code, 1, r.stderr);
   assert.deepEqual(r.지시.map(x => x.누구), ['claude-aaa', 'default'], '429 뒤 다음 구독 계정으로 넘어가지 않았다');
@@ -838,7 +897,7 @@ test('GA6 · 구독 실행이 일시적 429(rate_limit_error)면 다음 구독�
 });
 
 test('CA5 · 모든 구독 계정이 보드 100%이고 임박 키 없이 나머지 키만 있으면, 구독 확인(한도) 뒤 3단계 무료 키로 끝낸다', t => {
-  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 보드사용률: 100 });
+  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10, 보드사용률: 100 });
   const r = 판.돌기({ 계획: { 'claude-aaa': 'usage-full', default: 'usage-full' } });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stdout.trim(), 'done:key-later');
@@ -899,7 +958,7 @@ test('GA3 · 키표시는 잠금 안에서 다시 읽은 목록의 최신 갱신
 });
 
 test('GA4 · 구독을 도는 사이 키 목록이 깨진 JSON이 되면 3단계에서 모두 막힘(3)이 아니라 확인실패(종료 1)로 끝난다', t => {
-  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = 판.돌기({ 계획: { 'claude-aaa': 'limit', default: 'limit' }, 바꿈: { 'claude-aaa': '깨짐' } });
   assert.equal(r.code, 1, r.stderr);
   assert.deepEqual(r.지시.map(x => x.누구), ['claude-aaa', 'default']);
@@ -978,7 +1037,7 @@ test('GA8 · 「API Error: 429 rate_limit_error」와 「not your usage limit」
   assert.equal(크레딧.구독속도제한인가({ is_error: true, code: 1, 결과: 'API Error: 429 rate_limit_error\nOur servers are temporarily limiting requests (not your usage limit)' }), true);
   // 진짜 구독 소진 문구가 따로 있으면 여전히 한도다.
   assert.equal(크레딧.구독속도제한인가({ is_error: true, code: 1, 결과: `${글}\nYou've hit your weekly limit` }), false);
-  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 로컬판(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = 판.돌기({ 계획: { 'claude-aaa': 'rate-notusage', default: 'limit' } });
   assert.equal(r.code, 1, r.stderr);
   assert.deepEqual(r.지시.map(x => x.누구), ['claude-aaa', 'default']);

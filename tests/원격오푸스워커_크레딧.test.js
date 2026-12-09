@@ -18,7 +18,7 @@ function 키판(t, 키들, { 위 = {}, 프로모 = null } = {}) {
   const d = 방(t, 'credit-keys');
   const 항목 = 키들.map(({ 이름, 만료더할일 }) => {
     fs.writeFileSync(path.join(d, `${이름}.txt`), 키값(이름));
-    return { 이름, 키파일: `${이름}.txt`, 갱신일: null, 만료일: 지역날(만료더할일), 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값(이름)) };
+    return { 이름, 키파일: `${이름}.txt`, 갱신일: null, 만료일: 만료더할일 === null ? null : 지역날(만료더할일), 결제수단없음확인: kst오늘(), 키지문: 크레딧.키지문계산(키값(이름)) };
   });
   fs.writeFileSync(path.join(d, 'card.txt'), 키값('card'));
   const 프로모항목 = 프로모 && 프로모.map(({ 이름, 만료더할일 = 5, ...덮기 }) => {
@@ -133,27 +133,30 @@ test('점검 --json · 무료API크레딧 요약(이름 · 남은 날 · 건너�
   const 돌기 = 인자 => 조용히(() => 원격.실행(인자, { SYNK_OPUS_WORKER_STATE: 상태파일, ...판.env }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
   const 제이 = JSON.parse((await 돌기(['--점검', '--json'])).stdout);
   assert.equal(제이.무료API크레딧.사용, true);
-  assert.deepEqual(제이.무료API크레딧.임박.map(x => x.이름), ['soon']);
-  assert.deepEqual(제이.무료API크레딧.나머지.map(x => x.이름), ['later']);
-  assert.equal(제이.무료API크레딧.임박일수, 10);
+  // 기본은 일수 제한 없음(null) — 25일 남은 키도 1단계다.
+  assert.deepEqual(제이.무료API크레딧.임박.map(x => x.이름), ['soon', 'later']);
+  assert.deepEqual(제이.무료API크레딧.나머지, []);
+  assert.equal(제이.무료API크레딧.임박일수, null);
   const 글 = JSON.stringify(제이);
   assert.ok(!/sk-ant/.test(글) && !글.includes(판.경로.목록경로) && !/\.txt/.test(글));
   const 사람 = await 돌기(['--점검']);
-  assert.match(사람.stdout, /^무료 API 크레딧\(auto · 임박 10일\): 임박 soon\(D-\d+\) · 나머지 later\(D-\d+\)$/m);
+  assert.match(사람.stdout, /^무료 API 크레딧\(auto · 일수 제한 없음\): 구독보다 먼저 사용 soon\(D-\d+\), later\(D-\d+\) · 나머지 없음$/m);
+  const 좁힘 = await 돌기(['--점검', '--크레딧임박일', '10']);
+  assert.match(좁힘.stdout, /^무료 API 크레딧\(auto · 임박 10일\): 임박 soon\(D-\d+\) · 나머지 later\(D-\d+\)$/m);
   // 키 경로를 받지 못한 시험 환경은 사용 안 함으로 낸다(실제 ~/SYNK_보안을 읽지 않는다).
   const 없음 = JSON.parse((await 조용히(() => 원격.실행(['--점검', '--json'], { SYNK_OPUS_WORKER_STATE: 상태파일 }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }))).stdout);
   assert.equal(없음.무료API크레딧.사용, false);
-  // 목록의 워커임박일수(31)를 지정하면 25일 남은 키도 임박으로 올라가고, --크레딧임박일 플래그가 덮어쓴다.
-  const 전체판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 31 } });
+  // 목록에 워커임박일수(10)가 남아 있어도 기본은 제한 없음이다(45일 · 만료일 없는 키도 1단계). --크레딧임박일 · 환경변수를 줄 때만 좁힌다.
+  const 전체판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }, { 이름: 'far', 만료더할일: 45 }, { 이름: 'noEnd', 만료더할일: null }], { 위: { 워커임박일수: 10 } });
   const 전체돌기 = 인자 => 조용히(() => 원격.실행(인자, { SYNK_OPUS_WORKER_STATE: 상태파일, ...전체판.env }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
   const 전체제이 = JSON.parse((await 전체돌기(['--점검', '--json'])).stdout);
-  assert.equal(전체제이.무료API크레딧.임박일수, 31);
-  assert.deepEqual(전체제이.무료API크레딧.임박.map(x => x.이름), ['soon', 'later']);
+  assert.equal(전체제이.무료API크레딧.임박일수, null);
+  assert.deepEqual(전체제이.무료API크레딧.임박.map(x => x.이름), ['soon', 'later', 'far', 'noEnd']);
   assert.deepEqual(전체제이.무료API크레딧.나머지, []);
   const 덮은제이 = JSON.parse((await 전체돌기(['--점검', '--json', '--크레딧임박일', '10'])).stdout);
   assert.equal(덮은제이.무료API크레딧.임박일수, 10);
   assert.deepEqual(덮은제이.무료API크레딧.임박.map(x => x.이름), ['soon']);
-  assert.deepEqual(덮은제이.무료API크레딧.나머지.map(x => x.이름), ['later']);
+  assert.deepEqual(덮은제이.무료API크레딧.나머지.map(x => x.이름), ['later', 'far', 'noEnd']);
 });
 
 // ── 처음부터 끝까지(가짜 서버) ────────────────────────────────────────
@@ -195,11 +198,13 @@ function got(m) {
 }
 `;
 
-function 크레딧무대(t, 키들, { 프로모 = null } = {}) {
+// 호환임박일: 기본은 일수 제한 없음이라, 3단계 흐름을 보는 시험은 SYNK_OPUS_CREDIT_EXPIRY_DAYS로 호환 필터를 켠다.
+function 크레딧무대(t, 키들, { 프로모 = null, 호환임박일 = null } = {}) {
   const 판 = 무대(t);
   fs.renameSync(path.join(판.빈, 'fake.js'), path.join(판.빈, 'fake-sub.js'));
   fs.writeFileSync(path.join(판.빈, 'fake.js'), 크레딧가짜);
   판.키 = 키판(t, 키들, { 프로모 });
+  if (호환임박일 != null) 판.키.env = { ...판.키.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: String(호환임박일) };
   판.사전 = [];
   판.크돌기 = (계획, { 인자 = ['--로컬대체'], 환경 = {}, 덧 = {} } = {}) => 판.돌기(계획, { 인자, 환경: { ...판.키.env, ...환경 }, 덧: { fetch: 사전fetch(판.사전), ...덧 } });
   return 판;
@@ -271,7 +276,7 @@ test('끝까지 · 임박 키 크레딧이 실행 중 다하면 소진 표시 ·
 });
 
 test('끝까지 · 3단계 — 구독 계정이 모두 한도면 나머지 무료 키로 이어서 끝낸다', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = await 판.크돌기({ aaa: { limit: true }, bbb: { limit: true } });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stdout, 'done:key-later\n');
@@ -292,7 +297,7 @@ test('끝까지 · --크레딧은 구독 계정을 서버에 보내지 않고, �
 
 // ── 3단계 진입 관문(12-06 독립 설계 검토) ────────────────────────────────
 test('끝까지 · 다른 슬롯이 구독 계정을 빌려 쓰고 있을 때는 3단계 키를 먼저 잡지 않고 구독을 기다린다', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const 남들 = 판.계정들.map((a, i) => 원격.계정임대잡기(판.상태파일, { 후보목록: [a], 작업ID: `c-other${i}` }));
   assert.ok(남들.every(x => x.계정));
   const 일 = 판.크돌기({ bbb: { write: { 'b.txt': 'b' } } }, { 덧: { 잠금대기초: 60, 임대간격ms: 100 } });
@@ -310,10 +315,10 @@ test('끝까지 · 다른 슬롯이 구독 계정을 빌려 쓰고 있을 때는
 });
 
 test('끝까지 · 구독 하나가 한도여도 남은 구독이 다른 슬롯에 빌려져 있으면 3단계 키로 새지 않는다', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const 남 = 원격.계정임대잡기(판.상태파일, { 후보목록: [판.계정들[0]], 작업ID: 'c-other' });
   assert.ok(남.계정);
-  const r = await 판.크돌기({ bbb: { limit: true } }, { 덧: { 잠금대기초: 1, 임대간격ms: 100 } });
+  const r = await 판.크돌기({ bbb: { limit: true } }, { 덧: { 잠금대기초: 1, 전송후임대대기초: 1, 임대간격ms: 100 } });
   assert.equal(r.code, 1, r.stderr);
   assert.deepEqual(판.기록().filter(x => x.prompt).map(x => x.who), ['bbb']);
   assert.deepEqual(판.사전, [], '시도하지 않은 구독 계정이 남았는데 3단계 키를 썼다');
@@ -321,7 +326,7 @@ test('끝까지 · 구독 하나가 한도여도 남은 구독이 다른 슬롯�
 });
 
 test('끝까지 · 구독 계정이 모두 한도 · 인증으로 막힌 뒤에만 3단계 키로 넘어간다', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const 검사 = () => [{ ...판.계정들[0] }, { ...판.계정들[1], 상태: '인증', 인증종류: '인증', 사유: '로그인이 풀렸다' }];
   const r = await 판.크돌기({ aaa: { limit: true } }, { 덧: { 오푸스: { 계정검사: 검사 } } });
   assert.equal(r.code, 0, r.stderr);
@@ -331,7 +336,7 @@ test('끝까지 · 구독 계정이 모두 한도 · 인증으로 막힌 뒤에�
 });
 
 test('끝까지 · 구독에서 확인실패가 나거나 구독 계정이 아예 없으면 3단계 무료 키를 쓰지 않고 종료 1', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const 확인실패 = () => [{ ...판.계정들[0] }, { ...판.계정들[1], 상태: '인증', 인증종류: '확인실패', 사유: 'auth status 실행 실패' }];
   const r = await 판.크돌기({ aaa: { limit: true } }, { 덧: { 오푸스: { 계정검사: 확인실패 } } });
   assert.equal(r.code, 1, r.stderr);
@@ -395,7 +400,7 @@ test('CB3 · API 키 보내기 실패 오류는 원래 객체(클래스 · 붙�
 
 test('끝까지 · GA1 · CA3 · 구독을 도는 사이 3단계 키에 결제수단이 붙거나 한도키로 옮기면 3단계에서 사전 확인도 실행도 하지 않는다', 끝까지, async t => {
   for (const 바꿀값 of [{ 결제수단있음: true }, '한도키']) {
-    const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+    const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
     let 바꿨다 = false;
     판.스폰끼우기 = 명령 => {
       if (바꿨다 || !/claude/.test(명령) || /@@LOCKED/.test(명령)) return;
@@ -416,7 +421,7 @@ test('끝까지 · GA1 · CA3 · 구독을 도는 사이 3단계 키에 결제�
 });
 
 test('끝까지 · GA5 · GB1 · 구독 후보 목록이 불완전하면(후보사유) 구독이 모두 한도여도 3단계로 가지 않고 종료 1', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const 검사 = () => Object.assign(판.계정들.map(a => ({ ...a })), { 후보사유: 'accounts/ 폴더를 읽지 못했다' });
   const r = await 판.크돌기({ aaa: { limit: true }, bbb: { limit: true } }, { 덧: { 오푸스: { 계정검사: 검사 } } });
   assert.equal(r.code, 1, r.stderr);
@@ -430,7 +435,7 @@ test('끝까지 · GA5 · GB1 · 구독 후보 목록이 불완전하면(후보�
 });
 
 test('끝까지 · GA6 · 구독 실행이 일시적 429(rate_limit_error)면 다음 구독으로는 넘어가되 3단계로 가지 않고 종료 1', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = await 판.크돌기({ aaa: { rate: true }, bbb: { limit: true } });
   assert.equal(r.code, 1, r.stderr);
   assert.deepEqual(판.기록().filter(x => x.prompt).map(x => x.who), ['aaa', 'bbb'], '429 뒤 다음 구독 계정으로 넘어가지 않았다');
@@ -440,7 +445,7 @@ test('끝까지 · GA6 · 구독 실행이 일시적 429(rate_limit_error)면 �
 });
 
 test('끝까지 · CB1 · 모든 구독 계정이 보드 100%이고 임박 키 없이 나머지 키만 있으면, 구독 확인(한도) 뒤 3단계 무료 키로 끝낸다', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const 검사 = () => 판.계정들.map(a => ({ ...a, 사용률: 100 }));
   const r = await 판.크돌기({ aaa: { full: true }, bbb: { full: true } }, { 덧: { 오푸스: { 계정검사: 검사 } } });
   assert.equal(r.code, 0, r.stderr);
@@ -497,7 +502,7 @@ test('GA2 · 사전 명령 길이 검사는 실제 작업 폴더의 앞길로 �
 });
 
 test('끝까지 · GA4 · 구독을 도는 사이 키 목록이 깨진 JSON이 되면 3단계에서 종료 3이 아니라 확인실패(종료 1)', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   let 깼다 = false;
   판.스폰끼우기 = 명령 => {
     if (깼다 || !/claude/.test(명령) || /@@LOCKED/.test(명령)) return;
@@ -556,7 +561,7 @@ test('끝까지 · GA6 · 사전 확인 응답 뒤나 지시문 직전에 결제
 });
 
 test('끝까지 · GA8 · 구독 실행이 「429 rate_limit_error」 + 「not your usage limit」이면 속도 제한으로 보고 3단계로 가지 않고 종료 1', 끝까지, async t => {
-  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }]);
+  const 판 = 크레딧무대(t, [{ 이름: 'later', 만료더할일: 25 }], { 호환임박일: 10 });
   const r = await 판.크돌기({ aaa: { rateNotUsage: true }, bbb: { limit: true } });
   assert.equal(r.code, 1, r.stderr);
   assert.deepEqual(판.기록().filter(x => x.prompt).map(x => x.who), ['aaa', 'bbb']);

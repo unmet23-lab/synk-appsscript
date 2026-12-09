@@ -1,6 +1,6 @@
 'use strict';
 // tools/GPT워커.js 단위·적대적 통합 시험(2026-12-09 · 3자 교차 검수 반영).
-// 실제 codex CLI · 네트워크 · 실계정을 부르지 않고 가짜 codex 스크립트와 임시 git 저장소로 격리 사본 실행 · 병렬 무손실 · 충돌 보호 · 성역 격리를 끝까지 검증한다.
+// 실제 codex CLI · 네트워크 · 실계정을 부르지 않고 가짜 codex 스크립트와 임시 git 저장소로 격리 사본 실행 · 병렬 무손실 · 충돌 보호 · 워커 계정 고르기를 끝까지 검증한다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -153,9 +153,21 @@ process.stdin.on('end', () => {
   return f;
 }
 
-function 장부쓰기(bakeDir, 계정목록) {
+/** 장부 객체 — 허용 신원(워커허용계정 · 워커허용메일)을 기본으로 장부의 모든 이름 · 메일로 채운다(r3 GA6). 덧에 같은 칸을 주면 그 값(undefined면 칸 없음)을 쓴다. */
+function 장부객체(계정목록, 덧 = {}) {
+  const j = {
+    계정: 계정목록,
+    워커허용계정: 계정목록.map((a) => a.이름),
+    워커허용메일: [...new Set(계정목록.map((a) => a.메일).filter(Boolean).map((m) => m.toLowerCase()))],
+    ...덧,
+  };
+  for (const k of ['워커허용계정', '워커허용메일']) if (j[k] === undefined) delete j[k];
+  return j;
+}
+
+function 장부쓰기(bakeDir, 계정목록, 덧 = {}) {
   for (const a of 계정목록) fs.mkdirSync(path.join(bakeDir, a.이름), { recursive: true });
-  fs.writeFileSync(path.join(bakeDir, '계정.json'), JSON.stringify({ 계정: 계정목록 }, null, 2));
+  fs.writeFileSync(path.join(bakeDir, '계정.json'), JSON.stringify(장부객체(계정목록, 덧), null, 2));
 }
 
 function 워커실행(env, args, input = '백엔드 리팩터링해줘') {
@@ -167,11 +179,11 @@ function 워커실행(env, args, input = '백엔드 리팩터링해줘') {
   });
 }
 
-test('1) 인자 검사(40% 하한선 하드 강제 포함) 및 확장 블랙리스트 경로 규칙 단위 검증', () => {
+test('1) 인자 검사(--아스트라하한 제거 포함) 및 확장 블랙리스트 경로 규칙 단위 검증', () => {
   assert.throws(() => api.인자읽기(['--모델', 'astra']), /--사유/);
-  assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '0']), /40~100/);
-  assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '39']), /40~100/);
-  const okAst = api.인자읽기(['--모델', 'astra', '--사유', 'r3 구현 역량 부족 모듈', '--아스트라하한', '40']);
+  assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
+  const okAst = api.인자읽기(['--모델', 'astra', '--사유', 'r3 구현 역량 부족 모듈']);
+  assert.equal(Object.hasOwn(okAst, '아스트라하한'), false, '하한 옵션 칸이 남지 않는다');
   assert.equal(okAst.모델, 'gpt-6.2-astra');
   assert.equal(okAst.수준, 'xhigh');
   assert.throws(() => api.인자읽기(['--허용경로', '../etc']), /상위 경로/);
@@ -209,17 +221,19 @@ test('1) 인자 검사(40% 하한선 하드 강제 포함) 및 확장 블랙리�
   for (const p of 금지목록) assert.ok(api.금지경로사유(p), `${p}는 블랙리스트 차단 대상`);
 });
 
-test('2) 단독 백엔드 정상 실행: 격리 사본에서 실행 · 허용 변경 안전 반입 · API 키 제거 · 검수전용 성역(bake1) 회피', (t) => {
+test('2) 단독 백엔드 정상 실행: 격리 사본에서 실행 · 허용 변경 안전 반입 · API 키 제거 · 열린 Pro 계정 중 주간 잔여가 많은 bake2 선택', (t) => {
   const r = 임시저장소(t, { 'tools/svc.js': 'module.exports = 1;\n', 'public/index.html': '<h1>keep</h1>\n' });
   const fakeBin = 가짜codex만들기(r.뿌리);
   장부쓰기(r.bake, [
-    { 이름: 'bake1', 메일: 'pro1@example.com', 예비: true, 검수전용: true },
+    { 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true },
     { 이름: 'bake2', 메일: 'sub2@example.com' },
+    { 이름: 'bake3', 메일: 'yuh3@example.com', 요금제: 'plus', 굽기우선: true },
   ]);
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
     accounts: {
-      bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 5 },
-      bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 35 },
+      bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 81 },
+      bake2: { email: 'sub2@example.com', plan: 'prolite', weekly: 30 },
+      bake3: { email: 'yuh3@example.com', plan: 'plus', weekly: 0 },
     },
     actions: [
       { op: 'write', path: 'tools/svc.js', content: 'module.exports = require("./lib/helper.js");\n' },
@@ -389,74 +403,143 @@ test('6) 실행 중 한도 도달 시 재시도·자동 승격 없이 1회 종�
   assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '1\n', '비정상 종료 시 반쪽 수정은 본 폴더에 반입하지 않는다');
 });
 
-test('7) 성역 하드 격리: 동일 메일 별칭 · 5시간 손상창 · astra API 40% 하한 강제 · 미등록 폴백 금지 · 잔여 40% 경계', async (t) => {
+test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 많은 계정 우선 · 굽기우선 · Plus 제외 · prolite 허용 · 5시간 손상창 차단', async (t) => {
   const r = 임시저장소(t, { 'tools/svc.js': '1\n' });
   const fakeBin = 가짜codex만들기(r.뿌리);
+  const logFile = path.join(r.뿌리, 'fake-log.jsonl');
+  const 실행로그 = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []);
+  장부쓰기(r.bake, [
+    { 이름: 'bake3', 메일: 'yuh3@example.com', 요금제: 'plus', 굽기우선: true },
+    { 이름: 'bake2', 메일: 'sub2@example.com', 요금제: 'prolite' },
+    { 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true },
+  ]);
 
-  // 7a) 성역 미등록 상태에서 astra 요청 → ~/.codex 암묵 폴백 없이 종료 3
-  장부쓰기(r.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
+  // 7a) bake2 100%면 sol · astra 모두 bake1(주간 81%, 예전 40% 하한에 걸리던 잔여 19%)을 쓴다. bake3(굽기우선)는 열려 있어도 쓰지 않는다.
+  for (const [모델인자, 모델이름] of [[[], 'gpt-6.2-sol'], [['--모델', 'astra', '--사유', 'r3 진단'], 'gpt-6.2-astra']]) {
+    fs.rmSync(logFile, { force: true });
+    fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
+      accounts: {
+        bake3: { email: 'yuh3@example.com', plan: 'plus', weekly: 0 },
+        bake2: { email: 'sub2@example.com', plan: 'prolite', weekly: 100 },
+        bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 81 },
+      },
+      actions: [],
+    }));
+    const res = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, ...모델인자]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(실행로그().map((x) => [x.acct, x.model]), [['bake1', 모델이름]]);
+  }
+
+  // 7b) bake2 100%, bake1 99%(잔여 1%)여도 astra가 bake1을 쓴다
+  fs.rmSync(logFile, { force: true });
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
-    accounts: { bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 10 } },
+    accounts: {
+      bake3: { email: 'yuh3@example.com', plan: 'plus', weekly: 0 },
+      bake2: { email: 'sub2@example.com', plan: 'prolite', weekly: 100 },
+      bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 99 },
+    },
+    actions: [{ op: 'write', path: 'tools/svc.js', content: '2\n' }],
+  }));
+  const ok99 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'astra', '--사유', 'r3 진단']);
+  assert.equal(ok99.status, 0, ok99.stderr);
+  assert.deepEqual(실행로그().map((x) => x.acct), ['bake1']);
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '2\n');
+
+  // 7c) 둘 다 100%면 종료 3 — 굽기우선 bake3로도, 본 계정으로도 넘어가지 않고 오푸스 워커 안내
+  fs.rmSync(logFile, { force: true });
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
+    accounts: {
+      bake3: { email: 'yuh3@example.com', plan: 'plus', weekly: 0 },
+      bake2: { email: 'sub2@example.com', plan: 'prolite', weekly: 100 },
+      bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 100 },
+    },
     actions: [],
   }));
-  const noSanc = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'astra', '--사유', 'r3 진단']);
-  assert.equal(noSanc.status, 3, '검수전용 미등록 시 astra는 본 계정으로 폴백하지 않고 종료 3');
+  const 다씀 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'astra', '--사유', 'r3 진단']);
+  assert.equal(다씀.status, 3, 다씀.stderr);
+  assert.match(다씀.stderr, /쓸 수 있는 GPT 워커 Pro 계정\(q121235·lalamerrose\)이 없다 — 오푸스 워커\(node tools\/원격오푸스워커\.js --로컬대체\)로 이어 가고, 오푸스·GPT 모든 계정이 0% 소진일 때만 네온이 남은 작업을 이어 간다\./);
+  assert.doesNotMatch(다씀.stderr, /성역|검수전용|하한/);
+  assert.equal(실행로그().length, 0);
 
-  // 7b) sol 모드에서 bake1 동일 메일 별칭 + weeklyNull + sessionNull(5시간 창 손상) 모두 차단
+  // 7d) weeklyNull · sessionNull(5시간 창 손상) · 실시간 Plus · free 계정은 모두 차단되어 종료 3
   장부쓰기(r.bake, [
-    { 이름: 'bake1', 메일: 'pro1@example.com', 예비: true, 검수전용: true },
-    { 이름: 'alias1', 메일: 'other@example.com' },
     { 이름: 'nullacct', 메일: 'null@example.com' },
     { 이름: 'sessnull', 메일: 'snull@example.com' },
+    { 이름: 'liveplus', 메일: 'lplus@example.com' },
+    { 이름: 'freeacct', 메일: 'free@example.com' },
   ]);
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
     accounts: {
-      bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 10 },
-      alias1: { email: 'pro1@example.com', plan: 'pro', weekly: 10 },
       nullacct: { email: 'null@example.com', plan: 'pro', weeklyNull: true },
       sessnull: { email: 'snull@example.com', plan: 'pro', weekly: 10, sessionNull: true },
+      liveplus: { email: 'lplus@example.com', plan: 'plus', weekly: 10 },
+      freeacct: { email: 'free@example.com', plan: 'free', weekly: 10 },
     },
     actions: [],
   }));
   const blockedSol = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
-  assert.equal(blockedSol.status, 3, '성역 별칭 · weeklyNull · sessionNull 계정 모두 차단되어 종료 3');
+  assert.equal(blockedSol.status, 3, 'weeklyNull · sessionNull · Plus · free 계정 모두 차단되어 종료 3');
+  assert.match(blockedSol.stderr, /liveplus: Pro 계열 전용\(현재 plus\)/);
+  assert.match(blockedSol.stderr, /freeacct: Pro 계열 전용\(현재 free\)/);
 
-  // 7c) 계정고르기 프로그래밍 호출에서도 아스트라하한 0 우회 차단(내부 40% 하한 강제)
+  // 7e) --아스트라하한은 없앤 인자라 모르는 인자(종료 2)로 거절
+  const 옛하한 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'astra', '--사유', 'r3 진단', '--아스트라하한', '40']);
+  assert.equal(옛하한.status, 2);
+  assert.match(옛하한.stderr, /모르는 인자: --아스트라하한/);
+
+  // 7f) 계정고르기 직접 호출 — 굽기우선 · 장부 Plus 제외, prolite 허용, 잔여 많은 계정 우선, 같으면 5시간 사용이 적은 계정
   const prevBake = process.env.CODEX_BAKE_DIR;
   process.env.CODEX_BAKE_DIR = r.bake;
+  const 장부들 = 장부객체([
+    { 이름: 'bake3', 메일: 'yuh3@example.com', 굽기우선: true },
+    { 이름: 'plusled', 메일: 'pl@example.com', 요금제: 'Plus' },
+    { 이름: 'bake2', 메일: 'sub2@example.com', 요금제: 'prolite' },
+    { 이름: 'bake1', 메일: 'pro1@example.com' },
+  ]);
+  for (const a of 장부들.계정) fs.mkdirSync(path.join(r.bake, a.이름), { recursive: true });
+  const 실시간 = (표) => async (이름) => {
+    const x = 표[이름];
+    return [
+      { account: { email: x.email, planType: x.plan } },
+      { rateLimits: { primary: { usedPercent: x.session ?? 10, windowDurationMins: 300 }, secondary: { usedPercent: x.weekly, windowDurationMins: 10080 } } },
+    ];
+  };
   try {
-    const directRes = await api.계정고르기({
-      모델키: 'astra',
-      아스트라하한: 0,
-      장부: [{ 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true }],
-      묻기함수: async () => [
-        { account: { email: 'pro1@example.com', planType: 'pro' } },
-        { rateLimits: { primary: { usedPercent: 10, windowDurationMins: 300 }, secondary: { usedPercent: 61, windowDurationMins: 10080 } } },
-      ],
+    const 기본표 = {
+      bake3: { email: 'yuh3@example.com', plan: 'pro', weekly: 0 },
+      plusled: { email: 'pl@example.com', plan: 'pro', weekly: 0 },
+      bake2: { email: 'sub2@example.com', plan: 'prolite', weekly: 30 },
+      bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 81 },
+    };
+    const 둘다 = await api.계정고르기({ 모델키: 'sol', 장부: 장부들, 묻기함수: 실시간(기본표) });
+    assert.equal(둘다.선택?.이름, 'bake2', 'bake1 81% · bake2 30%면 잔여가 많은 bake2(prolite)');
+    assert.match(둘다.점검목록.find((a) => a.이름 === 'bake3').까닭, /굽기우선/);
+    assert.equal(둘다.점검목록.find((a) => a.이름 === 'plusled').가능, false);
+
+    const 하나 = await api.계정고르기({ 모델키: 'astra', 장부: 장부들, 묻기함수: 실시간({ ...기본표, bake2: { ...기본표.bake2, weekly: 100 } }) });
+    assert.equal(하나.선택?.이름, 'bake1', 'bake2 100%면 bake1(81%)');
+
+    const 같음 = await api.계정고르기({
+      장부: 장부들,
+      묻기함수: 실시간({ ...기본표, bake2: { ...기본표.bake2, weekly: 50, session: 70 }, bake1: { ...기본표.bake1, weekly: 50, session: 20 } }),
     });
-    assert.equal(directRes.선택, null, '프로그래밍 API로 아스트라하한: 0을 넘겨도 내부 40% 하한선 강제');
+    assert.equal(같음.선택?.이름, 'bake1', '주간 잔여가 같으면 5시간 사용이 적은 계정');
+
+    // 7g) 준비 중 선택 계정이 굽기우선으로 바뀌면 실행 직전 재확인에서 차단
+    const 바뀜 = await api.계정실행직전확인({
+      선택: { 이름: 'bake1', 메일: 'pro1@example.com', home: fs.realpathSync.native(path.join(r.bake, 'bake1')) },
+      장부: 장부객체([{ 이름: 'bake1', 메일: 'pro1@example.com', 굽기우선: true }]),
+      묻기함수: async () => [{ account: { email: 'pro1@example.com', planType: 'pro' } }],
+    });
+    assert.equal(바뀜.통과, false);
+    assert.match(바뀜.까닭, /굽기우선/);
   } finally {
     if (prevBake === undefined) delete process.env.CODEX_BAKE_DIR;
     else process.env.CODEX_BAKE_DIR = prevBake;
   }
 
-  // 7d) astra 잔여 경계: 사용 61%(잔여 39%) 거절, 사용 60%(잔여 정확히 40%) 허용
-  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
-    accounts: { bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 61 } },
-    actions: [],
-  }));
-  assert.equal(워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'astra', '--사유', 'r3 진단']).status, 3);
 
-  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
-    accounts: { bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 60 } },
-    actions: [{ op: 'write', path: 'tools/svc.js', content: '2\n' }],
-  }));
-  const ok40 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'astra', '--사유', 'r3 진단']);
-  assert.equal(ok40.status, 0, ok40.stderr);
-  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '2\n');
-
-  // 7e) 준비 중 선택 계정(bake2)이 장부에서 로그인필요:true로 제외되면 exec 호출 0회로 종료 3
-  const logFile = path.join(r.뿌리, 'fake-log.jsonl');
+  // 7h) 준비 중 선택 계정(bake2)이 장부에서 로그인필요:true로 제외되면 exec 호출 0회로 종료 3
   fs.rmSync(logFile, { force: true });
   장부쓰기(r.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
@@ -469,9 +552,10 @@ test('7) 성역 하드 격리: 동일 메일 별칭 · 5시간 손상창 · astr
   assert.match(midRevoked.stderr, /실행 직전 재확인/);
   assert.equal(fs.existsSync(logFile), false, 'exec 직전 제외된 계정으로는 codex exec 호출 0회');
 
-  // 7f) 준비 중 같은 폴더가 다른 메일(B)로 재등록 완료(장부·실시간 모두 B)되어도 최초 메일(A) 불일치로 종료 3 + exec 0회
+  // 7i) 준비 중 같은 폴더가 다른 메일(B)로 재등록 완료(장부·실시간 모두 B)되어도 최초 메일(A) 불일치로 종료 3 + exec 0회
   fs.rmSync(path.join(r.bake, '.marked-once'), { force: true });
-  장부쓰기(r.bake, [{ 이름: 'bake1', 메일: 'pro-a@example.com', 검수전용: true }]);
+  // B도 허용 메일 안에 두어 허용 목록 검사가 아니라 최초 메일 불일치로 막히는지 본다
+  장부쓰기(r.bake, [{ 이름: 'bake1', 메일: 'pro-a@example.com' }], { 워커허용메일: ['pro-a@example.com', 'pro-b@example.com'] });
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
     bakeDir: r.bake,
     accounts: { bake1: { email: 'pro-a@example.com', plan: 'pro', weekly: 50, swapToEmailAfterFirstRead: 'pro-b@example.com' } },
@@ -482,7 +566,7 @@ test('7) 성역 하드 격리: 동일 메일 별칭 · 5시간 손상창 · astr
   assert.match(midSwapped.stderr, /최초·장부·실시간 로그인 메일 불일치/);
   assert.equal(fs.existsSync(logFile), false, '다른 메일 재등록 시 codex exec 호출 0회');
 
-  // 7g) 준비 중 장부에서 메일 칸이 사라져도 차단 종료 3 + exec 0회
+  // 7j) 준비 중 장부에서 메일 칸이 사라져도 차단 종료 3 + exec 0회
   fs.rmSync(path.join(r.bake, '.marked-once'), { force: true });
   장부쓰기(r.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
@@ -494,4 +578,233 @@ test('7) 성역 하드 격리: 동일 메일 별칭 · 5시간 손상창 · astr
   assert.equal(midNoEmail.status, 3, `장부 메일 누락 차단 종료 3: ${midNoEmail.stderr}`);
   assert.match(midNoEmail.stderr, /장부 메일 누락/);
   assert.equal(fs.existsSync(logFile), false, '장부 메일 누락 시 codex exec 호출 0회');
+});
+
+test('8) r2 계정 선별: 예비 · 워커허용계정 밖 제3 Pro 계정 · unknown 요금제 · 장부 메일 누락은 선택과 실행 직전 확인 모두에서 제외(GA1 · GA2 · GA8)', async (t) => {
+  const r = 임시저장소(t, { 'tools/svc.js': '1\n' });
+  const prevBake = process.env.CODEX_BAKE_DIR;
+  process.env.CODEX_BAKE_DIR = r.bake;
+  t.after(() => {
+    if (prevBake === undefined) delete process.env.CODEX_BAKE_DIR;
+    else process.env.CODEX_BAKE_DIR = prevBake;
+  });
+  for (const 이름 of ['bake1', 'bake2', 'spare3', 'bake4', 'odd5']) fs.mkdirSync(path.join(r.bake, 이름), { recursive: true });
+  const 집 = (이름) => fs.realpathSync.native(path.join(r.bake, 이름));
+  const 메일 = (이름) => `${이름}@example.com`;
+  const 실시간 = (표) => async (이름, 단계) => {
+    const x = 표[이름];
+    const 계정 = { account: { email: 메일(이름), planType: x.plan ?? 'pro' } };
+    return 단계.length === 1 ? [계정] : [계정, { rateLimits: { primary: { usedPercent: 10, windowDurationMins: 300 }, secondary: { usedPercent: x.weekly, windowDurationMins: 10080 } } }];
+  };
+  const 직전 = (이름, 장부, 표) => api.계정실행직전확인({ 선택: { 이름, 메일: 메일(이름), home: 집(이름) }, 장부, 묻기함수: 실시간(표) });
+
+  // 8a) GA1 — 예비: true인 제3의 Pro 계정은 잔여 90%여도 쓰지 않고 일반 Pro(잔여 30% · 20%) 중 많은 쪽
+  const 예비장부 = 장부객체([{ 이름: 'bake1', 메일: 메일('bake1') }, { 이름: 'bake2', 메일: 메일('bake2') }, { 이름: 'spare3', 메일: 메일('spare3'), 예비: true }]);
+  const 예비표 = { bake1: { weekly: 70 }, bake2: { weekly: 80 }, spare3: { weekly: 10 } };
+  const 예비결과 = await api.계정고르기({ 장부: 예비장부, 묻기함수: 실시간(예비표) });
+  assert.equal(예비결과.선택?.이름, 'bake1');
+  assert.equal(예비결과.점검목록.find((a) => a.이름 === 'spare3').가능, false);
+  assert.match(예비결과.점검목록.find((a) => a.이름 === 'spare3').까닭, /예비/);
+  assert.equal((await 직전('spare3', 예비장부, 예비표)).통과, false, '실행 직전 확인도 예비를 막는다');
+  assert.equal((await 직전('bake1', 예비장부, 예비표)).통과, true);
+  for (const 표시 of [{ 워커제외: true }, { 요금제: 'Plus' }]) {
+    const 장 = 장부객체([{ 이름: 'bake1', 메일: 메일('bake1'), ...표시 }]);
+    assert.equal((await api.계정고르기({ 장부: 장, 묻기함수: 실시간(예비표) })).선택, null, JSON.stringify(표시));
+    assert.equal((await 직전('bake1', 장, 예비표)).통과, false, JSON.stringify(표시));
+  }
+
+  // 8b) GA1 — 워커허용계정이 있으면 목록 밖 제3의 일반 Pro(bake4, 잔여 95%)는 선택 · 실행 직전 확인 모두에서 제외
+  const 허용장부 = { 계정: [{ 이름: 'bake1', 메일: 메일('bake1') }, { 이름: 'bake2', 메일: 메일('bake2') }, { 이름: 'bake4', 메일: 메일('bake4') }], 워커허용계정: ['bake1', 'bake2'], 워커허용메일: [메일('bake1'), 메일('bake2'), 메일('bake4')] };
+  const 허용표 = { bake1: { weekly: 70 }, bake2: { weekly: 80 }, bake4: { weekly: 5 } };
+  const 허용결과 = await api.계정고르기({ 장부: 허용장부, 묻기함수: 실시간(허용표) });
+  assert.equal(허용결과.선택?.이름, 'bake1');
+  assert.match(허용결과.점검목록.find((a) => a.이름 === 'bake4').까닭, /워커허용계정 목록 밖/);
+  assert.equal((await 직전('bake4', 허용장부, 허용표)).통과, false);
+  assert.match((await 직전('bake4', 허용장부, 허용표)).까닭, /워커허용계정 목록 밖/);
+  assert.equal((await 직전('bake1', 허용장부, 허용표)).통과, true);
+
+  // 8c) GA1 — 워커허용계정 형식이 깨지면 장부 손상(fail-closed): API · CLI(--점검 · 실행) 모두 종료 3, exec 0회
+  for (const [칸, 깨진] of [
+    ['워커허용계정', 'bake1'], ['워커허용계정', ['bake1', 7]], ['워커허용계정', ['Bake 1']], ['워커허용계정', {}], ['워커허용계정', []],
+    ['워커허용메일', 'bake1@example.com'], ['워커허용메일', ['nomail']], ['워커허용메일', ['a b@example.com']], ['워커허용메일', [7]], ['워커허용메일', []],
+  ]) {
+    const 장 = { ...허용장부, [칸]: 깨진 };
+    const 결과 = await api.계정고르기({ 장부: 장, 묻기함수: 실시간(허용표) });
+    assert.equal(결과.선택, null, JSON.stringify(깨진));
+    assert.match(결과.점검목록[0].까닭, /손상/);
+    assert.equal((await 직전('bake1', 장, 허용표)).통과, false);
+  }
+  const fakeBin = 가짜codex만들기(r.뿌리);
+  const logFile = path.join(r.뿌리, 'fake-log.jsonl');
+  const 실행로그 = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse).filter((x) => x.mode === 'exec') : []);
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
+    accounts: { bake1: { email: 메일('bake1'), plan: 'pro', weekly: 30 }, bake2: { email: 메일('bake2'), plan: 'pro', weekly: 30 }, odd5: { email: 메일('odd5'), plan: 'pro', weekly: 10 } },
+    actions: [{ op: 'write', path: 'tools/svc.js', content: 'should-never-run\n' }],
+  }));
+  fs.writeFileSync(path.join(r.bake, '계정.json'), JSON.stringify({ 계정: [{ 이름: 'bake1', 메일: 메일('bake1') }], 워커허용계정: 'bake1' }));
+  const 깨진점검 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--점검']);
+  assert.equal(깨진점검.status, 3, 깨진점검.stderr);
+  assert.match(깨진점검.stdout, /손상/);
+  const 깨진실행 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
+  assert.equal(깨진실행.status, 3, 깨진실행.stderr);
+  assert.equal(실행로그().length, 0, '깨진 워커허용계정이면 exec 0회');
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '1\n');
+
+  // 8d) GA2 — 실시간 planType 'unknown'(그리고 빈 값)은 Pro 계열이 아니다: 선택 · 실행 직전 확인 모두 거부
+  const 하나 = 장부객체([{ 이름: 'bake1', 메일: 메일('bake1') }]);
+  for (const plan of ['unknown', '']) {
+    const 표 = { bake1: { weekly: 10, plan } };
+    const 결과 = await api.계정고르기({ 장부: 하나, 묻기함수: 실시간(표) });
+    assert.equal(결과.선택, null, plan);
+    assert.match(결과.점검목록[0].까닭, /Pro 계열 전용/);
+    const 확인 = await 직전('bake1', 하나, 표);
+    assert.equal(확인.통과, false, plan);
+    assert.match(확인.까닭, /Pro 계열이 아님/);
+  }
+
+  // 8e) GA8 — 장부 메일이 없는 계정(odd5, 잔여 90%)은 정렬 전에 빼고, --점검과 실제 실행이 모두 정상 계정(bake2, 잔여 50%)을 고른다
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
+    accounts: { odd5: { email: 메일('odd5'), plan: 'pro', weekly: 10 }, bake2: { email: 메일('bake2'), plan: 'pro', weekly: 50 } },
+    actions: [{ op: 'write', path: 'tools/svc.js', content: '8e\n' }],
+  }));
+  fs.writeFileSync(path.join(r.bake, '계정.json'), JSON.stringify(장부객체([{ 이름: 'odd5' }, { 이름: 'bake2', 메일: 메일('bake2') }])));
+  const 점검 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--점검']);
+  assert.equal(점검.status, 0, 점검.stderr);
+  assert.match(점검.stdout, /선택=bake2/);
+  assert.match(점검.stdout, /odd5 .*장부 메일 누락\(오배정 차단\)/);
+  const 실행 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
+  assert.equal(실행.status, 0, 실행.stderr);
+  assert.deepEqual(실행로그().map((x) => x.acct), ['bake2']);
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '8e\n');
+});
+
+test('9) r3 GA6 신원 강제: 워커허용계정·워커허용메일 미설정 장부는 아무 계정도 고르지 않고, 허용 폴더에 제3자 메일로 로그인돼 장부 메일까지 같아도 고르기 · 실행 직전 확인 · CLI 모두 차단', async (t) => {
+  const r = 임시저장소(t, { 'tools/svc.js': '1\n' });
+  const prevBake = process.env.CODEX_BAKE_DIR;
+  process.env.CODEX_BAKE_DIR = r.bake;
+  t.after(() => {
+    if (prevBake === undefined) delete process.env.CODEX_BAKE_DIR;
+    else process.env.CODEX_BAKE_DIR = prevBake;
+  });
+  for (const 이름 of ['bake1', 'bake2']) fs.mkdirSync(path.join(r.bake, 이름), { recursive: true });
+  const 집 = (이름) => fs.realpathSync.native(path.join(r.bake, 이름));
+  /* 실시간 답: 표[이름]의 메일, 요금제는 pro */
+  const 실시간 = (표) => async (이름, 단계) => {
+    const 계정 = { account: { email: 표[이름], planType: 'pro' } };
+    return 단계.length === 1 ? [계정] : [계정, { rateLimits: { primary: { usedPercent: 10, windowDurationMins: 300 }, secondary: { usedPercent: 20, windowDurationMins: 10080 } } }];
+  };
+  const 정상표 = { bake1: 'bake1@example.com', bake2: 'bake2@example.com' };
+  const 계정들 = [{ 이름: 'bake1', 메일: 'bake1@example.com' }, { 이름: 'bake2', 메일: 'bake2@example.com' }];
+  const 미설정사유 = '워커허용계정·워커허용메일 미설정 — 계정.json에 허용 워커 계정과 메일을 등록한다';
+
+  // 9a) 미설정 — 워커허용계정 · 워커허용메일 중 하나라도(또는 둘 다) 없으면 선택 null, 실행 직전 확인도 거부
+  for (const 덧 of [{ 워커허용메일: undefined }, { 워커허용계정: undefined }, { 워커허용계정: undefined, 워커허용메일: undefined }]) {
+    const 장 = 장부객체(계정들, 덧);
+    const 결과 = await api.계정고르기({ 장부: 장, 묻기함수: 실시간(정상표) });
+    assert.equal(결과.선택, null, JSON.stringify(Object.keys(장)));
+    assert.equal(결과.점검목록.length, 1);
+    assert.equal(결과.점검목록[0].까닭, 미설정사유);
+    const 직전 = await api.계정실행직전확인({ 선택: { 이름: 'bake1', 메일: 'bake1@example.com', home: 집('bake1') }, 장부: 장, 묻기함수: 실시간(정상표) });
+    assert.equal(직전.통과, false);
+    assert.equal(직전.까닭, `실행 직전 재확인: ${미설정사유}`);
+  }
+  // 옛 배열 꼴 장부도 허용 신원이 없으므로 미설정으로 거부된다
+  assert.equal((await api.계정고르기({ 장부: 계정들, 묻기함수: 실시간(정상표) })).점검목록[0].까닭, 미설정사유);
+  // 계정이 하나도 없으면 미설정 사유 대신 빈 점검 목록
+  assert.deepEqual(await api.계정고르기({ 장부: { 계정: [] }, 묻기함수: 실시간(정상표) }), { 선택: null, 점검목록: [] });
+
+  // 9b) 제3자 메일 — 허용 폴더 bake1에 제3자(other)로 로그인돼 장부 메일 · 실시간 메일이 모두 other여도 워커허용메일 밖이면 차단
+  const 제3자 = 'other@example.com';
+  const 제3자장부 = { 계정: [{ 이름: 'bake1', 메일: 제3자 }], 워커허용계정: ['bake1'], 워커허용메일: ['bake1@example.com'] };
+  const 제3자표 = { bake1: 제3자 };
+  const 고름 = await api.계정고르기({ 장부: 제3자장부, 묻기함수: 실시간(제3자표) });
+  assert.equal(고름.선택, null);
+  assert.equal(고름.점검목록[0].까닭, '워커허용메일 목록 밖 계정이라 GPT 워커에서 제외');
+  const 직전제3자 = await api.계정실행직전확인({ 선택: { 이름: 'bake1', 메일: 제3자, home: 집('bake1') }, 장부: 제3자장부, 묻기함수: 실시간(제3자표) });
+  assert.equal(직전제3자.통과, false);
+  assert.equal(직전제3자.까닭, '실행 직전 재확인: bake1 워커허용메일 목록 밖 계정이라 GPT 워커에서 제외');
+
+  // 9c) 장부 메일은 허용 안이지만 실시간 로그인이 제3자면 — 선택 · 실행 직전 확인 모두 차단
+  const 허용장부 = 장부객체([{ 이름: 'bake1', 메일: 'bake1@example.com' }]);
+  const 바뀐로그인 = await api.계정고르기({ 장부: 허용장부, 묻기함수: 실시간(제3자표) });
+  assert.equal(바뀐로그인.선택, null);
+  assert.match(바뀐로그인.점검목록[0].까닭, /오배정 차단/);
+  const 직전바뀐 = await api.계정실행직전확인({ 선택: { 이름: 'bake1', 메일: 'bake1@example.com', home: 집('bake1') }, 장부: 허용장부, 묻기함수: 실시간(제3자표) });
+  assert.equal(직전바뀐.통과, false);
+
+  // 9d) 허용 계정 · 허용 메일 안이면 통과(대조군)
+  assert.equal((await api.계정실행직전확인({ 선택: { 이름: 'bake1', 메일: 'bake1@example.com', home: 집('bake1') }, 장부: 허용장부, 묻기함수: 실시간(정상표) })).통과, true);
+
+  // 9e) CLI — 미설정 장부 · 제3자 메일 장부 모두 --점검 종료 3, 실행 종료 3 · exec 0회 · 본 폴더 무변경
+  const fakeBin = 가짜codex만들기(r.뿌리);
+  const logFile = path.join(r.뿌리, 'fake-log.jsonl');
+  const 실행로그 = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse).filter((x) => x.mode === 'exec') : []);
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
+    accounts: { bake1: { email: 제3자, plan: 'pro', weekly: 10 }, bake2: { email: 'bake2@example.com', plan: 'pro', weekly: 10 } },
+    actions: [{ op: 'write', path: 'tools/svc.js', content: 'should-never-run\n' }],
+  }));
+  const 경우들 = {
+    미설정: [계정들, { 워커허용메일: undefined }, new RegExp(미설정사유)],
+    제3자: [[{ 이름: 'bake1', 메일: 제3자 }], { 워커허용계정: ['bake1'], 워커허용메일: ['bake1@example.com'] }, /워커허용메일 목록 밖/],
+  };
+  for (const [경우, [목록, 덧, 사유]] of Object.entries(경우들)) {
+    장부쓰기(r.bake, 목록, 덧);
+    const 점검 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--점검']);
+    assert.equal(점검.status, 3, `${경우}: ${점검.stderr}`);
+    assert.match(점검.stdout, /선택=없음/, 경우);
+    assert.match(점검.stdout, 사유, 경우);
+    const 실행 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
+    assert.equal(실행.status, 3, `${경우}: ${실행.stderr}`);
+    assert.equal(실행로그().length, 0, `${경우}: exec 0회`);
+    assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '1\n', 경우);
+  }
+});
+
+test('10) r3 GA5 장부 제외 사유 세분화: 각 분기는 정확히 그 사유 하나만 돌려주고 다른 분기 문구가 섞이지 않는다(고르기 · 실행 직전 확인 모두)', async (t) => {
+  const r = 임시저장소(t, { 'tools/svc.js': '1\n' });
+  const prevBake = process.env.CODEX_BAKE_DIR;
+  process.env.CODEX_BAKE_DIR = r.bake;
+  t.after(() => {
+    if (prevBake === undefined) delete process.env.CODEX_BAKE_DIR;
+    else process.env.CODEX_BAKE_DIR = prevBake;
+  });
+  fs.mkdirSync(path.join(r.bake, 'bake1'), { recursive: true });
+  const 집 = fs.realpathSync.native(path.join(r.bake, 'bake1'));
+  const 사유표 = {
+    굽기우선: [{ 굽기우선: true }, '이미지 굽기 고정(굽기우선) 계정이라 GPT 워커에서 제외'],
+    예비: [{ 예비: true }, '예비 계정이라 GPT 워커에서 제외'],
+    워커제외: [{ 워커제외: true }, '워커제외 표시 계정이라 GPT 워커에서 제외'],
+    Plus: [{ 요금제: 'PLUS' }, 'Plus 요금제 계정이라 GPT 워커에서 제외'],
+    허용계정밖: [{ 허용계정: ['bake9'] }, '워커허용계정 목록 밖 계정이라 GPT 워커에서 제외'],
+    메일누락: [{ 메일: '  ' }, '장부 메일 누락(오배정 차단)'],
+    허용메일밖: [{ 허용메일: ['bake9@example.com'] }, '워커허용메일 목록 밖 계정이라 GPT 워커에서 제외'],
+  };
+  const 모든사유 = Object.values(사유표).map(([, 사유]) => 사유);
+  const 실시간 = async (_이름, 단계) => {
+    const 계정 = { account: { email: 'bake1@example.com', planType: 'pro' } };
+    return 단계.length === 1 ? [계정] : [계정, { rateLimits: { primary: { usedPercent: 10, windowDurationMins: 300 }, secondary: { usedPercent: 20, windowDurationMins: 10080 } } }];
+  };
+  for (const [경우, [표시, 사유]] of Object.entries(사유표)) {
+    const { 허용계정 = ['bake1'], 허용메일 = ['bake1@example.com'], ...칸 } = 표시;
+    const a = { 이름: 'bake1', 메일: 'bake1@example.com', ...칸 };
+    // 함수 직접
+    assert.equal(api.장부워커제외사유(a, new Set(허용계정), new Set(허용메일)), 사유, 경우);
+    // 고르기
+    const 장 = { 계정: [a], 워커허용계정: 허용계정, 워커허용메일: 허용메일 };
+    const 고름 = await api.계정고르기({ 장부: 장, 묻기함수: 실시간 });
+    assert.equal(고름.선택, null, 경우);
+    assert.equal(고름.점검목록[0].까닭, 사유, 경우);
+    // 실행 직전 확인
+    const 직전 = await api.계정실행직전확인({ 선택: { 이름: 'bake1', 메일: 'bake1@example.com', home: 집 }, 장부: 장, 묻기함수: 실시간 });
+    assert.equal(직전.통과, false, 경우);
+    assert.equal(직전.까닭, `실행 직전 재확인: bake1 ${사유}`, 경우);
+    for (const 다른 of 모든사유.filter((x) => x !== 사유)) {
+      assert.ok(!고름.점검목록[0].까닭.includes(다른), `${경우}: 고르기 사유에 「${다른}」가 섞임`);
+      assert.ok(!직전.까닭.includes(다른), `${경우}: 직전 사유에 「${다른}」가 섞임`);
+    }
+  }
+  // 아무 분기에도 걸리지 않으면 null이고 고르기가 그 계정을 고른다(대조군)
+  assert.equal(api.장부워커제외사유({ 이름: 'bake1', 메일: 'bake1@example.com', 요금제: 'pro' }, new Set(['bake1']), new Set(['bake1@example.com'])), null);
+  const 정상 = await api.계정고르기({ 장부: { 계정: [{ 이름: 'bake1', 메일: 'bake1@example.com' }], 워커허용계정: ['bake1'], 워커허용메일: ['bake1@example.com'] }, 묻기함수: 실시간 });
+  assert.equal(정상.선택?.이름, 'bake1');
 });

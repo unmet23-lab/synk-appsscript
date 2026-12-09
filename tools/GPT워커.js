@@ -12,22 +12,25 @@
  *   따라서 같은 시각에 오푸스(화면)·네온·사용자가 본 작업 폴더에서 편집·생성한 파일, 기존 staged/untracked/대용량 파일,
  *   본 작업 폴더의 HEAD와 Git Index는 물리적으로 단 1바이트도 손상되지 않는다.
  * - 기본(단독 백엔드): 저장소 전체 읽기 자유 + 백엔드·도구·테스트 자유 수정·리팩터링.
- *   프론트엔드·UI·디자인 파일과 핵심 운영·관문·성역 파일은 블랙리스트로 반입을 차단한다.
+ *   프론트엔드·UI·디자인 파일과 핵심 운영·관문 파일은 블랙리스트로 반입을 차단한다.
  * - 선택(--허용경로 <접두어,…>): 중대형 혼합 기능에서 오푸스(화면)와 병렬 실행할 때 폴더 단위 허용 목록을 추가로 건다.
  * - 반입 검증: 격리 사본에서 바뀐 허용 파일만 본 작업 폴더로 가져오되, 루트부터 전 상위 경로 심볼릭/정션 검증과
  *   실행 중 동시 수정 충돌 검사를 거친다. 금지 경로 변경·무단 커밋 시 본 폴더에 반입하지 않고 사본을 폐기한다(종료 4).
  *
- * Pro 1번 성역 보호:
- * - --모델 sol(기본): ~/.codex-bake/계정.json의 검수전용 아닌 계정(bake2 → bake3)만 쓴다.
- *   검수전용(bake1)의 폴더·메일이나 본 계정(~/.codex)으로 절대 넘어가지 않는다. 모두 막히면 종료 3.
- *   종료 3이면 오푸스 워커(node tools/원격오푸스워커.js --로컬대체)로 이어 가고, 오푸스 워커도 막히면 유호님께 보고한다
- *   (2026-12-09부터 네온은 코드를 직접 고치지 않는다).
- * - --모델 astra: --사유 필수(r3 구현 역량 부족 판정). 등록된 검수전용 Pro 계정의 주간 잔여 한도가
- *   --아스트라하한(최소 40% 강제) 이상일 때만 실행한다(미등록 시 본 계정 암묵 폴백 금지 · 종료 3).
+ * 워커 계정(2026-12-09 유호님 확정):
+ * - --모델 sol(기본)과 --모델 astra는 같은 Pro 워커 계정 풀(q121235 · lalamerrose)을 쓴다.
+ *   ~/.codex-bake/계정.json에서 이미지 굽기 고정 계정(굽기우선: true, synk.yuh)과 Plus 요금제 계정은 빼고,
+ *   실시간 planType이 Plus·free·미확인이 아닌 Pro 계열(pro · prolite 등) 계정만 후보로 본다.
+ * - 신원 강제(r3 GA6): 계정.json 최상위 워커허용계정(이름) · 워커허용메일(메일)이 모두 있어야 한다. 이름이 워커허용계정 안이고,
+ *   장부 메일과 실시간 account/read 메일이 둘 다 워커허용메일 안일 때만 쓴다(고르기 · 실행 직전 확인 모두). 칸이 빠지면 아무 계정도 쓰지 않는다.
+ * - 한도가 남아 있으면 주간 잔여가 1%라도 쓴다. 여럿이 열려 있으면 주간 잔여가 가장 많은 계정(같으면 5시간 사용이 적은 계정)을 고른다.
+ * - 본 계정(~/.codex)으로는 넘어가지 않는다. 쓸 계정이 없으면 종료 3 — 오푸스 워커(node tools/원격오푸스워커.js --로컬대체)로 이어 가고,
+ *   오푸스·GPT 모든 계정이 0% 소진일 때만 네온이 남은 작업을 이어 간다.
+ * - --모델 astra는 --사유 필수(r3 구현 역량 부족 판정).
  *
  * 사용법:
  *   node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 sol|astra] [--수준 <low|medium|high|xhigh|max>]
- *                         [--허용경로 <접두어1,접두어2>] [--사유 "<r3 진단 사유>"] [--아스트라하한 <40~100>] [--점검]
+ *                         [--허용경로 <접두어1,접두어2>] [--사유 "<r3 진단 사유>"] [--점검]
  *
  * 종료 코드:
  *   0 성공 · 1 실행/환경 오류 · 2 인자 오류 · 3 계정/한도 불가 · 4 스마트 가드/무단 커밋 차단(본 폴더 금지 변경 0건) · 5 동시 수정 충돌
@@ -46,7 +49,6 @@ const 모델표 = Object.freeze({
   astra: { 모델: 'gpt-6.2-astra', 기본수준: 'xhigh', 기본제한분: 40 },
 });
 const 허용수준들 = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
-const 아스트라최소하한 = 40;
 const 이름꼴 = /^[a-z0-9-]{1,24}$/;
 
 const 프론트금지규칙 = [
@@ -64,9 +66,9 @@ const 보호금지규칙 = [
   { 이름: 'MCP·Git 설정(.mcp.json · .gitignore · .gitattributes)', 식: /^(?:\.mcp\.json|\.git(?:ignore|attributes))$/i },
   { 이름: '저장소 규칙 문서(AGENTS/CLAUDE/GEMINI/DESIGN.md)', 식: /^(?:.+\/)?(?:AGENTS|CLAUDE|GEMINI)\.md$|^DESIGN\.md$/i },
   { 이름: '운영·계정·관문·결정 정본 문서', 식: /^docs\/(?:AI_운영원칙\.md|AI_계정과_크레딧\.md|_ops\/(?:관문_자동화\.md|결정\.md|돈장부\.json))$/i },
-  { 이름: '검수·공개·올리기·성역·워커 핵심 도구', 식: /^tools\/(?:공개\.js|검수묶음\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i },
+  { 이름: '검수·공개·올리기·워커 핵심 도구', 식: /^tools\/(?:공개\.js|검수묶음\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i },
   { 이름: '검수·올리기·인증·키 핵심 라이브러리', 식: /^tools\/lib\/(?:검수증명\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i },
-  { 이름: '수집 서버 성역·설치 핵심', 식: /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/i },
+  { 이름: '수집 서버 보호·설치 핵심', 식: /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/i },
   { 이름: '공용 구독 조회 모듈(desktop/src/ai-subscriptions.cjs)', 식: /^desktop\/src\/ai-subscriptions\.cjs$/i },
   { 이름: '워커·정책 관문 시험', 식: /^tests\/(?:GPT워커\.test\.js|검수판11_이원화\.test\.mjs)$/i },
   { 이름: '회사 배포 임시 스크립트(.tmp/company-release-light/)', 식: /^\.tmp\/company-release-light\//i },
@@ -98,24 +100,58 @@ function 본계정자리() {
   try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
 }
 
+/**
+ * 장부(계정.json)를 읽는다. 최상위 칸 `워커허용계정`(이름 배열)과 `워커허용메일`(메일 배열)이 GPT 워커로 쓸 신원을 정한다(r2 GA1 · r3 GA6).
+ * 둘 다 비어 있지 않은 배열이어야 한다 — 이름꼴이 아닌 이름, `@`가 없거나 공백이 섞인 메일, 빈 배열 · 배열 아닌 값이면 장부 손상으로 보고 실행하지 않는다(fail-closed).
+ * 칸이 아예 없으면(undefined · null) 미설정(null)이다 — 계정이 하나라도 있는 장부에서 미설정이면 고르기와 실행 직전 확인이 모두 거부한다.
+ * 허용 메일은 코드에 적지 않는다(공개 저장소) — 저장소 밖 ~/.codex-bake/계정.json에만 둔다.
+ */
+const 메일꼴 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function 장부검사(j) {
+  const 손상 = { 계정: [], 워커허용계정: null, 워커허용메일: null, 손상: true };
+  if (!j || typeof j !== 'object' || !Array.isArray(j.계정)) return 손상;
+  const 본이름 = new Set();
+  for (const a of j.계정) {
+    if (!a || typeof a !== 'object' || typeof a.이름 !== 'string' || !이름꼴.test(a.이름)) return 손상;
+    const k = a.이름.toLowerCase();
+    if (본이름.has(k)) return 손상;
+    본이름.add(k);
+  }
+  let 워커허용계정 = null;
+  if (j.워커허용계정 !== undefined && j.워커허용계정 !== null) {
+    if (!Array.isArray(j.워커허용계정) || !j.워커허용계정.length || j.워커허용계정.some((x) => typeof x !== 'string' || !이름꼴.test(x))) return 손상;
+    워커허용계정 = j.워커허용계정;
+  }
+  let 워커허용메일 = null;
+  if (j.워커허용메일 !== undefined && j.워커허용메일 !== null) {
+    if (!Array.isArray(j.워커허용메일) || !j.워커허용메일.length || j.워커허용메일.some((x) => typeof x !== 'string' || !메일꼴.test(x.trim()))) return 손상;
+    워커허용메일 = j.워커허용메일.map((x) => x.trim().toLowerCase());
+  }
+  return { 계정: j.계정, 워커허용계정, 워커허용메일, 손상: false };
+}
+
 function 장부읽기() {
   const 경로 = path.join(굽기뿌리(), '계정.json');
-  if (!fs.existsSync(경로)) return { 계정: [], 손상: false };
+  if (!fs.existsSync(경로)) return { 계정: [], 워커허용계정: null, 워커허용메일: null, 손상: false };
   try {
-    const j = JSON.parse(fs.readFileSync(경로, 'utf8'));
-    if (!j || typeof j !== 'object' || !Array.isArray(j.계정)) return { 계정: [], 손상: true };
-    const 본이름 = new Set();
-    for (const a of j.계정) {
-      if (!a || typeof a !== 'object' || typeof a.이름 !== 'string' || !이름꼴.test(a.이름)) return { 계정: [], 손상: true };
-      const k = a.이름.toLowerCase();
-      if (본이름.has(k)) return { 계정: [], 손상: true };
-      본이름.add(k);
-    }
-    return { 계정: j.계정, 손상: false };
+    return 장부검사(JSON.parse(fs.readFileSync(경로, 'utf8')));
   } catch {
-    return { 계정: [], 손상: true };
+    return { 계정: [], 워커허용계정: null, 워커허용메일: null, 손상: true };
   }
 }
+
+/** 프로그래밍 API의 `장부` 인자 — `{ 계정, 워커허용계정, 워커허용메일 }` 객체를 받는다. 배열(옛 꼴)은 허용 신원이 없으므로 미설정으로 거부된다. 없으면 파일에서 읽는다. */
+function 장부풀기(장부) {
+  if (Array.isArray(장부)) return 장부검사({ 계정: 장부 });
+  if (장부 && typeof 장부 === 'object') return 장부검사(장부);
+  return 장부읽기();
+}
+
+/** 계정이 하나라도 있는데 허용 신원(워커허용계정 · 워커허용메일) 중 하나라도 빠졌는가 — 그러면 어떤 계정도 고르지 않는다(r3 GA6). */
+const 허용신원미설정 = (원장부) => 원장부.계정.length > 0 && (!원장부.워커허용계정 || !원장부.워커허용메일);
+const 허용신원미설정사유 = '워커허용계정·워커허용메일 미설정 — 계정.json에 허용 워커 계정과 메일을 등록한다';
+
+const 허용집합만들기 = (목록) => (Array.isArray(목록) ? new Set(목록.map((x) => String(x).trim().toLowerCase())) : null);
 
 /** 금지 경로인지 확인 → 위반 사유 문자열 또는 null. */
 function 금지경로사유(상대경로) {
@@ -153,7 +189,6 @@ function 인자읽기(argv) {
     작업폴더: process.cwd(),
     허용경로: null,
     사유: null,
-    아스트라하한: 아스트라최소하한,
     제한분: null,
     점검: false,
     도움: false,
@@ -175,13 +210,7 @@ function 인자읽기(argv) {
       }
       o.허용경로 = 목록;
     } else if (a === '--사유') o.사유 = 값().trim();
-    else if (a === '--아스트라하한') {
-      const n = Number(값());
-      if (!Number.isFinite(n) || n < 아스트라최소하한 || n > 100) {
-        throw new 인자오류(`--아스트라하한은 ${아스트라최소하한}~100 숫자만 허용한다(성역 40% 하한선 미만 불가)`);
-      }
-      o.아스트라하한 = n;
-    } else if (a === '--제한분') {
+    else if (a === '--제한분') {
       const n = Number(값());
       if (!Number.isFinite(n) || n < 1 || n > 180) throw new 인자오류('--제한분은 1~180 숫자다');
       o.제한분 = n;
@@ -610,7 +639,7 @@ function 기본금지안내(허용경로 = null) {
   const 줄 = [
     '[SYNK GPT 백엔드 워커 작업 범위 안내]',
     '- 저장소 전체 파일 읽기와 백엔드·도구·테스트 안에서의 자유로운 리팩터링·모듈 분리는 제한 없이 허용된다.',
-    '- 단, 프론트엔드·UI·디자인 파일(*.html, *.css, *.scss, *.svg, *.jsx, *.tsx, public/, site-src/, desktop/renderer/, docs/디자인/, experiences/)과 핵심 운영·검수·성역 관문 파일(AGENTS.md, GEMINI.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수묶음.mjs, tools/lib/검수증명.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
+    '- 단, 프론트엔드·UI·디자인 파일(*.html, *.css, *.scss, *.svg, *.jsx, *.tsx, public/, site-src/, desktop/renderer/, docs/디자인/, experiences/)과 핵심 운영·검수 관문 파일(AGENTS.md, GEMINI.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수묶음.mjs, tools/lib/검수증명.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
     '- 화면 수정이 함께 필요하면 직접 고치지 말고 응답 맨 끝에 `## UI 전달 메모` 절로 필요한 변경만 적는다(오푸스 워커가 맡는다).',
     '- 별도 지시가 없으면 `git commit`이나 `git push`를 하지 않는다.',
   ];
@@ -638,53 +667,64 @@ function 계정폴더실제자리(이름) {
   try { return fs.realpathSync.native(p); } catch { return null; }
 }
 
-/** 모델 키(sol|astra)에 맞는 구독 계정과 실시간 한도를 점검·선택한다. */
-async function 계정고르기({ 모델키, 아스트라하한 = 아스트라최소하한, 묻기함수 = codex계정.묻기, 장부 = null } = {}) {
-  const 적용아스트라하한 = Math.max(아스트라최소하한, Number.isFinite(Number(아스트라하한)) ? Number(아스트라하한) : 아스트라최소하한);
-  const 원장부 = Array.isArray(장부) ? { 계정: 장부, 손상: false } : 장부읽기();
+/**
+ * 장부 단계 워커 제외 사유 — 걸린 첫 사유 한 가지만 정확히 돌려주고, 쓸 수 있으면 null이다(r3 GA5).
+ * 이미지 굽기 고정 계정(굽기우선), 예비 · 워커제외 표시 계정, Plus 요금제 계정, `워커허용계정` 밖 계정, 장부 메일이 없는 계정,
+ * 장부 메일이 `워커허용메일` 밖인 계정(제3자 메일로 로그인된 허용 폴더 등)은 GPT 워커로 쓰지 않는다(r2 GA1 · r3 GA6).
+ */
+function 장부워커제외사유(a, 허용계정집합 = null, 허용메일집합 = null) {
+  if (a.굽기우선 === true) return '이미지 굽기 고정(굽기우선) 계정이라 GPT 워커에서 제외';
+  if (a.예비 === true) return '예비 계정이라 GPT 워커에서 제외';
+  if (a.워커제외 === true) return '워커제외 표시 계정이라 GPT 워커에서 제외';
+  if (String(a.요금제 || '').toLowerCase() === 'plus') return 'Plus 요금제 계정이라 GPT 워커에서 제외';
+  if (허용계정집합 && !허용계정집합.has(String(a.이름 || '').toLowerCase())) return '워커허용계정 목록 밖 계정이라 GPT 워커에서 제외';
+  if (!a.메일 || !String(a.메일).trim()) return '장부 메일 누락(오배정 차단)';
+  if (허용메일집합 && !허용메일집합.has(String(a.메일).trim().toLowerCase())) return '워커허용메일 목록 밖 계정이라 GPT 워커에서 제외';
+  return null;
+}
+const 실시간메일허용밖사유 = '실시간 로그인 메일이 워커허용메일 목록 밖(오배정 차단)';
+
+/** 실시간 planType이 Pro 계열인가 — 명시적 허용 목록만 참이다. plus · free · unknown · 빈 값은 거부한다(r2 GA2). */
+const 허용Pro요금제 = new Set(['pro', 'prolite', 'team', 'enterprise']);
+function Pro계열인가(요금제) {
+  return 허용Pro요금제.has(String(요금제 || '').toLowerCase());
+}
+
+/**
+ * 모델 키(sol|astra)에 맞는 GPT 워커 계정을 점검·선택한다. sol과 astra는 같은 Pro 워커 계정 풀을 쓴다.
+ * 열린 계정이 여럿이면 주간 잔여가 가장 많은 계정(같으면 5시간 사용이 적은 계정)을 고른다.
+ */
+async function 계정고르기({ 묻기함수 = codex계정.묻기, 장부 = null } = {}) {
+  const 원장부 = 장부풀기(장부);
   if (원장부.손상) {
     return { 선택: null, 점검목록: [{ 이름: '계정.json', 원래이름: null, home: null, 요금제: null, 주간사용: null, 잔여주간: null, 세션사용: null, 가능: false, 까닭: '계정 장부(계정.json) 손상 — 안전을 위해 실행하지 않음' }] };
   }
-  const 목록 = 원장부.계정;
-  const 본자리 = 본계정자리();
-  const 성역항목들 = 목록.filter((a) => a.검수전용);
-  const 성역자리집합 = new Set([본자리, ...성역항목들.map((a) => 계정폴더실제자리(a.이름)).filter(Boolean)].map(비교키));
-  const 성역메일집합 = new Set(성역항목들.filter((a) => a.메일).map((a) => String(a.메일).toLowerCase()));
-
-  // astra는 명시적으로 등록된 검수전용 성역 계정만 허용한다(미등록 시 ~/.codex 암묵 폴백 금지).
-  const 후보들 = 모델키 === 'astra'
-    ? 성역항목들.map((a) => ({ 이름: a.이름, 메일: a.메일, 성역: true, 로그인필요: !!a.로그인필요 }))
-    : [...목록]
-      .filter((a) => !a.검수전용)
-      .sort((x, y) => !!x.예비 - !!y.예비)
-      .map((a) => ({ 이름: a.이름, 메일: a.메일, 성역: false, 로그인필요: !!a.로그인필요 }));
-
+  /* 허용 신원(워커허용계정 · 워커허용메일)이 빠진 장부에서는 어떤 계정도 고르지 않는다(fail-closed, r3 GA6) */
+  if (허용신원미설정(원장부)) {
+    return { 선택: null, 점검목록: [{ 이름: '계정.json', 원래이름: null, home: null, 요금제: null, 주간사용: null, 잔여주간: null, 세션사용: null, 가능: false, 까닭: 허용신원미설정사유 }] };
+  }
+  const 허용계정집합 = 허용집합만들기(원장부.워커허용계정);
+  const 허용메일집합 = 허용집합만들기(원장부.워커허용메일);
+  const 본자리키 = 비교키(본계정자리());
   const 점검목록 = [];
-  let 선택 = null;
-  for (const 후보 of 후보들) {
+  const 빈칸 = { 요금제: null, 주간사용: null, 잔여주간: null, 세션사용: null, 가능: false };
+  for (const 후보 of 원장부.계정) {
     const home = 계정폴더실제자리(후보.이름);
     if (!후보.이름 || !이름꼴.test(후보.이름) || !home) {
-      점검목록.push({
-        이름: 후보.이름 || '(이름 없음)', 원래이름: 후보.이름, home: null,
-        요금제: null, 주간사용: null, 잔여주간: null, 세션사용: null,
-        가능: false, 까닭: '계정 폴더 없음·경로 확인 실패',
-      });
+      점검목록.push({ 이름: 후보.이름 || '(이름 없음)', 원래이름: 후보.이름, home: null, ...빈칸, 까닭: '계정 폴더 없음·경로 확인 실패' });
       continue;
     }
-    if (모델키 === 'sol' && (성역자리집합.has(비교키(home)) || (후보.메일 && 성역메일집합.has(String(후보.메일).toLowerCase())))) {
-      점검목록.push({
-        이름: 후보.이름, 원래이름: 후보.이름, home,
-        요금제: null, 주간사용: null, 잔여주간: null, 세션사용: null,
-        가능: false, 까닭: '성역(검수전용·본 계정)과 경로 또는 메일이 같아 제외',
-      });
+    const 제외사유 = 장부워커제외사유(후보, 허용계정집합, 허용메일집합);
+    if (제외사유) {
+      점검목록.push({ 이름: 후보.이름, 원래이름: 후보.이름, home, ...빈칸, 요금제: 후보.요금제 || null, 까닭: 제외사유 });
+      continue;
+    }
+    if (비교키(home) === 본자리키) {
+      점검목록.push({ 이름: 후보.이름, 원래이름: 후보.이름, home, ...빈칸, 까닭: '본 계정(~/.codex)과 같은 경로라 제외' });
       continue;
     }
     if (후보.로그인필요) {
-      점검목록.push({
-        이름: 후보.이름, 원래이름: 후보.이름, home,
-        요금제: null, 주간사용: null, 잔여주간: null, 세션사용: null,
-        가능: false, 까닭: '로그인 필요(장부 표시)',
-      });
+      점검목록.push({ 이름: 후보.이름, 원래이름: 후보.이름, home, ...빈칸, 까닭: '로그인 필요(장부 표시)' });
       continue;
     }
     let 정보 = null, 한도 = null;
@@ -714,60 +754,44 @@ async function 계정고르기({ 모델키, 아스트라하한 = 아스트라최
 
     let 가능 = 열림;
     let 까닭 = !실제메일 ? '로그인 필요·조회 실패' : 창손상 ? '한도 창 데이터 손상·조회 실패' : !열림 ? '한도 도달·조회 실패' : '사용 가능';
-    if (가능 && 모델키 === 'sol' && 성역메일집합.has(실제메일)) {
-      가능 = false;
-      까닭 = '실시간 로그인 메일이 성역(검수전용) 계정과 같아 제외';
-    }
     if (가능 && 후보.메일 && 실제메일 !== String(후보.메일).toLowerCase()) {
       가능 = false;
       까닭 = '실시간 로그인 메일이 장부 기록과 다름(오배정 차단)';
     }
-    if (가능 && 모델키 === 'astra') {
-      if (요금제 !== 'pro') { 가능 = false; 까닭 = `Pro 구독 전용(현재 ${요금제 || '미확인'})`; }
-      else if (잔여주간 == null || 잔여주간 < 적용아스트라하한) {
-        가능 = false;
-        까닭 = `아스트라 성역 잔여 한도 부족(잔여 ${잔여주간 ?? '?'}% < 하한 ${적용아스트라하한}%)`;
-      }
+    /* 장부 메일과 실시간 메일이 같아도 둘 다 워커허용메일 안이어야 한다 — 허용 폴더에 제3자 메일로 로그인된 경우를 막는다(r3 GA6) */
+    if (가능 && !허용메일집합.has(실제메일)) {
+      가능 = false;
+      까닭 = 실시간메일허용밖사유;
     }
-    const 항목 = {
-      이름: 후보.이름,
-      원래이름: 후보.이름,
-      메일: 실제메일,
-      home,
-      요금제,
-      주간사용,
-      잔여주간,
-      세션사용,
-      가능,
-      까닭,
-    };
-    점검목록.push(항목);
-    if (!선택 && 가능) 선택 = 항목;
+    if (가능 && !Pro계열인가(요금제)) {
+      가능 = false;
+      까닭 = `Pro 계열 전용(현재 ${요금제 || '미확인'})`;
+    }
+    점검목록.push({ 이름: 후보.이름, 원래이름: 후보.이름, 메일: 실제메일, home, 요금제, 주간사용, 잔여주간, 세션사용, 가능, 까닭 });
   }
-  return { 선택, 점검목록 };
+  const 열린것 = 점검목록.filter((a) => a.가능);
+  열린것.sort((x, y) => (y.잔여주간 - x.잔여주간) || ((x.세션사용 ?? 100) - (y.세션사용 ?? 100)));
+  return { 선택: 열린것[0] || null, 점검목록 };
 }
 
-/** exec 직전 선택한 계정의 최신 장부 상태와 실시간 로그인 메일을 다시 확인한다(표준입력·사본 준비 중 재로그인·성역 충돌 차단). */
-async function 계정실행직전확인({ 선택, 모델키, 묻기함수 = codex계정.묻기, 장부 = null } = {}) {
-  const 원장부 = Array.isArray(장부) ? { 계정: 장부, 손상: false } : 장부읽기();
+/** exec 직전 선택한 계정의 최신 장부 상태와 실시간 로그인 메일·요금제를 다시 확인한다(표준입력·사본 준비 중 재로그인·굽기 고정 전환 차단). */
+async function 계정실행직전확인({ 선택, 묻기함수 = codex계정.묻기, 장부 = null } = {}) {
+  const 원장부 = 장부풀기(장부);
   if (원장부.손상) return { 통과: false, 까닭: '실행 직전 재확인: 계정 장부(계정.json) 손상' };
-  const 목록 = 원장부.계정;
-  const 항목 = 목록.find((a) => a.이름 === 선택.이름);
+  if (허용신원미설정(원장부)) return { 통과: false, 까닭: `실행 직전 재확인: ${허용신원미설정사유}` };
+  const 허용계정집합 = 허용집합만들기(원장부.워커허용계정);
+  const 허용메일집합 = 허용집합만들기(원장부.워커허용메일);
+  const 항목 = 원장부.계정.find((a) => a.이름 === 선택.이름);
   if (!항목) return { 통과: false, 까닭: `실행 직전 재확인: 장부에서 ${선택.이름} 계정이 사라짐` };
   if (항목.로그인필요) return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름}이 로그인 필요(재로그인 제외) 상태로 바뀜` };
-  const 본자리 = 본계정자리();
-  const 성역항목들 = 목록.filter((a) => a.검수전용);
-  const 성역자리집합 = new Set([본자리, ...성역항목들.map((a) => 계정폴더실제자리(a.이름)).filter(Boolean)].map(비교키));
-  const 성역메일집합 = new Set(성역항목들.filter((a) => a.메일).map((a) => String(a.메일).toLowerCase()));
+  const 제외사유 = 장부워커제외사유(항목, 허용계정집합, 허용메일집합);
+  if (제외사유) return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} ${제외사유}` };
   const home = 계정폴더실제자리(항목.이름);
   if (!home || 비교키(home) !== 비교키(선택.home)) {
     return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} 계정 폴더 경로가 변경됨` };
   }
-  if (모델키 === 'sol' && (항목.검수전용 || 성역자리집합.has(비교키(home)) || (항목.메일 && 성역메일집합.has(String(항목.메일).toLowerCase())))) {
-    return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름}이 성역(검수전용)과 겹쳐 차단` };
-  }
-  if (모델키 === 'astra' && !항목.검수전용) {
-    return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름}의 검수전용 성역 등록이 해제됨` };
+  if (비교키(home) === 비교키(본계정자리())) {
+    return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} 계정 폴더가 본 계정(~/.codex)과 같아 차단` };
   }
   const 최초메일 = 선택?.메일 ? String(선택.메일).toLowerCase() : null;
   const 장부메일 = 항목?.메일 ? String(항목.메일).toLowerCase() : null;
@@ -779,11 +803,15 @@ async function 계정실행직전확인({ 선택, 모델키, 묻기함수 = code
   } catch { /* fail-closed */ }
   const 실제메일 = 정보?.account?.email ? String(정보.account.email).toLowerCase() : null;
   if (!실제메일) return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} 실시간 로그인 메일 확인 실패` };
-  if (모델키 === 'sol' && 성역메일집합.has(실제메일)) {
-    return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} 실시간 로그인 메일이 성역(검수전용)과 같아 차단` };
-  }
   if (최초메일 !== 장부메일 || 장부메일 !== 실제메일) {
     return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} 최초·장부·실시간 로그인 메일 불일치(재등록·토큰 교체 차단)` };
+  }
+  if (!허용메일집합.has(장부메일) || !허용메일집합.has(실제메일)) {
+    return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} ${실시간메일허용밖사유}` };
+  }
+  const 실제요금제 = 정보?.account?.planType || null;
+  if (!Pro계열인가(실제요금제)) {
+    return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} 실시간 요금제가 Pro 계열이 아님(현재 ${실제요금제 || '미확인'})` };
   }
   return { 통과: true, 까닭: null };
 }
@@ -837,24 +865,22 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     return e.종료 || 2;
   }
   if (옵션.도움) {
-    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 sol|astra] [--수준 <low|medium|high|xhigh|max>] [--허용경로 <접두어,…>] [--사유 "<r3 진단 사유>"] [--아스트라하한 <40~100>] [--점검]');
+    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 sol|astra] [--수준 <low|medium|high|xhigh|max>] [--허용경로 <접두어,…>] [--사유 "<r3 진단 사유>"] [--점검]');
     return 0;
   }
 
-  const { 선택, 점검목록 } = await 계정고르기({ 모델키: 옵션.모델키, 아스트라하한: 옵션.아스트라하한, 묻기함수, 장부 });
+  const { 선택, 점검목록 } = await 계정고르기({ 모델키: 옵션.모델키, 묻기함수, 장부 });
   if (옵션.점검) {
     console.log(`[GPT워커 점검] 모델=${옵션.모델}(${옵션.수준}) · 선택=${선택 ? 선택.이름 : '없음'}`);
     for (const a of 점검목록) {
       console.log(`  - ${a.이름} (${a.요금제 || '?'}) 주간 ${a.주간사용 ?? '?'}% / 5시간 ${a.세션사용 ?? '?'}% → ${a.까닭}`);
     }
-    if (!점검목록.length && 옵션.모델키 === 'astra') {
-      console.log('  - 등록된 검수전용(성역) Pro 계정 없음 — node tools/codex계정.js --검수전용 bake1 으로 먼저 격리 등록한다');
-    }
+    if (!점검목록.length) console.log('  - 등록된 GPT 워커 Pro 계정 없음 — node tools/codex계정.js --추가로 q121235 · lalamerrose 계정을 등록한다');
     return 선택 ? 0 : 3;
   }
 
   if (!선택) {
-    console.error(`[GPT워커] 쓸 수 있는 ${옵션.모델키 === 'astra' ? '아스트라 성역 Pro(검수전용 등록)' : '일상 백엔드(비성역)'} 계정이 없다 — 오푸스 워커(node tools/원격오푸스워커.js --로컬대체)로 이어 가고, 오푸스 워커도 막히면 유호님께 보고한다(네온은 코드를 직접 고치지 않는다).`);
+    console.error('[GPT워커] 쓸 수 있는 GPT 워커 Pro 계정(q121235·lalamerrose)이 없다 — 오푸스 워커(node tools/원격오푸스워커.js --로컬대체)로 이어 가고, 오푸스·GPT 모든 계정이 0% 소진일 때만 네온이 남은 작업을 이어 간다.');
     for (const a of 점검목록) console.error(`  - ${a.이름}: ${a.까닭}`);
     return 3;
   }
@@ -896,7 +922,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     : 사본.사본뿌리;
 
   try {
-    const 직전확인 = await 계정실행직전확인({ 선택, 모델키: 옵션.모델키, 묻기함수, 장부 });
+    const 직전확인 = await 계정실행직전확인({ 선택, 묻기함수, 장부 });
     if (!직전확인.통과) {
       console.error(`[GPT워커] ${직전확인.까닭} — codex exec를 실행하지 않고 종료한다`);
       return 3;
@@ -971,7 +997,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
 
 module.exports = {
   인자읽기, 금지경로사유, 경로검사, 폴더파일해시맵, 안전경로검사,
-  격리사본만들기, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 기본금지안내, 실행하기,
+  격리사본만들기, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
 };
 
 if (require.main === module) {
