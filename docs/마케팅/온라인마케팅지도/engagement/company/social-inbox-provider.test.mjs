@@ -89,7 +89,7 @@ test('Facebook bounded recent polling explains partial coverage after history fi
   f.advance(1000);const second=await f.sync();
   assert.equal(second.status,'partial');assert.equal(second.coverage.recentStatus,'limited');assert.deepEqual(second.coverage.partialReasons,['recent-post-limit']);
   assert.equal(second.coverage.progress.recentPostsChecked,5);assert.equal(second.coverage.progress.historyPostsChecked,2);assert.equal(second.coverage.progress.historyPending,false);assert.ok(second.coverage.progress.historyCompletedAt);
-  assert.equal(second.coverage.commentsReceived,0);assert.equal(second.coverage.requestsUsed,10);assert.equal(second.coverage.requestsLimit,40);assert.equal(second.coverage.completeHistory,false);assert.equal(f.provider.capability(f.channel).lastError,null);assert.equal(f.store.all('socialInbox').length,0);
+  assert.equal(second.coverage.commentsReceived,0);assert.equal(second.coverage.requestsUsed,10);assert.equal(second.coverage.requestsLimit,50);assert.equal(second.coverage.completeHistory,false);assert.equal(f.provider.capability(f.channel).lastError,null);assert.equal(f.store.all('socialInbox').length,0);
 });
 
 test('Facebook scheduled history restarts after completion and finds later replies on old posts without starvation',async t=>{
@@ -253,10 +253,10 @@ test('opaque cursors stay private, malformed progress resets, expired provider c
   await f.sync(f.member,{maxComments:1});reject=true;const result=await f.sync(f.member,{maxComments:4});assert.equal(result.coverage.progress.resetReason,'expired-cursor');assert.ok(result.coverage.partialReasons.includes('cursor-expired'));assert.ok(!JSON.stringify(result).includes('expired-cursor"],'));assert.ok(f.calls.every(call=>call.init.method==='GET'&&new URL(call.url).origin==='https://graph.instagram.com'));
 });
 
-test('Meta scan has a hard forty-request cap and the hourly budget remains shared',async t=>{
+test('Meta scan has a hard fifty-request cap and the hourly budget remains shared',async t=>{
   const f=fixture(t);f.enable();let number=0;f.setHandler(path=>path==='200/comments'?json({data:[{id:String(1000+number++),text:'paged',replies:{data:[]}}],paging:{next:'unused',cursors:{after:'cursor-'+number}}}):null);
-  const first=await f.sync();assert.equal(f.calls.length,40);assert.equal(first.status,'partial');assert.ok(first.coverage.partialReasons.includes('recent-request-limit'));assert.equal(first.coverage.requestsUsed,40);assert.ok(first.coverage.progress.historyPending);
-  const state=f.store.get('socialInboxRequests','channel');f.store.put('socialInboxRequests','channel',{...state,times:Array(200).fill(Date.parse('2026-10-13T00:00:00Z'))});const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before);
+  const first=await f.sync();assert.equal(f.calls.length,50);assert.equal(first.status,'partial');assert.ok(first.coverage.partialReasons.includes('recent-request-limit'));assert.equal(first.coverage.requestsUsed,50);assert.ok(first.coverage.progress.historyPending);
+  const state=f.store.get('socialInboxRequests','channel');f.store.put('socialInboxRequests','channel',{...state,times:Array(300).fill(Date.parse('2026-10-13T00:00:00Z'))});const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before);
 });
 
 test('only an observed account author ID becomes external reply proof; no outbound ledger is forged',async t=>{
@@ -369,9 +369,9 @@ test('a comment that had replies is still asked on its replies edge when the fie
 
 test('collection leaves replies their share of the hourly budget and scheduled scans start only when a whole scan fits',async t=>{
   const now=Date.parse('2026-10-13T00:00:00Z'),fill=(f,n)=>f.store.put('socialInboxRequests','channel',{times:Array(n).fill(now-60000),retryAt:null});
-  {const f=fixture(t);f.enable();fill(f,160);const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before,'collection stops at 160 of 200');}
-  {const f=fixture(t);f.enable();fill(f,146);const result=await f.provider.scanDue();assert.equal(result.checked,0);assert.equal(f.calls.length,0);assert.equal(f.store.get('socialInboxConnections','channel').lastStatus,undefined,'a skipped scan records no error');}
-  {const f=fixture(t);f.enable();fill(f,145);const result=await f.provider.scanDue();assert.equal(result.checked,1);assert.equal(result.failed,0);assert.ok(f.calls.length>0);}
+  {const f=fixture(t);f.enable();fill(f,300);const before=f.calls.length;await assert.rejects(f.sync(),{code:'RATE_LIMIT'});assert.equal(f.calls.length,before,'collection stops at 300 of 450');}
+  {const f=fixture(t);f.enable();fill(f,286);const result=await f.provider.scanDue();assert.equal(result.checked,0);assert.equal(f.calls.length,0);assert.equal(f.store.get('socialInboxConnections','channel').lastStatus,undefined,'a skipped scan records no error');}
+  {const f=fixture(t);f.enable();fill(f,285);const result=await f.provider.scanDue();assert.equal(result.checked,1);assert.equal(result.failed,0);assert.ok(f.calls.length>0);}
 });
 
 test('the recent lane reads the first page of every new post before a busy post goes deeper',async t=>{
@@ -1522,21 +1522,21 @@ test('GA6 (r4): a reply cursor carrying an older listing start time loads withou
 
 // GA8: a scheduled scan plans only the requests still left this hour and stops there as a saved partial result.
 test('GA8 scanDue scans within the remaining hourly budget and saves a partial result instead of failing with RATE_LIMIT',async t=>{
-  for(const used of [135,145]){
+  for(const used of [275,285]){
     const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();f.store.put('socialInboxRequests','channel',{times:Array(used).fill(now-60000),retryAt:null});let serial=0;
     f.setHandler((path,url)=>{if(path==='100/media')return json({data:Array.from({length:10},(_,i)=>({id:String(200+i),permalink:'https://www.instagram.com/p/P'+i+'/',timestamp:'2026-10-13T00:00:00Z'}))});
       const match=path.match(/^(2\d\d)\/comments$/);if(match){serial++;return json({data:[{id:String(5000+serial),text:'댓글 '+serial,timestamp:'2026-10-13T00:00:00Z',username:'reader',from:{id:'900'}}],paging:{next:'https://graph.instagram.com/next',cursors:{after:'cursor-'+serial}}});}return null;});
     const result=await f.provider.scanDue();assert.equal(result.checked,1,String(used));assert.equal(result.failed,0,'no RATE_LIMIT failure in the middle of a scan');assert.ok(result.imported>0);
-    const saved=f.store.get('socialInboxConnections','channel'),limit=Math.min(40,160-used);
+    const saved=f.store.get('socialInboxConnections','channel'),limit=Math.min(50,300-used);
     assert.equal(saved.lastStatus,'partial');assert.ok(saved.coverage.partialReasons.includes('budget-headroom'),JSON.stringify(saved.coverage.partialReasons));assert.equal(saved.coverage.requestsLimit,limit);assert.ok(saved.coverage.requestsUsed<=limit);
-    assert.ok(f.store.get('socialInboxRequests','channel').times.length<=160);assert.equal(f.calls.length,saved.coverage.requestsUsed);assert.ok(saved.progress?.revision>0,'the cursor is saved');
+    assert.ok(f.store.get('socialInboxRequests','channel').times.length<=300);assert.equal(f.calls.length,saved.coverage.requestsUsed);assert.ok(saved.progress?.revision>0,'the cursor is saved');
   }
 });
 
 // GA1: a facebook-user Page list cut by the request headroom never stores PAGE_ACCESS_REQUIRED; the channel stays collectable.
 test('GA1: a Facebook page list cut at the 14th of 15 requests is retried after the hourly budget recovers, not stopped for good',async t=>{
   const f=fixture(t,{platform:'facebook',authType:'facebook-user'}),now=Date.parse('2026-10-13T00:00:00Z');f.enable();
-  f.store.put('socialInboxRequests','channel',{times:Array(145).fill(now-60000),retryAt:null});
+  f.store.put('socialInboxRequests','channel',{times:Array(285).fill(now-60000),retryAt:null});
   f.setHandler((path,url)=>{if(path!=='me/accounts')return null;const n=url.searchParams.get('after')?Number(url.searchParams.get('after').slice(5)):1;
     return json({data:[n===15?{id:'100',access_token:'synthetic-meta-page-secret',tasks:['MODERATE']}:{id:String(900+n),access_token:'synthetic-other-secret',tasks:['MODERATE']}],paging:{next:'https://graph.facebook.com/next',cursors:{after:'page-'+(n+1)}}});});
   const first=await f.provider.scanDue();assert.equal(first.checked,1);assert.equal(first.failed,1);
@@ -1559,8 +1559,8 @@ test('GA1: a Page list cut by an unusable cursor fails as PAGE_LIST_INCOMPLETE a
 });
 
 // GA2: a reply lookup taking the last request of collection's share mid-scan ends the scan as a saved partial result.
-test('GA2: scanDue at 145 used keeps 12 saved comments as partial when another reader takes one request mid-scan',async t=>{
-  const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();f.store.put('socialInboxRequests','channel',{times:Array(145).fill(now-60000),retryAt:null});let serial=0;
+test('GA2: scanDue at 285 used keeps 12 saved comments as partial when another reader takes one request mid-scan',async t=>{
+  const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();f.store.put('socialInboxRequests','channel',{times:Array(285).fill(now-60000),retryAt:null});let serial=0;
   f.setHandler(path=>{
     if(path==='me'){const row=f.store.get('socialInboxRequests','channel');f.store.put('socialInboxRequests','channel',{...row,times:[...row.times,now]});return null;}
     if(path==='100/media')return json({data:Array.from({length:10},(_,i)=>({id:String(200+i),permalink:'https://www.instagram.com/p/P'+i+'/',timestamp:'2026-10-13T00:00:00Z'}))});
@@ -1570,7 +1570,7 @@ test('GA2: scanDue at 145 used keeps 12 saved comments as partial when another r
   assert.deepEqual(result,{checked:1,imported:12,updated:0,failed:0});assert.equal(f.calls.length,14);
   const saved=f.store.get('socialInboxConnections','channel');assert.equal(saved.lastStatus,'partial');assert.equal(saved.lastError,null);assert.equal(saved.lastErrorCode,null);
   assert.ok(saved.coverage.partialReasons.includes('budget-headroom'),JSON.stringify(saved.coverage.partialReasons));assert.equal(f.store.all('socialInbox').length,12);
-  assert.equal(f.store.get('socialInboxRequests','channel').times.length,160);
+  assert.equal(f.store.get('socialInboxRequests','channel').times.length,300);
 });
 
 test('GA2: a YouTube scan whose reply share is taken mid-scan saves what it read as partial instead of RATE_LIMIT',async t=>{
@@ -2126,6 +2126,14 @@ test('Meta real-time usage parser and throttle evaluator handle X-App-Usage, X-B
   assert.equal(mixedBuc.pct,24,'GA2: ignores ads_management and unrelated account 999');
   assert.equal(mixedBuc.regainMinutes,0);
   assert.equal(evaluateMetaThrottle(mixedBuc,nowMs).level,'normal');
+  // Instagram BUC rows typed instagram_basic / instagram_manage_comments count toward comment throttling (both explicit platform and default fallback, A3); ads_management stays ignored.
+  for(const type of ['instagram_basic','instagram_manage_comments','instagram_graph_api']){
+    const row=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':JSON.stringify({'100':[{type,call_count:91,estimated_time_to_regain_access:12},{type:'ads_management',call_count:99,estimated_time_to_regain_access:60}]})}),at,{platform:'instagram',accountId:'100'});
+    assert.equal(row.pct,91,type);assert.equal(row.regainMinutes,12,type);
+    const fallback=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':JSON.stringify({'100':[{type,call_count:88,estimated_time_to_regain_access:9}]})}),at,{accountId:'100'});
+    assert.equal(fallback.pct,88,'A3 default BUC fallback '+type);
+  }
+  assert.equal(parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':JSON.stringify({'100':[{type:'ads_management',call_count:99,estimated_time_to_regain_access:60}]})}),at,{platform:'instagram',accountId:'100'}),null,'ads_management alone is not comment usage');
   // GA6: multi-business BUC with no key matching known accountId/businessId does NOT aggregate unrelated businesses; matching businessId works; single-key business header works
   const multiBizHeaders=new Headers({'x-business-use-case-usage':JSON.stringify({'900':[{type:'pages',call_count:24}],'999':[{type:'pages',call_count:95,estimated_time_to_regain_access:10}]})});
   assert.equal(parseMetaUsageHeaders(multiBizHeaders,at,{platform:'facebook',accountId:'100'}),null,'GA6: ambiguous multi-business BUC never sums unrelated business 999');
@@ -2179,7 +2187,7 @@ test('Meta sync persists X-App-Usage headers, preserves metaUsage across headerl
   f.advance(6*60000);
   const slowScan=await f.provider.scanDue();
   assert.ok(slowScan.checked>=1);
-  assert.equal(f.store.get('socialInboxConnections','channel').coverage.requestsLimit,20,'slow halves SCAN_REQUESTS from 40 to 20');
+  assert.equal(f.store.get('socialInboxConnections','channel').coverage.requestsLimit,25,'slow halves SCAN_REQUESTS from 50 to 25');
   assert.equal(f.store.get('socialInboxRequests','channel').metaUsage.pct,68,'CA2: headerless sync reserveRequest preserves metaUsage');
   // GA2: mid-scan 88% on /me stops before 100/media with 0 extra GETs, and blocks manual sync() + same-app sibling channel
   emitHeader=true;usageHeader='{"call_count":88,"total_cputime":20,"total_time":40}';

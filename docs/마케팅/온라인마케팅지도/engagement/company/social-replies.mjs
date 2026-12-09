@@ -24,9 +24,10 @@ import {THREADS_BASIC_SCOPE,THREADS_READ_REPLIES_SCOPE,THREADS_MANAGE_REPLIES_SC
 // threads_content_publish next to threads_manage_replies. Text is at most 500 characters. SYNK sends at most 100 replies
 // per account in a rolling 24 hours (Threads allows 1,000), and never repeats a publish whose result is unknown.
 const K={previews:'socialReplyPreviews',attempts:'socialReplyAttempts',dedupe:'socialReplyDedupe',health:'socialNativeHealth',budget:'socialInboxRequests',writes:'socialReplyRequests',youtubeWrites:'socialReplyYouTubeWrites',threadsWrites:'socialReplyThreadsWrites',moderations:'socialModerationRequests',moderationAttempts:'socialModerationAttempts'};
-// Writes (replies) 60 an hour and reads 200 an hour per channel; spam deletions have their own 30 an hour per channel, and a
-// YouTube deletion (comments.setModerationStatus, 50 units) also counts toward the same daily YouTube write limits as replies.
-const WRITE_HOURLY_LIMIT=60,READ_HOURLY_LIMIT=200,MODERATION_HOURLY_LIMIT=30,ACCOUNT_CACHE_MS=10*60000,POST_CACHE_MS=30*60000;
+// Meta IG/FB (protected by real-time X-App-Usage/X-Business-Use-Case-Usage throttling): 150 writes & 450 reads/hour.
+// YouTube & Threads (no real-time Meta usage throttle / shared YouTube daily quota): keep conservative 60 writes & 200 reads/hour.
+const META_WRITE_HOURLY_LIMIT=150,META_READ_HOURLY_LIMIT=450,DEFAULT_WRITE_HOURLY_LIMIT=60,DEFAULT_READ_HOURLY_LIMIT=200,MODERATION_HOURLY_LIMIT=30,ACCOUNT_CACHE_MS=10*60000,POST_CACHE_MS=30*60000;
+const isMetaThrottledPlatform=platform=>platform==='instagram'||platform==='facebook';
 const THREADS_DAILY_WRITES=100,THREADS_MAX_CHARS=500;
 // hide_status allowlist: only NOT_HUSHED / UNHUSHED (or no status) is public; every other value counts as hidden.
 const threadsVisible=value=>value==null||['NOT_HUSHED','UNHUSHED'].includes(value);
@@ -212,7 +213,8 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     const t=channelMetaThrottle(channel);
     if(t.level==='pause')throw fail('META_USAGE_THROTTLED','Meta API 사용량이 높아 답장과 삭제를 잠시 쉬고 있어요. 잠시 후 다시 시도해 주세요.',429,{retryable:true,preAttempt:true,metaThrottle:metaThrottleSummary(channel)});
   }
-  function reserve(channelId,write=false,youtube=false,threadsReply=false){store.transaction(()=>{const table=write?K.writes:K.budget,row=store.get(table,channelId)||{},times=(row.times||[]).filter(at=>at>stamp()-HOUR);if(row.retryAt>stamp())throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localCooldown:true});if(times.length>=(write?WRITE_HOURLY_LIMIT:READ_HOURLY_LIMIT))throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localBudgetLimit:true,budgetScope:write?'write':'read'});
+  function hourlyLimitFor(channelId,write){const platform=store.get('channels',channelId)?.platform;return isMetaThrottledPlatform(platform)?(write?META_WRITE_HOURLY_LIMIT:META_READ_HOURLY_LIMIT):(write?DEFAULT_WRITE_HOURLY_LIMIT:DEFAULT_READ_HOURLY_LIMIT);}
+  function reserve(channelId,write=false,youtube=false,threadsReply=false){store.transaction(()=>{const table=write?K.writes:K.budget,row=store.get(table,channelId)||{},times=(row.times||[]).filter(at=>at>stamp()-HOUR);if(row.retryAt>stamp())throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localCooldown:true});if(times.length>=hourlyLimitFor(channelId,write))throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localBudgetLimit:true,budgetScope:write?'write':'read'});
     let daily=null,project=null;if(youtube&&write){
       const saved=store.get(K.youtubeWrites,channelId)||{},shared=store.get(K.youtubeWrites,YOUTUBE_GLOBAL)||{};const today=youtubeQuotaDay(stamp()),sameDay=at=>Number.isFinite(at)&&youtubeQuotaDay(at)===today;daily=(saved.times||[]).filter(sameDay);project=(shared.times||[]).filter(sameDay);
       if(daily.length>=YOUTUBE_DAILY_WRITES)throw fail('YOUTUBE_DAILY_LIMIT','이 YouTube 채널의 오늘 답장 한도(30건)를 다 썼어요. 내일 다시 보낼 수 있어요.',429,{retryable:true});
@@ -713,7 +715,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
   // reads are cached in memory (useCache) and an Instagram original plus its first replies come from a single GET, so a warm
   // Instagram reply costs one GET and one POST. The attempt row is the same socialReplyAttempts shape (recheck/reconcile).
   // The hourly write limit is checked before an attempt is saved, so a full hour answers 429 instead of a failed attempt.
-  function assertWriteCapacity(channelId){const row=store.get(K.writes,channelId)||{},readRow=store.get(K.budget,channelId)||{},times=(row.times||[]).filter(at=>at>stamp()-HOUR);if(row.retryAt>stamp()||readRow.retryAt>stamp())throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,preAttempt:true,localCooldown:true});if(times.length>=WRITE_HOURLY_LIMIT)throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,preAttempt:true,localBudgetLimit:true,budgetScope:'write'});}
+  function assertWriteCapacity(channelId){const row=store.get(K.writes,channelId)||{},readRow=store.get(K.budget,channelId)||{},times=(row.times||[]).filter(at=>at>stamp()-HOUR);if(row.retryAt>stamp()||readRow.retryAt>stamp())throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,preAttempt:true,localCooldown:true});if(times.length>=hourlyLimitFor(channelId,true))throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,preAttempt:true,localBudgetLimit:true,budgetScope:'write'});}
   // deadlineAt (optional ISO time): the caller's reply window closes then. It is checked in every check() (before the remote
   // GETs, after them, and in the submitting transaction right before the POST), so a slow verification never posts late.
   // Every refusal before the attempt is saved carries preAttempt: no POST was made and no attempt record exists.
@@ -1101,5 +1103,5 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
   }
   function scanHealthDue({signal}={}){if(scanTask)return scanTask;if(closed||signal?.aborted)return Promise.resolve({checked:0,failed:0});scanTask=(async()=>{let checked=0,failed=0;const settingsRows=store.all('socialInboxConnections').sort((a,b)=>(store.get(K.health,a.id)?.lastAttemptAt||'').localeCompare(store.get(K.health,b.id)?.lastAttemptAt||''));for(const settings of settingsRows){if(closed||signal?.aborted)break;if(!settings.enabled)continue;const c=store.get('channels',settings.id),user=store.get('users',settings.updatedBy);if(!c||c.active===false||c.hidden||!user?.active||!canWriteChannel(user,c)||localIssue(c,credentialsFor(c)))continue;const saved=store.get(K.health,c.id);if(saved?.generation===binding(c.id)&&saved.nextCheckAt>now())continue;checked++;try{const result=await checkHealth(user,{channelId:c.id},{signal});if(result.channels.find(row=>row.channelId===c.id)?.errorCode)failed++;}catch{failed++;}if(checked>=10)break;}return {checked,failed};})().finally(()=>scanTask=null);return scanTask;}
   const waitForIdle=async()=>{while(pending.size)await Promise.allSettled([...pending]);if(scanTask)await scanTask.catch(()=>{});};const stop=async()=>{closed=true;for(const controller of controllers)controller.abort();await waitForIdle();};
-  return {workspace,preview,send,quickSend,deleteComment,recheckDelete,reconcile,recheck,health,checkHealth,scanHealthDue,waitForIdle,stop};
+  return {workspace,preview,send,quickSend,deleteComment,recheckDelete,reconcile,recheck,health,checkHealth,scanHealthDue,binding,waitForIdle,stop};
 }

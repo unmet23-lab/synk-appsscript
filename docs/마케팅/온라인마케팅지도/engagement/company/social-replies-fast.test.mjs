@@ -83,13 +83,29 @@ test('quickSend refuses an existing own reply without POST until it is acknowled
   assert.deepEqual(f.since(start).map(c=>c.method+' '+c.path+(new URL(c.url).searchParams.get('after')?'?after='+new URL(c.url).searchParams.get('after'):'')),['GET 303','GET 303/replies','GET 303/replies?after=p2','POST 303/replies'],'a reply list with another page is read in full first');
 });
 
-test('quickSend writes stop at 60 an hour and reads at 200 an hour, before an attempt is saved',async t=>{
+test('quickSend writes stop at 150 an hour and reads at 450 an hour for IG/FB, while non-Meta platforms keep 60/200',async t=>{
   const f=fixture(t);f.add('301');f.add('302');await f.quick('301');const now=Date.parse('2026-10-13T00:00:00Z');
-  f.store.put('socialReplyRequests','channel',{times:Array(60).fill(now-60000),retryAt:null});const start=f.calls.length;
+  f.store.put('socialReplyRequests','channel',{times:Array(150).fill(now-60000),retryAt:null});const start=f.calls.length;
   await assert.rejects(f.quick('302'),{code:'META_RATE_LIMIT',status:429});assert.equal(f.since(start).filter(c=>c.method==='POST').length,0);assert.equal(f.store.all('socialReplyAttempts').length,1);
-  f.store.put('socialReplyRequests','channel',{times:Array(59).fill(now-60000),retryAt:null});f.store.put('socialInboxRequests','channel',{times:Array(200).fill(now-60000),retryAt:null});
+  f.store.put('socialReplyRequests','channel',{times:Array(149).fill(now-60000),retryAt:null});f.store.put('socialInboxRequests','channel',{times:Array(450).fill(now-60000),retryAt:null});
   await assert.rejects(f.quick('302'),{code:'META_RATE_LIMIT'});
-  f.store.put('socialInboxRequests','channel',{times:Array(199).fill(now-60000),retryAt:null});assert.equal((await f.quick('302')).attempt.status,'sent');assert.equal(f.store.get('socialReplyRequests','channel').times.length,60);
+  f.store.put('socialInboxRequests','channel',{times:Array(449).fill(now-60000),retryAt:null});assert.equal((await f.quick('302')).attempt.status,'sent');assert.equal(f.store.get('socialReplyRequests','channel').times.length,150);
+  // GA7 · CA3: Threads (no real-time Meta usage throttle) stays capped at 60 writes / 200 reads per hour.
+  f.store.put('channels','th',{id:'th',platform:'threads',externalId:'700',handle:'synk_th',canonicalUrl:'https://www.threads.net/@synk_th',displayName:'Threads',ownerIds:[f.member.id],active:true});
+  f.store.setSecret('channel:th',{accessToken:'th-tok',authType:'threads-login',accountId:'700',scope:'threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish',expiresAt:'2099-01-01T00:00:00.000Z',capabilityVerification:{comments:{verifiedRead:true,writeStatus:'verified'}}});
+  f.store.put('socialInbox','th-1',{id:'th-1',channelId:'th',revision:1,kind:'comment',source:'api:threads',externalId:'701',sourceAccountId:'700',nativePostId:'710',parentExternalId:null,importedAt:'2026-10-13T00:00:00.000Z',text:'질문',author:'u',url:'https://www.threads.net/@u/post/1',status:'open'});
+  f.store.put('socialInboxRequests','th',{times:Array(200).fill(now-60000),retryAt:null});
+  await assert.rejects(f.service.preview(f.member,{inboxId:'th-1',revision:1,text:'답장'}),{code:'META_RATE_LIMIT',budgetScope:'read'});
+  f.setHandler(path=>{
+    if(path==='me')return json({id:'700',username:'synk_th'});
+    if(path==='710')return json({id:'710',username:'synk_th',is_reply:false,hide_status:'NOT_HUSHED'});
+    if(path==='701')return json({id:'701',text:'질문',username:'u',hide_status:'NOT_HUSHED',root_post:{id:'710'},replied_to:{id:'710'}});
+    if(path==='701/replies'||path==='700/replies')return json({data:[]});
+  });
+  f.store.put('socialInboxRequests','th',{times:[],retryAt:null});
+  const thPreview=await f.service.preview(f.member,{inboxId:'th-1',revision:1,text:'답장'});
+  f.store.put('socialReplyRequests','th',{times:Array(60).fill(now-60000),retryAt:null});
+  await assert.rejects(f.service.send(f.member,{previewId:thPreview.preview.id,confirmationToken:thPreview.confirmationToken,idempotencyKey:thPreview.idempotencyKey}),{code:'META_RATE_LIMIT',budgetScope:'write'});
 });
 
 test('deleteComment deletes an Instagram spam comment with DELETE, closes the row and keeps the audit ledger',async t=>{

@@ -48,13 +48,38 @@ function validatePersonas(doc) {
 }
 
 const 핸들정규 = (s) => String(s || '').trim().toLowerCase()
-  .replace(/^https?:\/\/(www\.)?/, '').replace(/^(instagram\.com|tiktok\.com|youtube\.com|facebook\.com|threads\.net|x\.com|twitter\.com)\//, '')
+  .replace(/^https?:\/\/(?:www\.|m\.|mobile\.)?/, '').replace(/^(instagram\.com|tiktok\.com|youtube\.com|facebook\.com|threads\.net|threads\.com|x\.com|twitter\.com)\//, '')
   .replace(/^@/, '').replace(/[/?#].*$/, '').replace(/\/+$/, '');
+const 비핸들경로 = new Set(['profile.php', 'channel', 'pages', 'people', 'p', 'reel', 'reels', 'watch', 'shorts']);
+const 명시핸들추출 = (s) => {
+  const raw = String(s || '').trim();
+  if (!raw) return '';
+  // GB6: `@`로 시작하는 경로(youtube.com/@channel)는 예약 경로 이름과 같아도 명시 핸들이다.
+  // `@` 없는 예약 경로와 Facebook 숫자 페이지 id(facebook.com/61599999999)는 핸들이 아니므로 이름 패턴 매칭을 막지 않는다.
+  // GA2 · GA11: 숫자 제외는 Facebook URL에만 건다. instagram.com/12345 같은 숫자 사용자명과 숫자 handle 값은 명시 핸들이다.
+  const 고르기 = (segRaw, isFacebook = false) => {
+    const hasAt = segRaw.startsWith('@');
+    const seg = segRaw.replace(/^@+/, '');
+    if (!seg) return '';
+    if (hasAt) return seg;
+    return 비핸들경로.has(seg) || (isFacebook && /^\d+$/.test(seg)) ? '' : seg;
+  };
+  if (/^https?:\/\//i.test(raw)) {
+    const m = raw.match(/^https?:\/\/(?:www\.|m\.|mobile\.)?(instagram\.com|tiktok\.com|youtube\.com|facebook\.com|threads\.net|threads\.com|x\.com|twitter\.com)\/([^/?#]+)/i);
+    if (!m) return '';
+    const isFacebook = m[1].toLowerCase() === 'facebook.com';
+    return 고르기(m[2].toLowerCase(), isFacebook);
+  }
+  return 고르기(raw.toLowerCase().replace(/[/?#].*$/, '').replace(/\/+$/, ''));
+};
+
 
 /**
  * 워크스페이스 채널 → 페르소나(결정적). 순서: 계정 id 정확 일치 → 핸들 정확 일치 → 채널 이름 패턴 → 플랫폼만(블로그 등).
  * 잠금 페르소나(정치 · SHIFT · 회사, hold_only)가 계정 id · 핸들 · 채널 이름 중 어디에든 걸리면, 다른 페르소나가 더 앞 단계에서
  * 걸렸어도 잠금 페르소나가 이긴다(자동 답글이 새는 쪽보다 보류가 안전하다). 플랫폼 단계에서도 후보 가운데 잠금이 먼저다.
+ * GA4: 채널에 명시적 SNS 핸들이 있는데 계정 id·핸들 어느 정본에도 없으면, 잠금 페르소나가 아닌 일반 자동 답글 페르소나는
+ * 채널 표시 이름 패턴만으로 자동 답글하지 않고 null(no_persona)로 보류한다.
  * 채널: { id, name, platform, handle, externalId, url }. 못 찾으면 null(답글을 달지 않는다).
  */
 function resolvePersona(channel, doc) {
@@ -62,6 +87,7 @@ function resolvePersona(channel, doc) {
   const ps = doc.personas;
   const id = String(channel.id || '');
   const handles = [channel.handle, channel.url, channel.externalHandle].filter(Boolean).map(핸들정규).filter(Boolean);
+  const 명시핸들 = [channel.handle, channel.url, channel.externalHandle].filter(Boolean).map(명시핸들추출).filter(Boolean);
   const name = String(channel.name || '');
   const platform = String(channel.platform || '').toLowerCase();
   const 단계 = [
@@ -72,10 +98,13 @@ function resolvePersona(channel, doc) {
   const 후보들 = 단계.map((맞음) => ps.filter(맞음));
   // 계정 id · 핸들 · 이름 어느 단계든 잠금 페르소나가 걸리면 그것부터(앞 단계의 잠금이 먼저)
   for (const 후보 of 후보들) { const locked = 후보.find(isLockedPersona); if (locked) return locked; }
-  for (const 후보 of 후보들) if (후보.length) return 후보[0];
+  if (후보들[0].length) return 후보들[0][0];
+  if (후보들[1].length) return 후보들[1][0];
+  if (후보들[2].length && 명시핸들.length === 0) return 후보들[2][0];
   if (platform) {
     const byPlatform = ps.filter((p) => p.match.platforms.includes(platform));
-    if (byPlatform.length) return byPlatform.find(isLockedPersona) || byPlatform[0];
+    // GB12: 정본에 없는 명시 핸들이 있으면 플랫폼만으로는 잠금 페르소나 말고 자동 답글 페르소나를 고르지 않는다.
+    if (byPlatform.length) return byPlatform.find(isLockedPersona) || (명시핸들.length === 0 ? byPlatform[0] : null);
   }
   return null;
 }

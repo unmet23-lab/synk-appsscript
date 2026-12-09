@@ -150,12 +150,72 @@ export async function verifyMetaConnection({channel,credentials={},provider={},p
   check();return {identity,credentials:{accessToken,authType,apiVersion,accountId:identity.id,...(verifiedAppId?{appId:verifiedAppId}:{}),...(identity.appScopedId?{appScopedId:identity.appScopedId}:{}),scope:scope.join(' '),expiresAt,dataAccessExpiresAt,expiryStatus,verifiedAt,permissionsVerifiedAt:scope.length?verifiedAt:null,capabilityVerification,refreshMode:trustedExpiry&&credentials.longLived===true?'oauth-long-lived':'external-manual',metaIdentityVersion:1,graphHost:new URL(origin).hostname,...(trustedExpiry&&at(credentials.issuedAt)?{issuedAt:at(credentials.issuedAt),longLived:credentials.longLived===true}:{})}};
 }
 
+export async function verifyRenameIdentity({channel,credentials={},provider={},targetHandle,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString(),signal,authorize}={}){
+  const platform=channel?.platform,authType=credentials?.authType,accessToken=string(credentials?.accessToken);
+  const expected=string(targetHandle,120).replace(/^@+/,'').toLowerCase();
+  if(!['instagram','threads'].includes(platform)||!expected)throw fail('RENAME_HANDLE_REQUIRED','변경할 계정 핸들(@사용자명)을 확인해 주세요.',400);
+  if(!accessToken||/[\r\n]/.test(accessToken))throw fail('AUTH_REQUIRED','연결 토큰을 확인하지 못했어요. 다시 연결해 주세요.',409);
+  const nowIso=new Date(clock()).toISOString(),nowMs=Date.parse(nowIso);
+  const expiresMs=typeof credentials.expiresAt==='string'&&credentials.expiresAt?Date.parse(credentials.expiresAt):NaN;
+  // Same expiry rules as the comment collector (social-inbox-provider credentialIssue).
+  if(platform==='threads'){
+    if(!Number.isFinite(expiresMs)||expiresMs<=nowMs)throw fail('AUTH_REQUIRED','Threads 연결이 만료됐어요. 다시 연결한 뒤 주소를 바꿔 주세요.',409);
+  }else{
+    if(credentials.expiresAt!=null&&credentials.expiresAt!==''&&(!Number.isFinite(expiresMs)||expiresMs<=nowMs))throw fail('AUTH_REQUIRED','연결 토큰이 만료됐어요. 계정을 다시 연결한 뒤 주소를 바꿔 주세요.',409);
+    if(metaDataAccessExpired(channel,credentials,{purpose:'comments',requiredScopes:metaCommentScopes(platform,authType),now:nowIso}))throw fail('AUTH_REQUIRED','SNS 데이터 접근 권한이 만료됐어요. 다시 연결한 뒤 주소를 바꿔 주세요.',409);
+  }
+  const check=()=>{try{authorize?.();}catch(error){throw Object.assign(error,{metaAuthorization:true});}if(signal?.aborted)throw fail('META_CONNECTION_CANCELLED','계정 주소 확인이 취소됐어요.',409);};
+  const apiVersion=credentials.apiVersion||provider?.apiVersion||'v26.0';
+  if(platform==='instagram'&&!/^v\d{1,2}\.\d{1,2}$/.test(apiVersion))throw fail('META_CONNECTION_INVALID','Meta API 버전을 확인해 주세요.',409);
+  let url;
+  if(platform==='threads'){
+    if(authType!=='threads-login')throw fail('AUTH_TYPE_REQUIRED','Threads 로그인 연결을 확인해 주세요.',409);
+    url=new URL('/v1.0/me','https://graph.threads.net');url.searchParams.set('fields','id,username');
+  }else if(authType==='instagram-login'){
+    url=new URL('/'+apiVersion+'/me','https://graph.instagram.com');url.searchParams.set('fields','id,user_id,username');
+  }else if(['instagram-facebook','facebook-page'].includes(authType)){
+    const accountId=graphId(credentials.accountId||channel.externalId);
+    if(!accountId)throw fail('META_ACCOUNT_REQUIRED','Instagram 프로페셔널 계정 ID를 확인하지 못했어요.',409);
+    url=new URL('/'+apiVersion+'/'+accountId,'https://graph.facebook.com');url.searchParams.set('fields','id,username');
+  }else throw fail('AUTH_TYPE_REQUIRED','연결된 계정 방식을 확인하지 못했어요. 다시 연결해 주세요.',409);
+  check();
+  let response,data,raw='';
+  try{
+    response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+accessToken,Accept:'application/json','Cache-Control':'no-store'},signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
+    check();if(Number(response.headers?.get?.('content-length')||0)>1024*1024)throw Error();raw=await response.text();if(Buffer.byteLength(raw)>1024*1024)throw Error();check();
+  }catch(error){if(error.metaSafe||error.metaAuthorization)throw error;throw fail('META_VERIFICATION_UNAVAILABLE','연결된 SNS 계정의 현재 핸들을 확인하지 못했어요. 저장하지 않았으니 잠시 후 다시 시도해 주세요.',502);}
+  // HTTP status first: rate-limit and auth failures often come with an empty or non-JSON body.
+  if(response.status===429)throw fail('META_RATE_LIMIT','SNS 조회 한도를 다 썼어요. 잠시 후 다시 시도해 주세요.',429);
+  if(response.status>=500)throw fail('META_VERIFICATION_UNAVAILABLE','SNS 연결 확인이 잠시 늦어지고 있어요. 저장하지 않았으니 잠시 후 다시 시도해 주세요.',502);
+  if(response.status===401)throw fail('AUTH_REQUIRED','연결 토큰이 만료됐거나 거부됐어요. 계정을 다시 연결해 주세요.',409);
+  // GA5: an HTTP 200 with an HTML/non-JSON body is a transient upstream fault, not a rejection of the account.
+  try{data=raw?JSON.parse(raw):null;}catch{if(response.ok)throw fail('META_VERIFICATION_UNAVAILABLE','연결된 SNS 계정의 응답을 해석하지 못했어요. 잠시 후 다시 시도해 주세요.',502);data=null;}
+  if(Number(data?.error?.code)===190)throw fail('AUTH_REQUIRED','연결 토큰이 만료됐거나 거부됐어요. 계정을 다시 연결해 주세요.',409);
+  if(!response.ok||!data||data?.error)throw fail('META_VERIFICATION_REJECTED','연결된 SNS 계정 정보를 확인하지 못했어요. 저장하지 않았으니 연결 상태를 확인해 주세요.',409);
+  const direct=platform==='instagram'&&authType==='instagram-login';
+  const identity=direct?instagramIdentity(data,{requireUserId:false}):{id:graphId(data?.id),appScopedId:null,username:string(data?.username,120)};
+  if(!identity.id||!identity.username)throw fail('META_ACCOUNT_INVALID','연결된 계정의 ID와 핸들을 확인하지 못했어요.',409);
+  const pinnedAccountId=graphId(credentials.accountId);
+  if(pinnedAccountId&&pinnedAccountId!==identity.id&&(!direct||pinnedAccountId!==identity.appScopedId))throw fail('ACCOUNT_MISMATCH','연결된 토큰의 계정이 기존 계정 ID와 달라요.',409);
+  if(channel.externalId&&channel.externalId!==identity.id&&(!direct||channel.externalId!==identity.appScopedId))throw fail('ACCOUNT_MISMATCH','연결된 토큰의 계정이 기존 SYNK 채널과 달라요.',409);
+  if(identity.username.replace(/^@+/,'').toLowerCase()!==expected)throw fail('ACCOUNT_MISMATCH','연결된 계정의 실제 핸들(@사용자명)이 입력한 주소와 달라요. 오타가 없는지 확인해 주세요.',409);
+  // GA9: the token may have expired while the request was in flight, so re-check against the post-response clock.
+  const afterIso=new Date(clock()).toISOString(),afterMs=Date.parse(afterIso);
+  if(platform==='threads'){
+    if(!Number.isFinite(expiresMs)||expiresMs<=afterMs)throw fail('AUTH_REQUIRED','Threads 연결이 만료됐어요. 다시 연결한 뒤 주소를 바꿔 주세요.',409);
+  }else{
+    if(credentials.expiresAt!=null&&credentials.expiresAt!==''&&(!Number.isFinite(expiresMs)||expiresMs<=afterMs))throw fail('AUTH_REQUIRED','연결 토큰이 만료됐어요. 계정을 다시 연결한 뒤 주소를 바꿔 주세요.',409);
+    if(metaDataAccessExpired(channel,credentials,{purpose:'comments',requiredScopes:metaCommentScopes(platform,authType),now:afterIso}))throw fail('AUTH_REQUIRED','SNS 데이터 접근 권한이 만료됐어요. 다시 연결한 뒤 주소를 바꿔 주세요.',409);
+  }
+  return {identity};
+}
+
 // Real-time Meta Graph API usage headers (X-App-Usage and X-Business-Use-Case-Usage).
 // https://developers.facebook.com/docs/graph-api/overview/rate-limiting
 export const META_USAGE_TTL_MS=15*60000;
 const META_USAGE_HEADER_MAX=16384,META_REGAIN_MAX_MIN=1440;
-const BUC_COMMENT_TYPES={facebook:new Set(['pages','page']),instagram:new Set(['instagram','pages','page'])};
-const DEFAULT_BUC_TYPES=new Set(['instagram','pages','page']);
+const BUC_COMMENT_TYPES={facebook:new Set(['pages','page']),instagram:new Set(['instagram','instagram_basic','instagram_manage_comments','instagram_graph_api','pages','page'])};
+const DEFAULT_BUC_TYPES=new Set(['instagram','instagram_basic','instagram_manage_comments','instagram_graph_api','pages','page']);
 const usageNumber=value=>{const n=typeof value==='number'?value:typeof value==='string'&&value.trim()?Number(value):NaN;return Number.isFinite(n)&&n>=0?n:null;};
 const newerIso=(a,b)=>{const ta=at(a)?Date.parse(a):NaN,tb=at(b)?Date.parse(b):NaN;if(Number.isFinite(ta)&&Number.isFinite(tb))return tb>=ta?new Date(tb).toISOString():new Date(ta).toISOString();return Number.isFinite(tb)?new Date(tb).toISOString():Number.isFinite(ta)?new Date(ta).toISOString():null;};
 function normalizeScopeUsage(entry,withRegain=false){

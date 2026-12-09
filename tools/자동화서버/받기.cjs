@@ -449,6 +449,7 @@ function 이름잠금에서(c, fn) {
 
 const 이름내보내기스키마 = 'synk-handwriting-export/v1';
 const 이름이력스키마 = 'synk-name-import-seen/v1';
+const 이름이력상한 = 5000;
 const 이름항목해시꼴 = /^[0-9a-f]{16}$/;
 const 이름상위허용키 = new Set(['schema', 'updatedAt', 'items']);
 const 이름허용키 = new Set(['keyHash', 'date', '이름', '한글', '음절']);
@@ -462,7 +463,7 @@ const 이름달력확인 = (s) => {
 function 이름내보내기검증(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
   for (const k of Object.keys(v)) if (!이름상위허용키.has(k)) return false;
-  if (v.schema !== 이름내보내기스키마 || !Array.isArray(v.items) || v.items.length > 500) return false;
+  if (v.schema !== 이름내보내기스키마 || !Array.isArray(v.items) || v.items.length > 이름이력상한) return false;
   if (v.updatedAt !== undefined && typeof v.updatedAt !== 'string') return false;
   for (const x of v.items) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
@@ -492,7 +493,6 @@ function 이름이력읽기(이력파일) {
 }
 
 const 이름장부상대 = 'docs/마케팅/기획장부/손글씨이름_후보.json';
-const 이름이력상한 = 5000;
 
 /**
  * 서버가 내보낸 익명 몽골어 이름 후보를 깨끗한 임시 작업본의 손글씨이름_후보.json에 합쳐 올린다.

@@ -505,7 +505,7 @@ test('통합: 에스컬레이션 카드는 개인정보를 가린 원댓글 · �
 
 test('통합: 정책 차단(368)이면 그 채널을 24시간 쉬고 한 번만 알린다', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ rows: [댓글행(1), 댓글행(2, { remoteCreatedAt: 시간전(2) })], channels: [유호채널], sendOutcome: () => 'policy' });
+  const 서버 = 목서버({ rows: [댓글행(1), 댓글행(2, { remoteCreatedAt: 시간전(0.5) })], channels: [유호채널], sendOutcome: () => 'policy' });
   const notices = [];
   const { report } = await 돌리기(서버, 'run', { stateDir: d, notices });
   const st = 원장(d);
@@ -519,10 +519,10 @@ test('통합: 정책 차단(368)이면 그 채널을 24시간 쉬고 한 번만 
   assert.equal(notices.filter((n) => /24시간/.test(n.text)).length, 1);
 });
 
-test('통합: 채널당 한 회차 · 시간당 · 작성자당 24시간 2건 한도(기본값 10 · 60, 설정 3 · 6으로 검사)', async (t) => {
-  assert.deepEqual([doc.defaults.perRunPerChannel, doc.defaults.perChannelPerHour, doc.defaults.perChannelDeletePerHour, doc.defaults.replyDelayMs], [10, 60, 30, 1500], '12-08 10배 고속화 기본값');
+test('통합: 채널당 한 회차 · 시간당 · 작성자당 24시간 2건 한도(기본값 20 · 150, 설정 3 · 6으로 검사)', async (t) => {
+  assert.deepEqual([doc.defaults.perRunPerChannel, doc.defaults.perChannelPerHour, doc.defaults.perChannelDeletePerHour, doc.defaults.replyDelayMs], [20, 150, 30, 1000], '12-09 폭주 적체 해소 기본값');
   const d = 임시(t);
-  const 서버 = 목서버({ rows: Array.from({ length: 8 }, (_, i) => 댓글행(i + 1, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널] });
+  const 서버 = 목서버({ rows: Array.from({ length: 8 }, (_, i) => 댓글행(i + 1, { remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널] });
   const claude = 답하는클로드();
   const config = { perRunPerChannel: 3, perChannelPerHour: 6 };
   await 돌리기(서버, 'run', { stateDir: d, claude, config });
@@ -534,7 +534,7 @@ test('통합: 채널당 한 회차 · 시간당 · 작성자당 24시간 2건 �
   assert.ok(report.items.some((x) => x.reason === 'per_hour_limit'));
   // 작성자 한도: 같은 사람 댓글 3개
   const d2 = 임시(t);
-  const 같은사람 = 목서버({ rows: [1, 2, 3].map((i) => 댓글행(i, { author: 'same', remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널] });
+  const 같은사람 = 목서버({ rows: [1, 2, 3].map((i) => 댓글행(i, { author: 'same', remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널] });
   await 돌리기(같은사람, 'run', { stateDir: d2 });
   assert.equal(같은사람.보낸수(), 2);
   await 돌리기(같은사람, 'run', { stateDir: d2, now: NOW + 2 * 3600_000 });
@@ -1003,7 +1003,7 @@ test('통합 회귀 GC3: --채널은 계정켜기 · 재확인에도 적용된�
 
 test('통합 회귀 GC4 · CC1 · GC6: unknown도 한도에 바로 넣고(재확인 sent 때 중복 산입 없음), 작성자 한도의 일반 답글은 hold, 위험 분류는 escalate', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ rows: [1, 2, 3, 4].map((i) => 댓글행(i, { author: 'same', remoteCreatedAt: 시간전(1 + i / 10), text: i === 4 ? '이 영상 내용 제가 만든 거랑 똑같네요' : '영상 잘 봤어요, 도움 많이 됐어요' })), channels: [유호채널], sendOutcome: () => 'unknown', recheckOutcome: () => 'sent' });
+  const 서버 = 목서버({ rows: [1, 2, 3, 4].map((i) => 댓글행(i, { author: 'same', remoteCreatedAt: 시간전(2 - i / 10), text: i === 4 ? '이 영상 내용 제가 만든 거랑 똑같네요' : '영상 잘 봤어요, 도움 많이 됐어요' })), channels: [유호채널], sendOutcome: () => 'unknown', recheckOutcome: () => 'sent' });
   const claude = 모의클로드(({ data, n }) => (data.comment.text.includes('똑같') ? { ...답글(''), decision: 'escalate', escalationCategory: 'legal_copyright', suggestedReply: '확인해 볼게요.' } : 답글(서로다른답[(n - 1) % 서로다른답.length])));
   const notices = [];
   await 돌리기(서버, 'run', { stateDir: d, claude, notices });
@@ -1188,7 +1188,7 @@ test('2차 회귀 GB11: 서버에 시도가 생긴 뒤 5xx로 끊겨도 다시 �
 
 test('2차 회귀 GC3 · GA2 · GA18: recheck가 409(RECHECK_NOT_NEEDED)면 작업실의 그 시도(replies.attempts) 상태로 sent · failed를 가르고, 시도가 없으면 모름으로 둔다', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ rows: [댓글행(1), 댓글행(2, { remoteCreatedAt: 시간전(2) }), 댓글행(3, { remoteCreatedAt: 시간전(3) })], channels: [유호채널], sendOutcome: () => 'unknown' });
+  const 서버 = 목서버({ rows: [댓글행(1), 댓글행(2, { remoteCreatedAt: 시간전(0.8) }), 댓글행(3, { remoteCreatedAt: 시간전(0.6) })], channels: [유호채널], sendOutcome: () => 'unknown' });
   await 돌리기(서버, 'run', { stateDir: d });
   // 서버가 스스로 결과를 정리했다: 1은 올라감(행에 outboundSent), 2는 실패로 끝남, 3은 작업실에서 시도를 찾을 수 없음
   서버.attempts.get('att1').status = 'sent';
@@ -1268,7 +1268,7 @@ test('2차 회귀 GC5: 답글을 만드는 동안 72시간을 넘기면 보내�
 
 test('2차 회귀 GC6 · GB5: 채널 한도에 걸린 새 댓글은 한 번만 분류해 위험이면 바로 알리고, 일반 답글은 deferred_safe로 미뤄 다음 회차에 게시한다', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10), text: i === 4 ? '이 영상 제가 만든 거랑 똑같네요' : i === 6 ? '저작권 신고하겠습니다' : '영상 잘 봤어요, 도움 많이 됐어요' })), channels: [유호채널] });
+  const 서버 = 목서버({ rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(2 - i / 10), text: i === 4 ? '이 영상 제가 만든 거랑 똑같네요' : i === 6 ? '저작권 신고하겠습니다' : '영상 잘 봤어요, 도움 많이 됐어요' })), channels: [유호채널] });
   const claude = 모의클로드(({ data, n }) => (data.comment.text.includes('똑같') ? { ...답글(''), decision: 'escalate', escalationCategory: 'legal_copyright', suggestedReply: '확인해 볼게요.' } : 답글(서로다른답[(n - 1) % 서로다른답.length])));
   const notices = [];
   const config = { perRunPerChannel: 3, perChannelPerHour: 6 };
@@ -1296,7 +1296,7 @@ test('2차 회귀 GC7: 에스컬레이션 저장이 일시 실패하고 카드�
   const d = 임시(t);
   let 고장 = true;
   const 서버 = 목서버({
-    rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { text: '환불 요청합니다 ' + i, remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널],
+    rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { text: '환불 요청합니다 ' + i, remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널],
     onUpdate: (row) => (고장 && row?.id === 'meta:6' ? { status: 500, body: { error: 'x' } } : null),
   });
   const claude = 모의클로드(() => ({ ...답글(''), decision: 'escalate', escalationCategory: 'refund_billing', suggestedReply: '확인해 드릴게요.' }));
@@ -1316,7 +1316,7 @@ test('2차 회귀 GC7: 에스컬레이션 저장이 일시 실패하고 카드�
 
 test('2차 회귀 GC8: 같은 채널에서 1시간 안 COMMENT_UNAVAILABLE 3번 연속이면 24시간 정지 · 1회 알림, 사이에 성공이 끼면 다시 센다', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ rows: [1, 2, 3, 4].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널], sendOutcome: () => 'failed' });
+  const 서버 = 목서버({ rows: [1, 2, 3, 4].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널], sendOutcome: () => 'failed' });
   const notices = [];
   const { report } = await 돌리기(서버, 'run', { stateDir: d, notices });
   const st = 원장(d);
@@ -1327,14 +1327,14 @@ test('2차 회귀 GC8: 같은 채널에서 1시간 안 COMMENT_UNAVAILABLE 3번 
   await 돌리기(서버, 'run', { stateDir: d, notices, now: NOW + 30 * 60_000 });
   assert.equal(notices.filter((n) => /24시간/.test(n.text)).length, 1, '다시 알리지 않는다');
   const d2 = 임시(t);
-  const 서버2 = 목서버({ rows: [1, 2, 3, 4].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널], sendOutcome: (row) => (row.id === 'meta:3' ? 'sent' : 'failed') });
+  const 서버2 = 목서버({ rows: [1, 2, 3, 4].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널], sendOutcome: (row) => (row.id === 'meta:3' ? 'sent' : 'failed') });
   await 돌리기(서버2, 'run', { stateDir: d2 });
   assert.equal(원장(d2).channels['ch-yuho'].pausedUntil, undefined, '연속이 끊기면 정지하지 않는다');
 });
 
 test('2차 회귀 GC9 · GC1: sent · unknown 원장 기록과 한도 카운터는 한 번에 원자 쓰기, 원장 파일은 0600', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ rows: [1, 2, 3].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널], sendOutcome: (row) => (row.id === 'meta:2' ? 'unknown' : 'sent') });
+  const 서버 = 목서버({ rows: [1, 2, 3].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널], sendOutcome: (row) => (row.id === 'meta:2' ? 'unknown' : 'sent') });
   const 찍음 = [];
   const 원래 = fs.renameSync;
   fs.renameSync = (a, b) => { 원래(a, b); if (String(b).endsWith('state.json')) 찍음.push(JSON.parse(fs.readFileSync(b, 'utf8'))); };
@@ -1445,7 +1445,7 @@ test('3차 회귀 GA6: COMMENT_UNAVAILABLE 사이에 unknown이 끼면 연속이
   const d = 임시(t);
   // 10분 전 COMMENT_UNAVAILABLE 1번이 이미 있다 → 이번 회차 unknown → COMMENT_UNAVAILABLE → COMMENT_UNAVAILABLE
   실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: [], rateLimitHits: [], unavailableHits: [new Date(NOW - 10 * 60_000).toISOString()] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
-  const 서버 = 목서버({ rows: [1, 2, 3].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널], sendOutcome: (row) => (row.id === 'meta:1' ? 'unknown' : 'failed') });
+  const 서버 = 목서버({ rows: [1, 2, 3].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널], sendOutcome: (row) => (row.id === 'meta:1' ? 'unknown' : 'failed') });
   const notices = [];
   await 돌리기(서버, 'run', { stateDir: d, notices });
   const st = 원장(d);
@@ -1853,19 +1853,19 @@ test('12-08 통합: SYNK_SNS_SPAM_DELETE=off · 초안 모드 · canDelete=false
 
 test('12-08 통합: 채널 시간당 한도가 이미 찼으면 Claude 호출 0회로 defer, 고속 reply/quick 한 번으로 보내고 두 번째 쓰기부터 replyDelayMs만큼 쉰다', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ quick: true, rows: [1, 2, 3].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널] });
+  const 서버 = 목서버({ quick: true, rows: [1, 2, 3].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널] });
   const 쉼 = [];
   const claude = 답하는클로드();
   await 돌리기(서버, 'run', { stateDir: d, claude, sleepImpl: async (ms) => { 쉼.push(ms); } });
   assert.equal(서버.보낸수(), 3);
   assert.equal(서버.calls.filter((c) => /reply\/(preview|send)$/.test(c.path)).length, 0, 'preview · send 없이 quick만');
-  assert.deepEqual(쉼, [1500, 1500], '첫 전송은 바로, 그다음부터 1.5초');
+  assert.deepEqual(쉼, [1000, 1000], '첫 전송은 바로, 그다음부터 1초');
   const st = 원장(d);
   assert.ok(Object.values(st.items).every((x) => x.status === 'sent' && x.attemptId));
   // 시간당 한도가 찬 채널: 새 댓글이 와도 Claude를 부르지 않는다
   const d2 = 임시(t);
   const 서버2 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i)), channels: [유호채널] });
-  const st2 = { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: Array(60).fill(new Date(NOW - 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} };
+  const st2 = { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: Array(150).fill(new Date(NOW - 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} };
   실행.원장쓰기(d2, st2);
   const claude2 = 답하는클로드();
   const { report } = await 돌리기(서버2, 'run', { stateDir: d2, claude: claude2 });
@@ -2080,7 +2080,7 @@ test('GB4 통합: 삭제 직전에 한도에 넣고 deleting을 원자 저장 �
   // ① 29건 쓴 채널: 첫 삭제 응답이 끊기면(unknown) 30건이 되어 두 번째 스팸은 미룬다
   const d = 임시(t);상태(d, 29);
   const 호출때 = [];
-  const 서버 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i, { text: `bit.ly/x${i}`, remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널], deleteOutcome: (row) => { const st = 원장(d); 호출때.push([st.items[`instagram:ig-yuho:${row.externalId}`]?.status, st.items[`instagram:ig-yuho:${row.externalId}`]?.countedInDeleteLimit, st.channels['ch-yuho'].deletedAt.length]); return 'http500'; } });
+  const 서버 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i, { text: `bit.ly/x${i}`, remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널], deleteOutcome: (row) => { const st = 원장(d); 호출때.push([st.items[`instagram:ig-yuho:${row.externalId}`]?.status, st.items[`instagram:ig-yuho:${row.externalId}`]?.countedInDeleteLimit, st.channels['ch-yuho'].deletedAt.length]); return 'http500'; } });
   const { report } = await 돌리기(서버, 'run', { stateDir: d });
   assert.deepEqual(호출때, [['deleting', true, 30]], '삭제 호출 시점에 이미 원장에 deleting · 한도 30건이 저장돼 있다');
   assert.equal(서버.지운수(), 1, '31번째 삭제 요청은 보내지 않는다');
@@ -2185,8 +2185,8 @@ test('GC5 출력 검증: 숫자 키캡 이모지만 단 댓글은 모델이 dele
 
 test('GC7 통합: deferred_safe로 미룬 댓글의 본문 · revision이 바뀌면 채널 한도 중에도 다시 분류해 사람에게 올린다', async (t) => {
   const d = 임시(t);
-  const 서버 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i, { text: '영상 잘 봤습니다', remoteCreatedAt: 시간전(1 + i / 10) })), channels: [유호채널] });
-  실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: Array(60).fill(new Date(NOW - 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
+  const 서버 = 목서버({ quick: true, rows: [1, 2].map((i) => 댓글행(i, { text: '영상 잘 봤습니다', remoteCreatedAt: 시간전(2 - i / 10) })), channels: [유호채널] });
+  실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-yuho': { sentAt: Array(150).fill(new Date(NOW - 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
   const claude = 모의클로드(({ data, n }) => (data.comment.text.includes('똑같') ? { ...답글(''), decision: 'escalate', escalationCategory: 'legal_copyright', suggestedReply: '확인해 볼게요.' } : 답글(서로다른답[(n - 1) % 서로다른답.length])));
   await 돌리기(서버, 'run', { stateDir: d, claude });
   let st = 원장(d);
@@ -3611,7 +3611,7 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   // slow: perRunPerChannel 10 -> 5, replyDelayMs 1500 -> 3000
   const dSlow = 임시(t);
   const slowChannel = { ...유호채널, throttleLevel: 'slow', metaUsage: { pct: 68 } };
-  const sSlow = 목서버({ quick: true, rows: [1, 2, 3, 4, 5, 6, 7].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 20) })), channels: [slowChannel] });
+  const sSlow = 목서버({ quick: true, rows: [1, 2, 3, 4, 5, 6, 7].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(3 - i / 20) })), channels: [slowChannel] });
   const sleeps = [];
   const rSlow = await 돌리기(sSlow, 'run', { stateDir: dSlow, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 1500 }, sleepImpl: async (ms) => { sleeps.push(ms); } });
   assert.equal(sSlow.보낸수(), 5, 'slow에서 회차 상한 10 -> 5 절반');
@@ -3658,9 +3658,9 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const sMid = 목서버({
     quick: true,
     rows: [
-      댓글행(1, { text: '첫 댓글이에요', remoteCreatedAt: 시간전(1) }),
+      댓글행(1, { text: '첫 댓글이에요', remoteCreatedAt: 시간전(3) }),
       댓글행(2, { text: '둘째 댓글이에요', remoteCreatedAt: 시간전(2) }),
-      댓글행(3, { text: 'https://bit.ly/spam-later', remoteCreatedAt: 시간전(3) }),
+      댓글행(3, { text: 'https://bit.ly/spam-later', remoteCreatedAt: 시간전(1) }),
     ],
     channels: [유호채널],
     sendOutcome: () => { sentIdx += 1; return sentIdx === 1 ? { status: 'sent', metaThrottle: { level: 'pause', usage: { pct: 86 } } } : 'sent'; },
@@ -3677,7 +3677,7 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const s429 = 목서버({
     quick: true,
     rows: [
-      댓글행(1, { text: '첫 댓글', remoteCreatedAt: 시간전(1) }),
+      댓글행(1, { text: '첫 댓글', remoteCreatedAt: 시간전(3) }),
       댓글행(2, { text: '둘째 댓글', remoteCreatedAt: 시간전(2) }),
     ],
     channels: [유호채널],
@@ -3705,8 +3705,8 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const sGroup = 목서버({
     quick: true,
     rows: [
-      ...[1, 2, 3, 4, 5].map((i) => 댓글행(i, { id: `b:${i}`, externalId: `eb-${i}`, channelId: chB.id, remoteCreatedAt: 시간전(1 + i / 20) })),
-      댓글행(10, { id: 'a:1', externalId: 'ea-1', channelId: chA.id, remoteCreatedAt: 시간전(1.5) }),
+      ...[1, 2, 3, 4, 5].map((i) => 댓글행(i, { id: `b:${i}`, externalId: `eb-${i}`, channelId: chB.id, remoteCreatedAt: 시간전(3 - i / 20) })),
+      댓글행(10, { id: 'a:1', externalId: 'ea-1', channelId: chA.id, remoteCreatedAt: 시간전(2.5) }),
       댓글행(6, { id: 'b:6', externalId: 'eb-6', channelId: chB.id, remoteCreatedAt: 시간전(2) }),
     ],
     channels: [chA, chB],
@@ -3727,8 +3727,8 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const sReconn = 목서버({
     quick: true,
     rows: [
-      ...[1, 2, 3, 4, 5].map((i) => 댓글행(i, { id: `rb:${i}`, externalId: `erb-${i}`, channelId: chB.id, remoteCreatedAt: 시간전(1 + i / 20) })),
-      댓글행(10, { id: 'ra:1', externalId: 'era-1', channelId: chA.id, remoteCreatedAt: 시간전(1.5) }),
+      ...[1, 2, 3, 4, 5].map((i) => 댓글행(i, { id: `rb:${i}`, externalId: `erb-${i}`, channelId: chB.id, remoteCreatedAt: 시간전(3 - i / 20) })),
+      댓글행(10, { id: 'ra:1', externalId: 'era-1', channelId: chA.id, remoteCreatedAt: 시간전(2.5) }),
       댓글행(6, { id: 'rb:6', externalId: 'erb-6', channelId: chB.id, remoteCreatedAt: 시간전(2) }),
     ],
     channels: [chA, chB],
@@ -3742,7 +3742,7 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const dMono = 임시(t);
   const sMono = 목서버({
     quick: true,
-    rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 20) })),
+    rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(3 - i / 20) })),
     channels: [{ ...유호채널, healthThrottleLevel: 'slow', healthMetaUsage: { pct: 65 } }],
     sendOutcome: () => ({ status: 'sent', metaThrottle: { level: 'normal', usage: { pct: 10 } } }),
   });
@@ -3754,9 +3754,9 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const sBudget = 목서버({
     quick: true,
     rows: [
-      댓글행(1, { text: '첫 일반 댓글', remoteCreatedAt: 시간전(1) }),
+      댓글행(1, { text: '첫 일반 댓글', remoteCreatedAt: 시간전(3) }),
       댓글행(2, { text: '둘째 일반 댓글', remoteCreatedAt: 시간전(2) }),
-      댓글행(3, { text: 'https://bit.ly/free-casino', remoteCreatedAt: 시간전(3) }),
+      댓글행(3, { text: 'https://bit.ly/free-casino', remoteCreatedAt: 시간전(1) }),
     ],
     channels: [유호채널],
     sendOutcome: () => ({ httpStatus: 429, body: { error: '댓글 API 요청 한도를 다 썼어요.', code: 'META_RATE_LIMIT', preAttempt: true, localBudgetLimit: true } }),
@@ -3771,7 +3771,7 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const sReadBudget = 목서버({
     quick: true,
     rows: [
-      댓글행(1, { text: '첫 일반 댓글', remoteCreatedAt: 시간전(1) }),
+      댓글행(1, { text: '첫 일반 댓글', remoteCreatedAt: 시간전(3) }),
       댓글행(2, { text: 'https://bit.ly/free-casino', remoteCreatedAt: 시간전(2) }),
     ],
     channels: [유호채널],
@@ -3780,4 +3780,160 @@ test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 
   const rReadBudget = await 돌리기(sReadBudget, 'run', { stateDir: dReadBudget, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
   assert.equal(sReadBudget.지운수(), 0, 'GA5: 공용 읽기 예산 소진 시 스팸 삭제도 추가 요청 없이 유예');
   assert.ok(rReadBudget.report.items.some((x) => x.inboxId === 'meta:2' && x.action === 'defer' && x.reason === 'spam_delete_rate_limited'));
+});
+
+// ───────── 12-09 3차 고도화: 폭주 적체 해소 · GA4 · 이름 내보내기 상한 ─────────
+
+test('12-09 FIFO: 72시간 창 안 댓글은 오래된 순(만료 임박 먼저), 창 밖은 그 뒤 최신순, 동점은 id 순', async (t) => {
+  const d = 임시(t);
+  const 서버 = 목서버({
+    quick: true,
+    rows: [
+      댓글행(1, { text: '방금 본 영상이에요', remoteCreatedAt: 시간전(1) }),
+      댓글행(2, { text: '이틀 전 댓글이에요', remoteCreatedAt: 시간전(48) }),
+      댓글행(3, { text: '만료 직전 댓글이에요', remoteCreatedAt: 시간전(70) }),
+      댓글행(4, { text: '창 밖 오래된 댓글', remoteCreatedAt: 시간전(100) }),
+      댓글행(5, { text: '창 밖 덜 오래된 댓글', remoteCreatedAt: 시간전(80) }),
+      댓글행(7, { text: '같은 시각 둘째', remoteCreatedAt: 시간전(10) }),
+      댓글행(6, { text: '같은 시각 첫째', remoteCreatedAt: 시간전(10) }),
+    ],
+    channels: [유호채널],
+  });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude: 답하는클로드(), config: { perRunPerChannel: 1, perChannelPerHour: 150, replyDelayMs: 0 } });
+  assert.equal(서버.보낸수(), 1);
+  const st = 원장(d);
+  assert.equal(st.items['instagram:ig-yuho:c3'].status, 'sent', '만료가 가장 임박한 창 안 댓글을 먼저 보낸다');
+  const 순서 = [...new Set(report.items.map((x) => x.inboxId).filter(Boolean))];
+  assert.deepEqual(순서, ['meta:3', 'meta:2', 'meta:6', 'meta:7', 'meta:1', 'meta:5', 'meta:4']);
+});
+
+test('12-09 GA4: 공용 읽기 예산(budgetScope: read) 429는 첫 건부터 rate_limit_cooldown으로 기록한다', async (t) => {
+  const d = 임시(t);
+  const 서버 = 목서버({
+    quick: true,
+    rows: [댓글행(1, { text: '첫 일반 댓글', remoteCreatedAt: 시간전(2) }), 댓글행(2, { text: '둘째 일반 댓글', remoteCreatedAt: 시간전(1) })],
+    channels: [유호채널],
+    sendOutcome: () => ({ httpStatus: 429, body: { error: '댓글 API 요청 한도를 다 썼어요.', code: 'META_RATE_LIMIT', preAttempt: true, localBudgetLimit: true, budgetScope: 'read' } }),
+  });
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude: 답하는클로드(), config: { replyDelayMs: 0 } });
+  const 첫 = report.items.find((x) => x.inboxId === 'meta:1' && x.action === 'defer');
+  assert.equal(첫?.reason, 'rate_limit_cooldown', '읽기 예산 소진은 답글 전용 local_write_budget이 아니다');
+  assert.ok(!report.items.some((x) => x.reason === 'local_write_budget'));
+  assert.ok(report.items.some((x) => x.inboxId === 'meta:2' && x.action === 'defer' && x.reason === 'rate_limit_cooldown'));
+});
+
+test('12-09 이름 내보내기 상한 5000(CA2·GA8): 5000건은 그대로 보존하고 5001건 초과 시 가장 오래된 1건을 잘라 최신 5000건만 남긴다', (t) => {
+  const dir = 임시(t);
+  const q = {};
+  for (let i = 0; i < 5005; i += 1) {
+    const keyHash = i.toString(16).padStart(16, '0');
+    q[keyHash] = { keyHash, date: '2026-12-08', recordedAt: new Date(NOW - (5005 - i) * 1000).toISOString(), 이름: `Нэр${i}`, 한글: '이름', 음절: ['이', '름'] };
+  }
+  const r = 실행.이름후보내보내기(dir, q, NOW);
+  assert.equal(r.count, 5000, 'CA2/GA8: 정확히 5000건 상한에서 자른다');
+  const out = JSON.parse(fs.readFileSync(r.file, 'utf8'));
+  assert.equal(out.items.length, 5000);
+  assert.equal(out.items[0].keyHash, (5).toString(16).padStart(16, '0'), '오래된 5건이 밀리고 6번째부터 유지');
+  assert.equal(out.items[4999].keyHash, (5004).toString(16).padStart(16, '0'), '최신 항목 유지');
+});
+
+test('12-09 공용 몽골 이름 모듈 · 핵심 검수 회귀(B1·GB2·GB3·GB4·GA4·CB1·CB2)', () => {
+  const 공용 = require('../tools/sns댓글소통/lib/몽골이름답글.js');
+  assert.equal(공용.몽골이름문구.length, 30);
+  assert.equal(실행.몽골이름문구, 공용.몽골이름문구);
+  const mn = P('lab-mn');
+  const row = { text: 'Анужин', author: 'fan' };
+  const 보통 = 공용.몽골이름답글만들기({ persona: mn, row, config: doc.defaults, keyHash: '00000000' });
+  assert.equal(보통.source, 'mongolian_name_auto');
+  assert.deepEqual(실행.몽골이름답글시도({ persona: mn, row, config: doc.defaults, keyHash: '00000000' }), 보통, '기존 몽골이름답글시도 결과 보존');
+  const 짧게 = 공용.몽골이름답글만들기({ persona: mn, row, config: doc.defaults, keyHash: '00000000', maxCodePoints: 5 });
+  assert.equal(짧게, null, '모든 후보가 길면 자르지 않고 null');
+  assert.equal(공용.이름게시물문구인가('Таны нэрийг солонгос үсгээр бичиж өгье, нэрээ үлдээгээрэй'), true);
+  assert.equal(공용.이름게시물문구인가('Миний нэрээ бичлээ'), false);
+  // GB3 · CB2: 몽골어 동사 부정형(битгий/бүү)과 요청 없는 한국어 설명문은 이름 게시물이 아니다
+  assert.equal(공용.이름게시물문구인가('Нэрээ битгий бичээрэй.'), false);
+  assert.equal(공용.이름게시물문구인가('Нэрээ битгий үлдээгээрэй.'), false);
+  assert.equal(공용.이름게시물문구인가('Нэрээ бүү бичээрэй.'), false);
+  assert.equal(공용.이름게시물문구인가('오늘은 몽골 이름을 한글로 읽는 법을 배워요.'), false);
+  assert.equal(공용.이름게시물문구인가('몽골 이름을 한글로 쓰는 법을 설명합니다. 이름 변환 요청은 받지 않습니다.'), false);
+  // GB4: 「받지만」 같은 양보 긍정 표현은 거절로 오인하지 않는다
+  assert.equal(공용.이름게시물문구인가('몽골 이름을 한글로 써 드려요. 이름 요청은 받지만 하루에 세 명씩 답해요.'), true);
+  // B1 · GB2 · CB1: 명시적 거절·마감 문구가 캡션에 있으면 기존 이름 답글 2건이 달려 있어도 false 반환
+  const closedPost = { id: 'p-closed', url: 'https://www.instagram.com/reel/CLOSED/', title: '몽골 이름을 한글로 써 드려요', text: '이름 요청 마감되었습니다.' };
+  const priorReplies = [
+    { post: closedPost, isAccountReply: true, text: 'Анужин → 아누진 ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!' },
+    { post: closedPost, isAccountReply: true, text: 'Бат → 바트 ✨ Гоё нэр байна, ингэж дуудагдана шүү.' },
+  ];
+  assert.equal(실행.이름게시물인가({ post: closedPost }, priorReplies), false, 'B1/GB2/CB1: 거절·마감 캡션은 과거 답글 2건 추론보다 우선');
+  // GA4: 명시적 미등록 핸들로 개명된 채널은 기존 표시 이름이 SYNK LAB Mongolia여도 자동 답글 페르소나를 부여하지 않고 null(no_persona) 보류한다(단, 잠금 페르소나는 안전상 계속 잠금)
+  assert.equal(페르소나.resolvePersona({ id: 'ws-uuid-1', name: 'SYNK LAB Mongolia', platform: 'instagram', handle: '@unregistered_new_handle', url: 'https://www.instagram.com/unregistered_new_handle/' }, doc), null, 'GA4: 미등록 명시 핸들은 이름 패턴으로 자동 답글하지 않음');
+  assert.equal(페르소나.resolvePersona({ id: 'ws-uuid-2', name: 'SYNK LAB Mongolia', platform: 'facebook', handle: null, url: 'https://www.facebook.com/profile.php?id=61599999999' }, doc)?.id, 'lab-mn', '핸들 없는 숫자 페이지는 이름 패턴 유지');
+  assert.equal(페르소나.resolvePersona({ id: 'ws-uuid-3', name: 'SYNK SHIFT', platform: 'threads', handle: '@synkshift', url: 'https://www.threads.com/@synkshift' }, doc)?.id, 'yuhokorean', 'threads.com 정본 핸들 매칭');
+  assert.equal(페르소나.resolvePersona({ id: 'ws-uuid-4', name: '솔리오 신규', platform: 'instagram', handle: '@unregistered_solio' }, doc)?.id, 'shift-channels', '잠금 페르소나는 미등록 핸들이어도 안전 잠금 유지');
+});
+
+// ───────── 핵심 2차 교차 검수(core2) 회귀 ─────────
+
+test('core2 B1 · GB8 · GB9 · GB10 · CB3: 몽골어 일상어는 거절로 오인하지 않고, 신청이 마감 · 이름 쓰지 말라는 캡션은 키릴 이름도 답하지 않는다', () => {
+  const 공용 = require('../tools/sns댓글소통/lib/몽골이름답글.js');
+  for (const caption of [
+    'Нэрээ бүүр үлдээгээрэй',
+    'Бүүвэй дуу сонсоод нэрээ үлдээгээрэй',
+    'Сайхан үнэр. Таны нэрийг бичээрэй',
+    'Энэрэл гэдэг нэртэй хүн байна уу? Нэрээ үлдээгээрэй',
+    'нэртэй хүмүүс нэрээ бичээрэй',
+  ]) {
+    assert.equal(공용.이름게시물거절인가(caption), false, caption);
+    assert.equal(공용.이름게시물문구인가(caption), true, caption);
+  }
+  assert.equal(공용.이름게시물문구인가('손글씨 이름 신청이 마감되었습니다.'), false);
+  assert.equal(공용.이름게시물거절인가('손글씨 이름 신청이 마감되었습니다.'), true);
+  assert.equal(공용.이름게시물문구인가('댓글에 이름을 남겨 주세요. 몽골 이름을 한글로 바꿔 줄게요.'), true);
+  assert.equal(공용.이름게시물문구인가('이름을 한글로 써 줄게요'), true);
+  // GA3 · GA12: 「주」 한 글자가 아니라 실제 제공 · 요청 어미까지 있어야 이름 게시물이다
+  assert.equal(공용.이름게시물문구인가('이름을 한글로 써 드려요'), true);
+  assert.equal(공용.이름게시물문구인가('이름을 한글로 적어 주세요'), true);
+  assert.equal(공용.이름게시물문구인가('몽골 이름을 한글로 바꿔 주는 앱을 소개합니다.'), false, '앱 소개는 이름 요청 게시물이 아니다');
+  assert.equal(공용.이름게시물문구인가('몽골 이름을 한글로 써 주지 않습니다.'), false, '부정문은 이름 요청 게시물이 아니다');
+  const mn = P('lab-mn');
+  const 이름행 = (post) => ({ author: 'u', text: 'Анужин', post });
+  assert.equal(공용.몽골이름답글만들기({ persona: mn, row: 이름행({ title: '', text: 'Нэрээ битгий бичээрэй.' }), config: doc.defaults }), null, 'GB9: 거절 캡션에서는 키릴 이름도 답하지 않는다');
+  assert.ok(공용.몽골이름답글만들기({ persona: mn, row: 이름행({ title: '', text: '오늘의 한국어 표현' }), config: doc.defaults }), '일반 영상의 키릴 단독 이름은 그대로 답한다');
+});
+
+test('core2 GB6 · GB7 · GB12 · GB13 · CB2: 명시 핸들 추출(@경로 · 숫자 페이지 · 모바일 호스트)과 플랫폼 단독 후보', () => {
+  const 고름 = (c, d = doc) => 페르소나.resolvePersona(c, d)?.id ?? null;
+  assert.equal(고름({ id: 'k1', name: 'SYNK LAB Mongolia', platform: 'youtube', url: 'https://www.youtube.com/@channel' }), null, '@channel은 예약 경로가 아니라 미등록 명시 핸들');
+  assert.equal(고름({ id: 'k2', name: 'SYNK LAB Mongolia', platform: 'facebook', url: 'https://www.facebook.com/61599999999' }), 'lab-mn', '숫자 페이지 id는 이름 패턴 매칭을 막지 않는다');
+  // GA2 · GA11: 숫자 경로를 비핸들로 보는 것은 Facebook URL뿐이다. Instagram 숫자 사용자명은 미등록 명시 핸들이라 이름 폴백을 막는다
+  assert.equal(고름({ id: 'k2b', name: 'SYNK LAB Mongolia', platform: 'instagram', url: 'https://www.instagram.com/12345/' }), null, 'Instagram 숫자 사용자명은 명시 핸들');
+  assert.equal(고름({ id: 'k2c', name: 'SYNK LAB Mongolia', platform: 'instagram', handle: '12345' }), null, '숫자 handle 값도 명시 핸들');
+  assert.equal(고름({ id: 'k3', name: 'SYNK LAB Mongolia', platform: 'facebook', url: 'https://m.facebook.com/unregistered_mobile' }), null, '모바일 호스트에서도 명시 핸들을 뽑는다');
+  assert.equal(고름({ id: 'k4', name: 'x', platform: 'threads', handle: null, url: 'https://www.threads.com/@synkshift' }), 'yuhokorean', 'handle 없이 URL만으로 맞춘다');
+  const 플랫폼문서 = JSON.parse(JSON.stringify(doc));
+  플랫폼문서.personas.find((p) => p.id === 'yuhobuilds').match.platforms = ['instagram'];
+  assert.equal(고름({ id: 'k5', name: '', platform: 'instagram', handle: '@new_handle' }, 플랫폼문서), null, '미등록 명시 핸들이면 플랫폼 단독 자동 페르소나를 고르지 않는다');
+  assert.equal(고름({ id: 'k6', name: '', platform: 'instagram' }, 플랫폼문서), 'yuhobuilds', '명시 핸들이 없으면 플랫폼 후보를 쓴다');
+});
+
+test('core2 GB3 · CB6: Threads 채널은 기본값이 20 · 150이어도 10건/회 · 60건/시간 · 1.5초 간격 상한을 지킨다', async (t) => {
+  assert.deepEqual([doc.defaults.perRunPerChannel, doc.defaults.perChannelPerHour], [20, 150]);
+  const 스레드채널 = { id: 'ch-th', name: 'SYNK SHIFT', platform: 'threads', handle: '@synkshift', url: 'https://www.threads.com/@synkshift' };
+  const 스레드행 = (i) => 댓글행(i, { id: `th:${i}`, channelId: 'ch-th', sourceAccountId: 'th-acct', source: 'api:threads', remoteCreatedAt: 시간전(2 - i / 100), url: 'https://www.threads.com/@synkshift/post/ABC123' });
+  const d = 임시(t);
+  const 서버 = 목서버({ rows: Array.from({ length: 12 }, (_, i) => 스레드행(i + 1)), channels: [스레드채널] });
+  const 쉼 = [];
+  // 11번째부터 품질 검사(최근 답글 중복)에 걸리지 않도록 서로 다른 답글 15개를 준다 — 멈춤은 회차 한도 때문이어야 한다
+  const 더많은답 = [...서로다른답, '오늘 올린 편이 도움이 됐다니 다행이에요.', '천천히 따라 하시면 금방 익숙해질 거예요.', '질문 남겨 주셔서 다음 편 주제를 정했어요.', '저도 그 장면 만들 때 제일 재밌었어요.', '꾸준히 봐 주시는 분들 덕분에 힘이 나요.'];
+  const 넉넉한클로드 = 모의클로드(({ n }) => 답글(더많은답[(n - 1) % 더많은답.length]));
+  const { report } = await 돌리기(서버, 'run', { stateDir: d, claude: 넉넉한클로드, config: doc.defaults, sleepImpl: async (ms) => { 쉼.push(ms); } });
+  assert.equal(서버.보낸수(), 10, 'Threads는 회차당 10건');
+  assert.ok(report.items.some((x) => x.action === 'defer' && x.reason === 'per_run_limit'), JSON.stringify(report.items.map((x) => [x.action, x.reason])));
+  assert.ok(쉼.length > 0 && 쉼.every((ms) => ms === 1500), `Threads 쓰기 간격은 1.5초: ${JSON.stringify(쉼)}`);
+  const d2 = 임시(t);
+  실행.원장쓰기(d2, { schema: 실행.STATE_SCHEMA, items: {}, channels: { 'ch-th': { sentAt: Array(60).fill(new Date(NOW - 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
+  const 서버2 = 목서버({ rows: [스레드행(1), 스레드행(2)], channels: [스레드채널] });
+  const { report: r2 } = await 돌리기(서버2, 'run', { stateDir: d2, config: doc.defaults });
+  assert.equal(서버2.보낸수(), 0, 'Threads는 시간당 60건에서 멈춘다');
+  assert.equal(r2.items.filter((x) => x.action === 'defer' && x.reason === 'per_hour_limit').length, 2);
 });

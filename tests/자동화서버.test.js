@@ -4729,6 +4729,12 @@ test('손글씨이름 후보 받기(12-08): 엄격 검증 · 멱등 병합 · �
   assert.equal(이름내보내기검증({ schema: 'synk-handwriting-export/v1', items: [{ ...좋은항목, date: '2026-02-30' }] }), false, '없는 달력 날짜 거절');
   assert.equal(이름내보내기검증({ schema: 'synk-handwriting-export/v1', items: [{ ...좋은항목, 이름: 'А'.repeat(41) }] }), false);
   assert.equal(이름내보내기검증({ schema: 'synk-handwriting-export/v1', items: [{ ...좋은항목, 음절: ['아', '누'] }] }), false, '음절·한글 불일치 거절');
+  const 오백일 = Array.from({ length: 501 }, (_, i) => ({ ...좋은항목, keyHash: i.toString(16).padStart(16, '0') }));
+  assert.equal(이름내보내기검증({ schema: 'synk-handwriting-export/v1', items: 오백일 }), true, 'GA3: 500건 초과(501건) 정상 허용');
+  const 오천 = Array.from({ length: 5000 }, (_, i) => ({ ...좋은항목, keyHash: i.toString(16).padStart(16, '0') }));
+  assert.equal(이름내보내기검증({ schema: 'synk-handwriting-export/v1', items: 오천 }), true, 'GA8: 정확히 5000건 상한 허용');
+  const 오천일 = Array.from({ length: 5001 }, (_, i) => ({ ...좋은항목, keyHash: i.toString(16).padStart(16, '0') }));
+  assert.equal(이름내보내기검증({ schema: 'synk-handwriting-export/v1', items: 오천일 }), false, 'GA3/GA8: 5000건 상한 초과(5001건) 거절');
 
   // 임시 origin 저장소로 E2E 병합 · 푸시 실패 미룸 · 깨진 이력 fail-closed 검증
   const 초기장부 = JSON.stringify({ schema: 'synk-handwriting-name-queue/v1', 설명: '시험', 갱신: '2026-12-07', 후보: [] }, null, 2) + '\n';

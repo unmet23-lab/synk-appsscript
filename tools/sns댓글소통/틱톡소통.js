@@ -27,7 +27,7 @@ const 생성 = require('./lib/생성.js');
 const 워크 = require('./lib/워크스페이스.js');
 const 틱톡 = require('./lib/틱톡.js');
 const { ego실행감싸기 } = require('../lib/ego차례.js');
-const { 변환하기 } = require('../lib/몽골이름한글.js');
+const { 몽골이름답글만들기, 이름게시물문구인가 } = require('./lib/몽골이름답글.js');
 
 const STATE_SCHEMA = 'synk-tiktok-comment-state/v1';
 const STATE_FILE = 'tiktok-state.json';
@@ -37,8 +37,10 @@ const 보관일 = 45;
 const 종결 = new Set(['sending', 'sent', 'unknown', 'escalated', 'hold', 'ignored', 'dm_owned']);
 const 영구보존 = new Set(['sending', 'unknown']);
 const 실패재시도상한 = 3;
-// 틱톡 한도는 정본 기본값보다 넉넉해질 수 없다(채널당 1회 3건 · 1시간 6건 · 작성자 24시간 2건)
-const 한도상한 = { perRunPerChannel: 3, perChannelPerHour: 6, perAuthorPer24h: 2 };
+// 틱톡 한도는 정본 기본값보다 넉넉해질 수 없다(채널당 1회 8건 · 1시간 15건 · 작성자 24시간 2건, 12-09 안전 상향)
+const 한도상한 = { perRunPerChannel: 8, perChannelPerHour: 15, perAuthorPer24h: 2 };
+// 명시했지만 음수 · 숫자 아님처럼 잘못된 한도는 상한이 아니라 이 보수 기본값으로 떨어진다(fail-closed)
+const 한도보수 = { perRunPerChannel: 3, perChannelPerHour: 6, perAuthorPer24h: 2 };
 const 카테고리글 = {
   refund_billing: '환불, 결제', business_inquiry: '가격, 견적, 협업 문의', legal_copyright: '저작권, 신고, 법적 문제', dispute_anger: '강한 불만',
   abuse_hate: '욕설, 혐오', personal_sensitive: '개인정보, 비자, 의료, 법률', politics_religion: '정치, 종교', self_harm: '자해 위험', minor_safety: '미성년 안전',
@@ -56,19 +58,6 @@ const 보류이유글 = {
   per_author_limit: '같은 작성자 24시간 답글 한도에 도달해 보류함',
   auto_disabled: '자동 답글이 꺼져 있거나 보류 전용 채널이라 보류함',
 };
-const 몽골이름표시 = (r) => `${r.원래이름 || r.이름} → ${(Array.isArray(r.후보) && r.후보.length ? r.후보 : [r.한글]).slice(0, 2).join(' / ')}`;
-const 몽골이름문구 = Object.freeze([
-  (r) => `${몽골이름표시(r)} ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!`,
-  (r) => `${몽골이름표시(r)} ✍️ Солонгосоор ингэж бичдэг шүү.`,
-  (r) => `${몽골이름표시(r)} 😊 Хангылаар яг ингэж бичигддэг юм.`,
-  (r) => `${몽골이름표시(r)} ✨ Гоё нэр байна, ингэж дуудагдана шүү.`,
-  (r) => `${몽골이름표시(r)} ✍️ Хадгалаад аваад өөрөө бичээд үзээрэй.`,
-  (r) => `${몽골이름표시(r)} 😊 Солонгос найзууд чинь ингэж дуудна шүү.`,
-  (r) => `${몽골이름표시(r)} ✨ Дараа гар бичмэлээр хийх санаанд орууллаа!`,
-  (r) => `${몽골이름표시(r)} ✍️ Хангылаар маш эвтэйхэн харагдаж байна.`,
-  (r) => `${몽골이름표시(r)} 😊 Энэ дуудлагаараа солонгосоор их гоё сонсогддог.`,
-  (r) => `${몽골이름표시(r)} ✨ Дарааллыг нь дагаад дэвтэртээ туршаад үзээрэй.`,
-]);
 
 // ───────── 인자 ─────────
 
@@ -179,26 +168,15 @@ const authorKeyOf = (chKey, author) => (틱톡.handleKey(author) ? `${chKey}|nam
 // ───────── 몽골어 이름 무LLM 답글 ─────────
 
 /**
- * lab-mn(synk.mn) 이름 요청을 LLM 없이 결정적으로 바꾼다. 품질 검사를 통과하고 틱톡 150자 안에 드는 문구만 쓴다.
- * 이름 요청이 아니거나 열 가지 모두 떨어지면 null(기존 생성 흐름으로 넘긴다).
+ * lab-mn(synk.mn) 이름 요청을 LLM 없이 결정적으로 바꾼다(메타 채널과 같은 30종 문구 · 최근 답글 지문 반복 차단 공용 모듈).
+ * 품질 검사를 통과하고 틱톡 150자 안에 드는 문구만 쓰며(자르지 않음), 이름 요청 영상 캡션이면 로마자 단독 이름도 바꾼다.
+ * 이름 요청이 아니거나 30종 모두 떨어지면 null(기존 생성 흐름으로 넘긴다).
  */
 function 몽골이름틱톡답글({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = {}) {
-  if (persona?.id !== 'lab-mn') return null;
-  const res = 변환하기(row?.text);
-  if (!res || res.허용 !== true) return null;
-  const seed = Number.parseInt(String(keyHash || '0').slice(0, 8), 16);
-  const start = Number.isFinite(seed) ? Math.abs(seed) % 몽골이름문구.length : 0;
-  for (let i = 0; i < 몽골이름문구.length; i += 1) {
-    const text = 몽골이름문구[(start + i) % 몽골이름문구.length](res);
-    if (!틱톡.fitsTikTokLimit(text)) continue;
-    const q = 검증.checkReplyQuality(text, { persona, comment: { text: row?.text || '', author: row?.author || '' }, replyLanguage: 'mn', recentReplies, dmKeywords, config });
-    if (!q.ok) continue;
-    return {
-      action: 'reply', reason: 'mongolian_name_auto', replyText: text, replyLanguage: 'mn', detectedLanguage: 'mn',
-      commentKo: `몽골 이름 ${res.이름} 한글 표기 요청(${res.한글})`, reasonKo: '몽골어 이름 한글 표기 자동 변환', confidence: 1, source: 'mongolian_name_auto',
-    };
-  }
-  return null;
+  return 몽골이름답글만들기({
+    persona, row, recentReplies, dmKeywords, config, keyHash,
+    이름게시물: 이름게시물문구인가(row?.post?.text), maxCodePoints: 150,
+  });
 }
 
 // ───────── 텔레그램 ─────────
@@ -244,7 +222,14 @@ async function run(opts, deps = {}) {
   const notify = deps.notifyImpl || 기본알림(env);
   const doc = deps.personasDoc || 페르소나.loadPersonas();
   const cfg = { ...doc.defaults, maxGenerationsPerRun: 15, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
-  const 한도 = Object.fromEntries(Object.entries(한도상한).map(([k, v]) => [k, Math.min(Number(cfg[k]) || v, v)]));
+  // GB5: 명시한 0 한도가 falsy 대체로 상한값(8/15/2)으로 치환되지 않도록 0 이상 유한 숫자만 그대로 상한 적용한다.
+  // 미지정(undefined · null · '')만 상한값을 쓰고, 음수 · 숫자 아님처럼 잘못 적힌 값은 보수 기본값(3/6/2)으로 닫는다.
+  const 한도 = Object.fromEntries(Object.entries(한도상한).map(([k, v]) => {
+    const raw = cfg[k];
+    if (raw === undefined || raw === null || raw === '') return [k, v];
+    const n = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN;
+    return [k, Number.isFinite(n) && n >= 0 ? Math.min(n, v) : Math.min(한도보수[k], v)];
+  }));
   const dry = opts.mode === 'dry';
   // 답글 발송의 ego 자리 감싸기(GA5) — 운영(실제 ego)은 ego실행감싸기, 시험은 egoSlotImpl로 대기를 흉내 낸다. runEgoImpl만 준 기존 시험은 그대로 지난다.
   const 슬롯감싸기 = typeof deps.egoSlotImpl === 'function'
@@ -388,7 +373,7 @@ async function run(opts, deps = {}) {
     };
     const 최근답글 = (chKey) => Object.values(state.items)
       .filter((it) => it.channelId === chKey && it.replyText && ['sent', 'hold', 'unknown'].includes(it.status))
-      .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, cfg.recentRepliesWindow || 10).map((it) => it.replyText);
+      .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, cfg.recentRepliesWindow || 20).map((it) => it.replyText);
     const 전송중수 = (chKey, authorKey = null) => {
       const curNow = nowFn();
       const win = authorKey ? 24 * 시간 : 시간;
@@ -406,7 +391,7 @@ async function run(opts, deps = {}) {
       return 생성.generateReply({
         persona, comment: { text: row.text, author: row.author, createdAt: row.createdAt }, post: { url: row.post.url, title: '', text: row.post.text },
         recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, persona), allowedLanguages: doc.autoAllowedLanguages, config: cfg,
-        callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions,
+        callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions, isNamePost: 이름게시물문구인가(row?.post?.text),
       });
     };
     const 분류 = (st, persona, d = {}) => ({
@@ -422,6 +407,246 @@ async function run(opts, deps = {}) {
       return 종결.has(entry.status) || (entry.status === 'failed' && (entry.failures || 0) >= 실패재시도상한);
     };
 
+    // 에스컬레이션 카드 — 긴급 먼저, 비긴급은 위험 범주 우선으로 하루 5통까지(보낸 것만 센다 · 발송 시각 기준 날짜 사용).
+    // GA10 · GA4: 회차는 2패스다. 1패스가 모든 계정을 수집하고 위험 댓글만 먼저 기록한 뒤, 어떤 계정의 일반 답글 브라우저 호출보다 앞서
+    // 전역으로 한 번(retryUrgentOnFail: true) 모든 계정의 위험 카드를 계정 간 우선순위와 하루 5통 상한대로 보낸다. 2패스가 끝나면 한 번 더 부른다
+    // (card_sent · card_suppressed는 다시 보내지 않는다). 첫 플러시에서 실패한 긴급 카드만 이번회차시도카드에 넣지 않아 회차 끝에 딱 한 번 더 시도한다.
+    const 이번회차시도카드 = new Set(); // 이번 회차에 이미 시도한 카드(실패 · 로컬 억제 포함)는 다시 세거나 보내지 않는다
+    const 대기카드보내기 = async ({ retryUrgentOnFail = false } = {}) => {
+      const 대기카드 = Object.values(state.items).filter((it) => it.cardState === 'card_pending' && it.card && !이번회차시도카드.has(it) && (!opts.accounts || opts.accounts.some((h) => it.channelId === `tiktok:${h}`)));
+      const 우선 = (it) => (it.urgent === true ? -1 : (카테고리우선순위[it.category] ?? 4));
+      대기카드.sort((a, b) => 우선(a) - 우선(b));
+      for (const it of 대기카드) {
+        const 긴급 = it.urgent === true;
+        if (!(retryUrgentOnFail && 긴급)) 이번회차시도카드.add(it);
+        const cardNow = nowFn();
+        const cardDay = 서울날(cardNow);
+        if (state.escalations.day !== cardDay) state.escalations = { day: cardDay, count: 0 };
+        if (!긴급 && state.escalations.count >= (cfg.escalationsPerDay || 5)) {
+          // 작업실에 미러된 건은 수신함에서 볼 수 있어 억제하고, 작업실 없이 로컬만 돌 때는 다음 날 이어서 보낸다
+          if (it.inboxId) it.cardState = 'card_suppressed';
+          세기('card_suppressed');
+          저장();
+          continue;
+        }
+        let r;
+        try { r = await notify(it.card.text, { silent: it.card.silent !== false }); } catch (e) { r = { ok: false, error: e.message }; }
+        if (r?.ok) {
+          const sentNow = nowFn();
+          const sentDay = 서울날(sentNow);
+          if (state.escalations.day !== sentDay) state.escalations = { day: sentDay, count: 0 };
+          it.cardState = 'card_sent';
+          it.cardSentAt = new Date(sentNow).toISOString();
+          if (!긴급) state.escalations.count += 1;
+          이번회차시도카드.add(it);
+          세기('card_sent');
+        } else 세기('card_failed');
+        저장();
+      }
+    };
+
+    // GA10: 댓글 한 건 처리(1패스 위험 댓글 · 2패스 일반 댓글 · 드라이런 공용). 'break'를 돌려주면 그 계정의 남은 댓글을 멈춘다.
+    const 항목처리 = async (ctx, item) => {
+      const { profile, persona, chKey, ch, acct, 미확인보호찾기 } = ctx;
+      const { c, key, keyHash, row, entry, authorKey, th, pre, createdAt, caption } = item;
+      const isEscalate = pre.action === 'escalate';
+      // GB4: 위험 댓글은 상한과 무관하게 모두 처리하되 처리 수에는 넣어, 일반 댓글이 --최대를 넘치지 않게 한다
+      if (!isEscalate && ctx.새처리수 >= opts.max) return 'break';
+      const 보고 = (action, reason) => { report.items.push({ key, handle: profile.handle, personaId: persona.id, action, reason }); 세기(action); };
+      // GB2 · CB1: 같은 회차 앞 댓글의 발송이 sending · unknown으로 남았으면 같은 (작성자, 본문) 후속 댓글은 바로 막는다
+      const 회차보호 = 미확인보호찾기(authorKey, th);
+      if (회차보호) { 보고('already_processed', `${회차보호.status}_guard`); return; }
+      ctx.새처리수 += 1;
+      if (dry) { 보고(pre.action, pre.reason); return; }
+
+      const 보류 = async (fields, draftText = '', d = {}) => {
+        const holdReasonKo = fields.reason === 'older_than_window'
+          ? `자동 답글 허용 시간(${opts.hours}시간)을 지나 보류함`
+          : (보류이유글[fields.reason] || fields.reason || '');
+        const triage = 분류('hold', persona, { ...d, reasonKo: holdReasonKo, reason: fields.reason });
+        const m = await 미러(profile, row, { replyDraft: draftText, triage, keyHash, itemKey: key });
+        const syncFields = m?.failed ? { syncPending: true, syncPayload: { author: row.author, text: 검증.maskPii(row.text), draft: 검증.maskPii(draftText), keyHash, triage } } : { syncPending: false };
+        기록(key, row, persona, { status: 'hold', replyText: draftText || null, ...(m?.inboxId ? { inboxId: m.inboxId } : {}), ...syncFields, ...fields });
+        보고('hold', fields.reason);
+      };
+      const 에스컬레이션 = async (d) => {
+        const triage = 분류('needs_human', persona, d);
+        const m = await 미러(profile, row, { replyDraft: d.suggestedReply || '', triage, keyHash, itemKey: key });
+        const syncFields = m?.failed ? { syncPending: true, syncPayload: { author: row.author, text: 검증.maskPii(row.text), draft: 검증.maskPii(d.suggestedReply || ''), keyHash, triage } } : { syncPending: false };
+        기록(key, row, persona, {
+          status: 'escalated', category: d.category || null, urgent: d.urgent === true, reason: d.reason || null, ...(m?.inboxId ? { inboxId: m.inboxId } : {}), ...syncFields,
+          cardState: 'card_pending', card: { text: 카드글({ persona, profile, row, decision: d, inboxId: m?.inboxId || null }), silent: d.urgent !== true },
+        });
+        보고('escalate', d.reason || d.category);
+      };
+
+      if (pre.action === 'ignore' || pre.action === 'delete_spam') { 기록(key, row, persona, { status: 'ignored', reason: pre.reason }); 보고('ignore', pre.reason); return; }
+      if (pre.action === 'hold_truncated') { await 보류({ reason: pre.reason || 'content_truncated' }); return; }
+      if (pre.action === 'skip') {
+        if (pre.reason === 'dm_owned') 기록(key, row, persona, { status: 'dm_owned', reason: 'dm_owned' });
+        보고('skip', pre.reason); return;
+      }
+      if (pre.action === 'escalate') { await 에스컬레이션({ category: pre.category, urgent: pre.urgent, reason: pre.reason }); return; }
+      const 이름시도 = () => 몽골이름틱톡답글({ persona, row, recentReplies: 최근답글(chKey), dmKeywords: 키워드들(row, persona), config: cfg, keyHash });
+
+      if (pre.action === 'hold_stale') {
+        // 72시간이 지났거나 시각을 못 읽은 댓글 — 자동 게시는 절대 하지 않고 초안만 남긴다(텔레그램 0)
+        if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); return; }
+        const 이유 = createdAt === null ? 'time_unknown' : 'older_than_window';
+        const 이름초안 = 이름시도();
+        if (이름초안) { 묵은초안수 += 1; await 보류({ reason: 이유, source: 이름초안.source, model: 'deterministic:mongolian_name_auto' }, 이름초안.replyText, 이름초안); return; }
+        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 키소진 ? 'keys_exhausted' : 'generation_budget'); return; }
+        묵은초안수 += 1;
+        const g = await 생성하기(persona, row);
+        if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); return; }
+        if (g.action === 'error') { 기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 }); 보고('error', g.reason); return; }
+        if (g.action === 'escalate') { await 에스컬레이션(g); return; }
+        const draft = g.replyText || g.suggestedReply || '';
+        await 보류({ reason: 이유 }, 틱톡.fitsTikTokLimit(draft) ? draft : '', g);
+        return;
+      }
+
+      // candidate
+      let 작성자한도 = false;
+      if (opts.mode === 'run') {
+        if (ctx.보내기멈춤) { 보고('defer', ctx.보내기멈춤); return; }
+        if (ctx.보낸이번 >= 한도.perRunPerChannel) { 보고('defer', 'per_run_limit'); return; }
+        if ((ch.sentAt || []).length + 전송중수(chKey) >= 한도.perChannelPerHour) { 보고('defer', 'per_hour_limit'); return; }
+        작성자한도 = Boolean(authorKey) && ((state.authors[authorKey] || []).length + 전송중수(chKey, authorKey)) >= 한도.perAuthorPer24h;
+      }
+      const 이름결정 = 이름시도();
+      let g = 이름결정;
+      if (!g) {
+        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 키소진 ? 'keys_exhausted' : 'generation_budget'); return; }
+        g = await 생성하기(persona, row);
+      }
+      if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); return; }
+      if (g.action === 'error') { 기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 }); 보고('error', g.reason); return; }
+      if (g.action === 'skip') { 기록(key, row, persona, { status: 'ignored', reason: g.reason }); 보고('ignore', g.reason); return; }
+      if (g.action === 'escalate') { await 에스컬레이션(g); return; }
+      const 이름표 = 이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto' } : {};
+      if (g.action === 'hold') { await 보류({ reason: g.reason, issues: g.issues || null }, g.replyText || g.suggestedReply || '', g); return; }
+      // reply — 150자를 넘으면 자르지 않는다(문장이 깨진 채 올라가는 사고 차단)
+      if (!틱톡.fitsTikTokLimit(g.replyText)) { await 보류({ reason: 'tiktok_too_long', ...이름표 }, g.replyText, g); return; }
+      if (opts.mode === 'draft' || 작성자한도 || !persona.autoEnabled || 페르소나.isLockedPersona(persona)) {
+        const why = opts.mode === 'draft' ? 'shadow_draft' : 작성자한도 ? 'per_author_limit' : 'auto_disabled';
+        await 보류({ reason: why, ...이름표 }, g.replyText, g);
+        return;
+      }
+      // 생성하는 동안 창을 넘겼거나 상대 시각의 보수적 상한 나이가 창을 넘으면 보내지 않는다
+      const at = Date.parse(row.createdAt || '');
+      const 창밖이유 = () => {
+        const maxAgeMs = 틱톡.parseMaxAgeMs(c.timeRaw, nowFn());
+        if (!Number.isFinite(at) || maxAgeMs === null || nowFn() - at >= opts.hours * 시간 || maxAgeMs > opts.hours * 시간) return maxAgeMs === null ? 'time_unknown' : 'older_than_window';
+        return null;
+      };
+      const 창밖 = 창밖이유();
+      if (창밖) {
+        await 보류({ reason: 창밖, ...이름표 }, g.replyText, g);
+        return;
+      }
+      let replyScript;
+      try {
+        replyScript = 틱톡.buildReplyScript({ profileId: profile.profileId, handle: profile.handle, author: row.author, text: row.text, videoCaptionPrefix: caption.slice(0, 60), replyText: g.replyText, maxAgeHours: opts.hours, createdAtMs: at });
+      } catch (e) { await 보류({ reason: `script_${e.code || 'error'}`, ...이름표 }, g.replyText, g); return; }
+      // write-ahead: 브라우저를 열기 직전에 sending을 디스크에 남긴다 — 도중에 죽어도 다음 회차가 다시 보내지 않는다
+      const 보내기 = () => {
+        기록(key, row, persona, { status: 'sending', replyText: g.replyText, textHash: th, attemptAt: new Date(nowFn()).toISOString(), ...이름표 });
+        return runEgo(replyScript, { kind: 'reply', profileId: profile.profileId, handle: profile.handle, author: row.author, text: row.text, replyText: g.replyText, timeoutMs: 틱톡.DEFAULT_TIMEOUT_MS });
+      };
+      let r;
+      if (슬롯감싸기) {
+        // 운영: ego 자리(최대 15분)를 먼저 잡고, 기다린 뒤 창을 다시 본 다음에야 sending을 쓴다(GA5) — 기다리다 죽어도 sending 고아가 남지 않고,
+        // 창을 넘겼으면 보내지 않고 보류한다. 안쪽 runEgo의 ego실행감싸기는 같은 흐름의 재진입이라 다시 줄을 서지 않는다.
+        const 결과 = await 슬롯감싸기(async () => {
+          const 늦음 = 창밖이유();
+          if (늦음) return { 창밖: 늦음 };
+          return { r: await 보내기() };
+        });
+        if (결과?.창밖) { await 보류({ reason: 결과.창밖, ...이름표 }, g.replyText, g); return; }
+        r = 결과?.r;
+      } else {
+        r = await 보내기();
+      }
+      const curNow = nowFn();
+      const iso = new Date(curNow).toISOString();
+      const code = String(r?.errorCode || '');
+      const 산입 = () => {
+        ch.sentAt = [...(ch.sentAt || []), iso];
+        if (authorKey) state.authors[authorKey] = [...(state.authors[authorKey] || []), iso];
+        ctx.보낸이번 += 1;
+      };
+      const 정책 = /POLICY|BLOCK|SPAM|RATE_LIMIT|TOO_FAST/i.test(code);
+      const 쉬기 = async () => {
+        const pauseNow = nowFn();
+        const pauseIso = new Date(pauseNow).toISOString();
+        ch.pausedUntil = new Date(pauseNow + (cfg.pauseHoursOnPolicyBlock || 24) * 시간).toISOString();
+        ctx.보내기멈춤 = 'channel_paused';
+        report.notes.push(`@${profile.handle} 24시간 정지(${code})`);
+        if (!ch.pauseNotified || Date.parse(ch.pauseNotified) < pauseNow - 24 * 시간) {
+          try {
+            const nr = await notify(`[틱톡 댓글 자동 답글] @${profile.handle} 채널을 24시간 쉬어요(정책 차단이나 속도 제한 징후). 틱톡 스튜디오에서 계정 상태를 봐 주세요.`, { silent: true });
+            if (nr?.ok) ch.pauseNotified = pauseIso;
+          } catch { /* 다음 회차 */ }
+        }
+      };
+      if (r?.ok === true && r.verified === true) {
+        산입();
+        let resolvePending = false;
+        if (entry?.inboxId) {
+          if (sync && typeof sync.client?.updateInbox === 'function') {
+            try {
+              const rr = await 워크.markResolved(sync.client, entry.inboxId, { autoTriage: 분류('auto_replied', persona, { reasonKo: '틱톡 자동 답글 게시 완료' }) });
+              if (!rr?.saved && rr?.reason !== 'already_resolved' && rr?.reason !== 'row_missing') resolvePending = true;
+            } catch { resolvePending = true; }
+          } else if (opts.sync) {
+            resolvePending = true;
+          }
+        }
+        const savedSent = 기록(key, row, persona, { status: 'sent', replyText: g.replyText, textHash: th, sentAt: iso, errorCode: null, countedInRateLimit: true, syncPending: false, resolvePending, ...이름표 });
+        if (savedSent && 'syncPayload' in savedSent) { delete savedSent.syncPayload; 저장(); }
+        if (이름결정) 세기('name_auto_replied');
+        보고('sent', 이름결정 ? 'mongolian_name_auto' : 'ok');
+        return;
+      }
+      if (r?.ok === true || r?.uncertain !== false) {
+        // 올라갔을 수도 있다 — 한도에 넣고 절대 다시 보내지 않으며, 운영자가 놓치지 않도록 확인 카드를 남긴다
+        산입();
+        const errCode = code || (r?.ok ? 'NOT_VERIFIED' : 'UNKNOWN');
+        const unkDecision = { category: 'unknown_reply', reasonKo: `틱톡 답글 게시 결과 미확인(${errCode}) — 중복 발송 방지를 위해 자동 재전송을 멈췄어요`, suggestedReply: g.replyText };
+        const m = await 미러(profile, row, { replyDraft: g.replyText, triage: 분류('needs_human', persona, unkDecision), keyHash, itemKey: key });
+        const syncFields = m?.failed ? { syncPending: true, syncPayload: { author: row.author, text: 검증.maskPii(row.text), draft: 검증.maskPii(g.replyText), keyHash, triage: 분류('needs_human', persona, unkDecision) } } : { syncPending: false };
+        const cardFields = 정책 ? {} : {
+          cardState: 'card_pending',
+          card: { text: 카드글({ persona, profile, row, decision: unkDecision, inboxId: m?.inboxId || null }), silent: true },
+        };
+        기록(key, row, persona, { status: 'unknown', category: 'unknown_reply', replyText: g.replyText, textHash: th, unknownAt: iso, errorCode: errCode, countedInRateLimit: true, ...(m?.inboxId ? { inboxId: m.inboxId } : {}), ...syncFields, ...cardFields, ...이름표 });
+        보고('unknown', code || 'not_verified');
+        if (정책) await 쉬기();
+        저장();
+        return;
+      }
+      // 발송 직전 화면에서 72시간 창을 넘겼거나 시각을 못 읽으면 실패가 아니라 보류로 전환한다
+      if (code === 'OLDER_THAN_WINDOW' || code === 'TIME_UNKNOWN') {
+        await 보류({ reason: code === 'TIME_UNKNOWN' ? 'time_unknown' : 'older_than_window', ...이름표 }, g.replyText, g);
+        return;
+      }
+      // 확실히 안 올라간 실패
+      ctx.실패이번 += 1;
+      기록(key, row, persona, { status: 'failed', errorCode: code || 'FAILED', replyText: g.replyText, failures: (entry?.failures || 0) + 1, ...이름표 });
+      보고('failed', code || 'failed');
+      if (정책) await 쉬기();
+      else if (code === 'ACCOUNT_MISMATCH' || code === 'NOT_LOGGED_IN') {
+        ctx.보내기멈춤 = 'account_check_failed';
+        acct.status = 'skipped_auth';
+        acct.errorCode = code;
+        세기('skipped_auth');
+      } else if (ctx.실패이번 >= 실패재시도상한) ctx.보내기멈춤 = 'too_many_failures';
+      저장();
+    };
+
+    const 대기계정목록 = []; // 1패스에서 위험 댓글을 끝낸 계정의 남은 일반 댓글과 계정 컨텍스트
+
     for (const profile of targets) {
       const chKey = `tiktok:${profile.handle}`;
       const acct = { handle: profile.handle, profileId: profile.profileId, status: 'ok', collected: 0 };
@@ -432,6 +657,8 @@ async function run(opts, deps = {}) {
       const persona = 매칭 && 페르소나.isLockedPersona(매칭) ? 매칭 : 매핑;
       if (!persona) { acct.status = 'no_persona'; 세기('no_persona'); continue; }
       const ch = state.channels[chKey] || (state.channels[chKey] = { sentAt: [] });
+      // GB2 · CB1: 같은 작성자 · 같은 본문의 발송 중(sending) · 결과 미확인(unknown) 건이 있으면 다른 영상의 같은 댓글에도 다시 보내지 않는다
+      const 미확인보호찾기 = (authorKey, th) => Object.values(state.items).find((it) => it && it.channelId === chKey && it.authorKey === authorKey && it.textHash === th && (it.status === 'sending' || it.status === 'unknown'));
       if (!dry && opts.mode === 'run' && ch.pausedUntil && Date.parse(ch.pausedUntil) > nowFn()) {
         // 이전 회차에서 정지 알림 전송이 실패했다면 여기서 재시도한다(브라우저 자동 접속은 계정 보호를 위해 계속 멈춘다)
         const curNow = nowFn();
@@ -451,7 +678,9 @@ async function run(opts, deps = {}) {
         .map((it) => String(it.key || '').slice(String(it.key || '').lastIndexOf(':') + 1))
         .filter((h) => /^[0-9a-f]{16}$/.test(h));
       let script;
-      try { script = 틱톡.buildCollectScript({ profileId: profile.profileId, handle: profile.handle, maxComments: opts.max, onlyUnreplied: true, skipHashes }); } catch (e) { acct.status = 'bad_profile'; 세기('collect_failed'); continue; }
+      // GB3: FIFO 정렬 전 미답변 목록 앞쪽 최신 댓글에 72시간 만료 임박 댓글이 가리지 않도록 수집 창을 넓힌다(최대 100건, 실제 처리는 opts.max · perRunPerChannel 준수).
+      const 수집상한 = Math.max(opts.max, Math.min(100, opts.max * 4));
+      try { script = 틱톡.buildCollectScript({ profileId: profile.profileId, handle: profile.handle, maxComments: 수집상한, onlyUnreplied: true, skipHashes }); } catch (e) { acct.status = 'bad_profile'; 세기('collect_failed'); continue; }
       const got = await runEgo(script, { kind: 'collect', profileId: profile.profileId, handle: profile.handle, timeoutMs: 틱톡.DEFAULT_TIMEOUT_MS });
       if (!got || got.ok !== true) {
         const code = String(got?.errorCode || 'COLLECT_FAILED');
@@ -481,227 +710,74 @@ async function run(opts, deps = {}) {
           : `@${profile.handle}: 답글 없음 필터를 확인하지 못해 건너뛰었다`);
         if (!dry) continue;
       }
-      const comments = Array.isArray(got.comments) ? got.comments : [];
-      acct.collected = comments.length;
-
-      let 보낸이번 = 0, 실패이번 = 0, 보내기멈춤 = null, 새처리수 = 0;
+      // 폭주 적체 해소(12-09) + GB4 + GB1 — 수집한 전 댓글에 순수 메모리 사전 분류(preFilterComment)를 먼저 적용해
+      // 위험 댓글(escalate)을 일반 FIFO 댓글과 --최대 상한보다 항상 최우선 처리하고, 그다음 보수적 상한(parseMaxAgeMs <= 창)까지
+      // 통과하는 창 안 댓글을 오래된 순(FIFO)으로, 창 밖 · 시각 미상은 뒤로 둔다(동점은 수집 순서 유지).
+      const 정렬시각 = nowFn();
+      const 창ms = (Number(opts.hours) > 0 ? Number(opts.hours) : 72) * 시간;
+      const 원본목록 = Array.isArray(got.comments) ? got.comments : [];
+      acct.collected = 원본목록.length;
+      const 후보목록 = [];
       const 봤음 = new Set();
-      for (const c of comments) {
-        if (새처리수 >= opts.max) break;
+      for (let i = 0; i < 원본목록.length; i += 1) {
+        const c = 원본목록[i];
         if (!c || typeof c.author !== 'string' || typeof c.text !== 'string' || !c.author.trim() || !c.text.trim()) { 세기('malformed'); continue; }
         const caption = typeof c.caption === 'string' ? c.caption : '';
         const key = 틱톡.commentKey(profile.handle, c.author, c.text, caption);
         if (봤음.has(key)) continue;
         봤음.add(key);
         const keyHash = key.slice(key.lastIndexOf(':') + 1);
-        const createdAt = 틱톡.parseRelativeTime(c.timeRaw, nowFn());
+        const createdAt = 틱톡.parseRelativeTime(c.timeRaw, 정렬시각);
         const row = {
           id: key, channelId: chKey, platform: 'tiktok', externalId: key, parentExternalId: null,
           author: c.author.trim().replace(/^@+/, ''), text: c.text.trim(), createdAt, remoteCreatedAt: createdAt,
           post: { url: 틱톡.STUDIO_COMMENT_URL, title: '', text: caption },
         };
         const entry = state.items[key];
-        const 보고 = (action, reason) => { report.items.push({ key, handle: profile.handle, personaId: persona.id, action, reason }); 세기(action); };
+        const 보고선행 = (action, reason) => { report.items.push({ key, handle: profile.handle, personaId: persona.id, action, reason }); 세기(action); };
         if (종결여부(entry)) {
           if (!dry && entry) entry.lastSeenAt = new Date(nowFn()).toISOString();
-          보고('already_processed', entry.status);
+          보고선행('already_processed', entry.status);
           continue;
         }
         const authorKey = authorKeyOf(chKey, row.author);
         const th = 틱톡.textHash(row.text);
-        const 미확인보호 = Object.values(state.items).find((it) => it && it.channelId === chKey && it.authorKey === authorKey && it.textHash === th && (it.status === 'sending' || it.status === 'unknown'));
+        const 미확인보호 = 미확인보호찾기(authorKey, th);
         if (미확인보호) {
-          보고('already_processed', `${미확인보호.status}_guard`);
+          보고선행('already_processed', `${미확인보호.status}_guard`);
           continue;
         }
-        새처리수 += 1;
-        const pre = 검증.preFilterComment(row, { channelHandles: [`@${profile.handle}`], officialHandles: doc.officialHandles || [], dmIndex, ledgerEntry: entry, now: nowFn(), maxAgeHours: opts.hours });
-        if (dry) { 보고(pre.action, pre.reason); continue; }
+        const pre = 검증.preFilterComment(row, { channelHandles: [`@${profile.handle}`], officialHandles: doc.officialHandles || [], dmIndex, ledgerEntry: entry, now: 정렬시각, maxAgeHours: opts.hours });
+        const t = createdAt ? Date.parse(createdAt) : NaN;
+        const maxAgeMs = 틱톡.parseMaxAgeMs(c.timeRaw, 정렬시각);
+        const 창안 = Number.isFinite(t) && maxAgeMs !== null && 정렬시각 - t < 창ms && maxAgeMs <= 창ms;
+        후보목록.push({ c, i, t, 창안, key, keyHash, row, entry, authorKey, th, pre, createdAt, caption });
+      }
+      후보목록.sort((a, b) => {
+        const ae = a.pre.action === 'escalate', be = b.pre.action === 'escalate';
+        if (ae !== be) return ae ? -1 : 1;
+        if (a.창안 !== b.창안) return a.창안 ? -1 : 1;
+        if (a.창안 && a.t !== b.t) return a.t - b.t;
+        return a.i - b.i;
+      });
 
-        const 보류 = async (fields, draftText = '', d = {}) => {
-          const holdReasonKo = fields.reason === 'older_than_window'
-            ? `자동 답글 허용 시간(${opts.hours}시간)을 지나 보류함`
-            : (보류이유글[fields.reason] || fields.reason || '');
-          const triage = 분류('hold', persona, { ...d, reasonKo: holdReasonKo, reason: fields.reason });
-          const m = await 미러(profile, row, { replyDraft: draftText, triage, keyHash, itemKey: key });
-          const syncFields = m?.failed ? { syncPending: true, syncPayload: { author: row.author, text: 검증.maskPii(row.text), draft: 검증.maskPii(draftText), keyHash, triage } } : { syncPending: false };
-          기록(key, row, persona, { status: 'hold', replyText: draftText || null, ...(m?.inboxId ? { inboxId: m.inboxId } : {}), ...syncFields, ...fields });
-          보고('hold', fields.reason);
-        };
-        const 에스컬레이션 = async (d) => {
-          const triage = 분류('needs_human', persona, d);
-          const m = await 미러(profile, row, { replyDraft: d.suggestedReply || '', triage, keyHash, itemKey: key });
-          const syncFields = m?.failed ? { syncPending: true, syncPayload: { author: row.author, text: 검증.maskPii(row.text), draft: 검증.maskPii(d.suggestedReply || ''), keyHash, triage } } : { syncPending: false };
-          기록(key, row, persona, {
-            status: 'escalated', category: d.category || null, urgent: d.urgent === true, reason: d.reason || null, ...(m?.inboxId ? { inboxId: m.inboxId } : {}), ...syncFields,
-            cardState: 'card_pending', card: { text: 카드글({ persona, profile, row, decision: d, inboxId: m?.inboxId || null }), silent: d.urgent !== true },
-          });
-          보고('escalate', d.reason || d.category);
-        };
+      const ctx = { profile, persona, chKey, ch, acct, 미확인보호찾기, 보낸이번: 0, 실패이번: 0, 보내기멈춤: null, 새처리수: 0 };
+      if (dry) {
+        for (const item of 후보목록) if ((await 항목처리(ctx, item)) === 'break') break;
+        continue;
+      }
+      // GA10: 1패스는 정렬된 앞부분의 위험 댓글만 기록하고, 일반 댓글은 전역 알림 플러시 뒤 2패스로 넘긴다
+      let 위험끝 = 0;
+      while (위험끝 < 후보목록.length && 후보목록[위험끝].pre.action === 'escalate') { await 항목처리(ctx, 후보목록[위험끝]); 위험끝 += 1; }
+      대기계정목록.push({ ctx, 남은후보: 후보목록.slice(위험끝) });
+    }
 
-        if (pre.action === 'ignore' || pre.action === 'delete_spam') { 기록(key, row, persona, { status: 'ignored', reason: pre.reason }); 보고('ignore', pre.reason); continue; }
-        if (pre.action === 'hold_truncated') { await 보류({ reason: pre.reason || 'content_truncated' }); continue; }
-        if (pre.action === 'skip') {
-          if (pre.reason === 'dm_owned') 기록(key, row, persona, { status: 'dm_owned', reason: 'dm_owned' });
-          보고('skip', pre.reason); continue;
-        }
-        if (pre.action === 'escalate') { await 에스컬레이션({ category: pre.category, urgent: pre.urgent, reason: pre.reason }); continue; }
-        const 이름시도 = () => 몽골이름틱톡답글({ persona, row, recentReplies: 최근답글(chKey), dmKeywords: 키워드들(row, persona), config: cfg, keyHash });
-
-        if (pre.action === 'hold_stale') {
-          // 72시간이 지났거나 시각을 못 읽은 댓글 — 자동 게시는 절대 하지 않고 초안만 남긴다(텔레그램 0)
-          if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); continue; }
-          const 이유 = createdAt === null ? 'time_unknown' : 'older_than_window';
-          const 이름초안 = 이름시도();
-          if (이름초안) { 묵은초안수 += 1; await 보류({ reason: 이유, source: 이름초안.source, model: 'deterministic:mongolian_name_auto' }, 이름초안.replyText, 이름초안); continue; }
-          if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 키소진 ? 'keys_exhausted' : 'generation_budget'); continue; }
-          묵은초안수 += 1;
-          const g = await 생성하기(persona, row);
-          if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); continue; }
-          if (g.action === 'error') { 기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 }); 보고('error', g.reason); continue; }
-          if (g.action === 'escalate') { await 에스컬레이션(g); continue; }
-          const draft = g.replyText || g.suggestedReply || '';
-          await 보류({ reason: 이유 }, 틱톡.fitsTikTokLimit(draft) ? draft : '', g);
-          continue;
-        }
-
-        // candidate
-        let 작성자한도 = false;
-        if (opts.mode === 'run') {
-          if (보내기멈춤) { 보고('defer', 보내기멈춤); continue; }
-          if (보낸이번 >= 한도.perRunPerChannel) { 보고('defer', 'per_run_limit'); continue; }
-          if ((ch.sentAt || []).length + 전송중수(chKey) >= 한도.perChannelPerHour) { 보고('defer', 'per_hour_limit'); continue; }
-          작성자한도 = Boolean(authorKey) && ((state.authors[authorKey] || []).length + 전송중수(chKey, authorKey)) >= 한도.perAuthorPer24h;
-        }
-        const 이름결정 = 이름시도();
-        let g = 이름결정;
-        if (!g) {
-          if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 키소진 ? 'keys_exhausted' : 'generation_budget'); continue; }
-          g = await 생성하기(persona, row);
-        }
-        if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); continue; }
-        if (g.action === 'error') { 기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 }); 보고('error', g.reason); continue; }
-        if (g.action === 'skip') { 기록(key, row, persona, { status: 'ignored', reason: g.reason }); 보고('ignore', g.reason); continue; }
-        if (g.action === 'escalate') { await 에스컬레이션(g); continue; }
-        const 이름표 = 이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto' } : {};
-        if (g.action === 'hold') { await 보류({ reason: g.reason, issues: g.issues || null }, g.replyText || g.suggestedReply || '', g); continue; }
-        // reply — 150자를 넘으면 자르지 않는다(문장이 깨진 채 올라가는 사고 차단)
-        if (!틱톡.fitsTikTokLimit(g.replyText)) { await 보류({ reason: 'tiktok_too_long', ...이름표 }, g.replyText, g); continue; }
-        if (opts.mode === 'draft' || 작성자한도 || !persona.autoEnabled || 페르소나.isLockedPersona(persona)) {
-          const why = opts.mode === 'draft' ? 'shadow_draft' : 작성자한도 ? 'per_author_limit' : 'auto_disabled';
-          await 보류({ reason: why, ...이름표 }, g.replyText, g);
-          continue;
-        }
-        // 생성하는 동안 창을 넘겼거나 상대 시각의 보수적 상한 나이가 창을 넘으면 보내지 않는다
-        const at = Date.parse(row.createdAt || '');
-        const 창밖이유 = () => {
-          const maxAgeMs = 틱톡.parseMaxAgeMs(c.timeRaw, nowFn());
-          if (!Number.isFinite(at) || maxAgeMs === null || nowFn() - at >= opts.hours * 시간 || maxAgeMs > opts.hours * 시간) return maxAgeMs === null ? 'time_unknown' : 'older_than_window';
-          return null;
-        };
-        const 창밖 = 창밖이유();
-        if (창밖) {
-          await 보류({ reason: 창밖, ...이름표 }, g.replyText, g);
-          continue;
-        }
-        let replyScript;
-        try {
-          replyScript = 틱톡.buildReplyScript({ profileId: profile.profileId, handle: profile.handle, author: row.author, text: row.text, videoCaptionPrefix: caption.slice(0, 60), replyText: g.replyText, maxAgeHours: opts.hours, createdAtMs: at });
-        } catch (e) { await 보류({ reason: `script_${e.code || 'error'}`, ...이름표 }, g.replyText, g); continue; }
-        // write-ahead: 브라우저를 열기 직전에 sending을 디스크에 남긴다 — 도중에 죽어도 다음 회차가 다시 보내지 않는다
-        const 보내기 = () => {
-          기록(key, row, persona, { status: 'sending', replyText: g.replyText, textHash: th, attemptAt: new Date(nowFn()).toISOString(), ...이름표 });
-          return runEgo(replyScript, { kind: 'reply', profileId: profile.profileId, handle: profile.handle, author: row.author, text: row.text, replyText: g.replyText, timeoutMs: 틱톡.DEFAULT_TIMEOUT_MS });
-        };
-        let r;
-        if (슬롯감싸기) {
-          // 운영: ego 자리(최대 15분)를 먼저 잡고, 기다린 뒤 창을 다시 본 다음에야 sending을 쓴다(GA5) — 기다리다 죽어도 sending 고아가 남지 않고,
-          // 창을 넘겼으면 보내지 않고 보류한다. 안쪽 runEgo의 ego실행감싸기는 같은 흐름의 재진입이라 다시 줄을 서지 않는다.
-          const 결과 = await 슬롯감싸기(async () => {
-            const 늦음 = 창밖이유();
-            if (늦음) return { 창밖: 늦음 };
-            return { r: await 보내기() };
-          });
-          if (결과?.창밖) { await 보류({ reason: 결과.창밖, ...이름표 }, g.replyText, g); continue; }
-          r = 결과?.r;
-        } else {
-          r = await 보내기();
-        }
-        const curNow = nowFn();
-        const iso = new Date(curNow).toISOString();
-        const code = String(r?.errorCode || '');
-        const 산입 = () => {
-          ch.sentAt = [...(ch.sentAt || []), iso];
-          if (authorKey) state.authors[authorKey] = [...(state.authors[authorKey] || []), iso];
-          보낸이번 += 1;
-        };
-        const 정책 = /POLICY|BLOCK|SPAM|RATE_LIMIT|TOO_FAST/i.test(code);
-        const 쉬기 = async () => {
-          const pauseNow = nowFn();
-          const pauseIso = new Date(pauseNow).toISOString();
-          ch.pausedUntil = new Date(pauseNow + (cfg.pauseHoursOnPolicyBlock || 24) * 시간).toISOString();
-          보내기멈춤 = 'channel_paused';
-          report.notes.push(`@${profile.handle} 24시간 정지(${code})`);
-          if (!ch.pauseNotified || Date.parse(ch.pauseNotified) < pauseNow - 24 * 시간) {
-            try {
-              const nr = await notify(`[틱톡 댓글 자동 답글] @${profile.handle} 채널을 24시간 쉬어요(정책 차단이나 속도 제한 징후). 틱톡 스튜디오에서 계정 상태를 봐 주세요.`, { silent: true });
-              if (nr?.ok) ch.pauseNotified = pauseIso;
-            } catch { /* 다음 회차 */ }
-          }
-        };
-        if (r?.ok === true && r.verified === true) {
-          산입();
-          let resolvePending = false;
-          if (entry?.inboxId) {
-            if (sync && typeof sync.client?.updateInbox === 'function') {
-              try {
-                const rr = await 워크.markResolved(sync.client, entry.inboxId, { autoTriage: 분류('auto_replied', persona, { reasonKo: '틱톡 자동 답글 게시 완료' }) });
-                if (!rr?.saved && rr?.reason !== 'already_resolved' && rr?.reason !== 'row_missing') resolvePending = true;
-              } catch { resolvePending = true; }
-            } else if (opts.sync) {
-              resolvePending = true;
-            }
-          }
-          const savedSent = 기록(key, row, persona, { status: 'sent', replyText: g.replyText, textHash: th, sentAt: iso, errorCode: null, countedInRateLimit: true, syncPending: false, resolvePending, ...이름표 });
-          if (savedSent && 'syncPayload' in savedSent) { delete savedSent.syncPayload; 저장(); }
-          if (이름결정) 세기('name_auto_replied');
-          보고('sent', 이름결정 ? 'mongolian_name_auto' : 'ok');
-          continue;
-        }
-        if (r?.ok === true || r?.uncertain !== false) {
-          // 올라갔을 수도 있다 — 한도에 넣고 절대 다시 보내지 않으며, 운영자가 놓치지 않도록 확인 카드를 남긴다
-          산입();
-          const errCode = code || (r?.ok ? 'NOT_VERIFIED' : 'UNKNOWN');
-          const unkDecision = { category: 'unknown_reply', reasonKo: `틱톡 답글 게시 결과 미확인(${errCode}) — 중복 발송 방지를 위해 자동 재전송을 멈췄어요`, suggestedReply: g.replyText };
-          const m = await 미러(profile, row, { replyDraft: g.replyText, triage: 분류('needs_human', persona, unkDecision), keyHash, itemKey: key });
-          const syncFields = m?.failed ? { syncPending: true, syncPayload: { author: row.author, text: 검증.maskPii(row.text), draft: 검증.maskPii(g.replyText), keyHash, triage: 분류('needs_human', persona, unkDecision) } } : { syncPending: false };
-          const cardFields = 정책 ? {} : {
-            cardState: 'card_pending',
-            card: { text: 카드글({ persona, profile, row, decision: unkDecision, inboxId: m?.inboxId || null }), silent: true },
-          };
-          기록(key, row, persona, { status: 'unknown', category: 'unknown_reply', replyText: g.replyText, textHash: th, unknownAt: iso, errorCode: errCode, countedInRateLimit: true, ...(m?.inboxId ? { inboxId: m.inboxId } : {}), ...syncFields, ...cardFields, ...이름표 });
-          보고('unknown', code || 'not_verified');
-          if (정책) await 쉬기();
-          저장();
-          continue;
-        }
-        // 발송 직전 화면에서 72시간 창을 넘겼거나 시각을 못 읽으면 실패가 아니라 보류로 전환한다
-        if (code === 'OLDER_THAN_WINDOW' || code === 'TIME_UNKNOWN') {
-          await 보류({ reason: code === 'TIME_UNKNOWN' ? 'time_unknown' : 'older_than_window', ...이름표 }, g.replyText, g);
-          continue;
-        }
-        // 확실히 안 올라간 실패
-        실패이번 += 1;
-        기록(key, row, persona, { status: 'failed', errorCode: code || 'FAILED', replyText: g.replyText, failures: (entry?.failures || 0) + 1, ...이름표 });
-        보고('failed', code || 'failed');
-        if (정책) await 쉬기();
-        else if (code === 'ACCOUNT_MISMATCH' || code === 'NOT_LOGGED_IN') {
-          보내기멈춤 = 'account_check_failed';
-          acct.status = 'skipped_auth';
-          acct.errorCode = code;
-          세기('skipped_auth');
-        } else if (실패이번 >= 실패재시도상한) 보내기멈춤 = 'too_many_failures';
-        저장();
+    if (!dry) {
+      // GA10 · GA4: 모든 계정의 위험 카드를 어떤 계정의 일반 답글 브라우저 호출보다 먼저 한 번에 보낸다
+      await 대기카드보내기({ retryUrgentOnFail: true });
+      // 2패스 — 남은 일반 댓글
+      for (const { ctx, 남은후보 } of 대기계정목록) {
+        for (const item of 남은후보) if ((await 항목처리(ctx, item)) === 'break') break;
       }
     }
 
@@ -709,35 +785,7 @@ async function run(opts, deps = {}) {
     const 결과상태 = report.accounts.every((a) => a.status === 'ok') ? 'ok' : 전체실패 ? 'failed' : 'partial';
     if (dry) return { code: 0, report: { ...report, status: 결과상태 } };
 
-    // 에스컬레이션 카드 — 긴급 먼저, 비긴급은 위험 범주 우선으로 하루 5통까지(보낸 것만 센다 · 발송 시각 기준 날짜 사용)
-    const 대기카드 = Object.values(state.items).filter((it) => it.cardState === 'card_pending' && it.card && (!opts.accounts || opts.accounts.some((h) => it.channelId === `tiktok:${h}`)));
-    const 우선 = (it) => (it.urgent === true ? -1 : (카테고리우선순위[it.category] ?? 4));
-    대기카드.sort((a, b) => 우선(a) - 우선(b));
-    for (const it of 대기카드) {
-      const cardNow = nowFn();
-      const cardDay = 서울날(cardNow);
-      if (state.escalations.day !== cardDay) state.escalations = { day: cardDay, count: 0 };
-      const 긴급 = it.urgent === true;
-      if (!긴급 && state.escalations.count >= (cfg.escalationsPerDay || 5)) {
-        // 작업실에 미러된 건은 수신함에서 볼 수 있어 억제하고, 작업실 없이 로컬만 돌 때는 다음 날 이어서 보낸다
-        if (it.inboxId) it.cardState = 'card_suppressed';
-        세기('card_suppressed');
-        저장();
-        continue;
-      }
-      let r;
-      try { r = await notify(it.card.text, { silent: it.card.silent !== false }); } catch (e) { r = { ok: false, error: e.message }; }
-      if (r?.ok) {
-        const sentNow = nowFn();
-        const sentDay = 서울날(sentNow);
-        if (state.escalations.day !== sentDay) state.escalations = { day: sentDay, count: 0 };
-        it.cardState = 'card_sent';
-        it.cardSentAt = new Date(sentNow).toISOString();
-        if (!긴급) state.escalations.count += 1;
-        세기('card_sent');
-      } else 세기('card_failed');
-      저장();
-    }
+    await 대기카드보내기({ retryUrgentOnFail: false });
     const alertDay = 서울날(nowFn());
     if (키소진 && state.alerts.keyExhaustedDay !== alertDay) {
       try {

@@ -165,7 +165,7 @@ test('one-minute inbox checks avoid a second fifteen-minute delay when account s
 });
 
 // GA2: a reply lookup that takes the last of collection's hourly share mid-scan keeps the saved comments and still notifies.
-test('GA2: a due inbox scan at 145 requests used saves 12 comments as partial and notifies users when replies take one request mid-scan', async t => {
+test('GA2: a due inbox scan at 285 requests used saves 12 comments as partial and notifies users when replies take one request mid-scan', async t => {
   const start = startOfSchedule(), now = Date.parse(start);
   const credentials = { accessToken: 'fixture-instagram-token', authType: 'instagram-login', apiVersion: 'v26.0', scope: 'instagram_business_basic instagram_business_manage_comments' };
   const json = value => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
@@ -181,7 +181,7 @@ test('GA2: a due inbox scan at 145 requests used saves 12 comments as partial an
           serial++;
           // Reply reads (the reply health check running beside this scan, or a fixture top-up) take the shared ledger to
           // 160 by the 12th comment page, so the next collection request meets the local limit mid-scan.
-          if (serial === 12) { const row = f.app.store.get('socialInboxRequests', 'inbox-ga2'); f.app.store.put('socialInboxRequests', 'inbox-ga2', { ...row, times: [...row.times, ...Array(Math.max(0, 160 - row.times.length)).fill(now)] }); }
+          if (serial === 12) { const row = f.app.store.get('socialInboxRequests', 'inbox-ga2'); f.app.store.put('socialInboxRequests', 'inbox-ga2', { ...row, times: [...row.times, ...Array(Math.max(0, 300 - row.times.length)).fill(now)] }); }
           return json({ data: [{ id: String(5000 + serial), text: `댓글 ${serial}`, timestamp: start, username: 'reader', from: { id: '900' } }], paging: { next: 'https://graph.instagram.com/next', cursors: { after: `cursor-${serial}` } } }); }
         throw new Error('Unexpected fixture inbox endpoint');
       },
@@ -193,7 +193,7 @@ test('GA2: a due inbox scan at 145 requests used saves 12 comments as partial an
   f.app.store.put('channels', channel.id, channel);
   f.app.store.setSecret(`channel:${channel.id}`, credentials);
   f.app.socialInboxProvider.configure(f.admin, { channelId: channel.id, enabled: true });
-  f.app.store.put('socialInboxRequests', channel.id, { times: Array(145).fill(now - 60000), retryAt: null });
+  f.app.store.put('socialInboxRequests', channel.id, { times: Array(285).fill(now - 60000), retryAt: null });
   let notifications = 0, scanResult = null, notificationsAtScanEnd = null; f.app.messenger.notifyCompanyUsers = () => { notifications++; };
   const scanDue = f.app.socialInboxProvider.scanDue;
   f.app.socialInboxProvider.scanDue = options => scanDue(options).then(result => { scanResult = result; notificationsAtScanEnd = notifications; return result; });
@@ -204,7 +204,7 @@ test('GA2: a due inbox scan at 145 requests used saves 12 comments as partial an
   assert.equal(saved.lastErrorCode, null);
   assert.ok(saved.coverage.partialReasons.includes('budget-headroom'), JSON.stringify(saved.coverage.partialReasons));
   assert.equal(f.app.store.all('socialInbox').filter(row => row.channelId === channel.id).length, 12);
-  assert.equal(f.app.store.get('socialInboxRequests', channel.id).times.length, 160);
+  assert.equal(f.app.store.get('socialInboxRequests', channel.id).times.length, 300);
   assert.deepEqual(scanResult, { checked: 1, imported: 12, updated: 0, failed: 0 });
   assert.ok(notifications > notificationsAtScanEnd, 'the inbox change notification is sent after the scan');
   const state = await f.call('/api/social/workspace?section=overview');

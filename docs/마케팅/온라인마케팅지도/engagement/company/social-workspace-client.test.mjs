@@ -1001,3 +1001,19 @@ test('r2 UI audit truth: non-spam deleted comments stay out of spam_deleted filt
     assert.doesNotMatch(h,/\(0%\)|\(10%\)/,JSON.stringify(u));
   }
 });
+
+test('GA3: changing the name request option on an approved draft disables scheduling at once and repaints the preview',()=>{
+  const f=fixture();
+  f.run('socialWorkspaceState.data.posts=[{id:"pApproved",revision:3,status:"approved",title:"승인된 초안",body:"본문",nameRequestPost:false,canEdit:true,media:[],variants:[{channelId:"ch",format:"post",text:"본문",options:{}}]}]');
+  f.run('snswOpenDraftReady("pApproved",true,false)');assert.equal(f.run('socialWorkspaceState.dirty'),false);
+  const button={disabled:false},original=f.context.document.querySelector;
+  f.context.document.querySelector=selector=>selector==='[data-sw-form="schedule"] button[type=submit]'?button:original(selector);
+  f.preview.innerHTML='';
+  for(const h of f.handlers.get('change'))h({type:'change',target:{value:'true',dataset:{swBoolField:'nameRequestPost'},hasAttribute:()=>false,closest:()=>null}});
+  assert.equal(f.run('socialWorkspaceState.dirty'),true);assert.equal(f.run('socialWorkspaceState.draft.nameRequestPost'),true);
+  assert.equal(button.disabled,true,'the schedule button is disabled until the changed draft is saved again');
+  assert.notEqual(f.preview.innerHTML,'','the preview is repainted');
+  button.disabled=false;
+  for(const h of f.handlers.get('change'))h({type:'change',target:{value:'',dataset:{swBoolField:'nameRequestPost'},hasAttribute:()=>false,closest:()=>null}});
+  assert.equal('nameRequestPost' in JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)')),false);assert.equal(button.disabled,true);
+});

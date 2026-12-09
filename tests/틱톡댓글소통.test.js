@@ -409,23 +409,23 @@ test('시각을 못 읽은 댓글(createdAt null)과 72시간 넘은 댓글은 -
   assert.ok(items.every((x) => x.status === 'hold' && x.replyText), '무LLM 이름 초안은 남긴다');
 });
 
-test('한도: 채널당 한 회차 3건(나머지는 미룸) · 1시간 6건 · 같은 작성자 24시간 2건', async (t) => {
-  const 이름 = ['Анужин', 'Батбаяр', 'Наран', 'Хулан', 'Номин'];
+test('한도: 채널당 한 회차 8건(나머지는 미룸) · 1시간 15건 · 같은 작성자 24시간 2건', async (t) => {
+  const 이름 = ['Анужин', 'Батбаяр', 'Наран', 'Хулан', 'Номин', 'Болд', 'Сараа', 'Тэмүүлэн', 'Мөнх', 'Энхжин'];
   const stateDir = 임시(t);
   const ego = 가짜에고({ comments: { 'synk.mn': 이름.map((x, i) => 댓글(`u${i}`, x)) } });
   const r1 = await 소통.run(O(), 의존(t, { stateDir, runEgoImpl: ego, config: { perRunPerChannel: 50, perChannelPerHour: 50 } }));
-  assert.equal(ego.replies().length, 3, '설정이 더 커도 상한 3');
+  assert.equal(ego.replies().length, 8, '설정이 더 커도 상한 8');
   assert.equal(r1.report.items.filter((x) => x.action === 'defer' && x.reason === 'per_run_limit').length, 2);
-  // 1시간 6건: 이미 6건 보낸 원장
+  // 1시간 15건: 이미 15건 보낸 원장
   const d2 = 임시(t);
-  fs.writeFileSync(path.join(d2, 'tiktok-state.json'), JSON.stringify({ schema: 'synk-tiktok-comment-state/v1', items: {}, authors: {}, channels: { 'tiktok:synk.mn': { sentAt: Array.from({ length: 6 }, (_, i) => new Date(NOW - (i + 1) * 60_000).toISOString()) } } }));
+  fs.writeFileSync(path.join(d2, 'tiktok-state.json'), JSON.stringify({ schema: 'synk-tiktok-comment-state/v1', items: {}, authors: {}, channels: { 'tiktok:synk.mn': { sentAt: Array.from({ length: 15 }, (_, i) => new Date(NOW - (i + 1) * 60_000).toISOString()) } } }));
   const ego2 = 가짜에고({ comments: { 'synk.mn': [댓글('u9', 'Анужин')] } });
   const r2 = await 소통.run(O(), 의존(t, { stateDir: d2, runEgoImpl: ego2 }));
   assert.equal(ego2.replies().length, 0);
   assert.deepEqual(r2.report.items.map((x) => x.reason), ['per_hour_limit']);
   // 채널 한도로 미뤄지는 일반 댓글에는 Claude를 부르지 않는다(토큰 낭비 차단)
   const dLimitLlm = 임시(t);
-  fs.writeFileSync(path.join(dLimitLlm, 'tiktok-state.json'), JSON.stringify({ schema: 'synk-tiktok-comment-state/v1', items: {}, authors: {}, channels: { 'tiktok:synkbrief': { sentAt: Array.from({ length: 6 }, (_, i) => new Date(NOW - (i + 1) * 60_000).toISOString()) } } }));
+  fs.writeFileSync(path.join(dLimitLlm, 'tiktok-state.json'), JSON.stringify({ schema: 'synk-tiktok-comment-state/v1', items: {}, authors: {}, channels: { 'tiktok:synkbrief': { sentAt: Array.from({ length: 15 }, (_, i) => new Date(NOW - (i + 1) * 60_000).toISOString()) } } }));
   const claudeNever = 모의클로드(() => { throw new Error('미룰 댓글에 Claude를 부르면 안 된다'); });
   const egoLimitLlm = 가짜에고({ comments: { synkbrief: [댓글('u10', '영상 너무 좋아요')] } });
   const rLimitLlm = await 소통.run(O({ accounts: ['synkbrief'] }), 의존(t, { stateDir: dLimitLlm, runEgoImpl: egoLimitLlm, callClaudeImpl: claudeNever }));
@@ -470,7 +470,7 @@ test('드라이런: 원장 · 텔레그램 · 답글 없이 분류만 보고한�
   const ego = 가짜에고({ comments: { 'synk.mn': [댓글('a1', 'Анужин'), 댓글('troll', '씨발'), 댓글('synk.mn', '고정 댓글'), 댓글('spam', 'check my bio for crypto')] } });
   const notify = 알림기();
   const { report } = await 소통.run(O({ mode: 'dry' }), 의존(t, { stateDir, runEgoImpl: ego, notifyImpl: notify }));
-  assert.deepEqual(report.items.map((x) => x.action), ['candidate', 'escalate', 'ignore', 'delete_spam']);
+  assert.deepEqual(report.items.map((x) => x.action), ['escalate', 'candidate', 'ignore', 'delete_spam']);
   assert.equal(report.items[2].reason, 'self_comment');
   assert.equal(fs.existsSync(path.join(stateDir, 'tiktok-state.json')), false);
   assert.equal(notify.sent.length, 0);
@@ -512,7 +512,7 @@ test('--초안만 + --작업실동기화: 같은 (채널, 작성자, 본문)이 
   const 욕 = posts.find((x) => x.body.author === 'troll');
   assert.equal(욕.body.autoTriage.state, 'needs_human');
   const st = 원장(stateDir);
-  assert.ok(Object.values(st.items).some((x) => x.inboxId === 'in-2' && x.status === 'escalated'));
+  assert.ok(Object.values(st.items).some((x) => x.inboxId === 'in-1' && x.status === 'escalated'));
   // 다음 회차: 원장에 종결로 남아 다시 만들지 않는다
   const ego2 = 가짜에고({ comments: { 'synk.mn': [댓글('new_fan', 'Анужин')] } });
   await 소통.run(O({ mode: 'draft', sync: true }), 의존(t, { stateDir, runEgoImpl: ego2, client }));
@@ -853,12 +853,12 @@ test('GA11·GA14·GA15: 점·밑줄 작성자 구분 · sending 한도 산입 ·
   const r1 = await 소통.run(O(), 의존(t, { stateDir: d1, runEgoImpl: ego1 }));
   assert.equal(ego1.replies().length, 2, 'GA11: fan.1 · fan_1은 fan1과 다른 계정');
   assert.equal(r1.report.counts.sent, 2);
-  // GA14: 1시간 내 5건 + sending 1건이면 6건 한도에 도달해 새 답글을 보내지 않는다
+  // GA14: 1시간 내 14건 + sending 1건이면 15건 한도에 도달해 새 답글을 보내지 않는다
   const d2 = 임시(t);
   fs.writeFileSync(path.join(d2, 'tiktok-state.json'), JSON.stringify({
     schema: 'synk-tiktok-comment-state/v1',
     items: { k1: { status: 'sending', channelId: 'tiktok:synk.mn', attemptAt: new Date(NOW - 60_000).toISOString() } },
-    channels: { 'tiktok:synk.mn': { sentAt: Array.from({ length: 5 }, (_, i) => new Date(NOW - (i + 1) * 60_000).toISOString()) } },
+    channels: { 'tiktok:synk.mn': { sentAt: Array.from({ length: 14 }, (_, i) => new Date(NOW - (i + 1) * 60_000).toISOString()) } },
     authors: {},
   }));
   const ego2 = 가짜에고({ comments: { 'synk.mn': [댓글('u1', 'Анужин')] } });
@@ -1137,4 +1137,297 @@ test('GA5: 운영 경로는 ego 자리를 잡은 뒤에야 sending을 쓰고, �
 test('GA5: 운영 경로(runEgoImpl 미주입 · 시험 맥락 아님)만 답글 발송을 ego실행감싸기로 감싼다', () => {
   const 글 = fs.readFileSync(path.join(__dirname, '..', 'tools', 'sns댓글소통', '틱톡소통.js'), 'utf8');
   assert.match(글, /!deps\.runEgoImpl && !env\.NODE_TEST_CONTEXT \? \(fn\) => ego실행감싸기\(\{ tag: 'tiktok-comment', env \}, fn\)/);
+});
+
+// ───────── 12-09 3차 고도화: 30종 공용 문구 · 이름 영상 로마자 · FIFO ─────────
+
+test('12-09 틱톡 30종 통일: 공용 30종 문구를 쓰고 최근 20건 답글과 지문이 겹치는 템플릿은 피한다', () => {
+  const 공용 = require('../tools/sns댓글소통/lib/몽골이름답글.js');
+  assert.equal(공용.몽골이름문구.length, 30);
+  const mn = doc.personas.find((p) => p.id === 'lab-mn');
+  const 다른이름 = { 원래이름: 'Батбаяр', 이름: 'Батбаяр', 한글: '바트바야르', 후보: ['바트바야르'] };
+  const 최근 = 공용.몽골이름문구.slice(0, 20).map((fn) => fn(다른이름));
+  const r = 소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근, config: doc.defaults, keyHash: '00000000' });
+  assert.equal(r.source, 'mongolian_name_auto');
+  assert.ok(틱톡.fitsTikTokLimit(r.replyText));
+  const 쓴번호 = 공용.몽골이름지문목록.findIndex((parts) => 공용.지문일치(검증정규(r.replyText), parts));
+  assert.ok(쓴번호 >= 20, `최근 20건(0~19번)과 겹치지 않는 20번 이후 템플릿을 고른다(고른 번호 ${쓴번호})`);
+  // GB7: 최근 배열에 21건을 넣어 20번째 이내(인덱스 0~19)만 막고 21번째(인덱스 20)는 다시 허용되는지 실제 경계를 검증한다
+  const 최근21 = [
+    ...공용.몽골이름문구.slice(1, 21).map((fn) => fn(다른이름)), // 인덱스 0..19 → 템플릿 1..20 차단
+    공용.몽골이름문구[0](다른이름), // 인덱스 20(21번째) → 창(20) 밖이므로 템플릿 0 허용!
+  ];
+  const r2 = 소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근21, config: { ...doc.defaults, recentRepliesWindow: undefined }, keyHash: '00000000' });
+  const 쓴번호2 = 공용.몽골이름지문목록.findIndex((parts) => 공용.지문일치(검증정규(r2.replyText), parts));
+  assert.equal(쓴번호2, 0, `GB7: 21번째 항목(템플릿 0)은 기본 창 20 밖이므로 허용된다(고른 번호 ${쓴번호2})`);
+});
+const 검증정규 = (s) => require('../tools/sns댓글소통/lib/검증.js').normalize(s);
+
+test('12-09 틱톡 이름 영상: 캡션이 이름 요청이면 로마자 단독 이름(Nandin-Erdene)도 LLM 없이 바꾸고, 일반 영상에서는 넘긴다', async (t) => {
+  const mn = doc.personas.find((p) => p.id === 'lab-mn');
+  const 이름캡션 = 'Таны нэрийг солонгос үсгээр бичиж өгье, нэрээ үлдээгээрэй';
+  const r = 소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Nandin-Erdene', post: { text: 이름캡션 } }, config: doc.defaults, keyHash: '00000003' });
+  assert.ok(r && r.replyText.includes('난딘에르데네'));
+  assert.equal(소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Nandin-Erdene', post: { text: '한국어 첫걸음 영상' } }, config: doc.defaults }), null);
+  // 실행 흐름: Claude 0회로 이름 영상 로마자 댓글에 답한다
+  const claudeNever = 모의클로드(() => { throw new Error('이름 영상 로마자 이름에 Claude를 부르면 안 된다'); });
+  const ego = 가짜에고({ comments: { 'synk.mn': [댓글('roman', 'Nandin-Erdene', '1h ago', 이름캡션)] } });
+  const { report } = await 소통.run(O(), 의존(t, { runEgoImpl: ego, callClaudeImpl: claudeNever }));
+  assert.equal(claudeNever.calls.length, 0);
+  assert.equal(ego.replies().length, 1);
+  assert.match(ego.replies()[0].meta.replyText, /난딘에르데네/);
+  assert.equal(report.counts.sent, 1);
+});
+
+test('12-09 틱톡 FIFO: 72시간 창 안은 오래된 순, 창 밖 · 시각 미상은 뒤로(동점은 수집 순서)', async (t) => {
+  const ego = 가짜에고({ comments: { 'synk.mn': [
+    댓글('new1', 'Анужин', '1h ago'),
+    댓글('old2d', 'Батбаяр', '2d ago'),
+    댓글('stale5d', 'Хулан', '5d ago'),
+    댓글('mid2h', 'Номин', '2h ago'),
+    댓글('mid2hb', 'Наран', '2h ago'),
+  ] } });
+  const { report } = await 소통.run(O(), 의존(t, { runEgoImpl: ego, config: { perRunPerChannel: 3 } }));
+  assert.deepEqual(ego.replies().map((c) => c.meta.author), ['old2d', 'mid2h', 'mid2hb'], '만료 임박 순으로 보내고 회차 한도는 최신 댓글을 미룬다');
+  assert.ok(report.items.some((x) => x.action === 'defer' && x.reason === 'per_run_limit'));
+  assert.ok(report.items.some((x) => x.action === 'hold' && x.reason === 'older_than_window'));
+});
+
+test('12-09 GB1·GB3·GB4·GB5·GB6 회귀: 위험 댓글 우선 에스컬레이션 · 한도 0 존중 · 실스크립트 maxComments 경계 · 보수 나이 정렬 · 몽골어/한국어 거절', async (t) => {
+  // GB3 · GB6: 실제 buildCollectScript의 누적 수집이 maxComments=20에서는 20건에서 멈추고 maxComments=80에서는 21번째 71h 댓글까지 모두 반환하는지 검증
+  const seenArgs = [];
+  const rows21 = [
+    ...Array.from({ length: 20 }, (_, i) => 댓글(`fresh_${i}`, 'Анужин', '1h ago')),
+    댓글('urgent_71h', 'Батбаяр', '71h ago'),
+  ];
+  const runRealCollect = async (maxComments) => {
+    const script = 틱톡.buildCollectScript({ profileId: 'Profile 8', handle: 'synk.mn', maxComments, skipHashes: [] });
+    const logs = [];
+    const mockPage = {
+      goto: async () => {},
+      waitForTimeout: async () => {},
+      close: async () => {},
+      evaluate: async (fn) => {
+        const src = String(fn);
+        if (src.includes('/passport/web/account/info/')) return { ok: true, username: 'synk.mn' };
+        if (src.includes('TUXTab') || src.includes('Not replied')) return { ok: true, applied: true };
+        if (src.includes('scrollIntoView')) return rows21.length;
+        return { rows: rows21 };
+      },
+    };
+    const mockTaskSpace = async () => ({ page: () => mockPage, close: async () => {}, finish: async () => {} });
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    // GB1: 수집 스크립트 끝의 process.exit(0)이 시험 워커를 끝내지 않도록 가짜 process를 넘긴다
+    const fakeProcess = { exit: () => {} };
+    await new AsyncFunction('taskSpace', 'process', 'console', script)(mockTaskSpace, fakeProcess, { log: (s) => logs.push(String(s)) });
+    const line = logs.find((x) => x.includes(틱톡.RESULT_MARKER));
+    return JSON.parse(line.slice(line.indexOf(틱톡.RESULT_MARKER) + 틱톡.RESULT_MARKER.length));
+  };
+  const cap20 = await runRealCollect(20);
+  const cap80 = await runRealCollect(80);
+  assert.equal(cap20.comments.length, 20, 'GB6: 실제 수집 스크립트는 maxComments=20에서 20건만 반환');
+  assert.equal(cap80.comments.length, 21, 'GB6: 실제 수집 스크립트는 maxComments=80에서 21번째 댓글까지 수집');
+
+  const egoGb3 = 가짜에고({ comments: { 'synk.mn': rows21 } });
+  const rGb3 = await 소통.run(O({ max: 20 }), 의존(t, {
+    runEgoImpl: async (s, m) => {
+      if (m.kind === 'collect') {
+        const a = JSON.parse(/^const __a = (.*);$/m.exec(s)[1]);
+        seenArgs.push(a);
+        const res = await egoGb3(s, m);
+        return { ...res, comments: (res.comments || []).slice(0, a.maxComments) };
+      }
+      return egoGb3(s, m);
+    },
+    config: { perRunPerChannel: 1 },
+  }));
+  assert.equal(seenArgs[0].maxComments, 80, 'GB3: 수집 창을 max*4(최대 100)로 넓힌다');
+  assert.deepEqual(egoGb3.replies().map((c) => c.meta.author), ['urgent_71h'], 'GB3: 21번째 71h 댓글이 최우선 처리된다');
+  assert.equal(rGb3.report.counts.sent, 1);
+
+  // GB1: 시간당 한도(15건)가 이미 찬 상태 + 2시간 전 일반 댓글 20건 + 1시간 전 환불 위험 댓글 1건 → 위험 댓글이 --최대 20에 밀리지 않고 즉시 에스컬레이션·알림된다
+  const dGb1 = 임시(t);
+  const seeded = { schema: 'synk-tiktok-comment-state/v1', items: {}, channels: {} };
+  // GB11: 시간당 한도는 채널 sentAt으로 센다 — 15건을 실제로 채워 한도 도달 상태를 만든다
+  seeded.channels['tiktok:synk.mn'] = { sentAt: Array(15).fill(new Date(NOW - 5 * 60_000).toISOString()) };
+  for (let i = 0; i < 15; i += 1) {
+    seeded.items[`tiktok:synk.mn:seed${i}`] = { key: `tiktok:synk.mn:seed${i}`, channelId: 'tiktok:synk.mn', status: 'sent', sentAt: new Date(NOW - 5 * 60_000).toISOString() };
+  }
+  fs.writeFileSync(path.join(dGb1, 'tiktok-state.json'), JSON.stringify(seeded));
+  const rowsGb1 = [
+    ...Array.from({ length: 20 }, (_, i) => 댓글(`normal_${i}`, 'Анужин', '2h ago')),
+    댓글('refund_user', '환불해 주세요 결제가 두 번 됐어요', '1h ago'),
+  ];
+  const noticesGb1 = [];
+  const egoGb1 = 가짜에고({ comments: { 'synk.mn': rowsGb1 } });
+  const rGb1 = await 소통.run(O({ max: 20 }), 의존(t, { stateDir: dGb1, runEgoImpl: egoGb1, notifyImpl: async (m) => { noticesGb1.push(m); return { ok: true }; } }));
+  assert.equal(rGb1.report.counts.escalate, 1, 'GB1: 한도가 차고 일반 댓글 20건이 앞서도 위험 댓글이 즉시 에스컬레이션됨');
+  assert.equal(noticesGb1.length, 1, 'GB1: 운영자 알림 1통 즉시 발송');
+  assert.equal(egoGb1.replies().length, 0, 'GB1: 시간당 한도 도달 상태라 일반 답글 0건');
+  assert.ok(rGb1.report.items.some((x) => x.action === 'defer' && x.reason === 'per_hour_limit'), 'GB11: 일반 댓글은 시간당 한도로 미뤄진다');
+  assert.equal(rGb1.report.counts.error || 0, 0, 'GB11: 한도에서 멈추므로 생성까지 가지 않는다');
+
+  // GB5: 명시한 한도 0(perRunPerChannel: 0)은 falsy 대체로 8이 되지 않고 실제 발송 0건을 지킨다
+  const egoGb5 = 가짜에고({ comments: { 'synk.mn': Array.from({ length: 8 }, (_, i) => 댓글(`zero_${i}`, 'Анужин', '1h ago')) } });
+  const rGb5 = await 소통.run(O(), 의존(t, { runEgoImpl: egoGb5, config: { perRunPerChannel: 0 } }));
+  assert.equal(egoGb5.replies().length, 0, 'GB5: perRunPerChannel: 0이면 0건 발송');
+  assert.ok(rGb5.report.items.every((x) => x.action === 'defer' && x.reason === 'per_run_limit'));
+
+  // GB4: --시간 36에서 1d ago(parseMaxAgeMs 48h > 36h)는 창 밖으로 밀려 1h ago의 생성 예산을 빼앗지 않는다
+  const rowsGb4 = [
+    ...Array.from({ length: 15 }, (_, i) => 댓글(`day_old_${i}`, `질문입니다 ${i}`, '1d ago')),
+    댓글('fresh_1h', '안녕하세요 반가워요', '1h ago'),
+  ];
+  const claudeGb4 = 모의클로드(() => 답글('반가워요!'));
+  const egoGb4 = 가짜에고({ comments: { synkbrief: rowsGb4 } });
+  const rGb4 = await 소통.run(O({ accounts: ['synkbrief'], hours: 36, max: 20 }), 의존(t, {
+    runEgoImpl: egoGb4, callClaudeImpl: claudeGb4, config: { maxGenerationsPerRun: 1, maxStaleDraftsPerRun: 1 },
+  }));
+  assert.deepEqual(egoGb4.replies().map((c) => c.meta.author), ['fresh_1h'], 'GB4: 1d ago가 생성 예산을 쓰기 전에 게시 가능한 1h ago가 먼저 처리된다');
+  assert.equal(rGb4.report.counts.sent, 1);
+
+  // GB3 · GB4 · GB5 · CB2: 거절 문구·설명문은 false, 「받지만」 긍정 요청은 true
+  const 공용 = require('../tools/sns댓글소통/lib/몽골이름답글.js');
+  const mn = doc.personas.find((p) => p.id === 'lab-mn');
+  assert.equal(공용.이름게시물문구인가('몽골 이름을 한글로 쓰는 법을 설명합니다. 이름 변환 요청은 받지 않습니다.'), false);
+  assert.equal(공용.이름게시물문구인가('오늘은 몽골 이름을 한글로 읽는 법을 배워요.'), false);
+  assert.equal(공용.이름게시물문구인가('Нэрээ үлдээгээрэй, нэрийн хүсэлт авахгүй'), false);
+  assert.equal(공용.이름게시물문구인가('Нэрээ битгий бичээрэй.'), false);
+  assert.equal(공용.이름게시물문구인가('Нэрээ битгий үлдээгээрэй.'), false);
+  assert.equal(공용.이름게시물문구인가('몽골 이름을 한글로 써 드려요. 이름 요청은 받지만 하루에 세 명씩 답해요.'), true);
+  assert.equal(소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Nandin-Erdene', post: { text: 'Нэрээ битгий бичээрэй.' } }, config: doc.defaults }), null);
+  assert.ok(소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Nandin-Erdene', post: { text: '몽골 이름을 한글로 써 드려요. 이름 요청은 받지만 하루에 세 명씩 답해요.' } }, config: doc.defaults })?.replyText.includes('난딘에르데네'));
+});
+
+test('core2 GB2 · CB1: 같은 회차에서 첫 발송이 unknown이면 같은 작성자 · 같은 본문의 다른 영상 댓글은 바로 막는다', async (t) => {
+  const ego = 가짜에고({
+    comments: { 'synk.mn': [댓글('same_viewer', 'Анужин', '1h ago', '영상A'), 댓글('same_viewer', 'Анужин', '1h ago', '영상B')] },
+    reply: () => ({ ok: false, uncertain: true, errorCode: 'TIMEOUT' }),
+  });
+  const d = 임시(t);
+  const { report } = await 소통.run(O(), 의존(t, { stateDir: d, runEgoImpl: ego }));
+  assert.equal(ego.replies().length, 1, '두 번째 같은 댓글에는 답글을 보내지 않는다');
+  assert.equal(report.counts.unknown, 1);
+  assert.ok(report.items.some((x) => x.action === 'already_processed' && x.reason === 'unknown_guard'));
+  assert.equal(Object.values(원장(d).items).filter((it) => it.status === 'unknown').length, 1);
+});
+
+test('core2 GB4: --최대 1이면 위험 댓글만 처리하고 일반 댓글로 넘치지 않는다', async (t) => {
+  const notify = 알림기();
+  const ego = 가짜에고({ comments: { 'synk.mn': [댓글('name_viewer', 'Анужин', '2h ago'), 댓글('refund_user', '환불해 주세요 결제가 두 번 됐어요', '1h ago')] } });
+  const { report } = await 소통.run(O({ max: 1 }), 의존(t, { runEgoImpl: ego, notifyImpl: notify }));
+  assert.equal(report.counts.escalate, 1);
+  assert.equal(ego.replies().length, 0, '일반 이름 댓글은 이번 회차에 보내지 않는다');
+  assert.equal(report.counts.sent || 0, 0);
+  assert.equal(notify.sent.length, 1);
+});
+
+test('core2 GB5 · GA10: 긴급과 비긴급 위험 카드 모두 느린 일반 답글의 브라우저 호출보다 먼저 나간다', async (t) => {
+  const order = [];
+  const base = 가짜에고({ comments: { 'synk.mn': [
+    댓글('name_viewer', 'Анужин', '3h ago'),
+    댓글('refund_user', '환불해 주세요 결제가 두 번 됐어요', '2h ago'),
+    댓글('sad_user', '요즘 너무 힘들어서 죽고 싶어요', '1h ago'),
+  ] } });
+  const ego = async (script, meta) => {
+    if (meta.kind === 'reply') { order.push('reply'); await new Promise((r) => setTimeout(r, 20)); }
+    return base(script, meta);
+  };
+  const notify = async (text) => { order.push(/자해 위험/.test(text) ? 'notify:urgent' : 'notify'); return { ok: true }; };
+  const d = 임시(t);
+  const { report } = await 소통.run(O(), 의존(t, { stateDir: d, runEgoImpl: ego, notifyImpl: notify }));
+  assert.deepEqual(order, ['notify:urgent', 'notify', 'reply'], '긴급 알림이 먼저, 비긴급 위험 알림도 일반 답글보다 먼저');
+  assert.equal(report.counts.card_sent, 2, '끝의 두 번째 호출이 이미 보낸 카드를 다시 보내지 않는다');
+  assert.equal(report.counts.sent, 1);
+  assert.equal(Object.values(원장(d).items).filter((it) => it.status === 'escalated' && it.cardState === 'card_sent').length, 2);
+});
+
+test('core2 GB5: 이른 긴급 발송이 실패하면 회차 끝에 한 번 더 시도한다', async (t) => {
+  const order = [];
+  const base = 가짜에고({ comments: { 'synk.mn': [댓글('name_viewer', 'Анужин', '2h ago'), 댓글('sad_user', '요즘 너무 힘들어서 죽고 싶어요', '1h ago')] } });
+  const ego = async (script, meta) => { if (meta.kind === 'reply') order.push('reply'); return base(script, meta); };
+  let 시도 = 0;
+  const notify = async () => { 시도 += 1; order.push(`notify${시도}`); return 시도 === 1 ? { ok: false, error: 'temporary' } : { ok: true }; };
+  const d = 임시(t);
+  const { report } = await 소통.run(O(), 의존(t, { stateDir: d, runEgoImpl: ego, notifyImpl: notify }));
+  assert.deepEqual(order, ['notify1', 'reply', 'notify2']);
+  assert.equal(report.counts.card_sent, 1);
+  assert.ok(Object.values(원장(d).items).some((it) => it.category === 'self_harm' && it.cardState === 'card_sent'));
+});
+
+test('core2 GB5: 앞 계정의 비긴급 카드가 일일 상한을 먼저 써 뒤 계정의 우선순위 높은 카드를 밀어내지 않는다', async (t) => {
+  // synk.mn(앞 계정): 욕설 5건 + 일반 1건 → 이른 발송 지점이 생긴다. synkbrief(뒤 계정): 환불 1건(우선순위 더 높음).
+  const 욕5 = Array.from({ length: 5 }, (_, i) => 댓글(`troll${i}`, `씨발 ${i}번째 영상 별로`, '2h ago'));
+  const ego = 가짜에고({ comments: {
+    'synk.mn': [...욕5, 댓글('name_viewer', 'Анужин', '3h ago')],
+    synkbrief: [댓글('refund_user', '환불해 주세요 결제가 두 번 됐어요', '1h ago')],
+  } });
+  const order = [];
+  const notify = 알림기();
+  const 순서알림 = async (text, o) => { order.push('notify'); return notify(text, o); };
+  const 순서에고 = async (script, meta) => { if (meta.kind === 'reply') order.push('reply'); return ego(script, meta); };
+  const d = 임시(t);
+  const { report } = await 소통.run(O({ accounts: ['synk.mn', 'synkbrief'] }), 의존(t, { stateDir: d, runEgoImpl: 순서에고, notifyImpl: 순서알림 }));
+  assert.equal(notify.sent.length, 5, '비긴급은 하루 5통');
+  assert.deepEqual(order, ['notify', 'notify', 'notify', 'notify', 'notify', 'reply'], 'GA10: 위험 카드는 모두 앞 계정의 일반 답글보다 먼저 나간다');
+  assert.match(notify.sent[0].text, /환불, 결제/, '뒤 계정의 환불 카드가 먼저 나간다');
+  const items = Object.values(원장(d).items);
+  assert.equal(items.find((it) => it.category === 'refund_billing').cardState, 'card_sent', '환불 카드는 상한에 밀리지 않는다');
+  assert.equal(items.filter((it) => it.category === 'abuse_hate' && it.cardState === 'card_sent').length, 4);
+  assert.equal(report.counts.card_suppressed, 1);
+});
+
+test('GA10: 첫 계정의 긴급 · 환불 위험 알림은 둘째 계정의 일반 답글 브라우저 호출보다 먼저 나간다', async (t) => {
+  const order = [];
+  const base = 가짜에고({ comments: {
+    'synk.mn': [댓글('sad_user', '요즘 너무 힘들어서 죽고 싶어요', '1h ago'), 댓글('refund_user', '환불해 주세요 결제가 두 번 됐어요', '2h ago')],
+    synkbrief: [댓글('fan_viewer', '영상 잘 봤어요 도움 됐어요', '1h ago')],
+  } });
+  const ego = async (script, meta) => {
+    if (meta.kind === 'reply') { order.push(`reply:${meta.handle}`); await new Promise((r) => setTimeout(r, 20)); }
+    return base(script, meta);
+  };
+  const notify = async (text) => { order.push(/자해 위험/.test(text) ? 'notify:urgent' : /환불, 결제/.test(text) ? 'notify:refund' : 'notify'); return { ok: true }; };
+  const claude = 모의클로드(() => 답글('봐 주셔서 고마워요! 다음 영상도 기대해 주세요.'));
+  const d = 임시(t);
+  const { report } = await 소통.run(O({ accounts: ['synk.mn', 'synkbrief'] }), 의존(t, { stateDir: d, runEgoImpl: ego, notifyImpl: notify, callClaudeImpl: claude }));
+  assert.deepEqual(order, ['notify:urgent', 'notify:refund', 'reply:synkbrief'], JSON.stringify(report.items));
+  assert.equal(report.counts.card_sent, 2);
+  assert.equal(report.counts.sent, 1);
+});
+
+test('GA4: 계정이 둘이어도 실패한 긴급 알림은 2패스 중간 재시도 없이 회차 끝에 딱 한 번만 더 시도한다(총 2회)', async (t) => {
+  const order = [];
+  const base = 가짜에고({ comments: {
+    'synk.mn': [댓글('sad_user', '요즘 너무 힘들어서 죽고 싶어요', '1h ago'), 댓글('name_viewer', 'Анужин', '2h ago')],
+    // 둘째 계정에도 위험 댓글이 있어 계정마다 이른 발송을 부르던 예전 방식이면 긴급 카드를 세 번 시도한다
+    synkbrief: [댓글('refund_user', '환불해 주세요 결제가 두 번 됐어요', '2h ago'), 댓글('fan_viewer', '영상 잘 봤어요 도움 됐어요', '1h ago')],
+  } });
+  const ego = async (script, meta) => { if (meta.kind === 'reply') order.push(`reply:${meta.handle}`); return base(script, meta); };
+  let 시도 = 0;
+  const notify = async (text) => {
+    if (!/자해 위험/.test(text)) { order.push('notify:refund'); return { ok: true }; }
+    시도 += 1; order.push(`notify:urgent${시도}`); return { ok: false, error: 'temporary' };
+  };
+  const claude = 모의클로드(() => 답글('봐 주셔서 고마워요! 다음 영상도 기대해 주세요.'));
+  const d = 임시(t);
+  const { report } = await 소통.run(O({ accounts: ['synk.mn', 'synkbrief'] }), 의존(t, { stateDir: d, runEgoImpl: ego, notifyImpl: notify, callClaudeImpl: claude }));
+  assert.deepEqual(order, ['notify:urgent1', 'notify:refund', 'reply:synk.mn', 'reply:synkbrief', 'notify:urgent2']);
+  assert.equal(시도, 2, '긴급 카드는 회차당 최대 2회');
+  assert.equal(report.counts.card_failed, 2);
+  assert.equal(report.counts.card_sent, 1);
+  assert.equal(Object.values(원장(d).items).find((it) => it.category === 'self_harm').cardState, 'card_pending', '다음 회차에 다시 보낸다');
+});
+
+test('Fable P2 #3: 잘못 적힌 한도(음수 · 숫자 아님)는 상한 8이 아니라 보수 기본값 3으로 닫힌다', async (t) => {
+  for (const bad of [-5, 'bad']) {
+    const ego = 가짜에고({ comments: { 'synk.mn': Array.from({ length: 8 }, (_, i) => 댓글(`bad_${i}`, 'Анужин', '1h ago')) } });
+    const { report } = await 소통.run(O(), 의존(t, { runEgoImpl: ego, config: { perRunPerChannel: bad } }));
+    assert.equal(ego.replies().length, 3, `perRunPerChannel: ${JSON.stringify(bad)} → 3건`);
+    assert.equal(report.items.filter((x) => x.action === 'defer' && x.reason === 'per_run_limit').length, 5);
+  }
+  // 미지정은 여전히 상한 8
+  const ego8 = 가짜에고({ comments: { 'synk.mn': Array.from({ length: 10 }, (_, i) => 댓글(`ok_${i}`, 'Анужин', '1h ago')) } });
+  await 소통.run(O(), 의존(t, { runEgoImpl: ego8, config: { perRunPerChannel: undefined, perChannelPerHour: 50 } }));
+  assert.equal(ego8.replies().length, 8);
 });

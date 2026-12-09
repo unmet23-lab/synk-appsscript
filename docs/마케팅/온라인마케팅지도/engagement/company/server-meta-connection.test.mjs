@@ -4,12 +4,13 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
+const canonicalUrlOf=c=>String(c.canonicalUrl||'').replace(/\/?$/,'/');
 const json=value=>new Response(JSON.stringify(value),{status:200,headers:{'content-type':'application/json'}});
 async function fixture(t,options={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-meta-http-'));let hook,statistics=0,permissions=['instagram_business_basic','instagram_business_manage_comments'],identity={id:'900',user_id:'100',username:'synk'},commentRows=[];const calls=[],oauthCalls=[];
-  const metaConnectionFetch=async(raw,init)=>{const url=new URL(raw),path=url.pathname.replace(/^\/v[\d.]+\//,'');calls.push({path,init});await hook?.(path);if(path==='me')return json(identity);if(path==='100/media')return json({data:[{id:'600',permalink:'https://www.instagram.com/p/SYNK/'}]});if(path==='600')return json({id:'600',owner:{id:'900'}});if(path==='600/comments')return json({data:commentRows});if(path==='700/replies')return json({data:[]});throw Error('unexpected fake read');};
+  const metaConnectionFetch=async(raw,init)=>{const url=new URL(raw),path=url.pathname.replace(/^\/v[\d.]+\//,'');calls.push({path,init});const hooked=await hook?.(path,url);if(hooked instanceof Response)return hooked;if(path==='me')return json(identity);if(path==='100/media')return json({data:[{id:'600',permalink:'https://www.instagram.com/p/SYNK/'}]});if(path==='600')return json({id:'600',owner:{id:'900'}});if(path==='600/comments')return json({data:commentRows});if(path==='700/replies')return json({data:[]});throw Error('unexpected fake read');};
   const oauthFetch=async(raw,init)=>{oauthCalls.push(String(raw));if(options.oauthFetch)return options.oauthFetch(raw,init);return String(raw).includes('api.instagram.com')?json({access_token:'short-synthetic',user_id:'100',permissions}):json({access_token:'long-synthetic',expires_in:5184000});};
-  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async(...args)=>{statistics++;if(options.collector)return options.collector(...args);throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{}),...(options.threadsConnectionFetch?{threadsConnectionFetch:options.threadsConnectionFetch}:{})});
+  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async(...args)=>{statistics++;if(options.collector)return options.collector(...args);throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{}),...(options.threadsConnectionFetch?{threadsConnectionFetch:options.threadsConnectionFetch}:{}),...(options.clock?{clock:options.clock}:{})});
   t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
   const admin=app.store.createUser({email:'admin@meta.test',name:'합성 관리자',role:'admin'}),member=app.store.createUser({email:'member@meta.test',name:'합성 담당자',role:'member'});
   app.store.put('channels','ig',{id:'ig',platform:'instagram',handle:'synk',canonicalUrl:'https://www.instagram.com/synk/',ownerIds:[member.id],active:true,connectionVersion:2});
@@ -397,4 +398,335 @@ test('GA3 (R2): the manual token API refuses a Threads channel and keeps the ver
   assert.equal(result.status,400);assert.match(JSON.stringify(result.data),/Threads OAuth/);
   assert.deepEqual(app.store.secret('channel:th'),verified);assert.deepEqual(app.store.get('channels','th'),before);assert.equal(app.store.get('channels','th').connectionVersion,2);
   assert.equal(app.socialInboxProvider.capability(app.store.get('channels','th')).canSync,true);
+});
+
+test('admin renames a channel public URL safely and clears only stale ACCOUNT_MISMATCH errors',async t=>{
+  const f=await fixture(t),store=f.app.store,ig=()=>store.get('channels','ig');
+  store.put('channels','ig',{...ig(),displayName:'합성 인스타',label:'synk',status:'error',failureCode:'ACCOUNT_MISMATCH',lastError:'다른 계정이에요.',requiresReconnect:true,recentStatus:'error',recentFailureCode:'ACCOUNT_MISMATCH',recentLastError:'최근 계정 불일치',recentRequiresReconnect:true});
+  store.put('socialInboxConnections','ig',{channelId:'ig',enabled:true,version:4,connectionVersion:2,progress:{history:['p1']},lastError:'계정 불일치',lastErrorCode:'ACCOUNT_MISMATCH',lastStatus:'error'});
+  store.put('socialNativeHealth','ig',{channelId:'ig',errorCode:'ACCOUNT_MISMATCH'});
+  store.put('channels','other',{id:'other',platform:'instagram',handle:'taken',canonicalUrl:'https://www.instagram.com/taken/',displayName:'다른 채널',ownerIds:[f.admin.id],active:true});
+  const before=store.all('audit').length;
+  const denied=await f.request(f.member,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synk_kr/'});assert.equal(denied.status,403);assert.equal(ig().canonicalUrl,'https://www.instagram.com/synk/');
+  for(const bad of ['   ',42])assert.equal((await f.request(f.admin,'/api/channels/ig/details',{publicUrl:bad})).status,400);
+  const notUrl=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'ftp://nope'});assert.equal(notUrl.status,400);
+  const cross=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb'});assert.equal(cross.status,400);assert.match(JSON.stringify(cross.data),/같은 플랫폼의 주소만/);
+  const dup=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/taken/'});assert.equal(dup.status,409);assert.match(JSON.stringify(dup.data),/이미 등록된 채널 주소/);
+  assert.equal(ig().canonicalUrl,'https://www.instagram.com/synk/');assert.equal(store.get('socialInboxConnections','ig').lastErrorCode,'ACCOUNT_MISMATCH');
+  const ok=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synk_kr/',brand:'SYNK'});assert.equal(ok.status,200);assert.equal(ok.data.ok,true);
+  const after=ig();assert.equal(after.canonicalUrl,'https://www.instagram.com/synk_kr/');assert.equal(after.handle,'synk_kr');assert.equal(after.label,'synk_kr');assert.equal(after.brand,'SYNK');assert.equal(after.displayName,'합성 인스타');
+  assert.equal(after.connectionVersion,3);assert.equal(after.failureCode,null);assert.equal(after.lastError,null);assert.equal(after.requiresReconnect,false);assert.equal(after.status,'not-connected');assert.equal(after.recentFailureCode,null);assert.equal(after.recentLastError,null);assert.equal(after.recentRequiresReconnect,false);assert.equal(after.recentStatus,'not-connected');assert.equal(after.externalId,null);
+  const inbox=store.get('socialInboxConnections','ig');assert.equal(inbox.lastError,null);assert.equal(inbox.lastErrorCode,null);assert.equal(inbox.lastStatus,null);assert.equal(inbox.enabled,true);assert.notEqual(inbox.version,4);assert.equal(inbox.connectionVersion,3);assert.deepEqual(inbox.progress,{history:['p1']});
+  assert.equal(store.get('socialNativeHealth','ig'),null);
+  const renamed=store.all('audit').filter(row=>row.action==='channel-url-renamed');assert.equal(renamed.length,1);assert.equal(renamed[0].from,'https://www.instagram.com/synk/');assert.equal(renamed[0].to,'https://www.instagram.com/synk_kr/');assert.ok(store.all('audit').length>before);
+  store.put('socialInboxConnections','ig',{...store.get('socialInboxConnections','ig'),lastError:'토큰 만료',lastErrorCode:'TOKEN_EXPIRED'});store.put('socialNativeHealth','ig',{channelId:'ig',errorCode:'TOKEN_EXPIRED'});
+  assert.equal((await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synk_new/'})).status,200);
+  assert.equal(store.get('socialInboxConnections','ig').lastErrorCode,'TOKEN_EXPIRED');assert.equal(store.get('socialNativeHealth','ig').errorCode,'TOKEN_EXPIRED');
+  store.put('channels','ig',{...ig(),status:'collecting'});const busy=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synk_kr/'});assert.equal(busy.status,409);assert.equal(ig().canonicalUrl,'https://www.instagram.com/synk_new/');
+  store.put('channels','ig',{...ig(),status:'ready',recentStatus:'collecting'});const recentBusy=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synk_kr/'});assert.equal(recentBusy.status,409);assert.equal(ig().canonicalUrl,'https://www.instagram.com/synk_new/');
+  store.put('channels','ig',{...ig(),recentStatus:'ready'});
+  const plain=await f.request(f.admin,'/api/channels/ig/details',{displayName:'이름만 바꿈'});assert.equal(plain.status,200);assert.equal(ig().displayName,'이름만 바꿈');assert.equal(ig().canonicalUrl,'https://www.instagram.com/synk_new/');
+});
+
+test('public URL rename keeps a connected official account ID',async t=>{
+  const f=await fixture(t),store=f.app.store,id='UCaaaaaaaaaaaaaaaaaaaaaa';
+  store.put('channels','yt',{id:'yt',platform:'youtube',externalId:id,canonicalUrl:'https://www.youtube.com/channel/'+id,displayName:'합성 유튜브',ownerIds:[f.admin.id],active:true});
+  const mismatch=await f.request(f.admin,'/api/channels/yt/details',{publicUrl:'https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb'});assert.equal(mismatch.status,409);assert.match(JSON.stringify(mismatch.data),/공식 계정 ID/);
+  assert.equal(store.get('channels','yt').canonicalUrl,'https://www.youtube.com/channel/'+id);
+  // GA4: connected Facebook/YouTube channels cannot replace their URL with a vanity/handle URL that lacks the matching externalId.
+  store.put('channels','fb',{id:'fb',platform:'facebook',externalId:'100',canonicalUrl:'https://www.facebook.com/profile.php?id=100',displayName:'합성 페북',ownerIds:[f.admin.id],active:true});
+  const fbVanity=await f.request(f.admin,'/api/channels/fb/details',{publicUrl:'https://www.facebook.com/otherpage/'});assert.equal(fbVanity.status,409);assert.equal(store.get('channels','fb').canonicalUrl,'https://www.facebook.com/profile.php?id=100');
+  const ytHandle=await f.request(f.admin,'/api/channels/yt/details',{publicUrl:'https://www.youtube.com/@otherhandle'});assert.equal(ytHandle.status,409);assert.equal(store.get('channels','yt').canonicalUrl,'https://www.youtube.com/channel/'+id);
+  // GA6: duplicate externalId across two channels of the same platform is rejected even when canonicalUrl differs.
+  const id2='UCcccccccccccccccccccccc';
+  store.put('channels','yt-handle',{id:'yt-handle',platform:'youtube',externalId:id2,handle:'existing',canonicalUrl:'https://www.youtube.com/@existing',displayName:'핸들유튜브',ownerIds:[f.admin.id],active:true});
+  store.put('channels','yt-unlinked',{id:'yt-unlinked',platform:'youtube',externalId:null,handle:'other',canonicalUrl:'https://www.youtube.com/@other',displayName:'미연결 유튜브',ownerIds:[f.admin.id],active:true});
+  const dupId=await f.request(f.admin,'/api/channels/yt-unlinked/details',{publicUrl:'https://www.youtube.com/channel/'+id2});assert.equal(dupId.status,409);assert.match(JSON.stringify(dupId.data),/공식 계정 ID/);
+  assert.equal(store.get('channels','yt-unlinked').externalId,null);
+});
+
+test('GA5 · GA7: publicUrl rename bumps connectionVersion and rotates inbox version so in-flight OAuth and inbox scans abort cleanly',async t=>{
+  // GA5: in-flight YouTube OAuth started before publicUrl rename is rejected at callback
+  let reads=0;
+  const f=await fixture(t,{oauthFetch:async()=>json({access_token:'yt-tok',refresh_token:'yt-ref',expires_in:3600,scope:youtubeForce}),youtubeConnectionFetch:async()=>{reads++;return json({items:[{id:youtubeId}]});}});
+  f.app.store.put('channels','yt-race',{id:'yt-race',platform:'youtube',handle:'oldhandle',canonicalUrl:'https://www.youtube.com/@oldhandle',externalId:null,displayName:'합성 경합',ownerIds:[f.admin.id],active:true,connectionVersion:2});
+  f.app.store.setSecret('provider:youtube',{clientId:'synthetic-google-app',clientSecret:'synthetic-google-secret'});
+  const startUrl=await oauthStart(f,'youtube','yt-race','comments');
+  assert.equal((await f.request(f.admin,'/api/channels/yt-race/details',{publicUrl:'https://www.youtube.com/channel/UCbbbbbbbbbbbbbbbbbbbbbb'})).status,200);
+  assert.equal(f.app.store.get('channels','yt-race').connectionVersion,3);
+  const done=await oauthFinish(f,startUrl,'youtube');assert.match(done.location,/connectionError=/);
+  assert.equal(reads,0);assert.equal(f.app.store.secret('channel:yt-race')??null,null);
+  assert.equal(f.app.store.get('channels','yt-race').externalId,'UCbbbbbbbbbbbbbbbbbbbbbb');
+  // GA7: an in-flight Instagram inbox scan started under the old handle aborts with CONNECTION_CHANGED and does not re-write stale ACCOUNT_MISMATCH
+  let releaseMe,meArrived;const meReady=new Promise(r=>{meArrived=r;});
+  const f2=await fixture(t);const store=f2.app.store;
+  f2.setIdentity({id:'100',user_id:'100',username:'new_handle'});
+  store.put('channels','ig',{...store.get('channels','ig'),externalId:'100',handle:'old_handle',canonicalUrl:'https://www.instagram.com/old_handle/',displayName:'인스타 경합',connectionVersion:2});
+  store.setSecret('channel:ig',{accessToken:'ig-tok',authType:'instagram-login',accountId:'100',scope:'instagram_business_basic instagram_business_manage_comments',expiresAt:'2099-01-01T00:00:00.000Z'});
+  store.put('socialInboxConnections','ig',{id:'ig',enabled:true,version:'scan-v1',connectionVersion:2,updatedBy:f2.admin.id,progress:null,lastError:null,lastErrorCode:null,lastStatus:null});
+  // Use app.socialInboxProvider directly via a custom provider on the same store to deterministically pause /me mid-flight
+  const {createSocialInboxProvider}=await import('./social-inbox-provider.mjs');
+  const provider=createSocialInboxProvider({store,fetchImpl:async()=>{meArrived();await new Promise(r=>{releaseMe=r;});return json({id:'100',user_id:'100',username:'new_handle'});}});
+  const scanPromise=provider.sync(f2.admin,{channelId:'ig'});
+  await meReady;
+  assert.equal((await f2.request(f2.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/new_handle/'})).status,200);
+  releaseMe();
+  await assert.rejects(scanPromise,{code:'CONNECTION_CHANGED'});
+  const inboxAfter=store.get('socialInboxConnections','ig');
+  assert.equal(inboxAfter.lastErrorCode,null);assert.equal(inboxAfter.lastStatus,null);assert.equal(inboxAfter.connectionVersion,3);assert.notEqual(inboxAfter.version,'scan-v1');
+  assert.equal(provider.capability(store.get('channels','ig')).canSync,true);
+});
+
+test('Core review GA1·GA2·GA3·GA5·GA6·CA1: live IG/Threads rename verify, teamId separation, yt-public lock, health preservation, same-URL idempotency',async t=>{
+  let thLiveUser='synkshift';
+  const f=await fixture(t,{
+    threadsConnectionFetch:async()=>json({id:'200',username:thLiveUser}),
+  });
+  const store=f.app.store;
+  f.setIdentity({id:'100',user_id:'100',username:'synkshift_ai'});
+  // GA1: connected Instagram typo handle is rejected with 409 and preserves ACCOUNT_MISMATCH + old canonicalUrl; verified live handle succeeds.
+  store.put('channels','ig',{...store.get('channels','ig'),displayName:'합성 인스타',externalId:'100',handle:'yuhokorean',canonicalUrl:'https://www.instagram.com/yuhokorean/',connectionVersion:2,status:'error',failureCode:'ACCOUNT_MISMATCH'});
+  store.setSecret('channel:ig',{accessToken:'ig-tok',authType:'instagram-login',accountId:'100',scope:'instagram_business_basic instagram_business_manage_comments',expiresAt:'2099-01-01T00:00:00.000Z'});
+  store.put('socialInboxConnections','ig',{id:'ig',enabled:true,version:'v1',connectionVersion:2,updatedBy:f.admin.id,lastErrorCode:'ACCOUNT_MISMATCH',lastError:'불일치',lastStatus:'error'});
+  const typoIg=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synkshift_typo/'});
+  assert.equal(typoIg.status,409);
+  assert.equal(store.get('channels','ig').canonicalUrl,'https://www.instagram.com/yuhokorean/');
+  assert.equal(store.get('socialInboxConnections','ig').lastErrorCode,'ACCOUNT_MISMATCH');
+  const okIg=await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synkshift_ai/'});
+  assert.equal(okIg.status,200);
+  assert.equal(store.get('channels','ig').handle,'synkshift_ai');
+  assert.equal(store.get('socialInboxConnections','ig').lastErrorCode,null);
+
+  // GA1 (Threads): connected Threads typo handle is rejected; verified live handle succeeds.
+  store.put('channels','th',{id:'th',platform:'threads',externalId:'200',handle:'yuhokorean',canonicalUrl:'https://www.threads.com/@yuhokorean',displayName:'SYNK SHIFT',ownerIds:[f.admin.id],active:true,connectionVersion:1});
+  store.setSecret('channel:th',{accessToken:'th-tok',authType:'threads-login',accountId:'200',scope:'threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish',expiresAt:'2099-01-01T00:00:00.000Z',capabilityVerification:{comments:{verifiedRead:true,writeStatus:'verified'}}});
+  assert.equal((await f.request(f.admin,'/api/channels/th/details',{publicUrl:'https://www.threads.com/@wrong_th'})).status,409);
+  assert.equal(store.get('channels','th').handle,'yuhokorean');
+  assert.equal((await f.request(f.admin,'/api/channels/th/details',{publicUrl:'https://www.threads.com/@synkshift'})).status,200);
+  assert.equal(store.get('channels','th').handle,'synkshift');
+
+  // GA5: non-ACCOUNT_MISMATCH native health error (AUTH_REQUIRED) stays visible (canReply=false, errorCode='AUTH_REQUIRED') after rename!
+  f.setIdentity({id:'100',user_id:'100',username:'synkshift_v2'});
+  const genBefore=f.app.socialReplies.binding('ig');
+  store.put('socialNativeHealth','ig',{id:'ig',generation:genBefore,state:'auth_required',apiState:'auth_required',errorCode:'AUTH_REQUIRED',message:'Meta 거부',checkedAt:'2026-10-13T00:00:00.000Z'});
+  assert.equal((await f.request(f.admin,'/api/channels/ig/details',{publicUrl:'https://www.instagram.com/synkshift_v2/'})).status,200);
+  const igHealth=f.app.socialReplies.health(f.admin).channels.find(r=>r.channelId==='ig');
+  assert.equal(igHealth.errorCode,'AUTH_REQUIRED','GA5: AUTH_REQUIRED stays visible after rename');
+  assert.equal(igHealth.canReply,false,'GA5: canReply remains false');
+
+  // GA2 · A1: changing teamId and publicUrl in the same request does NOT carry old team's inbox connectionVersion forward.
+  store.put('teams','team-b',{id:'team-b',name:'팀B',active:true});
+  f.setIdentity({id:'100',user_id:'100',username:'synkshift_team_b'});
+  const verBeforeTeam=store.get('channels','ig').connectionVersion;
+  assert.equal((await f.request(f.admin,'/api/channels/ig/details',{teamId:'team-b',publicUrl:'https://www.instagram.com/synkshift_team_b/'})).status,200);
+  assert.equal(store.get('channels','ig').teamId,'team-b');
+  assert.equal(store.get('channels','ig').connectionVersion,verBeforeTeam+1);
+  assert.equal(store.get('socialInboxConnections','ig').connectionVersion,verBeforeTeam,'GA2: inbox connectionVersion stays pinned to old team version');
+  assert.equal(f.app.socialInboxProvider.capability(store.get('channels','ig')).canSync,false);
+
+  // GA3: YouTube public-statistics-only channel whose externalId is not yet known rejects handle rename with 409.
+  store.put('channels','yt-pub',{id:'yt-pub',platform:'youtube',externalId:null,handle:'oldpub',canonicalUrl:'https://www.youtube.com/@oldpub',displayName:'공개유튜브',ownerIds:[f.admin.id],active:true});
+  store.setSecret('collection:youtube-public',{accessToken:'pub-tok',refreshToken:'pub-ref',clientId:'cid',clientSecret:'csec',connectedBy:f.admin.id,channelIds:['yt-pub']});
+  const pubRename=await f.request(f.admin,'/api/channels/yt-pub/details',{publicUrl:'https://www.youtube.com/@otherpub'});
+  assert.equal(pubRename.status,409);
+  assert.equal(store.get('channels','yt-pub').canonicalUrl,'https://www.youtube.com/@oldpub');
+
+  // GA6 · A2 · CA1: saving details with the exact same canonicalUrl (e.g. handle-based connected YT channel) is idempotent (200, no 409, no version bump, label preserved).
+  store.put('channels','yt-same',{id:'yt-same',platform:'youtube',externalId:'UCdddddddddddddddddddddd',handle:'existing_same',label:'커스텀라벨',canonicalUrl:'https://www.youtube.com/@existing_same',displayName:'예전이름',ownerIds:[f.admin.id],active:true,connectionVersion:4});
+  const sameRes=await f.request(f.admin,'/api/channels/yt-same/details',{displayName:'새이름',publicUrl:'https://www.youtube.com/@existing_same'});
+  assert.equal(sameRes.status,200);
+  assert.equal(store.get('channels','yt-same').displayName,'새이름');
+  assert.equal(store.get('channels','yt-same').label,'커스텀라벨');
+  assert.equal(store.get('channels','yt-same').connectionVersion,4);
+});
+
+// Second core cross-review (core2): rename races, permission split, expiry parity and status mapping.
+const igComments='instagram_business_basic instagram_business_manage_comments';
+const connectIg=(f,extra={})=>f.app.store.setSecret('channel:ig',{accessToken:'ig-tok',authType:'instagram-login',accountId:'100',scope:igComments,expiresAt:'2099-01-01T00:00:00.000Z',connectedBy:f.admin.id,...extra});
+const igRename=(f,handle,user=f.admin,extra={})=>f.request(user,'/api/channels/ig/details',{displayName:'합성 인스타',publicUrl:`https://www.instagram.com/${handle}/`,...extra});
+
+test('core2 GA1: re-running the legacy import after a rename keeps the legacyId channel and its legacy posts',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  const first=await f.request(f.admin,'/api/import-legacy',{});assert.equal(first.status,200);assert.ok(first.data.added>0);
+  const legacy=store.all('channels').find(c=>c.legacyId==='lab-instagram');assert.ok(legacy);
+  // 'legacy:p-core2' is a synthetic sentinel row, not a real legacy record: this repository ships no engagement/data/records.json,
+  // so importLegacy maps no real legacy posts here. The sentinel only proves a re-import never re-homes a post already on the legacyId channel.
+  store.put('posts','legacy:p-core2',{id:'legacy:p-core2',channelId:legacy.id,source:'manual-import'});
+  const count=store.all('channels').length;
+  assert.equal((await f.request(f.admin,`/api/channels/${legacy.id}/details`,{publicUrl:'https://www.instagram.com/synk_mn_renamed/'})).status,200);
+  assert.equal(store.get('channels',legacy.id).canonicalUrl,'https://www.instagram.com/synk_mn_renamed/');
+  const again=await f.request(f.admin,'/api/import-legacy',{});assert.equal(again.status,200);assert.equal(again.data.added,0);
+  assert.equal(store.all('channels').length,count);assert.equal(store.all('channels').filter(c=>c.legacyId==='lab-instagram').length,1);
+  assert.equal(store.get('posts','legacy:p-core2').channelId,legacy.id);
+});
+
+test('core2-r2 GA1 · GA6 · GA7: the first import pins legacyId on a manual channel found by address, so a rename and re-import create no duplicate',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  // A manually registered channel already owns the legacy row's address (lab-instagram -> https://www.instagram.com/synk.mn/) and has no legacyId.
+  store.put('channels','manual-mn',{id:'manual-mn',platform:'instagram',handle:'synk.mn',canonicalUrl:'https://www.instagram.com/synk.mn/',displayName:'수동 등록 몽골',ownerIds:[f.admin.id],active:true,connectionVersion:1});
+  const first=await f.request(f.admin,'/api/import-legacy',{});assert.equal(first.status,200);
+  assert.equal(store.get('channels','manual-mn').legacyId,'lab-instagram','the address match is pinned to the legacy row');
+  assert.equal(store.all('channels').filter(c=>c.legacyId==='lab-instagram').length,1);
+  const count=store.all('channels').length;
+  assert.equal((await f.request(f.admin,'/api/channels/manual-mn/details',{publicUrl:'https://www.instagram.com/synk_mn_renamed/'})).status,200);
+  const again=await f.request(f.admin,'/api/import-legacy',{});assert.equal(again.status,200);assert.equal(again.data.added,0,'the renamed channel is still found by legacyId');
+  assert.equal(store.all('channels').length,count);
+  assert.deepEqual(store.all('channels').filter(c=>c.legacyId==='lab-instagram').map(c=>c.id),['manual-mn']);
+  assert.equal(store.all('channels').filter(c=>canonicalUrlOf(c)==='https://www.instagram.com/synk.mn/').length,0,'no duplicate channel at the old address');
+});
+
+test('core2-r2 GA8: a YouTube public-statistics channel keeps ACCOUNT_MISMATCH on rename even when its reader owner is inactive',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  const gone=store.createUser({email:'gone@meta.test',name:'합성 퇴사자',role:'admin'});store.put('users',gone.id,{...store.get('users',gone.id),active:false});
+  const ucid='UCeeeeeeeeeeeeeeeeeeeeee';
+  store.put('channels','yt-pub2',{id:'yt-pub2',platform:'youtube',externalId:ucid,handle:'oldpub2',canonicalUrl:'https://www.youtube.com/@oldpub2',displayName:'공개유튜브2',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'error',failureCode:'ACCOUNT_MISMATCH',lastError:'다른 계정',requiresReconnect:true});
+  store.setSecret('collection:youtube-public',{accessToken:'pub-tok',refreshToken:'pub-ref',clientId:'cid',clientSecret:'csec',connectedBy:gone.id,channelIds:['yt-pub2']});
+  const r=await f.request(f.admin,'/api/channels/yt-pub2/details',{publicUrl:`https://www.youtube.com/channel/${ucid}`});assert.equal(r.status,200,JSON.stringify(r.data));
+  const after=store.get('channels','yt-pub2');assert.equal(after.canonicalUrl,`https://www.youtube.com/channel/${ucid}`);
+  assert.equal(after.failureCode,'ACCOUNT_MISMATCH');assert.equal(after.requiresReconnect,true);
+});
+
+test('core2-r2 GA9: a token that expires while the live identity request is in flight refuses the rename',async t=>{
+  {const base=Date.now();let offset=0;const clock=()=>new Date(base+offset).toISOString();
+    const f=await fixture(t,{clock,threadsConnectionFetch:async()=>{offset=2000;return json({id:'200',username:'th_new'});}}),store=f.app.store;
+    store.put('channels','th',{id:'th',platform:'threads',externalId:'200',handle:'th_old',canonicalUrl:'https://www.threads.com/@th_old',displayName:'스레드',ownerIds:[f.admin.id],active:true,connectionVersion:1});
+    store.setSecret('channel:th',{accessToken:'th-tok',authType:'threads-login',accountId:'200',expiresAt:new Date(base+1000).toISOString(),connectedBy:f.admin.id});
+    const r=await f.request(f.admin,'/api/channels/th/details',{publicUrl:'https://www.threads.com/@th_new'});assert.equal(r.status,409,JSON.stringify(r.data));assert.match(JSON.stringify(r.data),/만료/);
+    assert.equal(store.get('channels','th').handle,'th_old');assert.equal(store.get('channels','th').connectionVersion,1);}
+  {const base=Date.now();let offset=0;const clock=()=>new Date(base+offset).toISOString();
+    const f=await fixture(t,{clock}),store=f.app.store;connectIg(f,{expiresAt:new Date(base+1000).toISOString()});f.setIdentity({id:'900',user_id:'100',username:'synk_new'});
+    f.setHook(path=>{if(path==='me')offset=2000;});
+    const r=await igRename(f,'synk_new');assert.equal(r.status,409,JSON.stringify(r.data));assert.match(JSON.stringify(r.data),/만료/);assert.equal(store.get('channels','ig').handle,'synk');}
+});
+
+test('core2 GA2 · GA3 · GA9 · A2: a disconnect, archive or team deactivation during live verification refuses the rename',async t=>{
+  // GA2: disconnect while /me is in flight.
+  {const f=await fixture(t),store=f.app.store;connectIg(f);f.setIdentity({id:'900',user_id:'100',username:'new_u'});store.put('channels','ig',{...store.get('channels','ig'),externalId:'100'});
+    f.setHook(async path=>{if(path!=='me')return;f.setHook(null);assert.equal((await f.request(f.admin,'/api/channels/ig/disconnect',{})).status,200);});
+    const r=await igRename(f,'new_u');assert.equal(r.status,409);assert.equal(store.secret('channel:ig'),null);
+    assert.equal(store.get('channels','ig').canonicalUrl,'https://www.instagram.com/synk/');assert.equal(store.get('channels','ig').handle,'synk');}
+  // GA2 (store-level): token removed and connectionVersion bumped.
+  {const f=await fixture(t),store=f.app.store;connectIg(f);f.setIdentity({id:'900',user_id:'100',username:'new_u'});
+    f.setHook(path=>{if(path!=='me')return;store.deleteSecret('channel:ig');store.put('channels','ig',{...store.get('channels','ig'),connectionVersion:3});});
+    assert.equal((await igRename(f,'new_u')).status,409);assert.equal(store.get('channels','ig').canonicalUrl,'https://www.instagram.com/synk/');}
+  // GA3: archived while verifying.
+  {const f=await fixture(t),store=f.app.store;connectIg(f);f.setIdentity({id:'900',user_id:'100',username:'new_u'});
+    store.put('channels','ig',{...store.get('channels','ig'),status:'error',failureCode:'ACCOUNT_MISMATCH'});
+    f.setHook(path=>{if(path==='me')store.put('channels','ig',{...store.get('channels','ig'),active:false});});
+    const r=await igRename(f,'new_u');assert.equal(r.status,409);assert.match(JSON.stringify(r.data),/비활성/);
+    assert.equal(store.get('channels','ig').canonicalUrl,'https://www.instagram.com/synk/');assert.equal(store.get('channels','ig').failureCode,'ACCOUNT_MISMATCH');}
+  // GA3 (before the await): an archived channel is refused without calling Meta.
+  {const f=await fixture(t),store=f.app.store;connectIg(f);store.put('channels','ig',{...store.get('channels','ig'),active:false});
+    assert.equal((await igRename(f,'new_u')).status,409);assert.equal(f.calls.length,0);}
+  // GA9 · A2: the target team is deactivated during verification.
+  {const f=await fixture(t),store=f.app.store;connectIg(f);f.setIdentity({id:'900',user_id:'100',username:'new_u'});store.put('teams','team-b',{id:'team-b',name:'팀B',active:true});
+    f.setHook(path=>{if(path==='me')store.put('teams','team-b',{...store.get('teams','team-b'),active:false});});
+    const r=await igRename(f,'new_u',f.admin,{teamId:'team-b'});assert.ok([400,409].includes(r.status),String(r.status));
+    const after=store.get('channels','ig');assert.equal(after.teamId??null,null);assert.equal(after.canonicalUrl,'https://www.instagram.com/synk/');}
+});
+
+test('core2 GA4 · A3: a channel writer may resend the current address with other details but cannot change it',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  const same=await f.request(f.member,'/api/channels/ig/details',{displayName:'담당자 수정',publicUrl:'https://www.instagram.com/synk/'});assert.equal(same.status,200);
+  assert.equal(store.get('channels','ig').displayName,'담당자 수정');assert.equal(store.get('channels','ig').connectionVersion,2);
+  const changed=await f.request(f.member,'/api/channels/ig/details',{displayName:'바꿔치기',publicUrl:'https://www.instagram.com/other_u/'});assert.equal(changed.status,403);
+  assert.equal(store.get('channels','ig').canonicalUrl,'https://www.instagram.com/synk/');assert.equal(store.get('channels','ig').displayName,'담당자 수정');
+  assert.equal((await f.request(f.member,'/api/channels/ig/details',{publicUrl:'ftp://nope'})).status,403);
+});
+
+test('core2 GA5: threads.net and threads.com addresses compare as the same address',async t=>{
+  let reads=0;const f=await fixture(t,{threadsConnectionFetch:async()=>{reads++;return json({id:'200',username:'synk_th'});}}),store=f.app.store;
+  store.put('channels','th',{id:'th',platform:'threads',externalId:'200',handle:'synk_th',canonicalUrl:'https://www.threads.net/@synk_th',displayName:'스레드',ownerIds:[f.admin.id],active:true,connectionVersion:1});
+  store.setSecret('channel:th',{accessToken:'th-tok',authType:'threads-login',accountId:'200',expiresAt:'2020-01-01T00:00:00.000Z',connectedBy:f.admin.id});
+  const same=await f.request(f.admin,'/api/channels/th/details',{displayName:'스레드 새이름',publicUrl:'https://www.threads.net/@synk_th'});assert.equal(same.status,200);
+  assert.equal(reads,0);assert.equal(store.get('channels','th').displayName,'스레드 새이름');assert.equal(store.get('channels','th').connectionVersion,1);
+  assert.equal((await f.request(f.admin,'/api/channels/th/details',{publicUrl:'https://www.threads.com/@synk_th'})).status,200);assert.equal(reads,0);
+  store.put('channels','th2',{id:'th2',platform:'threads',handle:'other_th',canonicalUrl:'https://www.threads.com/@other_th',displayName:'스레드2',ownerIds:[f.admin.id],active:true});
+  const dup=await f.request(f.admin,'/api/channels/th2/details',{publicUrl:'https://www.threads.com/@synk_th'});assert.equal(dup.status,409);assert.match(JSON.stringify(dup.data),/이미 등록된 채널 주소/);
+  assert.equal(store.get('channels','th2').canonicalUrl,'https://www.threads.com/@other_th');
+});
+
+test('core2 GA6 · CA1: a connected Facebook rename keeps ACCOUNT_MISMATCH',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  store.put('channels','fb',{id:'fb',platform:'facebook',externalId:'100',canonicalUrl:'https://www.facebook.com/profile.php?id=100',displayName:'합성 페북',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'error',failureCode:'ACCOUNT_MISMATCH',lastError:'다른 계정',requiresReconnect:true,recentFailureCode:'ACCOUNT_MISMATCH'});
+  store.setSecret('channel:fb',{accessToken:'fb-tok',authType:'facebook-page',accountId:'100',connectedBy:f.admin.id});
+  store.put('socialInboxConnections','fb',{id:'fb',enabled:true,version:'v1',connectionVersion:1,lastErrorCode:'ACCOUNT_MISMATCH',lastError:'불일치',lastStatus:'error'});
+  store.put('socialNativeHealth','fb',{id:'fb',generation:f.app.socialReplies.binding('fb'),errorCode:'ACCOUNT_MISMATCH'});
+  const r=await f.request(f.admin,'/api/channels/fb/details',{publicUrl:'https://www.facebook.com/100'});assert.equal(r.status,200);
+  const after=store.get('channels','fb');assert.equal(after.canonicalUrl,'https://www.facebook.com/100');assert.equal(after.failureCode,'ACCOUNT_MISMATCH');assert.equal(after.recentFailureCode,'ACCOUNT_MISMATCH');assert.equal(after.requiresReconnect,true);
+  assert.equal(store.get('socialInboxConnections','fb').lastErrorCode,'ACCOUNT_MISMATCH');assert.equal(store.get('socialNativeHealth','fb').errorCode,'ACCOUNT_MISMATCH');
+});
+
+test('core2 GA7: a verified rename promotes an app-scoped externalId to the canonical user_id',async t=>{
+  const f=await fixture(t),store=f.app.store;store.put('channels','ig',{...store.get('channels','ig'),externalId:'900'});connectIg(f,{accountId:'900'});
+  f.setIdentity({id:'900',user_id:'100',username:'new_u'});
+  const ok7=await igRename(f,'new_u');assert.equal(ok7.status,200,JSON.stringify(ok7.data));const after=store.get('channels','ig');assert.equal(after.externalId,'100');assert.equal(after.handle,'new_u');
+});
+
+test('core2 GA8 · CA2: expired data access, a missing Threads expiry, an expired token and a different account refuse the rename',async t=>{
+  {const f=await fixture(t);connectIg(f,{dataAccessExpiresAt:'2020-01-01T00:00:00.000Z'});const r=await igRename(f,'synk_new');assert.equal(r.status,409);assert.match(JSON.stringify(r.data),/데이터 접근 권한이 만료/);assert.equal(f.calls.length,0);assert.equal(f.app.store.get('channels','ig').handle,'synk');}
+  {let reads=0;const f=await fixture(t,{threadsConnectionFetch:async()=>{reads++;return json({id:'200',username:'th_new'});}}),store=f.app.store;
+    store.put('channels','th',{id:'th',platform:'threads',externalId:'200',handle:'th_old',canonicalUrl:'https://www.threads.com/@th_old',displayName:'스레드',ownerIds:[f.admin.id],active:true});
+    store.setSecret('channel:th',{accessToken:'th-tok',authType:'threads-login',accountId:'200',connectedBy:f.admin.id});
+    const r=await f.request(f.admin,'/api/channels/th/details',{publicUrl:'https://www.threads.com/@th_new'});assert.equal(r.status,409);assert.match(JSON.stringify(r.data),/Threads 연결이 만료/);assert.equal(reads,0);assert.equal(store.get('channels','th').handle,'th_old');}
+  {const f=await fixture(t);connectIg(f,{expiresAt:'2020-01-01T00:00:00.000Z'});assert.equal((await igRename(f,'synk_new')).status,409);assert.equal(f.calls.length,0);}
+  {const f=await fixture(t);connectIg(f,{accountId:'555'});f.setIdentity({id:'900',user_id:'100',username:'synk_new'});const r=await igRename(f,'synk_new');assert.equal(r.status,409);assert.match(JSON.stringify(r.data),/기존 계정 ID와 달라요/);assert.equal(f.app.store.get('channels','ig').handle,'synk');}
+  // instagram-facebook reads the pinned professional account id, not /me.
+  {const f=await fixture(t),store=f.app.store;connectIg(f,{authType:'instagram-facebook',accountId:'100',scope:'instagram_basic instagram_manage_comments pages_read_engagement'});store.put('channels','ig',{...store.get('channels','ig'),externalId:'100'});
+    f.setHook((path,url)=>path==='100'&&url.searchParams.get('fields')==='id,username'?json({id:'100',username:'synk_fb_new'}):undefined);
+    assert.equal((await igRename(f,'synk_fb_typo')).status,409);
+    assert.equal((await igRename(f,'synk_fb_new')).status,200);assert.ok(f.calls.some(c=>c.path==='100'));assert.ok(!f.calls.some(c=>c.path==='me'));assert.equal(store.get('channels','ig').handle,'synk_fb_new');assert.equal(store.get('channels','ig').externalId,'100');}
+});
+
+test('core2 GA10: empty-body 429 and 401 responses map to the rate limit and reconnect answers',async t=>{
+  for(const [status,expected] of [[429,429],[401,409],[503,502]]){
+    const f=await fixture(t);connectIg(f);f.setHook(path=>path==='me'?new Response('',{status}):undefined);
+    const r=await igRename(f,'synk_new');assert.equal(r.status,expected,`HTTP ${status}`);assert.equal(f.app.store.get('channels','ig').handle,'synk');
+  }
+  // GA5: an HTTP 200 carrying an HTML body is a transient upstream fault (502), not a rejected account (409).
+  {const f=await fixture(t);connectIg(f);f.setHook(path=>path==='me'?new Response('<html>oops</html>',{status:200}):undefined);const r=await igRename(f,'synk_new');assert.equal(r.status,502,JSON.stringify(r.data));assert.equal(f.app.store.get('channels','ig').handle,'synk');}
+  {const f=await fixture(t);connectIg(f);f.setHook(path=>path==='me'?new Response('<html>denied</html>',{status:403}):undefined);assert.equal((await igRename(f,'synk_new')).status,409,'a 4xx non-JSON body is still a rejection');}
+  {const f=await fixture(t,{threadsConnectionFetch:async()=>new Response('',{status:429})}),store=f.app.store;
+    store.put('channels','th',{id:'th',platform:'threads',externalId:'200',handle:'th_old',canonicalUrl:'https://www.threads.com/@th_old',displayName:'스레드',ownerIds:[f.admin.id],active:true});
+    store.setSecret('channel:th',{accessToken:'th-tok',authType:'threads-login',accountId:'200',expiresAt:'2099-01-01T00:00:00.000Z',connectedBy:f.admin.id});
+    assert.equal((await f.request(f.admin,'/api/channels/th/details',{publicUrl:'https://www.threads.com/@th_new'})).status,429);}
+});
+
+test('core2 A1: an unconnected Instagram channel with a pinned official ID cannot be renamed',async t=>{
+  const f=await fixture(t),store=f.app.store;store.put('channels','ig',{...store.get('channels','ig'),externalId:'100'});
+  const r=await igRename(f,'someone_else');assert.equal(r.status,409);assert.match(JSON.stringify(r.data),/계정이 연결된 상태에서만/);assert.equal(f.calls.length,0);
+  assert.equal(store.get('channels','ig').canonicalUrl,'https://www.instagram.com/synk/');
+});
+
+// Fable 5.2 independent design review follow-ups (P1 #1 · P3 #3 · P3 #4).
+test('Fable P1 #1: importLegacy matches a renamed legacyId channel before a newer channel that took its old address',async t=>{
+  const f=await fixture(t),store=f.app.store;
+  // A (stored first) now owns the old address U1; B carries legacyId L1 and was renamed U1 -> U2.
+  store.put('channels','a-new',{id:'a-new',platform:'instagram',handle:'synk.mn',canonicalUrl:'https://www.instagram.com/synk.mn/',displayName:'새 채널 A',ownerIds:[f.admin.id],active:true,connectionVersion:1});
+  store.put('channels','b-legacy',{id:'b-legacy',platform:'instagram',handle:'synk_mn_renamed',canonicalUrl:'https://www.instagram.com/synk_mn_renamed/',displayName:'예전 채널 B',legacyId:'lab-instagram',ownerIds:[f.admin.id],active:true,connectionVersion:1});
+  assert.equal(store.all('channels').findIndex(c=>c.id==='a-new')<store.all('channels').findIndex(c=>c.id==='b-legacy'),true);
+  // Observe which existing channel each importLegacy lookup resolves to (the L1 mapping decides where legacy posts land).
+  const matched=[],all=store.all.bind(store);
+  store.all=kind=>{const rows=all(kind);if(kind!=='channels')return rows;const find=rows.find.bind(rows);rows.find=fn=>{const hit=find(fn);if(hit&&['a-new','b-legacy'].includes(hit.id))matched.push(hit.id);return hit;};return rows;};
+  let r;try{r=await f.request(f.admin,'/api/import-legacy',{});}finally{store.all=all;}
+  assert.equal(r.status,200,JSON.stringify(r.data));
+  assert.deepEqual(matched,['b-legacy'],'legacyId L1 must win over the address match on A');
+  assert.equal(store.all('channels').filter(c=>c.legacyId==='lab-instagram').length,1);
+  assert.equal(store.get('channels','a-new').legacyId,undefined);
+});
+
+test('Fable P3 #4: an admin demoted to member during live rename verification is refused with 403',async t=>{
+  const f=await fixture(t),store=f.app.store;connectIg(f);f.setIdentity({id:'900',user_id:'100',username:'new_u'});store.put('channels','ig',{...store.get('channels','ig'),externalId:'100'});
+  f.setHook(path=>{if(path==='me')store.put('users',f.admin.id,{...store.get('users',f.admin.id),role:'member'});});
+  const r=await igRename(f,'new_u');assert.equal(r.status,403,JSON.stringify(r.data));
+  const after=store.get('channels','ig');assert.equal(after.canonicalUrl,'https://www.instagram.com/synk/');assert.equal(after.handle,'synk');assert.equal(after.connectionVersion,2);
+});
+
+test('Fable P3 #3: promoting an app-scoped externalId also moves credentials.accountId so collectors do not hit ACCOUNT_MISMATCH',async t=>{
+  const f=await fixture(t),store=f.app.store;store.put('channels','ig',{...store.get('channels','ig'),externalId:'900'});connectIg(f,{accountId:'900'});
+  f.setIdentity({id:'900',user_id:'100',username:'new_u'});
+  const r=await igRename(f,'new_u');assert.equal(r.status,200,JSON.stringify(r.data));
+  const after=store.get('channels','ig'),secret=store.secret('channel:ig');
+  assert.equal(after.externalId,'100');assert.equal(secret.accountId,'100');assert.equal(secret.appScopedId,'900');
+  assert.equal(secret.accessToken,'ig-tok');assert.equal(secret.connectedBy,f.admin.id);
 });

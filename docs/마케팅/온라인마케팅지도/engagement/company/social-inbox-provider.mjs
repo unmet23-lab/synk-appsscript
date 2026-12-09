@@ -91,8 +91,16 @@ function credentialIssue(channel,credentials,at,fresh=false){
 }
 
 /** Explicitly enabled, bounded imports. Graph responses never become executable URLs. */
-// A scheduled scan starts with at least SCAN_HEADROOM requests left in collection's share and never plans more than what is left.
-const COLLECTION_LIMIT=160,SCAN_REQUESTS=40,SCAN_HEADROOM=15;
+// Meta IG/FB (protected by real-time X-App-Usage/X-Business-Use-Case-Usage throttling) take 300 of 450 hourly reads
+// (leaving 150 for replies), 50 requests/scan and 300 default maxComments.
+// Threads and YouTube (no real-time Meta usage throttle / shared YouTube daily quota) keep 160 of 200 hourly reads,
+// 40 requests/scan and 200 default maxComments.
+const META_COLLECTION_LIMIT=300,META_SCAN_REQUESTS=50,META_MAX_COMMENTS=300;
+const DEFAULT_COLLECTION_LIMIT=160,DEFAULT_SCAN_REQUESTS=40,DEFAULT_MAX_COMMENTS=200,SCAN_HEADROOM=15;
+const isMetaThrottledPlatform=platform=>platform==='instagram'||platform==='facebook';
+const collectionLimitFor=channel=>isMetaThrottledPlatform(channel?.platform)?META_COLLECTION_LIMIT:DEFAULT_COLLECTION_LIMIT;
+const scanRequestsFor=channel=>isMetaThrottledPlatform(channel?.platform)?META_SCAN_REQUESTS:DEFAULT_SCAN_REQUESTS;
+const defaultMaxCommentsFor=channel=>isMetaThrottledPlatform(channel?.platform)?META_MAX_COMMENTS:DEFAULT_MAX_COMMENTS;
 // Author fields added 2026-12-07 and threadExternalId 2026-12-08: rows saved before gain them without a revision bump.
 const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment','threadExternalId']);
 export function createSocialInboxProvider({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString()}={}){
@@ -142,14 +150,15 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     const previous=store.get(SETTINGS,channel.id)||{},prevRev=Number.isSafeInteger(previous.progress?.revision)&&previous.progress.revision>0?previous.progress.revision:0;
     store.put(SETTINGS,channel.id,{...previous,id:channel.id,enabled:input.enabled,version:randomUUID(),connectionVersion:channel.connectionVersion||0,updatedBy:user.id,updatedAt:now(),lastError:null,lastErrorCode:null,progress:prevRev?{revision:prevRev}:null});return {channelId:channel.id,...capability(channel)};
   }
-  // Collection and replies share the 200 requests an hour in BUDGET; collection stops at 160 so replies always keep 40.
-  function reserveRequest(channelId){transaction(()=>{const at=Date.parse(now()),row=store.get(BUDGET,channelId)||{},times=(row.times||[]).filter(t=>t>at-3600000);if(times.length>=COLLECTION_LIMIT||row.retryAt>at)throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(Math.max(row.retryAt||0,(times[0]||at)+3600000)).toISOString(),...(row.retryAt>at?{}:{localCollectionLimit:true})});store.put(BUDGET,channelId,{times:[...times,at],retryAt:row.retryAt||null,...(row.metaUsage?{metaUsage:row.metaUsage}:{})});});}
+  // Collection and replies share the platform hourly reads in BUDGET; IG/FB stop at 300/450, Threads/YouTube stop at 160/200.
+  function reserveRequest(channelId){transaction(()=>{const at=Date.parse(now()),row=store.get(BUDGET,channelId)||{},times=(row.times||[]).filter(t=>t>at-3600000),limit=collectionLimitFor(store.get('channels',channelId));if(times.length>=limit||row.retryAt>at)throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(Math.max(row.retryAt||0,(times[0]||at)+3600000)).toISOString(),...(row.retryAt>at?{}:{localCollectionLimit:true})});store.put(BUDGET,channelId,{times:[...times,at],retryAt:row.retryAt||null,...(row.metaUsage?{metaUsage:row.metaUsage}:{})});});}
   async function sync(user,input={},context={}){
     if(closed)throw fail('INBOX_STOPPED','댓글 수집기가 멈춰 있어 새 요청을 받지 않아요.',503);
     const initial=authorized(user,input.channelId,context),channel=initial.channel,state=store.get(SETTINGS,channel.id),ready=capability(channel);
     if(!ready.canSync)throw fail(ready.errorCode||'NOT_AVAILABLE',ready.reason);
     if(inFlight.has(channel.id))return {channelId:channel.id,status:'running',imported:0,updated:0};
-    const maxPosts=input.maxPosts??10,maxComments=input.maxComments??200,maxRequests=input.maxRequests??SCAN_REQUESTS;
+    const scanLimit=scanRequestsFor(channel);
+    const maxPosts=input.maxPosts??10,maxComments=input.maxComments??defaultMaxCommentsFor(channel),maxRequests=input.maxRequests??scanLimit;
     if(!Number.isInteger(maxPosts)||maxPosts<1||maxPosts>25||!Number.isInteger(maxComments)||maxComments<1||maxComments>1000)throw fail('INVALID_LIMIT','한 번에 게시물 1~25개, 댓글 1~1000개까지 확인할 수 있어요.',400);
     if(!Number.isInteger(maxRequests)||maxRequests<1)throw fail('INVALID_LIMIT','한 번에 쓸 댓글 조회 요청 수를 확인해 주세요.',400);
     // Real-time Meta usage guard on both manual sync() and scheduled scanDue().
@@ -162,10 +171,10 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     }
     // effectiveRequestLimit: a scheduled scan passes the hourly requests still left (maxRequests). Reaching it is a bounded,
     // saved stop (partial, reason budget-headroom), never a RATE_LIMIT failure in the middle of a scan.
-    let effectiveRequestLimit=Math.min(SCAN_REQUESTS,maxRequests);
-    if(startThrottle.level==='slow')effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(SCAN_REQUESTS/2)));
+    let effectiveRequestLimit=Math.min(scanLimit,maxRequests);
+    if(startThrottle.level==='slow')effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(scanLimit/2)));
     const youtubeLimit=Math.min(YOUTUBE_SCAN_REQUESTS,effectiveRequestLimit);
-    let budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;
+    let budgetCapped=effectiveRequestLimit<scanLimit;
     // YouTube plans at most YOUTUBE_SCAN_REQUESTS a run, so only a budget below that caps it (maxRequests 30 does not).
     const youtubeBudgetCapped=maxRequests<YOUTUBE_SCAN_REQUESTS;
     // Another reader (replies) can take the last of collection's hourly share after a scan started: once collection is
@@ -874,7 +883,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         check();
         const preThrottle=channelMetaThrottle(channel,credentials);
         if(preThrottle.level==='pause')throw fail('SCAN_LIMIT','Meta API 사용량이 높아 이번 댓글 조회를 잠시 멈췄어요.',429,{partial:true,metaUsageThrottled:true});
-        if(preThrottle.level==='slow'){effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(SCAN_REQUESTS/2)));budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;}
+        if(preThrottle.level==='slow'){effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(scanLimit/2)));budgetCapped=effectiveRequestLimit<scanLimit;}
         if(requests>=effectiveRequestLimit)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true,...(budgetCapped?{metaUsageThrottled:true}:{})});
         reserveRequest(channel.id);requests++;
         const url=new URL('/'+version+'/'+path,origin);for(const [key,value] of Object.entries(params))if(value!==undefined)url.searchParams.set(key,String(value));
@@ -883,7 +892,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         const parsedUsage=parseMetaUsageHeaders(response.headers,now(),{platform:channel.platform,accountId:credentials?.accountId||channel.externalId,appScopedId:credentials?.appScopedId||null,businessId:credentials?.businessId||null});
         if(parsedUsage){
           saveMetaUsage(channel,credentials,parsedUsage);
-          if(channelMetaThrottle(channel,credentials).level==='slow'){effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(SCAN_REQUESTS/2)));budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;}
+          if(channelMetaThrottle(channel,credentials).level==='slow'){effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(scanLimit/2)));budgetCapped=effectiveRequestLimit<scanLimit;}
         }
         let data;try{if(Number(response.headers?.get?.('content-length')||0)>2*1024*1024)throw Error();const body=await response.text();if(Buffer.byteLength(body)>2*1024*1024)throw Error();data=JSON.parse(body);}catch{throw fail('INVALID_RESPONSE','Meta 댓글 응답을 읽을 수 없어요.',502);}check();
         const code=Number(data?.error?.code);if(response.status===429||[4,17,32,613,80001].includes(code)){const retryAt=Date.parse(now())+3600000;const budget=store.get(BUDGET,channel.id)||{};store.put(BUDGET,channel.id,{...budget,retryAt});throw fail('RATE_LIMIT','Meta 댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(retryAt).toISOString()});}
@@ -1064,16 +1073,16 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         return tasks;
       }
       // Reserve half the bounded work for a fresh head poll before historical work.
-      // A single-post/comment test remains useful; production defaults are 10/200.
+      // A single-post/comment test remains useful; production defaults are 10/300.
       const recentPosts=Math.max(1,Math.floor(maxPosts/2)),recentComments=Math.max(1,Math.floor(maxComments/2));
       const hadHistory=Boolean(progress.history?.length);let budgetStopped=false;
       if(hadHistory&&(maxPosts===1||maxComments===1)&&progress.smallTurn!=='recent'){
-        progress.smallTurn='recent';await traverse('history',progress.history,{postLimit:maxPosts,commentLimit:maxComments,requestLimit:40});
+        progress.smallTurn='recent';await traverse('history',progress.history,{postLimit:maxPosts,commentLimit:maxComments,requestLimit:scanLimit});
       }else{
         progress.smallTurn='history';
         // With history pending the newest pages get half of the requests still left, so history moves on a low budget too.
         const remainingMeta=Math.max(0,effectiveRequestLimit-requests);
-        const recentRequestLimit=hadHistory?Math.min(20,requests+Math.max(1,Math.floor(remainingMeta/2))):effectiveRequestLimit;
+        const recentRequestLimit=hadHistory?Math.min(Math.floor(scanLimit/2),requests+Math.max(1,Math.floor(remainingMeta/2))):effectiveRequestLimit;
         const recent=await traverse('recent',newInboxTraversal(),{postLimit:hadHistory?recentPosts:maxPosts,commentLimit:hadHistory?recentComments:maxComments,requestLimit:recentRequestLimit});
         recentStatus=recent.length?'limited':'complete';
         if(recent.length)partial=true;
@@ -1106,8 +1115,9 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         const metaThrottle=channelMetaThrottle(channel,store.secret('channel:'+channel.id),nowMs);
         if(metaThrottle.level==='pause')continue;
         // A scheduled scan (every 5 minutes) starts only while at least SCAN_HEADROOM requests stay in collection's share.
-        const available=COLLECTION_LIMIT-(budget?.times||[]).filter(t=>t>hourAgo).length;if(available<SCAN_HEADROOM)continue;
-        const scanCap=metaThrottle.level==='slow'?Math.max(1,Math.floor(SCAN_REQUESTS/2)):SCAN_REQUESTS;
+        const channelCollectionLimit=collectionLimitFor(channel),channelScanLimit=scanRequestsFor(channel);
+        const available=channelCollectionLimit-(budget?.times||[]).filter(t=>t>hourAgo).length;if(available<SCAN_HEADROOM)continue;
+        const scanCap=metaThrottle.level==='slow'?Math.max(1,Math.floor(channelScanLimit/2)):channelScanLimit;
         result.checked++;
         try{const imported=await sync(actor,{channelId:channel.id,maxRequests:Math.min(scanCap,available)},{signal:joined});result.imported+=imported.imported||0;result.updated+=imported.updated||0;}catch{result.failed++;}
       }
