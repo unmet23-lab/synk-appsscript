@@ -25,8 +25,8 @@
       "app_version": "앱 판", "moved_to": "자리를 넘겨받은 PC 번호", "install_id": "설치마다 만드는 무작위 설치 식별값" } },
     "device_env": { "group": "pc", "columns": { "device_id": "PC 번호", "received_at": "받은 시각", "app_version": "앱 판", "windows": "Windows 판", "standby": "절전 방식" } },
     "keys": { "group": "keys", "columns": {
-      "name": "출입증 이름", "key_id": "출입증 번호", "kind": "쓰기 · 읽기 종류", "customer_id": "계정 번호", "device_id": "받은 PC 번호", "purpose": "만든 까닭",
-      "state": "상태", "created_at": "만든 시각", "acked_at": "받았다고 확인한 시각", "deleted_at": "지운 시각", "reason": "지운 까닭", "capabilities": "권한 목록" } },
+      "name": "출입증 이름", "key_id": "출입증 번호", "kind": "쓰기 · 읽기 종류", "customer_id": "계정 번호", "device_id": "받은 PC 번호", "purpose": "만든 이유",
+      "state": "상태", "created_at": "만든 시각", "acked_at": "받았다고 확인한 시각", "deleted_at": "지운 시각", "reason": "지운 이유", "capabilities": "권한 목록" } },
     "key_requests": { "group": "keys", "columns": { "id": "번호", "customer_id": "계정 번호", "kind": "요청 종류", "at": "시각" } },
     "runs": { "group": "status", "columns": { "id": "번호", "device_id": "PC 번호", "customer_id": "계정 번호", "received_at": "받은 시각", "started_at": "시작 시각", "trigger": "실행 계기(정해진 낱말)", "data": "결과 · 쉼 사유 · 걸린 시간 · 파일 수 · 용량 같은 정해진 낱말과 숫자(telemetry.mjs cleanBatch)" } },
     "notifications": { "group": "status", "columns": { "id": "번호", "device_id": "PC 번호", "received_at": "받은 시각", "kind": "알림 종류(정해진 낱말)", "shown_at": "보여 준 시각", "clicked_at": "누른 시각" } },

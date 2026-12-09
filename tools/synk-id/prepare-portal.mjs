@@ -123,8 +123,9 @@ export async function preparePortal({ targetName, out, configPath, currentPath, 
   let html = fs.readFileSync(path.join(source, 'index.html'), 'utf8');
   const swap = (from, to, count) => { const actual = html.split(from).length - 1;if (actual !== count) fail(`expected ${count}x ${from}, found ${actual}`);html = html.split(from).join(to); };
   const icons = [16, 32, 48].map(size => `<link rel="icon" type="image/png" sizes="${size}x${size}" href="/assets/favicon-synk-20260919-${size}.png">`).join('\n')
-    + '\n<link rel="icon" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: dark)" href="/assets/favicon-synk-dark-20260919.svg">';
-  swap('<meta name="referrer" content="no-referrer">', `<meta name="referrer" content="no-referrer">\n<meta name="robots" content="noindex,nofollow">\n${icons}`, 1);
+    + '\n<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">';
+  const scopeMeta = targetName === 'rehearsal' ? '\n<meta name="synk-visit-scope" content="excluded">' : '';
+  swap('<meta name="referrer" content="no-referrer">', `<meta name="referrer" content="no-referrer">\n<meta name="robots" content="noindex,nofollow">${scopeMeta}\n${icons}`, 1);
   swap('src="../learning-hub/atlas-learning.js?v=atlas-learning"', 'src="./vendor/atlas-learning.js?v=atlas-learning"', 1);
   swap('href="../learning-hub/"', 'href="https://synk.im/"', html.split('href="../learning-hub/"').length - 1);
   if (target.title) html = html.replace(/<title>([^<]*)<\/title>/, (_, title) => `<title>${title}${target.title}</title>`);

@@ -128,7 +128,7 @@ test('WORLD 학습 알림: 앱 안 묻기 → OS 권한 → 예약 → 알림 �
    await openSettings(page);
    checks.settingsKo=await page.locator('#panel-content [data-reminder-settings]').innerText();
    assert.equal(await page.locator('#panel-content [data-reminder-enabled]').isChecked(),true);
-   assert.match(checks.settingsKo,/다음 알림 · 10월 22일 저녁 7시/);assert.match(checks.settingsKo,/WORLD가 열려 있는 동안 이 기기에 알려요/);
+   assert.match(checks.settingsKo,/다음 알림 · 10월 22일 저녁 7시/);assert.match(checks.settingsKo,/앱이 열려 있는 동안 이 기기에 알려요/);
    await record(page,'390-ko-settings','#panel-content [data-reminder-settings]');
    await page.locator('#panel-content [data-reminder-settings] input[name="reminder-hour"][value="18"]').check({force:true});
    await page.waitForFunction(()=>/저녁 6시/.test(document.querySelector('[data-reminder-status]')?.textContent||''));

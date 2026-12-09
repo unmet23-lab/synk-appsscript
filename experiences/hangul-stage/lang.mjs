@@ -111,7 +111,7 @@ export const STRINGS={
  'derive.pair':{ko:'{a}과 {b}은 짝',en:'{a} and {b} are a pair',mn:'{a}, {b} хоёр хос'},
  'derive.twin':{ko:'{a}을 둘 쓰면 {b}',en:'{a} written twice makes {b}',mn:'{a}-г хоёр бичвэл {b}'},
  'derive.combine':{ko:'{a}와 {b}를 합치면 {c}',en:'{a} and {b} together make {c}',mn:'{a}, {b}-г нийлүүлбэл {c}'},
- 'trio':{ko:'{sounds} 세 소리 견주기',en:'Compare three sounds: {sounds}',mn:'Гурван авиаг харьцуулах: {sounds}'},
+ 'trio':{ko:'{sounds} 세 소리 비교하기',en:'Compare three sounds: {sounds}',mn:'Гурван авиаг харьцуулах: {sounds}'},
  'trioTag':{ko:'세 소리',en:'3 sounds',mn:'3 авиа'},
  'sum':{ko:'아에 받침 {glyph}을 붙이면 {voice}',en:'Add final {glyph} to 아 to make {voice}',mn:'아 дээр эцсийн гийгүүлэгч {glyph} нэмбэл {voice}'},
  'note.c-ng':{ko:'첫소리 ㅇ은 소리가 없어요. 아는 ㅏ와 같은 소리예요.',en:'At the start of a syllable, ㅇ is silent, so 아 sounds just like ㅏ.',mn:'Үеийн эхэнд ㅇ авиагүй тул 아 нь ㅏ-тай адилхан дуудагдана.'},

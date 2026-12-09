@@ -296,7 +296,7 @@ export const DILEMMAS = Object.freeze({
       Object.freeze({
         id: 'compare',
         label: '두 안 나란히 비교',
-        ruleText: '하나만 밀어붙이는 대신 두 가지 안을 장단점과 함께 나란히 비교한다 (직접 견주어 보고 고르고 싶기 때문)',
+        ruleText: '하나만 밀어붙이는 대신 두 가지 안을 장단점과 함께 나란히 비교한다 (직접 비교해 보고 고르고 싶기 때문)',
         shortText: '결정이 필요하면 두 가지 안을 장단점과 함께 나란히 비교한다.',
         axes: Object.freeze({ evidence: 1 }),
         dimension: { name: 'options', polarity: -1 },

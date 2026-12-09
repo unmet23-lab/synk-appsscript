@@ -71,7 +71,7 @@ function renderHtml(c, { offline = false } = {}) {
   const enUrl = 'https://synk.im/en/pulse/casting/proposal/';
   const hreflang = `<link rel="canonical" href="${esc(c.canonical)}"><link rel="alternate" hreflang="ko" href="${koUrl}"><link rel="alternate" hreflang="en" href="${enUrl}"><link rel="alternate" hreflang="x-default" href="${koUrl}">`;
   const ogMeta = `<meta property="og:type" content="website"><meta property="og:url" content="${esc(c.canonical)}"><meta property="og:title" content="${esc(c.docTitle)}"><meta property="og:description" content="${esc(c.metaDesc)}"><meta property="og:image" content="https://synk.im/pulse/casting/assets/og.jpg"><meta name="twitter:card" content="summary_large_image">`;
-  const favicon = offline ? '' : `<link rel="icon" href="/pulse/casting/assets/favicon-32.png">`;
+  const favicon = offline ? '' : `<link rel="icon" href="/pulse/casting/assets/favicon-32.png">\n  <link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">`;
 
   const tracksHtml = c.tracks.map((t) => `
         <figure class="track">

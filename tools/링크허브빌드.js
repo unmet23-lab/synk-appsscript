@@ -21,9 +21,6 @@ const MASTER_LOGO_SVG = RAW_LOGO_SVG
 if (!MASTER_LOGO_SVG.includes('fill="currentColor"')) {
   throw new Error('synk-master-white.svg fill="#FFFFFF" → fill="currentColor" 치환 실패');
 }
-const FAVICON_DATA_URI =
-  'data:image/svg+xml,' +
-  encodeURIComponent(fs.readFileSync(path.join(BRAND_DIR, 'favicon.svg'), 'utf8').replace(/\r\n/g, '\n').trim());
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const THEME_SET = new Set(['light', 'dark']);
@@ -709,7 +706,7 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
   <meta property="og:description" content="${escHtml(page.metaDescription)}">
   <meta property="og:image" content="${escHtml(pageOgImage)}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}">
+  <link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">
 ${preloadTags}
   <link rel="stylesheet" href="/go/style.css?v=${escHtml(cssHash)}">
   ${renderClarity(clarityId)}

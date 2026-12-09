@@ -12,10 +12,10 @@
   /* 입구(로그인 로비 · 부트 화면)는 언제나 SYNK 노랑이다(2026-12-06 유호님 확정). 아래 값이 입구의 바탕 · 글 · 끈 · 먹 단추이고,
      워크스페이스 안(.synk-workspace · .teaching-only-shell)은 바로 다음 블록이 종이(기본) · 검정 두 바탕으로 덮는다 */
   --lobby-bg:#FED027;--lobby-fg:#141414;--lobby-mute:rgba(20,20,20,.68);--lobby-fg2:rgba(20,20,20,.74);--lobby-soft:rgba(20,20,20,.07);--lobby-line:rgba(20,20,20,.12);--lobby-tagline:rgba(20,20,20,.22);
-  --lobby-chip:rgba(255,254,250,.62);--lobby-rowhover:rgba(255,254,250,.45);--lobby-off:rgba(255,254,250,.4);--lobby-off-fg:rgba(20,20,20,.6);
+  --lobby-chip:rgba(255,255,255,.64);--lobby-rowhover:rgba(255,255,255,.48);--lobby-off:rgba(255,255,255,.42);--lobby-off-fg:rgba(20,20,20,.6);
   --lobby-solid:#141414;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:90,64,0;--lobby-sel:rgba(20,20,20,.16);
   /* 유리 판은 애플 지갑 · 알림 결: 흰빛 92%, 큰 모서리, 0.5px 테, 겹친 부드러운 그림자 */
-  --lobby-glass:rgba(255,254,250,.92);--lobby-paper:#FFFEFA;--lobby-label:#1D1D1F;--lobby-label2:rgba(60,60,67,.8);--lobby-label3:rgba(60,60,67,.72);--lobby-hair:rgba(0,0,0,.07);
+  --lobby-glass:rgba(255,255,255,.95);--lobby-paper:#FFFFFF;--lobby-label:#0B0B0B;--lobby-label2:rgba(38,38,42,.82);--lobby-label3:rgba(38,38,42,.72);--lobby-hair:rgba(0,0,0,.08);
   --lobby-lift:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(var(--lobby-shade),.32),0 36px 64px -36px rgba(var(--lobby-shade),.5);
   --lobby-float:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 8px 18px -12px rgba(var(--lobby-shade),.36);
   --lobby-raise:0 0 0 .5px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06),0 14px 26px -14px rgba(var(--lobby-shade),.5);
@@ -28,13 +28,13 @@
    바탕이 바꾸는 것은 바탕 면과 그 위에 바로 선 글 · 선 · 칩 · 지금 자리 알약 · 로고 색뿐이다. 유리 판과 종이 판 안은 두 바탕 모두 같다 */
 .synk-workspace,.teaching-only-shell{
   --lobby-bg:#F3F1EB;--lobby-fg:#161618;--lobby-mute:rgba(22,22,24,.66);--lobby-fg2:rgba(22,22,24,.72);--lobby-soft:rgba(22,22,24,.065);--lobby-line:rgba(22,22,24,.12);--lobby-tagline:rgba(22,22,24,.22);
-  --lobby-chip:rgba(255,254,250,.78);--lobby-rowhover:rgba(255,254,250,.6);--lobby-off:rgba(255,254,250,.5);--lobby-off-fg:rgba(22,22,24,.58);
+  --lobby-chip:rgba(255,255,255,.8);--lobby-rowhover:rgba(255,255,255,.62);--lobby-off:rgba(255,255,255,.52);--lobby-off-fg:rgba(22,22,24,.58);
   --lobby-solid:#161618;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:rgba(22,22,24,.14);
 }
 /* 종이: 따뜻한 건축 종이 바탕. 노랑은 먹 단추의 글자에만 남는다 */
 html[data-lobby-theme="paper"] .synk-workspace,html[data-lobby-theme="paper"] .teaching-only-shell{
   --lobby-bg:#F3F1EB;--lobby-fg:#161618;--lobby-mute:rgba(22,22,24,.66);--lobby-fg2:rgba(22,22,24,.72);--lobby-soft:rgba(22,22,24,.065);--lobby-line:rgba(22,22,24,.12);--lobby-tagline:rgba(22,22,24,.22);
-  --lobby-chip:rgba(255,254,250,.78);--lobby-rowhover:rgba(255,254,250,.6);--lobby-off:rgba(255,254,250,.5);--lobby-off-fg:rgba(22,22,24,.58);
+  --lobby-chip:rgba(255,255,255,.8);--lobby-rowhover:rgba(255,255,255,.62);--lobby-off:rgba(255,255,255,.52);--lobby-off-fg:rgba(22,22,24,.58);
   --lobby-solid:#161618;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:rgba(22,22,24,.14);
 }
 /* 검정: 깊은 흑요석 바탕. 바탕 위 글은 밝은 미색이고, 지금 자리 알약은 노랑이다 */
@@ -378,7 +378,7 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .auth-layout .auth-card-head{position:relative}
 .auth-layout .auth-card-head::before{content:"";position:absolute;left:50%;top:-50px;width:58px;height:30px;transform:translateX(-50%);border-radius:7px;background:linear-gradient(#D2CFC8,#8E8B85);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
 .auth-layout .auth-card-head .eyebrow{font:700 11px/1 var(--ws-sans);letter-spacing:.08em;color:var(--lobby-label3)}
-.auth-layout .auth-card-head h1,.auth-layout .auth-card-head h2{margin-top:6px;font:300 30px/1.28 var(--lobby-serif);letter-spacing:-.02em;color:var(--lobby-label)}
+.auth-layout .auth-card-head h1,.auth-layout .auth-card-head h2{margin-top:6px;font:700 28px/1.24 var(--ws-sans);letter-spacing:-.03em;color:var(--lobby-label)}
 .auth-layout .auth-card-head p{font-size:14px;color:var(--lobby-label2)}
 /* 사원증 위 솔리오(12-08): 머리 오른쪽 위에 떠 있고, 제목 · 집게와 겹치지 않게 머리 글은 그 폭만큼 비켜 선다 */
 .auth-layout .auth-card-head:has(.ws-auth-solio) .eyebrow,.auth-layout .auth-card-head:has(.ws-auth-solio) h1,.auth-layout .auth-card-head:has(.ws-auth-solio) h2{padding-right:52px}
