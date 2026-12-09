@@ -415,3 +415,34 @@ test('a slot that comes due while a long scheduler pass runs is published by the
   await f.service.tick();assert.ok(late);assert.equal(f.store.get('socialPublishJobs',late.id).status,'scheduled');
   await f.service.tick();assert.equal(f.store.get('socialPublishJobs',late.id).status,'published','a 400 s pass is the scheduler itself, not an outage');
 });
+
+test('nameRequestPost optional boolean persists cleanly, flows to jobView contentSummary/handoff, preserves existing value when omitted, rejects non-boolean including null and preserves legacy approval hash when unset',async t=>{
+  const f=await fixture(t);
+  // Legacy post without nameRequestPost keeps exact legacy approval hash (without nameRequestPost key)
+  const legacy=f.approve(f.create({title:'일반 게시물'}));
+  assert.equal('nameRequestPost' in legacy,false);
+  const expectedLegacyHash=createHash('sha256').update(JSON.stringify({title:legacy.title,body:legacy.body,brandId:legacy.brandId,category:legacy.category,campaignId:legacy.campaignId,language:legacy.language,purpose:legacy.purpose,topikArea:legacy.topikArea,source:legacy.source,media:legacy.media,variants:legacy.variants,expiresAt:legacy.expiresAt,recurrence:legacy.recurrence})).digest('hex');
+  assert.equal(legacy.approval.hash,expectedLegacyHash,'unset nameRequestPost preserves exact legacy approval hash');
+  // Explicit boolean true & false
+  const named=f.approve(f.create({title:'손글씨 이름 릴스',nameRequestPost:true}));
+  assert.equal(named.nameRequestPost,true);
+  const [job]=f.schedule(named);
+  const view=f.service.get(f.users.manager,named.id);
+  assert.equal(view.post.nameRequestPost,true);
+  assert.equal(view.jobs[0].contentSummary.nameRequestPost,true);
+  assert.equal(view.jobs[0].handoff.nameRequestPost,true);
+  assert.equal(f.store.get('socialPublishJobs',job.id).snapshot.post.nameRequestPost,true);
+  // Omitting nameRequestPost on update preserves the existing boolean without wiping it
+  const preserved=f.service.savePost(f.users.writer,{revision:named.revision,title:'손글씨 이름 릴스(수정)'},named.id).post;
+  assert.equal(preserved.nameRequestPost,true);
+  // GB4: flipping ONLY nameRequestPost on an already-approved post invalidates approval and bumps contentVersion
+  const approvedAgain=f.approve(preserved);
+  assert.ok(approvedAgain.approval);
+  const flipped=f.service.savePost(f.users.writer,{revision:approvedAgain.revision,nameRequestPost:false},named.id).post;
+  assert.equal(flipped.nameRequestPost,false);assert.equal(flipped.approval,null);assert.equal(flipped.contentVersion,approvedAgain.contentVersion+1);
+  // GA1: non-boolean input (including null) is strictly rejected with 400 on both create and update
+  for(const bad of [null,'true','false',1,0,{}]){
+    assert.throws(()=>f.create({nameRequestPost:bad}),{status:400},'create: '+JSON.stringify(bad));
+    assert.throws(()=>f.service.savePost(f.users.writer,{revision:flipped.revision,nameRequestPost:bad},named.id),{status:400},'update: '+JSON.stringify(bad));
+  }
+});

@@ -219,6 +219,35 @@ async function connect({ origin = ORIGIN, session = process.env.SYNK_WORKSPACE_S
 // ── 계획 ──
 const { handleOf } = 묶음;
 
+// 손글씨 이름 요청 편 여부 — 작업실 게시물 메타(nameRequestPost)로 내려 댓글 자동화가 추측 없이 판별한다.
+// bundle({ name, prep })과 준비.json 객체(prep) 둘 다 받는다.
+// 명시 플래그(nameRequestPost · 댓글이름요청)가 비불리언이면 추론으로 덮지 않고 즉시 거절한다(GB6).
+function assertExplicitNameRequestType(prep) {
+  if (!prep || typeof prep !== 'object') return;
+  for (const key of ['nameRequestPost', '댓글이름요청']) {
+    if (Object.hasOwn(prep, key) && prep[key] !== undefined && typeof prep[key] !== 'boolean') {
+      throw Object.assign(new Error(`준비.json의 ${key}는 true 또는 false 불리언이어야 한다`), { code: 'INVALID_PREP' });
+    }
+  }
+}
+function isNameRequestBundle(input) {
+  if (!input || typeof input !== 'object') return false;
+  const prep = input.prep && typeof input.prep === 'object' ? input.prep : input;
+  assertExplicitNameRequestType(prep);
+  if (typeof prep.nameRequestPost === 'boolean') return prep.nameRequestPost;
+  if (typeof prep.댓글이름요청 === 'boolean') return prep.댓글이름요청;
+  const name = typeof input.name === 'string' ? input.name : '';
+  return /^LAB_손글씨이름_/.test(name) || prep.형식 === '손글씨이름' || prep.포맷 === '손글씨이름' || Boolean(prep.손글씨이름 && typeof prep.손글씨이름 === 'object');
+}
+function explicitNameRequestField(input) {
+  if (!input || typeof input !== 'object') return {};
+  const prep = input.prep && typeof input.prep === 'object' ? input.prep : input;
+  assertExplicitNameRequestType(prep);
+  if (typeof prep.nameRequestPost === 'boolean') return { nameRequestPost: prep.nameRequestPost };
+  if (typeof prep.댓글이름요청 === 'boolean') return { nameRequestPost: prep.댓글이름요청 };
+  return isNameRequestBundle(input) ? { nameRequestPost: true } : {};
+}
+
 // sns-계정.json의 계정 키 → 작업실 채널. 연결된 채널은 capability.connection에 실제 핸들·외부 ID가 있다.
 // 회사 서버의 직접 게시 연결은 integrationId를 「youtube-direct|meta-direct:<외부 계정 ID>:<연결 판>」으로,
 // profile을 핸들(없으면 외부 계정 ID)로 내려준다(social-publishing-provider.mjs capability).
@@ -282,6 +311,8 @@ function planBundle(bundle, workspace, opts = {}) {
   const fileChecks = new Map();
   // 11-13 최종 확인(컷 전수) 관문 — SNS 두 브랜드 편(12-04부터 LAB 새 원본도)은 통과 기록이 있고 그 뒤 영상이 그대로여야 등록한다(tools/lib/최종확인.js)
   const finalProblem = 최종확인.problem(bundle);
+  let nameRequestProblem = null;
+  try { assertExplicitNameRequestType(prep); } catch (error) { nameRequestProblem = error.message; }
   let results = [], resultsProblem = null;
   try { results = resultRows(bundle); } catch (error) { resultsProblem = error.message; }
   const allPlates = 묶음.plates(bundle);
@@ -296,6 +327,7 @@ function planBundle(bundle, workspace, opts = {}) {
   for (const plate of allPlates) {
     const row = { account: plate.account, platform: plate.platform, time: plate.time, eligible: false, reasons: [], notes: [], plate };
     rows.push(row);
+    if (nameRequestProblem) row.reasons.push(nameRequestProblem);
     if (!FORMAT[plate.platform]) { row.reasons.push('서버가 받지 않는 판 — 크롬'); continue; }
     // 앞선 등록이 끝난 편에 판을 더 걸 때(11-20) 이미 나간 판 · 다른 길로 걸린 판을 다시 보내지 않는다
     if (resultsProblem) row.reasons.push(resultsProblem);
@@ -538,6 +570,8 @@ async function finishedRegistration(ws, old) {
 
 async function registerLocked(bundle, ws, rows, opts = {}) {
   const prep = bundle.prep;
+  // 업로드 · 작업실.json 생성 전에 명시 플래그 타입을 먼저 검증한다(GB6).
+  const nameRequestField = explicitNameRequestField(bundle);
   if (opts.queue && opts.reviewLink === true) throw Object.assign(new Error('--대기열은 언제나 자동 게시 예약이다 — --검토링크는 편 경로를 준 손 등록에서만 쓴다'), { code: 'USAGE' });
   const eligible = rows.filter((r) => r.eligible);
   if (!eligible.length) throw new Error('서버로 보낼 판이 없다');
@@ -590,7 +624,7 @@ async function registerLocked(bundle, ws, rows, opts = {}) {
   let post;
   try {
     ({ post } = await ws.post('/api/social/posts', { title: (prep.제목 || bundle.name).slice(0, 300), body: '', language: 'ko', purpose: String(prep.역할 || '').slice(0, 2000),
-      category: '1일 1편', campaignId: '', variants: eligible.map((r) => r.variant) }));
+      category: '1일 1편', campaignId: '', ...nameRequestField, variants: eligible.map((r) => r.variant) }));
     if (!post?.id) throw new Error('응답에 원고 ID가 없다');
   } catch (error) {
     throw Object.assign(new Error(`원고 생성 결과가 불확실하다 — 작업실에서 원고를 확인한다: ${error.message}`), { code: 'UNCERTAIN', cause: error });
@@ -1311,4 +1345,4 @@ if (require.main === module) main().then(() => {
   }
 }).catch((error) => { console.error(error.message); process.exitCode = error.code === 'NO_CREDENTIAL' ? 3 : error.code === 'USAGE' ? 2 : 1; });
 
-module.exports = { Workspace, connect, readCredential, credentialFile, planBundle, register, handleOne, status, cancel, matchChannel, checkedFile, readyFolders, queueFolders, 다른자리등록, sharedBundle, cachedJobs, sendLink, resendPending, notifyFailureOnce, resendFailureNotices, clearFailureNotice, checkFailureTelegram: () => 텔레그램한번.check(TELEGRAM), companions, 명령이름, STATUS, LOCAL_DIR, FAILURE_DIR, mergeResults, jobOf, publishedPlan, applyPublished, fillPublished, 게시주소쓰기자리 };
+module.exports = { Workspace, connect, readCredential, credentialFile, planBundle, register, handleOne, status, cancel, matchChannel, checkedFile, readyFolders, queueFolders, 다른자리등록, sharedBundle, cachedJobs, sendLink, resendPending, notifyFailureOnce, resendFailureNotices, clearFailureNotice, checkFailureTelegram: () => 텔레그램한번.check(TELEGRAM), companions, 명령이름, STATUS, LOCAL_DIR, FAILURE_DIR, mergeResults, jobOf, publishedPlan, applyPublished, fillPublished, 게시주소쓰기자리, isNameRequestBundle, explicitNameRequestField };

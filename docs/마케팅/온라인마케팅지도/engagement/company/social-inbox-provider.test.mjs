@@ -9,8 +9,9 @@ import {createHash} from 'node:crypto';
 import {loadInboxProgress,validInboxCursor,youtubeProgressBinding,loadYouTubeProgress} from './social-inbox-progress.mjs';
 import {inboxReplyState} from './social-reply-observations.mjs';
 import {createSocialReplies} from './social-replies.mjs';
+import {parseMetaUsageHeaders,mergeMetaUsage,evaluateMetaThrottle,metaAppBucketKey,metaAppGroupId,META_USAGE_TTL_MS} from './meta-connection.mjs';
 
-const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
+const json=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json',...headers}});
 function fixture(t,{platform='instagram',authType=platform==='instagram'?'instagram-login':'facebook-page',scope}={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-inbox-provider-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
   const admin={id:'admin',role:'admin',active:true},member={id:'member',role:'member',active:true,teamId:'a'},viewer={id:'viewer',role:'viewer',active:true,teamId:'a'},other={id:'other',role:'member',active:true,teamId:'b'};
@@ -2082,4 +2083,152 @@ test('R4-GA1 YouTube pass stopped by local budget before reading commentThreads 
   const result=await f.provider.scanDue();assert.equal(result.failed,0);
   const prog=f.store.get('socialInboxConnections','yt').progress;
   assert.equal(prog.historyPageToken,'hist-tok','history cursor is not reset');assert.equal(prog.recentCatchup.length,5);assert.equal(prog.recentCatchup[0].token,'gap-0');
+});
+
+test('Meta real-time usage parser and throttle evaluator handle X-App-Usage, X-Business-Use-Case-Usage, malformed headers, regain cooldown, independent scope merge and 15m TTL',()=>{
+  const at='2026-10-13T00:00:00.000Z',nowMs=Date.parse(at);
+  assert.equal(parseMetaUsageHeaders(null,at),null);
+  assert.equal(parseMetaUsageHeaders(new Headers({'x-app-usage':'{broken','x-business-use-case-usage':'x'.repeat(20000)}),at),null);
+  assert.equal(parseMetaUsageHeaders(new Headers({'x-app-usage':'{"call_count":-5,"total_time":"bad"}'}),at),null);
+  const appOnly=parseMetaUsageHeaders(new Headers({'x-app-usage':'{"call_count":65,"total_cputime":22,"total_time":30}'}),at);
+  assert.deepEqual({pct:appOnly.pct,callCount:appOnly.callCount,cpuTime:appOnly.cpuTime,totalTime:appOnly.totalTime,regainMinutes:appOnly.regainMinutes,regainUntil:appOnly.regainUntil,source:appOnly.source,observedAt:appOnly.observedAt},{pct:65,callCount:65,cpuTime:22,totalTime:30,regainMinutes:0,regainUntil:null,source:'app',observedAt:at});
+  assert.equal(evaluateMetaThrottle(appOnly,nowMs).level,'slow');
+  assert.equal(evaluateMetaThrottle(appOnly,nowMs+META_USAGE_TTL_MS+1).level,'normal');
+  assert.equal(evaluateMetaThrottle(appOnly,nowMs+META_USAGE_TTL_MS+1).usage,null);
+  const both=parseMetaUsageHeaders(new Headers({'x-app-usage':'{"call_count":45,"total_cputime":10,"total_time":10}','x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":30,"total_cputime":82,"total_time":50,"estimated_time_to_regain_access":20}]}'}),at);
+  assert.deepEqual({pct:both.pct,callCount:both.callCount,cpuTime:both.cpuTime,totalTime:both.totalTime,regainMinutes:both.regainMinutes,source:both.source,observedAt:both.observedAt},{pct:82,callCount:45,cpuTime:82,totalTime:50,regainMinutes:20,source:'app+buc',observedAt:at});
+  assert.equal(evaluateMetaThrottle(both,nowMs+META_USAGE_TTL_MS+60000).level,'pause','active regain cooldown keeps pause past 15m TTL');
+  assert.equal(evaluateMetaThrottle(both,nowMs+21*60000).level,'normal','expires after regainMinutes passes');
+  // GA4 / A3 / CA5: multi-hour regain cooldown (120m) is honored past 61m, and absurd values cap at 24h (1440m)
+  const longBuc=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":10,"estimated_time_to_regain_access":120}]}'}),at);
+  assert.equal(evaluateMetaThrottle(longBuc,nowMs+61*60000).level,'pause','120m regain cooldown stays paused at 61m');
+  assert.equal(evaluateMetaThrottle(longBuc,nowMs+119*60000).level,'pause','120m regain cooldown stays paused at 119m');
+  assert.equal(evaluateMetaThrottle(longBuc,nowMs+121*60000).level,'normal','120m regain cooldown expires at 121m');
+  const capped=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":10,"estimated_time_to_regain_access":9999}]}'}),at);
+  assert.equal(capped.regainMinutes,1440,'absurd regainMinutes is capped at 24h (1440m)');
+  assert.equal(evaluateMetaThrottle(capped,nowMs+1441*60000).level,'normal');
+  // GA4: a newer X-App-Usage-only response never wipes an active BUC regain cooldown
+  const newerApp=parseMetaUsageHeaders(new Headers({'x-app-usage':'{"call_count":20,"total_cputime":10,"total_time":10}'}),'2026-10-13T00:05:00.000Z');
+  const mergedWithBuc=mergeMetaUsage(longBuc,newerApp);
+  assert.equal(mergedWithBuc.source,'app+buc');
+  assert.equal(evaluateMetaThrottle(mergedWithBuc,Date.parse('2026-10-13T00:30:00.000Z')).level,'pause','active BUC regain survives a later X-App-Usage-only response');
+  const older={...appOnly,pct:95,observedAt:'2026-10-12T23:55:00.000Z',app:{...appOnly.app,pct:95,callCount:95,observedAt:'2026-10-12T23:55:00.000Z'}};
+  assert.equal(mergeMetaUsage(appOnly,older).pct,65,'older observation never overwrites newer usage');
+  assert.equal(mergeMetaUsage(older,appOnly).pct,65,'newer observation replaces older usage');
+  // GA1: app bucket is shared ONLY for credentials carrying a verified appId
+  assert.equal(metaAppBucketKey({platform:'instagram'},{authType:'instagram-login'}),null);
+  assert.equal(metaAppGroupId({platform:'instagram'},{authType:'instagram-login'}),null);
+  assert.equal(metaAppBucketKey({platform:'instagram'},{authType:'instagram-login',appId:'991122'}),'__meta_app__:991122');
+  const g1=metaAppGroupId({platform:'instagram'},{authType:'instagram-login',appId:'991122'});
+  assert.ok(g1&&g1.startsWith('app:')&&!g1.includes('991122'));
+  // GA2: BUC ignores unrelated ads_management/ads_insights types and unrelated business account IDs
+  const mixedBuc=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':JSON.stringify({'100':[{type:'pages',call_count:24,total_cputime:10,total_time:12},{type:'ads_management',call_count:96,total_cputime:92,total_time:90,estimated_time_to_regain_access:10}],'999':[{type:'pages',call_count:95,estimated_time_to_regain_access:30}]})}),at,{platform:'facebook',accountId:'100'});
+  assert.equal(mixedBuc.pct,24,'GA2: ignores ads_management and unrelated account 999');
+  assert.equal(mixedBuc.regainMinutes,0);
+  assert.equal(evaluateMetaThrottle(mixedBuc,nowMs).level,'normal');
+  // GA6: multi-business BUC with no key matching known accountId/businessId does NOT aggregate unrelated businesses; matching businessId works; single-key business header works
+  const multiBizHeaders=new Headers({'x-business-use-case-usage':JSON.stringify({'900':[{type:'pages',call_count:24}],'999':[{type:'pages',call_count:95,estimated_time_to_regain_access:10}]})});
+  assert.equal(parseMetaUsageHeaders(multiBizHeaders,at,{platform:'facebook',accountId:'100'}),null,'GA6: ambiguous multi-business BUC never sums unrelated business 999');
+  assert.equal(parseMetaUsageHeaders(multiBizHeaders,at,{platform:'facebook',accountId:'100',businessId:'900'}).pct,24,'GA6: explicit businessId selects business 900 only');
+  assert.equal(parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':JSON.stringify({'900':[{type:'pages',call_count:65}]})}),at,{platform:'facebook',accountId:'100'}).pct,65,'single business key on channel response is parsed');
+  // GA3: combined app pause (15m) + shorter BUC regain (5m) reports pauseUntil as the later unblock instant (00:15:00), and is unblocked right at pauseUntil
+  const appAndShortBuc=parseMetaUsageHeaders(new Headers({'x-app-usage':'{"call_count":88}','x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":40,"estimated_time_to_regain_access":5}]}'}),'2026-10-13T00:00:00.000Z',{platform:'instagram',accountId:'100'});
+  const evBoth=evaluateMetaThrottle(appAndShortBuc,Date.parse('2026-10-13T00:00:00.000Z'));
+  assert.equal(evBoth.level,'pause');assert.equal(evBoth.pauseUntil,'2026-10-13T00:15:00.000Z','GA3: pauseUntil is max(app TTL 00:15, BUC regain 00:05)');
+  assert.equal(evaluateMetaThrottle(appAndShortBuc,Date.parse('2026-10-13T00:05:00.000Z')).level,'pause');
+  assert.equal(evaluateMetaThrottle(appAndShortBuc,Date.parse('2026-10-13T00:15:00.000Z')).level,'normal','GA3: unblocked right at pauseUntil');
+  // GA3 / A1 / CA1: merging newer BUC observations never drifts regainUntil past the original exact deadline
+  const r0=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":90,"estimated_time_to_regain_access":20}]}'}),'2026-10-13T00:00:00.000Z',{platform:'instagram',accountId:'100'});
+  const r1=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":85,"estimated_time_to_regain_access":19}]}'}),'2026-10-13T00:00:15.000Z',{platform:'instagram',accountId:'100'});
+  const r2=parseMetaUsageHeaders(new Headers({'x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":30,"estimated_time_to_regain_access":0}]}'}),'2026-10-13T00:00:30.000Z',{platform:'instagram',accountId:'100'});
+  const m1=mergeMetaUsage(r0,r1),m2=mergeMetaUsage(m1,r2);
+  assert.equal(m1.regainUntil,'2026-10-13T00:20:00.000Z','GA3: exact regainUntil preserved across 15s merge');
+  assert.equal(m2.regainUntil,'2026-10-13T00:20:00.000Z','CA1: exact regainUntil preserved across 30s merge');
+  assert.equal(evaluateMetaThrottle(m2,Date.parse('2026-10-13T00:19:59.000Z')).level,'pause');
+  assert.equal(evaluateMetaThrottle(m2,Date.parse('2026-10-13T00:20:00.000Z')).level,'normal','GA3: resumes exactly at 00:20:00 with zero rounding drift');
+});
+
+test('Meta sync persists X-App-Usage headers, preserves metaUsage across headerless reserveRequest, halts mid-scan & manual sync on pause, and shares app-level throttling only across same verified appId',async t=>{
+  const f=fixture(t);f.enable();let serial=0,usageHeader='{"call_count":68,"total_cputime":12,"total_time":18}',emitHeader=true;
+  f.store.setSecret('channel:channel',{...f.credentials,appId:'app-shared-1'});
+  const secondChannel={id:'channel-2',platform:'instagram',externalId:'202',handle:'synk2',ownerIds:[f.member.id],teamId:'a',active:true,connectionVersion:1};
+  const unverifiedChannel={id:'channel-3',platform:'instagram',externalId:'303',handle:'synk3',ownerIds:[f.member.id],teamId:'a',active:true,connectionVersion:1};
+  const otherAppChannel={id:'channel-4',platform:'instagram',externalId:'404',handle:'synk4',ownerIds:[f.member.id],teamId:'a',active:true,connectionVersion:1};
+  for(const ch of [secondChannel,unverifiedChannel,otherAppChannel])f.store.put('channels',ch.id,ch);
+  f.store.setSecret('channel:'+secondChannel.id,{...f.credentials,appId:'app-shared-1',accessToken:'synthetic-meta-user-secret-2'});
+  f.store.setSecret('channel:'+unverifiedChannel.id,{...f.credentials,accessToken:'synthetic-meta-user-secret-3'});
+  f.store.setSecret('channel:'+otherAppChannel.id,{...f.credentials,appId:'app-other-2',accessToken:'synthetic-meta-user-secret-4'});
+  f.provider.configure(f.admin,{channelId:secondChannel.id,enabled:true});
+  f.setHandler((path,url,init)=>{
+    const headers=emitHeader&&usageHeader?{'x-app-usage':usageHeader}:{};
+    const isSecond=init?.headers?.Authorization==='Bearer synthetic-meta-user-secret-2';
+    if(path==='me')return json(isSecond?{id:'202',username:'synk2',name:'SYNK 2'}:{id:'100',username:'synk',name:'SYNK'},200,headers);
+    if(path==='202/media')return json({data:[]},200,headers);
+    if(path==='100/media')return json({data:Array.from({length:10},(_,i)=>({id:String(200+i),permalink:'https://www.instagram.com/p/M'+i+'/',timestamp:'2026-10-13T00:00:00Z'}))},200,headers);
+    if(/^2\d\d\/comments$/.test(path)){serial++;return json({data:[{id:String(6000+serial),text:'댓글 '+serial,timestamp:'2026-10-13T00:00:00Z',username:'reader',from:{id:'900'}}],paging:{next:'https://graph.instagram.com/next',cursors:{after:'c-'+serial}}},200,headers);}
+    return null;
+  });
+  await f.sync(undefined,{maxRequests:3});
+  const capSlow=f.provider.capability(f.channel);
+  assert.equal(capSlow.throttleLevel,'slow');assert.equal(capSlow.metaUsage.pct,68);assert.ok(capSlow.metaAppGroup);
+  assert.equal(f.provider.capability(secondChannel).throttleLevel,'slow','GA3: sibling channel with same verified appId inherits slow state');
+  assert.equal(f.provider.capability(unverifiedChannel).throttleLevel,'normal','GA1: unverified token without appId stays isolated');
+  assert.equal(f.provider.capability(otherAppChannel).throttleLevel,'normal','GA1: channel with different appId stays isolated');
+  // CA2: a subsequent sync with NO usage headers preserves stored metaUsage through reserveRequest()
+  emitHeader=false;
+  f.advance(6*60000);
+  const slowScan=await f.provider.scanDue();
+  assert.ok(slowScan.checked>=1);
+  assert.equal(f.store.get('socialInboxConnections','channel').coverage.requestsLimit,20,'slow halves SCAN_REQUESTS from 40 to 20');
+  assert.equal(f.store.get('socialInboxRequests','channel').metaUsage.pct,68,'CA2: headerless sync reserveRequest preserves metaUsage');
+  // GA2: mid-scan 88% on /me stops before 100/media with 0 extra GETs, and blocks manual sync() + same-app sibling channel
+  emitHeader=true;usageHeader='{"call_count":88,"total_cputime":20,"total_time":40}';
+  f.advance(6*60000);
+  const midStart=f.calls.length;
+  const midRes=await f.sync(undefined,{maxRequests:10});
+  assert.equal(f.calls.length-midStart,1,'GA2: stops immediately after /me returns 88% with 0 extra GETs');
+  assert.equal(midRes.status,'partial');assert.ok(midRes.coverage.partialReasons.includes('budget-headroom'));
+  assert.equal(f.provider.capability(f.channel).throttleLevel,'pause');
+  assert.equal(f.provider.capability(secondChannel).throttleLevel,'pause','GA3: sibling channel sees app-wide pause');
+  assert.equal(f.provider.capability(unverifiedChannel).throttleLevel,'normal','GA1: unverified sibling not paused');
+  assert.equal(f.provider.capability(otherAppChannel).throttleLevel,'normal','GA1: other appId sibling not paused');
+  const beforePauseCalls=f.calls.length;
+  await assert.rejects(f.sync(),err=>err.code==='RATE_LIMIT'&&err.status===429&&err.metaUsageThrottled===true&&typeof err.nextRetryAt==='string'&&err.metaThrottle?.level==='pause','CB4: manual sync pause includes nextRetryAt and metaThrottle');
+  await assert.rejects(f.provider.sync(f.member,{channelId:secondChannel.id}),{code:'RATE_LIMIT',status:429,metaUsageThrottled:true},'GA3: manual sync on sibling channel refuses while app is paused');
+  f.advance(6*60000);
+  const pausedScan=await f.provider.scanDue();
+  assert.equal(pausedScan.checked,0,'scanDue skips both paused Meta channels');assert.equal(f.calls.length,beforePauseCalls);
+  // After 15m TTL passes, throttle recovers to normal; BUC-only pause on channel 1 does NOT throttle channel 2 (GA3)
+  f.advance(10*60000);
+  assert.equal(f.provider.capability(f.channel).throttleLevel,'normal');
+  assert.equal(f.provider.capability(secondChannel).throttleLevel,'normal');
+  f.setHandler(path=>{
+    if(path==='me')return json({id:'100',username:'synk',name:'SYNK'},200,{'x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":90,"estimated_time_to_regain_access":20}]}'});
+    return null;
+  });
+  await f.sync(undefined,{maxRequests:3});
+  assert.equal(f.provider.capability(f.channel).throttleLevel,'pause');
+  assert.equal(f.provider.capability(secondChannel).throttleLevel,'normal','GA3: BUC-only pause stays isolated to channel 1');
+});
+
+test('GB3: facebook-user scan paused by me/accounts 88% usage saves clean partial result before /me instead of lastStatus error',async t=>{
+  const f=fixture(t,{platform:'facebook',authType:'facebook-user'});f.enable();
+  f.setHandler(path=>{
+    if(path==='me/accounts')return json({data:[{id:'100',access_token:'synthetic-meta-page-secret',tasks:['MODERATE']}]},200,{'x-app-usage':'{"call_count":88,"total_cputime":15,"total_time":20}'});
+    return null;
+  });
+  const scan=await f.provider.scanDue();
+  assert.equal(scan.checked,1);assert.equal(scan.failed,0,'GB3: paused after me/accounts is not counted as failed');
+  const saved=f.store.get('socialInboxConnections','channel');
+  assert.equal(saved.lastStatus,'partial');assert.equal(saved.lastErrorCode,null);assert.ok(saved.coverage.partialReasons.includes('budget-headroom'));
+  assert.equal(f.calls.filter(c=>new URL(c.url).pathname.endsWith('/me')).length,0,'GB3: /me was not called after 88% pause');
+  // GA3: manual sync paused by both app 88% (15m) and BUC regain 5m returns nextRetryAt = 15m and succeeds right at nextRetryAt
+  const f2=fixture(t);f2.enable();
+  f2.store.put('socialInboxRequests','channel',{times:[],retryAt:null,metaUsage:parseMetaUsageHeaders(new Headers({'x-app-usage':'{"call_count":88}','x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":40,"estimated_time_to_regain_access":5}]}'}),'2026-10-13T00:00:00.000Z',{platform:'instagram',accountId:'100'})});
+  let retryAt=null;
+  await assert.rejects(f2.sync(),err=>{retryAt=err.nextRetryAt;return err.code==='RATE_LIMIT'&&err.status===429&&err.metaUsageThrottled===true;});
+  assert.equal(retryAt,'2026-10-13T00:15:00.000Z','GA3: nextRetryAt waits for both app TTL and BUC regain');
+  f2.advance(15*60000);
+  const okAfterRetry=await f2.sync();
+  assert.equal(okAfterRetry.status,'scanned','GA3: retrying exactly at nextRetryAt succeeds');
 });
