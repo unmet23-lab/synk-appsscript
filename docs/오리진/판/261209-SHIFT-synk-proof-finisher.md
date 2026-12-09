@@ -64,3 +64,4 @@ AI로 작성한 메일·제안서·블로그·보고서 초안을 붙여 넣으�
 - 2026-12-09 05:36 네온, gemini/wave-a: 보류 — 글: 판 밖에서 만든다: 2026-12-09 유호님 진행 승인 및 3자 사전 설계 검토 완료 — Wave A 1단계 병렬 구현
 - 2026-12-09 10:05 네온: 적음 — Wave A 1단계 구현 및 검증 완료(단위 시험 136/136 통과, Chrome 1440/390 64/64 통과, 워크트리 D:/SYNK-worktrees/gemini/wave-a-proof-20261209 보존). fact-lock, slop-rules, claim-extractor, 화면 모두 Fable 5.2 r6 P0/P1 0건. 오프라인 정규식 pii-mask.mjs 2자/구어체 경계만 유호님 한계 승인 대기.
 - 2026-12-09 12:16 네온: 적음 — Wave A 1단계 origin/master 반영 완료(cc197d5c8, Windows CRLF 보강 2380b6290). 단위 141/141, Chrome 1440/390 64/64, 공식 교차 검수 wave-a-proof-r11-20261209 통과(구어체 경계 FA1~FA3 유호님 한계 승인), 워크트리 정리 완료.
+- 2026-12-10 00:04 Claude Opus 5.5, claude/shift-think-proof-15: 적음 — 1.5단계 공개 후보 origin/master 반영(08ea9b308~7f674850e, 검수 shift-think-proof-15c P0·P1 0건): .txt·.md 불러오기, 원문·개인정보 없는 1080x1350 리포트 카드, 복사 형식 토글(기본 그대로), OG·파비콘·JSON-LD 확인. 1440·390 넘침 0·콘솔 오류 0·외부 요청 0
