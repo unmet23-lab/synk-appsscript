@@ -82,17 +82,21 @@ export function 풀리는시각(글, 지금 = Date.now()) {
 
 const 초를ms = (v) => { if (v == null || v === '') return null; const t = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); return Number.isFinite(t) ? t : null; };
 
-/** account/rateLimits/read 결과 → { weeklyUsedPct, weeklyResetsAt, sessionUsedPct, sessionResetsAt }(subscription-common codexWindows와 같은 셈). */
+/** account/rateLimits/read 결과 → { weeklyUsedPct, weeklyResetsAt, sessionUsedPct, sessionResetsAt, 손상창 }(subscription-common codexWindows와 같은 셈). */
 export function 몫풀기(r) {
   const snap = r?.rateLimits || Object.values(r?.rateLimitsByLimitId || {})[0] || null;
   if (!snap || typeof snap !== 'object') return null;
   const 창들 = [snap.primary, snap.secondary].filter(Boolean);
   const weekly = 창들.find((w) => Number(w.windowDurationMins) >= 6 * 1440) || null;
   const session = 창들.find((w) => w !== weekly) || null;
-  const pct = (w) => (w && Number.isFinite(Number(w.usedPercent)) ? Number(w.usedPercent) : null);
+  const pct = (w) => (w && typeof w.usedPercent === 'number' && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100 ? w.usedPercent : null);
+  const weeklyUsedPct = pct(weekly);
+  const sessionUsedPct = pct(session);
+  const 손상창 = Boolean((weekly && weeklyUsedPct == null) || (session && sessionUsedPct == null));
   return {
-    weeklyUsedPct: pct(weekly), weeklyResetsAt: 초를ms(weekly?.resetsAt),
-    sessionUsedPct: pct(session), sessionResetsAt: 초를ms(session?.resetsAt),
+    weeklyUsedPct, weeklyResetsAt: 초를ms(weekly?.resetsAt),
+    sessionUsedPct, sessionResetsAt: 초를ms(session?.resetsAt),
+    손상창,
     reached: Boolean(snap.rateLimitReachedType) || snap.spendControlReached === true,
   };
 }
@@ -134,15 +138,18 @@ export function 몫읽기({ bin, 홈, codexHome, 시간ms = 20000 }) {
 }
 
 /**
- * 몫이 문턱 아래인 첫 계정을 고른다 → { 계정, 자리, 몫, 본, 로그인수, 풀림 }.
+ * 몫이 문턱 아래인 첫 계정을 고른다 → { 계정, 자리, 몫, 본, 로그인수, 풀림, 읽기실패수, 시간부족 }.
  * 로그인이 없는 계정은 건너뛴다. 막힌계정(줄 상태)의 until이 지나지 않은 계정과 login:false 계정도 건너뛴다.
- * 몫을 못 읽으면 그 계정을 쓴다(부른 뒤 한도 오류가 나면 그때 막는다).
+ * 제외계정(보호 계정)은 절대 고르지 않는다.
+ * 몫을 읽지 못하면(null) 맹목 실행하지 않고 건너뛴다(fail-closed · 읽기실패수 증가). 시간 예산 부족({ 시간부족: true })도 실행하지 않는다.
  */
-export async function 계정고르기({ 계정들, 문턱값, 홈, bin, 지금, 막힌계정 = {}, 몫읽기함수 = 몫읽기 }) {
+export async function 계정고르기({ 계정들, 문턱값, 홈, bin, 지금, 막힌계정 = {}, 제외계정 = [], 몫읽기함수 = 몫읽기 }) {
+  const 제외 = new Set(Array.isArray(제외계정) ? 제외계정 : []);
   const 본 = [];
-  let 로그인수 = 0, 풀림 = null;
+  let 로그인수 = 0, 풀림 = null, 읽기실패수 = 0, 시간부족 = false;
   const 이른 = (t) => { if (Number.isFinite(t) && t > 지금) 풀림 = 풀림 == null ? t : Math.min(풀림, t); };
   for (const 이름 of 계정들) {
+    if (제외.has(이름)) { 본.push({ 이름, 보호제외: true }); continue; }
     const 자리 = 계정자리(홈, 이름);
     if (!로그인있나(자리)) { 본.push({ 이름, 로그인: false }); continue; }
     const 막힘 = 막힌계정[이름];
@@ -150,12 +157,23 @@ export async function 계정고르기({ 계정들, 문턱값, 홈, bin, 지금, 
     로그인수 += 1;
     if (막힘?.until && 막힘.until > 지금) { 본.push({ 이름, 막힘: 'QUOTA', until: 막힘.until }); 이른(막힘.until); continue; }
     const 몫 = await 몫읽기함수({ bin, 홈, codexHome: 자리 });
+    if (몫?.시간부족) {
+      시간부족 = true;
+      본.push({ 이름, 몫: null, 시간부족: true });
+      continue;
+    }
+    if (몫 == null || (몫.reached !== true && (몫.weeklyUsedPct == null || 몫.손상창))) {
+      읽기실패수 += 1;
+      본.push({ 이름, 몫: null, 읽기실패: true });
+      continue;
+    }
     본.push({ 이름, 몫 });
-    if (몫?.sessionUsedPct != null && 몫.sessionUsedPct >= 100) { 이른(몫.sessionResetsAt); continue; }
-    if (몫?.weeklyUsedPct != null && 몫.weeklyUsedPct >= 문턱값) { 이른(몫.weeklyResetsAt); continue; }
-    return { 계정: 이름, 자리, 몫, 본, 로그인수, 풀림 };
+    if (몫.reached === true) { 이른(몫.sessionResetsAt ?? 몫.weeklyResetsAt); continue; }
+    if (몫.sessionUsedPct != null && 몫.sessionUsedPct >= 100) { 이른(몫.sessionResetsAt); continue; }
+    if (몫.weeklyUsedPct != null && 몫.weeklyUsedPct >= 문턱값) { 이른(몫.weeklyResetsAt); continue; }
+    return { 계정: 이름, 자리, 몫, 본, 로그인수, 풀림, 읽기실패수, 시간부족 };
   }
-  return { 계정: null, 자리: null, 몫: null, 본, 로그인수, 풀림 };
+  return { 계정: null, 자리: null, 몫: null, 본, 로그인수, 풀림, 읽기실패수, 시간부족 };
 }
 
 /**

@@ -138,9 +138,23 @@ export function 요청문만들기(job, slot, { 뿌리 = null } = {}) {
   }
   return text;
 }
+/** 설정 gpt.protectedAccounts가 정의되어 있는데 형식이 어긋나면 true(오타를 말없이 버리지 않고 CONFIG_INVALID로 멈춘다). */
+export const gpt보호설정오류 = (설정) => {
+  const raw = 설정?.gpt?.protectedAccounts;
+  if (raw === undefined) return false;
+  if (!Array.isArray(raw)) return true;
+  return raw.some((a) => typeof a !== 'string' || !/^[a-z0-9-]{2,24}$/.test(a));
+};
+export const gpt보호계정들 = (설정) => {
+  const list = Array.isArray(설정?.gpt?.protectedAccounts) ? 설정.gpt.protectedAccounts.filter((a) => typeof a === 'string' && /^[a-z0-9-]{2,24}$/.test(a)) : [];
+  return new Set(list);
+};
+/** 설정 gpt.accounts에서 보호 계정(gpt.protectedAccounts)을 뺀 수집용 GPT 계정 목록. 보호 설정이 깨졌거나 비었으면 빈 목록(bake1 묵시 폴백 금지). */
 export const gpt계정들 = (설정) => {
-  const list = Array.isArray(설정?.gpt?.accounts) ? 설정.gpt.accounts.filter((a) => typeof a === 'string' && /^[a-z0-9-]{2,24}$/.test(a)) : [];
-  return list.length ? [...new Set(list)] : ['bake1'];
+  if (gpt보호설정오류(설정)) return [];
+  const 보호 = gpt보호계정들(설정);
+  const list = Array.isArray(설정?.gpt?.accounts) ? 설정.gpt.accounts.filter((a) => typeof a === 'string' && /^[a-z0-9-]{2,24}$/.test(a) && !보호.has(a)) : [];
+  return [...new Set(list)];
 };
 
 /** 때가 된 일 하나(건너뛸 것은 적고 넘어간다). 처음 보는 일은 지난 회차를 소급하지 않고 다음 정규 회차부터 돈다. */
@@ -192,11 +206,22 @@ function 답풀기(답, job) {
 }
 
 function 몫적기(s, 고름, now) {
+  const 반복실패계정 = [];
   for (const b of 고름.본 || []) {
+    if (b.읽기실패) {
+      const 앞 = s.quota.accounts[b.이름] || {};
+      const 새실패 = (앞.readFails || 0) + 1;
+      s.quota.accounts[b.이름] = { ...앞, readFails: 새실패, lastReadFailAt: iso(now) };
+      if (새실패 >= 3) 반복실패계정.push(b.이름);
+      continue;
+    }
     if (!b.몫) continue;
     const 앞 = s.quota.accounts[b.이름] || {};
     s.quota.accounts[b.이름] = { ...앞, weeklyUsedPct: b.몫.weeklyUsedPct, sessionUsedPct: b.몫.sessionUsedPct,
-      weeklyResetsAt: b.몫.weeklyResetsAt ? iso(b.몫.weeklyResetsAt) : null, at: iso(now) };
+      weeklyResetsAt: b.몫.weeklyResetsAt ? iso(b.몫.weeklyResetsAt) : null, readFails: 0, at: iso(now) };
+  }
+  if (반복실패계정.length) {
+    알림(s, 'QUOTA_UNREADABLE', `GPT 계정(${반복실패계정.join(', ')}) 몫 조회가 3회 이상 연속 실패했다 — 로그인 만료 또는 app-server 오류를 점검한다`, now);
   }
   const 고른 = 고름.몫 || (고름.본 || []).map((b) => b.몫).find(Boolean);
   if (고른) { s.quota.weeklyUsedPct = 고른.weeklyUsedPct; s.quota.at = iso(now); }
@@ -207,15 +232,16 @@ function 몫적기(s, 고름, now) {
 /** 이번 깸에 남은 시간(한도ms 안에서). 남은 시간은 이 함수로만 잰다 — GPT 부르기와 몫 읽기 바로 앞에서. */
 const 남은시간 = (ctx, 한도ms, 마감 = ctx.마감) => Math.max(0, Math.min(한도ms, 마감 - ctx.지금()));
 
-/** 몫 읽기도 이번 깸 안에서만 한다: 상태를 쓸 몫(gpt줄시간.쓰기)을 남긴 때까지 1초도 남지 않았으면 읽지 않는다(null = 모름 → 그 계정을 쓴다). */
+/** 몫 읽기도 이번 깸 안에서만 한다: 상태를 쓸 몫(gpt줄시간.쓰기)을 남긴 때까지 1초도 남지 않았으면 읽지 않는다({ 시간부족: true } → 실행하지 않고 다음 깸으로). */
 function 몫묻기(ctx, 인자들) {
   const ms = 남은시간(ctx, 몫읽기한도, ctx.끝마감);
-  if (ms < 1000) return null;
+  if (ms < 1000) return { 시간부족: true };
   return (ctx.옵션.몫읽기 || gpt.몫읽기)({ ...인자들, 시간ms: ms });
 }
 
 async function 계정찾기(ctx, s, 문턱값) {
-  const 고름 = await gpt.계정고르기({ 계정들: gpt계정들(ctx.설정), 문턱값, 홈: ctx.홈, bin: ctx.옵션.codexBin, 지금: ctx.지금(), 막힌계정: s.quota.accounts, 몫읽기함수: (a) => 몫묻기(ctx, a) });
+  const 보호 = [...gpt보호계정들(ctx.설정)];
+  const 고름 = await gpt.계정고르기({ 계정들: gpt계정들(ctx.설정), 제외계정: 보호, 문턱값, 홈: ctx.홈, bin: ctx.옵션.codexBin, 지금: ctx.지금(), 막힌계정: s.quota.accounts, 몫읽기함수: (a) => 몫묻기(ctx, a) });
   몫적기(s, 고름, ctx.지금());
   return 고름;
 }
@@ -263,10 +289,33 @@ function 계정없음(s, 고름, now) {
 }
 
 async function gpt수집(ctx, s, { job, slot }) {
+  const 목록계정 = gpt계정들(ctx.설정);
+  if (!목록계정.length) {
+    const now = ctx.지금();
+    const 보호오류 = gpt보호설정오류(ctx.설정);
+    멈추기(s, 'CONFIG_INVALID', now);
+    알림(s, 'CONFIG_INVALID', 보호오류
+      ? '설정 gpt.protectedAccounts 형식이 올바르지 않다(문자열 배열 · 영소문자/숫자/- 2~24자)'
+      : '설정 gpt.accounts에 쓸 수 있는 수집 계정이 없다(보호 계정 제외)', now);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return { 한일: 'stopped', code: 'CONFIG_INVALID' };
+  }
   const 문턱값 = job.section === 'benchmark' ? gpt.문턱.benchmark : gpt.문턱.수집;
   const 고름 = await 계정찾기(ctx, s, 문턱값);
   let now = ctx.지금();
   if (!고름.계정) {
+    if (고름.시간부족) {
+      쉬기(s, now);
+      상태쓰기(ctx.뿌리, ctx.줄, s);
+      return { 한일: 'not-run', job: job.id, slot: iso(slot), code: 'NO_TIME' };
+    }
+    if (고름.읽기실패수 > 0) {
+      쉬기(s, now);
+      const 반복실패 = (고름.본 || []).some((b) => b.읽기실패 && (s.quota.accounts[b.이름]?.readFails || 0) >= 3);
+      if (!반복실패) 알림(s, 'QUOTA_READ_FAILED', 'GPT 계정 몫을 읽지 못해 안전을 위해 이번 회차는 실행하지 않았다', now);
+      상태쓰기(ctx.뿌리, ctx.줄, s);
+      return { 한일: 'not-run', job: job.id, slot: iso(slot), code: 'QUOTA_READ_FAILED' };
+    }
     if (job.section === 'benchmark' && 고름.로그인수) {
       기록(s, { job: job.id, slot: iso(slot), startedAt: null, finishedAt: iso(now), result: 'skipped', code: 'QUOTA_LOW' });
       상태쓰기(ctx.뿌리, ctx.줄, s);
@@ -289,19 +338,21 @@ async function gpt수집(ctx, s, { job, slot }) {
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'not-run', job: job.id, slot: iso(slot), code: 'NO_TIME' };
   }
-  const 뒤몫 = 결과.됨 ? await 몫묻기(ctx, { bin: ctx.옵션.codexBin, 홈: ctx.홈, codexHome: gpt.계정자리(ctx.홈, 계정) }) : null;
+  const 뒤몫원 = 결과.됨 ? await 몫묻기(ctx, { bin: ctx.옵션.codexBin, 홈: ctx.홈, codexHome: gpt.계정자리(ctx.홈, 계정) }) : null;
+  const 뒤몫 = 뒤몫원 && !뒤몫원.시간부족 ? 뒤몫원 : null;
   if (뒤몫) { s.quota.weeklyUsedPct = 뒤몫.weeklyUsedPct; s.quota.at = iso(now); s.quota.accounts[계정] = { ...s.quota.accounts[계정], weeklyUsedPct: 뒤몫.weeklyUsedPct, sessionUsedPct: 뒤몫.sessionUsedPct, at: iso(now) }; }
   const 풀린 = 결과.됨 ? 답풀기(결과.답, job) : { status: 'failed', code: 결과.code, text: null, cards: [] };
   const usage = { tokens: 결과.usage ?? null, account: 계정, quotaBefore: 앞몫?.weeklyUsedPct ?? null, quotaAfter: 뒤몫?.weeklyUsedPct ?? null, ms: 결과.걸린ms ?? null, limitMs: 결과.한도ms ?? null };
   원문쓰기(ctx, { job, slot, who: 'gpt', model: gpt.GPT모델, startedAt: iso(시작), finishedAt: iso(now), prompt, status: 풀린.status, code: 풀린.code, text: 풀린.text, cards: 풀린.cards, usage });
   기록(s, { job: job.id, slot: iso(slot), startedAt: iso(시작), finishedAt: iso(now), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length, account: 계정, quotaBefore: usage.quotaBefore, quotaAfter: usage.quotaAfter });
   // 시간이 모자라 다음 계정을 부르지 않았으면 남은 계정이 있을 수 있으니 줄을 멈추지 않는다 — 멈춤 코드라 다음 깸이 새 시간으로 같은 회차를 다시 돈다.
-  // 아래 계정 조회의 몫 읽기도 이번 깸 안에서만 한다(몫묻기). 시간이 없어 읽지 못한 계정은 「쓸 수 있음」으로 보므로 줄은 멈추지 않고 쉰다.
+  // 아래 계정 조회의 몫 읽기도 이번 깸 안에서만 한다(몫묻기). 시간이 없어 읽지 못한 계정이 남았으면 줄은 멈추지 않고 쉰다.
   if ((결과.code === 'QUOTA' || 결과.code === 'LOGIN_EXPIRED') && !결과.시간모자람) {
-    // 벤치마킹 문턱(85%)으로 계정을 못 찾았어도 일반 수집 문턱(95%) 아래 계정이 있으면 줄을 멈추지 않는다(다른 일은 그 계정으로 돈다).
+    // 벤치마킹 문턱(90%)으로 계정을 못 찾았어도 일반 수집 문턱(95%) 아래 계정이 있거나 시간 부족으로 덜 읽었으면 줄을 멈추지 않는다(다른 일은 그 계정으로 돈다).
     const 수집계정 = 문턱값 !== gpt.문턱.수집 ? await 계정찾기(ctx, s, gpt.문턱.수집) : null;
-    if (수집계정?.계정) 쉬기(s, now);
-    else 계정없음(s, 수집계정 || 결과.남은계정 || await 계정찾기(ctx, s, 문턱값), now);
+    const 끝고름 = 수집계정 || 결과.남은계정 || await 계정찾기(ctx, s, 문턱값);
+    if (끝고름?.계정 || 끝고름?.시간부족 || 끝고름?.읽기실패수 > 0) 쉬기(s, now);
+    else 계정없음(s, 끝고름, now);
   } else 쉬기(s, now);
   상태쓰기(ctx.뿌리, ctx.줄, s);
   표시하기(ctx.뿌리, now);
@@ -323,9 +374,30 @@ async function gpt판정(ctx, s, batchId) {
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'judge-bad-batch', batchId };
   }
+  if (!gpt계정들(ctx.설정).length) {
+    const now = ctx.지금();
+    const 보호오류 = gpt보호설정오류(ctx.설정);
+    멈추기(s, 'CONFIG_INVALID', now);
+    알림(s, 'CONFIG_INVALID', 보호오류
+      ? '설정 gpt.protectedAccounts 형식이 올바르지 않다(문자열 배열 · 영소문자/숫자/- 2~24자)'
+      : '설정 gpt.accounts에 쓸 수 있는 수집 계정이 없다(보호 계정 제외)', now);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return { 한일: 'stopped', code: 'CONFIG_INVALID' };
+  }
   const 고름 = await 계정찾기(ctx, s, gpt.문턱.판정);
   let now = ctx.지금();
   if (!고름.계정) {
+    if (고름.시간부족) {
+      상태쓰기(ctx.뿌리, ctx.줄, s);
+      return { 한일: 'judge-not-run', batchId, code: 'NO_TIME' };
+    }
+    if (고름.읽기실패수 > 0) {
+      s.judge.failedAt = iso(now);
+      const 반복실패 = (고름.본 || []).some((b) => b.읽기실패 && (s.quota.accounts[b.이름]?.readFails || 0) >= 3);
+      if (!반복실패) 알림(s, 'QUOTA_READ_FAILED', 'GPT 계정 몫을 읽지 못해 안전을 위해 이번 판정은 실행하지 않았다', now);
+      상태쓰기(ctx.뿌리, ctx.줄, s);
+      return { 한일: 'judge-wait', batchId, code: 'QUOTA_READ_FAILED' };
+    }
     s.judge.failedAt = iso(now);
     if (!고름.로그인수 && s.state !== 'stopped') 계정없음(s, 고름, now);
     상태쓰기(ctx.뿌리, ctx.줄, s);

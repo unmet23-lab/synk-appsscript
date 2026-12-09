@@ -186,10 +186,21 @@ export function 후보앞판읽기(folder) {
 //    카본 직접 작성: 화면(GPT+Fable, 생략 시 GPT) · 백엔드(GPT+Claude) 모두 지원하며 카본 자기 검수를 전면 차단한다.
 //    --아스트라(정책.아스트라: true): 큰 설계·핵심 아키텍처·결제/보안(T2) 묶음의 GPT 검수를 gpt-6.2-astra(Pro 구독 전용, 무료 API 폴백·한도 생략 금지, 재검수 승계)로 봉인한다.
 //    주의: 코드 검수에서 --작성자 Gemini는 Antigravity 네온 메인을 뜻해 카본 검수를 허용하지만, 영상 관문(미학관문.js)의 모델 미상 'gemini'는 보수적으로 카본 간주(차단)한다.
+// 11: 2026-12-09 개편 — 백엔드 검수를 일상(--등급 일상, 기본)과 핵심(--등급 핵심 또는 --아스트라)으로 이원화하고 무검수 통과를 전면 차단한다.
+//    일상 백엔드: Fable 5.2 미사용(Claude 검수 기본 claude-opus-5-5), 같은 회사 1차 중복 생략.
+//      · Claude(Opus) 작성: GPT(Sol max) 1차 → 한도·로그인 막힘 시 카본(아르곤) 대체(무검수 생략 불가).
+//      · GPT(Sol) 작성: Claude(Opus 5.5) 1차 단발 → 한도·로그인 막힘 시 카본 대체(GPT 1차 중복·끝판정책 없음, 무검수 불가).
+//      · 네온/Gemini 작성: GPT(Sol) + 카본 2자(GPT 막힘 시 같은 회사 카본 단독 통과 차단 → 타사 Claude Opus 5.5 필수).
+//      · 카본 작성: GPT(Sol) + Claude(Opus 5.5) 2자(카본 자기 검수 금지, 무검수 차단).
+//    핵심 백엔드(--등급 핵심 또는 --아스트라): 영향 기준 승격. 한도 생략 전면 금지(전원 실제 완료, 단 카본 지적 재검수만 타사 대리 허용).
+//      · Claude 작성: GPT 아스트라(Pro 전용) + 카본.
+//      · GPT 작성: Claude(Fable 5.2) + 카본(같은 회사 GPT 중복 없음).
+//      · 네온/Gemini 작성: GPT 아스트라(Pro 전용) + Claude(Fable 5.2) + 카본 3자.
+//      · 카본 작성: GPT 아스트라(Pro 전용) + Claude(Fable 5.2).
 // 3 · 4는 작업 한정 사용자지정 판이었고, 그 작업이 모두 끝나 받지 않는다.
-export const 정책판 = 10;
+export const 정책판 = 11;
 const 내부도구허용경로 = /^(?:tools|tests|docs)\//;
-const 내부도구제외경로 = [
+const 판10내부도구제외경로 = [
   /^tools\/(?:검수묶음\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|관련시험\.js|ci넓은시험\.js|ci빨간불\.js|ci읽기대조\.cjs)$/,
   /^tools\/lib\/(?:검수증명\.mjs|검수생성물\.mjs|검수캡처\.mjs|PC백엔드후보\.mjs|GPT검수모델\.js|제미나이구독호출\.js|클로드키\.js|git-publish-core\.cjs|git-commit-core\.cjs|올림장부\.cjs|관련시험몰이\.cjs)$/,
   /^tools\/(?:company-release|company-messenger|conditional-qa)\//,
@@ -199,19 +210,44 @@ const 내부도구제외경로 = [
   /(?:auth|secret|backup|migration|supabase|security|clasp)/i,
   /(?:인증|비밀|백업|보안|결제|돈)/,
 ];
+const 판11추가내부도구제외경로 = [
+  /^tools\/(?:GPT워커\.js|codex계정\.js)$/,
+  /^tools\/lib\/(?:클로드구독계정\.js|오픈AI키\.mjs)$/,
+  /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/,
+  /^tests\/(?:GPT워커\.test\.js|검수판11_이원화\.test\.mjs|codex계정\.test\.js|수집서버_줄\.test\.js)$/,
+];
+/** 판 11 영향 기준 핵심 자동 승격 경로(인증·권한·결제·개인정보·암호화·마이그레이션·웹훅·배포/검수 관문·성역 격리·Atlas 핵심 엔진)인지 판정한다. */
+const 핵심승격경로들 = [
+  /^atlas\//i,
+  /^tools\/(?:공개\.js|검수묶음\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/,
+  /^tools\/lib\/(?:검수증명\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/,
+  /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/,
+  /^docs\/_ops\/돈장부\.json$/,
+  /(?:^|[\/._-])(?:auth|oauth|session|token|login|password|credential|permission|privacy|secret|backup|migration|migrations|supabase|security|payment|payments|billing|webhook|crypto|encrypt|rls|clasp|atlas-engine)(?:[._/-]|$)/i,
+  /(?:인증|비밀|백업|보안|결제|돈장부|암호|권한|개인정보)/,
+];
+export function 핵심승격경로인가(경로) {
+  if (typeof 경로 !== 'string' || !경로) return false;
+  const p = 경로.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (/^tests\//i.test(p)) return false;
+  return 핵심승격경로들.some(re => re.test(p));
+}
 /** 운영 원칙 「검수 판정표」의 검수 면제 대상(배포 · 검수 관문 · 운영 데이터 · 인증 · 보안 · 돈 · 회사 서버 밖의 내부 도구 · 시험 · 문서 · CI)인지 판정한다. */
-export function 내부도구면제가능(경로) {
+export function 내부도구면제가능(경로, { 판 = 정책판 } = {}) {
   if (typeof 경로 !== 'string' || !경로 || 경로.includes('\\') || path.isAbsolute(경로) || 경로.includes(':') || 경로.split('/').some(p => !p || p === '.' || p === '..')) return false;
-  return 내부도구허용경로.test(경로) && !내부도구제외경로.some(re => re.test(경로));
+  if (!내부도구허용경로.test(경로)) return false;
+  if (판10내부도구제외경로.some(re => re.test(경로))) return false;
+  if (판 >= 11 && (판11추가내부도구제외경로.some(re => re.test(경로)) || 핵심승격경로인가(경로))) return false;
+  return true;
 }
 export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } = {}) {
-  if (![1, 2, 5, 6, 7, 8, 9, 10].includes(판)) throw new Error(`모르는 검수 정책 판: ${판}`);
+  if (![1, 2, 5, 6, 7, 8, 9, 10, 11].includes(판)) throw new Error(`모르는 검수 정책 판: ${판}`);
   if (o.사용자지정 || o.담당예외 != null) throw new Error('작업 한정 사용자지정 · 담당예외는 그 작업이 끝나 받지 않는다 — 일반 정책으로 준비한다');
   const candidate = 후보읽기(o.배포후보);
   const 기준이미지만 = candidate?.종류 === 'synk.im' && candidate.항목.every(f => /^\.github\/site-check\/baseline\/.+\.(?:json|png|jpe?g|webp)$/i.test(f.경로));
   const pc = candidate?.종류 === 'synk.im' && PC백엔드경로(candidate.항목);
   if (pc) {
-    if (o.종류 !== '백엔드' || o.예외 || 판 !== 정책판) throw new Error('PC 백엔드 공개는 현재 일반 백엔드 검수가 필요하다');
+    if (o.종류 !== '백엔드' || o.예외 || (원천판 == null && 판 !== 정책판) || 판 < 10) throw new Error('PC 백엔드 공개는 현재 일반 백엔드 검수가 필요하다');
     const 앞 = 후보앞판읽기(o.배포후보);
     if (!/^[0-9a-f]{40}$/.test(앞.증명?.위 || '')) throw new Error('PC 후보의 앞 공개 커밋이 없다');
     PC백엔드대조({ items: candidate.항목, before: p => 앞.판.get(p), after: p => fs.readFileSync(안전경로(o.배포후보, p)),
@@ -219,30 +255,60 @@ export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } 
   }
   if (candidate && o.종류 !== (candidate.종류 === 'synk.im' && !기준이미지만 && !pc ? '화면' : '백엔드')) throw new Error(`배포 후보 ${candidate.종류}에 맞는 검수 종류가 아니다`);
   const 작성자 = o.작성자 || 'Claude', 구독 = o.GPT구독 || '유지';
-  const 아스트라 = Boolean(o.아스트라);
+  const 원등급 = o.등급 == null || o.등급 === '' ? null : String(o.등급).trim();
+  if (원등급 !== null) {
+    if (판 < 11) throw new Error('--등급은 현재 판(11)부터 쓴다');
+    if (o.종류 !== '백엔드') throw new Error('--등급은 백엔드 검수에만 쓴다(화면은 --아스트라로 핵심 로직 GPT를 더한다)');
+    if (!['일상', '핵심'].includes(원등급)) throw new Error('--등급은 일상|핵심 가운데 하나다');
+    if (원등급 === '일상' && o.아스트라) throw new Error('--등급 일상과 --아스트라는 함께 쓸 수 없다 — 아스트라는 핵심 등급이다');
+  }
+  const 파일경로들 = (f) => [...new Set([f?.경로, f?.옛경로].filter(Boolean))];
+  const 핵심경로목록 = (판 >= 11 && o.종류 === '백엔드' && Array.isArray(files))
+    ? [...new Set(files.flatMap(파일경로들).filter(핵심승격경로인가))]
+    : [];
+  if (핵심경로목록.length && 원등급 === '일상') {
+    throw new Error(`핵심 승격 대상 경로(${핵심경로목록.slice(0, 3).join(', ')})가 포함되어 --등급 일상으로 내릴 수 없다 — --등급 핵심으로 준비한다`);
+  }
+  const 등급 = (판 >= 11 && o.종류 === '백엔드')
+    ? (원등급 || (o.아스트라 || (핵심경로목록.length && !o.예외) ? '핵심' : '일상'))
+    : null;
+  if (판 >= 11 && o.종류 === '백엔드' && 작성자 === 'GPT' && o.아스트라) {
+    throw new Error('GPT 작성 핵심 백엔드는 같은 회사 GPT(아스트라)로 중복 검수하지 않고 Fable 5.2 + 카본으로 검수한다(--등급 핵심을 쓴다)');
+  }
+  const 아스트라 = Boolean(o.아스트라 || (등급 === '핵심' && 작성자 !== 'GPT'));
   if (!['Claude', 'GPT', '카본', '네온', 'Gemini'].includes(작성자)) throw new Error('--작성자는 Claude|GPT|카본|네온|Gemini');
-  if (작성자 === '네온' && !(판 >= 10)) throw new Error('네온 작성자는 현재 판(10)부터 쓴다');
+  if (작성자 === '네온' && !(판 >= 10)) throw new Error('네온 작성자는 판 10부터 쓴다');
   if (작성자 === 'Gemini' && 판 < 9) throw new Error('Gemini 작성자는 판 9부터 쓴다');
   if (작성자 === '카본' && (판 < 6 || (!(판 >= 10) && o.종류 !== '화면'))) throw new Error('카본 작성자는 판 6~9에서는 화면 구현에만, 판 10부터 화면·백엔드에 쓴다');
   if (작성자 === 'GPT' && o.종류 === '화면') throw new Error('GPT 세션의 화면 구현은 카본, Claude 세션은 Claude 담당이다 — GPT 작성 화면 정책은 없다');
   if (!['유지', '종료'].includes(구독)) throw new Error('--GPT구독은 유지|종료');
   if (구독 === '종료' && (!o.사유?.trim() || 작성자 !== 'Claude')) throw new Error('GPT 구독 종료는 Claude 작업에서 --사유와 함께 명시한다');
-  if (아스트라 && !(판 >= 10)) throw new Error('--아스트라는 현재 판(10)부터 쓴다');
-  if (아스트라 && 구독 === '종료') throw new Error('--아스트라는 GPT 구독 종료와 함께 쓸 수 없다');
-  if (아스트라 && o.예외) throw new Error('--아스트라는 검수 예외(--예외)와 함께 쓸 수 없다');
+  if (아스트라 && !(판 >= 10)) throw new Error('--아스트라는 판 10부터 쓴다');
+  if (아스트라 && 구독 === '종료') throw new Error(등급 === '핵심' ? '핵심 백엔드(--등급 핵심)는 GPT 아스트라가 필수라 GPT 구독 종료와 함께 쓸 수 없다' : '--아스트라는 GPT 구독 종료와 함께 쓸 수 없다');
+  if ((아스트라 || 등급 === '핵심') && o.예외) throw new Error(등급 === '핵심' ? '핵심 백엔드(--등급 핵심)는 검수 예외(--예외)와 함께 쓸 수 없다' : '--아스트라는 검수 예외(--예외)와 함께 쓸 수 없다');
   // 화면 Fable 생략: 그림·글·색만 바꾼 화면처럼 Fable이 볼 것이 적은 일은 1차 검수자(Claude·네온은 카본, 판 10 카본 작성은 GPT, 판 9 Gemini는 Claude)만 받는다 — 까닭을 정책에 남긴다.
   // 첫 검수자가 한도·로그인으로 막히거나 P0·P1을 고치면 Fable이 다시 들어온다(검수묶음.mjs 처음고리판정·사슬판정·집계하기).
   const 페이블생략 = o.페이블생략 == null ? null : String(o.페이블생략).trim();
   if (페이블생략 !== null && (o.종류 !== '화면' || !페이블생략)) throw new Error('--페이블생략은 화면 검수에서 까닭과 함께만 쓴다');
   const 네온작성판10 = 판 >= 10 && (작성자 === '네온' || 작성자 === 'Gemini');
   const 카본작성판10 = 판 >= 10 && 작성자 === '카본';
-  const 기본필수 = 네온작성판10
-    ? (o.종류 === '화면' ? (페이블생략 ? ['아르곤'] : ['아르곤', 'Fable']) : ['GPT', 'Claude', '아르곤'])
-    : 카본작성판10
-      ? (o.종류 === '화면' ? (페이블생략 ? ['GPT'] : ['GPT', 'Fable']) : ['GPT', 'Claude'])
-      : 작성자 === 'Gemini'
-        ? (o.종류 === '화면' ? (페이블생략 ? ['Claude'] : ['GPT', 'Fable']) : ['GPT', 'Claude'])
-        : o.종류 === '화면' ? (페이블생략 ? ['아르곤'] : ['아르곤', 'Fable']) : 작성자 === 'GPT' ? ['GPT', 'Claude'] : 구독 === '종료' ? ['아르곤'] : 판 === 1 ? ['아르곤', 'GPT'] : ['GPT'];
+  const 기본필수 = (판 >= 11 && o.종류 === '백엔드')
+    ? (등급 === '핵심'
+      ? (네온작성판10 ? ['GPT', 'Claude', '아르곤']
+        : 카본작성판10 ? ['GPT', 'Claude']
+        : 작성자 === 'GPT' ? ['Claude', '아르곤']
+        : ['GPT', '아르곤'])
+      : (네온작성판10 ? ['GPT', '아르곤']
+        : 카본작성판10 ? ['GPT', 'Claude']
+        : 작성자 === 'GPT' ? ['Claude']
+        : 구독 === '종료' ? ['아르곤'] : ['GPT']))
+    : 네온작성판10
+      ? (o.종류 === '화면' ? (페이블생략 ? ['아르곤'] : ['아르곤', 'Fable']) : ['GPT', 'Claude', '아르곤'])
+      : 카본작성판10
+        ? (o.종류 === '화면' ? (페이블생략 ? ['GPT'] : ['GPT', 'Fable']) : ['GPT', 'Claude'])
+        : 작성자 === 'Gemini'
+          ? (o.종류 === '화면' ? (페이블생략 ? ['Claude'] : ['GPT', 'Fable']) : ['GPT', 'Claude'])
+          : o.종류 === '화면' ? (페이블생략 ? ['아르곤'] : ['아르곤', 'Fable']) : 작성자 === 'GPT' ? ['GPT', 'Claude'] : 구독 === '종료' ? ['아르곤'] : 판 === 1 ? ['아르곤', 'GPT'] : ['GPT'];
   const 필수 = 아스트라 && o.종류 === '화면' && !기본필수.includes('GPT') ? ['GPT', ...기본필수] : 기본필수;
   let 예외 = null;
   if (o.예외) {
@@ -256,16 +322,26 @@ export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } 
     if (o.예외 === '내부도구') {
       if (o.종류 !== '백엔드') throw new Error('내부도구 예외는 백엔드 종류로만 쓴다(내부 화면은 --예외 내부)');
       if (candidate) throw new Error('내부도구 예외는 배포 후보(synk.im · apps-script)에는 쓸 수 없다');
-      const 불가 = all.filter(f => !내부도구면제가능(f.경로)).map(f => f.경로);
+      const 검사경로들 = 판 >= 11 ? all.flatMap(파일경로들) : all.map(f => f.경로);
+      const 불가 = [...new Set(검사경로들.filter(p => !내부도구면제가능(p, { 판 })))];
       if (불가.length) throw new Error(`내부도구 예외를 쓸 수 없는 경로가 섞였다(필수 검수 대상): ${불가.slice(0, 5).join(', ')}`);
     }
     if (o.예외 === '콘텐츠' && all.some(f => /\.(?:[cm]?js|jsx|tsx?|css|html?|json|ya?ml|py|sql|sh|ps1)$/i.test(f.경로))) throw new Error('콘텐츠 예외에 코드·설정 파일이 섞였다');
+    if (판 >= 11 && o.예외 === '아주작은수정' && files.flatMap(파일경로들).some(p => 핵심승격경로인가(p) || 판10내부도구제외경로.some(re => re.test(p)) || 판11추가내부도구제외경로.some(re => re.test(p)))) {
+      throw new Error('보안·인증·결제·검수 관문·보호 핵심 경로는 1~4줄이어도 아주 작은 수정 예외를 쓸 수 없다 — 정식 검수를 받는다');
+    }
     if (o.예외 === '아주작은수정' && (files.length !== 1 || files.some(f => f.상태 !== 'M' || (f.더함 || 0) + (f.뺌 || 0) > 4))) throw new Error('아주 작은 수정 예외는 기존 파일 하나의 변경 네 줄 이내만 지원한다');
     if (o.예외 === '아주작은수정' && candidates.some(f => f.종류 === '지움' || f.경로 !== files[0].경로 || sha256(fs.readFileSync(안전경로(o.저장소, f.경로))) !== f.sha256)) throw new Error('아주 작은 수정의 배포 후보는 검토 대상 원천 파일 그대로여야 한다');
     예외 = { 종류: o.예외, 대상: o.대상.trim(), 사유: o.사유.trim() };
   }
-  return { 판, 작성자, 종류: o.종류, GPT구독: 구독, ...(구독 === '종료' ? { 구독사유: o.사유.trim() } : {}), 필수, 예외, ...(pc ? { PC백엔드: true } : {}), ...(페이블생략 ? { 페이블생략 } : {}), ...(아스트라 ? { 아스트라: true } : {}) };
+  return { 판, 작성자, 종류: o.종류, ...(등급 ? { 등급 } : {}), GPT구독: 구독, ...(구독 === '종료' ? { 구독사유: o.사유.trim() } : {}), 필수, 예외, ...(pc ? { PC백엔드: true } : {}), ...(페이블생략 ? { 페이블생략 } : {}), ...(아스트라 ? { 아스트라: true } : {}) };
 }
+/** 판 11 이상 일상 백엔드 정책인지(Fable 5.2 미사용 · 단발 교차 검수 · 무검수 차단). */
+export const 일상백엔드정책 = 정책 => Boolean(정책 && 정책.판 >= 11 && 정책.종류 === '백엔드' && 정책.등급 === '일상');
+/** 판 11 이상 핵심 백엔드 정책인지(영향 기준 승격 · 아스트라/Fable/카본 정면 교차 · 한도 생략 불가). */
+export const 핵심백엔드정책 = 정책 => Boolean(정책 && 정책.판 >= 11 && 정책.종류 === '백엔드' && 정책.등급 === '핵심');
+/** 판 11 이상 네온/Gemini 작성 일상 백엔드인지(GPT+카본 2자, GPT 막힘 시 타사 Claude Opus 5.5 필수). */
+export const 네온일상백엔드정책 = 정책 => Boolean(일상백엔드정책(정책) && (정책.작성자 === '네온' || 정책.작성자 === 'Gemini'));
 /** 판 10 이상에서 네온(Gemini) 작성자인지. */
 export const 네온작성정책 = 정책 => Boolean(정책 && 정책.판 >= 10 && (정책.작성자 === '네온' || 정책.작성자 === 'Gemini'));
 /** 판 10 이상에서 카본 직접 작성자인지(같은 모델 자기 검수 금지). */
@@ -275,16 +351,24 @@ export const 카본검수금지인가 = 정책 => Boolean(정책 && (
   (정책.작성자 === 'Gemini' && !(정책.판 >= 10))
   || (정책.작성자 === '카본' && !(정책.종류 === '화면' && Number.isInteger(정책.판) && 정책.판 >= 6 && 정책.판 <= 9))
 ));
-/** Claude 백엔드의 검수 순서 — 앞 검수자가 한도·로그인으로 막혔을 때만 다음으로 넘어간다(GPT → 아르곤 → Fable, GPT 구독 종료면 아르곤 → Fable).
- *  화면, GPT 작성, 네온/Gemini 작성, 판 10 카본 백엔드, 아스트라 필수 묶음(타 모델 대체 금지)은 null. */
+/** 백엔드의 단발 대체 순서 — 앞 검수자가 한도·로그인으로 막혔을 때만 다음으로 넘어간다.
+ *  판 11 일상 백엔드: Claude 작성은 GPT → 아르곤(구독 종료면 아르곤), GPT 작성은 Claude(Opus 5.5) → 아르곤. 무검수 차단.
+ *  판 10 이하 Claude 백엔드: GPT → 아르곤 → Fable(구독 종료면 아르곤 → Fable).
+ *  화면, 핵심 백엔드, 네온/Gemini/카본 작성, 아스트라 필수 묶음은 null. */
 export function 대체순서(정책) {
-  if (정책.아스트라 || 정책.종류 === '화면' || 정책.작성자 === 'GPT' || 정책.작성자 === 'Gemini' || 정책.작성자 === '네온' || 정책.작성자 === '카본') return null;
+  if (!정책 || 정책.아스트라 || 정책.종류 === '화면') return null;
+  if (일상백엔드정책(정책)) {
+    if (정책.작성자 === 'Claude') return 정책.GPT구독 === '종료' ? ['아르곤'] : ['GPT', '아르곤'];
+    if (정책.작성자 === 'GPT') return ['Claude', '아르곤'];
+    return null;
+  }
+  if (핵심백엔드정책(정책)) return null;
+  if (정책.작성자 === 'GPT' || 정책.작성자 === 'Gemini' || 정책.작성자 === '네온' || 정책.작성자 === '카본') return null;
   return 정책.GPT구독 === '종료' ? ['아르곤', 'Fable'] : ['GPT', '아르곤', 'Fable'];
 }
-/** GPT 작성 백엔드의 GPT 자리를 아르곤(카본)이 대신할 수 있는 정책인가(판 7부터, 아스트라 필수 묶음 제외).
- *  GPT가 한도·로그인으로 막힌 증거(막힘증거)가 있을 때만 아르곤이 그 자리를 채운다. Claude 자리는 대신이 없고 아르곤 다음 차례도 없다.
- *  GPT가 한도로만 막혔으면 대신하지 않고 GPT 몫을 생략으로 친다(한도생략증거). */
-export const GPT자리대체정책 = 정책 => Boolean(정책 && !정책.아스트라 && 정책.판 >= 7 && 정책.작성자 === 'GPT' && 정책.종류 === '백엔드');
+/** GPT 작성 백엔드의 GPT 자리를 아르곤(카본)이 대신할 수 있는 정책인가(판 7~10, 아스트라 필수 묶음 제외).
+ *  판 11부터 GPT 작성 백엔드는 같은 회사 GPT 1차 검수를 두지 않는다. */
+export const GPT자리대체정책 = 정책 => Boolean(정책 && !정책.아스트라 && 정책.판 >= 7 && 정책.판 <= 10 && 정책.작성자 === 'GPT' && 정책.종류 === '백엔드');
 /** GPT 검수 생략의 증거가 되는 유일한 문장. 검수묶음.mjs의 GPT골라부르기가 모든 계정을 한 번에 읽은 사진에서
  *  Pro 계정이 모두 주간이나 5시간 100%였을 때(그 호출에서 한도 오류를 낸 계정 포함)만 이 문장으로 시작하는 오류를 던진다.
  *  그런 고리는 GPT 몫을 「생략(한도 없음)」으로 치고 카본 · Fable이 대신 보지 않는다(운영 원칙 「한도」). 로그인 막힘은 한도가 아니라 대신할검수자 차례로 간다. */
@@ -321,6 +405,20 @@ export const 실제필수 = 정책 => (대체순서(정책) ? [대체순서(정�
 export const 필수글 = 정책 => {
   const 순서 = 대체순서(정책);
   const 아스트라꼬리 = 정책.아스트라 ? ' · GPT 아스트라 필수(gpt-6.2-astra xhigh, Pro 구독 전용 · 대체/예외/한도 생략 불가)' : '';
+  if (일상백엔드정책(정책)) {
+    if (네온작성정책(정책)) return '일상 백엔드: GPT(Sol max) · 카본(Fable 미사용 · GPT 막힘 시 같은 회사 카본 단독 통과 차단 → 타사 Claude Opus 5.5 필수 · 무검수 차단)';
+    if (카본작성금지정책(정책)) return '일상 백엔드: GPT(Sol max) · Claude(Opus 5.5 · Fable 미사용 · 카본 자기 검수 금지 · 무검수 차단)';
+    if (정책.작성자 === 'GPT') return '일상 백엔드: Claude(Opus 5.5 · Fable 미사용 · GPT 1차 중복 생략 · 한도·로그인 막힘 시 카본 대체 · 무검수 차단)';
+    return 순서?.[0] === 'GPT'
+      ? '일상 백엔드: GPT(Sol max · 한도·로그인 막힘 시 카본 대체 · 무검수 차단)'
+      : '일상 백엔드: 카본(GPT 구독 종료 · 무검수 차단)';
+  }
+  if (핵심백엔드정책(정책)) {
+    if (네온작성정책(정책)) return `핵심 백엔드: GPT 아스트라 · Claude(Fable 5.2) · 카본(3자 모두 필수 · 한도 생략 불가)${아스트라꼬리}`;
+    if (카본작성금지정책(정책)) return `핵심 백엔드: GPT 아스트라 · Claude(Fable 5.2 · 카본 자기 검수 금지 · 한도 생략 불가)${아스트라꼬리}`;
+    if (정책.작성자 === 'GPT') return '핵심 백엔드: Claude(Fable 5.2) · 카본(같은 회사 GPT 중복 없음 · 한도 생략 불가)';
+    return `핵심 백엔드: GPT 아스트라 · 카본(2자 모두 필수 · 한도 생략 불가)${아스트라꼬리}`;
+  }
   if (네온작성정책(정책)) {
     if (정책.종류 === '화면') {
       return (정책.페이블생략
@@ -409,16 +507,32 @@ export function 바뀐경로들(앞판, 지금판, 앞후보 = null, 지금후�
   const 후보 = [...new Set([...후보앞.keys(), ...후보지금.keys()])].filter(k => 정규해시(후보앞.get(k) ?? null) !== 정규해시(후보지금.get(k) ?? null)).sort();
   return { 소스, 후보 };
 }
-/** GPT 작성 작업의 Claude를 첫 판·끝 판과 자기 지적으로 줄인 정책인가(판 5부터). */
-export const 끝판정책 = 정책 => 정책.판 >= 5 && 정책.작성자 === 'GPT';
-/** 다시 검수자: 그 지적을 낸 검수자. GPT 작성은 GPT(판 5부터 Claude는 끝 판과 자기 지적만, 옛 판은 둘 다),
+/** GPT 작성 작업의 Claude를 첫 판·끝 판과 자기 지적으로 줄인 정책인가(판 5~10). 판 11부터는 GPT 1차 중복을 없애 쓰지 않는다. */
+export const 끝판정책 = 정책 => Boolean(정책 && 정책.판 >= 5 && 정책.판 <= 10 && 정책.작성자 === 'GPT');
+/** 다시 검수자: 그 지적을 낸 검수자. GPT 작성은 GPT(판 5~10 Claude는 끝 판과 자기 지적만, 옛 판은 둘 다),
+ *  판 11 일상/핵심 백엔드는 지적을 낸 검수자(대상이 비면 정책 필수 목록, 아스트라 봉인 시 GPT 포함),
  *  Gemini 작성은 메인이 아닌 두 회사(백엔드는 낸 검수자[GPT·Claude], 화면은 낸 검수자+Fable, Fable 생략 무대상은 Claude — 카본 불가),
  *  화면은 Fable이 끝 상태를 본다, 대상이 없으면 정책의 첫 검수자.
  *  화면 Fable 생략 묶음은 다시 볼 지적이 없으면 첫 검수자만 — 고친 P0·P1이 있으면 화면을 보는 Fable이 함께 본다.
- *  판 7 GPT 작성도 다시 검수자는 그대로 GPT(끝 판과 Claude 지적이면 Claude도)다 — GPT가 막혔을 때만 대신할검수자가 아르곤을 부르고,
+ *  판 7~10 GPT 작성도 다시 검수자는 그대로 GPT(끝 판과 Claude 지적이면 Claude도)다 — GPT가 막혔을 때만 대신할검수자가 아르곤을 부르고,
  *  아르곤이 낸 지적은 아르곤의 재확인 답으로 판정한다(다시고리판정의 판정자). */
 export function 다시검수자들(정책, 대상, { 끝판 = false } = {}) {
   const 기본목록 = (() => {
+    if (일상백엔드정책(정책)) {
+      const 낸 = ['GPT', 'Claude', '아르곤'].filter(w => 대상.some(t => t.출처 === w));
+      if (낸.length) {
+        // 네온 작성 일상 백엔드에서 카본만 지적을 낸 경우에도 r2 수정 후보를 같은 회사(카본) 단독으로 닫지 않도록 타사 1곳을 함께 요구한다.
+        if (네온일상백엔드정책(정책) && 낸.length === 1 && 낸[0] === '아르곤') {
+          return [정책.GPT구독 === '종료' ? 'Claude' : 'GPT', '아르곤'];
+        }
+        return 낸;
+      }
+      return [...정책.필수];
+    }
+    if (핵심백엔드정책(정책)) {
+      const 낸 = ['GPT', 'Claude', '아르곤'].filter(w => 대상.some(t => t.출처 === w));
+      return 낸.length ? 낸 : [...정책.필수];
+    }
     if (끝판정책(정책)) return 끝판 || 대상.some(t => t.출처 === 'Claude') ? ['GPT', 'Claude'] : ['GPT'];
     if (정책.작성자 === 'GPT') return [...정책.필수];
     if (네온작성정책(정책)) {
@@ -457,6 +571,38 @@ export function 다시검수자들(정책, 대상, { 끝판 = false } = {}) {
 export function 대신할검수자(정책, 누구) {
   // 아스트라 필수 묶음의 GPT 자리는 타 모델(카본 · Fable)로 대체하지 않는다.
   if (정책?.아스트라 && 누구 === 'GPT') return ['GPT'];
+  if (일상백엔드정책(정책)) {
+    if (정책.작성자 === 'Claude') {
+      if (누구 === 'GPT') return ['GPT', '아르곤'];
+      if (누구 === '아르곤') return 정책.GPT구독 === '종료' ? ['아르곤'] : ['아르곤', 'GPT'];
+      return [누구];
+    }
+    if (정책.작성자 === 'GPT') {
+      if (누구 === 'Claude') return ['Claude', '아르곤'];
+      if (누구 === '아르곤') return ['아르곤', 'Claude'];
+      return [누구];
+    }
+    if (네온작성정책(정책)) {
+      if (누구 === 'GPT') return ['GPT', 'Claude'];
+      if (누구 === '아르곤') return ['아르곤', 'GPT', 'Claude'];
+      if (누구 === 'Claude') return ['Claude', 'GPT'];
+      return [누구];
+    }
+    if (카본작성금지정책(정책)) {
+      if (누구 === 'GPT') return ['GPT', 'Claude'];
+      if (누구 === 'Claude') return ['Claude', 'GPT'];
+      return [누구];
+    }
+    return [누구];
+  }
+  if (핵심백엔드정책(정책)) {
+    if (누구 === '아르곤') {
+      if (정책.작성자 === 'GPT') return ['아르곤', 'Claude'];
+      if (정책.작성자 === 'Claude') return ['아르곤', 'GPT'];
+      if (네온작성정책(정책)) return ['아르곤', 'GPT', 'Claude'];
+    }
+    return [누구];
+  }
   if (GPT자리대체정책(정책)) return 누구 === 'GPT' ? ['GPT', '아르곤'] : [누구];
   if (정책.작성자 === 'GPT') return [누구];
   if (네온작성정책(정책)) {
