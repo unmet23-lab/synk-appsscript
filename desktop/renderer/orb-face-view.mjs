@@ -36,6 +36,7 @@ import { mountPcAudit } from './pc-audit-view.mjs';
 import { mountSolioExport } from './solio-export-view.mjs';
 import { mountSolioMotif } from './solio-motif-view.mjs';
 import { mountSolioChief } from './solio-chief-view.mjs';
+import { mountSolioShortform } from './solio-shortform-view.mjs';
 import { THEME_EVENT, DARK_QUERY, applyTheme, readResolvedTheme, toggledTheme } from './solio-theme.mjs';
 import { createCommandPaletteView } from './solio-oneclick-hub-view.mjs';
 import { createOneclickCockpitView } from './solio-oneclick-cockpit-view.mjs';
@@ -739,6 +740,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed || !options.solioChief) return false;
     if (!chView) chView = mountSolioChief({ doc, api: options.solioChief, onClose: () => onAction('feedback-closed'), onNavigateFeature: nav => onAction('chief-navigate', nav) });
     return chView.open();
+  }
+  /* 「가게 숏폼 제작」 창(solio-shortform-view.mjs). 여닫는 차례는 치프 창과 같다 */
+  let sfView = null;
+  function openShortform() {
+    if (disposed || !options.solioShortform) return false;
+    if (!sfView) sfView = mountSolioShortform({ doc, api: options.solioShortform, onClose: () => onAction('feedback-closed') });
+    return sfView.open();
   }
   /* 「SYNK 서재」 창(solio-books-view.mjs). 여닫는 차례는 피드백 창과 같다 */
   let sbView = null;
@@ -3906,6 +3914,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     closeMotif() { mtView?.close(); },
     openChief,
     closeChief() { chView?.close(); },
+    openShortform,
+    closeShortform() { sfView?.close(); },
     openBooks,
     closeBooks() { sbView?.close(); },
     /* 워크플로우 방 안 계기판 자리의 높이(솔리오 머리 줄 아래)와 아래 여백(창 아래로 내려간 「다음 일」 줄) */

@@ -6,7 +6,7 @@
    실행(run)은 원클릭 허브와 같은 꼴이다(solio-oneclick-hub.mjs 머리 주석). 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
 import { bizplanStatus, BIZPLAN_JUDGES_FAILED, cleanText, normalizeQuery, ONECLICK_NEED_DEPT, COCKPIT_CTA, OFFICE_CTA } from './solio-oneclick-hub.mjs';
 
-export const CUSTOM_MENU_MAX = 35;
+export const CUSTOM_MENU_MAX = 36;
 export const CUSTOM_MENU_TITLE = '커스텀 목록';
 export const CUSTOM_MENU_LEAD_EMPTY = '자주 쓰는 방과 도구만 골라 한 줄로 모아 둡니다.';
 export const customMenuLead = n => (n > 0 ? `원하는 항목 ${n}개만 모아 바로 엽니다.` : CUSTOM_MENU_LEAD_EMPTY);
@@ -43,6 +43,8 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('office', 'rsi', '시스템 건강', '자동화 시스템 가동 상태와 승인 대기 제안을 봅니다.', { kind: 'room', key: 'rsi' }, 'rsi', ['시스템', 'rsi']),
   // 솔리오 치프 1단계(2026-12-08): 목표 한 줄로 부서 실무 기능을 묶어 돌리고 결과를 한 장으로 정리한다(orb-face.mjs openTalk('chief')). 치프 다리가 있는 PC에서만 고를 수 있다
   item('office', 'chief', '솔리오 치프', '목표 한 줄로 부서 실무 기능을 조합해 실행하고 결과를 한 장으로 정리합니다.', { kind: 'room', key: 'chief' }, 'chief', ['치프', 'chief', '목표', '요약', '실행']),
+  // 가게 숏폼 제작 1단계(2026-12-08): 가게 마스코트와 매장 사진으로 15초 세로 홍보 영상을 만든다(orb-face.mjs openTalk('shortform')). 숏폼 다리가 있는 PC에서만 고를 수 있다
+  item('office', 'shortform', '가게 숏폼 제작', '가게 마스코트와 매장 사진으로 15초 세로 홍보 영상을 만들고 글자를 바로 고칩니다.', { kind: 'room', key: 'shortform' }, 'shortform', ['숏폼', '영상', '마스코트', '가게', '홍보', 'shortform']),
   // 디자인실(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 3.1절): 설치판 모든 회원에게 열린다
   item('design', 'design-studio', '디자인 스튜디오', '사업계획서 정본으로 랜딩, 웹 앱, 모바일과 슬라이드 시안을 만듭니다.', { kind: 'room', key: 'design-studio' }, 'member', ['디자인', '스튜디오', '시안', 'design', 'studio']),
   item('design', 'design-canon', '사업계획서 정본', '전 기능이 참고하는 사업 본질과 브랜드 취향을 정리합니다.', { kind: 'room', key: 'design-canon' }, 'member', ['정본', '사업계획서', '기준', 'canon']),

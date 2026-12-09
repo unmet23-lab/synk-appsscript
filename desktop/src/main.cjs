@@ -844,6 +844,33 @@ function solioChief(){return solioChiefService??=require('./solio-chief-host.cjs
   workflowModel:(a,nodeId)=>solioWorkflow().assignedModel(a,nodeId),
   onProgress:p=>sendDesktop('synk:solio-chief-progress',p)});}
 const SOLIO_CHIEF_CHANNELS=['snapshot','plan','approvePlan','decideGate','acknowledgeOutcome','cancel','recordReviewMetrics','exportBenchmarkDraft','wipe'];
+// 가게 숏폼 제작 1단계(12-08): 회원이 허용받은 회사 부서만 가게로 받는다. 파일 경로는 본체의 네이티브 대화상자에서만 얻고 화면에는 돌려주지 않는다.
+// FFmpeg · ffprobe는 앱에 묶은 고정 자리(shortform-ffmpeg)의 바이너리와 pin.json의 SHA-256 고정값만 쓴다(OS PATH를 찾지 않는다)
+let solioShortformService=null,solioShortformQuitDone=false;
+// 설치본은 서명된 runtime.json의 shortformFfmpeg 핀만 믿는다(바이너리 옆 pin.json은 서명 밖이라 보지 않는다). 개발본은 build/shortform-ffmpeg/pin.json을 읽되 라이선스가 비면 빈 목록을 넘겨 검증이 거절하게 둔다
+function solioShortformFfmpeg(){const base=app.isPackaged?path.join(process.resourcesPath,'shortform-ffmpeg'):path.join(app.getAppPath(),'build','shortform-ffmpeg');const exe=process.platform==='win32'?'.exe':'';let pins=null,licenses=[];
+  if(app.isPackaged){let sealed=null;try{sealed=JSON.parse(fs.readFileSync(path.join(app.getAppPath(),'runtime.json'),'utf8'))?.shortformFfmpeg;}catch{sealed=null;}if(sealed&&typeof sealed==='object'){pins={ffmpeg:sealed.ffmpegSha256,ffprobe:sealed.ffprobeSha256};licenses=Array.isArray(sealed.licenses)?sealed.licenses:[];}}
+  else{let pin=null;try{pin=JSON.parse(fs.readFileSync(path.join(base,'pin.json'),'utf8'));}catch{pin=null;}if(pin&&typeof pin==='object'){pins={ffmpeg:pin.ffmpeg,ffprobe:pin.ffprobe};licenses=Array.isArray(pin.licenses)?pin.licenses:[];}}
+  return {ffmpegPath:path.join(base,'ffmpeg'+exe),ffprobePath:path.join(base,'ffprobe'+exe),pins,licenses:licenses.filter(x=>x==='LGPL'||x==='GPL'),systemRoot:process.env.SystemRoot||null};}
+const SOLIO_SHORTFORM_COPY_SCHEMA={type:'object',additionalProperties:false,required:['captions'],properties:{captions:{type:'array',maxItems:6,items:{type:'string'}}}};
+/* 선택형 AI 문구 다듬기: 가게 글(소개 · 가게명 · 사실)만 writer 차례로 보낸다. 그림은 보내지 않는다 */
+async function solioShortformAiCopy(account,{brief,brandName,facts,preset,count}){
+  const lines=[`가게 이름: ${brandName}`,`한 줄 소개: ${brief}`,...Object.entries(facts||{}).map(([k,v])=>`${k}: ${v}`)];
+  const prompt=`아래 가게 정보로 15초 세로 홍보 영상 자막 ${count}줄을 한국어로 쓴다. 홍보 틀은 ${preset}이다. 각 줄은 24글자 이하이고, 아래에 없는 숫자나 가격은 절대 쓰지 않는다. 메뉴 이름과 가격 줄은 적힌 글자를 그대로 넣는다.\n${lines.join('\n')}`;
+  const r=await solioChiefSchemaTurn({account,nodeId:'writer',prompt,schema:SOLIO_SHORTFORM_COPY_SCHEMA,compartment:'company'});
+  return Array.isArray(r?.captions)?r.captions.filter(x=>typeof x==='string').slice(0,count):null;}
+function solioShortform(){return solioShortformService??=require('./solio-shortform-host.cjs').createSolioShortformHost({userData:app.getPath('userData'),getAuthState:accountStatus,appRoot:app.getAppPath(),repoRoot:app.isPackaged?null:path.dirname(app.getAppPath()),
+  departments:a=>solioChiefDepts(a,'company'),
+  brandSnapshot:async(a,input)=>{const f=officeTasks()?.features;if(!f||typeof f.snapshot!=='function')return null;return f.snapshot(a,input);},
+  aiCopy:solioShortformAiCopy,
+  dialog:{
+    open:async({filters})=>{if(!window||window.isDestroyed())return null;const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters});const f=r&&!r.canceled&&Array.isArray(r.filePaths)?r.filePaths[0]:null;return typeof f==='string'&&path.isAbsolute(f)?f:null;},
+    save:async({defaultName,kind})=>{if(!window||window.isDestroyed())return null;const r=await dialog.showSaveDialog(window,{defaultPath:defaultName,filters:kind==='draft'?[{name:'JSON',extensions:['json']}]:[{name:'MP4',extensions:['mp4']}]});return r&&!r.canceled&&typeof r.filePath==='string'&&path.isAbsolute(r.filePath)?r.filePath:null;}},
+  ffmpeg:solioShortformFfmpeg(),
+  onProgress:p=>sendDesktop('synk:solio-shortform-progress',p)});}
+const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe'];
+// 끝낼 때 렌더 · 내보내기 · FFmpeg 정리가 끝나길 기다린 뒤 한 번만 다시 끝낸다
+app.on('will-quit',e=>{if(!solioShortformService||solioShortformQuitDone)return;e.preventDefault();solioShortformQuitDone=true;void solioShortformService.dispose().catch(()=>{}).finally(()=>app.quit());});
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
 let oneclickInspectorService=null,siteProbeService=null;
@@ -934,7 +961,7 @@ async function officeHandoffInto(view,account){
 }
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return Promise.resolve().then(()=>work(make())).catch(()=>({ok:false,code:'NOT_AVAILABLE'}));}
 // 워크플로우 지도는 화면을 한 번도 열지 않았어도 만들어 알린다. 외부 CLI에 주는 메모리 상태(Live IPC)를 로그아웃 · 계정 전환 즉시 비활성으로 바꾸고, 콜드 스타트에서 로그인 회원의 배정을 올린다
-function solioHostsAccountChanged(state){designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+function solioHostsAccountChanged(state){designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 const SOLIO_BIZPLAN_ACTIONS=new Set(['pick','drop','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh']);
 function solioBizplanArgs(action,args){
   if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;
@@ -1800,6 +1827,18 @@ function createWindow(){
     'synk:solio-chief-record-review-metrics':input=>solioHostCall(solioChief,service=>service.recordReviewMetrics(input)),
     'synk:solio-chief-export-benchmark-draft':input=>solioHostCall(solioChief,service=>service.exportBenchmarkDraft(input)),
     'synk:solio-chief-wipe':input=>solioHostCall(solioChief,service=>service.wipe(input)),
+    'synk:solio-shortform-snapshot':input=>solioHostCall(solioShortform,service=>service.snapshot(input)),
+    'synk:solio-shortform-save-asset':input=>solioHostCall(solioShortform,service=>service.saveAsset(input)),
+    'synk:solio-shortform-delete-asset':input=>solioHostCall(solioShortform,service=>service.deleteAsset(input)),
+    'synk:solio-shortform-plan':input=>solioHostCall(solioShortform,service=>service.plan(input)),
+    'synk:solio-shortform-render':input=>solioHostCall(solioShortform,service=>service.render(input)),
+    'synk:solio-shortform-revise-text':input=>solioHostCall(solioShortform,service=>service.reviseText(input)),
+    'synk:solio-shortform-confirm-platform-ai-disclosure':input=>solioHostCall(solioShortform,service=>service.confirmPlatformAiDisclosure(input)),
+    'synk:solio-shortform-export-video':input=>solioHostCall(solioShortform,service=>service.exportVideo(input)),
+    'synk:solio-shortform-export-benchmark-draft':input=>solioHostCall(solioShortform,service=>service.exportBenchmarkDraft(input)),
+    'synk:solio-shortform-cancel':input=>solioHostCall(solioShortform,service=>service.cancel(input)),
+    'synk:solio-shortform-wipe':input=>solioHostCall(solioShortform,service=>service.wipe(input)),
+    'synk:solio-shortform-media':input=>solioHostCall(solioShortform,service=>service.media(input)),
     'synk:pc-audit-snapshot':()=>solioHostCall(pcAudit,service=>service.snapshot()),
     'synk:pc-audit-run':input=>solioHostCall(pcAudit,service=>service.run(input)),
     'synk:pc-audit-open-setting':key=>solioHostCall(pcAudit,service=>service.openSetting(key)),

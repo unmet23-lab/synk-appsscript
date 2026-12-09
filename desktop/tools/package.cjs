@@ -7,6 +7,8 @@ const root=path.resolve(__dirname,'..'),DESKTOP_ROOT=root;
 const {MOTIF_NODE_MAC_SIGN_IGNORE,MOTIF_ASAR_UNPACK,createDeliveredMotifNodeGuard}=require('./motif-node-runtime.cjs');
 // GE2: prepare()가 검증한 motif-node 준비 폴더(electron-builder 설정에는 모르는 키를 넣을 수 없어 따로 기억한다)
 const MOTIF_NODE_SOURCES=new WeakMap();
+// GF1: prepare()가 검증한 숏폼 FFmpeg 준비 폴더와 그 해시(electron-builder 설정 밖에 기억한다)
+const SHORTFORM_FFMPEG_SOURCES=new WeakMap();
 const hashFile=p=>require('node:crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const sourceHash=(dir=root)=>require('./source-hash.cjs').sourceHash(dir);
 function verifyMemberActivity(desktopRoot=root){
@@ -148,17 +150,24 @@ function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=
     const installer=path.join(output,child.productName+'-'+release.version+'-'+(options.platform==='win32'?'win':'mac')+'-'+options.arch+(options.platform==='win32'?'.exe':'.dmg'));
     config.extraResources.push({from:installer,to:'clients/'+release.installer.relativePath});
   }
+  // 가게 숏폼 제작(GF1 · GF2): FFmpeg · ffprobe는 extraResources로 넘기지 않는다. 준비 폴더(build/shortform-ffmpeg 또는 --shortform-ffmpeg-dir)의 pin.json과 실제 해시를 여기서 엄격히 검증하고,
+  // runtime.json에 봉인한 뒤 guardShortformFfmpeg의 afterPack이 직접 복사 · 대조한다(Windows 자동 재서명 · 원본 바꿔치기 차단)
+  let shortformFfmpeg=null;
+  // GE5 · CE4: 1단계 숏폼 내보내기는 win32만 싣는다(macOS 미서명 ffmpeg를 signIgnore로 빼지 않는다)
+  if(id==='platform'&&options.platform!=='win32'&&(options.shortformFfmpegDir||options.shortformFfmpegPins))throw Error('Shortform FFmpeg bundling supports win32 only in phase 1');
+  if(id==='platform'&&options.platform==='win32')shortformFfmpeg=resolveShortformFfmpegBundle({root,platform:options.platform,arch:options.arch,dir:options.shortformFfmpegDir||null,expectedPins:options.shortformFfmpegExpectedPins||readShortformExpectedPins(options.shortformFfmpegPins)});
+  if(shortformFfmpeg)SHORTFORM_FFMPEG_SOURCES.set(config,shortformFfmpeg);
   // GE2: motif-node는 extraResources로 넘기지 않는다(Windows .exe 자동 재서명 노출 차단). guardMotifNode의 afterPack이 직접 복사 · 대조한다
   if(motifNode)MOTIF_NODE_SOURCES.set(config,motifNode.dir);
   const version=require('../package.json').version;
   fs.writeFileSync(path.join(config.directories.app,'package.json'),JSON.stringify({name:'synk-'+id+(options.mode==='development'?'-preview':''),version,description:identity(id,options.mode).name+' desktop client',author:'SYNK',main:'src/main.cjs'},null,2));
-  fs.writeFileSync(path.join(config.directories.app,'runtime.json'),JSON.stringify({clientId:id,mode:options.mode,entry,...(options.messengerCloudPreview?{messengerCloudPreview:true}:{}),...(options.worldCloudPreview?{worldCloudPreview:true}:{}),releases,auth,...(motifNode?{motifNodeSha256:motifNode.binarySha256}:{})},null,2));
+  fs.writeFileSync(path.join(config.directories.app,'runtime.json'),JSON.stringify({clientId:id,mode:options.mode,entry,...(options.messengerCloudPreview?{messengerCloudPreview:true}:{}),...(options.worldCloudPreview?{worldCloudPreview:true}:{}),releases,auth,...(motifNode?{motifNodeSha256:motifNode.binarySha256}:{}),...(shortformFfmpeg?{shortformFfmpeg:{ffmpegSha256:shortformFfmpeg.ffmpegSha256,ffprobeSha256:shortformFfmpeg.ffprobeSha256,licenses:[...shortformFfmpeg.licenses],...(Object.keys(shortformFfmpeg.libs).length?{libs:{...shortformFfmpeg.libs}}:{})}}:{})},null,2));
   fs.writeFileSync(path.join(config.directories.app,'synk-install.json'),JSON.stringify({clientId:id,mode:options.mode,appId:c.appId,version,arch:options.arch,platform:options.platform,sourceHash:sourceHash(root)},null,2));
   return config;
 }
 function parseOptions(args) {
-  const allowed=['mode','platform','arch','client','release-config','auth-config','dir','messenger-cloud-preview','world-cloud-preview','motif-node-dir','allow-missing-motif-node','motif-node-archive'];const options={mode:'development',platform:process.platform,arch:process.arch};
-  for(const arg of args){const m=/^--([a-z-]+)=(.+)$/.exec(arg);if(!m||!allowed.includes(m[1]))throw Error('Unknown argument');options[m[1]==='release-config'?'releaseConfig':m[1]==='auth-config'?'authConfig':m[1]==='messenger-cloud-preview'?'messengerCloudPreview':m[1]==='world-cloud-preview'?'worldCloudPreview':m[1]==='motif-node-dir'?'motifNodeDir':m[1]==='allow-missing-motif-node'?'allowMissingMotifNode':m[1]==='motif-node-archive'?'motifNodeArchive':m[1]]=m[2];}
+  const allowed=['mode','platform','arch','client','release-config','auth-config','dir','messenger-cloud-preview','world-cloud-preview','motif-node-dir','allow-missing-motif-node','motif-node-archive','shortform-ffmpeg-dir','shortform-ffmpeg-pins'];const options={mode:'development',platform:process.platform,arch:process.arch};
+  for(const arg of args){const m=/^--([a-z-]+)=(.+)$/.exec(arg);if(!m||!allowed.includes(m[1]))throw Error('Unknown argument');options[m[1]==='release-config'?'releaseConfig':m[1]==='auth-config'?'authConfig':m[1]==='messenger-cloud-preview'?'messengerCloudPreview':m[1]==='world-cloud-preview'?'worldCloudPreview':m[1]==='motif-node-dir'?'motifNodeDir':m[1]==='allow-missing-motif-node'?'allowMissingMotifNode':m[1]==='motif-node-archive'?'motifNodeArchive':m[1]==='shortform-ffmpeg-dir'?'shortformFfmpegDir':m[1]==='shortform-ffmpeg-pins'?'shortformFfmpegPins':m[1]]=m[2];}
   if(options.allowMissingMotifNode!==undefined&&options.allowMissingMotifNode!=='true')throw Error('Use --allow-missing-motif-node=true only when a release must ship without the bundled runtime.');
   if(!['development','release'].includes(options.mode)||!['win32','darwin'].includes(options.platform)||!['x64','arm64'].includes(options.arch))throw Error('Unsupported build target');
   if(options.messengerCloudPreview!==undefined){if(options.messengerCloudPreview!=='true'||options.mode!=='development'||options.client!=='messenger')throw Error('Use --client=messenger --mode=development --messenger-cloud-preview=true.');options.messengerCloudPreview=true;}
@@ -178,6 +187,153 @@ function guardMotifNode(config,options){
   const sourceDir=MOTIF_NODE_SOURCES.get(config)||null;
   if(!sourceDir)throw Error('Verified motif-node runtime directory is missing for this package configuration');
   const guard=createDeliveredMotifNodeGuard({platform:options.platform,binarySha256:runtime.motifNodeSha256,sourceDir,previousAfterPack:config.afterPack||null,previousAfterSign:config.afterSign||null});
+  config.afterPack=guard.afterPack;config.afterSign=guard.afterSign;
+  return guard;
+}
+// ── 숏폼 FFmpeg 동봉(GF1 · GF2 · CF1 · CF2 · F1 · GE1~GE6 · CE1~CE4) ──
+const SHA64=/^[a-f0-9]{64}$/;
+const SF_LICENSE_KINDS=new Set(['LGPL','GPL','OpenH264']);
+const sfBinNames=platform=>platform==='win32'?['ffmpeg.exe','ffprobe.exe']:['ffmpeg','ffprobe'];
+// GE6 · CE3: LICENSE · COPYING · NOTICE 원문(예 COPYING.LGPLv2.1)을 모두 싣는다
+const sfLicenseName=name=>/^(?:LICENSE|COPYING|NOTICE)[A-Za-z0-9._-]*$/i.test(name);
+// GE4: 공유 빌드 DLL · dylib 이름은 경로 구분자 · 상위 경로 없는 평범한 파일명만
+const sfLibName=(name,platform)=>typeof name==='string'&&name.length<=128&&/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)&&!name.includes('..')&&(platform==='win32'?/\.dll$/i:/\.dylib$/i).test(name)&&!sfLicenseName(name);
+const sfPlainObject=v=>v&&typeof v==='object'&&!Array.isArray(v);
+function sfRegularFile(file,what){
+  let st;try{st=fs.lstatSync(file);}catch{throw Error('Shortform FFmpeg '+what+' is missing');}
+  if(st.isSymbolicLink()||!st.isFile())throw Error('Shortform FFmpeg '+what+' must be a regular file (not a link)');
+  return st;
+}
+// GE1 · CE1: pin.json 자기 증명 밖의 외부 고정 해시(--shortform-ffmpeg-pins=<file>)
+function readShortformExpectedPins(file){
+  if(!file)return null;
+  let pins;try{pins=JSON.parse(fs.readFileSync(path.resolve(file),'utf8'));}catch{throw Error('Shortform FFmpeg expected pins file is not readable JSON');}
+  return pins;
+}
+function sfCheckExpectedPins(expectedPins,pin,libs){
+  if(expectedPins==null)return;
+  if(!sfPlainObject(expectedPins)||!SHA64.test(String(expectedPins.ffmpeg||''))||!SHA64.test(String(expectedPins.ffprobe||'')))throw Error('Shortform FFmpeg expected pins need lowercase SHA-256 values for ffmpeg and ffprobe');
+  if(expectedPins.ffmpeg!==pin.ffmpeg||expectedPins.ffprobe!==pin.ffprobe)throw Error('Shortform FFmpeg pin.json does not match the expected external pins');
+  if(expectedPins.libs!==undefined){
+    if(!sfPlainObject(expectedPins.libs))throw Error('Shortform FFmpeg expected pins libs must be an object');
+    const a=Object.keys(expectedPins.libs).sort(),b=Object.keys(libs).sort();
+    if(a.length!==b.length||a.some((k,i)=>k!==b[i]||expectedPins.libs[k]!==libs[k]))throw Error('Shortform FFmpeg pin.json libs do not match the expected external pins');
+  }
+}
+// 준비 폴더가 없으면 null(prepare() 단독 시험 호환). 있으면 pin.json · 대상 · 실제 SHA-256 · 라이선스 원문이 하나라도 어긋날 때 예외다
+function resolveShortformFfmpegBundle({root=DESKTOP_ROOT,platform,arch,dir=null,expectedPins=null}={}){
+  const base=path.resolve(dir||path.join(root,'build','shortform-ffmpeg'));
+  let dst;try{dst=fs.lstatSync(base);}catch(error){if(error.code==='ENOENT'){if(dir)throw Error('Shortform FFmpeg directory does not exist: '+base);return null;}throw error;}
+  if(dst.isSymbolicLink()||!dst.isDirectory())throw Error('Shortform FFmpeg directory must be a real directory');
+  sfRegularFile(path.join(base,'pin.json'),'pin.json');
+  let pin;try{pin=JSON.parse(fs.readFileSync(path.join(base,'pin.json'),'utf8'));}catch{throw Error('Shortform FFmpeg pin.json is not valid JSON');}
+  if(!sfPlainObject(pin))throw Error('Shortform FFmpeg pin.json must be an object');
+  if(typeof pin.ffmpeg!=='string'||!SHA64.test(pin.ffmpeg)||typeof pin.ffprobe!=='string'||!SHA64.test(pin.ffprobe))throw Error('Shortform FFmpeg pin.json needs lowercase SHA-256 values for ffmpeg and ffprobe');
+  if(!Array.isArray(pin.licenses)||!pin.licenses.length||!pin.licenses.every(l=>SF_LICENSE_KINDS.has(l))||new Set(pin.licenses).size!==pin.licenses.length)throw Error('Shortform FFmpeg pin.json licenses must be a non-empty LGPL/GPL/OpenH264 list');
+  // GE3 · CE2: 대상 플랫폼과 아키텍처는 빠뜨릴 수 없다
+  if(typeof pin.platform!=='string'||pin.platform!==platform)throw Error('Shortform FFmpeg pin.json platform does not match the build target');
+  if(typeof pin.arch!=='string'||pin.arch!==arch)throw Error('Shortform FFmpeg pin.json arch does not match the build target');
+  const [ffmpegName,ffprobeName]=sfBinNames(platform);
+  for(const [name,want]of [[ffmpegName,pin.ffmpeg],[ffprobeName,pin.ffprobe]]){
+    sfRegularFile(path.join(base,name),name);
+    if(hashFile(path.join(base,name))!==want)throw Error('Shortform FFmpeg '+name+' does not match pin.json');
+  }
+  // GE4: 공유 빌드 DLL · dylib
+  const libs={};
+  if(pin.libs!==undefined){
+    if(!sfPlainObject(pin.libs))throw Error('Shortform FFmpeg pin.json libs must be an object of file name to SHA-256');
+    for(const [name,want]of Object.entries(pin.libs).sort(([a],[b])=>a<b?-1:a>b?1:0)){
+      if(!sfLibName(name,platform)||name===ffmpegName||name===ffprobeName)throw Error('Shortform FFmpeg pin.json libs has an unsafe file name: '+name);
+      if(typeof want!=='string'||!SHA64.test(want))throw Error('Shortform FFmpeg pin.json libs needs lowercase SHA-256 for '+name);
+      sfRegularFile(path.join(base,name),name);
+      if(hashFile(path.join(base,name))!==want)throw Error('Shortform FFmpeg '+name+' does not match pin.json');
+      libs[name]=want;
+    }
+  }
+  sfCheckExpectedPins(expectedPins,pin,libs);
+  const licenseFiles={};
+  for(const name of fs.readdirSync(base).filter(sfLicenseName).sort()){sfRegularFile(path.join(base,name),name);licenseFiles[name]=hashFile(path.join(base,name));}
+  // GE6 · CE3: 라이선스 원문이 하나도 없으면 싣지 않는다. pin.licenseFiles가 있으면 이름과 해시까지 맞아야 한다
+  if(!Object.keys(licenseFiles).length)throw Error('Shortform FFmpeg needs at least one license text file (LICENSE*, COPYING*, NOTICE*)');
+  if(pin.licenseFiles!==undefined){
+    if(!sfPlainObject(pin.licenseFiles))throw Error('Shortform FFmpeg pin.json licenseFiles must be an object');
+    const a=Object.keys(pin.licenseFiles).sort(),b=Object.keys(licenseFiles);
+    if(a.length!==b.length||a.some((k,i)=>k!==b[i]||pin.licenseFiles[k]!==licenseFiles[k]))throw Error('Shortform FFmpeg license files do not match pin.json licenseFiles');
+  }
+  return {dir:base,platform,arch,ffmpegSha256:pin.ffmpeg,ffprobeSha256:pin.ffprobe,licenses:[...pin.licenses],licenseFiles,libs,expectedPins};
+}
+function sfNoLinkedComponents(appOutDir,target){
+  const rootDir=path.resolve(appOutDir),rel=path.relative(rootDir,path.resolve(target));
+  if(rel.startsWith('..')||path.isAbsolute(rel))throw Error('Shortform FFmpeg target escaped the build output');
+  let cur=rootDir;
+  for(const part of ['',...rel.split(path.sep).filter(Boolean)]){
+    cur=part?path.join(cur,part):cur;
+    let st;try{st=fs.lstatSync(cur);}catch(error){if(error.code==='ENOENT')return;throw error;}
+    if(st.isSymbolicLink())throw Error('Shortform FFmpeg delivery path contains a link: '+cur);
+  }
+}
+function verifyDeliveredShortformFfmpeg({resourcesDir,platform,ffmpegSha256,ffprobeSha256,licenseFiles=null,libs=null}){
+  const target=path.join(resourcesDir,'shortform-ffmpeg');
+  let st;try{st=fs.lstatSync(target);}catch{throw Error('Delivered shortform FFmpeg directory is missing');}
+  if(st.isSymbolicLink()||!st.isDirectory())throw Error('Delivered shortform FFmpeg directory must be a real directory');
+  const [ffmpegName,ffprobeName]=sfBinNames(platform);
+  for(const [name,want]of [[ffmpegName,ffmpegSha256],[ffprobeName,ffprobeSha256],...Object.entries(libs||{})]){
+    sfRegularFile(path.join(target,name),'delivered '+name);
+    if(hashFile(path.join(target,name))!==want)throw Error('Delivered shortform '+name+' does not match runtime.json');
+  }
+  if(licenseFiles)for(const [name,want]of Object.entries(licenseFiles)){sfRegularFile(path.join(target,name),'delivered '+name);if(hashFile(path.join(target,name))!==want)throw Error('Delivered shortform FFmpeg '+name+' changed');}
+  return {resourcesDir,ffmpegSha256,ffprobeSha256};
+}
+function deliverShortformFfmpeg({appOutDir,platform,productFilename=null,source}){
+  // 준비 뒤 원본이 링크로 바뀌거나 해시가 달라졌으면 복사하지 않는다
+  const again=resolveShortformFfmpegBundle({platform,arch:source.arch,dir:source.dir,expectedPins:source.expectedPins});
+  if(!again||again.ffmpegSha256!==source.ffmpegSha256||again.ffprobeSha256!==source.ffprobeSha256||JSON.stringify(again.licenseFiles)!==JSON.stringify(source.licenseFiles)||JSON.stringify(again.libs)!==JSON.stringify(source.libs))throw Error('Shortform FFmpeg source changed after staging');
+  const resourcesDir=require('./motif-node-runtime.cjs').motifNodeResourcesDir(appOutDir,platform,productFilename);
+  const target=path.join(resourcesDir,'shortform-ffmpeg');
+  sfNoLinkedComponents(appOutDir,target);
+  if(fs.existsSync(target)){const st=fs.lstatSync(target);if(st.isSymbolicLink()||!st.isDirectory())throw Error('Delivered shortform FFmpeg directory must be a real directory');fs.rmSync(target,{recursive:true,force:true});}
+  fs.mkdirSync(target,{recursive:true});
+  const [ffmpegName,ffprobeName]=sfBinNames(platform);
+  const wants={[ffmpegName]:source.ffmpegSha256,[ffprobeName]:source.ffprobeSha256,...source.libs,...source.licenseFiles};
+  for(const [name,want]of Object.entries(wants)){
+    const bytes=fs.readFileSync(path.join(source.dir,name));
+    if(require('node:crypto').createHash('sha256').update(bytes).digest('hex')!==want)throw Error('Shortform FFmpeg '+name+' changed while copying');
+    const file=path.join(target,name),binary=!sfLicenseName(name);
+    fs.writeFileSync(file,bytes,{mode:binary?0o755:0o644});
+    if(binary&&platform!=='win32')fs.chmodSync(file,0o755);
+  }
+  return resourcesDir;
+}
+// afterPack이 검증된 준비 폴더에서 resources/shortform-ffmpeg/로 직접 복사하고, 서명 전후(afterPack · afterSign)와 빌드 직후 runtime.json의 핀과 대조한다
+function guardShortformFfmpeg(config,options){
+  const runtime=JSON.parse(fs.readFileSync(path.join(config.directories.app,'runtime.json'),'utf8'));
+  const pin=runtime.shortformFfmpeg;
+  if(!pin){
+    // GE2: win32 플랫폼 릴리스 판은 숏폼 FFmpeg를 빠뜨린 채 포장하지 않는다(우회 옵션 없음, fail-closed)
+    if(options.mode==='release'&&runtime.clientId==='platform'&&options.platform==='win32')throw Error('Release builds must bundle the verified shortform FFmpeg (runtime.json has no shortformFfmpeg).');
+    return null;
+  }
+  if(typeof pin!=='object'||!SHA64.test(pin.ffmpegSha256||'')||!SHA64.test(pin.ffprobeSha256||'')||!Array.isArray(pin.licenses)||!pin.licenses.length)throw Error('runtime.json shortformFfmpeg pin is invalid');
+  const source=SHORTFORM_FFMPEG_SOURCES.get(config)||null;
+  if(!source)throw Error('Verified shortform FFmpeg directory is missing for this package configuration');
+  if(source.ffmpegSha256!==pin.ffmpegSha256||source.ffprobeSha256!==pin.ffprobeSha256||JSON.stringify(source.libs)!==JSON.stringify(pin.libs||{}))throw Error('runtime.json shortformFfmpeg does not match the verified staging directory');
+  const platform=options.platform,outputs=new Map();
+  const resourcesOf=context=>require('./motif-node-runtime.cjs').motifNodeResourcesDir(context.appOutDir,platform,context.packager?.appInfo?.productFilename);
+  const verify=resourcesDir=>verifyDeliveredShortformFfmpeg({resourcesDir,platform,ffmpegSha256:pin.ffmpegSha256,ffprobeSha256:pin.ffprobeSha256,licenseFiles:source.licenseFiles,libs:source.libs});
+  const check=context=>{const resourcesDir=resourcesOf(context);outputs.set(context.appOutDir,resourcesDir);return verify(resourcesDir);};
+  const previousAfterPack=config.afterPack||null,previousAfterSign=config.afterSign||null;
+  const guard={
+    async afterPack(context){
+      if(previousAfterPack)await previousAfterPack(context);
+      deliverShortformFfmpeg({appOutDir:context.appOutDir,platform,productFilename:context.packager?.appInfo?.productFilename,source});
+      check(context);
+    },
+    async afterSign(context){if(previousAfterSign)await previousAfterSign(context);check(context);},
+    verifyBuilt(){
+      if(outputs.size===0)throw Error('Delivered shortform FFmpeg was never checked');
+      return [...outputs.values()].map(verify);
+    },
+  };
   config.afterPack=guard.afterPack;config.afterSign=guard.afterSign;
   return guard;
 }
@@ -206,12 +362,14 @@ async function main(args=process.argv.slice(2)) {
   const {build,Platform,Arch}=require('electron-builder');
   for(const id of ids){const config=prepare(id,options);const target=options.platform==='win32'?Platform.WINDOWS:Platform.MAC;
     const guard=guardMotifNode(config,options);
+    const ffmpegGuard=guardShortformFfmpeg(config,options);
     const integrityGuard=id==='platform'?guardPlatformIntegrity(config,options):null;
     const artifacts=await build({targets:target.createTarget(options.dir==='true'?'dir':null,options.arch==='arm64'?Arch.arm64:Arch.x64),config:{...config,electronVersion},publish:'never'});
     if(guard)guard.verifyBuilt();
+    if(ffmpegGuard)ffmpegGuard.verifyBuilt();
     if(integrityGuard)integrityGuard.verifyBuilt();
     process.stdout.write(JSON.stringify({client:id,mode:options.mode,platform:options.platform,arch:options.arch,artifacts})+'\n');
   }
 }
 if(require.main===module)main().catch(error=>{process.stderr.write(error.message+'\n');process.exitCode=1;});
-module.exports={configFor,prepare,previewEntry,parseOptions,verifyMemberActivity,guardMotifNode,guardPlatformIntegrity,PLATFORM_FUSES,MOTIF_ASAR_UNPACK};
+module.exports={configFor,prepare,previewEntry,parseOptions,verifyMemberActivity,guardMotifNode,guardShortformFfmpeg,resolveShortformFfmpegBundle,guardPlatformIntegrity,PLATFORM_FUSES,MOTIF_ASAR_UNPACK};
