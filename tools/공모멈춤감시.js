@@ -37,6 +37,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { resolveHiddenRunAction } = require('./lib/숨김실행찾기.cjs');
 
 const 기본보관함 = 'C:/Users/q1212/Documents/SYNK-보관함/지원사업';
 const 상태파일 = '멈춤감시.json';
@@ -427,23 +428,32 @@ const 예약이름 = 'SYNK 공모 알림';
 const 예약간격분 = 30;
 
 /** 매시 감시(:17 앞뒤)와 겹치지 않게 :05 · :35에 돈다. 운영 사본이 있으면 그 코드를 건다(세션이 고치는 작업본을 예약이 돌리지 않게). */
-function 예약명령(지금 = new Date()) {
+function 예약명령(지금 = new Date(), { 파이썬, 실행기: hiddenRunExe, env = process.env } = {}) {
   let 자리 = path.resolve(__dirname, '..');
   try {
     const f = require('./운영사본.js').찾기(__dirname);
     자리 = f.운영사본 && fs.existsSync(f.운영사본) ? f.운영사본 : (f.공용작업본 || 자리);
   } catch {}
-  const 파이썬 = path.join(process.env.LOCALAPPDATA || '', 'Python', 'pythoncore-3.14-64', 'pythonw.exe');
+  const resolved = resolveHiddenRunAction({
+    repoRoot: 자리,
+    scriptPath: path.join(자리, 'tools', '공모멈춤감시.js'),
+    limitSeconds: 600,
+    scriptArgs: '--알림회차',
+    pythonwPath: 파이썬,
+    hiddenRunExe,
+    env,
+  });
   const 따옴 = s => `'${String(s).replace(/'/g, "''")}'`;
-  const 인자 = `-X utf8 -B "${path.join(자리, 'tools', '숨김실행.py')}" --한도 600 "${path.join(자리, 'tools', '공모멈춤감시.js')}" --알림회차`;
+  const 실행 = resolved.execute;
+  const 인자 = resolved.arguments;
   const 시작 = new Date(지금); 시작.setSeconds(0, 0);
   do 시작.setMinutes(시작.getMinutes() + 1); while (시작.getMinutes() % 30 !== 5);
   const 두 = n => String(n).padStart(2, '0');
   const 시작글 = `${시작.getFullYear()}-${두(시작.getMonth() + 1)}-${두(시작.getDate())} ${두(시작.getHours())}:${두(시작.getMinutes())}`;
   return {
-    자리, 파이썬, 인자, 시작글,
+    자리, 모드: resolved.mode, 실행, 파이썬: 실행, 런처: resolved.launcher, 스크립트: resolved.scriptPath, 인자, 시작글,
     ps: [
-      `$a = New-ScheduledTaskAction -Execute ${따옴(파이썬)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(자리)}`,
+      `$a = New-ScheduledTaskAction -Execute ${따옴(실행)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(자리)}`,
       `$t = New-ScheduledTaskTrigger -Once -At ${따옴(시작글)} -RepetitionInterval (New-TimeSpan -Minutes ${예약간격분})`,
       '$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew -Priority 5',
       `Register-ScheduledTask -TaskName ${따옴(예약이름)} -Action $a -Trigger $t -Settings $s -Description ${따옴('맡은 세션 없는 급한 AI 영상 공고와 마감 24 · 6 · 2시간 안쪽 접수 여유를 텔레그램으로 알린다(AI 없음). tools/공모멈춤감시.js --알림회차')} -Force | Out-Null`,
@@ -452,14 +462,21 @@ function 예약명령(지금 = new Date()) {
   };
 }
 
-function 예약등록(실행) {
-  const m = 예약명령();
-  if (!fs.existsSync(m.파이썬)) { console.error(`pythonw를 못 찾았다: ${m.파이썬}`); return 1; }
+function 일반파일인가(p) {
+  try { return Boolean(p) && fs.statSync(p).isFile(); } catch { return false; }
+}
+
+function 예약등록(실행, { 명령 = 예약명령(), 실행기호출 } = {}) {
+  const m = 명령;
+  if (!일반파일인가(m.실행)) { console.error(`실행기를 못 찾았다: ${m.실행}`); return 1; }
+  if (!일반파일인가(m.스크립트)) { console.error(`진입 스크립트를 못 찾았다: ${m.스크립트}`); return 1; }
+  if (m.모드 === 'python' && !일반파일인가(m.런처)) { console.error(`숨김실행.py를 못 찾았다: ${m.런처}`); return 1; }
   if (!실행) {
-    console.log(`[미리 보기] 작업 스케줄러 「${예약이름}」 — ${m.시작글}부터 ${예약간격분}분마다 창 없이\n  ${m.파이썬} ${m.인자}\n  (작업 폴더 ${m.자리})\n--실행을 붙이면 건다.`);
+    console.log(`[미리 보기] 작업 스케줄러 「${예약이름}」 — ${m.시작글}부터 ${예약간격분}분마다 창 없이\n  ${m.실행} ${m.인자}\n  (작업 폴더 ${m.자리})\n--실행을 붙이면 건다.`);
     return 0;
   }
-  const r = require('node:child_process').spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', m.ps], { encoding: 'utf8', windowsHide: true });
+  const run = 실행기호출 || require('node:child_process').spawnSync;
+  const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', m.ps], { encoding: 'utf8', windowsHide: true });
   console.log(String(r.stdout || '').trim() || String(r.stderr || '').trim());
   return r.status === 0 ? 0 : 1;
 }
@@ -537,4 +554,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; }
 }
 
-module.exports = { 기본지도주소, 마감시각, 볼것, 판정, 문턱분, 급한공고, 급한글, 열린마감시각, 접수여유, 세션글대기, 접수글, 접수세션글, 예약명령, 예약이름, main };
+module.exports = { 기본지도주소, 마감시각, 볼것, 판정, 문턱분, 급한공고, 급한글, 열린마감시각, 접수여유, 세션글대기, 접수글, 접수세션글, 예약명령, 예약등록, 예약이름, main };

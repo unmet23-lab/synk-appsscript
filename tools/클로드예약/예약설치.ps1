@@ -21,6 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Apply -and $Remove) { throw '-Apply와 -Remove는 함께 쓸 수 없다' }
 if ($Only -and $Only -notmatch '^[a-z0-9-]+$') { throw "-Only 형식: $Only" }
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\숨김실행찾기.ps1')
 
 if (-not $RepoRoot) {
     $ops = Join-Path $env:LOCALAPPDATA 'synk\ops\SYNK-appsscript'
@@ -66,12 +67,25 @@ else {
     $found = Get-Command pythonw.exe -ErrorAction SilentlyContinue
     if ($found) { $python = $found.Source }
 }
-$pathNode = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
-$node = if ($pathNode) { $pathNode } else { 'C:\Program Files\nodejs\node.exe' }
-# 숨김실행.py는 C:\Program Files\nodejs\node.exe만 쓴다 — 없으면 conhost + PATH의 node.exe로 넘어간다(GB7). 둘 다 없으면 등록하지 않는다.
-if ($python -and -not (Test-Path -LiteralPath 'C:\Program Files\nodejs\node.exe')) {
-    $python = $null
-    if ($Apply -and -not ($pathNode -and (Test-Path -LiteralPath $pathNode))) { throw '숨김실행.py가 쓰는 C:\Program Files\nodejs\node.exe도 PATH의 node.exe도 없다' }
+$defaultWinNode = 'C:\Program Files\nodejs\node.exe'
+$hasDefaultWinNode = Test-Path -LiteralPath $defaultWinNode -PathType Leaf
+$pathNodeCmd = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$pathNode = if ($pathNodeCmd) { $pathNodeCmd.Source } else { $null }
+$node = if ($pathNode) { $pathNode } else { $defaultWinNode }
+$nodePathForRust = if (-not $hasDefaultWinNode -and $pathNode) { $pathNode } else { '' }
+$rustProbe = Resolve-SynkHiddenRunAction -RepoRoot $RepoRoot -ScriptPath $runner -LimitSeconds 3600 -PythonwPath ([string]$python) -NodePath $nodePathForRust
+$launchMode = $rustProbe.Mode
+if ($launchMode -eq 'rust') {
+    if ($Apply -and -not ($hasDefaultWinNode -or ($pathNode -and (Test-Path -LiteralPath $pathNode -PathType Leaf)))) {
+        throw 'synk-hidden-run.exe가 쓸 C:\Program Files\nodejs\node.exe도 PATH의 node.exe도 없다'
+    }
+} else {
+    # 숨김실행.py는 C:\Program Files\nodejs\node.exe만 쓴다 — 없으면 conhost + node.exe로 넘어간다(GB7). 둘 다 없으면 등록하지 않는다.
+    if (-not $python -or -not $hasDefaultWinNode) {
+        $launchMode = 'conhost'
+        $python = $null
+        if ($Apply -and -not ($node -and (Test-Path -LiteralPath $node -PathType Leaf))) { throw '숨김실행.py가 쓰는 C:\Program Files\nodejs\node.exe도 PATH의 node.exe도 없다' }
+    }
 }
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -83,7 +97,9 @@ else { $stateDir = Join-Path $env:LOCALAPPDATA 'synk\claude-sched' }
 if ($Apply) {
     # 등록 직전 확인: 진입점 · 실행 파일 · 숨김 실행기(파이썬 경로일 때)가 실제로 있어야 한다.
     if (-not (Test-Path -LiteralPath $runner)) { throw "실행.js가 없다: $runner" }
-    if ($python) {
+    if ($launchMode -eq 'rust') {
+        if (-not (Test-Path -LiteralPath $rustProbe.Execute)) { throw "synk-hidden-run.exe가 없다: $($rustProbe.Execute)" }
+    } elseif ($launchMode -eq 'python') {
         if (-not (Test-Path -LiteralPath $python)) { throw "pythonw.exe가 없다: $python" }
         if (-not (Test-Path -LiteralPath $hidden)) { throw "숨김실행.py가 없다: $hidden" }
     } else {
@@ -98,13 +114,14 @@ foreach ($t in $tasks) {
     if ($id -notmatch '^[a-z0-9-]+$') { throw "id 형식: $id" }
     $name = [string]$t.taskName
     $timeoutMin = [int]$t.timeoutMin
-    # 바깥 한도(숨김실행.py) = 작업 한도 + 60분(슬롯 기다림 45분 + 정리 몫 15분, 실행.js OUTER_EXTRA_MIN · hardDeadlineMs와 맞춤).
+    # 바깥 한도(숨김실행) = 작업 한도 + 60분(슬롯 기다림 45분 + 정리 몫 15분, 실행.js OUTER_EXTRA_MIN · hardDeadlineMs와 맞춤).
     # 작업 스케줄러 한도는 그보다 5분 길게.
     $timeoutSec = ($timeoutMin + 60) * 60
     $limitMin = $timeoutMin + 65
-    if ($python) {
-        $exe = $python
-        $arguments = '-X utf8 -B "{0}" --한도 {1} "{2}" {3}' -f $hidden, $timeoutSec, $runner, $id
+    if ($launchMode -eq 'rust' -or $launchMode -eq 'python') {
+        $resolved = Resolve-SynkHiddenRunAction -RepoRoot $RepoRoot -ScriptPath $runner -LimitSeconds $timeoutSec -ScriptArgs $id -PythonwPath ([string]$python) -NodePath $nodePathForRust
+        $exe = $resolved.Execute
+        $arguments = $resolved.Arguments
     } else {
         $exe = Join-Path $env:WINDIR 'System32\conhost.exe'
         $arguments = '--headless "{0}" "{1}" {2}' -f $node, $runner, $id
@@ -138,7 +155,7 @@ foreach ($t in $tasks) {
     }
 
     if (-not (Test-Path -LiteralPath $exe)) { throw "실행 파일이 없다: $exe" }
-    if ($python -and -not (Test-Path -LiteralPath $hidden)) { throw "숨김실행.py가 없다: $hidden" }
+    if ($launchMode -eq 'python' -and -not (Test-Path -LiteralPath $hidden)) { throw "숨김실행.py가 없다: $hidden" }
     if (-not (Test-Path -LiteralPath $runner)) { throw "실행.js가 없다: $runner" }
 
     # 정본이 아직 없으면(이관 전) 원복 정지 파일로 우연한 회차를 조용히 막는다. 이미 있으면 정본 · 정지 파일 모두 건드리지 않는다.

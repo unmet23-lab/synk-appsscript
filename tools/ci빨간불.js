@@ -31,6 +31,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { tap실패 } = require('./lib/tap실패.js');
+const { resolveHiddenRunAction } = require('./lib/숨김실행찾기.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const 가지 = 'master';
@@ -614,20 +615,28 @@ function 빠른경고글(s) {
  * 예약의 PowerShell 명령. 운영 사본(tools/운영사본.js — 공용 git 폴더의 synk-ops-path)이 있으면 그 경로로, 없으면 공용 작업본 경로로
  * 건다(어느 작업본에서 돌려도 같다). 세션이 고치는 작업본의 코드를 예약이 실행하지 않게(10-22).
  */
-function 예약명령({ sh = 실행기() } = {}) {
+function 예약명령({ sh = 실행기(), 파이썬, 실행기: hiddenRunExe, env = process.env } = {}) {
   const g = 공용git폴더(sh);
   if (!g) throw new Error('git 공용 폴더를 못 찾았다');
   let 운영 = null;
   try { 운영 = fs.readFileSync(path.join(g, 'synk-ops-path'), 'utf8').trim() || null; } catch {}
   // git은 C:/…로 준다 — 작업 스케줄러에는 이 PC의 꼴로 넣는다
   const 공용 = path.resolve(운영 && fs.existsSync(운영) ? 운영 : path.dirname(g));
-  const 파이썬 = path.join(process.env.LOCALAPPDATA || '', 'Python', 'pythoncore-3.14-64', 'pythonw.exe');
+  const resolved = resolveHiddenRunAction({
+    repoRoot: 공용,
+    scriptPath: path.join(공용, 'tools', 'ci빨간불.js'),
+    scriptArgs: '--알림',
+    pythonwPath: 파이썬,
+    hiddenRunExe,
+    env,
+  });
   const 따옴 = (s) => `'${String(s).replace(/'/g, "''")}'`;
-  const 인자 = `-X utf8 -B "${path.join(공용, 'tools', '숨김실행.py')}" "${path.join(공용, 'tools', 'ci빨간불.js')}" --알림`;
+  const 실행 = resolved.execute;
+  const 인자 = resolved.arguments;
   return {
-    공용, 파이썬, 인자,
+    공용, 모드: resolved.mode, 실행, 파이썬: 실행, 런처: resolved.launcher, 스크립트: resolved.scriptPath, 인자,
     ps: [
-      `$a = New-ScheduledTaskAction -Execute ${따옴(파이썬)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(공용)}`,
+      `$a = New-ScheduledTaskAction -Execute ${따옴(실행)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(공용)}`,
       `$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes ${예약간격분})`,
       '$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew -Priority 5',
       `Register-ScheduledTask -TaskName ${따옴(예약이름)} -Action $a -Trigger $t -Settings $s -Description ${따옴('master CI가 빨개지거나 다시 초록이 되면 텔레그램 한 통(AI 없음). tools/ci빨간불.js')} -Force | Out-Null`,
@@ -650,18 +659,28 @@ function 예약멈춤알림() {
   }
 }
 
+function 일반파일인가(p) {
+  try { return Boolean(p) && fs.statSync(p).isFile(); } catch { return false; }
+}
+
+function 예약등록실행(실행여부, { 명령 = 예약명령(), 실행기호출 = spawnSync } = {}) {
+  const m = 명령;
+  if (!일반파일인가(m.실행)) { console.error(`실행기를 못 찾았다: ${m.실행}`); return 1; }
+  if (!일반파일인가(m.스크립트)) { console.error(`진입 스크립트를 못 찾았다: ${m.스크립트}`); return 1; }
+  if (m.모드 === 'python' && !일반파일인가(m.런처)) { console.error(`숨김실행.py를 못 찾았다: ${m.런처}`); return 1; }
+  if (!실행여부) {
+    console.log(`[미리 보기] 작업 스케줄러 「${예약이름}」 — ${예약간격분}분마다 창 없이\n  ${m.실행} ${m.인자}\n  (작업 폴더 ${m.공용})\n--실행을 붙이면 건다.`);
+    return 0;
+  }
+  const r = 실행기호출('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', m.ps], { encoding: 'utf8', windowsHide: true });
+  console.log(String(r.stdout || '').trim() || String(r.stderr || '').trim());
+  return r.status === 0 ? 0 : 1;
+}
+
 function main(argv = process.argv.slice(2)) {
   const 옵션 = new Set(argv);
   if (argv[0] === '예약등록') {
-    const m = 예약명령();
-    if (!fs.existsSync(m.파이썬)) { console.error(`pythonw를 못 찾았다: ${m.파이썬}`); return 1; }
-    if (!옵션.has('--실행')) {
-      console.log(`[미리 보기] 작업 스케줄러 「${예약이름}」 — ${예약간격분}분마다 창 없이\n  ${m.파이썬} ${m.인자}\n  (작업 폴더 ${m.공용})\n--실행을 붙이면 건다.`);
-      return 0;
-    }
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', m.ps], { encoding: 'utf8', windowsHide: true });
-    console.log(String(r.stdout || '').trim() || String(r.stderr || '').trim());
-    return r.status === 0 ? 0 : 1;
+    return 예약등록실행(옵션.has('--실행'));
   }
   if (옵션.has('--알림')) {
     const r = 알림();
@@ -676,4 +695,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { 판정하기, 실패읽기, 알림계획, 알림, 지금읽기, 빠른상태, 빠른경고글, 상태글, 저장소이름, 공용git폴더, 예약명령, 예약이름, 실행기 };
+module.exports = { 판정하기, 실패읽기, 알림계획, 알림, 지금읽기, 빠른상태, 빠른경고글, 상태글, 저장소이름, 공용git폴더, 예약명령, 예약등록실행, 예약이름, 실행기 };

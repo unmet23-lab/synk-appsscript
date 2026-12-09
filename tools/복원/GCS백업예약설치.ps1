@@ -23,21 +23,29 @@ if ($Remove) {
 $offset = [TimeZoneInfo]::Local.GetUtcOffset((Get-Date))
 $kst = [TimeSpan]::FromHours(9)
 $at = (Get-Date -Hour 4 -Minute 20 -Second 0).Add($offset - $kst)
-$python = (Get-Command pythonw.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-if (-not $python) { throw 'pythonw.exe not found.' }
-foreach ($f in @($launcher, $script)) {
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing file in the operations copy: $f" }
-}
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\숨김실행찾기.ps1')
 # 최대 파일 4096MB(4GiB) 기본값으로 하루 몇 GB까지 올라갈 수 있어 한도를 넉넉히(3시간) 둔다.
-$arguments = '-X utf8 -B "{0}" --한도 10800 "{1}"' -f $launcher, $script
+$resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds 10800
+if ($resolved.Mode -eq 'python') {
+    if (-not (Test-SynkHiddenRunRegularFile -Path $resolved.Execute)) { throw "pythonw.exe not found: $($resolved.Execute)" }
+    foreach ($f in @($resolved.Launcher, $script)) {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing file in the operations copy: $f" }
+    }
+} else {
+    foreach ($f in @($resolved.Execute, $script)) {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing required file: $f" }
+    }
+}
+$execute = $resolved.Execute
+$arguments = $resolved.Arguments
 if (-not $Apply) {
     Write-Output ("Preview: {0} daily at {1:HH:mm} local (= 04:20 KST)" -f $name, $at)
-    Write-Output "  $python $arguments"
+    Write-Output "  $execute $arguments"
     Write-Output "  (working directory $ops) - add -Apply to register."
     return
 }
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-$action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $ops
+$action = New-ScheduledTaskAction -Execute $execute -Argument $arguments -WorkingDirectory $ops
 $trigger = New-ScheduledTaskTrigger -Daily -At $at
 $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4)

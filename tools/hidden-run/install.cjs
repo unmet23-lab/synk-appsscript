@@ -98,12 +98,12 @@ function 실행검증(file, 이름 = file) {
 
     const slowScript = path.join(wt, 'tools', 'hang.js');
     fs.writeFileSync(slowScript, "process.stdout.write('before-timeout'); setTimeout(() => {}, 20000);\n");
-    const r2 = spawnSync(file, ['--한도', '1', '--뿌리', wt, '--노드', process.execPath, 'tools/hang.js'], {
+    const r2 = spawnSync(file, ['--한도', '2', '--뿌리', wt, '--노드', process.execPath, 'tools/hang.js'], {
       cwd: tmp, windowsHide: true, timeout: 10_000,
     });
     if (r2.error || r2.status !== 124) throw Error(`타임아웃 시험 실패(종료 ${r2.status}): ${r2.error?.message || ''}`);
     const log2 = fs.readFileSync(path.join(mainGit, 'synk-숨김실행', 'hang.log'), 'utf8');
-    if (log2 !== 'before-timeout\n--- stderr ---\n\n1초 안에 끝나지 않아 멈췄다\n--- 종료 124 ---\n') {
+    if (log2 !== 'before-timeout\n--- stderr ---\n\n2초 안에 끝나지 않아 멈췄다\n--- 종료 124 ---\n') {
       throw Error(`타임아웃 로그가 다릅니다: ${JSON.stringify(log2)}`);
     }
   } finally {
@@ -111,20 +111,90 @@ function 실행검증(file, 이름 = file) {
   }
 }
 
-function install(args = []) {
+function 유효한실행파일인가(file, verifyFn = 실행검증) {
+  let bytes;
+  try { bytes = fs.readFileSync(file); } catch { return false; }
+  if (bytes.length === 0) return false;
+  if (process.platform === 'win32') {
+    if (!(bytes[0] === 0x4d && bytes[1] === 0x5a)) return false;
+    if (peSubsystem(bytes) !== 2) return false;
+  }
+  try {
+    verifyFn(file, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function 구본목록(file) {
+  const dir = path.dirname(file);
+  const prefix = `${path.basename(file)}.`;
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return []; }
+  return names
+    .filter((name) => name.startsWith(prefix) && name.endsWith('.old.exe'))
+    .map((name) => {
+      const full = path.join(dir, name);
+      let mtimeMs = 0;
+      try { mtimeMs = fs.statSync(full).mtimeMs; } catch { /* 무시 */ }
+      return { name, full, mtimeMs };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
+}
+
+/**
+ * 라이브 설치 경로(file)가 비어 있고 같은 폴더에 유효한 *.old.exe가 남아 있으면
+ * 후보 검증·교체 전에 가장 최신의 유효 구본(실행 검증 통과)을 라이브 경로로 원자적 복원한다.
+ * fs.linkSync는 대상 경로가 검증 도중 이미 채워졌으면 EEXIST로 실패해 기존 파일을 덮어쓰지 않는다.
+ * 원본 *.old.exe는 유지해 --from이 구본을 직접 가리켜도 안전하게 읽을 수 있고, 성공 반환 시 만료구본정리가 정리한다.
+ */
+function 누락구본복원(file, verifyFn = 실행검증) {
+  if (fs.existsSync(file)) return null;
+  for (const item of 구본목록(file)) {
+    if (!유효한실행파일인가(item.full, verifyFn)) continue;
+    try {
+      fs.linkSync(item.full, file);
+      return item.full;
+    } catch (e) {
+      if (e && e.code === 'EEXIST') return null;
+      /* 그 밖의 하드 링크 실패 시 다음 후보 시도(부분 복사 파일 노출 금지) */
+    }
+  }
+  return null;
+}
+
+/** file이 정상 존재하고 최종 SHA-256까지 검증된 성공 반환 직전에만 남은 만료 *.old.exe를 조용히 정리한다. */
+function 만료구본정리(file) {
+  if (!fs.existsSync(file)) return;
+  for (const item of 구본목록(file)) {
+    try { fs.unlinkSync(item.full); } catch { /* 실행 중이면 다음 설치 때 정리 */ }
+  }
+}
+
+function install(args = [], options = {}) {
   const fromAt = args.indexOf('--from');
   if (fromAt >= 0 && !args[fromAt + 1]) throw Error('--from 뒤에 실행 파일 경로가 필요합니다.');
-  const candidate = fromAt >= 0 ? path.resolve(args[fromAt + 1]) : build();
-  const bytes = fs.readFileSync(candidate);
-  const digest = sha256(bytes);
-  const file = 설치경로();
+  const verifyFn = typeof options.verifyFn === 'function' ? options.verifyFn : 실행검증;
+  const file = path.resolve(options.targetFile || 설치경로());
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  // --from이 구본을 가리킬 때 복원 직후 동시 설치의 구본 정리로 ENOENT가 나지 않도록 먼저 바이트를 확보한다.
+  const explicitCandidate = fromAt >= 0 ? path.resolve(args[fromAt + 1]) : null;
+  const preReadBytes = explicitCandidate ? (() => { try { return fs.readFileSync(explicitCandidate); } catch { return null; } })() : null;
+  // 후보 검증 전에 라이브 경로가 비어 있고 *.old.exe가 남아 있으면 덮어쓰기 없이 원자적으로 먼저 복원한다.
+  const restoredFrom = 누락구본복원(file, verifyFn);
+  const candidate = explicitCandidate || build();
+  const bytes = preReadBytes ?? fs.readFileSync(candidate);
+  const digest = sha256(bytes);
   const staging = `${file}.${crypto.randomUUID()}.tmp.exe`;
-  const done = (바뀜) => ({ file, 원본: candidate, sha256: digest, 바뀜 });
+  const done = (바뀜) => {
+    만료구본정리(file);
+    return restoredFrom ? { file, 원본: candidate, sha256: digest, 바뀜, 복원원본: restoredFrom } : { file, 원본: candidate, sha256: digest, 바뀜 };
+  };
   try {
     fs.writeFileSync(staging, bytes, { flag: 'wx' });
     if (sha256(fs.readFileSync(staging)) !== digest) throw Error('임시 파일 SHA-256이 원본과 다릅니다.');
-    실행검증(staging, candidate);
+    verifyFn(staging, candidate);
     if (fs.existsSync(file) && sha256(fs.readFileSync(file)) === digest) return done(false);
     let last;
     for (let i = 0; i < 5; i++) {
@@ -158,9 +228,34 @@ function runPowerShellUtf8(script) {
 
 const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
-function 전환인자추출(args) {
+// detached: true 장기 도우미 프로세스를 띄우는 예약(자동화서버 받기·티스토리 세션 유지·운영 사본 갱신)은
+// Job Object KILL_ON_JOB_CLOSE로 도우미가 함께 종료되지 않도록 기존 숨김실행.py를 유지한다.
+const 분리자식유지스크립트 = /(?:(?:^|[\\/])tools[\\/]|^)(?:자동화서버[\\/]받기\.cjs|티스토리세션유지\.js|운영사본\.js)$/i;
+const 분리자식유지제외사유 = '분리 자식 프로세스 유지 필요(숨김실행.py 유지)';
+
+function 인자토큰나누기(rawArgs) {
+  const tokens = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let m;
+  while ((m = re.exec(String(rawArgs || ''))) !== null) {
+    tokens.push(m[1] ?? m[2] ?? m[3]);
+  }
+  return tokens;
+}
+
+function 분리자식유지대상인가(nextArgs) {
+  return 인자토큰나누기(nextArgs).some((tok) => 분리자식유지스크립트.test(tok));
+}
+
+function 원시전환인자추출(args) {
   const m = /숨김실행\.py["']?\s+(.*)$/.exec(String(args || ''));
   return m ? m[1].trim() : null;
+}
+
+function 전환인자추출(args) {
+  const nextArgs = 원시전환인자추출(args);
+  if (!nextArgs || 분리자식유지대상인가(nextArgs)) return null;
+  return nextArgs;
 }
 
 function 안전파일명(task) {
@@ -208,8 +303,10 @@ $out = foreach ($t in $tasks) {
   const parsed = r.stdout.trim() ? JSON.parse(r.stdout) : [];
   const items = Array.isArray(parsed) ? parsed : [parsed];
   const plans = items.map((item) => {
-    const nextArgs = 전환인자추출(item.Arguments);
-    return {
+    const rawNextArgs = 원시전환인자추출(item.Arguments);
+    const keepPy = Boolean(rawNextArgs && 분리자식유지대상인가(rawNextArgs));
+    const nextArgs = keepPy ? null : rawNextArgs;
+    const plan = {
       task: `${item.TaskPath}${item.TaskName}`,
       taskPath: item.TaskPath,
       taskName: item.TaskName,
@@ -218,6 +315,8 @@ $out = foreach ($t in $tasks) {
       before: { execute: item.Execute, arguments: item.Arguments, workingDirectory: item.WorkingDirectory },
       after: nextArgs ? { execute: exe, arguments: nextArgs, workingDirectory: item.WorkingDirectory } : null,
     };
+    if (keepPy) plan.사유 = 분리자식유지제외사유;
+    return plan;
   });
   if (!실행) {
     return { 모드: 'dry-run', 대상수: plans.length, 전환가능수: plans.filter((p) => p.after).length, 안내: '실제 변경은 --예약전환 --실행 을 명시해야 수행합니다.', plans };
@@ -295,4 +394,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build, install, 예약전환, 설치경로, 산출물경로, 실행검증, peSubsystem, psQuote, 전환인자추출 };
+module.exports = { build, install, 예약전환, 설치경로, 산출물경로, 실행검증, peSubsystem, psQuote, 전환인자추출, 분리자식유지대상인가, 누락구본복원, 만료구본정리 };

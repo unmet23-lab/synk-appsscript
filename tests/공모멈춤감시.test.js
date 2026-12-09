@@ -369,9 +369,17 @@ test('예약등록: 운영 사본의 숨김 실행기로 --알림회차를 :05 �
   const m = 감시.예약명령(new Date(2026, 10, 29, 12, 50));
   assert.strictEqual(m.시작글, '2026-11-29 13:05');
   assert.strictEqual(감시.예약명령(new Date(2026, 10, 29, 13, 5)).시작글, '2026-11-29 13:35', '지금 정각이면 다음 자리로');
-  assert.match(m.인자, /숨김실행\.py" --한도 600 ".*공모멈춤감시\.js" --알림회차$/);
+  if (m.모드 === 'rust') {
+    assert.match(m.실행, /synk-hidden-run(\.exe)?$/i);
+    assert.match(m.인자, /^--한도 600 ".*공모멈춤감시\.js" --알림회차$/);
+  } else {
+    assert.match(m.인자, /숨김실행\.py" --한도 600 ".*공모멈춤감시\.js" --알림회차$/);
+  }
   assert.match(m.ps, /-RepetitionInterval \(New-TimeSpan -Minutes 30\)/);
   assert.match(m.ps, /-TaskName 'SYNK 공모 알림'/);
+  const legacy = 감시.예약명령(new Date(2026, 10, 29, 12, 50), { env: { ...process.env, SYNK_HIDDEN_RUN_LEGACY: '1' } });
+  assert.equal(legacy.모드, 'python');
+  assert.match(legacy.인자, /숨김실행\.py" --한도 600 ".*공모멈춤감시\.js" --알림회차$/);
 });
 
 test('급한 공고: SHIFT · AI 7일 내 공고도 포함하고, 조건부 경고와 알림 문구를 구분한다(12-08)', () => {

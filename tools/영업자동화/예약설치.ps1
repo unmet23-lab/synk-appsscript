@@ -46,6 +46,8 @@ function ConvertTo-NormalPath([string]$p) {
 $opsCli = ConvertTo-NormalPath $script
 $opsFollowupPs1 = ConvertTo-NormalPath (Join-Path $ops 'tools/영업자동화/팔로업예약.ps1')
 $opsLauncher = ConvertTo-NormalPath $launcher
+$localAppBase = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [Environment]::GetFolderPath('LocalApplicationData') }
+$opsRustExe = if ($localAppBase) { ConvertTo-NormalPath (Join-Path $localAppBase 'SYNK/hidden-run/synk-hidden-run.exe') } else { $null }
 $ourPaths = @($opsCli, $opsFollowupPs1) | Where-Object { $_ } | Select-Object -Unique
 $runtimes = @('pythonw.exe', 'python.exe', 'node.exe', 'powershell.exe', 'pwsh.exe')
 # 작업 인자 문자열 → 낱말(큰따옴표로 묶은 칸은 한 낱말, 따옴표는 뗀다)
@@ -68,6 +70,22 @@ function Test-SamePath([string]$a, [string]$b) {
 function Test-OurActionLine([string]$execute, [string]$arguments) {
     $exe = ([string]$execute).Trim().Trim('"')
     if (-not $exe) { return $false }
+    if ($opsRustExe -and (Test-SamePath $exe $opsRustExe)) {
+        $t = Split-ActionArguments $arguments
+        $i = 0
+        $seenLimit = $false
+        $seenNode = $false
+        while ($i -lt $t.Count -and $t[$i].StartsWith('-')) {
+            if ($t[$i] -ceq '--한도' -and -not $seenLimit -and $i + 1 -lt $t.Count -and $t[$i + 1] -match '^\d+$') {
+                $seenLimit = $true; $i += 2; continue
+            }
+            if ($t[$i] -ceq '--노드' -and -not $seenNode -and $i + 1 -lt $t.Count -and $t[$i + 1] -match '(?i)^(?:[A-Za-z]:[\\/]|\\\\)(?:.*[\\/])?node\.exe$' -and (Test-Path -LiteralPath $t[$i + 1] -PathType Leaf)) {
+                $seenNode = $true; $i += 2; continue
+            }
+            return $false
+        }
+        return [bool]($t.Count -eq ($i + 3) -and (Test-SamePath $t[$i] $opsCli) -and $t[$i + 1] -ceq '동기화' -and $t[$i + 2] -ceq '--실행')
+    }
     $leaf = [System.IO.Path]::GetFileName($exe).ToLowerInvariant()
     if ($runtimes -notcontains $leaf) { return $false }
     $t = Split-ActionArguments $arguments
@@ -102,8 +120,10 @@ function Test-OurActionLine([string]$execute, [string]$arguments) {
 function Test-OurAction($task) {
     $actions = @($task.Actions)
     if ($actions.Count -lt 1) { return $false }
+    $opsNormal = ConvertTo-NormalPath $ops
     foreach ($a in $actions) {
         if (-not (Test-OurActionLine ([string]$a.Execute) ([string]$a.Arguments))) { return $false }
+        if (-not (Test-SamePath ([string]$a.WorkingDirectory) $opsNormal)) { return $false }
     }
     return $true
 }
@@ -125,19 +145,29 @@ if ($Remove) {
 }
 $tz = [System.TimeZoneInfo]::Local
 if ($tz.BaseUtcOffset -ne [TimeSpan]::FromHours(9)) { throw "This PC is not on Korea Standard Time (UTC+09:00): $($tz.Id)" }
-$python = (Get-Command pythonw.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-if (-not $python) { throw 'pythonw.exe not found.' }
-foreach ($f in @($launcher, $script)) {
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing file in the operations copy: $f" }
+$helperPath = Join-Path (Split-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) -Parent) 'lib\숨김실행찾기.ps1'
+if (-not (Test-Path -LiteralPath $helperPath -PathType Leaf)) { $helperPath = Join-Path $ops 'tools\lib\숨김실행찾기.ps1' }
+. $helperPath
+$resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds 1800 -ScriptArgs '동기화 --실행'
+if ($resolved.Mode -eq 'python') {
+    if (-not (Test-SynkHiddenRunRegularFile -Path $resolved.Execute)) { throw "pythonw.exe not found: $($resolved.Execute)" }
+    foreach ($f in @($resolved.Launcher, $script)) {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing file in the operations copy: $f" }
+    }
+} else {
+    foreach ($f in @($resolved.Execute, $script)) {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing required file: $f" }
+    }
 }
-$arguments = '-X utf8 -B "{0}" --한도 1800 "{1}" 동기화 --실행' -f $launcher, $script
+$execute = $resolved.Execute
+$arguments = $resolved.Arguments
 if (-not $Apply) {
     Write-Output "Preview: $name daily at 19:00 KST"
-    Write-Output "  $python $arguments"
+    Write-Output "  $execute $arguments"
     Write-Output "  (working directory $ops) — add -Apply to register."
     return
 }
-$action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $ops
+$action = New-ScheduledTaskAction -Execute $execute -Argument $arguments -WorkingDirectory $ops
 $trigger = New-ScheduledTaskTrigger -Daily -At '19:00'
 $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 40)

@@ -23,6 +23,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { 인자게이트 } = require('./lib/인자게이트.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
+const { resolveHiddenRunAction } = require('./lib/숨김실행찾기.cjs');
 
 const 뿌리폴더 = path.resolve(__dirname, '..');
 const 예약이름 = 'SYNK 버려진 화면 스크립트';
@@ -255,17 +256,30 @@ async function 돌리기({ 문턱분 = 기본.문턱분, 창초 = 기본.창초,
   return { 후보: 앞후보.length, 결과 };
 }
 
-function 설치계획({ 뿌리 = 뿌리폴더, 파이썬 = path.join(process.env.LOCALAPPDATA || '', 'Python', 'pythoncore-3.14-64', 'pythonw.exe') } = {}) {
+function 설치계획({ 뿌리 = 뿌리폴더, 파이썬, 실행기, env = process.env } = {}) {
   const 메인 = 공용작업본(뿌리);
   const 운영 = fs.readFileSync(path.join(메인, '.git', 'synk-ops-path'), 'utf8').trim();
-  const 숨김 = path.win32.join(운영, 'tools', '숨김실행.py'), 도구 = path.win32.join(운영, 'tools', '버려진화면스크립트.js');
+  const 도구 = path.win32.join(운영, 'tools', '버려진화면스크립트.js');
+  const effectiveEnv = (파이썬 !== undefined && 실행기 === undefined)
+    ? { ...env, SYNK_HIDDEN_RUN_LEGACY: '1' }
+    : env;
+  const resolved = resolveHiddenRunAction({
+    repoRoot: 운영,
+    scriptPath: 도구,
+    limitSeconds: 1200,
+    scriptArgs: '--실행',
+    pythonwPath: 파이썬,
+    hiddenRunExe: 실행기,
+    env: effectiveEnv,
+  });
   const 따옴 = (s) => `'${String(s).replace(/'/g, "''")}'`;
-  const 인자 = `-X utf8 -B "${숨김}" --한도 1200 "${도구}" --실행`;
+  const 실행 = resolved.execute;
+  const 인자 = resolved.arguments;
   return {
-    운영, 파이썬, 인자, 도구,
+    운영, 모드: resolved.mode, 실행, 파이썬: 실행, 숨김: resolved.legacyLauncher, 인자, 도구,
     ps: [
       '$ErrorActionPreference = "Stop"',
-      `$a = New-ScheduledTaskAction -Execute ${따옴(파이썬)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(운영)}`,
+      `$a = New-ScheduledTaskAction -Execute ${따옴(실행)} -Argument ${따옴(인자)} -WorkingDirectory ${따옴(운영)}`,
       '$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Hours 3)',
       '$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 25) -MultipleInstances IgnoreNew -Priority 5',
       `Register-ScheduledTask -TaskName ${따옴(예약이름)} -Action $a -Trigger $t -Settings $s -Description ${따옴('3시간 넘게 CPU를 쓰는 Playwright 헤드리스 브라우저 트리를 끈다(AI 없음). tools/버려진화면스크립트.js')} -Force | Out-Null`,
@@ -277,7 +291,8 @@ function 설치계획({ 뿌리 = 뿌리폴더, 파이썬 = path.join(process.env
 function 설치(실행) {
   const 계획 = 설치계획();
   if (!실행) return { 계획: 계획.ps };
-  for (const 파일 of [계획.파이썬, 계획.도구]) if (!fs.existsSync(파일)) throw new Error(`없다: ${파일} — 운영 사본은 push 뒤 5분 안에 따라간다`);
+  const 필수 = 계획.모드 === 'rust' ? [계획.실행, 계획.도구] : [계획.실행, 계획.숨김, 계획.도구];
+  for (const 파일 of 필수) if (!fs.existsSync(파일)) throw new Error(`없다: ${파일} — 운영 사본은 push 뒤 5분 안에 따라간다`);
   const r = spawnSync(파워셸(), ['-NoProfile', '-NonInteractive', '-EncodedCommand', 인코딩(계획.ps)], { encoding: 'utf8', windowsHide: true, timeout: 120000 });
   if (r.error || r.status !== 0) throw new Error(`예약을 못 걸었다: ${r.error?.message || String(r.stderr).trim().slice(0, 300)}`);
   return { 예약: 예약이름, 상태: String(r.stdout).trim(), 운영: 계획.운영 };

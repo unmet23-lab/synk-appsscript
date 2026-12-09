@@ -255,11 +255,19 @@ test('예약명령 — 공용 작업본 경로의 숨김 실행기로 10분마�
   const 공용git = path.join(os.tmpdir(), '공용작업본', '.git');
   const m = ci.예약명령({ sh: 가짜({ 공용: 공용git }).sh });
   assert.equal(m.공용, path.dirname(공용git));
-  assert.match(m.인자, /숨김실행\.py" ".*ci빨간불\.js" --알림$/);
+  if (m.모드 === 'rust') {
+    assert.match(m.실행, /synk-hidden-run(\.exe)?$/i);
+    assert.match(m.인자, /^".*ci빨간불\.js" --알림$/);
+  } else {
+    assert.match(m.인자, /숨김실행\.py" ".*ci빨간불\.js" --알림$/);
+  }
   assert.ok(m.인자.includes(path.join(m.공용, 'tools', 'ci빨간불.js')));
   assert.match(m.ps, /-RepetitionInterval \(New-TimeSpan -Minutes 10\)/);
   assert.match(m.ps, /-TaskName 'SYNK CI 빨간불 알림'/);
   assert.match(m.ps, /-Priority 5/, '우선순위 7이면 CPU가 꽉 찰 때 5분 한도에 잘려 알림이 빠진다');
+  const legacy = ci.예약명령({ sh: 가짜({ 공용: 공용git }).sh, env: { ...process.env, SYNK_HIDDEN_RUN_LEGACY: '1' } });
+  assert.equal(legacy.모드, 'python');
+  assert.match(legacy.인자, /숨김실행\.py" ".*ci빨간불\.js" --알림$/);
 });
 
 test('예약명령 — 운영 사본이 있으면(공용 git 폴더의 synk-ops-path) 그 경로의 도구로 건다', () => {
@@ -272,8 +280,10 @@ test('예약명령 — 운영 사본이 있으면(공용 git 폴더의 synk-ops-
     fs.writeFileSync(path.join(공용git, 'synk-ops-path'), `${운영}\n`);
     const m = ci.예약명령({ sh: 가짜({ 공용: 공용git }).sh });
     assert.equal(m.공용, 운영);
-    assert.ok(m.인자.includes(path.join(운영, 'tools', '숨김실행.py')));
+    assert.ok(m.인자.includes(path.join(운영, 'tools', 'ci빨간불.js')));
     assert.ok(m.ps.includes(`-WorkingDirectory '${운영}'`));
+    const legacy = ci.예약명령({ sh: 가짜({ 공용: 공용git }).sh, env: { ...process.env, SYNK_HIDDEN_RUN_LEGACY: '1' } });
+    assert.ok(legacy.인자.includes(path.join(운영, 'tools', '숨김실행.py')));
     fs.rmSync(운영, { recursive: true });
     assert.equal(ci.예약명령({ sh: 가짜({ 공용: 공용git }).sh }).공용, path.dirname(공용git), '가리킨 폴더가 없으면 공용 작업본');
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
