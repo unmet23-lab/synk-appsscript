@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -83,6 +84,202 @@ test('verifyAndLoadNative enforces SHA-256 integrity before loading module', () 
       loader: () => { tamperLoaded = true; return fakeFn; },
     }));
     assert.equal(tamperLoaded, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolveUnpackedAsarPath and verifyAndLoadNative enforce unpacked ASAR path, sealed sha256, non-symlink check, and explicit modulePath respect', () => {
+  const dir = tmpDir();
+  try {
+    const plainPath = path.join(dir, 'plain', 'pc-audit-win-x64.node');
+    assert.equal(native.resolveUnpackedAsarPath(plainPath), plainPath);
+
+    // Simulated packaged Electron layout: app.asar holds sealed .sha256, app.asar.unpacked holds .node.
+    const resourcesDir = path.join(dir, 'resources');
+    const asarNativeDir = path.join(resourcesDir, 'app.asar', 'src', 'native');
+    const unpackedNativeDir = path.join(resourcesDir, 'app.asar.unpacked', 'src', 'native');
+    fs.mkdirSync(asarNativeDir, { recursive: true });
+    fs.mkdirSync(unpackedNativeDir, { recursive: true });
+
+    const asarMod = path.join(asarNativeDir, 'pc-audit-win-x64.node');
+    const asarSha = path.join(asarNativeDir, 'pc-audit-win-x64.sha256');
+    const unpackedMod = path.join(unpackedNativeDir, 'pc-audit-win-x64.node');
+
+    const unpackedPayload = Buffer.from('unpacked-native-binary-bytes');
+    const asarPayload = Buffer.from('sealed-in-asar-placeholder');
+    const unpackedSha = createHash('sha256').update(unpackedPayload).digest('hex');
+    const asarOnlySha = createHash('sha256').update(asarPayload).digest('hex');
+
+    fs.writeFileSync(asarMod, asarPayload);
+    fs.writeFileSync(unpackedMod, unpackedPayload);
+    fs.writeFileSync(asarSha, unpackedSha + '\n');
+
+    assert.equal(native.resolveUnpackedAsarPath(asarMod), unpackedMod);
+
+    // CA3: default path (modulePath === undefined -> resolveUnpacked defaults to true) maps app.asar -> app.asar.unpacked.
+    let loadedPath = null;
+    const fakeFn = Object.assign(input => input, { runAsync: async input => input });
+    const loaded = native.verifyAndLoadNative({
+      defaultModulePath: asarMod,
+      defaultShaPath: asarSha,
+      loader: p => {
+        loadedPath = p;
+        return fakeFn;
+      },
+    });
+    assert.equal(loaded, fakeFn);
+    assert.equal(loadedPath, unpackedMod);
+
+    // GA3: verifyAndLoadNative keeps fd open across loader, checks fstatSync vs lstatSync identity, and always closes fd.
+    let fdOpenDuringLoad = false;
+    let closedFd = null;
+    let openFd = null;
+    const realLstat = fs.lstatSync.bind(fs);
+    const trackedFs = {
+      ...fs,
+      openSync(p, flags) {
+        openFd = fs.openSync(p, flags);
+        return openFd;
+      },
+      closeSync(fd) {
+        closedFd = fd;
+        return fs.closeSync(fd);
+      },
+    };
+    native.verifyAndLoadNative({
+      defaultModulePath: asarMod,
+      defaultShaPath: asarSha,
+      fsImpl: trackedFs,
+      loader: () => {
+        fdOpenDuringLoad = openFd !== null && closedFd === null;
+        return fakeFn;
+      },
+    });
+    assert.equal(fdOpenDuringLoad, true, 'fd must remain open while loader runs');
+    assert.equal(closedFd, openFd, 'fd must be closed after loader returns');
+
+    // GA3: fd must still be closed if loader throws.
+    closedFd = null;
+    openFd = null;
+    assert.throws(
+      () => native.verifyAndLoadNative({
+        defaultModulePath: asarMod,
+        defaultShaPath: asarSha,
+        fsImpl: trackedFs,
+        loader: () => { throw new Error('loader-boom'); },
+      }),
+      /loader-boom/,
+    );
+    assert.equal(closedFd, openFd, 'fd must be closed even when loader throws');
+
+    // GA3: TOCTOU identity swap between openSync/fstatSync and lstatSync must fail closed BEFORE loader and still close fd.
+    closedFd = null;
+    openFd = null;
+    let lstatCalls = 0;
+    let swappedLoaded = false;
+    const swappedFs = {
+      ...trackedFs,
+      lstatSync(p, opts) {
+        const st = realLstat(p, opts);
+        if (path.resolve(p) === path.resolve(unpackedMod)) {
+          lstatCalls += 1;
+          // 1st lstat is resolveUnpackedAsarPath, 2nd is assertRegularNonLinkFile, 3rd is post-hash identity check.
+          if (lstatCalls === 3) {
+            return {
+              isFile: () => true,
+              isSymbolicLink: () => false,
+              dev: st.dev,
+              ino: typeof st.ino === 'bigint' ? st.ino + 1n : st.ino + 1,
+              size: st.size,
+            };
+          }
+        }
+        return st;
+      },
+    };
+    assert.throws(
+      () => native.verifyAndLoadNative({
+        defaultModulePath: asarMod,
+        defaultShaPath: asarSha,
+        fsImpl: swappedFs,
+        loader: () => { swappedLoaded = true; return fakeFn; },
+      }),
+      /file identity/i,
+    );
+    assert.equal(swappedLoaded, false, 'loader must never be called after identity mismatch');
+    assert.equal(closedFd, openFd, 'fd must be closed after identity mismatch');
+
+    // GA3: minimal mock fsImpl without openSync/fstatSync keeps readFileSync fallback working.
+    let mockLoadedPath = null;
+    const minimalFs = {
+      readFileSync: (p, enc) => fs.readFileSync(p, enc),
+      existsSync: p => fs.existsSync(p),
+    };
+    native.verifyAndLoadNative({
+      defaultModulePath: asarMod,
+      defaultShaPath: asarSha,
+      fsImpl: minimalFs,
+      loader: p => { mockLoadedPath = p; return fakeFn; },
+    });
+    assert.equal(mockLoadedPath, unpackedMod);
+
+    // Tampered unpacked binary fails checksum BEFORE loader is called.
+    let tamperCalled = false;
+    fs.writeFileSync(unpackedMod, Buffer.from('tampered-unpacked-bytes'));
+    assert.throws(
+      () => native.verifyAndLoadNative({
+        modulePath: asarMod,
+        shaPath: asarSha,
+        resolveUnpacked: true,
+        loader: () => { tamperCalled = true; return fakeFn; },
+      }),
+      /checksum/i,
+    );
+    assert.equal(tamperCalled, false);
+    fs.writeFileSync(unpackedMod, unpackedPayload);
+
+    // Explicitly injected modulePath (default resolveUnpacked = false) must respect injected path verbatim.
+    fs.writeFileSync(asarSha, asarOnlySha + '\n');
+    let explicitLoadedPath = null;
+    native.verifyAndLoadNative({
+      modulePath: asarMod,
+      shaPath: asarSha,
+      loader: p => {
+        explicitLoadedPath = p;
+        return fakeFn;
+      },
+    });
+    assert.equal(explicitLoadedPath, asarMod);
+
+    // Non-file (directory) at unpacked leaf must fail closed.
+    fs.unlinkSync(unpackedMod);
+    fs.mkdirSync(unpackedMod);
+    assert.throws(() => native.resolveUnpackedAsarPath(asarMod), /file type/i);
+    fs.rmSync(unpackedMod, { recursive: true, force: true });
+
+    // Missing unpacked file returns original path unchanged.
+    assert.equal(native.resolveUnpackedAsarPath(asarMod), asarMod);
+
+    // Symlink / junction on app.asar.unpacked (or leaf) must fail closed before loader.
+    const outsideDir = path.join(dir, 'outside-unpacked');
+    fs.mkdirSync(path.join(outsideDir, 'src', 'native'), { recursive: true });
+    fs.writeFileSync(path.join(outsideDir, 'src', 'native', 'pc-audit-win-x64.node'), unpackedPayload);
+    fs.rmSync(path.join(resourcesDir, 'app.asar.unpacked'), { recursive: true, force: true });
+    fs.symlinkSync(outsideDir, path.join(resourcesDir, 'app.asar.unpacked'), process.platform === 'win32' ? 'junction' : 'dir');
+    assert.throws(() => native.resolveUnpackedAsarPath(asarMod), /native module path/i);
+    fs.writeFileSync(asarSha, unpackedSha + '\n');
+    let linkLoaded = false;
+    assert.throws(
+      () => native.verifyAndLoadNative({
+        modulePath: asarMod,
+        shaPath: asarSha,
+        resolveUnpacked: true,
+        loader: () => { linkLoaded = true; return fakeFn; },
+      }),
+      /native module path/i,
+    );
+    assert.equal(linkLoaded, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -179,9 +376,54 @@ test('runNativeCommandAsync supports timeoutMs, AbortSignal, and error boundarie
   );
   assert.deepEqual(got, { ok: 1 });
   assert.deepEqual(seenPayload, { cmd: 'profile_light', timeoutMs: 12345 });
+
+  // GA2: explicit native policy-store-fallback returns null so caller falls back to PowerShell ActiveStore.
+  const policyFallback = await native.readSecurityFirewallAsync({
+    env: {},
+    platform: 'win32',
+    addon: {
+      runAsync: async () => JSON.stringify({ ok: false, error: 'policy-store-fallback' }),
+    },
+  });
+  assert.equal(policyFallback, null);
 });
 
 if (process.platform === 'win32') {
+  // GA5 / r2-GA1: invoke the real readSecurityFirewallAsync() wrapper ONCE with a spy addon
+  // so both wrapper parsing and raw native response are verified from the exact same single DLL call.
+  async function readAndAssertFirewallNativeOrPolicyFallback() {
+    const realAddon = native.verifyAndLoadNative();
+    let calls = 0;
+    let rawReply = null;
+    const spyAddon = {
+      runAsync: async payload => {
+        calls += 1;
+        const raw = await realAddon.runAsync(payload);
+        rawReply = raw;
+        return raw;
+      },
+    };
+    const wrapped = await native.readSecurityFirewallAsync({ addon: spyAddon });
+    assert.equal(calls, 1, 'readSecurityFirewallAsync must invoke native addon exactly once');
+    assert.equal(typeof rawReply, 'string', 'native addon must return JSON string');
+    const raw = JSON.parse(rawReply);
+    if (raw.ok === true) {
+      assert.ok(Array.isArray(wrapped) && wrapped.length === 3, 'readSecurityFirewallAsync must return 3 parsed profiles when native ok:true');
+      assert.deepEqual(wrapped, raw.data, 'readSecurityFirewallAsync must preserve native firewall payload');
+      assert.deepEqual(wrapped.map(r => r.name), ['Domain', 'Private', 'Public']);
+      for (const r of wrapped) assert.ok(r.enabled === 'True' || r.enabled === 'False');
+      return { mode: 'native', data: wrapped };
+    }
+    assert.equal(wrapped, null, 'readSecurityFirewallAsync must return null when native returns ok:false');
+    assert.equal(raw.ok, false, 'security_firewall non-ok reply must have ok: false');
+    assert.equal(
+      raw.error,
+      'policy-store-fallback',
+      `security_firewall returned unexpected error instead of policy-store-fallback: ${JSON.stringify(raw)}`,
+    );
+    return { mode: 'policy-store-fallback', data: null };
+  }
+
   test('packaged pc-audit-win-x64.node matches pinned SHA-256 and exposes sync run + async runAsync', async () => {
     assert.equal(fs.existsSync(native.DEFAULT_MODULE), true, 'pc-audit-win-x64.node exists');
     assert.equal(fs.existsSync(native.DEFAULT_SHA), true, 'pc-audit-win-x64.sha256 exists');
@@ -250,7 +492,7 @@ if (process.platform === 'win32') {
       native.readSecurityPortsAsync(),
       native.readSecurityScreenLockAsync(),
       native.readSecuritySleepAsync(),
-      native.readSecurityFirewallAsync(),
+      readAndAssertFirewallNativeOrPolicyFallback(),
       native.readSecurityEncryptionAsync(),
     ]);
 
@@ -266,12 +508,103 @@ if (process.platform === 'win32') {
     assert.ok(sleep !== null && Number.isInteger(sleep.acSeconds) && Number.isInteger(sleep.dcSeconds));
     assert.match(sleep.raw, /^index: 0x[0-9a-f]{8}\nindex: 0x[0-9a-f]{8}$/);
 
-    assert.ok(Array.isArray(fw) && fw.length === 3);
-    assert.deepEqual(fw.map(r => r.name), ['Domain', 'Private', 'Public']);
-    for (const r of fw) assert.ok(r.enabled === 'True' || r.enabled === 'False');
+    assert.ok(fw.mode === 'native' || fw.mode === 'policy-store-fallback');
 
     assert.ok(enc !== null, 'security_encryption native path succeeded on this PC');
     assert.ok(Number.isInteger(enc.shell) && enc.shell >= 1 && enc.shell <= 5);
+  });
+
+  test('concurrent WinRT profile_light + COM security_firewall and Worker-only early worker.terminate() complete without crash', async () => {
+    for (let i = 0; i < 5; i++) {
+      const [light, fw, sleep] = await Promise.all([
+        native.readProfileLightAsync(),
+        readAndAssertFirewallNativeOrPolicyFallback(),
+        native.readSecuritySleepAsync(),
+      ]);
+      assert.ok(light !== null && Array.isArray(light.drives) && light.drives.length > 0);
+      assert.ok(fw.mode === 'native' || fw.mode === 'policy-store-fallback');
+      assert.ok(sleep !== null && Number.isInteger(sleep.acSeconds));
+    }
+
+    // GA6 + A3: Run in a fresh child process whose main thread NEVER pre-loads the .node DLL,
+    // verifying GetModuleHandleExW(PIN) in a true Worker-only lifecycle, and poll within a 5s deadline.
+    const childScript = `
+      const { Worker } = require('node:worker_threads');
+      const addonPath = process.argv[1];
+      const workerCode = \`
+        const { parentPort, workerData } = require('node:worker_threads');
+        const addon = require(workerData.addonPath);
+        for (const cmd of ['profile_slow', 'security_ports', 'security_firewall']) {
+          addon.runAsync(JSON.stringify({ cmd, timeoutMs: 20000 })).catch(() => {});
+        }
+        parentPort.postMessage('fired');
+      \`;
+      const probeCode = \`
+        const { parentPort, workerData } = require('node:worker_threads');
+        const addon = require(workerData.addonPath);
+        addon.runAsync(JSON.stringify({ cmd: 'profile_light', timeoutMs: workerData.timeoutMs }))
+          .then(raw => parentPort.postMessage(raw))
+          .catch(err => parentPort.postMessage(JSON.stringify({ ok: false, error: String(err) })));
+      \`;
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      (async () => {
+        for (let i = 0; i < 6; i++) {
+          const w = new Worker(workerCode, { eval: true, workerData: { addonPath } });
+          await new Promise((resolve, reject) => {
+            w.once('message', msg => (msg === 'fired' ? resolve() : reject(new Error('unexpected msg'))));
+            w.once('error', reject);
+          });
+          if (i % 2 === 1) await sleep(3);
+          await w.terminate();
+          if ((i + 1) % 3 === 0) await sleep(120);
+        }
+        const deadline = Date.now() + 5000;
+        let recovered = false;
+        let lastReply = null;
+        while (Date.now() < deadline) {
+          const remainingMs = deadline - Date.now();
+          if (remainingMs <= 0) break;
+          const probe = new Worker(probeCode, { eval: true, workerData: { addonPath, timeoutMs: remainingMs } });
+          let timedOut = false;
+          const raw = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+              timedOut = true;
+              resolve(null);
+            }, Math.max(1, remainingMs));
+            probe.once('message', msg => { clearTimeout(timer); resolve(msg); });
+            probe.once('error', err => { clearTimeout(timer); reject(err); });
+          });
+          await probe.terminate();
+          if (timedOut) {
+            lastReply = { ok: false, error: 'deadline-exceeded' };
+            break;
+          }
+          lastReply = JSON.parse(raw);
+          if (lastReply && lastReply.ok === true && Array.isArray(lastReply.data?.drives) && lastReply.data.drives.length > 0) {
+            recovered = true;
+            break;
+          }
+          const waitMs = Math.min(50, deadline - Date.now());
+          if (waitMs > 0) await sleep(waitMs);
+        }
+        if (!recovered) {
+          console.error('Worker-only post-terminate probe did not recover within 5s:', JSON.stringify(lastReply));
+          process.exit(1);
+        }
+        console.log(JSON.stringify({ ok: true, rounds: 6, drives: lastReply.data.drives.length }));
+      })().catch(err => { console.error(err); process.exit(1); });
+    `;
+    const child = spawnSync(process.execPath, ['-e', childScript, native.DEFAULT_MODULE], {
+      encoding: 'utf8',
+      timeout: 30000,
+      windowsHide: true,
+    });
+    assert.equal(child.signal, null, `Worker-only stress child killed by signal: ${child.signal} ${child.stderr}`);
+    assert.equal(child.status, 0, `Worker-only stress child failed (status=${child.status}): ${child.stderr}`);
+    const report = JSON.parse(child.stdout.trim());
+    assert.equal(report.ok, true);
+    assert.equal(report.rounds, 6);
+    assert.ok(report.drives > 0);
   });
 
   test('native verify_authenticode checks signed, unsigned, multibyte UTF-8, missing, reparse, UNC, unsafe DOS, and batch limit', async () => {
@@ -291,6 +624,7 @@ if (process.platform === 'win32') {
       const junctionDir = path.join(dir, 'junc-sub');
       fs.symlinkSync(realSub, junctionDir, 'junction');
       const reparseTarget = path.join(junctionDir, 'behind.exe');
+      const junctionMissing = path.join(junctionDir, '__SYNK_MISSING__.exe');
 
       const notepad = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'notepad.exe');
       const expectedNotepadSha = createHash('sha256').update(fs.readFileSync(notepad)).digest('hex');
@@ -302,9 +636,9 @@ if (process.platform === 'win32') {
       const allUsersMissing = path.join(allUsersDir, '__SYNK_MISSING__.exe');
 
       const rows = await native.verifyAuthenticodeBatchAsync([
-        notepad, unsignedFile, koreanFile, missing, junctionDir, reparseTarget, allUsersMissing, uncPath, dosDevice,
+        notepad, unsignedFile, koreanFile, missing, junctionDir, reparseTarget, junctionMissing, allUsersMissing, uncPath, dosDevice,
       ]);
-      assert.ok(Array.isArray(rows) && rows.length === 9);
+      assert.ok(Array.isArray(rows) && rows.length === 10);
 
       assert.equal(rows[0].exists, true);
       assert.equal(rows[0].isReparse, false);
@@ -343,28 +677,35 @@ if (process.platform === 'win32') {
       assert.equal(rows[5].sha256, null);
       assert.equal(rows[5].reason, 'linked-path');
 
-      // Built-in Windows junction <SystemDrive>\Users\All Users with nonexistent child (only if present on this OS).
+      // GA4: Nonexistent child under test-created junction must ALWAYS report isReparse: true, reason: 'linked-path'.
       assert.equal(rows[6].exists, false);
+      assert.equal(rows[6].isReparse, true);
       assert.equal(rows[6].signature, 'unknown');
       assert.equal(rows[6].sha256, null);
+      assert.equal(rows[6].reason, 'linked-path');
+
+      // Built-in Windows junction <SystemDrive>\Users\All Users with nonexistent child (only if present on this OS).
+      assert.equal(rows[7].exists, false);
+      assert.equal(rows[7].signature, 'unknown');
+      assert.equal(rows[7].sha256, null);
       if (hasAllUsersJunction) {
-        assert.equal(rows[6].isReparse, true);
-        assert.equal(rows[6].reason, 'linked-path');
+        assert.equal(rows[7].isReparse, true);
+        assert.equal(rows[7].reason, 'linked-path');
       }
 
       // UNC path must be blocked BEFORE touching filesystem / hashing.
-      assert.equal(rows[7].exists, false);
-      assert.equal(rows[7].isReparse, false);
-      assert.equal(rows[7].signature, 'unknown');
-      assert.equal(rows[7].sha256, null);
-      assert.equal(rows[7].reason, 'nonlocal-path');
-
-      // Reserved DOS device name must be rejected as unsafe-path.
       assert.equal(rows[8].exists, false);
       assert.equal(rows[8].isReparse, false);
       assert.equal(rows[8].signature, 'unknown');
       assert.equal(rows[8].sha256, null);
-      assert.equal(rows[8].reason, 'unsafe-path');
+      assert.equal(rows[8].reason, 'nonlocal-path');
+
+      // Reserved DOS device name must be rejected as unsafe-path.
+      assert.equal(rows[9].exists, false);
+      assert.equal(rows[9].isReparse, false);
+      assert.equal(rows[9].signature, 'unknown');
+      assert.equal(rows[9].sha256, null);
+      assert.equal(rows[9].reason, 'unsafe-path');
 
       // Batch > 256 must be rejected (returns null safely).
       const tooMany = Array.from({ length: 257 }, () => notepad);
@@ -388,11 +729,11 @@ if (process.platform === 'win32') {
   test('live parity: Rust N-API actually executes natively and matches PowerShell across all 4 modules', async () => {
     const prev = process.env.SYNK_PC_AUDIT_NATIVE;
     try {
-      // Explicitly verify every native command returns non-null (proving no silent PowerShell fallback).
+      // Explicitly verify every native command returns non-null (allowing explicit policy-store-fallback on MDM/GPO PCs).
       process.env.SYNK_PC_AUDIT_NATIVE = '1';
       assert.ok((await native.readProfileLightAsync()) !== null, 'profile_light must execute natively');
       assert.ok((await native.readProfileSlowAsync()) !== null, 'profile_slow must execute natively');
-      assert.ok((await native.readSecurityFirewallAsync()) !== null, 'security_firewall must execute natively');
+      await readAndAssertFirewallNativeOrPolicyFallback();
       assert.ok((await native.readSecurityEncryptionAsync()) !== null, 'security_encryption must execute natively');
       assert.ok((await native.readSecurityPortsAsync()) !== null, 'security_ports must execute natively');
       assert.ok((await native.readSecurityScreenLockAsync()) !== null, 'security_screen_lock must execute natively');
@@ -437,7 +778,7 @@ if (process.platform === 'win32') {
       for (const id of ['firewall', 'encryption', 'screenLock', 'sleep']) {
         assert.equal(rsMap[id].status, psMap[id].status, `security check ${id} status mismatch`);
       }
-      if (psMap.updates.reason !== 'timeout') {
+      if (psMap.updates.reason !== 'timeout' && rsMap.updates.reason !== 'timeout') {
         assert.equal(rsMap.updates.status, psMap.updates.status, 'security check updates status mismatch');
         assert.equal(rsMap.updates.details.pending, psMap.updates.details.pending);
       }

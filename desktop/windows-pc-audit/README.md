@@ -2,9 +2,10 @@
 
 솔리오 데스크톱 앱(`desktop/src/`)이 Windows에서 PowerShell 프로세스를 띄워 조회하던 PC 진단, 보안 점검, 백업 엔진 설치 확인, 시작프로그램 Run 키·Authenticode 서명 검증을 Win32 / COM / WinRT 직접 호출로 이식한 네이티브 Node-API 애드온입니다.
 
-- 산출물: `desktop/src/native/pc-audit-win-x64.node` (정적 CRT, 584 KB)
-- 무결성 핀: `desktop/src/native/pc-audit-win-x64.sha256`
-- JS 로더: `desktop/src/pc-audit-native.cjs`
+- 산출물: `desktop/src/native/pc-audit-win-x64.node` (정적 CRT, 588 KB)
+- 무결성 핀: `desktop/src/native/pc-audit-win-x64.sha256` (`3d19e3cc620817df46b3eae6641557cb0e8ddde47a2b44845c5171844703b2e3`)
+- 패키징 언팩: `desktop/tools/package.cjs` (`asarUnpack`로 `app.asar.unpacked/src/native/` 배치) · `desktop/tools/build-platform-release.cjs` (언팩·해시 검증)
+- JS 로더: `desktop/src/pc-audit-native.cjs` (`app.asar` → `app.asar.unpacked` 자동 해석 및 로드 전 SHA-256 검증)
 
 ## 3줄 한계 잣대
 
@@ -85,3 +86,5 @@ node --test desktop/tests/pc-profile.test.cjs desktop/tests/pc-security-audit.te
 - **비동기 전용 OS 스레드 격리 및 `WinVerifyTrust` 호출 중 선점 한계:** `runAsync`는 libuv 스레드풀을 점유하지 않는 전용 OS 스레드(`MAX_INFLIGHT = 8` 상한)와 `tsfn_finalize` 공유 `Arc<Mutex<bool>>` 종료 게이트에서 실행되며, `timeoutMs` 협력 데드라인으로 뷰·항목·파일 열기·SHA-256 64KB 청크·카탈로그 열거 경계에서 즉시 중단합니다. 다만 Win32 `WinVerifyTrust` 단일 시스템 호출 내부(`WTD_REVOCATION_CHECK_NONE`·로컬 캐시 전용)는 OS가 취소 핸들을 제공하지 않아 그 한 파일 호출이 끝날 때까지 스레드가 선점되지 않으며, JS 호출부는 타임아웃 도달 시 즉시 `null`을 받고 폴백합니다(2026-12-09 유호님 한계 승인 종결).
 - **방화벽 `ActiveStore` 정책 Fail-Closed 폴백:** GPO(`HKLM\SOFTWARE\Policies\Microsoft\WindowsFirewall`), MDM PolicyManager(`SOFTWARE\Microsoft\PolicyManager\current\device\Firewall`), Intune Firewall CSP(`SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\Mdm` — 루트 값·알려진 기본 무해 키 `DynamicKeywords`/`HyperVFirewallPolicy` 외 모든 하위 키·열거 오류 시 폴백) 중 하나라도 감지되거나 `INetFwPolicy2::LocalPolicyModifyState`가 `OK`가 아니면 즉시 `policy-store-fallback`을 반환해 기존 PowerShell `Get-NetFirewallProfile -PolicyStore ActiveStore`로 넘깁니다.
 - **시작프로그램 폴더·예약 작업:** VBS 구문 검증·LNK 바이너리 검증·COM/DLL/TaskHistory 경계 검사를 포함하는 `folder-user`, `folder-common`, `logon-tasks`는 기존 PowerShell 경로를 그대로 유지하며, `run-user`와 `run-machine`만 네이티브로 대체했습니다.
+- **Electron `app.asar` 언팩과 WinRT MTA 스레드 안전성:** 패키징된 솔리오 앱에서는 `app.asar` 내부 `.node`를 `LoadLibraryExW`로 직접 열 수 없으므로 `package.cjs`가 `src/native/*.node`와 `.sha256`를 `app.asar.unpacked`로 분리하고 `pc-audit-native.cjs`가 언팩 경로를 해석해 검증·로드합니다. `profile_light`의 WinRT `NetworkInformation` 조회는 MTA 스레드 초기화와 RAII 정리로 전환해 Electron 워커 및 반복 호출 시의 COM 아파트먼트 충돌을 제거했습니다.
+- **로드 시점 OS TOCTOU 한계:** `pc-audit-native.cjs`가 `process.dlopen` 직전에 `.node` SHA-256을 검증하지만, Windows `LoadLibraryExW`와 libuv 파일 열기 규약 특성상 검증과 로드 사이 동일 로컬 사용자의 동시 교체 TOCTOU는 유저모드에서 완전히 막을 수 없으며 3줄 한계 잣대의 제외 경계로 승인·종결했습니다(2026-12-09 유호님 한계 승인, `wave3-followup-solio-20261209-r2:GPT:GA3`).

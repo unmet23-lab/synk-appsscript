@@ -4,9 +4,10 @@ const {CLIENTS,INSTALLABLE_CLIENTS,DEV_URLS,PLATFORM_ENTRY,MESSENGER_CLOUD_PREVI
 const {safeEntry,inside}=require('../src/security.cjs');
 const {configuration}=require('../src/auth-config.cjs');
 const root=path.resolve(__dirname,'..'),DESKTOP_ROOT=root;
-const {MOTIF_NODE_MAC_SIGN_IGNORE,MOTIF_ASAR_UNPACK,createDeliveredMotifNodeGuard}=require('./motif-node-runtime.cjs');
-// GE2: prepare()가 검증한 motif-node 준비 폴더(electron-builder 설정에는 모르는 키를 넣을 수 없어 따로 기억한다)
+const {MOTIF_NODE_MAC_SIGN_IGNORE,MOTIF_ASAR_UNPACK,PC_AUDIT_NATIVE_MODULE,PC_AUDIT_NATIVE_SHA,isPcAuditNativeTarget,verifyPcAuditNative,pruneNonTargetPcAuditNative,verifyDeliveredPcAuditNative,motifNodeResourcesDir,createDeliveredMotifNodeGuard}=require('./motif-node-runtime.cjs');
+// GE2: prepare()가 검증한 motif-node 준비 폴더 및 pc-audit 네이티브 해시 핀(electron-builder 설정에는 모르는 키를 넣을 수 없어 따로 기억한다)
 const MOTIF_NODE_SOURCES=new WeakMap();
+const PC_AUDIT_NATIVE_PINS=new WeakMap();
 // GF1: prepare()가 검증한 숏폼 FFmpeg 준비 폴더와 그 해시(electron-builder 설정 밖에 기억한다)
 const SHORTFORM_FFMPEG_SOURCES=new WeakMap();
 const hashFile=p=>require('node:crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -94,7 +95,7 @@ function configFor(id,{mode='development',platform='win32',arch='x64',desktopRoo
     mac:{target:[{target:'dmg',arch:[arch]},{target:'zip',arch:[arch]}],category:id==='world'?'public.app-category.education':'public.app-category.productivity',minimumSystemVersion:'13.0',hardenedRuntime:mode==='release',gatekeeperAssess:false,icon:path.join(root,'assets',id+'.icns'),...(id==='platform'?{signIgnore:['/Contents/Resources/clients/(?:world|messenger)\\.dmg$',MOTIF_NODE_MAC_SIGN_IGNORE]}:{}),...(mode==='development'?{identity:'-',notarize:false,preAutoEntitlements:false}:{})},
     // platform 판은 업무 백업 호스트를 띄우는 부모라, 실행 파일로 임의 스크립트를 돌리는 두 길을 끈다(SOLIO_ONE_CLIENT.md 2.3).
     // electron-builder 26.15.3의 electronFuses(@electron/fuses 1.8.0)가 포장 뒤 실행 파일의 퓨즈를 바꾼다
-    ...(id==='platform'?{electronFuses:{...PLATFORM_FUSES},asarUnpack:[...MOTIF_ASAR_UNPACK,'src/solio-design-mcp-server.cjs']}:{}),
+    ...(id==='platform'?{electronFuses:{...PLATFORM_FUSES},asarUnpack:[...MOTIF_ASAR_UNPACK,'src/solio-design-mcp-server.cjs',...(isPcAuditNativeTarget({clientId:id,platform,arch})?[PC_AUDIT_NATIVE_MODULE]:[])]}:{}),
     publish:null,
   };
 }
@@ -115,9 +116,12 @@ function previewEntry(id,options={}){
 // desktopRoot · verifyRenderer · motifNodePins는 임시 폴더로 포장 준비를 시험하기 위한 주입점이다(명령줄 main은 쓰지 않는다)
 function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=verifyMemberActivity,motifNodePins}={}){
   const root=path.resolve(desktopRoot);
-  const config=configFor(id,{...options,desktopRoot:root}),c=identity(id,options.mode);let entry=previewEntry(id,options),releases=[],auth=null;
+  const platform=options.platform||'win32',arch=options.arch||'x64';
+  const config=configFor(id,{...options,platform,arch,desktopRoot:root}),c=identity(id,options.mode);let entry=previewEntry(id,options),releases=[],auth=null;
   if(id==='platform'&&['index.html','launcher.mjs','launcher.css'].some(file=>!fs.existsSync(path.join(root,'renderer',file))))throw Error('The native platform renderer must be built before packaging.');
   if(id==='platform')verifyRenderer(root);
+  let pcAuditNative={verified:false,sha256:null};
+  if(isPcAuditNativeTarget({clientId:id,platform,arch}))pcAuditNative=verifyPcAuditNative(root,{required:root===DESKTOP_ROOT,fsImpl:fs});
   if(options.authConfig){auth=JSON.parse(fs.readFileSync(options.authConfig,'utf8'));configuration(auth,id,options.mode);}
   if(options.mode==='development'&&id==='platform')releases=previewReleases(options,root);
   if(options.mode==='release') {
@@ -143,6 +147,7 @@ function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=
   }
   const stage=config.directories.app;
   fs.cpSync(path.join(root,'src'),path.join(stage,'src'),{recursive:true});
+  pruneNonTargetPcAuditNative(stage,{clientId:id,platform,arch,fsImpl:fs});
   const motifCoreSrc=path.resolve(root,'..','packages','motif','src');
   if(id==='platform'&&fs.existsSync(motifCoreSrc))fs.cpSync(motifCoreSrc,path.join(stage,'src','motif-core'),{recursive:true});
   for(const directory of ['renderer','assets'])if(fs.existsSync(path.join(root,directory)))fs.cpSync(path.join(root,directory),path.join(config.directories.app,directory),{recursive:true});
@@ -159,6 +164,7 @@ function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=
   if(shortformFfmpeg)SHORTFORM_FFMPEG_SOURCES.set(config,shortformFfmpeg);
   // GE2: motif-node는 extraResources로 넘기지 않는다(Windows .exe 자동 재서명 노출 차단). guardMotifNode의 afterPack이 직접 복사 · 대조한다
   if(motifNode)MOTIF_NODE_SOURCES.set(config,motifNode.dir);
+  if(id==='platform')PC_AUDIT_NATIVE_PINS.set(config,pcAuditNative.sha256);
   const version=require('../package.json').version;
   fs.writeFileSync(path.join(config.directories.app,'package.json'),JSON.stringify({name:'synk-'+id+(options.mode==='development'?'-preview':''),version,description:identity(id,options.mode).name+' desktop client',author:'SYNK',main:'src/main.cjs'},null,2));
   fs.writeFileSync(path.join(config.directories.app,'runtime.json'),JSON.stringify({clientId:id,mode:options.mode,entry,...(options.messengerCloudPreview?{messengerCloudPreview:true}:{}),...(options.worldCloudPreview?{worldCloudPreview:true}:{}),releases,auth,...(motifNode?{motifNodeSha256:motifNode.binarySha256}:{}),...(shortformFfmpeg?{shortformFfmpeg:{ffmpegSha256:shortformFfmpeg.ffmpegSha256,ffprobeSha256:shortformFfmpeg.ffprobeSha256,licenses:[...shortformFfmpeg.licenses],...(Object.keys(shortformFfmpeg.libs).length?{libs:{...shortformFfmpeg.libs}}:{})}}:{})},null,2));
@@ -189,6 +195,29 @@ function guardMotifNode(config,options){
   const guard=createDeliveredMotifNodeGuard({platform:options.platform,binarySha256:runtime.motifNodeSha256,sourceDir,previousAfterPack:config.afterPack||null,previousAfterSign:config.afterSign||null});
   config.afterPack=guard.afterPack;config.afterSign=guard.afterSign;
   return guard;
+}
+// CA2 · A1: 플랫폼 산출물의 pc-audit-win-x64.node 언팩 · 해시 일치 및 .sha256 app.asar 봉인을 afterPack · afterSign · verifyBuilt에서 검증한다.
+function guardPcAuditNative(config,options={},{verify=verifyDeliveredPcAuditNative,expectedSha256,asar=null}={}){
+  const platform=options.platform||'win32',arch=options.arch||'x64';
+  const hasPin=expectedSha256!==undefined||PC_AUDIT_NATIVE_PINS.has(config);
+  const pin=expectedSha256!==undefined?expectedSha256:PC_AUDIT_NATIVE_PINS.get(config);
+  if(!hasPin&&isPcAuditNativeTarget({clientId:'platform',platform,arch}))throw Error('Verified pc-audit native SHA-256 pin is missing for this package configuration');
+  const resolvedPin=hasPin?pin:null;
+  const outputs=new Map();
+  const previousAfterPack=config.afterPack||null,previousAfterSign=config.afterSign||null;
+  const check=context=>{
+    const resourcesDir=motifNodeResourcesDir(context.appOutDir,platform,context.packager?.appInfo?.productFilename||config.executableName);
+    outputs.set(context.appOutDir,resourcesDir);
+    return verify({resourcesDir,platform,arch,expectedSha256:resolvedPin,...(asar?{asar}:{})});
+  };
+  config.afterPack=async context=>{if(previousAfterPack)await previousAfterPack(context);check(context);};
+  config.afterSign=async context=>{if(previousAfterSign)await previousAfterSign(context);check(context);};
+  return {
+    verifyBuilt(){
+      if(outputs.size===0)throw Error('Packaged pc-audit native module was never verified');
+      return [...outputs.values()].map(resourcesDir=>verify({resourcesDir,platform,arch,expectedSha256:resolvedPin,...(asar?{asar}:{})}));
+    },
+  };
 }
 // ── 숏폼 FFmpeg 동봉(GF1 · GF2 · CF1 · CF2 · F1 · GE1~GE6 · CE1~CE4) ──
 const SHA64=/^[a-f0-9]{64}$/;
@@ -362,14 +391,16 @@ async function main(args=process.argv.slice(2)) {
   const {build,Platform,Arch}=require('electron-builder');
   for(const id of ids){const config=prepare(id,options);const target=options.platform==='win32'?Platform.WINDOWS:Platform.MAC;
     const guard=guardMotifNode(config,options);
+    const pcAuditGuard=id==='platform'?guardPcAuditNative(config,options):null;
     const ffmpegGuard=guardShortformFfmpeg(config,options);
     const integrityGuard=id==='platform'?guardPlatformIntegrity(config,options):null;
     const artifacts=await build({targets:target.createTarget(options.dir==='true'?'dir':null,options.arch==='arm64'?Arch.arm64:Arch.x64),config:{...config,electronVersion},publish:'never'});
     if(guard)guard.verifyBuilt();
+    if(pcAuditGuard)pcAuditGuard.verifyBuilt();
     if(ffmpegGuard)ffmpegGuard.verifyBuilt();
     if(integrityGuard)integrityGuard.verifyBuilt();
     process.stdout.write(JSON.stringify({client:id,mode:options.mode,platform:options.platform,arch:options.arch,artifacts})+'\n');
   }
 }
 if(require.main===module)main().catch(error=>{process.stderr.write(error.message+'\n');process.exitCode=1;});
-module.exports={configFor,prepare,previewEntry,parseOptions,verifyMemberActivity,guardMotifNode,guardShortformFfmpeg,resolveShortformFfmpegBundle,guardPlatformIntegrity,PLATFORM_FUSES,MOTIF_ASAR_UNPACK};
+module.exports={configFor,prepare,previewEntry,parseOptions,verifyMemberActivity,guardMotifNode,guardPcAuditNative,guardShortformFfmpeg,resolveShortformFfmpegBundle,guardPlatformIntegrity,PLATFORM_FUSES,MOTIF_ASAR_UNPACK,PC_AUDIT_NATIVE_MODULE,PC_AUDIT_NATIVE_SHA,verifyPcAuditNative,pruneNonTargetPcAuditNative};

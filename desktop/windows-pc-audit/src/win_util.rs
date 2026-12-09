@@ -2,10 +2,13 @@
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::ptr;
+use std::sync::OnceLock;
 
 use serde_json::Value as JsonValue;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::{
+    CoIncrementMTAUsage, CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED,
+};
 use windows_sys::Win32::Foundation::{
     CloseHandle, LocalFree, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, HLOCAL,
     INVALID_HANDLE_VALUE,
@@ -67,6 +70,17 @@ impl Drop for LocalAllocGuard {
     }
 }
 
+/// Keeps the process-wide COM MTA apartment alive once initialized so `windows-rs`
+/// static WinRT `FactoryCache` pointers (e.g. `NetworkInformation`) are never
+/// invalidated when individual worker threads drop `ComGuard` and call `CoUninitialize()`.
+static MTA_PINNED: OnceLock<()> = OnceLock::new();
+
+fn ensure_mta_pinned() {
+    MTA_PINNED.get_or_init(|| {
+        let _ = unsafe { CoIncrementMTAUsage() };
+    });
+}
+
 /// RAII guard for COM initialization on the current thread.
 /// Handles `RPC_E_CHANGED_MODE` safely (e.g., Electron STA main thread) without
 /// calling `CoUninitialize` unless this guard actually initialized COM.
@@ -76,6 +90,7 @@ pub struct ComGuard {
 
 impl ComGuard {
     pub fn init() -> Result<Self, String> {
+        ensure_mta_pinned();
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         if hr.is_ok() {
             Ok(Self {
@@ -346,6 +361,55 @@ pub fn reg_subkey_count(key: HKEY) -> Option<u32> {
     reg_subkey_and_value_counts(key).map(|(subkeys, _)| subkeys)
 }
 
+fn enum_subkeys_with<F>(mut step: F) -> Result<Vec<String>, u32>
+where
+    F: FnMut(u32, &mut [u16]) -> (u32, u32),
+{
+    let mut result = Vec::new();
+    let mut index = 0u32;
+    let mut name_buf = vec![0u16; 260];
+    loop {
+        let (status, len) = step(index, &mut name_buf);
+        if status == ERROR_NO_MORE_ITEMS {
+            return Ok(result);
+        }
+        if status != ERROR_SUCCESS {
+            return Err(status);
+        }
+        if (len as usize) >= name_buf.len() {
+            return Err(ERROR_MORE_DATA);
+        }
+        result.push(String::from_utf16_lossy(&name_buf[..len as usize]));
+        index += 1;
+        if index > 4096 {
+            return Err(ERROR_MORE_DATA);
+        }
+    }
+}
+
+/// Fail-closed subkey enumeration: returns `Ok(names)` only when `RegEnumKeyExW`
+/// terminates cleanly with `ERROR_NO_MORE_ITEMS`. Any other Win32 error status
+/// (such as `ERROR_KEY_DELETED`, `ERROR_MORE_DATA`, or `ERROR_ACCESS_DENIED`)
+/// returns `Err(status)`.
+pub fn reg_enum_subkeys_checked(key: HKEY) -> Result<Vec<String>, u32> {
+    enum_subkeys_with(|index, name_buf| {
+        let mut len = name_buf.len() as u32;
+        let status = unsafe {
+            RegEnumKeyExW(
+                key,
+                index,
+                name_buf.as_mut_ptr(),
+                &mut len,
+                ptr::null(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        };
+        (status, len)
+    })
+}
+
 pub fn reg_enum_subkeys(key: HKEY) -> Vec<String> {
     let mut result = Vec::new();
     let mut index = 0u32;
@@ -518,5 +582,66 @@ mod tests {
             Some(4_293_918_720)
         );
         assert_eq!(decode_reg_memory_bytes(REG_BINARY, &[1, 2]), Some(0));
+    }
+
+    #[test]
+    fn enum_subkeys_checked_fails_closed_unless_error_no_more_items() {
+        let items = ["DynamicKeywords", "HyperVFirewallPolicy"];
+        let ok = enum_subkeys_with(|index, buf| {
+            let i = index as usize;
+            if i < items.len() {
+                let wide: Vec<u16> = items[i].encode_utf16().collect();
+                buf[..wide.len()].copy_from_slice(&wide);
+                (ERROR_SUCCESS, wide.len() as u32)
+            } else {
+                (ERROR_NO_MORE_ITEMS, 0)
+            }
+        });
+        assert_eq!(
+            ok,
+            Ok(vec![
+                "DynamicKeywords".to_owned(),
+                "HyperVFirewallPolicy".to_owned(),
+            ])
+        );
+
+        // ERROR_KEY_DELETED (1018) on index 0 must return Err(1018), never Ok(vec![]).
+        const ERROR_KEY_DELETED: u32 = 1018;
+        assert_eq!(
+            enum_subkeys_with(|_, _| (ERROR_KEY_DELETED, 0)),
+            Err(ERROR_KEY_DELETED)
+        );
+
+        // ERROR_KEY_DELETED mid-enumeration must also fail closed.
+        assert_eq!(
+            enum_subkeys_with(|index, buf| {
+                if index == 0 {
+                    let wide: Vec<u16> = "DynamicKeywords".encode_utf16().collect();
+                    buf[..wide.len()].copy_from_slice(&wide);
+                    (ERROR_SUCCESS, wide.len() as u32)
+                } else {
+                    (ERROR_KEY_DELETED, 0)
+                }
+            }),
+            Err(ERROR_KEY_DELETED)
+        );
+
+        // ERROR_MORE_DATA must return Err(ERROR_MORE_DATA).
+        assert_eq!(
+            enum_subkeys_with(|_, _| (ERROR_MORE_DATA, 0)),
+            Err(ERROR_MORE_DATA)
+        );
+
+        // Exceeding safety cap without ERROR_NO_MORE_ITEMS must fail closed.
+        assert_eq!(
+            enum_subkeys_with(|_, buf| {
+                buf[0] = b'a' as u16;
+                (ERROR_SUCCESS, 1)
+            }),
+            Err(ERROR_MORE_DATA)
+        );
+
+        // Invalid/null HKEY against real Win32 RegEnumKeyExW must return Err(status).
+        assert!(reg_enum_subkeys_checked(ptr::null_mut()).is_err());
     }
 }

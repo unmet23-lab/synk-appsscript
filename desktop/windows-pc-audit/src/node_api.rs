@@ -14,7 +14,10 @@ use std::{
     },
     thread,
 };
-use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows_sys::Win32::System::LibraryLoader::{
+    GetModuleHandleExW, GetModuleHandleW, GetProcAddress,
+    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN,
+};
 
 type Env = *mut c_void;
 type Value = *mut c_void;
@@ -55,6 +58,7 @@ const MAX_INFLIGHT: usize = 8;
 const NAPI_TSFN_BLOCKING: i32 = 1;
 const NAPI_TSFN_RELEASE: i32 = 0;
 const NAPI_TSFN_ABORT: i32 = 1;
+const NAPI_CLOSING: i32 = 16;
 
 static INFLIGHT: AtomicUsize = AtomicUsize::new(0);
 
@@ -128,6 +132,17 @@ impl AsyncApi {
 
 impl Api {
     fn load() -> Option<Self> {
+        // Pin this addon DLL in process memory so terminating a worker_threads
+        // environment cannot FreeLibrary() the module while a detached OS worker
+        // thread is still finishing work after tsfn_finalize.
+        let mut self_module = ptr::null_mut();
+        let _ = unsafe {
+            GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                napi_register_module_v1 as *const u16,
+                &mut self_module,
+            )
+        };
         let host = unsafe { GetModuleHandleW(ptr::null()) };
         if host.is_null() {
             return None;
@@ -204,6 +219,7 @@ unsafe extern "C" fn dispatch_sync(env: Env, info: Info) -> Value {
 struct TsfnContext {
     deferred: Deferred,
     resolved: bool,
+    tsfn: ThreadsafeFunction,
     closed: Arc<Mutex<bool>>,
 }
 
@@ -245,9 +261,15 @@ unsafe extern "C" fn tsfn_call_js(
 }
 
 /// Runs once when Node-API tears down the TSFN handle (either after normal release or
-/// during Node/Electron environment teardown). Marks the shared gate closed before Node
-/// frees the TSFN so any late worker skips `call_tsfn`/`release_tsfn` without touching a
-/// freed handle. Note: during env teardown/abort, queued items may still be drained to
+/// during Node/Electron environment teardown). Coordinates with the worker via `ctx.closed`
+/// so the single worker TSFN reference (`initial_thread_count = 1`) is released exactly once:
+/// - If the worker ran first, it already released (or `napi_closing` consumed) the reference
+///   and set `*closed = true`.
+/// - If env teardown runs `tsfn_finalize` first, we mark `*closed = true` (preventing any late
+///   worker from touching `tsfn`) and release the worker's reference right here while the TSFN
+///   is still alive (`state == kClosing`, before `MaybeDelete` / `EmptyQueueAndDelete`),
+///   preventing both UAF and the Node 24.21+/26 deferred-delete TSFN leak.
+/// Note: during env teardown/abort, queued items may still be drained to
 /// `tsfn_call_js(env = null, ...)` after finalize; `tsfn_call_js` checks `env.is_null()`
 /// before touching `context`.
 unsafe extern "C" fn tsfn_finalize(
@@ -258,7 +280,16 @@ unsafe extern "C" fn tsfn_finalize(
     if !finalize_data.is_null() {
         let ctx = Box::from_raw(finalize_data as *mut TsfnContext);
         let mut closed = ctx.closed.lock().unwrap_or_else(|e| e.into_inner());
-        *closed = true;
+        if !*closed {
+            *closed = true;
+            if !ctx.tsfn.is_null() {
+                if let Some(Some(api)) = API.get() {
+                    if let Some(async_api) = &api.async_api {
+                        let _ = (async_api.release_tsfn)(ctx.tsfn, NAPI_TSFN_RELEASE);
+                    }
+                }
+            }
+        }
         drop(closed);
         drop(ctx);
     }
@@ -306,6 +337,7 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
     let ctx_ptr = Box::into_raw(Box::new(TsfnContext {
         deferred,
         resolved: false,
+        tsfn: ptr::null_mut(),
         closed: Arc::clone(&closed_gate),
     }));
 
@@ -330,6 +362,7 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
         resolve_immediate(api, async_api, env, deferred, r#"{"ok":false,"error":"tsfn-create-failed"}"#);
         return promise;
     }
+    (*ctx_ptr).tsfn = tsfn;
 
     let tsfn_addr = tsfn as usize;
     let worker_closed = closed_gate;
@@ -358,9 +391,12 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
                         if rc == 0 {
                             let _ = (async_api.release_tsfn)(tsfn_ptr, NAPI_TSFN_RELEASE);
                         } else {
-                            // Host environment is closing/aborted (e.g. napi_closing = 16);
-                            // reclaim the unqueued payload and never touch tsfn_ptr again.
+                            // Reclaim the unqueued payload. If Node returned napi_closing (16),
+                            // Push() already decremented thread_count; otherwise release once.
                             drop(Box::from_raw(payload_ptr));
+                            if rc != NAPI_CLOSING {
+                                let _ = (async_api.release_tsfn)(tsfn_ptr, NAPI_TSFN_RELEASE);
+                            }
                         }
                     }
                 }
@@ -369,8 +405,13 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
         });
 
     if spawn_res.is_err() {
-        // Resolve on main thread, mark context resolved, and abort TSFN so tsfn_finalize frees ctx_ptr.
+        // Resolve on main thread, mark context resolved and gate closed (since ABORT below
+        // consumes the worker reference), so tsfn_finalize frees ctx_ptr without double-release.
         (*ctx_ptr).resolved = true;
+        {
+            let mut closed = (*ctx_ptr).closed.lock().unwrap_or_else(|e| e.into_inner());
+            *closed = true;
+        }
         resolve_immediate(api, async_api, env, deferred, r#"{"ok":false,"error":"thread-spawn-failed"}"#);
         let _ = (async_api.release_tsfn)(tsfn, NAPI_TSFN_ABORT);
     }

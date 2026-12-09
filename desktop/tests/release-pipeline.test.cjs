@@ -573,3 +573,162 @@ test('A2 · GA22: 불완전한 플랫폼 전체 후보는 베이스의 app.asar.
   fs.writeFileSync(path.join(nativeAsarOnly,'resources','motif-node','node.exe'),goodNode);
   assert.equal(runtime.applySmokeCandidate({candidate:asarOnly,native:nativeAsarOnly,client:'platform',basename:'SYNKPlatformPreview',asar,resedit:rwResedit}).hasCandidateExe,false);
 });
+
+// ── PC 점검 Rust N-API(pc-audit-win-x64.node) Electron ASAR 패키징 · 타깃 분리 · SHA-256 fail-closed 검증 ──
+test('PC audit native addon: win32-x64 platform만 asarUnpack, .sha256은 app.asar 봉인 유지, 비-win32-x64 스테이징 제외 및 SHA-256 fail-closed',async t=>{
+  const pkg=require('../tools/package.cjs');
+  const buildRel=require('../tools/build-platform-release.cjs');
+  const runtimeTools=require('../tools/motif-node-runtime.cjs');
+  const asar=require('@electron/asar');
+  const {sourceHash}=require('../tools/source-hash.cjs');
+
+  // 1) asarUnpack 규칙: win32+x64 platform만 .node 언팩, .sha256은 어떤 타깃에서도 언팩 금지(GE4)
+  for(const mode of ['development','release']){
+    const winX64=pkg.configFor('platform',{mode,platform:'win32',arch:'x64'});
+    assert.ok(winX64.asarUnpack.includes(pkg.PC_AUDIT_NATIVE_MODULE),mode+' win32-x64 must unpack pc-audit-win-x64.node');
+    assert.equal(winX64.asarUnpack.includes(pkg.PC_AUDIT_NATIVE_SHA),false,mode+' .sha256 must stay sealed inside app.asar');
+    for(const [platform,arch] of [['darwin','arm64'],['darwin','x64'],['win32','arm64']]){
+      const other=pkg.configFor('platform',{mode,platform,arch});
+      assert.equal(other.asarUnpack.includes(pkg.PC_AUDIT_NATIVE_MODULE),false,`${mode} ${platform}-${arch} must not unpack Windows .node`);
+      assert.equal(other.asarUnpack.includes(pkg.PC_AUDIT_NATIVE_SHA),false,`${mode} ${platform}-${arch} must not unpack .sha256`);
+    }
+    for(const client of ['world','messenger']){
+      assert.equal(pkg.configFor(client,{mode,platform:'win32',arch:'x64'}).asarUnpack,undefined);
+    }
+  }
+
+  // 2) prepare() 스테이징 및 fail-closed 검증(원본 root/sourceHash 불변)
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-pc-audit-pkg-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const root=path.join(dir,'desktop');
+  const write=(rel,data)=>{const p=path.join(root,rel);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,data);};
+  write('src/main.cjs',"'use strict';\n");
+  write('src/pc-audit-native.cjs',"'use strict';\n");
+  const modBytes=Buffer.from('synthetic-pc-audit-win-x64-node-bytes');
+  const modSha=sha256Hex(modBytes);
+  write(pkg.PC_AUDIT_NATIVE_MODULE,modBytes);
+  write(pkg.PC_AUDIT_NATIVE_SHA,modSha+'\n');
+  for(const name of ['index.html','launcher.mjs','launcher.css'])write('renderer/'+name,'/* synthetic */\n');
+  write('assets/synthetic.txt','asset');
+  const initialSourceHash=sourceHash(root);
+
+  // win32-x64 platform: SHA-256 일치 시 통과, 스테이지에 .node · .sha256 모두 포함
+  const winCfg=pkg.prepare('platform',{mode:'development',platform:'win32',arch:'x64'},{desktopRoot:root,verifyRenderer:()=>{}});
+  assert.equal(fs.existsSync(path.join(winCfg.directories.app,pkg.PC_AUDIT_NATIVE_MODULE)),true);
+  assert.equal(fs.existsSync(path.join(winCfg.directories.app,pkg.PC_AUDIT_NATIVE_SHA)),true);
+
+  // GA2: platform/arch를 생략한 prepare()도 configFor()와 동일하게 win32/x64 기본값으로 검증·보존한다
+  const defaultCfg=pkg.prepare('platform',{mode:'development'},{desktopRoot:root,verifyRenderer:()=>{}});
+  assert.ok(defaultCfg.asarUnpack.includes(pkg.PC_AUDIT_NATIVE_MODULE));
+  assert.equal(fs.existsSync(path.join(defaultCfg.directories.app,pkg.PC_AUDIT_NATIVE_MODULE)),true);
+
+  // darwin arm64/x64 · win32 arm64 · world: 스테이지에서 Windows .node 제외, 원본과 sourceHash 유지
+  for(const [client,platform,arch] of [['platform','darwin','arm64'],['platform','darwin','x64'],['platform','win32','arm64'],['world','win32','x64']]){
+    const cfg=pkg.prepare(client,{mode:'development',platform,arch},{desktopRoot:root,verifyRenderer:()=>{}});
+    assert.equal(fs.existsSync(path.join(cfg.directories.app,pkg.PC_AUDIT_NATIVE_MODULE)),false,`${client} ${platform}-${arch} stage must exclude Windows .node`);
+  }
+  assert.equal(sourceHash(root),initialSourceHash,'non-target pruning must not mutate source root or sourceHash');
+
+  // GA1: stage/src/native가 심볼릭 링크/정션이면 삭제 전에 예외를 던지고 원본 .node를 절대 지우지 않는다
+  const outsideNative=path.join(dir,'outside-native');
+  fs.mkdirSync(outsideNative,{recursive:true});
+  const outsideMod=path.join(outsideNative,'pc-audit-win-x64.node');
+  fs.writeFileSync(outsideMod,modBytes);
+  const linkedStage=path.join(dir,'linked-stage');
+  fs.mkdirSync(path.join(linkedStage,'src'),{recursive:true});
+  fs.symlinkSync(outsideNative,path.join(linkedStage,'src','native'),process.platform==='win32'?'junction':'dir');
+  assert.throws(()=>pkg.pruneNonTargetPcAuditNative(linkedStage,{clientId:'platform',platform:'darwin',arch:'arm64'}),/real directory|link or junction/);
+  assert.equal(fs.existsSync(outsideMod),true,'linked target .node must never be deleted');
+
+  // 변조된 .node · 잘못된 .sha256 · 누락된 .node는 win32-x64(기본값 포함) platform prepare()에서 fail-closed 거부
+  write(pkg.PC_AUDIT_NATIVE_MODULE,Buffer.from('tampered-node-bytes'));
+  assert.throws(()=>pkg.prepare('platform',{mode:'development',platform:'win32',arch:'x64'},{desktopRoot:root,verifyRenderer:()=>{}}),/SHA-256 mismatch/);
+  assert.throws(()=>pkg.prepare('platform',{mode:'development'},{desktopRoot:root,verifyRenderer:()=>{}}),/SHA-256 mismatch/);
+  write(pkg.PC_AUDIT_NATIVE_MODULE,modBytes);
+  write(pkg.PC_AUDIT_NATIVE_SHA,'not-hex\n');
+  assert.throws(()=>pkg.prepare('platform',{mode:'development',platform:'win32',arch:'x64'},{desktopRoot:root,verifyRenderer:()=>{}}),/SHA-256 pin is invalid/);
+  write(pkg.PC_AUDIT_NATIVE_SHA,modSha+'\n');
+  fs.unlinkSync(path.join(root,pkg.PC_AUDIT_NATIVE_MODULE));
+  assert.throws(()=>pkg.prepare('platform',{mode:'development',platform:'win32',arch:'x64'},{desktopRoot:root,verifyRenderer:()=>{}}),/native module is missing/);
+  write(pkg.PC_AUDIT_NATIVE_MODULE,modBytes);
+
+  // 3) build-platform-release.cjs prepareTargetPcAuditNative · verifyDeliveredPcAuditNative · 실제 저장소 검증
+  const frozenOut=path.join(dir,'frozen');
+  const def={schemaVersion:1,product:'platform',channel:'preview',version:'0.4.9',releaseId:'platform-preview-0.4.9',buildId:'20261209.1',manifestUrl:'https://synk.im/desktop/releases/preview.json'};
+  freeze({source:root,output:frozenOut,definition:def});
+  const winStage=path.join(dir,'stage-win'),macStage=path.join(dir,'stage-mac');
+  fs.cpSync(path.join(frozenOut,'source'),winStage,{recursive:true});
+  fs.cpSync(path.join(frozenOut,'source'),macStage,{recursive:true});
+  const winRes=buildRel.prepareTargetPcAuditNative(winStage,{platform:'win32',arch:'x64'});
+  assert.deepEqual(winRes,{verified:true,sha256:modSha});
+  assert.equal(fs.existsSync(path.join(winStage,pkg.PC_AUDIT_NATIVE_MODULE)),true);
+  const macRes=buildRel.prepareTargetPcAuditNative(macStage,{platform:'darwin',arch:'arm64'});
+  assert.deepEqual(macRes,{verified:false,sha256:null});
+  assert.equal(fs.existsSync(path.join(macStage,pkg.PC_AUDIT_NATIVE_MODULE)),false);
+  assert.equal(validateSnapshot(frozenOut).sourceHash,sourceHash(path.join(frozenOut,'source')),'frozen snapshot remains intact');
+
+  // 변조된 winStage는 fail-closed
+  fs.writeFileSync(path.join(winStage,pkg.PC_AUDIT_NATIVE_MODULE),'corrupted');
+  assert.throws(()=>buildRel.prepareTargetPcAuditNative(winStage,{platform:'win32',arch:'x64'}),/SHA-256 mismatch/);
+
+  // 4) CA2 · A1 · A2: guardPcAuditNative 및 verifyDeliveredPcAuditNative(null/''/undefined fail-closed + app.asar 봉인 .sha256 삼중 대조)
+  const appOut=path.join(dir,'delivered');
+  const resDir=path.join(appOut,'resources');
+  const unpackedNative=path.join(resDir,'app.asar.unpacked','src','native');
+  fs.mkdirSync(unpackedNative,{recursive:true});
+  fs.writeFileSync(path.join(unpackedNative,'pc-audit-win-x64.node'),modBytes);
+
+  // 경량 디렉터리(app.asar 없음): 정상 해시 통과, null(미동봉인데 .node 존재) · '' · undefined 모두 fail-closed
+  assert.equal(runtimeTools.verifyDeliveredPcAuditNative({resourcesDir:resDir,platform:'win32',arch:'x64',expectedSha256:modSha}).verified,true);
+  assert.throws(()=>runtimeTools.verifyDeliveredPcAuditNative({resourcesDir:resDir,platform:'win32',arch:'x64',expectedSha256:null}),/without an expected SHA-256 pin/);
+  assert.throws(()=>runtimeTools.verifyDeliveredPcAuditNative({resourcesDir:resDir,platform:'win32',arch:'x64',expectedSha256:''}),/invalid expected SHA-256/);
+  assert.throws(()=>runtimeTools.verifyDeliveredPcAuditNative({resourcesDir:resDir,platform:'win32',arch:'x64'}),/invalid expected SHA-256/);
+  assert.throws(()=>runtimeTools.verifyDeliveredPcAuditNative({resourcesDir:resDir,platform:'darwin',arch:'arm64'}),/Non-Windows-x64/);
+
+  // null(명시 미동봉) + 언팩된 .node 부재 시에만 정상 통과
+  const emptyRes=path.join(dir,'empty-delivered','resources');
+  fs.mkdirSync(emptyRes,{recursive:true});
+  assert.deepEqual(runtimeTools.verifyDeliveredPcAuditNative({resourcesDir:emptyRes,platform:'win32',arch:'x64',expectedSha256:null}),{verified:false,sha256:null});
+
+  // 실제 app.asar 생성: 봉인된 .sha256 + expectedSha256 + 언팩된 .node 삼중 대조
+  const asarSrc=path.join(dir,'asar-src');
+  fs.mkdirSync(path.join(asarSrc,'src','native'),{recursive:true});
+  fs.writeFileSync(path.join(asarSrc,'package.json'),JSON.stringify({name:'synk-pc-audit-test',version:'0.0.1',main:'src/main.cjs'}));
+  fs.writeFileSync(path.join(asarSrc,'src','main.cjs'),'module.exports=1;\n');
+  fs.writeFileSync(path.join(asarSrc,'src','native','pc-audit-win-x64.sha256'),modSha+'\n');
+  const asarPath=path.join(resDir,'app.asar');
+  await asar.createPackage(asarSrc,asarPath);
+
+  const guardedCfg=pkg.prepare('platform',{mode:'development',platform:'win32',arch:'x64'},{desktopRoot:root,verifyRenderer:()=>{}});
+  const pcGuard=pkg.guardPcAuditNative(guardedCfg,{platform:'win32',arch:'x64'},{asar});
+  assert.throws(()=>pcGuard.verifyBuilt(),/never verified/);
+  const hookCtx={appOutDir:appOut,packager:{appInfo:{productFilename:'SYNKPlatformPreview'}}};
+  await guardedCfg.afterPack(hookCtx);
+  await guardedCfg.afterSign(hookCtx);
+  const builtResults=pcGuard.verifyBuilt();
+  assert.equal(builtResults.length,1);
+  assert.equal(builtResults[0].verified,true);
+  assert.equal(builtResults[0].sha256,modSha);
+
+  // prepare()를 거치지 않은 config에 guardPcAuditNative를 걸면 pin 누락으로 fail-closed
+  assert.throws(()=>pkg.guardPcAuditNative({executableName:'SYNKPlatformPreview'},{platform:'win32',arch:'x64'}),/pin is missing/);
+
+  // 봉인된 app.asar 안의 .sha256이 언팩된 .node/expectedSha256과 다르면 삼중 대조에서 거부
+  fs.writeFileSync(path.join(asarSrc,'src','native','pc-audit-win-x64.sha256'),'0'.repeat(64)+'\n');
+  await asar.createPackage(asarSrc,asarPath);
+  assert.throws(()=>pcGuard.verifyBuilt(),/Sealed app\.asar pc-audit SHA-256 pin differs/);
+  fs.writeFileSync(path.join(asarSrc,'src','native','pc-audit-win-x64.sha256'),modSha+'\n');
+  await asar.createPackage(asarSrc,asarPath);
+
+  // .sha256이 언팩되면 거부(GE4), .node가 변조되면 거부
+  fs.writeFileSync(path.join(unpackedNative,'pc-audit-win-x64.sha256'),modSha+'\n');
+  await assert.rejects(guardedCfg.afterSign(hookCtx),/sealed inside app\.asar/);
+  fs.unlinkSync(path.join(unpackedNative,'pc-audit-win-x64.sha256'));
+  fs.writeFileSync(path.join(unpackedNative,'pc-audit-win-x64.node'),'tampered');
+  await assert.rejects(guardedCfg.afterSign(hookCtx),/SHA-256 mismatch/);
+  assert.throws(()=>pcGuard.verifyBuilt(),/SHA-256 mismatch/);
+
+  // 실제 저장소 desktop/의 pc-audit-win-x64.node + .sha256 검증 통과
+  const realCheck=pkg.verifyPcAuditNative(path.resolve(__dirname,'..'),{required:true});
+  assert.equal(realCheck.verified,true);
+  assert.match(realCheck.sha256,/^[a-f0-9]{64}$/);
+});

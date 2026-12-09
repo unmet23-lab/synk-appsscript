@@ -50,7 +50,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::win_util::{
-    expand_env_strings, from_wide_nul_terminated, reg_enum_subkeys, reg_open_key,
+    expand_env_strings, from_wide_nul_terminated, reg_enum_subkeys_checked, reg_open_key,
     reg_read_json_value, reg_read_string, reg_subkey_and_value_counts, strip_exe_suffix,
     system_directory, to_wide_null, ComGuard, LocalAllocGuard, OwnedHandle,
 };
@@ -407,13 +407,14 @@ fn check_local_policy_modify_state(state: NET_FW_MODIFY_STATE) -> Result<(), Str
 /// `Global`, or future Firewall CSP keys), or any query/enumeration error triggers fallback to
 /// PowerShell `ActiveStore`.
 fn check_firewall_mdm_store_absent(
-    open_result: Result<(Option<(u32, u32)>, Vec<String>), u32>,
+    open_result: Result<(Option<(u32, u32)>, Result<Vec<String>, u32>), u32>,
 ) -> Result<(), String> {
     match open_result {
         Err(code) if code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND => Ok(()),
         Err(_) => Err("policy-store-fallback".to_owned()),
         Ok((None, _)) => Err("policy-store-fallback".to_owned()),
-        Ok((Some((sub_count, val_count)), subkeys)) => {
+        Ok((_, Err(_))) => Err("policy-store-fallback".to_owned()),
+        Ok((Some((sub_count, val_count)), Ok(subkeys))) => {
             if val_count > 0 || subkeys.len() != sub_count as usize {
                 return Err("policy-store-fallback".to_owned());
             }
@@ -460,7 +461,7 @@ fn ensure_no_firewall_policy_override() -> Result<(), String> {
     ) {
         Ok(mdm_root) => {
             let counts = reg_subkey_and_value_counts(mdm_root.0);
-            let subkeys = reg_enum_subkeys(mdm_root.0);
+            let subkeys = reg_enum_subkeys_checked(mdm_root.0);
             Ok((counts, subkeys))
         }
         Err(code) => Err(code),
@@ -705,25 +706,25 @@ mod tests {
         );
 
         // FirewallPolicy\Mdm CSP store: missing or only benign Win11 default keys -> OK;
-        // any profile/unknown subkey, root value, count mismatch, or error -> fail-closed fallback.
+        // any profile/unknown subkey, root value, count mismatch, or enumeration/query error -> fail-closed fallback.
         assert!(check_firewall_mdm_store_absent(Err(ERROR_FILE_NOT_FOUND)).is_ok());
-        assert!(check_firewall_mdm_store_absent(Ok((Some((0, 0)), vec![]))).is_ok());
+        assert!(check_firewall_mdm_store_absent(Ok((Some((0, 0)), Ok(vec![])))).is_ok());
         assert!(check_firewall_mdm_store_absent(Ok((
             Some((2, 0)),
-            vec![
+            Ok(vec![
                 "DynamicKeywords".to_owned(),
                 "HyperVFirewallPolicy".to_owned(),
-            ]
+            ])
         )))
         .is_ok());
         assert_eq!(
             check_firewall_mdm_store_absent(Ok((
                 Some((3, 0)),
-                vec![
+                Ok(vec![
                     "DynamicKeywords".to_owned(),
                     "HyperVFirewallPolicy".to_owned(),
                     "PublicProfile".to_owned(),
-                ]
+                ])
             )))
             .unwrap_err(),
             "policy-store-fallback"
@@ -731,26 +732,46 @@ mod tests {
         assert_eq!(
             check_firewall_mdm_store_absent(Ok((
                 Some((1, 0)),
-                vec!["FutureUnknownCspKey".to_owned()]
+                Ok(vec!["FutureUnknownCspKey".to_owned()])
             )))
             .unwrap_err(),
             "policy-store-fallback"
         );
         assert_eq!(
-            check_firewall_mdm_store_absent(Ok((Some((0, 1)), vec![]))).unwrap_err(),
+            check_firewall_mdm_store_absent(Ok((Some((0, 1)), Ok(vec![])))).unwrap_err(),
             "policy-store-fallback"
         );
         assert_eq!(
-            check_firewall_mdm_store_absent(Ok((Some((2, 0)), vec!["DynamicKeywords".to_owned()])))
-                .unwrap_err(),
+            check_firewall_mdm_store_absent(Ok((
+                Some((2, 0)),
+                Ok(vec!["DynamicKeywords".to_owned()])
+            )))
+            .unwrap_err(),
             "policy-store-fallback"
         );
         assert_eq!(
-            check_firewall_mdm_store_absent(Ok((None, vec![]))).unwrap_err(),
+            check_firewall_mdm_store_absent(Ok((None, Ok(vec![])))).unwrap_err(),
             "policy-store-fallback"
         );
         assert_eq!(
             check_firewall_mdm_store_absent(Err(5)).unwrap_err(),
+            "policy-store-fallback"
+        );
+        // GA3: Enumeration failure (e.g. ERROR_KEY_DELETED=1018 or ERROR_MORE_DATA=234)
+        // must fail closed even when subkey count was previously observed as 0.
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((Some((0, 0)), Err(1018 /* ERROR_KEY_DELETED */))))
+                .unwrap_err(),
+            "policy-store-fallback"
+        );
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((Some((2, 0)), Err(234 /* ERROR_MORE_DATA */))))
+                .unwrap_err(),
+            "policy-store-fallback"
+        );
+        assert_eq!(
+            check_firewall_mdm_store_absent(Ok((Some((0, 0)), Err(5 /* ERROR_ACCESS_DENIED */))))
+                .unwrap_err(),
             "policy-store-fallback"
         );
     }

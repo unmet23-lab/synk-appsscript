@@ -22,6 +22,118 @@ const { MOTIF_NODE_VERSION, MOTIF_NODE_ARCHIVE_PINS, nodeBinaryName, sha256File 
 // GE4: 해시 검증기 motif-node-pins.cjs는 꺼내지 않는다(서명된 app.asar 안에 봉인된 채로 둔다)
 const MOTIF_ASAR_UNPACK = Object.freeze(['src/solio-motif-mcp-server.cjs', 'src/solio-motif-lock.cjs', 'src/solio-motif-crypto.cjs', 'src/motif-core/**']);
 
+// Windows x64 플랫폼 전용 PC 점검 Rust N-API 애드온 패키징 규칙:
+// - pc-audit-win-x64.sha256은 서명된 app.asar 안에 봉인 유지(GE4: asarUnpack 제외)
+// - pc-audit-win-x64.node는 win32+x64 platform 빌드에서만 asarUnpack에 넣고,
+//   macOS 및 non-win32-x64 타깃 스테이징에서는 제외해 공증·서명 방해와 용량 낭비를 막는다.
+const PC_AUDIT_NATIVE_MODULE = 'src/native/pc-audit-win-x64.node';
+const PC_AUDIT_NATIVE_SHA = 'src/native/pc-audit-win-x64.sha256';
+const PC_AUDIT_NATIVE_LOADER = 'src/pc-audit-native.cjs';
+
+function isPcAuditNativeTarget({ clientId = 'platform', platform, arch } = {}) {
+  return clientId === 'platform' && platform === 'win32' && arch === 'x64';
+}
+
+function lstatOrNull(file, fsImpl = fs) {
+  try {
+    return fsImpl.lstatSync(file);
+  } catch (err) {
+    if (err?.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+function verifyPcAuditNative(rootDir, { required = false, fsImpl = fs } = {}) {
+  const root = path.resolve(rootDir);
+  const loaderStat = lstatOrNull(path.join(root, PC_AUDIT_NATIVE_LOADER), fsImpl);
+  const modPath = path.join(root, PC_AUDIT_NATIVE_MODULE);
+  const shaPath = path.join(root, PC_AUDIT_NATIVE_SHA);
+  const modStat = lstatOrNull(modPath, fsImpl);
+  const shaStat = lstatOrNull(shaPath, fsImpl);
+  if (!required && !loaderStat && !modStat && !shaStat) {
+    return { verified: false, sha256: null };
+  }
+  assert(shaStat && shaStat.isFile() && !shaStat.isSymbolicLink(), 'pc-audit native SHA-256 pin is missing or not a regular file');
+  assert(modStat && modStat.isFile() && !modStat.isSymbolicLink(), 'pc-audit native module is missing or not a regular file');
+  const expected = fsImpl.readFileSync(shaPath, 'utf8').trim();
+  assert(SHA256_RE.test(expected), 'pc-audit native SHA-256 pin is invalid');
+  const actual = sha256Buffer(fsImpl.readFileSync(modPath));
+  assert(actual === expected, 'pc-audit native module SHA-256 mismatch');
+  return { verified: true, sha256: expected };
+}
+
+function pruneNonTargetPcAuditNative(stageDir, { clientId = 'platform', platform, arch, fsImpl = fs } = {}) {
+  if (isPcAuditNativeTarget({ clientId, platform, arch })) return false;
+  const stageRoot = path.resolve(stageDir);
+  const rootStat = lstatOrNull(stageRoot, fsImpl);
+  if (!rootStat) return false;
+  assert(!rootStat.isSymbolicLink() && rootStat.isDirectory(), `Stage directory must be a real directory (not a link or junction): ${stageRoot}`);
+  const parts = PC_AUDIT_NATIVE_MODULE.split('/');
+  let cur = stageRoot;
+  for (let i = 0; i < parts.length - 1; i++) {
+    cur = path.join(cur, parts[i]);
+    const st = lstatOrNull(cur, fsImpl);
+    if (!st) return false;
+    assert(!st.isSymbolicLink() && st.isDirectory(), `Stage path component must be a real directory (not a link or junction): ${cur}`);
+  }
+  const stagedMod = path.join(cur, parts[parts.length - 1]);
+  if (lstatOrNull(stagedMod, fsImpl)) {
+    fsImpl.rmSync(stagedMod, { force: true });
+    return true;
+  }
+  return false;
+}
+
+function verifyDeliveredPcAuditNative({ resourcesDir, platform, arch, expectedSha256, asar = null, fsImpl = fs } = {}) {
+  const resDir = path.resolve(resourcesDir);
+  const unpackedDir = path.join(resDir, 'app.asar.unpacked');
+  const unpackedMod = path.join(unpackedDir, PC_AUDIT_NATIVE_MODULE);
+  const unpackedSha = path.join(unpackedDir, PC_AUDIT_NATIVE_SHA);
+  assert(!lstatOrNull(unpackedSha, fsImpl), 'pc-audit native SHA-256 pin must remain sealed inside app.asar');
+  if (!isPcAuditNativeTarget({ clientId: 'platform', platform, arch })) {
+    assert(!lstatOrNull(unpackedMod, fsImpl), 'Non-Windows-x64 build must not ship unpacked pc-audit-win-x64.node');
+    return { verified: false, sha256: null };
+  }
+  if (expectedSha256 === null) {
+    assert(!lstatOrNull(unpackedMod, fsImpl), 'Unverified pc-audit-win-x64.node must not be unpacked without an expected SHA-256 pin');
+    return { verified: false, sha256: null };
+  }
+  assert(typeof expectedSha256 === 'string' && SHA256_RE.test(expectedSha256), 'Delivered pc-audit native module has invalid expected SHA-256');
+  const unpackedRootStat = lstatOrNull(unpackedDir, fsImpl);
+  assert(unpackedRootStat && unpackedRootStat.isDirectory() && !unpackedRootStat.isSymbolicLink(), 'Delivered app.asar.unpacked directory is missing or not a real directory');
+  const unpackedParts = PC_AUDIT_NATIVE_MODULE.split('/');
+  let cur = unpackedDir;
+  for (let i = 0; i < unpackedParts.length - 1; i++) {
+    cur = path.join(cur, unpackedParts[i]);
+    const dirSt = lstatOrNull(cur, fsImpl);
+    assert(dirSt && dirSt.isDirectory() && !dirSt.isSymbolicLink(), `Delivered unpacked directory must be a real directory: ${cur}`);
+  }
+  const st = lstatOrNull(unpackedMod, fsImpl);
+  assert(st && st.isFile() && !st.isSymbolicLink(), 'Delivered unpacked pc-audit-win-x64.node is missing or not a regular file');
+  const actual = sha256Buffer(fsImpl.readFileSync(unpackedMod));
+  assert(actual === expectedSha256, 'Delivered unpacked pc-audit-win-x64.node SHA-256 mismatch');
+  const asarPath = path.join(resDir, 'app.asar');
+  if (typeof fsImpl.existsSync === 'function' && fsImpl.existsSync(asarPath)) {
+    let asarMod = asar;
+    if (!asarMod) {
+      try { asarMod = require('@electron/asar'); } catch { asarMod = null; }
+    }
+    if (asarMod) {
+      const asarStat = lstatOrNull(asarPath, fsImpl);
+      assert(asarStat && asarStat.isFile() && !asarStat.isSymbolicLink(), 'Packaged app.asar must be a regular file');
+      if (typeof asarMod.uncache === 'function') asarMod.uncache(asarPath);
+      let rawSealed;
+      try { rawSealed = asarMod.extractFile(asarPath, path.normalize(PC_AUDIT_NATIVE_SHA)); } catch {
+        throw Error('Sealed pc-audit native SHA-256 pin is missing from app.asar');
+      }
+      const sealedPin = Buffer.from(rawSealed).toString('utf8').trim();
+      assert(SHA256_RE.test(sealedPin), 'Sealed pc-audit native SHA-256 pin in app.asar is invalid');
+      assert(sealedPin === expectedSha256 && sealedPin === actual, 'Sealed app.asar pc-audit SHA-256 pin differs from unpacked module');
+    }
+  }
+  return { verified: true, sha256: actual };
+}
+
 const MANIFEST = 'motif-node.json';
 const assert = (value, message) => { if (!value) throw Error(message); };
 const SHA256_RE = /^[a-f0-9]{64}$/;
@@ -702,6 +814,12 @@ if (require.main === module) {
 module.exports = {
   MANIFEST,
   MOTIF_ASAR_UNPACK,
+  PC_AUDIT_NATIVE_MODULE,
+  PC_AUDIT_NATIVE_SHA,
+  isPcAuditNativeTarget,
+  verifyPcAuditNative,
+  pruneNonTargetPcAuditNative,
+  verifyDeliveredPcAuditNative,
   deliverMotifNode,
   loadMotifNodePins,
   MOTIF_NODE_MAC_SIGN_IGNORE,
