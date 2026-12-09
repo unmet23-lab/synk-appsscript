@@ -1,0 +1,50 @@
+# cargo-deny 상용 안전 관문 (설계 2.3절). tools/check-shield-gates.mjs가 cargo metadata로 같은 규칙을 직접 검사하고,
+# cargo-deny가 설치된 기기에서는 `cargo deny check`도 함께 돌린다.
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+all-features = false
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "CC0-1.0",
+    "Unicode-3.0",
+]
+# 자체 워크스페이스 크레이트(publish = false)는 라이선스 검사에서 뺀다.
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+deny = [
+    { crate = "reqwest", reason = "Zero-Cloud" },
+    { crate = "hyper", reason = "Zero-Cloud" },
+    { crate = "ureq", reason = "Zero-Cloud" },
+    { crate = "curl", reason = "Zero-Cloud" },
+    { crate = "curl-sys", reason = "Zero-Cloud" },
+    { crate = "tokio-tungstenite", reason = "Zero-Cloud" },
+    { crate = "tungstenite", reason = "Zero-Cloud" },
+    { crate = "winhttp", reason = "Zero-Cloud" },
+    { crate = "socket2", reason = "Zero-Cloud" },
+    { crate = "minreq", reason = "Zero-Cloud" },
+    { crate = "quinn", reason = "Zero-Cloud" },
+    { crate = "surf", reason = "Zero-Cloud" },
+    { crate = "isahc", reason = "Zero-Cloud" },
+    { crate = "attohttpc", reason = "Zero-Cloud" },
+    { crate = "tonic", reason = "Zero-Cloud" },
+]
+
+[advisories]
+version = 2
+yanked = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

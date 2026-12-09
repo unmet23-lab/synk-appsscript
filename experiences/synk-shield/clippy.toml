@@ -1,0 +1,25 @@
+# Zero-Cloud 컴파일 타임 차단. Clippy는 std::net::* 와일드카드를 받지 않으므로 개별 경로를 모두 적는다.
+# std::process::Command는 shield-mcp stdio 래퍼 자식 실행 1곳에서만 #[allow(clippy::disallowed_types, clippy::disallowed_methods)]로 예외를 둔다.
+disallowed-types = [
+    { path = "std::net::TcpStream", reason = "Zero-Cloud: 코어 검사 엔진은 네트워크 연결을 만들지 않는다" },
+    { path = "std::net::TcpListener", reason = "Zero-Cloud: 수신 포트를 열지 않는다" },
+    { path = "std::net::UdpSocket", reason = "Zero-Cloud: UDP 소켓을 만들지 않는다" },
+    { path = "std::net::ToSocketAddrs", reason = "Zero-Cloud: DNS 조회 금지" },
+    { path = "std::net::SocketAddr", reason = "Zero-Cloud: 소켓 주소를 다루지 않는다" },
+    { path = "std::net::SocketAddrV4", reason = "Zero-Cloud" },
+    { path = "std::net::SocketAddrV6", reason = "Zero-Cloud" },
+    { path = "std::net::IpAddr", reason = "Zero-Cloud: URL 규칙은 자체 문자열 판정기를 쓴다" },
+    { path = "std::net::Ipv4Addr", reason = "Zero-Cloud" },
+    { path = "std::net::Ipv6Addr", reason = "Zero-Cloud" },
+    { path = "std::process::Command", reason = "shield-mcp stdio 래퍼 1곳 외 자식 프로세스 실행 금지" },
+]
+disallowed-methods = [
+    { path = "std::net::TcpStream::connect", reason = "Zero-Cloud" },
+    { path = "std::net::TcpStream::connect_timeout", reason = "Zero-Cloud" },
+    { path = "std::net::TcpListener::bind", reason = "Zero-Cloud" },
+    { path = "std::net::UdpSocket::bind", reason = "Zero-Cloud" },
+    { path = "std::net::UdpSocket::connect", reason = "Zero-Cloud" },
+    { path = "std::net::UdpSocket::send_to", reason = "Zero-Cloud" },
+    { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "Zero-Cloud: DNS 조회 금지" },
+    { path = "std::process::Command::new", reason = "shield-mcp stdio 래퍼 1곳 외 자식 프로세스 실행 금지" },
+]

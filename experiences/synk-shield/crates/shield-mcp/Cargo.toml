@@ -1,0 +1,17 @@
+[package]
+name = "shield-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+regex.workspace = true
+shield-pii.workspace = true
+shield-core.workspace = true
+windows-sys.workspace = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"

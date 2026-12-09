@@ -1,0 +1,4 @@
+# 설치본이 VC++ 재배포 패키지(vcruntime140.dll) 없이도 돌게 C 런타임을 정적으로 묶는다.
+# synk-shield-cli.exe는 AI 도구가 솔리오 밖(%LOCALAPPDATA%\SYNK\Shield\bin)에서 띄우므로 특히 필요하다.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

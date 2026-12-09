@@ -1,0 +1,22 @@
+[package]
+name = "shield-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+zeroize.workspace = true
+regex.workspace = true
+chacha20poly1305.workspace = true
+miniz_oxide.workspace = true
+windows-sys.workspace = true
+
+[features]
+# 고장 주입(testCrashAt) 훅. 배포 빌드(.node/.exe)에는 켜지 않는다. cargo test는 cfg(test)로 따로 켜진다.
+test-hooks = []
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"

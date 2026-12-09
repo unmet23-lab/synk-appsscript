@@ -1,0 +1,20 @@
+[package]
+name = "shield-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "synk-shield-cli"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+shield-napi.workspace = true
+shield-mcp.workspace = true
+shield-core.workspace = true
+windows-sys.workspace = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"

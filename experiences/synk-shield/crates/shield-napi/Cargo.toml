@@ -1,0 +1,25 @@
+[package]
+name = "shield-napi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json.workspace = true
+shield-core.workspace = true
+shield-host.workspace = true
+shield-pii.workspace = true
+shield-vuln.workspace = true
+shield-mcp.workspace = true
+windows-sys.workspace = true
+
+[features]
+# JS 통합 시험용 빌드에서만 켠다(shield-pii 시험 명령 노출).
+test-hooks = ["shield-pii/test-hooks"]
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "allow"
