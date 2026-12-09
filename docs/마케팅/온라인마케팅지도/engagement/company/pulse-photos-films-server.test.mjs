@@ -2,7 +2,7 @@ import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {readFile,realpath,rm} from 'node:fs/promises';
-import {basename,dirname} from 'node:path';
+import {basename,dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {request as httpRequest} from 'node:http';
 import {createHash} from 'node:crypto';
@@ -32,6 +32,18 @@ const GONE=[
 ];
 const appFile=path=>new URL('./public/pulse-app/'+(path.endsWith('/')?path+'index.html':path),import.meta.url);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+// 승인된 M03 유호 대표 사진의 SHA-256(pulse-casting-media.test.mjs M03_SHA256과 같은 값, GA8).
+const M03_SHA256='e9f8ee81f5b812e73b172b63c49fb176cc82d9d69b70c2e6a862efd5937c9a2c';
+// 릴리스 후보 컨테이너(CANDIDATE_ROOT)에서 지운 파일이 남아 있으면, 부모 판(PARENT_ROOT)의 같은 경로에 바이트가 똑같은 파일이 있을 때만 물려받은 것으로 본다(GA7).
+const PARENT_APP='docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/';
+async function assertGone(path){
+  if(!existsSync(appFile(path)))return;
+  assert.ok(process.env.CANDIDATE_ROOT,path+' was deleted with the twelve stock models');
+  assert.ok(process.env.PARENT_ROOT,path+' remains in a release candidate without a parent root to inherit it from');
+  const parent=join(process.env.PARENT_ROOT,PARENT_APP,path);
+  assert.ok(existsSync(parent),path+' remains in the release candidate but the parent release never had it');
+  assert.equal(sha(await readFile(appFile(path))),sha(await readFile(parent)),path+' remains in the release candidate with bytes that differ from the parent release');
+}
 let fixture;
 before(async()=>{fixture=await createProductionFixture({seed:false});});
 after(async()=>{
@@ -57,8 +69,10 @@ test('HTTP anonymous casting photos and the films module return exact MIME, nosn
   // 아이돌 · 솔로 열여섯 명의 대표 사진도 공개 목록이 카탈로그에서 읽어 낸다. 11-03 목소리는 뺐다 — 목소리 mp3는 아무에게도 공개 목록에 없다.
   const later=LATER.map(id=>[`assets/casting/${id}.webp`,'image/webp']);
   assert.equal(later.length,16);
-  for(const id of [...IDS,...LATER])for(const n of [1,2,3]){const response=await fetch(fixture.base+`/pulse-app/assets/casting/voice/${id.toUpperCase()}-${n}.mp3`);await response.arrayBuffer();assert.equal(response.status,404,`${id}-${n} voice`);}
-  for(const [path,mime]of [...PHOTOS.map(path=>[path,'image/webp']),...later,['films-view.mjs','text/javascript; charset=utf-8']]){
+  // 지운 옛 스톡모델 12명의 목소리 주소도 모두 404다(GA9).
+  for(const id of [...IDS,...LATER,...DELETED])for(const n of [1,2,3]){const response=await fetch(fixture.base+`/pulse-app/assets/casting/voice/${id.toUpperCase()}-${n}.mp3`);await response.arrayBuffer();assert.equal(response.status,404,`${id}-${n} voice`);}
+  // M03 유호 대표 사진은 이름을 적어 따로 재고, 승인된 바이트(M03_SHA256)인지도 본다(GA8).
+  for(const [path,mime]of [...PHOTOS.map(path=>[path,'image/webp']),...later,['assets/casting/m03.webp','image/webp'],['films-view.mjs','text/javascript; charset=utf-8']]){
     const response=await fetch(fixture.base+'/pulse-app/'+path),bytes=Buffer.from(await response.arrayBuffer());
     assert.equal(response.status,200,path);
     assert.equal(response.headers.get('content-type'),mime,path);
@@ -66,6 +80,7 @@ test('HTTP anonymous casting photos and the films module return exact MIME, nosn
     assert.ok(['no-store','public, max-age=0, must-revalidate'].includes(response.headers.get('cache-control')),path+' public asset must be fetched or revalidated');
     assert.equal(sha(bytes),sha(await readFile(appFile(path))),path+' bytes');
     if(mime==='image/webp'){assert.equal(bytes.subarray(0,4).toString(),'RIFF',path);assert.equal(bytes.subarray(8,12).toString(),'WEBP',path);}
+    if(path==='assets/casting/m03.webp')assert.equal(sha(bytes),M03_SHA256,'the served M03 portrait is the approved one');
   }
 });
 
@@ -126,8 +141,9 @@ test('HTTP withdrawn reference films, the plan library, its boards, full-body re
     assert.doesNotMatch(response.bytes.toString(),/일곱 모델|아이스커피|"projects"\s*:/,path);
   }
   for(const path of GONE){
-    // 릴리스 합성 이미지(CANDIDATE_ROOT, compose.cjs)는 부모 판 파일을 지우지 않고 남겨 두므로 파일 부재는 저장소에서만 재고, 거기서는 아래 404로 막힘을 잰다.
-    if(!process.env.CANDIDATE_ROOT)assert.ok(!existsSync(appFile(path)),path+' was deleted with the twelve stock models');
+    // 저장소에서는 파일이 없어야 한다. 릴리스 합성 이미지(CANDIDATE_ROOT, compose.cjs)는 부모 판 파일을 지우지 않고 남겨 두므로,
+    // 남아 있으면 부모 판(PARENT_ROOT)에 바이트가 똑같은 파일이 있을 때만 받아들인다 — 새로 섞여 든 파일이나 다른 바이트는 실패다(GA7).
+    await assertGone(path);
     const response=await rawGet('/pulse-app/'+path,path.endsWith('.mp4')?{Range:'bytes=0-1'}:{});
     assert.equal(response.status,404,path);assert.equal(response.headers['accept-ranges'],undefined,path);
   }

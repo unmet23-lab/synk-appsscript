@@ -192,7 +192,8 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
     return {auth,row};
   }
   const fileView=file=>({id:file.id,slot:file.slot,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,inline:file.inline});
-  const view=(row,auth)=>({id:row.id,status:row.status,step:row.step||'',answers:row.answers||emptyRequestAnswers(),files:(row.files||[]).map(fileView),csrf:auth?.body?.csrf,number:row.number||''});
+  // droppedModels는 내리지 않고, 모델 단계를 열어 둘지(modelStepOpen)만 내린다(GA3 · GA4).
+  const view=(row,auth)=>({id:row.id,status:row.status,step:row.step||'',answers:row.answers||emptyRequestAnswers(),files:(row.files||[]).map(fileView),csrf:auth?.body?.csrf,number:row.number||'',...(modelStepOpenOf(row)?{modelStepOpen:true}:{})});
 
   function start(input={},{client=''}={}){
     pruneDrafts().catch(()=>{});
@@ -217,14 +218,16 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
       const {auth,row}=draftOf(raw,csrf,{write:true});
       if(row.status!=='draft')throw fail('이미 보낸 의뢰서예요.',409);
       if(!object(input)||Object.keys(input).some(key=>!['answers','step'].includes(key)))throw fail('의뢰서 입력 항목을 확인해 주세요.');
-      const answers=normalizeRequestAnswers(input.answers);
+      // 이 초안에 이미 있던 지운 모델 ID만 빼고 받는다 — 배포 전에 열어 둔 탭이 계속 자동 저장해도 막히지 않게(GA3).
+      const {incoming,stale}=withoutStaleInput(row,input.answers);
+      const answers=normalizeRequestAnswers(incoming);
       // 내 모델 다시 쓰기(판 4, 설계 5-4 · 5판 D8): persona는 붙이기(/api/customer/pulse/draft-persona)로만 생긴다 — 붙임이 있을 때만 그대로 두고(카탈로그 모델 · 헤어는 비운다),
       // 다른 선택으로 바꿔 저장하면 붙임을 지운다. 스위치가 꺼졌으면 붙임이 남아 있어도 persona를 받지 않는다.
       let personaAttach=row.personaAttach||null;
       if(answers.modelChoice==='persona'){if(!personaAttach||!workspaces?.enabled())throw fail('내 모델에서 다시 골라 주세요.',409);answers.models=[];answers.hair='';}
       else personaAttach=null;
       const {personaAttach:dropped,...rest}=row;
-      const updated={...rest,answers,step:text(input.step,20),updatedAt:clock(),...(personaAttach?{personaAttach}:{})};
+      const updated={...rest,answers,step:text(input.step,20),updatedAt:clock(),...(personaAttach?{personaAttach}:{}),...(stale.size?{droppedModels:[...stale].slice(0,4)}:{})};
       store.put(KIND,row.id,updated);
       return {draft:view(updated,auth)};
     });
@@ -296,7 +299,8 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
     const again=row=>{const {invite,expiresAt}=clientProjects.reissueRequestInvite(row.projectId),opened=clientProjects.open(invite);return {number:row.number,at:row.submittedAt,projectId:row.projectId,invite,expiresAt,session:opened.session,csrf:opened.csrf,duplicate:true};};
     if(peek.status==='submitted')return store.transaction(()=>again(peek));
     if(!object(input)||Object.keys(input).some(key=>key!=='answers'))throw fail('의뢰서 입력 항목을 확인해 주세요.');
-    const answers=normalizeRequestAnswers(input.answers,{strict:true});
+    const {incoming,stale}=withoutStaleInput(peek,input.answers);
+    const answers=normalizeRequestAnswers(incoming,{strict:true});
     if(!answers.name)throw fail('제품이나 브랜드 이름을 알려 주세요.');
     if(!answers.contactName||!(answers.email||answers.phone))throw fail('성함과 연락받을 곳(이메일이나 휴대폰)을 알려 주세요.');
     if(!answers.consent||!answers.rights)throw fail('동의 칸을 확인해 주세요.');
@@ -314,7 +318,7 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
       const {row}=draftOf(raw,csrf,{write:true});
       if(row.status==='submitted')return row;
       if(row.status==='sending')throw fail('보내는 중이에요. 잠시 뒤 다시 확인해 주세요.',409);
-      const at=clock(),{consent,rights,...kept}=answers,locked={...row,answers:kept,status:'sending',sendingAt:at,sendingId:randomUUID(),updatedAt:at};store.put(KIND,row.id,locked);return locked;
+      const at=clock(),{consent,rights,...kept}=answers,locked={...row,answers:kept,...(stale.size?{droppedModels:[...stale].slice(0,4)}:{}),status:'sending',sendingAt:at,sendingId:randomUUID(),updatedAt:at};store.put(KIND,row.id,locked);return locked;
     });
     if(sending.status==='submitted')return store.transaction(()=>again(sending));
     // 파일은 앞으로만 옮기고 되돌리지 않는다(옮기고 되돌리던 처음 설계는 잠금이 풀린 사이의 경쟁을 막지 못했다 — GPT 세 회차 · Fable 설계 검토).
@@ -730,15 +734,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(request.status==='confirmed'||request.confirmedAt)throw fail('확인이 끝난 의뢰서예요. 바꿀 내용은 담당자에게 알려 주세요.',409);
     // 지금 카탈로그 밖의 과거 모델 ID(지운 모델)가 이미 의뢰서에 남아 있고 화면이 그대로 돌려보내면, 그 ID만 빼고 나머지 칸을 받는다. 처음 보내는 카탈로그 밖 ID는 그대로 400.
     // droppedModels(내부 칸 — requestView로 내리지 않는다): 앞 저장에서 이미 뺀 이 의뢰의 과거 ID. 같은 구 화면이 2차 · 3차 자동 저장 · 제출에서 다시 보내도 400이 나지 않게 기억한다(GC4).
-    const pastIds=[...(Array.isArray(request.answers?.models)?request.answers.models:[]),...(Array.isArray(request.droppedModels)?request.droppedModels:[])];
-    const stale=new Set(pastIds.filter(id=>typeof id==='string'&&!MODEL_IDS.includes(id)));
-    let incoming=input.answers;
-    if(stale.size&&object(input.answers)&&Array.isArray(input.answers.models)){
-      // 뺀 ID가 첫 모델이었으면 그 모델에 맞춰 고른 헤어 · 옷은 새 첫 모델과 맞지 않으니 비운다(GC5).
-      const rawFirst=input.answers.models[0]||'',filteredModels=input.answers.models.filter(id=>!stale.has(id));
-      incoming={...input.answers,models:filteredModels};
-      if((filteredModels[0]||'')!==rawFirst){incoming.hair='';incoming.outfit='';}
-    }
+    const {incoming,stale}=withoutStaleInput(request,input.answers);
     const strict=action==='request_submit',answers=normalizeRequestAnswers(incoming,{strict}),{consent,rights,...kept}=answers;
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
     /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg)throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);
@@ -803,7 +799,9 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   }
   if(action==='request_confirm'){
     if(request.status==='confirmed')throw fail('이미 확인했어요.',409);
-    studio.request={...request,status:'confirmed',confirmedAt:now,confirmedBy:stamp.authorName};
+    // 고객이 다시 저장하지 않은 채 확인해도 지운 모델(과 그 헤어 · 옷)은 정리한 답으로 확인하고 제작 설계에 옮긴다(GA2).
+    const scrubbed=scrubStoredAnswers(request.answers,request.droppedModels);
+    studio.request={...request,answers:scrubbed.answers,...(scrubbed.droppedModels.length?{droppedModels:scrubbed.droppedModels}:{}),status:'confirmed',confirmedAt:now,confirmedBy:stamp.authorName};
     // 날 없이 확인해 둔 크몽 선결제(GC4 · GB4): 결제한 날과 자료를 확인한 오늘(KST) 중 늦은 날부터 패키지 기간으로 받으실 날을 정한다.
     const pay=request.payment,days=PACKAGE_DAYS[request.answers?.package];
     if(pay?.status==='confirmed'&&pay.prepaid===true&&!pay.dueDate&&days)studio.request.payment={...pay,dueDate:prepaidDue(pay.paidOn,now,days)};
@@ -1106,6 +1104,23 @@ function withoutRemovedModels(answers){
   if((models[0]||'')!==(answers.models[0]||''))for(const key of LOOK_KEYS)out[key]='';
   return out;
 }
+// 이 의뢰(또는 공개 초안)에 이미 있던 지운 모델 ID(앞 답 ∪ 앞서 뺀 droppedModels)만 들어온 답에서 뺀다. 처음 보는 카탈로그 밖 ID는 그대로 두어 normalizeRequestAnswers가 400으로 막는다.
+// 뺀 ID가 첫 모델이었으면 그 모델에 맞춰 고른 헤어 · 옷은 새 첫 모델과 맞지 않으니 비운다(GC5). 방 안 의뢰서(request_save · request_submit)와 공개 초안(save · submit)이 함께 쓴다(GA3).
+function withoutStaleInput(saved,inputAnswers){
+  const pastIds=[...(Array.isArray(saved?.answers?.models)?saved.answers.models:[]),...(Array.isArray(saved?.droppedModels)?saved.droppedModels:[])];
+  const stale=new Set(pastIds.filter(id=>typeof id==='string'&&!MODEL_IDS.includes(id)));
+  if(!stale.size||!object(inputAnswers)||!Array.isArray(inputAnswers.models))return {incoming:inputAnswers,stale};
+  const rawFirst=inputAnswers.models[0]||'',models=inputAnswers.models.filter(id=>!stale.has(id)),incoming={...inputAnswers,models};
+  if((models[0]||'')!==rawFirst){incoming.hair='';incoming.outfit='';}
+  return {incoming,stale};
+}
+// 저장된 답에서 지운 모델을 정리하고(withoutRemovedModels), 뺀 과거 ID를 앞서 기억한 것(priorDropped)과 합쳐 돌려준다(GA2).
+// 담당자가 고객 재저장 없이 바로 확인하는 길에서도 지운 모델 · 그 모델의 헤어 · 옷이 제작 설계로 넘어가지 않게 한다.
+export function scrubStoredAnswers(answers,priorDropped){
+  const removed=Array.isArray(answers?.models)?answers.models.filter(id=>typeof id==='string'&&!MODEL_IDS.includes(id)):[];
+  const prior=Array.isArray(priorDropped)?priorDropped.filter(id=>typeof id==='string'&&!MODEL_IDS.includes(id)):[];
+  return {answers:removed.length?withoutRemovedModels(answers):answers,droppedModels:[...new Set([...prior,...removed])].slice(0,4)};
+}
 function chooseDirection(studio,request,proposal,{option,modelId,note,status,now,stamp,extra={},look={}}){
   const answers=modelId?answersWithModel(request.answers,modelId,look):withoutRemovedModels(request.answers),{look:_old,...rest}=proposal;
   // 제안에 남은 카탈로그 밖 과거 모델 ID(지운 모델)는 고른 · 정리한 방향의 모델로 남기지 않는다.
@@ -1114,6 +1129,10 @@ function chooseDirection(studio,request,proposal,{option,modelId,note,status,now
   // 카탈로그 모델을 고르면 전용 인물 참조를 뗀다. 모델 없이 고른 방향(사람 없이 · 전용 인물)은 붙은 인물을 그대로 둔다.
   // 제안은 의뢰 확인 뒤에만 생기므로 이 조건은 사실상 늘 참이다(전용 인물 조건은 판 3 그대로).
   if(modelId&&(request.confirmedAt||personaRefOf(studio.strategy?.data?.castingSelection?.personaRef)))studio.strategy=strategyWith(studio.strategy,{...studio.strategy.data,castingSelection:catalogCasting(studio.strategy.data?.castingSelection,modelId,look)},stamp);
+  // 모델 없이 정한 방향인데 제작 설계에 지운 모델이 남아 있으면 그 모델 · 헤어 · 옷만 비워 의뢰서와 맞춘다(GA5).
+  // 전용 인물 참조 · 비공개 확장 칸 · 다른 전략 칸 · 이전 판 이력은 그대로 둔다(strategyWith가 앞 판을 이력에 쌓는다).
+  const wasModel=studio.strategy?.data?.castingSelection?.modelId;
+  if(!modelId&&request.confirmedAt&&typeof wasModel==='string'&&wasModel&&!MODEL_IDS.includes(wasModel))studio.strategy=strategyWith(studio.strategy,{...studio.strategy.data,castingSelection:{...studio.strategy.data.castingSelection,modelId:'',hair:'',outfit:''}},stamp);
 }
 // 확인이 끝나면 답을 제작 설계 칸으로 옮겨 담는다(직원 도구가 그대로 쓰게). 이미 저장한 칸은 덮지 않는다.
 // 제작 설계에 칸이 없는 것(무엇으로 이길지 · 참고 광고 · 드라이브 · 쓰는 법 등)은 메모 칸에 줄로 남겨 옮겨 적는 일이 없게 한다.
@@ -1174,12 +1193,16 @@ function strategyWith(strategy,data,stamp){
   const history=strategy.revision>0?[...strategy.history,{revision:strategy.revision,data:strategy.data,request:strategy.request,confirmation:strategy.confirmation,updatedAt:strategy.updatedAt,author:strategy.author,authorName:strategy.authorName}].slice(-20):strategy.history;
   return {...strategy,revision:strategy.revision+1,data,history,updatedAt:stamp.at,author:stamp.author,authorName:stamp.authorName,authorId:stamp.authorId};
 }
+// 지운 모델을 뺀 기억(droppedModels)이 있고, 새 모델도 모델 고름(modelChoice)도 아직 없을 때만 참이다.
+const modelStepOpenOf=request=>Array.isArray(request?.droppedModels)&&request.droppedModels.length>0&&!(Array.isArray(request.answers?.models)&&request.answers.models.length>0)&&!request.answers?.modelChoice;
 export function requestView(studio,{staff=false}={}){
   const request=studio.request;if(!request)return null;
   // paymentLog(결제 이력 — 취소 까닭 · 담당자 이름 · 크몽 주문 번호 · 실수령)는 직원만 본다. 여기서 빼지 않으면 request가 통째로 손님에게 내려간다.
   // 작업 소식(운영 조각 4)은 studio.progress에 있다(request 밖 — 앞 판 서버로 되돌려도 새지 않게, pulse-progress.mjs). 혹시 request에 같은 이름 칸이 있어도 내리지 않는다.
   // droppedModels(앞 저장에서 뺀 과거 모델 ID)는 서버 안에서만 쓰는 칸이라 어느 보기에도 내리지 않는다.
   const {notes,contact,paymentLog,progress,droppedModels:_dropped,...safe}=request;
+  // modelStepOpen(GA4): 지운 모델만 있던 의뢰를 저장해 모델 칸이 비었으면, 다시 열어도 모델 단계가 보이게 불리언 하나만 내린다(뺀 ID는 내리지 않는다).
+  if(modelStepOpenOf(request))safe.modelStepOpen=true;
   // 진단서의 담당자 이름(by)은 손님 보기에 내리지 않는다(CC5).
   if(!staff&&safe.auditCard&&typeof safe.auditCard==='object'){const {by:_by,coreHash:_core,...card}=safe.auditCard;safe.auditCard=card;}
   // 담당자가 고친 메일 주소 · 끈 사실은 손님 보기에 내리지 않는다(고객 방은 초대 링크를 가진 누구나 연다).

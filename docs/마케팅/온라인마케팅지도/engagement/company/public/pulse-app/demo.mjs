@@ -40,7 +40,8 @@ function seed(at){
 
 function retireModel(data){
   const casting=object(data)?data.castingSelection:null,modelId=object(casting)?casting.modelId:undefined;
-  if(typeof modelId==='string'&&/^[A-Za-z0-9_-]{1,24}$/.test(modelId)&&!isCatalogModel(modelId))casting.modelId='';
+  // 모델을 비우면 그 모델에 딸린 헤어(original · look-2 · look-3)와 옷만 비우고, 공통 헤어(wave 등)는 지킨다(「미정 / 모델 헤어 2」처럼 엇갈리지 않게 — F4).
+  if(typeof modelId==='string'&&/^[A-Za-z0-9_-]{1,24}$/.test(modelId)&&!isCatalogModel(modelId)){casting.modelId='';if(['original','look-2','look-3'].includes(casting.hair))casting.hair='';if(typeof casting.outfit==='string')casting.outfit='';}
 }
 function validStored(value){
   const p=value?.project,s=p?.studio;

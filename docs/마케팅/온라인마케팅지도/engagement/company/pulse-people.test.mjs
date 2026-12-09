@@ -227,11 +227,14 @@ test('그림 정리: 거래가 없는 저장소에서는 막힌 올리기가 쌓
   assert.equal(store.get(PEOPLE_MEDIA_KIND,id).agedMs,14*hour);
 });
 
+// 시험 픽스처: 12-09 전에 처음 명단으로 저장되던 옛 시드 예시 행(F02 하린) 원래 값 그대로.
+const RETIRED_F02=()=>({id:'ch_seedf02',name:'하린',platform:'instagram',handle:'',url:'',topics:['food','daily'],audience:'카페 · 디저트를 즐기는 20대',followers:null,avgViews:null,prices:{post:null,review:null},
+  image:'./assets/casting/f02.webp',samples:['./assets/casting/photos/f02-context.webp','./assets/casting/photos/f02-look-1.webp','./assets/casting/photos/f02-look-2.webp'],virtual:true,example:true,active:true});
 // 12-10 옛 스톡모델 삭제 후속(GB5): 이미 저장된 명단에 남은 지운 모델의 시드 예시 행(ch_seedf02 — 지금 시드에 없고 그림도 카탈로그에서 사라짐)은
 // 읽을 때 걸러 내고, 관리자가 넣은 실제 채널 · 지금 시드 예시 · 같은 꼴이어도 예시가 아니거나 가상이 아니거나 그림이 남은 칸은 건드리지 않는다.
 test('저장된 명단의 지운 모델 시드 예시 행만 걸러 내고 실제 채널과 지금 시드는 그대로 둔다',()=>{
   const {svc,store}=service();
-  const legacy={...structuredClone(PEOPLE_SEED[0]),id:'ch_seedf02',name:'하린',image:'./assets/casting/f02.webp',samples:['./assets/casting/photos/f02-look-1.webp']};
+  const legacy=RETIRED_F02();
   const real=realChannel({id:'ch_real0001'}),custom={...structuredClone(PEOPLE_SEED[0]),id:'ch_custom01',name:'직접 넣은 예시'};
   const notExample={...realChannel({id:'ch_seedf03',name:'예시 아닌 칸'})};
   store.put(PULSE_PEOPLE_KIND,'main',{version:7,entries:[legacy,structuredClone(PEOPLE_SEED[1]),real,custom,notExample]});
@@ -248,7 +251,7 @@ test('직접 올린 장면 사진이 붙은 ch_seedf02는 숨기지 않고 그�
   const store={get:(kind,id)=>kind==='users'?users[id]??null:map.get(kind+'/'+id)??null,put:(kind,id,value)=>map.set(kind+'/'+id,value),remove:(kind,id)=>map.delete(kind+'/'+id),all:kind=>[...map].filter(([key])=>key.startsWith(kind+'/')).map(([,value])=>value)};
   const id='72345678-1234-4123-8123-123456789abc';
   store.put(PEOPLE_MEDIA_KIND,id,{id,diskName:id+'.png',mimeType:'image/png',byteSize:1,at:'2026-11-20T01:00:00.000Z',by:'u1'});
-  const base={...structuredClone(PEOPLE_SEED[0]),name:'하린',image:''};
+  const base={...RETIRED_F02(),image:''};
   const edited={...base,id:'ch_seedf02',samples:['media:'+id]};
   const people=createPulsePeople({store,clientProjects:{session:()=>({row:{id:'p1'}})},features:{read:()=>({people:false})},clock:()=>'2026-11-23T03:00:00.000Z',steady:()=>5000,mediaWrites:false});
   store.put(PULSE_PEOPLE_KIND,'main',{version:3,entries:[edited,structuredClone(PEOPLE_SEED[1])]});
@@ -261,4 +264,18 @@ test('직접 올린 장면 사진이 붙은 ch_seedf02는 숨기지 않고 그�
   // 고치지 않은 옛 시드 행은 여전히 숨긴다.
   store.put(PULSE_PEOPLE_KIND,'main',{version:5,entries:[{...base,id:'ch_seedf02',samples:[]},structuredClone(PEOPLE_SEED[1])]});
   assert.deepEqual(people.adminView({id:'u1'}).entries.map(item=>item.id),[PEOPLE_SEED[1].id]);
+});
+
+// 12-10 4차 보완(GA1): 옛 시드는 원래 값 그대로일 때만(SHA-256 다이제스트 일치) 숨긴다. 같은 id라도 이름이나 대상 고객층 · 주제 · 켜짐 하나만 고쳤으면 관리자 칸이라 보인다.
+test('고치지 않은 옛 시드 행만 숨기고, 같은 id에서 이름 · 대상 고객층 · 주제 · 켜짐 하나라도 고친 행은 그대로 둔다',()=>{
+  const {svc,store}=service();
+  const ids=entries=>{store.put(PULSE_PEOPLE_KIND,'main',{version:2,entries:[...entries,structuredClone(PEOPLE_SEED[1])]});return svc.adminView({id:'u1'}).entries.map(item=>item.id);};
+  assert.deepEqual(ids([RETIRED_F02()]),[PEOPLE_SEED[1].id],'원래 값 그대로인 옛 시드는 숨긴다');
+  assert.deepEqual(ids([{...RETIRED_F02(),image:'',samples:[]}]),[PEOPLE_SEED[1].id],'그림만 비운 옛 시드도 숨긴다');
+  for(const change of [{name:'하린 채널'},{audience:'관리자가 고친 대상 고객층'},{topics:['food']},{active:false},{platform:'youtube'},{samples:['./assets/casting/photos/f02-context.webp']}]){
+    const view=ids([{...RETIRED_F02(),...change}]);
+    assert.deepEqual(view,['ch_seedf02',PEOPLE_SEED[1].id],JSON.stringify(change));
+  }
+  const kept=(store.put(PULSE_PEOPLE_KIND,'main',{version:3,entries:[{...RETIRED_F02(),audience:'관리자가 고친 대상 고객층'}]}),svc.adminView({id:'u1'}).entries[0]);
+  assert.equal(kept.audience,'관리자가 고친 대상 고객층');assert.equal(kept.name,'하린');
 });

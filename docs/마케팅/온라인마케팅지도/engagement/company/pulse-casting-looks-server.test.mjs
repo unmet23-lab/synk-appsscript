@@ -362,3 +362,51 @@ test('an unconfirmed request that already holds a deleted model saves its other 
   const other=legacyStudio({status:'submitted',answers:{...held,models:['F01']}});delete other.request.confirmedAt;
   assert.equal(status(()=>applyRequestAction({studio:other,row:{},input:{action:'request_save',answers:{...held,models:['F01','M02']}},staff:false,stamp:legacyStamp})),400,'only the id it already held is forgiven');
 });
+
+// 12-10 4차 보완(GA2): 배포 전에 지운 모델(F01)과 그 헤어 · 옷으로 보낸 의뢰를 고객이 다시 저장하지 않은 채 담당자가 바로 확인해도
+// 의뢰서 답과 제작 설계 모두 지금 모델(F12)로 맞고, 옛 첫 모델의 헤어 · 옷은 넘어가지 않는다.
+test('confirming a request still holding a deleted first model scrubs it from the answers and carries only the current model to the plan',()=>{
+  const held=normalizeRequestAnswers(answers({modelChoice:'',models:['F12']}));
+  const studio=legacyStudio({status:'submitted',answers:{...held,models:['F01','F12'],hair:'look-2',outfit:'look-1'}});delete studio.request.confirmedAt;
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_confirm'},staff:true,stamp:legacyStaff})),200);
+  assert.equal(studio.request.status,'confirmed');
+  assert.deepEqual(studio.request.answers.models,['F12']);assert.equal(studio.request.answers.hair,'');assert.equal(studio.request.answers.outfit,'');
+  assert.ok(studio.request.droppedModels.includes('F01'));
+  const casting=studio.strategy.data.castingSelection;
+  assert.equal(casting.modelId,'F12');assert.equal(casting.hair,'');assert.equal(casting.outfit,'');
+  assert.doesNotMatch(JSON.stringify(studio.strategy),/F01/);
+  assert.equal(Object.hasOwn(requestView(studio),'droppedModels'),false);
+});
+
+// 12-10 4차 보완(GA4): 지운 모델(F02)만 있던 의뢰에서 다른 칸을 저장하면 모델 칸이 비지만, 다시 열어도 모델 단계가 보이게 modelStepOpen만 내린다.
+// 새 모델을 골라 저장하면 사라진다. 뺀 ID 배열은 어느 보기에도 없다.
+test('saving other fields of a request that only held a deleted model keeps the model step open in the view, until a new model is chosen',()=>{
+  const held=normalizeRequestAnswers(answers({modelChoice:'',models:[]}));
+  const studio=legacyStudio({status:'submitted',answers:{...held,models:['F02']}});delete studio.request.confirmedAt;
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_save',answers:{...held,name:'다른 칸만 고침',models:['F02']}},staff:false,stamp:legacyStamp})),200);
+  assert.deepEqual(studio.request.answers.models,[]);assert.equal(studio.request.answers.modelChoice,'');
+  const view=requestView(studio);
+  assert.equal(view.modelStepOpen,true);assert.equal(Object.hasOwn(view,'droppedModels'),false);
+  assert.equal(requestView(studio,{staff:true}).modelStepOpen,true);
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_save',answers:{...held,name:'다른 칸만 고침',models:['F12']}},staff:false,stamp:legacyStamp})),200);
+  assert.equal(Object.hasOwn(requestView(studio),'modelStepOpen'),false,'a new model closes the flag');
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_save',answers:{...held,models:[],modelChoice:'ask'}},staff:false,stamp:legacyStamp})),200);
+  assert.equal(Object.hasOwn(requestView(studio),'modelStepOpen'),false,'a model choice closes the flag too');
+});
+
+// 12-10 4차 보완(GA5): 사람 없이 가는 의뢰(modelChoice none)의 방향을 정할 때 제작 설계에 지운 모델(F01)과 그 헤어 · 옷이 남아 있으면
+// 그 셋만 비우고, 전용 인물 참조 · 다른 칸 · 이전 판 이력은 그대로 둔다.
+test('settling a direction without a model clears a deleted model and its look from the plan, keeping the persona ref and history',()=>{
+  const personaRef={personaId:'persona_synthetic01',revisionId:'rev_synthetic01'};
+  const prior={revision:1,data:{...emptyStrategyData(),product:'옛 판 제품'},updatedAt:'2026-12-08T00:00:00.000Z',author:'staff',authorName:'담당자'};
+  const studio=legacyStudio({answers:{...normalizeRequestAnswers(answers({modelChoice:'none'})),models:['F01']},directionProposal:legacyDirection()});
+  studio.strategy={revision:2,data:{...emptyStrategyData(),product:'합성 제품',castingSelection:{...emptyStrategyData().castingSelection,modelId:'F01',hair:'look-2',outfit:'look-1',notes:'담당자 메모',personaRef,privateExtension:{tag:'keep'}}},request:null,confirmation:null,history:[prior]};
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'answer_direction',optionId:'opt-a'},staff:false,stamp:legacyStamp})),200);
+  const casting=studio.strategy.data.castingSelection;
+  assert.equal(casting.modelId,'');assert.equal(casting.hair,'');assert.equal(casting.outfit,'');
+  assert.equal(casting.notes,'담당자 메모');assert.deepEqual(casting.personaRef,personaRef);assert.deepEqual(casting.privateExtension,{tag:'keep'});
+  assert.equal(studio.strategy.data.product,'합성 제품');assert.equal(studio.strategy.revision,3);
+  assert.deepEqual(studio.strategy.history[0],prior,'the earlier revision stays in the history');
+  assert.equal(studio.strategy.history.at(-1).data.castingSelection.modelId,'F01','the revision before this one is kept as it was');
+  assert.ok(!studio.request.answers.models.includes('F01'));assert.equal(studio.request.directionProposal.modelId,'');
+});

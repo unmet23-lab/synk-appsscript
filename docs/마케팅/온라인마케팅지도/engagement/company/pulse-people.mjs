@@ -4,6 +4,7 @@
 // 이 저장소는 공개라 실제 채널의 이름 · 주소 · 값은 여기 두지 않는다 — 운영 문서에만 있다. 여기 기본값은 SYNK 캐스팅북의 가상 인물(예시 칸)뿐이다.
 // 그림은 캐스팅북 정적 그림(이미 공개된 파일 — 가상 인물 칸만)과 대표가 올린 그림(조각 ③ · pulse-people-media.mjs, 「media:<id>」)이다. 바깥 그림 주소는 받지 않는다(설계 검토 P1-1 · P1-2).
 // 손님에게는 켜짐이고 예시가 아닌 칸만 보인다. 그런 칸이 없으면 스위치가 켜져 있어도 창이 없다(설계 검토 물음 3).
+import {createHash} from 'node:crypto';
 import {CASTING_MODELS} from './public/pulse-app/casting-catalog.mjs';
 import {PEOPLE_MEDIA_KIND,PEOPLE_MEDIA_LIMITS,PEOPLE_MEDIA_WRITES,PEOPLE_MEDIA_DELETE_FILES,mediaIdOf} from './pulse-people-media.mjs';
 import {openPeopleRequests} from './pulse-people-requests.mjs';
@@ -82,10 +83,21 @@ function entry(value,at,newId,stored=false,hasMedia=()=>false){
     image:castingImage(image)||mediaIdOf(image)&&hasMedia(mediaIdOf(image))?image:'',samples:samples.filter(src=>castingImage(src)||mediaIdOf(src)&&hasMedia(mediaIdOf(src))),virtual:value.virtual,example:value.example,active:value.active};
 }
 const SEED_IDS=new Set(PEOPLE_SEED.map(item=>item.id));
-// 관리자가 고치지 않은 옛 시드 예시 행만 — 직접 올린 장면 사진(media:)이나 채널 값 · 수치를 채운 칸은 관리자 칸으로 보고 그대로 둔다(GC2).
-const retiredSeedExample=item=>item.example===true&&item.virtual===true&&/^ch_seed[a-z0-9]+$/i.test(item.id)&&!SEED_IDS.has(item.id)&&!item.image
-  &&!(item.samples||[]).some(src=>mediaIdOf(src))
-  &&!item.handle&&!item.url&&item.followers===null&&item.avgViews===null&&item.prices?.post===null&&item.prices?.review===null;
+// 지운 옛 스톡모델의 처음 명단 예시 행 여섯을 고치지 않은 그대로일 때만 숨긴다(GA1). 이름 · 주소 · 그림은 소스에 두지 않고,
+// 그 행의 정규화 JSON(FIELDS 순서, 값은 entry()를 지난 것) SHA-256만 둔다. 그림 칸은 처음 시드의 원래 값과 비운 값(관리자 화면에서 그림만 비워 다시 저장한 꼴) 둘 다 다이제스트로 둔다.
+// 이름 · 대상 고객층 · 주제 · 플랫폼 · 켜짐 · 그림 · 주소 · 값 가운데 하나라도 관리자가 바꿨으면 해시가 달라 그대로 보인다.
+const RETIRED_SEED_DIGESTS=new Set([
+  'cf930c528adf886fce469f479859d8841563d144444e4b29532fae973a2d4cb4','dbb8089377ba7744f2d9332de5c73500e57ae8d3029ef4db0b153949ce5123ff',
+  '7f09d7d06f1d106a8ba818865901ae5969fbdd181c3bedfc13e2ba695a11df33','b27dae95926f98807ee0e18792a7fe253a1e6c7cb1b507c750f843d5e0fc8d8a',
+  'bc5d7a03ae9ebf1586da1c6bf21c8663dad57325c2ca9f72ddaf20a86463dc49','7a57a40bb2f515ab2ff28c92183af390b59cce75c99e006aa6ad49c4a4dc9c2f',
+  '6b2c7667e1a70f2e6ffd6bb72cdbb612c2a06ff9e4d1be4d44e5b5e9d60b8ff1','ad238d958c8ab3da563f6ecbc6ec325ddcbf37bfd03aa6db1a6e5ddd0816ec13',
+  '395dd2bfd0b4d56ca84d411b8d8d5cbda69a0889a61494d2c55638447d304774','2b8d33a675446b8794cf1f4d6256a6edd00b5dc9cd2a65d58b0f05ebe7135a1d',
+  '1cecf771cadde9041514844062f5991bc6ec10a060e89ca7659a4be2df6dd733','24748932bb72dfbc7647a7306f9b8e36c2bc9f82a9127804dba73d3eb44ddf4c']);
+const seedDigest=(item,image,samples)=>createHash('sha256').update(JSON.stringify({id:item.id,name:item.name,platform:item.platform,handle:item.handle,url:item.url,topics:item.topics,audience:item.audience,
+  followers:item.followers,avgViews:item.avgViews,prices:{post:item.prices.post,review:item.prices.review},image,samples,virtual:item.virtual,example:item.example,active:item.active})).digest('hex');
+// item: entry()를 지난 칸, raw: 저장된 원래 칸.
+// 그림 칸은 저장된 값 그대로 견준다 — 직접 올린 사진(media:)을 붙인 칸은 원래 값도 비운 값도 아니라 숨지 않는다(GC2).
+const retiredSeedExample=(item,raw)=>!SEED_IDS.has(item.id)&&RETIRED_SEED_DIGESTS.has(seedDigest(item,raw?.image??'',Array.isArray(raw?.samples)?raw.samples:[]));
 // 저장된 문서를 읽을 때: 꼴이 틀리면 깨진 것으로 본다(읽기는 빈 명단, 쓰기는 409 — 덮어써서 남은 칸을 잃지 않게).
 function readDoc(doc,hasMedia=()=>false){
   if(doc==null)return {version:0,entries:PEOPLE_SEED.map(item=>structuredClone(item)),seed:true,broken:false};
@@ -95,7 +107,7 @@ function readDoc(doc,hasMedia=()=>false){
     if(new Set(entries.map(item=>item.id)).size!==entries.length)throw new Error('broken');
     // 지운 옛 스톡모델의 시드 예시 행(지금 시드에 없고 대표 그림도 카탈로그에서 사라진 칸)만 걸러 낸다. 관리자가 넣은 칸은 건드리지 않는다.
     // rawEntries: 걸러 내기 전 저장된 칸 전부 — 그림 정리(sweep)가 저장본이 가리키는 그림을 빠짐없이 지키게 한다(GC2).
-    return {version:doc.version,entries:entries.filter(item=>!retiredSeedExample(item)),rawEntries:entries,seed:false,broken:false,updatedAt:doc.updatedAt||null,updatedBy:doc.updatedBy||null};
+    return {version:doc.version,entries:entries.filter((item,i)=>!retiredSeedExample(item,doc.entries[i])),rawEntries:entries,seed:false,broken:false,updatedAt:doc.updatedAt||null,updatedBy:doc.updatedBy||null};
   }catch{return {version:doc?.version??0,entries:[],seed:false,broken:true};}
 }
 // 손님에게 보이는 칸: 켜짐 · 예시 아님. 손님용 칸만 싣는다.

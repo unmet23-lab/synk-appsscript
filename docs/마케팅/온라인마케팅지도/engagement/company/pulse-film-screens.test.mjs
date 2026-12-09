@@ -409,8 +409,12 @@ test('a photo room whose open proposal names a deleted model shows the fallback 
   const {emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
   const {ACTIVE_ROSTER_MODELS}=await import('./public/pulse-app/casting-catalog.mjs');
   const html=projectView({mode:'customer',tab:'overview',live:{},project:{id:'p',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-1',status:'confirmed',answers:{...emptyAnswers(),package:'photo',models:[]},files:[],asks:[],notes:[],rounds:[],modelProposal:{modelId:'F01',status:'open',note:'합성 제안 메모',at:'2026-12-09T01:00:00.000Z'}},strategy:{data:{}}}}});
-  assert.match(html,/<section class="sx-propose" data-room-in><h2 class="sx-serif">다른 모델을 골라 주세요<\/h2><p class="sx-body sx-propose-line">이전에 제안된 모델은 현재 선택할 수 없어요\. 오른쪽에서 다른 모델을 고르거나 아래에서 말로 알려 주세요\.<\/p><p class="sx-small">합성 제안 메모<\/p>/);
+  assert.match(html,/<section class="sx-propose" data-room-in><h2 class="sx-serif">다른 모델을 골라 주세요<\/h2><p class="sx-body sx-propose-line">이전에 제안된 모델은 현재 선택할 수 없어요\. 사진을 눌러 다른 모델을 고르거나 아래에서 말로 알려 주세요\.<\/p><p class="sx-small">합성 제안 메모<\/p>/);
   assert.match(html,/data-form="model-say"/,'answering in words stays');
+  // F2: 큰 제목 · 이끄는 글도 「이 모델로 갈까요?」 대신 다시 골라 달라고 말한다(사진 상품은 첫 장 앞).
+  assert.match(html,/<h1 class="sx-display" data-room-title>모델을 다시 골라 주세요<\/h1>/);
+  assert.match(html,/전에 제안드렸던 모델은 지금 고를 수 없어요\. 첫 장을 만들기 전에 다른 모델을 골라 주세요\./);
+  assert.doesNotMatch(html,/오른쪽에서/);
   assert.match(html,/data-propose-key="unavailable:2026-12-09T01:00:00\.000Z"/);
   assert.match(html,/data-hall-key="models:unavailable:2026-12-09T01:00:00\.000Z"/,'a corridor to pick another model');
   const ids=[...html.matchAll(/data-hall-id="([^"]+)"/g)].map(match=>match[1]);
@@ -456,4 +460,76 @@ test('in an unavailable room a corridor pick redraws the main button for that mo
     for(const fn of listeners.click||[])fn({target});
     assert.deepEqual(sent,[{modelId:'F12'}],'pressing the redrawn button answers with the newly picked model');
   }finally{if(hadDocument)globalThis.document=oldDocument;else delete globalThis.document;}
+});
+
+// 12-10 4차 보완(F2): 영상 주문의 열린 모델 제안이 지운 모델이면 큰 제목과 이끄는 글이 「장면을 만들기 전」으로 다시 골라 달라고 말한다.
+test('F2: a film room whose open proposal names a deleted model asks again before the scenes',async()=>{
+  const {emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
+  const html=projectView({mode:'customer',tab:'overview',live:{},project:{id:'p',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-1',status:'confirmed',answers:{...emptyAnswers(),package:'s15',models:[]},files:[],asks:[],notes:[],rounds:[],modelProposal:{modelId:'F01',status:'open',note:'',at:'2026-12-09T01:00:00.000Z'}},strategy:{data:{}}}}});
+  assert.match(html,/<h1 class="sx-display" data-room-title>모델을 다시 골라 주세요<\/h1>/);
+  assert.match(html,/전에 제안드렸던 모델은 지금 고를 수 없어요\. 장면을 만들기 전에 다른 모델을 골라 주세요\./);
+  assert.match(html,/사진을 눌러 다른 모델을 고르거나 아래에서 말로 알려 주세요\./);
+  assert.doesNotMatch(html,/이 모델로 갈까요\?/);
+});
+
+// 12-10 4차 보완(F1): 방향 제안의 모델이 지워져 대체 모델을 먼저 세운 방향 고르기 화면은 「추천대로 맡기기」를 내지 않는다 —
+// 제목 「모델과 방향을 함께 골라 주세요」, 대체 모델을 밝히는 이끄는 글, 무대 아래 대체 안내, 주 단추 「이대로 정하기」 + 방향 이름.
+test('F1: a direction whose proposed model was deleted never offers 「leave it to our pick」 and names the stand-in model',async()=>{
+  const {roomModel}=await import('./public/pulse-app/room-view.mjs');
+  const {directionView}=await import('./public/pulse-app/film-views.mjs');
+  const {emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
+  globalThis.location??=new URL('http://localhost/pulse-app/');
+  const option=(id,name,extra={})=>({id,name,sentence:`${name} 한 문장`,flow:[{at:'0:00',text:'처음'}],why:'왜',assetId:'img-'+id,recommended:false,...extra});
+  const project={id:'p1',title:'오미톡',ownerName:'김하늘',stage:'received',versions:[],messages:[],requestFlow:true,studio:{assets:[{id:'img-a',mimeType:'image/jpeg',fileName:'a.jpg',url:'/pulse/api/studio/media/img-a'},{id:'img-b',mimeType:'image/jpeg',fileName:'b.jpg',url:'/pulse/api/studio/media/img-b'}],scenes:[],strategy:{revision:1,data:{}},
+    request:{status:'confirmed',number:'P-2026-ABCD',submittedAt:'2026-12-09T00:00:00.000Z',confirmedAt:'2026-12-09T01:00:00.000Z',answers:{...emptyAnswers(),kind:'food',package:'s15',models:[]},files:[],asks:[],notes:[],rounds:[],
+      directionProposal:{round:1,status:'open',lead:'두 방향으로 나눴어요.',options:[option('a','아니, 잠깐',{recommended:true}),option('b','톡')],modelId:'F01',price:390000,dueDate:'2026-12-20',revisions:2}}}};
+  const p=roomModel(project),d=p.direction;
+  assert.equal(d.model,null,'the deleted proposal model is gone');assert.equal(d.noModel,false);
+  const html=directionView(p);
+  assert.match(html,/<h1 class="sx-display" data-room-title data-dp-title>모델과 방향을 함께 골라 주세요<\/h1>/);
+  const stand=html.match(/data-dp-lede>제안드렸던 모델은 지금 고를 수 없어 (.+?) 모델을 먼저 세워 두었어요\. 띠를 눌러 다른 모델로 바꿀 수 있어요\.<\/p>/);
+  assert.ok(stand,'the lede names the stand-in model');
+  assert.doesNotMatch(html,/추천대로 맡기|추천드려요/,'nothing reads as our recommendation');
+  assert.match(html,/<span data-dp-go>이대로 정하기<\/span><span class="sx-dp-go-name" data-dp-go-name>「아니, 잠깐」<\/span>/);
+  assert.match(html,/data-dp-hint>제안 모델 대신 먼저 세워 둔 모델이에요\. 띠를 누르면 다른 모델로 바뀌어요\.<\/p>/);
+  assert.doesNotMatch(html,/data-hall-id="F01"/);
+  // 손님이 다른 모델을 고르면 무대 아래는 바꾼 모델 안내로 돌아간다.
+  const start=html.match(/<input type="hidden" name="modelId" value="(\w*)">/)?.[1];
+  assert.ok(start,'the stand-in model goes with the form so the server accepts the pick');
+  const other=[...new Set([...html.matchAll(/data-hall-id="(\w+)"/g)].map(m=>m[1]))].find(id=>id!==start);
+  assert.ok(other);
+  const picked=directionView(p,{ui:{modelId:other}});
+  assert.match(picked,/data-dp-hint>이 모델로 바꿔 장면 이미지에서 보여 드려요\.<\/p>/);
+  assert.doesNotMatch(picked,/추천대로 맡기/);
+});
+
+// 12-10 4차 보완(F4): 지운 모델(F01)과 그 헤어 · 옷이 남은 체험 기록을 복구하면 모델 · 헤어 · 옷을 모두 비운다(「미정 / 모델 헤어 2」처럼 엇갈리지 않게).
+test('F4: restoring a demo trial that names a deleted model clears its hair and outfit too',async()=>{
+  const {createDemoSession}=await import('./public/pulse-app/demo.mjs');
+  const values=new Map(),storage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  let demo=createDemoSession({storage});const project=demo.snapshot().project;
+  await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,scheduleNotes:'체험 메모'}}});
+  const key=[...values.keys()][0],saved=JSON.parse(values.get(key));
+  saved.project.studio.strategy.data.castingSelection={...saved.project.studio.strategy.data.castingSelection,modelId:'F01',hair:'look-2',outfit:'look-1',notes:'합성 메모'};
+  values.set(key,JSON.stringify(saved));
+  demo=createDemoSession({storage});
+  const casting=demo.snapshot().project.studio.strategy.data.castingSelection;
+  assert.equal(casting.modelId,'');assert.equal(casting.hair,'');assert.equal(casting.outfit,'');
+  assert.equal(casting.notes,'합성 메모','other casting fields stay');
+  assert.equal(demo.snapshot().project.studio.strategy.data.scheduleNotes,'체험 메모','the trial progress stays');
+});
+test('F4: a deleted model clears only its own hair (look-2) and outfit, a shared hair like wave stays',async()=>{
+  const {createDemoSession}=await import('./public/pulse-app/demo.mjs');
+  const values=new Map(),storage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  let demo=createDemoSession({storage});const project=demo.snapshot().project;
+  await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,scheduleNotes:'체험 메모'}}});
+  const key=[...values.keys()][0],saved=JSON.parse(values.get(key));
+  saved.project.studio.strategy.data.castingSelection={...saved.project.studio.strategy.data.castingSelection,modelId:'F01',hair:'wave',outfit:'look-1'};
+  saved.project.studio.strategy.history=saved.project.studio.strategy.history.map(previous=>previous?.data?.castingSelection?{...previous,data:{...previous.data,castingSelection:{...previous.data.castingSelection,modelId:'F01',hair:'look-2',outfit:'look-1'}}}:previous);
+  values.set(key,JSON.stringify(saved));
+  demo=createDemoSession({storage});
+  const {data,history}=demo.snapshot().project.studio.strategy,casting=data.castingSelection;
+  assert.equal(casting.modelId,'');assert.equal(casting.hair,'wave','a shared hair is not tied to the deleted model');assert.equal(casting.outfit,'');
+  assert.ok(history.some(previous=>previous?.data?.castingSelection),'the history row with look-2 is really checked');
+  for(const previous of history.filter(previous=>previous?.data?.castingSelection)){const c=previous.data.castingSelection;assert.equal(c.modelId,'');assert.equal(c.hair,'','model-only hair look-2 is cleared');assert.equal(c.outfit,'');}
 });

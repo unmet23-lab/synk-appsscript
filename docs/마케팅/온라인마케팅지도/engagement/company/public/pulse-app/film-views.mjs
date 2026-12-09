@@ -228,6 +228,11 @@ const dpStart=d=>({focus:(d.chosen&&d.options.find(o=>o.id===d.chosen.id)||d.opt
 const dpBefore=d=>!!d.chosen||!!(d.startModel&&d.startModel!==d.model?.id)||!!(d.look?.outfit||d.look?.hair)||!!(d.status==='chosen'&&d.note);
 // ui.modelId는 제안 모델이면 ''(지금 숨은 칸 약속 — 서버가 제안 모델로 정한다), 다른 모델이면 그 id.
 const dpModelId=(d,ui)=>ui.modelId||d.model?.id||dpFallback(d);
+// 제안 모델이 지워져 고를 수 없는 방향(모델이 필요한데 d.model이 없다) — 담당자 추천처럼 읽히지 않게 따로 말한다(F1).
+const dpUnavailable=d=>!d.noModel&&!d.model;
+// 무대 아래 힌트: 제안 모델이 지워졌으면 먼저 세운 대체 모델인지 손님이 고른 모델인지 말한다.
+const dpHint=(d,ui)=>dpUnavailable(d)?(dpModelId(d,ui)===dpFallback(d)?t('제안 모델 대신 먼저 세워 둔 모델이에요. 띠를 누르면 다른 모델로 바뀌어요.'):t('이 모델로 바꿔 장면 이미지에서 보여 드려요.'))
+  :dpModelId(d,ui)!==(d.model?.id||'')?t('이 모델로 바꿔 장면 이미지에서 보여 드려요.'):t('띠를 누르면 그 사람으로 바뀌어요');
 const focusOf=(d,ui)=>d.options.find(o=>o.id===ui.focus)||d.options[0];
 // ui를 처음 값으로 채운다(한 번만 — 다시 그릴 때는 손님이 바꾼 값이 남는다).
 function seedDirection(d,ui){
@@ -249,10 +254,12 @@ function dpChanged(d,ui){
 }
 // 제목 · 이끄는 글 · 주 단추(설계 「주 단추」 표): 처음 고름 · 추천 있음 · 바꾼 것 없음이면 「추천대로 맡기기」, 그 밖은 「이대로 정하기」 + 방향 이름.
 function dpCopy(d,ui){
-  const o=focusOf(d,ui),m=d.noModel?null:modelCard(dpModelId(d,ui)),rec=d.options.some(item=>item.recommended),before=dpBefore(d),changed=dpChanged(d,ui),ask=rec&&!before&&!changed;
+  const o=focusOf(d,ui),m=d.noModel?null:modelCard(dpModelId(d,ui)),rec=d.options.some(item=>item.recommended),before=dpBefore(d),changed=dpChanged(d,ui),unavailable=dpUnavailable(d),ask=rec&&!before&&!changed&&!unavailable;
   const name=m?nameOf(m.name):'',vars={name,josa:name?josa(name):'',dir:o.name,ro:withRo(o.name)};
-  const title=ask?t('추천대로 맡기시겠어요?'):before||changed?t('고르신 대로 정할까요?'):d.options.length>2?t('안 가운데 골라 주세요'):t('두 안 가운데 골라 주세요');
-  const lede=ask?(name?t('{name}{josa} 나오는 「{dir}」{ro} 추천드려요. 바꾸고 싶은 것만 눌러 고르세요.',vars):t('「{dir}」{ro} 추천드려요. 바꾸고 싶은 것만 눌러 고르세요.',vars))
+  const title=ask?t('추천대로 맡기시겠어요?'):before||changed?t('고르신 대로 정할까요?'):unavailable?t('모델과 방향을 함께 골라 주세요'):d.options.length>2?t('안 가운데 골라 주세요'):t('두 안 가운데 골라 주세요');
+  // 제안 모델이 지워진 방향(F1): 추천대로 맡기기를 내지 않고, 먼저 세운 대체 모델을 밝힌다.
+  const lede=unavailable&&!before&&!changed?(name?t('제안드렸던 모델은 지금 고를 수 없어 {name} 모델을 먼저 세워 두었어요. 띠를 눌러 다른 모델로 바꿀 수 있어요.',{name}):t('안마다 그림과 흐름을 보고 하나를 골라 주세요.'))
+    :ask?(name?t('{name}{josa} 나오는 「{dir}」{ro} 추천드려요. 바꾸고 싶은 것만 눌러 고르세요.',vars):t('「{dir}」{ro} 추천드려요. 바꾸고 싶은 것만 눌러 고르세요.',vars))
     :before||changed?(name?t('{name}{josa} 나오는 「{dir}」{ro} 정해요. 다른 것도 눌러서 바꿀 수 있어요.',vars):t('「{dir}」{ro} 정해요. 다른 것도 눌러서 바꿀 수 있어요.',vars))
     :t('안마다 그림과 흐름을 보고 하나를 골라 주세요.');
   return {title,lede,go:ask?t('추천대로 맡기기'):t('이대로 정하기'),goName:ask?'':t('「{name}」',{name:o.name})};
@@ -286,7 +293,7 @@ function dpFolds(d,ui){
 // 무대: 모델이 있는 의뢰는 후보 복도(1판 복도와 같은 띠 — 저절로 넘기지 않고 고른 사람이 가운데에서 걷는다), 모델 없는 의뢰는 보는 방향의 그림,
 // 맞춤 인물 · 전용 인물은 그 인물 그림 한 장(기준 얼굴이 아직 없으면 보는 방향의 그림).
 function dpStage(d,ui){
-  if(!d.noModel){const ids=dpCandidates(d);if(ids.length)return `<div class="sx-dp-hall" id="dp-hall">${hallView(hallModels(ids),{start:dpModelId(d,ui),key:`dp:${ids.join(',')}`,hold:false,label:t('모델 고르기')})}</div><p class="sx-small sx-room-hint" data-dp-hint>${esc(dpModelId(d,ui)!==(d.model?.id||'')?t('이 모델로 바꿔 장면 이미지에서 보여 드려요.'):t('띠를 누르면 그 사람으로 바뀌어요'))}</p>`;}
+  if(!d.noModel){const ids=dpCandidates(d);if(ids.length)return `<div class="sx-dp-hall" id="dp-hall">${hallView(hallModels(ids),{start:dpModelId(d,ui),key:`dp:${ids.join(',')}`,hold:false,label:t('모델 고르기')})}</div><p class="sx-small sx-room-hint" data-dp-hint>${esc(dpHint(d,ui))}</p>`;}
   if(d.persona?.image)return `<img class="sx-q-fill" src="${esc(d.persona.image)}" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">${esc(d.persona.name)}</p>`;
   const o=focusOf(d,ui);
   return `<div class="sx-dp-still" data-dp-frame="${esc(o.id)}" data-dp-stage-frame>${o.src?`<img class="sx-q-fill" src="${esc(o.src)}" data-cap alt="" decoding="async" data-dp-still>`:'<img class="sx-q-fill" data-cap alt="" decoding="async" data-dp-still hidden>'}<p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">${esc(o.no)}</span> ${esc(o.name)}</p></div><div class="sx-dp-stage-acts" data-dp-stage-acts>${dpFilmButtons(o)}</div>`;
@@ -365,7 +372,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
     // 아이콘 줄은 통째로 다시 그린다(값 · 그림 · 테두리). 초점이 칩에 있었으면 같은 칩으로 되돌린다.
     const folds=$('[data-dp-folds]'),had=folds?.contains(document.activeElement)?document.activeElement.dataset.dpFold:'';
     if(folds){const box=document.createElement('div');box.innerHTML=dpFolds(d,ui);folds.replaceWith(box.firstElementChild);if(had)host.querySelector(`[data-dp-folds] [data-dp-fold="${CSS.escape(had)}"]`)?.focus({preventScroll:true});}
-    const hint=$('[data-dp-hint]');if(hint)hint.textContent=dpModelId(d,ui)!==(d.model?.id||'')?t('이 모델로 바꿔 장면 이미지에서 보여 드려요.'):t('띠를 누르면 그 사람으로 바뀌어요');
+    const hint=$('[data-dp-hint]');if(hint)hint.textContent=dpHint(d,ui);
   }
   const expanded=()=>host.querySelectorAll('[data-dp-fold]').forEach(button=>{if(button.hasAttribute('aria-expanded'))button.setAttribute('aria-expanded',button.dataset.dpFold===ui.sheet?'true':'false');});
   // 휴대폰 · 세로 화면의 판은 대화상자다: 가림막 · 뒤 내용 inert(나눈 말 서랍과 같은 방식) · 문서 잠금. 넓은 화면은 모달이 아니다.
@@ -646,6 +653,8 @@ function copyBase(p){
   if(p.state==='prepare'&&p.direction?.chosen)return {turn:'us',title:k('이 방향으로 정했어요'),text:k('광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.')};
   if(p.state==='redirect'&&p.direction?.last)return {turn:'us',title:k('담당자가 직접 연락드려요'),text:k('주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.')};
   // 사진 상품의 모델 제안: 장면이 아니라 첫 장을 만들기 전이다.
+  // 제안 모델이 지워져 고를 수 없는 모델 제안(F2): 「이 모델로 갈까요?」 대신 다시 골라 달라고 말한다.
+  if(p.state==='model'&&p.proposal?.unavailable)return {...ROOM_COPY.model,title:k('모델을 다시 골라 주세요'),text:p.photo?k('전에 제안드렸던 모델은 지금 고를 수 없어요. 첫 장을 만들기 전에 다른 모델을 골라 주세요.'):k('전에 제안드렸던 모델은 지금 고를 수 없어요. 장면을 만들기 전에 다른 모델을 골라 주세요.')};
   if(p.state==='model'&&p.photo)return {...ROOM_COPY.model,text:k('첫 장을 만들기 전에 모델부터 정해요. 마음에 들면 그대로, 아니면 다른 모델을 골라 주세요.')};
   if(p.state==='images'&&p.photo)return {...ROOM_COPY.images,title:k('첫 장이 도착했어요'),text:k('첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'),action:{label:k('첫 장 보기'),go:'draft'}};
   // 영상 확인에서 저희 차례인 때(room-view.mjs reviewPhase): 할 일이 없으니 단추는 조용한 「영상 보기」다(roomView).
@@ -817,7 +826,7 @@ function askList(p){return `<ul class="sx-asks" data-room-in>${p.asks.map(item=>
 // 「말로 알려 주세요」 양식(model-say)은 이 카드 아래 그대로다. 펼침은 ui.say(실시간 다시 그리기에도 남는다). 다른 모델을 가운데로 데려오면 제안 모델의 옷 · 머리 줄은 접는다(그 모델 몫이 아니다).
 function proposeCard(m,ui={}){
   if(m.looks)seedPropose(m,ui);
-  return `<section class="sx-propose" data-room-in>${m.unavailable?`<h2 class="sx-serif">${esc(t('다른 모델을 골라 주세요'))}</h2><p class="sx-body sx-propose-line">${esc(t('이전에 제안된 모델은 현재 선택할 수 없어요. 오른쪽에서 다른 모델을 고르거나 아래에서 말로 알려 주세요.'))}</p>`:`<h2 class="sx-serif">${esc(nameOf(m.name))}</h2><p class="sx-body sx-propose-line">${esc(t(m.line))}</p>`}${m.note?`<p class="sx-small">${esc(m.note)}</p>`:''}${m.looks?proposeLooks(m,ui,!!ui.pick&&ui.pick!==m.id):''}<p class="sx-propose-actions"><button type="button" class="sx-quiet" data-room-do="model-say" aria-expanded="${ui.say?'true':'false'}" aria-controls="room-model-say">${esc(t('말로 알려 주기'))}</button></p>
+  return `<section class="sx-propose" data-room-in>${m.unavailable?`<h2 class="sx-serif">${esc(t('다른 모델을 골라 주세요'))}</h2><p class="sx-body sx-propose-line">${esc(t('이전에 제안된 모델은 현재 선택할 수 없어요. 사진을 눌러 다른 모델을 고르거나 아래에서 말로 알려 주세요.'))}</p>`:`<h2 class="sx-serif">${esc(nameOf(m.name))}</h2><p class="sx-body sx-propose-line">${esc(t(m.line))}</p>`}${m.note?`<p class="sx-small">${esc(m.note)}</p>`:''}${m.looks?proposeLooks(m,ui,!!ui.pick&&ui.pick!==m.id):''}<p class="sx-propose-actions"><button type="button" class="sx-quiet" data-room-do="model-say" aria-expanded="${ui.say?'true':'false'}" aria-controls="room-model-say">${esc(t('말로 알려 주기'))}</button></p>
     <form class="sx-propose-say" id="room-model-say" data-form="model-say" data-model-say${ui.say?'':' hidden'}><label class="sx-field"><span class="sx-small">${esc(t('딱 맞는 모델이 없으면 말로 알려 주세요'))}</span><textarea name="note" rows="2" maxlength="300" required placeholder="${esc(t('예) 조금 더 어린 느낌이면 좋겠어요'))}"></textarea></label><button type="submit" class="sx-go" data-mutate><span>${esc(t('이대로 보내기'))}</span>${arrow}</button></form></section>`;
 }
 // 고객 방과, 영상 확인 · 납품의 단계 낱말 줄에 같이 쓴다.

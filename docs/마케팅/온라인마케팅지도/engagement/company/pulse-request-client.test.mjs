@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {normalizeRequestAnswers,REQUEST_SLOTS,REQUEST_KINDS,REQUEST_CHANNELS,REQUEST_PACKAGES} from './pulse-requests.mjs';
 import {emptyAnswers,answersFromServer,answersForServer,briefRows,price,SLOTS,KINDS,CHANNELS,PACKAGES,MODEL_LINES,DRAFT_FILES_GONE,WIN,BOLD,VOICES,NOTICES,NOTICE_KINDS,noticeLabel} from './public/pulse-app/request-data.mjs';
-import {publicBackend} from './public/pulse-app/request-backend.mjs';
+import {publicBackend,projectBackend} from './public/pulse-app/request-backend.mjs';
 import {roomRail} from './public/pulse-app/film-views.mjs';
 import {roomState,roomStage,roomModel,draftModel,deskChecks,deskModel,usesRoom,ROOM_COPY,ROOM_STAGES} from './public/pulse-app/room-view.mjs';
 import {CASTING_MODELS,ACTIVE_ROSTER_MODELS} from './public/pulse-app/casting-catalog.mjs';
@@ -396,12 +396,12 @@ async function withFlow(run){
   globalThis.Image=class{decode(){return Promise.resolve();}};
   globalThis.document={documentElement:flowNode(),readyState:'complete',hidden:false,activeElement:null,querySelector:()=>null,createElement:()=>{const key=flowNode(),value=flowNode();return flowNode({querySelector:q=>q==='.v'?value:q==='.k'?key:null});}};
   const {mountRequestFlow}=await import('./public/pulse-app/request-flow.mjs');
-  const mount=(answers,backend={})=>{
+  const mount=(answers,backend={},hostExtra={})=>{
     const named={},rows=[];
     const form=flowNode({querySelector:q=>q==='[data-title]'?flowNode():null}),mon=flowNode(),lines=flowNode({append:el=>rows.push(el),querySelectorAll:q=>q==='[data-k]'?rows:[]});
     const fixed={'[data-ask]':form,'[data-mon]':mon,'[data-lines]':lines};
     // 영상 칸은 없는 것으로 둔다(leadFilm은 칸이 없으면 그냥 돌아간다).
-    const host=flowNode({querySelector:q=>q==='[data-portrait-film]'?null:fixed[q]||(named[q]??=flowNode()),querySelectorAll:()=>[]});
+    const host=flowNode({querySelector:q=>q==='[data-portrait-film]'?null:fixed[q]||(named[q]??=flowNode()),querySelectorAll:()=>[],...hostExtra});
     const root=flowNode({querySelector:q=>q==='.sx-q'?host:null});
     const flow=mountRequestFlow(root,{backend:{answers,save(){return Promise.resolve();},...backend}});
     const click=(what,id)=>host.dispatchEvent({type:'click',target:{closest:q=>q==='[data-do]'?{dataset:{do:what,id}}:null}});
@@ -530,4 +530,40 @@ test('GA1 · F1: public drafts drop retired models on open while submitted proje
     assert.deepEqual(projEdit.models,['F12','F13'],'새 모델을 누르면 퇴역 ID가 정리되고 카린과 레아가 함께 남는다');
     p2.flow.unmount?.();
   });
+});
+
+// 12-10 4차 보완(F3): 방 안 의뢰서(고치기, personaPhotos:false)에서 지운 모델이 비워질 때도 까닭 토스트를 띄운다 — 자동 저장은 하지 않는다.
+// (GA4) 이미 걸러 저장해 모델 칸이 빈 의뢰서는 서버의 modelStepOpen으로 다시 열어도 모델 단계가 보이고, 표시가 없으면 숨는다.
+test('F3 · GA4: a room request that drops a deleted model tells the customer without saving, and modelStepOpen keeps the cast step on reopen',async()=>{
+  await withFlow(async mount=>{
+    const notice='종료된 모델 선택을 비워 두었어요. 현재 출연진에서 다시 골라 주세요.';
+    let saves=0;
+    const removed={...emptyAnswers(),kind:'beauty',models:['F02'],modelChoice:''};
+    const r1=mount(removed,{step:'review',customExclusive:false,personaPhotos:false,save(){saves++;return Promise.resolve();}},{append(){}});
+    assert.deepEqual(removed.models,[]);
+    assert.equal(r1.named['.sx-q-toast']?.textContent,notice,'the room request shows the notice toast too');
+    await new Promise(r=>setTimeout(r,650));
+    assert.equal(saves,0,'the room request still does not autosave on open');
+    r1.flow.unmount?.();
+    const quiet={...emptyAnswers(),kind:'beauty',models:['F12'],modelChoice:''};
+    const r2=mount(quiet,{step:'review',customExclusive:false,personaPhotos:false},{append(){}});
+    assert.notEqual(r2.named['.sx-q-toast']?.textContent,notice,'nothing dropped, no notice');
+    r2.flow.unmount?.();
+    // 서버가 이미 F02를 걸러 저장한 뒤(models:[], modelChoice:'') 다시 연 방 안 의뢰서.
+    const reopened=mount({...emptyAnswers(),kind:'beauty',models:[],modelChoice:''},{step:'review',customExclusive:false,personaPhotos:false,modelStepOpen:true});
+    assert.match(reopened.form.innerHTML,/data-do="goto" data-id="model"/,'modelStepOpen keeps the cast step and its review row');
+    reopened.flow.unmount?.();
+    const closed=mount({...emptyAnswers(),kind:'beauty',models:[],modelChoice:''},{step:'review',customExclusive:false,personaPhotos:false,modelStepOpen:false});
+    assert.doesNotMatch(closed.form.innerHTML,/data-do="goto" data-id="model"/,'without the flag an untouched request still hides it');
+    closed.flow.unmount?.();
+  });
+});
+
+// GA4: 두 의뢰서 손잡이는 서버가 준 modelStepOpen 불리언만 옮긴다(참일 때만 참 — 다른 값은 거짓).
+test('GA4: both request backends carry the server modelStepOpen flag only when it is exactly true',async t=>{
+  const room=flag=>projectBackend({project:()=>({revision:1,studio:{request:{answers:{models:[],modelChoice:''},files:[],...(flag===undefined?{}:{modelStepOpen:flag})}}}),csrf:()=>'c',accept(){}});
+  assert.equal(room(true).modelStepOpen,true);assert.equal(room(undefined).modelStepOpen,false);assert.equal(room('yes').modelStepOpen,false);
+  const json=body=>new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}});
+  t.mock.method(globalThis,'fetch',async()=>json({draft:{id:'d1',status:'draft',step:'model',csrf:'c',answers:{name:'오미톡',models:[]},files:[],modelStepOpen:true}}));
+  assert.equal((await publicBackend()).modelStepOpen,true);
 });

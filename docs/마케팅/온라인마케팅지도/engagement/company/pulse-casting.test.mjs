@@ -123,3 +123,19 @@ test('a strategy saved with a deleted model keeps that inner model id when other
   assert.equal(strategyView(oldScreen).data.castingSelection.modelId,'');
   rejects(()=>save(legacy,{castingSelection:{...shown,modelId:'F02',notes:'메모만 고침'}}));rejects(()=>normalizeCastingSelection({modelId:'M02'}));
 });
+
+// 12-10 4차 보완(GA6): 지운 모델(F01)과 서버 비공개 확장 칸이 함께 저장된 제작 설계에서 담당자가 일정만 고쳐 castingSelection과 함께 저장해도
+// 안쪽 모델 ID와 비공개 확장 칸이 현재 판에 그대로 남는다(화면 보기에는 둘 다 내리지 않는다).
+test('saving a schedule edit with castingSelection keeps the stored deleted model id and private extension fields in the current revision',()=>{
+  const legacy={revision:1,data:{...normalizeStrategyData(data),castingSelection:{...emptyCastingSelection(),modelId:'F01',privateExtension:{tag:'keep'}}},request:null,confirmation:null,history:[]};
+  const shown=strategyView(legacy).data.castingSelection;
+  assert.equal(shown.modelId,'');assert.equal(Object.hasOwn(shown,'privateExtension'),false);
+  const edited=save(legacy,{scheduleNotes:'다음 주 수요일 촬영',castingSelection:{...shown}});
+  assert.equal(edited.revision,2);assert.equal(edited.data.scheduleNotes,'다음 주 수요일 촬영');
+  assert.equal(edited.data.castingSelection.modelId,'F01');
+  assert.deepEqual(edited.data.castingSelection.privateExtension,{tag:'keep'});
+  // 새 모델로 바꿔 저장해도 비공개 확장 칸은 남는다.
+  const switched=save(edited,{castingSelection:{...shown,modelId:'F12'}});
+  assert.equal(switched.data.castingSelection.modelId,'F12');assert.deepEqual(switched.data.castingSelection.privateExtension,{tag:'keep'});
+  assert.doesNotMatch(JSON.stringify(strategyView(switched)),/privateExtension|"keep"/);
+});

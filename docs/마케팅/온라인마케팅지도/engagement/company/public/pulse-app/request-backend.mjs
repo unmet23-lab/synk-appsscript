@@ -40,6 +40,8 @@ export async function publicBackend({personaPick=null,fitPrefill=null,customExcl
   const again=async write=>{const used=draft;try{return await write();}catch(error){if(error.status!==401)throw error;expired(used);return write();}};
   const backend={
     answers,step:draft?.step||'',alreadySent:draft?.status==='submitted',sending:draft?.status==='sending',onExpired:null,features,
+    // 지운 모델만 있던 초안을 저장해 모델 칸이 비었을 때 서버가 주는 표시(GA4) — 다시 열어도 모델 단계를 그대로 세운다.
+    modelStepOpen:draft?.modelStepOpen===true,
     // 접수를 쉬는 동안에도 쓰던 초안은 이어 쓰고 보낼 수 있다(운영 조각 3) — 앱이 이 값으로 의뢰서를 열지 정한다.
     // 보낸 직후 응답을 못 받은 초안(10분 재전송) · 보내는 중인 초안은 그대로 잇고, 아무것도 적지 않은 빈 초안은 쓰던 것으로 치지 않는다.
     hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),fitApplied,fitGroup:fitApplied?(fitPrefill?.group||''):'',
@@ -80,6 +82,8 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
   };
   return {
     answers,step,personaPhotos:false,personaFlags:()=>personaFlagsOf(features()),
+    // 지운 모델만 있던 의뢰서를 저장해 모델 칸이 비었을 때 서버가 주는 표시(GA4) — 방을 다시 열어도 모델 단계를 그대로 세운다.
+    modelStepOpen:request?.modelStepOpen===true,
     // 크몽 선결제를 이미 확인한 의뢰서(GB6 v3): 확인 전 의뢰서를 다시 열어도 결제 안내 대신 크몽 결제 안내를 보인다.
     prepaid:request?.payment?.status==='confirmed'&&request.payment.channel==='kmong'&&request.payment.prepaid===true,
     // GB3(v4): 결제 확인 때 정한 받으실 날과 구성 — 의뢰서가 오늘 기준 날을 새로 세거나 구성을 바꾸지 않게.

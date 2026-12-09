@@ -702,3 +702,29 @@ test('the request number carries the Korean date, not the server UTC date (03:34
   assert.equal(sent.status,201,JSON.stringify(sent.data));
   assert.match(sent.data.number,new RegExp('^P-'+day+'-[0-9A-F]{4}$'));
 });
+
+// 12-10 4차 보완(GA3): 배포 전에 지운 모델(F01)을 저장해 둔 공개 초안을 열린 구 탭이 계속 편집해도 1차 · 2차 자동 저장과 보내기가 막히지 않는다.
+// 그 초안이 들고 있던 ID만 빼 주고, 처음 보는 카탈로그 밖 ID(M05)는 여전히 400이다. 초안 응답에는 뺀 ID 배열 대신 modelStepOpen만 내린다.
+test('a public draft that already held a deleted model keeps saving and submits from an old tab, while a new unknown id is refused',async t=>{
+  const f=await fixture(t),draft=await f.start();
+  const row=f.app.store.get('pulseRequests',draft.id);
+  f.app.store.put('pulseRequests',row.id,{...row,answers:{...row.answers,...normalizeRequestAnswers(answers({models:[]})),models:['F01'],hair:'look-2',outfit:'look-1'}});
+  const oldTab=answers({models:['F01'],modelChoice:''});
+  const first=await f.call('/pulse/api/request/save',{body:{answers:oldTab,step:'cast'},csrf:draft.csrf});
+  assert.equal(first.status,200,JSON.stringify(first.data));
+  assert.deepEqual(first.data.draft.answers.models,[]);assert.equal(first.data.draft.answers.hair,'');assert.equal(first.data.draft.answers.outfit,'');
+  assert.equal(Object.hasOwn(first.data.draft,'droppedModels'),false);assert.equal(first.data.draft.modelStepOpen,true);
+  assert.deepEqual(f.app.store.get('pulseRequests',draft.id).droppedModels,['F01']);
+  const second=await f.call('/pulse/api/request/save',{body:{answers:{...oldTab,name:'두 번째 저장'},step:'cast'},csrf:draft.csrf});
+  assert.equal(second.status,200,JSON.stringify(second.data));assert.equal(second.data.draft.answers.name,'두 번째 저장');
+  const unknown=await f.call('/pulse/api/request/save',{body:{answers:{...oldTab,models:['M05']},step:'cast'},csrf:draft.csrf});
+  assert.equal(unknown.status,400,'an id the draft never held is refused');
+  const picked=await f.call('/pulse/api/request/save',{body:{answers:{...oldTab,models:['F01','F12']},step:'cast'},csrf:draft.csrf});
+  assert.equal(picked.status,200,JSON.stringify(picked.data));assert.deepEqual(picked.data.draft.answers.models,['F12']);
+  assert.equal(Object.hasOwn(picked.data.draft,'modelStepOpen'),false,'a current model closes the flag');
+  const sent=await f.call('/pulse/api/request/submit',{body:{answers:oldTab},csrf:draft.csrf});
+  assert.equal(sent.status,201,JSON.stringify(sent.data));
+  const room=await f.call('/pulse/api/project');
+  assert.equal(room.status,200);assert.ok(!room.data.project.studio.request.answers.models.includes('F01'));
+  assert.equal(Object.hasOwn(room.data.project.studio.request,'droppedModels'),false);
+});

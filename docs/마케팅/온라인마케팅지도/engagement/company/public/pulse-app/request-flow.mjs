@@ -452,13 +452,13 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const hadInactiveModels=ctx.photos&&Array.isArray(a.models)&&a.models.some(id=>!ACTIVE_MODEL_IDS.has(id));
   if(hadInactiveModels){a.models=cleanSelectableModels(a.models);if((a.models[0]||'')!==prevFirst){a.hair='';a.outfit='';}}
   // 방 안 의뢰서도 카탈로그에서 아예 사라진 모델 ID(지운 모델)는 걸러 낸다 — 퇴역 모델은 카탈로그에 남아 있어 그대로 둔다.
-  // 걸러 낸 뒤 모델이 비어도 모델 단계는 열어 두어 손님이 새 모델을 고를 수 있게 한다.
+  // 걸러 낸 뒤 모델이 비어도 모델 단계는 열어 두어 손님이 새 모델을 고를 수 있게 한다. 이미 걸러 저장한 뒤 다시 열 때는 서버의 modelStepOpen이 같은 일을 한다(GA4).
   const hadRemovedModels=!ctx.photos&&Array.isArray(a.models)&&a.models.some(id=>!ALL_CASTING_MODELS.some(m=>m.id===id));
   if(hadRemovedModels){a.models=a.models.filter(id=>ALL_CASTING_MODELS.some(m=>m.id===id));if((a.models[0]||'')!==prevFirst){a.hair='';a.outfit='';}}
   // 12-08: 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열면(backend.customExclusive) 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(쓰던 고름이 있으면 그대로).
   if(backend.customExclusive&&ctx.flags.request&&!a.modelChoice&&!a.models.length)a.modelChoice='custom';
   const savedStep=OLD_STEPS[backend.step]||backend.step;
-  const steps=STEPS.filter(item=>item.id!=='model'||!!a.modelChoice||(Array.isArray(a.models)&&a.models.length>0)||hadInactiveModels||hadRemovedModels||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
+  const steps=STEPS.filter(item=>item.id!=='model'||!!a.modelChoice||(Array.isArray(a.models)&&a.models.length>0)||hadInactiveModels||hadRemovedModels||!!backend.modelStepOpen||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
   let index=Math.max(0,steps.findIndex(step=>step.id===savedStep));
   // 제작 자리 한 줄은 이번에 열어 처음 서는 단계에 — 쓰던 의뢰서는 저장된 단계에서 열린다(6-B 화면 최종 검수 F2).
   const seatAt=index;
@@ -526,7 +526,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
-    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
+    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels||!!backend.modelStepOpen,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     if(index===0&&backend.fitApplied)(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-fit-banner" data-fit-banner data-in>${esc(t('60초 진단 결과를 미리 채워 두었어요. 자유롭게 바꾸실 수 있어요.'))}</p>`);
@@ -922,7 +922,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   };
   trap();addEventListener('popstate',onPop);
   render(1);
-  if(hadInactiveModels){saved();if(typeof host.append==='function')toast(t('종료된 모델 선택을 비워 두었어요. 현재 출연진에서 다시 골라 주세요.'));}
+  // 방 안 의뢰서(고치기)에서 지운 모델을 비웠을 때도 까닭을 알린다. 방 안은 자동 저장하지 않는 규칙 그대로 토스트만 띄운다(F3).
+  if(hadInactiveModels||hadRemovedModels){if(hadInactiveModels)saved();if(typeof host.append==='function')toast(t('종료된 모델 선택을 비워 두었어요. 현재 출연진에서 다시 골라 주세요.'));}
   return {answers:a,goto:id=>{const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
     unmount(){closed=true;removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
 }
