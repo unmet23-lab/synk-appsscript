@@ -70,6 +70,10 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('app', 'settings', '설정', '화면 테마, 보고 스타일, 업데이트와 앱 환경을 설정합니다.', { kind: 'aside', key: 'settings' }, 'member', ['설정', 'settings', '테마']),
   item('app', 'account', '내 계정', '로그인 정보와 계정 설정을 확인합니다.', { kind: 'aside', key: 'account' }, 'account', ['계정', 'account', '로그인']),
 ]);
+/* 「Solio Pick」(2026-12-09, 실무 도구 묶음): 출처를 가린 1:1 비교와 내 취향 기준표 창(orb-face.mjs openTalk('pick')). 본체 다리(can.pick)가 있을 때만 연다.
+   저장 목록의 허용 열쇠(solio-user-prefs.cjs · preload SOLIO_CUSTOM_MENU_KEYS)는 이 회차의 소유 범위 밖이라 아직 CUSTOM_MENU_CATALOG에 넣지 않고,
+   같은 꼴의 항목 하나로 Ctrl+K 찾기에 선다. 저장 허용 목록을 함께 넓히는 회차에서 CATALOG로 옮긴다 */
+export const SOLIO_PICK_MENU_ITEM = item('tools', 'pick', 'Solio Pick', '두 안 이상을 출처를 가리고 비교해 내 취향 기준을 쌓습니다.', { kind: 'room', key: 'pick' }, 'pick', ['pick', '픽', '블라인드', '비교', '고르기', '취향', '기준표', '결단']);
 export const CUSTOM_MENU_KEYS = Object.freeze(CUSTOM_MENU_CATALOG.map(c => c.key));
 const BY_KEY = new Map(CUSTOM_MENU_CATALOG.map(c => [c.key, c]));
 const GROUP_LABEL = Object.fromEntries(CUSTOM_MENU_GROUPS.map(g => [g.key, g.label]));

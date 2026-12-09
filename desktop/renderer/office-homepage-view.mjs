@@ -7,6 +7,7 @@
 import { createFeatureKit } from './office-feature-kit.mjs';
 import { HOME_CHIPS, HOME_COPY, HOME_DEVICES, HOME_FILTERS, HOME_LIMIT, HOME_TYPES } from './office-homepage-model.mjs';
 import { handoffPanel } from './office-maker-kit.mjs';
+import { PICK_COPY } from './solio-pick-model.mjs';
 
 export function createHomepageView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc);
@@ -179,6 +180,8 @@ export function createHomepageView(host, send, doc = host.ownerDocument) {
     bar.append(jelly('보기', [['나란히', ''], ['초안 A 크게', 'A'], ['초안 B 크게', 'B']], c.zoom || '', 'hp-zoom'));
     if (c.zoom) bar.append(devices(c.device));
     bar.append(el('span', 'oss-sp'), el('p', 'hp-crawl', c.line));
+    // Solio Pick(12-09): 초안이 둘이면 블라인드 비교 진입 단추를 둔다(나란히 보기와 고르기 단추는 그대로)
+    if (c.blind) bar.append(btn(PICK_COPY.entry, 'hp-pick', '', 'oss-ghost', !!sc.busy || !!sc.doing));
     const out = [bar];
     if (c.failed.length) out.push(misses(c.failed));
     const big = c.zoom && c.drafts.find(d => d.id === c.zoom);

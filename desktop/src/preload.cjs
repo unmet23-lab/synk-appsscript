@@ -1005,6 +1005,79 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       onChanged:callback=>subscribe('synk:solio-motif-changed',callback),
     });
   })(),
+  // Solio Pick 1단계(WaveA_정밀계약_20261209.md 1절): 8개 채널만. 모든 호출은 { compartmentId, scopeKind, projectId? }를 싣고 정해진 칸만 새 객체로 건너간다.
+  // 크기 상한을 넘거나 실제 비밀키 꼴이면 보내지 않는다(mask-icon, task-list 같은 낱말은 그대로 지나간다). 경로와 회원은 오가지 않는다
+  solioPick:(()=>{
+    const bad=code=>Promise.resolve({ok:false,code});
+    const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:null;
+    const only=(o,keys)=>!!obj(o)&&Object.keys(o).every(k=>keys.includes(k));
+    const SECRET=[/(?<![A-Za-z0-9_-])sk-(?:proj-|live-|ant-)?[A-Za-z0-9]{20,}(?![A-Za-z0-9_-])/,/(?<![A-Za-z0-9_-])gh[pousr]_[A-Za-z0-9]{20,}/,/(?<![A-Za-z0-9_-])github_pat_[A-Za-z0-9_]{22,}/,/(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}/,/(?<![A-Za-z0-9_-])AKIA[0-9A-Z]{16}/,/-----BEGIN [A-Z ]*PRIVATE KEY-----/,/\bBearer\s+[A-Za-z0-9._-]{20,}/i];
+    const PERSIST=/\b(?:password|passwd|api_?key|secret_?key)\s*[:=]\s*\S{8,}/i;
+    const secret=v=>typeof v==='string'&&SECRET.some(re=>re.test(v));
+    const PROJECT=/^[a-z0-9][a-z0-9_-]{0,47}$/;
+    const DOMAINS=['design_visual','copy_tone','biz_strategy','reply_voice','shortform_hook'];
+    const ATTRS={surfaceTone:['dark','light','warm','cool'],layoutStyle:['minimal','editorial','dense','split'],copyTone:['concise','warm','direct','formal'],contrastGrade:['AAA','AA','warn'],charBucket:['short','medium','long'],bulletBucket:['none','few','many'],hasLeadingNumber:['true','false']};
+    const CHIPS=['clean','impact','trust','voice'];
+    const RULE=/^[a-z_]{1,20}\|[A-Za-z]{1,20}\|[A-Za-z]{1,10}\|(?:adopt|avoid)$/;
+    const CH={snapshot:'snapshot',startSession:'start-session',recordVote:'record-vote',applyRubricRule:'apply-rubric-rule',unlinkMotifRule:'unlink-motif-rule',toggleRubricPin:'toggle-rubric-pin',deleteRubricRule:'delete-rubric-rule',clearHistory:'clear-history'};
+    const SCOPE=['compartmentId','scopeKind','projectId'];
+    const scope=o=>{
+      if(!['personal','company'].includes(o.compartmentId))return null;
+      if(o.scopeKind==='self')return o.projectId===undefined?{compartmentId:o.compartmentId,scopeKind:'self'}:null;
+      if(o.scopeKind!=='client'||typeof o.projectId!=='string'||!PROJECT.test(o.projectId)||['self','default','global'].includes(o.projectId))return null;
+      return {compartmentId:o.compartmentId,scopeKind:'client',projectId:o.projectId};
+    };
+    const attrKey=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(ATTRS,k);
+    const attrs=a=>{if(a===undefined)return {};if(!obj(a))return null;const out={};for(const [k,v] of Object.entries(a)){if(!attrKey(k)||!ATTRS[k].includes(v))return null;out[k]=v;}return out;};
+    const text=(v,max)=>v===undefined?'':typeof v==='string'&&v.length<=max?v:null;
+    const candidates=list=>{
+      if(!Array.isArray(list))return 'VALUE';
+      if(list.length<2)return 'TOO_FEW';
+      if(list.length>16)return 'TOO_MANY';
+      let total=0;const out=[],ids=new Set();
+      for(const c of list){
+        if(!only(c,['id','title','revealLabel','kind','content','attrs']))return 'VALUE';
+        const title=text(c.title,120),revealLabel=text(c.revealLabel,120),a=attrs(c.attrs);
+        if(typeof c.id!=='string'||!/^[A-Za-z0-9_-]{1,40}$/.test(c.id)||ids.has(c.id)||!['text','html','palette'].includes(c.kind)||typeof c.content!=='string'||!c.content.trim()||c.content.length>200000||title===null||revealLabel===null||!a)return 'VALUE';
+        if(secret(c.content)||secret(title)||secret(revealLabel)||PERSIST.test(title)||PERSIST.test(revealLabel))return 'SECRET_DETECTED';
+        ids.add(c.id);total+=c.content.length;
+        out.push({id:c.id,title,revealLabel,kind:c.kind,content:c.content,attrs:a});
+      }
+      return total>1600000?'VALUE':out;
+    };
+    const build=(action,input)=>{
+      const o=obj(input);
+      if(!o)return {code:'VALUE'};
+      // projectId의 비밀값 꼴은 스코프 문법이 맞든 틀리든 먼저 막는다(sk-와 소문자 24자처럼 두 꼴에 함께 맞는 값도 건너가지 않는다)
+      if(typeof o.projectId==='string'&&(secret(o.projectId)||PERSIST.test(o.projectId)))return {code:'SECRET_DETECTED'};
+      const sc=scope(o);
+      if(!sc)return {code:'VALUE'};
+      const extra=keys=>only(o,[...SCOPE,...keys]);
+      switch(action){
+        case 'snapshot':case 'clearHistory':return extra([])?{payload:sc}:{code:'VALUE'};
+        case 'startSession':{
+          if(!extra(['domain','candidates'])||!DOMAINS.includes(o.domain))return {code:'VALUE'};
+          const list=candidates(o.candidates);
+          return typeof list==='string'?{code:list}:{payload:{...sc,domain:o.domain,candidates:list}};
+        }
+        case 'recordVote':{
+          const chip=o.reasonChip===undefined?null:o.reasonChip;
+          return extra(['sessionId','matchId','outcome','reasonChip'])&&typeof o.sessionId==='string'&&/^[a-f0-9]{24}$/.test(o.sessionId)&&typeof o.matchId==='string'&&/^m[0-9]{1,3}$/.test(o.matchId)
+            &&['left','right','both_bad'].includes(o.outcome)&&(chip===null||CHIPS.includes(chip))?{payload:{...sc,sessionId:o.sessionId,matchId:o.matchId,outcome:o.outcome,reasonChip:chip}}:{code:'VALUE'};
+        }
+        case 'applyRubricRule':
+          return extra(['domain','attrKey','attrValue','polarity','motif'])&&DOMAINS.includes(o.domain)&&attrKey(o.attrKey)&&typeof o.attrValue==='string'&&ATTRS[o.attrKey].includes(o.attrValue)&&['adopt','avoid'].includes(o.polarity)&&(o.motif===undefined||typeof o.motif==='boolean')
+            ?{payload:{...sc,domain:o.domain,attrKey:o.attrKey,attrValue:o.attrValue,polarity:o.polarity,...(o.motif!==undefined?{motif:o.motif}:{})}}:{code:'VALUE'};
+        case 'unlinkMotifRule':case 'deleteRubricRule':
+          return extra(['key'])&&typeof o.key==='string'&&RULE.test(o.key)?{payload:{...sc,key:o.key}}:{code:'VALUE'};
+        case 'toggleRubricPin':
+          return extra(['key','pinned'])&&typeof o.key==='string'&&RULE.test(o.key)&&typeof o.pinned==='boolean'?{payload:{...sc,key:o.key,pinned:o.pinned}}:{code:'VALUE'};
+        default:return {code:'VALUE'};
+      }
+    };
+    const go=(action,input)=>{const r=build(action,input);return r.code?bad(r.code):ipcRenderer.invoke('synk:solio-pick-'+CH[action],r.payload);};
+    return Object.freeze(Object.fromEntries(Object.keys(CH).map(action=>[action,input=>go(action,input)])));
+  })(),
   // 솔리오 치프 1단계(12-08): 9개 채널만. 호출 칸(compartment)을 늘 받고, 정해진 칸만 새 객체로 건너간다. 경로는 오가지 않는다
   solioChief:(()=>{
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});

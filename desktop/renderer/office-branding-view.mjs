@@ -4,6 +4,7 @@
 import { createFeatureKit } from './office-feature-kit.mjs';
 import { BRAND_COLORS, BRAND_LIMIT, HEX, brandContrastSay, brandInk } from './office-branding-model.mjs';
 import { handoffPanel } from './office-maker-kit.mjs';
+import { PICK_COPY } from './solio-pick-model.mjs';
 
 export function createBrandingView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc);
@@ -187,6 +188,8 @@ export function createBrandingView(host, send, doc = host.ownerDocument) {
     if (sc.running) parts.push(el('p', 'fx-wait fx-breath', '새 시안 3개를 만들고 있습니다. 끝나면 여기에 바로 섭니다.'));
     const head = el('div', 'br-intro');
     head.append(el('h3', 'br-name', v.name), el('p', 'br-sum', v.summary));
+    // Solio Pick(12-09): 시안이 둘 이상이면 탭 위에 블라인드 비교 진입 단추를 둔다(기존 탭과 확정 단추는 그대로)
+    if (sc.blind) { const row = el('div', 'oss-row br-blind'); row.append(btn(PICK_COPY.entry, 'br-pick', '', 'oss-ghost', !!sc.busy || !!sc.running)); parts.push(row); }
     return [...parts, tabs(sc, v), head, stage(v), dock(v), ...actions(sc, v), guide(v)];
   }
   return { render: sc => K.render(sc, build, 'fx br'), focusHead: K.focusHead };
