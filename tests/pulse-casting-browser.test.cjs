@@ -22,6 +22,36 @@ const TINY_MP4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMUbW
 const TINY_WEBP = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', 'base64');
 const TINY_MP3 = Buffer.from('//uQxAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////////////////////////////', 'base64');
 const CHARS = [['mongle', '몽글', 'MONGLE'], ['solio', '솔리오', 'SOLIO'], ['noya', '노야', 'NOYA'], ['yuzu', '유주', 'YUZU'], ['bito', '비토', 'BITO']];
+// 오리지널 5종 공식 쇼츠(12-09 네온 확정 문구표): #character 안 .char-grid 바로 아래 · .bes-bridge 바로 위. 언어별로 쇼츠 주소가 다르다.
+const SHORTS = {
+  ko: { h: '오리지널 5종 공식 단편', ch: 'SYNK Originals 유튜브 보기', watch: '공식 쇼츠 보기',
+    cards: [['EP.04 / 30초', '솔리오의 비밀 폴더가 들킨 날', 'JkPaprntcV0'], ['EP.06 / 37초', '밤 11시, 웃는 얼굴의 절대 권력자 유주', 'ce-xSr4AIAw']] },
+  en: { h: 'SYNK Original 5 Shorts', ch: 'Visit SYNK Originals on YouTube', watch: 'Watch Official Short',
+    cards: [['EP.04 / 30s', 'When the Coldest One Keeps Every Memory', '-5XWBU77yD4'], ['EP.06 / 37s', '11:00 PM: When the Sweetest One Runs the House', 'EcYpbgw2nTo']] },
+};
+// 공식 쇼츠 판: 자리, 문구, 바깥 링크(새 창 · noopener noreferrer · 접근 이름), 카드 열 수(데스크톱 2열 · 390px 1열), 가로 넘침 0
+async function checkShorts(page, lang, cols) {
+  const S = SHORTS[lang], box = page.locator('#character .shorts');
+  await box.waitFor();
+  assert.deepEqual(await page.evaluate(() => { const el = document.querySelector('#character .shorts'); return [el.previousElementSibling?.className, el.nextElementSibling?.className]; }),
+    ['char-grid', 'bes-bridge'], '공식 쇼츠는 캐릭터 격자 아래, 3D IP 배너 위');
+  assert.equal(await page.getByRole('region', { name: S.h }).count(), 1, '쇼츠 판은 제목으로 이름 붙은 영역');
+  assert.equal((await box.locator('.sh-k').innerText()).trim().toUpperCase(), 'OFFICIAL SHORTS');
+  assert.equal((await box.locator('h3').innerText()).trim(), S.h);
+  const links = await box.locator('a').evaluateAll(els => els.map(a => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel'), a.textContent.replace(/↗/g, '').trim(),
+    (a.getAttribute('aria-describedby') || '').split(' ').map(id => document.getElementById(id)?.textContent.trim() || '').join(' ')]));
+  assert.deepEqual(links, [
+    ['https://www.youtube.com/@synkoriginals', '_blank', 'noopener noreferrer', S.ch, ''],
+    ...S.cards.map(([, title, id]) => [`https://www.youtube.com/shorts/${id}`, '_blank', 'noopener noreferrer', S.watch, title]),
+  ], lang + ' 공식 쇼츠 링크');
+  assert.deepEqual(await box.locator('.sh-card').evaluateAll(els => els.map(el => [el.querySelector('.sh-meta').textContent.trim(), el.querySelector('.sh-t').textContent.trim()])),
+    S.cards.map(([meta, title]) => [meta, title]));
+  const rects = await box.locator('.sh-card').evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [Math.round(r.top), r.left, r.right]; }));
+  assert.equal(new Set(rects.map(r => r[0])).size, cols === 2 ? 1 : 2, `카드 ${cols}열`);
+  const vw = await page.evaluate(() => document.documentElement.clientWidth);
+  assert.ok(rects.every(([, l, r]) => l >= 0 && r <= vw + 0.5), '카드가 화면 안');
+  assert.equal(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - document.documentElement.clientWidth), 0, '가로 넘침 0');
+}
 const charsReady = CHARS.every(([id]) => fs.existsSync(path.join(CHAR_DIR, `${id}-studio-169.webp`)));
 const read = file => fs.readFileSync(path.join(DIR, file), 'utf8');
 const roster = JSON.parse(read('roster-v2.json')).models;
@@ -610,6 +640,14 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
     });
   });
 
+  await check('오리지널 5종 공식 쇼츠(한국어): EP.04 · EP.06 한국어 쇼츠와 @synkoriginals 채널이 새 창 링크로, 데스크톱 2열 · 390px 1열에 가로 넘침 0', async () => {
+    await withPage([], async page => { await page.goto(url + '#character'); await checkShorts(page, 'ko', 2); });
+    await withPage([], async page => {
+      await page.goto(url + '#character'); await checkShorts(page, 'ko', 1);
+      await page.locator('#character .shorts').screenshot({ path: path.join(run.out, 'shorts-mobile.png') });
+    }, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  });
+
   const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
   await check('휴대폰(390×844) 첫 화면과 모델 북 · 담은 모델에 가로 넘침이 없고, 첫 화면에 팀 화보와 멤버가 보인다', async () => {
     await withPage(['F08', 'F12'], async page => {
@@ -941,6 +979,17 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
       await page.locator('[data-act="copy-inq"]').click();
       assert.equal(await page.locator('#toast').innerText(), I.ui.toastInqCopied);
     });
+  });
+
+  await check('오리지널 5종 공식 쇼츠(영문): EP.04 · EP.06 영문 쇼츠와 @synkoriginals 채널이 새 창 링크로, 데스크톱 2열 · 390px 1열에 가로 넘침 0', async () => {
+    await withPage(async page => {
+      await page.goto(enUrl + '#character'); await checkShorts(page, 'en', 2);
+      assert.doesNotMatch(await page.locator('#character .shorts').innerText(), HANGUL, '영문 쇼츠 판에 한글 없음');
+    });
+    await withPage(async page => {
+      await page.goto(enUrl + '#character'); await checkShorts(page, 'en', 1);
+      await page.locator('#character .shorts').screenshot({ path: path.join(run.out, 'en-shorts-mobile.png') });
+    }, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   });
 
   const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };

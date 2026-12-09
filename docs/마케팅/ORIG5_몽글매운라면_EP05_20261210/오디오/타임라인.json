@@ -1,0 +1,63 @@
+{
+  "episode": "EP.05",
+  "title": "몽글의 매운 라면 10초 챌린지",
+  "totalSec": 20.05,
+  "bgm": "docs/홍보물/BGM/밝은_052.wav (Suno Pro, start=30.2s)",
+  "voiceOverBgmDb": 21.4,
+  "timeline": [
+    {
+      "id": "L01_mongle_1",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "kr": "우와! 노을처럼 빨개서 예쁘다!\n나도 한 입만 먹어 볼래!",
+      "en": "Whoa! So pretty and red, like a sunset!\nLet me try just one bite!",
+      "start": 0.4,
+      "end": 4.495
+    },
+    {
+      "id": "L02_mongle_2",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "kr": "어… 진짜 맵다!\n그런데 곧 괜찮아질 거야…!",
+      "en": "Oh... that's really spicy!\nBut I'll be fine in a second...",
+      "start": 5.4,
+      "end": 8.667
+    },
+    {
+      "id": "L03_yuzu_1",
+      "speaker": "YUZU",
+      "who": "유주",
+      "kr": "아이고, 놀랐죠?\n천천히 따뜻한 우유 한 모금씩 마셔요.",
+      "en": "Oh my, that startled you, didn't it?\nHere, sip this warm milk nice and slow.",
+      "start": 10.5,
+      "end": 14.554
+    },
+    {
+      "id": "L04_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 그러게 내가\n향만 맡아 보랬잖아.",
+      "en": "My, I did tell you\nto stick to just smelling it.",
+      "start": 15.5,
+      "end": 19.44
+    }
+  ],
+  "sfx": [
+    {
+      "label": "mongle_ramen",
+      "start": 0.12
+    },
+    {
+      "label": "spicy_freeze",
+      "start": 5.15
+    },
+    {
+      "label": "warm_milk_rescue",
+      "start": 10.2
+    },
+    {
+      "label": "noya_told_you_so",
+      "start": 15.2
+    }
+  ]
+}

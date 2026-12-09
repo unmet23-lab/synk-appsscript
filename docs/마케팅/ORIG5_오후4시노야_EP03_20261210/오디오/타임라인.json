@@ -1,0 +1,45 @@
+{
+  "episode": "EP.03",
+  "title": "오후 4시, 노야가 사실 제일 먼저 챙기는 것",
+  "totalSec": 20.05,
+  "bgm": "docs/홍보물/BGM/따뜻_118.wav (Suno Pro, start=4.0s)",
+  "voiceOverBgmDb": 21.5,
+  "timeline": [
+    {
+      "id": "L01_yuzu_1",
+      "speaker": "YUZU",
+      "who": "유주",
+      "kr": "후우… 오후 햇살이\n딱 좋네요…",
+      "en": "Mmm... this afternoon sunlight\nfeels just right...",
+      "start": 1.1,
+      "end": 3.544
+    },
+    {
+      "id": "L02_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 봤니? 완벽한 오후 빛 아래서\n후드 각도가 3도 어긋나면 아깝잖아.",
+      "en": "Oh, you saw? In sunlight this perfect,\na hood off by three degrees is a crime.",
+      "start": 11.6,
+      "end": 17.104
+    }
+  ],
+  "sfx": [
+    {
+      "label": "sunbeam_nap",
+      "start": 0.3
+    },
+    {
+      "label": "noya_sneak_in",
+      "start": 6.0
+    },
+    {
+      "label": "hood_nudge",
+      "start": 9.2
+    },
+    {
+      "label": "noya_caught",
+      "start": 11.3
+    }
+  ]
+}

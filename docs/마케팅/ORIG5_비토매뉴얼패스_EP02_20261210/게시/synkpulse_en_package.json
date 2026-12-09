@@ -1,0 +1,76 @@
+{
+  "episode": "EP.02",
+  "title_kr": "비토의 매뉴얼 패스 대참사",
+  "title_en": "When Bito Skips the Manual Again",
+  "cover_headline": [
+    "SKIPPED THE MANUAL",
+    "NINE POP-UPS IN ONE SECOND."
+  ],
+  "carbonReview": {
+    "model": "gemini-4-carbon-high",
+    "verdict": "REVISED",
+    "notes": "Replaced Bito's stiff 'Manual skipped' participle and 'uh-oh?!' punctuation with natural high-energy speech, sharpened Solio's UI dry wit with 'Eight dismissed', and smoothed Noya's choppy 'Still, cleaned up, it's not bad' into sleek conversational English."
+  },
+  "subtitles": [
+    {
+      "id": "L01_bito_1",
+      "speaker": "BITO",
+      "who": "비토",
+      "kr": "삐빅! 실험 47호!\n매뉴얼은 패스, 내가 먼저 찾는다!",
+      "en": "Beep! Experiment 47!\nSkip the manual! I'll find it first!",
+      "start": 0.4,
+      "end": 6.074
+    },
+    {
+      "id": "L02_bito_2",
+      "speaker": "BITO",
+      "who": "비토",
+      "kr": "일단 눌렀는데… 어어?!\n솔리오, 알림창이 아홉 개로 증식했어!",
+      "en": "Okay, I pressed it, and... uh-oh!\nSolio! Nine pop-ups just spawned!",
+      "start": 6.5,
+      "end": 11.216
+    },
+    {
+      "id": "L03_solio_1",
+      "speaker": "SOLIO",
+      "who": "솔리오",
+      "kr": "비토 님, 1초 최다 팝업 신기록이군요.\n여덟 개 닫았으니 마지막만 누르시죠.",
+      "en": "A new one-second pop-up record, Bito.\nEight dismissed. Just press the last one.",
+      "start": 12.4,
+      "end": 18.79
+    },
+    {
+      "id": "L04_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 또 버튼부터 눌렀네?\n그래도 정리하고 나니 꽤 쓸 만하네.",
+      "en": "Pressed the button first again, hm?\nStill, all cleaned up, it's not half bad.",
+      "start": 19.2,
+      "end": 23.983
+    }
+  ],
+  "platforms": {
+    "youtubeShorts": {
+      "title": "When You Skip the Manual and Spawn 9 Pop-Ups | SYNK Original 5 #Shorts",
+      "description": "Bito vows to beat Solio without reading a single page of the manual. One tap later, nine floating alerts fill the workshop.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Who reads the manual anyway? Bito sets a one-second pop-up world record while Solio cleans up without blinking.\n\nMeet Mongle, Solio, Bito, Noya, and Yuzu in our Casting Book via the link in bio.\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "xThread": {
+      "posts": [
+        {
+          "index": 1,
+          "text": "Bito skips the manual.\nOne second later: nine floating pop-ups.\nSolio doesn't even raise his voice.\n\nSYNK Original 5, Episode 02.\nCrafted with AI.\n\n#SYNKOriginal5 #OriginalCharacters #MiniatureAnimation"
+        },
+        {
+          "index": 2,
+          "text": "Meet all five residents of the miniature workshop in the SYNK PULSE Casting Book.\nhttps://synk.im/en/pulse/casting/"
+        }
+      ]
+    },
+    "tiktok": {
+      "caption": "Never skip the manual unless you have Solio on speed dial. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

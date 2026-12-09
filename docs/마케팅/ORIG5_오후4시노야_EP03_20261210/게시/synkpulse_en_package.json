@@ -1,0 +1,58 @@
+{
+  "episode": "EP.03",
+  "title_kr": "오후 4시, 노야가 사실 제일 먼저 챙기는 것",
+  "title_en": "4:00 PM: What Noya Quietly Fixes First",
+  "cover_headline": [
+    "4:00 PM SUNLIGHT",
+    "CAUGHT BEING KIND."
+  ],
+  "carbonReview": {
+    "model": "gemini-4-carbon-high",
+    "verdict": "REVISED",
+    "notes": "Fixed Yuzu's 'Phew...' (which conveys relief or exertion rather than a cozy sunbeam sigh) to a dreamy 'Mmm... this afternoon sunlight', and restored Noya's signature 'off by three degrees' excuse so her sly deflection lands with full character charm."
+  },
+  "subtitles": [
+    {
+      "id": "L01_yuzu_1",
+      "speaker": "YUZU",
+      "who": "유주",
+      "kr": "후우… 오후 햇살이\n딱 좋네요…",
+      "en": "Mmm... this afternoon sunlight\nfeels just right...",
+      "start": 1.1,
+      "end": 3.544
+    },
+    {
+      "id": "L02_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 봤니? 완벽한 오후 빛 아래서\n후드 각도가 3도 어긋나면 아깝잖아.",
+      "en": "Oh, you saw? In sunlight this perfect,\na hood off by three degrees is a crime.",
+      "start": 11.6,
+      "end": 17.104
+    }
+  ],
+  "platforms": {
+    "youtubeShorts": {
+      "title": "4:00 PM: When the Coolest Cat Gets Caught Being Kind | SYNK Original 5 #Shorts",
+      "description": "Noya insists she never makes a fuss. Then the camera catches what she quietly fixes first while Yuzu naps in the 4:00 PM sunbeam.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Noya swears she only cares about angles and afternoon lighting. Definitely not about making sure Yuzu stays cozy at 4:00 PM.\n\nMeet Mongle, Solio, Bito, Noya, and Yuzu in our Casting Book via the link in bio.\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "xThread": {
+      "posts": [
+        {
+          "index": 1,
+          "text": "Noya acts unbothered all day.\nThen the camera catches what she quietly fixes at 4:00 PM while Yuzu naps.\n\nSYNK Original 5, Episode 03.\nCrafted with AI.\n\n#SYNKOriginal5 #OriginalCharacters #MiniatureAnimation"
+        },
+        {
+          "index": 2,
+          "text": "Meet all five residents of the miniature workshop in the SYNK PULSE Casting Book.\nhttps://synk.im/en/pulse/casting/"
+        }
+      ]
+    },
+    "tiktok": {
+      "caption": "Caught the coolest cat in the workshop fixing her friend's hood in the 4 PM sunlight. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

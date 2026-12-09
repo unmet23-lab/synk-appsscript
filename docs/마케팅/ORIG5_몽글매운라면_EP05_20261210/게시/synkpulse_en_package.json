@@ -1,0 +1,76 @@
+{
+  "episode": "EP.05",
+  "title_kr": "몽글의 매운 라면 10초 챌린지",
+  "title_en": "Mongle's 10-Second Spicy Ramen Dare",
+  "cover_headline": [
+    "SPICY RAMEN DARE",
+    "ONE BITE. INSTANT REGRET."
+  ],
+  "carbonReview": {
+    "model": "gemini-4-carbon-high",
+    "verdict": "REVISED",
+    "notes": "Made Mongle's sunset comparison sound warm and childlike, cleaned up non-native '...!' punctuation on the spicy reaction, softened Yuzu's out-of-character 'quite a kick, right?' into nurturing comfort, and fixed Noya's 'smell it first' mistranslation to 'stick to just smelling it'."
+  },
+  "subtitles": [
+    {
+      "id": "L01_mongle_1",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "kr": "우와! 노을처럼 빨개서 예쁘다!\n나도 한 입만 먹어 볼래!",
+      "en": "Whoa! So pretty and red, like a sunset!\nLet me try just one bite!",
+      "start": 0.4,
+      "end": 4.495
+    },
+    {
+      "id": "L02_mongle_2",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "kr": "어… 진짜 맵다!\n그런데 곧 괜찮아질 거야…!",
+      "en": "Oh... that's really spicy!\nBut I'll be fine in a second...",
+      "start": 5.4,
+      "end": 8.667
+    },
+    {
+      "id": "L03_yuzu_1",
+      "speaker": "YUZU",
+      "who": "유주",
+      "kr": "아이고, 놀랐죠?\n천천히 따뜻한 우유 한 모금씩 마셔요.",
+      "en": "Oh my, that startled you, didn't it?\nHere, sip this warm milk nice and slow.",
+      "start": 10.5,
+      "end": 14.554
+    },
+    {
+      "id": "L04_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 그러게 내가\n향만 맡아 보랬잖아.",
+      "en": "My, I did tell you\nto stick to just smelling it.",
+      "start": 15.5,
+      "end": 19.44
+    }
+  ],
+  "platforms": {
+    "youtubeShorts": {
+      "title": "Mongle's 10-Second Spicy Ramen Dare | SYNK Original 5 #Shorts",
+      "description": "Mongle thinks glowing red ramen looks as pretty as a sunset. Two seconds later, Yuzu slides in with warm milk and Noya says I told you so.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Mongle thought the spicy broth looked pretty like a sunset. Good thing Yuzu always keeps warm milk nearby.\n\nMeet Mongle, Solio, Bito, Noya, and Yuzu in our Casting Book via the link in bio.\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "xThread": {
+      "posts": [
+        {
+          "index": 1,
+          "text": "Mongle: So pretty and red, like a sunset!\nMongle, two seconds later: instant spicy freeze.\n\nSYNK Original 5, Episode 05.\nCrafted with AI.\n\n#SYNKOriginal5 #OriginalCharacters #MiniatureAnimation"
+        },
+        {
+          "index": 2,
+          "text": "Meet all five residents of the miniature workshop in the SYNK PULSE Casting Book.\nhttps://synk.im/en/pulse/casting/"
+        }
+      ]
+    },
+    "tiktok": {
+      "caption": "It looked pretty like a sunset until the spice hit. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

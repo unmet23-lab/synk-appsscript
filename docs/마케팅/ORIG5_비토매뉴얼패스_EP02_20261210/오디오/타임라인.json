@@ -1,0 +1,67 @@
+{
+  "episode": "EP.02",
+  "title": "비토의 매뉴얼 패스 대참사",
+  "totalSec": 25.05,
+  "bgm": "docs/홍보물/BGM/퀴즈120_테크팝_f4f3682d.wav (Suno Pro, start=11.0s)",
+  "voiceOverBgmDb": 21.5,
+  "timeline": [
+    {
+      "id": "L01_bito_1",
+      "speaker": "BITO",
+      "who": "비토",
+      "kr": "삐빅! 실험 47호!\n매뉴얼은 패스, 내가 먼저 찾는다!",
+      "en": "Beep! Experiment 47!\nSkip the manual! I'll find it first!",
+      "start": 0.4,
+      "end": 6.074
+    },
+    {
+      "id": "L02_bito_2",
+      "speaker": "BITO",
+      "who": "비토",
+      "kr": "일단 눌렀는데… 어어?!\n솔리오, 알림창이 아홉 개로 증식했어!",
+      "en": "Okay, I pressed it, and... uh-oh!\nSolio! Nine pop-ups just spawned!",
+      "start": 6.5,
+      "end": 11.216
+    },
+    {
+      "id": "L03_solio_1",
+      "speaker": "SOLIO",
+      "who": "솔리오",
+      "kr": "비토 님, 1초 최다 팝업 신기록이군요.\n여덟 개 닫았으니 마지막만 누르시죠.",
+      "en": "A new one-second pop-up record, Bito.\nEight dismissed. Just press the last one.",
+      "start": 12.4,
+      "end": 18.79
+    },
+    {
+      "id": "L04_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 또 버튼부터 눌렀네?\n그래도 정리하고 나니 꽤 쓸 만하네.",
+      "en": "Pressed the button first again, hm?\nStill, all cleaned up, it's not half bad.",
+      "start": 19.2,
+      "end": 23.983
+    }
+  ],
+  "sfx": [
+    {
+      "label": "bito_start",
+      "start": 0.12
+    },
+    {
+      "label": "popup_burst",
+      "start": 6.15
+    },
+    {
+      "label": "solio_descend",
+      "start": 12.1
+    },
+    {
+      "label": "popups_cleared",
+      "start": 16.6
+    },
+    {
+      "label": "noya_double_tap",
+      "start": 18.9
+    }
+  ]
+}

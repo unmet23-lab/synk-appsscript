@@ -1,0 +1,84 @@
+{
+  "episode": "EP.01",
+  "title": "스튜디오에 새 에스프레소 머신이 들어온 날",
+  "totalSec": 30.05,
+  "bgm": "docs/홍보물/BGM/시티팝_147.wav (Suno Pro, start=28.0s)",
+  "voiceOverBgmDb": 21.5,
+  "timeline": [
+    {
+      "id": "L01_mongle_1",
+      "speaker": "MONGLE",
+      "who": "몽글",
+      "kr": "우와! 반짝이는 새 친구가 왔네!\n따뜻한 향기 날까? 같이 구경하자!",
+      "en": "Whoa! A shiny new friend is here!\nDoes it smell warm and cozy? Come see!",
+      "start": 0.45,
+      "end": 5.672
+    },
+    {
+      "id": "L02_bito_1",
+      "speaker": "BITO",
+      "who": "비토",
+      "kr": "삐빅! 실험 12호 개시!\n제일 큰 버튼부터 압력 테스트!",
+      "en": "Beep! Experiment 12 is a go!\nPressure test: biggest button first!",
+      "start": 5.9,
+      "end": 11.133
+    },
+    {
+      "id": "L03_noya_1",
+      "speaker": "NOYA",
+      "who": "노야",
+      "kr": "어머, 요란하게 굴더니\n원두 향 하나는 반칙이네.",
+      "en": "My, all that racket, and yet...\nthat espresso smells unfairly good.",
+      "start": 12.1,
+      "end": 16.12
+    },
+    {
+      "id": "L04_solio_1",
+      "speaker": "SOLIO",
+      "who": "솔리오",
+      "kr": "비토 님 바이저 세척은 완료됐습니다.\n추출 온도는 최적값으로 맞췄죠.",
+      "en": "Visor steam-cleaning complete, Bito.\nBrew temperature is now optimal.",
+      "start": 17.5,
+      "end": 23.57
+    },
+    {
+      "id": "L05_yuzu_1",
+      "speaker": "YUZU",
+      "who": "유주",
+      "kr": "아이고, 다들 수고했어요.\n식기 전에 천천히 한 모금씩 마실까요?",
+      "en": "Oh my, well done, everyone.\nShall we take a slow sip while it's warm?",
+      "start": 23.6,
+      "end": 28.126
+    }
+  ],
+  "sfx": [
+    {
+      "label": "mongle_discover",
+      "start": 0.15
+    },
+    {
+      "label": "bito_scan",
+      "start": 5.55
+    },
+    {
+      "label": "steam_pop",
+      "start": 9.8
+    },
+    {
+      "label": "noya_aroma",
+      "start": 11.9
+    },
+    {
+      "label": "solio_calibrate",
+      "start": 17.2
+    },
+    {
+      "label": "yuzu_coffee_warmth",
+      "start": 23.2
+    },
+    {
+      "label": "cozy_finale",
+      "start": 27.0
+    }
+  ]
+}
