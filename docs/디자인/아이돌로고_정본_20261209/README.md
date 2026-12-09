@@ -21,6 +21,7 @@
 | 웹 최적화 투명 WebP (16종) | `webp/{noctin,rivet}-{symbol,wordmark,lockup-h,lockup-v}-{white,dark}.webp` | 캐스팅북(`그룹로고/*.webp`), `synk.im/studio/` 로스터 무대 |
 | 공식 SNS 프로필·배너 (8종) | `social/profile-{noctin,rivet}-{dark,light}.png` (1080²), `social/banner-x-*.png` (1500×500), `social/banner-youtube-*.png` (2560×1440) | 인스타그램·유튜브·틱톡·X 공식 아티스트 채널 |
 | 9:16 영상 엔딩카드 (4종) | `endcard/{noctin,rivet}_endcard.{svg,png}` (1080×1920) | After Effects 2027 32bpc 및 Remotion 데뷔 티저·숏폼·LAB 실사 공용 정본 |
+| 3초 투명 알파 로고 모션 (재현 스크립트 + 10종 산출물) | `motion/render-motions.mjs` (재현 원본) · 로컬/보관함 `SYNK-보관함/디자인/아이돌로고_정본_20261209/motion/` (`{noctin,rivet}_{9x16,16x9}_3s_alpha.{webm,mov}`, `{noctin,rivet}_9x16_3s_preview.mp4`, 48fps · 3.00s) | 숏폼·데뷔 티저·MV·광고 끝단 칼날 등장 모션(N7 수직 슬릿 리빌 · R5 26° 채찍 슬래시 리빌, VP9 투명 WebM + 10비트 ProRes 4444 알파 MOV) |
 
 ## 3. 사용 기준
 
