@@ -161,6 +161,9 @@ jobs:
             /lib/me2-photo-vendor.js
             /lib/modern-town-export.js
             /lib/sha256.js
+            /lib/solio-community-consent.js
+            /lib/solio-community-credits.js
+            /lib/solio-community-diagnostics.js
             /lib/solio-community-scanner.js
             /lib/solio-community-server.js
             /lib/solio-community-store.js

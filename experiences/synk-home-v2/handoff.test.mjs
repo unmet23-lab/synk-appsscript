@@ -505,13 +505,13 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
 test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 주소는 새 창과 noopener, 다크 칸 대비 규칙', () => {
   const want = {
     '/entertainment/artist/': [
-      ['/pulse/casting/#g-RIVET', 'https://www.youtube.com/@synkpulse', 'https://www.instagram.com/synkpulse/', 'https://x.com/synk_pulse'],
-      ['/pulse/casting/#g-NOCTIN', 'https://www.youtube.com/@synkpulse', 'https://www.instagram.com/synkpulse/', 'https://www.facebook.com/synkpulse'],
-      ['/pulse/casting/#solo', '/pulse/casting/#character', 'https://www.instagram.com/synk.mn/', '/world/'],
+      ['/pulse/casting/#g-RIVET', 'https://www.youtube.com/@rivet_synk', 'https://www.instagram.com/synkpulse/', 'https://x.com/synk_pulse'],
+      ['/pulse/casting/#g-NOCTIN', 'https://www.youtube.com/@noctin_synk', 'https://www.instagram.com/synkpulse/', 'https://www.facebook.com/synkpulse'],
+      ['/pulse/casting/#solo', '/pulse/casting/#character', 'https://www.youtube.com/@synkoriginals', 'https://www.youtube.com/shorts/YiGj2c9YRok', 'https://www.instagram.com/synk.mn/', '/world/'],
     ],
     '/entertainment/contents/': [
       ['/korean/idioms/', 'https://www.instagram.com/synk.mn/', 'https://www.facebook.com/synkworld'],
-      ['/entertainment/artist/#follow-hub', '/pulse/casting/', 'https://www.youtube.com/@synkpulse'],
+      ['/entertainment/artist/#follow-hub', '/pulse/casting/', 'https://www.youtube.com/@synkpulse', 'https://www.youtube.com/@rivet_synk', 'https://www.youtube.com/@noctin_synk', 'https://www.youtube.com/@synkoriginals'],
       ['/world/', '/korean/', '/classroom/'],
       ['/shift/ai-one-task/', '/ai/', 'https://www.youtube.com/@yuhobuilds'],
     ],

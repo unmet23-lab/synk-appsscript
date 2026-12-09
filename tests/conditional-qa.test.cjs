@@ -17,8 +17,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 328);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 220, linux: 17, local: 91 });
+  assert.equal(check(root), 338);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 220, linux: 17, local: 101 });
 });
 test('the Windows-only shop shortform host and store tests run on hosted Windows with the pinned official FFmpeg', () => {
   // 12-09 the desktop wide-tests bundle stayed red: 19 host tests (NEED_WIN) and 5 store tests skip off Windows but were not registered,
@@ -111,6 +111,29 @@ test('every root test that skips off Windows is registered — on the Windows PC
   }
   assert.ok(seen >= 21, `the scan found only ${seen} Windows-only tests — the pattern no longer matches how they are written`);
   assert.deepEqual(unreadable, [], 'write the test name as one plain string literal on the test( line so it can be matched against cases.json');
+  assert.deepEqual(missing, [], 'register these in tools/conditional-qa/cases.json with a route that really runs them (README table), or make them run on Linux too');
+});
+test('a root test whose body opens with `if (process.platform !== \'win32\') { t.skip(...) }` is registered too — the declaration scan above cannot see a skip inside the body', () => {
+  // 12-09 `9334210d53` put ten such tests in tests/hidden-run-installers.test.cjs (S329~S338); they passed on the PC and wide-tests (루트) went red on Linux with 0 failures.
+  const registered = new Set(manifest.cases.map(row => `${row.file}\n${row.name}`));
+  const head = /^(?:test|it)\((['"`])((?:\\.|(?!\1).)*)\1\s*,\s*(?:async\s*)?\(?\s*(\w+)\s*\)?\s*=>\s*\{\s*$/;
+  const missing = [];
+  let seen = 0;
+  for (const dir of ['tests', 'desktop/tests']) {
+    for (const file of fs.readdirSync(path.join(root, dir)).filter(name => /\.test\.(?:js|cjs|mjs)$/.test(name))) {
+      const lines = fs.readFileSync(path.join(root, dir, file), 'utf8').split(/\r?\n/);
+      lines.forEach((line, index) => {
+        const match = head.exec(line);
+        if (!match) return;
+        const skip = new RegExp(`if\\s*\\(\\s*process\\.platform\\s*!==?\\s*['"]win32['"]\\s*\\)\\s*\\{?\\s*(?:return\\s+)?${match[3]}\\.skip\\(`);
+        if (!skip.test(lines.slice(index + 1, index + 3).join('\n'))) return;
+        seen += 1;
+        const name = match[2].replace(/\\(.)/g, '$1');
+        if (!registered.has(`${dir}/${file}\n${name}`)) missing.push(`${dir}/${file}:${index + 1} ${name}`);
+      });
+    }
+  }
+  assert.ok(seen >= 10, `the scan found only ${seen} body-skipping Windows tests — the pattern no longer matches how they are written`);
   assert.deepEqual(missing, [], 'register these in tools/conditional-qa/cases.json with a route that really runs them (README table), or make them run on Linux too');
 });
 test('a root test that shares the skip condition of a registered case in the same file is registered too — on this PC the condition holds, so only this static scan sees it before the push', () => {

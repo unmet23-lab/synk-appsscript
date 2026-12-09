@@ -359,7 +359,8 @@ test('main resets the quit flag for every client when unsaved writing cancels th
   const main=fs.readFileSync(path.join(__dirname,'..','src','main.cjs'),'utf8');
   assert.match(main,/\n  contents\.on\('will-prevent-unload',event=>\{if\(!event\.defaultPrevented\)\{quittingRequested=false;if\(isPlatform\)\{/);
   assert.match(main,/window\.on\('show',\(\)=>\{connectionRecovery\?\.recoverIfGone\?\.\(\);\}\);/);
-  assert.match(main,/window\.on\('focus',async\(\)=>\{connectionRecovery\?\.recoverIfGone\?\.\(\);/);
+  // 초점 때 설치 목록 확인은 미뤄 모아 보내므로(12-09 PC 최적화) 처리기가 async가 아니어도 되살리기를 먼저 부르면 된다
+  assert.match(main,/window\.on\('focus',(?:async)?\(\)=>\{connectionRecovery\?\.recoverIfGone\?\.\(\);/);
   // 이미 보이고 초점이 있는 창에는 show · focus가 오지 않으므로, 사람이 연 때도 부른다(화면 다시 검수 -d)
   // 창 열기 요청은 안내 화면도 첫 화면으로 다시 잇고, 싣는 중이면 다 실린 뒤 잇는다(화면 다시 검수 -g · 엔진 다시 검수 -f GA1)
   assert.match(main,/function showPlatformMain\(\)\{[\s\S]{0,700}window\.show\(\);window\.focus\(\);connectionRecovery\?\.reopen\?\.\(\);\}/);

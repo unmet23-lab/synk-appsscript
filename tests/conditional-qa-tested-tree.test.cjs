@@ -157,18 +157,19 @@ test('a checkout made earlier takes the list once and drops the left-out docs, k
   assert.equal(git(g.dir, ['diff', '--binary', 'HEAD']), '');
 });
 test('the tracer writes down a probe of left-out docs at once, in a process that dies later too, and nothing else', t => {
+  // docs/_left는 남긴 경로(tested-tree.json)의 어느 위쪽 폴더도 아니어야 한다. docs/_ops/돈장부.json을 남긴 뒤로 docs/_ops는 그 길목이다
   const dir = scratch(t), checkout = path.join(dir, 'checkout'), trace = path.join(dir, 'trace'), kept = KEPT_DOCS.find(entry => !entry.endsWith('/')) || `${KEPT_DOCS[0]}a.js`;
-  fs.mkdirSync(path.join(checkout, 'docs/_ops'), { recursive: true }); fs.mkdirSync(path.join(checkout, 'tools'));
-  fs.writeFileSync(path.join(checkout, 'tools/a.js'), '1'); fs.writeFileSync(path.join(checkout, 'docs/_ops/읽힌것.md'), '1');
+  fs.mkdirSync(path.join(checkout, 'docs/_left'), { recursive: true }); fs.mkdirSync(path.join(checkout, 'tools'));
+  fs.writeFileSync(path.join(checkout, 'tools/a.js'), '1'); fs.writeFileSync(path.join(checkout, 'docs/_left/읽힌것.md'), '1');
   const code = `const fs=require('node:fs'),path=require('node:path'),at=f=>path.join(${JSON.stringify(checkout)},f);
-    fs.existsSync(at('docs/_ops/없는것.md')); fs.readFileSync(at('docs/_ops/읽힌것.md')); fs.statSync(at('docs/_ops'));
+    fs.existsSync(at('docs/_left/없는것.md')); fs.readFileSync(at('docs/_left/읽힌것.md')); fs.statSync(at('docs/_left'));
     fs.existsSync(at(${JSON.stringify(kept)})); fs.existsSync(at('docs')); fs.readFileSync(at('tools/a.js')); fs.existsSync(at('docs/../tools/a.js'));
     fs.readdirSync(at('docs'));
-    fs.promises.access(at('docs/_ops/약속.md')).catch(()=>{}).finally(()=>process.kill(process.pid,'SIGKILL'));`;
+    fs.promises.access(at('docs/_left/약속.md')).catch(()=>{}).finally(()=>process.kill(process.pid,'SIGKILL'));`;
   const env = { ...process.env, ...traceEnvironment(checkout, trace) };
   assert.match(env.NODE_OPTIONS, /--require ".*read-trace\.cjs"/);
   cp.spawnSync(process.execPath, ['-e', code], { env, windowsHide: true, stdio: 'ignore' });
-  assert.deepEqual(touchedOutside(trace), ['docs', 'docs/_ops', 'docs/_ops/약속.md', 'docs/_ops/없는것.md', 'docs/_ops/읽힌것.md'].sort(), 'a listing of docs itself counts; asking whether it exists does not');
+  assert.deepEqual(touchedOutside(trace), ['docs', 'docs/_left', 'docs/_left/약속.md', 'docs/_left/없는것.md', 'docs/_left/읽힌것.md'].sort(), 'a listing of docs itself counts; asking whether it exists does not');
   assert.deepEqual(touchedOutside(path.join(dir, 'no-such-folder')), [], 'a clean run has no folder');
 });
 test('a name holding the log separator stops the whole range from counting as unchanged, whatever follows it', () => {

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 328,
+  "expectedCount": 338,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2628,6 +2628,86 @@
       "name": "winlock openParent: 보통 폴더는 reparse false, 조상 정션은 true, dev · ino 64비트가 node lstat과 같다 (GD9 · GD16)",
       "group": "Windows 전용",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S329",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "숨김실행찾기.ps1: StrictMode에서 Rust/LEGACY/부재 · -NodePath · -EnvVars · RustArguments · 검증 오류 확인",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S330",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "PowerShell AST 구문 검사: 신규·수정한 모든 .ps1 파일 오류 0건",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S331",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "소유 판정 호환(GA2 · GA3 · GA9): 수집서버 · 라디오제작 · 영업자동화 스크립트 검증",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S332",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "격리된 전체 .ps1 dry-run(A3 · A5 · GA1 · GA7 · GA9 · CA3): 호스트 무의존 10개 Rust 전환 양방향 + 3개 detached 유지 검증",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S333",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "회귀 GA2 · GA5 · A1 · CA1 · CA2 · GA4: 돈장부예약 구판 런처 폴백 · pythonw 부재 통과 · 구조적 Rust 소유 판정",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S334",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "회귀 GA4: 아침점검설치.ps1 -DryRun -Remove는 Unregister-ScheduledTask를 호출하지 않고 미리보기만 출력한다",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S335",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "회귀 GA1 · GA3 · GA8 · A3: 운영사본/예약옮기기.ps1은 숨김실행.py 유지 · 기존 액션 실출력 · -Apply 전 실행기 부재 시 무변경 중단",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S336",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "회귀 GA5 · GB5 · GB4 · A3: 틱톡 · 클로드예약 conhost 기본 node 통과 · conhost PATH 우선순위 · Rust PATH 전용 --노드(호스트 무의존)",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S337",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "회귀 B3 · GB3 · GB4 · GB6 · CB1 · CB2 · CB5: 판본뜻복구설치.ps1 SID 대조 · PATH 전용 --노드 · 롤백 소유 판정",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S338",
+      "file": "tests/hidden-run-installers.test.cjs",
+      "name": "회귀 r2 P1 5건(GA1·GA2·GA3·GA7·GA8): WorkingDirectory 기준 해석 · 디렉터리 거절 · 미존재 --노드 거절 · 동반 python.exe · 숨김실행.py Node 확인",
+      "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
+      "route": "local",
       "profile": "default"
     }
   ]

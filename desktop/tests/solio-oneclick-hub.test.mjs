@@ -1702,8 +1702,9 @@ test('사무실 02 · 04 · 05: SNS 상태, 사업 조사관 변동과 마감, �
   assert.deepEqual([b.tone, b.word, b.value, b.unit], ['warn', '마감 임박', '4', '건 새 소식']);
   assert.equal(b.line, '경쟁사 변동 2건, 마감 7일 안 공모전 1건, 새 오픈소스 후보 1개');
   assert.deepEqual(b.open, { kind: 'office-feature', feature: 'competitors', deptId: 'dmk' });
-  assert.deepEqual(buildOfficeCockpit({ research: research.slice(1) }).rows.find(r => r.key === 'biz').open, { kind: 'office-feature', feature: 'contests', deptId: 'dpl' });
-  assert.deepEqual(buildOfficeCockpit({ research: research.slice(2) }).rows.find(r => r.key === 'biz').open, { kind: 'office-feature', feature: 'oss', deptId: 'ddev' });
+  // 공모전 마감이 OFC_NOW 기준이라 now를 빼면 실제 날짜가 마감을 지난 날(12-10)부터 깨진다
+  assert.deepEqual(buildOfficeCockpit({ now: OFC_NOW, research: research.slice(1) }).rows.find(r => r.key === 'biz').open, { kind: 'office-feature', feature: 'contests', deptId: 'dpl' });
+  assert.deepEqual(buildOfficeCockpit({ now: OFC_NOW, research: research.slice(2) }).rows.find(r => r.key === 'biz').open, { kind: 'office-feature', feature: 'oss', deptId: 'ddev' });
   assert.deepEqual(biz.links.map(l => [l.key, l.label]), [['competitors', '경쟁사'], ['contests', '공모전 조사관'], ['oss', '오픈소스'], ['bizplan', '사업계획서'], ['palette', '모든 도구 찾기']]);
   // 조사 결과가 있고 변동이 없으면 최신, 심사 결과를 내지 못했으면 확인 필요
   const quiet = [{ feature: 'competitors', deptId: 'dmk', snap: { ok: true, departmentId: 'dmk', read: { changes: [] }, state: { unseen: [] } } }];
