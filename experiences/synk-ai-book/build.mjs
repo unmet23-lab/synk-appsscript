@@ -20,6 +20,48 @@ const SRC = path.join(HERE, 'src');
 const DIST = path.join(HERE, 'dist');
 const OUT = path.join(DIST, 'ai', 'book');
 const FONTS = path.join(REPO, 'docs', '브랜드_폰트');
+const DEFAULT_CHANNELS = path.join(REPO, 'experiences', 'synk-ai-manual', 'src', 'data', 'channels.json');
+
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/**
+ * 판매처 단일 원장(channels.json)에서 이 언어판의 승인된 외부 판매처(externalMarket && status === 'approved')만 추린다.
+ * 승인 항목의 주소가 https://가 아니거나 이름·id가 비어 있으면 fail-closed로 오류를 던진다.
+ */
+export function approvedExternalStores(channelsData, lang) {
+  if (!channelsData || typeof channelsData !== 'object' || channelsData.version !== 1 || !Array.isArray(channelsData.channels)) {
+    throw new Error('channels.json 형식이 올바르지 않습니다(version 1, channels 배열 필요)');
+  }
+  const items = [];
+  for (const c of channelsData.channels) {
+    if (!c || c.externalMarket !== true || c.status !== 'approved' || c.lang !== lang) continue;
+    if (typeof c.id !== 'string' || !c.id.trim()) throw new Error('승인된 외부 판매처에 id가 없습니다');
+    if (typeof c.label !== 'string' || !c.label.trim()) throw new Error(`승인된 외부 판매처(${c.id})에 label이 없습니다`);
+    let u;
+    try { u = new URL(String(c.url || '')); } catch { u = null; }
+    if (!u || u.protocol !== 'https:') throw new Error(`승인된 외부 판매처(${c.id})의 주소는 https://여야 합니다: ${c.url}`);
+    items.push({ id: c.id.trim(), label: c.label.trim(), url: u.href });
+  }
+  return items;
+}
+
+/**
+ * 승인된 외부 판매처 블록 HTML을 만든다. variant: 'footer'(하단 안내 포함) | 'hero'(첫 화면 한 줄 바로 구매).
+ * 승인 항목이 없으면 빈 문자열을 돌려준다.
+ */
+export function buildExternalStoresHtml(channelsData, lang, ui, variant = 'footer') {
+  const items = approvedExternalStores(channelsData, lang);
+  if (!items.length) return '';
+  const links = items.map((c) => `<a class="b-store-link" data-qa="store-link" data-store="${escHtml(c.id)}" href="${escHtml(c.url)}" target="_blank" rel="noopener noreferrer"><span>${escHtml(c.label)}</span><span class="b-store-arr" aria-hidden="true">↗</span></a>`).join('');
+  if (variant === 'hero') {
+    const label = typeof ui?.storesHeroLabel === 'string' && ui.storesHeroLabel.trim() ? ui.storesHeroLabel.trim() : ui?.storesLabel;
+    if (typeof label !== 'string' || !label.trim()) throw new Error(`UI.storesHeroLabel이 없습니다(${lang})`);
+    return `<div class="b-hero-stores" data-qa="hero-stores"><span class="b-hero-stores-lab">${escHtml(label)}</span>${links}</div>`;
+  }
+  if (!ui || typeof ui.storesLabel !== 'string' || !ui.storesLabel.trim()) throw new Error(`UI.storesLabel이 없습니다(${lang})`);
+  const hint = typeof ui.storesHint === 'string' && ui.storesHint.trim() ? `\n          <p class="b-stores-hint">${escHtml(ui.storesHint)}</p>` : '';
+  return `<div class="b-stores" data-qa="external-stores">\n          <p class="b-stores-lab">${escHtml(ui.storesLabel)}</p>\n          <div class="b-stores-links">${links}</div>${hint}\n        </div>`;
+}
 
 /** 지은 HTML의 로컬 주소(href · src 중 바깥 · 메일 · 데이터 · # · / 로 시작하지 않는 것)를 가른다.
  *  - 폴더 주소(…/로 끝남)는 언어 전환 같은 <a href>에서만 받는다(links).
@@ -130,6 +172,10 @@ if (IS_MAIN) {
   write('book.mjs', js);
 
   /* ---------- 4. HTML: 언어판마다 문구 채우기 → 주소에 지문 ---------- */
+  const channelsPath = process.env.SYNK_CHANNELS_FILE ? path.resolve(process.env.SYNK_CHANNELS_FILE) : DEFAULT_CHANNELS;
+  if (!fs.existsSync(channelsPath)) fail(`판매처 원장이 없어요: ${channelsPath}`);
+  let channelsData;
+  try { channelsData = JSON.parse(read(channelsPath)); } catch (err) { fail(`판매처 원장 JSON 오류: ${err.message}`); }
   const template = read(path.join(SRC, 'index.html')).replace(/<!--[\s\S]*?-->\r?\n?/g, ''); // 원본용 주석은 내보내지 않는다
   const lookup = (root, dotted) => dotted.split('.').reduce((o, k) => (o == null ? undefined : o[k]), root);
   /** 이 언어판에서 다른 언어판으로 가는 상대 주소(로컬 미리보기 · synk.im 모두 같은 꼴) */
@@ -141,6 +187,12 @@ if (IS_MAIN) {
     const up = L.dir ? '../' : '';
     const button = (cls, qa, list, current) => list.map((m) => `<button type="button" class="${cls}" data-qa="${qa}" data-v="${B.esc(m.v)}" aria-pressed="${m.v === current}">${B.rich(m.name)}</button>`).join('\n          ');
     const sp = B.split(COPY.plans[0].price);
+    let heroStores = '';
+    let externalStores = '';
+    try {
+      heroStores = buildExternalStoresHtml(channelsData, L.lang, UI, 'hero');
+      externalStores = buildExternalStoresHtml(channelsData, L.lang, UI, 'footer');
+    } catch (err) { fail(err.message); }
     const blocks = {
       LANGNAV: `<nav class="b-lang" aria-label="Language" data-qa="lang">${LOCALES.map((T) => `<a href="${langHref(L, T)}" lang="${T.lang}" hreflang="${T.lang}" data-qa="lang-${T.lang}"${T.lang === L.lang ? ' aria-current="page"' : ''}>${T.label}</a>`).join('')}</nav>`,
       METHODS: button('ck-m', 'method', COPY.methods, COPY.methods[0].v),
@@ -150,6 +202,8 @@ if (IS_MAIN) {
       TAXROWS: LOCALE.showTaxSplit
         ? `<div class="ck-sum-tax"><dt>${B.rich(UI.supply)}</dt><dd class="num" data-qa="supply">${B.esc(B.formatPrice(sp.supply))}</dd></div>\n        <div class="ck-sum-tax"><dt>${B.rich(UI.vat)}</dt><dd class="num" data-qa="vat">${B.esc(B.formatPrice(sp.vat))}</dd></div>`
         : '',
+      HERO_STORES: heroStores,
+      EXTERNAL_STORES: externalStores,
       SUPPORT: B.rich(COPY.footSupportLabel || '문의'),
       OG_LOCALE: L.og,
       PAYLABEL: B.esc(B.payLabel(COPY.plans[0].price, B.MODES.preorder)),

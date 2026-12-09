@@ -45,11 +45,14 @@ const PACKS = {
   en: await import(new URL('../src/copy_en.mjs', import.meta.url).href),
   mn: await import(new URL('../src/copy_mn.mjs', import.meta.url).href),
 };
+const CHANNELS_PATH = process.env.SYNK_CHANNELS_FILE ? path.resolve(process.env.SYNK_CHANNELS_FILE) : path.join(REPO, 'experiences/synk-ai-manual/src/data/channels.json');
+const CHANNELS_DATA = JSON.parse(fs.readFileSync(CHANNELS_PATH, 'utf8'));
+const expectedStoresOf = (lang) => CHANNELS_DATA.channels.filter((c) => c && c.externalMarket === true && c.status === 'approved' && c.lang === lang).map((c) => c.id);
 
 /* ---------- 흉내 서버: 정적 파일 + /api/store/* ---------- */
 const MOCK = { mode: 'preorder_ready', orders: new Map(), bodies: [], seq: 0, catalogHits: 0, catalogDelay: 0, orderDelay: 0, priceOverride: null };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const PLANS = Object.values(PACKS).flatMap(({ COPY: C, LOCALE: L }) => C.plans.map((p) => ({ productId: p.productId, name: p.name, subtitle: p.sub, price: p.price, supplyPrice: Math.round(p.price / 1.1), vat: p.price - Math.round(p.price / 1.1), bookId: L.bookId, currency: L.currency })));
 const BOOKS = Object.values(PACKS).map(({ LOCALE: L }) => ({ bookId: L.bookId, currency: L.currency, plans: PLANS.filter((p) => p.bookId === L.bookId) }));
 const sendJson = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
@@ -154,11 +157,11 @@ async function desktop(browser) {
     const first = await page.evaluate(() => {
       const box = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width) }; };
       const faces = [...document.fonts].map((f) => `${f.family.replace(/"/g, '')}:${f.status}`);
-      return { h1: box('.b-h1'), cta: box('[data-qa=hero-buy]'), img: box('.b-stage img'), note: box('.b-cta-sub'), faces, family: getComputedStyle(document.body).fontFamily, bg: getComputedStyle(document.body).backgroundColor, mode: document.documentElement.dataset.mode, pay: document.querySelector('[data-qa=pay-label]').textContent };
+      return { h1: box('.b-h1'), cta: box('[data-qa=hero-buy]'), img: box('.b-stage img'), logoOk: document.querySelector('.b-logo img')?.naturalWidth > 0, note: box('.b-cta-sub'), faces, family: getComputedStyle(document.body).fontFamily, bg: getComputedStyle(document.body).backgroundColor, mode: document.documentElement.dataset.mode, pay: document.querySelector('[data-qa=pay-label]').textContent };
     });
     check('첫 화면: 제목 · 주 버튼 · 수령 안내가 900px 안', first.h1.top >= 0 && first.cta.bottom <= 900 && first.note.bottom <= 900, `버튼 아래 ${first.cta.bottom}px · 안내 아래 ${first.note.bottom}px`);
     check('첫 화면: 책 그림이 오른쪽 절반에 보인다', first.img.left >= 700 && first.img.w > 400 && first.img.top < 900, `왼쪽 ${first.img.left}px 폭 ${first.img.w}px`);
-    check('바탕 순흑 #000000', first.bg === 'rgb(0, 0, 0)', first.bg);
+    check('바탕 순흑 바닥선 #0b0b0b · 블레이드 패싯 로고 적재', first.bg === 'rgb(11, 11, 11)' && first.logoOk, `${first.bg} · logoOk=${first.logoOk}`);
     check('본문 서체 SUIT Variable 적재', first.family.startsWith('"SUIT Variable"') && first.faces.includes('SUIT Variable:loaded'), first.faces.join(', '));
     check('숫자 서체 Inter Tight 적재', first.faces.some((f) => f.startsWith('Inter Tight:loaded')), '');
     check('서버 카탈로그 동기화(preorder_ready → 주문 예약하기)', MOCK.catalogHits > 0 && first.mode === 'preorder_ready' && first.pay === COPY.payPreorder.replace('{금액}', '39,000원'), first.pay);
@@ -498,10 +501,17 @@ async function locales(browser) {
         const label0 = C.payPreorder.replace('{금액}', fmtPrice(C.plans[0].price, L.currency));
         check(`${tag} 카탈로그 → 예약 접수 단추(${lang === 'ko' ? 'preorder_ready' : '서버 pg_live여도 비원화는 예약'})`, head.mode === 'preorder_ready' && head.pay === label0, head.pay);
         check(`${tag} 히어로 · 푸터 문구`, head.hero === C.cta && head.foot === `${C.footBrand} | ${C.footSupportLabel || '문의'} ${C.footEmail} | ${C.footPrivacy}`, head.foot);
+        const wantIds = expectedStoresOf(lang);
+        const stores = await page.evaluate(() => ({
+          hero: [...document.querySelectorAll('[data-qa=hero-stores] [data-qa=store-link]')].map((a) => ({ id: a.dataset.store, href: a.getAttribute('href'), rel: a.getAttribute('rel') })),
+          foot: [...document.querySelectorAll('[data-qa=external-stores] [data-qa=store-link]')].map((a) => ({ id: a.dataset.store, href: a.getAttribute('href'), rel: a.getAttribute('rel') })),
+        }));
+        const okList = (arr) => arr.map((s) => s.id).join(',') === wantIds.join(',') && arr.every((s) => /^https:\/\//.test(s.href) && s.rel === 'noopener noreferrer');
+        check(`${tag} 외부 판매처 원장 연동(${wantIds.length ? wantIds.join(',') : '없음'})`, okList(stores.hero) && okList(stores.foot), JSON.stringify(stores));
         let ov = await noOverflow(page);
         check(`${tag} 페이지 가로 넘침 0`, ov.doc <= 0, `${ov.doc}px`);
         await page.screenshot({ path: path.join(SHOTS, `i18n-${lang}-${V.viewport.width}-1-hero.png`) });
-        if (!V.mobile) await page.screenshot({ path: path.join(SHOTS, `i18n-${lang}-${V.viewport.width}-0-full.png`), fullPage: true });
+        await page.screenshot({ path: path.join(SHOTS, `i18n-${lang}-${V.viewport.width}-0-full.png`), fullPage: true });
 
         // 결제 시트
         await page.click('[data-qa=nav-buy]');
