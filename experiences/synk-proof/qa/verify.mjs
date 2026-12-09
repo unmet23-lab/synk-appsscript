@@ -167,6 +167,25 @@ for (const vp of [{ w: 1440, h: 900, name: 'desktop' }, { w: 390, h: 844, name: 
   check((await page.locator('#statusLine').innerText()) === '.txt, .md 글 파일만 불러올 수 있습니다.', `${vp.name}: PDF 거절`);
   await page.setInputFiles('#fileInput', { name: '위장.txt', mimeType: 'text/plain', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]) });
   check((await page.locator('#statusLine').innerText()) === '글자로 읽을 수 없는 파일입니다.' && (await page.locator('#draft').inputValue()) === before2, `${vp.name}: 이름만 .txt인 그림 파일 거절`);
+  // 보관한 내 초안: 샘플이나 손대지 않은 파일 글은 내 초안으로 보관하지 않고, 같은 파일을 다시 불러와도 내 초안을 지킨다
+  const pickFile = async (name, text) => {
+    await page.setInputFiles('#fileInput', { name, mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') });
+    await page.waitForFunction((t) => document.querySelector('#draft').value === t, text);
+  };
+  await page.click('#clearBtn');
+  await page.click('#sampleBtn');
+  await page.waitForSelector('#cards .card');
+  await pickFile('a.txt', '파일 가 글입니다.');
+  check(await page.locator('#restoreBtn').isHidden(), `${vp.name}: 샘플 뒤 파일 불러오기에는 되돌리기 없음`);
+  const mine2 = '내가 다시 쓴 초안입니다.';
+  await page.fill('#draft', mine2);
+  await page.click('#sampleBtn');
+  await page.waitForSelector('#cards .card');
+  await pickFile('b.txt', '파일 나 글입니다.');
+  await pickFile('c.txt', '파일 다 글입니다.');
+  await pickFile('c.txt', '파일 다 글입니다.');
+  await page.click('#restoreBtn');
+  check((await page.locator('#draft').inputValue()) === mine2, `${vp.name}: 샘플과 파일을 여러 번 거쳐도 내 초안 되돌리기`);
   check(await overflow() <= 0, `${vp.name}: 파일 불러오기 뒤 가로 넘침 0px`);
   await page.click('#sampleBtn');
   await page.waitForSelector('#cards .card');

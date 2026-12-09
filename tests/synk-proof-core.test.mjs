@@ -1758,6 +1758,22 @@ test('[1.5 복사] 순수 텍스트는 마크다운 표시를 걷고, 마크다�
   assert.equal(toPlainText('```js\nconst a = 1;\n```'), 'const a = 1;');
   assert.equal(toPlainText('| 항목 | 값 |\n| --- | ---: |\n| 매출 | 40% |'), '항목  값\n매출  40%');
   assert.equal(toPlainText('5*3*2 = 30, file_name_x, ~~지움~~'), '5*3*2 = 30, file_name_x, 지움');
+  // 숫자, 영문에 바로 붙은 기호는 강조가 아니다: 거듭제곱 표기의 숫자가 바뀌지 않는다
+  assert.equal(toPlainText('2**3 = 8, 2**4 = 16'), '2**3 = 8, 2**4 = 16');
+  assert.equal(toPlainText('a**b**c와 **계약금 20%**와'), 'a**b**c와 계약금 20%와');
+  assert.equal(toPlainText('1~~2~~3, ~~지움~~'), '1~~2~~3, 지움');
+  // 짧은 코드와 주소 속 기호는 그대로
+  assert.equal(toPlainText('`__init__.py`와 `a*b*c`'), '__init__.py와 a*b*c');
+  assert.equal(toPlainText('[문서](https://example.com/__x__/a_b_c) 참고'), '문서 (https://example.com/__x__/a_b_c) 참고');
+  assert.equal(toPlainText('<https://example.com/__x__>'), 'https://example.com/__x__');
+  assert.equal(toPlainText('주소 https://example.com/_a_/**b** 그대로'), '주소 https://example.com/_a_/**b** 그대로');
+  assert.equal(toPlainText('`https://x.com``y`'), 'https://x.com``y');
+  assert.equal(toPlainText('`` a`b `` 와 `c`'), 'a`b 와 c');
+  // 사용자 영역 문자가 원래 글에 있어도 바뀌지 않는다
+  assert.equal(toPlainText('0  `c` '), '0  c ');
+  // 줄머리의 한 줄 코드(백틱 셋)는 펜스가 아니다: 줄을 지우거나 뒤 글의 변환을 멈추지 않는다
+  assert.equal(toPlainText('```계약금 20%```\n**굵게**'), '계약금 20%\n굵게');
+  assert.equal(toPlainText('~~~\n**코드 안**\n~~~\n**밖**'), '**코드 안**\n밖');
   const md = '**계약금 20%**';
   assert.equal(formatForCopy(md, 'markdown'), md);
   assert.equal(formatForCopy(md, 'text'), '계약금 20%');
@@ -1923,4 +1939,13 @@ test('[1.5 문구] 새 화면 문구에 가운뎃점, 줄표가 없다', () => {
     assert.ok(!/[·—]/.test(s), s);
   }
   assert.deepEqual(Object.keys(m.importErrors).sort(), Object.keys(core.IMPORT_ERROR).sort());
+});
+
+test('[1.5 불러오기] 샘플, 손대지 않은 파일 글, 같은 파일은 보관한 내 초안을 덮지 않는다', () => {
+  const app = readFileSync(path.join(APP_DIR, 'app.mjs'), 'utf8');
+  assert.match(app, /function isOwnDraft\(current, incoming = null\) \{\s*return Boolean\(current\.trim\(\)\) && current !== SAMPLE_DRAFT && current !== state\.loadedText && current !== incoming;/);
+  assert.match(app, /if \(isOwnDraft\(current, normalizeDraft\(res\.text\)\)\) state\.previousDraft = snapshotDraft\(current\);\s*const keep = state\.previousDraft;/);
+  assert.match(app, /setDraft\(res\.text\);\s*state\.previousDraft = keep;\s*state\.loadedText = draft\.get\(\);/);
+  assert.match(app, /function onSample\(\) \{\s*const current = draft\.get\(\);\s*if \(isOwnDraft\(current\)\) \{/);
+  assert.match(app, /function onClear\(\) \{\s*state\.previousDraft = null;\s*state\.loadedText = null;/);
 });

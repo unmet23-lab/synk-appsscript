@@ -1347,7 +1347,7 @@ test('[1.5 카드] 마크다운: 3단 구조도와 실행 브리프를 담고, �
   const evil = {
     coreJudgment: '# 제목처럼 <img src=x onerror=alert(1)> **굵게** [링크](javascript:alert(1))',
     chosenTradeoffs: [{ question: '- 목록처럼?', chosen: '> 인용처럼', gaveUp: '' }],
-    openAssumptions: ['1. 번호처럼'],
+    openAssumptions: ['1. 번호처럼', '2) 괄호 번호', '## 제목 둘', '--- 가로줄처럼', '2025. 숫자만은 아님'],
     aiPromptBrief: '브리프 ``` 울타리 깨기',
   };
   const out = cardToMarkdown(evil, { date });
@@ -1355,7 +1355,13 @@ test('[1.5 카드] 마크다운: 3단 구조도와 실행 브리프를 담고, �
   assert.ok(out.includes('### \\- 목록처럼?'));
   assert.ok(out.includes('- 고른 기준: \\> 인용처럼'));
   assert.ok(out.includes('- 포기한 것: 직접 적은 기준 밖의 나머지'));
-  assert.ok(out.includes('- 1\\. 번호처럼') || out.includes('- \\1. 번호처럼') || out.includes('- 1. 번호처럼'));
+  // 번호 목록은 숫자 뒤 구두점에 역슬래시를 둔다(숫자 앞 역슬래시는 글에 그대로 보인다)
+  assert.ok(out.includes('\n- 1\\. 번호처럼\n'), '1. 번호');
+  assert.ok(out.includes('\n- 2\\) 괄호 번호\n'), '2) 번호');
+  assert.ok(out.includes('\n- \\## 제목 둘\n'), '## 제목');
+  assert.ok(out.includes('\n- \\--- 가로줄처럼\n'), '가로줄');
+  assert.ok(out.includes('\n- 2025\\. 숫자만은 아님\n'), '연도 마침표');
+  assert.ok(!/\\\d/.test(out), '숫자 앞 역슬래시 없음');
   assert.ok(out.includes('````text\n브리프 ``` 울타리 깨기\n````'), '브리프 안 백틱보다 긴 울타리');
   assert.equal(cardToMarkdown(null), '');
 });

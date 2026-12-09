@@ -34,6 +34,7 @@ const state = {
   notice: '', // 상태 줄 안내(빈 초안, 길이 초과, 파일 불러오기 결과)
   previousDraft: null, // 샘플이나 파일로 바꾸기 전 내 초안과 점검 상태(메모리 1회 보관, 저장소에 쓰지 않는다)
   swapKind: 'sample', // previousDraft를 만든 동작(sample, file)
+  loadedText: null, // 마지막으로 불러온 파일 글. 손대지 않은 채라면 내 초안으로 보관하지 않는다
   copyFormat: DEFAULT_COPY_FORMAT, // 마감본 복사 형식(text, markdown). 메모리에만 둔다
   importId: 0, // 파일을 잇달아 놓으면 늦게 끝난 앞 읽기는 버린다
   reportBusy: false,
@@ -259,18 +260,20 @@ async function onStart() {
   }
 }
 
+/* 지금 칸의 글이 내가 직접 쓰거나 고친 초안인지(샘플, 손대지 않은 불러온 파일, 빈 칸은 아니다) */
+function isOwnDraft(current, incoming = null) {
+  return Boolean(current.trim()) && current !== SAMPLE_DRAFT && current !== state.loadedText && current !== incoming;
+}
+
+function snapshotDraft(current) {
+  return { text: current, result: state.result, decisions: state.decisions, external: state.external, externalRolled: state.externalRolled, stale: state.stale };
+}
+
 function onSample() {
   const current = draft.get();
-  if (current.trim() && current !== SAMPLE_DRAFT) {
+  if (isOwnDraft(current)) {
     // 내가 쓴 초안은 메모리에 한 번만 보관해 되돌릴 수 있게 한다(저장소에는 쓰지 않는다)
-    state.previousDraft = {
-      text: current,
-      result: state.result,
-      decisions: state.decisions,
-      external: state.external,
-      externalRolled: state.externalRolled,
-      stale: state.stale,
-    };
+    state.previousDraft = snapshotDraft(current);
   }
   const keep = state.previousDraft;
   state.importId++; // 읽는 중인 파일은 버린다
@@ -303,15 +306,17 @@ async function importFiles(files) {
     return;
   }
   const current = draft.get();
-  // 내가 쓴 초안은 메모리에 한 번만 보관해 되돌릴 수 있게 한다(샘플과 같은 방식, 저장소에는 쓰지 않는다)
-  state.previousDraft = current.trim() && current !== res.text
-    ? { text: current, result: state.result, decisions: state.decisions, external: state.external, externalRolled: state.externalRolled, stale: state.stale }
-    : null;
+  // 내가 쓴 초안은 메모리에 한 번만 보관해 되돌릴 수 있게 한다(샘플과 같은 방식, 저장소에는 쓰지 않는다).
+  // 샘플이나 손대지 않은 파일 글, 같은 파일을 다시 불러온 경우에는 이미 보관한 내 초안을 그대로 둔다
+  if (isOwnDraft(current, normalizeDraft(res.text))) state.previousDraft = snapshotDraft(current);
+  const keep = state.previousDraft;
   state.swapKind = 'file';
   state.runId++; // 진행 중인 외부 교정 응답은 버린다
   resetResult();
   if (state.showMasked) onToggleMask();
   setDraft(res.text);
+  state.previousDraft = keep;
+  state.loadedText = draft.get();
   if (res.markdown) setCopyFormat('markdown', { silent: true });
   state.notice = res.truncated ? MICROCOPY.tooLong : MICROCOPY.fileLoaded;
   render();
@@ -441,6 +446,7 @@ function onRestoreDraft() {
 
 function onClear() {
   state.previousDraft = null;
+  state.loadedText = null;
   state.notice = '';
   state.runId++;
   state.importId++; // 읽는 중인 파일은 버린다
