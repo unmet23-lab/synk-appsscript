@@ -1750,18 +1750,36 @@ test('[1.5 파일] 여러 파일은 거절하고, 한 파일은 마크다운 여
 test('[1.5 복사] 순수 텍스트는 마크다운 표시를 걷고, 마크다운은 그대로 둔다', () => {
   const { toPlainText, formatForCopy, COPY_FORMATS, DEFAULT_COPY_FORMAT } = core;
   assert.deepEqual([...COPY_FORMATS], ['text', 'markdown']);
-  assert.equal(DEFAULT_COPY_FORMAT, 'text');
+  assert.equal(DEFAULT_COPY_FORMAT, 'markdown', '기본은 마감본 그대로');
   assert.equal(toPlainText('# 제목\n\n**굵게** 와 *기울임* 그리고 `코드`'), '제목\n\n굵게 와 기울임 그리고 코드');
   assert.equal(toPlainText('[링크](https://synk.im) <https://synk.im/proof> ![그림 설명](a.png)'), '링크 (https://synk.im) https://synk.im/proof 그림 설명');
   assert.equal(toPlainText('- [ ] 할 일\n- [x] 끝난 일\n* 항목\n+ 다른\n1. 첫째'), '- 할 일\n- 끝난 일\n- 항목\n- 다른\n1. 첫째');
-  assert.equal(toPlainText('> 인용문\n\n---\n\n제목\n==='), '인용문\n\n제목');
+  assert.equal(toPlainText('> 인용문\n\n---\n\n제목\n==='), '인용문\n\n---\n\n제목\n===', '가로줄과 밑줄 줄은 글로 남긴다');
   assert.equal(toPlainText('```js\nconst a = 1;\n```'), 'const a = 1;');
   assert.equal(toPlainText('| 항목 | 값 |\n| --- | ---: |\n| 매출 | 40% |'), '항목  값\n매출  40%');
-  assert.equal(toPlainText('5*3*2 = 30, file_name_x, ~~지움~~'), '5*3*2 = 30, file_name_x, 지움');
+  assert.equal(toPlainText('5*3*2 = 30, file_name_x, ~~지움~~'), '5*3*2 = 30, file_name_x, ~~지움~~', '지움줄은 뜻이 있어 남긴다');
   // 숫자, 영문에 바로 붙은 기호는 강조가 아니다: 거듭제곱 표기의 숫자가 바뀌지 않는다
   assert.equal(toPlainText('2**3 = 8, 2**4 = 16'), '2**3 = 8, 2**4 = 16');
   assert.equal(toPlainText('a**b**c와 **계약금 20%**와'), 'a**b**c와 계약금 20%와');
-  assert.equal(toPlainText('1~~2~~3, ~~지움~~'), '1~~2~~3, 지움');
+  assert.equal(toPlainText('1~~2~~3, ~~지움~~'), '1~~2~~3, ~~지움~~');
+  // 마크다운을 쓰지 않은 평범한 글은 순수 텍스트로 골라도 그대로다(Fable 최종 검수 사례)
+  const plainCases = [
+    '필수 항목(*)과 선택 항목(*)을 구분합니다.',
+    '경로는 C:\\Users\\me\\.ssh\\config 입니다.',
+    '\\\\server\\share\\보고서',
+    'D:\\_work\\[2025]\\#최종\\-초안.txt',
+    '성명: ____________ (서명)',
+    '____________',
+    '-----',
+    '=====',
+    '***',
+    '~~~~~~',
+    'A사 대표는 "__init__" 을 언급',
+    '점수: *****',
+    '가격: 10,000원 ~~12,000원~~',
+    '첫 줄\n\n\n\n넷째 줄',
+  ];
+  for (const t of plainCases) assert.equal(toPlainText(t), t, t);
   // 짧은 코드와 주소 속 기호는 그대로
   assert.equal(toPlainText('`__init__.py`와 `a*b*c`'), '__init__.py와 a*b*c');
   assert.equal(toPlainText('[문서](https://example.com/__x__/a_b_c) 참고'), '문서 (https://example.com/__x__/a_b_c) 참고');
@@ -1770,19 +1788,20 @@ test('[1.5 복사] 순수 텍스트는 마크다운 표시를 걷고, 마크다�
   assert.equal(toPlainText('`https://x.com``y`'), 'https://x.com``y');
   assert.equal(toPlainText('`` a`b `` 와 `c`'), 'a`b 와 c');
   // 사용자 영역 문자가 원래 글에 있어도 바뀌지 않는다
-  assert.equal(toPlainText('0  `c` '), '0  c ');
+  assert.equal(toPlainText('\uE0000\uE001 \uE000 `c` \uE001'), '\uE0000\uE001 \uE000 c \uE001');
   // 줄머리의 한 줄 코드(백틱 셋)는 펜스가 아니다: 줄을 지우거나 뒤 글의 변환을 멈추지 않는다
   assert.equal(toPlainText('```계약금 20%```\n**굵게**'), '계약금 20%\n굵게');
   assert.equal(toPlainText('~~~\n**코드 안**\n~~~\n**밖**'), '**코드 안**\n밖');
   const md = '**계약금 20%**';
   assert.equal(formatForCopy(md, 'markdown'), md);
   assert.equal(formatForCopy(md, 'text'), '계약금 20%');
-  assert.equal(formatForCopy(md, '알 수 없음'), '계약금 20%', '모르는 형식은 순수 텍스트');
+  assert.equal(formatForCopy(md, '알 수 없음'), md, '모르는 형식은 그대로');
+  assert.equal(formatForCopy(md), md, '기본은 그대로');
 });
 
 test('[1.5 복사] 마크다운 표시가 없는 글과 샘플 마감본은 순수 텍스트로 바꿔도 사실 표기가 그대로다', () => {
   const { toPlainText } = core;
-  assert.equal(toPlainText(SAMPLE_DRAFT), SAMPLE_DRAFT.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n'));
+  assert.equal(toPlainText(SAMPLE_DRAFT), SAMPLE_DRAFT.replace(/\r\n?/g, '\n'));
   const r = runLocalCheck(SAMPLE_DRAFT, { persona: 'partner' });
   const applied = Object.fromEntries(r.findings.filter((f) => f.status === 'proposed').map((f) => [f.sid, f.suggestion]));
   const final = composeFinal(r.segments, applied);
@@ -1948,4 +1967,10 @@ test('[1.5 불러오기] 샘플, 손대지 않은 파일 글, 같은 파일은 �
   assert.match(app, /setDraft\(res\.text\);\s*state\.previousDraft = keep;\s*state\.loadedText = draft\.get\(\);/);
   assert.match(app, /function onSample\(\) \{\s*const current = draft\.get\(\);\s*if \(isOwnDraft\(current\)\) \{/);
   assert.match(app, /function onClear\(\) \{\s*state\.previousDraft = null;\s*state\.loadedText = null;/);
+});
+
+test('[1.5 리포트] 로고를 못 풀면 캐시를 비워 다음 저장 때 다시 불러온다', () => {
+  const app = readFileSync(path.join(APP_DIR, 'app.mjs'), 'utf8');
+  assert.match(app, /loading\.then\(\(a\) => \{ if \(!a\.logo\) retry\(\); \}, retry\);/);
+  assert.match(app, /const retry = \(\) => \{ if \(reportAssets === loading\) reportAssets = null; \};/);
 });

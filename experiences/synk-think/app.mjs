@@ -105,11 +105,11 @@ function saveLink(href, name) {
   a.remove();
 }
 
-// 카드 이미지가 쓰는 글꼴과 로고를 한 번만 불러 둔다.
+// 카드 이미지가 쓰는 글꼴과 로고를 한 번만 불러 둔다. 로고를 못 풀었으면 이번 카드는 로고 없이 그리고 다음 저장 때 다시 불러온다.
 let cardAssets = null;
 function loadCardAssets() {
   if (!cardAssets) {
-    cardAssets = (async () => {
+    const loading = (async () => {
       if (document.fonts && typeof document.fonts.load === 'function') {
         await Promise.all(CARD_FONTS.map((f) => document.fonts.load(f, '가A1').catch(() => null)));
       }
@@ -122,6 +122,8 @@ function loadCardAssets() {
         return { logo: null };
       }
     })();
+    cardAssets = loading;
+    loading.then((a) => { if (!a.logo && cardAssets === loading) cardAssets = null; });
   }
   return cardAssets;
 }
@@ -477,7 +479,7 @@ function switchVoiceToText() {
 // 음성에서 글로 넘어온 까닭 표지 + 확정 폴백 안내
 function fallbackCallout(code) {
   const tag = fallbackReasonLabel(code);
-  return el('div', { class: 'callout is-fallback', role: 'status', 'data-fallback': code }, [
+  return el('div', { class: 'callout is-fallback', id: 'fallback-note', role: 'status', 'data-fallback': code }, [
     tag ? el('span', { class: 'callout-tag', text: tag }) : null,
     el('p', { text: COPY.notices.voiceFallback }),
   ]);
@@ -512,8 +514,12 @@ function viewDumpingText() {
   resetTimeAlerts();
   // 음성에서 넘어왔으면 까닭과 안내를 글 칸 위에 두고, 커서를 전사 끝에 놓아 바로 이어 적게 한다.
   const parts = [];
-  if (engine.fallback) parts.push(fallbackCallout(engine.fallback));
-  parts.push(ta, el('div', { class: 'actions' }, [next, shortcutHint(), newThoughtButton()]));
+  if (engine.fallback) {
+    parts.push(fallbackCallout(engine.fallback));
+    // 포커스가 곧장 글 칸으로 가도 화면 낭독기가 넘어온 까닭과 안내를 함께 읽게 잇는다
+    ta.setAttribute('aria-describedby', 'fallback-note');
+  }
+  parts.push(ta,el('div', { class: 'actions' }, [next, shortcutHint(), newThoughtButton()]));
   const view = el('section', { class: 'view' }, [
     ringBand(`${Math.round(DUMP_LIMIT_MS / 1000)}초 글 정리`, true),
     stageBand(parts, true),
@@ -573,8 +579,12 @@ function viewReview() {
     next.disabled = !ta.value.trim();
   });
   const parts = [];
-  if (engine.fallback) parts.push(fallbackCallout(engine.fallback));
-  parts.push(ta, el('div', { class: 'actions' }, [next, shortcutHint(), newThoughtButton()]));
+  if (engine.fallback) {
+    parts.push(fallbackCallout(engine.fallback));
+    // 포커스가 곧장 글 칸으로 가도 화면 낭독기가 넘어온 까닭과 안내를 함께 읽게 잇는다
+    ta.setAttribute('aria-describedby', 'fallback-note');
+  }
+  parts.push(ta,el('div', { class: 'actions' }, [next, shortcutHint(), newThoughtButton()]));
   return { view: el('section', { class: 'view' }, [stageBand(parts, true)]), after: () => ta.focus() };
 }
 

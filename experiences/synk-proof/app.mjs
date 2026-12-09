@@ -373,9 +373,11 @@ function loadReportAssets() {
     const logo = new Image();
     logo.src = './assets/brand/synk-master-white.svg';
     const logoReady = (logo.decode ? logo.decode() : Promise.resolve()).then(() => logo, () => null);
-    reportAssets = Promise.all([fonts, logoReady]).then(([, img]) => ({ logo: img }));
-    // 실패하면 다음 저장 때 다시 불러온다
-    reportAssets.catch(() => { reportAssets = null; });
+    const loading = Promise.all([fonts, logoReady]).then(([, img]) => ({ logo: img }));
+    reportAssets = loading;
+    // 로고를 못 풀었거나 실패하면 이번 카드는 로고 없이 그리고, 다음 저장 때 다시 불러온다
+    const retry = () => { if (reportAssets === loading) reportAssets = null; };
+    loading.then((a) => { if (!a.logo) retry(); }, retry);
   }
   return reportAssets;
 }

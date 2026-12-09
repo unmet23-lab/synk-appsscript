@@ -118,12 +118,11 @@ for (const vp of [{ w: 1440, h: 900, name: 'desktop' }, { w: 390, h: 844, name: 
   check((await page.locator('.toast').innerText()) === '리포트 카드를 저장했습니다.', `${vp.name}: 저장 안내`);
   check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'reportBtn'), `${vp.name}: 저장 뒤 포커스 제자리`);
 
-  // 복사 형식: 기본은 순수 텍스트, 고르면 눌림 상태가 바뀐다
-  check((await page.locator('.fmt[data-format="text"]').getAttribute('aria-pressed')) === 'true', `${vp.name}: 복사 형식 기본 순수 텍스트`);
-  await page.click('.fmt[data-format="markdown"]');
-  check((await page.locator('.fmt[data-format="markdown"]').getAttribute('aria-pressed')) === 'true'
-    && (await page.locator('.fmt[data-format="text"]').getAttribute('aria-pressed')) === 'false', `${vp.name}: 마크다운 고름`);
+  // 복사 형식: 기본은 마감본 그대로(마크다운), 고르면 눌림 상태가 바뀐다
+  check((await page.locator('.fmt[data-format="markdown"]').getAttribute('aria-pressed')) === 'true', `${vp.name}: 복사 형식 기본 그대로(마크다운)`);
   await page.click('.fmt[data-format="text"]');
+  check((await page.locator('.fmt[data-format="text"]').getAttribute('aria-pressed')) === 'true'
+    && (await page.locator('.fmt[data-format="markdown"]').getAttribute('aria-pressed')) === 'false', `${vp.name}: 순수 텍스트 고름`);
 
   // 글 파일 불러오기(파일 고르기): .md는 마크다운 형식으로 바뀌고, 점검 뒤 형식에 따라 마감본 표시가 달라진다
   const mdDraft = '# 제안 개요\n\n**계약금 20%**, 잔금 80%입니다.\n결론적으로 다양한 방법이 있습니다.';

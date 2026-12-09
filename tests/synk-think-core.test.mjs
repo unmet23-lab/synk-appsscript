@@ -1247,7 +1247,8 @@ test('[1.5 폴백] 말하는 화면에 글로 짧게 적기 단추가 있고, �
   const go = sw.indexOf('engine.switchToText(text)');
   assert.ok(take > 0 && cancel > take && go > cancel, '전사 챙기기 → 인식기 놓기 → 글로 넘어가기');
   const dump = viewSource('viewDumpingText');
-  assert.match(dump, /if \(engine\.fallback\) parts\.push\(fallbackCallout\(engine\.fallback\)\)/);
+  assert.match(dump, /if \(engine\.fallback\) \{\s*parts\.push\(fallbackCallout\(engine\.fallback\)\);[\s\S]*?ta\.setAttribute\('aria-describedby', 'fallback-note'\);/);
+  assert.match(viewSource('fallbackCallout'), /id: 'fallback-note'/);
   assert.match(dump, /ta\.setSelectionRange\(end, end\)/);
   assert.match(viewSource('fallbackCallout'), /COPY\.notices\.voiceFallback/);
 });
@@ -1347,7 +1348,7 @@ test('[1.5 카드] 마크다운: 3단 구조도와 실행 브리프를 담고, �
   const evil = {
     coreJudgment: '# 제목처럼 <img src=x onerror=alert(1)> **굵게** [링크](javascript:alert(1))',
     chosenTradeoffs: [{ question: '- 목록처럼?', chosen: '> 인용처럼', gaveUp: '' }],
-    openAssumptions: ['1. 번호처럼', '2) 괄호 번호', '## 제목 둘', '--- 가로줄처럼', '2025. 숫자만은 아님'],
+    openAssumptions: ['1. 번호처럼', '2) 괄호 번호', '## 제목 둘', '--- 가로줄처럼', '2025. 숫자만은 아님', '~~이 안~~과 &lt; 표기', '~~~ 물결'],
     aiPromptBrief: '브리프 ``` 울타리 깨기',
   };
   const out = cardToMarkdown(evil, { date });
@@ -1362,6 +1363,8 @@ test('[1.5 카드] 마크다운: 3단 구조도와 실행 브리프를 담고, �
   assert.ok(out.includes('\n- \\--- 가로줄처럼\n'), '가로줄');
   assert.ok(out.includes('\n- 2025\\. 숫자만은 아님\n'), '연도 마침표');
   assert.ok(!/\\\d/.test(out), '숫자 앞 역슬래시 없음');
+  assert.ok(out.includes('\n- \\~\\~이 안\\~\\~과 \\&lt; 표기\n'), '지움줄과 문자 참조');
+  assert.ok(out.includes('\n- \\~\\~\\~ 물결\n'), '물결 펜스');
   assert.ok(out.includes('````text\n브리프 ``` 울타리 깨기\n````'), '브리프 안 백틱보다 긴 울타리');
   assert.equal(cardToMarkdown(null), '');
 });
@@ -1407,4 +1410,8 @@ test('[1.5 머리] index.html: OG, 트위터, JSON-LD, PNG 다음 SVG 파비콘,
   for (const d of ["default-src 'none'", "connect-src 'none'", "media-src 'none'", "worker-src 'none'", "script-src 'self'"]) assert.ok(html.includes(d), d);
   const urls = [...html.matchAll(/https?:\/\/[^\s"'<>]+/g)].map((m) => m[0]);
   assert.ok(urls.length >= 4 && urls.every((u) => /^https:\/\/(?:synk\.im\/|schema\.org)/.test(u)), urls.join(' '));
+});
+
+test('[1.5 카드] 로고를 못 풀면 캐시를 비워 다음 저장 때 다시 불러온다', () => {
+  assert.match(viewSource('loadCardAssets'), /loading\.then\(\(a\) => \{ if \(!a\.logo && cardAssets === loading\) cardAssets = null; \}\);/);
 });
