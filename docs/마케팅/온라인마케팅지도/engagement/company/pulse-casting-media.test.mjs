@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createCompanyApp} from './server.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
+// M03 유호 대표 사진 정본(10-13 승인본, 12-09 옛 스톡모델 삭제에서도 그대로 남긴다)의 sha256. 회사 서버 판처럼 상위 정본 폴더가 없는 곳에서는 이 값으로만 잰다.
+const M03_SHA256='e9f8ee81f5b812e73b172b63c49fb176cc82d9d69b70c2e6a862efd5937c9a2c';
+const M03_MASTER=resolve(here,'../../../PULSE_AI모델_캐스팅_20260930/site/img/M03/hero-s.webp');
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 async function fixture(t){
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-casting-media-'));
   const app=createCompanyApp({dataDir:join(directory,'company'),messengerDataDir:join(directory,'messenger'),clientIntakeDir:join(directory,'inbox'),host:'127.0.0.1',port:0,allowTestHost:true,schedule:false,backgroundJobsEnabled:false,workNotificationsEnabled:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
@@ -25,7 +31,12 @@ test('approved M03 and F12 portraits serve exact source bytes and media type wit
   for(const [file,type]of files){
     const bytes=await readFile(join(here,'public/pulse-app/assets/casting',file));assert.ok(bytes.length>0);
     const url=base+'/pulse-app/assets/casting/'+file,response=await fetch(url);
-    assert.equal(response.status,200,file);assert.equal(response.headers.get('content-type'),type,file);assert.equal(response.headers.get('content-length'),String(bytes.length));assert.equal(response.headers.get('set-cookie'),null);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes,file);
+    assert.equal(response.status,200,file);assert.equal(response.headers.get('content-type'),type,file);assert.equal(response.headers.get('content-length'),String(bytes.length));assert.equal(response.headers.get('set-cookie'),null);
+    const served=Buffer.from(await response.arrayBuffer());assert.deepEqual(served,bytes,file);
+    if(file==='m03.webp'){
+      assert.equal(sha256(served),M03_SHA256,'M03 유호 대표 사진은 승인된 정본 그대로다');
+      if(existsSync(M03_MASTER))assert.deepEqual(served,await readFile(M03_MASTER),'M03 유호 대표 사진은 상위 정본 파일과 같은 바이트다');
+    }
     const head=await fetch(url,{method:'HEAD'});assert.equal(head.status,200,file);assert.equal(head.headers.get('content-type'),type);assert.equal(head.headers.get('content-length'),String(bytes.length));assert.equal((await head.arrayBuffer()).byteLength,0);
     const unchanged=await fetch(url,{headers:{'If-None-Match':response.headers.get('etag')}});assert.equal(unchanged.status,304,file);assert.equal((await unchanged.arrayBuffer()).byteLength,0);
   }

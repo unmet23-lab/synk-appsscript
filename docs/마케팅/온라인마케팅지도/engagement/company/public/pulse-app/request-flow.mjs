@@ -1,7 +1,7 @@
 import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
-import {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS,isOriginalCharacter} from './casting-catalog.mjs';
+import {ACTIVE_ROSTER_MODELS,ALL_CASTING_MODELS,IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS,isOriginalCharacter} from './casting-catalog.mjs';
 import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
@@ -449,6 +449,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 방 안 의뢰서(이미 보낸 의뢰서 「고치기」, ctx.photos===false)는 기존 선택을 보존하고, 손님이 새 모델을 누를 때만 model(el)의 cleanSelectableModels로 정리한다.
   const hadInactiveModels=ctx.photos&&Array.isArray(a.models)&&a.models.some(id=>!ACTIVE_MODEL_IDS.has(id));
   if(hadInactiveModels)a.models=cleanSelectableModels(a.models);
+  // 방 안 의뢰서도 카탈로그에서 아예 사라진 모델 ID(지운 모델)는 걸러 낸다 — 퇴역 모델은 카탈로그에 남아 있어 그대로 둔다.
+  if(!ctx.photos&&Array.isArray(a.models))a.models=a.models.filter(id=>ALL_CASTING_MODELS.some(m=>m.id===id));
   // 12-08: 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열면(backend.customExclusive) 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(쓰던 고름이 있으면 그대로).
   if(backend.customExclusive&&ctx.flags.request&&!a.modelChoice&&!a.models.length)a.modelChoice='custom';
   const savedStep=OLD_STEPS[backend.step]||backend.step;

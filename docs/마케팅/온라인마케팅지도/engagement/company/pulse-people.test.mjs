@@ -226,3 +226,17 @@ test('그림 정리: 거래가 없는 저장소에서는 막힌 올리기가 쌓
   steadyNow+=hour;assert.deepEqual(people.sweep(),[],'한 시간 뒤 모두 14시간 — 13시간을 다시 더하지 않는다');
   assert.equal(store.get(PEOPLE_MEDIA_KIND,id).agedMs,14*hour);
 });
+
+// 12-10 옛 스톡모델 삭제 후속(GB5): 이미 저장된 명단에 남은 지운 모델의 시드 예시 행(ch_seedf02 — 지금 시드에 없고 그림도 카탈로그에서 사라짐)은
+// 읽을 때 걸러 내고, 관리자가 넣은 실제 채널 · 지금 시드 예시 · 같은 꼴이어도 예시가 아니거나 가상이 아니거나 그림이 남은 칸은 건드리지 않는다.
+test('저장된 명단의 지운 모델 시드 예시 행만 걸러 내고 실제 채널과 지금 시드는 그대로 둔다',()=>{
+  const {svc,store}=service();
+  const legacy={...structuredClone(PEOPLE_SEED[0]),id:'ch_seedf02',name:'하린',image:'./assets/casting/f02.webp',samples:['./assets/casting/photos/f02-look-1.webp']};
+  const real=realChannel({id:'ch_real0001'}),custom={...structuredClone(PEOPLE_SEED[0]),id:'ch_custom01',name:'직접 넣은 예시'};
+  const notExample={...realChannel({id:'ch_seedf03',name:'예시 아닌 칸'})};
+  store.put(PULSE_PEOPLE_KIND,'main',{version:7,entries:[legacy,structuredClone(PEOPLE_SEED[1]),real,custom,notExample]});
+  const view=svc.adminView({id:'u1'});
+  assert.equal(view.broken,false);assert.equal(view.version,7);
+  assert.deepEqual(view.entries.map(item=>item.id),[PEOPLE_SEED[1].id,'ch_real0001','ch_custom01','ch_seedf03']);
+  assert.deepEqual(view.entries.find(item=>item.id==='ch_real0001'),{...real,topics:['food']},'the real channel is kept as it was');
+});

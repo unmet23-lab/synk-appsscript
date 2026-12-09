@@ -81,6 +81,8 @@ function entry(value,at,newId,stored=false,hasMedia=()=>false){
     prices:{post:count(prices.post,at,'게시 값',1_000_000_000),review:count(prices.review,at,'후기 값',1_000_000_000)},
     image:castingImage(image)||mediaIdOf(image)&&hasMedia(mediaIdOf(image))?image:'',samples:samples.filter(src=>castingImage(src)||mediaIdOf(src)&&hasMedia(mediaIdOf(src))),virtual:value.virtual,example:value.example,active:value.active};
 }
+const SEED_IDS=new Set(PEOPLE_SEED.map(item=>item.id));
+const retiredSeedExample=item=>item.example===true&&item.virtual===true&&/^ch_seed[a-z0-9]+$/i.test(item.id)&&!SEED_IDS.has(item.id)&&!item.image;
 // 저장된 문서를 읽을 때: 꼴이 틀리면 깨진 것으로 본다(읽기는 빈 명단, 쓰기는 409 — 덮어써서 남은 칸을 잃지 않게).
 function readDoc(doc,hasMedia=()=>false){
   if(doc==null)return {version:0,entries:PEOPLE_SEED.map(item=>structuredClone(item)),seed:true,broken:false};
@@ -88,7 +90,8 @@ function readDoc(doc,hasMedia=()=>false){
     if(!isObject(doc)||!Number.isSafeInteger(doc.version)||doc.version<1||!Array.isArray(doc.entries)||doc.entries.length>PEOPLE_LIMITS.entries)throw new Error('broken');
     const entries=doc.entries.map((item,i)=>entry(item,i+1,()=>{throw new Error('broken');},true,hasMedia));
     if(new Set(entries.map(item=>item.id)).size!==entries.length)throw new Error('broken');
-    return {version:doc.version,entries,seed:false,broken:false,updatedAt:doc.updatedAt||null,updatedBy:doc.updatedBy||null};
+    // 지운 옛 스톡모델의 시드 예시 행(지금 시드에 없고 대표 그림도 카탈로그에서 사라진 칸)만 걸러 낸다. 관리자가 넣은 칸은 건드리지 않는다.
+    return {version:doc.version,entries:entries.filter(item=>!retiredSeedExample(item)),seed:false,broken:false,updatedAt:doc.updatedAt||null,updatedBy:doc.updatedBy||null};
   }catch{return {version:doc?.version??0,entries:[],seed:false,broken:true};}
 }
 // 손님에게 보이는 칸: 켜짐 · 예시 아님. 손님용 칸만 싣는다.

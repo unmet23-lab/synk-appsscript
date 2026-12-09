@@ -363,7 +363,7 @@ test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버�
   assert.ok(server.includes("for(const team of ['rivet','noctin'])files['/pulse-app/assets/casting/logo-'+team+'.svg']=['public/pulse-app/assets/casting/logo-'+team+'.svg','image/svg+xml'];"));
   assert.ok(sw.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
   assert.ok(sw.includes("for(const team of ['rivet','noctin'])FILES.push(BASE+'assets/casting/logo-'+team+'.svg');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v96-stock12-purge-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v97-stock12-followup-20261210';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){

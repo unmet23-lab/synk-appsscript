@@ -129,7 +129,7 @@ test('the staff box shows what will be saved and never sends its text with the p
   assert.doesNotMatch(empty,/<textarea[^>]*\sname=/,'no name: FormData must not send it to save_strategy');
   assert.throws(()=>normalizeStrategyData({castingCode:'F12.1.0'}),/제작 설계 입력 항목/,'the server would reject an unknown plan field');
   const two=castingCodeBox({text:KMONG});assert.match(two,/<details class="casting-code" open>/);
-  assert.equal((two.match(/data-action="casting-code-save"/g)||[]).length,2);assert.match(two,/data-code="F15.0"[\s\S]*data-code="F12.1"/,'the client choice first');
+  assert.equal((two.match(/data-action="casting-code-save"/g)||[]).length,2);assert.match(two,/data-code="F15\.0"[\s\S]*data-code="F12\.1"/,'the client choice first');
   assert.doesNotMatch(two.replace(/<textarea[\s\S]*<\/textarea>/,''),/목소리|<dt>목소리/,'the box shows model and hair only (the pasted text itself may still say 목소리)');assert.doesNotMatch(empty,/목소리/);
   assert.match(two,/casting-code-item is-lead[\s\S]*보니[\s\S]*고객이 고른 모델/);assert.equal((two.match(/고객이 고른 모델/g)||[]).length,1);
   assert.match(two,/고객은 보니로 진행하고 싶어 해요\./);
@@ -183,7 +183,7 @@ test('the client room wires the box: save fills the casting form, submits it, an
   assert.doesNotMatch(app,/voice-play|\.voice-play|'play','pause','ended'/,'the voice sample buttons and their audio listener are gone');
   assert.match(castingView({modelId:'F12'}),/data-choices-model="F12"/);assert.match(castingView({}),/data-choices-model=""/);
   assert.doesNotMatch(view.split('\n').filter(line=>!line.trim().startsWith('//')).join('\n'),/\(\?<[!=]/,'no regex lookbehind: Safari before 16.4 would fail to load the whole client room');
-  assert.match(readFileSync(new URL('sw.js',appDir),'utf8'),/const CACHE = 'synk-pulse-shell-v96-stock12-purge-20261209';/);
+  assert.match(readFileSync(new URL('sw.js',appDir),'utf8'),/const CACHE = 'synk-pulse-shell-v97-stock12-followup-20261210';/);
 });
 
 async function fixture(t){

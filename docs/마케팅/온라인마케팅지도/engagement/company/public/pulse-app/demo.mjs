@@ -1,5 +1,5 @@
 import {PulseError} from './api.mjs';
-import {normalizeDemoCasting} from './casting-view.mjs';
+import {normalizeDemoCasting,isCatalogModel} from './casting-view.mjs';
 
 // This adapter is deliberately local. It has no fetch, staff identity, invite or
 // server module dependency, and accepts only the listed customer UI operations.
@@ -38,11 +38,17 @@ function seed(at){
   return {schema:SCHEMA,counter:100,progress:{taste:false},project:{id:PROJECT_ID,title:'도담중공업 기업 홍보영상',customerName:'체험 고객',ownerName:'김하늘',summary:'가상 회사 도담중공업의 발전용 가스터빈을 알리는 기업 홍보영상이에요. 저희가 가상 브랜드로 만든 자체 작품을 체험용으로 옮겼어요.',terms:'체험용 예시라 납기·가격·수정 횟수는 정해져 있지 않아요.',stage:'planning',stageLabel:'내용·일정 협의',dueDate:'',nextStep:'취향 보드에서 원하는 분위기를 골라 주세요.',revision:1,updatedAt:at,versions:[],messages:[],studio:{schemaVersion:1,preferences:{brand:'도담중공업 발전용 가스터빈 · 가상 회사',goal:'도담중공업이라는 이름과 「이 아이를 보냅니다」가 함께 떠오르게',audience:data.audience,mood:'',mustHave:'한 장씩 다는 날개, 처음 시동을 거는 날, 끝에 나오는 회사 이름',avoid:'경쟁사 이름이나 부풀린 숫자',notes:''},strategy,assets,references,concepts,scenes,selectedConcept:null,conceptSelections:[],sceneReviews:[],comments:[],cardRevisions:[]}}};
 }
 
+function retireModel(data){
+  const casting=object(data)?data.castingSelection:null,modelId=object(casting)?casting.modelId:undefined;
+  if(typeof modelId==='string'&&/^[A-Za-z0-9_-]{1,24}$/.test(modelId)&&!isCatalogModel(modelId))casting.modelId='';
+}
 function validStored(value){
   const p=value?.project,s=p?.studio;
   if(value?.schema!==SCHEMA||p?.id!==PROJECT_ID||!Number.isSafeInteger(p.revision)||p.revision<1||!Number.isSafeInteger(value.counter)||value.counter<100||!object(value.progress)||!object(s?.preferences)||!object(s?.strategy?.data)||!Number.isSafeInteger(s.strategy.revision)||s.strategy.revision<1||!Array.isArray(s.strategy.history))return false;
   if(!['versions','messages'].every(k=>Array.isArray(p[k]))||!['assets','references','concepts','scenes','conceptSelections','sceneReviews','comments','cardRevisions'].every(k=>Array.isArray(s[k])))return false;
   if(!p.versions.every(object)||!p.messages.every(object)||!['assets','references','concepts','scenes','conceptSelections','sceneReviews','comments','cardRevisions'].every(k=>s[k].every(object))||s.concepts.length!==2||s.scenes.length!==4||s.selectedConcept!=null&&!object(s.selectedConcept)||!s.strategy.history.every(object))return false;
+  // 지금 카탈로그 밖의 과거 모델 ID(지운 모델)가 남은 기록은 그 모델 칸만 비우고 나머지 체험 기록은 지킨다. 제어문자나 이상한 값은 그대로 걸러 낸다.
+  for(const data of [s.strategy.data,...s.strategy.history.map(previous=>previous.data)])retireModel(data);
   try{strategyData(s.strategy.data);for(const previous of s.strategy.history)strategyData(previous.data);}catch{return false;}
   const localMedia=value=>typeof value==='string'&&/^\/pulse-app\/(?:assets\/request\/(?:w-dodam|sheet-dodam-(?:0[1-9]|1[01]))\.webp|demo-assets\/dodam-v1\.mp4|assets\/films\/dodam-heavy-v1\.mp4)$/.test(value);
   const media=[...s.assets,...s.references.map(v=>v.media),...s.concepts.map(v=>v.media),...s.scenes.map(v=>v.media),...p.versions.map(v=>v.media)].filter(Boolean);

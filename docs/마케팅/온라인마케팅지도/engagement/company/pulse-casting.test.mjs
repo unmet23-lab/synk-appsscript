@@ -105,3 +105,17 @@ test('public current and historical selections expose only validated strings and
   assert.deepEqual(safe.history[0].data.castingSelection,{...emptyCastingSelection(),modelId:'F12'});
   assert.doesNotMatch(JSON.stringify(safe),/never-expose|private|M99/);
 });
+
+// 12-10 옛 스톡모델 삭제 후속(GA1 · GB1): 배포 전에 저장된 카탈로그 밖 과거 모델 ID는 화면에 빈 값으로 내려간다.
+// 담당자가 다른 칸만 고쳐 빈 모델로 저장해도 안쪽 값을 지키고, 새 모델을 고르면 그 값으로 바뀌며, 처음 보내는 과거 모델 ID는 여전히 400이다.
+test('a strategy saved with a deleted model keeps that inner model id when other fields are edited, switches on a new pick, and still refuses the deleted id as new input',()=>{
+  const legacy={revision:1,data:{...normalizeStrategyData(data),castingSelection:{...emptyCastingSelection(),modelId:'F01',notes:'옛 메모'}},request:null,confirmation:null,history:[]};
+  const shown=strategyView(legacy).data.castingSelection;assert.equal(shown.modelId,'','the screen never sees the deleted id');
+  const same=save(legacy,{castingSelection:{...shown}});assert.equal(same,legacy,'no change, no new revision');
+  const edited=save(legacy,{scheduleNotes:'다음 주 화요일 촬영',castingSelection:{...shown}});
+  assert.equal(edited.revision,2);assert.equal(edited.data.scheduleNotes,'다음 주 화요일 촬영');assert.equal(edited.data.castingSelection.modelId,'F01','the inner model id survives an edit of another field');
+  assert.equal(strategyView(edited).data.castingSelection.modelId,'');assert.equal(edited.history.at(-1).data.castingSelection.modelId,'F01');
+  const switched=save(edited,{castingSelection:{...shown,modelId:'F12'}});assert.equal(switched.revision,3);assert.equal(switched.data.castingSelection.modelId,'F12');
+  const cleared=save(switched,{castingSelection:{...shown,modelId:''}});assert.equal(cleared.data.castingSelection.modelId,'','a current model can still be cleared');
+  rejects(()=>save(legacy,{castingSelection:{...shown,modelId:'F01'}}));rejects(()=>normalizeCastingSelection({modelId:'M02'}));
+});

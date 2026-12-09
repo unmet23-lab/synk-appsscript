@@ -40,6 +40,28 @@ test('demo saves casting without network, reloads it and keeps an earlier select
   assert.deepEqual(demo.snapshot().project.studio.strategy.history.at(-1).data.castingSelection,selection);
 });
 
+// 12-10 옛 스톡모델 삭제 후속(GA2): 체험 저장본의 제작 설계 · 이전 판에 지운 모델 ID가 남아 있어도 그 모델 칸만 비우고 진행 기록을 지킨다.
+// 처음 보내는 지운 모델 ID는 여전히 받지 않는다. 제어문자 같은 이상한 값은 예전처럼 저장본 전체를 버린다.
+test('demo restores a saved trial whose plan and history still name a deleted model, clearing only that model and keeping the progress',async()=>{
+  const values=new Map(),storage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  let demo=createDemoSession({storage}),project=demo.snapshot().project;
+  await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_preferences',revision:project.revision,preferences:{...project.studio.preferences,mood:'따뜻한, 차분한'}}});
+  project=demo.snapshot().project;
+  await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,scheduleNotes:'체험 메모 그대로',castingSelection:normalizeDemoCasting({modelId:'F13',hair:'wave',notes:'합성 메모'})}}});
+  const key=[...values.keys()][0],saved=JSON.parse(values.get(key));
+  saved.project.studio.strategy.data.castingSelection.modelId='F01';
+  for(const previous of saved.project.studio.strategy.history)previous.data.castingSelection={...previous.data.castingSelection,modelId:'M02'};
+  values.set(key,JSON.stringify(saved));
+  demo=createDemoSession({storage});project=demo.snapshot().project;
+  assert.equal(project.studio.preferences.mood,'따뜻한, 차분한','the taste the visitor left survives');
+  assert.equal(project.studio.strategy.data.scheduleNotes,'체험 메모 그대로');assert.equal(project.studio.strategy.revision,saved.project.studio.strategy.revision);
+  assert.deepEqual(project.studio.strategy.data.castingSelection,{...normalizeDemoCasting({modelId:'F13',hair:'wave',notes:'합성 메모'}),modelId:''},'only the deleted model id is cleared');
+  assert.ok(project.studio.strategy.history.length>0);for(const previous of project.studio.strategy.history)assert.equal(previous.data.castingSelection.modelId,'');
+  await assert.rejects(demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,castingSelection:{...project.studio.strategy.data.castingSelection,modelId:'F01'}}}}),{status:400});
+  const broken=JSON.parse(values.get(key));broken.project.studio.strategy.data.castingSelection.modelId='F01\u0000';values.set(key,JSON.stringify(broken));
+  assert.notEqual(createDemoSession({storage}).snapshot().project.studio.strategy.data.scheduleNotes,'체험 메모 그대로','a control character is still not a model id');
+});
+
 // 11-03 목소리 단계(04 목소리 · A/B/C · 듣기)를 거두고 그 자리에 한 줄만 둔다. 단계 번호는 01~04로 이어지고, 옛 저장본에 목소리 값이 있어도
 // 요약 · 저장한 선택 · 고객 확인 화면 · 이전 판 어디에도 목소리 줄이 나오지 않는다.
 test('the voice step is replaced by one line, the steps run 01 to 04, and no summary or review screen shows a voice row',()=>{

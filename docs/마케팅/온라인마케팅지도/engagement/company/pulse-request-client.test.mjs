@@ -206,7 +206,8 @@ test('the room lists only what the customer sent, and the draft shows the decide
   const room=roomModel({...project(r),studio:{...project(r).studio,assets:[{id:'mine',fileName:'내 사진.png',mimeType:'image/png',url:'https://example.com/mine.png'},{id:'scene',fileName:'내부 장면.png',mimeType:'image/png',url:'https://example.com/scene.png'}]}});
   assert.deepEqual(room.files.map(file=>file.src),['https://example.com/mine.png'],'a scene picture staff uploaded stays out');
   assert.deepEqual(room.others,['소개서.pdf']);
-  assert.equal(roomModel(project(request({status:'confirmed',modelProposal:{modelId:'없는 모델',status:'open'}}))).proposal,null,'no empty proposal card');
+  // 12-10: 카탈로그 밖 모델 제안은 빈 카드 대신 「다른 모델을 골라 주세요」 대체 카드다(이름 · 그림 없이).
+  assert.deepEqual(roomModel(project(request({status:'confirmed',modelProposal:{modelId:'없는 모델',status:'open'}}))).proposal,{id:'',unavailable:true,name:'',line:'',image:'',note:'',key:'unavailable:',looks:false},'no empty proposal card, an unavailable one');
   const round=[{round:1,kind:'script',oneLine:'한 문장',scenes:[{id:'s',revision:1}]}],answers={...request().answers,models:[]};
   const draft=(extra,strategy={})=>{const p=project(request({status:'confirmed',answers,rounds:round,...extra}));return draftModel({...p,studio:{...p.studio,strategy:{data:strategy}}}).model?.id||null;};
   assert.equal(draft({modelProposal:{modelId:'M07',status:'declined'}}),null,'a declined model is not shown');

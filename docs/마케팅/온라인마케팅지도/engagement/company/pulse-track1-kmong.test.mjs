@@ -90,7 +90,9 @@ test('수정 경계선 · 모델 권리 분리 · 응답 시간이 화면 · 자
   const refund=TRUST_GUIDE.find(item=>item.id==='process-refund').a,model=TRUST_GUIDE.find(item=>item.id==='model-rights').a;
   assert.ok(refund.includes(REVISION_BOUNDARY),'권리와 안전 안내에 수정 경계선');
   assert.ok(refund.startsWith(RESPONSE_TIME),'권리와 안전 안내에 응답 시간');
-  assert.match(model,/비전속 가상 모델/);assert.match(model,/브랜드 전속 모델을 별도 전용 인물 계약으로/);assert.match(MODEL_USE,/비전속 가상 모델/);
+  // 12-10 호칭 통일: 기본 출연 모델은 「한 브랜드 전용이 아니라 여러 브랜드가 함께 쓰는 가상 모델」, 브랜드 몫은 「브랜드 전용 모델 · 별도 맞춤 인물 계약」이다.
+  assert.match(model,/한 브랜드 전용이 아니라 여러 브랜드가 함께 쓰는 가상 모델/);assert.match(model,/브랜드 전용 모델을 별도 맞춤 인물 계약으로/);assert.match(MODEL_USE,/한 브랜드 전용이 아니라 여러 브랜드가 함께 쓰는 가상 모델/);assert.match(MODEL_USE,/브랜드 전용 모델은 별도 맞춤 인물 계약으로/);
+  for(const text of [model,MODEL_USE])assert.doesNotMatch(text,/비전속|전속 모델|전용 인물 계약/,'화면 권리 안내에 전속 · 비전속 호칭이 섞이지 않는다');
   assert.equal(PULSE_AUTO_REPLY_FALLBACK,'문의 잘 받았어요. 담당자에게 바로 전달했고, 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 이 화면에서 답을 드릴게요.');
   for(const key of [REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME,refund,model])assert.ok(Object.hasOwn(en,key),'영어 사전: '+key.slice(0,20));
   const kmongUrl=new URL('../../../크몽_상품글_20261029/ad_video.json',import.meta.url);

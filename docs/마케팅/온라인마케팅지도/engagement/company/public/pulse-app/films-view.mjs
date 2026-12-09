@@ -34,7 +34,7 @@ export const FINISHED_FILMS=Object.freeze([
     poster:'./assets/films/dodam-heavy-poster-v1.webp',
     full:{src:'./assets/films/dodam-heavy-v1.mp4',duration:k('1분 1초')},
     description:'발전용 가스터빈 한 대가 공장을 떠나는 날을, 아이를 떠나보내는 마음으로 따라간 기업 홍보영상이에요. 가상 제조사 「도담중공업」의 규모와 신뢰를 한 사람의 시선으로 보여 줘요.', // i18n-skip
-    cast:'준호',origin:SELF_MADE,finished:'2026년 11월', // i18n-skip
+    origin:SELF_MADE,finished:'2026년 11월', // i18n-skip
   },
   {
     id:'kkenoni-wake',kind:'song',title:k('깨노니로 깨어나라'),orientation:'portrait',featured:true,line:k('깨노니 CM송 · 25초'),
@@ -42,7 +42,7 @@ export const FINISHED_FILMS=Object.freeze([
     full:{src:'./assets/films/kkenoni-wake-v1.mp4',duration:k('25초')},
     fine:k('본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.'),
     description:'늘어진 노래처럼 녹아 있던 사무실이 깨노니 CM송에 맞춰 한 명씩 깨어나요. 노래와 제품 그림은 종근당이 참가자에게 준 공식 자료예요. 본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.', // i18n-skip
-    cast:'유나 · 한결 · 민재 · 채원 · 소연 · 준호 · 은정',entry:'2026 깨노니 CM송 가요제',origin:k('공모전 출품작'),finished:'2026년 12월', // i18n-skip
+    entry:'2026 깨노니 CM송 가요제',origin:k('공모전 출품작'),finished:'2026년 12월', // i18n-skip
   },
 ]);
 // 시사실 판(2026-11-05)의 크레딧 한 줄. 자료에 없으면 길이만 쓴다. 이름 · 한 줄 · 구분은 지금 언어로(한국어는 원문 그대로).

@@ -19,13 +19,15 @@ const DELETED=['m01','f01','f02','f03','m02','f04','f05','m04','f06','f07','m05'
 const PHOTOS=[...IDS,...LATER].flatMap(id=>SHOTS.map(shot=>`assets/casting/photos/${id}-${shot}.webp`));
 const WITHDRAWN=[
   'production-library/','production-library/index.html','production-library/library.js','production-library/library.css','production-catalog.mjs',
-  ...['04-runway-comparison-v2.webp','04-runway-comparison-proportion-v1.webp'].map(name=>'assets/production/'+name),
   ...IDS.map(id=>`assets/casting/fullbody/${id}-fullbody-v1.webp`),
 ];
 // 12-09 지운 옛 스톡모델 12명의 대표 · 사진 · 전신 기준 사진 · 장면 사진, 하린(F02) 참고 영상과 기획 모음 그림은 저장소에도 없고 내지도 않는다.
+// 12-10 태준(M02) 런웨이 비교 보드 두 장(옛 모델 전신 컷)도 지웠다.
 const GONE=[
   ...DELETED.flatMap(id=>[`assets/casting/${id}.webp`,`assets/casting/fullbody/${id}-fullbody-v1.webp`,`assets/request/model-scene-${id}.webp`,`assets/request/model-scene-${id}-l.webp`,...SHOTS.map(shot=>`assets/casting/photos/${id}-${shot}.webp`)]),
-  ...['01-harin-coffee-v2.webp','01-harin-coffee-v3.webp','02-yuna-perfume.webp','03-taejun-tailoring.webp'].map(name=>'assets/production/'+name),
+  // 옷 · 머리 사진(머리 1 — SHOTS 밖의 이름)도 지운 모델 것은 남지 않는다.
+  'assets/casting/photos/f04-hair-1.webp',
+  ...['01-harin-coffee-v2.webp','01-harin-coffee-v3.webp','02-yuna-perfume.webp','03-taejun-tailoring.webp','04-runway-comparison-v2.webp','04-runway-comparison-proportion-v1.webp'].map(name=>'assets/production/'+name),
   ...['F02-ad-motion-5s-v1.mp4','F02-runway-motion-5s-v1.mp4','F02-ad-iced-coffee-20s-v1-poster.webp'].map(name=>'assets/casting/video/'+name),
 ];
 const appFile=path=>new URL('./public/pulse-app/'+(path.endsWith('/')?path+'index.html':path),import.meta.url);
@@ -124,7 +126,8 @@ test('HTTP withdrawn reference films, the plan library, its boards, full-body re
     assert.doesNotMatch(response.bytes.toString(),/일곱 모델|아이스커피|"projects"\s*:/,path);
   }
   for(const path of GONE){
-    assert.ok(!existsSync(appFile(path)),path+' was deleted with the twelve stock models');
+    // 릴리스 합성 이미지(CANDIDATE_ROOT, compose.cjs)는 부모 판 파일을 지우지 않고 남겨 두므로 파일 부재는 저장소에서만 재고, 거기서는 아래 404로 막힘을 잰다.
+    if(!process.env.CANDIDATE_ROOT)assert.ok(!existsSync(appFile(path)),path+' was deleted with the twelve stock models');
     const response=await rawGet('/pulse-app/'+path,path.endsWith('.mp4')?{Range:'bytes=0-1'}:{});
     assert.equal(response.status,404,path);assert.equal(response.headers['accept-ranges'],undefined,path);
   }

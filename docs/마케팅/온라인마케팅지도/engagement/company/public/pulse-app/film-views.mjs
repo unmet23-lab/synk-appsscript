@@ -547,8 +547,14 @@ function roomFolds(p){
 }
 // 모델 제안 차례의 주 단추: 가운데가 제안 모델이면 「이 모델로 할게요」(model-accept), 다른 모델이면 「{이름}으로 바꿀게요」(그 모델 값으로 answer_model).
 // 무대 복도의 띠를 누르는 것은 가운데로 데려올 뿐이다 — 보내는 것은 이 단추 하나다(mountRoom이 복도 소식을 받아 이 단추만 다시 그린다).
+// 제안 모델을 지금 고를 수 없는 방(m.unavailable)의 복도가 처음 가운데에 세우는 모델: modelHall이 start 없이(m.id '') 세우는 hallView 첫 칸과 같은 사람이다.
+const unavailableFirst=()=>hallModels(rosterWith().map(item=>item.id))[0]?.id||'';
 function modelGo(m,ui={}){
-  const pick=ui.pick&&ui.pick!==m.id?modelCard(ui.pick):null,name=pick?nameOf(pick.name):'';
+  // 고를 수 없는 방은 복도를 열자마자 가운데 선 모델을 곧 고른 모델로 삼아, 넘기지 않고도 「{이름}{로} 바꿀게요」로 바로 정할 수 있다.
+  const id=ui.pick&&ui.pick!==m.id?ui.pick:m.unavailable?unavailableFirst():'';
+  const pick=id?modelCard(id):null,name=pick?nameOf(pick.name):'';
+  // 제안 모델을 지금 고를 수 없으면(m.unavailable — 지운 모델) 다른 모델을 고르기 전에는 받아들이는 단추를 두지 않는다.
+  if(m.unavailable&&!pick)return '<div class="sx-room-go" data-room-in data-room-pick-go></div>';
   return `<div class="sx-room-go" data-room-in data-room-pick-go>${pick?`<button type="button" class="sx-go is-solid" data-room-model="${esc(pick.id)}"><span>${esc(t('{name}{ro} 바꿀게요',{name,ro:withRo(name)}))}</span>${arrow}</button>`:`<button type="button" class="sx-go is-solid" data-room-do="model-accept"><span>${esc(t('이 모델로 할게요'))}</span>${arrow}</button>`}</div>`;
 }
 export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail='',ui={},share=null,addonOpen=''}={}){
@@ -808,7 +814,7 @@ function askList(p){return `<ul class="sx-asks" data-room-in>${p.asks.map(item=>
 // 「말로 알려 주세요」 양식(model-say)은 이 카드 아래 그대로다. 펼침은 ui.say(실시간 다시 그리기에도 남는다). 다른 모델을 가운데로 데려오면 제안 모델의 옷 · 머리 줄은 접는다(그 모델 몫이 아니다).
 function proposeCard(m,ui={}){
   if(m.looks)seedPropose(m,ui);
-  return `<section class="sx-propose" data-room-in><h2 class="sx-serif">${esc(nameOf(m.name))}</h2><p class="sx-body sx-propose-line">${esc(t(m.line))}</p>${m.note?`<p class="sx-small">${esc(m.note)}</p>`:''}${m.looks?proposeLooks(m,ui,!!ui.pick&&ui.pick!==m.id):''}<p class="sx-propose-actions"><button type="button" class="sx-quiet" data-room-do="model-say" aria-expanded="${ui.say?'true':'false'}" aria-controls="room-model-say">${esc(t('말로 알려 주기'))}</button></p>
+  return `<section class="sx-propose" data-room-in>${m.unavailable?`<h2 class="sx-serif">${esc(t('다른 모델을 골라 주세요'))}</h2><p class="sx-body sx-propose-line">${esc(t('이전에 제안된 모델은 현재 선택할 수 없어요. 오른쪽에서 다른 모델을 고르거나 아래에서 말로 알려 주세요.'))}</p>`:`<h2 class="sx-serif">${esc(nameOf(m.name))}</h2><p class="sx-body sx-propose-line">${esc(t(m.line))}</p>`}${m.note?`<p class="sx-small">${esc(m.note)}</p>`:''}${m.looks?proposeLooks(m,ui,!!ui.pick&&ui.pick!==m.id):''}<p class="sx-propose-actions"><button type="button" class="sx-quiet" data-room-do="model-say" aria-expanded="${ui.say?'true':'false'}" aria-controls="room-model-say">${esc(t('말로 알려 주기'))}</button></p>
     <form class="sx-propose-say" id="room-model-say" data-form="model-say" data-model-say${ui.say?'':' hidden'}><label class="sx-field"><span class="sx-small">${esc(t('딱 맞는 모델이 없으면 말로 알려 주세요'))}</span><textarea name="note" rows="2" maxlength="300" required placeholder="${esc(t('예) 조금 더 어린 느낌이면 좋겠어요'))}"></textarea></label><button type="submit" class="sx-go" data-mutate><span>${esc(t('이대로 보내기'))}</span>${arrow}</button></form></section>`;
 }
 // 고객 방과, 영상 확인 · 납품의 단계 낱말 줄에 같이 쓴다.
@@ -871,10 +877,12 @@ export function mountRoom(root,{animate=true,onGo,onEdit,onContact,onModel,onFil
   if(printed){const place=()=>{for(const [name,value] of [['l',printed.offsetLeft],['t',printed.offsetTop],['w',printed.offsetWidth],['h',printed.offsetHeight]])playMark.style.setProperty(`--play-${name}`,`${value}px`);printedCap?.style.setProperty('--cap-top',`${printed.offsetTop+printed.offsetHeight+6}px`);};place();if(typeof ResizeObserver==='function')new ResizeObserver(place).observe(printed);printed.addEventListener(printed.matches('video')?'loadedmetadata':'load',place,{once:true});}
   host.querySelectorAll('video[data-hold]').forEach(video=>holdPoster(video));
   // 모델 제안 차례(2판 ①): 무대 복도에서 가운데로 데려온 모델은 ui.pick에 두고(실시간 다시 그리기에도 남는다) 왼쪽 판 주 단추만 그 모델로 바꿔 그린다. 보내지 않는다.
-  const proposal=host.matches('[data-propose-key]')?host.querySelector('[data-room-look]')?.dataset.model||host.querySelector('[data-hall-key^="models:"]')?.dataset.hallKey.split(':')[1]||'':'';
+  // 제안 모델을 지금 고를 수 없는 방(propose-key가 unavailable:)은 가운데로 데려온 모델이 곧 고른 모델이다.
+  const unavailable=host.matches('[data-propose-key^="unavailable:"]');
+  const proposal=unavailable?'':host.matches('[data-propose-key]')?host.querySelector('[data-room-look]')?.dataset.model||host.querySelector('[data-hall-key^="models:"]')?.dataset.hallKey.split(':')[1]||'':'';
   host.addEventListener('sx-hall-pick',event=>{
-    if(!proposal)return;const id=event.detail?.id||'';ui.pick=id===proposal?'':id;
-    const go=host.querySelector('[data-room-pick-go]'),m=modelCard(proposal);if(go&&m){const box=document.createElement('div');box.innerHTML=modelGo(m,ui);go.replaceWith(box.firstElementChild);}
+    if(!proposal&&!unavailable)return;const id=event.detail?.id||'';ui.pick=id===proposal?'':id;
+    const go=host.querySelector('[data-room-pick-go]'),m=unavailable?{id:'',unavailable:true}:modelCard(proposal);if(go&&m){const box=document.createElement('div');box.innerHTML=modelGo(m,ui);go.replaceWith(box.firstElementChild);}
     const looks=host.querySelector('[data-room-look]');if(looks)looks.hidden=!!ui.pick;
   });
   // 모델 제안 카드의 옷 · 머리(사진 상품): 누르면 고르고 다시 누르면 맡김. 사진을 못 받으면 사진만 숨기고 이름은 남긴다(글로는 늘 고를 수 있게).

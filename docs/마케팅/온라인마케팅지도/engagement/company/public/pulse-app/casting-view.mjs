@@ -17,6 +17,8 @@ export const CASTING_OPTIONS={
 // A·B·C는 받되 늘 빈 값으로 둔다 — 서버(pulse-strategy의 normalizeCastingSelection)와 같은 규칙이다.
 export const CASTING_KEYS=['modelId','hair','makeup','jacket','top','bottom','voice','earrings','ring','outfit','notes'];
 export const emptyCastingSelection=()=>Object.fromEntries(CASTING_KEYS.map(key=>[key,'']));
+// 지금 카탈로그(퇴역 포함)에 있는 모델 ID인지. 체험 기록 복구가 지운 모델 칸만 비울 때 쓴다.
+export const isCatalogModel=id=>ALL_CASTING_MODELS.some(model=>model.id===id);
 export function normalizeDemoCasting(value){
   if(value===undefined)return emptyCastingSelection();
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!CASTING_KEYS.includes(key)))throw new Error('모델·스타일 선택 항목을 확인해 주세요.');

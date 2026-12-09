@@ -37,9 +37,9 @@ const CUTS=[
 const ONE_LINE='우리가 만든 기계는 어디서든 잘 돌아가요';
 const DRAFT={round:2,oneLine:ONE_LINE,cuts:CUTS,model:null,ratio:'16:9'};
 const SCRIPT={round:1,oneLine:ONE_LINE,cuts:CUTS.map(({src,...cut})=>cut),model:null,ratio:'16:9'};
-// 판 4 B5: 영상 전 확인 1/3은 「방향과 모델」이다(11-07부터 실제 앱). 도담은 두 갈래 모두 태혁(M11)을 권하고, 실제 앱처럼 옷 · 머리 줄도 선다. A 그림은 완성작의 한 장면, B는 조립장 장면이다.
+// 판 4 B5: 영상 전 확인 1/3은 「방향과 모델」이다(11-07부터 실제 앱). 도담은 특정 카탈로그 모델 없이 작품 자체의 인물(공장을 지켜 온 기술자)로 가므로 모델을 권하지 않고 옷 · 머리 줄도 서지 않는다. A 그림은 완성작의 한 장면, B는 조립장 장면이다.
 const DIRECTION_SHOTS={'demo-story':still('w-dodam'),'demo-facts':still('sheet-dodam-04')};
-const DIRECTION={round:1,lead:'「어디서든 잘 돌아갑니다」를 두 갈래로 나눴어요. 모델은 두 안 모두 공장을 지켜 온 사람 역으로 태혁을 권해요.',modelId:'M11',price:1490000,dueDate:DUE,revisions:3,options:[
+const DIRECTION={round:1,lead:'「어디서든 잘 돌아갑니다」를 두 갈래로 나눴어요. 두 안 모두 공장을 지켜 온 기술자의 시선으로 이야기가 흘러가요.',modelId:'',price:1490000,dueDate:DUE,revisions:3,options:[
   {id:'demo-story',name:'아이를 떠나보내는 마음',sentence:'터빈 한 대를 아이처럼 키워 떠나보내는 날을, 곁을 지킨 한 사람의 눈으로 따라가요.',flow:[{at:'0:00',text:'푸른 도면이 비친 눈과 용접 불꽃에서 시작해요'},{at:'0:25',text:'다 지은 터빈이 트레일러에 실려 공장을 나서요'},{at:'0:49',text:'노을 드는 문 앞에서 「이 아이를 보냅니다」 한마디가 남아요'}],why:'「이야기로 여운을」을 고르셨어요. 크기를 숫자로 늘어놓지 않고, 만든 사람의 마음으로 믿음을 남겨요.',recommended:true},
   {id:'demo-facts',name:'숫자로 보여 주는 규모',sentence:'무게와 날개 수, 시험 시간 같은 숫자를 장면마다 크게 세워 회사의 규모를 보여 줘요.',flow:[{at:'0:00',text:'조립장 전체를 높은 곳에서 내려다보며 시작해요'},{at:'0:20',text:'삼백 톤, 날개 수 같은 숫자가 장면 위에 하나씩 서요'},{at:'0:45',text:'시험장의 첫 시동과 함께 회사 이름이 떠요'}],why:'거래처가 먼저 묻는 숫자를 바로 보여 드려요. 마음에 남는 여운은 덜해요.',recommended:false}]};
 // 결제 차례(판 4 B5): 글 콘티를 승인한 뒤 결제 안내를 기다리는 카드(결제 단계 waiting) — 실제 방과 같은 payCard. 오른쪽에는 승인한 글 콘티가 선다.
@@ -55,8 +55,8 @@ const KST=(day,hm)=>`${isoDay(DAY1+day-1)}T${hm}:00+09:00`;
 const EXAMPLE_ORDER=['room','ask','direction','script','pay','draft','review','history'];
 function exampleRequest(scene){
   const upto=EXAMPLE_ORDER.indexOf(scene),has=id=>upto>=EXAMPLE_ORDER.indexOf(id);
-  // castingLooks: 실제 서버와 같은 표식(옷 · 머리 고르기). 도담은 모델(태혁)을 권하므로 방향 화면에 옷 · 머리 줄이 선다.
-  const request={status:'submitted',number:ROOM.number,submittedAt:KST(1,'10:12'),answers:{name:'도담중공업 기업 홍보영상',kind:'brand',channels:['youtube'],package:'s60'},files:[],asks:[],rounds:[],castingLooks:true};
+  // castingLooks: 실제 서버와 같은 표식(옷 · 머리 고르기). 도담은 카탈로그 모델 없이 작품 자체의 인물로 가므로 끈다(방향 화면에 옷 · 머리 줄이 서지 않는다).
+  const request={status:'submitted',number:ROOM.number,submittedAt:KST(1,'10:12'),answers:{name:'도담중공업 기업 홍보영상',kind:'brand',channels:['youtube'],package:'s60'},files:[],asks:[],rounds:[],castingLooks:false};
   if(scene==='ask')request.asks=ROOM.asks.map(ask=>({...ask,status:'open',at:KST(1,'15:20')}));
   if(has('direction')){
     request.asks=ROOM.asks.map((ask,i)=>({...ask,status:'answered',at:KST(1,'15:20'),answer:i?'둘 다 맞아요. 그대로 써 주세요.':'배경 없는 PNG로 보냈어요.',answeredAt:KST(1,'16:05')}));

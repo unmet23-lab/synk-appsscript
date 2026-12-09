@@ -117,7 +117,8 @@ test('the request form never sends an empty outfit, and the screen sends both fi
   const app=read('app.mjs');
   assert.match(app,/look=s\.project\.studio\?\.request\?\.castingLooks&&form\.elements\?\.outfit&&form\.elements\?\.hair\?\{outfit:String\(values\.outfit\|\|''\),hair:String\(values\.hair\|\|''\)\}:\{\}/);
   assert.match(app,/studioAction\('answer_direction',\{optionId:values\.optionId,\.\.\.\(values\.modelId\?\{modelId:values\.modelId\}:\{\}\),\.\.\.look,/);
-  assert.match(read('demo-film.mjs'),/rounds:\[\],castingLooks:true\};/,'the example carries the same flag');
+  // 12-10: 도담 예시는 카탈로그 모델 없이 작품 자체의 인물로 가므로 옷 · 머리 표식을 끈다(제안 모델 없음).
+  assert.match(read('demo-film.mjs'),/rounds:\[\],castingLooks:false\};/,'the example carries the flag off with no model');
 });
 
 test('2판 ②: the sheets keep the photos uncropped and the focus rings on, one sheet at a time, and a model switch never carries one model picks to another',()=>{
@@ -229,7 +230,7 @@ test('the room sends both fields with the accept only when the row is drawn, and
   assert.match(app,/focusKey\.look\?node\.dataset\.roomLookPick\+':'\+node\.dataset\.value===focusKey\.look:focusKey\.room\?/);
   // 2판 ①: 「다른 모델 보기」 벽은 무대의 모델 복도가 되어 굴려 보일 칸이 없다. 복도에서 가운데로 데려온 모델은 ui.pick에만 두고 보내지 않는다 — 보내는 것은 왼쪽 판 주 단추다.
   assert.doesNotMatch(views,/model-others|const frame=box\.closest/);
-  assert.match(views,/host\.addEventListener\('sx-hall-pick',event=>\{\s*if\(!proposal\)return;const id=event\.detail\?\.id\|\|'';ui\.pick=id===proposal\?'':id;/);
+  assert.match(views,/host\.addEventListener\('sx-hall-pick',event=>\{\s*if\(!proposal&&!unavailable\)return;const id=event\.detail\?\.id\|\|'';ui\.pick=id===proposal\?'':id;/);
 });
 
 test('a photo order does not speak of films on the model proposal screen',()=>{

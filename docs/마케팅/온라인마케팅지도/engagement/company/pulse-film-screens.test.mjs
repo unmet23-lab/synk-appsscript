@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v96-stock12-purge-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v97-stock12-followup-20261210';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -401,4 +401,31 @@ test('the model proposal corridor centres the proposed original character, marks
   assert.doesNotMatch(oneF08,/data-walk=/,'active idols do not depend on omitted external wall video or unpausable autoplay');
   assert.doesNotMatch(hallOne('M03'),/data-walk=/,'M03 stands on its app photo');
   assert.equal(hallOne('F02'),'','a deleted stock model has no strip');
+});
+
+// 12-10 옛 스톡모델 삭제 후속(GA4 · GB3): 사진 상품의 열린 모델 제안이 지운 모델이면 빈 화면 대신 「다른 모델을 골라 주세요」와 말로 알려 주기,
+// 지금 출연진 복도를 세운다. 지운 모델은 복도에 서지 않고, 다른 모델을 고르기 전에는 받아들이는 단추가 없다.
+test('a photo room whose open proposal names a deleted model shows the fallback card, the say form and the current corridor without the deleted model',async()=>{
+  const {emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
+  const {ACTIVE_ROSTER_MODELS}=await import('./public/pulse-app/casting-catalog.mjs');
+  const html=projectView({mode:'customer',tab:'overview',live:{},project:{id:'p',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-1',status:'confirmed',answers:{...emptyAnswers(),package:'photo',models:[]},files:[],asks:[],notes:[],rounds:[],modelProposal:{modelId:'F01',status:'open',note:'합성 제안 메모',at:'2026-12-09T01:00:00.000Z'}},strategy:{data:{}}}}});
+  assert.match(html,/<section class="sx-propose" data-room-in><h2 class="sx-serif">다른 모델을 골라 주세요<\/h2><p class="sx-body sx-propose-line">이전에 제안된 모델은 현재 선택할 수 없어요\. 오른쪽에서 다른 모델을 고르거나 아래에서 말로 알려 주세요\.<\/p><p class="sx-small">합성 제안 메모<\/p>/);
+  assert.match(html,/data-form="model-say"/,'answering in words stays');
+  assert.match(html,/data-propose-key="unavailable:2026-12-09T01:00:00\.000Z"/);
+  assert.match(html,/data-hall-key="models:unavailable:2026-12-09T01:00:00\.000Z"/,'a corridor to pick another model');
+  const ids=[...html.matchAll(/data-hall-id="([^"]+)"/g)].map(match=>match[1]);
+  assert.deepEqual([...new Set(ids)],ACTIVE_ROSTER_MODELS.map(model=>model.id),'only the current roster stands in the corridor');
+  assert.doesNotMatch(html,/data-hall-id="F01"/);assert.doesNotMatch(html,/data-room-do="model-accept"/,'the deleted proposal itself is never accepted');
+  // 12-10 2차 보완: 복도를 열자마자 가운데 선 현행 모델을 넘기지 않고 바로 고를 수 있다(hallView 처음 가운데 칸과 같은 사람).
+  const first=Number(html.match(/data-first="(\d+)" data-hall-key="models:unavailable:/)?.[1]);
+  const centre=html.match(new RegExp(`data-hall-i="${first}" data-hall-id="([^"]+)"`))?.[1];
+  assert.ok(centre&&ACTIVE_ROSTER_MODELS.some(model=>model.id===centre),'the corridor opens on a current model');
+  const {modelCard}=await import('./public/pulse-app/room-view.mjs');
+  const name=modelCard(centre).name;
+  assert.match(html,new RegExp(`<div class="sx-room-go" data-room-in data-room-pick-go><button type="button" class="sx-go is-solid" data-room-model="${centre}"><span>${name}(?:으로|로) 바꿀게요</span>`),'the centred model can be chosen at once');
+  assert.match(html,/<form class="sx-propose-say" id="room-model-say" data-form="model-say"/,'answering in words renders at once');
+  // 복도에서 다른 모델을 가운데로 데려오면 주 단추가 「{이름}{로} 바꿀게요」(data-room-model)로 다시 그려진다.
+  const views=read('film-views.mjs');
+  assert.match(views,/if\(m\.unavailable&&!pick\)return '<div class="sx-room-go" data-room-in data-room-pick-go><\/div>';/);
+  assert.match(views,/m=unavailable\?\{id:'',unavailable:true\}:modelCard\(proposal\);/);
 });

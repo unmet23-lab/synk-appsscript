@@ -17,8 +17,8 @@ const present=(t,src)=>{if(!process.env.CI||!/\.mp4$/.test(src)||existsSync(new 
 const OWN=[
   ['seoullo-bridge','animation','다리가 기억하는 것','seoullo-bridge','2분 58초','pano',true,undefined,'공모전 당선작','9df19497755b40e1486572c21b6148c2b9cfa5abcc785837e3814039db2027f3','bd35b07c195f5f426bfc79c8d914da262dec3e787fd21956a340cef8c7d4a4ee','2026 서울로미디어캔버스 단편 애니메이션 공모'],
   ['opalin-seethrough','music-video','시스루','opalin-seethrough','3분 27초',undefined,true,'오팔린','AI 아이돌 뮤직비디오','44528f136ebd3db6078c20991e89962bbc6e6d541220b58e969034b210e844d9','dd79178733a0b8e0da1f7dbaab707e3c1440640631c5e5dc0d9446f843f0e3e6'],
-  ['dodam-heavy','film','이 아이를 보냅니다','dodam-heavy','1분 1초',undefined,true,'준호','가상 브랜드로 만든 자체 작품','6dc8a4c252880328743db47891922aabf6707650903fef7a9d9aa2df005d86c7','e8eb024b412f695548aa29ec016523608c0d95769653337a506fd38c9ddefe7a'],
-  ['kkenoni-wake','song','깨노니로 깨어나라','kkenoni-wake','25초','portrait',true,'유나 · 한결 · 민재 · 채원 · 소연 · 준호 · 은정','공모전 출품작','aa12617abc1dfa8b75caaf7dbd315420fb0bb61aa3f8b39a1382f31c9a09e02d','1111a22889fb1e168eda4bbbc979a96e80d6e17db4edb872bdc031bb6a3d4668','2026 깨노니 CM송 가요제','2026년 12월'],
+  ['dodam-heavy','film','이 아이를 보냅니다','dodam-heavy','1분 1초',undefined,true,undefined,'가상 브랜드로 만든 자체 작품','6dc8a4c252880328743db47891922aabf6707650903fef7a9d9aa2df005d86c7','e8eb024b412f695548aa29ec016523608c0d95769653337a506fd38c9ddefe7a'],
+  ['kkenoni-wake','song','깨노니로 깨어나라','kkenoni-wake','25초','portrait',true,undefined,'공모전 출품작','aa12617abc1dfa8b75caaf7dbd315420fb0bb61aa3f8b39a1382f31c9a09e02d','1111a22889fb1e168eda4bbbc979a96e80d6e17db4edb872bdc031bb6a3d4668','2026 깨노니 CM송 가요제','2026년 12월'],
 ];
 // 카드가 그리는 꼴(세로 · 넓은 판 · 발췌와 본편 · 출처 줄)을 모두 가진 지은 예. 남긴 네 편 가운데 세로는 깨노니 하나이고, 발췌 · 출처는 없다.
 const SAMPLES=Object.freeze([
@@ -61,7 +61,7 @@ test('short films play in full inside their card and only a long one keeps an ex
     ['단편 애니메이션','film-seoullo-bridge','다리가 기억하는 것'],['뮤직비디오','film-opalin-seethrough','시스루'],['브랜드 필름','film-dodam-heavy','이 아이를 보냅니다'],['CM송','film-kkenoni-wake','깨노니로 깨어나라'],['숏폼','film-sample-portrait','세로 예시'],['뮤직비디오','film-sample-mv','Sample MV'],
   ]);
   for(const film of films)assert.ok(html.includes(`<p>${film.description}</p>`),film.id);
-  assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>1분 1초</dd></div><div><dt>출연</dt><dd>준호</dd></div><div><dt>구분</dt><dd>가상 브랜드로 만든 자체 작품</dd></div><div><dt>완성</dt><dd>2026년 11월</dd></div></dl>'));
+  assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>1분 1초</dd></div><div><dt>구분</dt><dd>가상 브랜드로 만든 자체 작품</dd></div><div><dt>완성</dt><dd>2026년 11월</dd></div></dl>'));
   assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>2분 58초</dd></div><div><dt>구분</dt><dd>공모전 당선작</dd></div><div><dt>출품</dt><dd>2026 서울로미디어캔버스 단편 애니메이션 공모</dd></div><div><dt>완성</dt><dd>2026년 11월</dd></div></dl>'));
   assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>15초</dd></div><div><dt>출품</dt><dd>예시 공모전</dd></div><div><dt>완성</dt><dd>2026년 10월</dd></div></dl>'));
   assert.ok(html.includes('<div class="film-credits"><span>출처</span><ul><li>예시 출처 하나</li><li>예시 출처 둘</li></ul></div>'));
@@ -253,7 +253,7 @@ test('the staff films page has its own head, the next step and the film list, an
 test('live refresh waits while a film excerpt plays, and the offline shell caches the films module instead of the withdrawn plan module',()=>{
   const app=readFileSync(new URL('app.mjs',appDir),'utf8'),sw=readFileSync(new URL('sw.js',appDir),'utf8');
   assert.match(app,/Array\.from\(document\.querySelectorAll\('\[data-preview-test\],\[data-film-player\]'\)\)\.some\(video=>!video\.paused&&!video\.ended\)/);
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v96-stock12-purge-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v97-stock12-followup-20261210';/);
   assert.match(sw,/'casting-catalog\.mjs','films-view\.mjs',/);
   assert.doesNotMatch(sw,/production-catalog/);
 });

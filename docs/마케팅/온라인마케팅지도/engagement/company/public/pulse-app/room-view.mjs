@@ -206,7 +206,9 @@ export function roomModel(p){
   const proposed=r?.modelProposal?.status==='open'?modelCard(r.modelProposal.modelId):null,proposalLooks=!!proposed&&!!r.modelProposalLooks&&answers.package==='photo'&&!!modelLooks(proposed.id)&&!['custom','persona'].includes(answers.modelChoice)&&castingOf(r,p?.studio?.strategy?.data?.castingSelection).kind!=='persona';
   const shots=answers.package==='photo'?screenShots(p,state):[];
   // key는 제안마다 다르다(2판 ①부터 옷 · 머리가 없는 제안도 — 무대 복도에서 가운데로 데려온 모델을 그 제안에만 붙여 둔다).
-  const proposal=proposed?{...proposed,note:r.modelProposal.note||'',key:`${proposed.id}:${r.modelProposal.at||''}`,...(proposalLooks?{looks:true,look:(look=>({outfit:look.outfit,hair:look.hair}))(answers.models?.[0]===proposed.id?lookOf(proposed.id,answers):lookOf(''))}:{})}:null,direction=directionModel(p);
+  // 열린 제안의 모델이 지금 카탈로그 밖(지운 모델)이면 버리지 않고 「다른 모델을 골라 주세요」 카드로 세운다 — 고객이 다른 모델을 고르거나 말로 답할 수 있게.
+  const unavailable=r?.modelProposal?.status==='open'&&!proposed?{id:'',unavailable:true,name:'',line:'',image:'',note:r.modelProposal.note||'',key:`unavailable:${r.modelProposal.at||''}`,looks:false}:null;
+  const proposal=proposed?{...proposed,note:r.modelProposal.note||'',key:`${proposed.id}:${r.modelProposal.at||''}`,...(proposalLooks?{looks:true,look:(look=>({outfit:look.outfit,hair:look.hair}))(answers.models?.[0]===proposed.id?lookOf(proposed.id,answers):lookOf(''))}:{})}:unavailable,direction=directionModel(p);
   // 방 무대 · 지난 결정 줄(2판 ①, 11-24): 고른 모델(서버 고름 → 받아들인 제안 → 의뢰 기록 — castingOf), 판마다 어디까지 왔는지, 결제 상태,
   // 사진 상품 결제 차례의 확인한 첫 장. 무대는 이 값으로 고른 모델의 띠 · 첫 장을 건다.
   const casting=castingOf(r,p?.studio?.strategy?.data?.castingSelection),chosen=casting.kind==='catalog'?modelCard(casting.modelId):null;
@@ -290,7 +292,8 @@ export function directionModel(p){
   // 다시 보낸 제안(2회차)에서도 「맡김」으로 지워지지 않는다. 모델이 다르면 맡김. picked는 그때 고른 값의 기록(고른 카드가 읽는다).
   const casting=castingOf(r,p?.studio?.strategy?.data?.castingSelection),persona=['custom','persona'].includes(a.modelChoice)||casting.kind==='persona';
   // 처음 모델(2판 ②, 설계 「처음 값」): 서버에 남은 고름(castingOf — 고른 · 받아들인 모델)이 카탈로그 모델이면 그것, 없으면 제안 모델. 모델 없이 보낸 제안에는 없다.
-  const startModel=d.modelId?(casting.kind==='catalog'&&modelCard(casting.modelId)?casting.modelId:d.modelId):'';
+  // 제안 모델이 지금 카탈로그 밖(지운 모델)이면 처음 값으로 세우지 않는다 — 비워 두면 서버가 모델 없이 받는다.
+  const startModel=d.modelId?(casting.kind==='catalog'&&modelCard(casting.modelId)?casting.modelId:modelCard(d.modelId)?d.modelId:''):'';
   // 줄을 그릴 수 있는 제안인지만 본다(카본 b C1). 모델마다 옷 · 머리 사진이 있는지는 화면이 지금 모델로 가린다 — 제안 모델에 사진이 없어도 처음 모델 · 바꾼 모델에 있으면 연다.
   const looks=!!r.castingLooks&&!!d.modelId&&canPick&&!persona;
   // 옷 · 머리의 처음 값은 처음 모델로 앞서 정한 값 — 제작 설계(castingSelection)가 그 모델이면 그 값, 아니면 의뢰 기록(같은 모델일 때만), 둘 다 아니면 맡김.
