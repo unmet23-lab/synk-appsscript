@@ -336,3 +336,266 @@ print(json.dumps({'vert': res, 'v21': v21_res}))
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+function loadTool() {
+  return `
+import json, importlib.util, subprocess, numpy as np
+spec = importlib.util.spec_from_file_location('hw60', r'${TOOL.replace(/\\/g, '\\\\')}')
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+`;
+}
+
+function spawnTool(args) {
+  return spawnSync(PYTHON, [TOOL, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONUTF8: '1' },
+  });
+}
+
+test('normalize_mode 별칭·기본값이 맞고, 잘못된 --모드/--셔터각/--셔터샘플/--그레인은 실행 전에 거부된다', () => {
+  const data = runPy(`${loadTool()}
+names = ['실사', 'shutter180', '24fps-shutter', 'CINEMA24', '순수24', 'pure24', '숏폼30', '3d60', '3d', '60fps', '30fps', '24fps']
+out = {n: m.normalize_mode(n) for n in names}
+bad = []
+for fn in (lambda: m.normalize_mode('48fps'),
+           lambda: m.resolve_mode_settings('cinema24', shutter_angle=400),
+           lambda: m.resolve_mode_settings('cinema24', shutter_taps=0),
+           lambda: m.resolve_mode_settings('cinema24', shutter_taps=18),
+           lambda: m.resolve_mode_settings('cinema24', grain=21),
+           lambda: m.resolve_mode_settings('cinema24', grain=-1)):
+  try:
+    fn(); bad.append(False)
+  except ValueError:
+    bad.append(True)
+print(json.dumps({
+  'aliases': out,
+  'default': m.normalize_mode(None),
+  'cinema': m.resolve_mode_settings(None),
+  'pure24': m.resolve_mode_settings('24fps'),
+  'short30': m.resolve_mode_settings('30fps'),
+  'd3': m.resolve_mode_settings('3d'),
+  'angle_only': m.resolve_mode_settings('24fps', shutter_angle=180),
+  'grain_override': m.resolve_mode_settings('cinema24', grain=0)['grain'],
+  'bad': bad,
+}))
+  `);
+  assert.deepEqual(data.aliases, {
+    '실사': 'cinema24', shutter180: 'cinema24', '24fps-shutter': 'cinema24', CINEMA24: 'cinema24',
+    '순수24': '24fps', pure24: '24fps', '숏폼30': '30fps', '3d60': '60fps', '3d': '60fps',
+    '60fps': '60fps', '30fps': '30fps', '24fps': '24fps',
+  });
+  assert.equal(data.default, 'cinema24');
+  assert.deepEqual(data.cinema, { target_fps: 24, shutter_angle: 180.0, shutter_taps: 9, grain: 3, mode: 'cinema24' });
+  assert.deepEqual(data.pure24, { target_fps: 24, shutter_angle: 0.0, shutter_taps: 1, grain: 0, mode: '24fps' });
+  assert.deepEqual(data.short30, { target_fps: 30, shutter_angle: 0.0, shutter_taps: 1, grain: 2, mode: '30fps' });
+  assert.deepEqual(data.d3, { target_fps: 60, shutter_angle: 0.0, shutter_taps: 1, grain: 0, mode: '60fps' });
+  assert.equal(data.angle_only.shutter_taps, 9);
+  assert.equal(data.grain_override, 0);
+  assert.deepEqual(data.bad, [true, true, true, true, true, true]);
+
+  const cases = [
+    [['smooth', 'a.mp4', 'b.mp4', '--모드', 'bogus'], /지원하지 않는 모드|ValueError/],
+    [['plan', 'a.mp4', 'p.json', '--모드', 'bogus'], /지원하지 않는 모드|ValueError/],
+    [['smooth', 'a.mp4', 'b.mp4', '--셔터각', '400'], /--셔터각은 0~360|ValueError/],
+    [['plan', 'a.mp4', 'p.json', '--셔터각', '-1'], /--셔터각은 0~360|ValueError/],
+    [['smooth', 'a.mp4', 'b.mp4', '--셔터샘플', '0'], /--셔터샘플은 1~17|ValueError/],
+    [['plan', 'a.mp4', 'p.json', '--셔터샘플', '18'], /--셔터샘플은 1~17|ValueError/],
+    [['smooth', 'a.mp4', 'b.mp4', '--그레인', '99'], /--그레인은 0~20|ValueError/],
+  ];
+  for (const [args, re] of cases) {
+    const res = spawnTool(args);
+    assert.equal(res.error, undefined);
+    assert.notEqual(res.status, 0, args.join(' '));
+    assert.match(res.stderr, re, args.join(' '));
+    assert.doesNotMatch(res.stderr, /입력 영상이 없습니다/, `인자 검증이 파일 확인보다 먼저여야 함: ${args.join(' ')}`);
+  }
+});
+
+test('build_shutter_kernel 9탭 180도 가중치는 합 1.0·대칭·[0, 0.5] 범위이고, 0도/1탭은 항등이다', () => {
+  const k = runPy(`${loadTool()}
+du9, w9 = m.build_shutter_kernel(180.0, 9)
+du2, w2 = m.build_shutter_kernel(180.0, 2)
+bad = []
+for a, t in ((-1, 9), (361, 9), (180, 0), (180, 18)):
+  try:
+    m.build_shutter_kernel(a, t); bad.append(False)
+  except ValueError:
+    bad.append(True)
+print(json.dumps({
+  'du9': du9, 'w9': w9, 'w2': w2, 'du2': du2,
+  'zero': m.build_shutter_kernel(0.0, 9), 'one': m.build_shutter_kernel(180.0, 1),
+  'full': m.build_shutter_kernel(360.0, 5)[0], 'bad': bad,
+}))
+  `);
+  assert.equal(k.du9.length, 9);
+  assert.equal(k.w9.length, 9);
+  assert.ok(Math.abs(k.w9.reduce((a, b) => a + b, 0) - 1.0) < 1e-12);
+  for (let i = 0; i < 9; i += 1) {
+    assert.ok(Math.abs(k.w9[i] - k.w9[8 - i]) < 1e-12, 'weights symmetric');
+    assert.ok(k.du9[i] >= 0 && k.du9[i] <= 0.5 + 1e-12);
+  }
+  assert.equal(k.du9[0], 0.0);
+  assert.ok(Math.abs(k.du9[8] - 0.5) < 1e-12);
+  assert.ok(Math.abs(k.w9[0] - 0.0625) < 1e-12);
+  assert.ok(Math.abs(k.w9[4] - 0.125) < 1e-12);
+  assert.deepEqual(k.w2, [0.5, 0.5]);
+  assert.deepEqual(k.du2, [0.0, 0.5]);
+  assert.deepEqual(k.zero, [[0.0], [1.0]]);
+  assert.deepEqual(k.one, [[0.0], [1.0]]);
+  assert.ok(Math.abs(k.full[4] - 1.0) < 1e-12);
+  assert.deepEqual(k.bad, [true, true, true, true]);
+});
+
+test('합성 2샷 영상(오프그리드 f12->f13 하드컷, f13==f14 정지)의 plan이 컷을 넘지 않고 4k 격자와 총 프레임을 지킨다', { skip: !HAS_FFMPEG && 'ffmpeg/ffprobe 없음' }, () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hw60_cut_'));
+  try {
+    const clip = path.join(tmpDir, 'two_shot.mp4');
+    const vcodecJson = JSON.stringify(TEST_VCODEC_ARGS);
+    runPy(`${loadTool()}
+vcodec = ${vcodecJson}
+H, W = 120, 160
+yy, xx = np.mgrid[0:H, 0:W + 400].astype(np.float32)
+texA = 65 + 40 * (np.sin(xx / 7.0) * 0.5 + np.sin(yy / 11.0) * 0.3 + np.sin((xx + yy) / 13.0) * 0.2)
+texB = 190 + 40 * (np.sin(xx / 9.0 + 1) * 0.5 + np.sin(yy / 5.0) * 0.3 + np.sin((xx - yy) / 17.0) * 0.2)
+p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', '24',
+  '-i', 'pipe:0', *vcodec, '-pix_fmt', 'yuv420p', r'${clip.replace(/\\/g, '\\\\')}'], stdin=subprocess.PIPE)
+x = 0
+for i in range(30):
+  tex = texA if i < 13 else texB
+  if i == 13:
+    x = 0
+  elif i > 0 and i % 4 != 2:
+    x += 3   # 글로벌 (4k+1)->(4k+2)는 HappyWan 정지 쌍이라 이동 없음(f13==f14 포함)
+  fr = tex[:, x:x + W]
+  p.stdin.write(np.repeat(fr[:, :, None], 3, axis=2).clip(0, 255).astype(np.uint8).tobytes())
+p.stdin.close()
+assert p.wait() == 0
+print(json.dumps({'ok': True}))
+    `);
+
+    const plans = {};
+    for (const [key, extra] of [['cinema24', ['--모드', 'cinema24']], ['60fps', ['--모드', '60fps']], ['30fps', ['--모드', '30fps']], ['nocut', ['--컷분할안함']]]) {
+      const pj = path.join(tmpDir, `plan_${key}.json`);
+      const res = spawnTool(['plan', clip, pj, ...extra]);
+      assert.equal(res.status, 0, res.stderr);
+      plans[key] = JSON.parse(fs.readFileSync(pj, 'utf8'));
+    }
+    const nf = plans.cinema24.nf;
+    assert.equal(nf, 30);
+
+    for (const key of ['cinema24', '60fps', '30fps']) {
+      const pl = plans[key];
+      assert.deepEqual(pl.cuts, [13], key);
+      assert.equal(pl.n_shots, 2, key);
+      assert.equal(pl.n_blks, pl.blocks.length, key);
+      for (const bk of pl.blocks) {
+        assert.ok(!(bk.src_start <= 12 && bk.src_start + bk.span_in >= 13), `${key} 블록 ${bk.b}가 12->13 컷을 가로지름`);
+        assert.ok(bk.span_in <= 4, key);
+      }
+      const shotB = pl.blocks.find((bk) => bk.src_start === 13);
+      assert.ok(shotB, key);
+      assert.equal(shotB.span_in, 3, key);
+      assert.equal(shotB.frozen, true, `${key} f13==f14 정지 판정`);
+      assert.deepEqual(shotB.offsets, [0, 2, 3], key);
+      const after = pl.blocks.filter((bk) => bk.src_start > 13);
+      assert.ok(after.length > 0 && after.every((bk) => bk.src_start % 4 === 0), `${key} 샷 B 이후 블록은 4k 정렬`);
+      assert.equal(after[0].src_start, 16, key);
+      // 샷 A 끝(f12)과 전체 끝에만 end_hold가 있고 합계가 total_out_frames와 같다.
+      const holds = pl.blocks.filter((bk) => bk.end_hold > 0).map((bk) => bk.src_start + bk.span_in);
+      assert.deepEqual(holds, [12, 29], key);
+      const total = pl.blocks.reduce((a, bk) => a + bk.n_out + bk.end_hold, 0);
+      assert.equal(total, pl.total_out_frames, key);
+      assert.equal(pl.final_hold, pl.blocks[pl.blocks.length - 1].end_hold, key);
+    }
+    assert.equal(plans.cinema24.mode, 'cinema24');
+    assert.equal(plans.cinema24.target_fps, 24);
+    assert.equal(plans.cinema24.shutter_angle, 180);
+    assert.equal(plans.cinema24.shutter_taps, 9);
+    assert.equal(plans.cinema24.total_out_frames, nf);
+    // 컷은 원본과 같은 출력 프레임 번호(13)에서 시작한다.
+    const shotAOut = plans.cinema24.blocks.filter((bk) => bk.shot === 0).reduce((a, bk) => a + bk.n_out + bk.end_hold, 0);
+    assert.equal(shotAOut, 13);
+    assert.equal(plans['60fps'].target_fps, 60);
+    assert.equal(plans['60fps'].shutter_taps, 1);
+    assert.equal(plans['60fps'].total_out_frames, Math.floor(nf * 2.5 + 0.5));
+    assert.equal(plans['30fps'].total_out_frames, Math.floor(nf * 1.25 + 0.5));
+
+    assert.deepEqual(plans.nocut.cuts, []);
+    assert.equal(plans.nocut.n_shots, 1);
+    assert.ok(plans.nocut.blocks.every((bk) => bk.src_start % 4 === 0));
+    assert.equal(plans.nocut.total_out_frames, nf);
+
+    // 순수 함수: is_hard_cut과 1프레임 샷(span_in=0) 블록
+    const pure = runPy(`${loadTool()}
+rng = np.random.default_rng(3)
+yy, xx = np.mgrid[0:90, 0:120].astype(np.float32)
+dark = 60 + 30 * np.sin(xx / 6.0)
+bright = 190 + 30 * np.sin(yy / 5.0)
+moved = 60 + 30 * np.sin((xx + 3) / 6.0)
+z = m._analyze_span_block(5, 13, [dark])
+print(json.dumps({
+  'cut': m.is_hard_cut(dark, bright),
+  'motion': m.is_hard_cut(dark, moved),
+  'zero': {k: z[k] for k in ('span_in', 'n_out', 'frozen', 'offsets', 'pos', 'dx', 'dy', 'tot_cam')},
+  'n_out24': [m.block_n_out(s, 24) for s in range(5)],
+  'n_out30': [m.block_n_out(s, 30) for s in range(5)],
+  'n_out60': [m.block_n_out(s, 60) for s in range(5)],
+}))
+    `);
+    assert.equal(pure.cut, true);
+    assert.equal(pure.motion, false);
+    assert.deepEqual(pure.zero, { span_in: 0, n_out: 0, frozen: false, offsets: [0], pos: [0.0, 1.0], dx: [], dy: [], tot_cam: 0.0 });
+    assert.deepEqual(pure.n_out24, [0, 1, 2, 3, 4]);
+    assert.deepEqual(pure.n_out30, [0, 1, 2, 4, 5]);
+    assert.deepEqual(pure.n_out60, [0, 3, 5, 8, 10]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('verify_flatness가 24fps 출력을 주기 4로 재고, 등속 영상은 정지 0·4프레임 정지 영상은 정지를 잡는다', { skip: !HAS_FFMPEG && 'ffmpeg/ffprobe 없음' }, () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hw60_v24_'));
+  try {
+    const even = path.join(tmpDir, 'even24.mp4');
+    const stut = path.join(tmpDir, 'stutter24.mp4');
+    const vcodecJson = JSON.stringify(TEST_VCODEC_ARGS);
+    const res = runPy(`${loadTool()}
+vcodec = ${vcodecJson}
+H, W = 128, 128
+rng = np.random.default_rng(5)
+canvas = rng.integers(0, 255, size=(H, 600, 3), dtype=np.uint8)
+def write(path, frozen):
+  p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', '24',
+    '-i', 'pipe:0', *vcodec, '-pix_fmt', 'yuv420p', path], stdin=subprocess.PIPE)
+  x = 0
+  for i in range(48):
+    if i > 0 and not (frozen and i % 4 == 2):
+      x += 3
+    p.stdin.write(canvas[:, x:x + W].tobytes())
+  p.stdin.close()
+  assert p.wait() == 0
+write(r'${even.replace(/\\/g, '\\\\')}', False)
+write(r'${stut.replace(/\\/g, '\\\\')}', True)
+a = m.verify_flatness(r'${even.replace(/\\/g, '\\\\')}', start_f=6)
+b = m.verify_flatness(r'${stut.replace(/\\/g, '\\\\')}', start_f=6)
+for r in (a, b):
+  r.pop('mags')
+print(json.dumps({'even': a, 'stut': b}))
+    `);
+    for (const r of [res.even, res.stut]) {
+      assert.equal(r.cycle, 4);
+      assert.equal(r.start_f % 4, 0);
+      for (const k of ['min_l1', 'med_l1', 'stutter_cnt', 'l1_cv', 'phase_ratio', 'std']) assert.equal(typeof r[k], 'number', k);
+    }
+    assert.equal(res.even.start_f, 4);
+    assert.equal(res.even.stutter_cnt, 0);
+    assert.ok(res.even.min_l1 > 0.35);
+    assert.ok(Math.abs(res.even.mean - 3.0) < 0.3, `expected ~3px/frame, got ${res.even.mean}`);
+    assert.ok(res.even.phase_ratio < 1.2, `even phase_ratio ${res.even.phase_ratio}`);
+    assert.ok(res.stut.stutter_cnt >= 5, `stutter_cnt ${res.stut.stutter_cnt}`);
+    assert.ok(res.stut.phase_ratio > 5, `stutter phase_ratio ${res.stut.phase_ratio}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

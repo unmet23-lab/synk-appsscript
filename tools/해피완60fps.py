@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
 """
-SYNK HappyWan Prime 24fps -> 등속 60fps(RIFE 4.9 FP16) 정식 보간 도구.
+SYNK HappyWan Prime 24fps 등속 복원 도구(실사 기본 cinema24, 3D 60fps, 숏폼 30fps).
 
 HappyWan Prime 원본의 4프레임 주기 멈춤(2번째 프레임 정지, 이동량 3:0:1:1 편중)으로 생기는
 6Hz 울렁거림과 멀미를 실제 2D 이동량 기준 아크 길이(Arc-Length) 등속 리타이밍과
 단일 홉 RTX 5090 RIFE 4.9 FP16 보간으로 복원한다.
+
+모드(--모드):
+  cinema24(기본, 실사)  등속 24fps + 9단계 선형광 180도 셔터 모션 블러 + 미세 35mm 그레인
+  24fps                 등속 24fps, 셔터 블러·그레인 없음
+  30fps                 숏폼용 등속 30fps
+  60fps                 오리지널 5종 3D용 등속 60fps(기존 동작)
+
+멀티샷 영상은 하드컷을 자동으로 찾아 샷마다 따로 보간하므로 컷을 넘어 모핑이 번지지 않는다.
+컷 뒤에도 HappyWan의 4프레임 정지 격자는 원본 기준 4k에 고정되므로 샷 첫 블록을 잘라 4k에 다시 맞춘다.
 
 Windows 가상 메모리(커밋) 한도를 보호하기 위해 `smooth` 명령은 블록 단위 청크마다
 ffmpeg 디코드 -> 독립 파이썬 RIFE 렌더(OMP/MKL=1, FP16) -> ffmpeg 인코드를 순차 실행해
 PyTorch와 ffmpeg가 메모리를 동시에 점유하지 않도록 분리한다.
 
 사용법:
-  python tools/해피완60fps.py smooth <입력.mp4> <출력.mp4> [--청크 55] [--크기 1080x1920] [--crf 16] [--무음] [--검증]
-  python tools/해피완60fps.py plan   <입력.mp4> <계획.json>
+  python tools/해피완60fps.py smooth <입력.mp4> <출력.mp4> [--모드 cinema24] [--셔터각 180] [--셔터샘플 9]
+         [--그레인 3] [--컷분할안함] [--컷기준 26] [--청크 55] [--크기 1080x1920] [--crf 16] [--무음] [--검증]
+  python tools/해피완60fps.py plan   <입력.mp4> <계획.json> [--모드 cinema24] [--셔터각] [--셔터샘플] [--컷분할안함] [--컷기준 26]
   python tools/해피완60fps.py render <계획.json> <청크접두어> <시작블록> <끝블록> <마지막포함0|1>
   python tools/해피완60fps.py verify <출력.mp4> [시작프레임]
 """
@@ -39,6 +49,110 @@ if hasattr(sys.stderr, "reconfigure"):
 
 DEFAULT_RIFE_DIR = os.environ.get("SYNK_RIFE_DIR", r"C:\SYNK-LoRA\tools\rife")
 DEFAULT_RIFE_VENV_PY = os.environ.get("SYNK_RIFE_PYTHON", r"C:\SYNK-LoRA\tools\ComfyUI\venv\Scripts\python.exe")
+
+DEFAULT_MODE = "cinema24"
+MODE_PRESETS = {
+    "cinema24": {"target_fps": 24, "shutter_angle": 180.0, "shutter_taps": 9, "grain": 3},
+    "24fps": {"target_fps": 24, "shutter_angle": 0.0, "shutter_taps": 1, "grain": 0},
+    "30fps": {"target_fps": 30, "shutter_angle": 0.0, "shutter_taps": 1, "grain": 2},
+    "60fps": {"target_fps": 60, "shutter_angle": 0.0, "shutter_taps": 1, "grain": 0},
+}
+MODE_ALIASES = {
+    "cinema24": "cinema24", "실사": "cinema24", "shutter180": "cinema24", "24fps-shutter": "cinema24",
+    "24fps": "24fps", "순수24": "24fps", "pure24": "24fps",
+    "30fps": "30fps", "숏폼30": "30fps",
+    "60fps": "60fps", "3d60": "60fps", "3d": "60fps",
+}
+MAX_SHUTTER_TAPS = 17
+MAX_GRAIN = 20
+DEFAULT_CUT_L1 = 26.0
+DEFAULT_CUT_HIST = 0.28
+# HappyWan Prime VAE 정지 격자 주기(원본 프레임 기준 4k 고정)
+GRID = 4
+
+
+def normalize_mode(name):
+    """모드 이름(별칭 포함)을 MODE_PRESETS 키로 정규화한다. None이면 기본 cinema24."""
+    if name is None:
+        return DEFAULT_MODE
+    key = str(name).strip().lower()
+    if key in MODE_ALIASES:
+        return MODE_ALIASES[key]
+    raise ValueError(
+        f"지원하지 않는 모드입니다: {name!r} (사용 가능: cinema24/실사, 24fps/순수24, 30fps/숏폼30, 60fps/3d)"
+    )
+
+
+def _validate_shutter(shutter_angle, shutter_taps):
+    if shutter_angle is None or not (0.0 <= float(shutter_angle) <= 360.0):
+        raise ValueError(f"--셔터각은 0~360 사이여야 합니다: {shutter_angle}")
+    if isinstance(shutter_taps, bool) or int(shutter_taps) != shutter_taps or not (1 <= int(shutter_taps) <= MAX_SHUTTER_TAPS):
+        raise ValueError(f"--셔터샘플은 1~{MAX_SHUTTER_TAPS} 사이 정수여야 합니다: {shutter_taps}")
+
+
+def build_shutter_kernel(shutter_angle, shutter_taps):
+    """셔터각·샘플 수로 출력 슬롯 안의 시간 오프셋(du, 슬롯 단위)과 사다리꼴 적분 가중치를 만든다."""
+    _validate_shutter(shutter_angle, shutter_taps)
+    shutter_angle = float(shutter_angle)
+    shutter_taps = int(shutter_taps)
+    if shutter_angle <= 0.0 or shutter_taps <= 1:
+        return [0.0], [1.0]
+    frac = shutter_angle / 360.0
+    dus = [frac * k / (shutter_taps - 1) for k in range(shutter_taps)]
+    raw = [0.5 if k in (0, shutter_taps - 1) else 1.0 for k in range(shutter_taps)]
+    tot = sum(raw)
+    return dus, [x / tot for x in raw]
+
+
+def resolve_mode_settings(mode=DEFAULT_MODE, shutter_angle=None, shutter_taps=None, grain=None):
+    """모드 프리셋에 명시 인자(셔터각·셔터샘플·그레인)를 덮어써 검증된 설정 dict를 만든다."""
+    key = normalize_mode(mode)
+    cfg = dict(MODE_PRESETS[key])
+    cfg["mode"] = key
+    if shutter_angle is not None:
+        if not (0.0 <= float(shutter_angle) <= 360.0):
+            raise ValueError(f"--셔터각은 0~360 사이여야 합니다: {shutter_angle}")
+        cfg["shutter_angle"] = float(shutter_angle)
+        # 셔터각만 준 경우 단일 샘플 모드(24fps/30fps/60fps)에서도 블러가 실제로 걸리도록 9샘플을 쓴다.
+        if shutter_taps is None and cfg["shutter_angle"] > 0.0 and cfg["shutter_taps"] <= 1:
+            cfg["shutter_taps"] = 9
+    if shutter_taps is not None:
+        if isinstance(shutter_taps, bool) or int(shutter_taps) != shutter_taps or not (1 <= int(shutter_taps) <= MAX_SHUTTER_TAPS):
+            raise ValueError(f"--셔터샘플은 1~{MAX_SHUTTER_TAPS} 사이 정수여야 합니다: {shutter_taps}")
+        cfg["shutter_taps"] = int(shutter_taps)
+    if grain is not None:
+        if isinstance(grain, bool) or int(grain) != grain or not (0 <= int(grain) <= MAX_GRAIN):
+            raise ValueError(f"--그레인은 0~{MAX_GRAIN} 사이 정수여야 합니다: {grain}")
+        cfg["grain"] = int(grain)
+    build_shutter_kernel(cfg["shutter_angle"], cfg["shutter_taps"])
+    return cfg
+
+
+def _mode_target_fps(mode):
+    if isinstance(mode, (int, float)) and not isinstance(mode, bool):
+        fps = int(mode)
+        if fps not in (24, 30, 60):
+            raise ValueError(f"지원하지 않는 출력 fps입니다: {mode}")
+        return fps
+    return MODE_PRESETS[normalize_mode(mode)]["target_fps"]
+
+
+def block_n_out(span_in, target_fps):
+    """입력 span_in 구간이 차지할 출력 프레임 수(마지막 프레임 유지는 end_hold가 맞춘다)."""
+    if span_in <= 0:
+        return 0
+    if target_fps == 24:
+        return span_in
+    if target_fps == 30:
+        return 5 if span_in == 4 else max(1, int(round(span_in * 1.25)))
+    if target_fps == 60:
+        return 10 if span_in == 4 else max(1, int(span_in * 2.5 + 0.5))
+    raise ValueError(f"지원하지 않는 출력 fps입니다: {target_fps}")
+
+
+def verify_cycle(fps):
+    """출력 fps에 맞는 검증 주기 길이(60fps=10, 30fps=5, 24fps=4)."""
+    return 10 if fps >= 45 else (5 if fps >= 27 else 4)
 
 
 def _resolve_rife_python():
@@ -272,18 +386,32 @@ def map_slot_to_segment(pos, q):
     return s, alpha
 
 
-def _analyze_span_block(b_idx, src_start, frames):
-    """연속된 frames(2..5장)로부터 블록 1개의 정지 판정과 아크 길이 앵커 계획을 만든다."""
+def _analyze_span_block(b_idx, src_start, frames, mode="60fps"):
+    """연속된 frames(1..5장)로부터 블록 1개의 정지 판정과 아크 길이 앵커 계획을 만든다."""
     span_in = len(frames) - 1
-    # 각 구간은 24fps->60fps(x2.5) 비율로 보간한다(4->10, 3->8, 2->5, 1->3). 마지막 프레임 유지 길이는 plan.final_hold가 맞춘다.
-    n_out = 10 if span_in == 4 else max(1, int(span_in * 2.5 + 0.5))
+    if span_in < 0 or span_in > GRID:
+        raise ValueError(f"지원하지 않는 블록 길이입니다: frames={len(frames)}")
+    # 각 구간 출력 수: 60fps는 x2.5(4->10, 3->8, 2->5, 1->3), 30fps는 x1.25, 24fps는 그대로. 샷 끝 유지 길이는 end_hold가 맞춘다.
+    n_out = block_n_out(span_in, _mode_target_fps(mode))
+    if span_in == 0:
+        # 컷 사이에 낀 1프레임 샷: 보간 없이 end_hold만큼 그대로 낸다.
+        return {
+            "b": b_idx, "src_start": src_start, "span_in": 0, "n_out": 0, "frozen": False,
+            "offsets": [0], "pos": [0.0, 1.0], "dx": [], "dy": [], "tot_cam": 0.0,
+        }
+    phase = src_start % GRID
+    is_f1_frozen = False
     if span_in >= 2:
         # 2px 고주파 패턴의 1px 이동을 놓치지 않도록 정지 판정은 원해상도 차분으로 계산한다.
         d01 = float(np.abs(frames[0] - frames[1]).mean())
         d12 = float(np.abs(frames[1] - frames[2]).mean())
-        is_f1_frozen = (d12 < 0.45 * max(d01, 0.01) and d12 < 1.5) or (d12 < 0.18)
-    else:
-        is_f1_frozen = False
+        if phase == 0:
+            # 글로벌 (4k+1)->(4k+2) 정지 쌍 = frames[1]->frames[2]
+            is_f1_frozen = (d12 < 0.45 * max(d01, 0.01) and d12 < 1.5) or (d12 < 0.18)
+        elif phase == 1:
+            # 컷 뒤 오프그리드 시작: frames[0]->frames[1]이 글로벌 (4k+1)->(4k+2) 정지 쌍
+            is_f1_frozen = (d01 < 0.45 * max(d12, 0.01) and d01 < 1.5) or (d01 < 0.18)
+        # phase 2, 3: 블록 안에 (4k+1)->(4k+2) 쌍이 없다.
 
     if span_in == 1:
         gs = frames
@@ -315,10 +443,37 @@ def _analyze_span_block(b_idx, src_start, frames):
     }
 
 
-def pass1_plan(src, plan_path):
-    """1단계: 순수 NumPy로 4프레임 블록(및 꼬리 1~3프레임)의 정지 프레임과 2D 이동량을 분석한다."""
+def is_hard_cut(prev_g, cur_g, l1_thresh=DEFAULT_CUT_L1, hist_thresh=DEFAULT_CUT_HIST, extreme_l1=42.0, local_l1_ref=None):
+    """두 회색조(0..255) 프레임 사이가 하드컷인지 판정한다(평균 L1 + 32빈 히스토그램 거리)."""
+    a = np.asarray(prev_g, dtype=np.float32)
+    b = np.asarray(cur_g, dtype=np.float32)
+    l1 = float(np.abs(b - a).mean())
+    ha, _ = np.histogram(a, bins=32, range=(0.0, 256.0))
+    hb, _ = np.histogram(b, bins=32, range=(0.0, 256.0))
+    ha = ha.astype(np.float64) / max(float(ha.sum()), 1.0)
+    hb = hb.astype(np.float64) / max(float(hb.sum()), 1.0)
+    hdiff = float(np.abs(hb - ha).sum())
+    if l1 >= l1_thresh and hdiff >= hist_thresh:
+        return True
+    ref = max(local_l1_ref or 2.0, 2.0)
+    return bool(l1 >= extreme_l1 and l1 >= 3.0 * ref)
+
+
+def _grid_target_span(src_start):
+    """블록 시작이 4k가 아니면 다음 4k까지만 잘라 원본 정지 격자에 다시 맞춘다."""
+    r = src_start % GRID
+    return GRID - r if r else GRID
+
+
+def pass1_plan(src, plan_path, mode=DEFAULT_MODE, shutter_angle=None, shutter_taps=None,
+               split_cuts=True, cut_l1=DEFAULT_CUT_L1, cut_hist=DEFAULT_CUT_HIST):
+    """1단계: 순수 NumPy로 샷별 4k 정렬 블록의 정지 프레임·2D 이동량·하드컷을 스트리밍 분석한다."""
+    cfg = resolve_mode_settings(mode, shutter_angle, shutter_taps)
+    if not (float(cut_l1) > 0.0):
+        raise ValueError(f"--컷기준은 0보다 커야 합니다: {cut_l1}")
     _assert_distinct_paths(src, plan_path, "계획 JSON")
     t0 = time.time()
+    target_fps = cfg["target_fps"]
     w, h, fps, dur, nf_probe = probe_video(src)
     gw, gh = analysis_dims(w, h)
     gbytes = gw * gh
@@ -335,51 +490,109 @@ def pass1_plan(src, plan_path):
         return np.frombuffer(buf, np.uint8).reshape(gh, gw).astype(np.float32)
 
     blocks = []
+    cuts = []
+    shot_ends = []          # 각 샷의 마지막 원본 프레임 번호
+    shot_first_blk = [0]    # 각 샷의 첫 블록 인덱스
     nf_actual = 0
-    f0 = read_g()
-    if f0 is not None:
-        nf_actual = 1
-        src_cursor = 0
-        while True:
-            tail = []
-            for _ in range(4):
+    try:
+        fr = read_g()
+        if fr is not None:
+            nf_actual = 1
+            buf = [fr]              # 현재 블록 버퍼(최대 5장, buf[0]은 앞 블록과 공유하는 앵커)
+            cur_src_start = 0
+            last_fr = fr
+            recent_l1 = []          # 최근 비영 L1 창(최대 16개)
+            shot_id = 0
+
+            def emit(frames, start):
+                bk = _analyze_span_block(len(blocks), start, frames, mode=target_fps)
+                bk["shot"] = shot_id
+                blocks.append(bk)
+
+            idx = 0
+            while True:
                 fr = read_g()
                 if fr is None:
                     break
+                idx += 1
                 nf_actual += 1
-                tail.append(fr)
-            if not tail:
-                break
-            frames = [f0] + tail
-            blocks.append(_analyze_span_block(len(blocks), src_cursor, frames))
-            src_cursor += len(tail)
-            f0 = tail[-1]
-            if len(tail) < 4:
-                break
+                ref = float(np.median(recent_l1)) if recent_l1 else None
+                if split_cuts and is_hard_cut(last_fr, fr, cut_l1, cut_hist, local_l1_ref=ref):
+                    # 직전 프레임(idx-1)에서 현재 샷을 마감한다.
+                    if len(buf) >= 2:
+                        emit(buf, cur_src_start)
+                    elif len(blocks) == shot_first_blk[-1]:
+                        # 블록이 하나도 없는 1프레임 샷
+                        emit(buf, cur_src_start)
+                    shot_ends.append(idx - 1)
+                    cuts.append(idx)
+                    shot_id += 1
+                    shot_first_blk.append(len(blocks))
+                    buf = [fr]
+                    cur_src_start = idx
+                    recent_l1 = []
+                else:
+                    l1 = float(np.abs(fr - last_fr).mean())
+                    if l1 > 0.35:
+                        recent_l1.append(l1)
+                        if len(recent_l1) > 16:
+                            recent_l1.pop(0)
+                    buf.append(fr)
+                    if len(buf) - 1 >= _grid_target_span(cur_src_start):
+                        emit(buf, cur_src_start)
+                        buf = [fr]
+                        cur_src_start = idx
+                last_fr = fr
 
-    # EOF까지 남은 파이프 바이트를 비워 ffmpeg가 SIGPIPE 없이 정상 종료되도록 보장한다.
-    while dec.stdout.read(65536):
-        pass
-    dec.stdout.close()
-    rc = dec.wait()
+            if len(buf) >= 2 or len(blocks) == shot_first_blk[-1]:
+                emit(buf, cur_src_start)
+            shot_ends.append(idx)
+
+        # EOF까지 남은 파이프 바이트를 비워 ffmpeg가 SIGPIPE 없이 정상 종료되도록 보장한다.
+        while dec.stdout.read(65536):
+            pass
+    finally:
+        dec.stdout.close()
+        rc = dec.wait()
     if rc != 0:
         raise RuntimeError(f"ffmpeg 분석 디코드 실패(code {rc}): {src}")
-    if not blocks:
+    if nf_actual < 2 or not blocks:
         raise ValueError(f"보간할 프레임 구간이 부족합니다(frames={nf_actual}): {src}")
 
+    # 샷마다 누적 목표 프레임을 맞춰 A/V 싱크 드리프트를 0으로 유지한다.
+    rate = target_fps / 24.0
+    prev_cum_target = 0
+    final_hold = 1
+    n_shots = len(shot_ends)
+    for s in range(n_shots):
+        b_lo = shot_first_blk[s]
+        b_hi = shot_first_blk[s + 1] if s + 1 < n_shots else len(blocks)
+        cum_in = shot_ends[s] + 1
+        cum_target = int(cum_in * rate + 0.5)
+        shot_target = cum_target - prev_cum_target
+        sum_out = sum(blocks[b]["n_out"] for b in range(b_lo, b_hi))
+        shot_hold = max(1, shot_target - sum_out)
+        for b in range(b_lo, b_hi):
+            blocks[b]["end_hold"] = shot_hold if b == b_hi - 1 else 0
+        prev_cum_target = cum_target
+        final_hold = shot_hold
+
     nf_out = nf_actual if nf_actual > 0 else nf_probe
-    # 마지막 입력 프레임 1장도 24fps에서 1/24초(60fps 기준 2.5프레임)를 차지하므로 총 출력 길이를 int(nf*2.5+0.5)에 맞춘다.
-    sum_blk_out = sum(bk["n_out"] for bk in blocks)
-    target_total = int(nf_out * 2.5 + 0.5)
-    final_hold = max(1, target_total - sum_blk_out)
+    total_out = sum(bk["n_out"] + bk["end_hold"] for bk in blocks)
 
     plan = {
         "src": os.path.abspath(src),
         "w": w, "h": h, "fps": fps, "dur": dur,
         "nf": nf_out,
+        "mode": cfg["mode"],
+        "target_fps": target_fps,
+        "shutter_angle": cfg["shutter_angle"],
+        "shutter_taps": cfg["shutter_taps"],
+        "cuts": cuts,
+        "n_shots": n_shots,
         "n_blks": len(blocks),
         "final_hold": final_hold,
-        "total_out_frames": sum_blk_out + final_hold,
+        "total_out_frames": total_out,
         "blocks": blocks,
     }
     os.makedirs(os.path.dirname(os.path.abspath(plan_path)), exist_ok=True)
@@ -389,7 +602,8 @@ def pass1_plan(src, plan_path):
     p1s = [bk["pos"][1] for bk in blocks if bk["span_in"] == 4 and bk["frozen"] and bk["tot_cam"] >= 3.0]
     med = float(np.median(p1s)) if p1s else 0.0
     print(
-        f"[PLAN] {os.path.basename(src)}: {len(blocks)}블록 / {plan['nf']}f ({time.time()-t0:.1f}s) | "
+        f"[PLAN] {os.path.basename(src)}: {cfg['mode']} {target_fps}fps | {len(blocks)}블록 / {plan['nf']}f -> "
+        f"{total_out}f | 샷 {n_shots}개 컷={cuts[:12]}{'…' if len(cuts) > 12 else ''} ({time.time()-t0:.1f}s) | "
         f"이동 블록={len(p1s)} | p1 중앙값={med:.3f}",
         flush=True,
     )
@@ -397,19 +611,29 @@ def pass1_plan(src, plan_path):
 
 
 def pass2_render(plan_path, out_prefix, start_blk, end_blk, include_final=False, rife_dir=DEFAULT_RIFE_DIR):
-    """2단계: 디스크 RGB 입력(.in.rgb)을 받아 단독 프로세스 FP16 RIFE 4.9로 60fps RGB(.out.rgb)를 생성한다."""
+    """2단계: 디스크 RGB 입력(.in.rgb)을 받아 단독 프로세스 FP16 RIFE 4.9로 목표 fps RGB(.out.rgb)를 생성한다."""
     with open(plan_path, encoding="utf-8") as f:
         plan = json.load(f)
     w, h = plan["w"], plan["h"]
-    blocks = plan["blocks"][start_blk:end_blk]
+    all_blocks = plan["blocks"]
+    blocks = all_blocks[start_blk:end_blk]
     if not blocks:
         raise ValueError(f"렌더할 블록이 비어 있습니다: start={start_blk}, end={end_blk}")
+    n_blks_total = int(plan.get("n_blks", len(all_blocks)))
+    # 구형 plan.json(end_hold 없음)은 기존 60fps 단일 final_hold 규칙으로 동작한다.
+    legacy_hold = not all("end_hold" in bk for bk in blocks)
+    shutter_angle = float(plan.get("shutter_angle", 0.0))
+    shutter_taps = int(plan.get("shutter_taps", 1))
+    dus, wts = build_shutter_kernel(shutter_angle, shutter_taps)
 
     frame_bytes = w * h * 3
     in_rgb = out_prefix + ".in.rgb"
     out_rgb = out_prefix + ".out.rgb"
 
-    expected_in_frames = sum(bk.get("span_in", 4) for bk in blocks) + 1
+    if all("src_start" in bk for bk in blocks):
+        expected_in_frames = (blocks[-1]["src_start"] + blocks[-1].get("span_in", 4)) - blocks[0]["src_start"] + 1
+    else:
+        expected_in_frames = sum(bk.get("span_in", 4) for bk in blocks) + 1
     expected_in_bytes = expected_in_frames * frame_bytes
     if not os.path.isfile(in_rgb):
         raise FileNotFoundError(f"입력 RGB 파일이 없습니다: {in_rgb}")
@@ -446,10 +670,25 @@ def pass2_render(plan_path, out_prefix, start_blk, end_blk, include_final=False,
         t = torch.frombuffer(bytearray(buf), dtype=torch.uint8).view(h, w, 3)
         return t.to(device="cuda", dtype=torch.float32, non_blocking=False).permute(2, 0, 1).div_(255.0).unsqueeze(0)
 
+    def t_to_bytes(t):
+        return memoryview(
+            t[0].mul(255.0).round_().clamp_(0, 255).byte().permute(1, 2, 0).contiguous().cpu().numpy()
+        )
+
+    def block_hold(bk):
+        """이 블록 뒤에 마지막 프레임을 몇 번 더 낼지(샷 끝 유지)."""
+        if legacy_hold:
+            return 0
+        eh = int(bk.get("end_hold", 0))
+        if bk["b"] == n_blks_total - 1:
+            return eh if include_final else 0
+        return eh
+
     t0 = time.time()
     emitted = 0
-    final_hold = int(plan.get("final_hold", 1)) if include_final else 0
-    total_target = sum(bk.get("n_out", 10) for bk in blocks) + final_hold
+    final_hold = int(plan.get("final_hold", 1)) if (include_final and legacy_hold) else 0
+    total_target = sum(bk.get("n_out", 10) + block_hold(bk) for bk in blocks) + final_hold
+    next_report = 300
 
     with open(in_rgb, "rb") as fin, open(out_rgb, "wb") as fout:
         def read_raw():
@@ -459,11 +698,22 @@ def pass2_render(plan_path, out_prefix, start_blk, end_blk, include_final=False,
         f0 = read_raw()
         if f0 is None:
             raise RuntimeError(f"입력 RGB 첫 프레임을 읽지 못했습니다: {in_rgb}")
+        cur_frame_idx = blocks[0].get("src_start", 0)
 
         with torch.inference_mode():
             for bk in blocks:
                 span_in = bk.get("span_in", 4)
                 n_out = bk.get("n_out", 10)
+                src_start = bk.get("src_start", cur_frame_idx)
+                if src_start < cur_frame_idx:
+                    raise RuntimeError(f"블록 {bk['b']}의 src_start={src_start}가 현재 위치 {cur_frame_idx}보다 앞입니다")
+                # 청크 안에서 컷을 건너면 새 샷의 첫 프레임까지 읽어 f0로 삼는다(앞 샷 끝 프레임 재사용 금지).
+                while cur_frame_idx < src_start:
+                    fr = read_raw()
+                    if fr is None:
+                        raise RuntimeError(f"입력 RGB가 블록 {bk['b']} 시작(src_start={src_start}) 전에 끝났습니다")
+                    f0 = fr
+                    cur_frame_idx += 1
                 raw_frames = [f0]
                 for _ in range(span_in):
                     fr = read_raw()
@@ -473,40 +723,67 @@ def pass2_render(plan_path, out_prefix, start_blk, end_blk, include_final=False,
                             f"(필요 span_in={span_in})"
                         )
                     raw_frames.append(fr)
+                cur_frame_idx += span_in
 
                 anchors = [raw_frames[o] for o in bk["offsets"]]
                 pos = bk["pos"]
-                cached_seg = -1
-                ta = tb = None
-                for j in range(n_out):
-                    q = j / float(n_out)
-                    s, alpha = map_slot_to_segment(pos, q)
-                    if alpha < 0.015:
-                        fout.write(anchors[s])
-                    elif alpha > 0.985:
-                        fout.write(anchors[s + 1])
-                    else:
-                        if s != cached_seg:
-                            del ta, tb
-                            ta = buf_to_t(anchors[s])
-                            tb = buf_to_t(anchors[s + 1])
-                            cached_seg = s
-                        ts = torch.tensor([alpha], device="cuda").view(1, 1, 1, 1)
-                        with torch.amp.autocast("cuda", dtype=torch.float16):
-                            mid = model(ta, tb, ts, scale_list, training=False, fastmode=False, ensemble=False)
-                        out_np = (
-                            mid[0, :, :h, :w].float().clamp_(0, 1).mul_(255.0)
-                            .round_().byte().permute(1, 2, 0).contiguous().cpu().numpy()
-                        )
-                        fout.write(memoryview(out_np))
-                        del ts, mid, out_np
-                    emitted += 1
-                del ta, tb
-                f0 = raw_frames[-1]
-                if emitted % 300 == 0:
-                    print(f"  [RIFE {os.path.basename(out_prefix)}] {emitted}/{total_target}f ({time.time()-t0:.1f}s)", flush=True)
+                anc_tensors = {}
 
-            if include_final:
+                def anchor_t(k):
+                    if k not in anc_tensors:
+                        anc_tensors[k] = buf_to_t(anchors[k])
+                    return anc_tensors[k]
+
+                def rife_t(s, alpha):
+                    ts = torch.tensor([alpha], device="cuda").view(1, 1, 1, 1)
+                    with torch.amp.autocast("cuda", dtype=torch.float16):
+                        mid = model(anchor_t(s), anchor_t(s + 1), ts, scale_list, training=False, fastmode=False, ensemble=False)
+                    return mid[:, :, :h, :w].float().clamp_(0, 1)
+
+                for j in range(n_out):
+                    if len(dus) == 1:
+                        q = j / float(n_out)
+                        s, alpha = map_slot_to_segment(pos, q)
+                        if alpha < 0.015:
+                            fout.write(anchors[s])
+                        elif alpha > 0.985:
+                            fout.write(anchors[s + 1])
+                        else:
+                            mid = rife_t(s, alpha)
+                            fout.write(t_to_bytes(mid))
+                            del mid
+                    else:
+                        # 180도 셔터: 슬롯 앞쪽 셔터 개방 구간을 선형광에서 사다리꼴 적분한다(블록 경계 밖 샘플 금지).
+                        acc = None
+                        for du, wt in zip(dus, wts):
+                            q = min(1.0, max(0.0, (j + du) / float(n_out)))
+                            s, alpha = map_slot_to_segment(pos, q)
+                            if alpha < 0.015:
+                                lin = anchor_t(s).pow(2.2)
+                            elif alpha > 0.985:
+                                lin = anchor_t(s + 1).pow(2.2)
+                            else:
+                                lin = rife_t(s, alpha).pow_(2.2)
+                            if acc is None:
+                                acc = lin.mul_(wt)
+                            else:
+                                acc.add_(lin, alpha=wt)
+                                del lin
+                        acc.clamp_(0.0, 1.0).pow_(1.0 / 2.2)
+                        fout.write(t_to_bytes(acc))
+                        del acc
+                    emitted += 1
+                anc_tensors.clear()
+
+                for _ in range(block_hold(bk)):
+                    fout.write(raw_frames[-1])
+                    emitted += 1
+                f0 = raw_frames[-1]
+                if emitted >= next_report:
+                    print(f"  [RIFE {os.path.basename(out_prefix)}] {emitted}/{total_target}f ({time.time()-t0:.1f}s)", flush=True)
+                    next_report = (emitted // 300 + 1) * 300
+
+            if include_final and legacy_hold:
                 for _ in range(final_hold):
                     fout.write(f0)
                     emitted += 1
@@ -516,15 +793,18 @@ def pass2_render(plan_path, out_prefix, start_blk, end_blk, include_final=False,
 
     print(
         f"[RIFE DONE] {os.path.basename(out_prefix)}: {emitted}f ({time.time()-t0:.1f}s) | "
-        f"VRAM {torch.cuda.max_memory_allocated()/1024**3:.2f}GB",
+        f"셔터 {shutter_angle:g}도x{len(dus)} | VRAM {torch.cuda.max_memory_allocated()/1024**3:.2f}GB",
         flush=True,
     )
 
 
 def verify_flatness(path, start_f=120):
-    """60fps 출력의 10프레임 주기 2D 이동 크기 균일도(전반 5프레임 vs 후반 5프레임 비)를 검사한다."""
-    w, h, _, _, nf = probe_video(path)
+    """출력 fps에 맞춘 주기(60fps=10, 30fps=5, 24fps=4)로 2D 이동 크기 균일도와 프레임 간 정지(스터터)를 검사한다."""
+    w, h, fps, _, nf = probe_video(path)
     gw, gh = analysis_dims(w, h)
+    cycle = verify_cycle(fps)
+    if cycle != 10:
+        return _verify_flatness_cycle(path, start_f, w, h, fps, nf, cycle)
     # 10프레임 블록 경계(10의 배수)에 맞춰 정렬한다.
     if nf >= 31:
         win = 31
@@ -560,6 +840,54 @@ def verify_flatness(path, start_f=120):
     return {"start_f": s0, "first5": 0.0, "last5": 0.0, "ratio": 1.0, "std": float(arr.std()) if len(arr) else 0.0}
 
 
+def _verify_flatness_cycle(path, start_f, w, h, fps, nf, cycle, n_cycles=6):
+    """24fps(주기 4)·30fps(주기 5) 출력의 이동 크기 위상 균일도와 L1 정지 프레임 수를 잰다."""
+    gw, gh = analysis_dims(w, h)
+    full_win = n_cycles * cycle + 1
+    if nf >= full_win:
+        win = full_win
+    elif nf >= cycle + 1:
+        win = ((nf - 1) // cycle) * cycle + 1
+    else:
+        win = nf
+    max_s0 = ((nf - win) // cycle) * cycle
+    s0 = min((max(0, start_f) // cycle) * cycle, max(0, max_s0))
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-threads", "1", "-i", path,
+        "-vf", f"trim=start_frame={s0}:end_frame={s0+win},setpts=PTS-STARTPTS,scale={gw}:{gh}",
+        "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1",
+    ])
+    g = np.frombuffer(raw, np.uint8).reshape(-1, gh, gw).astype(np.float32)
+    n_steps = len(g) - 1
+    shifts = [measure_2d_shift(g[i], g[i + 1], 14, 14) for i in range(n_steps)]
+    mags = [round(sh[2], 2) for sh in shifts]
+    l1s = np.array([sh[3] for sh in shifts], dtype=np.float64)
+    arr = np.array(mags, dtype=np.float64)
+    res = {
+        "start_f": s0, "fps": fps, "cycle": cycle, "mags": mags,
+        "mean": float(arr.mean()) if len(arr) else 0.0,
+        "std": float(arr.std()) if len(arr) else 0.0,
+        "phase_ratio": 1.0,
+        "min_l1": float(l1s.min()) if len(l1s) else 0.0,
+        "med_l1": float(np.median(l1s)) if len(l1s) else 0.0,
+        "stutter_cnt": int((l1s < 0.35).sum()),
+        "l1_cv": float(l1s.std() / max(l1s.mean(), 1e-6)) if len(l1s) else 0.0,
+    }
+    n_full = (len(arr) // cycle) * cycle
+    if n_full >= cycle and arr.mean() > 0.1:
+        phase = arr[:n_full].reshape(-1, cycle).mean(axis=0)
+        res["phase_ratio"] = float(phase.max() / max(phase.min(), 1e-5))
+    print(f"[FLATNESS] {os.path.basename(path)} ({fps:.3g}fps, f{s0}..{s0+len(mags)}, 주기 {cycle}, 2D mag):")
+    for k in range(0, len(mags), cycle):
+        print(f"  cycle {k // cycle}: {mags[k:k + cycle]}")
+    print(
+        f"  위상비={res['phase_ratio']:.3f} | std={res['std']:.2f}px | L1 min={res['min_l1']:.2f} "
+        f"med={res['med_l1']:.2f} cv={res['l1_cv']:.3f} | 정지(<0.35)={res['stutter_cnt']}",
+        flush=True,
+    )
+    return res
+
+
 def _parse_target_size(target_size):
     parts = target_size.lower().split("x")
     if len(parts) != 2:
@@ -570,12 +898,20 @@ def _parse_target_size(target_size):
     return tw, th
 
 
-def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=None, do_verify=False, keep_audio=True):
-    """원커맨드 오케스트레이터: 계획 -> 디스크 청크 분리 RIFE 4.9 -> 합치기(오디오 보존 · 선택 업스케일)."""
+def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=None, do_verify=False, keep_audio=True,
+               mode=DEFAULT_MODE, shutter_angle=None, shutter_taps=None, grain=None,
+               split_cuts=True, cut_l1=DEFAULT_CUT_L1):
+    """원커맨드 오케스트레이터: 계획 -> 디스크 청크 분리 RIFE 4.9(+셔터) -> 합치기(오디오 보존 · 선택 업스케일 · 그레인)."""
     if chunk_blocks < 1:
         raise ValueError(f"--청크는 1 이상의 정수여야 합니다: {chunk_blocks}")
     if crf < 0 or crf > 51:
         raise ValueError(f"--crf는 0~51 사이여야 합니다: {crf}")
+    cfg = resolve_mode_settings(mode, shutter_angle, shutter_taps, grain)
+    if not (float(cut_l1) > 0.0):
+        raise ValueError(f"--컷기준은 0보다 커야 합니다: {cut_l1}")
+    target_fps = cfg["target_fps"]
+    grain = cfg["grain"]
+    fps_s = str(target_fps)
     parsed_size = _parse_target_size(target_size) if target_size else None
 
     src_abs = os.path.abspath(src)
@@ -594,7 +930,10 @@ def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=Non
     tmp_dst = None
     try:
         plan_path = os.path.join(run_dir, "plan.json")
-        plan = pass1_plan(src_abs, plan_path)
+        plan = pass1_plan(
+            src_abs, plan_path, mode=cfg["mode"], shutter_angle=cfg["shutter_angle"],
+            shutter_taps=cfg["shutter_taps"], split_cuts=split_cuts, cut_l1=cut_l1,
+        )
         blocks = plan["blocks"]
         n_blks = len(blocks)
         w, h = plan["w"], plan["h"]
@@ -619,8 +958,8 @@ def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=Non
             inc = 1 if b1 == n_blks else 0
             tag = os.path.join(run_dir, f"chunk_{idx:03d}")
             mp4 = tag + ".mp4"
-            f0 = sum(bk.get("span_in", 4) for bk in blocks[:b0])
-            f1 = sum(bk.get("span_in", 4) for bk in blocks[:b1]) + 1
+            f0 = blocks[b0]["src_start"]
+            f1 = blocks[b1 - 1]["src_start"] + blocks[b1 - 1]["span_in"] + 1
             print(f"=== CHUNK {idx} (blocks {b0}..{b1}, frames {f0}..{f1-1}) ===", flush=True)
 
             # 1) 단독 ffmpeg 디코드
@@ -646,14 +985,18 @@ def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=Non
             ], env=env)
             os.remove(tag + ".in.rgb")
 
-            # 3) 단독 ffmpeg 인코드
+            # 3) 단독 ffmpeg 인코드(--크기 미지정이면 최종 단계가 스트림 복사이므로 그레인을 여기서 입힌다)
+            enc_vf = []
+            if grain > 0 and not parsed_size:
+                enc_vf = ["-vf", f"noise=c0s={grain}:c0f=t+u"]
             subprocess.check_call([
                 "ffmpeg", "-v", "error", "-y", "-threads", "2",
-                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "60",
+                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", fps_s,
                 "-i", tag + ".out.rgb",
+                *enc_vf,
                 "-c:v", "libx264", "-crf", str(chunk_crf), "-preset", chunk_preset,
                 "-x264-params", "rc-lookahead=10:threads=2:bframes=0",
-                "-pix_fmt", "yuv420p", "-r", "60", "-fps_mode", "cfr",
+                "-pix_fmt", "yuv420p", "-r", fps_s, "-fps_mode", "cfr",
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
                 mp4,
             ])
@@ -680,10 +1023,13 @@ def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=Non
 
         if parsed_size:
             tw, th = parsed_size
+            vf = f"scale={tw}:{th}:flags=lanczos,unsharp=3:3:0.25:3:3:0.0"
+            if grain > 0:
+                vf += f",noise=c0s={grain}:c0f=t+u"
             cmd += [
-                "-vf", f"scale={tw}:{th}:flags=lanczos,unsharp=3:3:0.25:3:3:0.0",
+                "-vf", vf,
                 "-c:v", "libx264", "-crf", str(crf), "-preset", "medium", "-pix_fmt", "yuv420p",
-                "-r", "60", "-fps_mode", "cfr",
+                "-r", fps_s, "-fps_mode", "cfr",
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
             ]
         else:
@@ -696,7 +1042,7 @@ def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=Non
                 cmd += ["-c:a", "aac", "-b:a", "192k"]
             # -shortest는 짧은 오디오가 영상을 자르므로 쓰지 않고, 비디오 총 길이에 맞춰 상한만 둔다.
             total_out_frames = int(plan.get("total_out_frames") or (sum(bk.get("n_out", 10) for bk in blocks) + int(plan.get("final_hold", 1))))
-            cmd += ["-t", f"{total_out_frames / 60.0:.6f}"]
+            cmd += ["-t", f"{total_out_frames / float(target_fps):.6f}"]
 
         cmd += ["-movflags", "+faststart+write_colr", tmp_dst]
         subprocess.check_call(cmd)
@@ -704,11 +1050,20 @@ def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=Non
         tmp_dst = None
 
         audio_note = f" | audio={audio_codec}" if attach_audio else " | silent"
-        print(f"[SMOOTH READY] {dst_abs} ({os.path.getsize(dst_abs):,} bytes{audio_note})", flush=True)
+        print(
+            f"[SMOOTH READY] {dst_abs} ({os.path.getsize(dst_abs):,} bytes{audio_note}) | {cfg['mode']} {target_fps}fps "
+            f"셔터 {cfg['shutter_angle']:g}도x{cfg['shutter_taps']} 그레인 {grain} | 샷 {plan.get('n_shots', 1)}개",
+            flush=True,
+        )
 
         if do_verify:
-            n_full_blks = sum(1 for bk in blocks if bk.get("span_in", 4) == 4)
-            aligned_start = (min(120, max(0, (n_full_blks * 10) // 3)) // 10) * 10
+            if target_fps == 60:
+                n_full_blks = sum(1 for bk in blocks if bk.get("span_in", 4) == 4)
+                aligned_start = (min(120, max(0, (n_full_blks * 10) // 3)) // 10) * 10
+            else:
+                cycle = verify_cycle(target_fps)
+                total_out = int(plan.get("total_out_frames", 0))
+                aligned_start = (min(120, max(0, total_out // 3)) // cycle) * cycle
             verify_flatness(dst_abs, start_f=aligned_start)
     finally:
         if tmp_dst and os.path.exists(tmp_dst):
@@ -720,13 +1075,25 @@ def run_smooth(src, dst, chunk_blocks=55, target_size=None, crf=16, work_dir=Non
             shutil.rmtree(wdir, ignore_errors=True)
 
 
+def _add_mode_args(p, with_grain):
+    p.add_argument("--모드", dest="mode", default=DEFAULT_MODE,
+                   help="cinema24(기본·실사) | 24fps | 30fps(숏폼) | 60fps(3D)")
+    p.add_argument("--셔터각", dest="shutter_angle", type=float, default=None, help="0~360(기본: 모드값)")
+    p.add_argument("--셔터샘플", dest="shutter_taps", type=int, default=None, help=f"1~{MAX_SHUTTER_TAPS}(기본: 모드값)")
+    if with_grain:
+        p.add_argument("--그레인", dest="grain", type=int, default=None, help=f"0~{MAX_GRAIN}(기본: 모드값)")
+    p.add_argument("--컷분할안함", dest="no_cut_split", action="store_true", help="하드컷 자동 분할 끄기")
+    p.add_argument("--컷기준", dest="cut_l1", type=float, default=DEFAULT_CUT_L1, help="하드컷 평균 L1 기준(기본 26)")
+
+
 def build_parser():
-    p = argparse.ArgumentParser(description="SYNK HappyWan Prime 24fps -> 등속 60fps(RIFE 4.9) 보간 도구")
+    p = argparse.ArgumentParser(description="SYNK HappyWan Prime 24fps 등속 복원 도구(실사 cinema24 기본, 3D 60fps, 숏폼 30fps, RIFE 4.9)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     p_plan = sub.add_parser("plan", help="4프레임 블록별 이동량과 아크 길이 계획 JSON 생성")
     p_plan.add_argument("src")
     p_plan.add_argument("plan_json")
+    _add_mode_args(p_plan, with_grain=False)
 
     p_ren = sub.add_parser("render", help="청크 .in.rgb -> FP16 RIFE 4.9 .out.rgb 합성")
     p_ren.add_argument("plan_json")
@@ -735,7 +1102,7 @@ def build_parser():
     p_ren.add_argument("end_blk", type=int)
     p_ren.add_argument("include_final", choices=["0", "1"])
 
-    p_sm = sub.add_parser("smooth", help="원커맨드 60fps 등속 보간(청크 메모리 격리)")
+    p_sm = sub.add_parser("smooth", help="원커맨드 등속 보간(기본 cinema24, 청크 메모리 격리)")
     p_sm.add_argument("src")
     p_sm.add_argument("dst")
     p_sm.add_argument("--청크", dest="chunk", type=int, default=55, help="청크당 블록 수(기본 55, 1 이상)")
@@ -744,8 +1111,9 @@ def build_parser():
     p_sm.add_argument("--작업폴더", dest="work_dir", default=None)
     p_sm.add_argument("--무음", dest="strip_audio", action="store_true", help="원본 오디오 트랙을 제외하고 무음 출력")
     p_sm.add_argument("--검증", dest="verify", action="store_true")
+    _add_mode_args(p_sm, with_grain=True)
 
-    p_ver = sub.add_parser("verify", help="60fps 출력의 10프레임 주기 2D 속도 균일도 검증")
+    p_ver = sub.add_parser("verify", help="출력 fps 주기(60=10, 30=5, 24=4)별 2D 속도 균일도·정지 프레임 검증")
     p_ver.add_argument("src")
     p_ver.add_argument("start_f", nargs="?", type=int, default=120)
     return p
@@ -754,13 +1122,18 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.cmd == "plan":
-        pass1_plan(args.src, args.plan_json)
+        pass1_plan(
+            args.src, args.plan_json, mode=args.mode, shutter_angle=args.shutter_angle,
+            shutter_taps=args.shutter_taps, split_cuts=not args.no_cut_split, cut_l1=args.cut_l1,
+        )
     elif args.cmd == "render":
         pass2_render(args.plan_json, args.out_prefix, args.start_blk, args.end_blk, args.include_final == "1")
     elif args.cmd == "smooth":
         run_smooth(
             args.src, args.dst, args.chunk, args.size, args.crf,
             args.work_dir, args.verify, keep_audio=not args.strip_audio,
+            mode=args.mode, shutter_angle=args.shutter_angle, shutter_taps=args.shutter_taps,
+            grain=args.grain, split_cuts=not args.no_cut_split, cut_l1=args.cut_l1,
         )
     elif args.cmd == "verify":
         verify_flatness(args.src, args.start_f)
