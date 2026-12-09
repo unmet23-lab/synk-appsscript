@@ -22,7 +22,7 @@ try { fs.mkdirSync(FLOW + "zip", { recursive: true }); fs.mkdirSync(OUT, { recur
 export const STEPS = FLOW + "steps.jsonl";
 export const RESF = FLOW + "results.json";
 export const SPACE = "flowvid-" + createHash("sha1").update(편).digest("hex").slice(0, 10);
-export const PROFILE = null;   // 기본 프로필(Profile 7)에서 /u/2가 77yuhbs다(계정 창 메일로 다시 확인한다)
+export const PROFILE = (process.env.SYNK_FLOW_PROFILE || "").trim() || "Profile 7";   // 구글 계정이 로그인된 ego 유호 프로필(Profile 7) 고정 — 기본 프로필이 Profile 5 등으로 바뀌어도 flow.google.com/about 로그아웃 화면으로 떨어지지 않게(2026-12-10)
 // 공간이 없으면 PROFILE에 새로 만들고, 있으면 그대로 잡는다(profileId는 새로 만들 때만 받는다 — 있는 공간에 주면 오류)
 export async function openSpace() {
   try { return PROFILE ? await taskSpace(SPACE, { profileId: PROFILE }) : await taskSpace(SPACE); }

@@ -134,7 +134,7 @@ const TopLine: React.FC = () => {
   let size = 44;
   while (size > 32 && 래핑줄수(l.t, size, 자리, 'Inter Tight', '800') > 2) size -= 2;
   return (
-    <div style={{ position: 'absolute', left: 68, width: STRIP_MAX, top: 236, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `scale(${0.9 + 0.1 * p})` }}>
+    <div style={{ position: 'absolute', left: 68, width: STRIP_MAX, top: 250, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `scale(${0.9 + 0.1 * p})` }}>
       <div style={{ position: 'relative', maxWidth: STRIP_MAX, boxSizing: 'border-box', background: `linear-gradient(180deg, #1D3050 0%, ${NAVY} 100%)`, border: `3px solid ${NAVY_EDGE}`, borderRadius: 26, padding: `12px ${STRIP_PAD_X}px 14px`, boxShadow: '0 10px 20px rgba(0,0,0,0.34)' }}>
         <div style={{ position: 'absolute', inset: 6, borderRadius: 20, border: `2.5px dashed ${STITCH}` }} />
         <div style={{ position: 'relative', fontFamily: EN, fontWeight: 800, fontSize: size, color: CREAM, lineHeight: 1.18, textAlign: 'center', whiteSpace: 'pre-wrap', wordBreak: 'keep-all', overflowWrap: 'break-word' }}>{l.t}</div>
@@ -180,7 +180,7 @@ export const Film: React.FC = () => (
 // 표지 — 빵빵한 남색 가방 위에 할머니와 몽글이 나란히 올라앉은 끝 장면(s10) 위에 남색 꼬리표.
 // 인스타 3:4 격자 y 240~1680 · x 65~920 안, 인물 머리 위(y 345~640)
 export const Cover: React.FC = () => {
-  const ko = 맞춤([COVER.ko], 'SUIT', '900', 128, TAG_TEXT_W, 96);
+  const ko = 맞춤([COVER.ko], 'SUIT', '900', 124, TAG_TEXT_W, 84);
   const sub = 맞춤(COVER.lines, 'Inter Tight', '800', 42, TAG_TEXT_W, 34);
   return (
     <AbsoluteFill style={{ backgroundColor: '#14110f' }}>

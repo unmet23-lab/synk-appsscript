@@ -61,7 +61,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s1",
-    "key": "leans gently toward Mongle with a worried warm look"
+    "key": "leans gently toward Mongle with a worried warm expression while holding the folded cream scarf"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -70,7 +70,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s2",
-    "key": "tucks a bright glass-lidded felt side-dish container into the open navy suitcase"
+    "key": "gently places the stacked felt side-dish containers into the open navy suitcase"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -88,7 +88,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s4",
-    "key": "tuck another stack of colorful felt side-dish containers and chunky knit winter socks"
+    "key": "the grandma's felt hands in dark burgundy knit cardigan sleeves enter gently from the right"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -97,7 +97,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s5",
-    "key": "stacks yet another colorful felt side-dish container higher onto the towering mountain"
+    "key": "the scarf stays snugly wrapped and never unfolds or flares out"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -142,6 +142,6 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s10",
-    "key": "bouncing gently up and down together in rhythmic playful hops"
+    "key": "The grandma smiles warmly with curved happy eyes. Mongle bounces cheerfully beside her"
   }
 }
