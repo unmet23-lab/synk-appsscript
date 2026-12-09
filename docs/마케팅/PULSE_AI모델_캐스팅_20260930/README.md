@@ -35,6 +35,7 @@
 | 파일 | 담당 |
 |---|---|
 | `roster-v2.json` | 확정 모델의 공개 정보(코드·이름·신체 정보·업종)와 생성용 묘사. 확정할 때마다 여기에 더한다 |
+| `아티스트11인_캐릭터바이블.md`, `아티스트11인_캐릭터시트_정본.json` | 현역 실사 아티스트 11인(RIVET 4인 · NOCTIN 4인 · 전속 솔로 3인)의 성격·반전·말투 문법·상황별 대사 은행·생활 설정·팀 관계도·적재적소 캐스팅 매트릭스·실사 메이킹 디렉션 정본 |
 | `voices.json` | 모델별 목소리 3가지(음성 이름·톤·대사) |
 | `plan-set-v2.cjs` → `gen-gemini.cjs` | 확정 모델의 15컷 세트 생성(`node plan-set-v2.cjs <key> > jobs/x.json`, `node gen-gemini.cjs jobs/x.json 2 --유료-api`) |
 | `plan-concept-v3.cjs` | 콘셉트별 새 얼굴 후보 |

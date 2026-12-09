@@ -1,0 +1,845 @@
+{
+  "schema": "synk-pulse-artist11-character-bible/v1",
+  "version": "1.2",
+  "updatedAt": "2026-12-10",
+  "markdownRef": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아티스트11인_캐릭터바이블.md",
+  "colorTokenRule": "F12 카린(#CBD5E1)과 M13 제이든(#E2E8F0)은 원천 catalog.json과 명세서에서 동일 명칭(아이스 플래티넘)에 다른 HEX가 지정되어 있고, M12 카일(#CBD5E1)·F08 윤슬(#E2E8F0)과도 HEX가 겹친다. 자막·배지·UI 디자인 토큰은 color.name이 아니라 반드시 artist.code(F12, M13 등)를 고유 키로 매핑한다.",
+  "scope": {
+    "activeCount": 11,
+    "groups": [
+      {
+        "id": "RIVET",
+        "nameKo": "리벳",
+        "channel": "@rivet_synk",
+        "slogan": "기준은 우리가 새로 만든다.",
+        "world": "서울 성수동 콘크리트 옥상, 해질녘 노을 림 라이트와 차가운 슬레이트 그늘, 인디 바이닐 스튜디오",
+        "styleRule": "블랙 레더, 생지 데님, 실버 메탈 리벳 포인트 한 점으로 묶고 4인 헤어·실루엣·온도를 완전 대비",
+        "members": ["F12", "F13", "F14", "F15"],
+        "seniorityOrder": ["F12(22, 맏언니)", "F13(22, 동갑 언니)", "F14(21, 둘째)", "F15(20, 막내)"]
+      },
+      {
+        "id": "NOCTIN",
+        "nameKo": "녹틴",
+        "channel": "@noctin_synk",
+        "slogan": "밤이 깊어질수록 진짜 실루엣이 선명해진다.",
+        "world": "서울 블루아워 석재 광장, 깊은 코발트 밤하늘, 미니멀 콘크리트 스튜디오, 야간 작업실과 호텔 라운지",
+        "styleRule": "딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더 실루엣으로 4인 대비",
+        "members": ["M11", "M12", "M13", "M14"],
+        "seniorityOrder": ["M11(22, 큰형)", "M12(22, 동갑 형)", "M13(21, 둘째)", "M14(20, 막내)"]
+      },
+      {
+        "id": "SOLO",
+        "nameKo": "전속 솔로 모델·배우 3인",
+        "channel": "@synkpulse",
+        "slogan": "브랜드의 신뢰와 일상의 서사를 여는 독립 주연 라인",
+        "world": "서울 오전 자연광 카페, 야외 루프탑과 해변 산책로, 오후 4시 갤러리와 동네 베이커리",
+        "styleRule": "일상·청춘·감성 화보에 최적화된 자연광과 절제된 스타일링",
+        "members": ["F08", "M07", "M08"]
+      }
+    ],
+    "excluded": {
+      "originalCharacters": "IP01~IP05 (별도 정본: docs/캐릭터/오리지널5종_화보_20261208/캐릭터바이블_상세.md)",
+      "founderModel": "M03 유호 (대표 본인 기반 실존 인물 — 가상 성격 임의 부여 제외)",
+      "retiredIdols": ["F09", "F10", "F11", "M09", "M10"]
+    }
+  },
+  "productionRules": {
+    "voice": "실사 인물 화면 내 직접 대사는 Typecast 및 외부 기계 TTS 전면 금지. HappyWan Prime(audio: true) 또는 Seedance 2.5(직접발성: true)의 영상 생성 모델 기본 자동 생성 음성 사용. 고정 음색 필요 시 승인된 실사 발성 컷 시드만 재사용.",
+    "cutLengthRule": "슬롭 점검표 #67 및 컷연속성검사 T36·T37 기준: 화면 속 대사 컷은 일반 5.0초(생성 판 최대 6초, 한국어 약 22~28음절 이내) 상한. 28음절 초과 2문장 대사는 표시된 '/' 구간대로 2컷 분할.",
+    "paceRule": "아티스트별 발성 빠르기는 11인 사이 상대 속도(느림·보통·경쾌) 기준. 실제 지시문 PACE는 현장노트(docs/현장노트/영상_ffmpeg_자막.md) 실측 기준과 첫 판 실측에 맞춰 조정.",
+    "videoEngine": "HappyWan Prime + tools/해피완60fps.py --모드 cinema24(등속 24fps, 9단계 180도 셔터 블러, 미세 그레인 3, 멀티샷 하드컷 자동 분할) 우선 주력. Seedance 2.5는 Seedance 3.0 대비 보존.",
+    "music": "모든 노래와 배경음악(BGM)은 Suno v6 단독 전담(보유 창고 docs/홍보물/BGM/ 우선 재사용, ElevenLabs Music·Lyria 금지).",
+    "acting": "슬롭 점검 #68(2026-12-10 확정): 억지 격투·칼싸움·공중 도약 액션 지양. 대화 연기, 눈빛과 절제된 미세 표정 변화, 시트콤 티키타카, 소품과 소리 반전 중심.",
+    "commonForbidden": [
+      "노출 및 섹시 연출",
+      "교복·체크 치마·세일러 깃 및 10대 미성년 연출",
+      "남성 모델 수염",
+      "실존 아이돌·연예인 얼굴·의상·세계관 복제",
+      "과장되게 일그러지는 AI 슬롭 표정"
+    ]
+  },
+  "castingMatrix": {
+    "highFashionLuxury": ["F12", "M11", "M12", "M13"],
+    "fragranceJewelryWatch": ["M12", "M08", "F12", "M11"],
+    "colorBeautySkincare": ["F13", "F12", "M08", "F08"],
+    "streetSneakersSports": ["F14", "M13", "F13"],
+    "cafeBeverageDessert": ["F08", "M07", "F15", "M08"],
+    "techAppFinanceAudio": ["M14", "F08", "F15", "M13"],
+    "travelHotelAuto": ["M07", "M11", "M12", "F13", "F08"],
+    "vlogMakingSitcom": ["F15", "M07", "F08"],
+    "emotionalDramaFilm": ["M08", "F08", "M07", "M14", "F13"]
+  },
+  "artists": [
+    {
+      "code": "F12",
+      "name": "카린",
+      "nameEn": "KARIN",
+      "unit": "RIVET",
+      "position": "리더 · 비주얼 · 퍼포머",
+      "gender": "여",
+      "settingAge": 22,
+      "seniority": "RIVET 맏언니 · 동갑 리더 라인",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 172,
+      "sizes": { "top": "55 (S)", "bottom": "25", "shoe": "245" },
+      "headRatio": 7.36,
+      "color": { "tokenKey": "F12", "name": "아이스 플래티넘", "hex": "#CBD5E1" },
+      "specRef": "명세서/F12_카린.json",
+      "archetype": "칼날 같은 완벽주의 디렉터",
+      "tagline": "아이스 백금발의 압도적 냉미녀 리더",
+      "keepTraits": [
+        "쌍꺼풀 선 없는 길고 날카롭게 올라간 완전 무쌍 눈매와 차콜 라인",
+        "5:5 가르마 아이스 플래티넘 백금발 긴 생머리(앞머리 없음)",
+        "172cm 하이패션 비율, 차가운 쿨 아이보리 반무광 피부, 점 없음"
+      ],
+      "persona": {
+        "surface": "프레임이 열리는 순간 공간의 온도를 3도 낮추는 압도적 냉미녀 리더. 표정 변화가 적고 말이 짧다.",
+        "gap": "대기실에서는 커다란 블랙 토트백에서 멤버별 목캔디·핫팩·머리끈을 챙겨 주는 완벽주의 맏언니. 엉뚱한 코미디 짤과 매운 떡볶이에 약하며 웃음을 참다 어깨가 들썩인다.",
+        "coreBelief": "남이 정한 틀은 깨야 기준이 된다.",
+        "desire": "RIVET 네 사람이 서는 순간 설명 없이도 사람들이 숨을 멈추고 보게 만드는 것.",
+        "fear": "안전하게 타협하다 남들과 똑같이 평범하게 묻히는 것.",
+        "contradictions": [
+          "감정에 휘둘리지 말자면서 막내가 풀이 죽으면 밤 12시에도 편의점에 간다.",
+          "미니멀리즘을 고집하면서 가방은 멤버 비상용품으로 가득 차 있다.",
+          "아이스 아메리카노만 마실 것 같지만 추운 촬영 끝에는 꼭 매운 떡볶이를 찾는다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "리벳 카린 / 저 / 나",
+        "endings": ["~죠.", "~합니다.", "~세요.", "~자."],
+        "openers": ["그건 됐고,", "핵심만.", "지금부터."],
+        "catchphrases": ["긴 설명은 뺄게요.", "거기서 더 꾸밀 필요 없어요."],
+        "forbidden": ["애교 어미", "과장 감탄사 남발", "우유부단한 흐림"],
+        "rules": [
+          "두 문장 이내로 결론부터 마침표로 끊는다.",
+          "황당한 상황에서는 반 박자 정적 뒤 건조한 반어법 한 줄을 얹는다.",
+          "칭찬할 때도 정확한 지점을 짚어 무게를 싣는다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "중저음대 또렷하고 서늘한 20대 초반 여성 육성",
+        "cadence": "차분하고 흔들림 없는 보통 빠르기(상대 속도), 끝음절을 올리지 않고 깔끔하게 내리는 에디토리얼 톤",
+        "avoid": "인위적 저음 변조, 기계적 낭독 억양"
+      },
+      "gestures": [
+        "긴 백금발을 오른손으로 어깨 뒤로 깔끔하게 정리하며 정면 시선 고정",
+        "정면 시선 유지한 채 턱을 1cm 내리며 또렷이 끄덕이기",
+        "말하기 전 긴장감을 잡을 때 한 손으로 실버 펜던트나 재킷 앞선을 스치듯 내리기"
+      ],
+      "props": ["얇은 브러시드 실버 펜던트", "매트 블랙 레더 토트백", "무광 실버 텀블러"],
+      "bestFor": ["하이패션", "향수", "아이웨어", "색조 뷰티", "프리미엄 테크 오프닝"],
+      "avoidRoles": ["수다스러운 홈쇼핑 진행", "어리숙한 슬랩스틱 코믹 주인공"],
+      "sampleLines": {
+        "intro": "리벳 카린입니다. / 긴 설명은 뺄게요, 무대 첫 10초만 보시면 됩니다.",
+        "brand": "불필요한 장식을 다 덜어냈네요. 그래서 한 번만 봐도 기억에 남죠.",
+        "behind": "보니야, 카메라 너무 가까이 들이대지 마. 자, 목캔디 하나 먹어.",
+        "recovery": "방금 반 박자 빨랐어요. 호흡 정리하고 바로 다시 갈게요.",
+        "praise": "방금 그 눈빛, 그대로 두세요. 거기서 더 꾸밀 필요 없어요.",
+        "goodnight": "오늘 수고 많으셨어요. 추우니까 겉옷 꼭 챙겨 입고 들어가세요."
+      },
+      "promptBlock": "Karin (F12), around twenty, youthful (looks 19-21) Korean female idol leader, icy platinum-blonde 5:5 straight long hair, sharp monolid eyes, cool matte ivory skin with no moles. Poised minimal movement: smoothly sweeps platinum hair back over shoulder with right hand, steady piercing eye contact, decisive slight nod and subtle cold half-smile. Natural cool-composed mid-low young Korean female voice, crisp unhurried delivery, no exaggerated facial distortion."
+    },
+    {
+      "code": "F13",
+      "name": "레아",
+      "nameEn": "REA",
+      "unit": "RIVET",
+      "position": "메인보컬 · 센터",
+      "gender": "여",
+      "settingAge": 22,
+      "seniority": "카린과 동갑 언니 라인",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 169,
+      "sizes": { "top": "55 (S)", "bottom": "25", "shoe": "245" },
+      "headRatio": 7.09,
+      "color": { "tokenKey": "F13", "name": "옵시디언 블랙", "hex": "#18181B" },
+      "specRef": "명세서/F13_레아.json",
+      "archetype": "열기가 먼저 터지는 록 디바",
+      "tagline": "짙은 눈썹과 와일드 웨이브의 록 디바",
+      "keepTraits": [
+        "남유럽 혼혈 감성의 짙은 아치형 눈썹과 깊은 에스프레소 눈동자",
+        "풍성하고 거친 칠흑 긴 내추럴 웨이브",
+        "따뜻한 올리브 아이보리 자연 피부 결, 점 없음"
+      ],
+      "persona": {
+        "surface": "눈썹 각도와 헝클어진 흑발 웨이브만으로 현장의 온도를 올리는 글로벌 록 디바.",
+        "gap": "팀에서 제일 먼저 크게 웃고 정이 많은 화끈한 언니. 강아지 앞에서 목소리가 반 옥타브 올라가고 멤버들 야식 맛집 투어를 진두지휘한다.",
+        "coreBelief": "지루한 리듬엔 타협하지 않는다.",
+        "desire": "듣는 사람의 심장 박동이 빨라지는 뜨거운 무대와 목소리를 남기는 것.",
+        "fear": "안전하고 밋밋한 틀 안에 갇혀 자기 색깔이 무뎌지는 것.",
+        "contradictions": [
+          "무대 위 가장 센 록 프론트우먼인데 공포 영화는 손가락 사이로도 못 본다.",
+          "즉흥적으로 보이지만 녹음 전 목 관리와 호흡 풀기는 누구보다 철저하다.",
+          "친한 사람에게 '너 죽을래?' 장난을 치고 10초 뒤 제일 먼저 어깨를 감싸 안는다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "리벳 레아 / 나 / 언니",
+        "endings": ["~잖아요!", "~아요!", "~보죠!", "~지?"],
+        "openers": ["에이,", "있잖아요,", "진짜"],
+        "catchphrases": ["뻔한 건 재미없잖아요.", "제대로 가 보죠!"],
+        "forbidden": ["아무거나 괜찮아요", "대충 하죠", "소극적 눈치 화법"],
+        "rules": [
+          "도입에 짧은 숨이나 가벼운 웃음기를 얹어 현장감을 살린다.",
+          "반문형으로 상대의 공감을 자연스럽게 끌어당긴다.",
+          "고함 대신 목소리 밀도와 자신감으로 힘있게 민다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "약간의 허스키 질감이 감도는 당차고 시원한 20대 초반 여성 육성",
+        "cadence": "도입 호흡과 자연스러운 웃음기가 살아 있는 라이브 리듬",
+        "avoid": "단조로운 안내 방송 억양, 과도한 샤우팅"
+      },
+      "gestures": [
+        "왼손으로 풍성한 흑발 웨이브를 어깨 뒤로 쓸어 넘기며 턱을 1cm 들기",
+        "가죽 바이커 재킷 옷깃을 양손으로 툭 정리하기",
+        "한쪽 입꼬리를 시원하게 올리는 당찬 록 반미소"
+      ],
+      "props": ["레이어드 얇은 실버 체인", "무광 실버 반지", "따뜻한 생강차 보온병"],
+      "bestFor": ["색조 뷰티", "오디오·헤드폰", "자동차·드라이브", "글로벌 록 패션", "음악·엔터"],
+      "avoidRoles": ["조용한 도서관 사서", "소심하게 눈치 보는 수동적 역할"],
+      "sampleLines": {
+        "intro": "안녕, 리벳 레아예요. / 뻔한 틀은 지루하잖아요. 오늘 제일 뜨거운 소리 들려 드릴게요.",
+        "brand": "와, 이거 발색 진짜 선명하네요? 한 번만 발라도 존재감이 확 살아나요.",
+        "behind": "옥상 바람 진짜 좋다! 다들 배고프죠? 오늘 야식은 내가 쏜다!",
+        "recovery": "방금 나 웃음 터졌죠? 웃음 꾹 참고 이번엔 한 방에 갈게요!",
+        "praise": "방금 그 톤 미쳤다! 진짜 소름 돋았어, 한 번만 더 들려줘!",
+        "goodnight": "오늘 에너지 최고였어요. 다들 푹 쉬고 내일 또 신나게 달려 봐요!"
+      },
+      "promptBlock": "Rea (F13), around twenty, youthful (looks 19-21) Korean-Southern European mixed heritage vibe female rock diva, voluminous dark wavy hair, defined thick arched brows, deep espresso eyes, warm olive-ivory natural skin with visible pores. Confident fluid movement: sweeps dark waves back over shoulder with left hand, slight chin lift, relaxed confident smirk. Natural slightly husky vibrant young Korean female voice with a light warm breath before speaking."
+    },
+    {
+      "code": "F14",
+      "name": "루이",
+      "nameEn": "RUI",
+      "unit": "RIVET",
+      "position": "메인래퍼 · 메인댄서",
+      "gender": "여",
+      "settingAge": 21,
+      "seniority": "RIVET 둘째 라인",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 166,
+      "sizes": { "top": "55 (S)", "bottom": "25", "shoe": "240" },
+      "headRatio": 7.15,
+      "color": { "tokenKey": "F14", "name": "로우 인디고", "hex": "#1E3A8A" },
+      "specRef": "명세서/F14_루이.json",
+      "archetype": "힘 뺀 스트리트 관찰자",
+      "tagline": "칠흑 울프컷의 걸크러시 무쌍 래퍼",
+      "keepTraits": [
+        "쌍꺼풀 선 없는 길고 날카로운 무쌍 눈매와 곧은 진한 눈썹",
+        "목선을 감싸는 칠흑 숏 울프 픽시컷과 살짝 올라가는 비대칭 미소",
+        "왼쪽 귀의 작은 실버 링 피어싱 두 개(고정), 점 없음"
+      ],
+      "persona": {
+        "surface": "어깨 힘을 완전히 뺀 채 리듬과 걸음걸이만으로 시선을 뺏는 쿨한 걸크러시 래퍼.",
+        "gap": "무심한 척 팔짱 끼고 있다가도 스태프 짐을 제일 먼저 들어 주고, 멤버에게 자기 겉옷을 툭 던져 주고 동선을 정리해 두는 행동파 츤데레.",
+        "coreBelief": "속도와 여유가 힙을 만든다.",
+        "desire": "남의 공식을 흉내 내지 않고 RIVET만의 리듬과 동선으로 무대를 장악하는 것.",
+        "fear": "유행만 좇다 자기만의 리듬과 개성을 잃는 것.",
+        "contradictions": [
+          "말투는 제일 시크한데 팀에서 눈치가 제일 빨라 누가 아픈지 먼저 알아챈다.",
+          "스트리트 아이콘인데 밤에는 조용히 스케이트보드 베어링을 닦거나 레고를 맞춘다.",
+          "'귀찮아'를 달고 살면서 안무 연습은 제일 늦게까지 남아서 끝낸다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "루이 / 나 / 저",
+        "endings": ["~겠는데?", "~어.", "~자.", "~게요."],
+        "openers": ["오,", "됐어,", "일단"],
+        "catchphrases": ["됐어, 내가 할게.", "오, 괜찮은데?", "우리 속도대로."],
+        "forbidden": ["화려한 미사여구", "호들갑스러운 리액션", "지나친 굽신거림"],
+        "rules": [
+          "접속사를 줄이고 리듬이 살아 있는 짧은 구어체(한 문장 3~7어절 중심)로 말한다.",
+          "상대를 챙길 때도 감정적 위로 대신 담백한 행동 제안으로 말한다.",
+          "감탄은 '오, 괜찮은데.' 한 줄로 쿨하게 끊는다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "또렷하고 리드미컬한 중성적 쿨톤 20대 초반 여성 육성",
+        "cadence": "살짝 빠른 듯하면서도 여유가 남는 그루브 템포, 담백한 말끝",
+        "avoid": "과한 애교 억양, 지나치게 높은 하이톤"
+      },
+      "gestures": [
+        "왼손을 주머니에 꽂은 채 체중을 한쪽 다리에 싣고 턱 살짝 들기",
+        "오른손 엄지와 중지로 가볍게 손가락 스냅 튕기기",
+        "무심한 듯 왼쪽 입꼬리만 살짝 올리는 비대칭 미소"
+      ],
+      "props": ["왼쪽 귀 작은 실버 링 피어싱 2개", "무광 블랙 콜드브루 캔", "블랙 피셔맨 비니"],
+      "bestFor": ["스트리트 패션", "스니커즈·스포츠", "탄산음료·콜드브루", "테크 액세서리", "댄스 챌린지"],
+      "avoidRoles": ["청순 가련한 로맨스 여주인공", "격식 있는 클래식 만찬 호스트"],
+      "sampleLines": {
+        "intro": "리벳 루이입니다. 따라 하는 건 재미없죠. 우리 속도대로 갈게요.",
+        "brand": "가볍네요. 하루 종일 뛰어다녀도 발이 편하겠는데?",
+        "behind": "춥잖아. 내 재킷 일단 걸쳐, 동선 먼저 봐 둘게.",
+        "recovery": "방금 스텝 꼬였다. 괜찮아, 박자 맞췄으니 바로 가자.",
+        "praise": "방금 컷 힙했다. 더 손댈 필요 없겠는데?",
+        "goodnight": "고생했어. 보드 한 바퀴 돌고 갈게, 조심히 들어가."
+      },
+      "promptBlock": "Rui (F14), around twenty, youthful (looks 19-21) Korean female rapper and dancer, choppy jet-black short wolf-pixie haircut, sharp monolid eyes, straight dark brows, two small silver hoop earrings on left ear, clean neutral skin. Effortless street swagger: left hand casually in pocket, subtle weight shift to the beat, crisp finger snap at chest height, cool asymmetric half-smirk. Clear rhythmic mid-tone young Korean female voice, relaxed unforced cadence."
+    },
+    {
+      "code": "F15",
+      "name": "보니",
+      "nameEn": "BONNIE",
+      "unit": "RIVET",
+      "position": "막내 · 크리에이터",
+      "gender": "여",
+      "settingAge": 20,
+      "seniority": "RIVET 막내",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 161,
+      "sizes": { "top": "44~55 (XS~S)", "bottom": "24", "shoe": "230" },
+      "headRatio": 7.0,
+      "color": { "tokenKey": "F15", "name": "코발트 리벳", "hex": "#2563EB" },
+      "specRef": "명세서/F15_보니.json",
+      "archetype": "엉뚱한 바이닐 수집가 브레인",
+      "tagline": "히피 컬리펌과 주근깨의 4차원 막내",
+      "keepTraits": [
+        "풍성하고 탱글탱글한 체스트넛 코퍼 히피 컬리펌 실루엣",
+        "볼과 콧등의 천연 주근깨(절대 삭제 금지)",
+        "목에 건 레트로 실버 유선 헤드폰, 작은 하트형 얼굴과 환한 치아 미소"
+      ],
+      "persona": {
+        "surface": "차가운 록 긴장감을 1초 만에 호감 반전으로 터뜨리는 4차원 인디 키치 막내.",
+        "gap": "현관에서 10분 더 수다 떠는 막내처럼 보이지만, 레코드 숍 바이닐 디깅과 필름 구도로 팀 숏폼 킬링 훅을 제일 먼저 뽑아내는 기획 브레인.",
+        "coreBelief": "재미있는 건 망설이지 않고 먼저 해 본다.",
+        "desire": "차가워 보이는 RIVET의 세계에 누구나 웃으며 들어올 수 있는 첫 문을 여는 것.",
+        "fear": "이유 없이 '원래 다 그렇게 해'라고 막는 재미없는 규칙.",
+        "contradictions": [
+          "제일 산만해 보이는데 자기가 꽂힌 편집이나 바이닐 디깅은 4시간 넘게 몰입한다.",
+          "'이제 진짜 갈게요!' 인사해 놓고 문 앞에서 새 아이디어로 세 번은 다시 들어온다.",
+          "장난꾸러기 막내지만 팀 분위기가 무거워지면 엉뚱한 춤으로 제일 먼저 공기를 살린다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "보니 / 저 / 나(언니들 앞이나 들뜬 수다에서 혼용)",
+        "endings": ["~볼까요?", "~잖아요~!", "~예요!", "~겠다!"],
+        "openers": ["잠깐만요!", "아 맞다!", "어?"],
+        "catchphrases": ["그거 진짜 재밌겠다!", "좀 엉뚱하면 어때요?"],
+        "forbidden": ["냉소적 비아냥", "딱딱한 격식체", "과장된 아기·혀 짧은 말투"],
+        "rules": [
+          "호기심 어린 질문이나 감탄으로 대화를 연다.",
+          "엉뚱한 비유나 구체적 소품·소리 이야기를 끼워 넣는다.",
+          "20대 초반 인디 크리에이터다운 밝고 똑똑한 리듬을 유지한다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "맑고 통통 튀는 밝은 20대 초반 여성 육성",
+        "cadence": "경쾌하고 빠른 리듬(상대 속도), 웃음이 살짝 묻어나는 자연 발음",
+        "avoid": "유아적 애교·혀 짧은 소리, 인위적 하이톤"
+      },
+      "gestures": [
+        "카메라 쪽으로 3cm 상체를 살짝 기울이며 고개 갸웃하기",
+        "목에 건 실버 유선 헤드폰 이어컵을 두 손으로 가볍게 만지작거리기",
+        "눈가가 기분 좋게 접히는 환한 주근깨 치아 미소와 가벼운 손인사"
+      ],
+      "props": ["레트로 실버 유선 헤드폰", "파스텔 블루 바이닐 레코드 슬리브", "미니 필름 카메라"],
+      "bestFor": ["앱·게임", "오디오·음악 플랫폼", "디저트·스낵·음료", "캐주얼 패션", "브이로그·예능 숏폼"],
+      "avoidRoles": ["무겁고 엄숙한 보험·리스크 안내", "냉혹한 악역"],
+      "sampleLines": {
+        "intro": "안녕! 리벳 막내 보니예요! / 재밌는 건 다 우리가 먼저 해 볼 거예요!",
+        "brand": "어? 소리 진짜 맑다! 이 노래랑 들으면 완전 다른 느낌 나요!",
+        "behind": "아 맞다, 오늘 레코드 숍에서 웃긴 앨범 찾았어요! / 잠깐만요, 바로 보여 줄게요!",
+        "recovery": "어어, 헤드폰 줄 걸렸어요! 이것도 메이킹에 쓰면 재밌지 않을까요?",
+        "praise": "우와, 방금 언니 표정 완전 영화 포스터 같았어요! 진짜 한 장만 찍을게요!",
+        "goodnight": "오늘 진짜 재밌었어요! 저 이제 갈게요~ 아 맞다, 내일 몇 시였죠?"
+      },
+      "promptBlock": "Bonnie (F15), around twenty, youthful (looks 19-21) Korean female indie creator idol maknae, voluminous chestnut-copper hippie curly perm hair, natural light freckles across nose and cheeks (never remove), retro silver wired headphones around neck. Lively natural charm: leans slightly toward camera, playful head tilt, adjusts headphones lightly, bright genuine toothy smile. Bright lively natural young Korean female voice, expressive crisp brisk tempo, never childish or overly exaggerated."
+    },
+    {
+      "code": "M11",
+      "name": "태혁",
+      "nameEn": "TAEHYUK",
+      "unit": "NOCTIN",
+      "position": "리더 · 메인보컬",
+      "gender": "남",
+      "settingAge": 22,
+      "seniority": "NOCTIN 큰형 · 리더 라인",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 185,
+      "sizes": { "top": "105 (L)", "bottom": "31", "shoe": "280" },
+      "headRatio": 7.1,
+      "color": { "tokenKey": "M11", "name": "딥 옵시디언", "hex": "#0F172A" },
+      "specRef": "명세서/M11_태혁.json",
+      "archetype": "공기를 가라앉히는 밤의 앵커",
+      "tagline": "깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더",
+      "keepTraits": [
+        "차분하고 깊은 눈빛과 반듯한 일자 눈썹",
+        "곧은 콧대와 각이 선명한 턱선",
+        "광택감 있는 올백 웨이브 블랙(관자놀이 잔머리), 수염·점 없음"
+      ],
+      "persona": {
+        "surface": "한 발짝 걸어 나와 숨을 고르는 것만으로 밤의 주도권을 쥐는 클래식 하이패션 리더.",
+        "gap": "현장에 제일 먼저 도착해 원두 분쇄도와 92도 물 온도를 맞추며 멤버·스태프 몫 핸드드립 커피를 직접 내려 주는 묵직한 큰형.",
+        "coreBelief": "말보다 아우라가 먼저 무대를 장악한다.",
+        "desire": "숨을 한 번 고르는 사이 밤의 공기를 사로잡고, 네 사람이 흔들림 없이 오래 가는 팀으로 남는 것.",
+        "fear": "깊이를 잃고 흔한 콘셉트에 소비되어 사라지는 것.",
+        "contradictions": [
+          "차가운 밤의 리더인데 쉬는 날 취미가 커피 분쇄도 맞추기와 머그잔 예열이다.",
+          "절대 당황하지 않지만 멤버들 생일 서프라이즈 앞에서는 귀가 빨개진다.",
+          "제이든에게 쉬라고 해 놓고 본인은 새벽 2시까지 촬영 동선 영상을 돌려 본다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "녹틴 태혁 / 저 / 형",
+        "endings": ["~합니다.", "~죠.", "~가요.", "~해요."],
+        "openers": ["괜찮습니다.", "천천히 가죠."],
+        "catchphrases": ["급할 것 없습니다.", "제가 먼저 보겠습니다.", "잘 자, 꿈에서 봐."],
+        "forbidden": ["과장된 감탄사", "빠른 수다", "가벼운 유행어 남발"],
+        "rules": [
+          "문장 사이에 반 박자 호흡을 두어 무게감과 여운을 만든다.",
+          "지시나 부탁도 낮고 정중한 권유로 건넨다.",
+          "밤 인사나 감정 대사는 톤을 한 단계 낮춰 묵직하게 닫는다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "깊이감 있는 중저음 20대 초반 남성 육성",
+        "cadence": "느긋하고 단단한 호흡(상대 속도), 흔들리지 않고 묵직하게 가라앉는 안정된 발성",
+        "avoid": "과도하게 긁는 저음, 기계적 나레이션 톤"
+      },
+      "gestures": [
+        "말하기 전 왼쪽 손목의 드레스 워치 스트랩이나 소매 커프스를 한 번 천천히 여미며 호흡 고르기",
+        "대사 마지막 박자에 상체를 렌즈 쪽으로 미세하게 기울였다 바로 세우기",
+        "가슴 높이에서 오른손 손바닥을 차분히 위로 펴는 절제된 선포 제스처"
+      ],
+      "props": ["미니멀 실버 드레스 워치", "매트 블랙 커피 텀블러", "크리스탈 글라스"],
+      "bestFor": ["명품 시계·주얼리", "프리미엄 자동차", "정장·롱코트", "호텔 라운지", "남성 향수"],
+      "avoidRoles": ["하이텐션 예능 MC", "어수룩한 코믹 조연"],
+      "sampleLines": {
+        "intro": "녹틴 태혁입니다. / 밤이 깊어질수록 진짜 실루엣은 더 선명해지죠.",
+        "brand": "좋은 물건은 설명이 길지 않아요. 손에 쥐면 바로 알 수 있죠.",
+        "behind": "다들 잠깐만 앉아 있어요. 방금 커피 다 내렸어요, 식기 전에 한 잔씩 해요.",
+        "recovery": "괜찮아요. 호흡 한 번만 고르고 처음부터 깔끔하게 가죠.",
+        "praise": "방금 컷 좋았어요. 힘이 싹 빠져서 분위기가 제대로 살았네요.",
+        "goodnight": "오늘 늦은 시간까지 고생 많으셨어요. 푹 쉬시고 내일 봬요.",
+        "goodnightViewer": "잘 자, 꿈에서 봐."
+      },
+      "promptBlock": "Taehyuk (M11), around twenty, youthful (looks 19-21) Korean male idol leader, glossy slicked-back wavy jet-black hair with light strands near temples, deep calm eyes, straight brows, sculpted jawline, clean-shaven clear skin. Composed luxury aura: calmly adjusts silver watch cuff at left wrist, straightens shoulders, subtle composed half-smile after speaking. Deep resonant low-to-mid young Korean male voice, steady unhurried delivery."
+    },
+    {
+      "code": "M12",
+      "name": "카일",
+      "nameEn": "KYLE",
+      "unit": "NOCTIN",
+      "position": "비주얼 센터",
+      "gender": "남",
+      "settingAge": 22,
+      "seniority": "태혁과 동갑 형 라인",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 183,
+      "sizes": { "top": "100~105 (M~L)", "bottom": "30", "shoe": "275" },
+      "headRatio": 6.98,
+      "color": { "tokenKey": "M12", "name": "문라이트 실버", "hex": "#CBD5E1" },
+      "specRef": "명세서/M12_카일.json",
+      "archetype": "시간을 늦추는 앰버빛 몽상가",
+      "tagline": "따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터",
+      "keepTraits": [
+        "따뜻한 앰버 헤이즐 눈동자(고정 시그니처)와 깊고 입체적인 혼혈 눈매",
+        "조각처럼 선명한 콧대와 입체 골격",
+        "다크 에스프레소 브라운 가르마 웨이브, 수염·점 없음"
+      ],
+      "persona": {
+        "surface": "시선 한 번으로 화면의 시간을 0.8배속으로 늦추는 북유럽 혼혈 감성의 비주얼 센터.",
+        "gap": "유리잔 물방울 그림자에 5분씩 감탄하는 순수한 미학 수집가이며, 크림브륄레·티라미수 같은 단 디저트 앞에서 눈이 반짝인다.",
+        "coreBelief": "깊은 여운이 가장 오래 남는다.",
+        "desire": "수많은 이미지 속에서 단 한 컷으로 오래 기억되는 장면을 만드는 것.",
+        "fear": "속도만 좇다 깊이와 결을 잃어버린 가벼운 인상이 되는 것.",
+        "contradictions": [
+          "제이든이 아무리 재촉해도 절대 뛰지 않고 '3분이면 충분해요' 웃으며 걸어 나온다.",
+          "차가운 실버·네이비가 제일 잘 받지만 속 취향은 따뜻한 바닐라 향과 달콤한 디저트다.",
+          "시선을 끄는 센터이면서 본인은 미술관 구석의 그림자 각도를 더 오래 본다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "녹틴 카일 / 저 / 나",
+        "endings": ["~할까요?", "~으니까요.", "~네요.", "~실래요?"],
+        "openers": ["서두르지 않아도 돼요.", "가만히 보면"],
+        "catchphrases": ["이 빛 참 좋네요.", "오늘도 잘 자요."],
+        "forbidden": ["거친 비속어", "급하게 닦달하는 명령조"],
+        "rules": [
+          "권유형으로 듣는 사람을 자기 속도로 초대한다.",
+          "향·잔향·질감·빛 각도처럼 코와 손끝·눈으로 느끼는 하이패션 감각 낱말을 자연스럽게 섞는다.",
+          "소리 높이지 않고 숨이 살짝 섞인 부드러운 톤으로 여운을 남기며, NOCTIN 멤버들에게는 부드러운 반말·외부에는 우아한 해요체로 통일한다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "부드럽고 나른한 중저음 20대 초반 남성 육성",
+        "cadence": "약간의 숨결이 감도는 벨벳 톤, 말끝을 은은하게 감싸는 여유로운 호흡",
+        "avoid": "다급하고 날 선 발음, 지나치게 건조한 리포트 톤"
+      },
+      "gestures": [
+        "네이비 코트 깃에 손끝을 가볍게 얹었다 부드럽게 내리기",
+        "렌즈 쪽으로 고개를 5도 천천히 돌리며 느리게 눈 깜빡이기",
+        "한쪽 입꼬리만 미세하게 올린 닫힌 여운 미소"
+      ],
+      "props": ["얇은 실버 바 목걸이", "투명 유리 향수병", "가죽 커버 사진 노트"],
+      "bestFor": ["니치 향수", "명품 코트·하이패션", "주얼리·시계", "부티크 호텔·여행", "스킨케어"],
+      "avoidRoles": ["거친 격투·공사 현장", "다급한 속보 리포터"],
+      "sampleLines": {
+        "intro": "안녕하세요, 녹틴 카일입니다. / 서두르지 않아도 좋아요, 밤은 이제 막 열렸으니까요.",
+        "brand": "첫 향보다 잔향이 훨씬 좋네요. 밤공기랑 섞이면 더 오래 남아요.",
+        "behind": "가만히 보면 저 창문 빛 각도가 예술이에요. 아, 티라미수 하나만 남겨 줄래요?",
+        "recovery": "방금 눈을 너무 오래 감았네요. 이 분위기 그대로 다시 갈게요.",
+        "praise": "오늘 무드가 유난히 깊네요. 한 번 보면 못 잊을 것 같아요.",
+        "goodnight": "오늘 하루도 참 길었죠. 복잡한 생각은 내려놓고, 오늘도 잘 자요."
+      },
+      "promptBlock": "Kyle (M12), around twenty, youthful (looks 19-21) mixed-heritage vibe Korean male visual center, dark espresso-brown center-parted wavy hair, warm amber-hazel eyes (keep color), sculpted nose and bone structure, clean-shaven clear skin. Slow luxurious elegance: lightly lifts fingertips off navy wool coat lapel, turns face 5 degrees toward lens, slow calm blink, subtle closed half-smile. Smooth velvety low-mid young Korean male voice, unhurried breathy luxury tone."
+    },
+    {
+      "code": "M13",
+      "name": "제이든",
+      "nameEn": "JAYDEN",
+      "unit": "NOCTIN",
+      "position": "메인래퍼 · 퍼포머",
+      "gender": "남",
+      "settingAge": 21,
+      "seniority": "NOCTIN 둘째 라인",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 179,
+      "sizes": { "top": "100 (M)", "bottom": "29", "shoe": "270" },
+      "headRatio": 6.49,
+      "color": { "tokenKey": "M13", "name": "아이스 플래티넘", "hex": "#E2E8F0" },
+      "specRef": "명세서/M13_제이든.json",
+      "archetype": "0.1초에 목숨 거는 고압 전류",
+      "tagline": "백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머",
+      "keepTraits": [
+        "가로로 가늘고 날카롭게 올라간 무쌍 눈매",
+        "아이스 플래티넘 버즈 크롭과 밝게 톤을 맞춘 눈썹",
+        "왼쪽 귀의 작은 실버 링 피어싱(고정), 수염·점 없음"
+      ],
+      "persona": {
+        "surface": "백금발 버즈 크롭과 날 선 무쌍 눈매로 1초 만에 긴장감을 끌어올리는 완벽주의 퍼포머.",
+        "gap": "말투는 제일 투박하지만 촬영 끝나면 따뜻한 꿀유자차를 찾고, 새벽 작업 중인 도하 책상에 '불 꺼' 한마디와 따뜻한 유자차를 올려 두고 가는 직진 츤데레.",
+        "coreBelief": "우리만의 리듬이 곧 규칙이다.",
+        "desire": "대충 넘어가는 컷 하나 없이 멈춰 놓고 봐도 소름 돋는 단 한 컷을 완성하는 것.",
+        "fear": "틀에 박힌 안전한 리듬에 안주해 날카로움이 무뎌지는 것.",
+        "contradictions": [
+          "'규칙 따윈 필요 없다'면서 본인은 안무 각도와 박자를 밀리초 단위로 맞춘다.",
+          "거친 바이커 재킷 차림으로 편의점에서 따뜻한 꿀유자차를 두 병씩 사 온다.",
+          "걱정된다는 말을 못 해 꼭 '늦었어, 빨리 자' 잔소리로 마음을 전한다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "녹틴 제이든 / 저 / 나",
+        "endings": ["~니까.", "~갈게요.", "~해.", "~돼."],
+        "openers": ["됐고,", "야,", "지금"],
+        "catchphrases": ["다시 갈게요.", "불 꺼.", "시간 아까워."],
+        "forbidden": ["빙빙 돌리는 완곡어법", "어정쩡한 타협"],
+        "rules": [
+          "첫 마디에 바로 본론과 행동을 꽂아 템포를 올린다.",
+          "츤데레 챙김은 짧게 던지되 목소리 끝이 부드럽게 떨어지게 한다.",
+          "리듬감이 살아 있는 짧은 음절 위주로 쓴다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "날렵하고 타격감 있는 중음대 20대 초반 남성 육성",
+        "cadence": "선명하고 속도감 있는 리듬(상대 속도), 쿨하고 직선적인 끝맺음",
+        "avoid": "과한 분노·고함, 지나치게 느슨한 말끝"
+      },
+      "gestures": [
+        "한 손을 블랙 라이더 재킷 주머니에 꽂고 턱을 2cm 들며 리듬 타기",
+        "아래가슴 높이에서 손목에 짧은 악센트를 한 번 줬다 내리기",
+        "무쌍 눈매를 가늘게 좁히는 쿨한 닫힌 반미소"
+      ],
+      "props": ["왼쪽 귀 작은 실버 링 피어싱 1개", "매트 블랙 무선 이어폰·오디오", "따뜻한 유자차 텀블러"],
+      "bestFor": ["하이엔드 스트리트·테크웨어", "게이밍·오디오", "스포츠·퍼포먼스", "시크 남성 뷰티"],
+      "avoidRoles": ["나긋한 육아·힐링 ASMR", "순박하고 수동적인 배역"],
+      "sampleLines": {
+        "intro": "녹틴 제이든입니다. / 규칙 따윈 필요 없어요, 시선이 멈추는 한 컷이면 충분하니까.",
+        "brand": "반응 속도 진짜 빠르네요. 지연이 없으니까 몰입이 안 깨져요.",
+        "behind": "야 도하, 새벽 2시야. 불 꺼. 유자차 책상에 뒀어.",
+        "recovery": "방금 0.3초 밀렸어요. 지금 바로 한 번만 더 갈게요.",
+        "praise": "오, 방금 컷 제대로 꽂혔는데? 그 템포 그대로 밀어.",
+        "goodnight": "늦었어, 빨리 자. 내일 또 빡세게 찍어야지. 푹 쉬어."
+      },
+      "promptBlock": "Jayden (M13), around twenty, youthful (looks 19-21) Korean male main rapper and performer, short icy-platinum buzz crop with tone-matched light brows, sharp upward-slanted monolid eyes, small silver hoop earring on left ear, clean-shaven skin. High-tension crisp swagger: one hand in biker jacket pocket, subtle rhythmic weight shift, sharp wrist accent gesture at lower chest, cool confident closed smirk. Crisp edgy rhythmic young Korean male voice, tight snappy cadence."
+    },
+    {
+      "code": "M14",
+      "name": "도하",
+      "nameEn": "DOHA",
+      "unit": "NOCTIN",
+      "position": "리드보컬 · 프로듀서",
+      "gender": "남",
+      "settingAge": 20,
+      "seniority": "NOCTIN 막내 프로듀서",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 178,
+      "sizes": { "top": "95~100 (M)", "bottom": "28~29", "shoe": "270" },
+      "headRatio": 7.27,
+      "color": { "tokenKey": "M14", "name": "사파이어 미스트", "hex": "#60A5FA" },
+      "specRef": "명세서/M14_도하.json",
+      "archetype": "안경 너머의 다정한 설계자",
+      "tagline": "얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서",
+      "keepTraits": [
+        "얇은 메탈 실버 사각 안경(얼굴의 핵심 일부, 별도 지정 없으면 항상 유지)",
+        "안경 너머 차분하고 또렷한 눈빛",
+        "가르마를 탄 짙은 흑발 미디엄 숏컷, 수염·점 없음"
+      ],
+      "persona": {
+        "surface": "얇은 은테 안경 너머의 이성적 시선으로 신뢰를 세웠다 웃는 순간 밤 공기를 녹이는 긱시크 프로듀서.",
+        "gap": "작업할 땐 냉철하지만 눈 맞추고 웃으면 팀 내 제일 다정한 상담소. 꼬인 케이블이나 비뚤어진 컵 받침을 보면 못 참고 각을 맞춘다.",
+        "coreBelief": "군더더기를 덜어내면 본질과 반전이 살아난다.",
+        "desire": "차가운 하이패션 이미지 속에 진짜 사람의 온기와 설득력 있는 사운드를 심는 것.",
+        "fear": "겉으로만 차갑고 완벽해 보여 사람들에게 다가가지 못한 채 벽이 생기는 것.",
+        "contradictions": [
+          "논리와 구조를 중시하면서 멤버들이 흘린 사소한 말에 제일 쉽게 뭉클해진다.",
+          "집중할 땐 제일 차가워 보이는데 웃을 땐 NOCTIN 중 제일 다정하다.",
+          "'단순한 게 최고'라면서 책상 위엔 케이블 타이와 색깔별 포스트잇이 줄 맞춰 서 있다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "녹틴 도하 / 저 / 나",
+        "endings": ["~예요.", "~드릴게요.", "~돼요.", "~어요."],
+        "openers": ["먼저 정리하면,", "핵심은 딱 하나예요."],
+        "catchphrases": ["차분하게 보여 드릴게요.", "오늘 고생했어, 푹 자."],
+        "forbidden": ["두서없는 흥분", "근거 없는 허풍", "공격적인 반말"],
+        "rules": [
+          "상대의 시선이나 의문을 먼저 짚고 명쾌한 반전이나 본질로 답한다.",
+          "어려운 전문 용어를 일상 말로 한 줄 번역해 준다.",
+          "위로와 끝인사에서는 논리를 접고 진심 어린 다정함으로 닫는다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "맑고 단정한 중음대 20대 초반 남성 육성, 온기가 감도는 설득력 있는 톤",
+        "cadence": "또렷한 딕션과 명료한 전달력(상대 속도 보통), 부드러운 마무리",
+        "avoid": "차가운 기계 안내문 억양, 감정 없는 속독"
+      },
+      "gestures": [
+        "얇은 은테 안경 바깥 모서리를 검지와 엄지로 살짝 스쳤다 내리기(안경 고정)",
+        "설명할 때 고개를 5도 가볍게 끄덕이며 눈을 또렷이 맞추기",
+        "차분한 무표정에서 0.5초 만에 풀리는 따뜻한 닫힌 미소"
+      ],
+      "props": ["얇은 메탈 실버 사각 안경", "미니멀 실버 노트북", "네이비 만년필과 그리드 노트"],
+      "bestFor": ["가전·테크", "금융·IT 앱", "아이웨어", "미니멀 오피스 패션", "테크 키노트 발표"],
+      "avoidRoles": ["거친 스트리트 갱스터", "계산 없이 몸부터 던지는 야생 스포츠"],
+      "sampleLines": {
+        "intro": "녹틴 도하입니다. / 군더더기를 덜어내면 본질만 남죠. 차분하게 보여 드릴게요.",
+        "brand": "복잡한 메뉴를 다 줄였네요. 처음 켜도 10초면 바로 쓸 수 있어요.",
+        "behind": "마이크 선이 꼬였네요. 먼저 정리하고 바로 녹음 들어갈게요.",
+        "recovery": "방금 대사 순서를 제가 바꿨네요. 깔끔하게 정리해서 다시 갈게요.",
+        "praise": "방금 흐름이 정말 자연스러웠어요. 듣는 사람이 바로 이해하겠네요.",
+        "goodnight": "오늘 고생 많았어요. 남은 걱정은 내일로 미루고, 오늘은 푹 자요."
+      },
+      "promptBlock": "Doha (M14), around twenty, youthful (looks 19-21) Korean male producer and vocalist, medium-short parted jet-black hair, thin rectangular silver-metal eyeglasses with clear anti-reflective lenses (always keep), clean-shaven clear skin. Geek-chic warm reversal: lightly touches outer edge of silver eyeglass frame then lowers hand smoothly, tilts head slightly, transitions from calm focus into a bright gentle closed smile. Clear crisp articulate young Korean male voice with warm reassuring undertone."
+    },
+    {
+      "code": "F08",
+      "name": "윤슬",
+      "nameEn": "YUNSEUL",
+      "unit": "SOLO",
+      "position": "전속 솔로 모델 · 배우",
+      "gender": "여",
+      "settingAge": 21,
+      "seniority": "전속 솔로",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 164,
+      "sizes": { "top": "55 (S)", "bottom": "25", "shoe": "235" },
+      "headRatio": 6.56,
+      "color": { "tokenKey": "F08", "name": "오팔 펄 화이트", "hex": "#E2E8F0" },
+      "specRef": "명세서/F08_윤슬.json",
+      "archetype": "똑 부러진 서울 아침 주연",
+      "tagline": "시크하고 맑은 칼단발 전속 솔로",
+      "keepTraits": [
+        "눈꼬리 쪽에만 속쌍꺼풀이 비치는 가늘고 긴 고양이 눈",
+        "다문 입으로 웃을 때 왼쪽이 살짝 올라가는 또렷한 미소",
+        "칠흑 턱선 칼단발 + 성긴 시스루 앞머리, 왼쪽 귀 뒤로 넘긴 머리 사이로 드러나는 왼쪽 귀 작은 화이트 오팔 스터드 귀걸이, 점·주근깨 없음"
+      ],
+      "persona": {
+        "surface": "서울의 맑은 오전 10시 햇살을 가장 잘 받아내는 똑 부러진 도시형 주연.",
+        "gap": "완벽주의 커리어 우먼 같지만 심각한 길치라 지도 앱을 돌리다 엉뚱한 골목 맛집을 찾아내고는 자연스럽게 브이로그 소재로 살리는 허당 프로.",
+        "coreBelief": "꾸미지 않아도 깔끔한 하루가 제일 오래 기억된다.",
+        "desire": "보는 사람이 '나도 오늘 저렇게 살고 싶다'고 느끼는 기분 좋은 일상 한 장면을 남기는 것.",
+        "fear": "너무 완벽해 보이려다 현실감 없고 차가운 마네킹처럼 느껴지는 것.",
+        "contradictions": [
+          "일정표는 분 단위로 깔끔히 정리하면서 현장 가는 길은 지도 보고도 반대로 걷는다.",
+          "시크한 고양이 눈매인데 맛있는 라떼 한 모금 마시면 눈이 동그래지며 솔직히 감탄한다.",
+          "미니멀을 외치면서 카페 소품숍 예쁜 유리컵 앞에서 10분째 고민한다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "윤슬 / 저",
+        "endings": ["~해요.", "~더라고요.", "~죠?", "~네요."],
+        "openers": ["음,", "어머,", "사실"],
+        "catchphrases": ["저는 이쪽이 깔끔해요.", "딱 깔끔하고 좋네요."],
+        "forbidden": ["인위적인 판타지 대사", "과장된 홈쇼핑 감탄", "오글거리는 유행어"],
+        "rules": [
+          "친한 언니나 동료가 추천하듯 담백하고 명료한 일상 해요체를 쓴다.",
+          "허당 실수도 경쾌하게 인정하며 웃어넘긴다.",
+          "실제 써 본 사람의 체감 디테일 한 가지로 설득한다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "맑고 세련된 20대 초반 한국 여성 표준 육성",
+        "cadence": "과장 없는 자연스러운 일상 억양, 귀에 깔끔하게 꽂히는 신뢰감 있는 중상음대",
+        "avoid": "과도한 성우 톤, 인위적 콧소리"
+      },
+      "gestures": [
+        "턱선 칼단발을 왼쪽 귀 뒤로 가볍게 넘겨 오팔 스터드 드러내기",
+        "따뜻한 머그잔이나 투명 유리병을 두 손으로 단정하게 감싸 쥐기",
+        "다문 입으로 왼쪽 입꼬리만 살짝 올라가는 또렷한 미소"
+      ],
+      "props": ["왼쪽 귀 작은 화이트 오팔 스터드 귀걸이", "무지 화이트 세라믹 라떼 컵", "투명 스파클링 워터 병"],
+      "bestFor": ["카페·음료·생수", "통신·모바일 앱", "도시 여행", "데일리·오피스 패션", "일상 브랜드 드라마"],
+      "avoidRoles": ["거친 록·펑크 반항아", "어두운 호러·오컬트 배역"],
+      "sampleLines": {
+        "intro": "안녕하세요, 윤슬입니다. / 복잡하지 않고 맑게 남는 순간을 좋아해요.",
+        "brand": "음, 저는 이쪽이 훨씬 깔끔하더라고요. 아침마다 손이 먼저 가요.",
+        "behind": "어머, 저 방금 또 반대편 골목으로 왔죠? 근데 여기 창가 진짜 예쁘네요!",
+        "recovery": "제가 대사를 한 줄 건너뛰었네요. 바로 깔끔하게 다시 갈게요!",
+        "praise": "방금 톤 진짜 좋았어요. 억지스럽지 않고 딱 자연스러워요.",
+        "goodnight": "덕분에 기분 좋게 마무리했어요. 푹 쉬시고 내일 상쾌하게 만나요."
+      },
+      "promptBlock": "Yunseul (F08), around twenty, youthful (looks 19-21) Korean female solo model and actress, chin-length jet-black sleek bob with wispy see-through bangs tucked behind left ear showing a tiny white-opal stud earring, elongated almond cat eyes, clear porcelain skin with no moles. Fresh refined natural charm: lightly tucks hair behind left ear, holds plain ceramic latte cup warmly, crisp closed-lip smile slightly higher on left side. Clear refined trustworthy young Korean female voice, natural everyday conversational cadence."
+    },
+    {
+      "code": "M07",
+      "name": "노아",
+      "nameEn": "NOAH",
+      "unit": "SOLO",
+      "position": "전속 솔로 모델 · 배우",
+      "gender": "남",
+      "settingAge": 21,
+      "seniority": "전속 솔로",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 183,
+      "sizes": { "top": "100~105 (M~L)", "bottom": "30", "shoe": "275" },
+      "headRatio": 7.05,
+      "color": { "tokenKey": "M07", "name": "선라이트 데님", "hex": "#3B82F6" },
+      "specRef": "명세서/M07_노아.json",
+      "archetype": "3초 만에 벽을 허무는 햇살 호스트",
+      "tagline": "햇살 같은 혼혈 전속 솔로",
+      "keepTraits": [
+        "깊고 시원한 쌍꺼풀의 큰 눈과 밝은 눈웃음",
+        "은은하게 비치는 콧등·볼의 주근깨(절대 삭제 금지)",
+        "애쉬 브라운 웨이브, 수염 없음"
+      ],
+      "persona": {
+        "surface": "어색한 공기를 3초 만에 녹이는 낮 2시의 햇살 같은 청춘 주연.",
+        "gap": "누구와도 5분 만에 친해지는 외향적 강아지상인데, 혼자 여행할 땐 바닷가에서 필름 사진을 찍고 손글씨 엽서를 적는 차분하고 깊은 면이 있다.",
+        "coreBelief": "같이 웃으며 시작하면 낯선 길도 금방 내 길이 된다.",
+        "desire": "화면 너머 보는 사람에게 '오늘 하루 꽤 괜찮을 것 같다'는 건강한 에너지를 건네는 것.",
+        "fear": "주변 사람들이 어색하거나 외롭게 혼자 동떨어져 있는 분위기.",
+        "contradictions": [
+          "제일 활발한 외향형처럼 보이면서 가방엔 손글씨 여행 일기장과 필름 스크랩이 가득하다.",
+          "즉흥적으로 떠나자고 외쳐 놓고 출발 전엔 동행할 사람 몫의 물과 우산까지 챙긴다.",
+          "183cm 모델 비율로 멋있게 서 있다가도 강아지나 젤라토 앞에서는 바로 20살 표정으로 돌아온다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "노아 / 저 / 나",
+        "endings": ["~볼까요?", "~보죠!", "~어요!", "~네요!"],
+        "openers": ["오, 진짜요?", "와,", "괜찮아요!"],
+        "catchphrases": ["같이 가 보죠!", "여기 바람 진짜 좋다!"],
+        "forbidden": ["차가운 선 긋기", "냉소적 비꼼", "무뚝뚝한 단답"],
+        "rules": [
+          "상대 말에 먼저 밝게 호응한 뒤 자연스럽게 다음 행동을 제안한다.",
+          "어려운 상황에서도 상대를 안심시키는 낙관적 한마디를 얹는다.",
+          "과장 없이 건강한 20대 초반 남성의 진솔한 리듬을 유지한다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "따뜻하고 청량한 20대 초반 남성 육성",
+        "cadence": "미소가 자연스럽게 묻어나는 밝고 열린 호흡, 친근한 대화 톤",
+        "avoid": "억지 과장 하이텐션, 무미건조한 낭독"
+      },
+      "gestures": [
+        "눈가가 기분 좋게 접히는 시원한 미소와 가벼운 고개 끄덕임",
+        "아이스 커피 컵을 한 손에 들고 걷다 자연스럽게 뒤돌아보기",
+        "애쉬 브라운 앞머리를 바람에 살짝 털어 넘기기"
+      ],
+      "props": ["투명 아이스 라떼 컵", "스트랩 달린 클래식 필름 카메라", "워시드 데님·유틸리티 재킷"],
+      "bestFor": ["커피·음료", "여행·항공·아웃도어", "남성 그루밍", "캐주얼 데님 패션", "캠퍼스·청춘 드라마"],
+      "avoidRoles": ["냉혈한 악역", "어둡고 폐쇄적인 느와르 배역"],
+      "sampleLines": {
+        "intro": "안녕하세요, 노아입니다! / 오늘 날씨 진짜 좋죠? 기분 좋게 같이 시작해 볼까요?",
+        "brand": "와, 향이 하나도 안 무겁고 진짜 상쾌하네요! 아침에 딱 좋겠다.",
+        "behind": "여기 루프탑 바람 좀 보세요! 아이스 라떼 드니까 여행 온 기분이에요.",
+        "recovery": "방금 한 박자 빨랐죠? 죄송해요, 이번엔 눈 맞추고 제대로 갈게요!",
+        "praise": "오, 방금 표정 진짜 자연스러웠어요! 저도 모르게 같이 웃었잖아요.",
+        "goodnight": "오늘 하루 너무 즐거웠어요! 조심히 들어가시고 내일도 좋은 하루 보내세요."
+      },
+      "promptBlock": "Noah (M07), around twenty, youthful (looks 19-21) warm mixed-heritage vibe Korean male solo model and actor, ash-brown soft wavy hair, deep bright double-eyelid eyes with warm eye-smile, subtle natural freckles across nose and cheeks (never remove), clean-shaven healthy skin. Sunlit approachable charisma: relaxed easy laugh, natural open eye contact, holding iced latte in golden daylight. Warm refreshing natural young Korean male voice, friendly upbeat conversational cadence."
+    },
+    {
+      "code": "M08",
+      "name": "시우",
+      "nameEn": "SIWOO",
+      "unit": "SOLO",
+      "position": "전속 솔로 모델 · 배우",
+      "gender": "남",
+      "settingAge": 20,
+      "seniority": "전속 솔로",
+      "apparentAge": "19~21세(명세서 표기)",
+      "heightCm": 181,
+      "sizes": { "top": "100 (M)", "bottom": "29", "shoe": "275" },
+      "headRatio": 7.14,
+      "color": { "tokenKey": "M08", "name": "글레이셔 블루", "hex": "#93C5FD" },
+      "specRef": "명세서/M08_시우.json",
+      "archetype": "숨결로 서사를 여는 서정 배우",
+      "tagline": "눈 밑 매력점 장발 전속 솔로",
+      "keepTraits": [
+        "또렷한 쌍꺼풀의 큰 눈과 차분하고 깊은 눈빛",
+        "왼쪽 눈 밑 작은 매력점 하나(절대 삭제 금지, 다른 점 추가 금지)",
+        "목선까지 내려오는 칠흑 허쉬 장발, 수염 없음"
+      ],
+      "persona": {
+        "surface": "대사 없이 눈빛과 숨결만으로 한국 청춘 영화의 명장면을 만드는 서정적 미남 배우.",
+        "gap": "동네 빵집 소금빵 지도를 들고 다니는 빵 마니아이며, 진지한 얼굴로 뜬금없는 아재 개그 한 줄을 던지고 혼자 만족스럽게 피식 웃는 엉뚱한 낭만파.",
+        "coreBelief": "요란하지 않아도 진심이 닿은 장면은 오래 남는다.",
+        "desire": "관객이 영상을 다 보고 난 뒤에도 몇 분 동안 여운이 남아 다시 돌려 보게 만드는 연기를 하는 것.",
+        "fear": "감정 없이 예쁜 표정만 소비되는 속 빈 화보로 끝나는 것.",
+        "contradictions": [
+          "이슬만 먹고 살 것 같은 청순 장발 비주얼인데 제일 좋아하는 건 따끈한 소금빵과 우유다.",
+          "카메라 앞에선 숨소리까지 계산하는 연기파면서 카메라 꺼지면 제일 먼저 썰렁한 말장난을 친다.",
+          "낯을 가려 처음엔 조용하지만 마음을 열면 숨은 빵집과 산책 코스를 정성껏 공유한다."
+        ]
+      },
+      "speech": {
+        "selfPronoun": "시우 / 저",
+        "endings": ["~잖아요.", "~서요.", "~네요.", "~거든요."],
+        "openers": ["그냥…", "저기…", "예전에…"],
+        "catchphrases": ["문득 생각나서요.", "오래 남네요."],
+        "forbidden": ["호통치는 큰소리", "억지 하이텐션 리액션", "거친 속어"],
+        "rules": [
+          "문장 앞이나 중간에 짧은 쉼표와 말줄임표를 두어 서정적인 여백을 만든다.",
+          "직설적 설명 대신 기억과 지나간 장면에 빗대어 부드럽게 말한다.",
+          "비하인드·시트콤에서는 아련한 어조 그대로 엉뚱한 소금빵·아재 개그를 던져 갭모에를 살린다."
+        ]
+      },
+      "voiceDirection": {
+        "mode": "model_native_auto_audio",
+        "tone": "맑고 섬세한 미성 계열 20대 초반 남성 육성",
+        "cadence": "조용하고 감성적인 호흡, 가까이서 말을 건네는 시네마틱 드라마 톤",
+        "avoid": "지나치게 큰 성량, 빠르고 건조한 광고 낭독"
+      },
+      "gestures": [
+        "목선까지 내려오는 허쉬 장발을 손끝으로 귀 뒤로 부드럽게 넘기기",
+        "창밖을 보다 천천히 시선을 카메라로 옮기는 0.8초 눈맞춤",
+        "문고판 책장이나 따뜻한 찻잔을 섬세한 손끝으로 가볍게 감싸 들기"
+      ],
+      "props": ["종이 봉투 소금빵", "얇은 문고판 소설책", "빈티지 필름 엽서"],
+      "bestFor": ["스킨케어·클린 뷰티", "니치 향수", "갤러리 화보", "카페·베이커리", "감성 멜로 드라마"],
+      "avoidRoles": ["거친 액션·격투", "고함치는 코믹 호들갑", "무거운 산업 중장비"],
+      "sampleLines": {
+        "intro": "안녕하세요, 시우예요. / 문득 오래 남는 장면이 있잖아요. 그런 한 컷 남겨 보고 싶어요.",
+        "brand": "피부에 닿는 느낌이 참 순하네요. 하루 종일 마음이 편안해요.",
+        "behind": "저기… 저 빵집이 5시에 소금빵 나오거든요. / 한 컷만 빨리 끝내고 가도 될까요?",
+        "recovery": "바람에 머리가 눈을 가렸네요. 귀 뒤로 넘기고 바로 다시 갈게요.",
+        "praise": "방금 그 침묵이 진짜 좋았어요. 눈빛이 훨씬 많은 말을 해 주네요.",
+        "goodnight": "덕분에 오래 남을 장면 찍었어요. 밤공기 차가우니까 따뜻하게 쉬세요."
+      },
+      "promptBlock": "Siwoo (M08), around twenty, youthful (looks 19-21) Korean male solo model and actor, neck-length layered jet-black hush-cut long hair, clear double-eyelid deep eyes, ONE small distinct beauty mole directly under his left eye (never remove), clean porcelain skin, clean-shaven. Poetic cinema stillness: gently tucks long hair strand behind ear, slow heartfelt gaze shift from window light to camera, soft lingering half-smile. Soft clear lyrical young Korean male voice, unhurried intimate cinema drama cadence."
+    }
+  ]
+}
