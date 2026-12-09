@@ -27,8 +27,130 @@ from bisect import bisect_right
 from pathlib import Path
 from statistics import median
 
-강조 = re.compile(r"<i>(.*?)</i>", re.S)
-맨글 = lambda t: re.sub(r"</?i>", "", t)
+강조 = re.compile(r"<i>(.*?)</i>", re.S | re.I)
+_흰색이름 = {"white", "snow", "ivory", "ghostwhite", "whitesmoke", "floralwhite"}
+# Fable r4 P1 #4: 외부 CSS 색 우회(<c.lyricA> 등) 차단을 위해 단색 모드 WebVTT 클래스는 허용 목록만 통과
+_허용웹VTT클래스 = _흰색이름 | {"fff", "ffffff", "offwhite", "speaker", "voice", "narrator", "sub", "subtitle", "caption", "plain", "default", "normal", "mono", "monochrome"}
+
+
+def _흰미색_rgb(r, g, b):
+    """단색 흰색 · 미색(예: #FFFFFF · #FFFFF0 · #FFFDFA)만 허용하고 노랑 · 금색 계열은 거른다."""
+    return min(r, g, b) >= 230 and (max(r, g, b) - min(r, g, b)) <= 22
+
+
+def _흰미색인가(값):
+    s = re.sub(r"\s*!important\s*$", "", str(값 or "").strip().strip("\"'"), flags=re.I).strip().lower()
+    if not s:
+        return False
+    if s in _흰색이름:
+        return True
+    m = re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})", s)
+    if m:
+        hx = m.group(1)
+        if len(hx) in (3, 4):
+            r, g, b = int(hx[0] * 2, 16), int(hx[1] * 2, 16), int(hx[2] * 2, 16)
+        else:
+            r, g, b = int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)
+        return _흰미색_rgb(r, g, b)
+    m = re.fullmatch(r"rgba?\(\s*(\d{1,3})\s*(?:,\s*|\s+)(\d{1,3})\s*(?:,\s*|\s+)(\d{1,3})(?:\s*(?:,|/)\s*[\d.%]+)?\s*\)", s)
+    if m:
+        r, g, b = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        return max(r, g, b) <= 255 and _흰미색_rgb(r, g, b)
+    return False
+
+
+def _색강조있나(t):
+    """단색 흰색 · 미색을 벗어난 글자 색 지정 태그나 노래방 태그가 있으면 True(B3 · B6 · CB2 · GB14 · GB15 · GB24 · GB25)."""
+    for m in re.finditer(r"<font\b([^>]*)>", t, re.I):
+        cm = re.search(r"(?<![-\w])color\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", m.group(1), re.I)
+        if cm:
+            val = next((g for g in cm.groups() if g is not None), "")
+            if not _흰미색인가(val):
+                return True
+    # GB14 · B3: 실제 HTML 태그 내부의 style 속성만 검사하고 따옴표 없는 style=color:yellow도 차단
+    for tm in re.finditer(r"<(?:font|span|i|b|u|p|div|c)\b([^>]*)>", t, re.I):
+        for m in re.finditer(r"\bstyle\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", tm.group(1), re.I):
+            css = next((g for g in m.groups() if g is not None), "")
+            for decl in css.split(";"):
+                prop, sep, val = decl.partition(":")
+                if sep and prop.strip().lower() == "color" and not _흰미색인가(val):
+                    return True
+    for m in re.finditer(r"<c\.([^>\s]+)(?:\s[^>]*)?>", t, re.I):
+        토큰들 = [tok.lower() for tok in m.group(1).split(".") if tok]
+        if any(tok not in _허용웹VTT클래스 for tok in 토큰들):
+            return True
+    for m in re.finditer(r"\{([^}]*)\}", t):
+        inner = m.group(1)
+        if re.search(r"\\[kK][fo]?\d+", inner):
+            return True
+        for cm in re.finditer(r"\\([1-4]?)c&h([0-9a-f]+)&?", inner, re.I):
+            chan, hx = cm.group(1), cm.group(2)
+            if chan in ("3", "4"):   # 테두리(\3c) · 그림자(\4c) 색은 흰색 단색 자막 가독성용이라 허용
+                continue
+            hx6 = hx[-6:].zfill(6)
+            b, g, r = int(hx6[0:2], 16), int(hx6[2:4], 16), int(hx6[4:6], 16)
+            if not _흰미색_rgb(r, g, b):
+                return True
+    return False
+
+
+def _vtt_css색검사(원문):
+    """GB13 · GB15: WebVTT STYLE / ::cue(...) 블록(주석 제거)에 흰색 · 미색 외 color 지정이 있으면 True."""
+    for m in re.finditer(r"::cue(?:\([^)]*\))?\s*\{([^}]*)\}", 원문, re.I | re.S):
+        body = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
+        for decl in body.split(";"):
+            prop, sep, val = decl.partition(":")
+            if sep and prop.strip().lower() == "color" and not _흰미색인가(val):
+                return True
+    return False
+
+
+def _강조예외초과있나(t):
+    """GA6 · GB14 · B2: --강조예외 화면에서도 한 화면 2어절 이상 강조(분리 태그·ASS 색/노래방·비흰색 style 포함)를 차단하고, 순백 래퍼는 제외한다."""
+    칠한어절 = []
+    for m in re.finditer(r"<(font|span|b|i|u|p|div|c(?:\.[^>\s]+)?)\b([^>]*)>(.*?)</(?:font|span|b|i|u|p|div|c)>", t, re.I | re.S):
+        tag, attrs, body = m.group(1).lower(), m.group(2) or "", m.group(3)
+        비흰색 = False
+        if tag == "i":
+            비흰색 = True
+        elif tag.startswith("c."):
+            비흰색 = any(tok not in _허용웹VTT클래스 for tok in tag[2:].split(".") if tok)
+        elif tag == "font":
+            cm = re.search(r"(?<![-\w])color\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", attrs, re.I)
+            if cm and not _흰미색인가(next((g for g in cm.groups() if g is not None), "")):
+                비흰색 = True
+        if not 비흰색 and re.search(r"(?<![-\w])style\s*=", attrs, re.I):
+            for sm in re.finditer(r"(?<![-\w])style\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", attrs, re.I):
+                css = next((g for g in sm.groups() if g is not None), "")
+                for decl in css.split(";"):
+                    prop, sep, val = decl.partition(":")
+                    if sep and prop.strip().lower() == "color" and not _흰미색인가(val):
+                        비흰색 = True
+        if 비흰색:
+            w = 맨글(body).strip()
+            if w:
+                칠한어절.extend(w.split())
+    if len(칠한어절) > 1:
+        return " ".join(칠한어절)
+    if re.search(r"\{[^}]*\\[kK][fo]?\d+[^}]*\}", t):
+        w = 맨글(t).strip()
+        if w:
+            return w
+    # ASS 비흰색 색 지시가 걸린 뒤 본문이 2어절 이상이면 차단
+    for m in re.finditer(r"\{([^}]*)\}([^{]*)", t):
+        inner, tail = m.group(1), 맨글(m.group(2)).strip()
+        for cm in re.finditer(r"\\([1-4]?)c&h([0-9a-f]+)&?", inner, re.I):
+            chan, hx = cm.group(1), cm.group(2)
+            if chan in ("3", "4"):
+                continue
+            hx6 = hx[-6:].zfill(6)
+            b, g, r = int(hx6[0:2], 16), int(hx6[2:4], 16), int(hx6[4:6], 16)
+            if not _흰미색_rgb(r, g, b) and len(tail.split()) > 1:
+                return tail
+    return None
+
+
+맨글 = lambda t: re.sub(r"</?(?:i|font\b[^>]*|span\b[^>]*|c(?:\.[^>\s]+)*(?:\s[^>]*)?)>|\{\\[^}]*\}", "", t, flags=re.I)
 
 
 # SRT를 첫 인자로 주거나 기존 원고에 --자막시각 <SRT>를 붙인다.
@@ -75,13 +197,16 @@ def 글읽기(p: Path):
     return [(str(i + 1), l) for i, l in enumerate(p.read_text(encoding="utf-8").splitlines()) if l.strip()]
 
 
-def 글검사(화면들, 장면글=None):
-    """원고만으로 보는 것 — 강조 어절 · 마침표 · 빈칸 · 장면 글과 겹침."""
+def 글검사(화면들, 장면글=None, 단색=False, 강조예외=None):
+    """원고만으로 보는 것 — 강조 어절 · 마침표 · 빈칸 · 장면 글과 겹침 · 단색 통일."""
+    예외집합 = {str(x).strip() for x in (강조예외 or ()) if str(x).strip()}
     out = []
     for 이름, t in 화면들:
         s = 맨글(t)
         for m in 강조.finditer(t):
-            w = m.group(1)
+            w = 맨글(m.group(1))
+            if not w.strip():
+                continue
             i = s.find(w)
             if i < 0:
                 out.append(("걸림", 이름, f"강조한 글을 본문에서 찾지 못했다 — 「{w}」")); continue
@@ -97,7 +222,8 @@ def 글검사(화면들, 장면글=None):
     if 장면글:
         연도 = lambda x: set(re.findall(r"(?:19|20)\d{2}", x))
         for 이름, t in 화면들:
-            s, 칠한것 = 맨글(t), [m.group(1) for m in 강조.finditer(t)]
+            s = 맨글(t)
+            칠한것 = [w for m in 강조.finditer(t) for w in (맨글(m.group(1)).strip(),) if w]
             for g in 장면글:
                 같은해 = 연도(s) & 연도(g)
                 if 같은해:
@@ -105,17 +231,36 @@ def 글검사(화면들, 장면글=None):
                     if any(연도(w) & 같은해 for w in 칠한것):
                         out.append(("걸림", 이름, f"장면 안 글이 이미 말한 연도를 자막에서 또 칠했다 — 「{칠한것[0]}」 · 장면 「{g}」(같은 말이 두 색으로 두 번 · 점검표 61)"))
     # 강조를 고르는 규칙 — 줄마다 갈래가 다르면 보는 사람이 그 색의 뜻을 배울 수 없다(11-14 맹검 둘이 따로 같은 말을 했다)
-    칠한화면 = [(이름, m.group(1)) for 이름, t in 화면들 for m in 강조.finditer(t)]
+    칠한화면 = [(이름, w) for 이름, t in 화면들 for m in 강조.finditer(t) for w in (맨글(m.group(1)).strip(),) if w]
+    if 단색:
+        out += _단색검사(화면들, 예외집합)
     if 칠한화면:
         비율 = len({이름 for 이름, _ in 칠한화면}) / max(1, len(화면들))
-        if 비율 > 0.5:
-            out.append(("확인", "-", f"자막 {len(화면들)}화면 가운데 {len({이름 for 이름, _ in 칠한화면})}곳을 칠했다({비율*100:.0f}%) — 줄마다 색이 있으면 강조가 아니라 무늬가 된다(점검표 61)"))
+        if not 단색 and 비율 > 0.5:
+            out.append(("확인", "-", f"자막 {len(화면들)}화면 가운데 {len({이름 for 이름, _ in 칠한화면})}곳을 칠했다({비율*100:.0f}%) — 줄마다 색이 있으면 AI 노래방 자막 무늬가 된다(점검표 61 · 12-08)"))
         갈래 = lambda w: ("때" if re.search(r"(?:19|20)\d{2}|겨울|여름|봄|가을|크리스마스|설날|추석", w) else
                         "사람" if re.search(r"할머니|할아버지|엄마|아빠|아이|아들|딸|손녀|손자|우리", w) else "그 밖")
         종류 = {갈래(w) for _, w in 칠한화면}
         if len(종류) > 1:
             보기 = " · ".join(f"「{w}」({갈래(w)})" for _, w in 칠한화면[:5])
             out.append(("확인", "-", f"칠한 낱말의 갈래가 섞였다({' · '.join(sorted(종류))}) — {보기}. 한 갈래로 묶지 않으면 그 색이 무엇을 뜻하는지 읽히지 않는다(점검표 61)"))
+    return out
+
+
+def _단색검사(화면들, 예외집합, 꼬리=""):
+    """단색 자막 기준(--단색) 위반 검사 — 강조 태그와 비흰색 색·노래방 태그, 예외 화면의 다어절 통강조를 잡는다."""
+    out = []
+    정규예외 = set(예외집합) if 꼬리 else {x for x in 예외집합 if not x.lower().startswith("srt:")}
+    칠한 = [(이름, w) for 이름, t in 화면들 for m in 강조.finditer(t) for w in (맨글(m.group(1)).strip(),) if w]
+    예외밖강조 = [(이름, w) for 이름, w in 칠한 if str(이름) not in 정규예외]
+    색지정화면 = [이름 for 이름, t in 화면들 if _색강조있나(t) and str(이름) not in 정규예외]
+    예외다어절 = [(이름, w) for 이름, t in 화면들 if str(이름) in 정규예외 and (w := _강조예외초과있나(t))]
+    if 예외밖강조:
+        out.append(("걸림", f"{꼬리}-" if 꼬리 else "-", f"단색 자막 기준(--단색{꼬리})인데 강조 태그가 {len(예외밖강조)}곳 들어 있다 — 노란색 · 금색 강조는 AI 노래방 자막처럼 보이므로 단색 흰색 · 미색으로 통일한다(점검표 61 · 12-08)"))
+    if 색지정화면:
+        out.append(("걸림", f"{꼬리}{색지정화면[0]}" if 꼬리 else 색지정화면[0], f"단색 자막 기준(--단색{꼬리})인데 색 지정 태그(<font color>/ASS 색)가 {len(색지정화면)}화면에 들어 있다 — 단색 흰색 · 미색으로 통일한다(점검표 61 · GA22)"))
+    for 이름, w in 예외다어절:
+        out.append(("걸림", f"{꼬리}{이름}" if 꼬리 else 이름, f"강조 예외 화면이라도 한 어절만 칠한다 — 다어절 「{w}」 전체 강조는 금지다(점검표 61 · GA6)"))
     return out
 
 
@@ -210,7 +355,38 @@ def main(argv):
     화면들 = ([(str(i), " ".join(lines)) for i, (_, _, lines) in enumerate(큐, 1)]
            if 원고.suffix.lower() == ".srt" else 글읽기(원고))
     장면글 = [s.strip() for s in (값("--장면글") or "").split(";") if s.strip()]
-    out = 글검사(화면들, 장면글)
+    강조예외 = [s.strip() for s in (값("--강조예외") or "").split(",") if s.strip()]
+    out = 글검사(화면들, 장면글, 단색="--단색" in argv, 강조예외=강조예외)
+    if "--단색" in argv:
+        for src_p in [원고] + ([Path(srt)] if srt and str(srt) != str(원고) else []):
+            try:
+                raw_txt = src_p.read_text(encoding="utf-8-sig")
+                if _vtt_css색검사(raw_txt):
+                    out.append(("걸림", src_p.name, "WebVTT STYLE/::cue 블록에 흰색 · 미색 외 color 지정이 들어 있다(점검표 61 · GB13)"))
+            except OSError as e:
+                out.append(("걸림", src_p.name, f"WebVTT STYLE/::cue 검사용 원문을 읽지 못했다(점검표 61 · CB3): {e}"))
+    if "--단색" in argv and 큐 is not None and 원고.suffix.lower() != ".srt":
+        # GB23 · GB3 · B5 · Fable r4 P1 #3: 공백 정규화 + 동일 문구 출현 순번(norm, nth) 1:1 매칭으로
+        # 2줄 JSON 원고도 정상 일치시키고, 중복 후렴의 첫 줄 예외가 둘째 큐로 퍼지지 않게 막는다.
+        예외셋 = {str(x).strip() for x in 강조예외 if str(x).strip()}
+        원고카운트, 예외원고키 = {}, set()
+        for 이름, t in 화면들:
+            norm = " ".join(맨글(t).split())
+            if not norm:
+                continue
+            원고카운트[norm] = 원고카운트.get(norm, 0) + 1
+            if str(이름) in 예외셋:
+                예외원고키.add((norm, 원고카운트[norm]))
+        srt예외 = {x[4:].strip() for x in 예외셋 if x.lower().startswith("srt:")}
+        큐화면들 = [(str(i), " ".join(lines)) for i, (_, _, lines) in enumerate(큐, 1)]
+        큐카운트, 적용예외 = {}, set()
+        for 이름, t in 큐화면들:
+            norm = " ".join(맨글(t).split())
+            if norm:
+                큐카운트[norm] = 큐카운트.get(norm, 0) + 1
+            if 이름 in srt예외 or (norm and (norm, 큐카운트[norm]) in 예외원고키):
+                적용예외.add(이름)
+        out += _단색검사(큐화면들, 적용예외, 꼬리=" · SRT ")
     if "--말구간" in argv or "--영상" in argv:
         if 큐 is None:
             print("말자막의 시각이 필요하다. SRT를 주거나 --자막시각으로 지정한다", file=sys.stderr)
