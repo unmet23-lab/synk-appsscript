@@ -50,7 +50,7 @@ test('bulk URL validation, duplicates, shared ownership and deactivation',async 
 test('admin can bind existing public statistics reader without creating owner or publishing credentials',async t=>{
  const {app,client}=await fixture(t,async c=>({channel:{externalId:c.externalId},posts:[],coverage:{status:'complete',ownerAuthorized:false}}));const a=await client();
  const staff=app.store.createUser({name:'Staff',email:'public-reader-staff@example.test',password:'staff-valid-password',role:'member'});
- const c=(await a('/api/channels',{urls:'https://www.youtube.com/@yuhokorean',ownerId:staff.id})).data.added[0];
+ const c=(await a('/api/channels',{urls:'https://www.youtube.com/@synkshift',ownerId:staff.id})).data.added[0];
  const m=await client(staff.email,'staff-valid-password');
  assert.equal((await m(`/api/channels/${c.id}/public-collection`,{})).status,403);
  assert.equal((await a(`/api/channels/${c.id}/public-collection`,{})).status,409,'missing shared reader is not silently provisioned');
@@ -75,14 +75,14 @@ test('admin can bind existing public statistics reader without creating owner or
  assert.equal((await a(`/api/channels/${c.id}/public-collection`,{})).status,200);
  assert.equal(app.store.get('channels',c.id).connectionVersion,version);
  assert.deepEqual(app.store.secret('collection:youtube-public').channelIds,['existing',c.id],'binding is idempotent');
- const other=(await a('/api/channels',{urls:'https://www.instagram.com/yuhokorean/'})).data.added[0];
+ const other=(await a('/api/channels',{urls:'https://www.instagram.com/synkshift_ai/'})).data.added[0];
  assert.equal((await a(`/api/channels/${other.id}/public-collection`,{})).status,400);
- const report=await a('/api/analytics?business=LAB');assert.equal(report.data.scope.business,'LAB');assert.equal(report.data.channels.length,2);
- assert.equal((await a('/api/analytics?business=SHIFT')).data.channels.length,0);
+ const report=await a('/api/analytics?business=SHIFT');assert.equal(report.data.scope.business,'SHIFT');assert.equal(report.data.channels.length,2);
+ assert.equal((await a('/api/analytics?business=LAB')).data.channels.length,0);
  assert.equal((await a('/api/settings',{enabled:true,hoursKst:[9,21]})).status,200);
  assert.deepEqual((await a('/api/state')).data.schedule.hoursKst,[9,21]);
  assert.equal((await a('/api/settings',{hourKst:10})).status,200);assert.deepEqual((await a('/api/state')).data.schedule.hoursKst,[10,21]);
- assert.equal((await a('/api/analytics?business=LAB')).data.unassignedChannelCount,1);
+ assert.equal((await a('/api/analytics?business=SHIFT')).data.unassignedChannelCount,1);
  assert.equal((await a('/api/settings',{enabled:true,hoursKst:[9,24]})).status,400);
 });
 test('public reader binding preserves a running recent collection on the target or another reader channel',async t=>{
