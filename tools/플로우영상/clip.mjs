@@ -6,8 +6,11 @@
 //   → 내기 전 확인(창의 모델 이름 · 「생성 시 N 크레딧」 · 창 단추 선택 상태 · 칩 · 그림 칸 9:16 · 끝 칸 · 지시문 일치 · 띠 없음) + 확대 캡처
 //   → 「생성 시작」 한 번(진짜 클릭) → 줄이 생겼는지 · 칸이 비었는지 → 크레딧(접수 뒤)
 //   → 줄이 정해질 때까지(끝난 판 제목 + 실패 판 = 판 수, % 없음) → 끝난 판이 있으면 줄 「다운로드」(saveAs) → 크레딧(끝).
-// 멈춤: 「크레딧 추가」 띠 · 예산 · 확인 실패 · 접수 줄 없음. 「다시 시도」 · 다시 누르기 · 결제 · 업스케일은 하지 않는다.
+// 멈춤: 「크레딧 추가」 띠 · 예산 · 확인 실패 · 접수 줄 없음. 「다시 시도」 · 다시 누르기 · 결제는 하지 않는다.
+// 이 실행기는 720p 생성과 검수용 720p 받기까지만 한다. 고른 판의 4K 업스케일은 넣기 · 4k 명령이 up4k.mjs로 따로 한다(12-09) —
+//   그때 쓰라고 rec에 계정(account) · 프로젝트 주소(projectUrl) · 받은 파일 이름(destFile)을 남긴다.
 const fs = await import("node:fs");
+const path = await import("node:path");
 const { pathToFileURL } = await import("node:url");
 const L = await import(new URL("./lib.mjs", import.meta.url).href);
 const { round: R, id, run = id, prompt: promptOverride = null, key: keyOverride = null, finish = false } = globalThis.V4;
@@ -25,7 +28,12 @@ if (!plan) {
   const t0 = Date.now();
   const res = L.loadRes();
   const rec = (res[run] = res[run] || {});
-  const save = () => L.saveRes(res);
+  // 장부를 통째로 덮지 않고 디스크의 최신 장부에 내 run 키만 합친다(GPT 6.2 Sol GA6) — 같이 도는 up4k.mjs가 쓴 upscale4k(다른 샷 · 같은 샷)는
+  // 디스크 것을 그대로 두고, 이 실행기가 처음 읽은 옛 upscale4k로 덮지 않는다
+  const save = () => L.saveResKey(run, (cur) => {
+    const { upscale4k: _처음읽은4k, ...mine } = rec;
+    return { ...(cur && typeof cur === "object" ? cur : {}), ...mine };
+  });
   let stop = null, task = null;
   try {
     const { full, src } = L.loadPrompts(R);
@@ -46,6 +54,8 @@ if (!plan) {
     await L.fixInput(page, R);
     const PROJ = (res._projects || {})[L.projKey(plan.proj)];
     if (!PROJ) throw new Error("멈춤 — 프로젝트 주소 기록 없음");
+    Object.assign(rec, { account: L.ACCOUNT, projectUrl: PROJ });
+    save();
     // 10-28 E08x: 올리기 라운드 바로 뒤 같은 주소에서 「시작」을 누르면 검색칸 없는 그림 목록 창이 떴다 — 주소가 같아도 늘 새로 읽는다
     {
       // 10-27 C04v: 「load」를 15초 안에 못 기다려 goto가 던졌다(문서는 interactive까지 옴) — 이어서 아래 준비 확인으로 기다린다
@@ -81,113 +91,124 @@ if (!plan) {
     L.step(R, "이미 낸 줄?", { already, found: st.found });
 
     if (!already) {
-      // 크레딧(전) · 예산
-      const cb = await L.readCredits(page, R, "접수 전 " + run);
-      Object.assign(rec, { creditsBefore: cb.credits, creditsBeforeAt: cb.at, watermark: cb.watermark });
-      save();
-      const cost = L.num(plan.cost);
-      if (cb.credits < cost) throw new Error("멈춤 — 크레딧이 모자람(" + cb.credits + " < " + cost + ")");
-      // 11-26: 이 계정에 남을 크레딧이 바닥 밑이면 내지 않는다 — 부르는 쪽이 다른 계정으로 넘기고, 두 계정 다 바닥이면 그 편은 정지 그림 판으로 만든다
-      if (cb.credits - cost < L.FLOOR) throw new Error(`멈춤 — Flow 크레딧 바닥(${L.ACCOUNT}): 남은 ${cb.credits} − 이번 ${cost} < ${L.FLOOR}(제작 절차 「매일 편 영상은 Omni로」 — 다른 계정으로)`);
-      // 계정은 다른 세션(네이처 · 정직 UCC)과 같이 쓰므로 잔액 차이가 아니라 이 프로젝트에서 내가 접수한 줄의 값을 센다(10-27).
-      // 모든 판이 정책 실패로 끝난 줄은 환불되므로 빼고 센다.
-      const used = Object.entries(res).filter(([k, v]) => !k.startsWith("_") && !k.startsWith("그림:") && v && v.accepted && L.PLAN[v.id] && L.PLAN[v.id].proj === plan.proj
-        && !(v.failTitles >= (v.n || 2) && !(v.titles || []).length)).reduce((a, [, v]) => a + L.num(v.cost), 0);
-      L.step(R, "예산", { proj: plan.proj, used, cost, budget: L.BUDGET, account: cb.credits });
-      if (used + cost > L.BUDGET) throw new Error(`멈춤 — 예산: 이미 ${used} + 이번 ${cost} > ${L.BUDGET}`);
+      // 같은 계정의 4K 업스케일(up4k.mjs)과 잔액 읽기 → 값 내기 → 잔액 다시 읽기를 한 줄로 세운다(GPT 6.2 Sol r2 GA4).
+      // 「접수 뒤」 크레딧까지 읽으면 바로 놓는다 — 10분짜리 생성 기다림 · 720p 받기(받기 잠금) 동안은 쥐지 않는다
+      const creditToken = await L.takeCreditLock(page, R, L.ACCOUNT);
+      if (!creditToken) throw new Error("멈춤 — 크레딧 잠금을 400초 안에 못 잡음(같은 계정의 다른 굽기 · 4K가 값을 내는 중)");
+      const creditBeat = setInterval(() => L.touchCreditLock(L.ACCOUNT, creditToken), 30000);
+      if (creditBeat && typeof creditBeat.unref === "function") creditBeat.unref();
+      try {
+        // 크레딧(전) · 예산
+        const cb = await L.readCredits(page, R, "접수 전 " + run);
+        Object.assign(rec, { creditsBefore: cb.credits, creditsBeforeAt: cb.at, watermark: cb.watermark });
+        save();
+        const cost = L.num(plan.cost);
+        if (cb.credits < cost) throw new Error("멈춤 — 크레딧이 모자람(" + cb.credits + " < " + cost + ")");
+        // 11-26: 이 계정에 남을 크레딧이 바닥 밑이면 내지 않는다 — 부르는 쪽이 다른 계정으로 넘기고, 두 계정 다 바닥이면 그 편은 정지 그림 판으로 만든다
+        if (cb.credits - cost < L.FLOOR) throw new Error(`멈춤 — Flow 크레딧 바닥(${L.ACCOUNT}): 남은 ${cb.credits} − 이번 ${cost} < ${L.FLOOR}(제작 절차 「매일 편 영상은 Omni로」 — 다른 계정으로)`);
+        // 계정은 다른 세션(네이처 · 정직 UCC)과 같이 쓰므로 잔액 차이가 아니라 이 프로젝트에서 내가 접수한 줄의 값을 센다(10-27).
+        // 모든 판이 정책 실패로 끝난 줄은 환불되므로 빼고 센다.
+        const used = Object.entries(res).filter(([k, v]) => !k.startsWith("_") && !k.startsWith("그림:") && v && v.accepted && L.PLAN[v.id] && L.PLAN[v.id].proj === plan.proj
+          && !(v.failTitles >= (v.n || 2) && !(v.titles || []).length)).reduce((a, [, v]) => a + L.num(v.cost), 0);
+        L.step(R, "예산", { proj: plan.proj, used, cost, budget: L.BUDGET, account: cb.credits });
+        if (used + cost > L.BUDGET) throw new Error(`멈춤 — 예산: 이미 ${used} + 이번 ${cost} > ${L.BUDGET}`);
 
-      // 설정 → 시작 그림 → 지시문
-      rec.settings = await L.ensureSettings(page, R, plan);
-      save();
-      let s = await L.readSettings(page);
-      if (s.frames.length || s.prompt.trim()) {
-        // 앞 라운드가 접수 전에 멈추면 그 칸 그림 · 지시문이 남는다(10-23 23:34 S07 → S10). 이 프로젝트는 이 시험만 쓰므로 남은 것은 내 것이다.
-        // 그림 칩 위 취소 표시를 한 번 누르고(메뉴 · 창이 뜨면 Escape 후 멈춤), 지시문은 전체 지우기. 그래도 남으면 멈춘다.
-        L.step(R, "남은 칸 비우기", { frames: s.frames, prompt: s.prompt.trim().slice(0, 30) });
-        for (let k = 0; k < 3 && (await L.readSettings(page)).frames.length; k++) {   // 시작 · 끝 칩이 둘 남을 수 있다(끝 그림 클립)
-          const c = await page.evaluate(() => {
-            const b = document.querySelector('flow-ingredient-bar button[aria-label="이미지 소재"]');
-            if (!b) return null;
-            const r = b.getBoundingClientRect();
-            return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-          });
-          if (!c) throw new Error("멈춤 — 남은 그림 칩을 못 찾음");
-          try { await page.mouse.move(c.x, c.y); } catch {}
-          await page.waitForTimeout(600);
-          await page.mouse.click(c.x, c.y, { label: "remove leftover start frame" });
-          await page.waitForTimeout(1200);
-          const pop = await page.evaluate(() => document.querySelectorAll("[role=dialog], [role=menu]").length);
-          if (pop) { await page.keyboard.press("Escape"); throw new Error("멈춤 — 그림 칩을 누르자 메뉴 · 창이 열림(" + pop + ")"); }
+        // 설정 → 시작 그림 → 지시문
+        rec.settings = await L.ensureSettings(page, R, plan);
+        save();
+        let s = await L.readSettings(page);
+        if (s.frames.length || s.prompt.trim()) {
+          // 앞 라운드가 접수 전에 멈추면 그 칸 그림 · 지시문이 남는다(10-23 23:34 S07 → S10). 이 프로젝트는 이 시험만 쓰므로 남은 것은 내 것이다.
+          // 그림 칩 위 취소 표시를 한 번 누르고(메뉴 · 창이 뜨면 Escape 후 멈춤), 지시문은 전체 지우기. 그래도 남으면 멈춘다.
+          L.step(R, "남은 칸 비우기", { frames: s.frames, prompt: s.prompt.trim().slice(0, 30) });
+          for (let k = 0; k < 3 && (await L.readSettings(page)).frames.length; k++) {   // 시작 · 끝 칩이 둘 남을 수 있다(끝 그림 클립)
+            const c = await page.evaluate(() => {
+              const b = document.querySelector('flow-ingredient-bar button[aria-label="이미지 소재"]');
+              if (!b) return null;
+              const r = b.getBoundingClientRect();
+              return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+            });
+            if (!c) throw new Error("멈춤 — 남은 그림 칩을 못 찾음");
+            try { await page.mouse.move(c.x, c.y); } catch {}
+            await page.waitForTimeout(600);
+            await page.mouse.click(c.x, c.y, { label: "remove leftover start frame" });
+            await page.waitForTimeout(1200);
+            const pop = await page.evaluate(() => document.querySelectorAll("[role=dialog], [role=menu]").length);
+            if (pop) { await page.keyboard.press("Escape"); throw new Error("멈춤 — 그림 칩을 누르자 메뉴 · 창이 열림(" + pop + ")"); }
+          }
+          if ((await L.readSettings(page)).prompt.trim()) await L.typePrompt(page, "");
+          s = await L.readSettings(page);
+          L.step(R, "비운 뒤", { frames: s.frames, prompt: s.prompt.trim().slice(0, 30), slots: s.slots });
+          if (s.frames.length || s.prompt.trim()) throw new Error("멈춤 — 칸 · 지시문이 비어 있지 않음 " + JSON.stringify({ frames: s.frames, prompt: s.prompt.trim().slice(0, 30) }));
         }
-        if ((await L.readSettings(page)).prompt.trim()) await L.typePrompt(page, "");
-        s = await L.readSettings(page);
-        L.step(R, "비운 뒤", { frames: s.frames, prompt: s.prompt.trim().slice(0, 30), slots: s.slots });
-        if (s.frames.length || s.prompt.trim()) throw new Error("멈춤 — 칸 · 지시문이 비어 있지 않음 " + JSON.stringify({ frames: s.frames, prompt: s.prompt.trim().slice(0, 30) }));
+        const su = await L.pickVerified(page, R, "시작", plan.start + ".jpg");
+        rec.startUuid = su;
+        // 끝 그림(plan.end) — 시작 그림에 얼굴이 없어 Omni가 다른 얼굴을 지어낸 컷(10-24 #26 통2 닮음 0.16)에 그 사람 얼굴을 끝 칸으로 건다
+        const eu = plan.end ? await L.pickVerified(page, R, "종료", plan.end + ".jpg") : null;
+        rec.endUuid = eu;
+        await L.typePrompt(page, PROMPT);
+
+        // 내기 전 확인(누르지 않음) + 확대 캡처
+        await L.unmin(page, R);
+        const imgs = await L.slotImgs(page);
+        const slotIds = imgs.map((i) => L.uuidOf(i.src));
+        await L.openSettings(page);
+        const v = await L.readSettings(page);
+        const pi = await L.panelInfo(page);
+        await L.zoomShot(page, R, `${run}_설정확대`, L.panelRect);
+        await L.closeSettings(page);
+        const a = await L.readSettings(page);
+        await L.zoomShot(page, R, `${run}_칸확대`, L.composerRect);
+        await L.shot(page, R, `${run}_접수전`);
+        const chip = a.chip || "";
+        const dur = rec.settings.dur;
+        const checks = {
+          cost: v.cost === plan.cost,
+          model: v.model === plan.model,
+          panelSel: selected(pi, "동영상") && selected(pi, "프레임") && selected(pi, "9:16") && (plan.model === L.OMNI ? (pi.text || "").includes("길이 " + dur) : selected(pi, dur)) && selected(pi, plan.n === 1 ? "x1" : "x2") && (plan.model !== L.OMNI || selected(pi, "720p")),
+          chip: /동영상|videocam|Omni|Veo/.test(chip) && /crop_9_16|9:16/.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? /720p/.test(chip) : !/1080p|4K/i.test(chip)),
+          frames: imgs.length === (plan.end ? 2 : 1) && imgs.every((i) => { const [w, h] = i.size.split("x").map(Number); return h > 0 && Math.abs(w / h - 9 / 16) < 0.01; }),   // 11-25 LAB 세로 판: 칸 그림 288x512 축소판이라 비율로 본다
+          // 검색 썸네일 주소가 늦게 떠 su가 비면(10-23 23:34 S07) 올릴 때(v4_round-01) 이름 검색으로 적어 둔 그 그림의 애셋 id와 대조한다
+          frameId: su === "n1" || !!slotIds[0] && (slotIds[0] === su || !su || (!su && ((res._assets || {})[L.projKey(plan.proj) + ":" + plan.start] || {}).uuids?.includes(slotIds[0]) === true)),
+          endSlotEmpty: plan.end ? !a.slots.includes("종료") && !a.slots.includes("시작") : a.slots.includes("종료") && !a.slots.includes("시작"),
+          endId: !plan.end || eu === "n1" || (!!slotIds[1] && (slotIds[1] === eu || (!eu && ((res._assets || {})[L.projKey(plan.proj) + ":" + plan.end] || {}).uuids?.includes(slotIds[1]) === true))),
+          prompt: L.norm(a.prompt) === L.norm(PROMPT),
+          noBand: !a.creditBand && !v.creditBand,
+          noDialog: a.dialogs === 0,
+        };
+        Object.assign(rec, { checks, checkRead: { cost: v.cost, model: v.model, chip, frames: imgs.map((i) => i.size), slotIds, slots: a.slots, panel: pi.text } });
+        save();
+        L.step(R, "내기 전 확인 " + run, { cost: v.cost, model: v.model, chip, dur, frames: imgs.map((i) => i.size), slotIds, su, slots: a.slots, promptHead: a.prompt.slice(0, 60), checks });
+        if (!Object.values(checks).every(Boolean)) throw new Error("멈춤 — 내기 전 확인이 맞지 않아 누르지 않음 " + JSON.stringify(checks));
+
+        // 「생성 시작」 한 번
+        st = await L.rowState(page, KEY);
+        if (st.found > 0) throw new Error("멈춤 — 같은 지시문 줄이 이미 있음");
+        if (!L.takeLock(run + ".submit")) throw new Error("멈춤 — 접수 잠금이 이미 있음");
+        await page.evaluate(() => { const b = document.querySelector('button[aria-label="생성 시작"]'); if (b) b.scrollIntoView({ block: "center" }); });
+        await page.waitForTimeout(600);
+        Object.assign(rec, { submittedAt: L.kstNow(), submittedMs: Date.now() });
+        save();
+        L.step(R, "생성 시작 누름 " + run);
+        try { await page.click('loc=css:button[aria-label="생성 시작"]', { label: "start " + run + " generation" }); }
+        catch (e) { L.step(R, "누름 오류 — 다시 누르지 않음 " + run, { e: String(e).slice(0, 200) }); }
+        await page.waitForTimeout(6000);
+        st = await L.rowState(page, KEY);
+        if (st.found !== 1) { await page.waitForTimeout(10000); st = await L.rowState(page, KEY); }
+        const left = await L.readSettings(page);
+        rec.accepted = st.found === 1;
+        save();
+        L.step(R, "접수 확인 " + run, { found: st.found, pct: st.pct, promptLeft: left.prompt.trim().slice(0, 30), framesAfter: left.frames, band: left.creditBand });
+        await L.shot(page, R, `${run}_접수뒤`);
+        if (!rec.accepted) throw new Error("멈춤 — 접수 줄이 안 보임(다시 누르지 않음)");
+        if (left.creditBand) throw new Error("멈춤 — 「크레딧 추가」 띠");
+        const ca = await L.readCredits(page, R, "접수 뒤 " + run);
+        Object.assign(rec, { creditsAfterSubmit: ca.credits, creditsAfterSubmitAt: ca.at });
+        save();
+      } finally {
+        clearInterval(creditBeat);
+        L.dropCreditLock(L.ACCOUNT, creditToken);
       }
-      const su = await L.pickVerified(page, R, "시작", plan.start + ".jpg");
-      rec.startUuid = su;
-      // 끝 그림(plan.end) — 시작 그림에 얼굴이 없어 Omni가 다른 얼굴을 지어낸 컷(10-24 #26 통2 닮음 0.16)에 그 사람 얼굴을 끝 칸으로 건다
-      const eu = plan.end ? await L.pickVerified(page, R, "종료", plan.end + ".jpg") : null;
-      rec.endUuid = eu;
-      await L.typePrompt(page, PROMPT);
-
-      // 내기 전 확인(누르지 않음) + 확대 캡처
-      await L.unmin(page, R);
-      const imgs = await L.slotImgs(page);
-      const slotIds = imgs.map((i) => L.uuidOf(i.src));
-      await L.openSettings(page);
-      const v = await L.readSettings(page);
-      const pi = await L.panelInfo(page);
-      await L.zoomShot(page, R, `${run}_설정확대`, L.panelRect);
-      await L.closeSettings(page);
-      const a = await L.readSettings(page);
-      await L.zoomShot(page, R, `${run}_칸확대`, L.composerRect);
-      await L.shot(page, R, `${run}_접수전`);
-      const chip = a.chip || "";
-      const dur = rec.settings.dur;
-      const checks = {
-        cost: v.cost === plan.cost,
-        model: v.model === plan.model,
-        panelSel: selected(pi, "동영상") && selected(pi, "프레임") && selected(pi, "9:16") && (plan.model === L.OMNI ? (pi.text || "").includes("길이 " + dur) : selected(pi, dur)) && selected(pi, plan.n === 1 ? "x1" : "x2") && (plan.model !== L.OMNI || selected(pi, "720p")),
-        chip: /동영상|videocam|Omni|Veo/.test(chip) && /crop_9_16|9:16/.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? /720p/.test(chip) : !/1080p|4K/i.test(chip)),
-        frames: imgs.length === (plan.end ? 2 : 1) && imgs.every((i) => { const [w, h] = i.size.split("x").map(Number); return h > 0 && Math.abs(w / h - 9 / 16) < 0.01; }),   // 11-25 LAB 세로 판: 칸 그림 288x512 축소판이라 비율로 본다
-        // 검색 썸네일 주소가 늦게 떠 su가 비면(10-23 23:34 S07) 올릴 때(v4_round-01) 이름 검색으로 적어 둔 그 그림의 애셋 id와 대조한다
-        frameId: su === "n1" || !!slotIds[0] && (slotIds[0] === su || !su || (!su && ((res._assets || {})[L.projKey(plan.proj) + ":" + plan.start] || {}).uuids?.includes(slotIds[0]) === true)),
-        endSlotEmpty: plan.end ? !a.slots.includes("종료") && !a.slots.includes("시작") : a.slots.includes("종료") && !a.slots.includes("시작"),
-        endId: !plan.end || eu === "n1" || (!!slotIds[1] && (slotIds[1] === eu || (!eu && ((res._assets || {})[L.projKey(plan.proj) + ":" + plan.end] || {}).uuids?.includes(slotIds[1]) === true))),
-        prompt: L.norm(a.prompt) === L.norm(PROMPT),
-        noBand: !a.creditBand && !v.creditBand,
-        noDialog: a.dialogs === 0,
-      };
-      Object.assign(rec, { checks, checkRead: { cost: v.cost, model: v.model, chip, frames: imgs.map((i) => i.size), slotIds, slots: a.slots, panel: pi.text } });
-      save();
-      L.step(R, "내기 전 확인 " + run, { cost: v.cost, model: v.model, chip, dur, frames: imgs.map((i) => i.size), slotIds, su, slots: a.slots, promptHead: a.prompt.slice(0, 60), checks });
-      if (!Object.values(checks).every(Boolean)) throw new Error("멈춤 — 내기 전 확인이 맞지 않아 누르지 않음 " + JSON.stringify(checks));
-
-      // 「생성 시작」 한 번
-      st = await L.rowState(page, KEY);
-      if (st.found > 0) throw new Error("멈춤 — 같은 지시문 줄이 이미 있음");
-      if (!L.takeLock(run + ".submit")) throw new Error("멈춤 — 접수 잠금이 이미 있음");
-      await page.evaluate(() => { const b = document.querySelector('button[aria-label="생성 시작"]'); if (b) b.scrollIntoView({ block: "center" }); });
-      await page.waitForTimeout(600);
-      Object.assign(rec, { submittedAt: L.kstNow(), submittedMs: Date.now() });
-      save();
-      L.step(R, "생성 시작 누름 " + run);
-      try { await page.click('loc=css:button[aria-label="생성 시작"]', { label: "start " + run + " generation" }); }
-      catch (e) { L.step(R, "누름 오류 — 다시 누르지 않음 " + run, { e: String(e).slice(0, 200) }); }
-      await page.waitForTimeout(6000);
-      st = await L.rowState(page, KEY);
-      if (st.found !== 1) { await page.waitForTimeout(10000); st = await L.rowState(page, KEY); }
-      const left = await L.readSettings(page);
-      rec.accepted = st.found === 1;
-      save();
-      L.step(R, "접수 확인 " + run, { found: st.found, pct: st.pct, promptLeft: left.prompt.trim().slice(0, 30), framesAfter: left.frames, band: left.creditBand });
-      await L.shot(page, R, `${run}_접수뒤`);
-      if (!rec.accepted) throw new Error("멈춤 — 접수 줄이 안 보임(다시 누르지 않음)");
-      if (left.creditBand) throw new Error("멈춤 — 「크레딧 추가」 띠");
-      const ca = await L.readCredits(page, R, "접수 뒤 " + run);
-      Object.assign(rec, { creditsAfterSubmit: ca.credits, creditsAfterSubmitAt: ca.at });
-      save();
     } else if (!rec.submittedMs) {
       const lk = L.FLOW + run + ".submit.lock";
       if (fs.existsSync(lk)) rec.submittedMs = fs.statSync(lk).mtimeMs;
@@ -228,6 +249,7 @@ if (!plan) {
         await page.waitForTimeout(8000);
       }
       rec.download = dl;
+      rec.destFile = dl && dl.dest ? path.basename(String(dl.dest).replace(/\\/g, "/")) : null;
       save();
       L.step(R, "받음 " + run, dl);
     } else {
@@ -244,6 +266,6 @@ if (!plan) {
     L.step(R, "오류", { e: String(e).slice(0, 400) });
   }
   rec.stop = stop;
-  save();
+  try { save(); } catch (e) { L.step(R, "결과 기록 못 함", { e: String(e).slice(0, 200) }); }
   L.step(R, "끝", { totalSec: L.sec(t0), run, stop });
 }

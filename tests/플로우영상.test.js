@@ -7,7 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { 점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기 } = require('../tools/플로우영상.js');
+const {
+  점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기,
+  판기록찾기, 사케대상파싱, 업스케일계정검사, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText,
+} = require('../tools/플로우영상.js');
 
 const TOOL = path.join(__dirname, '..', 'tools', '플로우영상.js');
 const LIB_URL = pathToFileURL(path.join(__dirname, '..', 'tools', '플로우영상', 'lib.mjs')).href;
@@ -89,12 +92,19 @@ test('key는 제 글에 한 번만, 다른 칸 글에는 없어야 하고, 몽�
 test('영상 공통 글은 12-09 몽글 입 없음 정본으로 알림이 없고, 옛 입 허용 글이 들면 멈추지 않고 알린다', () => {
   const { base, 편폴더 } = 편({ S1: 칸() }, 글());
   const 옛 = 편({ S1: 칸() }, { 공통: 'MONGLE has no nose and no mouth at rest; a small simple felt mouth may open when feeling changes.', 클립: 글().클립 });
+  const 없음 = 편({ S1: 칸() }, { 공통: 'MONGLE is the coral-pink felt blob with two bead eyes.', 클립: 글().클립 });
   try {
-    assert.deepEqual(점검(편폴더).알림, []);
+    // 12-09 정본(「no nose and no mouth, ever, even when its feeling changes」)은 문제 · 알림 모두 없다
+    assert.match(공통, /no nose and no mouth, ever, even when its feeling changes/);
+    const 정본 = 점검(편폴더);
+    assert.deepEqual(정본.문제, []);
+    assert.deepEqual(정본.알림, []);
     const r = 점검(옛.편폴더);
     assert.deepEqual(r.문제, []);
     assert.match(r.알림.join('\n'), /S1: 옛 입 허용 글/);
-  } finally { fs.rmSync(base, { recursive: true, force: true }); fs.rmSync(옛.base, { recursive: true, force: true }); }
+    // 코 · 입 없음 글이 아예 빠진 글은 여전히 문제로 걸린다
+    assert.match(점검(없음.편폴더).문제.join('\n'), /S1: 지시문에 몽글의 기본 얼굴\(코 · 입 없음\) 글이 없음/);
+  } finally { for (const x of [{ base }, 옛, 없음]) fs.rmSync(x.base, { recursive: true, force: true }); }
 });
 
 test('계획 · 지시문이 없으면 읽기 걸림만 내고, 명령줄 「점검」은 종료 1 · 맞으면 0', () => {
@@ -926,17 +936,22 @@ test('Flow 사용 기록 — 상태적기가 사용때 · 샷을 덧붙이고 �
 
 /* ── 가짜 ego-browser로 굽기 · 준비를 끝까지 돌리는 시험(Windows · Linux 모두 건너뜀 없이) ──
  * SYNK_FLOW_EGO_BROWSER에 .cjs를 주면 도구가 그 파일을 지금 node로 돌린다. Windows의 .cmd 래퍼는 shell 없이 spawn할 수 없어 쓰지 않는다.
- * FAKE_FLOW = { log, 경고: [접두], 받고: [접두], 잠: ms } — 접두는 「종류:계정:칸」(예: "clip:", "r01:", "up:77yuhbs") */
+ * FAKE_FLOW = { log, 공간log, 경고: [접두], 받고: [접두], 실패: [접두], 중복: [접두], 잠: ms } — 접두는 「종류:계정:칸」(예: "clip:", "r01:", "up:77yuhbs")
+ * 공간log를 주면 공간 닫기(listTaskSpaces) 호출을 그 파일에 따로 남긴다(호출 log의 기존 셈은 그대로) */
 const 가짜브라우저 = `'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const code = process.argv[4] || '';
-if (/listTaskSpaces/.test(code)) { console.log('no space'); process.exit(0); }
 const cfg = JSON.parse(process.env.FAKE_FLOW || '{}');
+if (/listTaskSpaces/.test(code)) {
+  if (cfg.공간log) fs.appendFileSync(cfg.공간log, JSON.stringify({ 종류: '공간닫기', t: Date.now() }) + '\\n');
+  console.log('no space');
+  process.exit(0);
+}
 const 라운드 = fs.readFileSync(fileURLToPath(code.match(/import\\('([^']+)'\\)/)[1]), 'utf8');
 const v4 = JSON.parse(라운드.match(/^globalThis\\.V4 = (.*);$/m)[1]);
-const 종류 = (라운드.match(/\\/(clip|r01|up)\\.mjs/) || [])[1];
+const 종류 = (라운드.match(/\\/(clip|r01|up|up4k)\\.mjs/) || [])[1];
 const t = Date.now();
 fs.appendFileSync(cfg.log, JSON.stringify({ 종류, 계정: v4.account, id: v4.id || null, t }) + '\\n');
 if (cfg.잠) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cfg.잠);
@@ -964,6 +979,17 @@ if (종류 === 'r01') {
   }
   out({ step: '생성 시작 누름' });
   out({ step: '받음 ' + v4.id });
+} else if (종류 === 'up4k') {
+  // 가짜 4K: 라운드 중복 · 경고 · 실패를 흉내 내거나, 시험이 ffmpeg로 만든 mp4(2160×3840 또는 720×1280)를 destPath로 복사한다.
+  // 중복은 진짜 up4k처럼 공간을 열지 않고 한 줄만 낸다. 실패는 _4k.mp4를 남기지 않는다
+  if (걸림(cfg.중복)) { out({ step: '중복 — 그만둠' }); process.exit(0); }
+  out({ step: '작업 공간 엶', space: 'fake' });
+  if (걸림(cfg.경고)) { 경고줄(); out({ step: '끝', stop: '비정상적인 활동' }); process.exit(1); }
+  if (걸림(cfg.실패)) { out({ step: '오류', e: '멈춤 — 4K 업스케일 항목이 없음' }); out({ step: '끝', stop: '실패' }); process.exit(1); }
+  if (cfg.가짜4k원본) fs.copyFileSync(cfg.가짜4k원본, v4.destPath);
+  if (cfg.크레딧뒤 != null) out({ step: '크레딧 업스케일 끝 ' + v4.id + '_' + v4.판, credits: cfg.크레딧뒤, account: v4.account, emailOk: true, email: v4.account === '77yuhbs' ? '77yuhbs@gmail.com' : v4.account === 'unmet23' ? 'unmet23@gmail.com' : null });
+  out({ step: '4K 받음 ' + v4.id + '_' + v4.판, dest: v4.destPath });
+  out({ step: '끝' });
 }
 `;
 const 계정넷 = ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25'];
@@ -1291,4 +1317,1255 @@ test('12-07 이후 LAB 편 — 배우는 말 최소 초 2.0초 · 자연스러�
   } finally {
     for (const x of [통과, 감속, 빈음성]) fs.rmSync(x.base, { recursive: true, force: true });
   }
+});
+
+/* ── 4K 업스케일(12-09) — 넣기 기본 4K · 캐시 · 무음 강등 차단 · 4k 배치 · 안전 관문 ── */
+
+test('4K 메뉴 고르기 — 값 적힌 4K 업스케일 하나만, 「원본」 · 1080p · 상한 넘음 · 중복은 거절, 업스케일링됨은 무료 재다운로드', () => {
+  const ok = pick4kMenuItem(['720p 원본 크기', '1080p 업스케일링됨', '4K 업스케일 · 50크레딧']);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.index, 2);
+  assert.equal(ok.cost, 50);
+  assert.equal(ok.alreadyUpscaled, false);
+  assert.equal(pick4kMenuItem(['4K   업스케일\n50 크레딧']).cost, 50, '줄바꿈 · 여러 칸은 하나로');
+  assert.equal(pick4kMenuItem(['4K 원본 크기']).ok, false, '외부 업로드의 가짜 4K 원본');
+  assert.equal(pick4kMenuItem(['1080p 업스케일링됨']).ok, false);
+  const 비쌈 = pick4kMenuItem(['4K 업스케일 · 100크레딧']);
+  assert.equal(비쌈.ok, false);
+  assert.match(비쌈.reason, /상한 50크레딧을 넘음/);
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 1,000크레딧']).ok, false);
+  const 무료 = pick4kMenuItem(['720p 원본 크기', '4K 업스케일링됨']);
+  assert.deepEqual({ ok: 무료.ok, cost: 무료.cost, alreadyUpscaled: 무료.alreadyUpscaled }, { ok: true, cost: 0, alreadyUpscaled: true });
+  assert.equal(pick4kMenuItem(['4K 업스케일']).ok, false, '값도 업스케일링됨도 없는 항목');
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 50크레딧', '4K 업스케일링됨']).ok, false, '후보 둘');
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 50크레딧 · 업그레이드']).ok, false);
+  assert.equal(pick4kMenuItem(['AI 크레딧 추가 · 4K 업스케일 50크레딧']).ok, false);
+  assert.equal(pick4kMenuItem([]).ok, false);
+  assert.equal(isValid4kDims(2160, 3840), true);
+  assert.equal(isValid4kDims(720, 1280), false);
+  assert.equal(isValid4kDims(1080, 1920), false);
+  assert.equal(isValid4kDims(3840, 2160), false, '16:9 가로');
+  assert.equal(isValid4kDims(NaN, 3840), false);
+  assert.equal(hasUpscaleErrorText('비정상적인 활동이 감지되었습니다').kind, 'abnormal');
+  assert.equal(hasUpscaleErrorText('AI 크레딧 추가').kind, 'creditBand');
+  assert.equal(hasUpscaleErrorText('동영상 업스케일에 실패했습니다').kind, 'upscaleError');
+  assert.equal(hasUpscaleErrorText('Failed to upscale video').kind, 'upscaleError');
+  assert.equal(hasUpscaleErrorText('업스케일 중…'), null);
+});
+
+test('판기록찾기 — 새 기록(계정 · 주소 · 받은 파일), 다계정 편, 구형 단일 프로젝트, 구형 다계정은 steps.jsonl로 복원하고 모호하면 거절', () => {
+  const 새 = {
+    _projects: { omni: 'P77', 'omni@unmet23': 'PU23' },
+    s1: { id: 's1', key: 'k1', titles: ['T1'], account: '77yuhbs', projectUrl: 'URL77', destFile: 's1_a.mp4', submittedMs: 1 },
+    s1r2: { id: 's1', key: 'k2', titles: ['T2'], account: 'unmet23', projectUrl: 'URL23', destFile: 's1_b.mp4', submittedMs: 2 },
+  };
+  const a = 판기록찾기(새, 's1', 'a');
+  assert.deepEqual({ ok: a.ok, run: a.run, account: a.account, projectUrl: a.projectUrl, key: a.key, titles: a.titles }, { ok: true, run: 's1', account: '77yuhbs', projectUrl: 'URL77', key: 'k1', titles: ['T1'] });
+  const b = 판기록찾기(새, 's1', 'b');
+  assert.deepEqual({ run: b.run, account: b.account, projectUrl: b.projectUrl }, { run: 's1r2', account: 'unmet23', projectUrl: 'URL23' });
+  assert.equal(판기록찾기(새, 's1', 'c').ok, false);
+  assert.match(판기록찾기(새, 's1', 'a', { 고정계정: 'unmet23' }).오류, /77yuhbs 계정에서 구운 판 — --계정 unmet23와 다름/);
+  // 구형(계정 기록 없음) 단일 프로젝트 — download.dest(Windows 경로) 또는 run = id 폴백
+  const 구형 = { _projects: { omni: 'P77' }, s1: { id: 's1', key: 'k1', download: { dest: 'C:\\편\\영상칸\\받음\\s1_a.mp4' } } };
+  const g = 판기록찾기(구형, 's1', 'a');
+  assert.deepEqual({ ok: g.ok, account: g.account, projectUrl: g.projectUrl }, { ok: true, account: '77yuhbs', projectUrl: 'P77' });
+  assert.equal(판기록찾기({ _projects: { omni: 'P77' }, s1: { id: 's1', key: 'k1' } }, 's1', 'a').ok, true);
+  assert.equal(판기록찾기({ _projects: { omni: 'P77' }, s1: { id: 's1', key: 'k1', destFile: 's1_b.mp4' } }, 's1', 'a').ok, false, '다른 판 파일로 묶인 기록은 a판으로 치지 않음');
+  assert.match(판기록찾기({ _projects: { omni: 'P77' }, s1: { id: 's1', destFile: 's1_a.mp4' } }, 's1', 'a').오류, /key도 판 제목도 없음/);
+  // 구형 다계정 — steps.jsonl의 같은 round 줄 계정으로 복원, 없으면 거절, --계정이 있으면 그 계정
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우4k기록-'));
+  try {
+    const steps = path.join(base, 'steps.jsonl');
+    fs.writeFileSync(steps, [
+      { round: 's0-0800', step: '크레딧 접수 전 s0', account: '77yuhbs' },
+      { round: 's1-0900', step: '클립', id: 's1' },
+      { round: 's1-0900', step: '크레딧 접수 전 s1', account: 'unmet23' },
+    ].map((x) => JSON.stringify(x)).join('\n'));
+    const 다 = { _projects: { omni: 'P77', 'omni@unmet23': 'PU23' }, s1: { id: 's1', key: 'k1', round: 's1-0900', download: { dest: '/편/영상칸/받음/s1_a.mp4' } } };
+    const d = 판기록찾기(다, 's1', 'a', { stepsPath: steps });
+    assert.deepEqual({ ok: d.ok, account: d.account, projectUrl: d.projectUrl }, { ok: true, account: 'unmet23', projectUrl: 'PU23' });
+    const 모호 = 판기록찾기(다, 's1', 'a');
+    assert.equal(모호.ok, false);
+    assert.match(모호.오류, /어느 계정에서 구웠는지 모름/);
+    assert.equal(판기록찾기(다, 's1', 'a', { 고정계정: '77yuhbs' }).account, '77yuhbs');
+    assert.equal(판기록찾기(다, 's1', 'a', { stepsPath: steps, 고정계정: '77yuhbs' }).ok, false, 'steps가 가리킨 계정과 --계정이 다르면 충돌');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('사케대상파싱 — 칸 하나 · 「칸 판」 · 「칸:판」 여럿 · 칸 여럿을 가른다', () => {
+  const { base, 편폴더 } = 편({ s1: 칸(), s2: 칸({ key: 'second' }) }, null);
+  try {
+    assert.deepEqual(사케대상파싱(편폴더, ['s1']), [{ id: 's1', 판: 'a' }]);
+    assert.deepEqual(사케대상파싱(편폴더, ['s1', 'b']), [{ id: 's1', 판: 'b' }]);
+    assert.deepEqual(사케대상파싱(편폴더, ['s1:b', 's2:a']), [{ id: 's1', 판: 'b' }, { id: 's2', 판: 'a' }]);
+    assert.deepEqual(사케대상파싱(편폴더, ['s1:', 's2']), [{ id: 's1', 판: 'a' }, { id: 's2', 판: 'a' }]);
+    assert.deepEqual(사케대상파싱(편폴더, ['s1', 's2']), [{ id: 's1', 판: 'a' }, { id: 's2', 판: 'a' }]);
+    assert.throws(() => 사케대상파싱(편폴더, ['s1:B']), /판은 소문자 한 글자/);
+    assert.throws(() => 사케대상파싱(편폴더, ['../x']), /칸 이름/);
+    assert.throws(() => 사케대상파싱(편폴더, []), /하나 이상/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+  // 계획에 「b」라는 칸이 있으면 「s1 b」는 칸 둘로 본다
+  const 둘 = 편({ s1: 칸(), b: 칸({ key: 'bee' }) }, null);
+  try { assert.deepEqual(사케대상파싱(둘.편폴더, ['s1', 'b']), [{ id: 's1', 판: 'a' }, { id: 'b', 판: 'a' }]); }
+  finally { fs.rmSync(둘.base, { recursive: true, force: true }); }
+});
+
+test('업스케일계정검사 — 메일 · 경고 쉼 · 두 계정 보호 · 바닥은 지키고 일일 상한(12샷)은 세지 않는다(단위)', () => {
+  const now = Date.now();
+  const ok = (값) => ({ ok: true, 값 });
+  const 오늘12 = Array.from({ length: 12 }, (_, i) => now - i * 10);
+  assert.equal(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 크레딧: 5000, 크레딧때: now, 사용: 오늘12 } }), ok({})).ok, true);
+  assert.match(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 크레딧: 340, 크레딧때: now } }), ok({})).까닭, /4K 50을 쓰면 바닥 300 밑/);
+  assert.match(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 경고: [now - 3600_000] } }), ok({})).까닭, /24시간 쉼/);
+  assert.match(업스케일계정검사('77yuhbs', now, ok({ unmet23: { 경고: [now - 60_000] }, yuhobuilds: { 경고: [now - 120_000] } }), ok({})).까닭, /두 계정 이상/);
+  assert.match(업스케일계정검사('yuhobuilds', now, ok({}), ok({})).까닭, /로컬 메일 미설정/);
+  assert.equal(업스케일계정검사('77yuhbs', now, { ok: false, 오류: '깨짐' }, ok({})).까닭, '깨짐');
+});
+
+let 가짜영상캐시 = null;
+/** ffmpeg로 1프레임 mp4 둘(2160×3840 · 720×1280)을 한 번만 만든다 */
+function 가짜영상() {
+  if (가짜영상캐시) return 가짜영상캐시;
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), '플로우4k영상-'));
+  const 만들기 = (w, h) => {
+    const f = path.join(d, `${w}x${h}.mp4`);
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=gray:s=${w}x${h}:d=0.1`, '-frames:v', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', f], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `ffmpeg 실패: ${r.stderr}`);
+    return f;
+  };
+  가짜영상캐시 = { d, k4: 만들기(2160, 3840), p720: 만들기(720, 1280) };
+  return 가짜영상캐시;
+}
+process.on('exit', () => { if (가짜영상캐시) fs.rmSync(가짜영상캐시.d, { recursive: true, force: true }); });
+
+/** 4K 시험 편 — 샷마다 받음/<칸>_a.mp4(720p)와 새 꼴 굽기 기록(계정 · 주소 · 받은 파일)을 둔다 */
+function 사케판({ 샷들 = ['S1'], 계정 = '77yuhbs' } = {}) {
+  const v = 가짜영상();
+  const 계획 = Object.fromEntries(샷들.map((id) => [id, 칸({ key: `key ${id}` })]));
+  const { base, 편폴더 } = 편(계획, { 공통, 클립: 샷들.map((id) => ({ id, prompt: `Mongle waits, key ${id}.` })) });
+  const 받음 = path.join(편폴더, '영상칸', '받음');
+  fs.mkdirSync(받음, { recursive: true });
+  fs.mkdirSync(path.join(편폴더, '영상칸', 'flow'), { recursive: true });
+  const res = { _projects: { omni: 'https://flow.example/p77', 'omni@unmet23': 'https://flow.example/p23' } };
+  // 720p 판은 10분 전에 받은 것으로 둔다 — Windows copyFileSync는 원본 수정 시각을 옮겨, 캐시 4K가 720p보다 옛것으로 잘못 보일 수 있다(GA7 신선도 검사)
+  const 예전 = new Date(Date.now() - 600_000);
+  for (const id of 샷들) {
+    fs.copyFileSync(v.p720, path.join(받음, `${id}_a.mp4`));
+    fs.utimesSync(path.join(받음, `${id}_a.mp4`), 예전, 예전);
+    res[id] = { id, run: id, key: `key ${id}`, titles: [`제목 ${id}`], account: 계정, projectUrl: res._projects[계정 === '77yuhbs' ? 'omni' : `omni@${계정}`], destFile: `${id}_a.mp4`, round: `${id}-0900`, accepted: true };
+  }
+  fs.writeFileSync(path.join(편폴더, '영상칸', 'flow', 'results.json'), JSON.stringify(res));
+  const 상태칸 = path.join(base, '상태');
+  fs.mkdirSync(상태칸);
+  fs.writeFileSync(path.join(상태칸, 'flow_메일.json'), JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 }));
+  const f = path.join(상태칸, 'flow_계정.json');
+  const 가짜 = path.join(base, 'fake-ego-browser.cjs');
+  fs.writeFileSync(가짜, 가짜브라우저, 'utf8');
+  const log = path.join(base, '호출.log');
+  const 공간log = path.join(base, '공간.log');
+  const 돌려 = (args, cfg = {}) => spawnSync(process.execPath, [TOOL, ...args], {
+    encoding: 'utf8',
+    env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f, SYNK_FLOW_EGO_BROWSER: 가짜, FAKE_FLOW: JSON.stringify({ log, 공간log, ...cfg }) },
+  });
+  const 줄들 = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const 호출 = () => 줄들(log);
+  const 공간닫음 = () => 줄들(공간log);
+  const 기록 = () => 줄들(`${f}.jsonl`);
+  const 적기 = (o) => fs.appendFileSync(`${f}.jsonl`, `${JSON.stringify(o)}\n`);
+  const resf = path.join(편폴더, '영상칸', 'flow', 'results.json');
+  const 장부 = () => JSON.parse(fs.readFileSync(resf, 'utf8'));
+  const 장부쓰기 = (res) => fs.writeFileSync(resf, JSON.stringify(res));
+  const vid = (id = 'S1') => path.join(편폴더, 'remotion', 'public', 'vid', `${id}.mp4`);
+  const 치우기 = () => fs.rmSync(base, { recursive: true, force: true });
+  return { base, 편폴더, 받음, 돌려, 호출, 공간닫음, 기록, 적기, 장부, 장부쓰기, vid, 치우기, v };
+}
+
+test('넣기 기본은 4K — _4k.mp4가 없으면 up4k로 받아 2160×3840을 확인하고 vid에 넣으며, 크레딧은 적되 오늘 샷 수는 늘리지 않는다', () => {
+  const 판 = 사케판();
+  try {
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4, 크레딧뒤: 4950 });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /넣음 remotion\/public\/vid\/S1\.mp4 ← S1_a_4k\.mp4 \(2160x3840 · 4K\)/);
+    assert.deepEqual(판.호출().map((x) => `${x.종류}:${x.계정}:${x.id}`), ['up4k:77yuhbs:S1']);
+    assert.equal(fs.statSync(판.vid()).size, fs.statSync(판.v.k4).size);
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+    const 기록 = 판.기록();
+    assert.equal(기록.length, 1, JSON.stringify(기록));
+    assert.equal(기록[0].계정, '77yuhbs');
+    assert.equal(기록[0].크레딧, 4950);
+    assert.equal(기록[0].샷, undefined, '4K 업스케일은 일일 샷 수에 들지 않는다');
+    // 라운드 파일에 그 판을 구운 계정 · 프로젝트 · key · 제목 · 4K 경로가 넘어간다
+    const 라운드 = fs.readdirSync(path.join(판.편폴더, '영상칸', 'flow')).find((n) => /^_라운드_4k-S1_a-/.test(n));
+    const v4 = JSON.parse(fs.readFileSync(path.join(판.편폴더, '영상칸', 'flow', 라운드), 'utf8').match(/^globalThis\.V4 = (.*);$/m)[1]);
+    assert.deepEqual({ run: v4.run, 판: v4.판, key: v4.key, titles: v4.titles, projectUrl: v4.projectUrl, cost: v4.cost }, { run: 'S1', 판: 'a', key: 'key S1', titles: ['제목 S1'], projectUrl: 'https://flow.example/p77', cost: 50 });
+    assert.match(v4.destPath, /영상칸\/받음\/S1_a_4k\.mp4$/);
+  } finally { 판.치우기(); }
+});
+
+test('넣기 캐시 — 유효한 S1_a_4k.mp4가 있으면 브라우저 없이(0크레딧) 그대로 넣는다', () => {
+  const 판 = 사케판();
+  try {
+    fs.copyFileSync(판.v.k4, path.join(판.받음, 'S1_a_4k.mp4'));
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1', 'a']);
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /← S1_a_4k\.mp4 \(2160x3840 · 4K 캐시\)/);
+    assert.deepEqual(판.호출(), []);
+    assert.ok(fs.existsSync(판.vid()));
+    // 4k 명령도 캐시를 쓰고 브라우저를 열지 않는다
+    const r2 = 판.돌려(['4k', 판.편폴더, 'S1']);
+    assert.equal(r2.status, 0, 출력(r2));
+    assert.match(r2.stdout, /이미 4K 있음 S1_a_4k\.mp4 \(2160x3840\) — 캐시 씀\(0크레딧\)/);
+    assert.deepEqual(판.호출(), []);
+  } finally { 판.치우기(); }
+});
+
+test('넣기 무음 강등 차단 — 4K가 실패하거나 720p가 _4k로 오면 종료 1로 vid를 만들지 않고, --원본 · --720p만 720p를 넣는다', () => {
+  const 판 = 사케판();
+  try {
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { 실패: ['up4k:'] });
+    assert.equal(r.status, 1, 출력(r));
+    assert.match(r.stderr, /4K 업스케일 실패로 넣기를 멈춤\(긴급히 720p 원본만 넣으려면 --원본\)/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    const r2 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.p720 });
+    assert.equal(r2.status, 1, 출력(r2));
+    assert.match(r2.stderr, /S1_a_4k\.mp4를 못 받음\(받은 파일 720x1280 — 4K로 치지 않음\)/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    // 720p가 _4k 자리에 남아도 다음 넣기가 4K로 치지 않는다
+    const r3 = 판.돌려(['넣기', 판.편폴더, 'S1']);
+    assert.equal(r3.status, 1, 출력(r3));
+    assert.match(r3.stderr, /4K 9:16이 아님\(720x1280\)/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    const 앞호출 = 판.호출().length;
+    for (const 깃 of ['--원본', '--720p']) {
+      fs.rmSync(판.vid(), { force: true });
+      const o = 판.돌려(['넣기', 판.편폴더, 'S1', 깃]);
+      assert.equal(o.status, 0, 출력(o));
+      assert.match(o.stdout, /넣음 remotion\/public\/vid\/S1\.mp4 ← S1_a\.mp4 \(720x1280 · 720p 원본\)/);
+      assert.equal(fs.statSync(판.vid()).size, fs.statSync(판.v.p720).size);
+    }
+    assert.equal(판.호출().length, 앞호출, '--원본 · --720p는 브라우저를 열지 않는다');
+    // --원본은 넣기에만, 모르는 깃발은 사용법 오류
+    assert.equal(판.돌려(['4k', 판.편폴더, 'S1', '--원본']).status, 2);
+    assert.equal(판.돌려(['점검', 판.편폴더, '--720p']).status, 2);
+    assert.equal(판.돌려(['넣기', 판.편폴더, 'S1', '--4k']).status, 2);
+  } finally { 판.치우기(); }
+});
+
+test('4k 배치 — 판을 차례로 받고, 첫 판에서 「비정상적인 활동」이 뜨면 둘째 판을 부르지 않고 접는다(경고 기록)', () => {
+  const 판 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const r = 판.돌려(['4k', 판.편폴더, 'S1:a', 'S2:a'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r.status, 0, 출력(r));
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1', 'S2']);
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')) && fs.existsSync(path.join(판.받음, 'S2_a_4k.mp4')));
+  } finally { 판.치우기(); }
+  const 판2 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const r = 판2.돌려(['4k', 판2.편폴더, 'S1:a', 'S2:a'], { 경고: ['up4k:77yuhbs:S1'], 가짜4k원본: 판2.v.k4 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(판2.호출().map((x) => x.id), ['S1']);
+    assert.match(r.stdout, /S1_a 77yuhbs 「비정상적인 활동」 — 남은 4K 업스케일까지 접음\(24시간 쉼\)/);
+    assert.equal(판2.기록().filter((x) => x.계정 === '77yuhbs' && Number.isFinite(x.경고)).length, 1);
+    assert.equal(fs.existsSync(path.join(판2.받음, 'S2_a_4k.mp4')), false);
+  } finally { 판2.치우기(); }
+});
+
+test('4k 안전 관문 — 경고 쉼 · 두 계정 보호 · 바닥(340 − 50 < 300)은 브라우저 없이 막고, 오늘 12샷을 다 쓴 계정은 4K를 허용한다', () => {
+  const now = Date.now();
+  const 막힘 = (준비, 글, 더 = []) => {
+    const 판 = 사케판();
+    try {
+      준비(판);
+      const r = 판.돌려(['4k', 판.편폴더, 'S1', ...더], { 가짜4k원본: 판.v.k4 });
+      assert.equal(r.status, 1, 출력(r));
+      assert.match(r.stderr, 글);
+      assert.deepEqual(판.호출(), []);
+      assert.equal(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), false);
+    } finally { 판.치우기(); }
+  };
+  막힘((판) => 판.적기({ 계정: '77yuhbs', 경고: now - 3600_000 }), /77yuhbs 24시간 안에 「비정상적인 활동」 — 24시간 쉼/);
+  막힘((판) => { 판.적기({ 계정: 'unmet23', 경고: now - 3600_000 }); 판.적기({ 계정: 'yuhobuilds', 경고: now - 1800_000 }); }, /두 계정 이상\(unmet23 · yuhobuilds\)/);
+  막힘((판) => 판.적기({ 계정: '77yuhbs', 크레딧: 340, 크레딧때: now }), /77yuhbs 크레딧 340 — 4K 50을 쓰면 바닥 300 밑/);
+  // 기록의 계정과 --계정이 다르면 추정하지 않고 막는다
+  막힘(() => {}, /77yuhbs 계정에서 구운 판/, ['--계정', 'unmet23']);
+  const 판 = 사케판();
+  try {
+    판.적기({ 계정: '77yuhbs', 크레딧: 5000, 크레딧때: now });
+    for (let i = 0; i < 12; i += 1) 판.적기({ 계정: '77yuhbs', 사용때: now - i * 10, 샷: 1 });
+    const r = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r.status, 0, 출력(r));
+    assert.deepEqual(판.호출().map((x) => x.종류), ['up4k']);
+    assert.match(r.stdout, /4K 받음 S1_a_4k\.mp4 \(2160x3840\)/);
+  } finally { 판.치우기(); }
+});
+
+/* ── GPT 6.2 Sol 교차 검수 GA1~GA14 회귀(12-09) ── */
+const 매치 = require('../tools/플로우영상/up4k-match.cjs');
+const { 캐시4k검사, matchesExpected4kDownloadName, mp4머리확인 } = require('../tools/플로우영상.js');
+const UP4K_URL = pathToFileURL(path.join(__dirname, '..', 'tools', '플로우영상', 'up4k.mjs')).href;
+const 기대제목 = 'Mongle squashes flat at table';
+const 기대4k이름 = 'Mongle_squashes_flat_at_table_39d22114_4K.mp4';
+
+test('GA11 · GA13 · GA1 — 빈칸 천 단위 값 · 결제 낱말은 거절, 4K는 2160×3840 비율 오차 0.002 안, 다운로드 이름은 「_4K」와 제목이 맞아야 한다(단위)', () => {
+  const 빈칸 = pick4kMenuItem(['4K 업스케일 · 1 050크레딧']);
+  assert.equal(빈칸.ok, false, '「1 050」을 50으로 읽지 않는다');
+  assert.match(빈칸.reason, /상한 50크레딧을 넘음/);
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 1\u00A0050크레딧']).ok, false, 'NBSP 천 단위');
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 1\u202F050 credits']).ok, false, '좁은 NBSP 천 단위');
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 1.050크레딧']).ok, false, '점 천 단위(모호)는 1.05로 읽지 않는다');
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 50크레딧 · 결제']).ok, false);
+  for (const 말 of ['구매', '충전', 'Buy', 'Pay now', 'Billing', 'purchase']) assert.equal(pick4kMenuItem([`4K upscale · 50 credits · ${말}`]).ok, false, 말);
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 30크레딧 · 50크레딧']).ok, false, '값이 둘이면 모호');
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 50크레딧']).cost, 50);
+  assert.equal(pick4kMenuItem(['4K upscale · 50 credits']).cost, 50);
+  assert.equal(isValid4kDims(2160, 3840), true);
+  assert.equal(isValid4kDims(2160, 3800), false, '40px 모자람(비율 차 0.0059)');
+  assert.equal(isValid4kDims(2140, 3840), false);
+  assert.equal(isValid4kDims(3840, 2160), false, '가로형');
+  assert.equal(isValid4kDims(4320, 7680), true, '8K 세로도 4K 이상 9:16');
+  assert.equal(matchesExpected4kDownloadName(기대4k이름, [기대제목]), true);
+  assert.equal(matchesExpected4kDownloadName('Mongle_squashes_flat_at_table_39d22114_4K (1).mp4', [기대제목]), true, '겹친 이름');
+  assert.equal(matchesExpected4kDownloadName('other_clip_4K.mp4', [기대제목]), false, '다른 샷의 4K');
+  assert.equal(matchesExpected4kDownloadName('unrelated.mp4', [기대제목]), false);
+  assert.equal(matchesExpected4kDownloadName('unrelated.mp4', []), false, '「_4K」 없는 mp4는 제목이 없어도 아님');
+  assert.equal(matchesExpected4kDownloadName('anything_4K.mp4', []), true, '제목이 없으면 「_4K」 표식만');
+  assert.equal(matchesExpected4kDownloadName('Mongle_squashes_flat_at_table_4K.mp4.crdownload', [기대제목]), false);
+  // 상세 주소의 카드 id — 앞의 프로젝트 uuid를 집지 않는다(GA3)
+  const 프로젝트 = '11111111-2222-3333-4444-555555555555';
+  const 카드 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  assert.equal(매치.editIdFromUrl(`https://labs.google/fx/ko/tools/flow/project/${프로젝트}/edit/${카드}?x=1`), 카드);
+  assert.equal(매치.editIdFromUrl(`https://labs.google/fx/ko/tools/flow/project/${프로젝트}`), null);
+  assert.equal(매치.MIN_4K_LONG_SIDE, 3840);
+  // mp4 머리
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), '플로우머리-'));
+  try {
+    const a = path.join(d, 'a.mp4'); const b = path.join(d, 'b.mp4'); const c = path.join(d, 'c.mp4');
+    fs.writeFileSync(a, Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(16)]));
+    fs.writeFileSync(b, Buffer.from('PK\u0003\u0004 not mp4'));
+    fs.writeFileSync(c, Buffer.alloc(3));
+    assert.deepEqual([mp4머리확인(a), mp4머리확인(b), mp4머리확인(c), mp4머리확인(path.join(d, '없음.mp4'))], [true, false, false, false]);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+/** lib.mjs를 자식 프로세스에서 불러 code를 돌린다(시험용 받기 잠금 자리) */
+function lib돌리기(편폴더, code, env = {}) {
+  return spawnSync(process.execPath, ['--input-type=module', '-e',
+    `globalThis.V4 = { 편: ${JSON.stringify(편폴더)} }; const L = await import(${JSON.stringify(LIB_URL)}); ${code}`,
+  ], { encoding: 'utf8', env: { ...깨끗한env(), ...env } });
+}
+
+test('GA4 — 받기 잠금은 실행마다 고유 토큰이고, 다른 토큰의 잠금은 지우지 않는다(lib.mjs 단위)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우잠금-'));
+  const lock = path.join(base, 'notes', 'ego_받기.lock');
+  try {
+    const r = lib돌리기(base, `
+      const fs = await import('node:fs');
+      const page = { waitForTimeout: async () => {} };
+      const out = {};
+      out.dl = L.DL_LOCK;
+      const t1 = await L.takeDlLock(page, 'r', 'S1');
+      out.t1 = t1;
+      // 720p 받기가 늦게 끝나 finally를 돌 때 이미 다른 실행(4K)이 잠금을 쥐고 있는 경우를 흉내: 잠금 글을 다른 토큰으로 바꾼다
+      fs.writeFileSync(L.DL_LOCK, 'labvt flow4k-other-1 S1_a 2026-12-09');
+      out.drop1 = L.dropDlLock(t1);
+      out.drop0 = L.dropDlLock();
+      out.exists = fs.existsSync(L.DL_LOCK);
+      out.touchOther = L.touchDlLock(t1);
+      // 남이 쥔 잠금을 2초(한 번) 기다려도 못 잡으면 false
+      out.wait = await L.takeDlLock(page, 'r', 'S2', null, 2);
+      out.drop2 = L.dropDlLock('flow4k-other-1');
+      out.gone = !fs.existsSync(L.DL_LOCK);
+      const t2 = await L.takeDlLock(page, 'r', 'S3');
+      out.t2 = t2;
+      out.head = fs.readFileSync(L.DL_LOCK, 'utf8').split(' ').slice(0, 3).join(' ');
+      out.drop3 = L.dropDlLock(t2);
+      console.log('@@' + JSON.stringify(out));
+    `, { SYNK_FLOW_DL_LOCK: lock });
+    assert.equal(r.status, 0, r.stderr);
+    const o = JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('@@')).slice(2));
+    assert.equal(path.resolve(o.dl), path.resolve(lock), '시험은 실제 공유 잠금을 건드리지 않는다');
+    assert.match(o.t1, /^flow-\d+-\d+-[a-z0-9]+$/);
+    assert.notEqual(o.t1, o.t2);
+    assert.equal(o.drop1, false, '지난 토큰의 finally가 새 4K 잠금을 지우지 않는다');
+    assert.equal(o.drop0, false, '토큰 없는 해제는 아무것도 지우지 않는다');
+    assert.equal(o.exists, true);
+    assert.equal(o.touchOther, false);
+    assert.equal(o.wait, false);
+    assert.equal(o.drop2, true);
+    assert.equal(o.gone, true);
+    assert.equal(o.head, `labvt ${o.t2} S3`);
+    assert.equal(o.drop3, true);
+    assert.equal(fs.existsSync(lock), false);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('GA6 — saveResKey는 여러 실행이 동시에 써도 자기 키만 합쳐 다른 샷의 upscale4k와 기록을 지우지 않는다(lib.mjs 단위)', async () => {
+  const { spawn } = require('node:child_process');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우장부-'));
+  const flow = path.join(base, '영상칸', 'flow');
+  fs.mkdirSync(flow, { recursive: true });
+  const resf = path.join(flow, 'results.json');
+  fs.writeFileSync(resf, JSON.stringify({ _projects: { omni: 'P' }, S1: { id: 'S1' }, S2: { id: 'S2', upscale4k: { dest: 'old' } } }));
+  const 시작 = Date.now() + 1500;
+  const 일꾼 = (code) => new Promise((resolve) => {
+    const c = spawn(process.execPath, ['--input-type=module', '-e',
+      `globalThis.V4 = { 편: ${JSON.stringify(base)} }; const L = await import(${JSON.stringify(LIB_URL)}); while (Date.now() < ${시작}); ${code}`,
+    ], { env: 깨끗한env() });
+    let err = '';
+    c.stderr.on('data', (b) => { err += b; });
+    c.on('close', (status) => resolve({ status, err }));
+  });
+  const N = 40;
+  try {
+    const rs = await Promise.all([
+      // clip처럼 S1을 거듭 고쳐 쓴다
+      일꾼(`for (let i = 0; i < ${N}; i++) L.saveResKey('S1', (cur) => ({ ...(cur || {}), n: ((cur && cur.n) || 0) + 1 }));`),
+      // up4k처럼 S2에 upscale4k만 합친 뒤 S2를 거듭 고친다
+      일꾼(`L.saveResKey('S2', (cur) => ({ ...(cur || {}), upscale4k: { dest: 'S2_a_4k.mp4', size: 7 } })); for (let i = 0; i < ${N}; i++) L.saveResKey('S2', (cur) => ({ ...(cur || {}), m: ((cur && cur.m) || 0) + 1 }));`),
+      일꾼(`for (let i = 0; i < ${N}; i++) L.saveResKey('S3', (cur) => ({ ...(cur || {}), n: ((cur && cur.n) || 0) + 1 }));`),
+    ]);
+    for (const r of rs) assert.equal(r.status, 0, r.err);
+    const res = JSON.parse(fs.readFileSync(resf, 'utf8'));
+    assert.deepEqual(res._projects, { omni: 'P' });
+    assert.equal(res.S1.n, N);
+    assert.equal(res.S3.n, N);
+    assert.equal(res.S2.m, N);
+    assert.deepEqual(res.S2.upscale4k, { dest: 'S2_a_4k.mp4', size: 7 }, '다른 실행이 쓴 upscale4k가 남는다');
+    assert.deepEqual(fs.readdirSync(flow).filter((n) => /\.lock$|\.tmp$/.test(n)), [], '잠금 · 임시 파일이 남지 않는다');
+    // 15초 넘은 주인 없는 잠금은 치우고 쓴다
+    fs.writeFileSync(`${resf}.lock`, 'dead');
+    const 옛 = new Date(Date.now() - 20_000);
+    fs.utimesSync(`${resf}.lock`, 옛, 옛);
+    const ok = lib돌리기(base, `L.saveResKey('S4', () => ({ id: 'S4' })); console.log('ok');`);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(JSON.parse(fs.readFileSync(resf, 'utf8')).S4.id, 'S4');
+    // 깨진 장부는 {}로 읽고 덮지 않는다 — 던지고 그대로 둔다
+    fs.writeFileSync(resf, '{"S1": {"id": "S1"');
+    const bad = lib돌리기(base, `try { L.saveResKey('S5', () => ({ id: 'S5' })); console.log('wrote'); } catch (e) { console.log('threw ' + e.message); }`);
+    assert.match(bad.stdout, /threw .*results\.json을 못 읽어 덮지 않음/);
+    assert.equal(fs.readFileSync(resf, 'utf8'), '{"S1": {"id": "S1"');
+    assert.equal(fs.existsSync(`${resf}.lock`), false);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+/* 진짜 tools/플로우영상/up4k.mjs를 모의 taskSpace · page로 돌린다(GA14 · GA1 · GA3 · GA8 · GA10 · GA12).
+ * 모의 page.evaluate는 넘어온 함수 글의 고유 낱말로 어느 화면 읽기인지 가려 정해 둔 답을 준다. 장면(JSON):
+ *   { v4, 크레딧, 크레딧뒤, 메뉴, editUrl, 상세단추, 본문: { project, detail, wait }, 받기: { 종류: '사건' | '폴더', 파일, 파일들: [{ 이름, 원본 }] }, 자라는파일, 가상시계 } */
+const up4k모의 = `
+import fs from 'node:fs';
+import path from 'node:path';
+const sc = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const 기록 = { clicks: [], keys: [], detailPolls: 0, unknown: [], accountOpens: 0, 잠금중크레딧: [], 크레딧잠금중: [], 상세본문: 0 };
+const 크레딧잠금 = path.join(path.dirname(process.env.SYNK_FLOW_DL_LOCK), 'flow_credit_77yuhbs.lock');
+const 진짜때 = Date.now.bind(Date);
+let 가상 = 0;
+if (sc.가상시계) Date.now = () => 진짜때() + 가상;
+let 국면 = 'project';
+let 사건풀기 = null;
+const 사건 = new Promise((r) => { 사건풀기 = r; });
+const 받기폴더 = path.join(process.env.USERPROFILE, 'Downloads');
+const 자라기 = () => {
+  if (!sc.자라는파일 || 국면 !== 'wait') return;
+  const f = path.join(받기폴더, sc.자라는파일);
+  fs.appendFileSync(f, Buffer.alloc(1024));
+  const t = new Date(Date.now());
+  fs.utimesSync(f, t, t);
+};
+const 누름 = () => {
+  국면 = 'wait';
+  const b = sc.받기 || {};
+  if (b.종류 === '사건') 사건풀기({ suggestedFilename: () => path.basename(b.파일), saveAs: async (p) => fs.copyFileSync(b.파일, p) });
+  if (b.종류 === '폴더') for (const x of b.파일들 || []) { const p = path.join(받기폴더, x.이름); fs.copyFileSync(x.원본, p); const t = new Date(Date.now()); fs.utimesSync(p, t, t); }
+  if (sc.자라는파일) { fs.writeFileSync(path.join(받기폴더, sc.자라는파일), Buffer.alloc(300000)); 자라기(); }
+};
+const page = {
+  label: 'p1',
+  async cdp(method) {
+    if (method === 'Browser.getWindowForTarget') return { windowId: 1, bounds: { windowState: 'normal' } };
+    if (method === 'Page.captureScreenshot') return { data: '' };
+    return {};
+  },
+  async goto(u) { if (u === sc.v4.projectUrl) 국면 = 국면 === 'wait' ? 'back' : 'project'; },
+  async waitForLoadState() {},
+  async screenshot() {},
+  async waitForTimeout(ms) {
+    if (sc.가상시계) { 가상 += ms; 자라기(); await new Promise((r) => setImmediate(r)); }
+    else await new Promise((r) => setTimeout(r, Math.min(ms, 2)));
+  },
+  keyboard: { async press(k) { 기록.keys.push(k); } },
+  mouse: { async click() {}, async move() {} },
+  waitForEvent() { return 사건; },
+  async click(sel) {
+    기록.clicks.push(sel);
+    if (sel === '[data-synk-open-edit="1"]') 국면 = 'detail';
+    if (sel === '[data-synk-dlmenu="1"]') 국면 = 'menu';
+    if (sel === '[data-synk-up4k="1"]') 누름();
+  },
+  async evaluate(fn) {
+    const s = String(fn);
+    const 한줄 = s.replace(/\\s+/g, '');
+    if (s.includes('window.__synkHits = []')) return undefined;
+    if (한줄 === '()=>innerHeight') return 900;
+    if (s.includes('__synkHits.length')) return false;
+    if (s.includes('[role=alert]')) {
+      if (국면 === 'detail') { 기록.상세본문 += 1; if (sc.본문늦게 != null && 기록.상세본문 <= sc.본문늦게) return ''; }
+      return (sc.본문 || {})[국면] || '';
+    }
+    if (s.includes('data-synk-open-edit')) return sc.카드 || { ok: true, n: 1, mode: 'classic', batches: 1 };
+    if (s.includes('div.batch-container') && s.includes('설정 트리거')) return true;
+    if (s.includes('프레임 이미지 선택')) return false;
+    if (s.includes('creditBand') && s.includes('location.href')) return { creditBand: false, dialogs: 0, url: sc.v4.projectUrl };
+    if (s.includes('data-synk-acct')) { 기록.accountOpens += 1; return { n: 1, list: [] }; }
+    if (s.includes('Google Flow 크레딧')) {
+      기록.잠금중크레딧.push(fs.existsSync(process.env.SYNK_FLOW_DL_LOCK));
+      기록.크레딧잠금중.push(fs.existsSync(크레딧잠금));
+      const c = 기록.accountOpens >= 2 && sc.크레딧뒤 != null ? sc.크레딧뒤 : sc.크레딧;
+      return { email: '77yuhbs@gmail.com', credits: String(c), watermark: null, watermarkText: false, closeBtn: 1, dialogs: 0, creditBand: false };
+    }
+    if (s.includes('계정 패널 닫기') && s.includes('.length')) return 1;
+    if (s.includes('[role=dialog]') && s.includes('.length')) return 0;
+    if (s.includes('scrollBy')) return undefined;
+    if (s.includes('location.href') && s.includes('미디어 다운로드')) {
+      기록.detailPolls += 1;
+      return { url: 국면 === 'detail' ? sc.editUrl : sc.v4.projectUrl, dl: sc.상세단추 !== false };
+    }
+    if (s.includes('data-synk-dlmenu')) return sc.메뉴단추 == null ? 1 : sc.메뉴단추;
+    if (s.includes('data-synk-up4k')) return { ok: true };
+    if (s.includes('[role=menuitem]')) return sc.메뉴 || [];
+    기록.unknown.push(s.slice(0, 80));
+    return undefined;
+  },
+};
+globalThis.taskSpace = async () => ({ spaceId: 'fake-space', pages: async () => [page], page: () => page, finish: async () => {} });
+globalThis.V4 = sc.v4;
+await import(sc.up4k);
+console.log('@@' + JSON.stringify(기록));
+`;
+
+/** 4K 실행기 모의 편 — 받음/S1_a.mp4(720p) · 결과 장부 · 다운로드 폴더 · 시험용 받기 잠금을 둔다 */
+function up4k판() {
+  const v = 가짜영상();
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우up4k-'));
+  const 편폴더 = path.join(base, 'LAB_가_mn_20261209');
+  const 받음 = path.join(편폴더, '영상칸', '받음');
+  const flow = path.join(편폴더, '영상칸', 'flow');
+  const 집 = path.join(base, 'home');
+  const 받기폴더 = path.join(집, 'Downloads');
+  for (const d of [받음, flow, 받기폴더]) fs.mkdirSync(d, { recursive: true });
+  fs.copyFileSync(v.p720, path.join(받음, 'S1_a.mp4'));
+  fs.copyFileSync(v.p720, path.join(받음, 'S1_b.mp4'));
+  const projectUrl = 'https://labs.google/fx/ko/tools/flow/project/11111111-2222-3333-4444-555555555555';
+  const 카드id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const editUrl = `${projectUrl}/edit/${카드id}`;
+  fs.writeFileSync(path.join(flow, 'results.json'), JSON.stringify({ _projects: { omni: projectUrl }, S1: { id: 'S1', destFile: 'S1_a.mp4' }, S1r2: { id: 'S1', destFile: 'S1_b.mp4' }, S2: { id: 'S2' } }));
+  // 업스케일 크기 문턱(200KB)을 넘게 4K mp4 뒤에 free 상자를 붙인다(mp4로 그대로 읽힌다)
+  const 큰4k = path.join(base, 'big4k.mp4');
+  const 덧 = Buffer.alloc(260000);
+  덧.writeUInt32BE(덧.length, 0);
+  덧.write('free', 4, 'latin1');
+  fs.writeFileSync(큰4k, Buffer.concat([fs.readFileSync(v.k4), 덧]));
+  const 모의 = path.join(base, 'up4k모의.mjs');
+  fs.writeFileSync(모의, up4k모의, 'utf8');
+  const lock = path.join(base, 'notes', 'ego_받기.lock');
+  let n = 0;
+  const 돌려 = (장면) => {
+    n += 1;
+    const 판 = 장면.판 || 'a';
+    const v4 = {
+      편: 편폴더.split(path.sep).join('/'), round: `4k-S1_${판}-t${n}`, id: 'S1', 판, run: 장면.run || 'S1', key: 'key S1', titles: [기대제목],
+      account: '77yuhbs', projectUrl, destPath: path.join(받음, `S1_${판}_4k.mp4`).split(path.sep).join('/'), cost: 50,
+      ...(장면.downloadName ? { downloadName: 장면.downloadName } : {}),
+    };
+    const 장면파일 = path.join(base, `장면${n}.json`);
+    fs.writeFileSync(장면파일, JSON.stringify({ editUrl, 크레딧: 5000, 메뉴: ['720p 원본 크기', '4K 업스케일 · 50크레딧'], ...장면, v4, up4k: UP4K_URL }));
+    const r = spawnSync(process.execPath, [모의, 장면파일], {
+      encoding: 'utf8', timeout: 120000,
+      env: { ...깨끗한env(), USERPROFILE: 집, HOME: 집, SYNK_FLOW_DL_LOCK: lock, SYNK_FLOW_ACCOUNTS: path.join(base, '상태', 'flow_계정.json') },
+    });
+    const 줄 = r.stdout.split(/\r?\n/).filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    const 기록줄 = r.stdout.split(/\r?\n/).find((l) => l.startsWith('@@'));
+    return { r, 줄, 기록: 기록줄 ? JSON.parse(기록줄.slice(2)) : null, 끝: 줄.find((s) => s.step === '끝') || {}, 오류: (줄.find((s) => s.step === '오류') || {}).e || '' };
+  };
+  const 장부 = () => JSON.parse(fs.readFileSync(path.join(flow, 'results.json'), 'utf8'));
+  const 치우기 = () => fs.rmSync(base, { recursive: true, force: true });
+  return { base, 편폴더, 받음, flow, 받기폴더, 큰4k, 카드id, editUrl, projectUrl, lock, 돌려, 장부, 치우기, v };
+}
+const 모의출력 = (x) => `${x.r.stdout}\n${x.r.stderr}`;
+
+test('GA14 — 진짜 up4k.mjs: 720p가 4K 자리로 받아지면 임시 파일을 치우고(섞임 보존) destPath를 만들지 않으며 받기 잠금을 푼다', () => {
+  const 판 = up4k판();
+  try {
+    const x = 판.돌려({ 받기: { 종류: '사건', 파일: 판.v.p720 } });
+    assert.equal(x.r.status, 0, 모의출력(x));
+    assert.deepEqual(x.기록.unknown, [], '모의가 모르는 화면 읽기가 없어야 함');
+    assert.match(x.오류, /받은 파일이 4K 9:16이 아님\(720x1280\)/, 모의출력(x));
+    assert.equal(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), false);
+    assert.deepEqual(fs.readdirSync(판.받음).filter((n) => /\.tmp/.test(n)), [], '임시 파일이 남지 않는다');
+    assert.equal(fs.readdirSync(path.join(판.flow, 'zip')).filter((n) => /^_섞임_4k_S1_a_/.test(n)).length, 1, '섞인 파일은 진단용으로 zip에 보존');
+    assert.equal(fs.existsSync(판.lock), false, '받기 잠금을 푼다');
+    assert.ok(x.줄.some((s) => s.step === '작업 공간 엶'), 'GA5 판별용 「작업 공간 엶」 줄');
+    // 크레딧 읽기는 받기 잠금 안에서(GA2): 계정 창을 읽는 순간 잠금이 있고, 「프로젝트」 확인 뒤에 읽는다
+    assert.deepEqual(x.기록.잠금중크레딧, [true]);
+    const 순서 = x.줄.map((s) => s.step);
+    assert.ok(순서.indexOf('크레딧 업스케일 전 S1_a') > 순서.indexOf('프로젝트'));
+    assert.equal(판.장부().S1.upscale4k, undefined);
+  } finally { 판.치우기(); }
+});
+
+test('GA3 · GA6 · GA7 — 진짜 up4k.mjs: 같은 카드(/edit/<id>)를 다른 판 이름으로 다시 유료로 누르지 않고, 받은 4K는 장부 키에 원본 지문과 함께 합쳐 적는다', () => {
+  const 판 = up4k판();
+  try {
+    const a = 판.돌려({ 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+    assert.equal(a.r.status, 0, 모의출력(a));
+    assert.equal(a.오류, '', 모의출력(a));
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+    assert.ok(fs.existsSync(path.join(판.flow, `edit_${판.카드id}_4k.submit.lock`)), '카드 id 접수 잠금');
+    assert.ok(fs.existsSync(path.join(판.flow, 'S1_a_4k.submit.lock')), '옛 판 이름 잠금도 남긴다(무료 다시 받기 판별)');
+    assert.equal(fs.existsSync(path.join(판.flow, '11111111-2222-3333-4444-555555555555_4k.submit.lock')), false);
+    const res = 판.장부();
+    assert.deepEqual(Object.keys(res).sort(), ['S1', 'S1r2', 'S2', '_projects'].sort(), '다른 키를 지우지 않는다');
+    const u = res.S1.upscale4k;
+    assert.equal(res.S1.destFile, 'S1_a.mp4');
+    assert.deepEqual({ w: u.width, h: u.height, cost: u.costQuoted, editUuid: u.editUuid, before: u.creditsBefore, after: u.creditsAfter },
+      { w: 2160, h: 3840, cost: 50, editUuid: 판.카드id, before: 5000, after: 4950 });
+    assert.equal(u.sourceSize, fs.statSync(path.join(판.받음, 'S1_a.mp4')).size);
+    assert.ok(Number.isFinite(u.sourceMtimeMs));
+    assert.equal(fs.existsSync(판.lock), false);
+    assert.deepEqual(a.기록.잠금중크레딧, [true, true], '업스케일 전 · 끝 크레딧 모두 받기 잠금 안에서 읽는다(GA2)');
+    // 같은 카드를 판 b(S1r2) 이름으로 다시 — 유료 메뉴면 누르지 않고 멈춘다
+    const b = 판.돌려({ 판: 'b', run: 'S1r2', 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.equal(b.r.status, 0, 모의출력(b));
+    assert.match(b.오류, /이미 4K 업스케일을 한 번 누름\(중복 과금 방지\).*edit_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee_4k\.submit\.lock/);
+    assert.equal(b.기록.clicks.includes('[data-synk-up4k="1"]'), false, '두 번째 판에서는 4K 항목을 누르지 않는다');
+    assert.equal(fs.existsSync(path.join(판.받음, 'S1_b_4k.mp4')), false);
+    assert.equal(fs.existsSync(판.lock), false);
+  } finally { 판.치우기(); }
+});
+
+test('GA8 — 진짜 up4k.mjs: 상세 화면에 다운로드 단추 없이 「비정상적인 활동」이 뜨면 20초 시간 넘김 전에 그 경고로 멈춘다', () => {
+  const 판 = up4k판();
+  try {
+    const x = 판.돌려({ 상세단추: false, 본문: { detail: '비정상적인 활동이 감지되었습니다. 잠시 후 다시 시도하세요.' } });
+    assert.equal(x.r.status, 0, 모의출력(x));
+    assert.match(x.오류, /멈춤 — 「비정상적인 활동」\(상세 대기\)/, 모의출력(x));
+    assert.doesNotMatch(x.오류, /20초 안에/);
+    assert.ok(x.기록.detailPolls <= 2, `상세 대기 ${x.기록.detailPolls}번 — 2초 안에 멈춰야 함`);
+    assert.equal(x.기록.clicks.includes('[data-synk-up4k="1"]'), false);
+    assert.equal(fs.existsSync(판.lock), false);
+    // 상세는 열렸는데 메뉴 단추가 가려져(0개) 그때 경고가 뜨면 「단추가 0개」 대신 경고로 멈춘다
+    const y = 판.돌려({ 메뉴단추: 0, 본문늦게: 1, 본문: { detail: '비정상적인 활동이 감지되었습니다' } });
+    assert.match(y.오류, /멈춤 — 「비정상적인 활동」\(메뉴 열기\)/, 모의출력(y));
+    assert.doesNotMatch(y.오류, /단추가 0개/);
+  } finally { 판.치우기(); }
+});
+
+test('GA10 — 진짜 up4k.mjs: 잔액 300에서 「4K 업스케일링됨」(0크레딧)은 바닥에 막히지 않고 받아 저장하며, 50크레딧 항목은 누르기 전에 바닥으로 멈춘다', () => {
+  const 판 = up4k판();
+  try {
+    const 유료 = 판.돌려({ 크레딧: 300, 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.match(유료.오류, /Flow 크레딧 바닥\(77yuhbs\): 남은 300 − 4K 50 < 300/, 모의출력(유료));
+    assert.equal(유료.기록.clicks.includes('[data-synk-up4k="1"]'), false);
+    assert.equal(fs.existsSync(path.join(판.flow, `edit_${판.카드id}_4k.submit.lock`)), false, '누르지 않았으니 접수 잠금도 없다');
+    const 무료 = 판.돌려({ 크레딧: 300, 메뉴: ['720p 원본 크기', '4K 업스케일링됨'], 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.equal(무료.오류, '', 모의출력(무료));
+    assert.ok(무료.기록.clicks.includes('[data-synk-up4k="1"]'));
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+    assert.equal(판.장부().S1.upscale4k.costQuoted, 0);
+    assert.equal(fs.existsSync(path.join(판.flow, `edit_${판.카드id}_4k.submit.lock`)), false, '무료 다시 받기는 접수 잠금을 만들지 않는다');
+  } finally { 판.치우기(); }
+});
+
+test('GA1 — 진짜 up4k.mjs: 다운로드 폴더의 관계없는 mp4 · 다른 샷 4K는 고르지도 지우지도 않고 이 판 4K 이름만 옮긴다', () => {
+  const 판 = up4k판();
+  try {
+    fs.copyFileSync(판.큰4k, path.join(판.받기폴더, 'old.mp4'));
+    const x = 판.돌려({
+      받기: { 종류: '폴더', 파일들: [
+        { 이름: 'unrelated.mp4', 원본: 판.큰4k },
+        { 이름: 'other_clip_4K.mp4', 원본: 판.큰4k },
+        { 이름: 기대4k이름, 원본: 판.큰4k },
+      ] },
+    });
+    assert.equal(x.r.status, 0, 모의출력(x));
+    assert.equal(x.오류, '', 모의출력(x));
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+    // 720p 받은 이름(downloadName)이 없어 제목으로만 맞춘 파일은 복사만 하고 다운로드 폴더 원본은 지우지 않는다(r2 GA3 안전 규칙)
+    assert.deepEqual(fs.readdirSync(판.받기폴더).sort(), ['old.mp4', 'other_clip_4K.mp4', 'unrelated.mp4', 기대4k이름].sort(), '관계없는 파일은 그대로, 제목만 맞은 4K 원본도 남김');
+    assert.ok(x.줄.some((s) => /^다운로드 폴더 원본 남김/.test(s.step || '')));
+  } finally { 판.치우기(); }
+});
+
+test('GA12 — 진짜 up4k.mjs: 크기가 계속 바뀌는 파일이 있어도 누른 때부터 실제 시계 360초에서 멈춘다(720초로 늘지 않음)', () => {
+  const 판 = up4k판();
+  try {
+    const x = 판.돌려({ 가상시계: true, 자라는파일: 기대4k이름 });
+    assert.equal(x.r.status, 0, 모의출력(x));
+    assert.match(x.오류, /360초 안에 4K 파일을 못 받음/, 모의출력(x));
+    const 끝 = x.줄.find((s) => /^4K 기다림 끝 /.test(s.step || ''));
+    assert.ok(끝 && 끝.waitedSec >= 359 && 끝.waitedSec <= 362, `기다린 시간 ${끝 && 끝.waitedSec}초`);
+    assert.equal(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), false);
+    assert.equal(fs.existsSync(판.lock), false);
+  } finally { 판.치우기(); }
+});
+
+test('GA7 · GA13 — 캐시4k검사: 같은 이름으로 새로 구운 판의 옛 4K · 불량 4K는 쓰지 않고 넣기 · 4k가 종료 1로 막는다', () => {
+  const 판 = 사케판();
+  const k4 = path.join(판.받음, 'S1_a_4k.mp4');
+  const src = path.join(판.받음, 'S1_a.mp4');
+  const 때 = (p, ms) => { const t = new Date(ms); fs.utimesSync(p, t, t); };
+  try {
+    assert.deepEqual(캐시4k검사(판.편폴더, 'S1', 'a'), { 상태: '없음' });
+    fs.copyFileSync(판.v.k4, k4);
+    때(k4, Date.now());
+    assert.equal(캐시4k검사(판.편폴더, 'S1', 'a').상태, '유효');
+    // 1) 720p가 4K보다 새로 쓰였다
+    때(k4, Date.now() - 3_600_000);
+    때(src, Date.now());
+    const 새판 = 캐시4k검사(판.편폴더, 'S1', 'a');
+    assert.deepEqual({ 상태: 새판.상태, 이유: 새판.이유 }, { 상태: '오래됨', 이유: '새로 구운 판이 기존 4K보다 최신임' });
+    for (const 명령 of [['넣기', 판.편폴더, 'S1'], ['4k', 판.편폴더, 'S1']]) {
+      const r = 판.돌려(명령);
+      assert.equal(r.status, 1, 출력(r));
+      assert.match(r.stderr, /S1_a_4k\.mp4는 옛 4K임 — 새로 구운 판이 기존 4K보다 최신임/);
+    }
+    assert.equal(fs.existsSync(판.vid()), false, '옛 4K를 vid에 넣지 않는다');
+    assert.deepEqual(판.호출(), [], '옛 4K가 있으면 브라우저도 열지 않는다');
+    // 2) 최신 굽기 기록(submittedMs)이 4K보다 뒤
+    때(src, Date.now() - 7_200_000);
+    때(k4, Date.now() - 3_600_000);
+    const res = 판.장부();
+    판.장부쓰기({ ...res, S1: { ...res.S1, submittedMs: Date.now() - 60_000 } });
+    assert.equal(캐시4k검사(판.편폴더, 'S1', 'a').이유, '최신 굽기 기록이 기존 4K보다 최신임');
+    // 3) 4K 기록의 원본 크기와 지금 720p 크기가 다름
+    판.장부쓰기({ ...res, S1: { ...res.S1, upscale4k: { dest: k4, sourceSize: 12345 } } });
+    assert.equal(캐시4k검사(판.편폴더, 'S1', 'a').이유, '원본 판 파일 크기가 4K 기록과 다름');
+    판.장부쓰기({ ...res, S1: { ...res.S1, upscale4k: { dest: k4, sourceSize: fs.statSync(src).size } } });
+    assert.equal(캐시4k검사(판.편폴더, 'S1', 'a').상태, '유효', '원본 크기가 맞으면 쓴다');
+    // 4) 지금 판 기록(S1r2)에는 4K가 없고, 이전 run(S1)이 같은 _4k.mp4를 만들었다
+    판.장부쓰기({ ...res, S1: { ...res.S1, submittedMs: 1000, upscale4k: { dest: k4.split(path.sep).join('/'), sourceSize: 1 } }, S1r2: { id: 'S1', run: 'S1r2', key: 'key S1 again', destFile: 'S1_a.mp4', account: '77yuhbs', projectUrl: 'https://flow.example/p77', submittedMs: 2000 } });
+    assert.equal(캐시4k검사(판.편폴더, 'S1', 'a').이유, '기존 4K가 이전 굽기 판의 결과임');
+    const r4 = 판.돌려(['넣기', 판.편폴더, 'S1']);
+    assert.equal(r4.status, 1, 출력(r4));
+    assert.match(r4.stderr, /옛 4K임 — 기존 4K가 이전 굽기 판의 결과임/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    // 불량: 머리가 mp4가 아닌 _4k.mp4
+    판.장부쓰기(res);
+    fs.writeFileSync(k4, Buffer.from('not an mp4 at all'));
+    const 불량 = 캐시4k검사(판.편폴더, 'S1', 'a');
+    assert.deepEqual({ 상태: 불량.상태, 이유: 불량.이유 }, { 상태: '불량', 이유: 'mp4 머리(ftyp)가 아님' });
+    const r5 = 판.돌려(['4k', 판.편폴더, 'S1']);
+    assert.equal(r5.status, 1, 출력(r5));
+    assert.match(r5.stderr, /S1_a_4k\.mp4가 있지만 mp4 머리\(ftyp\)가 아님/);
+    assert.deepEqual(판.호출(), []);
+  } finally { 판.치우기(); }
+});
+
+test('GA9 — 4k 배치는 한 판이 실패하면 남은 판(유료)을 부르지 않고 바로 종료 1', () => {
+  const 판 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const r = 판.돌려(['4k', 판.편폴더, 'S1:a', 'S2:a'], { 실패: ['up4k:77yuhbs:S1'], 가짜4k원본: 판.v.k4 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1'], 'S2는 부르지 않는다');
+    assert.equal(fs.existsSync(path.join(판.받음, 'S2_a_4k.mp4')), false);
+    assert.match(r.stderr, /실패 1건/);
+  } finally { 판.치우기(); }
+  // 해상도가 틀린 4K(720p)가 와도 같다
+  const 판2 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const r = 판2.돌려(['4k', 판2.편폴더, 'S1:a', 'S2:a'], { 가짜4k원본: 판2.v.p720 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(판2.호출().map((x) => x.id), ['S1']);
+  } finally { 판2.치우기(); }
+  // 브라우저 전 검사(받은 판 없음)에서 걸려도 다음 판으로 가지 않는다
+  const 판3 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    fs.rmSync(path.join(판3.받음, 'S1_a.mp4'));
+    const r = 판3.돌려(['4k', 판3.편폴더, 'S1:a', 'S2:a'], { 가짜4k원본: 판3.v.k4 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(판3.호출(), []);
+  } finally { 판3.치우기(); }
+});
+
+test('GA5 — up4k가 「중복 — 그만둠」으로 돌아오면 같은 편 작업 공간을 닫지 않고, 공간을 연 실행만 닫는다', () => {
+  const 판 = 사케판();
+  try {
+    const r = 판.돌려(['4k', 판.편폴더, 'S1'], { 중복: ['up4k:'] });
+    assert.equal(r.status, 1, 출력(r));
+    assert.match(r.stderr, /S1_a_4k\.mp4를 못 받음\(같은 라운드가 이미 도는 중 — 그만둠\)/);
+    assert.deepEqual(판.공간닫음(), [], '다른 실행이 쓰는 공간을 닫지 않는다');
+    const ok = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(ok.status, 0, 출력(ok));
+    assert.equal(판.공간닫음().length, 1, '공간을 연 실행은 끝에 닫는다');
+    // 캐시를 쓰면 브라우저도 공간 닫기도 없다
+    const 캐시 = 판.돌려(['4k', 판.편폴더, 'S1']);
+    assert.equal(캐시.status, 0, 출력(캐시));
+    assert.equal(판.공간닫음().length, 1);
+  } finally { 판.치우기(); }
+});
+
+test('GA10 — 이미 업스케일한 판(기록 · 옛 판 이름 접수 잠금)은 잔액 300에서도 무료 다시 받기로 부르고, 처음 판은 바닥으로 막는다', () => {
+  const now = Date.now();
+  const 처음 = 사케판();
+  try {
+    처음.적기({ 계정: '77yuhbs', 크레딧: 300, 크레딧때: now });
+    const r = 처음.돌려(['4k', 처음.편폴더, 'S1'], { 가짜4k원본: 처음.v.k4 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.match(r.stderr, /77yuhbs 크레딧 300 — 4K 50을 쓰면 바닥 300 밑/);
+    assert.deepEqual(처음.호출(), []);
+  } finally { 처음.치우기(); }
+  for (const 표시 of ['기록', '잠금']) {
+    const 판 = 사케판();
+    try {
+      판.적기({ 계정: '77yuhbs', 크레딧: 300, 크레딧때: now });
+      if (표시 === '기록') {
+        const res = 판.장부();
+        판.장부쓰기({ ...res, S1: { ...res.S1, upscale4k: { dest: path.join(판.받음, 'S1_a_4k.mp4'), sourceSize: fs.statSync(path.join(판.받음, 'S1_a.mp4')).size } } });
+      } else fs.writeFileSync(path.join(판.편폴더, '영상칸', 'flow', 'S1_a_4k.submit.lock'), '');
+      const r = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+      assert.equal(r.status, 0, `${표시}: ${출력(r)}`);
+      assert.match(r.stdout, /S1_a → 4K 업스케일\(77yuhbs · 이미 업스케일한 판 — 무료 다시 받기 확인\)/);
+      assert.deepEqual(판.호출().map((x) => x.종류), ['up4k']);
+    } finally { 판.치우기(); }
+  }
+});
+/* ── GPT 6.2 Sol r2 재검수 GA1~GA12 회귀(12-09) ── */
+const 기대720이름 = 'Mongle_squashes_flat_at_table_39d22114.mp4';
+const 다른해시4k = 'Mongle_squashes_flat_at_table_aaaaaaaa_4K.mp4';
+const 결과줄 = (r) => JSON.parse(r.stdout.split(/\r?\n/).find((l) => l.startsWith('@@')).slice(2));
+
+test('r2 GA12 — 「1’050」 · 「1\'050」 · 「1_050」 · 「2,50」 같은 낯선 천 단위 구분자는 끝자리만 읽지 않고 거절, 「50크레딧」 · 「50 credits」만 통과(단위)', () => {
+  for (const t of ['4K upscale · 1’050 credits', "4K upscale · 1'050 credits", '4K 업스케일 · 1_050크레딧', '4K 업스케일 · 2,50크레딧', '4K upscale · 1`050 credits', '4K 업스케일 · 1·050크레딧', '4K 업스케일 · 1•050크레딧', '4K 업스케일 · 1/050크레딧', '4K 업스케일 · 050크레딧']) {
+    const r = pick4kMenuItem([t]);
+    assert.equal(r.ok, false, t);
+  }
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 1.5크레딧']).ok, false, '소수점 값도 표준 꼴이 아니라 거절');
+  assert.match(pick4kMenuItem(['4K upscale · 1’050 credits']).reason, /상한 50크레딧을 넘음|하나로 못 읽음/);
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 1,050크레딧']).ok, false, '표준 쉼표 천 단위는 1050으로 읽어 상한 초과');
+  assert.match(pick4kMenuItem(['4K 업스케일 · 1,050크레딧']).reason, /상한 50크레딧을 넘음/);
+  assert.deepEqual([pick4kMenuItem(['4K 업스케일 · 50크레딧']).cost, pick4kMenuItem(['4K upscale · 50 credits']).cost, pick4kMenuItem(['4K 업스케일 (50크레딧)']).cost], [50, 50, 50]);
+  assert.equal(pick4kMenuItem(['720p 원본 크기', '4K upscale · 1’050 credits', '4K 업스케일링됨']).alreadyUpscaled, true, '비싼 낯선 값 항목은 후보가 아니고 무료 항목만 남는다');
+});
+
+test('r2 GA3 — downloadName을 주면 「_4K」 앞 밑이름이 720p 이름과 해시까지 같아야 하고, 같은 제목 · 다른 해시 4K는 진짜 up4k.mjs가 고르지도 지우지도 않는다', () => {
+  assert.equal(matchesExpected4kDownloadName(기대4k이름, [기대제목], 기대720이름), true);
+  assert.equal(matchesExpected4kDownloadName('Mongle_squashes_flat_at_table_39d22114_4K (1).mp4', [기대제목], 기대720이름), true, '겹친 이름 꼬리');
+  assert.equal(matchesExpected4kDownloadName(기대4k이름, [], 'C:\\Users\\x\\Downloads\\' + 기대720이름), true, '경로가 붙어도 밑이름만');
+  assert.equal(matchesExpected4kDownloadName(기대4k이름, [], 'Mongle_squashes_flat_at_table_39d22114 (1).mp4'), true, '720p 이름의 겹침 꼬리는 뺀다');
+  assert.equal(matchesExpected4kDownloadName(다른해시4k, [기대제목], 기대720이름), false, '같은 제목 · 다른 해시');
+  assert.equal(matchesExpected4kDownloadName(다른해시4k, [기대제목]), true, 'downloadName이 없으면 제목만 본다(옛 규칙)');
+  assert.equal(matchesExpected4kDownloadName('Mongle_squashes_flat_at_table_39d22114.mp4', [기대제목], 기대720이름), false, '「_4K」 표식 없는 720p 자체');
+  // 판기록찾기가 720p 받은 이름(mp4만)을 돌려준다
+  const res = { _projects: { omni: 'P' }, s1: { id: 's1', key: 'k', account: '77yuhbs', projectUrl: 'U', destFile: 's1_a.mp4', download: { name: 기대720이름 } } };
+  assert.equal(판기록찾기(res, 's1', 'a').downloadName, 기대720이름);
+  assert.equal(판기록찾기({ ...res, s1: { ...res.s1, download: { name: 'row.zip' } } }, 's1', 'a').downloadName, null, 'zip 이름은 넘기지 않는다');
+  assert.equal(판기록찾기({ ...res, s1: { ...res.s1, download: null } }, 's1', 'a').downloadName, null);
+
+  // 진짜 up4k.mjs — 같은 제목 · 다른 해시 파일과 맞는 해시 파일이 함께 들어오면 맞는 것만 옮기고 그 원본만 지운다
+  const 판 = up4k판();
+  try {
+    const x = 판.돌려({ downloadName: 기대720이름, 받기: { 종류: '폴더', 파일들: [{ 이름: 다른해시4k, 원본: 판.큰4k }, { 이름: 기대4k이름, 원본: 판.큰4k }] } });
+    assert.equal(x.오류, '', 모의출력(x));
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+    assert.deepEqual(fs.readdirSync(판.받기폴더), [다른해시4k], '다른 해시 파일은 남고, 해시가 맞은 원본만 정리');
+  } finally { 판.치우기(); }
+  // 다른 해시 파일만 들어오면 채택하지 않고(360초 마감) 지우지도 않는다
+  const 판2 = up4k판();
+  try {
+    const x = 판2.돌려({ downloadName: 기대720이름, 가상시계: true, 받기: { 종류: '폴더', 파일들: [{ 이름: 다른해시4k, 원본: 판2.큰4k }] } });
+    assert.match(x.오류, /360초 안에 4K 파일을 못 받음/, 모의출력(x));
+    assert.equal(fs.existsSync(path.join(판2.받음, 'S1_a_4k.mp4')), false);
+    assert.deepEqual(fs.readdirSync(판2.받기폴더), [다른해시4k]);
+  } finally { 판2.치우기(); }
+  // 넣기 · 4k가 기록의 download.name을 up4k에 넘긴다
+  const 판3 = 사케판();
+  try {
+    const res3 = 판3.장부();
+    판3.장부쓰기({ ...res3, S1: { ...res3.S1, download: { name: 기대720이름, dest: 'x' } } });
+    const r = 판3.돌려(['4k', 판3.편폴더, 'S1'], { 가짜4k원본: 판3.v.k4 });
+    assert.equal(r.status, 0, 출력(r));
+    const 라운드 = fs.readdirSync(path.join(판3.편폴더, '영상칸', 'flow')).find((n) => /^_라운드_4k-S1_a-/.test(n));
+    const v4 = JSON.parse(fs.readFileSync(path.join(판3.편폴더, '영상칸', 'flow', 라운드), 'utf8').match(/^globalThis\.V4 = (.*);$/m)[1]);
+    assert.equal(v4.downloadName, 기대720이름);
+  } finally { 판3.치우기(); }
+});
+
+test('r2 GA1 — tryEvictStaleLock은 .evict 안에서 나이를 다시 보고, 새 잠금 · 남이 쥔 .evict는 건드리지 않으며, 만료 잠금 경합에서도 S1 · S2 기록이 모두 남는다(lib.mjs)', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우evict-'));
+  try {
+    const r = lib돌리기(base, `
+      const fs = await import('node:fs');
+      const lk = ${JSON.stringify(path.join(base, 'x.lock'))};
+      const 옛 = (p, s) => { const t = new Date(Date.now() - s * 1000); fs.utimesSync(p, t, t); };
+      const out = {};
+      fs.writeFileSync(lk, 'new');
+      out.fresh = L.tryEvictStaleLock(lk, 15000); out.freshKept = fs.existsSync(lk);
+      옛(lk, 20);
+      fs.writeFileSync(lk + '.evict', 'other'); // 다른 실행이 치우는 중
+      out.held = L.tryEvictStaleLock(lk, 15000); out.heldKept = fs.existsSync(lk) && fs.existsSync(lk + '.evict');
+      옛(lk + '.evict', 40); // 치우다 죽은 .evict
+      out.deadEvict = L.tryEvictStaleLock(lk, 15000); out.deadEvictGone = !fs.existsSync(lk + '.evict');
+      out.stale = L.tryEvictStaleLock(lk, 15000); out.staleGone = !fs.existsSync(lk);
+      out.none = L.tryEvictStaleLock(lk, 15000);
+      out.left = fs.readdirSync(${JSON.stringify(base)}).filter((n) => /^x\\.lock/.test(n));
+      console.log('@@' + JSON.stringify(out));
+    `);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(결과줄(r), { fresh: false, freshKept: true, held: false, heldKept: true, deadEvict: false, deadEvictGone: true, stale: true, staleGone: true, none: true, left: [] });
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+
+  // 20초 된 results.json.lock을 두 실행이 동시에 보고 치우려 해도, 한쪽이 새로 잡은 잠금을 다른 쪽이 지우지 않는다 — S1 · S2 기록이 다 남는다
+  const { spawn } = require('node:child_process');
+  for (let 회 = 0; 회 < 3; 회 += 1) {
+    const b2 = fs.mkdtempSync(path.join(os.tmpdir(), '플로우evict경합-'));
+    const flow = path.join(b2, '영상칸', 'flow');
+    fs.mkdirSync(flow, { recursive: true });
+    const resf = path.join(flow, 'results.json');
+    fs.writeFileSync(resf, JSON.stringify({ _projects: { omni: 'P' } }));
+    fs.writeFileSync(`${resf}.lock`, 'dead');
+    const 옛 = new Date(Date.now() - 20_000);
+    fs.utimesSync(`${resf}.lock`, 옛, 옛);
+    const 시작 = Date.now() + 1200;
+    const 일꾼 = (k) => new Promise((resolve) => {
+      const c = spawn(process.execPath, ['--input-type=module', '-e',
+        `globalThis.V4 = { 편: ${JSON.stringify(b2)} }; const L = await import(${JSON.stringify(LIB_URL)}); while (Date.now() < ${시작}); for (let i = 0; i < 15; i++) L.saveResKey('${k}', (cur) => ({ ...(cur || {}), n: ((cur && cur.n) || 0) + 1 }));`,
+      ], { env: 깨끗한env() });
+      let err = '';
+      c.stderr.on('data', (d) => { err += d; });
+      c.on('close', (status) => resolve({ status, err }));
+    });
+    try {
+      const rs = await Promise.all([일꾼('S1'), 일꾼('S2'), 일꾼('S3')]);
+      for (const x of rs) assert.equal(x.status, 0, x.err);
+      const res = JSON.parse(fs.readFileSync(resf, 'utf8'));
+      assert.deepEqual([res.S1 && res.S1.n, res.S2 && res.S2.n, res.S3 && res.S3.n], [15, 15, 15], `회 ${회}: ${JSON.stringify(res)}`);
+      assert.deepEqual(fs.readdirSync(flow).filter((n) => n !== 'results.json' && n !== 'steps.jsonl' && n !== 'zip'), [], '잠금 · .evict · 무덤 · 임시 파일이 남지 않는다');
+    } finally { fs.rmSync(b2, { recursive: true, force: true }); }
+  }
+});
+
+test('r2 GA2 — 진짜 up4k.mjs: 4K를 받은 뒤 results.json 기록이 실패하면 삼키지 않고 「오류」로 멈추며(부르는 쪽 종료 1) 4K 파일은 남긴다', () => {
+  const 판 = up4k판();
+  try {
+    const resf = path.join(판.flow, 'results.json');
+    fs.writeFileSync(resf, '{"S1": {"id": "S1"');
+    const x = 판.돌려({ 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.equal(x.r.status, 0, 모의출력(x));
+    assert.match(x.오류, /4K는 받았지만 results\.json에 기록 못 함/, 모의출력(x));
+    assert.ok(x.끝.stop, '끝 줄에 멈춤 까닭이 있다');
+    assert.equal(x.줄.some((s) => /^4K 받음 /.test(s.step || '')), false, '「4K 받음」(성공)으로 치지 않는다');
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), '돈 내고 받은 4K 파일은 지우지 않는다');
+    assert.equal(fs.readFileSync(resf, 'utf8'), '{"S1": {"id": "S1"', '깨진 장부를 덮지 않는다');
+    assert.equal(fs.existsSync(판.lock), false);
+  } finally { 판.치우기(); }
+  // 부르는 쪽은 up4k의 「오류」 줄을 실패로 보고 종료 1
+  const 사 = 사케판();
+  try {
+    const r = 사.돌려(['4k', 사.편폴더, 'S1'], { 실패: ['up4k:'] });
+    assert.equal(r.status, 1, 출력(r));
+  } finally { 사.치우기(); }
+});
+
+test('r2 GA4 — 계정별 크레딧 잠금: 토큰 · 만료(180초) · 계정 분리, up4k는 두 크레딧 읽기를 잠금 안에서 하고 남(굽기)이 쥐면 기다리다 누르지 않으며, clip은 접수 전~접수 뒤만 쥔다', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우크레딧잠금-'));
+  const lock = path.join(base, 'notes', 'ego_받기.lock');
+  try {
+    const r = lib돌리기(base, `
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const page = { waitForTimeout: async () => {} };
+      const out = {};
+      out.path = L.creditLockPath('77yuhbs');
+      out.sameDir = path.resolve(path.dirname(out.path)) === path.resolve(path.dirname(L.DL_LOCK));
+      const t1 = await L.takeCreditLock(page, 'r', '77yuhbs');
+      out.t1 = !!t1;
+      out.second = await L.takeCreditLock(page, 'r', '77yuhbs', null, 2);
+      const tOther = await L.takeCreditLock(page, 'r', 'unmet23', null, 2);
+      out.other = !!tOther;
+      out.dropWrong = L.dropCreditLock('77yuhbs', 'nope');
+      out.touchWrong = L.touchCreditLock('77yuhbs', 'nope');
+      out.touch = L.touchCreditLock('77yuhbs', t1);
+      out.drop = L.dropCreditLock('77yuhbs', t1);
+      out.dropOther = L.dropCreditLock('unmet23', tOther);
+      // 주인이 죽어 200초 갱신되지 않은 잠금은 치우고 잡는다
+      fs.writeFileSync(out.path, 'credit dead-token 77yuhbs x');
+      const 옛 = new Date(Date.now() - 200000); fs.utimesSync(out.path, 옛, 옛);
+      const t3 = await L.takeCreditLock(page, 'r', '77yuhbs', 'mine-1', 4);
+      out.t3 = t3;
+      out.head = fs.readFileSync(out.path, 'utf8').split(' ').slice(0, 3).join(' ');
+      out.drop3 = L.dropCreditLock('77yuhbs', 'mine-1');
+      console.log('@@' + JSON.stringify(out));
+    `, { SYNK_FLOW_DL_LOCK: lock });
+    assert.equal(r.status, 0, r.stderr);
+    const o = 결과줄(r);
+    assert.equal(path.resolve(o.path), path.resolve(path.join(base, 'notes', 'flow_credit_77yuhbs.lock')), '시험 잠금 자리로 함께 격리');
+    assert.deepEqual({ ...o, path: undefined }, { path: undefined, sameDir: true, t1: true, second: false, other: true, dropWrong: false, touchWrong: false, touch: true, drop: true, dropOther: true, t3: 'mine-1', head: 'credit mine-1 77yuhbs', drop3: true });
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+
+  // 진짜 up4k.mjs — 업스케일 전 · 끝 크레딧 둘 다 크레딧 잠금 안에서 읽고, 끝나면 푼다
+  const 판 = up4k판();
+  try {
+    const a = 판.돌려({ 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+    assert.equal(a.오류, '', 모의출력(a));
+    assert.deepEqual(a.기록.크레딧잠금중, [true, true]);
+    assert.equal(fs.existsSync(path.join(path.dirname(판.lock), 'flow_credit_77yuhbs.lock')), false, '크레딧 잠금을 푼다');
+  } finally { 판.치우기(); }
+  // 같은 계정 굽기(clip)가 크레딧 잠금을 쥐고 있으면 잔액을 읽지도 누르지도 않고 멈춘다(남의 잠금은 그대로)
+  const 판2 = up4k판();
+  try {
+    const 남 = path.join(path.dirname(판2.lock), 'flow_credit_77yuhbs.lock');
+    fs.mkdirSync(path.dirname(남), { recursive: true });
+    fs.writeFileSync(남, 'credit credit-clip-1 77yuhbs 2026-12-09');
+    const b = 판2.돌려({ 받기: { 종류: '사건', 파일: 판2.큰4k } });
+    assert.match(b.오류, /크레딧 잠금을 400초 안에 못 잡음/, 모의출력(b));
+    assert.equal(b.기록.accountOpens, 0, '잔액을 읽지 않는다');
+    assert.equal(b.기록.clicks.includes('[data-synk-up4k="1"]'), false);
+    assert.equal(fs.readFileSync(남, 'utf8'), 'credit credit-clip-1 77yuhbs 2026-12-09');
+    assert.equal(fs.existsSync(판2.lock), false, '받기 잠금은 잡지도 않았다');
+  } finally { 판2.치우기(); }
+  // clip.mjs — 크레딧 잠금을 「접수 전」 크레딧 앞에서 잡고 「접수 뒤」 크레딧 뒤 finally에서 놓는다(생성 기다림 · 받기 잠금 전에)
+  const 글 = fs.readFileSync(path.join(__dirname, '..', 'tools', '플로우영상', 'clip.mjs'), 'utf8');
+  const 자리 = (s) => { const i = 글.indexOf(s); assert.ok(i >= 0, s); return i; };
+  const 순서 = [자리('L.takeCreditLock(page, R, L.ACCOUNT)'), 자리('"접수 전 " + run'), 자리('button[aria-label="생성 시작"]\', {'), 자리('"접수 뒤 " + run'), 자리('L.dropCreditLock(L.ACCOUNT, creditToken)'), 자리('L.downloadRow(page, R, id, KEY)')];
+  assert.deepEqual([...순서].sort((p, q) => p - q), 순서, '잠금 → 접수 전 → 생성 시작 → 접수 뒤 → 풂 → 받기');
+  assert.match(글, /touchCreditLock\(L\.ACCOUNT, creditToken\), 30000/);
+});
+
+test('r2 GA5 — 진짜 up4k.mjs: 옛 판 S1이 남긴 S1_a_4k.submit.lock만 있어도 같은 key의 S1r2 b 판은 다른 카드 주소로 열려도 유료 메뉴를 누르지 않는다', () => {
+  const 판 = up4k판();
+  try {
+    const resf = path.join(판.flow, 'results.json');
+    const 다른카드 = `${판.projectUrl}/edit/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee`;
+    fs.writeFileSync(resf, JSON.stringify({ _projects: { omni: 판.projectUrl }, S1: { id: 'S1', key: 'key S1', destFile: 'S1_a.mp4' }, S1r2: { id: 'S1', key: 'key S1', destFile: 'S1_b.mp4' } }));
+    fs.writeFileSync(path.join(판.flow, 'S1_a_4k.submit.lock'), '');
+    const b = 판.돌려({ 판: 'b', run: 'S1r2', editUrl: 다른카드, 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.match(b.오류, /이미 4K 업스케일을 한 번 누름\(중복 과금 방지\).*S1_a_4k\.submit\.lock/, 모의출력(b));
+    assert.equal(b.기록.clicks.includes('[data-synk-up4k="1"]'), false);
+    assert.equal(fs.existsSync(path.join(판.flow, 'edit_bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee_4k.submit.lock')), false);
+    assert.equal(fs.existsSync(path.join(판.받음, 'S1_b_4k.mp4')), false);
+    // 형제가 아닌(key · 제목이 다른) 판의 잠금은 막지 않는다
+    fs.writeFileSync(resf, JSON.stringify({ _projects: { omni: 판.projectUrl }, S1: { id: 'S1', key: 'key 다른', destFile: 'S1_a.mp4' }, S1r2: { id: 'S1', key: 'key S1', destFile: 'S1_b.mp4' } }));
+    const c = 판.돌려({ 판: 'b', run: 'S1r2', editUrl: 다른카드, 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.equal(c.오류, '', 모의출력(c));
+    assert.ok(c.기록.clicks.includes('[data-synk-up4k="1"]'));
+  } finally { 판.치우기(); }
+});
+
+test('r2 GA6 — downloadRow는 받기 잠금을 쥔 동안 30초 하트비트로 갱신하고 끝에 풀며, takeDlLock의 만료 정리는 .evict를 쥔 다른 실행이 있으면 지우지 않는다(lib.mjs)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우하트비트-'));
+  const lock = path.join(base, 'notes', 'ego_받기.lock');
+  try {
+    const r = lib돌리기(base, `
+      const fs = await import('node:fs');
+      const out = { ms: [] };
+      const 진짜 = globalThis.setInterval;
+      globalThis.setInterval = (fn, ms) => {
+        out.ms.push(ms);
+        const 옛 = new Date(Date.now() - 170000); fs.utimesSync(L.DL_LOCK, 옛, 옛);
+        fn();
+        out.ageAfterBeat = Math.round((Date.now() - fs.statSync(L.DL_LOCK).mtimeMs) / 1000);
+        return 진짜(() => {}, 1e9);
+      };
+      const page = { waitForTimeout: async () => {}, evaluate: async () => ({ err: '줄 0' }) };
+      out.r = await L.downloadRow(page, 'r', 'S1', 'k');
+      globalThis.setInterval = 진짜;
+      out.gone = !fs.existsSync(L.DL_LOCK);
+      // 200초 된 받기 잠금 + 다른 실행이 쥔 .evict → 2초 기다려도 지우지 않는다
+      fs.writeFileSync(L.DL_LOCK, 'labvt dead S0 x');
+      const 옛 = new Date(Date.now() - 200000); fs.utimesSync(L.DL_LOCK, 옛, 옛);
+      fs.writeFileSync(L.DL_LOCK + '.evict', 'other');
+      out.blocked = await L.takeDlLock(page, 'r', 'S2', null, 2);
+      out.kept = fs.readFileSync(L.DL_LOCK, 'utf8');
+      fs.unlinkSync(L.DL_LOCK + '.evict');
+      const t = await L.takeDlLock(page, 'r', 'S3', null, 4);
+      out.took = !!t && fs.readFileSync(L.DL_LOCK, 'utf8').startsWith('labvt ' + t + ' S3');
+      L.dropDlLock(t);
+      console.log('@@' + JSON.stringify(out));
+    `, { SYNK_FLOW_DL_LOCK: lock });
+    assert.equal(r.status, 0, r.stderr);
+    const o = 결과줄(r);
+    assert.deepEqual(o.ms, [30000], '30초 하트비트');
+    assert.ok(o.ageAfterBeat <= 2, `하트비트가 잠금 시각을 새로 함(${o.ageAfterBeat}초)`);
+    assert.match(o.r.err, /받기 단추/);
+    assert.equal(o.gone, true, '끝나면 잠금을 푼다');
+    assert.equal(o.blocked, false);
+    assert.equal(o.kept, 'labvt dead S0 x', '.evict를 남이 쥐면 만료 잠금도 지우지 않는다');
+    assert.equal(o.took, true, '.evict가 풀리면 만료 잠금을 치우고 잡는다');
+    assert.equal(fs.existsSync(lock), false);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('r2 GA7 — 같은 편의 다른 실행 holder가 살아 있으면 먼저 끝난 4k 실행은 작업 공간을 닫지 않고, 죽은 holder는 치운 뒤 닫는다', () => {
+  const 판 = 사케판();
+  const 칸 = path.join(판.편폴더, '영상칸', 'flow', '_space_holders');
+  try {
+    fs.mkdirSync(칸, { recursive: true });
+    const 남 = path.join(칸, `h_${process.pid}_${Date.now()}_abcd1234.lock`);
+    fs.writeFileSync(남, '{}');
+    const r = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r.status, 0, 출력(r));
+    assert.deepEqual(판.공간닫음(), [], '다른 실행(4k S2 등)이 쓰는 공간을 닫지 않는다');
+    assert.match(r.stdout, /다른 실행 1개가 작업 공간을 쓰는 중 — 공간을 닫지 않음/);
+    assert.deepEqual(fs.readdirSync(칸), [path.basename(남)], '제 holder만 지우고 남의 것은 둔다');
+    // 죽은 pid holder만 남으면 치우고 닫는다
+    fs.unlinkSync(남);
+    const 죽은 = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' });
+    const 죽은pid = Number(죽은.stdout.trim());
+    fs.writeFileSync(path.join(칸, `h_${죽은pid}_${Date.now()}_dead0001.lock`), '{}');
+    fs.rmSync(path.join(판.받음, 'S1_a_4k.mp4'));
+    const r2 = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r2.status, 0, 출력(r2));
+    assert.equal(판.공간닫음().length, 1);
+    assert.deepEqual(fs.readdirSync(칸), []);
+    // 30분 넘게 갱신되지 않은 holder도 살아 있는 것으로 치지 않는다
+    const 옛h = path.join(칸, `h_${process.pid}_1_a1d00001.lock`);
+    fs.writeFileSync(옛h, '{}');
+    const 옛 = new Date(Date.now() - 31 * 60_000);
+    fs.utimesSync(옛h, 옛, 옛);
+    fs.rmSync(path.join(판.받음, 'S1_a_4k.mp4'));
+    const r3 = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r3.status, 0, 출력(r3));
+    assert.equal(판.공간닫음().length, 2);
+    assert.deepEqual(fs.readdirSync(칸), [], '30분 넘은 holder는 치운다');
+  } finally { 판.치우기(); }
+});
+
+test('r2 GA8 — saveRes(res)는 잠금 안에서 최신 디스크본과 합쳐, 다른 실행이 쓴 upscale4k · 샷 키 · 프로젝트 · 올림 목록을 지우지 않는다(lib.mjs)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우saveRes-'));
+  try {
+    const flow = path.join(base, '영상칸', 'flow');
+    fs.mkdirSync(flow, { recursive: true });
+    fs.writeFileSync(path.join(flow, 'results.json'), JSON.stringify({ _projects: { omni: 'P' }, _올림: ['s1'], S1: { id: 'S1', accepted: false }, S9: { id: 'S9', upscale4k: { dest: 'S9_a_4k.mp4' } } }));
+    const r = lib돌리기(base, `
+      const res = L.loadRes();                       // r01 · up 같은 옛 실행기가 처음에 읽은 사본
+      // 그사이 다른 실행(clip · up4k)이 쓴 것
+      L.saveResKey('S1', (cur) => ({ ...cur, accepted: true, download: { name: 'a.mp4' }, upscale4k: { dest: 'S1_a_4k.mp4' } }));
+      L.saveResKey('S2', () => ({ id: 'S2' }));
+      L.saveResKey('_projects', (cur) => ({ ...cur, 'omni@unmet23': 'U' }));
+      L.saveResKey('_올림', (cur) => [...cur, 's2']);
+      // 옛 실행기가 제 몫만 바꾸고 통째로 저장
+      res._projects['omni@yuhobuilds'] = 'Y';
+      res._올림 = ['s1', 's3'];
+      res._videoModels = ['Omni 1.2 Flash'];
+      res.S9 = { id: 'S9', note: '고침' };       // 제가 바꾼 샷 키(upscale4k는 모름)
+      L.saveRes(res);
+      res._creditsStart = 1000;                    // 두 번째 저장도 그사이 쓴 것을 되돌리지 않는다
+      L.saveResKey('S3', () => ({ id: 'S3' }));
+      L.saveRes(res);
+      console.log('@@ok');
+    `);
+    assert.equal(r.status, 0, r.stderr);
+    const res = JSON.parse(fs.readFileSync(path.join(flow, 'results.json'), 'utf8'));
+    assert.deepEqual(res.S1, { id: 'S1', accepted: true, download: { name: 'a.mp4' }, upscale4k: { dest: 'S1_a_4k.mp4' } }, '옛 사본의 S1(accepted: false)로 되돌리지 않는다');
+    assert.deepEqual(res.S2, { id: 'S2' });
+    assert.deepEqual(res.S3, { id: 'S3' });
+    assert.deepEqual(res.S9, { id: 'S9', note: '고침', upscale4k: { dest: 'S9_a_4k.mp4' } }, '바꾼 샷 키에도 디스크의 upscale4k를 남긴다');
+    assert.deepEqual(res._projects, { omni: 'P', 'omni@unmet23': 'U', 'omni@yuhobuilds': 'Y' });
+    assert.deepEqual([...res._올림].sort(), ['s1', 's2', 's3']);
+    assert.deepEqual(res._videoModels, ['Omni 1.2 Flash']);
+    assert.equal(res._creditsStart, 1000);
+    assert.deepEqual(fs.readdirSync(flow).filter((n) => /\.lock|\.evict|\.tmp|\.stale/.test(n)), []);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('r2 GA9 — 캐시4k검사: 720p를 옮겨도 새 굽기 기록(S1r2)이 있으면 옛 S1의 4K를 「오래됨」으로 거절하고, 기록된 원본 수정 시각이 다르면 거절한다', () => {
+  const 판 = 사케판();
+  const k4 = path.join(판.받음, 'S1_a_4k.mp4');
+  const src = path.join(판.받음, 'S1_a.mp4');
+  try {
+    fs.copyFileSync(판.v.k4, k4);
+    const 지금 = Date.now();
+    fs.utimesSync(k4, new Date(지금 - 3_600_000), new Date(지금 - 3_600_000));
+    const res = 판.장부();
+    const 옛4k = { dest: k4.split(path.sep).join('/'), sourceSize: fs.statSync(src).size, sourceMtimeMs: fs.statSync(src).mtimeMs };
+    // 720p를 다른 곳으로 옮김
+    fs.renameSync(src, path.join(판.base, 'S1_a_옮김.mp4'));
+    const 새기록 = { id: 'S1', run: 'S1r2', key: 'key S1 again', destFile: 'S1_a.mp4', account: '77yuhbs', projectUrl: 'https://flow.example/p77' };
+    판.장부쓰기({ ...res, S1: { ...res.S1, submittedMs: 지금 - 7_200_000, upscale4k: 옛4k }, S1r2: { ...새기록, submittedMs: 지금 - 60_000 } });
+    assert.deepEqual(pick(캐시4k검사(판.편폴더, 'S1', 'a')), { 상태: '오래됨', 이유: '최신 굽기 기록이 기존 4K보다 최신임' });
+    판.장부쓰기({ ...res, S1: { ...res.S1, submittedMs: 지금 - 7_200_000, upscale4k: 옛4k }, S1r2: { ...새기록, submittedMs: 지금 - 7_199_000 } });
+    assert.deepEqual(pick(캐시4k검사(판.편폴더, 'S1', 'a')), { 상태: '오래됨', 이유: '기존 4K가 이전 굽기 판의 결과임' });
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1']);
+    assert.equal(r.status, 1, 출력(r));
+    assert.match(r.stderr, /옛 4K임/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    // 720p가 있고 4K 기록의 원본 수정 시각이 다르면 거절(크기는 같아도)
+    fs.renameSync(path.join(판.base, 'S1_a_옮김.mp4'), src);
+    const st = fs.statSync(src);
+    fs.utimesSync(k4, new Date(지금), new Date(지금));
+    판.장부쓰기({ ...res, S1: { ...res.S1, upscale4k: { ...옛4k, sourceSize: st.size, sourceMtimeMs: st.mtimeMs - 5000 } } });
+    assert.deepEqual(pick(캐시4k검사(판.편폴더, 'S1', 'a')), { 상태: '오래됨', 이유: '원본 판 파일 수정 시각이 4K 기록과 다름' });
+    판.장부쓰기({ ...res, S1: { ...res.S1, upscale4k: { ...옛4k, sourceSize: st.size, sourceMtimeMs: st.mtimeMs } } });
+    assert.equal(캐시4k검사(판.편폴더, 'S1', 'a').상태, '유효');
+  } finally { 판.치우기(); }
+  function pick(x) { return { 상태: x.상태, 이유: x.이유 }; }
+});
+
+test('r2 GA10 — 진짜 up4k.mjs: 다운로드 메뉴와 함께 「비정상적인 활동」 · 「크레딧 추가」가 뜨면 유료 항목이 있어도 고르지도 누르지도 않고 경고로 멈춘다', () => {
+  for (const [글, 꼴] of [['비정상적인 활동이 감지되었습니다', /멈춤 — 「비정상적인 활동」\(다운로드 메뉴\)/], ['AI 크레딧 추가', /멈춤 — 「크레딧 추가」 띠\(다운로드 메뉴\)/]]) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ 본문: { menu: 글 }, 받기: { 종류: '사건', 파일: 판.큰4k } });
+      assert.equal(x.r.status, 0, 모의출력(x));
+      assert.match(x.오류, 꼴, 모의출력(x));
+      assert.equal(x.기록.clicks.includes('[data-synk-up4k="1"]'), false, '4K 항목을 누르지 않는다');
+      assert.ok(x.기록.keys.includes('Escape'), '메뉴를 닫는다');
+      assert.equal(x.줄.some((s) => /^4K 누름 /.test(s.step || '')), false);
+      assert.deepEqual(fs.readdirSync(판.flow).filter((n) => /4k\.submit\.lock$/.test(n)), [], '접수 잠금도 만들지 않는다');
+      assert.equal(fs.existsSync(판.lock), false);
+    } finally { 판.치우기(); }
+  }
+});
+
+test('r2 GA11 — 같은 key의 형제 판(S1 a)이 이미 업스케일한 카드를 S1r2 b로 요청하면 잔액 300에서도 무료 다시 받기 확인으로 브라우저를 열고, 형제가 아니면 바닥으로 막는다', () => {
+  const now = Date.now();
+  const 준비 = (판, { 형제 = true, 표시 = '기록' } = {}) => {
+    판.적기({ 계정: '77yuhbs', 크레딧: 300, 크레딧때: now });
+    fs.copyFileSync(판.v.p720, path.join(판.받음, 'S1_b.mp4'));
+    const 예전 = new Date(now - 600_000);
+    fs.utimesSync(path.join(판.받음, 'S1_b.mp4'), 예전, 예전);
+    const res = 판.장부();
+    const S1 = 표시 === '기록' ? { ...res.S1, upscale4k: { dest: 'S1_a_4k.mp4', editUuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' } } : res.S1;
+    if (표시 === '잠금') fs.writeFileSync(path.join(판.편폴더, '영상칸', 'flow', 'S1_a_4k.submit.lock'), '');
+    판.장부쓰기({ ...res, S1, S1r2: { id: 'S1', run: 'S1r2', key: 형제 ? 'key S1' : 'key 다른', titles: [형제 ? '제목 S1' : '제목 다른'], account: '77yuhbs', projectUrl: 'https://flow.example/p77', destFile: 'S1_b.mp4', accepted: true, submittedMs: now - 300_000 } });
+  };
+  for (const 표시 of ['기록', '잠금']) {
+    const 판 = 사케판();
+    try {
+      준비(판, { 표시 });
+      const r = 판.돌려(['4k', 판.편폴더, 'S1', 'b'], { 가짜4k원본: 판.v.k4 });
+      assert.equal(r.status, 0, `${표시}: ${출력(r)}`);
+      assert.match(r.stdout, /S1_b → 4K 업스케일\(77yuhbs · 이미 업스케일한 판 — 무료 다시 받기 확인\)/);
+      assert.deepEqual(판.호출().map((x) => `${x.종류}:${x.id}`), ['up4k:S1']);
+    } finally { 판.치우기(); }
+  }
+  const 판 = 사케판();
+  try {
+    준비(판, { 형제: false });
+    const r = 판.돌려(['4k', 판.편폴더, 'S1', 'b'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.match(r.stderr, /77yuhbs 크레딧 300 — 4K 50을 쓰면 바닥 300 밑/);
+    assert.deepEqual(판.호출(), []);
+  } finally { 판.치우기(); }
+});
+
+test('r3 GA12 · GA2 — 초당 요율 · 통화 기호 메뉴는 거절하고, 다른 계정의 같은 key 접수 잠금은 새 계정 첫 4K를 막지 않는다', () => {
+  assert.equal(pick4kMenuItem(['4K upscale · 50 credits/sec']).ok, false);
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 50크레딧/초']).ok, false);
+  assert.equal(pick4kMenuItem(['4K upscaled · $9.99']).ok, false);
+  assert.equal(pick4kMenuItem(['4K 업스케일링됨 · 9,900원']).ok, false);
+  assert.equal(pick4kMenuItem(['4K 업스케일 · 50크레딧']).ok, true);
+  const 판 = up4k판();
+  try {
+    const resf = path.join(판.flow, 'results.json');
+    fs.writeFileSync(path.join(판.flow, 'S1_a_4k.submit.lock'), '');
+    // S1은 unmet23 계정(다른 프로젝트)에서 구운 같은 key 판이고, 지금 요청은 77yuhbs 계정의 S1r2 b판이다
+    fs.writeFileSync(resf, JSON.stringify({
+      _projects: { omni: 판.projectUrl, 'omni@unmet23': 'https://flow.google.com/u/1/project/22222222-2222-2222-2222-222222222222' },
+      S1: { id: 'S1', key: 'key S1', account: 'unmet23', projectUrl: 'https://flow.google.com/u/1/project/22222222-2222-2222-2222-222222222222', destFile: 'S1_a.mp4' },
+      S1r2: { id: 'S1', key: 'key S1', account: '77yuhbs', projectUrl: 판.projectUrl, destFile: 'S1_b.mp4' },
+    }));
+    const c = 판.돌려({ 판: 'b', run: 'S1r2', editUrl: 'https://flow.google.com/u/2/project/11111111-1111-1111-1111-111111111111/edit/cccccccc-cccc-cccc-cccc-cccccccccccc', 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.equal(c.오류, '', 모의출력(c));
+    assert.ok(c.기록.clicks.includes('[data-synk-up4k="1"]'));
+  } finally { 판.치우기(); }
 });
