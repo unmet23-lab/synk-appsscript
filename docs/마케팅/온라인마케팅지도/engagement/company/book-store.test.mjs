@@ -1793,10 +1793,10 @@ test('[READER-0] 독자 코드 정규화 · 기본 해시 · salt 덮어쓰기, 
   assert.deepEqual(config.hashes, [READER_CODE_HASHES[0], readerHash(READER_FIXTURE)]);
   assert.equal(resolveReaderCodeConfig({}).salt, 'synk-ai-manual-v1:');
   assert.equal(resolveReaderCodeConfig({ SYNK_BOOK_READER_CODE_SALT: 'other:' }).salt, 'other:');
-  // 전체 저장소 실행 시 웹북과 같은 기본 해시를 쓰는지 대조한다(회사 서버 격리 패키지에는 웹북 원천이 없다)
-  const copyUrl = new URL('../../../../../experiences/synk-ai-manual/src/copy.js', import.meta.url);
-  if (fs.existsSync(copyUrl)) {
-    const copy = fs.readFileSync(copyUrl, 'utf8');
+  // 회사 서버 격리 패키지(최상위 release-manifest.json 존재)가 아닌 전체 저장소에서는 웹북 원천과 같은 기본 해시를 반드시 대조한다
+  const inReleaseCandidate = fs.existsSync(new URL('../../../../../release-manifest.json', import.meta.url));
+  if (!inReleaseCandidate) {
+    const copy = fs.readFileSync(new URL('../../../../../experiences/synk-ai-manual/src/copy.js', import.meta.url), 'utf8');
     assert.ok(copy.includes(READER_CODE_HASHES[0]));
     assert.ok(copy.includes("salt: 'synk-ai-manual-v1:'"));
   }
@@ -2024,9 +2024,9 @@ test('[READER-8] 회사 서버 패키징 book-patchnotes.json이 웹북 원천�
   const parsed = JSON.parse(packaged);
   assert.equal(parsed.version, 1);
   assert.ok(Array.isArray(parsed.weeks) && parsed.weeks.length > 0);
-  const sourceUrl = new URL('../../../../../experiences/synk-ai-manual/src/data/patchnotes.json', import.meta.url);
-  if (fs.existsSync(sourceUrl)) {
-    const source = fs.readFileSync(sourceUrl, 'utf8').replace(/\r\n/g, '\n');
+  const inReleaseCandidate = fs.existsSync(new URL('../../../../../release-manifest.json', import.meta.url));
+  if (!inReleaseCandidate) {
+    const source = fs.readFileSync(new URL('../../../../../experiences/synk-ai-manual/src/data/patchnotes.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     assert.equal(packaged, source);
   }
   const docker = fs.readFileSync(new URL('./Dockerfile', import.meta.url), 'utf8');
