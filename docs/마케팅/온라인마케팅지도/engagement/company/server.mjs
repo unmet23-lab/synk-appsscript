@@ -1477,11 +1477,22 @@ export function createCompanyApp(options={}) {
   };
   const legacyChannelSnapshots=legacy=>Array.isArray(legacy?.channelSnapshots)?legacy.channelSnapshots:[];
   const legacyPosts=legacy=>Array.isArray(legacy?.posts)?legacy.posts:[];
-  function snapshotMatchesRow(chId,rowId,legacy){
-    const snaps=legacyChannelSnapshots(legacy).filter(s=>s?.channelId===rowId&&s.date);
-    if(snaps.length===0)return false;
-    return snaps.every(s=>{const got=store.get('channelSnapshots',`${chId}:${s.date}`);return got?.source==='manual-import'&&legacySnapshotKey(got)===legacySnapshotKey(s);});
+  const channelManualSnapshots=chId=>store.all('channelSnapshots').filter(s=>s?.channelId===chId&&s.source==='manual-import'&&s.date);
+  const rowSnapshotKeys=(rowId,legacy)=>new Set(legacyChannelSnapshots(legacy).filter(s=>s?.channelId===rowId&&s.date).map(legacySnapshotKey));
+  // web-r15 GA2: every manual snapshot the channel stores must come from this row. The ledger may have gained newer snapshots or posts since that import.
+  function storedSnapsBelongToRow(chId,rowId,legacy,stored=channelManualSnapshots(chId)){
+    if(stored.length===0)return false;
+    const keys=rowSnapshotKeys(rowId,legacy);
+    return keys.size>0&&stored.every(s=>keys.has(legacySnapshotKey(s)));
   }
+  // web-r15 GA3: one shared snapshot is enough for another row to explain the channel's history, so the attribution is ambiguous.
+  function anyStoredSnapOverlapsRow(chId,otherRowId,legacy,stored=channelManualSnapshots(chId)){
+    if(stored.length===0)return false;
+    const keys=rowSnapshotKeys(otherRowId,legacy);
+    return stored.some(s=>keys.has(legacySnapshotKey(s)));
+  }
+  // web-r15 GA1: snapshot evidence never joins two different platforms or two different official account IDs.
+  const channelIdentityCompatible=(ch,parsed)=>ch.platform===parsed.platform&&!(parsed.externalId&&ch.externalId&&ch.externalId!==parsed.externalId);
   const hasManualImportPosts=chId=>store.all('posts').some(p=>p.channelId===chId&&p.source==='manual-import');
   function legacyLinkedChannel(rowId,legacy){
     const ids=new Set();
@@ -1490,22 +1501,24 @@ export function createCompanyApp(options={}) {
     const ch=store.get('channels',[...ids][0]);
     return ch&&(!ch.legacyId||ch.legacyId===rowId)?ch:null;
   }
-  // Only runs when no channel matched by legacyId, legacy posts or address: an unlinked channel that holds exactly this row's manual snapshots
+  // Only runs when no channel matched by legacyId, legacy posts or address: an unlinked channel whose manual snapshots all come from this row
   // (an old snapshot-only import that was renamed since) is adopted. Any ambiguity is reported as a conflict instead of guessing or duplicating.
-  function legacySnapshotFallback(rowId,legacy,scopeRowIds){
+  function legacySnapshotFallback(rowId,parsed,legacy,scopeRowIds){
     const none={channel:null,conflict:false};
-    if(legacyPosts(legacy).some(p=>p?.channelId===rowId))return none;
     if(!legacyChannelSnapshots(legacy).some(s=>s?.channelId===rowId&&s.date))return none;
-    const cand=store.all('channels').filter(ch=>!ch.legacyId&&!hasManualImportPosts(ch.id)&&snapshotMatchesRow(ch.id,rowId,legacy));
+    const cand=store.all('channels').filter(ch=>!ch.legacyId&&!hasManualImportPosts(ch.id)&&storedSnapsBelongToRow(ch.id,rowId,legacy));
     if(cand.length===0)return none;
     if(cand.length>1)return {channel:null,conflict:true};
     const ch=cand[0];
-    for(const otherId of scopeRowIds)if(otherId!==rowId&&snapshotMatchesRow(ch.id,otherId,legacy))return {channel:null,conflict:true};
+    if(!channelIdentityCompatible(ch,parsed))return {channel:null,conflict:true};
+    const stored=channelManualSnapshots(ch.id);
+    if(scopeRowIds.some(otherId=>otherId!==rowId&&anyStoredSnapOverlapsRow(ch.id,otherId,legacy,stored)))return {channel:null,conflict:true};
     return {channel:ch,conflict:false};
   }
   // web-r12 GA1: before a rename drops the old address, find the legacy ledger row this channel was actually imported from so its legacyId survives. Any read failure keeps the old behavior.
   // web-r13 GA2 · web-r14 GA5: a bare URL match or a shared snapshot date is not import history. Snapshot evidence must match dates and values,
   // belong to this row alone, and the channel must hold no extra manual snapshots from another row.
+  // web-r15 GA3: another row sharing even one stored snapshot leaves the channel unlinked.
   async function legacyRowIdForChannel(channel){
     try{
       const map=JSON.parse(await readFile(legacyMapPath,'utf8'));const rows=Array.isArray(map?.queries?.channels?.rows)?map.queries.channels.rows:[];
@@ -1518,14 +1531,13 @@ export function createCompanyApp(options={}) {
       if(matched.size===1){const rowId=[...matched][0];return takenElsewhere(rowId)?null:rowId;}
       if(matched.size>1)return null;
       if(hasManualImportPosts(channel.id))return null;
-      const manualDates=store.all('channelSnapshots').filter(s=>s?.channelId===channel.id&&s.source==='manual-import').map(s=>s.date);
+      const stored=channelManualSnapshots(channel.id);
       for(const row of scoped){
-        let rowUrl=null;try{rowUrl=normalizeChannelUrl(row.publicUrl).canonicalUrl;}catch{continue;}
-        if(rowUrl!==current)continue;
-        if(!snapshotMatchesRow(channel.id,row.id,legacy))continue;
-        if([...rowIds].some(otherId=>otherId!==row.id&&snapshotMatchesRow(channel.id,otherId,legacy)))continue;
-        const rowDates=new Set(legacyChannelSnapshots(legacy).filter(s=>s?.channelId===row.id&&s.date).map(s=>s.date));
-        if(!manualDates.every(date=>rowDates.has(date)))continue;
+        let parsedRow=null;try{parsedRow=normalizeChannelUrl(row.publicUrl);}catch{continue;}
+        if(parsedRow.canonicalUrl!==current)continue;
+        if(!channelIdentityCompatible(channel,parsedRow))continue;
+        if(!storedSnapsBelongToRow(channel.id,row.id,legacy,stored))continue;
+        if([...rowIds].some(otherId=>otherId!==row.id&&anyStoredSnapOverlapsRow(channel.id,otherId,legacy,stored)))continue;
         if(takenElsewhere(row.id))continue;
         return row.id;
       }
@@ -1543,11 +1555,14 @@ export function createCompanyApp(options={}) {
           // web-r14 GA3: an address match always wins over snapshot inference, and a channel already linked to another ledger row is never duplicated.
           const byUrl=store.all('channels').find(x=>canonicalOf(x.canonicalUrl)===parsed.canonicalUrl);
           if(byUrl&&byUrl.legacyId&&byUrl.legacyId!==row.id){skipped.push({id:row.id,url:row.publicUrl,reason:'이미 다른 예전 기록과 연결된 채널이 같은 주소를 쓰고 있어 건너뛰었어요.'});continue;}
-          if(byUrl)c=byUrl;
+          // web-r15 GA1: the same official account ID is the same account even at another address, so it is linked or reported, never duplicated.
+          const byExternalId=parsed.externalId?store.all('channels').filter(x=>x.platform===parsed.platform&&x.externalId===parsed.externalId):[];
+          if(byExternalId.some(x=>x.legacyId&&x.legacyId!==row.id)){skipped.push({id:row.id,url:row.publicUrl,reason:'이미 다른 예전 기록과 연결된 채널이 같은 공식 계정을 쓰고 있어 건너뛰었어요.'});continue;}
+          c=byUrl||byExternalId[0]||null;
         }
         if(!c){
           // web-r14 GA2: a renamed snapshot-only channel from an older manual import is adopted instead of duplicated; ambiguity is skipped.
-          const snap=legacySnapshotFallback(row.id,legacy,scopeRowIds);
+          const snap=legacySnapshotFallback(row.id,parsed,legacy,scopeRowIds);
           if(snap.conflict){skipped.push({id:row.id,url:row.publicUrl,reason:'예전 수동 가져오기 스냅샷과 겹치는 기존 채널이 있어 귀속을 확정한 뒤 다시 가져와 주세요.'});continue;}
           if(snap.channel)c=snap.channel;
         }
