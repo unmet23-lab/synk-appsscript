@@ -376,11 +376,12 @@ test('Flow 계정 고르기 — 경고 · 바닥 · 로컬 메일 미설정을 �
   assert.equal(new Date(다음다시참('yuhobuilds', t('2026-12-04T06:16:00'))).toISOString(), '2027-01-03T21:15:00.000Z');
 });
 
-test('계정 명령은 상태 파일을 읽어 네 계정과 지금 고를 계정을 보인다', () => {
+test('계정 명령은 상태 파일을 읽어 다섯 계정과 지금 고를 계정을 보인다', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우계정-'));
   const f = path.join(base, 'flow_계정.json');
   const mf = path.join(base, 'flow_메일.json');
   const now = Date.now();
+  const TEST_MAIL5 = '77unmet@example.com';
   fs.writeFileSync(f, JSON.stringify({
     '77yuhbs': { 크레딧: 100, 크레딧때: now },
     yuhobuilds: { 크레딧: 100, 크레딧때: now },
@@ -393,13 +394,15 @@ test('계정 명령은 상태 파일을 읽어 네 계정과 지금 고를 계�
     // 메일 미설정인 비기본 계정은 flow_계정.json에 잔액이 있어도 해시를 맞출 수 없어 「크레딧 모름」으로 본다(GPT 6.2 P1)
     assert.match(r.stdout, /^yuhobuilds\s+크레딧 모름.*로컬 메일 미설정/m);
     assert.match(r.stdout, /^unmet25\s+크레딧 모름.*로컬 메일 미설정/m);
+    assert.match(r.stdout, /^77unmet\s+크레딧 모름.*로컬 메일 미설정/m);
     assert.match(r.stdout, /지금 고를 계정: unmet23/);
-    fs.writeFileSync(mf, JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 }));
+    fs.writeFileSync(mf, JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4, '77unmet': TEST_MAIL5 }));
     fs.writeFileSync(f, JSON.stringify({
       '77yuhbs': { 크레딧: 100, 크레딧때: now },
       unmet23: { 크레딧: 100, 크레딧때: now },
       yuhobuilds: { 크레딧: 25050, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL) },
       unmet25: { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL4) },
+      '77unmet': { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL5) },
     }));
     const r2 = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f } });
     assert.equal(r2.status, 0);
@@ -407,6 +410,7 @@ test('계정 명령은 상태 파일을 읽어 네 계정과 지금 고를 계�
     assert.doesNotMatch(r2.stdout, /@example\.com/);
     assert.match(r2.stdout, /^yuhobuilds\s+크레딧 25050/m);
     assert.match(r2.stdout, /^unmet25\s+크레딧 100/m);
+    assert.match(r2.stdout, /^77unmet\s+크레딧 100/m);
     assert.match(r2.stdout, /지금 고를 계정: yuhobuilds/);
     const bad = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', 'founder'], { encoding: 'utf8' });
     assert.equal(bad.status, 2);
@@ -647,7 +651,7 @@ test('Flow 4계정(unmet25) — 로컬 메일 미설정 · 형식 오류 · 중�
     assert.equal(ok.status, 0, ok.stderr);
     const parsed = JSON.parse(ok.stdout.trim());
     assert.equal(parsed.email, TEST_MAIL4);
-    assert.deepEqual(parsed.names, ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25']);
+    assert.deepEqual(parsed.names, ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet']);
     assert.deepEqual(parsed.accounts, ['77yuhbs', 'unmet23']);
     assert.equal(parsed.key, 'omni@unmet25');
     const noFile = runLib('unmet25', null);
@@ -672,32 +676,34 @@ test('Flow 4계정(unmet25) — 로컬 메일 미설정 · 형식 오류 · 중�
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('Flow 4계정(unmet25) — 계정 명령은 네 계정을 보이고 메일 원문을 내지 않는다', () => {
+test('Flow 5계정(unmet25 · 77unmet) — 계정 명령은 다섯 계정을 보이고 메일 원문을 내지 않는다', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우계정4-'));
   const f = path.join(base, 'flow_계정.json');
   const now = Date.now();
-  fs.writeFileSync(path.join(base, 'flow_메일.json'), JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 }));
+  const TEST_MAIL5 = '77unmet@example.com';
+  fs.writeFileSync(path.join(base, 'flow_메일.json'), JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4, '77unmet': TEST_MAIL5 }));
   fs.writeFileSync(f, JSON.stringify({
     '77yuhbs': { 크레딧: 100, 크레딧때: now },
     unmet23: { 크레딧: 100, 크레딧때: now },
     yuhobuilds: { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL) },
     unmet25: { 크레딧: 25050, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL4) },
+    '77unmet': { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL5) },
   }));
   try {
     const r = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f } });
     assert.equal(r.status, 0, r.stderr);
-    for (const 이름 of ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25']) assert.match(r.stdout, new RegExp(`^${이름}\\s+크레딧`, 'm'));
+    for (const 이름 of ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet']) assert.match(r.stdout, new RegExp(`^${이름}\\s+크레딧`, 'm'));
     assert.match(r.stdout, /^unmet25\s+크레딧 25050/m);
     assert.match(r.stdout, /지금 고를 계정: unmet25/);
     assert.doesNotMatch(r.stdout, /메일 미설정/);
     assert.doesNotMatch(`${r.stdout}${r.stderr}`, /@example\.com/);
-    // --계정 unmet25는 받아들이고, 모르는 계정은 거절한다
-    const okArg = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', 'unmet25'], { encoding: 'utf8' });
+    // --계정 unmet25 · 77unmet은 받아들이고, 모르는 계정은 거절한다
+    const okArg = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', '77unmet'], { encoding: 'utf8' });
     assert.doesNotMatch(okArg.stderr, /--계정은/);
     assert.match(okArg.stderr, /편 폴더가 아님/);
     const badArg = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', 'unmet27'], { encoding: 'utf8' });
     assert.equal(badArg.status, 2);
-    assert.match(badArg.stderr, /unmet25/);
+    assert.match(badArg.stderr, /77unmet/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
