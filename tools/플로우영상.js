@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * 플로우영상 — 매일 편(LAB · synkbrief · yuhobuilds)의 장면을 샷마다 Flow Omni 1.2 Flash 영상으로 굽는다(2026-11-25 Claude, 11-26 두 계정, 12-04 yuhobuilds 세 계정, 12-06 unmet25 네 계정, 12-09 77unmet 다섯 계정으로 넓힘).
+ * 플로우영상 — 매일 편(LAB · synkbrief · yuhobuilds)의 장면을 샷마다 Flow Omni 1.2 Flash 영상으로 굽는다(2026-11-25 Claude, 11-26 두 계정, 12-04 yuhobuilds 세 계정, 12-06 unmet25 네 계정, 12-09 77unmet 다섯 계정, 12-10 unmet29 여섯 계정으로 넓힘).
  * 결정 11-25 「LAB 영상 칸 엔진 · Omni 1.2 Flash · Veo 안 씀」 · 「LAB 편 전체를 영상으로」, 11-26 「Flow 크레딧은 매일 편에만 · 두 계정」. 시험과 근거는
  * docs/마케팅/LAB_하루두편_설계_20261110/검토/영상시험_20261125/README.md, 절차는 제작 절차 「LAB 영상 칸」.
  * 브라우저 조작은 tools/플로우영상/(광명역 공모 편 Flow 실행기를 옮긴 것)이 하고, 이 파일은 편 폴더 설정을 읽어 차례대로 부른다.
@@ -19,8 +19,8 @@
  *       경고 쉼(24 · 48시간) · 두 계정 보호 · 바닥(300) · 메일 검증은 굽기와 같게 지키되 일일 상한(12샷)은 세지 않는다.
  *       어느 판이든 실패하면 남은 판을 부르지 않고 바로 멈추고(유료 실행을 이어 가지 않음), 경고가 한 번 뜨면 남은 판까지 접는다.
  *       이미 업스케일한 판(기록 · 접수 잠금)은 「4K 업스케일링됨」 무료 다시 받기라 바닥 300에서도 브라우저를 연다(값을 요구하면 up4k.mjs가 누르지 않음).
- *   node tools/플로우영상.js 계정                      다섯 Flow 계정의 마지막으로 읽은 크레딧 · 마지막 사용 · 오늘 사용 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
- *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds|unmet25|77unmet>을 주면 그 계정으로만 내되 아래 잣대(경고 쉼 · 두 계정 보호 · 상한 · 바닥)는 똑같이 지킨다.
+ *   node tools/플로우영상.js 계정                      여섯 Flow 계정의 마지막으로 읽은 크레딧 · 마지막 사용 · 오늘 사용 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
+ *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds|unmet25|77unmet|unmet29>을 주면 그 계정으로만 내되 아래 잣대(경고 쉼 · 두 계정 보호 · 상한 · 바닥)는 똑같이 지킨다.
  *   안 주면 굽기 처음에 한 계정을 골라 그 실행 내내 이어 쓰고, 그 계정이 일일 상한이나 크레딧 바닥에 닿을 때만 다음 계정을 고른다: 24시간 안에 「비정상적인 활동」이
  *   한 번 난 계정은 24시간, 48시간 안에 두 번 난 계정(같은 날 두 번 포함)은 마지막 경고부터 48시간 쉬게 빼고, 오늘(KST) 일일 상한(기본 12샷 ·
  *   SYNK_FLOW_DAILY_CAP, 0이면 상한 없음)을 채운 계정과 남은 크레딧이 그 샷 값 + 바닥(300)보다 적은 계정도 뺀다. 남은 것 가운데 가장 오래 쉰
@@ -59,9 +59,9 @@ const 실행기 = path.join(__dirname, '플로우영상');
 const OMNI = 'Omni 1.2 Flash';
 const 초당 = 3;
 const 기본예산 = 360;
-// Flow 계정 다섯(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds + 12-06 unmet25 + 12-09 77unmet Ultra 추가). 다시 차는 때는 각 계정 Flow 프로필 「… 초기화」(77yuhbs·unmet23 11-26 읽음, yuhobuilds 12-04 읽음, unmet25 12-05 읽음, 77unmet 12-09 읽음, KST)
-// 공개 저장소에 새로 적지 않는 계정(yuhobuilds · unmet25 · 77unmet 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 · lib.mjs와 같은 규칙).
-const 계정들 = Object.freeze(['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet']);
+// Flow 계정 여섯(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds + 12-06 unmet25 + 12-09 77unmet + 12-10 unmet29 Ultra 추가). 다시 차는 때는 각 계정 Flow 프로필 「… 초기화」(77yuhbs·unmet23 11-26 읽음, yuhobuilds 12-04 읽음, unmet25 12-05 읽음, 77unmet 12-09 읽음, unmet29 12-10 읽음(매월 10일 00:30), KST)
+// 공개 저장소에 새로 적지 않는 계정(yuhobuilds · unmet25 · 77unmet · unmet29 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 · lib.mjs와 같은 규칙).
+const 계정들 = Object.freeze(['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet', 'unmet29']);
 const 기본메일 = Object.freeze({ '77yuhbs': '77yuhbs@gmail.com', unmet23: 'unmet23@gmail.com' });
 const 메일꼴 = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const 다시참 = Object.freeze({
@@ -70,6 +70,7 @@ const 다시참 = Object.freeze({
   yuhobuilds: { 날: 4, 시: 6, 분: 15 },
   unmet25: { 날: 5, 시: 18, 분: 38 },
   '77unmet': { 날: 9, 시: 19, 분: 4 },
+  unmet29: { 날: 10, 시: 0, 분: 30 },
 });
 const 바닥 = 300; // tools/플로우영상/lib.mjs FLOOR와 같게
 // 경고 한 번이면 24시간, 48시간 안에 두 번이면 마지막 경고부터 48시간 쉰다(12-06 교차 검수 — 3시간 쉼은 같은 날 두 번째 경고를 불렀다)

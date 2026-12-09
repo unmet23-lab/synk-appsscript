@@ -33,11 +33,11 @@ export const JSON_COPY = FLOW + "지시문_사본.json";
 // 12-05에 Omni 1.1 Flash · Veo 3.1 Fast · Veo 3.1 Quality가 지원 중단되고 Omni 1.2 Flash와 Veo 3.1 Lite만 남는다(매일 편은 OMNI 전용).
 export const VEO = "Veo 3.1 - Lite";
 export const OMNI = "Omni 1.2 Flash";
-// Flow 계정 다섯(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds + 12-06 unmet25 + 12-09 77unmet Ultra 추가). 부르는 쪽이 V4.account로 고른다(없으면 77yuhbs).
+// Flow 계정 여섯(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds + 12-06 unmet25 + 12-09 77unmet + 12-10 unmet29 Ultra 추가). 부르는 쪽이 V4.account로 고른다(없으면 77yuhbs).
 // 주소는 /u/<번호> 대신 메일로 연다 — 번호는 로그인 차례로 바뀐다.
-// 공개 저장소에 새로 적지 않는 계정(yuhobuilds · unmet25 · 77unmet 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 — GPT GA4).
+// 공개 저장소에 새로 적지 않는 계정(yuhobuilds · unmet25 · 77unmet · unmet29 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 — GPT GA4).
 export const ACCOUNTS = Object.freeze({ "77yuhbs": "77yuhbs@gmail.com", unmet23: "unmet23@gmail.com" });
-export const ACCOUNT_NAMES = Object.freeze(["77yuhbs", "unmet23", "yuhobuilds", "unmet25", "77unmet"]);
+export const ACCOUNT_NAMES = Object.freeze(["77yuhbs", "unmet23", "yuhobuilds", "unmet25", "77unmet", "unmet29"]);
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const readJsonStrict = (filePath, label) => {
   let text;
@@ -82,7 +82,7 @@ export function resolveAccountEmail(
 export const ACCOUNT = (globalThis.V4 && globalThis.V4.account) || "77yuhbs";
 export const EMAIL = resolveAccountEmail(ACCOUNT);
 export const FLOW_HOME = "https://labs.google/fx/ko/tools/flow?authuser=" + encodeURIComponent(EMAIL);
-// 프로젝트와 올린 그림은 계정마다 따로다. 77yuhbs는 옛 기록과 같은 열쇠(「omni」), 다른 계정은 「omni@<계정>」(예: 「omni@unmet23」 · 「omni@yuhobuilds」 · 「omni@unmet25」 · 「omni@77unmet」).
+// 프로젝트와 올린 그림은 계정마다 따로다. 77yuhbs는 옛 기록과 같은 열쇠(「omni」), 다른 계정은 「omni@<계정>」(예: 「omni@unmet23」 · 「omni@yuhobuilds」 · 「omni@unmet25」 · 「omni@77unmet」 · 「omni@unmet29」).
 export const projKey = (p) => (ACCOUNT === "77yuhbs" ? p : `${p}@${ACCOUNT}`);
 
 // 모델 · 판 · 「생성 시」 크레딧 · 줄 찾기 KEY · 프로젝트 · 시작 그림
@@ -415,18 +415,44 @@ export const flags = (page) => page.evaluate(() => {
 
 // ── 계정 창: 열기 · 읽기 · 닫기(읽기만)
 export async function openAccount(page, round) {
-  const info = await page.evaluate(() => {
+  const find = () => page.evaluate(() => {
+    if (!document.body) return { n: 0, list: [], notReady: true };
     const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const W = innerWidth;
     const els = [...document.querySelectorAll("button, a, [role=button]")].filter(vis)
       .filter((e) => { const r = e.getBoundingClientRect(); return r.x > W * 0.6 && r.y < 100; });
-    const desc = (e) => ({ tag: e.tagName, label: (e.getAttribute("aria-label") || "").slice(0, 40), href: (e.getAttribute("href") || "").slice(0, 40) });
+    // 「Google 계정: 이름 (메일)」 라벨에는 계정 주인 실명이 들어 있다 — 기록(공개 저장소)에 남기지 않게 가린다.
+    const desc = (e) => {
+      const raw = (e.getAttribute("aria-label") || "").trim();
+      const label = /^Google 계정/.test(raw) ? "Google 계정: (가림)" : raw.slice(0, 40);
+      return { tag: e.tagName, label, href: (e.getAttribute("href") || "").slice(0, 40) };
+    };
     document.querySelectorAll("[data-synk-acct]").forEach((e) => e.removeAttribute("data-synk-acct"));
     // 「계정 세부정보」(DIV)만. 옆 「Google 계정: …」 링크(accounts.google.com/SignOutOptions)는 로그아웃 쪽 — 링크(A)는 후보에서 뺀다.
     const av = els.filter((e) => e.tagName !== "A" && !e.getAttribute("href") && (e.getAttribute("aria-label") || "").trim() === "계정 세부정보");
     if (av.length === 1) av[0].setAttribute("data-synk-acct", "1");
     return { n: av.length, list: els.map(desc) };
   });
+  // 12-09: 프로젝트 화면 직후엔 「Google 계정」 링크(A)만 먼저 그려지고 「계정 세부정보」 DIV가 늦게 하이드레이션된다(up4k 첫 크레딧 읽기에서 n=0 멈춤).
+  //   프로젝트 화면이면 1초씩 최대 15번, 그 밖(Flow 첫 화면 — r01이 이 멈춤을 잡아 계정 링크로 넘긴다)은 최대 3번만 본다.
+  //   1개가 되면 바로 누른다. 프로젝트 화면에서 0개가 이어지면 4·9회차에 백그라운드 탭을 깨운다.
+  let url = "";
+  try { url = String((typeof page.url === "function" ? await page.url() : page.url) || ""); } catch {}
+  const onProject = /\/project\//.test(url);
+  const tries = onProject ? 15 : 3;
+  let info = { n: 0, list: [] };
+  for (let i = 1; i <= tries; i++) {
+    try {
+      const got = await find();
+      if (got && typeof got.n === "number") info = got;
+    } catch (e) {
+      info = { n: 0, list: [], e: String(e).slice(0, 120) }; // 리다이렉트 · DOM 미준비 — 다음 회차에 다시
+    }
+    if (info.n === 1) break;
+    if (info.n > 1 || i === tries) break; // 2개 이상은 모호 — 기다리지 않고 멈춘다
+    if (onProject && info.n === 0 && (i === 4 || i === 9)) await wake(page);
+    await page.waitForTimeout(1000);
+  }
   if (info.n !== 1) { step(round, "아바타 후보", info); throw new Error("멈춤 — 계정 창 단추를 하나로 못 좁힘"); }
   await page.click('[data-synk-acct="1"]', { label: "open account panel" });
   await page.waitForTimeout(2500);

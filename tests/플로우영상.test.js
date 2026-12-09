@@ -374,14 +374,18 @@ test('Flow 계정 고르기 — 경고 · 바닥 · 로컬 메일 미설정을 �
   }, null, 메일맵).계정, null);
   assert.equal(new Date(다음다시참('77yuhbs', t('2026-12-01T21:30:00'))).toISOString(), '2027-01-01T12:29:00.000Z');
   assert.equal(new Date(다음다시참('yuhobuilds', t('2026-12-04T06:16:00'))).toISOString(), '2027-01-03T21:15:00.000Z');
+  // unmet29는 매월 10일 00:30 KST(= 9일 15:30 UTC)에 다시 찬다
+  assert.equal(new Date(다음다시참('unmet29', t('2026-12-10T00:29:00'))).toISOString(), '2026-12-09T15:30:00.000Z');
+  assert.equal(new Date(다음다시참('unmet29', t('2026-12-10T00:31:00'))).toISOString(), '2027-01-09T15:30:00.000Z');
 });
 
-test('계정 명령은 상태 파일을 읽어 다섯 계정과 지금 고를 계정을 보인다', () => {
+test('계정 명령은 상태 파일을 읽어 여섯 계정과 지금 고를 계정을 보인다', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우계정-'));
   const f = path.join(base, 'flow_계정.json');
   const mf = path.join(base, 'flow_메일.json');
   const now = Date.now();
   const TEST_MAIL5 = '77unmet@example.com';
+  const TEST_MAIL6 = 'unmet29@example.com';
   fs.writeFileSync(f, JSON.stringify({
     '77yuhbs': { 크레딧: 100, 크레딧때: now },
     yuhobuilds: { 크레딧: 100, 크레딧때: now },
@@ -395,14 +399,16 @@ test('계정 명령은 상태 파일을 읽어 다섯 계정과 지금 고를 �
     assert.match(r.stdout, /^yuhobuilds\s+크레딧 모름.*로컬 메일 미설정/m);
     assert.match(r.stdout, /^unmet25\s+크레딧 모름.*로컬 메일 미설정/m);
     assert.match(r.stdout, /^77unmet\s+크레딧 모름.*로컬 메일 미설정/m);
+    assert.match(r.stdout, /^unmet29\s+크레딧 모름.*로컬 메일 미설정/m);
     assert.match(r.stdout, /지금 고를 계정: unmet23/);
-    fs.writeFileSync(mf, JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4, '77unmet': TEST_MAIL5 }));
+    fs.writeFileSync(mf, JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4, '77unmet': TEST_MAIL5, unmet29: TEST_MAIL6 }));
     fs.writeFileSync(f, JSON.stringify({
       '77yuhbs': { 크레딧: 100, 크레딧때: now },
       unmet23: { 크레딧: 100, 크레딧때: now },
       yuhobuilds: { 크레딧: 25050, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL) },
       unmet25: { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL4) },
       '77unmet': { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL5) },
+      unmet29: { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL6) },
     }));
     const r2 = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f } });
     assert.equal(r2.status, 0);
@@ -411,6 +417,7 @@ test('계정 명령은 상태 파일을 읽어 다섯 계정과 지금 고를 �
     assert.match(r2.stdout, /^yuhobuilds\s+크레딧 25050/m);
     assert.match(r2.stdout, /^unmet25\s+크레딧 100/m);
     assert.match(r2.stdout, /^77unmet\s+크레딧 100/m);
+    assert.match(r2.stdout, /^unmet29\s+크레딧 100/m);
     assert.match(r2.stdout, /지금 고를 계정: yuhobuilds/);
     const bad = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', 'founder'], { encoding: 'utf8' });
     assert.equal(bad.status, 2);
@@ -651,7 +658,7 @@ test('Flow 4계정(unmet25) — 로컬 메일 미설정 · 형식 오류 · 중�
     assert.equal(ok.status, 0, ok.stderr);
     const parsed = JSON.parse(ok.stdout.trim());
     assert.equal(parsed.email, TEST_MAIL4);
-    assert.deepEqual(parsed.names, ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet']);
+    assert.deepEqual(parsed.names, ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet', 'unmet29']);
     assert.deepEqual(parsed.accounts, ['77yuhbs', 'unmet23']);
     assert.equal(parsed.key, 'omni@unmet25');
     const noFile = runLib('unmet25', null);
@@ -676,34 +683,36 @@ test('Flow 4계정(unmet25) — 로컬 메일 미설정 · 형식 오류 · 중�
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('Flow 5계정(unmet25 · 77unmet) — 계정 명령은 다섯 계정을 보이고 메일 원문을 내지 않는다', () => {
+test('Flow 6계정(unmet25 · 77unmet · unmet29) — 계정 명령은 여섯 계정을 보이고 메일 원문을 내지 않는다', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우계정4-'));
   const f = path.join(base, 'flow_계정.json');
   const now = Date.now();
   const TEST_MAIL5 = '77unmet@example.com';
-  fs.writeFileSync(path.join(base, 'flow_메일.json'), JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4, '77unmet': TEST_MAIL5 }));
+  const TEST_MAIL6 = 'unmet29@example.com';
+  fs.writeFileSync(path.join(base, 'flow_메일.json'), JSON.stringify({ yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4, '77unmet': TEST_MAIL5, unmet29: TEST_MAIL6 }));
   fs.writeFileSync(f, JSON.stringify({
     '77yuhbs': { 크레딧: 100, 크레딧때: now },
     unmet23: { 크레딧: 100, 크레딧때: now },
     yuhobuilds: { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL) },
     unmet25: { 크레딧: 25050, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL4) },
     '77unmet': { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL5) },
+    unmet29: { 크레딧: 100, 크레딧때: now, 메일해시: 메일해시(TEST_MAIL6) },
   }));
   try {
     const r = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f } });
     assert.equal(r.status, 0, r.stderr);
-    for (const 이름 of ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet']) assert.match(r.stdout, new RegExp(`^${이름}\\s+크레딧`, 'm'));
+    for (const 이름 of ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25', '77unmet', 'unmet29']) assert.match(r.stdout, new RegExp(`^${이름}\\s+크레딧`, 'm'));
     assert.match(r.stdout, /^unmet25\s+크레딧 25050/m);
     assert.match(r.stdout, /지금 고를 계정: unmet25/);
     assert.doesNotMatch(r.stdout, /메일 미설정/);
     assert.doesNotMatch(`${r.stdout}${r.stderr}`, /@example\.com/);
-    // --계정 unmet25 · 77unmet은 받아들이고, 모르는 계정은 거절한다
-    const okArg = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', '77unmet'], { encoding: 'utf8' });
+    // --계정 unmet25 · 77unmet · unmet29는 받아들이고, 모르는 계정은 거절한다
+    const okArg = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', 'unmet29'], { encoding: 'utf8' });
     assert.doesNotMatch(okArg.stderr, /--계정은/);
     assert.match(okArg.stderr, /편 폴더가 아님/);
     const badArg = spawnSync(process.execPath, [TOOL, '점검', base, '--계정', 'unmet27'], { encoding: 'utf8' });
     assert.equal(badArg.status, 2);
-    assert.match(badArg.stderr, /77unmet/);
+    assert.match(badArg.stderr, /unmet29/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
@@ -2574,4 +2583,158 @@ test('r3 GA12 · GA2 — 초당 요율 · 통화 기호 메뉴는 거절하고, 
     assert.equal(c.오류, '', 모의출력(c));
     assert.ok(c.기록.clicks.includes('[data-synk-up4k="1"]'));
   } finally { 판.치우기(); }
+});
+
+/* ── 12-09 실전 버그 3건(openAccount 하이드레이션 대기 · up4k 준비 오탐 · r01 null · 덮개) ── */
+/** openAccount를 가짜 DOM · 가짜 page로 자식 프로세스에서 돌린다. 장면: { url, 나타남(아바타가 붙는 회차, 0=안 붙음), 던짐(던질 회차들), 실명 } */
+function 계정창모의(장면) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우계정창-'));
+  try {
+    const r = lib돌리기(base, `
+      const sc = ${JSON.stringify(장면)};
+      const 기록 = { evals: 0, waits: [], clicks: [], cdp: [] };
+      const 요소 = (tag, label, href, x) => {
+        const at = { 'aria-label': label };
+        if (href) at.href = href;
+        return { tagName: tag, getBoundingClientRect: () => ({ x, y: 10, width: 32, height: 32 }),
+          getAttribute: (k) => (k in at ? at[k] : null), setAttribute: (k, v) => { at[k] = v; }, removeAttribute: (k) => { delete at[k]; },
+          hasAttr: (k) => k in at };
+      };
+      const 링크 = 요소('A', 'Google 계정: ' + sc.실명 + ' (secret@example.com)', 'https://accounts.google.com/SignOutOptions', 1100);
+      const 아바타 = 요소('DIV', '계정 세부정보', null, 1150);
+      let 지금 = [];
+      globalThis.innerWidth = 1280;
+      globalThis.document = {
+        body: {},
+        querySelectorAll: (sel) => sel === '[data-synk-acct]' ? 지금.filter((e) => e.hasAttr('data-synk-acct')) : 지금,
+      };
+      const page = {
+        url: async () => sc.url,
+        async evaluate(fn, arg) {
+          기록.evals += 1;
+          if ((sc.던짐 || []).includes(기록.evals)) throw new Error('Execution context was destroyed');
+          지금 = sc.나타남 && 기록.evals >= sc.나타남 ? [링크, 아바타] : [링크];
+          return fn(arg);
+        },
+        async waitForTimeout(ms) { 기록.waits.push(ms); },
+        async click(sel) { 기록.clicks.push(sel); },
+        async cdp(m) { 기록.cdp.push(m); return { data: '' }; },
+        async screenshot() {},
+      };
+      let 오류 = '';
+      try { await L.openAccount(page, 'tA'); } catch (e) { 오류 = String(e.message || e); }
+      console.log('@@' + JSON.stringify({ ...기록, 오류 }));
+    `);
+    const 줄 = (r.stdout || '').split('\n').find((x) => x.startsWith('@@'));
+    assert.ok(줄, (r.stdout || '') + (r.stderr || ''));
+    let steps = '';
+    try { steps = fs.readFileSync(path.join(base, '영상칸', 'flow', 'steps.jsonl'), 'utf8'); } catch {}
+    return { ...JSON.parse(줄.slice(2)), stdout: r.stdout, steps };
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+}
+const 프로젝트주소 = 'https://labs.google/fx/ko/tools/flow/project/11111111-1111-1111-1111-111111111111';
+
+test('12-09 openAccount — 프로젝트 화면에서 처음 2번은 「Google 계정」 링크만 있다가 3회차에 「계정 세부정보」가 붙으면 그때 누르고, 실명은 기록에 남지 않는다', () => {
+  const x = 계정창모의({ url: 프로젝트주소, 나타남: 3, 실명: '홍길동실명' });
+  assert.equal(x.오류, '', x.stdout);
+  assert.equal(x.evals, 3);
+  assert.deepEqual(x.clicks, ['[data-synk-acct="1"]']);
+  assert.deepEqual(x.waits, [1000, 1000, 2500], '회당 1초 두 번 기다린 뒤 누르고 2.5초');
+  assert.equal(x.cdp.length, 0, '4회차 전이라 깨우지 않음');
+  assert.doesNotMatch(x.stdout + x.steps, /홍길동실명|secret@example\.com/);
+});
+
+test('12-09 openAccount — 프로젝트 화면에서 끝내 아바타가 없으면 15번 보고(4·9회차 깨우기) 기존 멈춤 문구로 멈추며, 링크 라벨은 「Google 계정: (가림)」으로 적는다', () => {
+  const x = 계정창모의({ url: 프로젝트주소, 나타남: 0, 실명: '홍길동실명' });
+  assert.equal(x.오류, '멈춤 — 계정 창 단추를 하나로 못 좁힘');
+  assert.equal(x.evals, 15);
+  assert.deepEqual(x.waits, Array(14).fill(1000));
+  assert.deepEqual(x.cdp, ['Page.bringToFront', 'Page.captureScreenshot', 'Page.bringToFront', 'Page.captureScreenshot'], '4·9회차에 한 번씩 깨운다');
+  assert.equal(x.clicks.length, 0);
+  assert.match(x.stdout, /아바타 후보/);
+  assert.match(x.stdout, /Google 계정: \(가림\)/);
+  assert.doesNotMatch(x.stdout + x.steps, /홍길동실명|secret@example\.com/);
+});
+
+test('12-09 openAccount — Flow 첫 화면(프로젝트 밖)은 3번만 보고 같은 문구로 멈춰 r01이 계정 링크 경로로 넘어가게 둔다', () => {
+  const x = 계정창모의({ url: 'https://labs.google/fx/ko/tools/flow?authuser=a%40example.com', 나타남: 0, 실명: '홍길동실명' });
+  assert.equal(x.오류, '멈춤 — 계정 창 단추를 하나로 못 좁힘');
+  assert.equal(x.evals, 3);
+  assert.deepEqual(x.waits, [1000, 1000]);
+  assert.equal(x.cdp.length, 0);
+  assert.doesNotMatch(x.stdout + x.steps, /홍길동실명/);
+});
+
+test('12-09 openAccount — 리다이렉트 중 evaluate가 던지면(DOM 미준비) 다음 회차에 다시 본다', () => {
+  const x = 계정창모의({ url: 프로젝트주소, 나타남: 2, 던짐: [1], 실명: '홍길동실명' });
+  assert.equal(x.오류, '', x.stdout);
+  assert.equal(x.evals, 2);
+  assert.deepEqual(x.clicks, ['[data-synk-acct="1"]']);
+});
+
+/** up4k gotoProject의 준비 판정 함수(페이지 안 함수)를 꺼내 가짜 document로 돌린다 */
+function up4k준비판정(dom) {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'tools', '플로우영상', 'up4k.mjs'), 'utf8');
+  const m = src.match(/const ready = await page\.evaluate\((\(\) => \{[\s\S]*?\r?\n {10}\})\)\.catch\(\(\) => false\);/);
+  assert.ok(m, 'gotoProject 준비 판정 함수를 찾지 못함');
+  return new Function('document', `return (${m[1]})();`)(dom);
+}
+function 가짜문서({ body = true, sel = [], 단추 = [] } = {}) {
+  return {
+    body: body ? {} : null,
+    querySelector: (s) => (sel.includes(s) ? {} : null),
+    querySelectorAll: (s) => (s === '[role=button]' ? 단추 : []),
+  };
+}
+const 그림단추 = (tag, href) => ({ tagName: tag, getAttribute: (k) => (k === 'href' ? href || null : null), querySelector: () => ({}) });
+
+test('12-09 up4k gotoProject — 상단 「Google 계정」 링크(A + img)만 뜬 화면을 준비로 오탐하지 않는다', () => {
+  assert.equal(up4k준비판정(가짜문서({ 단추: [그림단추('A', 'https://accounts.google.com/SignOutOptions')] })), false);
+  assert.equal(up4k준비판정(가짜문서({ 단추: [그림단추('A', null)] })), false, 'A는 href 없어도 뺀다');
+  assert.equal(up4k준비판정(가짜문서({ 단추: [그림단추('DIV', 'https://x')] })), false, 'href 단추도 뺀다');
+  assert.equal(up4k준비판정(가짜문서({ body: false })), false, 'body 없음');
+  // 카드(그림 단추)는 「계정 세부정보」 아바타가 함께 떠야 준비
+  assert.equal(up4k준비판정(가짜문서({ 단추: [그림단추('DIV')] })), false);
+  assert.equal(up4k준비판정(가짜문서({ sel: ['[aria-label="계정 세부정보"]'], 단추: [그림단추('DIV')] })), true);
+  // 본문이 뜨면 준비(아바타는 openAccount가 기다린다)
+  assert.equal(up4k준비판정(가짜문서({ sel: ['div.batch-container'] })), true);
+  assert.equal(up4k준비판정(가짜문서({ sel: ['[role=textbox], [contenteditable=true]'] })), true);
+  assert.equal(up4k준비판정(가짜문서({ sel: ['button[aria-label="설정 트리거"]'] })), true);
+});
+
+const R01 = path.join(__dirname, '..', 'tools', '플로우영상', 'r01.mjs');
+test('12-09 r01 · up4k · lib — 구문 검사가 통과한다', () => {
+  for (const f of ['r01.mjs', 'up4k.mjs', 'lib.mjs']) {
+    const r = spawnSync(process.execPath, ['--check', path.join(__dirname, '..', 'tools', '플로우영상', f)], { encoding: 'utf8' });
+    assert.equal(r.status, 0, f + ': ' + r.stderr);
+  }
+});
+
+test('12-09 r01 — 첫 화면 읽기는 body null을 견디고, 「새 프로젝트」를 누르기 전에 덮개를 닫고 가운데로 끌어오며 가려짐엔 Escape · 재탐색 · DOM 클릭으로 넘어간다', () => {
+  const s = fs.readFileSync(R01, 'utf8');
+  assert.match(s, /document\.body && document\.body\.innerText \|\| ""/);
+  assert.doesNotMatch(s, /test\(document\.body\.innerText/);
+  const 누름 = s.indexOf(`await page.click('[data-synk-np="1"]', { label: "create new project" })`);
+  assert.ok(누름 > 0);
+  const 앞 = s.slice(0, 누름);
+  assert.ok(앞.lastIndexOf('await closeOverlays(page)') > 앞.lastIndexOf('const np = await page.evaluate(findNp)'), '덮개 닫기는 단추를 좁힌 뒤 · 누르기 전');
+  assert.ok(앞.lastIndexOf('await scrollNp(page)') > 앞.lastIndexOf('await closeOverlays(page)'));
+  assert.match(s, /scrollIntoView\(\{ block: "center" \}\)/);
+  const 뒤 = s.slice(누름);
+  assert.match(뒤, /none can receive input/);
+  assert.match(뒤, /press\("Escape"\)/);
+  assert.match(뒤, /await page\.evaluate\(findNp\)/);
+  assert.match(뒤, /el\.click\(\)/);
+  assert.match(s, /\[role="dialog"\], \[aria-modal="true"\], \[role="alertdialog"\]/);
+  assert.match(s, /for \(let i = 0; i < 3; i\+\+\)[\s\S]{0,40}let hit/);
+  assert.match(s, /waitForTimeout\(800\)/);
+});
+
+test('12-09 r01 덮개 단추 글귀 — 닫기 · 동의 · 시작하기류만 맞고 결제 · 계정 · 로그아웃 쪽은 맞지 않는다', () => {
+  const s = fs.readFileSync(R01, 'utf8');
+  const m = s.match(/const OVERLAY_BTN = "([^"]+)";/);
+  assert.ok(m);
+  const re = new RegExp(m[1], 'i');
+  for (const ok of ['확인', '동의', '모두 수락', '건너뛰기', '닫기', '계속', '시작하기', '동의하고 계속', 'Got it', 'Accept all', 'Close', 'Continue', 'Get started', 'Skip', 'OK']) assert.ok(re.test(ok), ok);
+  for (const no of ['AI 크레딧 추가', '업그레이드', '로그아웃', '계정 전환', '새 프로젝트', '구독', '확인 후 결제', 'Sign out']) assert.equal(re.test(no), false, no);
 });

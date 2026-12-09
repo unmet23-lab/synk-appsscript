@@ -15,10 +15,10 @@
  */
 
 const 역할표 = Object.freeze({
-  맹검: Object.freeze(['77yuhbs', 'yuhobuilds', 'unmet25', '77unmet', 'unmet23']),
-  카본검수: Object.freeze(['unmet25', 'yuhobuilds', '77unmet', '77yuhbs', 'unmet23']),
-  현지어대조: Object.freeze(['unmet23', 'unmet25', '77unmet', 'yuhobuilds', '77yuhbs']),
-  기본: Object.freeze(['yuhobuilds', '77unmet', 'unmet25', '77yuhbs', 'unmet23']),
+  맹검: Object.freeze(['77yuhbs', 'yuhobuilds', 'unmet25', 'unmet29', '77unmet', 'unmet23']),
+  카본검수: Object.freeze(['unmet25', 'unmet29', 'yuhobuilds', '77unmet', '77yuhbs', 'unmet23']),
+  현지어대조: Object.freeze(['unmet23', 'unmet29', 'unmet25', '77unmet', 'yuhobuilds', '77yuhbs']),
+  기본: Object.freeze(['yuhobuilds', '77unmet', 'unmet25', 'unmet29', '77yuhbs', 'unmet23']),
 });
 const 역할들 = Object.freeze(Object.keys(역할표));
 
