@@ -85,10 +85,12 @@ function reissueCardCheckpoint(next, tag, rawId) {
   const cleanId = String(rawId ?? '').replace(/[^A-Za-z0-9_-]/g, '');
   const hashed = `${prefix}${checkpointEventHash(rawId)}`;
   const legacy = `${prefix}${cleanId.slice(-24)}`;
-  const reissued = cleanId && cleanId.length <= 24 ? legacy : hashed;
+  // sync9 GA4 · srv9 GA4: 이전 카드 ID와 그 별칭에 겹치는 표기는 새 카드의 별칭으로 받지 않는다
+  const prevIds = new Set([next.card_checkpoint_id, ...(Array.isArray(next.card_checkpoint_aliases?.ids) ? next.card_checkpoint_aliases.ids : [])]);
+  const reissued = cleanId && cleanId.length <= 24 && !prevIds.has(legacy) ? legacy : hashed;
   next.card_checkpoint_id = reissued;
   if (next.last_confirmed_checkpoint) next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
-  next.card_checkpoint_aliases = { card_checkpoint_id: reissued, ids: [hashed, ...(cleanId ? [legacy] : [])].filter(id => id !== reissued) };
+  next.card_checkpoint_aliases = { card_checkpoint_id: reissued, ids: [hashed, ...(cleanId ? [legacy] : [])].filter(id => id !== reissued && !prevIds.has(id)) };
 }
 
 
@@ -460,7 +462,7 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
     next.declared[scope][axis] = v;
     if (scope === 'global') {
       next.p_core[axis] = v;
-      if (!next.p_core_anchor) next.p_core_anchor = cloneVec(DEFAULT_P_CORE);
+      if (!next.p_core_anchor) next.p_core_anchor = {};
       next.p_core_anchor[axis] = v;
     }
     for (const d of targets) {
@@ -483,7 +485,7 @@ export function setAxisHardLock(state, { scope = 'global', axis, value, locked =
       const targetVal = clamp01(value);
       if (scope === 'global') {
         next.p_core[axis] = targetVal;
-        if (!next.p_core_anchor) next.p_core_anchor = cloneVec(DEFAULT_P_CORE);
+        if (!next.p_core_anchor) next.p_core_anchor = {};
         next.p_core_anchor[axis] = targetVal;
       }
       const updatedDomains = [];
@@ -580,7 +582,7 @@ export function applySlowLearningSignal(
   if (state.locked?.[domainId]?.[axis] || state.locked?.global?.[axis]) {
     return { ok: true, applied: false, reason: 'AXIS_LOCKED', state };
   }
-  if (domainId === 'daily_social' && isRelationSubtopic && (ageStatus !== 'adult' || !sensitiveConsent)) {
+  if (domainId === 'daily_social' && isRelationSubtopic && (ageStatus !== 'adult' || sensitiveConsent !== true)) {
     return { ok: true, applied: false, reason: 'ADULT_CONSENT_REQUIRED', state };
   }
 
@@ -810,7 +812,8 @@ export function switchCategory(
     next_category_id: nextCategoryId,
     previous_seed_domain: JSON.parse(JSON.stringify(next.seed_domain)),
     previous_p_core: cloneVec(next.p_core),
-    previous_p_core_anchor: cloneVec(next.p_core_anchor || DEFAULT_P_CORE),
+    previous_p_core_anchor: next.p_core_anchor ? { ...next.p_core_anchor } : cloneVec(DEFAULT_P_CORE),
+    previous_pending_signals: JSON.parse(JSON.stringify(next.pending_signals || {})),
     previous_guards: JSON.parse(JSON.stringify(next.guards)),
     previous_domain_interactions: { ...next.domain_interactions },
     previous_deltas: cloneDomainMap(next.deltas, cloneDeltaVec),
@@ -974,6 +977,19 @@ export function rollbackWeeklyCard(
   if (ckpt.domain_interactions) {
     next.domain_interactions = { ...ckpt.domain_interactions };
   }
+  // srv9 GB4: 카드 뒤 직접 피드백은 자동 학습을 뺀 기준선부터 다시 적용해 0/1 경계에 흡수된 몫을 되살린다
+  const fbShiftByEvAxis = new Map();
+  const postCkptFb = new Map();
+  for (const c of next.delta_contributions || []) {
+    if (c.kind !== 'directional_feedback' || !c.domain_id) continue;
+    if (c.scope === 'global' && c.event_id && typeof c.p_core_shift === 'number') fbShiftByEvAxis.set(`${c.event_id}:${c.axis}`, (fbShiftByEvAxis.get(`${c.event_id}:${c.axis}`) || 0) + c.p_core_shift);
+    if (c.confirmed_at_seq === next.confirm_seq) {
+      const pk = `${c.domain_id}:${c.axis}`;
+      if (!postCkptFb.has(pk)) postCkptFb.set(pk, []);
+      postCkptFb.get(pk).push(c);
+    }
+  }
+  const fbLongMove = (c, a) => (c.delta || 0) + (c.scope === 'global' ? (1 - a) * (fbShiftByEvAxis.get(`${c.event_id}:${c.axis}`) || 0) : 0);
   const newAlphaByDomain = {};
   for (const d of PERSONA_DOMAINS) {
     const newAlpha = computePriorDecay(next.domain_interactions[d] || 0);
@@ -983,7 +999,18 @@ export function rollbackWeeklyCard(
       const curAuto = next.auto_deltas?.[d]?.[axis] ?? 0;
       const baseAuto = savedAuto?.[d]?.[axis] ?? 0;
       const unconfirmedAuto = curAuto - baseAuto;
-      const desiredPLong = clamp01((beforePLong[d]?.[axis] ?? 0.5) - unconfirmedAuto);
+      let desiredPLong = clamp01((beforePLong[d]?.[axis] ?? 0.5) - unconfirmedAuto);
+      const fbs = postCkptFb.get(`${d}:${axis}`);
+      if (fbs && Math.abs(unconfirmedAuto) > 1e-9) {
+        const oldA = oldAlphaByDomain[d];
+        let v = (beforePLong[d]?.[axis] ?? 0.5) - unconfirmedAuto - fbs.reduce((s, c) => s + fbLongMove(c, oldA), 0);
+        for (const c of fbs) {
+          const nv = clamp01(v + (typeof c.dir === 'number' ? c.dir : ((c.delta || 0) >= 0 ? 1 : -1)) * PERSONA_LIMITS.stepShift);
+          c.delta = Math.round(((c.delta || 0) + (nv - v) - fbLongMove(c, oldA)) * 10000) / 10000;
+          v = nv;
+        }
+        desiredPLong = clamp01(v);
+      }
       // A4: 주간 되돌리기로 목표 실효값이 이전 단방향 가드 바깥으로 돌아갈 때 가드를 함께 완화한다
       if (next.guards?.floor?.[d]?.[axis] > desiredPLong) next.guards.floor[d][axis] = 0;
       if (next.guards?.ceil?.[d]?.[axis] < desiredPLong) next.guards.ceil[d][axis] = 1;
@@ -1072,9 +1099,11 @@ export function cancelCategorySwitch(
     }
   }
   if (snap.previous_p_core_anchor) {
-    if (!next.p_core_anchor) next.p_core_anchor = cloneVec(DEFAULT_P_CORE);
+    if (!next.p_core_anchor) next.p_core_anchor = {};
     for (const axis of PERSONA_AXES) {
-      if (!next.locked.global?.[axis]) next.p_core_anchor[axis] = snap.previous_p_core_anchor[axis];
+      if (next.locked.global?.[axis]) continue;
+      if (Number.isFinite(Number(snap.previous_p_core_anchor[axis]))) next.p_core_anchor[axis] = snap.previous_p_core_anchor[axis];
+      else delete next.p_core_anchor[axis];
     }
   }
   if (snap.previous_guards) {
@@ -1164,7 +1193,12 @@ export function cancelCategorySwitch(
     }
   }
   next.delta_contributions = keptContribs;
+  // srv9 GB7: 전환 때 보관한 대기 신호를 되살리되 유예 중 잠긴 축은 비운다
   next.pending_signals = {};
+  for (const [k, list] of Object.entries(snap.previous_pending_signals || {})) {
+    const [d, axis] = k.split(':');
+    if (Array.isArray(list) && !next.locked[d]?.[axis] && !next.locked.global?.[axis]) next.pending_signals[k] = JSON.parse(JSON.stringify(list));
+  }
 
   const nextSeq = next.confirm_seq + 1;
   const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${nextSeq}`;
@@ -1187,7 +1221,8 @@ export function cancelCategorySwitch(
     card_checkpoint_id: newCardId,
     confirm_seq: nextSeq,
     wipe_epoch: next.wipe_epoch,
-    p_long_snapshot: snapshotPLong(next),
+    // srv9 GB6: 전환 전에 확인해 둔 스냅샷을 그대로 둔다(없을 때만 지금 값)
+    p_long_snapshot: restoredCkpt.p_long_snapshot || snapshotPLong(next),
   };
   next.pre_switch_checkpoint = { ...snap, valid: false };
   return { ok: true, state: next };
@@ -1239,6 +1274,7 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
   const deletedPCoreShiftByAxis = new Map();
   const slowInteractionDrops = new Map();
   const confirmedSlowDrops = new Map();
+  const deletedSlowMoveByPair = new Map();
   // sync8 GA5: 앵커가 없는 구버전 상태의 p_core 재접기 기준(삭제 전 p_core에서 기록된 전역 이동분 합을 뺀 값)
   const preDeletePCore = { ...(next.p_core || {}) };
   const oldShiftSumByAxis = new Map();
@@ -1308,6 +1344,8 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
         }
         next.deltas[item.domain_id][item.axis] = Math.round(((next.deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
         if (item.kind === 'slow_learning') {
+          const spk = `${item.domain_id}:${item.axis}`;
+          deletedSlowMoveByPair.set(spk, (deletedSlowMoveByPair.get(spk) || 0) + (item.delta || 0));
           next.auto_deltas[item.domain_id][item.axis] = Math.round(((next.auto_deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
           slowInteractionDrops.set(item.domain_id, (slowInteractionDrops.get(item.domain_id) || 0) + 1);
           if (item.confirmed_at_seq !== undefined) {
@@ -1363,6 +1401,10 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
   }
   // srv6 A4 · sync6 B2 · srv7 Carbon B2: 0/1 클램핑이 있었던 방향 피드백 삭제 시 남은 방향 피드백과 p_core_shift가 변한 전역 도메인 쌍을 기준선부터 재접기해 도메인 deltas·체크포인트·남은 c.delta 불변식을 보존한다
   const pairsToReplay = new Set(deletedGuardPairs);
+  // srv9 GB5: 지운 자동 학습 뒤에 남은 직접 피드백이 있으면 경계에 흡수된 몫까지 다시 접는다
+  for (const pk of deletedSlowMoveByPair.keys()) {
+    if (remaining.some(c => c.kind === 'directional_feedback' && `${c.domain_id}:${c.axis}` === pk)) pairsToReplay.add(pk);
+  }
   for (const axis of pCoreRevertedAxes) {
     for (const c of remaining) {
       if (c.kind === 'directional_feedback' && c.scope === 'global' && c.axis === axis && c.domain_id) {
@@ -1392,7 +1434,7 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
     // sync8 GA4: 남은 직접 피드백과 자동 학습(slow_learning · slow_interaction_only) 기여를 원래 사건 순서대로 함께 다시 적용해 중간 0/1 클램핑 시점과 자동 학습분을 그대로 보존한다
     const replaySeq = remaining.filter(c => c.domain_id === d && c.axis === axis
       && (c.kind === 'directional_feedback' || c.kind === 'slow_learning' || c.kind === 'slow_interaction_only'));
-    let totalOldFbMove = 0;
+    let totalOldFbMove = deletedSlowMoveByPair.get(pk) || 0;
     for (const c of [...delFbs, ...remFbs]) {
       const oldShift = c.scope === 'global' ? (oldShiftByEvAxis.get(`${c.event_id}:${axis}`) || 0) : 0;
       totalOldFbMove += (c.delta || 0) + (1 - curAlpha) * oldShift;
@@ -1598,11 +1640,18 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
 
   const inCard = Array.isArray(next.last_confirmed_checkpoint?.source_event_ids) &&
     next.last_confirmed_checkpoint.source_event_ids.includes(deletedEventId);
-  const inSwitch = Array.isArray(next.pre_switch_checkpoint?.source_event_ids) &&
-    next.pre_switch_checkpoint.source_event_ids.includes(deletedEventId);
+  // srv9 GB1: 전환 복원 지점 안의 확인 카드 · 기여 · 대기 신호에 남은 삭제 사건도 함께 본다
+  const sw = next.pre_switch_checkpoint;
+  const hasId = list => Array.isArray(list) && list.includes(deletedEventId);
+  const inSwitch = Boolean(sw) && (hasId(sw.source_event_ids)
+    || hasId(sw.previous_last_confirmed_checkpoint?.source_event_ids)
+    || hasId(sw.last_confirmed_checkpoint?.source_event_ids)
+    || (sw.previous_contributions || []).some(c => c?.event_id === deletedEventId || hasId(c?.source_event_ids))
+    || Object.values(sw.previous_pending_signals || {}).some(l => Array.isArray(l) && l.some(s => s?.event_id === deletedEventId)));
 
   if (inCard || touchedDelta) {
-    const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${next.confirm_seq}-reissued-${deletedEventId}`;
+    // srv9 GB2: 삭제한 사건 ID 원문 대신 결정론 해시를 카드 ID에 남긴다
+    const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${next.confirm_seq}-reissued-${checkpointEventHash(deletedEventId)}`;
     const reissued = genId('ckpt');
     next.card_checkpoint_id = reissued;
     if (next.last_confirmed_checkpoint) {

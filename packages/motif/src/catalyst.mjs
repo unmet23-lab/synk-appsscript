@@ -521,10 +521,12 @@ export function extractForbiddenKeywords(state) {
     .replace(/(?<=[A-Za-z])['’](?:s|t|m|d|ll|re|ve)(?![A-Za-z])/giu, '')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
+  // srv9 GB9: 'IT는'처럼 대문자 약어에 한글 조사가 붙으면 조사를 떼고 약어로 본다
+  const splitAcronym = rawTok => /^([A-Z]{2,6})(?:에서|으로|은|는|이|가|을|를|도|만|에|로|와|과|랑)$/u.exec(rawTok)?.[1] || rawTok;
   const tokenizeLine = line => {
     const kw = [];
     const sk = [];
-    const rawToks = splitRawTokens(line);
+    const rawToks = splitRawTokens(line).map(splitAcronym);
     for (const rawTok of rawToks) {
       const isUpperAcronym = /^[A-Z]{2,6}$/.test(rawTok);
       const r = analyzeToken(rawTok, { isUpperAcronym });
@@ -547,7 +549,7 @@ export function extractForbiddenKeywords(state) {
   const singleLeafRaws = [];
   for (const leaf of topicLeaves) {
     // srv5 B1 · GB4 · CB2 · srv6 B3 · GB4: 차단 주제 잎을 어절 단위로 분석하고, 이미 keywords/single_keywords로 분류되거나 불용어만 남은 잎은 raw_lines 부분 문자열 폴백에 넣지 않는다
-    const rawToks = splitRawTokens(leaf);
+    const rawToks = splitRawTokens(leaf).map(splitAcronym);
     const wordAlts = [];
     for (const rawTok of rawToks) {
       const isUpperAcronym = /^[A-Z]{2,6}$/.test(rawTok);
@@ -653,6 +655,10 @@ export function isProposalBlockedByForbid(proposal, state) {
   // srv8 GB5: 생성 때 동적으로 붙인 근거 표시('실제 사용 기록' · 선언 칸 이름)와 저장된 이유 문장도 기존 제안 재검사에 넣는다
   if (typeof proposal.reason_line === 'string' && hitsForbidden(proposal.reason_line, forbid)) return true;
   if (proposalBasisHitsForbid(proposal.reason_basis, forbid)) return true;
+  // srv9 GC10: 저장된 갈래 문구도 다시 검사한다
+  if (Array.isArray(proposal.branches) && proposal.branches.some(b => b && typeof b === 'object'
+    && [b.label, b.summary, ...(Array.isArray(b.steps) ? b.steps : []), ...(Array.isArray(b.draft) ? b.draft : [])]
+      .some(x => typeof x === 'string' && x.trim() && hitsForbidden(x, forbid)))) return true;
   return false;
 }
 
@@ -802,7 +808,7 @@ export function generateCatalystProposals({ state, now = new Date().toISOString(
 // ── 선완성 초안 ──
 const RULE_MATCHERS = Object.freeze({
   answer_length: [
-    { re: /짧|간결|핵심만|요약|한\s*줄|단답/u, mode: 'short' },
+    { re: /짧|간결|핵심만|요약|(?<![가-힣])한\s*줄(?!글)|단답/u, mode: 'short' },
     // GB5: 탐색 문항 선택지('배경 이유와 실천 팁을 함께 담은 설명형 답변', '근거와 장단점 비교를 포함한 구조화 답변')까지 상세 모드로 정확히 연결한다
     { re: /자세|길게|풀어|구체|상세|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)/u, mode: 'detailed' },
   ],
@@ -828,7 +834,7 @@ const RULE_MATCHERS = Object.freeze({
 });
 
 // GB16 · GB4 · B9 · CB2 · srv3~srv7: RULE_MATCHERS 어간 전체('목록 없이'·'빼고'·'제외하고' 포함)의 부정 구절을 걷어내고 긍정 선호는 지킨다
-const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|한\s*줄|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운|여지|완곡|열어\s*두)[^,.!?]{0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|없이|빼고|제외하고|(?<!지\s*)(?:말고|말아|아니라)))/gu;
+const NEGATED_PREF_CLAUSE_RE = /(?:(?:짧|간결하|길|단정하|빠르|신속하|신중하|부드럽|확실하|분명하|자세하|상세하)지\s*(?:않게|않도록|마세요|말고|마)|안\s*(?:짧게|길게|단정)|(?:짧(?:게|은|아|으)?|간결(?:하게|한|히)?|핵심만|요약|(?<![가-힣])한\s*줄(?!글)|단답|자세(?:히|하게|한)?|상세(?:하게|히|한)?|구체(?:적으로|적)?|차근차근|설명형|이유와\s*(?:실천\s*)?팁|장단점\s*비교|선택지\s*비교|근거와\s*(?:장단점|선택지)|길(?:게|고)?|긴|풀어(?:서)?|결론\s*(?:을|은)?\s*(?:먼저|부터|우선|앞|나중|마지막|끝)|두괄(?:식)?|미괄(?:식)?|목록|번호|순번|단계(?:별)?|글머리|항목|불릿|표로|문단|줄글|단정|확실(?:히|하게|한)?|분명(?:히|하게|한)?|명확|딱\s*잘라|빠르(?:게|고)?|빠른|즉시|바로|빨리|신속(?:하게|히|한)?|신중(?:하게|히|한)?|부드럽(?:게|고)?|부드러운|여지|완곡|열어\s*두)(?:(?!고\s)[^,.!?]){0,16}?(?:(?:하지|쓰지|적지|넣지|말하지|답하지|정리하지|설명하지|표현하지|만들지|나누지|풀지|줄이지|늘리지|압축하지|나열하지|짓지|강요하지)\s*(?:말고|말아|마세요|마라|마요|마|않게|않도록)|원하지\s*않|원치\s*않|싫어|별로|안\s*좋아|없이|빼고|제외하고|(?<!지\s*)(?:말고|말아|아니라)))/gu;
 
 // srv8 GB6 · srv8-r2 Q23: 'A(번호 목록 · 번호로 쓰는 등 다어절 포함) 대신(에)/말고 B'에서 B에 다른 선호 낱말이 이어질 때만 A를 걷어낸다.
 // '문단으로 대신 써 주세요'처럼 대체 대안이 없는 부사 '대신'은 앞 선호를 지우지 않는다. 부정 구절 제거 뒤에 적용한다
@@ -941,7 +947,7 @@ export function buildPrebuiltDraft({ proposal, branchId, state, now = new Date()
       lines.push(say(h, `${b.steps.join(', ')} 순서로 진행하시면 됩니다.`, `${b.steps.join(', ')} 순서로 하면 돼.`));
     } else {
       lines.push(say(h, '진행 순서', '진행 순서'));
-      b.steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+      b.steps.forEach((s, i) => lines.push(modes.answer_structure === 'bulleted' ? `- ${s}` : `${i + 1}. ${s}`));
     }
     if (modes.answer_length === 'detailed') {
       lines.push(say(h, '단계마다 끝나면 아래 완료 기준과 맞는지 한 번씩 확인해 주세요.', '단계마다 끝나면 아래 완료 기준과 맞는지 한 번씩 확인해 봐.'));
