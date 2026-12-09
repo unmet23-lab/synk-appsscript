@@ -1,7 +1,7 @@
 /* 일회용 이어받기 코드 받기, 철회. 서버(POST /api/public/handoff)가 답하지 않으면 화면을 깨지 않고
    이 브라우저에 임시 기록을 남겨 다시 고를 일이 없게 한다(local-fallback).
    기본 서버 주소는 아래 상수 그대로 둔다(미리보기 서버가 이 글자를 로컬 주소로 바꿔 끼운다). */
-import { HANDOFF_SESSION_KEY } from './data.mjs?v=1';
+import { HANDOFF_SESSION_KEY } from './data.mjs?v=2';
 
 export const HANDOFF_ENDPOINT = 'https://workspace.synk.im/api/public/handoff';
 /** 철회 주소. 공개 사본 검사(허용API)가 이 글자 그대로의 const만 바깥 fetch 주소로 인정한다 */
@@ -15,7 +15,7 @@ const HEX64 = /^[a-f0-9]{64}$/i;
  * 403(철회 확인 값 불일치)은 넣지 않는다: 서버 기록은 그대로 살아 있을 수 있으므로 failed로 정직하게 알린다.
  */
 const GONE_STATUSES = [404, 410];
-/** 다른 탭(/studio/fit/)에 「이 코드는 철회됐다」를 알리는 공용 기록(localStorage). 코드만 담고 답변은 담지 않는다 */
+/** 다른 탭(/studio/fit/, /en/studio/fit/)에 「이 코드는 철회됐다」를 알리는 공용 기록(localStorage). 코드만 담고 답변은 담지 않는다 */
 export const HANDOFF_REVOKED_KEY = 'synk.handoff.revoked.v1';
 const REVOKED_LIMIT = 50;
 const REVOKED_KEEP_MS = 8 * 86400000;
@@ -111,7 +111,7 @@ export function readRevoked(storage, now = Date.now()) {
   } catch { return []; }
 }
 
-/** 철회된 코드를 공용 기록에 남긴다(다른 탭의 storage 이벤트로 /studio/fit/이 인계 값을 지운다). 적었으면 true */
+/** 철회된 코드를 공용 기록에 남긴다(다른 탭의 storage 이벤트로 /studio/fit/과 /en/studio/fit/이 인계 값을 지운다). 적었으면 true */
 export function markRevoked(storage, codes, clock = null) {
   if (!storage) return false;
   const list = (Array.isArray(codes) ? codes : [codes]).filter((c) => typeof c === 'string' && c);

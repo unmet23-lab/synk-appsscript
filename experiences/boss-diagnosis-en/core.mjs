@@ -6,7 +6,7 @@ import {
   ACADEMY_DAYS, ACADEMY_METRICS, ACADEMY_PROMPT_TASKS, SHIFT_TARGETS, SHIFT_VOICE, SHIFT_SETUP, SHIFT_MASCOT_BRIEF,
   PRODUCTS, BUDGET_NOTES, MARKETING_MATERIALS, MARKETING_FUNNEL, MARKETING_14_DAYS, FIT_CAT, FIT_PLACE, FIT_BUDGET, FIT_BUDGET_BY_ROLE,
   SOURCE_SERVICE, CONSENT_VERSION, HANDOFF_DAYS, HANDOFF_TARGETS,
-} from './data.mjs?v=1';
+} from './data.mjs?v=2';
 
 export const KEYS = QUESTIONS.map((q) => q.key);
 const listOf = (key) => QUESTIONS.find((q) => q.key === key)?.list || [];
@@ -260,8 +260,8 @@ export function sha256Hex(input) {
 
 /**
  * 다음 화면 주소. 코드와 고른 값은 HTTP 요청 주소(?)에 절대 싣지 않는다(첫 요청, Referer로 새지 않게).
- * 코드가 있으면 세 경로 모두 코드를 실제로 꺼내 쓰는 화면(/studio/fit/, /ai/, /shift/solio/)에 주소 조각(#handoff=)으로만 넘긴다.
- * 코드가 없으면 아카데미와 SHIFT는 영문 안내 화면을 열고, 마케팅은 한국어 화면과 같이 /studio/fit/을 연다.
+ * 코드가 있으면 세 경로 모두 코드를 실제로 꺼내 쓰는 화면(/en/studio/fit/, /ai/, /shift/solio/)에 주소 조각(#handoff=)으로만 넘긴다.
+ * 코드가 없으면 아카데미와 SHIFT는 영문 안내 화면을 열고, 마케팅은 영문 견적 화면 /en/studio/fit/을 연다.
  */
 export function nextUrlOf(result, handoffCode = '') {
   const primary = PATHS[result?.primary] ? result.primary : 'shift';

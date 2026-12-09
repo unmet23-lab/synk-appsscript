@@ -1,5 +1,5 @@
 // synk.im SYNK 2.0 로컬 미리보기 서버. node experiences/synk-home-v2/serve.mjs → http://127.0.0.1:5379/
-// 1) /diagnosis/, /en/diagnosis/, /studio/fit/, /shift/ai-one-task/, /calm/ 은 저장소의 experiences/ 원본을 그대로 서빙한다.
+// 1) /diagnosis/, /en/diagnosis/, /studio/fit/, /en/studio/fit/, /shift/ai-one-task/, /calm/ 은 저장소의 experiences/ 원본을 그대로 서빙한다.
 // 2) 그 밖의 주소는 public/(synk.im 뿌리에 올라갈 판)을 먼저 찾는다.
 // 3) public/에 없는 주소(/assets/v10/, /assets/v11/, /assets/v12/, /assets/yuhak-v1/, /assets/founder-v1/, /desktop/releases/,
 //    /ai/files/, /social-conversion.js, /world/ 같은 기존 라이브 쪽)는 https://synk.im 에서 받아 그대로 넘긴다.
@@ -17,6 +17,7 @@ export const MOUNTS = [
   ['/diagnosis/', path.join(REPO, 'experiences/boss-diagnosis')],
   ['/en/diagnosis/', path.join(REPO, 'experiences/boss-diagnosis-en')],
   ['/studio/fit/', path.join(REPO, 'experiences/studio-fit')],
+  ['/en/studio/fit/', path.join(REPO, 'experiences/studio-fit-en')],
   ['/shift/ai-one-task/', path.join(REPO, 'experiences/ai-one-task')],
   ['/calm/', path.join(REPO, 'experiences/synk-calm')],
 ];

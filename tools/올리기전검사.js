@@ -2,7 +2,7 @@
 'use strict';
 /* 올리기 전 검사(2026-10-21) — 1일 1편 편 폴더 하나의 올릴 묶음을 명령 하나로 본다. 영상·글은 바꾸지 않는다.
  *
- *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--시각다양성건너뛰기] [--자료PDF건너뛰기] [--음악층자동끔] [--경고모두]
+ *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--시각다양성건너뛰기] [--자료PDF건너뛰기] [--패러디권리건너뛰기] [--인물권리건너뛰기] [--음악층자동끔] [--경고모두]
  *   --음악층자동끔(12-04): ⑲ 음악층 기록이 없거나 낡았을 때 tools/음악층.js를 한 번 돌려 새로 재고 검사하는 것을 끈다(SYNK_음악층자동=끔과 같다).
  *   --경고모두(12-04): 화면에서 확인할 것을 접지 않고 다 찍는다(SYNK_경고접기=끔과 같다). 접기는 화면 글만 바꾼다 — tools/lib/경고정리.js.
  *
@@ -106,6 +106,14 @@
  *   ㉙ 자료 PDF(12-07, tools/lib/자료PDF관문.js) — 게시/자료.json · 게시/자료_*.pdf가 있는 편만. tools/자료PDF.js 검사하기 오류(resource-pdf-schema) · 주의(resource-pdf-warn),
  *      개인 경로 · 비밀 토큰(resource-pdf-privacy), 없음 · 1KB 미만 · 머리 · 손상 · 빈 쪽(resource-pdf-invalid), 25MB 넘음(resource-pdf-size), 자료.json이 PDF보다 새로움
  *      (resource-pdf-stale). 의도한 예외는 「자료PDF판단」. 끄기: --자료PDF건너뛰기 · SYNK_자료PDF=끔
+ *   ㉚ 패러디 5층 권리(12-10, tools/lib/권리관문연동.js · 판정 tools/lib/패러디권리규칙.mjs) — 패러디 편만(게시/패러디권리.json · 준비.json 「패러디」: true ·
+ *      「패러디권리」 · 「형식」/「포맷」 패러디). 원본 미디어 · 작품 인물명 · 금칙어 · 유사성 · AI 표시 5층 위반은 고칠 것(parody-rights-<층>), 경고는 확인할 것,
+ *      메타 없음 · 깨짐 · 편 폴더 밖 경로 · 빈 자막은 고칠 것(parody-rights-invalid). 판별 게시글(제목 · 본문 · 첫 댓글 · 고정 댓글)도 2층 · 3층으로 본다. 끄기: --패러디권리건너뛰기 · SYNK_패러디권리=끔
+ *   ㉛ 인물 권리 원장(12-10, tools/lib/권리관문연동.js · 판정 tools/lib/인물권리원장규칙.mjs) — 「출연모델」 · 「출연멤버」 · 「인물권리」 · 고객 자산 선언이 있거나 PULSE · ORIG5 편(브랜드 · 폴더 · 게시 판 계정)만.
+ *      원장에 없는 출연(artist-rights-unknown) · 퇴역(artist-rights-retired) · 상용 불가 · 유사도 차단(artist-rights-blocked) · 원장 오류(artist-rights-ledger-error)는 고칠 것,
+ *      출연 · 소유권 칸 꼴이 틀리거나 「고객자산」 · 「인물권리.고객자산」 · 「인물권리.소유」가 서로 어긋남(artist-rights-invalid-cast) · SYNK 자체 채널 편의 고객 자산(artist-rights-ownership-boundary)도 고칠 것.
+ *      출연 목록 없음(artist-rights-cast-missing)은 확인할 것이고 엄격이거나 「인물권리」 객체를 적었으면 고객사 편도 고칠 것, 미실측 · 미대조(artist-rights-pending)는 확인할 것(「인물권리」.엄격: true면 고칠 것).
+ *      고객사 마스코트 편은 「고객자산」: true와 「출연모델」에 마스코트 이름을 적는다. 끄기: --인물권리건너뛰기 · SYNK_인물권리=끔
  *
  * 「고칠 것」은 올리기 전에 꼭 고칠 것(서버·API가 거절하거나 기준을 어김), 「확인할 것」은 기계가 확신하지 못해 눈으로 볼 것이다.
  * 결과는 그 편 게시/준비.json의 「검사」 칸에 남긴다(--저장안함이면 안 남김). 영상마다 크기·수정 시각·SHA-256을 같이 적어 두어,
@@ -135,6 +143,7 @@ const { audioAuditFindings } = require('./lib/오디오청취관문.js');
 const { soundRhythmFindings } = require('./lib/소리박자관문.js'); // ㉗ 소리 박자(12-07) — 2주 기록 전용, 게시를 막지 않는다
 const { visualDiversityFindings } = require('./lib/시각다양성관문.js'); // ㉘ 시각 다양성(12-07) — 확인할 것 · 기록만, 게시를 막지 않는다
 const { resourcePdfFindings } = require('./lib/자료PDF관문.js'); // ㉙ 자료 PDF(12-07) — 자료.json · 자료_*.pdf가 있는 편만
+const { parodyRightsFindings, artistRightsFindings, 패러디권리안전, 인물권리안전, 패러디권리끔, 인물권리끔, 관문오류요약 } = require('./lib/권리관문연동.js'); // ㉚ 패러디 5층 권리 · ㉛ 인물 권리 원장(12-10)
 const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/최종본관문.js');
 const { rightWrongFindings } = require('./lib/맞음틀림관문.js');
 const { screenTextFindings } = require('./lib/화면글관문.js');
@@ -1612,12 +1621,8 @@ const 시각다양성끔 = (opts = {}) => Boolean(opts.skipVisualDiversity || pr
 const 자료PDF끔 = (opts = {}) => Boolean(opts.skipResourcePdf || process.env.SYNK_자료PDF === '끔');
 function 건너뜀목록(opts = {}) {
   return [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취', 소리박자끔(opts) && '소리 박자',
-    시각다양성끔(opts) && '시각 다양성', 자료PDF끔(opts) && '자료 PDF'].filter(Boolean);
+    시각다양성끔(opts) && '시각 다양성', 자료PDF끔(opts) && '자료 PDF', 패러디권리끔(opts) && '패러디 권리', 인물권리끔(opts) && '인물 권리'].filter(Boolean);
 }
-const 관문오류요약 = (error) => String(error && error.message || error).split('\n')[0]
-  .replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+/gi, '<개인경로>')
-  .replace(/(?<![A-Za-z0-9])\/(?:Users|home)\/[^/\s"']+/g, '<개인경로>')
-  .slice(0, 160);
 // ㉘ 시각 다양성은 게시를 막지 않는다 — 관문이 던지면 확인할 것 한 줄(12-07 1차 교차 검수: 멈춘 사실이 묻히지 않게), 어떤 경우에도 고칠 것을 내지 않는다
 function 시각다양성안전(bundle, opts = {}, impl = visualDiversityFindings) {
   if (시각다양성끔(opts)) return [];
@@ -1745,6 +1750,10 @@ async function run(dir, opts = {}) {
   findings.push(...시각다양성안전(bundle, { skipVisualDiversity: 시각다양성끔(opts) }));
   // ㉙ 자료 PDF(12-07) — 자료.json · 자료_*.pdf가 있는 편만(없으면 아무것도 내지 않는다)
   findings.push(...자료PDF안전(bundle, { skipResourcePdf: 자료PDF끔(opts) }));
+  // ㉚ 패러디 5층 권리 · ㉛ 인물 권리 원장(12-10) — 패러디 편 · PULSE 출연 편만(아니면 아무것도 내지 않는다). 관문이 던지면 고칠 것 한 줄
+  const 권리opts = { now: opts.now, geodunPath: opts.geodunPath, ledgerPath: opts.ledgerPath, catalogPath: opts.catalogPath, rosterPath: opts.rosterPath, strictArtistRights: opts.strictArtistRights };
+  findings.push(...await 패러디권리안전(bundle, { ...권리opts, plates, skipParodyRights: 패러디권리끔(opts) }));
+  findings.push(...await 인물권리안전(bundle, { ...권리opts, skipArtistRights: 인물권리끔(opts) }));
   // 까닭 관문(11-23): 최종 확인 전 두 브랜드 편의 글자 가림 · 같은 구도 · 되풀이 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것(tools/lib/최종본관문.js).
   // 끝 화면 길이(end-card)는 폴더 날짜 12-02부터 시작한 편만(12-01) — 앞서 시작한 편은 확인할 것 그대로 알림만
   const 까닭 = 까닭관문(bundle);
@@ -1881,7 +1890,8 @@ function 영상판지문(dir) {
 
 function parseArgs(argv) {
   const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기'), skipAudioAudit: argv.includes('--오디오청취건너뛰기'),
-    skipSoundRhythm: argv.includes('--소리박자건너뛰기'), skipVisualDiversity: argv.includes('--시각다양성건너뛰기'), skipResourcePdf: argv.includes('--자료PDF건너뛰기'), skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
+    skipSoundRhythm: argv.includes('--소리박자건너뛰기'), skipVisualDiversity: argv.includes('--시각다양성건너뛰기'), skipResourcePdf: argv.includes('--자료PDF건너뛰기'),
+    skipParodyRights: argv.includes('--패러디권리건너뛰기'), skipArtistRights: argv.includes('--인물권리건너뛰기'), skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
   const dirs = argv.filter((a) => !a.startsWith('--'));
   return { opts, dirs };
 }
@@ -1897,7 +1907,7 @@ function 확인할것찍기(record, findings, prevLooks, opts = {}, { 찍기 = c
 async function main() {
   const { opts, dirs } = parseArgs(process.argv.slice(2));
   if (dirs.length !== 1) {
-    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--시각다양성건너뛰기] [--자료PDF건너뛰기] [--음악층자동끔] [--경고모두]');
+    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--시각다양성건너뛰기] [--자료PDF건너뛰기] [--패러디권리건너뛰기] [--인물권리건너뛰기] [--음악층자동끔] [--경고모두]');
     process.exitCode = 2;
     return;
   }
@@ -1921,8 +1931,9 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
+module.exports = { run, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
+  parodyRightsFindings, artistRightsFindings, 패러디권리안전, 인물권리안전, 패러디권리끔, 인물권리끔,
   AI_LABEL_PLATFORMS, AI_POLICY_FIX_FROM, bundleDateInfo, bundleDateYmd, aiEvidenceItems, aiEvidenceOf, aiLabelReason, reasonCoversEvidence, aiLabelFindings, aiLabelBlock,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };

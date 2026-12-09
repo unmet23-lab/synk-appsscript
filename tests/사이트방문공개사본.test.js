@@ -6,7 +6,9 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const 공개도구 = import('../tools/사이트방문/공개사본.mjs');
 
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/';
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/', 영문광고 = '/en/studio/fit/';
+// 공개 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 행동을 보내는 허브 네 쪽
+const 허브들 = ['/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/'];
 const 맞춤진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'];
 const 복사앱 = [
   'function renderFill() {',
@@ -216,12 +218,12 @@ const 진단감사 = `export const AUDIT_URL = '${진단주소}';\nexport const 
 const 인계주소 = 'https://workspace.synk.im/api/public/handoff/redeem';
 const 진단인계 = `export const HANDOFF_REDEEM_URL = '${인계주소}';\nexport async function redeem({ fetchImpl } = {}) { return fetchImpl ? fetchImpl('x', {}) : null; }\n`;
 
-test('화면 등록표는 여섯 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
+test('화면 등록표는 일곱 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
-  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단]);
+  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단, 영문광고]);
   assert.deepEqual([...화면규칙.values()].map(r => [r.행동, r.방문필수]),
     [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false], ['path_study_check_copy', false],
-      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true]]);
+      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true], ['studio_fit_en_brief_copy', true]]);
   assert.ok(화면규칙.get(관용구).필수파일.includes('share-card.mjs'));
   assert.ok(화면규칙.get(업무).필수파일.includes('share-card.mjs'));
   assert.deepEqual(화면규칙.get(맞춤진단).필수파일, 맞춤진단필수);
@@ -439,12 +441,12 @@ function 파일목록(폴더, 앞 = '') {
   return 목록.sort();
 }
 
-test('화면 등록표는 행동 허용 목록과 같은 화면을 갖고 유학 확인 화면의 필수 파일을 적는다', async () => {
+test('화면 등록표는 허브 네 쪽과 따로 싣는 화면을 뺀 행동 허용 목록과 같은 화면을 갖고 유학 확인 화면의 필수 파일을 적는다', async () => {
   const { 화면규칙, 따로싣는화면 } = await 공개도구;
   const 행동목록 = require('../tools/사이트방문/핵심행동목록.json');
   // WORLD는 제 공개 빌드가 싣는다(송신 시험은 tests/world-core-action.test.mjs)
   assert.deepEqual([...따로싣는화면], ['/world/']);
-  assert.deepEqual([...화면규칙.keys(), ...따로싣는화면].sort(), Object.keys(행동목록).sort());
+  assert.deepEqual([...화면규칙.keys(), ...허브들, ...따로싣는화면].sort(), Object.keys(행동목록).sort());
   for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동], 쪽);
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
   assert.deepEqual([...화면규칙.get(유학).필수파일], ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'share-card.mjs', 'style.css',
@@ -849,3 +851,66 @@ test('hreflang 대체 주소는 rel="alternate" 하나 · hreflang 있음 · 두
   assert.throws(() => 화면HTML(문서('<link rel="alternate" hreflang="en" href="https://synk.im/en/diagnosis/">'), 파일들, 업무), /공개 사본에 없는 자산/);
 });
 
+// ── 영문 60초 광고 견적 진단(/en/studio/fit/): 공용 v13 자산 · 인계 코드 꺼내기 한 주소 · 두 언어 hreflang ──
+const 영문광고원본 = path.resolve(__dirname, '../experiences/studio-fit-en');
+const 영문광고필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'share-card.mjs', 'style.css'];
+
+test('영문 광고 진단 공개 후보는 doCopy 성공 분기 한 곳에만 송신을 넣고, 바깥 요청은 인계 코드 꺼내기 하나뿐이다', async t => {
+  const { 공개사본, 화면앱, 화면규칙 } = await 공개도구;
+  const { 기준, 출력 } = 시험자리(t);
+  assert.deepEqual(화면규칙.get(영문광고).필수파일, 영문광고필수);
+  assert.deepEqual(화면규칙.get(영문광고).허용API, { HANDOFF_REDEEM_URL: { 모듈: 'handoff.mjs', 주소: 인계주소 } });
+  const 원문 = fs.readFileSync(path.join(영문광고원본, 'app.js'), 'utf8');
+  공개사본({ 원본: 영문광고원본, 기준, 출력, 경로: 영문광고 });
+  const 화면 = path.join(출력, 'en/studio/fit');
+  const 받아 = 이름 => fs.readFileSync(path.join(화면, 이름), 'utf8');
+  assert.equal(fs.readFileSync(path.join(영문광고원본, 'app.js'), 'utf8'), 원문);
+  assert.deepEqual(파일목록(화면), [...영문광고필수, 'core-action.mjs'].sort());
+  for (const 파일 of 영문광고필수.filter(f => !['app.js', 'index.html'].includes(f))) {
+    assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(영문광고원본, 파일)), 파일);
+  }
+  const 사본 = 받아('app.js');
+  assert.equal(사본.split('./core-action.mjs').length, 2);
+  const 함수 = 사본.slice(사본.indexOf('async function doCopy()'));
+  assert.match(함수, /const ok = await copyText\(memoText\);\n {2}if \(ok\) \{\n {4}import\('\.\/core-action\.mjs'\)\.then\(module => module\.sendCoreAction\(\)\)\.catch\(\(\) => \{\}\);\n/);
+  assert.ok(!함수.slice(함수.indexOf('} else {'), 함수.indexOf('\n}\n')).includes('core-action'));
+  assert.match(받아('core-action.mjs'), /행동: 'studio_fit_en_brief_copy'/);
+  assert.match(받아('core-action.mjs'), /const page = "\/en\/studio\/fit\/";/);
+  assert.equal((받아('index.html').match(/visit-count\.js\?v=37cff7e301e4/g) || []).length, 1);
+  assert.deepEqual([...사본.matchAll(/\bfetch\(([^,)]*)/g)].map(m => m[1]), ['HANDOFF_REDEEM_URL']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 영문광고]);
+  assert.throws(() => 화면앱(영문광고, 사본), /이미/);
+});
+
+test('광고 진단 두 언어 화면은 서로의 hreflang 주소만 받고, 영문 화면은 목록 밖 자산과 다른 서버 주소를 막는다', async t => {
+  const { 공개사본, 화면HTML } = await 공개도구;
+  const 파일들 = new Map([['app.js', ''], ['style.css', '']]);
+  const 문서 = 머리 => '<!doctype html><html><head>' + 머리 + '<script type="module" src="./app.js"></script><script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script></head><body></body></html>';
+  for (const 쪽 of [진단, 영문광고]) {
+    for (const [언어, 주소] of [['ko', '/studio/fit/'], ['en', '/en/studio/fit/'], ['x-default', '/studio/fit/']]) {
+      assert.doesNotThrow(() => 화면HTML(문서(`<link rel="alternate" hreflang="${언어}" href="https://synk.im${주소}">`), 파일들, 쪽));
+    }
+    assert.throws(() => 화면HTML(문서('<link rel="alternate" hreflang="en" href="https://synk.im/en/diagnosis/">'), 파일들, 쪽), /공개 사본에 없는 자산/);
+  }
+  const 한국어 = 시험자리(t);
+  공개사본({ 원본: path.resolve(__dirname, '../experiences/studio-fit'), 기준: 한국어.기준, 출력: 한국어.출력, 경로: 진단 });
+  assert.match(fs.readFileSync(path.join(한국어.출력, 'studio/fit/index.html'), 'utf8'), /hreflang="en" href="https:\/\/synk\.im\/en\/studio\/fit\/"/);
+
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '원본');
+  fs.cpSync(영문광고원본, 원본, { recursive: true });
+  for (const [파일, 앞, 뒤, 이유] of [
+    ['style.css', '/assets/v13/fonts/SUIT.woff2', './assets/suit.woff2', /suit\.woff2/],
+    ['handoff.mjs', `HANDOFF_REDEEM_URL = '${인계주소}'`, "HANDOFF_REDEEM_URL = 'https://evil.example/redeem'", /HANDOFF_REDEEM_URL/],
+    ['audit.mjs', 'const T = COPY.audit;', "const T = COPY.audit;\nexport const ask = () => fetch('https://workspace.synk.im/pulse/api/free-audit');", /free-audit/],
+    ['index.html', '<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>', '', /방문 송신 파일/],
+  ]) {
+    const 자리 = path.join(원본, 파일), 원문 = fs.readFileSync(자리, 'utf8');
+    assert.ok(원문.includes(앞), 파일);
+    fs.writeFileSync(자리, 원문.replace(앞, () => 뒤));
+    assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 영문광고 }), 이유, 파일);
+    assert.equal(fs.existsSync(출력), false);
+    fs.writeFileSync(자리, 원문);
+  }
+  assert.equal(공개사본({ 원본, 기준, 출력, 경로: 영문광고 }), 출력);
+});

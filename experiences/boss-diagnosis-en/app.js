@@ -1,16 +1,17 @@
 /* 영문 60초 진단 화면(/en/diagnosis/): 네 물음, 1순위 경로와 사다리, 영문 실물 준비서 1장, 동의 기반 이어받기.
    흐름, 보안, 동의, 철회, 1회 소비는 한국어 experiences/boss-diagnosis/app.js와 같다. */
 import {
-  COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, STUDIO_FIT_STORE_KEY, AI_HANDOFF_STORE_KEY, SOLIO_HANDOFF_STORE_KEY,
-} from './data.mjs?v=1';
+  COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, STUDIO_FIT_STORE_KEY, STUDIO_FIT_EN_STORE_KEY, AI_HANDOFF_STORE_KEY,
+  SOLIO_HANDOFF_STORE_KEY,
+} from './data.mjs?v=2';
 import {
   cleanPick, isComplete, recommendLadder, buildDeliverable, buildHandoffPayload, makeStore, freshState, firstOpenStep,
   idempotencyKeyOf, nextUrlOf, newNonce, withdrawnState, addOrphan, dropOrphan, expiresAtOf, deliverableMailHref,
-} from './core.mjs?v=1';
+} from './core.mjs?v=2';
 import {
   requestHandoff, withdrawHandoff, handoffRequestBody, writeSessionRecord, markRevoked, HANDOFF_ENDPOINT, HANDOFF_WITHDRAW_URL,
-} from './handoff-client.mjs?v=1';
-import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=1';
+} from './handoff-client.mjs?v=2';
+import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=2';
 
 const app = document.getElementById('app');
 
@@ -344,7 +345,7 @@ function deliverableSection(r, d) {
         cardBtn)),
     status,
     doc,
-    r.primary === 'marketing' ? h('p', { class: 'deliv-follow' }, h('a', { class: 'sub-link', href: COPY.auditHref, hreflang: 'ko' }, `${COPY.auditLink} →`)) : null);
+    r.primary === 'marketing' ? h('p', { class: 'deliv-follow' }, h('a', { class: 'sub-link', href: COPY.auditHref }, `${COPY.auditLink} →`)) : null);
 }
 
 /**
@@ -356,11 +357,19 @@ function sessionRecord(hnd, hp) {
   return writeSessionRecord(sessionStore(), hnd, hp).sessionSaved;
 }
 
-/** 철회가 끝나면 이 브라우저에 남은 진단 흔적을 모두 지운다(이어받기 기록, 견적 화면 고른 값, 진단 답변) */
+/** 견적 화면 값은 철회한 코드로 채운 것일 때만 지운다. 손님이 따로 작성한 견적(코드 없음, 다른 코드)은 남긴다 */
+function removeFitStoreIfMatched(tab, key, codes) {
+  let saved = null;
+  try { saved = JSON.parse(tab?.getItem(key) || 'null'); } catch { /* 막힌 저장소, 깨진 기록 */ }
+  if (saved?.sourceHandoffCode && codes.includes(saved.sourceHandoffCode)) removeKey(tab, key);
+}
+
+/** 철회가 끝나면 이 브라우저에 남은 진단 흔적을 지운다(이어받기 기록, 철회한 코드로 채운 견적 값, 진단 답변) */
 function wipeBrowserRecords(codes = []) {
   for (const tab of [sessionStore(), localStore()]) {
     removeKey(tab, HANDOFF_SESSION_KEY);
-    removeKey(tab, STUDIO_FIT_STORE_KEY);
+    removeFitStoreIfMatched(tab, STUDIO_FIT_STORE_KEY, codes);
+    removeFitStoreIfMatched(tab, STUDIO_FIT_EN_STORE_KEY, codes);
     removeKey(tab, AI_HANDOFF_STORE_KEY);
     removeKey(tab, SOLIO_HANDOFF_STORE_KEY);
     removeKey(tab, STORE_KEY);

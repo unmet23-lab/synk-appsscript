@@ -1,7 +1,7 @@
 /* 60초 진단 결과 카드(PNG). 이 브라우저의 Canvas 2D로만 그리고 서버로는 아무것도 보내지 않는다.
    카드에는 고른 값의 이름(업종, 핵심 병목, 예산 범위)과 추천 경로, 준비서 제목만 싣고
    이어받기 코드, 메일 주소 같은 개인 식별 값은 싣지 않는다. */
-import { COPY, PATHS, QUESTIONS } from './data.mjs?v=1';
+import { COPY, PATHS, QUESTIONS } from './data.mjs?v=2';
 
 export const CARD_FILE_NAME = 'synk-diagnosis-en-result.png';
 export const CARD_LABEL = '60-Second SYNK Diagnosis';

@@ -11,6 +11,9 @@ import {
 import * as KO from '../boss-diagnosis/core.mjs';
 import * as KO_DATA from '../boss-diagnosis/data.mjs';
 import * as FIT from '../studio-fit/core.mjs';
+import * as FIT_EN from '../studio-fit-en/core.mjs';
+import * as FIT_EN_DATA from '../studio-fit-en/data.mjs';
+import * as FIT_DATA from '../studio-fit/data.mjs';
 import * as DATA from './data.mjs';
 import { requestHandoff, withdrawHandoff, localTokenOf } from './handoff-client.mjs';
 import * as card from './share-card.mjs';
@@ -79,6 +82,10 @@ test('서버 계약: 전송 묶음(payload, snapshotHash, target, purpose, 동�
     assert.ok(fit, `studio-fit recommend ${JSON.stringify(pick)}`);
     assert.equal(a.main.code, fit.main.code, `studio-fit main ${JSON.stringify(pick)}`);
     assert.equal(a.alt.code, fit.alt.code, `studio-fit alt ${JSON.stringify(pick)}`);
+    const fitEn = FIT_EN.recommend(fitPickOf(pick));
+    assert.ok(fitEn, `studio-fit-en recommend ${JSON.stringify(pick)}`);
+    assert.equal(a.main.code, fitEn.main.code, `studio-fit-en main ${JSON.stringify(pick)}`);
+    assert.equal(a.alt.code, fitEn.alt.code, `studio-fit-en alt ${JSON.stringify(pick)}`);
   }
   assert.equal(CONSENT_VERSION, KO_DATA.CONSENT_VERSION);
   assert.equal(HANDOFF_SESSION_KEY, KO_DATA.HANDOFF_SESSION_KEY);
@@ -102,10 +109,13 @@ test('확정 영문 문구: 제목, 설명, 질문 16칸, 세 경로 CTA, 결과
   assert.deepEqual(PATHS.academy.cta, { label: 'View AI Training Curriculum', href: '/en/ai/' });
   assert.deepEqual(PATHS.shift.cta, { label: 'Explore SYNK SHIFT', href: '/en/shift/' });
   assert.deepEqual(PATHS.shift.sub, { label: 'Practical AI Book', href: '/ai/book/en/' });
-  assert.deepEqual(PATHS.marketing.cta, { label: 'Check Ad Quote & Materials (KR)', href: '/studio/fit/' });
+  assert.deepEqual(PATHS.marketing.cta, { label: 'Check Ad Quote & Materials', href: '/en/studio/fit/' });
   assert.deepEqual(PATHS.marketing.sub, { label: 'Explore Ad Studio (EN)', href: '/en/studio/' });
-  // 대표 단추는 이어받기 동의 뒤 /studio/fit/을 열고, 코드가 없어도 같은 곳을 연다(라벨과 실제 동작이 같다)
+  // 대표 단추는 이어받기 동의 뒤 /en/studio/fit/을 열고, 코드가 없어도 같은 곳을 연다(라벨과 실제 동작이 같다)
   assert.equal(PATHS.marketing.cta.href, DATA.HANDOFF_TARGETS.marketing);
+  assert.equal(COPY.localOpenMarketingFallback, 'Open 60s Ad Quote Check');
+  assert.equal(COPY.auditLink, 'Get a free 1-page ad review');
+  assert.equal(COPY.codeHint, 'The button below passes this code automatically so your answers apply right away. Marketing opens in English, while Academy and SHIFT guides open in Korean for now. You can also paste the code into a consultation email.');
   assert.deepEqual([PATHS.academy.short, PATHS.shift.short, PATHS.marketing.short], ['Learn (SYNK Academy)', 'Build Yourself (SYNK SHIFT)', 'Delegate (SYNK Marketing)']);
   assert.deepEqual([COPY.saveCard, COPY.cardSaved, COPY.cardShared, COPY.cardFailed], ['Save Result Card', 'Saved diagnosis result card (PNG).',
     'Shared diagnosis result card.', 'Could not save the card image in this browser. Please copy the brief above.']);
@@ -180,12 +190,13 @@ test('mailto: 256조합 모두 본문 1,200자와 전체 주소 1,900자 이하,
 test('다음 화면 주소: 코드가 있으면 코드를 꺼내 쓰는 화면에 #handoff=로만 넘기고(검색 칸 0건), 없으면 영문 안내 화면을 연다', () => {
   const pickOf = { academy: { role: 'org', bottleneck: 'skill', mode: 'learn', budget: 'mid' }, shift: { role: 'store', bottleneck: 'workflow', mode: 'diy', budget: 'zero' },
     marketing: { role: 'brand', bottleneck: 'ad', mode: 'delegate', budget: 'high' } };
-  const want = { academy: ['/ai/', '/en/ai/'], shift: ['/shift/solio/', '/en/shift/'], marketing: ['/studio/fit/', '/studio/fit/'] };
+  const want = { academy: ['/ai/', '/en/ai/'], shift: ['/shift/solio/', '/en/shift/'], marketing: ['/en/studio/fit/', '/en/studio/fit/'] };
   for (const [id, pick] of Object.entries(pickOf)) {
     const r = recommendLadder(pick);
     assert.equal(r.primary, id);
     assert.equal(nextUrlOf(r, 'SYNK-ABCD-EF23'), `${want[id][0]}#handoff=SYNK-ABCD-EF23`);
-    assert.equal(nextUrlOf(r, 'SYNK-ABCD-EF23'), KO.nextUrlOf(KO.recommendLadder(pick), 'SYNK-ABCD-EF23'), '코드를 받는 화면은 한국어 화면과 같다');
+    // 마케팅만 영문 견적 화면이 코드를 받고, 아카데미와 SHIFT는 한국어 화면과 같은 곳이 받는다
+    assert.equal(nextUrlOf(r, 'SYNK-ABCD-EF23').replace(/^\/en\/studio\//, '/studio/'), KO.nextUrlOf(KO.recommendLadder(pick), 'SYNK-ABCD-EF23'));
     assert.equal(nextUrlOf(r), want[id][1]);
     assert.ok(!nextUrlOf(r, 'SYNK-ABCD-EF23').includes('?'));
   }
@@ -306,7 +317,7 @@ test('동의와 철회: 동의 체크는 저장도 복원도 하지 않고, 철�
 });
 
 test('app.js: 문서 전체 복사 성공 분기 구조가 공개사본.mjs 주입 규칙과 맞고, 헤더는 영문 스튜디오와 한국어 전환을 둔다', async () => {
-  const src = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const src = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8').replaceAll('\r\n', '\n');
   assert.match(src, / {2}async function doCopy\(\) \{\n {4}const ok = await copyText\(d\.text\);\n {4}if \(ok\) \{/);
   assert.match(src, /h\('a', \{ class: 'top-link lang', href: COPY\.koHref, hreflang: 'ko', lang: 'ko' \}, COPY\.koLink\)/);
   const { 화면앱 } = await import('../../tools/사이트방문/공개사본.mjs');
@@ -363,12 +374,40 @@ test('app.js 안내 상태: 복사 뒤 철회는 진행 중 문구만 남기고,
   assert.equal(ctx.state.handoff.used, true);
 });
 
-test('마케팅 결과의 광고 점검 링크: 주소는 COPY.auditHref 하나이고 한국어 화면임을 hreflang으로 밝힌다', () => {
+test('마케팅 결과의 광고 점검 링크: 주소는 COPY.auditHref 하나이고 영문 견적 화면의 #audit을 연다', () => {
   const src = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
-  assert.equal(DATA.COPY.auditHref, '/studio/fit/#audit');
-  assert.ok(!src.includes("'/studio/fit/#audit'"));
-  assert.match(src, /h\('a', \{ class: 'sub-link', href: COPY\.auditHref, hreflang: 'ko' \}, `\$\{COPY\.auditLink\} →`\)/);
+  assert.equal(DATA.COPY.auditHref, '/en/studio/fit/#audit');
+  assert.ok(!src.includes('studio/fit/#audit'));
+  assert.match(fs.readFileSync(path.join(ROOT, 'experiences/studio-fit-en/app.js'), 'utf8'), /id: 'audit'/);
+  assert.match(src, /h\('a', \{ class: 'sub-link', href: COPY\.auditHref \}, `\$\{COPY\.auditLink\} →`\)/);
   assert.ok(!JSON.stringify(DATA).includes('Solio'));
+});
+
+test('동의 철회: 철회한 코드로 채운 한국어와 영문 견적 값만 두 저장소에서 지우고, 따로 작성한 견적은 남긴다', async () => {
+  assert.equal(DATA.STUDIO_FIT_STORE_KEY, FIT_DATA.STORE_KEY);
+  assert.equal(DATA.STUDIO_FIT_EN_STORE_KEY, FIT_EN_DATA.STORE_KEY);
+  const vm = await import('node:vm');
+  const { markRevoked, HANDOFF_REVOKED_KEY } = await import('./handoff-client.mjs');
+  const src = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const keys = Object.fromEntries(['HANDOFF_SESSION_KEY', 'STUDIO_FIT_STORE_KEY', 'STUDIO_FIT_EN_STORE_KEY', 'AI_HANDOFF_STORE_KEY', 'SOLIO_HANDOFF_STORE_KEY', 'STORE_KEY'].map((k) => [k, DATA[k]]));
+  const fitKeys = [keys.STUDIO_FIT_STORE_KEY, keys.STUDIO_FIT_EN_STORE_KEY];
+  /** 견적 두 열쇠에 fitValue를 넣고 철회한 뒤 두 저장소에 남은 열쇠 */
+  const wipe = (fitValue, codes) => {
+    const tab = memStorage(), local = memStorage();
+    for (const s of [tab, local]) for (const k of Object.values(keys)) s.setItem(k, fitKeys.includes(k) ? fitValue : '{}');
+    const ctx = vm.createContext({ ...keys, markRevoked, sessionStore: () => tab, localStore: () => local, store: { clear() {} }, state: { orphans: [] } });
+    const fns = ['removeKey', 'removeFitStoreIfMatched', 'wipeBrowserRecords'].map((n) => cutFunction(src, `function ${n}(`)).join('\n');
+    vm.runInContext(`${fns}\nwipeBrowserRecords(${codes ? JSON.stringify(codes) : ''});`, ctx);
+    if (codes) assert.ok(local.m.has(HANDOFF_REVOKED_KEY));
+    return [tab, local].map((s) => [...s.m.keys()].filter((k) => k !== HANDOFF_REVOKED_KEY));
+  };
+  const CODE = 'SYNK-ABCD-EF23', pick = { cat: 'app' };
+  // 1. 철회한 코드(서버 코드, 임시 코드)로 채운 견적은 지운다
+  assert.deepEqual(wipe(JSON.stringify({ pick, sourceHandoffCode: CODE }), [CODE]), [[], []]);
+  assert.deepEqual(wipe(JSON.stringify({ pick, sourceHandoffCode: 'LOCAL-0A1B' }), [CODE, 'LOCAL-0A1B']), [[], []]);
+  // 2. 손님이 직접 작성했거나 다른 코드로 채운 견적, 깨진 기록은 남긴다
+  for (const v of [JSON.stringify({ pick }), JSON.stringify({ pick, sourceHandoffCode: 'SYNK-ZZZZ-ZZZZ' }), 'null', '{bad']) assert.deepEqual(wipe(v, [CODE]), [fitKeys, fitKeys], v);
+  assert.deepEqual(wipe(JSON.stringify({ pick, sourceHandoffCode: CODE })), [fitKeys, fitKeys], '철회 코드가 없으면 남긴다');
 });
 
 test('index.html: canonical, hreflang 셋, og:url, 방문 측정 1회, JSON-LD(WebApplication + Organization, inLanguage en)', () => {

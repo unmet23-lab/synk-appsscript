@@ -21,7 +21,12 @@
     "/en/studio/",
     "/korean/idioms/",
     "/shift/ai-one-task/",
-    "/studio/fit/"
+    "/studio/fit/",
+    "/en/studio/fit/",
+    "/entertainment/artist/",
+    "/en/entertainment/artist/",
+    "/entertainment/contents/",
+    "/en/entertainment/contents/"
   ],
   "excluded": [
     "/ub/",

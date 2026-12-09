@@ -4,11 +4,13 @@
 
 /** 한국어 화면과 따로 저장한다(두 화면의 진행 상태가 서로 덮지 않게) */
 export const STORE_KEY = 'synk.bossDiagnosisEn.v1';
-/** 같은 탭에서 다음 화면(/studio/fit/ 등)이 읽는 이어받기 기록(한국어 화면과 같은 이름) */
+/** 같은 탭에서 다음 화면(/en/studio/fit/ 등)이 읽는 이어받기 기록(한국어 화면과 같은 이름) */
 export const HANDOFF_SESSION_KEY = 'synk.handoff.v1';
 export const HANDOFF_ENDPOINT = 'https://workspace.synk.im/api/public/handoff';
 /** /studio/fit/이 같은 탭에 남기는 고른 값(철회하면 함께 지운다) */
 export const STUDIO_FIT_STORE_KEY = 'synk.studioFit.v1';
+/** 영문 견적 화면 /en/studio/fit/의 고른 값(철회하면 한국어 화면 값과 함께 지운다) */
+export const STUDIO_FIT_EN_STORE_KEY = 'synk.studioFitEn.v1';
 /** /ai/ 와 /shift/solio/ 가 같은 탭에 남기는 이어받은 진단 조건(철회하면 함께 지운다) */
 export const AI_HANDOFF_STORE_KEY = 'synk.aiHandoff.v1';
 export const SOLIO_HANDOFF_STORE_KEY = 'synk.solioHandoff.v1';
@@ -16,8 +18,8 @@ export const CONSENT_VERSION = '2026-12-07-v1';
 export const SOURCE_SERVICE = 'boss-diagnosis';
 export const HANDOFF_DAYS = 7;
 
-/** 이어받기 코드를 실제로 꺼내 쓰는 화면(지금은 한국어 화면만 코드를 받는다) */
-export const HANDOFF_TARGETS = { academy: '/ai/', shift: '/shift/solio/', marketing: '/studio/fit/' };
+/** 이어받기 코드를 실제로 꺼내 쓰는 화면(마케팅은 영문 화면, 아카데미와 SHIFT는 아직 한국어 화면만 코드를 받는다) */
+export const HANDOFF_TARGETS = { academy: '/ai/', shift: '/shift/solio/', marketing: '/en/studio/fit/' };
 
 export const COPY = {
   brand: 'synk',
@@ -61,8 +63,8 @@ export const COPY = {
   sessionBlocked: 'Temporary browser storage is blocked, so your answers cannot pass to the next screen automatically. Please copy the brief above.',
   localOpenAcademy: 'Open the Academy Guide',
   localOpenShift: 'Go to the SOLIO Guide',
-  /** 서버 장애와 sessionStorage 차단이 겹쳐 코드 없이 빈 /studio/fit/을 열 때(이어서 넣기로 오해하지 않게) */
-  localOpenMarketingFallback: 'Open 60s Ad Quote Check (KR)',
+  /** 서버 장애와 sessionStorage 차단이 겹쳐 코드 없이 빈 /en/studio/fit/을 열 때(이어서 넣기로 오해하지 않게) */
+  localOpenMarketingFallback: 'Open 60s Ad Quote Check',
   withdrawRetry: 'Try Withdrawing Again',
   withdrawing: 'Sending your withdrawal request.',
   withdrawForbidden: 'The server did not accept the withdrawal check, so we could not confirm the server record was deleted. Please do not continue with this code and try again.',
@@ -71,15 +73,15 @@ export const COPY = {
   issueAgain: 'Issue a New Handoff Code',
   withdrawnPick: 'Consent withdrawn. Your previous answers and handoff record were all deleted. You can start over whenever you like.',
   needConsent: 'Check the items below, agree, and get a code to continue to the next screen without re-entering anything.',
-  codeHint: 'The button below passes this code automatically so your answers apply right away. The receiving screen is in Korean for now. You can also paste the code into a consultation email.',
+  codeHint: 'The button below passes this code automatically so your answers apply right away. Marketing opens in English, while Academy and SHIFT guides open in Korean for now. You can also paste the code into a consultation email.',
   mailDeliverable: 'Email Us with This Brief',
   /* 결과 카드 PNG(2026-12-09 확정 문구). 카드는 이 브라우저에서만 그리고 서버로 보내지 않는다 */
   saveCard: 'Save Result Card',
   cardSaved: 'Saved diagnosis result card (PNG).',
   cardShared: 'Shared diagnosis result card.',
   cardFailed: 'Could not save the card image in this browser. Please copy the brief above.',
-  auditLink: 'Get a free ad review by email (KR)',
-  auditHref: '/studio/fit/#audit',
+  auditLink: 'Get a free 1-page ad review',
+  auditHref: '/en/studio/fit/#audit',
   expires: 'Valid until',
   secondPrefix: 'Second pick',
   whyPrefix: 'Why we recommend this',
@@ -149,7 +151,7 @@ export const PATHS = {
     badge: 'Top Pick: Delegate (SYNK Marketing)',
     title: 'Receive finished ads and a conversion structure from our proven PULSE production team',
     desc: 'From product photos starting at KRW 99,000 to 15s and 30s ads and brand films, every project runs at a fixed list price matched to your goal and budget, and you can check progress around the clock.',
-    cta: { label: 'Check Ad Quote & Materials (KR)', href: '/studio/fit/' },
+    cta: { label: 'Check Ad Quote & Materials', href: '/en/studio/fit/' },
     sub: { label: 'Explore Ad Studio (EN)', href: '/en/studio/' },
     short: 'Delegate (SYNK Marketing)',
     target: 'studio-fit', purpose: 'quote-prefill', nextStep: 'studio-fit-quote',

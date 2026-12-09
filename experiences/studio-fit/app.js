@@ -73,7 +73,9 @@ function top() {
     h('a', { class: 'brand', href: '/studio/', 'aria-label': 'SYNK PULSE' },
       h('img', { src: './assets/brand/synk-master-dark.svg', alt: 'SYNK', height: '22' }),
       h('span', { class: 'brand-sub' }, 'PULSE')),
-    h('span', { class: 'meta' }, '로그인 없이 바로 확인'));
+    h('span', { class: 'top-right' },
+      h('span', { class: 'meta' }, '로그인 없이 바로 확인'),
+      h('a', { class: 'lang-switch', href: '/en/studio/fit/', hreflang: 'en', lang: 'en', 'aria-label': 'English version' }, 'ENG')));
 }
 
 function show(...nodes) {

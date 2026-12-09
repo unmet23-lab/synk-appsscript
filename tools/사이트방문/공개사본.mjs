@@ -21,8 +21,11 @@ const 진단 = '/studio/fit/';
 const 유학 = '/study-abroad/check/';
 const 맞춤진단 = '/diagnosis/';
 const 영문진단 = '/en/diagnosis/';
+const 영문광고진단 = '/en/studio/fit/';
 // 60초 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소(rel="alternate" link의 href로만 받는다)
 const 진단대체주소 = ['https://synk.im/diagnosis/', 'https://synk.im/en/diagnosis/'];
+// 60초 광고 견적 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소
+const 광고진단대체주소 = ['https://synk.im/studio/fit/', 'https://synk.im/en/studio/fit/'];
 const 송신주입 = "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});";
 
 function 하나(목록, 무엇) {
@@ -111,6 +114,7 @@ function 유학자료검사(파일들) {
 export const 따로싣는화면 = new Set(['/world/']);
 
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
+// (Artist · Contents 허브 네 쪽은 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 보내므로 목록에만 있다.)
 // 필수파일의 차례가 누락 안내의 차례다. 방문필수가 참이면 원본이 visit-count.js를 직접 실어야 하고, 아니면 사본에 자동으로 넣는다.
 export const 화면규칙 = new Map([
   [관용구, {
@@ -140,6 +144,7 @@ export const 화면규칙 = new Map([
       AUDIT_URL: { 모듈: 'audit.mjs', 주소: 'https://workspace.synk.im/pulse/api/free-audit' },
       HANDOFF_REDEEM_URL: { 모듈: 'handoff.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/redeem' },
     },
+    대체주소: 광고진단대체주소,
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(memoText);', '    '),
   }],
   [유학, {
@@ -174,6 +179,16 @@ export const 화면규칙 = new Map([
     },
     대체주소: 진단대체주소,
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(함수문장(문장들, 'deliverableSection'), 'doCopy'), 'const ok = await copyText(d.text);', '      '),
+  }],
+  [영문광고진단, {
+    이름: '영문 광고 진단', 행동: 'studio_fit_en_brief_copy', 방문필수: true,
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'share-card.mjs', 'style.css'],
+    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight.woff2', '/assets/v13/img/favicon.svg',
+      '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
+    // 1장 광고 진단서는 브라우저 안에서만 만들어 바깥 요청은 진단 인계 코드 꺼내기 하나뿐이다
+    허용API: { HANDOFF_REDEEM_URL: { 모듈: 'handoff.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/redeem' } },
+    대체주소: 광고진단대체주소,
+    앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(memoText);', '    '),
   }],
 ]);
 

@@ -2,7 +2,8 @@
 // 1단계(정적, 항상): 45쪽(한국어 24, 영어 21)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.44 → 0.5.99 모의 매니페스트)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 45쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
+//   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 45쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
 //   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
@@ -402,7 +403,7 @@ const DEVIATE = new Map([
     chk(JSON.stringify(seen.map((m) => [plain(m[2]), plain(m[3])])) === JSON.stringify(page[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text])), `${r}: 보이는 FAQ와 FAQPage JSON-LD 글자가 다름`);
     chk(seen.length && seen[0][1] && seen.slice(1).every((m) => !m[1]), `${r}: FAQ는 첫 항목만 펼쳐 둔다`);
   }
-  chk(faqs === 15, `FAQPage가 있는 쪽 ${faqs}곳(15곳이어야 함)`);
+  chk(faqs === 20, `FAQPage가 있는 쪽 ${faqs}곳(20곳이어야 함)`);
   const raw = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
   const llms = raw('llms.txt'), map = raw('sitemap.xml');
   chk(llms.startsWith('# SYNK') && !map.startsWith('\ufeff'), 'llms.txt, sitemap.xml 첫머리 또는 BOM');
@@ -410,6 +411,53 @@ const DEVIATE = new Map([
   chk(locs.length === (map.match(/<url>/g) || []).length && new Set(locs).size === locs.length, 'sitemap.xml 항목 꼴 또는 겹친 주소');
   for (const r of ROUTES) chk(locs.includes('https://synk.im' + r), `sitemap.xml에 ${r} 없음`);
   if (!bad) ok(`구조화 데이터 해석, Organization(#org) 한 벌, 보이는 FAQ ${faqs}쪽 1:1 일치, sitemap.xml ${locs.length}곳, llms.txt`);
+}
+
+// 1-끝. 영문 광고 견적 진단(/en/studio/fit/): public/ 밖 experiences/ 원본이라 따로 본다
+const FIT_EN = '/en/studio/fit/';
+const FIT_EN_H1 = '60-Second Ad Quote Check';
+{
+  const before = fails.length;
+  const file = path.join(REPO, 'experiences/studio-fit-en/index.html');
+  if (!fs.existsSync(file)) fail(`${FIT_EN} 파일 없음 (${path.relative(REPO, file)})`);
+  else {
+    const h1s = [...fs.readFileSync(file, 'utf8').matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => strip(m[1], ''));
+    if (h1s.length !== 1 || h1s[0] !== FIT_EN_H1) fail(`${FIT_EN}: <h1>이 「${FIT_EN_H1}」 하나가 아님 ${JSON.stringify(h1s)}`);
+    if (localFile(FIT_EN)?.file !== file) fail(`${FIT_EN}: serve.mjs가 experiences/studio-fit-en을 열지 않음`);
+  }
+  // 등록만 보지 않고 공개사본.mjs의 실제 빌드 함수로 .tmp 아래 임시 자리에 공개 사본을 만들어 산출물을 본 뒤 지운다
+  let 자리 = '';
+  try {
+    const { 화면규칙, 공개사본 } = await import('../../tools/사이트방문/공개사본.mjs');
+    const 규칙 = 화면규칙.get(FIT_EN);
+    if (!규칙) fail(`${FIT_EN}: 공개사본.mjs 공개 대상에 없음`);
+    else {
+      fs.mkdirSync(path.join(REPO, '.tmp'), { recursive: true });
+      자리 = fs.mkdtempSync(path.join(REPO, '.tmp', 'qa-fit-en-'));
+      const 출력 = 공개사본({ 원본: path.join(REPO, 'experiences/studio-fit-en'), 기준: path.join(PUBLIC, 'site-visit-scope.json'), 경로: FIT_EN, 출력: path.join(자리, '후보') });
+      const 화면 = path.join(출력, FIT_EN.slice(1));
+      const 읽기 = (f) => (fs.existsSync(path.join(화면, f)) ? fs.readFileSync(path.join(화면, f), 'utf8') : '');
+      const 없는파일 = [...규칙.필수파일, 'core-action.mjs'].filter((f) => !fs.existsSync(path.join(화면, f)));
+      if (없는파일.length) fail(`${FIT_EN}: 공개 사본 산출물에 없는 파일 ${없는파일.join(', ')}`);
+      const 쪽 = 읽기('index.html');
+      const 사본h1 = [...쪽.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => strip(m[1], ''));
+      if (사본h1.length !== 1 || 사본h1[0] !== FIT_EN_H1) fail(`${FIT_EN}: 공개 사본 index.html의 정적 <h1>이 「${FIT_EN_H1}」 하나가 아님 ${JSON.stringify(사본h1)}`);
+      if (!/<script type="module" src="\/assets\/v10\/visit-count\.js\?v=[0-9a-f]+"><\/script>/.test(쪽)) fail(`${FIT_EN}: 공개 사본 index.html에 방문 측정 스크립트가 없음`);
+      if (!읽기('app.js').includes("import('./core-action.mjs')")) fail(`${FIT_EN}: 공개 사본 app.js에 전환(핵심 행동) 송신 주입이 없음`);
+      const 송신 = 읽기('core-action.mjs');
+      if (!송신.includes(FIT_EN) || !송신.includes(규칙.행동)) fail(`${FIT_EN}: 공개 사본 core-action.mjs가 이 화면의 행동(${규칙.행동})을 보내지 않음`);
+      const 범위 = JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'), 'utf8'));
+      if (!범위.measured?.includes(FIT_EN)) fail(`${FIT_EN}: 공개 사본 site-visit-scope.json 측정 목록에 없음`);
+    }
+  } catch (e) { fail(`${FIT_EN}: 공개 사본을 만들지 못함 ${e.message}`); }
+  finally { if (자리) fs.rmSync(자리, { recursive: true, force: true }); }
+  if (자리 && fs.existsSync(자리)) fail(`${FIT_EN}: 공개 사본 임시 자리를 지우지 못함 ${path.relative(REPO, 자리)}`);
+  if (offline) warn(`${FIT_EN}: 라이브 synk.im 200 확인 건너뜀(--offline)`);
+  else {
+    const res = await live(FIT_EN);
+    if (res.status !== 200) fail(`${FIT_EN}: 라이브 synk.im 응답 ${res.status || res.error} (200이어야 함)`);
+  }
+  if (fails.length === before) ok(`${FIT_EN}: 원본 파일, <h1>, 미리보기 연결, 공개 사본 실빌드(정적 <h1>, 방문 측정, 전환 송신, 필수 자산) 후 임시 자리 정리${offline ? '' : ', 라이브 200'}`);
 }
 
 const staticFails = fails.length;
@@ -632,6 +680,35 @@ try {
       if (bad.length) bad.forEach((b) => fail(`${r} 투어 ${w}: ${b}`)); else ok(`${r} ${w}: 6단계 투어 누름, 화살표, End 전환과 화면 그림`);
       await ctx.close();
     }
+  }
+  // /en/studio/fit/ 영문 광고 견적 진단: 정적 <h1>(스크립트 없이), 고르기 첫 화면
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const bad = [];
+    const plain = await browser.newContext({ viewport: { width: w, height: h }, javaScriptEnabled: false });
+    const raw = await plain.newPage();
+    const res = await raw.goto(base + FIT_EN, { waitUntil: 'load' });
+    if (res.status() !== 200) bad.push(`HTTP ${res.status()}`);
+    const h1 = raw.locator('h1');
+    if ((await h1.count()) !== 1 || !(await h1.isVisible()) || (await h1.textContent()).trim() !== FIT_EN_H1) bad.push('스크립트 없는 화면의 정적 <h1>이 안 보임');
+    await plain.close();
+
+    const { ctx, page, errs } = await open(FIT_EN, w, h);
+    const m = await measure(page);
+    if (m.broken.length) bad.push('깨진 그림 ' + m.broken.join(', '));
+    if (m.sw > m.cw || m.bsw > m.cw) bad.push(`가로 넘침 scrollWidth ${Math.max(m.sw, m.bsw)} > ${m.cw}`);
+    if (m.wide.length) bad.push('화면 밖으로 나간 요소 ' + m.wide.join(', '));
+    const first = await page.evaluate(() => {
+      const shown = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility === 'visible'; };
+      const opts = [...document.querySelectorAll('.g-cat [role="radio"]')];
+      return { h1: [...document.querySelectorAll('h1')].filter(shown).map((e) => e.textContent.trim()), questions: document.querySelectorAll('.questions > .q').length, cats: opts.filter(shown).length, all: opts.length };
+    });
+    if (first.h1.join('|') !== FIT_EN_H1) bad.push('화면 <h1> ' + JSON.stringify(first.h1));
+    if (first.questions !== 4 || first.cats !== 4 || first.all !== 4) bad.push('첫 화면 물음과 선택지 ' + JSON.stringify(first));
+    await page.screenshot({ path: path.join(SHOT_DIR, `${slug(FIT_EN)}-${w}-first.png`) });
+    await page.screenshot({ path: path.join(SHOT_DIR, `${slug(FIT_EN)}-${w}-full.png`), fullPage: true });
+    bad.push(...errs);
+    if (bad.length) bad.forEach((b) => fail(`${FIT_EN} ${w}×${h}: ${b}`)); else ok(`${FIT_EN} ${w}×${h}: HTTP 200, 오류 0건, 가로 넘침 0건, 정적 <h1>, 첫 물음 선택지 4개`);
+    await ctx.close();
   }
   console.log(fails.length ? `2단계 포함 실패 ${fails.length}건` : `2단계 통과, 캡처 ${path.relative(REPO, SHOT_DIR)}/`);
 } finally {

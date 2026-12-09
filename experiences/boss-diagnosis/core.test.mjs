@@ -1424,15 +1424,15 @@ test('이어받기 요청: handoff-client.mjs는 전역 fetch를 기본값으로
   await withdrawHandoff({ handoffCode: 'SYNK-ABCD-EF23', withdrawToken: TOKEN, fetchImpl: handoffFetch });
   assert.deepEqual(sent.map(([u]) => u), [C.HANDOFF_ENDPOINT, C.HANDOFF_WITHDRAW_URL]);
   // 공개 사본 AST 계약: deliverableSection 안의 doCopy가 복사 결과 바로 뒤에 성공 · 실패 두 갈래를 둔다
-  assert.match(fnBody(app, 'deliverableSection'), /async function doCopy\(\) \{\n {4}const ok = await copyText\(d\.text\);\n {4}if \(ok\) \{[^\n]*\} else \{/);
-  assert.match(app, /const safeStorage = \(name\) => \(\) => \{\n {2}try \{ return name === 'sessionStorage' \? window\.sessionStorage : window\.localStorage; \} catch \{ return null; \}\n\};/);
+  assert.match(fnBody(app, 'deliverableSection'), /async function doCopy\(\) \{\r?\n {4}const ok = await copyText\(d\.text\);\r?\n {4}if \(ok\) \{[^\n]*\} else \{/);
+  assert.match(app, /const safeStorage = \(name\) => \(\) => \{\r?\n {2}try \{ return name === 'sessionStorage' \? window\.sessionStorage : window\.localStorage; \} catch \{ return null; \}\r?\n\};/);
 });
 
 test('메타: canonical · og:url · schema.org JSON-LD(Organization + WebApplication, 무료 KRW)와 캐시 판 ?v=5', () => {
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
   assert.ok(html.includes('<link rel="canonical" href="https://synk.im/diagnosis/">'));
   assert.ok(html.includes('<meta property="og:url" content="https://synk.im/diagnosis/">'));
-  const m = /<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/.exec(html);
+  const m = /<script type="application\/ld\+json">\r?\n([\s\S]*?)\r?\n<\/script>/.exec(html);
   assert.ok(m, 'JSON-LD');
   const ld = JSON.parse(m[1]);
   assert.equal(ld['@context'], 'https://schema.org');

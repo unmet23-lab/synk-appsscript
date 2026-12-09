@@ -899,7 +899,7 @@ test('recommend(): 갈래 · 올릴 곳 · 예산만으로 결정표의 1순위 
   assert.equal(recommend(null), null);
 });
 
-test('캐시 버전 ?v=5: app.js는 core.mjs?v=5에서 예전 판 이름만 읽고, 승계 모듈 handoff.mjs?v=5을 정적으로 읽는다(변수 동적 import 없음)', () => {
+test('캐시 버전: index.html은 app.js, style.css를 ?v=6으로 읽고, app.js는 core.mjs?v=5에서 예전 판 이름만 읽고, 승계 모듈 handoff.mjs?v=5을 정적으로 읽는다(변수 동적 import 없음)', () => {
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
   const OLD_CORE = ['cleanPick', 'isComplete', 'isDimBudget', 'resultOf', 'memoOf', 'makeStore', 'whatLabel', 'labelOf', 'auditRequestText', 'requestUrlOf'];
   const m = /import \{([^}]*)\} from '\.\/core\.mjs\?v=5';/.exec(app);
@@ -913,8 +913,8 @@ test('캐시 버전 ?v=5: app.js는 core.mjs?v=5에서 예전 판 이름만 읽�
   assert.match(mod, /^import \* as core from '\.\/core\.mjs\?v=5';$/m);
   assert.ok(!/import \{[^}]*\} from '\.\/core\.mjs/.test(mod), 'core에서 이름을 꺼내 읽지 않는다(예전 판이면 SyntaxError)');
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=5">/);
-  assert.match(html, /<script type="module" src="\.\/app\.js\?v=5"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=6">/);
+  assert.match(html, /<script type="module" src="\.\/app\.js\?v=6"><\/script>/);
   assert.ok(!/(app\.js|style\.css)\?v=2/.test(html));
 });
 
@@ -1051,12 +1051,12 @@ test('8. 실제 공개사본.mjs로 /studio/fit/ 공개 사본을 임시 폴더�
   const 화면 = path.join(made, 'studio/fit');
   for (const f of ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'core-action.mjs', 'share-card.mjs']) assert.ok(fs.existsSync(path.join(화면, f)), f);
   assert.deepEqual(fs.readFileSync(path.join(화면, 'handoff.mjs')), fs.readFileSync(path.join(HERE, 'handoff.mjs')));
-  assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=5"/);
+  assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=6"/);
 });
 
-test('8. 캐시 ?v=5 일괄: index.html의 app.js · style.css, app.js · core.mjs · handoff.mjs의 모듈 주소가 모두 ?v=5', () => {
+test('8. 캐시 일괄: index.html의 app.js · style.css는 ?v=6, app.js · core.mjs · handoff.mjs의 모듈 주소는 모두 ?v=5', () => {
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  for (const m of html.matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css)[^"]*)"/g)) assert.match(m[1], /\?v=5$/, m[1]);
+  for (const m of html.matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css)[^"]*)"/g)) assert.match(m[1], /\?v=6$/, m[1]);
   for (const f of ['app.js', 'core.mjs', 'handoff.mjs']) {
     const text = fs.readFileSync(path.join(HERE, f), 'utf8');
     const refs = [...text.matchAll(/from '(\.\/[^']+)'/g)].map((m) => m[1]);
@@ -1152,7 +1152,7 @@ test('결과 카드: 서버로 보내지 않고 화면은 저장 · 공유 · �
   for (const s of ['결과 카드 저장하기', '광고 진단 결과 카드(PNG)를 저장했어요.', '광고 진단 결과 카드를 공유했어요.',
     '이 브라우저에서는 카드 이미지를 저장하지 못했어요. 위 준비 메모 복사를 이용해 주세요.']) assert.ok(app.includes(`'${s}'`), s);
   assert.match(app, /id: 'card-note', class: 'copy-note', role: 'status', 'aria-live': 'polite'/);
-  assert.match(fitFnBody(app, 'doCopy'), /const ok = await copyText\(memoText\);\n {2}if \(ok\) \{[\s\S]*\} else \{/);
+  assert.match(fitFnBody(app, 'doCopy'), /const ok = await copyText\(memoText\);\r?\n {2}if \(ok\) \{[\s\S]*\} else \{/);
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
   assert.match(html, /<link rel="canonical" href="https:\/\/synk\.im\/studio\/fit\/">/);
   const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);

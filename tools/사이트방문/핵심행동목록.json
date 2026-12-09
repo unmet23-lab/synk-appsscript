@@ -5,5 +5,10 @@
   "/study-abroad/check/": ["path_study_check_copy"],
   "/diagnosis/": ["boss_diagnosis_copy"],
   "/en/diagnosis/": ["boss_diagnosis_en_copy"],
+  "/en/studio/fit/": ["studio_fit_en_brief_copy"],
+  "/entertainment/artist/": ["artist_hub_outbound"],
+  "/en/entertainment/artist/": ["artist_hub_en_outbound"],
+  "/entertainment/contents/": ["contents_hub_outbound"],
+  "/en/entertainment/contents/": ["contents_hub_en_outbound"],
   "/world/": ["world_apply_submit"]
 }
