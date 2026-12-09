@@ -932,13 +932,14 @@ const APP_SRC = readFileSync(path.join(APP, 'app.mjs'), 'utf8');
 const CSS_SRC = readFileSync(path.join(APP, 'app.css'), 'utf8');
 function viewSource(name) {
   const start = APP_SRC.indexOf(`function ${name}(`);
-  const end = APP_SRC.indexOf('\nfunction ', start + 10);
-  return APP_SRC.slice(start, end);
+  const rest = APP_SRC.slice(start + 10);
+  const relEnd = rest.search(/\r?\nfunction /);
+  return relEnd < 0 ? APP_SRC.slice(start) : APP_SRC.slice(start, start + 10 + relEnd);
 }
 
 test('[A1] 음성 고지는 음성 단추 묶음보다 앞에 있고 aria-describedby로 이어진다', () => {
   const idle = viewSource('viewIdle');
-  const notice = idle.indexOf('voiceNotice,\n');
+  const notice = idle.search(/voiceNotice,\r?\n/);
   const actions = idle.indexOf("el('div', { class: 'actions' }, [startText, startVoice])");
   assert.ok(notice > 0 && actions > notice, '고지가 단추 묶음보다 앞');
   assert.match(idle, /'aria-describedby': VOICE_NOTICE_ID/);
