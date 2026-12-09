@@ -5,11 +5,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
 const { pathToFileURL } = require('node:url');
 const {
   점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기,
   판기록찾기, 사케대상파싱, 업스케일계정검사, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText,
+  미과금확정, 제출흔적있음, 세션재부팅, 공간잡기, 공간놓기,
 } = require('../tools/플로우영상.js');
 
 const TOOL = path.join(__dirname, '..', 'tools', '플로우영상.js');
@@ -283,7 +285,7 @@ test('synkbrief · yuhobuilds 편은 몽글 · 배우는 말 규칙을 몽글이
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('Flow 계정 고르기 — 경고 · 바닥 · 로컬 메일 미설정을 빼고 먼저 다시 차는 계정부터(unmet25 메일 미설정 때 77yuhbs · unmet23 · yuhobuilds)', () => {
+test('Flow 계정 고르기 — 이번 실행 경고 · 바닥 · 로컬 메일 미설정을 빼고 먼저 다시 차는 계정부터(unmet25 메일 미설정 때 77yuhbs · unmet23 · yuhobuilds)', () => {
   const t = (s) => Date.parse(`${s}+09:00`);
   const now = t('2026-11-26T08:00:00');
   const 메일맵 = { yuhobuilds: TEST_MAIL };
@@ -296,26 +298,17 @@ test('Flow 계정 고르기 — 경고 · 바닥 · 로컬 메일 미설정을 �
   assert.equal(계정고르기(24, now, 셋다, null, 메일맵).계정, '77yuhbs');
   assert.equal(계정고르기(24, now, {}).계정, '77yuhbs');
   const 경고둘 = { ...셋다, '77yuhbs': { ...셋다['77yuhbs'], 경고: [t('2026-11-26T00:04:00'), t('2026-11-26T03:52:00')] } };
+  // 12-10 유호님: 기록된 경고는 이력일 뿐, 한 번이든 같은 날 두 번이든 쉬지 않고 바로 쓴다(24 · 48시간 쉼 폐지)
   const r = 계정고르기(24, now, 경고둘, null, 메일맵);
-  assert.equal(r.계정, 'yuhobuilds');
-  assert.match(r.까닭, /오늘 「비정상적인 활동」 두 번 — 마지막 경고부터 48시간 쉼/);
-  // 12-06 교차 검수: 48시간 안에 두 번이면 다음 날에도 쓰지 않고 마지막 경고(11-26 03:52)부터 48시간 쉰다(예전 「다음 날은 다시 쓴다」를 바꿈)
-  const r다음날 = 계정고르기(24, t('2026-11-27T08:00:00'), 경고둘, null, 메일맵);
-  assert.equal(r다음날.계정, 'yuhobuilds');
-  assert.match(r다음날.까닭, /77yuhbs 48시간 안에 「비정상적인 활동」 두 번/);
-  assert.equal(계정고르기(24, t('2026-11-28T03:51:00'), 경고둘, null, 메일맵).계정, 'yuhobuilds');
-  assert.equal(계정고르기(24, t('2026-11-28T03:52:00'), 경고둘, null, 메일맵).계정, '77yuhbs');
+  assert.equal(r.계정, '77yuhbs');
+  assert.doesNotMatch(r.까닭, /비정상적인 활동|쉼|보호/);
   const 한번 = { ...셋다, '77yuhbs': { ...셋다['77yuhbs'], 경고: [t('2026-11-26T06:30:00')] } };
-  assert.equal(계정고르기(24, now, 한번, null, 메일맵).계정, 'yuhobuilds'); // 24시간 안 경고 → 다음으로 먼저 차는 yuhobuilds
-  assert.equal(계정고르기(24, now, 한번, '77yuhbs', 메일맵).계정, null); // --계정으로 고정해도 24시간 안 경고면 내지 않는다(11-29 M75)
+  assert.equal(계정고르기(24, now, 한번, null, 메일맵).계정, '77yuhbs');
+  assert.equal(계정고르기(24, now, 한번, '77yuhbs', 메일맵).계정, '77yuhbs');
   assert.equal(계정고르기(24, now, 한번, 'unmet23', 메일맵).계정, 'unmet23');
   assert.equal(계정고르기(24, now, 한번, 'yuhobuilds', 메일맵).계정, 'yuhobuilds');
-  // 12-06 교차 검수: 경고 한 번은 3시간이 아니라 24시간 쉰다(예전 10:00 재개를 바꿈)
-  assert.equal(계정고르기(24, t('2026-11-26T10:00:00'), 한번, null, 메일맵).계정, 'yuhobuilds');
-  assert.match(계정고르기(24, t('2026-11-27T06:29:00'), 한번, '77yuhbs', 메일맵).까닭, /24시간 안에 「비정상적인 활동」/);
-  assert.equal(계정고르기(24, t('2026-11-27T06:30:00'), 한번, null, 메일맵).계정, '77yuhbs');
   // 로컬 메일 미설정 · 상태 파일 속 옛 메일 무시(GA4) · 잘못된 메일 · 기본 계정과 중복된 메일은 모두 제외한다(GPT GA1)
-  const rNoMail = 계정고르기(24, now, { ...한번, yuhobuilds: { 메일: TEST_MAIL, 크레딧: 25050, 크레딧때: now } }, null, {});
+  const rNoMail = 계정고르기(24, now, { ...한번, yuhobuilds: { 메일: TEST_MAIL, 크레딧: 25050, 크레딧때: now } }, null, {}, new Set(['77yuhbs']));
   assert.equal(rNoMail.계정, 'unmet23');
   assert.match(rNoMail.까닭, /yuhobuilds 로컬 메일 미설정/);
   assert.equal(계정고르기(24, now, 한번, 'yuhobuilds', {}).계정, null);
@@ -324,28 +317,23 @@ test('Flow 계정 고르기 — 경고 · 바닥 · 로컬 메일 미설정을 �
   assert.equal(rDup.계정, null);
   assert.match(rDup.까닭, /중복/);
   assert.equal(계정메일('unknown', { unknown: TEST_MAIL }), null);
-  // 파일 기록 실패와 무관하게 같은 실행에서 경고가 한 번이라도 나면(메모리 제외 목록) 어느 계정도 고르지 않는다(12-06 아스트라 — 예전에는 다음 계정으로 넘겼다),
-  // 기록된 상태에서 24시간 안 2계정 경고면 남은 계정도 보호한다(Fable P1)
+  // 이번 실행에서 경고가 난 계정(메모리 제외 목록)만 빼고 다음 정상 계정을 고른다(12-10 유호님)
   const rExcl = 계정고르기(24, now, 셋다, null, 메일맵, new Set(['77yuhbs']));
-  assert.equal(rExcl.계정, null);
-  assert.match(rExcl.까닭, /이번 실행에서 77yuhbs 「비정상적인 활동」 — 다른 계정으로 번지지 않게/);
+  assert.equal(rExcl.계정, 'yuhobuilds');
+  assert.match(rExcl.까닭, /77yuhbs 이번 실행에서 「비정상적인 활동」 — 세션 재부팅 후 건너뜀/);
   assert.equal(계정고르기(24, now, 셋다, '77yuhbs', 메일맵, new Set(['77yuhbs'])).계정, null);
-  assert.equal(계정고르기(24, now, 셋다, 'unmet23', 메일맵, new Set(['77yuhbs'])).계정, null);
+  assert.equal(계정고르기(24, now, 셋다, 'unmet23', 메일맵, new Set(['77yuhbs'])).계정, 'unmet23');
+  assert.equal(계정고르기(24, now, 셋다, null, 메일맵, new Set(['77yuhbs', 'yuhobuilds'])).계정, 'unmet23');
+  assert.equal(계정고르기(24, now, 셋다, null, 메일맵, new Set(['77yuhbs', 'yuhobuilds', 'unmet23'])).계정, null);
   assert.equal(계정고르기(24, now, 셋다, null, 메일맵, new Set()).계정, '77yuhbs');
+  // 24시간 안에 두 계정이 경고 났어도 전체를 막지 않는다
   const 두계정최근경고 = {
     ...셋다,
     '77yuhbs': { ...셋다['77yuhbs'], 경고: [t('2026-11-26T06:30:00')] },
     yuhobuilds: { ...셋다.yuhobuilds, 경고: [t('2026-11-26T07:10:00')] },
   };
-  const rProtect = 계정고르기(24, now, 두계정최근경고, null, 메일맵);
-  assert.equal(rProtect.계정, null);
-  assert.match(rProtect.까닭, /남은 계정 보호/);
-  assert.equal(계정고르기(24, now, 두계정최근경고, 'unmet23', 메일맵).계정, null);
-  // 24시간이 지나 한 계정 쉼이 풀리면 정상 재개한다(12-06 — 3시간에서 24시간으로)
-  assert.equal(계정고르기(24, t('2026-11-26T09:40:00'), 두계정최근경고, null, 메일맵).계정, null);
-  const r풀림 = 계정고르기(24, t('2026-11-27T06:31:00'), 두계정최근경고, null, 메일맵);
-  assert.equal(r풀림.계정, '77yuhbs');
-  assert.match(r풀림.까닭, /yuhobuilds 24시간 안에/);
+  assert.equal(계정고르기(24, now, 두계정최근경고, null, 메일맵).계정, '77yuhbs');
+  for (const x of ['77yuhbs', 'yuhobuilds', 'unmet23']) assert.equal(계정고르기(24, now, 두계정최근경고, x, 메일맵).계정, x);
   const 바닥둘 = { ...셋다, '77yuhbs': { 크레딧: 310, 크레딧때: now }, yuhobuilds: { 크레딧: 310, 크레딧때: now } };
   assert.equal(계정고르기(24, now, 바닥둘, null, 메일맵).계정, 'unmet23');
   const 바닥셋 = {
@@ -546,7 +534,7 @@ test('로컬 flow_메일.json · flow_계정.json 분리, 중복 차단, BOM 및
   }
 });
 
-test('Flow 4계정(unmet25) — 초기화 순서 · 경계 · 남은 계정 보호', () => {
+test('Flow 4계정(unmet25) — 초기화 순서 · 경계 · 이번 실행 경고 계정만 제외', () => {
   const t = (s) => Date.parse(`${s}+09:00`);
   const now = t('2026-11-26T08:00:00');
   const 메일맵 = { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 };
@@ -588,28 +576,20 @@ test('Flow 4계정(unmet25) — 초기화 순서 · 경계 · 남은 계정 보�
   assert.equal(계정고르기(24, t('2026-12-05T19:00:00'), 셋찼다, null, 메일맵).계정, 'unmet23');
   assert.equal(계정고르기(24, t('2026-12-05T19:00:00'), 넷다, null, 메일맵).계정, 'unmet23');
 
-  // 4. 24시간 안에 두 계정(77yuhbs · yuhobuilds) 경고면 남은 두 계정(unmet25 · unmet23)을 모두 보호한다
+  // 4. 24시간 안에 두 계정(77yuhbs · yuhobuilds) 경고 이력이 있어도 네 계정을 모두 그대로 쓴다(12-10 유호님)
   const 두계정경고 = {
     ...넷다,
     '77yuhbs': { ...넷다['77yuhbs'], 경고: [t('2026-11-26T06:30:00')] },
     yuhobuilds: { ...넷다.yuhobuilds, 경고: [t('2026-11-26T07:10:00')] },
   };
-  const rProtect = 계정고르기(24, now, 두계정경고, null, 메일맵);
-  assert.equal(rProtect.계정, null);
-  assert.match(rProtect.까닭, /남은 계정 보호/);
-  for (const 고정 of ['unmet25', 'unmet23']) {
-    const r = 계정고르기(24, now, 두계정경고, 고정, 메일맵);
-    assert.equal(r.계정, null);
-    assert.match(r.까닭, /남은 계정 보호/);
-  }
-  // 이번 실행 제외가 하나라도 있으면(기록된 경고와 상관없이) 접는다
-  const 한계정경고 = { ...넷다, '77yuhbs': { ...넷다['77yuhbs'], 경고: [t('2026-11-26T06:30:00')] } };
-  const rMixed = 계정고르기(24, now, 한계정경고, null, 메일맵, new Set(['yuhobuilds']));
-  assert.equal(rMixed.계정, null);
-  assert.match(rMixed.까닭, /남은 계정 보호/);
-  assert.equal(계정고르기(24, now, 한계정경고, 'unmet25', 메일맵, new Set(['yuhobuilds'])).계정, null);
-  // 한 계정만 경고면 다음으로 먼저 차는 계정으로 넘어간다
-  assert.equal(계정고르기(24, now, 바닥(한계정경고, 'yuhobuilds'), null, 메일맵).계정, 'unmet25');
+  assert.equal(계정고르기(24, now, 두계정경고, null, 메일맵).계정, '77yuhbs');
+  for (const 고정 of ['77yuhbs', 'yuhobuilds', 'unmet25', 'unmet23']) assert.equal(계정고르기(24, now, 두계정경고, 고정, 메일맵).계정, 고정);
+  // 이번 실행에서 경고 난 계정만 빼고 다음 계정으로 넘어간다
+  assert.equal(계정고르기(24, now, 두계정경고, null, 메일맵, new Set(['77yuhbs'])).계정, 'yuhobuilds');
+  assert.equal(계정고르기(24, now, 두계정경고, null, 메일맵, new Set(['77yuhbs', 'yuhobuilds'])).계정, 'unmet25');
+  assert.equal(계정고르기(24, now, 두계정경고, 'unmet25', 메일맵, new Set(['yuhobuilds'])).계정, 'unmet25');
+  // 제외해도 바닥은 그대로 지킨다
+  assert.equal(계정고르기(24, now, 바닥(두계정경고, 'yuhobuilds', 'unmet25'), null, 메일맵, new Set(['77yuhbs'])).계정, 'unmet23');
 });
 
 test('Flow 4계정(unmet25) — 로컬 메일 미설정 · 형식 오류 · 중복 거절(계정고르기 · 계정메일 · lib.mjs)', () => {
@@ -815,33 +795,26 @@ test('Flow 비기본 계정 — flow_계정.json 기본 잔액도 메일 해시�
   }
 });
 
-test('Flow 경고 쉼(12-06 교차 검수) — 한 번은 24시간, 48시간 안 두 번은 마지막 경고부터 48시간', () => {
-  const t = (s) => Date.parse(`${s}+09:00`);
+test('Flow 경고 이력(12-10 유호님) — 한 번 · 거듭 · 여러 계정 경고가 있어도 24 · 48시간 쉼이나 전체 잠금 없이 바로 고른다', () => {
+  const now = Date.parse('2026-11-27T10:00:00+09:00');
+  const 분 = 60_000, 시 = 3600_000;
   const 메일맵 = { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 };
-  const 넉넉 = { 크레딧: 25050, 크레딧때: t('2026-11-25T00:00:00') };
-  const 상태 = (경고) => ({ '77yuhbs': { ...넉넉, 경고 }, unmet23: 넉넉, yuhobuilds: 넉넉, unmet25: 넉넉 });
-  // 한 번: 23시간 59분 뒤까지 빼고 24시간 뒤부터 쓴다
-  const 한번 = 상태([t('2026-11-26T10:00:00')]);
-  assert.equal(계정고르기(24, t('2026-11-27T09:59:00'), 한번, '77yuhbs', 메일맵).계정, null);
-  assert.equal(계정고르기(24, t('2026-11-27T10:00:00'), 한번, '77yuhbs', 메일맵).계정, '77yuhbs');
-  // 날을 넘겨 35시간 사이로 두 번: 같은 날 규칙에는 안 걸려도 48시간 규칙으로 마지막 경고(11-27 10:00)부터 48시간 쉰다
-  const 이틀 = 상태([t('2026-11-25T23:00:00'), t('2026-11-27T10:00:00')]);
-  const r = 계정고르기(24, t('2026-11-28T12:00:00'), 이틀, '77yuhbs', 메일맵);
-  assert.equal(r.계정, null);
-  assert.match(r.까닭, /77yuhbs 48시간 안에 「비정상적인 활동」 두 번 — 마지막 경고부터 48시간 쉼/);
-  assert.equal(계정고르기(24, t('2026-11-29T09:59:00'), 이틀, '77yuhbs', 메일맵).계정, null);
-  assert.equal(계정고르기(24, t('2026-11-29T10:00:00'), 이틀, '77yuhbs', 메일맵).계정, '77yuhbs');
-  // 48시간 넘게 떨어진 두 경고는 거듭 경고가 아니라 마지막 경고의 24시간 쉼만 받는다
-  const 떨어진 = 상태([t('2026-11-24T08:00:00'), t('2026-11-26T10:00:00')]);
-  const r2 = 계정고르기(24, t('2026-11-26T12:00:00'), 떨어진, '77yuhbs', 메일맵);
-  assert.equal(r2.계정, null);
-  assert.match(r2.까닭, /24시간 안에 「비정상적인 활동」 — 24시간 쉼/);
-  assert.equal(계정고르기(24, t('2026-11-27T10:00:00'), 떨어진, '77yuhbs', 메일맵).계정, '77yuhbs');
-  // 아직 오지 않은(미래) 경고 시각은 쉼에 넣지 않는다
-  assert.equal(계정고르기(24, t('2026-11-26T08:00:00'), 상태([t('2026-11-26T09:00:00')]), '77yuhbs', 메일맵).계정, '77yuhbs');
+  const ok = (값) => ({ ok: true, 값 });
+  const 넉넉 = { 크레딧: 25050, 크레딧때: now - 48 * 시 };
+  for (const 경고 of [[now], [now - 분], [now - 23 * 시], [now - 2 * 분, now - 분], [now - 35 * 시, now - 시], [now - 48 * 시, now - 분]]) {
+    const 하나 = { '77yuhbs': { ...넉넉, 경고 }, unmet23: 넉넉, yuhobuilds: 넉넉, unmet25: 넉넉 };
+    const 모두 = Object.fromEntries(계정넷.map((x) => [x, { ...넉넉, 경고 }]));
+    for (const 상태 of [하나, 모두]) {
+      assert.ok(계정고르기(24, now, 상태, null, 메일맵).계정);
+      for (const x of 계정넷) {
+        assert.deepEqual(계정고르기(24, now, 상태, x, 메일맵), { 계정: x, 까닭: '' });
+        assert.deepEqual(업스케일계정검사(x, now, ok(상태), ok(메일맵)), { ok: true, 까닭: null });
+      }
+    }
+  }
 });
 
-test('Flow 분산(12-06 교차 검수) — 경고 없는 계정 가운데 가장 오래 쉰 계정(한 번도 안 쓴 unmet25 먼저), 같으면 먼저 다시 차는 계정', () => {
+test('Flow 분산(12-06 교차 검수) — 쓸 수 있는 계정 가운데 가장 오래 쉰 계정(한 번도 안 쓴 unmet25 먼저), 같으면 먼저 다시 차는 계정', () => {
   const t = (s) => Date.parse(`${s}+09:00`);
   const now = t('2026-12-06T09:00:00');
   const 메일맵 = { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 };
@@ -857,8 +830,8 @@ test('Flow 분산(12-06 교차 검수) — 경고 없는 계정 가운데 가장
   const 다음 = { ...실제, unmet25: { 크레딧: 20000, 크레딧때: t('2026-12-06T08:50:00'), 마지막사용때: t('2026-12-06T08:50:00') } };
   assert.equal(계정고르기(24, now, 다음, null, 메일맵).계정, 'yuhobuilds');
   assert.equal(계정고르기(24, now, { ...다음, yuhobuilds: { ...다음.yuhobuilds, 마지막사용때: t('2026-12-06T08:55:00') } }, null, 메일맵).계정, '77yuhbs');
-  // 경고 쉼인 계정은 오래 쉬었어도 고르지 않는다
-  assert.equal(계정고르기(24, now, { ...실제, unmet25: { 경고: [t('2026-12-06T07:00:00')] } }, null, 메일맵).계정, 'yuhobuilds');
+  // 이번 실행에서 경고가 난 계정은 오래 쉬었어도 고르지 않는다
+  assert.equal(계정고르기(24, now, 실제, null, 메일맵, new Set(['unmet25'])).계정, 'yuhobuilds');
   // 쉰 때가 같으면(둘 다 안 씀) 먼저 다시 차는 계정 → 그다음 크레딧이 많은 계정
   const 같음 = { '77yuhbs': { 크레딧: 5000 }, unmet23: { 크레딧: 9000 }, yuhobuilds: { 크레딧: 9000 }, unmet25: { 크레딧: 9000 } };
   assert.equal(계정고르기(24, now, 같음, null, 메일맵).계정, 'unmet23'); // 12-06 기준 unmet23(12-26)이 가장 먼저 다시 찬다
@@ -952,7 +925,9 @@ test('Flow 사용 기록 — 상태적기가 사용때 · 샷을 덧붙이고 �
 /* ── 가짜 ego-browser로 굽기 · 준비를 끝까지 돌리는 시험(Windows · Linux 모두 건너뜀 없이) ──
  * SYNK_FLOW_EGO_BROWSER에 .cjs를 주면 도구가 그 파일을 지금 node로 돌린다. Windows의 .cmd 래퍼는 shell 없이 spawn할 수 없어 쓰지 않는다.
  * FAKE_FLOW = { log, 공간log, 경고: [접두], 받고: [접두], 실패: [접두], 중복: [접두], 잠: ms } — 접두는 「종류:계정:칸」(예: "clip:", "r01:", "up:77yuhbs")
- * 공간log를 주면 공간 닫기(listTaskSpaces) 호출을 그 파일에 따로 남긴다(호출 log의 기존 셈은 그대로) */
+ * 공간log를 주면 공간 닫기(listTaskSpaces) 호출과 닫으려는 공간 이름을 그 파일에 따로 남긴다(호출 log의 기존 셈은 그대로)
+ * 닫기실패: true면 공간 닫기가 종료 1로 끝난다. 제출뒤경고: [접두]는 clip이 생성 시작을 누른 뒤 판 결과 없이 경고로 멈추고(모호 — 과금됐을 수 있음),
+ * 전판실패경고: [접두]는 실제 Flow처럼 판 결과(모든 판 실패) · 받을 판 없음 · 끝(모든 판 실패)을 내고 종료 0(확정 미과금) */
 const 가짜브라우저 = `'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -960,7 +935,8 @@ const { fileURLToPath } = require('node:url');
 const code = process.argv[4] || '';
 const cfg = JSON.parse(process.env.FAKE_FLOW || '{}');
 if (/listTaskSpaces/.test(code)) {
-  if (cfg.공간log) fs.appendFileSync(cfg.공간log, JSON.stringify({ 종류: '공간닫기', t: Date.now() }) + '\\n');
+  if (cfg.공간log) fs.appendFileSync(cfg.공간log, JSON.stringify({ 종류: '공간닫기', 이름: (code.match(/x\\.name==="([^"]+)"/) || [])[1] || null, t: Date.now() }) + '\\n');
+  if (cfg.닫기실패) { console.error('Error: listTaskSpaces failed'); process.exit(1); }
   console.log('no space');
   process.exit(0);
 }
@@ -987,6 +963,28 @@ if (종류 === 'r01') {
   out({ step: '올리기 끝' });
   out({ step: '끝' });
 } else if (종류 === 'clip') {
+  if (걸림(cfg.제출뒤경고)) { out({ step: '생성 시작 누름' }); 경고줄(); process.exit(1); }
+  // 진짜 clip.mjs처럼 누르기 직전 디스크 흔적(submit.lock · submittedMs)만 남기고, stdout에는 「생성 시작 누름」 없이 경고만 낸다(줄 빠짐 흉내)
+  if (걸림(cfg.흔적잠금경고) || 걸림(cfg.흔적기록경고)) {
+    const flow = path.join(v4.편, '영상칸', 'flow');
+    if (걸림(cfg.흔적잠금경고)) fs.writeFileSync(path.join(flow, v4.run + '.submit.lock'), '');
+    else {
+      const f = path.join(flow, 'results.json');
+      const res = JSON.parse(fs.readFileSync(f, 'utf8'));
+      res[v4.run] = { ...(res[v4.run] || {}), id: v4.id, submittedMs: Date.now() };
+      fs.writeFileSync(f, JSON.stringify(res));
+    }
+    경고줄();
+    process.exit(1);
+  }
+  if (걸림(cfg.전판실패경고)) {
+    const fails = ['비정상적인 활동이 감지되었습니다'];
+    out({ step: '생성 시작 누름' });
+    out({ step: '판 결과 ' + v4.run, titles: [], failTitles: 1, fails, videos: 0 });
+    out({ step: '받을 판 없음 ' + v4.run, fails });
+    out({ step: '끝', run: v4.run, stop: '모든 판 실패 ' + v4.run });
+    process.exit(0);
+  }
   if (걸림(cfg.경고)) {
     if (걸림(cfg.받고)) { out({ step: '생성 시작 누름' }); out({ step: '받음 ' + v4.id }); }
     경고줄();
@@ -1008,6 +1006,8 @@ if (종류 === 'r01') {
 }
 `;
 const 계정넷 = ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25'];
+/** 그 편의 ego 작업 공간 이름(lib.mjs SPACE와 같은 셈) */
+const 공간이름 = (편폴더) => `flowvid-${require('node:crypto').createHash('sha1').update(path.resolve(편폴더).split(path.sep).join('/')).digest('hex').slice(0, 10)}`;
 const 샷글 = ['first shot', 'second shot', 'third shot'];
 
 /** 샷 수 · 준비된 계정(프로젝트+그림) · 프로젝트만 있는 계정을 받아 편과 상태 칸, 가짜 브라우저를 만든다 */
@@ -1029,58 +1029,543 @@ function 굽기판({ 샷 = 1, 준비된 = 계정넷, 프로젝트만 = [] } = {}
   const 가짜 = path.join(base, 'fake-ego-browser.cjs');
   fs.writeFileSync(가짜, 가짜브라우저, 'utf8');
   const log = path.join(base, '호출.log');
+  const 공간log = path.join(base, '공간.log');
   const f = path.join(상태칸, 'flow_계정.json');
   const 돌려 = (args, cfg = {}, 더env = {}) => spawnSync(process.execPath, [TOOL, ...args, 편폴더], {
     encoding: 'utf8',
-    env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f, SYNK_FLOW_EGO_BROWSER: 가짜, FAKE_FLOW: JSON.stringify({ log, ...cfg }), ...더env },
+    env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f, SYNK_FLOW_EGO_BROWSER: 가짜, FAKE_FLOW: JSON.stringify({ log, 공간log, ...cfg }), ...더env },
   });
-  const 호출 = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  const 기록 = () => (fs.existsSync(`${f}.jsonl`) ? fs.readFileSync(`${f}.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const 줄들 = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const 호출 = () => 줄들(log);
+  const 공간닫음 = () => 줄들(공간log);
+  const 기록 = () => 줄들(`${f}.jsonl`);
   const 경고적기 = (계정, 때) => fs.appendFileSync(`${f}.jsonl`, `${JSON.stringify({ 계정, 경고: 때 })}\n`);
   const 치우기 = () => fs.rmSync(base, { recursive: true, force: true });
-  return { base, 편폴더, f, 돌려, 호출, 기록, 경고적기, 치우기 };
+  return { base, 편폴더, f, 돌려, 호출, 공간닫음, 기록, 경고적기, 치우기 };
 }
 const 출력 = (r) => `${r.stdout}${r.stderr}`;
 
-test('Flow 굽기 — 어느 계정이든 「비정상적인 활동」이 한 번 뜨면 다른 계정으로 넘기지 않고 남은 샷까지 바로 접는다(12-06 아스트라 · 모든 플랫폼)', () => {
-  const 판 = 굽기판({ 샷: 2 });
+const 경고계정들 = (판) => 판.기록().filter((x) => Number.isFinite(x.경고)).map((x) => x.계정);
+const 흐름 = (판) => 판.호출().map((x) => `${x.종류}:${x.계정}${x.id ? `:${x.id}` : ''}`);
+
+test('Flow 굽기(12-10 유호님) — 계정 A에서 「비정상적인 활동」이 뜨면 이 편 공간만 닫아 재부팅하고, 그 샷과 남은 샷을 계정 B로 이어 구워 종료 0', () => {
+  const 판 = 굽기판({ 샷: 3 });
   try {
-    const r = 판.돌려(['굽기'], { 경고: ['clip:'] });
-    assert.equal(r.status, 1, 출력(r));
-    const 굽기호출 = 판.호출();
-    assert.equal(굽기호출.length, 1, `한 번만 굽고 멈춰야 함:\n${r.stdout}`); // 계정 2로도 S2로도 넘기지 않는다
-    assert.match(r.stdout, /S1 \S+ 「비정상적인 활동」 — 다른 계정으로 넘기지 않고 남은 샷까지 접음\(24시간 쉼\)/);
-    assert.doesNotMatch(r.stdout, /^S2 →/m);
-    // 경고는 그 계정 하나에만 한 번 기록된다
-    assert.equal(판.기록().filter((x) => Number.isFinite(x.경고)).length, 1);
+    const A = 계정고르기(12, Date.now(), {}, null, { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 }).계정;
+    // S2에서 A가 경고 — S1은 A로 이미 받았다
+    const r = 판.돌려(['굽기'], { 경고: [`clip:${A}:S2`] });
+    assert.equal(r.status, 0, 출력(r));
+    const 호출 = 판.호출();
+    const B = 호출[2].계정;
+    assert.notEqual(B, A);
+    assert.deepEqual(흐름(판), [`clip:${A}:S1`, `clip:${A}:S2`, `clip:${B}:S2`, `clip:${B}:S3`], r.stdout);
+    assert.match(r.stdout, new RegExp(`S2 ${A} 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 다음 정상 계정으로 전환`));
+    assert.doesNotMatch(r.stdout, /받지 못함/);
+    // 경고 직후(B로 다시 굽기 전) 한 번 재부팅하고, 실행 끝에 한 번 닫는다. 둘 다 이 편의 공간 이름만 쓴다
+    const 닫음 = 판.공간닫음();
+    assert.deepEqual(닫음.map((x) => x.이름), [공간이름(판.편폴더), 공간이름(판.편폴더)]);
+    assert.ok(호출[1].t <= 닫음[0].t && 닫음[0].t <= 호출[2].t, '재부팅은 A의 경고와 B의 다시 굽기 사이');
+    assert.ok(닫음[1].t >= 호출[3].t);
+    assert.deepEqual(경고계정들(판), [A]);
+    // 경고 시각은 「계정」에 이력으로 남는다
+    const 보기 = spawnSync(process.execPath, [TOOL, '계정'], { encoding: 'utf8', env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: 판.f } });
+    assert.match(보기.stdout, new RegExp(`^${A} .*경고 \\d\\d-\\d\\d \\d\\d:\\d\\d`, 'm'));
+    assert.doesNotMatch(보기.stdout, /시간 쉼|보호를 위해/);
   } finally { 판.치우기(); }
 });
 
-test('Flow 준비 경고(GPT 6.2 P1-1 · Fable 5.2 P2-3) — r01에서 경고가 나면 프로젝트가 생겨도 그림을 올리지 않고 굽기 · 준비 모두 접는다', () => {
-  // 굽기: unmet23은 프로젝트가 없어 r01부터 — 경고 줄과 함께 프로젝트가 생겨도 up · clip으로 가지 않는다(77yuhbs 프로젝트는 「준비」 관문용)
-  const 판 = 굽기판({ 샷: 2, 준비된: [], 프로젝트만: ['77yuhbs'] });
-  try {
-    const r = 판.돌려(['굽기', '--계정', 'unmet23'], { 경고: ['r01:'] });
-    assert.equal(r.status, 1, 출력(r));
-    assert.deepEqual(판.호출().map((x) => `${x.종류}:${x.계정}`), ['r01:unmet23'], r.stdout);
-    assert.match(r.stdout, /S1 unmet23 준비 중 「비정상적인 활동」 — 다른 계정으로 넘기지 않고 남은 샷까지 접음\(24시간 쉼\)/);
-    const res = JSON.parse(fs.readFileSync(path.join(판.편폴더, '영상칸', 'flow', 'results.json'), 'utf8'));
-    assert.ok(res._projects['omni@unmet23']); // 프로젝트는 생겼다
-  } finally { 판.치우기(); }
-  // 준비 명령도 같다
+test('Flow 굽기(12-10 유호님) — 준비(r01 · up)에서 계정 A가 경고 나면 더 올리지 않고 재부팅한 뒤 계정 B로 준비부터 이어 끝까지 굽는다', () => {
+  // up: 네 계정 모두 프로젝트만 있다. A의 그림 올리기에서 경고
+  const 메일맵 = { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 };
+  const A = 계정고르기(12, Date.now(), {}, null, 메일맵).계정;
+  const B = 계정고르기(12, Date.now(), {}, null, 메일맵, new Set([A])).계정;
+  for (const 단계 of ['up', 'r01']) {
+    // r01: A의 프로젝트가 없어 만들기부터(B 프로젝트는 「준비」 관문용)
+    const 판 = 굽기판({ 샷: 2, 준비된: [], 프로젝트만: 단계 === 'up' ? 계정넷 : 계정넷.filter((x) => x !== A) });
+    try {
+      const r = 판.돌려(['굽기'], { 경고: [`${단계}:${A}`] });
+      assert.equal(r.status, 0, 출력(r));
+      assert.deepEqual(흐름(판), [`${단계}:${A}`, `up:${B}`, `clip:${B}:S1`, `clip:${B}:S2`], r.stdout);
+      assert.match(r.stdout, new RegExp(`S1 ${A} 준비 중 「비정상적인 활동」 — 다음 정상 계정으로 전환`));
+      assert.equal(r.stdout.split('해당 Flow ego 세션 재부팅').length - 1, 1, '재부팅은 한 번만');
+      assert.deepEqual(판.공간닫음().map((x) => x.이름), [공간이름(판.편폴더), 공간이름(판.편폴더)]);
+      const [닫음] = 판.공간닫음(), 호출 = 판.호출();
+      assert.ok(호출[0].t <= 닫음.t && 닫음.t <= 호출[1].t);
+      const res = JSON.parse(fs.readFileSync(path.join(판.편폴더, '영상칸', 'flow', 'results.json'), 'utf8'));
+      const 올림 = (x) => res[x === '77yuhbs' ? '_올림' : `_올림@${x}`];
+      assert.equal(올림(A), undefined, '경고 난 계정의 그림은 올린 것으로 적지 않는다');
+      assert.deepEqual(올림(B), ['s1']);
+      assert.deepEqual(경고계정들(판), [A]);
+    } finally { 판.치우기(); }
+  }
+  // 「준비」 명령은 한 계정만 준비하므로 재부팅하고 종료 1 — 기록된 경고가 막지 않아 바로 다시 된다
   const 판2 = 굽기판({ 준비된: [] });
   try {
-    const r = 판2.돌려(['준비'], { 경고: ['r01:'] });
+    const r = 판2.돌려(['준비', '--계정', 'unmet23'], { 경고: ['r01:'] });
     assert.equal(r.status, 1, 출력(r));
-    assert.deepEqual(판2.호출().map((x) => x.종류), ['r01']);
+    assert.deepEqual(흐름(판2), ['r01:unmet23']);
+    assert.match(r.stdout, /해당 Flow ego 세션 재부팅/);
+    assert.ok(판2.공간닫음().length >= 1 && 판2.공간닫음().every((x) => x.이름 === 공간이름(판2.편폴더)));
+    const 다시 = 판2.돌려(['준비', '--계정', 'unmet23']);
+    assert.equal(다시.status, 0, 출력(다시));
+    assert.deepEqual(흐름(판2), ['r01:unmet23', 'up:unmet23']);
   } finally { 판2.치우기(); }
-  // 프로젝트는 있고 그림 올리기(up)에서 경고가 나도 굽지 않고 접는다
-  const 판3 = 굽기판({ 샷: 2, 준비된: [], 프로젝트만: 계정넷 });
+});
+
+test('Flow 굽기 --계정(12-10 유호님) — 고정 계정에서 경고가 뜨면 재부팅하되 다른 계정으로 넘기지 않고 종료 1', () => {
+  for (const [준비된, 프로젝트만, 경고, 기대] of [[계정넷, [], 'clip:', 'clip:unmet23:S1'], [[], ['77yuhbs'], 'r01:', 'r01:unmet23'], [[], 계정넷, 'up:', 'up:unmet23']]) {
+    const 판 = 굽기판({ 샷: 2, 준비된, 프로젝트만 });
+    try {
+      const r = 판.돌려(['굽기', '--계정', 'unmet23'], { 경고: [경고] });
+      assert.equal(r.status, 1, 출력(r));
+      assert.deepEqual(흐름(판), [기대], r.stdout);
+      assert.match(r.stdout, /S1 unmet23 .*「비정상적인 활동」 — .*고정 계정 중단/);
+      assert.doesNotMatch(r.stdout, /다음 정상 계정으로 전환/);
+      assert.match(r.stdout, /해당 Flow ego 세션 재부팅$/m);
+      assert.ok(판.공간닫음().every((x) => x.이름 === 공간이름(판.편폴더)));
+    } finally { 판.치우기(); }
+  }
+});
+
+test('Flow 굽기(12-10 유호님) — 쓸 수 있는 모든 계정이 연달아 경고 나면 계정마다 한 번만 쓰고 종료 1(무한 루프 없음)', () => {
+  const 판 = 굽기판({ 샷: 3 });
   try {
-    const r = 판3.돌려(['굽기'], { 경고: ['up:'] });
+    const r = 판.돌려(['굽기'], { 경고: ['clip:'] });
     assert.equal(r.status, 1, 출력(r));
-    assert.deepEqual(판3.호출().map((x) => x.종류), ['up'], r.stdout);
-    assert.match(r.stdout, /준비 중 「비정상적인 활동」/);
+    const 호출 = 판.호출();
+    assert.equal(호출.length, 4, r.stdout);
+    assert.ok(호출.every((x) => x.id === 'S1'), 'S2 · S3은 낼 계정이 없어 브라우저를 부르지 않는다');
+    assert.deepEqual(호출.map((x) => x.계정).sort(), [...계정넷].sort());
+    assert.deepEqual(경고계정들(판).sort(), [...계정넷].sort());
+    assert.match(r.stdout, /S2 낼 Flow 계정이 없음 — .*이번 실행에서 「비정상적인 활동」/);
+    // 막힌 것은 그 실행뿐이다 — 다시 부르면 바로 굽는다
+    const 다시 = 판.돌려(['굽기']);
+    assert.equal(다시.status, 0, 출력(다시));
+  } finally { 판.치우기(); }
+});
+
+test('Flow 세션 재부팅(GPT 6.2 Sol r2 P1) — 같은 편의 다른 실행 holder가 살아 있으면 그 공간을 닫지 않고 보존하되, 재부팅 못한 공간으로 다음 계정에 넘기지 않고 clip · r01 · up · 준비 모두 종료 1', () => {
+  const A = 계정고르기(12, Date.now(), {}, null, { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 }).계정;
+  const 남holder = (판) => {
+    const 칸 = path.join(판.편폴더, '영상칸', 'flow', '_space_holders');
+    fs.mkdirSync(칸, { recursive: true });
+    const 남 = `h_${process.pid}_${Date.now()}_abcd1234.lock`;
+    fs.writeFileSync(path.join(칸, 남), '{}');
+    return { 칸, 남 };
+  };
+  // clip 경고
+  const 판 = 굽기판({ 샷: 2 });
+  try {
+    const { 칸, 남 } = 남holder(판);
+    const r = 판.돌려(['굽기'], { 경고: [`clip:${A}:S1`] });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(흐름(판), [`clip:${A}:S1`], '다음 계정 · 다음 칸을 열지 않는다');
+    assert.deepEqual(판.공간닫음(), [], '다른 실행이 쓰는 공간은 닫지 않는다');
+    assert.match(r.stdout, /다른 실행 1개가 작업 공간을 쓰는 중 — 해당 Flow ego 세션 재부팅 건너뜀/);
+    assert.match(r.stderr, new RegExp(`S1 ${A} 「비정상적인 활동」 — 세션 재부팅 못함\\(같은 편의 다른 실행 1개가 작업 공간을 쓰는 중\\)으로 다른 계정으로 넘기지 않고 멈춤`));
+    assert.match(r.stderr, /작업 공간을 다시 열 수 없어 굽기를 멈춤/);
+    assert.doesNotMatch(r.stdout, /다음 정상 계정으로 전환/);
+    assert.deepEqual(fs.readdirSync(칸), [남], '제 holder만 지우고 남의 것은 둔다');
+  } finally { 판.치우기(); }
+  // 굽기 안의 준비(r01 · up) 경고
+  for (const 단계 of ['up', 'r01']) {
+    const 판2 = 굽기판({ 샷: 2, 준비된: [], 프로젝트만: 단계 === 'up' ? 계정넷 : 계정넷.filter((x) => x !== A) });
+    try {
+      const { 칸, 남 } = 남holder(판2);
+      const r = 판2.돌려(['굽기'], { 경고: [`${단계}:${A}`] });
+      assert.equal(r.status, 1, 출력(r));
+      assert.deepEqual(흐름(판2), [`${단계}:${A}`], r.stdout);
+      assert.deepEqual(판2.공간닫음(), []);
+      assert.match(r.stderr, new RegExp(`S1 ${A} 준비 중 「비정상적인 활동」 — 세션 재부팅 못함\\(같은 편의 다른 실행 1개가 작업 공간을 쓰는 중\\)으로 다른 계정으로 넘기지 않고 멈춤`));
+      assert.doesNotMatch(r.stdout, /다음 정상 계정으로 전환/);
+      assert.deepEqual(fs.readdirSync(칸), [남]);
+    } finally { 판2.치우기(); }
+  }
+  // 「준비」 명령도 공간을 닫지 않고 종료 1
+  const 판3 = 굽기판({ 준비된: [] });
+  try {
+    남holder(판3);
+    const r = 판3.돌려(['준비', '--계정', 'unmet23'], { 경고: ['r01:'] });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(흐름(판3), ['r01:unmet23']);
+    assert.deepEqual(판3.공간닫음(), []);
+  } finally { 판3.치우기(); }
+});
+
+/* ── GPT 6.2 Sol r1 — 생성 시작 뒤 경고의 중복 과금 · 공간 잠금 · 재부팅 실패 ── */
+const 첫계정 = () => 계정고르기(12, Date.now(), {}, null, { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 }).계정;
+const 공간잠금 = (판) => path.join(판.편폴더, '영상칸', 'flow', '_space.lock.sqlite');
+const holder칸 = (판) => path.join(판.편폴더, '영상칸', 'flow', '_space_holders');
+/** 공간 잠금이 풀려 있는가 — 잠금 파일은 늘 남으므로 있고 없음이 아니라 바로 잡히는지로 본다 */
+function 잠금풀림(판) {
+  const db = new DatabaseSync(공간잠금(판));
+  try { db.exec('PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE; ROLLBACK;'); return true; } catch { return false; } finally { db.close(); }
+}
+/** 공간 잠금을 실제로 쥐는 다른 프로세스. 쥔 뒤에 돌아온다.
+ *  시작(ms)을 부르면 그 ms 뒤에 ROLLBACK · close로 풀고 종료 0, 죽기()를 부르면 풀지 않고 process.exit(99)로 끝난다. 푼때()는 풀기 직전 시각 */
+async function 잠금쥔자식(판) {
+  const 신호 = path.join(판.base, `잠금신호_${Math.random().toString(16).slice(2)}`);
+  fs.mkdirSync(path.dirname(공간잠금(판)), { recursive: true });
+  const proc = spawn(process.execPath, ['-e', `
+    const fs = require('node:fs');
+    const { DatabaseSync } = require('node:sqlite');
+    const [잠금, 신호] = process.argv.slice(1);
+    const db = new DatabaseSync(잠금);
+    db.exec('BEGIN EXCLUSIVE');
+    const 틱 = setInterval(() => {
+      let 글 = '';
+      try { 글 = fs.readFileSync(신호, 'utf8'); } catch { return; }
+      if (!글.endsWith(';')) return;
+      clearInterval(틱);
+      if (글 === '죽기;') process.exit(99);
+      setTimeout(() => { fs.writeFileSync(신호 + '.푼때', String(Date.now())); db.exec('ROLLBACK'); db.close(); }, parseInt(글, 10));
+    }, 10);
+    process.stdout.write('쥠');
+  `, 공간잠금(판), 신호], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let 오류 = '';
+  proc.stderr.on('data', (d) => { 오류 += d; });
+  const 끝 = new Promise((res) => proc.on('close', (code, signal) => res({ code, signal })));
+  await Promise.race([
+    new Promise((res) => proc.stdout.once('data', res)),
+    끝.then(() => { throw new Error(`잠금 자식이 쥐지 못하고 끝남: ${오류}`); }),
+  ]);
+  return {
+    proc, 끝,
+    시작: (ms) => fs.writeFileSync(신호, `${ms};`),
+    죽기: () => fs.writeFileSync(신호, '죽기;'),
+    푼때: () => Number(fs.readFileSync(`${신호}.푼때`, 'utf8')),
+    치우기: async () => { if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL'); await 끝; },
+  };
+}
+/** 이 프로세스 env를 잠깐 바꿔 fn을 돌리고 되돌린다(도구가 부를 때마다 env를 읽는다) */
+function env잠깐(값, fn) {
+  const 옛 = Object.fromEntries(Object.keys(값).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, 값);
+  try { return fn(); } finally {
+    for (const [k, v] of Object.entries(옛)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+}
+const 가짜env = (판, cfg = {}) => ({
+  SYNK_FLOW_ACCOUNTS: 판.f, SYNK_FLOW_EGO_BROWSER: path.join(판.base, 'fake-ego-browser.cjs'),
+  FAKE_FLOW: JSON.stringify({ log: path.join(판.base, '호출.log'), 공간log: path.join(판.base, '공간.log'), ...cfg }),
+});
+
+test('미과금확정(GPT 6.2 Sol r1 P0) — 누르기 전 · Flow가 모든 판 실패를 확정한 때만 true, 받음 · 시간 넘김 · 끊김 · 판 결과 모자람은 false(단위)', () => {
+  const 누름 = { step: '생성 시작 누름' };
+  const 판결과 = (o = {}) => ({ step: '판 결과 S1-1', titles: [], failTitles: 1, videos: 0, fails: ['비정상적인 활동이 감지되었습니다'], ...o });
+  const 없음 = { step: '받을 판 없음 S1-1' };
+  const 끝 = (stop) => ({ step: '끝', run: 'S1-1', stop });
+  assert.equal(미과금확정([]), false, '줄이 비면(크래시 · 끊김) 미확정');
+  assert.equal(미과금확정([{ step: '작업 공간 엶' }]), false, '오류 · 끝 · 경고 없이 끊김');
+  assert.equal(미과금확정([{ step: '오류', e: '비정상적인 활동이 감지되었습니다' }]), true, '누르기 전 경고');
+  assert.equal(미과금확정([{ step: '끝', stop: '멈춤 — 크레딧 바닥' }]), true, '누르기 전 끝');
+  for (const 뒤 of ['접수 확인 S1', '크레딧 접수 뒤 S1', '기다림 S1']) {
+    assert.equal(미과금확정([{ step: 뒤 }, { step: '오류', e: '비정상적인 활동' }]), false, `${뒤} — 누른 뒤에만 나오는 줄`);
+  }
+  assert.equal(미과금확정([누름, 판결과(), 없음, 끝('모든 판 실패 S1-1')]), true);
+  assert.equal(미과금확정([누름, { step: '오류', e: '비정상적인 활동' }]), false, '누른 뒤 판 결과 없이 경고');
+  assert.equal(미과금확정([누름, { step: '오류', e: 'TimeoutError: 기다림 시간 넘김' }, 끝('TimeoutError')]), false);
+  assert.equal(미과금확정([누름, { step: '받음 S1' }, 판결과(), 없음, 끝('모든 판 실패 S1-1')]), false, '받았으면 false');
+  assert.equal(미과금확정([누름, 판결과({ titles: ['a'] }), 없음, 끝('모든 판 실패 S1-1')]), false, '제목이 있음');
+  assert.equal(미과금확정([누름, 판결과({ videos: 1 }), 없음, 끝('모든 판 실패 S1-1')]), false, '영상이 있음');
+  assert.equal(미과금확정([누름, 판결과({ titles: undefined }), 없음, 끝('모든 판 실패 S1-1')]), false, 'titles가 배열이 아님');
+  assert.equal(미과금확정([누름, 판결과({ failTitles: 1 }), 없음, 끝('모든 판 실패 S1-1')], 2), false, '실패 판이 기대 판 수보다 적음');
+  assert.equal(미과금확정([누름, 판결과({ failTitles: 2 }), 없음, 끝('모든 판 실패 S1-1')], 2), true);
+  assert.equal(미과금확정([누름, 판결과(), 끝('모든 판 실패 S1-1')]), false, '받을 판 없음 줄이 없음');
+  assert.equal(미과금확정([누름, 판결과(), 없음]), false, '끝 줄이 없음');
+  assert.equal(미과금확정([누름, 판결과(), 없음, 끝('TimeoutError')]), false, '끝 stop이 모든 판 실패가 아님');
+  assert.equal(미과금확정([누름, 판결과(), 없음, 끝(null)]), false);
+  assert.equal(미과금확정([누름, 판결과(), 없음, 끝('모든 판 실패 S1-1'), 끝('Error: 끊김')]), false, '마지막 끝 줄을 본다');
+});
+
+test('Flow 굽기 P0(GPT 6.2 Sol r1) — 생성 시작 뒤 판 결과 없이 「비정상적인 활동」이면 그 칸은 다른 계정으로 다시 굽지 않고, 재부팅 뒤 남은 칸만 계정 B로 굽고 종료 1', () => {
+  const 판 = 굽기판({ 샷: 2 });
+  try {
+    const A = 첫계정();
+    const r = 판.돌려(['굽기'], { 제출뒤경고: [`clip:${A}:S1`] });
+    assert.equal(r.status, 1, 출력(r));
+    const 호출 = 판.호출();
+    assert.equal(호출.length, 2, r.stdout);
+    const B = 호출[1].계정;
+    assert.notEqual(B, A);
+    assert.deepEqual(흐름(판), [`clip:${A}:S1`, `clip:${B}:S2`], 'S1은 B로 다시 내지 않는다(중복 과금 방지)');
+    assert.match(r.stdout, new RegExp(`✗ S1 ${A} 생성 시작 뒤 「비정상적인 활동」\\(미과금 미확정\\) — 중복 과금을 막으려고 이 칸은 다른 계정으로 자동 재시도하지 않음`));
+    assert.match(r.stdout, /✗ S1 받지 못함/);
+    assert.doesNotMatch(r.stdout, /S2 받지 못함/);
+    // 재부팅은 A의 경고 뒤 · B의 S2 앞에서 한 번, 끝에서 한 번
+    const 닫음 = 판.공간닫음();
+    assert.equal(닫음.length, 2);
+    assert.ok(호출[0].t <= 닫음[0].t && 닫음[0].t <= 호출[1].t);
+    assert.deepEqual(경고계정들(판), [A]);
+    assert.ok(잠금풀림(판), '공간 잠금은 끝나면 풀려 있다');
+    assert.deepEqual(fs.readdirSync(holder칸(판)), [], 'holder 칸에는 아무것도 남지 않는다');
+  } finally { 판.치우기(); }
+});
+
+test('Flow 굽기 P0(GPT 6.2 Sol r1) — Flow가 모든 판 실패(환불)를 확정한 경고면 재부팅 뒤 그 칸과 남은 칸을 계정 B로 이어 구워 종료 0', () => {
+  const 판 = 굽기판({ 샷: 2 });
+  try {
+    const A = 첫계정();
+    const r = 판.돌려(['굽기'], { 전판실패경고: [`clip:${A}:S1`] });
+    assert.equal(r.status, 0, 출력(r));
+    const B = 판.호출()[1].계정;
+    assert.notEqual(B, A);
+    assert.deepEqual(흐름(판), [`clip:${A}:S1`, `clip:${B}:S1`, `clip:${B}:S2`], r.stdout);
+    assert.match(r.stdout, new RegExp(`S1 ${A} 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 다음 정상 계정으로 전환`));
+    assert.doesNotMatch(r.stdout, /미과금 미확정|받지 못함/);
+    assert.equal(판.공간닫음().length, 2);
+    assert.ok(잠금풀림(판));
+  } finally { 판.치우기(); }
+});
+
+test('Flow 세션 재부팅 실패(GPT 6.2 Sol r1 P1) — 공간을 닫지 못하면 clip · r01 · up 경고 모두 다음 계정으로 넘기지 않고 바로 종료 1', () => {
+  const A = 첫계정();
+  // clip 경고
+  const 판 = 굽기판({ 샷: 2 });
+  try {
+    const r = 판.돌려(['굽기'], { 경고: [`clip:${A}:S1`], 닫기실패: true });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(흐름(판), [`clip:${A}:S1`], '오염된 공간으로 다른 계정 · 다음 칸을 열지 않는다');
+    assert.match(r.stdout, /해당 Flow ego 세션 재부팅 실패 — 작업 공간을 닫지 못함/);
+    assert.match(r.stderr, /세션 재부팅 실패.*다른 계정으로 넘기지 않고 멈춤/);
+    assert.match(r.stderr, /작업 공간을 다시 열 수 없어 굽기를 멈춤/);
+    assert.doesNotMatch(r.stdout, /다음 정상 계정으로 전환/);
+    assert.ok(잠금풀림(판));
+  } finally { 판.치우기(); }
+  // 준비(r01 · up) 경고
+  for (const 단계 of ['up', 'r01']) {
+    const 판2 = 굽기판({ 샷: 2, 준비된: [], 프로젝트만: 단계 === 'up' ? 계정넷 : 계정넷.filter((x) => x !== A) });
+    try {
+      const r = 판2.돌려(['굽기'], { 경고: [`${단계}:${A}`], 닫기실패: true });
+      assert.equal(r.status, 1, 출력(r));
+      assert.deepEqual(흐름(판2), [`${단계}:${A}`], r.stdout);
+      assert.match(r.stderr, new RegExp(`S1 ${A} 준비 중 「비정상적인 활동」 — 세션 재부팅 실패로 다른 계정으로 넘기지 않고 멈춤`));
+      assert.doesNotMatch(r.stdout, /다음 정상 계정으로 전환/);
+    } finally { 판2.치우기(); }
+  }
+  // 단위 — 세 가지 결과 모양
+  const 판3 = 굽기판({ 샷: 1 });
+  try {
+    assert.deepEqual(env잠깐(가짜env(판3), () => 세션재부팅(판3.편폴더, null)), { 상태: '재부팅됨' });
+    assert.deepEqual(env잠깐(가짜env(판3, { 닫기실패: true }), () => 세션재부팅(판3.편폴더, null)), { 상태: '실패', 이유: '작업 공간을 닫지 못함' });
+    const 칸 = holder칸(판3);
+    fs.mkdirSync(칸, { recursive: true });
+    fs.writeFileSync(path.join(칸, `h_${process.pid}_${Date.now()}_abcd1234.lock`), '{}');
+    assert.deepEqual(env잠깐(가짜env(판3), () => 세션재부팅(판3.편폴더, null)), { 상태: '공유건너뜀', 남은: 1 });
+    assert.equal(판3.공간닫음().length, 2, '공유건너뜀은 공간을 닫지 않는다');
+    assert.ok(잠금풀림(판3));
+  } finally { 판3.치우기(); }
+});
+
+/* ── GPT 6.2 Sol r3 P1 — 공간 잠금을 node:sqlite BEGIN EXCLUSIVE(운영체제 파일 잠금)로. 모두 실제 다른 프로세스가 쥔 잠금으로 본다 ── */
+const 못잡음 = /작업 공간 잠금을 시간 안에 못 잡음/;
+test('Flow 공간 잠금(GPT 6.2 Sol r3 P1) — 다른 프로세스가 BEGIN EXCLUSIVE를 쥔 동안 공간잡기 · 세션재부팅 · 공간놓기 · 굽기 · 준비가 시간 안에 fail-closed로 끝나고 브라우저를 부르지 않는다', async () => {
+  const 판 = 굽기판({ 샷: 1 });
+  let 자식;
+  try {
+    자식 = await 잠금쥔자식(판);
+    const 짧게 = { SYNK_FLOW_SPACE_LOCK_WAIT_MS: '200' };
+    env잠깐({ ...가짜env(판), ...짧게 }, () => {
+      const t0 = Date.now();
+      assert.throws(() => 공간잡기(판.편폴더), 못잡음);
+      const 걸린 = Date.now() - t0;
+      assert.ok(걸린 >= 190 && 걸린 < 3000, `대기 200ms 안팎에서 끝나야 함(${걸린}ms)`);
+      assert.deepEqual(세션재부팅(판.편폴더, null), { 상태: '실패', 이유: '작업 공간 잠금을 시간 안에 못 잡음' });
+      // 공간놓기는 잠금을 못 잡아도 제 holder만 지우고 공간은 닫지 않는다
+      fs.mkdirSync(holder칸(판), { recursive: true });
+      const 내것 = path.join(holder칸(판), `h_${process.pid}_${Date.now()}_00ff00ff.lock`);
+      fs.writeFileSync(내것, '{}');
+      assert.equal(공간놓기(판.편폴더, 내것, true), false);
+      assert.ok(!fs.existsSync(내것));
+      // '0'은 기본 50초로 덮이지 않고 한 번만 해 본다
+      process.env.SYNK_FLOW_SPACE_LOCK_WAIT_MS = '0';
+      const t1 = Date.now();
+      assert.throws(() => 공간잡기(판.편폴더), 못잡음);
+      assert.ok(Date.now() - t1 < 2000, "대기 '0'은 바로 끝난다");
+    });
+    for (const args of [['굽기'], ['준비', '--계정', 'unmet23']]) {
+      const r = 판.돌려(args, {}, 짧게);
+      assert.equal(r.status, 1, 출력(r));
+      assert.match(r.stderr, 못잡음);
+    }
+    assert.deepEqual(판.호출(), [], '잠금을 못 잡으면 브라우저를 부르지 않는다');
+    assert.deepEqual(판.공간닫음(), [], '잠금 밖에서 공간을 닫지 않는다');
+    assert.deepEqual(fs.readdirSync(holder칸(판)), [], 'holder를 남기지 않는다');
+    assert.equal(자식.proc.exitCode, null);
+    assert.ok(!잠금풀림(판), '남의 잠금은 그대로');
+  } finally { if (자식) await 자식.치우기(); 판.치우기(); }
+});
+
+test('Flow 공간 잠금(GPT 6.2 Sol r3 P1) — 다른 프로세스가 잠금을 풀면 기다리던 공간잡기 · 굽기가 그 뒤에 직렬로 지나간다', async () => {
+  const 판 = 굽기판({ 샷: 1 });
+  const 자식들 = [];
+  try {
+    const 자식 = await 잠금쥔자식(판);
+    자식들.push(자식);
+    env잠깐({ ...가짜env(판), SYNK_FLOW_SPACE_LOCK_WAIT_MS: '3000' }, () => {
+      자식.시작(300);
+      const h = 공간잡기(판.편폴더);
+      assert.ok(fs.existsSync(h));
+      const 잡은때 = JSON.parse(fs.readFileSync(h, 'utf8')).t;
+      assert.ok(잡은때 >= 자식.푼때(), '풀린 뒤에 holder를 남긴다');
+      assert.deepEqual(fs.readdirSync(holder칸(판)), [path.basename(h)], 'holder 칸에는 h_*.lock만 있다');
+      공간놓기(판.편폴더, h, false);
+    });
+    assert.deepEqual(await 자식.끝, { code: 0, signal: null });
+
+    // CLI — 굽기가 떠서 잠금에 닿을 때까지 쥐고 있다가 푼다
+    const 자식2 = await 잠금쥔자식(판);
+    자식들.push(자식2);
+    자식2.시작(1500);
+    const r = 판.돌려(['굽기'], {}, { SYNK_FLOW_SPACE_LOCK_WAIT_MS: '10000' });
+    assert.equal(r.status, 0, 출력(r));
+    assert.equal(판.호출().length, 1);
+    assert.ok(판.호출()[0].t >= 자식2.푼때(), '풀린 뒤에 굽는다');
+    assert.ok(잠금풀림(판));
+    assert.deepEqual(fs.readdirSync(holder칸(판)), []);
+  } finally { for (const x of 자식들) await x.치우기(); 판.치우기(); }
+});
+
+test('Flow 공간 잠금(GPT 6.2 Sol r3 P1) — 쥔 프로세스가 풀지 않고 죽으면(SIGKILL · process.exit(99)) 운영체제가 잠금을 풀어, 회수 없이 바로 잡고 굽기도 지나간다', async () => {
+  const 판 = 굽기판({ 샷: 1 });
+  const 자식들 = [];
+  try {
+    for (const 죽음 of ['SIGKILL', 'exit99']) {
+      const 자식 = await 잠금쥔자식(판);
+      자식들.push(자식);
+      assert.ok(!잠금풀림(판), `${죽음} — 죽기 전에는 쥐고 있다`);
+      if (죽음 === 'SIGKILL') process.kill(자식.proc.pid, 'SIGKILL'); else 자식.죽기();
+      const 끝 = await 자식.끝;
+      // Windows는 process.kill로 끝낸 프로세스를 신호 없이 종료 1로 알린다
+      if (죽음 === 'SIGKILL') assert.ok(끝.signal === 'SIGKILL' || 끝.code === 1, JSON.stringify(끝)); else assert.equal(끝.code, 99);
+      assert.throws(() => 자식.푼때(), /ENOENT/, '스스로 풀지 않았다');
+      env잠깐({ ...가짜env(판), SYNK_FLOW_SPACE_LOCK_WAIT_MS: '3000' }, () => {
+        const t0 = Date.now();
+        const h = 공간잡기(판.편폴더);
+        const 걸린 = Date.now() - t0;
+        assert.ok(걸린 < 1500, `${죽음} — 지체 없이 잡는다(${걸린}ms)`);
+        공간놓기(판.편폴더, h, false);
+        assert.deepEqual(세션재부팅(판.편폴더, null), { 상태: '재부팅됨' });
+      });
+    }
+    const r = 판.돌려(['굽기'], {}, { SYNK_FLOW_SPACE_LOCK_WAIT_MS: '3000' });
+    assert.equal(r.status, 0, 출력(r));
+    assert.equal(판.호출().length, 1);
+    assert.deepEqual(fs.readdirSync(holder칸(판)), []);
+    assert.deepEqual(fs.readdirSync(path.dirname(공간잠금(판))).filter((x) => /^_space\./.test(x)), ['_space.lock.sqlite'], '잠금 파일 하나 말고 .evict · journal이 남지 않는다');
+  } finally { for (const x of 자식들) await x.치우기(); 판.치우기(); }
+});
+
+test('Flow 공간 잠금(GPT 6.2 Sol r3 P1) — 잠금 DB가 깨졌거나 holder 칸을 읽지 못하면 기다리지 않고 fail-closed로 끝나며 공간을 닫지 않는다', () => {
+  const 판 = 굽기판({ 샷: 1 });
+  try {
+    fs.writeFileSync(공간잠금(판), 'not a database '.repeat(400));
+    const t0 = Date.now();
+    env잠깐(가짜env(판), () => {
+      assert.throws(() => 공간잡기(판.편폴더), /not a database/);
+      const r = 세션재부팅(판.편폴더, null);
+      assert.equal(r.상태, '실패');
+      assert.match(r.이유, /not a database/);
+    });
+    assert.ok(Date.now() - t0 < 10000, '잠금 경합이 아닌 오류는 50초를 기다리지 않는다');
+    const r = 판.돌려(['굽기']);
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(판.호출(), []);
+    assert.deepEqual(판.공간닫음(), []);
+  } finally { 판.치우기(); }
+  const 판2 = 굽기판({ 샷: 1 });
+  try {
+    fs.writeFileSync(holder칸(판2), 'not a dir');
+    env잠깐(가짜env(판2), () => {
+      assert.equal(세션재부팅(판2.편폴더, null).상태, '실패', '다른 실행 수를 모르면 닫지 않는다');
+      assert.equal(공간놓기(판2.편폴더, null, true), false);
+    });
+    assert.deepEqual(판2.공간닫음(), []);
+    assert.ok(잠금풀림(판2), '안에서 던져도 잠금은 풀린다');
+  } finally { 판2.치우기(); }
+});
+
+/* ── GPT 6.2 Sol r2 — 디스크 제출 흔적 · holder fail-closed ── */
+test('미과금확정 P0(GPT 6.2 Sol r2) — stdout에 「생성 시작 누름」이 빠져도 submit.lock · results.json submittedMs · submittedAt · accepted가 있으면 미확정이고, 굽기는 그 칸을 다른 계정으로 다시 굽지 않는다', () => {
+  const 경고만 = [{ step: '오류', e: '비정상적인 활동이 감지되었습니다' }];
+  const 판 = 굽기판({ 샷: 1 });
+  try {
+    const flow = path.join(판.편폴더, '영상칸', 'flow');
+    const resf = path.join(flow, 'results.json');
+    const 처음 = fs.readFileSync(resf, 'utf8');
+    assert.equal(제출흔적있음(판.편폴더, 'S1'), false);
+    assert.equal(미과금확정(경고만, 1, { 편: 판.편폴더, run: 'S1' }), true, '흔적이 없으면 누르기 전 경고');
+    fs.writeFileSync(path.join(flow, 'S1.submit.lock'), '');
+    assert.equal(제출흔적있음(판.편폴더, 'S1'), true);
+    assert.equal(제출흔적있음(판.편폴더, 'S1r2'), false, '다른 run의 흔적은 보지 않는다');
+    assert.equal(미과금확정(경고만, 1, { 편: 판.편폴더, run: 'S1' }), false, 'submit.lock');
+    assert.equal(미과금확정([], 1, { 편: 판.편폴더, run: 'S1' }), false);
+    fs.unlinkSync(path.join(flow, 'S1.submit.lock'));
+    for (const 흔적 of [{ submittedMs: Date.now() }, { submittedAt: '2026-12-10 10:00:00' }, { accepted: true }]) {
+      fs.writeFileSync(resf, JSON.stringify({ ...JSON.parse(처음), S1: { id: 'S1', ...흔적 } }));
+      assert.equal(제출흔적있음(판.편폴더, 'S1'), true, JSON.stringify(흔적));
+      assert.equal(미과금확정(경고만, 1, { 편: 판.편폴더, run: 'S1' }), false, JSON.stringify(흔적));
+    }
+    fs.writeFileSync(resf, JSON.stringify({ ...JSON.parse(처음), S1: { id: 'S1', submittedMs: 'x' } }));
+    assert.equal(제출흔적있음(판.편폴더, 'S1'), false, '숫자가 아닌 submittedMs는 흔적이 아니다');
+    // 제출 뒤 엄격 검증은 그대로 — 흔적이 있어도 Flow가 모든 판 실패를 확정하면 true
+    fs.writeFileSync(path.join(flow, 'S1.submit.lock'), '');
+    const 확정 = [{ step: '판 결과 S1', titles: [], failTitles: 1, videos: 0 }, { step: '받을 판 없음 S1' }, { step: '끝', stop: '모든 판 실패 S1' }];
+    assert.equal(미과금확정(확정, 1, { 편: 판.편폴더, run: 'S1' }), true);
+  } finally { 판.치우기(); }
+  // CLI — submit.lock만 / results.json submittedMs만 남고 stdout은 경고뿐
+  for (const 종류 of ['흔적잠금경고', '흔적기록경고']) {
+    const 판2 = 굽기판({ 샷: 2 });
+    try {
+      const A = 첫계정();
+      const r = 판2.돌려(['굽기'], { [종류]: [`clip:${A}:S1`] });
+      assert.equal(r.status, 1, 출력(r));
+      const 호출 = 판2.호출();
+      assert.equal(호출.length, 2, r.stdout);
+      const B = 호출[1].계정;
+      assert.notEqual(B, A);
+      assert.deepEqual(흐름(판2), [`clip:${A}:S1`, `clip:${B}:S2`], `${종류} — S1은 B로 다시 내지 않는다`);
+      assert.match(r.stdout, new RegExp(`✗ S1 ${A} 생성 시작 뒤 「비정상적인 활동」\\(미과금 미확정\\)`));
+      assert.match(r.stdout, /✗ S1 받지 못함/);
+    } finally { 판2.치우기(); }
+  }
+});
+
+test('Flow holder fail-closed(GPT 6.2 Sol r2 P1) — h_*.lock을 못 남기면 공간잡기가 null 대신 던지고, 굽기 · 준비 · 4k는 브라우저를 열지 않고 종료 1', () => {
+  // 단위 — holder 쓰기만 실패
+  const 판 = 굽기판({ 샷: 1 });
+  const 원write = fs.writeFileSync;
+  try {
+    const 칸 = holder칸(판);
+    fs.writeFileSync = (p, ...a) => { if (/[\\/]h_\d+_\d+_[0-9a-f]+\.lock$/.test(String(p))) { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; } return 원write(p, ...a); };
+    try {
+      env잠깐(가짜env(판), () => assert.throws(() => 공간잡기(판.편폴더), /작업 공간 holder를 못 남김\(EACCES.*작업 공간에 들어가지 않음/));
+    } finally { fs.writeFileSync = 원write; }
+    assert.deepEqual(fs.readdirSync(칸), [], 'holder가 남지 않는다');
+    assert.ok(잠금풀림(판), '안에서 던져도 잠금은 풀린다');
+  } finally { fs.writeFileSync = 원write; 판.치우기(); }
+  // CLI — _space_holders 자리를 파일로 막는다
+  const 막기 = (편폴더) => fs.writeFileSync(path.join(편폴더, '영상칸', 'flow', '_space_holders'), 'not a dir');
+  const 판2 = 굽기판({ 샷: 1 });
+  try {
+    막기(판2.편폴더);
+    const r = 판2.돌려(['굽기']);
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(판2.호출(), [], '굽기는 브라우저를 열지 않는다');
+    const r2 = 판2.돌려(['준비', '--계정', 'unmet23']);
+    assert.equal(r2.status, 1, 출력(r2));
+    assert.deepEqual(판2.호출(), [], '준비도 브라우저를 열지 않는다');
+    assert.deepEqual(판2.공간닫음(), []);
+  } finally { 판2.치우기(); }
+  const 판3 = 사케판();
+  try {
+    막기(판3.편폴더);
+    const r = 판3.돌려(['4k', 판3.편폴더, 'S1:a']);
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(판3.호출(), [], '4k도 브라우저를 열지 않는다');
+    const r2 = 판3.돌려(['넣기', 판3.편폴더, 'S1']);
+    assert.equal(r2.status, 1, 출력(r2));
+    assert.deepEqual(판3.호출(), []);
   } finally { 판3.치우기(); }
 });
 
@@ -1136,51 +1621,36 @@ test('Flow 일일 상한 · 기록 실패(GPT 6.2 P1-2) — 상태를 못 적어
   } finally { 판2.치우기(); }
 });
 
-test('Flow 경고 종료 코드(GPT 6.2 P2-1 · Fable 5.2 P3-1) — 그 샷을 받았어도 경고로 접으면 종료 1', () => {
+test('Flow 경고 종료 코드(12-10 유호님) — 경고와 함께 샷을 받았으면 다시 굽지 않고 다음 샷부터 다른 계정으로 넘겨 종료 0', () => {
   const 판 = 굽기판({ 샷: 2 });
   try {
-    const r = 판.돌려(['굽기'], { 경고: ['clip:'], 받고: ['clip:'] });
-    assert.equal(r.status, 1, 출력(r));
-    assert.doesNotMatch(r.stdout, /받지 못함/);
-    assert.match(r.stdout, /S1 \S+ 「비정상적인 활동」/);
-    assert.equal(판.호출().length, 1);
-  } finally { 판.치우기(); }
-});
-
-test('Flow 준비 --계정(GPT 6.2 P2-2) — 고정 계정도 경고 쉼과 두 계정 보호를 지키고, 걸리지 않으면 그 계정으로 준비한다', () => {
-  const 판 = 굽기판({ 준비된: [] });
-  try {
-    판.경고적기('77yuhbs', Date.now() - 3600_000);
-    const r = 판.돌려(['준비', '--계정', '77yuhbs']);
-    assert.equal(r.status, 1, 출력(r));
-    assert.match(r.stdout, /77yuhbs 24시간 안에 「비정상적인 활동」 — 24시간 쉼/);
-    assert.deepEqual(판.호출(), []);
-  } finally { 판.치우기(); }
-  const 판2 = 굽기판({ 준비된: [] });
-  try {
-    판2.경고적기('unmet23', Date.now() - 3600_000);
-    판2.경고적기('yuhobuilds', Date.now() - 1800_000);
-    const r = 판2.돌려(['준비', '--계정', '77yuhbs']);
-    assert.equal(r.status, 1, 출력(r));
-    assert.match(r.stdout, /두 계정 이상\(unmet23 · yuhobuilds\)/);
-    assert.deepEqual(판2.호출(), []);
-  } finally { 판2.치우기(); }
-  const 판3 = 굽기판({ 준비된: [] });
-  try {
-    const r = 판3.돌려(['준비', '--계정', 'unmet23']);
+    const r = 판.돌려(['굽기'], { 경고: ['clip:77yuhbs:S1', 'clip:unmet23:S1', 'clip:yuhobuilds:S1', 'clip:unmet25:S1'], 받고: ['clip:'] });
     assert.equal(r.status, 0, 출력(r));
-    assert.deepEqual(판3.호출().map((x) => `${x.종류}:${x.계정}`), ['r01:unmet23', 'up:unmet23']);
-  } finally { 판3.치우기(); }
+    assert.doesNotMatch(r.stdout, /받지 못함/);
+    const 호출 = 판.호출();
+    assert.deepEqual(호출.map((x) => x.id), ['S1', 'S2'], '받은 S1은 다시 굽지 않는다');
+    assert.notEqual(호출[0].계정, 호출[1].계정);
+  } finally { 판.치우기(); }
+  // 고정 계정이면 받은 샷은 두고 남은 샷은 내지 않아 종료 1
+  const 판2 = 굽기판({ 샷: 2 });
+  try {
+    const r = 판2.돌려(['굽기', '--계정', 'unmet23'], { 경고: ['clip:'], 받고: ['clip:'] });
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual(흐름(판2), ['clip:unmet23:S1']);
+    assert.match(r.stdout, /S2 받지 못함/);
+  } finally { 판2.치우기(); }
 });
 
-test('Flow 경고 로그(Fable 5.2 P3-3) — 앞선 경고가 48시간 안이면 실제 쉼 48시간을 찍는다', () => {
-  const 판 = 굽기판({ 샷: 2 });
-  try {
-    판.경고적기('77yuhbs', Date.now() - 30 * 3600_000); // 24시간 쉼은 지났지만 48시간 창 안
-    const r = 판.돌려(['굽기', '--계정', '77yuhbs'], { 경고: ['clip:'] });
-    assert.equal(r.status, 1, 출력(r));
-    assert.match(r.stdout, /S1 77yuhbs 「비정상적인 활동」 — 다른 계정으로 넘기지 않고 남은 샷까지 접음\(48시간 쉼\)/);
-  } finally { 판.치우기(); }
+test('Flow 준비 --계정(12-10 유호님) — 그 계정이나 두 계정 이상에 방금 난 경고 이력이 있어도 쉬지 않고 그 계정으로 준비한다', () => {
+  for (const 경고난 of [['unmet23'], ['unmet23', 'unmet23'], ['77yuhbs', 'yuhobuilds'], 계정넷, []]) {
+    const 판 = 굽기판({ 준비된: [] });
+    try {
+      for (const x of 경고난) 판.경고적기(x, Date.now() - 60_000);
+      const r = 판.돌려(['준비', '--계정', 'unmet23']);
+      assert.equal(r.status, 0, 출력(r));
+      assert.deepEqual(흐름(판), ['r01:unmet23', 'up:unmet23']);
+    } finally { 판.치우기(); }
+  }
 });
 
 test('Flow 실행 옵션 — 이번 실행 계정을 우선 잇고, 이번 실행 샷 수 · 이미 써 본 계정을 센다(단위)', () => {
@@ -1275,7 +1745,7 @@ test('Flow 메일 교체(GPT 6.2 P2-4) — 옛 메일로 남긴 마지막 사용
   }
 });
 
-test('Flow 경고만 남은 계정 · 48시간 경계(Fable 5.2 P3-2 · GPT 6.2 P3-1) — 경고 시각이 마지막 사용이 되고, 꼭 48시간 사이 두 경고도 48시간 쉰다', () => {
+test('Flow 경고만 남은 계정(Fable 5.2 P3-2) — 경고 시각이 마지막 사용이 되어 미사용 계정처럼 맨 먼저 골리지 않는다', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우경고만-'));
   const f = path.join(base, 'flow_계정.json');
   const prev = process.env.SYNK_FLOW_ACCOUNTS;
@@ -1290,22 +1760,13 @@ test('Flow 경고만 남은 계정 · 48시간 경계(Fable 5.2 P3-2 · GPT 6.2 
     assert.equal(상태적기('unmet25', [{ step: '오류', e: '비정상적인 활동' }], now - 30 * 시), true);
     const 상태 = 상태읽기상세(now).값;
     assert.equal(상태.unmet25.마지막사용때, now - 30 * 시);
-    // 경고 쉼(24시간)은 지났어도 미사용(0)으로 맨 먼저 골리지 않고, 가장 오래 쉰 77yuhbs가 먼저다
+    // 미사용(0)으로 맨 먼저 골리지 않고, 가장 오래 쉰 77yuhbs가 먼저다
     assert.equal(계정고르기(12, now).계정, '77yuhbs');
   } finally {
     if (prev === undefined) delete process.env.SYNK_FLOW_ACCOUNTS;
     else process.env.SYNK_FLOW_ACCOUNTS = prev;
     fs.rmSync(base, { recursive: true, force: true });
   }
-  const t0 = Date.parse('2026-11-20T10:00:00+09:00');
-  const 메일맵 = { yuhobuilds: TEST_MAIL, unmet25: TEST_MAIL4 };
-  const 경계 = { '77yuhbs': { 크레딧: 25050, 경고: [t0, t0 + 48 * 시] } };
-  const r = 계정고르기(24, t0 + 73 * 시, 경계, '77yuhbs', 메일맵);
-  assert.equal(r.계정, null);
-  assert.match(r.까닭, /48시간 안에 「비정상적인 활동」 두 번 — 마지막 경고부터 48시간 쉼/);
-  assert.equal(계정고르기(24, t0 + 96 * 시, 경계, '77yuhbs', 메일맵).계정, '77yuhbs');
-  // 48시간을 1밀리초라도 넘긴 두 경고는 24시간 쉼만
-  assert.equal(계정고르기(24, t0 + 73 * 시, { '77yuhbs': { 크레딧: 25050, 경고: [t0, t0 + 48 * 시 + 1] } }, '77yuhbs', 메일맵).계정, '77yuhbs');
 });
 
 test('12-07 이후 LAB 편 — 배우는 말 최소 초 2.0초 · 자연스러운 1회 음성 통과, speed 감속 · tempo 0.8 미만 차단은 유지', () => {
@@ -1425,14 +1886,15 @@ test('사케대상파싱 — 칸 하나 · 「칸 판」 · 「칸:판」 여럿
   finally { fs.rmSync(둘.base, { recursive: true, force: true }); }
 });
 
-test('업스케일계정검사 — 메일 · 경고 쉼 · 두 계정 보호 · 바닥은 지키고 일일 상한(12샷)은 세지 않는다(단위)', () => {
+test('업스케일계정검사 — 메일 · 바닥은 지키고 일일 상한(12샷)과 지난 경고 이력은 보지 않는다(단위)', () => {
   const now = Date.now();
   const ok = (값) => ({ ok: true, 값 });
   const 오늘12 = Array.from({ length: 12 }, (_, i) => now - i * 10);
   assert.equal(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 크레딧: 5000, 크레딧때: now, 사용: 오늘12 } }), ok({})).ok, true);
   assert.match(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 크레딧: 340, 크레딧때: now } }), ok({})).까닭, /4K 50을 쓰면 바닥 300 밑/);
-  assert.match(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 경고: [now - 3600_000] } }), ok({})).까닭, /24시간 쉼/);
-  assert.match(업스케일계정검사('77yuhbs', now, ok({ unmet23: { 경고: [now - 60_000] }, yuhobuilds: { 경고: [now - 120_000] } }), ok({})).까닭, /두 계정 이상/);
+  assert.equal(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 경고: [now - 3600_000, now] } }), ok({})).ok, true);
+  assert.equal(업스케일계정검사('77yuhbs', now, ok({ unmet23: { 경고: [now - 60_000] }, yuhobuilds: { 경고: [now - 120_000] } }), ok({})).ok, true);
+  assert.match(업스케일계정검사('77yuhbs', now, ok({ '77yuhbs': { 크레딧: 340, 크레딧때: now, 경고: [now] } }), ok({})).까닭, /바닥 300 밑/);
   assert.match(업스케일계정검사('yuhobuilds', now, ok({}), ok({})).까닭, /로컬 메일 미설정/);
   assert.equal(업스케일계정검사('77yuhbs', now, { ok: false, 오류: '깨짐' }, ok({})).까닭, '깨짐');
 });
@@ -1566,7 +2028,7 @@ test('넣기 무음 강등 차단 — 4K가 실패하거나 720p가 _4k로 오�
   } finally { 판.치우기(); }
 });
 
-test('4k 배치 — 판을 차례로 받고, 첫 판에서 「비정상적인 활동」이 뜨면 둘째 판을 부르지 않고 접는다(경고 기록)', () => {
+test('4k 배치 — 판을 차례로 받고, 첫 판에서 「비정상적인 활동」이 뜨면 세션을 재부팅하고 둘째 판을 부르지 않으며(경고 기록), 바로 다시 실행하면 쉼 없이 받는다', () => {
   const 판 = 사케판({ 샷들: ['S1', 'S2'] });
   try {
     const r = 판.돌려(['4k', 판.편폴더, 'S1:a', 'S2:a'], { 가짜4k원본: 판.v.k4 });
@@ -1579,13 +2041,17 @@ test('4k 배치 — 판을 차례로 받고, 첫 판에서 「비정상적인 �
     const r = 판2.돌려(['4k', 판2.편폴더, 'S1:a', 'S2:a'], { 경고: ['up4k:77yuhbs:S1'], 가짜4k원본: 판2.v.k4 });
     assert.equal(r.status, 1, 출력(r));
     assert.deepEqual(판2.호출().map((x) => x.id), ['S1']);
-    assert.match(r.stdout, /S1_a 77yuhbs 「비정상적인 활동」 — 남은 4K 업스케일까지 접음\(24시간 쉼\)/);
+    assert.match(r.stdout, /S1_a 77yuhbs 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 이번 4K 묶음을 멈춤/);
+    assert.deepEqual(판2.공간닫음().map((x) => x.이름), [공간이름(판2.편폴더)], '이 편 공간만 한 번 닫는다(끝에서 또 닫지 않음)');
     assert.equal(판2.기록().filter((x) => x.계정 === '77yuhbs' && Number.isFinite(x.경고)).length, 1);
     assert.equal(fs.existsSync(path.join(판2.받음, 'S2_a_4k.mp4')), false);
+    const 다시 = 판2.돌려(['4k', 판2.편폴더, 'S1:a', 'S2:a'], { 가짜4k원본: 판2.v.k4 });
+    assert.equal(다시.status, 0, 출력(다시));
+    assert.deepEqual(판2.호출().map((x) => x.id), ['S1', 'S1', 'S2']);
   } finally { 판2.치우기(); }
 });
 
-test('4k 안전 관문 — 경고 쉼 · 두 계정 보호 · 바닥(340 − 50 < 300)은 브라우저 없이 막고, 오늘 12샷을 다 쓴 계정은 4K를 허용한다', () => {
+test('4k 안전 관문 — 바닥(340 − 50 < 300) · 다른 계정 고정은 브라우저 없이 막고, 오늘 12샷을 다 썼거나 경고 이력이 있는 계정은 4K를 허용한다', () => {
   const now = Date.now();
   const 막힘 = (준비, 글, 더 = []) => {
     const 판 = 사케판();
@@ -1598,8 +2064,6 @@ test('4k 안전 관문 — 경고 쉼 · 두 계정 보호 · 바닥(340 − 50 
       assert.equal(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), false);
     } finally { 판.치우기(); }
   };
-  막힘((판) => 판.적기({ 계정: '77yuhbs', 경고: now - 3600_000 }), /77yuhbs 24시간 안에 「비정상적인 활동」 — 24시간 쉼/);
-  막힘((판) => { 판.적기({ 계정: 'unmet23', 경고: now - 3600_000 }); 판.적기({ 계정: 'yuhobuilds', 경고: now - 1800_000 }); }, /두 계정 이상\(unmet23 · yuhobuilds\)/);
   막힘((판) => 판.적기({ 계정: '77yuhbs', 크레딧: 340, 크레딧때: now }), /77yuhbs 크레딧 340 — 4K 50을 쓰면 바닥 300 밑/);
   // 기록의 계정과 --계정이 다르면 추정하지 않고 막는다
   막힘(() => {}, /77yuhbs 계정에서 구운 판/, ['--계정', 'unmet23']);
@@ -1607,6 +2071,7 @@ test('4k 안전 관문 — 경고 쉼 · 두 계정 보호 · 바닥(340 − 50 
   try {
     판.적기({ 계정: '77yuhbs', 크레딧: 5000, 크레딧때: now });
     for (let i = 0; i < 12; i += 1) 판.적기({ 계정: '77yuhbs', 사용때: now - i * 10, 샷: 1 });
+    for (const x of ['77yuhbs', '77yuhbs', 'unmet23', 'yuhobuilds']) 판.적기({ 계정: x, 경고: now - 60_000 });
     const r = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
     assert.equal(r.status, 0, 출력(r));
     assert.deepEqual(판.호출().map((x) => x.종류), ['up4k']);
@@ -2737,4 +3202,38 @@ test('12-09 r01 덮개 단추 글귀 — 닫기 · 동의 · 시작하기류만 
   const re = new RegExp(m[1], 'i');
   for (const ok of ['확인', '동의', '모두 수락', '건너뛰기', '닫기', '계속', '시작하기', '동의하고 계속', 'Got it', 'Accept all', 'Close', 'Continue', 'Get started', 'Skip', 'OK']) assert.ok(re.test(ok), ok);
   for (const no of ['AI 크레딧 추가', '업그레이드', '로그아웃', '계정 전환', '새 프로젝트', '구독', '확인 후 결제', 'Sign out']) assert.equal(re.test(no), false, no);
+});
+
+test('12-10 --두계정보호건너뜀 — 옛 호출 호환용으로 받기만 하고, 있으나 없으나 결과가 같으며 바닥은 그대로 지킨다', () => {
+  for (const 옵션 of [[], ['--두계정보호건너뜀']]) {
+    const 판 = 굽기판();
+    try {
+      for (const x of 계정넷) 판.경고적기(x, Date.now() - 60_000);
+      const r = 판.돌려(['굽기', '--계정', 'unmet23', ...옵션]);
+      assert.equal(r.status, 0, 출력(r));
+      assert.deepEqual(흐름(판), ['clip:unmet23:S1']);
+    } finally { 판.치우기(); }
+    const 판2 = 굽기판();
+    try {
+      fs.writeFileSync(판2.f, JSON.stringify({ unmet23: { 크레딧: 305, 크레딧때: Date.now() } }));
+      const r = 판2.돌려(['굽기', '--계정', 'unmet23', ...옵션]);
+      assert.equal(r.status, 1, 출력(r));
+      assert.deepEqual(판2.호출(), []);
+      assert.match(r.stdout, /unmet23 크레딧 305 — 바닥 300/);
+    } finally { 판2.치우기(); }
+  }
+});
+
+test('12-10 --두계정보호건너뜀 — 준비 · 굽기 · 4k · 넣기 밖의 명령(계정 · 점검 · 띠)에 주면 종료 2', () => {
+  for (const args of [['계정'], ['점검', '아무폴더'], ['띠', '아무폴더', 's01']]) {
+    const r = spawnSync(process.execPath, [TOOL, ...args, '--두계정보호건너뜀'], { encoding: 'utf8', env: 깨끗한env() });
+    assert.equal(r.status, 2, args.join(' '));
+    assert.match(r.stderr, /--두계정보호건너뜀은 준비 · 굽기 · 4k · 넣기에만/);
+  }
+  const 앞 = spawnSync(process.execPath, [TOOL, '--두계정보호건너뜀', '계정'], { encoding: 'utf8', env: 깨끗한env() });
+  assert.equal(앞.status, 2);
+  // 허용 명령은 옵션 검사를 통과하고 다음 관문(편 폴더 없음)에서 멈춘다 — 브라우저 · 크레딧 없음
+  const 허용 = spawnSync(process.execPath, [TOOL, '준비', path.join(os.tmpdir(), '없는편_두계정'), '--두계정보호건너뜀'], { encoding: 'utf8', env: 깨끗한env() });
+  assert.equal(허용.status, 2);
+  assert.match(허용.stderr, /편 폴더가 아님/);
 });

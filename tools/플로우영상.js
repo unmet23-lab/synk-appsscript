@@ -16,16 +16,20 @@
  *       옛 4K · 불량 4K는 쓰지 않고 종료 1). 4K가 실패하면 720p로 몰래 바꾸지 않고 종료 1로 멈추며, 긴급할 때만 --원본(또는 --720p)으로 720p 원본을 복사한다.
  *   node tools/플로우영상.js 4k <편 폴더> <칸> [판] | <칸1[:판]> <칸2[:판]> … [--계정 <계정>]
  *       고른 판(들)을 차례대로 Flow 4K 업스케일해 영상칸/받음/<칸>_<판>_4k.mp4로 받는다. 계정은 그 판을 구운 계정(results.json)이고,
- *       경고 쉼(24 · 48시간) · 두 계정 보호 · 바닥(300) · 메일 검증은 굽기와 같게 지키되 일일 상한(12샷)은 세지 않는다.
- *       어느 판이든 실패하면 남은 판을 부르지 않고 바로 멈추고(유료 실행을 이어 가지 않음), 경고가 한 번 뜨면 남은 판까지 접는다.
+ *       바닥(300) · 메일 검증은 굽기와 같게 지키되 일일 상한(12샷)은 세지 않는다.
+ *       어느 판이든 실패하면 남은 판을 부르지 않고 바로 멈춘다(유료 실행을 이어 가지 않음). 「비정상적인 활동」이 뜨면 이 편의 ego 세션만 재부팅하고
+ *       이번 묶음은 멈춘다(4K는 구운 계정에서만 받을 수 있고 유료 누름이 겹치면 안 된다). 쉬는 시간이 없으니 바로 다시 실행할 수 있다.
  *       이미 업스케일한 판(기록 · 접수 잠금)은 「4K 업스케일링됨」 무료 다시 받기라 바닥 300에서도 브라우저를 연다(값을 요구하면 up4k.mjs가 누르지 않음).
  *   node tools/플로우영상.js 계정                      여섯 Flow 계정의 마지막으로 읽은 크레딧 · 마지막 사용 · 오늘 사용 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
- *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds|unmet25|77unmet|unmet29>을 주면 그 계정으로만 내되 아래 잣대(경고 쉼 · 두 계정 보호 · 상한 · 바닥)는 똑같이 지킨다.
- *   안 주면 굽기 처음에 한 계정을 골라 그 실행 내내 이어 쓰고, 그 계정이 일일 상한이나 크레딧 바닥에 닿을 때만 다음 계정을 고른다: 24시간 안에 「비정상적인 활동」이
- *   한 번 난 계정은 24시간, 48시간 안에 두 번 난 계정(같은 날 두 번 포함)은 마지막 경고부터 48시간 쉬게 빼고, 오늘(KST) 일일 상한(기본 12샷 ·
- *   SYNK_FLOW_DAILY_CAP, 0이면 상한 없음)을 채운 계정과 남은 크레딧이 그 샷 값 + 바닥(300)보다 적은 계정도 뺀다. 남은 것 가운데 가장 오래 쉰
- *   계정(마지막 사용 · 크레딧 기록이 가장 이른, 한 번도 안 쓴 계정이 먼저)부터 쓰고, 같으면 다시 차는 때가 먼저 오는 계정, 그다음 크레딧이 많은 계정이다.
- *   굽기 중 어느 계정이든 「비정상적인 활동」이 한 번 뜨면 기기 · IP 단위 플래그가 다른 계정으로 번지지 않게 다른 계정으로 넘기지 않고 남은 샷까지 접는다(12-06 교차 검수).
+ *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds|unmet25|77unmet|unmet29>을 주면 그 계정으로만 내되 아래 잣대(메일 검증 · 상한 · 바닥)는 똑같이 지킨다.
+ *   안 주면 굽기 처음에 한 계정을 골라 그 실행 내내 이어 쓰고, 그 계정이 일일 상한이나 크레딧 바닥에 닿거나 「비정상적인 활동」이 뜰 때만 다음 계정을 고른다:
+ *   오늘(KST) 일일 상한(기본 12샷 · SYNK_FLOW_DAILY_CAP, 0이면 상한 없음)을 채운 계정, 남은 크레딧이 그 샷 값 + 바닥(300)보다 적은 계정,
+ *   로컬 메일이 없거나 겹치는 계정을 뺀다. 남은 것 가운데 가장 오래 쉰 계정(마지막 사용 · 크레딧 · 경고 기록이 가장 이른, 한 번도 안 쓴 계정이 먼저)부터
+ *   쓰고, 같으면 다시 차는 때가 먼저 오는 계정, 그다음 크레딧이 많은 계정이다.
+ *   「비정상적인 활동」(2026-12-10 유호님 확정): 이 편의 ego 작업 공간(flowvid-…)만 닫아 재부팅하고, 그 계정은 이번 실행에서만 뺀 뒤 그 샷과 남은 샷을 다음
+ *   정상 계정으로 바로 이어 굽는다. --계정으로 고정했으면 넘기지 않고 멈춘다. 같은 편의 다른 실행이 공간을 쓰는 중이면 닫지 않는다. 24 · 48시간 쉼과
+ *   두 계정 전체 잠금(12-06)은 없앴고, 경고 시각은 이력으로만 남아 「계정」에 보인다.
+ *   --두계정보호건너뜀(준비 · 굽기 · 4k · 넣기만): 두 계정 잠금이 없어져 아무 일도 하지 않는다. 옛 호출이 깨지지 않게 받아만 준다.
  *   고른 계정에 이 편의 프로젝트 · 그림이 없으면 그 자리에서 만들고 올린다. 계정 상태는
  *   여러 세션이 같이 보는 synk-vendor/_공용차례/flow_계정.json에 남는다.
  *
@@ -50,6 +54,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
 const { pathToFileURL } = require('node:url');
 const os = require('node:os');
 const 현장주입 = require('./현장주입.js');
@@ -73,10 +78,6 @@ const 다시참 = Object.freeze({
   unmet29: { 날: 10, 시: 0, 분: 30 },
 });
 const 바닥 = 300; // tools/플로우영상/lib.mjs FLOOR와 같게
-// 경고 한 번이면 24시간, 48시간 안에 두 번이면 마지막 경고부터 48시간 쉰다(12-06 교차 검수 — 3시간 쉼은 같은 날 두 번째 경고를 불렀다)
-const 경고쉼 = 24 * 3600 * 1000;
-const 거듭경고창 = 48 * 3600 * 1000;
-const 거듭경고쉼 = 48 * 3600 * 1000;
 const 기본일일상한 = 12;
 /** 계정마다 오늘(KST) 낼 수 있는 샷 수. SYNK_FLOW_DAILY_CAP이 0이면 상한 없음(Infinity), 양의 정수가 아니면 기본 12 */
 function 일일상한() {
@@ -360,11 +361,16 @@ function 결과키병합(편, mutator) {
 }
 const 시각 = () => new Date().toLocaleTimeString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/:/g, '');
 
+/** 이 편의 작업 공간(flowvid-<편 경로 sha1>) 하나만 닫는다 — 다른 편 · 다른 세션의 공간은 이름이 달라 건드리지 않는다.
+ *  ego가 0으로 끝나고 stdout에 「closed」나 「no space」 줄이 있을 때만 닫힌 것으로 본다(GPT 6.2 Sol r1 P1) → { ok, status?, err? } */
 function 공간닫기(편) {
   const { createHash } = require('node:crypto');
   const SPACE = `flowvid-${createHash('sha1').update(슬래시(편)).digest('hex').slice(0, 10)}`;
   const 글 = `const s=(await listTaskSpaces()).find((x)=>x.name===${JSON.stringify(SPACE)}); if (s && s.ownership==='agent') { const t=await taskSpace(s.id); await t.finish({ keep: [] }); console.log('closed', s.id); } else console.log('no space');`;
-  ego(['nodejs', '-e', 글], { encoding: 'utf8' });
+  const r = ego(['nodejs', '-e', 글], { encoding: 'utf8', timeout: 30000 });
+  if (r.status === 0 && /(?:^|\r?\n)(?:closed\b|no space\b)/.test(String(r.stdout || ''))) return { ok: true };
+  const err = String((r.error && r.error.message) || r.stderr || r.stdout || '').slice(0, 300);
+  return { ok: false, status: r.status, err };
 }
 
 /* ── 같은 편 작업 공간 참조 세기(GPT 6.2 Sol r2 GA7) ── 같은 편의 「4k S1」 · 「4k S2」(또는 굽기 · 준비)가 함께 돌면 한 브라우저 작업 공간을 나눠 쓴다.
@@ -373,19 +379,62 @@ function 공간닫기(편) {
 const 공간holder칸 = (편) => path.join(편, '영상칸', 'flow', '_space_holders');
 const 내holder들 = new Set();
 const holder수명 = 30 * 60 * 1000;
-function 공간잡기(편) {
+const 공간잠금실패 = '작업 공간 잠금을 시간 안에 못 잡음';
+/** 공간 잠금이 다른 실행에 잡혀 있다는 오류인가(SQLITE_BUSY 5 · SQLITE_LOCKED 6과 그 확장 코드) */
+function 잠금바쁨(e) {
+  const 코드 = Number(e && e.errcode) & 0xff;
+  return 코드 === 5 || 코드 === 6 || /database is locked|database table is locked|busy/i.test(String((e && e.message) || ''));
+}
+/** 영상칸/flow/_space.lock.sqlite의 BEGIN EXCLUSIVE를 쥔 채 fn을 돌린다(GPT 6.2 Sol r3 P1 — holder 세기와 공간 닫기 사이에 다른 실행이 끼어들지 않게).
+ *  잠금은 파일이 있고 없음이 아니라 운영체제의 파일 잠금이라, 쥔 실행이 갑자기 죽어도 바로 풀린다. 그래서 오래된 잠금을 회수하는 길이 없고 파일은 지우지 않고 남긴다.
+ *  → 잡으면 { ok: true, 값: fn() }, 시간 안에 못 잡으면 { ok: false, 오류 }. 그 밖의 오류(권한 · 깨진 DB)는 던진다(부르는 쪽이 모두 fail-closed로 막는다) */
+function 공간잠금안(편, fn) {
+  const flow칸 = path.join(편, '영상칸', 'flow');
+  fs.mkdirSync(flow칸, { recursive: true });
+  const dbPath = path.join(flow칸, '_space.lock.sqlite');
+  const 준대기 = String(process.env.SYNK_FLOW_SPACE_LOCK_WAIT_MS || '').trim();
+  const 대기 = 준대기 !== '' && Number.isFinite(Number(준대기)) ? Math.max(0, Number(준대기)) : 50000; // '0'은 기다리지 않음
+  const waitBuf = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 대기;
+  let db = null;
+  let locked = false;
   try {
-    const 칸 = 공간holder칸(편);
-    fs.mkdirSync(칸, { recursive: true });
-    const f = path.join(칸, `h_${process.pid}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.lock`);
-    fs.writeFileSync(f, JSON.stringify({ pid: process.pid, t: Date.now() }), { flag: 'wx' });
+    for (;;) {
+      try {
+        if (!db) db = new DatabaseSync(dbPath);
+        db.exec('PRAGMA busy_timeout = 0;');
+        db.exec('BEGIN EXCLUSIVE;');
+        locked = true;
+        break;
+      } catch (e) {
+        if (!잠금바쁨(e)) throw e;
+      }
+      if (Date.now() >= deadline) break;
+      Atomics.wait(waitBuf, 0, 0, 50);
+    }
+    if (!locked) return { ok: false, 오류: 공간잠금실패 };
+    return { ok: true, 값: fn() };
+  } finally {
+    if (locked && db) { try { db.exec('ROLLBACK;'); } catch {} }
+    if (db) { try { db.close(); } catch {} }
+  }
+}
+/** 이 실행의 holder 파일을 공간 잠금 안에서 만든다. 잠금을 못 잡거나 holder를 못 남기면 던진다(GPT 6.2 Sol r2 P1 fail-closed —
+ *  holder 없이 들어가면 다른 실행이 이 실행을 못 보고 공간을 닫을 수 있다. 부르는 쪽이 브라우저를 열지 않고 종료 1) */
+function 공간잡기(편) {
+  const 잠금 = 공간잠금안(편, () => {
+    const f = path.join(공간holder칸(편), `h_${process.pid}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.lock`);
+    try {
+      fs.mkdirSync(공간holder칸(편), { recursive: true });
+      fs.writeFileSync(f, JSON.stringify({ pid: process.pid, t: Date.now() }), { flag: 'wx' });
+    } catch (e) {
+      throw new Error(`작업 공간 holder를 못 남김(${String(e && e.message ? e.message : e).slice(0, 120)}) — 작업 공간에 들어가지 않음`);
+    }
     내holder들.add(f);
     return f;
-  } catch (e) {
-    // holder를 못 남겨도 실행은 막지 않는다 — 끝에 다른 holder가 살아 있으면 여전히 닫지 않는다
-    console.log(`  · 작업 공간 holder를 못 남김: ${String(e && e.message ? e.message : e).slice(0, 120)}`);
-    return null;
-  }
+  });
+  if (!잠금.ok) throw new Error(`${잠금.오류} — 같은 편의 다른 실행이 작업 공간을 닫는 중일 수 있어 들어가지 않음`);
+  return 잠금.값;
 }
 function holder갱신() {
   const now = new Date();
@@ -396,11 +445,12 @@ function pid살아있음(pid) {
   if (pid === process.pid) return true;
   try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); }
 }
-/** 나(빼기) 말고 살아 있는 holder 수. 죽은 pid · 30분 넘은 holder 파일은 치운다 */
+/** 나(빼기) 말고 살아 있는 holder 수. 죽은 pid · 30분 넘은 holder 파일은 치운다.
+ *  holder 칸이 아직 없으면 0이고, 있는데 못 읽으면 던진다(몇이 쓰는지 모르는 채 공간을 닫지 않게) */
 function 살아있는holder수(편, 빼기 = null) {
   const 칸 = 공간holder칸(편);
   let names = [];
-  try { names = fs.readdirSync(칸); } catch { return 0; }
+  try { names = fs.readdirSync(칸); } catch (e) { if (e && e.code === 'ENOENT') return 0; throw e; }
   let n = 0;
   for (const name of names) {
     const m = name.match(/^h_(\d+)_\d+_[0-9a-f]+\.lock$/);
@@ -414,14 +464,47 @@ function 살아있는holder수(편, 빼기 = null) {
   }
   return n;
 }
-/** 제 holder를 지우고, 닫기여부이고 살아 있는 다른 holder가 없을 때만 공간을 닫는다 → 닫았으면 true */
+/** 제 holder를 지우고, 닫기여부이고 살아 있는 다른 holder가 없을 때만 공간을 닫는다 — 둘 다 공간 잠금 안에서 한 번에 한다.
+ *  잠금을 못 잡아도 제 holder만은 지우고 공간은 닫지 않는다 → 닫았으면 true */
 function 공간놓기(편, holder, 닫기여부 = true) {
-  if (holder) { try { fs.unlinkSync(holder); } catch {} 내holder들.delete(holder); }
-  if (!닫기여부) return false;
-  const 남은 = 살아있는holder수(편, holder);
-  if (남은 > 0) { console.log(`  · 같은 편의 다른 실행 ${남은}개가 작업 공간을 쓰는 중 — 공간을 닫지 않음`); return false; }
-  공간닫기(편);
-  return true;
+  const 지우기 = () => { if (holder) { try { fs.unlinkSync(holder); } catch {} 내holder들.delete(holder); } };
+  let 잠금 = { ok: false, 오류: 공간잠금실패 };
+  try {
+    잠금 = 공간잠금안(편, () => {
+      지우기();
+      if (!닫기여부) return false;
+      const 남은 = 살아있는holder수(편, holder);
+      if (남은 > 0) { console.log(`  · 같은 편의 다른 실행 ${남은}개가 작업 공간을 쓰는 중 — 공간을 닫지 않음`); return false; }
+      const 닫음 = 공간닫기(편);
+      if (!닫음.ok) console.log('  · 작업 공간을 닫지 못함');
+      return 닫음.ok;
+    });
+  } catch (e) {
+    잠금 = { ok: false, 오류: String(e && e.message ? e.message : e) };
+  } finally {
+    지우기();
+  }
+  if (!잠금.ok) { console.log(`  · ${잠금.오류} — 제 holder만 지우고 작업 공간은 닫지 않음`); return false; }
+  return 잠금.값;
+}
+/** 「비정상적인 활동」 뒤 이 편의 ego 작업 공간만 닫는다(12-10 유호님). 다음 라운드의 lib.mjs openSpace()가 같은 이름의 새 공간 · 새 페이지를 만든다.
+ *  제 holder는 그대로 쥐고, 같은 편을 쓰는 다른 실행이 살아 있으면 닫지 않는다. holder 세기와 닫기는 공간 잠금 안에서 한 번에 한다(GPT 6.2 Sol r1 P1)
+ *  → { 상태: '재부팅됨' } | { 상태: '공유건너뜀', 남은 } | { 상태: '실패', 이유 } — 실패면 부르는 쪽이 다른 계정으로 넘기지 않고 멈춘다 */
+function 세션재부팅(편, holder) {
+  let 잠금;
+  try {
+    잠금 = 공간잠금안(편, () => {
+      const 남은 = 살아있는holder수(편, holder);
+      if (남은 > 0) { console.log(`  · 같은 편의 다른 실행 ${남은}개가 작업 공간을 쓰는 중 — 해당 Flow ego 세션 재부팅 건너뜀`); return { 상태: '공유건너뜀', 남은 }; }
+      if (!공간닫기(편).ok) { console.log('  · 해당 Flow ego 세션 재부팅 실패 — 작업 공간을 닫지 못함'); return { 상태: '실패', 이유: '작업 공간을 닫지 못함' }; }
+      console.log('  · 해당 Flow ego 세션 재부팅');
+      return { 상태: '재부팅됨' };
+    });
+  } catch (e) {
+    잠금 = { ok: false, 오류: String(e && e.message ? e.message : e).slice(0, 200) };
+  }
+  if (!잠금.ok) { console.log(`  · 해당 Flow ego 세션 재부팅 실패 — ${잠금.오류}`); return { 상태: '실패', 이유: 잠금.오류 }; }
+  return 잠금.값;
 }
 
 function main(argv) {
@@ -433,11 +516,14 @@ function main(argv) {
       if (i + 1 >= argv.length) { console.error('--계정 뒤에 계정 이름을 준다'); return 2; }
       옵션.계정 = argv[i + 1]; i += 1;
     } else if (a === '--원본' || a === '--720p') 옵션.원본 = true;
+    else if (a === '--두계정보호건너뜀') 옵션.두계정보호건너뜀 = true;
     else if (a.startsWith('--')) { console.error(`모르는 옵션: ${a} — 파일 머리 참고`); return 2; }
     else 인자.push(a);
   }
   if (옵션.계정 !== undefined && !계정들.includes(옵션.계정)) { console.error(`--계정은 ${계정들.join(' · ')} 가운데 하나`); return 2; }
   if (옵션.원본 && 인자[0] !== '넣기') { console.error('--원본 · --720p는 넣기에만 쓴다'); return 2; }
+  // 12-10 두 계정 잠금을 없애 아무 일도 하지 않는 옛 옵션 — 쓰던 호출이 깨지지 않게 받기만 하고, 쓸 수 있는 명령은 예전 그대로 둔다
+  if (옵션.두계정보호건너뜀 && !['준비', '굽기', '4k', '넣기'].includes(인자[0])) { console.error('--두계정보호건너뜀은 준비 · 굽기 · 4k · 넣기에만 쓴다'); return 2; }
   if (인자[0] === '계정') return 계정보기();
   const [명령, 편인자, ...나머지] = 인자;
   if (!명령 || !편인자 || !['점검', '준비', '굽기', '띠', '넣기', '4k'].includes(명령)) {
@@ -465,7 +551,7 @@ function main(argv) {
     let 대상;
     try { 대상 = 사케대상파싱(편, 나머지); } catch (e) { console.error(`${e.message}\n쓰는 법: node tools/플로우영상.js 4k <편 폴더> <칸> [판] | <칸1[:판]> <칸2[:판]> … [--계정 <계정>]`); return 2; }
     const r = 사케실행(편, 대상, { 고정계정: 옵션.계정 });
-    if (!r.ok) console.error(`✗ 4K 업스케일 ${r.경고중단 ? '경고로 접음' : `실패 ${r.실패}건`}`);
+    if (!r.ok) console.error(`✗ 4K 업스케일 ${r.경고중단 ? '「비정상적인 활동」으로 멈춤' : `실패 ${r.실패}건`}`);
     return r.ok ? 0 : 1;
   }
 
@@ -483,13 +569,14 @@ function main(argv) {
     const sRes = 상태읽기상세();
     if (!sRes.ok) { console.error(`  ✗ ${sRes.오류}`); return 1; }
     const mRes = 메일맵읽기();
-    // --계정으로 고정해도 메일만 보지 않고 경고 쉼(24 · 48시간) · 두 계정 보호를 같은 잣대로 지킨다(GPT 6.2 P2-2)
+    // --계정으로 고정해도 같은 잣대(메일 · 상한 · 바닥)로 본다(GPT 6.2 P2-2)
     const 골라 = 계정고르기스냅샷(0, Date.now(), sRes.값, 고른계정 || null, mRes);
     const 계정 = 골라.계정;
     if (!계정) { console.log(`  ✗ 지금 낼 Flow 계정이 없음${골라.까닭 ? ` — ${골라.까닭}` : ''} — node tools/플로우영상.js 계정`); return 1; }
-    const holder = 공간잡기(편);
+    let holder;
+    try { holder = 공간잡기(편); } catch (e) { console.error(`  ✗ ${e.message}`); return 1; }
     let 끝 = false;
-    try { 끝 = 준비하기(편, 계정, 본); } finally { 공간놓기(편, holder, true); }
+    try { 끝 = 준비하기(편, 계정, 본, null, holder); } finally { 공간놓기(편, holder, true); }
     return 끝 ? 0 : 1;
   }
 
@@ -505,26 +592,25 @@ function main(argv) {
   const 같은key = ids.filter((id) => 낸key.has(`${id}\0${계획[id].key}`));
   if (같은key.length) { console.error(`이미 같은 key로 낸 칸: ${같은key.join(', ')} — 다시 구우려면 지시문.json의 그 칸 글을 고치고 계획.json key를 새 글의 구절로 바꾼다`); return 1; }
   let 실패 = 0;
-  let 연속경고중단 = false;
-  const 경고난계정 = new Set(); // 파일 기록이 실패해도 같은 실행 안에서 막힌 계정을 다시 고르지 않는다(Fable 설계 검토 P1)
+  const 경고난계정 = new Set(); // 「비정상적인 활동」이 난 계정은 이번 실행에서만 뺀다(12-10 유호님). 파일 기록이 실패해도 다시 고르지 않는다
   // 이번 실행에서 계정마다 상태적기에 실패해 디스크에 못 남은 샷 시각 — 11샷 뒤 12번째 기록이 실패해도 13번째를 막는다(GPT 6.2 r2 P1)
   const 이번실행미기록샷수 = new Map();
-  // 한 실행은 한 계정으로 이어 굽는다. 처음 고를 때 가장 오래 쉰 계정을 잡고, 일일 상한 · 크레딧 바닥에 닿을 때만 다음 계정으로 넘긴다(Fable 5.2 P2-2 —
+  // 한 실행은 한 계정으로 이어 굽는다. 처음 고를 때 가장 오래 쉰 계정을 잡고, 일일 상한 · 크레딧 바닥 · 「비정상적인 활동」 때만 다음 계정으로 넘긴다(Fable 5.2 P2-2 —
   // 샷마다 마지막사용때가 바뀌어 A → B → C → D로 돌며 프로젝트 만들기 · 그림 올리기를 되풀이했다)
   let 현재실행계정 = null;
   // 같은 편의 다른 실행(4k · 준비 · 굽기)이 함께 쓰는 작업 공간을 먼저 끝난 쪽이 닫지 않게 holder를 둔다(GA7). 도중에 던지면 pid가 죽어 다른 실행이 치운다
-  const 공간holder = 공간잡기(편);
-  const 경고접기 =(id, 계정, 때, 준비중) => {
-    경고난계정.add(계정);
-    연속경고중단 = true;
-    console.log(`  ✗ ${id} ${계정} ${준비중 ? '준비 중 ' : ''}「비정상적인 활동」 — 다른 계정으로 넘기지 않고 남은 샷까지 접음(${경고쉼시간(계정, 때)}시간 쉼)`);
-  };
+  let 공간holder;
+  try { 공간holder = 공간잡기(편); } catch (e) { console.error(`  ✗ ${e.message}`); return 1; }
+  const 다음길 = 고른계정 ? '고정 계정 중단' : '다음 정상 계정으로 전환';
+  // 세션 재부팅(공간 닫기)을 하지 못하면(실패 · 다른 실행이 써서 건너뜀) 오염된 공간으로 다음 계정을 열지 않고 실행 전체를 멈춘다(GPT 6.2 Sol r1 · r2 P1)
+  let 재부팅못함중단 = false;
+  try {
   for (const id of ids) {
     const 값 = Number(계획[id].cost) || 0;
     const 쓴 = [];
     let 받음 = null;
-    // 한 계정이 바닥으로 막히면 다른 계정으로 넘긴다(--계정을 준 때는 넘기지 않는다).
-    // 「비정상적인 활동」은 한 번만 떠도 기기·IP 단위 플래그일 수 있어 다른 계정으로 넘기지 않고 남은 샷까지 바로 접는다(12-06 아스트라 · 페이블 교차 검수 — 계정 2로 넘겨 연쇄 경고가 났다).
+    // 한 계정이 바닥이나 「비정상적인 활동」으로 막히면 이 샷을 다른 계정으로 이어 굽는다(--계정을 준 때는 넘기지 않는다).
+    // 한 샷에서 계정마다 한 번만 쓰므로(쓴) 모든 계정이 막히면 끝난다
     while (!받음 && 쓴.length < 계정들.length) {
       if (고른계정 && 쓴.length) break;
       const 골라 = 계정고르기(값, Date.now(), undefined, 고른계정 || null, undefined, 경고난계정, { 미기록샷수: 이번실행미기록샷수, 우선: 현재실행계정, 건너뜀: 쓴 });
@@ -533,9 +619,21 @@ function main(argv) {
       현재실행계정 = 골라.계정;
       쓴.push(골라.계정);
       const 준비흔적 = {};
-      const 준비끝 = 준비됨(편, 골라.계정, 계획, [id]) || 준비하기(편, 골라.계정, 본, 준비흔적);
-      // 준비가 됐다고 돌려줘도 경고가 보였으면 바로 접는다(GPT 6.2 P1-1 · Fable 5.2 P2-3)
-      if (준비흔적.비정상) { 경고접기(id, 골라.계정, 준비흔적.때, true); break; }
+      const 준비끝 = 준비됨(편, 골라.계정, 계획, [id]) || 준비하기(편, 골라.계정, 본, 준비흔적, 공간holder);
+      // 세션 재부팅은 준비하기가 이미 했다. 이 계정을 빼고 다음 정상 계정에서 이 샷을 이어 굽는다(고정이면 위에서 멈춘다)
+      if (준비흔적.비정상) {
+        경고난계정.add(골라.계정);
+        현재실행계정 = null;
+        if (준비흔적.재부팅못함) {
+          console.error(준비흔적.재부팅상태 === '실패'
+            ? `  ✗ ${id} ${골라.계정} 준비 중 「비정상적인 활동」 — 세션 재부팅 실패로 다른 계정으로 넘기지 않고 멈춤`
+            : `  ✗ ${id} ${골라.계정} 준비 중 「비정상적인 활동」 — 세션 재부팅 못함(${준비흔적.재부팅이유})으로 다른 계정으로 넘기지 않고 멈춤`);
+          재부팅못함중단 = true;
+          break;
+        }
+        console.log(`  · ${id} ${골라.계정} 준비 중 「비정상적인 활동」 — ${다음길}`);
+        continue;
+      }
       if (!준비끝) { console.log(`  ✗ ${id} ${골라.계정} 준비 실패`); continue; }
       const run = 다음run(편, id);
       console.log(`${id} → ${run} (${골라.계정})`);
@@ -552,30 +650,81 @@ function main(argv) {
       받음 = r.줄.find((s) => s.step && s.step.startsWith('받음'));
       const 비정상 = 비정상줄(r.줄);
       const 바닥막힘 = r.줄.some((s) => /Flow 크레딧 바닥/.test(JSON.stringify(s)));
-      if (비정상) { 경고접기(id, 골라.계정, 끝때, false); break; }
+      if (비정상) {
+        경고난계정.add(골라.계정);
+        현재실행계정 = null;
+        const 재부팅 = 세션재부팅(편, 공간holder);
+        // 공유건너뜀이면 다른 실행이 쓰는 공간은 닫지 않고 그대로 두되, 그 오염된 공간으로 다음 계정을 열지도 않는다(GPT 6.2 Sol r2 P1)
+        if (재부팅.상태 !== '재부팅됨') {
+          console.error(재부팅.상태 === '실패'
+            ? `  ✗ ${id} ${골라.계정} 「비정상적인 활동」 — 세션 재부팅 실패(${재부팅.이유})로 다른 계정으로 넘기지 않고 멈춤`
+            : `  ✗ ${id} ${골라.계정} 「비정상적인 활동」 — 세션 재부팅 못함(같은 편의 다른 실행 ${재부팅.남은}개가 작업 공간을 쓰는 중)으로 다른 계정으로 넘기지 않고 멈춤`);
+          재부팅못함중단 = true;
+          break;
+        }
+        if (받음) {
+          console.log(`  · ${id} ${골라.계정} 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 ${다음길}`);
+          continue; // 이미 받았으면 이 샷은 성공으로 끝나고 다음 샷부터 다른 계정으로 간다
+        }
+        // 생성 시작을 누른 뒤 Flow가 모든 판 실패(환불)를 확정하지 않았으면 이미 과금됐을 수 있다 — 이 칸은 다른 계정으로 다시 굽지 않는다(GPT 6.2 Sol r1 P0)
+        if (!미과금확정(r.줄, 계획[id].n || 1, { 편, run })) {
+          console.log(`  ✗ ${id} ${골라.계정} 생성 시작 뒤 「비정상적인 활동」(미과금 미확정) — 중복 과금을 막으려고 이 칸은 다른 계정으로 자동 재시도하지 않음`);
+          break;
+        }
+        console.log(`  · ${id} ${골라.계정} 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 ${다음길}`);
+        continue;
+      }
       if (!받음 && !바닥막힘) break;
     }
+    if (재부팅못함중단) break;
     if (!받음) { 실패 += 1; console.log(`  ✗ ${id} 받지 못함`); }
-    if (연속경고중단) break;
   }
-  공간놓기(편, 공간holder, true);
-  // 경고로 접었으면 그 샷을 받았어도 실패로 끝낸다(GPT 6.2 P2-1 · Fable 5.2 P3-1)
-  return 실패 || 연속경고중단 ? 1 : 0;
+  } finally {
+    공간놓기(편, 공간holder, true);
+  }
+  if (재부팅못함중단) { console.error('✗ 「비정상적인 활동」 뒤 작업 공간을 다시 열 수 없어 굽기를 멈춤 — 공간 상태를 확인한 뒤 다시 실행한다'); return 1; }
+  // 경고가 났어도 다른 계정으로 모든 샷을 받았으면 0, 하나라도 못 받았으면 1
+  return 실패 ? 1 : 0;
 }
 
 /** 실행기 줄에 「비정상적인 활동」이 보였나 */
 const 비정상줄 = (줄) => 줄.some((s) => /비정상적인 활동/.test(JSON.stringify(s)));
 /** 생성 시작을 눌렀거나 받았으면 샷 하나를 쓴 것(일일 상한이 센다) */
 const 샷씀 = (줄) => 줄.some((s) => typeof s.step === 'string' && (s.step.startsWith('생성 시작 누름') || s.step.startsWith('받음')));
-/** 방금(때) 경고가 난 그 계정이 실제로 쉬는 시간(24 또는 48) — 기록을 못 적었어도 방금 경고를 넣어 센다 */
-function 경고쉼시간(계정, 때) {
-  const sRes = 상태읽기상세(때);
-  const 경고 = [...(((sRes.ok && sRes.값[계정]) || {}).경고 || [])];
-  if (!경고.includes(때)) 경고.push(때);
-  const 쉼 = 경고쉼상태(계정, 경고, 때);
-  return 쉼 ? Math.round((쉼.풀림 - 때) / 3600_000) : 24;
+const 제출뒤단계 = ['접수 확인', '크레딧 접수 뒤', '기다림', '판 결과', '받을 판 없음', '받음'];
+/** 실행기 줄에 생성 시작 누름이나 그 뒤에만 나오는 단계가 있나 */
+const 제출뒤줄있음 = (줄) => 샷씀(줄) || 줄.some((s) => typeof s.step === 'string' && 제출뒤단계.some((p) => s.step.startsWith(p)));
+/** clip.mjs가 「생성 시작」을 누르기 직전에 남기는 디스크 흔적(<run>.submit.lock · results.json[run].submittedMs · submittedAt · accepted)이 있나.
+ *  stdout이 끊기거나 줄이 빠져도 이것이 있으면 눌렀을 수 있다고 본다(GPT 6.2 Sol r2 P0) */
+function 제출흔적있음(편, run) {
+  if (!편 || !run) return false;
+  try { if (fs.existsSync(path.join(편, '영상칸', 'flow', `${run}.submit.lock`))) return true; } catch {}
+  const rec = 결과(편)[run];
+  if (!rec || typeof rec !== 'object') return false;
+  return Number.isFinite(rec.submittedMs) || rec.accepted === true || Boolean(rec.submittedAt);
 }
-
+/** 이 샷이 과금되지 않았다고 확정할 수 있나(GPT 6.2 Sol r1 · r2 P0).
+ *  누르기 전이면(제출 뒤 줄도, 디스크 제출 흔적도 없음) 실행기가 오류 · 끝 · 경고를 실제로 남겼을 때만 true — 줄이 비었으면(크래시 · 끊김) false.
+ *  누른 뒤에는 Flow가 모든 판 실패를 확정한 때(판 결과에 제목 · 영상 없이 실패 판이 기대 수 이상, 「받을 판 없음」, 끝 줄 stop이 「모든 판 실패」)만 true.
+ *  받았거나 시간 넘김 · 끊김 · 오류만 남은 모호한 상태는 false. 옵션 { 편, run }을 주면 디스크 제출 흔적도 본다 */
+function 미과금확정(줄, 기대판수 = 1, 옵션 = {}) {
+  if (!Array.isArray(줄)) return false;
+  const 단계 = (s) => (s && typeof s.step === 'string' ? s.step : '');
+  if (줄.some((s) => 단계(s).startsWith('받음'))) return false;
+  const 디스크제출 = Boolean(옵션 && 옵션.편 && 옵션.run && 제출흔적있음(옵션.편, 옵션.run));
+  const 제출후 = 제출뒤줄있음(줄) || 디스크제출;
+  if (!제출후) {
+    const 남김 = 줄.some((s) => 단계(s).startsWith('오류') || 단계(s) === '끝') || 비정상줄(줄);
+    return 줄.length > 0 && 남김 && !디스크제출;
+  }
+  const 기대 = Math.max(1, Number(기대판수) || 1);
+  const 판결과 = 줄.some((s) => 단계(s).startsWith('판 결과') && Array.isArray(s.titles) && s.titles.length === 0
+    && Number(s.videos || 0) === 0 && Number(s.failTitles || 0) >= 기대);
+  const 받을판없음 = 줄.some((s) => 단계(s).startsWith('받을 판 없음'));
+  const 끝줄 = [...줄].reverse().find((s) => 단계(s) === '끝');
+  const 전판실패 = Boolean(끝줄) && typeof 끝줄.stop === 'string' && 끝줄.stop.startsWith('모든 판 실패');
+  return 판결과 && 받을판없음 && 전판실패;
+}
 /** 이 편의 그 계정 프로젝트와, 칸들이 쓰는 그림이 다 올라가 있나 */
 function 준비됨(편, 계정, 계획, ids) {
   const res = 결과(편);
@@ -585,12 +734,19 @@ function 준비됨(편, 계정, 계획, ids) {
 }
 
 /** 그 계정에 이 편의 프로젝트를 만들고(처음 한 번) 안 올린 시작 · 끝 그림을 올린다. 크레딧은 쓰지 않는다.
- *  실행기 줄에 「비정상적인 활동」이 보이면 그 자리에서 false로 멈추고, 흔적을 주면 흔적.비정상 = true · 흔적.때로 알린다(굽기가 다른 계정으로 넘기지 않게) */
-function 준비하기(편, 계정, 본, 흔적 = null) {
+ *  실행기 줄에 「비정상적인 활동」이 보이면 그 자리에서 false로 멈추고, 흔적을 주면 흔적.비정상 = true · 흔적.때로 알린다(굽기가 이 계정을 빼고 다음 계정으로 넘기게).
+ *  이때 이 편의 ego 세션을 여기서 한 번 재부팅한다(holder = 부르는 쪽이 쥔 공간 holder) */
+function 준비하기(편, 계정, 본, 흔적 = null, holder = null) {
   const 경고봄 = (r) => {
     if (!비정상줄(r.줄)) return false;
     if (흔적) { 흔적.비정상 = true; 흔적.때 = r.때; }
     console.log(`  ✗ ${계정} 준비 중 「비정상적인 활동」 — 더 올리지 않고 멈춤`);
+    const 재부팅 = 세션재부팅(편, holder);
+    if (흔적) {
+      흔적.재부팅상태 = 재부팅.상태;
+      흔적.재부팅못함 = 재부팅.상태 !== '재부팅됨';
+      흔적.재부팅이유 = 재부팅.상태 === '공유건너뜀' ? `같은 편의 다른 실행 ${재부팅.남은}개가 작업 공간을 쓰는 중` : (재부팅.이유 || '작업 공간을 닫지 못함');
+    }
     return true;
   };
   const 돌려적기 = (파일, v4) => {
@@ -679,7 +835,7 @@ function 상태읽기상세(now = Date.now()) {
   for (const [k, v] of Object.entries(base.값)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const a = { ...v, ...(Array.isArray(v.경고) ? { 경고: [...v.경고] } : {}) };
-      // 비기본 계정의 기본 잔액도 지금 flow_메일.json 메일의 해시와 맞을 때만 쓴다 — 메일을 바꾸면 옛 잔액이 새 계정을 막지 않게(GPT 6.2 P1). 경고는 기기·IP 보호용이라 남긴다
+      // 비기본 계정의 기본 잔액도 지금 flow_메일.json 메일의 해시와 맞을 때만 쓴다 — 메일을 바꾸면 옛 잔액이 새 계정을 막지 않게(GPT 6.2 P1). 경고는 이력이라 남긴다
       // 사용 기록(마지막사용때 · 사용 · 오늘사용)도 같은 잣대로 — 옛 메일 계정의 쉰 때와 오늘 샷이 새 계정을 막지 않게(GPT 6.2 P2-4)
       if (비기본(k) && !(v.메일해시 && v.메일해시 === 현재해시(k))) { delete a.크레딧; delete a.크레딧때; delete a.마지막사용때; delete a.사용; delete a.오늘사용; }
       상태[k] = a;
@@ -827,46 +983,16 @@ function 상태적기(계정, 줄, now = Date.now(), 옵션 = {}) {
   if (샷) 사건.샷 = 1;
   return 기록덧붙이기(사건);
 }
-/** 그 계정의 경고 쉼 — 쉬는 중이면 { 까닭, 풀림 }, 아니면 null.
- *  48시간 안에 이어진 두 경고가 있고 그 뒤 경고가 48시간 안이면 48시간 쉼, 아니면 마지막 경고부터 24시간 쉼 */
-function 경고쉼상태(계정, 경고, now) {
-  const 지난 = (경고 || []).filter((t) => Number.isFinite(t) && t <= now).sort((x, y) => x - y);
-  if (!지난.length) return null;
-  const 마지막 = 지난[지난.length - 1];
-  for (let i = 지난.length - 1; i >= 1; i -= 1) {
-    if (now - 지난[i] >= 거듭경고쉼) break;
-    if (지난[i] - 지난[i - 1] <= 거듭경고창) { // 꼭 48시간 사이도 거듭 경고로 본다(GPT 6.2 P3-1)
-      const 오늘둘 = 지난.filter((t) => kst날(t) === kst날(now)).length >= 2;
-      return {
-        까닭: `${계정} ${오늘둘 ? '오늘' : '48시간 안에'} 「비정상적인 활동」 두 번 — 마지막 경고부터 48시간 쉼`,
-        풀림: 지난[i] + 거듭경고쉼,
-      };
-    }
-  }
-  if (now - 마지막 < 경고쉼) return { 까닭: `${계정} 24시간 안에 「비정상적인 활동」 — 24시간 쉼`, 풀림: 마지막 + 경고쉼 };
-  return null;
-}
 /** 오늘(KST) 그 계정이 낸 샷 수 — 사용 목록이 있으면 now로 다시 세고, 없으면 상태의 오늘사용을 쓴다 */
 function 오늘사용수(a, now) {
   if (Array.isArray(a.사용)) return a.사용.filter((t) => Number.isFinite(t) && t <= now && kst날(t) === kst날(now)).length;
   return Number(a.오늘사용) || 0;
 }
-/** 실행 = { 샷수: Map<계정, 샷 시각[]>(이번 실행에서 낸 샷 — 기록 실패에도 상한을 지킨다), 우선: 이번 실행이 쓰던 계정, 건너뜀: 이번 샷에서 이미 써 본 계정[] } */
+/** 제외 = 이번 실행에서 「비정상적인 활동」이 난 계정들(그 계정만 뺀다 — 기록된 지난 경고는 고르기에 쓰지 않는다, 12-10 유호님).
+ *  실행 = { 샷수: Map<계정, 샷 시각[]>(이번 실행에서 낸 샷 — 기록 실패에도 상한을 지킨다), 우선: 이번 실행이 쓰던 계정, 건너뜀: 이번 샷에서 이미 써 본 계정[] } */
 function 계정고르기스냅샷(값, now, 실상태, 고정, mRes, 제외 = null, 실행 = null) {
   const 실메일맵 = mRes.ok ? mRes.값 : {};
   const 메일오류 = mRes.ok ? null : mRes.오류;
-  // 이번 실행에서 「비정상적인 활동」이 한 번이라도 났으면 기기·IP 단위 플래그일 수 있어 어느 계정도 더 고르지 않는다(12-06 아스트라 교차 검수)
-  if (제외 && 제외.size >= 1) {
-    return { 계정: null, 까닭: `이번 실행에서 ${[...제외].join(' · ')} 「비정상적인 활동」 — 다른 계정으로 번지지 않게 남은 계정 보호를 위해 접음` };
-  }
-  // 기록된 상태에서 24시간 안에 두 계정 이상 경고면 기기·IP 탓일 수 있어 남은 계정을 보호한다(Fable 설계 검토 P1)
-  const 최근경고계정 = 계정들.filter((계정) => {
-    const 경고 = ((실상태[계정] || {}).경고 || []).filter((t) => t <= now);
-    return 경고.some((t) => now - t < 경고쉼);
-  });
-  if (최근경고계정.length >= 2) {
-    return { 계정: null, 까닭: `최근 24시간 안에 두 계정 이상(${최근경고계정.join(' · ')}) 「비정상적인 활동」 — 남은 계정 보호를 위해 접음` };
-  }
   const 상한 = 일일상한();
   const 까닭 = [];
   const 건너뜀 = new Set((실행 && 실행.건너뜀) || []);
@@ -878,13 +1004,12 @@ function 계정고르기스냅샷(값, now, 실상태, 고정, mRes, 제외 = nu
   const 이번 = (계정) => 센수(실행 && 실행.샷수, 계정);
   const 미기록 = (계정) => 센수(실행 && 실행.미기록샷수, 계정);
   const 후보 = (고정 ? [고정] : 계정들).filter((계정) => {
+    if (제외 && 제외.has(계정)) { 까닭.push(`${계정} 이번 실행에서 「비정상적인 활동」 — 세션 재부팅 후 건너뜀`); return false; }
     if (건너뜀.has(계정)) { 까닭.push(`${계정} 이번 샷에서 이미 씀`); return false; }
     if (!Object.hasOwn(기본메일, 계정) && 메일오류) { 까닭.push(`${계정} ${메일오류}`); return false; }
     const m = 계정메일상세(계정, 실메일맵);
     if (!m.메일) { 까닭.push(m.까닭); return false; }
     const a = 실상태[계정] || {};
-    const 쉼 = 경고쉼상태(계정, a.경고, now);
-    if (쉼) { 까닭.push(쉼.까닭); return false; }
     const 오늘 = Math.max(오늘사용수(a, now) + 미기록(계정), 이번(계정));
     if (오늘 >= 상한) { 까닭.push(`${계정} 오늘 ${오늘}샷 — 일일 상한 ${상한}`); return false; }
     // 읽은 뒤 다시 차는 때가 지났으면 다시 찬 것으로 본다(읽은 적 없으면 모름 — 내 보고 실행기가 접수 전에 잰다)
@@ -1079,19 +1204,14 @@ function 사케대상파싱(편, 나머지) {
   return 대상.filter(({ id, 판 }) => (본.has(`${id}_${판}`) ? false : (본.add(`${id}_${판}`), true)));
 }
 
-/** 4K 업스케일을 그 계정으로 내도 되나 — 메일 · 두 계정 보호 · 경고 쉼 · 바닥은 굽기(계정고르기스냅샷)와 같게 보고, 일일 상한(샷 수)은 보지 않는다 */
+/** 4K 업스케일을 그 계정으로 내도 되나 — 메일 · 바닥은 굽기(계정고르기스냅샷)와 같게 보고, 일일 상한(샷 수)과 지난 경고 이력은 보지 않는다 */
 function 업스케일계정검사(계정, now, sRes, mRes, 값 = MAX_4K_COST) {
   if (!sRes || !sRes.ok) return { ok: false, 까닭: (sRes && sRes.오류) || '계정 상태를 못 읽음' };
   if (!계정들.includes(계정)) return { ok: false, 까닭: `모르는 Flow 계정: ${계정}` };
   if (!Object.hasOwn(기본메일, 계정) && !(mRes && mRes.ok)) return { ok: false, 까닭: `${계정} ${(mRes && mRes.오류) || 'flow_메일.json을 못 읽음'}` };
   const m = 계정메일상세(계정, mRes && mRes.ok ? mRes.값 : {});
   if (!m.메일) return { ok: false, 까닭: m.까닭 };
-  const 상태 = sRes.값 || {};
-  const 최근경고계정 = 계정들.filter((x) => ((상태[x] || {}).경고 || []).some((t) => Number.isFinite(t) && t <= now && now - t < 경고쉼));
-  if (최근경고계정.length >= 2) return { ok: false, 까닭: `최근 24시간 안에 두 계정 이상(${최근경고계정.join(' · ')}) 「비정상적인 활동」 — 남은 계정 보호를 위해 접음` };
-  const a = 상태[계정] || {};
-  const 쉼 = 경고쉼상태(계정, a.경고, now);
-  if (쉼) return { ok: false, 까닭: 쉼.까닭 };
+  const a = (sRes.값 || {})[계정] || {};
   const 찼다 = a.크레딧때 && 다음다시참(계정, a.크레딧때) <= now;
   if (Number.isFinite(a.크레딧) && !찼다 && a.크레딧 - 값 < 바닥) return { ok: false, 까닭: `${계정} 크레딧 ${a.크레딧} — 4K ${값}을 쓰면 바닥 ${바닥} 밑` };
   return { ok: true, 까닭: null };
@@ -1157,13 +1277,14 @@ function 캐시거절글(id, 판, 캐시) {
 }
 
 /** 판들을 차례로(하나씩) 4K로 받는다. 유효한 4K 캐시는 다시 받지 않고, 어느 판이든 실패하면 남은 판(유료)을 부르지 않고 바로 멈추며(GA9),
- *  경고가 한 번 뜨면 남은 판까지 접는다 → { ok, 실패, 경고중단 } */
+ *  「비정상적인 활동」이 뜨면 이 편의 ego 세션을 재부팅하고 이번 묶음을 멈춘다(유료 누름이 겹치지 않게 다시 누르지 않음) → { ok, 실패, 경고중단 } */
 function 사케실행(편, 대상들, 옵션 = {}) {
   let 브라우저엶 = false;
   let 실패 = 0;
   let 경고중단 = false;
   const 받음 = path.join(편, '영상칸', '받음');
-  const holder = 공간잡기(편);
+  let holder;
+  try { holder = 공간잡기(편); } catch (e) { console.error(`  ✗ ${e.message}`); return { ok: false, 실패: 1, 경고중단: false }; }
   try {
     for (const { id, 판 } of 대상들) {
       const 이름4k = `${id}_${판}_4k.mp4`;
@@ -1201,7 +1322,10 @@ function 사케실행(편, 대상들, 옵션 = {}) {
       상태적기(찾음.account, r.줄, 끝때, { 샷: 0 });
       if (비정상줄(r.줄)) {
         경고중단 = true;
-        console.log(`  ✗ ${id}_${판} ${찾음.account} 「비정상적인 활동」 — 남은 4K 업스케일까지 접음(${경고쉼시간(찾음.account, 끝때)}시간 쉼)`);
+        console.log(`  ✗ ${id}_${판} ${찾음.account} 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 이번 4K 묶음을 멈춤(바로 다시 실행할 수 있음)`);
+        const 재부팅 = 세션재부팅(편, holder);
+        if (재부팅.상태 === '재부팅됨') 브라우저엶 = false; // 이미 닫았으면 끝에서 또 닫지 않는다
+        else if (재부팅.상태 === '실패') console.error(`  ✗ 해당 Flow ego 세션 재부팅 실패(${재부팅.이유}) — 작업 공간 상태를 확인한 뒤 다시 실행한다`);
         break;
       }
       const v = fs.existsSync(dst4k) ? 영상정보(dst4k) : null;
@@ -1259,5 +1383,6 @@ module.exports = {
   점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기,
   판기록찾기, 사케대상파싱, 업스케일계정검사, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText,
   캐시4k검사, matchesExpected4kDownloadName, mp4머리확인,
+  미과금확정, 제출흔적있음, 세션재부팅, 공간잡기, 공간놓기,
 };
 if (require.main === module) process.exit(main(process.argv.slice(2)));
