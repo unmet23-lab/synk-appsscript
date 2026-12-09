@@ -3989,7 +3989,9 @@ const MOTIF_PERSONA_ENGINE = (() => {
         if (state.persona.pre_switch_checkpoint) state.persona.pre_switch_checkpoint.valid = false;
         const entry = {
           started_at: ev.ts,
-          finalize_at: ev.payload?.finalize_at || ev.ts,
+          // srv9 GD5: finalize_at이 없거나 잘못되면 요청 시각 + 30초를 기본 유예로 쓴다
+          finalize_at: Number.isFinite(Date.parse(ev.payload?.finalize_at)) ? ev.payload.finalize_at
+            : (Number.isFinite(Date.parse(ev.ts)) ? new Date(Date.parse(ev.ts) + 30_000).toISOString() : ev.ts),
           target_wipe_epoch: nextEpoch,
           wipe_epoch: Number(ev.wipe_epoch) || 0,
           wipe_id: typeof ev.payload?.wipe_id === 'string' && ev.payload.wipe_id ? ev.payload.wipe_id : null,
@@ -4059,7 +4061,9 @@ const MOTIF_PERSONA_ENGINE = (() => {
             if (!targetEpochStale && !epochStale) { matchIdx = wIdx; break; }
           }
         }
-        if (matchIdx < 0) {
+        // srv9 GD6: 유예 기한이 지난 뒤 도착한 취소는 유예를 풀지 않는다
+        const matchFinalizeMs = matchIdx >= 0 ? Date.parse(activePendingWipes[matchIdx].finalize_at) : NaN;
+        if (matchIdx < 0 || (Number.isFinite(matchFinalizeMs) && Date.parse(ev.ts) > matchFinalizeMs)) {
           if (typeof onWipeCancelled === 'function') onWipeCancelled(ev, state);
           continue;
         }
@@ -4270,7 +4274,8 @@ const MOTIF_PERSONA_ENGINE = (() => {
       }
 
       // 만 14세 미만 저장 중단/확인 대기 중에는 신규 기억 저장 사건 무시
-      if (state.storage_frozen_under_14 || state.pending_under_14_confirm) {
+      // srv9 GD4: 통째 삭제 유예 중에 병합된 신규 기억 사건도 같은 기준으로 무시한다
+      if (state.storage_frozen_under_14 || state.pending_under_14_confirm || activePendingWipes.length > 0) {
         if (!['consent_updated', 'minor_relocked', 'wipe_requested', 'wipe_finalized'].includes(ev.kind)) {
           continue;
         }
@@ -7511,6 +7516,24 @@ export function createSolioMotifSync({
     }
     return { events: kept, compactedCancelCps: cps };
   }
+  // sync9 Carbon E1: 상한에 꽉 찬 원장에 미성년 보호 사건을 넣을 자리가 없으면 보호 · 구조 사건과 이번에 넣는 사건을 뺀 가장 오래된 일반 사건부터 need건 정리한다
+  // (정리된 사건을 가리키던 취소 체크포인트는 직전 생존 사건으로 다시 고정한다. 정리할 일반 사건이 모자라면 null)
+  function trimOldestGeneralEvents(events, need, keep, cps) {
+    const drop = new Set();
+    for (let idx = 0; idx < events.length && drop.size < need; idx++) {
+      const cev = events[idx];
+      if (isObject(cev) && !keep.has(cev) && !PROTECTED_NON_DELETABLE_KINDS.has(cev.kind) && cev.kind !== 'adult_verified') drop.add(idx);
+    }
+    if (drop.size < need) return null;
+    const kept = events.filter((_, idx) => !drop.has(idx));
+    const survivingIds = new Set(kept.filter(isObject).map(ev => ev.id));
+    const nextCps = cps.map(cp => {
+      if (!isObject(cp) || !cp.after_event_id || survivingIds.has(cp.after_event_id)) return cp;
+      const origIdx = events.findIndex(ev => isObject(ev) && ev.id === cp.after_event_id);
+      return origIdx < 0 ? cp : { ...cp, after_event_id: findReplacementCancelAnchor(events, origIdx, survivingIds) };
+    });
+    return { events: kept, cps: nextCps };
+  }
   // sync8 GC14 · srv8-r2 Q40: 지금 카드(activeCardId · 가장 최근 발급분)와 생존 사건이 참조하는 취소 체크포인트는 상한 없이 모두 지키고,
   // 아무도 참조하지 않는 과거 이력에만 꼬리 상한(max)을 둔다(원래 순서 유지)
   function capCancelCheckpoints(cps, events, max = 20, activeCardId = null) {
@@ -7772,6 +7795,8 @@ export function createSolioMotifSync({
         keptStamped = stamped.filter(isGuard);
         const droppedIds = new Set(stamped.filter(ev => !isGuard(ev)).map(ev => ev.id));
         combinedEvents = combinedEvents.filter(ev => !droppedIds.has(ev?.id));
+        const trimmed = combinedEvents.length > L.maxEvents ? trimOldestGeneralEvents(combinedEvents, combinedEvents.length - L.maxEvents, new Set(keptStamped), compactedCancelCps) : null;
+        if (trimmed) ({ events: combinedEvents, cps: compactedCancelCps } = trimmed);
         if (combinedEvents.length > L.maxEvents) {
           combinedEvents = bundle.events;
           compactedCancelCps = [...initialCancelCps];
@@ -7828,6 +7853,9 @@ export function createSolioMotifSync({
               });
             }
           }
+          // sync9 Carbon E1: 상쇄할 확인 대기가 없거나 모자라도 가장 오래된 일반 사건을 정리해 해결 사건과 잠금을 상한 안에 저장한다
+          const trimmed = combinedEvents.length > L.maxEvents ? trimOldestGeneralEvents(combinedEvents, combinedEvents.length - L.maxEvents, new Set(stamped), compactedCancelCps) : null;
+          if (trimmed) ({ events: combinedEvents, cps: compactedCancelCps } = trimmed);
           if (combinedEvents.length > L.maxEvents && (hasGuard || previous.bundle?.meta?.pending_under_14_confirm === true)) {
             combinedEvents = bundle.events;
             compactedCancelCps = [...initialCancelCps];

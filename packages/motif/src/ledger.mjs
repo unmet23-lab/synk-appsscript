@@ -1667,7 +1667,8 @@ export function foldLedger(
     if (ev.id) lastFoldedEventId = ev.id;
 
     // GA13: 현재 에포크의 제안은 개별 삭제로 파기됐어도 주간 상한 집계에 남긴다(통째 삭제 · 만 14세 미만 파기에서만 초기화)
-    if (ev.kind === 'catalyst_proposed') {
+    // srv9 GD10: 만 14세 미만 동결 · 확인 대기 · 삭제 유예 관문에 막혀 무시되는 제안은 집계하지 않는다
+    if (ev.kind === 'catalyst_proposed' && !(state.storage_frozen_under_14 || state.pending_under_14_confirm || activePendingWipes.length > 0)) {
       const key = ev.payload?.proposal_id || ev.ref_proposal_id || ev.id;
       if (key && !weeklyProposedTs.has(key)) weeklyProposedTs.set(key, ev.ts);
     }
@@ -1755,6 +1756,10 @@ export function foldLedger(
     }
     function isolateMinorRelationData() {
       state.domain_overlays.relation_values = {};
+      // srv9 GD2: 가족 사생활 원문(sensitive_raw 꼬리표 · 가족 민감 표현)을 담은 기본 기억도 함께 비운다
+      for (const [k, entry] of Object.entries(state.universal_core || {})) {
+        if (entry?.sensitivity_tag === 'sensitive_raw' || FAMILY_PRIVATE_SENSITIVE_RE.test(String(entry?.value ?? '').normalize('NFKC'))) delete state.universal_core[k];
+      }
       const zeroSocial = Object.fromEntries(Object.keys(state.persona.deltas.daily_social).map(a => [a, 0]));
       state.persona.deltas.daily_social = { ...zeroSocial };
       if (state.persona.auto_deltas?.daily_social) state.persona.auto_deltas.daily_social = { ...zeroSocial };
@@ -1873,7 +1878,9 @@ export function foldLedger(
       if (state.persona.pre_switch_checkpoint) state.persona.pre_switch_checkpoint.valid = false;
       const entry = {
         started_at: ev.ts,
-        finalize_at: ev.payload?.finalize_at || ev.ts,
+        // srv9 GD5: finalize_at이 없거나 잘못되면 요청 시각 + 30초를 기본 유예로 쓴다
+        finalize_at: Number.isFinite(Date.parse(ev.payload?.finalize_at)) ? ev.payload.finalize_at
+          : (Number.isFinite(Date.parse(ev.ts)) ? new Date(Date.parse(ev.ts) + 30_000).toISOString() : ev.ts),
         target_wipe_epoch: nextEpoch,
         wipe_epoch: Number(ev.wipe_epoch) || 0,
         wipe_id: typeof ev.payload?.wipe_id === 'string' && ev.payload.wipe_id ? ev.payload.wipe_id : null,
@@ -1943,6 +1950,9 @@ export function foldLedger(
         }
       }
       if (matchIdx < 0) continue;
+      // srv9 GD6: 유예 기한이 지난 뒤 도착한 취소는 유예를 풀지 않는다
+      const matchFinalizeMs = Date.parse(activePendingWipes[matchIdx].finalize_at);
+      if (Number.isFinite(matchFinalizeMs) && Date.parse(ev.ts) > matchFinalizeMs) continue;
       activePendingWipes.splice(matchIdx, 1);
       state.pending_wipe = activePendingWipes.length ? activePendingWipes[activePendingWipes.length - 1] : null;
       const reissued = evIdGen('ckpt');
@@ -2162,7 +2172,8 @@ export function foldLedger(
     }
 
     // 만 14세 미만 저장 중단/확인 대기 중에는 신규 기억 저장 사건 무시
-    if (state.storage_frozen_under_14 || state.pending_under_14_confirm) {
+    // srv9 GD4: 통째 삭제 유예 중에 병합된 신규 기억 사건도 같은 기준으로 무시한다
+    if (state.storage_frozen_under_14 || state.pending_under_14_confirm || activePendingWipes.length > 0) {
       if (!['consent_updated', 'minor_relocked', 'wipe_requested', 'wipe_finalized'].includes(ev.kind)) {
         continue;
       }
@@ -2665,7 +2676,8 @@ export function foldLedger(
             const proposalTopicPath = validTopic(p.topic_path) || validTopic(item.topic_path);
             const approvedTopicPath = existingTopicPath || proposalTopicPath;
             const blockedPathsNow = Object.keys(state.blocked_topics);
-            if ([existingTopicPath, proposalTopicPath].some(tp => tp && blockedPathsNow.some(bp => isUnderTopicPath(tp, bp)))) {
+            // srv9 GD11: 원래 제안 주제(item.topic_path)와 승인 사건 주제를 모두 검사한다
+            if ([existingTopicPath, validTopic(p.topic_path), validTopic(item.topic_path)].some(tp => tp && blockedPathsNow.some(bp => isUnderTopicPath(tp, bp)))) {
               break;
             }
             const tag = (isHealthRaw || isFamilyRaw)
@@ -2905,7 +2917,13 @@ export function extractCompanySyncEvents(personalState, { now = new Date().toISO
     || personalState.pending_under_14_confirm || personalState.access_quarantined) return [];
   // C3 · CC1 · srv5 CC4: 회사 칸이 통째 삭제된 뒤(wipe_epoch >= 1)에도 새 미러 사건이 GB2에 버려지지 않고 기본 ID도 에포크별로 고유하게 만든다
   const companyEpoch = Number.isSafeInteger(targetWipeEpoch) && targetWipeEpoch >= 0 ? targetWipeEpoch : 0;
-  const gen = typeof idGen === 'function' ? idGen : slot => `sync-${slot}-${companyEpoch}-${personalState.memory_version}`;
+  // srv9 GD12: 기본 ID에 원본 사건 ID · 값의 짧은 결정론 해시를 붙여 같은 개인 판 번호의 오프라인 동시 변경끼리 충돌하지 않게 한다
+  const shortHash = text => {
+    let h = 0x811c9dc5;
+    for (let k = 0; k < text.length; k++) h = Math.imul(h ^ text.charCodeAt(k), 0x01000193);
+    return (h >>> 0).toString(36);
+  };
+  const gen = typeof idGen === 'function' ? idGen : (slot, srcEventId = null, value = null) => `sync-${slot}-${companyEpoch}-${personalState.memory_version}-${shortHash(`${srcEventId ?? ''}\u0000${value ?? ''}`)}`;
   const out = [];
 
   for (const slotKey of COMPANY_SYNC_WHITELIST) {
@@ -2913,7 +2931,7 @@ export function extractCompanySyncEvents(personalState, { now = new Date().toISO
       // GC2: 실제 개인 honorific 설정 사건 ID를 기록해 개별 삭제 시 회사 칸 사본도 연쇄 물리 삭제되게 함
       if (!personalState.honorific_event_id) continue;
       out.push(createEvent({
-        id: gen('honorific'),
+        id: gen('honorific', personalState.honorific_event_id, personalState.persona.honorific),
         ts: now,
         kind: 'company_sync_mirrored',
         subject_id: personalState.subject_id,
@@ -2941,7 +2959,7 @@ export function extractCompanySyncEvents(personalState, { now = new Date().toISO
       continue;
     }
     out.push(createEvent({
-      id: gen(slotKey),
+      id: gen(slotKey, entry.event_id, String(entry.value)),
       ts: now,
       kind: 'company_sync_mirrored',
       subject_id: personalState.subject_id,
