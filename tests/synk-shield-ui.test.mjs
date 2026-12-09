@@ -1138,3 +1138,348 @@ test('URL: 자격 증명 가림 · 전각 호스트 · 깨진 IPv4 · 문자열 
   const r = realBridge();
   for (const bad of [[null], [1], [{}], ['https://naver.com', undefined]]) assert.equal((await r.b.provides.checkUrls(bad)).error, 'INVALID_ARGUMENT');
 });
+
+// ───────────── 브리지 · 업데이터 경계 회귀(가짜 엔진) ─────────────
+const lockUtil = requireCjs(path.join(ROOT, 'desktop', 'src', 'solio-motif-lock.cjs'));
+const shaOf = b => crypto.createHash('sha256').update(b).digest('hex');
+const waitMs = ms => new Promise(r => setTimeout(r, ms));
+/* run(q) · scan(q)가 돌려준 값이 있으면 그것을, 없으면 무난한 성공을 엔진 응답으로 쓴다. reqs에 엔진이 받은 요청이 모두 쌓인다 */
+function fakeBridge({ run = () => undefined, scan = () => undefined, account = { memberHash: 'mA', compartmentId: 'c1' }, confirm = async () => true, ...opts } = {}) {
+  const st = { account }, reqs = [], confirms = [], sent = [];
+  const base = { ok: true, items: [], otherCompartments: 0, pending: [], policies: {}, servers: [] };
+  const engine = {
+    run: j => { const q = JSON.parse(j); reqs.push(q); return JSON.stringify(run(q) ?? base); },
+    runScanAsync: async j => { const q = JSON.parse(j); reqs.push(q); return JSON.stringify((await scan(q)) ?? { ok: true, items: [], findings: [] }); },
+    runPiiAsync: async () => '{"ok":true}',
+  };
+  const dir = tdir(), modulePath = path.join(dir, 'shield-win-x64.node'), shaPath = path.join(dir, 'shield-win-x64.sha256');
+  fsx.writeFileSync(modulePath, 'fake');
+  fsx.writeFileSync(shaPath, shaOf('fake'));
+  const paths = { userData: tdir(), localAppData: tdir() };
+  const b = bridgeMod.createShieldBridge({ getAccount: () => st.account, platform: 'win32', packaged: true, native: { modulePath, shaPath, loader: () => engine }, paths, confirm: async x => { confirms.push(x); return confirm(x); }, send: (c, p) => sent.push([c, p]), ...opts });
+  const invoke = (ch, args = {}) => b.handlers[`synk:shield-${ch}`]({}, args);
+  return { b, st, reqs, confirms, sent, paths, invoke, ops: op => reqs.filter(q => q.op === op) };
+}
+const vaultDir = (paths, ...seg) => path.join(paths.localAppData, 'SYNK', 'Shield', 'quarantine', ...seg);
+
+test('bridge 삭제: 회원 · 칸 폴더가 링크(정션)면 지우지 않고, 확인 뒤 격리 파일이 늘었으면 멈춘다', async () => {
+  const outside = tdir();
+  fsx.writeFileSync(path.join(outside, 'keep.txt'), 'x');
+  for (const where of ['member', 'compartment', 'userData']) {
+    const paths = { userData: tdir(), localAppData: tdir() };
+    const link = where === 'member' ? vaultDir(paths, 'm-mL') : where === 'compartment' ? vaultDir(paths, 'm-mL', 'c1') : path.join(paths.userData, 'Shield', 'm-mL');
+    const real = vaultDir(paths, 'm-mL', 'c1');
+    if (where === 'userData') { fsx.mkdirSync(real, { recursive: true }); fsx.writeFileSync(path.join(real, 'a.synkq'), 'x'); }
+    fsx.mkdirSync(path.dirname(link), { recursive: true });
+    fsx.symlinkSync(outside, link, 'junction');
+    for (const scope of [{ wholeMember: true }, { compartmentId: 'c1' }]) {
+      if (where === 'compartment' && scope.wholeMember) continue; // 안쪽 링크는 링크만 지워지고 바깥은 그대로다(아래에서 확인)
+      await assert.rejects(bridgeMod.wipeData({ ...paths, memberHash: 'mL', ...scope }), e => e.code === 'UNSAFE_PATH', `${where} ${JSON.stringify(scope)}`);
+    }
+    if (where === 'compartment') assert.equal((await bridgeMod.wipeData({ ...paths, memberHash: 'mL', wholeMember: true })).ok, true);
+    if (where === 'userData') assert.ok(fsx.existsSync(path.join(real, 'a.synkq')), '한쪽이 위험하면 다른 쪽도 지우지 않는다');
+    assert.ok(fsx.existsSync(path.join(outside, 'keep.txt')), `${where}: 금고 밖 파일이 지워졌다`);
+  }
+  // 확인 창은 0건이라 했는데 그사이 격리가 들어왔다
+  const added = [];
+  const f = fakeBridge({ confirm: async x => { const d = vaultDir(f.paths, 'm-mA', 'c1'); fsx.mkdirSync(d, { recursive: true }); if (added.length < 1) { added.push(path.join(d, 'new.synkq')); fsx.writeFileSync(added[0], 'x'); } return x.kind === 'wipe'; } });
+  const r = await f.invoke('config-and-bundles', { action: 'wipe-data' });
+  assert.equal(r.error, 'QUARANTINE_CHANGED');
+  assert.equal(f.confirms[0].quarantined, 0);
+  assert.ok(fsx.existsSync(added[0]), '확인받지 않은 격리 파일을 지웠다');
+  assert.equal(f.ops('pii-clear').length, 0, '지우지 않았는데 대응표부터 비웠다');
+  const again = await f.invoke('config-and-bundles', { action: 'wipe-data' });
+  assert.deepEqual([again.ok, again.removedQuarantined, f.confirms[1].quarantined], [true, 1, 1]);
+});
+
+test('bridge 삭제: 다른 회원을 지워도 활성 회원의 대응표는 남고, 금고 잠금을 못 얻으면 발견 목록 · 감시를 그대로 둔다', async () => {
+  // JS 폴백 엔진(실제 풀)으로 본다
+  const st = { account: { memberHash: 'mOld', compartmentId: 'c1' } };
+  const paths = { userData: tdir(), localAppData: tdir() };
+  const fb = bridgeMod.createShieldBridge({ getAccount: () => st.account, platform: 'darwin', paths });
+  const mask = text => fb.handlers['synk:shield-pii-mask']({}, { text, mode: 'preview' });
+  await mask('메일 old@example.com');
+  st.account = { memberHash: 'mNew', compartmentId: 'c1' };
+  const mine = await mask('메일 new@example.com');
+  const gw = await fb.provides.piiEngine.mask('메일 gw@example.com');
+  assert.equal((await fb.lifecycle.wipeMember('mOld')).ok, true);
+  assert.equal((await fb.handlers['synk:shield-pii-unmask']({}, { text: mine.masked })).text, '메일 new@example.com', '활성 회원의 대응표까지 지웠다');
+  assert.equal((await fb.provides.piiEngine.unmask(gw.handle, gw.masked)).text, '메일 gw@example.com');
+  assert.equal((await fb.diagnostics.pools()).clipboard, 1);
+  await fb.lifecycle.wipeMember('mNew');
+  assert.deepEqual([(await fb.diagnostics.pools()).clipboard, (await fb.diagnostics.pools()).gateway], [0, 0], '활성 회원을 지우면 모두 비운다');
+
+  const f = fakeBridge({ quarantineLockTimeoutMs: 150, scan: q => (q.op === 'scan-path' ? { ok: true, items: [{ status: 'danger', code: 'MALWARE_SUSPECT', name: 'a.hta', path: 'C:\\x\\a.hta' }] } : undefined), pickPath: async () => tdir(), watch: () => ({ close() {}, on() {} }) });
+  for (const config of [{ downloadGuard: true }]) assert.equal((await f.invoke('config-and-bundles', { action: 'set-config', config })).ok, true);
+  const dirPick = await f.invoke('scan-path', { action: 'pick', kind: 'dir' });
+  assert.equal((await f.invoke('config-and-bundles', { action: 'set-config', config: { watchedDirPickId: dirPick.pickId } })).ok, true);
+  const p = await f.invoke('scan-path', { action: 'pick', kind: 'any' });
+  await f.invoke('scan-path', { action: 'start', pickId: p.pickId, mode: 'yara' });
+  await f.b.waitScans();
+  const state = () => { const r = f.b.diagnostics.runtime(); return [r.findings, r.watchers]; };
+  assert.deepEqual(state(), [1, 1]);
+  fsx.mkdirSync(vaultDir(f.paths), { recursive: true });
+  const lock = vaultDir(f.paths, 'quarantine.lock');
+  fsx.writeFileSync(lock, JSON.stringify({ pid: process.pid, token: 'other', at: 0 }));
+  assert.equal((await f.invoke('config-and-bundles', { action: 'wipe-data' })).error, 'QUARANTINE_LOCKED');
+  assert.deepEqual(state(), [1, 1], '지우지 못했는데 발견 목록 · 감시를 정리했다');
+  assert.equal(f.ops('pii-clear').length, 0);
+  fsx.rmSync(lock);
+  assert.equal((await f.invoke('config-and-bundles', { action: 'wipe-data' })).ok, true);
+  assert.deepEqual(state(), [0, 0]);
+  assert.deepEqual(f.ops('pii-clear').map(q => q.scope), ['all']);
+});
+
+test('bridge MCP: CLI 해시 확인 뒤에만 감싸고, 해제는 호스트 · 서버 · 프로젝트가 정확히 같은 하나만, 파일 잠금 뒤 계정 재확인', async () => {
+  const home = tdir(), cliDir = tdir();
+  const cli = path.join(cliDir, 'synk-shield-cli.exe'), file = path.join(home, 'claude.json');
+  fsx.writeFileSync(cli, 'cli-binary');
+  const entry = () => ({ command: 'npx', args: ['-y', 'x'] });
+  const write = j => fsx.writeFileSync(file, JSON.stringify(j));
+  const read = () => JSON.parse(readFileSync(file, 'utf8'));
+  write({ mcpServers: { fs: entry() }, projects: { 'C:/p1': { mcpServers: { fs: entry(), gh: entry() } }, 'C:/p2': { mcpServers: { fs: entry() } } } });
+  const f = fakeBridge({ cliPath: cli, mcpConfigs: [{ hostId: 'claude-code', path: file }] });
+  const mcp = args => f.invoke('scan-mcp', args);
+  // 핀 없음 · 불일치 → 설정 파일에 손대지 않는다
+  const before = readFileSync(file, 'utf8');
+  for (const pin of [null, '0'.repeat(64), 'not-a-hash']) {
+    if (pin) fsx.writeFileSync(path.join(cliDir, 'synk-shield-cli.sha256'), pin);
+    const r = await mcp({ action: 'wrap' });
+    assert.deepEqual([r.error, r.reason], ['EGRESS_GUARD_DOWN', 'CLI_INTEGRITY'], String(pin));
+    assert.equal(readFileSync(file, 'utf8'), before);
+  }
+  fsx.writeFileSync(path.join(cliDir, 'synk-shield-cli.sha256'), `${shaOf('cli-binary')}\n`);
+  assert.equal((await mcp({ action: 'wrap' })).changed, 4);
+  assert.deepEqual(f.confirms.at(-1).scope, 'all');
+  // 해제는 호스트와 서버를 모두 짚어야 한다
+  for (const bad of [{}, { hostId: 'claude-code' }, { serverName: 'fs' }]) assert.equal((await mcp({ action: 'unwrap', ...bad })).error, 'INVALID_ARGUMENT');
+  // 같은 이름이 세 곳 → 어느 것인지 짚기 전에는 하나도 풀지 않는다(경로는 보이지 않는다)
+  const amb = await mcp({ action: 'unwrap', hostId: 'claude-code', serverName: 'fs' });
+  assert.equal(amb.error, 'MCP_SERVER_AMBIGUOUS');
+  assert.equal(amb.projectIds.length, 3);
+  assert.ok(!JSON.stringify(amb).includes('C:/p'));
+  const wrapped = e => e.args[0] === 'mcp-wrap-stdio';
+  assert.ok(wrapped(read().mcpServers.fs) && wrapped(read().projects['C:/p2'].mcpServers.fs));
+  assert.equal((await mcp({ action: 'unwrap', hostId: 'claude-code', serverName: 'fs', projectId: amb.projectIds[1] })).changed, 1);
+  let j = read();
+  assert.deepEqual([wrapped(j.mcpServers.fs), wrapped(j.projects['C:/p1'].mcpServers.fs), wrapped(j.projects['C:/p1'].mcpServers.gh), wrapped(j.projects['C:/p2'].mcpServers.fs)], [true, false, true, true]);
+  assert.deepEqual([f.confirms.at(-1).hostId, f.confirms.at(-1).serverName, f.confirms.at(-1).scope], ['claude-code', 'fs', 'server']);
+  assert.equal((await mcp({ action: 'unwrap', hostId: 'claude-code', serverName: 'gh' })).changed, 1, '한 곳뿐이면 바로 푼다');
+  // 래퍼에 적힌 호스트 · 이름이 다르면 같은 자리에 있어도 풀지 않는다
+  j = read(); j.mcpServers.other = j.mcpServers.fs; write(j);
+  assert.equal((await mcp({ action: 'unwrap', hostId: 'claude-code', serverName: 'other' })).changed, 0);
+  assert.equal((await mcp({ action: 'unwrap', hostId: 'claude-code', serverName: 'none' })).error, 'MCP_SERVER_NOT_FOUND');
+  // 파일 잠금을 기다리는 동안 계정이 바뀌면 쓰지 않는다
+  const snap = readFileSync(file, 'utf8');
+  let pending;
+  await lockUtil.withFileLock(`${file}.synk-shield.lock`, async () => {
+    pending = mcp({ action: 'restore-all' });
+    await waitMs(60);
+    f.st.account = { memberHash: 'mB', compartmentId: 'c1' };
+  });
+  assert.equal((await pending).error, 'AUTH_CHANGED');
+  assert.equal(readFileSync(file, 'utf8'), snap);
+});
+
+test('bridge MCP: 서버를 짚은 보호 목록 초기화는 그 서버만 지우고 확인 창에도 범위를 알린다', async () => {
+  const pins = { ok: true, tampered: false, servers: [{ serverKey: 'a'.repeat(64), host: 'cursor', server: 'fs' }, { serverKey: 'b'.repeat(64), host: 'claude-code', server: 'fs' }, { serverKey: 'c'.repeat(64), host: 'cursor', server: 'gh' }] };
+  const f = fakeBridge({ run: q => (q.op === 'mcp-pins-list' ? pins : undefined) });
+  const reset = args => f.invoke('scan-mcp', { action: 'reset-pins', ...args });
+  assert.deepEqual(await reset({ hostId: 'cursor', serverName: 'fs' }), { ok: true, scope: 'server', reset: 1 });
+  assert.deepEqual(f.ops('mcp-reset-pins').map(q => [q.serverKey, q.all]), [['a'.repeat(64), undefined]]);
+  assert.deepEqual([f.confirms[0].scope, f.confirms[0].hostId, f.confirms[0].serverName], ['server', 'cursor', 'fs']);
+  assert.equal((await reset({ hostId: 'cursor', serverName: 'none' })).error, 'MCP_SERVER_NOT_FOUND');
+  pins.tampered = true; pins.stateError = 'MCP_LEDGER_LOST';
+  assert.equal((await reset({ hostId: 'cursor', serverName: 'fs' })).error, 'MCP_LEDGER_LOST', '깨진 장부는 전체 초기화만 푼다');
+  assert.equal(f.ops('mcp-reset-pins').length, 1);
+  assert.equal((await reset({})).ok, true);
+  assert.equal(f.ops('mcp-reset-pins').at(-1).all, true);
+  assert.equal(f.confirms.at(-1).scope, 'all');
+});
+
+test('bridge 설정: 거절될 폴더 선택이면 PC 공용 정책을 바꾸지 않고, 타입이 틀린 설정 파일은 손상으로 본다', async () => {
+  const f = fakeBridge({ confirm: async () => f.yes, pickPath: async () => f.dir, watch: () => ({ close() {}, on() {} }) });
+  f.yes = true; f.dir = tdir();
+  const set = config => f.invoke('config-and-bundles', { action: 'set-config', config });
+  const dlp = { serverKey: 'a'.repeat(64), mode: 'block' };
+  assert.equal((await set({ mcpServerDlp: dlp, watchedDirPickId: 'p-none' })).error, 'PICK_EXPIRED');
+  assert.equal(f.ops('mcp-policy-set').length, 0, '거절된 요청이 공용 정책만 바꿨다');
+  assert.equal(f.confirms.length, 0);
+  // 확인을 거절하면 아무것도 바뀌지 않고 폴더 선택은 다시 쓸 수 있다
+  const pick = await f.invoke('scan-path', { action: 'pick', kind: 'dir' });
+  f.yes = false;
+  assert.equal((await set({ mcpServerDlp: dlp, watchedDirPickId: pick.pickId })).error, 'CANCELLED');
+  f.yes = true;
+  assert.equal((await set({ mcpServerDlp: dlp, watchedDirPickId: pick.pickId })).ok, true);
+  assert.equal(f.ops('mcp-policy-set').length, 1);
+  assert.equal((await f.invoke('snapshot')).watchedDirs.length, 1);
+  // 타입 검사
+  const cfg = path.join(f.paths.userData, 'Shield', 'm-mA', 'c1', 'config.json');
+  const good = readFileSync(cfg, 'utf8');
+  for (const bad of [{ clipboardGuard: 'false' }, { downloadGuard: 1 }, { watchedDirs: {} }, { watchedDirs: [{ id: 'w-1', path: 5 }] }, { watchedDirs: [null] }, { shortcut: 'Ctrl+V' }]) {
+    const text = JSON.stringify({ ...JSON.parse(good), ...bad });
+    fsx.writeFileSync(cfg, text);
+    const snap = await f.invoke('snapshot');
+    assert.ok(snap.issues.some(x => x.area === 'config' && x.code === 'CONFIG_UNREADABLE'), JSON.stringify(bad));
+    assert.equal(snap.toggles.clipboardGuard, false);
+    assert.equal((await set({ downloadGuard: true })).error, 'CONFIG_UNREADABLE');
+    assert.equal(readFileSync(cfg, 'utf8'), text, '손상된 원본을 덮어썼다');
+  }
+});
+
+test('bridge 검사: 다른 칸의 검사는 엔진에 취소를 넘기지 않고, 격리 시간 초과는 원본이 같은 새 항목으로만 판정한다', async () => {
+  let release;
+  const hash = 'd'.repeat(64);
+  const vault = [{ id: 'old', name: 'bad.exe', originalSha256: hash }];
+  let afterTimeout = [];
+  const f = fakeBridge({
+    run: q => (q.op === 'vault-list' ? { ok: true, items: vault, otherCompartments: 0 } : undefined),
+    scan: async q => {
+      if (q.op === 'vuln-secrets') { await new Promise(r => { release = r; }); return undefined; }
+      if (q.op === 'scan-path') return { ok: true, items: [{ status: 'danger', code: 'MALWARE_SUSPECT', name: 'bad.exe', path: 'C:\\x\\bad.exe', identity: { fullSha256: hash } }] };
+      if (q.op === 'quarantine') { vault.push(...afterTimeout); throw Object.assign(new Error('t'), { code: 'TIMEOUT' }); }
+      return undefined;
+    },
+    pickPath: async () => tdir(),
+  });
+  const start = async mode => f.invoke('scan-path', { action: 'start', pickId: (await f.invoke('scan-path', { action: 'pick', kind: 'any' })).pickId, mode });
+  const s = await start('secrets');
+  await waitMs(20);
+  f.st.account = { memberHash: 'mA', compartmentId: 'c2' };
+  assert.equal((await f.invoke('scan-path', { action: 'cancel', scanId: s.scanId })).error, 'SCAN_NOT_FOUND');
+  assert.equal(f.ops('scan-cancel').length, 0, '다른 칸의 검사 취소를 엔진에 넘겼다');
+  assert.deepEqual(await f.invoke('scan-path', { action: 'cancel', scanId: 's-unknown' }), { ok: true, cancelled: false });
+  f.st.account = { memberHash: 'mA', compartmentId: 'c1' };
+  assert.deepEqual(await f.invoke('scan-path', { action: 'cancel', scanId: s.scanId }), { ok: true, cancelled: true });
+  assert.deepEqual(f.ops('scan-cancel').map(q => q.scanId), [s.scanId]);
+  release();
+  await f.b.waitScans();
+
+  await start('yara');
+  await f.b.waitScans();
+  const id = f.sent.at(-1)[1].findings[0].findingId;
+  const act = () => f.invoke('quarantine-act', { action: 'quarantine', targetId: id });
+  // 이름 · 해시가 같은 옛 항목은 이번 격리의 증거가 아니다
+  assert.deepEqual(await act(), { ok: false, error: 'OPERATION_UNCONFIRMED', targetId: null, inVault: false });
+  afterTimeout = [{ id: 'x1', name: 'bad.exe', originalSha256: 'e'.repeat(64) }];
+  assert.equal((await act()).inVault, false, '이름만 같은 다른 파일');
+  // 아직 진행 중인 표식이 있으면 없다고 단정하지 않는다
+  fsx.mkdirSync(vaultDir(f.paths, 'quarantine.ops'), { recursive: true });
+  fsx.writeFileSync(vaultDir(f.paths, 'quarantine.ops', 'a.op'), JSON.stringify({ pid: process.pid }));
+  afterTimeout = [];
+  assert.equal((await act()).inVault, null);
+  afterTimeout = [{ id: 'x2', name: 'bad.exe', originalSha256: hash }];
+  assert.deepEqual(await act(), { ok: false, error: 'OPERATION_UNCONFIRMED', targetId: 'x2', inVault: true });
+  // 원본 해시는 화면으로 내보내지 않는다
+  assert.ok(!JSON.stringify([await f.invoke('snapshot'), await f.invoke('quarantine-act', { action: 'list' })]).includes(hash));
+});
+
+test('bridge 감시: 폴더 감시를 끄거나 빼면 예약된 확인과 진행 중 검사를 멈추고 알리지 않는다', async () => {
+  const dir = tdir();
+  let fire = null, closed = 0, gate = null;
+  const f = fakeBridge({
+    scan: async q => { if (q.op === 'scan-path') { await new Promise(r => { gate = r; }); return { ok: true, items: [{ status: 'danger', code: 'X', name: 'a.exe', path: path.join(dir, 'a.exe') }] }; } return undefined; },
+    pickPath: async () => dir, watch: (_d, _o, cb) => { fire = cb; return { close() { closed++; }, on() {} }; },
+  });
+  const set = config => f.invoke('config-and-bundles', { action: 'set-config', config });
+  const pick = await f.invoke('scan-path', { action: 'pick', kind: 'dir' });
+  assert.equal((await set({ downloadGuard: true, watchedDirPickId: pick.pickId })).ok, true);
+  fsx.writeFileSync(path.join(dir, 'a.exe'), 'x');
+  // 확인 타이머(500ms)가 돌기 전에 끈다
+  fire('rename', 'a.exe');
+  assert.equal((await set({ downloadGuard: false })).ok, true);
+  assert.equal(closed, 1);
+  await waitMs(1300);
+  assert.equal(f.ops('scan-path').length, 0, '끈 폴더의 검사가 뒤늦게 돌았다');
+  // 검사가 도는 중에 폴더를 빼면 그 검사를 취소하고 결과를 알리지 않는다
+  assert.equal((await set({ downloadGuard: true })).ok, true);
+  fire('rename', 'a.exe');
+  for (let i = 0; i < 60 && !gate; i++) await waitMs(50);
+  assert.ok(gate, '감시 검사가 시작되지 않았다');
+  const id = (await f.invoke('snapshot')).watchedDirs[0].id;
+  assert.equal((await set({ watchedDirRemoveId: id })).ok, true);
+  assert.deepEqual(f.ops('scan-cancel').map(q => q.scanId), f.ops('scan-path').map(q => q.scanId));
+  gate();
+  await waitMs(30);
+  assert.ok(!f.sent.some(([c]) => c === 'synk:shield-alert'), '뺀 폴더의 결과를 알렸다');
+});
+
+test('updater: 서명 메타를 남겨 다시 시작한 뒤에도 확인하고, 깨진 설치본 · 기록을 조용히 넘기지 않으며, 다시 설치 실패가 쓰던 본문을 지우지 않는다', async () => {
+  const { publicKey, make } = signer();
+  const dir = tdir(), statePath = path.join(dir, 'bundles.json');
+  const now = () => Date.parse('2026-12-10T00:00:00Z');
+  const open = (keys = [publicKey]) => updaterMod.createUpdater({ dir, publicKeys: keys, now });
+  const first = make('osv-index', '2026.12.10', osv(1));
+  assert.equal((await open().apply('osv-index', ...first)).code, 'UPDATED');
+  const good = JSON.parse(readFileSync(statePath, 'utf8'));
+  for (const k of ['signature', 'keyId', 'version', 'expiresAt', 'sha256']) assert.equal(typeof good['osv-index'][k], 'string', k);
+  // 새 인스턴스(재시작)
+  assert.equal(open().status()['osv-index'].status, 'ok');
+  assert.ok(open().payloadPath('osv-index'));
+  // 기록과 본문을 함께 바꿔치기해도 서명이 맞지 않으면 쓰지 않는다
+  const evil = Buffer.from(osv(9)), evilSha = shaOf(evil), evilFile = `osv-index-2026.12.10-${evilSha.slice(0, 8)}.bundle`;
+  fsx.writeFileSync(path.join(dir, evilFile), evil);
+  const put = rec => fsx.writeFileSync(statePath, JSON.stringify({ 'osv-index': rec }));
+  for (const [label, rec] of [['본문 · 해시 교체', { ...good['osv-index'], sha256: evilSha, file: evilFile }], ['만료일 연장', { ...good['osv-index'], expiresAt: '2099-01-01T00:00:00Z' }], ['열쇠 표시 교체', { ...good['osv-index'], keyId: '0'.repeat(16) }]]) {
+    put(rec);
+    const st = open().status()['osv-index'];
+    assert.deepEqual([st.integrityFailed, st.status, st.source], [true, 'corrupt', 'none'], label);
+    assert.equal(open().payloadPath('osv-index'), null, label);
+  }
+  fsx.writeFileSync(statePath, JSON.stringify(good));
+  // 더는 믿지 않는 열쇠로 서명된 설치본
+  assert.equal(open([crypto.generateKeyPairSync('ed25519').publicKey]).status()['osv-index'].integrityFailed, true);
+  // 모양이 틀린 기록은 「설치 안 됨」이 아니다: 옛 버전이 들어오지 못한다
+  const older = make('osv-index', '2026.12.1', osv(2));
+  for (const bad of [null, {}, [], 'x', { ...good['osv-index'], version: null }, { ...good['osv-index'], signature: undefined }, { ...good['osv-index'], file: '../x.bundle' }]) {
+    const text = JSON.stringify({ 'osv-index': bad });
+    fsx.writeFileSync(statePath, text);
+    assert.equal((await open().apply('osv-index', ...older)).error, 'BUNDLE_STATE_UNREADABLE', text.slice(0, 80));
+    assert.equal(open().status()['osv-index'].status, 'unreadable');
+    assert.equal(readFileSync(statePath, 'utf8'), text);
+  }
+  fsx.writeFileSync(statePath, JSON.stringify(good));
+  // 같은 버전 · 같은 해시 다시 설치(적용본 만료 등)에서 기록 쓰기가 실패해도 쓰던 본문은 남는다
+  const later = () => Date.parse('2027-01-20T00:00:00Z');
+  const renewed = make('osv-index', '2026.12.10', osv(1), { expiresAt: '2027-06-01T00:00:00Z' });
+  const u = updaterMod.createUpdater({ dir, publicKeys: [publicKey], now: later });
+  const body = path.join(dir, good['osv-index'].file), realRename = fsx.renameSync;
+  fsx.renameSync = (a, b) => { if (b === statePath) throw Object.assign(new Error('denied'), { code: 'EPERM' }); return realRename(a, b); };
+  try { assert.equal((await u.apply('osv-index', ...renewed)).error, 'BUNDLE_WRITE_FAILED'); } finally { fsx.renameSync = realRename; }
+  assert.equal(readFileSync(body, 'utf8'), osv(1), '쓰던 본문이 지워졌다');
+  assert.equal(u.status()['osv-index'].status, 'ok');
+  assert.ok(!readdirSync(dir).some(n => n.endsWith('.tmp')), readdirSync(dir).join());
+  assert.equal((await u.apply('osv-index', ...renewed)).code, 'UPDATED');
+  assert.equal(u.status()['osv-index'].stale, false);
+  // 깨진 본문은 화면의 미확인 항목과 갱신 안내까지 올라간다
+  fsx.writeFileSync(body, 'tampered');
+  const f = fakeBridge({ updater: u });
+  const snap = await f.invoke('snapshot');
+  assert.ok(snap.issues.some(x => x.area === 'bundle-osv-index' && x.code === 'BUNDLE_INTEGRITY_FAILED' && x.status === 'unknown'));
+  assert.equal(snap.bundleStale, true);
+  assert.ok(app.normalizeSnapshot(snap).rows.apps.some(r => r.code === 'BUNDLE_INTEGRITY_FAILED' && r.title === SUPPORT.sections.apps.cve));
+});
+
+test('JS 폴백: strict 조각 수 · 번호 혼용 거부, callId만 줘도 strict, 긴 숫자 목록도 선형 시간', async () => {
+  const fb = await import(new URL('../experiences/synk-shield/js/shield-pii-fallback.mjs', import.meta.url));
+  const m = fb.run({ op: 'pii-mask', mode: 'strict', segments: ['연락처 010-1111-2222', '메일 a@b.example.com'] });
+  const un = q => fb.run({ op: 'pii-unmask', handle: m.handle, callId: m.callId, ...q });
+  for (const mode of ['strict', undefined]) {
+    for (const bad of [{ segments: [m.segments[0]] }, { segments: [...m.segments, 'x'] }, { segments: [] }, { segments: [m.segments[1]], segment: 1 }, { text: m.segments[0] }, { text: m.segments[0], segment: 2 }]) {
+      assert.equal(un({ mode, ...bad }).error, 'EGRESS_UNMASK_FAILED', `${mode} ${JSON.stringify(Object.keys(bad))}`);
+    }
+    assert.equal(un({ mode, text: m.segments[1], segment: 1 }).text, '메일 a@b.example.com');
+    assert.deepEqual(un({ mode, segments: m.segments }).segments, ['연락처 010-1111-2222', '메일 a@b.example.com']);
+    assert.deepEqual(un({ mode, segments: [m.segments[1], m.segments[0]] }).fallbackSegments, [0, 1], '차례가 바뀌면 원문으로');
+  }
+  fb.run({ op: 'pii-clear', handle: m.handle });
+  // 10자리 숫자가 줄줄이 이어진 큰 글(앞 글 전체를 복사하면 수십 초가 걸린다)
+  const many = Array.from({ length: 30_000 }, (_, i) => String(1_000_000_000 + i * 7)).join(' ');
+  const t0 = Date.now();
+  fb.findChecksum(many);
+  const spaced = `${' '.repeat(200_000)}${'900101 1234567 '.repeat(2000)}`;
+  fb.findChecksum(spaced);
+  assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0}ms`);
+  const ctx = `${'가'.repeat(50)}사업자 번호는 2208162517 입니다`;
+  assert.equal(fb.findChecksum(ctx).filter(h => h.kind === 'bizno').length, 1, '앞 20자 문맥은 그대로 본다');
+});

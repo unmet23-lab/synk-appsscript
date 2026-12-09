@@ -56,6 +56,9 @@ fn load_index(req: &Value) -> Result<osv::Index, Value> {
                 }
                 v
             })?;
+            if fsutil::cloud_only(&safe) {
+                return Err(err("OSV_INDEX_UNAVAILABLE"));
+            }
             let t = std::fs::read_to_string(&safe).map_err(|_| err("OSV_INDEX_UNAVAILABLE"))?;
             osv::load(&t).map_err(|e| err(&e))
         }
@@ -106,6 +109,10 @@ fn find_lockfiles(root: &Path, w: &mut Walk) -> PathBuf {
     let mut stack = vec![(root.to_path_buf(), String::new(), 0usize)];
     while let Some((dir, rel, depth)) = stack.pop() {
         let shown = if rel.is_empty() { ".".to_string() } else { rel.clone() };
+        if fsutil::cloud_only(&dir) {
+            w.errors.push((shown, "ONEDRIVE_PLACEHOLDER", "walk"));
+            continue;
+        }
         let Ok(rd) = std::fs::read_dir(&dir) else {
             w.errors.push((shown, "DIR_UNREADABLE", "walk"));
             continue;
@@ -202,7 +209,7 @@ pub fn secrets_report(root: &Path, req: &Value) -> Value {
         "findings": rows,
         "stats": {
             "files": st.files, "binary": st.binary, "tooLarge": st.too_large,
-            "unreadable": st.unreadable, "linksSkipped": st.links_skipped, "truncated": st.truncated,
+            "unreadable": st.unreadable, "linksSkipped": st.links_skipped, "cloudOnly": st.cloud_only, "opened": st.opened, "truncated": st.truncated,
         },
         "unverified": st.unverified(),
         "complete": st.complete(),

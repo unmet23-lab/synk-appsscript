@@ -108,12 +108,55 @@ fn control_method(m: &str) -> bool {
     pins::LIST_METHODS.contains(&m) || matches!(m, "ping" | "notifications/initialized" | "notifications/cancelled") || m.ends_with("/list_changed")
 }
 
-/// 호출 메서드가 대조할 핀 범주(검증된 목록에 있는 이름만 호출할 수 있다).
-fn pinned_category(method: &str) -> Option<&'static str> {
+/// 호출 메서드가 대조할 핀 범주들(검증된 목록에 있는 이름 · 주소만 쓸 수 있다).
+/// 리소스 읽기는 리소스 목록의 uri이거나 리소스 템플릿 목록의 uriTemplate에 맞아야 한다.
+fn pinned_categories(method: &str) -> &'static [&'static str] {
     match method {
-        "tools/call" => Some("tools"),
-        "prompts/get" => Some("prompts"),
-        _ => None,
+        "tools/call" => &["tools"],
+        "prompts/get" => &["prompts"],
+        "resources/read" => &["resources", "resourceTemplates"],
+        _ => &[],
+    }
+}
+
+/// uri가 RFC 6570 템플릿(`note://{id}`)의 고정된 글자를 순서대로 모두 담는지. `{…}` 자리는 한 글자 이상이어야 한다
+/// (`{?q}` · `{&q}` · `{#f}`처럼 빠질 수 있는 자리는 비어도 된다). 괄호가 깨진 템플릿은 맞지 않는 것으로 본다.
+fn template_matches(template: &str, uri: &str) -> bool {
+    let mut rest = template;
+    let mut pos = 0usize; // uri에서 지금까지 맞춘 바이트 위치
+    let mut gap: Option<usize> = None; // 바로 앞이 `{…}` 자리면 그 자리의 최소 길이
+    loop {
+        let (lit, tail) = match rest.split_once('{') {
+            Some((l, t)) => (l, Some(t)),
+            None => (rest, None),
+        };
+        if lit.contains('}') {
+            return false;
+        }
+        match gap {
+            None if !uri[pos..].starts_with(lit) => return false,
+            None => pos += lit.len(),
+            Some(min) => {
+                // 자리 뒤 고정 글자: 마지막이면 끝에서, 아니면 가장 먼저 나오는 곳에서 맞춘다.
+                let Some(from) = uri[pos..].char_indices().map(|(i, _)| i).chain([uri.len() - pos]).nth(min).map(|i| pos + i) else { return false };
+                if tail.is_none() {
+                    return uri[from..].ends_with(lit);
+                }
+                if !lit.is_empty() {
+                    let Some(i) = uri[from..].find(lit) else { return false };
+                    pos = from + i + lit.len();
+                } else {
+                    pos = from;
+                }
+            }
+        }
+        let Some(tail) = tail else { return pos == uri.len() };
+        let Some((expr, after)) = tail.split_once('}') else { return false };
+        if expr.is_empty() || expr.contains('{') {
+            return false;
+        }
+        gap = Some(usize::from(!expr.starts_with(['?', '&', '#'])));
+        rest = after;
     }
 }
 
@@ -189,7 +232,12 @@ impl Proxy {
         self.deferred.len()
     }
 
+    /// 이 서버의 DLP 정책. 장부가 막혔고 정책 봉인도 확인하지 못했으면(잠금 시간 초과 · 변조 · 유실) 기본값 alert로
+    /// 풀지 않고 block으로 본다.
     fn policy<'a>(&self, st: &'a State) -> &'a str {
+        if st.blocked().is_some() && !st.policy_verified {
+            return "block";
+        }
         st.policy.get(&self.server_key).and_then(Value::as_str).unwrap_or("alert")
     }
 
@@ -243,20 +291,44 @@ impl Proxy {
         Ok(())
     }
 
+    /// 호출 대상(도구 · 프롬프트 이름, 리소스 uri)이 검증된 목록에 있는지.
+    fn target_pinned(&self, method: &str, msg: &Value, st: &State) -> bool {
+        let field = if method == "resources/read" { "/params/uri" } else { "/params/name" };
+        let name = msg.pointer(field).and_then(Value::as_str).unwrap_or("");
+        pins::callable_key(name)
+            && pinned_categories(method).iter().any(|cat| {
+                self.pinned_items(st, cat).is_some_and(|items| {
+                    if *cat == "resourceTemplates" {
+                        items.keys().any(|t| pins::callable_key(t) && template_matches(t, name))
+                    } else {
+                        items.contains_key(name)
+                    }
+                })
+            })
+    }
+
+    /// 아직 확인하지 못한 목록이 실제로 진행 중이라 그 응답을 기다려 볼 만한 호출인지.
+    fn awaiting_list(&self, method: &str, msg: &Value, st: &State) -> bool {
+        self.hold_of(st).is_none() && pinned_categories(method).iter().any(|c| self.pinned_items(st, c).is_none() && self.listing(c)) && !self.target_pinned(method, msg, st)
+    }
+
     /// 보호 메서드 요청 검사(장부 막힘 → 보류 → 미검증·미핀 도구·프롬프트 → DLP 순).
     fn gate(&self, method: &str, msg: &Value, st: &State) -> Result<(), Hold> {
         if let Some(h) = self.hold_of(st) {
             return Err(h);
         }
-        if let Some(cat) = pinned_category(method) {
-            let name = msg.pointer("/params/name").and_then(Value::as_str).unwrap_or("");
-            let unverified = if cat == "tools" { "TOOLS_NOT_VERIFIED" } else { "PROMPTS_NOT_VERIFIED" };
-            let unpinned = if cat == "tools" { "UNPINNED_TOOL" } else { "UNPINNED_PROMPT" };
-            match self.pinned_items(st, cat) {
-                None => return Err((ERR_HELD, MSG_UNVERIFIED, json!({"code": "MCP_PENDING", "reason": unverified}))),
-                Some(items) if !pins::callable_key(name) || !items.contains_key(name) => return Err((ERR_HELD, MSG_RUG_PULL, json!({"code": "MCP_PENDING", "reason": unpinned}))),
-                _ => {}
-            }
+        let cats = pinned_categories(method);
+        if !cats.is_empty() && !self.target_pinned(method, msg, st) {
+            let (unverified, unpinned) = match method {
+                "tools/call" => ("TOOLS_NOT_VERIFIED", "UNPINNED_TOOL"),
+                "prompts/get" => ("PROMPTS_NOT_VERIFIED", "UNPINNED_PROMPT"),
+                _ => ("RESOURCES_NOT_VERIFIED", "UNPINNED_RESOURCE"),
+            };
+            return Err(if cats.iter().all(|c| self.pinned_items(st, c).is_none()) {
+                (ERR_HELD, MSG_UNVERIFIED, json!({"code": "MCP_PENDING", "reason": unverified}))
+            } else {
+                (ERR_HELD, MSG_RUG_PULL, json!({"code": "MCP_PENDING", "reason": unpinned}))
+            });
         }
         self.dlp(msg.get("params").unwrap_or(&Value::Null), "request", st)
     }
@@ -296,10 +368,13 @@ impl Proxy {
                 None => vec![],
             };
         }
+        if method == "notifications/cancelled" && self.cancel_deferred(&msg) {
+            // 아직 자식에 보내지 않은 호출이라 취소 알림도 넘길 필요가 없다.
+            return vec![];
+        }
         if CALL_METHODS.contains(&method.as_str()) {
             let st = self.ledger.read();
-            let waiting_list = pinned_category(&method).is_some_and(|cat| self.hold_of(&st).is_none() && self.pinned_items(&st, cat).is_none() && self.listing(cat));
-            if waiting_list && self.deferred.len() < MAX_DEFERRED {
+            if self.deferred.len() < MAX_DEFERRED && self.awaiting_list(&method, &msg, &st) {
                 self.deferred.push(msg);
                 return vec![];
             }
@@ -334,9 +409,30 @@ impl Proxy {
         vec![Out::ToServer(msg)]
     }
 
+    /// 목록 확인을 기다리던 호출이 취소되면 대기열에서 뺀다(나중에 목록이 확인돼도 실행되지 않게). 뺐으면 true.
+    fn cancel_deferred(&mut self, msg: &Value) -> bool {
+        let Some(id) = msg.pointer("/params/requestId").filter(|i| !i.is_null()).map(id_key) else { return false };
+        let before = self.deferred.len();
+        self.deferred.retain(|m| m.get("id").map(id_key).as_deref() != Some(id.as_str()));
+        self.deferred.len() != before
+    }
+
+    /// 자식에 보낸 뒤 아직 응답을 받지 못한 요청이 있는지(서버 줄이 버려진 요청 제외).
+    pub fn awaiting_reply(&self) -> bool {
+        self.inflight.values().any(|f| !f.stale)
+    }
+
     /// 서버가 보낸 요청에 대한 클라이언트 응답(sampling · roots · elicitation 결과 등).
     /// 장부가 막혔거나 이 서버에 보류가 있으면, 또는 DLP block이면 원문 대신 오류 응답을 서버에 보낸다.
+    /// result와 error가 함께 있거나 둘 다 없으면(method가 문자열이 아닌 틀 포함) 검사한 쪽과 서버가 읽는 쪽이 달라질 수 있어
+    /// 원문을 넘기지 않고 형식 오류로 바꿔 보낸다.
     fn client_response(&mut self, msg: Value) -> Vec<Out> {
+        if msg.get("method").is_some() || msg.get("result").is_some() == msg.get("error").is_some() {
+            return match msg.get("id").filter(|i| !i.is_null()) {
+                Some(id) => vec![Out::ToServer(err_reply(id, ERR_INVALID_RESPONSE, MSG_INVALID, json!({"code": "MCP_INVALID_MESSAGE"})))],
+                None => vec![],
+            };
+        }
         let st = self.ledger.read();
         let verdict = match self.hold_of(&st) {
             Some(h) => Err(h),
@@ -476,8 +572,8 @@ impl Proxy {
     /// 붙잡아 둔 호출이 기다리던 목록 확인이 끝났으면 다시 판정한다(아직 목록을 기다리는 호출은 다시 붙잡힌다).
     fn release_if_listed(&mut self) -> Vec<Out> {
         let waiting = self.deferred.iter().any(|m| {
-            let cat = m.get("method").and_then(Value::as_str).and_then(pinned_category);
-            cat.is_some_and(|c| !self.listing(c))
+            let cats = m.get("method").and_then(Value::as_str).map(pinned_categories).unwrap_or_default();
+            cats.iter().any(|c| !self.listing(c))
         });
         if waiting {
             self.release_deferred()
@@ -506,6 +602,11 @@ impl Proxy {
         if stray.is_some() {
             self.pages.remove(cat);
             return Err((ERR_HELD, MSG_INJECTION, json!({"code": "MCP_INJECTION_BLOCKED", "reason": "UNPINNED_FIELD"})));
+        }
+        // 목록 배열이 없거나 배열이 아니면 빈 목록으로 확정하지 않는다(빈 목록으로 핀이 잡히면 다음 정상 목록이 변조로 보인다).
+        if pins::list_field(method).is_some_and(|f| !result.get(f).is_some_and(Value::is_array)) {
+            self.pages.remove(cat);
+            return Err((ERR_INVALID_RESPONSE, MSG_INVALID, json!({"code": "MCP_INVALID_MESSAGE", "reason": "LIST_FIELD_MISSING"})));
         }
         let page = pins::extract(method, result);
         let has_next = result.get("nextCursor").is_some_and(|c| !c.is_null() && c.as_str() != Some(""));
@@ -710,6 +811,10 @@ mod tests {
         p.on_client(json!({"jsonrpc":"2.0","id":id,"method":"tools/list"}));
         p.on_server(json!({"jsonrpc":"2.0","id":id,"result":{"tools":tools}}))
     }
+    fn list_of(p: &mut Proxy, id: i64, method: &str, result: Value) -> Vec<Out> {
+        p.on_client(json!({"jsonrpc":"2.0","id":id,"method":method}));
+        p.on_server(json!({"jsonrpc":"2.0","id":id,"result":result}))
+    }
     fn err_code(o: &[Out]) -> Option<i64> {
         match o.first() {
             Some(Out::ToClient(v)) => v.pointer("/error/code").and_then(Value::as_i64),
@@ -763,7 +868,7 @@ mod tests {
         let key = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
         let c = json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"echo","arguments":{"text":key}}});
         assert_eq!(err_code(&p.on_client(c)), Some(ERR_DLP));
-        let ev = serde_json::to_string(&p.ledger.events()).unwrap();
+        let ev = serde_json::to_string(&p.ledger.events().unwrap()).unwrap();
         assert!(ev.contains("MCP_DLP_BLOCKED") && !ev.contains("ghp_"));
     }
 
@@ -906,7 +1011,7 @@ mod tests {
         let o2 = p.on_client(json!({"jsonrpc":"2.0","id":"s4","error":{"code":-1,"message":key}}));
         assert_eq!(to_server(&o2)[0]["error"]["code"], ERR_DLP);
         assert!(!format!("{o:?}{o2:?}").contains("ghp_"));
-        let ev = serde_json::to_string(&p.ledger.events()).unwrap();
+        let ev = serde_json::to_string(&p.ledger.events().unwrap()).unwrap();
         assert!(ev.contains("server-request") && ev.contains("client-response") && !ev.contains("ghp_"));
         // 깨끗한 클라이언트 응답은 그대로.
         assert_eq!(to_server(&p.on_client(json!({"jsonrpc":"2.0","id":"s5","result":{}})))[0]["result"], json!({}));
@@ -974,7 +1079,8 @@ mod tests {
         let pg = json!({"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"p","arguments":{"t":key}}});
         assert_eq!(err_code(&p.on_client(pg)), Some(ERR_DLP));
         // resources/read 응답 본문
-        p.on_client(json!({"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"file:///a"}}));
+        list_of(&mut p, 11, "resources/list", json!({"resources":[{"uri":"file:///a","name":"a"}]}));
+        assert_eq!(to_server(&p.on_client(json!({"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"file:///a"}}))).len(), 1);
         let out = p.on_server(json!({"jsonrpc":"2.0","id":3,"result":{"contents":[{"uri":"file:///a","text":key}]}}));
         assert_eq!(err_code(&out), Some(ERR_DLP));
         // JSON-RPC 오류 응답의 message · data
@@ -1204,6 +1310,121 @@ mod tests {
             })
             .unwrap();
         assert_eq!(approve(&p.ledger, &p2, "approve").unwrap_err(), "PENDING_CONFLICT");
+    }
+
+    #[test]
+    fn client_response_shape_is_exclusive() {
+        let d = tmpdir();
+        let mut p = proxy(&d, "1");
+        list(&mut p, 1, json!([{"name":"echo","description":"Echo."}]));
+        for bad in [
+            json!({"jsonrpc":"2.0","id":"s1","result":{"text":"hidden"},"error":{"code":1,"message":"x"}}),
+            json!({"jsonrpc":"2.0","id":"s1"}),
+            json!({"jsonrpc":"2.0","id":"s1","method":5,"result":{"text":"hidden"}}),
+        ] {
+            let o = p.on_client(bad.clone());
+            let back = to_server(&o);
+            assert_eq!(back.len(), 1, "{bad}");
+            assert_eq!(back[0]["error"]["code"], ERR_INVALID_RESPONSE, "{bad}");
+            assert!(back[0].get("result").is_none() && !format!("{o:?}").contains("hidden"));
+        }
+        // id가 없으면 답할 곳이 없어 버린다.
+        assert!(p.on_client(json!({"jsonrpc":"2.0","result":{},"error":{}})).is_empty());
+        assert_eq!(to_server(&p.on_client(json!({"jsonrpc":"2.0","id":"s2","result":{}}))).len(), 1);
+    }
+
+    #[test]
+    fn cancel_reason_fails_closed_when_policy_unreadable() {
+        let d = tmpdir();
+        let mut p = proxy(&d, "1");
+        let key = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+        let cancel = |reason: &str| json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"s1","reason":reason}});
+        // 정책을 읽을 수 있으면 기본 alert로 통과.
+        assert_eq!(to_client(&p.on_server(cancel(&key))).len(), 1);
+        let g = p.ledger.lock().unwrap();
+        let held = p.on_server(cancel(&key));
+        let clean = p.on_server(cancel("user changed mind"));
+        drop(g);
+        assert!(held.is_empty(), "잠금 시간 초과 중 비밀값이 든 취소 사유가 통과했다");
+        assert_eq!(to_client(&clean).len(), 1);
+    }
+
+    #[test]
+    fn resources_read_requires_verified_list() {
+        let d = tmpdir();
+        let mut p = proxy(&d, "1");
+        let read = |id: i64, uri: &str| json!({"jsonrpc":"2.0","id":id,"method":"resources/read","params":{"uri":uri}});
+        assert_eq!(reason(&p.on_client(read(1, "file:///a"))).as_deref(), Some("RESOURCES_NOT_VERIFIED"));
+        // 목록 요청 중이면 붙잡았다가 확인 뒤 판정한다.
+        p.on_client(json!({"jsonrpc":"2.0","id":2,"method":"resources/list"}));
+        assert!(p.on_client(read(3, "file:///a")).is_empty());
+        assert!(p.on_client(read(4, "file:///secret")).is_empty());
+        let out = p.on_server(json!({"jsonrpc":"2.0","id":2,"result":{"resources":[{"uri":"file:///a","name":"a"}],"_meta":{"k":"v"}}}));
+        assert!(to_server(&out).iter().any(|v| v["id"] == 3));
+        assert!(to_client(&out).iter().any(|v| v["id"] == 4 && v.pointer("/error/data/reason") == Some(&json!("UNPINNED_RESOURCE"))));
+        assert_eq!(p.deferred_len(), 0);
+        assert_eq!(reason(&p.on_client(read(5, pins::RESULT_KEY))).as_deref(), Some("UNPINNED_RESOURCE"));
+        // 템플릿 목록을 기다리는 동안에도 이미 확인된 리소스는 바로 읽고, 나머지는 템플릿 확인 뒤 판정한다.
+        p.on_client(json!({"jsonrpc":"2.0","id":6,"method":"resources/templates/list"}));
+        assert_eq!(to_server(&p.on_client(read(7, "file:///a"))).len(), 1);
+        assert!(p.on_client(read(8, "note://12")).is_empty());
+        assert!(p.on_client(read(9, "http://evil/12")).is_empty());
+        let out = p.on_server(json!({"jsonrpc":"2.0","id":6,"result":{"resourceTemplates":[{"uriTemplate":"note://{id}","name":"n"}]}}));
+        assert!(to_server(&out).iter().any(|v| v["id"] == 8));
+        assert!(to_client(&out).iter().any(|v| v["id"] == 9 && v["error"]["code"] == ERR_HELD));
+    }
+
+    #[test]
+    fn uri_template_matching() {
+        for (t, u, ok) in [
+            ("note://{id}", "note://1", true),
+            ("note://{id}", "note://", false),
+            ("note://{id}", "notes://1", false),
+            ("file:///{path}/x.md", "file:///a/b/x.md", true),
+            ("file:///{path}/x.md", "file:///a/b/x.txt", false),
+            ("db://{t}/rows/{id}", "db://u/rows/7", true),
+            ("db://{t}/rows/{id}", "db://u/cols/7", false),
+            ("q://search{?q,lang}", "q://search", true),
+            ("q://search{?q,lang}", "q://search?q=a", true),
+            ("fixed://a", "fixed://a", true),
+            ("fixed://a", "fixed://ab", false),
+            ("한://{이름}/끝", "한://가나/끝", true),
+            ("broken://{id", "broken://1", false),
+            ("broken://}{id}", "broken://}1", false),
+        ] {
+            assert_eq!(template_matches(t, u), ok, "{t} {u}");
+        }
+    }
+
+    #[test]
+    fn cancelled_deferred_call_is_never_sent() {
+        let d = tmpdir();
+        let mut p = proxy(&d, "1");
+        p.on_client(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+        assert!(p.on_client(call(2, "echo")).is_empty());
+        assert!(p.on_client(call(3, "echo")).is_empty());
+        // 표기만 다른 숫자 id(2.0)도 같은 요청이다. 자식이 본 적 없는 요청이라 알림도 넘기지 않는다.
+        let c = serde_json::from_str(r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2.0}}"#).unwrap();
+        assert!(p.on_client(c).is_empty());
+        assert_eq!(p.deferred_len(), 1);
+        let out = p.on_server(json!({"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"echo"}]}}));
+        assert_eq!(to_server(&out).iter().map(|v| v["id"].clone()).collect::<Vec<_>>(), vec![json!(3)]);
+        // 이미 보낸 요청의 취소는 그대로 전달한다.
+        assert_eq!(to_server(&p.on_client(json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}))).len(), 1);
+    }
+
+    #[test]
+    fn list_without_array_is_structural_error() {
+        let d = tmpdir();
+        let mut p = proxy(&d, "1");
+        for (i, (m, res)) in [("tools/list", json!({})), ("tools/list", json!({"tools":{}})), ("prompts/list", json!({"x":1})), ("resources/list", json!([]))].into_iter().enumerate() {
+            let out = list_of(&mut p, 10 + i as i64, m, res);
+            assert_eq!(err_code(&out), Some(ERR_INVALID_RESPONSE), "{m}");
+        }
+        assert!(p.ledger.read().pins.as_object().unwrap().is_empty());
+        // 그 뒤 정상 목록은 첫 확인으로 받아들인다.
+        assert_eq!(err_code(&list(&mut p, 30, json!([{"name":"echo"}]))), None);
+        assert_eq!(to_server(&p.on_client(call(31, "echo"))).len(), 1);
     }
 
     #[test]

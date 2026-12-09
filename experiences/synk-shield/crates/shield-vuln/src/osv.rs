@@ -1,6 +1,6 @@
 //! 오프라인 OSV 인덱스 매처. 라이선스가 명시된 허용 출처 항목만 쓴다(설계 2.1절 4항).
 use crate::lockfiles::Package;
-use crate::version::{in_range_with, scheme_for};
+use crate::version::{compare_with, in_range_with, scheme_for};
 use serde_json::{json, Value};
 
 pub const DEFAULT_INDEX: &str = include_str!("../../../rules/osv-index.json");
@@ -65,7 +65,8 @@ fn non_empty_str(v: Option<&Value>) -> bool {
 /// - `entries`: 배열 필수, 각 원소는 객체이고 `id`·`ecosystem`·`package`는 비어 있지 않은 문자열,
 ///   `source`는(있으면) 문자열, `aliases`는(있으면) 문자열 배열, `severity`는(있으면) 문자열 또는 null
 /// - `ranges`: 비어 있지 않은 배열, 각 원소는 객체이고 `introduced`·`fixed` 중 하나 이상이 비어 있지 않은 문자열,
-///   두 키는(있으면) 문자열이며 그 밖의 키는 받지 않는다
+///   두 키는(있으면) 공백이 아닌 문자열이며 그 밖의 키는 받지 않는다. `introduced`가 `fixed`보다 뒤인 범위는
+///   아무 버전도 걸리지 않아 취약점이 조용히 사라지므로 거부한다
 pub fn validate(v: &Value) -> Result<(), &'static str> {
     const BAD: &str = "OSV_INDEX_INVALID";
     let o = v.as_object().ok_or(BAD)?;
@@ -104,8 +105,15 @@ pub fn validate(v: &Value) -> Result<(), &'static str> {
             if ro.values().any(|x| !x.is_string()) {
                 return Err(BAD);
             }
-            if !(non_empty_str(ro.get("introduced")) || non_empty_str(ro.get("fixed"))) {
+            if ro.is_empty() || !ro.values().all(|x| non_empty_str(Some(x))) {
                 return Err(BAD);
+            }
+            let part = |k: &str| ro.get(k).and_then(Value::as_str).map(str::trim);
+            if let (Some(i), Some(x)) = (part("introduced"), part("fixed")) {
+                let eco = eo.get("ecosystem").and_then(Value::as_str).unwrap_or("");
+                if compare_with(scheme_for(eco), i, x) == std::cmp::Ordering::Greater {
+                    return Err(BAD);
+                }
             }
         }
     }
@@ -295,6 +303,8 @@ mod tests {
         // 소스 없는 항목은 이전처럼 무시(구조 오류 아님), 빈 배열도 허용
         assert_eq!(load(&doc(src, r#"[{"id":"B","ecosystem":"npm","package":"x","ranges":[{"introduced":"0"}]}]"#)).unwrap().ignored, 1);
         assert!(load(&doc("[]", "[]")).is_ok());
+        // 10 > 9는 글자 순서가 아니라 생태계 버전 규칙으로 견준다
+        assert!(load(&doc(src, &format!("[{}]", e.replace(r#""introduced":"0","fixed":"1.0.0""#, r#""introduced":"1.9.0","fixed":"1.10.0""#)))).is_ok());
         let bad_docs = [
             "[]".to_string(),
             r#"{"schema":2,"sources":[],"entries":[]}"#.to_string(),
@@ -319,6 +329,10 @@ mod tests {
             doc(src, &format!("[{}]", e.replace(r#"[{"introduced":"0","fixed":"1.0.0"}]"#, "[{}]"))),
             doc(src, &format!("[{}]", e.replace(r#"[{"introduced":"0","fixed":"1.0.0"}]"#, r#"[{"introduced":"","fixed":""}]"#))),
             doc(src, &format!("[{}]", e.replace(r#"[{"introduced":"0","fixed":"1.0.0"}]"#, r#"[{"introduced":0}]"#))),
+            doc(src, &format!("[{}]", e.replace(r#""fixed":"1.0.0""#, r#""fixed":" ""#))),
+            doc(src, &format!("[{}]", e.replace(r#""introduced":"0""#, r#""introduced":"""#))),
+            doc(src, &format!("[{}]", e.replace(r#""introduced":"0""#, r#""introduced":"1.0.1""#))),
+            doc(src, &format!("[{}]", e.replace("npm", "PyPI").replace(r#""introduced":"0""#, r#""introduced":"1!0.5""#))),
             doc(src, &format!("[{}]", e.replace(r#"[{"introduced":"0","fixed":"1.0.0"}]"#, r#"[{"introduced":"0","last_affected":"1.0"}]"#))),
             doc(src, &format!("[{}]", e.replace(r#","ranges":[{"introduced":"0","fixed":"1.0.0"}]"#, ""))),
         ];

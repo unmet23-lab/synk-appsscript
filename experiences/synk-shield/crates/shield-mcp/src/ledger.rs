@@ -21,12 +21,17 @@ pub const MARKER_FILE: &str = "mcp-usage.json";
 pub const KEY_FILE: &str = "mcp-pins.key.dpapi";
 pub const EVENTS_FILE: &str = "mcp-events.json";
 pub const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_STATE_BYTES: u64 = 64 * 1024 * 1024;
+/// 장부 파일 읽기 상한이자 쓰기 상한(넘게 쓰면 다음 읽기부터 장부 전체가 막힌다). 시험에서는 작게 둔다.
+const MAX_STATE_BYTES: u64 = if cfg!(test) { 1024 * 1024 } else { 64 * 1024 * 1024 };
 
 pub const E_TAMPERED: &str = "MCP_PIN_TAMPERED";
 pub const E_LOST: &str = "MCP_LEDGER_LOST";
 pub const E_UNAVAILABLE: &str = "MCP_STATE_UNAVAILABLE";
 pub const E_LOCK_TIMEOUT: &str = "MCP_LOCK_TIMEOUT";
+/// 새 상태가 읽기 상한을 넘어 저장하지 않았다(기존 장부는 그대로).
+pub const E_TOO_LARGE: &str = "MCP_LEDGER_TOO_LARGE";
+/// DLP 사건 기록 파일을 해석하지 못했다(원본은 지우지 않는다).
+pub const E_EVENTS_CORRUPT: &str = "MCP_EVENTS_CORRUPT";
 
 pub fn default_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -114,9 +119,14 @@ impl Ledger {
         Self { dir: dir.unwrap_or_else(default_dir) }
     }
 
-    /// 요청의 `stateDir`(없으면 기본 위치). UNC·원격 드라이브·상대 경로는 `INVALID_ARGUMENT`.
+    /// 요청의 `stateDir`(열쇠 자체가 없을 때만 기본 위치). 빈 문자열·문자열이 아닌 값·UNC·원격 드라이브·상대 경로·
+    /// 링크가 낀 경로는 `INVALID_ARGUMENT`이고, 어느 경우에도 기본 사용자 장부로 떨어지지 않는다.
     pub fn from_req(req: &Value) -> Result<Self, String> {
-        let dir = req.get("stateDir").and_then(Value::as_str).filter(|s| !s.is_empty()).map(PathBuf::from);
+        let dir = match req.get("stateDir") {
+            None => None,
+            Some(Value::String(s)) if !s.is_empty() => Some(PathBuf::from(s)),
+            Some(_) => return Err("INVALID_ARGUMENT".into()),
+        };
         if let Some(d) = &dir {
             check_state_dir(d)?;
         }
@@ -132,7 +142,10 @@ impl Ledger {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Storage::FileSystem::{LockFileEx, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY};
         use windows_sys::Win32::System::IO::OVERLAPPED;
+        // 기본 위치를 포함한 모든 장부 폴더: 링크·UNC를 거치면 만들지도 열지도 않는다. 만든 뒤 한 번 더 본다.
+        check_dir_links(&self.dir).map_err(|_| E_UNAVAILABLE.to_string())?;
         std::fs::create_dir_all(&self.dir).map_err(|_| E_UNAVAILABLE.to_string())?;
+        check_dir_links(&self.dir).map_err(|_| E_UNAVAILABLE.to_string())?;
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -253,16 +266,19 @@ impl Ledger {
         let not_rolled_back = marker_gen.is_some_and(|m| generation >= m);
         // 정책 구획은 따로도 봉인해 두어, 전체가 깨져도 검증된 정책만은 초기화 뒤 보존한다.
         let pmac = doc.pointer("/macs/policy").and_then(Value::as_str).unwrap_or("");
-        st.policy_verified = policy.is_object() && not_rolled_back && pmac == Self::section_mac(&key, "policy", generation, &policy);
+        let policy_sealed = policy.is_object() && pmac == Self::section_mac(&key, "policy", generation, &policy);
+        let mac = doc.get("mac").and_then(Value::as_str).unwrap_or("");
+        let sealed = pins.is_object() && pending.is_object() && policy.is_object() && mac == Self::state_mac(&key, generation, &pins, &pending, &policy);
+        // 파일에 적힌 세대는 봉인(세대 번호 포함)이 맞을 때만 이어 쓴다. 손으로 고친 세대(예: u64::MAX)가
+        // 복구 상태에 들어가면 다음 세대를 더 올릴 수 없어 복구한 장부가 다시 막힌다.
+        if policy_sealed || sealed {
+            st.generation = generation.max(marker_gen.unwrap_or(0));
+        }
+        st.policy_verified = policy_sealed && not_rolled_back;
         if st.policy_verified {
             st.policy = policy.clone();
         }
-        st.generation = generation.max(marker_gen.unwrap_or(0));
-        if !not_rolled_back {
-            return Err(E_TAMPERED);
-        }
-        let mac = doc.get("mac").and_then(Value::as_str).unwrap_or("");
-        if !pins.is_object() || !pending.is_object() || !policy.is_object() || mac != Self::state_mac(&key, generation, &pins, &pending, &policy) {
+        if !not_rolled_back || !sealed {
             return Err(E_TAMPERED);
         }
         st.pins = pins;
@@ -331,14 +347,23 @@ impl Ledger {
             }
             Err(_) => return Err(E_TAMPERED.into()),
         };
-        let generation = st.generation.saturating_add(1);
+        // 세대가 끝까지 찼으면 같은 세대로 다시 쓰지 않는다(롤백 탐지가 무력해진다). 명시적 복구만 처음부터 센다.
+        let generation = match st.generation.checked_add(1) {
+            Some(g) => g,
+            None if recover => 1,
+            None => return Err(E_TAMPERED.into()),
+        };
         let doc = json!({
             "schema": 2, "generation": generation,
             "body": st.pins, "pending": st.pending, "policy": st.policy,
             "macs": { "policy": Self::section_mac(&key, "policy", generation, &st.policy) },
             "mac": Self::state_mac(&key, generation, &st.pins, &st.pending, &st.policy),
         });
-        self.atomic_write(STATE_FILE, serde_json::to_string_pretty(&doc).unwrap_or_default().as_bytes())?;
+        let bytes = serde_json::to_vec_pretty(&doc).map_err(|_| E_UNAVAILABLE.to_string())?;
+        if bytes.len() as u64 > MAX_STATE_BYTES {
+            return Err(E_TOO_LARGE.into()); // 읽지 못할 크기로 기존 장부를 바꾸지 않는다.
+        }
+        self.atomic_write(STATE_FILE, &bytes)?;
         st.generation = generation;
         let marker = json!({ "generation": generation, "mac": Self::marker_mac(&key, generation) });
         self.atomic_write(MARKER_FILE, serde_json::to_string(&marker).unwrap_or_default().as_bytes())?;
@@ -363,21 +388,46 @@ impl Ledger {
     }
 
     /// 사건 기록(원문 0, 코드와 건수만). 최근 500건.
+    /// 기존 기록이 깨져 있으면 원본을 `mcp-events.json.corrupt-…`로 옮겨 보존한 뒤 새로 시작하고,
+    /// 읽지 못하거나 옮기지 못하면 덮어쓰지 않는다.
     pub fn record_event(&self, ev: Value) {
-        if let Ok(_g) = self.lock() {
-            let p = self.path(EVENTS_FILE);
-            let mut arr: Vec<Value> = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-            arr.push(ev);
-            let n = arr.len();
-            if n > 500 {
-                arr.drain(..n - 500);
+        let Ok(_g) = self.lock() else { return };
+        let p = self.path(EVENTS_FILE);
+        let mut arr = match self.read_events() {
+            Ok(a) => a,
+            Err(E_EVENTS_CORRUPT) => {
+                let keep = self.path(&format!("{EVENTS_FILE}.corrupt-{}-{}", util::now_ms(), util::random_hex(4)));
+                if std::fs::rename(&p, &keep).is_err() {
+                    return;
+                }
+                Vec::new()
             }
-            let _ = self.atomic_write(EVENTS_FILE, serde_json::to_string(&arr).unwrap_or_default().as_bytes());
+            Err(_) => return,
+        };
+        arr.push(ev);
+        let n = arr.len();
+        if n > 500 {
+            arr.drain(..n - 500);
+        }
+        if let Ok(b) = serde_json::to_vec(&arr) {
+            let _ = self.atomic_write(EVENTS_FILE, &b);
         }
     }
 
-    pub fn events(&self) -> Vec<Value> {
-        std::fs::read(self.path(EVENTS_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    /// 사건 기록 파일(없으면 빈 이력). 해석하지 못하면 `MCP_EVENTS_CORRUPT`, 열지 못하면 `MCP_STATE_UNAVAILABLE`.
+    fn read_events(&self) -> Result<Vec<Value>, &'static str> {
+        let p = self.path(EVENTS_FILE);
+        if !present(&p)? {
+            return Ok(Vec::new());
+        }
+        let bytes = read_limited(&p).map_err(|e| if e == E_TAMPERED { E_EVENTS_CORRUPT } else { e })?;
+        serde_json::from_slice(&bytes).map_err(|_| E_EVENTS_CORRUPT)
+    }
+
+    /// 사건 기록. 깨진 기록을 빈 이력으로 꾸미지 않고 오류로 알린다.
+    pub fn events(&self) -> Result<Vec<Value>, String> {
+        let _g = self.lock_shared()?;
+        self.read_events().map_err(str::to_string)
     }
 
     pub fn key_path(&self) -> PathBuf {
@@ -388,23 +438,28 @@ impl Ledger {
 /// 장부 폴더로 쓸 수 있는 경로: 드라이브 문자로 시작하는 로컬 절대 경로만(UNC·장치 경로·상대 경로·
 /// 상위 이동·원격(네트워크) 드라이브 거절). 위반이면 `INVALID_ARGUMENT`.
 pub fn check_state_dir(p: &Path) -> Result<(), String> {
+    if !local_drive_path(p) {
+        return Err("INVALID_ARGUMENT".into());
+    }
+    check_dir_links(p)
+}
+
+/// 루트부터 있는 데까지의 모든 구성 요소가 링크(심볼릭·정션)·UNC·장치 경로가 아닌지 본다.
+/// 아직 없는 하위 폴더는 괜찮다(`check_root`는 없는 구성 요소를 만나기 전까지의 조상을 이미 모두 확인했다).
+pub fn check_dir_links(p: &Path) -> Result<(), String> {
+    match shield_core::pathsafe::check_root(&p.to_string_lossy()) {
+        Ok(_) | Err("FILE_MISSING_OR_REMOVED") => Ok(()),
+        Err(_) => Err("INVALID_ARGUMENT".into()),
+    }
+}
+
+/// 링크 여부는 따지지 않고, 이 PC의 로컬 드라이브 절대 경로인지만 본다(UNC · 장치 · 네트워크 드라이브 · 상위 이동이면 false).
+pub fn local_drive_path(p: &Path) -> bool {
     use std::path::{Component, Prefix};
-    let bad = || "INVALID_ARGUMENT".to_string();
     let mut comps = p.components();
-    let drive = match comps.next() {
-        Some(Component::Prefix(px)) => match px.kind() {
-            Prefix::Disk(d) | Prefix::VerbatimDisk(d) => d,
-            _ => return Err(bad()), // UNC · \\?\UNC\ · \\.\ 장치 경로
-        },
-        _ => return Err(bad()),
-    };
-    if comps.next() != Some(Component::RootDir) || p.components().any(|c| c == Component::ParentDir) {
-        return Err(bad());
-    }
-    if drive_remote(drive) {
-        return Err(bad());
-    }
-    Ok(())
+    let Some(Component::Prefix(px)) = comps.next() else { return false };
+    let (Prefix::Disk(d) | Prefix::VerbatimDisk(d)) = px.kind() else { return false };
+    comps.next() == Some(Component::RootDir) && !comps.any(|c| c == Component::ParentDir) && !drive_remote(d)
 }
 
 /// 네트워크 드라이브로 연결된 드라이브 문자인지.
@@ -434,6 +489,32 @@ pub mod tests {
         let d = std::env::temp_dir().join(format!("shield-mcp-test-{}", util::random_hex(8)));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// 정션(IO_REPARSE_TAG_MOUNT_POINT)을 만든다(관리자 권한 불필요).
+    pub fn make_junction(link: &Path, target: &Path) {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows_sys::Win32::System::IO::DeviceIoControl;
+        const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
+        const FILE_FLAG_OPEN_REPARSE_POINT_BACKUP: u32 = 0x0220_0000;
+        std::fs::create_dir(link).unwrap();
+        let sub: Vec<u16> = format!("\\??\\{}", target.display()).encode_utf16().collect();
+        let print: Vec<u16> = target.to_string_lossy().encode_utf16().collect();
+        let (sl, pl) = ((sub.len() * 2) as u16, (print.len() * 2) as u16);
+        let mut b: Vec<u8> = Vec::new();
+        b.extend(0xA000_0003u32.to_le_bytes());
+        b.extend((8 + sl + 2 + pl + 2).to_le_bytes());
+        b.extend(0u16.to_le_bytes());
+        for v in [0, sl, sl + 2, pl] {
+            b.extend(v.to_le_bytes());
+        }
+        for w in sub.iter().chain(&[0]).chain(&print).chain(&[0]) {
+            b.extend(w.to_le_bytes());
+        }
+        let f = OpenOptions::new().write(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT_BACKUP).open(link).unwrap();
+        let mut got = 0u32;
+        let ok = unsafe { DeviceIoControl(f.as_raw_handle() as _, FSCTL_SET_REPARSE_POINT, b.as_ptr() as _, b.len() as u32, std::ptr::null_mut(), 0, &mut got, std::ptr::null_mut()) };
+        assert_ne!(ok, 0, "{}", std::io::Error::last_os_error());
     }
 
     fn recover(l: &Ledger) {
@@ -553,6 +634,105 @@ pub mod tests {
         assert!(check_state_dir(&t).is_ok());
         assert!(Ledger::from_req(&json!({"stateDir": t.to_string_lossy()})).is_ok());
         assert!(Ledger::from_req(&json!({})).is_ok());
+    }
+
+    #[test]
+    fn explicit_state_dir_never_falls_back_to_default() {
+        for bad in [json!(""), json!(null), json!(5), json!(["C:\\x"]), json!({})] {
+            assert_eq!(Ledger::from_req(&json!({"stateDir": bad})).err().as_deref(), Some("INVALID_ARGUMENT"), "{bad}");
+        }
+        assert_eq!(Ledger::from_req(&json!({})).unwrap().dir, default_dir());
+    }
+
+    #[test]
+    fn linked_ledger_dir_rejected() {
+        let base = tmpdir();
+        let real = base.join("real");
+        std::fs::create_dir_all(real.join("mcp")).unwrap();
+        let link = base.join("link");
+        // 심볼릭 링크를 만들 권한이 없는 PC에서도 시험되도록 정션을 쓴다.
+        make_junction(&link, &real);
+        for p in [link.clone(), link.join("mcp"), link.join("new")] {
+            assert_eq!(check_state_dir(&p).unwrap_err(), "INVALID_ARGUMENT", "{p:?}");
+            // 요청 검사를 거치지 않는 기본 위치처럼 직접 만든 장부도 열지 않는다(닫힌 실패).
+            let l = Ledger::new(Some(p.clone()));
+            assert_eq!(l.read().error, Some(E_UNAVAILABLE), "{p:?}");
+            assert_eq!(l.update(|_| Ok(())).unwrap_err(), E_UNAVAILABLE);
+        }
+        assert!(!real.join("new").exists() && !real.join("mcp.lock").exists());
+        assert!(check_state_dir(&real.join("mcp").join("later")).is_ok());
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn unsealed_generation_is_not_adopted() {
+        let l = Ledger::new(Some(tmpdir()));
+        l.update(|st| {
+            st.policy["a"] = json!("block");
+            Ok(())
+        })
+        .unwrap();
+        let p = l.dir.join(STATE_FILE);
+        let mut doc: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        doc["generation"] = json!(u64::MAX);
+        std::fs::write(&p, serde_json::to_vec(&doc).unwrap()).unwrap();
+        let st = l.read();
+        assert_eq!((st.error, st.generation, st.policy_verified), (Some(E_TAMPERED), 1, false));
+        // 복구한 뒤에도 세대가 정상으로 이어지고 계속 쓸 수 있다.
+        recover(&l);
+        assert_eq!(l.read().generation, 2);
+        l.update(|_| Ok(())).unwrap();
+        assert_eq!(l.read().generation, 3);
+        // 세대가 끝까지 찬 상태는 같은 세대로 덮지 않고 거절한다.
+        let g = l.lock().unwrap();
+        let mut full = State::empty();
+        full.generation = u64::MAX;
+        assert_eq!(l.write_all(&g, &mut full, false).unwrap_err(), E_TAMPERED);
+        drop(g);
+        assert_eq!(l.read().generation, 3);
+    }
+
+    #[test]
+    fn oversized_state_is_not_written() {
+        let l = Ledger::new(Some(tmpdir()));
+        l.update(|st| {
+            st.pins["k"] = json!({"host": "h"});
+            Ok(())
+        })
+        .unwrap();
+        let before = std::fs::read(l.dir.join(STATE_FILE)).unwrap();
+        let big = "x".repeat(MAX_STATE_BYTES as usize);
+        assert_eq!(l.update(|st| {
+            st.pins["big"] = json!(big);
+            Ok(())
+        })
+        .unwrap_err(), E_TOO_LARGE);
+        assert_eq!(std::fs::read(l.dir.join(STATE_FILE)).unwrap(), before);
+        let st = l.read();
+        assert!(st.error.is_none() && st.pins["k"]["host"] == "h");
+    }
+
+    #[test]
+    fn corrupt_events_preserved() {
+        let l = Ledger::new(Some(tmpdir()));
+        assert_eq!(l.events().unwrap().len(), 0);
+        l.record_event(json!({"code": "A"}));
+        assert_eq!(l.events().unwrap().len(), 1);
+        let p = l.dir.join(EVENTS_FILE);
+        std::fs::write(&p, b"[{\"code\":\"A\"},{broken").unwrap();
+        assert_eq!(l.events().unwrap_err(), E_EVENTS_CORRUPT);
+        l.record_event(json!({"code": "B"}));
+        assert_eq!(l.events().unwrap(), vec![json!({"code": "B"})]);
+        let kept: Vec<_> = std::fs::read_dir(&l.dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".corrupt-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].path()).unwrap(), b"[{\"code\":\"A\"},{broken");
+        // 파일로 읽을 수 없는 상태(폴더)면 아무것도 바꾸지 않는다.
+        std::fs::remove_file(&p).unwrap();
+        std::fs::create_dir(&p).unwrap();
+        l.record_event(json!({"code": "C"}));
+        assert!(p.is_dir());
+        assert_eq!(l.events().unwrap_err(), E_UNAVAILABLE);
     }
 
     #[test]

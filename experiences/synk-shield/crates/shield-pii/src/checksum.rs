@@ -137,12 +137,8 @@ fn bad_edge(c: u8) -> bool {
     c.is_ascii_digit() || c == b'-' || c == b'.' || c == b'_' || c.is_ascii_alphabetic()
 }
 
+/// 번호 경계: 앞뒤에 숫자 · 글자 · 하이픈 · 점이 붙으면 더 긴 번호의 일부로 본다. 다만 끝 바로 뒤의 문장 마침표(`.` 다음이 숫자가 아님)는 허용한다.
 fn bounded(b: &[u8], s: usize, e: usize) -> bool {
-    !(s > 0 && bad_edge(b[s - 1])) && !(e < b.len() && bad_edge(b[e]))
-}
-
-/// 카드 · 사업자번호 경계: 끝 바로 뒤의 문장 마침표(`.` 다음이 숫자가 아님)는 허용한다.
-fn card_bounded(b: &[u8], s: usize, e: usize) -> bool {
     if s > 0 && bad_edge(b[s - 1]) {
         return false;
     }
@@ -163,7 +159,7 @@ fn card_prefix_end(text: &str, s: usize, e: usize) -> Option<usize> {
     ends.push(e);
     ends.into_iter().rev().find(|&end| {
         let d = digits_of(&text[s..end]);
-        (13..=19).contains(&d.len()) && luhn(&d) && card_iin(&d) && card_bounded(b, s, end)
+        (13..=19).contains(&d.len()) && luhn(&d) && card_iin(&d) && bounded(b, s, end)
     })
 }
 
@@ -214,13 +210,14 @@ pub fn find(text: &str) -> Vec<Hit> {
         // 구분자 없는 10자리는 운송장 · 주문번호와 겹치므로 체크섬 + 바로 앞 문맥 낱말(사업자 · 공급자 · 세금계산서 …)을 함께 요구한다.
         // 문장 끝 마침표(`.` 뒤가 숫자가 아님)는 경계로 본다.
         let ctx_start = text[..s].char_indices().rev().nth(19).map(|(i, _)| i).unwrap_or(0);
-        let ok = card_bounded(b, s, e) && bizno(&digits_of(&text[s..e])) && !b[s..e].starts_with(b"0") && BIZ_CONTEXT.iter().any(|w| text[ctx_start..s].contains(w));
+        let ok = bounded(b, s, e) && bizno(&digits_of(&text[s..e])) && !b[s..e].starts_with(b"0") && BIZ_CONTEXT.iter().any(|w| text[ctx_start..s].contains(w));
         if ok {
             out.push(Hit { kind: "bizno", start: s, end: e, strong: true });
         }
         ok.then_some(e)
     });
     scan(text, &r.thirteen, |s, e| {
+        // 문장 끝 마침표(`900101 1234567.`)는 경계로 본다.
         if !bounded(b, s, e) {
             return None;
         }
@@ -261,6 +258,19 @@ mod tests {
         assert!(!rrn_checksum(&digits_of("900101-1234567")));
         assert_eq!(find("카드 4111-1111-1111-1111 결제").len(), 1);
         assert!(find("주문번호 2026120912345678").is_empty());
+    }
+
+    #[test]
+    fn thirteen_digits_before_sentence_period() {
+        for (t, n) in [
+            ("주민등록번호: 900101 1234567.", 1),
+            ("주민등록번호: 900101 1234567. 다음 문장", 1),
+            ("주민등록번호: 900101 1234567.5", 0),
+            ("주민등록번호: 900101 1234567-1", 0),
+            ("주민등록번호: 900101 12345678", 0),
+        ] {
+            assert_eq!(find(t).iter().filter(|h| h.kind == "rrn").count(), n, "{t}");
+        }
     }
 
     fn card_spans(t: &str) -> Vec<&str> {

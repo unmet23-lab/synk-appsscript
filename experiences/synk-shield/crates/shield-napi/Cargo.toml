@@ -18,8 +18,8 @@ shield-mcp.workspace = true
 windows-sys.workspace = true
 
 [features]
-# JS 통합 시험용 빌드에서만 켠다(shield-pii 시험 명령 노출).
-test-hooks = ["shield-pii/test-hooks"]
+# JS 통합 시험용 빌드에서만 켠다(shield-pii · shield-mcp 시험 명령 노출).
+test-hooks = ["shield-pii/test-hooks", "shield-mcp/test-hooks"]
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "allow"

@@ -38,6 +38,12 @@ test('Windows 기본 실행에는 네이티브 .node · .sha256 · CLI가 있어
   assert.ok(CLI, 'synk-shield-cli.exe 없음');
 });
 
+// 애드온은 이 프로세스 안에서 실행되는 코드다. 불러오기 전에 해시 핀과 실제 바이너리가 같은지 먼저 본다(불일치 · 핀 없음이면 불러오지 않고 멈춘다)
+if (HAVE_NATIVE) {
+  const pin = fs.existsSync(SHA_PATH) ? fs.readFileSync(SHA_PATH, 'utf8').trim().split(/\s+/)[0] : '(없음)';
+  const actual = crypto.createHash('sha256').update(fs.readFileSync(NODE_PATH)).digest('hex');
+  assert.equal(actual, pin, `네이티브 애드온 해시가 핀과 다름: ${NODE_PATH}`);
+}
 const addon = HAVE_NATIVE ? require(NODE_PATH) : null;
 const run = req => JSON.parse(addon.run(JSON.stringify(req)));
 const runPii = req => addon.runPiiAsync(JSON.stringify(req)).then(JSON.parse);
@@ -116,7 +122,11 @@ test.after(() => {
   if (otherVolumeBase) try { fs.rmdirSync(otherVolumeBase); } catch { /* 다른 실행이 쓰는 중이면 남긴다 */ }
 });
 
-const ps = cmd => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', windowsHide: true }).trim();
+const ps = (cmd, input) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', windowsHide: true, ...(input === undefined ? {} : { input }) }).trim();
+/* 사용자 클립보드 원문은 명령줄에 싣지 않는다(명령줄은 다른 프로세스 · 감사 기록에 남는다). 표준 입출력으로만, 인코딩 · 앞뒤 빈칸이 바뀌지 않게 base64로 주고받는다 */
+const PS_STDIN_TEXT = '$t = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()))';
+const PS_STDOUT_TEXT = '[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([string]$t))';
+const psText = { send: t => Buffer.from(String(t), 'utf16le').toString('base64'), read: s => Buffer.from(s, 'base64').toString('utf16le') };
 const sddlOf = p => ps(`(Get-Acl -LiteralPath '${p.replace(/'/g, "''")}').Sddl`);
 const daclPart = s => (s.match(/D:.*$/) || [''])[0];
 
@@ -813,6 +823,14 @@ nativeTest('배포 .node 클립보드 · PII 공개 API(비파괴) + 시험용 �
   assert.equal(run({ op: 'clipboard-poll' }).ok, true);
 });
 
+nativeTest('실제 클립보드 시험의 원문 전달 통로: 표준 입출력으로만 오가고 한글 · 빈칸 · 따옴표가 그대로다(클립보드는 건드리지 않음)', () => {
+  const t = "  연락처 '작은' \"큰\" $env:PATH `백틱`\r\n둘째 줄\t끝 ";
+  assert.equal(psText.read(ps(`${PS_STDIN_TEXT}; ${PS_STDOUT_TEXT}`, psText.send(t))), t);
+  const src = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  const marker = 'Set-Clipboard ' + '-Value ';
+  assert.deepEqual(src.split(marker).slice(1).map(x => x.slice(0, 2)), ['$t'], '클립보드 원문을 명령줄 인자로 넘기는 곳이 있다');
+});
+
 /* 실제 OS 클립보드 덮어쓰기 시험: SYNK_SHIELD_LIVE_CLIPBOARD_TEST=1일 때만 등록한다(기본 실행은 사용자 클립보드를 건드리지 않는다) */
 if (HAVE_NATIVE && LIVE_CLIPBOARD) {
   test('실제 클립보드(선택 실행): 가림 · 기록 제외 표식 · 직접 복원 뒤 원래 텍스트로 안전 복원', () => {
@@ -821,8 +839,9 @@ if (HAVE_NATIVE && LIVE_CLIPBOARD) {
     assert.equal(before.skip, null, '보호 표식이 있는 클립보드라 시험을 멈췄다');
     const kinds = ps("Add-Type -AssemblyName System.Windows.Forms; $d=[Windows.Forms.Clipboard]::GetDataObject(); if ($d) { ($d.GetFormats() -join ',') } else { '' }");
     assert.ok(!/Bitmap|FileDrop|PNG|DeviceIndependentBitmap/i.test(kinds), `텍스트가 아닌 클립보드(${kinds})라 시험을 멈췄다`);
-    const saved = ps('Get-Clipboard -Raw');
-    const setText = t => ps(`Set-Clipboard -Value '${String(t).replace(/'/g, "''")}'`);
+    const getText = () => psText.read(ps(`$t = Get-Clipboard -Raw; ${PS_STDOUT_TEXT}`));
+    const saved = getText();
+    const setText = t => ps(`${PS_STDIN_TEXT}; Set-Clipboard -Value $t`, psText.send(t));
     try {
       const text = '대표자: 홍길동, 연락처 010-2468-1357';  // 공개허용: PII 시험용 가상 번호
       setText(text);
@@ -833,11 +852,11 @@ if (HAVE_NATIVE && LIVE_CLIPBOARD) {
       setText(text);
       const m = run({ op: 'clipboard-mask', seq: run({ op: 'clipboard-inspect' }).seq, member: 'mK', compartment: 'c1' });
       assert.equal(m.ok, true, JSON.stringify(m));
-      const after = ps('Get-Clipboard -Raw');
+      const after = getText();
       assert.ok(!after.includes('010-2468-1357') && after.includes('⟪PII_'));  // 공개허용: PII 시험용 가상 번호
       assert.equal(run({ op: 'clipboard-restore', member: 'mK', compartment: 'c2' }).restoredCount, 0);
       assert.ok(run({ op: 'clipboard-restore', member: 'mK', compartment: 'c1' }).restoredCount >= 1);
-      assert.equal(ps('Get-Clipboard -Raw'), text);
+      assert.equal(getText(), text);
     } finally {
       run({ op: 'pii-clear', scope: 'clipboard', member: 'mK', compartment: 'c1' });
       if (saved) setText(saved);
@@ -1203,6 +1222,93 @@ test('관문 deny.toml 대체 검사: 금지 크레이트 누락 · @버전 · w
   assert.throws(() => gates.denyFallbackCheck(meta, real.replace('{ crate = "h2", reason', '{ crate = "h2", wrappers = ["tonic"], reason')), /wrappers 예외/);
   const exc = real.replace('[licenses.private]','exceptions = [{ crate = "foo", allow = ["GPL-3.0"] }]\n[licenses.private]');
   assert.throws(() => gates.denyFallbackCheck(meta, exc), /licenses\.exceptions\(foo\) 허용 밖 라이선스: GPL-3\.0/);
+});
+
+test('관문: 이번 빌드 산출물 두 개가 메시지에 없으면 실패 · 시험 전 소스 지문 대조 · 무시된 Rust 시험 · 개별 self-test 실패 · 관찰 출력 모양', () => {
+  const art = (name, kind, files, executable = null) => JSON.stringify({ reason: 'compiler-artifact', target: { name, kind: [kind] }, filenames: files, executable });
+  const dll = art('shield_napi', 'cdylib', ['D:\\t\\shield_napi.dll', 'D:\\t\\shield_napi.lib']), exe = art('synk-shield-cli', 'bin', ['D:\\t\\synk-shield-cli.exe'], 'D:\\t\\synk-shield-cli.exe');
+  assert.deepEqual(gates.artifactsFromMessages([dll, 'noise', exe].join('\n')), { dll: 'D:\\t\\shield_napi.dll', cli: 'D:\\t\\synk-shield-cli.exe' });
+  assert.throws(() => gates.artifactsFromMessages(dll), /synk-shield-cli\.exe/);
+  assert.throws(() => gates.artifactsFromMessages(exe), /shield_napi\.dll/);
+  assert.throws(() => gates.artifactsFromMessages(''), /이전 target\/release 파일은 쓰지 않습니다/);
+  const fp = (hash, files) => ({ hash, files });
+  gates.assertSameSource(fp('a', []), fp('a', []));
+  assert.throws(() => gates.assertSameSource(fp('a', [{ path: 'x.rs', sha256: '1' }]), fp('b', [{ path: 'x.rs', sha256: '2' }])), /시험 시작 뒤 소스가 바뀜\(x\.rs\)/);
+  const line = (p, f, i) => `test result: ok. ${p} passed; ${f} failed; ${i} ignored; 0 measured; 0 filtered out; finished in 0.01s`;
+  assert.deepEqual(gates.cargoTestProblems(gates.cargoTestSummary([line(3, 0, 0), line(0, 0, 0)].join('\r\n'))), []);
+  assert.match(gates.cargoTestProblems(gates.cargoTestSummary([line(3, 0, 0), line(2, 0, 1)].join('\n'))).join(), /무시된 시험 1건/);
+  assert.equal(gates.cargoTestProblems(gates.cargoTestSummary('')).length, 1, '요약이 없으면 통과가 아니다');
+  const checks = [{ name: 'a', ok: true }, { name: 'b', ok: true }];
+  assert.deepEqual(gates.selfTestProblems({ ok: true, checks }), []);
+  for (const bad of [{ ok: true, checks: [...checks, { name: 'c', ok: false }] }, { ok: true, checks: [{ name: 'c' }] }, { ok: true, checks: [{ name: 'c', ok: 'true' }] }, { ok: true, checks: [] }, { ok: true }, { ok: false, checks }, { ok: true, checks, partial: true }, null]) {
+    assert.ok(gates.selfTestProblems(bad).length, JSON.stringify(bad));
+  }
+  assert.deepEqual(gates.parseObservation('warn\r\n0|0|41|\r\n'), { tcp: 0, udp: 0, modules: 41, forbiddenModules: [] });
+  assert.deepEqual(gates.parseObservation('0|1|41|winhttp.dll,dnsapi.dll').forbiddenModules, ['winhttp.dll', 'dnsapi.dll']);
+  for (const bad of ['0|0|41', '0|0', '', '0|0|41||', 'x|0|41|', '0|0|0|', '0|0|41|오류 났음']) assert.throws(() => gates.parseObservation(bad), undefined, JSON.stringify(bad));
+});
+
+test('관문: 링크를 거쳐 실행해도 직접 실행으로 보고, 작업 공간 밖 경로 의존 · 쉼표 빠진 deny.toml 배열을 거부한다', () => {
+  const self = path.join(ROOT, 'tools', 'check-shield-gates.mjs'), url = pathToFileURL(self).href;
+  const link = path.join(tmp(), 'tools');
+  fs.symlinkSync(path.join(ROOT, 'tools'), link, 'junction');
+  assert.equal(gates.isDirectRun(self, url), true);
+  assert.equal(gates.isDirectRun(path.join(link, 'check-shield-gates.mjs'), url), true);
+  assert.equal(gates.isDirectRun(fileURLToPath(import.meta.url), url), false);
+  assert.equal(gates.isDirectRun(undefined, url), false);
+  fs.rmdirSync(link);
+  const pkg = (id, source) => ({ id, name: id, version: '1.0.0', source, manifest_path: `D:\\${id}\\Cargo.toml`, license: 'MIT', dependencies: [] });
+  const meta = { workspace_members: ['in'], packages: [pkg('in', null), pkg('out', null), pkg('reg', 'registry+https://github.com/rust-lang/crates.io-index')] };
+  assert.deepEqual(gates.outsidePathPackages(meta).map(p => p.id), ['out']);
+  const real = fs.readFileSync(path.join(SHIELD, 'deny.toml'), 'utf8');
+  assert.throws(() => gates.denyFallbackCheck(meta, real), /작업 공간 밖 경로 의존: out/);
+  gates.denyFallbackCheck({ ...meta, packages: meta.packages.filter(p => p.id !== 'out') }, real);
+  assert.deepEqual(gates.parseDenyToml('a = ["x", "y",]\nb = { c = 1, d = ["z"] }\ne = []\n'), { a: ['x', 'y'], b: { c: 1, d: ['z'] }, e: [] });
+  for (const bad of ['a = ["x" "y"]', 'a = [, "x"]', 'a = ["x",, "y"]', 'a = { b = 1 c = 2 }', 'a = ["x"']) assert.throws(() => gates.parseDenyToml(bad), undefined, bad);
+});
+
+nativeTest('CLI --hold: 요청 한 줄을 실행해 결과를 낸 뒤 표준 입력이 닫힐 때까지 살아 있다', async () => {
+  const child = spawn(CLI, ['run', '--stdin', '--hold'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const exited = new Promise(r => child.on('close', r));
+  const first = new Promise(r => child.stdout.once('data', r));
+  child.stdin.write('{"op":"pools"}\n');
+  assert.equal(JSON.parse(String(await first)).ok, true);
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(child.exitCode, null, '관찰할 틈 없이 끝났다');
+  child.stdin.end();
+  assert.equal(await exited, 0);
+});
+
+nativeTest('개인정보 새 경계(문장 끝 주민번호 · 탭 칸 이름 목록 · JSON 탈출 PEM)와 strict 강제 · 회원별 비우기: Rust와 JS 폴백 일치', () => {
+  const norm = s => s.replace(/⟪PII_[0-9a-f]{8}:/g, '⟪PII_N:');
+  const B = ['-----BEGIN ', 'PRIVATE KEY-----'].join(''), E = ['-----END ', 'PRIVATE KEY-----'].join('');
+  const body = `${'AbCdEfGh12'.repeat(5)}\\/${'ZyXwVu98'.repeat(2)}`;
+  const cases = [
+    ['주민등록번호: 900101 1234567.', ['1234567']],  // 공개허용: PII 시험용 가상 번호
+    ['주민등록번호: 900101 1234567.5 배', []],  // 공개허용: PII 시험용 가상 번호
+    ['공동대표\t김민수, 박지훈', ['김민수', '박지훈']],
+    ['담당자 \t 김민수, 박지훈, 이서연', ['김민수', '박지훈', '이서연']],
+    [`{"key":"${B}\\n${body}\\n${body}\\n${E}"}`, ['AbCdEfGh12', 'ZyXwVu98']],
+    [`{"key":"${B}\\n${body}\\n${body}"}`, ['AbCdEfGh12', 'ZyXwVu98']],
+  ];
+  for (const [text, gone] of cases) {
+    const a = run({ op: 'pii-mask', text, mode: 'gateway' }), b = fallback.run({ op: 'pii-mask', text, mode: 'gateway' });
+    assert.equal(norm(a.masked), norm(b.masked), text.slice(0, 40));
+    for (const g of gone) assert.ok(!a.masked.includes(g), `${g} 잔존: ${a.masked}`);
+    assert.equal(run({ op: 'pii-unmask', mode: 'gateway', handle: a.handle, text: a.masked }).text, text);
+  }
+  for (const E2 of [{ run }, fallback]) {
+    const m = E2.run({ op: 'pii-mask', mode: 'strict', segments: ['연락처 010-1111-2222', '메일 a@b.example.com'] });
+    const un = q => E2.run({ op: 'pii-unmask', handle: m.handle, callId: m.callId, ...q });
+    assert.deepEqual(un({ segments: [m.segments[1], m.segments[0]] }).fallbackSegments, [0, 1], '모드를 빼면 strict가 풀렸다');
+    assert.equal(un({ segments: [m.segments[0]] }).error, 'EGRESS_UNMASK_FAILED');
+    assert.equal(un({ segments: [m.segments[1]], segment: 1 }).error, 'EGRESS_UNMASK_FAILED');
+    for (const [member, compartment] of [['mx', 'c1'], ['mx', 'c2'], ['my', 'c1']]) E2.run({ op: 'pii-mask', mode: 'clipboard', member, compartment, text: '연락처 010-1234-5678' });
+    assert.equal(E2.run({ op: 'pii-clear', scope: 'member', member: 'mx' }).cleared, 2);
+    assert.equal(E2.run({ op: 'pii-ttl', member: 'my', compartment: 'c1' }).active, true);
+    assert.equal(E2.run({ op: 'pii-clear', scope: 'member' }).error, 'INVALID_ARGUMENT');
+    E2.run({ op: 'pii-clear', scope: 'all' });
+  }
 });
 
 test('관문 Node 시험: 폴백 허용 스위치를 자식에 넘기지 않고 Windows 성능 지표가 없거나 5ms 이상이면 실패', () => {

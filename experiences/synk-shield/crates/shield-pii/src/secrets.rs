@@ -58,8 +58,30 @@ fn pem_header_line(t: &str) -> bool {
     ["Proc-Type:", "DEK-Info:", "Comment:", "Version:", "Hash:", "Charset:"].iter().any(|h| t.starts_with(h))
 }
 
+fn base64_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=' | b'-' | b'_')
+}
+
+/// 앞에서부터 Base64 글자가 이어지는 길이. JSON이 `/`를 `\/`(이중 직렬화면 `\\/`)로 탈출한 꼴도 본문 한 글자로 본다.
+fn base64_prefix_len(t: &str) -> usize {
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if base64_char(b[i]) {
+            i += 1;
+            continue;
+        }
+        let run = b[i..].iter().take_while(|&&c| c == b'\\').count();
+        if run == 0 || b.get(i + run) != Some(&b'/') {
+            break;
+        }
+        i += run + 1;
+    }
+    i
+}
+
 fn base64_token(t: &str) -> bool {
-    !t.is_empty() && t.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=' | b'-' | b'_'))
+    !t.is_empty() && base64_prefix_len(t) == t.len()
 }
 
 /// `i`에서 시작하는 줄바꿈의 (길이, CR인지). 실제 LF·CR, JSON 안의 글자 그대로 `\n`·`\r`,
@@ -88,7 +110,7 @@ fn break_len(b: &[u8], i: usize, limit: usize) -> Option<(usize, bool)> {
 
 /// Base64 본문 낱말 바로 뒤에 닫는 글자(`"`, `'`, `}`, `]`, `,`, `;`, 역슬래시)가 붙은 꼴이면 앞쪽 본문 길이.
 fn base64_prefix_before_closer(t: &str) -> Option<usize> {
-    let n = t.bytes().take_while(|&c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=' | b'-' | b'_')).count();
+    let n = base64_prefix_len(t);
     let closer = t.as_bytes().get(n).is_some_and(|c| matches!(c, b'"' | b'\'' | b'}' | b']' | b',' | b';' | b'\\'));
     (n > 0 && closer).then_some(n)
 }
@@ -378,6 +400,21 @@ mod tests {
         // 머리 줄만 있으면 머리 줄만
         let head = pem_begin("");
         assert_eq!(only_key(&head), head);
+    }
+
+    #[test]
+    fn json_escaped_slashes_stay_inside_key_body() {
+        // JSON 직렬화기가 본문의 `/`를 `\/`(이중 직렬화면 `\\/`)로 바꿔도 본문 전체를 가린다.
+        let half = &BODY1[..30];
+        for sl in ["\\/", "\\\\/"] {
+            let body = format!("{half}{sl}{half}{sl}Ab");
+            let js = format!("{}\\n{body}\\n{body}\\n{}", pem_begin(""), pem_end(""));
+            assert_eq!(only_key(&format!("{{\"k\":\"{js}\"}}")), js);
+            // END 줄이 없어도, 닫는 따옴표가 바로 붙어도 마지막 줄까지.
+            let open = format!("{}\\n{body}\\n{body}", pem_begin(""));
+            assert_eq!(only_key(&format!("{{\"k\":\"{open}\"}}")), open);
+        }
+        assert!(!base64_token("ab\\") && !base64_token("ab\\\"c") && base64_token("a\\/b"));
     }
 
     #[test]

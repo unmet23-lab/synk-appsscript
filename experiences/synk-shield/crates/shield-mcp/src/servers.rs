@@ -350,7 +350,21 @@ fn str_of(v: TVal) -> Result<String, String> {
 
 /// 전체 키 경로에 값을 넣는다. 인라인 표는 펼쳐서 표 머리글 형태와 똑같이 다룬다.
 fn assign(out: &mut Vec<ServerDef>, host: &str, cfg: &str, path: Vec<String>, v: TVal) -> Result<(), String> {
-    if path.len() < 2 || path[0] != "mcp_servers" {
+    if path.first().map(String::as_str) != Some("mcp_servers") {
+        return Ok(());
+    }
+    if path.len() == 1 {
+        // 최상위 인라인 표 `mcp_servers = { demo = { command = "uvx" } }`. 표가 아니면 닫힌 실패.
+        let TVal::Table(t) = v else { return pf() };
+        for (k, x) in t {
+            // 서버 값 자체도 표여야 한다(`{ demo = "x" }` 같은 꼴을 서버 없음으로 넘기지 않는다).
+            if k.len() == 1 && !matches!(x, TVal::Table(_)) {
+                return pf();
+            }
+            let mut p = path.clone();
+            p.extend(k);
+            assign(out, host, cfg, p, x)?;
+        }
         return Ok(());
     }
     if let TVal::Table(t) = v {
@@ -514,6 +528,19 @@ mod tests {
         assert_eq!(s[1].command, "node");
         let r = crate::audit::audit_server(&parse_codex_toml("codex", t, "c").unwrap()[0], None, &crate::audit::Exclusion::default());
         assert!(r["findings"].as_array().unwrap().iter().any(|f| f["code"] == "MCP_PLAINTEXT_SECRET"));
+    }
+
+    #[test]
+    fn toml_root_inline_table() {
+        let s = parse_codex_toml("codex", "model = 'x'\nmcp_servers = { demo = { command = 'uvx', args = ['demo'], env = { K = 'v' } }, b.command = 'node', 'c d' = { url = 'https://x.test' } }\n", "c").unwrap();
+        assert_eq!(s.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["demo", "b", "c d"]);
+        assert_eq!((s[0].command.as_str(), s[0].args.clone(), s[0].env.clone()), ("uvx", vec!["demo".to_string()], vec![("K".to_string(), "v".to_string())]));
+        assert_eq!(s[1].command, "node");
+        assert_eq!(s[2].url.as_deref(), Some("https://x.test"));
+        assert!(parse_codex_toml("codex", "mcp_servers = {}\n", "c").unwrap().is_empty());
+        for bad in ["mcp_servers = 'x'\n", "mcp_servers = ['x']\n", "mcp_servers = { demo = 'x' }\n", "mcp_servers = { demo = { command = 1 } }\n"] {
+            assert!(parse_codex_toml("codex", bad, "c").is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // SYNK Shield 4중 Zero-Cloud · 라이선스 · SBOM · 통합 자동 관문(설계 3.2절 · 6.1절).
 // 사용: node tools/check-shield-gates.mjs [--skip-build] [--skip-tests]
-//  1) cargo test --workspace
+//  0) 소스 지문(시험 시작 전) — 3단계 빌드 뒤 지문과 같아야 한다
+//  1) cargo test --workspace(무시된 시험 0)
 //  2) cargo clippy --workspace --all-targets -- -D warnings (clippy.toml std::net · process 금지 확인)
 //  3) cargo build --release --workspace → 산출물을 실행마다 새 스테이징 폴더(target/gate-stage-*)에 복사 + 빌드 기록 작성
 //     (--skip-build는 target/shield-build-record.json의 소스 · 산출물 해시가 지금과 같아야 한다)
 //  4) Zero-Cloud 4중 증명(모두 스테이징 바이너리 대상): ① cargo metadata 금지 네트워크 크레이트 · Windows 네트워크 기능 0
 //     ② PE Import Directory 직접 파싱(금지 DLL 0 · ws2_32는 비통신 허용 목록 밖 심볼 0) ③ clippy 통과 + 예외 · lints 완화 감사
-//     ④ CLI self-test와 .node 전 기능을 실행 중인 프로세스를 OS로 관찰(네트워크 DLL 미적재 · TCP/UDP 끝점 0)
+//     ④ 전 기능을 실행한 CLI(종료 전)와 .node 전 기능을 실행 중인 프로세스를 OS로 관찰(네트워크 DLL 미적재 · TCP/UDP 끝점 0)
 //  5) 라이선스 허용 목록(SPDX 식 구문 분석) + 출처 검사 + SBOM.json · THIRD_PARTY_NOTICES.txt 생성 · 누락 0 확인(cargo-deny가 있으면 cargo deny check)
 //  6) node --test(TAP) tests/synk-shield-core.test.mjs tests/synk-shield-ui.test.mjs — SYNK_SHIELD_NATIVE_DIR=스테이징 폴더
 //  7) 모든 필수 단계가 통과했을 때만 native/ 원자 교체(임시 파일 → rename, 바이너리 먼저 · .sha256 나중)
@@ -26,7 +27,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WS = path.join(ROOT, 'experiences', 'synk-shield');
 const NATIVE = path.join(WS, 'native');
 const TARGET_DIR = path.join(WS, 'target');
-const TARGET = path.join(TARGET_DIR, 'release');
 const BUILD_RECORD = path.join(TARGET_DIR, 'shield-build-record.json');
 const REPORT = path.join(TARGET_DIR, 'shield-gates-report.json');
 const PREREQ_FAILED = '건너뜀: 선행 단계 실패';
@@ -447,6 +447,7 @@ function auditMetadata() {
   for (const p of meta.packages) if (FORBIDDEN_CRATES.has(p.name)) bad.push(`그래프의 금지 크레이트 ${p.name}`);
   const pkgName = new Map(meta.packages.map(p => [p.id, p.name]));
   for (const n of meta.resolve.nodes) if (['windows', 'windows-sys'].includes(pkgName.get(n.id))) for (const f of n.features || []) if (FORBIDDEN_FEATURE.test(f)) bad.push(`그래프의 ${pkgName.get(n.id)} 네트워크 기능 ${f}`);
+  for (const p of outsidePathPackages(meta)) bad.push(`작업 공간 밖 경로 의존 ${p.name} ${p.version} (${p.manifest_path})`);
   if (bad.length) throw new Error([...new Set(bad)].join(', '));
   return { meta, shipped };
 }
@@ -707,13 +708,46 @@ export function sourceFingerprint(ws = WS, { tools = toolchainInputs(ws) } = {})
   return { hash: sha256(list.map(x => `${x.path}\0${x.sha256}\n`).join('')), files: list };
 }
 
+// cargo test 출력의 「test result: …」 줄 합계. 요약 줄이 없거나 실패 · 무시(#[ignore]) · 걸러진 시험이 하나라도 있으면 통과로 보지 않는다
+export function cargoTestSummary(out) {
+  const s = { suites: 0, passed: 0, failed: 0, ignored: 0, filtered: 0 };
+  for (const m of out.matchAll(/^test result: \S+\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; (\d+) filtered out/gm)) {
+    s.suites++;
+    s.passed += Number(m[1]); s.failed += Number(m[2]); s.ignored += Number(m[3]); s.filtered += Number(m[4]);
+  }
+  return s;
+}
+export function cargoTestProblems(s) {
+  const p = [];
+  if (!s.suites || !s.passed) p.push('cargo test 결과 요약이 없거나 통과 0건');
+  if (s.failed) p.push(`실패 ${s.failed}건`);
+  if (s.ignored) p.push(`무시된 시험 ${s.ignored}건(0이어야 함)`);
+  if (s.filtered) p.push(`걸러진 시험 ${s.filtered}건(0이어야 함)`);
+  return p;
+}
+function cargoTests() {
+  // 시험 출력(표준 출력)은 읽어서 세고 그대로 보여 준다. 컴파일 경고 · 오류(표준 오류)는 바로 흘린다
+  const r = spawnSync('cargo', ['test', '--workspace', '--quiet'], { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 256 * 1024 * 1024, windowsHide: true });
+  if (r.error) throw r.error;
+  process.stdout.write(r.stdout || '');
+  if (r.status !== 0) throw new Error(`cargo test → 종료 코드 ${r.status}`);
+  const s = cargoTestSummary(r.stdout || '');
+  const p = cargoTestProblems(s);
+  if (p.length) throw new Error(`cargo test: ${p.join(', ')}`);
+  return s;
+}
+
 // cargo build JSON 메시지에서 실제 산출물 경로를 얻는다
 function cargoBuildArtifacts() {
   const r = spawnSync('cargo', ['build', '--release', '--workspace', '--message-format=json-render-diagnostics'], { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 256 * 1024 * 1024, windowsHide: true });
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error(`cargo build --release → 종료 코드 ${r.status}`);
+  return artifactsFromMessages(r.stdout || '');
+}
+// 이번 빌드가 실제로 알린 두 산출물만 쓴다. 하나라도 없으면 target/release에 남은 옛 파일로 넘어가지 않고 실패한다
+export function artifactsFromMessages(stdout) {
   let dll = null, cli = null;
-  for (const line of (r.stdout || '').split(/\r?\n/)) {
+  for (const line of stdout.split(/\r?\n/)) {
     if (!line.startsWith('{')) continue;
     let m;
     try { m = JSON.parse(line); } catch { continue; }
@@ -721,7 +755,9 @@ function cargoBuildArtifacts() {
     if (m.target.name === 'shield_napi' && m.target.kind?.includes('cdylib')) dll = (m.filenames || []).find(f => /\.dll$/i.test(f)) || dll;
     if (m.target.name === 'synk-shield-cli' && m.target.kind?.includes('bin')) cli = m.executable || (m.filenames || []).find(f => /\.exe$/i.test(f)) || cli;
   }
-  return { dll: dll || path.join(TARGET, 'shield_napi.dll'), cli: cli || path.join(TARGET, 'synk-shield-cli.exe'), fromMessages: Boolean(dll && cli) };
+  const missing = [!dll && 'shield_napi.dll(shield-win-x64.node)', !cli && 'synk-shield-cli.exe'].filter(Boolean);
+  if (missing.length) throw new Error(`cargo 빌드 메시지에 이번 산출물이 없음: ${missing.join(', ')} — 이전 target/release 파일은 쓰지 않습니다`);
+  return { dll, cli };
 }
 
 // 산출물을 스테이징 폴더로 복사하고 .sha256을 만든다(검증은 모두 이 복사본으로)
@@ -738,11 +774,12 @@ function stageArtifacts(stage, src) {
   return { dir: stage, node, cli, files: { node: { bytes: fs.statSync(node).size, sha256: nodeHash }, cli: { bytes: fs.statSync(cli).size, sha256: cliHash } } };
 }
 
-function buildAndStage(stage) {
-  const before = sourceFingerprint();
+// before: 1단계(cargo test)를 시작하기 전에 잰 소스 지문. 시험 · clippy를 통과한 소스와 배포할 바이너리의 소스가 같아야 한다
+function buildAndStage(stage, before) {
+  if (!before) throw new Error('시험 시작 전 소스 지문이 없음');
   const src = cargoBuildArtifacts();
   const after = sourceFingerprint();
-  if (before.hash !== after.hash) throw new Error('빌드 중 소스가 바뀜 — 다시 실행하세요');
+  assertSameSource(before, after);
   const staged = stageArtifacts(stage, src);
   const rec = {
     version: 1, createdAt: new Date().toISOString(), sourceHash: after.hash, sources: after.files,
@@ -751,7 +788,14 @@ function buildAndStage(stage) {
   const tmp = `${BUILD_RECORD}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(rec, null, 2));
   fs.renameSync(tmp, BUILD_RECORD);
-  return { staged, detail: { ...staged.files, artifactPathsFrom: src.fromMessages ? 'cargo JSON 메시지' : 'target/release 대체 경로', sourceHash: after.hash.slice(0, 16), sources: after.files.length } };
+  return { staged, detail: { ...staged.files, artifactPathsFrom: 'cargo JSON 메시지', sourceHash: after.hash.slice(0, 16), sources: after.files.length } };
+}
+
+export function assertSameSource(before, after) {
+  if (before.hash === after.hash) return;
+  const old = new Map(before.files.map(x => [x.path, x.sha256])), cur = new Map(after.files.map(x => [x.path, x.sha256]));
+  const diff = [...new Set([...old.keys(), ...cur.keys()])].filter(k => old.get(k) !== cur.get(k));
+  throw new Error(`시험 시작 뒤 소스가 바뀜(${diff.slice(0, 8).join(', ')}) — 다시 실행하세요`);
 }
 
 function verifyRecordAndStage(stage) {
@@ -856,44 +900,66 @@ export function observeProcess(pid) {
   const ps = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true, timeout: 120000 });
   if (ps.error) throw ps.error;
   if (ps.status !== 0) throw new Error(`PowerShell 관찰 실패(종료 코드 ${ps.status}): ${(ps.stderr || ps.stdout || '').trim().slice(-800)}`);
-  const lines = (ps.stdout || '').trim().split(/\r?\n/);
-  const [tcp, udp, modCount, mods = ''] = lines[lines.length - 1].trim().split('|');
-  if (!/^\d+$/.test(tcp || '') || !/^\d+$/.test(udp || '') || !/^\d+$/.test(modCount || '')) throw new Error(`PowerShell 관찰 출력 형식 오류: ${ps.stdout.trim().slice(-300)}`);
-  if (Number(modCount) === 0) throw new Error('모듈 목록을 읽지 못함');
-  return { tcp: Number(tcp), udp: Number(udp), modules: Number(modCount), forbiddenModules: mods ? mods.split(',') : [] };
+  return parseObservation(ps.stdout);
+}
+// 관찰 출력 「tcp|udp|모듈 수|금지 DLL 목록」. 넷째 칸(빈 목록이어도 구분자는 있다)이 없으면 금지 DLL 0으로 읽지 않고 실패한다
+export function parseObservation(stdout) {
+  const text = String(stdout || '').trim();
+  const f = text.split(/\r?\n/).pop().trim().split('|');
+  if (f.length !== 4 || !f.slice(0, 3).every(x => /^\d+$/.test(x)) || !/^(?:[a-z0-9_.-]+(?:,[a-z0-9_.-]+)*)?$/.test(f[3])) throw new Error(`PowerShell 관찰 출력 형식 오류: ${text.slice(-300)}`);
+  if (Number(f[2]) === 0) throw new Error('모듈 목록을 읽지 못함');
+  return { tcp: Number(f[0]), udp: Number(f[1]), modules: Number(f[2]), forbiddenModules: f[3] ? f[3].split(',') : [] };
 }
 function assertClean(obs, who) {
   if (obs.tcp !== 0 || obs.udp !== 0) throw new Error(`${who} 소켓 끝점 tcp=${obs.tcp} udp=${obs.udp}`);
   if (obs.forbiddenModules.length) throw new Error(`${who} 네트워크 DLL 적재: ${obs.forbiddenModules.join(', ')}`);
 }
 
+// self-test 응답의 문제 목록: 전체 ok만 믿지 않고 개별 검사가 모두 ok === true인지 본다
+export function selfTestProblems(r) {
+  const p = [];
+  if (r?.ok !== true) p.push('ok가 true가 아님');
+  if (!Array.isArray(r?.checks) || !r.checks.length) p.push('개별 검사 목록 없음');
+  else for (const c of r.checks) if (c?.ok !== true) p.push(`검사 실패: ${c?.name ?? JSON.stringify(c)}`);
+  if (r?.partial || r?.skipped?.length) p.push(`건너뛴 검사: ${(r.skipped || []).join(', ') || '있음'}`);
+  return p;
+}
 function cliSelfTest(cli) {
   const out = sh(cli, ['self-test'], { capture: true });
   const r = JSON.parse(out);
-  if (!r.ok) throw new Error(`self-test 실패: ${JSON.stringify((r.checks || []).filter(c => !c.ok))}`);
+  const p = selfTestProblems(r);
+  if (p.length) throw new Error(`self-test 실패: ${p.join('; ')}`);
   if (!Array.isArray(r.networkModulesAfter) || r.networkModulesAfter.length) throw new Error(`네트워크 DLL 적재: ${JSON.stringify(r.networkModulesAfter)}`);
   return { checks: r.checks.length, networkModules: r.networkModulesAfter, ms: r.elapsedMs };
 }
 
-/* CLI를 `run --stdin`으로 띄워 적재가 끝나고 표준 입력을 기다리는 동안(살아 있는 상태) OS로 관찰한 뒤 self-test 요청을 보낸다 */
+/* CLI를 `run --stdin --hold`로 띄워 self-test 전 기능을 실행시키고, 결과를 낸 뒤 끝나기 전 대기 상태에서 OS로 관찰한다
+   (기능을 부르기 전에 보면 실행 중에 올라온 네트워크 DLL · 열린 소켓을 놓친다). 관찰이 끝나면 표준 입력을 닫아 끝낸다 */
 export async function cliRunningProbe(cli) {
-  const child = spawn(cli, ['run', '--stdin'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const child = spawn(cli, ['run', '--stdin', '--hold'], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   let out = '';
-  child.stdout.on('data', d => { out += d; });
-  const exited = new Promise((res, rej) => { child.on('exit', (code, sig) => res({ code, sig })); child.on('error', rej); });
+  let onLine = null;
+  child.stdout.on('data', d => { out += d; if (out.includes('\n')) onLine?.(); });
+  const exited = new Promise((res, rej) => { child.on('close', (code, sig) => { res({ code, sig }); onLine?.(); }); child.on('error', rej); });
   exited.catch(() => {});
   try {
-    await delay(500);
-    if (child.exitCode !== null || !child.pid) throw new Error(`CLI가 일찍 끝남(종료 코드 ${child.exitCode})`);
+    const answered = new Promise(res => { onLine = res; });
+    child.stdin.on('error', () => {});
+    child.stdin.write(`${JSON.stringify({ op: 'self-test' })}\n`);
+    await withTimeout(Promise.race([answered, exited]), 120000, 'CLI self-test');
+    if (!out.includes('\n')) throw new Error(`CLI가 결과 없이 끝남(종료 코드 ${child.exitCode})`);
+    const r = JSON.parse(out.slice(0, out.indexOf('\n')));
+    const p = selfTestProblems(r);
+    if (p.length) throw new Error(`run --stdin self-test 실패: ${p.join('; ')}`);
+    if (!Array.isArray(r.networkModulesAfter) || r.networkModulesAfter.length) throw new Error(`네트워크 DLL 적재: ${JSON.stringify(r.networkModulesAfter)}`);
+    if (child.exitCode !== null) throw new Error('결과를 낸 CLI가 관찰 전에 끝남(--hold 대기 안 됨)');
     const obs = observeProcess(child.pid);
     if (child.exitCode !== null) throw new Error('관찰 중 CLI가 끝남');
-    assertClean(obs, 'CLI(run --stdin 대기 중)');
-    child.stdin.end(JSON.stringify({ op: 'self-test' }));
-    const { code } = await withTimeout(exited, 120000, 'CLI self-test');
-    const r = JSON.parse(out.trim().split(/\r?\n/).pop());
-    if (code !== 0 || !r.ok) throw new Error(`run --stdin self-test 실패(종료 코드 ${code}): ${out.slice(-500)}`);
-    if (!Array.isArray(r.networkModulesAfter) || r.networkModulesAfter.length) throw new Error(`네트워크 DLL 적재: ${JSON.stringify(r.networkModulesAfter)}`);
-    return { tcpEndpoints: obs.tcp, udpEndpoints: obs.udp, modules: obs.modules, checks: r.checks?.length };
+    assertClean(obs, 'CLI(self-test 실행 뒤 종료 전)');
+    child.stdin.end();
+    const { code } = await withTimeout(exited, 30000, 'CLI 종료');
+    if (code !== 0) throw new Error(`CLI 종료 코드 ${code}`);
+    return { tcpEndpoints: obs.tcp, udpEndpoints: obs.udp, modules: obs.modules, checks: r.checks.length };
   } finally {
     if (!child.stdin.destroyed) child.stdin.destroy();
     if (child.exitCode === null) { child.kill(); await withTimeout(exited, 10000, 'CLI 종료').catch(() => {}); }
@@ -933,7 +999,8 @@ async function once() {
   const pii = JSON.parse(await a.runPiiAsync(JSON.stringify({ op: 'pii-mask', text: '대표자: 홍길동 010-1234-5678', mode: 'gateway' })));
   const scan = JSON.parse(await a.runScanAsync(JSON.stringify({ op: 'scan-path', path: ${JSON.stringify(path.join(WS, 'rules'))}, allFiles: true })));
   const urls = run({ op: 'check-urls', urls: ['https://www.naver.com', 'http://10.0.0.1'] });
-  return { selfTest: st.ok === true, checks: (st.checks || []).length, pii: pii.ok === true, scan: scan.ok === true, urls: urls.ok === true };
+  const bad = (st.checks || []).filter(c => c.ok !== true).map(c => c.name);
+  return { selfTest: st.ok === true && Array.isArray(st.checks) && st.checks.length > 0 && bad.length === 0, bad, checks: (st.checks || []).length, pii: pii.ok === true, scan: scan.ok === true, urls: urls.ok === true };
 }
 (async () => {
   try {
@@ -989,7 +1056,8 @@ async function once() {
     assertClean({ ...obs, forbiddenModules: added }, '.node 실행 프로세스(node.exe 기준선 제외)');
     child.stdin.end();
     const done = await nextLine(l => l.phase === 'done', 'done');
-    await withTimeout(exited, 30000, 'probe 종료');
+    const code = await withTimeout(exited, 30000, 'probe 종료');
+    if (code !== 0) throw new Error(`probe 종료 코드 ${code}(0이어야 함 — 종료 중 애드온이 죽었을 수 있음)`);
     if (done.errors) throw new Error(`관찰 중 기능 호출 오류 ${done.errors}건: ${JSON.stringify(done.lastError)}`);
     if (!done.iterations) throw new Error('관찰 동안 기능 호출 반복 0회');
     return { functions: first.checks, iterationsWhileObserved: done.iterations, tcpEndpoints: obs.tcp, udpEndpoints: obs.udp, modules: obs.modules, networkModulesAddedByNode: added, nodeExeBaseline: baseline };
@@ -1026,6 +1094,13 @@ function lockChecksums() {
   return map;
 }
 
+// 작업 공간 밖 로컬 경로 의존성: cargo metadata에서 source가 null인 것은 작업 공간 구성원과 path 의존성뿐이다.
+// 구성원이 아니면 검토 · 라이선스 · SBOM 어디에도 잡히지 않는 코드가 배포물에 들어간다
+export function outsidePathPackages(meta) {
+  const members = new Set(meta.workspace_members || []);
+  return meta.packages.filter(p => (p.source === null || p.source === undefined) && !members.has(p.id));
+}
+
 export function sourceAllowed(source) {
   if (source === null || source === undefined) return true;
   if (ALLOWED_SOURCES.some(re => re.test(source))) return true;
@@ -1059,9 +1134,12 @@ function parseTomlValue(src) {
       for (;;) {
         skip();
         if (src[i] === ']') { i++; return arr; }
-        if (src[i] === ',') { i++; continue; }
         if (i >= src.length) throw new Error('닫히지 않은 배열');
         arr.push(value());
+        // 원소 사이 쉼표는 필수(마지막 뒤 쉼표는 허용). ["a" "b"] · [, "a"] · ["a",, "b"]는 구문 오류다
+        skip();
+        if (src[i] === ',') i++;
+        else if (src[i] !== ']') throw new Error(i >= src.length ? '닫히지 않은 배열' : `배열 원소 사이 쉼표 없음: ${src.slice(i, i + 30)}`);
       }
     }
     if (c === '{') {
@@ -1070,12 +1148,14 @@ function parseTomlValue(src) {
       for (;;) {
         skip();
         if (src[i] === '}') { i++; return obj; }
-        if (src[i] === ',') { i++; continue; }
         if (i >= src.length) throw new Error('닫히지 않은 인라인 표');
         const km = /^(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_.-]+))\s*=/.exec(src.slice(i));
         if (!km) throw new Error(`인라인 표 키 구문 오류: ${src.slice(i, i + 30)}`);
         i += km[0].length;
         obj[km[1] ?? km[2] ?? km[3]] = value();
+        skip();
+        if (src[i] === ',') i++;
+        else if (src[i] !== '}') throw new Error(i >= src.length ? '닫히지 않은 인라인 표' : `인라인 표 항목 사이 쉼표 없음: ${src.slice(i, i + 30)}`);
       }
     }
     const m = /^(true|false|[+-]?[0-9][0-9_.eE+-]*)/.exec(src.slice(i));
@@ -1170,6 +1250,7 @@ export function denyFallbackCheck(meta, denyText) {
       }
     }
   } else bad.push(`deny.toml bans.wildcards가 "deny"가 아님(${d['bans.wildcards'] ?? '없음'})`);
+  for (const p of outsidePathPackages(meta)) bad.push(`작업 공간 밖 경로 의존: ${p.name} ${p.version} (${p.manifest_path})`);
   // sources: crates.io 색인(또는 deny.toml allow-registry) · 허용 git만. 작업 공간(path) 외 출처는 모두 검사
   if (d['sources.unknown-registry'] !== 'deny') bad.push(`deny.toml sources.unknown-registry가 "deny"가 아님(${d['sources.unknown-registry'] ?? '없음'})`);
   if (d['sources.unknown-git'] !== 'deny') bad.push(`deny.toml sources.unknown-git이 "deny"가 아님(${d['sources.unknown-git'] ?? '없음'})`);
@@ -1348,14 +1429,16 @@ async function main() {
   const skipTests = args.has('--skip-tests'), skipBuild = args.has('--skip-build');
   fs.mkdirSync(TARGET_DIR, { recursive: true });
   const stageDir = fs.mkdtempSync(path.join(TARGET_DIR, 'gate-stage-'));
-  let staged = null, artifacts = null, pe = null, installed = null;
+  let staged = null, artifacts = null, pe = null, installed = null, sourceBefore = null;
   try {
+    // 소스 지문은 시험을 시작하기 전에 잰다(시험 도중 바뀐 소스로 만든 바이너리가 시험을 통과한 것처럼 나가지 않게)
+    step('0. 소스 지문(시험 시작 전)', () => { sourceBefore = sourceFingerprint(); return { sourceHash: sourceBefore.hash.slice(0, 16), sources: sourceBefore.files.length }; });
     if (skipTests) skipStep('1. cargo test --workspace', '--skip-tests');
-    else step('1. cargo test --workspace', () => { sh('cargo', ['test', '--workspace', '--quiet']); });
+    else step('1. cargo test --workspace(건너뛴 시험 0)', cargoTests);
     let clippyOk = false;
     step('2. cargo clippy --workspace --all-targets -- -D warnings', () => { sh('cargo', ['clippy', '--workspace', '--all-targets', '--quiet', '--', '-D', 'warnings']); clippyOk = true; });
 
-    if (!skipBuild) step('3. cargo build --release --workspace → 스테이징 + 빌드 기록', () => { const r = buildAndStage(stageDir); staged = r.staged; return (artifacts = r.detail); });
+    if (!skipBuild) step('3. cargo build --release --workspace → 스테이징 + 빌드 기록', () => { const r = buildAndStage(stageDir, sourceBefore); staged = r.staged; return (artifacts = r.detail); });
     else {
       // --skip-build: 빌드 단계는 생략으로 세고(부분 통과 · native/ 미교체), 검사용 스테이징은 빌드 기록 대조로만 만든다
       skipStep('3. cargo build --release --workspace → 스테이징 + 빌드 기록', '--skip-build');
@@ -1374,11 +1457,11 @@ async function main() {
     const why = !staged ? '빌드 · 스테이징 실패' : '정적 검사 실패';
     if (staticOk) {
       step('4-④a. synk-shield-cli self-test 전 기능 + 네트워크 DLL 미적재', () => cliSelfTest(staged.cli));
-      await stepAsync('4-④a′. synk-shield-cli 실행 중(run --stdin 대기) 관찰: 소켓 끝점 0 · 네트워크 DLL 0', () => cliRunningProbe(staged.cli));
+      await stepAsync('4-④a′. synk-shield-cli self-test 실행 뒤 종료 전 관찰: 소켓 끝점 0 · 네트워크 DLL 0', () => cliRunningProbe(staged.cli));
       await stepAsync('4-④b. shield-win-x64.node 전 기능 반복 실행 중 관찰: 소켓 끝점 0 · 네트워크 DLL 0', () => napiSocketProbe(staged));
     } else {
       blocked('4-④a. synk-shield-cli self-test 전 기능 + 네트워크 DLL 미적재', why);
-      blocked('4-④a′. synk-shield-cli 실행 중(run --stdin 대기) 관찰: 소켓 끝점 0 · 네트워크 DLL 0', why);
+      blocked('4-④a′. synk-shield-cli self-test 실행 뒤 종료 전 관찰: 소켓 끝점 0 · 네트워크 DLL 0', why);
       blocked('4-④b. shield-win-x64.node 전 기능 반복 실행 중 관찰: 소켓 끝점 0 · 네트워크 DLL 0', why);
     }
 
@@ -1418,4 +1501,11 @@ async function main() {
   return ok ? 0 : partial ? 3 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main());
+// 직접 실행 판정: 링크 · 정션을 거쳐 불러도 실제 파일로 견준다(경로 글자만 비교하면 관문이 아무것도 안 하고 종료 코드 0을 낸다)
+export function isDirectRun(argv1, selfUrl = import.meta.url) {
+  if (!argv1) return false;
+  const real = p => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+  const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  return same(real(argv1), real(fileURLToPath(selfUrl)));
+}
+if (isDirectRun(process.argv[1])) process.exit(await main());

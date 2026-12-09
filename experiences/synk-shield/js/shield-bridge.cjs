@@ -224,10 +224,24 @@ const countSynkq = dir => {
 
 function safeSeg(s) { if (typeof s !== 'string' || !ID.test(s)) throw coded('INVALID_ARGUMENT'); return s; }
 
+/* base 아래로 이어지는 폴더 하나하나가 링크(심볼릭 · 정션)가 아닌 실제 폴더인지. 링크를 거쳐 지우면 금고 밖 폴더가 통째로 지워진다.
+ * 없는 폴더는 지울 것이 없으니 통과하고, 확인하지 못하면 지우지 않는다 */
+function assertRealDirs(base, ...segs) {
+  let cur = base;
+  for (const s of segs) {
+    cur = path.join(cur, s);
+    let st;
+    try { st = fs.lstatSync(cur); } catch (e) { if (e?.code === 'ENOENT') return; throw coded('UNSAFE_PATH'); }
+    if (st.isSymbolicLink() || !st.isDirectory()) throw coded('UNSAFE_PATH');
+  }
+}
+
 /* 회원 · 칸 통째 삭제(순수 메인 JS). confirm은 호출부가 받은 뒤 부른다.
  * 칸 하나: compartmentId(비어 있지 않은 문자열). 회원 전체: wholeMember: true를 명시해야 한다(빈 칸 이름으로 회원 전체가 지워지지 않게).
- * revalidate: 잠금을 잡은 뒤 지우기 직전에 다시 부르는 확인(false면 AUTH_CHANGED). */
-async function wipeData({ userData, localAppData, memberHash, compartmentId, wholeMember = false, revalidate } = {}) {
+ * revalidate: 잠금을 잡은 뒤 지우기 직전에 다시 부르는 확인(false면 AUTH_CHANGED).
+ * confirmedCount: 확인 창에 보여 준 격리 파일 수. 잠금 안에서 다시 세어 그보다 늘었으면 지우지 않고 QUARANTINE_CHANGED.
+ * beforeDelete: 위 확인을 모두 통과해 실제로 지우기 직전에 한 번 부르는 정리(메모리 · 감시). 잠금을 못 잡으면 불리지 않는다. */
+async function wipeData({ userData, localAppData, memberHash, compartmentId, wholeMember = false, revalidate, confirmedCount, beforeDelete, lockTimeoutMs } = {}) {
   const m = `m-${safeSeg(memberHash)}`;
   const hasComp = compartmentId !== undefined && compartmentId !== null;
   if (hasComp) safeSeg(compartmentId);
@@ -235,14 +249,25 @@ async function wipeData({ userData, localAppData, memberHash, compartmentId, who
   const p = resolvePaths({ userData, localAppData });
   const qroot = path.join(p.localAppData, 'SYNK', 'Shield', 'quarantine');
   return withQuarantineLock(qroot, async () => {
+    const scope = hasComp ? [m, compartmentId] : [m];
+    const qdir = path.join(qroot, ...scope), udir = path.join(p.userData, 'Shield', ...scope);
+    // 두 폴더를 모두 확인하고 격리 수까지 맞은 뒤에만 지우기 시작한다
+    const check = () => {
+      assertRealDirs(p.localAppData, 'SYNK', 'Shield', 'quarantine', ...scope);
+      assertRealDirs(p.userData, 'Shield', ...scope);
+      const n = countSynkq(qdir);
+      if (Number.isInteger(confirmedCount) && n > confirmedCount) throw coded('QUARANTINE_CHANGED');
+      return n;
+    };
+    check();
     if (typeof revalidate === 'function' && !(await revalidate())) throw coded('AUTH_CHANGED');
-    const qdir = hasComp ? path.join(qroot, m, compartmentId) : path.join(qroot, m);
-    const udir = hasComp ? path.join(p.userData, 'Shield', m, compartmentId) : path.join(p.userData, 'Shield', m);
-    const removed = countSynkq(qdir);
+    if (typeof beforeDelete === 'function') await beforeDelete();
+    // 정리를 기다린 사이 달라졌을 수 있으니 지우기 바로 앞에서 한 번 더 본다(여기부터 끝까지 동기)
+    const removed = check();
     fs.rmSync(qdir, { recursive: true, force: true });
     fs.rmSync(udir, { recursive: true, force: true });
     return { ok: true, removedQuarantined: removed };
-  });
+  }, Number.isFinite(lockTimeoutMs) ? { timeoutMs: lockTimeoutMs } : {});
 }
 
 // ───────────── MCP 설정 정밀 편집(withFileLock + 쓰기 직전 원본 해시 대조, .bak 덮어쓰기 없음) ─────────────
@@ -280,20 +305,25 @@ function wrapEntry(entry, { cliPath, hostId, serverName }) {
   if (!entry || typeof entry.command !== 'string' || isWrapped(entry)) return null;
   return { ...entry, command: cliPath, args: [WRAP_MARK, '--host', hostId, '--server', serverName, '--', entry.command, ...(Array.isArray(entry.args) ? entry.args : [])] };
 }
-function unwrapEntry(entry, cliPath) {
+/* who: { hostId, serverName }를 주면 래퍼에 적힌 호스트 · 서버 이름까지 정확히 같은 항목만 되돌린다 */
+function unwrapEntry(entry, cliPath, who = null) {
   if (!isOwnedWrap(entry, cliPath)) return null;
+  if (who && (entry.args[2] !== who.hostId || entry.args[4] !== who.serverName)) return null;
   const out = { ...entry, command: entry.args[6], args: entry.args.slice(7) };
   if (!out.args.length) delete out.args;
   return out;
 }
+/* 설정 안의 서버 묶음들. projectId는 렌더러에 경로를 보이지 않는 불투명 id(맨 위 묶음은 'root') */
 function serversOf(json) {
   const found = [];
-  if (isObj(json?.mcpServers)) found.push(json.mcpServers);
-  if (isObj(json?.projects)) for (const p of Object.values(json.projects)) if (isObj(p?.mcpServers)) found.push(p.mcpServers);
+  if (isObj(json?.mcpServers)) found.push({ projectId: 'root', servers: json.mcpServers });
+  if (isObj(json?.projects)) for (const [dir, p] of Object.entries(json.projects)) if (isObj(p?.mcpServers)) found.push({ projectId: `p-${sha256(dir).slice(0, 24)}`, servers: p.mcpServers });
   return found;
 }
-/* 읽은 원본으로 바꾸고, 쓰기 직전에 원본 해시를 다시 대조한다. 외부에서 바뀌었으면 쓰지 않고 충돌을 돌려준다(원본 보존) */
-async function editMcpConfig(file, mutate) {
+/* 읽은 원본으로 바꾸고, 쓰기 직전에 원본 해시를 다시 대조한다. 외부에서 바뀌었으면 쓰지 않고 충돌을 돌려준다(원본 보존).
+ * mutate가 오류 객체를 돌려주면 쓰지 않고 그대로 돌려준다.
+ * revalidate: 파일 잠금을 얻은 뒤 교체 바로 앞에서 부르는 동기 확인(오류 객체를 돌려주면 쓰지 않는다) */
+async function editMcpConfig(file, mutate, { revalidate = () => null } = {}) {
   const lu = lockUtil();
   const run = async () => {
     const raw = fs.readFileSync(file, 'utf8');
@@ -301,19 +331,37 @@ async function editMcpConfig(file, mutate) {
     let json;
     try { json = JSON.parse(raw); } catch { return err('MCP_CONFIG_UNREADABLE'); }
     const changed = mutate(json);
+    if (isObj(changed)) return changed;
     if (!changed) return { ok: true, changed: 0 };
     const out = JSON.stringify(json, null, 2) + (raw.endsWith('\n') ? '\n' : '');
-    if (sha256(fs.readFileSync(file, 'utf8')) !== before) return err('MCP_CONFIG_CHANGED');
-    if (lu?.atomicWriteFile) await lu.atomicWriteFile(file, out, { preserveMode: true });
-    else {
+    const stop = () => (sha256(fs.readFileSync(file, 'utf8')) !== before ? err('MCP_CONFIG_CHANGED') : revalidate() || null);
+    const early = stop();
+    if (early) return early;
+    if (lu?.atomicWriteFile) {
+      // 확인과 교체 사이에 이벤트 루프를 양보하지 않는 자리(beforeRename)에서 마지막으로 본다
+      let halted = null;
+      try { await lu.atomicWriteFile(file, out, { preserveMode: true, beforeRename: () => { halted = stop(); if (halted) throw coded(halted.error); } }); }
+      catch (e) { if (halted) return halted; throw e; }
+    } else {
       const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
       fs.writeFileSync(tmp, out, { flag: 'wx' });
-      if (sha256(fs.readFileSync(file, 'utf8')) !== before) { fs.rmSync(tmp, { force: true }); return err('MCP_CONFIG_CHANGED'); }
+      const halted = stop();
+      if (halted) { fs.rmSync(tmp, { force: true }); return halted; }
       fs.renameSync(tmp, file);
     }
     return { ok: true, changed };
   };
   return lu?.withFileLock ? lu.withFileLock(`${file}.synk-shield.lock`, run) : run();
+}
+
+/* AI 도구 설정에 실행 경로로 적을 Shield CLI가 설치본 그대로인지(같은 폴더의 synk-shield-cli.sha256 핀과 실제 파일 해시 대조) */
+function cliIntact(cliPath, shaPath = path.join(path.dirname(cliPath), 'synk-shield-cli.sha256')) {
+  try {
+    const st = fs.lstatSync(cliPath);
+    if (!st.isFile() || st.isSymbolicLink()) return false;
+    const pin = fs.readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0];
+    return HEX64.test(pin) && sha256(fs.readFileSync(cliPath)) === pin;
+  } catch { return false; }
 }
 
 // ───────────── 호스트 점검 항목 ─────────────
@@ -371,7 +419,6 @@ function createShieldBridge(opts = {}) {
   const scans = new Map();
   const jobs = new Map();
   const watchers = new Map();
-  const seenComps = new Map();
   const configQueues = new Map();
   let generation = 0;
   /* 삭제 순번은 회원 · 칸별로 따로 센다(칸 B 삭제가 칸 A의 감시 · 진행 작업을 무효로 만들지 않게) */
@@ -415,6 +462,12 @@ function createShieldBridge(opts = {}) {
   };
   const vaultReq = a => ({ vaultRoot: shieldRoot, member: a.memberHash, compartment: a.compartmentId });
   const configPath = a => path.join(userData, 'Shield', `m-${a.memberHash}`, a.compartmentId, 'config.json');
+  /* 필드마다 타입을 본다. "false" 같은 글자가 켜짐으로 읽히거나 모양이 틀린 감시 목록이 조용히 빠지지 않게, 하나라도 틀리면 손상으로 본다 */
+  const CONFIG_FIELDS = {
+    downloadGuard: bool, clipboardGuard: bool, shortcut: oneOf('Ctrl+Alt+Shift+V'),
+    watchedDirs: x => Array.isArray(x) && x.every(w => isObj(w) && idStr(w.id) && typeof w.path === 'string' && w.path.length > 0 && (w.name === undefined || typeof w.name === 'string')),
+  };
+  const validConfig = j => isObj(j) && Object.entries(CONFIG_FIELDS).every(([k, check]) => !Object.hasOwn(j, k) || check(j[k]));
   const DEFAULT_CONFIG = () => ({ downloadGuard: false, clipboardGuard: false, shortcut: 'Ctrl+Alt+Shift+V', watchedDirs: [] });
   /* 설정 읽기. 파일 없음만 기본값이고, 손상 · 판독 불가는 기본값으로 덮지 않도록 CONFIG_UNREADABLE을 던진다(원본 보존) */
   const readConfig = a => {
@@ -422,7 +475,7 @@ function createShieldBridge(opts = {}) {
     try { raw = fs.readFileSync(configPath(a), 'utf8'); } catch (e) { if (e?.code === 'ENOENT') return DEFAULT_CONFIG(); throw coded('CONFIG_UNREADABLE'); }
     let j;
     try { j = JSON.parse(raw); } catch { throw coded('CONFIG_UNREADABLE'); }
-    if (!isObj(j)) throw coded('CONFIG_UNREADABLE');
+    if (!validConfig(j)) throw coded('CONFIG_UNREADABLE');
     return { ...DEFAULT_CONFIG(), ...j };
   };
   /* 표시용: 손상이면 기본값으로 보여 주되 오류를 함께 돌려준다(파일은 건드리지 않는다) */
@@ -536,37 +589,41 @@ function createShieldBridge(opts = {}) {
     watchers.clear();
   }
 
-  /* 회원 · 칸 범위의 메모리 · 감시를 정리하고 디스크를 지운다 */
-  async function wipeScoped(memberHash, compartmentId, revalidate) {
+  /* 회원 · 칸 범위의 메모리 · 감시를 정리하고 디스크를 지운다.
+   * 금고 잠금을 먼저 얻고 나서 정리한다. 잠금을 못 얻으면(QUARANTINE_LOCKED) 발견 목록 · 감시 · 대응표가 모두 그대로 남아
+   * 「화면은 비었는데 파일은 남은」 어긋난 상태가 되지 않는다. */
+  async function wipeScoped(memberHash, compartmentId, { revalidate, confirmedCount } = {}) {
     safeSeg(memberHash);
     const whole = compartmentId === null;
     if (!whole) safeSeg(compartmentId);
     const inScope = (m, c) => m === memberHash && (whole || c === compartmentId);
-    // 진행 중 작업의 결과 재등록 차단: 지우는 범위(회원 전체 또는 그 칸)의 순번만 올린다
-    if (whole) memberWipeSeq.set(memberHash, (memberWipeSeq.get(memberHash) || 0) + 1);
-    else { const k = `${memberHash}/${compartmentId}`; compWipeSeq.set(k, (compWipeSeq.get(k) || 0) + 1); }
-    const comps = new Set(whole ? (seenComps.get(memberHash) || []) : [compartmentId]);
-    for (const [id, f] of findings) if (inScope(f.member, f.compartment)) { comps.add(f.compartment); findings.delete(id); }
-    for (const [id, p] of picks) if (inScope(p.member, p.compartment)) picks.delete(id);
-    for (const key of dismissedHostIds.keys()) { const [m, c] = key.split('/'); if (inScope(m, c)) dismissedHostIds.delete(key); }
-    for (const j of jobs.values()) if (inScope(j.member, j.compartment)) j.cancelled = true;
-    const cur = account();
-    const curIn = !!cur && inScope(cur.memberHash, cur.compartmentId);
-    if (curIn) {
-      comps.add(cur.compartmentId);
-      closeWatchers();
-      await stopClipboardGuard();
-      lastHost = null;
-      runtime = { watchers: 0, clipboardGuard: { on: false, error: null } };
-    }
-    // 지금 활성 회원이 범위에 들거나 회원 전체 삭제면 게이트웨이 풀까지 통째로 비운다(게이트웨이 핸들은 회원 · 칸에 묶이지 않는다).
-    // 비우기 실패는 숨기지 않는다. 엔진이 처음부터 내려가 있으면(풀이 생길 수 없음) 실패로 보지 않는다
     await ensure();
-    const clears = whole || curIn
-      ? [await call('sync', { op: 'pii-clear', scope: 'all' })]
-      : await Promise.all([...comps].map(c => call('sync', { op: 'pii-clear', scope: 'clipboard', member: memberHash, compartment: c })));
-    const clearFail = engine.mode === 'down' ? null : clears.find(r => !r?.ok) || null;
-    const out = await wipeData({ userData, localAppData, memberHash, ...(whole ? { wholeMember: true } : { compartmentId }), revalidate });
+    let clearFail = null;
+    const beforeDelete = async () => {
+      // 진행 중 작업의 결과 재등록 차단: 지우는 범위(회원 전체 또는 그 칸)의 순번만 올린다
+      if (whole) memberWipeSeq.set(memberHash, (memberWipeSeq.get(memberHash) || 0) + 1);
+      else { const k = `${memberHash}/${compartmentId}`; compWipeSeq.set(k, (compWipeSeq.get(k) || 0) + 1); }
+      for (const [id, f] of findings) if (inScope(f.member, f.compartment)) findings.delete(id);
+      for (const [id, p] of picks) if (inScope(p.member, p.compartment)) picks.delete(id);
+      for (const key of dismissedHostIds.keys()) { const [m, c] = key.split('/'); if (inScope(m, c)) dismissedHostIds.delete(key); }
+      for (const j of jobs.values()) if (inScope(j.member, j.compartment)) j.cancelled = true;
+      const cur = account();
+      const curIn = !!cur && inScope(cur.memberHash, cur.compartmentId);
+      if (curIn) {
+        closeWatchers();
+        await stopClipboardGuard();
+        lastHost = null;
+        runtime = { watchers: 0, clipboardGuard: { on: false, error: null } };
+      }
+      // 지금 활성 회원이 범위에 들면 게이트웨이 풀까지 통째로 비운다(게이트웨이 핸들은 회원 · 칸에 묶이지 않고 활성 회원 것이다).
+      // 다른 회원을 지울 때는 그 회원의 대응표만 비워 활성 회원의 것을 건드리지 않는다.
+      // 비우기 실패는 숨기지 않는다. 엔진이 처음부터 내려가 있으면(풀이 생길 수 없음) 실패로 보지 않는다
+      const cleared = await call('sync', curIn ? { op: 'pii-clear', scope: 'all' }
+        : whole ? { op: 'pii-clear', scope: 'member', member: memberHash }
+          : { op: 'pii-clear', scope: 'clipboard', member: memberHash, compartment: compartmentId });
+      clearFail = engine.mode === 'down' || cleared?.ok ? null : cleared || {};
+    };
+    const out = await wipeData({ userData, localAppData, memberHash, ...(whole ? { wholeMember: true } : { compartmentId }), revalidate, confirmedCount, beforeDelete, lockTimeoutMs: opts.quarantineLockTimeoutMs });
     if (clearFail) return { ...out, ok: false, error: 'PII_CLEAR_FAILED', cause: clearFail.error || null };
     return out;
   }
@@ -574,11 +631,26 @@ function createShieldBridge(opts = {}) {
   /* 확인 창 뒤 실제 변경 직전 재검증 */
   const recheck = (g, a, w) => (genOk(g, a, w) ? null : err('AUTH_CHANGED'));
 
-  /* 격리 · 복원이 시간 초과로 끝났을 때 금고 목록으로 상태를 확인해 정직하게 알린다 */
-  async function unconfirmed(a, id) {
+  /* 화면으로 보낼 금고 목록: 원본 대조용 해시는 메인에만 둔다 */
+  const vaultView = r => (r.ok ? { ...r, items: (r.items || []).map(({ originalSha256, ...x }) => x) } : r);
+  /* 격리 · 복원이 시간 초과로 끝났을 때 금고 목록으로 상태를 확인해 정직하게 알린다.
+   * inVault: true(확인됨) · false(끝났고 금고에 없음) · null(아직 진행 중이거나 확인하지 못함) */
+  async function unconfirmed(a, match, targetId = null) {
     const list = await call('sync', { op: 'vault-list', ...vaultReq(a) });
-    const inVault = list.ok ? (list.items || []).some(x => x.id === id) : null;
-    return err('OPERATION_UNCONFIRMED', { targetId: id || null, inVault });
+    if (!list.ok) return err('OPERATION_UNCONFIRMED', { targetId, inVault: null });
+    const hit = (list.items || []).find(match);
+    const busy = liveOps(path.join(shieldRoot, 'quarantine', 'quarantine.ops')) > 0;
+    return err('OPERATION_UNCONFIRMED', { targetId: hit?.id || targetId, inVault: hit ? true : busy ? null : false });
+  }
+  /* 격리 요청. 시간이 다 됐으면 이 요청 뒤에 새로 생긴 금고 항목 가운데 원본(내용 해시 · 이름)이 같은 것을 찾아 판정한다 */
+  async function quarantineFile(a, f, extra = {}) {
+    const list = await call('sync', { op: 'vault-list', ...vaultReq(a) });
+    const before = list.ok ? new Set((list.items || []).map(x => x.id)) : null;
+    const r = await call('scan', { op: 'quarantine', ...vaultReq(a), path: f.path, expectIdentity: f.identity || null, rule: f.rule || null, ...extra });
+    if (r.error !== 'TIMEOUT') return r;
+    if (!before) return err('OPERATION_UNCONFIRMED', { targetId: null, inVault: null });
+    const hash = f.identity?.fullSha256;
+    return unconfirmed(a, x => !x.error && !before.has(x.id) && x.name === path.basename(f.path) && (!hash || !x.originalSha256 || x.originalSha256 === hash));
   }
 
   // ───── 채널 처리기 ─────
@@ -604,7 +676,9 @@ function createShieldBridge(opts = {}) {
       if (cfgError) issues.push({ area: 'config', status: 'unknown', code: cfgError });
       for (const [area, r] of [['mcp-pending', pending], ['mcp-policy', policies], ['mcp-pins', pins]]) if (!r.ok) issues.push({ area, status: 'unknown', code: r.error || 'MCP_STATE_UNAVAILABLE' });
       const bundles = updater?.status?.() || {};
-      const stale = Object.values(bundles).some(b => b?.stale);
+      // 설치한 규칙의 서명 · 본문이 맞지 않으면 내장 규칙으로 조용히 넘어가지 않고 갱신이 필요하다고 알린다
+      const stale = Object.values(bundles).some(b => b?.stale || b?.integrityFailed);
+      for (const [id, b] of Object.entries(bundles)) if (b?.integrityFailed || b?.stateUnreadable) issues.push({ area: `bundle-${id}`, status: 'unknown', code: b.integrityFailed ? 'BUNDLE_INTEGRITY_FAILED' : 'BUNDLE_STATE_UNREADABLE' });
       // 아직 PC 점검을 한 번도 돌리지 않았으면 「확인된 위험 없음」이라 말하지 않는다(미확인으로 둔다)
       const host = lastHost ? hostItems(a, lastHost.items) : null;
       const items = [...mine, ...(host || [{ status: 'unknown', code: 'NOT_SCANNED_YET' }]), ...issues].map(x => ({ status: x.status, dismissed: !!x.dismissed }));
@@ -628,7 +702,7 @@ function createShieldBridge(opts = {}) {
         mcpPolicies: (Array.isArray(policies.policies) ? policies.policies : Object.entries(policies.policies || {}).map(([serverKey, x]) => (isObj(x) ? { serverKey, ...x } : { serverKey, mode: x })))
           .map(p => ({ serverKey: p.serverKey, name: p.server || p.name || null, mode: p.mode })),
         mcpTampered: tampered,
-        vault: vault.ok ? { count: (vault.items || []).length, otherCompartments: vault.otherCompartments || 0, items: vault.items || [] } : { count: null, otherCompartments: null, items: [], error: vault.error || 'VAULT_UNAVAILABLE' },
+        vault: vault.ok ? { count: (vault.items || []).length, otherCompartments: vault.otherCompartments || 0, items: vaultView(vault).items } : { count: null, otherCompartments: null, items: [], error: vault.error || 'VAULT_UNAVAILABLE' },
         issues,
         clipboardTtlMs: ttl?.active ? ttl.leftMs : 0,
         signal: signal?.ok ? { level: signal.level, color: signal.color, badge: signal.badge } : { level: 'unknown' },
@@ -670,9 +744,12 @@ function createShieldBridge(opts = {}) {
       if (v.action === 'cancel') {
         if (!v.scanId) return err('INVALID_ARGUMENT');
         const j = jobs.get(v.scanId);
-        if (j && j.member === a.memberHash && j.compartment === a.compartmentId) j.cancelled = true;
+        // 이미 끝났거나 모르는 검사면 취소할 것이 없다. 다른 회원 · 칸의 검사는 엔진에 취소를 넘기지도 않는다
+        if (!j) return { ok: true, cancelled: false };
+        if (j.member !== a.memberHash || j.compartment !== a.compartmentId) return err('SCAN_NOT_FOUND');
+        j.cancelled = true;
         const r = await call('sync', { op: 'scan-cancel', scanId: v.scanId });
-        return r.ok ? { ok: true, cancelled: !!j || !!r.cancelled } : r;
+        return r.ok ? { ok: true, cancelled: true } : r;
       }
       const pick = v.pickId && takePick(v.pickId, null, a);
       if (!pick) return err('PICK_EXPIRED');
@@ -713,23 +790,58 @@ function createShieldBridge(opts = {}) {
     },
 
     'synk:shield-scan-mcp': async (args, a, g) => {
-      const v = only(args, { action: oneOf('audit', 'wrap', 'unwrap', 'restore-all', 'reset-pins'), hostId: idStr, serverName: str(200) });
+      const v = only(args, { action: oneOf('audit', 'wrap', 'unwrap', 'restore-all', 'reset-pins'), hostId: idStr, serverName: str(200), projectId: idStr });
       if (!v || !v.action) return err('INVALID_ARGUMENT');
+      // 하나만 되돌리는 해제는 호스트와 서버를 모두 짚어야 한다(여러 AI 도구의 같은 이름 서버까지 풀리지 않게)
+      if (v.action === 'unwrap' && !(v.hostId && v.serverName)) return err('INVALID_ARGUMENT');
+      if (v.projectId !== undefined && v.action !== 'unwrap') return err('INVALID_ARGUMENT');
       const configs = mcpConfigList();
       if (v.action === 'audit') return call('scan', { op: 'mcp-audit', configs, home, stateDir: mcpState });
       await ensure();
       if (v.action === 'wrap' && !(platform === 'win32' && engine.mode === 'native' && fs.existsSync(cli))) return err('UNSUPPORTED_ON_PLATFORM');
       const w = seqOf(a);
-      if (!(await confirm({ kind: 'mcp', action: v.action, message: COPY.osShared }))) return err('CANCELLED');
+      const target = v.action === 'restore-all' ? {} : { ...(v.hostId ? { hostId: v.hostId } : {}), ...(v.serverName ? { serverName: v.serverName } : {}) };
+      const single = Object.keys(target).length > 0;
+      if (!(await confirm({ kind: 'mcp', action: v.action, message: COPY.osShared, scope: single ? 'server' : 'all', ...target }))) return err('CANCELLED');
       const stale = recheck(g, a, w);
       if (stale) return stale;
-      if (v.action === 'reset-pins') return call('sync', { op: 'mcp-reset-pins', all: true, stateDir: mcpState });
+      if (v.action === 'reset-pins') {
+        if (!single) return call('sync', { op: 'mcp-reset-pins', all: true, stateDir: mcpState });
+        // 짚은 서버만 초기화한다(다른 서버의 확인 기록과 보류는 그대로). 장부가 깨졌으면 전체 초기화만 풀 수 있다
+        const pins = await call('sync', { op: 'mcp-pins-list', stateDir: mcpState });
+        if (!pins.ok) return pins;
+        if (pins.tampered || pins.stateError) return err(pins.stateError || 'MCP_PIN_TAMPERED');
+        const hits = (pins.servers || []).filter(s => (!v.hostId || s.host === v.hostId) && (!v.serverName || s.server === v.serverName));
+        if (!hits.length) return err('MCP_SERVER_NOT_FOUND');
+        let reset = 0;
+        for (const s of hits) {
+          const again = recheck(g, a, w);
+          if (again) return again;
+          const r = await call('sync', { op: 'mcp-reset-pins', serverKey: s.serverKey, stateDir: mcpState });
+          if (!r.ok) return { ...r, reset };
+          reset++;
+        }
+        return { ok: true, scope: 'server', reset };
+      }
+      // 설정 파일에 실행 경로로 적기 직전에 CLI가 설치본 그대로인지 확인한다(바꿔치기된 파일을 모든 AI 도구가 실행하게 두지 않는다)
+      if (v.action === 'wrap' && !cliIntact(cli, native.cliShaPath)) return err('EGRESS_GUARD_DOWN', { reason: 'CLI_INTEGRITY' });
       const targets = configs.filter(c => !v.hostId || c.hostId === v.hostId).filter(c => /\.json$/i.test(c.path) && fs.existsSync(c.path));
       let changed = 0, matched = 0;
       for (const c of targets) {
         const r = await editMcpConfig(c.path, json => {
           let n = 0;
-          for (const servers of serversOf(json)) {
+          const groups = serversOf(json);
+          if (v.action === 'unwrap') {
+            const who = { hostId: c.hostId, serverName: v.serverName };
+            const hits = groups.filter(x => Object.hasOwn(x.servers, v.serverName) && (v.projectId === undefined || x.projectId === v.projectId));
+            matched += hits.length;
+            const own = hits.map(x => ({ ...x, next: unwrapEntry(x.servers[v.serverName], cli, who) })).filter(x => x.next);
+            // 같은 이름이 여러 프로젝트에 있으면 어느 것인지 짚을 때까지 아무것도 풀지 않는다
+            if (own.length > 1) return err('MCP_SERVER_AMBIGUOUS', { projectIds: own.map(x => x.projectId) });
+            for (const x of own) { x.servers[v.serverName] = x.next; n++; }
+            return n;
+          }
+          for (const { servers } of groups) {
             for (const [name, entry] of Object.entries(servers)) {
               if (v.action !== 'restore-all' && v.serverName && name !== v.serverName) continue;
               matched++;
@@ -738,7 +850,7 @@ function createShieldBridge(opts = {}) {
             }
           }
           return n;
-        });
+        }, { revalidate: () => recheck(g, a, w) }); // 파일 잠금을 기다리는 동안 계정이 바뀌었으면 그 파일부터 쓰지 않는다
         if (!r.ok) return { ...r, changed };
         changed += r.changed;
       }
@@ -788,7 +900,7 @@ function createShieldBridge(opts = {}) {
       // 무결성 실패(down)면 목록도 「0건」이 아니라 EGRESS_GUARD_DOWN(미확인)으로 돌려준다
       if (engine.mode === 'down') return err('EGRESS_GUARD_DOWN', v.action === 'list' ? { count: null } : undefined);
       if (engine.mode !== 'native') return v.action === 'list' ? { ok: true, items: [], otherCompartments: 0 } : err('UNSUPPORTED_ON_PLATFORM');
-      if (v.action === 'list') return call('sync', { op: 'vault-list', ...vaultReq(a) });
+      if (v.action === 'list') return vaultView(await call('sync', { op: 'vault-list', ...vaultReq(a) }));
       if (!v.targetId) return err('INVALID_ARGUMENT');
       const w = seqOf(a);
       if (v.action === 'quarantine') {
@@ -797,14 +909,13 @@ function createShieldBridge(opts = {}) {
         if (!(await confirm({ kind: 'quarantine', name: f.name }))) return err('CANCELLED');
         let stale = recheck(g, a, w);
         if (stale) return stale;
-        let r = await call('scan', { op: 'quarantine', ...vaultReq(a), path: f.path, expectIdentity: f.identity || null, rule: f.rule || null });
+        let r = await quarantineFile(a, f);
         if (r.error === 'HARD_LINK_WARNING') {
           if (!(await confirm({ kind: 'hard-link', message: COPY.hardLink, name: f.name }))) return err('CANCELLED');
           stale = recheck(g, a, w);
           if (stale) return stale;
-          r = await call('scan', { op: 'quarantine', ...vaultReq(a), path: f.path, expectIdentity: f.identity || null, rule: f.rule || null, ackHardLink: true });
+          r = await quarantineFile(a, f, { ackHardLink: true });
         }
-        if (r.error === 'TIMEOUT') return unconfirmed(a, null);
         if (r.ok) { f.status = 'ok'; f.dismissed = true; }
         return r.ok ? { ok: true, id: r.id } : r;
       }
@@ -815,7 +926,7 @@ function createShieldBridge(opts = {}) {
         const stale = recheck(g, a, w);
         if (stale) return stale;
         const r = await call('scan', { op: 'restore', ...vaultReq(a), id: v.targetId, conflictMode: v.conflictMode, targetDir });
-        if (r.error === 'TIMEOUT') return unconfirmed(a, v.targetId);
+        if (r.error === 'TIMEOUT') return unconfirmed(a, x => x.id === v.targetId, v.targetId);
         return r.ok ? { ok: true, name: path.basename(r.restoredTo), renamed: r.renamed } : r;
       }
       if (!(await confirm({ kind: 'delete', id: v.targetId }))) return err('CANCELLED');
@@ -850,7 +961,7 @@ function createShieldBridge(opts = {}) {
         if (stale) return stale;
         // 잠금 대기가 끝난 뒤 지우기 직전에 세대 · 계정을 다시 본다
         const still = () => g === generation && sameAccount(account(), a);
-        return scope === 'member' ? wipeScoped(a.memberHash, null, still) : wipeScoped(a.memberHash, a.compartmentId, still);
+        return wipeScoped(a.memberHash, scope === 'member' ? null : a.compartmentId, { revalidate: still, confirmedCount: count });
       }
       const c = only(v.config, {
         downloadGuard: bool, clipboardGuard: bool, shortcut: oneOf('Ctrl+Alt+Shift+V'), watchedDirPickId: idStr, watchedDirRemoveId: idStr,
@@ -863,31 +974,36 @@ function createShieldBridge(opts = {}) {
         // 줄 대기 동안 계정 · 칸이 바뀌었으면 들어오자마자 멈춘다
         const entryStale = recheck(g, a, w);
         if (entryStale) return entryStale;
+        // 이 회원 · 칸의 앞선 설정 변경은 모두 끝났으니 최신 설정을 읽어 병합한다(손상된 설정은 기본값으로 덮어쓰지 않는다: 원본 보존 + 오류).
+        // 거절될 수 있는 검사는 PC 공용 정책을 바꾸기 전에 모두 마친다(폴더는 거절됐는데 공용 정책만 바뀌는 일이 없게)
+        let cfg;
+        try { cfg = readConfig(a); } catch (e) { return err(e?.code || 'CONFIG_UNREADABLE'); }
+        if (c.clipboardGuard === true && (platform !== 'win32' || engine.mode !== 'native')) return err('UNSUPPORTED_ON_PLATFORM');
+        const dirs = cfg.watchedDirs.slice();
+        let pick = null;
+        if (c.watchedDirPickId) {
+          pick = takePick(c.watchedDirPickId, 'dir', a);
+          if (!pick) return err('PICK_EXPIRED');
+          // 원격 · UNC 경로 거부, 같은 경로 중복 거부, 8개 상한은 조용히 자르지 않고 LIMIT_EXCEEDED
+          if (isRemotePath(pick.path)) return err('UNSAFE_PATH');
+          if (dirs.some(x => samePath(x.path, pick.path))) return err('ALREADY_WATCHED');
+          if (dirs.length >= MAX_WATCHED_DIRS) return err('LIMIT_EXCEEDED', { limit: MAX_WATCHED_DIRS });
+          dirs.push({ id: opaque('w'), name: path.basename(pick.path), path: pick.path });
+        }
         if (c.mcpServerDlp) {
-          if (!(await confirm({ kind: 'mcp-dlp', message: COPY.osShared }))) return err('CANCELLED');
+          if (!(await confirm({ kind: 'mcp-dlp', message: COPY.osShared }))) {
+            // 사용자가 그만두면 아직 쓰지 않은 폴더 선택은 남은 시간 동안 다시 쓸 수 있다
+            if (pick && !recheck(g, a, w)) picks.set(c.watchedDirPickId, pick);
+            return err('CANCELLED');
+          }
           const stale = recheck(g, a, w);
           if (stale) return stale;
           const r = await call('sync', { op: 'mcp-policy-set', serverKey: c.mcpServerDlp.serverKey, mode: c.mcpServerDlp.mode, stateDir: mcpState });
           if (!r.ok) return r;
         }
-        // 대기 동안 앞선 설정이 바뀌었을 수 있으니 최신 설정을 다시 읽어 병합한다
-        // 손상된 설정은 기본값으로 덮어쓰지 않는다(원본 보존 + 오류)
-        let cfg;
-        try { cfg = readConfig(a); } catch (e) { return err(e?.code || 'CONFIG_UNREADABLE'); }
-        const dirs = Array.isArray(cfg.watchedDirs) ? cfg.watchedDirs.filter(x => isObj(x) && typeof x.id === 'string' && typeof x.path === 'string') : [];
-        if (c.watchedDirPickId) {
-          const p = takePick(c.watchedDirPickId, 'dir', a);
-          if (!p) return err('PICK_EXPIRED');
-          // 원격 · UNC 경로 거부, 같은 경로 중복 거부, 8개 상한은 조용히 자르지 않고 LIMIT_EXCEEDED
-          if (isRemotePath(p.path)) return err('UNSAFE_PATH');
-          if (dirs.some(x => samePath(x.path, p.path))) return err('ALREADY_WATCHED');
-          if (dirs.length >= MAX_WATCHED_DIRS) return err('LIMIT_EXCEEDED', { limit: MAX_WATCHED_DIRS });
-          dirs.push({ id: opaque('w'), name: path.basename(p.path), path: p.path });
-        }
         cfg.watchedDirs = c.watchedDirRemoveId ? dirs.filter(x => x.id !== c.watchedDirRemoveId) : dirs;
         if (c.downloadGuard !== undefined) cfg.downloadGuard = c.downloadGuard;
         if (c.shortcut) cfg.shortcut = c.shortcut;
-        if (c.clipboardGuard === true && (platform !== 'win32' || engine.mode !== 'native')) return err('UNSUPPORTED_ON_PLATFORM');
         if (c.clipboardGuard === false) {
           // 전환된 다른 계정의 가드를 잘못 끄지 않도록 끄기 직전에 다시 확인한다
           const preStop = recheck(g, a, w);
@@ -936,42 +1052,56 @@ function createShieldBridge(opts = {}) {
     for (const [id, w] of want) {
       if (watchers.has(id)) continue;
       try {
+        // 감시 하나의 묶음: 닫으면 예약된 확인 타이머와 진행 중 검사까지 함께 멈춘다(끈 폴더의 검사가 뒤늦게 돌거나 알리지 않게)
         const timers = new Map();
+        const scanning = new Set();
+        const entry = {
+          live: true, handle: null,
+          close() {
+            entry.live = false;
+            for (const t of timers.values()) clearTimeout(t);
+            timers.clear();
+            for (const scanId of scanning) call('sync', { op: 'scan-cancel', scanId });
+            scanning.clear();
+            entry.handle?.close?.();
+          },
+        };
         const g = generation, ws = seqOf(a);
-        const handle = watch(w.path, { persistent: false }, (_ev, name) => {
+        const live = () => entry.live && genOk(g, a, ws);
+        entry.handle = watch(w.path, { persistent: false }, (_ev, name) => {
           if (!name || /\.(crdownload|part|tmp|opdownload|partial|download)$/i.test(name) || /^\.synk-restore-.*\.tmp$/i.test(name)) return;
-          if (!genOk(g, a, ws)) return;
+          if (!live()) return;
           const full = path.join(w.path, name);
           clearTimeout(timers.get(full));
-          timers.set(full, setTimeout(() => stableThenScan(a, full, timers, g, ws), 500));
+          timers.set(full, setTimeout(() => { timers.delete(full); stableThenScan(a, full, live, scanning).catch(() => {}); }, 500));
         });
         // 폴더 삭제 · 권한 변경 등 감시 오류가 잡히지 않은 예외로 메인 프로세스를 죽이지 않게 한다: 안전하게 닫고 목록에서 뺀다
-        handle?.on?.('error', () => {
-          for (const t of timers.values()) clearTimeout(t);
-          timers.clear();
-          try { handle.close(); } catch { /* 이미 닫힘 */ }
-          if (watchers.get(id) === handle) watchers.delete(id);
+        entry.handle?.on?.('error', () => {
+          try { entry.close(); } catch { /* 이미 닫힘 */ }
+          if (watchers.get(id) === entry) watchers.delete(id);
           runtime.watchers = watchers.size;
         });
-        watchers.set(id, handle);
+        watchers.set(id, entry);
       } catch { /* 폴더가 없으면 건너뜀 */ }
     }
   }
-  async function stableThenScan(a, full, timers, g, ws) {
-    timers.delete(full);
+  async function stableThenScan(a, full, live, scanning) {
     let st1;
     try { st1 = fs.statSync(full); } catch { return; }
     await new Promise(r => setTimeout(r, 500));
     let st2;
     try { st2 = fs.statSync(full); } catch { return; }
     if (st1.size !== st2.size || st1.mtimeMs !== st2.mtimeMs || !st2.isFile()) return;
-    if (!genOk(g, a, ws)) return;
+    if (!live()) return;
     await syncRulesBundle();
-    const r = await call('scan', { op: 'scan-path', path: full });
+    if (!live()) return;
+    const scanId = opaque('s');
+    scanning.add(scanId);
+    const r = await call('scan', { op: 'scan-path', path: full, scanId }).finally(() => scanning.delete(scanId));
     const it = r.items?.[0];
-    if (!it || !genOk(g, a, ws)) return;
+    if (!it || !live()) return;
     const ex = await call('sync', { op: 'exclusion-take', path: full, fileId: it.fileId || '', sha256: it.identity?.fullSha256 || '' });
-    if (ex.excluded || it.status === 'ok' || !genOk(g, a, ws)) return;
+    if (ex.excluded || it.status === 'ok' || !live()) return;
     const f = addFinding(a, { tab: 'pc', status: it.status, code: it.code, kindKey: it.status === 'danger' ? 'threat' : '', name: it.name, path: it.path, identity: it.identity, rules: (it.rules || []).map(x => x.rule), rule: it.rules?.[0]?.rule || null });
     send('synk:shield-alert', { type: 'download', finding: findingView(f) });
   }
@@ -996,8 +1126,6 @@ function createShieldBridge(opts = {}) {
     return async (_event, args) => {
       const a = account();
       if (!a) return err('LOGIN_REQUIRED');
-      if (!seenComps.has(a.memberHash)) seenComps.set(a.memberHash, new Set());
-      seenComps.get(a.memberHash).add(a.compartmentId);
       const g = generation;
       try {
         const out = await h(args, a, g);
@@ -1106,5 +1234,5 @@ function createShieldBridge(opts = {}) {
 module.exports = {
   REQUEST_CHANNELS, ALERT_CHANNELS, AUX_CHANNELS, COPY, WINDOWS_SECURITY_URL,
   createShieldBridge, selectEngine, verifyAndLoadNative, wipeData, withQuarantineLock, liveOps, resolvePaths,
-  wrapEntry, unwrapEntry, isOwnedWrap, editMcpConfig, defaultMcpConfigs, only,
+  wrapEntry, unwrapEntry, isOwnedWrap, editMcpConfig, cliIntact, defaultMcpConfigs, only,
 };

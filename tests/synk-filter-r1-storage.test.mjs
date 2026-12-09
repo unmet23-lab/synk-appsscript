@@ -440,6 +440,83 @@ test('r3 GA12: 다른 탭의 로그인을 기다린 기록 모두 지우기는 �
   assert.equal((await b.save((x) => x)).ok, false);
 });
 
+test('r3 GA12 보정: 로그인한 탭의 기록 모두 지우기는 회원 번호를 두고 기록 · 넘김 항목만 지운다', async () => {
+  const ls = stdLocal(), locks = fakeLocks(), handoff = [];
+  const a = createStorage({ localStorage: ls, locks, now: () => NOW, rng: seeded(1), onWipeHandoff: async (sid) => { handoff.push(sid); } });
+  await a.enablePersist();
+  assert.ok((await a.login('aaaaaaaa', 'import')).ok);
+  // 기기에는 남지 않는 민감 목표까지 넣어 메모리 삭제도 함께 본다
+  assert.ok((await a.save(() => withGoals([mkGoal(1), mkGoal(2, { sensitivity: 'sensitive_derived' })]))).ok);
+  const b = createStorage({ localStorage: ls, locks, now: () => NOW, rng: seeded(2) });
+  b.open();
+  assert.equal(b.load().profile.goals.length, 1);
+  const before = a.generation();
+  assert.equal(before.subjectId, 'm-aaaaaaaa');
+  assert.notEqual(ls.getItem(bundleKey('m-aaaaaaaa')), null);
+
+  assert.ok((await a.wipeAll()).ok);
+  const g = a.generation();
+  assert.equal(g.subjectId, 'm-aaaaaaaa', '로그인 회원 번호는 그대로');
+  assert.equal(g.wipeEpoch, before.wipeEpoch + 1);
+  assert.equal(a._memorySize(), 0);
+  assert.deepEqual(a.load(), emptyBundle());
+  assert.deepEqual([...ls.map.keys()], [STORE.META_KEY], '기기에는 새 세대 meta만 남는다');
+  const m = JSON.parse(ls.getItem(STORE.META_KEY));
+  assert.equal(m.subjectId, 'm-aaaaaaaa');
+  assert.equal(m.wipeEpoch, g.wipeEpoch);
+  assert.deepEqual(handoff, ['m-aaaaaaaa']);
+
+  // 회원 번호가 같아도 세대가 달라 낡은 탭은 앞선 기록을 보이거나 되살리지 못한다
+  assert.deepEqual(b.load().profile.goals, []);
+  assert.equal((await b.save(() => withGoals([mkGoal(1)]))).code, 'STALE_META');
+  assert.equal(ls.getItem(bundleKey('m-aaaaaaaa')), null);
+  // 지운 뒤에도 같은 계정으로 이어 쓴다
+  assert.ok((await a.save(() => withGoals([mkGoal(3)]))).ok);
+  assert.deepEqual(disk(ls, 'm-aaaaaaaa').profile.goals.map((x) => x.text), ['목표 3']);
+
+  // 기록 남기기를 켜지 않은 메모리 모드도 같다
+  const c = createStorage({ now: () => NOW, rng: seeded(3) });
+  await c.login('bbbbbbbb', 'import');
+  await c.save(() => withGoals([mkGoal(1)]));
+  const e = c.generation().wipeEpoch;
+  assert.ok((await c.wipeAll()).ok);
+  assert.equal(c.generation().subjectId, 'm-bbbbbbbb');
+  assert.equal(c.generation().wipeEpoch, e + 1);
+  assert.deepEqual(c.load(), emptyBundle());
+});
+
+test('r3 GA12 보정: 다른 탭이 로그아웃한 뒤 낡은 로그인 탭이 지우면 회원 번호를 되살리지 않고 새 익명 주체로 시작한다', async () => {
+  const ls = stdLocal(), locks = fakeLocks();
+  const a = createStorage({ localStorage: ls, locks, now: () => NOW, rng: seeded(1) });
+  await a.enablePersist();
+  assert.ok((await a.login('aaaaaaaa', 'import')).ok);
+  assert.ok((await a.save(() => withGoals([mkGoal(1)]))).ok);
+  const b = createStorage({ localStorage: ls, locks, now: () => NOW, rng: seeded(2) });
+  b.open();
+  assert.ok((await b.logout()).ok);
+  const epoch = b.generation().wipeEpoch;
+  assert.equal(a.generation().subjectId, 'm-aaaaaaaa', 'A 탭은 아직 로그인 상태로 안다');
+
+  assert.ok((await a.wipeAll()).ok);
+  const g = a.generation();
+  assert.ok(g.subjectId.startsWith('a-'));
+  assert.ok(g.wipeEpoch > epoch);
+  assert.equal(JSON.parse(ls.getItem(STORE.META_KEY)).subjectId, g.subjectId);
+  assert.ok(!JSON.stringify([...ls.map]).includes('m-aaaaaaaa'), '기기에 로그아웃한 회원 번호가 남지 않는다');
+});
+
+test('r3 GA12 보정: 로그인한 탭이라도 손상 잠금을 푸는 지우기는 새 익명 주체로 시작한다', async () => {
+  const ls = stdLocal();
+  const s = createStorage({ localStorage: ls, locks: fakeLocks(), now: () => NOW, rng: seeded(1) });
+  await s.enablePersist();
+  await s.login('aaaaaaaa', 'import');
+  ls.setItem(STORE.META_KEY, '{깨짐');
+  assert.ok((await s.wipeAll()).ok);
+  assert.ok(s.generation().subjectId.startsWith('a-'));
+  assert.equal(s.locked, false);
+  assert.equal(ls.map.size, 0);
+});
+
 test('r3 GA28 · GA32: 다른 탭이 끄거나 지웠으면 낡은 탭의 메모리를 비우고 되살리지 않는다', async () => {
   const ls = stdLocal(), locks = fakeLocks();
   const a = createStorage({ localStorage: ls, locks, now: () => NOW, rng: seeded(1) });

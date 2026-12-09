@@ -603,7 +603,7 @@ export function createStorage({ localStorage = null, locks = null, win = null, n
 
   /**
    * 기록 모두 지우기: Filter 메모리, 이 기기의 synk.filter.v1. 접두 열쇠 전부(includeAnon: false면 보존된 익명 번들은 남김),
-   * 넘김 칸의 내 항목. 주체와 세대는 잠금 안에서 기기의 최신 meta를 다시 읽어 정하고(기다리는 사이 끝난 로그인을 옛 주체로 되돌리지 않는다), 새 익명 주체로 시작한다. wipeEpoch + 1. 잠김(STORAGE_LOCKED)이나 기록 남기기 꺼짐 상태에서도 동작하고, 접두 열쇠가 모두 지워진 것을 확인한 뒤에만 잠김을 푼다(하나라도 실패하면 STORAGE_LOCKED).
+   * 넘김 칸의 내 항목. 주체와 세대는 잠금 안에서 기기의 최신 meta를 다시 읽어 정한다(기다리는 사이 끝난 로그인을 옛 주체로 되돌리지 않는다). 로그인한 탭(m-…)이 부르면 회원 번호는 그대로 두고 기록만 지우고, 익명 탭이거나 잠김을 푸는 때, 또는 다른 탭이 이미 로그아웃하거나 계정을 바꾼 때면 새 익명 주체로 시작한다. wipeEpoch + 1. 잠김(STORAGE_LOCKED)이나 기록 남기기 꺼짐 상태에서도 동작하고, 접두 열쇠가 모두 지워진 것을 확인한 뒤에만 잠김을 푼다(하나라도 실패하면 STORAGE_LOCKED).
    */
   async function wipeAll({ includeAnon = true } = {}) {
     const asked = meta.subjectId;
@@ -613,7 +613,8 @@ export function createStorage({ localStorage = null, locks = null, win = null, n
       const subjects = new Set([asked, meta.subjectId, ...(disk ? [disk.subjectId] : [])]);
       const anonId = disk ? disk.anonSubjectId : meta.anonSubjectId;
       memory = new Map();
-      let next = { ...meta, subjectId: freshAnon(), anonSubjectId: includeAnon ? null : anonId, wipeEpoch: Math.max(meta.wipeEpoch, disk?.wipeEpoch ?? 0) + 1 };
+      const nextSubject = !wasLocked && meta.subjectId.startsWith('m-') && (!disk || disk.subjectId === meta.subjectId) ? meta.subjectId : freshAnon();
+      let next = { ...meta, subjectId: nextSubject, anonSubjectId: includeAnon ? null : anonId, wipeEpoch: Math.max(meta.wipeEpoch, disk?.wipeEpoch ?? 0) + 1 };
       // 다른 탭이 그사이 기록 남기기를 껐으면 다시 켜지 않는다
       if (wasLocked || (localStorage && !disk)) next = { ...next, persistLocal: false };
       if (wasLocked) next = { ...next, anonSubjectId: null };

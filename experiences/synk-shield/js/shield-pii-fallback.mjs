@@ -93,9 +93,8 @@ export function birthGenderOk(d) {
 }
 export const BIZ_CONTEXT = ['사업자', '등록번호', '공급자', '공급받는자', '거래처', '법인', '상호', '세금계산서', '계산서', '과세', '면세'];
 const bad = c => !!c && /[0-9\-._A-Za-z]/.test(c);
-const bounded = (t, s, e) => !bad(t[s - 1]) && !bad(t[e]);
-/* 카드 · 사업자번호 경계: 끝 바로 뒤의 문장 마침표(「.」 다음이 숫자가 아님)는 허용한다 */
-const cardBounded = (t, s, e) => {
+/* 번호 경계: 끝 바로 뒤의 문장 마침표(「.」 다음이 숫자가 아님)는 허용한다 */
+const bounded = (t, s, e) => {
   if (bad(t[s - 1])) return false;
   if (e >= t.length) return true;
   if (t[e] === '.') return !/[0-9]/.test(t[e + 1] || '');
@@ -110,15 +109,17 @@ function cardPrefixEnd(text, s, e) {
   ends.push(e);
   for (let k = ends.length - 1; k >= 0; k--) {
     const end = ends[k], d = digitsOf(text.slice(s, end));
-    if (d.length >= 13 && d.length <= 19 && luhn(d) && cardIin(d) && cardBounded(text, s, end)) return end;
+    if (d.length >= 13 && d.length <= 19 && luhn(d) && cardIin(d) && bounded(text, s, end)) return end;
   }
   return -1;
 }
 /* 「주민등록번호」 낱말(뒤에 「:」 · 「：」와 빈칸 허용)이 [s] 바로 앞에 붙어 있는가 */
 function rrnLabelBefore(text, s) {
-  let head = text.slice(0, s).replace(/[ \t]+$/, '');
-  if (head.endsWith(':') || head.endsWith('：')) head = head.slice(0, -1);
-  return head.replace(/[ \t]+$/, '').endsWith('주민등록번호');
+  // 앞 글 전체를 복사하지 않고 자리만 뒤로 옮긴다(번호가 많은 긴 글에서 제곱 시간이 되지 않게)
+  const back = i => { while (i > 0 && (text[i - 1] === ' ' || text[i - 1] === '\t')) i--; return i; };
+  let i = back(s);
+  if (text[i - 1] === ':' || text[i - 1] === '：') i = back(i - 1);
+  return text.endsWith('주민등록번호', i);
 }
 /* 정규식으로 pos부터 차례로 찾되, 후보가 맞지 않으면 그 후보 시작 바로 다음 자리에서 다시 찾는다
    (matchAll은 실패한 후보가 삼킨 뒤쪽 묶음 — 이어 붙은 두 번째 카드 · 앞 숫자 뒤의 번호 — 를 건너뛴다). accept가 끝 좌표를 돌려주면 거기서 잇는다 */
@@ -152,9 +153,10 @@ export function findChecksum(text) {
   }
   scanFrom(text, /[0-9]{10}/, (s, e) => {
     // 구분자 없는 10자리는 체크섬 + 바로 앞 문맥 낱말(20자 안)을 함께 요구한다. 문장 끝 마침표(뒤가 숫자가 아님)는 경계로 본다
-    const ctx = [...text.slice(0, s)].slice(-20).join('');
+    // 문맥은 바로 앞 20자(서로게이트 쌍이면 UTF-16 40단위)만 잘라 본다. 앞 글 전체를 배열로 펼치면 긴 글에서 제곱 시간이 든다
+    const ctx = [...text.slice(Math.max(0, s - 40), s)].slice(-20).join('');
     const m = text.slice(s, e);
-    const ok = cardBounded(text, s, e) && bizno(digitsOf(m)) && m[0] !== '0' && BIZ_CONTEXT.some(w => ctx.includes(w));
+    const ok = bounded(text, s, e) && bizno(digitsOf(m)) && m[0] !== '0' && BIZ_CONTEXT.some(w => ctx.includes(w));
     if (ok) out.push({ kind: 'bizno', start: s, end: e, strong: true });
     return ok ? e : null;
   });
@@ -217,7 +219,9 @@ const placeholder = v => {
 const PEM_END = /^-----END (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/;
 const MAX_PEM_BODY = 64 * 1024;
 const pemHeaderLine = t => ['Proc-Type:', 'DEK-Info:', 'Comment:', 'Version:', 'Hash:', 'Charset:'].some(h => t.startsWith(h));
-const base64Token = t => t.length > 0 && /^[A-Za-z0-9+/=_-]+$/.test(t);
+/* JSON이 「/」를 「\/」(이중 직렬화면 「\\/」)로 탈출한 꼴도 본문 한 글자로 본다(secrets.rs base64_prefix_len과 같다) */
+const base64PrefixLen = t => /^(?:[A-Za-z0-9+/=_-]|\\+\/)*/.exec(t)[0].length;
+const base64Token = t => t.length > 0 && base64PrefixLen(t) === t.length;
 /* i에서 시작하는 줄바꿈의 [길이, CR인지] 또는 null. 실제 LF · CR, 글자 그대로 \n · \r, 이중 직렬화로 역슬래시가 겹친
    \\n · \\\\n(연속 역슬래시 묶음 + n/r)을 모두 줄바꿈으로 본다(secrets.rs break_len과 같다) */
 function breakLen(text, i, limit) {
@@ -234,7 +238,7 @@ function breakLen(text, i, limit) {
 }
 /* Base64 본문 낱말 바로 뒤에 닫는 글자(" ' } ] , ; 역슬래시)가 붙은 꼴이면 앞쪽 본문 길이(secrets.rs base64_prefix_before_closer와 같다) */
 function base64PrefixBeforeCloser(t) {
-  const n = /^[A-Za-z0-9+/=_-]*/.exec(t)[0].length;
+  const n = base64PrefixLen(t);
   return n > 0 && n < t.length && `"'}],;\\`.includes(t[n]) ? n : null;
 }
 export function privateKeyBlockEnd(text, headerEnd) {
@@ -397,9 +401,11 @@ export function detect(text) {
   return { text: input, found: d.found.map(f => ({ ...f, start: map[f.start], end: map[f.end - 1] + 1 })) };
 }
 
+const PERSON_TAB = /((?:대표이사명|대표이사|대표자명|대표자|공동대표명|공동대표|창업자명|창업자|대표명|대표|성명|담당자명|담당자) *)\t(?=\s*["“'‘「『]?[가-힣A-Z])/g;
 function detectPlain(src) {
   // 정본 규칙은 「[」를 쓰지 않으므로 같은 길이의 사용자 영역 글자로 바꿔 토큰 경계와 섞이지 않게 한다(좌표 1:1)
-  const safe = src.replace(/\[/g, BRACKET);
+  // 표에서 붙여 넣은 「공동대표<탭>김민수, 박지훈」은 탭을 「:」로 바꿔 보여 쉼표 뒤 이름까지 잡는다(shield-pii anonymize.rs의 탭 처리와 같다. 길이 그대로)
+  const safe = src.replace(/\[/g, BRACKET).replace(PERSON_TAB, '$1:');
   const r = anonymize({ text: safe });
   const byToken = new Map(r.detections.map(d => [d.token, d]));
   const lits = [], tokens = [];
@@ -630,9 +636,11 @@ function restoreWith(t, value) {
   return { text: out + unescape(t.slice(at)), restored, unknown };
 }
 
+const entryOf = scope => (scope.kind === 'gateway' ? (scope.handle ? pools.gateway.get(scope.handle) : undefined) : pools.clipboard.get(clipKey(scope.member, scope.compartment)));
+const effectiveMode = (mode, entry, callId) => (mode === 'gateway' && typeof callId === 'string' && entry?.calls.some(c => c.id === callId && c.segments.length) ? 'strict' : mode);
 function unmask(texts, mode, scope, segment, callId) {
   purge();
-  const entry = scope.kind === 'gateway' ? (scope.handle ? pools.gateway.get(scope.handle) : undefined) : pools.clipboard.get(clipKey(scope.member, scope.compartment));
+  const entry = entryOf(scope);
   if (!entry) {
     if (mode === 'clipboard') {
       let unknown = 0;
@@ -641,6 +649,8 @@ function unmask(texts, mode, scope, segment, callId) {
     }
     return { ok: false, error: 'EGRESS_UNMASK_FAILED' };
   }
+  // strict로 가린 호출의 callId면 요청 모드가 gateway(또는 생략)여도 strict 규칙을 건다
+  mode = effectiveMode(mode, entry, callId);
   // strict는 mask 호출 하나(callId)에 묶는다. 없으면 그 handle의 strict 호출이 하나뿐일 때만 쓴다(다른 문서 A · B 교차 복원 차단)
   let bound = null;
   if (mode === 'strict') {
@@ -650,6 +660,11 @@ function unmask(texts, mode, scope, segment, callId) {
       bound = stricts.length === 1 ? stricts[0] : null;
     }
     if (!bound) return { ok: false, error: 'EGRESS_UNMASK_FAILED' };
+  }
+  if (bound) {
+    // 조각 수와 번호가 묶인 호출과 맞아야 한다(shield-pii engine.rs와 같다). 일부만 · 더 많이 보내면 닫힌 실패
+    const n = bound.segments.length;
+    if (segment === undefined ? texts.length !== n : texts.length !== 1 || segment < 0 || segment >= n) return { ok: false, error: 'EGRESS_UNMASK_FAILED' };
   }
   const ns = nonces(entry);
   const out = [], fallback = [];
@@ -688,6 +703,13 @@ function unmask(texts, mode, scope, segment, callId) {
 
 export function clearHandle(h) { const e = pools.gateway.get(h); if (e) wipeEntry(e); const r = pools.gateway.delete(h); schedule(); return r; }
 export function clearClipboard(member, compartment) { const k = clipKey(member, compartment); const e = pools.clipboard.get(k); if (e) wipeEntry(e); const r = pools.clipboard.delete(k); schedule(); return r; }
+/* 한 회원의 모든 칸 클립보드 풀만 비운다(다른 회원 · 게이트웨이 풀 불간섭) */
+export function clearMember(member) {
+  let n = 0;
+  for (const [k, e] of pools.clipboard) if (k.startsWith(clipKey(member, ''))) { wipeEntry(e); pools.clipboard.delete(k); n++; }
+  schedule();
+  return n;
+}
 export function clearAll() {
   const n = [pools.gateway.size, pools.clipboard.size];
   for (const p of [pools.gateway, pools.clipboard]) { for (const e of p.values()) wipeEntry(e); p.clear(); }
@@ -1029,7 +1051,12 @@ export function run(req = {}) {
       if (!t) return { ok: false, error: 'INVALID_ARGUMENT' };
       const mode = req.mode || 'gateway', scope = scopeOf(req, mode === 'preview' ? 'clipboard' : mode);
       if (!scope) return { ok: false, error: 'INVALID_ARGUMENT' };
-      const u = unmask(t[0], mode === 'preview' ? 'clipboard' : mode, scope, Number.isInteger(req.segment) ? req.segment : undefined, typeof req.callId === 'string' ? req.callId : undefined);
+      const segment = Number.isInteger(req.segment) && req.segment >= 0 ? req.segment : undefined;
+      const callId = typeof req.callId === 'string' ? req.callId : undefined;
+      purge();
+      // strict에서 배열(segments)과 한 조각 번호(segment)를 함께 주면 어느 조각을 뜻하는지 모호하다: 닫힌 실패
+      if (t[1] && segment !== undefined && effectiveMode(mode, entryOf(scope), callId) === 'strict') return { ok: false, error: 'EGRESS_UNMASK_FAILED' };
+      const u = unmask(t[0], mode === 'preview' ? 'clipboard' : mode, scope, segment, callId);
       if (!u.ok) return u;
       const v = { ok: true, restoredCount: u.restored, unknownCount: u.unknown, fallbackSegments: u.fallback };
       if (t[1]) v.segments = u.texts; else v.text = u.texts[0];
@@ -1038,6 +1065,7 @@ export function run(req = {}) {
     case 'pii-clear':
       if (req.scope === 'all') { const [g, c] = clearAll(); return { ok: true, clearedGateway: g, clearedClipboard: c }; }
       if (req.scope === 'clipboard') { const s = scopeOf(req, 'clipboard'); return s ? { ok: true, cleared: clearClipboard(s.member, s.compartment) } : { ok: false, error: 'INVALID_ARGUMENT' }; }
+      if (req.scope === 'member') return typeof req.member === 'string' && req.member && req.member.length <= 128 ? { ok: true, cleared: clearMember(req.member) } : { ok: false, error: 'INVALID_ARGUMENT' };
       if (typeof req.handle === 'string') return { ok: true, cleared: clearHandle(req.handle) };
       return { ok: false, error: 'INVALID_ARGUMENT' };
     case 'pii-ttl': {

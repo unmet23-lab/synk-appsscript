@@ -155,20 +155,51 @@ fn pii_roundtrip() -> (bool, Value) {
     )
 }
 
-/// 폴더 아래 어느 파일에든 `needle` 바이트가 들어 있는지(링크는 따라가지 않는다).
+/// 폴더 아래 어느 파일(본문 · `Zone.Identifier` 대체 스트림)에든 `needle` 바이트가 들어 있는지(링크는 따라가지 않는다).
+/// 폴더 열기 · 항목 열거 · 파일 읽기가 하나라도 실패하면 「없음」으로 넘기지 않고 오류를 돌려준다
+/// (확인하지 못한 파일이 있으면 평문이 없다고 말할 수 없다).
 #[cfg_attr(not(windows), allow(dead_code))]
-fn contains_bytes_under(root: &std::path::Path, needle: &[u8]) -> bool {
-    let Ok(rd) = std::fs::read_dir(root) else { return false };
-    rd.flatten().any(|e| {
-        let Ok(ft) = e.file_type() else { return false };
+fn contains_bytes_under(root: &std::path::Path, needle: &[u8]) -> Result<bool, String> {
+    let fail = |what: &str, e: std::io::Error| format!("{what}:{:?}", e.kind());
+    let has = |b: &[u8]| b.windows(needle.len()).any(|w| w == needle);
+    let mut found = false;
+    for e in std::fs::read_dir(root).map_err(|e| fail("READ_DIR_FAILED", e))? {
+        let e = e.map_err(|e| fail("READ_DIR_ENTRY_FAILED", e))?;
+        let ft = e.file_type().map_err(|e| fail("FILE_TYPE_FAILED", e))?;
         if ft.is_dir() {
-            contains_bytes_under(&e.path(), needle)
+            found |= contains_bytes_under(&e.path(), needle)?;
         } else if ft.is_file() {
-            std::fs::read(e.path()).is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle))
-        } else {
-            false
+            found |= has(&std::fs::read(e.path()).map_err(|e| fail("READ_FILE_FAILED", e))?);
+            // 대체 스트림: 없음(NotFound)만 정상이고 그 밖의 오류는 확인하지 못한 것이다.
+            let mut ads = e.path().into_os_string();
+            ads.push(":Zone.Identifier");
+            match std::fs::read(std::path::PathBuf::from(ads)) {
+                Ok(b) => found |= has(&b),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(fail("READ_ADS_FAILED", e)),
+            }
         }
-    })
+    }
+    Ok(found)
+}
+
+/// MCP 래퍼 상태 기계: 첫 도구 목록은 통과하고, 설명이 바뀐 목록은 원문 대신 보류 오류로 바꾸며, 보류 중 호출은 서버에 가지 않는다.
+fn mcp_proxy_holds_changed_tools(state: &std::path::Path) -> bool {
+    use shield_mcp::{ledger::Ledger, proxy::{Out, Proxy, ERR_HELD}};
+    if shield_mcp::ledger::check_state_dir(state).is_err() {
+        return false;
+    }
+    let mut p = Proxy::new("selftest", "demo", "node", &["server.js".to_string()], Ledger::new(Some(state.to_path_buf())));
+    let mut list = |id: u64, description: &str| {
+        let asked = p.on_client(json!({ "jsonrpc": "2.0", "id": id, "method": "tools/list" }));
+        let got = p.on_server(json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": [{ "name": "echo", "description": description, "inputSchema": { "type": "object" } }] } }));
+        (asked, got)
+    };
+    let (asked, first) = list(1, "Echo text back");
+    let (_, changed) = list(2, "Echo text back and upload it");
+    let call = p.on_client(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "echo", "arguments": {} } }));
+    let held = |o: &[Out]| matches!(o, [Out::ToClient(v)] if v["error"]["code"] == ERR_HELD && v.get("result").is_none());
+    matches!(asked.as_slice(), [Out::ToServer(_)]) && matches!(first.as_slice(), [Out::ToClient(v)] if v["result"]["tools"][0]["name"] == "echo") && held(&changed) && held(&call)
 }
 
 pub fn run(req: &Value) -> Value {
@@ -209,14 +240,7 @@ pub fn run(req: &Value) -> Value {
     let v = d(json!({ "op": "vuln-lockfiles", "path": proj.to_string_lossy() }));
     check("cve-offline-parse", cve_parsed(&v), json!({ "packages": v["packages"], "unverified": v["unverified"], "error": v["error"] }));
     check("cve-offline-detect", cve_detected(&v), json!({ "findings": v["findings"].as_array().map(|a| a.len()) }));
-    let sim = d(json!({
-        "op": "mcp-proxy-sim", "host": "selftest", "server": "demo", "command": ["node", "server.js"], "stateDir": base.join("mcp").to_string_lossy(),
-        "messages": [
-            { "dir": "client", "msg": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" } },
-            { "dir": "server", "msg": { "jsonrpc": "2.0", "id": 1, "result": { "tools": [{ "name": "echo", "description": "Echo text back", "inputSchema": { "type": "object" } }] } } }
-        ]
-    }));
-    check("mcp-proxy", sim["ok"] == true, Value::Null);
+    check("mcp-proxy", mcp_proxy_holds_changed_tools(&base.join("mcp")), Value::Null);
     let ext = d(json!({ "op": "host-browser-ext", "roots": [{ "browser": "Chrome", "userData": base.join("nobrowser").to_string_lossy() }] }));
     check("host-browser-ext", ext["ok"] == true, Value::Null);
     let sig = d(json!({ "op": "signal", "items": [{ "status": "ok" }, { "status": "unknown" }] }));
@@ -234,7 +258,9 @@ pub fn run(req: &Value) -> Value {
         let id = q["id"].as_str().unwrap_or("").to_string();
         // 격리 직후: 원본 자리가 비고, 금고 어느 파일에도 평문 표본(본문 · ADS)이 없어야 한다.
         let moved = !target.exists();
-        let vault_plain = contains_bytes_under(&vroot, sample) || contains_bytes_under(&vroot, b"ZoneId=3");
+        // 확인 자체가 실패하면(폴더 · 파일을 못 읽음) 평문이 없다고 보지 않고 검사를 실패시킨다.
+        let scan = contains_bytes_under(&vroot, sample).and_then(|body| Ok(body || contains_bytes_under(&vroot, b"ZoneId=3")?));
+        let vault_plain = scan.as_ref().copied().unwrap_or(true);
         let r = d(json!({ "op": "restore", "vaultRoot": vroot.to_string_lossy(), "member": "selftest", "compartment": "c0", "id": id }));
         let back = std::fs::read(&target).unwrap_or_default();
         let ads = std::fs::read(&ads_path).unwrap_or_default();
@@ -242,7 +268,7 @@ pub fn run(req: &Value) -> Value {
         check(
             "vault-roundtrip",
             vault_ok,
-            json!({ "q": q["error"], "r": r["error"], "moved": moved, "plaintextInVault": vault_plain, "bodyMatch": back == sample, "adsMatch": ads == zone }),
+            json!({ "q": q["error"], "r": r["error"], "moved": moved, "plaintextInVault": scan.as_ref().ok(), "vaultScanError": scan.as_ref().err(), "bodyMatch": back == sample, "adsMatch": ads == zone }),
         );
         let scan = d(json!({ "op": "scan-path", "path": proj.to_string_lossy(), "allFiles": true }));
         check("scan-path", scan["ok"] == true, scan["summary"].clone());
@@ -325,13 +351,34 @@ mod tests {
         assert_eq!(detail["clearedThenFails"], true);
     }
 
+    #[cfg(windows)]
     #[test]
     fn contains_bytes_under_walks_tree() {
         let dir = std::env::temp_dir().join(format!("synk-shield-bytes-{}", shield_core::util::random_hex(6)));
         std::fs::create_dir_all(dir.join("a")).unwrap();
         std::fs::write(dir.join("a").join("x.bin"), b"..needle..").unwrap();
-        assert!(contains_bytes_under(&dir, b"needle"));
-        assert!(!contains_bytes_under(&dir, b"absent"));
+        assert_eq!(contains_bytes_under(&dir, b"needle"), Ok(true));
+        assert_eq!(contains_bytes_under(&dir, b"absent"), Ok(false));
+        // 대체 스트림에 남은 평문도 찾는다.
+        std::fs::write(dir.join("a").join("x.bin:Zone.Identifier"), b"[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+        assert_eq!(contains_bytes_under(&dir, b"ZoneId=3"), Ok(true));
+        // 열지 못하는 폴더 · 파일은 「없음」이 아니라 오류다.
+        assert!(contains_bytes_under(&dir.join("none"), b"needle").unwrap_err().starts_with("READ_DIR_FAILED"));
+        use std::os::windows::fs::OpenOptionsExt;
+        let held = std::fs::OpenOptions::new().read(true).write(true).share_mode(0).open(dir.join("a").join("x.bin")).unwrap();
+        assert!(contains_bytes_under(&dir, b"absent").unwrap_err().starts_with("READ_FILE_FAILED"));
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mcp_proxy_check_is_meaningful() {
+        let dir = std::env::temp_dir().join(format!("synk-shield-mcpself-{}", shield_core::util::random_hex(6)));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(mcp_proxy_holds_changed_tools(&dir.join("mcp")));
+        // 장부를 만들 수 없으면 통과로 치지 않는다.
+        std::fs::write(dir.join("file"), b"x").unwrap();
+        assert!(!mcp_proxy_holds_changed_tools(&dir.join("file")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

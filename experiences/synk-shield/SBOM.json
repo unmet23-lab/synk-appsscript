@@ -2,15 +2,15 @@
   "bomFormat": "SYNK-SBOM",
   "specVersion": "1",
   "name": "SYNK Shield 1단계",
-  "generated": "2026-12-09T21:31:43.881Z",
+  "generated": "2026-12-09T23:23:18.951Z",
   "binaries": [
     {
       "file": "shield-win-x64.node",
-      "sha256": "dc36590206480ebbb977801e1a8647c775bab659a3cecbf721149b714c165d2d"
+      "sha256": "2dbb0ccb647198f81193cb3f4f207c272221a6d008b5ef5cdaca26f2c4d69f50"
     },
     {
       "file": "synk-shield-cli.exe",
-      "sha256": "e44675172771642456356c9fb6b9a6128e04ab45220edb957fb4de1b9a759f1c"
+      "sha256": "cb5275302aaa69d6ec345ef60078f12d3c13818d33b33bede29bb16c1742837e"
     }
   ],
   "licensePolicy": [

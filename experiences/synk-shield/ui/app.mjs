@@ -271,7 +271,7 @@ export function normalizeSnapshot(raw) {
   }
   const issues = (Array.isArray(s.issues) ? s.issues : []).filter((x) => x && typeof x === 'object').map((x) => ({ status: STATUSES.has(x.status) ? x.status : 'unknown', code: str(x.code), area: str(x.area) }));
   for (const x of issues) {
-    put(rowsOf([{ id: `issue-${x.area}`, closable: false, status: x.status, title: x.area === 'vault' ? FIXED.tabs.vault : SUPPORT.sections.apps.mcp, code: x.code }], x.area === 'vault' ? 'vault' : 'apps'));
+    put(rowsOf([{ id: `issue-${x.area}`, closable: false, status: x.status, title: x.area === 'vault' ? FIXED.tabs.vault : x.area === 'bundle-osv-index' ? SUPPORT.sections.apps.cve : x.area === 'bundle-yara-core' ? SUPPORT.sections.pc.download : SUPPORT.sections.apps.mcp, code: x.code }], x.area === 'vault' ? 'vault' : 'apps'));
   }
   const integrityFailed = s.integrityFailed === true || s.engine?.mode === 'down';
   // 호스트 신호가 있는데 모르는 값이면 초록이 아니라 확인하지 못함으로 본다(UI-A6 · CA5)

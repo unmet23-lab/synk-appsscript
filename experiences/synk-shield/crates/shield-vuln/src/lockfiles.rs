@@ -262,6 +262,8 @@ pub fn package_lock(v: &Value, file: &str) -> Vec<Package> {
 /// package-lock.json 최상위 구조 확인. 틀리면 `LOCKFILE_STRUCTURE_INVALID`.
 /// - 최상위는 객체, `lockfileVersion`은(있으면) 1 이상 정수
 /// - `packages`·`dependencies`는(있으면) 객체이고 각 항목도 객체, `version`은(있으면) 문자열
+/// - `node_modules/…` 항목은 작업 공간 링크(`link: true`)가 아니면 비어 있지 않은 `version`이 있어야 한다
+///   (없으면 그 패키지를 대조하지 못했는데 목록에서 조용히 빠져 「확인 끝」으로 보인다). `packages`가 없는 v1의 항목도 같다
 /// - v2 이상은 `packages`가 있어야 하고, 셋 다 없으면 lockfile이 아니다
 pub fn package_lock_structure(v: &Value) -> Result<(), &'static str> {
     const BAD: &str = "LOCKFILE_STRUCTURE_INVALID";
@@ -270,20 +272,27 @@ pub fn package_lock_structure(v: &Value) -> Result<(), &'static str> {
         None => None,
         Some(x) => Some(x.as_u64().filter(|n| *n >= 1).ok_or(BAD)?),
     };
+    let has_version = |m: &Value| m.get("version").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
     let entry_ok = |m: &Value| m.as_object().is_some_and(|e| e.get("version").is_none_or(Value::is_string));
     match o.get("packages") {
         None if ver.is_some_and(|n| n >= 2) => return Err(BAD),
         None => {}
-        Some(p) if !p.as_object().ok_or(BAD)?.values().all(entry_ok) => return Err(BAD),
-        Some(_) => {}
+        Some(p) => {
+            let installed_ok = |k: &str, m: &Value| !k.contains("node_modules/") || m.get("link").and_then(Value::as_bool) == Some(true) || has_version(m);
+            if !p.as_object().ok_or(BAD)?.iter().all(|(k, m)| entry_ok(m) && installed_ok(k, m)) {
+                return Err(BAD);
+            }
+        }
     }
+    let v1_only = !o.contains_key("packages");
+    let dep_ok = |m: &Value| entry_ok(m) && (!v1_only || has_version(m));
     fn deps_ok(d: &Value, depth: usize, entry_ok: &dyn Fn(&Value) -> bool) -> bool {
         let Some(m) = d.as_object() else { return false };
         depth <= 64 && m.values().all(|e| entry_ok(e) && e.get("dependencies").is_none_or(|sub| deps_ok(sub, depth + 1, entry_ok)))
     }
     match o.get("dependencies") {
         None => {}
-        Some(d) if deps_ok(d, 0, &entry_ok) => {}
+        Some(d) if deps_ok(d, 0, &dep_ok) => {}
         Some(_) => return Err(BAD),
     }
     if ver.is_none() && !o.contains_key("packages") && !o.contains_key("dependencies") {
@@ -978,7 +987,9 @@ pub fn toml_packages(text: &str, eco: &'static str, file: &str) -> Vec<Package> 
         let t = line.trim();
         if t.starts_with('[') {
             flush(&mut cur, &mut out);
-            if t == "[[package]]" {
+            // 머리 줄 뒤 주석(`[[package]] # core`)과 안쪽 빈칸을 허용한다(구문 검사와 같은 기준).
+            let header = t.strip_prefix("[[").and_then(|r| r.split_once("]]")).filter(|(_, rest)| toml_rest_empty(rest)).map(|(k, _)| k.trim());
+            if matches!(header, Some("package" | "\"package\"" | "'package'")) {
                 cur = Some((None, None));
             }
             continue;
@@ -1179,6 +1190,27 @@ fn epoch_ok(v: &str) -> bool {
     }
 }
 
+/// PEP 508 직접 참조(`pkg @ https://…`, `pkg[extra]@git+https://…`)의 이름과 주소.
+/// 주소의 계정 정보 · 쿼리는 결과에 남기지 않는다(비공개 저장소 토큰이 들어 있는 일이 흔하다).
+fn direct_reference(l: &str) -> Option<(&str, String)> {
+    let name_end = l.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))?;
+    let name = &l[..name_end];
+    let mut rest = l[name_end..].trim_start();
+    if rest.starts_with('[') {
+        rest = rest.split_once(']')?.1.trim_start();
+    }
+    // 주소는 빈칸 앞까지다(뒤는 ` ; 환경 표시`나 pip 옵션).
+    let url = rest.strip_prefix('@')?.split_whitespace().next()?;
+    let (scheme, tail) = url.split_once("://")?;
+    if name.is_empty() || scheme.is_empty() {
+        return None;
+    }
+    let tail = tail.split(['?', '#']).next().unwrap_or("");
+    let auth_end = tail.find('/').unwrap_or(tail.len());
+    let host = tail[..auth_end].rsplit('@').next().unwrap_or("");
+    Some((name, format!("{scheme}://{host}{}", &tail[auth_end..])))
+}
+
 /// requirements.txt: `==` 고정만 정확 대조하고 범위·미고정은 version None으로 남긴다.
 /// 둘째 값은 `-r` 포함 대상(아직 풀지 않은 원문 경로).
 pub fn requirements_with_includes(text: &str, file: &str) -> (Vec<Package>, Vec<String>) {
@@ -1194,6 +1226,11 @@ pub fn requirements_with_includes(text: &str, file: &str) -> (Vec<Package>, Vec<
                 includes.push(t);
             }
             // -c(제약), -e(편집 설치), --index-url 등은 설치 패키지 목록이 아니다.
+            continue;
+        }
+        if let Some((name, url)) = direct_reference(l) {
+            // `이름 @ URL` 직접 참조: 설치되는 패키지지만 색인 버전이 아니라 정확히 대조할 수 없다(미고정으로 알린다).
+            out.push(Package { ecosystem: "PyPI", name: pypi_normalize(name), version: None, spec: Some(format!("@ {url}")), file: file.into() });
             continue;
         }
         if l.contains("://") {
@@ -1587,10 +1624,37 @@ mod tests {
     }
 
     #[test]
+    fn package_header_with_inline_comment() {
+        for h in ["[[package]] # core", "[[ package ]]", "[[package]]#x"] {
+            let t = format!("version = 3\n\n{h}\nname = \"smallvec\"\nversion = \"1.6.0\"\n\n[[package]]\nname = \"b\"\nversion = \"1.0.0\"\n");
+            assert_eq!(cargo_lock_check(&t), Ok(()), "{h}");
+            let p = toml_packages(&t, "crates.io", "f");
+            assert!(has(&p, "smallvec", "1.6.0") && has(&p, "b", "1.0.0"), "{h}: {p:?}");
+        }
+        assert!(toml_packages("[[package.x]]\nname = \"a\"\nversion = \"1\"\n", "PyPI", "f").is_empty());
+    }
+
+    #[test]
+    fn requirements_direct_url_is_recorded_unpinned() {
+        let t = "My_Pkg @ https://user:s3cret@files.example.invalid/my-1.0.whl?sig=abc ; python_version > \"3.8\"\n\
+                 tool[x,y]@git+https://example.invalid/t.git@main#egg=tool\n\
+                 git+https://example.invalid/z.git\nhttps://example.invalid/a.whl\nrequests==2.30.0\n";
+        let r = requirements(t, "f");
+        assert_eq!(r.len(), 3, "{r:?}");
+        let get = |n: &str| r.iter().find(|p| p.name == n).unwrap();
+        assert_eq!(get("my-pkg").version, None);
+        assert_eq!(get("my-pkg").spec.as_deref(), Some("@ https://files.example.invalid/my-1.0.whl"));
+        assert_eq!(get("tool").spec.as_deref(), Some("@ git+https://example.invalid/t.git@main"));
+        assert!(has(&r, "requests", "2.30.0"));
+    }
+
+    #[test]
     fn package_lock_structure_errors() {
         assert!(package_lock_structure(&json!({"lockfileVersion": 3, "packages": {"": {}, "node_modules/a": {"version": "1.0.0"}}})).is_ok());
         assert!(package_lock_structure(&json!({"lockfileVersion": 1, "dependencies": {"a": {"version": "1.0.0", "dependencies": {"b": {"version": "2.0.0"}}}}})).is_ok());
         assert!(package_lock_structure(&json!({"lockfileVersion": 1, "requires": true})).is_ok(), "의존성 없는 v1");
+        // 작업 공간 폴더와 그 링크는 version이 없어도 정상이다.
+        assert!(package_lock_structure(&json!({"lockfileVersion": 3, "packages": {"": {}, "packages/ui": {"name": "ui"}, "node_modules/ui": {"resolved": "packages/ui", "link": true}}})).is_ok());
         for bad in [
             json!([]),
             json!("x"),
@@ -1600,6 +1664,10 @@ mod tests {
             json!({"lockfileVersion": 3, "packages": []}),
             json!({"lockfileVersion": 3, "packages": {"node_modules/a": "1.0.0"}}),
             json!({"lockfileVersion": 3, "packages": {"node_modules/a": {"version": 1}}}),
+            json!({"lockfileVersion": 3, "packages": {"": {}, "node_modules/lodash": {}}}),
+            json!({"lockfileVersion": 3, "packages": {"node_modules/lodash": {"version": " "}}}),
+            json!({"lockfileVersion": 2, "packages": {"node_modules/a/node_modules/b": {"resolved": "x"}}}),
+            json!({"lockfileVersion": 1, "dependencies": {"a": {}}}),
             json!({"lockfileVersion": 1, "dependencies": []}),
             json!({"lockfileVersion": 1, "dependencies": {"a": {"version": "1", "dependencies": {"b": 3}}}}),
         ] {

@@ -4,7 +4,7 @@
 //!   건너뛴다(1이면 정상 검사). 건수와 seqNo만 남기고 원문은 풀에 적재하지 않는다.
 //! - 가리고 붙여넣기(Ctrl+Alt+Shift+V): 쓰기 직전 같은 잠금 안에서 seqNo 재확인 → 다르면 취소. 가린 글에는 기록·클라우드 제외 표식을 붙인다.
 //! - 클립보드 직접 복원(Ctrl+Alt+Shift+R): 클립보드 풀에서 현재 칸 센티넬을 복원해 제외 표식과 함께 쓴다.
-use crate::engine::{self, Mode, Scope};
+use crate::engine::{self, Scope};
 use std::collections::VecDeque;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{GlobalFree, HWND};
 use windows_sys::Win32::System::DataExchange::{
-    AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
+    AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardOwner, GetClipboardSequenceNumber,
     IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, RemoveClipboardFormatListener, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
@@ -71,9 +71,22 @@ fn own_token() -> Option<&'static [u8; 16]> {
 const NO_SEQ: u64 = u64::MAX;
 static LAST_WRITTEN_SEQ: AtomicU64 = AtomicU64::new(NO_SEQ);
 
-/// 자체 기록 직후(잠금을 닫은 뒤) 확정된 seqNo를 적어 둔다.
+/// 자체 기록 직후 확정된 seqNo를 적어 둔다.
 fn note_written(seq: u32) {
     LAST_WRITTEN_SEQ.store(seq as u64, Ordering::SeqCst);
+}
+
+/// 방금 우리가 쓴 내용의 확정된 seqNo. 쓰기 잠금을 닫은 뒤에 부른다.
+/// Windows는 `CloseClipboard`가 합성 포맷을 만들면서 번호를 더 올리므로 쓰기 잠금 안에서 읽은 번호는 최종값이 아니고,
+/// 닫은 뒤 잠금 없이 읽으면 그사이 다른 프로그램이 복사한 내용의 번호를 우리 것으로 적게 된다.
+/// 그래서 다시 잠근 채로 소유 창이 우리 창인지(다른 프로그램이 새로 복사했으면 바뀐다) 확인한 뒤 같은 잠금 안에서 읽는다.
+/// 확인하지 못하면 `None`(자체 기록으로 적지 않는다).
+fn confirm_written(win: &MsgWindow) -> Option<u32> {
+    let _open = Open::new(win.0).ok()?;
+    if unsafe { GetClipboardOwner() } != win.0 {
+        return None;
+    }
+    Some(unsafe { GetClipboardSequenceNumber() })
 }
 
 /// 자체 기록 판정: 사설 포맷 토큰 일치 + 지금 seqNo가 이 프로세스가 마지막으로 쓴 seqNo와 같음.
@@ -318,8 +331,9 @@ pub fn inspect() -> Result<Inspect, &'static str> {
     Ok(Inspect { skip: None, count, seq })
 }
 
-/// 가리고 클립보드에 쓴다. `expected_seq`가 지금 seqNo와 다르면(그사이 다른 내용 복사) 즉시 취소.
-pub fn mask_to_clipboard(expected_seq: Option<u32>, member: &str, compartment: &str) -> Result<(usize, u32), &'static str> {
+/// 가리고 클립보드에 쓴다. 돌려주는 값은 (건수, 우리가 쓴 내용의 seqNo). 쓴 직후 다른 내용이 복사되어 확인하지 못하면 seqNo는 None.
+/// `expected_seq`가 지금 seqNo와 다르면(그사이 다른 내용 복사) 즉시 취소.
+pub fn mask_to_clipboard(expected_seq: Option<u32>, member: &str, compartment: &str) -> Result<(usize, Option<u32>), &'static str> {
     let win = MsgWindow::new().ok_or("CLIPBOARD_WINDOW_FAILED")?;
     let _open = Open::new(win.0)?;
     let seq = unsafe { GetClipboardSequenceNumber() };
@@ -333,19 +347,20 @@ pub fn mask_to_clipboard(expected_seq: Option<u32>, member: &str, compartment: &
         return Err("CLIPBOARD_EXCLUDED");
     }
     let text = read_text().ok_or("CLIPBOARD_NOT_TEXT")?;
-    let m = engine::mask(std::slice::from_ref(&*text), Scope::Clipboard { member: member.into(), compartment: compartment.into() }, false)?;
+    let m = engine::mask_native(std::slice::from_ref(&*text), Scope::Clipboard { member: member.into(), compartment: compartment.into() })?;
     let masked = Zeroizing::new(m.texts.into_iter().next().unwrap_or_default());
     // 실제로 바뀐 글자가 없으면(0건) 클립보드를 건드리지 않아 원래 서식을 보존한다.
     if *masked == *text {
-        drop(_open);
-        return Ok((0, seq));
+        return Ok((0, Some(seq)));
     }
     if !write_text(&masked, true) {
         return Err("CLIPBOARD_WRITE_FAILED");
     }
     drop(_open);
-    let written = unsafe { GetClipboardSequenceNumber() };
-    note_written(written);
+    let written = confirm_written(&win);
+    if let Some(w) = written {
+        note_written(w);
+    }
     Ok((m.found.len(), written))
 }
 
@@ -359,14 +374,17 @@ pub fn restore_to_clipboard(member: &str, compartment: &str) -> Result<(usize, u
         return Err("CLIPBOARD_EXCLUDED");
     }
     let text = read_text().ok_or("CLIPBOARD_NOT_TEXT")?;
-    let mut u = engine::unmask(std::slice::from_ref(&*text), Mode::Clipboard, Scope::Clipboard { member: member.into(), compartment: compartment.into() }, None, None)?;
+    let mut u = engine::unmask_native(std::slice::from_ref(&*text), Scope::Clipboard { member: member.into(), compartment: compartment.into() })?;
     let restored = if u.texts.is_empty() { Zeroizing::new(String::new()) } else { u.texts.swap_remove(0) };
-    if u.restored > 0 {
+    // 복원한 토큰이 0건이어도 이스케이프(만료된 가짜 센티넬 등)가 풀려 글이 달라졌으면 그 결과를 쓴다.
+    if u.restored > 0 || *restored != *text {
         if !write_text(&restored, true) {
             return Err("CLIPBOARD_WRITE_FAILED");
         }
         drop(_open);
-        note_written(unsafe { GetClipboardSequenceNumber() });
+        if let Some(w) = confirm_written(&win) {
+            note_written(w);
+        }
     }
     Ok((u.restored, u.unknown))
 }
@@ -467,25 +485,45 @@ fn send_ctrl_v() -> bool {
     sent as usize == inputs.len()
 }
 
-fn scope_now() -> Option<(String, String, Option<u32>)> {
-    guard().lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|g| (g.member.clone(), g.compartment.clone(), g.last_seq))
+/// 단축키를 누른 순간의 감시 상태.
+#[derive(Clone)]
+struct Active {
+    cancel: Arc<AtomicBool>,
+    member: String,
+    compartment: String,
+    last_seq: Option<u32>,
+}
+
+fn scope_now() -> Option<Active> {
+    guard().lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|g| Active { cancel: g.cancel.clone(), member: g.member.clone(), compartment: g.compartment.clone(), last_seq: g.last_seq })
+}
+
+/// 누른 뒤 기다리는 사이 감시가 꺼지거나(`stop`) 다른 회원 · 칸으로 바뀌지 않았는지.
+fn still_active(a: &Active) -> bool {
+    !a.cancel.load(Ordering::SeqCst)
+        && guard().lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|g| Arc::ptr_eq(&g.cancel, &a.cancel) && g.member == a.member && g.compartment == a.compartment)
 }
 
 fn on_mask_hotkey() {
-    let Some((member, compartment, last_seq)) = scope_now() else { return };
+    let Some(active) = scope_now() else { return };
     let fg = unsafe { GetForegroundWindow() };
     let t0 = Instant::now();
     while modifiers_down() && t0.elapsed() < Duration::from_millis(800) {
         std::thread::sleep(Duration::from_millis(10));
     }
     let timed_out = modifiers_down();
+    // 키를 떼기를 기다리는 동안(최대 800ms) 로그아웃 · 칸 전환이 있었으면 이전 칸 이름으로 가리거나 붙여 넣지 않는다.
+    if !still_active(&active) {
+        push(serde_json::json!({ "type": "clipboard-mask-cancelled", "error": "CLIPBOARD_GUARD_CANCELLED" }));
+        return;
+    }
     let same_window = unsafe { GetForegroundWindow() } == fg;
     // 감지 시점 seqNo가 있으면 그것과, 없으면 지금 내용 그대로를 대상으로 한다.
-    let expected = last_seq.or_else(|| inspect().ok().map(|i| i.seq));
-    match mask_to_clipboard(expected, &member, &compartment) {
+    let expected = active.last_seq.or_else(|| inspect().ok().map(|i| i.seq));
+    match mask_to_clipboard(expected, &active.member, &active.compartment) {
         Ok((count, written_seq)) => {
             // 붙여넣기 직전: 대상 창과 자체 기록 seqNo를 다시 확인한다(그사이 바뀌면 수동 붙여넣기).
-            let still = !timed_out && unsafe { GetForegroundWindow() } == fg && unsafe { GetClipboardSequenceNumber() } == written_seq;
+            let still = !timed_out && still_active(&active) && unsafe { GetForegroundWindow() } == fg && written_seq == Some(unsafe { GetClipboardSequenceNumber() });
             if same_window && still && send_ctrl_v() {
                 push(serde_json::json!({ "type": "clipboard-masked", "count": count, "pasted": true }));
             } else {
@@ -494,14 +532,16 @@ fn on_mask_hotkey() {
         }
         Err(code) => push(serde_json::json!({ "type": "clipboard-mask-cancelled", "error": code })),
     }
-    if let Some(g) = guard().lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        g.last_seq = None;
+    if still_active(&active) {
+        if let Some(g) = guard().lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            g.last_seq = None;
+        }
     }
 }
 
 fn on_restore_hotkey() {
-    let Some((member, compartment, _)) = scope_now() else { return };
-    match restore_to_clipboard(&member, &compartment) {
+    let Some(active) = scope_now().filter(still_active) else { return };
+    match restore_to_clipboard(&active.member, &active.compartment) {
         Ok((restored, unknown)) => push(serde_json::json!({ "type": "clipboard-restored", "restored": restored, "unknown": unknown })),
         Err(code) => push(serde_json::json!({ "type": "clipboard-restore-failed", "error": code })),
     }
@@ -652,8 +692,42 @@ pub fn running() -> bool {
 mod tests {
     use super::*;
 
+    /// 실제 사용자 클립보드를 건드리지 않게 이 시험 프로세스만의 창 스테이션(클립보드가 따로 있다)으로 옮긴다.
+    /// 전역 상태(LAST_WRITTEN_SEQ · guard)를 쓰는 시험끼리는 차례로 돈다.
+    fn isolated() -> std::sync::MutexGuard<'static, ()> {
+        use std::ffi::c_void;
+        #[link(name = "user32")]
+        extern "system" {
+            fn CreateWindowStationW(name: *const u16, flags: u32, access: u32, sa: *const c_void) -> *mut c_void;
+            fn SetProcessWindowStation(h: *mut c_void) -> i32;
+            fn CreateDesktopW(name: *const u16, device: *const u16, mode: *const c_void, flags: u32, access: u32, sa: *const c_void) -> *mut c_void;
+            fn SetThreadDesktop(h: *mut c_void) -> i32;
+        }
+        static STATION: OnceLock<bool> = OnceLock::new();
+        static SERIAL: Mutex<()> = Mutex::new(());
+        let g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let ok = *STATION.get_or_init(|| unsafe {
+            let ws = CreateWindowStationW(ptr::null(), 0, 0x37f, ptr::null());
+            !ws.is_null() && SetProcessWindowStation(ws) != 0
+        });
+        assert!(ok, "시험용 창 스테이션을 만들지 못함");
+        let name: Vec<u16> = format!("t{:?}", std::thread::current().id()).encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let d = CreateDesktopW(name.as_ptr(), ptr::null(), ptr::null(), 0, 0x1ff, ptr::null());
+            assert!(!d.is_null() && SetThreadDesktop(d) != 0, "시험용 데스크톱을 만들지 못함");
+        }
+        g
+    }
+
+    fn set_guard(member: &str, compartment: &str) -> Arc<AtomicBool> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        *guard().lock().unwrap() = Some(Guard { thread_id: 0, cancel: cancel.clone(), member: member.into(), compartment: compartment.into(), last_seq: None });
+        cancel
+    }
+
     #[test]
     fn self_written_requires_matching_in_process_seq() {
+        let _g = isolated();
         // 기록 seqNo가 없거나 다르면 토큰 포맷이 있어도 자체 기록이 아니다(클립보드를 열지 않고 판정이 끝난다)
         LAST_WRITTEN_SEQ.store(NO_SEQ, Ordering::SeqCst);
         assert!(!own_seq_matches(7));
@@ -663,5 +737,82 @@ mod tests {
         assert!(!own_seq_matches(43));
         assert!(!self_written(43));
         LAST_WRITTEN_SEQ.store(NO_SEQ, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn written_seq_is_confirmed_under_lock() {
+        let _s = crate::engine::tests::serial();
+        let _g = isolated();
+        test_set("연락처 010-1234-5678", "none").unwrap();
+        let (n, seq) = mask_to_clipboard(None, "mw", "cw").unwrap();
+        assert_eq!(n, 1);
+        // 확정한 번호가 지금 번호와 같아야 자체 기록으로 알아보고 자동 붙여넣기가 된다.
+        assert_eq!(seq, Some(unsafe { GetClipboardSequenceNumber() }));
+        assert_eq!(inspect().unwrap().skip, Some("self-written"));
+        // 우리가 쓴 뒤 다른 창이 복사했으면 그 번호를 우리 것으로 적지 않는다.
+        let win = MsgWindow::new().unwrap();
+        {
+            let _o = Open::new(win.0).unwrap();
+            assert!(write_text("가린 글", true));
+        }
+        assert!(confirm_written(&win).is_some());
+        test_set("다른 프로그램 글", "none").unwrap();
+        assert_eq!(confirm_written(&win), None);
+        crate::engine::clear_all();
+    }
+
+    #[test]
+    fn restore_writes_unescaped_text_without_tokens() {
+        let _s = crate::engine::tests::serial();
+        let _g = isolated();
+        let sc = || Scope::Clipboard { member: "mu".into(), compartment: "cu".into() };
+        // 입력에 있던 가짜 센티넬은 이스케이프되어 나간다. 되돌릴 토큰이 없어도 원래 글로 돌아와야 한다.
+        let raw = "메모 ⟪PII_00000000:연락처:1⟫ 끝".to_string();
+        let m = engine::mask(std::slice::from_ref(&raw), sc(), false).unwrap();
+        assert_ne!(m.texts[0], raw);
+        test_set(&m.texts[0], "none").unwrap();
+        assert_eq!(restore_to_clipboard("mu", "cu").unwrap().0, 0);
+        assert_eq!(test_read().unwrap().0, raw);
+        // 바뀔 것이 없으면 원래 서식을 보존하려고 쓰지 않는다.
+        let seq = test_set("그냥 글", "none").unwrap();
+        restore_to_clipboard("mu", "cu").unwrap();
+        assert_eq!(unsafe { GetClipboardSequenceNumber() }, seq);
+        crate::engine::clear_all();
+    }
+
+    #[test]
+    fn native_mask_round_trip_stays_in_clipboard() {
+        let _s = crate::engine::tests::serial();
+        let _g = isolated();
+        test_set("연락처 010-1234-5678", "none").unwrap();
+        mask_to_clipboard(None, "mj", "cj").unwrap();
+        let masked = test_read().unwrap().0;
+        let r = crate::ops::dispatch("pii-unmask", &serde_json::json!({ "mode": "preview", "member": "mj", "compartment": "cj", "text": masked })).unwrap();
+        assert_eq!((r["restoredCount"].as_u64(), r["unknownCount"].as_u64()), (Some(0), Some(1)));
+        assert!(!r.to_string().contains("5678"));
+        assert_eq!(restore_to_clipboard("mj", "cj").unwrap().0, 1);
+        assert_eq!(test_read().unwrap().0, "연락처 010-1234-5678");
+        crate::engine::clear_all();
+    }
+
+    #[test]
+    fn hotkey_state_rechecked_after_key_release_wait() {
+        let _g = isolated();
+        let cancel = set_guard("m1", "c1");
+        let a = scope_now().unwrap();
+        assert!(still_active(&a));
+        // 기다리는 사이 다른 칸으로 바뀜(start가 감시 대상만 갈아 끼운다)
+        guard().lock().unwrap().as_mut().unwrap().compartment = "c2".into();
+        assert!(!still_active(&a));
+        guard().lock().unwrap().as_mut().unwrap().compartment = "c1".into();
+        assert!(still_active(&a));
+        // stop
+        cancel.store(true, Ordering::SeqCst);
+        assert!(!still_active(&a));
+        // 껐다 다시 켜도 앞선 누름은 무효다.
+        set_guard("m1", "c1");
+        assert!(!still_active(&a));
+        *guard().lock().unwrap() = None;
+        assert!(!still_active(&a) && scope_now().is_none());
     }
 }

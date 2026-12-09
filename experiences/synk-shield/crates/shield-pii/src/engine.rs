@@ -12,6 +12,7 @@ use crate::checksum;
 use crate::secrets;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
@@ -166,6 +167,9 @@ struct StrictSeg {
 
 /// 한 번의 mask 호출이 만든 대응.
 struct Call {
+    /// OS 클립보드를 네이티브 안에서 가려 만든 대응인지. 이 원문은 클립보드 복원(네이티브 안 왕복)에만 쓰고
+    /// JSON 응답(`pii-unmask`)으로는 절대 내보내지 않는다.
+    native: bool,
     id: String,
     nonce: String,
     map: HashMap<String, Zeroizing<String>>,
@@ -192,6 +196,10 @@ impl Entry {
     fn lookup(&self, token: &str) -> Option<&Zeroizing<String>> {
         self.calls.iter().find_map(|c| c.map.get(token))
     }
+    /// 복원에 쓸 원문. `native_ok`가 아니면 네이티브 전용 대응은 모르는 토큰으로 본다.
+    fn reveal(&self, token: &str, native_ok: bool) -> Option<&Zeroizing<String>> {
+        self.calls.iter().filter(|c| native_ok || !c.native).find_map(|c| c.map.get(token))
+    }
 }
 
 #[derive(Default)]
@@ -202,13 +210,18 @@ struct Pools {
     gen_all: u64,
     /// 칸별 클립보드 비우기 세대(`clear_all` 때 함께 비운다. 비교는 `gen_all`과 짝으로 한다).
     gen_clip: HashMap<(String, String), u64>,
+    /// 회원 전체 비우기 세대(아직 풀이 없는 칸에서 탐지 중인 호출까지 막는다).
+    gen_member: HashMap<String, u64>,
 }
 
 impl Pools {
     /// 지금 범위의 (전체, 칸) 비우기 세대.
     fn generation(&self, scope: &Scope) -> (u64, u64) {
         let part = match scope {
-            Scope::Clipboard { member, compartment } => self.gen_clip.get(&(member.clone(), compartment.clone())).copied().unwrap_or(0),
+            // 두 세대 모두 늘기만 하므로 합이 같으면 둘 다 그대로다.
+            Scope::Clipboard { member, compartment } => {
+                self.gen_clip.get(&(member.clone(), compartment.clone())).copied().unwrap_or(0).wrapping_add(self.gen_member.get(member).copied().unwrap_or(0))
+            }
             Scope::Gateway(_) => 0,
         };
         (self.gen_all, part)
@@ -241,10 +254,10 @@ fn purge(p: &mut Pools) {
     p.clipboard.retain(|_, e| e.expires > now);
 }
 
-/// 쉬는 동안에도 만료된 대응표를 지우는 청소 스레드(한 번만 띄운다). 네트워크·IPC 없이 잠자고 깨어 지우기만 한다.
+/// 쉬는 동안에도 만료된 대응표를 지우는 청소 스레드(하나만 띄운다). 네트워크·IPC 없이 잠자고 깨어 지우기만 한다.
 fn ensure_sweeper() {
-    static S: OnceLock<bool> = OnceLock::new();
-    S.get_or_init(|| {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    start_once(&RUNNING, || {
         std::thread::Builder::new()
             .name("synk-shield-pii-expiry".into())
             .spawn(|| loop {
@@ -254,6 +267,17 @@ fn ensure_sweeper() {
             })
             .is_ok()
     });
+}
+
+/// 아직 안 떴으면 `spawn`을 한 번 부른다. 실패하면 표식을 되돌려 다음 호출에서 다시 시도한다
+/// (일시적인 스레드 부족 한 번으로 프로세스가 끝날 때까지 만료 청소가 꺼지지 않게).
+fn start_once(running: &AtomicBool, spawn: impl FnOnce() -> bool) {
+    if running.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if !spawn() {
+        running.store(false, Ordering::SeqCst);
+    }
 }
 
 /// 풀 선택.
@@ -362,6 +386,15 @@ fn emit(p: &Prepared, from: usize, to: usize, si: &mut usize, out: &mut String, 
 /// 입력 조각을 가린다. strict 모드면 조각별 기대 토큰을 함께 보관한다.
 /// 탐지는 전역 풀 잠금 밖에서 하고, 잠금은 활성 넌스 확인과 결과 적재에만 짧게 잡는다.
 pub fn mask(texts: &[String], scope: Scope, strict: bool) -> Result<Masked, &'static str> {
+    mask_with(texts, scope, strict, false)
+}
+
+/// OS 클립보드 글을 네이티브 안에서 가린다. 만든 대응은 [`unmask_native`]로만 되돌릴 수 있다.
+pub fn mask_native(texts: &[String], scope: Scope) -> Result<Masked, &'static str> {
+    mask_with(texts, scope, false, true)
+}
+
+fn mask_with(texts: &[String], scope: Scope, strict: bool, native: bool) -> Result<Masked, &'static str> {
     if texts.iter().map(String::len).sum::<usize>() > MAX_TEXT_BYTES {
         return Err("TEXT_TOO_LARGE");
     }
@@ -424,7 +457,7 @@ pub fn mask(texts: &[String], scope: Scope, strict: bool) -> Result<Masked, &'st
             break n;
         }
     };
-    let mut call = Call { id: call_id.clone(), nonce: nonce.clone(), map: HashMap::new(), strict: Vec::new() };
+    let mut call = Call { native, id: call_id.clone(), nonce: nonce.clone(), map: HashMap::new(), strict: Vec::new() };
     let mut by_key: HashMap<String, String> = HashMap::new();
     let mut counters: HashMap<&'static str, usize> = HashMap::new();
     let mut all_found = Vec::new();
@@ -549,7 +582,33 @@ fn restore_with(t: &str, mut value: impl FnMut(&str) -> Option<Zeroizing<String>
 
 /// 복원. strict·gateway는 게이트웨이 handle, clipboard는 (member, compartment) 풀 전체를 쓴다.
 /// strict는 `call_id`로 mask 호출 하나에 묶는다. 없으면 그 handle의 strict 호출이 하나뿐일 때만 그것을 쓴다(여럿이면 실패).
+/// `call_id`가 strict로 가린 호출을 가리키면 요청 모드가 gateway(또는 생략)여도 strict 규칙을 그대로 건다.
 pub fn unmask(texts: &[String], mode: Mode, scope: Scope, segment: Option<usize>, call_id: Option<&str>) -> Result<Unmasked, &'static str> {
+    unmask_with(texts, mode, scope, segment, call_id, false)
+}
+
+/// 클립보드 복원(네이티브 안 왕복) 전용: OS 클립보드에서 가린 대응까지 되돌린다. 결과를 JSON으로 내보내지 않는다.
+pub fn unmask_native(texts: &[String], scope: Scope) -> Result<Unmasked, &'static str> {
+    unmask_with(texts, Mode::Clipboard, scope, None, None, true)
+}
+
+/// 이 복원 요청에 실제로 적용되는 모드(strict 호출의 `call_id`면 strict).
+pub fn effective_mode(mode: Mode, scope: &Scope, call_id: Option<&str>) -> Mode {
+    let mut p = lock();
+    purge(&mut p);
+    strict_if_bound(mode, p.entry(scope), call_id)
+}
+
+fn strict_if_bound(mode: Mode, entry: Option<&Entry>, call_id: Option<&str>) -> Mode {
+    let strict = mode == Mode::Gateway && entry.zip(call_id).is_some_and(|(e, id)| e.calls.iter().any(|c| c.id == id && !c.strict.is_empty()));
+    if strict {
+        Mode::Strict
+    } else {
+        mode
+    }
+}
+
+fn unmask_with(texts: &[String], mode: Mode, scope: Scope, segment: Option<usize>, call_id: Option<&str>, native_ok: bool) -> Result<Unmasked, &'static str> {
     let mut p = lock();
     purge(&mut p);
     let entry = match &scope {
@@ -572,6 +631,7 @@ pub fn unmask(texts: &[String], mode: Mode, scope: Scope, segment: Option<usize>
             _ => Err(FAIL),
         };
     };
+    let mode = strict_if_bound(mode, Some(entry), call_id);
     let bound: Option<&Call> = if mode == Mode::Strict {
         Some(match call_id {
             Some(id) => entry.calls.iter().find(|c| c.id == id).ok_or(FAIL)?,
@@ -610,7 +670,7 @@ pub fn unmask(texts: &[String], mode: Mode, scope: Scope, segment: Option<usize>
             for tok in &toks {
                 let caps = sentinel_re().captures(tok).ok_or(FAIL)?;
                 let known_nonce = nonces.iter().any(|n| n == &caps[1]);
-                if !known_nonce || entry.lookup(tok).is_none() {
+                if !known_nonce || entry.reveal(tok, native_ok).is_none() {
                     return Err(FAIL);
                 }
             }
@@ -627,7 +687,7 @@ pub fn unmask(texts: &[String], mode: Mode, scope: Scope, segment: Option<usize>
             // 같은 정규화 키라도 자리마다 원래 표기(하이픈 유무·약칭)를 되돌린다.
             let mut k = 0usize;
             let (s, r, u) = restore_with(t, |tok| {
-                let v = seg.surfaces.get(k).and_then(|x| x.clone()).or_else(|| entry.lookup(tok).cloned());
+                let v = seg.surfaces.get(k).and_then(|x| x.clone()).or_else(|| entry.reveal(tok, native_ok).cloned());
                 k += 1;
                 v
             });
@@ -636,7 +696,7 @@ pub fn unmask(texts: &[String], mode: Mode, scope: Scope, segment: Option<usize>
             out.push(s);
             continue;
         }
-        let (s, r, u) = restore_with(t, |tok| entry.lookup(tok).cloned());
+        let (s, r, u) = restore_with(t, |tok| entry.reveal(tok, native_ok).cloned());
         restored += r;
         unknown += u;
         out.push(s);
@@ -658,6 +718,16 @@ pub fn clear_clipboard(member: &str, compartment: &str) -> bool {
     p.clipboard.remove(&key).is_some()
 }
 
+/// 한 회원의 모든 칸 클립보드 풀만 지운다(다른 회원 · 게이트웨이 풀 불간섭). 지운 칸 수를 돌려준다.
+pub fn clear_member(member: &str) -> usize {
+    let mut p = lock();
+    let g = p.gen_member.entry(member.to_string()).or_insert(0);
+    *g = g.wrapping_add(1);
+    let before = p.clipboard.len();
+    p.clipboard.retain(|(m, _), _| m != member);
+    before - p.clipboard.len()
+}
+
 /// AUTH_CHANGED·로그아웃·종료: 두 풀 모두 즉시 0 덮어쓰기.
 pub fn clear_all() -> (usize, usize) {
     let mut p = lock();
@@ -666,6 +736,7 @@ pub fn clear_all() -> (usize, usize) {
     p.clipboard.clear();
     p.gen_all = p.gen_all.wrapping_add(1);
     p.gen_clip.clear();
+    p.gen_member.clear();
     n
 }
 
@@ -979,6 +1050,83 @@ pub(crate) mod tests {
         assert!(uc.fallback.is_empty());
         assert_eq!(uc.texts[0].as_str(), "010-1000-2000 와 메일 q@w.example.com");  // 공개허용: PII 시험용 가상 번호
         clear_all();
+    }
+
+    #[test]
+    fn clear_member_leaves_other_members_and_gateway() {
+        let _g = serial();
+        clear_all();
+        let sc = |m: &str, c: &str| Scope::Clipboard { member: m.into(), compartment: c.into() };
+        let t = vec!["연락처 010-1234-5678".to_string()];
+        for (m, c) in [("ma", "c1"), ("ma", "c2"), ("mb", "c1")] {
+            mask(&t, sc(m, c), false).unwrap();
+        }
+        mask(&t, Scope::Gateway(None), false).unwrap();
+        assert_eq!(clear_member("ma"), 2);
+        assert_eq!(pool_counts(), (1, 1));
+        assert!(clipboard_ttl("mb", "c1").is_some());
+        // 비우는 동안 탐지 중이던 그 회원의 새 칸 가림은 적재되지 않는다.
+        let r = with_after_detect(|| {
+            clear_member("ma");
+        }, || mask(&t, sc("ma", "c9"), false));
+        assert_eq!(r.err(), Some(POOL_CLEARED));
+        clear_all();
+    }
+
+    #[test]
+    fn native_clipboard_originals_never_leave_as_json() {
+        let _g = serial();
+        clear_all();
+        let sc = || Scope::Clipboard { member: "mn".into(), compartment: "cn".into() };
+        let t = "연락처 010-1234-5678".to_string();
+        let m = mask_native(std::slice::from_ref(&t), sc()).unwrap();
+        // 같은 회원 · 칸의 미리보기 복원으로도 원문이 나오지 않는다.
+        let u = unmask(&m.texts, Mode::Clipboard, sc(), None, None).unwrap();
+        assert_eq!((u.restored, u.unknown), (0, 1));
+        assert_eq!(u.texts[0].as_str(), m.texts[0]);
+        // 미리보기로 다시 가려도(토큰 보존) 우회되지 않는다.
+        let again = mask(&m.texts, sc(), false).unwrap();
+        assert_eq!(again.preserved, 1);
+        assert!(!unmask(&again.texts, Mode::Clipboard, sc(), None, None).unwrap().texts[0].contains("5678"));
+        // 클립보드 안 왕복은 두 출처를 모두 되돌린다.
+        assert_eq!(unmask_native(&m.texts, sc()).unwrap().texts[0].as_str(), t);
+        let pv = mask(std::slice::from_ref(&t), sc(), false).unwrap();
+        assert_eq!(unmask(&pv.texts, Mode::Clipboard, sc(), None, None).unwrap().texts[0].as_str(), t);
+        assert_eq!(unmask_native(&pv.texts, sc()).unwrap().texts[0].as_str(), t);
+        clear_all();
+    }
+
+    #[test]
+    fn strict_call_id_forces_strict_even_without_mode() {
+        let _g = serial();
+        let a = mask(&["문서A 연락처 010-1111-2222".to_string()], Scope::Gateway(None), true).unwrap();
+        let b = mask(&["문서B 연락처 010-3333-4444".to_string()], gw(&a.handle), true).unwrap();
+        // 모드가 gateway(생략 때 기본값)여도 strict 호출의 callId면 다른 문서 토큰을 풀지 않는다.
+        let u = unmask(&b.texts, Mode::Gateway, gw(&a.handle), None, Some(&a.call_id)).unwrap();
+        assert_eq!(u.fallback, vec![0]);
+        assert!(!u.texts[0].contains("3333-4444"));
+        assert_eq!(effective_mode(Mode::Gateway, &gw(&a.handle), Some(&a.call_id)), Mode::Strict);
+        // strict가 아닌 호출의 callId는 그대로 gateway다.
+        let g = mask(&["연락처 010-5555-6666".to_string()], gw(&a.handle), false).unwrap();
+        assert_eq!(effective_mode(Mode::Gateway, &gw(&a.handle), Some(&g.call_id)), Mode::Gateway);
+        assert!(unmask(&g.texts, Mode::Gateway, gw(&a.handle), None, Some(&g.call_id)).unwrap().fallback.is_empty());
+        clear_all();
+    }
+
+    #[test]
+    fn sweeper_start_is_retried_after_failure() {
+        let flag = AtomicBool::new(false);
+        let n = std::cell::Cell::new(0);
+        let go = |ok: bool| start_once(&flag, || {
+            n.set(n.get() + 1);
+            ok
+        });
+        go(false);
+        go(false);
+        go(true);
+        go(true);
+        assert_eq!(n.get(), 3);
+        assert!(flag.load(Ordering::SeqCst));
     }
 
     #[test]

@@ -22,6 +22,8 @@ pub enum ReadError {
     TooLarge,
     /// 열거나 읽지 못했다.
     Unavailable,
+    /// 클라우드 온라인 전용 자리표시라 열지 않았다(열면 내려받기가 일어난다).
+    CloudOnly,
 }
 
 impl ReadError {
@@ -29,12 +31,29 @@ impl ReadError {
         match self {
             ReadError::TooLarge => "SIZE_LIMIT",
             ReadError::Unavailable => "ACCESS_UNAVAILABLE",
+            ReadError::CloudOnly => "ONEDRIVE_PLACEHOLDER",
         }
     }
 }
 
+/// 클라우드 온라인 전용 자리표시(OFFLINE · RECALL_ON_OPEN · RECALL_ON_DATA_ACCESS)인지. 핸들을 열지 않고 폴더 항목 정보로만 본다.
+#[cfg(windows)]
+pub fn cloud_only(path: &Path) -> bool {
+    use shield_core::pathsafe;
+    pathsafe::entry_info(path).is_some_and(|i| pathsafe::is_placeholder(i.attrs))
+}
+
+#[cfg(not(windows))]
+pub fn cloud_only(_path: &Path) -> bool {
+    false
+}
+
 /// 최대 `limit + 1`바이트만 스트리밍으로 읽는다. 파일 전체를 메모리에 올리지 않고 크기 초과를 판정한다.
+/// 클라우드 자리표시는 열기 전에 [`ReadError::CloudOnly`]로 멈춘다(검사가 내려받기를 일으키지 않게).
 pub fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>, ReadError> {
+    if cloud_only(path) {
+        return Err(ReadError::CloudOnly);
+    }
     let f = File::open(path).map_err(|_| ReadError::Unavailable)?;
     read_limited_from(f, limit)
 }
@@ -58,11 +77,25 @@ fn utf16(body: &[u8], le: bool) -> String {
     String::from_utf16_lossy(&units)
 }
 
-/// 바이트를 글로 바꾼다. UTF-16 LE/BE BOM을 먼저 알아보고 풀며(이진 판정보다 앞), UTF-8 BOM은 떼어낸다.
-/// BOM 없는 글에 NUL 바이트가 있거나 UTF-32 BOM이면 이진으로 보고 `None`.
+/// 글자가 될 수 없는 값과 4바이트가 안 되는 꼬리는 U+FFFD로 둔다(한 글자가 깨졌다고 나머지를 안 보지 않는다).
+fn utf32(body: &[u8], le: bool) -> String {
+    let (units, tail) = body.as_chunks::<4>();
+    let mut s: String = units.iter().map(|c| char::from_u32(if le { u32::from_le_bytes(*c) } else { u32::from_be_bytes(*c) }).unwrap_or('\u{FFFD}')).collect();
+    if !tail.is_empty() {
+        s.push('\u{FFFD}');
+    }
+    s
+}
+
+/// 바이트를 글로 바꾼다. UTF-32 · UTF-16 LE/BE BOM을 먼저 알아보고 풀며(이진 판정보다 앞), UTF-8 BOM은 떼어낸다.
+/// BOM 없는 글에 NUL 바이트가 있으면 이진으로 보고 `None`.
 pub fn decode_text(bytes: &[u8]) -> Option<String> {
-    if bytes.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) || bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
-        return None;
+    // UTF-32 LE BOM은 UTF-16 LE BOM으로 시작하므로 먼저 본다.
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE, 0x00, 0x00]) {
+        return Some(utf32(rest, true));
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0x00, 0x00, 0xFE, 0xFF]) {
+        return Some(utf32(rest, false));
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         return Some(utf16(rest, true));
@@ -119,15 +152,18 @@ pub fn join_rel(base: &[String], rel: &str, allow_parent: bool) -> Result<Vec<St
 pub enum WalkError {
     /// 경로 중간이나 끝이 링크·정션이다.
     Link,
-    /// 경로 성분의 메타데이터를 읽지 못했다(없음 포함).
+    /// 경로 성분의 메타데이터를 읽지 못했다(없음 포함). 중간 폴더가 클라우드 자리표시여서 내려가지 않은 경우도 여기다.
     Unavailable,
 }
 
 /// `scope`에서 성분을 하나씩 내려가며 어느 것도 링크·정션이 아님을 확인하고 전체 경로를 돌려준다.
 pub fn resolve_no_links(scope: &Path, comps: &[String]) -> Result<PathBuf, WalkError> {
     let mut p = scope.to_path_buf();
-    for c in comps {
+    for (i, c) in comps.iter().enumerate() {
         p.push(c);
+        if i + 1 < comps.len() && cloud_only(&p) {
+            return Err(WalkError::Unavailable);
+        }
         match path_is_link(&p) {
             Ok(true) => return Err(WalkError::Link),
             Ok(false) => {}
@@ -147,7 +183,7 @@ pub fn join_display(scope: &Path, display: &str) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn v(s: &[&str]) -> Vec<String> {
@@ -186,6 +222,38 @@ mod tests {
         assert_eq!(decode_text(&be).as_deref(), Some("한글"));
         assert_eq!(decode_text(&[0xEF, 0xBB, 0xBF, b'a']).as_deref(), Some("a"));
         assert_eq!(decode_text(&[b'a', 0, b'b']), None);
-        assert_eq!(decode_text(&[0xFF, 0xFE, 0, 0, b'a', 0, 0, 0]), None);
+        // UTF-32 LE · BE, 깨진 값과 모자란 꼬리.
+        let w = |le: bool| -> Vec<u8> { (if le { [0xFF, 0xFE, 0, 0] } else { [0, 0, 0xFE, 0xFF] }).into_iter().chain("키=1😀".chars().flat_map(|c| if le { (c as u32).to_le_bytes() } else { (c as u32).to_be_bytes() })).collect() };
+        assert_eq!(decode_text(&w(true)).as_deref(), Some("키=1😀"));
+        assert_eq!(decode_text(&w(false)).as_deref(), Some("키=1😀"));
+        assert_eq!(decode_text(&[0xFF, 0xFE, 0, 0, b'a', 0, 0, 0, 0, 0, 0, 0xFF, b'b']).as_deref(), Some("a\u{FFFD}\u{FFFD}"));
+    }
+
+    /// 시험용: OFFLINE 속성을 붙여 온라인 전용 파일처럼 만든다.
+    #[cfg(windows)]
+    pub(crate) fn mark_cloud_only(p: &Path) {
+        extern "system" {
+            fn SetFileAttributesW(name: *const u16, attrs: u32) -> i32;
+        }
+        let w = shield_core::util::wide(&p.to_string_lossy());
+        let dir = if p.is_dir() { shield_core::pathsafe::FILE_ATTRIBUTE_DIRECTORY } else { 0 };
+        assert_ne!(unsafe { SetFileAttributesW(w.as_ptr(), dir | shield_core::pathsafe::FILE_ATTRIBUTE_OFFLINE) }, 0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cloud_placeholder_is_not_opened() {
+        let d = std::env::temp_dir().join(format!("shield-vuln-cloud-{}", shield_core::util::random_hex(6)));
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        let p = d.join("a.env");
+        std::fs::write(&p, b"x").unwrap();
+        std::fs::write(d.join("sub").join("b"), b"x").unwrap();
+        assert_eq!(read_limited(&p, 10).unwrap(), b"x");
+        mark_cloud_only(&p);
+        assert_eq!(read_limited(&p, 10), Err(ReadError::CloudOnly));
+        assert!(resolve_no_links(&d, &v(&["sub", "b"])).is_ok());
+        mark_cloud_only(&d.join("sub"));
+        assert_eq!(resolve_no_links(&d, &v(&["sub", "b"])), Err(WalkError::Unavailable));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

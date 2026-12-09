@@ -1,9 +1,10 @@
 //! `synk-shield-cli.exe`: 헤드리스 단일 바이너리. 네트워크 시도 0회 CI 검증과 MCP stdio 래퍼 실행용.
 //! 서브커맨드: scan-path, scan-host, pii-mask, pii-unmask, check-urls, scan-vuln, mcp-audit, mcp-wrap-stdio, quarantine, self-test
 //! (그 밖에 `run --json '<요청>'`로 N-API와 같은 명령을 그대로 부를 수 있다)
+//! `--stdin --hold`: 요청 한 줄을 읽어 실행하고 결과를 낸 뒤, 표준 입력이 닫힐 때까지 끝내지 않는다(관문이 실행 뒤의 프로세스를 관찰한다).
 use serde_json::{json, Value};
 
-const USAGE: &str = "synk-shield-cli <scan-path|scan-host|pii-mask|pii-unmask|check-urls|scan-vuln|mcp-audit|quarantine|self-test|run> [--json '<요청 JSON>'] [--json-file <경로>]\n       synk-shield-cli mcp-wrap-stdio --host <hostId> --server <serverName> [--state-dir <폴더>] -- <원래 명령> [인자...]";
+const USAGE: &str = "synk-shield-cli <scan-path|scan-host|pii-mask|pii-unmask|check-urls|scan-vuln|mcp-audit|quarantine|self-test|run> [--json '<요청 JSON>'] [--json-file <경로>] [--stdin [--hold]]\n       synk-shield-cli mcp-wrap-stdio --host <hostId> --server <serverName> [--state-dir <폴더>] -- <원래 명령> [인자...]";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
@@ -37,6 +38,10 @@ fn safe_json_file(p: &str) -> Result<std::path::PathBuf, ReqErr> {
     Ok(std::path::PathBuf::from(p))
 }
 
+fn hold(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--stdin") && args.iter().any(|a| a == "--hold")
+}
+
 fn request(args: &[String]) -> Result<Value, ReqErr> {
     if let Some(j) = arg(args, "--json") {
         return serde_json::from_str(&j).map_err(|e| bad(format!("bad --json: {e}")));
@@ -48,7 +53,11 @@ fn request(args: &[String]) -> Result<Value, ReqErr> {
     }
     if args.iter().any(|a| a == "--stdin") {
         let mut s = String::new();
-        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| bad(e.to_string()))?;
+        if hold(args) {
+            std::io::stdin().read_line(&mut s).map_err(|e| bad(e.to_string()))?;
+        } else {
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| bad(e.to_string()))?;
+        }
         return serde_json::from_str(&s).map_err(|e| bad(format!("bad stdin json: {e}")));
     }
     Ok(json!({}))
@@ -74,6 +83,11 @@ fn main() {
             std::process::exit(2);
         };
         if cmd.is_empty() {
+            eprintln!("{USAGE}");
+            std::process::exit(2);
+        }
+        // 값 없이 `--state-dir`만 있으면 기본 사용자 장부로 떨어지지 않고 멈춘다.
+        if opts.iter().any(|a| a == "--state-dir") && arg(opts, "--state-dir").is_none() {
             eprintln!("{USAGE}");
             std::process::exit(2);
         }
@@ -106,6 +120,10 @@ fn main() {
     // CLI는 한 번 돌고 끝나므로 pii-mask 다음 pii-unmask를 따로 부르면 대응표가 없다(RAM 전용). 시험은 N-API 또는 self-test를 쓴다.
     let out = shield_napi::dispatch(&req);
     println!("{out}");
+    if hold(&args) {
+        // 표준 입력이 닫힐 때까지 기다린다(들어오는 내용은 버린다).
+        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+    }
     std::process::exit(if out["ok"] == true { 0 } else { 1 });
 }
 

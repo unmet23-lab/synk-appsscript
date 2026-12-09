@@ -162,9 +162,18 @@ fn is_remote_url(spec: &str) -> bool {
     l.contains("://") || l.starts_with("git+") || l.starts_with("github:") || l.starts_with("gitlab:") || l.starts_with("bitbucket:") || l.starts_with("git@")
 }
 
-/// 원격 패키지를 내려받아 바로 실행하는데 버전을 고정하지 않았는지.
-fn unpinned_remote(cmd: &str, args: &[String]) -> Option<String> {
-    let (spec, python) = key::first_spec(cmd, args)?;
+/// 원격 패키지를 내려받아 바로 실행하는데 버전을 고정하지 않은 명세들(`--package`가 여러 번이면 하나하나 본다).
+fn unpinned_remote(cmd: &str, args: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in key::all_specs(cmd, args).into_iter().filter_map(|(spec, python)| unpinned_spec(spec, python)) {
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+fn unpinned_spec(spec: String, python: bool) -> Option<String> {
     if spec.is_empty() || key::local_spec(&spec) {
         return None;
     }
@@ -377,16 +386,18 @@ pub fn audit_server(s: &ServerDef, home: Option<&str>, exclusion: &Exclusion) ->
             Some((n, v)) if n.starts_with('-') => (Some(n), v),
             _ => (prev.filter(|p| p.starts_with('-')), a.as_str()),
         };
+        let found = f.len();
         check_secret_value("실행 인자", name, val, &mut f);
+        let secret = f.len() > found;
         if looks_path(val) {
             if let Some(sev) = sensitive_path(val, home) {
-                f.push(finding("MCP_SENSITIVE_PATH", sev, format!("민감한 폴더를 AI 도구에 열어 두었습니다 ({val})")));
+                f.push(finding("MCP_SENSITIVE_PATH", sev, format!("민감한 폴더를 AI 도구에 열어 두었습니다 ({})", if secret { secrets::mask_preview(val) } else { redact_secrets(val) })));
             }
         }
         prev = Some(a.as_str());
     }
     if !excluded {
-        if let Some(pkg) = unpinned_remote(&cmd, &args) {
+        for pkg in unpinned_remote(&cmd, &args) {
             f.push(finding("MCP_UNPINNED_REMOTE_EXEC", "caution", format!("버전을 고정하지 않고 원격 패키지를 바로 실행합니다 ({})", redact_url(&pkg))));
         }
     }
@@ -400,13 +411,30 @@ pub fn audit_server(s: &ServerDef, home: Option<&str>, exclusion: &Exclusion) ->
     })
 }
 
-/// 결과에 남길 패키지 명세: URL이면 사용자 정보와 쿼리를 지운다.
+/// 결과에 남길 글에서 비밀키 꼴을 모두 가린다(경로 · 주소 조각 안에 든 토큰 포함).
+fn redact_secrets(text: &str) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    for h in secrets::find(text) {
+        let (Some(before), Some(hit)) = (text.get(at..h.start.max(at)), text.get(h.start..h.end)) else { continue };
+        if h.start < at {
+            continue;
+        }
+        out.push_str(before);
+        out.push_str(&secrets::mask_preview(hit));
+        at = h.end;
+    }
+    out.push_str(text.get(at..).unwrap_or(""));
+    out
+}
+
+/// 결과에 남길 패키지 명세: URL이면 사용자 정보와 쿼리를 지우고, 남은 글의 비밀키 꼴도 가린다.
 fn redact_url(spec: &str) -> String {
-    let Some((scheme, rest)) = spec.split_once("://") else { return spec.to_string() };
+    let Some((scheme, rest)) = spec.split_once("://") else { return redact_secrets(spec) };
     let rest = rest.split(['?', '#']).next().unwrap_or("");
     let auth_end = rest.find('/').unwrap_or(rest.len());
     let host = rest[..auth_end].rsplit('@').next().unwrap_or("");
-    format!("{scheme}://{host}{}", &rest[auth_end..])
+    redact_secrets(&format!("{scheme}://{host}{}", &rest[auth_end..]))
 }
 
 #[cfg(test)]
@@ -479,7 +507,7 @@ mod tests {
 
     #[test]
     fn floating_versions_and_value_options() {
-        let un = |cmd: &str, a: &[&str]| unpinned_remote(cmd, &a.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let un = |cmd: &str, a: &[&str]| unpinned_remote(cmd, &a.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into_iter().next();
         for v in ["@latest", "@next", "@^1.2.3", "@~1.2.3", "@*", "@1", "@1.x", "@>=1.0.0"] {
             assert!(un("npx", &["-y", &format!("pkg{v}")]).is_some(), "{v}");
         }
@@ -499,6 +527,39 @@ mod tests {
         assert!(un("npx", &["./local-pkg"]).is_none());
         assert!(un("npx", &["C:\\pkgs\\tool"]).is_none());
         assert!(un("node", &["server.js"]).is_none());
+    }
+
+    #[test]
+    fn every_package_and_shell_wrapped_exec_checked() {
+        let un = |cmd: &str, a: &[&str]| {
+            let r = audit_server(&s(cmd, a, &[]), None, &none());
+            r["findings"].as_array().unwrap().iter().filter(|f| f["code"] == "MCP_UNPINNED_REMOTE_EXEC").map(|f| f["detail"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        // 첫 패키지만 고정하고 뒤 패키지를 열어 두어도 잡는다.
+        let d = un("npx", &["-y", "--package", "a@1.0.0", "--package", "b@latest", "--package=c", "bin"]);
+        assert_eq!(d.len(), 2, "{d:?}");
+        assert!(d[0].contains("b@latest") && d[1].contains("(c)"));
+        assert!(un("npx", &["--package", "a@1.0.0", "--package", "b@2.0.0", "bin"]).is_empty());
+        assert_eq!(un("cmd.exe", &["/c", "npx", "-y", "pkg"]).len(), 1);
+        assert_eq!(un("cmd", &["/c", "npx -y pkg"]).len(), 1);
+        assert!(un("cmd", &["/c", "npx", "-y", "pkg@1.0.0"]).is_empty());
+    }
+
+    #[test]
+    fn secrets_masked_in_paths_and_package_specs() {
+        let k = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+        let path = format!("C:\\Users\\me\\.ssh\\{k}\\id");
+        let r = audit_server(&s("node", &["x.js", &path, "--token", "C:\\.ssh\\myPlainSecretValue"], &[]), None, &none());
+        let t = serde_json::to_string(&r).unwrap();
+        assert!(codes(&r).contains(&"MCP_SENSITIVE_PATH".into()));
+        assert!(!t.contains(&k) && !t.contains("myPlainSecretValue"), "{t}");
+        for spec in [format!("git+https://github.com/o/{k}/r.git"), format!("github:o/{k}"), format!("https://{k}@h.test/p?t={k}")] {
+            let r = audit_server(&s("npx", &["-y", &spec], &[]), None, &none());
+            assert!(codes(&r).contains(&"MCP_UNPINNED_REMOTE_EXEC".into()), "{spec}");
+            assert!(!serde_json::to_string(&r).unwrap().contains(&k));
+        }
+        // 비밀값이 없으면 어떤 폴더인지 그대로 보인다.
+        assert_eq!(redact_secrets("C:\\Users\\나\\.ssh"), "C:\\Users\\나\\.ssh");
     }
 
     #[test]
@@ -533,8 +594,8 @@ mod tests {
         for (cmd, a) in [("npx", "한글@1.0.0"), ("npx", "@한/패키지@1.2.3"), ("uvx", "한글==1.0"), ("uvx", "한글@1.0"), ("uvx", "가==="), ("npx", "가@"), ("node", "C:\\사용자\\.ssh\\서버.js")] {
             let _ = audit_server(&s(cmd, &[a], &[("토큰", "값")]), Some("C:\\사용자"), &none());
         }
-        assert!(unpinned_remote("npx", &["@한/패키지@1.2.3".to_string()]).is_none());
-        assert!(unpinned_remote("npx", &["한글".to_string()]).is_some());
+        assert!(unpinned_remote("npx", &["@한/패키지@1.2.3".to_string()]).is_empty());
+        assert_eq!(unpinned_remote("npx", &["한글".to_string()]), ["한글"]);
     }
 
     #[test]

@@ -576,7 +576,8 @@ pub fn detect_parts(parts: &[&str]) -> Detection {
                             after_join = cc.is_some();
                         }
                         let Some(cm) = cc else { break };
-                        if !colon && (after_join || is_match(&c.comma_join, cm.get(0).unwrap().as_str())) {
+                        // 탭 칸 구분(표에서 붙여 넣은 `공동대표<탭>김민수, 박지훈`)도 `:`처럼 이름 목록의 시작으로 본다.
+                        if !delim && (after_join || is_match(&c.comma_join, cm.get(0).unwrap().as_str())) {
                             break;
                         }
                         let g1 = cm.get(1).unwrap();
@@ -836,6 +837,23 @@ mod regress {
         for n in ["한예린", "오세훈"] {
             assert!(!packet.contains(n), "{packet}");
         }
+    }
+
+    #[test]
+    fn tab_separated_name_list_is_fully_masked() {
+        for t in ["공동대표\t김민수, 박지훈", "공동대표 \t 김민수, 박지훈, 이서연", "담당자\t김민수 및 박지훈"] {
+            let d = detect([t, "", ""]);
+            let left: String = {
+                let mut s = d.all.to_string();
+                for x in d.spans.iter().rev() {
+                    s.replace_range(x.start..x.end, "#");
+                }
+                s
+            };
+            assert!(["김민수", "박지훈", "이서연"].iter().all(|n| !left.contains(n)), "{t:?} → {left:?}");
+        }
+        // 구분자 없이 빈칸으로만 이은 문장은 예전처럼 쉼표 뒤를 이름으로 넓히지 않는다(정본과 같다).
+        assert_eq!(masked_names("대표 김민수, 매출은 늘었다"), vec!["김민수"]);
     }
 
     #[test]

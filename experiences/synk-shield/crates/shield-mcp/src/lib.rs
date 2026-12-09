@@ -14,7 +14,7 @@ pub use wrap::wrap_stdio;
 use ledger::Ledger;
 use serde_json::{json, Value};
 use shield_core::util::err;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 fn s<'a>(req: &'a Value, k: &str) -> &'a str {
     req.get(k).and_then(Value::as_str).unwrap_or("")
@@ -24,8 +24,28 @@ fn result(r: Result<Value, String>) -> Value {
     r.unwrap_or_else(|e| err(&e))
 }
 
+/// 설정 파일을 열기 전에 경로를 본다: UNC · 네트워크 드라이브 · 장치 · 링크 경로와 클라우드 자리표시는 열지 않는다.
+/// 부르는 쪽이 준 경로(`configs[].path`)는 링크까지, 홈 아래 알려진 위치는 UNC · 장치 경로만 막는다
+/// (설정 파일을 링크로 관리하는 사용자가 있다).
+fn config_path_check(p: &Path, explicit: bool) -> Result<(), &'static str> {
+    use shield_core::pathsafe;
+    let s = p.to_string_lossy();
+    let path = match pathsafe::check_root(&s) {
+        Ok(path) => path,
+        Err("FILE_MISSING_OR_REMOVED") => return Err("NOT_FOUND"),
+        Err("UNSAFE_PATH") if !explicit && ledger::local_drive_path(p) => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    match pathsafe::entry_info(&path) {
+        Some(i) if pathsafe::is_placeholder(i.attrs) => Err("ONEDRIVE_PLACEHOLDER"),
+        Some(_) => Ok(()),
+        None => Err("NOT_FOUND"),
+    }
+}
+
 pub fn mcp_audit(req: &Value) -> Value {
     let mut targets: Vec<(String, PathBuf)> = Vec::new();
+    let explicit = req.get("configs").is_some();
     if let Some(list) = req.get("configs").and_then(Value::as_array) {
         for c in list {
             let (h, p) = (s(c, "hostId"), s(c, "path"));
@@ -47,7 +67,7 @@ pub fn mcp_audit(req: &Value) -> Value {
     let mut hosts = Vec::new();
     let mut rows = Vec::new();
     for (id, p) in &targets {
-        match servers::parse_file(id, p) {
+        match config_path_check(p, explicit).map_err(str::to_string).and_then(|()| servers::parse_file(id, p)) {
             Ok(list) => {
                 hosts.push(json!({"hostId": id, "path": p.to_string_lossy(), "found": true, "servers": list.len()}));
                 rows.extend(list.iter().map(|sv| audit::audit_server(sv, home.as_deref(), &excl)));
@@ -106,6 +126,7 @@ fn pending_list(l: &Ledger) -> Value {
 }
 
 /// 응답 값(단일 또는 배치)에서 오류 항목만 펼친다.
+#[cfg(any(test, feature = "test-hooks"))]
 fn error_items(vals: &[&Value]) -> Vec<Value> {
     let mut out = Vec::new();
     for v in vals {
@@ -117,8 +138,11 @@ fn error_items(vals: &[&Value]) -> Vec<Value> {
     out
 }
 
+/// 아래 `mcp-proxy-sim`(프로세스 없는 상태 기계 시험 op)과 그 도우미는 시험 빌드에서만 있다. 배포 바이너리에는 들어가지 않는다.
 /// 경로를 실제 위치로 푼다: 있는 가장 가까운 상위 폴더를 정규화(8.3 짧은 이름·연결 지점 해석)하고 나머지를 붙인다.
+#[cfg(any(test, feature = "test-hooks"))]
 fn resolve_path(p: &Path) -> Option<PathBuf> {
+    use std::path::Component;
     if p.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
         return None;
     }
@@ -132,16 +156,19 @@ fn resolve_path(p: &Path) -> Option<PathBuf> {
 }
 
 /// 대소문자 무시 경로 비교용 문자열(구분자 통일, 끝 구분자 제거).
+#[cfg(any(test, feature = "test-hooks"))]
 fn path_key(p: &Path) -> String {
     p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
 fn within(p: &str, root: &str) -> bool {
     p == root || p.starts_with(&format!("{root}\\"))
 }
 
 /// `mcp-proxy-sim` 장부 폴더: 명시해야 하고, OS 임시 폴더 아래만 허용하며 실제 사용자 장부
 /// (`%LOCALAPPDATA%\SYNK\Shield`)나 그 아래는 거절한다(시험 op로 실제 핀·보류·정책을 바꾸지 못하게).
+#[cfg(any(test, feature = "test-hooks"))]
 fn sim_state_dir(req: &Value) -> Result<PathBuf, String> {
     let dir = PathBuf::from(req.get("stateDir").and_then(Value::as_str).filter(|d| !d.is_empty()).ok_or_else(|| "INVALID_ARGUMENT".to_string())?);
     ledger::check_state_dir(&dir)?;
@@ -165,6 +192,7 @@ fn sim_state_dir(req: &Value) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
 fn proxy_sim(req: &Value) -> Value {
     let (host, server) = (s(req, "host"), s(req, "server"));
     let cmd: Vec<String> = match req.get("command") {
@@ -243,11 +271,12 @@ pub fn dispatch(op: &str, req: &Value) -> Option<Value> {
             let st = l.read();
             json!({"ok": true, "tampered": st.tampered, "stateError": st.error, "policies": st.policy})
         }),
-        "mcp-events" => with(&|l| json!({"ok": true, "events": l.events()})),
+        "mcp-events" => with(&|l| result(l.events().map(|ev| json!({"ok": true, "events": ev})))),
         "mcp-server-key" => {
             let args: Vec<String> = req.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
             json!({"ok": true, "serverKey": key::server_key(s(req, "hostId"), s(req, "serverName"), s(req, "command"), &args)})
         }
+        #[cfg(any(test, feature = "test-hooks"))]
         "mcp-proxy-sim" => proxy_sim(req),
         _ => return None,
     })
@@ -316,6 +345,30 @@ mod tests {
             assert_eq!(dispatch(op, &json!({"stateDir": "\\\\server\\share\\mcp"})).unwrap()["error"], "INVALID_ARGUMENT", "{op}");
         }
         assert_eq!(dispatch("mcp-reset-pins", &json!({"stateDir": "\\\\server\\share\\mcp", "all": true})).unwrap()["error"], "INVALID_ARGUMENT");
+    }
+
+    #[test]
+    fn audit_config_path_checked_before_open() {
+        let d = crate::ledger::tests::tmpdir();
+        let real = d.join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("mcp.json"), br#"{"mcpServers":{"a":{"command":"node","args":["x.js"]}}}"#).unwrap();
+        let link = d.join("link");
+        crate::ledger::tests::make_junction(&link, &real);
+        let audit = |p: &str| mcp_audit(&json!({"home": d.to_string_lossy(), "configs": [{"hostId": "x", "path": p}]}));
+        assert_eq!(audit(&real.join("mcp.json").to_string_lossy())["servers"].as_array().unwrap().len(), 1);
+        // UNC · 장치 · 상대 경로 · 링크를 거친 경로는 열지 않고 확인하지 못한 설정으로 센다.
+        for p in ["\\\\server\\share\\mcp.json".to_string(), "\\\\.\\pipe\\x".into(), "mcp.json".into(), link.join("mcp.json").to_string_lossy().into()] {
+            let r = audit(&p);
+            assert_eq!(r["hosts"][0]["error"], "UNSAFE_PATH", "{p}");
+            assert_eq!(r["summary"]["complete"], false, "{p}");
+            assert!(r["servers"].as_array().unwrap().is_empty(), "{p}");
+        }
+        // home이 UNC면 알려진 위치도 열지 않는다.
+        let r = mcp_audit(&json!({"home": "\\\\server\\share"}));
+        assert!(r["hosts"].as_array().unwrap().iter().all(|h| h["error"] == "UNSAFE_PATH"));
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

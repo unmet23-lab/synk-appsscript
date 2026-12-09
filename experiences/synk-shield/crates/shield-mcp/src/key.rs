@@ -39,7 +39,39 @@ const UV_VALUE_OPTS: &[&str] = &[
 ];
 const PIPX_VALUE_OPTS: &[&str] = &["--python", "--index-url", "-i", "--pip-args", "--backend", "--fetch-python"];
 
+/// 셸 실행 파일에 넘긴 명령이 시작하는 인자 위치(`cmd.exe /d /s /c npx …` → `npx` 자리). 셸이 아니거나 명령 스위치가 없으면 None.
+pub fn shell_command_index(command: &str, args: &[String]) -> Option<usize> {
+    let hit = |a: &str| -> bool {
+        let l = a.to_ascii_lowercase();
+        match base_cmd(command).as_str() {
+            "cmd" => l == "/c" || l == "/k" || l == "/r",
+            "powershell" | "pwsh" => l.strip_prefix(['-', '/']).is_some_and(|o| !o.is_empty() && "command".starts_with(o)),
+            "sh" | "bash" | "zsh" | "dash" => l.starts_with('-') && !l.starts_with("--") && l.ends_with('c'),
+            _ => false,
+        }
+    };
+    let is_switch = |a: &str| a.starts_with('/') || a.starts_with('-');
+    let mut i = 0;
+    while let Some(a) = args.get(i) {
+        if hit(a) {
+            return (i + 1 < args.len()).then_some(i + 1);
+        }
+        // 값을 받는 PowerShell 스위치(`-ExecutionPolicy Bypass`)의 값 하나까지만 건너뛴다.
+        if !is_switch(a) && !(i > 0 && is_switch(&args[i - 1]) && matches!(base_cmd(command).as_str(), "powershell" | "pwsh")) {
+            return None;
+        }
+        i += 1;
+    }
+    None
+}
+
 fn runner(command: &str, args: &[String]) -> Option<Runner> {
+    if let Some(i) = shell_command_index(command, args) {
+        // 셸 안의 셸도 같은 규칙으로 푼다(인자가 매번 줄어 끝난다).
+        let mut r = runner(&args[i], &args[i + 1..])?;
+        r.start += i + 1;
+        return Some(r);
+    }
     let first = args.first().map(String::as_str);
     let node = |start| Runner { start, pkg_flags: &["-p", "--package"], value_opts: NODE_VALUE_OPTS, python: false };
     Some(match base_cmd(command).as_str() {
@@ -95,11 +127,69 @@ pub fn package_spec(command: &str, args: &[String]) -> Option<PackageSpec> {
     Some(PackageSpec { specs, python: r.python })
 }
 
+fn specs_of(command: &str, args: &[String]) -> Vec<(String, bool)> {
+    package_spec(command, args).map(|p| p.specs.iter().map(|&(i, off)| (args[i][off..].to_string(), p.python)).collect()).unwrap_or_default()
+}
+
+/// 실행에 쓰이는 모든 패키지 명세(`--package`가 여러 번이면 전부)와 파이썬 계열 여부.
+/// 셸에 한 줄로 넘긴 명령(`cmd /c "cd x && npx -y pkg"`)도 낱말로 풀어 이어진 명령마다 본다.
+pub fn all_specs(command: &str, args: &[String]) -> Vec<(String, bool)> {
+    let Some(i) = shell_command_index(command, args) else { return specs_of(command, args) };
+    let rest = &args[i..];
+    let words = if rest.len() == 1 { shell_words(&rest[0]) } else { rest.to_vec() };
+    words
+        .split(|w| matches!(w.as_str(), "&&" | "||" | "&" | "|" | ";"))
+        .filter(|seg| !seg.is_empty())
+        .flat_map(|seg| {
+            // PowerShell 호출 연산자 `&`와 cmd의 `call`은 명령이 아니다.
+            let seg = if seg[0].eq_ignore_ascii_case("call") && seg.len() > 1 { &seg[1..] } else { seg };
+            all_specs(&seg[0], &seg[1..])
+        })
+        .collect()
+}
+
+/// 셸 한 줄을 낱말로 나눈다(큰따옴표 · 작은따옴표로 묶은 공백 유지, `&&` · `|` · `;` 같은 이음은 따로 떼어 낸다).
+fn shell_words(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut started = false;
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => cur.push(c),
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                started = true;
+            }
+            None if c.is_whitespace() || matches!(c, '&' | '|' | ';') => {
+                if started || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                    started = false;
+                }
+                if !c.is_whitespace() {
+                    let mut op = c.to_string();
+                    if c != ';' && it.peek() == Some(&c) {
+                        it.next();
+                        op.push(c);
+                    }
+                    out.push(op);
+                }
+            }
+            None => cur.push(c),
+        }
+    }
+    if started || !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
 /// 첫 패키지 명세 문자열.
-pub fn first_spec(command: &str, args: &[String]) -> Option<(String, bool)> {
-    let p = package_spec(command, args)?;
-    let &(i, off) = p.specs.first()?;
-    Some((args[i][off..].to_string(), p.python))
+#[cfg(test)]
+fn first_spec(command: &str, args: &[String]) -> Option<(String, bool)> {
+    specs_of(command, args).into_iter().next()
 }
 
 /// 로컬 경로처럼 보이는 명세.
@@ -193,6 +283,26 @@ mod tests {
         assert_eq!(strip_version("@"), "@");
         let _ = server_key("h", "s", "npx", &v(&["한글패키지@1", "모드@값"]));
         let _ = server_key("h", "s", "node", &v(&["한@x"]));
+    }
+
+    #[test]
+    fn shell_wrapped_and_repeated_packages() {
+        let specs = |c: &str, a: &[&str]| all_specs(c, &v(a)).into_iter().map(|(s, _)| s).collect::<Vec<_>>();
+        assert_eq!(specs("npx", &["--package", "a@1.0.0", "--package=b", "-p", "c@2.0.0", "bin"]), ["a@1.0.0", "b", "c@2.0.0"]);
+        assert_eq!(specs("cmd.exe", &["/c", "npx", "-y", "pkg"]), ["pkg"]);
+        assert_eq!(specs("C:\\Windows\\System32\\cmd.exe", &["/d", "/s", "/C", "npx.cmd", "-y", "@s/pkg@1.0.0"]), ["@s/pkg@1.0.0"]);
+        assert_eq!(specs("cmd", &["/c", "cd /d C:\\w && npx -y pkg"]), ["pkg"]);
+        assert_eq!(specs("cmd", &["/c", "call", "npx", "pkg"]), ["pkg"]);
+        assert_eq!(specs("powershell", &["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "uvx demo; uvx 'two'"]), ["demo", "two"]);
+        assert_eq!(specs("bash", &["-lc", "npx -y pkg"]), ["pkg"]);
+        assert_eq!(specs("cmd", &["/c", "cmd", "/c", "npx", "x"]), ["x"]);
+        for (c, a) in [("cmd", &["/c"][..]), ("cmd", &["npx", "x"]), ("cmd", &["/c", "node", "x@1"]), ("node", &["/c", "npx", "x"]), ("powershell", &["-File", "a.ps1"]), ("cmd", &["/c", ""])] {
+            assert!(specs(c, a).is_empty(), "{c} {a:?}");
+        }
+        // 셸을 거쳐도 버전만 올린 서버는 같은 serverKey다.
+        let k = |p: &str| server_key("h", "s", "cmd", &v(&["/c", "npx", "-y", p]));
+        assert_eq!(k("pkg@1.0.0"), k("pkg@2.0.0"));
+        assert_ne!(k("pkg@1.0.0"), k("other@1.0.0"));
     }
 
     #[test]

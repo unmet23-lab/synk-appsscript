@@ -11,7 +11,9 @@
  *      같음 → 만료 전이고 설치 본문이 존재하며 해시가 맞을 때만 ALREADY_UP_TO_DATE(아니면 다시 설치)
  *   3) 만료(BUNDLE_EXPIRED): expiresAt <= now
  *   4) 사전 검증(BUNDLE_COMPILE_FAILED): yara-core는 기기 엔진 컴파일, osv-index는 schema 1 구조 검증
- * 활성 참조가 손상 · 판독 불가면 최초 설치로 보지 않고 교체를 멈춘다(BUNDLE_STATE_UNREADABLE).
+ * 활성 참조가 손상 · 판독 불가(종류별 기록 모양이 틀린 것 포함)면 최초 설치로 보지 않고 교체를 멈춘다(BUNDLE_STATE_UNREADABLE).
+ * 활성 기록에는 서명 메타(signature · keyId · version · expiresAt · sha256[, payloadUrl])를 함께 남겨 두고, 다시 시작한 뒤에도
+ * 쓸 때마다 서명과 본문 해시를 다시 확인한다. 맞지 않으면 쓰지 않고 status()가 status: 'corrupt' · integrityFailed: true로 알린다.
  * 설치본이 만료일을 넘기면 status()가 stale: true(BUNDLE_STALE)를 돌려 신호등을 「확인 필요」로 내린다.
  */
 const crypto = require('node:crypto');
@@ -126,7 +128,7 @@ function atomicWrite(target, data) {
   // 원자 교체 직전 임시 파일을 다시 읽어 쓴 바이트와 같은지 확인한다
   try { if (sha256(fs.readFileSync(tmp)) !== sha256(buf)) throw Object.assign(new Error('BUNDLE_WRITE_FAILED'), { code: 'BUNDLE_WRITE_FAILED' }); }
   catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
-  fs.renameSync(tmp, target);
+  try { fs.renameSync(tmp, target); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 }
 
 /* osv-index 번들 구조 검증(schema 1) */
@@ -142,6 +144,7 @@ function validateOsvIndex(buf) {
     for (const r of e.ranges) {
       if (!r || typeof r !== 'object') return false;
       for (const k of ['introduced', 'fixed', 'lastAffected']) if (r[k] !== undefined && typeof r[k] !== 'string') return false;
+      for (const k of ['introduced', 'fixed', 'lastAffected']) if (r[k] !== undefined && !r[k].trim()) return false;
       if (r.introduced === undefined && r.fixed === undefined && r.lastAffected === undefined) return false;
     }
   }
@@ -167,6 +170,7 @@ function createUpdater({ dir, publicKeys, now = () => Date.now(), compile, fetch
     if (u.protocol !== 'https:' || u.username || u.password || !trusted.has(u.origin)) return null;
     return u;
   };
+  const keyIds = keys.map(k => sha256(k.export({ type: 'spki', format: 'der' })).slice(0, 16));
   const lockPath = path.join(dir, 'bundles.lock');
   const statePath = path.join(dir, 'bundles.json');
 
@@ -176,27 +180,41 @@ function createUpdater({ dir, publicKeys, now = () => Date.now(), compile, fetch
     try { raw = fs.readFileSync(statePath, 'utf8'); } catch (e) { return e?.code === 'ENOENT' ? { ok: true, state: {} } : { ok: false }; }
     try {
       const j = JSON.parse(raw);
-      if (!j || typeof j !== 'object' || Array.isArray(j)) return { ok: false };
+      if (!isRecord(j)) return { ok: false };
+      // 기록이 있는데 모양이 틀리면(null · 버전 없음 등) 설치 안 됨으로 보지 않는다: 설치 버전 하한이 사라져 옛 번들이 들어올 수 있다
+      for (const id of BUNDLE_KINDS) if (Object.hasOwn(j, id) && !validRecord(id, j[id])) return { ok: false };
       return { ok: true, state: j };
     } catch { return { ok: false }; }
   }
   const fileOf = rec => (rec && typeof rec.file === 'string' && /^[a-z-]+-[\d.]+-[a-f0-9]{8}\.bundle$/.test(rec.file) ? path.join(dir, rec.file) : null);
-  /* 설치 본문 존재 + 해시 일치 */
-  function installedIntact(rec) {
+  const bundleFileName = (id, version, hash) => `${id}-${version}-${hash.slice(0, 8)}.bundle`;
+  function validRecord(id, r) {
+    return isRecord(r) && typeof r.version === 'string' && VERSION_RE.test(r.version) && typeof r.sha256 === 'string' && HEX64.test(r.sha256)
+      && typeof r.expiresAt === 'string' && Number.isFinite(Date.parse(r.expiresAt)) && r.file === bundleFileName(id, r.version, r.sha256)
+      && typeof r.signature === 'string' && r.signature.length > 0 && typeof r.keyId === 'string' && /^[a-f0-9]{16}$/.test(r.keyId)
+      && (r.payloadUrl === undefined || typeof r.payloadUrl === 'string');
+  }
+  /* 설치본 무결성: 남겨 둔 서명 메타가 지금도 신뢰하는 그 열쇠의 서명이고, 본문이 있으며 해시가 맞는가 */
+  function installedIntact(id, rec) {
     const f = fileOf(rec);
     if (!f || !HEX64.test(String(rec.sha256 || ''))) return false;
+    const signer = signingKeyId({ bundleId: id, version: rec.version, expiresAt: rec.expiresAt, sha256: rec.sha256, payloadUrl: rec.payloadUrl, signature: rec.signature });
+    if (!signer || signer !== rec.keyId) return false;
     try { return sha256(fs.readFileSync(f)) === rec.sha256; } catch { return false; }
   }
 
-  function verifyManifestSignature(manifest) {
-    if (!manifest || typeof manifest !== 'object') return false;
-    if (!HEX64.test(String(manifest.sha256 || '')) || !VERSION_RE.test(String(manifest.version || ''))) return false;
+  /* 매니페스트를 서명한 신뢰 열쇠의 id(없으면 null) */
+  function signingKeyId(manifest) {
+    if (!manifest || typeof manifest !== 'object') return null;
+    if (!HEX64.test(String(manifest.sha256 || '')) || !VERSION_RE.test(String(manifest.version || ''))) return null;
     let sig;
-    try { sig = Buffer.from(String(manifest.signature || ''), 'base64'); } catch { return false; }
-    if (sig.length !== 64) return false;
+    try { sig = Buffer.from(String(manifest.signature || ''), 'base64'); } catch { return null; }
+    if (sig.length !== 64) return null;
     const msg = signedMessage(manifest);
-    return keys.some(k => { try { return crypto.verify(null, msg, k, sig); } catch { return false; } });
+    const i = keys.findIndex(k => { try { return crypto.verify(null, msg, k, sig); } catch { return false; } });
+    return i < 0 ? null : keyIds[i];
   }
+  const verifyManifestSignature = manifest => signingKeyId(manifest) !== null;
   function verifySignature(manifest, payload) {
     if (!verifyManifestSignature(manifest)) return false;
     return sha256(payload) === manifest.sha256;
@@ -227,7 +245,7 @@ function createUpdater({ dir, publicKeys, now = () => Date.now(), compile, fetch
           // 새 매니페스트만이 아니라 지금 적용 중인 번들(설치본 또는 내장 기본) 자체가 만료 전이고 해시가 같아야 최신으로 본다
           const alive = rec => { const t = Date.parse(rec?.expiresAt); return Number.isFinite(t) && t > now(); };
           const sameHash = rec => HEX64.test(String(rec?.sha256 || '')) && rec.sha256 === manifest.sha256;
-          const instAtFloor = installed && compareVersions(installed.version, floor) === 0 && installedIntact(installed);
+          const instAtFloor = installed && compareVersions(installed.version, floor) === 0 && installedIntact(expectedId, installed);
           if (instAtFloor) {
             if (alive(installed) && sameHash(installed)) return { ok: true, code: 'ALREADY_UP_TO_DATE', version: installed.version };
           } else if (base && compareVersions(base.version, floor) === 0) {
@@ -239,7 +257,7 @@ function createUpdater({ dir, publicKeys, now = () => Date.now(), compile, fetch
       // 3) 만료
       if (!notExpired) return fail('BUNDLE_EXPIRED');
       // 4) 버전별 본문 파일 + 사전 검증
-      const fileName = `${expectedId}-${String(manifest.version)}-${String(manifest.sha256).slice(0, 8)}.bundle`;
+      const fileName = bundleFileName(expectedId, String(manifest.version), String(manifest.sha256));
       const target = path.join(dir, fileName);
       const tmp = `${target}.${crypto.randomBytes(4).toString('hex')}.tmp`;
       const fd = fs.openSync(tmp, 'wx', 0o600);
@@ -258,14 +276,32 @@ function createUpdater({ dir, publicKeys, now = () => Date.now(), compile, fetch
       let tmpOk = false;
       try { tmpOk = sha256(fs.readFileSync(tmp)) === manifest.sha256; } catch { tmpOk = false; }
       if (!tmpOk) { fs.rmSync(tmp, { force: true }); return fail('BUNDLE_WRITE_FAILED'); }
-      fs.renameSync(tmp, target);
+      // 같은 버전을 다시 설치할 때는 target이 지금 쓰는 본문일 수 있다. 지우지 않고 옆으로 옮겨 두었다가,
+      // 활성 참조 기록까지 끝나면 버리고 실패하면 되돌린다
+      const undo = `${target}.${crypto.randomBytes(4).toString('hex')}.prev.tmp`;
+      let kept = false, placed = false;
+      const rollback = code => {
+        try { if (placed) fs.rmSync(target, { force: true }); if (kept) fs.renameSync(undo, target); } catch { /* 되돌리지 못하면 status()가 corrupt로 알린다 */ }
+        fs.rmSync(tmp, { force: true });
+        return fail(code);
+      };
+      try {
+        if (fs.existsSync(target)) { fs.renameSync(target, undo); kept = true; }
+        fs.renameSync(tmp, target);
+        placed = true;
+      } catch { return rollback('BUNDLE_WRITE_FAILED'); }
       // 활성 참조 하나만 원자 교체(잠금 안에서 다시 읽어 손상이면 멈춤)
       const again = readState();
-      if (!again.ok) { fs.rmSync(target, { force: true }); return fail('BUNDLE_STATE_UNREADABLE'); }
+      if (!again.ok) return rollback('BUNDLE_STATE_UNREADABLE');
       const prev = again.state[expectedId];
-      again.state[expectedId] = { version: String(manifest.version), sha256: manifest.sha256, expiresAt: manifest.expiresAt, file: fileName, installedAt: new Date(now()).toISOString() };
+      again.state[expectedId] = {
+        version: String(manifest.version), sha256: manifest.sha256, expiresAt: String(manifest.expiresAt), file: fileName,
+        signature: String(manifest.signature), keyId: signingKeyId(manifest), ...(manifest.payloadUrl === undefined || manifest.payloadUrl === null ? {} : { payloadUrl: String(manifest.payloadUrl) }),
+        installedAt: new Date(now()).toISOString(),
+      };
       try { atomicWrite(statePath, JSON.stringify(again.state, null, 2)); }
-      catch { fs.rmSync(target, { force: true }); return fail('BUNDLE_WRITE_FAILED'); }
+      catch { return rollback('BUNDLE_WRITE_FAILED'); }
+      if (kept) { try { fs.rmSync(undo, { force: true }); } catch { /* 사용 중이면 남겨 둔다 */ } }
       // 이전 버전 본문은 활성 참조가 바뀐 뒤에만 지운다
       const old = fileOf(prev);
       if (old && path.basename(old) !== fileName) fs.rmSync(old, { force: true });
@@ -273,17 +309,22 @@ function createUpdater({ dir, publicKeys, now = () => Date.now(), compile, fetch
     });
   }
 
-  /* 설치 상태. 내장 기본 번들이 더 새로우면 내장 쪽을 채택한다 */
+  /* 설치 상태. 내장 기본 번들이 더 새로우면 내장 쪽을 채택한다.
+   * 설치 기록은 있는데 서명 · 본문이 맞지 않으면 내장으로 조용히 넘어가지 않고 integrityFailed · status: 'corrupt'를 함께 알린다 */
   function status() {
     const read = readState();
     const state = read.ok ? read.state : {};
     const out = {};
     for (const id of BUNDLE_KINDS) {
-      const local = state[id] && installedIntact(state[id]) ? state[id] : null;
+      const intact = !!state[id] && installedIntact(id, state[id]);
+      const local = intact ? state[id] : null;
       const base = builtin[id];
       const pick = local && (!base || compareVersions(local.version, base.version) >= 0) ? { ...local, source: 'update' } : base ? { ...base, source: 'builtin' } : null;
       const stale = !!pick && Number.isFinite(Date.parse(pick.expiresAt)) && Date.parse(pick.expiresAt) <= now();
       out[id] = pick ? { version: pick.version, expiresAt: pick.expiresAt, source: pick.source, stale } : { version: null, stale: false, source: 'none' };
+      const corrupt = !!state[id] && !intact;
+      out[id].status = !read.ok ? 'unreadable' : corrupt ? 'corrupt' : pick ? 'ok' : 'none';
+      out[id].integrityFailed = corrupt;
       if (!read.ok) out[id].stateUnreadable = true;
     }
     return out;

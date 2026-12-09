@@ -9,12 +9,17 @@ pub const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Default, Debug)]
 pub struct Stats {
+    /// 글로 읽어 비밀키를 찾아본 파일 수.
     pub files: usize,
+    /// 실제로 열어 본 파일 수(이진 · 읽기 실패 포함). `maxFiles` 한도는 이 수로 센다.
+    pub opened: usize,
     pub binary: usize,
     pub too_large: usize,
     /// 파일·폴더를 열지 못했거나, 폴더 항목·파일 종류를 읽지 못한 수.
     pub unreadable: usize,
     pub links_skipped: usize,
+    /// 클라우드 온라인 전용이라 내려받지 않고 건너뛴 파일 · 폴더 수.
+    pub cloud_only: usize,
     /// 파일 수 한도에 닿아 나머지를 보지 못했다.
     pub truncated: bool,
 }
@@ -22,7 +27,7 @@ pub struct Stats {
 impl Stats {
     /// 확인하지 못한 항목 수. 파일 수 한도로 잘렸으면 1을 더한다(남은 수는 알 수 없음).
     pub fn unverified(&self) -> usize {
-        self.too_large + self.unreadable + self.links_skipped + usize::from(self.truncated)
+        self.too_large + self.unreadable + self.links_skipped + self.cloud_only + usize::from(self.truncated)
     }
 
     pub fn complete(&self) -> bool {
@@ -82,6 +87,10 @@ pub fn scan_text(text: &str, file: &str, rows: &mut Vec<Value>) {
 }
 
 fn scan_file(path: &Path, display: &str, rows: &mut Vec<Value>, st: &mut Stats, max_bytes: u64) {
+    if fsutil::cloud_only(path) {
+        st.cloud_only += 1;
+        return;
+    }
     let meta = match std::fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(_) => {
@@ -98,6 +107,7 @@ fn scan_file(path: &Path, display: &str, rows: &mut Vec<Value>, st: &mut Stats, 
         return;
     }
     // 열어 둔 사이에 커져도 한도 + 1바이트까지만 읽는다.
+    st.opened += 1;
     let bytes = match fsutil::read_limited(path, max_bytes) {
         Ok(b) => b,
         Err(fsutil::ReadError::TooLarge) => {
@@ -108,8 +118,12 @@ fn scan_file(path: &Path, display: &str, rows: &mut Vec<Value>, st: &mut Stats, 
             st.unreadable += 1;
             return;
         }
+        Err(fsutil::ReadError::CloudOnly) => {
+            st.cloud_only += 1;
+            return;
+        }
     };
-    // UTF-16 BOM을 먼저 풀고 나서 이진 여부를 판정한다(UTF-16 글은 NUL 바이트가 많다).
+    // UTF-16 · UTF-32 BOM을 먼저 풀고 나서 이진 여부를 판정한다(두 인코딩의 글은 NUL 바이트가 많다).
     let Some(text) = fsutil::decode_text(&bytes) else {
         st.binary += 1;
         return;
@@ -148,6 +162,11 @@ pub fn scan_path(root: &Path, max_files: usize, max_bytes: u64) -> (Vec<Value>, 
     }
     let mut stack = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, rel)) = stack.pop() {
+        // 온라인 전용 폴더는 목록을 읽는 것만으로도 내려받기가 일어날 수 있어 들어가지 않는다.
+        if fsutil::cloud_only(&dir) {
+            st.cloud_only += 1;
+            continue;
+        }
         let Ok(rd) = std::fs::read_dir(&dir) else {
             st.unreadable += 1;
             continue;
@@ -178,7 +197,7 @@ pub fn scan_path(root: &Path, max_files: usize, max_bytes: u64) -> (Vec<Value>, 
                 }
                 continue;
             }
-            if st.files >= max_files {
+            if st.opened >= max_files {
                 st.truncated = true;
                 return (rows, st);
             }
@@ -272,13 +291,17 @@ mod tests {
         let body = format!("token = \"{key}\"\n");
         let le: Vec<u8> = [0xFF, 0xFE].into_iter().chain(body.encode_utf16().flat_map(|u| u.to_le_bytes())).collect();
         let be: Vec<u8> = [0xFE, 0xFF].into_iter().chain(body.encode_utf16().flat_map(|u| u.to_be_bytes())).collect();
+        let le32: Vec<u8> = [0xFF, 0xFE, 0, 0].into_iter().chain(body.chars().flat_map(|c| (c as u32).to_le_bytes())).collect();
+        let be32: Vec<u8> = [0, 0, 0xFE, 0xFF].into_iter().chain(body.chars().flat_map(|c| (c as u32).to_be_bytes())).collect();
+        std::fs::write(d.join("le32.env"), le32).unwrap();
+        std::fs::write(d.join("be32.env"), be32).unwrap();
         std::fs::write(d.join("le.env"), le).unwrap();
         std::fs::write(d.join("be.env"), be).unwrap();
         std::fs::write(d.join("bin.dat"), [1u8, 0, 2, 0, 3]).unwrap();
         let (rows, st) = scan_path(&d, 100, MAX_FILE_BYTES);
-        assert_eq!(rows.len(), 2, "{rows:?}");
-        assert_eq!(st.files, 2);
-        assert_eq!(st.binary, 1);
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        assert_eq!(st.files, 4);
+        assert_eq!((st.binary, st.opened), (1, 5));
         assert!(st.complete());
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -295,6 +318,37 @@ mod tests {
         assert!(!st.complete());
         let (_, st) = scan_path(&d.join("f0.txt"), 0, MAX_FILE_BYTES);
         assert!(st.truncated);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn max_files_counts_binary_files() {
+        let d = tmpdir("binmax");
+        for i in 0..4 {
+            std::fs::write(d.join(format!("b{i}.bin")), [0u8, 1, 2]).unwrap();
+        }
+        std::fs::write(d.join("z.env"), "x").unwrap();
+        let (_, st) = scan_path(&d, 3, MAX_FILE_BYTES);
+        assert_eq!((st.opened, st.binary, st.files), (3, 3, 0));
+        assert!(st.truncated && !st.complete());
+        let (_, st) = scan_path(&d, 5, MAX_FILE_BYTES);
+        assert_eq!((st.opened, st.truncated), (5, false));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cloud_only_entries_are_unverified_not_opened() {
+        let d = tmpdir("cloud");
+        std::fs::create_dir_all(d.join("dir")).unwrap();
+        std::fs::write(d.join("dir").join("in.env"), format!("T={}\n", key())).unwrap();
+        std::fs::write(d.join(".env"), format!("T={}\n", key())).unwrap();
+        fsutil::tests::mark_cloud_only(&d.join(".env"));
+        fsutil::tests::mark_cloud_only(&d.join("dir"));
+        let (rows, st) = scan_path(&d, 100, MAX_FILE_BYTES);
+        assert!(rows.is_empty(), "{rows:?}");
+        assert_eq!((st.cloud_only, st.opened), (2, 0));
+        assert!(!st.complete());
         let _ = std::fs::remove_dir_all(&d);
     }
 

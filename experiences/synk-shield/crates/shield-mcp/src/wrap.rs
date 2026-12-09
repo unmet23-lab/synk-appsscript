@@ -14,6 +14,10 @@ pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 /// 클라이언트 입력이 끝난 뒤 붙잡아 둔 호출을 풀어 줄 때까지 기다리는 최대 시간.
 pub const DEFER_DRAIN: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// 클라이언트가 끝나 자식 stdin을 닫은 뒤, 기다리는 응답이 없을 때 자식이 스스로 끝나기를 기다리는 시간.
+/// 넘으면 작업(Job)을 닫아 정리한다(자체 타이머로 계속 사는 자식이 래퍼를 붙잡지 못하게).
+pub const EXIT_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// 한 줄을 읽는다. 상한을 넘으면 그 줄 나머지를 버리고 `Some(true)`(넘침), 끝이면 None.
 pub fn read_line_limited<R: BufRead>(r: &mut R, buf: &mut Vec<u8>, limit: usize) -> std::io::Result<Option<bool>> {
     buf.clear();
@@ -223,7 +227,12 @@ pub fn wrap_stdio(host: &str, server: &str, cmd: &[String], state_dir: Option<Pa
         eprintln!("synk-shield: --state-dir는 이 PC의 로컬 드라이브 절대 경로여야 합니다.");
         return 2;
     }
-    let proxy = Arc::new(Mutex::new(Proxy::new(host, server, &cmd[0], &cmd[1..], Ledger::new(state_dir))));
+    let ledger = Ledger::new(state_dir);
+    if crate::ledger::check_dir_links(&ledger.dir).is_err() {
+        eprintln!("synk-shield: AI 도구 보호 목록 폴더가 다른 위치로 연결되어 있어 실행하지 않았습니다.");
+        return 2;
+    }
+    let proxy = Arc::new(Mutex::new(Proxy::new(host, server, &cmd[0], &cmd[1..], ledger)));
     // 작업(Job)을 만들고 종료 정책을 걸지 못하면 자식을 시작하지 않는다.
     let Some(job) = make_job() else {
         eprintln!("synk-shield: 자식 프로세스 정리 작업을 만들지 못해 실행하지 않았습니다.");
@@ -254,9 +263,12 @@ pub fn wrap_stdio(host: &str, server: &str, cmd: &[String], state_dir: Option<Pa
     // 서버 스레드가 풀어 준 호출을 아직 자식에 쓰는 중인 수(프록시 잠금 안에서 올린다).
     let releasing = Arc::new(AtomicUsize::new(0));
 
+    // 자식 stdin을 닫은 시각(클라이언트가 끝난 뒤에만 채워진다).
+    let closed_at: Arc<Mutex<Option<std::time::Instant>>> = Arc::new(Mutex::new(None));
+
     // 클라이언트 → 서버
     {
-        let (proxy, child_in, out, releasing) = (proxy.clone(), child_in.clone(), out.clone(), releasing.clone());
+        let (proxy, child_in, out, releasing, closed_at) = (proxy.clone(), child_in.clone(), out.clone(), releasing.clone(), closed_at.clone());
         std::thread::spawn(move || {
             let stdin = std::io::stdin();
             let mut r = BufReader::with_capacity(1 << 16, stdin.lock());
@@ -280,6 +292,7 @@ pub fn wrap_stdio(host: &str, server: &str, cmd: &[String], state_dir: Option<Pa
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             child_in.lock().unwrap_or_else(|e| e.into_inner()).take();
+            *closed_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
         });
     }
 
@@ -341,10 +354,31 @@ pub fn wrap_stdio(host: &str, server: &str, cmd: &[String], state_dir: Option<Pa
             }
         });
     }
-    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
+    let mut idle_since: Option<std::time::Instant> = None;
+    let code = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s.code().unwrap_or(1),
+            Ok(None) => {}
+            Err(_) => break 1,
+        }
+        if let Some(at) = *closed_at.lock().unwrap_or_else(|e| e.into_inner()) {
+            // 마지막 요청의 응답이 남아 있으면 그 응답까지(최대 DEFER_DRAIN), 없으면 EXIT_GRACE만 기다린다.
+            let busy = proxy.lock().unwrap_or_else(|e| e.into_inner()).awaiting_reply();
+            if busy {
+                idle_since = None;
+            }
+            let idle = !busy && idle_since.get_or_insert_with(std::time::Instant::now).elapsed() >= EXIT_GRACE;
+            if idle || at.elapsed() >= DEFER_DRAIN {
+                eprintln!("synk-shield: 연결이 끝난 뒤에도 남아 있는 AI 도구를 종료했습니다.");
+                break 0;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
     done.store(true, Ordering::SeqCst);
     // 직접 자식이 끝나면 작업을 닫아 자손(stdout을 쥔 손자 포함)을 먼저 정리한 뒤 stdout 스레드를 기다린다.
     drop(job);
+    let _ = child.wait();
     if let Some(t) = t2 {
         let _ = t.join();
     }

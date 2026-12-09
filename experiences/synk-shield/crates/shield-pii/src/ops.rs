@@ -69,6 +69,10 @@ pub fn dispatch(op: &str, req: &Value) -> Option<Value> {
             };
             let segment = req.get("segment").and_then(Value::as_u64).map(|x| x as usize);
             let call_id = s(req, "callId");
+            // strict에서 배열(segments)과 한 조각 번호(segment)를 함께 주면 어느 조각을 뜻하는지 모호하다: 닫힌 실패.
+            if seg && segment.is_some() && engine::effective_mode(mode, &scope, call_id) == Mode::Strict {
+                return Some(err("EGRESS_UNMASK_FAILED"));
+            }
             match engine::unmask(&t, mode, scope, segment, call_id) {
                 Ok(u) => {
                     let mut v = json!({ "ok": true, "restoredCount": u.restored, "unknownCount": u.unknown, "fallbackSegments": u.fallback });
@@ -90,6 +94,10 @@ pub fn dispatch(op: &str, req: &Value) -> Option<Value> {
             (Some("clipboard"), _) => match clip_scope(req) {
                 Some(Scope::Clipboard { member, compartment }) => json!({ "ok": true, "cleared": engine::clear_clipboard(&member, &compartment) }),
                 _ => err("INVALID_ARGUMENT"),
+            },
+            (Some("member"), _) => match s(req, "member").filter(|m| !m.is_empty() && m.len() <= 128) {
+                Some(m) => json!({ "ok": true, "cleared": engine::clear_member(m) }),
+                None => err("INVALID_ARGUMENT"),
             },
             (_, Some(h)) => json!({ "ok": true, "cleared": engine::clear_handle(h) }),
             _ => err("INVALID_ARGUMENT"),
@@ -215,6 +223,23 @@ mod tests {
     #[test]
     fn test_ops_are_dispatchable_with_test_hooks() {
         assert!(dispatch("pii-test-expire", &json!({ "member": "m", "compartment": "c" })).is_some());
+    }
+
+    #[test]
+    fn strict_rejects_segments_with_segment_index() {
+        let _g = engine::tests::serial();
+        let m = dispatch("pii-mask", &json!({ "mode": "strict", "segments": ["연락처 010-1111-2222", "메일 a@b.example.com"] })).unwrap();
+        let (h, id, segs) = (&m["handle"], &m["callId"], m["segments"].as_array().unwrap());
+        let un = |v: Value| dispatch("pii-unmask", &v).unwrap();
+        // 모드를 빼도 strict 호출의 callId면 같은 규칙.
+        for mode in [json!("strict"), Value::Null] {
+            let r = un(json!({ "mode": mode, "handle": h, "callId": id, "segments": [segs[1]], "segment": 1 }));
+            assert_eq!(r["error"], "EGRESS_UNMASK_FAILED", "{mode}");
+            assert_eq!(un(json!({ "mode": mode, "handle": h, "callId": id, "segments": [segs[0]] }))["error"], "EGRESS_UNMASK_FAILED");
+            assert_eq!(un(json!({ "mode": mode, "handle": h, "callId": id, "text": segs[1], "segment": 1 }))["text"], "메일 a@b.example.com");
+            assert_eq!(un(json!({ "mode": mode, "handle": h, "callId": id, "segments": segs }))["segments"][0], "연락처 010-1111-2222");
+        }
+        engine::clear_all();
     }
 
     #[test]

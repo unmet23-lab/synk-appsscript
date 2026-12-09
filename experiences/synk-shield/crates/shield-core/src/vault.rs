@@ -1089,6 +1089,8 @@ impl Vault {
                     items.push(json!({
                         "id": id, "name": Path::new(orig).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
                         "size": m["size"], "rule": m["rule"], "quarantinedAt": m["quarantinedAt"], "adsCount": m["ads"].as_array().map(|a| a.len()).unwrap_or(0),
+                        // 시간 초과로 끝난 격리가 실제로 들어갔는지 메인이 원본과 견줄 때 쓴다(화면으로는 내보내지 않는다)
+                        "originalSha256": m["fullSha256"],
                     }))
                 }
                 Err(e) => items.push(json!({ "id": id, "error": e })),
