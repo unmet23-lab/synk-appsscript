@@ -82,6 +82,18 @@
           "external": false
         },
         {
+          "title": "무료 실전 AI 프롬프트 모음",
+          "desc": "영상과 기획, 문서, 코딩까지 바로 복사해 쓰는 실전 AI 프롬프트와 자료를 모아 두었습니다.",
+          "url": "https://synk.im/prompts/?from=go-brief",
+          "external": false
+        },
+        {
+          "title": "SYNK SHIFT 업무 AI 도구 모음",
+          "desc": "1인 사업자 AI 사무실 솔리오, 가게 숏폼 자동 제작, 개인화 엔진 모티프를 한곳에서 확인하세요.",
+          "url": "https://synk.im/shift/?from=go-brief",
+          "external": false
+        },
+        {
           "title": "AI 특강과 업무 자동화 안내 (SYNK SHIFT)",
           "desc": "기관과 기업 현장에 맞춘 AI 실무 강의와 자동화 도입 사례를 확인하세요.",
           "url": "https://synk.im/ai/?from=go-brief",
@@ -140,6 +152,18 @@
           "external": true
         },
         {
+          "title": "Watch NOCTIN Debut Teaser (Shorts)",
+          "desc": "21-second Seoul blue-hour debut teaser for our flagship virtual boy group, directed shot by shot like a live set.",
+          "url": "https://www.youtube.com/shorts/ateIWyyKIic",
+          "external": true
+        },
+        {
+          "title": "Watch NOCTIN Debut Teaser (Shorts)",
+          "desc": "22-second blue-hour Seoul debut teaser for our flagship virtual boy group, directed like a live set.",
+          "url": "https://www.youtube.com/shorts/ateIWyyKIic",
+          "external": true
+        },
+        {
           "title": "내 가게 60초 광고 방향과 견적 진단 (한국어)",
           "desc": "의뢰 전 우리 브랜드에 맞는 AI 광고 방향성과 준비 메모 1장을 먼저 확인하세요.",
           "url": "https://synk.im/studio/fit/?from=go-pulse",
@@ -192,6 +216,18 @@
           "desc": "새로 공개된 AI 모델 24종 전체 정리와 실무 핵심 8종 요약, 공식 링크를 한 편에 담았습니다.",
           "url": "https://blog.naver.com/synkshift/224508900227",
           "external": true
+        },
+        {
+          "title": "무료 실전 AI 프롬프트 모음",
+          "desc": "작업실에서 검증한 실전 AI 프롬프트와 따라 하기 자료를 바로 복사해 쓸 수 있습니다.",
+          "url": "https://synk.im/prompts/?from=go-yuho",
+          "external": false
+        },
+        {
+          "title": "SYNK SHIFT 업무 AI 도구 모음",
+          "desc": "솔리오 PC 앱, 숏폼 자동 제작, 개인화 엔진 모티프까지 SYNK SHIFT의 모든 도구를 모아 두었습니다.",
+          "url": "https://synk.im/shift/?from=go-yuho",
+          "external": false
         },
         {
           "title": "AI 특강과 업무 자동화 (SYNK SHIFT)",
