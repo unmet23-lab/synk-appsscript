@@ -81,6 +81,17 @@ async function flow(context, origin, { width, lang, outDir, report }) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const errors = [], failed = [], lost = [];
+  // 방문 측정 자리(topik_mock_complete)는 첫 쪽부터 모은다. 다시 열어도 이어 세도록 sessionStorage에 적는다.
+  await page.addInitScript(() => window.addEventListener('synk:core-action', event => {
+    const seen = JSON.parse(sessionStorage.getItem('flow.coreActions') || '[]');
+    seen.push(event.detail?.action);
+    sessionStorage.setItem('flow.coreActions', JSON.stringify(seen));
+  }));
+  // 실전 결과가 처음 열릴 때 한 번만 난다: 그 전에는 0번, 그 뒤로는 다시 그리거나 다시 열어도 1번이다.
+  const coreSeen = async (when, want = 'topik_mock_complete') => {
+    const seen = await page.evaluate(() => JSON.parse(sessionStorage.getItem('flow.coreActions') || '[]'));
+    if (String(seen) !== want) lost.push(`${when}: 핵심 행동이 「${want || '없음'}」이어야 하는데 「${seen.join(', ') || '없음'}」`);
+  };
   const watch = p => {
     p.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
     p.on('pageerror', e => errors.push(String(e).slice(0, 300)));
@@ -235,16 +246,38 @@ async function flow(context, origin, { width, lang, outDir, report }) {
   await submitSection();
 
   // 5. 결과 · 쓰기 스스로 매기기 · 틀린 문제 다시 풀기
+  await coreSeen('마지막 영역을 끝내기 전', '');
   await click('[data-key="closed-go"]');
   await page.waitForSelector('.result');
   await shot('result', { full: true });
+  await coreSeen('결과가 처음 열린 뒤');
   await click('[data-key="self"]');
   await page.waitForSelector('[data-key="self-done"]');
   const levels = page.locator('.levels button');
   if (await levels.count()) await levels.nth(1).click();
   await shot('self', { full: true });
+  // 스스로 매기기 화면도 결과처럼 안쪽 여백 안에 놓인다(제목이 화면 왼쪽 끝에 붙지 않는다, Fable 12-10).
+  const selfLeft = await page.locator('.result.self h1.title').evaluate(el => el.getBoundingClientRect().left);
+  if (selfLeft < 12) lost.push(`스스로 매기기 제목이 왼쪽 끝에 붙었다: ${Math.round(selfLeft)}px`);
   await click('[data-key="self-done"]');
   await page.waitForSelector('.result');
+  await coreSeen('스스로 매기고 결과로 돌아온 뒤');
+  // 성적표 카드: 미리 보기가 칠해진 뒤 저장을 누르면 1080x1350 PNG를 내려받는다(헤드리스에서는 공유 창 대신 내려받기로 본다).
+  await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false, configurable: true }));
+  const painted = await page.waitForFunction(() => {
+    const canvas = document.querySelector('.share canvas');
+    return canvas && canvas.toDataURL('image/png').length > 30000;
+  }, null, { timeout: 15000 }).then(() => true, () => { lost.push('성적표 카드 미리 보기가 15초 안에 칠해지지 않았다'); return false; });
+  if (painted) {
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.locator('[data-key="card-save"]').click()]);
+    const saved = path.join(dir, `${lang}-card.png`);
+    await download.saveAs(saved);
+    const head = fs.readFileSync(saved);
+    const size = head.length > 24 && head.subarray(12, 16).toString('latin1') === 'IHDR' ? `${head.readUInt32BE(16)}x${head.readUInt32BE(20)}` : 'PNG 아님';
+    if (size !== '1080x1350') lost.push(`성적표 카드가 1080x1350 PNG가 아니다: ${size}`);
+    if (!/^topik-mock-topik-ii\.png$/.test(download.suggestedFilename())) lost.push(`성적표 카드 파일 이름: ${download.suggestedFilename()}`);
+  }
+  await shot('result-card');
   if (await page.locator('[data-key="retry"]').count()) {
     await click('[data-key="retry"]');
     await page.waitForSelector('.practice');
@@ -253,6 +286,7 @@ async function flow(context, origin, { width, lang, outDir, report }) {
     if (await first.count()) { await first.click(); await shot('retry-feedback', { full: true }); }
     await click('[data-key="back-result"]');
     await page.waitForSelector('.result');
+    await coreSeen('틀린 문제 연습에서 결과로 돌아온 뒤');
   }
   await click('[data-key="again"]');
   await page.waitForSelector('[data-key="dlg-new"]'); // 결과도 지우기 전에 묻는다
@@ -265,7 +299,14 @@ async function flow(context, origin, { width, lang, outDir, report }) {
   await click('[data-key="start"]');
   await page.waitForSelector('[data-key="dlg-resume"]');
   await shot('entry-last-result');
-  await click('[data-key="dlg-close"]');
+  // 지난 결과를 다시 열어도 핵심 행동은 더 나지 않는다.
+  await click('[data-key="dlg-resume"]');
+  await page.waitForSelector('.result');
+  await coreSeen('지난 결과를 다시 연 뒤');
+  await page.locator('.result .row-do .plain').last().click();
+  await page.waitForSelector('.entry');
+  await page.reload({ waitUntil: 'networkidle' });
+  await coreSeen('첫 화면을 새로 연 뒤');
   await page.locator('.scope-row .pick button').nth(1).click();
   await click('[data-key="start-practice"]');
   await page.waitForSelector('.practice');
@@ -299,7 +340,8 @@ async function answersStay(context, origin) {
   const open = async () => { const page = await context.newPage(); page.setDefaultTimeout(15000); await page.goto(`${origin}/`, { waitUntil: 'networkidle' }); return page; };
   const click = async (page, ...keys) => { for (const key of keys) await page.locator(`[data-key="${key}"]`).click(); };
   const now = page => page.locator('.q.now').getAttribute('data-item');
-  const marked = page => page.locator('.desk .omr [aria-pressed="true"]').evaluateAll(cells => cells.map(cell => cell.dataset.key.replace('omr-false-', '')));
+  // 이어 풀기는 자리를 받은 뒤 그리므로, 답안지가 그려질 때까지 기다린 뒤 센다(바쁜 PC에서 빈 답으로 읽던 일, 12-09).
+  const marked = async page => (await page.locator('.desk .omr').first().waitFor(), page).locator('.desk .omr [aria-pressed="true"]').evaluateAll(cells => cells.map(cell => cell.dataset.key.replace('omr-false-', '')));
 
   // 1번이 나오는 동안 5번을 보던 학생은 다시 열고 이어 풀어도 5번이다.
   const page = await open();

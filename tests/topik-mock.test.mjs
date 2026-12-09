@@ -13,7 +13,8 @@ import { EXAMS, BLUEPRINT, scriptCap } from '../experiences/topik-mock/blueprint
 import { checkPart, BANNED, HEAVY } from '../experiences/topik-mock/tools/문항검사.mjs';
 import { mockOutcome, scriptHash } from '../experiences/topik-mock/tools/지문.mjs';
 import { buildForm, examItems, readParts } from '../experiences/topik-mock/tools/합치기.mjs';
-import { cspCheck, CSP } from '../experiences/topik-mock/build.mjs';
+import { cspCheck, CSP, pngSize } from '../experiences/topik-mock/build.mjs';
+import { CARD, OG, cardModel, layoutCard, layoutOg, ogModel } from '../experiences/topik-mock/src/card.mjs';
 import {
   itemsOf, pagesOf, newSession, currentSection, remainingMs, startClock, pauseClock, tick, submitSection, closedKey, advance, skipBreak, choose, setWriting,
   scoreSection, resultLeadKeys, weakness, missedTraps, wrongNotes, writingSelfScore, setSelfScore, levelPoints, broadcastPlan, broadcastStep, broadcastMs, roomTick, setFocus,
@@ -814,7 +815,7 @@ test('화면 코드가 부르는 글 열쇠가 모두 있다', () => {
   // 어떻게 부르든(줄바꿈, 조건식, 변수) 코드에 적힌 「갈래.이름」 글자는 모두 화면 글에 있어야 한다.
   const families = Object.keys(COPY).map(key => key.split('.')[0]);
   const missing = code => [...code.matchAll(/(['"`])(([a-z]+)\.[\w.]+)\1/g)].filter(([, , key, family]) => families.includes(family) && !(key in COPY)).map(([, , key]) => key);
-  for (const name of ['app.mjs', 'exam.mjs']) assert.deepEqual(missing(fs.readFileSync(path.join(MOCK, 'src', name), 'utf8')), [], name);
+  for (const name of ['app.mjs', 'exam.mjs', 'card.mjs']) assert.deepEqual(missing(fs.readFileSync(path.join(MOCK, 'src', name), 'utf8')), [], name);
   assert.deepEqual(missing("T(\n  'entry.gone', { n })\nT(a(b) ? 'entry.lost' : 'entry.resume')"), ['entry.gone', 'entry.lost']);
   // T(…)에 넘기는 글자는 갈래 이름을 잘못 써도 걸린다: 괄호 안의 「낱말.낱말」 글자를 모두 화면 글과 대 본다.
   const passed = code => [...code.matchAll(/\bT\(/g)].flatMap(({ index }) => {
@@ -823,7 +824,7 @@ test('화면 코드가 부르는 글 열쇠가 모두 있다', () => {
     return [...code.slice(index + 2, end).matchAll(/(['"`])([a-z]\w*\.[\w.]+)\1/g)].map(([, , key]) => key);
   });
   const unknown = code => passed(code).filter(key => !(key in COPY));
-  for (const name of ['app.mjs', 'exam.mjs']) assert.deepEqual(unknown(fs.readFileSync(path.join(MOCK, 'src', name), 'utf8')), [], `${name}: T(…)의 열쇠`);
+  for (const name of ['app.mjs', 'exam.mjs', 'card.mjs']) assert.deepEqual(unknown(fs.readFileSync(path.join(MOCK, 'src', name), 'utf8')), [], `${name}: T(…)의 열쇠`);
   assert.deepEqual(unknown("T('entyr.resume')\nT(\n  a(b) ? 'reslut.lead' : 'entry.resume', { n: f(x) })"), ['entyr.resume', 'reslut.lead']);
   for (const family of ['section.listening', 'section.reading', 'section.writing', 'notice.noVoice', 'notice.blocked', 'notice.mismatch', 'notice.broken', 'notice.otherTab', 'notice.gone', 'notice.changed']) assert.ok(family in COPY, family);
   for (const item of CHOICE) {
@@ -846,6 +847,92 @@ test('엄격한 CSP: 화면 원천에 innerHTML류 · style 속성 · 인라인 
     assert.ok(problems.some(p => p.startsWith('a.css:1')), '프로토콜 상대 url()도 걸린다');
     assert.ok(!problems.some(p => p.startsWith('a.css:2')), '상대 경로 url()은 지나간다');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ── 성적표 카드 · 공개 쪽 알림 · 방문 측정 자리(12-09 흑백 개편) ──
+// 브라우저 없이 배치를 재는 넉넉한 가짜 자: 한글 1em, 키릴 0.64em, 그 밖 0.6em에 굵기와 자간을 곱한다(실제 글꼴보다 넓게 잡는다).
+const wideMeasure = (text, f) => [...String(text)].reduce((sum, ch) => sum + (/[가-힣]/.test(ch) ? 1 : /[\u0400-\u04FF]/.test(ch) ? 0.64 : /\s/.test(ch) ? 0.3 : 0.6), 0)
+  * f.size * (1 + (f.weight - 400) / 1600) * (1 + (f.spacing || 0));
+const CARD_SAMPLES = [
+  { exam: 'topik-ii', rows: [{ section: 'listening', period: 1, points: 72, max: 100 }, { section: 'reading', period: 2, points: 64, max: 100 }], self: { points: 58, max: 100 }, weakSkill: 'inference' },
+  { exam: 'topik-i', rows: [{ section: 'listening', period: 1, points: 100, max: 100 }, { section: 'reading', period: 1, points: 88, max: 100 }] },
+  { exam: 'topik-ii', rows: [{ section: 'listening', period: 1, skipped: true }, { section: 'reading', period: 2, points: 46, max: 100 }], weakSkill: 'structure' },
+  { exam: 'topik-ii', rows: [], self: { points: 40, max: 100 } },
+  // 긴 능력 이름(영어 · 몽골어에서 가장 긴 셋)과 줄이 가장 빽빽한 카드
+  { exam: 'topik-ii', rows: [{ section: 'listening', period: 1, points: 100, max: 100 }, { section: 'reading', period: 2, points: 100, max: 100 }], self: { points: 100, max: 100 }, weakSkill: 'attitude' },
+  { exam: 'topik-i', rows: [{ section: 'listening', period: 1, points: 4, max: 100 }, { section: 'reading', period: 1, points: 0, max: 100 }], weakSkill: 'response' },
+  { exam: 'topik-ii', rows: [{ section: 'listening', period: 1, skipped: true }, { section: 'reading', period: 2, skipped: true }], self: { points: 12, max: 100 }, weakSkill: 'negation' },
+];
+test('성적표 카드는 1080x1350이고, 세 말 모두 글이 안쪽 여백을 넘지 않고 바닥 글과 겹치지 않으며 사람 정보는 싣지 않는다', () => {
+  assert.deepEqual(CARD, { width: 1080, height: 1350 });
+  for (const lang of LANGS) {
+    for (const sample of CARD_SAMPLES) {
+      const model = cardModel(lang, sample);
+      assert.deepEqual(Object.keys(model).sort(), ['exam', 'lang', 'note', 'rows', 'self', 'title', 'weak'], '시험 이름 · 점수 · 약점 · 안내 글만');
+      const { width, height, ops } = layoutCard(model, wideMeasure);
+      assert.deepEqual([width, height], [1080, 1350]);
+      const lines = ops.filter(op => op.type === 'line'), foot = lines[lines.length - 1], footAt = ops.indexOf(foot);
+      const texts = ops.filter(op => op.type === 'text');
+      const box = op => { const w = Math.min(wideMeasure(op.text, op.font), op.maxWidth ?? Infinity); return op.align === 'right' ? [op.x - w, op.x] : [op.x, op.x + w]; };
+      for (const op of texts) {
+        // 캔버스의 maxWidth는 글을 옆으로 눌러 맞추므로, 실제 폭이 그 자리보다 15% 넘게 길면 글자가 일그러진다.
+        const real = wideMeasure(op.text, op.font), [left] = box(op), w = Math.min(real, op.maxWidth ?? Infinity);
+        const where = `${lang} ${sample.exam} 「${op.text}」`;
+        if (op.maxWidth) assert.ok(real <= op.maxWidth / 0.85, `${where}이 ${Math.round(real)}px인데 자리는 ${Math.round(op.maxWidth)}px라 많이 눌린다`);
+        // 같은 줄에서 왼쪽 글과 오른쪽 끝에 맞춘 점수가 겹치지 않는다.
+        for (const other of texts) {
+          if (other === op || op.align === 'right' || other.align !== 'right' || Math.abs(other.y - op.y) > 60) continue;
+          assert.ok(box(op)[1] + 8 <= box(other)[0], `${where}이 같은 줄의 「${other.text}」와 겹친다`);
+        }
+        assert.ok(left >= 96 - 6 && left + w <= 1080 - 96 + 1, `${where} 가로 ${Math.round(left)}~${Math.round(left + w)}`);
+        assert.ok(op.y - op.font.size * 0.8 >= 96 && op.y <= 1350 - 96, `${where} 세로 ${op.y}`);
+        if (ops.indexOf(op) < footAt) assert.ok(op.y + op.font.size * 0.25 <= foot.y, `${where}이 바닥 글 줄(${foot.y})까지 내려왔다: ${op.y}`);
+      }
+      assert.ok(model.rows.every(row => row.skipped || Number.isInteger(row.points)), lang);
+    }
+  }
+  assert.equal(cardModel('ko', CARD_SAMPLES[2]).rows[0].skipped, true, '건너뛴 영역은 점수 없이');
+  assert.equal(cardModel('en', CARD_SAMPLES[0]).weak.name, t('en', 'skill.inference'));
+});
+
+test('링크 미리 보기 그림은 1200x630이고 세 말 모두 안쪽 여백 안에 든다', () => {
+  assert.deepEqual(OG, { width: 1200, height: 630 });
+  for (const lang of LANGS) {
+    const { ops } = layoutOg(ogModel(lang), wideMeasure);
+    for (const op of ops.filter(op => op.type === 'text')) {
+      const w = wideMeasure(op.text, op.font), left = op.align === 'right' ? op.x - w : op.x;
+      assert.ok(left >= 72 - 6 && left + w <= 1200 - 72 + 1 && op.y <= 630 - 72, `${lang} 「${op.text}」`);
+    }
+  }
+  assert.deepEqual(pngSize(fs.readFileSync(path.join(MOCK, 'src', 'og.png'))), { width: 1200, height: 630 });
+});
+
+test('첫 쪽은 링크 미리 보기 · 대표 주소 · 파비콘(PNG 먼저, SVG 다음) · 구조화 자료를 갖추고 주소는 synk.im 공개 자리만 쓴다', () => {
+  const html = fs.readFileSync(path.join(MOCK, 'src', 'index.html'), 'utf8');
+  const meta = name => html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`))?.[1];
+  const HOME = 'https://synk.im/korean/topik-mock/';
+  assert.equal(meta('og:url'), HOME);
+  assert.equal(meta('og:image'), `${HOME}og.png`);
+  assert.equal(meta('twitter:image'), `${HOME}og.png`);
+  assert.deepEqual([meta('og:image:width'), meta('og:image:height'), meta('twitter:card')], ['1200', '630', 'summary_large_image']);
+  assert.equal(meta('og:title'), t('ko', 'app.title'));
+  assert.match(html, new RegExp(`<link rel="canonical" href="${HOME}">`));
+  assert.deepEqual([...html.matchAll(/<link rel="icon" href="([^"]+)" type="([^"]+)"/g)].map(m => [m[1], m[2]]), [['brand/favicon-32.png', 'image/png'], ['brand/favicon.svg', 'image/svg+xml']]);
+  assert.match(html, /<link rel="apple-touch-icon" href="brand\/apple-touch-icon\.png"/);
+  assert.doesNotMatch(html, /href="icon\.svg"/, '옛 아이콘은 걷어냈다');
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const app = ld['@graph'].find(node => node['@type'] === 'WebApplication');
+  assert.deepEqual([app.url, app.name, app.inLanguage, app.isAccessibleForFree], [HOME, t('ko', 'app.title'), LANGS, true]);
+});
+
+test('방문 측정 핵심 행동(topik_mock_complete)은 실전 결과가 처음 열리는 한 곳에서만 부르고, 앱은 서버로 보내지 않는다', () => {
+  const code = fs.readFileSync(path.join(MOCK, 'src', 'app.mjs'), 'utf8');
+  assert.match(code, /const CORE_ACTION = 'topik_mock_complete';/);
+  assert.match(code, /^function markComplete\(\) \{\n {2}window\.dispatchEvent\(new CustomEvent\('synk:core-action'/m);
+  assert.equal(code.match(/\bmarkComplete\(\)/g).length, 2, '정의 하나와 부르는 곳 하나');
+  // 다른 창에 자리를 내준 창(ui.paused)에서는 부르지 않는다(Fable 12-10).
+  assert.match(code, /if \(last && !ui\.paused && ui\.state\?\.stage === 'result' && ui\.state\.mode === 'real'\) markComplete\(\);/);
+  for (const name of ['app.mjs', 'card.mjs']) assert.doesNotMatch(fs.readFileSync(path.join(MOCK, 'src', name), 'utf8'), /\bfetch\(\s*['"`]http|sendBeacon|XMLHttpRequest/, name);
 });
 
 // ── 검수 반영 되돌림 시험(topik-mock-code-r1 · topik-mock-screen-r1) ──

@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { CSP, cspCheck, replaceDist, vendorLoads } from '../experiences/topik-mock/build.mjs';
+import { CSP, cspCheck, pngSize, replaceDist, vendorLoads } from '../experiences/topik-mock/build.mjs';
 import { checkItem, checkPart, hasFigure } from '../experiences/topik-mock/tools/문항검사.mjs';
 import { acquire, replaceFiles } from '../experiences/topik-mock/tools/잠금.mjs';
 import { draw, pictureProblems } from '../experiences/topik-mock/tools/그림만들기.mjs';
@@ -540,6 +540,42 @@ test('HTML은 브라우저가 만드는 요소로 본다: 인라인 스크립트
   for (const bad of ['<script>1</script>', '<script data-src="app.mjs">1</script>', '<img src="//a.test/x.svg">', '<img src="../x.svg">', '<img srcset="//a.test/x.svg 2x">', '<p style="color:red">글</p>', '<p onclick="1">글</p>', '<template><style>p{}</style></template>']) {
     assert.match(body(bad).join(), /^index\.html:2 /, bad);
   }
+});
+
+test('공개 알림만 synk.im 절대 주소를 받는다: og · canonical · JSON-LD 밖의 바깥 주소, 다른 집 주소, 읽지 못하는 구조화 자료는 걸린다', t => {
+  const dir = temp(t), head = html => site(dir, { 'index.html': `<!doctype html><html><head>${CSP_META}
+${html}</head><body></body></html>` });
+  const ld = data => `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+  assert.deepEqual(head([
+    '<meta property="og:url" content="https://synk.im/korean/topik-mock/">', '<meta property="og:image" content="https://synk.im/korean/topik-mock/og.png">',
+    '<meta name="twitter:image" content="https://synk.im/korean/topik-mock/og.png">', '<link rel="canonical" href="https://synk.im/korean/topik-mock/">',
+    ld({ '@context': 'https://schema.org', '@type': 'WebApplication', url: 'https://synk.im/korean/topik-mock/', publisher: { '@id': 'https://synk.im/#org' }, inLanguage: ['ko', 'en', 'mn'] }),
+  ].join('')), []);
+  for (const bad of [
+    '<meta property="og:image" content="https://evil.test/og.png">', '<meta property="og:url" content="http://synk.im/">',
+    '<meta property="og:image" content="https://synk.im.evil.test/og.png">', '<meta name="twitter:image" content="//synk.im/og.png">',
+    '<meta property="og:description" content="https://evil.test/">', '<meta name="description" content="https://synk.im/">',
+    '<link rel="canonical" href="https://evil.test/">', '<link rel="alternate" href="https://synk.im/">',
+    ld({ '@context': 'https://schema.org', url: 'https://evil.test/' }), ld({ '@context': 'https://schema.org', sameAs: ['javascript:alert(1)'] }),
+    '<script type="application/ld+json">{"a": 1,}</script>', '<script type="application/ld+json">{"a": "</p>"}</script>',
+    '<script type="application/ld+json" src="a.json"></script>', '<script type="text/json">{}</script>',
+    // 예외는 그 한 자리뿐이다: 같은 요소의 다른 속성, JSON 키, 프로토콜 상대 주소, 글 가운데 스킴도 걸린다(카본 12-09).
+    '<link rel="canonical" href="https://synk.im/korean/topik-mock/" onload="x()">', '<meta property="og:url" content="https://synk.im/" style="color:red">',
+    '<meta property="og:image" content="https://synk.im/og.png" srcset="https://evil.test/a.png 1x">',
+    '<script type="application/ld+json" onload="x()">{"@context": "https://schema.org"}</script>',
+    ld({ '@context': 'https://schema.org', 'https://evil.test/p': 1 }), ld({ '@context': 'https://schema.org', image: '//evil.test/a.png' }),
+    ld({ '@context': 'https://schema.org', name: 'x mailto:a@b.c' }),
+  ]) assert.match(head(bad).join(), /^index\.html:2 /, bad);
+});
+
+test('PNG 머리에서 가로 · 세로를 읽고, PNG가 아니면 null이다', () => {
+  const png = Buffer.alloc(24);
+  png.writeUInt32BE(0x89504e47, 0);
+  png.write('IHDR', 12, 'latin1');
+  png.writeUInt32BE(1200, 16);
+  png.writeUInt32BE(630, 20);
+  assert.deepEqual(pngSize(png), { width: 1200, height: 630 });
+  assert.equal(pngSize(Buffer.from('GIF89a not a png at all')), null);
 });
 
 test('SVG는 XML로 읽어 요소와 속성의 이름으로도 본다: 접두어에 낯선 글자를 넣거나 움직임으로 바꿔도 걸리고, 읽지 못하는 그림은 통과하지 않는다', t => {

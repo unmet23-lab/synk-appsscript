@@ -201,6 +201,10 @@ export const COPY = Object.freeze({
   'result.again': { ko: '다시 풀기', en: 'Take it again', mn: 'Шалгалтаа дахин өгөх' },
   'result.question': { ko: '{n}번', en: 'Q{n}', mn: '{n}-р асуулт' },
 
+  // 성적표 카드(12-09 새로 넣은 두 줄, 3개 언어 검수 전)
+  'card.save': { ko: '성적표 이미지 저장', en: 'Save score card', mn: 'Онооны хуудсыг зургаар хадгалах' },
+  'card.failed': { ko: '이미지를 만들지 못했어요. 한 번 더 눌러 주세요.', en: 'The image could not be made. Please try again.', mn: 'Зураг үүсгэж чадсангүй. Дахин дарна уу.' },
+
   'self.title': { ko: '스스로 매기기', en: 'Score it yourself', mn: 'Өөрөө үнэлэх' },
   'self.lead': { ko: '모범 답과 견주어 보고 골라 보세요. 공식 채점과 다를 수 있어요.', en: 'Compare your answer with the model answer, then choose a score. It may differ from official scoring.', mn: 'Жишиг хариулттай харьцуулаад сонгоорой. Албан ёсны үнэлгээнээс ялгаатай байж болно.' },
   'self.right': { ko: '맞음', en: 'Right', mn: 'Зөв' },

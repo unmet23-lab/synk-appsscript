@@ -4,9 +4,10 @@
 // 하는 일
 //   1. 문항 묶음(data/parts)에서 두 시험지를 짓는다. 문항 검사와 이중 검수를 모두 통과해야 한다.
 //   2. src를 옮기고, writing.mjs가 부르는 WORLD 앱 글 검사기를 vendor/로 옮겨 경로를 바꾼다(WORLD 앱은 읽기만).
-//   3. 글꼴: SUIT는 tools/lib/브랜드폰트.js의 지문으로, Inter Tight · DM Mono는 정본 TTF의 지문을 확인한 뒤 woff2로 바꾼다.
+//      링크 미리 보기 그림(src/og.png)은 크기를 확인하고, 로고와 파비콘은 브랜드 정본의 지문을 확인한 뒤 brand/에 옮긴다.
+//   3. 글꼴: SUIT는 tools/lib/브랜드폰트.js의 지문으로, Inter Tight 가변 woff2는 지문만 확인해 그대로, DM Mono는 정본 TTF의 지문을 확인한 뒤 woff2로 바꾼다.
 //   4. 시험지가 부르는 그림 · 소리 파일을 옮기고, 없는 파일이 있거나 그림이 글과 다르면 멈춘다.
-//   5. 엄격한 CSP 검사: innerHTML류, style 속성, 인라인 스크립트, 바깥 주소를 막는다.
+//   5. 엄격한 CSP 검사: innerHTML류, style 속성, 인라인 스크립트, 바깥 주소를 막는다. 바깥 주소는 공개 알림(og · canonical · JSON-LD)의 synk.im 주소만 받는다.
 //   6. 다 만든 뒤에 dist를 한 번에 바꾼다. 도중에 멈추면 앞 dist가 그대로 남는다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,18 +31,28 @@ const OUT = path.join(HERE, 'dist');
 const WORK = path.join(HERE, '.dist-new'); // 만드는 중인 결과물
 const require = createRequire(import.meta.url);
 
-const SRC_FILES = ['index.html', 'app.css', 'fonts.css', 'icon.svg', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'writing.mjs'];
+const SRC_FILES = ['index.html', 'app.css', 'fonts.css', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'writing.mjs', 'card.mjs'];
+// 글이 아닌 화면 원천: 바이트 그대로 옮기고 크기를 확인한다. og.png는 tools/공유그림.cjs가 card.mjs의 배치로 그린다.
+const SRC_PNG = [{ name: 'og.png', width: 1200, height: 630 }];
 const WORLD_CHECK = path.join(ROOT, 'experiences', 'synk-world-app', 'world-writing-check.mjs');
 const WORLD_IMPORT = '../../synk-world-app/world-writing-check.mjs';
 
 // 정본 TTF의 지문(docs/브랜드_폰트, 2026-12-04에 잰 값). 바뀌면 조용히 다른 글꼴을 싣지 않고 멈춘다.
 const TTF = [
-  { file: 'InterTight/InterTight-Regular.ttf', out: 'InterTight-Regular.woff2', sha: '053de5dcb2af4b7bd2fad68249953df7a58bf7b103a38b59d2d8d89a86ca5699' },
-  { file: 'InterTight/InterTight-Medium.ttf', out: 'InterTight-Medium.woff2', sha: '04a8f56b61c7c10447693b50074c1e55290069c00509b3656ba9f91f527e36b1' },
-  { file: 'InterTight/InterTight-SemiBold.ttf', out: 'InterTight-SemiBold.woff2', sha: '643a335cbb3d5c52b32c9974de8b7fbdc22255edefeb389195641744180dd80c' },
-  { file: 'InterTight/InterTight-Bold.ttf', out: 'InterTight-Bold.woff2', sha: '1ba0c5d0bfd19b5e1171fcbb4e83235331093fb5060bd556ceb1b10c74e4b4ca' },
   { file: 'DM_Mono/DMMono-Regular.ttf', out: 'DMMono-Regular.woff2', sha: '55b4c98f123daebb3ed27947ba47b2af00554fc6284d639a540bcef5e6258ad2' },
   { file: 'DM_Mono/DMMono-Medium.ttf', out: 'DMMono-Medium.woff2', sha: 'fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b' },
+];
+// 이미 woff2인 정본은 지문만 확인하고 그대로 옮긴다. Inter Tight는 굵기 가변(wght 100~900)이라 300과 800이 제 굵기로 나온다(12-09 잰 값).
+const WOFF2 = [
+  { file: 'InterTight/InterTight-Variable.woff2', out: 'InterTight-Variable.woff2', sha: '1dcfd7cf59c0d8f20fbadc6326dd1bc2389dddfc42082978490d8c818206a743' },
+];
+// 브랜드 로고 정본(docs/디자인/브랜드로고_정본_20261209, 12-09 유호님 확정)의 지문. brand/에 옮긴다.
+const BRAND_DIR = path.join(ROOT, 'docs', '디자인', '브랜드로고_정본_20261209');
+const BRAND = [
+  { file: 'svg/synk-master-white.svg', out: 'synk-master-white.svg', sha: '93fda4452fe066e2c6f5860a762ebbca53f1cddb883eb954a7b8422ed8490c22' },
+  { file: 'svg/favicon.svg', out: 'favicon.svg', sha: '97ba5bb6e0c7036515a819ca5c71bae24b41a09eecf24fc66ded64abdf66bedf' },
+  { file: 'favicon-synk-im/assets/favicon-synk-20260919-32.png', out: 'favicon-32.png', sha: '8cef0725e9ec04b412ad007dc25332f193b3b79d54eefb4461d72a26f974b53a' },
+  { file: 'png/apple-touch-icon.png', out: 'apple-touch-icon.png', sha: '9945db030b6a44171788be259372dbe19a75e1b1d156145855c53e9961919adc' },
 ];
 const LICENSES = [
   ['SUIT/LICENSE_OFL.txt', 'SUIT-OFL.txt'],
@@ -104,12 +115,33 @@ function buildFonts(dir) {
   ].join('\n');
   const run = spawnSync(process.env.PYTHON || 'python', ['-c', script, ...jobs.map(job => job.out)], { input: jobs.map(job => `${job.bytes.toString('base64')}\n`).join(''), encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
   if (run.error || run.status !== 0) fail(`woff2 변환 실패(Python fontTools · brotli 필요): ${run.error?.message || run.stderr}`);
-  for (const font of TTF) {
+  for (const font of WOFF2) fs.writeFileSync(path.join(dir, font.out), pinned(path.join(FONT_DIR, font.file), font.sha, '글꼴 정본'));
+  for (const font of [...TTF, ...WOFF2]) {
     const out = path.join(dir, font.out);
     const head = fs.readFileSync(out).subarray(0, 4).toString('latin1');
     if (head !== 'wOF2') fail(`woff2가 아니다: ${font.out}`);
   }
   for (const [source, name] of LICENSES) fs.copyFileSync(path.join(FONT_DIR, source), path.join(dir, name));
+}
+
+// 지문이 못박은 값과 같을 때만 바이트를 돌려준다.
+function pinned(source, sha, what) {
+  if (!fs.existsSync(source)) fail(`${what}이 없다: ${rel(source)}`);
+  const bytes = fs.readFileSync(source), got = sha256(bytes);
+  if (got !== sha) fail(`${what}의 지문이 다르다: ${rel(source)}\n  못박은 것 ${sha}\n  지금 파일 ${got}`);
+  return bytes;
+}
+
+/** PNG의 가로 · 세로(IHDR). PNG가 아니면 null. */
+export function pngSize(bytes) {
+  if (bytes.length < 24 || bytes.readUInt32BE(0) !== 0x89504e47 || bytes.subarray(12, 16).toString('latin1') !== 'IHDR') return null;
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
+// ── 브랜드 로고 · 파비콘 ──
+function buildBrand(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const asset of BRAND) fs.writeFileSync(path.join(dir, asset.out), pinned(path.join(BRAND_DIR, asset.file), asset.sha, '브랜드 정본'));
 }
 
 // ── 5. CSP 검사 ──
@@ -184,19 +216,78 @@ const strayUrls = (code, name) => [...code.matchAll(/url\(/gi)].map(hit => hit.i
 
 const nodesOf = node => [node, ...(node.childNodes || []).flatMap(nodesOf), ...(node.content ? nodesOf(node.content) : [])];
 const attr = (node, name) => node.attrs.find(a => a.name === name)?.value;
+
+// ── 공개 쪽 알림(링크 미리 보기 · 대표 주소 · 구조화 자료) ──
+// 링크 미리 보기(og:url · og:image · twitter:image)와 대표 주소(canonical)는 바깥에서 읽으므로 절대 주소여야 한다.
+// 그래서 이 자리만, 그리고 공개할 자리인 https://synk.im/ 아래 주소만 받는다. 구조화 자료(JSON-LD)는 실행되지 않는 자료 블록이라
+// CSP(script-src 'self')와 부딪치지 않지만, JSON으로 읽히고 < >가 없고 주소는 synk.im과 schema.org 이름공간뿐일 때만 받는다.
+export const PUBLIC_URL = /^https:\/\/synk\.im\/[A-Za-z0-9._~/#-]*$/;
+const SCHEMA = 'https://schema.org';
+const URL_META = new Set(['og:url', 'og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image']);
+// 주소처럼 보이는 글: // 이 있거나(프로토콜 상대 주소 포함) 글 어디에든 스킴(mailto: 같은)이 있다. 키와 값을 모두 본다.
+const URLISH = /\/\/|(?:^|[^\w+.-])[a-z][\w+.-]*:/i;
+const urlsIn = value => (Array.isArray(value) ? value.flatMap(urlsIn)
+  : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => [...urlsIn(key), ...urlsIn(inner)])
+    : typeof value === 'string' && URLISH.test(value) ? [value] : []);
+// 받아 준 구조화 자료 안에서 빈칸으로 지울 주소(검사를 이미 통과한 것만 이 꼴이다).
+const KNOWN_URL = /https:\/\/synk\.im\/[A-Za-z0-9._~/#-]*|https:\/\/schema\.org/g;
+/** 공개 알림 요소면 { ok, span(빈칸으로 둘 자리), allow(속성 검사에서 뺄 속성), body(본문 검사를 대신했는가), label }, 아니면 null.
+ *  예외는 그 한 자리(meta의 content, canonical의 href, JSON-LD 본문)뿐이고, 같은 요소의 다른 속성은 보통 검사를 그대로 거친다. */
+function publicNode(node) {
+  const loc = node.sourceCodeLocation;
+  if (node.tagName === 'meta') {
+    const key = attr(node, 'property') ?? attr(node, 'name');
+    if (!URL_META.has(key)) return null;
+    const ok = PUBLIC_URL.test(attr(node, 'content') ?? '');
+    return { ok, span: loc?.attrs?.content, allow: 'content', label: `${key}는 https://synk.im/ 아래 절대 주소만 쓴다` };
+  }
+  if (node.tagName === 'link' && /^canonical$/i.test(attr(node, 'rel') ?? '')) {
+    return { ok: PUBLIC_URL.test(attr(node, 'href') ?? ''), span: loc?.attrs?.href, allow: 'href', label: 'canonical은 https://synk.im/ 아래 절대 주소만 쓴다' };
+  }
+  if (node.tagName === 'script' && (attr(node, 'type') ?? '').trim().toLowerCase() === 'application/ld+json') {
+    const text = node.childNodes.length === 1 && node.childNodes[0].nodeName === '#text' ? node.childNodes[0] : null;
+    const raw = text?.value ?? '';
+    const fail = label => ({ ok: false, span: null, body: true, label });
+    if (attr(node, 'src') !== undefined) return fail('구조화 자료는 src 없이 쪽 안에 둔다');
+    if (/[<>]/.test(raw)) return fail('구조화 자료에 < >를 쓰지 않는다');
+    let data;
+    try { data = JSON.parse(raw); } catch { return fail('구조화 자료가 JSON으로 읽히지 않는다'); }
+    const stray = urlsIn(data).filter(url => url !== SCHEMA && !PUBLIC_URL.test(url));
+    if (stray.length) return fail(`구조화 자료의 주소는 https://synk.im/ 아래와 schema.org 이름공간만 쓴다: ${stray[0].slice(0, 60)}`);
+    return { ok: true, span: text.sourceCodeLocation, body: true, urls: true, label: '' };
+  }
+  return null;
+}
+
 // HTML이 실제로 만드는 요소와 속성에서 CSP가 막을 것을 찾는다. [줄, 까닭]
 function htmlProblems(html, name) {
   return nodesOf(parse(html, { sourceCodeLocationInfo: true })).filter(node => node.tagName).flatMap(node => {
-    const found = node.attrs.flatMap(({ name: key, value }) => {
+    const known = publicNode(node);
+    const found = known && !known.ok ? [known.label] : [];
+    found.push(...node.attrs.flatMap(({ name: key, value }) => {
+      if (key === known?.allow) return [];
       if (key === 'style') return ['style 속성'];
       if (/^on/.test(key)) return ['on* 속성'];
       if (key === 'srcset') return ['srcset(주소는 src로만 부른다)'];
       return ['src', 'href', 'poster', 'data', 'action', 'formaction', 'background'].includes(key) && !inside(value, name) ? ['빌드 결과물 밖 주소'] : [];
-    });
+    }));
     if (node.tagName === 'style') found.push('<style>');
-    if (node.tagName === 'script' && attr(node, 'src') === undefined) found.push('인라인 스크립트');
+    if (node.tagName === 'script' && attr(node, 'src') === undefined && !known?.body) found.push('인라인 스크립트');
     return found.map(label => [node.sourceCodeLocation?.startLine ?? 1, label]);
   });
+}
+
+// 받아 준 공개 알림의 주소 자리를 같은 길이의 빈칸으로 바꾼다(줄 번호는 그대로). 바깥 주소 글자 검사는 그 밖에서만 한다.
+function withoutPublic(html) {
+  const spans = nodesOf(parse(html, { sourceCodeLocationInfo: true })).filter(node => node.tagName).map(publicNode).filter(found => found?.ok && found.span);
+  // 구조화 자료는 본문 전체가 아니라 검사를 통과한 synk.im · schema.org 주소 글자만 지운다.
+  let out = html;
+  const space = text => text.replace(/[^\n]/g, ' ');
+  for (const { span, urls } of spans) {
+    const part = out.slice(span.startOffset, span.endOffset);
+    out = out.slice(0, span.startOffset) + (urls ? part.replace(KNOWN_URL, space) : space(part)) + out.slice(span.endOffset);
+  }
+  return out;
 }
 
 // 브라우저가 실제로 받는 CSP인가: 주석이 아닌 CSP 메타가 하나뿐이고, <head>에서 다른 자원보다 먼저 나오고, 정한 값과 같다.
@@ -216,7 +307,7 @@ export function cspCheck(dir) {
     if (!['.mjs', '.js', '.html', '.css', '.svg'].includes(ext)) continue;
     const raw = fs.readFileSync(file, 'utf8');
     const [code, rules] = ext === '.mjs' || ext === '.js' ? [stripJsComments(raw), JS_BANNED]
-      : ext === '.html' ? [raw.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/i, blank), HTML_BANNED]
+      : ext === '.html' ? [withoutPublic(raw).replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/i, blank), HTML_BANNED]
         : ext === '.css' ? [stripBlockComments(raw), CSS_BANNED] : [raw.replace(/xmlns(:\w+)?="[^"]*"/g, blank), SVG_BANNED];
     const report = (line, label) => problems.push(`${name}:${line} ${label} — ${code.split('\n')[line - 1].trim().slice(0, 100)}`);
     const found = (index, label) => report(code.slice(0, index).split('\n').length, label);
@@ -268,6 +359,14 @@ function fill(out, forms) {
     }
     fs.writeFileSync(path.join(out, name), text);
   }
+  for (const { name, width, height } of SRC_PNG) {
+    const source = path.join(HERE, 'src', name);
+    if (!fs.existsSync(source)) fail(`src/${name}이 없다(node experiences/topik-mock/tools/공유그림.cjs로 그린다)`);
+    const bytes = fs.readFileSync(source), size = pngSize(bytes);
+    if (!size || size.width !== width || size.height !== height) fail(`src/${name}은 ${width}x${height} PNG여야 한다(지금 ${size ? `${size.width}x${size.height}` : 'PNG 아님'})`);
+    fs.writeFileSync(path.join(out, name), bytes);
+  }
+  buildBrand(path.join(out, 'brand'));
   fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
   const vendor = fs.readFileSync(WORLD_CHECK, 'utf8');
   // 검사기는 이 파일 하나만 옮긴다. 다른 모듈을 부르거나 다시 내보내면 브라우저가 그 파일을 못 찾는다.

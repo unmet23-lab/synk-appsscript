@@ -11,6 +11,7 @@ import {
 import { t, LANGS, LANG_NAMES } from './copy.mjs';
 import { chartTree, renderTree } from './chart.mjs';
 import { manuscript, marks, sheetRows, checkMockWriting, COLS } from './writing.mjs';
+import { CARD, cardModel, drawCard, saveCanvas } from './card.mjs';
 
 const EXAM_FILES = { 'topik-i': 'data/topik-i-m01.json', 'topik-ii': 'data/topik-ii-m01.json' };
 const EXAM_NAMES = { 'topik-i': 'TOPIK I', 'topik-ii': 'TOPIK II' };
@@ -449,7 +450,7 @@ function paintClock(left) {
   const total = (ui.form.sections.find(x => x.id === id)?.minutes || 1) * 60000;
   const value = left ?? remainingMs(s.sections[id], performance.now());
   clock.textContent = mmss(value);
-  if (value <= WARN_MS && !clock.nextElementSibling) clock.after(h('span', { class: 'tag pen' }, T('room.warn')));
+  if (value <= WARN_MS && !clock.nextElementSibling) clock.after(h('span', { class: 'tag key' }, T('room.warn')));
   document.querySelector('[data-timebar]')?.style.setProperty('--left', String(Math.max(0, Math.min(1, value / total))));
 }
 
@@ -641,7 +642,7 @@ function fold(key, label, body, cls = null) {
   return h('details', { class: cls, 'data-fold': key }, h('summary', { 'data-key': `fold-${key}` }, label), body);
 }
 
-// 젤리 알약 고르기 줄: 회색 홈 하나, 고른 칸만 흰 알약.
+// 고르기 줄: 1px 먹 테두리 한 칸, 고른 칸만 먹으로 채운다(홈페이지 v13 바닥선, 12-09).
 function picker(label, options, value, onPick, { compact = false } = {}) {
   const index = options.findIndex(option => option.value === value);
   return h('div', { class: compact ? 'pick compact' : 'pick', role: 'group', 'aria-label': label, vars: { '--n': options.length, '--i': Math.max(0, index) } },
@@ -666,38 +667,57 @@ const sectionName = (exam, id) => {
   return `${T('entry.period', { n: row ? row[1] : 1 })} ${T(`section.${id}`)}`;
 };
 
-// ── 첫 화면: 사진 없이 글과 시간표(맹검 12-04에서 사진 판이 시작 단추를 밀어내 글 판을 골랐다) ──
+// 머리줄: 블레이드 패싯 로고와 말 바꾸기(홈페이지 v13 머리줄과 같은 자리). 로고는 build.mjs가 브랜드 정본에서 지문을 확인해 brand/에 넣는다.
+function topBar() {
+  return h('header', { class: 'top' },
+    h('img', { class: 'logo', src: 'brand/synk-master-white.svg', alt: 'SYNK', width: 105, height: 26 }),
+    langSwitch());
+}
+
+// ── 첫 화면: 검은 머리판에 제목(300 대 700), 흰 판에 두 시험과 시간표. 사진은 두지 않는다(맹검 12-04에서 사진 판이 시작 단추를 밀어내 글 판을 골랐다) ──
+const EXAMS = ['topik-i', 'topik-ii'];
 function entryView() {
   const exam = ui.pick.exam;
   const sections = SECTION_ORDER[exam];
   if (ui.pick.scope !== 'all' && !sections.includes(ui.pick.scope)) ui.pick.scope = 'all';
-  return h('main', { class: 'entry' }, h('div', { class: 'txt' },
-    noticeView(),
-    ui.loadError ? h('div', { class: 'notice', role: 'alert' }, h('p', {}, T('notice.loadFail'))) : null,
-    h('p', { class: 'eyebrow' }, T('entry.eyebrow')),
-    h('h1', {}, T('entry.headline')),
-    savedView(exam, 'real'), savedView(exam, 'practice'),
-    h('div', { class: 'exam-pick' },
-      picker(T('entry.exam'), [{ value: 'topik-i', label: 'TOPIK I', lang: 'en' }, { value: 'topik-ii', label: 'TOPIK II', lang: 'en' }], exam, value => { ui.pick.exam = value; ui.loadError = false; render(); })),
-    h('p', { class: 'about' }, h('b', { lang: 'en' }, EXAM_NAMES[exam]), ' ', T(exam === 'topik-i' ? 'entry.aboutI' : 'entry.aboutII')),
-    h('p', { class: 'label' }, T('entry.structure')),
-    h('ul', { class: 'plan' }, PLAN_ROWS[exam].map(([id, period, items, minutes]) => h('li', { class: ui.pick.scope === 'all' || ui.pick.scope === id ? null : 'off' },
-      h('span', { class: 'per' }, T('entry.period', { n: period })),
-      h('span', { class: 'sec' }, T(`section.${id}`)),
-      h('span', {}, T('entry.items', { n: items })),
-      h('span', {}, T('entry.minutes', { n: minutes }))))),
-    h('div', { class: 'scope-row' },
-      h('span', {}, T('entry.scope')),
-      picker(T('entry.scope'), [{ value: 'all', label: T('scope.all') }, ...sections.map(id => ({ value: id, label: T(`section.${id}`) }))], ui.pick.scope, value => { ui.pick.scope = value; render(); }, { compact: true })),
-    h('div', { class: 'starts' },
-      h('div', { class: 'mode' },
-        h('button', { type: 'button', class: 'go', 'data-key': 'start', onclick: () => startNew('real') }, T('entry.startReal')),
-        h('p', {}, T('entry.modeReal'))),
-      h('div', { class: 'mode' },
-        h('button', { type: 'button', class: 'second', 'data-key': 'start-practice', onclick: () => startNew('practice') }, T('entry.practiceBtn')),
-        h('p', {}, T('entry.modePractice')))),
-    book.peek(exam, 'real') === 'result' ? h('button', { type: 'button', class: 'plain last', 'data-key': 'last', onclick: () => begin({ resume: true }) }, T('entry.lastResult')) : null,
-    h('div', { class: 'foot' }, h('p', { class: 'fine' }, T('app.notOfficial')), langSwitch())));
+  const pickExam = value => { ui.pick.exam = value; ui.loadError = false; render(); };
+  return h('main', { class: 'entry' },
+    h('section', { class: 'hero' }, topBar(),
+      h('div', { class: 'hero-in' },
+        h('p', { class: 'eyebrow' }, T('entry.eyebrow')),
+        h('h1', {}, T('entry.headline')))),
+    h('div', { class: 'body' },
+      noticeView(),
+      ui.loadError ? h('div', { class: 'notice', role: 'alert' }, h('p', {}, T('notice.loadFail'))) : null,
+      savedView(exam, 'real'), savedView(exam, 'practice'),
+      // 두 시험은 홈페이지의 두 문처럼 이름을 크게 둔다. 단추 이름은 시험 이름 그대로, 설명은 따로 읽힌다.
+      h('div', { class: 'doors', role: 'group', 'aria-label': T('entry.exam') }, EXAMS.map(value => h('button', {
+        type: 'button', class: value === exam ? 'door on' : 'door', 'aria-pressed': String(value === exam), 'aria-label': EXAM_NAMES[value], 'aria-describedby': `about-${value}`,
+        'data-key': `pick-${T('entry.exam')}-${value}`, onclick: () => pickExam(value),
+      },
+      h('span', { class: 'big', lang: 'en' }, EXAM_NAMES[value]),
+      h('span', { class: 'about', id: `about-${value}` }, T(value === 'topik-i' ? 'entry.aboutI' : 'entry.aboutII'))))),
+      h('div', { class: 'grid' },
+        h('div', {},
+          h('p', { class: 'label' }, T('entry.structure')),
+          h('ul', { class: 'plan' }, PLAN_ROWS[exam].map(([id, period, items, minutes]) => h('li', { class: ui.pick.scope === 'all' || ui.pick.scope === id ? null : 'off' },
+            h('span', { class: 'per' }, T('entry.period', { n: period })),
+            h('span', { class: 'sec' }, T(`section.${id}`)),
+            h('span', {}, T('entry.items', { n: items })),
+            h('span', {}, T('entry.minutes', { n: minutes })))))),
+        h('div', {},
+          h('div', { class: 'scope-row' },
+            h('span', {}, T('entry.scope')),
+            picker(T('entry.scope'), [{ value: 'all', label: T('scope.all') }, ...sections.map(id => ({ value: id, label: T(`section.${id}`) }))], ui.pick.scope, value => { ui.pick.scope = value; render(); }, { compact: true })),
+          h('div', { class: 'starts' },
+            h('div', { class: 'mode' },
+              h('button', { type: 'button', class: 'go', 'data-key': 'start', onclick: () => startNew('real') }, T('entry.startReal')),
+              h('p', {}, T('entry.modeReal'))),
+            h('div', { class: 'mode' },
+              h('button', { type: 'button', class: 'second', 'data-key': 'start-practice', onclick: () => startNew('practice') }, T('entry.practiceBtn')),
+              h('p', {}, T('entry.modePractice')))),
+          book.peek(exam, 'real') === 'result' ? h('button', { type: 'button', class: 'plain last', 'data-key': 'last', onclick: () => begin({ resume: true }) }, T('entry.lastResult')) : null)),
+      h('div', { class: 'foot' }, h('p', { class: 'fine' }, T('app.notOfficial')))));
 }
 
 // 이 기기에 풀던 기록이 있으면 실전과 연습을 따로 보이고 따로 지운다.
@@ -797,7 +817,20 @@ function closedView() {
     h('main', { class: 'center' }, h('article', { class: 'card narrow' },
       h('h1', { class: 'title' }, T(`section.${id}`)),
       h('p', { class: 'lead-line' }, T(closedKey(s))),
-      h('button', { type: 'button', class: 'go', 'data-key': 'closed-go', onclick: () => { window.scrollTo({ top: 0 }); update(advance(ui.state)); } }, T(last ? 'closed.result' : 'closed.next')))));
+      h('button', { type: 'button', class: 'go', 'data-key': 'closed-go', onclick: () => {
+        window.scrollTo({ top: 0 });
+        update(advance(ui.state));
+        if (last && !ui.paused && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete(); // 다른 창에 자리를 내줬으면 부르지 않는다
+      } }, T(last ? 'closed.result' : 'closed.next')))));
+}
+
+// ── 방문 측정 핵심 행동 자리(topik_mock_complete) ──
+// 실전 시험을 끝까지 풀고 결과가 처음 열리는 순간 한 번만 부른다(저장본을 다시 열어 결과를 볼 때는 부르지 않는다).
+// 이 앱은 서버로 아무것도 보내지 않는다. synk.im 공개 사본을 만들 때 tools/사이트방문의 쪽 규칙이 이 함수 몸 첫머리에
+// 행동 송신 한 줄을 넣는다(README 「공개」). 그 전에는 쪽 안의 다른 코드가 들을 수 있게 사건 하나만 낸다.
+const CORE_ACTION = 'topik_mock_complete';
+function markComplete() {
+  window.dispatchEvent(new CustomEvent('synk:core-action', { detail: { action: CORE_ACTION } }));
 }
 
 function breakView() {
@@ -1244,40 +1277,103 @@ function resultView() {
   const notes = wrongNotes(form, s, scored);
   const traps = missedTraps(form, s, scored);
   return h('div', { class: 'shell' },
-    h('header', { class: 'strip' }, h('div', { class: 'strip-in' }, h('div', { class: 'where' }, h('b', { lang: 'en' }, EXAM_NAMES[s.exam])))),
     h('main', { class: 'result' },
-      h('h1', { class: 'title' }, T('result.title')),
-      h('p', { class: 'lead-line' }, resultLeadKeys(s).map(key => T(key, { name })).join(' ')),
-      h('div', { class: 'scores' },
-        choiceSections.map(id => {
-          if (!scored.includes(id)) return h('div', { class: 'score skipped' }, h('span', { class: 'lab' }, sectionName(s.exam, id)), h('b', {}, '–'));
-          const sc = scoreSection(form, s, id);
-          return h('div', { class: 'score' }, h('span', { class: 'lab' }, sectionName(s.exam, id)),
-            h('b', {}, num(sc.points, 'big'), h('span', { class: 'of' }, `/ ${sc.max}`)),
-            h('span', { class: 'spent' }, `${T('result.answered')} `, num(`${sc.answered} / ${sc.total}`)),
-            h('span', { class: 'spent' }, `${T('result.spent')} `, numIn('entry.minutes', Math.max(1, Math.round((s.sections[id].spentMs || 0) / 60000)))));
-        })),
-      self ? h('div', { class: 'self-row' },
-        // 다 매기기 전에는 영역 이름과 「아직」을 보여 끝난 채점처럼 읽히지 않게 한다(맹검 12-05).
-        h('p', {}, h('b', {}, self.scored === self.total ? T('result.selfWriting') : sectionName(s.exam, 'writing')),
-          self.scored === self.total ? h('span', { class: 'self-score' }, num(self.points), h('span', { class: 'of' }, `/ ${self.max}`))
-            : h('span', { class: 'fine' }, self.started ? T('result.selfPartial', { n: self.scored, total: self.total }) : T('result.selfNotYet')),
-          h('span', { class: 'fine' }, T('result.selfNote'))),
-        h('button', { type: 'button', class: self.scored === self.total ? 'plain' : 'second small', 'data-key': 'self', onclick: () => { ui.view = 'self'; window.scrollTo({ top: 0 }); render(); } }, T(self.scored === self.total ? 'result.selfReview' : self.started ? 'result.selfContinue' : 'result.selfStart'))) : null,
-      scored.map(id => skillsView(id)),
-      traps.length ? h('section', { class: 'block' }, h('h2', {}, T('result.traps')), h('p', { class: 'fine' }, T('result.trapsLead')),
-        h('ul', { class: 'traps' }, traps.map(row => h('li', {}, h('span', {}, T(`trap.${row.code}`)), h('b', {}, numIn('result.trapCount', row.count)))))) : null,
-      scored.length ? h('section', { class: 'block' }, h('h2', {}, T('result.notes')),
-        notes.wrong.length ? notes.wrong.map(({ item, mine }) => noteView(item, mine)) : h('p', { class: 'ok-line' }, T('result.notesNone')),
-        notes.missed.length ? fold('missed', T('result.missedCount', { n: notes.missed.length }), notes.missed.map(({ item }) => noteView(item, null)), 'missed') : null) : null,
-      h('div', { class: 'row-do' },
-        notes.wrong.length ? h('button', { type: 'button', class: 'go', 'data-key': 'retry', onclick: () => begin({ mode: 'practice', only: notes.wrong.map(x => x.item.id) }) }, T('result.retryWrong')) : null,
-        h('button', { type: 'button', class: 'plain', 'data-key': 'again', onclick: () => askRestart('real', () => { ui.pick.scope = s.scope; begin({ mode: 'real' }); }, { here: true, result: true }) }, T('result.again')),
-        h('button', { type: 'button', class: 'plain', 'data-key': 'home', onclick: goHome }, T('result.home'))),
-      h('div', { class: 'row-do' }, langSwitch())));
+      // 점수는 검은 판에 크게(Inter Tight 800), 제목은 가는 300으로. 머리줄은 첫 화면과 같은 로고 자리에 시험 이름을 둔다.
+      h('section', { class: 'result-head' }, h('div', { class: 'wrap' },
+        h('header', { class: 'top' },
+          h('img', { class: 'logo', src: 'brand/synk-master-white.svg', alt: 'SYNK', width: 105, height: 26 }),
+          h('b', { class: 'exam', lang: 'en' }, EXAM_NAMES[s.exam])),
+        // 점수 곁에 성적표 카드 미리 보기와 저장 단추를 둔다(카드에 실리는 것이 바로 옆의 점수라는 것이 한눈에 보이게).
+        h('div', { class: 'head-grid' },
+          h('div', { class: 'head-main' },
+            h('h1', { class: 'title' }, T('result.title')),
+            h('p', { class: 'lead-line' }, resultLeadKeys(s).map(key => T(key, { name })).join(' ')),
+            choiceSections.length ? h('div', { class: 'scores' },
+              choiceSections.map(id => {
+                if (!scored.includes(id)) return h('div', { class: 'score skipped' }, h('span', { class: 'lab' }, sectionName(s.exam, id)), h('b', {}, '–'));
+                const sc = scoreSection(form, s, id);
+                return h('div', { class: 'score' }, h('span', { class: 'lab' }, sectionName(s.exam, id)),
+                  h('b', {}, num(sc.points, 'big'), h('span', { class: 'of' }, `/ ${sc.max}`)),
+                  h('span', { class: 'spent' }, `${T('result.answered')} `, num(`${sc.answered} / ${sc.total}`)),
+                  h('span', { class: 'spent' }, `${T('result.spent')} `, numIn('entry.minutes', Math.max(1, Math.round((s.sections[id].spentMs || 0) / 60000)))));
+              })) : null),
+          shareView(s, scored, self)))),
+      h('div', { class: 'wrap' },
+        self ? h('div', { class: 'self-row' },
+          // 다 매기기 전에는 영역 이름과 「아직」을 보여 끝난 채점처럼 읽히지 않게 한다(맹검 12-05).
+          h('p', {}, h('b', {}, self.scored === self.total ? T('result.selfWriting') : sectionName(s.exam, 'writing')),
+            self.scored === self.total ? h('span', { class: 'self-score' }, num(self.points), h('span', { class: 'of' }, `/ ${self.max}`))
+              : h('span', { class: 'fine' }, self.started ? T('result.selfPartial', { n: self.scored, total: self.total }) : T('result.selfNotYet')),
+            h('span', { class: 'fine' }, T('result.selfNote'))),
+          h('button', { type: 'button', class: self.scored === self.total ? 'plain' : 'second small', 'data-key': 'self', onclick: () => { ui.view = 'self'; window.scrollTo({ top: 0 }); render(); } }, T(self.scored === self.total ? 'result.selfReview' : self.started ? 'result.selfContinue' : 'result.selfStart'))) : null,
+        scored.map(id => skillsView(id)),
+        traps.length ? h('section', { class: 'block' }, h('h2', {}, T('result.traps')), h('p', { class: 'fine' }, T('result.trapsLead')),
+          h('ul', { class: 'traps' }, traps.map(row => h('li', {}, h('span', {}, T(`trap.${row.code}`)), h('b', {}, numIn('result.trapCount', row.count)))))) : null,
+        scored.length ? h('section', { class: 'block' }, h('h2', {}, T('result.notes')),
+          notes.wrong.length ? notes.wrong.map(({ item, mine }) => noteView(item, mine)) : h('p', { class: 'ok-line' }, T('result.notesNone')),
+          notes.missed.length ? fold('missed', T('result.missedCount', { n: notes.missed.length }), notes.missed.map(({ item }) => noteView(item, null)), 'missed') : null) : null,
+        h('div', { class: 'row-do' },
+          notes.wrong.length ? h('button', { type: 'button', class: 'go', 'data-key': 'retry', onclick: () => begin({ mode: 'practice', only: notes.wrong.map(x => x.item.id) }) }, T('result.retryWrong')) : null,
+          h('button', { type: 'button', class: 'plain', 'data-key': 'again', onclick: () => askRestart('real', () => { ui.pick.scope = s.scope; begin({ mode: 'real' }); }, { here: true, result: true }) }, T('result.again')),
+          h('button', { type: 'button', class: 'plain', 'data-key': 'home', onclick: goHome }, T('result.home'))),
+        h('div', { class: 'row-do' }, langSwitch()))));
 }
 
 function goHome() { saveNow(); toEntry(); }
+
+// ── 성적표 카드: 결과 화면에서만 브라우저 안에서 그려 PNG로 내준다. 이름이나 기기 같은 사람 정보는 싣지 않는다. ──
+// 화면을 다시 그려도 같은 결과 · 같은 말이면 그려 둔 캔버스를 그대로 옮겨 단다(다시 칠하지 않는다).
+let card = { key: '', canvas: null, drawn: null, failed: false };
+function cardData(s, scored, self) {
+  const form = ui.form;
+  const rows = s.order.filter(id => id !== 'writing').map(id => {
+    const period = PLAN_ROWS[s.exam].find(([sid]) => sid === id)?.[1] ?? 1;
+    if (!scored.includes(id)) return { section: id, period, skipped: true };
+    const sc = scoreSection(form, s, id);
+    return { section: id, period, points: sc.points, max: sc.max };
+  });
+  // 가장 많이 놓친 능력은 영역마다 고른 것 가운데 맞힌 비율이 가장 낮은 하나만 싣는다.
+  let weak = null;
+  for (const id of scored) {
+    for (const row of weakness(form, s, id).rows) {
+      const rate = row.answered ? row.correct / row.answered : 1;
+      if (row.weakest && (!weak || rate < weak.rate)) weak = { skill: row.skill, rate };
+    }
+  }
+  return { exam: s.exam, rows, self: self && self.scored === self.total ? { points: self.points, max: self.max } : null, weakSkill: weak?.skill ?? null };
+}
+function shareView(s, scored, self) {
+  const selfDone = Boolean(self && self.scored === self.total);
+  if (!scored.length && !selfDone) return null;
+  const data = cardData(s, scored, self);
+  const key = JSON.stringify([ui.lang, data]);
+  if (card.key !== key) {
+    // 실패 안내는 그 결과 · 그 말의 카드에만 붙는다. 결과나 말이 바뀌면 새 카드로 처음부터.
+    const canvas = h('canvas', { width: CARD.width, height: CARD.height, 'aria-hidden': 'true' });
+    const model = cardModel(ui.lang, data);
+    card = { key, canvas, model, exam: s.exam, failed: false, drawn: drawCard(canvas, model) };
+    card.drawn.catch(() => {}); // 실패는 저장을 누를 때 알린다
+  }
+  return h('section', { class: 'share' }, card.canvas,
+    h('div', { class: 'share-do' },
+      h('button', { type: 'button', class: 'second small', 'data-key': 'card-save', onclick: saveCard }, T('card.save')),
+      card.failed ? h('p', { class: 'fine', role: 'status' }, T('card.failed')) : null));
+}
+async function saveCard() {
+  const mine = card;
+  // 앞에서 실패한 카드는 이번 누름에서 같은 캔버스에 다시 그린다(누르지 않으면 다시 그리지 않는다).
+  if (mine.failed) mine.drawn = drawCard(mine.canvas, mine.model);
+  try {
+    await mine.drawn;
+    await saveCanvas(mine.canvas, `topik-mock-${mine.exam}.png`, { share: phone() });
+    if (mine.failed && card === mine) { mine.failed = false; render(); }
+  } catch {
+    // 그사이 다른 결과로 넘어갔으면 그 화면에 알리지 않는다.
+    if (card !== mine) return;
+    mine.failed = true;
+    render();
+  }
+}
 
 function skillsView(id) {
   const w = weakness(ui.form, ui.state, id);
@@ -1288,7 +1384,7 @@ function skillsView(id) {
       h('span', { class: 'name' }, T(`skill.${row.skill}`)),
       h('span', { class: 'meter', 'aria-hidden': 'true', vars: { '--rate': row.answered ? (row.correct / row.answered).toFixed(3) : 0 } }, h('i', {})),
       h('span', { class: 'val' }, row.answered ? T('result.skillRow', { n: row.answered, m: row.correct }) : T('result.notCompared')),
-      h('span', { class: 'tag pen' }, T('result.weakest'))))),
+      h('span', { class: 'tag key' }, T('result.weakest'))))),
     w.rows.some(row => !row.answered) ? h('p', { class: 'fine' }, T('result.noAnswerSkills', { list: w.rows.filter(row => !row.answered).map(row => T(`skill.${row.skill}`)).join(', ') })) : null);
 }
 
@@ -1302,7 +1398,7 @@ function noteView(item, mine) {
     h('p', { class: 'nq', lang: 'ko' }, questionParts(item.question)),
     short ? passageView(item) : null,
     h('ul', { class: 'pair' },
-      mine != null ? h('li', { class: 'mine' }, h('span', { class: 'tag pen' }, T('result.mine')), h('span', { lang: 'ko' }, `${mine + 1}. ${item.choices[mine]}`)) : null,
+      mine != null ? h('li', { class: 'mine' }, h('span', { class: 'tag line' }, T('result.mine')), h('span', { lang: 'ko' }, `${mine + 1}. ${item.choices[mine]}`)) : null,
       h('li', { class: 'right' }, h('span', { class: 'tag ink' }, T('result.correct')), h('span', { lang: 'ko' }, `${item.answer + 1}. ${item.choices[item.answer]}`))),
     noteFigures(item, mine),
     h('p', { lang: ui.lang }, explanationOf(item)),
@@ -1319,7 +1415,7 @@ function noteFigures(item, mine) {
   const shown = [mine, item.answer].filter((c, k, all) => c != null && all.indexOf(c) === k);
   return h('div', { class: charts ? 'note-figs charts' : 'note-figs' }, shown.map(c => h('figure', { class: c === item.answer ? 'right' : 'mine' },
     figureOf(c),
-    h('figcaption', {}, h('span', { class: c === item.answer ? 'tag ink' : 'tag pen' }, T(c === item.answer ? 'result.correct' : 'result.mine')), h('span', { class: 'num' }, c + 1)))));
+    h('figcaption', {}, h('span', { class: c === item.answer ? 'tag ink' : 'tag line' }, T(c === item.answer ? 'result.correct' : 'result.mine')), h('span', { class: 'num' }, c + 1)))));
 }
 
 // ── 쓰기 스스로 매기기 ──
@@ -1328,13 +1424,13 @@ function selfView() {
   const total = writingSelfScore(ui.form, s);
   return h('div', { class: 'shell' },
     h('header', { class: 'strip' }, h('div', { class: 'strip-in' }, h('div', { class: 'where' }, h('b', { lang: 'en' }, EXAM_NAMES[s.exam]), h('span', {}, T('self.title'))))),
-    h('main', { class: 'result' },
+    h('main', { class: 'result self' }, h('div', { class: 'wrap' },
       h('h1', { class: 'title' }, T('self.title')),
       h('p', { class: 'lead-line' }, T('self.lead')),
       items.map(item => selfItem(item)),
       h('div', { class: 'row-do' },
         h('p', { class: 'self-total' }, num(total.running, 'big'), `/ ${total.max}`),
-        h('button', { type: 'button', class: 'go', 'data-key': 'self-done', onclick: () => { ui.view = 'exam'; window.scrollTo({ top: 0 }); render(); } }, T('self.done')))));
+        h('button', { type: 'button', class: 'go', 'data-key': 'self-done', onclick: () => { ui.view = 'exam'; window.scrollTo({ top: 0 }); render(); } }, T('self.done'))))));
 }
 
 function selfItem(item) {
