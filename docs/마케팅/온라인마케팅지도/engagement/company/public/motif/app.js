@@ -193,6 +193,7 @@ const S = {
   appliedRefreshSeq: 0,
   refreshInFlight: null,
   hiddenSeq: 0,
+  stateMutSeq: 0,
   switchSeq: 0,
   runSeq: 0,
   turnStatusSeq: 0,
@@ -286,7 +287,19 @@ async function api(path, { method = 'GET', body, timeoutMs = 35_000 } = {}) {
     clearTimeout(timer);
   }
 }
-const post = (path, body, opts) => api(path, { method: 'POST', body, ...opts });
+// web-r11 GA1: 서버 상태를 바꾸는 쓰기의 직전과 직후에 상태 변경 세대를 올리고, 그 전에 시작한 /state 조회를 공유하지 못하게 끊는다
+function markStateMutation() {
+  S.stateMutSeq += 1;
+  S.refreshInFlight = null;
+}
+async function post(path, body, opts) {
+  markStateMutation();
+  try {
+    return await api(path, { method: 'POST', body, ...opts });
+  } finally {
+    markStateMutation();
+  }
+}
 
 function errorText(err) {
   const code = err?.code || '';
@@ -466,10 +479,16 @@ function applyLook() {
   $('themeBtn').textContent = theme === 'light' ? T.themeToggleDark : T.themeToggleLight;
   $('largeTextBtn').setAttribute('aria-pressed', String(large));
 }
+// srv8 GE7: 교육 프로필, 진도, 설정 저장에 화면이 본 파기 세대와 교육 저장 세대 토큰을 함께 보내 낡은 화면의 저장을 서버가 거절하게 한다
+function withEduStateGuard(body) {
+  if (Number.isSafeInteger(S.state?.wipe_epoch)) body.expectedWipeEpoch = S.state.wipe_epoch;
+  if (typeof S.state?.edu_state_token === 'string' && S.state.edu_state_token) body.eduStateToken = S.state.edu_state_token;
+  return body;
+}
 function saveLook() {
   if (!S.state || S.state.locked || S.state.e2e_sealed_local_only) return;
   const settings = { theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', largeText: document.documentElement.dataset.largeText === '1' };
-  post('/action', { type: 'update_settings', compartment: S.compartment, settings }).catch(() => {});
+  post('/action', withEduStateGuard({ type: 'update_settings', compartment: S.compartment, settings })).catch(() => {});
 }
 
 // ── 시작 ──
@@ -703,14 +722,16 @@ async function logout(event) {
 }
 
 // ── 상태 ──
-async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice', { deferApply = false, inBoot = false } = {}) {
+async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice', { deferApply = false, inBoot = false, forceFresh = false } = {}) {
   const epoch = S.authEpoch;
   const reqComp = S.compartment;
   const expectedUserId = S.user?.id || null;
+  const reqCsrf = S.csrf;
   const hiddenSnap = S.hiddenSeq;
-  // web-r10 GA2: 같은 탭과 세대에서 이미 진행 중인 동일 조회가 있으면 중복 요청으로 순번을 밀지 않고 결과를 공유한다
+  const mutSnap = S.stateMutSeq;
+  // web-r10 GA2, web-r11 GA1: 같은 탭, 세대, 상태 변경 세대에서 이미 진행 중인 동일 조회만 공유하고 쓰기나 복귀 뒤에는 새로 조회한다
   const cur = S.refreshInFlight;
-  if (cur && cur.epoch === epoch && cur.comp === reqComp && cur.vessel === vessel && cur.hiddenSeq === hiddenSnap) {
+  if (!forceFresh && cur && cur.epoch === epoch && cur.comp === reqComp && cur.vessel === vessel && cur.hiddenSeq === hiddenSnap && cur.mutSeq === mutSnap) {
     const shared = await cur.promise;
     if (!shared) return null;
     if (epoch !== S.authEpoch || reqComp !== S.compartment) return null;
@@ -726,7 +747,7 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
     return deferApply ? shared : shared.data;
   }
   const seq = ++S.refreshSeq;
-  const entry = { seq, epoch, comp: reqComp, vessel, hiddenSeq: hiddenSnap, promise: null };
+  const entry = { seq, epoch, comp: reqComp, vessel, hiddenSeq: hiddenSnap, mutSeq: mutSnap, promise: null };
   const task = (async () => {
     try {
       const data = await api(`/state?compartment=${encodeURIComponent(reqComp)}&vessel=${vessel}`);
@@ -735,7 +756,7 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
         throw new MotifError(409, 'SESSION_USER_MISMATCH', data);
       }
       // GA1, A7, web-r10 GA2: 칸 전환이나 로그아웃, 더 최신 조회가 먼저 반영됐으면 늦게 온 옛 응답은 버린다
-      if (seq < S.appliedRefreshSeq || seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+      if (seq < S.appliedRefreshSeq || seq !== S.refreshSeq || mutSnap !== S.stateMutSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
       const result = { data, seq, epoch, comp: reqComp, vessel, applied: false };
       if (!deferApply && (!S.sessionMasked || inBoot)) {
         S.eduLoadFailed = false;
@@ -745,8 +766,10 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
       }
       return result;
     } catch (err) {
+      // web-r11 GA2: 이전 세션이나 이전 토큰으로 보낸 조회의 늦은 실패는 세션 오류든 아니든 현재 세션에 넘기지 않고 버린다
+      if (epoch !== S.authEpoch || (expectedUserId && S.user?.id !== expectedUserId) || (reqCsrf && S.csrf !== reqCsrf)) return null;
       if (err?.code === 'SESSION_USER_MISMATCH' || err?.code === 'CSRF_REJECTED') throw err;
-      if (seq !== S.refreshSeq || epoch !== S.authEpoch || reqComp !== S.compartment) return null;
+      if (seq !== S.refreshSeq || mutSnap !== S.stateMutSeq || reqComp !== S.compartment) return null;
       if (vessel === 'education') {
         S.eduLoadFailed = true;
         if (S.vessel === 'education') renderEdu();
@@ -876,9 +899,28 @@ async function checkSessionSync({ force = false, mask = false, refreshState = fa
     if (wantRefresh && gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
       let fresh = false;
       try {
-        let fetched = await refresh(undefined, { deferApply: true });
-        while (!fetched && S.refreshInFlight && S.refreshInFlight.epoch === epoch && epoch === S.authEpoch && S.user && !S.sessionSyncQueued) {
-          fetched = await S.refreshInFlight.promise;
+        let fetched = null;
+        try {
+          fetched = await refresh(undefined, { deferApply: true });
+          while (!fetched && S.refreshInFlight && S.refreshInFlight.epoch === epoch && epoch === S.authEpoch && S.user && !S.sessionSyncQueued) {
+            fetched = await S.refreshInFlight.promise;
+          }
+        } catch (revokeErr) {
+          // web-r11 GA4: 회사 칸 권한 회수는 개인 칸으로 옮긴 뒤 같은 확인 흐름에서 개인 칸 상태를 받아 검증하고 가림막 해제까지 마친다
+          if (revokeErr?.code !== 'COMPANY_ACCESS_REVOKED' || epoch !== S.authEpoch || !S.user) throw revokeErr;
+          toast(T.errCompanyRevoked);
+          S.pendingTextRetryByComp.delete('company');
+          S.compartment = 'personal';
+          resetCompartmentView();
+          if ($('textInput')) $('textInput').value = S.draftInputs.get(draftInputKey('personal')) || '';
+          fetched = await refresh(undefined, { deferApply: true, forceFresh: true });
+        }
+        // web-r11 GA3: 같은 세션의 정상 쓰기 응답이 순번을 밀어 복귀 조회가 버려졌으면 최신 상태를 최대 2회 새로 받아 판단한다
+        const sameSync = () => epoch === S.authEpoch && S.user && !S.sessionSyncQueued && !S.loggingOut;
+        for (let retry = 0; retry < 2 && !fetched && sameSync(); retry++) {
+          const pending = S.refreshInFlight;
+          if (pending && pending.epoch === epoch) fetched = await pending.promise;
+          if (!fetched && sameSync()) fetched = await refresh(undefined, { deferApply: true, forceFresh: true });
         }
         if (epoch !== S.authEpoch || !S.user) return;
         if (fetched?.data) {
@@ -1366,6 +1408,8 @@ function receiptRow(receipt) {
 }
 function confirmCard(data, text) {
   const intent = data.pending_action.type;
+  // srv8 GE5, GE6: 서버가 확인창마다 발급한 1회용 confirm_id를 그대로 돌려보내 다른 확인창과 섞이지 않게 한다
+  const confirmId = typeof data.pending_action.confirm_id === 'string' && data.pending_action.confirm_id ? data.pending_action.confirm_id : null;
   const openedWipeEpoch = Number.isSafeInteger(S.state?.wipe_epoch) ? S.state.wipe_epoch : null;
   const card = el('div', { class: 'confirm', role: 'group' }, el('p', { class: 'confirm-text', text: data.confirmation_prompt || '' }));
   const decide = async (decision, button) => {
@@ -1374,6 +1418,7 @@ function confirmCard(data, text) {
     const body = { type: 'confirm_voice_action', compartment: reqComp, intent, decision };
     if (intent !== 'wipe_all' && intent !== 'switch_casual_honorific') body.text = text;
     if (decision === 'confirm' && openedWipeEpoch !== null) body.expectedWipeEpoch = openedWipeEpoch;
+    if (confirmId) body.confirm_id = confirmId;
     const res = await run(() => post('/action', body), button);
     if (!res || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
     row.remove();
@@ -1429,7 +1474,7 @@ function renderEdu() {
     box.append(el('div', { class: 'note note-strong' }, el('p', { class: 'note-text', text: T.eduMinorNotice })));
   }
   const pick = patch => async e => {
-    const data = await run(() => post('/action', { type: 'update_edu_profile', compartment: S.compartment, profile: patch }), e?.currentTarget);
+    const data = await run(() => post('/action', withEduStateGuard({ type: 'update_edu_profile', compartment: S.compartment, profile: patch })), e?.currentTarget);
     if (data) applyState(data);
     // A11: 실패 시 서버 실제 프로필 값으로 드롭다운을 되돌리고 성공 시 최신 반영
     renderEdu();
@@ -1469,7 +1514,7 @@ function renderEdu() {
     list.append(el('li', { class: 'review' },
       el('div', { class: 'review-main' }, el('span', { class: 'review-label', text: clean(item.label_ko) }), el('span', { class: 'review-meta', text: [band, why].filter(Boolean).join('  ') })),
       btn(UI.reviewDone, async e => {
-        const data = await run(() => post('/action', { type: 'record_edu_progress', compartment: S.compartment, nodeId: item.node_id, result: 'mastered' }), e.currentTarget);
+        const data = await run(() => post('/action', withEduStateGuard({ type: 'record_edu_progress', compartment: S.compartment, nodeId: item.node_id, result: 'mastered' })), e.currentTarget);
         if (data) { applyState(data); renderEdu(); toast(UI.done); }
       }, 'btn btn-strong', { 'data-focus-key': `review-${item.node_id}` })));
   }
@@ -2047,9 +2092,13 @@ function wire() {
     if (document.visibilityState === 'hidden') {
       S.sessionSyncAt = 0;
       S.hiddenSeq += 1;
+      S.refreshInFlight = null;
       return;
     }
     if (document.visibilityState === 'visible') {
+      // web-r11 GA1: 숨겨진 동안 시작된 조회도 복귀 뒤에는 공유하지 않는다
+      S.hiddenSeq += 1;
+      S.refreshInFlight = null;
       if (S.user) checkSessionSync({ force: true, mask: true, refreshState: true });
       else if (S.booting) { if (!S.loggingOut) { S.sessionSyncQueued = true; S.sessionSyncNeedsRefresh = true; } }
       else if (!S.loggingOut && !$('login').hidden) boot();

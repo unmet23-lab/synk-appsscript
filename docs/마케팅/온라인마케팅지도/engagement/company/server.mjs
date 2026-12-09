@@ -417,6 +417,9 @@ export function createCompanyApp(options={}) {
   // r6 GA4 · r2 GA3/GA5 · r3 GA1/GA2/GA9/CA1: 기동 시 전체 취소 키를 요청 경로와 동일한 normReqId로 1회 정규화 이관한다.
   // 손상 본문 행은 원본을 삭제하지 않고 그대로 보존하면서 정규 키가 없을 때만 410 차단 표식을 함께 기록해 삭제 취소 차단을 유지한다.
   const hasCancelRow=store.db.prepare("SELECT 1 FROM documents WHERE kind='directTaskCancellations' AND id=?");
+  const isCancelObject=v=>Boolean(v&&typeof v==='object'&&!Array.isArray(v));
+  const isValidCancel=v=>isCancelObject(v)&&v.malformed!==true;
+  const readCancelRow=id=>{try{return store.get('directTaskCancellations',id);}catch{return null;}};
   inCancelTx(()=>{
     if(store.get('migrations','directTaskCancellations_canonical_v1'))return;
     const rows=store.db.prepare("SELECT id, body FROM documents WHERE kind='directTaskCancellations'").all();
@@ -431,18 +434,25 @@ export function createCompanyApp(options={}) {
       if(canonical===row.id)continue;
       let parsed=null;
       try{parsed=JSON.parse(row.body);}catch{parsed=null;}
-      if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)){
+      // web-r11 GA5: 정규 키 본문이 null이나 비객체면 유효한 취소 기록이 없는 것으로 보고 덮어쓰며, 정규 키에 유효한 기록이 확인된 뒤에만 구 키를 지운다
+      const existing=readCancelRow(canonical);
+      if(!isCancelObject(parsed)){
         malformedPreserved++;
         console.error('[company-server] directTaskCancellations migration preserved malformed row:',row.id);
-        if(!hasCancelRow.get(canonical)){
+        if(!isCancelObject(existing)){
           store.put('directTaskCancellations',canonical,{id:canonical,legacyId:row.id,malformed:true,migratedAt});
         }
         continue;
       }
-      if(!hasCancelRow.get(canonical)){
+      if(!isValidCancel(existing)){
         store.put('directTaskCancellations',canonical,{...parsed,id:canonical});
       }
-      store.remove('directTaskCancellations',row.id);
+      if(isValidCancel(readCancelRow(canonical))){
+        store.remove('directTaskCancellations',row.id);
+      }else{
+        malformedPreserved++;
+        console.error('[company-server] directTaskCancellations migration kept legacy row (canonical not valid):',row.id);
+      }
     }
     store.put('migrations','directTaskCancellations_canonical_v1',{version:1,migratedAt,malformedPreserved});
   });

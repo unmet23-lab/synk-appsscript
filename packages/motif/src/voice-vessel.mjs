@@ -320,7 +320,7 @@ const REALTIME_RULES = Object.freeze([
   // srv5 GC9 · srv6 C1 · srv6 GC8 · srv6-r2 CA2/GA8: 일반 '환율 알려/궁금/보여/확인/변동/어떻게 돼요?'와 통화명+환율 실시간 조회를 모두 잡되, 개념 질문('환율의 뜻', '원 달러 환율이 뭔지')만 통과시킨다
   Object.freeze({ kind: 'fx', re: /(?:(?:오늘|지금|현재|최신|실시간|요즘)\s*(?:[가-힣A-Za-z]+\s*){0,2}(?:환율|달러\s*시세|엔화\s*시세)|(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)?\s*환율(?:이|은|는|을|를)?\s*(?:얼마|몇|어때|어떨까|어떻게\s*돼|어떻게\s*되|시세|변동|오르|내리|떨어|올랐|내렸|떨어졌)|(?:달러|엔화|유로|위안)\s*(?:시세|얼마)|(?:(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)\s*)?환율(?:이|은|는|을|를)?\s*(?:좀\s*)?(?!.*(?:뜻|의미|개념|정의|원리|무엇|뭔지|뭔가요|뭐야))(?:알려|궁금|보여|확인|변동))/u }),
   Object.freeze({ kind: 'crypto', re: /(?:코인\s*시세|비트코인\s*(?:가격|시세|얼마)|이더리움\s*(?:가격|시세|얼마)|가상\s*화폐\s*시세)/u }),
-  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|모레|지금|현재|이번\s*주|주말)(?:\s+[가-힣A-Za-z0-9]{1,10}){0,2}\s*날씨|날씨\s*(?:어때|어떨까|알려|예보|궁금|보여|확인)|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
+  Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|모레|지금|현재|이번\s*주|주말)(?:\s+[가-힣A-Za-z0-9]{1,10}){0,2}\s*날씨|날씨(?:가|는|도)?\s*(?:좀\s*)?(?:어때|어떨까|알려|예보|궁금|보여|확인)|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
   Object.freeze({ kind: 'price', re: /(?:(?:최신|현재|지금|오늘|실시간|요즘)\s*(?:가격|시세|금값|유가|기름값)|(?:금값|유가|기름값)\s*(?:얼마|어때))/u }),
   Object.freeze({ kind: 'news', re: /(?:(?<![가-힣])속보|(?:최신|오늘|지금|실시간)\s*뉴스|방금\s*(?:나온|뜬)\s*소식)/u }),
 ]);
@@ -408,6 +408,8 @@ const RECURRING_VERB_LABEL = Object.freeze({
   제출해요: '제출', 제출합니다: '제출',
 });
 const RECURRING_RE = /(매주|매일|매달|매월|주마다|날마다)\s+([^,.!?\uFF1F\n]{2,30}?)(?:(?:\s*(?:을|를)\s*(해요|합니다|해))|\s*(?:을|를)?\s*(써요|씁니다|작성해요|작성합니다|보내요|보냅니다|만들어요|만듭니다|정리해요|정리합니다|검토해요|검토합니다|공유해요|공유합니다|기록해요|기록합니다|보고해요|보고합니다|진행해요|진행합니다|복습해요|복습합니다|확인해요|확인합니다|공부해요|공부합니다|운동해요|운동합니다|제출해요|제출합니다))(?=$|[\s,.!?\uFF1F])/u;
+// srv8 GD12: 문장의 주어가 제3자(팀장님 · 동료 · 가족 등)이면 본인 반복 과업으로 저장하지 않는다
+const THIRD_PARTY_SUBJECT_RE = /(?:^|\s)(?:팀장님|부장님|과장님|대표님|사장님|동료|친구|아내|남편|배우자|동생|형|오빠|누나|언니|어머니|아버지|엄마|아빠|부모님|선생님|교수님|아이|아들|딸|직원)(?:께서|이|가|은|는)(?=$|\s)/u;
 const RECURRING_QUESTION_RE = /(?:^|\s)(?:뭐|무엇|무슨|어떻게|언제|왜|어디|누가|몇\s*시|얼마나)(?=$|\s|[을를은는이가])/u;
 const FORBID_RE = /([^,.!?\n]{2,24}?)\s*(?:이야기|얘기)?\s*(?:은|는)?\s*먼저\s*(?:꺼내지|묻지|말하지)\s*(?:마|말아)/u;
 
@@ -516,6 +518,7 @@ export function extractTurnMemoryDeclarations({
     if (SECRET_OR_PII_RE.test(sent)) continue;
     // srv4 CC1 · srv4 GC11: 의문문('?'/'？')이나 의문사가 포함된 일상 질문은 반복 과업 선언으로 저장하지 않는다
     if (/^[?\uFF1F]/u.test(rawNorm.slice(entry.end).trimStart()) || RECURRING_QUESTION_RE.test(sent)) continue;
+    if (THIRD_PARTY_SUBJECT_RE.test(sent)) continue;
     const rec = RECURRING_RE.exec(sent);
     if (rec) {
       const objPart = rec[2].trim();
@@ -557,7 +560,10 @@ export function extractTurnMemoryDeclarations({
       const value = forbid[1].trim().replace(/^(?:(?:앞으로|이제부터|이제|제발|절대|절대로|다시는|다신|항상|늘|매번|그리고|근데|그런데|아|음)\s+)+/u, '');
       if (seenBoundaryCodes.size > 0 && [...seenBoundaryCodes].some(code => SAFE_BOUNDARY_TOPIC_RES[code]?.test(value))) continue;
       if (SECRET_OR_PII_RE.test(value) || SECRET_OR_PII_RE.test(sent)) continue;
-      const blockFamilySensitive = (compartment === 'company' || blockSensitiveRawForAge) && (sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent));
+      // srv8 GD1: 반복 과업 경로와 같게 가족·사생활 민감 원문 금지선은 T1 · 미확정 연령 · 회사 칸에서 저장 후보로 만들지 않는다
+      const isFamilyRaw = sentOverlapsFamily(entry) || FAMILY_PRIVATE_SENSITIVE_RE.test(value) || FAMILY_PRIVATE_SENSITIVE_RE.test(sent);
+      const blockFamilySensitive = isFamilyRaw && (trialTier !== 'T2' || compartment === 'company' || blockSensitiveRawForAge);
+      if (blockFamilySensitive && trialTier !== 'T2') out.blocked_sensitive_raw = true;
       const blockHealthForAge = (blockSensitiveRawForAge || compartment === 'company') && (HEALTH_SENSITIVE_RAW_RE.test(value.normalize('NFKC')) || HEALTH_SENSITIVE_RAW_RE.test(sent.normalize('NFKC')));
       if ([...value].length >= 2 && !blockFamilySensitive && !blockHealthForAge && !isMinorSafe) {
         push('core_declared', { slot_key: 'forbid_list', value, source: 'voice_turn' }, 'sensitive_raw', humanSlotLabel('forbid_list'));
@@ -927,9 +933,15 @@ export function processOneTapVoiceTurn({
       subjectId: st.subject_id,
       wipeEpoch,
     });
+    // srv8 GD4: 안전 제외 경계 주의 모드는 문장별 비중복 검사(같은 경계 주제 배제 포함)를 통과한 독립 금지선(forbid_list)을 경계와 함께 보존한다
+    const safeBoundaryCaution = !gate.blocked_high_risk && gate.caution_mode && gate.category === 'safe_boundary_exclusion';
     let allowed = gate.blocked_high_risk || gate.caution_mode
-      ? decl.events.filter(ev => ev.kind === 'safe_boundary_added')
+      ? decl.events.filter(ev => ev.kind === 'safe_boundary_added'
+        || (safeBoundaryCaution && ev.kind === 'core_declared' && ev.payload?.slot_key === 'forbid_list'))
       : decl.events;
+    // srv8 GD2: 이번 턴에서 민감 원문이나 금지선 선언이 추출되거나 걸러졌으면 그 원문을 외부 LLM으로 보내지 않는다
+    if (decl.events.some(ev => ev.payload?.slot_key === 'forbid_list')) block('forbid_list_declared');
+    if (decl.blocked_sensitive_raw || decl.events.some(ev => ev.sensitivity_tag === 'sensitive_raw' && ev.payload?.slot_key !== 'forbid_list')) block('sensitive_raw_declared');
     // GA6 · GA17: 미성년 안전 트랙에서는 민감 원문(sensitive_raw) 및 가족 · 사생활 민감 원문 사건을 절대 남기지 않는다
     if (result.minor_safe_track) {
       allowed = allowed.filter(ev => ev.sensitivity_tag !== 'sensitive_raw'

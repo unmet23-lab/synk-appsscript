@@ -80,7 +80,7 @@ async function fixture(t, { ai = false, aiFetch = null, trialTier } = {}) {
     async request(path, { body, raw, method = body === undefined && raw === undefined ? 'GET' : 'POST', headers = {} } = {}) {
       f.tick(1600);
       const post = !['GET', 'HEAD'].includes(method);
-      const res = await fetch(f.base + path, { method, redirect: 'manual', headers: { Cookie: this.cookie(), ...(post ? { 'Content-Type': 'application/json', Origin: ORIGIN, 'X-CSRF-Token': this.csrf } : {}), ...headers },
+      const res = await fetch(f.base + path, { method, redirect: 'manual', headers: { Cookie: this.cookie(), ...(post ? { 'Content-Type': 'application/json', Origin: ORIGIN, 'X-CSRF-Token': this.csrf } : (this.csrf ? { 'X-CSRF-Token': this.csrf } : {})), ...headers },
         ...(raw !== undefined ? { body: raw } : body === undefined ? {} : { body: JSON.stringify(body) }) });
       for (const row of res.headers.getSetCookie()) {
         this.setCookies.push(row);
@@ -165,6 +165,11 @@ test('웹 1길: 비로그인 세션 200 · 로그인 시작 Origin · returnTo=/
   assert.equal(state.data.persona.axes.length, 7);
   assert.equal(state.data.edu, null, '교육 그릇이 아니면 교육 · Strata를 싣지 않는다');
   assert.equal(state.headers.get('cache-control'), 'no-store');
+  // srv8 GE8: 로그인한 웹 세션도 GET /state에 세션 CSRF 토큰이 없거나 틀리면 403 CSRF_REJECTED
+  const noToken = await fetch(f.base + WEB_PREFIX + '/state', { headers: { Cookie: web.cookie() } });
+  assert.equal(noToken.status, 403);
+  assert.equal((await noToken.json()).error.code, 'CSRF_REJECTED');
+  assert.equal((await web.request(WEB_PREFIX + '/state', { headers: { 'X-CSRF-Token': 'wrong' } })).data.error.code, 'CSRF_REJECTED');
   // CSRF · Origin · 형식 · 주체 지정
   const turnBody = { text: '오늘 할 일 정리해 줘' };
   assert.equal((await web.request(WEB_PREFIX + '/turn', { body: turnBody, headers: { 'X-CSRF-Token': 'wrong' } })).status, 403);
