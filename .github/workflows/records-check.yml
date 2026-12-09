@@ -74,6 +74,7 @@ jobs:
             /desktop/assets/launcher/*.webp
             /experiences/synk-account/assets/**
             /experiences/synk-go-hub/assets/brand/**
+            /experiences/ai-one-task/assets/brand/**
             /experiences/idiom-daily/assets/brand/**
             /experiences/idiom-daily/assets/say/**
             /experiences/studio-fit/assets/brand/**
