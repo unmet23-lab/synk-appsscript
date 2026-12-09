@@ -154,7 +154,7 @@ export const 화면규칙 = new Map([
     필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'],
     // 사본 밖 synk.im 공용 자산. HTML의 src · href와 CSS의 url()이 이 절대 경로와 글자 그대로 같을 때만 통과한다.
     // 그 밖의 절대 경로와 외부 주소는 다른 화면과 같이 막는다(<link rel="canonical">만 이 화면의 공식 주소를 따로 허용한다)
-    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight.woff2', '/assets/v13/img/favicon.svg',
+    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight-Variable.woff2', '/assets/v13/img/favicon.svg',
       '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
     허용API: {
       HANDOFF_ENDPOINT: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff' },
@@ -166,7 +166,7 @@ export const 화면규칙 = new Map([
   [영문진단, {
     이름: '영문 60초 진단', 행동: 'boss_diagnosis_en_copy', 방문필수: true,
     필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'],
-    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight.woff2', '/assets/v13/img/favicon.svg',
+    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight-Variable.woff2', '/assets/v13/img/favicon.svg',
       '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
     허용API: {
       HANDOFF_ENDPOINT: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff' },

@@ -1198,7 +1198,7 @@ test('W4. 바뀐 안내 문구(usedNote · needConsent · codeHint)와 새 문�
   assert.equal(COPY.auditLink, '무료 광고 진단서 메일로 받기');
   assert.equal(PATHS.shift.cta.label, '솔리오 안내와 내려받기');
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  assert.ok(html.includes('<link rel="stylesheet" href="./style.css?v=5">'));
+  assert.ok(html.includes('<link rel="stylesheet" href="./style.css?v=6">'));
   assert.ok(html.includes('<script type="module" src="./app.js?v=5"></script>'));
 });
 
@@ -1446,7 +1446,7 @@ test('메타: canonical · og:url · schema.org JSON-LD(Organization + WebApplic
   assert.deepEqual(app.offers, { '@type': 'Offer', price: '0', priceCurrency: 'KRW' });
   assert.equal(app.publisher['@id'], org['@id']);
   assert.ok(!/[·—–]|ChatGPT|Claude|GPT|Gemini/.test(m[1]), 'JSON-LD 금지 문자 · 외부 AI 이름 없음');
-  for (const v of ['./style.css?v=5', './app.js?v=5']) assert.ok(html.includes(v), v);
+  for (const v of ['./style.css?v=6', './app.js?v=5']) assert.ok(html.includes(v), v);
 });
 
 test('이번에 더한 대외 문구에 가운뎃점 · 줄표 · 외부 AI 도구 이름이 없다', async () => {
