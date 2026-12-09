@@ -1,0 +1,113 @@
+# SYNK
+
+> 즐거울 때 가장 빠르게 흡수됩니다. 지식을 경험으로, 경험을 체화로. SYNK는 하나의 법인 아래 콘텐츠, 교육, 유학 정착, 브랜드 광고를 운영하는 SYNK 엔터테인먼트(5부서)와 실무를 대신하는 AI 도구 및 개인화 엔진을 만드는 SYNK SHIFT(3축)를 함께 운영합니다.
+
+지금 이용할 수 있는 서비스와 2027년 2월 정식 출시 예정 항목을 모든 페이지에 구분해 표시합니다. 측정하지 않은 효과나 입학, 비자, 취업, 매출 성과는 보장하지 않습니다.
+
+## 두 줄기 사업 구조
+
+### 1. SYNK 엔터테인먼트 (5개 부서)
+
+- **01 아티스트 (PULSE 로스터)**: 대표 버추얼 아이돌 2팀 8명(RIVET: 카린, 레아, 루이, 보니 / NOCTIN: 태혁, 카일, 제이든, 도하), 전속 솔로 모델 3인(윤슬, 노아, 시우), 오리지널 캐릭터 5종(몽글, 솔리오, 노야, 유주, 비토)을 운영합니다. 브랜드 맞춤 전속 모델과 3D 마스코트 제작 시 브랜드 전용 모델 학습 파일, 캐릭터 시트, 활용 가이드북과 10가지 실전 특전을 브랜드 자산으로 인도합니다.
+  - 아티스트 허브: https://synk.im/entertainment/artist/
+  - 한영 캐스팅북: https://synk.im/pulse/casting/ , https://synk.im/en/pulse/casting/
+  - 브랜드 전속 1장 제안서: https://synk.im/pulse/casting/proposal/ , https://synk.im/en/pulse/casting/proposal/
+- **02 콘텐츠**: 다국어 한국어 이야기 숏폼, 버추얼 아이돌 시리즈, SYNK WORLD 드라마 회화, AI 브리핑 라디오와 실무 라이브를 제작합니다.
+  - 콘텐츠 허브: https://synk.im/entertainment/contents/
+- **03 아카데미 (한국어 교육 및 AI 전문 교육)**:
+  - 한국어 교육: 한글 첫걸음 앱 미리 서울(Miri Seoul, 출시 준비 중), 드라마 회화 앱 나의 서울 드라마(SYNK WORLD, 지금 웹 미리보기 이용 가능), 로그인 없는 하루 세 문제 관용구(https://synk.im/korean/idioms/), TOPIK 4급 목표 정규 과정(2027년 2월 정식 출시, 사전예약 https://synk.im/reserve/).
+  - AI 전문 교육: 기업, 공공기관, 학교, 소상공인 대상 4가지 출강 형태(단일 특별강의 90분~2시간, 실무 집중 워크숍 4시간, 하루 마스터 7시간, 기관 맞춤 및 4주 과정)와 7개 대표 커리큘럼(2027년 2월 출강 시작). 1호 도서 『실전 AI & 바이브 코딩 매뉴얼』(https://synk.im/ai/book/)과 로그인 없는 3분 업무 체험(https://synk.im/shift/ai-one-task/)을 제공합니다.
+  - 아카데미 허브: https://synk.im/entertainment/academy/ , https://synk.im/ai/ , https://synk.im/korean/
+- **04 라이프 (SYNK PATH 유학, 일터 체험, 정착)**:
+  - 대학 공개 요강과 비자 재정 기준을 60초 안에 대조하는 유학 자격 확인(https://synk.im/study-abroad/check/), 도착 첫 72시간 4단계 체크리스트와 90일 정착 동행 PATH 앱(https://synk.im/path/app/), 7개 실사 일터 VR 체험(호텔 프런트, 무역 오피스, 병원 코디네이터, K뷰티 숍, 스페셜티 카페, IT 스타트업, 인천공항 체크인, https://synk.im/path/vr/), 입학 및 요양보호사 면접 연습, 서울 하루 여행 일정 체험(https://synk.im/try/travel/)을 제공합니다. 여권번호와 외국인등록번호는 입력받지 않으며 입학, 비자, 취업을 보장하지 않습니다.
+  - 라이프 허브: https://synk.im/entertainment/life/ , https://synk.im/study-abroad/
+- **05 마케팅 (광고 스튜디오 PULSE)**:
+  - 넷플릭스, tvN 출연 및 페이스북 1,000만 회 웹드라마 주연 이력을 가진 대표 양유호가 시선, 표정, 제품 연출을 직접 디렉팅합니다.
+  - 정가 기준: 제품 광고 사진 5장 9.9만원부터, 15초 세로 광고 29만원부터, 30초 광고와 편집본 59만원부터, 60초 브랜드 필름 또는 시리즈 3편 149만원부터, 기업 홍보영상 250만원부터.
+  - 제품과 로고는 AI가 다시 그리지 않고 고객 원본 파일을 그대로 배치하며, PULSE 전용 방에서 모델, 글 콘티, 컷별 장면 이미지를 단계마다 승인받고 영상을 제작합니다.
+  - 마케팅 허브 및 스튜디오: https://synk.im/entertainment/marketing/ , https://synk.im/studio/ , https://synk.im/en/studio/
+  - 무료 60초 광고 견적 진단: https://synk.im/studio/fit/
+  - 무료 60초 통합 맞춤 진단: https://synk.im/diagnosis/
+
+### 2. SYNK SHIFT (AI 도구 및 개인화 엔진 3축)
+
+- **01 솔리오 (SOLIO)**: 흩어진 할 일을 급한 순서로 줄 세우고 부서별 AI 직원 현황, 견적 답장 초안, 사업계획서 심사, 디자인실과 브랜드 팩, 원클릭 백업(Windows), 구독 관리, 커뮤니티를 한 화면에 모은 1인 사장님 AI 사무실 PC 앱입니다. Windows 64비트와 macOS 13 이상에서 회원 무료 미리보기판으로 이용할 수 있으며 정식 출시는 2027년 2월입니다.
+  - 소개 및 내려받기: https://synk.im/shift/solio/ , https://synk.im/#platform
+  - 커뮤니티: https://synk.im/solio/community/
+- **02 숏폼 자동 제작**: 가게 마스코트(고객 귀속 자산 분리), 매장 사진, 홍보 문구 한 줄로 15초 세로 홍보 영상을 제작하고 주요 숏폼 플랫폼의 AI 표시 기준을 지키는 원클릭 도구입니다.
+  - 소개: https://synk.im/shift/shortform/
+- **03 SYNK 모티프 (SYNK Motif) 및 아틀라스 (Atlas)**: 한 사람이 실제로 해 본 행동과 맥락을 기억해 주요 대화형 AI 도구 어디를 열어도 나를 다시 설명하지 않게 이어 주는 개인화 엔진입니다. 학습 영역에서는 아틀라스 8개 엔진이 틀린 낱말과 문형의 복습 간격을 개인별로 조절합니다.
+  - 소개: https://synk.im/shift/motif/ , https://synk.im/founder/#atlas
+
+## 실무 가이드 (SYNK Guides)
+
+- 실무 가이드 허브: https://synk.im/guides/
+- AI 모델 광고 영상 제작 비용과 진행 절차: https://synk.im/guides/ai-video-ad-cost/
+- 기업과 기관 AI 실무 출강 커리큘럼과 강사 섭외 기준: https://synk.im/guides/company-ai-training/
+- 1인 사장님 AI 업무 자동화 시작 순서와 솔리오 활용법: https://synk.im/guides/solo-ai-automation/
+- 한국 유학 첫해 비용과 도착 후 첫 72시간 정착 체크리스트: https://synk.im/guides/korea-study-cost-checklist/
+
+## 무료 웹 체험과 도구
+
+- 60초 맞춤 진단: https://synk.im/diagnosis/
+- 60초 광고 견적 진단: https://synk.im/studio/fit/
+- 내 업무 3분 웹 체험: https://synk.im/shift/ai-one-task/
+- 60초 유학 자격과 첫해 비용 확인: https://synk.im/study-abroad/check/
+- 하루 세 문제 한국어 관용구(원어민 음성과 말하기 비교): https://synk.im/korean/idioms/
+- 무료 실무 프롬프트 모음: https://synk.im/prompts/
+- SYNK WORLD 한국어 연습과 게임: https://synk.im/world/
+
+## 출판 도서
+
+- SYNK 1호 도서 『실전 AI & 바이브 코딩 매뉴얼』 (저자 양유호): 84쪽 고해상도 PDF, 11종 실무 작업 폴더, 12주 또는 24주 독자 웹북 및 솔리오 PC 앱 서재 연동.
+  - 한국어: https://synk.im/ai/book/
+  - English: https://synk.im/ai/book/en/
+  - Монгол: https://synk.im/ai/book/mn/
+
+## 주요 페이지 색인
+
+- 홈: https://synk.im/ | English: https://synk.im/en/ | Монгол: https://synk.im/ub/?lang=mn
+- SYNK 엔터테인먼트: https://synk.im/entertainment/ | English: https://synk.im/en/entertainment/
+- SYNK SHIFT: https://synk.im/shift/ | English: https://synk.im/en/shift/
+- 회사 소개 및 창업자 양유호: https://synk.im/founder/ | English: https://synk.im/en/founder/
+- AI 전문 교육: https://synk.im/ai/ | English: https://synk.im/en/ai/
+- 광고 스튜디오 PULSE: https://synk.im/studio/ | English: https://synk.im/en/studio/
+- 한국어 교육: https://synk.im/korean/ | English: https://synk.im/en/korean/
+- 교실: https://synk.im/classroom/ | English: https://synk.im/en/classroom/
+- 유학 안내: https://synk.im/study-abroad/ | English: https://synk.im/en/study-abroad/
+- 취업 준비: https://synk.im/job/ | English: https://synk.im/en/job/
+- 정착 모임: https://synk.im/community/ | English: https://synk.im/en/community/
+- 2027년 2월 출시 사전예약: https://synk.im/reserve/
+- 개인정보처리방침: https://synk.im/privacy/
+- 이용약관: https://synk.im/terms/
+- 데이터 삭제 안내: https://synk.im/data-deletion/
+
+## In English (Summary)
+
+SYNK operates two branches under one company: SYNK Entertainment (five departments: Artist, Contents, Academy, Life, and Marketing) and SYNK SHIFT (three practical AI products and engines: SOLIO desktop AI office app, One-Click Shortform Studio, and SYNK Motif personalization engine).
+
+- **SYNK Entertainment**:
+  - **Artist & PULSE Advertising Studio** (https://synk.im/en/studio/ , https://synk.im/en/pulse/casting/ , https://synk.im/en/pulse/casting/proposal/): Actor-directed AI commercial video production led by founder Yuho Yang. Roster includes 2 virtual idol groups (8 members: RIVET and NOCTIN), 3 exclusive solo models (Yunseul, Noah, Siwoo), and 5 original characters (Mongle, Solio, Noya, Yuzu, Bito), plus bespoke brand models with trained LoRA file delivery and 10 commercial perks. Fixed pricing starts at KRW 99,000 for 5 product photos, KRW 290,000 for a 15s vertical ad, KRW 590,000 for a 30s ad with edits, KRW 1,490,000 for a 60s brand film, and KRW 2,500,000 for a corporate film. Original product and logo files are preserved without redrawing, and every scene image is approved before video production.
+  - **Academy** (https://synk.im/en/ai/ , https://synk.im/en/korean/): Practical hands-on AI lectures (four formats from 90-minute talks to 4-week cohorts starting February 2027), SYNK Book No.01 "Practical AI & Vibe Coding Manual" (https://synk.im/ai/book/en/), and Korean language programs including SYNK WORLD (https://synk.im/world/).
+  - **Life / SYNK PATH** (https://synk.im/en/study-abroad/ , https://synk.im/path/app/ , https://synk.im/path/vr/): Study-in-Korea eligibility and first-year cost check, 7 live-action workplace VR experiences, and first-72-hours arrival checklist. Does not guarantee admission, visas, jobs, or residence.
+- **SYNK SHIFT** (https://synk.im/en/shift/):
+  - **SOLIO**: Free member preview AI office desktop app for Windows 64-bit and macOS 13 or later (official launch February 2027), helping solo founders manage daily priorities, quote reply drafts, business plan reviews, brand packs, backups, and AI subscriptions.
+  - **Shortform Studio**: One-line 15-second vertical promo video pipeline with client-owned store mascots and platform AI disclosure compliance.
+  - **SYNK Motif & Atlas**: Context-carrying personalization engine across everyday AI tools and adaptive memory scheduling for Korean learning.
+
+## 공식 채널 (Official Channels)
+
+- LinkedIn 회사: https://www.linkedin.com/company/synk-im/
+- LinkedIn 창업자: https://www.linkedin.com/in/yuhobuilds/
+- PULSE: YouTube https://www.youtube.com/@synkpulse , Instagram https://www.instagram.com/synkpulse/ , TikTok https://www.tiktok.com/@synkpulse , X https://x.com/synk_pulse , Facebook https://www.facebook.com/synkpulse
+- 아티스트 공식 YouTube: SYNK Originals https://www.youtube.com/@synkoriginals , RIVET https://www.youtube.com/@rivet_synk , NOCTIN https://www.youtube.com/@noctin_synk
+- SYNK SHIFT: YouTube https://www.youtube.com/@synkshift , YouTube KR https://www.youtube.com/@synkshift_kr , Instagram https://www.instagram.com/synkshift_ai/ , TikTok https://www.tiktok.com/@synkshift_ai , Threads https://www.threads.com/@synkshift , X https://x.com/synkshift
+- AI 브리핑 및 교육: YouTube https://www.youtube.com/@synkbrief , Instagram https://www.instagram.com/synkbrief/ , TikTok https://www.tiktok.com/@synkbrief , Naver Blog https://blog.naver.com/synkshift , Substack https://synklab.substack.com/ , KakaoTalk https://pf.kakao.com/_kvlrX , Pinterest https://www.pinterest.com/synkshift/
+- 한국어 교육 (아카데미): YouTube https://www.youtube.com/@synkkorean , Instagram https://www.instagram.com/synk.mn/ , TikTok https://www.tiktok.com/@synk.mn , Facebook https://www.facebook.com/synkworld
+- 창업자 양유호: YouTube https://www.youtube.com/@yuhobuilds , Instagram https://www.instagram.com/yuhobuilds/ , Threads https://www.threads.com/@yuhobuilds , Tistory https://yuhobuilds.tistory.com/ , Behance https://www.behance.net/yuhobuilds
+- GitHub: https://github.com/unmet23-lab
+
+## Contact
+
+- Email: hello@synk.im
+- Inquiry Form: https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform

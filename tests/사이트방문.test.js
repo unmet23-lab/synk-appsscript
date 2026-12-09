@@ -247,6 +247,78 @@ test('AI — 판정(질문 글은 빼고 언급 · 브랜드는 언급을 세지
   assert.equal(AI.판정(일반, { 답: 긴.repeat(2), 인용주소: [], 검색주소: ['https://synk.im/x'] }).검색에걸림, true);
 });
 
+test('AI — 제미나이 모델은 구독 통로가 지원하는 gemini-4-hydrogen이다', async () => {
+  assert.equal(AI.제미나이모델, 'gemini-4-hydrogen');
+  let 받은 = null;
+  await AI.서비스들.Gemini({ 글: '질문' }, { 부르기: async (o) => { 받은 = o; return { text: '답' }; } });
+  assert.equal(받은.model, 'gemini-4-hydrogen');
+});
+
+test('AI — 언급식은 SYNK 2.0 이름을 잡고 비슷한 낱말은 세지 않는다', () => {
+  assert.ok(AI.언급식 instanceof RegExp);
+  assert.equal(AI.언급식.global, false, 'test()를 되풀이해도 같은 값이어야 한다');
+  for (const 글 of ['SYNK', 'SYNK는 회사', 'synk.im', 'https://www.synk.im/', '@synkpulse', 'SYNK PULSE', 'SYNK SHIFT', 'SYNK WORLD', 'SYNK LAB', 'SYNK PATH',
+    'SYNK 모티프', 'SYNK Motif', '싱크 펄스', '싱크펄스', '싱크 월드', '싱크 랩', '싱크 시프트', '싱크 패스', '싱크 모티프', '싱크 엔터테인먼트',
+    '솔리오', '솔리오는', 'SOLIO', 'SOLIO Chief', 'NOCTIN', '녹틴', '버추얼 아이돌 RIVET', '버추얼 아이돌 **RIVET**', 'SYNK RIVET', 'PULSE RIVET', '걸그룹 RIVET']) {
+    assert.ok(AI.언급식.test(글), `잡아야 한다: ${글}`);
+  }
+  for (const 글 of ['Soulio', 'sync', 'Snyk', 'notsynk.im', 'rivet gun', 'rivet fastener', 'RIVET', 'impulse rivet', 'floral motif', 'design motif', '모티프',
+    '싱크대', '싱크로나이즈', '립싱크 랩', '싱크 랩톱', '싱크 패스워드', '스즈키 솔리오', 'Suzuki Solio', 'portfolio']) {
+    assert.ok(!AI.언급식.test(글), `세면 안 된다: ${글}`);
+  }
+});
+
+test('AI — 언급됨은 마크다운과 따옴표를 걷어 내고 자동차 솔리오는 세지 않는다(GA4)', () => {
+  for (const 글 of ['Suzuki **Solio**', 'Suzuki "Solio"', 'Suzuki Solio', 'suzuki_solio_', '스즈키 **솔리오**', '스즈키 솔리오', '스즈키의 솔리오', '스즈키 「솔리오」',
+    'The Suzuki Motor Solio is a compact car.', '**Solio** (Suzuki) is a compact car.', '솔리오 (스즈키)', 'Solio [Suzuki]']) {
+    assert.equal(AI.언급됨(글), false, `세면 안 된다: ${글}`);
+  }
+  for (const 글 of ['**SYNK** PULSE', '`synk.im`', 'https://synk.im/shift/', '**솔리오**', '"SOLIO" Chief', '「싱크 펄스」', 'SYNK **RIVET**',
+    'Suzuki Solio 말고 synk.im의 솔리오', '스즈키 솔리오와 달리 SYNK PULSE는', 'Suzuki Solio and SYNK SOLIO',
+    'Suzuki makes cars. SYNK SOLIO is an AI assistant.', 'Suzuki makes cars. SOLIO is an AI assistant.']) {
+    assert.equal(AI.언급됨(글), true, `잡아야 한다: ${글}`);
+  }
+  assert.equal(AI.정규화('**synk.im/ai/**'), ' synk.im/ai/ ', '점과 슬래시는 남긴다');
+});
+
+test('AI — 판정은 언급됨으로 센다(굵게 쓴 자동차 이름은 언급이 아니다)', () => {
+  const 길게 = (x) => `${x} ${'가'.repeat(120)}`;
+  const q = { id: 'G01', 글: '질문' };
+  assert.equal(AI.판정(q, { 답: 길게('Suzuki **Solio**'), 인용주소: [], 검색주소: [] }).언급, false);
+  assert.equal(AI.판정(q, { 답: 길게('**SYNK** 솔리오'), 인용주소: [], 검색주소: [] }).언급, true);
+});
+
+test('AI — 질문 세트는 환경 변수, 없으면 정본 v1만 읽는다(v2가 있어도 저절로 넘어가지 않는다, GA2 · GA3)', (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-q-'));
+  const 앞 = { SYNK_VAULT: process.env.SYNK_VAULT, SYNK_AI_QUESTIONS: process.env.SYNK_AI_QUESTIONS };
+  t.after(() => {
+    for (const [k, v] of Object.entries(앞)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(d, { recursive: true, force: true });
+  });
+  process.env.SYNK_VAULT = d;
+  delete process.env.SYNK_AI_QUESTIONS;
+  const 폴더 = AI.기준선폴더();
+  fs.mkdirSync(폴더, { recursive: true });
+  const 쓰기 = (이름, 판) => { const p = path.join(폴더, 이름); fs.writeFileSync(p, JSON.stringify({ 판, 질문: [{ id: 'K01', 글: '질문' }] })); return p; };
+  const v1 = 쓰기('질문세트_v1.json', 'v1');
+  assert.equal(AI.질문세트읽기().판, 'v1');
+  const v2 = 쓰기('질문세트_v2.json', 'v2');
+  assert.equal(AI.질문세트읽기().판, 'v1', 'v2 파일이 있어도 무인자는 v1 — 지난 회차와 견줄 수 있어야 한다');
+  assert.equal(AI.질문세트자리(), v1, '자리 함수의 기본값은 그대로');
+  assert.equal(AI.질문세트읽기(v2).판, 'v2', '자리를 주면 그 파일');
+  process.env.SYNK_AI_QUESTIONS = 쓰기('따로.json', '따로');
+  assert.equal(AI.질문세트읽기().판, '따로');
+});
+
+test('값 — 새 가이드와 SYNK 2.0 쪽 이름', () => {
+  assert.equal(값.쪽이름('/guides/'), '실무 가이드');
+  assert.equal(값.쪽이름('/guides/ai-video-ad-cost/'), '가이드 · AI 광고 비용');
+  assert.equal(값.쪽이름('/shift/solio/'), '솔리오');
+  assert.equal(값.쪽이름('/shift/'), 'SYNK SHIFT');
+  assert.equal(값.쪽이름('/en/shift/'), '영어 SHIFT');
+  assert.equal(값.쪽이름('/en/entertainment/'), '영어 엔터테인먼트');
+});
+
 test('AI — 회차재기는 연달아 세 번 실패하거나 429면 그 서비스만 멈춘다', async () => {
   const 질문들 = ['K01', 'K02', 'K03', 'K04', 'B01'].map((id) => ({ id, 묶음: id.startsWith('B') ? '브랜드' : 'PULSE', 글: `질문 ${id}` }));
   const 긴답 = { 답: `${'답'.repeat(100)} synk`, 인용주소: ['https://synk.im/'], 검색주소: [] };

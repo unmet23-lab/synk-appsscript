@@ -68,6 +68,34 @@ export function buildExternalStoresHtml(channelsData, lang, ui, variant = 'foote
   return `<div class="b-stores" data-qa="external-stores">\n          <p class="b-stores-lab">${escHtml(ui.storesLabel)}</p>\n          <div class="b-stores-links">${links}</div>${hint}\n        </div>`;
 }
 
+/**
+ * 언어판 하나의 구조화 데이터(Organization #org + Book + 요금제별 Offer)를 만든다. 이름 · 설명 · 가격은 문구 파일 값 그대로 쓴다.
+ * 줄을 나눠 적는다: 한 줄로 이으면 닫는 중괄호가 겹쳐 「채우지 않은 자리」 검사에 걸린다. `<`는 이스케이프해 script가 일찍 닫히지 않는다.
+ */
+export function buildBookJsonLd({ COPY, UI, LOCALE }) {
+  const org = { '@id': 'https://synk.im/#org' };
+  const data = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Organization', ...org, name: 'SYNK', url: 'https://synk.im/', logo: 'https://synk.im/assets/v13/img/synk-master-dark.svg' },
+      {
+        '@type': 'Book',
+        '@id': `${LOCALE.canonical}#book`,
+        name: `${COPY.titleA} ${COPY.titleB}`,
+        description: UI.description,
+        url: LOCALE.canonical,
+        image: 'https://synk.im/assets/v13/og/ai-book.jpg?v=5f6767bd97',
+        inLanguage: LOCALE.lang,
+        bookFormat: 'https://schema.org/EBook',
+        author: { '@type': 'Person', '@id': 'https://synk.im/#founder', name: LOCALE.lang === 'ko' ? '양유호' : 'Yuho Yang' },
+        publisher: org,
+        offers: COPY.plans.map((p) => ({ '@type': 'Offer', sku: p.productId, name: p.name, price: String(p.price), priceCurrency: LOCALE.currency, url: LOCALE.canonical, seller: org })),
+      },
+    ],
+  };
+  return `<script type="application/ld+json">\n${JSON.stringify(data, null, 1).replace(/</g, '\\u003c')}\n</script>`;
+}
+
 /** 지은 HTML의 로컬 주소(href · src 중 바깥 · 메일 · 데이터 · # · / 로 시작하지 않는 것)를 가른다.
  *  - 폴더 주소(…/로 끝남)는 언어 전환 같은 <a href>에서만 받는다(links).
  *  - <img src> · <script src> · <link href> 같은 자산 태그가 폴더 주소(src="./" 등)를 가리키면 errors에 넣는다(디렉터리 자산 금지).
@@ -214,6 +242,7 @@ if (IS_MAIN) {
       SHEET_STORES: sheetStores,
       SUPPORT: B.rich(COPY.footSupportLabel || '문의'),
       OG_LOCALE: L.og,
+      JSONLD: buildBookJsonLd(L.pack),
       PAYLABEL: B.esc(B.payLabel(COPY.plans[0].price, B.MODES.preorder)),
     };
     if (COPY.methods.length < 1 || COPY.proofs.length < 1) fail(`${L.file}: 결제 수단 · 증빙이 비었어요`);
@@ -269,6 +298,18 @@ if (IS_MAIN) {
     const where = `${L.dir ? `${L.dir}/` : ''}index.html`;
     const html = read(path.join(OUT, L.dir, 'index.html'));
     if (/\{\{|\}\}/.test(html)) fail(`${where}에 채우지 않은 {{자리}}가 남았어요`);
+    try {
+      const book = JSON.parse((html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/) || [, ''])[1])['@graph'].find((n) => n['@type'] === 'Book');
+      if (book.inLanguage !== L.lang || book.url !== L.pack.LOCALE.canonical || book.offers.length !== L.pack.COPY.plans.length) fail(`${where}: Book JSON-LD가 언어판과 맞지 않아요`);
+      // 판매 항목마다 상품 번호 · 양수 가격 · 3자리 통화가 모두 있어야 한다("undefined" 글자로 새지 않게)
+      book.offers.forEach((o, i) => {
+        const bad = [];
+        if (typeof o?.sku !== 'string' || !o.sku.trim() || o.sku === 'undefined') bad.push(`sku ${JSON.stringify(o?.sku)}`);
+        if (typeof o?.price !== 'string' || !/^\d+$/.test(o.price) || Number(o.price) <= 0) bad.push(`price ${JSON.stringify(o?.price)}`);
+        if (typeof o?.priceCurrency !== 'string' || !/^[A-Z]{3}$/.test(o.priceCurrency)) bad.push(`priceCurrency ${JSON.stringify(o?.priceCurrency)}`);
+        if (bad.length) fail(`${where}: Book JSON-LD offers ${i + 1}번째가 비었거나 틀렸어요(${bad.join(', ')})`);
+      });
+    } catch (err) { fail(`${where}: JSON-LD를 읽지 못해요: ${err.message}`); }
     if (/docs\/브랜드_폰트/.test(html)) fail(`${where}에 원본 서체 경로가 남았어요`);
     if (/fonts\.googleapis|cdn\.jsdelivr|sun-typeface|fonts\.gstatic|unpkg|cdnjs/i.test(html)) fail(`${where}가 바깥 CDN을 불러요`);
     if (!html.includes(`<html lang="${L.lang}">`)) fail(`${where}: <html lang="${L.lang}">이 아니에요`);

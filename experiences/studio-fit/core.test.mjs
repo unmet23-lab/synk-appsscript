@@ -410,9 +410,10 @@ test('공개 화면 소스에 런칭가 · 월 묶음 · 확정 약속 · 제작
   ];
   for (const f of files) {
     let text = fs.readFileSync(path.join(HERE, f), 'utf8');
-    // 진단서 규칙 표는 손님 글에서 「보장」 같은 표현을 찾아 알려 주는 쪽이라 그 낱말을 담는다. 공식 브랜드 SVG 로고·파비콘 파일 경로만 제외하고 고객 문구의 SVG 언급은 막는다
+    // 진단서 규칙 표는 손님 글에서 「보장」 같은 표현을 찾아 알려 주는 쪽이라 그 낱말을 담는다. 공식 브랜드 SVG 로고·파비콘 파일 경로와 JSON-LD 조직 로고 PNG 주소만 제외하고 고객 문구의 SVG · PNG 언급은 막는다
     if (f === 'audit.mjs') text = text.replace(/보장/g, '');
     text = text.replace(/\.\/assets\/brand\/(?:synk-master-dark|favicon)\.svg/g, '').replace(/type="image\/svg\+xml"/g, '');
+    text = text.replace(/"logo":"https:\/\/synk\.im\/assets\/favicon-synk-20260919-32\.png"/g, '');
     for (const re of banned) assert.ok(!re.test(text), `${f}: ${re}`);
   }
   // 정가 숫자는 지금 판매가 다섯 가지 밖의 「만원」을 쓰지 않는다

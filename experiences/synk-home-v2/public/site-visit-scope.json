@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "measured": [
+    "/",
+    "/founder/",
+    "/en/",
+    "/en/founder/",
+    "/korean/",
+    "/classroom/",
+    "/study-abroad/",
+    "/job/",
+    "/community/",
+    "/ai/",
+    "/studio/",
+    "/en/korean/",
+    "/en/classroom/",
+    "/en/study-abroad/",
+    "/en/job/",
+    "/en/community/",
+    "/en/ai/",
+    "/en/studio/",
+    "/korean/idioms/",
+    "/shift/ai-one-task/",
+    "/studio/fit/",
+    "/study-abroad/check/",
+    "/ai/manual/",
+    "/entertainment/",
+    "/entertainment/artist/",
+    "/entertainment/contents/",
+    "/entertainment/academy/",
+    "/entertainment/life/",
+    "/entertainment/marketing/",
+    "/shift/",
+    "/shift/solio/",
+    "/shift/shortform/",
+    "/shift/motif/",
+    "/en/entertainment/",
+    "/en/shift/",
+    "/diagnosis/",
+    "/guides/",
+    "/guides/ai-video-ad-cost/",
+    "/guides/company-ai-training/",
+    "/guides/solo-ai-automation/",
+    "/guides/korea-study-cost-checklist/"
+  ],
+  "excluded": [
+    "/ub/",
+    "/reserve/",
+    "/reserve/play/",
+    "/reserve/path/",
+    "/reserve/solio/",
+    "/path/workday/",
+    "/path/trade/",
+    "/path/medical/",
+    "/path/kbeauty/",
+    "/path/cafe/",
+    "/path/startup/",
+    "/path/airport/",
+    "/path/partners/",
+    "/path/vr/",
+    "/path/app/",
+    "/pulse/casting/",
+    "/en/pulse/casting/",
+    "/pulse/casting/proposal/",
+    "/en/pulse/casting/proposal/",
+    "/try/travel/",
+    "/world/",
+    "/world/desktop.html",
+    "/world/mobile.html",
+    "/privacy/",
+    "/terms/",
+    "/data-deletion/",
+    "/solio/community/",
+    "/id/",
+    "/account/platform.html",
+    "/ai/book/",
+    "/ai/book/en/",
+    "/ai/book/mn/",
+    "/prompts/",
+    "/brief/skills/",
+    "/builds/"
+  ],
+  "retiredMeasured": [
+    {
+      "path": "/lab/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/pulse/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/path/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/atlas/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/lab/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/pulse/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/path/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/en/atlas/",
+      "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/mn/",
+      "until": "2026-11-30T07:50:51.000Z"
+    }
+  ]
+}

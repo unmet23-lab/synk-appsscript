@@ -1,8 +1,8 @@
 // synk.im SYNK 2.0 전수 점검. node experiences/synk-home-v2/qa.mjs
-// 1단계(정적, 항상): 30쪽과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
+// 1단계(정적, 항상): 35쪽과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
-//   내부 링크와 앵커, 확정문구표 문구, publish-platform-release.cjs planSite 실증(0.5.44 → 0.5.99 모의 매니페스트)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 30쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
+//   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.44 → 0.5.99 모의 매니페스트)
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 35쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
 //   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
@@ -23,6 +23,7 @@ const ROUTES = [
   '/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/academy/', '/entertainment/life/',
   '/entertainment/marketing/', '/ai/', '/korean/', '/classroom/', '/study-abroad/', '/job/', '/community/', '/studio/',
   '/shift/', '/shift/solio/', '/shift/shortform/', '/shift/motif/', '/founder/',
+  '/guides/', '/guides/ai-video-ad-cost/', '/guides/company-ai-training/', '/guides/solo-ai-automation/', '/guides/korea-study-cost-checklist/',
   '/en/', '/en/entertainment/', '/en/shift/', '/en/founder/', '/en/studio/', '/en/ai/',
   '/en/korean/', '/en/classroom/', '/en/study-abroad/', '/en/job/', '/en/community/',
 ];
@@ -74,7 +75,7 @@ for (const r of ROUTES) {
 }
 if (Object.keys(html).length === ROUTES.length) ok(`한국어 ${ROUTES.filter((r) => !r.startsWith('/en/')).length}쪽과 영어 ${ROUTES.filter((r) => r.startsWith('/en/')).length}쪽, 모두 ${ROUTES.length}쪽 있음`);
 
-// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 30쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
+// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 35쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
 const rules = publicRules();
 const textFiles = [];
 (function walk(dir) {
@@ -327,6 +328,45 @@ const DEVIATE = new Map([
   if (!miss) ok(`확정문구표(한국어, 영어) 문구 ${total}건이 쪽마다 글자 그대로 들어 있음`);
 }
 
+// 1-8. 구조화 데이터와 보이는 FAQ, llms.txt, sitemap.xml
+{
+  let bad = 0, faqs = 0;
+  const chk = (c, m) => { if (!c) { bad++; fail(m); } };
+  let org = '';
+  for (const [r, s] of Object.entries(html)) {
+    let graph = [];
+    try { graph = [...s.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => JSON.parse(m[1])['@graph']); } catch (e) { chk(false, `${r}: JSON-LD 해석 실패 ${e.message}`); }
+    for (const o of graph.filter((n) => n['@type'] === 'Organization')) {
+      // founder는 언어마다 이름이 달라(양유호 · Yuho Yang) 빼고 견주고, 아래에서 따로 본다
+      const { founder, ...rest } = o;
+      const t = JSON.stringify(rest);
+      if (!org) org = t;
+      chk(o['@id'] === 'https://synk.im/#org' && o.sameAs?.length === 27 && t === org, `${r}: Organization(#org)이 다른 쪽과 다름`);
+      // 창업자 쪽은 같은 @graph에 Person 전체가 있어 참조만, 나머지 쪽은 단독 파서에서도 비지 않게 종류와 이름을 함께 싣는다
+      const fullPerson = graph.some((n) => n['@type'] === 'Person' && n['@id'] === 'https://synk.im/#founder' && n.sameAs);
+      const name = r.startsWith('/en/') ? 'Yuho Yang' : '양유호';
+      chk(founder?.['@id'] === 'https://synk.im/#founder' && (fullPerson || (founder['@type'] === 'Person' && founder.name === name)),
+        `${r}: Organization.founder가 #founder Person(${name})이 아님`);
+    }
+    const page = graph.filter((n) => n['@type'] === 'FAQPage');
+    const seen = [...s.matchAll(/<details class="faq-item"( open)?><summary>([\s\S]*?)<\/summary><div class="faq-a"><p>([\s\S]*?)<\/p><\/div><\/details>/g)];
+    chk(page.length <= 1 && (page.length === 1) === (seen.length > 0), `${r}: FAQPage ${page.length}개인데 보이는 FAQ ${seen.length}건`);
+    if (!page.length) continue;
+    faqs++;
+    const plain = (t) => decode(t.replace(/<[^>]+>/g, ''));
+    chk(JSON.stringify(seen.map((m) => [plain(m[2]), plain(m[3])])) === JSON.stringify(page[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text])), `${r}: 보이는 FAQ와 FAQPage JSON-LD 글자가 다름`);
+    chk(seen.length && seen[0][1] && seen.slice(1).every((m) => !m[1]), `${r}: FAQ는 첫 항목만 펼쳐 둔다`);
+  }
+  chk(faqs === 11, `FAQPage가 있는 쪽 ${faqs}곳(11곳이어야 함)`);
+  const raw = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
+  const llms = raw('llms.txt'), map = raw('sitemap.xml');
+  chk(llms.startsWith('# SYNK') && !map.startsWith('\ufeff'), 'llms.txt, sitemap.xml 첫머리 또는 BOM');
+  const locs = [...map.matchAll(/<url><loc>(https:\/\/synk\.im\/[^<]*)<\/loc><lastmod>\d{4}-\d\d-\d\d<\/lastmod><\/url>/g)].map((m) => m[1]);
+  chk(locs.length === (map.match(/<url>/g) || []).length && new Set(locs).size === locs.length, 'sitemap.xml 항목 꼴 또는 겹친 주소');
+  for (const r of ROUTES) chk(locs.includes('https://synk.im' + r), `sitemap.xml에 ${r} 없음`);
+  if (!bad) ok(`구조화 데이터 해석, Organization(#org) 한 벌, 보이는 FAQ ${faqs}쪽 1:1 일치, sitemap.xml ${locs.length}곳, llms.txt`);
+}
+
 const staticFails = fails.length;
 console.log(staticFails ? `1단계 실패 ${staticFails}건` : `1단계 통과${warns.length ? `(알림 ${warns.length}건)` : ''}`);
 if (ARGS.has('--static')) process.exit(staticFails ? 1 : 0);
@@ -391,7 +431,7 @@ try {
     const lines = (el) => { if (!el) return -1; const lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.getBoundingClientRect().height / lh); };
     const wide = [...document.querySelectorAll('body *')].filter((el) => {
       const b = el.getBoundingClientRect();
-      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
     }).slice(0, 4).map((el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
     const overlap = [...document.querySelectorAll('.hof-head')].flatMap((head) => {
       const h2 = head.querySelector('h2'), side = head.querySelector('.hof-side');

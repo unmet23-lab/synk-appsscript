@@ -52,11 +52,21 @@ const 뺄꼬리표 = Object.freeze(['qa', 'self', 'launch-check']);
 
 /** 쪽 경로 → 솔리오에 보일 이름. 모르는 경로는 경로 그대로 보인다. */
 const 쪽이름표 = Object.freeze({
-  '/': '홈', '/lab/': 'LAB', '/shift/': 'SHIFT', '/pulse/': 'PULSE', '/path/': 'PATH', '/atlas/': '아틀라스', '/founder/': '창업자',
+  '/': '홈', '/lab/': 'LAB', '/shift/': 'SYNK SHIFT', '/pulse/': 'PULSE', '/path/': 'PATH', '/atlas/': '아틀라스', '/founder/': '창업자',
   '/mn/': '몽골어 홈',
   '/korean/': '한국어', '/classroom/': '교실', '/study-abroad/': '유학', '/job/': '취업',
   '/community/': '모임', '/ai/': 'AI 강의', '/studio/': '광고',
   '/ai/manual/': 'AI 매뉴얼',
+  '/entertainment/': 'SYNK 엔터테인먼트', '/entertainment/artist/': '엔터 아티스트', '/entertainment/contents/': '엔터 콘텐츠',
+  '/entertainment/academy/': '엔터 아카데미', '/entertainment/life/': '엔터 라이프', '/entertainment/marketing/': '엔터 마케팅',
+  '/shift/solio/': '솔리오', '/shift/shortform/': '숏폼 자동 제작', '/shift/motif/': 'SYNK 모티프',
+  '/diagnosis/': '60초 맞춤 진단', '/studio/fit/': '60초 광고 견적 진단',
+  '/guides/': '실무 가이드',
+  '/guides/ai-video-ad-cost/': '가이드 · AI 광고 비용',
+  '/guides/company-ai-training/': '가이드 · 기업 AI 출강',
+  '/guides/solo-ai-automation/': '가이드 · 1인 AI 자동화',
+  '/guides/korea-study-cost-checklist/': '가이드 · 한국 유학 비용',
+  '/en/entertainment/': '영어 엔터테인먼트', '/en/shift/': '영어 SHIFT',
 });
 function 쪽이름(쪽) {
   const p = String(쪽 || '');
