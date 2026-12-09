@@ -261,8 +261,11 @@ test('직접 올린 장면 사진이 붙은 ch_seedf02는 숨기지 않고 그�
   // 채널 값을 채운 칸도 관리자 칸이다.
   store.put(PULSE_PEOPLE_KIND,'main',{version:4,entries:[{...base,id:'ch_seedf02',samples:[],handle:'@synthetic.harin'},structuredClone(PEOPLE_SEED[1])]});
   assert.deepEqual(people.adminView({id:'u1'}).entries.map(item=>item.id),['ch_seedf02',PEOPLE_SEED[1].id]);
-  // 고치지 않은 옛 시드 행은 여전히 숨긴다.
+  // 사진만 비워 저장한 옛 시드 행도 관리자가 고친 행이라 보존한다.
   store.put(PULSE_PEOPLE_KIND,'main',{version:5,entries:[{...base,id:'ch_seedf02',samples:[]},structuredClone(PEOPLE_SEED[1])]});
+  assert.deepEqual(people.adminView({id:'u1'}).entries.map(item=>item.id),['ch_seedf02',PEOPLE_SEED[1].id]);
+  // 원래 사진 경로까지 그대로인 옛 시드 행은 숨긴다.
+  store.put(PULSE_PEOPLE_KIND,'main',{version:6,entries:[RETIRED_F02(),structuredClone(PEOPLE_SEED[1])]});
   assert.deepEqual(people.adminView({id:'u1'}).entries.map(item=>item.id),[PEOPLE_SEED[1].id]);
 });
 
@@ -271,7 +274,7 @@ test('고치지 않은 옛 시드 행만 숨기고, 같은 id에서 이름 · �
   const {svc,store}=service();
   const ids=entries=>{store.put(PULSE_PEOPLE_KIND,'main',{version:2,entries:[...entries,structuredClone(PEOPLE_SEED[1])]});return svc.adminView({id:'u1'}).entries.map(item=>item.id);};
   assert.deepEqual(ids([RETIRED_F02()]),[PEOPLE_SEED[1].id],'원래 값 그대로인 옛 시드는 숨긴다');
-  assert.deepEqual(ids([{...RETIRED_F02(),image:'',samples:[]}]),[PEOPLE_SEED[1].id],'그림만 비운 옛 시드도 숨긴다');
+  assert.deepEqual(ids([{...RETIRED_F02(),image:'',samples:[]}]),[RETIRED_F02().id,PEOPLE_SEED[1].id],'대표 사진과 장면 사진만 비워 저장한 옛 시드도 관리자가 고친 행이라 보존한다');
   for(const change of [{name:'하린 채널'},{audience:'관리자가 고친 대상 고객층'},{topics:['food']},{active:false},{platform:'youtube'},{samples:['./assets/casting/photos/f02-context.webp']}]){
     const view=ids([{...RETIRED_F02(),...change}]);
     assert.deepEqual(view,['ch_seedf02',PEOPLE_SEED[1].id],JSON.stringify(change));

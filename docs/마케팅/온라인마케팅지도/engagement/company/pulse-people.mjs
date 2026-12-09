@@ -83,16 +83,13 @@ function entry(value,at,newId,stored=false,hasMedia=()=>false){
     image:castingImage(image)||mediaIdOf(image)&&hasMedia(mediaIdOf(image))?image:'',samples:samples.filter(src=>castingImage(src)||mediaIdOf(src)&&hasMedia(mediaIdOf(src))),virtual:value.virtual,example:value.example,active:value.active};
 }
 const SEED_IDS=new Set(PEOPLE_SEED.map(item=>item.id));
-// 지운 옛 스톡모델의 처음 명단 예시 행 여섯을 고치지 않은 그대로일 때만 숨긴다(GA1). 이름 · 주소 · 그림은 소스에 두지 않고,
-// 그 행의 정규화 JSON(FIELDS 순서, 값은 entry()를 지난 것) SHA-256만 둔다. 그림 칸은 처음 시드의 원래 값과 비운 값(관리자 화면에서 그림만 비워 다시 저장한 꼴) 둘 다 다이제스트로 둔다.
+// 지운 옛 스톡모델의 처음 명단 예시 행 여섯을 처음 시드 원형 그대로(원본 사진 경로까지 일치)일 때만 숨긴다(GA1). 이름 · 주소 · 그림은 소스에 두지 않고,
+// 그 행의 정규화 JSON(FIELDS 순서, 값은 entry()를 지난 것) SHA-256만 둔다. 사진만 비워 저장한 경우에도 관리자가 수정한 행으로 보존한다.
 // 이름 · 대상 고객층 · 주제 · 플랫폼 · 켜짐 · 그림 · 주소 · 값 가운데 하나라도 관리자가 바꿨으면 해시가 달라 그대로 보인다.
 const RETIRED_SEED_DIGESTS=new Set([
   'cf930c528adf886fce469f479859d8841563d144444e4b29532fae973a2d4cb4','dbb8089377ba7744f2d9332de5c73500e57ae8d3029ef4db0b153949ce5123ff',
   '7f09d7d06f1d106a8ba818865901ae5969fbdd181c3bedfc13e2ba695a11df33','b27dae95926f98807ee0e18792a7fe253a1e6c7cb1b507c750f843d5e0fc8d8a',
-  'bc5d7a03ae9ebf1586da1c6bf21c8663dad57325c2ca9f72ddaf20a86463dc49','7a57a40bb2f515ab2ff28c92183af390b59cce75c99e006aa6ad49c4a4dc9c2f',
-  '6b2c7667e1a70f2e6ffd6bb72cdbb612c2a06ff9e4d1be4d44e5b5e9d60b8ff1','ad238d958c8ab3da563f6ecbc6ec325ddcbf37bfd03aa6db1a6e5ddd0816ec13',
-  '395dd2bfd0b4d56ca84d411b8d8d5cbda69a0889a61494d2c55638447d304774','2b8d33a675446b8794cf1f4d6256a6edd00b5dc9cd2a65d58b0f05ebe7135a1d',
-  '1cecf771cadde9041514844062f5991bc6ec10a060e89ca7659a4be2df6dd733','24748932bb72dfbc7647a7306f9b8e36c2bc9f82a9127804dba73d3eb44ddf4c']);
+  'bc5d7a03ae9ebf1586da1c6bf21c8663dad57325c2ca9f72ddaf20a86463dc49','7a57a40bb2f515ab2ff28c92183af390b59cce75c99e006aa6ad49c4a4dc9c2f']);
 const seedDigest=(item,image,samples)=>createHash('sha256').update(JSON.stringify({id:item.id,name:item.name,platform:item.platform,handle:item.handle,url:item.url,topics:item.topics,audience:item.audience,
   followers:item.followers,avgViews:item.avgViews,prices:{post:item.prices.post,review:item.prices.review},image,samples,virtual:item.virtual,example:item.example,active:item.active})).digest('hex');
 // item: entry()를 지난 칸, raw: 저장된 원래 칸.
