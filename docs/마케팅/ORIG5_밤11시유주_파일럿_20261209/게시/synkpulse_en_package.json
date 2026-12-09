@@ -1,0 +1,143 @@
+{
+  "episodeId": "ORIG5_EP06_11PM_YUZU_V2",
+  "channel": "@synkpulse",
+  "language": "en",
+  "audioLanguage": "ko",
+  "aiDisclosureRequired": true,
+  "forbiddenToolNamesCount": 0,
+  "videoSpec": {
+    "file": "docs/마케팅/ORIG5_밤11시유주_파일럿_20261209/영상/EP06_11PM_Yuzu_EN_synkpulse.mp4",
+    "resolution": "1080x1920",
+    "fps": 60,
+    "durationSec": 37.02,
+    "audioLoudness": "-14.5 LUFS",
+    "subtitleFont": "Inter Tight SemiBold",
+    "safeZoneBottomPx": 350
+  },
+  "coverSpec": {
+    "vertical9x16": "docs/마케팅/ORIG5_밤11시유주_파일럿_20261209/게시/cover_en_9x16.png",
+    "feed4x5": "docs/마케팅/ORIG5_밤11시유주_파일럿_20261209/게시/cover_en_4x5.png"
+  },
+  "subtitles": [
+    {
+      "id": "L01_bito_1",
+      "speaker": "BITO",
+      "start": 0.05,
+      "end": 4.43,
+      "ko": "삐빅! 실험 82호 아직 안 끝났어! 딱 3초만 더!",
+      "en": "Beep! Experiment 82 isn't done yet!\nJust three more seconds!"
+    },
+    {
+      "id": "L02_noya_1",
+      "speaker": "NOYA",
+      "start": 4.48,
+      "end": 8.24,
+      "ko": "어머, 밤은 이제 시작인데 벌써들 난리네.",
+      "en": "My, my, the night's barely begun,\nand you're all worked up already."
+    },
+    {
+      "id": "L03_yuzu_1a",
+      "speaker": "YUZU",
+      "start": 8.65,
+      "end": 12.16,
+      "ko": "자, 11시예요. 다들 오늘도 고생했어요.",
+      "en": "All right, it's 11 o'clock.\nYou all did great today."
+    },
+    {
+      "id": "L03_yuzu_1b",
+      "speaker": "YUZU",
+      "start": 12.22,
+      "end": 14.87,
+      "ko": "이제 여기까지예요, 이불 덮고 자요.",
+      "en": "That's all for tonight.\nTuck in and get some sleep."
+    },
+    {
+      "id": "L04_solio_1",
+      "speaker": "SOLIO",
+      "start": 14.95,
+      "end": 19.8,
+      "ko": "확인했습니다. 유주 님의 수면 권고는 시스템 최우선 권한입니다.",
+      "en": "Acknowledged. Yuzu's sleep advisory\nholds top system priority."
+    },
+    {
+      "id": "L05_noya_2",
+      "speaker": "NOYA",
+      "start": 19.85,
+      "end": 24.89,
+      "ko": "후후… 유주가 저렇게 웃으면서 불 끄면 도망칠 데가 없단 말이지.",
+      "en": "Heh... when Yuzu flips the switch\nwith that smile, there's nowhere to run."
+    },
+    {
+      "id": "L06_bito_2",
+      "speaker": "BITO",
+      "start": 24.95,
+      "end": 28.27,
+      "ko": "어어… 배터리 7%… 내일 다시…",
+      "en": "Uh-oh... battery at 7%...\nTry again... tomorrow..."
+    },
+    {
+      "id": "L07_mongle_1",
+      "speaker": "MONGLE",
+      "start": 29.85,
+      "end": 34.04,
+      "ko": "으음… 오늘도 재밌었어… 내일 아침에 또 같이 놀자…",
+      "en": "Mmm... today was so much fun...\nLet's play again in the morning..."
+    }
+  ],
+  "platforms": {
+    "youtubeShorts": {
+      "account": "@synkpulse",
+      "title": "11:00 PM: When the Sweetest One Runs the House #Shorts",
+      "description": "Every night at 11:00 PM sharp, Yuzu smiles, clicks off the lights, and nobody in the craft studio dares argue.\n\nMeet the SYNK Original 5 (Mongle, Solio, Noya, Yuzu, and Bito) in EP.06, an unbroken 37-second miniature stop-motion 3D short told with zero mouths and pure eye and body acting.\n\nExplore the full cast:\nCasting Book: https://synk.im/en/pulse/casting/\nSYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI by SYNK Entertainment.\n\n#SYNK #SYNKPULSE #StopMotion #3DAnimation #Shorts",
+      "settings": {
+        "madeForKids": false,
+        "alteredOrSyntheticContent": true,
+        "visibility": "public"
+      }
+    },
+    "instagramReels": {
+      "account": "@synkpulse",
+      "caption": "11:00 PM sharp. One gentle smile, one click of the switch, and the whole studio is tucked in for the night.\n\nSay hello to the SYNK Original 5 (Mongle, Solio, Noya, Yuzu, and Bito) in a single unbroken 37-second miniature take. Zero mouths, just expressive eyes and tactile body language.\n\nExplore the full roster in our official Casting Book (link in bio): https://synk.im/en/pulse/casting/\n\nCrafted with AI by SYNK Entertainment.\n\n#SYNK #SYNKPULSE #3DAnimation #CharacterDesign #StopMotion",
+      "settings": {
+        "aspectRatio": "original_9x16",
+        "addAiLabel": true,
+        "shareToFacebook": false
+      }
+    },
+    "xThread": {
+      "account": "@synk_pulse",
+      "madeWithAi": true,
+      "posts": [
+        {
+          "index": 1,
+          "media": "video_en_9x16",
+          "text": "11:00 PM sharp.\n\nWhen Yuzu smiles and flips the switch, even a tiny astronaut at 7% battery knows bedtime is non-negotiable.\n\n37 unbroken seconds with the SYNK Original 5 (zero mouths, all eye and body acting). Crafted with AI."
+        },
+        {
+          "index": 2,
+          "media": "cover_en_9x16",
+          "text": "Meet the full SYNK Original 5 cast (Mongle, Solio, Noya, Yuzu, and Bito) alongside our virtual artists in the official Casting Book:\nhttps://synk.im/en/pulse/casting/\n\nMore from SYNK PULSE:\nhttps://synk.im/en/pulse?from=x\n\n#SYNK #SYNKPULSE #AIFilm #CharacterDesign"
+        }
+      ]
+    },
+    "tiktok": {
+      "account": "@synkpulse",
+      "caption": "11:00 PM sharp. One smile from Yuzu and the whole studio powers down. Are you Bito begging for three more seconds or Noya just getting started? Crafted with AI. #SYNK #SYNKPULSE #3DAnimation #StopMotion #CharacterDesign",
+      "settings": {
+        "aiGeneratedContentLabel": true
+      }
+    }
+  },
+  "carbonReview": {
+    "model": "gemini-4-carbon-high",
+    "verdict": "REVISED",
+    "notes": [
+      "L05_noya_2: Rebalanced line 1 from 45 characters down to 33/40 characters to comply strictly with the <= 42 chars/line burn-in rule while restoring the Korean 'smiling like that' ('with that smile') nuance.",
+      "L02_noya_1: Replaced snarky/inaccurate 'Oh please... panic' with sleek, affectionate nocturnal-cat phrasing ('My, my, the night's barely begun, / and you're all worked up already.').",
+      "L03_yuzu_1a & L03_yuzu_1b: Replaced literal Korean 'worked so hard today' ('고생했어요') with warm, inclusive native bedtime praise ('You all did great today.') that fits playing baby Mongle as well as inventor Bito, and softened 'That's it' to 'That's all for tonight.' for the post-switch lights-out beat.",
+      "L04_solio_1: Sharpened Solio's deadpan AI humor by translating '수면 권고' accurately as 'sleep advisory' (instead of 'bedtime order') paired with 'Acknowledged.' and 'top system priority.'",
+      "L07_mongle_1: Smoothed literal 'tomorrow morning' ('내일 아침에') into natural sleepy bedtime English ('in the morning...').",
+      "Global captions: Standardized Instagram's Casting Book link to the exact official URL (https://synk.im/en/pulse/casting/), removed back-to-back 'Meet...' paragraph repetition, differentiated platform hooks, replaced generic '#CozyVibes' and parenthetical '(Created with AI)' on TikTok with character-driven engagement copy and confident 'Crafted with AI' disclosures, and kept hashtags at <= 5 per platform with zero AI tool names."
+    ]
+  }
+}
