@@ -592,3 +592,18 @@ experiences/synk-ai-manual/qa/shots/
 # 도구가 저장소 안 state를 거절해 생기지 않게 막지만, 혹시 어느 폴더에 생겨도 올리지 않는다(지적 원문은 공개 저장소에 두지 않는다)
 feedback.jsonl
 *.feedback.jsonl
+
+# 2026-12-09(유호님 승인): 공용 작업본 원격 오푸스 워커 100MiB·개별 10MiB 상한 차단 해소.
+# 로컬 파일은 유지하되 10~23MB 초대형 Noto CJK 가변 글꼴 복사본(Git·원격 워커 상한 초과), ORIG5 미디어 원본(12-03 마케팅 미디어 규칙 확장), 맞춤도구 dist 빌드 PDF는 미추적 목록에서 가린다(SUIT·Pretendard 등 소형 글꼴과 이미 추적 중인 파일은 그대로 유지).
+/docs/마케팅/LAB_*/**/remotion/public/fonts/NotoSerifKR-VF.ttf
+/docs/마케팅/LAB_*/**/remotion/public/fonts/NotoSansKR-VF.ttf
+/docs/마케팅/ORIG5_*/**/*.[pP][nN][gG]
+/docs/마케팅/ORIG5_*/**/*.[jJ][pP][gG]
+/docs/마케팅/ORIG5_*/**/*.[jJ][pP][eE][gG]
+/docs/마케팅/ORIG5_*/**/*.[wW][eE][bB][pP]
+/docs/마케팅/ORIG5_*/**/*.[aA][vV][iI][fF]
+/docs/마케팅/ORIG5_*/**/*.[wW][aA][vV]
+/docs/마케팅/ORIG5_*/**/*.[mM][pP]3
+/docs/마케팅/ORIG5_*/**/*.[mM]4[aA]
+/docs/마케팅/ORIG5_*/**/*.[fF][lL][aA][cC]
+/docs/마케팅/맞춤도구/dist/**/*.[pP][dD][fF]
