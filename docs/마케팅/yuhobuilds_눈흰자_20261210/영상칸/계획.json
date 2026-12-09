@@ -1,0 +1,57 @@
+{
+ "_예산": 360,
+ "w1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_snow",
+  "key": "its two bead eyes roll up toward the snowflake on its head"
+ },
+ "w2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_snow",
+  "key": "it goes cross-eyed staring up at the snowflake"
+ },
+ "w3": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_snow",
+  "key": "its eyes roll up and around to follow the snowflake"
+ },
+ "k1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_snow",
+  "key": "its whole dome gives a small surprised hop"
+ },
+ "k2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_snow",
+  "key": "its whole dome freezes and stretches up a little in surprise"
+ },
+ "k3": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_snow",
+  "key": "it squashes down low and wobbles once in surprise"
+ }
+}

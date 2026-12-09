@@ -1,0 +1,18 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a needle-felt miniature diorama photo, portrait 9:16, a tiny winter street corner at early EVENING, soft blue dusk light with warm yellow light from a small felt shop window on the RIGHT, white felt snow on the ground, gentle depth of field, handmade felt-and-wool textures everywhere (copy only the craft style and miniature scale of the felt reference photo — NOT its place, NOT its objects, NOT its colours).
+
+Attached images in order: (1) mascot reference, (2) felt craft-style reference.
+
+MONGLE: a small coral-pink felt blob mascot — use the mascot reference ONLY for its body shape, coral wool colour, fine short felted fuzz, scalloped bottom hem with one thin continuous cream running stitch and its two small round glossy solid black bead eyes (no white sclera, no pupils, no highlights drawn as white rings). Mongle has NO arms, NO legs, NO hands, NO neck, NO nose and NO mouth, ever — its head and body are one soft dome and the face below the eyes is plain empty coral felt.
+
+SCENE: close shot at ground height, seen from straight in front.
+- The TOP 34% of the image is plain, soft, out-of-focus dusky blue-grey felt sky and blurred wall with nothing on it — keep it empty for titles.
+- White felt snow covers the ground from 66% of the image height down to the bottom edge.
+- Mongle sits on the snow in the middle, centred at 50% of the image width, about 46% of the image width wide, its top at about 42% of the image height, facing the camera, face at rest: only its two round glossy black bead eyes, no mouth.
+- ONE big six-pointed white felt snowflake (about as wide as one third of Mongle's dome) has just landed on the very top of Mongle's head and rests there, tilted a little to the RIGHT. It does not cover the eyes.
+- A few small soft white felt snowflakes hang still in the air around, out of focus.
+- Standing in the snow at the lower LEFT beside Mongle is ONE tiny red felt mitten lying flat, in focus.
+- Far behind on the right, soft and out of focus, a small felt shop window glowing warm yellow, with no writing on it.
+
+Exactly ONE Mongle, nobody else. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, icons, charts or watermarks anywhere. No real brand, no logos. No spirals, no mesh, no grids of dots, no tiles, no rings or holes patterns, no polka dots, no perforations.
