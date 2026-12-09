@@ -114,6 +114,24 @@ if (argv[0] === 'app-server') {
   return;
 }
 
+// codex-cli 0.172.0처럼 빠진 --full-auto와 샌드박스를 푸는 인자는 거부하고,
+// workspace-write 샌드박스와 승인 never가 실제로 넘어왔는지 확인한다.
+const 거부인자 = ['--full-auto', '--dangerously-bypass-approvals-and-sandbox', 'danger-full-access'];
+const 걸린인자 = argv.find((a) => 거부인자.includes(a));
+if (걸린인자) {
+  process.stderr.write("error: unexpected argument '" + 걸린인자 + "' found\\n");
+  process.exit(2);
+}
+const 짝있음 = (k, 허용) => argv.some((a, i) => a === k && 허용.includes(argv[i + 1]));
+if (!짝있음('-s', ['workspace-write'])) {
+  process.stderr.write('error: missing -s workspace-write\\n');
+  process.exit(2);
+}
+if (!짝있음('-c', ['approval_policy="never"', 'approval_policy=never'])) {
+  process.stderr.write('error: missing -c approval_policy="never"\\n');
+  process.exit(2);
+}
+
 let prompt = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { prompt += d; });
@@ -807,4 +825,30 @@ test('10) r3 GA5 장부 제외 사유 세분화: 각 분기는 정확히 그 사
   assert.equal(api.장부워커제외사유({ 이름: 'bake1', 메일: 'bake1@example.com', 요금제: 'pro' }, new Set(['bake1']), new Set(['bake1@example.com'])), null);
   const 정상 = await api.계정고르기({ 장부: { 계정: [{ 이름: 'bake1', 메일: 'bake1@example.com' }], 워커허용계정: ['bake1'], 워커허용메일: ['bake1@example.com'] }, 묻기함수: 실시간 });
   assert.equal(정상.선택?.이름, 'bake1');
+});
+
+test('codexExec인자는 codex-cli 0.172.0에서 빠진 --full-auto 대신 workspace-write 샌드박스와 승인 never를 쓴다', () => {
+  const 작업폴더 = path.join(os.tmpdir(), 'synk-gpt-worker-args');
+  const args = api.codexExec인자({ 작업폴더, 모델: 'gpt-5.5', 수준: 'high' });
+  assert.ok(!args.includes('--full-auto'));
+  assert.ok(!args.includes('--dangerously-bypass-approvals-and-sandbox'));
+  assert.ok(!args.includes('danger-full-access'));
+  const 짝 = (플래그, 값) => args.some((a, i) => a === 플래그 && args[i + 1] === 값);
+  assert.ok(짝('-s', 'workspace-write'));
+  assert.ok(짝('-c', 'approval_policy="never"'));
+  assert.ok(짝('-C', 작업폴더));
+  assert.ok(짝('-m', 'gpt-5.5'));
+  assert.ok(짝('-c', 'model_reasoning_effort="high"'));
+  assert.ok(args.includes('--ephemeral'));
+  assert.ok(args.includes('--skip-git-repo-check'));
+  assert.equal(args[0], 'exec');
+  assert.equal(args[args.length - 1], '-');
+  assert.deepEqual(args, [
+    'exec', '--ephemeral', '--skip-git-repo-check',
+    '-s', 'workspace-write',
+    '-C', 작업폴더, '-m', 'gpt-5.5',
+    '-c', 'approval_policy="never"',
+    '-c', 'model_reasoning_effort="high"',
+    '-',
+  ]);
 });

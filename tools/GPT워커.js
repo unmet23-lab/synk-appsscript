@@ -816,12 +816,23 @@ async function 계정실행직전확인({ 선택, 묻기함수 = codex계정.묻
   return { 통과: true, 까닭: null };
 }
 
+// codex-cli 0.172.0에서 --full-auto가 빠졌다. 구버전과 신버전이 함께 받는 -s workspace-write와
+// approval_policy="never"로 격리 사본 안 쓰기만 허용하고 비대화형 승인 멈춤을 막는다.
+// 샌드박스를 푸는 --dangerously-bypass-approvals-and-sandbox는 쓰지 않는다.
+function codexExec인자({ 작업폴더, 모델, 수준 }) {
+  return [
+    'exec', '--ephemeral', '--skip-git-repo-check',
+    '-s', 'workspace-write',
+    '-C', 작업폴더, '-m', 모델,
+    '-c', 'approval_policy="never"',
+    '-c', `model_reasoning_effort="${수준}"`,
+    '-',
+  ];
+}
+
 function codexExec호출({ 작업폴더, 모델, 수준, home, 프롬프트, 제한ms }) {
   return new Promise((resolve) => {
-    const args = [
-      'exec', '--ephemeral', '--skip-git-repo-check', '--full-auto',
-      '-C', 작업폴더, '-m', 모델, '-c', `model_reasoning_effort="${수준}"`, '-',
-    ];
+    const args = codexExec인자({ 작업폴더, 모델, 수준 });
     const { command, argv, verbatim } = codex명령(args);
     const env = { ...process.env };
     codex계정.구독키지우기(env);
@@ -998,6 +1009,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
 module.exports = {
   인자읽기, 금지경로사유, 경로검사, 폴더파일해시맵, 안전경로검사,
   격리사본만들기, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
+  codexExec인자,
 };
 
 if (require.main === module) {
