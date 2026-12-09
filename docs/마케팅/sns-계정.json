@@ -5,13 +5,20 @@
   "labInternationalSetup": "온라인마케팅지도/youtube-setup-20260920.json",
   "labInternationalSocialSetup": "온라인마케팅지도/intl-social/execution-20260920.json",
   "profileRefresh": {
-    "revision": "2026-09-19-natural-profile-v6",
+    "revision": "2026-12-09-blade-facet-two-track-v13",
+    "previousRevision": "2026-09-19-natural-profile-v6",
+    "v13CopyDocs": [
+      "프로필최신화_20261209/확정문구표.md",
+      "프로필최신화_20261209/확정문구표_확장.md"
+    ],
+    "brandLogoSpec": "../디자인/브랜드로고_정본_20261209/README.md",
     "targetCopy": "프로필최신화_20260919/계정별_문구.json",
     "actualExecutionState": "프로필최신화_20260919/반영_v6.json",
     "localReview": "프로필최신화_20260919/커버_펠트글래스_v4/검수.json",
-    "coverRevision": "2026-09-19-felt-glass-v4",
+    "coverRevision": "2026-12-09-blade-facet-v13",
+    "previousCoverRevision": "2026-09-19-felt-glass-v4",
     "coverReview": "프로필최신화_20260919/커버_펠트글래스_v4/검수.json",
-    "note": "계정 아래의 2026-09-14 publicAbout/publicIntro/publicTagline/targetBio와 profileStatus는 당시 관찰 기록이다. 현재 업로드 원고는 소개 v6·승인 커버 v4다. 2026-09-19 22:07 KST 기준 v6 소개 22/23개 저장 확인, Naver Clip 1개만 미반영이다. 카카오는 사용자가 직접 저장한 짧은 문구를 최종 원고로 반영했다. 최신 계정별 근거는 actualExecutionState를 따른다. 승인 커버·프로필은 보존했으며 이번 소개 작업에서 글로벌 브랜드키트 정본은 변경하지 않았다.",
+    "note": "2026-12-09 통합 브랜드 로고(블레이드 패싯) 및 두 줄기 홈페이지 체계(SYNK 엔터테인먼트 5부서 + SYNK SHIFT) 기준으로 대표·브랜드·블로그·뉴스레터·클립·공식 Gmail 서명까지 순차 반영 및 재로딩·공개 HTTP 200 검증을 마쳤다(최신 문구 원천: 프로필최신화_20261209/확정문구표.md · 확정문구표_확장.md). 잔여 3곳(카카오 synkshift 휴대폰 2단계 인증, 텔레그램 @yuhobuilds QR/SMS 인증, 깃허브 unmet23-lab 웹 로그인 및 user 스코프)만 인증 대기로 기록했다. 아래 2026-09-19 v6 필드는 이전 이력 호환을 위해 보존한다.",
     "historicalExecutionState": "프로필최신화_20260919/실행상태.json"
   },
   "policy": {
@@ -2360,7 +2367,8 @@
       "dailyOff": "개인 연락처 프로필 — 채널이 아님",
       "loginIdentityRef": "telegram-owner",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
-      "profileAudit20261118": "소개를 「SYNK 대표 유호예요. AI 강의와 AI 광고 제작 문의를 받아요. synk.im」로 바꿨다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "소개를 「SYNK 대표 유호예요. AI 강의와 AI 광고 제작 문의를 받아요. synk.im」로 바꿨다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md",
+      "brandRollout20261209Note": "2026-12-09 점검: ego·Aside 전 프로필에서 web.telegram.org 세션 만료로 휴대폰 QR/SMS 인증 필요(공개 프로필 t.me/yuhobuilds 11-18 소개 및 인물 사진 정상 유지)"
     },
     "synklab-substack": {
       "brand": "SHIFT",
@@ -2472,7 +2480,8 @@
       "loginIdentityRef": "kakao-shift",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-19 03:02 소개를 원고 kakao-bio로 바꾸고 로그인하지 않은 공개 채널 홈에서 같음을 확인 — ego Profile 7 카카오 로그인, 파트너센터 채널홈 설정 → 프로필 카드. 기본 정보 카드 제목 「유호의 작업과 AI 사용법」은 그대로",
-      "egoProfile": "Profile 7"
+      "egoProfile": "Profile 7",
+      "brandRollout20261209Note": "2026-12-09 점검: ego Profile 22는 세션 만료(비밀번호/QR), Aside u0는 카카오 간편로그인으로 business.kakao.com 진입까지 통과했으나 SYNK SHIFT 파트너센터(space/10671395) 접근 시 휴대폰 카카오톡 2단계 추가 인증이 필요해 유호님 직접 승인 대기"
     },
     "shift-tistory": {
       "brand": "SHIFT",
@@ -2646,7 +2655,12 @@
       "dailyOff": "네이버 클립 만들기는 네이버 모바일 앱 전용 — 10-26 ego에서 웹 「만들기」가 「네이버 앱에서 제공하는 기능이에요. 모바일앱에서 이용해 주세요」(파일 칸 없음), 자동 게시 길 없음",
       "loginIdentityRef": "naver-clip-owner",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
-      "profileAudit20261118": "9-14 첫 소개가 남아 있던 것을 바꿨다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md"
+      "profileAudit20261118": "9-14 첫 소개가 남아 있던 것을 바꿨다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md",
+      "publicBio": "개발을 하나도 모른 채 AI로 회사를 만드는 SYNK 대표 유호예요. SYNK 엔터테인먼트와 업무 AI 도구 SYNK SHIFT를 만들며 겪은 일과 고친 방법을 짧은 영상으로 보여 드려요.",
+      "bioStatus": "two-track-homepage-2026-12-09-aside-profile-1-saved-and-public-http200-verified",
+      "bioVerifiedAt": "2026-12-09",
+      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표_확장.md",
+      "brandRollout20261209Note": "2026-12-09 Aside Profile 1에서 새 두 줄기 소개(105자) 저장 및 공개 프로필(https://clip.naver.com/@yuhobuilds) HTTP 200 반영 확인 완료(승인 인물 사진 유지)"
     },
     "lab-mx-tiktok": {
       "brand": "LAB",
