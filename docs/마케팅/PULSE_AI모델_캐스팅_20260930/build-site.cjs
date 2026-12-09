@@ -318,9 +318,20 @@ const page = fill(rep);
 // 홈페이지판: 글꼴·로고·파비콘은 파일로 싣고, claude.ai에서만 쓰는 머리 표시와 내려받기 기능 요청 줄은 뺀다.
 const appHome = rep.APP.replace(/^.*window\.claude\b.*\r?\n/m, '');
 if (appHome === rep.APP || /claude/i.test(appHome)) throw Error('홈페이지판에서 claude.ai 전용 줄을 빼지 못했다');
-const homePage = fill({ ...rep, FAVICON: 'assets/favicon-32.png', LOGO: 'assets/brand-pulse.webp', FONTS: homeFonts, APP: appHome })
-  .replace(/<meta name="claude:[^>]*>\r?\n?/, '')
-  .replace('<link rel="icon" href="assets/favicon-32.png">', '<link rel="icon" href="assets/favicon-32.png">\n<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">');
+// SVG 파비콘은 정본(/assets/v13/img/favicon.svg) 한 줄만, PNG 파비콘 뒤에 둔다. 원고에 옛 SVG 줄(/assets/brand/favicon.svg)이 있으면 그 줄을 바꾸고, 없으면 PNG 줄 뒤에 덧붙인다.
+const SVG_FAVICON = '<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">';
+const svgFavicon = (html, label) => {
+  const out = html.includes('<link rel="icon" type="image/svg+xml" href="/assets/brand/favicon.svg">')
+    ? html.replace('<link rel="icon" type="image/svg+xml" href="/assets/brand/favicon.svg">', SVG_FAVICON)
+    : html.replace(/<link rel="icon"[^>]*href="[^"]*favicon-32\.png">/, (m) => `${m}\n${SVG_FAVICON}`);
+  const icons = out.match(/<link rel="icon"[^>]*>/g) || [];
+  const svgs = icons.filter((t) => /image\/svg\+xml/.test(t));
+  if (svgs.length !== 1 || icons.length < 2 || !/favicon-32\.png"/.test(icons[0]) || icons[icons.length - 1] !== SVG_FAVICON)
+    throw Error(`${label} 파비콘 순서·중복 이상: ${icons.join(' ')}`);
+  return out;
+};
+const homePage = svgFavicon(fill({ ...rep, FAVICON: 'assets/favicon-32.png', LOGO: 'assets/brand-pulse.webp', FONTS: homeFonts, APP: appHome })
+  .replace(/<meta name="claude:[^>]*>\r?\n?/, ''), '홈페이지판');
 if (!homePage.includes('/assets/v13/img/favicon.svg')) throw Error('홈페이지판 SVG 파비콘 치환 실패');
 // 11-03부터 「우리 광고 문장으로 듣기」 서버 주소(say)를 어느 판에도 넣지 않는다 — 화면에 듣기 칸이 없다.
 const dataJson = (d) => JSON.stringify(d).replace(/</g, '\\u003c');
@@ -442,8 +453,7 @@ const enFonts = fontCss(`@font-face{font-family:'SUIT Variable';font-weight:100 
 let enPage = templateEn;
 for (const [k, v] of Object.entries({ ...rep, FAVICON: `${EN_ASSET}assets/favicon-32.png`, LOGO: `${EN_ASSET}assets/brand-pulse.webp`, FONTS: enFonts, STYLE: enStylePaths(rep.STYLE), APP: appHome })) if (k !== 'DATA') enPage = enPage.replace(`@@${k}@@`, () => v);
 if (/@@(?!DATA@@)\w+@@/.test(enPage)) throw Error('영문판 원고에 채우지 못한 자리표시가 있다');
-enPage = enPage.replace(/<meta name="claude:[^>]*>\r?\n?/, '')
-  .replace(`<link rel="icon" href="${EN_ASSET}assets/favicon-32.png">`, `<link rel="icon" href="${EN_ASSET}assets/favicon-32.png">\n<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">`);
+enPage = svgFavicon(enPage.replace(/<meta name="claude:[^>]*>\r?\n?/, ''), '영문판');
 if (!enPage.includes('/assets/v13/img/favicon.svg')) throw Error('영문판 SVG 파비콘 치환 실패');
 const descEn = (templateEn.match(/<meta name="description" content="([^"]*)">/) || [])[1] || i18nEn.description || '';
 const enMeta = `<link rel="canonical" href="${EN_URL}">${hreflang}`
