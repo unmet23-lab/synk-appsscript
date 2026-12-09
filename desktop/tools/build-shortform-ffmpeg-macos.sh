@@ -84,7 +84,7 @@ if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then
 fi
 
 need() { command -v "$1" >/dev/null 2>&1 || die "필요한 도구가 없습니다: $1"; }
-for tool in curl shasum tar make clang meson ninja pkg-config zip unzip lipo otool xcrun; do need "$tool"; done
+for tool in curl shasum tar make clang meson ninja pkg-config zip unzip lipo otool xcrun codesign; do need "$tool"; done
 if [ "$ARCH" = "x64" ]; then need nasm; fi
 
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
@@ -253,16 +253,24 @@ log "검증 2 통과: 외부 dylib 의존 0건"
 
 # ── 검증 3: 라이선스 ─────────────────────────────────────────────────────
 LICENSE_OUT="$("$FFMPEG_BIN" -hide_banner -L 2>&1)"
-printf '%s\n' "$LICENSE_OUT" | grep -q 'GNU Lesser General Public License' \
-  || die "검증 3 실패: ffmpeg -L에 LGPL 고지가 없습니다"
-if printf '%s\n' "$LICENSE_OUT" | grep -q 'GNU General Public License'; then
-  die "검증 3 실패: ffmpeg -L에 GPL 고지가 있습니다"
-fi
-if printf '%s\n' "$LICENSE_OUT" | grep -qi 'nonfree'; then
-  die "검증 3 실패: ffmpeg -L에 nonfree가 있습니다"
-fi
+# LGPLv2.1 고지는 72컬럼으로 줄바꿈되어 'GNU Lesser General Public\nLicense'처럼 나뉜다.
+# 줄바꿈 · 연속 공백을 공백 1칸으로 합친 뒤 bash 내장 case로 본다(pipefail 아래 grep -q SIGPIPE 회피).
+LICENSE_NORM="$(printf '%s' "$LICENSE_OUT" | tr '\r\n' '  ' | tr -s ' ')"
+case "$LICENSE_NORM" in
+  *'GNU Lesser General Public License'*) ;;
+  *) die "검증 3 실패: ffmpeg -L에 LGPL 고지가 없습니다: $(printf '%s' "$LICENSE_NORM" | cut -c1-240)" ;;
+esac
+case "$LICENSE_NORM" in
+  *'GNU General Public License'*) die "검증 3 실패: ffmpeg -L에 GPL 고지가 있습니다" ;;
+esac
+case "$LICENSE_NORM" in
+  *[Nn][Oo][Nn][Ff][Rr][Ee][Ee]*) die "검증 3 실패: ffmpeg -L에 nonfree가 있습니다" ;;
+esac
 BUILDCONF="$("$FFMPEG_BIN" -hide_banner -buildconf 2>&1)"
-if printf '%s\n' "$BUILDCONF" | grep -Eq -- '--enable-(gpl|nonfree|version3)([^A-Za-z0-9_-]|$)'; then
+if grep -Eq -- '--enable-(gpl|nonfree|version3)([^A-Za-z0-9_-]|$)' <<EOF
+$BUILDCONF
+EOF
+then
   die "검증 3 실패: 구성에 gpl/nonfree/version3가 켜져 있습니다"
 fi
 log "검증 3 통과: LGPL만"
@@ -329,6 +337,14 @@ mkdir -p "$PKG/bin"
 cp "$FFMPEG_BIN" "$PKG/bin/ffmpeg"
 cp "$FFPROBE_BIN" "$PKG/bin/ffprobe"
 chmod 0755 "$PKG/bin/ffmpeg" "$PKG/bin/ffprobe"
+
+# ── 검증 6: ad-hoc 코드 서명(ZIP · 해시 이전) ────────────────────────────
+# Electron 패키징이 signIgnore로 재서명을 건너뛰어도 codesign --verify --deep --strict를 통과하도록 서명해 둔다.
+codesign --force --sign - "$PKG/bin/ffmpeg"
+codesign --force --sign - "$PKG/bin/ffprobe"
+codesign --verify --strict --verbose=2 "$PKG/bin/ffmpeg"
+codesign --verify --strict --verbose=2 "$PKG/bin/ffprobe"
+log "검증 6 통과: ad-hoc 코드 서명"
 
 license_part() {
   local title="$1" file="$2"
