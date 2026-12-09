@@ -328,9 +328,22 @@ test('원격 --슬롯범위 · SYNK_REMOTE_SLOT_RANGE · SYNK_REMOTE_TIMEOUT_SEC
   assert.deepEqual(원격.슬롯범위정하기(원격.인자읽기(['--슬롯범위', '1-2']), { SYNK_REMOTE_SLOT_RANGE: '3-4' }).슬롯범위, { 시작: 1, 끝: 2 });
   const 슬롯 = 원격.슬롯범위정하기(원격.인자읽기(['--슬롯', '6']), { SYNK_REMOTE_SLOT_RANGE: '3-4' });
   assert.deepEqual([슬롯.슬롯, 슬롯.슬롯범위], [6, null], '--슬롯을 직접 주면 환경변수 범위는 보지 않는다');
-  // 아무것도 없으면 실시간 몫 5-8(2트랙 예약 몫 1~4를 침범하지 않는다 · P1-15).
+  // 아무것도 없으면 실시간 기본 1-8(5~8번 우선, 꽉 차면 4 → 3 → 2 → 1번 역순으로 빌린다 · 유호님 2026-12-10).
   const 기본 = 원격.슬롯범위정하기(빈, {});
-  assert.deepEqual([기본.슬롯범위, 기본.슬롯범위기본], [{ 시작: 5, 끝: 8 }, true]);
+  assert.deepEqual([기본.슬롯범위, 기본.슬롯범위기본], [{ 시작: 1, 끝: 8 }, true]);
+  assert.deepEqual([...원격.실시간기본순서], [5, 6, 7, 8, 4, 3, 2, 1]);
+  const 기본명령 = 원격.멀티슬롯잠금명령('c-1', 5, { 슬롯범위: 기본.슬롯범위, 범위기본: 기본.슬롯범위기본 });
+  // 우선 그룹(5~8 clean→dirty)이 모두 잠겨 있을 때만 공유 그룹(4→1 clean→dirty)을 본다(GA2).
+  assert.match(기본명령, /^ {2}for grp in "5 6 7 8" "4 3 2 1"; do$/m);
+  assert.match(기본명령, /^ {4}for pass in clean dirty; do$/m);
+  assert.match(기본명령, /^ {6}for c in \$grp; do$/m);
+  assert.match(기본명령, /; break 4; fi$/m);
+  assert.ok(!/break 3/.test(기본명령), '두 그룹 루프인데 break 3이 남았다');
+  assert.match(기본명령, /@@SLOT legacy/, '실시간 기본 범위는 8슬롯 준비가 없으면 단일 슬롯으로 내려간다');
+  // 같은 1-8이라도 명시 범위면 예전처럼 1부터 오름차순이고 단일 슬롯으로 내려가지 않는다.
+  const 명시명령 = 원격.멀티슬롯잠금명령('c-1', 5, { 슬롯범위: { 시작: 1, 끝: 8 } });
+  assert.match(명시명령, /^ {4}for c in 1 2 3 4 5 6 7 8; do$/m);
+  assert.ok(!/@@SLOT legacy/.test(명시명령));
   assert.deepEqual(원격.슬롯범위정하기(빈, { SYNK_REMOTE_SLOT_RANGE: '1-8' }).슬롯범위, { 시작: 1, 끝: 8 });
   assert.deepEqual(원격.슬롯범위정하기(원격.인자읽기(['--슬롯범위', '1-8']), {}).슬롯범위, { 시작: 1, 끝: 8 });
   assert.equal(원격.슬롯범위정하기(원격.인자읽기(['--슬롯', '1']), {}).슬롯, 1);

@@ -193,8 +193,8 @@ function 슬롯판(t, { 준비 = true } = {}) {
   const 판 = { 집, 뿌리, 자리, env, 기록줄: () => (fs.existsSync(path.join(집, 'calls')) ? fs.readFileSync(path.join(집, 'calls'), 'utf8').trim().split('\n').filter(Boolean) : []) };
   판.셸 = 글 => spawnSync(배시, ['-s'], { input: `${글}\n`, encoding: 'utf8', env, cwd: 집, windowsHide: true, timeout: 120000 });
   /** 잠금 명령을 띄운다 — { p, 글(), 닫힘 }. */
-  판.잡기 = (id, { 대기초 = 30, 슬롯 = null } = {}) => {
-    const p = spawn(배시, ['-c', 원격.멀티슬롯잠금명령(id, 대기초, { ...자리, 슬롯 })], { env, cwd: 집, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  판.잡기 = (id, { 대기초 = 30, 슬롯 = null, 슬롯범위 = null, 범위기본 = false } = {}) => {
+    const p = spawn(배시, ['-c', 원격.멀티슬롯잠금명령(id, 대기초, { ...자리, 슬롯, 슬롯범위, 범위기본 })], { env, cwd: 집, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let 글 = '', 오류 = '';
     p.stdout.on('data', x => { 글 += x; });
     p.stderr.on('data', x => { 오류 += x; });
@@ -322,6 +322,7 @@ test('슬롯 잠금 · 명령은 운영 자리로 7,900바이트 아래이고 ba
   const 슬 = 원격.슬롯자리만들기(운영, 8);
   const 명령들 = {
     잠금: 원격.멀티슬롯잠금명령(id, 900, 운영), 잠금지정: 원격.멀티슬롯잠금명령(id, 900, { ...운영, 슬롯: 8 }),
+    잠금실시간기본: 원격.멀티슬롯잠금명령(id, 900, { ...운영, 슬롯범위: 원격.실시간기본범위, 범위기본: true }),
     준비: 원격.준비명령({ 작업ID: id, 머리: 'a'.repeat(64), 원본주소: 'https://github.com/a/b.git', ...슬 }), 동기화: 원격.동기화명령({ 작업ID: id, 머리: 'a'.repeat(64), ...슬 }),
     작업본: 원격.작업본명령({ 작업ID: id, 머리: 'a'.repeat(64), 앞길: '가'.repeat(100), ...슬 }), 변경쓰기: 원격.변경쓰기명령(id, 슬),
     작업본비움: 원격.작업본명령({ 작업ID: id, 머리: 'a'.repeat(64), 앞길: '가'.repeat(100), 꺼냄: false, ...슬 }), 슬롯동기화: 원격.슬롯동기화명령({ 작업ID: id, 머리: 'a'.repeat(64), ...슬 }),
@@ -334,7 +335,7 @@ test('슬롯 잠금 · 명령은 운영 자리로 7,900바이트 아래이고 ba
     assert.ok(원격.원격명령(글).length < 7900, `${이름} ${원격.원격명령(글).length}`);
     const r = 배시돌기(['-n', '-s'], { input: 글 });
     assert.equal(r.status, 0, `${이름}: ${r.stderr}`);
-    if (!['잠금', '잠금지정', '점검', '비정상', '비정상단일'].includes(이름)) {
+    if (!['잠금', '잠금지정', '잠금실시간기본', '점검', '비정상', '비정상단일'].includes(이름)) {
       assert.ok(글.includes("LOCK_DIR='/opt/synk-worker/claude-slots-lock/slot-8'"), 이름);
       assert.ok(!글.replace(/claude-worker-8/g, '').includes('claude-worker'), `${이름}에 다른 실행 주체가 있다`);
     }
@@ -600,7 +601,7 @@ function 슬롯무대(t, { 준비 = true } = {}) {
   return 판;
 }
 
-test('끝까지 · 8슬롯 서버에서 슬롯을 주지 않은 실시간 호출은 실시간 몫(5-8)의 첫 슬롯 5를 쥐고 claude-worker-5로 돌며, 그 슬롯 자리만 쓰고 정리한 뒤 계정 임대를 놓는다', 끝까지, async t => {
+test('끝까지 · 8슬롯 서버에서 슬롯을 주지 않은 실시간 호출은 우선 차례(5 6 7 8 4 3 2 1)의 첫 슬롯 5를 쥐고 claude-worker-5로 돌며, 그 슬롯 자리만 쓰고 정리한 뒤 계정 임대를 놓는다', 끝까지, async t => {
   const 판 = 슬롯무대(t);
   const r = await 판.돌기({ aaa: { write: { 'n.txt': 'n' } } }, { 덧: 판.슬롯덧 });
   assert.equal(r.code, 0, r.stderr);
@@ -639,13 +640,139 @@ test('끝까지 · P1-15 · 명시 --슬롯범위 1-8은 슬롯 1부터 잡고, 
   assert.deepEqual(밖.명령들, [], '허용 범위 밖 슬롯인데 서버에 명령을 보냈다');
 });
 
-test('끝까지 · P1-15 · 실시간 기본 범위(5-8)는 8슬롯 준비가 없으면 예전 단일 슬롯으로 내려가지만, 명시 범위는 내려가지 않는다', () => {
+test('끝까지 · P1-15 · 실시간 기본 범위(1-8 · 5~8번 우선 뒤 4→1번)는 8슬롯 준비가 없으면 예전 단일 슬롯으로 내려가지만, 명시 범위는 내려가지 않는다', () => {
+  const 실시간 = 원격.멀티슬롯잠금명령('c-1', 5, { 슬롯범위: 원격.실시간기본범위, 범위기본: true });
+  assert.match(실시간, /^ {2}for grp in "5 6 7 8" "4 3 2 1"; do$/m);
+  assert.match(실시간, /^ {4}for pass in clean dirty; do$/m);
+  assert.match(실시간, /^ {6}for c in \$grp; do$/m);
+  assert.match(실시간, /; break 4; fi$/m);
+  assert.ok(!/break 3/.test(실시간), '두 그룹 루프인데 break 3이 남았다');
+  assert.match(실시간, /@@SLOT legacy/);
+  // 범위기본이어도 좁은 범위를 넘기면 그 범위 밖으로 새지 않는다.
   const 기본 = 원격.멀티슬롯잠금명령('c-1', 5, { 슬롯범위: { 시작: 5, 끝: 8 }, 범위기본: true });
   assert.match(기본, /^ {4}for c in 5 6 7 8; do$/m);
+  assert.ok(!/for grp in/.test(기본) && /break 3/.test(기본), '그룹이 하나뿐이면 예전 한 겹 루프를 쓴다');
   assert.match(기본, /@@SLOT legacy/);
   const 명시 = 원격.멀티슬롯잠금명령('c-1', 5, { 슬롯범위: { 시작: 5, 끝: 8 } });
   assert.ok(!/@@SLOT legacy/.test(명시));
   assert.match(명시, /exit 90/);
+});
+
+test('슬롯 잠금 · 실시간 기본 범위는 5~8번이 모두 쓰는 중이면 4번, 4~8번이면 3번을 빌리고, 1~8번이 모두 쓰는 중일 때만 기다리다 75로 끝난다', 끝까지, async t => {
+  const 판 = 슬롯판(t);
+  const 실시간 = { 슬롯범위: 원격.실시간기본범위, 범위기본: true };
+  const 쥔것 = [];
+  for (const 기대 of [5, 6, 7, 8]) {
+    const j = await 판.쥐기(`c-rt${기대}`, 실시간);
+    assert.equal(j.슬롯, 기대, '5~8번을 차례로 먼저 채우지 않았다');
+    쥔것.push(j);
+  }
+  const 넷 = await 판.쥐기('c-rt4', 실시간);
+  assert.equal(넷.슬롯, 4, '5~8번이 꽉 찼는데 4번을 빌리지 않았다');
+  쥔것.push(넷);
+  const 셋 = await 판.쥐기('c-rt3', 실시간);
+  assert.equal(셋.슬롯, 3, '4~8번이 꽉 찼는데 3번을 빌리지 않았다');
+  쥔것.push(셋);
+  for (const 기대 of [2, 1]) {
+    const j = await 판.쥐기(`c-rt${기대}`, 실시간);
+    assert.equal(j.슬롯, 기대);
+    쥔것.push(j);
+  }
+  // 1~8번이 모두 쓰는 중이면 @@WAIT 뒤 기다리다 75로 끝난다.
+  const 넘침 = 판.잡기('c-rt-over', { ...실시간, 대기초: 2 });
+  assert.equal(await 넘침.닫힘(), 75, 넘침.오류());
+  assert.match(넘침.글(), /^@@WAIT$/m);
+  assert.ok(!/@@LOCKED/.test(넘침.글()));
+  for (const j of 쥔것) await 판.놓기(j);
+  // 5~8번 가운데 하나라도 비면 1~4번보다 그것을 먼저 쥔다.
+  const 바깥 = [];
+  for (const n of [5, 6, 8]) 바깥.push(await 판.쥐기(`c-pin${n}`, { 슬롯: n }));
+  const 일곱 = await 판.쥐기('c-rt7', 실시간);
+  assert.equal(일곱.슬롯, 7, '5~8번에 빈 슬롯이 있는데 1~4번을 빌렸다');
+  await 판.놓기(일곱);
+  for (const j of 바깥) await 판.놓기(j);
+});
+
+test('슬롯 잠금 · GA2 · 5번이 coding.dirty만 남은 빈 슬롯이면 깨끗한 4번보다 5번을 먼저 쥐고, 5~8번이 모두 쓰는 중일 때만 공유 그룹에서 clean(3번)을 dirty(4번)보다 먼저 쥔다', 끝까지, async t => {
+  const 판 = 슬롯판(t);
+  const 실시간 = { 슬롯범위: 원격.실시간기본범위, 범위기본: true };
+  // 6 · 7 · 8번은 쓰는 중, 5번은 잠금이 풀린 채 coding.dirty만 남았고, 4번은 깨끗하게 비어 있다.
+  const 바깥 = [];
+  for (const n of [6, 7, 8]) 바깥.push(await 판.쥐기(`c-hold${n}`, { 슬롯: n }));
+  쓰기(판.집, 'slots-lock/slot-5/coding.dirty', '');
+  assert.ok(!있음(판.집, 'slots-lock/slot-4/coding.dirty'));
+  const 다섯 = await 판.쥐기('c-ga2-5', 실시간);
+  assert.equal(다섯.슬롯, 5, `우선 그룹에 dirty 빈 슬롯(5)이 있는데 예약 몫을 잡았다: ${다섯.글()}`);
+  assert.match(다섯.글(), /^@@SLOT 5$/m);
+  assert.ok(!있음(판.집, 'slots-lock/slot-4/coding.owner'), '4번을 건드렸다');
+  // 5~8번이 모두 쓰는 중이고 4번은 dirty, 3번은 clean이면 공유 그룹 안에서도 clean이 먼저다.
+  쓰기(판.집, 'slots-lock/slot-4/coding.dirty', '');
+  assert.ok(!있음(판.집, 'slots-lock/slot-3/coding.dirty'));
+  const 셋 = await 판.쥐기('c-ga2-3', 실시간);
+  assert.equal(셋.슬롯, 3, `공유 그룹에서 clean(3)보다 dirty(4)를 먼저 잡았다: ${셋.글()}`);
+  assert.match(셋.글(), /^@@SLOT 3$/m);
+  await 판.놓기(셋); await 판.놓기(다섯);
+  for (const j of 바깥) await 판.놓기(j);
+});
+
+test('슬롯 잠금 · GA1 · 2차(dirty) 순회는 1차(clean)가 dirty로 건너뛴 뒤 방금 깨끗하게 풀린 5번을 4번보다 먼저 쥔다', 끝까지, async t => {
+  // 생성 조건: 1차는 dirty만 건너뛰고, 2차는 깨끗한 슬롯도 건너뛰지 않는다.
+  const 조건 = 'if [ "$pass" = clean ] && [ -e "$d/coding.dirty" ]; then continue; fi';
+  for (const 덧 of [{}, { 슬롯범위: 원격.실시간기본범위, 범위기본: true }]) {
+    const 글 = 원격.멀티슬롯잠금명령('c-1', 5, 덧);
+    assert.ok(글.includes(조건), 글);
+    assert.ok(!글.includes('[ "$pass" = dirty ] || continue'), '2차 순회가 깨끗한 슬롯을 건너뛴다');
+  }
+  const 판 = 슬롯판(t);
+  const 실시간 = { 슬롯범위: 원격.실시간기본범위, 범위기본: true };
+  // 7 · 8번은 계속 쓰는 중, 5번은 시작 때 coding.dirty만 남은 빈 슬롯, 6 · 4번은 깨끗하게 비어 있다.
+  const 바깥 = [];
+  for (const n of [7, 8]) 바깥.push(await 판.쥐기(`c-hold${n}`, { 슬롯: n }));
+  쓰기(판.집, 'slots-lock/slot-5/coding.dirty', '');
+  for (const n of [4, 6]) assert.ok(!있음(판.집, `slots-lock/slot-${n}/coding.dirty`));
+  // 가짜 flock 래퍼 — 첫 `flock -n 9`(1차 clean 순회의 6번)에서 5번의 coding.dirty를 지우고(5번이 정상 정리돼 풀림)
+  // 6번은 다른 호출이 선점한 것처럼 1을 돌려준다. 그 뒤의 호출은 모두 진짜(또는 윈도우 흉내) flock으로 넘긴다.
+  const 빈 = path.join(판.집, 'bin');
+  let 진짜;
+  if (윈도우) { fs.copyFileSync(path.join(빈, 'flock'), path.join(빈, 'flock-real')); 진짜 = `${판.뿌리}/bin/flock-real`; }
+  else { 진짜 = 판.셸('command -v flock').stdout.trim(); assert.ok(진짜, 'flock을 찾지 못했다'); }
+  const 표 = `${판.뿌리}/ga1.once`;
+  fs.writeFileSync(path.join(빈, 'flock'), [
+    '#!/bin/bash',
+    `if [ "$#" = 2 ] && [ "$1" = -n ] && [ "$2" = 9 ] && [ ! -e '${표}' ]; then`,
+    `  : > '${표}'; rm -f '${판.뿌리}/slots-lock/slot-5/coding.dirty'; exit 1`,
+    'fi',
+    `exec '${진짜}' "$@"`, '',
+  ].join('\n'), { mode: 0o755 });
+  const j = await 판.쥐기('c-ga1', 실시간);
+  assert.ok(있음(판.집, 'ga1.once'), '래퍼가 1차 순회의 6번 시도에서 불리지 않았다');
+  assert.equal(j.슬롯, 5, `방금 깨끗해진 5번을 건너뛰고 다른 슬롯을 잡았다: ${j.글()}`);
+  assert.match(j.글(), /^@@SLOT 5$/m);
+  assert.ok(!있음(판.집, 'slots-lock/slot-4/coding.owner'), '4번 예약 슬롯을 건드렸다');
+  await 판.놓기(j);
+  for (const h of 바깥) await 판.놓기(h);
+});
+
+test('슬롯 잠금 · 명시 --슬롯범위 5-8과 예약 상한 1-2는 그 범위가 모두 쓰는 중이면 비어 있는 4 · 3번으로 넘어가지 않고 기다리다 75로 끝난다', 끝까지, async t => {
+  const 판 = 슬롯판(t);
+  // 명시 --슬롯범위 5-8 · 5~8번이 모두 쓰는 중이고 1~4번은 비어 있다.
+  const 오팔 = [];
+  for (const n of [5, 6, 7, 8]) 오팔.push(await 판.쥐기(`c-hold${n}`, { 슬롯: n }));
+  const 명시 = 판.잡기('c-range58', { 슬롯범위: { 시작: 5, 끝: 8 }, 대기초: 2 });
+  assert.equal(await 명시.닫힘(), 75, 명시.오류());
+  assert.ok(!/@@LOCKED|@@SLOT/.test(명시.글()), `명시 범위 밖 슬롯을 쥐었다: ${명시.글()}`);
+  for (const n of [1, 2, 3, 4]) assert.ok(!있음(판.집, `slots-lock/slot-${n}/coding.owner`), `슬롯 ${n}을 침범했다`);
+  for (const j of 오팔) await 판.놓기(j);
+  // 2트랙 예약 상한(SYNK_REMOTE_ALLOWED_SLOT_RANGE=1-2)은 인자를 빼도 그 범위(범위기본 아님)다 — 1 · 2번이 차면 3~8번이 비어 있어도 기다린다.
+  const 예약범위 = 원격.슬롯범위정하기(원격.인자읽기([]), { SYNK_REMOTE_ALLOWED_SLOT_RANGE: '1-2' });
+  assert.deepEqual([예약범위.슬롯범위, 예약범위.슬롯범위기본], [{ 시작: 1, 끝: 2 }, undefined]);
+  const 일이 = [];
+  for (const n of [1, 2]) 일이.push(await 판.쥐기(`c-res${n}`, { 슬롯: n }));
+  const 예약 = 판.잡기('c-res-over', { 슬롯범위: 예약범위.슬롯범위, 범위기본: Boolean(예약범위.슬롯범위기본), 대기초: 2 });
+  assert.equal(await 예약.닫힘(), 75, 예약.오류());
+  assert.ok(!/@@LOCKED|@@SLOT/.test(예약.글()), `예약 상한 밖 슬롯을 쥐었다: ${예약.글()}`);
+  for (const n of [3, 4, 5, 6, 7, 8]) assert.ok(!있음(판.집, `slots-lock/slot-${n}/coding.owner`), `슬롯 ${n}을 침범했다`);
+  for (const j of 일이) await 판.놓기(j);
 });
 
 test('끝까지 · 준비 표식이 없는 서버에서는 예전처럼 단일 슬롯(claude-worker)으로 돌고 슬롯 자리는 건드리지 않는다', 끝까지, async t => {
@@ -734,7 +861,7 @@ test('끝까지 · 서버의 멈추기 · 로그인 정리를 확인하지 못�
     const 행 = x.prepare('SELECT last_job_id, last_slot FROM account_dirty').all();
     assert.equal(행.length, 1);
     assert.match(행[0].last_job_id, /^c-\d+-[0-9a-f]{8}$/);
-    assert.equal(행[0].last_slot, 5); // 실시간 기본 몫(5-8)의 첫 슬롯
+    assert.equal(행[0].last_slot, 5); // 실시간 기본 차례(5 6 7 8 4 3 2 1)의 첫 슬롯
   } finally { x.close(); }
 });
 
