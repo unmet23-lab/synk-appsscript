@@ -16,7 +16,7 @@
 ## AI 교육 · 출강 · 강사 채널 가동 자산 (2026-12-07 구 SHIFT 이관)
 
 - [내 일 하나, AI로 줄여 보기](../../../experiences/ai-one-task/README.md): `synk.im/shift/ai-one-task/`. 직업과 할 일을 고르고 빈칸을 채우면 9개 업무 전체에서 복사 전 전후 비교(`.ba-mini`)를 먼저 보여 주고 AI에 붙여 넣을 요청문과 전후 단축 시간을 잰다. 완료 화면에서 브라우저 로컬 1080×1350 PNG 절감 시간 카드 저장(사용자 입력 메모 미포함·서버 비전송)과 솔리오 PC 앱(`/shift/solio/?from=ai-one-task`)·아카데미 맞춤 출강(`/ai/`) 두 갈래로 이어진다(2026-12-09 Wave 4 · 4B).
-- `synk.im/ai/` · `synk.im/en/ai/`: 4가지 출강 과정, 7개 대표 커리큘럼, 한·영 고밀도 실무 심화 3사례 전후 비교(`#deep-cases` · 측정 공식 · 3분 체험 연결), 한·영 3단계 솔리오 자동화 연결(`#to-solio`), 60초 진단 자동 이어받기 배너(`#diagBanner` · 16조합 과정 자동 선택), 한·영 `EducationalOrganization`·`FAQPage` JSON-LD를 라이브 운영한다(2026-12-09 Wave 4 · 4B).
+- `synk.im/ai/` · `synk.im/en/ai/` · `synk.im/en/entertainment/academy/`: 4가지 출강 과정, 7개 대표 커리큘럼, 한·영 고밀도 실무 심화 3사례 전후 비교(`#deep-cases` · 측정 공식 · 3분 체험 연결), 한·영 3단계 솔리오 자동화 연결(`#to-solio`), 60초 진단 자동 이어받기 배너(`#diagBanner` · 16조합 과정 자동 선택), 한·영 `EducationalOrganization`·`FAQPage` JSON-LD를 라이브 운영한다(2026-12-09 Wave 4 · 4B · 2026-12-10 Wave 4C 영문 아카데미 페이지 공개 및 로컬 비추적 `experiences/synk-ai-concierge/` SYNK 2.0 지식 동기화 90/90).
 - [synkbrief AI 토론 라디오 설계](../../마케팅/synkbrief_AI토론라디오_설계.md)와 synkbrief 숏폼 게시 줄.
 - yuhobuilds 게시 줄과 SHIFT 네이버 블로그([지금걸주소](../지금걸주소.json)).
 
