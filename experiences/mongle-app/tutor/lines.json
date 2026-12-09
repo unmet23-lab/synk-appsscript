@@ -1,6 +1,6 @@
 {
   "schema": "mongle-tutor-lines/1",
-  "status": "몽골어(mn)는 12-09 Opus 역번역 대조와 교정(Fable 주간 한도로 Opus 대체)을 거쳤고 카본 문법 채점이 남았다. 영어(en)는 검수 전 초안. 한국어(ko)는 말투의 원문이고 화면에 내지 않는다.",
+  "status": "몽골어(mn)는 12-09 맞춤법, Opus 역번역 대조와 교정(Fable 주간 한도로 Opus 대체), 카본 문법 채점을 마쳤다. 영어(en)는 검수 전 초안. 한국어(ko)는 말투의 원문이고 화면에 내지 않는다.",
   "reasons": {
     "day.open": {"from":"product","slots":[],"place":"아침","meaning":"하루를 엶"},
     "day.close": {"from":"product","slots":[],"place":"밤","meaning":"하루를 닫음"},
@@ -43,10 +43,10 @@
         {"id":"open.m08","ko":"출석 확인. …기다리지 않았다. 대기 중이었을 뿐이다.","en":"Attendance confirmed. …I wasn’t waiting. I was on standby.","mn":"Ирцийг баталгаажууллаа. …Хүлээгээгүй. Зүгээр л бэлэн байдалд байсан."},
         {"id":"open.m09","ko":"임무 브리핑. 읽는다, 듣는다, 고른다. 이상.","en":"Mission briefing. Read, listen, choose. That is all.","mn":"Даалгаврын товч мэдээлэл. Уншина, сонсоно, сонгоно. Тэгээд л болоо."},
         {"id":"open.m10","ko":"아침 보급. 물, 지도, 지난 글자. 지급 완료.","en":"Morning supplies. Water, map, earlier letters. Issued.","mn":"Өглөөний хангамж. Ус, газрын зураг, өмнөх үсгүүд. Олгож дууслаа."},
-        {"id":"open.m11","ko":"관측 보고. 몽글, 이미 거리에 나가 있음. 우리도 출발.","en":"Observation report. Mongle is already out on the street. We move too.","mn":"Ажиглалтын мэдээ. 몽글 аль хэдийн гудамжинд гарчихсан. Бид ч хөдөлье."},
+        {"id":"open.m11","ko":"관측 보고. 몽글, 이미 거리에 나가 있음. 우리도 출발.","en":"Observation report. Mongle is already out on the street. We move too.","mn":"Ажиглалтын мэдээ. Монгль аль хэдийн гудамжинд гарчихсан. Бид ч хөдөлье."},
         {"id":"open.m12","ko":"오늘 거리, 점검 완료. 위험 없음. …안심해도 된다.","en":"Today’s street, inspected. No hazards. …You can relax.","mn":"Өнөөдрийн гудамжийг шалгаж дууслаа. Аюул алга. …Тайван байж болно."},
         {"id":"open.m13","ko":"준비 상태 확인. 너, 준비됨. 나도, 준비됨.","en":"Readiness check. You: ready. Me: ready.","mn":"Бэлэн байдлыг шалгалаа. Чи бэлэн. Би ч бэлэн."},
-        {"id":"open.m14","ko":"아침 점호. 몽글, 까몽, 그리고 너. 전원 확인.","en":"Morning roll call. Mongle, Kkamong, and you. All present.","mn":"Өглөөний жагсаалт. 몽글, 까몽, бас чи. Бүгд байна."},
+        {"id":"open.m14","ko":"아침 점호. 몽글, 까몽, 그리고 너. 전원 확인.","en":"Morning roll call. Mongle, Kkamong, and you. All present.","mn":"Өглөөний жагсаалт. Монгль, Камон, бас чи. Бүгд байна."},
         {"id":"open.m15","ko":"기록 시작. 오늘의 첫 줄을 적는다. …같이 쓴다.","en":"Log open. Writing today’s first line. …We write it together.","mn":"Тэмдэглэл нээлээ. Өнөөдрийн эхний мөрийг бичнэ. …Хамтдаа бичнэ."}
       ]
     },
@@ -57,7 +57,7 @@
         {"id":"close.k03","ko":"오늘 읽은 간판들, 이 몸 꿈에 나올 거야. …좋은 꿈으로.","en":"Today’s signs will show up in my dreams. …Good dreams.","mn":"Өнөөдөр уншсан хаяг самбарууд миний зүүдэнд орно. …Сайхан зүүдэнд."},
         {"id":"close.k04","ko":"가게 불 켜졌네. 이 몸이 켠 거야. …너랑 같이.","en":"The shop lights are on. I lit them. …With you.","mn":"Дэлгүүрийн гэрэл асчихлаа. Би асаасан юм. …Чамтай хамт."},
         {"id":"close.k05","ko":"내일 거리도 이 몸이 먼저 가 볼게. 무섭지 않은지… 아니, 그냥 구경.","en":"I’ll scout tomorrow’s street first. To see if it’s scary… I mean, just to look.","mn":"Маргаашийн гудамжийг би урьдчилж очоод харъя. Аймаар эсэхийг… үгүй ээ, зүгээр л үзэх гэж."},
-        {"id":"close.k06","ko":"오늘 놓친 것? 이 몸이 기억해 뒀어. 내일 아침에 꺼내 주지.","en":"What you missed today? I’ve got it memorized. I’ll bring it out tomorrow morning.","mn":"Өнөөдөр алдсан зүйл үү? Би санаж авсан. Маргааш өглөө гаргаж өгье."},
+        {"id":"close.k06","ko":"오늘 놓친 것? 이 몸이 기억해 뒀어. 내일 아침에 꺼내 주지.","en":"What you missed today? I’ve got it memorized. I’ll bring it out tomorrow morning.","mn":"Өнөөдөр алдсан зүйл үү? Би тогтоож авсан. Маргааш өглөө гаргаж өгье."},
         {"id":"close.k07","ko":"잘 자. 이 몸은 안 자. 지키는 거야. 쿨…","en":"Good night. I’m not sleeping. I’m on guard. Zzz…","mn":"Сайхан нойрсоорой. Би унтахгүй. Харуул хийнэ. Хрр…"},
         {"id":"close.k08","ko":"커흠. 오늘 수업은 이 몸 기준으로도 괜찮았어.","en":"Ahem. Today’s lesson was fine, even by my standards.","mn":"Эхэм. Өнөөдрийн хичээл миний шалгуураар ч дажгүй байлаа."},
         {"id":"close.k09","ko":"내 꼬리가 흔들리는 건 바람 때문이야. 기뻐서 아니고.","en":"My tail is wagging because of the wind. Not because I’m happy.","mn":"Миний сүүл салхинаас болж л найгаж байгаа юм. Баярласандаа биш."},
@@ -73,13 +73,13 @@
         {"id":"close.m02","ko":"기록 완료. 오늘 읽은 간판, 저장. 소등.","en":"Log complete. Today’s signs, saved. Lights out.","mn":"Тэмдэглэл дууслаа. Өнөөдөр уншсан хаяг самбарууд хадгалагдлаа. Гэрэл унтраана."},
         {"id":"close.m03","ko":"취침 시간. …잘 자라.","en":"Bedtime. …Sleep well.","mn":"Унтах цаг. …Сайхан нойрсоорой."},
         {"id":"close.m04","ko":"결과 보고. 거리에 불 하나 더 켜짐. …보기 좋다.","en":"Result report. One more light on the street. …It looks good.","mn":"Үр дүнгийн мэдээ. Гудамжинд дахиад нэг гэрэл асав. …Сайхан харагдаж байна."},
-        {"id":"close.m05","ko":"내일 경로 확인. 아침 길부터. 대기한다.","en":"Tomorrow’s route confirmed. Starting with the morning walk. Standing by.","mn":"Маргаашийн маршрут батлагдлаа. Өглөөний замаас эхэлнэ. Бэлэн хүлээнэ."},
+        {"id":"close.m05","ko":"내일 경로 확인. 아침 길부터. 대기한다.","en":"Tomorrow’s route confirmed. Starting with the morning walk. Standing by.","mn":"Маргаашийн маршрут батлагдлаа. Өглөөний замаас эхэлнэ. Бэлэн байдалд хүлээнэ."},
         {"id":"close.m06","ko":"오늘 기록, 이상 없음. …내일도 여기 있다.","en":"Today’s log: nothing unusual. …I’ll be here tomorrow too.","mn":"Өнөөдрийн тэмдэглэл: хэвийн. …Маргааш ч би энд байна."},
         {"id":"close.m07","ko":"놓친 것, 내일 아침에 다시 배치. 걱정 불필요.","en":"What was missed: redeployed to tomorrow morning. No need to worry.","mn":"Алдсан зүйлийг маргааш өглөө дахин байрлуулна. Санаа зовох хэрэггүй."},
         {"id":"close.m08","ko":"관측 보고. 오늘 너는 끝까지 왔다. …인정한다.","en":"Observation report. You made it to the end today. …Acknowledged.","mn":"Ажиглалтын мэдээ. Өнөөдөр чи эцсээ хүртэл ирлээ. …Хүлээн зөвшөөрч байна."},
         {"id":"close.m09","ko":"수칙. 잠은 배운 것을 지킨다. 취침 권장.","en":"Regulation. Sleep keeps what you learned. Bedtime recommended.","mn":"Дүрэм. Нойр сурсан зүйлийг хадгалдаг. Унтахыг зөвлөж байна."},
         {"id":"close.m10","ko":"오늘의 글자, 보관 완료. 분실 없음.","en":"Today’s letters, stored. Nothing lost.","mn":"Өнөөдрийн үсгүүдийг хадгалж дууслаа. Юу ч гээгдээгүй."},
-        {"id":"close.m11","ko":"하루 종료. 몽글은 이미 잠듦. …너도 쉬어라.","en":"Day ended. Mongle is already asleep. …You rest too.","mn":"Өдөр дууслаа. 몽글 аль хэдийн унтчихсан. …Чи ч амраарай."},
+        {"id":"close.m11","ko":"하루 종료. 몽글은 이미 잠듦. …너도 쉬어라.","en":"Day ended. Mongle is already asleep. …You rest too.","mn":"Өдөр дууслаа. Монгль аль хэдийн унтчихсан. …Чи ч амраарай."},
         {"id":"close.m12","ko":"임무 완수. 렌즈 밝기, 조금 올라감. …이유는 기록하지 않는다.","en":"Mission accomplished. Lens brightness up slightly. …Reason not recorded.","mn":"Даалгавар биелэв. Линзний гэрэл бага зэрэг тодорлоо. …Шалтгааныг тэмдэглэхгүй."},
         {"id":"close.m13","ko":"거리 순찰 끝. 간판들, 전원 제자리.","en":"Street patrol done. Signs: all in place.","mn":"Гудамжны эргүүл дууслаа. Хаяг самбарууд бүгд байрандаа."},
         {"id":"close.m14","ko":"내일 임무, 접수 완료. 지금은 휴식이 임무다.","en":"Tomorrow’s mission received. Right now, rest is the mission.","mn":"Маргаашийн даалгаврыг хүлээн авлаа. Одоо амрах нь даалгавар."},
@@ -96,8 +96,8 @@
       ],
       "marin": [
         {"id":"retry.m01","ko":"재도전. 「{name}」. 진 것이 아니다. …다시 준비한다.","en":"Retry. ‘{name}’. This is not a loss. …Preparing again.","mn":"Дахин оролдлого. «{name}». Энэ ялагдал биш. …Дахин бэлдэнэ."},
-        {"id":"retry.m02","ko":"「{name}」 재배치. 지금 다시 확인한다.","en":"‘{name}’ redeployed. Checking it again now.","mn":"«{name}» дахин байрлууллаа. Одоо дахин шалгана."},
-        {"id":"retry.m03","ko":"기록. 「{name}」 놓침. 문책 없음. 다시 간다.","en":"Log: ‘{name}’ missed. No blame. Going again.","mn":"Тэмдэглэл: «{name}» алдлаа. Буруутгах зүйлгүй. Дахин явна."},
+        {"id":"retry.m02","ko":"「{name}」 재배치. 지금 다시 확인한다.","en":"‘{name}’ redeployed. Checking it again now.","mn":"Дахин байрлуулав: «{name}». Одоо дахин шалгана."},
+        {"id":"retry.m03","ko":"기록. 「{name}」 놓침. 문책 없음. 다시 간다.","en":"Log: ‘{name}’ missed. No blame. Going again.","mn":"Тэмдэглэл: алдсан зүйл «{name}». Буруутгах зүйлгүй. Дахин явна."},
         {"id":"retry.m04","ko":"「{name}」, 재확인 작전. …가까이 있다.","en":"‘{name}’, recheck operation. …It’s close.","mn":"«{name}», дахин шалгах ажиллагаа. …Ойрхон байна."},
         {"id":"retry.m05","ko":"보고. 「{name}」, 다시 듣는다. …천천히 해도 된다.","en":"Report. ‘{name}’, listening again. …Slow is fine.","mn":"Мэдээлэл. «{name}»: дахин сонсоно. …Аажуухан байсан ч болно."}
       ]
@@ -145,7 +145,7 @@
       "marin": [
         {"id":"new.m01","ko":"접수. 「{name}」. 기록 시작.","en":"Received: ‘{name}’. Log started.","mn":"Хүлээн авлаа: «{name}». Тэмдэглэл эхэллээ."},
         {"id":"new.m02","ko":"오늘의 대상, 「{name}」. 천천히 관측한다.","en":"Today’s subject: ‘{name}’. Observing slowly.","mn":"Өнөөдрийн зорилт: «{name}». Аажуухан ажиглана."},
-        {"id":"new.m03","ko":"브리핑. 「{name}」 등장. …처음은 누구나 같다.","en":"Briefing. ‘{name}’ enters. …Every start looks the same.","mn":"Товч мэдээ. «{name}» гарч ирлээ. …Эхлэл хүн бүрт адилхан."},
+        {"id":"new.m03","ko":"브리핑. 「{name}」 등장. …처음은 누구나 같다.","en":"Briefing. ‘{name}’ enters. …Every start looks the same.","mn":"Товч мэдээ. «{name}» гарч ирлээ. …Эхлэл хүн бүрд адилхан."},
         {"id":"new.m04","ko":"「{name}」, 지도에 표시 완료. 같이 간다.","en":"‘{name}’ marked on the map. We go together.","mn":"«{name}» газрын зураг дээр тэмдэглэгдлээ. Хамт явна."},
         {"id":"new.m05","ko":"임무 추가. 「{name}」 읽기. …할 수 있다.","en":"Mission added: read ‘{name}’. …You can do it.","mn":"Даалгавар нэмэгдлээ: «{name}» унших. …Чи чадна."}
       ]
@@ -163,7 +163,7 @@
         {"id":"breather.m02","ko":"휴식 명령. 다음은 「{name}」. …쉬운 것도 훈련이다.","en":"Rest order. Next: ‘{name}’. …Easy ones are training too.","mn":"Амрах тушаал. Дараагийнх: «{name}». …Амархан нь ч бас дасгал."},
         {"id":"breather.m03","ko":"보고. 잠깐 숨을 고른다. 대상, 「{name}」.","en":"Report. Catching our breath. Target: ‘{name}’.","mn":"Мэдээлэл. Түр амсхийнэ. Зорилт: «{name}»."},
         {"id":"breather.m04","ko":"「{name}」, 확실한 것부터. 수칙대로다.","en":"‘{name}’: sure things first. By the rules.","mn":"«{name}»: эхлээд итгэлтэй зүйлээс. Дүрмийн дагуу."},
-        {"id":"breather.m05","ko":"전열 정비. 「{name}」 확인. …잘 버텼다.","en":"Regrouping. ‘{name}’ check. …You held on well.","mn":"Эгнээгээ засъя. «{name}» шалгана. …Сайн тэсч гарлаа."}
+        {"id":"breather.m05","ko":"전열 정비. 「{name}」 확인. …잘 버텼다.","en":"Regrouping. ‘{name}’ check. …You held on well.","mn":"Эгнээгээ засъя. Шалгах зүйл: «{name}». …Сайн тэсэж гарлаа."}
       ]
     },
     "idle": {
@@ -175,11 +175,11 @@
         {"id":"idle.k05","ko":"지금 꺼낼 건 없어. 이 몸 주머니가 텅… 아니, 정리된 거야.","en":"Nothing to pull out right now. My pockets are empty… I mean, tidy.","mn":"Одоо гаргах зүйл алга. Миний халаас хоосон… үгүй ээ, цэгцтэй байгаа юм."}
       ],
       "marin": [
-        {"id":"idle.m01","ko":"점검 완료. 지금 대상 없음. 대기.","en":"Inspection complete. No targets right now. Standing by.","mn":"Шалгаж дууслаа. Одоохондоо зорилт алга. Бэлэн хүлээнэ."},
+        {"id":"idle.m01","ko":"점검 완료. 지금 대상 없음. 대기.","en":"Inspection complete. No targets right now. Standing by.","mn":"Шалгаж дууслаа. Одоохондоо зорилт алга. Бэлэн байдалд хүлээнэ."},
         {"id":"idle.m02","ko":"보고. 이번 회차, 여기까지. …가볍게 이어가도 된다.","en":"Report. This round ends here. …You may continue lightly.","mn":"Мэдээлэл. Энэ удаад ингээд боллоо. …Хүсвэл хөнгөхөн үргэлжлүүлж болно."},
         {"id":"idle.m03","ko":"임무 목록, 비었음. 휴식 허가.","en":"Mission list: empty. Rest permitted.","mn":"Даалгаврын жагсаалт хоосон. Амрахыг зөвшөөрлөө."},
         {"id":"idle.m04","ko":"이번 판, 전원 확인. …조용하다.","en":"This round: all checked. …Quiet.","mn":"Энэ удаад бүгдийг шалгалаа. …Нам гүм."},
-        {"id":"idle.m05","ko":"관측 보고. 할 일 없음. 몽글, 구름 구경 중.","en":"Observation report. Nothing to do. Mongle is watching clouds.","mn":"Ажиглалтын мэдээ. Хийх ажил алга. 몽글 үүл ширтэж байна."}
+        {"id":"idle.m05","ko":"관측 보고. 할 일 없음. 몽글, 구름 구경 중.","en":"Observation report. Nothing to do. Mongle is watching clouds.","mn":"Ажиглалтын мэдээ. Хийх ажил алга. Монгль үүл ширтэж байна."}
       ]
     },
     "day.return": {
@@ -187,15 +187,15 @@
         {"id":"return.k01","ko":"왔네. 이 몸은 하나도 안 기다렸어. …문 앞에 좀 서 있었을 뿐이야.","en":"You’re here. I wasn’t waiting at all. …I was just standing by the door.","mn":"Ирчихжээ. Би огт хүлээгээгүй. …Зүгээр л хаалганы дэргэд жаахан зогсож байсан."},
         {"id":"return.k02","ko":"어서 와. 이 몸이 거리 불을 켜 두고 있었지.","en":"Welcome back. I kept the street lights on.","mn":"Тавтай морил. Би гудамжны гэрлийг асаалттай байлгасан."},
         {"id":"return.k03","ko":"다시 왔구나. 이 몸이 쉬운 것부터 골라 놨어.","en":"You’re back. I picked out the easy ones first.","mn":"Чи буцаж ирлээ. Би амархнаас нь эхлээд сонгочихсон."},
-        {"id":"return.k04","ko":"흥, 반가운 거 아니야. …조금 반가워. 아는 것부터 가자.","en":"Hmph, I’m not glad. …A little glad. Let’s start with what you know.","mn":"Хм, би баярлаагүй. …Жаахан баярласан. Мэддгээсээ эхэлье."},
+        {"id":"return.k04","ko":"흥, 반가운 거 아니야. …조금 반가워. 아는 것부터 가자.","en":"Hmph, I’m not glad. …A little glad. Let’s start with what you know.","mn":"Хм, би баярлаагүй. …Жаахан баярласан. Мэддэг зүйлээсээ эхэлье."},
         {"id":"return.k05","ko":"왔어? 이 몸은 그동안 간판 닦고 있었어.","en":"Hey, you’re back. I was polishing the signs meanwhile.","mn":"Ирсэн үү? Би энэ хооронд хаяг самбаруудыг арчиж байсан."}
       ],
       "marin": [
-        {"id":"return.m01","ko":"복귀 확인. 문책 없음. 아는 것부터. …잘 왔다.","en":"Return confirmed. No blame. Known items first. …Good to have you back.","mn":"Буцаж ирснийг баталгаажууллаа. Буруутгах зүйл алга. Мэддгээсээ эхэлнэ. …Ирсэн чинь сайн байна."},
+        {"id":"return.m01","ko":"복귀 확인. 문책 없음. 아는 것부터. …잘 왔다.","en":"Return confirmed. No blame. Known items first. …Good to have you back.","mn":"Буцаж ирснийг баталгаажууллаа. Буруутгах зүйл алга. Мэддэг зүйлээсээ эхэлнэ. …Ирсэн чинь сайн боллоо."},
         {"id":"return.m02","ko":"귀환 보고 접수. 오늘은 짧은 경로. 이상.","en":"Return report received. Short route today. That is all.","mn":"Буцаж ирсэн мэдээг хүлээн авлаа. Өнөөдөр богино маршрут. Тэгээд л болоо."},
         {"id":"return.m03","ko":"자리 확인. 너의 자리, 그대로 있다.","en":"Position check. Your spot is still here.","mn":"Суудал шалгалаа. Чиний суудал хэвээрээ байна."},
         {"id":"return.m04","ko":"기록 보관 중이었다. 하나도 잃지 않았다. …어서 와라.","en":"Records were kept safe. Nothing lost. …Come in.","mn":"Тэмдэглэлийг хадгалж байсан. Юу ч гээгдээгүй. …Ороод ир."},
-        {"id":"return.m05","ko":"전원 재집결. 몽글, 까몽, 그리고 너. …완료.","en":"Everyone regrouped. Mongle, Kkamong, and you. …Complete.","mn":"Бүгд дахин цугларлаа. 몽글, 까몽, бас чи. …Бүрэн."}
+        {"id":"return.m05","ko":"전원 재집결. 몽글, 까몽, 그리고 너. …완료.","en":"Everyone regrouped. Mongle, Kkamong, and you. …Complete.","mn":"Бүгд дахин цугларлаа. Монгль, Камон, бас чи. …Бүрэн."}
       ]
     },
     "week.card": {

@@ -1,0 +1,386 @@
+/* 미리 서울 화면의 겉모습 (2026-12-10)
+   승인된 첫 시안(docs/디자인/몽글앱_첫시안_20261204)과 하루 짜임 시안(docs/디자인/몽글앱_하루짜임시안_20261208)의 휴대폰 안쪽을 잇는다.
+   코랄 = 오늘 배우는 글자, 버터 = 이제 읽는 글자, 짙은 갈색 = 이미 아는 글자.
+   치수는 모두 너비 390 기준이고, app.mjs가 실제 화면에 맞춰 통째로 키우거나 줄인다.
+   --bleed: 낮은 화면에서 양옆에 남는 폭(그림과 바탕만 그 폭까지 넓힌다), --st · --sb: 위아래 안전 자리 */
+@font-face{font-family:'SUIT Variable';src:url(assets/fonts/SUIT-Variable.woff2) format('woff2');font-weight:100 900;font-display:block}
+/* 굵은 문장 속 한글은 같은 굵기 값이어도 로마자보다 얇아 보여서, 한 단계 굵게 고정한 얼굴을 따로 둔다 */
+@font-face{font-family:'SUIT Strong';src:url(assets/fonts/SUIT-Variable.woff2) format('woff2');font-weight:780;font-display:block}
+@font-face{font-family:'Inter Tight';src:url(assets/fonts/InterTight-Variable.woff2) format('woff2');font-weight:100 900;font-display:block}
+@font-face{font-family:'DM Mono';src:url(assets/fonts/DMMono-Medium.woff2) format('woff2');font-weight:500;font-display:block}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#fff;overscroll-behavior:none}
+body{font:16px/1.5 'Inter Tight','SUIT Variable',system-ui,sans-serif;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none}
+button{font-family:inherit;color:inherit;touch-action:manipulation}
+button:focus-visible{outline:3px solid #000;outline-offset:3px}
+[hidden]{display:none!important}
+.app{position:fixed;inset:0;overflow:hidden;background:#fff}
+.phone{--c4:#AE322A;--butter:#F5C445;--brown:#2a1f19;--g1:#F4F4F3;--g2:#E4E4E2;--g5:#5f5f5f;--bleed:0px;--st:0px;--sb:0px;position:absolute;left:50%;top:0;width:390px;margin-left:-195px;transform-origin:50% 0;color:#000;font:450 16px/1.45 'Inter Tight','SUIT Variable',sans-serif;word-break:keep-all;overflow-wrap:break-word}
+.desk{background:#F2F2F0}
+.desk .phone{top:50%;overflow:hidden;border-radius:44px;background:#fff}
+.scr{position:absolute;inset:0;background:#fff;animation:in .2s ease-out}
+.scr::before{content:"";position:absolute;inset:0 calc(var(--bleed)*-1);background:inherit;z-index:-1}
+@keyframes in{from{opacity:0}to{opacity:1}}
+img{-webkit-user-drag:none}
+.lbl{font:600 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:.01em;color:var(--g5);display:flex;align-items:center;gap:9px}
+.lbl .sep{width:1px;height:11px;background:currentColor;opacity:.5}
+.say{font:650 23px/1.22 'Inter Tight','SUIT Strong','SUIT Variable',sans-serif;letter-spacing:-.012em;margin:8px 0 0}
+.body{font-size:16px;line-height:1.5;margin:10px 0 0}
+.mono{font-family:'DM Mono','Inter Tight',monospace;font-weight:500}
+:lang(mn) .mono{font-family:'Inter Tight',sans-serif;font-weight:550}
+.cta{appearance:none;border:0;width:100%;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;gap:12px;font:650 17px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;transition:opacity .3s,visibility .3s,transform .12s,background .2s,color .2s}
+.cta:active{transform:scale(.985)}
+.cta.k{background:#000;color:#fff}
+.cta.w{background:#fff;color:#000}
+.cta.split{justify-content:space-between;padding:0 24px}
+.cta .mono{font-size:14px;opacity:.62}
+.cta[disabled]{opacity:0;visibility:hidden;cursor:default}
+.link{appearance:none;border:0;background:none;width:100%;padding:14px 0 4px;font:600 15px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;color:inherit}
+.link::after{content:" \2192"}
+.pillbtn.main{border-color:#000;box-shadow:inset 0 0 0 .5px #000}
+.pillbtn{appearance:none;border:1.5px solid var(--g2);background:#fff;color:#000;height:44px;border-radius:22px;padding:0 18px 0 14px;display:inline-flex;align-items:center;gap:8px;font:600 15px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer}
+.pillbtn svg{width:18px;height:18px}
+.pillbtn:active{background:var(--g1)}
+.x{position:absolute;z-index:6;top:calc(var(--st) + 8px);left:10px;width:44px;height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.x svg{width:20px;height:20px}
+.x.f{left:14px;width:40px;height:40px;top:calc(var(--st) + 10px);border-radius:20px;background:rgba(255,255,255,.86)}
+.prog{position:absolute;z-index:6;top:calc(var(--st) + 26px);left:64px;right:24px;height:8px;border-radius:4px;background:var(--g1);overflow:hidden}
+.prog b{display:block;height:100%;background:#000;border-radius:4px;transition:width .35s ease}
+.lesson{position:absolute;left:24px;right:24px;top:calc(var(--st) + 62px)}
+.act{position:absolute;left:16px;right:16px;bottom:calc(var(--sb) + 16px)}
+.center{display:flex;justify-content:center}
+.toast{position:absolute;z-index:30;left:50%;top:calc(var(--st) + 150px);transform:translateX(-50%);background:rgba(0,0,0,.84);color:#fff;font:600 14px/1.3 'Inter Tight','SUIT Variable',sans-serif;padding:10px 16px;border-radius:14px;white-space:nowrap;animation:tst 1.9s ease forwards;pointer-events:none}
+@keyframes tst{0%{opacity:0}10%{opacity:1}82%{opacity:1}100%{opacity:0}}
+.hint{position:absolute;z-index:12;width:40px;height:48px;margin:-2px 0 0 -15.5px;pointer-events:none;opacity:0;filter:drop-shadow(0 3px 5px rgba(70,42,24,.38))}
+.hint canvas{display:block;width:40px;height:48px}
+/* 장면 아래 글: 둥근 흰 판을 얹지 않고 길바닥이 종이로 녹아들게 한다(3판 맹검 「안내창 경계에서 장면이 끊긴다」, 12-04) */
+/* 장면에서 흰 바탕으로 짧게 넘어간다(4판 맹검: 긴 흐림이 보도와 문장 사이에 뿌연 띠를 남겼다, 12-04) */
+.sheet{position:absolute;z-index:5;left:calc(var(--bleed)*-1);right:calc(var(--bleed)*-1);bottom:0;padding:38px calc(24px + var(--bleed)) calc(var(--sb) + 18px);background:linear-gradient(rgba(255,255,255,0),#fff 20px);color:#000;pointer-events:none}
+.sheet button{pointer-events:auto}
+.sheet .say{margin:0 0 16px}
+.brand{font:800 44px/1 'SUIT Variable','Inter Tight',sans-serif;letter-spacing:-.025em}
+
+/* 첫 화면: 가 장면 한 편(게임 첫 화면처럼 장면이 꽉 차고, 어디를 눌러도 몽글이 폴짝 뛰며 시작)
+   그림은 휴대폰보다 넓어서, 여행 가방부터 「가방」 간판 글자까지 다 들어오게 줄여 아래에 두고 위는 같은 새벽 하늘로 잇는다 */
+.home-a{background:linear-gradient(#d68fb0,#e19db4 var(--pt));color:#000}
+.tst{position:absolute;-webkit-mask-image:linear-gradient(transparent,#000 44px);mask-image:linear-gradient(transparent,#000 44px)}
+.tst>img{position:absolute;display:block}
+.tst>img.base{inset:0;width:100%;height:100%}
+.tst .mg1{transform-origin:50% 100%}
+.tapgo{position:absolute;z-index:2;inset:0 calc(var(--bleed)*-1);border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.a-top{position:absolute;z-index:3;left:24px;right:16px;top:calc(var(--st) + 14px);pointer-events:none}
+.a-top .row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.a-top .brand{font-size:54px;margin-top:8px}
+.a-top .say{font:600 19px/1.32 'Inter Tight','SUIT Strong','SUIT Variable',sans-serif;letter-spacing:-.005em;margin:14px 0 0;max-width:300px}
+.cue{position:absolute;z-index:3;right:18px;bottom:calc(var(--sb) + 26px);text-align:right;pointer-events:none}
+.cue b{display:block;font:800 25px/1.1 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:-.012em;text-shadow:0 0 14px rgba(255,255,255,.7);animation:cue 1.8s ease-in-out 1.6s 3}
+.cue span{display:block;margin-top:7px;font-size:13px;opacity:.72}
+/* 깜빡임은 옅어져도 읽히는 데까지만(4판 맹검: 멈춘 한 장에서 꺼진 글처럼 보였다, 12-04) */
+@keyframes cue{50%{opacity:.62}}
+
+/* 첫 화면: 나 일주일 길(가게마다 그날 읽을 간판이 걸린 펠트 동네, 오늘 자리 핀을 누르면 시작)
+   그림은 일곱 간판이 다 들어오게 줄여 아래에 두고, 위는 그림 맨 윗줄과 같은 하늘색으로 잇는다 */
+.home-b{background:linear-gradient(90deg,#8c96c4 0%,#9c9dc8 36%,#aca4c7 47.7%,#d1b0bd 70.9%,#e0b5b6 82.6%,#f5ba9e 94.2%,#fbc18a 100%)}
+.map{position:absolute;-webkit-mask-image:linear-gradient(transparent,#000 64px);mask-image:linear-gradient(transparent,#000 64px)}
+.map .m0,.map .m1{width:100%;height:100%;display:block}
+/* 오늘 갈 가게만 제 빛깔이고 다른 날의 가게는 빛깔을 낮춘다(4판 맹검: 일곱 간판이 같은 무게라 첫날 가게가 묻혔다, 12-04) */
+.map .m0{filter:saturate(.5) brightness(1.04) contrast(.94)}
+.map.all .m1{-webkit-mask-image:none!important;mask-image:none!important}
+.map .m1{position:absolute;inset:0;-webkit-mask-image:radial-gradient(ellipse 30% 15% at var(--sx) var(--sy),#000 52%,transparent 100%);mask-image:radial-gradient(ellipse 30% 15% at var(--sx) var(--sy),#000 52%,transparent 100%)}
+/* 읽을 수 있게 된 간판 글자는 버터색으로 켜져 있다(말풍선이나 체크 표 대신 간판이 직접 알려 준다) */
+.map .lit{position:absolute;display:block;pointer-events:none}
+.map .mg{position:absolute;width:0;height:0;transform-origin:0 0}
+.map .mg img{position:absolute;left:0;bottom:-1px;display:block;height:auto;max-width:none}
+.map .mg i{position:absolute;left:-46px;top:-11px;width:92px;height:20px;background:radial-gradient(closest-side,rgba(62,34,32,.82),rgba(62,34,32,.44) 55%,rgba(62,34,32,0))}
+/* 머리글은 흰 카드 대신 가 화면처럼 하늘 위에 바로 쓴다(이은 판 미학 맹검: 카드가 장면을 가렸다, 12-04) */
+.a-top.b .brand{font-size:44px;margin-top:0}
+.a-top.b .brand:lang(mn){font-size:32px;line-height:1.15}
+.a-top.b .say{margin-top:8px;white-space:pre-line}
+/* 가게 자리: 평소에는 보이지 않는 누름 자리만(간판이 곧 이름표다). 하루를 마치면 읽은 곳과 내일 갈 곳에만 표를 단다 */
+.spot{position:absolute;z-index:3;transform:translate(-50%,-50%);width:104px;height:70px;border:0;border-radius:16px;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.place{position:absolute;z-index:3;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;height:28px;padding:0 11px;border:0;border-radius:14px;background:rgba(255,255,255,.94);color:#000;font:650 12.5px/1 'Inter Tight','SUIT Variable',sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.14)}
+.place .mono{font-family:'Inter Tight',sans-serif;font-weight:550;font-size:12px;opacity:.7}
+.place.today{z-index:4;background:#000;color:#fff;height:46px;padding:0 17px 0 19px;border-radius:23px;gap:14px;font:700 15.5px/1 'Inter Tight','SUIT Variable',sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.24)}
+.place.today .mono{font-size:12.5px;opacity:.7}
+.place.next{background:#fff;color:#000}
+/* 이름표가 어느 가게 것인지 꼭지로 가리킨다(위 가게와 아래 가게 사이에 걸쳐 보였다, 셋째 날 미학 맹검, 12-05) */
+.place.next::before{content:"";position:absolute;left:50%;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:3px;background:#fff;transform:rotate(45deg)}
+.place.next span{position:relative}
+
+/* 첫 화면: 다 오늘 한 장 */
+.home-c{background:#fff}
+.chead{position:absolute;left:20px;right:20px;top:calc(var(--st) + 16px);display:flex;align-items:flex-end;justify-content:space-between}
+.chead .mono{font-size:14px;color:var(--g5);padding-bottom:4px}
+.photo{position:absolute;left:20px;right:20px;top:calc(var(--st) + 74px);bottom:calc(var(--sb) + 326px);border-radius:24px;overflow:hidden;background:var(--g1)}
+.photo img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
+.photo .hitp{position:absolute;inset:0;border:0;background:transparent;cursor:pointer}
+/* 사진 속 간판의 방만 꺼 두어, 아래 「ㄱ + ㅏ = 가」가 간판의 첫 글자임이 보이게(4판 맹검, 12-04) */
+.photo .ov{position:absolute;display:block;pointer-events:none;object-fit:fill}
+.c-body{position:absolute;left:20px;right:20px;bottom:calc(var(--sb) + 138px);height:168px}
+.c-body .say{margin:0}
+.c-eq{display:flex;align-items:center;gap:4px;margin-top:16px;margin-left:-6px}
+.c-eq i{width:30px;text-align:center;font:500 30px/1 'Inter Tight',sans-serif;font-style:normal;color:#a3a3a0}
+.cj{appearance:none;position:relative;width:80px;height:80px;border:0;border-radius:20px;background:none;padding:0;cursor:pointer;flex:none}
+.cj canvas{position:absolute;left:0;top:0}
+.cj.did{background:var(--butter)}
+/* 빵처럼 조각이 셋인 글자: 네 칸이 한 줄에 들어오게 */
+.cj:not(.did)+i:has(+.cj.did){transform:translateX(-5px)}
+.cj.did+i:has(+.cj:not(.did)){transform:translateX(5px)}
+.c-eq.four{margin-left:-2px;gap:3px}
+.c-eq.four i{width:20px;font-size:24px}
+.c-eq.four .cj{width:66px;height:66px;border-radius:18px}
+.cj.w2{width:136px}
+.c-eq.four .cj.w2{width:112px}
+.c-eq.five{margin-left:-4px;gap:2px}
+.c-eq.five i{width:15px;font-size:20px}
+.c-eq.five .cj{width:54px;height:54px;border-radius:15px}
+.c-eq.five .cj.w3{width:118px}
+/* 조각마다 바로 아래에 소리를 적는다(kk + o + t = kkot) */
+.c-eq.cap .cj,.c-eq.cap i{margin-bottom:21px}
+.cj small{position:absolute;left:0;right:0;top:100%;margin-top:6px;text-align:center;font:600 14px/1 'Inter Tight',sans-serif;color:var(--g5)}
+.link.bk::after{content:none}
+.home-c .act{bottom:calc(var(--sb) + 14px)}
+
+/* 수업 화면 */
+.glyphbox{position:relative;margin:0 auto}
+/* 글자와 닮은 물건은 나란히, 듣기 단추는 저마다 바로 아래에 */
+.duo{display:grid;grid-template-columns:168px 168px;gap:16px 6px;justify-items:center;align-items:center;margin-top:40px}
+.duo .ob{display:block;width:auto;filter:drop-shadow(0 7px 6px rgba(60,40,24,.2))}
+.glyphbox canvas{position:absolute;left:0;top:0}
+.row2{display:flex;justify-content:center;align-items:center;gap:18px}
+/* 글자를 만드는 자리: 가게 장면 속 빈 판에 자모를 붙인다. 다 만들면 빈 탁자를 거두고 그 자리에 글자를 이룬 조각들이 나온다
+   (그림 위에 얹은 식과 설명이 급히 붙인 자막 같았다. 셋째 날 미학 맹검, 12-05) */
+.play{position:relative;width:358px;height:477px;margin:16px 0 0 -8px;transition:margin-bottom .36s cubic-bezier(.3,1,.4,1)}
+.play .bg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;clip-path:inset(0 0 0 0 round 22px);transition:clip-path .36s cubic-bezier(.3,1,.4,1)}
+.play.fin{margin-bottom:calc(var(--cut)*-1)}
+.play.fin .bg{clip-path:inset(0 0 var(--cut) 0 round 22px)}
+.res{position:relative;z-index:9;margin-top:20px;opacity:0;transition:opacity .3s}
+.res.on{opacity:1}
+.res .c-eq{margin-top:0}
+.res .body{margin-top:14px;font-size:15.5px;line-height:1.4}
+/* 다 만들면 봉오리 위로 꽃이 하나씩 핀다 */
+.play .bl{position:absolute;display:block;opacity:0;transform:scale(.78);transform-origin:50% 86%;transition:opacity .3s ease,transform .5s cubic-bezier(.3,1.25,.5,1)}
+.play .bl.on{opacity:1;transform:none}
+.play .ob{position:absolute;display:block;height:auto;filter:drop-shadow(0 5px 5px rgba(74,40,16,.4));transition:opacity .25s}
+.blk{position:absolute}
+.blk canvas{position:absolute;left:0;top:0;filter:drop-shadow(0 1px 0 rgba(60,24,12,.45)) drop-shadow(0 2px 2px rgba(74,40,16,.28))}
+.blk canvas.slot{filter:none;transition:opacity .25s}
+.pc{position:absolute;z-index:8;touch-action:none;cursor:grab}
+.pc canvas{position:absolute;pointer-events:none;transition:filter .2s;filter:drop-shadow(0 1.5px 0 rgba(112,28,22,.55)) drop-shadow(0 6px 5px rgba(74,40,16,.4))}
+.pc.in{cursor:default}
+.pc.in canvas{filter:drop-shadow(0 1px 0 rgba(60,24,12,.45)) drop-shadow(0 2px 2px rgba(74,40,16,.28))}
+.pc.go{transition:left .28s cubic-bezier(.3,1.2,.5,1),top .28s cubic-bezier(.3,1.2,.5,1)}
+/* 고를 글자도 펠트다: 오늘 배우는 글자는 코랄, 이미 아는 글자는 짙은 갈색, 맞히면 버터 바탕 */
+.ans{appearance:none;position:relative;width:160px;height:160px;border:0;border-radius:30px;background:#F3F0EB;color:#000;padding:0;font:700 70px/1 'SUIT Variable',sans-serif;cursor:pointer;transition:background .2s,box-shadow .2s}
+.ans canvas{position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 1.5px 0 rgba(60,20,10,.4)) drop-shadow(0 3px 4px rgba(60,20,10,.16))}
+/* 방과 빵: 글자 아래에 뜻을 작게 */
+.ans.two{height:136px}
+.ans.two canvas{top:-24px}
+.ans.two span{position:absolute;left:0;right:0;bottom:15px;font:600 14px/1 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5)}
+.ans.two.on{background:#fff;box-shadow:inset 0 0 0 2px #000}
+.ans.ok{background:var(--butter)}
+.ans.ok canvas{filter:none}
+.ans.no{animation:shake .32s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.fb{min-height:24px;margin-top:14px;font:600 15.5px/1.4 'Inter Tight','SUIT Variable',sans-serif;text-align:center}
+.fb.no{color:var(--c4)}
+.fb .tip{font-weight:500;color:var(--g5)}
+.trace{position:relative;width:300px;height:300px;margin:18px auto 0;border-radius:26px;border:1.5px solid var(--g2);background:#fff;touch-action:none;cursor:crosshair}
+.trace canvas{position:absolute;left:0;top:0;border-radius:26px}
+.clear{position:absolute;right:10px;bottom:10px;z-index:3;appearance:none;border:0;background:var(--g1);border-radius:16px;padding:8px 12px;font:600 13px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer}
+.puffpic{position:relative;height:228px;margin-top:16px;border-radius:22px;overflow:hidden;background:var(--g1)}
+.puffpic img{position:absolute;display:block}
+.puffpic .base{inset:0;width:100%;height:100%;object-fit:cover}
+.puffpic .ts{transform-origin:50% 5%}
+.scenepic{position:relative;height:196px;margin-top:16px;border-radius:22px;overflow:hidden;background:var(--g1)}
+.scenepic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .35s}
+.noterow{margin-top:16px}
+.note{display:flex;align-items:center;gap:10px;margin-top:2px}
+.note .glyphbox{margin:0;transition:width .25s ease}
+/* 셋째 날은 종이 메모가 아니라 문자라서 말풍선에 담는다 */
+.note.msg{margin-top:10px;padding-left:16px;gap:20px;align-items:center}
+.note.msg .gloss{padding:0}
+.note.msg .glyphbox::before{content:"";position:absolute;inset:-3px -4px 0 -16px;border:1.5px solid var(--g2);border-radius:22px 22px 22px 6px}
+.gloss{font:600 16px/1 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);transition:opacity .3s}
+/* 물음과 듣기: 들려주는 말이 메모가 아니라 물음 속 「가방」이라는 것이 자리로 보이게 물음 바로 옆에 둔다 */
+.qrow{display:flex;align-items:center;gap:10px;margin-top:18px}
+.qrow .say.q{margin:0}
+.qspk{appearance:none;flex:none;width:44px;height:44px;border:0;border-radius:22px;background:var(--g1);color:#000;display:grid;place-items:center;cursor:pointer}
+.qspk svg{width:20px;height:20px}
+.say.q{font-size:18px;margin:16px 0 0}
+.say.q.done{font-size:16px;font-weight:500;color:var(--g5)}
+/* 고를 조각: 글자 만들기의 조각과 같은 펠트 자모(테두리 칸 없이 그림자로 뜬다). 맞히면 버터 바탕(읽을 수 있게 된 글자 색) */
+.pieces{margin-top:10px;gap:22px}
+/* 고를 조각은 둘 다 같은 옅은 받침 위에 놓는다. 고르면 받침이 버터색이 되고, 안 고른 쪽은 받침째 흐려진다
+   (3판: 기성 퀴즈 단추 같다 → 4판: 받침 없이 떠 있어 전시 모형 같고, 고른 것과 안 고른 것이 다른 종류로 보였다, 12-04) */
+.piece{appearance:none;position:relative;width:116px;height:116px;border:0;border-radius:26px;background:#F3F0EB;padding:0;cursor:pointer;transition:transform .15s,background .25s,opacity .3s}
+/* 그림자는 짧고 진하게: 펠트 조각의 두께가 보이게(4판 맹검: 얇은 조각에 회색 그림자만 넓게 번져 스티커 같았다, 12-04) */
+.pieces.three{gap:14px}
+.pieces.three .piece{width:104px;height:104px;border-radius:24px}
+.piece canvas{position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 1.5px 0 rgba(112,28,22,.5)) drop-shadow(0 3px 4px rgba(60,20,10,.16))}
+.piece:hover{transform:translateY(-2px)}
+.piece.no{animation:shake .32s}
+.piece.ok{background:var(--butter)}
+.piece.ok canvas{filter:none}
+.piece.off{opacity:.34}
+
+/* 장면 화면(첫 장면, 간판 읽기) */
+.scene{background:#cfd6dc}
+/* 닫기 단추와 간판 모서리 사이를 넉넉히 띄우려고 그림을 오른쪽 아래로 조금 민다(간판 오른끝은 화면 밖으로 흘린다) */
+.stage{position:absolute;top:0;left:-95px;height:800px;aspect-ratio:2/3}
+.stage.s2{left:-71px;top:0}
+.stage>img{position:absolute;display:block}
+.stage>img.base{inset:0;width:100%;height:100%}
+.ov{transition:opacity .9s ease}
+.glow{mix-blend-mode:screen;opacity:0}
+/* 읽을 수 있게 된 글자는 길의 간판에서처럼 노란 펠트가 된다 */
+.ov.lt{opacity:0;transition-duration:.6s}
+.hit{position:absolute;z-index:4;border:0;background:transparent;cursor:pointer;border-radius:12px}
+
+/* 하루 끝 */
+/* 하루 끝: 버스 장면이 종이로 녹아들고, 읽게 된 두 글자가 주인공. 글자마다 바로 아래에 어떤 자모로 지었는지 붙인다 */
+/* 버스 장면은 짧게 끝나고 글은 그 아래 흰 바탕에서 시작한다(4판 맹검: 긴 흰 흐림이 좌석의 결을 뭉개고 제목 뒤에 탁한 띠를 만들었다, 12-04) */
+.endimg{position:absolute;left:calc(var(--bleed)*-1);right:calc(var(--bleed)*-1);top:0;bottom:var(--eb);overflow:hidden}
+.endimg img{width:100%;height:100%;object-fit:cover;object-position:50% 56%;display:block}
+.endimg::after{content:"";position:absolute;left:0;right:0;bottom:0;height:20px;background:linear-gradient(rgba(255,255,255,0),#fff)}
+.endbody{position:absolute;left:24px;right:24px;bottom:calc(var(--sb) + 90px)}
+.donehead{display:flex;align-items:baseline;gap:12px}
+.donehead .say{margin:0;font-size:30px;word-spacing:.09em}
+.donehead .dur{margin-left:auto;font-size:14px;color:var(--g5)}
+.endbody>.lbl{margin-top:16px}
+.tiles{display:flex;gap:16px;margin-top:10px}
+.rdc{display:flex;flex-direction:column;align-items:center;gap:7px}
+/* 읽게 된 글자 타일은 버터색 펠트 받침 위 펠트 글자(4판 맹검: 둥근 사각형과 검정 글자가 기성 플래시카드 같았다, 12-04) */
+.rd{appearance:none;position:relative;width:84px;height:84px;border-radius:24px;border:0;background-color:var(--butter);background-size:120px;background-blend-mode:soft-light;color:#000;font:760 46px/1 'SUIT Variable',sans-serif;cursor:pointer;padding:0;box-shadow:inset 0 -2px 0 rgba(150,100,10,.22)}
+.rd canvas{position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.35))}
+.rdc .parts{font:760 17px/1 'SUIT Variable',sans-serif;color:var(--c4);letter-spacing:.02em}
+.rdc .parts i{font-style:normal;color:#a3a3a0;font-weight:500;margin:0 3px}
+
+/* 넘기는 판 */
+.scrim{position:absolute;z-index:40;inset:0;background:rgba(0,0,0,.36);animation:in .2s ease-out}
+.hand{position:absolute;z-index:41;left:0;right:0;bottom:0;background:#fff;color:#000;border-radius:28px 28px 0 0;padding:26px 22px 30px;animation:up .26s cubic-bezier(.3,1,.5,1)}
+@keyframes up{from{transform:translateY(18px);opacity:0}to{transform:none;opacity:1}}
+.hand .say{margin:0 0 10px}
+.hand .body{margin:0 0 20px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 두 소리: 알약 줄 대신 네모난 두 칸(하루 짜임 시안) */
+.rs .lbl+.say{margin-top:8px}
+.rs .say{margin:0;text-wrap:balance}
+.how{margin:12px 0 0;text-align:center;font:500 15px/1.3 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);transition:opacity .25s}
+.how.off{opacity:0}
+.rs{display:flex;flex-direction:column}
+.rs .cta{margin-top:auto;flex:none}
+.ears{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;transition:opacity .25s}
+.ears.off{opacity:0}
+.ear{appearance:none;height:52px;border:1.5px solid var(--g2);border-radius:14px;background:#F3F0EB;color:#000;display:flex;align-items:center;justify-content:center;gap:9px;font:650 16px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;transition:background .15s,border-color .15s}
+.ear svg{width:19px;height:19px}
+.ear.on{background:#fff;border-color:#000}
+.rs .body{margin:10px 0 14px;text-wrap:pretty}
+.sheet .cta[disabled]{opacity:1;visibility:visible;background:#C9C6C1;color:#fff}
+.later{appearance:none;display:block;width:100%;flex:none;min-height:44px;margin:2px 0 -8px;border:0;background:none;font:600 15px/1 'Inter Tight','SUIT Variable',sans-serif;color:#000;cursor:pointer}
+
+/* 튜터의 한 줄: 작은 얼굴과 한 줄 */
+.tut{display:flex;gap:10px;align-items:flex-start}
+.tut img{flex:none;width:40px;height:40px;object-fit:contain}
+.tut p{margin:0;font:500 14.5px/1.42 'Inter Tight','SUIT Variable',sans-serif;color:#1d1d1d;text-wrap:pretty}
+.tut p b{display:block;font:650 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);margin-bottom:3px}
+.rs .tut{margin-top:14px;flex:none}
+.rs .tut+.cta{margin-top:14px}
+.a-top .tut{margin-top:10px;max-width:330px}
+.a-top .tut p{font-size:15.5px;line-height:1.4;font-weight:550;color:#000}
+.a-top .tut p b{color:#000}
+
+/* 낱말을 읽는 장면: 그림 하나와 그 위 빈 판의 펠트 글자 */
+.pic{position:absolute;overflow:visible}
+.pic>img{position:absolute;display:block}
+.pic>img.base{inset:0;width:100%;height:100%}
+.panel{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.panel.bubble{align-items:flex-start;background:#FFFCF5;box-shadow:0 2px 5px rgba(90,60,30,.18);border-radius:18px 18px 18px 5px;padding:0 12px}
+.panel .ln{display:flex;align-items:center;white-space:nowrap}
+.panel .side{opacity:.42}
+.panel .tg{position:relative;border-radius:14px;transition:background .3s}
+.panel .tg canvas,.panel .side canvas{display:block}
+.panel .tg .after{position:absolute;left:0;top:0;opacity:0;transition:opacity .35s}
+.panel.read .tg .after{opacity:1}
+.panel.read .tg .before{opacity:0}
+.panel:not(.dk).read .tg{background:var(--butter)}
+.panel .price{font:500 17px/1 'DM Mono',monospace;color:var(--brown)}
+.panel.menu{align-items:stretch;gap:18px;padding:0 24px}
+.panel.menu .ln{justify-content:space-between}
+.panel.menu .ln.dim{opacity:.4}
+.scene .pic .ov{transition:opacity .5s ease}
+.prog.lite{background:rgba(255,255,255,.75);left:66px}
+.map.over{-webkit-mask-image:none;mask-image:none;pointer-events:none}
+.map.over button{pointer-events:auto}
+.sheet>*{position:relative}
+.app{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+
+/* 밤 정리 */
+.tag{position:absolute;z-index:2;min-width:92px;height:76px;padding:0 14px;background:#f6eedd;border-radius:6px;box-shadow:0 3px 8px rgba(60,30,10,.3);display:grid;place-items:center;transform:rotate(-4deg)}
+.night .tline{border-top:1px solid var(--g2);padding-top:14px}
+
+/* 튜터 고르기 */
+/* 사진이 남는 높이를 채우되 간판까지만 보인다. 더 내려오면 몽글 정수리만 잘려 걸친다 */
+.tpick{display:flex;flex-direction:column;padding-bottom:calc(var(--sb) + 18px)}
+.tpick .pic-top{flex:1 1 0;min-height:110px;max-height:350px;margin:0 calc(var(--bleed)*-1);overflow:hidden}
+.tpick .pic-top img{width:118%;max-width:none;margin:-5% 0 0 -16%;display:block}
+.tpick .say{text-wrap:balance}
+.tpick .head{flex:none;padding:16px 24px 24px}
+.tpick .foot{flex:none;padding:0 16px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{appearance:none;text-align:left;border:1.5px solid var(--g2);border-radius:20px;background:#F3F0EB;padding:12px 12px 14px;color:#000;font:inherit;display:flex;flex-direction:column;gap:6px;min-height:280px;cursor:pointer;transition:border-color .15s,background .15s}
+.card.on{border-color:#000;background:#fff}
+.card img{width:100%;height:112px;object-fit:contain}
+.card .nm{font:800 22px/1 'SUIT Variable',sans-serif}
+.card .who{font:500 13.5px/1.38 'Inter Tight','SUIT Variable',sans-serif;color:#333;margin:0}
+.card .line{font:600 13.5px/1.38 'Inter Tight','SUIT Strong','SUIT Variable',sans-serif;margin:0;color:#000;border-top:1px solid #dcd7cf;padding-top:7px}
+.foot .nt{margin:14px 8px 0;font:500 14.5px/1.45 'Inter Tight','SUIT Variable',sans-serif;color:#1d1d1d}
+.foot .nt.sub{margin-top:6px;color:var(--g5);font-size:13.5px}
+
+/* 돌아온 날 */
+.steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.steps li{display:flex;gap:12px;align-items:baseline;font:500 15.5px/1.35 'Inter Tight','SUIT Variable',sans-serif}
+.steps .mono{width:14px;flex:none;color:var(--g5)}
+.cover{position:absolute;left:calc(var(--bleed)*-1);right:calc(var(--bleed)*-1);top:0;overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* 하루 끝: 닫은 날 수와 7일 달력 */
+.cal{display:flex;align-items:center;gap:14px;margin-top:16px;padding-top:14px;border-top:1px solid var(--g2)}
+.cal .n{font:500 26px/1 'DM Mono',monospace}
+.cal .nl{font:600 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);margin-top:5px}
+.week{display:flex;gap:6px;margin-left:auto}
+.week i{font-style:normal;display:flex;flex-direction:column;align-items:center;gap:5px;font:600 11.5px/1 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5)}
+.week i::before{content:"";width:24px;height:24px;border-radius:7px;background:#ECE8E1}
+.week i.on::before{background:var(--butter)}
+.week i.now{color:#000}
+
+/* 주문 쪽지 */
+.note.slip .glyphbox{margin:0}
+.place.more{background:rgba(255,255,255,.94);height:40px;padding:0 16px;border-radius:20px;font-size:14.5px}
+.gear{pointer-events:auto;appearance:none;flex:none;width:44px;height:44px;margin:0 -6px 0 0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
+.gear svg{width:24px;height:24px}
+
+/* 설정 */
+.setb{position:absolute;left:24px;right:24px;top:calc(var(--st) + 62px);bottom:0;overflow:auto;padding-bottom:calc(var(--sb) + 24px)}
+.setb h1{margin:0 0 10px;font:800 34px/1.1 'SUIT Variable','Inter Tight',sans-serif;letter-spacing:-.02em}
+.srow{padding:14px 0;border-top:1px solid var(--g2)}
+.srow .nm{font:650 15px/1.3 'Inter Tight','SUIT Variable',sans-serif;margin:0 0 9px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.seg button,.wipe{appearance:none;min-height:46px;border:1.5px solid var(--g2);border-radius:14px;background:#F3F0EB;font:600 14.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;padding:6px 8px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.seg button[aria-pressed=true]{background:#fff;border-color:#000}
+.seg img{width:30px;height:30px;object-fit:contain}
+.wipe{width:100%;background:#fff}
+.ask{margin:0 0 10px;font:500 14.5px/1.45 'Inter Tight','SUIT Variable',sans-serif}
+/* 브라우저 막대가 있는 낮은 휴대폰 */
+.short .lesson{top:calc(var(--st) + 54px)}
+.short .lesson .body{line-height:1.36;margin-top:6px}
+.short .play{margin-top:8px}
+.short .play.fin+.res{margin-top:4px}
+.short .scenepic{height:176px!important}
+.short .noterow{margin-top:12px}
+.short .qrow{margin-top:12px}
+.short .pieces{margin-top:8px}
+.short .fb{margin-top:8px}
+.short .center[style*="92px"]{margin-top:56px!important}
+.rm *,.rm *::before,.rm *::after{animation:none!important;transition:none!important}

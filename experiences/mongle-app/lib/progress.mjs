@@ -1,4 +1,4 @@
-// 몽글의 하루 — 제품이 따로 갖는 진도와 선언 (2026-12-09)
+// 미리 서울 — 제품이 따로 갖는 진도와 선언 (2026-12-09)
 //
 // 장: docs/오리진/판/261207-ACADEMY-mongle-first-three-weeks.md
 //     「손님 흐름」 2~6, 「데이터와 파일의 짜임」의 「제품이 따로 갖는 것」, 완료 조건 2 · 3 · 6
@@ -193,10 +193,25 @@ export function restDelayDays({ restDays = [], start, fromDay = 1, toDay = LAST_
 // studied   공부한 날 [key…] — 그날 무엇이든(복습 · 더 하기 · 돌아온 날 포함) 마친 차례가 있는 날
 // returns   돌아온 날을 마친 학습일 [key…]
 // shown     한 번씩만 나오는 것을 이미 보인 표 ['invite:3', 'week:7', 'tutor:pick' …]
+// halfway   쉬다가 이어할 자리 { day, order, at } | null — 장면이나 숙제의 at번째 걸음까지 마쳤다
+// said      튜터가 한 말 [{ key, reason, id, rec }] — 같은 날 같은 자리에서는 같은 말을 보이고, 쓴 줄은 되풀이하지 않는다
 // prefs     선언
 export function freshState() {
-  return { day: 1, opened: [], closed: [], done: {}, studied: [], returns: [], shown: [], prefs: freshPrefs() };
+  return { day: 1, opened: [], closed: [], done: {}, studied: [], returns: [], shown: [], halfway: null, said: [], prefs: freshPrefs() };
 }
+
+export const SAID_KEEP = 200;
+// 한 번만 나오는 것의 표(손가락 안내 'hand:build', 거리 걷기 'walk:2' …)를 남긴다.
+export const markShown = (state, tag) => (state.shown.includes(tag) ? state : { ...state, shown: [...state.shown, tag] });
+// 장면이나 숙제의 at번째 걸음까지 마친 자리를 남긴다. 나갔다 와도 거기서 잇는다.
+export function setHalfway(state, { day, order, at }) {
+  if (!ordersFor(day).includes(order)) throw new ProgressError(`Day ${day}에 없는 차례: ${String(order)}`);
+  if (!Number.isInteger(at) || at < 0) throw new ProgressError(`걸음 번호가 아니다: ${String(at)}`);
+  return { ...state, halfway: at > 0 ? { day, order, at } : null };
+}
+export const halfwayAt = (state, day, order) => (state.halfway?.day === day && state.halfway.order === order ? state.halfway.at : 0);
+export const saidToday = (state, key, reason) => state.said.find((s) => s.key === key && s.reason === reason) ?? null;
+export const addSaid = (state, { key, reason, id, rec = null }) => ({ ...state, said: [...state.said, { key, reason, id, rec }].slice(-SAID_KEEP) });
 
 export function ordersFor(day) {
   if (day === 1) return ['scene', 'homework', 'night'];   // days/01.json의 order 그대로(아침 길 없음)
@@ -244,7 +259,9 @@ export function progressStatus(state, now, opts = {}) {
   if (needsReturn(state, today)) return { ...base, open: RETURN, day: state.day, orders: [RETURN] };
   if (state.day > LAST_DAY) return { ...base, open: 'end', day: null, orders: [] };
   if (lastClose && today <= lastClose.key) {
-    return { ...base, open: MORE, day: state.day, orders: [], nextOpensAt: keyMs(addDays(lastClose.key, 1)) + DAY_START_HOUR * 60 * MIN - off * MIN };
+    // night: 오늘 닫은 Day의 밤 정리가 남아 있는지
+    const night = ordersFor(lastClose.day).includes('night') && !(state.done[lastClose.day] ?? []).includes('night');
+    return { ...base, open: MORE, day: state.day, orders: [], night, nextOpensAt: keyMs(addDays(lastClose.key, 1)) + DAY_START_HOUR * 60 * MIN - off * MIN };
   }
   const day = state.day;
   return {
@@ -270,14 +287,19 @@ export function completeOrder(state, order, now, opts = {}) {
   // 같은 순간 두 번 누른 돌아온 날, 닫은 Day의 차례를 다시 한 것은 「더 하기」로 친다(두 번 닫지 않는다)
   if (order === RETURN && state.returns.includes(today)) return { state: studied, closedDay: null, notices };
   if (st.open !== 'day') {
+    // 오늘 닫은 Day의 남은 차례(밤 정리)를 마치면 그 Day에 남긴다. 이미 마친 차례를 다시 한 것은 「더 하기」다
     const prev = state.closed.at(-1)?.day;
-    if (prev != null && ordersFor(prev).includes(order)) return { state: studied, closedDay: null, notices };
+    if (prev != null && ordersFor(prev).includes(order)) {
+      const done = { ...state.done, [prev]: sortedOrders(prev, [...(state.done[prev] ?? []), order]) };
+      return { state: { ...studied, done }, closedDay: null, notices };
+    }
     throw new ProgressError(`지금은 「더 하기」만 열려 있다(${String(order)})`);
   }
   const day = st.day;
   if (!st.orders.includes(order)) throw new ProgressError(`Day ${day}에 없는 차례: ${String(order)}`);
   const doneNow = sortedOrders(day, [...(state.done[day] ?? []), order]);
   let next = { ...studied, done: { ...state.done, [day]: doneNow } };
+  if (state.halfway?.day === day && state.halfway.order === order) next.halfway = null;
   if (!state.opened.some((o) => o.day === day)) next.opened = [...state.opened, { day, key: today }];
   if (!requiredFor(day).every((o) => doneNow.includes(o))) return { state: next, closedDay: null, notices };
 
@@ -307,7 +329,7 @@ const isObj = (x) => x != null && typeof x === 'object' && !Array.isArray(x);
 
 function cleanProgress(p) {
   if (!isObj(p)) return null;
-  const { day, opened, closed, done, studied, returns, shown } = p;
+  const { day, opened, closed, done, studied, returns, shown, halfway, said } = p;
   if (!Number.isInteger(day) || day < 1 || day > LAST_DAY + 1) return null;
   const pairOk = (x) => isObj(x) && Number.isInteger(x.day) && x.day >= 1 && x.day <= LAST_DAY && isDayKey(x.key);
   if (!Array.isArray(closed) || closed.length !== day - 1 || !closed.every((c, i) => pairOk(c) && c.day === i + 1)) return null;
@@ -324,7 +346,14 @@ function cleanProgress(p) {
     if (!list.every((o) => ordersFor(n).includes(o))) return null;
     doneClean[n] = sortedOrders(n, list);
   }
+  // 이어할 자리와 튜터가 한 말은 뒤에 더한 칸이라, 없거나 어긋나면 그 칸만 비운다
+  const half = isObj(halfway) && halfway.day === day && ordersFor(day).includes(halfway.order) && Number.isInteger(halfway.at) && halfway.at > 0
+    && !(doneClean[day] ?? []).includes(halfway.order) ? { day, order: halfway.order, at: halfway.at } : null;
+  const saidClean = (Array.isArray(said) ? said : [])
+    .filter((s) => isObj(s) && isDayKey(s.key) && typeof s.reason === 'string' && typeof s.id === 'string')
+    .map((s) => ({ key: s.key, reason: s.reason, id: s.id, rec: typeof s.rec === 'string' ? s.rec : null })).slice(-SAID_KEEP);
   return {
+    halfway: half, said: saidClean,
     day, opened: opened.map((o) => ({ day: o.day, key: o.key })), closed: closed.map((c) => ({ day: c.day, key: c.key })),
     done: doneClean, studied: sortedUniqueKeys(studied), returns: sortedUniqueKeys(returns), shown: [...new Set(shown)],
   };

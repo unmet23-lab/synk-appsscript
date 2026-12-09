@@ -1,4 +1,4 @@
-// 몽글의 하루 — 제품이 따로 갖는 진도와 선언 시험 (2026-12-09)
+// 미리 서울 — 제품이 따로 갖는 진도와 선언 시험 (2026-12-09)
 // 장: docs/오리진/판/261207-ACADEMY-mongle-first-three-weeks.md 손님 흐름 2~6, 완료 조건 2 · 3 · 6
 import test from 'node:test';
 import assert from 'node:assert/strict';

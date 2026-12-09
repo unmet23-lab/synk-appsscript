@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""몽글의 하루, 하루 짜임 시안(새로 생기는 다섯 화면)을 짓는다(2026-12-08).
+"""미리 서울, 하루 짜임 시안(새로 생기는 다섯 화면)을 짓는다(2026-12-08).
 
     python3 -X utf8 docs/디자인/몽글앱_하루짜임시안_20261208/짓기.py          # 시안 HTML을 짓는다
     node docs/디자인/몽글앱_하루짜임시안_20261208/찍기.mjs                     # 390×844 다섯 장을 판/에 찍는다
@@ -7,7 +7,7 @@
 새 그림을 굽지 않는다. 그림은 승인 시안(몽글앱_첫시안_20261204/자산)과
 승인된 튜터 카드 그림(experiences/brand-opening/assets/tutors)에서 이미 있는 것만 가져와
 원고.html의 %%IMG:<이름>%% 자리에 심고, SUIT를 tools/lib/브랜드폰트.js로 심어
-.tmp/mongle-day-1208/몽글의하루_하루짜임시안.html을 짓는다.
+.tmp/mongle-day-1208/미리서울_하루짜임시안.html을 짓는다.
 """
 import base64
 import re
@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 첫시안 = HERE.parent / "몽글앱_첫시안_20261204" / "자산"
 튜터 = ROOT / "experiences" / "brand-opening" / "assets" / "tutors"
-OUT = ROOT / ".tmp" / "mongle-day-1208" / "몽글의하루_하루짜임시안.html"
+OUT = ROOT / ".tmp" / "mongle-day-1208" / "미리서울_하루짜임시안.html"
 
 IMG = {
     "day1": 첫시안 / "day1.webp",        # 가방 가게(튜터 고르기의 위 장면)

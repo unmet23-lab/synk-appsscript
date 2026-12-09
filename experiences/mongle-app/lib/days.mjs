@@ -1,4 +1,4 @@
-// 몽글의 하루 Day 자료(days/<번호>.json) 검사기 (2026-12-08)
+// 미리 서울 Day 자료(days/<번호>.json) 검사기 (2026-12-08)
 //
 // 장: docs/오리진/판/261207-ACADEMY-mongle-first-three-weeks.md 「데이터와 파일의 짜임」
 // 읽기만 하는 것: strata/hangul.json(한글 지도의 49글자와 by_ear 짝),

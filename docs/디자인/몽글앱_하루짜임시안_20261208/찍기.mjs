@@ -7,7 +7,7 @@ import fs from 'node:fs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
-const HTML = path.join(ROOT, '.tmp/mongle-day-1208/몽글의하루_하루짜임시안.html');
+const HTML = path.join(ROOT, '.tmp/mongle-day-1208/미리서울_하루짜임시안.html');
 const OUT = path.join(HERE, '판');
 const SCREENS = ['morning', 'homework', 'night', 'tutor', 'return'];
 const i = process.argv.indexOf('--chromium');

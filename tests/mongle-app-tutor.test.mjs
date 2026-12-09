@@ -1,4 +1,4 @@
-// 몽글의 하루 튜터 문장 표와 고르는 길 시험 (2026-12-08)
+// 미리 서울 튜터 문장 표와 고르는 길 시험 (2026-12-08)
 // 장: docs/오리진/판/261207-ACADEMY-mongle-first-three-weeks.md 완료 조건 3의 문장 표 몫
 import test from 'node:test';
 import assert from 'node:assert/strict';

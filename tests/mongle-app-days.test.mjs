@@ -1,4 +1,4 @@
-// 몽글의 하루 Day 자료 검사기 시험 (2026-12-08)
+// 미리 서울 Day 자료 검사기 시험 (2026-12-08)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

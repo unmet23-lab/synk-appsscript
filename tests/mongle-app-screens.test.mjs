@@ -1,0 +1,148 @@
+// 미리 서울 화면 자료 시험 (2026-12-10)
+// 장: docs/오리진/판/261207-ACADEMY-mongle-first-three-weeks.md 완료 조건 1 · 2 · 6, 화면 글의 두 언어, 그림과 소리가 실제로 있는지
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { COPY, SOUND_TEXT } from '../experiences/mongle-app/copy.mjs';
+import { EQ, MORE_SPOT, OTHER, SIGN, SOUND_OF, SPOTS, SPOT_OF } from '../experiences/mongle-app/street.mjs';
+import { SOUND_FILES } from '../experiences/mongle-app/sound.mjs';
+import { loadAtlasMap, lettersOf, FIRST_DAY } from '../experiences/mongle-app/lib/days.mjs';
+import * as P from '../experiences/mongle-app/lib/progress.mjs';
+
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../experiences/mongle-app');
+const read = (f) => fs.readFileSync(path.join(APP, f), 'utf8');
+const day = (n) => JSON.parse(read(`days/0${n}.json`));
+const DAYS = [1, 2, 3];
+// CI의 얕은 체크아웃은 그림과 소리를 내려받지 않는다. 파일을 열지 않고 저장소의 목록(아직 올리지 않은 새 파일까지)으로 있는지만 본다.
+const listed = (() => {
+  const r = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'assets'], { cwd: APP, encoding: 'utf8' });
+  if (r.status === 0 && r.stdout.trim()) return new Set(r.stdout.trim().split('\n').map((x) => x.trim()));
+  return new Set(['img', 'voice'].flatMap((d) => fs.readdirSync(path.join(APP, 'assets', d)).map((f) => `assets/${d}/${f}`)));
+})();
+const shape = (v) => (Array.isArray(v) ? v.map(shape) : typeof v === 'function' ? shape(v(3)) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, shape(v[k])])) : typeof v);
+
+test('화면 글: 영어와 몽골어가 같은 자리를 모두 채운다', () => {
+  assert.deepEqual(shape(COPY.mn), shape(COPY.en));
+  assert.deepEqual(Object.keys(SOUND_TEXT.mn).sort(), Object.keys(SOUND_TEXT.en).sort());
+  const walk = (v, at) => { if (typeof v === 'string') assert.ok(v.trim(), `${at} 빈 글`); else if (typeof v === 'function') walk(v(3), at); else for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`); };
+  walk(COPY, 'COPY');
+});
+
+test('화면 글: 재촉 · 끊긴 기록 · 밀린 개수 · 점수를 말하지 않는다', () => {
+  const all = JSON.stringify(COPY, (k, v) => (typeof v === 'function' ? v(3) : v));
+  assert.doesNotMatch(all, /streak|in a row|overdue|backlog|hurry|score|lives|you missed \w+ days|дараалан|хоцорсон|оноо|яараарай/i);
+});
+
+test('읽을 낱말마다 자리 · 소리 · 뜻 · 짝이 되는 소리가 있다', () => {
+  for (const n of DAYS) {
+    const D = day(n);
+    for (const h of [...D.homework.must, ...D.homework.more]) {
+      const w = h.word;
+      assert.ok(SPOTS[SPOT_OF[w]], `${w} 자리`);
+      assert.ok(COPY.en.mean[w] && COPY.mn.mean[w], `${w} 뜻`);
+      assert.ok(COPY.en.read[SPOT_OF[w]] && COPY.mn.read[SPOT_OF[w]], `${w} 할 일`);
+      const other = OTHER[n][w];
+      assert.ok(other && other !== w, `${w} 짝`);
+      for (const x of [w, other]) assert.ok(SOUND_FILES[SOUND_OF[x]], `${x} 소리`);
+    }
+    assert.ok(SPOTS[MORE_SPOT[n]] && COPY.en.read[MORE_SPOT[n]]);
+  }
+});
+
+test('짝이 되는 소리도 그날까지 배운 글자로만 된다', () => {
+  const map = loadAtlasMap();
+  const known = new Set();
+  for (const n of DAYS) {
+    for (const u of FIRST_DAY[n]) known.add(`ko.hangul.${u}`);
+    for (const [w, other] of Object.entries(OTHER[n])) for (const x of [w, other]) {
+      const { units } = lettersOf(x, map);
+      assert.deepEqual(units.filter((u) => !known.has(u)), [], `Day ${n} ${x}`);
+    }
+  }
+});
+
+test('화면이 부르는 그림과 소리 파일이 모두 있다', () => {
+  for (const f of Object.values(SOUND_FILES)) assert.ok(listed.has(`assets/voice/${f}`), f);
+  const names = new Set(Object.values(SPOTS).map((s) => s.img));
+  for (const s of Object.values(SPOTS)) for (const k of [...(s.off ?? []), ...(s.on ?? [])]) names.add(k);
+  for (const f of ['app.mjs', 'frames.mjs']) {
+    const src = read(f);
+    for (const m of src.matchAll(/img\('([\w-]+)'\)/g)) names.add(m[1]);
+    for (const m of src.matchAll(/img: \['([\w-]+)', '([\w-]+)'\]/g)) { names.add(m[1]); names.add(m[2]); }
+    for (const m of src.matchAll(/(?:pic|img|obj|thing|on|glow): '([\w-]+)'/g)) names.add(m[1]);
+  }
+  for (const n of ['dayend', 'dayend2', 'dayend3', 'tutor-kkamong', 'tutor-marin', 'bloom1', 'bloom2', 'bloom3']) names.add(n);
+  const gone = [...names].filter((n) => !listed.has(`assets/img/${n}.webp`));
+  assert.deepEqual(gone, []);
+});
+
+test('간판 읽기의 불 켜지는 조각은 자리표에 있다', () => {
+  for (const s of Object.values(SPOTS)) if (s.sign) {
+    const box = s.sign === 'day1' ? SIGN : SIGN[s.sign];
+    for (const k of [...s.off, ...s.on]) assert.ok(box[k], k);
+  } else for (const p of s.panels) assert.ok(p.l >= 0 && p.t >= 0 && p.l + p.w <= 100 && p.t + p.h <= 100);
+  for (const parts of Object.values(EQ)) assert.ok(parts.length >= 3);
+});
+
+test('화면 코드는 한글 단계의 진도와 간격을 만지지 않고, 저장 칸은 하나뿐이다', () => {
+  for (const f of ['app.mjs', 'frames.mjs', 'rounds.mjs', 'sound.mjs', 'street.mjs', 'copy.mjs']) {
+    const src = read(f);
+    assert.doesNotMatch(src, /synk\.hangul-stage|hangul-stage\/core|\bSTEPS_DAYS\b/, f);
+    assert.doesNotMatch(src, /(?:localStorage|storage)\.setItem\(/, `${f}: 저장은 lib/progress.mjs만 한다`);
+  }
+});
+
+// ── 이어하기 · 밤 정리 · 튜터 말 기록 ──
+const at = (d, h = 10) => Date.UTC(2026, 11, 13 + d, h - 8);
+const opt = { offsetMinutes: 480 };
+const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+
+test('숙제를 하다 나가면 그 걸음에서 잇고, 차례를 마치면 자리가 지워진다', () => {
+  const s = mem();
+  let st = P.setHalfway(P.freshState(), { day: 1, order: 'scene', at: 4 });
+  P.saveRecord(s, { state: st, recs: { seq: 0, list: [] } });
+  st = P.loadRecord(s).state;
+  assert.equal(P.halfwayAt(st, 1, 'scene'), 4);
+  assert.equal(P.halfwayAt(st, 1, 'homework'), 0);
+  st = P.completeOrder(st, 'scene', at(1), opt).state;
+  assert.equal(st.halfway, null);
+  assert.throws(() => P.setHalfway(st, { day: 1, order: 'morning', at: 1 }), P.ProgressError);
+});
+
+test('Day가 닫힌 뒤에 한 밤 정리도 그 Day에 남고, 남아 있는지 알 수 있다', () => {
+  let st = P.freshState();
+  st = P.completeOrder(st, 'scene', at(1), opt).state;
+  const r = P.completeOrder(st, 'homework', at(1), opt);
+  assert.equal(r.closedDay, 1);
+  assert.equal(P.progressStatus(r.state, at(1), opt).night, true);
+  const after = P.completeOrder(r.state, 'night', at(1, 22), opt);
+  assert.equal(after.closedDay, null);
+  assert.deepEqual(after.state.done[1], ['scene', 'homework', 'night']);
+  assert.equal(P.progressStatus(after.state, at(1, 23), opt).night, false);
+  const s = mem();
+  P.saveRecord(s, { state: after.state, recs: { seq: 0, list: [] } });
+  assert.deepEqual(P.loadRecord(s).state, after.state);
+});
+
+test('튜터가 한 말은 줄 번호로 남고, 옛 저장 값에는 빈 칸으로 열린다', () => {
+  let st = P.addSaid(P.freshState(), { key: '2026-12-14', reason: 'day.open', id: 'open.k01', rec: 'rec-2026-12-14-1' });
+  assert.equal(P.saidToday(st, '2026-12-14', 'day.open').id, 'open.k01');
+  assert.equal(P.saidToday(st, '2026-12-15', 'day.open'), null);
+  for (let i = 0; i < P.SAID_KEEP + 20; i++) st = P.addSaid(st, { key: '2026-12-15', reason: 'unit.due', id: `x${i}` });
+  assert.equal(st.said.length, P.SAID_KEEP);
+  const s = mem();
+  const { halfway, said, prefs, ...old } = P.freshState();
+  s.setItem(P.STORAGE_KEY, JSON.stringify({ schema: P.SCHEMA, progress: old, prefs, recs: { seq: 0, list: [] } }));
+  const got = P.loadRecord(s).state;
+  assert.deepEqual([got.halfway, got.said, got.day], [null, [], 1]);
+});
+
+test('코치를 여는 조건: 이름표(label)는 주지 않거나 함수다. 글자를 주면 엔진의 고르기가 멈춘다', async () => {
+  const { COACH_OPTIONS } = await import('../experiences/mongle-app/lib/record.mjs');
+  assert.ok(COACH_OPTIONS.label === undefined || typeof COACH_OPTIONS.label === 'function');
+  assert.equal(COACH_OPTIONS.gameId, 'mongle-app');
+  assert.match(read('app.mjs'), /Atlas\.coach\(\{ \.\.\.COACH_OPTIONS,/);
+});

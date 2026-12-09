@@ -1,4 +1,4 @@
-// 몽글의 하루 — 튜터가 권한 것과 그 뒤 시험 (2026-12-09)
+// 미리 서울 — 튜터가 권한 것과 그 뒤 시험 (2026-12-09)
 // 장: docs/오리진/판/261207-ACADEMY-mongle-first-three-weeks.md 「튜터가 권한 것과 그 뒤」, 완료 조건 3
 import test from 'node:test';
 import assert from 'node:assert/strict';
