@@ -3101,13 +3101,19 @@ export function createCompanyApp(options={}) {
               // An unconnected Facebook channel still keyed by its legacy public profile.php number may move only to the same catalog row's Graph page ID or handle.
               const legacyFbAccount=live.platform==='facebook'&&!hasConnection(live)&&!store.secret('channel:'+live.id)?.accessToken?matchAccount(live):null;
               // GA2: a channel already tied to a different catalog row (catalogAccountId, or a legacyId that is a real catalog row) cannot move onto this one. A non-catalog legacyId is not a conflict.
-              const conflictsWithOwnCatalog=acct=>Boolean(acct&&((live.catalogAccountId&&live.catalogAccountId!==acct.id)||(live.legacyId&&catalogAccountIds.has(live.legacyId)&&live.legacyId!==acct.id)));
+              // GA1: the legacyId this request restores (from the pre-await ledger lookup) must count as this channel's catalog link before the conflict checks run.
+              const restoredLegacyId=!live.legacyId&&preLegacyId&&canonicalOf(live.canonicalUrl)===canonicalOf(c.canonicalUrl)&&!store.all('channels').some(other=>other.id!==c.id&&other.legacyId===preLegacyId)?preLegacyId:null;
+              const effectiveLegacyId=live.legacyId||restoredLegacyId||null;
+              const conflictsWithOwnCatalog=acct=>Boolean(acct&&((live.catalogAccountId&&live.catalogAccountId!==acct.id)||(effectiveLegacyId&&catalogAccountIds.has(effectiveLegacyId)&&effectiveLegacyId!==acct.id)));
               const legacyFbOwnConflict=conflictsWithOwnCatalog(legacyFbAccount);
               const legacyFbHandle=legacyFbAccount?.handle?String(legacyFbAccount.handle).replace(/^@/,'').toLowerCase():'';
               // GA2: both sides null (a channel that never had a public profile number) must not count as a match.
-              const legacyFbPublicId=legacyFbAccount&&!legacyFbOwnConflict?facebookLegacyPublicId(live,legacyFbAccount):null;
+              const rawLegacyFbPublicId=legacyFbAccount?facebookLegacyPublicId(live,legacyFbAccount):null;
+              const legacyFbPublicId=legacyFbOwnConflict?null:rawLegacyFbPublicId;
               const legacyFbGraphTarget=Boolean(!legacyFbOwnConflict&&legacyFbPublicId&&live.externalId&&legacyFbPublicId===live.externalId&&typeof legacyFbAccount.externalId==='string'&&/^\d+$/.test(legacyFbAccount.externalId)
                 &&(parsedUrl.externalId===legacyFbAccount.externalId||(!parsedUrl.externalId&&parsedUrl.handle&&legacyFbHandle&&parsedUrl.handle.toLowerCase()===legacyFbHandle)));
+              // GA3: a confirmed legacy profile.php channel must not drop to the bare /<number> form of the same profile number and lose its promotion path.
+              if(!legacyFbGraphTarget&&rawLegacyFbPublicId&&parsedUrl.externalId===rawLegacyFbPublicId)throw httpError('구식 공개 프로필 번호의 짧은 주소로는 바꿀 수 없어요. 정본 페이지 ID 또는 핸들 주소로 바꿔 주세요.',409);
               if(!legacyFbGraphTarget&&['facebook','youtube'].includes(live.platform)&&(live.externalId||hasConnection(live)||ytPublic)&&(!live.externalId||parsedUrl.externalId!==live.externalId))throw httpError('이미 연결된 공식 계정 ID를 확인할 수 있는 주소만 바꿀 수 있어요.',409);
               // GA1 · A1: an unconnected Facebook/YouTube channel without an official ID cannot claim one just by typing an ID address.
               if(!legacyFbGraphTarget&&['facebook','youtube'].includes(live.platform)&&!live.externalId&&parsedUrl.externalId)throw httpError('공식 계정 ID가 없는 채널은 주소 변경으로 공식 계정 ID를 지정할 수 없어요.',409);
@@ -3117,11 +3123,15 @@ export function createCompanyApp(options={}) {
               // A1 · GA3: the catalog row the new address itself points at (looked up without this channel's legacyId/catalogAccountId) must not belong to another catalog link of this channel nor to another channel.
               const targetCatalogAccount=['facebook','youtube'].includes(live.platform)?(legacyFbGraphTarget?legacyFbAccount:matchAccount({platform:live.platform,canonicalUrl:parsedUrl.canonicalUrl,handle:parsedUrl.handle||null,externalId:nextExternalId})):null;
               if(conflictsWithOwnCatalog(targetCatalogAccount))throw httpError('이 채널의 원장 연결과 다른 공식 계정 주소로는 바꿀 수 없어요.',409);
-              if(targetCatalogAccount&&store.all('channels').some(other=>other.id!==c.id&&(other.catalogAccountId===targetCatalogAccount.id||other.legacyId===targetCatalogAccount.id||matchAccount(other)?.id===targetCatalogAccount.id)))throw httpError('이미 등록된 공식 계정 ID예요.',409);
+              // GA2: another channel's explicit legacyId/externalId can shadow the catalog row its own address or handle points at, so check each view independently.
+              const otherOwnsCatalog=(other,acctId)=>other.catalogAccountId===acctId||other.legacyId===acctId||matchAccount(other)?.id===acctId
+                ||matchAccount({platform:other.platform,canonicalUrl:other.canonicalUrl||other.publicUrl||null,handle:other.handle||null,externalId:other.externalId||null})?.id===acctId
+                ||matchAccount({platform:other.platform,canonicalUrl:other.canonicalUrl||other.publicUrl||null,handle:other.handle||null,externalId:null})?.id===acctId;
+              if(targetCatalogAccount&&store.all('channels').some(other=>other.id!==c.id&&otherOwnsCatalog(other,targetCatalogAccount.id)))throw httpError('이미 등록된 공식 계정 ID예요.',409);
               if(store.all('channels').some(other=>other.id!==c.id&&canonicalOf(other.canonicalUrl)===parsedUrl.canonicalUrl))throw httpError('이미 등록된 채널 주소예요.',409);
               if(nextExternalId&&store.all('channels').some(other=>other.id!==c.id&&other.platform===live.platform&&other.externalId===nextExternalId))throw httpError('이미 등록된 공식 계정 ID예요.',409);
               const prevHealthGen=socialReplies.binding(c.id);
-              if(!live.legacyId&&preLegacyId&&canonicalOf(live.canonicalUrl)===canonicalOf(c.canonicalUrl)&&!store.all('channels').some(other=>other.id!==c.id&&other.legacyId===preLegacyId))updated.legacyId=preLegacyId;
+              if(restoredLegacyId)updated.legacyId=restoredLegacyId;
               updated.canonicalUrl=parsedUrl.canonicalUrl;updated.handle=parsedUrl.handle||null;updated.externalId=nextExternalId;updated.label=parsedUrl.label||parsedUrl.handle||nextExternalId||live.label;
               const identityChanged=(updated.canonicalUrl||null)!==(live.canonicalUrl||null)||(updated.handle||null)!==(live.handle||null)||(updated.externalId||null)!==(live.externalId||null);
               if(identityChanged){

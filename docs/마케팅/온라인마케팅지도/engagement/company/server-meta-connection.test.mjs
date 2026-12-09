@@ -542,6 +542,49 @@ test('GA3: a legacy public profile channel cannot promote while another channel 
   assert.equal(store.get('channels','yuhokorean-facebook').externalId,'61596244437180');
 });
 
+test('GA1 (ship): a legacyId restored by this rename counts as the catalog link before the conflict check',async t=>{
+  // Synthetic ledger: row lab-np-facebook (기존 운영, publishable) with one post already imported onto np-unlinked, so legacyRowIdForChannel returns lab-np-facebook.
+  const directory=mkdtempSync(join(tmpdir(),'synk-meta-legacy-np-'));t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  const legacyMapPath=join(directory,'legacy-map.json'),legacyRecordsPath=join(directory,'legacy-records.json');
+  writeFileSync(legacyMapPath,JSON.stringify({queries:{channels:{rows:[{id:'lab-np-facebook',brand:'SYNK LAB',country:'NP',handle:'@temp_np',publicUrl:'https://www.facebook.com/temp_np',channelScope:'기존 운영',publishable:true}]}}}));
+  writeFileSync(legacyRecordsPath,JSON.stringify({posts:[{id:'p-np-ga1',channelId:'lab-np-facebook',title:'합성 네팔 게시물'}],snapshots:[],channelSnapshots:[]}));
+  const f=await fixture(t,{legacyMapPath,legacyRecordsPath}),store=f.app.store;
+  store.put('channels','np-unlinked',{id:'np-unlinked',platform:'facebook',externalId:null,legacyId:null,handle:'temp_np',canonicalUrl:'https://www.facebook.com/temp_np',displayName:'네팔 미연결',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+  store.put('posts','legacy:p-np-ga1',{id:'legacy:p-np-ga1',channelId:'np-unlinked',source:'manual-import',title:'합성 네팔 게시물'});
+  const ch=()=>store.get('channels','np-unlinked'),before=JSON.stringify(ch()),auditBefore=JSON.stringify(store.all('audit'));
+  const r=await f.request(f.admin,'/api/channels/np-unlinked/details',{publicUrl:'https://www.facebook.com/'+yuhokoreanHandle});
+  assert.equal(r.status,409,JSON.stringify(r.data));
+  assert.equal(ch().legacyId,null);assert.equal(ch().canonicalUrl,'https://www.facebook.com/temp_np');
+  assert.equal(JSON.stringify(ch()),before);assert.equal(JSON.stringify(store.all('audit')),auditBefore);
+  // Control: a non-catalog address still renames and restores the legacyId.
+  const ok=await f.request(f.admin,'/api/channels/np-unlinked/details',{publicUrl:'https://www.facebook.com/temp_np_renamed'});
+  assert.equal(ok.status,200,JSON.stringify(ok.data));assert.equal(ch().legacyId,'lab-np-facebook');
+});
+
+test('GA2 (ship): another channel whose legacyId shadows its handle still blocks the same catalog row',async t=>{
+  const f=await fixture(t),store=f.app.store,legacyUrl='https://www.facebook.com/profile.php?id=61596244437180';
+  store.put('channels','yuhokorean-facebook',{id:'yuhokorean-facebook',platform:'facebook',externalId:'61596244437180',canonicalUrl:legacyUrl,displayName:'SYNK SHIFT',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+  store.put('channels','other-shadow',{id:'other-shadow',platform:'facebook',legacyId:'lab-np-facebook',externalId:null,handle:yuhokoreanHandle,canonicalUrl:'https://www.facebook.com/'+yuhokoreanHandle,displayName:'가려진 핸들',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+  const snapshot=()=>JSON.stringify([store.get('channels','yuhokorean-facebook'),store.get('channels','other-shadow')]);
+  const before=snapshot(),auditBefore=JSON.stringify(store.all('audit'));
+  const r=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:'https://www.facebook.com/1439595579236894'});
+  assert.equal(r.status,409);assert.match(JSON.stringify(r.data),/이미 등록된 공식 계정 ID/);
+  assert.equal(snapshot(),before);assert.equal(JSON.stringify(store.all('audit')),auditBefore);
+});
+
+test('GA3 (ship): a legacy profile.php channel cannot drop to the bare number address, then still promotes to the Graph ID',async t=>{
+  const f=await fixture(t),store=f.app.store,legacyUrl='https://www.facebook.com/profile.php?id=61596244437180';
+  store.put('channels','yuhokorean-facebook',{id:'yuhokorean-facebook',platform:'facebook',externalId:'61596244437180',canonicalUrl:legacyUrl,displayName:'SYNK SHIFT',ownerIds:[f.admin.id],active:true,connectionVersion:1,status:'not-connected'});
+  const fb=()=>store.get('channels','yuhokorean-facebook'),before=JSON.stringify(fb()),auditBefore=JSON.stringify(store.all('audit'));
+  const r=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:'https://www.facebook.com/61596244437180'});
+  assert.equal(r.status,409,JSON.stringify(r.data));
+  assert.equal(fb().canonicalUrl,legacyUrl);assert.equal(fb().externalId,'61596244437180');
+  assert.equal(JSON.stringify(fb()),before);assert.equal(JSON.stringify(store.all('audit')),auditBefore);
+  const ok=await f.request(f.admin,'/api/channels/yuhokorean-facebook/details',{publicUrl:'https://www.facebook.com/1439595579236894'});
+  assert.equal(ok.status,200,JSON.stringify(ok.data));
+  assert.equal(fb().externalId,'1439595579236894');assert.equal(fb().canonicalUrl,'https://www.facebook.com/1439595579236894');
+});
+
 test('public URL rename keeps a connected official account ID',async t=>{
   const f=await fixture(t),store=f.app.store,id='UCaaaaaaaaaaaaaaaaaaaaaa';
   store.put('channels','yt',{id:'yt',platform:'youtube',externalId:id,canonicalUrl:'https://www.youtube.com/channel/'+id,displayName:'합성 유튜브',ownerIds:[f.admin.id],active:true});
