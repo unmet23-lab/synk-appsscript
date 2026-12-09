@@ -59,7 +59,7 @@ export const SOLIO_MOTIF_PHASE3_LIMITS = Object.freeze({
 //   constants.mjs sha256:1f6ae539947db89e
 //   gate.mjs sha256:95f696b0a8f6073f
 //   persona.mjs sha256:c4d922468c63ffd2
-//   explore.mjs sha256:5e55ac37ab81c72f
+//   explore.mjs sha256:3c3138a461779761
 //   catalyst.mjs sha256:4c5c82a1f5df8320
 //   edu-adapter.mjs sha256:7fc793eb2589cdad
 //   ledger.mjs sha256:3d2f12bdf2eb38bc
@@ -3202,7 +3202,8 @@ function isUnderTopicPath(candidatePath, blockedPath) {
 
 function isTopicBlockedOrCooling(topicPath, state, nowMs) {
   if (!topicPath) return false;
-  for (const bp of Object.keys(state.blocked_topics || {})) {
+  const blockedList = Array.isArray(state.blocked_topics) ? state.blocked_topics : Object.keys(state.blocked_topics || {});
+  for (const bp of blockedList) {
     if (isUnderTopicPath(topicPath, bp)) return true;
   }
   for (const [cp, info] of Object.entries(state.cooldown_topics || {})) {

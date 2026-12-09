@@ -235,7 +235,8 @@ function isUnderTopicPath(candidatePath, blockedPath) {
 
 function isTopicBlockedOrCooling(topicPath, state, nowMs) {
   if (!topicPath) return false;
-  for (const bp of Object.keys(state.blocked_topics || {})) {
+  const blockedList = Array.isArray(state.blocked_topics) ? state.blocked_topics : Object.keys(state.blocked_topics || {});
+  for (const bp of blockedList) {
     if (isUnderTopicPath(topicPath, bp)) return true;
   }
   for (const [cp, info] of Object.entries(state.cooldown_topics || {})) {
