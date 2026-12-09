@@ -129,16 +129,16 @@
   "lang": "ja",
   "font": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.2,
-  "head1": "",
+  "head1": "目上に",
   "head1Size": 60,
-  "head2": "",
+  "head2": "먹어？",
   "head2Font": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif",
   "head2Size": 84,
   "pills": [
-    "",
-    "",
-    "",
-    ""
+    "✗タメ口",
+    "少ない？",
+    "✓ 目上の人に",
+    "✓ 年下の人に"
   ],
   "reads": [
     "hal-meo-ni, meo-geo!",
@@ -159,14 +159,14 @@
     54
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "食べて！",
+    "ふーん…",
+    "食べて！",
+    "食べてよ〜！！！",
+    "「드세요」でしょ！",
+    "召し上がってください！",
+    "あら〜いい子ね！",
+    "あんたも食べな〜"
   ],
   "meanSizes": [
     62,
@@ -174,17 +174,34 @@
     62,
     62,
     56,
+    56,
     62,
-    62,
-    62
+    56
   ],
-  "endLine": "",
+  "endLine": "目上の人に：드세요 ✓",
   "endFont": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif",
-  "endSize": 82,
-  "coverAt": 10.0,
+  "endSize": 66,
+  "coverAt": 10,
   "hello": "",
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1.0
+  "helloSec": 1,
+  "_원문": {
+    "head1": "윗사람에게",
+    "head2": "먹어?",
+    "pills.0": "✗ 반말(친구끼리 쓰는 편한 말)",
+    "pills.1": "(양이) 적은가?(몽글의 속생각)",
+    "pills.2": "✓ 윗사람에게",
+    "pills.3": "✓ 아랫사람에게",
+    "means.0": "먹어!(반말)",
+    "means.1": "흠…",
+    "means.2": "먹어!!",
+    "means.3": "먹어 줘~!!!(조르는 말)",
+    "means.4": "「드세요」라고 해야지!",
+    "means.5": "드세요!(높임)",
+    "means.6": "어머~ 착하기도 해라!(예뻐라)",
+    "means.7": "너도 먹으렴~(할머니가 아이에게)",
+    "endLine": "윗사람에게: 드세요 ✓"
+  }
 }

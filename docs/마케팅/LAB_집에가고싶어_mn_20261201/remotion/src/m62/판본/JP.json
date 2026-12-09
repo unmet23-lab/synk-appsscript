@@ -174,9 +174,9 @@
   "lang": "ja",
   "font": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.2,
-  "head": "",
+  "head": "モンゴルに\n帰りたいの？",
   "headSize": 54,
-  "thought": "",
+  "thought": "ソウルの家",
   "thoughtSize": 36,
   "reads": [
     "ji-be ga-go si-peo…",
@@ -184,29 +184,29 @@
     "ma-ni him-deu-reot-jji…!",
     "ga! mong-gol ga-neun pyo-ya!",
     "a-ni… nae bang chim-dae…",
-    "…go-hyang-e-do ga-go si-peo",
+    "...go-hyang-e-do ga-go si-peo",
     "go-hyang-i-da~!",
     "…ji-be ga-go si-peo…"
   ],
   "readSizes": [
     54,
+    50,
     54,
+    50,
     54,
-    54,
-    54,
-    54,
+    50,
     54,
     54
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "家に帰りたい…",
+    "モンゴルが\n恋しいんだね…",
+    "大変だったよね！",
+    "チケットあげる！",
+    "ちがう…\nベッドに帰りたい",
+    "…故郷にも帰りたい",
+    "故郷だ～！",
+    "…ソウルの家に\n帰りたい…"
   ],
   "meanSizes": [
     62,
@@ -218,12 +218,12 @@
     62,
     50
   ],
-  "ticket": "",
+  "ticket": "ソウル → モンゴル",
   "ticketSize": 52,
-  "band": "",
+  "band": "旧正月の帰省",
   "bandSize": 64,
-  "endLine": "",
-  "endSub": "",
+  "endLine": "집 = 今住んでる所",
+  "endSub": "고향 = 生まれた所",
   "endFont": "'Yu Gothic', 'Inter Tight', 'SUIT', sans-serif",
   "endSize": 52,
   "endSubSize": 52,
@@ -232,5 +232,21 @@
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1
+  "helloSec": 1,
+  "_원문": {
+    "head": "몽골에\n돌아가고 싶은 거야?",
+    "thought": "서울의 집",
+    "means.0": "집에 돌아가고 싶어…",
+    "means.1": "몽골이\n그립구나…",
+    "means.2": "힘들었지!",
+    "means.3": "표 줄게!",
+    "means.4": "아니…\n침대로 돌아가고 싶어",
+    "means.5": "…고향에도 돌아가고 싶어",
+    "means.6": "고향이다~!",
+    "means.7": "…서울의 집에\n돌아가고 싶어…",
+    "ticket": "서울 → 몽골",
+    "band": "설(음력 새해) 귀성",
+    "endLine": "집 = 지금 사는 곳",
+    "endSub": "고향 = 태어난 곳"
+  }
 }
