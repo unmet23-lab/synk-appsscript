@@ -1149,7 +1149,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .calm-app[data-look="ink"].is-paused .k-count { opacity: 0.42; }
 
 /* 손을 떼면 조작은 물러나고 계기만 남는다. 멈춤 단추는 흐리게 남아 어디를 누르면 되는지 잃지 않는다 */
-/* 물러난 위 줄은 눌리지 않는다. 휴대폰에서 깨우려고 왼쪽 위를 누르면 보이지 않는 뒤로 단추가 눌려 숨이 끊겼다(12-09 카본 A2).
+/* 물러난 위 줄은 눌리지 않는다. 휴대폰에서 깨우려고 왼쪽 위를 누르면 보이지 않는 뒤로 단추가 눌려 숨이 끊겼다(12-09).
  * 마우스는 움직이는 순간, 키보드는 어떤 키든 누르는 순간 먼저 깨운다(app.mjs wakeAmbientControls) */
 .calm-app[data-look="ink"].is-ambient .session-layer .k-top { opacity: 0; pointer-events: none; }
 .calm-app[data-look="ink"].is-ambient .k-actions { opacity: 0.4; }
@@ -1469,7 +1469,7 @@ button { -webkit-tap-highlight-color: transparent; }
   [data-look="ink"] .k-lift-ends { font-size: 14px; }
   /* 곁 판은 글 판 기둥을 그대로 덮는다(사진 판과의 경계가 그대로 남는다).
    * 폭 720px 이하 가로 화면에도 휴대폰용 아래 시트 규칙(왼쪽 0, 아래로 숨기기, 손잡이 막대)이 걸리므로 여기서 모두 되돌린다
-   * (12-09 카본 A1: 667 x 375에서 시트가 글 판이 아닌 왼쪽 사진 위에 열렸다) */
+   * (12-09: 667 x 375에서 시트가 글 판이 아닌 왼쪽 사진 위에 열렸다) */
   .calm-app[data-look="ink"] .sheet {
     top: 0;
     left: auto;
@@ -1492,7 +1492,7 @@ button { -webkit-tap-highlight-color: transparent; }
 @media (orientation: landscape) and (max-height: 540px) {
   [data-look="ink"] .k-panel { padding-top: 56px; }
   [data-look="ink"] .k-phase { margin-top: 2px; height: 20px; font-size: 14px; line-height: 20px; }
-  /* 낮은 화면에도 안내 한 줄은 남긴다. 숨기면 더보기에서 켠 직접 호흡 · 신체 이완 안내가 아무 일도 하지 않는 것처럼 보였다(12-10 Fable) */
+  /* 낮은 화면에도 안내 한 줄은 남긴다. 숨기면 더보기에서 켠 직접 호흡 · 신체 이완 안내가 아무 일도 하지 않는 것처럼 보였다(12-10) */
   [data-look="ink"] .k-guide { margin-top: 0; height: 18px; font-size: 13px; line-height: 18px; }
   [data-look="ink"] .k-live canvas { height: 84px; }
   [data-look="ink"] .k-done-h { font-size: 28px; }
@@ -1722,7 +1722,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 /* ================================================================== 가로로 든 휴대폰의 낮은 높이
- * 휴대폰을 가로로 들고 주소창이 보이면 높이가 300~350px로 줄어든다(12-09 카본 A3: 667 x 320에서 시작 단추가 26px,
+ * 휴대폰을 가로로 들고 주소창이 보이면 높이가 300~350px로 줄어든다(12-09: 667 x 320에서 시작 단추가 26px,
  * 740 x 304에서 맨 아래 줄이 20px 화면 밖으로 밀렸다). 큰 제목을 한 줄로 눕히고, 위 여백과 곡선 아래 간격을 줄인다 */
 @media (orientation: landscape) and (max-height: 359px) {
   .calm-app[data-look="ink"][data-frame="horizon"] { --live-gap: 22px; }
@@ -1749,7 +1749,7 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* ================================================================== 안내 한 줄이 잘리지 않는 폭
  * 가장 긴 안내 「배가 부드럽게 부풀었다 가라앉는 움직임만 느낍니다」는 18px 글자에서 357px, 15px에서 298px이다.
- * 글 기둥이 344px인 좁은 두 칸 판과 280px인 작은 휴대폰에서 끝이 「…」로 끊겼다(12-10 Fable) */
+ * 글 기둥이 344px인 좁은 두 칸 판과 280px인 작은 휴대폰에서 끝이 「…」로 끊겼다(12-10) */
 @media (min-width: 861px) and (max-width: 1140px) and (min-height: 541px),
   (orientation: landscape) and (min-width: 560px) and (max-width: 860px) and (min-height: 541px) {
   [data-look="ink"] .k-guide { font-size: 17px; }
