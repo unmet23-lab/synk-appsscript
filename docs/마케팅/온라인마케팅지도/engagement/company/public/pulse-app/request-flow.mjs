@@ -447,14 +447,18 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 세 막(11-26): 모델 단계는 내 모델 · 맞춤 인물로 들어온 의뢰서만 보인다(11-25 결정). 옛 단계 이름으로 저장된 초안은 새 단계에서 연다.
   // 12-09 2팀 + 솔로 3인 체제(GA1 · 최종 검수 F1): 공개 초안(ctx.photos)만 여는 순간 퇴역 · 구 모델 ID를 걸러 낸다.
   // 방 안 의뢰서(이미 보낸 의뢰서 「고치기」, ctx.photos===false)는 기존 선택을 보존하고, 손님이 새 모델을 누를 때만 model(el)의 cleanSelectableModels로 정리한다.
+  // 첫 모델이 바뀌면 그 모델에 맞춰 고른 헤어 · 옷은 새 첫 모델과 맞지 않으니 비운다(C1 · GC5).
+  const prevFirst=Array.isArray(a.models)?a.models[0]||'':'';
   const hadInactiveModels=ctx.photos&&Array.isArray(a.models)&&a.models.some(id=>!ACTIVE_MODEL_IDS.has(id));
-  if(hadInactiveModels)a.models=cleanSelectableModels(a.models);
+  if(hadInactiveModels){a.models=cleanSelectableModels(a.models);if((a.models[0]||'')!==prevFirst){a.hair='';a.outfit='';}}
   // 방 안 의뢰서도 카탈로그에서 아예 사라진 모델 ID(지운 모델)는 걸러 낸다 — 퇴역 모델은 카탈로그에 남아 있어 그대로 둔다.
-  if(!ctx.photos&&Array.isArray(a.models))a.models=a.models.filter(id=>ALL_CASTING_MODELS.some(m=>m.id===id));
+  // 걸러 낸 뒤 모델이 비어도 모델 단계는 열어 두어 손님이 새 모델을 고를 수 있게 한다.
+  const hadRemovedModels=!ctx.photos&&Array.isArray(a.models)&&a.models.some(id=>!ALL_CASTING_MODELS.some(m=>m.id===id));
+  if(hadRemovedModels){a.models=a.models.filter(id=>ALL_CASTING_MODELS.some(m=>m.id===id));if((a.models[0]||'')!==prevFirst){a.hair='';a.outfit='';}}
   // 12-08: 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열면(backend.customExclusive) 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(쓰던 고름이 있으면 그대로).
   if(backend.customExclusive&&ctx.flags.request&&!a.modelChoice&&!a.models.length)a.modelChoice='custom';
   const savedStep=OLD_STEPS[backend.step]||backend.step;
-  const steps=STEPS.filter(item=>item.id!=='model'||!!a.modelChoice||(Array.isArray(a.models)&&a.models.length>0)||hadInactiveModels||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
+  const steps=STEPS.filter(item=>item.id!=='model'||!!a.modelChoice||(Array.isArray(a.models)&&a.models.length>0)||hadInactiveModels||hadRemovedModels||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
   let index=Math.max(0,steps.findIndex(step=>step.id===savedStep));
   // 제작 자리 한 줄은 이번에 열어 처음 서는 단계에 — 쓰던 의뢰서는 저장된 단계에서 열린다(6-B 화면 최종 검수 F2).
   const seatAt=index;
@@ -522,7 +526,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
-    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,hadInactiveModels,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
+    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     if(index===0&&backend.fitApplied)(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-fit-banner" data-fit-banner data-in>${esc(t('60초 진단 결과를 미리 채워 두었어요. 자유롭게 바꾸실 수 있어요.'))}</p>`);

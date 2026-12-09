@@ -220,11 +220,14 @@ const DP_ICON={
 };
 // 처음 값(설계 「처음 값」): 보는 안은 고른 안 → 추천 안 → 첫 안, 모델은 서버에 남은 고름(directionModel startModel) → 제안 모델,
 // 옷 · 머리는 같은 모델로 앞서 고른 값(d.look), 덧붙인 말은 고른 상태의 그 말.
-const dpStart=d=>({focus:(d.chosen&&d.options.find(o=>o.id===d.chosen.id)||d.options.find(o=>o.recommended)||d.options[0]).id,model:d.startModel||d.model?.id||'',outfit:d.look?.outfit||'',hair:d.look?.hair||'',note:d.status==='chosen'&&d.note?d.note:''});
+// 모델이 필요한 방향인데 제안 모델이 지워져(d.model===null) 서버에 남은 고름도 없으면 후보 복도의 첫 모델을 처음 값으로 세운다 —
+// 「이대로 정하기」가 지금 고를 수 있는 모델을 함께 보내 서버가 막지 않게(GC3). 사람 없는 방향(noModel)은 그대로 비운다.
+const dpFallback=d=>d.noModel||d.model||d.startModel?'':dpCandidates(d)[0]||'';
+const dpStart=d=>({focus:(d.chosen&&d.options.find(o=>o.id===d.chosen.id)||d.options.find(o=>o.recommended)||d.options[0]).id,model:d.startModel||d.model?.id||dpFallback(d),outfit:d.look?.outfit||'',hair:d.look?.hair||'',note:d.status==='chosen'&&d.note?d.note:''});
 // 앞서 고른 적이 있는가(고른 방향 · 서버에 남은 다른 모델 · 같은 모델의 옷 · 머리 · 덧붙인 말) — 있으면 처음부터 「이대로 정하기」.
 const dpBefore=d=>!!d.chosen||!!(d.startModel&&d.startModel!==d.model?.id)||!!(d.look?.outfit||d.look?.hair)||!!(d.status==='chosen'&&d.note);
 // ui.modelId는 제안 모델이면 ''(지금 숨은 칸 약속 — 서버가 제안 모델로 정한다), 다른 모델이면 그 id.
-const dpModelId=(d,ui)=>ui.modelId||d.model?.id||'';
+const dpModelId=(d,ui)=>ui.modelId||d.model?.id||dpFallback(d);
 const focusOf=(d,ui)=>d.options.find(o=>o.id===ui.focus)||d.options[0];
 // ui를 처음 값으로 채운다(한 번만 — 다시 그릴 때는 손님이 바꾼 값이 남는다).
 function seedDirection(d,ui){

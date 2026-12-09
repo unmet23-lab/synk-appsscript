@@ -467,6 +467,36 @@ test('F5: with brand custom picked, the idol and character tabs show their own l
   });
 });
 
+test('C1 · GC5: submitted requests holding only removed models keep the cast step open, and a changed first model clears its hair and outfit',async()=>{
+  await withFlow(async mount=>{
+    // 방 안 의뢰서(personaPhotos:false)에 지운 모델(F02)만 있고 modelChoice도 비어 있어도 모델 단계가 사라지지 않는다.
+    const onlyRemoved={...emptyAnswers(),kind:'beauty',models:['F02'],modelChoice:'',hair:'look-2',outfit:'look-1'};
+    const r1=mount(onlyRemoved,{step:'review',customExclusive:false,personaPhotos:false});
+    assert.deepEqual(onlyRemoved.models,[]);
+    assert.equal(onlyRemoved.hair,'');assert.equal(onlyRemoved.outfit,'');
+    assert.match(r1.form.innerHTML,/data-do="goto" data-id="model"/,'지운 모델만 담겼던 방 안 의뢰서도 출연진 단계로 돌아가 다시 고를 수 있다');
+    r1.flow.unmount?.();
+    // ['F02','F12']에서 F02가 빠져 첫 모델이 F12로 바뀌면 F02에 맞춘 헤어 · 옷을 비운다.
+    const shifted={...emptyAnswers(),kind:'beauty',models:['F02','F12'],modelChoice:'',hair:'look-2',outfit:'look-1'};
+    const r2=mount(shifted,{step:'review',customExclusive:false,personaPhotos:false});
+    assert.deepEqual(shifted.models,['F12']);
+    assert.equal(shifted.hair,'');assert.equal(shifted.outfit,'');
+    r2.flow.unmount?.();
+    // 첫 모델이 그대로면 고른 스타일도 그대로 둔다.
+    const kept={...emptyAnswers(),kind:'beauty',models:['F12','F02'],modelChoice:'',hair:'look-2',outfit:'look-1'};
+    const r3=mount(kept,{step:'review',customExclusive:false,personaPhotos:false});
+    assert.deepEqual(kept.models,['F12']);
+    assert.equal(kept.hair,'look-2');assert.equal(kept.outfit,'look-1');
+    r3.flow.unmount?.();
+    // 공개 초안도 첫 모델이 퇴역해 바뀌면 스타일을 비운다.
+    const pub={...emptyAnswers(),kind:'beauty',models:['F09','F12'],modelChoice:'',hair:'look-2',outfit:'look-1'};
+    const r4=mount(pub,{step:'review',customExclusive:false,personaPhotos:true});
+    assert.deepEqual(pub.models,['F12']);
+    assert.equal(pub.hair,'');assert.equal(pub.outfit,'');
+    r4.flow.unmount?.();
+  });
+});
+
 test('GA1 · F1: public drafts drop retired models on open while submitted project requests preserve legacy picks until edited',async()=>{
   await withFlow(async mount=>{
     // 공개 초안 길(personaPhotos:true): 여는 순간 퇴역 모델(F09)을 걸러 내고, 활성 모델 추가 시 기존 활성 선택을 지킨다.

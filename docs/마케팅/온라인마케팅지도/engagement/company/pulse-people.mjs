@@ -82,7 +82,10 @@ function entry(value,at,newId,stored=false,hasMedia=()=>false){
     image:castingImage(image)||mediaIdOf(image)&&hasMedia(mediaIdOf(image))?image:'',samples:samples.filter(src=>castingImage(src)||mediaIdOf(src)&&hasMedia(mediaIdOf(src))),virtual:value.virtual,example:value.example,active:value.active};
 }
 const SEED_IDS=new Set(PEOPLE_SEED.map(item=>item.id));
-const retiredSeedExample=item=>item.example===true&&item.virtual===true&&/^ch_seed[a-z0-9]+$/i.test(item.id)&&!SEED_IDS.has(item.id)&&!item.image;
+// 관리자가 고치지 않은 옛 시드 예시 행만 — 직접 올린 장면 사진(media:)이나 채널 값 · 수치를 채운 칸은 관리자 칸으로 보고 그대로 둔다(GC2).
+const retiredSeedExample=item=>item.example===true&&item.virtual===true&&/^ch_seed[a-z0-9]+$/i.test(item.id)&&!SEED_IDS.has(item.id)&&!item.image
+  &&!(item.samples||[]).some(src=>mediaIdOf(src))
+  &&!item.handle&&!item.url&&item.followers===null&&item.avgViews===null&&item.prices?.post===null&&item.prices?.review===null;
 // 저장된 문서를 읽을 때: 꼴이 틀리면 깨진 것으로 본다(읽기는 빈 명단, 쓰기는 409 — 덮어써서 남은 칸을 잃지 않게).
 function readDoc(doc,hasMedia=()=>false){
   if(doc==null)return {version:0,entries:PEOPLE_SEED.map(item=>structuredClone(item)),seed:true,broken:false};
@@ -91,7 +94,8 @@ function readDoc(doc,hasMedia=()=>false){
     const entries=doc.entries.map((item,i)=>entry(item,i+1,()=>{throw new Error('broken');},true,hasMedia));
     if(new Set(entries.map(item=>item.id)).size!==entries.length)throw new Error('broken');
     // 지운 옛 스톡모델의 시드 예시 행(지금 시드에 없고 대표 그림도 카탈로그에서 사라진 칸)만 걸러 낸다. 관리자가 넣은 칸은 건드리지 않는다.
-    return {version:doc.version,entries:entries.filter(item=>!retiredSeedExample(item)),seed:false,broken:false,updatedAt:doc.updatedAt||null,updatedBy:doc.updatedBy||null};
+    // rawEntries: 걸러 내기 전 저장된 칸 전부 — 그림 정리(sweep)가 저장본이 가리키는 그림을 빠짐없이 지키게 한다(GC2).
+    return {version:doc.version,entries:entries.filter(item=>!retiredSeedExample(item)),rawEntries:entries,seed:false,broken:false,updatedAt:doc.updatedAt||null,updatedBy:doc.updatedBy||null};
   }catch{return {version:doc?.version??0,entries:[],seed:false,broken:true};}
 }
 // 손님에게 보이는 칸: 켜짐 · 예시 아님. 손님용 칸만 싣는다.
@@ -136,7 +140,7 @@ export function createPulsePeople({store,clientProjects,features,clock=()=>new D
     const used=new Set(input.entries.map(item=>isObject(item)&&typeof item.id==='string'?item.id:'').filter(Boolean));
     const newId=()=>{for(let i=0;i<20;i++){const id='ch_'+String(randomId()).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);if(CHANNEL_ID.test(id)&&!used.has(id)){used.add(id);return id;}}throw fail('새 칸의 id를 만들지 못했어요. 다시 저장해 주세요.',500);};
     // 쓰기를 열기 전에는 새 그림을 받지 않고, 지금 명단에 이미 있는 그림만 그대로 다시 저장할 수 있다(뒤 판에서 되돌렸을 때도 명단을 고칠 수 있게).
-    const kept=new Set(doc.entries.flatMap(item=>[item.image,...item.samples]).map(mediaIdOf).filter(Boolean));
+    const kept=new Set((doc.rawEntries||doc.entries).flatMap(item=>[item.image,...item.samples]).map(mediaIdOf).filter(Boolean));
     // 올린 뒤 저장하지 않은 채 한 시간이 지나 지우는 중이 된(또는 이미 지운) 그림을 고른 칸은 까닭과 할 일을 말한다(화면 최종 검수 F1).
     // 찾지 못한 그림의 참조(gone)를 오류에 싣는다. 화면은 그 그림만 고르기 목록과 쓰던 값에서 빼고, 고치던 칸은 그대로 둔다(public/pulse-app/app.mjs saveRoster).
     // 목록을 다시 받지 않는다 — 다시 받는 사이 새로 올린 그림이 오래된 목록에 덮이지 않게(GPT pulse-people-followups-20261127 GA1).
@@ -178,7 +182,7 @@ export function createPulsePeople({store,clientProjects,features,clock=()=>new D
   // 그래서 지우는 중 표시 뒤 실제로 하루가 지나야 파일을 지운다. 표시 전에 잡힌 백업은 실제 6시간 안에 끝난다(workspace-media.mjs MEDIA_READ_WINDOW_MS — 단조 시계 포함, GPT 다섯째 GA3).
   function sweep(){
     const doc=readDoc(store.get(PULSE_PEOPLE_KIND,ID),()=>true);if(doc.broken)return [];
-    const used=new Set(doc.entries.flatMap(item=>[item.image,...item.samples]).map(mediaIdOf).filter(Boolean)),now=Date.parse(clock()),removed=[];
+    const used=new Set((doc.rawEntries||doc.entries).flatMap(item=>[item.image,...item.samples]).map(mediaIdOf).filter(Boolean)),now=Date.parse(clock()),removed=[];
     const tick=steady(),step=tick-accountedAt>0?tick-accountedAt:0;if(tick>accountedAt)pending=tick;
     for(const item of mediaDocs()){
       // 지우기가 실패하면 문서가 남아 다음 정리가 다시 지운다(GPT 검수 GA8). 파일을 지운 뒤 문서는 forgetMedia가 뗀다.

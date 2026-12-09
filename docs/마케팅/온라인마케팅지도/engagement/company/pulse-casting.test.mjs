@@ -117,5 +117,9 @@ test('a strategy saved with a deleted model keeps that inner model id when other
   assert.equal(strategyView(edited).data.castingSelection.modelId,'');assert.equal(edited.history.at(-1).data.castingSelection.modelId,'F01');
   const switched=save(edited,{castingSelection:{...shown,modelId:'F12'}});assert.equal(switched.revision,3);assert.equal(switched.data.castingSelection.modelId,'F12');
   const cleared=save(switched,{castingSelection:{...shown,modelId:''}});assert.equal(cleared.data.castingSelection.modelId,'','a current model can still be cleared');
-  rejects(()=>save(legacy,{castingSelection:{...shown,modelId:'F01'}}));rejects(()=>normalizeCastingSelection({modelId:'M02'}));
+  // GC6: 배포 전에 열어 둔 구 화면은 저장된 F01을 그대로 돌려보낸다 — 메모만 고친 저장으로 받고 안쪽 F01을 지킨다. 다른 지운 모델(F02)은 400.
+  const oldScreen=save(legacy,{castingSelection:{...shown,modelId:'F01',notes:'메모만 고침'}});
+  assert.equal(oldScreen.revision,2);assert.equal(oldScreen.data.castingSelection.modelId,'F01');assert.equal(oldScreen.data.castingSelection.notes,'메모만 고침');
+  assert.equal(strategyView(oldScreen).data.castingSelection.modelId,'');
+  rejects(()=>save(legacy,{castingSelection:{...shown,modelId:'F02',notes:'메모만 고침'}}));rejects(()=>normalizeCastingSelection({modelId:'M02'}));
 });

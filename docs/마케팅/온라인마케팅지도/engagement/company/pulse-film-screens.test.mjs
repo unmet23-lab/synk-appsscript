@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {rangeFromDiffs,changedRange,stripCount,holdPoster,POSTER_AT} from './public/pulse-app/film-review.mjs';
-import {draftView} from './public/pulse-app/film-views.mjs';
+import {draftView,mountRoom} from './public/pulse-app/film-views.mjs';
 import {entryView,WORKS} from './public/pulse-app/film-home.mjs';
 import {projectView} from './public/pulse-app/views.mjs';
 import {FINISHED_FILMS,filmLine,filmNote,filmFine} from './public/pulse-app/films-view.mjs';
@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v97-stock12-followup-20261210';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v98-stock12-final-20261210';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -428,4 +428,32 @@ test('a photo room whose open proposal names a deleted model shows the fallback 
   const views=read('film-views.mjs');
   assert.match(views,/if\(m\.unavailable&&!pick\)return '<div class="sx-room-go" data-room-in data-room-pick-go><\/div>';/);
   assert.match(views,/m=unavailable\?\{id:'',unavailable:true\}:modelCard\(proposal\);/);
+});
+
+// 12-10 3차 보완(GB3): 고를 수 없는 방에서 복도 모델을 바꾸면 주 단추(data-room-model)가 새로 고른 모델로 다시 그려지고, 누르면 그 모델이 answer_model로 간다.
+test('in an unavailable room a corridor pick redraws the main button for that model and pressing it sends that model id',()=>{
+  const listeners={},replaced=[];
+  const elementOf=html=>{const id=html.match(/data-room-model="([^"]+)"/)?.[1];return {html,dataset:id?{roomModel:id}:{}};};
+  let go={html:'<div class="sx-room-go" data-room-in data-room-pick-go></div>',replaceWith(next){replaced.push(next);go={...next,replaceWith:go.replaceWith};}};
+  const host={
+    matches:selector=>selector==='[data-propose-key^="unavailable:"]'||selector==='[data-propose-key]',
+    querySelector:selector=>selector==='[data-room-pick-go]'?go:null,
+    querySelectorAll:()=>[],
+    addEventListener:(type,fn)=>{(listeners[type]||=[]).push(fn);},
+  };
+  const root={querySelector:selector=>selector==='.sx-room,.sx-shell,.sx-draft'?host:null};
+  const hadDocument=Object.hasOwn(globalThis,'document'),oldDocument=globalThis.document;
+  globalThis.document={createElement:()=>{const box={};Object.defineProperty(box,'innerHTML',{set(value){box.first=elementOf(value);}});Object.defineProperty(box,'firstElementChild',{get:()=>box.first});return box;}};
+  try{
+    const sent=[],ui={};
+    mountRoom(root,{animate:false,ui,onModel:value=>sent.push(value)});
+    for(const id of ['F13','F12']){
+      for(const fn of listeners['sx-hall-pick']||[])fn({detail:{id}});
+      assert.equal(ui.pick,id);
+      assert.match(replaced.at(-1).html,new RegExp(`data-room-model="${id}"`),'the main button now names '+id);
+    }
+    const target={closest:selector=>selector==='[data-room-model]'?replaced.at(-1):null};
+    for(const fn of listeners.click||[])fn({target});
+    assert.deepEqual(sent,[{modelId:'F12'}],'pressing the redrawn button answers with the newly picked model');
+  }finally{if(hadDocument)globalThis.document=oldDocument;else delete globalThis.document;}
 });

@@ -50,13 +50,17 @@ test('demo restores a saved trial whose plan and history still name a deleted mo
   await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,scheduleNotes:'체험 메모 그대로',castingSelection:normalizeDemoCasting({modelId:'F13',hair:'wave',notes:'합성 메모'})}}});
   const key=[...values.keys()][0],saved=JSON.parse(values.get(key));
   saved.project.studio.strategy.data.castingSelection.modelId='F01';
-  for(const previous of saved.project.studio.strategy.history)previous.data.castingSelection={...previous.data.castingSelection,modelId:'M02'};
+  for(const previous of saved.project.studio.strategy.history){previous.data.castingSelection={...previous.data.castingSelection,modelId:'M02',hair:'wave',makeup:'natural',notes:'이전 판 메모'};previous.data.scheduleNotes='이전 판 일정';}
   values.set(key,JSON.stringify(saved));
+  const historyBefore=structuredClone(saved.project.studio.strategy.history);
   demo=createDemoSession({storage});project=demo.snapshot().project;
   assert.equal(project.studio.preferences.mood,'따뜻한, 차분한','the taste the visitor left survives');
   assert.equal(project.studio.strategy.data.scheduleNotes,'체험 메모 그대로');assert.equal(project.studio.strategy.revision,saved.project.studio.strategy.revision);
   assert.deepEqual(project.studio.strategy.data.castingSelection,{...normalizeDemoCasting({modelId:'F13',hair:'wave',notes:'합성 메모'}),modelId:''},'only the deleted model id is cleared');
   assert.ok(project.studio.strategy.history.length>0);for(const previous of project.studio.strategy.history)assert.equal(previous.data.castingSelection.modelId,'');
+  // GA2: 이전 판은 지운 모델 ID만 비우고 메모 · 스타일 · 판 번호 같은 다른 칸은 원형 그대로 둔다.
+  assert.equal(project.studio.strategy.history.length,historyBefore.length);
+  project.studio.strategy.history.forEach((previous,i)=>assert.deepEqual(previous,{...historyBefore[i],data:{...historyBefore[i].data,castingSelection:{...historyBefore[i].data.castingSelection,modelId:''}}},'history '+i+' keeps every other field'));
   await assert.rejects(demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,castingSelection:{...project.studio.strategy.data.castingSelection,modelId:'F01'}}}}),{status:400});
   const broken=JSON.parse(values.get(key));broken.project.studio.strategy.data.castingSelection.modelId='F01\u0000';values.set(key,JSON.stringify(broken));
   assert.notEqual(createDemoSession({storage}).snapshot().project.studio.strategy.data.scheduleNotes,'체험 메모 그대로','a control character is still not a model id');

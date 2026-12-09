@@ -134,6 +134,12 @@ function exampleState(){
 const asFinal=state=>{const v2=state.project.versions[1];state.project.stage='delivered';state.project.versions=[...state.project.versions.map(v=>({...v,approvedAt:v.id==='demo-v2'?KST(4,'16:00'):undefined})),{id:'demo-final',kind:'final',label:'61초 기업 홍보영상 최종본',guide:'유튜브와 웹사이트에 그대로 올릴 수 있는 16:9 파일이에요. 예시에는 본편만 실었고, 실제로는 자막 없는 판도 함께 드려요.',createdAt:KST(4,'18:20'),poster:v2.poster,media:{...v2.media,fileName:'도담중공업_61초.mp4'}}];return state;};
 
 // 둘러보기. 시안은 extra로 첫 화면 · 내부 확인 같은 장면을 앞에 더한다. 손님 예시에는 내부 화면을 싣지 않는다.
+// 예시 「방향 고르기」 장면의 자료와 화면(시험이 실제 예시 그대로를 보게 한 자리에서 만든다 — 모델 고르기 칩 없이 기술자 장면 스틸이 선다).
+const exampleDirectionInfo=()=>{const info=directionModel({title:ROOM.title,studio:{request:exampleRequest('direction')}});info.options=info.options.map(o=>({...o,src:DIRECTION_SHOTS[o.id]||''}));return info;};
+export function exampleDirection(){
+  const info=exampleDirectionInfo();
+  return {info,html:directionView({...ROOM,state:'direction',stage:'draft',hasRound:false,direction:info},{bar:true})};
+}
 export function mountFilmDemo(host,{internal=false,start='',onLeave,extra=[]}={}){
   const scenes=[...extra.map(item=>[item.id,item.label]),...SCENES],nav=document.createElement('nav');nav.className='sx-demo-nav';nav.setAttribute('aria-label','예시 둘러보기');
   nav.innerHTML=`<span class="sx-small">${internal?'시안':'예시'} · 가상 브랜드로 만든 자체 작품</span>${scenes.map(([id,label])=>`<button type="button" class="sx-small" data-scene="${esc(id)}">${esc(label)}</button>`).join('')}${onLeave?'<button type="button" class="sx-small sx-link" data-proto-leave>나가기</button>':''}`;
@@ -204,7 +210,7 @@ export function mountFilmDemo(host,{internal=false,start='',onLeave,extra=[]}={}
     const custom=extra.find(item=>item.id===id);if(custom){custom.render(root,go);return;}
     if(id==='request'){handle=mountRequestFlow(root,{backend:demoBackend(),onRoom:()=>go('room'),onExit:()=>go('room')});return;}
     if(id==='direction'){
-      const info=directionModel({title:ROOM.title,studio:{request:exampleRequest('direction')}});info.options=info.options.map(o=>({...o,src:DIRECTION_SHOTS[o.id]||''}));
+      const info=exampleDirectionInfo();
       // 2판 ②: 방 틀 그대로(화면 안 머리 · 의뢰서 서랍). 판은 예시 밖으로 가는 뒤로 가기와 겹치지 않게 기록을 넣지 않는다(history:false).
       root.innerHTML=directionView({...ROOM,state:'direction',stage:'draft',hasRound:false,direction:info},{bar:true})+exampleBrief();root.querySelector('.sx-room')?.classList.add('is-example');bindExampleBrief(root,say);
       root.addEventListener('submit',event=>{const kind=event.target.dataset?.form;if(kind!=='direction-pick'&&kind!=='direction-neither')return;event.preventDefault();event.stopPropagation();if(kind==='direction-pick')go('script');else say(NOT_REAL);});

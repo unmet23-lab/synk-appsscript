@@ -100,8 +100,9 @@
 // v95(12-09): 카본 문구 교정(닫는 이유 · 이유 · 선택 · 이유: {why} 등) 반영, 셸 캐시 갱신.
 // v96(12-09): 옛 스톡모델 열두 명 삭제(대표 결정) — 대표 사진 12장을 셸 목록에서 빼고(M03 유호는 그대로) 셸 캐시 갱신.
 // v97(12-10): 옛 스톡모델 삭제 후속 — 예시 방향 · 완성 광고 출연 이름 · 권리 안내 · 지운 모델 제안 대체 카드를 고치고 셸 캐시 갱신.
+// v98(12-10): 옛 스톡모델 삭제 3차 보완 — 의뢰서 모델 단계 유지 · 지운 제안 모델의 방향 고르기 대체 모델 · 광고 기획 서고 안내 문구를 고치고 셸 캐시 갱신.
 // 퇴역한 다섯 명의 대표 사진은 예전 방이 읽으므로 셸 목록에 그대로 둔다.
-const CACHE = 'synk-pulse-shell-v97-stock12-followup-20261210';
+const CACHE = 'synk-pulse-shell-v98-stock12-final-20261210';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.

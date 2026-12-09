@@ -101,7 +101,12 @@ test('수정 경계선 · 모델 권리 분리 · 응답 시간이 화면 · 자
     const text=[kmong.serviceDescription,kmong.revisionPolicy,...kmong.faq.map(item=>item.question+' '+item.answer)].join('\n');
     assert.match(text,/주문 결제와 필수 자료가 다 모인 날부터 주말·공휴일을 포함한 달력 기준으로 STANDARD 10일 · DELUXE 14일 · PREMIUM 21일/);
     assert.match(text,/제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드립니다/);assert.match(text,/기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행합니다/);
-    assert.match(text,/평일 오전 10시부터 저녁 7시 사이 두 시간 안에/);assert.match(text,/비전속 가상 모델/);assert.match(text,/별도 전용 인물 계약/);
+    assert.match(text,/평일 오전 10시부터 저녁 7시 사이 두 시간 안에/);
+    // GD1: 크몽 원고는 구 호칭(비전속 가상 모델 · 전용 인물 계약)과 새 호칭(여러 브랜드가 함께 쓰는 가상 모델 · 브랜드 전용 모델) 모두 받는다.
+    // 호칭과 상관없이 상업 이용 범위(온라인 광고 · SNS · 자사몰 · 상세페이지)와 별도 브랜드 전용 계약 조건은 반드시 있어야 한다.
+    assert.match(text,/비전속 가상 모델|여러 브랜드가 함께 쓰는 (?:비전속 )?가상 모델/,'공용 가상 모델 안내');
+    assert.match(text,/(?:비전속 가상 모델|여러 브랜드가 함께 쓰는 (?:비전속 )?가상 모델)이라,? 온라인 광고\s*[·,]\s*SNS\s*[·,]\s*자사몰\s*[·,]\s*상세페이지에 상업적으로 쓰실 수 있습니다/,'상업 이용 범위');
+    assert.match(text,/브랜드 (?:전속|전용) 모델을 별도 (?:전용 인물|맞춤 인물|브랜드 전용) 계약으로 만들어 드립니다/,'별도 브랜드 전용 계약 조건');
     assert.deepEqual(kmong.packages.map(item=>item.price),[290000,590000,1490000]);assert.match(text,/기업 캠페인은 250만원부터/);
     assert.doesNotMatch(text,/https?:\/\/|synk\.im|할인|정가|취소선|→\s*\d/,'notToClaim: 외부 주소 · 취소선 정가 비교 없음');
     assert.doesNotMatch(text,/Seedance|Higgsfield|Kling|Sora|Veo|Claude|GPT|Gemini|Suno/i,'도구 이름 없음');

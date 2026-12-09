@@ -240,3 +240,25 @@ test('저장된 명단의 지운 모델 시드 예시 행만 걸러 내고 실�
   assert.deepEqual(view.entries.map(item=>item.id),[PEOPLE_SEED[1].id,'ch_real0001','ch_custom01','ch_seedf03']);
   assert.deepEqual(view.entries.find(item=>item.id==='ch_real0001'),{...real,topics:['food']},'the real channel is kept as it was');
 });
+
+// 12-10 3차 보완(GC2): 관리자가 ch_seedf02 예시 행에 직접 올린 장면 사진(media:)을 붙여 둔 칸은 옛 시드로 보지 않는다 —
+// 숨기지 않고, 그림 정리(sweep)도 그 사진을 지우는 중으로 표시하지 않는다. 고치지 않은 ch_seedf02는 여전히 숨긴다.
+test('직접 올린 장면 사진이 붙은 ch_seedf02는 숨기지 않고 그림 정리에서도 지키며, 고치지 않은 옛 시드 행만 숨긴다',()=>{
+  const map=new Map(),users={u1:{id:'u1',active:true,role:'admin'}};
+  const store={get:(kind,id)=>kind==='users'?users[id]??null:map.get(kind+'/'+id)??null,put:(kind,id,value)=>map.set(kind+'/'+id,value),remove:(kind,id)=>map.delete(kind+'/'+id),all:kind=>[...map].filter(([key])=>key.startsWith(kind+'/')).map(([,value])=>value)};
+  const id='72345678-1234-4123-8123-123456789abc';
+  store.put(PEOPLE_MEDIA_KIND,id,{id,diskName:id+'.png',mimeType:'image/png',byteSize:1,at:'2026-11-20T01:00:00.000Z',by:'u1'});
+  const base={...structuredClone(PEOPLE_SEED[0]),name:'하린',image:''};
+  const edited={...base,id:'ch_seedf02',samples:['media:'+id]};
+  const people=createPulsePeople({store,clientProjects:{session:()=>({row:{id:'p1'}})},features:{read:()=>({people:false})},clock:()=>'2026-11-23T03:00:00.000Z',steady:()=>5000,mediaWrites:false});
+  store.put(PULSE_PEOPLE_KIND,'main',{version:3,entries:[edited,structuredClone(PEOPLE_SEED[1])]});
+  assert.deepEqual(people.adminView({id:'u1'}).entries.map(item=>item.id),['ch_seedf02',PEOPLE_SEED[1].id],'직접 올린 장면 사진이 붙은 칸은 관리자 칸이라 숨기지 않는다');
+  assert.deepEqual(people.sweep(),[]);
+  assert.notEqual(store.get(PEOPLE_MEDIA_KIND,id).gone,true,'저장된 명단이 가리키는 올린 사진은 지우는 중으로 표시하지 않는다');
+  // 채널 값을 채운 칸도 관리자 칸이다.
+  store.put(PULSE_PEOPLE_KIND,'main',{version:4,entries:[{...base,id:'ch_seedf02',samples:[],handle:'@synthetic.harin'},structuredClone(PEOPLE_SEED[1])]});
+  assert.deepEqual(people.adminView({id:'u1'}).entries.map(item=>item.id),['ch_seedf02',PEOPLE_SEED[1].id]);
+  // 고치지 않은 옛 시드 행은 여전히 숨긴다.
+  store.put(PULSE_PEOPLE_KIND,'main',{version:5,entries:[{...base,id:'ch_seedf02',samples:[]},structuredClone(PEOPLE_SEED[1])]});
+  assert.deepEqual(people.adminView({id:'u1'}).entries.map(item=>item.id),[PEOPLE_SEED[1].id]);
+});

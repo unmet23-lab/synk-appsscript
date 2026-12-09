@@ -83,7 +83,7 @@ test('an old code that still carries a voice number reads like the new two-part 
   assert.deepEqual(readCastingCode('F15.0').items,[{modelId:'F15',hair:'original',code:'F15.0',lead:false}]);
   assert.deepEqual(readCastingCode('공유 링크: https://synk.example/casting/#p-F15.0.2~F12.1').items.map(item=>item.code),['F15.0','F12.1'],'old and new codes mixed in one link');
   for(const noise of ['F12.1.0.5','F12.1.0x','F12.1x','F12.12','AF12.1'])assert.deepEqual(readCastingCode(noise).items,[],noise);
-  const box=castingCodeBox({text:'F15.0.2'});assert.match(box,/data-code="F15.0"/);assert.doesNotMatch(box,/목소리|data-code="F15.0\.2"/);
+  const box=castingCodeBox({text:'F15.0.2'});assert.match(box,/data-code="F15\.0"/);assert.doesNotMatch(box,/목소리|data-code="F15\.0\.2"/);
 });
 
 test('an inquiry the client edited by hand still reads safely',()=>{
@@ -183,7 +183,7 @@ test('the client room wires the box: save fills the casting form, submits it, an
   assert.doesNotMatch(app,/voice-play|\.voice-play|'play','pause','ended'/,'the voice sample buttons and their audio listener are gone');
   assert.match(castingView({modelId:'F12'}),/data-choices-model="F12"/);assert.match(castingView({}),/data-choices-model=""/);
   assert.doesNotMatch(view.split('\n').filter(line=>!line.trim().startsWith('//')).join('\n'),/\(\?<[!=]/,'no regex lookbehind: Safari before 16.4 would fail to load the whole client room');
-  assert.match(readFileSync(new URL('sw.js',appDir),'utf8'),/const CACHE = 'synk-pulse-shell-v97-stock12-followup-20261210';/);
+  assert.match(readFileSync(new URL('sw.js',appDir),'utf8'),/const CACHE = 'synk-pulse-shell-v98-stock12-final-20261210';/);
 });
 
 async function fixture(t){

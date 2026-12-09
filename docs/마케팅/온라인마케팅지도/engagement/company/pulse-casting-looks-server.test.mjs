@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
 import {emptyStrategyData,applyStrategyAction,strategyView} from './pulse-strategy.mjs';
-import {normalizeRequestAnswers,emptyRequestAnswers,carryToStrategy,requestActions,applyRequestAction} from './pulse-requests.mjs';
+import {normalizeRequestAnswers,emptyRequestAnswers,carryToStrategy,requestActions,applyRequestAction,requestView} from './pulse-requests.mjs';
 import {modelLooks,OUTFIT_IDS,HAIR_IDS,CASTING_MODELS} from './public/pulse-app/casting-catalog.mjs';
 
 // 옷 · 머리 고르기(2026-11-10, docs/마케팅/PULSE_의뢰흐름_20261104/옷머리고르기_설계_20261110.md 5절): 서버가 지키는 약속.
@@ -295,19 +295,31 @@ const legacyStamp={author:'customer',authorName:'김합성',authorId:'synthetic-
 const legacyStudio=(request={})=>({request:{schemaVersion:1,number:'P-1210-0001',status:'confirmed',confirmedAt:'2026-12-09T00:00:00.000Z',answers:normalizeRequestAnswers(answers()),files:[],asks:[],notes:[],rounds:[],...request},strategy:{revision:0,data:emptyStrategyData(),request:null,confirmation:null,history:[]}});
 const legacyDirection=(extra={})=>({round:1,lead:'합성 제안',modelId:'F01',price:590000,dueDate:'',revisions:3,options:[{id:'opt-a',name:'첫 안',sentence:'합성 문장',flow:[]},{id:'opt-b',name:'둘째 안',sentence:'합성 문장',flow:[]}],status:'open',at:'2026-12-09T01:00:00.000Z',by:'담당자',...extra});
 const status=run=>{try{run();return 200;}catch(error){return error.status||500;}};
-test('a direction proposal that still names a deleted model is answered without it, and a settled one never keeps it',()=>{
-  const studio=legacyStudio({directionProposal:legacyDirection()});
-  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'answer_direction',optionId:'opt-a'},staff:false,stamp:legacyStamp})),200,'the default submit goes through');
-  assert.equal(studio.request.directionProposal.status,'chosen');assert.equal(studio.request.directionProposal.modelId,'','the deleted model is not the chosen model');
-  assert.ok(!(studio.request.answers.models||[]).includes('F01'));
-  const picked=legacyStudio({directionProposal:legacyDirection()});
+// 12-10 3차 보완(GC3): 모델이 필요한 방향 제안의 모델이 지워졌으면 대체 모델 없이 「사람 없는 방향」으로 확정하지 않는다 — 손님 고르기 · 담당자 정리 모두.
+// 의뢰 답에 지운 모델(F01)이 함께 남아 있어도 대체 모델로 확정하면 답에 F01이 남지 않는다.
+test('a direction that needs a model and still names a deleted one needs a current replacement, from the customer and from the desk',()=>{
+  const heldF01=()=>({answers:{...normalizeRequestAnswers(answers()),models:['F01']}});
+  const msg='이전에 제안된 모델은 현재 선택할 수 없어요. 다른 모델을 골라 주세요.';
+  const blocked=legacyStudio({...heldF01(),directionProposal:legacyDirection()});
+  assert.throws(()=>applyRequestAction({studio:blocked,row:{},input:{action:'answer_direction',optionId:'opt-a'},staff:false,stamp:legacyStamp}),error=>error.status===400&&error.message===msg,'no replacement, no choice');
+  assert.equal(blocked.request.directionProposal.status,'open');
+  const picked=legacyStudio({...heldF01(),directionProposal:legacyDirection()});
   assert.equal(status(()=>applyRequestAction({studio:picked,row:{},input:{action:'answer_direction',optionId:'opt-b',modelId:'F12'},staff:false,stamp:legacyStamp})),200);
-  assert.equal(picked.request.directionProposal.modelId,'F12');assert.deepEqual(picked.request.answers.models,['F12']);
+  assert.equal(picked.request.directionProposal.modelId,'F12');assert.deepEqual(picked.request.answers.models,['F12']);assert.ok(!picked.request.answers.models.includes('F01'));
   assert.equal(status(()=>applyRequestAction({studio:legacyStudio({directionProposal:legacyDirection()}),row:{},input:{action:'answer_direction',optionId:'opt-a',modelId:'F01'},staff:false,stamp:legacyStamp})),400,'the deleted id as new input is refused');
-  const settled=legacyStudio({directionProposal:legacyDirection({round:2,status:'declined',answer:'둘 다 아쉬워요'})});
-  assert.equal(status(()=>applyRequestAction({studio:settled,row:{},input:{action:'settle_direction',optionId:'opt-a',note:'통화로 첫 안으로 정했어요'},staff:true,stamp:legacyStaff})),200);
-  assert.equal(settled.request.directionProposal.status,'settled');assert.equal(settled.request.directionProposal.modelId,'','settle never stores the deleted model unchecked');
-  assert.ok(!(settled.request.answers.models||[]).includes('F01'));
+  const declined=()=>legacyStudio({...heldF01(),directionProposal:legacyDirection({round:2,status:'declined',answer:'둘 다 아쉬워요'})});
+  const settleBlocked=declined();
+  assert.throws(()=>applyRequestAction({studio:settleBlocked,row:{},input:{action:'settle_direction',optionId:'opt-a',note:'통화로 첫 안으로 정했어요'},staff:true,stamp:legacyStaff}),error=>error.status===400&&error.message===msg,'the desk needs a replacement too');
+  assert.equal(settleBlocked.request.directionProposal.status,'declined');
+  const settled=declined();
+  assert.equal(status(()=>applyRequestAction({studio:settled,row:{},input:{action:'settle_direction',optionId:'opt-a',note:'통화로 첫 안으로 정했어요',modelId:'F12'},staff:true,stamp:legacyStaff})),200);
+  assert.equal(settled.request.directionProposal.status,'settled');assert.equal(settled.request.directionProposal.modelId,'F12');
+  assert.deepEqual(settled.request.answers.models,['F12']);
+  assert.equal(status(()=>applyRequestAction({studio:declined(),row:{},input:{action:'settle_direction',optionId:'opt-a',note:'통화로 정했어요',modelId:'F01'},staff:true,stamp:legacyStaff})),400,'the desk cannot settle on a deleted id either');
+  // 사람 없이 가는 의뢰(modelChoice none)는 모델 없이 정해도 되고, 답에 남은 지운 모델은 캐스팅으로 남지 않는다.
+  const none=legacyStudio({answers:{...normalizeRequestAnswers(answers({modelChoice:'none'})),models:['F01']},directionProposal:legacyDirection()});
+  assert.equal(status(()=>applyRequestAction({studio:none,row:{},input:{action:'answer_direction',optionId:'opt-a'},staff:false,stamp:legacyStamp})),200);
+  assert.equal(none.request.directionProposal.modelId,'');assert.ok(!(none.request.answers.models||[]).includes('F01'));
 });
 test('a photo model proposal naming a deleted model cannot be accepted, but another current model or a note goes through',()=>{
   const photo=()=>legacyStudio({answers:normalizeRequestAnswers(answers({package:'photo'})),modelProposal:{modelId:'M02',note:'합성 제안',at:'2026-12-09T01:00:00.000Z',by:'담당자',status:'open'}});
@@ -323,6 +335,22 @@ test('a photo model proposal naming a deleted model cannot be accepted, but anot
   assert.equal(status(()=>applyRequestAction({studio:said,row:{},input:{action:'answer_model',note:'조금 더 어린 느낌이면 좋겠어요'},staff:false,stamp:legacyStamp})),200,'answering in words');
   assert.equal(said.request.modelProposal.status,'declined');
   assert.equal(status(()=>applyRequestAction({studio:photo(),row:{},input:{action:'answer_model',modelId:'M02'},staff:false,stamp:legacyStamp})),400);
+});
+// 12-10 3차 보완(GC4 · GC5): 배포 전에 연 구 화면이 지운 모델을 든 채 자동 저장을 거듭해도 막히지 않고, 첫 모델이 바뀌면 옛 첫 모델의 헤어 · 옷을 비운다.
+test('an old screen autosaving a deleted first model again and again keeps working, clears the old look, and never shows the dropped ids',()=>{
+  const held=normalizeRequestAnswers(answers({modelChoice:'',models:['F12']}));
+  const studio=legacyStudio({status:'submitted',answers:{...held,models:['F01','F12'],hair:'look-2',outfit:'look-1'}});delete studio.request.confirmedAt;
+  const oldScreen={...held,models:['F01','F12'],hair:'look-2',outfit:'look-1'};
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_save',answers:oldScreen},staff:false,stamp:legacyStamp})),200,'first autosave');
+  assert.deepEqual(studio.request.answers.models,['F12']);assert.equal(studio.request.answers.hair,'');assert.equal(studio.request.answers.outfit,'');
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_save',answers:{...oldScreen,name:'두 번째 저장'}},staff:false,stamp:legacyStamp})),200,'second autosave from the same old screen');
+  assert.deepEqual(studio.request.answers.models,['F12']);assert.equal(studio.request.answers.name,'두 번째 저장');assert.equal(studio.request.answers.hair,'');
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_submit',answers:{...oldScreen,consent:true,rights:true}},staff:false,stamp:legacyStamp})),200,'submit from the same old screen');
+  assert.deepEqual(studio.request.answers.models,['F12']);
+  assert.equal(status(()=>applyRequestAction({studio,row:{},input:{action:'request_save',answers:{...oldScreen,models:['M05','F12']}},staff:false,stamp:legacyStamp})),400,'an id it never held is still refused');
+  assert.ok(Array.isArray(studio.request.droppedModels)&&studio.request.droppedModels.includes('F01'));
+  assert.equal(Object.hasOwn(requestView(studio),'droppedModels'),false,'the customer view never carries the dropped ids');
+  assert.equal(Object.hasOwn(requestView(studio,{staff:true}),'droppedModels'),false,'neither does the staff view');
 });
 test('an unconfirmed request that already holds a deleted model saves its other fields, while a newly sent deleted model is still refused',()=>{
   const held=normalizeRequestAnswers(answers({modelChoice:'',models:['F12']}));

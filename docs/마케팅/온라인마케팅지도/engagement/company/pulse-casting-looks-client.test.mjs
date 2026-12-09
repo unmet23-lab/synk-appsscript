@@ -121,6 +121,19 @@ test('the request form never sends an empty outfit, and the screen sends both fi
   assert.match(read('demo-film.mjs'),/rounds:\[\],castingLooks:false\};/,'the example carries the flag off with no model');
 });
 
+// 12-10 3차 보완(GA4): 도담 예시의 실제 방향 화면 — 모델 고르기 칩 · 복도 · 옷 · 머리 줄 없이 두 안 모두 기술자 장면 스틸이 선다.
+test('the Dodam example direction screen has no model chips and shows the engineer scene stills',async()=>{
+  const {exampleDirection}=await import('./public/pulse-app/demo-film.mjs');
+  const {info,html}=exampleDirection();
+  assert.equal(info.noModel,true);assert.equal(info.model,null);assert.equal(info.looks,false);
+  assert.deepEqual(info.options.map(o=>o.src),['./assets/request/w-dodam.webp','./assets/request/sheet-dodam-04.webp'],'both options carry the engineer scene stills');
+  assert.ok(info.options.every(o=>/(?:w-dodam|sheet-dodam-04)\.webp$/.test(o.src)));
+  assert.match(html,/data-stage="still"/,'the stage is a still, not the model corridor');
+  assert.doesNotMatch(html,/data-hall-id=|sx-dp-hall|data-dp-hint|data-dp-look|name="outfit"|name="hair"/,'no model chips, corridor or outfit and hair rows');
+  assert.match(html,/<input type="hidden" name="modelId" value="">/,'no model id is sent');
+  assert.ok(html.includes(info.options[0].src),'the first option still is on screen');
+});
+
 test('2판 ②: the sheets keep the photos uncropped and the focus rings on, one sheet at a time, and a model switch never carries one model picks to another',()=>{
   const css=read('film.css'),views=read('film-views.mjs');
   assert.ok(css.includes('.sx-dp-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}'),'two photos a row in the sheet');
@@ -374,4 +387,18 @@ test('카본 C1(2판 ②): 제작 설계가 처음 모델의 옷 · 머리를 �
   // 제작 설계가 다른 모델이면 의뢰 기록(같은 모델일 때)으로 내려간다.
   const other={direction:open(),answers:{models:['F12'],outfit:'look-2',hair:''},casting:{modelId:'M07',outfit:'',hair:''}};
   assert.equal(directionModel(project(other)).startModel,'M07');
+});
+
+// 12-10 3차 보완(GC3 화면 연동): 모델이 필요한 방향인데 제안 모델이 지워졌으면 후보 복도의 첫 현행 모델을 처음 값으로 세워 「이대로 정하기」가 그 모델을 함께 보낸다.
+test('a direction whose proposed model was deleted starts on the first current candidate and sends it with the pick',()=>{
+  const info=directionModel(project({direction:open({modelId:'F01'})}));
+  assert.equal(info.noModel,false);assert.equal(info.model,null);
+  const ui={},html=directionView(roomModel(project({direction:open({modelId:'F01'})})),{ui});
+  const sent=html.match(/<input type="hidden" name="modelId" value="([^"]*)">/)?.[1];
+  assert.ok(sent&&sent!=='F01','a current model id is sent: '+sent);
+  assert.equal(ui.modelId,sent);
+  assert.match(html,new RegExp(`data-hall-id="${sent}"`),'the sent model stands in the corridor');
+  // 사람 없는 방향은 그대로 비운다.
+  const none=directionView(roomModel(project({direction:open({modelId:''})})),{ui:{}});
+  assert.match(none,/<input type="hidden" name="modelId" value="">/);
 });

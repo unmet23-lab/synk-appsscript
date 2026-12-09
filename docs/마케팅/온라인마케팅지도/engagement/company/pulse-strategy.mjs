@@ -75,14 +75,20 @@ export function applyStrategyAction(value,input,stamp){
   const strategy=strategyOf(value),staff=stamp.author==='staff';
   if(input.action==='save_strategy'){
     if(!object(input.strategy))throw fail('제작 설계 입력 항목을 확인해 주세요.');
-    const data={...structuredClone(strategy.data),...normalizeStrategyData({...safeData(strategy.data),...input.strategy})};
+    // 지금 카탈로그 밖의 과거 모델 ID(지운 모델)가 저장돼 있고, 화면이 빈 값이나 그 ID를 그대로 돌려보내면(배포 전에 연 구 화면) 다른 칸만 고친 저장으로 본다 —
+    // 검증에는 빈 값으로 넘기고 저장할 때 안쪽 값을 지킨다(GC6). 그와 다른 카탈로그 밖 ID는 그대로 넘겨 400으로 막는다. 새 모델을 고르면 그 값으로 바뀐다.
+    const was=strategy.data.castingSelection||{};
+    const legacyModel=typeof was.modelId==='string'&&was.modelId&&!CASTING_ENUMS.modelId.includes(was.modelId)?was.modelId:'';
+    const sentCasting=Object.hasOwn(input.strategy,'castingSelection')&&object(input.strategy.castingSelection)?input.strategy.castingSelection:null;
+    const incomingModel=sentCasting?sentCasting.modelId:undefined;
+    const keepLegacy=!!sentCasting&&Boolean(legacyModel)&&(incomingModel===''||incomingModel===legacyModel);
+    const strategyInput=keepLegacy?{...input.strategy,castingSelection:{...sentCasting,modelId:''}}:input.strategy;
+    const data={...structuredClone(strategy.data),...normalizeStrategyData({...safeData(strategy.data),...strategyInput})};
     if(!Object.hasOwn(input.strategy,'castingSelection'))data.castingSelection=structuredClone(strategy.data.castingSelection);
     else{
       const ref=personaRefOf(strategy.data.castingSelection?.[PERSONA_FIELD]);if(ref)data.castingSelection[PERSONA_FIELD]=ref;
       // 옷 칸을 모르는 옛 화면(배포 사이의 캐시)이 저장해도 같은 모델의 고른 옷은 지우지 않는다. 모델을 바꿨으면 빈 값 그대로.
-      const was=strategy.data.castingSelection||{};
-      // 지금 카탈로그 밖의 과거 모델 ID는 화면에 빈 값으로 내려가므로, 빈 값이 돌아오면 다른 칸만 고친 저장으로 보고 안쪽 값을 지킨다. 새 모델을 고르면 그 값으로 바뀐다.
-      if(typeof was.modelId==='string'&&was.modelId&&!CASTING_ENUMS.modelId.includes(was.modelId)&&data.castingSelection.modelId==='')data.castingSelection.modelId=was.modelId;
+      if(keepLegacy)data.castingSelection.modelId=legacyModel;
       if(!Object.hasOwn(input.strategy.castingSelection,'outfit')&&was.modelId===data.castingSelection.modelId&&OUTFIT_IDS.includes(was.outfit))data.castingSelection.outfit=was.outfit;
     }
     // 바뀐 칸이 없으면 새 버전을 만들지 않는다(받은 확인 요청·확인이 그대로 남는다). 호출하는 쪽은 같은 값이 돌아오면 저장을 건너뛴다.

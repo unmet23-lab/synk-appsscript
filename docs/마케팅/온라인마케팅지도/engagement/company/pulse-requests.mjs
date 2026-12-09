@@ -561,7 +561,7 @@ export async function streamDraftFile(res,{paths,file},req){
 const FIELDS={
   request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],
   request_answer:['askId','text','fileId'],answer_model:['accept','modelId','note','outfit','hair'],request_save:['answers'],request_submit:['answers'],submit_draft_review:['round','items'],approve_draft:['round','terms'],
-  propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff','marketingConsent'],settle_direction:['optionId','note'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
+  propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff','marketingConsent'],settle_direction:['optionId','note','modelId'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
   payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn','prepaid','kmongOrderNo','package'],request_audit:['auditCard','ifUnset','manual','expectedCoreHash'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
   // 작업 소식(운영 조각 4 · 설계 S1): 직원만 — 초안 쓰기 · 공개 · 거두기. 동작은 pulse-progress.mjs.
   ...PROGRESS_FIELDS,
@@ -729,8 +729,16 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   if(action==='request_save'||action==='request_submit'){
     if(request.status==='confirmed'||request.confirmedAt)throw fail('확인이 끝난 의뢰서예요. 바꿀 내용은 담당자에게 알려 주세요.',409);
     // 지금 카탈로그 밖의 과거 모델 ID(지운 모델)가 이미 의뢰서에 남아 있고 화면이 그대로 돌려보내면, 그 ID만 빼고 나머지 칸을 받는다. 처음 보내는 카탈로그 밖 ID는 그대로 400.
-    const stale=new Set((Array.isArray(request.answers?.models)?request.answers.models:[]).filter(id=>typeof id==='string'&&!MODEL_IDS.includes(id)));
-    const incoming=stale.size&&object(input.answers)&&Array.isArray(input.answers.models)?{...input.answers,models:input.answers.models.filter(id=>!stale.has(id))}:input.answers;
+    // droppedModels(내부 칸 — requestView로 내리지 않는다): 앞 저장에서 이미 뺀 이 의뢰의 과거 ID. 같은 구 화면이 2차 · 3차 자동 저장 · 제출에서 다시 보내도 400이 나지 않게 기억한다(GC4).
+    const pastIds=[...(Array.isArray(request.answers?.models)?request.answers.models:[]),...(Array.isArray(request.droppedModels)?request.droppedModels:[])];
+    const stale=new Set(pastIds.filter(id=>typeof id==='string'&&!MODEL_IDS.includes(id)));
+    let incoming=input.answers;
+    if(stale.size&&object(input.answers)&&Array.isArray(input.answers.models)){
+      // 뺀 ID가 첫 모델이었으면 그 모델에 맞춰 고른 헤어 · 옷은 새 첫 모델과 맞지 않으니 비운다(GC5).
+      const rawFirst=input.answers.models[0]||'',filteredModels=input.answers.models.filter(id=>!stale.has(id));
+      incoming={...input.answers,models:filteredModels};
+      if((filteredModels[0]||'')!==rawFirst){incoming.hair='';incoming.outfit='';}
+    }
     const strict=action==='request_submit',answers=normalizeRequestAnswers(incoming,{strict}),{consent,rights,...kept}=answers;
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
     /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg)throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);
@@ -739,7 +747,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
     /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},/* GD6(v3): 진단서에 적힌 입력 지문으로 비교한다 — 보내기 전 자동 저장(request_save)이 답을 먼저 바꿔 놓아도 옛 정밀판이 남지 않게. 지문이 없는 옛 진단서만 앞 답과 비교한다. */ sameCore=request.auditCard?.coreHash?request.auditCard.coreHash===auditCoreHash(kept):AUDIT_CORE_FIELDS.every(key=>(before[key]??'')===(kept[key]??''));
     const audit=strict&&!(request.auditCard?.source==='ai'&&sameCore)?{auditCard:auditFromAnswers(kept,now)}:{};
-    studio.request={...request,answers:kept,...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now,marketingConsentEmail:kept.marketingConsent===true?nextEmail:''}:!kept.marketingConsent&&consentEmail&&consentEmail!==nextEmail?{marketingConsentEmail:''}:{}),...audit,updatedAt:now};
+    studio.request={...request,answers:kept,...(stale.size?{droppedModels:[...stale].slice(0,4)}:{}),...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now,marketingConsentEmail:kept.marketingConsent===true?nextEmail:''}:!kept.marketingConsent&&consentEmail&&consentEmail!==nextEmail?{marketingConsentEmail:''}:{}),...audit,updatedAt:now};
     return;
   }
   if(!studio.request)throw fail('의뢰서가 아직 없어요.',409);
@@ -874,6 +882,8 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 제안 모델이 지금 카탈로그 밖(지운 모델)이면 기본 제출값으로 세우지 않고 모델 없이 받는다.
     const fallbackModel=proposal.modelId&&MODEL_IDS.includes(proposal.modelId)?proposal.modelId:'';
     const modelId=input.modelId?one(input.modelId,MODEL_IDS):fallbackModel,look=lookOf(input);
+    // 모델이 필요한 방향인데 제안 모델이 지워졌으면 대체 모델 없이 「사람 없는 방향」으로 확정하지 않는다(GC3).
+    if(directionNeedsModel(studio,request,proposal)&&!modelId)throw fail('이전에 제안된 모델은 현재 선택할 수 없어요. 다른 모델을 골라 주세요.');
     // 옷 · 머리는 카탈로그 모델이 있을 때만 쓴다(사람 없이 · 전용 인물로 가는 방향은 받지 않고 버린다).
     chooseDirection(studio,request,proposal,{option,modelId,note:text(input.note,200),status:'chosen',now,stamp,look:modelId?look:{}});
     return;
@@ -885,8 +895,10 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(request.rounds.length)throw fail('글 콘티를 보낸 뒤에는 방향을 바꿀 수 없어요.',409);
     const option=proposal.options.find(item=>item.id===input.optionId);if(!option)throw fail('정한 안을 골라 주세요.');
     const note=text(input.note,300);if(!note)throw fail('고객과 정한 내용을 한 줄 적어 주세요.');
-    // 카탈로그 밖 과거 모델 ID는 검증 없이 확정값이 되지 않게 비운다.
-    const modelId=proposal.modelId&&MODEL_IDS.includes(proposal.modelId)?proposal.modelId:'';
+    // 카탈로그 밖 과거 모델 ID는 검증 없이 확정값이 되지 않게 비운다. 담당자가 대체 모델(modelId)을 함께 보내면 그 모델로 정한다.
+    const picked=input.modelId?one(input.modelId,MODEL_IDS):'',fallbackModel=proposal.modelId&&MODEL_IDS.includes(proposal.modelId)?proposal.modelId:'';
+    const modelId=picked||fallbackModel;
+    if(directionNeedsModel(studio,request,proposal)&&!modelId)throw fail('이전에 제안된 모델은 현재 선택할 수 없어요. 다른 모델을 골라 주세요.');
     chooseDirection(studio,request,proposal,{option,modelId,note,status:'settled',now,stamp,extra:{settledBy:stamp.authorName}});
     return;
   }
@@ -1085,8 +1097,17 @@ function kstDay(value,now){
 // 고르거나(손님) 정리하면(직원) 모델을 의뢰서 답과 제작 설계에 옮긴다. 모델 없는 의뢰(사람 없이 제품만)는 그대로 둔다.
 // 옷 · 머리(look — 손님만 보낸다, 직원 정리는 값을 더하지 않는다): 정본은 제작 설계(castingSelection), 답은 의뢰 기록,
 // proposal.look은 그때 고른 값의 기록(고른 카드 · 일지가 읽는다 — 다시 고르면 덮어쓴다). 글 콘티 전에는 손님이 고른 값이 직원이 고친 값을 덮는다.
+// 모델이 필요한 방향 제안: 제안에 모델이 있고, 모델을 비워도 되는 고름이 아니며, 전용 인물로 가는 의뢰가 아니다(GC3).
+const directionNeedsModel=(studio,request,proposal)=>Boolean(proposal?.modelId)&&!MODEL_OPTIONAL_CHOICES.includes(request.answers?.modelChoice)&&castingOf(request,studio.strategy?.data?.castingSelection).kind!=='persona';
+// 모델 없이 정하는 방향에서도 의뢰 답에 남은 카탈로그 밖 ID(지운 모델)는 캐스팅으로 쓰이지 않게 뺀다. 첫 모델이 바뀌면 옷 · 머리도 비운다.
+function withoutRemovedModels(answers){
+  if(!Array.isArray(answers?.models)||answers.models.every(id=>MODEL_IDS.includes(id)))return answers;
+  const models=answers.models.filter(id=>MODEL_IDS.includes(id)),out={...answers,models};
+  if((models[0]||'')!==(answers.models[0]||''))for(const key of LOOK_KEYS)out[key]='';
+  return out;
+}
 function chooseDirection(studio,request,proposal,{option,modelId,note,status,now,stamp,extra={},look={}}){
-  const answers=modelId?answersWithModel(request.answers,modelId,look):request.answers,{look:_old,...rest}=proposal;
+  const answers=modelId?answersWithModel(request.answers,modelId,look):withoutRemovedModels(request.answers),{look:_old,...rest}=proposal;
   // 제안에 남은 카탈로그 밖 과거 모델 ID(지운 모델)는 고른 · 정리한 방향의 모델로 남기지 않는다.
   if(!modelId&&rest.modelId&&!MODEL_IDS.includes(rest.modelId))rest.modelId='';
   studio.request={...request,answers,directionProposal:{...rest,status,chosenId:option.id,...(modelId?{modelId,look:{outfit:answers.outfit||'',hair:answers.hair||''}}:{}),answer:note,answeredAt:now,...extra}};
@@ -1157,7 +1178,8 @@ export function requestView(studio,{staff=false}={}){
   const request=studio.request;if(!request)return null;
   // paymentLog(결제 이력 — 취소 까닭 · 담당자 이름 · 크몽 주문 번호 · 실수령)는 직원만 본다. 여기서 빼지 않으면 request가 통째로 손님에게 내려간다.
   // 작업 소식(운영 조각 4)은 studio.progress에 있다(request 밖 — 앞 판 서버로 되돌려도 새지 않게, pulse-progress.mjs). 혹시 request에 같은 이름 칸이 있어도 내리지 않는다.
-  const {notes,contact,paymentLog,progress,...safe}=request;
+  // droppedModels(앞 저장에서 뺀 과거 모델 ID)는 서버 안에서만 쓰는 칸이라 어느 보기에도 내리지 않는다.
+  const {notes,contact,paymentLog,progress,droppedModels:_dropped,...safe}=request;
   // 진단서의 담당자 이름(by)은 손님 보기에 내리지 않는다(CC5).
   if(!staff&&safe.auditCard&&typeof safe.auditCard==='object'){const {by:_by,coreHash:_core,...card}=safe.auditCard;safe.auditCard=card;}
   // 담당자가 고친 메일 주소 · 끈 사실은 손님 보기에 내리지 않는다(고객 방은 초대 링크를 가진 누구나 연다).

@@ -75,6 +75,21 @@ test('a change review finished before the voice was withdrawn stays reviewed, an
   assert.equal(view.status,'reviewed');assert.equal(view.pendingCount,0);assert.equal(view.canAdvance,true);assert.doesNotMatch(JSON.stringify(view.changes),/목소리|"voice"/);
 });
 
+// 12-10 3차 보완(GA1): 지운 모델(F01)과 옛 목소리 B가 저장된 채 검토를 마친 프로젝트. 화면 · 비교는 strategyView가 지운 모델을 빈 값으로 내리므로
+// 실제 규칙(keyedCurrent — 모델이 있을 때만 저장된 목소리를 센다)대로 열쇠는 목소리를 세지 않고, 검토 완료는 그 열쇠로 유지되며, 지운 모델 ID는 비교 글에 나오지 않는다.
+test('a review finished on a stored deleted model with a legacy voice follows the client-changes key rules and never shows the deleted id',()=>{
+  let row=raw();row.studio.strategy.data.castingSelection={...row.studio.strategy.data.castingSelection,modelId:'F12',voice:'B'};
+  row=change(capture(row));row.studio.strategy.data.castingSelection={...row.studio.strategy.data.castingSelection,modelId:'F01',voice:'B'};
+  const blank=structuredClone(row);blank.studio.strategy.data.castingSelection.voice='';
+  assert.equal(report(row).changeKey,report(blank).changeKey,'the deleted model reads as no model, so the stored voice is not counted');
+  const live=structuredClone(row);live.studio.strategy.data.castingSelection.modelId='F12';
+  assert.notEqual(report(live).changeKey,report(row).changeKey,'a current model with the same voice is keyed differently');
+  row=reviewed(confirm(row));const view=report(row);
+  assert.equal(view.status,'reviewed');assert.equal(view.pendingCount,0);assert.equal(view.canAdvance,true);
+  assert.equal(report(row).changeKey,view.changeKey,'reading again keeps the same key, so the finished review stays');
+  assert.doesNotMatch(JSON.stringify(view.changes)+JSON.stringify(customerClientChanges(row)),/F01|목소리|"voice"/);
+});
+
 test('casting clearing and legacy absent defaults distinguish real selection changes from schema additions',()=>{
   let row=capture(raw());delete row.changeControl.baseline.strategy.castingSelection;assert.equal(report(row).changes.length,0);assert.equal(report(row).status,'clean');
   row=change(row,{castingSelection:{...row.studio.strategy.data.castingSelection,modelId:'F13',hair:'wave'}});let diff=report(row).changes.find(item=>item.id==='strategy:castingSelection');assert.equal(diff.before,'고르지 않음');assert.match(diff.after,/모델: 레아 \(F13\)/);assert.match(diff.after,/헤어: 웨이브/);

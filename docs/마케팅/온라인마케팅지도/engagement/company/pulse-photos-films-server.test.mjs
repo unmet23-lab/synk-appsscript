@@ -28,7 +28,7 @@ const GONE=[
   // 옷 · 머리 사진(머리 1 — SHOTS 밖의 이름)도 지운 모델 것은 남지 않는다.
   'assets/casting/photos/f04-hair-1.webp',
   ...['01-harin-coffee-v2.webp','01-harin-coffee-v3.webp','02-yuna-perfume.webp','03-taejun-tailoring.webp','04-runway-comparison-v2.webp','04-runway-comparison-proportion-v1.webp'].map(name=>'assets/production/'+name),
-  ...['F02-ad-motion-5s-v1.mp4','F02-runway-motion-5s-v1.mp4','F02-ad-iced-coffee-20s-v1-poster.webp'].map(name=>'assets/casting/video/'+name),
+  ...['F02-ad-motion-5s-v1.mp4','F02-runway-motion-5s-v1.mp4','F02-ad-iced-coffee-20s-v1.mp4','F02-ad-iced-coffee-20s-v1-poster.webp'].map(name=>'assets/casting/video/'+name),
 ];
 const appFile=path=>new URL('./public/pulse-app/'+(path.endsWith('/')?path+'index.html':path),import.meta.url);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
