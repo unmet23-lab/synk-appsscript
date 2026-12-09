@@ -69,7 +69,7 @@ test('크몽 선결제: 의뢰서 확인 전에도 크몽 주문 번호로 결�
 test('크몽 선결제 뒤 글 콘티를 승인하면 결제 차례 없이 장면 이미지로 가고, 방 · 방향 카드 · 요약에 「크몽 결제 확인됨」만 보인다',()=>{
   const kmong={status:'confirmed',confirmedAt:'2026-12-07T01:00:00.000Z',dueDate:'2026-12-17',channel:'kmong',prepaid:true,kmongOrderNo:'2026-12345'};
   const option=(id,name)=>({id,name,sentence:'한 문장',flow:[{at:'0:00',text:'시작'}],why:'',assetId:'',recommended:false});
-  const direction={round:1,at:'2026-12-07T02:00:00.000Z',status:'chosen',chosenId:'o1',lead:'두 방향',options:[option('o1','가'),option('o2','나')],modelId:'M06',price:390000,dueDate:'2026-12-20',revisions:2};
+  const direction={round:1,at:'2026-12-07T02:00:00.000Z',status:'chosen',chosenId:'o1',lead:'두 방향',options:[option('o1','가'),option('o2','나')],modelId:'M11',price:390000,dueDate:'2026-12-20',revisions:2};
   const project=request=>({id:'p1',title:'바삭칩',ownerName:'김하늘',stage:'planning',revision:3,versions:[],messages:[],studio:{assets:[],scenes:[],comments:[],request:{status:'confirmed',number:'P-1207-ABCD',submittedAt:'2026-12-07T00:00:00.000Z',confirmedAt:'2026-12-07T00:30:00.000Z',answers:{...emptyAnswers(),name:'바삭칩',kind:'food',channels:['shorts'],package:'s15'},files:[],asks:[],rounds:[],paymentGuide:true,payment:kmong,...request}}});
   const approved=project({directionProposal:direction,rounds:[{round:1,kind:'script',sentAt:'2026-12-07T03:00:00.000Z',approvedAt:'2026-12-07T04:00:00.000Z',scenes:[]}],scriptApprovedAt:'2026-12-07T04:00:00.000Z'});
   const r=approved.studio.request;
@@ -287,7 +287,7 @@ test('v2 크몽 결제: 선결제 단추 · 명시 크몽 결제 · 주문 번�
   // 방향 제안에 날을 비우면 결제 때 정한 날을 쓴다.
   const option=(name)=>({name,sentence:'한 문장이에요.',flow:[{at:'0:00',text:'시작'}],why:'까닭',assetId:'img1',recommended:false});
   confirmFirst.assets=[{id:'img1',mimeType:'image/png',fileName:'a.png'}];
-  act(confirmFirst,{action:'propose_direction',lead:'두 방향',options:[option('가'),option('나')],modelId:'M06',price:290000,revisions:2});
+  act(confirmFirst,{action:'propose_direction',lead:'두 방향',options:[option('가'),option('나')],modelId:'M11',price:290000,revisions:2});
   assert.equal(confirmFirst.request.directionProposal.dueDate,'2026-12-17');
   // GC2(v4): 선결제 받으실 날은 결제 때 정한 날 하나뿐이다 — 옛 방향 제안에 다른 날이 남아 있어도 방향 카드는 결제 때 정한 날을 보인다(요약 · 서버 사실과 같은 날).
   const card=directionModel(base({status:'confirmed',payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'2026-1',dueDate:'2026-12-17'},directionProposal:{round:1,status:'open',options:[{id:'o1',name:'가',sentence:'',flow:[]},{id:'o2',name:'나',sentence:'',flow:[]}],price:290000,dueDate:'2026-12-20',revisions:2}}));
@@ -425,7 +425,7 @@ test('v4 연락처 보존 · 선결제 날 하나 · 이메일 동의 · 옛 크
   // GC2: 선결제 받으실 날이 정해졌으면 방향 제안에 다른 날을 적지 못하고(409), 같은 날 · 빈 날은 받는다. 방향 카드도 결제 때 정한 날을 보인다.
   const paid=studioOf({status:'confirmed',confirmedAt:'2026-12-07T01:00:00.000Z'});act(paid,{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-4',paidOn:'2026-12-05'});
   paid.assets=[{id:'img1',mimeType:'image/png',fileName:'a.png'}];
-  const option=(name)=>({name,sentence:'한 문장이에요.',flow:[{at:'0:00',text:'시작'}],why:'까닭',assetId:'img1',recommended:false}),direction=dueDate=>({action:'propose_direction',lead:'두 방향',options:[option('가'),option('나')],modelId:'M06',price:290000,revisions:2,...(dueDate?{dueDate}:{})});
+  const option=(name)=>({name,sentence:'한 문장이에요.',flow:[{at:'0:00',text:'시작'}],why:'까닭',assetId:'img1',recommended:false}),direction=dueDate=>({action:'propose_direction',lead:'두 방향',options:[option('가'),option('나')],modelId:'M11',price:290000,revisions:2,...(dueDate?{dueDate}:{})});
   assert.throws(()=>act(paid,direction('2026-12-20')),error=>error.status===409&&/받으실 날 고치기/.test(error.message));assert.equal(paid.request.directionProposal,undefined);
   act(paid,direction('2026-12-17'));assert.equal(paid.request.directionProposal.dueDate,'2026-12-17');
   // GE2: 저장 중 이메일이 바뀌면 앞 주소의 후속 안내 동의는 꺼진다. 같은 주소(대소문자 · 공백 차이)면 그대로.
@@ -530,7 +530,7 @@ test('v4-r2 선결제 받으실 날 · 구매 구성 · 옛 크몽 판정',async
   // GA6: 결제 때 정한 날(12-17)이 지난 다음 날에도 같은 날로 보낸 방향 제안은 받는다.
   const paid=studioOf({status:'confirmed',confirmedAt:'2026-12-07T01:00:00.000Z'});act(paid,{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-5',paidOn:'2026-12-05'});
   assert.equal(paid.request.payment.dueDate,'2026-12-17');paid.assets=[{id:'img1',mimeType:'image/png',fileName:'a.png'}];
-  const late={...stamp,at:'2026-12-18T02:00:00.000Z'},direction=dueDate=>({action:'propose_direction',lead:'두 방향',options:[option('가'),option('나')],modelId:'M06',price:290000,revisions:2,dueDate});
+  const late={...stamp,at:'2026-12-18T02:00:00.000Z'},direction=dueDate=>({action:'propose_direction',lead:'두 방향',options:[option('가'),option('나')],modelId:'M11',price:290000,revisions:2,dueDate});
   assert.throws(()=>applyRequestAction({studio:paid,row:{stage:'received'},input:direction('2026-12-24'),staff:true,stamp:late}),error=>error.status===409);
   applyRequestAction({studio:paid,row:{stage:'received'},input:direction('2026-12-17'),staff:true,stamp:late});assert.equal(paid.request.directionProposal.dueDate,'2026-12-17');
   // GA24: 미정 의뢰의 크몽 선결제에 실제 구매 구성을 적으면 그 구성으로 잠그고 납기도 그 구성(30초 14일)으로 센다.

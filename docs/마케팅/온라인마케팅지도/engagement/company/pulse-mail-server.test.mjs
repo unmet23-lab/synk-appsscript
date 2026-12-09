@@ -87,7 +87,7 @@ test('메일 알림 · 회사 서버 길: 관리자만 켜고, 방향 제안 한
   const a=await upload('a.png'),b=await upload('b.png');
   const kst=new Date(Date.now()+9*3600000);kst.setUTCDate(kst.getUTCDate()+10);
   const option=(assetId,extra={})=>({name:'아니, 잠깐',sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고 친구 폰 앞'},{at:'0:03',text:'한 모금마다 말이 바뀌어요'},{at:'0:11',text:'친구가 뺏어 마셔요'}],why:'「다섯 가지 맛」이 대사로 풀려요.',assetId,recommended:true,...extra});
-  await act({action:'propose_direction',lead:'요청하신 대로 두고 두 방향으로 나눴어요.',options:[option(a),option(b,{name:'톡',sentence:'캔 따는 소리 한 번에 코트 전체가 멈춰요.',recommended:false})],modelId:'M06',price:390000,dueDate:kst.toISOString().slice(0,10),revisions:2});
+  await act({action:'propose_direction',lead:'요청하신 대로 두고 두 방향으로 나눴어요.',options:[option(a),option(b,{name:'톡',sentence:'캔 따는 소리 한 번에 코트 전체가 멈춰요.',recommended:false})],modelId:'M11',price:390000,dueDate:kst.toISOString().slice(0,10),revisions:2});
   f.advance(1);assert.equal((await f.app.pulseMail.tick()).added,1);assert.equal(f.fake.sent.length,1,'3분 묶기 전');
   f.advance(3);await f.app.pulseMail.tick();
   assert.equal(f.fake.sent.length,2);assert.equal(f.fake.sent[1].to,'buyer@pulse-synthetic.test');

@@ -11,15 +11,22 @@ import {createProductionFixture} from './pulse-production-fixture.mjs';
 
 // 10-22 모델은 사진만 · 완성 광고는 따로(유호님): 공개 목록은 모델마다 사진 넉 장과 완성 광고 모듈을 내고,
 // 거둔 것(하린 영상 넷 · 10-12 기획 모음 쪽과 그 그림 · 전신 기준 사진 · 기획 모듈)은 파일이 저장소에 남아도 내지 않는다.
-// 11-02: 캐스팅북 뒤 여섯 명도 같은 사진 넉 장을 낸다(거둔 전신 기준 사진은 처음 일곱 명에게만 있었다).
-const IDS=['m01','f01','f02','f03','m02','f04','m03'],LATER=['f05','m04','f06','f07','m05','m06','f08','f09','f10','f11','m07','m08','m09','m10'],SHOTS=['fullbody','look-1','look-2','context','hair-2','hair-3'];
-// 11-10 옷 · 머리 고르기: 머리 2 · 3(스물한 명)과 F04의 머리 1(캐스팅북 대표 사진, 틀을 맞춤)도 같은 규칙으로 공개한다.
-const PHOTOS=[...[...IDS,...LATER].flatMap(id=>SHOTS.map(shot=>`assets/casting/photos/${id}-${shot}.webp`)),'assets/casting/photos/f04-hair-1.webp'];
+// 12-09(유호님 「옛 스톡모델은 싹다 지워」): 옛 스톡모델 12명은 사진 · 전신 기준 사진 · 참고 영상까지 지웠고, 그 가운데 M03 유호만 남았다.
+// 아이돌 · 솔로(퇴역 포함) 열여섯 명도 같은 사진 넉 장과 머리 2 · 3을 낸다(거둔 전신 기준 사진은 M03에게만 남았다).
+const IDS=['m03'],LATER=['f08','f09','f10','f11','m07','m08','m09','m10','f12','f13','f14','f15','m11','m12','m13','m14'],SHOTS=['fullbody','look-1','look-2','context','hair-2','hair-3'];
+const DELETED=['m01','f01','f02','f03','m02','f04','f05','m04','f06','f07','m05','m06'];
+// 11-10 옷 · 머리 고르기: 머리 2 · 3도 같은 규칙으로 공개한다.
+const PHOTOS=[...IDS,...LATER].flatMap(id=>SHOTS.map(shot=>`assets/casting/photos/${id}-${shot}.webp`));
 const WITHDRAWN=[
   'production-library/','production-library/index.html','production-library/library.js','production-library/library.css','production-catalog.mjs',
-  ...['01-harin-coffee-v3.webp','02-yuna-perfume.webp','03-taejun-tailoring.webp','04-runway-comparison-v2.webp','04-runway-comparison-proportion-v1.webp'].map(name=>'assets/production/'+name),
+  ...['04-runway-comparison-v2.webp','04-runway-comparison-proportion-v1.webp'].map(name=>'assets/production/'+name),
   ...IDS.map(id=>`assets/casting/fullbody/${id}-fullbody-v1.webp`),
-  ...['F02-ad-motion-5s-v1.mp4','F02-runway-motion-5s-v1.mp4','F02-ad-iced-coffee-20s-v1.mp4','F02-ad-iced-coffee-20s-v1-poster.webp'].map(name=>'assets/casting/video/'+name),
+];
+// 12-09 지운 옛 스톡모델 12명의 대표 · 사진 · 전신 기준 사진 · 장면 사진, 하린(F02) 참고 영상과 기획 모음 그림은 저장소에도 없고 내지도 않는다.
+const GONE=[
+  ...DELETED.flatMap(id=>[`assets/casting/${id}.webp`,`assets/casting/fullbody/${id}-fullbody-v1.webp`,`assets/request/model-scene-${id}.webp`,`assets/request/model-scene-${id}-l.webp`,...SHOTS.map(shot=>`assets/casting/photos/${id}-${shot}.webp`)]),
+  ...['01-harin-coffee-v2.webp','01-harin-coffee-v3.webp','02-yuna-perfume.webp','03-taejun-tailoring.webp'].map(name=>'assets/production/'+name),
+  ...['F02-ad-motion-5s-v1.mp4','F02-runway-motion-5s-v1.mp4','F02-ad-iced-coffee-20s-v1-poster.webp'].map(name=>'assets/casting/video/'+name),
 ];
 const appFile=path=>new URL('./public/pulse-app/'+(path.endsWith('/')?path+'index.html':path),import.meta.url);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -44,10 +51,10 @@ function rawGet(path,headers={}){
 }
 
 test('HTTP anonymous casting photos and the films module return exact MIME, nosniff, revalidation and source bytes',async()=>{
-  assert.equal(PHOTOS.length,127);
-  // 11-02: 뒤 여섯 명(11-03부터 아이돌 두 팀 여덟 명까지 열넷)의 대표 사진도 공개 목록이 카탈로그에서 읽어 낸다. 11-03 목소리는 뺐다 — 목소리 mp3는 열세 명 모두 공개 목록에 없다.
+  assert.equal(PHOTOS.length,102);
+  // 아이돌 · 솔로 열여섯 명의 대표 사진도 공개 목록이 카탈로그에서 읽어 낸다. 11-03 목소리는 뺐다 — 목소리 mp3는 아무에게도 공개 목록에 없다.
   const later=LATER.map(id=>[`assets/casting/${id}.webp`,'image/webp']);
-  assert.equal(later.length,14);
+  assert.equal(later.length,16);
   for(const id of [...IDS,...LATER])for(const n of [1,2,3]){const response=await fetch(fixture.base+`/pulse-app/assets/casting/voice/${id.toUpperCase()}-${n}.mp3`);await response.arrayBuffer();assert.equal(response.status,404,`${id}-${n} voice`);}
   for(const [path,mime]of [...PHOTOS.map(path=>[path,'image/webp']),...later,['films-view.mjs','text/javascript; charset=utf-8']]){
     const response=await fetch(fixture.base+'/pulse-app/'+path),bytes=Buffer.from(await response.arrayBuffer());
@@ -116,7 +123,12 @@ test('HTTP withdrawn reference films, the plan library, its boards, full-body re
     assert.equal(response.headers['accept-ranges'],undefined,path);
     assert.doesNotMatch(response.bytes.toString(),/일곱 모델|아이스커피|"projects"\s*:/,path);
   }
-  for(const path of ['/pulse-app/assets/casting/photos/f02-look-3.webp','/pulse-app/assets/casting/photos/F02-look-1.webp','/pulse-app/assets/casting/photos/f02-look-1.png','/pulse-app/assets/casting/photos/../../private','/pulse-app/assets/casting/photos/%2e%2e%2f%2e%2e%2fprivate','/pulse-app/assets/casting/photos/m99-fullbody.webp'])assert.equal((await rawGet(path)).status,404,path);
+  for(const path of GONE){
+    assert.ok(!existsSync(appFile(path)),path+' was deleted with the twelve stock models');
+    const response=await rawGet('/pulse-app/'+path,path.endsWith('.mp4')?{Range:'bytes=0-1'}:{});
+    assert.equal(response.status,404,path);assert.equal(response.headers['accept-ranges'],undefined,path);
+  }
+  for(const path of ['/pulse-app/assets/casting/photos/m03-look-3.webp','/pulse-app/assets/casting/photos/M03-look-1.webp','/pulse-app/assets/casting/photos/m03-look-1.png','/pulse-app/assets/casting/photos/../../private','/pulse-app/assets/casting/photos/%2e%2e%2f%2e%2e%2fprivate','/pulse-app/assets/casting/photos/m99-fullbody.webp'])assert.equal((await rawGet(path)).status,404,path);
 });
 
 test('service worker precaches the films module, not the withdrawn plan module or photos, and never caches APIs, invitations or uploaded media',async()=>{

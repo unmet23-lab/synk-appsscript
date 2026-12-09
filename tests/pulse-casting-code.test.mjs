@@ -45,32 +45,32 @@ test('손님이 보낸 문의 글을 통째로 붙여 넣으면 담당자 칸이
 });
 
 test('손님이 「누구로 진행할까요?」에서 고른 모델이 담당자 칸 맨 위 「손님이 고른 모델」이 된다', () => {
-  const picks = [{ code: 'F02', hair: 1, memo: '헤어 3번처럼 짧게' }, { code: 'M02', hair: 2, memo: '' }];
+  const picks = [{ code: 'F10', hair: 1, memo: '헤어 3번처럼 짧게' }, { code: 'M11', hair: 2, memo: '' }];
   for (const format of ['kmong', 'order']) {
-    const chosen = readCastingCode(L.inquiryText({ picks, models, brief: null, compare: ['F04'], taxonomy: TAX, format, lead: 'M02' }));
-    assert.deepEqual(chosen.items.map((x) => [x.modelId, x.hair, x.lead]), [['M02', 'look-3', true], ['F02', 'look-2', false]], format + ': 고른 모델이 먼저, 메모의 「헤어 3번」·함께 비교한 모델은 조합이 아니다');
+    const chosen = readCastingCode(L.inquiryText({ picks, models, brief: null, compare: ['F08'], taxonomy: TAX, format, lead: 'M11' }));
+    assert.deepEqual(chosen.items.map((x) => [x.modelId, x.hair, x.lead]), [['M11', 'look-3', true], ['F10', 'look-2', false]], format + ': 고른 모델이 먼저, 메모의 「헤어 3번」·함께 비교한 모델은 조합이 아니다');
     const open = readCastingCode(L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format }));
-    assert.deepEqual(open.items.map((x) => [x.modelId, x.hair, x.lead]), [['F02', 'look-2', false], ['M02', 'look-3', false]], format + ': 고르지 않으면 담은 순서 그대로');
+    assert.deepEqual(open.items.map((x) => [x.modelId, x.hair, x.lead]), [['F10', 'look-2', false], ['M11', 'look-3', false]], format + ': 고르지 않으면 담은 순서 그대로');
   }
 });
 
 test('예전 판 문의 글(끝에 캐스팅북 코드 줄)과 공유 주소도 모델 · 헤어를 그대로 읽는다', () => {
-  const picks = [{ code: 'F02', hair: 1 }, { code: 'F04', hair: 0 }];
-  assert.equal(L.castingCode(picks), 'F02.1.0~F04.0.0', '셋째 자리(옛 목소리 번호)는 늘 0');
+  const picks = [{ code: 'F10', hair: 1 }, { code: 'F08', hair: 0 }];
+  assert.equal(L.castingCode(picks), 'F10.1.0~F08.0.0', '셋째 자리(옛 목소리 번호)는 늘 0');
   const old = `${L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX })}\n\n캐스팅북 코드: ${L.castingCode(picks).replace(/~/g, ', ')}`;
-  assert.deepEqual(picked(readCastingCode(old).items), [['F02', 'look-2'], ['F04', 'original']]);
-  assert.deepEqual(picked(readCastingCode(`https://synk.example/casting/#p-${L.castingCode(picks)}`).items), [['F02', 'look-2'], ['F04', 'original']]);
+  assert.deepEqual(picked(readCastingCode(old).items), [['F10', 'look-2'], ['F08', 'original']]);
+  assert.deepEqual(picked(readCastingCode(`https://synk.example/casting/#p-${L.castingCode(picks)}`).items), [['F10', 'look-2'], ['F08', 'original']]);
   // 11-03 전에 퍼진 공유 주소(셋째 자리에 목소리 번호)도 모델 · 헤어는 같게 읽는다
-  assert.deepEqual(picked(readCastingCode('#p-F02.1.0~F04.0.2').items), [['F02', 'look-2'], ['F04', 'original']]);
+  assert.deepEqual(picked(readCastingCode('#p-F10.1.0~F08.0.2').items), [['F10', 'look-2'], ['F08', 'original']]);
 });
 
 test('캐스팅북에 먼저 들어온 새 모델은 담당자 칸이 짐작하지 않고 따로 알린다', () => {
   const later = roster.filter((m) => !CASTING_MODELS.some((x) => x.id === m.code)).map((m) => m.code);
   // F99: 캐스팅북에도 없는 코드(11-02 F09 로하가 캐스팅북에 들어와 예를 바꿨다)
-  const code = L.castingCode([...later, 'F99'].map((c) => ({ code: c, hair: 0 })).concat({ code: 'F02', hair: 1 }));
+  const code = L.castingCode([...later, 'F99'].map((c) => ({ code: c, hair: 0 })).concat({ code: 'F10', hair: 1 }));
   const { items, unknown } = readCastingCode(`#p-${code}`);
   assert.deepEqual(unknown, [...later, 'F99']);
-  assert.deepEqual(picked(items), [['F02', 'look-2']]);
+  assert.deepEqual(picked(items), [['F10', 'look-2']]);
 });
 
 // 11-02 PULSE 고객 검토: 캐스팅북은 13명인데 고객 앱 모델 고르기는 7명이라, 뒤 여섯 명을 고른 고객이 자기 프로젝트에서 그 모델을 못 골랐다.

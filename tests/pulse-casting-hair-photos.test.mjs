@@ -10,15 +10,15 @@ import {CASTING_MODELS,modelLooks} from '../docs/마케팅/온라인마케팅지
 
 const app=new URL('../docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/',import.meta.url);
 const site=process.env.PULSE_CASTING_SITE||fileURLToPath(new URL('../docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/',import.meta.url));
-const built=existsSync(site+'/img/F02/hair-2-s.webp');
+const built=existsSync(site+'/img/F10/hair-2-s.webp');
 
-test('the hair photos are byte copies of the casting book build (hair 2 · 3, and F04 hair 1 = the book portrait)',{skip:built?false:'캐스팅북 빌드(site/)가 이 사본에 없다'},()=>{
+test('the hair photos are byte copies of the casting book build (hair 2 · 3, and hair 1 = the book portrait)',{skip:built?false:'캐스팅북 빌드(site/)가 이 사본에 없다'},()=>{
   const bytes=path=>readFileSync(path);
   for(const model of CASTING_MODELS){
     const [one,two,three]=modelLooks(model.id).hairs,code=model.id;
     assert.ok(bytes(new URL(two.src,app)).equals(bytes(`${site}/img/${code}/hair-2-s.webp`)),code+' hair 2');
     assert.ok(bytes(new URL(three.src,app)).equals(bytes(`${site}/img/${code}/hair-3-s.webp`)),code+' hair 3');
-    // 머리 1은 대표 사진이다(캐스팅북도 hair-1 = hero). 앱 대표 사진이 캐스팅북 판과 같으면 그것을, 다르면(F04) 캐스팅북 판을 따로 둔다.
+    // 머리 1은 대표 사진이다(캐스팅북도 hair-1 = hero). 앱 대표 사진이 캐스팅북 판과 같으면 그것을, 다르면 캐스팅북 판을 따로 둔다.
     assert.ok(bytes(new URL(one.src,app)).equals(bytes(`${site}/img/${code}/hero-s.webp`)),code+' hair 1 is the book portrait');
   }
 });

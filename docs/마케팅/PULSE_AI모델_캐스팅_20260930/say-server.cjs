@@ -1,5 +1,5 @@
 // 「우리 광고 문장으로 듣기」 서버. 캐스팅북 화면이 고른 모델·목소리로 손님 문장을 읽어 mp3로 돌려준다.
-//   node say-server.cjs [포트=8795]        → POST /api/say  {model:"M02", voice:0, text:"…"}  → audio/mpeg
+//   node say-server.cjs [포트=8795]        → POST /api/say  {model:"M11", voice:0, text:"…"}  → audio/mpeg
 //   같은 포트에서 site/를 그대로 보여 준다(로컬 확인용: http://127.0.0.1:8795/ — 빌드 때 PULSE_SAY_API=/api/say).
 // 키: 환경 변수 TYPECAST_API_KEY, 없으면 ~/SYNK_보안/타입캐스트.txt(메모리에서만 쓴다). 화면에는 키도 목소리 ID도 나가지 않는다.
 // 비용 막기: 타입캐스트는 1글자 1크레딧이라 글자 수·한 사람 하루 횟수·하루 전체 글자를 막고, 같은 문장은 저장해 둔 소리를 다시 준다.

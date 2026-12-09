@@ -41,7 +41,7 @@ function pair(src, base) {
 }
 
 // 12-09 메인 2팀(RIVET · NOCTIN 8명) + 전속 솔로 모델 3인(F08 윤슬 · M07 노아 · M08 시우) 확정(OPALIN · SWELL 해체, F09 · F10 · F11 · M09 · M10 퇴역):
-// 사진 굽기와 모델 벽 검사는 지금처럼 29명 전원으로 하고(PULSE 고객 앱이 같은 site/img · site/video를 받는다), 화면 자료(data.models)만 마지막에 2팀 8명 + 솔로 3명 = 11명으로 줄인다.
+// 사진 굽기와 모델 벽 검사는 명단(roster-v2.json) 17명 전원(대표 기반 M03 유호 · 2팀 8명 · 솔로 3명 · 퇴역 5명)으로 하고(PULSE 고객 앱이 같은 site/img · site/video를 받는다), 화면 자료(data.models)만 마지막에 2팀 8명 + 솔로 3명 = 11명으로 줄인다.
 // 공통 명조 서체(NotoSerifKR-300.woff2) 원본은 docs/디자인/synk.im_PULSE로스터개편_시안_20261208에 있다.
 const assetsDir = path.join(root, 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208');
 const serifFile = path.join(assetsDir, 'fonts/NotoSerifKR-300.woff2');

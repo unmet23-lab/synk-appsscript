@@ -18,7 +18,7 @@ const webpSize=bytes=>{
 };
 
 test('every casting model has a 1600-wide cut of its request scene with the same frame as the 960 one',()=>{
-  assert.equal(CASTING_MODELS.length,29);
+  assert.equal(CASTING_MODELS.length,17,'M03 + idols and solo models, retired included (12-09: the twelve earlier stock models were deleted)');
   for(const model of CASTING_MODELS){
     const id=model.id.toLowerCase(),small=new URL(`model-scene-${id}.webp`,assets),large=new URL(`model-scene-${id}-l.webp`,assets);
     assert.ok(existsSync(large),`model-scene-${id}-l.webp`);
@@ -30,7 +30,7 @@ test('every casting model has a 1600-wide cut of its request scene with the same
 });
 
 test('the big portrait offers the large cut through srcset, and only for model scenes',()=>{
-  assert.equal(sceneSet('./assets/request/model-scene-f02.webp'),'./assets/request/model-scene-f02.webp 960w, ./assets/request/model-scene-f02-l.webp 1600w');
+  assert.equal(sceneSet('./assets/request/model-scene-f12.webp'),'./assets/request/model-scene-f12.webp 960w, ./assets/request/model-scene-f12-l.webp 1600w');
   assert.equal(sceneSet('./assets/films/omitok-court-poster-v1.webp'),'','work posters have no large cut');
   assert.equal(sceneSet('blob:http://localhost/x'),'','a customer photo has no large cut');
   // sizes = cover로 그려지는 폭 ÷ 1.47(작은 판으로 1.47배를 넘을 때 큰 판) — 세로 창은 두 조건으로 나눠 적는다(sizes에 「or」를 모르는 브라우저).

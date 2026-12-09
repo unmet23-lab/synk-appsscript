@@ -18,8 +18,10 @@ async function fixture(t){
 // (판 도구가 부모 원천의 파일을 지우지 않는다) 내주지 않는다. 저장소의 원본은 archive/casting-voice-20261103/에 있다.
 const WITHDRAWN_VOICES=['F01','F02','F03','F04','M01','M02','M03','F05','M04','F06','F07','M05','M06'].flatMap(model=>['1','2','3'].map(take=>'voice/'+model+'-'+take+'.mp3'));
 
-test('approved F04 portrait serves exact source bytes and media type with anonymous GET and HEAD',async t=>{
-  const base=await fixture(t),files=[['f04.webp','image/webp']];
+// 12-09 옛 스톡모델 12명(F04 포함)을 지웠다: 남은 M03 · 현역 F12 대표 사진이 같은 길로 나가고, 지운 F04 사진은 404다.
+test('approved M03 and F12 portraits serve exact source bytes and media type with anonymous GET and HEAD, the removed F04 portrait answers 404',async t=>{
+  const base=await fixture(t),files=[['m03.webp','image/webp'],['f12.webp','image/webp']];
+  for(const method of ['GET','HEAD'])assert.equal((await fetch(base+'/pulse-app/assets/casting/f04.webp',{method})).status,404,'removed f04 '+method);
   for(const [file,type]of files){
     const bytes=await readFile(join(here,'public/pulse-app/assets/casting',file));assert.ok(bytes.length>0);
     const url=base+'/pulse-app/assets/casting/'+file,response=await fetch(url);

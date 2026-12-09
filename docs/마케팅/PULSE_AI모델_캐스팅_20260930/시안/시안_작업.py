@@ -1,4 +1,4 @@
-# 시안_장면.json → ComfyUI 작업 목록(C:\SYNK-LoRA\tools\comfy_run.py 형식). 2026-10-21 1차 다섯 명 영상 게이트.
+# 시안_장면.json → ComfyUI 작업 목록(C:\SYNK-LoRA\tools\comfy_run.py 형식). 2026-10-21 영상 게이트 때 만듦.
 #   python -X utf8 시안_작업.py <작업.json> [코드…] [--장면 S1,S2] [--시드 11,12]
 #   → <ComfyUI venv python> C:\SYNK-LoRA\tools\comfy_run.py <작업.json> <결과.json>
 #   결과 그림: C:\SYNK-LoRA\tools\ComfyUI\output\pulse_gate\mock\<코드>_<장면>_s<시드>_00001_.png

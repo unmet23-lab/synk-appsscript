@@ -17,7 +17,7 @@ import {MESSAGE_PHOTOS,isMessagePhoto,attachedPhotoIds,messageUploadsOf,photoLis
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
 const jpeg=Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01]),Buffer.alloc(64,1),Buffer.from([0xff,0xd9])]);
-const answers=(extra={})=>({name:'오미톡 오미자 스파클링',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 캔에 맛이 다섯 번 바뀐다',action:'buy',screenText:'다섯 가지 맛, 톡.',avoid:['갈증 해소'],win:'impact',refs:[{url:'https://youtu.be/example',points:['카메라 · 속도'],why:''}],models:['M06'],date:'2026-11-21',approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',consent:true,rights:true,...extra});
+const answers=(extra={})=>({name:'오미톡 오미자 스파클링',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 캔에 맛이 다섯 번 바뀐다',action:'buy',screenText:'다섯 가지 맛, 톡.',avoid:['갈증 해소'],win:'impact',refs:[{url:'https://youtu.be/example',points:['카메라 · 속도'],why:''}],models:['M11'],date:'2026-11-21',approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',consent:true,rights:true,...extra});
 const photoAsset=(extra={})=>({id:randomUUID(),diskName:randomUUID()+'.png',fileName:'a.png',mimeType:'image/png',byteSize:10,purpose:'message',author:'customer',authorId:'customer',authorName:'합성',at:'2026-11-15T00:00:00.000Z',...extra});
 // 올려 두고 아직 글에 안 붙은 사진(자산이 아니다 — purpose는 붙일 때 단다).
 const upload=(extra={})=>{const {purpose,...rest}=photoAsset(extra);return rest;};

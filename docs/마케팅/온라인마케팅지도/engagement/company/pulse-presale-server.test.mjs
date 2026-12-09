@@ -69,7 +69,7 @@ async function fixture(t){
       const a=(await upload('a.png')).data.project.studio.assets.at(-1).id,b=(await upload('b.png')).data.project.studio.assets.at(-1).id;
       const kst=new Date(Date.now()+offset+9*3600000);kst.setUTCDate(kst.getUTCDate()+10);
       const option=(assetId,name)=>({name,sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId,recommended:name==='아니, 잠깐'});
-      await act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M06',price:290000,dueDate:kst.toISOString().slice(0,10),revisions:2});
+      await act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M11',price:290000,dueDate:kst.toISOString().slice(0,10),revisions:2});
       const state=await room();
       await customerAct({action:'answer_direction',optionId:state.project.studio.request.directionProposal.options[0].id});
       row=(await staff('/api/client-projects/'+id+'/studio')).data.project;
@@ -202,7 +202,7 @@ test('판 4 결제 문턱: 결제 확인 전에는 시안을 올릴 수 없고, 
 });
 
 test('판 4 사진 상품: 첫 장은 결제 전에 오가고, 승인은 동의와 함께 받아 두고, 제작은 결제를 확인할 때 시작한다',async t=>{
-  const f=await fixture(t),o=await f.order({package:'photo',models:['M06'],modelChoice:''});
+  const f=await fixture(t),o=await f.order({package:'photo',models:['M11'],modelChoice:''});
   await o.act(scene({imageUrl:'https://example.com/first.png'}));
   await o.act({action:'send_draft',oneLine:'첫 장',note:''});
   assert.equal(o.row.studio.request.rounds[0].kind,'images','사진은 첫 장이 장면 이미지 판');
@@ -541,7 +541,7 @@ async function confirmedOnly(f,extra={}){
   const upload=async name=>{const row=(await f.staff(path)).data.project;return (await f.staff(path+'/media',{raw:png,headers:{'Content-Type':'image/png','X-File-Name':name,'X-Project-Revision':String(row.revision)}})).data.project.studio.assets.at(-1).id;};
   return {id,path,act,upload,room:async()=>(await f.call('/pulse/api/project')).data,staffRow:async()=>(await f.staff(path)).data.project};
 }
-const directionBody=(a,b,extra={})=>({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[{name:'아니, 잠깐',sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId:a,recommended:true},{name:'톡',sentence:'한 모금에 톡.',flow:[{at:'0:00',text:'캔을 따고'}],why:'짧아요.',assetId:b}],modelId:'M06',price:290000,revisions:2,...extra});
+const directionBody=(a,b,extra={})=>({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[{name:'아니, 잠깐',sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId:a,recommended:true},{name:'톡',sentence:'한 모금에 톡.',flow:[{at:'0:00',text:'캔을 따고'}],why:'짧아요.',assetId:b}],modelId:'M11',price:290000,revisions:2,...extra});
 
 test('운영 조각 6-B 제작 자리: 설정 길은 관리자 · 감사 기록, 쉬기와 자리 몫이 서로 안 지워짐, 공개 응답은 상태 · 찬 종류 · 날짜만',async t=>{
   const f=await fixture(t);

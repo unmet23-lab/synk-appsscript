@@ -1,5 +1,5 @@
 // 사용: node run-jobs.cjs <작업목록.json> [동시실행수]
-// 작업목록: [{ "name": "M01-hero-a", "model": "text2image_soul_v2", "prompt": "...", "args": {"aspect_ratio":"3:4"}, "images": ["raw/F01-hero.png"] }]
+// 작업목록: [{ "name": "M03-hero-a", "model": "text2image_soul_v2", "prompt": "...", "args": {"aspect_ratio":"3:4"}, "images": ["raw/M03-hero.png"] }]
 // 결과: jobs/<name>.json(작업 기록), raw/<name>.png(원본). 이미 받은 원본은 다시 만들지 않는다.
 const fs = require('node:fs'), path = require('node:path'), { spawn } = require('node:child_process');
 const here = __dirname;

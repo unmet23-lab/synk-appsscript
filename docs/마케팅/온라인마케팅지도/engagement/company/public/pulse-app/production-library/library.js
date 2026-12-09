@@ -32,7 +32,7 @@
       }
     });
   });
-  var modelCodes = ["F02","F01","M02","M01","F03","F04","M03"];
+  var modelCodes = ["M03"];
   var requested = new URLSearchParams(location.search).get('model');
   var requestedIndex = modelCodes.indexOf(requested);
   if(requestedIndex >= 0){ select(requestedIndex, false); document.getElementById('advertisements').scrollIntoView({block:'start'}); }

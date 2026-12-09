@@ -25,9 +25,9 @@ const CASTING_SET=new Set(CASTING_IMAGES.flatMap(item=>item.images));
 const CASTING_PATH=/^\.\/assets\/casting\/(?:photos\/)?[a-z0-9-]+\.webp$/;
 export const castingImage=src=>typeof src==='string'&&CASTING_SET.has(src);
 
-// 처음 명단: 캐스팅북 모델 여섯(창업자 기반 M03은 넣지 않는다). 모두 예시 · 가상 인물이고 숫자와 값은 비운다.
-const SEED=[['F02',['food','daily'],'카페 · 디저트를 즐기는 20대'],['F01',['beauty'],'메이크업 · 스킨케어에 관심 있는 20~30대'],['F07',['fitness','daily'],'러닝 · 홈트를 하는 20~30대'],
-  ['F05',['home','food'],'집밥 · 살림을 챙기는 30대'],['M04',['daily'],'자취 · 사회초년생 일상을 보는 20대'],['M05',['outdoor'],'캠핑 · 주말 나들이를 즐기는 30대']];
+// 처음 명단: 현역 아이돌과 솔로 모델 여섯(창업자 기반 M03은 넣지 않는다, 2026-12-09 옛 스톡모델 삭제로 교체). 모두 예시 · 가상 인물이고 숫자와 값은 비운다.
+const SEED=[['F12',['beauty','fashion'],'메이크업 · 하이패션에 관심 있는 20~30대'],['F13',['fashion','daily'],'록 · 빈티지 스타일을 즐기는 20대'],['F14',['fitness','daily'],'스케이트 · 스트리트 운동을 즐기는 20대'],
+  ['F15',['food','daily'],'카페 · 디저트를 즐기는 20대'],['F08',['home','food'],'집밥 · 카페 일상을 챙기는 20~30대'],['M07',['outdoor','daily'],'캠핑 · 주말 나들이를 즐기는 20~30대']];
 export const PEOPLE_SEED=Object.freeze(SEED.map(([code,topics,audience])=>{
   const model=CASTING_MODELS.find(item=>item.id===code),photo=kind=>(model.photos||[]).filter(item=>item.kind===kind).map(item=>item.src);
   return Object.freeze({id:'ch_seed'+code.toLowerCase(),name:model.name,platform:'instagram',handle:'',url:'',topics:Object.freeze(topics),audience,followers:null,avgViews:null,prices:Object.freeze({post:null,review:null}),

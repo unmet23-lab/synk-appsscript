@@ -57,10 +57,11 @@ export const shotShape=src=>KINDS.find(kind=>kind.shot===src)?.shotShape||'';
 const portraitImg=src=>{const set=sceneSet(src),shape=set?'':shotShape(src);return `<img data-portrait src="${esc(src)}"${set?` srcset="${esc(set)}" sizes="${SCENE_SIZES}"`:''}${shape?` data-shot="${shape}"`:''}${set||shape?'':' data-cap'} alt="" decoding="async">`;};
 // 모델이 움직이는 4초(11-10): 캐스팅북(synk.im/pulse/casting) 모델 벽의 사람별 한 컷(장소 · 옷 · 동작이 사람마다 다르다)을 그 주소에서 그대로 받는다.
 // 영상을 회사 서버에 두 벌 두지 않는다 — 캐스팅북 빌드가 정본이고(pulse-model-films 시험이 대조한다), 고객 앱 보안 정책(media-src · img-src https:)이 받는다.
-// 세로 9:16 · 720p라 세로로 긴 칸(큰 칸 · 29명 벽 칸)에서만 돌리고, 큰 칸에서도 실제 화소의 1.5배 넘게 키우지 않는다(film.css).
+// 세로 9:16 · 720p라 세로로 긴 칸(큰 칸 · 모델 벽 칸)에서만 돌리고, 큰 칸에서도 실제 화소의 1.5배 넘게 키우지 않는다(film.css).
 // 가로로 넓은 넷 칸에는 잘라 넣지 않는다. 영상이 없는 모델(M03) · 움직임 줄이기 · 데이터 절약은 사진 그대로. 계속 도는 영상이라 큰 칸에 멈춤 단추를 둔다.
 export const MODEL_FILM_BASE='https://synk.im/pulse/casting/';
-export const MOVING_MODELS=Object.freeze(['M01','F01','F02','F03','M02','F04','F05','M04','F06','F07','M05','M06']);
+// 2026-12-09: 걷는 한 컷이 있던 옛 스톡모델 열두 명을 지워 지금은 영상이 있는 모델이 없다(현행 아이돌 · 솔로 · M03은 사진으로 선다). 새 한 컷이 생기면 여기에 더한다.
+export const MOVING_MODELS=Object.freeze([]);
 export const modelFilm=item=>item&&!isOriginalCharacter(item.id)&&MOVING_MODELS.includes(item.id)?{src:`${MODEL_FILM_BASE}video/${item.id}-wall.mp4`,poster:`${MODEL_FILM_BASE}img/${item.id}/wall.webp`}:null;
 const stillOnly=()=>reduced()||!!globalThis.navigator?.connection?.saveData;
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
@@ -90,9 +91,9 @@ const castLabel=(item,fit)=>[nameOf(item),castLine(item),fit&&t('이 업종에 �
 // 2.6 ~ 2.8배로 늘었다. context는 그 모델의 장면 사진(960 · 1600)과 같은 그림이라(11-13 화소 대조 — F09만 다른 장이라 빼고 칸 줄이기만) 장면 사진 두 판을 srcset에 더한다.
 // context 폭은 장면 사진 비율로 정해진다(960×1192 무리 580 · 960×1285 무리 538). 휴대폰 · 기준 화면은 context 그대로 받는다(받는 무게 그대로).
 // sizes = cover 폭 ÷ 1.47 — 넓은 창은 칸 폭((창 − min(46%,680px)) × 2/5)과 창 높이 ÷ 4 × 0.805 가운데 큰 쪽, 세로 창은 넷이 한 줄(창 폭 ÷ 4, 3:4 칸 → 창 폭 × 0.269).
-// 29명 벽(넓은 창 6 × 5 · 휴대폰 3열)은 칸이 작아 context 그대로도 1.5배 안이다.
+// 모델 벽(넓은 창 6열 · 휴대폰 3열)은 칸이 작아 context 그대로도 1.5배 안이다.
 // 12-08 RIVET(F12~F15) · NOCTIN(M11~M14)의 context도 3:4 원본을 줄인 540 × 720이다(실측).
-const CONTEXT_WIDE=new Set(['F01','F02','F03','F04','M01','M02','M03']),CONTEXT_540=new Set(['F08','F09','F10','F11','M07','M08','M09','M10','F12','F13','F14','F15','M11','M12','M13','M14']),OWN_CONTEXT=new Set([]);
+const CONTEXT_WIDE=new Set(['M03']),CONTEXT_540=new Set(['F08','F09','F10','F11','M07','M08','M09','M10','F12','F13','F14','F15','M11','M12','M13','M14']),OWN_CONTEXT=new Set([]);
 export const CAST_SIZES='(max-width:820px) 18.3vw, (max-aspect-ratio:1/1) 18.3vw, max(14.7vw,calc(27.2vw - 185px),13.7vh)';
 export const castSet=item=>{if(isOriginalCharacter(item.id))return '';const src=sceneOf(item),scene=sceneSet(bigScene(item));return !OWN_CONTEXT.has(item.id)&&/-context\.webp$/.test(src)&&scene?`${src} ${CONTEXT_WIDE.has(item.id)?580:CONTEXT_540.has(item.id)?540:538}w, ${scene}`:'';};
 const castImg=(item,lead)=>{const set=lead?castSet(item):'',char=isOriginalCharacter(item.id);return `<img${char?' class="is-char-img"':''} src="${esc(sceneOf(item))}"${set?` srcset="${esc(set)}" sizes="${CAST_SIZES}"`:''}${lead?' data-cap':''} alt="" loading="lazy" decoding="async" width="${char?1400:538}" height="${char?788:720}">`;};
@@ -108,7 +109,7 @@ const pickedLabel=a=>pickedName(a)?t('내 모델 · {name}',{name:pickedName(a)}
 const choiceText=a=>a.modelChoice==='ask'?{name:t('추천해 주세요'),line:t('방향 두 안과 함께 어울리는 모델을 골라 보내 드려요.'),caption:t('어울리는 모델 후보 · 담당자가 방향과 함께 추천해요')}:a.modelChoice==='none'?{name:t('사람 없이 제품만'),line:t('제품 · 손 · 공간만으로 만들어요.'),caption:t('모델 없이 만드는 광고예요')}:a.modelChoice==='custom'?{name:t('맞춤 인물'),line:t('이 광고에 맞는 인물을 새로 만들어요.'),caption:personaCaption(a)}:a.modelChoice==='persona'?{name:pickedName(a)||t('내 모델의 모델'),line:t('내 모델에서 고른 모델로 만들어요. 사진을 다시 보내지 않아도 돼요.'),caption:pickedLabel(a)}:null;
 // 그때 큰 사진 자리에는 한 사람 대신 고른 업종의 작품 그림을 둔다(B7과 같은 그림, 판 4 화면 검수 F4). 내 모델은 그 인물의 기준 얼굴.
 const choiceShot=a=>a.modelChoice==='custom'&&personaPhoto(a)?.src||a.modelChoice==='persona'&&a.personaPick?.image||kindOf(a)?.shot||FIRST_SHOT.shot;
-// 출연진 무대(12-08 3축 개편): 탭 셋(버추얼 아이돌 · 오리지널 캐릭터 · 브랜드 맞춤 제작). 예전 일반 모델 열세 명은 어디에도 서지 않는다.
+// 출연진 무대(12-08 3축 개편): 탭 셋(버추얼 아이돌 · 오리지널 캐릭터 · 브랜드 맞춤 제작). 대표 기반 모델 M03과 퇴역한 다섯 명은 어디에도 서지 않는다.
 // 아이돌 탭은 큰 칸 + 대표 팀(RIVET · NOCTIN)과 그 바로 아래 펼친 전속 솔로 모델 세 명(윤슬 · 노아 · 시우, 12-09 2팀 + 솔로 3인 체제 — 접는 칸 없음).
 // 캐릭터 탭은 큰 칸 + 다섯 칸, 맞춤 제작 탭은 브랜드 맞춤 전속 제작 안내다. ui: {tab} — 화면에만 있는 값(서버로 보내지 않는다).
 const CAST_TABS=Object.freeze([{id:'idol',label:k('아이돌과 솔로 모델')},{id:'character',label:k('오리지널 캐릭터')},{id:'custom',label:k('브랜드 맞춤 제작')}]);
@@ -713,7 +714,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(focus)next.querySelector(focus)?.focus({preventScroll:true});
   }
   function pickPersona(key,group,el){const p=a.personaRequest;p[key]=p[key]===el.dataset.id?'':el.dataset.id;form.querySelectorAll(`[data-do="${group}"]`).forEach(item=>setChip(item,item.dataset.id===p[key]));saved();}
-  // 판 4 B6: 「추천해 주세요」 · 「사람 없이」를 고르면 하린 같은 한 사람의 이름 · 큰 사진을 남기지 않는다. 고른 것을 풀면 첫 후보로 돌아간다.
+  // 판 4 B6: 「추천해 주세요」 · 「사람 없이」를 고르면 카린 같은 한 사람의 이름 · 큰 사진을 남기지 않는다. 고른 것을 풀면 첫 후보로 돌아간다.
   function showChoice(){const text=choiceText(a);if(!text){const first=leadOf(a,castTab)?.id;if(first)showModel(first);return;}const name=$('[data-cast-name]');if(name){name.textContent=text.name;$('[data-cast-line]').textContent=text.line;$('[data-cast-desc]').textContent='';}const leadChoice=tabChoice(a,castTab);if(!leadChoice){const item=leadOf(a,castTab);if(item){crossfade($('[data-portrait]'),bigScene(item),sceneSet(bigScene(item)));leadFilm(item);const lead=$('[data-portrait-name]');if(lead)lead.textContent=`${nameOf(item)} · ${castLine(item)}`;}return;}leadFilm(null);const lead=$('[data-portrait-name]');if(lead)lead.textContent=leadChoice.caption;crossfade($('[data-portrait]'),choiceShot(a),sceneSet(choiceShot(a)));}
   function showModel(id){const item=modelOf(id);if(!item)return;crossfade($('[data-portrait]'),bigScene(item),sceneSet(bigScene(item)));leadFilm(item);const lead=$('[data-portrait-name]');if(lead)lead.textContent=`${nameOf(item)} · ${castLine(item)}`;const name=$('[data-cast-name]');if(name){name.textContent=nameOf(item);$('[data-cast-line]').textContent=MODEL_LINES[id]?.line?t(MODEL_LINES[id].line):'';$('[data-cast-desc]').textContent=isOriginalCharacter(id)?'':t(item.description);}}
   // 큰 칸의 4초. 첫 장면 포스터를 받은 뒤에 영상 칸이 사진(장면)을 덮는다(has-film) — 그 전에 덮으면 검정 칸이 먼저 보인다.
@@ -734,7 +735,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       film.preload=filmHeld?'auto':'none';film.poster=next.poster;film.src=src;if(!filmHeld)film.play().catch(()=>{}).finally(()=>syncHold(film));else syncHold(film);
     },film.hasAttribute('src')?320:0);
   }
-  // 29명 벽: 마우스를 올린 칸만 그 사람의 4초를 돌린다(올려 둔 동안만 받는다). 터치 화면 · 움직임 줄이기 · 데이터 절약은 사진 그대로.
+  // 모델 벽: 마우스를 올린 칸만 그 사람의 4초를 돌린다(올려 둔 동안만 받는다). 터치 화면 · 움직임 줄이기 · 데이터 절약은 사진 그대로.
   let tileTimer=0;
   function stopTile(film){film.pause();film.removeAttribute('src');film.load();film.remove();}
   function startTile(tile){

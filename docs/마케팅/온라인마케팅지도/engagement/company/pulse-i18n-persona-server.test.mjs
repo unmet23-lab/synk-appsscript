@@ -88,7 +88,7 @@ test('새 답 칸: 옛 화면은 안 보내도 되고, 새 화면의 값은 접�
   const old={...answers()};
   const saved=await f.call('/pulse/api/request/save',{body:{answers:old,step:'what'},csrf:draft.csrf});
   assert.equal(saved.status,200,'옛 화면(새 칸 없음)');
-  const fresh=await f.call('/pulse/api/request/save',{body:{answers:{...old,models:['F02'],hair:'look-2',contactLocale:'en',outputLocales:['en','ko'],targetMarket:['US','JP'],quoteCurrency:'USD',modelChoice:''},step:'model'},csrf:draft.csrf});
+  const fresh=await f.call('/pulse/api/request/save',{body:{answers:{...old,models:['F13'],hair:'look-2',contactLocale:'en',outputLocales:['en','ko'],targetMarket:['US','JP'],quoteCurrency:'USD',modelChoice:''},step:'model'},csrf:draft.csrf});
   assert.equal(fresh.status,200,JSON.stringify(fresh.data));
   assert.deepEqual(fresh.data.draft.answers.outputLocales,['en','ko']);
   for(const bad of [{contactLocale:'fr'},{outputLocales:['de']},{targetMarket:['kor']},{targetMarket:['us']},{quoteCurrency:'GBP'},{hair:'look-4'},{modelChoice:'추천'}]){
@@ -98,7 +98,7 @@ test('새 답 칸: 옛 화면은 안 보내도 되고, 새 화면의 값은 접�
   assert.equal((await f.call('/pulse/api/request/save',{body:{answers:{...old,modelChoice:'custom'},step:'model'},csrf:draft.csrf})).status,200,'custom');
   // 판 4(설계 5-4 · 5판 D8): persona는 내 모델 붙이기로만 생긴다 — 붙임 없이 저장하면 409.
   assert.equal((await f.call('/pulse/api/request/save',{body:{answers:{...old,modelChoice:'persona'},step:'model'},csrf:draft.csrf})).status,409,'persona');
-  const sent=await f.call('/pulse/api/request/submit',{body:{answers:{...old,models:['F02'],hair:'look-2',contactLocale:'en',targetMarket:['US']}},csrf:draft.csrf});
+  const sent=await f.call('/pulse/api/request/submit',{body:{answers:{...old,models:['F13'],hair:'look-2',contactLocale:'en',targetMarket:['US']}},csrf:draft.csrf});
   assert.equal(sent.status,201,JSON.stringify(sent.data));
   const request=f.app.store.get('clientProjects',sent.data.projectId).studio.request;
   assert.equal(request.answers.hair,'look-2');assert.equal(request.answers.contactLocale,'en');assert.deepEqual(request.answers.targetMarket,['US']);

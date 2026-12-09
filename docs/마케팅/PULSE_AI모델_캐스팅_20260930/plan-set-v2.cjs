@@ -1,5 +1,5 @@
 // roster-v2.json의 확정 모델마다 대표 사진을 참조해 전체 세트(15장) 작업 목록을 만든다(구글 Nano Banana Pro).
-// 사용: node plan-set-v2.cjs M20b F20b > jobs-set-v2.json   (키를 생략하면 전부)
+// 사용: node plan-set-v2.cjs Myuho F12 > jobs-set-v2.json   (키를 생략하면 전부)
 const { models } = require('./roster-v2.json');
 const keys = process.argv.slice(2);
 const TAIL = 'Same plain studio wall and soft window daylight as the reference photo, 85mm lens, real skin texture with visible pores and fine vellus hair, natural color, fine film grain, no heavy retouching, no plastic skin, opaque clothing, no text or logos anywhere.';

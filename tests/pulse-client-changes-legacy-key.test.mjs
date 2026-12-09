@@ -13,7 +13,7 @@ const { buildClientChanges, applyClientChangesAction } = await import(company + 
 const at = '2026-10-12T03:00:00.000Z';
 const sha = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function row(voice) {
-  const data = { ...emptyStrategyData(), objective: 'sales', product: '서비스', audience: '신규 고객', primaryPromise: '쉬운 시작', evidence1: '세 단계 사용 장면', memoryHook: '한 장면', desiredAction: '자료 다 받기', channels: ['website'], durationSeconds: 30, castingSelection: { ...emptyStrategyData().castingSelection, modelId: 'F01', hair: 'wave' } };
+  const data = { ...emptyStrategyData(), objective: 'sales', product: '서비스', audience: '신규 고객', primaryPromise: '쉬운 시작', evidence1: '세 단계 사용 장면', memoryHook: '한 장면', desiredAction: '자료 다 받기', channels: ['website'], durationSeconds: 30, castingSelection: { ...emptyStrategyData().castingSelection, modelId: 'F10', hair: 'wave' } };
   let value = { id: '00000000-0000-4000-8000-000000000001', title: '합성 변경 프로젝트', stage: 'producing', terms: '영상 1편', dueDate: '2026-10-22', revision: 1, versions: [], messages: [], history: [], studio: { schemaVersion: 1, preferences: {}, strategy: { revision: 1, data, confirmation: { strategyRevision: 1 } }, assets: [], references: [], scenes: [] }, changeControl: { enabled: true } };
   value.studio.strategy.data.castingSelection.voice = voice;
   value = { ...value, changeControl: applyClientChangesAction(value, { action: 'capture', confirmed: true }, { actor: 'STAFF', at }) };
@@ -51,6 +51,6 @@ test('옷 칸을 더한 배포만으로는 키가 바뀌지 않고, 실제로 �
   const chosen = buildClientChanges(dressed, { canEdit: true, now: at });
   assert.notEqual(chosen.changeKey, report.changeKey, '고른 옷은 키에 들어간다');
   const cast = chosen.changes.find(change => change.id === 'strategy:castingSelection');
-  assert.match(cast?.after || '', /옷: 슬립 드레스/, '바뀐 내용 보고에 그 모델의 옷 이름(F01 룩 1)이 있다');
+  assert.match(cast?.after || '', /옷: 버터 크림 카디건/, '바뀐 내용 보고에 그 모델의 옷 이름(F10 미아 룩 1)이 있다');
   assert.match(cast?.before || '', /옷: 미정/, '앞 글과 뒤 글이 달라 무엇이 바뀌었는지 보인다');
 });

@@ -1,5 +1,5 @@
 // 대표 사진을 참조해 모델별 전체 세트 작업 목록을 만든다.
-// 사용: node plan-set.cjs F01 [M01 ...] > jobs-set.json   (코드를 생략하면 여섯 명 전부)
+// 사용: node plan-set.cjs M03 > jobs-set.json   (roster.json 1기 명단, 코드를 생략하면 남은 전부)
 const { models } = require('./roster.json');
 const picks = require('./picks.json');
 const codes = process.argv.slice(2);

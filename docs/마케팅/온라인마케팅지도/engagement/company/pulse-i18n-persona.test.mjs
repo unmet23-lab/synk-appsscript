@@ -27,7 +27,7 @@ const act=(r,input,{staff=true,personas}={})=>applyRequestAction({studio:r.studi
 test('방향 제안: 사람 없이 · 새 전용 인물 · 이미 있는 전용 인물을 고른 의뢰는 카탈로그 모델 없이 보낸다',()=>{
   for(const modelChoice of ['none','custom','persona']){const r=room({answers:{modelChoice}});act(r,direction());assert.equal(r.studio.request.directionProposal.modelId,undefined,modelChoice);}
   for(const modelChoice of ['','ask'])assert.throws(()=>act(room({answers:{modelChoice}}),direction()),/함께 보낼 모델을 골라 주세요/,modelChoice);
-  const r=room({answers:{models:['F02']}});act(r,direction({modelId:'F02'}));assert.equal(r.studio.request.directionProposal.modelId,'F02','카탈로그는 그대로');
+  const r=room({answers:{models:['F12']}});act(r,direction({modelId:'F12'}));assert.equal(r.studio.request.directionProposal.modelId,'F12','카탈로그는 그대로');
 });
 
 test('전용 인물이 붙은 프로젝트는 방향 제안 · 제작 시작 때 인물 판을 다시 본다 — 판 1에는 통과하는 인물이 없다',()=>{
@@ -64,7 +64,7 @@ test('새 전용 인물 · 이미 있는 인물을 고른 의뢰는 인물이 �
   }
   // 손님이 방향에서 카탈로그 모델을 고르면 그 모델로 시작한다.
   const switched=room({answers:{modelChoice:'custom'}});switched.studio.scenes=[{id:'s1',revision:1,visibility:'customer',title:'컷 1',assetId:IMAGE}];
-  act(switched,direction({modelId:'F02'}));
+  act(switched,direction({modelId:'F12'}));
   act(switched,{action:'answer_direction',optionId:switched.studio.request.directionProposal.options[0].id},{staff:false});
   act(switched,{action:'payment_confirm'});
   act(switched,{action:'send_draft',oneLine:'한 문장',note:''});
@@ -74,19 +74,19 @@ test('새 전용 인물 · 이미 있는 인물을 고른 의뢰는 인물이 �
 
 test('카탈로그 모델로 바꾸면(모델 제안 받기 · 방향 고르기) 붙어 있던 인물 참조를 뗀다',()=>{
   const proposed=room({answers:{modelChoice:'persona'},casting:{personaRef:REF}});
-  act(proposed,{action:'propose_model',modelId:'F02',note:''});
+  act(proposed,{action:'propose_model',modelId:'F12',note:''});
   act(proposed,{action:'answer_model',accept:true},{staff:false});
   const casting=proposed.studio.strategy.data.castingSelection;
-  assert.equal(casting.modelId,'F02');assert.equal(casting.personaRef,undefined);
-  assert.deepEqual(proposed.studio.request.answers.models,['F02']);assert.equal(proposed.studio.request.answers.modelChoice,'');
+  assert.equal(casting.modelId,'F12');assert.equal(casting.personaRef,undefined);
+  assert.deepEqual(proposed.studio.request.answers.models,['F12']);assert.equal(proposed.studio.request.answers.modelChoice,'');
   // 확인 전이어도 인물 참조가 붙어 있었으면 뗀다(그대로 두면 카탈로그를 골라도 인물이 이긴다).
   const early=room({answers:{modelChoice:'persona'},casting:{personaRef:REF},confirmed:false});
-  act(early,{action:'propose_model',modelId:'M01',note:''});act(early,{action:'answer_model',accept:true},{staff:false});
+  act(early,{action:'propose_model',modelId:'M11',note:''});act(early,{action:'answer_model',accept:true},{staff:false});
   assert.equal(early.studio.strategy.data.castingSelection.personaRef,undefined);
   const chosen=room({answers:{modelChoice:'persona'},casting:{personaRef:REF}});
-  act(chosen,direction({modelId:'F03'}));
+  act(chosen,direction({modelId:'F13'}));
   act(chosen,{action:'answer_direction',optionId:chosen.studio.request.directionProposal.options[0].id},{staff:false});
-  assert.equal(chosen.studio.strategy.data.castingSelection.modelId,'F03');assert.equal(chosen.studio.strategy.data.castingSelection.personaRef,undefined);
+  assert.equal(chosen.studio.strategy.data.castingSelection.modelId,'F13');assert.equal(chosen.studio.strategy.data.castingSelection.personaRef,undefined);
   // 모델 없이 보낸 방향을 고르면 인물을 그대로 둔다.
   const kept=room({answers:{modelChoice:'persona'},casting:{personaRef:REF}});
   act(kept,direction(),{personas:()=>{}});
@@ -96,9 +96,9 @@ test('카탈로그 모델로 바꾸면(모델 제안 받기 · 방향 고르기)
 
 test('확인 때 옮기기: 고른 모델의 헤어는 그 모델이 제작 설계의 모델일 때만, 인물이 붙어 있으면 카탈로그 모델을 넣지 않는다',()=>{
   const base=emptyStrategy();
-  const a={...emptyRequestAnswers(),models:['F02'],hair:'look-2'};
+  const a={...emptyRequestAnswers(),models:['F12'],hair:'look-2'};
   assert.equal(carryToStrategy(base,a,stamp).data.castingSelection.hair,'look-2');
-  const other={...base,revision:1,data:{...base.data,castingSelection:{...base.data.castingSelection,modelId:'M01'}}};
+  const other={...base,revision:1,data:{...base.data,castingSelection:{...base.data.castingSelection,modelId:'M11'}}};
   assert.equal(carryToStrategy(other,a,stamp).data.castingSelection.hair,'','다른 모델의 헤어 번호는 뜻이 다르다');
   const persona={...base,revision:1,data:{...base.data,castingSelection:{...base.data.castingSelection,personaRef:REF}}};
   const carried=carryToStrategy(persona,a,stamp).data.castingSelection;
@@ -107,8 +107,8 @@ test('확인 때 옮기기: 고른 모델의 헤어는 그 모델이 제작 설�
 
 test('제작 설계 저장은 인물 참조를 받지 않고 지금 값을 지킨다 — 옛 화면이 안 보내도, 화면이 값을 보내도',()=>{
   const strategy={...emptyStrategy(),revision:1,data:{...emptyStrategy().data,castingSelection:{...emptyStrategy().data.castingSelection,personaRef:REF}}};
-  const saved=applyStrategyAction(strategy,{action:'save_strategy',strategy:{castingSelection:{modelId:'F02',hair:'original'}}},stamp);
-  assert.deepEqual(saved.data.castingSelection.personaRef,REF);assert.equal(saved.data.castingSelection.modelId,'F02');
+  const saved=applyStrategyAction(strategy,{action:'save_strategy',strategy:{castingSelection:{modelId:'F12',hair:'original'}}},stamp);
+  assert.deepEqual(saved.data.castingSelection.personaRef,REF);assert.equal(saved.data.castingSelection.modelId,'F12');
   const forged=applyStrategyAction(strategy,{action:'save_strategy',strategy:{castingSelection:{modelId:'',personaRef:{personaId:REF.revisionId,revisionId:REF.personaId}}}},stamp);
   assert.equal(forged,strategy,'바꾼 칸이 없으면 새 버전도 없다 — 보낸 인물 참조는 바꾼 것이 아니다');
   const view=strategyView(saved);assert.deepEqual(view.data.castingSelection.personaRef,REF,'손님 보기에도 실린다');

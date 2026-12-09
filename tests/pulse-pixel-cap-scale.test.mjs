@@ -73,7 +73,7 @@ test('film.css carries the cap and its bands this test follows',()=>{
 
 test('the model scene photos on the first screen’s third page and in the client room never stretch past the limit, on the 21 screens',()=>{
   const scenes=readdirSync(assets).filter(name=>/^model-scene-[a-z]\d+\.webp$/.test(name));
-  assert.equal(scenes.length,29);
+  assert.equal(scenes.length,17);
   const clampedOn=new Set();
   for(const name of scenes){
     const candidates=cutsOf(`./assets/request/${name}`);
@@ -90,10 +90,10 @@ test('the model scene photos on the first screen’s third page and in the clien
   // 방 사진이 제 비율로 서서 5K(2560×1320 @2)도 큰 판이면 넉넉하다 — 줄이는 화면이 없다.
   assert.deepEqual([...clampedOn].sort(),[]);
   // 기준 화면은 작은 판 그대로(받는 무게가 늘지 않는다) — 1440 @1.5 · 2560 @1 · 휴대폰 @3.
-  const f02=cutsOf('./assets/request/model-scene-f02.webp');
+  const f10=cutsOf('./assets/request/model-scene-f10.webp');
   for(const d of 기기들){
-    assert.equal(pick(f02,homeSizes(d.w,d.h),d.화소비).w,960,`${d.이름} home 3 keeps the 960 cut`);
-    assert.equal(pick(f02,roomSizes(d.w,d.h),d.화소비).w,960,`${d.이름} room keeps the 960 cut`);
+    assert.equal(pick(f10,homeSizes(d.w,d.h),d.화소비).w,960,`${d.이름} home 3 keeps the 960 cut`);
+    assert.equal(pick(f10,roomSizes(d.w,d.h),d.화소비).w,960,`${d.이름} room keeps the 960 cut`);
   }
 });
 

@@ -85,7 +85,7 @@ test('실제 회사 서버 길: 방향을 고른 뒤 → 결제 차례 → 결�
   await f.act({action:'request_confirm'});
   const a=await f.upload('a.png'),b=await f.upload('b.png'),day=new Date(Date.parse(f.clock())+9*3600000);day.setUTCDate(day.getUTCDate()+10);
   const option=(assetId,name)=>({name,sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId,recommended:name==='아니, 잠깐'});
-  await f.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M06',price:290000,dueDate:day.toISOString().slice(0,10),revisions:2});
+  await f.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M11',price:290000,dueDate:day.toISOString().slice(0,10),revisions:2});
   await f.customerAct({action:'answer_direction',optionId:(await f.room()).project.studio.request.directionProposal.options[0].id});
   await f.enable();
 
@@ -243,7 +243,7 @@ test('작업 소식은 손님 보기의 올린 소식 최근 다섯(오래된 �
 test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 글 · 받으실 날 · 정한 수정 횟수가 고객 방이 실제로 그리는 것과 같다(모든 상태 · 사진 · 결제 갈래)',()=>{
   const photo={...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'photo'};
   const option=(id,name)=>({id,name,sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId:'',recommended:false});
-  const direction=(extra={})=>({round:1,at:T(1,30),status:'open',lead:'두 방향으로 나눴어요.',options:[option('o1','아니, 잠깐'),option('o2','톡')],modelId:'M06',price:290000,dueDate:'2026-11-24',revisions:3,...extra});   // 패키지(15초 2회)와 다른 횟수 — 방향 제안 것이 먼저
+  const direction=(extra={})=>({round:1,at:T(1,30),status:'open',lead:'두 방향으로 나눴어요.',options:[option('o1','아니, 잠깐'),option('o2','톡')],modelId:'M11',price:290000,dueDate:'2026-11-24',revisions:3,...extra});   // 패키지(15초 2회)와 다른 횟수 — 방향 제안 것이 먼저
   const round=(kind,extra={})=>({round:1,kind,sentAt:T(2),scenes:[],...extra});
   const cases={
     '쓰는 중':project({status:'writing'}),
@@ -254,8 +254,8 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
     '방향 셋':project({directionProposal:direction({options:[option('o1','가'),option('o2','나'),option('o3','다')]})}),
     '방향 다시':project({directionProposal:direction({status:'declined',answeredAt:T(2)})}),
     '방향 둘째 판도 아님':project({directionProposal:direction({round:2,status:'declined',answeredAt:T(2)})}),
-    '모델 제안':project({modelProposal:{modelId:'M06',status:'open',at:T(2)}}),
-    '모델 제안 · 사진':project({answers:photo,modelProposal:{modelId:'M06',status:'open',at:T(2)}}),
+    '모델 제안':project({modelProposal:{modelId:'M11',status:'open',at:T(2)}}),
+    '모델 제안 · 사진':project({answers:photo,modelProposal:{modelId:'M11',status:'open',at:T(2)}}),
     '1차안 준비':project({}),
     '방향 고른 뒤':project({directionProposal:direction({status:'chosen',chosenId:'o1',answeredAt:T(2)})}),
     '첫 장 준비 · 사진':project({answers:photo}),
@@ -354,7 +354,7 @@ test('실제 회사 서버 길(운영 조각 6-B · 서버 검수 GA2): 영상 �
   const seats=await f.staff('/api/settings/pulse-capacity/seats',{body:{video:0,photo:5,queue:6}});assert.equal(seats.status,200,JSON.stringify(seats.data));
   const a=await f.upload('a.png'),b=await f.upload('b.png');
   const option=(assetId,name)=>({name,sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId,recommended:name==='아니, 잠깐'});
-  await f.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M06',price:290000,revisions:2});
+  await f.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M11',price:290000,revisions:2});
   assert.equal(f.row.studio.request.directionProposal.seat,'queue');
   await f.customerAct({action:'answer_direction',optionId:(await f.room()).project.studio.request.directionProposal.options[0].id});
   await f.enable();
@@ -866,7 +866,7 @@ test('셋째 서버 검수 GA4: 자동 안내를 부르는 사이 담당자가 �
   await f.act({action:'request_confirm'});
   const a=await f.upload('a.png'),b=await f.upload('b.png'),day=new Date(Date.parse(f.clock())+9*3600000);day.setUTCDate(day.getUTCDate()+10);
   const option=(assetId,name)=>({name,sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId,recommended:name==='아니, 잠깐'});
-  await f.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M06',price:290000,dueDate:day.toISOString().slice(0,10),revisions:2});
+  await f.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a,'아니, 잠깐'),option(b,'톡')],modelId:'M11',price:290000,dueDate:day.toISOString().slice(0,10),revisions:2});
   await f.customerAct({action:'answer_direction',optionId:(await f.room()).project.studio.request.directionProposal.options[0].id});
   await f.act(scene());await f.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await f.customerAct({action:'approve_draft',round:1});
   await f.act({action:'payment_request',guide:GUIDE,amount:290000});

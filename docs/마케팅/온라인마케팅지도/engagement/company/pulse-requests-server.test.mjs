@@ -8,7 +8,7 @@ import {workspaceMediaNames} from './workspace-media.mjs';
 import {normalizeRequestAnswers,requestFileKind,validRequestFile,REQUEST_LIMITS,carryToStrategy,finishLines,fitNotes} from './pulse-requests.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
-const answers=(extra={})=>({name:'오미톡 오미자 스파클링',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 캔에 맛이 다섯 번 바뀐다',action:'buy',screenText:'다섯 가지 맛, 톡.',avoid:['갈증 해소'],win:'impact',refs:[{url:'https://youtu.be/example',points:['카메라 · 속도'],why:''}],models:['M06'],date:'2026-11-21',approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',consent:true,rights:true,...extra});
+const answers=(extra={})=>({name:'오미톡 오미자 스파클링',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 캔에 맛이 다섯 번 바뀐다',action:'buy',screenText:'다섯 가지 맛, 톡.',avoid:['갈증 해소'],win:'impact',refs:[{url:'https://youtu.be/example',points:['카메라 · 속도'],why:''}],models:['M11'],date:'2026-11-21',approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',consent:true,rights:true,...extra});
 async function fixture(t,extra={}){
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-request-'));
   let clockAt=null;
@@ -35,10 +35,10 @@ async function fixture(t,extra={}){
 test('answers keep only known choices and never trust file lists from the page',()=>{
   const clean=normalizeRequestAnswers(answers({slots:{front:{none:true,files:[{diskName:'x'}]}}}));
   assert.deepEqual(clean.slots,{front:{none:true}});
-  assert.equal(clean.models[0],'M06');
+  assert.equal(clean.models[0],'M11');
   assert.throws(()=>normalizeRequestAnswers({...answers(),extra:1}));
   assert.throws(()=>normalizeRequestAnswers(answers({kind:'weapons'})));
-  assert.throws(()=>normalizeRequestAnswers(answers({models:['F01','F02','F03']})));
+  assert.throws(()=>normalizeRequestAnswers(answers({models:['F12','F13','F14']})));
 });
 test('typing never trips autosave: shape checks wait for sending, and bare addresses are fixed up',()=>{
   for(const extra of [{pageUrl:'naver.'},{pageUrl:'javascript:alert(1)'},{email:'kim@'},{phone:'010'},{refs:[{url:'youtu',points:[],why:''}]},{date:'2026-02-31'}])assert.doesNotThrow(()=>normalizeRequestAnswers(answers(extra)),JSON.stringify(extra));
@@ -193,7 +193,7 @@ test('confirming carries answers into the production design without overwriting 
   assert.equal(next.data.product,'오미톡 오미자 스파클링');
   assert.equal(next.data.aspectRatio,'9:16');
   assert.equal(next.data.durationSeconds,15);
-  assert.equal(next.data.castingSelection.modelId,'M06');
+  assert.equal(next.data.castingSelection.modelId,'M11');
   assert.equal(next.revision,2);
   assert.equal(next.history.length,1);
   assert.match(next.data.notes,/무엇으로 이길지: 한 장면의 임팩트로/);
@@ -319,7 +319,7 @@ test('staff confirm, ask, draft round and customer approval move the project on'
   const id=sent.data.projectId;
   let row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
   const act=async (body,expected=200)=>{const result=await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,...body}});assert.equal(result.status,expected,JSON.stringify(result.data));if(expected===200)row=result.data.project;return row;};
-  await act({action:'request_note',note:{by:'Claude',summary:'로고만 받으면 돼요',lines:['운동 끝 첫 모금, 다섯 가지 맛이 톡.'],model:'한결',ref:'',risks:['라벨 글자는 멈춘 컷에만']}});
+  await act({action:'request_note',note:{by:'Claude',summary:'로고만 받으면 돼요',lines:['운동 끝 첫 모금, 다섯 가지 맛이 톡.'],model:'태혁',ref:'',risks:['라벨 글자는 멈춘 컷에만']}});
   assert.equal(row.studio.request.notes.length,1);
   await act({action:'request_ask',items:[{label:'로고 파일',why:'끝 화면에 얹어요'}]});
   assert.equal(row.studio.request.status,'asking');
@@ -376,7 +376,7 @@ test('a customer who left the model to us confirms it before any picture is made
   await act({action:'request_confirm'});
   await act({action:'save_scene',title:'컷 1',description:'',narration:'',screenText:'',duration:3,visibility:'customer'});
   await act({action:'send_draft',oneLine:'한 문장',note:''},409);
-  await act({action:'propose_model',modelId:'M06',note:'운동 끝난 얼굴이 잘 어울려요'});
+  await act({action:'propose_model',modelId:'M11',note:'운동 끝난 얼굴이 잘 어울려요'});
   let room=(await f.call('/pulse/api/project')).data;
   assert.equal(room.project.studio.request.modelProposal.status,'open');
   const customerAct=async (body,expected=200)=>{const result=await f.call('/pulse/api/studio',{body:{revision:room.project.revision,...body},csrf:room.csrf});assert.equal(result.status,expected,JSON.stringify(result.data));if(expected===200)room=result.data;return result;};
@@ -385,12 +385,12 @@ test('a customer who left the model to us confirms it before any picture is made
   assert.equal(room.project.studio.request.modelProposal.status,'declined');
   row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
   await act({action:'send_draft',oneLine:'한 문장',note:''},409);
-  await act({action:'propose_model',modelId:'F01',note:''});
+  await act({action:'propose_model',modelId:'F12',note:''});
   room=(await f.call('/pulse/api/project')).data;
   await customerAct({action:'answer_model',accept:true});
-  assert.deepEqual(room.project.studio.request.answers.models,['F01']);
+  assert.deepEqual(room.project.studio.request.answers.models,['F12']);
   row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
-  assert.equal(row.studio.strategy.data.castingSelection.modelId,'F01','the chosen model reaches the production design after the check');
+  assert.equal(row.studio.strategy.data.castingSelection.modelId,'F12','the chosen model reaches the production design after the check');
   await act({action:'send_draft',oneLine:'한 문장',note:''});
   assert.equal(row.studio.request.rounds.length,1);
 });
@@ -407,7 +407,7 @@ test('a customer cannot use staff actions and staff cannot speak for the custome
   const f=await fixture(t),draft=await f.start();
   const sent=await f.call('/pulse/api/request/submit',{body:{answers:answers()},csrf:draft.csrf});
   const room=(await f.call('/pulse/api/project')).data;
-  for(const body of [{action:'request_note',note:{summary:'x'}},{action:'request_confirm'},{action:'request_ask',items:[{label:'x'}]},{action:'send_draft',oneLine:'x',note:''},{action:'propose_model',modelId:'M06',note:''}]){
+  for(const body of [{action:'request_note',note:{summary:'x'}},{action:'request_confirm'},{action:'request_ask',items:[{label:'x'}]},{action:'send_draft',oneLine:'x',note:''},{action:'propose_model',modelId:'M11',note:''}]){
     const result=await f.call('/pulse/api/studio',{body:{revision:room.project.revision,...body},csrf:room.csrf});assert.equal(result.status,403,body.action);
   }
   const row=(await f.staff('/api/client-projects/'+sent.data.projectId+'/studio')).data.project;
@@ -541,7 +541,7 @@ test('each step tells the right person, and saving scenes stays quiet until a ro
   let row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
   const act=async body=>{const result=await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,...body}});assert.equal(result.status,200,JSON.stringify(result.data));row=result.data.project;};
   await act({action:'request_ask',items:[{label:'로고 파일'}]});
-  await act({action:'propose_model',modelId:'M06',note:''});
+  await act({action:'propose_model',modelId:'M11',note:''});
   await act({action:'request_confirm'});
   await act({action:'save_scene',title:'컷 1',description:'',narration:'',screenText:'',duration:3,visibility:'customer'});
   assert.equal(events().some(event=>event[0]==='scene_ready'),false);

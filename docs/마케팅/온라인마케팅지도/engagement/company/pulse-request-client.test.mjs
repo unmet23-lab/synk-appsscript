@@ -12,7 +12,7 @@ import {deskView} from './public/pulse-app/desk-view.mjs';
 import {deskQueue} from './public/pulse-app/room-view.mjs';
 
 // 화면과 서버가 같은 말을 쓰는지. 어긋나면 자동 저장이 조용히 끊기거나 이어 쓰기에서 답이 사라진다(Fable 설계 검토 P1-3 · P1-4).
-const full=()=>({...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],paid:true,package:'s15',slots:{logo:{none:true,files:[]},front:{files:[{id:'a',slot:'front',fileName:'a.png'}]}},size:'355ml',useNote:'뚜껑을 돌려요',pageUrl:'https://example.com/a',driveUrl:'https://example.com/d',audience:'20대',oneThing:'맛이 바뀐다',action:'buy',screenText:'톡',avoid:['갈증 해소'],avoidNote:'경쟁사',facts:'12만 개',notice:'alcohol',noticeText:'경고 문구',win:'impact',bold:'twist',voice:'narration',refs:[{url:'https://youtu.be/x',points:['색감 · 빛'],why:'끝 장면'}],avoidFeel:'홈쇼핑',models:['M06','F02'],modelChoice:'',date:'2026-11-21',dateFree:false,approver:'many',approverName:'대표님',contactName:'김합성',company:'합성 음료',email:'a@pulse-synthetic.test',phone:'010-0000-0000',consent:true,rights:true});
+const full=()=>({...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],paid:true,package:'s15',slots:{logo:{none:true,files:[]},front:{files:[{id:'a',slot:'front',fileName:'a.png'}]}},size:'355ml',useNote:'뚜껑을 돌려요',pageUrl:'https://example.com/a',driveUrl:'https://example.com/d',audience:'20대',oneThing:'맛이 바뀐다',action:'buy',screenText:'톡',avoid:['갈증 해소'],avoidNote:'경쟁사',facts:'12만 개',notice:'alcohol',noticeText:'경고 문구',win:'impact',bold:'twist',voice:'narration',refs:[{url:'https://youtu.be/x',points:['색감 · 빛'],why:'끝 장면'}],avoidFeel:'홈쇼핑',models:['M07','F12'],modelChoice:'',date:'2026-11-21',dateFree:false,approver:'many',approverName:'대표님',contactName:'김합성',company:'합성 음료',email:'a@pulse-synthetic.test',phone:'010-0000-0000',consent:true,rights:true});
 
 test('the server accepts every field and every choice the page can send',()=>{
   assert.doesNotThrow(()=>normalizeRequestAnswers(answersForServer(emptyAnswers())));
@@ -171,7 +171,7 @@ test('the room says whose turn it is at every step of the promised three checks'
     [request(),'check'],
     [request({asks:[{id:'a',label:'로고',status:'open'}]}),'ask'],
     [request({status:'confirmed'}),'prepare'],
-    [request({status:'confirmed',modelProposal:{modelId:'M06',status:'open'}}),'model'],
+    [request({status:'confirmed',modelProposal:{modelId:'M07',status:'open'}}),'model'],
     [request({status:'confirmed',rounds:[round('script')]}),'script'],
     [request({status:'confirmed',rounds:[round('script',{feedbackAt:'t',changes:1})]}),'revise'],
     [request({status:'confirmed',rounds:[round('script',{approvedAt:'t'})]}),'prepare-images'],
@@ -190,10 +190,10 @@ test('the room says whose turn it is at every step of the promised three checks'
   assert.ok(ROOM_STAGES.some(stage=>stage.id===roomStage('deliver')));
 });
 test('room and draft models read real project data',()=>{
-  const r=request({status:'confirmed',modelProposal:{modelId:'M06',status:'open',note:'잘 어울려요'}});
+  const r=request({status:'confirmed',modelProposal:{modelId:'M07',status:'open',note:'잘 어울려요'}});
   const room=roomModel(project(r));
   assert.equal(room.state,'model');
-  assert.equal(room.proposal.name,'한결');
+  assert.equal(room.proposal.name,'노아');
   assert.equal(room.proposal.note,'잘 어울려요');
   const draft=draftModel(project(request({status:'confirmed',answers:{...r.answers,channels:['youtube']},rounds:[{round:1,kind:'images',oneLine:'한 문장',scenes:[{id:'s',revision:1}]}]})));
   assert.equal(draft.ratio,'16:9');
@@ -209,10 +209,10 @@ test('the room lists only what the customer sent, and the draft shows the decide
   assert.equal(roomModel(project(request({status:'confirmed',modelProposal:{modelId:'없는 모델',status:'open'}}))).proposal,null,'no empty proposal card');
   const round=[{round:1,kind:'script',oneLine:'한 문장',scenes:[{id:'s',revision:1}]}],answers={...request().answers,models:[]};
   const draft=(extra,strategy={})=>{const p=project(request({status:'confirmed',answers,rounds:round,...extra}));return draftModel({...p,studio:{...p.studio,strategy:{data:strategy}}}).model?.id||null;};
-  assert.equal(draft({modelProposal:{modelId:'M06',status:'declined'}}),null,'a declined model is not shown');
-  assert.equal(draft({modelProposal:{modelId:'M06',status:'accepted'}}),'M06');
-  assert.equal(draft({modelProposal:{modelId:'M06',status:'accepted'}},{castingSelection:{modelId:'F02'}}),'F02','what the production plan says wins');
-  assert.equal(draft({answers:{...answers,models:['M01']}}),'M01');
+  assert.equal(draft({modelProposal:{modelId:'M07',status:'declined'}}),null,'a declined model is not shown');
+  assert.equal(draft({modelProposal:{modelId:'M07',status:'accepted'}}),'M07');
+  assert.equal(draft({modelProposal:{modelId:'M07',status:'accepted'}},{castingSelection:{modelId:'F13'}}),'F13','what the production plan says wins');
+  assert.equal(draft({answers:{...answers,models:['M11']}}),'M11');
 });
 test('the desk flags what staff must look at, and retired requests still open',()=>{
   const checks=deskChecks(project(request({answers:{...request().answers,kind:'food',screenText:'11월 출시',oneThing:'갈증 해소 최고',avoid:['갈증 해소']}})));
@@ -283,8 +283,8 @@ test('the room asks only what is open and offers the extra work staff requested'
   const r=request({asks:[{id:'a',label:'로고 파일',why:'끝 화면에 얹어요',status:'open'},{id:'b',label:'받은 것',status:'answered',answer:'네'}]});
   const html=projectView(roomState2(r));
   assert.match(html,/data-form="ask" data-id="a"/);assert.match(html,/끝 화면에 얹어요/);assert.match(html,/「받은 것」에 답했어요/,'an answered ask is a line in the journal');
-  const model=projectView(roomState2(request({modelProposal:{modelId:'M06',status:'open',note:'잘 어울려요'}})));
-  assert.match(model,/이 모델로 갈까요/);assert.match(model,/data-room-do="model-accept"/);assert.match(model,/data-hall-key="models:M06:[^"]*"/);assert.match(model,/data-hall-id="F08"/);assert.match(model,/data-hall-id="IP01"/);assert.doesNotMatch(model,/data-hall-id="F01"/);assert.match(model,/영상 전 확인/);
+  const model=projectView(roomState2(request({modelProposal:{modelId:'M07',status:'open',note:'잘 어울려요'}})));
+  assert.match(model,/이 모델로 갈까요/);assert.match(model,/data-room-do="model-accept"/);assert.match(model,/data-hall-key="models:M07:[^"]*"/);assert.match(model,/data-hall-id="F08"/);assert.match(model,/data-hall-id="IP01"/);assert.doesNotMatch(model,/data-hall-id="(?:F0[1-7]|M0[12456])"/,'the twelve old stock models removed on 12-09');assert.match(model,/영상 전 확인/);
   const kickoff=projectView(roomState2(request(),{kickoff:{enabled:true,status:'waiting'}}));
   // 판 3: 준비 자료 · 바뀐 내용 · 납품 규격은 탭을 옮기지 않고 방 아래 준비 칸으로.
   assert.match(kickoff,/제작 전에 준비할 자료가 있어요/);assert.match(kickoff,/data-room-do="paper" data-paper="kickoff"/);assert.doesNotMatch(kickoff,/data-tab="strategy"/);
@@ -314,9 +314,9 @@ test('the desk shows staff what to do at each stage and never reaches the custom
 test('staff and customer dialogs for the request flow are complete',()=>{
   // 12-08 3축 개편 · 12-09 2팀 + 솔로 3인: 고객의 「다른 모델로 바꾸기」는 아이돌 8명 · 전속 솔로 모델 3명 + 오리지널 캐릭터 5종(16)만 — 예전 일반 모델과 퇴역한 다섯 명은 내놓지 않는다.
   assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,ACTIVE_ROSTER_MODELS.length);assert.equal(ACTIVE_ROSTER_MODELS.length,16);
-  for(const id of ['M01','F01','F07','M06','F09','F10','F11','M09','M10'])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
+  for(const id of ['F09','F10','F11','M09','M10',...['M01','M02','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07']])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
   assert.match(dialogContent('desk-ask',{suggested:'로고 파일'}),/로고 파일/);
-  const propose=dialogContent('desk-propose',{kind:'food',modelId:'M06'});assert.match(propose,/value="M06" selected/);assert.match(propose,/이 업종에 맞음/);
+  const propose=dialogContent('desk-propose',{kind:'food',modelId:'M07'});assert.match(propose,/value="M07" selected/);assert.match(propose,/이 업종에 맞음/);
   assert.match(dialogContent('desk-send',{count:2,kind:'images',oneLine:'한 문장'}),/data-form="desk-send"/);
   // 판 4: 「그림은 두고 글 콘티 판으로」는 결제 흐름 서버에서만(옛 서버는 kind 칸을 거절한다). 결제 전에는 글 콘티 판으로만, 결제 뒤에는 고를 수 있다.
   const oldServer=dialogContent('desk-send',{count:2,kind:'images',oneLine:'한 문장',paid:true});
@@ -484,10 +484,10 @@ test('GA1 · F1: public drafts drop retired models on open while submitted proje
     r2.flow.unmount?.();
     // 방 안 의뢰서 길(personaPhotos:false): 열기만 해서는 예전 선택을 지우거나 save를 부르지 않는다(Fable F1).
     let projSaves=0;
-    const proj={...emptyAnswers(),kind:'beauty',models:['M01','F09'],modelChoice:''};
+    const proj={...emptyAnswers(),kind:'beauty',models:['M09','F09'],modelChoice:''};
     const p1=mount(proj,{step:'review',customExclusive:false,personaPhotos:false,save(){projSaves++;return Promise.resolve();}});
     await new Promise(r=>setTimeout(r,650));
-    assert.deepEqual(proj.models,['M01','F09'],'방 안 의뢰서는 열기만 해서는 예전 선택을 지우지 않는다');
+    assert.deepEqual(proj.models,['M09','F09'],'방 안 의뢰서는 열기만 해서는 예전 선택을 지우지 않는다');
     assert.equal(projSaves,0,'방 안 의뢰서는 열기만 해서는 자동 저장하지 않는다');
     p1.flow.unmount?.();
     assert.equal(projSaves,0,'닫을 때도 변경이 없으면 저장하지 않는다');

@@ -83,5 +83,6 @@ test('공개 전환 검사는 기존 공개 모델의 자산 · 명단 줄을 �
   assert.ok(lines.length>=10);
   assert.ok(lines.some((l)=>/준비 단계: 준비 목록에 없는 코드라 건너뜀/.test(l)&&l.includes('통과')));
   for(const l of lines)assert.ok(l.includes('통과'),l);
-  assert.ok(r.stdout.includes("[전체] 통과 화면 글 인원수"));
+  // 화면 글에 「모델 N명」을 박은 줄이 있으면 모두 전환 뒤 인원수와 같아야 한다(12-09 옛 스톡모델 삭제 뒤로는 그런 줄이 없다 — 없어도 통과).
+  assert.doesNotMatch(r.stdout,/[전체] 빠짐/);
 });

@@ -88,13 +88,13 @@ export function syncCastingChoices(form,values={}){
 
 // ── 캐스팅북 문의 → 제작 설계(2026-10-19) ──
 // 손님은 캐스팅북 문의 글을 보내기만 한다. 담당자는 그 글을 통째로 붙여 넣으면 된다. 캐스팅북이 쓰는 사람 글 줄을 읽는다:
-//   크몽 「[진행하고 싶은 모델]」·「[함께 고민 중인 모델]」·「[고른 모델]」 아래 「1. F02 하린 (…)」 + 「   헤어 2번 …」,
-//   발주서 메모 「[진행할 모델] F02 …」·「[함께 고민 중인 모델] F04 …」·「[모델 1] F02 …」 + 「헤어: 2번 …」(번호는 1부터).
+//   크몽 「[진행하고 싶은 모델]」·「[함께 고민 중인 모델]」·「[고른 모델]」 아래 「1. F12 카린 (…)」 + 「   헤어 2번 …」,
+//   발주서 메모 「[진행할 모델] F12 …」·「[함께 고민 중인 모델] F08 …」·「[모델 1] F12 …」 + 「헤어: 2번 …」(번호는 1부터).
 // 사람 글 줄이 없을 때만 코드 「모델 코드.헤어 번호」(번호는 0부터, 캐스팅북 공유 주소 #p- 뒤·예전 문의 글 끝 줄·손으로 친 코드)를 읽는다.
 // 문의 글에 공유 주소가 함께 붙어 와도 손님이 고른 순서(「진행하고 싶은 모델」)가 담긴 사람 글 줄이 이긴다.
 // 이 앱에 아직 없는 모델(캐스팅북에 먼저 들어온 새 모델)은 unknown으로 돌려준다. 헤어 번호는 고른 모델의 헤어 1·2·3(original·look-2·look-3)이다.
 // 범위 밖이거나 글에 없는 번호는 그 칸만 미정으로 둔다(코드에는 9로 적어 다시 읽어도 미정).
-// 11-03 목소리를 뺐다: 예전에 나간 글의 「목소리 1번」 줄과 세 자리 코드 「F02.1.0」의 끝 번호(목소리)는 읽되 버린다.
+// 11-03 목소리를 뺐다: 예전에 나간 글의 「목소리 1번」 줄과 세 자리 코드 「F12.1.0」의 끝 번호(목소리)는 읽되 버린다.
 const CODE_HAIR=['original','look-2','look-3'];
 // 앞 경계는 뒤보기((?<!…)) 대신 잡는 묶음으로 본다: 뒤보기는 Safari 16.4부터라 그 전 iPhone에서 이 모듈(앱 전체)이 열리지 않는다.
 const CODE_TOKEN=/(^|[^A-Za-z0-9.])([A-Za-z]\d\d)\.(\d)(?:\.\d)?(?![A-Za-z0-9]|\.\d)/g;
@@ -122,7 +122,7 @@ export function readCastingCode(text){
   const source=String(text??'').slice(0,200000),items=[],unknown=[],codes=[],seen=new Set();
   const digit=n=>Number.isInteger(n)&&n>=0&&n<=8?n:9;
   const add=(raw,hair,lead=false)=>{
-    // 같은 모델은 한 번만 세므로 명단(11-02 열세 명)보다 많아질 수 없다 — 패키지에 열 명 넘게 담아도 버리지 않는다.
+    // 같은 모델은 한 번만 세므로 명단보다 많아질 수 없다 — 패키지에 열 명 넘게 담아도 버리지 않는다.
     const id=raw.toUpperCase();if(seen.has(id))return;seen.add(id);
     const code=`${id}.${digit(hair)}`;codes.push(code);
     const model=CASTING_MODELS.find(m=>m.id===id);
@@ -157,7 +157,7 @@ export function castingCodeLabel(item){
 export function castingCodeResult({text='',saved={},review='',fromIntake=false}={}){
   if(!String(text).trim())return '<p class="small">고객이 캐스팅북에서 보낸 문의 글을 통째로 붙여 넣어 주세요. 고른 모델·헤어를 읽어요.</p>';
   const {items,unknown}=readCastingCode(text);
-  if(!items.length&&!unknown.length)return '<p class="small casting-code-miss">캐스팅북 조합을 찾지 못했어요. 캐스팅북 문의 글의 「1. F02 하린」과 「헤어 2번」 줄이 들어 있어야 해요.</p>';
+  if(!items.length&&!unknown.length)return '<p class="small casting-code-miss">캐스팅북 조합을 찾지 못했어요. 캐스팅북 문의 글의 「1. F12 카린」과 「헤어 2번」 줄이 들어 있어야 해요.</p>';
   const same=item=>saved?.modelId===item.modelId&&(saved.hair||'')===item.hair;
   const rows=items.map(item=>{const model=codeModel(item),hair=CODE_HAIR.indexOf(item.hair);
     return `<li class="casting-code-item${item.lead?' is-lead':''}">${model.image?`<img src="${esc(model.image)}" alt="" width="44" height="58" loading="lazy">`:''}<div class="casting-code-who"><strong>${esc(model.name)} <small>${esc(model.id)}</small>${item.lead?' <span class="tag berry">고객이 고른 모델</span>':''}</strong><dl><div><dt>헤어</dt><dd>${hair>=0?`${hair+1} · ${esc(model.hairLabels[hair])}`:'미정'}</dd></div></dl></div>${same(item)?'<span class="tag green">지금 저장된 조합</span>':`<button type="button" class="button primary" data-action="casting-code-save" data-code="${esc(item.code)}" aria-label="${esc(model.name)} 조합으로 저장">이 조합으로 저장</button>`}</li>`;}).join('');
@@ -169,5 +169,5 @@ export function castingCodeResult({text='',saved={},review='',fromIntake=false}=
 const josa=word=>{const code=String(word||'').trim().slice(-1).charCodeAt(0)-0xac00;if(code<0||code>11171)return '(으)로';const last=code%28;return last===0||last===8?'로':'으로';};
 // open: 담당자가 접거나 편 상태(null이면 글이 있을 때 편다). 접어 둔 칸이 화면을 다시 그릴 때마다 열리지 않게 한다(검수 10-19).
 export function castingCodeBox({text='',saved={},review='',fromIntake=false,open=null}={}){
-  return `<details class="casting-code"${(open??!!String(text).trim())?' open':''}><summary><span><strong>캐스팅북 문의로 채우기</strong><small>고객이 캐스팅북에서 고른 모델·헤어를 그대로 저장해요</small></span></summary><div class="casting-code-body"><label class="field">고객이 보낸 캐스팅북 문의 글<textarea data-casting-code rows="3" maxlength="20000" spellcheck="false" autocomplete="off" placeholder="예: [진행하고 싶은 모델] 1. F02 하린 … 헤어 2번 하이 포니테일">${esc(text)}</textarea></label><div class="casting-code-result" data-casting-code-result aria-live="polite">${castingCodeResult({text,saved,review,fromIntake})}</div></div></details>`;
+  return `<details class="casting-code"${(open??!!String(text).trim())?' open':''}><summary><span><strong>캐스팅북 문의로 채우기</strong><small>고객이 캐스팅북에서 고른 모델·헤어를 그대로 저장해요</small></span></summary><div class="casting-code-body"><label class="field">고객이 보낸 캐스팅북 문의 글<textarea data-casting-code rows="3" maxlength="20000" spellcheck="false" autocomplete="off" placeholder="예: [진행하고 싶은 모델] 1. F12 카린 … 헤어 2번 슬릭 하이 포니테일">${esc(text)}</textarea></label><div class="casting-code-result" data-casting-code-result aria-live="polite">${castingCodeResult({text,saved,review,fromIntake})}</div></div></details>`;
 }

@@ -1,7 +1,7 @@
 /* SYNK PULSE 캐스팅북 리디자인 — 2026-12-08 (승인 시안 docs/디자인/PULSE_캐스팅북_리디자인_20261208/app.js 이식)
    뷰: #roster(기본) · #all · #lineup · #m-<code>[-<탭>] · #pkg · #pkg-inq · #p-<share>[-inq]
    구판 주소도 연다: #board · #swipe → 로스터, #row[-<code>] → 전체(또는 모델 북), #g-<팀> → 로스터의 그 팀,
-   #m-<code>-book|dig|hair|prof … → 새 탭(없는 탭 · 옛 motion은 화보), #F02 → 모델 북.
+   #m-<code>-book|dig|hair|prof … → 새 탭(없는 탭 · 옛 motion은 화보), #F12 → 모델 북.
    자료는 build-site.cjs가 심은 <script id="data">를 바로 읽는다. 판단(추천 · 문의 글 · 공유 코드 · 조사)은 casting-logic.js(전역 CastingLogic)만 쓴다. */
 (() => {
   'use strict';

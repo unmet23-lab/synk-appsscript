@@ -4,7 +4,7 @@ import {emptyCastingSelection,emptyStrategyData,normalizeCastingSelection,normal
 
 const data={objective:'brand',product:'합성 제품',audience:'합성 고객',channels:['instagram'],primaryPromise:'오래 쓰는 제품',value1:'편안함',evidence1:'합성 내구성 시험 장면',value2:'튼튼함',memoryHook:'제품 이름',desiredAction:'자세히 보기'};
 // voice는 11-03에 뺀 목소리 칸이다(유호님 「둘 다 전부 빼기」): 저장 모양을 지키려고 키는 남고 값은 늘 비어 있다.
-const selection={modelId:'F01',hair:'wave',makeup:'natural',jacket:'blazer',top:'shirt',bottom:'trousers',voice:'',earrings:'stud',ring:'simple',outfit:'',notes:'밝은 분위기'};
+const selection={modelId:'F12',hair:'wave',makeup:'natural',jacket:'blazer',top:'shirt',bottom:'trousers',voice:'',earrings:'stud',ring:'simple',outfit:'',notes:'밝은 분위기'};
 const staff={author:'staff',authorId:'synthetic-staff',authorName:'합성 담당자',at:'2026-10-12T00:00:00.000Z'},customer={author:'customer',authorId:'synthetic-customer',authorName:'합성 고객',at:'2026-10-12T00:01:00.000Z'};
 const save=(state,input,stamp=staff)=>applyStrategyAction(state,{action:'save_strategy',strategy:input},stamp);
 const request=state=>applyStrategyAction(state,{action:'request_strategy_review'},staff);
@@ -19,24 +19,26 @@ test('old strategies receive an optional, independent casting selection without 
   assert.deepEqual(normalizeStrategyData(data).castingSelection,empty);
   assert.equal(strategyReadiness(normalizeStrategyData(data)).ready,true);
   assert.ok(request(save(null,data)).request,'casting is not required to request strategy review');
-  read.data.castingSelection.modelId='M01';assert.deepEqual(view.data.castingSelection,empty);
+  read.data.castingSelection.modelId='M11';assert.deepEqual(view.data.castingSelection,empty);
   const first=emptyStrategyData(),second=emptyStrategyData();first.castingSelection.hair='short';assert.equal(second.castingSelection.hair,'');
-  assert.deepEqual(strategyOf({data:{castingSelection:{modelId:'M01'}}}).data.castingSelection,{...empty,modelId:'M01'});
+  assert.deepEqual(strategyOf({data:{castingSelection:{modelId:'M11'}}}).data.castingSelection,{...empty,modelId:'M11'});
 });
 
 test('all prepared model and style options normalize without loose coercion, and a legacy voice stays empty',()=>{
-  const enums={modelId:['','M01','F01','F02','F03','M02','F04','M03'],hair:['','original','look-2','look-3','short','bob','long-straight','wave','updo','custom'],makeup:['','natural','clean','glow','smoky','custom'],jacket:['','none','blazer','casual','leather','custom'],top:['','tshirt','shirt','knit','blouse','custom'],bottom:['','trousers','denim','skirt','custom'],earrings:['','none','stud','hoop','drop','custom'],ring:['','none','simple','layered','custom'],outfit:['','fullbody','look-1','look-2']};
-  for(const [key,values]of Object.entries(enums))for(const value of values){const input={modelId:'M01',[key]:value};assert.equal(normalizeCastingSelection(input)[key],value,key+': '+value);}
+  const enums={modelId:['','M11','F12','F13','F14','M12','F15','M03'],hair:['','original','look-2','look-3','short','bob','long-straight','wave','updo','custom'],makeup:['','natural','clean','glow','smoky','custom'],jacket:['','none','blazer','casual','leather','custom'],top:['','tshirt','shirt','knit','blouse','custom'],bottom:['','trousers','denim','skirt','custom'],earrings:['','none','stud','hoop','drop','custom'],ring:['','none','simple','layered','custom'],outfit:['','fullbody','look-1','look-2']};
+  for(const [key,values]of Object.entries(enums))for(const value of values){const input={modelId:'M11',[key]:value};assert.equal(normalizeCastingSelection(input)[key],value,key+': '+value);}
   // 옛 화면이 보내는 목소리 A·B·C(모델 없이도)는 받되 비운다.
-  for(const voice of ['','A','B','C'])for(const modelId of ['','M01']){const result=normalizeCastingSelection({modelId,voice});assert.deepEqual(result,{...emptyCastingSelection(),modelId},voice+'/'+modelId);}
+  for(const voice of ['','A','B','C'])for(const modelId of ['','M11']){const result=normalizeCastingSelection({modelId,voice});assert.deepEqual(result,{...emptyCastingSelection(),modelId},voice+'/'+modelId);}
   assert.deepEqual(normalizeStrategyData({...data,castingSelection:selection}).castingSelection,selection);
   const normalized=normalizeCastingSelection({...selection,notes:'  요청\n사항\t확인  '});assert.equal(normalized.notes,'요청\n사항\t확인');
   assert.equal(normalizeCastingSelection({notes:'x'.repeat(1000)}).notes.length,1000);
 });
 
 test('invalid nested keys, types, options, control characters and unknown voice values are rejected',()=>{
-  for(const input of [undefined,null,[],false,7,'F01',{extra:'hidden'},{notes:{private:'hidden'}},{notes:null},{notes:undefined},{notes:'x'.repeat(1001)},{notes:'bad\u0000value'},{notes:'bad\u001fvalue'},{modelId:'M99'},{voice:'D'},{modelId:'F01',voice:'a'}])rejects(()=>normalizeStrategyData({castingSelection:input}));
-  for(const key of ['modelId','hair','makeup','jacket','top','bottom','voice','earrings','ring','outfit'])for(const value of [null,undefined,0,false,[],{},'unknown'])rejects(()=>normalizeCastingSelection({modelId:'M01',[key]:value}));
+  // 2026-12-09 유호님 지시로 지운 옛 스톡모델 12명의 ID는 더 이상 받지 않는다.
+  for(const modelId of ['M01','M02','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07'])rejects(()=>normalizeCastingSelection({modelId}));
+  for(const input of [undefined,null,[],false,7,'F12',{extra:'hidden'},{notes:{private:'hidden'}},{notes:null},{notes:undefined},{notes:'x'.repeat(1001)},{notes:'bad\u0000value'},{notes:'bad\u001fvalue'},{modelId:'M99'},{voice:'D'},{modelId:'F12',voice:'a'}])rejects(()=>normalizeStrategyData({castingSelection:input}));
+  for(const key of ['modelId','hair','makeup','jacket','top','bottom','voice','earrings','ring','outfit'])for(const value of [null,undefined,0,false,[],{},'unknown'])rejects(()=>normalizeCastingSelection({modelId:'M11',[key]:value}));
   rejects(()=>save(null,{...data,castingSelection:{...selection,privateAssetUrl:'https://example.test/private'}}));
 });
 
@@ -53,7 +55,7 @@ test('legacy clients preserve selections and explicit empty fields clear them',(
 
 test('a customer casting change keeps the confirmed plan; staff casting changes and plan edits need a new confirmation',()=>{
   const confirmed=confirm(request(save(null,{...data,castingSelection:selection})));
-  const changed={...selection,modelId:'M02',hair:'short'};
+  const changed={...selection,modelId:'M12',hair:'short'};
   // The confirmation covers the message, evidence, action and requests, so a customer's own model or style choice carries it to the new version.
   const next=save(confirmed,{...data,castingSelection:changed},customer);
   assert.equal(next.revision,2);assert.deepEqual(next.data.castingSelection,changed);
@@ -66,7 +68,7 @@ test('a customer casting change keeps the confirmed plan; staff casting changes 
   assert.throws(()=>confirm(again),error=>error.status===409);
   assert.equal(save(next,{...data,castingSelection:changed},customer),next,'saving unchanged content keeps the version, request and confirmation');
   // Staff casting edits and any plan edit go back to the customer for a new confirmation.
-  for(const edited of [save(next,{...data,castingSelection:{...changed,modelId:'F03',voice:''}}),save(next,{...data,primaryPromise:'바뀐 약속',castingSelection:{...changed,modelId:'F03',voice:''}},customer)]){
+  for(const edited of [save(next,{...data,castingSelection:{...changed,modelId:'F14',voice:''}}),save(next,{...data,primaryPromise:'바뀐 약속',castingSelection:{...changed,modelId:'F14',voice:''}},customer)]){
     assert.equal(edited.revision,3);assert.equal(edited.request,null);assert.equal(edited.confirmation,null);
     assert.equal(edited.history.at(-1).confirmation.strategyRevision,2);
     assert.throws(()=>confirm(request(edited),2),error=>error.status===409);
@@ -97,9 +99,9 @@ test('public current and historical selections expose only validated strings and
   assert.deepEqual(view.data.castingSelection,selection);assert.deepEqual(view.history[0].data.castingSelection,selection);
   assert.doesNotMatch(JSON.stringify(view),/privateExtension|never-expose|authorId|synthetic-staff/);
   assert.deepEqual(Object.keys(view.data.castingSelection),Object.keys(emptyCastingSelection()));
-  const malformed={revision:1,data:{castingSelection:{modelId:'M99',voice:'A',hair:{private:'never-expose'},notes:{private:'never-expose'},extra:{private:'never-expose'}}},history:[{revision:0,data:{castingSelection:{modelId:'F01',notes:'bad\u0000value',private:'never-expose'}}}]};
+  const malformed={revision:1,data:{castingSelection:{modelId:'M99',voice:'A',hair:{private:'never-expose'},notes:{private:'never-expose'},extra:{private:'never-expose'}}},history:[{revision:0,data:{castingSelection:{modelId:'F12',notes:'bad\u0000value',private:'never-expose'}}}]};
   const safe=strategyView(malformed);
   assert.deepEqual(safe.data.castingSelection,emptyCastingSelection());
-  assert.deepEqual(safe.history[0].data.castingSelection,{...emptyCastingSelection(),modelId:'F01'});
+  assert.deepEqual(safe.history[0].data.castingSelection,{...emptyCastingSelection(),modelId:'F12'});
   assert.doesNotMatch(JSON.stringify(safe),/never-expose|private|M99/);
 });

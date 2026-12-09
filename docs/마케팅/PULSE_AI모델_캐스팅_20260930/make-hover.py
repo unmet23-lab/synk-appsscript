@@ -8,7 +8,7 @@ import cv2
 
 here = os.path.dirname(os.path.abspath(__file__))
 read = lambda p: cv2.imdecode(np.fromfile(os.path.join(here, p), dtype=np.uint8), cv2.IMREAD_COLOR)  # 한글 경로(절대 경로도 받음)
-want = set(sys.argv[1:])  # python make-hover.py F05 M04 … → 그 모델만(원본 사진이 이 PC에 있는 모델만 다시 만들 때)
+want = set(sys.argv[1:])  # python make-hover.py F12 M11 … → 그 모델만(원본 사진이 이 PC에 있는 모델만 다시 만들 때)
 for m in json.load(open(os.path.join(here, 'hover-align.json'), encoding='utf-8'))['models']:
     if want and m['code'] not in want:
         continue

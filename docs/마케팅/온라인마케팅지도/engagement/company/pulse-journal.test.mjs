@@ -57,8 +57,8 @@ test('journalModel: an earlier direction answer with no time sits right before t
   assert.deepEqual(timed.items.map(item=>item.id),['d:2','a:q1','d:1:no','d:1','q:sent']);
   assert.deepEqual([timed.items[2].at,timed.items[3].who,timed.items[3].name,timed.items[3].what],[T(7),'staff','박담당','방향 제안 1판을 보냈어요']);
   // 1b 전(방향 제안 없음 · 열린 모델 제안) · 판 2 전(mail 없음) · closeout 없음 · 빈 프로젝트
-  const old=journalModel(roomProject({status:'confirmed',modelProposal:{modelId:'M06',status:'open',note:'',at:T(5)}}));
-  assert.deepEqual(old.items.map(item=>item.what),['모델 한결을 제안했어요','의뢰서를 보냈어요']);
+  const old=journalModel(roomProject({status:'confirmed',modelProposal:{modelId:'M03',status:'open',note:'',at:T(5)}}));
+  assert.deepEqual(old.items.map(item=>item.what),['모델 유호를 제안했어요','의뢰서를 보냈어요']);
   for(const p of [null,{},{studio:{}},roomProject({},{versions:[{id:'x',kind:'preview',label:'1차'}]})]){const j=journalModel(p);assert.doesNotMatch(JSON.stringify(j),/undefined|NaN/);assert.doesNotMatch(journalView(j),/undefined|null|NaN/);}
 });
 

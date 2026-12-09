@@ -48,7 +48,7 @@ async function confirmed(t,extra={}){
 const option=(assetId,extra={})=>({name:'아니, 잠깐',sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고 친구 폰 앞'},{at:'0:11',text:'친구가 뺏어 마셔요'}],why:'',assetId,recommended:true,...extra});
 async function propose(h,extra={}){
   const a=await h.upload('wait.png'),b=await h.upload('tok.png');
-  await h.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a),option(b,{name:'톡',sentence:'캔 따는 소리에 코트가 멈춰요.',recommended:false})],modelId:'M06',price:390000,dueDate:dayAfter(10),revisions:2,...extra});
+  await h.act({action:'propose_direction',lead:'두 방향으로 나눴어요.',options:[option(a),option(b,{name:'톡',sentence:'캔 따는 소리에 코트가 멈춰요.',recommended:false})],modelId:'M07',price:390000,dueDate:dayAfter(10),revisions:2,...extra});
   return h.row.studio.request.directionProposal;
 }
 // 지금 저장된 세 곳: 의뢰 기록 · 제작 설계(정본) · 그때 고른 값의 기록.
@@ -63,9 +63,10 @@ test('every model has three outfit photos and three hair photos, and the ids are
     assert.deepEqual(set.outfits.map(item=>item.label),['기본 옷',model.photos[1].label,model.photos[2].label],model.id+' base outfit is named, looks keep the catalog labels');
     assert.deepEqual(set.hairs.map(item=>item.label),model.hairLabels.slice(0,3),model.id+' hair names are the hair labels');
     assert.deepEqual(set.hairs.slice(1).map(item=>item.src),[`./assets/casting/photos/${file}-hair-2.webp`,`./assets/casting/photos/${file}-hair-3.webp`]);
-    assert.equal(set.hairs[0].src,model.id==='F04'?'./assets/casting/photos/f04-hair-1.webp':model.image,model.id+' hair 1 is the portrait (F04: the casting book portrait in the same framing)');
+    assert.equal(set.hairs[0].src,model.image,model.id+' hair 1 is the portrait (12-09: the F04-only hair-1 photo left with the twelve old stock models)');
   }
   assert.equal(modelLooks('M99'),null);assert.equal(modelLooks(''),null);
+  for(const id of ['M01','M02','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07'])assert.equal(modelLooks(id),null,id+' was removed on 12-09');
 });
 
 test('the server says it takes outfit and hair, in both the customer and the staff view',async t=>{
@@ -78,15 +79,15 @@ test('the server says it takes outfit and hair, in both the customer and the sta
 test('picking a direction stores the outfit and hair in the request record, the production plan and the proposal; no field leaves it, empty means leave it to us',async t=>{
   const h=await confirmed(t),d=await propose(h);
   await h.cact({action:'answer_direction',optionId:d.options[0].id,outfit:'look-2',hair:'look-3'});
-  assert.deepEqual(await looks(h),{answers:{outfit:'look-2',hair:'look-3'},casting:{modelId:'M06',outfit:'look-2',hair:'look-3'},look:{outfit:'look-2',hair:'look-3'},models:['M06']});
+  assert.deepEqual(await looks(h),{answers:{outfit:'look-2',hair:'look-3'},casting:{modelId:'M07',outfit:'look-2',hair:'look-3'},look:{outfit:'look-2',hair:'look-3'},models:['M07']});
   // 옛 화면(칸 없음)이 방향만 다시 고르면 같은 모델의 고른 값은 그대로다.
   await h.cact({action:'answer_direction',optionId:d.options[1].id});
-  assert.deepEqual(await looks(h),{answers:{outfit:'look-2',hair:'look-3'},casting:{modelId:'M06',outfit:'look-2',hair:'look-3'},look:{outfit:'look-2',hair:'look-3'},models:['M06']},'a screen without the fields changes nothing');
+  assert.deepEqual(await looks(h),{answers:{outfit:'look-2',hair:'look-3'},casting:{modelId:'M07',outfit:'look-2',hair:'look-3'},look:{outfit:'look-2',hair:'look-3'},models:['M07']},'a screen without the fields changes nothing');
   // 한 줄만 맡김으로 되돌린다(빈 값).
   await h.cact({action:'answer_direction',optionId:d.options[1].id,outfit:'',hair:'look-3'});
-  assert.deepEqual(await looks(h),{answers:{outfit:'',hair:'look-3'},casting:{modelId:'M06',outfit:'',hair:'look-3'},look:{outfit:'',hair:'look-3'},models:['M06']});
+  assert.deepEqual(await looks(h),{answers:{outfit:'',hair:'look-3'},casting:{modelId:'M07',outfit:'',hair:'look-3'},look:{outfit:'',hair:'look-3'},models:['M07']});
   await h.cact({action:'answer_direction',optionId:d.options[1].id,outfit:'',hair:''});
-  assert.deepEqual(await looks(h),{answers:{outfit:'',hair:''},casting:{modelId:'M06',outfit:'',hair:''},look:{outfit:'',hair:''},models:['M06']});
+  assert.deepEqual(await looks(h),{answers:{outfit:'',hair:''},casting:{modelId:'M07',outfit:'',hair:''},look:{outfit:'',hair:''},models:['M07']});
 });
 
 test('values outside the model photos are refused with one sentence and change nothing',async t=>{
@@ -104,11 +105,11 @@ test('values outside the model photos are refused with one sentence and change n
 test('changing the model while picking empties the old model outfit and hair in both places, unless the new model values come along',async t=>{
   const h=await confirmed(t),d=await propose(h);
   await h.cact({action:'answer_direction',optionId:d.options[0].id,outfit:'look-1',hair:'look-2'});
-  // 옛 화면이 다른 모델만 보낸다: M06의 헤어 2가 F02의 「하이 포니테일」로 읽히면 안 된다(설계 검토 1).
-  await h.cact({action:'answer_direction',optionId:d.options[0].id,modelId:'F02'});
-  assert.deepEqual(await looks(h),{answers:{outfit:'',hair:''},casting:{modelId:'F02',outfit:'',hair:''},look:{outfit:'',hair:''},models:['F02']});
-  await h.cact({action:'answer_direction',optionId:d.options[0].id,modelId:'M06',outfit:'look-2',hair:''});
-  assert.deepEqual(await looks(h),{answers:{outfit:'look-2',hair:''},casting:{modelId:'M06',outfit:'look-2',hair:''},look:{outfit:'look-2',hair:''},models:['M06']},'values sent with the new model are that model values');
+  // 옛 화면이 다른 모델만 보낸다: M07의 헤어 2가 F13의 헤어 2로 읽히면 안 된다(설계 검토 1).
+  await h.cact({action:'answer_direction',optionId:d.options[0].id,modelId:'F13'});
+  assert.deepEqual(await looks(h),{answers:{outfit:'',hair:''},casting:{modelId:'F13',outfit:'',hair:''},look:{outfit:'',hair:''},models:['F13']});
+  await h.cact({action:'answer_direction',optionId:d.options[0].id,modelId:'M07',outfit:'look-2',hair:''});
+  assert.deepEqual(await looks(h),{answers:{outfit:'look-2',hair:''},casting:{modelId:'M07',outfit:'look-2',hair:''},look:{outfit:'look-2',hair:''},models:['M07']},'values sent with the new model are that model values');
 });
 
 test('switching models on the script empties the outfit and hair; keeping the same model keeps them',async t=>{
@@ -116,15 +117,15 @@ test('switching models on the script empties the outfit and hair; keeping the sa
   await h.cact({action:'answer_direction',optionId:d.options[0].id,outfit:'look-1',hair:'look-3'});
   await h.act({action:'save_scene',title:'컷 1',description:'벤치 위 캔',narration:'',screenText:'',duration:3,visibility:'customer'});
   await h.act({action:'send_draft',oneLine:'맛을 설명하려다 말을 다섯 번 바꿔요.',note:'',kind:'script'});
-  await h.cact({action:'answer_model',modelId:'M06',note:'그대로요'});
-  let now=await looks(h);assert.deepEqual([now.answers,now.casting],[{outfit:'look-1',hair:'look-3'},{modelId:'M06',outfit:'look-1',hair:'look-3'}],'same model keeps the picks');
-  await h.cact({action:'answer_model',modelId:'F01',note:'다른 모델로요'});
+  await h.cact({action:'answer_model',modelId:'M07',note:'그대로요'});
+  let now=await looks(h);assert.deepEqual([now.answers,now.casting],[{outfit:'look-1',hair:'look-3'},{modelId:'M07',outfit:'look-1',hair:'look-3'}],'same model keeps the picks');
+  await h.cact({action:'answer_model',modelId:'F12',note:'다른 모델로요'});
   now=await looks(h);
-  assert.deepEqual([now.answers,now.casting,now.models],[{outfit:'',hair:''},{modelId:'F01',outfit:'',hair:''},['F01']],'「다른 모델로 바꾸기」 empties both places');
+  assert.deepEqual([now.answers,now.casting,now.models],[{outfit:'',hair:''},{modelId:'F12',outfit:'',hair:''},['F12']],'「다른 모델로 바꾸기」 empties both places');
 });
 
 test('the desk settling a second round on another model empties the picks; on the same model it keeps them and adds nothing',async t=>{
-  for(const [second,kept]of [['F02',false],['M06',true]]){
+  for(const [second,kept]of [['F13',false],['M07',true]]){
     const h=await confirmed(t);let d=await propose(h);
     await h.cact({action:'answer_direction',optionId:d.options[0].id,outfit:'look-2',hair:'look-2'});
     await h.cact({action:'answer_direction',neither:true,note:'더 고급스럽게'});
@@ -154,26 +155,26 @@ test('a direction without a catalog model ignores outfit and hair; the request f
 
 test('confirming carries an outfit only to the same model, like the hair',()=>{
   const stamp={author:'staff',authorId:'S',authorName:'담당자',at:'2026-11-10T03:00:00.000Z'},base={revision:0,data:emptyStrategyData(),history:[]};
-  const same=carryToStrategy(base,{...emptyRequestAnswers(),models:['F02'],hair:'look-2',outfit:'look-1'},stamp).data.castingSelection;
-  assert.deepEqual([same.modelId,same.hair,same.outfit],['F02','look-2','look-1']);
-  const other=carryToStrategy({...base,data:{...emptyStrategyData(),castingSelection:{...emptyStrategyData().castingSelection,modelId:'M01'}}},{...emptyRequestAnswers(),models:['F02'],outfit:'look-1'},stamp).data.castingSelection;
-  assert.deepEqual([other.modelId,other.outfit],['M01',''],'another model in the plan takes no outfit');
+  const same=carryToStrategy(base,{...emptyRequestAnswers(),models:['F13'],hair:'look-2',outfit:'look-1'},stamp).data.castingSelection;
+  assert.deepEqual([same.modelId,same.hair,same.outfit],['F13','look-2','look-1']);
+  const other=carryToStrategy({...base,data:{...emptyStrategyData(),castingSelection:{...emptyStrategyData().castingSelection,modelId:'M11'}}},{...emptyRequestAnswers(),models:['F13'],outfit:'look-1'},stamp).data.castingSelection;
+  assert.deepEqual([other.modelId,other.outfit],['M11',''],'another model in the plan takes no outfit');
 });
 
 test('the production plan keeps a picked outfit when an older screen saves without the field, and drops it when the model changes',()=>{
   const stamp={author:'staff',authorId:'S',authorName:'담당자',at:'2026-11-10T03:00:00.000Z'};
-  let s=applyStrategyAction(null,{action:'save_strategy',strategy:{castingSelection:{modelId:'F02',hair:'look-2',outfit:'look-1'}}},stamp);
+  let s=applyStrategyAction(null,{action:'save_strategy',strategy:{castingSelection:{modelId:'F13',hair:'look-2',outfit:'look-1'}}},stamp);
   assert.equal(strategyView(s).data.castingSelection.outfit,'look-1');
   const {outfit,...older}=strategyView(s).data.castingSelection;
   s=applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{...older,notes:'메모만 고침'}}},stamp);
   assert.deepEqual([s.data.castingSelection.outfit,s.data.castingSelection.notes],['look-1','메모만 고침'],'no field: same model keeps the outfit');
-  s=applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{...older,modelId:'M01'}}},stamp);
+  s=applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{...older,modelId:'M11'}}},stamp);
   assert.equal(s.data.castingSelection.outfit,'','another model drops it');
-  s=applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{...older,modelId:'M01',outfit:'look-2'}}},stamp);
+  s=applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{...older,modelId:'M11',outfit:'look-2'}}},stamp);
   assert.equal(s.data.castingSelection.outfit,'look-2');
-  s=applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{...older,modelId:'M01',outfit:''}}},stamp);
+  s=applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{...older,modelId:'M11',outfit:''}}},stamp);
   assert.equal(s.data.castingSelection.outfit,'','an explicit empty value clears it');
-  assert.throws(()=>applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{modelId:'M01',outfit:'original'}}},stamp),/모델과 스타일 선택값을 확인해 주세요/);
+  assert.throws(()=>applyStrategyAction(s,{action:'save_strategy',strategy:{castingSelection:{modelId:'M11',outfit:'original'}}},stamp),/모델과 스타일 선택값을 확인해 주세요/);
 });
 
 // ── 사진 상품(2026-11-12, 설계 8절 후속 · 10절): 방향 제안이 없어 모델 제안 카드에서 고른다 — 모델 답(answer_model)이 같은 규칙으로 옷 · 머리를 받는다. ──
@@ -181,60 +182,60 @@ const modelAnswer=async h=>(await h.refresh()).studio.request.modelProposal;
 test('a photo order picks outfit and hair while accepting the proposed model: both places and the record',async t=>{
   const h=await confirmed(t,{package:'photo'});
   assert.deepEqual(requestActions('answer_model'),['accept','modelId','note','outfit','hair']);
-  await h.act({action:'propose_model',modelId:'F02',note:'제품 색과 잘 맞아요'});
+  await h.act({action:'propose_model',modelId:'F13',note:'제품 색과 잘 맞아요'});
   assert.equal(h.row.studio.request.modelProposalLooks,true,'the staff view says this server takes the picks');
   assert.equal((await h.croom()).project.studio.request.modelProposalLooks,true,'and so does the customer view');
   await h.cact({action:'answer_model',accept:true,outfit:'look-2',hair:'look-3'});
   const now=await looks(h),p=await modelAnswer(h);
-  assert.deepEqual([now.answers,now.casting,now.models],[{outfit:'look-2',hair:'look-3'},{modelId:'F02',outfit:'look-2',hair:'look-3'},['F02']]);
-  assert.deepEqual([p.status,p.modelId,p.look],['accepted','F02',{outfit:'look-2',hair:'look-3'}],'the record of what was set then');
+  assert.deepEqual([now.answers,now.casting,now.models],[{outfit:'look-2',hair:'look-3'},{modelId:'F13',outfit:'look-2',hair:'look-3'},['F13']]);
+  assert.deepEqual([p.status,p.modelId,p.look],['accepted','F13',{outfit:'look-2',hair:'look-3'}],'the record of what was set then');
 });
 
 test('the model answer follows the same three rules: absent keeps, empty leaves it to us, a wrong value is refused',async t=>{
   const h=await confirmed(t,{package:'photo'});
-  await h.act({action:'propose_model',modelId:'F02',note:''});
+  await h.act({action:'propose_model',modelId:'F13',note:''});
   await h.cact({action:'answer_model',accept:true,outfit:'look-1',hair:'look-2'});
   // 칸을 모르는 옛 화면이 같은 모델로 다시 답하면 건드리지 않는다.
-  await h.cact({action:'answer_model',modelId:'F02',note:'그대로요'});
-  let now=await looks(h);assert.deepEqual([now.answers,now.casting],[{outfit:'look-1',hair:'look-2'},{modelId:'F02',outfit:'look-1',hair:'look-2'}],'absent fields keep the picks');
-  await h.cact({action:'answer_model',modelId:'F02',outfit:'',hair:'look-3'});
-  now=await looks(h);assert.deepEqual([now.answers,now.casting,(await modelAnswer(h)).look],[{outfit:'',hair:'look-3'},{modelId:'F02',outfit:'',hair:'look-3'},{outfit:'',hair:'look-3'}],'an empty value leaves that row to us');
+  await h.cact({action:'answer_model',modelId:'F13',note:'그대로요'});
+  let now=await looks(h);assert.deepEqual([now.answers,now.casting],[{outfit:'look-1',hair:'look-2'},{modelId:'F13',outfit:'look-1',hair:'look-2'}],'absent fields keep the picks');
+  await h.cact({action:'answer_model',modelId:'F13',outfit:'',hair:'look-3'});
+  now=await looks(h);assert.deepEqual([now.answers,now.casting,(await modelAnswer(h)).look],[{outfit:'',hair:'look-3'},{modelId:'F13',outfit:'',hair:'look-3'},{outfit:'',hair:'look-3'}],'an empty value leaves that row to us');
   const before=await looks(h);
   for(const bad of [{outfit:'original'},{outfit:'look-3'},{hair:'look-1'},{hair:'fullbody'},{outfit:null},{hair:0},{outfit:['look-1']}]){
-    const result=await h.customerTry({action:'answer_model',modelId:'F02',outfit:'look-1',hair:'look-2',...bad});
+    const result=await h.customerTry({action:'answer_model',modelId:'F13',outfit:'look-1',hair:'look-2',...bad});
     assert.equal(result.status,400,JSON.stringify(bad));assert.equal(result.data.error,'옷 · 머리 고름을 확인해 주세요.',JSON.stringify(bad));
   }
-  assert.equal((await h.customerTry({action:'answer_model',modelId:'F02',shoes:'x'})).status,400,'unknown fields are still refused');
+  assert.equal((await h.customerTry({action:'answer_model',modelId:'F13',shoes:'x'})).status,400,'unknown fields are still refused');
   assert.deepEqual(await looks(h),before,'a refused answer changes nothing');
   // 벽에서 다른 모델을 고르면 옛 모델의 값은 두 곳에서 비고, 함께 보낸 값만 남는다.
-  await h.cact({action:'answer_model',modelId:'M06'});
-  now=await looks(h);assert.deepEqual([now.answers,now.casting,now.models,(await modelAnswer(h)).look],[{outfit:'',hair:''},{modelId:'M06',outfit:'',hair:''},['M06'],{outfit:'',hair:''}]);
-  await h.cact({action:'answer_model',modelId:'F01',outfit:'look-1',hair:''});
-  now=await looks(h);assert.deepEqual([now.answers,now.casting],[{outfit:'look-1',hair:''},{modelId:'F01',outfit:'look-1',hair:''}],'values sent along belong to the new model');
+  await h.cact({action:'answer_model',modelId:'M07'});
+  now=await looks(h);assert.deepEqual([now.answers,now.casting,now.models,(await modelAnswer(h)).look],[{outfit:'',hair:''},{modelId:'M07',outfit:'',hair:''},['M07'],{outfit:'',hair:''}]);
+  await h.cact({action:'answer_model',modelId:'F12',outfit:'look-1',hair:''});
+  now=await looks(h);assert.deepEqual([now.answers,now.casting],[{outfit:'look-1',hair:''},{modelId:'F12',outfit:'look-1',hair:''}],'values sent along belong to the new model');
 });
 
 test('an answer in words only sets nothing and leaves no outfit record; a new proposal starts clean',async t=>{
   const h=await confirmed(t,{package:'photo'});
-  await h.act({action:'propose_model',modelId:'F02',note:''});
+  await h.act({action:'propose_model',modelId:'F13',note:''});
   await h.cact({action:'answer_model',note:'조금 더 어린 느낌이면 좋겠어요',outfit:'look-1',hair:'look-2'});
   let p=await modelAnswer(h),now=await looks(h);
   assert.equal(p.status,'declined');assert.equal('look' in p,false);
   assert.deepEqual([now.answers.outfit||'',now.answers.hair||'',now.casting.outfit||'',now.casting.hair||'',now.models],['','','','',[]],'no model, so the picks are dropped');
   assert.equal((await h.customerTry({action:'answer_model',note:'말로만',outfit:'wrong'})).status,400,'a wrong value is refused even when it would be dropped');
-  await h.act({action:'propose_model',modelId:'F01',note:'다시 골랐어요'});
+  await h.act({action:'propose_model',modelId:'F12',note:'다시 골랐어요'});
   await h.cact({action:'answer_model',accept:true,outfit:'fullbody',hair:'original'});
-  p=await modelAnswer(h);assert.deepEqual([p.status,p.modelId,p.look],['accepted','F01',{outfit:'fullbody',hair:'original'}]);
+  p=await modelAnswer(h);assert.deepEqual([p.status,p.modelId,p.look],['accepted','F12',{outfit:'fullbody',hair:'original'}]);
   // 기록이 남은 답 뒤의 새 제안은 그 기록(look)을 물려받지 않는다. 의뢰 기록의 값은 손님이 새로 답할 때까지 앞 모델 몫 그대로다.
-  await h.act({action:'propose_model',modelId:'M06',note:'한 번 더 골랐어요'});
+  await h.act({action:'propose_model',modelId:'M07',note:'한 번 더 골랐어요'});
   p=await modelAnswer(h);now=await looks(h);
-  assert.deepEqual([p.status,p.modelId,'look' in p],['open','M06',false],'a new proposal starts without the earlier record');
-  assert.deepEqual([now.answers,now.casting,now.models],[{outfit:'fullbody',hair:'original'},{modelId:'F01',outfit:'fullbody',hair:'original'},['F01']],'proposing alone changes no picks');
+  assert.deepEqual([p.status,p.modelId,'look' in p],['open','M07',false],'a new proposal starts without the earlier record');
+  assert.deepEqual([now.answers,now.casting,now.models],[{outfit:'fullbody',hair:'original'},{modelId:'F12',outfit:'fullbody',hair:'original'},['F12']],'proposing alone changes no picks');
   // 말로만 답하면 기록(look) 없이 거절로 남고, 앞서 정한 모델과 값은 그대로다.
   await h.cact({action:'answer_model',note:'역시 다른 분이면 좋겠어요'});
   p=await modelAnswer(h);now=await looks(h);assert.equal(p.status,'declined');assert.equal('look' in p,false);
-  assert.deepEqual([now.answers,now.models],[{outfit:'fullbody',hair:'original'},['F01']]);
+  assert.deepEqual([now.answers,now.models],[{outfit:'fullbody',hair:'original'},['F12']]);
   // 받아들인 답(기록 있음) 바로 뒤에 같은 제안에 말로만 다시 답해도 앞 기록을 떼어 낸다 — 거절한 답에 옛 값이 붙어 다니지 않게.
-  await h.act({action:'propose_model',modelId:'F02',note:''});
+  await h.act({action:'propose_model',modelId:'F13',note:''});
   await h.cact({action:'answer_model',accept:true,outfit:'look-1',hair:''});
   p=await modelAnswer(h);assert.deepEqual([p.status,p.look],['accepted',{outfit:'look-1',hair:''}]);
   await h.cact({action:'answer_model',note:'다시 생각해 볼게요'});
@@ -247,13 +248,13 @@ test('picks made on the model proposal before the brief is confirmed reach the p
   const sent=await f.call('/pulse/api/request/submit',{body:{answers:answers({package:'photo'})},csrf:draft.csrf});assert.equal(sent.status,201,JSON.stringify(sent.data));
   const id=sent.data.projectId,read=async()=>(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
   const act=async body=>{const row=await read(),result=await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,...body}});assert.equal(result.status,200,JSON.stringify(result.data));};
-  await act({action:'propose_model',modelId:'F02',note:''});
+  await act({action:'propose_model',modelId:'F13',note:''});
   const room=(await f.call('/pulse/api/project')).data;
   const answered=await f.call('/pulse/api/studio',{body:{revision:room.project.revision,action:'answer_model',accept:true,outfit:'look-1',hair:''},csrf:room.csrf});assert.equal(answered.status,200,JSON.stringify(answered.data));
-  let row=await read();assert.deepEqual([row.studio.request.answers.outfit,row.studio.request.answers.hair,row.studio.request.answers.models],['look-1','',['F02']]);
+  let row=await read();assert.deepEqual([row.studio.request.answers.outfit,row.studio.request.answers.hair,row.studio.request.answers.models],['look-1','',['F13']]);
   await act({action:'request_confirm'});
   row=await read();const cast=row.studio.strategy.data.castingSelection;
-  assert.deepEqual([cast.modelId,cast.outfit,cast.hair||''],['F02','look-1','']);
+  assert.deepEqual([cast.modelId,cast.outfit,cast.hair||''],['F13','look-1','']);
 });
 
 // 사진 상품의 알림 본문(2026-11-12, 설계 12절): 앱 안 알림함 · 기기 알림의 본문이 같은 순간을 사진 말로 한다 — 그림이 붙은 판(첫 장)에만, 글만 든 판과 영상 상품은 전과 같다.
@@ -261,7 +262,7 @@ test('a photo order hears of the model, the first sheet and the photos in photo 
   const bodies=async h=>Object.fromEntries((await h.f.call('/pulse/api/live')).data.notifications.map(item=>[item.id.split(':').slice(3).join(':'),item.body]));
   const walk=async extra=>{
     const h=await confirmed(t,extra);
-    await h.act({action:'propose_model',modelId:'F02',note:''});
+    await h.act({action:'propose_model',modelId:'F13',note:''});
     await h.cact({action:'answer_model',accept:true});
     const first=await h.upload('first.png');
     await h.act({action:'save_scene',title:'첫 장',description:'캔을 든 반신',narration:'',screenText:'',duration:3,visibility:'customer',assetId:first});

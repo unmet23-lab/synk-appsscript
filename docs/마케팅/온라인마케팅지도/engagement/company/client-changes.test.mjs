@@ -56,16 +56,16 @@ test('structured field changes show meaningful before and after values and separ
 
 // 11-03 목소리는 뺐다(유호님 「둘 다 전부 빼기」): 옛 줄에 남은 목소리 A·B는 비교 글에 나오지 않고, 목소리만 바뀐 것은 변경이 아니다.
 test('casting model and styling changes produce readable before and after summaries from the current catalog',()=>{
-  let row=raw();row.studio.strategy.data.castingSelection={...row.studio.strategy.data.castingSelection,modelId:'M01',hair:'long-straight',makeup:'natural',jacket:'none',top:'shirt',bottom:'denim',voice:'A',earrings:'none',ring:'simple',notes:'흰 셔츠'};
+  let row=raw();row.studio.strategy.data.castingSelection={...row.studio.strategy.data.castingSelection,modelId:'M03',hair:'long-straight',makeup:'natural',jacket:'none',top:'shirt',bottom:'denim',voice:'A',earrings:'none',ring:'simple',notes:'흰 셔츠'};
   const captured=capture(row);assert.equal(report(change(captured,{castingSelection:{...row.studio.strategy.data.castingSelection,voice:'C'}})).changes.length,0,'a legacy voice alone is not a change');
-  row=change(captured,{castingSelection:{...row.studio.strategy.data.castingSelection,modelId:'F01',hair:'bob',voice:'B',notes:'파란 셔츠'}});
-  const view=report(row),diff=view.changes.find(item=>item.id==='strategy:castingSelection');assert.equal(view.changes.length,1);assert.equal(diff.label,'모델·스타일 선택');assert.match(diff.before,/모델: 이안 \(M01\)/);assert.match(diff.after,/모델: 유나 \(F01\)/);assert.match(diff.before,/헤어: 긴 생머리/);assert.match(diff.after,/헤어: 단발/);assert.doesNotMatch(diff.before+diff.after,/목소리|undefined/);assert.match(diff.before,/자켓: 없음/);assert.match(diff.before,/상의: 셔츠/);assert.match(diff.before,/하의: 데님/);assert.match(diff.after,/기타·메모: 파란 셔츠/);assert.doesNotMatch(JSON.stringify(diff),/\[object Object\]/);assert.deepEqual(customerClientChanges(row).changes,[diff]);assert.equal(view.status,'pending');
+  row=change(captured,{castingSelection:{...row.studio.strategy.data.castingSelection,modelId:'F12',hair:'bob',voice:'B',notes:'파란 셔츠'}});
+  const view=report(row),diff=view.changes.find(item=>item.id==='strategy:castingSelection');assert.equal(view.changes.length,1);assert.equal(diff.label,'모델·스타일 선택');assert.match(diff.before,/모델: 유호 \(M03\)/);assert.match(diff.after,/모델: 카린 \(F12\)/);assert.match(diff.before,/헤어: 긴 생머리/);assert.match(diff.after,/헤어: 단발/);assert.doesNotMatch(diff.before+diff.after,/목소리|undefined/);assert.match(diff.before,/자켓: 없음/);assert.match(diff.before,/상의: 셔츠/);assert.match(diff.before,/하의: 데님/);assert.match(diff.after,/기타·메모: 파란 셔츠/);assert.doesNotMatch(JSON.stringify(diff),/\[object Object\]/);assert.deepEqual(customerClientChanges(row).changes,[diff]);assert.equal(view.status,'pending');
 });
 
 // 검수 GPT GA1(11-03): 목소리를 뺀 판이 나가도 그 전 판에서 끝낸 변경 검토는 풀리지 않는다. 그 전 판은 모델이 있을 때 저장된 목소리를 읽어
 // changeKey에 넣었으므로, 새 판도 검토 완료 표시를 셀 때만 같은 규칙으로 센다(화면 · 비교 글에는 목소리가 없다).
 test('a change review finished before the voice was withdrawn stays reviewed, and the key still counts a stored voice only with a model',()=>{
-  let row=raw();row.studio.strategy.data.castingSelection={...row.studio.strategy.data.castingSelection,modelId:'F01',voice:'B'};
+  let row=raw();row.studio.strategy.data.castingSelection={...row.studio.strategy.data.castingSelection,modelId:'F12',voice:'B'};
   row=change(capture(row));row.studio.strategy.data.castingSelection.voice='B';
   const blank=structuredClone(row);blank.studio.strategy.data.castingSelection.voice='';
   assert.notEqual(report(row).changeKey,report(blank).changeKey,'a stored legacy voice with a model counts in the key as the previous release counted it');
@@ -77,8 +77,8 @@ test('a change review finished before the voice was withdrawn stays reviewed, an
 
 test('casting clearing and legacy absent defaults distinguish real selection changes from schema additions',()=>{
   let row=capture(raw());delete row.changeControl.baseline.strategy.castingSelection;assert.equal(report(row).changes.length,0);assert.equal(report(row).status,'clean');
-  row=change(row,{castingSelection:{...row.studio.strategy.data.castingSelection,modelId:'F04',hair:'wave'}});let diff=report(row).changes.find(item=>item.id==='strategy:castingSelection');assert.equal(diff.before,'고르지 않음');assert.match(diff.after,/모델: 지유 \(F04\)/);assert.match(diff.after,/헤어: 웨이브/);
-  row=advance(reviewed(confirm(row)));row=change(row,{castingSelection:emptyStrategyData().castingSelection});diff=report(row).changes.find(item=>item.id==='strategy:castingSelection');assert.match(diff.before,/지유/);assert.equal(diff.after,'고르지 않음');
+  row=change(row,{castingSelection:{...row.studio.strategy.data.castingSelection,modelId:'F13',hair:'wave'}});let diff=report(row).changes.find(item=>item.id==='strategy:castingSelection');assert.equal(diff.before,'고르지 않음');assert.match(diff.after,/모델: 레아 \(F13\)/);assert.match(diff.after,/헤어: 웨이브/);
+  row=advance(reviewed(confirm(row)));row=change(row,{castingSelection:emptyStrategyData().castingSelection});diff=report(row).changes.find(item=>item.id==='strategy:castingSelection');assert.match(diff.before,/레아/);assert.equal(diff.after,'고르지 않음');
 });
 
 test('legacy structured values use faithful JSON instead of object coercion in change summaries',()=>{

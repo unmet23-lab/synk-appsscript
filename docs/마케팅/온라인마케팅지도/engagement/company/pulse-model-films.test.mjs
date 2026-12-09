@@ -17,7 +17,10 @@ test('every moving model is a catalog model, and each points at its casting book
   for(const id of MOVING_MODELS)assert.ok(ids.includes(id),`${id} is in the catalog`);
   assert.ok(!MOVING_MODELS.includes('M03'),'M03 has no clip on the book wall');
   assert.equal(MODEL_FILM_BASE,'https://synk.im/pulse/casting/');
-  assert.deepEqual(modelFilm({id:'F02'}),{src:'https://synk.im/pulse/casting/video/F02-wall.mp4',poster:'https://synk.im/pulse/casting/img/F02/wall.webp'});
+  // 12-09: 벽에 한 컷이 있던 옛 스톡모델 열두 명을 지워 지금은 움직이는 모델이 없다 — 지운 모델(F02)도 현행 아이돌(F12)도 사진만 선다.
+  assert.deepEqual(MOVING_MODELS,[]);
+  assert.equal(modelFilm({id:'F02'}),null);
+  assert.equal(modelFilm({id:'F12'}),null);
   assert.equal(modelFilm({id:'M03'}),null);
   assert.equal(modelFilm(undefined),null);
 });

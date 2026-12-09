@@ -16,7 +16,7 @@ const option=(id,name,extra={})=>({id,name,sentence:`${name} 한 문장`,flow:[{
 function project({direction,rounds=[],answers={},casting={},flag=true,scenes=[]}={}){
   return {id:'p1',title:'오미톡',ownerName:'김하늘',stage:'received',versions:[],messages:[],requestFlow:true,studio:{assets:[{id:'img-a',mimeType:'image/jpeg',fileName:'a.jpg',url:'/m/img-a'},{id:'img-b',mimeType:'image/jpeg',fileName:'b.jpg',url:'/m/img-b'}],scenes,strategy:{revision:1,data:{castingSelection:{modelId:'',hair:'',outfit:'',...casting}}},request:{status:'confirmed',number:'P-1110-ABCD',submittedAt:'2026-11-10T03:00:00.000Z',confirmedAt:'2026-11-10T04:00:00.000Z',answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'s15',modelChoice:'ask',...answers},files:[],asks:[],notes:[],rounds,...(flag?{castingLooks:true,paymentFlow:true}:{}),...(direction?{directionProposal:direction}:{})}}};
 }
-const open=(extra={})=>({round:1,status:'open',lead:'두 방향으로 나눴어요.',at:'2026-11-10T05:00:00.000Z',options:[option('a','아니, 잠깐',{recommended:true}),option('b','톡')],modelId:'F02',price:390000,dueDate:'2026-11-17',revisions:2,...extra});
+const open=(extra={})=>({round:1,status:'open',lead:'두 방향으로 나눴어요.',at:'2026-11-10T05:00:00.000Z',options:[option('a','아니, 잠깐',{recommended:true}),option('b','톡')],modelId:'F12',price:390000,dueDate:'2026-11-17',revisions:2,...extra});
 const view=(extra,ui={})=>directionView(roomModel(project(extra)),{ui});
 
 test('the outfit and hair line is drawn only for a pickable catalog model on a server that takes it',()=>{
@@ -39,10 +39,10 @@ test('2판 ②: the outfit and hair chips open sheets that offer 「leave it to 
   for(const [key,label] of [['outfit','옷'],['hair','머리']])assert.match(html,new RegExp(`<button type="button" class="sx-fold" data-dp-fold="${key}" aria-controls="dp-sheet-${key}" aria-expanded="false"><span class="sx-fold-ico"><svg[^]*?</svg></span><span class="sx-fold-t"><small>${label}</small><span title="맡김">맡김</span></span></button>`),key);
   const sheet=key=>{const at=html.indexOf(`data-dp-sheet="${key}"`);return html.slice(at,html.indexOf('</section>',at));};
   assert.match(sheet('outfit'),/^data-dp-sheet="outfit" aria-labelledby="dp-sheet-outfit-title" hidden><header class="sx-dp-panel-head"><h2 class="sx-serif" id="dp-sheet-outfit-title" tabindex="-1">옷<\/h2><button type="button" class="sx-quiet" data-dp-close>닫기<\/button><\/header>/);
-  assert.match(sheet('outfit'),/<div class="sx-dp-picks" role="group" aria-label="옷" data-model="F02"><button type="button" class="sx-dp-keep is-on" aria-pressed="true" data-dp-look-pick="outfit" data-value=""><b>담당자에게 맡기기<\/b><span class="sx-small">추천 · 방향에 맞춰 골라 드려요<\/span><\/button>/,'leave it to us comes first and is the default (11-10)');
+  assert.match(sheet('outfit'),/<div class="sx-dp-picks" role="group" aria-label="옷" data-model="F12"><button type="button" class="sx-dp-keep is-on" aria-pressed="true" data-dp-look-pick="outfit" data-value=""><b>담당자에게 맡기기<\/b><span class="sx-small">추천 · 방향에 맞춰 골라 드려요<\/span><\/button>/,'leave it to us comes first and is the default (11-10)');
   const cells=[...html.matchAll(/<button type="button" class="sx-dp-pic" aria-pressed="false" title="([^"]+)" data-dp-look-pick="(outfit|hair)" data-value="([^"]+)"><img src="([^"]+)" alt="" loading="lazy" decoding="async"><span class="sx-small">([^<]+)<\/span><\/button>/g)].map(m=>({title:m[1],key:m[2],value:m[3],src:m[4],caption:m[5]}));
-  assert.deepEqual(cells.map(cell=>[cell.key,cell.value,cell.caption]),[['outfit','fullbody','기본 옷'],['outfit','look-1','파스텔 캐주얼'],['outfit','look-2','스트라이프 원피스'],['hair','original','기본 · 어깨 길이 레이어드'],['hair','look-2','하이 포니테일'],['hair','look-3','긴 웨이브']]);
-  assert.deepEqual(cells.map(cell=>cell.src),['./assets/casting/photos/f02-fullbody.webp','./assets/casting/photos/f02-look-1.webp','./assets/casting/photos/f02-look-2.webp','./assets/casting/f02.webp','./assets/casting/photos/f02-hair-2.webp','./assets/casting/photos/f02-hair-3.webp']);
+  assert.deepEqual(cells.map(cell=>[cell.key,cell.value,cell.caption]),[['outfit','fullbody','기본 옷'],['outfit','look-1','오버사이즈 차콜 블레이저(하이패션)'],['outfit','look-2','스터드 레더 바이커 · 생지 데님(스테이지)'],['hair','original','기본 · 5:5 백금발 슬릭 롱'],['hair','look-2','슬릭 하이 포니테일'],['hair','look-3','로우 시뇽 번']]);
+  assert.deepEqual(cells.map(cell=>cell.src),['./assets/casting/photos/f12-fullbody.webp','./assets/casting/photos/f12-look-1.webp','./assets/casting/photos/f12-look-2.webp','./assets/casting/f12.webp','./assets/casting/photos/f12-hair-2.webp','./assets/casting/photos/f12-hair-3.webp']);
   for(const cell of cells)assert.equal(cell.title,cell.caption,'the whole name shows on hover even when the caption is cut');
   assert.match(sheet('hair'),/<p class="sx-small sx-dp-look-note">고른 옷 · 머리는 장면 이미지에서 이 사진 그대로 맞춰요\.<\/p>/);
   // 보낼 칸: 줄을 그렸으면 빈 값(맡김)이라도 늘 둔다.
@@ -51,64 +51,64 @@ test('2판 ②: the outfit and hair chips open sheets that offer 「leave it to 
   assert.match(opened,/data-dp-sheet="outfit" aria-labelledby="dp-sheet-outfit-title">/,'an open sheet survives a redraw');assert.match(opened,/data-dp-fold="outfit" aria-controls="dp-sheet-outfit" aria-expanded="true"/);assert.match(opened,/data-dp-sheet="hair" aria-labelledby="dp-sheet-hair-title" hidden>/,'one sheet at a time');
 });
 test('the first values are the earlier picks for the same model; the model the server kept starts with its own picks; a redraw keeps what was pressed',()=>{
-  const seeded=view({direction:open({status:'chosen',chosenId:'a',look:{outfit:'look-2',hair:''}}),answers:{models:['F02'],outfit:'look-2',hair:''}});
-  assert.match(seeded,/class="sx-dp-pic is-on" aria-pressed="true" title="스트라이프 원피스" data-dp-look-pick="outfit" data-value="look-2">/);
+  const seeded=view({direction:open({status:'chosen',chosenId:'a',look:{outfit:'look-2',hair:''}}),answers:{models:['F12'],outfit:'look-2',hair:''}});
+  assert.match(seeded,/class="sx-dp-pic is-on" aria-pressed="true" title="스터드 레더 바이커 · 생지 데님\(스테이지\)" data-dp-look-pick="outfit" data-value="look-2">/);
   assert.equal((seeded.match(/aria-pressed="true" title="[^"]+" data-dp-look-pick/g)||[]).length,1);
-  assert.match(seeded,/data-dp-fold="outfit"[^>]*><span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f02-look-2\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>옷<\/small><span title="스트라이프 원피스">스트라이프 원피스<\/span>/,'the chip shows the picked outfit');
+  assert.match(seeded,/data-dp-fold="outfit"[^>]*><span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f12-look-2\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>옷<\/small><span title="스터드 레더 바이커 · 생지 데님\(스테이지\)">스터드 레더 바이커 · 생지 데님\(스테이지\)<\/span>/,'the chip shows the picked outfit');
   assert.match(seeded,/class="sx-dp-keep is-on" aria-pressed="true" data-dp-look-pick="hair" data-value="">/,'the hair is still left to us');
   assert.match(seeded,/name="outfit" value="look-2"><input type="hidden" name="hair" value="">/,'repicking a direction does not wipe the earlier pick');
   // 2회차 제안(기록 없음)도 같은 모델이면 앞서 고른 값에서 시작한다(의뢰 기록에서 읽음).
-  assert.match(view({direction:open({round:2}),answers:{models:['F02'],outfit:'',hair:'look-3'}}),/name="outfit" value=""><input type="hidden" name="hair" value="look-3">/);
-  // 2판 ②(설계 「처음 값」): 서버에 남은 다른 모델(의뢰 기록 M06)이 처음 모델이고, 옷 · 머리도 그 모델로 앞서 고른 값이다 — 제안 모델(F02)의 값으로 섞이지 않는다.
-  const kept06=view({direction:open(),answers:{models:['M06'],outfit:'look-2',hair:'look-3'}}),m06=lookOf('M06',{outfit:'look-2',hair:'look-3'});
-  assert.match(kept06,new RegExp(`name="modelId" value="M06"><input type="hidden" name="outfit" value="${m06.outfit}"><input type="hidden" name="hair" value="${m06.hair}">`));
-  assert.match(kept06,/<div class="sx-dp-picks" role="group" aria-label="옷" data-model="M06">/);
+  assert.match(view({direction:open({round:2}),answers:{models:['F12'],outfit:'',hair:'look-3'}}),/name="outfit" value=""><input type="hidden" name="hair" value="look-3">/);
+  // 2판 ②(설계 「처음 값」): 서버에 남은 다른 모델(의뢰 기록 M07)이 처음 모델이고, 옷 · 머리도 그 모델로 앞서 고른 값이다 — 제안 모델(F12)의 값으로 섞이지 않는다.
+  const kept07=view({direction:open(),answers:{models:['M07'],outfit:'look-2',hair:'look-3'}}),m07=lookOf('M07',{outfit:'look-2',hair:'look-3'});
+  assert.match(kept07,new RegExp(`name="modelId" value="M07"><input type="hidden" name="outfit" value="${m07.outfit}"><input type="hidden" name="hair" value="${m07.hair}">`));
+  assert.match(kept07,/<div class="sx-dp-picks" role="group" aria-label="옷" data-model="M07">/);
   // 다시 그리기: ui에 남은 값이 이긴다. 다른 얼굴을 골라 둔 상태면 그 모델의 사진으로 그린다.
   const kept=view({direction:open()},{outfit:'fullbody',hair:'look-2'});
   assert.match(kept,/name="outfit" value="fullbody"><input type="hidden" name="hair" value="look-2">/);
-  const other=view({direction:open()},{modelId:'F01',outfit:'',hair:''});
-  assert.match(other,/data-model="F01"/);assert.match(other,/src="\.\/assets\/casting\/photos\/f01-hair-2\.webp"/);assert.doesNotMatch(other,/photos\/f02-hair/);
-  assert.match(view({direction:open()},{modelId:'F01',outfit:'look-9',hair:'wave'}),/name="outfit" value=""><input type="hidden" name="hair" value="">/,'a value the model does not have is never sent');
+  const other=view({direction:open()},{modelId:'F13',outfit:'',hair:''});
+  assert.match(other,/data-model="F13"/);assert.match(other,/src="\.\/assets\/casting\/photos\/f13-hair-2\.webp"/);assert.doesNotMatch(other,/photos\/f12-hair/);
+  assert.match(view({direction:open()},{modelId:'F13',outfit:'look-9',hair:'wave'}),/name="outfit" value=""><input type="hidden" name="hair" value="">/,'a value the model does not have is never sent');
 });
 test('after picking, the chosen card, the script card, the journal and the desk show the same outfit and hair',()=>{
   const chosen=open({status:'chosen',chosenId:'b',answeredAt:'2026-11-10T06:00:00.000Z',look:{outfit:'look-2',hair:''}});
-  const p=project({direction:chosen,answers:{models:['F02'],outfit:'look-2'},casting:{modelId:'F02',outfit:'look-2'}});
-  assert.match(roomView(roomModel(p)),/<h2 class="sx-serif">톡<\/h2><p class="sx-body">톡 한 문장<\/p><p class="sx-small sx-dp-chosen-look">모델 하린 · 옷 스트라이프 원피스 · 머리 맡김<\/p>/);
+  const p=project({direction:chosen,answers:{models:['F12'],outfit:'look-2'},casting:{modelId:'F12',outfit:'look-2'}});
+  assert.match(roomView(roomModel(p)),/<h2 class="sx-serif">톡<\/h2><p class="sx-body">톡 한 문장<\/p><p class="sx-small sx-dp-chosen-look">모델 카린 · 옷 스터드 레더 바이커 · 생지 데님\(스테이지\) · 머리 맡김<\/p>/);
   assert.doesNotMatch(roomView(roomModel(project({direction:open({status:'chosen',chosenId:'b'})}))),/sx-dp-chosen-look/,'no record (older server): the card is as before');
   const journal=journalModel(p).items.find(item=>item.id==='d:1:ok');
-  assert.equal(journal.what,'「톡」으로 정했어요 · 옷 스트라이프 원피스 · 머리 맡김');
+  assert.equal(journal.what,'「톡」으로 정했어요 · 옷 스터드 레더 바이커 · 생지 데님(스테이지) · 머리 맡김');
   assert.equal(journalModel(project({direction:open({status:'chosen',chosenId:'b',answeredAt:'2026-11-10T06:00:00.000Z',look:{outfit:'',hair:''}})})).items.find(item=>item.id==='d:1:ok').what,'「톡」으로 정했어요','all left to us: the line stays short');
-  assert.equal(deskModel(p).direction.look,'옷 스트라이프 원피스 · 머리 맡김');
-  assert.match(deskView({...deskModel(p),queue:[]}),/<p class="desk-sum" data-desk-look>옷 스트라이프 원피스 · 머리 맡김<\/p>/);
+  assert.equal(deskModel(p).direction.look,'옷 스터드 레더 바이커 · 생지 데님(스테이지) · 머리 맡김');
+  assert.match(deskView({...deskModel(p),queue:[]}),/<p class="desk-sum" data-desk-look>옷 스터드 레더 바이커 · 생지 데님\(스테이지\) · 머리 맡김<\/p>/);
   assert.equal(deskModel(project({direction:open()})).direction.look,undefined,'open proposals show nothing yet');
   // 글 콘티: 정본(제작 설계) 값, 고른 옷이 있으면 그 옷 사진.
   const scenes=[{id:'s1',revision:1,title:'컷 1',description:'벤치 위 캔',duration:3}];
-  const script=project({direction:chosen,answers:{models:['F02'],outfit:'look-2'},casting:{modelId:'F02',outfit:'look-1',hair:'look-3'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]});
+  const script=project({direction:chosen,answers:{models:['F12'],outfit:'look-2'},casting:{modelId:'F12',outfit:'look-1',hair:'look-3'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]});
   const d=draftModel(script);
-  assert.deepEqual([d.look.outfit,d.look.hair,d.look.outfitSrc],['look-1','look-3','./assets/casting/photos/f02-look-1.webp'],'the production plan wins over the request record');
+  assert.deepEqual([d.look.outfit,d.look.hair,d.look.outfitSrc],['look-1','look-3','./assets/casting/photos/f12-look-1.webp'],'the production plan wins over the request record');
   const html=draftView(d);
   // 2판 ③: 지난 결정 줄의 모델 칩이 고른 옷 사진을 보이고, 그 아래 한 줄에 옷 · 머리와 「다른 모델로 바꾸기」(글 콘티를 확인하기 전).
-  assert.match(html,/<span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f02-look-1\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>모델<\/small><span>하린<\/span>/);
-  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 파스텔 캐주얼 · 머리 긴 웨이브<\/span><button type="button" class="sx-quiet sx-draft-recast" data-draft-do="recast">다른 모델로 바꾸기<\/button><\/p>/);
-  const plain=draftModel(project({answers:{models:['F02']},casting:{modelId:'F02'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]}));
+  assert.match(html,/<span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f12-look-1\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>모델<\/small><span>카린<\/span>/);
+  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 오버사이즈 차콜 블레이저\(하이패션\) · 머리 로우 시뇽 번<\/span><button type="button" class="sx-quiet sx-draft-recast" data-draft-do="recast">다른 모델로 바꾸기<\/button><\/p>/);
+  const plain=draftModel(project({answers:{models:['F12']},casting:{modelId:'F12'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]}));
   assert.equal('look' in plain,false,'nothing picked and no direction step (a photo order): no line');
-  assert.equal('look' in draftModel(project({flag:false,direction:chosen,casting:{modelId:'F02',outfit:'look-1'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]})),false,'an older server: as before');
+  assert.equal('look' in draftModel(project({flag:false,direction:chosen,casting:{modelId:'F12',outfit:'look-1'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]})),false,'an older server: as before');
 });
 
 test('the line reads the catalog names, and an unknown or foreign value reads as left to us',()=>{
-  assert.equal(lookLine(lookOf('F02',{outfit:'fullbody',hair:'look-2'})),'옷 기본 옷 · 머리 하이 포니테일');
-  assert.equal(lookLine(lookOf('F02',{outfit:'look-3',hair:'wave'})),'옷 맡김 · 머리 맡김');
+  assert.equal(lookLine(lookOf('F12',{outfit:'fullbody',hair:'look-2'})),'옷 기본 옷 · 머리 슬릭 하이 포니테일');
+  assert.equal(lookLine(lookOf('F12',{outfit:'look-3',hair:'wave'})),'옷 맡김 · 머리 맡김');
   assert.equal(lookLine(lookOf('M99',{outfit:'look-1'})),'옷 맡김 · 머리 맡김');
 });
 
 test('the staff plan summary and the style form know the outfit by the model outfit names',()=>{
   assert.ok(CASTING_KEYS.includes('outfit'));
-  assert.equal(normalizeDemoCasting({modelId:'F02',outfit:'look-2'}).outfit,'look-2');
-  assert.throws(()=>normalizeDemoCasting({modelId:'F02',outfit:'original'}));
-  assert.match(castingSummary({modelId:'F02',outfit:'look-2'}),/<dt>옷<\/dt><dd>스트라이프 원피스<\/dd>/);
+  assert.equal(normalizeDemoCasting({modelId:'F12',outfit:'look-2'}).outfit,'look-2');
+  assert.throws(()=>normalizeDemoCasting({modelId:'F12',outfit:'original'}));
+  assert.match(castingSummary({modelId:'F12',outfit:'look-2'}),/<dt>옷<\/dt><dd>스터드 레더 바이커 · 생지 데님\(스테이지\)<\/dd>/);
   assert.match(castingSummary({modelId:'',outfit:''}),/<dt>옷<\/dt><dd>미정<\/dd>/);
-  const form=castingView({modelId:'F02',outfit:'look-1'});
-  assert.match(form,/<fieldset class="casting-options" data-casting-choice="outfit"><legend>옷<\/legend><div class="casting-chips"><label><input type="radio" name="cast_outfit" value="" ><span>미정<\/span><\/label><label><input type="radio" name="cast_outfit" value="fullbody" ><span>기본 옷<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-1" checked><span>파스텔 캐주얼<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-2" ><span>스트라이프 원피스<\/span><\/label><\/div><\/fieldset>/);
+  const form=castingView({modelId:'F12',outfit:'look-1'});
+  assert.match(form,/<fieldset class="casting-options" data-casting-choice="outfit"><legend>옷<\/legend><div class="casting-chips"><label><input type="radio" name="cast_outfit" value="" ><span>미정<\/span><\/label><label><input type="radio" name="cast_outfit" value="fullbody" ><span>기본 옷<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-1" checked><span>오버사이즈 차콜 블레이저\(하이패션\)<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-2" ><span>스터드 레더 바이커 · 생지 데님\(스테이지\)<\/span><\/label><\/div><\/fieldset>/);
 });
 
 test('the request form never sends an empty outfit, and the screen sends both fields only on a server that takes them',()=>{
@@ -170,7 +170,7 @@ test('with nothing picked the summary stays on one line at any sheet width, pick
 // ── 사진 상품(2026-11-12, 설계 10절): 방향 제안이 없어 모델 제안 카드에서 고른다. ──
 function photoProject({proposal={},answers={},flag=true,casting={}}={}){
   const p=project({answers:{package:'photo',...answers},casting});
-  p.studio.request.modelProposal={modelId:'F02',note:'제품 색과 잘 맞아요',at:'2026-11-12T01:00:00.000Z',by:'김하늘',status:'open',...proposal};
+  p.studio.request.modelProposal={modelId:'F12',note:'제품 색과 잘 맞아요',at:'2026-11-12T01:00:00.000Z',by:'김하늘',status:'open',...proposal};
   if(flag)p.studio.request.modelProposalLooks=true;
   return p;
 }
@@ -179,7 +179,7 @@ const card=(extra,ui={})=>roomView(roomModel(photoProject(extra)),{ui});
 test('a photo order draws the same two rows on the model proposal card, only where they can be taken',()=>{
   const m=roomModel(photoProject());
   assert.equal(m.state,'model');
-  assert.deepEqual([m.proposal.looks,m.proposal.key,m.proposal.look],[true,'F02:2026-11-12T01:00:00.000Z',{outfit:'',hair:''}]);
+  assert.deepEqual([m.proposal.looks,m.proposal.key,m.proposal.look],[true,'F12:2026-11-12T01:00:00.000Z',{outfit:'',hair:''}]);
   const none=extra=>{const info=roomModel(photoProject(extra));assert.equal('looks' in info.proposal,false,JSON.stringify(extra).slice(0,60));assert.doesNotMatch(roomView(info),/data-room-look|직접 고르기|sx-dp-look/);};
   none({flag:false});                                  // 옛 서버: 줄도 칸도 없다
   none({answers:{package:'s15'}});                     // 영상 상품은 방향 화면에서 고른다
@@ -187,9 +187,9 @@ test('a photo order draws the same two rows on the model proposal card, only whe
   none({casting:{personaRef:{personaId:'11111111-1111-4111-8111-111111111111',revisionId:'22222222-2222-4222-8222-222222222222'}}});
   assert.equal(roomModel(photoProject({proposal:{status:'accepted'}})).proposal,null,'no card once answered');
   const html=card();
-  assert.match(html,/<div class="sx-dp-look sx-small" data-room-look data-key="F02:2026-11-12T01:00:00\.000Z" data-model="F02"><p class="sx-dp-look-row"><span class="sx-dp-label">옷 · 머리<\/span><span class="sx-dp-look-say"><b data-room-look-sum title="담당자에게 맡기기">담당자에게 맡기기<\/b><span class="sx-dp-look-hint" data-room-look-hint > · 제품에 맞춰 골라 드려요<\/span><\/span><button type="button" class="sx-quiet sx-dp-look-open" data-room-do="looks" aria-expanded="false" aria-controls="room-looks">직접 고르기<\/button><\/p><div class="sx-dp-looks" id="room-looks" data-room-looks hidden>/);
+  assert.match(html,/<div class="sx-dp-look sx-small" data-room-look data-key="F12:2026-11-12T01:00:00\.000Z" data-model="F12"><p class="sx-dp-look-row"><span class="sx-dp-label">옷 · 머리<\/span><span class="sx-dp-look-say"><b data-room-look-sum title="담당자에게 맡기기">담당자에게 맡기기<\/b><span class="sx-dp-look-hint" data-room-look-hint > · 제품에 맞춰 골라 드려요<\/span><\/span><button type="button" class="sx-quiet sx-dp-look-open" data-room-do="looks" aria-expanded="false" aria-controls="room-looks">직접 고르기<\/button><\/p><div class="sx-dp-looks" id="room-looks" data-room-looks hidden>/);
   const cells=[...html.matchAll(/<button type="button" class="sx-dp-pic" aria-pressed="false" aria-label="([^"]+)" title="([^"]+)" data-room-look-pick="(outfit|hair)" data-value="([^"]+)"><img src="([^"]+)" alt="" loading="lazy" decoding="async"><span class="sx-small">([^<]+)<\/span><\/button>/g)].map(x=>[x[3],x[4],x[1]]);
-  assert.deepEqual(cells,[['outfit','fullbody','기본 옷'],['outfit','look-1','파스텔 캐주얼'],['outfit','look-2','스트라이프 원피스'],['hair','original','기본 · 어깨 길이 레이어드'],['hair','look-2','하이 포니테일'],['hair','look-3','긴 웨이브']]);
+  assert.deepEqual(cells,[['outfit','fullbody','기본 옷'],['outfit','look-1','오버사이즈 차콜 블레이저(하이패션)'],['outfit','look-2','스터드 레더 바이커 · 생지 데님(스테이지)'],['hair','original','기본 · 5:5 백금발 슬릭 롱'],['hair','look-2','슬릭 하이 포니테일'],['hair','look-3','로우 시뇽 번']]);
   assert.match(html,/<p class="sx-dp-look-note">고른 옷 · 머리는 사진에서 이 모습 그대로 맞춰요\.<\/p>/,'photo wording — there are no scene images here');
   assert.doesNotMatch(html,/방향에 맞춰 골라 드려요|장면 이미지에서 이 사진 그대로/);
   // 줄은 모델 설명 아래, 「이 모델로 할게요」 위에 선다.
@@ -200,13 +200,13 @@ test('a photo order draws the same two rows on the model proposal card, only whe
 test('the card keeps what was being picked across a redraw, and starts from the earlier picks for the same model',()=>{
   const redraw=card({}, {outfit:'look-2',hair:'',looks:true});
   assert.equal((redraw.match(/class="sx-dp-pic is-on" aria-pressed="true"/g)||[]).length,1);
-  assert.match(redraw,/aria-pressed="true" aria-label="스트라이프 원피스" title="스트라이프 원피스" data-room-look-pick="outfit" data-value="look-2">/);
-  assert.match(redraw,/<span class="sx-dp-look-say is-picked"><b data-room-look-sum title="옷 스트라이프 원피스 · 머리 맡김">옷 스트라이프 원피스 · 머리 맡김<\/b><span class="sx-dp-look-hint" data-room-look-hint hidden>/);
+  assert.match(redraw,/aria-pressed="true" aria-label="스터드 레더 바이커 · 생지 데님\(스테이지\)" title="스터드 레더 바이커 · 생지 데님\(스테이지\)" data-room-look-pick="outfit" data-value="look-2">/);
+  assert.match(redraw,/<span class="sx-dp-look-say is-picked"><b data-room-look-sum title="옷 스터드 레더 바이커 · 생지 데님\(스테이지\) · 머리 맡김">옷 스터드 레더 바이커 · 생지 데님\(스테이지\) · 머리 맡김<\/b><span class="sx-dp-look-hint" data-room-look-hint hidden>/);
   assert.match(redraw,/aria-expanded="true" aria-controls="room-looks">접기<\/button><\/p><div class="sx-dp-looks" id="room-looks" data-room-looks >/);
   // 같은 모델로 앞서 정한 값이 있으면(다시 제안) 그 값에서 시작하고, 다른 모델의 값은 넘어오지 않는다.
-  assert.deepEqual(roomModel(photoProject({answers:{models:['F02'],outfit:'look-1',hair:'look-3'}})).proposal.look,{outfit:'look-1',hair:'look-3'});
-  assert.deepEqual(roomModel(photoProject({answers:{models:['M06'],outfit:'look-1',hair:'look-3'}})).proposal.look,{outfit:'',hair:''});
-  assert.match(card({answers:{models:['F02'],outfit:'look-1',hair:''}}),/aria-pressed="true" aria-label="파스텔 캐주얼" title="파스텔 캐주얼" data-room-look-pick="outfit" data-value="look-1">/);
+  assert.deepEqual(roomModel(photoProject({answers:{models:['F12'],outfit:'look-1',hair:'look-3'}})).proposal.look,{outfit:'look-1',hair:'look-3'});
+  assert.deepEqual(roomModel(photoProject({answers:{models:['M07'],outfit:'look-1',hair:'look-3'}})).proposal.look,{outfit:'',hair:''});
+  assert.match(card({answers:{models:['F12'],outfit:'look-1',hair:''}}),/aria-pressed="true" aria-label="오버사이즈 차콜 블레이저\(하이패션\)" title="오버사이즈 차콜 블레이저\(하이패션\)" data-room-look-pick="outfit" data-value="look-1">/);
   // 다른 제안은 열쇠가 달라 고르던 값을 물려받지 않는다(app.mjs s.proposeUi).
   assert.notEqual(roomModel(photoProject({proposal:{at:'2026-11-12T02:00:00.000Z'}})).proposal.key,roomModel(photoProject()).proposal.key);
 });
@@ -245,25 +245,25 @@ test('a photo order does not speak of films on the model proposal screen',()=>{
 });
 
 test('after the model is set, the journal and the desk show the picked outfit and hair; all left to us stays short',()=>{
-  const set=look=>photoProject({proposal:{status:'accepted',answeredAt:'2026-11-12T02:00:00.000Z',...(look?{look}:{})},answers:{models:['F02'],...(look||{})}});
+  const set=look=>photoProject({proposal:{status:'accepted',answeredAt:'2026-11-12T02:00:00.000Z',...(look?{look}:{})},answers:{models:['F12'],...(look||{})}});
   const p=set({outfit:'look-2',hair:''});
-  assert.equal(journalModel(p).items.find(item=>item.id==='o:2026-11-12T01:00:00.000Z:ok').what,'모델 하린으로 정했어요 · 옷 스트라이프 원피스 · 머리 맡김');
-  assert.equal(journalModel(set({outfit:'',hair:''})).items.find(item=>item.id==='o:2026-11-12T01:00:00.000Z:ok').what,'모델 하린으로 정했어요');
-  assert.equal(journalModel(set()).items.find(item=>item.id==='o:2026-11-12T01:00:00.000Z:ok').what,'모델 하린으로 정했어요','an older record has no look');
+  assert.equal(journalModel(p).items.find(item=>item.id==='o:2026-11-12T01:00:00.000Z:ok').what,'모델 카린으로 정했어요 · 옷 스터드 레더 바이커 · 생지 데님(스테이지) · 머리 맡김');
+  assert.equal(journalModel(set({outfit:'',hair:''})).items.find(item=>item.id==='o:2026-11-12T01:00:00.000Z:ok').what,'모델 카린으로 정했어요');
+  assert.equal(journalModel(set()).items.find(item=>item.id==='o:2026-11-12T01:00:00.000Z:ok').what,'모델 카린으로 정했어요','an older record has no look');
   // 그 뒤 모델이 바뀌었으면(다른 모델로 바꾸기) 옛 모델의 옷 · 머리를 새 모델 이름 옆에 적지 않는다.
-  const moved=set({outfit:'look-2',hair:''});moved.studio.request.answers.models=['M06'];
+  const moved=set({outfit:'look-2',hair:''});moved.studio.request.answers.models=['M07'];
   assert.doesNotMatch(journalModel(moved).items.find(item=>item.id==='o:2026-11-12T01:00:00.000Z:ok').what,/옷 /);
-  assert.equal(deskModel(p).modelProposal.lookText,'옷 스트라이프 원피스 · 머리 맡김');
-  assert.match(deskView({...deskModel(p),queue:[]}),/고객이 정했어요<\/p><p class="desk-sum" data-desk-model-look>옷 스트라이프 원피스 · 머리 맡김<\/p>/);
+  assert.equal(deskModel(p).modelProposal.lookText,'옷 스터드 레더 바이커 · 생지 데님(스테이지) · 머리 맡김');
+  assert.match(deskView({...deskModel(p),queue:[]}),/고객이 정했어요<\/p><p class="desk-sum" data-desk-model-look>옷 스터드 레더 바이커 · 생지 데님\(스테이지\) · 머리 맡김<\/p>/);
   assert.equal(deskModel(set({outfit:'',hair:''})).modelProposal.lookText,undefined);
   assert.doesNotMatch(deskView({...deskModel(set({outfit:'',hair:''})),queue:[]}),/data-desk-model-look/);
   assert.equal(deskModel(photoProject()).modelProposal.lookText,undefined,'an open proposal shows nothing yet');
   // 첫 장 카드(2판 ③ — 지난 결정 줄의 모델 칩): 고른 것이 있으면 사진 상품에도 그 옷 사진과 같은 한 줄(다 맡겼으면 줄이 없다 — 위 시험).
-  const sheet=set({outfit:'look-2',hair:''});sheet.studio.strategy.data.castingSelection={modelId:'F02',outfit:'look-2',hair:''};
+  const sheet=set({outfit:'look-2',hair:''});sheet.studio.strategy.data.castingSelection={modelId:'F12',outfit:'look-2',hair:''};
   sheet.studio.scenes=[{id:'s1',revision:1,title:'컷 1',description:'캔을 든 반신',duration:3}];sheet.studio.request.rounds=[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}];
   const html=draftView(draftModel(sheet));
-  assert.match(html,/<span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f02-look-2\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>모델<\/small><span>하린<\/span>/);
-  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 스트라이프 원피스 · 머리 맡김<\/span>/);
+  assert.match(html,/<span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f12-look-2\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>모델<\/small><span>카린<\/span>/);
+  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 스터드 레더 바이커 · 생지 데님\(스테이지\) · 머리 맡김<\/span>/);
 });
 test('the card row uses the card width and the shared look styles are not tied to the direction sheet',()=>{
   const css=read('film.css');
@@ -278,24 +278,24 @@ test('the card row uses the card width and the shared look styles are not tied t
 // ── 사진 상품의 말 · 담당자 방향 칸(2026-11-12 후속 — 운영 시험이 찾은 것과 설계 10절의 남긴 글). ──
 test('after the customer switches models, the desk no longer shows the outfit and hair picked for the old model',()=>{
   const chosen=open({status:'chosen',chosenId:'b',answeredAt:'2026-11-10T06:00:00.000Z',look:{outfit:'look-2',hair:'look-3'}});
-  const same=project({direction:chosen,answers:{models:['F02'],outfit:'look-2',hair:'look-3'},casting:{modelId:'F02',outfit:'look-2',hair:'look-3'}});
-  assert.equal(deskModel(same).direction.look,'옷 스트라이프 원피스 · 머리 긴 웨이브');
+  const same=project({direction:chosen,answers:{models:['F12'],outfit:'look-2',hair:'look-3'},casting:{modelId:'F12',outfit:'look-2',hair:'look-3'}});
+  assert.equal(deskModel(same).direction.look,'옷 스터드 레더 바이커 · 생지 데님(스테이지) · 머리 로우 시뇽 번');
   // 글 콘티의 「다른 모델로 바꾸기」 뒤: 의뢰 기록의 모델이 그 방향의 모델과 다르다 — 옛 모델의 값은 지금 모델 옆에 서지 않는다.
-  const moved=project({direction:chosen,answers:{models:['M06'],outfit:'',hair:''},casting:{modelId:'M06',outfit:'',hair:''}});
+  const moved=project({direction:chosen,answers:{models:['M07'],outfit:'',hair:''},casting:{modelId:'M07',outfit:'',hair:''}});
   assert.equal('look' in deskModel(moved).direction,false);
   assert.doesNotMatch(deskView({...deskModel(moved),queue:[]}),/data-desk-look/);
   // 바꿨다가 처음 모델로 되돌려도 값은 비워져 「맡김」이다 — 그때 고른 값이 지금 의뢰 기록의 값과 같을 때만 보인다(Fable F5).
-  const back=project({direction:chosen,answers:{models:['F02'],outfit:'',hair:''},casting:{modelId:'F02',outfit:'',hair:''}});
+  const back=project({direction:chosen,answers:{models:['F12'],outfit:'',hair:''},casting:{modelId:'F12',outfit:'',hair:''}});
   assert.equal('look' in deskModel(back).direction,false);
-  const partly=project({direction:chosen,answers:{models:['F02'],outfit:'look-2',hair:''},casting:{modelId:'F02',outfit:'look-2',hair:''}});
+  const partly=project({direction:chosen,answers:{models:['F12'],outfit:'look-2',hair:''},casting:{modelId:'F12',outfit:'look-2',hair:''}});
   assert.equal('look' in deskModel(partly).direction,false,'a later answer changed one value: the old pair is not shown as current');
   // 일지의 그때 줄은 기록이라 그대로 남는다.
-  assert.equal(journalModel(moved).items.find(item=>item.id==='d:1:ok').what,'「톡」으로 정했어요 · 옷 스트라이프 원피스 · 머리 긴 웨이브');
+  assert.equal(journalModel(moved).items.find(item=>item.id==='d:1:ok').what,'「톡」으로 정했어요 · 옷 스터드 레더 바이커 · 생지 데님(스테이지) · 머리 로우 시뇽 번');
 });
 
 test('a photo order reads as photos from the stage line to the first sheet, and a film order is unchanged',()=>{
   const scenes=[{id:'s1',revision:1,title:'첫 장',description:'캔을 든 반신',duration:3,assetId:'img-a'}];
-  const sheet=(pkg,extra={})=>{const p=project({answers:{package:pkg,models:['F02']},casting:{modelId:'F02'},scenes,rounds:[{round:1,kind:'images',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'2026-11-12T03:00:00.000Z',...extra}]});p.studio.request.modelProposal={modelId:'F02',status:'accepted',at:'2026-11-12T01:00:00.000Z',answeredAt:'2026-11-12T02:00:00.000Z'};return p;};
+  const sheet=(pkg,extra={})=>{const p=project({answers:{package:pkg,models:['F12']},casting:{modelId:'F12'},scenes,rounds:[{round:1,kind:'images',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'2026-11-12T03:00:00.000Z',...extra}]});p.studio.request.modelProposal={modelId:'F12',status:'accepted',at:'2026-11-12T01:00:00.000Z',answeredAt:'2026-11-12T02:00:00.000Z'};return p;};
   const photo=sheet('photo'),film=sheet('s15');
   // 머리 단계 줄.
   assert.match(roomRail(roomModel(photo)),/>사진 · 납품<\/button>/);assert.doesNotMatch(roomRail(roomModel(photo)),/영상 · 납품/);
@@ -336,7 +336,7 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   assert.ok(views.includes("const no=$('[data-cut-no]'),tc=$('[data-tc]'),line=$('[data-cut-line]');if(no)no.textContent=String(index+1);if(tc)tc.textContent=moment(startOf(index));"),'the clock is only drawn for films — a photo has no [data-tc] to fill');
   assert.match(views,/photo\?t\('다 확인하셨어요\. 이대로 괜찮으면 이 첫 장대로 진행해요\.'\):script\?/);
   // 사진 말은 그림이 붙은 판(첫 장)에만 — 글만 든 판은 방 · 일지 · 대본 장과 같이 「글 콘티」 말 그대로다(카본 A1 · Fable F4: 같은 판을 두 이름으로 부르지 않는다).
-  const text=project({answers:{package:'photo',models:['F02']},casting:{modelId:'F02'},scenes:[{id:'s1',revision:1,title:'첫 장',description:'캔을 든 반신',duration:3}],rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'2026-11-12T03:00:00.000Z'}]});
+  const text=project({answers:{package:'photo',models:['F12']},casting:{modelId:'F12'},scenes:[{id:'s1',revision:1,title:'첫 장',description:'캔을 든 반신',duration:3}],rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'2026-11-12T03:00:00.000Z'}]});
   assert.equal('photo' in draftModel(text),false);
   const textHtml=draftView(draftModel(text));
   assert.match(textHtml,/^<div class="sx-room sx-draft is-script" data-room-a data-draft data-state="script"/);assert.match(textHtml,/글 콘티 확인 <b class="sx-no">2\/3<\/b>/);assert.match(textHtml,/<span>이대로 장면 이미지 만들기<\/span>/);assert.doesNotMatch(textHtml,/첫 장 · 1판|is-photo/);
@@ -345,14 +345,14 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   assert.match(room,/<p class="sx-small sx-room-cap">첫 장 1판 · 1장<\/p>/);assert.doesNotMatch(room,/움직이는 동안/);
   assert.match(roomView(roomModel(film)),/1판 · 1컷\. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요\./);
   // 2판 ①: 무대는 접지 않는다 — 판이 오기 전에는 고른 모델의 걷는 띠, 예시 그림은 여전히 없다.
-  const bare=project({answers:{package:'photo',models:['F02']},casting:{modelId:'F02'}}),bareFilm=project({answers:{package:'s15',models:['F02']},casting:{modelId:'F02'}});
+  const bare=project({answers:{package:'photo',models:['F12']},casting:{modelId:'F12'}}),bareFilm=project({answers:{package:'s15',models:['F12']},casting:{modelId:'F12'}});
   for(const state of ['prepare','make']){
     const shown=roomView({...roomModel(bare),state});
-    assert.match(shown,/<section class="sx-room-a" data-stage="fall">/,state);assert.match(shown,/data-hall-one data-hall-key="one:F02"/,state+": the picked model walks on the stage");assert.doesNotMatch(shown,/is-no-screen/,state);assert.match(shown,/data-room-title/,state);
+    assert.match(shown,/<section class="sx-room-a" data-stage="fall">/,state);assert.match(shown,/data-hall-one data-hall-key="one:F12"/,state+": the picked model walks on the stage");assert.doesNotMatch(shown,/is-no-screen/,state);assert.match(shown,/data-room-title/,state);
     assert.doesNotMatch(shown,/[wt]-vest|<div class="sx-room-screen">|저희가 만든 광고의 한 장면이에요|완성 영상의 예시예요|다음에 받으실 장면 이미지의 예시예요/,state);
   }
   for(const state of ['make','prepare']){
-    const shown=roomView({...roomModel(bareFilm),state});assert.match(shown,/<section class="sx-room-a" data-stage="fall">/,state);assert.match(shown,/data-hall-one data-hall-key="one:F02"/,state+": the picked model walks on the stage");assert.doesNotMatch(shown,/is-no-screen/,state);
+    const shown=roomView({...roomModel(bareFilm),state});assert.match(shown,/<section class="sx-room-a" data-stage="fall">/,state);assert.match(shown,/data-hall-one data-hall-key="one:F12"/,state+": the picked model walks on the stage");assert.doesNotMatch(shown,/is-no-screen/,state);
     assert.match(shown,/data-room-title/,state);assert.doesNotMatch(shown,/[wt]-vest|<div class="sx-room-screen">|완성 영상의 예시예요|다음에 받으실 장면 이미지의 예시예요/,state);
   }
   // 일지의 작업 소식 줄 단계 낱말(F3)과 첫 장 승인 뒤 알림(F1).
@@ -367,10 +367,10 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   assert.ok(en.includes('[`stage${C}사진 · 납품`]:'));
 });
 test('카본 C1(2판 ②): 제작 설계가 처음 모델의 옷 · 머리를 쥐고 있으면 방향 화면은 그 값에서 시작한다 — 의뢰 기록보다 먼저, 1차안과 같은 순서',()=>{
-  const staffSet={direction:open(),answers:{models:['F02'],outfit:'',hair:''},casting:{modelId:'F02',outfit:'look-2',hair:''}};
+  const staffSet={direction:open(),answers:{models:['F12'],outfit:'',hair:''},casting:{modelId:'F12',outfit:'look-2',hair:''}};
   assert.equal(directionModel(project(staffSet)).look.outfit,'look-2');
   assert.match(view(staffSet),/name="outfit" value="look-2"><input type="hidden" name="hair" value="">/,'「추천대로 맡기기」 sends what the producer set, not an empty pick');
   // 제작 설계가 다른 모델이면 의뢰 기록(같은 모델일 때)으로 내려간다.
-  const other={direction:open(),answers:{models:['F02'],outfit:'look-2',hair:''},casting:{modelId:'M06',outfit:'',hair:''}};
-  assert.equal(directionModel(project(other)).startModel,'M06');
+  const other={direction:open(),answers:{models:['F12'],outfit:'look-2',hair:''},casting:{modelId:'M07',outfit:'',hair:''}};
+  assert.equal(directionModel(project(other)).startModel,'M07');
 });

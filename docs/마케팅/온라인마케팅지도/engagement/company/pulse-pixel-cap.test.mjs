@@ -37,10 +37,10 @@ test('capPixels writes the real pixels of the file the browser took, also out of
   const back=Object.assign(fakeImg({currentSrc:'blob:http://localhost/2',naturalWidth:328,naturalHeight:410}),{__drewSet:true});
   capPixels(back);assert.deepEqual(back.props,{'--cap-w':'640px','--cap-h':'800px'},'a picture that had a srcset before keeps its real size');
   assert.equal(opened,1,'only that one is measured from the file itself');
-  const set='./assets/request/model-scene-f02.webp 960w, ./assets/request/model-scene-f02-l.webp 1600w';
-  const large=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f02-l.webp',srcset:set,naturalWidth:800,naturalHeight:993});
+  const set='./assets/request/model-scene-f12.webp 960w, ./assets/request/model-scene-f12-l.webp 1600w';
+  const large=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f12-l.webp',srcset:set,naturalWidth:800,naturalHeight:993});
   capPixels(large);assert.deepEqual(large.props,{'--cap-w':'1600px','--cap-h':'1986px'},'the large cut is 1600 wide whatever density the browser chose it at');
-  const small=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f02.webp',srcset:set,naturalWidth:1920,naturalHeight:2384});
+  const small=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f12.webp',srcset:set,naturalWidth:1920,naturalHeight:2384});
   capPixels(small);assert.deepEqual(small.props,{'--cap-w':'960px','--cap-h':'1192px'},'the small cut is 960 wide even when the browser lays it out at a lower density');
   const none=fakeImg({currentSrc:'',naturalWidth:0,naturalHeight:0});capPixels(none);assert.deepEqual(none.props,{},'nothing loaded yet: no cap is written');
 });
@@ -53,14 +53,14 @@ test('one capture listener on the document measures every data-cap picture as it
   assert.deepEqual(img.props,{'--cap-w':'640px','--cap-h':'800px'});
   const plain={...fakeImg({currentSrc:'x',naturalWidth:1,naturalHeight:1}),hasAttribute:()=>false};listeners[0].fn({target:plain});assert.deepEqual(plain.props,{},'pictures without data-cap are left alone');
   // 큰 칸 그림 바꾸기의 길: data-cap 없이 srcset으로 받은 img를 표시해 두었다가, srcset을 떼고 손님 사진으로 바꾸면 그 파일을 새로 열어 잰다.
-  const big=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f02-l.webp',srcset:'./assets/request/model-scene-f02.webp 960w, ./assets/request/model-scene-f02-l.webp 1600w',naturalWidth:800,naturalHeight:993});
+  const big=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f12-l.webp',srcset:'./assets/request/model-scene-f12.webp 960w, ./assets/request/model-scene-f12-l.webp 1600w',naturalWidth:800,naturalHeight:993});
   big.hasAttribute=name=>name==='srcset'&&big.srcset!=null;listeners[0].fn({target:big});
   assert.equal(big.__drewSet,true,'an img that loaded a srcset is marked even without data-cap');assert.deepEqual(big.props,{},'and is not capped');
   Object.assign(big,{srcset:null,currentSrc:'blob:http://localhost/2',src:'blob:http://localhost/2',naturalWidth:328,naturalHeight:410,hasAttribute:name=>name==='data-cap'});
   opened=0;listeners[0].fn({target:big});
   assert.deepEqual(big.props,{'--cap-w':'640px','--cap-h':'800px'},'after the srcset is taken off, the stale naturalWidth is not trusted');assert.equal(opened,1);
   // 밀도는 srcset 판을 고를 때 남는다 — 그 판이 아직 오는 중이거나 못 받아 load가 없었어도 떼는 순간(dropSrcset) 표시한다(11-13 크롬 실측: 손님 사진 1080이 607로).
-  const late=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f02-l.webp',srcset:'./assets/request/model-scene-f02.webp 960w, ./assets/request/model-scene-f02-l.webp 1600w',naturalWidth:0,naturalHeight:0});
+  const late=fakeImg({currentSrc:'http://localhost/pulse-app/assets/request/model-scene-f12-l.webp',srcset:'./assets/request/model-scene-f12.webp 960w, ./assets/request/model-scene-f12-l.webp 1600w',naturalWidth:0,naturalHeight:0});
   const gone=[];late.removeAttribute=name=>{gone.push(name);if(name==='srcset')late.srcset=null;};
   dropSrcset(late);assert.equal(late.__drewSet,true,'marked when the srcset is taken off, with no load before');assert.deepEqual(gone,['srcset','sizes']);
   Object.assign(late,{currentSrc:'blob:http://localhost/1',src:'blob:http://localhost/1',naturalWidth:607,naturalHeight:759});
@@ -95,8 +95,8 @@ function project({answers={},files=[],proposal=null,state=''}={}){
 
 test('the room screen: the model scene takes its large cut through srcset, and every picture there keeps to its pixels',()=>{
   // 2판 ①: 모델 장면 그림은 무대 대체 순서의 넷째(고른 모델의 띠 → 받은 자료 → 방향 그림 → 모델 장면 → 멈춘 복도)라 <template data-stage-next> 안에 기다린다.
-  const model=roomView(project({answers:{package:'photo',models:['F02']}}));
-  assert.ok(model.includes(`<img class="sx-q-fill" src="./assets/request/model-scene-f02.webp" srcset="${sceneSet('./assets/request/model-scene-f02.webp')}" sizes="${ROOM_SCENE_SIZES}" data-cap alt="">`),'the proposed model: two cuts and the cap');
+  const model=roomView(project({answers:{package:'photo',models:['F12']}}));
+  assert.ok(model.includes(`<img class="sx-q-fill" src="./assets/request/model-scene-f12.webp" srcset="${sceneSet('./assets/request/model-scene-f12.webp')}" sizes="${ROOM_SCENE_SIZES}" data-cap alt="">`),'the proposed model: two cuts and the cap');
   // sizes = 그려지는 폭 ÷ 1.47. 사진은 제 비율(0.805)로 선다: 넓은 창은 창 높이 − 360px, 휴대폰은 창의 42%(많아도 310px).
   assert.equal(ROOM_SCENE_SIZES,'(max-width:820px) min(23vh,170px), (max-aspect-ratio:1/1) min(23vh,170px), max(180px,54.8vh - 197px)');
   // 무대는 접지 않는다(is-no-screen을 거뒀다) — 판이 오기 전에는 멈춘 복도, 예시 그림은 없다.
@@ -150,7 +150,7 @@ test('the four candidates beside the big portrait add the scene photo’s cuts t
   const {castSet,CAST_SIZES}=await import('./public/pulse-app/request-flow.mjs');
   const {CASTING_MODELS}=await import('./public/pulse-app/casting-catalog.mjs');
   const webpWidth=bytes=>{const kind=bytes.toString('latin1',12,16);return kind==='VP8 '?bytes.readUInt16LE(26)&0x3fff:kind==='VP8L'?(bytes.readUInt32LE(21)&0x3fff)+1:bytes.readUIntLE(24,3)+1;};
-  assert.equal(CASTING_MODELS.length,29);
+  assert.equal(CASTING_MODELS.length,17);
   for(const item of CASTING_MODELS){
     const set=castSet(item);
     const [context,small,large]=set.split(', ').map(part=>part.split(' '));

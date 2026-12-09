@@ -1,22 +1,17 @@
 // Model facts and option labels: docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json.
-// Six portraits are unchanged copies of desktop/assets/pulse/models/*.webp;
-// their public-source provenance and hashes are in desktop/assets/pulse/sources.json.
-// F04 was restored from PC_백업_20261003/복원목록.json on 2026-10-12 (SHA-256 checked).
-// F04's hero is built from the approved raw/F20-fresh-v3-2-hairA.png.
 // Models are shown with photos only (2026-10-22 founder decision): per-model reference films
 // (the ad/runway slots) were withdrawn, and finished SYNK films live in films-view.mjs.
-// `photos` are byte copies of the casting book build, site/img/<code>/<shot>-s.webp
-// (fullbody · look-1 · look-2 · context, 720px); labels follow roster-v2.json looks and
-// catalog.json shotLabels.context. The six portraits above are that build's hero-s.webp too.
-// 2026-11-02: the casting book's later six (F05 · M04 · F06 · F07 · M05 · M06) were added in
-// the book's order with the same rule — portrait = hero-s.webp, photos = <shot>-s.webp,
-// all byte-identical to synk.im/pulse/casting — so a model a
-// client picks in the casting book can be picked in the project too. Descriptions are
+// The portrait (`image`) is the casting book build's site/img/<code>/hero-s.webp, and `photos` are byte copies of
+// the same build's site/img/<code>/<shot>-s.webp (fullbody · look-1 · look-2 · context, 720px); labels follow
+// roster-v2.json looks and catalog.json shotLabels.context. Everything is byte-identical to synk.im/pulse/casting,
+// so a model a client picks in the casting book can be picked in the project too. Descriptions are
 // roster-v2.json impressions (M03 follows the 2026-10-23 founder decision 「힙한 · 4차원」).
 // `gender` is roster-v2.json `gender` (남 · 여); the clothing choices read it (casting-view MALE_MODELS).
 // 2026-11-03: models carry no voices (founder decision 「둘 다 전부 빼기」). Voices are acted for each ad
 // scene and played at the draft stage instead; the old A/B/C samples are kept outside the public
 // folder in archive/casting-voice-20261103/ (company folder). Do not add a `voices` field back.
+// 2026-12-09 (founder decision 「옛 스톡모델은 싹다 지워 기록에서도 지워. 나만 남겨줘」): the twelve earlier stock models
+// were deleted with their photos. M03 유호, the model based on the founder himself, is the only one kept from that set.
 
 // 2026-11-03: the two idol teams (OPALINE F08 · F09 · F10 · F11, SWELL M07 · M08 · M09 · M10 — replaced 2026-12-07, see below) were added in the book's
 // order with the same rule — portrait = hero-s.webp, photos = <shot>-s.webp from the style-v4 casting book build.
@@ -25,7 +20,7 @@
 // 2026-12-08: the girl group OPALIN was redesigned — F08 · F09 · F10 · F11 are now 윤슬 · 세린 · 미아 · 소이 (2K heroes and
 // the 세트_opalin set; old 로하 · 새봄 · 해인 deleted), copied from the casting book build by the same rule.
 // 2026-12-08: the second girl group RIVET (F12 · F13 · F14 · F15 — 카린 · 레아 · 루이 · 보니, 세트_rivet) and the second boy group
-// NOCTIN (M11 · M12 · M13 · M14 — 태혁 · 카일 · 제이든 · 도하, 세트_noctin) joined after M10 in roster-v2.json's order (21 → 29),
+// NOCTIN (M11 · M12 · M13 · M14 — 태혁 · 카일 · 제이든 · 도하, 세트_noctin) joined after M10 in roster-v2.json's order,
 // copied from the casting book build by the same rule (portrait, photos and hair 2 · 3).
 
 // 2026-11-09 (i18n pass 2): customer-facing words (description · hairLabels · photo labels) are marked with k() —
@@ -42,82 +37,10 @@ const photos =(file, [look1, look2], scene) => [
 
 export const CASTING_MODELS = Object.freeze([
   {
-    id: 'M01', name: '이안', gender: '남', description: k('부드러운 · 지적인 · 배우 같은'), // i18n-skip
-    image: './assets/casting/m01.webp',
-    hairLabels: [k('기본 · 가운데 가르마 웨이브'), k('넘긴 올백'), k('내린 댄디컷')],
-    photos: photos('m01', [k('셔츠 오피스'), k('레더 스트리트')], k('창가 카페 · 커피잔')),
-  },
-  {
-    id: 'F01', name: '유나', gender: '여', description: k('세련된 · 섹시한 · 도회적인'), // i18n-skip
-    image: './assets/casting/f01.webp',
-    hairLabels: [k('기본 · 긴 웨이브'), k('슬릭 하이 포니테일'), k('턱선 단발')],
-    photos: photos('f01', [k('슬립 드레스'), k('트렌치 캐주얼')], k('화장대 · 립스틱 바르기')),
-  },
-  {
-    id: 'F02', name: '하린', gender: '여', description: k('상큼한 · 발랄한 · 친근한'), // i18n-skip
-    image: './assets/casting/f02.webp',
-    hairLabels: [k('기본 · 어깨 길이 레이어드'), k('하이 포니테일'), k('긴 웨이브')],
-    photos: photos('f02', [k('파스텔 캐주얼'), k('스트라이프 원피스')], k('카페 카운터 · 딸기 라떼')),
-  },
-  {
-    id: 'F03', name: '서진', gender: '여', description: k('지적인 · 단정한 · 차분한'), // i18n-skip
-    image: './assets/casting/f03.webp',
-    hairLabels: [k('기본 · 낮게 묶은 포니테일'), k('긴 생머리'), k('옆가르마 단발')],
-    photos: photos('f03', [k('네이비 수트'), k('코트 포멀')], k('회의실 · 발표')),
-  },
-  {
-    id: 'M02', name: '태준', gender: '남', description: k('강렬한 · 성숙한 · 남성적인'), // i18n-skip
-    image: './assets/casting/m02.webp',
-    hairLabels: [k('기본 · 흘러내리게 넘긴 머리'), k('깔끔한 슬릭백'), k('짧은 크롭컷')],
-    photos: photos('m02', [k('차콜 수트'), k('스웨이드 캐주얼')], k('바 라운지 · 위스키')),
-  },
-  {
-    id: 'F04', name: '지유', gender: '여', description: k('청순한 · 상큼한 · 싱그러운'), // i18n-skip
-    image: './assets/casting/f04.webp',
-    hairLabels: [k('기본 · 긴 흑발 생머리'), k('앞머리 단발'), k('로우 번')],
-    photos: photos('f04', [k('린넨 내추럴'), k('니트 스커트')], k('바닷가 산책로 · 탄산수')),
-  },
-  {
     id: 'M03', name: '유호', gender: '남', description: k('힙한 · 4차원 · SYNK 창업자 본인 기반'), // i18n-skip
     image: './assets/casting/m03.webp',
     hairLabels: [k('기본 · 콘로우'), k('짧은 투블럭'), k('어깨 길이 생머리')],
     photos: photos('m03', [k('스트리트'), k('세미 포멀')], k('음악 작업실 · 믹싱 데스크')),
-  },
-  {
-    id: 'F05', name: '소연', gender: '여', description: k('따뜻한 · 단정한 · 친근한'), // i18n-skip
-    image: './assets/casting/f05.webp',
-    hairLabels: [k('기본 · 쇄골 C컬'), k('낮게 묶은 머리'), k('턱선 단발')],
-    photos: photos('f05', [k('카디건 · 줄무늬 티'), k('샴브레이 셔츠 · 앞치마')], k('아침 주방 · 요리')),
-  },
-  {
-    id: 'M04', name: '민재', gender: '남', description: k('친근한 · 솔직한 · 호감 가는'), // i18n-skip
-    image: './assets/casting/m04.webp',
-    hairLabels: [k('기본 · 일자 앞머리'), k('올린 투블럭'), k('자연스러운 펌')],
-    photos: photos('m04', [k('후드 집업 · 조거 팬츠'), k('옥스퍼드 셔츠 · 치노(첫 출근)')], k('원룸 · 택배 상자 열기')),
-  },
-  {
-    id: 'F06', name: '은정', gender: '여', description: k('우아한 · 세련된 · 다정한'), // i18n-skip
-    image: './assets/casting/f06.webp',
-    hairLabels: [k('기본 · 중단발 웨이브'), k('낮은 시뇽'), k('턱선 단발')],
-    photos: photos('f06', [k('캐멀 코트 · 터틀넥'), k('실크 블라우스 · 진주 목걸이')], k('창가 카페 · 책과 차')),
-  },
-  {
-    id: 'F07', name: '채원', gender: '여', description: k('건강한 · 발랄한 · 친근한'), // i18n-skip
-    image: './assets/casting/f07.webp',
-    hairLabels: [k('기본 · 픽시컷'), k('넘긴 픽시컷'), k('운동 헤어밴드')],
-    photos: photos('f07', [k('크롭 스웻셔츠 · 레깅스'), k('윈드브레이커 · 러닝 쇼츠')], k('강변 러닝 뒤 · 스트레칭')),
-  },
-  {
-    id: 'M05', name: '준호', gender: '남', description: k('믿음직한 · 다정한 · 단정한'), // i18n-skip
-    image: './assets/casting/m05.webp',
-    hairLabels: [k('기본 · 옆 가르마'), k('짧은 크루컷'), k('넘긴 머리')],
-    photos: photos('m05', [k('옥스퍼드 셔츠 · 치노(평일)'), k('퀼팅 조끼 · 헨리넥(캠핑)')], k('캠핑장 아침 · 커피 물 붓기')),
-  },
-  {
-    id: 'M06', name: '한결', gender: '남', description: k('청량한 · 상큼한 · 친근한'), // i18n-skip
-    image: './assets/casting/m06.webp',
-    hairLabels: [k('기본 · 짧은 크롭'), k('투블럭 · 시스루 앞머리'), k('쉼표 머리 · 소프트 펌')],
-    photos: photos('m06', [k('러닝 윈드브레이커 · 쇼츠(운동)'), k('오버핏 후드 · 카고 팬츠(캠퍼스)')], k('농구장 벤치 · 경기 뒤 물 한 병')),
   },
   {
     id: 'F08', name: '윤슬', gender: '여', description: k('상큼한 · 세련된 · 믿음직한'), // i18n-skip
@@ -222,12 +145,10 @@ export const CASTING_MODELS = Object.freeze([
 // is generated. Hair 2 · 3 are byte copies of the casting book build's hair-2-s · hair-3-s.webp, kept next to `photos`.
 // The ids are what the server stores (castingSelection.outfit · .hair): an outfit id is its photo file key, and the hair ids
 // keep the earlier stored values (original · look-2 · look-3 = hair 1 · 2 · 3). Labels stay Korean here; screens translate.
-// Hair 1 is the portrait, as in the casting book (its hair-1 is hero). F04's portrait above is a closer crop of the same
-// face, so its hair 1 is the book's hero-s.webp copied next to hair 2 · 3 — all three hair photos share one framing.
+// Hair 1 is the portrait, as in the casting book (its hair-1 is hero).
 export const OUTFIT_IDS = Object.freeze(['fullbody', 'look-1', 'look-2']);
 export const HAIR_IDS = Object.freeze(['original', 'look-2', 'look-3']);
 export const BASE_OUTFIT = k('기본 옷');
-const HAIR_ONE = Object.freeze({ F04: './assets/casting/photos/f04-hair-1.webp' });
 export function modelLooks(id) {
   const model = CASTING_MODELS.find(item => item.id === id);
   if (!model) return null; // IP01..IP05 (ORIGINAL_CHARACTERS) have no outfits or hair — callers get null.
@@ -238,16 +159,15 @@ export function modelLooks(id) {
       { id: 'look-1', label: look1.label, src: look1.src },
       { id: 'look-2', label: look2.label, src: look2.src },
     ],
-    hairs: HAIR_IDS.map((hair, index) => ({ id: hair, label: model.hairLabels[index], src: index ? `./assets/casting/photos/${file}-hair-${index + 1}.webp` : HAIR_ONE[model.id] || model.image })),
+    hairs: HAIR_IDS.map((hair, index) => ({ id: hair, label: model.hairLabels[index], src: index ? `./assets/casting/photos/${file}-hair-${index + 1}.webp` : model.image })),
   };
 }
 
 // 2026-12-08 three-axis roster: the customer screens show only the virtual idols and the five original characters.
-// The 13 earlier stock models (M01~M06 · F01~F07) stay in CASTING_MODELS above so rooms, the server and
-// the human casting book keep reading old projects — they are just not offered anywhere new (ACTIVE_ROSTER_MODELS).
+// M03 유호 (the founder-based model) stays in CASTING_MODELS for the casting book and rooms but is not in ACTIVE_ROSTER_MODELS.
 // 2026-12-09 (founder decision): OPALIN and SWELL were disbanded. The idols are two teams of eight (RIVET F12~F15 · NOCTIN M11~M14),
 // F08 윤슬 · M07 노아 · M08 시우 stay on as exclusive solo models (SOLO_MODEL_IDS), and F09 · F10 · F11 · M09 · M10 retired —
-// they stay in CASTING_MODELS like the stock models (old rooms, rosterWith) but are not offered anywhere new.
+// they stay in CASTING_MODELS (old rooms, rosterWith) but are not offered anywhere new.
 // Original characters are studio key visuals (16:9) copied to assets/casting/ip/; they carry no outfits, hair or casting-book film.
 const character = (id, name, nameEn, file, description) => ({
   id, name, nameEn, gender: '캐릭터', category: 'character', // i18n-skip
@@ -270,10 +190,11 @@ export const SOLO_MODEL_IDS = Object.freeze(['F08', 'M07', 'M08']);
 export const ACTIVE_SOLO_MODELS = Object.freeze(SOLO_MODEL_IDS.map(id => CASTING_MODELS.find(model => model.id === id)));
 export const isSoloModel = id => SOLO_MODEL_IDS.includes(id);
 export const ACTIVE_IDOL_MODELS = Object.freeze(IDOL_TEAMS.flatMap(team => team.members.map(id => CASTING_MODELS.find(model => model.id === id))));
-// Idols 8 · solo models 3 · original characters 5 (16).
+// Idols 8 · solo models 3 · original characters 5 (16). CASTING_MODELS holds 17 (M03 · the 16 idols and solo models, retired included);
+// ALL_CASTING_MODELS adds the five original characters (22).
 export const ACTIVE_ROSTER_MODELS = Object.freeze([...ACTIVE_IDOL_MODELS, ...ACTIVE_SOLO_MODELS, ...ORIGINAL_CHARACTERS]);
 export const ALL_CASTING_MODELS = Object.freeze([...CASTING_MODELS, ...ORIGINAL_CHARACTERS]);
 export const isOriginalCharacter = id => ORIGINAL_CHARACTERS.some(item => item.id === id);
-// Staff pickers (desk-propose · desk-direction) list the active roster; a project that already holds an earlier stock model
-// keeps that one model as the last option so its saved choice still reads and can be sent again.
+// Staff pickers (desk-propose · desk-direction) list the active roster; a project that already holds a model outside it
+// (M03 or a retired idol) keeps that one model as the last option so its saved choice still reads and can be sent again.
 export const rosterWith = (...ids) => [...ACTIVE_ROSTER_MODELS, ...[...new Set(ids.filter(Boolean))].map(id => CASTING_MODELS.find(model => model.id === id)).filter(model => model && !ACTIVE_ROSTER_MODELS.includes(model))];

@@ -12,7 +12,7 @@ test('다시 고르기(2판 ②): 앞서 덧붙인 말은 한마디 칩에 보�
 });
 test('방 틀(12-04 하늘): 주 단추는 판 아래 늘 보이는 줄에 있고(화면 차례와 글 차례가 같다), 고른 방향 카드는 칩 줄 바로 뒤에서 열린다',async()=>{
   const {roomView}=await import('./public/pulse-app/film-views.mjs');
-  const base={title:'오미톡',number:'P-1',manager:'김하늘',brief:[],files:[],others:[],asks:[],answered:[],canEdit:false,stage:'draft',hasRound:true,rounds:{script:{at:'new',open:true},images:{at:'next',open:false}},chosen:{id:'M06',name:'한결',image:'./assets/casting/m06.webp'},direction:{chosen:{id:'a',name:'아니, 잠깐',sentence:'한 문장',src:''},status:'chosen',options:[],price:'39만원',due:'12월 1일',revisions:2,canPick:false}};
+  const base={title:'오미톡',number:'P-1',manager:'김하늘',brief:[],files:[],others:[],asks:[],answered:[],canEdit:false,stage:'draft',hasRound:true,rounds:{script:{at:'new',open:true},images:{at:'next',open:false}},chosen:{id:'M11',name:'태혁',image:'./assets/casting/m11.webp'},direction:{chosen:{id:'a',name:'아니, 잠깐',sentence:'한 문장',src:''},status:'chosen',options:[],price:'39만원',due:'12월 1일',revisions:2,canPick:false}};
   const you=roomView({...base,state:'script'}),us=roomView({...base,state:'prepare-images',rounds:{script:{at:'done',open:false},images:{at:'writing',open:false}}});
   for(const [name,html] of [['your turn',you],['our turn',us]])assert.ok(html.indexOf('sx-room-lead')<html.indexOf('class="sx-folds"')&&html.indexOf('class="sx-folds"')<html.indexOf('id="room-chosen"'),name+': the chosen-direction card opens right under its chips');
   assert.ok(you.indexOf('id="room-chosen"')<you.indexOf('class="sx-room-side-foot"')&&you.indexOf('class="sx-room-side-foot"')<you.indexOf('class="sx-room-go"'),'the main button sits in the row under the panel — last on screen, last for Tab and screen readers');
@@ -21,8 +21,8 @@ test('방 틀(12-04 하늘): 주 단추는 판 아래 늘 보이는 줄에 있�
   assert.match(css,/\.sx-room-side>\.sx-room-main\{flex:1 1 auto;[^}]*overflow-y:auto;/,'only the cards scroll, the button row stays');
   // 작품 세 편 판 후속(11-26): 실제 인물을 바탕으로 만든 모델(M03)이 서는 무대는 「AI로 만든 가상 인물이에요」라고 쓰지 않는다.
   const {hallOne,hallView,hallModels}=await import('./public/pulse-app/hall.mjs');
-  assert.match(hallOne('M03'),/<p class="sx-hall-note sx-small">실제 인물을 바탕으로 만든 AI 모델이에요<\/p>/);assert.match(hallOne('F02'),/AI로 만든 가상 인물이에요/);
-  assert.match(hallView(hallModels(['F02','M03']),{start:'M03'}),/data-hall-note>실제 인물을 바탕으로 만든 AI 모델이에요<\/p>/);
+  assert.match(hallOne('M03'),/<p class="sx-hall-note sx-small">실제 인물을 바탕으로 만든 AI 모델이에요<\/p>/);assert.match(hallOne('F12'),/AI로 만든 가상 인물이에요/);
+  assert.match(hallView(hallModels(['F12','M03']),{start:'M03'}),/data-hall-note>실제 인물을 바탕으로 만든 AI 모델이에요<\/p>/);
   assert.ok(read('hall.mjs').includes("const note=box.querySelector('[data-hall-note]');if(note)note.textContent=noteOf(strip.dataset.hallId||'');"),'the line follows whoever stands in the middle');
 });
 test('작품 세 편 판 후속 F2 · F5: 실시간 다시 그리기 뒤에도 의뢰서 서랍의 펼친 칸과 초점이 남고, 휴대폰 방 머리는 이름이 한 줄을 쓴다',()=>{
@@ -37,7 +37,7 @@ test('장면 이미지(12-04 하늘): 휴대폰의 큰 그림은 화면 높이�
   const css=read('film.css');
   assert.ok(css.includes('  .sx-room.sx-draft[data-room-a]:has(.sx-cut-view) .sx-room-stage.sx-cut-stage{height:min(46vh,400px)}'),'heavier than .sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage');
   const {draftView}=await import('./public/pulse-app/film-views.mjs');
-  const cut={id:'s1',what:'벤치 위 캔을 따는 한결',say:'',text:'',seconds:3,src:'/pulse/api/studio/media/a1'};
+  const cut={id:'s1',what:'벤치 위 캔을 따는 태혁',say:'',text:'',seconds:3,src:'/pulse/api/studio/media/a1'};
   const base={round:1,kind:'images',ratio:'9:16',oneLine:'한 문장',note:'',cuts:[cut],model:null,look:null};
   const photo=draftView({...base,photo:true}),video=draftView(base),spoken=draftView({...base,cuts:[{...cut,say:'톡, 하고 열어요',text:'오미톡'}]});
   for(const html of [photo,video])assert.doesNotMatch(html,/class="sx-cut-say"|sx-cut-word/);

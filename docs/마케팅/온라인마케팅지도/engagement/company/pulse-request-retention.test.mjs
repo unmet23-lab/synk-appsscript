@@ -16,7 +16,7 @@ import {MEDIA_TRASH_KIND,trashMedia} from './studio-media-trash.mjs';
 const DAY=86400000,isoOf=ms=>new Date(ms).toISOString(),endOf=ms=>kstDayEnd(kstToday(isoOf(ms)));
 const afterDay=ms=>Date.parse(endOf(ms))+60000;
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
-const answers=(extra={})=>({name:'오미톡 오미자 스파클링',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 캔에 맛이 다섯 번 바뀐다',action:'buy',screenText:'다섯 가지 맛, 톡.',avoid:['갈증 해소'],win:'impact',refs:[{url:'https://youtu.be/example',points:['카메라 · 속도'],why:''}],models:['M06'],date:'2026-11-21',approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',consent:true,rights:true,...extra});
+const answers=(extra={})=>({name:'오미톡 오미자 스파클링',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 캔에 맛이 다섯 번 바뀐다',action:'buy',screenText:'다섯 가지 맛, 톡.',avoid:['갈증 해소'],win:'impact',refs:[{url:'https://youtu.be/example',points:['카메라 · 속도'],why:''}],models:['M11'],date:'2026-11-21',approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',consent:true,rights:true,...extra});
 
 test('시계 계산: 의뢰서(동의)가 있고 제작 신호가 없을 때만 · 결제는 이력으로(D1) · 붙잡는 인물의 움직임까지(D4) · 예고는 마지막 움직임 뒤의 것만',()=>{
   const t0=Date.parse('2026-11-18T03:00:00Z'),personas=[];

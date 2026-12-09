@@ -11,7 +11,7 @@ const companyDir=dirname(fileURLToPath(import.meta.url));
 const projectDraft={title:'합성 모델 선택 시험',customerName:'합성 고객',contact:'SYNTHETIC-PRIVATE-CONTACT',summary:'캐스팅 API 시험',terms:'합성 합의',internalNotes:'SYNTHETIC-PRIVATE-STAFF',nextStep:'모델 선택',dueDate:'2026-12-01',nextContactDate:''};
 const strategyDraft={objective:'brand',product:'합성 제품',audience:'합성 고객',channels:['instagram'],primaryPromise:'오래 쓰는 제품',value1:'편안함',evidence1:'합성 내구성 시험 장면',value2:'튼튼함',memoryHook:'제품 이름',desiredAction:'자세히 보기'};
 // voice는 11-03에 뺀 목소리 칸이다(유호님 「둘 다 전부 빼기」): 키는 남고 값은 늘 비어 있다.
-const selection={modelId:'F01',hair:'wave',makeup:'natural',jacket:'blazer',top:'shirt',bottom:'trousers',voice:'',earrings:'stud',ring:'simple',outfit:'',notes:'밝은 분위기'};
+const selection={modelId:'F12',hair:'wave',makeup:'natural',jacket:'blazer',top:'shirt',bottom:'trousers',voice:'',earrings:'stud',ring:'simple',outfit:'',notes:'밝은 분위기'};
 
 async function fixture(t){
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-casting-'));
@@ -50,7 +50,7 @@ test('customer casting saves reach staff, persist after restart, keep the confir
   assert.equal(row.studio.strategy.confirmation.strategyRevision,1);
   await f.restart();
   result=await f.request('/pulse/api/project',{customer});assert.equal(result.status,200,result.text);assert.deepEqual(result.data.project.studio.strategy,row.studio.strategy);row=result.data.project;
-  const changed={...selection,modelId:'M02',hair:'short',earrings:'none',notes:'두 번째 선택'};
+  const changed={...selection,modelId:'M12',hair:'short',earrings:'none',notes:'두 번째 선택'};
   result=await f.customerStudio(customer,row,{action:'save_strategy',strategy:{...strategyDraft,castingSelection:changed}});assert.equal(result.status,200,result.text);row=result.data.project;
   const strategy=row.studio.strategy;
   // A customer's own model or style change carries the confirmed plan to the new version.
@@ -78,12 +78,16 @@ test('customer casting saves reach staff, persist after restart, keep the confir
 
 test('server serves casting modules, stylesheet and all six prepared portraits without authentication',async t=>{
   const f=await fixture(t);
-  const files=[['casting-view.mjs','text/javascript'],['casting-catalog.mjs','text/javascript'],['casting.css','text/css'],...['m01','f01','f02','f03','m02','m03'].map(id=>['assets/casting/'+id+'.webp','image/webp'])];
+  const files=[['casting-view.mjs','text/javascript'],['casting-catalog.mjs','text/javascript'],['casting.css','text/css'],...['m11','f12','f13','f14','m12','m03'].map(id=>['assets/casting/'+id+'.webp','image/webp'])];
   for(const [file,type]of files){
     const result=await f.request('/pulse-app/'+file,{anonymous:true});
     assert.equal(result.status,200,file+': '+result.status);assert.ok(result.headers.get('content-type')?.startsWith(type),file+' content type');
     const source=await readFile(join(companyDir,'public','pulse-app',file));assert.deepEqual(result.bytes,source,file+' exact served contents');assert.ok(result.bytes.length>0,file+' is not empty');
     if(type==='image/webp'){assert.equal(result.bytes.subarray(0,4).toString(),'RIFF');assert.equal(result.bytes.subarray(8,12).toString(),'WEBP');}
+  }
+  // 2026-12-09 지운 옛 스톡모델 12명의 대표 사진 주소는 더 이상 열리지 않는다.
+  for(const id of ['m01','m02','m04','m05','m06','f01','f02','f03','f04','f05','f06','f07']){
+    const result=await f.request('/pulse-app/assets/casting/'+id+'.webp',{anonymous:true});assert.equal(result.status,404,id+': '+result.status);assert.doesNotMatch(result.headers.get('content-type')||'',/image/,id);
   }
   // 11-03 목소리를 뺐다: 예전 목소리 샘플 주소는 공개 목록에 없다(원본은 공개 폴더 밖 archive/casting-voice-20261103/).
   for(const path of ['assets/casting/voice/F01-1.mp3','assets/casting/voice/M03-2.mp3','assets/casting/voice/M06-3.mp3']){

@@ -28,7 +28,7 @@ function 가짜도구(줄들, 메모 = async () => {}) {
     메모: async (ws, 번호, 메모글) => { 부름.push(`메모 ${번호}`); return 메모(번호, 메모글); },
   } };
 }
-const 답 = (o = {}) => ({ 글: JSON.stringify({ summary: '요약이에요.', lines: ['하나', '둘', '셋'], model: '유나 — 까닭', ref: '한 줄', risks: ['효능 표현'], ...o }) });
+const 답 = (o = {}) => ({ 글: JSON.stringify({ summary: '요약이에요.', lines: ['하나', '둘', '셋'], model: '미아 — 까닭', ref: '한 줄', risks: ['효능 표현'], ...o }) });
 const 장부 = (방) => { try { return JSON.parse(fs.readFileSync(path.join(방, '메모시도.json'), 'utf8')); } catch { return {}; } };
 const 대기있나 = (방, 번호) => fs.existsSync(path.join(방, '메모대기', `${번호}.json`));
 

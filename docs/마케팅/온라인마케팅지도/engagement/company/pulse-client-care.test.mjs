@@ -79,7 +79,7 @@ test('a requested plan keeps its notice when the customer only changes the model
   const titles=async()=>(await f.customer('live')).data.notifications.map(item=>item.title);
   assert.ok((await titles()).includes('제작 설계를 확인해 주세요'));
   const before=(await f.customer('project')).data.project;
-  const saved=await f.customer('studio',{revision:before.revision,action:'save_strategy',strategy:{...plan,castingSelection:{...before.studio.strategy.data.castingSelection,modelId:'F01'}}});assert.equal(saved.status,200,JSON.stringify(saved.data));
+  const saved=await f.customer('studio',{revision:before.revision,action:'save_strategy',strategy:{...plan,castingSelection:{...before.studio.strategy.data.castingSelection,modelId:'F12'}}});assert.equal(saved.status,200,JSON.stringify(saved.data));
   const strategy=saved.data.project.studio.strategy;assert.equal(strategy.revision,2);assert.equal(strategy.request.strategyRevision,2);assert.equal(strategy.request.carriedFrom,1);
   assert.ok((await titles()).includes('제작 설계를 확인해 주세요'),'the carried request still asks the customer to confirm');
   const confirmed=await f.customer('studio',{revision:saved.data.project.revision,action:'confirm_strategy',strategyRevision:2});assert.equal(confirmed.status,200,JSON.stringify(confirmed.data));
@@ -211,7 +211,7 @@ test('the demo does not create a version for an unchanged plan and carries a con
   assert.equal(demo.snapshot().project.revision,project.revision);assert.equal(strategy().revision,project.studio.strategy.revision);
   if(strategy().request?.strategyRevision!==strategy().revision)demo.advance();
   await studio({action:'confirm_strategy',strategyRevision:strategy().revision});const confirmed=strategy();assert.equal(confirmed.confirmation.strategyRevision,confirmed.revision);
-  await studio({action:'save_strategy',strategy:{...structuredClone(confirmed.data),castingSelection:{...confirmed.data.castingSelection,modelId:'F02',voice:''}}});
+  await studio({action:'save_strategy',strategy:{...structuredClone(confirmed.data),castingSelection:{...confirmed.data.castingSelection,modelId:'F13',voice:''}}});
   assert.equal(strategy().revision,confirmed.revision+1);assert.equal(strategy().confirmation.strategyRevision,strategy().revision);assert.equal(strategy().confirmation.carriedFrom,confirmed.revision);
   await studio({action:'save_strategy',strategy:{...structuredClone(strategy().data),primaryPromise:'바뀐 약속'}});assert.equal(strategy().confirmation,null);
 });

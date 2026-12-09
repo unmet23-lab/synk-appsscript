@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v95-carbon-copy-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v96-stock12-purge-20261209';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -372,11 +372,13 @@ test('the model proposal corridor centres the proposed original character, marks
   assert.match(ip,/data-hall-id="IP01"[^>]*><img class="is-char-img" src="/,'character art keeps its own framing');
   assert.match(ip,/<p class="sx-hall-note sx-small" data-hall-note>저희가 만든 오리지널 캐릭터예요<\/p>/);
   assert.doesNotMatch(ip,/AI로 만든 가상 인물이에요<\/p>/);
-  assert.doesNotMatch(ip,/data-hall-id="M01"/,'retired models stay out of the corridor');
-  const old=room('M01');
-  assert.match(old,/data-hall-key="models:M01:"/);
-  assert.equal(centre(old),'M01','a room that was offered an older model keeps it, in the middle');
-  assert.doesNotMatch(old,/data-hall-id="M01"[^>]*><img class="is-char-img"/);
+  assert.doesNotMatch(ip,/data-hall-id="(?:F09|M03)"/,'retired models and M03 stay out of the corridor');
+  const old=room('M03');
+  assert.match(old,/data-hall-key="models:M03:"/);
+  assert.equal(centre(old),'M03','a room that was offered an older model (M03, outside the active roster) keeps it, in the middle');
+  assert.doesNotMatch(old,/data-hall-id="M03"[^>]*><img class="is-char-img"/);
+  // 12-09: 옛 스톡모델 12명은 지웠다 — M01을 제안받은 방이라도 복도에 세울 카드가 없다.
+  assert.doesNotMatch(room('M01'),/data-hall-id="M01"/);
   const one=hallOne('IP02');
   assert.match(one,/^<div class="sx-hall is-one" data-hall-one data-hall-key="one:IP02" role="img"/);
   assert.match(one,/<img class="is-char-img" src="[^"]+" alt="" decoding="async">/);
@@ -391,11 +393,12 @@ test('the model proposal corridor centres the proposed original character, marks
   const stoppedFirst=writing.match(/<div class="sx-hall" data-hall data-first="(\d+)" data-hall-key="stopped"/)?.[1];
   assert.ok(stoppedFirst,'stopped hall renders');
   assert.equal(writing.match(new RegExp(`data-hall-i="${stoppedFirst}" data-hall-id="([^"]+)"`))?.[1],'F12','stopped hall centres on RIVET leader F12');
-  assert.doesNotMatch(writing,/data-hall-id="(F02|M01)"/,'stopped hall excludes retired stock models');
+  assert.doesNotMatch(writing,/data-hall-id="(F02|M01)"/,'stopped hall excludes deleted stock models');
   for(const id of ['IP01','IP02','IP03','IP04','IP05'])assert.ok(writing.includes(`data-hall-id="${id}"`),`stopped hall includes ${id}`);
-  // 현행 아이돌(F08)은 앱 내 정본 사진을 쓰고(외부 wall.webp · 자동 반복 영상 없음), 레거시 호환 12명(F02) 걷는 영상은 404인 -loop.mp4 대신 실서버 200인 -wall.mp4를 쓴다.
+  // 현행 아이돌(F08)은 앱 내 정본 사진을 쓰고(외부 wall.webp · 자동 반복 영상 없음), M03도 사진으로 선다. 걷는 영상이 있던 옛 스톡모델 12명(F02 등)은 12-09에 지워 띠가 없다.
   const oneF08=hallOne('F08');
   assert.match(oneF08,/src="\.\/assets\/casting\/f08\.webp"/);
   assert.doesNotMatch(oneF08,/data-walk=/,'active idols do not depend on omitted external wall video or unpausable autoplay');
-  assert.match(hallOne('F02'),/data-walk="https:\/\/synk\.im\/pulse\/casting\/video\/F02-wall\.mp4"/);
+  assert.doesNotMatch(hallOne('M03'),/data-walk=/,'M03 stands on its app photo');
+  assert.equal(hallOne('F02'),'','a deleted stock model has no strip');
 });

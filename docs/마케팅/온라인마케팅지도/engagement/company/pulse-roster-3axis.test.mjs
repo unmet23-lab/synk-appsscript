@@ -1,7 +1,8 @@
 // PULSE 출연진 3축 개편(2026-12-08)과 2팀 + 전속 솔로 3인 체제(12-09 유호님 최종 결정): 첫 화면과 새 의뢰서에서 예전 일반 모델 13명(M01~M06 · F01~F07)과
 // 퇴역한 다섯 명(F09 세린 · F10 미아 · F11 소이 · M09 재윤 · M10 유찬)을 빼고, ① 버추얼 아이돌 2팀(RIVET · NOCTIN)과 전속 솔로 모델 3인(F08 윤슬 · M07 노아 · M08 시우)
 // ② 오리지널 캐릭터 5종(IP01~IP05) ③ 브랜드 맞춤 전속 제작을 세운다. OPALIN · SWELL은 해체해 어디에도 서지 않는다.
-// 진행 중인 방 · 서버 호환을 위해 카탈로그(CASTING_MODELS 29명)와 서버 검증은 예전 ID도 계속 읽는다.
+// 12-09 유호님 지시로 예전 일반 모델 가운데 M03 유호를 뺀 12명(REMOVED_IDS)은 카탈로그 · 자산에서 모두 지웠다(CASTING_MODELS 29 → 17, ALL 34 → 22).
+// 카탈로그와 서버 검증은 남은 M03과 퇴역한 다섯 명은 계속 읽고, 지운 12명의 ID는 더 이상 받지 않는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync,mkdtempSync,rmSync} from 'node:fs';
@@ -24,6 +25,8 @@ const {normalizeRequestAnswers}=await import('./pulse-requests.mjs');
 const LEGACY_IDS=['M01','M02','M03','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07'];
 const LEGACY_NAMES=['유나','하린','이안','지유','태준','서진','소연','민재','은정','채원','준호','한결'];
 const LEGACY_FILES=LEGACY_IDS.map(id=>`${id.toLowerCase()}.webp`);
+// 12-09 카탈로그 · 자산에서 지운 12명(예전 일반 모델 가운데 M03 유호만 남는다).
+const REMOVED_IDS=LEGACY_IDS.filter(id=>id!=='M03');
 const CHAR_FILES=['mongle','solio','noya','yuzu','bito'].map(name=>`${name}-studio-169.webp`);
 const doorOf=html=>{const at=html.indexOf('<section class="sx-p is-door"');return html.slice(at,html.indexOf('</section>',at));};
 // 12-09 퇴역한 다섯 명과 해체한 두 팀, 전속 솔로 모델 세 명.
@@ -36,8 +39,8 @@ const gone=html=>{
   for(const name of [...RETIRED_NAMES,...DISBANDED])assert.ok(!html.includes(name),name);
 };
 
-test('카탈로그: 활성 출연진은 아이돌 8명 + 전속 솔로 모델 3명 + 오리지널 캐릭터 5종(16)이고 예전 일반 모델과 퇴역한 다섯 명은 0명, 조회 정본은 34종',()=>{
-  assert.equal(CASTING_MODELS.length,29,'예전 방 · 서버 호환을 위해 사람 카탈로그는 그대로');
+test('카탈로그: 활성 출연진은 아이돌 8명 + 전속 솔로 모델 3명 + 오리지널 캐릭터 5종(16)이고 예전 일반 모델과 퇴역한 다섯 명은 0명, 조회 정본은 22종',()=>{
+  assert.equal(CASTING_MODELS.length,17,'12-09 옛 스톡모델 12명을 지운 사람 카탈로그(M03 + 퇴역 5 + 아이돌 8 + 솔로 3)');
   assert.deepEqual(ORIGINAL_CHARACTERS.map(item=>[item.id,item.name,item.nameEn]),[['IP01','몽글','MONGLE'],['IP02','솔리오','SOLIO'],['IP03','노야','NOYA'],['IP04','유주','YUZU'],['IP05','비토','BITO']]);
   for(const item of ORIGINAL_CHARACTERS){assert.equal(item.category,'character');assert.match(item.image,/^\.\/assets\/casting\/ip\/[a-z]+-studio-169\.webp$/);assert.equal(item.photos[0].src,item.image);assert.equal(modelLooks(item.id),null,`${item.id}: 옷 · 머리 없음`);assert.ok(isOriginalCharacter(item.id));}
   assert.deepEqual(IDOL_TEAMS.map(team=>[team.id,team.featured,team.members.join(',')]),[['RIVET',true,'F12,F13,F14,F15'],['NOCTIN',true,'M11,M12,M13,M14']],'OPALIN · SWELL 해체');
@@ -47,8 +50,9 @@ test('카탈로그: 활성 출연진은 아이돌 8명 + 전속 솔로 모델 3�
   for(const item of ACTIVE_SOLO_MODELS){assert.equal(item,CASTING_MODELS.find(model=>model.id===item.id),`${item.id}: 카탈로그의 같은 사람`);assert.ok(isSoloModel(item.id));assert.ok(!isOriginalCharacter(item.id));assert.ok(modelLooks(item.id),`${item.id}: 옷 · 머리 사진 그대로`);}
   for(const id of [...RETIRED_IDS,'F12','M14','IP01','M01'])assert.equal(isSoloModel(id),false,id);
   assert.deepEqual(ACTIVE_ROSTER_MODELS.map(item=>item.id),['F12','F13','F14','F15','M11','M12','M13','M14','F08','M07','M08','IP01','IP02','IP03','IP04','IP05'],'아이돌 8 → 솔로 3 → 캐릭터 5');
-  assert.equal(ACTIVE_ROSTER_MODELS.length,16);assert.equal(ALL_CASTING_MODELS.length,34);
-  for(const id of [...LEGACY_IDS,...RETIRED_IDS]){assert.ok(!ACTIVE_ROSTER_MODELS.some(item=>item.id===id),id);assert.ok(ALL_CASTING_MODELS.some(item=>item.id===id),`${id} still reads`);assert.ok(!isOriginalCharacter(id));}
+  assert.equal(ACTIVE_ROSTER_MODELS.length,16);assert.equal(ALL_CASTING_MODELS.length,22);
+  for(const id of ['M03',...RETIRED_IDS]){assert.ok(!ACTIVE_ROSTER_MODELS.some(item=>item.id===id),id);assert.ok(ALL_CASTING_MODELS.some(item=>item.id===id),`${id} still reads`);assert.ok(!isOriginalCharacter(id));}
+  for(const id of REMOVED_IDS){assert.ok(!CASTING_MODELS.some(item=>item.id===id),`${id} removed 12-09`);assert.ok(!ALL_CASTING_MODELS.some(item=>item.id===id),`${id} removed 12-09`);assert.equal(modelOf(id),undefined,id);assert.equal(modelLooks(id),null,id);}
   for(const item of ALL_CASTING_MODELS)assert.equal(modelOf(item.id),item,item.id);
   // 예전 방이 퇴역한 사람을 골라 두었으면 직원 목록 끝에 그 한 명만 붙는다.
   assert.deepEqual(catalog.rosterWith('F09','F09','M10','IP02','').map(item=>item.id).slice(16),['F09','M10']);
@@ -260,22 +264,27 @@ test('고객 · 직원 모델 고르기: 고객은 활성 16종만, 직원은 �
   const fresh=dialogContent('desk-propose',{kind:'app',modelId:''});
   assert.equal(fresh.split('<option ').length-1,16);for(const id of [...LEGACY_IDS,...RETIRED_IDS])assert.ok(!fresh.includes(`value="${id}"`),id);
   gone(fresh);
-  const legacy=dialogContent('desk-propose',{kind:'food',modelId:'M06'});
-  assert.equal(legacy.split('<option ').length-1,17);assert.match(legacy,/<option value="M06" selected>[^<]*<\/option><\/select>/,'예전 모델은 끝에 하나만');
+  const legacy=dialogContent('desk-propose',{kind:'food',modelId:'M03'});
+  assert.equal(legacy.split('<option ').length-1,17);assert.match(legacy,/<option value="M03" selected>[^<]*<\/option><\/select>/,'예전 모델(M03)은 끝에 하나만');
+  // 12-09 지운 옛 스톡모델(M06)을 골라 둔 방은 붙일 카탈로그 줄이 없어 활성 16종만 선다.
+  const removed=dialogContent('desk-propose',{kind:'food',modelId:'M06'});
+  assert.equal(removed.split('<option ').length-1,16);assert.ok(!removed.includes('value="M06"'));
   // 퇴역한 사람을 골라 둔 예전 방도 그 한 명만 끝에 붙어 저장된 고름이 읽힌다.
   const retired=dialogContent('desk-propose',{kind:'food',modelId:'F10'});
   assert.equal(retired.split('<option ').length-1,17);assert.match(retired,/<option value="F10" selected>[^<]*<\/option><\/select>/);
-  assert.deepEqual(catalog.rosterWith('F01','F01','IP02','').map(item=>item.id).slice(16),['F01']);
+  assert.deepEqual(catalog.rosterWith('M03','M03','IP02','').map(item=>item.id).slice(16),['M03']);
+  assert.deepEqual(catalog.rosterWith('F01','M06').map(item=>item.id).slice(16),[],'지운 12명은 끝에 붙지 않는다');
   assert.ok(read('app.mjs').includes('models=[...active,...rosterWith(d?.modelId,...(a.models||[]),r.modelProposal?.modelId).filter(model=>!active.includes(model))];'),'방향 제안 대화상자도 같은 규칙(예전 모델 2명 모두 유지)');
 });
 
-test('서버 답 정리: 캐릭터 ID를 받고 옷 · 머리는 비우며, 예전 ID도 계속 받는다',()=>{
+test('서버 답 정리: 캐릭터 ID를 받고 옷 · 머리는 비우며, 남은 예전 ID(M03 · 퇴역 5명)는 계속 받고 지운 12명의 ID는 거절한다',()=>{
   const base={name:'합성 제품',kind:'food',channels:['shorts'],package:'s15',consent:true,rights:true};
   const ip=normalizeRequestAnswers({...base,models:['IP03','IP01'],hair:'look-2',outfit:'look-1'});
   assert.deepEqual(ip.models,['IP03','IP01']);assert.equal(ip.hair,'');assert.equal(ip.outfit,'');
   const mixed=normalizeRequestAnswers({...base,models:['F08','IP05'],hair:'look-2',outfit:'look-1'});
   assert.deepEqual(mixed.models,['F08','IP05']);assert.equal(mixed.hair,'look-2','첫 출연진이 사람이면 옷 · 머리는 그대로');
-  assert.deepEqual(normalizeRequestAnswers({...base,models:['F01']}).models,['F01'],'예전 방 · 예전 초안');
+  assert.deepEqual(normalizeRequestAnswers({...base,models:['M03']}).models,['M03'],'예전 방 · 예전 초안(대표 기반 모델 M03)');
+  for(const id of REMOVED_IDS)assert.throws(()=>normalizeRequestAnswers({...base,models:[id]}),id+' was deleted 12-09');
   assert.deepEqual(normalizeRequestAnswers({...base,models:['F09','M10']}).models,['F09','M10'],'12-09 퇴역한 사람을 고른 예전 초안도 그대로 받는다');
   assert.deepEqual(normalizeRequestAnswers({...base,models:['M08','IP04']}).models,['M08','IP04'],'전속 솔로 모델');
   assert.throws(()=>normalizeRequestAnswers({...base,models:['IP06']}));
@@ -334,13 +343,18 @@ test('HTTP: 방향 제안이 캐릭터를 함께 보내고, 고객이 고르면 
   assert.deepEqual(r.answers.models,['IP02']);assert.equal(h.row.studio.strategy.data.castingSelection.modelId,'IP02');
 });
 
-test('HTTP: 예전 일반 모델로 진행 중인 방(F01)도 계속 제안 · 수락된다',async t=>{
-  const h=await project(t,{models:['F01'],modelChoice:''});
-  assert.deepEqual(h.row.studio.request.answers.models,['F01']);
+test('HTTP: 활성 16종 밖의 예전 모델(M03 · 퇴역 F09)로 진행 중인 방도 계속 제안 · 수락되고, 지운 12명(F01 · M06)은 거절된다',async t=>{
+  const h=await project(t,{models:['M03'],modelChoice:''});
+  assert.deepEqual(h.row.studio.request.answers.models,['M03']);
   await h.act({action:'request_confirm'});
-  await h.act({action:'propose_model',modelId:'M06',note:''});
+  const gone=await h.f.staff('/api/client-projects/'+h.id+'/studio',{body:{revision:h.row.revision,action:'propose_model',modelId:'M06',note:''}});
+  assert.equal(gone.status,400,'12-09 지운 M06은 제안할 수 없다');
+  await h.act({action:'propose_model',modelId:'F09',note:''});
   const room=await h.cact({action:'answer_model',accept:true});
-  assert.deepEqual(room.project.studio.request.answers.models,['M06']);
+  assert.deepEqual(room.project.studio.request.answers.models,['F09']);
+  const draft=(await h.f.call('/pulse/api/request/start',{body:{}})).data.draft;
+  const sent=await h.f.call('/pulse/api/request/submit',{body:{answers:answers({models:['F01'],modelChoice:''})},csrf:draft.csrf});
+  assert.equal(sent.status,400,'12-09 지운 F01로는 의뢰서를 보낼 수 없다');
 });
 
 test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버가 image/webp로 내주고, 셸 캐시에 들어 있다',async t=>{
@@ -349,7 +363,7 @@ test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버�
   assert.ok(server.includes("for(const team of ['rivet','noctin'])files['/pulse-app/assets/casting/logo-'+team+'.svg']=['public/pulse-app/assets/casting/logo-'+team+'.svg','image/svg+xml'];"));
   assert.ok(sw.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
   assert.ok(sw.includes("for(const team of ['rivet','noctin'])FILES.push(BASE+'assets/casting/logo-'+team+'.svg');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v95-carbon-copy-20261209';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v96-stock12-purge-20261209';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){

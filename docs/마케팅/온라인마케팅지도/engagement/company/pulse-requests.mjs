@@ -70,7 +70,7 @@ const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 납품 언어, 대상 나라(ISO 두 글자), 견적을 보일 통화(표시만 — 값과 결제는 원화 그대로). 옛 화면이 안 보내면 빈 값으로 채운다.
 // 옷(outfit, 2026-11-10 옷 · 머리 고르기): 고른 모델의 옷 세 벌(fullbody 기본 옷 · look-1 · look-2). 의뢰서에는 칸이 없고 방향을 고를 때 받는다.
 const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent'];
-// 12-08 3축 개편: 오리지널 캐릭터(IP01~IP05)도 정식 출연진이다. 예전 일반 모델(M01~M06 · F01~F07)은 화면에서만 빠지고 진행 중인 방이 읽도록 계속 받는다.
+// 12-08 3축 개편: 오리지널 캐릭터(IP01~IP05)도 정식 출연진이다. 유효한 모델 코드는 카탈로그 전체(ALL_CASTING_MODELS: M03 · 아이돌 · 솔로 · 퇴역 다섯 · 오리지널 캐릭터)이고, 2026-12-09 지운 옛 스톡모델 12명의 코드는 더 이상 받지 않는다.
 const MODEL_IDS=ALL_CASTING_MODELS.map(model=>model.id);
 const HAIRS=HAIR_IDS,OUTFITS=OUTFIT_IDS,CURRENCIES=['KRW','USD','JPY','EUR'];
 // 맞춤 인물 요청(판 3, modelChoice custom일 때만 쓰인다): 인물 종류, 원하는 인상 · 나이대 · 헤어와 참고할 점, 원하는 쓰임, 이번만 / 다음 광고에도,

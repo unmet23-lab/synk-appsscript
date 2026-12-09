@@ -63,7 +63,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   ])assert.ok(text.includes(line),line);
   // 이력 차례도 synk.im/pulse와 같다 — 서울로 당선이 맨 앞 줄.
   assert.match(html,/<ul class="sx-maker-credits"><li class="sx-small" data-in>2026 서울로미디어캔버스 단편 애니메이션 공모 당선/);
-  assert.equal(CASTING_MODELS.length,29,'카탈로그는 예전 방을 읽으려고 29명을 그대로 둔다(12-08 3축 개편 — 화면에는 내놓지 않는다)');
+  assert.equal(CASTING_MODELS.length,17,'카탈로그는 예전 방을 읽으려고 M03 유호와 아이돌 · 솔로(퇴역 포함) 16명, 17명을 둔다(12-09 옛 스톡모델 12명 삭제 — 화면에는 활성 16종만 내놓는다)');
   // 12-08 3축 개편 · 12-09 2팀 + 솔로 3인: 소개글은 인원수 대신 버추얼 아이돌 2팀 · 전속 솔로 모델 3인 · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작을 말한다. 옛 「AI 모델 29명」 · 「4팀」 줄과 더보기 단추는 어디에도 없다.
   assert.doesNotMatch(text,/AI 모델 29명|광고에 나올 모델|아이돌 4팀|다른 팀 더보기|추가 팀 접기/);
   // 쓰지 않기로 한 말(원고 1절): 도구 이름, 최상급, 납기 · 부가세 · 세금계산서 약속, 실제 촬영을 고른다는 말, 같은 얼굴 보증, 옛 머리말.
@@ -181,8 +181,8 @@ test('the saved notice lets clicks through and sits under the header on wide scr
 });
 
 test('clothing choices follow each model gender from the catalog, so the six later models get the same rule as the first seven',()=>{
-  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='남').map(model=>model.id),['M01','M02','M03','M04','M05','M06','M07','M08','M09','M10','M11','M12','M13','M14']);
-  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='여').map(model=>model.id),['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14','F15']);
+  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='남').map(model=>model.id),['M03','M07','M08','M09','M10','M11','M12','M13','M14']);
+  assert.deepEqual(CASTING_MODELS.filter(model=>model.gender==='여').map(model=>model.id),['F08','F09','F10','F11','F12','F13','F14','F15']);
   for(const model of CASTING_MODELS){
     const html=castingView({modelId:model.id}),male=model.gender==='남';
     assert.equal(html.includes('name="cast_top" value="blouse"'),!male,model.id+' blouse');

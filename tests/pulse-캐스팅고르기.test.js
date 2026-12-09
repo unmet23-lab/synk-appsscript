@@ -25,10 +25,11 @@ const models = roster.map((m) => {
 const byCode = (c) => models.find((m) => m.code === c);
 
 test('명단의 업종 문구와 인상이 분류 id로 바뀐다', () => {
-  assert.deepEqual(byCode('F02').industries, ['food', 'beauty', 'fashion', 'tech']);
-  assert.deepEqual(byCode('F02').moods, ['fresh', 'friendly']);
-  assert.ok(byCode('F03').industries.includes('finance'), 'IT·B2B는 금융·기업에도 든다');
-  assert.ok(byCode('M02').industries.includes('auto'));
+  // 12-09 옛 스톡모델 12명을 지운 뒤 현역 17명 기준: 미아 「음료·디저트 · 여행·항공 · 스킨케어 · 캐주얼 패션 · 음악·엔터」
+  assert.deepEqual(byCode('F10').industries, ['food', 'beauty', 'fashion', 'travel', 'ent']);
+  assert.deepEqual(byCode('F10').moods, ['fresh', 'friendly']);
+  assert.ok(byCode('M14').industries.includes('finance'), '도하의 「금융·IT」는 금융·기업에도 든다');
+  assert.ok(byCode('M11').industries.includes('auto'), '태혁의 「프리미엄 자동차」는 자동차');
   for (const m of models) assert.ok(m.industries.length && m.moods.length, `${m.code}는 업종·분위기가 하나 이상`);
 });
 
@@ -44,12 +45,12 @@ test('제품 설명의 낱말은 긴 낱말부터 찾고 영문은 낱말 경계
 
 test('거르기는 고른 조건만 보고, 업종·키 구간도 거른다', () => {
   assert.equal(L.filterModels(models, { gender: '전체', age: '전체', concept: '전체', height: '전체', industry: '' }).length, models.length);
-  // 12-08 걸그룹 v5(OPALIN · RIVET): 윤슬 「음료·카페」 · 미아 「음료·디저트」 · 소이 「음료·디저트」 · 루이 「음료·간식」 · 보니 「음료·디저트」는 식음료
-  assert.deepEqual(L.filterModels(models, { gender: '여', industry: 'food' }).map((m) => m.code), ['F02', 'F04', 'F05', 'F08', 'F10', 'F11', 'F14', 'F15'], '소연은 간편식으로, 은정의 「건강기능식품」은 식음료가 아니다');
-  // 12-08 OPALIN 소이 「댄스·운동」, RIVET 루이 「운동화·스포츠」, 12-07 SWELL 재윤 「운동화·스트리트 패션」 · 「스포츠」도 스포츠
-  assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F07', 'M06', 'F11', 'M09', 'F14'], '2차 한결(10-24)이 스포츠의 남자 자리');
-  assert.deepEqual(L.filterModels(models, { industry: 'health' }).map((m) => m.code), ['F05', 'F06', 'M05']);
-  assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M01', 'M02', 'M03', 'M07', 'M08', 'M11', 'M12'], '12-07 SWELL 노아 183 · 시우 181, 12-08 NOCTIN 태혁 185 · 카일 183');
+  // 윤슬 「음료·카페」 · 미아 「음료·디저트」 · 소이 「음료·디저트」 · 루이 「음료·간식」 · 보니 「음료·디저트」는 식음료, 세린 · 카린 · 레아는 아니다
+  assert.deepEqual(L.filterModels(models, { gender: '여', industry: 'food' }).map((m) => m.code), ['F08', 'F10', 'F11', 'F14', 'F15'], '성별과 업종을 함께 거른다');
+  // 소이 「댄스·운동」, 재윤 「운동화·스트리트 패션」 · 「스포츠」, 루이 「운동화·스포츠」가 스포츠
+  assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F11', 'M09', 'F14'], '재윤이 스포츠의 남자 자리');
+  assert.deepEqual(L.filterModels(models, { industry: 'travel' }).map((m) => m.code), ['F08', 'F10', 'M07', 'F13', 'M12'], '「여행」 · 「항공」 · 「라이프스타일」 문구');
+  assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M03', 'M07', 'M08', 'M11', 'M12'], '유호 180 · 노아 183 · 시우 181 · 태혁 185 · 카일 183');
   assert.deepEqual(L.filterModels(models, { group: 'RIVET' }).map((m) => m.code), ['F12', 'F13', 'F14', 'F15'], '그룹 거르기(12-08 RIVET)');
   assert.deepEqual(L.filterModels(models, { group: 'RIVET', height: '170cm대' }).map((m) => m.code), ['F12'], 'RIVET 카린 172cm');
   assert.deepEqual(L.filterModels(models, { group: 'NOCTIN' }).map((m) => m.code), ['M11', 'M12', 'M13', 'M14'], '그룹 거르기(12-08 NOCTIN)');
@@ -63,87 +64,100 @@ test('거르기는 고른 조건만 보고, 업종·키 구간도 거른다', ()
 
 test('브리프 추천: 업종·분위기가 겹치는 모델이 위로, 이유와 근거 사진이 붙는다', () => {
   const recs = L.recommend(models, { industry: 'food', product: '딸기 라떼 신메뉴', moods: ['fresh'] }, TAX, 3);
-  assert.equal(recs[0].model.code, 'F02');
+  assert.equal(recs[0].model.code, 'F08', '같은 점수(윤슬 · 미아 · 노아)면 명단 순서');
   assert.ok(recs[0].strong);
-  assert.ok(recs[0].reasons.some((r) => r.kind === 'industry' && r.text.includes('음료·디저트')));
-  assert.ok(recs[0].evidence && recs[0].evidence.ref.startsWith('scene:'), '장면 사진이 근거로 먼저 나온다');
-  assert.deepEqual(recs.map((r) => r.model.code).slice(0, 2).sort(), ['F02', 'F04']);
+  assert.ok(recs[0].reasons.some((r) => r.kind === 'industry' && r.text.includes('음료·카페')));
+  // 현역 모델은 장면 사진(scene)이 아직 없어 식음료가 붙은 광고 장면 컷(shot:context)이 근거로 나온다
+  assert.ok(recs[0].evidence && recs[0].evidence.ref === 'shot:context' && recs[0].evidence.tags.includes('food'), '그 업종이 붙은 사진이 근거');
+  assert.deepEqual(recs.map((r) => r.model.code).slice(0, 2).sort(), ['F08', 'F10']);
 });
 
 test('브리프 추천: 제품 설명의 세부 분야와 성별 낱말', () => {
   const T = { ...TAX, genderWords: catalog.genderWords };
   const top = (product) => L.recommend(models, { product }, T, 3).map((r) => r.model.code);
-  assert.equal(top('딸기 아이스크림')[0], 'F02', '디저트까지 맞는 하린이 맨 위');
-  assert.ok(!top('딸기 아이스크림').includes('M02'), '위스키·주류 모델은 디저트 광고에 올리지 않는다');
-  assert.equal(top('프리미엄 위스키')[0], 'M02');
-  assert.ok(top('가계부 앱').slice(0, 2).includes('F03'), '금융 낱말(가계부)이 맞는 서진이 앞쪽');
-  assert.ok(!top('딸기 라떼 신메뉴').includes('M02'), '라떼에 위스키·주류 모델을 올리지 않는다');
-  // 12-07 SWELL 시우는 업종 문구에 「향수」, 광고 장면이 유리 향수병이라 근거 사진이 있어 사진 없는 태준보다 위(같은 점수면 명단 순서로 이안 다음)
-  // 12-08 NOCTIN 카일도 업종 문구에 「향수」, 손 컷 · 장면 컷이 유리 향수병(fragrance 근거 사진)이라 3.5점으로 사진 없는 태준 · 태혁 · 도하(3점)보다 위 — 3위가 태준에서 카일로
-  assert.deepEqual(top('남성 향수'), ['M01', 'M08', 'M12'], '설명에 남성이 있으면 남자 모델만');
+  const recAll = (product) => L.recommend(models, { product }, T, models.length);
+  assert.equal(top('딸기 아이스크림')[0], 'F10', '디저트 문구와 식음료 사진이 있는 미아가 맨 위');
+  assert.ok(recAll('딸기 아이스크림').filter((r) => r.model.code === 'F08').every((r) => r.reasons.every((x) => x.kind !== 'industry')), '음료·카페 윤슬은 디저트 설명에서 업종 이유가 붙지 않는다(상큼한 인상으로만)');
+  // 현역에는 주류 문구 모델이 없다 — 위스키 설명은 분위기(프리미엄)로만 고르고, 음료 모델에게 업종 이유를 붙이지 않는다
+  assert.ok(recAll('프리미엄 위스키').every((r) => r.reasons.every((x) => x.kind !== 'industry')), '주류 문구가 없으면 위스키를 업종으로 잡지 않는다');
+  assert.equal(top('가계부')[0], 'M14', '금융 낱말(가계부)이 맞는 도하가 맨 위');
+  assert.ok(recAll('가계부 앱').some((r) => r.model.code === 'M14'), '앱 문구가 없어도 금융으로 오른다');
+  // 시우 · 카일은 향수 근거 사진(fragrance)이 있어 3.5점, 사진 없는 태혁 · 도하(3점)보다 위
+  assert.deepEqual(top('남성 향수'), ['M08', 'M12', 'M11'], '설명에 남성이 있으면 남자 모델만');
+  assert.ok(!recAll('남성 향수').some((r) => r.model.code === 'M07'), '그루밍 문구 노아는 향수 세부 분야에 오르지 않는다');
   assert.ok(top('여성 니트').every((c) => c.startsWith('F')));
   const it = L.recommend(models, { product: 'IT 솔루션 소개 영상' }, T, 1)[0];
-  assert.equal(it.model.code, 'F03');
+  assert.equal(it.model.code, 'M14');
   assert.equal(new Set(it.reasons.map((r) => r.text)).size, it.reasons.length, '같은 이유를 두 번 쓰지 않는다');
 });
 
-test('브리프 추천: 1차 확장 업종(건강식품·생활/주방·육아·가전/인테리어·스포츠/다이어트)을 새 모델이 받는다', () => {
+test('브리프 추천: 확장 업종(건강식품·생활/주방·육아·가전/인테리어·스포츠/다이어트)과 세부 분야', () => {
   const T = { ...TAX, genderWords: catalog.genderWords };
-  const top = (product) => L.recommend(models, { product }, T, 3).map((r) => r.model.code);
-  assert.equal(top('단백질 쉐이크')[0], 'F07');
-  assert.equal(top('여성 레깅스')[0], 'F07', '운동복 낱말은 스포츠로, 성별 낱말 안에서');
-  assert.deepEqual(top('유산균 영양제').sort(), ['F05', 'F06', 'M05']);
-  assert.ok(top('아기 기저귀').every((c) => ['F05', 'M05'].includes(c)), '육아는 소연·준호만(아이 없이 찍는 두 사람)');
-  assert.ok(top('주름 개선 크림').includes('F06'), '안티에이징 세부 분야에 은정');
-  assert.ok(!top('편의점 도시락').includes('F06'), '건강기능식품 문구가 식음료로 새지 않는다');
-  assert.equal(top('남성 면도기')[0], 'M05', '그루밍 세부 분야는 면도 장면이 있는 준호가 맨 위');
-  assert.equal(top('캠핑 의자')[0], 'M05', '캠핑·아웃도어 둘 다 맞는 준호가 맨 위');
-  assert.ok(top('캠핑 의자').includes('F07'), '아웃도어 채원');
-  assert.deepEqual(top('패밀리 SUV'), ['M05'], '패밀리 세부 분야는 패밀리 자동차 문구가 있는 준호만');
-  assert.equal(top('선크림')[0], 'F07', '선케어 문구가 있는 채원이 스킨케어 모델보다 위');
-  assert.ok(!top('공기청정기').includes('F05') && top('소파').join() === 'F05', '가전·인테리어를 세부 분야로 가른다(Fable 10-21 P2)');
-  assert.ok(!top('주방 세제').slice(0, 1).includes('F06'), '세제는 생활 분야 — 주방 가전 은정이 맨 위로 오지 않는다');
-  for (const w of ['아웃도어', '글램핑', '트레킹', '미니밴']) assert.ok(top(w).length, `${w}는 혼자 적어도 업종이 잡힌다`);
+  const top = (product, list = models) => L.recommend(list, { product }, T, 3).map((r) => r.model.code);
+  assert.equal(top('단백질 쉐이크')[0], 'F11', '다이어트 낱말은 스포츠 문구의 소이 · 재윤 · 루이(명단 순서)');
+  assert.deepEqual(top('여성 레깅스'), ['F11', 'F14'], '운동복 낱말은 스포츠로, 성별 낱말 안에서');
+  assert.deepEqual(top('남성 면도기'), ['M07'], '그루밍 세부 분야는 「남성 그루밍」 문구의 노아만');
+  assert.deepEqual(top('공기청정기'), ['M10', 'M14'], '가전 세부 분야는 「가전·테크」 문구의 유찬 · 도하');
+  assert.deepEqual(top('소파'), [], '가전 문구만 있는 모델은 인테리어(소파)에 오르지 않는다 — 가전·인테리어를 세부 분야로 가른다(Fable 10-21 P2)');
+  assert.deepEqual(L.recommend(models, { product: '캠핑 의자' }, T, models.length).map((r) => r.model.code), ['F08', 'F10', 'M07', 'M12'], '여행 문구 모델만, 「라이프스타일」만 있는 레아는 캠핑에 오르지 않는다');
+  assert.deepEqual(top('선크림'), ['F09', 'M08', 'M12'], '선크림은 스킨케어 문구 모델(근거 사진이 있는 순)');
+  for (const w of ['아웃도어', '글램핑', '트레킹', '미니밴']) assert.ok(L.readBrief({ product: w }, T).inds.size, `${w}는 혼자 적어도 업종이 잡힌다`);
+  // 현역 17명에 건강식품 · 육아 · 생활/주방 · 인테리어 · 안티에이징 문구 모델이 없어, 그 업종의 판단은 시험용 모델로 본다
+  const extra = [
+    { code: 'X3', name: '셋', gender: '여', ageBand: '30대', concept: '리얼', impression: [], fits: ['건강기능식품', '주방 가전'], hair: [], sizes: {} },
+    { code: 'X4', name: '넷', gender: '남', ageBand: '30대', concept: '리얼', impression: [], fits: ['캠핑·아웃도어', '패밀리 자동차', '육아', '인테리어'], hair: [], sizes: {} },
+    { code: 'X6', name: '여섯', gender: '여', ageBand: '40대', concept: '우아', impression: [], fits: ['스킨케어·안티에이징', '간편식'], hair: [], sizes: {} },
+  ];
+  for (const m of extra) Object.assign(m, L.tagModel(m, T));
+  const ext = [...models, ...extra];
+  assert.deepEqual(top('유산균 영양제', ext), ['X3'], '건강식품');
+  assert.deepEqual(top('편의점 도시락', ext), ['X6'], '건강기능식품 문구가 식음료(간편식)로 새지 않는다');
+  assert.deepEqual(top('건강 기능 식품', ext), ['X3'], '「식품」만 보고 식음료로 새지 않는다');
+  assert.deepEqual(top('아기 기저귀', ext), ['X4'], '육아');
+  assert.equal(top('캠핑 의자', ext)[0], 'X4', '캠핑·아웃도어 문구에 낱말이 그대로 있는 모델이 맨 위');
+  assert.deepEqual(top('패밀리 SUV', ext), ['X4'], '패밀리 세부 분야는 패밀리 자동차 문구가 있는 모델만');
+  assert.equal(top('주름 개선 크림', ext)[0], 'X6', '주름 · 크림 둘 다 맞는 안티에이징 문구가 크림만 맞는 모델보다 위');
+  assert.deepEqual(top('세제', ext), [], '세제는 생활 분야 — 주방 가전 문구는 오르지 않는다');
+  assert.deepEqual(top('소파', ext), ['X4'], '인테리어');
   // 한 낱말이 세부 분야 여럿에 들어 있어도(커피 → 음료·카페) 같은 근거를 두 번 세지 않는다(10-21 아르곤 P1)
   const both = { code: 'X1', name: '둘', gender: '여', ageBand: '20대', concept: '상큼', impression: [], fits: ['음료·카페'], hair: [], sizes: {} };
   const one = { ...both, code: 'X2', name: '하나', fits: ['음료'] };
   for (const m of [both, one]) Object.assign(m, L.tagModel(m, T));
   const sc = L.recommend([both, one], { product: '커피' }, T, 2).map((r) => r.score);
   assert.equal(sc[0], sc[1], '음료·카페 둘 다 맞아도 커피 한 낱말은 한 번');
-  assert.ok(top('공기청정기').every((c) => ['F05', 'M04', 'F06', 'M05'].includes(c)), '가전은 1차 생활형·리얼 모델');
-  // 소연 업종 문구의 「카페」(10-21 유호님): 커피·카페 설명에서 소연도 나오고, 카페 라이프스타일 이안보다 앞서지는 않는다
+  // 시우 업종 문구의 「카페·디저트」: 커피·카페 설명에서 시우도 나오고, 음료 문구가 있는 윤슬 · 노아보다 앞서지는 않는다
   const all = (product) => L.recommend(models, { product }, T, models.length).map((r) => r.model.code);
-  for (const w of ['카페 커피', '캔커피', '콜드브루', '동네 카페 홍보']) assert.ok(all(w).includes('F05'), `${w}에 소연`);
-  assert.deepEqual(all('카페 커피').slice(0, 2), ['M01', 'F05']);
-  assert.ok(!all('맥주').includes('F05') && !all('생수').includes('F05'), '카페 문구가 주류·음료 전체로 새지 않는다');
-  // 한 줄 캐릭터·맡는 역할·피할 것은 1기 일곱 명까지 모두(10-22 유호님), 한 줄은 서로 겹치지 않는다
+  for (const w of ['카페 커피', '캔커피', '콜드브루', '동네 카페 홍보']) assert.ok(all(w).includes('M08'), `${w}에 시우`);
+  assert.deepEqual(all('카페 커피').slice(0, 2), ['F08', 'M07']);
+  assert.ok(!all('맥주').includes('M08') && !all('생수').includes('M08'), '카페 문구가 주류·음료 전체로 새지 않는다');
+  // 한 줄 캐릭터·맡는 역할·피할 것은 모든 모델에(10-22 유호님), 한 줄은 서로 겹치지 않는다
   for (const m of models) assert.ok(m.tagline && (m.roles || []).length && (m.avoid || []).length, `${m.code} 한 줄 캐릭터·역할·피할 것`);
   assert.equal(new Set(models.map((m) => m.tagline)).size, models.length, '한 줄 캐릭터가 겹치지 않는다');
-  // 유호 인상 「힙한 · 4차원」(10-23 유호님): 분위기는 개성·힙만 — 지적·친근 설명에서는 빠지고 「4차원」 설명에서는 앞선다
+  // 유호 인상 「힙한 · 4차원」(10-23 유호님): 분위기는 개성·힙만 — 지적·친근 설명에서는 빠지고 「4차원」 설명에서는 앞선다(같은 점수면 명단 맨 앞)
   assert.deepEqual(byCode('M03').moods, ['unique']);
   assert.ok(!all('지적인 금융 앱 광고').includes('M03') && !all('친근하고 편안한 일상 브이로그').includes('M03'));
   assert.equal(all('4차원 캐릭터 광고')[0], 'M03');
   assert.equal(all('사차원 캐릭터 광고')[0], 'M03', '한글로 적은 「사차원」도 알아듣는다');
 });
 
-test('브리프 추천: 2차 한결(10-24)이 음료·운동·게임·남성 스킨케어를 받는다', () => {
+test('브리프 추천: 재윤 · 루이가 음료·운동·간식을, 남자 모델이 게임·스킨케어를 받는다', () => {
   const T = { ...TAX, genderWords: catalog.genderWords };
   const top = (product) => L.recommend(models, { product }, T, 3).map((r) => r.model.code);
-  assert.deepEqual(byCode('M06').industries, ['food', 'beauty', 'fashion', 'tech', 'sports']);
-  assert.deepEqual(byCode('M06').moods, ['fresh', 'friendly']);
-  assert.equal(top('스포츠 음료')[0], 'M06', '음료와 운동이 둘 다 맞는 한결이 맨 위');
-  assert.deepEqual(top('남성 운동복'), ['M06', 'M09'], '한결이 맨 위, 12-07 운동화·스트리트 패션 · 스포츠 문구의 재윤이 뒤');
-  assert.ok(top('청량한 사이다').includes('M06'), '사이다·드링크도 음료로 읽는다');
-  assert.ok(top('에너지 드링크').includes('M06'));
-  assert.ok(top('모바일 게임').includes('M06') && top('남성 로션').includes('M06'));
-  assert.equal(L.recommend(models, { industry: 'food', gender: '남', moods: ['fresh'] }, T, 1)[0].model.code, 'M06', '남자 상큼 음료 광고는 한결');
-  // 업종 문구 「음료·간식」인 한결이 간식 설명에서 빠지지 않는다(10-24 Fable P2 — 간식·과자가 「디저트」 세부 분야에만 있었다)
-  assert.equal(top('간식')[0], 'M06', '문구에 「간식」이 그대로 있는 한결이 맨 위');
-  for (const w of ['편의점 간식', '과자', '스낵', '에너지바']) assert.ok(top(w).includes('M06'), `${w}에 한결`);
-  assert.ok(top('과자').includes('F02') && top('딸기 아이스크림')[0] === 'F02', '디저트 하린은 그대로');
-  assert.ok(!top('딸기 아이스크림').includes('M06'), '아이스크림은 디저트 — 간식 문구로 새지 않는다');
-  // 수치 칸(390px 3열)은 기본 헤어의 첫 조각만 쓴다 — 한결은 다섯 자 안(10-24 Fable P2)
-  assert.ok(byCode('M06').hairBase.split(/[,·(]/)[0].trim().length <= 5);
+  const all = (product) => L.recommend(models, { product }, T, models.length).map((r) => r.model.code);
+  assert.deepEqual(byCode('M09').industries, ['food', 'fashion', 'tech', 'sports']);
+  assert.deepEqual(byCode('M09').moods, ['fresh', 'unique']);
+  assert.equal(top('남성 스포츠 음료')[0], 'M09', '음료와 운동이 둘 다 맞는 재윤이 남자 맨 위');
+  assert.deepEqual(top('스포츠 음료'), ['F11', 'M09', 'F14'], '음료 · 운동 둘 다 맞는 소이 · 재윤 · 루이');
+  assert.deepEqual(top('남성 운동복'), ['M09'], '운동화·스트리트 패션 · 스포츠 문구의 재윤');
+  assert.ok(top('남성 사이다').includes('M09'), '사이다·드링크도 음료로 읽는다');
+  assert.ok(top('남성 에너지 드링크').includes('M09'));
+  assert.ok(top('남성 게임').includes('M10') && top('남성 로션').includes('M08'));
+  assert.deepEqual(L.recommend(models, { industry: 'food', gender: '남', moods: ['fresh'] }, T, 2).map((r) => r.model.code), ['M07', 'M09'], '남자 상큼 음료 광고는 노아 · 재윤');
+  // 업종 문구 「음료·간식」인 루이가 간식 설명에서 빠지지 않는다(10-24 Fable P2 — 간식·과자가 「디저트」 세부 분야에만 있었다)
+  assert.equal(top('간식')[0], 'F14', '문구에 「간식」이 그대로 있는 루이가 맨 위');
+  for (const w of ['편의점 간식', '과자', '스낵', '에너지바']) assert.ok(top(w).includes('F14'), `${w}에 루이`);
+  assert.ok(top('과자').includes('F10') && top('딸기 아이스크림')[0] === 'F10', '디저트 미아는 그대로');
+  assert.ok(!all('딸기 아이스크림').includes('F14'), '아이스크림은 디저트 — 간식 문구로 새지 않는다');
 });
 
 test('업종 낱말 표: 세부 분야 낱말은 혼자 적어도 잡히고, 띄어 쓴 낱말은 붙여 쓴 꼴과 같게 읽는다(10-24 Fable P3)', () => {
@@ -153,18 +167,19 @@ test('업종 낱말 표: 세부 분야 낱말은 혼자 적어도 잡히고, 띄
   const onlySub = new Set();
   for (const i of catalog.industries) for (const ws of Object.values(i.sub || {})) for (const w of ws) if (!i.words.includes(w)) onlySub.add(w);
   assert.deepEqual([...onlySub].sort(), ['가족', '등산', '패밀리'], '패밀리 SUV·가족 자동차·등산 여행처럼 꾸밈말로만 쓴다');
-  // 업종 문구에 「디저트」·「간식」이 있는 걸그룹 v5(미아 · 소이 · 루이 · 보니)와 SWELL(노아 · 시우 · 유찬)이 뒤에 선다(food 근거 사진이 있으면 +0.5점)
-  assert.deepEqual(all('초콜릿'), ['F02', 'M06', 'F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15'], '디저트 하린 · 간식 한결');
-  assert.deepEqual(all('쿠키'), ['F02', 'M06', 'F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15']);
+  // 업종 문구에 「디저트」·「간식」이 있는 미아 · 노아 · 루이 · 소이 · 시우 · 유찬 · 보니(food 근거 사진이 있으면 +0.5점)
+  assert.deepEqual(all('초콜릿'), ['F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15'], '디저트 미아 · 간식 루이');
+  assert.deepEqual(all('쿠키'), ['F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15']);
   // 띄어 쓴 꼴(세 글자 넘는 낱말): 붙여 쓴 꼴과 같은 추천
   for (const [spaced, joined] of [['에너지 바', '에너지바'], ['아이스 크림', '아이스크림'], ['건강 기능 식품', '건강기능식품'], ['공기 청정기', '공기청정기'], ['커피 머신', '커피머신'], ['콜드 브루', '콜드브루'], ['스킨 케어', '스킨케어'], ['닭 가슴살', '닭가슴살'], ['전기 차', '전기차']]) {
     assert.deepEqual(all(spaced), all(joined), `${spaced} = ${joined}`);
   }
-  assert.deepEqual(all('에너지 바'), ['M06', 'F14']);
-  // 디저트 문구의 미아 · 소이 · 보니, SWELL 노아 · 시우 · 유찬은 뒤에 서고, 뷰티 전용 모델(세린 등)은 나오지 않는다
-  assert.deepEqual(all('아이스 크림'), ['F02', 'F10', 'M07', 'F11', 'M08', 'M10', 'F15'], '「크림」만 보고 뷰티 모델로 새지 않는다');
-  assert.deepEqual(all('건강 기능 식품'), ['F05', 'F06', 'M05'], '「식품」만 보고 식음료(위스키 태준까지)로 새지 않는다');
-  assert.deepEqual(all('에너지 바를 먹는 장면'), ['M06', 'F14'], '조사가 붙어도 낱말이 끝난 것으로 본다');
+  assert.deepEqual(all('에너지 바'), ['F14']);
+  // 디저트 문구 모델만 서고, 뷰티 전용 모델(세린 · 카린 등)은 나오지 않는다
+  assert.deepEqual(all('아이스 크림'), ['F10', 'M07', 'F11', 'M08', 'M10', 'F15'], '「크림」만 보고 뷰티 모델로 새지 않는다');
+  assert.deepEqual(all('건강 기능 식품'), [], '「식품」만 보고 식음료 모델로 새지 않는다(현역에 건강식품 모델이 없다)');
+  assert.deepEqual([...L.readBrief({ product: '건강 기능 식품' }, T).inds.keys()], ['health'], '건강식품으로만 읽는다');
+  assert.deepEqual(all('에너지 바를 먹는 장면'), ['F14'], '조사가 붙어도 낱말이 끝난 것으로 본다');
   assert.deepEqual(L.readBrief({ product: '여름 선 크림' }, T).subs.get('beauty'), ['스킨케어', '선케어']);
   // 띄어 쓴 꼴은 앞뒤가 낱말 경계일 때만 받는다 — 다른 낱말로 이어지는 글은 지금처럼 읽는다
   assert.deepEqual(all('패밀리 카페 홍보'), all('카페 홍보'), '패밀리 카페는 카페 — 패밀리카(자동차)가 아니다');
@@ -193,7 +208,7 @@ test('화면 원고: 수치 칸은 길면 줄을 바꾸고, 프로필 키 띠는
 test('브리프 추천: 성별 조건과 빈 브리프', () => {
   const men = L.recommend(models, { industry: 'fragrance', gender: '남' }, TAX, 3);
   assert.ok(men.length && men.every((r) => r.model.gender === '남'));
-  assert.equal(men[0].model.code, 'M01', '같은 점수면 명단 순서');
+  assert.equal(men[0].model.code, 'M08', '향수 근거 사진이 있는 시우 · 카일이 같은 점수면 명단 순서');
   assert.deepEqual(L.recommend(models, { industry: '', product: '  ', moods: [] }, TAX), []);
   assert.deepEqual(L.recommend(models, { industry: 'auto', gender: '여' }, TAX).map((r) => r.model.code), ['F13'], '12-08 RIVET 레아(자동차·라이프스타일)');
   assert.deepEqual(L.recommend(models, { industry: 'baby', gender: '여', age: '20대' }, TAX), [], '맞는 모델이 없으면 빈 목록');
@@ -217,35 +232,35 @@ test('정보가 일부만 있는 새 모델도 거르기·추천·문의 글에�
 
 test('문의 글: 고른 모델·헤어·메모, 손댄 브리프만, 함께 비교한 모델', () => {
   // 전 판에 저장된 목소리 번호(voice)가 남아 있어도 글에는 목소리 줄이 없다(11-03)
-  const picks = [{ code: 'F02', hair: 1, voice: 0, memo: '헤어는 조금\n더 밝게' }];
+  const picks = [{ code: 'F10', hair: 1, voice: 0, memo: '헤어는 조금\n더 밝게' }];
   const brief = { industry: 'food', product: '딸기 라떼', moods: ['fresh'], touched: true };
-  const kmong = L.inquiryText({ picks, models, brief, compare: ['F02', 'F04'], taxonomy: TAX, format: 'kmong' });
-  assert.match(kmong, /1\. F02 하린 \(여 · 20대 초반 · 상큼 · 165cm\)/);
+  const kmong = L.inquiryText({ picks, models, brief, compare: ['F10', 'F08'], taxonomy: TAX, format: 'kmong' });
+  assert.match(kmong, /1\. F10 미아 \(여 · 20대 초반 · 아이돌 · 167cm\)/);
   assert.match(kmong, /\n   헤어 2번 하이 포니테일\n/);
   assert.doesNotMatch(kmong, /목소리/);
   assert.match(kmong, /메모: 헤어는 조금 더 밝게/);
-  assert.match(kmong, /\[함께 비교한 모델\] F04 지유/);
+  assert.match(kmong, /\[함께 비교한 모델\] F08 윤슬/);
   assert.match(kmong, /업종: 식음료\n제품·서비스: 딸기 라떼\n분위기: 상큼·발랄/);
   const untouched = L.inquiryText({ picks, models, brief: { ...brief, touched: false }, compare: [], taxonomy: TAX });
   assert.doesNotMatch(untouched, /광고 내용/, '예시 브리프는 글에 넣지 않는다');
-  const onlyCompare = L.inquiryText({ picks: [], models, brief: null, compare: ['M01', 'M03'], taxonomy: TAX });
+  const onlyCompare = L.inquiryText({ picks: [], models, brief: null, compare: ['M07', 'M03'], taxonomy: TAX });
   assert.doesNotMatch(onlyCompare, /\n\n\n/, '덩어리 사이 빈 줄은 하나');
-  assert.match(onlyCompare, /\[함께 비교한 모델\] M01 이안, M03 유호/);
+  assert.match(onlyCompare, /\[함께 비교한 모델\] M07 노아, M03 유호/);
   const order = L.inquiryText({ picks, models, brief, compare: [], taxonomy: TAX, format: 'order' });
-  assert.equal(order.split('\n')[0], '[모델 1] F02 하린 (여 · 20대 초반 · 상큼 · 165cm)');
+  assert.equal(order.split('\n')[0], '[모델 1] F10 미아 (여 · 20대 초반 · 아이돌 · 167cm)');
   assert.match(order, /\[광고\] 식음료 · 딸기 라떼 · 상큼·발랄/);
   assert.doesNotMatch(order, /목소리/);
 });
 
 test('같은 성별 안에서의 위치와 조사', () => {
-  const r = L.rankAmong(models, byCode('F02'), (m) => m.height);
-  // 12-08 걸그룹 v5 OPALIN(164 · 169 · 167 · 161) + RIVET(172 · 169 · 166 · 161) — 여자 열다섯 명, 가장 작은 키는 은정 160, 가장 큰 키는 카린 172
-  assert.deepEqual([r.min, r.max, r.count, r.lowest], [160, 172, 15, false], '여자 열다섯 명 가운데 하린은 가장 작지 않다');
-  const e = L.rankAmong(models, byCode('F06'), (m) => m.height);
-  assert.deepEqual([e.min, e.count, e.lowest], [160, 15, true], '은정 160cm가 가장 작다');
+  const r = L.rankAmong(models, byCode('F10'), (m) => m.height);
+  // 12-09 현역 여자 여덟 명 F08~F11(164 · 169 · 167 · 161) + RIVET(172 · 169 · 166 · 161) — 가장 작은 키는 소이 · 보니 161, 가장 큰 키는 카린 172
+  assert.deepEqual([r.min, r.max, r.count, r.lowest], [161, 172, 8, false], '여자 여덟 명 가운데 미아는 가장 작지 않다');
+  const e = L.rankAmong(models, byCode('F11'), (m) => m.height);
+  assert.deepEqual([e.min, e.count, e.lowest], [161, 8, true], '소이 161cm가 가장 작다');
   assert.equal(L.rankAmong(models, byCode('F12'), (m) => m.height).highest, true, '카린 172cm가 가장 크다');
-  assert.equal(L.josa('하린', '을', '를'), '을');
-  assert.equal(L.josa('유나', '을', '를'), '를');
+  assert.equal(L.josa('윤슬', '을', '를'), '을');
+  assert.equal(L.josa('미아', '을', '를'), '를');
   assert.equal(L.josa('M03', '을', '를'), '을(를)');
 });
 
@@ -261,8 +276,6 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
   }
   for (const m of roster) {
     const s = specs.find((x) => x['코드'] === m.code);
-    // 하린 명세서(F02_하린.json)는 LoRA 작업이 따로 관리해 아직 git 밖일 수 있다. 나머지는 이 캐스팅북이 만든다
-    if (!s && m.code === 'F02') continue;
     const extra = catalog.models[m.code];
     if (SPEC_PENDING.has(m.code)) { assert.ok(extra.face && extra.face.length >= 3 && extra.direction && extra.direction.fit.length, `${m.code} 명세서는 대기여도 얼굴 기준·연출은 있다`); continue; }
     assert.ok(s, `${m.code} 명세서`);
@@ -349,28 +362,28 @@ test('설정 파일: 분류 id가 겹치지 않고, 모델별 자료가 명단�
 });
 
 test('문의 글: 손님 글에는 코드 줄이 없고, 「누구로 진행할까요?」에서 고른 모델이 맨 위', () => {
-  const picks = [{ code: 'F02', hair: 1, voice: 0, memo: '' }, { code: 'F04', hair: 0, voice: 2, memo: '' }];
-  assert.equal(L.castingCode(picks), 'F02.1.0~F04.0.0', '공유 주소용 코드는 「코드.헤어.0」 — 셋째 자리(옛 목소리 번호)는 11-03부터 늘 0');
-  const kmong = L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format: 'kmong', lead: 'F04' });
-  assert.doesNotMatch(kmong, /캐스팅북 코드|F02\.1\.0/, '손님이 보는 글에 기계 글이 없다');
-  assert.match(kmong, /\[진행하고 싶은 모델\]\n1\. F04 지유[^\n]*\n   헤어 1번 [^\n/]*\n\n\[함께 고민 중인 모델\]\n2\. F02 하린/);
+  const picks = [{ code: 'F10', hair: 1, voice: 0, memo: '' }, { code: 'F08', hair: 0, voice: 2, memo: '' }];
+  assert.equal(L.castingCode(picks), 'F10.1.0~F08.0.0', '공유 주소용 코드는 「코드.헤어.0」 — 셋째 자리(옛 목소리 번호)는 11-03부터 늘 0');
+  const kmong = L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format: 'kmong', lead: 'F08' });
+  assert.doesNotMatch(kmong, /캐스팅북 코드|F10\.1\.0/, '손님이 보는 글에 기계 글이 없다');
+  assert.match(kmong, /\[진행하고 싶은 모델\]\n1\. F08 윤슬[^\n]*\n   헤어 1번 [^\n/]*\n\n\[함께 고민 중인 모델\]\n2\. F10 미아/);
   assert.match(kmong, /상담에서 함께 정하고 싶은 것: 사용 매체와 기간/, '고른 모델이 있으면 「진행할 모델」은 상담 거리가 아니다');
   const open = L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format: 'kmong' });
-  assert.match(open, /\[고른 모델\]\n1\. F02 하린[\s\S]*\n2\. F04 지유/);
+  assert.match(open, /\[고른 모델\]\n1\. F10 미아[\s\S]*\n2\. F08 윤슬/);
   assert.match(open, /상담에서 함께 정하고 싶은 것: 진행할 모델, 사용 매체와 기간/, '여럿을 담고 고르지 않았으면 상담에서 정한다');
   const one = L.inquiryText({ picks: picks.slice(0, 1), models, brief: null, compare: [], taxonomy: TAX, format: 'kmong' });
   assert.doesNotMatch(one, /진행할 모델,/, '한 명만 담았으면 상담 거리에 넣지 않는다');
-  const order = L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format: 'order', lead: 'F04' });
-  assert.deepEqual(order.split('\n').filter((x) => x.startsWith('[')), ['[진행할 모델] F04 지유 (여 · 20대 초반 · 상큼 · 166cm)', '[함께 고민 중인 모델] F02 하린 (여 · 20대 초반 · 상큼 · 165cm)']);
+  const order = L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format: 'order', lead: 'F08' });
+  assert.deepEqual(order.split('\n').filter((x) => x.startsWith('[')), ['[진행할 모델] F08 윤슬 (여 · 20대 초반 · 아이돌 · 164cm)', '[함께 고민 중인 모델] F10 미아 (여 · 20대 초반 · 아이돌 · 167cm)']);
   const orderOpen = L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format: 'order' });
   assert.equal(orderOpen.split('\n').at(-1), '[상담] 진행할 모델은 상담에서 정하고 싶어요');
-  assert.match(L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, lead: 'M01' }), /\[고른 모델\]/, '담지 않은 모델을 고르면 고르지 않은 것과 같다');
-  assert.equal(L.castingCode([{ code: 'F02', hair: '2', voice: undefined }, { code: '<x>', hair: 0, voice: 0 }, null]), 'F02.2.0');
+  assert.match(L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, lead: 'M07' }), /\[고른 모델\]/, '담지 않은 모델을 고르면 고르지 않은 것과 같다');
+  assert.equal(L.castingCode([{ code: 'F10', hair: '2', voice: undefined }, { code: '<x>', hair: 0, voice: 0 }, null]), 'F10.2.0');
 });
 
 // 11-03 「우리 광고 문장으로 듣기」를 뺐다 — 전 판에 저장된 문장(line)이 남아 있어도 글에 넣지 않는다
 test('문의 글: 들어 보고 싶은 문장 · 대사 줄은 쓰지 않는다', () => {
-  const picks = [{ code: 'M02', hair: 0, voice: 0, memo: '', line: '오늘 밤,\n한 잔의 깊이를' }];
+  const picks = [{ code: 'M11', hair: 0, voice: 0, memo: '', line: '오늘 밤,\n한 잔의 깊이를' }];
   for (const format of ['kmong', 'order']) {
     const text = L.inquiryText({ picks, models, brief: null, compare: [], taxonomy: TAX, format });
     assert.doesNotMatch(text, /문장|대사|목소리|한 잔의 깊이/, format);
@@ -387,7 +400,7 @@ test('움직이는 사진: 명단의 모델이 loop/<코드>.mp4를 가리키고
   }
 });
 
-// 10-22 모델은 사진만(유호님 「모델별 이런 참고영상은 지금 전부 기각」): 모델 북에 「움직임」 탭과 하린 5초 샘플을 두지 않는다.
+// 10-22 모델은 사진만(유호님 「모델별 이런 참고영상은 지금 전부 기각」): 모델 북에 「움직임」 탭과 옛 5초 샘플을 두지 않는다.
 // 보드에서 도는 움직이는 사진(루프)은 10-22 공개 때 「루프는 지금 판 그대로」라 남긴다.
 test('모델 북은 사진만: 움직임 탭도, 모델별 참고 영상 자료도 없다', () => {
   const fs = require('node:fs');
@@ -436,9 +449,9 @@ test('견본 목소리는 사이트에 없다: 듣기 · 고르기 · 문장 듣
   assert.doesNotMatch(tpl, /샘플 문장|톤을 들어|톤을 비교|얼굴과 목소리/, '사용 안내가 견본 목소리를 약속하지 않는다');
   assert.match(tpl, /목소리 연출과 다국어 대응은 상담에서 확정하며, 목소리는 시안 단계에서 직접 듣고 확인하실 수 있습니다/);
   assert.doesNotMatch(code(css), /\.voices\{|\.play\b|\.say\b/, '듣기 단추 · 문장 칸 꾸밈은 뺐다(.voice는 안내 한 줄 칸)');
-  // 공유 주소 셋째 자리(옛 목소리 번호)는 읽지 않는다 — 옛 링크 #p-F04.0.2도 헤어만 살린다
+  // 공유 주소 셋째 자리(옛 목소리 번호)는 읽지 않는다 — 옛 링크 #p-F12.0.2도 헤어만 살린다
   assert.match(app, /const \[code, h\] = t\.split\('\.'\)/);
-  // 원본은 보관: voices.json과 voice/*.wav는 그대로 있다(빌드만 안 읽는다). 기존 열세 명 명세서의 목소리 칸은 「없음 — …」
+  // 원본은 보관: voices.json과 voice/*.wav는 그대로 있다(빌드만 안 읽는다). 남은 명세서(M03 등)의 목소리 칸은 「없음 — …」
   assert.ok(Array.isArray(JSON.parse(read('voices.json'))), 'voices.json은 지우지 않고 둔다');
   const specDir = path.join(dir, '명세서');
   for (const f of fs.readdirSync(specDir).filter((x) => /^(F0[1-7]|M0[1-6])_.+\.json$/.test(x))) {

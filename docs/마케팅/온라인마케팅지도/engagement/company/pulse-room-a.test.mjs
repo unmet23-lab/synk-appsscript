@@ -18,7 +18,7 @@ const asset=(id,author='staff')=>({id,mimeType:'image/png',fileName:id+'.png',ur
 const video=(id,label,kind='preview',extra={})=>({id,kind,label,createdAt:at(30),media:{url:'/pulse/api/media/'+id,mimeType:'video/mp4',fileName:id+'.mp4'},...extra});
 const scene=(id,extra={})=>({id,revision:1,title:'첫 컷',description:'벤치 위 캔',duration:3,visibility:'customer',...extra});
 const NUMBER='P-2026-ABCD';
-function project({r={},extra={},models=['F02'],pkg='s15',assets=[],scenes=[scene('s1')]}={}){
+function project({r={},extra={},models=['F12'],pkg='s15',assets=[],scenes=[scene('s1')]}={}){
   return {id:'p1',title:'오미톡',ownerName:'김하늘',stage:'received',revision:4,versions:[],messages:[],requestFlow:true,...extra,
     studio:{assets,scenes,comments:[],sceneReviews:[],strategy:{revision:1,data:{castingSelection:{modelId:models[0]||'',outfit:'',hair:''}},request:null,confirmation:null},
       feedbackRounds:{drafts:[],rounds:[],latestVersionId:'',latestVersionLabel:'',canDraft:true,maxItems:20,nextNumber:1},
@@ -28,7 +28,7 @@ const state=(p,extra={})=>({mode:'customer',tab:'overview',live:{},versionId:'',
 const script=(extra={})=>({round:1,kind:'script',oneLine:'한 캔에 맛이 다섯 번',scenes:[{id:'s1',revision:1}],sentAt:at(2),...extra});
 const images=(extra={})=>({round:2,kind:'images',oneLine:'한 캔에 맛이 다섯 번',scenes:[{id:'s1',revision:1}],sentAt:at(4),...extra});
 const pictured=(r={},extra={})=>project({r:{status:'confirmed',scriptApprovedAt:at(3),rounds:[script({approvedAt:at(3)}),images()],...r},scenes:[scene('s1',{assetId:'a1'})],assets:[asset('a1')],...extra});
-const direction=(extra={})=>({round:1,status:'chosen',chosenId:'a',answeredAt:at(3),lead:'두 방향으로 나눴어요.',at:at(2),modelId:'F02',price:390000,dueDate:'2026-11-27',revisions:2,
+const direction=(extra={})=>({round:1,status:'chosen',chosenId:'a',answeredAt:at(3),lead:'두 방향으로 나눴어요.',at:at(2),modelId:'F12',price:390000,dueDate:'2026-11-27',revisions:2,
   options:[{id:'a',name:'아니, 잠깐',sentence:'한 문장',flow:[{at:'0:00',text:'처음'}],why:'왜',assetId:'d1',recommended:true},{id:'b',name:'톡',sentence:'한 문장',flow:[{at:'0:00',text:'처음'}],why:'왜',assetId:'d2',recommended:false}],...extra});
 const stageOf=html=>{const kind=(html.match(/<section class="sx-room-a" data-stage="([^"]*)">/)||[])[1];const body=(html.match(/<div class="sx-room-stage" data-room-stage>([\s\S]*?)<\/div>\n/)||[])[1]||'';return {kind,body,first:body.split('<template data-stage-next>')[0],next:body.split('<template data-stage-next>').slice(1)};};
 const room=(p,patch={},options={})=>roomView({...roomModel(p),...patch},options);
@@ -145,10 +145,10 @@ test('the stage follows the table for every state: preview first, then the state
   // 의뢰서 쓰기: 입장의 멈춘 복도(꾸밈이라 inert).
   const write=stageOf(room(project({r:{status:'writing',submittedAt:''}})));
   assert.equal(write.kind,'hall');assert.match(write.first,/^<div class="sx-room-hall" inert><div class="sx-hall" data-hall [^>]*data-hall-key="stopped"/);
-  // 저희 차례 · 되묻기 · 결제 · 글 콘티: 고른 모델이 걷는 띠.
+  // 저희 차례 · 되묻기 · 결제 · 글 콘티: 고른 모델의 한 명 띠. 12-09 걷는 한 컷이 있던 옛 스톡모델 열두 명을 지워 지금은 모두 앱의 사진으로 선다(걷는 영상 없음).
   for(const name of ['check','ask','redirect','prepare','make','pay','script']){
     const stage=stageOf(room(check,{state:name}));
-    assert.equal(stage.kind,'fall',name);assert.match(stage.first,walk('F02'),name);assert.match(stage.first,/data-walk="/,name);
+    assert.equal(stage.kind,'fall',name);assert.match(stage.first,walk('F12'),name);assert.match(stage.first,/<img src="\.\/assets\/casting\/f12\.webp"/,name);assert.doesNotMatch(stage.first,/data-walk=/,name);
   }
   // 저희 차례에 그림이 든 소식이 있으면 그 그림과 「작업 중인 화면이에요」.
   const news=project({r:{status:'confirmed',progress:[{id:'n1',state:'posted',at:at(9),postedAt:at(9),stage:'make',text:'컷 둘을 마쳤어요.',assets:['a2']}]},assets:[asset('a2')]});
@@ -163,11 +163,11 @@ test('the stage follows the table for every state: preview first, then the state
   const reviewed=pictured({},{extra:{stage:'review',versions:[video('v1','1차 시안')]}});
   for(const name of ['review','deliver','done','make','check'])assert.equal(stageOf(room(reviewed,{state:name})).kind,'preview',name);
   // 모델 제안: 모든 모델의 복도(가운데는 제안 모델), 누르면 가운데로 온다는 안내.
-  const proposed=project({r:{status:'confirmed',modelProposal:{modelId:'M06',status:'open',note:'',at:at(2)}}});
+  const proposed=project({r:{status:'confirmed',modelProposal:{modelId:'M03',status:'open',note:'',at:at(2)}}});
   const model=room(proposed);assert.equal(stageOf(model).kind,'models');
-  for(const {id} of rosterWith('M06'))assert.ok(model.includes(`data-hall-id="${id}"`),id);
-  assert.ok(!model.includes('data-hall-id="M01"'),'retired models stay out of the proposal corridor');
-  assert.match(model,/data-hall-key="models:M06:[^"]+" role="group" aria-label="모델 고르기"/);assert.match(model,/<p class="sx-small sx-room-hint">사진을 누르면 그 모델이 가운데로 와요<\/p>/);
+  for(const {id} of rosterWith('M03'))assert.ok(model.includes(`data-hall-id="${id}"`),id);
+  for(const id of ['F09','M10','M01','F02'])assert.ok(!model.includes(`data-hall-id="${id}"`),id+': retired and deleted models stay out of the proposal corridor');
+  assert.match(model,/data-hall-key="models:M03:[^"]+" role="group" aria-label="모델 고르기"/);assert.match(model,/<p class="sx-small sx-room-hint">사진을 누르면 그 모델이 가운데로 와요<\/p>/);
   assert.equal(stageOf(room(proposed,{film:{src:'/pulse/api/media/v1',label:'1차 시안'}})).kind,'models','the proposal turn keeps the corridor');
   // 사진 상품의 결제: 확인한 첫 장.
   const photoPay=project({pkg:'photo',r:{status:'confirmed',payment:{status:'requested',amount:1,requestedAt:at(5)},rounds:[images({round:1,approvedAt:at(5)})]},scenes:[scene('s1',{assetId:'a1'})],assets:[asset('a1')]});
@@ -178,14 +178,14 @@ test('the stage follows the table for every state: preview first, then the state
   const turn=stageOf(room(project({extra:{persona}})));assert.equal(turn.kind,'persona');assert.match(turn.first,/^<img class="sx-q-fill" src="\/pulse\/api\/persona\/media\/33333333/);
   // 모델 없는 의뢰: 고른 모델이 없으니 멈춘 복도.
   const none=stageOf(room(project({models:[]})));assert.equal(none.kind,'fall');assert.match(none.first,/data-hall-key="stopped"/);assert.doesNotMatch(none.body,/data-hall-one/);
-  // 1판 복도에 없는 모델(M03): 걷는 띠 대신 앱의 모델 사진(영상 없음).
+  // 활성 출연진 밖의 모델(M03)도 같은 규칙: 앱의 모델 사진(영상 없음).
   const m03=stageOf(room(project({models:['M03']})));
   assert.match(m03.first,walk('M03'));assert.match(m03.first,/<img src="\.\/assets\/casting\/m03\.webp"/);assert.doesNotMatch(m03.first,/data-walk|<video/);
   // 대체 순서: 고른 모델의 띠 → 받은 자료의 첫 사진 → 방향 그림 → 모델 장면 그림 → 멈춘 복도.
   const full=project({r:{status:'confirmed',files:[{id:'c1',slot:'front',fileName:'c1.png'}],directionProposal:direction()},assets:[asset('c1','customer'),asset('d1'),asset('d2')]});
   const chain=stageOf(room(full,{state:'make'}));
-  assert.match(chain.first,walk('F02'));
-  assert.deepEqual(chain.next.map(html=>html.match(/media\/(c1|d1)"|model-scene-f02|data-hall-key="stopped"/)?.[0]),['media/c1"','media/d1"','model-scene-f02','data-hall-key="stopped"']);
+  assert.match(chain.first,walk('F12'));
+  assert.deepEqual(chain.next.map(html=>html.match(/media\/(c1|d1)"|model-scene-f12|data-hall-key="stopped"/)?.[0]),['media/c1"','media/d1"','model-scene-f12','data-hall-key="stopped"']);
   // 작품 세 편 판 후속 F3: 받은 자료 사진에는 「보내 주신 자료예요」 이름표가 함께 선다(저희 작업물로 읽히지 않게). 다른 그림에는 없다.
   assert.match(chain.next[0],/<img class="sx-q-fill" src="[^"]*media\/c1" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap" data-room-file-cap><b>보내 주신 자료예요<\/b><\/p>/);
   assert.ok(chain.next.slice(1).every(html=>!html.includes('data-room-file-cap')));
@@ -195,11 +195,11 @@ test('the stage follows the table for every state: preview first, then the state
 });
 
 test('the model proposal: a strip tap only brings that model to the centre, the main button sends, and the words go under the card',()=>{
-  const proposed=project({r:{status:'confirmed',modelProposal:{modelId:'M06',status:'open',note:'',at:at(2)}}});
+  const proposed=project({r:{status:'confirmed',modelProposal:{modelId:'M03',status:'open',note:'',at:at(2)}}});
   const plain=room(proposed);
   assert.match(plain,/<div class="sx-room-go" data-room-in data-room-pick-go><button type="button" class="sx-go is-solid" data-room-do="model-accept"><span>이 모델로 할게요<\/span>/);
-  const picked=room(proposed,{},{ui:{pick:'F02'}});
-  assert.match(picked,/data-room-pick-go><button type="button" class="sx-go is-solid" data-room-model="F02"><span>하린으로 바꿀게요<\/span>/);
+  const picked=room(proposed,{},{ui:{pick:'F13'}});
+  assert.match(picked,/data-room-pick-go><button type="button" class="sx-go is-solid" data-room-model="F13"><span>레아로 바꿀게요<\/span>/);
   assert.notEqual(plain.match(/data-first="(\d+)"/)[1],picked.match(/data-first="(\d+)"/)[1],'the corridor starts at the picked model after a redraw');
   // 「말로 알려 주기」는 카드 아래 폼을 펼친다(양식 이름 model-say 그대로).
   assert.match(plain,/data-room-do="model-say" aria-expanded="false" aria-controls="room-model-say"/);
@@ -215,7 +215,7 @@ test('the model proposal: a strip tap only brings that model to the centre, the 
   assert.match(views,/if\(what==='model-accept'\)onModel\?\.\(\{accept:true,/);
   assert.match(read('app.mjs'),/function answerModel\(values\)\{[^}]*studioAction\('answer_model',values\)/);
   // 실시간 다시 그리기에도 고르던 모델이 남는다(옷 · 머리 줄이 없는 제안도 같은 열쇠).
-  assert.match(plain,/^<div class="sx-room" data-state="model" data-room-a data-propose-key="M06:[^"]+">/);
+  assert.match(plain,/^<div class="sx-room" data-state="model" data-room-a data-propose-key="M03:[^"]+">/);
 });
 
 test('the remember-device notice keeps its full text and both buttons, and stands last in the glass panel — never over the picture or the main button',()=>{
@@ -249,7 +249,7 @@ test('after a redraw the focus stays where it was (head, drawer or room), and th
 
 test('the new room keeps to the screen rules: no style attributes, every new word in the English dictionary, no internal names',async()=>{
   const en=(await import('./public/pulse-app/i18n/en.mjs')).default;
-  for(const html of [projectView(state(project(),{rememberOffer:true})),header(state(project())),roomBriefView(state(project())),room(project({r:{status:'confirmed',modelProposal:{modelId:'M06',status:'open',note:'',at:at(2)}}}))])assert.doesNotMatch(html,/\sstyle="/);
+  for(const html of [projectView(state(project(),{rememberOffer:true})),header(state(project())),roomBriefView(state(project())),room(project({r:{status:'confirmed',modelProposal:{modelId:'M03',status:'open',note:'',at:at(2)}}}))])assert.doesNotMatch(html,/\sstyle="/);
   for(const key of ['더 보기','의뢰서','지난 결정','모델 고르기','사진을 누르면 그 모델이 가운데로 와요','말로 알려 주기','{name}{ro} 바꿀게요','보내 주신 의뢰서','번호 복사'])assert.ok(Object.hasOwn(en,key),key);
   for(const name of ['film-views.mjs','views.mjs','hall.mjs','room-view.mjs','film.css','demo-film.mjs'])assert.doesNotMatch(read(name),/유호님/,name);
 });

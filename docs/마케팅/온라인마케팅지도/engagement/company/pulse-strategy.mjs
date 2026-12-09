@@ -8,7 +8,7 @@ const ENUMS={objective:['','sales','brand','both'],distribution:['','owned','pai
 const CHANNELS=['instagram','youtube','facebook','tiktok','website','blog','offline','tv','other'];
 const NUMBERS={durationSeconds:[1,600],budgetProduction:[0,1e12],budgetMedia:[0,1e12]};
 // hair: 'original'·'look-2'·'look-3'은 고른 모델의 헤어 1·2·3(casting-catalog의 hairLabels)이다. 옛 공통 값은 저장된 선택을 읽으려고 남긴다.
-// modelId는 고객 앱 카탈로그와 같은 목록이다(11-02 캐스팅북 열세 명).
+// modelId는 고객 앱 카탈로그와 같은 목록이다(casting-catalog.mjs ALL_CASTING_MODELS).
 // voice는 11-03에 뺀 목소리 칸이다(유호님 「둘 다 전부 빼기」). 저장 모양과 변경 비교가 흔들리지 않게 키는 남기고,
 // 옛 화면·저장본이 보내는 A·B·C는 받되 늘 빈 값으로 두고 보여 주지도 않는다(고객 앱 normalizeDemoCasting과 같은 규칙).
 const CASTING_ENUMS={modelId:['',...ALL_CASTING_MODELS.map(model=>model.id)],hair:['','original','look-2','look-3','short','bob','long-straight','wave','updo','custom'],makeup:['','natural','clean','glow','smoky','custom'],jacket:['','none','blazer','casual','leather','custom'],top:['','tshirt','shirt','knit','blouse','custom'],bottom:['','trousers','denim','skirt','custom'],voice:['','A','B','C'],earrings:['','none','stud','hoop','drop','custom'],ring:['','none','simple','layered','custom'],outfit:['',...OUTFIT_IDS]};

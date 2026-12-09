@@ -289,7 +289,7 @@ test('시나리오 8: 다시 쓰기 의뢰는 사진 · 학습 없이 붙이기 
   // 붙임과 모델 선택: 붙인 뒤 카탈로그로 바꿔 저장하면 붙임이 지워지고, 붙임 없이 persona 저장은 409.
   const {draft}=await f.reuseRequest(a,wa,x.personaId,x.revisionId,{submit:false});
   let row=f.store().get('pulseRequests',draft.id);assert.equal(row.answers.modelChoice,'persona');assert.deepEqual(row.answers.models,[]);assert.equal(row.personaAttach.personaId,x.personaId);
-  assert.equal((await a.call('/pulse/api/request/save',{body:{answers:answers({modelChoice:'persona',models:['F02']}),step:'model'},csrf:draft.csrf})).status,200);
+  assert.equal((await a.call('/pulse/api/request/save',{body:{answers:answers({modelChoice:'persona',models:['F13']}),step:'model'},csrf:draft.csrf})).status,200);
   assert.deepEqual(f.store().get('pulseRequests',draft.id).answers.models,[],'persona면 카탈로그 모델을 비운다');
   assert.equal((await a.call('/pulse/api/request/save',{body:{answers:answers({modelChoice:'ask'}),step:'model'},csrf:draft.csrf})).status,200);
   assert.equal(f.store().get('pulseRequests',draft.id).personaAttach,undefined,'다른 선택으로 바꾸면 붙임을 지운다');
@@ -298,7 +298,7 @@ test('시나리오 8: 다시 쓰기 의뢰는 사진 · 학습 없이 붙이기 
   const proof=(await a.call('/pulse/api/request/persona-proof',{body:{},csrf:draft.csrf})).data.proof;
   assert.equal((await a.member('/draft-persona',{proof,workspaceId:wa,personaId:x.personaId,revisionId:x.revisionId})).status,200);
   // 저장 뒤 화면에서 선택을 바꿔 바로 보내도 몸통 기준으로 간다(카탈로그로).
-  const catalog=await a.call('/pulse/api/request/submit',{body:{answers:answers({modelChoice:'',models:['F02']})},csrf:draft.csrf});assert.equal(catalog.status,201);
+  const catalog=await a.call('/pulse/api/request/submit',{body:{answers:answers({modelChoice:'',models:['F13']})},csrf:draft.csrf});assert.equal(catalog.status,201);
   assert.equal(f.store().get('clientProjects',catalog.data.projectId).workspaceRequest,undefined);
   // 초안 쿠키 없이 「이 모델로 의뢰」 → 초안 생성 → 증표 → 붙임 → 보내기.
   const sent=await f.reuseRequest(a,wa,x.personaId,x.revisionId);
@@ -334,7 +334,7 @@ test('시나리오 8: 다시 쓰기 의뢰는 사진 · 학습 없이 붙이기 
   assert.equal(f.store().all('pulsePersonaSources').length,sourcesBefore,'사진 업로드 0');assert.equal(f.store().all('pulsePersonaRevisions').length,revisionsBefore,'새 판(학습) 0');
   // 방 안 의뢰서: 다시 쓰기 프로젝트는 고른 persona를 그대로 둘 수 있다.
   room=await a.room();
-  const keep=await a.call('/pulse/api/studio',{body:{action:'request_save',revision:room.project.revision,answers:answers({modelChoice:'persona',models:['F02']})},csrf:room.csrf});
+  const keep=await a.call('/pulse/api/studio',{body:{action:'request_save',revision:room.project.revision,answers:answers({modelChoice:'persona',models:['F13']})},csrf:room.csrf});
   assert.equal(keep.status,200,JSON.stringify(keep.data));assert.deepEqual(f.store().get('clientProjects',sent.projectId).studio.request.answers.models,[]);
   // 연결을 끊은 직후 그 프로젝트에서는 제작 시작 · 사용 확인이 막힌다.
   const linked=f.store().get('clientProjects',sent.projectId);

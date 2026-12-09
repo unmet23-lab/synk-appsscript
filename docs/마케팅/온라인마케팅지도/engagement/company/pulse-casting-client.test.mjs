@@ -19,24 +19,24 @@ test('demo casting and server use matching options, drop a legacy voice the same
   for(const invalid of [{voice:'D'},{voice:7},{modelId:'unlisted'},{hair:'unknown'},{notes:'bad\u0000'},{notes:'x'.repeat(1001)},{unexpected:'secret'}]){assert.throws(()=>normalizeDemoCasting(invalid));assert.throws(()=>normalizeCastingSelection(invalid));}
 });
 test('read-only fields still produce an accurate selection and submission strips only casting UI keys',()=>{
-  const form={elements:[{name:'cast_modelId',type:'radio',value:'F01',checked:true,disabled:true},{name:'cast_modelId',type:'radio',value:'M01',checked:false,disabled:true},{name:'cast_voice',type:'radio',value:'B',checked:true,disabled:true},{name:'cast_notes',type:'textarea',value:'메모',disabled:true}]};
-  assert.equal(castingFromForm(form).modelId,'F01');assert.equal(castingFromForm(form).voice,'B');
-  const values={product:'기존 제품',cast_modelId:'F01',cast_voice:'B',cast_notes:'메모'},selection=takeCastingValues(values);
-  assert.deepEqual(values,{product:'기존 제품'});assert.equal(selection.modelId,'F01');assert.equal(selection.voice,'B');
+  const form={elements:[{name:'cast_modelId',type:'radio',value:'F12',checked:true,disabled:true},{name:'cast_modelId',type:'radio',value:'M11',checked:false,disabled:true},{name:'cast_voice',type:'radio',value:'B',checked:true,disabled:true},{name:'cast_notes',type:'textarea',value:'메모',disabled:true}]};
+  assert.equal(castingFromForm(form).modelId,'F12');assert.equal(castingFromForm(form).voice,'B');
+  const values={product:'기존 제품',cast_modelId:'F12',cast_voice:'B',cast_notes:'메모'},selection=takeCastingValues(values);
+  assert.deepEqual(values,{product:'기존 제품'});assert.equal(selection.modelId,'F12');assert.equal(selection.voice,'B');
 });
-test('every casting-book model portrait (twenty-nine), four photos of the chosen model, no voices, no film slots and escaped notes appear in summaries',()=>{
-  const selection=normalizeDemoCasting({modelId:'F01',voice:'B',jacket:'blazer',notes:'<img src=x onerror=alert(1)>'});
-  const html=castingView(selection);assert.equal((html.match(/class="casting-model-card"/g)||[]).length,29);assert.equal(CASTING_MODELS.length,29);assert.equal((html.match(/alt="[^"]+ 대표 사진" loading="lazy"/g)||[]).length,29);assert.match(html,/모델 선택 <small>29명<\/small>/);assert.doesNotMatch(html,/대표 사진 준비 중|음성 샘플 준비 중/);assert.doesNotMatch(html,/영상 준비 중|casting-media-pending|영상은 만들고 있어요/);assert.equal((html.match(/class="casting-photo" data-action="image"/g)||[]).length,4);assert.doesNotMatch(html,/<audio|voice-play|cast_voice|인터뷰 원음/);assert.doesNotMatch(html,/<video|src=""/);assert.doesNotMatch(castingSummary(selection),/<img/);
+test('every casting-book model portrait (seventeen), four photos of the chosen model, no voices, no film slots and escaped notes appear in summaries',()=>{
+  const selection=normalizeDemoCasting({modelId:'F12',voice:'B',jacket:'blazer',notes:'<img src=x onerror=alert(1)>'});
+  const html=castingView(selection);assert.equal((html.match(/class="casting-model-card"/g)||[]).length,17);assert.equal(CASTING_MODELS.length,17);assert.equal((html.match(/alt="[^"]+ 대표 사진" loading="lazy"/g)||[]).length,17);assert.match(html,/모델 선택 <small>17명<\/small>/);assert.doesNotMatch(html,/대표 사진 준비 중|음성 샘플 준비 중/);assert.doesNotMatch(html,/영상 준비 중|casting-media-pending|영상은 만들고 있어요/);assert.equal((html.match(/class="casting-photo" data-action="image"/g)||[]).length,4);assert.doesNotMatch(html,/<audio|voice-play|cast_voice|인터뷰 원음/);assert.doesNotMatch(html,/<video|src=""/);assert.doesNotMatch(castingSummary(selection),/<img/);
   const project={studio:{strategy:{revision:2,data:{castingSelection:selection},history:[{revision:1,data:{castingSelection:selection}}]}}};
-  assert.match(strategyView({project,mode:'staff',canEdit:false}),/유나/);assert.match(strategyHistory(project),/블레이저/);assert.doesNotMatch(castingView(selection,{editable:false}),/type="submit"/);
+  assert.match(strategyView({project,mode:'staff',canEdit:false}),/카린/);assert.match(strategyHistory(project),/블레이저/);assert.doesNotMatch(castingView(selection,{editable:false}),/type="submit"/);
 });
 test('demo saves casting without network, reloads it and keeps an earlier selection in history',async()=>{
   const values=new Map(),storage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
   let demo=createDemoSession({storage}),project=demo.snapshot().project;
-  const selection=normalizeDemoCasting({modelId:'F02',voice:'B',hair:'wave',jacket:'blazer',notes:'합성 테스트'});
+  const selection=normalizeDemoCasting({modelId:'F13',voice:'B',hair:'wave',jacket:'blazer',notes:'합성 테스트'});
   await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,castingSelection:selection}}});
   demo=createDemoSession({storage});project=demo.snapshot().project;assert.deepEqual(project.studio.strategy.data.castingSelection,selection);
-  await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,castingSelection:{...selection,modelId:'M01',voice:''}}}});
+  await demo.request('/pulse/api/studio',{method:'POST',body:{action:'save_strategy',revision:project.revision,strategy:{...project.studio.strategy.data,castingSelection:{...selection,modelId:'M11',voice:''}}}});
   assert.deepEqual(demo.snapshot().project.studio.strategy.history.at(-1).data.castingSelection,selection);
 });
 
@@ -52,8 +52,8 @@ test('the voice step is replaced by one line, the steps run 01 to 04, and no sum
     assert.doesNotMatch(html,/목소리 A · B · C|목소리는 나중에|data-casting-voices|casting-voice-options|cast_voice|<audio|voice-play|<dt>목소리<\/dt>|undefined/,label);
   }
   // 옛 저장본: 목소리 B가 남은 선택도 요약에는 목소리 줄 없이 나온다.
-  const legacy={modelId:'F02',hair:'look-2',makeup:'natural',jacket:'none',top:'tshirt',bottom:'denim',voice:'B',earrings:'none',ring:'none',notes:''};
-  const summary=castingSummary(legacy);assert.match(summary,/<dt>헤어<\/dt><dd>하이 포니테일<\/dd>/);assert.doesNotMatch(summary,/목소리|undefined/);
+  const legacy={modelId:'F12',hair:'look-2',makeup:'natural',jacket:'none',top:'tshirt',bottom:'denim',voice:'B',earrings:'none',ring:'none',notes:''};
+  const summary=castingSummary(legacy);assert.match(summary,/<dt>헤어<\/dt><dd>슬릭 하이 포니테일<\/dd>/);assert.doesNotMatch(summary,/목소리|undefined/);
   assert.deepEqual(Array.from(summary.matchAll(/<dt>([^<]+)<\/dt>/g),match=>match[1]),['모델','헤어','옷','메이크업','자켓','상의','하의','귀걸이','반지']);
   const project={studio:{strategy:{revision:2,data:{castingSelection:legacy},request:{strategyRevision:2},confirmation:null,history:[{revision:1,data:{castingSelection:legacy}}]}}};
   for(const view of [strategyView({project,mode:'customer'}),strategyView({project,mode:'staff',canEdit:false}),strategyView({project,mode:'staff',canEdit:true}),strategyHistory(project)]){
@@ -61,17 +61,9 @@ test('the voice step is replaced by one line, the steps run 01 to 04, and no sum
   }
 });
 
-// Portraits: f04 is the approved restored portrait; the later six (F05 · M04 · F06 · F07 · M05 · M06, 11-02) are the casting
-// book's site/img/<code>/hero-s.webp, and so are the two idol teams (F08~F11 · M07~M10, 11-03; M07~M10 replaced by SWELL 12-07, F08~F11 redesigned as OPALIN v5 12-08),
-// and so are the second girl and boy groups RIVET (F12~F15) and NOCTIN (M11~M14), added 12-08 (21 → 29). No cross-model substitutions or transcoding.
+// Portraits: the casting book's site/img/<code>/hero-s.webp for the two idol teams (F08~F11 · M07~M10, 11-03; M07~M10 replaced by SWELL 12-07, F08~F11 redesigned as OPALIN v5 12-08)
+// and the second girl and boy groups RIVET (F12~F15) and NOCTIN (M11~M14), added 12-08. The twelve old stock models (M01·M02·M04~M06·F01~F07) were removed 12-09 (29 → 17). No cross-model substitutions or transcoding.
 const PORTRAIT_SHA256={
-  "assets/casting/f04.webp": "2e58b62ce8039865bc4ed2a6165300c7a1147d5aabd745079c134bbe1d75cdfb",
-  "assets/casting/f05.webp": "a9684afff3c8809e87d08aee4ff2e07317981eef6c3c3499cd6095761c59c510",
-  "assets/casting/m04.webp": "5358bc8215ff9c7498f363dfaa3f8f833d7861a2d732c2eb27a8c627936fda2b",
-  "assets/casting/f06.webp": "4bd53a238cf35bb0085e9a965137368086257a4607ef504a8a923dbaeff63a70",
-  "assets/casting/f07.webp": "86aa5743d6b69c3bc1617b72487b1ccdad4c9edf291910f627f953cc5127dc94",
-  "assets/casting/m05.webp": "494d073a8dfb8244ef0d491604737f09ff5fdf039d9984332bfcf1ebaaf37309",
-  "assets/casting/m06.webp": "c54d656635aced652fb80f714330ba0f8645604f3eee05a1b7d9de3347b7f15c",
   "assets/casting/f08.webp": "8179d16633723ecee99277cf323e7978285638a3e922ffccfa90027c2c165422",
   "assets/casting/f09.webp": "d198f7cc0d4dddb509c3c6dea826e5ad396357d2f61438a9d5a41f59d9bfb3ff",
   "assets/casting/f10.webp": "885cd7108d5eabddd37a66739dc09060c34e13ece5b614fd70020917df7b76b8",
@@ -99,7 +91,7 @@ test('portraits keep their approved bytes and no model carries voices',async()=>
     const html=castingView(normalizeDemoCasting({modelId:model.id}));
     assert.doesNotMatch(html,/<audio|voice-play|cast_voice|casting\/voice\/|autoplay/,model.id);
   }
-  assert.equal(CASTING_MODELS.find(m=>m.id==='F04').image,'./assets/casting/f04.webp');
+  assert.equal(CASTING_MODELS.find(m=>m.id==='F12').image,'./assets/casting/f12.webp');
   for(const [relative,expected]of Object.entries(PORTRAIT_SHA256)){
     const bytes=await readFile(new URL('./public/pulse-app/'+relative,import.meta.url));
     assert.equal(createHash('sha256').update(bytes).digest('hex'),expected,relative);
@@ -109,58 +101,10 @@ test('portraits keep their approved bytes and no model carries voices',async()=>
 
 // 10-22 모델은 사진만(유호님): 모델 칸은 그 모델의 사진 넉 장(전신·룩 둘·장면)만 — 캐스팅북 빌드 site/img/<코드>/<컷>-s.webp와 같은 바이트.
 const PHOTO_SHA256={
-  "f01-context.webp": "e7db910f0f80f9015fb9985bcbae418b6c43ebe2d6cf8983ba33ebd1cf0ad1cb",
-  "f01-fullbody.webp": "18ca3134c8a9218aafe3712b40758f89684f83da37143821ca180d4153df82fa",
-  "f01-look-1.webp": "56319b3defc8071ba29de9f895d93f4af0a5de4e0a97f71da6de42f618d8ea5e",
-  "f01-look-2.webp": "67f1bab1b529ce4ef7bb380d745cc89c3c1972b01437babfcfd821ba4a0ce3bf",
-  "f02-context.webp": "a86e5a588e8afb228e1776bde76d867397f69d8be465a58f468b684047874248",
-  "f02-fullbody.webp": "02bfe491d40b212149b29d97e6803d71218e91067f78004fe39dcaa798da3bbd",
-  "f02-look-1.webp": "36a569de140b007a0df8a6ee99be842ada14fdfcabfce6239b7595082c75951b",
-  "f02-look-2.webp": "77dd44fd6087ac4183a83496dc7449408f4fddd10e9678c2edccb4cc65449aff",
-  "f03-context.webp": "bd6c87d04904dd48406cb9cc06471a463012273882a263a3ab75ca936e1b2218",
-  "f03-fullbody.webp": "6597319016e652b2518f913d89e232a99bda75a2b46edbcfb90a8f558d34bf90",
-  "f03-look-1.webp": "388d466be2e83f08d9eb2febed85f1f528a6d6146763b2e1a6382049d2bd49cf",
-  "f03-look-2.webp": "61c0670fcb2fb14c45b5828f0298ee8e3fbf9d4cc02b152c9e6ffb55f2778076",
-  "f04-context.webp": "eebabed827af3721af4170f1e004f5f7f1f15127d76f37c370282bbc6190b671",
-  "f04-fullbody.webp": "c6325bd76849fb7219ef2485207bae03e3cf63900e458b851359ffef63fc109b",
-  "f04-look-1.webp": "e0989a5904b601ed2aba42f0f86c232d8c61ebededda135ce13c29a8a57d9f14",
-  "f04-look-2.webp": "17cf2ce44e2a8fc1659341136845148c3a26f4559b1c578bf738820381d61ded",
-  "m01-context.webp": "138218c5a4347e1c80363bd6c487f76e1ece2ae604c24be0a94eb83b5500bc9d",
-  "m01-fullbody.webp": "ef0712042cb93b81fae62b6e16f15e12f1afb5567e6bed7468ab6b1d52521f8e",
-  "m01-look-1.webp": "0f35fc5714e597a6375df1fa6ee734f4478a0036db78aac96f5c6bf4d10a54f0",
-  "m01-look-2.webp": "09a3b643623ba157379215216ade8d80684bf4e4dc68460b81e0596e8bf0f830",
-  "m02-context.webp": "32f0f574bccafe350e08be549b1eebe5704939418c7eac8cd68656b2ec607391",
-  "m02-fullbody.webp": "133f0bc2ba387db1d6bd2c8483fdbc52e051942099c9acd84c6b6737221cdd59",
-  "m02-look-1.webp": "95fa7b853ec1be7080e84d94e49640629aa4df9530a90ed7af631f2d76788e07",
-  "m02-look-2.webp": "af72d40372bd0b982c34af3179ed8ca9b425ce2e581f8ae59c657c4ec19b9d60",
   "m03-context.webp": "e827cbea8b4a7573a0075e93b3e1bc2ea37aa3d4316f5cfea188df9daba9a7f3",
   "m03-fullbody.webp": "ce9c979feabbf7feae2ce0573594a4ba3b68c46a0bce63b2a94e753cb864be53",
   "m03-look-1.webp": "bbb2abf98a24f60ce859613d9b806d88f92e1ff0f14623e851acaaacbf89fa88",
   "m03-look-2.webp": "2a9a136c96c719f1a1e2a6567ede5bbc70f87e44b5b1a375c584fa38b711da89",
-  "f05-context.webp": "74cf4ee9a1421bbfb69f939db1ca2f44992950385420cd121dabf7cd0c0f30d2",
-  "f05-fullbody.webp": "c6776a0fe37a88ed0e3cf298c6b4063c5ba2a3c4ac58663351c33236db2e961e",
-  "f05-look-1.webp": "aeb43ee560662f4b21bd509ae8cca680d002cd6626d01a0a00f607c974880642",
-  "f05-look-2.webp": "443187371697d48da3b07f16cda0e7100b59aa6f22c0b66ae2f04fa56c6ea781",
-  "m04-context.webp": "fef781c7c71bd47ef033376ea523dd0e262f761c6bf9a6ee5ca3a984ffac8cf2",
-  "m04-fullbody.webp": "7717ab1a2ffa564f9b9d4a0c1f09f852bf317ae3b1f1cc936c970ec0025d3110",
-  "m04-look-1.webp": "d14cbb08f0c288f468b154c27840c7019baa1b210cb6f8f36a2a3a51ce57ffb2",
-  "m04-look-2.webp": "a4f9d85c353c56aaaf6989d2c1391eed690f5ee272a529c02b9eaa4becf81ad5",
-  "f06-context.webp": "57b39619dd8301b70207b5e5b630aabb3b68f0c64ca00f4a834d601978597bf8",
-  "f06-fullbody.webp": "565494f1d180a0da9e85a46febbdadc2a1bb2f85e584d7e76fbcfc7fd6a38005",
-  "f06-look-1.webp": "0991b5b722d03b73abe5c0e5f455bf45c4c3b42772a61e5532a249f74e8089d1",
-  "f06-look-2.webp": "5c506306b24314b5be3a5477aeba21daa97bc99fa5ed9befff726c7bd736e16c",
-  "f07-context.webp": "72c089af32c029f4b1422f1bf50361800b6fd3f18010359d130c895ae3fb7601",
-  "f07-fullbody.webp": "be058fbccc32a278c8202432cc7634f606e39f645c5c2055700380a1269e6792",
-  "f07-look-1.webp": "89027c57676f47ad0abc698b957900db904fd96057394f23c261ca57cc8eea58",
-  "f07-look-2.webp": "334ea63eb83154247c06b4e316c8828450e91a6d1d97a909007e84712e40795e",
-  "m05-context.webp": "50a68a58633b424c58a47eebdaf53b15a954dd106def49b431fcf98bfb52cf72",
-  "m05-fullbody.webp": "b01b463c5eb9b5aaea5d9ba19667fe9b7ab7fb533209e4f6394fdd2ebb3b3639",
-  "m05-look-1.webp": "ad59e3cdb9e4f594b4d1b4346aa18afa147e30097c7e1b6d2578e679afd33f94",
-  "m05-look-2.webp": "410d2faa524f828e31c79260be0be8e88a650f7f4f2ec241e21d12c3369ec82a",
-  "m06-context.webp": "bb23adefacc6720560692cd7cfdebf7fcbdc5ca277a431e9bb153ce3ab0b5b0d",
-  "m06-fullbody.webp": "8a40706e05589a9b615f0980a32a90d60557154b138e06aba34d4bbf8239bd6c",
-  "m06-look-1.webp": "5be6c78f06df17fb6c48a6cdcf8110fa403c60ca824c387c56e739b75b6e5546",
-  "m06-look-2.webp": "297f8166a949b64bbc9e11f3d19bb07844130936c91a71f316f5f17970c1c04d",
   "f08-context.webp": "e74b45491bde8b1458aba35e27c9e534b4964fcc2d388ca4e8cb175754a4a431",
   "f08-fullbody.webp": "76424fe6aa8375de9ce5b1a09ee6ef719975277578197acf721e48b25c6f6924",
   "f08-look-1.webp": "a4c8820c68570d7db1f684cf2decad85f5df2a0d942b4c73b3be140339b47c90",
@@ -226,7 +170,7 @@ const PHOTO_SHA256={
   "m14-look-1.webp": "0577ee968a853459f3b3bc5b313b251155540613c9ec17572381e0722e0d8054",
   "m14-look-2.webp": "752b08343c04e400e74a355a3b14e1dc6d144942fb9688f6fd603288e243c13d"
 };
-const LOOKS={M01:['셔츠 오피스','레더 스트리트','창가 카페 · 커피잔'],F01:['슬립 드레스','트렌치 캐주얼','화장대 · 립스틱 바르기'],F02:['파스텔 캐주얼','스트라이프 원피스','카페 카운터 · 딸기 라떼'],F03:['네이비 수트','코트 포멀','회의실 · 발표'],M02:['차콜 수트','스웨이드 캐주얼','바 라운지 · 위스키'],F04:['린넨 내추럴','니트 스커트','바닷가 산책로 · 탄산수'],M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F05:['카디건 · 줄무늬 티','샴브레이 셔츠 · 앞치마','아침 주방 · 요리'],M04:['후드 집업 · 조거 팬츠','옥스퍼드 셔츠 · 치노(첫 출근)','원룸 · 택배 상자 열기'],F06:['캐멀 코트 · 터틀넥','실크 블라우스 · 진주 목걸이','창가 카페 · 책과 차'],F07:['크롭 스웻셔츠 · 레깅스','윈드브레이커 · 러닝 쇼츠','강변 러닝 뒤 · 스트레칭'],M05:['옥스퍼드 셔츠 · 치노(평일)','퀼팅 조끼 · 헨리넥(캠핑)','캠핑장 아침 · 커피 물 붓기'],M06:['러닝 윈드브레이커 · 쇼츠(운동)','오버핏 후드 · 카고 팬츠(캠퍼스)','농구장 벤치 · 경기 뒤 물 한 병'],F08:['스카이 카디건 · 셔츠 · 생지 데님(일상)','오팔 펄 유틸리티 · 화이트 와이드(스테이지)','햇살 카페 창가 · 라떼'],F09:['펄 아이보리 니트 · 라벤더 플리츠(로맨틱)','오팔 오간자 트렌치 · 실버 와이드(스테이지)','유리 온실 · 플라워 화보'],F10:['버터 크림 카디건 · 베이지 와이드(일상)','스카이블루 크롭 재킷 · 아이보리 카고(스테이지)','바닷가 산책로 · 스파클링 워터'],F11:['네이비 집업 · 연청 와이드(일상)','실버 화이트 윈드브레이커 · 카고(스테이지)','연습실 · 댄스 후 휴식'],M07:['크림 후드 · 카키 유틸리티 재킷 · 연청 데님','스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님','루프탑 카페 · 아이스 라떼'],M08:['아이보리 립 니트 폴로 · 차콜 와이드 팬츠','글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님','햇살 드는 갤러리 · 유리 향수병'],M09:['차콜 스웨트셔츠 · 연청 카고 데님','네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인','서울 스케이트 광장 · 탄산 캔'],M10:['버터 크림 카디건 · 코발트 티 · 생지 데님','스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰','햇살 드는 음악 작업실 · 건반과 헤드폰'],F12:['오버사이즈 차콜 블레이저(하이패션)','스터드 레더 바이커 · 생지 데님(스테이지)','콘크리트 갤러리 · 하이패션'],F13:['차콜 오버사이즈 니트 · 생지 데님(일상)','워시드 블랙 리벳 데님 트러커(스테이지)','서울 옥상 · 어쿠스틱 록 무드'],F14:['슬레이트 후드집업 · 생지 데님(일상)','리벳 생지 데님 베스트 · 블랙 카고(스테이지)','서울 스케이트 플라자 · 스트리트'],F15:['오트밀 청키 니트 · 빈티지 데님(일상)','크롭 리벳 데님 · 코발트 스트라이프(스테이지)','인디 레코드 숍 · 바이닐'],M11:['차콜 더블 수트','미드나잇 롱 코트','서울 호텔 라운지 테라스 · 크리스탈 글라스'],M12:['네이비 울 코트 · 아이보리 터틀넥','블랙 이브닝 재킷 · 실버 실크 셔츠','블루아워 석조 미술관 · 유리 향수병'],M13:['차콜 테크니컬 트렌치','글로시 블랙 플라이트 블루종','블루아워 서울 건축 벽면 · 무선 오디오'],M14:['슬레이트 메리노 니트 레이어드','미드나잇 사파이어 셔츠 재킷','블루아워 디자인 스튜디오 · 실버 노트북']};
+const LOOKS={M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F08:['스카이 카디건 · 셔츠 · 생지 데님(일상)','오팔 펄 유틸리티 · 화이트 와이드(스테이지)','햇살 카페 창가 · 라떼'],F09:['펄 아이보리 니트 · 라벤더 플리츠(로맨틱)','오팔 오간자 트렌치 · 실버 와이드(스테이지)','유리 온실 · 플라워 화보'],F10:['버터 크림 카디건 · 베이지 와이드(일상)','스카이블루 크롭 재킷 · 아이보리 카고(스테이지)','바닷가 산책로 · 스파클링 워터'],F11:['네이비 집업 · 연청 와이드(일상)','실버 화이트 윈드브레이커 · 카고(스테이지)','연습실 · 댄스 후 휴식'],M07:['크림 후드 · 카키 유틸리티 재킷 · 연청 데님','스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님','루프탑 카페 · 아이스 라떼'],M08:['아이보리 립 니트 폴로 · 차콜 와이드 팬츠','글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님','햇살 드는 갤러리 · 유리 향수병'],M09:['차콜 스웨트셔츠 · 연청 카고 데님','네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인','서울 스케이트 광장 · 탄산 캔'],M10:['버터 크림 카디건 · 코발트 티 · 생지 데님','스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰','햇살 드는 음악 작업실 · 건반과 헤드폰'],F12:['오버사이즈 차콜 블레이저(하이패션)','스터드 레더 바이커 · 생지 데님(스테이지)','콘크리트 갤러리 · 하이패션'],F13:['차콜 오버사이즈 니트 · 생지 데님(일상)','워시드 블랙 리벳 데님 트러커(스테이지)','서울 옥상 · 어쿠스틱 록 무드'],F14:['슬레이트 후드집업 · 생지 데님(일상)','리벳 생지 데님 베스트 · 블랙 카고(스테이지)','서울 스케이트 플라자 · 스트리트'],F15:['오트밀 청키 니트 · 빈티지 데님(일상)','크롭 리벳 데님 · 코발트 스트라이프(스테이지)','인디 레코드 숍 · 바이닐'],M11:['차콜 더블 수트','미드나잇 롱 코트','서울 호텔 라운지 테라스 · 크리스탈 글라스'],M12:['네이비 울 코트 · 아이보리 터틀넥','블랙 이브닝 재킷 · 실버 실크 셔츠','블루아워 석조 미술관 · 유리 향수병'],M13:['차콜 테크니컬 트렌치','글로시 블랙 플라이트 블루종','블루아워 서울 건축 벽면 · 무선 오디오'],M14:['슬레이트 메리노 니트 레이어드','미드나잇 사파이어 셔츠 재킷','블루아워 디자인 스튜디오 · 실버 노트북']};
 
 test('every model shows exactly its four casting-book photos as zoomable buttons with labels, sizes and a casting book link, in editable and saved views',async()=>{
   const seen=new Set();
@@ -257,7 +201,7 @@ test('every model shows exactly its four casting-book photos as zoomable buttons
     }
     assert.deepEqual(selection,before);
   }
-  assert.equal(seen.size,116);
+  assert.equal(seen.size,68);
   assert.equal(CASTING_BOOK_URL,'https://synk.im/pulse/casting/');
   for(const [name,digest]of Object.entries(PHOTO_SHA256)){
     const bytes=await readFile(new URL('./public/pulse-app/assets/casting/photos/'+name,import.meta.url));
@@ -272,15 +216,15 @@ test('no model selected shows one quiet line, and unknown or tampered photo path
     const html=castingPhotos({modelId});
     assert.equal(html,'<p class="small casting-photos-empty">모델을 고르면 그 모델의 사진을 볼 수 있어요.</p>');
   }
-  const model=CASTING_MODELS.find(item=>item.id==='F02'),original=model.photos;
+  const model=CASTING_MODELS.find(item=>item.id==='F12'),original=model.photos;
   try{
     // 카탈로그가 잘못 고쳐져도 정해진 사진 폴더 밖 주소·다른 형식은 그리지 않는다.
-    const unsafe=['javascript:alert(1)','https://example.test/x.webp','./assets/casting/photos/../private.webp','./assets/casting/photos/f02-look-1.webp" onerror="alert(1)','./assets/casting/f02.webp','./assets/casting/photos/F02-look-1.webp','./assets/casting/photos/f02-look-1.png'];
+    const unsafe=['javascript:alert(1)','https://example.test/x.webp','./assets/casting/photos/../private.webp','./assets/casting/photos/f12-look-1.webp" onerror="alert(1)','./assets/casting/f12.webp','./assets/casting/photos/F12-look-1.webp','./assets/casting/photos/f12-look-1.png'];
     Object.defineProperty(model,'photos',{value:unsafe.map(src=>({kind:'look',label:'<b>이름</b>',src})),configurable:true,writable:true});
-    const html=castingPhotos({modelId:'F02'});
+    const html=castingPhotos({modelId:'F12'});
     assert.doesNotMatch(html,/<button|<img|javascript:|example\.test|onerror|<b>/);
   }finally{Object.defineProperty(model,'photos',{value:original,configurable:true,writable:true});}
-  assert.equal(castingPhotos({modelId:'F02'}).match(/class="casting-photo"/g).length,4);
+  assert.equal(castingPhotos({modelId:'F12'}).match(/class="casting-photo"/g).length,4);
 });
 
 test('the casting intro points once to the finished films space instead of putting films on model cards',()=>{

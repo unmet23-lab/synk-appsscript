@@ -44,7 +44,7 @@ async function confirmed(t,extra={}){
 const option=(assetId,extra={})=>({name:'아니, 잠깐',sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고 친구 폰 앞'},{at:'0:03',text:'한 모금마다 말이 바뀌어요'},{at:'0:11',text:'친구가 뺏어 마셔요'}],why:'「다섯 가지 맛」이 대사로 풀려요.',assetId,recommended:true,...extra});
 async function proposal(h,extra={}){
   const a=await h.upload('wait.png','image/png',png),b=await h.upload('tok.png','image/png',png);
-  return {lead:'저녁 농구장과 한결은 요청하신 대로 두고, 무엇으로 기억에 남길지만 두 방향으로 나눴어요.',options:[option(a),option(b,{name:'톡',sentence:'캔 따는 소리 한 번에 코트 전체가 멈춰요.',recommended:false})],modelId:'M06',price:390000,dueDate:dayAfter(10),revisions:2,...extra,assets:[a,b]};
+  return {lead:'저녁 농구장과 태혁은 요청하신 대로 두고, 무엇으로 기억에 남길지만 두 방향으로 나눴어요.',options:[option(a),option(b,{name:'톡',sentence:'캔 따는 소리 한 번에 코트 전체가 멈춰요.',recommended:false})],modelId:'M11',price:390000,dueDate:dayAfter(10),revisions:2,...extra,assets:[a,b]};
 }
 const send=async(h,body)=>{const {assets,...rest}=body;return h.act({action:'propose_direction',...rest});};
 
@@ -52,7 +52,7 @@ test('a direction proposal goes out only after the request is confirmed, with tw
   const f=await fixture(t),draft=(await f.call('/pulse/api/request/start',{body:{}})).data.draft;
   const sent=await f.call('/pulse/api/request/submit',{body:{answers:answers()},csrf:draft.csrf}),id=sent.data.projectId;
   let row=(await f.staff('/api/client-projects/'+id+'/studio')).data.project;
-  const early=await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,action:'propose_direction',options:[],modelId:'M06',price:390000,dueDate:dayAfter(10),revisions:2}});
+  const early=await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,action:'propose_direction',options:[],modelId:'M11',price:390000,dueDate:dayAfter(10),revisions:2}});
   assert.equal(early.status,409,'not before the request is confirmed');
   const h=await confirmed(t),body=await proposal(h),{assets,...base}=body;
   const bad=async(patch,status=400)=>{const result=await h.staffTry({action:'propose_direction',...base,...patch});assert.equal(result.status,status,JSON.stringify(patch).slice(0,80)+' '+JSON.stringify(result.data));};
@@ -106,12 +106,12 @@ test('picking moves the model into the request and the production plan, can chan
   await h.cact({action:'answer_direction',optionId:d.options[1].id,note:'「쌉쌀」은 빼 주세요'});
   let r=(await h.refresh()).studio.request;
   assert.equal(r.directionProposal.status,'chosen');assert.equal(r.directionProposal.chosenId,d.options[1].id);assert.equal(r.directionProposal.answer,'「쌉쌀」은 빼 주세요');
-  assert.deepEqual(r.answers.models,['M06']);assert.equal(r.answers.modelChoice,'');
-  assert.equal(h.row.studio.strategy.data.castingSelection.modelId,'M06');
-  await h.cact({action:'answer_direction',optionId:d.options[0].id,modelId:'F02'});
+  assert.deepEqual(r.answers.models,['M11']);assert.equal(r.answers.modelChoice,'');
+  assert.equal(h.row.studio.strategy.data.castingSelection.modelId,'M11');
+  await h.cact({action:'answer_direction',optionId:d.options[0].id,modelId:'F13'});
   r=(await h.refresh()).studio.request;
   assert.equal(r.directionProposal.chosenId,d.options[0].id,'the customer can pick again before the script');
-  assert.deepEqual(r.answers.models,['F02']);assert.equal(h.row.studio.strategy.data.castingSelection.modelId,'F02');
+  assert.deepEqual(r.answers.models,['F13']);assert.equal(h.row.studio.strategy.data.castingSelection.modelId,'F13');
   assert.equal((await h.staffTry({action:'propose_direction',...base})).status,409,'a picked direction is not re-proposed');
   await h.act({action:'send_draft',oneLine:'맛을 설명하려다 말을 다섯 번 바꿔요.',note:''});
   assert.equal((await h.customerTry({action:'answer_direction',optionId:d.options[1].id})).status,409,'after the script the direction is fixed');
@@ -140,7 +140,7 @@ test('「neither」 asks for one line, allows one more round, and after the seco
   assert.equal((await h.staffTry({action:'settle_direction',optionId:d.options[1].id,note:''})).status,400);
   await h.act({action:'settle_direction',optionId:d.options[1].id,note:'통화로 「톡」에서 도망 장면을 빼기로'});
   const r=h.row.studio.request;
-  assert.equal(r.directionProposal.status,'settled');assert.equal(r.directionProposal.settledBy,'담당자');assert.deepEqual(r.answers.models,['M06']);
+  assert.equal(r.directionProposal.status,'settled');assert.equal(r.directionProposal.settledBy,'담당자');assert.deepEqual(r.answers.models,['M11']);
   await h.act({action:'send_draft',oneLine:'캔 따는 소리 한 번에 코트 전체가 멈춰요.',note:''});
   assert.equal(h.row.studio.request.rounds.length,1);
 });
@@ -155,13 +155,13 @@ test('requests without a person skip the model, photo orders take no direction, 
   const photo=await confirmed(t,{package:'photo'}),photoBody=await proposal(photo),{assets:photoAssets,...photoBase}=photoBody;
   assert.equal((await photo.staffTry({action:'propose_direction',...photoBase})).status,409);
   const old=await confirmed(t),oldBody=await proposal(old),{assets:oldAssets,...oldBase}=oldBody;
-  await old.act({action:'propose_model',modelId:'M06',note:''});
+  await old.act({action:'propose_model',modelId:'M11',note:''});
   await send(old,oldBase);
   assert.equal(old.row.studio.request.modelProposal.status,'replaced');
 });
 test('old projects with an open model proposal keep the old path',async t=>{
   const h=await confirmed(t);
-  await h.act({action:'propose_model',modelId:'M06',note:'농구장에 어울려요'});
+  await h.act({action:'propose_model',modelId:'M11',note:'농구장에 어울려요'});
   await h.cact({action:'answer_model',accept:true});
   await h.refresh();
   await h.act({action:'save_scene',title:'컷 1',description:'벤치 위 캔',narration:'',screenText:'',duration:3,visibility:'customer'});

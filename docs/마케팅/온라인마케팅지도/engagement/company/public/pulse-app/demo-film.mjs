@@ -23,11 +23,11 @@ const DUE=isoDay(DUE_AT),DUE_SAY=(d=>`${d.getUTCMonth()+1}월 ${d.getUTCDate()}�
 export const DEMO_BRIEF=[['광고할 것','도담중공업 기업 홍보영상 · 브랜드 · 기업 전체'],['올릴 곳','유튜브 · 웹사이트'],['길이 · 구성','60초 · 브랜드 필름, 또는 같은 모델 시리즈 3편 · 149만원부터 · 21일 · 수정 3회'],['보는 사람','발전소와 플랜트에 들일 설비를 고르는 담당자'],['남길 것','우리가 만든 기계는 어디서든 잘 돌아가요'],['화면 글자','어디서든, 잘 돌아갑니다\n도담중공업'],['피할 말','경쟁사 이름, 무사고 보장, 부풀린 숫자'],['무엇으로','이야기로 여운을'],['모델','추천해 주세요'],['받고 싶은 날',DUE_LABEL],['최종 확인','의뢰하신 분']];
 const ROOM={title:'도담중공업 기업 홍보영상',number:demoNumber(DAY1),manager:'김하늘',brief:DEMO_BRIEF.slice(0,6),files:DEMO_FILES,others:[],answered:[],canEdit:true,asks:[{id:'demo-logo',label:'로고 파일',why:'끝 화면에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'},{id:'demo-facts',label:'내레이션에 쓸 숫자',why:'「삼백 톤」과 「삼 년」을 그대로 말해도 되는지 알려 주세요. 실제와 다르면 맞춰 고쳐요.'}]};
 const CUTS=[
-  {seconds:3.4,what:'푸른 도면 빛이 비친 준호의 눈에서 시작해요.',say:'이게 다 크면,',text:'',shot:'sheet-dodam-01'},
+  {seconds:3.4,what:'푸른 도면 빛이 비친 기술자의 눈에서 시작해요.',say:'이게 다 크면,',text:'',shot:'sheet-dodam-01'},
   {seconds:5.8,what:'어두운 공장 바닥에 용접 불꽃이 튀어요.',say:'삼백 톤 나갑니다',text:'',shot:'sheet-dodam-02'},
   {seconds:5.6,what:'환한 조립장에 회전체가 누워 있고, 두 사람이 날개를 살펴요.',say:'날개는 한 장씩, 손으로 달아 줬습니다',text:'',shot:'sheet-dodam-04'},
   {seconds:6.4,what:'작업자가 장갑 낀 손으로 터빈 덮개를 한 칸씩 맞춰요.',say:'볼트 하나도, 그냥 넘긴 적 없습니다',text:'',shot:'sheet-dodam-05'},
-  {seconds:4.6,what:'다 지은 터빈 곁에서 준호가 천장을 올려다봐요.',say:'삼 년을, 매일 들여다봤습니다',text:'',shot:'sheet-dodam-06'},
+  {seconds:4.6,what:'다 지은 터빈 곁에서 기술자가 천장을 올려다봐요.',say:'삼 년을, 매일 들여다봤습니다',text:'',shot:'sheet-dodam-06'},
   {seconds:9.8,what:'터빈이 트레일러에 실려 공장 문을 나서요. 짐칸 뒤에는 노란 아기 그림 표지가 붙어 있어요.',say:'다 컸습니다',text:'',shot:'sheet-dodam-07'},
   {seconds:10.6,what:'시험장 조종석에서 레버를 밀어 처음으로 시동을 걸어요. 화면 속 터빈에 불이 들어와요.',say:'이제, 처음으로 깨워 봅니다',text:'',shot:'sheet-dodam-11'},
   {seconds:3,what:'손바닥이 터빈에 닿는 순간 모든 소리가 끊겨요.',say:'',text:'',shot:'sheet-dodam-08'},
@@ -37,9 +37,9 @@ const CUTS=[
 const ONE_LINE='우리가 만든 기계는 어디서든 잘 돌아가요';
 const DRAFT={round:2,oneLine:ONE_LINE,cuts:CUTS,model:null,ratio:'16:9'};
 const SCRIPT={round:1,oneLine:ONE_LINE,cuts:CUTS.map(({src,...cut})=>cut),model:null,ratio:'16:9'};
-// 판 4 B5: 영상 전 확인 1/3은 「방향과 모델」이다(11-07부터 실제 앱). 도담은 두 갈래 모두 준호(M05)를 권하고, 실제 앱처럼 옷 · 머리 줄도 선다. A 그림은 완성작의 한 장면, B는 조립장 장면이다.
+// 판 4 B5: 영상 전 확인 1/3은 「방향과 모델」이다(11-07부터 실제 앱). 도담은 두 갈래 모두 태혁(M11)을 권하고, 실제 앱처럼 옷 · 머리 줄도 선다. A 그림은 완성작의 한 장면, B는 조립장 장면이다.
 const DIRECTION_SHOTS={'demo-story':still('w-dodam'),'demo-facts':still('sheet-dodam-04')};
-const DIRECTION={round:1,lead:'「어디서든 잘 돌아갑니다」를 두 갈래로 나눴어요. 모델은 두 안 모두 공장을 지켜 온 사람 역으로 준호를 권해요.',modelId:'M05',price:1490000,dueDate:DUE,revisions:3,options:[
+const DIRECTION={round:1,lead:'「어디서든 잘 돌아갑니다」를 두 갈래로 나눴어요. 모델은 두 안 모두 공장을 지켜 온 사람 역으로 태혁을 권해요.',modelId:'M11',price:1490000,dueDate:DUE,revisions:3,options:[
   {id:'demo-story',name:'아이를 떠나보내는 마음',sentence:'터빈 한 대를 아이처럼 키워 떠나보내는 날을, 곁을 지킨 한 사람의 눈으로 따라가요.',flow:[{at:'0:00',text:'푸른 도면이 비친 눈과 용접 불꽃에서 시작해요'},{at:'0:25',text:'다 지은 터빈이 트레일러에 실려 공장을 나서요'},{at:'0:49',text:'노을 드는 문 앞에서 「이 아이를 보냅니다」 한마디가 남아요'}],why:'「이야기로 여운을」을 고르셨어요. 크기를 숫자로 늘어놓지 않고, 만든 사람의 마음으로 믿음을 남겨요.',recommended:true},
   {id:'demo-facts',name:'숫자로 보여 주는 규모',sentence:'무게와 날개 수, 시험 시간 같은 숫자를 장면마다 크게 세워 회사의 규모를 보여 줘요.',flow:[{at:'0:00',text:'조립장 전체를 높은 곳에서 내려다보며 시작해요'},{at:'0:20',text:'삼백 톤, 날개 수 같은 숫자가 장면 위에 하나씩 서요'},{at:'0:45',text:'시험장의 첫 시동과 함께 회사 이름이 떠요'}],why:'거래처가 먼저 묻는 숫자를 바로 보여 드려요. 마음에 남는 여운은 덜해요.',recommended:false}]};
 // 결제 차례(판 4 B5): 글 콘티를 승인한 뒤 결제 안내를 기다리는 카드(결제 단계 waiting) — 실제 방과 같은 payCard. 오른쪽에는 승인한 글 콘티가 선다.
@@ -55,7 +55,7 @@ const KST=(day,hm)=>`${isoDay(DAY1+day-1)}T${hm}:00+09:00`;
 const EXAMPLE_ORDER=['room','ask','direction','script','pay','draft','review','history'];
 function exampleRequest(scene){
   const upto=EXAMPLE_ORDER.indexOf(scene),has=id=>upto>=EXAMPLE_ORDER.indexOf(id);
-  // castingLooks: 실제 서버와 같은 표식(옷 · 머리 고르기). 도담은 모델(준호)을 권하므로 방향 화면에 옷 · 머리 줄이 선다.
+  // castingLooks: 실제 서버와 같은 표식(옷 · 머리 고르기). 도담은 모델(태혁)을 권하므로 방향 화면에 옷 · 머리 줄이 선다.
   const request={status:'submitted',number:ROOM.number,submittedAt:KST(1,'10:12'),answers:{name:'도담중공업 기업 홍보영상',kind:'brand',channels:['youtube'],package:'s60'},files:[],asks:[],rounds:[],castingLooks:true};
   if(scene==='ask')request.asks=ROOM.asks.map(ask=>({...ask,status:'open',at:KST(1,'15:20')}));
   if(has('direction')){

@@ -30,7 +30,7 @@ test('the request portrait never stretches its scene photo past the limit, on th
   assert.equal(SCENE_SIZES,SIZES);
   const assets=new URL('assets/request/',appDir);
   const scenes=readdirSync(assets).filter(name=>/^model-scene-[a-z]\d+\.webp$/.test(name));
-  assert.equal(scenes.length,29);
+  assert.equal(scenes.length,17);
   const screens=[...기기들.map(d=>[d.이름,d.w,d.h,d.화소비]),
     ['1366',1366,768,1],['1440 최대화',1440,780,1.5],['1920',1920,1080,1],['맥북 14',1512,860,2],['맥북 프로 16',1728,1117,2],['맥북 프로 16 창',1728,1000,2],
     ['4K 200%',1920,1080,2],['4K 150%',2560,1440,1.5],['4K 150% 창',2560,1300,1.5],['5K',2560,1320,2],['4K 100%',3840,2000,1],['울트라와이드',3440,1440,1],
@@ -47,6 +47,6 @@ test('the request portrait never stretches its scene photo past the limit, on th
     }
   }
   // 기준 화면은 작은 판 그대로(받는 무게가 늘지 않는다) — 1440 @1.5 · 2560 @1 · 휴대폰 @3.
-  const f02=sceneSet('./assets/request/model-scene-f02.webp').split(', ').map(item=>({w:Number(item.split(' ')[1].replace('w','')),url:item.split(' ')[0]}));
-  for(const d of 기기들)assert.equal(pick(f02,sizesOf(d.w,d.h),d.화소비).w,960,`${d.이름} keeps the 960 cut`);
+  const f10=sceneSet('./assets/request/model-scene-f10.webp').split(', ').map(item=>({w:Number(item.split(' ')[1].replace('w','')),url:item.split(' ')[0]}));
+  for(const d of 기기들)assert.equal(pick(f10,sizesOf(d.w,d.h),d.화소비).w,960,`${d.이름} keeps the 960 cut`);
 });

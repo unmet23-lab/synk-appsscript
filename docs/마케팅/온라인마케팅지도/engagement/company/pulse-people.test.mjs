@@ -20,7 +20,11 @@ function service({people=true,users}={}){
 const refuses=(fn,pattern,status=400)=>assert.throws(fn,error=>error.status===status&&pattern.test(error.message),String(pattern));
 
 test('처음 명단은 캐스팅북 가상 인물 여섯이고 예시라 손님에게 보이지 않는다(스위치를 켜도)',()=>{
-  assert.deepEqual(PEOPLE_SEED.map(item=>item.name),['하린','유나','채원','소연','민재','준호']);
+  assert.deepEqual(PEOPLE_SEED.map(item=>item.name),['카린','레아','루이','보니','윤슬','노아']);
+  // 12-09 옛 스톡모델 12명을 지웠다: 처음 명단과 고를 수 있는 캐스팅북 그림에 그 12명은 없다.
+  const LEGACY=['M01','M02','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07'];
+  assert.deepEqual(CASTING_IMAGES.filter(item=>LEGACY.includes(item.model)),[]);assert.equal(CASTING_IMAGES.length,17);
+  assert.equal(PEOPLE_SEED.some(seed=>[seed.image,...seed.samples].some(src=>/\/(?:f0[1-7]|m0[12456])[-.]/.test(src))),false);
   for(const item of PEOPLE_SEED){
     assert.equal(item.example,true);assert.equal(item.virtual,true);assert.equal(item.followers,null);assert.deepEqual(item.prices,{post:null,review:null});
     assert.ok(castingImage(item.image),item.image);assert.ok(item.samples.length&&item.samples.every(castingImage));
@@ -147,7 +151,7 @@ test('관리자 경로: 로그인 · 권한 · 출처 · CSRF · 시범 · 질�
   assert.equal((await f.staff(null,'/api/pulse-people')).status,401);
   assert.equal((await f.staff(f.member,'/api/pulse-people')).status,403);
   const view=await f.staff(f.admin,'/api/pulse-people');assert.equal(view.status,200,view.text);assert.equal(view.data.entries.length,6);assert.equal(view.data.version,0);
-  assert.ok(view.data.casting.length>=20&&view.data.topics.includes('food'));
+  assert.ok(view.data.casting.length===17&&view.data.topics.includes('food'));
   assert.equal((await f.staff(f.admin,'/api/pulse-people?x=1')).status,400);
   assert.equal((await f.staff(f.admin,'/api/pulse-people',{headers:{'X-Synk-Demo':'1'}})).status,403);
   const body={version:0,entries:[...view.data.entries,realChannel()]};

@@ -89,7 +89,7 @@ test('복도: 현행 출연진 16종(버추얼 아이돌 8명 · 전속 솔로 �
   assert.deepEqual(models.map(item=>item.id).sort(),ACTIVE_ROSTER_MODELS.map(item=>item.id).sort(),'현행 16종(아이돌 8 + 솔로 3 + 오리지널 캐릭터 5) — 예전 일반 모델 · 퇴역한 다섯 명 없음');
   assert.equal(models.length,16);
   for(const id of ['F09','F10','F11','M09','M10'])assert.ok(!models.some(item=>item.id===id),`${id} retired`);
-  assert.equal(inHall('M03'),false);assert.equal(inHall('IP01'),false);assert.equal(inHall('F08'),false,'현행 아이돌은 앱 내 정본 사진 사용(외부 wall.webp 누락 · 무정지 자동재생 방지)');assert.equal(inHall('F02'),true,'기존 레거시 방 호환(MOVING_MODELS)');
+  assert.equal(inHall('M03'),false);assert.equal(inHall('IP01'),false);assert.equal(inHall('F08'),false,'현행 아이돌은 앱 내 정본 사진 사용(외부 wall.webp 누락 · 무정지 자동재생 방지)');assert.equal(inHall('F02'),false,'12-09 옛 스톡모델 12명 삭제 — 걷는 한 컷이 있는 모델(MOVING_MODELS)이 없다');
   assert.equal(models[0].id,'F12','대표 걸그룹 리더 카린부터');
   const idolIds=new Set([...ACTIVE_IDOL_MODELS,...ACTIVE_SOLO_MODELS].map(item=>item.id)),charIds=new Set(ORIGINAL_CHARACTERS.map(item=>item.id));
   for(const item of models){

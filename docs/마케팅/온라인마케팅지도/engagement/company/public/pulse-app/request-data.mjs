@@ -135,7 +135,7 @@ export const WIN=Object.freeze([
   {id:'story',label:k('이야기로 여운을'),note:k('끝까지 보게 하고, 끝에서 마음이 움직여요.'),cap:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),poster:'./assets/request/w-dodam.webp',film:'./assets/request/film-dodam.mp4',kind:k('1분 1초 · 16:9'),ratio:'16:9'},
   {id:'impact',label:k('한 장면의 임팩트로'),note:k('한 번 보면 잊히지 않는 그림 하나로 이겨요.'),cap:k('「다리가 기억하는 것」 · 공모전 당선작'),poster:'./assets/request/w-seoullo.webp',film:'./assets/request/film-seoullo.mp4',kind:k('단편 애니메이션 · 2분 58초'),ratio:'16:9'},
   // 셋째 길 「웃음」(11-13 의뢰서 탭). 남긴 작품에 웃음으로 이기는 편이 없어 영상 없이 모델의 예시 장면을 둔다(2026-11-26).
-  {id:'laugh',label:k('웃음으로 퍼지게'),note:k('보다가 웃고, 친구에게 보내고 싶어져요.'),cap:k('민재 · 옆집 자취생'),poster:shot('m04'),film:'',kind:k('예시 장면'),ratio:'9:16'},
+  {id:'laugh',label:k('웃음으로 퍼지게'),note:k('보다가 웃고, 친구에게 보내고 싶어져요.'),cap:k('보니 · 4차원 막내'),poster:shot('f15'),film:'',kind:k('예시 장면'),ratio:'9:16'},
 ]);
 // 얼마나 과감하게(11-13). 고르지 않으면 저희가 제안한다. 무엇을 고르든 제품 사실과 피할 말은 지킨다. ID는 서버 pulse-requests.mjs BOLDS와 같다.
 export const BOLD=Object.freeze([
@@ -164,19 +164,7 @@ export const VOICES=Object.freeze([
 export const REFERENCE_POINTS=Object.freeze([k('전개 · 구성'),k('색감 · 빛'),k('카메라 · 속도'),k('모델 연기'),k('소리 · 음악')]);
 // 모델 추천: 캐스팅북 명세(roster-v2.json의 tagline · fits)에서 옮긴 한 줄과 업종이다.
 export const MODEL_LINES=Object.freeze({
-  M01:{line:k('책 읽는 남자친구'),fits:['fashion','beauty','app','brand']},
-  F01:{line:k('도시의 뮤즈'),fits:['fashion','beauty','brand']},
-  F02:{line:k('상큼한 막내'),fits:['food','beauty','fashion','app']},
-  F03:{line:k('똑 부러진 선배'),fits:['app','brand','beauty']},
-  M02:{line:k('위스키가 어울리는 남자'),fits:['food','fashion','brand']},
-  F04:{line:k('맑은 새내기'),fits:['beauty','food','fashion']},
   M03:{line:k('동네 특이한 형'),fits:['app','food','living']},
-  F05:{line:k('믿고 사는 언니'),fits:['living','beauty','food','place']},
-  M04:{line:k('옆집 자취생'),fits:['living','app','food']},
-  F06:{line:k('관리 잘한 40대'),fits:['beauty','living','brand','place']},
-  F07:{line:k('운동하는 언니'),fits:['food','fashion','living','place']},
-  M05:{line:k('믿음직한 생활형'),fits:['living','brand','place','app']},
-  M06:{line:k('청량한 운동부 후배'),fits:['food','app','fashion']},
   // 12-09 전속 솔로 모델(윤슬 · 노아 · 시우)의 한 줄은 확정 문구다. 퇴역한 F09 · F10 · F11 · M09 · M10은 예전 방이 읽도록 줄을 그대로 둔다.
   F08:{line:k('시크하고 맑은 칼단발 솔로 모델'),fits:['food','fashion','app','place','beauty','brand']},
   F09:{line:k('실버 라벤더빛 몽환 오팔 페어리'),fits:['beauty','fashion','living']},
@@ -202,7 +190,7 @@ export const MODEL_LINES=Object.freeze({
   IP05:{line:k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
 });
 // 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-09 2팀 + 솔로 3인 체제 — 아이돌 RIVET · NOCTIN, 전속 솔로 모델 윤슬 · 노아 · 시우, 오리지널 캐릭터 IP01~IP05).
-// 예전 일반 모델 열세 명(M01~M06 · F01~F07)과 퇴역한 다섯 명(F09 · F10 · F11 · M09 · M10)은 새 의뢰에 내놓지 않는다. 넷 모두 그 업종이 fits에 든 사람이다.
+// 대표 기반 모델 M03과 퇴역한 다섯 명(F09 · F10 · F11 · M09 · M10)은 새 의뢰에 내놓지 않는다. 넷 모두 그 업종이 fits에 든 사람이다.
 export const MODEL_PICKS=Object.freeze({
   beauty:['F12','M12','M08','IP04'],
   food:['F08','M07','F15','IP03'],
@@ -221,12 +209,12 @@ export const hasPage=a=>!!startUrlOf(a?.pageUrl);
 export const needOf=(a,slot)=>!!slot?.need&&!(slot.kind==='photo'&&hasPage(a));
 // 권리와 안전 안내(2026-12-04): 첫 고객이 맡기기 전에 가장 많이 물어보는 다섯 가지. 첫 화면 1쪽 다이얼로그와 의뢰서 확인 단계가 같이 쓴다.
 // 실제 인물 출연 스위치(real)가 꺼져 있으면 「실존 인물을 닮게 만드는 요청은 받지 않아요」와 같은 기준으로 안내한다.
-// 모델 권리 분리(12-07 Track 1): 기본 출연 AI 모델(SYNK 간판 배우단 포함)은 여러 브랜드가 함께 쓰는 비전속 가상 모델이고, 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약이다.
-const MODEL_RIGHTS_VIRTUAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실존 인물을 닮게 만드는 요청은 받지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
-const MODEL_RIGHTS_REAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만 만들고, 합의한 목적 밖에는 쓰지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
+// 모델 권리 분리(12-07 Track 1): 기본 출연 AI 모델(SYNK 소속 버추얼 아이돌과 솔로 모델 포함)은 여러 브랜드가 함께 쓰는 비전속 가상 모델이고, 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약이다.
+const MODEL_RIGHTS_VIRTUAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 소속 버추얼 아이돌과 솔로 모델을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실존 인물을 닮게 만드는 요청은 받지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
+const MODEL_RIGHTS_REAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 소속 버추얼 아이돌과 솔로 모델을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만 만들고, 합의한 목적 밖에는 쓰지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
 // 수정 경계선 · 모델 쓰임 · 답 시간(12-07 Track 1): 방향 제안 카드 「더 보기」 · 크몽 글과 같은 약속 세 줄. 권리와 안전 안내는 같은 말을 문단 안에 품는다.
 export const REVISION_BOUNDARY=k('제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.');
-export const MODEL_USE=k('기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라 온라인 상업 이용이 가능해요. 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약으로 만들어 드려요.');
+export const MODEL_USE=k('기본 출연 AI 모델은 SYNK 소속 버추얼 아이돌과 솔로 모델을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라 온라인 상업 이용이 가능해요. 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약으로 만들어 드려요.');
 export const RESPONSE_TIME=k('진행 단계는 작업방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요.');
 export const TRUST_GUIDE=Object.freeze([
   {id:'commercial',q:k('완성한 광고를 자사몰이나 유료 SNS 광고에 바로 써도 되나요?'),a:k('네. 계약할 때 올릴 매체와 상업적 이용 범위를 먼저 정리해 드려요. 음악과 글꼴도 상업 이용이 확인된 자료만 써요.')},
