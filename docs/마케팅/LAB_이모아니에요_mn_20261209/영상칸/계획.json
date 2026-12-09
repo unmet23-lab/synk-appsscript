@@ -1,0 +1,152 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "저기요",
+      "한글": "저기요!",
+      "읽기": "жогиё!",
+      "뜻": "Уучлаарай!",
+      "초": 2.2,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "선생님",
+      "한글": "선생님!",
+      "읽기": "сонсэнним!",
+      "뜻": "Эмч ээ! / Багш аа!",
+      "초": 2,
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "m7"
+      ]
+    },
+    {
+      "말": "사장님",
+      "한글": "사장님!",
+      "읽기": "сажанним!",
+      "뜻": "Дарга аа!",
+      "초": 2,
+      "칸": [
+        "s9"
+      ],
+      "음성": [
+        "m9"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "sets the plate of yellow rolled omelette down on the table with a small tap"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "its whole dome puffs up a little proudly and settles"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "stays completely frozen, staring at Mongle with wide eyes"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "his eyebrows twitch up once more"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "bows its whole dome politely forward once"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "his felt stethoscope finishes slipping down and lands on the floor"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "finishes hanging the felt stethoscope back around his neck"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "slowly lowering the white felt radish onto the pile with a soft thud"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "laughs a big hearty laugh, his shoulders rocking"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "bows its whole dome very deeply and stiffly toward the phone"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "the creamy milk tea keeps pouring from her felt kettle and overflowing the bowl"
+  },
+  "s12": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s12",
+    "key": "stretches its whole dome tall toward the phone with a big joyful bounce"
+  }
+}

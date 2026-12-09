@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "이모~!",
+ "dur": 0.695,
+ "words": [
+  {
+   "text": "이모~!",
+   "start": 0.18,
+   "end": 0.695
+  }
+ ],
+ "source": {
+  "key": "5c8cfa3684342dd37a32362efc0a7470",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1209,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "식당에서 빈 접시를 앞에 둔 외국인 학생이, 주방 쪽 아주머니를 향해 한국 사람처럼 밝고 크게 부른다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 497
+ }
+}

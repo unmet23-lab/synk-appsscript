@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "b9",
+ "text": "허허허! 옜다, 덤이다!",
+ "dur": 1.924,
+ "words": [
+  {
+   "text": "허허허!",
+   "start": 0.04,
+   "end": 0.423
+  },
+  {
+   "text": "옜다,",
+   "start": 0.806,
+   "end": 1.069
+  },
+  {
+   "text": "덤이다!",
+   "start": 1.392,
+   "end": 1.924
+  }
+ ],
+ "source": {
+  "key": "6ba3a5952b64a17c27709ed47beb7516",
+  "voice": {
+   "id": "tc_662a05b17419f60500ac5630",
+   "name": "이준"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 9309,
+   "lufs": -16,
+   "voiceId": "tc_662a05b17419f60500ac5630",
+   "prev": "사장님이라고 불린 시장 채소 가게 아저씨가 기분이 좋아 껄껄 웃으며 귤 한 봉지를 얹어 준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 126
+ }
+}

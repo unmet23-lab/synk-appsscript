@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "이모~!",
+ "dur": 0.516,
+ "words": [
+  {
+   "text": "이모~!",
+   "start": 0.02,
+   "end": 0.516
+  }
+ ],
+ "source": {
+  "key": "d70aa153b0c0259b25a5a8d6ef963225",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 3209,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "식당에서 이모라고 부르니 서비스를 받은 외국인 학생이, 이번엔 카페 계산대에서 젊은 남자 직원에게 자신만만하게 더 크게 부른다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 558
+ }
+}

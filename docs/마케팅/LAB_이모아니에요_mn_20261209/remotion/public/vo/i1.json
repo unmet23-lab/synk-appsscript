@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "i1",
+ "text": "서비스~!",
+ "dur": 1.057,
+ "words": [
+  {
+   "text": "서비스~!",
+   "start": 0.03,
+   "end": 1.057
+  }
+ ],
+ "source": {
+  "key": "6b87a63012b96122ce254a2f19522e99",
+  "voice": {
+   "id": "tc_65a8c7e1915a6295614f775b",
+   "name": "미선"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 2209,
+   "lufs": -16,
+   "voiceId": "tc_65a8c7e1915a6295614f775b",
+   "prev": "이모라고 불러 준 외국인 학생이 귀여워서, 식당 아주머니가 계란말이 한 접시를 내려놓으며 정답고 신나게 말한다.",
+   "next": "많이 먹어~"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 390
+ }
+}
