@@ -611,7 +611,8 @@ function lineRows(accountList, range, accounts) {
     // 날마다 그날 시간표(T.accountOn — dailyHistory)로 지은 칸 이름(12-07 교차 검수 GC7) — 지금 맨 끝 칸 이름(20:00 이야기)을 범위 전체에 쓰면
     // 시간표가 바뀌기 앞 날(12-07: 12:00 이야기 · 20:00 노래)의 빈 칸 글이 「이야기 · 12:00 칸마다 한 편」으로 틀렸다. 그날 칸이 하나뿐인 계정은 넣지 않는다.
     const timesByDay = Object.fromEntries(range.map((d) => [d, Object.fromEntries(l.accounts.flatMap((a) => {
-      const daySlots = T.allSlots(T.accountOn(accounts[a], d));
+      // 그날 시간표 · 요일별 형식(dailyWeekdayFormats — 12-09)까지 T.allSlots(a, d)가 읽는다
+      const daySlots = T.allSlots(accounts[a], d);
       if (daySlots.length < 2) return [];
       const last = daySlots[daySlots.length - 1];
       const own = extrasOf[a].flatMap((x) => {
@@ -765,11 +766,15 @@ function gapsOf(line, range) {
     const whole = notDone.length === live.length && kinds.length === 1;
     // 하루 두 칸이 열린 날 통째로 비면 칸마다 한 편이 필요하다는 것을 함께 적는다(「만든 편 없음(12:00 · 21:00 칸마다 한 편)」)
     // 몽골 하루 3편 B안의 앞 두 칸(손글씨이름 · PULSE실사, 레거시 오팔린실사 호환)은 이른 칸이라 이야기보다 앞에 적는다 — 나머지 순서는 그대로
-    const order = (x) => (x === '손글씨이름' ? -2 : (x === 'PULSE실사' || x === '오팔린실사') ? -1 : x === '이야기' ? 0 : x === '퀴즈' ? 1 : 2);
+    // 12-09: 손글씨이름 < PULSE실사 · 오팔린실사 < 참여그래픽 < 이야기 < 댓글참여 < 퀴즈 < 노래(시각)
+    const order = (x) => (x === '손글씨이름' ? -3 : (x === 'PULSE실사' || x === '오팔린실사') ? -2 : x === '참여그래픽' ? -1 : x === '이야기' ? 0 : x === '댓글참여' ? 1 : x === '퀴즈' ? 1.5 : 2);
     // 칸 이름은 그날 시간표로(timesByDay — 12-07 GC7), 없으면 지금 시간표 이름
     const names = line.timesByDay?.[d] || line.times;
     const times = [...new Set(live.map(([k]) => names?.[k]).filter(Boolean))].sort((x, y) => order(x) - order(y) || x.localeCompare(y));
-    out.push(`${d.slice(5)} ${whole ? WHY[kinds[0]] + (times.length > 1 ? `(${times.join(' · ')} 칸마다 한 편)` : '') : notDone.map(([a, s]) => `${a} ${WHY[s]}`).join(', ')}`);
+    // GF8(12-09 핵심 등급): 일부 칸만 빈 날은 그날 시간표(timesByDay)의 실제 형식 이름을 칸 이름 뒤에 붙인다 — 요일마다 형식이 바뀌는 칸(「lab-instagram 13시」)이
+    // 그날 PULSE실사인지 참여그래픽인지 보이게. 칸 이름이 이미 그 형식으로 끝나거나 이름이 시각(형식 없는 칸 · 노래 칸)이면 붙이지 않는다.
+    const label = (a) => { const n = names?.[a]; return n && !T.isTime(n) && !String(a).endsWith(` ${n}`) ? `${a}(${n})` : a; };
+    out.push(`${d.slice(5)} ${whole ? WHY[kinds[0]] + (times.length > 1 ? `(${times.join(' · ')} 칸마다 한 편)` : '') : notDone.map(([a, s]) => `${label(a)} ${WHY[s]}`).join(', ')}`);
   }
   return out;
 }
@@ -1018,12 +1023,28 @@ const ROUTE_OF = { workspace: 'workspace', 'youtube-studio': 'youtube', 'tiktok-
 ROUTE.douyin = ['더우인 크리에이터 센터 定时发布(ego) — 첫 예약 확인 전', '확인 전'];
 ROUTE.vk = ['VK 커뮤니티 예약 글(ego) — 첫 예약 확인 전', '확인 전'];
 
+// GF9(12-09 핵심 등급): 계정표 칸 형식 — 요일별 형식(dailyWeekdayFormats)이 있는 칸은 요일마다 형식을 모아 「 참여그래픽(월·수·금·일)/PULSE실사(화·목·토)」로,
+// 모든 요일이 같은 형식이면 그 형식 하나만 적는다. 요일 목록이 없는 요일은 기본 dailyFormats의 형식이다.
+const WEEKDAY_KO = { mon: '월', tue: '화', wed: '수', thu: '목', fri: '금', sat: '토', sun: '일' };
+function slotFormats(a, i, fallback) {
+  const byWeekday = a?.dailyWeekdayFormats;
+  if (!byWeekday || typeof byWeekday !== 'object' || Array.isArray(byWeekday)) return fallback ? ` ${fallback}` : '';
+  const groups = new Map();
+  for (const wd of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) {
+    const f = (Array.isArray(byWeekday[wd]) ? byWeekday[wd][i] : Array.isArray(a.dailyFormats) ? a.dailyFormats[i] : null) || null;
+    if (!groups.has(f)) groups.set(f, []);
+    groups.get(f).push(WEEKDAY_KO[wd]);
+  }
+  if (groups.size === 1) { const [f] = groups.keys(); return f ? ` ${f}` : ''; }
+  return ` ${[...groups].map(([f, days]) => `${f || '형식 없음'}(${days.join('·')})`).join('/')}`;
+}
+
 function accountTable(accounts) {
   const what = (key, a) => {
     const slots = T.allSlots(a).filter((s) => s.time);
     const from = (v, label) => (v ? ` · ${v === T.PENDING ? `${label} 미정` : `${label ? `${label} ` : ''}${v.slice(5)}부터`}` : '');
     // 칸 시각은 그 계정 현지 시각(timeZone) — 하루 한 칸 · 시간대가 없으면 적지 않는다(옛 계정)
-    const times = slots.length > 1 || a.timeZone ? ` 하루 ${slots.length}편(${slots.map((s) => `${s.time}${s.format ? ` ${s.format}` : ''}`).join(' · ')}${a.timeZone ? ` ${a.timeZone}` : ''}`
+    const times = slots.length > 1 || a.timeZone ? ` 하루 ${slots.length}편(${slots.map((s, i) => `${s.time}${slotFormats(a, i, s.format)}`).join(' · ')}${a.timeZone ? ` ${a.timeZone}` : ''}`
       + `${from(a.dailyTimesFrom, a.timeZone ? '앞 칸' : '')}${Object.entries(a.dailyFormatsFrom || {}).map(([f, v]) => from(v, `${f} 칸`)).join('')}${from(a.dailyFrom, '시작')}${a.language ? ` · ${a.language}` : ''})` : '';
     if (a.dailyLine === 'LAB 두 채널') return (a.platform === 'xiaohongshu' ? 'LAB 두 채널 판(간체)' : 'LAB 두 채널 판(버마어)') + times;
     const base = (LINE_WHAT[a.dailyLine] || a.dailyLine) + times + (a.dailyDays ? `(${[...String(a.dailyDays)].join(' · ')})` : '');

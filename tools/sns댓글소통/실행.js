@@ -25,7 +25,9 @@ const 페르소나 = require('./lib/페르소나.js');
 const 검증 = require('./lib/검증.js');
 const 생성 = require('./lib/생성.js');
 const 워크 = require('./lib/워크스페이스.js');
-const { 몽골이름문구, 몽골이름지문목록, 지문일치, 이름게시물거절인가, 이름게시물문구인가, 몽골이름답글만들기 } = require('./lib/몽골이름답글.js');
+const { 몽골이름문구, 몽골이름지문목록, 지문일치, 이름게시물거절인가, 몽골이름답글만들기 } = require('./lib/몽골이름답글.js');
+const 다국어이름 = require('../lib/다국어이름한글.js');
+const 이름답글 = require('./lib/이름답글.js');
 
 const STATE_SCHEMA = 'synk-sns-comment-state/v1';
 const NAME_EXPORT_SCHEMA = 'synk-handwriting-export/v1';
@@ -167,7 +169,9 @@ function 이름요청키발급(state, existingId = null) {
 // 답글 패턴은 이름 변환 전용 안내 문구만 본다(「Хангылаар 안녕하세요 гэж бичнэ」 같은 일반 학습 답글은 아니다).
 // GA3 · GA4 · GA11 · R7-GA3/GA4/GA7 — 시청자에게 이름을 남겨 달라는 요청·명령(어미 없는 үлдээ!/бич! 포함)·조건만 허용.
 // 「миний · түүний · найзынхаа」 같은 1·3인칭 소유격 서술과 과거형(харлаа · бичлээ · өгсөн)은 구조적으로 제외한다.
-const 이름안내답글_RE = /Нэрсийн\s*жагсаалтдаа|гар\s*бичмэлээр\s*хийх|Гоё\s*нэр\s*байна|таны\s*нэр\s*хангылаар|Нэрээ\s*(?:үлдээсэнд|бичсэнд)\s*баярлалаа|Нэр\s*чинь\s*хангылаар|Энэ\s*нэрийг\s*хангылаар|Гар\s*бичмэлийн\s*санаандаа/i;
+// 몽골어 · 한국어 이름 모집 정규식은 lib/몽골이름답글.js가 정본이고 lib/이름답글.js(몽골이름게시물글_RE)를 거쳐 틱톡소통.js와 같이 쓴다(E6)
+const 이름게시물글_RE = 이름답글.몽골이름게시물글_RE;
+const 이름안내답글_RE = 이름답글.몽골이름안내답글_RE;
 // GB5 · B1 · CB1 · GC2: 이름 낱말 없는 일반 한글 칭찬 표현이 일반 학습 게시물을 오판하지 않도록,
 // 이름 전용 정규식 밖의 30종 템플릿 지문은 실제 이름 변환 표기(「… → 한글」)가 함께 있을 때만 인정한다.
 const 이름안내답글인가 = (text) => {
@@ -179,20 +183,34 @@ const 이름안내답글인가 = (text) => {
 };
 const 게시물열쇠 = (row) => row?.post?.id || row?.post?.url || null;
 function 이름게시물인가(row, rows = [], cache = null) {
-  // 명시적 메타(nameRequestPost)가 있으면 최우선으로 따른다(12-09). 미지정일 때만 레거시 캡션·답글 추측으로 물러난다.
-  if (row?.post?.nameRequestPost === true) return true;
-  if (row?.post?.nameRequestPost === false) return false;
-  const postText = `${row?.post?.title || ''}\n${row?.post?.text || ''}`;
-  // B1 · GB2 · CB1: 명시적 거절·마감 문구가 캡션에 있으면 과거 답글 2건 추론으로 넘어가지 않고 즉시 false를 반환한다.
-  if (이름게시물거절인가(postText)) return false;
-  if (이름게시물문구인가(postText)) return true;
+  // GE14: 캡션이 「이름을 남기지 말라」는 명시 금지(모집 꼴은 맞지만 부정 · 금지 문맥)면 예전 이름 안내 답글이 몇 건이든 이름 게시물이 아니다
+  // r3 GA16: 캐시는 3상태(true · 'forbidden' · false) — 금지 게시물은 캡션을 뺀 같은 게시물 행에서도 금지로 읽힌다
+  // r6 GA3: 금지는 명시 메타(nameRequestPost)보다 먼저 보고 적는다
   const pk = 게시물열쇠(row);
+  if (캡션금지인가(row)) {
+    if (cache && pk) cache.set(pk, 'forbidden');
+    return false;
+  }
+  if (cache && pk && cache.get(pk) === 'forbidden') return false;
+  // 명시적 메타(nameRequestPost)가 있으면 그다음으로 따른다(12-09). 미지정일 때만 레거시 캡션·답글 추측으로 물러난다.
+  if (row?.post?.nameRequestPost === true) return true;
+  // B1 · GB2 · CB1: 명시적 거절 · 마감 문구가 캡션에 있으면 과거 답글 2건 추론으로 넘어가지 않는다(명시 이름 게시물 표시만 예외 — GB9)
+  if (캡션거절인가(row)) {
+    if (cache && pk) cache.set(pk, 'forbidden');
+    return false;
+  }
+  if (row?.post?.nameRequestPost === false) return false;
+  const 게시글 = `${row?.post?.title || ''}\n${row?.post?.text || ''}`;
+  // 몽골어 · 한국어 안내(기존 정규식 그대로) + 다섯 언어 안내(12-09 — vi · ja · uz · pt-BR · en)
+  // GD3: 「do not comment your name」 같은 부정 · 금지 문맥의 매치는 모집글로 보지 않는다
+  // r5 GA6: 위에서 금지를 먼저 봤다 — 한국어 모집 제목 + 일본어 금지 본문처럼 언어가 섞여도 금지가 이긴다
+  if (이름답글.부정없이맞음(이름게시물글_RE, 게시글) || 이름답글.다국어이름게시물인가(게시글)) return true;
   if (!pk) return false;
-  if (cache && cache.has(pk)) return cache.get(pk);
+  if (cache && cache.has(pk)) return cache.get(pk) === true;
   let n = 0;
   for (const r of rows) {
     if (게시물열쇠(r) !== pk || !(r.isOwnComment === true || r.isAccountReply === true)) continue;
-    if (이름안내답글인가(r.text)) n += 1;
+    if (이름안내답글인가(r.text) || 이름답글.다국어이름안내답글인가(r.text)) n += 1;
     if (n >= 2) break;
   }
   if (cache) cache.set(pk, n >= 2);
@@ -204,33 +222,92 @@ function 이름게시물인가(row, rows = [], cache = null) {
  * preFilterComment 이후(강제 에스컬레이션 · DM 소유 · 이미 답함 뒤)에만 부르며, 기존 품질 검사(checkReplyQuality)를
  * 반드시 통과한 문구만 채택한다. 최근 답글과 문구 지문이 겹치지 않는 템플릿을 먼저 고르고, 30종 모두 떨어지거나 이름 요청이 아니면 null.
  */
-function 몽골이름답글시도({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false } = {}) {
+function 몽골이름답글시도본({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false } = {}) {
   return 몽골이름답글만들기({ persona, row, recentReplies, dmKeywords, config, keyHash, 이름게시물: 이름게시물 === true });
 }
 
+/**
+ * 이름 요청 무LLM 결정적 답글(12-09 — 6개국: lab-mn · lab-vn · lab-jp · lab-uz · lab-br · lab-us).
+ * lab-mn은 예전 몽골어 30종 그대로(몽골이름답글시도본), 나머지는 tools/lib/다국어이름한글.js로 바꾸고 확정 다국어 문구(lib/이름답글.js) 가운데
+ * 최근 답글과 지문이 안 겹치고 checkReplyQuality를 통과한 문구만 쓴다. 이름 요청이 아니거나(안전 필터 · 언어 판정 모호) 문구가 모두 떨어지면 null —
+ * 그 댓글은 기존 안전 경로(Claude 생성 · 보류)로 간다(fail-closed).
+ */
+// GF1(2026-12-10): 캡션이 「이름을 남기지 말라」는 금지 모집글인가 — 그러면 사전 이름(Emma)에도 무LLM 이름 답글 · 후보 수집을 하지 않는다
+function 캡션금지인가(row) {
+  const 게시글 = `${row?.post?.title || ''}\n${row?.post?.text || ''}`;
+  return 이름답글.금지모집글인가(이름게시물글_RE, 게시글) || 이름답글.금지모집글인가(이름답글.다국어이름게시물글_RE, 게시글);
+}
+// 이름 요청을 받지 않는다 · 마감했다는 캡션(B1 · GB9) — 명시 이름 게시물 표시(nameRequestPost: true)가 있으면 거절로 보지 않는다
+const 캡션거절인가 = (row) => row?.post?.nameRequestPost !== true && 이름게시물거절인가(`${row?.post?.title || ''}\n${row?.post?.text || ''}`);
+const 금지모집글인가 = (row, cache = null) => 캡션금지인가(row) || 캡션거절인가(row) || Boolean(cache && 게시물열쇠(row) && cache.get(게시물열쇠(row)) === 'forbidden');
+function 이름답글시도(opts = {}) {
+  const { persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false, 게시물캐시 = null } = opts;
+  const 언어 = 이름답글.이름페르소나언어[persona?.id];
+  if (!언어) return null;
+  if (금지모집글인가(row, 게시물캐시)) return null;
+  // GE3: 문서 허용 언어(doc.autoAllowedLanguages → config.autoAllowedLanguages) 밖이면 무LLM 이름 답글을 쓰지 않는다
+  if (!이름답글.자동허용언어인가(config, 언어)) return null;
+  if (언어 === 'mn') return 몽골이름답글시도본(opts);
+  const res = 다국어이름.변환하기(row?.text, { 언어, 이름게시물: 이름게시물 === true });
+  if (!res || res.허용 !== true) return null;
+  // GE15 · GD9: 읽기가 둘 이상인 한자 이름(陽菜 → 히나 / 하루나)은 후보 장부에 쌓지 않는다 — 문구를 고르기 전에 정해
+  // 「목록에 적었다」는 약속 문구(확정 문구표 0 · 6번)를 빼고 고른다(거짓 안내 방지)
+  const 후보저장함 = !(Array.isArray(res.후보) && res.후보.length > 1 && /[一-龯]/.test(String(res.원래이름 || res.이름 || '')));
+  const 약속문구 = new Set(후보저장함 ? [] : 이름답글.다국어이름문구[언어].filter((_, i) => i === 0 || i === 6).map((fn) => fn(res)));
+  const chosen = 이름답글.문구고르기({ 언어, 결과: res, persona, row, recentReplies, dmKeywords, config, keyHash, accept: (t) => !약속문구.has(t) });
+  if (!chosen) return null;
+  return {
+    action: 'reply',
+    reason: 'multilingual_name_auto',
+    replyText: chosen,
+    replyLanguage: 언어,
+    detectedLanguage: 언어,
+    commentKo: `${언어} 이름 ${res.이름} 한글 표기 요청(${res.한글})`,
+    reasonKo: '이름 한글 표기 자동 변환',
+    confidence: 1,
+    source: 'multilingual_name_auto',
+    model: 'deterministic:multilingual_name_auto',
+    // GD9: 읽기가 둘 이상인 한자 이름(陽菜 → 히나 / 하루나)은 답글에는 둘 다 보이되, 확인 없이 한 읽기로 후보 장부에 쌓지 않는다
+    nameCandidate: 후보저장함 ? { 언어, 이름: res.이름, 한글: res.한글, 음절: res.음절 } : null,
+  };
+}
+// 예전 이름(lab-mn 전용이던 함수) — 이제 6개국 공용 이름답글시도와 같다
+const 몽골이름답글시도 = 이름답글시도;
+const 이름모델 = (g) => g?.model || 'deterministic:mongolian_name_auto';
+
 /** 익명 몽골어 이름 후보 내보내기 목록 생성 + 내용 지문(PII 0건 — 작성자 · 핸들 · 원댓글 · 원댓글 ID 절대 미포함). */
 function 이름후보목록(nameQueue) {
-  const all = Object.values(nameQueue || {})
-    .filter((x) => x && /^[0-9a-f]{16}$/.test(String(x.keyHash || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) && typeof x.이름 === 'string' && x.이름)
+  const 원본 = Object.values(nameQueue || {})
+    .filter((x) => x && /^[0-9a-f]{16}$/.test(String(x.keyHash || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) && typeof x.이름 === 'string' && x.이름);
+  // GE5: 언어 칸은 지원 6개 언어 문자열만(손상된 비문자열 · 미허용 값 항목은 내보내지 않는다 — fail-closed)
+  // GF3(2026-12-10): 칸이 아예 없을 때(undefined)만 옛 mn — null도 손상으로 센다
+  const 언어맞음 = (x) => { const l = x.언어 !== undefined ? x.언어 : x.lang; return l === undefined || (typeof l === 'string' && 다국어이름.지원언어.includes(l)); };
+  const all = 원본.filter(언어맞음)
     .sort((a, b) => {
       const ta = String(a.recordedAt || a.date || '');
       const tb = String(b.recordedAt || b.date || '');
       return ta < tb ? -1 : ta > tb ? 1 : a.keyHash < b.keyHash ? -1 : a.keyHash > b.keyHash ? 1 : 0;
     });
+  // r5 A6 · A9: 날짜 · 열쇠 · 이름 · 언어 어느 칸이든 걸러진 항목은 모두 손상으로 센다(내보내기 상한으로 잘린 정상 항목은 손상이 아니다)
+  const 손상 = Object.keys(nameQueue || {}).length - all.length;
   const items = all.slice(-이름내보내기상한).map((x) => ({
     keyHash: x.keyHash,
     date: x.date,
     이름: x.이름,
     한글: String(x.한글 || ''),
     음절: Array.isArray(x.음절) ? x.음절.map(String) : Array.from(String(x.한글 || '')),
+    // 언어(12-09) — mn 밖 항목만 적는다(없으면 mn: 기존 5키 내보내기와 받는 쪽 검증을 그대로 지킨다)
+    ...((x.언어 ?? x.lang ?? 'mn') !== 'mn' ? { lang: x.언어 ?? x.lang } : {}),
   }));
   const sha = crypto.createHash('sha256').update(JSON.stringify(items)).digest('hex');
-  return { items, sha };
+  return { items, sha, 손상 };
 }
 
 /** 익명 몽골어 이름 후보 내보내기(PII 0건 — 작성자 · 핸들 · 원댓글 · ID 절대 미포함). */
 function 이름후보내보내기(exportDir, nameQueue, now) {
-  const { items, sha } = 이름후보목록(nameQueue);
+  const { items, sha, 손상 } = 이름후보목록(nameQueue);
+  // GF3 · r5 A6: 손상 항목이 1건이라도 있으면 기존 requests.json을 줄이거나 비워 덮지 않고 멈춘다(fail-closed)
+  if (손상 > 0) throw Object.assign(new Error(`이름 후보 ${손상}건이 손상됐다 — 내보내기를 멈춘다`), { code: 'NAME_QUEUE_CORRUPT' });
   const payload = { schema: NAME_EXPORT_SCHEMA, updatedAt: new Date(now).toISOString(), items };
   fs.mkdirSync(exportDir, { recursive: true });
   const target = path.join(exportDir, 'requests.json');
@@ -292,7 +369,8 @@ async function run(opts, deps = {}) {
   const stateDir = deps.stateDir || 기본상태폴더(env);
   const notify = deps.notifyImpl || 기본알림(env);
   const doc = deps.personasDoc || 페르소나.loadPersonas();
-  const cfg = { ...doc.defaults, maxGenerationsPerRun: 25, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
+  // GE3: 문서 허용 언어를 cfg로 넘겨 무LLM 이름 답글 경로도 같은 허용 언어를 따른다
+  const cfg = { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages, maxGenerationsPerRun: 25, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
   // 명백한 스팸 · 광고 자동 삭제 킬 스위치(SYNK_SNS_SPAM_DELETE=off, 12-08)
   const 스팸삭제켬 = String(env.SYNK_SNS_SPAM_DELETE || '').toLowerCase() !== 'off';
   const sleep = deps.sleepImpl || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -319,10 +397,10 @@ async function run(opts, deps = {}) {
     const 이름내보내기실행 = () => {
       const nameExportDir = deps.nameExportDir || env.SYNK_HANDWRITING_EXPORT_DIR || null;
       if (dry || !nameExportDir) return;
-      const { items, sha } = 이름후보목록(state.nameQueue);
+      const { items, sha, 손상 } = 이름후보목록(state.nameQueue);
       const target = path.join(nameExportDir, 'requests.json');
       const 파일없음 = !fs.existsSync(target);
-      if (!items.length && !state.nameExport?.sha) return;
+      if (!items.length && !손상 && !state.nameExport?.sha) return;
       if (sha === state.nameExport?.sha && !파일없음) return;
       try {
         const exp = 이름후보내보내기(nameExportDir, state.nameQueue, nowFn());
@@ -363,7 +441,7 @@ async function run(opts, deps = {}) {
         Object.assign(it, { status: 'sent', remoteReplyId: remoteReplyId || it.remoteReplyId || null, sentAt: iso });
         if (it.pendingNameCandidate && !state.nameQueue[it.pendingNameCandidate.keyHash]) {
           const p = it.pendingNameCandidate;
-          state.nameQueue[p.keyHash] = { keyHash: p.keyHash, date: p.date, 이름: p.이름, 한글: p.한글, 음절: p.음절, recordedAt: iso };
+          state.nameQueue[p.keyHash] = { keyHash: p.keyHash, date: p.date, 이름: p.이름, 한글: p.한글, 음절: p.음절, ...(p.언어 && p.언어 !== 'mn' ? { 언어: p.언어 } : {}), recordedAt: iso };
           it.nameRequestId = p.keyHash;
         }
         delete it.pendingNameCandidate;
@@ -539,6 +617,7 @@ async function run(opts, deps = {}) {
         이름: g.nameCandidate.이름,
         한글: g.nameCandidate.한글,
         음절: g.nameCandidate.음절,
+        ...(g.nameCandidate.언어 && g.nameCandidate.언어 !== 'mn' ? { 언어: g.nameCandidate.언어 } : {}),
         recordedAt: new Date(nowFn()).toISOString(),
       };
     };
@@ -789,11 +868,11 @@ async function run(opts, deps = {}) {
       if (pre.action === 'hold_stale') {
         // 72시간 넘은 댓글은 자동 게시하지 않고 초안만(텔레그램 0). 무LLM 이름 초안도 회차당 묵은 초안 한도를 지킨다.
         if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); continue; }
-        const 이름초안 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시) });
+        const 이름초안 = 이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
         if (이름초안) {
           묵은초안수 += 1;
           const saved = await 초안저장(row, 이름초안.replyText, 분류('hold', persona, { ...이름초안, reason: 'older_than_window', reasonKo: '72시간이 지난 댓글이라 자동으로 올리지 않고 초안만 남겼어요.' }));
-          보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: 이름초안.replyText, category: null, source: 이름초안.source, model: 'deterministic:mongolian_name_auto' });
+          보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: 이름초안.replyText, category: null, source: 이름초안.source, model: 이름모델(이름초안) });
           continue;
         }
         if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 'stale_budget'); continue; }
@@ -841,7 +920,7 @@ async function run(opts, deps = {}) {
         작성자한도 = Boolean(authorKey) && (state.authors[authorKey] || []).length >= cfg.perAuthorPer24h;
       }
       // lab-mn 몽골어 이름 요청은 Claude 호출 없이 결정적으로 변환한다(키 소진 · 생성 예산 무관, 품질 검사 통과 시만)
-      const 이름결정 = 몽골이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시) });
+      const 이름결정 = 이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
       // GB5 — 채널 한도(회차 · 시간)에 걸린 댓글:
       //   ① 결정적 이름 요청(위험 아님)이거나 ② 이미 한 번 분류해 안전(deferred_safe)으로 적어 둔 댓글은 Claude 없이 바로 미룬다.
       //   그 밖의 새 댓글은 생성 예산 안에서 한 번만 분류한다 — 사전 분류가 못 잡은 위험(「이 영상 제가 만든 거랑 똑같네요」)은 바로 사람에게 올리고,
@@ -880,7 +959,7 @@ async function run(opts, deps = {}) {
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: why, reasonKo: '' }));
         let nameRequestId;
         if (이름결정 && why === 'shadow_draft' && !초안일시실패(saved)) { nameRequestId = 이름후보준비(entry, row, g); 세기('name_auto_drafted'); }
-        보류(key, row, persona, entry, saved, { reason: why, replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
+        보류(key, row, persona, entry, saved, { reason: why, replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 이름모델(g), ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
         continue;
       }
       // 생성하는 동안(GC5) · preview를 기다리는 동안(GA19) 창(기본 72시간)을 넘겼으면 보내지 않고 초안만
@@ -888,7 +967,7 @@ async function run(opts, deps = {}) {
       const 창넘김 = () => !Number.isFinite(댓글시각) || nowFn() - 댓글시각 > opts.hours * 시간;
       const 창넘김보류 = async () => {
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: 'older_than_window', reasonKo: '답글을 만드는 동안 72시간이 지나 자동으로 올리지 않고 초안만 남겼어요.' }));
-        보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto' } : {}) });
+        보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 이름모델(g) } : {}) });
       };
       if (창넘김()) { await 창넘김보류(); continue; }
       const 보류이름후보 = 이름결정 ? 이름후보항목만들기(row, g, entry?.nameRequestId || entry?.pendingNameCandidate?.keyHash) : null;
@@ -900,7 +979,7 @@ async function run(opts, deps = {}) {
         onBeforeSend: async ({ attemptId }) => {
           // preview 뒤 send 직전에 창을 다시 본다 — 넘겼으면 sending을 적지 않고 멈춘다(GA19)
           if (창넘김()) return { abort: 'older_than_window' };
-          기록(key, row, persona, { status: 'sending', attemptId, replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', pendingNameCandidate: 보류이름후보 } : {}) });
+          기록(key, row, persona, { status: 'sending', attemptId, replyText: g.replyText, ...(이름결정 ? { source: g.source, model: 이름모델(g), pendingNameCandidate: 보류이름후보 } : {}) });
           return null;
         },
       });
@@ -917,9 +996,9 @@ async function run(opts, deps = {}) {
           if (item && !state.nameQueue[item.keyHash]) state.nameQueue[item.keyHash] = item;
           nameRequestId = item?.keyHash;
         }
-        기록(key, row, persona, { status: 'sent', remoteReplyId: sendResult.remoteReplyId, attemptId: sendResult.attemptId, replyText: g.replyText, sentAt: iso, resolved: sendResult.resolved?.saved === true, countedInRateLimit: true, pendingNameCandidate: undefined, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
+        기록(key, row, persona, { status: 'sent', remoteReplyId: sendResult.remoteReplyId, attemptId: sendResult.attemptId, replyText: g.replyText, sentAt: iso, resolved: sendResult.resolved?.saved === true, countedInRateLimit: true, pendingNameCandidate: undefined, ...(이름결정 ? { source: g.source, model: 이름모델(g), ...(nameRequestId ? { nameRequestId } : {}) } : {}) });
         if (이름결정) 세기('name_auto_replied');
-        보고('sent', 이름결정 ? 'mongolian_name_auto' : 'ok'); continue;
+        보고('sent', 이름결정 ? g.source : 'ok'); continue;
       }
       if (sendResult.outcome === 'unknown') {
         // 올라갔을 수도 있다 — 한도에 바로 넣고(GC4), recheck에서 sent로 확정돼도 다시 넣지 않는다.
@@ -927,7 +1006,7 @@ async function run(opts, deps = {}) {
         한도산입(ch, authorKey, row.channelId, iso);
         // 결과를 모르는 시도가 끼면 COMMENT_UNAVAILABLE 「연속」이 끊긴 것이다 — 연속 3번으로 오판하지 않게 비운다(GA6)
         ch.unavailableHits = [];
-        기록(key, row, persona, { status: 'unknown', attemptId: sendResult.attemptId, replyText: g.replyText, unknownAt: iso, countedInRateLimit: true, ...(이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto', pendingNameCandidate: 보류이름후보 } : {}) });
+        기록(key, row, persona, { status: 'unknown', attemptId: sendResult.attemptId, replyText: g.replyText, unknownAt: iso, countedInRateLimit: true, ...(이름결정 ? { source: g.source, model: 이름모델(g), pendingNameCandidate: 보류이름후보 } : {}) });
         if (이름결정) 세기('name_auto_unknown');
         보고('unknown', sendResult.reason || 'unknown'); continue;
       }
@@ -1030,4 +1109,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 이름후보내보내기, 이름게시물인가 };
+module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가 };

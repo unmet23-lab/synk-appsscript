@@ -27,7 +27,9 @@ const 생성 = require('./lib/생성.js');
 const 워크 = require('./lib/워크스페이스.js');
 const 틱톡 = require('./lib/틱톡.js');
 const { ego실행감싸기 } = require('../lib/ego차례.js');
-const { 몽골이름답글만들기, 이름게시물문구인가 } = require('./lib/몽골이름답글.js');
+const { 몽골이름답글만들기, 이름게시물거절인가 } = require('./lib/몽골이름답글.js');
+const 다국어이름 = require('../lib/다국어이름한글.js');
+const 이름답글 = require('./lib/이름답글.js');
 
 const STATE_SCHEMA = 'synk-tiktok-comment-state/v1';
 const STATE_FILE = 'tiktok-state.json';
@@ -172,12 +174,69 @@ const authorKeyOf = (chKey, author) => (틱톡.handleKey(author) ? `${chKey}|nam
  * 품질 검사를 통과하고 틱톡 150자 안에 드는 문구만 쓰며(자르지 않음), 이름 요청 영상 캡션이면 로마자 단독 이름도 바꾼다.
  * 이름 요청이 아니거나 30종 모두 떨어지면 null(기존 생성 흐름으로 넘긴다).
  */
-function 몽골이름틱톡답글({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = {}) {
+function 몽골이름틱톡답글본({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = {}) {
   return 몽골이름답글만들기({
     persona, row, recentReplies, dmKeywords, config, keyHash,
-    이름게시물: 이름게시물문구인가(row?.post?.text), maxCodePoints: 150,
+    // E6 · GE16: 몽골 이름 모집 영상(row.post.text 등 캡션)이면 라틴 단독 이름도 받는 이름게시물 모드로 바꾼다
+    이름게시물: 틱톡이름게시물인가(row), maxCodePoints: 150,
+    // E6: 틱톡은 후보 장부(requests.json)로 내보내지 않으니 「목록 · 아이디어에 적었다」는 몽골어 약속 문구도 고르지 않는다
+    accept: (t) => 틱톡.fitsTikTokLimit(t) && !목록약속_RE.test(t),
   });
 }
+
+// 몽골어는 30종 공용 문구 가운데 「목록 · 메모 · 손글씨 아이디어에 적었다」는 네 문구(0 · 6 · 13 · 24번)를 가른다
+const 목록약속_RE = /danh sách|リスト|候補|ro'yxatiga|g'oyalariga|nossa lista|fila de ideias|handwriting list|idea queue|жагсаалт|санаанд\s*орууллаа|санаандаа\s*нэмлээ|тэмдэглэлдээ\s*авлаа/i;
+/**
+ * 틱톡 이름 모집 영상인가 — 명시 nameRequestPost가 먼저, 없으면 수집기가 넣는 row.post.text(영상 설명)를 맨 앞에 두고
+ * 제목 · 캡션까지 몽골어 · 한국어 모집 정규식과 다섯 언어 모집 정규식(둘 다 부정 · 금지 문맥 가드)으로 본다(E6 · GE16).
+ */
+// GG7(2026-12-10): 캡션(영상 설명 · 제목)이 「이름을 남기지 말라」는 금지 모집글인가
+function 틱톡금지캡션인가(row) {
+  const 글 = [row?.post?.text, row?.post?.title, row?.videoDesc, row?.postCaption, row?.postTitle].filter((x) => typeof x === 'string' && x.trim()).join('\n');
+  return Boolean(글) && (이름답글.금지모집글인가(이름답글.몽골이름게시물글_RE, 글) || 이름답글.금지모집글인가(이름답글.다국어이름게시물글_RE, 글));
+}
+// B1 · GB9: 이름 요청을 받지 않는다 · 마감했다는 캡션인가 — 명시 이름 영상 표시(nameRequestPost: true)가 있으면 거절로 보지 않는다
+function 틱톡거절캡션인가(row) {
+  if (row?.post?.nameRequestPost === true || row?.nameRequestPost === true) return false;
+  return 이름게시물거절인가([row?.post?.text, row?.post?.title, row?.videoDesc, row?.postCaption, row?.postTitle].filter((x) => typeof x === 'string').join('\n'));
+}
+function 틱톡이름게시물인가(row) {
+  // GG7 · r3 GA27: 금지 캡션 → 어느 쪽이든 명시 false → 그 밖의 명시 true 순서
+  if (틱톡금지캡션인가(row)) return false;
+  if (row?.post?.nameRequestPost === false || row?.nameRequestPost === false) return false;
+  if (row?.post?.nameRequestPost === true || row?.nameRequestPost === true) return true;
+  const 글 = [row?.post?.text, row?.post?.title, row?.videoDesc, row?.postCaption, row?.postTitle].filter((x) => typeof x === 'string' && x.trim()).join('\n');
+  if (!글 || 틱톡거절캡션인가(row)) return false;
+  return 이름답글.부정없이맞음(이름답글.몽골이름게시물글_RE, 글) || 이름답글.다국어이름게시물인가(글);
+}
+
+/**
+ * 6개국 이름 요청 무LLM 답글(12-09 — 실행.js 이름답글시도와 같은 변환 · 문구). lab-mn은 위 몽골 30종 공용 모듈 그대로,
+ * lab-vn · lab-jp · lab-uz · lab-br · lab-us는 다국어 확정 문구 가운데 품질 검사를 통과하고 틱톡 150자 안에 드는 문구만. 아니면 null.
+ */
+function 이름틱톡답글(opts = {}) {
+  const { persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = opts;
+  const 언어 = 이름답글.이름페르소나언어[persona?.id];
+  if (!언어) return null;
+  // GE3: 문서 허용 언어(doc.autoAllowedLanguages → config.autoAllowedLanguages) 밖이면 무LLM 이름 답글을 쓰지 않는다
+  if (!이름답글.자동허용언어인가(config, 언어)) return null;
+  // GG7: 금지 캡션 영상이면 사전 이름에도 무LLM 이름 답글을 쓰지 않는다
+  if (틱톡금지캡션인가(row) || 틱톡거절캡션인가(row)) return null;
+  if (언어 === 'mn') return 몽골이름틱톡답글본(opts);
+  // GD7: 이름 모집 영상(명시 nameRequestPost 또는 영상 설명 · 캡션 · 제목의 모집 문구 — 부정 · 금지 문맥 제외)이면 이름게시물로 넘긴다
+  const res = 다국어이름.변환하기(row?.text, { 언어, 이름게시물: 틱톡이름게시물인가(row) });
+  if (!res || res.허용 !== true) return null;
+  // GD8: 틱톡은 후보 장부(requests.json)로 내보내지 않으니 「목록에 적었다」는 문구(확정 문구표 0 · 6번 등)는 고르지 않는다
+  const text = 이름답글.문구고르기({ 언어, 결과: res, persona, row, recentReplies, dmKeywords, config, keyHash,
+    accept: (t) => 틱톡.fitsTikTokLimit(t) && !목록약속_RE.test(t) });
+  if (!text) return null;
+  return {
+    action: 'reply', reason: 'multilingual_name_auto', replyText: text, replyLanguage: 언어, detectedLanguage: 언어,
+    commentKo: `${언어} 이름 ${res.이름} 한글 표기 요청(${res.한글})`, reasonKo: '이름 한글 표기 자동 변환', confidence: 1, source: 'multilingual_name_auto', model: 'deterministic:multilingual_name_auto',
+  };
+}
+// 예전 이름(lab-mn 전용이던 함수) — 6개국 공용과 같다
+const 몽골이름틱톡답글 = 이름틱톡답글;
 
 // ───────── 텔레그램 ─────────
 
@@ -221,7 +280,8 @@ async function run(opts, deps = {}) {
   const stateDir = deps.stateDir || 기본상태폴더(env);
   const notify = deps.notifyImpl || 기본알림(env);
   const doc = deps.personasDoc || 페르소나.loadPersonas();
-  const cfg = { ...doc.defaults, maxGenerationsPerRun: 15, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
+  // GE3: 문서 허용 언어를 cfg로 넘겨 무LLM 이름 답글 경로도 같은 허용 언어를 따른다
+  const cfg = { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages, maxGenerationsPerRun: 15, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
   // GB5: 명시한 0 한도가 falsy 대체로 상한값(8/15/2)으로 치환되지 않도록 0 이상 유한 숫자만 그대로 상한 적용한다.
   // 미지정(undefined · null · '')만 상한값을 쓰고, 음수 · 숫자 아님처럼 잘못 적힌 값은 보수 기본값(3/6/2)으로 닫는다.
   const 한도 = Object.fromEntries(Object.entries(한도상한).map(([k, v]) => {
@@ -391,7 +451,7 @@ async function run(opts, deps = {}) {
       return 생성.generateReply({
         persona, comment: { text: row.text, author: row.author, createdAt: row.createdAt }, post: { url: row.post.url, title: '', text: row.post.text },
         recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, persona), allowedLanguages: doc.autoAllowedLanguages, config: cfg,
-        callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions, isNamePost: 이름게시물문구인가(row?.post?.text),
+        callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions, isNamePost: 틱톡이름게시물인가(row),
       });
     };
     const 분류 = (st, persona, d = {}) => ({
@@ -487,14 +547,14 @@ async function run(opts, deps = {}) {
         보고('skip', pre.reason); return;
       }
       if (pre.action === 'escalate') { await 에스컬레이션({ category: pre.category, urgent: pre.urgent, reason: pre.reason }); return; }
-      const 이름시도 = () => 몽골이름틱톡답글({ persona, row, recentReplies: 최근답글(chKey), dmKeywords: 키워드들(row, persona), config: cfg, keyHash });
+      const 이름시도 = () => 이름틱톡답글({ persona, row, recentReplies: 최근답글(chKey), dmKeywords: 키워드들(row, persona), config: cfg, keyHash });
 
       if (pre.action === 'hold_stale') {
         // 72시간이 지났거나 시각을 못 읽은 댓글 — 자동 게시는 절대 하지 않고 초안만 남긴다(텔레그램 0)
         if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); return; }
         const 이유 = createdAt === null ? 'time_unknown' : 'older_than_window';
         const 이름초안 = 이름시도();
-        if (이름초안) { 묵은초안수 += 1; await 보류({ reason: 이유, source: 이름초안.source, model: 'deterministic:mongolian_name_auto' }, 이름초안.replyText, 이름초안); return; }
+        if (이름초안) { 묵은초안수 += 1; await 보류({ reason: 이유, source: 이름초안.source, model: 이름초안.model || 'deterministic:mongolian_name_auto' }, 이름초안.replyText, 이름초안); return; }
         if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 키소진 ? 'keys_exhausted' : 'generation_budget'); return; }
         묵은초안수 += 1;
         const g = await 생성하기(persona, row);
@@ -524,7 +584,7 @@ async function run(opts, deps = {}) {
       if (g.action === 'error') { 기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 }); 보고('error', g.reason); return; }
       if (g.action === 'skip') { 기록(key, row, persona, { status: 'ignored', reason: g.reason }); 보고('ignore', g.reason); return; }
       if (g.action === 'escalate') { await 에스컬레이션(g); return; }
-      const 이름표 = 이름결정 ? { source: g.source, model: 'deterministic:mongolian_name_auto' } : {};
+      const 이름표 = 이름결정 ? { source: g.source, model: g.model || 'deterministic:mongolian_name_auto' } : {};
       if (g.action === 'hold') { await 보류({ reason: g.reason, issues: g.issues || null }, g.replyText || g.suggestedReply || '', g); return; }
       // reply — 150자를 넘으면 자르지 않는다(문장이 깨진 채 올라가는 사고 차단)
       if (!틱톡.fitsTikTokLimit(g.replyText)) { await 보류({ reason: 'tiktok_too_long', ...이름표 }, g.replyText, g); return; }
@@ -606,7 +666,7 @@ async function run(opts, deps = {}) {
         const savedSent = 기록(key, row, persona, { status: 'sent', replyText: g.replyText, textHash: th, sentAt: iso, errorCode: null, countedInRateLimit: true, syncPending: false, resolvePending, ...이름표 });
         if (savedSent && 'syncPayload' in savedSent) { delete savedSent.syncPayload; 저장(); }
         if (이름결정) 세기('name_auto_replied');
-        보고('sent', 이름결정 ? 'mongolian_name_auto' : 'ok');
+        보고('sent', 이름결정 ? g.source : 'ok');
         return;
       }
       if (r?.ok === true || r?.uncertain !== false) {
@@ -820,4 +880,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 몽골이름틱톡답글, STATE_SCHEMA, 기본상태폴더, 카드글 };
+module.exports = { 틱톡이름게시물인가, 목록약속_RE, parseArgs, run, main, 원장읽기, 원장쓰기, 몽골이름틱톡답글, 이름틱톡답글, STATE_SCHEMA, 기본상태폴더, 카드글 };

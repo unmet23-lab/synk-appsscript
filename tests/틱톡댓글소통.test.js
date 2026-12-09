@@ -531,6 +531,24 @@ test('몽골이름틱톡답글: lab-mn 이름 요청만, 일반 감상 · 다른
   assert.equal(소통.몽골이름틱톡답글({ persona: brief, row: row('Анужин'), config: doc.defaults }), null);
 });
 
+test('이름틱톡답글(12-09): 다섯 나라 이름 요청은 확정 문구로 150자 안, 감상 · 유명인은 null', () => {
+  const row = (text) => ({ author: 'u', text });
+  const 기대 = { 'lab-vn': ['tên em là Linh', 'Linh → 린'], 'lab-jp': ['私の名前はさくらです', 'さくら → 사쿠라'], 'lab-uz': ['Mening ismim Dilnoza', 'Dilnoza → 딜노자'], 'lab-br': ['Meu nome é Ana', 'Ana → 아나'], 'lab-us': ['my name is Emma', 'Emma → 엠마'] };
+  for (const [id, [글, 표시]] of Object.entries(기대)) {
+    const persona = doc.personas.find((p) => p.id === id);
+    const r = 소통.이름틱톡답글({ persona, row: row(글), config: doc.defaults, keyHash: '0000000a' });
+    assert.equal(r?.action, 'reply', id);
+    assert.equal(r.source, 'multilingual_name_auto');
+    assert.equal(r.model, 'deterministic:multilingual_name_auto');
+    assert.ok(r.replyText.includes(표시), `${id}: ${r.replyText}`);
+    assert.ok(틱톡.fitsTikTokLimit(r.replyText));
+  }
+  const us = doc.personas.find((p) => p.id === 'lab-us');
+  assert.equal(소통.이름틱톡답글({ persona: us, row: row('i love this'), config: doc.defaults }), null);
+  assert.equal(소통.이름틱톡답글({ persona: us, row: row('Taylor Swift'), config: doc.defaults }), null);
+  assert.equal(소통.몽골이름틱톡답글, 소통.이름틱톡답글, '예전 이름은 공용 함수와 같다');
+});
+
 test('원장: 스키마가 다르면 읽기를 거절하고, 없으면 빈 원장', (t) => {
   const d = 임시(t);
   assert.equal(소통.원장읽기(d).schema, 소통.STATE_SCHEMA);
@@ -1157,9 +1175,14 @@ test('12-09 틱톡 30종 통일: 공용 30종 문구를 쓰고 최근 20건 답�
     ...공용.몽골이름문구.slice(1, 21).map((fn) => fn(다른이름)), // 인덱스 0..19 → 템플릿 1..20 차단
     공용.몽골이름문구[0](다른이름), // 인덱스 20(21번째) → 창(20) 밖이므로 템플릿 0 허용!
   ];
-  const r2 = 소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근21, config: { ...doc.defaults, recentRepliesWindow: undefined }, keyHash: '00000000' });
+  const r2 = 공용.몽골이름답글만들기({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근21, config: { ...doc.defaults, recentRepliesWindow: undefined }, keyHash: '00000000' });
   const 쓴번호2 = 공용.몽골이름지문목록.findIndex((parts) => 공용.지문일치(검증정규(r2.replyText), parts));
   assert.equal(쓴번호2, 0, `GB7: 21번째 항목(템플릿 0)은 기본 창 20 밖이므로 허용된다(고른 번호 ${쓴번호2})`);
+  // 틱톡은 「목록에 적었다」는 0번을 고르지 않으므로(E6) 같은 창 경계를 1번 템플릿으로 본다
+  const 최근21틱톡 = [...공용.몽골이름문구.slice(2, 22), 공용.몽골이름문구[1]].map((fn) => fn(다른이름));
+  const r3 = 소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근21틱톡, config: { ...doc.defaults, recentRepliesWindow: undefined }, keyHash: '00000000' });
+  assert.equal(공용.몽골이름지문목록.findIndex((parts) => 공용.지문일치(검증정규(r3.replyText), parts)), 1, 'GB7: 틱톡도 21번째 항목은 기본 창 20 밖이라 허용된다');
+  assert.deepEqual(공용.몽골이름문구.map((_, i) => i).filter((i) => 소통.목록약속_RE.test(공용.몽골이름문구[i](다른이름))), [0, 6, 13, 24], '30종 가운데 틱톡에서 빼는 약속 문구');
 });
 const 검증정규 = (s) => require('../tools/sns댓글소통/lib/검증.js').normalize(s);
 
@@ -1430,4 +1453,107 @@ test('Fable P2 #3: 잘못 적힌 한도(음수 · 숫자 아님)는 상한 8이 
   const ego8 = 가짜에고({ comments: { 'synk.mn': Array.from({ length: 10 }, (_, i) => 댓글(`ok_${i}`, 'Анужин', '1h ago')) } });
   await 소통.run(O(), 의존(t, { runEgoImpl: ego8, config: { perRunPerChannel: undefined, perChannelPerHour: 50 } }));
   assert.equal(ego8.replies().length, 8);
+});
+
+test('GD7 — 틱톡 이름 모집 영상(nameRequestPost · 영상 설명 캡션)의 한 낱말 이름을 이름게시물로 받는다', () => {
+  const vn = doc.personas.find((p) => p.id === 'lab-vn');
+  const 행 = (extra) => ({ author: 'u', text: 'Quyên', ...extra });
+  assert.equal(소통.이름틱톡답글({ persona: vn, row: 행({}), config: doc.defaults, keyHash: '0000000a' }), null, '모집 영상이 아니면 예전 그대로');
+  for (const extra of [{ nameRequestPost: true }, { videoDesc: 'Để lại tên của bạn, mình viết bằng Hangul nhé' }, { postCaption: 'Comment your name!' }]) {
+    const r = 소통.이름틱톡답글({ persona: vn, row: 행(extra), config: doc.defaults, keyHash: '0000000a' });
+    assert.equal(r?.action, 'reply', JSON.stringify(extra));
+    assert.ok(r.replyText.includes('Quyên → '), r.replyText);
+  }
+  assert.equal(소통.이름틱톡답글({ persona: vn, row: 행({ videoDesc: 'Đừng để lại tên của bạn ở đây' }), config: doc.defaults, keyHash: '0000000a' }), null, '부정 · 금지 캡션');
+  assert.equal(소통.틱톡이름게시물인가({ postTitle: 'For privacy, do not comment your name here.' }), false);
+});
+
+test('GD8 — 틱톡은 후보 장부에 모으지 않으니 「목록에 적었다」 문구(0 · 6번)를 고르지 않는다', () => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 기대 = { 'lab-vn': ['vi', 'tên em là Linh'], 'lab-jp': ['ja', '私の名前はさくらです'], 'lab-uz': ['uz', 'Mening ismim Dilnoza'], 'lab-br': ['pt-BR', 'Meu nome é Ana'], 'lab-us': ['en', 'my name is Emma'] };
+  for (const [id, [언어, 글]] of Object.entries(기대)) {
+    const persona = doc.personas.find((p) => p.id === id);
+    const 표 = 이름답글.다국어이름문구[언어];
+    for (let k = 0; k < 64; k += 1) {
+      const keyHash = k.toString(16).padStart(8, '0');
+      const r = 소통.이름틱톡답글({ persona, row: { author: 'u', text: 글 }, config: doc.defaults, keyHash });
+      assert.ok(r, `${id} ${keyHash}`);
+      assert.ok(!소통.목록약속_RE.test(r.replyText), `${id}: ${r.replyText}`);
+    }
+    // 확정 문구표의 0 · 6번이 바로 그 약속 문구다(문구 자체는 그대로)
+    const 견본 = { 원래이름: 'A', 이름: 'A', 한글: '아', 후보: ['아'] };
+    assert.ok(소통.목록약속_RE.test(표[0](견본)) && 소통.목록약속_RE.test(표[6](견본)), id);
+    assert.deepEqual(표.map((fn, i) => i).filter((i) => 소통.목록약속_RE.test(표[i](견본))), [0, 6], id);
+  }
+});
+
+// ─────────────── 2026-12-09 카본 · GPT 6.2 아스트라 핵심 등급 지적(C절 틱톡) ───────────────
+
+test('E6 · GE16 · GD8 — 수집기가 넣는 row.post.text(영상 설명)를 먼저 읽고, 몽골어 · 다섯 언어 모집 정규식을 모두 본다', () => {
+  assert.equal(소통.틱톡이름게시물인가({ post: { text: 'Comment your name and we will write it in Hangul!' } }), true);
+  assert.equal(소통.틱톡이름게시물인가({ post: { text: 'Таны нэрийг коммент дээр үлдээгээрэй, хангылаар бичье' } }), true, '몽골어 모집');
+  assert.equal(소통.틱톡이름게시물인가({ post: { text: 'Монгол нэрээ үлдээгээрэй!' } }), true, '몽골어 нэрээ … үлдээгээрэй');
+  assert.equal(소통.틱톡이름게시물인가({ post: { text: 'For privacy, do not comment your name here.' } }), false, '부정 · 금지');
+  assert.equal(소통.틱톡이름게시물인가({ post: { text: 'コメント欄に名前を書かないでください' } }), false);
+  assert.equal(소통.틱톡이름게시물인가({ post: { text: '한국어 첫걸음' } }), false);
+  // 실제 수집 경로(row.post.text)로 vi 한 낱말 이름을 이름게시물로 받는다
+  const vn = doc.personas.find((p) => p.id === 'lab-vn');
+  const r = 소통.이름틱톡답글({ persona: vn, row: { author: 'u', text: 'Quyên', post: { text: 'Để lại tên của bạn, mình viết bằng Hangul nhé' } }, config: doc.defaults, keyHash: '0000000a' });
+  assert.equal(r?.action, 'reply');
+  assert.ok(r.replyText.includes('Quyên → '), r.replyText);
+});
+
+test('E6 — lab-mn 틱톡도 모집 영상(row.post.text)이면 라틴 단독 이름을 받고, 「жагсаалт」 목록 약속 문구는 고르지 않는다', () => {
+  const mn = doc.personas.find((p) => p.id === 'lab-mn');
+  const 행 = (post) => ({ author: 'u', text: 'Hongorzul', ...(post ? { post } : {}) });
+  assert.equal(소통.이름틱톡답글({ persona: mn, row: 행(null), config: doc.defaults, keyHash: '0000000a' }), null, '모집 영상이 아니면 예전 그대로');
+  const 본 = new Set();
+  for (let k = 0; k < 40; k += 1) {
+    const r = 소통.이름틱톡답글({ persona: mn, row: 행({ text: 'Таны нэрийг хангылаар бичиж өгье! Нэрээ үлдээгээрэй' }), config: doc.defaults, keyHash: k.toString(16).padStart(8, '0') });
+    assert.equal(r?.action, 'reply', String(k));
+    assert.ok(!/жагсаалт/i.test(r.replyText), r.replyText);
+    assert.ok(!소통.목록약속_RE.test(r.replyText), r.replyText);
+    본.add(r.replyText);
+  }
+  assert.ok(본.size >= 3, '나머지 문구는 그대로 돈다');
+  assert.ok(소통.목록약속_RE.test('Нэрсийн жагсаалтдаа тэмдэглээд авлаа!'));
+});
+
+test('GE3 — 틱톡 무LLM 이름 답글도 config.autoAllowedLanguages 밖 언어는 건너뛴다', () => {
+  const vn = doc.personas.find((p) => p.id === 'lab-vn');
+  const mn = doc.personas.find((p) => p.id === 'lab-mn');
+  const cfg = { ...doc.defaults, autoAllowedLanguages: ['ko', 'en'] };
+  assert.equal(소통.이름틱톡답글({ persona: vn, row: { author: 'u', text: 'tên em là Linh' }, config: cfg, keyHash: '0000000a' }), null);
+  assert.equal(소통.이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Анужин' }, config: cfg, keyHash: '0000000a' }), null);
+  assert.equal(소통.이름틱톡답글({ persona: vn, row: { author: 'u', text: 'tên em là Linh' }, config: { ...doc.defaults, autoAllowedLanguages: ['VI'] }, keyHash: '0000000a' })?.action, 'reply');
+});
+
+test('2026-12-10 r2 GG7 — 금지 캡션 · post.nameRequestPost false가 row.nameRequestPost true보다 먼저, 금지 캡션이면 무LLM 이름 답글 없음', () => {
+  const us = doc.personas.find((p) => p.id === 'lab-us');
+  assert.equal(소통.틱톡이름게시물인가({ post: { nameRequestPost: false }, nameRequestPost: true }), false);
+  assert.equal(소통.틱톡이름게시물인가({ nameRequestPost: true, videoDesc: 'Do not comment your name' }), false);
+  assert.equal(소통.틱톡이름게시물인가({ nameRequestPost: true }), true);
+  assert.equal(소통.이름틱톡답글({ persona: us, row: { author: 'u', text: 'Emma', videoDesc: 'Do not comment your name' }, config: doc.defaults, keyHash: '0000000a' }), null);
+  assert.equal(소통.이름틱톡답글({ persona: us, row: { author: 'u', text: 'Emma', videoDesc: 'Morning video' }, config: doc.defaults, keyHash: '0000000a' })?.action, 'reply');
+});
+
+test('2026-12-09 r3 GA27 — row 쪽 nameRequestPost false도 post 쪽 true보다 먼저', () => {
+  assert.equal(소통.틱톡이름게시물인가({ post: { nameRequestPost: true }, nameRequestPost: false }), false);
+  assert.equal(소통.틱톡이름게시물인가({ post: { nameRequestPost: true } }), true);
+});
+
+test('병합 회귀 — 거절 · 마감 캡션 영상은 5개국 이름 답글도 쓰지 않고, 실행 흐름은 다국어 이름을 Claude 없이 답한다', async (t) => {
+  const vn = doc.personas.find((p) => p.id === 'lab-vn');
+  const 마감 = '이름을 한글로 써 드려요. 이름 요청 마감되었습니다.';
+  assert.equal(소통.틱톡이름게시물인가({ post: { text: 마감 } }), false);
+  assert.equal(소통.이름틱톡답글({ persona: vn, row: { author: 'u', text: 'Linh', post: { text: 마감 } }, config: doc.defaults, keyHash: '0000000a' }), null);
+  const 계정 = 틱톡.TIKTOK_PROFILES.find((p) => p.personaId === 'lab-vn').handle;
+  const claudeNever = 모의클로드(() => { throw new Error('이름 댓글에 Claude를 부르면 안 된다'); });
+  const ego = 가짜에고({ comments: { [계정]: [댓글('viewer', 'tên em là Linh', '1h ago', 'Để lại tên của bạn nhé')] } });
+  const d = 임시(t);
+  const { report } = await 소통.run(O({ accounts: [계정] }), 의존(t, { stateDir: d, runEgoImpl: ego, callClaudeImpl: claudeNever }));
+  assert.equal(claudeNever.calls.length, 0);
+  assert.equal(report.counts.sent, 1, JSON.stringify(report.items));
+  assert.ok(report.items.some((x) => x.action === 'sent' && x.reason === 'multilingual_name_auto'));
+  assert.equal(Object.values(원장(d).items)[0].model, 'deterministic:multilingual_name_auto');
 });

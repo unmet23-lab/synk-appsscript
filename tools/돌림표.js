@@ -145,12 +145,22 @@ function rotationAccounts(accounts, { ignoreReady = false } = {}) {
     else {
       const label = (s) => `${s.time} ${s.format || ''}`.trim();
       const closed = a.dailyTimesFrom === T.PENDING ? T.allSlots(a).slice(0, -1).map(label) : [];
-      for (const s of T.allSlots(a)) if (s.format && a.dailyFormatsFrom?.[s.format] === T.PENDING && !closed.includes(label(s))) closed.push(label(s));
+      // 요일별 형식(dailyWeekdayFormats)에만 나오는 형식의 칸이 「미정」으로 닫혀 있어도 빠뜨리지 않는다
+      const byWeekday = a.dailyWeekdayFormats && typeof a.dailyWeekdayFormats === 'object' && !Array.isArray(a.dailyWeekdayFormats) ? a.dailyWeekdayFormats : {};
+      const weekdaySlots = Array.isArray(a.dailyTimes) ? T.WEEKDAYS.flatMap((wd) => (Array.isArray(byWeekday[wd]) ? a.dailyTimes.map((time, i) => ({ time, format: byWeekday[wd][i] || null })) : [])) : [];
+      // GD12: dailyTimesFrom 「미정」으로 닫힌 앞 칸은 요일 목록의 형식(월 손글씨이름 · 일 참여그래픽 …)도 모두 적는다
+      if (a.dailyTimesFrom === T.PENDING && Array.isArray(a.dailyTimes)) {
+        const last = a.dailyTimes.length - 1;
+        weekdaySlots.forEach((s) => { if (a.dailyTimes.indexOf(s.time) < last && !closed.includes(label(s))) closed.push(label(s)); });
+      }
+      for (const s of [...T.allSlots(a), ...weekdaySlots]) if (s.format && a.dailyFormatsFrom?.[s.format] === T.PENDING && !closed.includes(label(s))) closed.push(label(s));
       if (closed.length) closedStory.push({ account: key, closed });
     }
     out[key] = { platform: a.platform, language: a.language || null, group: a.languageGroup || a.language || null, versionKey: a.rotationVersion || a.countryCode || null,
       timeZone: a.timeZone, dailyTimes: a.dailyTimes, dailyFormats: a.dailyFormats, dailyFrom: open(a.dailyFrom), dailyTimesFrom: open(a.dailyTimesFrom),
       dailyFormatsFrom: a.dailyFormatsFrom && typeof a.dailyFormatsFrom === 'object' ? openFormats(a.dailyFormatsFrom) : undefined,
+      // 요일별 칸 형식(12-09) — 돌림 셈도 그 요일의 칸 형식(월·수·금 손글씨이름 등)으로 칸을 짓는다
+      ...(a.dailyWeekdayFormats && typeof a.dailyWeekdayFormats === 'object' ? { dailyWeekdayFormats: a.dailyWeekdayFormats } : {}),
       // 시간표 전환 이력(12-07 GB3) — 돌림 셈도 그날의 시간표(옛 12:00 이야기 · 20:00 노래)로 칸을 짓고 판을 칸에 앉힌다
       ...(Array.isArray(a.dailyHistory) && a.dailyHistory.length ? { dailyHistory: openHistory(a.dailyHistory) } : {}),
       seed: Boolean(a.rotationSeed), trial: trial && !ignoreReady, blocked };

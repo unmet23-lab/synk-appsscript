@@ -70,9 +70,9 @@ const 이름게시물문구인가 = (text) => {
 /**
  * 몽골어 이름 요청 댓글을 30종 문구 중 품질 검사를 통과한 하나로 결정적으로 바꾼다.
  * 1패스는 최근 답글(recentRepliesWindow, 기본 20건)과 문구 지문이 겹치지 않는 템플릿만, 2패스는 지문 제한을 푼다.
- * maxCodePoints를 주면 그보다 긴 후보는 자르지 않고 건너뛴다. 이름 요청이 아니거나 모두 떨어지면 null.
+ * maxCodePoints를 주면 그보다 긴 후보는 자르지 않고 건너뛰고, accept를 주면 그 검사를 통과한 문구만 고른다(틱톡 약속 문구 제외). 이름 요청이 아니거나 모두 떨어지면 null.
  */
-function 몽골이름답글만들기({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false, maxCodePoints = null } = {}) {
+function 몽골이름답글만들기({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false, maxCodePoints = null, accept = () => true } = {}) {
   if (persona?.id !== 'lab-mn') return null;
   // GB9: 거절 · 마감 캡션 게시물에서는 키릴 단독 이름도 결정적 이름 답글을 만들지 않는다(명시 이름 게시물 표시는 예외).
   if (row?.post?.nameRequestPost !== true && 이름게시물거절인가(`${row?.post?.title || ''}\n${row?.post?.text || ''}`)) return null;
@@ -94,6 +94,7 @@ function 몽골이름답글만들기({ persona, row, recentReplies = [], dmKeywo
       }
       const text = 몽골이름문구[idx](res);
       if (길이상한 !== null && [...text].length > 길이상한) continue;
+      if (!accept(text)) continue;
       const q = 검증.checkReplyQuality(text, {
         persona,
         comment: { text: row?.text || '', author: row?.author || '' },
@@ -117,7 +118,8 @@ function 몽골이름답글만들기({ persona, row, recentReplies = [], dmKeywo
     reasonKo: '몽골어 이름 한글 표기 자동 변환',
     confidence: 1,
     source: 'mongolian_name_auto',
-    nameCandidate: { 이름: res.이름, 한글: res.한글, 음절: res.음절 },
+    model: 'deterministic:mongolian_name_auto',
+    nameCandidate: { 언어: 'mn', 이름: res.이름, 한글: res.한글, 음절: res.음절 },
   };
 }
 

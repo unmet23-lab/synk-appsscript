@@ -1135,6 +1135,9 @@ function checkReplyQuality(replyText, ctx = {}) {
   return { ok: issues.length === 0, issues };
 }
 
+// 이름 한글 표기 답글을 쓰는 페르소나 → 그 페르소나 언어(lib/이름답글.js 이름페르소나언어와 같다 — 순환 require를 피해 여기 따로 둔다)
+const 이름답글페르소나언어 = Object.freeze({ 'lab-mn': 'mn', 'lab-vn': 'vi', 'lab-jp': 'ja', 'lab-uz': 'uz', 'lab-br': 'pt-BR', 'lab-us': 'en' });
+
 // 언어 코드 별칭 — 타갈로그어(tl)는 필리핀어(fil), 인도네시아어 옛 코드(in)는 id
 const LANG_ALIAS = { tl: 'fil', in: 'id' };
 const ZH_HANT_REGIONS = new Set(['tw', 'hk', 'mo']);
@@ -1185,6 +1188,28 @@ function 더높은위험(cat, hard) {
  * 2중 강제 에스컬레이션 검사는 시청자 댓글의 번역(commentKo)에만 건다 — 모델의 설명(reasonKo)은 「환불 문의가 아닌 단순 응원」처럼
  * 부정문을 담으므로 보지 않는다(CB3).
  */
+// 확정 이름 문구에서 이름 바로 앞에 문장부호 없이 붙는 머리말(이름답글.js 다국어이름문구 · 실행.js 몽골이름문구)
+const 확정문구머리 = /^(?:viết sang hangul là|ハングルだと|hangulda|em hangul se escreve|in hangul it's|солонгос үсгээр бол|энэ нэрийг хангылаар бичвэл)\s+/u;
+/** GE4: 이름 짧은 댓글 예외의 근거 — 답글이 무LLM 이름 안내 지문(몽골어 안내 문구 · 다섯 언어 확정 문구)이거나, 원댓글이 그 언어 이름 변환기를 통과하고 답글이 그 한글 표기를 담는다 */
+function 이름안내근거있음(답글, 원댓글, 이름언어) {
+  // 순환 require를 피해 호출 때 읽는다
+  const 다국어이름 = require('../../lib/다국어이름한글.js');
+  let 변환 = null;
+  try { 변환 = 다국어이름.변환하기(원댓글, { 언어: 이름언어, 이름게시물: true }); } catch { 변환 = null; }
+  if (!변환?.허용) return false;
+  // GF4 · r3 A9 · GA19: 원댓글이 이름 변환기를 통과하고, 답글의 「A → B」마다 A가 그 이름(원래이름 · 이름)이고 B의 「/」 조각이 모두 그 한글 후보여야 한다
+  // (원댓글 Linh에 「Mai → 린」 · An에 「Anna → 안나」 · Ana에 「Ana → 아나스타샤」 차단)
+  const 열쇠 = (x) => String(x ?? '').normalize('NFC').toLowerCase().replace(/[’`´ʻʼ‘]/g, "'");
+  const 이름들 = new Set([변환.원래이름, 변환.이름].filter(Boolean).map(열쇠));
+  const 후보 = new Set((Array.isArray(변환.후보) && 변환.후보.length ? 변환.후보 : [변환.한글]).filter((h) => typeof h === 'string' && h));
+  // r5 GA7: 왼쪽은 줄 시작 · 문장부호 · 이모지 뒤 덩어리 전체(확정 문구 머리만 뺀다)가 이름이어야 하고(Mai Linh → 린 차단), 오른쪽에 「/ Lynn」이 이어지면 안 된다
+  // r6 GA5: 한글 바로 뒤에 글자 · 숫자가 붙거나(린Lynn), 한글로 이어지지 않는 화살표(Mai → Lynn)가 하나라도 있으면 안 된다
+  const 화살표수 = (String(답글).match(/→/g) || []).length;
+  const 화살표 = [...String(답글).replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, ',').matchAll(/([^\n.,!?:;，。！？、：；()"“”→]*)→\s*([가-힣]+(?:\s*\/\s*[가-힣]+)*)(\s*\/|[\p{L}\p{N}])?/gu)];
+  const 왼쪽 = (x) => 열쇠(x).trim().replace(확정문구머리, '').replace(/^[^\p{L}]+/u, '');
+  return 화살표수 > 0 && 화살표.length === 화살표수 && 화살표.every((m) => !m[3] && 이름들.has(왼쪽(m[1])) && m[2].split('/').every((h) => 후보.has(h.trim())));
+}
+
 function validateReplyOutput(output, ctx = {}) {
   if (!output || typeof output !== 'object' || Array.isArray(output)) return { action: 'hold', reason: 'invalid_output' };
   // GE4 — 판정 칸은 문자열만 받는다. ["delete_spam"] 같은 배열 · 객체를 String()으로 풀어 통과시키지 않는다(fail-closed)
@@ -1253,8 +1278,14 @@ function validateReplyOutput(output, ctx = {}) {
   // (고정 목록 대신 allowed와 직접 비교 — 목록에 없던 af 「Dankie!」도 막는다). und · 불일치는 이름 예외를 그대로 둔다.
   const 모델언어 = languageKey(output.detectedLanguage), 번역언어 = languageKey(ctx.commentLanguage);
   const 같은비허용문장언어 = Boolean(모델언어) && !['und', 'unknown'].includes(모델언어) && 모델언어 === 번역언어 && !commentLanguageAllowed(모델언어, allowed);
-  const 이름짧은댓글 = persona?.id === 'lab-mn' && ctx.isNamePost === true && 댓글문자 && 댓글문자 !== 'other' && 글자수(원댓글) <= 40 && 어절수 === 1 && !/[?？]/.test(원댓글) && !같은비허용문장언어
-    && languageKey(output.replyLanguage || persona?.language) === 'mn' && checkReplyQuality(output.replyText, { ...ctx, replyLanguage: 'mn' }).ok;
+  // 12-09 — 이름 답글 페르소나 6개(lab-mn · lab-vn · lab-jp · lab-uz · lab-br · lab-us)로 넓힌다. 각 페르소나는 자기 language로 쓴 답글만 이 예외를 탄다.
+  const 이름언어 = 이름답글페르소나언어[persona?.id];
+  const 이름짧은댓글 = Boolean(이름언어) && languageKey(persona?.language) === languageKey(이름언어) && ctx.isNamePost === true && 댓글문자 && 댓글문자 !== 'other' && 글자수(원댓글) <= 40 && 어절수 === 1 && !/[?？]/.test(원댓글) && !같은비허용문장언어
+    && languageKey(output.replyLanguage || persona?.language) === languageKey(이름언어)
+    // GD4 · GE4: 답글이 실제 이름 안내 꼴(「이름 → 한글」)이면서, 무LLM 이름 안내 지문(다국어 확정 문구)이거나 원댓글 자체가
+    // 그 페르소나 언어의 이름 변환기를 통과하고 답글이 그 한글 표기를 담을 때만 — 「Merci!」에 단 「Merci → 감사합니다」 같은 일반 낱말 번역은 못 탄다
+    && /\S+\s*→\s*[가-힣]/.test(String(output.replyText ?? '')) && 이름안내근거있음(String(output.replyText ?? ''), 원댓글, 이름언어)
+    && checkReplyQuality(output.replyText, { ...ctx, replyLanguage: 이름언어 }).ok;
   // 한글 밖 글자가 있는 댓글인데 번역기와 답글 모델이 둘 다 언어 코드를 비웠으면 언어를 확인할 수 없다 — fail-closed
   if (!이름짧은댓글 && commentLangs.length === 0 && /\p{L}/u.test(원문) && hasNonHangulLetters(원문)) return { action: 'hold', reason: 'unverified_comment_language', replyText };
   if (!이름짧은댓글 && (commentLangs.some((x) => !commentLanguageAllowed(x, allowed)) || 댓글문자 === 'other')) {

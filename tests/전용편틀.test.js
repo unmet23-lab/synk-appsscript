@@ -725,7 +725,13 @@ test('손글씨이름 --보충 — 빠진 틀 파일 · 글꼴만 채우고 conf
   편세우기({ 편폴더: 편, 이름: 'Номин', 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() });
   const 지킬 = ['remotion/src/name/config.ts', '기획.md', '검문/대본_mn.txt', '게시/준비.json'];
   const 옛 = {};
-  for (const 안 of 지킬) { const f = path.join(편, ...안.split('/')); fs.appendFileSync(f, `\n// 손으로 고침 ${안}\n`); 옛[안] = fs.readFileSync(f, 'utf8'); }
+  // 준비.json은 JSON 꼴을 지킨 채 손으로 고친다(깨진 준비.json은 --보충도 멈춘다 — B2 · GB2)
+  for (const 안 of 지킬) {
+    const f = path.join(편, ...안.split('/'));
+    if (안.endsWith('.json')) fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), 손메모: `손으로 고침 ${안}` }, null, 2) + '\n');
+    else fs.appendFileSync(f, `\n// 손으로 고침 ${안}\n`);
+    옛[안] = fs.readFileSync(f, 'utf8');
+  }
   fs.rmSync(path.join(편, 'remotion', 'src', 'lib', 'fonts.ts'));
   const 글꼴 = fs.readdirSync(path.join(편, 'remotion', 'public', 'fonts'));
   assert.ok(글꼴.length > 0);
@@ -1059,4 +1065,1131 @@ test('오팔린 엔드카드 — .svg 출력만 · 이미 있는 파일은 --덮
   const c4 = 실행(f, '--멤버', '카린', '--덮어쓰기');
   assert.equal(c4.status, 0, c4.stderr);
   assert.match(fs.readFileSync(f, 'utf8'), /KARIN/);
+});
+
+// ─────────────────────────────── 손글씨이름 다국어 · 변주(2026-12-09 트랙 B) ───────────────────────────────
+const 장부사본 = (언어) => {
+  const d = 임시(`장부${언어}`);
+  const f = path.join(d, `손글씨이름_후보_${언어}.json`);
+  fs.copyFileSync(path.join(REPO, 'docs', '마케팅', '기획장부', `손글씨이름_후보_${언어}.json`), f);
+  return f;
+};
+
+test('손글씨이름 다국어 — vi · ja · uz · pt-BR · en --다음이름 --실행: 언어 장부 · 현지 칸 · 언어 계정 판 · 대본 · nameRequestPost · 관문 통과', async () => {
+  const { 편세우기, 화면문구읽기 } = await 들이기(손글씨틀);
+  const 문구표 = 화면문구읽기().LOCALE_UI;
+  // 기대값은 틀의 언어계정 표를 베끼지 않고 원장 기준으로 손으로 적는다(GD7) — 표가 어긋나면 여기서 걸린다
+  const 기대계정 = { vi: ['lab-vn-instagram', 'lab-vn-youtube'], ja: ['lab-jp-instagram', 'lab-jp-youtube'], uz: ['lab-uz-instagram', 'lab-uz-youtube'], 'pt-BR': ['lab-br-youtube'], en: ['lab-us-youtube'] };
+  const 기대시각 = { vi: '2026-12-16T13:00:00+07:00', ja: '2026-12-16T13:00:00+09:00', uz: '2026-12-16T13:00:00+05:00', 'pt-BR': '2026-12-16T13:00:00-03:00', en: '2026-12-16T21:00:00-05:00' };
+  for (const 언어 of ['vi', 'ja', 'uz', 'pt-BR', 'en']) {
+    const 마케팅 = 임시(`손${언어}`);
+    const 장부 = 장부사본(언어);
+    const 첫후보 = JSON.parse(fs.readFileSync(장부, 'utf8')).후보.find((x) => !x.제작됨);
+    const 편 = path.join(마케팅, `LAB_손글씨이름_x_${언어}_20261215`);
+    const r = 편세우기({ 편폴더: 편, 언어, 다음이름: true, 후보파일: 장부, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() });
+    assert.equal(r.언어, 언어);
+    assert.equal(r.이름, 첫후보.이름, `${언어} 장부 1순위`);
+    const 준비 = JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'));
+    assert.equal(준비.형식, '손글씨이름');
+    assert.equal(준비.언어, 언어);
+    assert.equal(준비.손글씨변주, '단독');
+    assert.equal(준비.nameRequestPost, true);
+    assert.equal(준비.작업실등록, 언어 === 'en' ? false : undefined, `${언어} 작업실등록`);
+    assert.deepEqual(준비.판.map((p) => p.계정), 기대계정[언어]);
+    assert.ok(준비.판.every((p) => p.언어 === 언어), `${언어} 판 언어`);
+    assert.deepEqual(판시각들(준비), 기대계정[언어].map(() => 기대시각[언어]), `${언어} 판 현지 시각`);
+    assert.ok(fs.existsSync(path.join(편, '검문', `대본_${언어}.txt`)));
+    const 대본 = fs.readFileSync(path.join(편, '검문', `대본_${언어}.txt`), 'utf8');
+    assert.ok(대본.includes(`[훅] ${문구표[언어].title.join(' ')}`), `${언어} 대본 훅은 확정 문구 그대로`);
+    assert.match(fs.readFileSync(path.join(편, 'remotion', 'src', 'name', 'config.ts'), 'utf8'), new RegExp(`lang: '${언어.replace('-', '\\-')}'`));
+    const bundle = 묶음.load(편);
+    assert.equal(이야기관문.편형식판정(bundle.name, bundle.prep), '손글씨이름');
+    assert.equal(이야기관문.대상(bundle).대상, false);
+    assert.deepEqual(걸림(bundle), [], `${언어} slotTimeFindings`);
+  }
+});
+
+test('손글씨이름 다국어 — 화면 문구표(LOCALE_UI)는 다섯 언어 모두 링크 synk.im/name · 우즈베크 ʻ(U+02BB) 그대로 · mn 기본 편은 lang · variant만 더한다', async () => {
+  const { 화면문구읽기, 지원언어, 변주들 } = await 들이기(손글씨틀);
+  const 표 = 화면문구읽기().LOCALE_UI;
+  assert.deepEqual(Object.keys(표).sort(), ['en', 'ja', 'pt-BR', 'uz', 'vi']);
+  for (const l of Object.keys(표)) assert.equal(표[l].link, 'synk.im/name', l);
+  assert.ok(JSON.stringify(표.uz).includes('ʻ'), '우즈베크 오키나');
+  assert.deepEqual([...지원언어], ['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']);
+  assert.deepEqual([...변주들], ['단독', 'TOP3', '뜻풀이']);
+  const 원천글 = fs.readFileSync(path.join(REPO, 'docs', '마케팅', 'LAB_손글씨이름틀', '틀', 'remotion', 'src', 'name', 'locale.ts'), 'utf8');
+  assert.ok(원천글.includes('VARIANT_BADGE') && 원천글.includes('LOCALE_UI'));
+});
+
+test('손글씨이름 변주 — TOP3(--이름들 세 개 · 1위가 마지막) · 뜻풀이(--뜻) · 잘못된 짝과 모르는 언어 · 변주 · 없는 장부는 멈춘다', async () => {
+  const { 편세우기, 편틀오류 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손변주');
+  const 편1 = path.join(마케팅, 'LAB_손글씨이름_top3_mn_20261215');
+  const r1 = 편세우기({ 편폴더: 편1, 변주: 'TOP3', 이름들: 'Номин,Хулан,Амина', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() });
+  assert.equal(r1.변주, 'TOP3');
+  const 준비1 = JSON.parse(fs.readFileSync(path.join(편1, '게시', '준비.json'), 'utf8'));
+  assert.equal(준비1.손글씨변주, 'TOP3');
+  assert.equal(준비1.손글씨이름.이름들.length, 3);
+  assert.equal(준비1.nameRequestPost, true);
+  const 설정1 = fs.readFileSync(path.join(편1, 'remotion', 'src', 'name', 'config.ts'), 'utf8');
+  assert.match(설정1, /variant: 'TOP3'/);
+  assert.match(설정1, /items: \[/);
+  assert.ok(fs.existsSync(path.join(편1, 'remotion', 'src', 'name', 'Top3Film.tsx')));
+  assert.equal(fs.existsSync(path.join(편1, 'remotion', 'src', 'name', 'Top3.tsx')), false, 'Top3.tsx는 Windows에서 top3.ts와 부딪힌다(GA1)');
+  assert.deepEqual(걸림(묶음.load(편1)), []);
+  const 편2 = path.join(마케팅, 'LAB_손글씨이름_뜻_vi_20261215');
+  편세우기({ 편폴더: 편2, 언어: 'vi', 변주: '뜻풀이', 이름: 'Anh', 뜻: 'ánh sáng', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() });
+  const 준비2 = JSON.parse(fs.readFileSync(path.join(편2, '게시', '준비.json'), 'utf8'));
+  assert.equal(준비2.손글씨변주, '뜻풀이');
+  assert.equal(준비2.손글씨이름.뜻, 'ánh sáng');
+  assert.match(fs.readFileSync(path.join(편2, 'remotion', 'src', 'name', 'config.ts'), 'utf8'), /meaning: 'ánh sáng'/);
+  const 멈춤 = (o, re) => assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_손글씨이름_z_mn_20261215'), 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음(), ...o }), (e) => e instanceof 편틀오류 && re.test(e.message), JSON.stringify(o));
+  멈춤({ 이름: 'Номин', 언어: 'ko' }, /언어/);
+  멈춤({ 이름: 'Номин', 변주: 'TOP5' }, /변주/);
+  멈춤({ 이름: 'Номин', 변주: 'TOP3' }, /--이름들/);
+  멈춤({ 이름: 'Номин', 이름들: 'a,b,c' }, /TOP3에서만/);
+  멈춤({ 이름: 'Номин', 뜻: 'x' }, /뜻풀이에서만/);
+  // _mn_ 폴더를 --언어 vi로 세우면 폴더 언어 충돌로 먼저 멈춘다(GB9) — 없는 장부는 vi 폴더로 본다
+  멈춤({ 다음이름: true, 언어: 'vi', 후보파일: path.join(마케팅, '없는장부.json'), 실행: true }, /언어 조각/);
+  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_손글씨이름_z_vi_20261215'), 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음(), 다음이름: true, 언어: 'vi', 후보파일: path.join(마케팅, '없는장부.json'), 실행: true }), (e) => e instanceof 편틀오류 && /장부/.test(e.message));
+  assert.equal(fs.existsSync(path.join(마케팅, 'LAB_손글씨이름_z_mn_20261215')), false, '멈추면 아무것도 쓰지 않는다');
+  assert.equal(fs.existsSync(path.join(마케팅, 'LAB_손글씨이름_z_vi_20261215')), false, '멈추면 아무것도 쓰지 않는다');
+});
+
+// ─────────────────────────────── 참여그래픽 · 댓글참여 ───────────────────────────────
+const 참여틀 = path.join(REPO, 'docs', '마케팅', 'LAB_참여그래픽틀', '틀', '새편.mjs');
+const 참여원천 = path.join(REPO, 'docs', '마케팅', 'LAB_참여그래픽틀', '틀', 'remotion');
+
+test('참여그래픽틀 — 틀.json 다른틀 두 줄 등록 · 원천에 .gitignore · public/fonts · 바이너리 없음 · src는 UTF-8 글뿐', () => {
+  const 틀 = 틀읽기();
+  assert.equal(틀.다른틀.LAB_참여그래픽_, 'docs/마케팅/LAB_참여그래픽틀/틀/새편.mjs');
+  assert.equal(틀.다른틀.LAB_댓글참여_, 'docs/마케팅/LAB_참여그래픽틀/틀/새편.mjs');
+  assert.ok(다른틀찾기(틀, 'LAB_참여그래픽_mn_20261216'));
+  assert.ok(다른틀찾기(틀, 'LAB_댓글참여_mn_20261217'));
+  assert.equal(fs.existsSync(path.join(참여원천, '.gitignore')), false);
+  assert.equal(fs.existsSync(path.join(참여원천, 'public')), false);
+  assert.equal(fs.existsSync(path.join(참여원천, 'src', 'film')), false, '획순 엔진은 손글씨이름 틀 한 벌만 둔다');
+  const 걷기 = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? 걷기(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of 걷기(참여원천)) {
+    assert.match(f, /\.(tsx?|json)$/, `글 파일만: ${path.relative(REPO, f)}`);
+    const b = fs.readFileSync(f);
+    assert.equal(b.includes(0), false, `NUL 없음: ${f}`);
+    assert.equal(new TextDecoder('utf-8', { fatal: true }).decode(b).length > 0, true);
+  }
+});
+
+test('참여그래픽틀 — 6개 언어 참여그래픽 · mn 댓글참여: 칸 시각(14:00 · 21:00 KST · 해외 일요일 현지) · 판 계정 · 편형식판정 · 대상 false · slotTimeFindings 0', async () => {
+  const { 편세우기, 편틀오류 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참여6');
+  // 계정 기대값은 틀의 언어계정 표를 베끼지 않는다(GD7)
+  const 기대계정 = { mn: ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube'], vi: ['lab-vn-instagram', 'lab-vn-youtube'], ja: ['lab-jp-instagram', 'lab-jp-youtube'], uz: ['lab-uz-instagram', 'lab-uz-youtube'], 'pt-BR': ['lab-br-youtube'], en: ['lab-us-youtube'] };
+  const 기대 = { mn: '2026-12-16T14:00:00+09:00', vi: '2026-12-20T13:00:00+07:00', ja: '2026-12-20T13:00:00+09:00', uz: '2026-12-20T13:00:00+05:00', 'pt-BR': '2026-12-20T13:00:00-03:00', en: '2026-12-20T21:00:00-05:00' };
+  for (const [언어, 시각] of Object.entries(기대)) {
+    const 편 = path.join(마케팅, `LAB_참여그래픽_${언어}_20261215`);
+    const r = 편세우기({ 편폴더: 편, 언어, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+    assert.equal(r.형식, '참여그래픽', '폴더 접두로 형식 추론');
+    const 준비 = JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'));
+    assert.equal(준비.형식, '참여그래픽');
+    assert.equal(준비.참여포맷, r.포맷);
+    assert.equal(준비.언어, 언어);
+    assert.equal(준비.nameRequestPost, false);
+    assert.equal(준비.작업실등록, 언어 === 'en' ? false : undefined);
+    assert.deepEqual(준비.판.map((p) => p.계정), 기대계정[언어]);
+    assert.deepEqual(판시각들(준비), 기대계정[언어].map(() => 시각), `${언어} ${판시각들(준비)}`);
+    if (언어 === 'mn') assert.deepEqual(Object.keys(준비.빠진판), ['lab-telegram']);
+    for (const 안 of ['remotion/src/play/config.ts', 'remotion/src/film/hangul.ts', 'remotion/.gitignore', 'remotion/public/fonts/SUIT-Variable.woff2', '기획.md', `검문/대본_${언어}.txt`]) assert.ok(fs.existsSync(path.join(편, ...안.split('/'))), `${언어} ${안}`);
+    const bundle = 묶음.load(편);
+    assert.equal(이야기관문.편형식판정(bundle.name, bundle.prep), '참여그래픽');
+    assert.equal(이야기관문.대상(bundle).대상, false);
+    assert.deepEqual(걸림(bundle), [], `${언어} slotTimeFindings`);
+  }
+  const 댓 = path.join(마케팅, 'LAB_댓글참여_mn_20261215');
+  const r2 = 편세우기({ 편폴더: 댓, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  assert.equal(r2.형식, '댓글참여');
+  assert.ok(['댓글사연풀이', '참여한글퀴즈'].includes(r2.포맷));
+  const 댓준비 = JSON.parse(fs.readFileSync(path.join(댓, '게시', '준비.json'), 'utf8'));
+  assert.ok(댓준비.판.every((p) => p.시각 === '2026-12-17T21:00:00+09:00'));
+  const 댓묶음 = 묶음.load(댓);
+  assert.equal(이야기관문.편형식판정(댓묶음.name, 댓묶음.prep), '댓글참여');
+  assert.equal(이야기관문.대상(댓묶음).대상, false);
+  assert.deepEqual(걸림(댓묶음), []);
+  // 14:00 칸 편을 21:00으로 옮기면 칸 형식이 어긋난다
+  시각바꾸기(path.join(마케팅, 'LAB_참여그래픽_mn_20261215'), (t) => t.replace('T14:00', 'T21:00'));
+  assert.ok(걸림(묶음.load(path.join(마케팅, 'LAB_참여그래픽_mn_20261215'))).some((x) => x.includes('slot-format-mismatch')));
+  // 해외 계정에는 댓글참여 칸이 없다
+  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_댓글참여_vi_20261215'), 언어: 'vi', 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true }), (e) => e instanceof 편틀오류 && /댓글참여/.test(e.message));
+});
+
+test('참여그래픽틀 — 포맷 자동 로테이션: 직전 편과 겹치지 않고 가장 적게 쓴 포맷 · 형식 · 언어별로 따로 센다 · 다음 편과도 겹치지 않는다', async () => {
+  const { 편세우기, 다음포맷고르기 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참여순번');
+  const 세움 = (이름, o = {}) => 편세우기({ 편폴더: path.join(마케팅, 이름), 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, ...o }).포맷;
+  const 참 = [세움('LAB_참여그래픽_mn_20261215'), 세움('LAB_참여그래픽_mn_20261217'), 세움('LAB_참여그래픽_mn_20261219'), 세움('LAB_참여그래픽_mn_20261220')];
+  assert.deepEqual(참.slice(0, 3), ['생일한국이름', '댓글한줄한글', '3초발음퀴즈']);
+  assert.notEqual(참[3], 참[2]);
+  for (let i = 1; i < 참.length; i++) assert.notEqual(참[i], 참[i - 1]);
+  // 다른 언어는 따로 센다
+  assert.equal(세움('LAB_참여그래픽_vi_20261215', { 언어: 'vi' }), '생일한국이름');
+  const 댓 = [세움('LAB_댓글참여_mn_20261215'), 세움('LAB_댓글참여_mn_20261218'), 세움('LAB_댓글참여_mn_20261221')];
+  assert.deepEqual(댓, ['댓글사연풀이', '참여한글퀴즈', '댓글사연풀이']);
+  // 빈 날 채우기 — 앞뒤 편 포맷을 모두 피한다
+  assert.equal(다음포맷고르기('참여그래픽', [{ 포맷: '생일한국이름' }], { 다음편: { 포맷: '댓글한줄한글' } }), '3초발음퀴즈');
+  assert.equal(다음포맷고르기('댓글참여', [{ 포맷: '댓글사연풀이' }], { 다음편: { 포맷: '참여한글퀴즈' } }), '참여한글퀴즈', '다 빠지면 직전만 뺀다');
+});
+
+test('참여그래픽틀 — --형식 · --포맷 · --언어 · 내용 옵션 검증과 명시 오류(아무것도 쓰지 않는다)', async () => {
+  const { 편세우기, 편틀오류, 형식정하기, 내용정하기, 발음은행 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참여검증');
+  const 편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
+  const 멈춤 = (o, re, 대상 = 편) => assert.throws(() => 편세우기({ 편폴더: 대상, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, ...o }), (e) => e instanceof 편틀오류 && re.test(e.message), JSON.stringify(o));
+  멈춤({ 언어: 'ko' }, /언어/);
+  멈춤({ 형식: '이야기' }, /--형식/);
+  멈춤({ 포맷: '노래퀴즈' }, /--포맷/);
+  멈춤({ 형식: '댓글참여' }, /폴더 접두/);
+  멈춤({ 포맷: '참여한글퀴즈' }, /댓글참여 형식/);
+  멈춤({ 포맷: '생일한국이름', 한글: '안녕' }, /받지 않는다/);
+  멈춤({ 포맷: '댓글한줄한글', 한글: 'hello' }, /완성형 한글/);
+  멈춤({ 포맷: '댓글한줄한글', 한글: '하나 둘 셋 넷' }, /3어절/);
+  멈춤({ 포맷: '3초발음퀴즈', 보기: '달|딸' }, /세 개/);
+  멈춤({ 포맷: '3초발음퀴즈', 정답: '4' }, /정답/);
+  멈춤({ 슬롯: '2026-12-15' }, /칸|열려|없/);
+  멈춤({}, /--형식/, path.join(마케팅, 'LAB_무엇_mn_20261215'));
+  assert.equal(fs.existsSync(편), false);
+  assert.equal(형식정하기({ 포맷: '참여한글퀴즈', 편이름: 'x' }), '댓글참여', '--포맷으로 형식 추론');
+  const 내 = 내용정하기('3초발음퀴즈', {}, '2026-12-16');
+  assert.equal(내.보기.length, 3);
+  assert.ok(발음은행.some((x) => x.join() === 내.보기.join()));
+  assert.ok([1, 2, 3].includes(내.정답));
+  // 내용을 주면 config.ts에 들어가고, 빠진 칸은 남은 일로 알린다
+  const r = 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 포맷: '댓글한줄한글', 한글: '보고 싶어', 발음: 'bogo sipeo', 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  const 설정 = fs.readFileSync(path.join(편, 'remotion', 'src', 'play', 'config.ts'), 'utf8');
+  assert.match(설정, /korean: '보고 싶어'/);
+  assert.match(설정, /format: '댓글한줄한글'/);
+  assert.ok(r.남은일.some((x) => x.includes('--원문')), '빠진 댓글 원문');
+});
+
+test('참여그래픽틀 — 덮어쓰기 막기 · 같은 슬롯 충돌 · 미리 보기는 쓰지 않음 · 중간 실패는 되돌림 · 편 폴더 잠금', async () => {
+  const { 편세우기, 편틀오류 } = await 들이기(참여틀);
+  const { 잠금경로 } = await 들이기(손글씨틀);
+  const { OS잠금 } = require('../tools/lib/OS잠금.js');
+  const 마케팅 = 임시('참여덮기');
+  const 편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
+  const 기본 = { 편폴더: 편, 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true };
+  const 미리 = 편세우기(기본);
+  assert.equal(미리.실행, false);
+  assert.equal(fs.existsSync(편), false, '미리 보기는 아무것도 쓰지 않는다');
+  편세우기({ ...기본, 실행: true });
+  const 옛준비 = fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8');
+  assert.throws(() => 편세우기({ ...기본, 실행: true }), (e) => e instanceof 편틀오류 && /덮어쓰기/.test(e.message));
+  assert.throws(() => 편세우기(기본), (e) => e instanceof 편틀오류 && /덮어쓰기/.test(e.message));
+  assert.equal(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'), 옛준비);
+  // 준비.json이 없고 다른 파일만 있어도 --실행은 멈춘다
+  const 편2 = path.join(마케팅, 'LAB_참여그래픽_mn_20261217');
+  fs.mkdirSync(편2);
+  fs.writeFileSync(path.join(편2, '기획.md'), '손으로 쓴 기획');
+  assert.ok(편세우기({ ...기본, 편폴더: 편2 }).덮어쓸것.includes('기획.md'));
+  assert.throws(() => 편세우기({ ...기본, 편폴더: 편2, 실행: true }), (e) => e instanceof 편틀오류 && /이미 있는 파일/.test(e.message));
+  assert.equal(fs.readFileSync(path.join(편2, '기획.md'), 'utf8'), '손으로 쓴 기획');
+  // 같은 슬롯에 두 편을 세우지 않는다
+  assert.throws(() => 편세우기({ ...기본, 편폴더: path.join(마케팅, 'LAB_참여그래픽_mn_20261215b'), 슬롯: '2026-12-16', 실행: true }), (e) => e instanceof 편틀오류 && /같은 슬롯/.test(e.message));
+  // 덮어쓰기 중간 실패는 전부 되돌린다
+  const 고리 = (안) => { if (안 === '게시/준비.json') throw new Error('시험 실패 주입'); };
+  const 옛기획 = fs.readFileSync(path.join(편, '기획.md'), 'utf8');
+  assert.throws(() => 편세우기({ ...기본, 포맷: '3초발음퀴즈', 덮어쓰기: true, 실행: true, 시험고리: 고리 }), /시험 실패 주입/);
+  assert.equal(fs.readFileSync(path.join(편, '기획.md'), 'utf8'), 옛기획);
+  assert.equal(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'), 옛준비);
+  assert.deepEqual(남은임시(편), []);
+  // --덮어쓰기면 다시 세운다
+  assert.equal(편세우기({ ...기본, 포맷: '3초발음퀴즈', 덮어쓰기: true, 실행: true }).포맷, '3초발음퀴즈');
+  // 편 폴더가 잠겨 있으면 멈추고 아무것도 쓰지 않는다
+  const 편3 = path.join(마케팅, 'LAB_참여그래픽_mn_20261219');
+  const 잠금 = OS잠금(잠금경로(편3, { 잠금폴더: 시험잠금 }), { 기다림ms: 0 });
+  try {
+    assert.throws(() => 편세우기({ ...기본, 편폴더: 편3, 실행: true, 잠금기다림ms: 50 }), (e) => e instanceof 편틀오류 && /잠그고/.test(e.message));
+  } finally { 잠금.풀기(); }
+  assert.equal(fs.existsSync(편3), false);
+  // CLI — 덮어쓰기 없이 끝 코드 1
+  const c = spawnSync(process.execPath, [참여틀, 편, '--마케팅폴더', 마케팅, '--기준건너뜀', '--실행'], { encoding: 'utf8' });
+  assert.equal(c.status, 1);
+  assert.match(c.stderr, /덮어쓰기/);
+});
+
+// ─────────────────────────────── 2026-12-09 Fable 검토 반영(P1-1 · P2-1 · P2-2) ───────────────────────────────
+test('손글씨이름 hot — 원어에 있는 모음 음절(ja 스즈키 · vi 트)은 강조하지 않고 rulePlain, 음절이 실제로 늘어난 en 그레이스만 ruleHot · mn은 예전 그대로', async () => {
+  const { 편세우기, 항목만들기, 이름정하기, 음절강조, 새음절인가, 화면문구읽기 } = await 들이기(손글씨틀);
+  const 표 = 화면문구읽기().LOCALE_UI;
+  const 항목 = (이름, 언어) => 항목만들기(이름정하기({ 이름, 언어 }), 언어);
+  assert.deepEqual(항목('Suzuki', 'ja').강조, [false, false, false], 'ja Suzuki → 스즈키(す · ず · き 3 = 한글 3)');
+  assert.deepEqual(항목('すずき', 'ja').강조, [false, false, false]);
+  assert.deepEqual(항목('Tsubasa', 'ja').강조, [false, false, false], 'つ → 쓰');
+  assert.deepEqual(항목('Thư', 'vi').강조, [false], 'vi Thư → 트(1 = 1)');
+  assert.deepEqual(항목('Như', 'vi').강조, [false], 'vi Như → 느');
+  const 그 = 항목('Grace', 'en');
+  assert.equal(그.한글, '그레이스');
+  assert.ok(그.원래음절.length < 그.음절.length);
+  assert.ok(그.강조.some(Boolean), 'en Grace → 그레이스는 늘어난 음절을 강조');
+  assert.equal(그.강조[2], false, '이는 강조하지 않는다');
+  // mn은 새음절인가 그대로(회귀 없음)
+  for (const n of ['Батбаяр', 'Анужин', 'Энхжин']) {
+    const x = 항목(n, 'mn');
+    assert.deepEqual(x.강조, x.음절.map(새음절인가), n);
+    assert.deepEqual(음절강조({ 음절: x.음절, 원래음절: [], 조각: [] }, 'mn'), x.음절.map(새음절인가), n);
+  }
+  // 편 세우기 — config.ts hot · rule과 기획표 규칙 줄이 같은 판정을 쓴다
+  const 마케팅 = 임시('손hot');
+  const 세움 = (폴더, o) => { const 편 = path.join(마케팅, 폴더); 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음(), ...o }); return fs.readFileSync(path.join(편, 'remotion', 'src', 'name', 'config.ts'), 'utf8'); };
+  const 규칙글 = (줄) => `rule: [${줄.map((x) => `'${x.replace(/'/g, "\\'")}'`).join(', ')}]`;
+  const ja = 세움('LAB_손글씨이름_스즈키_ja_20261215', { 언어: 'ja', 이름: 'Suzuki' });
+  assert.match(ja, /\n {2}hot: \[false, false, false\],/);
+  assert.ok(ja.includes(규칙글(표.ja.rulePlain)), 'ja rulePlain');
+  const vi = 세움('LAB_손글씨이름_트_vi_20261215', { 언어: 'vi', 이름: 'Thư' });
+  assert.match(vi, /\n {2}hot: \[false\],/);
+  assert.ok(vi.includes(규칙글(표.vi.rulePlain)), 'vi rulePlain');
+  const en = 세움('LAB_손글씨이름_그레이스_en_20261215', { 언어: 'en', 이름: 'Grace' });
+  assert.match(en, /\n {2}hot: \[true, false, false, true\],/);
+  assert.ok(en.includes(규칙글(표.en.ruleHot)), 'en ruleHot');
+  // TOP3 각 항목도 같은 규칙
+  const top = 세움('LAB_손글씨이름_top3_ja_20261216', { 언어: 'ja', 변주: 'TOP3', 이름들: 'Suzuki,Tsubasa,Sakura' });
+  const 항목hot = [...top.matchAll(/name: '[^']+', (?:display: '[^']+', )?hangul: '[^']+', .*?hot: \[([^\]]*)\]/g)].map((m) => m[1]);
+  assert.equal(항목hot.length, 3);
+  assert.ok(항목hot.every((h) => !h.includes('true')), `TOP3 ja 항목 hot 모두 false: ${항목hot.join(' | ')}`);
+  // mn 기본 편은 예전과 같다
+  const mn = 세움('LAB_손글씨이름_바트바야르_mn_20261215', { 이름: 'Батбаяр' });
+  assert.match(mn, /hot: \[false, true, false, false, true\]/);
+});
+
+test('손글씨이름 뜻풀이 — --덮어쓰기에서 --뜻을 생략하면 준비.json의 뜻을 지키고, 새 --뜻을 주면 바꾼다', async () => {
+  const { 편세우기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손뜻');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_안_vi_20261215');
+  const 기본 = { 편폴더: 편, 언어: 'vi', 변주: '뜻풀이', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() };
+  const 읽기 = () => ({ 준비: JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8')), 설정: fs.readFileSync(path.join(편, 'remotion', 'src', 'name', 'config.ts'), 'utf8') });
+  편세우기({ ...기본, 이름: 'Anh', 뜻: 'ánh sáng' });
+  assert.equal(읽기().준비.손글씨이름.뜻, 'ánh sáng');
+  const r = 편세우기({ ...기본, 이름: 'Anh', 덮어쓰기: true });
+  assert.equal(읽기().준비.손글씨이름.뜻, 'ánh sáng', '--뜻 없이 덮어써도 뜻이 남는다');
+  assert.match(읽기().설정, /meaning: 'ánh sáng'/);
+  assert.equal(r.남은일.some((x) => x.includes('--뜻')), false);
+  // 언어 · 변주 · 이름을 생략한 덮어쓰기(준비.json에서 읽음)도 같다
+  편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음(), 이름: 'Anh', 덮어쓰기: true });
+  assert.equal(읽기().준비.손글씨이름.뜻, 'ánh sáng');
+  // 새 --뜻은 바꾼다
+  편세우기({ ...기본, 이름: 'Anh', 뜻: 'sáng sủa', 덮어쓰기: true });
+  assert.equal(읽기().준비.손글씨이름.뜻, 'sáng sủa');
+  // 다른 이름으로 다시 세우면 옛 이름의 뜻을 옮기지 않는다
+  편세우기({ ...기본, 이름: 'Linh', 덮어쓰기: true });
+  assert.equal(읽기().준비.손글씨이름.뜻, undefined);
+});
+
+test('Film.tsx fitSize — 전각(가나 · 한자 · 한글)은 1.0em으로 세어 740px 알약 안에 맞추고, 반각만 있는 글과 mn은 예전 값 그대로', () => {
+  const 글 = fs.readFileSync(path.join(REPO, 'docs', '마케팅', 'LAB_손글씨이름틀', '틀', 'remotion', 'src', 'name', 'Film.tsx'), 'utf8');
+  const 줄 = (이름) => { const m = new RegExp(`^export const ${이름} = .*$`, 'm').exec(글); assert.ok(m, `Film.tsx ${이름}`); return m[0].replace(/^export /, '').replace(/\((\w+): (?:string|number)/g, '($1').replace(/, (\w+): (?:string|number)/g, ', $1'); };
+  const 만들기 = (LANG) => new Function('LANG', `${줄('WIDE_CHAR')}\n${줄('textEm')}\n${줄('fitSize')}\nreturn { fitSize, textEm };`)(LANG);
+  const { fitSize, textEm } = 만들기('ja');
+  const 옛 = (text, base, max = 740) => Math.min(base, Math.floor(max / Math.max(1, [...text].length * 0.6)));
+  const 일본어 = 'コメントに名前を書いてください、韓国語で書きます！';
+  assert.ok([...일본어].length > 17);
+  for (const [base, max] of [[44, 740], [46, 740], [44, 672], [34, 700]]) {
+    const s = fitSize(일본어, base, max);
+    assert.ok(s * [...일본어].length <= max, `전각 ${[...일본어].length}자 × ${s}px ≤ ${max}`);
+    assert.ok(옛(일본어, base, max) * [...일본어].length > max, '예전 셈은 넘쳤다');
+  }
+  assert.equal(textEm('すずき'), 3);
+  assert.equal(textEm('스즈키'), 3);
+  assert.equal(textEm('Abc'), [...'Abc'].length * 0.6);
+  // 반각(라틴 · 키릴 · 베트남어 덧표)만 있는 글은 예전과 같은 값
+  for (const t of ['Write your name in the comments ↓', 'Viết tên bạn vào bình luận nhé ↓', 'Ismingizni izohda yozing ↓', 'Нэрээ сэтгэгдэлд бичээрэй ↓', 'x']) {
+    for (const base of [34, 44, 46]) assert.equal(fitSize(t, base), 옛(t, base), t);
+  }
+  // mn은 늘 base
+  assert.equal(만들기('mn').fitSize(일본어, 44), 44);
+});
+
+// ─────────────────────────────── 2026-12-09 GPT 6.2 Sol r1 반영(GA2~GA7 · GB2~GB9 · GC9) ───────────────────────────────
+const 손기본 = () => ({ 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() });
+const 준비읽기 = (편) => JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'));
+const 손설정읽기 = (편) => fs.readFileSync(path.join(편, 'remotion', 'src', 'name', 'config.ts'), 'utf8');
+const 항목이름들 = (설정) => [...설정.matchAll(/\{ name: '([^']+)'/g)].map((m) => m[1]);
+
+test('GA2 — Root.tsx는 Film.tsx를 통째로 읽고(LANG · VARIANT 없으면 mn · 단독), 옛 Film.tsx 편 --보충은 Root만 채우고 변주 전용 파일은 채우지 않는다', async () => {
+  const { 편세우기, 옛필름인가, 변주전용파일 } = await 들이기(손글씨틀);
+  const 원천 = path.join(REPO, 'docs', '마케팅', 'LAB_손글씨이름틀', '틀', 'remotion', 'src');
+  const 뿌리글 = fs.readFileSync(path.join(원천, 'Root.tsx'), 'utf8');
+  assert.match(뿌리글, /import \* as NameFilm from '\.\/name\/Film';/);
+  assert.doesNotMatch(뿌리글, /import \{[^}]*\b(LANG|VARIANT)\b[^}]*\} from '\.\/name\/Film'/, '이름 지정 import는 옛 Film.tsx와 섞이면 깨진다');
+  assert.doesNotMatch(뿌리글, /from '\.\/name\/(Top3Film|Top3|top3)'/, 'Root는 Top3 파일을 직접 부르지 않는다(Film.tsx가 다시 내보낸다)');
+  assert.match(뿌리글, /'LANG' in M && M\.LANG \? M\.LANG : 'mn'/);
+  assert.match(뿌리글, /'VARIANT' in M && M\.VARIANT \? M\.VARIANT : '단독'/);
+  const 필름글 = fs.readFileSync(path.join(원천, 'name', 'Film.tsx'), 'utf8');
+  assert.match(필름글, /export \{ Top3Film \} from '\.\/Top3Film';/);
+  assert.match(필름글, /export \{ TOP3_FRAMES \} from '\.\/top3';/);
+  // Top3Film.tsx는 모듈 맨 위에서 Film.tsx 값을 쓰지 않는다(순환 import가 안전한 조건) — 맨 위 const는 컴포넌트뿐
+  const 탑글 = fs.readFileSync(path.join(원천, 'name', 'Top3Film.tsx'), 'utf8');
+  for (const m of 탑글.matchAll(/^(?:export )?const (\w+)/gm)) assert.match(탑글.slice(m.index, m.index + 200), /: React\.FC/, `Top3Film.tsx 맨 위 ${m[1]}은 컴포넌트`);
+  // 옛 몽골 편 흉내: Film만 내보내는 옛 Film.tsx · 옛 Root.tsx를 지우고 변주 전용 파일 없음
+  const 편 = path.join(임시('손옛편'), 'LAB_손글씨이름_훌란_mn_20261209');
+  편세우기({ 편폴더: 편, 이름: 'Хулан', 실행: true, ...손기본() });
+  const 옛필름 = "import React from 'react';\nexport const TXT = { hello: 'САЙН УУ' };\nexport const Film: React.FC = () => null;\n";
+  fs.writeFileSync(path.join(편, 'remotion', 'src', 'name', 'Film.tsx'), 옛필름);
+  for (const 안 of ['remotion/src/Root.tsx', ...변주전용파일]) fs.rmSync(path.join(편, ...안.split('/')));
+  assert.equal(옛필름인가(path.join(편, 'remotion', 'src', 'name', 'Film.tsx')), true);
+  assert.equal(옛필름인가(path.join(원천, 'name', 'Film.tsx')), false);
+  const r = 편세우기({ 편폴더: 편, 보충: true, 실행: true, ...손기본() });
+  assert.deepEqual(r.쓸것, ['remotion/src/Root.tsx'], '변주 전용 파일은 채우지 않는다');
+  assert.ok(r.남은일.some((x) => x.includes('옛 Film.tsx')));
+  assert.equal(fs.readFileSync(path.join(편, 'remotion', 'src', 'Root.tsx'), 'utf8'), 뿌리글);
+  assert.equal(fs.readFileSync(path.join(편, 'remotion', 'src', 'name', 'Film.tsx'), 'utf8'), 옛필름, '옛 Film.tsx는 그대로');
+  for (const 안 of 변주전용파일) assert.equal(fs.existsSync(path.join(편, ...안.split('/'))), false, 안);
+});
+
+test('GA3 · GA4 — 준비.json 없는 TOP3 편 --보충은 config.ts에서 변주 · 세 이름 · 슬롯을 되살리고, --슬롯 없는 --보충 · --덮어쓰기는 이미 정한 슬롯을 지킨다', async () => {
+  const { 편세우기, 설정읽기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손되살림');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_top3_mn_20261215');
+  편세우기({ 편폴더: 편, 변주: 'TOP3', 이름들: 'Номин,Хулан,Амина', 슬롯: '2026-12-19', 실행: true, ...손기본() });
+  const 옛준비 = 준비읽기(편);
+  assert.equal(옛준비.슬롯, '2026-12-19');
+  const 읽음 = 설정읽기(손설정읽기(편));
+  assert.equal(읽음.변주, 'TOP3');
+  assert.equal(읽음.언어, 'mn');
+  assert.equal(읽음.슬롯, '2026-12-19');
+  assert.deepEqual(읽음.항목들.map((x) => x.이름), ['Номин', 'Хулан', 'Амина']);
+  assert.deepEqual(읽음.항목들[0].음절, [...읽음.항목들[0].한글]);
+  fs.rmSync(path.join(편, '게시', '준비.json'));
+  const r = 편세우기({ 편폴더: 편, 보충: true, 실행: true, ...손기본() });
+  assert.equal(r.변주, 'TOP3');
+  assert.deepEqual(r.쓸것, ['게시/준비.json']);
+  const 새준비 = 준비읽기(편);
+  assert.equal(새준비.손글씨변주, 'TOP3');
+  assert.equal(새준비.슬롯, '2026-12-19', 'config.ts slotDate를 지킨다');
+  assert.deepEqual(새준비.손글씨이름.이름들.map((x) => x.이름), ['Номин', 'Хулан', 'Амина']);
+  assert.deepEqual(새준비.손글씨이름.이름들, 옛준비.손글씨이름.이름들);
+  // GA4 — vi 편: 폴더 20261215 · --슬롯 2026-12-18로 세운 뒤 --슬롯 없이 다시 세워도 12-18
+  const 베 = path.join(마케팅, 'LAB_손글씨이름_안_vi_20261215');
+  편세우기({ 편폴더: 베, 언어: 'vi', 이름: 'Anh', 슬롯: '2026-12-18', 실행: true, ...손기본() });
+  assert.equal(준비읽기(베).슬롯, '2026-12-18');
+  assert.equal(편세우기({ 편폴더: 베, 이름: 'Anh', 덮어쓰기: true, 실행: true, ...손기본() }).슬롯, '2026-12-18', '--덮어쓰기');
+  assert.ok(준비읽기(베).판.every((p) => p.시각.startsWith('2026-12-18T')));
+  fs.rmSync(path.join(베, 'remotion', 'src', 'lib', 'fonts.ts'));
+  assert.equal(편세우기({ 편폴더: 베, 보충: true, 실행: true, ...손기본() }).슬롯, '2026-12-18', '--보충');
+  // 준비.json이 없으면 config.ts slotDate
+  fs.rmSync(path.join(베, '게시', '준비.json'));
+  assert.equal(편세우기({ 편폴더: 베, 보충: true, 실행: true, ...손기본() }).슬롯, '2026-12-18', 'config.ts slotDate');
+  // 명시 --슬롯은 바꾼다
+  assert.equal(편세우기({ 편폴더: 베, 이름: 'Anh', 슬롯: '2026-12-21', 덮어쓰기: true, 실행: true, ...손기본() }).슬롯, '2026-12-21');
+});
+
+test('GA5 · GC9 — TOP3 --다음이름은 장부의 검문 표기를 그대로 쓰고(다시 세워도 · 준비.json 없이 보충해도), 요청 1위가 마지막에 온다', async () => {
+  const { 편세우기, 이름정하기 } = await 들이기(손글씨틀);
+  assert.equal(이름정하기({ 이름: 'Батбаяр' }).한글, '바트바야르', '기본 변환은 바트바야르');
+  const 뿌리 = 임시('손검문');
+  const 마케팅 = path.join(뿌리, '마케팅');
+  fs.mkdirSync(마케팅);
+  const 장부 = 후보장부(뿌리, [
+    { 이름: 'Батбаяр', 한글: '바트바야', 음절: ['바', '트', '바', '야'], 요청수: 12, 첫요청일: '2026-12-07', 최근요청일: '2026-12-08', 제작됨: false },
+    { 이름: 'Номин', 한글: '노민', 음절: ['노', '민'], 요청수: 8, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false },
+    { 이름: 'Хулан', 한글: '훌란', 음절: ['훌', '란'], 요청수: 5, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false },
+    { 이름: 'Амина', 한글: '아미나', 음절: ['아', '미', '나'], 요청수: 1, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false },
+  ]);
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_top3_mn_20261215');
+  const 기본 = { 편폴더: 편, 변주: 'TOP3', 다음이름: true, 후보파일: 장부, 마케팅폴더: 마케팅, 실행: true, ...손기본() };
+  const 확인 = (뜻) => {
+    const 준비 = 준비읽기(편);
+    // GC9 — 쓰는 순서는 3위 → 2위 → 1위(요청 1위 Батбаяр가 마지막 「1」)
+    assert.deepEqual(준비.손글씨이름.이름들.map((x) => x.이름), ['Хулан', 'Номин', 'Батбаяр'], `${뜻} 준비.json 차례`);
+    assert.deepEqual(항목이름들(손설정읽기(편)), ['Хулан', 'Номин', 'Батбаяр'], `${뜻} config.ts items 차례`);
+    const 바 = 준비.손글씨이름.이름들[2];
+    assert.equal(바.한글, '바트바야', `${뜻} 검문 표기`);
+    assert.deepEqual(바.음절, ['바', '트', '바', '야']);
+    assert.match(손설정읽기(편), /name: 'Батбаяр', hangul: '바트바야', syllables: \['바', '트', '바', '야'\]/);
+  };
+  const r = 편세우기(기본);
+  assert.deepEqual(r.항목들.map((x) => x.이름), ['Хулан', 'Номин', 'Батбаяр']);
+  확인('처음');
+  편세우기({ ...기본, 덮어쓰기: true });
+  확인('--덮어쓰기 --다음이름');
+  편세우기({ ...기본, 다음이름: false, 이름들: 'Хулан,Номин,Батбаяр', 덮어쓰기: true });
+  확인('--덮어쓰기 --이름들(같은 이름)');
+  fs.rmSync(path.join(편, '게시', '준비.json'));
+  편세우기({ 편폴더: 편, 보충: true, 실행: true, ...손기본() });
+  확인('준비.json 없이 --보충');
+  // 단독 편도 같은 이름으로 다시 세우면 저장된 표기를 지킨다
+  const 단 = path.join(마케팅, 'LAB_손글씨이름_바트바야_mn_20261216');
+  편세우기({ 편폴더: 단, 이름: 'Батбаяр', 한글: '바트바야', 실행: true, ...손기본() });
+  assert.equal(편세우기({ 편폴더: 단, 이름: 'Батбаяр', 덮어쓰기: true, 실행: true, ...손기본() }).한글, '바트바야');
+  // --이름들 직접 입력(새 편)은 각자 변환 · 차례 그대로
+  const 직 = path.join(마케팅, 'LAB_손글씨이름_top3b_mn_20261217');
+  편세우기({ 편폴더: 직, 변주: 'TOP3', 이름들: 'Амина,Номин,Хулан', 실행: true, ...손기본() });
+  assert.deepEqual(준비읽기(직).손글씨이름.이름들.map((x) => x.이름), ['Амина', 'Номин', 'Хулан']);
+  assert.deepEqual(항목이름들(손설정읽기(직)), ['Амина', 'Номин', 'Хулан']);
+});
+
+test('GA6 · GA7 — 원어 모음이 맞닿은 음절은 강조하지 않고(Phương → 프엉 모두 false), en 갈림 모음은 두 음절로 센다(Mia · Liam · Noah)', async () => {
+  const { 항목만들기, 이름정하기, 라틴음절, 음절강조 } = await 들이기(손글씨틀);
+  const 항목 = (이름, 언어) => 항목만들기(이름정하기({ 이름, 언어 }), 언어);
+  const 프 = 항목('Phương', 'vi');
+  assert.equal(프.한글, '프엉');
+  assert.deepEqual(프.강조, [false, false], '프는 ươ 모음 조각에 붙어 있다 — 후보로 되돌리지 않는다');
+  assert.deepEqual(음절강조({ 음절: ['프', '엉'], 원래음절: ['Phương'], 조각: ['phươ', 'ng'] }, 'vi'), [false, false]);
+  assert.deepEqual(항목('Grace', 'en').강조, [true, false, false, true]);
+  const 기대 = { Mia: ['Mi', 'a'], Liam: ['Li', 'am'], Noah: ['No', 'ah'], Olivia: ['O', 'li', 'vi', 'a'], Grace: ['Grace'], Emma: ['Em', 'ma'] };
+  for (const [이름, 음절] of Object.entries(기대)) assert.deepEqual(라틴음절(이름, 'en'), 음절, 이름);
+  assert.equal(항목('Mia', 'en').원래음절.length, 2);
+  // 다른 언어는 그대로(갈림 모음 규칙은 en만)
+  assert.deepEqual(라틴음절('Maria', 'pt-BR'), ['Ma', 'ria']);
+});
+
+const 참기본 = (마케팅) => ({ 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true });
+
+test('GB2 · GB9 — --원문 · --풀이 · --한글 · --발음 · --보기의 이메일 · 링크 · @핸들 · 전화번호와 줄바꿈 · 단독 CR · 제어문자는 멈춘다(아무것도 쓰지 않는다)', async () => {
+  const { 편세우기, 편틀오류, 내용정하기, 설정글 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참개인');
+  const 편 = path.join(마케팅, 'LAB_댓글참여_mn_20261215');
+  const 멈춤 = (o, re) => assert.throws(() => 편세우기({ 편폴더: 편, ...참기본(마케팅), 실행: true, ...o }), (e) => e instanceof 편틀오류 && re.test(e.message), JSON.stringify(o));
+  const 사연 = { 포맷: '댓글사연풀이', 한글: '괜찮아요', 풀이: 'Зүгээр ээ' };
+  멈춤({ ...사연, 원문: 'How do I say hello? My email is learner@example.com.' }, /이메일/);
+  멈춤({ ...사연, 원문: 'see https://example.com/x' }, /링크/);
+  멈춤({ ...사연, 원문: 'visit www.example.com' }, /링크/);
+  멈춤({ ...사연, 원문: 'ask @learner_01 please' }, /@핸들/);
+  멈춤({ ...사연, 원문: '@learner_01 hi' }, /@핸들/);
+  멈춤({ ...사연, 원문: 'call 010-1234-5678' }, /전화번호/);
+  멈춤({ ...사연, 원문: 'call +97699112233' }, /전화번호/);
+  멈춤({ ...사연, 원문: 'my number 99112233 4455' }, /전화번호/);
+  멈춤({ ...사연, 원문: 'ok', 풀이: 'mail me a@b.mn' }, /이메일/);
+  멈춤({ 포맷: '참여한글퀴즈', 한글: '사랑', 보기: 'love|http://x.io|hate', 정답: '1' }, /링크/);
+  멈춤({ 포맷: '참여한글퀴즈', 한글: '사랑', 보기: 'yes\rplease|no|maybe', 정답: '1' }, /한 줄/);
+  멈춤({ ...사연, 원문: 'line\u2028two' }, /한 줄/);
+  멈춤({ ...사연, 원문: 'tab\there' }, /한 줄/);
+  멈춤({ ...사연, 원문: 'bell\u0007' }, /한 줄/);
+  멈춤({ ...사연, 원문: 'cr\rmid' }, /한 줄/);
+  assert.equal(fs.existsSync(편), false);
+  assert.throws(() => 내용정하기('댓글한줄한글', { 한글: '안녕', 발음: 'annyeong @handle_x' }), /@핸들/);
+  // 이메일 아닌 @ · 짧은 숫자는 지나간다
+  assert.equal(내용정하기('댓글사연풀이', { 한글: '괜찮아요', 원문: 'I am 20 years old @ home', 풀이: 'ok' }).원문, 'I am 20 years old @ home');
+  // 설정글은 검증 밖 값이어도 제어문자를 \uXXXX로 적는다(TS 글자가 깨지지 않는다)
+  const 글 = 설정글({ 언어: 'mn', 형식: '댓글참여', 포맷: '댓글사연풀이', 슬롯: '2026-12-17', 내용: { 한글: '', 발음: '', 원문: "a\rb\u2028c'd", 풀이: '', 보기: ['x\ny'], 정답: null } });
+  assert.equal(/[\r\u2028]/.test(글), false);
+  assert.match(글, /local: 'a\\u000db\\u2028c\\'d'/);
+  assert.match(글, /options: \['x\\u000ay'\]/);
+});
+
+test('GB3 — 생일한국이름 표는 6성 × 10이름 다대일이라 이름 하나에 생일이 5~8일 겹친다(12-20 강수아 = 6-10 · 6-20 · 6-30 · 12-10 · 12-30)', async () => {
+  const { 달표, 날표, 성표, 이름표, 생일이름, 편세우기 } = await 들이기(참여틀);
+  assert.equal(달표.length, 12);
+  assert.equal(날표.length, 31);
+  assert.equal(new Set(달표).size, 6);
+  assert.equal(new Set(날표).size, 10);
+  for (let m = 1; m <= 12; m++) assert.equal(달표[m - 1], 성표[(m - 1) % 6], `${m}월`);
+  for (let d = 1; d <= 31; d++) assert.equal(날표[d - 1], 이름표[(d - 1) % 10], `${d}일`);
+  assert.equal(생일이름(12, 20), '강수아');
+  const 날수 = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const 모음 = new Map();
+  for (let m = 1; m <= 12; m++) for (let d = 1; d <= 날수[m - 1]; d++) { const n = 생일이름(m, d); 모음.set(n, [...(모음.get(n) || []), `${m}-${d}`]); }
+  assert.equal(모음.size, 60);
+  // 2월에는 30일이 없어 2 · 8월 + 끝자리 0(이수아)만 5일 — 그래도 이름 하나가 한 날짜로 풀리지 않는다
+  for (const [n, 날들] of 모음) assert.ok(날들.length >= (n === '이수아' ? 5 : 6), `${n}: ${날들.length}일`);
+  assert.equal(모음.get('강수아').length, 6);
+  for (const d of ['6-10', '6-20', '6-30', '12-10', '12-20', '12-30']) assert.ok(모음.get('강수아').includes(d), d);
+  // 편 config.ts와 틀 기본 config.ts도 같은 표
+  const 마케팅 = 임시('참생일');
+  const 편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
+  assert.equal(편세우기({ 편폴더: 편, ...참기본(마케팅), 포맷: '생일한국이름', 실행: true }).포맷, '생일한국이름');
+  const 줄 = (글, 열쇠) => [...new RegExp(`${열쇠}: \\[([^\\]]*)\\]`).exec(글)[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
+  for (const 글 of [fs.readFileSync(path.join(편, 'remotion', 'src', 'play', 'config.ts'), 'utf8'), fs.readFileSync(path.join(참여원천, 'src', 'play', 'config.ts'), 'utf8')]) {
+    assert.deepEqual(줄(글, 'months'), [...달표]);
+    assert.deepEqual(줄(글, 'days'), [...날표]);
+  }
+  // copy.ts 확정 문구표는 건드리지 않았다(이 반영은 표 값만 바꾼다)
+  assert.match(fs.readFileSync(path.join(참여원천, 'src', 'play', 'copy.ts'), 'utf8'), /생일한국이름: \{/);
+});
+
+test('GB4 — 이미 예약됨 · 게시됨인 편은 두 편틀 모두 --덮어쓰기로도 다시 세우지 않는다(준비.json 상태 · 판 상태 · 게시결과.json)', async () => {
+  const 참 = await 들이기(참여틀);
+  const 손 = await 들이기(손글씨틀);
+  const 마케팅 = 임시('게시막기');
+  const 참편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
+  const 손편 = path.join(마케팅, 'LAB_손글씨이름_노민_mn_20261215');
+  const 참세움 = (o = {}) => 참.편세우기({ 편폴더: 참편, ...참기본(마케팅), 실행: true, ...o });
+  const 손세움 = (o = {}) => 손.편세우기({ 편폴더: 손편, 이름: 'Номин', 실행: true, ...손기본(), ...o });
+  참세움();
+  손세움();
+  const 고치기 = (편, f) => { const p = path.join(편, '게시', '준비.json'); const j = JSON.parse(fs.readFileSync(p, 'utf8')); f(j); fs.writeFileSync(p, JSON.stringify(j, null, 2)); };
+  const 경우들 = [
+    ['준비.json 상태 예약됨', (편) => 고치기(편, (j) => { j.상태 = '예약됨'; })],
+    ['판 하나 게시됨', (편) => 고치기(편, (j) => { j.상태 = '제작 중'; j.판[0].상태 = '게시됨'; })],
+    ['게시결과.json 예약됨', (편) => { 고치기(편, (j) => { delete j.판[0].상태; }); fs.writeFileSync(path.join(편, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-instagram', 상태: '예약됨', 시각: '2026-12-16T14:00:00+09:00' }] })); }],
+    ['깨진 게시결과.json', (편) => fs.writeFileSync(path.join(편, '게시', '게시결과.json'), '{ 깨짐')],
+  ];
+  for (const [뜻, 만들기] of 경우들) {
+    for (const [편, 세움, 모듈] of [[참편, 참세움, 참], [손편, 손세움, 손]]) {
+      만들기(편);
+      const 옛 = fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8');
+      assert.throws(() => 세움({ 덮어쓰기: true }), (e) => e instanceof 모듈.편틀오류 && /예약 · 게시/.test(e.message), `${뜻} ${path.basename(편)}`);
+      assert.equal(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'), 옛, `${뜻} 그대로`);
+    }
+  }
+  // 게시 기록이 없으면 --덮어쓰기는 된다
+  for (const 편 of [참편, 손편]) { fs.rmSync(path.join(편, '게시', '게시결과.json')); 고치기(편, (j) => { j.상태 = '제작 중'; for (const p of j.판) delete p.상태; }); }
+  assert.equal(참세움({ 덮어쓰기: true }).실행, true);
+  assert.equal(손세움({ 덮어쓰기: true }).실행, true);
+});
+
+test('GB5 · GB6 — 깨진 준비.json은 멈추고, 표준 접두가 아닌 폴더 · 다른 편이 쥔 같은 슬롯은 --덮어쓰기여도 멈춘다(자기 자신 덮어쓰기는 된다)', async () => {
+  const { 편세우기, 편틀오류, 참여편목록 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참충돌');
+  const 세움 = (이름, o = {}) => 편세우기({ 편폴더: path.join(마케팅, 이름), ...참기본(마케팅), 실행: true, ...o });
+  const 멈춤 = (이름, o, re) => assert.throws(() => 세움(이름, o), (e) => e instanceof 편틀오류 && re.test(e.message), `${이름} ${JSON.stringify(o)}`);
+  // GB6 — 비표준 접두
+  멈춤('겨울참여_mn_20261215', { 형식: '참여그래픽' }, /LAB_참여그래픽_으로 시작/);
+  멈춤('겨울참여_mn_20261215', { 포맷: '참여한글퀴즈', 한글: '사랑', 보기: 'a|b|c', 정답: '1' }, /LAB_댓글참여_으로 시작/);
+  assert.equal(fs.existsSync(path.join(마케팅, '겨울참여_mn_20261215')), false);
+  // GB6 — 다른 편이 같은 슬롯
+  세움('LAB_참여그래픽_mn_20261215');
+  멈춤('LAB_참여그래픽_mn_20261215b', { 슬롯: '2026-12-16' }, /같은 슬롯/);
+  멈춤('LAB_참여그래픽_mn_20261215b', { 슬롯: '2026-12-16', 덮어쓰기: true }, /같은 슬롯/);
+  assert.equal(fs.existsSync(path.join(마케팅, 'LAB_참여그래픽_mn_20261215b')), false);
+  assert.equal(세움('LAB_참여그래픽_mn_20261215', { 덮어쓰기: true }).슬롯, '2026-12-16', '자기 자신은 다시 세운다');
+  // 다른 언어 · 다른 형식은 같은 날이어도 따로
+  assert.equal(세움('LAB_참여그래픽_vi_20261215', { 언어: 'vi' }).언어, 'vi');
+  // GB5 — 다른 편의 깨진 준비.json
+  const 깨진 = path.join(마케팅, 'LAB_참여그래픽_mn_20261210');
+  fs.mkdirSync(path.join(깨진, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(깨진, '게시', '준비.json'), '{ "슬롯": "2026-12-18", ');
+  멈춤('LAB_참여그래픽_mn_20261217', {}, /깨진 준비\.json/);
+  멈춤('LAB_참여그래픽_mn_20261217', { 덮어쓰기: true }, /깨진 준비\.json/);
+  assert.throws(() => 참여편목록(마케팅), (e) => e instanceof 편틀오류 && /LAB_참여그래픽_mn_20261210/.test(e.message));
+  fs.writeFileSync(path.join(깨진, '게시', '준비.json'), '[1, 2]');
+  멈춤('LAB_참여그래픽_mn_20261217', {}, /깨진 준비\.json/);
+  assert.equal(fs.existsSync(path.join(마케팅, 'LAB_참여그래픽_mn_20261217')), false);
+});
+
+test('GB7 · GB8 — 3초발음퀴즈는 음성필수 · 남은일 첫 줄 [필수], Film.tsx는 vo.ko 없으면 렌더를 멈추고, 화면 한국어는 문장부호까지 원문 그대로', async () => {
+  const { 편세우기, 음성필수줄 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참음성');
+  const 편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
+  const r = 편세우기({ 편폴더: 편, ...참기본(마케팅), 포맷: '3초발음퀴즈', 실행: true });
+  assert.equal(r.남은일[0], 음성필수줄);
+  assert.equal(r.남은일[0], '[필수] 3초발음퀴즈 정답 발음 오디오(remotion/public/vo/ko.wav) 배치 및 config.ts vo.ko 설정 전 렌더·게시 금지');
+  assert.equal(준비읽기(편).음성필수, true);
+  assert.match(fs.readFileSync(path.join(편, '기획.md'), 'utf8'), /\[필수\] 정답 발음 소리/);
+  const 다른 = 편세우기({ 편폴더: path.join(마케팅, 'LAB_참여그래픽_mn_20261217'), ...참기본(마케팅), 포맷: '생일한국이름', 실행: true });
+  assert.equal(다른.남은일.includes(음성필수줄), false);
+  assert.equal(준비읽기(path.join(마케팅, 'LAB_참여그래픽_mn_20261217')).음성필수, undefined);
+  const 필름 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'Film.tsx'), 'utf8');
+  assert.match(필름, /if \(CONFIG\.format === '3초발음퀴즈' && !CONFIG\.vo\.ko\) throw new Error\(VOICE_REQUIRED_ERROR\);/);
+  assert.match(필름, /3초발음퀴즈는 정답 발음 오디오\(vo\.ko\)가 필요합니다 — 음성 파일을 배치한 뒤 렌더하세요\./);
+  // GB8 — 획순은 한글 음절만, 완성 문구는 원문(KOREAN_TEXT)
+  const 시간표 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'timeline.ts'), 'utf8');
+  assert.match(시간표, /export const KOREAN_TEXT = CONFIG\.korean\.trim\(\);/);
+  assert.match(시간표, /\[\.\.\.w\]\.filter\(\(c\) => HANGUL\.test\(c\)\)/, '획순에는 한글 음절만');
+  assert.match(필름, /\{KOREAN_TEXT\}<\/div>/, 'Write 장면이 원문을 보인다');
+  assert.match(필름, /const ko = KOREAN_TEXT;/);
+  // 편 config.ts에는 문장부호가 그대로 들어간다 — 「괜찮아요?」와 「괜찮아요.」가 다른 화면
+  const 물음 = path.join(마케팅, 'LAB_참여그래픽_mn_20261219');
+  편세우기({ 편폴더: 물음, ...참기본(마케팅), 포맷: '댓글한줄한글', 한글: '괜찮아요?', 원문: 'Are you okay?', 실행: true });
+  assert.match(fs.readFileSync(path.join(물음, 'remotion', 'src', 'play', 'config.ts'), 'utf8'), /korean: '괜찮아요\?'/);
+});
+
+// ─────────────────────────────── 2026-12-09 핵심 등급(카본 high · GPT 6.2 아스트라 xhigh) 반영 — Worker 5A ───────────────────────────────
+const 손원천 = path.join(REPO, 'docs', '마케팅', 'LAB_손글씨이름틀', '틀', 'remotion', 'src');
+const 손글 = (안) => fs.readFileSync(path.join(손원천, ...안.split('/')), 'utf8');
+const 잠깐 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const 손오류 = (re) => (e) => e && e.constructor && e.constructor.name === '편틀오류' && re.test(e.message);
+
+test('GA1 — TOP3 화면은 Top3Film.tsx(Top3.tsx 삭제) · 확장자를 뺀 이름이 대소문자 무시로 겹치지 않는다(Windows top3.ts 충돌 없음)', async () => {
+  const { 틀파일들, 변주전용파일 } = await 들이기(손글씨틀);
+  assert.ok(틀파일들.includes('src/name/Top3Film.tsx'));
+  assert.ok(!틀파일들.includes('src/name/Top3.tsx'));
+  assert.ok(변주전용파일.includes('remotion/src/name/Top3Film.tsx') && !변주전용파일.includes('remotion/src/name/Top3.tsx'));
+  assert.equal(fs.existsSync(path.join(손원천, 'name', 'Top3.tsx')), false);
+  for (const 안 of 틀파일들) assert.ok(fs.existsSync(path.join(손원천, '..', ...안.split('/'))), 안);
+  // 같은 폴더에서 확장자를 뺀 이름(TypeScript가 './x'로 찾는 이름)이 대소문자 무시로 둘이면 NTFS에서 엉킨다
+  const 걷기 = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [d, ...걷기(path.join(d, e.name))] : [])).concat([d]);
+  for (const d of new Set(걷기(손원천))) {
+    const 이름들 = fs.readdirSync(d).map((x) => x.replace(/\.(tsx?|jsx?|json)$/, '').toLowerCase());
+    assert.equal(new Set(이름들).size, 이름들.length, `${path.relative(REPO, d)}: ${이름들.join(', ')}`);
+  }
+  assert.match(손글('name/Film.tsx'), /^export \{ Top3Film \} from '\.\/Top3Film';$/m);
+  assert.doesNotMatch(손글('name/Film.tsx'), /from '\.\/Top3'/);
+});
+
+test('GA2 · A1 — 일본어 원명은 화면 글자 수(りょう = 3)로 세고, en · pt-BR 확정 문구는 1이면 단수(나머지 문구 그대로)', async () => {
+  const { 화면문구읽기 } = await 들이기(손글씨틀);
+  const 필름 = 손글('name/Film.tsx');
+  assert.match(필름, /three: LOC\.origSyl\(LANG === 'ja' \? \[\.\.\.NAME\.mn\]\.length : NAME\.mnSyl\.length\)/);
+  assert.match(손글('name/Top3Film.tsx'), /sylLines\(LANG === 'ja' \? \[\.\.\.\(x\.item\.display \?\? x\.item\.name\)\]\.length : x\.item\.origSyllables\.length,/);
+  assert.equal([...'りょう'].length, 3, 'りょう는 3글자(요음 묶음 [りょ, う]은 2)');
+  const L = 화면문구읽기().LOCALE_UI;
+  assert.equal(L.en.origSyl(1), 'In English: 1 syllable');
+  assert.equal(L.en.origSyl(3), 'In English: 3 syllables');
+  assert.equal(L.en.koSyl(1), '→ In Hangul: 1 block!');
+  assert.equal(L.en.koSyl(2), '→ In Hangul: 2 blocks!');
+  assert.equal(L['pt-BR'].origSyl(1), 'Em português 1 sílaba');
+  assert.equal(L['pt-BR'].origSyl(4), 'Em português 4 sílabas');
+  assert.equal(L['pt-BR'].koSyl(1), '→ Em Hangul 1 bloco!');
+  assert.equal(L['pt-BR'].koSyl(3), '→ Em Hangul 3 blocos!');
+  // 나머지 언어 문구는 그대로
+  assert.equal(L.vi.origSyl(1), 'Tiếng Việt 1 âm tiết');
+  assert.equal(L.ja.origSyl(3), '日本語 3文字');
+  assert.equal(L.uz.koSyl(2), '→ Hangulda 2 boʻgʻin!');
+});
+
+test('A2 · A4 · GA4 · GA5 — top3.ts: TOP3만 items 3개 강제 · 첫 칸은 훅 뒤 · 음절 소리 기본값으로 NaN 차단 · 끝 길이는 링크 + 2.6초 이상', () => {
+  const 글 = 손글('name/top3.ts');
+  assert.match(글, /if \(CONFIG\.variant === 'TOP3' && \(!Array\.isArray\(CONFIG\.items\) \|\| CONFIG\.items\.length !== 3\)\) throw new Error\('TOP3 변주는 items 3개가 필요합니다'\);/);
+  assert.match(글, /const start = i === 0 \? Math\.max\(1\.6, hookEnd \+ 0\.15\) : cursor;/);
+  assert.match(글, /sylVo\[k - 1\] \?\? 0\.45/);
+  assert.match(글, /const sylVo = n\.sylX\.map\(/, '소리 길이는 실제 획 음절 수 기준');
+  assert.match(글, /total: Math\.ceil\(Math\.max\(cta \+ CONFIG\.vo\.cta \+ 0\.65, end \+ 2\.6\) \* 2\) \/ 2/);
+  // 끝 길이 셈 재현 — 짧은 vo.cta(1.0초)에서도 링크(end + 2.0) 뒤까지 간다
+  const 끝 = (end, voCta) => Math.ceil(Math.max(end + 0.15 + voCta + 0.65, end + 2.6) * 2) / 2;
+  assert.ok(끝(15, 1.0) >= 15 + 2.6);
+  assert.equal(끝(15, 4.0), Math.ceil((15 + 0.15 + 4.0 + 0.65) * 2) / 2, '긴 vo.cta는 예전 셈 그대로');
+});
+
+test('A3 · A5 · GA3 — fitSize는 mn도 좁은 폭(672)에서 줄이고, 이름표 머리 글은 한 줄 · 폭 맞춤, timeline.ts는 display 없는 옛 NameConfig와도 맞는다', () => {
+  const 글 = 손글('name/Film.tsx');
+  const 줄 = (이름) => { const m = new RegExp(`^export const ${이름} = .*$`, 'm').exec(글); assert.ok(m, 이름); return m[0].replace(/^export /, '').replace(/\((\w+): (?:string|number)/g, '($1').replace(/, (\w+): (?:string|number)/g, ', $1'); };
+  const 만들기 = (LANG) => new Function('LANG', `${줄('WIDE_CHAR')}\n${줄('textEm')}\n${줄('fitSize')}\nreturn fitSize;`)(LANG);
+  const mn = 만들기('mn');
+  const 긴몽골 = 'Мөнх-Эрдэнэ → 뭉흐에르데네 Мөнх-Эрдэнэ';
+  assert.equal(mn(긴몽골, 44), 44, 'mn 기본 폭(740) 알약은 예전 그대로');
+  assert.ok(mn(긴몽골, 44, 672) < 44, 'mn도 좁은 폭(뜻 카드 672)에서는 줄인다');
+  assert.ok(mn(긴몽골, 44, 672) * (긴몽골.length * 0.6) <= 672 + 1);
+  assert.match(글, /fontSize: fitSize\(top, top\.length > 8 \? 78 : 96, STICKER\.w - 40\), whiteSpace: 'nowrap'/);
+  const uz = 만들기('uz');
+  assert.ok(uz('SIZNING NAVBAT', 78, 760) * 'SIZNING NAVBAT'.length * 0.6 <= 760, '우즈베크 머리 글은 이름표 폭 안 한 줄');
+  assert.match(손글('name/timeline.ts'), /\('display' in CONFIG \? \(CONFIG as \{ display\?: string \}\)\.display : undefined\) \?\? CONFIG\.mongolian/);
+  assert.doesNotMatch(손글('name/timeline.ts'), /CONFIG\.display \?\?/);
+});
+
+test('B2 · GB1 · GB2 — 게시 상태 막기는 --보충 · 새로 세우기에도 걸리고, 판이 배열이 아닌 기록 · 깨진 준비.json · 깨진 config.ts는 멈춘다(없는 파일만 빈 값)', async () => {
+  const { 편세우기, 게시상태막기, 자기이름읽기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손상태');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_노민_mn_20261209');
+  편세우기({ 편폴더: 편, 이름: 'Номин', 실행: true, ...손기본() });
+  const 준비파일 = path.join(편, '게시', '준비.json');
+  const 옛 = fs.readFileSync(준비파일, 'utf8');
+  // 예약됨 편은 --보충도 멈춘다
+  fs.writeFileSync(준비파일, JSON.stringify({ ...JSON.parse(옛), 상태: '예약됨' }));
+  assert.throws(() => 편세우기({ 편폴더: 편, 보충: true, 실행: true, ...손기본() }), 손오류(/예약 · 게시된 편/));
+  // 판이 배열이 아니면 손상된 기록
+  fs.writeFileSync(준비파일, JSON.stringify({ ...JSON.parse(옛), 판: { 계정: 'lab-instagram', 상태: '게시됨' } }));
+  assert.throws(() => 게시상태막기(편), 손오류(/판이 배열이 아니다/));
+  assert.throws(() => 편세우기({ 편폴더: 편, 보충: true, ...손기본() }), 손오류(/판이 배열이 아니다/));
+  // 깨진 준비.json은 --보충 · --덮어쓰기 모두 멈춘다
+  fs.writeFileSync(준비파일, '{ "손글씨이름": ');
+  assert.throws(() => 자기이름읽기(편), 손오류(/준비\.json/));
+  assert.throws(() => 편세우기({ 편폴더: 편, 이름: 'Номин', 덮어쓰기: true, ...손기본() }), 손오류(/준비\.json/));
+  fs.writeFileSync(준비파일, 옛);
+  // 준비.json 없이 게시결과.json만 게시됨이어도 새로 세우기를 멈춘다
+  const 편2 = path.join(마케팅, 'LAB_손글씨이름_훌란_mn_20261209');
+  fs.mkdirSync(path.join(편2, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(편2, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-youtube', 상태: '게시됨' }] }));
+  assert.throws(() => 편세우기({ 편폴더: 편2, 이름: 'Хулан', 실행: true, ...손기본() }), 손오류(/예약 · 게시된 편/));
+  fs.writeFileSync(path.join(편2, '게시', '게시결과.json'), '{ 깨짐');
+  assert.throws(() => 편세우기({ 편폴더: 편2, 이름: 'Хулан', ...손기본() }), 손오류(/게시결과\.json/));
+  assert.equal(fs.existsSync(path.join(편2, 'remotion')), false);
+  // 깨진 config.ts(mongolian 칸이 끊김)는 멈추고, 없는 파일만 빈 값
+  const 편3 = path.join(마케팅, 'LAB_손글씨이름_빈_mn_20261209');
+  assert.deepEqual(자기이름읽기(편3), { 이름: null, 한글: null });
+  fs.mkdirSync(path.join(편3, 'remotion', 'src', 'name'), { recursive: true });
+  fs.writeFileSync(path.join(편3, 'remotion', 'src', 'name', 'config.ts'), "export const CONFIG = {\n  mongolian: 'Номин,\n};\n");
+  assert.throws(() => 자기이름읽기(편3), 손오류(/config\.ts/));
+  assert.throws(() => 편세우기({ 편폴더: 편3, 이름: 'Номин', 덮어쓰기: true, ...손기본() }), 손오류(/config\.ts/));
+});
+
+test('B3 · GB13 — サクラ 편은 --보충 --이름 Sakura · --덮어쓰기 --이름 Sakura에서도 같은 이름으로 보고 원래 표기 サクラ를 지킨다(TOP3 포함)', async () => {
+  const { 편세우기, 이름같은가, 자기이름읽기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손원래');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_사쿠라_ja_20261215');
+  편세우기({ 편폴더: 편, 언어: 'ja', 이름: 'サクラ', 실행: true, ...손기본() });
+  assert.equal(준비읽기(편).손글씨이름.원래이름, 'サクラ');
+  assert.match(손설정읽기(편), /display: 'サクラ'/);
+  assert.equal(이름같은가('Sakura', { 이름: 'Sakura', 원래이름: 'サクラ' }, 'ja'), true);
+  assert.equal(이름같은가('サクラ', { 이름: 'Sakura', 원래이름: null }, 'ja'), true, '변환기 이름(サクラ → Sakura)으로도 견준다');
+  assert.equal(이름같은가('Hana', { 이름: 'Sakura', 원래이름: 'サクラ' }, 'ja'), false);
+  fs.rmSync(path.join(편, 'remotion', 'src', 'lib', 'fonts.ts'));
+  const 옛설정 = 손설정읽기(편);
+  const r = 편세우기({ 편폴더: 편, 이름: 'Sakura', 보충: true, 실행: true, ...손기본() });
+  assert.deepEqual(r.쓸것, ['remotion/src/lib/fonts.ts']);
+  assert.equal(손설정읽기(편), 옛설정);
+  assert.throws(() => 편세우기({ 편폴더: 편, 이름: 'Hana', 보충: true, ...손기본() }), 손오류(/--보충은 이 편의 이름/));
+  // 덮어쓰기 — Sakura로 다시 세워도 화면 표기는 さくら가 아니라 サクラ
+  편세우기({ 편폴더: 편, 이름: 'Sakura', 덮어쓰기: true, 실행: true, ...손기본() });
+  assert.match(손설정읽기(편), /display: 'サクラ'/);
+  assert.equal(준비읽기(편).손글씨이름.원래이름, 'サクラ');
+  // 준비.json이 없으면 config.ts display에서 원래 표기를 되살린다
+  fs.rmSync(path.join(편, '게시', '준비.json'));
+  assert.equal(자기이름읽기(편).원래이름, 'サクラ');
+  // TOP3 — 세 이름의 원래 표기도 준비.json · config.ts에 남고 다시 세워도 지킨다
+  const 탑 = path.join(마케팅, 'LAB_손글씨이름_top3_ja_20261217');
+  편세우기({ 편폴더: 탑, 언어: 'ja', 변주: 'TOP3', 이름들: 'サクラ,りょう,Yuki', 실행: true, ...손기본() });
+  assert.equal(준비읽기(탑).손글씨이름.이름들[0].원래이름, 'サクラ');
+  편세우기({ 편폴더: 탑, 변주: 'TOP3', 이름들: 'Sakura,りょう,Yuki', 덮어쓰기: true, 실행: true, ...손기본() });
+  assert.match(손설정읽기(탑), /name: 'Sakura', display: 'サクラ'/);
+});
+
+test('B4 · GB12 — pt-BR gu · qu는 e · i 앞에서만 한 자음(Gustavo 3음절), en Mia 소리 조각은 mi · a', async () => {
+  const { 라틴음절, 라틴조각 } = await 들이기(손글씨틀);
+  assert.deepEqual(라틴음절('Gustavo', 'pt-BR'), ['Gus', 'ta', 'vo']);
+  assert.deepEqual(라틴음절('Augusto', 'pt-BR'), ['Au', 'gus', 'to']);
+  assert.deepEqual(라틴음절('Guilherme', 'pt-BR'), ['Gui', 'lher', 'me'], 'gui는 한 자음 + i');
+  assert.deepEqual(라틴음절('Raquel', 'pt-BR'), ['Ra', 'quel']);
+  assert.deepEqual(라틴음절('Mia', 'en'), ['Mi', 'a']);
+  assert.deepEqual(라틴조각('Mia', ['미', '아'], 'en'), ['mi', 'a']);
+  assert.deepEqual(라틴조각('Liam', ['리', '엄'], 'en'), ['li', 'am']);
+  assert.deepEqual(라틴조각('Noah', ['노', '아'], 'en'), ['no', 'ah']);
+});
+
+test('B5 · GB14 — TOP3 --다음이름 출처의 요청수도 쓰는 차례(3위 → 1위)로 적고, 개수 오류는 이름을 그대로 보인다', async () => {
+  const { 세이름정하기 } = await 들이기(손글씨틀);
+  const 뿌리 = 임시('손역순');
+  const 장부 = 후보장부(뿌리, [
+    { 이름: 'Номин', 한글: '노민', 음절: ['노', '민'], 요청수: 9, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false },
+    { 이름: 'Хулан', 한글: '훌란', 음절: ['훌', '란'], 요청수: 5, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false },
+    { 이름: 'Амина', 한글: '아미나', 음절: ['아', '미', '나'], 요청수: 2, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false },
+  ]);
+  const r = 세이름정하기({ 다음이름: true, 후보파일: 장부, 마케팅폴더: 뿌리 });
+  assert.deepEqual(r.map((x) => x.이름), ['Амина', 'Хулан', 'Номин'], '마지막이 요청 1위');
+  assert.match(r[0].출처, /요청 2 · 5 · 9건 — 마지막이 1위/);
+  assert.throws(() => 세이름정하기({ 이름들: [{ 이름: 'Номин' }, { 이름: 'Хулан' }] }), (e) => /Номин,Хулан/.test(e.message) && !/object Object/.test(e.message));
+});
+
+test('GB3 — 같은 폴더 다른 손글씨이름 편이 쥔 (언어, 슬롯)은 자동 선택이 건너뛰고, 명시 --슬롯은 --덮어쓰기여도 멈춘다 · 깨진 준비.json은 멈춘다', async () => {
+  const { 편세우기, 손글씨점유 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손슬롯');
+  const 세움 = (이름, o = {}) => 편세우기({ 편폴더: path.join(마케팅, 이름), 실행: true, ...손기본(), ...o });
+  assert.equal(세움('LAB_손글씨이름_a_mn_20261209', { 이름: 'Номин' }).슬롯, '2026-12-10');
+  assert.equal(세움('LAB_손글씨이름_b_mn_20261209', { 이름: 'Хулан' }).슬롯, '2026-12-11', '12-10은 a가 쥐었다');
+  assert.throws(() => 세움('LAB_손글씨이름_c_mn_20261209', { 이름: 'Амина', 슬롯: '2026-12-10' }), 손오류(/같은 슬롯/));
+  assert.throws(() => 세움('LAB_손글씨이름_b_mn_20261209', { 이름: 'Хулан', 슬롯: '2026-12-10', 덮어쓰기: true }), 손오류(/같은 슬롯/));
+  // 자기 편은 빼고 본다 — 제 슬롯으로 다시 세우기는 된다
+  assert.equal(세움('LAB_손글씨이름_a_mn_20261209', { 이름: 'Номин', 덮어쓰기: true }).슬롯, '2026-12-10');
+  // 다른 언어는 같은 날이어도 따로
+  assert.equal(손글씨점유([마케팅]).get('mn|2026-12-10').length, 1);
+  // --마케팅폴더가 다르면 그 폴더와 편 부모 폴더를 모두 본다
+  const 다른 = 임시('손슬롯다른');
+  assert.throws(() => 편세우기({ 편폴더: path.join(다른, 'LAB_손글씨이름_d_mn_20261209'), 이름: 'Амина', 슬롯: '2026-12-11', 마케팅폴더: 마케팅, ...손기본() }), 손오류(/같은 슬롯/));
+  const 깨진 = path.join(마케팅, 'LAB_손글씨이름_x_mn_20261209');
+  fs.mkdirSync(path.join(깨진, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(깨진, '게시', '준비.json'), '{ "슬롯": ');
+  assert.throws(() => 세움('LAB_손글씨이름_e_mn_20261209', { 이름: 'Амина' }), 손오류(/깨진 준비\.json/));
+  fs.writeFileSync(path.join(깨진, '게시', '준비.json'), JSON.stringify({ 슬롯: '2026-02-30' }));
+  assert.throws(() => 세움('LAB_손글씨이름_e_mn_20261209', { 이름: 'Амина' }), 손오류(/슬롯/));
+  assert.equal(fs.existsSync(path.join(마케팅, 'LAB_손글씨이름_e_mn_20261209')), false);
+});
+
+test('GB4 · GB9 — 편틀 원천 · 다른 전용 형식 폴더는 멈추고, 폴더 언어 조각과 --언어가 다르면 경고가 아니라 멈춘다', async () => {
+  const { 편세우기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손위험');
+  const 멈춤 = (이름, re, o = {}) => assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 이름), 이름: 'Номин', ...손기본(), ...o }), 손오류(re), 이름);
+  멈춤('LAB_손글씨이름틀', /틀 원천/);
+  멈춤('LAB_참여그래픽틀', /틀 원천/);
+  멈춤('틀', /틀 원천/);
+  for (const 이름 of ['LAB_참여그래픽_mn_20261209', 'LAB_댓글참여_mn_20261209', 'LAB_오팔린_a_mn_20261209', 'LAB_리벳_a_mn_20261209', 'LAB_PULSE_a_mn_20261209', 'LAB_노래_a_mn_20261209', 'LAB_퀴즈_a_mn_20261209']) 멈춤(이름, /다른 전용 형식/);
+  // 저장소 안 틀 원천 · tools/편틀 안도 멈춘다(미리 보기여도)
+  assert.throws(() => 편세우기({ 편폴더: path.join(REPO, 'docs', '마케팅', 'LAB_손글씨이름틀', '틀'), 이름: 'Номин', 기준건너뜀: true }), 손오류(/틀 원천/));
+  assert.throws(() => 편세우기({ 편폴더: path.join(REPO, 'tools', '편틀', 'LAB_손글씨이름_a_mn_20261209'), 이름: 'Номин', 기준건너뜀: true }), 손오류(/틀 원천/));
+  // 폴더 언어 충돌
+  멈춤('LAB_손글씨이름_린_vi_20261215', /언어 조각\(_vi_\)/);
+  멈춤('LAB_손글씨이름_노민_mn_20261215', /언어 조각\(_mn_\)/, { 언어: 'vi', 이름: 'Linh' });
+  assert.deepEqual(fs.readdirSync(마케팅), [], '아무것도 쓰지 않는다');
+});
+
+test('GB5 — --실행은 잠금을 쥔 뒤 이 편의 변주 · 이름 · 슬롯을 다시 읽는다(잠금을 기다리는 사이 바뀐 준비.json을 따른다) · 슬롯 폴더 잠금', async () => {
+  const { 편세우기, 잠금경로 } = await 들이기(손글씨틀);
+  const { OS잠금 } = require('../tools/lib/OS잠금.js');
+  const 마케팅 = 임시('손경합');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_노민_mn_20261209');
+  편세우기({ 편폴더: 편, 이름: 'Номин', 슬롯: '2026-12-12', 실행: true, ...손기본() });
+  const 준비파일 = path.join(편, '게시', '준비.json');
+  const 새준비 = JSON.stringify({ ...준비읽기(편), 손글씨변주: '뜻풀이', 슬롯: '2026-12-13', 손글씨이름: { ...준비읽기(편).손글씨이름, 뜻: 'эрдэнэ' } });
+  const 준비됨 = path.join(마케팅, '자식준비됨');
+  // 자식이 편 폴더 잠금을 쥔 채 준비.json을 뜻풀이 · 12-13으로 바꾸고 놓는다 — 부모는 잠금 앞에서는 단독으로 가늠하지만 잠금 안에서 다시 읽는다
+  const 자식글 = `const fs = require('fs'); const { OS잠금 } = require(${JSON.stringify(path.join(REPO, 'tools', 'lib', 'OS잠금.js'))});
+const [잠금파일, 준비파일, 새글, 표시] = process.argv.slice(1);
+const l = OS잠금(잠금파일, { 기다림ms: 0 }); if (l.busy) process.exit(3);
+fs.writeFileSync(표시, '1'); const 끝 = Date.now() + 500; while (Date.now() < 끝) {}
+fs.writeFileSync(준비파일, 새글); l.풀기();`;
+  const { spawn } = require('node:child_process');
+  const 자식 = spawn(process.execPath, ['-e', 자식글, 잠금경로(편, { 잠금폴더: 시험잠금 }), 준비파일, 새준비, 준비됨], { stdio: 'ignore' });
+  const 끝남 = new Promise((res) => 자식.on('exit', res));
+  for (let i = 0; i < 250 && !fs.existsSync(준비됨); i++) 잠깐(20);
+  assert.ok(fs.existsSync(준비됨), '자식이 잠금을 쥐었다');
+  const r = 편세우기({ 편폴더: 편, 보충: true, 실행: true, 잠금기다림ms: 10000, ...손기본() });
+  assert.equal(await 끝남, 0);
+  assert.equal(r.변주, '뜻풀이', '잠금 안에서 다시 읽은 변주');
+  assert.equal(r.슬롯, '2026-12-13', '잠금 안에서 다시 읽은 슬롯');
+  // 슬롯 폴더(마케팅 폴더 · 편 부모)도 잠근다 — 잠겨 있으면 멈추고 아무것도 쓰지 않는다
+  const 잠금 = OS잠금(잠금경로(path.join(마케팅, '.손글씨슬롯'), { 잠금폴더: 시험잠금 }), { 기다림ms: 0 });
+  try {
+    assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_손글씨이름_훌란_mn_20261209'), 이름: 'Хулан', 실행: true, 잠금기다림ms: 50, ...손기본() }), 손오류(/슬롯/));
+  } finally { 잠금.풀기(); }
+  assert.equal(fs.existsSync(path.join(마케팅, 'LAB_손글씨이름_훌란_mn_20261209')), false);
+});
+
+test('GB6 — --보충은 준비.json과 다른 --슬롯 · --뜻 · --한글 · --언어 · --변주를 주면 멈춘다(같은 값은 지난다)', async () => {
+  const { 편세우기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손보충불일치');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_노민_mn_20261209');
+  편세우기({ 편폴더: 편, 이름: 'Номин', 변주: '뜻풀이', 뜻: 'эрдэнэ', 슬롯: '2026-12-12', 실행: true, ...손기본() });
+  const 보충 = (o) => 편세우기({ 편폴더: 편, 보충: true, 실행: true, ...손기본(), ...o });
+  assert.throws(() => 보충({ 슬롯: '2026-12-13' }), 손오류(/준비\.json과 다른 옵션.*--슬롯/));
+  assert.throws(() => 보충({ 뜻: 'өөр' }), 손오류(/--뜻/));
+  assert.throws(() => 보충({ 한글: '노밍' }), 손오류(/--한글/));
+  assert.throws(() => 보충({ 변주: '단독' }), 손오류(/--변주/));
+  assert.throws(() => 보충({ 언어: 'vi' }), 손오류(/언어/));
+  assert.equal(보충({ 슬롯: '2026-12-12', 뜻: 'эрдэнэ', 한글: '노민', 언어: 'mn', 변주: '뜻풀이' }).쓸것.length, 0, '같은 값은 지난다');
+});
+
+test('GB7 — 설정읽기는 여러 줄로 줄바꿈한 TOP3 items도 세 항목(name · display · hangul · syllables)을 모두 되살리고 맨 위 칸과 섞지 않는다', async () => {
+  const { 설정읽기 } = await 들이기(손글씨틀);
+  const 글 = `export const CONFIG: NameConfig = {
+  mongolian: 'Хулан',
+  slotDate: '2026-12-19',
+  variant: 'TOP3',
+  items: [
+    {
+      name: 'Хулан',
+      hangul: '훌라안',
+      syllables: [
+        '훌',
+        '라',
+        '안',
+      ],
+      origSyllables: ['Ху', 'лан'],
+      vo: { syl: [0.48, 0.48, 0.48], full: 1.4 },
+    },
+    { name: 'Номин', display: 'Номин{}', hangul: '노민', syllables: ['노', '민'], hot: [false, false] },
+    {
+      name: "Амина",
+      // 주석 } ] 도 블록을 끊지 않는다
+      hangul: '아미나',
+      syllables: ['아', '미', '나'],
+    },
+  ],
+  hangul: '훌란',
+  lang: 'mn',
+};
+`;
+  const r = 설정읽기(글);
+  assert.equal(r.이름, 'Хулан');
+  assert.equal(r.한글, '훌란', '맨 위 hangul(items 안 값이 아니라)');
+  assert.equal(r.변주, 'TOP3');
+  assert.deepEqual(r.항목들.map((x) => x.이름), ['Хулан', 'Номин', 'Амина']);
+  assert.deepEqual(r.항목들[0].음절, ['훌', '라', '안']);
+  assert.equal(r.항목들[1].원래이름, 'Номин{}');
+  assert.deepEqual(r.항목들[2].음절, ['아', '미', '나']);
+});
+
+test('GB8 — TOP3 순번 음성(vo/pick/t1~t3_*)이 있으면 세 이름 순서가 이 편 기록과 같을 때만 다시 세운다', async () => {
+  const { 편세우기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손순번음성');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_top3_mn_20261209');
+  const 기본 = { 편폴더: 편, 변주: 'TOP3', 실행: true, ...손기본() };
+  편세우기({ ...기본, 이름들: 'Номин,Хулан,Амина' });
+  fs.writeFileSync(path.join(편, 'remotion', 'public', 'vo', 'pick', 't1_s1.wav'), 'RIFF');
+  assert.throws(() => 편세우기({ ...기본, 이름들: 'Хулан,Номин,Амина', 덮어쓰기: true }), 손오류(/순번 음성/));
+  assert.match(준비읽기(편).손글씨이름.이름들.map((x) => x.이름).join(','), /^Номин,Хулан,Амина$/, '그대로');
+  편세우기({ ...기본, 이름들: 'Номин,Хулан,Амина', 덮어쓰기: true });
+  // 음성을 치우면 순서를 바꿀 수 있다
+  fs.rmSync(path.join(편, 'remotion', 'public', 'vo', 'pick', 't1_s1.wav'));
+  편세우기({ ...기본, 이름들: 'Хулан,Номин,Амина', 덮어쓰기: true });
+  assert.deepEqual(준비읽기(편).손글씨이름.이름들.map((x) => x.이름), ['Хулан', 'Номин', 'Амина']);
+});
+
+test('GB10 — mn도 원장의 몽골 4계정 · 그날 「손글씨이름」 칸을 확인하고(빈 · 손상 원장은 멈춤), 출력은 예전 09:00:00+09:00 그대로', async () => {
+  const { 편세우기, 계정표읽기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손원장');
+  const 편 = (이름) => path.join(마케팅, 이름);
+  assert.throws(() => 편세우기({ 편폴더: 편('LAB_손글씨이름_a_mn_20261209'), 이름: 'Номин', 계정표: {}, ...손기본() }), 손오류(/계정이 없다: lab-instagram/));
+  const 원장 = JSON.parse(JSON.stringify(계정표읽기()));
+  delete 원장['lab-tiktok'];
+  assert.throws(() => 편세우기({ 편폴더: 편('LAB_손글씨이름_a_mn_20261209'), 이름: 'Номин', 계정표: 원장, ...손기본() }), 손오류(/lab-tiktok/));
+  const 닫힌 = JSON.parse(JSON.stringify(계정표읽기()));
+  닫힌['lab-youtube'].dailyFormatsFrom = { ...닫힌['lab-youtube'].dailyFormatsFrom, 손글씨이름: '2099-01-01' }; // 유튜브만 그 칸이 아직 안 열린 원장
+  assert.throws(() => 편세우기({ 편폴더: 편('LAB_손글씨이름_a_mn_20261209'), 이름: 'Номин', 슬롯: '2026-12-20', 계정표: 닫힌, ...손기본() }), 손오류(/열려 있지 않다/));
+  const 깨진원장 = path.join(마케팅, '깨진원장.json');
+  fs.writeFileSync(깨진원장, '{ "accounts": ');
+  assert.throws(() => 계정표읽기(깨진원장), 손오류(/계정 원장/));
+  const r = 편세우기({ 편폴더: 편('LAB_손글씨이름_a_mn_20261209'), 이름: 'Номин', 실행: true, ...손기본() });
+  assert.deepEqual(준비읽기(편('LAB_손글씨이름_a_mn_20261209')).판.map((p) => p.계정), ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']);
+  assert.deepEqual(판시각들(준비읽기(편('LAB_손글씨이름_a_mn_20261209'))), Array(4).fill(`${r.슬롯}T09:00:00+09:00`));
+  assert.equal(r.칸시각, '09:00(KST)');
+});
+
+// ── 참여그래픽틀 ──
+test('B1 · GB11 — 참여그래픽 Film.tsx 전각 폭(가나 · 전각 문장부호 1.0, 반각 - 0.56)과 timeline.ts 한글 어절 전체 획순(3어절 자르기 없음 · 음절 상한만)', () => {
+  const 필름 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'Film.tsx'), 'utf8');
+  const m = /^const WIDE = (\/.*\/);$/m.exec(필름);
+  assert.ok(m);
+  assert.equal(m[1], '/[' + ['1100-\\u11FF', '3000-\\u30FF', '3400-\\u9FFF', 'AC00-\\uD7AF', 'F900-\\uFAFF', 'FF00-\\uFFEF'].map((x) => `\\u${x}`).join('') + ']/');
+  const WIDE = new Function(`return ${m[1]};`)();
+  for (const c of ['あ', 'ア', 'ー', '、', '「', '漢', '한', 'ᄀ', '！']) assert.ok(WIDE.test(c), c);
+  for (const c of ['-', 'a', 'Ж', '1', ' ']) assert.equal(WIDE.test(c), false, c);
+  const 시간표 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'timeline.ts'), 'utf8');
+  const 낱말줄 = /const words = .*$/m.exec(시간표)[0];
+  assert.doesNotMatch(낱말줄, /slice\(0, 3\)/, '어절을 자르지 않는다');
+  assert.match(시간표, /export const MAX_SYL = 24;/);
+  assert.match(시간표, /if \(chars > MAX_SYL\) throw new Error/);
+  assert.match(시간표, /Math\.floor\(MAX_H \/ \(words\.length \* 1\.22\)\)/, '넷 이상 어절은 칸을 줄여 높이 안에');
+});
+
+test('C1 · GC1 · GC2 · C2 · GC9 — 괄호 · 따옴표 · 콜론 · 전각 핸들, SNS · 단축 링크 · 맨 도메인, 괄호 · 8자리 · 국제 번호, 문장부호뿐인 --한글, 겹친 --보기는 멈춘다', async () => {
+  const { 내용정하기, 개인정보꼴 } = await 들이기(참여틀);
+  const 걸림꼴 = (글) => (개인정보꼴.find(([, re]) => re.test(글)) || [null])[0];
+  for (const 글 of ['(@user_01)', '「@sakura_jp」', 'ID:@user_01', '日本語の@user です', '＠user', 'こんにちは@さくら']) assert.equal(걸림꼴(글), '@핸들', 글);
+  for (const 글 of ['t.me/abcd', 'wa.me/123', 'bit.ly/x1', 'youtu.be/xyz', 'instagram.com/someone', 'tiktok.com/@x', 'example.com', 'shop.vn/item', 'my-site.io', 'http://x.io']) assert.equal(걸림꼴(글), '링크', 글);
+  for (const 글 of ['(202) 555-0100', '12345678', '+82 10 1234 5678', '99 11 22 33', '1234567']) assert.equal(걸림꼴(글), '전화번호 · 긴 숫자열', 글);
+  assert.equal(걸림꼴('mail me a@b.mn'), '이메일');
+  for (const 글 of ['I am 20 years old @ home', 'synk.im/name', '2026년 12월', 'Tôi 25 tuổi', '123456', 'a@ b']) assert.equal(걸림꼴(글), null, 글);
+  assert.throws(() => 내용정하기('댓글사연풀이', { 한글: '괜찮아요', 원문: 'DM me (@user_01)', 풀이: 'ok' }), /@핸들/);
+  assert.throws(() => 내용정하기('댓글사연풀이', { 한글: '괜찮아요', 원문: 'call (202) 555-0100', 풀이: 'ok' }), /전화번호/);
+  // C2 — 완성형 한글이 하나도 없으면 멈춘다
+  assert.throws(() => 내용정하기('댓글한줄한글', { 한글: '???' }), /완성형 한글이 1자 이상/);
+  assert.throws(() => 내용정하기('댓글한줄한글', { 한글: '?!' }), /완성형 한글이 1자 이상/);
+  assert.equal(내용정하기('댓글한줄한글', { 한글: '정말?!' }).한글, '정말?!');
+  // GC9 — 겹친 보기
+  assert.throws(() => 내용정하기('3초발음퀴즈', { 보기: '달|달|탈' }), /서로 달라야/);
+  assert.throws(() => 내용정하기('참여한글퀴즈', { 한글: '사랑', 보기: 'Love| love |hate', 정답: '1' }), /서로 달라야/);
+  assert.deepEqual(내용정하기('3초발음퀴즈', { 보기: '달|딸|탈' }).보기, ['달', '딸', '탈']);
+});
+
+test('GC8 — 3초발음퀴즈 기본 정답은 슬롯 날짜 글자 해시 — 21일 간격 같은 요일(2027-01-03 · 01-24 · 02-14)에도 셋이 갈린다', async () => {
+  const { 기본정답, 내용정하기 } = await 들이기(참여틀);
+  const 셋 = ['2027-01-03', '2027-01-24', '2027-02-14'].map(기본정답);
+  assert.equal(new Set(셋).size, 3, 셋.join(','));
+  for (const d of ['2026-12-16', '2027-01-03']) {
+    assert.ok([1, 2, 3].includes(기본정답(d)));
+    assert.equal(내용정하기('3초발음퀴즈', {}, d).정답, 기본정답(d), '내용정하기 기본 정답');
+  }
+  assert.equal(내용정하기('3초발음퀴즈', { 정답: '3' }, '2027-01-03').정답, 3, '--정답이 이긴다');
+});
+
+test('C3 · GC4 — 다른 편 준비.json: BOM은 지나고, 깨진 슬롯 · 지원 밖 언어는 조용히 넘기지 않고 멈춘다', async () => {
+  const { 참여편목록, 편틀오류 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참손상');
+  const 놓기 = (이름, 글) => { fs.mkdirSync(path.join(마케팅, 이름, '게시'), { recursive: true }); fs.writeFileSync(path.join(마케팅, 이름, '게시', '준비.json'), 글); };
+  놓기('LAB_참여그래픽_mn_20261215', `\uFEFF${JSON.stringify({ 형식: '참여그래픽', 슬롯: '2026-12-16', 참여포맷: '생일한국이름', 언어: 'mn' })}`);
+  assert.deepEqual(참여편목록(마케팅).map((x) => [x.이름, x.날짜, x.언어]), [['LAB_참여그래픽_mn_20261215', '2026-12-16', 'mn']]);
+  놓기('LAB_참여그래픽_mn_20261217', JSON.stringify({ 형식: '참여그래픽', 슬롯: '2026-02-30' }));
+  assert.throws(() => 참여편목록(마케팅), (e) => e instanceof 편틀오류 && /슬롯/.test(e.message) && /20261217/.test(e.message));
+  놓기('LAB_참여그래픽_mn_20261217', JSON.stringify({ 형식: '참여그래픽', 슬롯: '2026-12-18', 언어: 'ko' }));
+  assert.throws(() => 참여편목록(마케팅), (e) => e instanceof 편틀오류 && /언어/.test(e.message));
+  놓기('LAB_참여그래픽_mn_20261217', JSON.stringify({ 형식: '참여그래픽', 슬롯: '2026-12-18', 언어: 'mn' }));
+  assert.equal(참여편목록(마케팅).length, 2);
+});
+
+test('GC3 · GC5 · GC6 · GC7 — 마케팅 폴더와 편 부모를 모두 보고 잠그며, 폴더 언어 충돌은 멈추고, 빈 칸 안내는 옵션으로 다시 세우기, 시작일은 대상 계정 현지 날짜', async () => {
+  const { 편세우기, 편틀오류, 현지오늘 } = await 들이기(참여틀);
+  const { 잠금경로 } = await 들이기(손글씨틀);
+  const { OS잠금 } = require('../tools/lib/OS잠금.js');
+  const 마케팅 = 임시('참두폴더A');
+  const 부모 = 임시('참두폴더B');
+  편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_mn_20261215'), ...참기본(부모), 슬롯: '2026-12-16', 실행: true });
+  // GC3 — --마케팅폴더가 달라도 편 부모(B)의 같은 슬롯 편을 본다
+  assert.throws(() => 편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_x_mn_20261215'), ...참기본(마케팅), 슬롯: '2026-12-16' }), (e) => e instanceof 편틀오류 && /같은 슬롯/.test(e.message));
+  const 잠금 = OS잠금(잠금경로(path.join(부모, '.참여순번'), { 잠금폴더: 시험잠금 }), { 기다림ms: 0 });
+  try {
+    assert.throws(() => 편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_y_mn_20261217'), ...참기본(마케팅), 실행: true, 잠금기다림ms: 50 }), (e) => e instanceof 편틀오류 && /참여 순번/.test(e.message));
+  } finally { 잠금.풀기(); }
+  assert.equal(fs.existsSync(path.join(부모, 'LAB_참여그래픽_y_mn_20261217')), false);
+  // GC5 — 폴더 언어 _ja_인데 --언어 생략(mn)
+  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_참여그래픽_ja_20261215'), ...참기본(마케팅) }), (e) => e instanceof 편틀오류 && /언어 조각\(_ja_\)/.test(e.message));
+  // GC6 — 빈 칸 안내는 옵션으로 다시 세우는 길 하나
+  const r = 편세우기({ 편폴더: path.join(마케팅, 'LAB_참여그래픽_mn_20261219'), ...참기본(마케팅), 포맷: '댓글한줄한글' });
+  const 안내 = r.남은일.find((x) => x.startsWith('렌더 전에 채울 내용'));
+  assert.match(안내, /--한글\/--원문\/--풀이\/--보기 옵션을 넣어 --덮어쓰기 --실행으로 다시 세워 개인정보 검사와 대본\(검문\/대본_mn\.txt\)을 함께 갱신한다/);
+  assert.doesNotMatch(안내, /config\.ts/);
+  // GC7 — 뉴욕 12-19 22:00(한국 12-20 12:00) — 현지 오늘 다음 날 12-20(일) 칸을 고른다(한국 날짜면 12-27)
+  const 때 = '2026-12-20T03:00:00Z';
+  assert.equal(현지오늘('en', { 기준시각: 때 }), '2026-12-19');
+  assert.equal(현지오늘('vi', { 기준시각: 때 }), '2026-12-20');
+  const en = 편세우기({ 편폴더: path.join(마케팅, 'LAB_참여그래픽_생일한국이름_en'), ...참기본(마케팅), 언어: 'en', 기준시각: 때 });
+  assert.equal(en.슬롯, '2026-12-20');
+  assert.equal(en.준비.판[0].시각, '2026-12-20T21:00:00-05:00');
+});
+
+test('GD11 — copy.ts 확정 문구표는 바뀌지 않았고(지문) 6개국 × 5포맷 hook · sub · cta가 모두 비어 있지 않고 원문 줄과 같다', async () => {
+  const { 원천표읽기, 포맷들 } = await 들이기(참여틀);
+  const 파일 = path.join(참여원천, 'src', 'play', 'copy.ts');
+  const 글 = fs.readFileSync(파일, 'utf8');
+  assert.equal(require('node:crypto').createHash('sha256').update(글.replace(/\r\n/g, '\n')).digest('hex'), '223cc55331f46cd56838e26ad903931f7ce88a01b98c09b6f5cb58bc004f5384', 'copy.ts는 한 글자도 바꾸지 않는다(윈도 체크아웃의 CRLF 줄끝만 무시)');
+  const 표 = 원천표읽기().문구;
+  assert.deepEqual(Object.keys(표), [...포맷들]);
+  for (const 포맷 of 포맷들) {
+    assert.deepEqual(Object.keys(표[포맷]).sort(), ['en', 'ja', 'mn', 'pt-BR', 'uz', 'vi'], 포맷);
+    for (const [언어, c] of Object.entries(표[포맷])) {
+      for (const k of ['hook', 'sub', 'cta']) assert.ok(typeof c[k] === 'string' && c[k].trim().length > 0, `${포맷} ${언어} ${k}`);
+      const 키 = 언어 === 'pt-BR' ? "'pt-BR'" : 언어;
+      assert.ok(글.includes(`${키}: { hook: '${c.hook}', sub: '${c.sub}', cta: '${c.cta}' },`), `${포맷} ${언어} 원문 줄`);
+      assert.match(c.cta, /↓$/, `${포맷} ${언어} cta 끝 화살표`);
+    }
+  }
+  assert.equal(표.생일한국이름.mn.hook, 'Төрсөн сараараа солонгос нэрээ олоорой');
+  assert.equal(표.생일한국이름.en.sub, 'Birth Month + Day = Korean Name');
+});
+
+test('2026-12-10 r2 — GA1 단독 끝 길이 · GB13 --뜻 개인정보 · B1 BOM · GC1 일반 --실행 게시막기 · GC5~7 전각 번호 · 단축 링크 · 점 뒤 핸들', async () => {
+  assert.match(손글('name/timeline.ts'), /const total = Math\.ceil\(Math\.max\(cta \+ VO\.cta \+ 0\.65, end \+ 2\.6\) \* 2\) \/ 2;/);
+  const 손글씨원본 = fs.readFileSync(손글씨틀, 'utf8');
+  assert.equal(손글씨원본.split(`replace(/^${String.fromCharCode(92)}uFEFF/, '')`).length - 1, 4, 'BOM 제거 네 곳 모두 이스케이프 꼴');
+  assert.equal(손글씨원본.includes(String.fromCharCode(0xFEFF)), false, '날 BOM 글자 없음');
+  const 손 = await 들이기(손글씨틀);
+  for (const 글 of ['mail a@b.com', 'https://x.io', 'lin.ee/AbCdE', '@sakura', '０９０－１２３４－５６７８', '010 1234 5678']) assert.equal(손.뜻개인정보꼴(글), true, 글);
+  for (const 글 of ['ánh sáng', '빛 · 밝음', 'эрдэнэ', '2026년']) assert.equal(손.뜻개인정보꼴(글), false, 글);
+  const 마케팅 = 임시('r2손');
+  assert.throws(() => 손.편세우기({ 편폴더: path.join(마케팅, 'LAB_손글씨이름_z_mn_20261215'), 이름: 'Номин', 변주: '뜻풀이', 뜻: 'DM lin.ee/AbCdE', ...손기본() }), 손오류(/--뜻에 이메일/));
+  const 참 = await 들이기(참여틀);
+  const 참편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
+  fs.mkdirSync(path.join(참편, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(참편, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-instagram', 상태: '예약됨', 시각: '2026-12-16T14:00:00+09:00' }] }));
+  assert.throws(() => 참.편세우기({ 편폴더: 참편, ...참기본(마케팅), 실행: true }), (e) => e instanceof 참.편틀오류 && /예약 · 게시/.test(e.message));
+  assert.equal(fs.existsSync(path.join(참편, '게시', '준비.json')), false, '제작 중을 새로 쓰지 않는다');
+  for (const 원문 of ['電話は０９０－１２３４－５６７８', 'LINE lin.ee/AbCdE', 'naver.me/xYz1', 'DM...@sample_user']) {
+    assert.throws(() => 참.내용정하기('댓글사연풀이', { 한글: '괜찮아요', 원문, 풀이: 'ok' }), 참.편틀오류, 원문);
+  }
+  assert.equal(참.내용정하기('댓글사연풀이', { 한글: '괜찮아요', 원문: 'mail me later', 풀이: 'ok' }).한글, '괜찮아요');
+});
+
+test('2026-12-10 r2 GG1 · GG5 · GG6 · GG8 — 손글씨이름 장부: 앞뒤 빈칸 이름 · 빈 음절 · 언어 칸 손상은 멈추고, 같은 이름 변이는 한 줄로, 바뀐 것 없으면 갱신 날짜를 지킨다', () => {
+  const 항 = (더 = {}) => ({ 이름: 'Emma', 한글: '엠마', 음절: ['엠', '마'], 요청수: 1, 첫요청일: null, 최근요청일: null, 제작됨: false, ...더 });
+  const 장부 = (더 = {}) => ({ schema: 'synk-handwriting-name-queue/v1', 언어: 'en', 후보: [항()], ...더 });
+  assert.equal(수집.장부손상(장부(), 'en'), null);
+  assert.match(String(수집.장부손상(장부({ 후보: [항({ 이름: 'Emma ' })] }), 'en')), /손상/, 'GG1 앞뒤 빈칸');
+  assert.match(String(수집.장부손상(장부({ 후보: [항({ 음절: [] })] }), 'en')), /손상/, 'GG5 빈 음절');
+  assert.match(String(수집.장부손상(장부({ 후보: [항({ 음절: ['엠', ' '] })] }), 'en')), /손상/, 'GG5 빈 음절 글자');
+  for (const 언어 of [false, null, '', 'xx']) assert.match(String(수집.장부손상(장부({ 언어 }), 'en')), /언어 칸/, `GG6 ${JSON.stringify(언어)}`);
+  const d = 임시('gg8');
+  const f = path.join(d, '손글씨이름_후보_en.json');
+  fs.writeFileSync(f, JSON.stringify({ ...장부(), 갱신: '2026-12-01', 후보: [항({ 이름: 'Emma', 요청수: 2 })] }, null, 2));
+  수집.수집하기({ 입력: [{ text: 'emma', commentId: null }], 언어: 'en', 이름게시물: true, 후보파일: f, 마케팅폴더: d, 날짜: '2026-12-05' });
+  const 뒤 = JSON.parse(fs.readFileSync(f, 'utf8'));
+  assert.deepEqual(뒤.후보.map((x) => [x.이름, x.요청수]), [['Emma', 3]], 'GG1 대소문자 변이는 같은 줄');
+  assert.equal(뒤.갱신, '2026-12-05');
+  수집.수집하기({ 입력: [{ text: 'Nice!', commentId: null }], 언어: 'en', 이름게시물: true, 후보파일: f, 마케팅폴더: d, 날짜: '2026-11-30' });
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).갱신, '2026-12-05', 'GG8 더한 것이 없으면 과거 날짜로 덮지 않는다');
+});
+
+test('2026-12-09 r3 A5~A8 · GA11~GA14 — 구조적 개인정보 꼴(NFKC · 유니코드 숫자 · 스킴 없는 도메인 · 앞 문장부호 핸들), 복원한 기존 --뜻도 검사', async () => {
+  const { 개인정보꼴 } = await 들이기(참여틀);
+  const 손 = await 들이기(손글씨틀);
+  const 걸림 = (글) => Boolean(개인정보꼴.find(([, re]) => re.test(글)));
+  for (const 글 of ['other.im', 'contacts.page/mei', 'discord.gg/AbCdE', 'lit.link/sakura', 'linktr.ee', 'beacons.ai/user', 'ｈｔｔｐｓ：／／example．com',
+    '０９０．１２３４．５６７８', '０９０―１２３４―５６７８', '٠١٢٣٤٥٦٧٨٩', 'DM-@sample_user', '--@user', '_@user', '+@user', 'DM...@user', '(@user)',
+    'example.Com', 'Example.Com', 'Discord.Gg', 'DM...discord.gg/AbCdE', '０９０‐１２３４‐５６７８', '０９０–１２３４–５６７８', '090−1234−5678']) {
+    assert.equal(걸림(글), true, 글);
+    assert.equal(손.뜻개인정보꼴(글), true, `손 ${글}`);
+  }
+  for (const 글 of ['e.g. this', 'i.e. that', 'Dr.Kim', 'a.m.', 'p.m.', '3.14', 'Hello.World', 'synk.im/name']) assert.equal(걸림(글), false, 글);
+  // A5 · GA11: --뜻을 생략해 준비.json에서 되살린 오염된 뜻도 멈춘다
+  const 마케팅 = 임시('r3뜻');
+  const 편 = path.join(마케팅, 'LAB_손글씨이름_안_vi_20261215');
+  const 기본 = { 편폴더: 편, 언어: 'vi', 변주: '뜻풀이', 이름: 'Anh', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() };
+  손.편세우기({ ...기본, 뜻: 'ánh sáng' });
+  const 준비파일 = path.join(편, '게시', '준비.json');
+  const 준비 = JSON.parse(fs.readFileSync(준비파일, 'utf8'));
+  fs.writeFileSync(준비파일, JSON.stringify({ ...준비, 손글씨이름: { ...준비.손글씨이름, 뜻: 'flower (name@example.test)' } }));
+  assert.throws(() => 손.편세우기({ ...기본, 덮어쓰기: true }), 손오류(/개인정보/));
 });

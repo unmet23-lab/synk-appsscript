@@ -95,7 +95,7 @@ test('원장 꼴 검사 — 여는 날 · 형식 열쇠 · 칸 시각 · 형식 
   // 시간대가 없으면 한국 시각(옛 계정) — 문제 아님 · LAB이 아니거나 dailyTimes가 없는 계정은 안 본다
   assert.deepEqual(one({ timeZone: undefined }), []);
   assert.deepEqual(T.checkAccount('synkbrief-youtube', { brand: 'synkbrief', dailyFrom: '2026-11-3' }), []);
-  assert.deepEqual(T.checkAccount('lab-old', { brand: 'LAB', dailyFrom: '2026-11-3' }), []);
+  assert.equal(T.checkAccount('lab-old', { brand: 'LAB', dailyFrom: '2026-11-3' }).length, 1, '2026-12-10 GE3: 시간표 없는 계정도 dailyFrom 달력 꼴은 본다');
   assert.deepEqual(T.checkAccount('x', null), []);
 });
 
@@ -187,7 +187,7 @@ test('12-07 v2 확인 검수 GC10 — dailyTimes가 없어도 dailyHistory 항�
   }
   assert.ok(T.checkAccount('lab-x', { brand: 'LAB', dailyHistory: 'x' }).some((x) => /dailyHistory 「x」 — .* 목록이어야/.test(x)));
   // dailyTimes · dailyHistory가 다 없는 옛 계정은 여전히 안 본다
-  assert.deepEqual(T.checkAccount('lab-old', { brand: 'LAB', dailyFrom: '2026-11-3' }), []);
+  assert.equal(T.checkAccount('lab-old', { brand: 'LAB', dailyFrom: '2026-11-3' }).length, 1, '2026-12-10 GE3: 시간표 없는 계정도 dailyFrom 달력 꼴은 본다');
 });
 
 // 12-07 v2 확인 검수 GC3 · GD2 — 돌아서는 이웃 날 칸을 최대이웃분(기본 6시간) 안에서만 고르고, 열린 칸이 없으면 칸 없음 · 실제 현지 날짜 · 시각을 돌려준다
@@ -210,4 +210,196 @@ test('12-07 v2 확인 검수 GC3 · GD2 — slotAt 최대이웃분 · 칸 없음
   const mn = { timeZone: 'Asia/Ulaanbaatar', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'] };
   const 새벽 = T.slotAt('2026-11-14T01:10:00+09:00', mn, OPTS);
   assert.deepEqual([새벽.day, 새벽.slot.time, 새벽.rawDay, 새벽.rawTime], ['2026-11-13', '20:00', '2026-11-14', '00:10']);
+});
+
+// 12-09 Track A — 요일별 칸 형식(dailyWeekdayFormats). 몽골 네 계정 꼴을 본뜬 가짜 계정.
+const 몽골꼴 = {
+  brand: 'LAB', timeZone: 'Asia/Ulaanbaatar', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '참여그래픽', '이야기'],
+  dailyWeekdayFormats: { tue: ['손글씨이름', 'PULSE실사', '댓글참여'], thu: ['손글씨이름', 'PULSE실사', '댓글참여'], sat: ['손글씨이름', 'PULSE실사', '댓글참여'] },
+  dailyHistory: [{ before: '2026-12-15', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', 'PULSE실사', '이야기'] }],
+};
+
+test('요일별 칸 형식 — weekdayOf는 현지 날짜의 요일 열쇠, 요일 목록이 있으면 dailyFormats를 갈아 끼운다', () => {
+  assert.deepEqual(T.WEEKDAYS, ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']);
+  assert.equal(T.weekdayOf('2026-12-15'), 'tue');
+  assert.equal(T.weekdayOf('2026-12-16'), 'wed');
+  const 형식 = (day) => T.allSlots(몽골꼴, day).map((s) => s.format);
+  assert.deepEqual(형식('2026-12-15'), ['손글씨이름', 'PULSE실사', '댓글참여'], '화요일');
+  assert.deepEqual(형식('2026-12-16'), ['손글씨이름', '참여그래픽', '이야기'], '수요일은 요일 목록이 없어 dailyFormats');
+  assert.deepEqual(형식('2026-12-19'), ['손글씨이름', 'PULSE실사', '댓글참여'], '토요일(D5 — 원장대로 화·목·토 20:00 댓글참여)');
+  assert.equal(T.slotAt('2026-12-15T13:05:00+08:00', 몽골꼴).slot.format, 'PULSE실사');
+});
+
+test('요일별 칸 형식 — dailyHistory 옛 시간표는 지금 계정의 요일 목록을 물려받지 않는다(항목에 적은 것만)', () => {
+  // 12-09(수) · 12-10(목) 모두 옛 시간표 — 지금 계정의 thu 목록(댓글참여)이 새어 들지 않는다
+  assert.deepEqual(T.allSlots(몽골꼴, '2026-12-10').map((s) => s.format), ['손글씨이름', 'PULSE실사', '이야기']);
+  assert.equal(T.accountOn(몽골꼴, '2026-12-10').dailyWeekdayFormats, undefined);
+  const 항목에적음 = { ...몽골꼴, dailyHistory: [{ ...몽골꼴.dailyHistory[0], dailyWeekdayFormats: { thu: ['손글씨이름', '오팔린실사', '이야기'] } }] };
+  assert.deepEqual(T.allSlots(항목에적음, '2026-12-10').map((s) => s.format), ['손글씨이름', '오팔린실사', '이야기'], '항목에 적은 요일 목록은 쓴다');
+  // everySlots는 시각마다 하나 — 요일 · 옛 시간표가 같은 시각이면 더하지 않는다
+  assert.deepEqual(T.everySlots(몽골꼴).map((s) => s.time), ['08:00', '13:00', '20:00']);
+});
+
+test('요일별 칸 형식 — 칸 이름은 형식이 요일마다 바뀌는 칸만 시각으로, 늘 같은 칸은 형식으로 적는다', () => {
+  const [아침, 점심] = T.allSlots(몽골꼴);
+  assert.equal(T.slotKey('lab-instagram', 몽골꼴, 아침), 'lab-instagram 손글씨이름');
+  assert.equal(T.slotKey('lab-instagram', 몽골꼴, 점심), 'lab-instagram 13시');
+  const 요일없음 = { ...몽골꼴, dailyWeekdayFormats: undefined, dailyHistory: undefined };
+  assert.equal(T.slotKey('lab-instagram', 요일없음, T.allSlots(요일없음)[1]), 'lab-instagram 참여그래픽', '요일 목록이 없으면 예전 그대로');
+});
+
+test('요일별 칸 형식 — 원장 꼴 검사(요일 열쇠 · 칸 수 · 형식 이름)', () => {
+  assert.deepEqual(T.checkAccount('k', 몽골꼴), []);
+  const 걸림 = (extra) => T.checkAccount('k', { ...몽골꼴, ...extra });
+  assert.match(걸림({ dailyWeekdayFormats: [] }).join('\n'), /요일 열쇠.*객체여야/);
+  assert.match(걸림({ dailyWeekdayFormats: { Tue: ['a', 'b', 'c'] } }).join('\n'), /열쇠 「Tue」/);
+  assert.match(걸림({ dailyWeekdayFormats: { 화: ['a', 'b', 'c'] } }).join('\n'), /열쇠 「화」/);
+  assert.match(걸림({ dailyWeekdayFormats: { tue: ['a', 'b'] } }).join('\n'), /2개 · dailyTimes 3개/);
+  assert.match(걸림({ dailyWeekdayFormats: { tue: ['a', ' b', 'c'] } }).join('\n'), /앞뒤 빈칸/);
+  assert.match(걸림({ dailyWeekdayFormats: { tue: ['a', 'b', 3] } }).join('\n'), /형식 이름이어야/);
+  // dailyFormatsFrom 열쇠는 요일 목록에만 있는 형식도 받는다
+  assert.deepEqual(걸림({ dailyFormatsFrom: { 댓글참여: '2026-12-15' } }), []);
+  assert.match(걸림({ dailyFormatsFrom: { 퀴즈: '2026-12-15' } }).join('\n'), /dailyFormatsFrom 열쇠 「퀴즈」/);
+});
+
+test('실제 원장 — 꼴 검사 0건, 몽골 · 베트남 · 미국 계정의 12-15 앞뒤 요일 칸이 지시대로다', () => {
+  const 원장 = require('../docs/마케팅/sns-계정.json');
+  assert.deepEqual(T.checkLedger(원장.accounts), [], 'GC7: 원장 전체가 아니라 계정들(accounts)을 본다');
+  // GC7: 실제 원장 계정에 오타 · 빈 배열을 넣으면 정말 잡힌다
+  const 망침 = (k, patch) => T.checkLedger({ ...원장.accounts, [k]: { ...원장.accounts[k], ...patch } }).join('\n');
+  assert.match(망침('lab-instagram', { dailyWeekdayFormats: { ...원장.accounts['lab-instagram'].dailyWeekdayFormats, tue: ['손글씨이름', 'PULSE실사', '댓글참여편'] } }), /lab-instagram: dailyWeekdayFormats\.tue 「댓글참여편」/);
+  assert.match(망침('lab-instagram', { dailyTimes: [] }), /lab-instagram: dailyTimes/);
+  const 계정 = (k) => 원장.accounts[k] || 원장.accounts.find?.((a) => a.key === k);
+  const ig = 계정('lab-instagram');
+  assert.deepEqual(T.allSlots(ig, '2026-12-15').map((s) => s.format), ['손글씨이름', 'PULSE실사', '댓글참여']);
+  assert.deepEqual(T.allSlots(ig, '2026-12-16').map((s) => s.format), ['손글씨이름', '참여그래픽', '이야기']);
+  // D5 · GD5: 12-15 앞뒤 경계 — 몽골(울란바토르 08:00 · 13:00 · 20:00)
+  const 칸 = (k, d) => T.allSlots(계정(k), d).map((s) => `${s.time} ${s.format}`);
+  const 열림 = (k, d) => T.slotsOn(계정(k), d).map((s) => s.time);
+  for (const k of ['lab-instagram', 'lab-youtube', 'lab-tiktok', 'lab-facebook']) {
+    assert.deepEqual(칸(k, '2026-12-14'), ['08:00 손글씨이름', '13:00 PULSE실사', '20:00 이야기'], `${k} 12-14(월) 옛 시간표`);
+    assert.deepEqual(칸(k, '2026-12-15'), ['08:00 손글씨이름', '13:00 PULSE실사', '20:00 댓글참여'], `${k} 12-15(화)`);
+    assert.deepEqual(칸(k, '2026-12-16'), ['08:00 손글씨이름', '13:00 참여그래픽', '20:00 이야기'], `${k} 12-16(수)`);
+    assert.deepEqual(칸(k, '2026-12-19'), ['08:00 손글씨이름', '13:00 PULSE실사', '20:00 댓글참여'], `${k} 12-19(토)`);
+    for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-19']) assert.deepEqual(열림(k, d), ['08:00', '13:00', '20:00'], `${k} ${d} 세 칸 열림`);
+  }
+  // 베트남(호찌민 13:00 · 21:00 — 21:00 노래 칸은 미정이라 13:00만 열림)
+  for (const k of ['lab-vn-youtube', 'lab-vn-instagram']) {
+    assert.deepEqual(칸(k, '2026-12-14'), ['13:00 이야기', '21:00 노래'], `${k} 12-14(월) 옛 시간표 — 손글씨이름 아님`);
+    assert.deepEqual(칸(k, '2026-12-15'), ['13:00 이야기', '21:00 노래'], `${k} 12-15(화)`);
+    assert.deepEqual(칸(k, '2026-12-16'), ['13:00 손글씨이름', '21:00 노래'], `${k} 12-16(수)`);
+    assert.deepEqual(칸(k, '2026-12-20'), ['13:00 참여그래픽', '21:00 노래'], `${k} 12-20(일)`);
+    for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-20']) assert.deepEqual(열림(k, d), ['13:00'], `${k} ${d}`);
+  }
+  // 미국(뉴욕 — 13:00 칸은 dailyTimesFrom 미정이라 21:00만 열리고, 요일 형식은 21:00 칸에 든다)
+  assert.deepEqual(칸('lab-us-youtube', '2026-12-14'), ['13:00 이야기', '21:00 노래'], 'us 12-14(월) 옛 시간표');
+  assert.deepEqual(칸('lab-us-youtube', '2026-12-15'), ['13:00 이야기', '21:00 노래'], 'us 12-15(화)');
+  assert.deepEqual(칸('lab-us-youtube', '2026-12-16'), ['13:00 이야기', '21:00 손글씨이름'], 'us 12-16(수)');
+  assert.deepEqual(칸('lab-us-youtube', '2026-12-20'), ['13:00 이야기', '21:00 참여그래픽'], 'us 12-20(일)');
+  for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-20']) assert.deepEqual(열림('lab-us-youtube', d), ['21:00'], `us ${d}`);
+});
+
+test('GC3 — dailyWeekdayFormats 형식 이름은 아는 칸 형식 또는 그 계정 dailyFormats여야 한다(오타 「댓글참여편」 차단)', () => {
+  assert.ok(T.KNOWN_FORMATS.has('참여그래픽'));
+  const 걸림 = (extra) => T.checkAccount('k', { ...몽골꼴, ...extra }).join('\n');
+  assert.match(걸림({ dailyWeekdayFormats: { tue: ['손글씨이름', 'PULSE실사', '댓글참여편'] } }), /dailyWeekdayFormats\.tue 「댓글참여편」 — 아는 칸 형식/);
+  assert.equal(걸림({ dailyWeekdayFormats: { tue: ['손글씨이름', 'PULSE실사', '댓글참여'] } }), '');
+  // 계정 dailyFormats에 적힌 사용자 형식은 받는다
+  const 사용자 = { brand: 'LAB', dailyTimes: ['13:00', '21:00'], dailyFormats: ['특집', '노래'], dailyWeekdayFormats: { mon: ['노래', '특집'] } };
+  assert.deepEqual(T.checkAccount('k', 사용자), []);
+});
+
+test('GC4 — dailyTimes 없이 dailyWeekdayFormats · dailyFormats · dailyFormatsFrom만 남으면 dailyTimes 누락으로 잡는다', () => {
+  for (const extra of [{ dailyWeekdayFormats: { mon: ['이야기'] } }, { dailyFormats: ['이야기'] }, { dailyFormatsFrom: { 이야기: '미정' } }]) {
+    assert.match(T.checkAccount('k', { brand: 'LAB', ...extra }).join('\n'), /dailyTimes undefined — 「HH:MM」/, JSON.stringify(extra));
+  }
+  assert.deepEqual(T.checkAccount('k', { brand: 'LAB' }), [], '시간표 칸이 하나도 없는 단순 계정은 그대로');
+});
+
+test('GC5 — 요일마다 형식이 바뀌는 칸은 어느 요일 날짜로 불러도 같은 칸 이름(시각)이다', () => {
+  // 화·목·토 PULSE실사 · 월·수·금·일 참여그래픽(dailyFormats도 참여그래픽) — 부분 정의(화요일만)여도 일관
+  const 부분 = { brand: 'LAB', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '참여그래픽', '이야기'], dailyWeekdayFormats: { tue: ['손글씨이름', 'PULSE실사', '이야기'] } };
+  const 키 = (day) => T.slotKey('lab-instagram', 부분, T.allSlots(부분, day)[1], day);
+  assert.equal(키('2026-12-15'), 'lab-instagram 13시', '화요일');
+  assert.equal(키('2026-12-16'), 'lab-instagram 13시', '수요일(요일 목록 없음)도 같은 키');
+  assert.equal(T.slotKey('lab-instagram', 부분, T.allSlots(부분, '2026-12-16')[0], '2026-12-16'), 'lab-instagram 손글씨이름', '늘 같은 칸은 형식');
+  const 몽골키 = (day) => T.slotKey('lab-instagram', 몽골꼴, T.allSlots(몽골꼴, day)[1], day);
+  assert.equal(몽골키('2026-12-15'), 몽골키('2026-12-16'));
+});
+
+test('GC6 — 같은 시에 칸이 둘(13:00 · 13:30)이고 요일마다 바뀌면 「HH:MM」 키로 겹치지 않는다', () => {
+  const a = { brand: 'LAB', dailyTimes: ['13:00', '13:30', '20:00'], dailyFormats: ['이야기', '노래', '퀴즈'], dailyWeekdayFormats: { mon: ['손글씨이름', '참여그래픽', '퀴즈'] } };
+  const [s1, s2] = T.allSlots(a, '2026-12-14');
+  const k1 = T.slotKey('k', a, s1, '2026-12-14'), k2 = T.slotKey('k', a, s2, '2026-12-14');
+  assert.equal(k1, 'k 13:00');
+  assert.equal(k2, 'k 13:30');
+  assert.notEqual(k1, k2);
+  assert.equal(T.slotKey('k', 몽골꼴, T.allSlots(몽골꼴)[1]), 'k 13시', '같은 시 칸이 하나뿐인 정시는 예전 그대로');
+});
+
+test('12-09 핵심 등급 D1 — accountOn을 거듭 불러도(화 → 수) 요일 목록이 없는 날은 기본 dailyFormats로 돌아온다', () => {
+  const 부분 = { brand: 'LAB', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '참여그래픽', '이야기'], dailyWeekdayFormats: { tue: ['손글씨이름', 'PULSE실사', '댓글참여'] } };
+  const 화 = T.accountOn(부분, '2026-12-15');
+  assert.deepEqual(화.dailyFormats, ['손글씨이름', 'PULSE실사', '댓글참여']);
+  assert.deepEqual(T.accountOn(화, '2026-12-16').dailyFormats, ['손글씨이름', '참여그래픽', '이야기'], '수요일은 기본 형식');
+  assert.deepEqual(T.accountOn(T.accountOn(화, '2026-12-16'), '2026-12-22').dailyFormats, ['손글씨이름', 'PULSE실사', '댓글참여'], '다시 화요일');
+  assert.deepEqual(T.allSlots(화, '2026-12-16').map((s) => s.format), ['손글씨이름', '참여그래픽', '이야기']);
+  assert.deepEqual(T.slotsOn(화, '2026-12-16').map((s) => s.format), ['손글씨이름', '참여그래픽', '이야기']);
+  // 원본은 그대로, 요일 목록(dailyWeekdayFormats)은 남아 slotKey가 요일마다 바뀌는 칸을 안다 — JSON에 내부 열쇠가 새지 않는다
+  assert.deepEqual(부분.dailyFormats, ['손글씨이름', '참여그래픽', '이야기']);
+  assert.ok(화.dailyWeekdayFormats);
+  assert.equal(JSON.stringify(화), JSON.stringify({ ...부분, dailyFormats: ['손글씨이름', 'PULSE실사', '댓글참여'] }));
+  assert.equal(T.slotKey('k', 화, T.allSlots(화, '2026-12-16')[1], '2026-12-16'), 'k 13시');
+  assert.equal(T.slotKey('k', 화, T.allSlots(화, '2026-12-16')[0], '2026-12-16'), 'k 손글씨이름');
+  // dailyHistory 옛 날로 넘겨도 옛 항목의 형식이다(지금 시간표의 기본 형식이 새지 않는다)
+  const 이력 = { ...부분, dailyHistory: [{ before: '2026-12-15', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'] }] };
+  assert.deepEqual(T.accountOn(T.accountOn(이력, '2026-12-15'), '2026-12-10').dailyFormats, ['이야기', '노래']);
+});
+
+test('12-09 핵심 등급 D2 · GD3 — 일곱 요일이 모두 요일 목록이면 기본 dailyFormats는 칸 이름 셈에 안 든다', () => {
+  const 전부 = (list13) => Object.fromEntries(T.WEEKDAYS.map((wd) => [wd, ['손글씨이름', list13(wd), '이야기']]));
+  // 일곱 요일 모두 13:00 참여그래픽 — 기본 dailyFormats(PULSE실사)가 쓰이는 날이 없으니 늘 같은 칸(형식 이름)
+  const 같음 = { brand: 'LAB', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', 'PULSE실사', '이야기'], dailyWeekdayFormats: 전부(() => '참여그래픽') };
+  for (const d of ['2026-12-14', '2026-12-15', '2026-12-20']) assert.equal(T.slotKey('k', 같음, T.allSlots(같음, d)[1], d), 'k 참여그래픽', d);
+  assert.equal(T.slotKey('k', 같음, T.allSlots(같음)[1]), 'k 참여그래픽', '날짜 없이도');
+  // 요일마다 바뀌면 시각
+  const 바뀜 = { ...같음, dailyWeekdayFormats: 전부((wd) => (['tue', 'thu', 'sat'].includes(wd) ? 'PULSE실사' : '참여그래픽')) };
+  assert.equal(T.slotKey('k', 바뀜, T.allSlots(바뀜, '2026-12-15')[1], '2026-12-15'), 'k 13시');
+  // 여섯 요일만 있으면 기본 dailyFormats(PULSE실사)가 쓰이는 날(일요일)이 있으니 견준다
+  const 여섯 = { ...같음, dailyWeekdayFormats: Object.fromEntries(Object.entries(같음.dailyWeekdayFormats).filter(([wd]) => wd !== 'sun')) };
+  assert.equal(T.slotKey('k', 여섯, T.allSlots(여섯, '2026-12-14')[1], '2026-12-14'), 'k 13시');
+});
+
+test('12-09 핵심 등급 D3 — everySlots는 지금 · 옛 시간표의 칸 시각을 하나씩, 요일 목록과 상관없이 같다', () => {
+  const 요일없음 = { ...몽골꼴, dailyWeekdayFormats: undefined };
+  assert.deepEqual(T.everySlots(몽골꼴), T.everySlots(요일없음));
+  const 옛칸 = { ...몽골꼴, dailyHistory: [{ before: '2026-12-08', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], dailyWeekdayFormats: { mon: ['퀴즈', '노래'] } }] };
+  // 옛 칸은 전환 앞 날(12-07 월 — 항목의 mon 목록)의 형식이다
+  assert.deepEqual(T.everySlots(옛칸).map((s) => `${s.time} ${s.format}`), ['08:00 손글씨이름', '12:00 퀴즈', '13:00 참여그래픽', '20:00 이야기']);
+});
+
+test('12-09 핵심 등급 GD2 — dailyTimes 없이 dailyTimesFrom만 남은 손상 원장도 꼴 검사가 잡는다', () => {
+  const 글 = T.checkAccount('k', { brand: 'LAB', dailyTimesFrom: '2026-12-1' }).join('\n');
+  assert.match(글, /k: dailyTimes undefined — 「HH:MM」/);
+  assert.match(글, /k: dailyTimesFrom 「2026-12-1」/);
+  assert.match(T.checkAccount('k', { brand: 'LAB', dailyTimesFrom: '2026-12-01' }).join('\n'), /dailyTimes undefined/, '날짜 꼴이 맞아도 dailyTimes 누락');
+  assert.deepEqual(T.checkAccount('k', { brand: 'PULSE', dailyTimesFrom: '2026-12-1' }), [], 'LAB만 본다');
+});
+
+test('2026-12-10 r2 — GE2 dailyTimesFrom + dailyHistory만 있는 계정 · GE3 시간표 없는 계정의 dailyFrom 달력 · GC11 lab-us-youtube 11-20 앞 13시 이력', () => {
+  const 옛 = [{ before: '2026-12-01', dailyTimes: ['13:00'], dailyFormats: ['이야기'] }];
+  assert.deepEqual(T.checkAccount('a', { brand: 'LAB', dailyTimesFrom: '미정', dailyHistory: 옛 }), []);
+  assert.equal(T.checkAccount('a', { brand: 'LAB', dailyTimesFrom: '2026-1-1', dailyHistory: 옛 }).length, 1, '여는 날 꼴은 본다');
+  assert.ok(T.checkAccount('a', { brand: 'LAB', dailyTimesFrom: '미정' }).some((x) => /dailyTimes/.test(x)), 'dailyHistory도 없으면 예전처럼 누락 오류');
+  assert.equal(T.checkAccount('a', { brand: 'LAB', dailyFrom: '2026-02-30' }).length, 1);
+  assert.deepEqual(T.checkAccount('a', { brand: 'LAB', dailyFrom: '2026-02-28' }), []);
+  const 원장 = require('../docs/마케팅/sns-계정.json').accounts;
+  assert.deepEqual(T.checkLedger(원장), []);
+  const us = 원장['lab-us-youtube'];
+  assert.deepEqual(T.slotsOn(us, '2026-11-15'), [{ time: '13:00', format: '이야기' }], '11-20 앞 현지 13시 미국 판본');
+  assert.deepEqual(T.slotsOn(us, '2026-12-10'), [{ time: '21:00', format: '노래' }]);
+});
+
+test('2026-12-09 r3 GA3 — dailyTimesFrom 단독 예외는 비지 않은 dailyHistory일 때만', () => {
+  assert.match(T.checkAccount('k', { brand: 'LAB', dailyTimesFrom: '2026-12-01', dailyHistory: [] }).join(), /dailyTimes undefined/);
 });

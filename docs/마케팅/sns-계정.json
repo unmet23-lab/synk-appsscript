@@ -172,11 +172,59 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "노래"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "손글씨이름",
+          "노래"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "손글씨이름",
+          "노래"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "참여그래픽",
+          "노래"
+        ]
+      },
       "dailyLine": "LAB 나라별",
       "dailyFrom": "2026-11-16",
       "dailyFormatsFrom": {
-        "노래": "미정"
+        "노래": "미정",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        }
+      ],
       "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -222,11 +270,59 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "노래"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "손글씨이름",
+          "노래"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "손글씨이름",
+          "노래"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "참여그래픽",
+          "노래"
+        ]
+      },
       "dailyLine": "LAB 나라별",
       "dailyFrom": "2026-11-16",
       "dailyFormatsFrom": {
-        "노래": "미정"
+        "노래": "미정",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        }
+      ],
       "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -387,11 +483,59 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "노래"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "손글씨이름",
+          "노래"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "손글씨이름",
+          "노래"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "참여그래픽",
+          "노래"
+        ]
+      },
       "dailyLine": "LAB 나라별",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
-        "노래": "미정"
+        "노래": "미정",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        }
+      ],
       "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -1291,13 +1435,77 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "이야기",
+          "손글씨이름"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "이야기",
+          "손글씨이름"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "이야기",
+          "손글씨이름"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "이야기",
+          "참여그래픽"
+        ]
+      },
       "dailyLine": "LAB 영어",
       "lineNote": "2026-11-26 유호님 결정(「LAB 나라별 유튜브 2주 점검」에서 「그대로 이어 가기」) — 영어 원본(E편)을 이 채널 현지 21:00 칸에 먼저 올린다. 11-21에 임시로 시작한 방식을 그대로 굳혔다. 13:00 나라별 돌림 칸은 닫아 둔다(dailyTimesFrom 「미정」 = 맨 끝 칸만 연다). 21:00 칸은 원장 형식 이름이 노래지만 E편이 채운다(dailyFormatsFrom 노래 = E편 첫날). 씨앗(rotationSeed)은 켜지 않는다 — E편은 돌림 원본이 아니다. 11-20까지는 LAB 나라별 줄(13:00 US 판본)",
       "dailyFrom": "2026-11-12",
       "dailyTimesFrom": "미정",
       "dailyFormatsFrom": {
-        "노래": "2026-11-22"
+        "노래": "2026-11-22",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-11-21",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyTimesFrom": "2026-11-12",
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        },
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyTimesFrom": "미정",
+          "dailyFormatsFrom": {
+            "노래": "2026-11-22"
+          }
+        }
+      ],
       "postRoute": "youtube-studio",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -1598,11 +1806,59 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "노래"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "손글씨이름",
+          "노래"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "손글씨이름",
+          "노래"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "참여그래픽",
+          "노래"
+        ]
+      },
       "dailyLine": "LAB 나라별",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
-        "노래": "미정"
+        "노래": "미정",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        }
+      ],
       "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -1643,11 +1899,59 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "노래"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "손글씨이름",
+          "노래"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "손글씨이름",
+          "노래"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "참여그래픽",
+          "노래"
+        ]
+      },
       "dailyLine": "LAB 나라별",
       "dailyFrom": "2026-11-12",
       "dailyFormatsFrom": {
-        "노래": "미정"
+        "노래": "미정",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        }
+      ],
       "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
@@ -1777,11 +2081,59 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "노래"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "손글씨이름",
+          "노래"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "손글씨이름",
+          "노래"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "참여그래픽",
+          "노래"
+        ]
+      },
       "dailyLine": "LAB 나라별",
       "dailyFrom": "2026-12-04",
       "dailyFormatsFrom": {
-        "노래": "미정"
+        "노래": "미정",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        }
+      ],
       "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "official-api",
@@ -1835,11 +2187,59 @@
         "이야기",
         "노래"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "노래"
+        ],
+        "tue": [
+          "이야기",
+          "노래"
+        ],
+        "wed": [
+          "손글씨이름",
+          "노래"
+        ],
+        "thu": [
+          "이야기",
+          "노래"
+        ],
+        "fri": [
+          "손글씨이름",
+          "노래"
+        ],
+        "sat": [
+          "이야기",
+          "노래"
+        ],
+        "sun": [
+          "참여그래픽",
+          "노래"
+        ]
+      },
       "dailyLine": "LAB 나라별",
       "dailyFrom": "2026-12-06",
       "dailyFormatsFrom": {
-        "노래": "미정"
+        "노래": "미정",
+        "손글씨이름": "2026-12-15",
+        "참여그래픽": "2026-12-15"
       },
+      "dailyHistory": [
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "13:00",
+            "21:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyFormatsFrom": {
+            "노래": "미정"
+          }
+        }
+      ],
       "postRoute": "workspace",
       "postRouteVerified": "첫판",
       "postRoutePolicy": "browser-tos-prohibited",
@@ -1878,12 +2278,51 @@
       ],
       "dailyFormats": [
         "손글씨이름",
-        "PULSE실사",
+        "참여그래픽",
         "이야기"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "tue": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "wed": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "thu": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "fri": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "sat": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "sun": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ]
+      },
       "dailyFormatsFrom": {
         "손글씨이름": "2026-12-08",
-        "PULSE실사": "2026-12-08"
+        "PULSE실사": "2026-12-08",
+        "참여그래픽": "2026-12-15",
+        "댓글참여": "2026-12-15"
       },
       "dailyHistory": [
         {
@@ -1897,6 +2336,24 @@
             "노래"
           ],
           "dailyTimesFrom": "2026-11-22"
+        },
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "08:00",
+            "13:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "손글씨이름",
+            "PULSE실사",
+            "이야기"
+          ],
+          "dailyTimesFrom": "2026-11-22",
+          "dailyFormatsFrom": {
+            "손글씨이름": "2026-12-08",
+            "PULSE실사": "2026-12-08"
+          }
         }
       ],
       "dailyTimesFrom": "2026-11-22",
@@ -1938,12 +2395,51 @@
       "timeZone": "Asia/Ulaanbaatar",
       "dailyFormats": [
         "손글씨이름",
-        "PULSE실사",
+        "참여그래픽",
         "이야기"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "tue": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "wed": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "thu": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "fri": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "sat": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "sun": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ]
+      },
       "dailyFormatsFrom": {
         "손글씨이름": "2026-12-08",
-        "PULSE실사": "2026-12-08"
+        "PULSE실사": "2026-12-08",
+        "참여그래픽": "2026-12-15",
+        "댓글참여": "2026-12-15"
       },
       "dailyHistory": [
         {
@@ -1957,6 +2453,24 @@
             "노래"
           ],
           "dailyTimesFrom": "2026-11-13"
+        },
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "08:00",
+            "13:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "손글씨이름",
+            "PULSE실사",
+            "이야기"
+          ],
+          "dailyTimesFrom": "2026-11-13",
+          "dailyFormatsFrom": {
+            "손글씨이름": "2026-12-08",
+            "PULSE실사": "2026-12-08"
+          }
         }
       ],
       "postRoute": "meta-business-suite",
@@ -1998,12 +2512,51 @@
       "timeZone": "Asia/Ulaanbaatar",
       "dailyFormats": [
         "손글씨이름",
-        "PULSE실사",
+        "참여그래픽",
         "이야기"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "tue": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "wed": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "thu": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "fri": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "sat": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "sun": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ]
+      },
       "dailyFormatsFrom": {
         "손글씨이름": "2026-12-08",
-        "PULSE실사": "2026-12-08"
+        "PULSE실사": "2026-12-08",
+        "참여그래픽": "2026-12-15",
+        "댓글참여": "2026-12-15"
       },
       "dailyHistory": [
         {
@@ -2017,6 +2570,24 @@
             "노래"
           ],
           "dailyTimesFrom": "2026-11-13"
+        },
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "08:00",
+            "13:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "손글씨이름",
+            "PULSE실사",
+            "이야기"
+          ],
+          "dailyTimesFrom": "2026-11-13",
+          "dailyFormatsFrom": {
+            "손글씨이름": "2026-12-08",
+            "PULSE실사": "2026-12-08"
+          }
         }
       ],
       "postRoute": "tiktok-studio",
@@ -2218,12 +2789,51 @@
       "timeZone": "Asia/Ulaanbaatar",
       "dailyFormats": [
         "손글씨이름",
-        "PULSE실사",
+        "참여그래픽",
         "이야기"
       ],
+      "dailyWeekdayFormats": {
+        "mon": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "tue": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "wed": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "thu": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "fri": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ],
+        "sat": [
+          "손글씨이름",
+          "PULSE실사",
+          "댓글참여"
+        ],
+        "sun": [
+          "손글씨이름",
+          "참여그래픽",
+          "이야기"
+        ]
+      },
       "dailyFormatsFrom": {
         "손글씨이름": "2026-12-08",
-        "PULSE실사": "2026-12-08"
+        "PULSE실사": "2026-12-08",
+        "참여그래픽": "2026-12-15",
+        "댓글참여": "2026-12-15"
       },
       "dailyHistory": [
         {
@@ -2237,6 +2847,24 @@
             "노래"
           ],
           "dailyTimesFrom": "2026-11-13"
+        },
+        {
+          "before": "2026-12-15",
+          "dailyTimes": [
+            "08:00",
+            "13:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "손글씨이름",
+            "PULSE실사",
+            "이야기"
+          ],
+          "dailyTimesFrom": "2026-11-13",
+          "dailyFormatsFrom": {
+            "손글씨이름": "2026-12-08",
+            "PULSE실사": "2026-12-08"
+          }
         }
       ],
       "postRoute": "meta-business-suite",

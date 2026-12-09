@@ -49,7 +49,8 @@ const HOUR = 3600000;
 const FORMATS = Object.freeze(['이야기', '노래', '퀴즈']);
 // 돌림에 들지 않는 칸 형식(몽골 하루 3편 B안 — 09:00 손글씨이름 · 14:00 PULSE실사, 레거시 오팔린실사 호환). 그 칸은 몽골 계정이 직접 만든 편만
 // 채우고 나라별 계정에 돌리지 않으므로, 셈(plan)은 이 칸을 빈 칸으로도 세지 않는다(「손글씨이름 원본 없음」이 빈 칸 까닭에 쌓이지 않게).
-const OWN_FORMATS = Object.freeze(['손글씨이름', 'PULSE실사', '오팔린실사']);
+// 12-09(유호님 확정): 참여그래픽 · 댓글참여도 계정이 직접 만드는 칸이라 돌림 밖이다 — 요일별 칸(dailyWeekdayFormats)으로 그날 이 형식이면 셈에서 빠진다.
+const OWN_FORMATS = Object.freeze(['손글씨이름', 'PULSE실사', '오팔린실사', '참여그래픽', '댓글참여']);
 
 // 같은 언어 묶음 열쇠 — 원장 languageGroup(판은 필리핀어여도 채널 이름이 영어라 영어 묶음과 함께 보는 계정처럼), 없으면 language.
 const groupOf = (a) => (a && (a.group || a.languageGroup || a.language)) || null;

@@ -617,10 +617,13 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
     const 세칸 = a.countryCode === 'MN' && line === 'LAB 몽골' && !한칸;
     if (한칸) assert.deepEqual(a.dailyFormats, ['노래'], `${key}: 텔레그램은 하루 한 편(21:00 노래)`);
     else if (세칸) {
-      assert.deepEqual(a.dailyFormats, ['손글씨이름', 'PULSE실사', '이야기'], `${key}: 몽골 하루 3편 B안`);
-      assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08' }, `${key}: 앞 두 칸은 12-08부터`);
+      // 12-09 유호님 확정(「1, 2 둘 다 진행하자」) — 12-15부터 요일별 칸(월·수·금·일 참여그래픽 · 이야기 / 화·목·토 PULSE실사 · 댓글참여), 12-14까지는 dailyHistory에 B안 보존
+      assert.deepEqual(a.dailyFormats, ['손글씨이름', '참여그래픽', '이야기'], `${key}: 몽골 하루 3편(12-15 요일별 개편)`);
+      assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08', 참여그래픽: '2026-12-15', 댓글참여: '2026-12-15' }, `${key}: 앞 두 칸은 12-08부터, 새 형식은 12-15부터`);
       // 12-07까지는 옛 시간표(dailyHistory — 울란바토르 12:00 이야기 · 20:00 노래)라 그날의 두 칸이 그대로 열린다(12-07 GA1 · GB1)
-      assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']]], `${key}: 옛 시간표 이력`);
+      assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']], ['2026-12-15', ['08:00', '13:00', '20:00'], ['손글씨이름', 'PULSE실사', '이야기']]], `${key}: 옛 시간표 이력`);
+      assert.deepEqual(T.slotsOn(a, '2026-12-15').map((s) => s.format), ['손글씨이름', 'PULSE실사', '댓글참여'], `${key}: 12-15(화) 요일별 칸`);
+      assert.deepEqual(T.slotsOn(a, '2026-12-16').map((s) => s.format), ['손글씨이름', '참여그래픽', '이야기'], `${key}: 12-16(수) 요일별 칸`);
       assert.deepEqual(T.slotsOn(a, '2026-12-07').map((s) => `${s.time} ${s.format}`), ['12:00 이야기', '20:00 노래'], `${key}: 12-07은 옛 두 칸`);
       assert.equal(T.slotFor('2026-12-07T13:00:00+09:00', a).time, '12:00', `${key}: 12-07 한국 13시 판은 12:00 칸`);
       assert.deepEqual(T.slotsOn(a, '2026-12-08').map((s) => s.format), ['손글씨이름', 'PULSE실사', '이야기'], `${key}: 12-08부터 세 칸`);
@@ -1453,4 +1456,24 @@ test('⑦ 예약큐 AI 표시 재차단(r2 A1 · A3 · CA1 · GA3 · GA4): 구�
   assert.match(byFolder.LAB_기게시원고깨짐_20261209?.why || '', /lab-facebook/);
   assert.equal(byFolder.LAB_대기원고깨짐_20261209?.check, '다시 검사');
   assert.match(byFolder.LAB_대기원고깨짐_20261209?.why || '', /AI 표시 재검사 실패/);
+});
+
+test('12-09 핵심 등급 GF8 · GF9 — 일부 칸만 빈 날은 그날 요일의 실제 형식 이름을, --계정표는 요일별 형식 목록을 보인다', () => {
+  const base = path.join(매일, '요일형식');
+  fs.mkdirSync(base, { recursive: true });
+  const 몽골 = { brand: 'LAB', platform: 'instagram', dailyLine: 'LAB 몽골', timeZone: 'Asia/Ulaanbaatar', rotationSeed: true,
+    dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '참여그래픽', '이야기'],
+    dailyWeekdayFormats: { tue: ['손글씨이름', 'PULSE실사', '댓글참여'], thu: ['손글씨이름', 'PULSE실사', '댓글참여'], sat: ['손글씨이름', 'PULSE실사', '댓글참여'] } };
+  fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': 몽골 } }));
+  const 판 = (slot, 시각) => ({ 브랜드: 'LAB', 슬롯: slot, 성격: '상시', 제목: `몽골 ${slot} ${시각}`, 판: [{ 계정: 'lab-instagram', 시각: `${slot}T${시각}+09:00` }] });
+  const 걸림 = 결과([['lab-instagram', '예약됨']]);
+  // 화(12-15) · 수(12-16) 08:00 손글씨이름 칸만 채운다
+  편('mn-15-아침', 판('2026-12-15', '09:00'), 걸림, base);
+  편('mn-16-아침', 판('2026-12-16', '09:00'), 걸림, base);
+  const out = spawnSync(process.execPath, [tool, '--폴더', base, '--오늘', '2026-12-14'], { encoding: 'utf8' }).stdout;
+  assert.match(out, /12-15 lab-instagram 13시\(PULSE실사\) 만든 편 없음, lab-instagram\(댓글참여\) 만든 편 없음/, out);
+  assert.match(out, /12-16 lab-instagram 13시\(참여그래픽\) 만든 편 없음, lab-instagram\(이야기\) 만든 편 없음/, out);
+  assert.doesNotMatch(out, /손글씨이름\(손글씨이름\)/, '칸 이름이 이미 형식이면 덧붙이지 않는다');
+  const table = spawnSync(process.execPath, [tool, '--폴더', base, '--계정표'], { encoding: 'utf8' }).stdout;
+  assert.match(table, /하루 3편\(08:00 손글씨이름 · 13:00 참여그래픽\(월·수·금·일\)\/PULSE실사\(화·목·토\) · 20:00 이야기\(월·수·금·일\)\/댓글참여\(화·목·토\) Asia\/Ulaanbaatar/, table);
 });

@@ -341,7 +341,7 @@ function 계정들of(prep) {
 // ① 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식에 드는 첫 값(「포맷: 현지어인사」 같은 오팔린 세부 포맷 · 모르는 값은 건너뛴다).
 // ② 없을 때만 폴더 이름 — LAB_오팔린 · LAB_OPALIN은 계정이 아직 없어도 오팔린실사(비몽골 계정만 적힌 편은 제외, 영상기준.js와 같음),
 //    몽골 편(계정 또는 계정이 없으면 _mn_)의 손글씨이름 · 몽골이름 · 오팔린, 그 밖은 노래 · 퀴즈 폴더 이름.
-const 칸형식들 = Object.freeze(['이야기', '노래', '퀴즈', '손글씨이름', 'PULSE실사', '오팔린실사', '한줄']);
+const 칸형식들 = Object.freeze(['이야기', '노래', '퀴즈', '손글씨이름', 'PULSE실사', '오팔린실사', '참여그래픽', '댓글참여', '한줄']);
 function 편형식판정(name, prep = {}) {
   for (const v of [prep?.형식, prep?.포맷, prep?.돌림?.형식]) {
     const f = typeof v === 'string' ? v.trim() : '';
@@ -350,18 +350,26 @@ function 편형식판정(name, prep = {}) {
   const n = path.basename(String(name || ''));
   const 계정들 = 계정들of(prep);
   const 몽골편 = 계정들.length ? 계정들.some((k) => 몽골계정.includes(k)) : /_mn_/.test(`${n}_`);
+  // 12-09: 손글씨이름 · 참여그래픽 · 댓글참여 편 폴더는 나라와 무관하다(VN · JP · UZ · BR · US 손글씨이름 편도 같은 칸 형식)
+  // GC2: 명시 폴더 접두가 몽골 이름 낱말보다 먼저다(LAB_참여그래픽_손글씨이름_mn_… 은 참여그래픽).
+  if (/^LAB_손글씨이름_/.test(n)) return '손글씨이름';
+  if (/^LAB_참여그래픽_/.test(n)) return '참여그래픽';
+  if (/^LAB_댓글참여_/.test(n)) return '댓글참여';
+  // GE5(2026-12-10): 오팔린 명시 접두가 「손글씨이름」 부분 문자열보다 먼저다(LAB_오팔린_손글씨이름_mn_… 은 오팔린실사)
+  // PULSE 인물 이름(LAB_노아_손글씨이름_mn_…)은 12-09 GA1 결정대로 손글씨이름이 먼저다
+  if (/^LAB_(?:오팔린|OPALIN)/i.test(n) && (!계정들.length || 몽골편)) return '오팔린실사';
   if (몽골편 && /몽골이름|손글씨이름/.test(n)) return '손글씨이름';
   if (현역실사이름식.test(n) && (!계정들.length || 몽골편)) return 'PULSE실사';
-  if (/^LAB_(?:오팔린|OPALIN)/i.test(n) && (!계정들.length || 몽골편)) return '오팔린실사';
   if (몽골편 && 별칸이름식.test(n)) return /오팔린/.test(n) ? '오팔린실사' : '손글씨이름';
   const m = /_(노래|퀴즈)_/.exec(`_${n.replace(/^LAB_/, '')}`);
   if (m) return m[1];
   return null;
 }
-// 별칸(돌림 밖 몽골 B안 칸) 형식 — 손글씨이름 · PULSE실사(레거시 오팔린실사 호환)만, 그 밖은 null
+// 별칸(돌림 밖 칸) 형식 — 손글씨이름 · PULSE실사(레거시 오팔린실사 호환) · 참여그래픽 · 댓글참여만, 그 밖은 null
+const 짜임밖형식들 = Object.freeze(['손글씨이름', '참여그래픽', '댓글참여']);
 const 별칸형식 = (name, prep) => {
   const f = 편형식판정(name, prep);
-  return f === '손글씨이름' || 실사칸인가(f) ? f : null;
+  return 짜임밖형식들.includes(f) || 실사칸인가(f) ? f : null;
 };
 
 /** 이 편이 대상인가 → { 대상, 까닭 }
@@ -378,7 +386,7 @@ function 대상(bundle, { 강제 = false } = {}) {
     const d = 날짜of(name);
     if (!d || d < STORY_FROM) return { 대상: false, 까닭: `편 폴더 날짜가 ${STORY_FROM} 앞이거나 없다(새 원본만 — 옛 편은 --강제로 진단)` };
   }
-  if (형식 === '손글씨이름') return { 대상: false, 까닭: '손글씨이름 편(몽골 09:00 칸)은 펠트 몽글 이야기 짜임을 보지 않는다' };
+  if (짜임밖형식들.includes(형식)) return { 대상: false, 까닭: `${형식} 편은 펠트 몽글 이야기 짜임을 보지 않는다` };
   if (실사칸인가(형식)) return { 대상: true, 형식 };
   return { 대상: true };
 }

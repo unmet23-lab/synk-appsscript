@@ -258,7 +258,9 @@ function 텔레그램(글, { env = process.env, 상태파일, fetchImpl, 대상 
 }
 
 // 글 시험이 읽는 파일은 다 있어야 하므로 큰 그림 폴더만 뺀다(바로올리기 「가볍게」와 같은 폴더).
-const 사본무늬 = ['/*', '!/docs/캐릭터/', '!/docs/홍보물/', '!/docs/라디오/', ...['png', 'jpg', 'webp', 'wav', 'mp3', 'mp4'].map((e) => `!/docs/마케팅/**/*.${e}`)];
+// 손글씨이름 후보 장부(몽골 · 5개국 — 12-09)는 희소 체크아웃에서 빠지지 않게 끝에 다시 넣는다(뒤 무늬가 앞 제외를 이긴다).
+const 사본무늬 = ['/*', '!/docs/캐릭터/', '!/docs/홍보물/', '!/docs/라디오/', ...['png', 'jpg', 'webp', 'wav', 'mp3', 'mp4'].map((e) => `!/docs/마케팅/**/*.${e}`),
+  '/docs/마케팅/기획장부/손글씨이름_후보.json', '/docs/마케팅/기획장부/손글씨이름_후보_*.json'];
 
 // 다시 해도 같은 까닭으로 막히는 실패. 그 밖(네트워크 · 시한 · 앞선 push · 잠금)은 다음 회차에 다시 한다(CC2).
 const 잠깐실패 = /ETIMEDOUT|ECONN|ENOTFOUND|timed? ?out|시간 ?(?:을|만)? ?넘|non-fast-forward|fetch first|Could not resolve|unable to access|잠금|\.lock|진행 중/i;
@@ -449,10 +451,13 @@ function 이름잠금에서(c, fn) {
 
 const 이름내보내기스키마 = 'synk-handwriting-export/v1';
 const 이름이력스키마 = 'synk-name-import-seen/v1';
-const 이름이력상한 = 5000;
+const 이름내보내기상한 = 5000; // 내보내기 한 파일의 항목 상한(실행.js 이름내보내기상한과 같다). 로컬 이력 상한(이름이력상한)과는 따로 둔다
 const 이름항목해시꼴 = /^[0-9a-f]{16}$/;
 const 이름상위허용키 = new Set(['schema', 'updatedAt', 'items']);
 const 이름허용키 = new Set(['keyHash', 'date', '이름', '한글', '음절']);
+// 언어(12-09) — 항목에 없으면 mn(기존 5키), 있으면 허용 6언어 가운데 하나(6키)
+const 이름언어들 = Object.freeze(['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']);
+const 이름항목언어 = (x) => (x && x.lang !== undefined ? x.lang : 'mn');
 const 이름달력확인 = (s) => {
   if (typeof s !== 'string') return false;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -463,14 +468,16 @@ const 이름달력확인 = (s) => {
 function 이름내보내기검증(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
   for (const k of Object.keys(v)) if (!이름상위허용키.has(k)) return false;
-  if (v.schema !== 이름내보내기스키마 || !Array.isArray(v.items) || v.items.length > 이름이력상한) return false;
+  if (v.schema !== 이름내보내기스키마 || !Array.isArray(v.items) || v.items.length > 이름내보내기상한) return false;
   if (v.updatedAt !== undefined && typeof v.updatedAt !== 'string') return false;
   for (const x of v.items) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
     const keys = Object.keys(x);
-    // 허용된 익명 키 5개가 모두 있고 그 외 칸(작성자 · 댓글 원문 등)이 섞이지 않아야 한다
-    if (keys.length !== 이름허용키.size) return false;
-    for (const k of keys) if (!이름허용키.has(k)) return false;
+    // 허용된 익명 키 5개가 모두 있고 그 외 칸(작성자 · 댓글 원문 등)이 섞이지 않아야 한다(선택 lang 하나만 더 받는다)
+    const 언어칸 = Object.prototype.hasOwnProperty.call(x, 'lang');
+    if (언어칸 && (typeof x.lang !== 'string' || !이름언어들.includes(x.lang))) return false;
+    if (keys.length !== 이름허용키.size + (언어칸 ? 1 : 0)) return false;
+    for (const k of keys) if (!이름허용키.has(k) && k !== 'lang') return false;
     if (typeof x.keyHash !== 'string' || !이름항목해시꼴.test(x.keyHash)) return false;
     if (!이름달력확인(x.date)) return false;
     if (typeof x.이름 !== 'string' || !x.이름.trim() || [...x.이름].length > 40) return false;
@@ -482,17 +489,24 @@ function 이름내보내기검증(v) {
   return true;
 }
 
-/** 로컬 이력 파일 검증 — 없거나 정상 스키마+16-hex 배열일 때만 통과, 깨졌으면 fail-closed(SEEN_UNREADABLE) */
+// GF1: 로컬 캐시 항목은 「<언어>:<keyHash>」(예전 16-hex 평문은 mn으로만 인정)
+const 이름이력항목꼴 = new RegExp(`^(?:(?:${이름언어들.map((l) => l.replace(/[-]/g, '\\-')).join('|')}):)?[0-9a-f]{16}$`);
+const 이름캐시키 = (lang, keyHash) => `${lang}:${keyHash}`;
+/** 로컬 이력 파일 검증 — 없거나 정상 스키마+(언어:)16-hex 배열일 때만 통과, 깨졌으면 fail-closed(SEEN_UNREADABLE) */
 function 이름이력읽기(이력파일) {
   if (!fs.existsSync(이력파일)) return { ok: true, seen: [] };
   const 읽은 = JSON파일(이력파일);
   if (!읽은 || typeof 읽은 !== 'object' || Array.isArray(읽은)) return { ok: false, 까닭: 'SEEN_UNREADABLE' };
   if (읽은.schema !== 이름이력스키마 || !Array.isArray(읽은.seen)) return { ok: false, 까닭: 'SEEN_UNREADABLE' };
-  if (!읽은.seen.every((x) => typeof x === 'string' && 이름항목해시꼴.test(x))) return { ok: false, 까닭: 'SEEN_UNREADABLE' };
+  if (!읽은.seen.every((x) => typeof x === 'string' && 이름이력항목꼴.test(x))) return { ok: false, 까닭: 'SEEN_UNREADABLE' };
   return { ok: true, seen: 읽은.seen };
 }
 
 const 이름장부상대 = 'docs/마케팅/기획장부/손글씨이름_후보.json';
+// 언어별 후보 장부(mn은 예전 파일, 그 밖은 손글씨이름_후보_<언어>.json)
+const 이름장부상대of = (lang) => (lang === 'mn' ? 이름장부상대 : `docs/마케팅/기획장부/손글씨이름_후보_${lang}.json`);
+// F3 · GF1: 6개 언어 × 5000 — 여러 언어를 합쳐도 먼저 온 언어의 이력이 잘려 다시 더해지지 않는다
+const 이름이력상한 = 30000;
 
 /**
  * 서버가 내보낸 익명 몽골어 이름 후보를 깨끗한 임시 작업본의 손글씨이름_후보.json에 합쳐 올린다.
@@ -505,10 +519,12 @@ function 기본이름합치기(c, v) {
     if (!이력.ok) return { 결과: '미룸', 까닭: 이력.까닭 };
     const 기존목록 = 이력.seen;
     const 본것 = new Set(기존목록);
+    const 봤나 = (lang, h) => 본것.has(이름캐시키(lang, h)) || (lang === 'mn' && 본것.has(h));
     const 후보배치 = [];
+    // GG4(2026-12-10): 같은 파일의 같은 (lang, keyHash)를 변환 전에 미리 점유하지 않는다 — 앞 줄이 거절되면 뒤 정정본을 받는다(아래에서 실제 수락된 키만 본 것)
     for (const x of v.items) {
-      if (본것.has(x.keyHash)) continue;
-      본것.add(x.keyHash);
+      const lang = 이름항목언어(x);
+      if (봤나(lang, x.keyHash)) continue;
       후보배치.push(x);
     }
     if (!후보배치.length) return { 결과: '그대로', 추가수: 0 };
@@ -531,49 +547,85 @@ function 기본이름합치기(c, v) {
       if (git(사본, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 사본무늬.join('\n') + '\n' }).code !== 0) return { 결과: '미룸', 까닭: 'SPARSE_FAILED' };
       if (git(사본, ['checkout', '-q', '-f', '--detach', 머리], { timeout: 900000 }).code !== 0) return { 결과: '미룸', 까닭: 'CHECKOUT_FAILED' };
 
-      const 수집 = require('../손글씨이름수집.js');
-      const 후보파일 = path.join(사본, ...이름장부상대.split('/'));
+      const 수집 = require('../손글씨이름수집.js'); // 이 PC의 도구(장부 검사 · 합치기 규칙을 사본과 같은 판으로)
       const 마케팅폴더 = path.join(사본, 'docs', '마케팅');
-      // 희소 체크아웃 누락이나 손상 시 빈 장부로 덮어쓰지 않도록 fail-closed 차단(카본 · Claude 2차 검수)
-      if (!fs.existsSync(후보파일)) return { 결과: '미룸', 까닭: 'QUEUE_FILE_MISSING' };
-      const 원격장부 = JSON파일(후보파일);
-      if (!원격장부 || 원격장부.schema !== 'synk-handwriting-name-queue/v1' || !Array.isArray(원격장부.후보)) return { 결과: '미룸', 까닭: 'QUEUE_FILE_INVALID' };
-      // 커밋된 원격 장부의 반영이력을 정본으로 대조한다(로컬 이력이 지워졌거나 푸시 직후 끊겨도 중복 가산 방지)
-      const 원격이력 = Array.isArray(원격장부.반영이력) ? 원격장부.반영이력.filter((h) => typeof h === 'string' && 이름항목해시꼴.test(h)) : [];
-      const 원격본것 = new Set(원격이력);
-      const 새것 = 후보배치.filter((x) => !원격본것.has(x.keyHash));
+      // 언어별로 묶는다(12-09 — lang 없으면 mn). 이번 배치에 든 언어의 장부만 읽고, 하나라도 없거나 깨졌으면 아무것도 쓰지 않고 미룬다.
+      const 언어묶음 = new Map();
+      for (const x of 후보배치) {
+        const lang = 이름항목언어(x);
+        if (!언어묶음.has(lang)) 언어묶음.set(lang, []);
+        언어묶음.get(lang).push(x);
+      }
+      const 언어목록 = [...언어묶음.keys()].sort((a, b) => (a === 'mn' ? -1 : b === 'mn' ? 1 : a < b ? -1 : a > b ? 1 : 0));
+      const 장부들 = new Map();
+      for (const lang of 언어목록) {
+        const 상대 = 이름장부상대of(lang);
+        const 후보파일 = path.join(사본, ...상대.split('/'));
+        // 희소 체크아웃 누락이나 손상 시 빈 장부로 덮어쓰지 않도록 fail-closed 차단(카본 · Claude 2차 검수)
+        if (!fs.existsSync(후보파일)) return { 결과: '미룸', 까닭: 'QUEUE_FILE_MISSING' };
+        const 원격장부 = JSON파일(후보파일);
+        if (!원격장부 || 원격장부.schema !== 'synk-handwriting-name-queue/v1' || !Array.isArray(원격장부.후보) || (원격장부.언어 || 'mn') !== lang) return { 결과: '미룸', 까닭: 'QUEUE_FILE_INVALID' };
+        // GE2 · GF3 · GF4 · GF5: 항목 손상(요청수 「1,234」 · 빈 이름 · 제작됨 "false") · 같은 이름 두 줄 · 깨진 반영이력이면 덮어쓰지 않고 미룬다
+        if (수집.장부손상(원격장부, lang)) return { 결과: '미룸', 까닭: 'QUEUE_FILE_INVALID' };
+        // 커밋된 원격 장부의 반영이력을 정본으로 대조한다(로컬 이력이 지워졌거나 푸시 직후 끊겨도 중복 가산 방지)
+        const 원격이력 = 원격장부.반영이력 === undefined ? [] : 원격장부.반영이력;
+        장부들.set(lang, { 상대, 후보파일, 원격이력 });
+      }
+      // 로컬 캐시에는 언어를 붙여 적는다(GF1)
+      const 원격이력 = [...장부들].flatMap(([lang, x]) => x.원격이력.map((h) => 이름캐시키(lang, h)));
+      // GF2: 이번에 실제로 받아 장부에 더한 키 · 원격에 이미 있던 키만 「본 것」 — 변환에서 거절된 키는 남기지 않아 정정 재전송을 다시 받는다
+      const 끝난키 = [];
       let 추가수 = 0;
       let 바뀜 = false;
-      if (새것.length) {
-        const 날짜묶음 = new Map();
-        for (const x of 새것) {
-          if (!날짜묶음.has(x.date)) 날짜묶음.set(x.date, []);
-          날짜묶음.get(x.date).push({ text: x.이름, commentId: x.keyHash });
-        }
-        const 날짜목록 = [...날짜묶음.keys()].sort();
-        for (let i = 0; i < 날짜목록.length; i += 1) {
-          const date = 날짜목록[i];
-          // 마지막 날짜 반영 때 이번 배치의 불투명 요청 키를 같은 원자 쓰기로 함께 기록한다
-          const r = 수집.수집하기({
-            입력: 날짜묶음.get(date), 후보파일, 마케팅폴더, 날짜: date,
-            ...(i === 날짜목록.length - 1 ? { 반영이력추가: 새것.map((x) => x.keyHash) } : {}),
-          });
-          추가수 += Number(r?.답글수 || 0);
-        }
-        const st = git(사본, ['status', '--porcelain=v1', '--', 이름장부상대]);
-        if (st.code !== 0) return { 결과: '미룸', 까닭: 'GIT_STATUS_FAILED' };
-        바뀜 = Boolean(st.out.trim());
-        if (바뀜) {
-          const u = c.올리기(사본, [이름장부상대], 'chore(lab): 댓글 몽골어 이름 요청 자동 누적');
-          if (!u.ok) {
-            const fail = 올리기실패(u.error);
-            return fail.결과 === '막힘' ? { 결과: '실패', 까닭: fail.까닭 } : { 결과: '미룸', 까닭: fail.까닭 };
+      const 바뀐파일 = [];
+      for (const lang of 언어목록) {
+        const { 상대, 후보파일, 원격이력: 그이력 } = 장부들.get(lang);
+        const 원격본것 = new Set(그이력);
+        const 새것 = 언어묶음.get(lang).filter((x) => !원격본것.has(x.keyHash));
+        for (const x of 언어묶음.get(lang)) if (원격본것.has(x.keyHash)) 끝난키.push(이름캐시키(lang, x.keyHash));
+        if (!새것.length) continue;
+        // GG4: 같은 키가 여러 줄이면 n번째 줄끼리 회차로 묶어 차례로 넣는다 — 앞 회차에서 수락된 키는 뒤 회차에서 빼서 두 번 세지 않는다
+        const 회차들 = [];
+        const 몇번째 = new Map();
+        for (const x of 새것) { const n = 몇번째.get(x.keyHash) || 0; 몇번째.set(x.keyHash, n + 1); (회차들[n] ||= []).push(x); }
+        const 수락 = new Set();
+        for (const 회차 of 회차들) {
+          const 날짜묶음 = new Map();
+          for (const x of 회차) {
+            if (수락.has(x.keyHash)) continue;
+            if (!날짜묶음.has(x.date)) 날짜묶음.set(x.date, []);
+            날짜묶음.get(x.date).push({ text: x.이름, commentId: x.keyHash, 한글: x.한글, 음절: x.음절 });
           }
+          const 날짜목록 = [...날짜묶음.keys()].sort();
+          for (let i = 0; i < 날짜목록.length; i += 1) {
+            const date = 날짜목록[i];
+            // 날짜마다 그 날짜에서 실제로 받아들인 불투명 요청 키만 요청 수와 같은 원자 쓰기로 반영이력에 적는다(GF2 — 거절된 키는 적지 않는다)
+            // mn 밖 언어는 서버가 이미 이름 하나로 걸러 낸 값이라 이름 게시물 모드(단독 한 낱말 허용)로 다시 바꾼다
+            const r = 수집.수집하기({
+              입력: 날짜묶음.get(date), 후보파일, 마케팅폴더, 날짜: date, 수락키반영: true,
+              // r3 GA2: 서버가 자기소개로 확정한 실명겸감상 이름(Thương · Omad)은 감상어로 다시 거절하지 않는다
+              ...(lang === 'mn' ? {} : { 언어: lang, 이름게시물: true, 신뢰후보: true }),
+            });
+            추가수 += Number(r?.답글수 || 0);
+            for (const h of Array.isArray(r?.수락키) ? r.수락키 : []) { 수락.add(h); 끝난키.push(이름캐시키(lang, h)); }
+          }
+        }
+        const st = git(사본, ['status', '--porcelain=v1', '--', 상대]);
+        if (st.code !== 0) return { 결과: '미룸', 까닭: 'GIT_STATUS_FAILED' };
+        if (st.out.trim()) 바뀐파일.push(상대);
+      }
+      바뀜 = 바뀐파일.length > 0;
+      if (바뀜) {
+        // 바뀐 후보 장부들만 한 커밋으로 올린다
+        const u = c.올리기(사본, 바뀐파일, 바뀐파일.length === 1 && 바뀐파일[0] === 이름장부상대 ? 'chore(lab): 댓글 몽골어 이름 요청 자동 누적' : 'chore(lab): 댓글 이름 요청 자동 누적(다국어)');
+        if (!u.ok) {
+          const fail = 올리기실패(u.error);
+          return fail.결과 === '막힘' ? { 결과: '실패', 까닭: fail.까닭 } : { 결과: '미룸', 까닭: fail.까닭 };
         }
       }
       const 합이력 = [];
       const 중복 = new Set();
-      for (const h of [...기존목록, ...원격이력, ...후보배치.map((x) => x.keyHash)]) {
+      for (const h of [...기존목록, ...원격이력, ...끝난키]) {
         if (!중복.has(h)) { 중복.add(h); 합이력.push(h); }
       }
       원자쓰기(이력파일, JSON글({ schema: 이름이력스키마, updatedAt: new Date().toISOString(), seen: 합이력.slice(-이름이력상한) }));

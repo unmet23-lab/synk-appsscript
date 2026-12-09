@@ -1547,7 +1547,8 @@ test('몽골 하루 3편 B안(12-07) — 손글씨이름 · 오팔린실사 칸�
   assert.equal(T.slotFor('2026-12-08T14:00:00+09:00', a).format, '오팔린실사'); // 한국 14:00 = 울란바토르 13:00
   assert.equal(T.slotFor('2026-12-08T09:00:00+09:00', a).format, '손글씨이름');
   assert.equal(T.slotKey('lab-instagram', a, T.allSlots(a)[1]), 'lab-instagram 오팔린실사');
-  assert.deepEqual(돌림.OWN_FORMATS, ['손글씨이름', 'PULSE실사', '오팔린실사']);
+  // 12-09: 참여그래픽 · 댓글참여도 계정이 직접 만드는 돌림 밖 칸
+  assert.deepEqual(돌림.OWN_FORMATS, ['손글씨이름', 'PULSE실사', '오팔린실사', '참여그래픽', '댓글참여']);
   const r = 돌림.plan({ accounts: { 'lab-instagram': a }, originals: [], from: '2026-12-08', days: 2 });
   assert.deepEqual(r.cells.map((c) => `${c.day} ${c.format}`), ['2026-12-08 이야기', '2026-12-09 이야기'], '앞 두 칸은 돌림 칸이 아니다');
   const b = { ...a, dailyFormats: ['손글씨이름', 'PULSE실사', '이야기'], dailyFormatsFrom: { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08' } };
@@ -1637,4 +1638,14 @@ test('12-07 v2 확인 검수 GC22 — --준비무시는 dailyHistory 항목의 d
   // 이력의 날짜 여는 날은 그대로 둔다
   const 날짜 = rotationAccounts({ 'lab-instagram': { ...원장['lab-instagram'], dailyHistory: [{ ...이력[0], dailyTimesFrom: '2026-12-01', dailyFormatsFrom: { 노래: '2026-12-03' } }] } }, { ignoreReady: true });
   assert.deepEqual([날짜.rotation['lab-instagram'].dailyHistory[0].dailyTimesFrom, 날짜.rotation['lab-instagram'].dailyHistory[0].dailyFormatsFrom], ['2026-12-01', { 노래: '2026-12-03' }]);
+});
+
+test('GD12 — dailyTimesFrom 「미정」으로 닫힌 앞 칸은 요일 목록의 형식도 closedStory에 모두 적는다', () => {
+  const { rotationAccounts } = require('../tools/돌림표.js');
+  const a = { brand: 'LAB', dailyLine: true, platform: 'instagram', rotationSeed: true, timeZone: 'Asia/Tokyo', dailyTimes: ['13:00', '21:00'], dailyFormats: ['이야기', '노래'], dailyTimesFrom: T.PENDING,
+    dailyWeekdayFormats: { mon: ['손글씨이름', '노래'], sun: ['참여그래픽', '노래'], tue: ['이야기', '노래'] } };
+  const { closedStory } = rotationAccounts({ 'lab-jp-instagram': a });
+  assert.equal(closedStory.length, 1);
+  assert.deepEqual([...closedStory[0].closed].sort(), ['13:00 손글씨이름', '13:00 이야기', '13:00 참여그래픽'].sort());
+  assert.ok(!closedStory[0].closed.some((x) => x.startsWith('21:00')), '맨 끝 칸은 닫히지 않는다');
 });

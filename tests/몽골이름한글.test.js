@@ -781,3 +781,162 @@ test('GD3 — 자음 사이 v를 ү 모음으로 보는 라틴 이름(Svkh)도 �
   // 자음만 있는 글자 묶음은 여전히 모음 없음
   assert.equal(이름.변환하기('minii ner Bcdfg').사유, '이름 꼴 아님(모음 없음)');
 });
+
+test('--언어 생략(mn)으로 다른 나라 장부(손글씨이름_후보_vi.json)를 부르면 수집 · 다음후보 모두 언어 불일치로 멈추고, 언어 칸 없는 옛 mn 장부는 그대로 읽는다(2026-12-09 Fable 검토 P1-2)', () => {
+  const d = 임시('langguard');
+  try {
+    const 마케팅 = path.join(d, '마케팅');
+    fs.mkdirSync(마케팅);
+    const vi장부 = path.join(d, '손글씨이름_후보_vi.json');
+    const 원본 = JSON.stringify({ schema: 수집.장부스키마, 언어: 'vi', 갱신: null, 후보: [{ 이름: 'Linh', 한글: '린', 음절: ['린'], 요청수: 2, 처음: '2026-12-08', 마지막: '2026-12-08', 제작됨: false }] }, null, 2);
+    fs.writeFileSync(vi장부, 원본);
+    assert.throws(() => 수집.수집하기({ 댓글들: ['Хулан'], 후보파일: vi장부, 마케팅폴더: 마케팅, 날짜: '2026-12-09' }), /언어가 vi인데 mn/);
+    assert.throws(() => 수집.다음후보({ 수: 3, 후보파일: vi장부, 마케팅폴더: 마케팅 }), /언어가 vi인데 mn/);
+    assert.equal(fs.readFileSync(vi장부, 'utf8'), 원본, '베트남어 장부에 몽골 이름이 섞여 덮어쓰이지 않는다');
+    const CLI = spawnSync(process.execPath, [도구, '다음후보', '--후보파일', vi장부, '--마케팅폴더', 마케팅], { encoding: 'utf8' });
+    assert.notEqual(CLI.status, 0, 'CLI도 언어 생략(mn)이면 vi 장부를 읽지 않는다');
+    // 언어 칸이 없는 옛 mn 장부는 mn으로 읽힌다
+    const 옛장부 = path.join(d, '손글씨이름_후보.json');
+    fs.writeFileSync(옛장부, JSON.stringify({ schema: 수집.장부스키마, 갱신: null, 후보: [] }));
+    수집.수집하기({ 댓글들: ['Хулан'], 후보파일: 옛장부, 마케팅폴더: 마케팅, 날짜: '2026-12-09' });
+    assert.deepEqual(수집.다음후보({ 수: 3, 후보파일: 옛장부, 마케팅폴더: 마케팅 }).map((x) => x.이름), ['Хулан']);
+    assert.equal(수집.장부읽기(옛장부, 'mn').언어, undefined, '옛 장부에 언어 칸을 새로 박지 않는다');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('폴더언어 — 날짜 바로 앞 조각을 먼저 보고, 이름 조각의 로마자(Vi · En · Us)를 언어로 오판하지 않는다(2026-12-09 Fable 검토 P3)', () => {
+  assert.equal(수집.폴더언어('LAB_손글씨이름_Vi_mn_20261216'), 'mn');
+  assert.equal(수집.폴더언어('LAB_손글씨이름_En_vi_20261216'), 'vi');
+  assert.equal(수집.폴더언어('LAB_손글씨이름_린_vi_20261216'), 'vi');
+  assert.equal(수집.폴더언어('LAB_손글씨이름_아누진_mn_20261209'), 'mn');
+  assert.equal(수집.폴더언어('LAB_몽골이름한글2_mn_20261207'), 'mn');
+  assert.equal(수집.폴더언어('LAB_손글씨이름_20261210_en'), 'en', '옛 날짜 뒤 언어 꼴');
+  assert.equal(수집.폴더언어('LAB_손글씨이름_mn_20261215b'), 'mn');
+  assert.equal(수집.폴더언어('LAB_참여그래픽_pt-BR_20261215'), 'pt-BR');
+  assert.equal(수집.폴더언어('LAB_손글씨이름_Us_ja'), 'ja', '날짜가 없으면 마지막 조각부터');
+  assert.equal(수집.폴더언어('LAB_몽골이름한글_20261027'), null);
+});
+
+test('GE2 — 후보 장부 항목이 손상(요청수 「1,234」 · 빈 이름 · 한글 아님)이면 장부읽기가 멈춘다', (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ge2-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 파일 = path.join(d, 'q.json');
+  const 쓰기 = (후보) => fs.writeFileSync(파일, JSON.stringify({ schema: 수집.장부스키마, 갱신: null, 후보 }));
+  const 좋은 = { 이름: 'Анужин', 한글: '아누진', 음절: ['아', '누', '진'], 요청수: 3, 첫요청일: null, 최근요청일: null, 제작됨: false };
+  쓰기([좋은]);
+  assert.equal(수집.장부읽기(파일, 'mn').후보.length, 1);
+  for (const 나쁜 of [{ 요청수: '1,234' }, { 요청수: 1.5 }, { 요청수: -1 }, { 이름: '  ' }, { 한글: 3 }]) {
+    쓰기([좋은, { ...좋은, ...나쁜 }]);
+    assert.throws(() => 수집.장부읽기(파일, 'mn'), /1번 항목이 손상/, JSON.stringify(나쁜));
+  }
+  const 전 = fs.readFileSync(파일, 'utf8');
+  assert.throws(() => 수집.수집하기({ 입력: [{ text: 'Миний нэр Болд', commentId: 'c1' }], 후보파일: 파일, 마케팅폴더: d, 날짜: '2026-12-09' }));
+  assert.equal(fs.readFileSync(파일, 'utf8'), 전, '손상된 장부를 덮어쓰지 않는다');
+});
+
+test('GE3 — 처리 이력 해시: mn은 예전 그대로, 다른 언어는 언어로 나눈다', () => {
+  const crypto = require('node:crypto');
+  const 옛 = crypto.createHash('sha256').update('c-123').digest('hex').slice(0, 16);
+  assert.equal(수집.이력해시('c-123'), 옛);
+  assert.equal(수집.이력해시('c-123', 'mn'), 옛);
+  // GF7: 다른 언어는 「lang:<언어>\0<id>」 — mn의 「ja:c-123」과 ja의 「c-123」이 겹치지 않는다
+  assert.equal(수집.이력해시('c-123', 'ja'), crypto.createHash('sha256').update('lang:ja\0c-123').digest('hex').slice(0, 16));
+  assert.notEqual(수집.이력해시('c-123', 'ja'), 옛, 'mn으로 거절된 댓글을 ja로 다시 셀 수 있다');
+  assert.notEqual(수집.이력해시('ja:c-123', 'mn'), 수집.이력해시('c-123', 'ja'), 'GF7 — mn의 「ja:123」과 ja의 「123」 충돌 없음');
+  assert.notEqual(수집.이력해시('ja:c-123'), 수집.이력해시('c-123', 'ja'));
+});
+
+test('GE5 — 날짜 뒤에 적은 언어가 날짜 앞 이름 조각보다 먼저다', () => {
+  assert.equal(수집.폴더언어('LAB_손글씨이름_Vi_20261210_en'), 'en');
+  assert.equal(수집.폴더언어('LAB_손글씨이름_린_vi_20261216'), 'vi', '날짜 뒤에 언어가 없으면 날짜 앞 조각');
+});
+
+// ─────────────── Worker 5B — GF2 · GF3 · GF4 · GF5 · GF6 · F1 · F2 ───────────────
+const 시험장부 = (후보, 더 = {}) => ({ schema: 수집.장부스키마, 언어: 'en', 설명: '시험', 갱신: '2026-12-08', 후보, ...더 });
+const 시험항목 = (이름, 한글, 더 = {}) => ({ 이름, 한글, 음절: Array.from(한글), 요청수: 1, 첫요청일: '2026-12-08', 최근요청일: '2026-12-08', 제작됨: false, ...더 });
+
+test('GF3 · GF4 · GF5 — 같은 이름 두 줄 · 제작됨 "false" 글자 · 깨진 반영이력 장부는 덮어쓰지 않고 멈춘다', () => {
+  const d = 임시('gf345');
+  const 파일 = path.join(d, '손글씨이름_후보_en.json');
+  const 막힘 = (장부, 꼴) => {
+    fs.writeFileSync(파일, JSON.stringify(장부));
+    const 전 = fs.readFileSync(파일, 'utf8');
+    assert.throws(() => 수집.장부읽기(파일, 'en'), 꼴);
+    assert.throws(() => 수집.수집하기({ 댓글들: ['Emma'], 언어: 'en', 이름게시물: true, 후보파일: 파일, 마케팅폴더: d, 날짜: '2026-12-09' }), 꼴);
+    assert.equal(fs.readFileSync(파일, 'utf8'), 전, '장부 바이트 그대로');
+  };
+  // GF3: 정규화 이름이 같은 두 줄(대소문자 · 앞뒤 공백 차이 포함)
+  막힘(시험장부([시험항목('Emma', '엠마'), 시험항목('Emma', '엠마')]), /같은 이름/);
+  막힘(시험장부([시험항목('Emma', '엠마'), 시험항목(' emma', '엠마')]), /같은 이름|손상/); // 2026-12-10 GG1: 앞뒤 빈칸 이름은 손상으로 먼저 걸린다
+  막힘(시험장부([시험항목('Emma', '엠마'), 시험항목('emma', '엠마')]), /같은 이름/);
+  // GF4: 제작됨은 참거짓 값만(「"false"」 글자 · 빠짐 거절)
+  막힘(시험장부([시험항목('Emma', '엠마', { 제작됨: 'false' })]), /손상/);
+  막힘(시험장부([{ 이름: 'Emma', 한글: '엠마', 요청수: 1 }]), /손상/);
+  // GF5: 반영이력이 배열이 아니거나 16-hex 아닌 원소가 하나라도 있으면 빈 배열로 버리지 않고 멈춘다
+  막힘(시험장부([시험항목('Emma', '엠마')], { 반영이력: 'aaaaaaaaaaaaaaaa' }), /반영이력/);
+  막힘(시험장부([시험항목('Emma', '엠마')], { 반영이력: ['aaaaaaaaaaaaaaaa', 42] }), /반영이력/);
+  막힘(시험장부([시험항목('Emma', '엠마')], { 반영이력: ['AAAAAAAAAAAAAAAA'] }), /반영이력/);
+  // 멀쩡한 장부(반영이력 없음 · 16-hex 배열)는 그대로 읽는다
+  assert.equal(수집.장부손상(시험장부([시험항목('Emma', '엠마'), 시험항목('Liam', '리암')]), 'en'), null);
+  assert.equal(수집.장부손상(시험장부([시험항목('Emma', '엠마')], { 반영이력: ['aaaaaaaaaaaaaaaa'] }), 'en'), null);
+  // 운영 장부 6종은 모두 멀쩡하다(새 검사가 실제 장부를 막지 않는다)
+  for (const l of ['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']) {
+    const j = JSON.parse(fs.readFileSync(수집.기본후보파일경로(l), 'utf8'));
+    assert.equal(수집.장부손상(j, l), null, `${l} 운영 장부`);
+  }
+});
+
+test('GF2 — 수락키반영: 변환을 통과한 댓글 키만 반영이력에 적고, 거절된 키는 적지 않아 정정 재전송을 다시 받는다', () => {
+  const d = 임시('gf2');
+  const 파일 = path.join(d, '손글씨이름_후보_en.json');
+  fs.writeFileSync(파일, JSON.stringify(시험장부([])));
+  const 받음 = 'a1a1a1a1a1a1a1a1', 거절 = 'b2b2b2b2b2b2b2b2';
+  const r = 수집.수집하기({ 댓글들: [{ text: 'Emma', commentId: 받음 }, { text: 'fuck you', commentId: 거절 }], 언어: 'en', 이름게시물: true, 후보파일: 파일, 마케팅폴더: d, 날짜: '2026-12-09', 수락키반영: true });
+  assert.equal(r.답글수, 1);
+  assert.deepEqual(r.수락키, [받음]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(파일, 'utf8')).반영이력, [받음], '거절된 키는 반영이력에 없다');
+  // 같은 키로 고쳐 다시 보내면 받아들인다
+  const r2 = 수집.수집하기({ 댓글들: [{ text: 'Liam', commentId: 거절 }], 언어: 'en', 이름게시물: true, 후보파일: 파일, 마케팅폴더: d, 날짜: '2026-12-09', 수락키반영: true });
+  assert.equal(r2.답글수, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(파일, 'utf8')).반영이력, [받음, 거절]);
+  // 수락키반영을 주지 않으면 결과에 키 목록을 싣지 않는다(예전 결과 꼴 그대로)
+  const r3 = 수집.수집하기({ 댓글들: ['Noah'], 언어: 'en', 이름게시물: true, 후보파일: 파일, 마케팅폴더: d, 날짜: '2026-12-09' });
+  assert.equal(r3.수락키, undefined);
+});
+
+test('GF6 · F2 — 기획.md의 이름 속 아포스트로피 · 오키나(D’Angelo · Ulugʻbek · Oʻtkir)를 가운데에서 자르지 않는다', () => {
+  const d = 임시('gf6');
+  const 편 = (이름, 언어, 글) => { const p = path.join(d, `LAB_손글씨이름_${이름}_${언어}_20261216`); fs.mkdirSync(p); fs.writeFileSync(path.join(p, '기획.md'), 글); };
+  편('디안젤로', 'en', '# 편\n\n- 이름: D’Angelo → 디안젤로\n');
+  편('울루그벡', 'uz', '이름 Ulugʻbek → 울루그벡\n');
+  편('오트키르', 'uz', '이름 Oʻtkir (오트키르) → 오트키르\n');
+  const en = [...수집.제작된이름들(d, 'en')];
+  assert.equal(en.length, 1);
+  assert.match(en[0], /^D['’]Angelo$/, '「Angelo」만 뽑지 않는다');
+  const uz = [...수집.제작된이름들(d, 'uz')];
+  assert.equal(uz.length, 2);
+  assert.ok(uz.some((n) => /^Ulug['’ʻʼ]bek$/.test(n)), `Ulugʻbek 통째: ${uz}`);
+  assert.ok(uz.some((n) => /^O['’ʻʼ]tkir$/.test(n)), `Oʻtkir 통째: ${uz}`);
+  assert.ok(!uz.includes('bek') && !uz.includes('tkir'));
+});
+
+test('F1 — CLI 「변환 <이름>」은 이름 게시물 모드가 기본이고, 수집은 --이름게시물을 받는다', () => {
+  assert.equal(이름.변환하기('Hongorzul').허용, false, '기본 모드는 라틴 단독 낱말을 받지 않는다(전제)');
+  const r = spawnSync(process.execPath, [도구, '변환', 'Hongorzul', '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).한글, '홍고르줄');
+  assert.equal(수집.인자읽기(['수집', '--이름게시물']).이름게시물, true);
+  assert.equal(수집.인자읽기(['수집']).이름게시물, undefined);
+  const d = 임시('f1');
+  const 입력 = path.join(d, '입력.json');
+  fs.writeFileSync(입력, JSON.stringify([{ text: 'Hongorzul', commentId: 'c-1' }]));
+  const 장부 = (n) => path.join(d, `후보${n}.json`);
+  const 돌림 = (n, 더) => spawnSync(process.execPath, [도구, '수집', '--입력', 입력, '--후보파일', 장부(n), '--마케팅폴더', d, '--날짜', '2026-12-09', '--json', ...더], { encoding: 'utf8' });
+  const 없이 = 돌림(1, []);
+  assert.equal(없이.status, 0, 없이.stderr);
+  assert.equal(JSON.parse(없이.stdout).답글수, 0, '--이름게시물 없으면 예전 그대로');
+  const 있게 = 돌림(2, ['--이름게시물']);
+  assert.equal(있게.status, 0, 있게.stderr);
+  assert.equal(JSON.parse(있게.stdout).답글수, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(장부(2), 'utf8')).후보.map((x) => x.한글), ['홍고르줄']);
+});

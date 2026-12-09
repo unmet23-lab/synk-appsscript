@@ -1764,7 +1764,9 @@ test('12-08 출력 검증: lab-mn 라틴 몽골어 짧은 이름 댓글은 번�
   const ctx = (text) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'und', config: doc.defaults, isNamePost: true });
   const o = { decision: 'reply', replyText: 'Хонгорзул → 홍고르줄 гэж үү? Гоё нэр байна ✨', replyLanguage: 'mn', detectedLanguage: 'tl', commentKo: '홍고르줄', reasonKo: '이름', escalationCategory: 'none', confidence: 0.86 };
   assert.equal(검증.validateReplyOutput(o, ctx('Hongorzul ❤️❤️🔥')).action, 'reply');
-  assert.equal(검증.validateReplyOutput(o, ctx('Tvmennast')).action, 'reply');
+  // 2026-12-10 GF4: 답글의 한글은 원댓글 자체의 변환이어야 한다 — Tvmennast에 홍고르줄 답글은 예외가 아니다
+  assert.equal(검증.validateReplyOutput({ ...o, replyText: 'Түмэннаст → 투멘나스트 гэж үү? Гоё нэр байна ✨' }, ctx('Tvmennast')).action, 'reply');
+  assert.notEqual(검증.validateReplyOutput(o, ctx('Tvmennast')).action, 'reply');
   assert.equal(검증.validateReplyOutput(o, ctx('नमस्ते मेरो नाम')).reason, 'unverified_comment_language', '데바나가리는 그대로 hold');
   assert.equal(검증.validateReplyOutput(o, { ...ctx('Hongorzul'), persona: P('yuhobuilds') }).action !== 'reply', true, 'lab-mn 밖은 예전 그대로');
   assert.equal(검증.validateReplyOutput(o, ctx('Hongorzul is my name and I would love to see it written in hangul please')).reason, 'unverified_comment_language', '40자 넘는 긴 댓글은 예전 그대로');
@@ -2070,7 +2072,7 @@ test('GB6 출력 검증: lab-mn 언어 예외는 이름 게시물의 짧은 1~2�
   assert.equal(검증.validateReplyOutput(o, ctx('Comment avez-vous fait ça ?', { isNamePost: false })).reason, 'unverified_comment_language');
   assert.equal(검증.validateReplyOutput(o, ctx('Bonjour merci')).reason, 'unverified_comment_language', '양쪽이 fr로 같으면 2어절이어도 예외 아님');
   assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul ❤️', { commentLanguage: 'und' })).action, 'reply', '이름 게시물의 라틴 몽골 이름(und)은 예외');
-  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'de' }, ctx('Nandin-Erdene', { commentLanguage: 'tl' })).action, 'reply', '한쪽만 오판한 짧은 이름은 예외');
+  assert.equal(검증.validateReplyOutput({ ...o, replyText: 'Нандин-Эрдэнэ → 난딘에르데네 гэж үү? Гоё нэр байна ✨', detectedLanguage: 'de' }, ctx('Nandin-Erdene', { commentLanguage: 'tl' })).action, 'reply', '한쪽만 오판한 짧은 이름은 예외');
   assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul', { commentLanguage: 'und', isNamePost: false })).reason, 'unverified_comment_language', '이름 게시물이 아니면 예외 없음');
   assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul Amarbat Tsetseg', { commentLanguage: 'und' })).reason, 'unverified_comment_language', '3어절 이상은 예외 없음');
 });
@@ -2238,7 +2240,7 @@ test('GC12 출력 검증: lab-mn 이름 게시물 언어 예외는 물음표 없
   for (const [모델, 번역] of [['mn', 'und'], ['mn', 'tr'], ['und', 'und'], ['und', 'tr']]) {
     assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 모델 }, ctx('Hongorzul', { commentLanguage: 번역 })).action, 'reply', `${모델}/${번역}`);
   }
-  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Nandin-Erdene ❤️', { commentLanguage: 'und' })).action, 'reply', '이모지는 어절로 세지 않는다');
+  assert.equal(검증.validateReplyOutput({ ...o, replyText: 'Нандин-Эрдэнэ → 난딘에르데네 ✨ Гоё нэр байна, ингэж дуудагдана шүү.', detectedLanguage: 'tl' }, ctx('Nandin-Erdene ❤️', { commentLanguage: 'und' })).action, 'reply', '이모지는 어절로 세지 않는다');
 });
 
 test('GC13 통합: 삭제 API가 429면 같은 채널 삭제를 1회에서 멈추고 나머지는 미루며, failures · 임시 deleting을 남기지 않는다', async (t) => {
@@ -3936,4 +3938,348 @@ test('core2 GB3 · CB6: Threads 채널은 기본값이 20 · 150이어도 10건/
   const { report: r2 } = await 돌리기(서버2, 'run', { stateDir: d2, config: doc.defaults });
   assert.equal(서버2.보낸수(), 0, 'Threads는 시간당 60건에서 멈춘다');
   assert.equal(r2.items.filter((x) => x.action === 'defer' && x.reason === 'per_hour_limit').length, 2);
+});
+
+// 12-09 Track A — 다섯 나라 이름 요청 무LLM 답글(확정 문구표) · 익명 내보내기 lang · 이름 짧은 댓글 언어 예외
+test('다국어 이름 답글: 확정 문구 50개가 모두 품질 검사를 통과하고, 다섯 페르소나가 무LLM으로 답한다', () => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 다국어 = require('../tools/lib/다국어이름한글.js');
+  const 견본 = { vi: 'Linh', ja: 'さくら', uz: 'Dilnoza', 'pt-BR': 'Ana', en: 'Emma' };
+  const 페르소나of = Object.fromEntries(Object.entries(이름답글.이름페르소나언어).map(([id, l]) => [l, id]));
+  assert.deepEqual(Object.keys(이름답글.다국어이름문구).sort(), ['en', 'ja', 'pt-BR', 'uz', 'vi']);
+  for (const [언어, 문구들] of Object.entries(이름답글.다국어이름문구)) {
+    assert.equal(문구들.length, 10, 언어);
+    const 결과 = 다국어.변환하기(견본[언어], { 언어, 이름게시물: true });
+    const 글들 = 문구들.map((fn) => fn(결과));
+    assert.equal(new Set(글들).size, 10, `${언어} 문구가 서로 다르다`);
+    for (const 글 of 글들) {
+      assert.ok(글.includes(`${견본[언어]} → ${결과.한글}`), `${언어}: ${글}`);
+      const q = 검증.checkReplyQuality(글, { persona: P(페르소나of[언어]), comment: { text: 견본[언어], author: 'v' }, replyLanguage: 언어, config: doc.defaults });
+      assert.ok(q.ok, `${언어}: ${글} ${JSON.stringify(q.issues)}`);
+      assert.equal(이름답글.다국어이름안내답글인가(글), true, '우리 이름 답글 지문으로 알아본다');
+    }
+  }
+  const 행 = (text) => ({ text, author: 'v' });
+  const 기대 = { 'lab-vn': 'tên em là Linh', 'lab-jp': 'ゆいです', 'lab-uz': 'Mening ismim Dilnoza', 'lab-br': 'Meu nome é Ana', 'lab-us': 'my name is Emma' };
+  for (const [id, 글] of Object.entries(기대)) {
+    const 최근 = [];
+    for (let i = 0; i < 10; i += 1) {
+      const r = 실행.이름답글시도({ persona: P(id), row: 행(글), recentReplies: 최근, config: doc.defaults, keyHash: 실행.keyHashOf(`${id}:${i}`) });
+      assert.equal(r?.action, 'reply', `${id} ${i}번째`);
+      assert.equal(r.source, 'multilingual_name_auto');
+      assert.equal(r.model, 'deterministic:multilingual_name_auto');
+      assert.equal(r.replyLanguage, 이름답글.이름페르소나언어[id]);
+      assert.equal(r.nameCandidate.언어, 이름답글.이름페르소나언어[id]);
+      최근.unshift(r.replyText);
+    }
+    assert.equal(new Set(최근).size, 10, `${id}: 10연속 서로 다른 문구`);
+  }
+  // 이름이 아닌 댓글 · 유명인 · 이름 페르소나가 아닌 채널은 null(기존 Claude 흐름)
+  assert.equal(실행.이름답글시도({ persona: P('lab-us'), row: 행('i love this'), config: doc.defaults }), null);
+  assert.equal(실행.이름답글시도({ persona: P('lab-us'), row: 행('Taylor Swift'), config: doc.defaults }), null);
+  assert.equal(실행.이름답글시도({ persona: P('yuhobuilds'), row: 행('my name is Emma'), config: doc.defaults }), null);
+  assert.equal(실행.이름답글시도({ persona: P('lab-us'), row: 행('Brayden'), config: doc.defaults }), null, '이름 게시물이 아니면 사전 밖 한 낱말은 이름으로 보지 않는다');
+  assert.equal(실행.이름답글시도({ persona: P('lab-us'), row: 행('Brayden'), 이름게시물: true, config: doc.defaults })?.action, 'reply');
+  assert.equal(실행.몽골이름답글시도, 실행.이름답글시도);
+  // mn은 예전 그대로(언어 mn · 몽골 문구 · 예전 source)
+  const mn = 실행.이름답글시도({ persona: P('lab-mn'), row: 행('Анужин'), config: doc.defaults, keyHash: '0000000000000000' });
+  assert.equal(mn.source, 'mongolian_name_auto');
+  assert.equal(mn.nameCandidate.언어, 'mn');
+});
+
+test('다국어 이름 내보내기: mn 밖 항목만 lang을 붙이고(mn은 예전 5키), 작성자 정보는 없다', () => {
+  const q = {
+    a: { keyHash: 'aaaaaaaaaaaaaaaa', date: '2026-12-09', 이름: 'Анужин', 한글: '아누진', 음절: ['아', '누', '진'], 언어: 'mn', recordedAt: '2026-12-09T01:00:00Z' },
+    b: { keyHash: 'bbbbbbbbbbbbbbbb', date: '2026-12-09', 이름: 'Emma', 한글: '엠마', 음절: ['엠', '마'], 언어: 'en', recordedAt: '2026-12-09T02:00:00Z', author: 'pii' },
+    c: { keyHash: 'cccccccccccccccc', date: '2026-12-09', 이름: 'Linh', 한글: '린', 음절: ['린'], 언어: 'vi', recordedAt: '2026-12-09T03:00:00Z' },
+  };
+  const { items } = 실행.이름후보목록(q);
+  assert.deepEqual(items.map((x) => Object.keys(x).sort()), [['date', 'keyHash', '음절', '이름', '한글'], ['date', 'keyHash', 'lang', '음절', '이름', '한글'], ['date', 'keyHash', 'lang', '음절', '이름', '한글']]);
+  assert.deepEqual(items.map((x) => x.lang), [undefined, 'en', 'vi']);
+});
+
+test('다국어 이름 짧은 댓글 예외: 다섯 페르소나도 이름 게시물의 한 낱말 이름은 언어 판정 hold 없이 답한다', () => {
+  const 견본 = { 'lab-vn': ['vi', 'Linh', 'Linh → 린'], 'lab-jp': ['ja', 'Haruto', 'Haruto → 하루토'], 'lab-uz': ['uz', 'Dilnoza', 'Dilnoza → 딜노자'], 'lab-br': ['pt-BR', 'Thiago', 'Thiago → 치아구'], 'lab-us': ['en', 'Brayden', 'Brayden → 브레이덴'] };
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 다국어 = require('../tools/lib/다국어이름한글.js');
+  for (const [id, [언어, 글]] of Object.entries(견본)) {
+    const 결과 = 다국어.변환하기(글, { 언어, 이름게시물: true });
+    const replyText = 이름답글.다국어이름문구[언어][0](결과);
+    const o = { decision: 'reply', replyText, replyLanguage: 언어, detectedLanguage: 'fr', commentKo: '이름', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 };
+    const ctx = (extra = {}) => ({ persona: P(id), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 글, author: 'v' }, commentLanguage: 'und', config: doc.defaults, isNamePost: true, ...extra });
+    assert.equal(검증.validateReplyOutput(o, ctx()).action, 'reply', `${id} 이름 게시물 한 낱말`);
+    assert.equal(검증.validateReplyOutput(o, ctx({ isNamePost: false })).reason, 'unverified_comment_language', `${id} 이름 게시물이 아니면 예외 없음`);
+    assert.equal(검증.validateReplyOutput(o, ctx({ comment: { text: `${글} ${글} ${글}`, author: 'v' } })).reason, 'unverified_comment_language', `${id} 여러 낱말은 예외 없음`);
+  }
+});
+
+test('GD3 — 부정 · 금지 문맥(do not comment your name)의 캡션은 이름 모집글이 아니다', () => {
+  const 게시 = (title, text = '') => ({ post: { id: 'p-gd3', title, text } });
+  assert.equal(실행.이름게시물인가(게시('For privacy, do not comment your name here.')), false);
+  assert.equal(실행.이름게시물인가(게시("Please don't comment your name, just enjoy!")), false);
+  assert.equal(실행.이름게시물인가(게시('名前をコメントしないでください')), false);
+  assert.equal(실행.이름게시물인가(게시('Đừng để lại tên của bạn ở đây')), false);
+  assert.equal(실행.이름게시물인가(게시('Comment your name and we will write it in Hangul!')), true);
+  assert.equal(실행.이름게시물인가(게시('Hangul time ✍️', 'No spoilers.\nDrop your name below!')), true, '다른 줄의 부정은 이 매치와 무관');
+});
+
+test('GD4 — 이름 짧은 댓글 예외는 답글이 「이름 → 한글」 꼴일 때만(일본 이름 게시물의 Merci!는 hold)', () => {
+  const ctx = (text) => ({ persona: P('lab-jp'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'fr', config: doc.defaults, isNamePost: true });
+  const o = (replyText) => ({ decision: 'reply', replyText, replyLanguage: 'ja', detectedLanguage: 'und', commentKo: '감사', reasonKo: '감사', escalationCategory: 'none', confidence: 0.9 });
+  assert.equal(검증.validateReplyOutput(o('コメントありがとうございます！'), ctx('Merci!')).reason, 'unverified_comment_language');
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 다국어 = require('../tools/lib/다국어이름한글.js');
+  const 이름 = 이름답글.다국어이름문구.ja[1](다국어.변환하기('Haruto', { 언어: 'ja', 이름게시물: true }));
+  assert.equal(검증.validateReplyOutput(o(이름), ctx('Haruto')).action, 'reply', '이름 안내 답글은 예외 그대로');
+});
+
+test('GD9 — 읽기가 둘인 한자 이름(陽菜)은 답글에 두 읽기를 보이되 후보 장부에는 넣지 않는다', () => {
+  const r = 실행.이름답글시도({ persona: P('lab-jp'), row: { text: '陽菜' }, 이름게시물: true, config: doc.defaults, keyHash: '0000000a' });
+  assert.equal(r?.action, 'reply');
+  assert.ok(r.replyText.includes('陽菜 → 히나 / 하루나'), r.replyText);
+  assert.equal(r.nameCandidate, null);
+  const 하나 = 실행.이름답글시도({ persona: P('lab-jp'), row: { text: '蓮' }, 이름게시물: true, config: doc.defaults, keyHash: '0000000a' });
+  assert.deepEqual(하나.nameCandidate?.한글, '렌', '읽기가 하나인 한자는 그대로 장부 후보');
+});
+
+// ─────────────── 2026-12-09 카본 · GPT 6.2 아스트라 핵심 등급 지적(C절) ───────────────
+
+test('E3 · GE13 — 모집글 부정 판정은 매치 앞 같은 절 · 뒤 부정 어미로만 본다(5종)', () => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 견본 = [
+    ['For privacy, do not comment your name here.', false],
+    ['コメント欄に名前を書かないでください', false],
+    ['Bạn muốn viết tên của bạn bằng tiếng Hàn không?', true],
+    ['Comment your name below! Don\'t forget to follow', true],
+    ['Comment your name, but do not include your surname.', true],
+  ];
+  for (const [글, 기대] of 견본) {
+    assert.equal(이름답글.다국어이름게시물인가(글), 기대, 글);
+    assert.equal(실행.이름게시물인가({ post: { id: `p-${글.length}`, text: 글 } }), 기대, `실행.js ${글}`);
+  }
+  assert.equal(이름답글.다국어이름게시물인가('Không bình luận tên của bạn ở đây'), false, '명시 금지 không bình luận');
+  assert.equal(이름답글.다국어이름게시물인가('Stop scrolling. Comment your name!'), true, '앞 문장의 stop은 다른 절');
+});
+
+test('GE14 — 캡션이 명시 금지면 예전 이름 안내 답글이 2건 이상 있어도 이름 게시물이 아니다', () => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 다국어 = require('../tools/lib/다국어이름한글.js');
+  const 안내 = (글) => 이름답글.다국어이름문구.en[1](다국어.변환하기(글, { 언어: 'en', 이름게시물: true }));
+  for (const 캡션 of ['For privacy, do not comment your name here.', 'コメント欄に名前を書かないでください']) {
+    const row = { post: { id: 'p-ge14', text: 캡션 } };
+    const rows = [
+      { post: { id: 'p-ge14' }, isAccountReply: true, text: 안내('Emma') },
+      { post: { id: 'p-ge14' }, isAccountReply: true, text: 안내('Olivia') },
+    ];
+    assert.equal(실행.이름게시물인가(row, rows), false, 캡션);
+    const cache = new Map();
+    assert.equal(실행.이름게시물인가(row, rows, cache), false);
+    assert.equal(cache.get('p-ge14'), 'forbidden', 'r3 GA16: 금지는 3상태 캐시');
+  }
+  // 캡션에 모집 · 금지 문구가 없으면 예전처럼 안내 답글 2건으로 이름 게시물
+  const rows = [
+    { post: { id: 'p-ge14b' }, isAccountReply: true, text: 안내('Emma') },
+    { post: { id: 'p-ge14b' }, isAccountReply: true, text: 안내('Olivia') },
+  ];
+  assert.equal(실행.이름게시물인가({ post: { id: 'p-ge14b', text: 'Hangul practice' } }, rows), true);
+});
+
+test('GE3 — config.autoAllowedLanguages 밖 언어는 무LLM 이름 답글을 건너뛴다(pt ↔ pt-BR 같게)', () => {
+  const 행 = (text) => ({ text, author: 'v' });
+  const 허용 = (목록) => ({ ...doc.defaults, autoAllowedLanguages: 목록 });
+  assert.equal(실행.이름답글시도({ persona: P('lab-vn'), row: 행('tên em là Linh'), config: 허용(['ko', 'en']), keyHash: '0000000a' }), null);
+  assert.equal(실행.이름답글시도({ persona: P('lab-mn'), row: 행('Анужин'), config: 허용(['ko', 'en']), keyHash: '0000000a' }), null, 'mn도 같은 관문');
+  assert.equal(실행.이름답글시도({ persona: P('lab-br'), row: 행('Meu nome é Ana'), config: 허용(['pt']), keyHash: '0000000a' })?.action, 'reply', 'pt는 pt-BR과 같다');
+  assert.equal(실행.이름답글시도({ persona: P('lab-br'), row: 행('Meu nome é Ana'), config: 허용(['PT-br']), keyHash: '0000000a' })?.action, 'reply', '대소문자 무시');
+  assert.equal(실행.이름답글시도({ persona: P('lab-vn'), row: 행('tên em là Linh'), config: 허용(doc.autoAllowedLanguages), keyHash: '0000000a' })?.action, 'reply');
+  assert.equal(실행.이름답글시도({ persona: P('lab-vn'), row: 행('tên em là Linh'), config: doc.defaults, keyHash: '0000000a' })?.action, 'reply', '목록이 없으면 예전 그대로');
+});
+
+test('GE3 — run()은 doc.autoAllowedLanguages를 무LLM 이름 답글 경로까지 넘긴다(mn이 빠지면 Claude 경로로)', async (t) => {
+  const d = 임시(t);
+  const rows = [몽골댓글행(1, 'Батбаяр', { externalId: 'ext-ge3-1', remoteCreatedAt: 시간전(1) })];
+  const 서버 = 목서버({ rows, channels: [몽골채널] });
+  const claude = 모의클로드(() => ({ decision: 'skip', replyText: '', replyLanguage: 'mn', detectedLanguage: 'mn', commentKo: '이름', reasonKo: '시험', escalationCategory: 'none', confidence: 0.9 }));
+  const personasDoc = { ...doc, autoAllowedLanguages: doc.autoAllowedLanguages.filter((x) => x !== 'mn') };
+  const { report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: 서버.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: claude,
+    now: NOW, personasDoc, dmIndex: 빈DM, config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20 }, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.ok(!report.counts.name_auto_replied, JSON.stringify(report.counts));
+  assert.ok(!Object.values(원장(d).items).some((it) => it.source === 'mongolian_name_auto'), '무LLM 이름 답글을 쓰지 않았다');
+});
+
+test('GE4 — 이름 짧은 댓글 예외: 「Merci → 감사합니다」 같은 일반 낱말 번역은 통과하지 못한다', () => {
+  const ctx = (id, text) => ({ persona: P(id), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'fr', config: doc.defaults, isNamePost: true });
+  const o = (replyText, 언어) => ({ decision: 'reply', replyText, replyLanguage: 언어, detectedLanguage: 'fr', commentKo: '감사', reasonKo: '감사', escalationCategory: 'none', confidence: 0.9 });
+  for (const [id, 언어] of [['lab-jp', 'ja'], ['lab-us', 'en'], ['lab-br', 'pt-BR'], ['lab-mn', 'mn']]) {
+    assert.equal(검증.validateReplyOutput(o('Merci → 감사합니다', 언어), ctx(id, 'Merci!')).reason, 'unverified_comment_language', id);
+  }
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 다국어 = require('../tools/lib/다국어이름한글.js');
+  const 답 = 이름답글.다국어이름문구.ja[1](다국어.변환하기('Haruto', { 언어: 'ja', 이름게시물: true }));
+  assert.equal(검증.validateReplyOutput(o(답, 'ja'), { ...ctx('lab-jp', 'Haruto'), commentLanguage: 'und' }).action, 'reply', '실제 이름 안내 답글은 그대로');
+});
+
+test('GE5 — requests.json lang은 지원 6개 언어 문자열만, 손상 값 항목은 내보내지 않는다', () => {
+  const 기본 = (k, extra) => ({ keyHash: k.repeat(16), date: '2026-12-09', 이름: 'Emma', 한글: '엠마', 음절: ['엠', '마'], recordedAt: `2026-12-09T0${'abcdef'.indexOf(k)}:00:00Z`, ...extra });
+  const q = {
+    a: 기본('a', { 언어: 'en' }),
+    b: 기본('b', { 언어: { code: 'en', author: 'pii_user' } }),
+    c: 기본('c', { lang: 'fr' }),
+    d: 기본('d', { 언어: 'mn', 이름: 'Анужин' }),
+    e: 기본('e', { lang: ['vi'] }),
+    f: 기본('f', { 언어: 'pt-BR', 이름: 'Ana' }),
+  };
+  const { items } = 실행.이름후보목록(q);
+  assert.deepEqual(items.map((x) => x.keyHash[0]), ['a', 'd', 'f']);
+  assert.deepEqual(items.map((x) => x.lang), ['en', undefined, 'pt-BR']);
+  assert.ok(!JSON.stringify(items).includes('pii_user'));
+});
+
+test('GE15 — 읽기가 둘인 한자 이름(陽菜)은 「목록에 적었다」 약속 문구(0 · 6번)를 고르지 않는다', () => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 다국어 = require('../tools/lib/다국어이름한글.js');
+  const 결과 = 다국어.변환하기('陽菜', { 언어: 'ja', 이름게시물: true });
+  const 약속 = new Set([0, 6].map((i) => 이름답글.다국어이름문구.ja[i](결과)));
+  for (let k = 0; k < 40; k += 1) {
+    const r = 실행.이름답글시도({ persona: P('lab-jp'), row: { text: '陽菜' }, 이름게시물: true, config: doc.defaults, keyHash: k.toString(16).padStart(8, '0') });
+    assert.equal(r?.action, 'reply');
+    assert.equal(r.nameCandidate, null);
+    assert.ok(!약속.has(r.replyText), r.replyText);
+  }
+  // 읽기가 하나인 이름은 약속 문구도 그대로 고를 수 있다(목록에 실제로 적는다)
+  const 고른 = new Set();
+  for (let k = 0; k < 40; k += 1) 고른.add(실행.이름답글시도({ persona: P('lab-jp'), row: { text: 'さくら' }, 이름게시물: true, config: doc.defaults, keyHash: k.toString(16).padStart(8, '0') })?.replyText);
+  assert.ok([...고른].some((t) => /リスト|候補/.test(t)));
+});
+
+test('2026-12-10 r2 — GF7 · GF8 모집판정 · GF2 허용 언어 fail-closed · GF1 금지 모집글 · GF3 손상 언어 내보내기 중단 · GF4 원댓글 변환 필수', (t) => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 판 = (글) => 이름답글.모집판정(이름답글.다국어이름게시물글_RE, 글);
+  // GF7: 긍정 매치 뒤에 독립 금지 문구가 있으면 모집글이 아니다
+  assert.deepEqual(판('Comment your name below! Do not write your name with strangers.'), { 맞음: false, 금지: true });
+  assert.deepEqual(판('Comment your name in Korean! Never post your name here'), { 맞음: false, 금지: true });
+  // GF8: 긍정 리마인더 · 다른 문장의 금지는 모집을 끄지 않는다
+  assert.deepEqual(판("Don't forget to comment your name!"), { 맞음: true, 금지: false });
+  assert.deepEqual(판('名前をコメント！住所は禁止'), { 맞음: true, 금지: false });
+  // GF2 · F6
+  assert.equal(이름답글.자동허용언어인가({}, 'vi'), true);
+  assert.equal(이름답글.자동허용언어인가({ autoAllowedLanguages: null }, 'vi'), false, 'r3 GA17: null은 fail-closed');
+  assert.equal(이름답글.자동허용언어인가({ autoAllowedLanguages: [] }, 'vi'), false);
+  assert.equal(이름답글.자동허용언어인가({ autoAllowedLanguages: 'vi' }, 'vi'), false);
+  assert.equal(이름답글.자동허용언어인가({ autoAllowedLanguages: ['vi'] }, 'vi'), true);
+  // GF1: 금지 모집글이면 사전 이름(Emma)에도 무LLM 답글을 쓰지 않는다
+  const 행 = (text, post) => ({ text, author: 'u', post });
+  assert.equal(실행.이름답글시도({ persona: P('lab-us'), row: 행('Emma', { id: 'p1', text: 'Do not comment your name here' }), config: doc.defaults })?.action ?? null, null);
+  assert.equal(실행.이름답글시도({ persona: P('lab-us'), row: 행('Emma', { id: 'p2', text: 'Morning video' }), config: doc.defaults })?.action, 'reply');
+  // GF3: 언어 칸 null 손상 항목이 있으면 기존 requests.json을 덮지 않는다
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gf3-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 기존 = '{"schema":"x","items":[{"keyHash":"aaaaaaaaaaaaaaaa"}]}';
+  fs.writeFileSync(path.join(d, 'requests.json'), 기존);
+  const 큐 = { a: { keyHash: '0123456789abcdef', date: '2026-12-10', 이름: 'Emma', 한글: '엠마', 언어: null } };
+  assert.equal(실행.이름후보목록(큐).items.length, 0);
+  assert.throws(() => 실행.이름후보내보내기(d, 큐, Date.now()), /1건이 손상/);
+  assert.equal(fs.readFileSync(path.join(d, 'requests.json'), 'utf8'), 기존);
+  assert.equal(실행.이름후보목록({ a: { ...큐.a, 언어: undefined } }).items.length, 1, '칸이 없으면 옛 mn');
+  // GF4: 원댓글 자체가 이름으로 바뀌고 그 한글이 답글에 있어야 예외
+  const ctx = (text) => ({ persona: P('lab-vn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'und', config: doc.defaults, isNamePost: true });
+  const o = { decision: 'reply', replyText: 'Linh → 린 ✨ Mình ghi lại vào danh sách rồi nhé.', replyLanguage: 'vi', detectedLanguage: 'und', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 };
+  assert.equal(검증.validateReplyOutput(o, ctx('Linh')).action, 'reply');
+  assert.notEqual(검증.validateReplyOutput(o, ctx('Xyzzq')).action, 'reply', '확정 문구 지문만으로는 예외가 아니다');
+  assert.notEqual(검증.validateReplyOutput({ ...o, replyText: 'Nice → 나이스 ✨ Mình ghi lại vào danh sách rồi nhé.' }, ctx('Nice!')).action, 'reply');
+});
+
+test('2026-12-09 r3 — GA4 · GA20 · GA21 모집판정 · GA16 금지 캐시 3상태 · GA1 · GA18 손상 후보 빈 덮어쓰기 차단 · A9 · GA19 화살표 양쪽 대응', (t) => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 판 = (글) => 이름답글.모집판정(이름답글.다국어이름게시물글_RE, 글);
+  assert.deepEqual(판('Comment your name below! We never share names.'), { 맞음: true, 금지: false });
+  assert.deepEqual(판('名前をコメント！\n名前は書かないでください'), { 맞음: false, 금지: true });
+  assert.deepEqual(판("Don't hesitate to comment your name!"), { 맞음: true, 금지: false });
+  assert.deepEqual(판('名前をコメント、住所は禁止'), { 맞음: true, 금지: false });
+  // GA16: 금지 캡션 행 뒤 캡션 없는 같은 게시물 행도 무LLM 답글 없음
+  const cache = new Map();
+  const 금지행 = { text: 'Emma', author: 'u', post: { id: 'p-ga16', text: 'Do not comment your name here' } };
+  const 뒤행 = { text: 'Emma', author: 'u', post: { id: 'p-ga16' } };
+  assert.equal(실행.이름게시물인가(금지행, [금지행, 뒤행], cache), false);
+  assert.equal(실행.이름게시물인가(뒤행, [금지행, 뒤행], cache), false);
+  assert.equal(실행.이름답글시도({ persona: P('lab-us'), row: 뒤행, config: doc.defaults, 게시물캐시: cache }), null);
+  // GA1 · GA18: 날짜 · keyHash 손상만 있는 큐로는 기존 requests.json을 덮지 않는다
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ga1-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 기존 = '{"schema":"x","items":[{"keyHash":"aaaaaaaaaaaaaaaa"}]}';
+  fs.writeFileSync(path.join(d, 'requests.json'), 기존);
+  for (const 손상 of [{ date: '' }, { keyHash: 'zz' }]) {
+    const 큐 = { a: { keyHash: '0123456789abcdef', date: '2026-12-10', 이름: 'Emma', 한글: '엠마', 언어: 'en', ...손상 } };
+    assert.throws(() => 실행.이름후보내보내기(d, 큐, Date.now()), /1건이 손상/);
+    assert.equal(fs.readFileSync(path.join(d, 'requests.json'), 'utf8'), 기존);
+  }
+  // A9 · GA19: 화살표 왼쪽은 원댓글 이름, 오른쪽은 그 한글 후보만
+  const ctx = (persona, text) => ({ persona: P(persona), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'und', config: doc.defaults, isNamePost: true });
+  const o = (replyText, lang) => ({ decision: 'reply', replyText, replyLanguage: lang, detectedLanguage: 'und', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 });
+  assert.equal(검증.validateReplyOutput(o('Linh → 린 ✨ Mình ghi lại vào danh sách rồi nhé.', 'vi'), ctx('lab-vn', 'Linh')).action, 'reply');
+  assert.notEqual(검증.validateReplyOutput(o('Mai → 린 ✨ Mình ghi lại vào danh sách rồi nhé.', 'vi'), ctx('lab-vn', 'Linh')).action, 'reply');
+  for (const [원, 답] of [['Lee', 'Liam → 리암'], ['An', 'Anna → 안나']]) assert.notEqual(검증.validateReplyOutput(o(`${답} ✨ Added your name to our handwriting list.`, 'en'), ctx('lab-us', 원)).action, 'reply', 원);
+  assert.notEqual(검증.validateReplyOutput(o('Ana → 아나스타샤 ✨ Já anotei seu nome na nossa lista.', 'pt-BR'), ctx('lab-br', 'Ana')).action, 'reply');
+});
+
+test('2026-12-09 r5 — 운영자 서술 · share 금지 · 전각 쉼표, 언어 혼합 금지 캡션, 부분 손상 후보 중단, 화살표 양쪽 경계', (t) => {
+  const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
+  const 다국어 = require('../tools/lib/다국어이름한글.js');
+  const 판 = (글) => 이름답글.모집판정(이름답글.다국어이름게시물글_RE, 글);
+  for (const 글 of ['Comment your name! We never share names.', 'Comment your name! I never share names.', 'Comment your name! We personally never share names', 'Comment your name! We never post names', 'Comment your name! We will also never share names', 'Comment your name! At SYNK we never share names', "Comment your name! We don't post names.", '名前をコメント，住所は禁止']) assert.deepEqual(판(글), { 맞음: true, 금지: false }, 글);
+  for (const 글 of ['Do not share your name here', 'Comment your name! Never share your name elsewhere', 'Never share your name']) assert.deepEqual(판(글), { 맞음: false, 금지: true }, 글);
+  // GA6: 한국어 모집 제목 + 일본어 금지 본문
+  const cache = new Map();
+  const 행 = { text: 'さくら', author: 'u', post: { id: 'p-mix', title: '이름을 한글로', text: '名前をコメントしないでください' } };
+  assert.equal(실행.이름게시물인가(행, [행], cache), false);
+  assert.equal(cache.get('p-mix'), 'forbidden');
+  // r6 GA3: 명시 메타가 있어도 금지 캡션이 먼저고, 캡션을 뺀 같은 게시물 다음 행도 금지다
+  for (const 첫 of [true, false]) for (const 다음 of [true, undefined]) {
+    const c = new Map();
+    const 금지행 = { ...행, post: { ...행.post, nameRequestPost: 첫 } };
+    const 뒤행 = { text: 'さくら', author: 'u', post: { id: 'p-mix', ...(다음 === undefined ? {} : { nameRequestPost: 다음 }) } };
+    assert.equal(실행.이름게시물인가(금지행, [금지행, 뒤행], c), false);
+    assert.equal(c.get('p-mix'), 'forbidden');
+    assert.equal(실행.이름게시물인가(뒤행, [금지행, 뒤행], c), false);
+    assert.equal(실행.이름답글시도({ persona: P('lab-jp'), row: 뒤행, 이름게시물: false, config: doc.defaults, 게시물캐시: c }), null);
+  }
+  // A6 · A9: 정상 항목과 섞인 손상 1건도 멈춘다. 빈 큐와 상한을 넘은 정상 큐는 그대로 내보낸다
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-r5-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 파일 = path.join(d, 'requests.json');
+  const 항 = (i, o = {}) => ({ keyHash: i.toString(16).padStart(16, '0'), date: '2026-12-09', 이름: 'Emma', 한글: '엠마', 언어: 'en', ...o });
+  fs.writeFileSync(파일, '기존');
+  for (const 손상 of [{ date: '' }, { 언어: null }, { keyHash: 'zz' }, { 이름: '' }]) {
+    assert.throws(() => 실행.이름후보내보내기(d, { a: 항(1), b: 항(2, 손상) }, Date.now()), /1건이 손상/);
+    assert.equal(fs.readFileSync(파일, 'utf8'), '기존');
+  }
+  assert.equal(실행.이름후보내보내기(d, Object.fromEntries(Array.from({ length: 5001 }, (_, i) => [i, 항(i)])), Date.now()).count, 5000);
+  assert.equal(실행.이름후보내보내기(d, {}, Date.now()).count, 0);
+  // GA7: 화살표 양쪽
+  const 판정 = (persona, text, replyText, lang) => 검증.validateReplyOutput({ decision: 'reply', replyText, replyLanguage: lang, detectedLanguage: 'und', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 },
+    { persona: P(persona), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'und', config: doc.defaults, isNamePost: true }).action;
+  const 꼬리 = ' ✨ Mình ghi lại vào danh sách rồi nhé.';
+  assert.equal(판정('lab-vn', 'Linh', `Linh → 린${꼬리}`, 'vi'), 'reply');
+  for (const 답 of ['Mai Linh → 린', 'Linh → 린 / Lynn', 'Linh → 린Lynn', 'Linh → 린2', 'Linh → 린, Mai → Lynn']) assert.notEqual(판정('lab-vn', 'Linh', 답 + 꼬리, 'vi'), 'reply', 답);
+  // 확정 문구는 이름이 문장 가운데 들어도 모두 그대로 통과한다
+  for (const [id, 언어, 이름] of [['lab-vn', 'vi', 'Linh'], ['lab-jp', 'ja', 'Haruto'], ['lab-uz', 'uz', 'Madina'], ['lab-br', 'pt-BR', 'Ana'], ['lab-us', 'en', 'Emma']]) {
+    for (const f of 이름답글.다국어이름문구[언어]) { const 답 = f(다국어.변환하기(이름, { 언어, 이름게시물: true })); assert.equal(판정(id, 이름, 답, 언어), 'reply', 답); }
+  }
+  for (const f of 실행.몽골이름문구) { const 답 = f(다국어.변환하기('Анужин', { 언어: 'mn', 이름게시물: true })); assert.equal(판정('lab-mn', 'Анужин', 답, 'mn'), 'reply', 답); }
+});
+
+test('병합 회귀 — 거절 · 마감 캡션은 5개국 이름 답글에도 적용되고, 캡션 없는 같은 게시물 행까지 금지로 읽힌다(명시 이름 게시물은 예외)', () => {
+  const us = P('lab-us');
+  const 마감 = { id: 'p-closed-us', title: '이름을 한글로 써 드려요', text: '이름 요청 마감되었습니다.' };
+  const 행 = { text: 'Emma', author: 'u', post: 마감 };
+  const 뒤행 = { text: 'Emma', author: 'u', post: { id: 'p-closed-us' } };
+  const cache = new Map();
+  assert.equal(실행.이름게시물인가(행, [행, 뒤행], cache), false);
+  assert.equal(cache.get('p-closed-us'), 'forbidden');
+  for (const row of [행, 뒤행]) assert.equal(실행.이름답글시도({ persona: us, row, config: doc.defaults, 게시물캐시: cache }), null);
+  const 명시 = { ...행, post: { ...마감, id: 'p-open-us', nameRequestPost: true } };
+  assert.equal(실행.이름게시물인가(명시, [명시], new Map()), true, 'GB9: 명시 이름 게시물 표시는 거절 문구보다 먼저');
+  assert.equal(실행.이름답글시도({ persona: us, row: 명시, 이름게시물: true, config: doc.defaults })?.action, 'reply');
 });

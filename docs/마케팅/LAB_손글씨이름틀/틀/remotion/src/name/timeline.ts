@@ -70,10 +70,11 @@ const Q: Timed[] = [
 const cta = end + 0.15;
 const comment = end + 0.85;
 const link = end + 2.0;
-const total = Math.ceil((cta + VO.cta + 0.65) * 2) / 2;
+const total = Math.ceil(Math.max(cta + VO.cta + 0.65, end + 2.6) * 2) / 2;
 
 export const NAME = {
-  mn: CONFIG.mongolian,
+  // 화면 이름(일본어 가나 등 display가 있으면 그것) — display 칸이 없는 옛 NameConfig와 섞여도 타입 검사가 깨지지 않게 읽는다(GA3)
+  mn: ('display' in CONFIG ? (CONFIG as { display?: string }).display : undefined) ?? CONFIG.mongolian,
   mnSyl: [...CONFIG.mnSyllables],
   src: CONFIG.syllables.map((h, k) => CONFIG.pieces[k] ?? h),
   hot: CONFIG.syllables.map((_, k) => Boolean(CONFIG.hot[k])),

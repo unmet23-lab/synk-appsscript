@@ -3,6 +3,20 @@
 // mnSyllables: 몽골어 음절 묶음(화면 알약) · pieces: 한글 음절마다 그 소리의 키릴 조각 · hot: 몽골어에 없던 음절(모음이 붙어 새로 생김)
 // theme: 6종 테마 번호(선택 · 없으면 slotDate의 일로 고른다)
 // vo: 소리 길이(초) — TTS를 받은 뒤 실측값으로 고친다 · sylIds: public/vo/pick/<id>.wav 이름
+// lang: 화면 언어(mn · vi · ja · uz · pt-BR · en — mn 밖은 locale.ts LOCALE_UI) · variant: 단독 · TOP3 · 뜻풀이(2026-12-09)
+// display: 화면에 보이는 원래 이름(일본어 가나 등 — 없으면 mongolian 칸) · meaning: 뜻풀이 카드의 현지어 뜻(없으면 이름 → 한글만)
+// items: TOP3 세 이름(쓰는 순서 — 카운트다운 3 · 2 · 1) · mongolian 칸은 mn 밖 언어에서도 원래 이름(라틴 표기) 자리다
+export type NameItem = {
+  name: string;
+  display?: string;
+  hangul: string;
+  syllables: string[];
+  origSyllables: string[];
+  pieces: string[];
+  hot: boolean[];
+  vo?: { syl: number[]; full: number };
+};
+
 export type NameConfig = {
   mongolian: string;
   hangul: string;
@@ -15,6 +29,11 @@ export type NameConfig = {
   rule: string[];
   vo: { hook: number; syl: number[]; full: number; rule: number; cta: number };
   theme?: number;
+  lang?: string;
+  variant?: string;
+  display?: string;
+  meaning?: string | null;
+  items?: NameItem[];
 };
 
 export const CONFIG: NameConfig = {
@@ -28,4 +47,6 @@ export const CONFIG: NameConfig = {
   sylIds: ['b1', 't2', 'b1', 'y4', 'r5'],
   rule: ['«Т», «Р» тус бүр', 'тусдаа нэг үе болно!'],
   vo: { hook: 2.837, syl: [0.436, 0.526, 0.436, 0.48, 0.501], full: 1.432, rule: 4.784, cta: 4.003 },
+  lang: 'mn',
+  variant: '단독',
 };

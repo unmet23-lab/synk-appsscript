@@ -1280,8 +1280,10 @@ test('12-07 교차 검수 GC1 — 몽골 B안 칸 형식: 준비.json 형식과 
   assert.deepEqual(codes({ 형식: '이야기' }, [p('2026-12-08T21:00:00+09:00')]), []);
   // 전환 앞 날(12-07 옛 12:00 이야기 · 20:00 노래)은 자체 형식이 없는 칸이라 이야기 · 노래끼리는 짚지 않는다(노래 칸은 줄 편 · 이야기 편도 채운다)
   assert.deepEqual(codes({ 형식: '이야기' }, [p('2026-12-07T21:00:00+09:00')]), []);
-  // 형식을 적지 않은 편 · 돌림 판 · 이미 건 판은 보지 않는다
-  assert.deepEqual(codes({}, [p('2026-12-08T09:00:00+09:00')]), []);
+  // GD1(12-09): 형식을 적지 않은 편은 일반 이야기 편으로 보고 자체 형식(손글씨이름) 칸이면 고칠 것 — 이야기 칸이면 조용하다
+  assert.deepEqual(codes({}, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  assert.deepEqual(codes({}, [p('2026-12-08T21:00:00+09:00')]), []);
+  // 돌림 판 · 이미 건 판은 보지 않는다
   assert.deepEqual(codes({ 형식: '오팔린실사' }, [p('2026-12-08T09:00:00+09:00', { 돌림: true })]), []);
   assert.deepEqual(codes({ 형식: '오팔린실사' }, [p('2026-12-08T09:00:00+09:00')], { posted: new Set(['lab-instagram']) }), []);
 });
@@ -1300,13 +1302,15 @@ test('12-07 v2 확인 검수 GB1 · CB2 — 준비.json에 형식이 없어도 �
   assert.deepEqual(codes({ name: 'LAB_오팔린_시험편_20261208' }, [p('2026-12-08T14:00:00+09:00')]), []);
   // 몽골 손글씨이름 편(폴더 이름 _mn_ · 손글씨이름)이 13:00 오팔린실사 칸이면 고칠 것
   assert.deepEqual(codes({ name: 'LAB_손글씨이름_mn_20261208' }, [p('2026-12-08T14:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
-  // 「포맷: 현지어인사」는 칸 형식이 아니다 — 흔한 폴더 이름이면 형식을 몰라 보지 않고(거짓 경보 없음), 「형식」이 따로 있으면 그 형식으로 본다
-  assert.deepEqual(codes({ name: 'LAB_인사편_20261208', prep: { 포맷: '현지어인사' } }, [p('2026-12-08T09:00:00+09:00')]), []);
+  // 「포맷: 현지어인사」는 칸 형식이 아니다 — 흔한 폴더 이름이면 일반 이야기 편으로 보고(GD1 — 자체 형식 칸이면 고칠 것, 이야기 칸이면 조용),
+  // 「형식」이 따로 있으면 그 형식으로 본다
+  assert.deepEqual(codes({ name: 'LAB_인사편_20261208', prep: { 포맷: '현지어인사' } }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
   assert.deepEqual(codes({ name: 'LAB_인사편_20261208', prep: { 포맷: '현지어인사' } }, [p('2026-12-08T21:00:00+09:00')]), []);
   assert.deepEqual(codes({ name: 'LAB_인사편_20261208', prep: { 포맷: '현지어인사', 형식: '오팔린실사' } }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
   assert.deepEqual(codes({ name: 'LAB_오팔린_시험편_20261208', prep: { 포맷: '현지어인사' } }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram'], '세부 포맷만 있으면 폴더 이름으로');
-  // 형식을 알 길이 없으면(빈 준비 · 흔한 폴더 이름) 칸 형식은 보지 않는다
-  assert.deepEqual(codes({ name: 'LAB_보통편_20261208' }, [p('2026-12-08T09:00:00+09:00')]), []);
+  // GD1: 형식을 알 길이 없으면(빈 준비 · 흔한 폴더 이름) 일반 이야기 편 — 자체 형식 칸(08:00 손글씨이름)이면 고칠 것, 20:00 이야기 칸이면 조용하다
+  assert.deepEqual(codes({ name: 'LAB_보통편_20261208' }, [p('2026-12-08T09:00:00+09:00')]), ['고칠 것:slot-format-mismatch:lab-instagram']);
+  assert.deepEqual(codes({ name: 'LAB_보통편_20261208' }, [p('2026-12-08T21:00:00+09:00')]), []);
 });
 
 test('12-07 v2 확인 검수 GD1 · GD2 — 자정 넘긴 판(울란바토르 00:10)은 앞 날 칸으로 세고, 글에 실제 현지 날짜 · 시각과 세어지는 칸을 따로 적는다', () => {
@@ -2161,4 +2165,28 @@ test('12-09 교차 검수 GA1·CA4 — PULSE실사 칸과 레거시 오팔린실
     [{ account: 'lab-instagram', time: '2026-12-11T21:00:00+09:00', raw: {} }],
   );
   assert.deepEqual(storyOk.filter((f) => f.code === 'slot-format-mismatch'), [], '다시우산(시우 부분 문자열) 이야기 편이 21시 칸에서 막히지 않는다');
+});
+
+test('12-09 핵심 등급 GD1 — 형식 미기재 일반 편(LAB_겨울_mn_20261215)을 화요일 21:00(한국) 댓글참여 칸에 걸면 slot-format-mismatch', () => {
+  const { 편형식판정 } = require('../tools/lib/LAB이야기관문.js');
+  assert.equal(편형식판정('LAB_겨울_mn_20261215', {}), null, '편형식판정의 일반 편 null 계약은 그대로');
+  const 몽골 = { brand: 'LAB', platform: 'instagram', timeZone: 'Asia/Ulaanbaatar', dailyTimes: ['08:00', '13:00', '20:00'], dailyFormats: ['손글씨이름', '참여그래픽', '이야기'],
+    dailyWeekdayFormats: { tue: ['손글씨이름', 'PULSE실사', '댓글참여'], thu: ['손글씨이름', 'PULSE실사', '댓글참여'], sat: ['손글씨이름', 'PULSE실사', '댓글참여'] } };
+  const accounts = { 'lab-instagram': 몽골 };
+  const 판 = (time) => [{ account: 'lab-instagram', platform: 'instagram', time, raw: {} }];
+  const 짚음 = (name, time, prep = {}) => 검사.slotTimeFindings({ name, prep: { 브랜드: 'LAB', ...prep }, accounts }, 판(time)).filter((f) => f.code === 'slot-format-mismatch');
+  // 화요일 한국 21:00 = 울란바토르 20:00 댓글참여 칸
+  const 화 = 짚음('LAB_겨울_mn_20261215', '2026-12-15T21:00:00+09:00');
+  assert.equal(화.length, 1);
+  assert.equal(화[0].level, 규칙.FIX);
+  assert.match(화[0].message, /이야기\(형식 미기재 일반 편\) 편인데 .*20:00 댓글참여 칸/);
+  // 13:00 PULSE실사 · 08:00 손글씨이름 칸도 자체 형식 칸이라 짚는다
+  assert.equal(짚음('LAB_겨울_mn_20261215', '2026-12-15T14:00:00+09:00').length, 1);
+  assert.equal(짚음('LAB_겨울_mn_20261215', '2026-12-15T09:00:00+09:00').length, 1);
+  // 수요일 20:00은 이야기 칸 — 조용하다
+  assert.deepEqual(짚음('LAB_겨울_mn_20261216', '2026-12-16T21:00:00+09:00'), []);
+  // 댓글참여 편은 화요일 20:00 칸에서 조용하고, PULSE실사 칸에 레거시 오팔린실사 편도 호환 그대로
+  assert.deepEqual(짚음('LAB_댓글참여_mn_20261215', '2026-12-15T21:00:00+09:00'), []);
+  assert.deepEqual(짚음('LAB_리벳인사_mn_20261215', '2026-12-15T14:00:00+09:00', { 형식: '오팔린실사' }), []);
+  assert.deepEqual(짚음('LAB_리벳인사_mn_20261215', '2026-12-15T14:00:00+09:00', { 형식: 'PULSE실사' }), []);
 });

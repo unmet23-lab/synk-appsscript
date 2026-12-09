@@ -1450,7 +1450,8 @@ function samePlatformFindings(plates, { apartHours = APART_HOURS, sameLanguageHo
 // 12-08 한국 09:00(손글씨이름 칸)에 오팔린실사 편을 걸고 14:00에 손글씨이름 편을 건 맞바꿈을 아무 데도 짚지 않았다. 몽골 B안 자체 형식(손글씨이름 · 오팔린실사)이
 // 한쪽에라도 걸릴 때만 본다 — 노래 칸을 열기 전 21:00(노래) 칸은 줄 편 · 이야기 편이 채우는 칸이라 이야기 · 노래끼리는 짚지 않는다.
 // 편 형식은 LAB이야기관문 편형식판정(12-07 v2 확인 검수 GB1 · CB2) — 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식이 먼저고, 없으면 폴더 이름
-// (LAB_오팔린… → 오팔린실사, 몽골 손글씨이름 편 …)으로 짐작한다. 「포맷: 현지어인사」 같은 세부 포맷은 형식이 아니다. 형식을 알 길이 없으면 칸 형식은 보지 않는다.
+// (LAB_오팔린… → 오팔린실사, 몽골 손글씨이름 편 …)으로 짐작한다. 「포맷: 현지어인사」 같은 세부 포맷은 형식이 아니다. 형식을 알 길이 없으면 일반 이야기 편으로 보고,
+// 자체 형식 칸(OWN_FORMATS)에 걸렸을 때만 짚는다(GD1 — 이야기 · 노래 칸은 그대로 지난다).
 // 칸은 돌림 셈 · 돌림표 · 예약큐 · 성과 표와 같은 셈(T.slotAt 돌아서 · 열린칸만 — 12-07 v2 확인 검수 GD1 · GD2)으로 칸 시각 확인 · 칸 형식 둘 다 고르고,
 // 글에는 판의 실제 현지 날짜 · 시각과 세어지는 칸(칸의 현지 날짜 · 칸 시각)을 따로 적는다(울란바토르 12-08 00:10 판은 12-07 20:00 칸).
 function slotTimeFindings(bundle, plates, { posted = null } = {}) {
@@ -1472,9 +1473,14 @@ function slotTimeFindings(bundle, plates, { posted = null } = {}) {
     const off = Math.abs(T.zonedMs(day, 칸.time, T.tzOf(a)) - at) / 60000;
     if (off > 30) out.push({ level: LOOK, code: 'slot-time', where: p.account, message: `판 시각이 ${실제}(${T.tzOf(a)})인데 세어지는 칸은 ${세는칸}이고 그날 칸은 ${T.allSlots(a, day).map((s) => `${s.time}${s.format ? ` ${s.format}` : ''}`).join(' · ')}다 — 아직 안 건 판이면 칸 시각으로 맞춘다(이미 예약한 판은 옮기지 않는다)` });
     const 칸형식 = 칸.format || '';
-    if (편형식 && 칸형식 && !같은칸형식인가(칸형식, 편형식) && (OWN_FORMATS.includes(칸형식) || OWN_FORMATS.includes(편형식))) {
-      const 같은칸 = T.slotsOn(a, day).find((s) => 같은칸형식인가(s.format, 편형식));
-      out.push({ level: FIX, code: 'slot-format-mismatch', where: p.account, message: `이 편은 ${편형식} 편인데 판 시각(${실제}, ${T.tzOf(a)})은 ${세는칸} ${칸형식} 칸이다 — ${같은칸 ? `${같은칸.format} 칸(현지 ${같은칸.time})으로 「시각」을 옮긴다` : `그날 ${편형식} 칸이 없다 — 칸이 열린 날로 옮긴다`}(아침 · 낮 칸 형식이 맞바뀌지 않게)` });
+    // GD1(12-09 핵심 등급 검수): 형식 메타가 없는 일반 이야기 편(LAB_겨울_mn_20261215 — 편형식판정 null)이 자체 형식 칸(OWN_FORMATS —
+    // 화요일 20:00 댓글참여 등)에 걸려도 놓치지 않는다. 형식 미기재 편은 일반 이야기 편으로 본다(편형식판정의 null 계약은 그대로).
+    const 자체칸 = OWN_FORMATS.includes(칸형식);
+    const 형식없음칸 = !편형식 && 자체칸;
+    if (형식없음칸 || (편형식 && 칸형식 && !같은칸형식인가(칸형식, 편형식) && (자체칸 || OWN_FORMATS.includes(편형식)))) {
+      const 편이름 = 편형식 || '이야기(형식 미기재 일반 편)';
+      const 같은칸 = T.slotsOn(a, day).find((s) => (편형식 ? 같은칸형식인가(s.format, 편형식) : !OWN_FORMATS.includes(s.format || '')));
+      out.push({ level: FIX, code: 'slot-format-mismatch', where: p.account, message: `이 편은 ${편이름} 편인데 판 시각(${실제}, ${T.tzOf(a)})은 ${세는칸} ${칸형식} 칸이다 — ${같은칸 ? `${같은칸.format || 같은칸.time} 칸(현지 ${같은칸.time})으로 「시각」을 옮긴다` : `그날 ${편이름} 칸이 없다 — 칸이 열린 날로 옮긴다`}(아침 · 낮 칸 형식이 맞바뀌지 않게)` });
     }
   }
   return out;
