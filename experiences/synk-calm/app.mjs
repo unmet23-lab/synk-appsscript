@@ -33,6 +33,7 @@ const NEW_COPY = Object.freeze({
   inhaleShort: '들숨',
   exhaleShort: '날숨',
   inhaleTwice: '두 번 들숨', // 들이마시고 한 번 더 짧게 들이마시는 구간(protocols.mjs inhale2까지) 전체의 이름
+  liftUnrated: '아직 고르지 않음', // 끝 화면 손잡이를 아직 옮기지 않았을 때 화면 낭독기가 읽는 값(가운데 3점으로 읽히면 답한 것처럼 들렸다)
 });
 
 const AMBIENT_HIDE_MS = 3200;
@@ -163,13 +164,13 @@ export function mountSynkCalm(root) {
         <h1 class="k-title" id="sceneName" aria-live="polite"><span id="sceneNameText"></span></h1>
         <p class="k-feel" id="sceneFeel"></p>
         <p class="k-spec" id="sceneSpec"></p>
-        <div class="k-score" aria-hidden="true">
-          <canvas id="scoreHome"></canvas>
+        <div class="k-score">
+          <canvas id="scoreHome" aria-hidden="true"></canvas>
           <div class="k-dims" id="scoreDims"></div>
         </div>
-        <div class="k-tabs" id="sceneRow" role="group" aria-label="${escapeHtml(NEW_COPY.scenes)}">
+        <div class="k-tabs" id="sceneRow" role="radiogroup" aria-label="${escapeHtml(NEW_COPY.scenes)}">
           ${PROTOCOLS.map((p, i) => `
-            <button type="button" class="k-tab" data-protocol-id="${p.id}" data-idx="${i}" aria-pressed="false"
+            <button type="button" class="k-tab" role="radio" data-protocol-id="${p.id}" data-idx="${i}" aria-checked="false" tabindex="-1"
               aria-label="${escapeHtml(p.cardTitle)}, ${escapeHtml(formatMinutesLabel(p.defaultDurationSec))}. ${escapeHtml(p.cardFeeling)}">
               <span class="k-tab-name" data-label="${escapeHtml(p.cardTitle)}">${escapeHtml(p.cardTitle)}</span>
             </button>
@@ -245,7 +246,7 @@ export function mountSynkCalm(root) {
         <p class="k-feel" id="doneMeta"></p>
         <p class="k-done-q" id="doneQuestion">${escapeHtml(UX_COPY.doneQuestion)}</p>
         <div class="k-lift" id="liftSlider" role="slider" tabindex="0" aria-labelledby="doneQuestion"
-          aria-valuemin="1" aria-valuemax="5" aria-valuenow="3" aria-valuetext="${escapeHtml(RATING_LABELS[3])}" style="--v: 0.5;">
+          aria-valuemin="1" aria-valuemax="5" aria-valuenow="3" aria-valuetext="${escapeHtml(NEW_COPY.liftUnrated)}" style="--v: 0.5;">
           <span class="k-lift-line" aria-hidden="true"><span class="k-lift-fill"></span></span>
           <span class="k-lift-stops" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i style="--i: ${i};"></i>`).join('')}</span>
           <span class="k-lift-knob lift-knob" aria-hidden="true"></span>
@@ -479,10 +480,15 @@ export function mountSynkCalm(root) {
     const next = ((idx % PROTOCOLS.length) + PROTOCOLS.length) % PROTOCOLS.length;
     const changed = next !== focusIdx;
     focusIdx = next;
+    // 장면 넷은 하나만 고르는 묶음이다. 고른 칸 하나만 Tab에 서고, 방향키 · 숫자로 고르면 초점도 그 칸으로 옮긴다
+    // (넷 다 Tab에 서면 시작 단추로 가는 길에 지나는 칸마다 장면이 바뀌어, 고른 장면 대신 마지막 장면이 시작됐다)
+    const tileHadFocus = el.tiles.includes(document.activeElement);
     el.tiles.forEach((t, i) => {
       t.classList.toggle('is-focused', i === next);
-      t.setAttribute('aria-pressed', String(i === next));
+      t.setAttribute('aria-checked', String(i === next));
+      t.tabIndex = i === next ? 0 : -1;
     });
+    if (tileHadFocus && document.activeElement !== el.tiles[next]) el.tiles[next].focus({ preventScroll: true });
     plate.setWorld(next, { immediate });
     if (changed || immediate) renderSceneName(next, { immediate });
     if (changed && !silent) {
@@ -492,9 +498,12 @@ export function mountSynkCalm(root) {
   }
 
   // 첫 손길이 닿으면 소리가 열린다. 그 뒤로는 장면을 넘길 때마다 그 장면의 소리가 들린다.
-  function armAudio() {
+  function armAudio(e) {
     if (audioArmed) return;
     audioArmed = true;
+    // 소리 단추와 시작 단추는 누름이 끝난 뒤 제 일을 한다. 누르는 순간 미리 듣기를 먼저 틀면, 소리를 끄려고 누른 손님에게
+    // 소리가 한 번 울리고 누름이 취소되면 켜진 채 남았다
+    if (e?.target?.closest?.('#previewToggle, #playBtn')) return;
     if (previewEnabled && view === 'home') soundEngine.previewMode(PROTOCOLS[focusIdx]);
   }
   window.addEventListener('pointerdown', armAudio, { capture: true, passive: true });
@@ -1008,7 +1017,7 @@ export function mountSynkCalm(root) {
   }
 
   function renderWords(state) {
-    const { breath, status } = state;
+    const { status } = state;
     if (status === SESSION_STATUS.IDLE) {
       setLine(BREATH_COPY.idle);
       el.guideBlock.classList.add('is-on');
@@ -1016,7 +1025,8 @@ export function mountSynkCalm(root) {
     }
     const awake = !root.classList.contains('is-ambient');
     const sinceStart = (performance.now() - sessionStartedAt) / 1000;
-    let text = breath.phaseLabel;
+    // 숨 방향은 첫 줄(kPhase)이 맡는다. 둘째 줄에 같은 말을 숨겨 두면 화면 낭독기가 두 번 읽었다
+    let text = '';
     let on = false;
     if (state.touchBreathEnabled && sinceStart < 8) {
       text = UX_COPY.touchBreathHint;
@@ -1366,7 +1376,7 @@ export function mountSynkCalm(root) {
     el.liftSlider.style.setProperty('--v', String(liftValue));
     el.liftSlider.setAttribute('aria-valuenow', String(score));
     el.liftSlider.dataset.score = String(score);
-    el.liftSlider.setAttribute('aria-valuetext', RATING_LABELS[score]);
+    el.liftSlider.setAttribute('aria-valuetext', rated ? RATING_LABELS[score] : NEW_COPY.liftUnrated);
     el.liftSlider.classList.toggle('is-rated', rated);
     el.liftNow.textContent = rated ? RATING_LABELS[score] : '';
     plate.setLift(rated ? 0.10 + 0.90 * liftValue : 0.42);
@@ -1409,8 +1419,9 @@ export function mountSynkCalm(root) {
     node.addEventListener('keydown', (e) => {
       const now = ratingOf(liftValue);
       let next = null;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = liftRated ? now + 1 : now;
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = liftRated ? now - 1 : now;
+      // 답하기 전에도 손잡이는 가운데(3)에 보인다. 방향키는 거기서 한 칸 옮기고, Enter · 스페이스는 가운데를 답으로 둔다
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = now + 1;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = now - 1;
       else if (e.key === 'Home') next = 1;
       else if (e.key === 'End') next = 5;
       else if (/^[1-5]$/.test(e.key)) next = Number(e.key);
@@ -1474,9 +1485,11 @@ export function mountSynkCalm(root) {
     if (view === 'home') {
       if (menuOpen) return;
       const onControl = active && active !== document.body && active.closest('button, a');
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      // 장면 칸에 초점이 있으면 위아래 방향키도 장면을 옮긴다(하나 고르기 묶음의 약속)
+      const onTile = el.tiles.includes(active);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || (onTile && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) {
         e.preventDefault();
-        setFocus(focusIdx + (e.key === 'ArrowRight' ? 1 : -1));
+        setFocus(focusIdx + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1));
       } else if (/^[1-4]$/.test(e.key)) {
         setFocus(Number(e.key) - 1);
       } else if ((e.key === 'Enter' || e.code === 'Space') && !onControl) {

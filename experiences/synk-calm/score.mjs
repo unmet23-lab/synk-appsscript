@@ -172,6 +172,9 @@ export function createBreathScore() {
     segs.forEach((s, i) => { t += s.dur; if (segs[i + 1]?.name !== 'inhale2') marks.push(t); });
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     for (const m of marks) {
+      // 도면 밖으로 나가는 눈금은 치지 않는다(한 바퀴가 14초 창보다 긴 숨이 생기면 오른쪽 끝에 엉뚱한 눈금이 찍힌다).
+      // 끝에 딱 닿는 눈금만 캔버스 안으로 당긴다
+      if (x0 + m * pps > W + 1) continue;
       const x = Math.min(W - 1 / dpr, Math.round((x0 + m * pps) * dpr) / dpr);
       ctx.fillRect(x, base, 1 / dpr, 7);
     }
