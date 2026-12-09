@@ -80,6 +80,13 @@
 - 고침: `file:///C:/Users/q1212/Documents/SYNK-appsscript`처럼 슬래시 셋으로 고치고 앱을 완전히 껐다 켠다. 고치기 전 파일은 같은 폴더에 `.bak-20261201`로 남겼다.
 - 다시 확인: 앱을 다시 연 뒤 Gemini 대화에서 `pwd`나 `node -v` 같은 짧은 명령이 돌면 된다. 프로젝트를 앱에서 새로 추가했다면 `grep -r "file://C:" ~/.gemini/config/projects`가 아무것도 찾지 않는지 본다.
 
+### 네온이 워커를 두고 코드를 직접 고쳐 Antigravity 한도가 빨리 닳는다 — 전역 PreToolUse 훅으로 코드 직접 수정을 막는다 (2026-12-09 네온)
+- 증상: 12-06~12-09 PULSE 대화 하나에서 네온(xhigh)이 2,873번 응답하며 워커는 27번 부르고 코드를 516번 직접 고쳤다(한도 비중: 명령 30%, 읽기 23%, 직접 수정 19%, 작업 확인 12%, 워커 호출 1%). 워커가 멀쩡하던 12-07 오전에도 `app.mjs` · `server.mjs` · 시험 · css를 직접 고쳤다.
+- 원인: 「구현은 워커」는 규칙 글뿐이었고, 「문서나 설정의 간단한 수정은 네온」 · 「워커가 막히면 네온이 이어서」 같은 예외가 넓게 읽혔다. 긴 대화에서는 규칙이 맨 앞에 묻힌다.
+- 고침: 전역 훅 `~/.gemini/config/hooks.json`에 `neon-code-guard`(PreToolUse, matcher `*`, `node hooks/neon-code-guard.cjs`)를 달았다. 파일 쓰기 도구가 코드 확장자(js · mjs · cjs · ts · css · html · py · rs · go · ps1 등) 파일을 고치거나, 명령이 리다이렉트 · `Set-Content` · `Copy-Item` · `writeFileSync` · `git apply` 등으로 코드 파일에 쓰면 `deny`와 「워커로 넘겨라」 안내를 돌려준다. `.md` · `json` · 대화 폴더(brain) · 읽기는 그대로다. `lastUserInput`에 「직접 해」가 있으면 통과한다. 통과할 때는 아무것도 출력하지 않는다(`allow`를 내면 원래 권한 확인까지 건너뛴다). 차단은 `hooks/neon-code-guard.log`에 남는다. Claude Code · codex 워커는 영향이 없다.
+- 알아 둘 것: 훅은 다른 대화에는 곧바로 걸렸지만, 설치한 대화에서는 조금 뒤부터 걸렸다. 훅 스크립트 자체도 `.cjs`라 네온은 고칠 수 없다. 고칠 때는 유호님이 「직접 해」라고 하신다. 훅 입력 전체를 보려면 `NEON_GUARD_TRACE=1`을 켜면 `hooks/neon-code-guard.trace`에 남는다.
+- 다시 확인: 새 대화나 하위 에이전트에서 저장소 `.tmp/x.js`를 `write_file`로 만들면 「네온 코드 직접 수정 차단」으로 거절되고 `.tmp/x.md`는 만들어져야 한다(12-09 하위 에이전트로 세 가지 모두 확인).
+
 ### 예약 CLI에 원문 읽기 도구가 없는데 과거 원문으로 성공했다 (2026-11-14 GPT)
 - 증상: Workspace 회사 제작 가이드가 10-21 이후 늘지 않고 11월 회차는 같은 17개 안팎의 원본을 갱신했다. 회차는 complete였다.
 - 원인: agy의 시작 메시지에는 read_url_content가 있었지만 실제로 호출할 수 있는 도구는 아니었다. 1.4.0에서는 read_file에 URL을 보내서 경로 오류가 났다. 격리한 1.5.8에서도 unknown tool 오류가 났다. 모델은 옛 Doc를 대신 읽고 최신 확인 시각을 붙였다.
