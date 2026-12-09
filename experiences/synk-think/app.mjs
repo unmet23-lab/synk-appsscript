@@ -176,10 +176,13 @@ const voice = createVoiceCapture({
   onFinish: ({ text, fallbackReason }) => {
     if (engine.state !== STATES.DUMPING_VOICE) return;
     // 마이크를 쓸 수 없거나 인식이 끊기면 모인 전사를 들고 글로 짧게 적기로 넘어간다(90초를 새로 잰다).
-    if (fallbackReason) engine.switchToText(text, { fallbackReason });
+    // 사용자가 말하기를 마친 뒤 마무리 중에 끊긴 것이면 글 적기로 되돌리지 않고 확인 칸으로 보낸다.
+    if (fallbackReason && !voiceStopRequested) engine.switchToText(text, { fallbackReason });
     else engine.finishVoice(text, { fallbackReason });
   },
 });
+// 「말하기 마치기」를 누른 뒤인지(음성을 시작할 때마다 되돌린다)
+let voiceStopRequested = false;
 
 // 주 단추 단축키: Ctrl+Enter(맥은 Cmd+Enter). 글자 조합 중에는 받지 않는다.
 const IS_MAC = /Mac|iPhone|iPad/.test(
@@ -455,6 +458,7 @@ const VOICE_NOTICE_ID = 'think-voice-notice';
 
 function beginVoice() {
   if (!voice.noticeShown) return;
+  voiceStopRequested = false;
   engine.startVoice();
   ring.reset();
   voice.start().catch(() => {
@@ -532,7 +536,7 @@ function viewDumpingVoice() {
     class: 'btn btn-ivory',
     type: 'button',
     text: COPY.buttons.finishSpeaking,
-    on: { click: () => { done.disabled = true; voice.finish(); } },
+    on: { click: () => { done.disabled = true; voiceStopRequested = true; voice.finish(); } },
   }));
   // 마이크를 쓰기 어려운 자리면 말하던 내용을 들고 바로 글로 바꾼다.
   const toText = el('button', { class: 'btn btn-glass', type: 'button', text: COPY.buttons.writeText, on: { click: switchVoiceToText } });

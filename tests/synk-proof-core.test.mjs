@@ -1775,11 +1775,23 @@ test('[1.5 복사] 마크다운 표시가 없는 글과 샘플 마감본은 순�
 
 test('[1.5 복사] 마크다운 정규식은 긴 악성 입력에도 선형에 가깝다', () => {
   const { toPlainText } = core;
-  const t0 = Date.now();
-  toPlainText('*'.repeat(20000) + 'a' + '_'.repeat(20000));
-  toPlainText('['.repeat(10000) + ']('.repeat(10000));
-  toPlainText('`'.repeat(20000));
-  assert.ok(Date.now() - t0 < 1500, `${Date.now() - t0}ms`);
+  // 마감본 상한(2만 자) 안의 악성 꼴. 기계가 바쁠 때도 흔들리지 않게 같은 길이의 평범한 글 처리 시간과 견준다
+  const evil = [
+    '*'.repeat(10000) + 'a' + '_'.repeat(9999),
+    '['.repeat(6000) + ']('.repeat(7000),
+    '`'.repeat(20000),
+    '![a]('.repeat(4000),
+    '~~a '.repeat(5000),
+  ];
+  const plain = '2025년 국내 매출은 전년 대비 40% 증가했습니다. **계약금 20%**와 [링크](https://synk.im)를 확인합니다.\n'.repeat(250).slice(0, 20000);
+  const time = (fn) => { const t0 = performance.now(); fn(); return performance.now() - t0; };
+  toPlainText(plain); // 정규식 준비
+  const base = time(() => { for (let i = 0; i < 5; i++) toPlainText(plain); }) / 5;
+  for (const e of evil) {
+    assert.ok(e.length <= 20000, String(e.length));
+    const ms = time(() => toPlainText(e));
+    assert.ok(ms < Math.max(800, base * 40), `${e.slice(0, 6)}… ${Math.round(ms)}ms (평범한 글 ${Math.round(base)}ms)`);
+  }
 });
 
 /* 캔버스 흉내: 그린 글과 크기만 기록한다 */

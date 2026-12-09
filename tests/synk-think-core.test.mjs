@@ -1185,11 +1185,23 @@ test('[1.5 폴백] 사용자가 직접 바꾸면 폴백 표시 없이 넘어가�
 
 test('[1.5 폴백] 권한 거절, 미지원, 조용한 자리, 끊김 모두 화면 배선대로 글로 짧게 적기로 넘어간다', async () => {
   // app.mjs의 onFinish 배선과 같은 규칙
-  const wire = (eng) => ({ text, fallbackReason }) => {
+  const wire = (eng, stopRequested = false) => ({ text, fallbackReason }) => {
     if (eng.state !== STATES.DUMPING_VOICE) return;
-    if (fallbackReason) eng.switchToText(text, { fallbackReason }); else eng.finishVoice(text, { fallbackReason });
+    if (fallbackReason && !stopRequested) eng.switchToText(text, { fallbackReason }); else eng.finishVoice(text, { fallbackReason });
   };
-  assert.match(APP_SRC, /if \(fallbackReason\) engine\.switchToText\(text, \{ fallbackReason \}\);\s*else engine\.finishVoice\(text, \{ fallbackReason \}\);/);
+  assert.match(APP_SRC, /if \(fallbackReason && !voiceStopRequested\) engine\.switchToText\(text, \{ fallbackReason \}\);\s*else engine\.finishVoice\(text, \{ fallbackReason \}\);/);
+  // 「말하기 마치기」 뒤 마무리 중 끊김은 확인 칸으로 보낸다(음성을 새로 시작할 때 되돌린다)
+  assert.match(viewSource('viewDumpingVoice'), /done\.disabled = true; voiceStopRequested = true; voice\.finish\(\);/);
+  assert.match(viewSource('beginVoice'), /voiceStopRequested = false;\s*engine\.startVoice\(\);/);
+  {
+    const eng = createSessionEngine();
+    eng.startVoice();
+    const { rec, capture } = await startCapture({ onFinish: wire(eng, true) });
+    rec.onresult(resultEvent(0, [['마치기 직전 말', true]]));
+    capture.finish();
+    rec.onerror({ error: 'network' });
+    assert.deepEqual([eng.state, eng.fallback, eng.text], ['review_text', 'network', '마치기 직전 말']);
+  }
   assert.match(viewSource('beginVoice'), /engine\.switchToText\(voice\.transcript, \{ fallbackReason: 'start-exception' \}\)/);
 
   const noSr = createSessionEngine();
