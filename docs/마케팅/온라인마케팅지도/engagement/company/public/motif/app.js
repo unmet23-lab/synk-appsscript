@@ -192,7 +192,9 @@ const S = {
   refreshSeq: 0,
   switchSeq: 0,
   runSeq: 0,
+  turnStatusSeq: 0,
   authEpoch: 0,
+  lastWipeEpochByComp: new Map(),
   cancellingWipeSet: new Set(),
   sessionSyncAt: 0,
   sessionSyncing: false,
@@ -322,7 +324,10 @@ function resetSessionState() {
   S.refreshSeq += 1;
   S.switchSeq += 1;
   S.runSeq += 1;
+  S.turnStatusSeq += 1;
   S.busy = false;
+  const statusEl = $('turnStatus');
+  if (statusEl) statusEl.textContent = '';
   abortListening();
   closeDrawer();
   setPendingWipe(null);
@@ -345,6 +350,7 @@ function resetSessionState() {
   }
   if (!S.sessionMasked) S.maskHiddenPrior.clear();
   S.pendingTextRetryByComp.clear();
+  S.lastWipeEpochByComp.clear();
   S.sessionSyncAt = 0;
   if (!S.sessionSyncing && !S.booting) S.sessionSyncQueued = false;
   S.compartment = 'personal';
@@ -366,9 +372,11 @@ async function handleError(err, { inBoot = false } = {}) {
     if (inBoot) {
       resetSessionState();
       S.user = null;
-      show('login');
-      $('loginNote').textContent = T.errAuth;
-      $('loginBtn').disabled = false;
+      if (!(S.bootPending || (S.sessionSyncQueued && !S.loggingOut))) {
+        show('login');
+        $('loginNote').textContent = T.errAuth;
+        $('loginBtn').disabled = false;
+      }
       return;
     }
     await boot();
@@ -594,13 +602,13 @@ function boot() {
             await refresh().catch(e => handleError(e, { inBoot: true }));
           } else await handleError(err, { inBoot: true });
         }
-        // r6 P1, web-r7 GA4: 초기 /state 대기 중 로그아웃, 재기동, 다른 탭 재로그인 복귀가 예약됐으면 같은 boot 루프에서 곧바로 최신 세션을 다시 확인한다
-        if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+        // web-r8 GA2, GA4: 초기 /state 실패로 세션이 비었을 때만 boot 루프로 복귀를 재조회하고, 정상 세션이 유지된 복귀 예약은 boot 종료 뒤 checkSessionSync의 600ms 재시도와 fail-closed 덮개에 맡긴다
+        if (S.bootPending || ((!S.user || epoch !== S.authEpoch) && S.sessionSyncQueued && !S.loggingOut)) continue;
         // A2: 초기 조회 중 401 등으로 로그아웃, 재기동되었으면 앱 화면을 덮어쓰지 않는다
         if (epoch !== S.authEpoch || !S.user) return;
         setVessel(S.vessel, false, true);
         if (S.pendingWipe) openDrawer();
-        if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+        if (S.bootPending) continue;
         break;
       }
     } finally {
@@ -648,6 +656,8 @@ async function logout(event) {
   abortListening();
   S.authEpoch += 1;
   S.refreshSeq += 1;
+  S.turnStatusSeq += 1;
+  if ($('turnStatus')) $('turnStatus').textContent = '';
   try {
     await post('/auth/logout', {});
     S.sessionSyncQueued = false;
@@ -690,10 +700,14 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
 function applyState(data) {
   if (!S.user || !data || data.ok !== true) return;
   if (typeof data.compartment === 'string' && data.compartment !== S.compartment) return;
-  // web-r7 GA1: 칸 전환 시 이전 칸의 삭제 세대와 비교하지 않고 같은 칸 내부 변화와 저장된 재시도의 세대 일치 여부만 판정한다
-  const sameComp = S.state?.compartment === S.compartment;
+  // web-r7 GA1, web-r8 GA1: 칸별 마지막 삭제 세대와 재시도 세대를 함께 비교해 다른 탭 삭제 뒤 복귀한 이전 세대 복원 초안이 새 세대로 전송되지 않게 비운다
+  const comp = S.compartment;
+  const sameComp = S.state?.compartment === comp;
   const prevWipeEpoch = sameComp ? S.state?.wipe_epoch : null;
+  const prevKnownCompEpoch = S.lastWipeEpochByComp.get(comp);
   const wipeEpochChanged = sameComp && typeof data.wipe_epoch === 'number' && typeof prevWipeEpoch === 'number' && data.wipe_epoch !== prevWipeEpoch;
+  const compEpochAdvanced = typeof data.wipe_epoch === 'number' && typeof prevKnownCompEpoch === 'number' && data.wipe_epoch !== prevKnownCompEpoch;
+  if (typeof data.wipe_epoch === 'number') S.lastWipeEpochByComp.set(comp, data.wipe_epoch);
   S.refreshSeq += 1;
   S.state = data;
   // GA2, r4 Finding 2: /action의 vessel:'voice', edu:null 응답이 학습 탭의 S.edu를 지우지 않게 하되, 보호나 격리 또는 wipe_epoch 변경 시에는 즉시 비우고 재조회한다
@@ -706,12 +720,24 @@ function applyState(data) {
     S.edu = data.edu ?? null;
     S.eduLoadFailed = false;
   }
-  const savedRetry = S.pendingTextRetryByComp.get(S.compartment);
-  if (savedRetry && typeof data.wipe_epoch === 'number' && Number.isSafeInteger(savedRetry.expectedWipeEpoch) && savedRetry.expectedWipeEpoch !== data.wipe_epoch) {
-    S.pendingTextRetryByComp.delete(S.compartment);
+  const savedRetry = S.pendingTextRetryByComp.get(comp);
+  const retryEpochStale = Boolean(savedRetry && typeof data.wipe_epoch === 'number' && Number.isSafeInteger(savedRetry.expectedWipeEpoch) && savedRetry.expectedWipeEpoch !== data.wipe_epoch);
+  if (retryEpochStale || wipeEpochChanged || compEpochAdvanced) {
+    const draftKey = draftInputKey(comp);
+    const savedDraft = S.draftInputs.get(draftKey);
+    S.pendingTextRetryByComp.delete(comp);
+    if (retryEpochStale || compEpochAdvanced) S.draftInputs.delete(draftKey);
+    const input = $('textInput');
+    if (input) {
+      const curVal = input.value;
+      const matchesRetry = Boolean(savedRetry && curVal.trim() === savedRetry.text);
+      const matchesDraft = typeof savedDraft === 'string' && savedDraft.length > 0 && curVal === savedDraft;
+      if (matchesRetry || ((wipeEpochChanged || compEpochAdvanced) && matchesDraft)) {
+        input.value = '';
+      }
+    }
   }
   if (wipeEpochChanged) {
-    S.pendingTextRetryByComp.delete(S.compartment);
     if (data.vessel !== 'education' && data.edu == null) {
       S.edu = null;
       S.eduLoadFailed = false;
@@ -726,14 +752,16 @@ function applyState(data) {
 }
 // GA1, GA3, GA4, GA5, GA8, Fable 설계 검토: 레이아웃 보존 고정 덮개 + inert + 세대 번호 + fail-closed 자동 1회 재시도
 async function checkSessionSync({ force = false, mask = false } = {}) {
-  if (!S.user || S.loggingOut) return;
-  if (S.sessionSyncing) {
+  if (S.loggingOut) return;
+  // web-r8 GA4: boot 진행 중에는 별도 /session 조회를 병렬로 띄우지 않고 복귀 예약으로 통합한다
+  if (S.booting || S.sessionSyncing) {
     if (force) {
       S.sessionSyncQueued = true;
       if (mask && (!$('app').hidden || S.sessionMasked)) setSessionMask(true);
     }
     return;
   }
+  if (!S.user) return;
   const now = Date.now();
   if (!force && S.sessionSyncAt > 0 && now - S.sessionSyncAt < 3000) return;
   S.sessionSyncing = true;
@@ -1080,6 +1108,7 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
     el('span', { class: 'thinking-dots' }, el('i'), el('i'), el('i')));
   stream.append(waitBubble);
   const statusEl = $('turnStatus');
+  const statusSeq = ++S.turnStatusSeq;
   if (statusEl) statusEl.textContent = UI.thinking;
   renderComposer();
   scrollToEnd(stream);
@@ -1116,7 +1145,7 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
     data = await run(() => post('/turn', body, { timeoutMs: 50_000 }), null, { onError: err => { sendErr = err; } });
   } finally {
     waitBubble.remove();
-    if (statusEl && statusEl.textContent === UI.thinking) statusEl.textContent = '';
+    if (statusEl && statusSeq === S.turnStatusSeq && statusEl.textContent === UI.thinking) statusEl.textContent = '';
   }
   if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) {
     userBubble.remove();
