@@ -648,7 +648,6 @@ div.news details ol.news li:last-child a{border-bottom:0}
 
 /* 영문 쪽: 같은 두 줄, 한 줄 받침을 글자 수에 맞춘 크기로 지킨다 */
 :lang(en) .stack .big{font-size:clamp(30px,4.3vw,64px)}
-:lang(en) .say .sub{font-size:clamp(15px,1.5vw,23px)}
 
 @media (max-width:1180px){
   .arch.c3{--c:3 !important}
@@ -691,7 +690,6 @@ div.news details ol.news li:last-child a{border-bottom:0}
   .shots{gap:10px}
   .foot .foot-bottom{flex-direction:column}
   :lang(en) .say h1{font-size:calc((100vw - 44px) / 10.6)}
-  :lang(en) .say .sub{font-size:calc((100vw - 44px) / 30.5)}
   :lang(en) .say.page .sub{font-size:min(4.4vw,19px)}
   :lang(en) .say.page h1{font-size:calc((100vw - 44px) / 11.4)}
   :lang(en) .stack .big{font-size:11vw}
@@ -716,7 +714,7 @@ div.news details summary::after{margin-left:auto}
 .hof-head h2.fit{font-size:clamp(38px,4.8vw,82px)}
 @media (max-width:860px){
   :lang(en) .say h1{font-size:calc((100vw - 44px) / 7.9)}
-  :lang(en) .say .sub{font-size:calc((100vw - 44px) / 26.5)}
+  :lang(en) .say .sub{font-size:min(4.8vw,22px,calc((100vw - 44px) / 16.2))}
   :lang(en) .say.page h1{font-size:calc((100vw - 44px) / 11.4)}
   :lang(en) .say.page .sub{font-size:min(4.4vw,19px)}
 }
