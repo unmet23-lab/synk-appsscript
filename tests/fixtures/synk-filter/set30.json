@@ -1,0 +1,354 @@
+{
+  "note": "합성 30건 고정 시험 세트. 실제 기사 원문 없음, 예약 도메인(example.com, .test)만 쓴다. 기대: 메인 3 + 버림 25 + 읽지 못함 1 + 막음 1 = 30.",
+  "now": "2026-12-09T03:00:00Z",
+  "goals": [
+    {
+      "text": "솔리오 구독 전환 높이기",
+      "keywords": [
+        "구독 전환",
+        "유료 전환",
+        "결제"
+      ],
+      "exclude": []
+    },
+    {
+      "text": "AI 영상 정책 변화 대응",
+      "keywords": [
+        "AI 영상",
+        "정책",
+        "규제",
+        "저작권"
+      ],
+      "exclude": []
+    },
+    {
+      "text": "개인 투자 리스크 관리",
+      "keywords": [
+        "투자",
+        "리스크",
+        "금리"
+      ],
+      "exclude": [
+        "코인"
+      ]
+    }
+  ],
+  "expected": {
+    "main": 3,
+    "over_cap": 1,
+    "duplicate": 8,
+    "off_goal": 10,
+    "promo_lowq": 6,
+    "user_discard": 0,
+    "unreadable": 1,
+    "blocked": 1,
+    "drawer": 25
+  },
+  "items": [
+    {
+      "id": "A1",
+      "expect": "main",
+      "url": "https://a1.example.com/news/2026/subscription-api-beta",
+      "title": "구독 결제 API 공개, 유료 전환 도구 베타 신청 시작",
+      "site": "에이원 뉴스",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 1,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"구독 결제 API 공개, 유료 전환 도구 베타 신청 시작\"><meta property=\"og:site_name\" content=\"에이원 뉴스\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>솔리오처럼 구독 서비스를 운영하는 팀을 위한 새 결제 API가 공개되었습니다.</p><p>유료 전환을 높이는 체험 종료 알림과 결제 재시도 기능이 들어 있습니다. 베타 신청은 12월 12일까지 받습니다. 구독 전환율이 낮은 팀이 먼저 써 볼 수 있습니다.</p><p>현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "A2",
+      "expect": "main",
+      "url": "https://policy.test/ai-video-label-rule",
+      "title": "AI 영상 저작권 표시 의무화, 12월 20일부터 시행",
+      "site": "정책 브리핑",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 2,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"AI 영상 저작권 표시 의무화, 12월 20일부터 시행\"><meta property=\"og:site_name\" content=\"정책 브리핑\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>AI로 만든 영상에 저작권 표시를 의무화하는 규제가 12월 20일부터 시행됩니다.</p><p>AI 영상 정책에 따라 표시가 없으면 과징금이 부과됩니다. 영상 제작사는 표시 방식과 저작권 확인 절차를 바꿔야 합니다.</p><p>지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "A3",
+      "expect": "main",
+      "url": "https://research.test/rate-risk-report",
+      "title": "금리 상승기 개인 투자 리스크 조사 보고서 발표",
+      "site": "리서치 랩",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 3,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"금리 상승기 개인 투자 리스크 조사 보고서 발표\"><meta property=\"og:site_name\" content=\"리서치 랩\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>금리 상승기 개인 투자자의 리스크 관리 방식을 다룬 조사 보고서가 나왔습니다.</p><p>설문에 참여한 투자자 1,500명 가운데 38%가 분산 투자를 늘렸다고 답했습니다. 보고서는 금리 변화가 투자 리스크에 주는 영향을 통계로 정리했습니다.</p><p>참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "A4",
+      "expect": "over_cap",
+      "url": "https://blog.test/subscription-case",
+      "title": "구독 서비스 유료 전환 사례 모음",
+      "site": "블로그 테스트",
+      "pub": "2026-12-04T01:00:00Z",
+      "no": 4,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"구독 서비스 유료 전환 사례 모음\"><meta property=\"og:site_name\" content=\"블로그 테스트\"><meta property=\"article:published_time\" content=\"2026-12-04T01:00:00Z\"></head><body><article><p>여러 구독 서비스가 유료 전환을 어떻게 높였는지 사례를 모았습니다.</p><p>무료 체험 기간을 줄인 팀과 결제 화면을 바꾼 팀의 구독 전환 변화를 비교했습니다.</p><p>담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "D1",
+      "expect": "duplicate",
+      "reason": "dup_url",
+      "url": "https://m.a1.example.com/news/2026/subscription-api-beta?utm_source=kakao",
+      "no": 5,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"구독 결제 API 공개, 유료 전환 도구 베타 신청 시작\"><meta property=\"og:site_name\" content=\"에이원 뉴스\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>솔리오처럼 구독 서비스를 운영하는 팀을 위한 새 결제 API가 공개되었습니다.</p><p>유료 전환을 높이는 체험 종료 알림과 결제 재시도 기능이 들어 있습니다. 베타 신청은 12월 12일까지 받습니다. 구독 전환율이 낮은 팀이 먼저 써 볼 수 있습니다.</p><p>현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "D2",
+      "expect": "duplicate",
+      "reason": "dup_url",
+      "url": "https://a1.example.com/news/2026/subscription-api-beta/amp",
+      "no": 6,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"구독 결제 API 공개, 유료 전환 도구 베타 신청 시작\"><meta property=\"og:site_name\" content=\"에이원 뉴스\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>솔리오처럼 구독 서비스를 운영하는 팀을 위한 새 결제 API가 공개되었습니다.</p><p>유료 전환을 높이는 체험 종료 알림과 결제 재시도 기능이 들어 있습니다. 베타 신청은 12월 12일까지 받습니다. 구독 전환율이 낮은 팀이 먼저 써 볼 수 있습니다.</p><p>현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "S1",
+      "expect": "duplicate",
+      "reason": "dup_title",
+      "url": "https://policy-news.test/2026/12/ai-label",
+      "title": "[속보] AI 영상 저작권 표시 의무화, 12월 20일부터 시행 - 데일리",
+      "site": "데일리",
+      "pub": "2026-12-09T01:30:00Z",
+      "no": 7,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"[속보] AI 영상 저작권 표시 의무화, 12월 20일부터 시행 - 데일리\"><meta property=\"og:site_name\" content=\"데일리\"><meta property=\"article:published_time\" content=\"2026-12-09T01:30:00Z\"></head><body><article><p>AI 영상 저작권 표시 의무가 이달 20일 시행된다는 정부 발표가 나왔다.</p><p>표시를 빠뜨린 영상에는 과징금이 매겨진다.</p><p>지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "S2",
+      "expect": "duplicate",
+      "reason": "dup_title",
+      "url": "https://aiwatch.example.com/a/77812",
+      "title": "AI 영상 저작권 표시 의무화 12월 20일부터 시행(종합)",
+      "site": "에이아이 워치",
+      "pub": "2026-12-09T01:30:00Z",
+      "no": 8,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"AI 영상 저작권 표시 의무화 12월 20일부터 시행(종합)\"><meta property=\"og:site_name\" content=\"에이아이 워치\"><meta property=\"article:published_time\" content=\"2026-12-09T01:30:00Z\"></head><body><article><p>정부가 생성 영상의 저작권 표시 의무를 정한 규정을 확정했다.</p><p>이달 20일부터 적용되며 어기면 과징금이 부과된다.</p><p>참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "S3",
+      "expect": "duplicate",
+      "reason": "dup_title",
+      "url": "https://daily.test/news/30019",
+      "title": "AI 영상 저작권 표시 의무화… 12월 20일부터 시행",
+      "site": "데일리 테스트",
+      "pub": "2026-12-09T01:30:00Z",
+      "no": 9,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"AI 영상 저작권 표시 의무화… 12월 20일부터 시행\"><meta property=\"og:site_name\" content=\"데일리 테스트\"><meta property=\"article:published_time\" content=\"2026-12-09T01:30:00Z\"></head><body><article><p>영상 업계가 표시 의무화를 앞두고 준비에 들어갔다.</p><p>시행일은 12월 20일이다.</p><p>담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "B1",
+      "expect": "off_goal",
+      "url": "https://sports1.test/baseball/allstar",
+      "title": "프로야구 올스타전 12월 14일 고척돔에서 열린다",
+      "site": "스포츠1",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 10,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"프로야구 올스타전 12월 14일 고척돔에서 열린다\"><meta property=\"og:site_name\" content=\"스포츠1\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>올스타전이 고척돔에서 열린다.</p><p>양 리그 대표 선수들이 한 경기를 치른다.</p><p>올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "B2",
+      "expect": "duplicate",
+      "reason": "dup_title",
+      "url": "https://sports2.test/baseball/allstar",
+      "title": "[단독] 프로야구 올스타전, 12월 14일 고척돔에서 열린다 - 스포츠2",
+      "site": "스포츠2",
+      "pub": "2026-12-09T01:30:00Z",
+      "no": 11,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"[단독] 프로야구 올스타전, 12월 14일 고척돔에서 열린다 - 스포츠2\"><meta property=\"og:site_name\" content=\"스포츠2\"><meta property=\"article:published_time\" content=\"2026-12-09T01:30:00Z\"></head><body><article><p>팬 투표로 뽑힌 선수들이 고척돔에 모인다.</p><p>양 리그 대표 선수들이 한 경기를 치른다.</p><p>현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "B3",
+      "expect": "duplicate",
+      "reason": "dup_title",
+      "url": "https://sports3.test/baseball/allstar",
+      "title": "프로야구 올스타전 12월 14일 고척돔에서 열려",
+      "site": "스포츠3",
+      "pub": "2026-12-09T01:30:00Z",
+      "no": 12,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"프로야구 올스타전 12월 14일 고척돔에서 열려\"><meta property=\"og:site_name\" content=\"스포츠3\"><meta property=\"article:published_time\" content=\"2026-12-09T01:30:00Z\"></head><body><article><p>겨울 올스타전 일정이 확정됐다.</p><p>양 리그 대표 선수들이 한 경기를 치른다.</p><p>지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "B4",
+      "expect": "duplicate",
+      "reason": "dup_title",
+      "url": "https://sports4.test/baseball/allstar",
+      "title": "프로야구 올스타전 12월 14일 고척돔에서 열린다(종합)",
+      "site": "스포츠4",
+      "pub": "2026-12-09T01:30:00Z",
+      "no": 13,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"프로야구 올스타전 12월 14일 고척돔에서 열린다(종합)\"><meta property=\"og:site_name\" content=\"스포츠4\"><meta property=\"article:published_time\" content=\"2026-12-09T01:30:00Z\"></head><body><article><p>고척돔 올스타전 표 예매가 곧 열린다.</p><p>양 리그 대표 선수들이 한 경기를 치른다.</p><p>참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O1",
+      "expect": "off_goal",
+      "url": "https://weather.test/cold",
+      "title": "겨울 첫 한파, 서울 아침 영하 8도",
+      "site": "O1 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 14,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"겨울 첫 한파, 서울 아침 영하 8도\"><meta property=\"og:site_name\" content=\"O1 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>아침 기온이 크게 떨어졌다. 출근길 빙판에 주의해야 한다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O2",
+      "expect": "off_goal",
+      "url": "https://farm.test/tangerine",
+      "title": "제주 감귤 수확 한창, 올해 생산량 12% 증가",
+      "site": "O2 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 15,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"제주 감귤 수확 한창, 올해 생산량 12% 증가\"><meta property=\"og:site_name\" content=\"O2 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>감귤 농가가 수확에 한창이다. 당도도 예년보다 높다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O3",
+      "expect": "off_goal",
+      "url": "https://tour.test/gangneung",
+      "title": "새 드라마 촬영지 강릉 바닷가 관광객 몰려",
+      "site": "O3 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 16,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"새 드라마 촬영지 강릉 바닷가 관광객 몰려\"><meta property=\"og:site_name\" content=\"O3 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>촬영지를 찾는 발길이 이어지고 있다. 주말마다 주차장이 붐빈다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O4",
+      "expect": "off_goal",
+      "url": "https://city.test/library",
+      "title": "도서관 야간 개방 시간 2시간 늘어난다",
+      "site": "O4 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 17,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"도서관 야간 개방 시간 2시간 늘어난다\"><meta property=\"og:site_name\" content=\"O4 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>시립 도서관이 밤에도 문을 연다. 열람실 좌석도 늘어난다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O5",
+      "expect": "off_goal",
+      "url": "https://run.test/marathon",
+      "title": "마라톤 대회 참가자 3만 명 몰려",
+      "site": "O5 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 18,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"마라톤 대회 참가자 3만 명 몰려\"><meta property=\"og:site_name\" content=\"O5 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>도심 마라톤에 시민들이 몰렸다. 완주 기념품도 나눠 줬다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O6",
+      "expect": "off_goal",
+      "url": "https://food.test/bakery",
+      "title": "동네 빵집 크루아상 맛집 지도 나왔다",
+      "site": "O6 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 19,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"동네 빵집 크루아상 맛집 지도 나왔다\"><meta property=\"og:site_name\" content=\"O6 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>골목 빵집을 묶은 지도가 나왔다. 아침마다 줄이 길다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O7",
+      "expect": "off_goal",
+      "url": "https://pet.test/adopt",
+      "title": "고양이 입양 문의 늘어, 보호소 봉사자 찾는다",
+      "site": "O7 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 20,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"고양이 입양 문의 늘어, 보호소 봉사자 찾는다\"><meta property=\"og:site_name\" content=\"O7 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>겨울을 앞두고 입양 문의가 늘었다. 보호소는 봉사자를 찾고 있다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O8",
+      "expect": "off_goal",
+      "reason": "excluded_term",
+      "url": "https://coin.test/warning",
+      "title": "코인 투자 리스크 경고, 변동성 급등",
+      "site": "O8 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 21,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"코인 투자 리스크 경고, 변동성 급등\"><meta property=\"og:site_name\" content=\"O8 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>코인 시세가 하루에도 크게 흔들렸다. 거래소들은 이용자에게 주의를 당부했다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "O9",
+      "expect": "off_goal",
+      "url": "https://road.test/traffic",
+      "title": "주말 고속도로 정체 구간 안내",
+      "site": "O9 소식",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 22,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"주말 고속도로 정체 구간 안내\"><meta property=\"og:site_name\" content=\"O9 소식\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>주말 오후 귀경길 정체가 길어질 전망이다. 우회 도로를 이용하면 시간을 아낄 수 있다.</p><p>지역 주민들의 반응도 이어졌다.</p><p>지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "P1",
+      "expect": "promo_lowq",
+      "reason": "promo_wire",
+      "url": "https://a5.example.com/press-release/subscription-tool",
+      "title": "구독 전환 솔루션 신제품 출시",
+      "site": "에이파이브",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 23,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"구독 전환 솔루션 신제품 출시\"><meta property=\"og:site_name\" content=\"에이파이브\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>구독 전환을 돕는 솔루션 신제품이 출시되었습니다.</p><p>결제 연동과 유료 전환 분석 기능을 함께 제공합니다.</p><p>참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "P2",
+      "expect": "promo_lowq",
+      "reason": "promo_disclosure",
+      "url": "https://review.test/payment-tool",
+      "title": "결제 도구 써 보니 구독 전환이 쉬워졌다",
+      "site": "리뷰 테스트",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 24,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"결제 도구 써 보니 구독 전환이 쉬워졌다\"><meta property=\"og:site_name\" content=\"리뷰 테스트\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>결제 도구를 한 달 동안 써 본 후기입니다.</p><p>구독 전환 화면을 쉽게 바꿀 수 있었습니다.</p><p>이 글은 업체로부터 소정의 원고료를 받아 작성되었습니다.</p><p>담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "P3",
+      "expect": "promo_lowq",
+      "reason": "promo_affiliate",
+      "url": "https://shop.example.com/review/payment-tool?aff_id=7788",
+      "title": "구독 결제 도구 할인 모음",
+      "site": "쇼핑 예시",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 25,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"구독 결제 도구 할인 모음\"><meta property=\"og:site_name\" content=\"쇼핑 예시\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>구독 결제 도구를 싸게 사는 방법을 모았습니다.</p><p>유료 전환 기능이 든 도구를 골랐습니다.</p><p>올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "P4",
+      "expect": "promo_lowq",
+      "reason": "promo_disclosure",
+      "url": "https://creator.example.com/toolkit",
+      "title": "Sponsored: AI video policy toolkit for creators",
+      "site": "Creator Example",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 26,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"Sponsored: AI video policy toolkit for creators\"><meta property=\"og:site_name\" content=\"Creator Example\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>This toolkit helps creators follow AI video policy and copyright labels.</p><p>It was released this week for video teams.</p><p>현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "L1",
+      "expect": "promo_lowq",
+      "reason": "lowq_clickbait",
+      "url": "https://buzz.test/secret",
+      "title": "충격 역대급 구독 전환 비법, 모르면 손해인 이것의 정체는 무엇일까?",
+      "site": "버즈 테스트",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 27,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"충격 역대급 구독 전환 비법, 모르면 손해인 이것의 정체는 무엇일까?\"><meta property=\"og:site_name\" content=\"버즈 테스트\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>구독 전환 비법이 궁금하다면 끝까지 읽어 보세요.</p><p>많은 사람들이 놀란 방법입니다.</p><p>지역별 진행 상황은 2026년 12월 8일 기준으로 정리됐다. 참가 단체 14곳은 다음 주에 다시 모여 순서를 맞추기로 했다. 담당자는 자세한 내용을 홈페이지 공지에서 확인할 수 있다고 설명했다. 올해 들어 관련 문의는 1,200건으로 집계됐고 담당 부서는 3곳으로 늘었다. 현장 관계자는 세부 일정을 차례로 안내할 계획이라고 말했다. 주민들은 다음 소식을 기다리고 있다. 자세한 순서는 이번 주 안에 다시 알려질 예정이다. 관계 기관들은 남은 절차를 함께 점검하기로 했다.</p></article></body></html>"
+    },
+    {
+      "id": "L2",
+      "expect": "promo_lowq",
+      "reason": "lowq_clickbait",
+      "url": "https://buzz2.test/repeat",
+      "title": "소름 돋는 결제 전환의 정체",
+      "site": "버즈 둘",
+      "pub": "2026-12-09T00:30:00Z",
+      "no": 28,
+      "html": "<!doctype html><html><head><meta property=\"og:title\" content=\"소름 돋는 결제 전환의 정체\"><meta property=\"og:site_name\" content=\"버즈 둘\"><meta property=\"article:published_time\" content=\"2026-12-09T00:30:00Z\"></head><body><article><p>결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다 결제 전환이 정말 놀랍습니다</p></article></body></html>"
+    },
+    {
+      "id": "X1",
+      "expect": "unreadable",
+      "reason": "fetch_timeout",
+      "url": "https://slow.example.com/news/late-article",
+      "fetch": "timeout",
+      "no": 29
+    },
+    {
+      "id": "X2",
+      "expect": "blocked",
+      "reason": "private_network",
+      "url": "http://169.254.169.254/latest/meta-data",
+      "fetch": "never",
+      "no": 30
+    }
+  ]
+}

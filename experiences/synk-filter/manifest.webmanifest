@@ -1,0 +1,14 @@
+{
+  "name": "SYNK Filter",
+  "short_name": "Filter",
+  "description": "오늘 안 읽어도 될 글부터 먼저 걸러 냅니다.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0b0b",
+  "theme_color": "#0b0b0b",
+  "icons": [
+    { "src": "./assets/brand/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
