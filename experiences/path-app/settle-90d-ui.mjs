@@ -1,7 +1,7 @@
 // PATH 정착 동행 「입국 첫 90일」 화면과 조정자. 그리기는 순수 함수이고, 조정자는 넘겨받은 것만 쓴다(창 전역을 쓰지 않는다).
 // 결은 「내 날짜」(.sd)를 그대로 잇는다. 인라인 스타일을 쓰지 않는다(막대는 <progress>).
 import { GUEST_OWNER, ARRIVAL_ORIGIN, seoulDay, addDays } from './settle-shape.mjs';
-import { ARRIVAL_CHECKED, ARRIVAL_PAST_DAYS, ARRIVAL_FUTURE_DAYS, ARRIVAL_GROUPS, subCalendarMonths, createArrivalPlan, createArrivalChecklistStore, createArrival, isEmptyArrival, setArrivalDate, toggleArrival, arrivalTaskState } from './settle-90d.mjs';
+import { ARRIVAL_CHECKED, ARRIVAL_PAST_DAYS, ARRIVAL_FUTURE_DAYS, ARRIVAL_GROUPS, FIRST72_IDS, first72Summary, subCalendarMonths, createArrivalPlan, createArrivalChecklistStore, createArrival, isEmptyArrival, setArrivalDate, toggleArrival, arrivalTaskState } from './settle-90d.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const svg = (p) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${p}</svg>`;
@@ -46,6 +46,26 @@ ${task.act === 'in' ? `<button type="button" class="sd-txt sd-arr-in" id="sd-arr
 <a class="sd-arr-src" href="${esc(m.source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.P(m.source))}<span class="sr-only"> (${T.L('새 탭에서 열림', 'opens in new tab')})</span></a></div></li>`;
 }
 
+// 첫 72시간 묶음 머리글 아래 일괄 추가 바. 입국일이 없으면 날짜를 셀 수 없어 단추를 막고 까닭을 한 줄로 알린다.
+function batch(T) {
+  const f = first72Summary(T.plan, T.tasks);
+  if (!T.plan.valid) return `<div class="sd-arr-batch"><button type="button" class="sd-btn" id="sd-arr-add72" data-action="arrivalAdd72" disabled aria-describedby="sd-arr-add72-hint">${T.L('첫 72시간 4가지 한 번에 내 날짜에 넣기', 'Add all 4 first-72h steps to My dates')}</button>
+<p class="sd-fine sd-arr-batch-hint" id="sd-arr-add72-hint">${T.L('위에서 입국일(또는 오늘 입국)을 고르면 첫 72시간 4가지를 날짜와 함께 한 번에 넣을 수 있어요.', 'Pick your arrival date (or Today) above to add all 4 first-72h steps with dates at once.')}</p></div>`;
+  if (f.allSynced) return `<div class="sd-arr-batch" data-state="synced"><button type="button" class="sd-txt sd-arr-in" id="sd-arr-add72" data-action="arrivalAdd72" aria-disabled="true">${T.L('첫 72시간 4가지 모두 내 날짜에 있음', 'All 4 first-72h steps are in My dates')}</button></div>`;
+  return `<div class="sd-arr-batch"><button type="button" class="sd-btn" id="sd-arr-add72" data-action="arrivalAdd72">${T.L('첫 72시간 4가지 한 번에 내 날짜에 넣기', 'Add all 4 first-72h steps to My dates')}</button></div>`;
+}
+// 일괄 추가 뒤 알림. 넣은 수와 멈춘 까닭(한도, 실패)을 그대로 말한다.
+function batchNote(T, b) {
+  const n = b.added + b.updated;
+  if (b.stop === 'full') return n ? T.L(`할 일이 가득 차서 ${n}가지만 넣었어요. 내 날짜에서 끝낸 일을 지운 뒤 다시 눌러 주세요.`, `Your list is full, so only ${n} were added. Remove finished tasks in My dates, then try again.`)
+    : T.L('할 일이 가득 찼어요. 내 날짜에서 끝낸 일을 지워 주세요.', 'Your list is full. Remove finished tasks in My dates.');
+  if (b.stop === 'fail') return n ? T.L(`${n}가지를 넣은 뒤 멈췄어요. 잠시 뒤 다시 눌러 주세요.`, `Stopped after adding ${n}. Please try again shortly.`)
+    : T.L('지금은 넣지 못했어요. 잠시 뒤 다시 해 주세요.', 'Could not add it right now. Please try again shortly.');
+  if (!n) return T.L('이미 내 날짜 할 일에 있어요.', 'Already in My dates.');
+  return b.updated ? T.L(`첫 72시간 할 일을 내 날짜에 맞췄어요. 새로 넣은 것 ${b.added}가지, 날짜를 맞춘 것 ${b.updated}가지예요.`, `First-72h steps are in My dates: ${b.added} added, ${b.updated} dates updated.`)
+    : T.L(`첫 72시간 ${b.added}가지를 내 날짜 할 일에 넣었어요.`, `Added ${b.added} first-72h steps to My dates tasks.`);
+}
+
 /** view: { lang, now, arrival, tasks, persisted, waiting, workPost, ui: { error, draft, note } } */
 export function renderArrival(view) {
   const T = ctx(view);
@@ -62,10 +82,11 @@ function body(T, view) {
   const err = T.ui.error ? `<p class="sd-err" id="s90-err" role="alert">${T.L('입국일을 다시 확인해 주세요. 2년 전부터 1년 뒤까지 넣을 수 있어요.', 'Please check the date. You can enter from 2 years ago to 1 year ahead.')}</p>` : '';
   const quick = QUICK.map((q, i) => `<button type="button" class="sd-quick-btn" id="sd-arr-q${i}" data-action="arrivalQuick" data-value="${q.id}" aria-pressed="${view.arrival.arrivalDate === q.day(T.today)}">${T.P(q)}</button>`).join('');
   const add = { added: ['내 날짜 할 일에 넣었어요.', 'Added to My dates tasks.'], dup: ['이미 내 날짜 할 일에 있어요.', 'Already in My dates.'], updated: ['내 날짜 할 일의 날짜를 맞췄어요.', 'Updated the date in My dates.'], full: ['할 일이 가득 찼어요. 내 날짜에서 끝낸 일을 지워 주세요.', 'Your list is full. Remove finished tasks in My dates.'], fail: ['지금은 넣지 못했어요. 잠시 뒤 다시 해 주세요.', 'Could not add it right now. Please try again shortly.'] }[T.ui.note];
+  const note = T.ui.note === 'batch' && T.ui.batch ? batchNote(T, T.ui.batch) : add ? T.L(add[0], add[1]) : '';
   return `${err}<div class="sd-quick" role="group" aria-label="${T.L('빠른 설정', 'Quick set')}">${quick}</div>
-${summary(T)}${add ? `<p class="sd-arr-note" role="status">${T.L(add[0], add[1])}</p>` : ''}
+${summary(T)}${note ? `<p class="sd-arr-note" role="status">${esc(note)}</p>` : ''}
 <p class="sd-fine sd-arr-guide">${T.L('「내 날짜」는 체류 만료일과 할 일을 한곳에 모아 보는 화면이에요. 필요한 항목만 넣어 두세요.', '“My dates” keeps your stay expiry date and tasks in one place. Add only the items you need.')}</p>
-${ARRIVAL_GROUPS.map((g) => `<section class="sd-arr-group" data-group="${g.id}" aria-labelledby="sd-arr-g-${g.id}"><h2 class="sd-arr-gh" id="sd-arr-g-${g.id}">${esc(T.P(g))}</h2><ol class="sd-arr-list">${g.ids.map((id) => item(T, T.plan.items.find((m) => m.id === id), view.workPost)).join('')}</ol></section>`).join('')}
+${ARRIVAL_GROUPS.map((g) => `<section class="sd-arr-group" data-group="${g.id}" aria-labelledby="sd-arr-g-${g.id}"><h2 class="sd-arr-gh" id="sd-arr-g-${g.id}"${g.id === 'first72' ? ' tabindex="-1"' : ''}>${esc(T.P(g))}</h2>${g.id === 'first72' ? batch(T) : ''}<ol class="sd-arr-list">${g.ids.map((id) => item(T, T.plan.items.find((m) => m.id === id), view.workPost)).join('')}</ol></section>`).join('')}
 <p class="sd-fine">${T.P(ARRIVAL_NOTICE)}</p><p class="sd-fine">${T.L('공식 안내 확인일', 'Official guidance checked')} ${dateText(ARRIVAL_CHECKED)}</p>
 <p class="sd-fine"${view.persisted ? '' : ' role="status"'}>${view.persisted ? T.L('넣은 값은 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', 'Kept in this tab only. It disappears when you close the tab or sign out.') : T.L('이 브라우저에서는 저장할 수 없어 지금 화면에서만 기억해요.', 'This browser cannot store it, so it is kept on this screen only.')}</p>
 ${isEmptyArrival(view.arrival) ? '' : `<button type="button" class="sd-txt sd-clear" id="sd-arr-clear" data-action="arrivalClear">${T.L('입국일과 완료 표시 지우기', 'Remove date and checks')}</button>`}`;
@@ -138,6 +159,21 @@ export function createArrivalController(d) {
       const r = s.act === 'update' ? d.updateTaskDay({ id: s.task.id, day: m.dueDate }) : s.act === 'in' ? 'dup' : d.addTask({ text: L(m.title.ko, m.title.en), day: m.dueDate, origin: ARRIVAL_ORIGIN, itemId: m.id });
       ui = { note: r }; d.render(false); focus(el.id);
       const note = d.root.querySelector('.sd-arr-note'); if (note) d.say(note.textContent);
+    },
+    // 첫 72시간 네 가지를 한 번에: 없으면 넣고, 이 화면이 넣은 것은 날짜를 맞춘다. 할 일이 가득 차거나 실패하면 거기서 멈추고 넣은 수를 그대로 알린다.
+    arrivalAdd72() {
+      const a = mine(), plan = createArrivalPlan({ arrivalDate: a.arrivalDate, completedIds: a.done, today: today() });
+      if (waiting() || !plan.valid) return;
+      if (ui.error) { focus('sd-arr-date'); return; }
+      const b = { added: 0, updated: 0, stop: null };
+      for (const id of FIRST72_IDS) {
+        const m = plan.items.find((i) => i.id === id), s = arrivalTaskState(m, d.tasks());
+        if (s.act === 'in') continue;
+        const r = s.act === 'update' ? d.updateTaskDay({ id: s.task.id, day: m.dueDate }) : d.addTask({ text: L(m.title.ko, m.title.en), day: m.dueDate, origin: ARRIVAL_ORIGIN, itemId: m.id });
+        if (r === 'added') b.added++; else if (r === 'updated') b.updated++; else { b.stop = r === 'full' ? 'full' : 'fail'; break; }
+      }
+      ui = { note: 'batch', batch: b }; d.render(false); focus('sd-arr-add72');
+      d.say(batchNote({ L }, b));
     },
     arrivalClear() {
       if (waiting() || !d.confirm(L('입국일과 완료 표시를 지울까요?', 'Remove your arrival date and checks?'))) return;

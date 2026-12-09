@@ -246,5 +246,6 @@ node --test experiences/path-app/state.test.mjs experiences/path-app/document.te
 ## 입국 첫 90일 · 일자리 사다리(2026-12-04)
 
 - 「입국 첫 90일」: `settle-90d.mjs`(자료와 셈, 탭 저장) · `settle-90d-ui.mjs`(화면과 조정자). 「한국에서 유학 중」 카드의 오늘과 「내 날짜」에서 연다. 값은 이 탭에만 두고 주인 규칙은 「내 날짜」와 같다. 할 일 넣기는 `settleCtl.addTask`, 입국일을 고친 뒤 날짜 맞추기는 `settleCtl.updateTaskDay`를 거친다. 여기서 넣은 할 일에는 `origin: 'arrival-90d'`와 `itemId`를 적고, 그 표시가 있는 할 일만 날짜를 고친다(직접 적은 할 일은 제목이 같아도 두고 새로 넣는다). 입구와 열기는 `settleOn()` 하나를 따른다.
+- 「도착 첫 72시간」(2026-12-09): `FIRST72_IDS` 네 항목(모두 권장, 입국일에서 1일 · 3일 뒤)이 `ARRIVAL_MILESTONES`와 `ARRIVAL_GROUPS`의 맨 앞(`first72`)에 있다. 묶음 머리글 아래 일괄 추가(`arrivalAdd72`)는 `first72Summary`로 넣을 것과 맞출 것을 나눠 차례로 넣고, 할 일이 가득 차면(`MAX_TASKS`) 멈추고 넣은 수를 알린다. 입국일이 없으면 막는다. `/path/app/#arrival72`(또는 `#arrival`)로 들어오면 `applyArrivalHash()`가 주 카드를 「한국에서 유학 중」으로 바꾸고 이 화면을 연 뒤 해시만 지운다(쿼리와 `synk-path-study-v1`은 남긴다).
 - 체류지 변경 신고(`address-report`)는 이사한 날부터 15일(출입국관리법 제36조)이라 입국일로 세지 않는다. 건강보험은 고정 기한 없이 입국 6개월 뒤 참고일만 보인다.
 - 「일자리까지 남은 칸 · 내 기록 한 장」: `career-ladder.mjs`(자료와 셈) · `career-ladder-ui.mjs` · `career-ladder-app.mjs`. 로그인 없이 쓰고 적은 것은 메모리에만 있다. 희망 분야는 「내 기록 한 장」에서 따로 고르고, 비자 길 탭과 이어지지 않는다. 근거는 `docs/PATH_정착관리/조사/8_부족직종과_자격조건.md`이고, 조건이 바뀌면 `CAREER_TRACKS`와 `RULES`를 고친다. 권장 항목(`bonus`)은 칸 수에 넣지 않고, 아무것도 고르지 않은 동안에는 칸 수를 보이지 않는다. KIIP 칸은 이수 단계이고 TOPIK 연계 배정과 섞지 않는다.

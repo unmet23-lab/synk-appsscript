@@ -393,3 +393,153 @@ test('카본 검수 반영(B1, B2, B3, B5, B6): 6종 확정 오류 문구, 예�
   assert.ok(css.includes('.diag-bar .btn.ghost{color:#fff;border-color:rgba(255,255,255,.32)}'));
   assert.ok(css.includes('.diag-bar .diag-list{'));
 });
+
+/* ── Wave 4B: 영문 3쪽, 아티스트와 콘텐츠 재방문 허브, 라이프 첫 72시간 입구 ── */
+
+const page = (route) => fs.readFileSync(path.join(PUBLIC, route.replace(/^\//, ''), 'index.html'), 'utf8');
+const ldGraph = (s) => [...s.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => JSON.parse(m[1])['@graph']);
+const sectionOf = (s, id) => { const i = s.indexOf(`id="${id}"`); assert.ok(i > 0, id + ' 구역 없음'); const a = s.lastIndexOf('<section', i); return s.slice(a, s.indexOf('</section>', i) + 10); };
+const W4_ROUTES = ['/studio/', '/ai/', '/shift/solio/', '/entertainment/marketing/', '/entertainment/academy/', '/en/studio/', '/en/ai/', '/en/shift/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/life/'];
+
+test('Wave 4B JSON-LD 11쪽: JSON.parse 통과, inLanguage는 WebPage, FAQPage, SoftwareApplication에만, Service와 EducationalOrganization에는 inLanguage와 hasPart 없음', () => {
+  for (const r of W4_ROUTES) {
+    const s = page(r);
+    const lang = r.startsWith('/en/') ? 'en' : 'ko';
+    const g = ldGraph(s);
+    assert.ok(g.length >= 2, r + ' @graph');
+    assert.ok(g.some((n) => n['@type'] === 'Organization' && n['@id'] === 'https://synk.im/#org'), r + ' Organization');
+    for (const n of g) {
+      if (['Service', 'EducationalOrganization'].includes(n['@type'])) {
+        assert.ok(!('inLanguage' in n) && !('hasPart' in n), `${r} ${n['@type']}에 inLanguage 또는 hasPart`);
+      } else if (['WebPage', 'FAQPage', 'SoftwareApplication'].includes(n['@type'])) {
+        assert.equal(n.inLanguage, lang, `${r} ${n['@type']} inLanguage`);
+      } else assert.ok(!('inLanguage' in n), `${r} ${n['@type']}에 inLanguage`);
+      if (n['@type'] === 'FAQPage') {
+        assert.equal(n.mainEntity.length, 3, r + ' FAQ 3건');
+        for (const q of n.mainEntity) assert.ok(q['@type'] === 'Question' && q.name && q.acceptedAnswer['@type'] === 'Answer' && q.acceptedAnswer.text);
+      }
+    }
+    assert.ok(!/[·—–]/.test(JSON.stringify(g)), r + ' JSON-LD 금지 문자');
+  }
+});
+
+test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가, 목록 건수', () => {
+  const by = (r, t) => ldGraph(page(r)).filter((n) => n['@type'] === t);
+  const [svc] = by('/en/studio/', 'Service');
+  assert.equal(svc['@id'], 'https://synk.im/en/studio/#service');
+  assert.equal(svc.name, 'SYNK PULSE Advertising Studio');
+  assert.equal(svc.serviceType, 'AI Model Video & Brand Advertising');
+  assert.deepEqual(svc.provider, { '@id': 'https://synk.im/#org' });
+  assert.ok(svc.description);
+  assert.deepEqual(svc.offers.map((o) => [o.priceSpecification.minPrice, o.priceSpecification.priceCurrency]), [99000, 290000, 590000, 1490000, 2500000].map((p) => [p, 'KRW']));
+  assert.equal(by('/en/studio/', 'FAQPage').length, 1);
+  const [edu] = by('/en/ai/', 'EducationalOrganization');
+  assert.equal(edu['@id'], 'https://synk.im/en/ai/#academy');
+  assert.equal(edu.name, 'SYNK Academy AI Training');
+  assert.equal(edu.url, 'https://synk.im/en/ai/');
+  assert.deepEqual(edu.parentOrganization, { '@id': 'https://synk.im/#org' });
+  assert.equal(edu.hasOfferCatalog.itemListElement.length, 4);
+  const [app] = by('/en/shift/', 'SoftwareApplication');
+  assert.equal(app['@id'], 'https://synk.im/en/shift/#solio');
+  assert.equal(app.name, 'SOLIO');
+  assert.equal(app.url, 'https://synk.im/en/shift/');
+  assert.equal(app.applicationCategory, 'BusinessApplication');
+  assert.equal(app.operatingSystem, 'Windows 64-bit, macOS 13 or later');
+  assert.deepEqual(app.offers, { '@type': 'Offer', price: '0', priceCurrency: 'KRW', description: 'Free member preview' });
+  assert.ok(!page('/en/shift/').match(/<script type="application\/ld\+json">[^<]*0\.5\.\d+/), 'planSite가 바꾸는 판 번호를 JSON-LD에 넣지 않는다');
+  for (const [r, name, list, items] of [
+    ['/entertainment/artist/', '아티스트 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 아티스트 로스터', ['RIVET', 'NOCTIN', '전속 솔로 모델 3인']],
+    ['/entertainment/contents/', '콘텐츠 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 연재 시리즈', ['한국어 이야기 숏폼', '버추얼 아이돌 시리즈', 'SYNK WORLD 드라마 회화', 'AI 브리핑과 실무 라이브']],
+  ]) {
+    const [wp] = by(r, 'WebPage');
+    assert.equal(wp['@id'], `https://synk.im${r}#page`);
+    assert.equal(wp.name, name);
+    assert.equal(wp.url, `https://synk.im${r}`);
+    const [il] = by(r, 'ItemList');
+    assert.equal(il.name, list);
+    assert.deepEqual(il.itemListElement.map((x) => x.name), items);
+    assert.deepEqual(il.itemListElement.map((x) => x.position), items.map((_, i) => i + 1));
+  }
+  const [lp] = by('/entertainment/life/', 'WebPage');
+  assert.equal(lp['@id'], 'https://synk.im/entertainment/life/#page');
+  assert.equal(lp.name, '라이프 | SYNK 엔터테인먼트');
+  assert.equal(by('/entertainment/life/', 'FAQPage').length, 1);
+});
+
+test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 사이에, 탭과 패널 번호와 aria가 짝을 이룬다', () => {
+  for (const [r, id, before, after, prefix, n, cls] of [
+    ['/en/studio/', 'before-after', 'app', 'director', 'ba', 4, 'c4'],
+    ['/en/ai/', 'deep-cases', 'curriculum', 'book', 'dc', 3, 'c3'],
+    ['/entertainment/artist/', 'follow-hub', 'idols', 'characters', 'ar', 3, 'c3'],
+    ['/entertainment/contents/', 'series-hub', 'shorts', 'formats', 'ct', 4, 'c4'],
+  ]) {
+    const s = page(r);
+    const at = (x) => s.indexOf(`id="${x}"`);
+    assert.ok(at(before) < at(id) && at(id) < at(after), `${r} #${id}는 #${before}와 #${after} 사이`);
+    const sec = sectionOf(s, id);
+    assert.ok(sec.includes('data-tour'), r + ' data-tour');
+    assert.ok(sec.includes(`<div class="tour-tabs ${cls}" role="tablist"`), r + ' ' + cls);
+    for (let i = 1; i <= n; i++) {
+      assert.ok(sec.includes(`id="${prefix}-tab-${i}" aria-controls="${prefix}-panel-${i}" aria-selected="${i === 1}"`), `${r} ${prefix}-tab-${i}`);
+      assert.ok(new RegExp(`id="${prefix}-panel-${i}" role="tabpanel" aria-labelledby="${prefix}-tab-${i}"${i === 1 ? '>' : ' hidden>'}`).test(sec), `${r} ${prefix}-panel-${i}`);
+    }
+    assert.equal((sec.match(/class="ba-col before"/g) || []).length, n);
+    assert.equal((sec.match(/class="ba-col after"/g) || []).length, n);
+  }
+  const ai = page('/en/ai/');
+  assert.ok(ai.indexOf('id="instructors"') < ai.indexOf('id="to-solio"') && ai.indexOf('id="to-solio"') < ai.indexOf('id="ask"'));
+  assert.ok(sectionOf(ai, 'to-solio').includes('<div class="arch text-only c3" style="--c:3">'));
+  const life = page('/entertainment/life/');
+  assert.ok(life.indexOf('id="workplaces"') < life.indexOf('id="first-72h"') && life.indexOf('id="first-72h"') < life.indexOf('id="settle"'));
+  const f72 = sectionOf(life, 'first-72h');
+  assert.ok(f72.includes('<div class="arch text-only" style="--c:4">'));
+  assert.equal((f72.match(/<span class="no">0\d<\/span>/g) || []).length, 4);
+  assert.ok(f72.includes('href="/path/app/#arrival72"') && f72.includes('href="/study-abroad/check/"'));
+  const shift = page('/en/shift/');
+  const at = shift.indexOf('aria-label="AI training"');
+  const slim = shift.slice(at, shift.indexOf('</section>', at));
+  assert.deepEqual([...slim.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/', '/en/#platform', '/shift/ai-one-task/']);
+  assert.ok(page('/community/').includes('<a class="btn ghost" href="/path/app/">PATH 앱 열기 <i aria-hidden="true">→</i></a><a class="btn ghost" href="/path/app/#arrival72">첫 72시간 체크리스트 <i aria-hidden="true">→</i></a>'));
+});
+
+test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 주소는 새 창과 noopener, 다크 칸 대비 규칙', () => {
+  const want = {
+    '/entertainment/artist/': [
+      ['/pulse/casting/#g-RIVET', 'https://www.youtube.com/@synkpulse', 'https://www.instagram.com/synkpulse/', 'https://x.com/synk_pulse'],
+      ['/pulse/casting/#g-NOCTIN', 'https://www.youtube.com/@synkpulse', 'https://www.instagram.com/synkpulse/', 'https://www.facebook.com/synkpulse'],
+      ['/pulse/casting/#solo', '/pulse/casting/#character', 'https://www.instagram.com/synk.mn/', '/world/'],
+    ],
+    '/entertainment/contents/': [
+      ['/korean/idioms/', 'https://www.instagram.com/synk.mn/', 'https://www.facebook.com/synkworld'],
+      ['/entertainment/artist/#follow-hub', '/pulse/casting/', 'https://www.youtube.com/@synkpulse'],
+      ['/world/', '/korean/', '/classroom/'],
+      ['/shift/ai-one-task/', '/ai/', 'https://www.youtube.com/@yuhobuilds'],
+    ],
+  };
+  for (const [r, panels] of Object.entries(want)) {
+    const s = page(r);
+    const hubs = [...s.matchAll(/<div class="ba-col after">[\s\S]*?<div class="hub-links">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+    assert.equal(hubs.length, panels.length, r + ' 허브 수');
+    hubs.forEach((h, i) => {
+      const as = [...h.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
+      assert.deepEqual(as.map((m) => m[1]), panels[i], `${r} ${i + 1}번 탭 주소`);
+      for (const [, href, rest] of as) if (/^https?:/.test(href)) assert.equal(rest, ' target="_blank" rel="noopener"', href);
+    });
+  }
+  const css = fs.readFileSync(path.join(PUBLIC, 'assets/v13/lando.css'), 'utf8');
+  assert.match(css, /\.hub-links a\{[^}]*border:1px solid rgba\(255,255,255,\.28\)[^}]*color:#fff/);
+  assert.ok(css.includes('.hub-links a:hover{background:var(--solio);color:#0b0b0b;border-color:var(--solio)}'));
+  assert.match(css, /--solio:#fed027;/);
+  assert.ok(!/box-shadow|text-shadow|drop-shadow/.test(css.slice(css.indexOf('/* Wave 4B'))), 'Wave 4B 규칙에 그림자 없음');
+});
+
+test('Wave 4B lando.css 해시: 30쪽 모두 같은 ?v=가 lando.css의 CRLF SHA-256 앞 12자', async () => {
+  const { createHash } = await import('node:crypto');
+  const lf = fs.readFileSync(path.join(PUBLIC, 'assets/v13/lando.css'), 'utf8').replace(/\r\n/g, '\n');
+  const h = createHash('sha256').update(lf.replace(/\n/g, '\r\n'), 'utf8').digest('hex').slice(0, 12);
+  const files = [];
+  (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name === 'index.html') files.push(p); } })(PUBLIC);
+  const linked = files.filter((f) => fs.readFileSync(f, 'utf8').includes('/assets/v13/lando.css?v='));
+  assert.equal(linked.length, 30);
+  for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
+});

@@ -2,5 +2,6 @@
   "/korean/idioms/": ["idiom_daily_complete"],
   "/shift/ai-one-task/": ["ai_one_task_copy"],
   "/studio/fit/": ["studio_fit_brief_copy"],
-  "/study-abroad/check/": ["path_study_check_copy"]
+  "/study-abroad/check/": ["path_study_check_copy"],
+  "/diagnosis/": ["boss_diagnosis_copy"]
 }

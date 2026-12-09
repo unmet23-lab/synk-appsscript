@@ -459,11 +459,12 @@ test('화면 접근성: 진행 표시 aria · 라디오 키보드 이동 · 상�
   assert.match(app, /box\.checked = state\.consent === true;/);
   assert.match(app, /if \(busy \|\| !state\.consent\) return;/);
   assert.match(app, /makeStore\(safeStorage\('localStorage'\), STORE_KEY, sessionStore\)/);
-  // 서버로 보내는 곳은 handoff-client 한 곳뿐
-  assert.ok(!/fetch\(/.test(app));
-  for (const f of ['app.js', 'core.mjs', 'handoff-client.mjs']) {
+  // 서버로 보내는 곳은 이어받기 두 주소뿐: app.js가 handoff-client.mjs의 주소 상수로 직접 부른다(공개 사본 허용API 규칙)
+  assert.deepEqual([...app.matchAll(/fetch\(([^,)]*)/g)].map((m) => m[1]), ['HANDOFF_WITHDRAW_URL', 'HANDOFF_ENDPOINT']);
+  // 화면이 불러오는 모듈은 모두 같은 판(?v=4)이다
+  for (const f of ['app.js', 'core.mjs', 'handoff-client.mjs', 'share-card.mjs']) {
     const t = fs.readFileSync(path.join(HERE, f), 'utf8');
-    for (const m of t.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=2$/, `${f}: ${m[1]}`);
+    for (const m of t.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=4$/, `${f}: ${m[1]}`);
     assert.ok(!/innerHTML/.test(t), `${f}: innerHTML`);
   }
 });
@@ -1160,10 +1161,10 @@ test('9. 오프라인 임시 기록의 이동 단추: 저장 성공이면 LOCAL 
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
   assert.ok(!/LOCAL_OPEN/.test(app));
   const section = fnBody(app, 'handoffSection');
-  assert.match(section, /href: sessionSaved \? nextUrlOf\(r, hnd\.localToken\) : nextUrlOf\(r\),\s*onclick: sessionSaved \? markUsed : null,\s*\}, sessionSaved \? COPY\.localOpen : PATHS\[r\.primary\]\.cta\.label\)/);
+  assert.match(section, /href: sessionSaved \? nextUrlOf\(r, hnd\.localToken\) : nextUrlOf\(r\),\s*onclick: sessionSaved \? markUsed : null,\s*\}, sessionSaved \? COPY\.localOpen : r\.primary === 'marketing' \? COPY\.localOpenMarketingFallback : PATHS\[r\.primary\]\.cta\.label\)/);
   const hero = fnBody(app, 'heroCta');
   assert.match(hero, /hnd\?\.mode === 'local-fallback' && localReady \? hnd\.localToken : ''/);
-  assert.match(hero, /if \(!pending && hnd\?\.mode === 'local-fallback' && !localReady && !hnd\.used\) \{\s*return h\('a', \{ class: 'primary', href: nextUrlOf\(r\) \}, p\.cta\.label\);/);
+  assert.match(hero, /if \(!pending && hnd\?\.mode === 'local-fallback' && !localReady && !hnd\.used\) \{\s*(?:\/\/[^\n]*\n\s*)?return h\('a', \{ class: 'primary', href: nextUrlOf\(r\) \}, r\.primary === 'marketing' \? COPY\.localOpenMarketingFallback : p\.cta\.label\);/);
   assert.equal(nextUrlOf(recommendLadder({ role: 'store', bottleneck: 'skill', mode: 'learn', budget: 'mid' }), 'LOCAL-0A1B'), '/ai/#handoff=LOCAL-0A1B');
   assert.equal(nextUrlOf(recommendLadder({ role: 'store', bottleneck: 'workflow', mode: 'diy', budget: 'mid' }), 'LOCAL-0A1B'), '/shift/solio/#handoff=LOCAL-0A1B');
 });
@@ -1197,8 +1198,8 @@ test('W4. 바뀐 안내 문구(usedNote · needConsent · codeHint)와 새 문�
   assert.equal(COPY.auditLink, '무료 광고 진단서 메일로 받기');
   assert.equal(PATHS.shift.cta.label, '솔리오 안내와 내려받기');
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  assert.ok(html.includes('<link rel="stylesheet" href="./style.css?v=3">'));
-  assert.ok(html.includes('<script type="module" src="./app.js?v=3"></script>'));
+  assert.ok(html.includes('<link rel="stylesheet" href="./style.css?v=4">'));
+  assert.ok(html.includes('<script type="module" src="./app.js?v=4"></script>'));
 });
 
 test('W4. deliverableMailHref: 256개 조합 모두 개인정보 없이 본문 1200자 · 전체 mailto 1900자 안, 서버 SYNK 코드만 싣고 LOCAL 토큰은 제외', () => {
@@ -1259,4 +1260,203 @@ test('W4. 화면 흐름: 대표 버튼 세 경로 승계 · 코드 없을 때 �
   assert.match(fnBody(app, 'renderResult'), /deliverableSection\(r, d\)/);
   const css = fs.readFileSync(path.join(HERE, 'style.css'), 'utf8');
   assert.match(css, /\.deliv-follow \{ margin: 18px 0 0; \}/);
+});
+
+/* ── 2026-12-09 슬라이스 1: 결과 카드 PNG · F1 P2 마감 · 메타 · 허용API ── */
+
+/** 시험용 글자 너비: 한글은 글자 크기만큼, 그 밖은 좁게(실제 화면은 measureText를 쓴다) */
+const fakeMeasure = (font, s) => {
+  const size = Number(/(\d+)px/.exec(font)[1]);
+  let w = 0;
+  for (const ch of Array.from(s)) w += /[ㄱ-힣]/.test(ch) ? size : /[A-Z0-9]/.test(ch) ? size * 0.68 : size * 0.56;
+  return w;
+};
+/** 모든 글자를 넓게 잰다(줄이 가장 많이 나뉘는 경우의 세로 넘침을 본다) */
+const wideMeasure = (font, s) => Number(/(\d+)px/.exec(font)[1]) * 1.25 * Array.from(s).length;
+
+function assertInside(card, layout, measure) {
+  const { CARD_WIDTH, CARD_HEIGHT, CARD_PAD, CONTENT_BOTTOM } = card;
+  assert.ok(layout.bottom <= CONTENT_BOTTOM, `본문 아래 끝 ${layout.bottom} <= ${CONTENT_BOTTOM}`);
+  for (const op of layout.ops) {
+    if (op.kind === 'text') {
+      assert.ok(measure(op.font, op.text) <= op.box.width + 0.01 || op.box.width === undefined, `${op.text}: 칸 너비`);
+      assert.ok(op.box.x >= CARD_PAD && op.box.x + (op.box.width ?? 0) <= CARD_WIDTH - CARD_PAD + 0.01, `${op.text}: 가로`);
+      assert.ok(op.y >= 0 && op.y + op.box.height <= CARD_HEIGHT - CARD_PAD + 8, `${op.text}: 세로 ${op.y}`);
+    } else {
+      assert.ok(op.x >= 0 && op.y >= 0 && op.x + op.w <= CARD_WIDTH && op.y + op.h <= CARD_HEIGHT, JSON.stringify(op));
+    }
+  }
+}
+
+test('결과 카드: 확정 문구와 위치(.deliv-actions의 네 번째 단추), 파일 이름', async () => {
+  assert.equal(COPY.saveCard, '결과 카드 저장하기');
+  assert.equal(COPY.cardSaved, '진단 결과 카드(PNG)를 저장했습니다.');
+  assert.equal(COPY.cardShared, '진단 결과 카드를 공유했습니다.');
+  assert.equal(COPY.cardFailed, '이 브라우저에서는 카드 이미지를 저장하지 못했습니다. 위 문서 전체 복사를 이용해 주시기 바랍니다.');
+  const card = await import('./share-card.mjs');
+  assert.equal(card.CARD_FILE_NAME, 'synk-diagnosis-result.png');
+  assert.equal(card.CARD_LABEL, 'SYNK 60초 맞춤 진단');
+  assert.equal(card.CARD_URL, 'synk.im/diagnosis/');
+  assert.deepEqual([card.CARD_WIDTH, card.CARD_HEIGHT], [1080, 1350]);
+  assert.deepEqual({ ...card.CARD_COLORS }, { bg: '#0B0B0B', ink: '#FFFFFF', gold: '#FED027', muted: '#A8A8A8', hair: 'rgba(255,255,255,0.18)' });
+  assert.equal(card.CARD_FONT_FAMILY, 'SUIT, "Inter Tight", sans-serif');
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const deliv = fnBody(app, 'deliverableSection');
+  assert.match(deliv, /h\('a', \{ class: 'ghost', href: mailHref \}, COPY\.mailDeliverable\),\s*cardBtn\)\)/);
+  assert.match(deliv, /const cardBtn = h\('button', \{ type: 'button', class: 'ghost', onclick: \(\) => saveCard\(cardBtn, status, r, d\) \}, COPY\.saveCard\);/);
+  assert.match(fnBody(app, 'saveCard'), /out === 'shared' \? COPY\.cardShared : out === 'saved' \? COPY\.cardSaved : out === 'cancelled' \? '' : COPY\.cardFailed/);
+});
+
+test('결과 카드 모델: 256개 조합 모두 1순위 · 2순위 · 업종 · 핵심 병목 · 예산 범위 · 준비서 제목만 싣고 개인 값과 이어받기 코드는 없다', async () => {
+  const card = await import('./share-card.mjs');
+  const allowed = ['width', 'height', 'fileName', 'label', 'title', 'subtitle', 'facts', 'docLabel', 'docTitle', 'url', 'note'];
+  for (const pick of allPicks()) {
+    const r = recommendLadder(pick);
+    const d = buildDeliverable(r);
+    const m = card.buildShareCardModel({ ...r, handoff: { handoffCode: 'SYNK-ABCD-EF23', withdrawToken: TOKEN } }, d);
+    assert.deepEqual(Object.keys(m), allowed);
+    assert.equal(m.title, PATHS[r.primary].short);
+    assert.equal(m.subtitle, `2순위 ${PATHS[r.secondary].short}`);
+    assert.deepEqual(m.facts.map(([k]) => k), ['업종', '핵심 병목', '예산 범위']);
+    assert.deepEqual(m.facts, d.facts.filter(([k]) => ['업종', '핵심 병목', '예산 범위'].includes(k)).map(([k, v]) => [k, String(v).replace(/\s*·\s*/g, ', ').replace(/\s*[—–]\s*/g, ', ').trim()]));
+    assert.equal(m.docTitle, DELIVERABLE_TITLES[r.primary].replace(/\s*·\s*/g, ', ').replace(/\s*[—–]\s*/g, ', ').trim());
+    const json = JSON.stringify(m);
+    assert.ok(!/SYNK-[A-Z0-9]{4}-|LOCAL-|@|010-|withdraw|handoff/i.test(json), json);
+    assert.ok(!json.includes(TOKEN));
+    for (const measure of [fakeMeasure, wideMeasure]) assertInside(card, card.layoutShareCard(m, measure), measure);
+  }
+  assert.equal(card.buildShareCardModel(null, null), null);
+});
+
+test('카드 줄바꿈: 띄어쓰기에서 먼저 나누고 긴 낱말만 글자 단위로, 넘치면 말줄임표로 줄 수 안에 맞춘다', async () => {
+  const { wrapText, fitText, cardFont } = await import('./share-card.mjs');
+  const one = (s) => Array.from(s).length * 10;
+  assert.deepEqual(wrapText('가나 다라마 바', 50, one), ['가나', '다라마 바']);
+  assert.deepEqual(wrapText('가나다라마바사아', 30, one), ['가나다', '라마바', '사아']);
+  assert.deepEqual(wrapText('첫 줄\n둘째', 100, one), ['첫 줄', '둘째']);
+  assert.deepEqual(wrapText('😀😀😀', 20, one), ['😀😀', '😀']);
+  const fit = fitText('아주 긴 제목이 여러 줄로 나뉘는 경우', { width: 60, sizes: [20, 10], maxLines: 2 }, (f, s) => Array.from(s).length * Number(/(\d+)px/.exec(f)[1]));
+  assert.equal(fit.size, 10);
+  assert.equal(fit.lines.length, 2);
+  assert.ok(fit.lines[1].endsWith('…'));
+  for (const line of fit.lines) assert.ok(Array.from(line).length * 10 <= 60, line);
+  assert.equal(cardFont(32, 700), '700 32px SUIT, "Inter Tight", sans-serif');
+});
+
+test('카드 그리기와 저장: 단색 사각형과 글만 그리고(그림자 0), 휴대폰은 공유 시트, 데스크톱은 a[download]로 PNG를 내려받으며 서버로 보내지 않는다', async () => {
+  const card = await import('./share-card.mjs');
+  const calls = [];
+  const ctx = {
+    set font(v) { this._font = v; }, get font() { return this._font; },
+    measureText: (s) => ({ width: fakeMeasure(ctx._font || '10px', s) }),
+    fillRect: (...a) => calls.push(['fillRect', ctx.fillStyle, ...a]),
+    strokeRect: (...a) => calls.push(['strokeRect', ...a]),
+    fillText: (t) => calls.push(['fillText', t]),
+  };
+  const blob = new Blob(['png'], { type: 'image/png' });
+  const canvas = { getContext: () => ctx, toBlob: (cb, type) => { calls.push(['toBlob', type]); cb(blob); } };
+  const clicks = [];
+  const body = { append: (el) => clicks.push(['append', el.download]) };
+  const doc = { createElement: (tag) => (tag === 'canvas' ? canvas : { tagName: 'A', style: {}, click() { clicks.push(['click', this.download, this.href]); }, remove() {} }), body, fonts: { load: async () => [], ready: Promise.resolve() } };
+  const revoked = [];
+  const win = { URL: { createObjectURL: () => 'blob:card', revokeObjectURL: (u) => revoked.push(u) } };
+  const r = recommendLadder({ role: 'store', bottleneck: 'ad', mode: 'delegate', budget: 'mid' });
+  const model = card.buildShareCardModel(r, buildDeliverable(r));
+  const desk = { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131', canShare: () => true, share: async () => { throw new Error('데스크톱에서 공유 시트를 열면 안 된다'); } };
+  assert.equal(await card.downloadShareCard(model, { doc, nav: desk, win }), 'saved');
+  assert.deepEqual(clicks.find((c) => c[0] === 'click'), ['click', 'synk-diagnosis-result.png', 'blob:card']);
+  assert.equal(ctx.shadowBlur, 0);
+  assert.equal(ctx.shadowColor, 'transparent');
+  assert.deepEqual(calls.find((c) => c[0] === 'fillRect'), ['fillRect', '#0B0B0B', 0, 0, 1080, 1350]);
+  assert.ok(calls.some((c) => c[0] === 'fillText' && c[1] === 'SYNK 60초 맞춤 진단'));
+  assert.ok(calls.some((c) => c[0] === 'fillText' && c[1] === 'synk.im/diagnosis/'));
+  assert.ok(calls.some((c) => c[0] === 'toBlob' && c[1] === 'image/png'));
+  const shared = [];
+  const phone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148', canShare: ({ files }) => files.length === 1, share: async (data) => { shared.push(data.files[0].name); } };
+  assert.equal(await card.downloadShareCard(model, { doc, nav: phone, win }), 'shared');
+  assert.deepEqual(shared, ['synk-diagnosis-result.png']);
+  const closed = { ...phone, share: async () => { const e = new Error('닫음'); e.name = 'AbortError'; throw e; } };
+  assert.equal(await card.downloadShareCard(model, { doc, nav: closed, win }), 'cancelled');
+  const noFiles = { ...phone, canShare: () => false };
+  assert.equal(await card.downloadShareCard(model, { doc, nav: noFiles, win }), 'saved');
+  const broken = { ...doc, createElement: (tag) => (tag === 'canvas' ? { getContext: () => null } : doc.createElement(tag)) };
+  assert.equal(await card.downloadShareCard(model, { doc: broken, nav: desk, win }), 'failed');
+  const src = fs.readFileSync(path.join(HERE, 'share-card.mjs'), 'utf8');
+  assert.ok(!/fetch|XMLHttpRequest|sendBeacon|WebSocket|createLinearGradient|createRadialGradient|shadowBlur = [1-9]/.test(src), '서버 전송 · 그러데이션 · 그림자 없음');
+});
+
+test('F1 P2: 서버 장애와 sessionStorage 차단이 겹친 마케팅 경로는 「60초 광고 견적 진단 열기」로 빈 견적 화면을 연다', () => {
+  assert.equal(COPY.localOpenMarketingFallback, '60초 광고 견적 진단 열기');
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  assert.match(fnBody(app, 'heroCta'), /href: nextUrlOf\(r\) \}, r\.primary === 'marketing' \? COPY\.localOpenMarketingFallback : p\.cta\.label\)/);
+  assert.match(fnBody(app, 'handoffSection'), /sessionSaved \? COPY\.localOpen : r\.primary === 'marketing' \? COPY\.localOpenMarketingFallback : PATHS\[r\.primary\]\.cta\.label/);
+  assert.equal(nextUrlOf(recommendLadder({ role: 'store', bottleneck: 'ad', mode: 'delegate', budget: 'mid' })), '/studio/fit/');
+});
+
+test('이어받기 요청: handoff-client.mjs는 전역 fetch를 기본값으로 쓰지 않고, 화면이 허용 주소 상수로 직접 부르는 함수를 넘긴다', async () => {
+  const C = await import('./handoff-client.mjs');
+  assert.equal(C.HANDOFF_WITHDRAW_URL, 'https://workspace.synk.im/api/public/handoff/withdraw');
+  assert.equal(C.HANDOFF_WITHDRAW_URL, `${C.HANDOFF_ENDPOINT}/withdraw`);
+  const src = fs.readFileSync(path.join(HERE, 'handoff-client.mjs'), 'utf8');
+  assert.ok(!/globalThis\.fetch|\bfetch\(/.test(src));
+  // fetchImpl을 주지 않으면 보내지 않는다(전역 fetch를 몰래 부르지 않는다)
+  const hp = HP();
+  let hit = false;
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => { hit = true; throw new Error('부르면 안 된다'); };
+  try {
+    const out = await requestHandoff(reqArgs(hp, { storage: memStorage() }));
+    assert.equal(out.mode, 'local-fallback');
+    assert.equal(out.reason, 'network');
+    assert.equal(out.pendingRecovery, undefined, '보낸 적이 없으면 되찾을 것도 없다');
+    const w = await withdrawHandoff({ handoffCode: 'SYNK-ABCD-EF23', withdrawToken: TOKEN });
+    assert.equal(w.server, 'failed');
+  } finally { globalThis.fetch = saved; }
+  assert.equal(hit, false);
+  // 화면의 handoffFetch: 철회 주소면 HANDOFF_WITHDRAW_URL, 그 밖은 HANDOFF_ENDPOINT로만 보낸다
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  assert.ok(app.includes("const handoffFetch = (url, init) => (url === HANDOFF_WITHDRAW_URL ? fetch(HANDOFF_WITHDRAW_URL, init) : fetch(HANDOFF_ENDPOINT, init));"));
+  assert.equal((app.match(/fetchImpl: handoffFetch/g) || []).length, 3, '발급 · 철회 · 대기 목록 철회 세 곳');
+  const sent = [];
+  const handoffFetch = (url, init) => (url === C.HANDOFF_WITHDRAW_URL ? fake(C.HANDOFF_WITHDRAW_URL, init) : fake(C.HANDOFF_ENDPOINT, init));
+  const fake = async (url, init) => { sent.push([url, JSON.parse(init.body)]); return okIssue(); };
+  await requestHandoff(reqArgs(hp, { fetchImpl: handoffFetch, storage: memStorage() }));
+  await withdrawHandoff({ handoffCode: 'SYNK-ABCD-EF23', withdrawToken: TOKEN, fetchImpl: handoffFetch });
+  assert.deepEqual(sent.map(([u]) => u), [C.HANDOFF_ENDPOINT, C.HANDOFF_WITHDRAW_URL]);
+  // 공개 사본 AST 계약: deliverableSection 안의 doCopy가 복사 결과 바로 뒤에 성공 · 실패 두 갈래를 둔다
+  assert.match(fnBody(app, 'deliverableSection'), /async function doCopy\(\) \{\n {4}const ok = await copyText\(d\.text\);\n {4}if \(ok\) \{[^\n]*\} else \{/);
+  assert.match(app, /const safeStorage = \(name\) => \(\) => \{\n {2}try \{ return name === 'sessionStorage' \? window\.sessionStorage : window\.localStorage; \} catch \{ return null; \}\n\};/);
+});
+
+test('메타: canonical · og:url · schema.org JSON-LD(Organization + WebApplication, 무료 KRW)와 캐시 판 ?v=4', () => {
+  const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
+  assert.ok(html.includes('<link rel="canonical" href="https://synk.im/diagnosis/">'));
+  assert.ok(html.includes('<meta property="og:url" content="https://synk.im/diagnosis/">'));
+  const m = /<script type="application\/ld\+json">\n([\s\S]*?)\n<\/script>/.exec(html);
+  assert.ok(m, 'JSON-LD');
+  const ld = JSON.parse(m[1]);
+  assert.equal(ld['@context'], 'https://schema.org');
+  const org = ld['@graph'].find((x) => x['@type'] === 'Organization');
+  const app = ld['@graph'].find((x) => x['@type'] === 'WebApplication');
+  assert.equal(org.name, 'SYNK');
+  assert.equal(app.name, '60초 AI 마케팅 맞춤 진단');
+  assert.equal(app.url, 'https://synk.im/diagnosis/');
+  assert.equal(app.applicationCategory, 'BusinessApplication');
+  assert.equal(app.inLanguage, 'ko');
+  assert.deepEqual(app.offers, { '@type': 'Offer', price: '0', priceCurrency: 'KRW' });
+  assert.equal(app.publisher['@id'], org['@id']);
+  assert.ok(!/[·—–]|ChatGPT|Claude|GPT|Gemini/.test(m[1]), 'JSON-LD 금지 문자 · 외부 AI 이름 없음');
+  for (const v of ['./style.css?v=4', './app.js?v=4']) assert.ok(html.includes(v), v);
+});
+
+test('이번에 더한 대외 문구에 가운뎃점 · 줄표 · 외부 AI 도구 이름이 없다', async () => {
+  const card = await import('./share-card.mjs');
+  const added = [COPY.localOpenMarketingFallback, COPY.saveCard, COPY.cardSaved, COPY.cardShared, COPY.cardFailed,
+    card.CARD_LABEL, card.CARD_URL];
+  for (const pick of allPicks()) {
+    const r = recommendLadder(pick);
+    const m = card.buildShareCardModel(r, buildDeliverable(r));
+    added.push(m.title, m.subtitle, m.note, m.docLabel, m.docTitle, ...m.facts.flat());
+  }
+  for (const s of added) assert.ok(!/[·—–]|ChatGPT|Claude|GPT|Gemini/.test(s), s);
 });

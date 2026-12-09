@@ -1,14 +1,15 @@
 /* 60초 AI·마케팅 진단 화면: 네 물음 → 1순위 경로 · 사다리 · 실물 준비서 1장 · 동의 기반 이어받기 */
 import {
   COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, STUDIO_FIT_STORE_KEY, AI_HANDOFF_STORE_KEY, SOLIO_HANDOFF_STORE_KEY,
-} from './data.mjs?v=2';
+} from './data.mjs?v=4';
 import {
   cleanPick, isComplete, recommendLadder, buildDeliverable, buildHandoffPayload, makeStore, freshState, firstOpenStep,
   idempotencyKeyOf, nextUrlOf, newNonce, withdrawnState, addOrphan, dropOrphan, expiresAtOf, deliverableMailHref,
-} from './core.mjs?v=2';
+} from './core.mjs?v=4';
 import {
-  requestHandoff, withdrawHandoff, handoffRequestBody, writeSessionRecord, markRevoked,
-} from './handoff-client.mjs?v=2';
+  requestHandoff, withdrawHandoff, handoffRequestBody, writeSessionRecord, markRevoked, HANDOFF_ENDPOINT, HANDOFF_WITHDRAW_URL,
+} from './handoff-client.mjs?v=4';
+import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=4';
 
 const app = document.getElementById('app');
 
@@ -28,7 +29,13 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
-const safeStorage = (name) => () => { try { return window[name]; } catch { return null; } };
+// 저장소 이름을 글자 그대로 적는다(공개 사본 검사가 전역 객체의 계산된 속성 접근을 막는다)
+const safeStorage = (name) => () => {
+  try { return name === 'sessionStorage' ? window.sessionStorage : window.localStorage; } catch { return null; }
+};
+
+/** 이어받기 서버로 보내는 요청은 허용된 두 주소 상수로만 직접 부른다(handoff-client.mjs는 전역 요청 함수를 쓰지 않는다) */
+const handoffFetch = (url, init) => (url === HANDOFF_WITHDRAW_URL ? fetch(HANDOFF_WITHDRAW_URL, init) : fetch(HANDOFF_ENDPOINT, init));
 const sessionStore = safeStorage('sessionStorage');
 const localStore = safeStorage('localStorage');
 
@@ -68,7 +75,7 @@ function removeKey(storage, key) {
 /** 철회 요청 하나를 화면과 상관없이 보낸다. 서버에 남은 것이 없게 되면 true */
 async function quietWithdraw(args) {
   try {
-    const out = await withdrawHandoff({ ...args, storage: sessionStore() });
+    const out = await withdrawHandoff({ ...args, storage: sessionStore(), fetchImpl: handoffFetch });
     return out.server === 'withdrawn' || out.server === 'already_gone' || out.server === 'skipped';
   } catch { return false; }
 }
@@ -284,19 +291,37 @@ function activeCode() {
   return code && !hnd.cleared && !hnd.used ? code : '';
 }
 
+let cardBusy = false;
+/** 결과 카드 PNG: 이 브라우저에서 그려 휴대폰은 공유 시트, 데스크톱은 바로 내려받기. 서버로 보내지 않는다 */
+async function saveCard(btn, status, r, d) {
+  if (cardBusy) return;
+  cardBusy = true;
+  btn.setAttribute('aria-disabled', 'true');
+  status.textContent = '';
+  try {
+    const model = buildShareCardModel(r, d);
+    const out = model ? await downloadShareCard(model, { doc: document, nav: navigator, win: window }) : 'failed';
+    status.textContent = out === 'shared' ? COPY.cardShared : out === 'saved' ? COPY.cardSaved : out === 'cancelled' ? '' : COPY.cardFailed;
+  } catch {
+    status.textContent = COPY.cardFailed;
+  } finally {
+    cardBusy = false;
+    btn.removeAttribute('aria-disabled');
+  }
+}
+
 function deliverableSection(r, d) {
   const status = h('p', { class: 'copy-status', 'aria-live': 'polite' });
-  const copyBtn = h('button', {
-    type: 'button', class: 'primary',
-    onclick: async () => {
-      const ok = await copyText(d.text);
-      if (ok) { flash(copyBtn, COPY.copied, COPY.copyAll); status.textContent = COPY.copied; } else {
-        const range = document.createRange();
-        range.selectNodeContents(doc);
-        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
-      }
-    },
-  }, COPY.copyAll);
+  async function doCopy() {
+    const ok = await copyText(d.text);
+    if (ok) { flash(copyBtn, COPY.copied, COPY.copyAll); status.textContent = COPY.copied; } else {
+      const range = document.createRange();
+      range.selectNodeContents(doc);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    }
+  }
+  const copyBtn = h('button', { type: 'button', class: 'primary', onclick: doCopy }, COPY.copyAll);
+  const cardBtn = h('button', { type: 'button', class: 'ghost', onclick: () => saveCard(cardBtn, status, r, d) }, COPY.saveCard);
   const doc = h('article', { class: 'sheet', id: 'sheet', tabindex: '0', 'aria-labelledby': 'sheet-title' },
     h('h3', { id: 'sheet-title' }, d.title),
     h('dl', { class: 'sheet-facts' }, d.facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
@@ -312,7 +337,8 @@ function deliverableSection(r, d) {
       h('div', { class: 'deliv-actions' },
         copyBtn,
         h('button', { type: 'button', class: 'ghost', onclick: () => window.print() }, COPY.print),
-        h('a', { class: 'ghost', href: mailHref }, COPY.mailDeliverable))),
+        h('a', { class: 'ghost', href: mailHref }, COPY.mailDeliverable),
+        cardBtn)),
     status,
     doc,
     r.primary === 'marketing' ? h('p', { class: 'deliv-follow' }, h('a', { class: 'sub-link', href: '/studio/fit/#audit' }, `${COPY.auditLink} →`)) : null);
@@ -366,7 +392,7 @@ async function issue(r, hp) {
   const ask = (key) => requestHandoff({
     payload: hp.payload, allowedFields: hp.allowedFields, snapshotHash: hp.snapshotHash, sourceService: hp.sourceService,
     targetService: hp.targetService, purpose: hp.purpose, consentVersion: hp.consentVersion,
-    idempotencyKey: key, storage: sessionStore(), signal: ctrl?.signal,
+    idempotencyKey: key, storage: sessionStore(), signal: ctrl?.signal, fetchImpl: handoffFetch,
     online: navigator.onLine !== false, extra: { fit: hp.fitPick },
   });
   let idempotencyKey = idempotencyKeyOf(hp.snapshotHash, nonce);
@@ -412,6 +438,7 @@ async function withdraw(r, hp) {
   renderResult(false, 'handoff-status');
   const out = await withdrawHandoff({
     handoffCode: hnd.handoffCode, withdrawToken: hnd.withdrawToken, localToken: hnd.localToken, pendingRecovery, storage: sessionStore(),
+    fetchImpl: handoffFetch,
   });
   if (my !== seq) return;
   busy = false;
@@ -457,7 +484,8 @@ function heroCta(r, p, localReady = false) {
   // 철회 실패 뒤에는 세 경로 모두 이 코드로 이동하지 않고 다시 시도 단추로만 안내한다
   const pending = hnd?.cleared === true;
   if (!pending && hnd?.mode === 'local-fallback' && !localReady && !hnd.used) {
-    return h('a', { class: 'primary', href: nextUrlOf(r) }, p.cta.label);
+    // 서버 장애와 sessionStorage 차단이 겹치면 코드 없이 빈 화면이 열리므로 「이어서 넣기」라고 쓰지 않는다
+    return h('a', { class: 'primary', href: nextUrlOf(r) }, r.primary === 'marketing' ? COPY.localOpenMarketingFallback : p.cta.label);
   }
   if (!pending && r.primary !== 'marketing') return h('a', { class: 'primary', href: p.cta.href }, p.cta.label);
   return h('a', {
@@ -544,7 +572,7 @@ function handoffSection(r, hp, localReady = null) {
         class: 'primary',
         href: sessionSaved ? nextUrlOf(r, hnd.localToken) : nextUrlOf(r),
         onclick: sessionSaved ? markUsed : null,
-      }, sessionSaved ? COPY.localOpen : PATHS[r.primary].cta.label)),
+      }, sessionSaved ? COPY.localOpen : r.primary === 'marketing' ? COPY.localOpenMarketingFallback : PATHS[r.primary].cta.label)),
       withdrawBtn));
   } else {
     parts.push(...consentRow(r, hp, statusLine, COPY.issue));

@@ -1,7 +1,8 @@
 import {
   localDateKey, ensureToday, answer, isDone, nextIndex, score, weekStamps, streak,
   choices, exampleParts, literalDiffers, makeStore,
-} from './core.mjs?v=1';
+} from './core.mjs?v=2';
+import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=1';
 
 const app = document.getElementById('app');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -300,7 +301,11 @@ function top(day, index) {
 
 function questionHead(item, q) {
   const head = [];
-  if (q.review) {
+  if (q.review === 'recheck') {
+    // 다시 맞힌 말을 3일 뒤 한 번 더 확인한다
+    const [koWay, enWay] = NEW_WAY[q.format];
+    head.push(h('p', { class: 'again-note' }, `3일 뒤 다시 확인. ${koWay}`, en(`3-day check. ${enWay}`)));
+  } else if (q.review) {
     const yesterday = q.review === 'yesterday';
     const [koWay, enWay] = NEW_WAY[q.format];
     head.push(h('p', { class: 'again-note' }, `${yesterday ? '어제' : '지난번에'} 놓친 표현입니다. ${koWay}`,
@@ -415,6 +420,13 @@ function renderDone() {
   const shareNote = h('p', { class: 'share-note', 'aria-live': 'polite' });
   const shareBtn = h('button', { type: 'button', class: 'primary', onclick: () => share(n, shareNote, shareBtn) },
     '친구에게 공유하기', h('span', { class: 'en', lang: 'en' }, 'Send to a friend'));
+  // 성취 카드(PNG): 이 브라우저에서만 그린다. 서버로 보내지 않는다
+  const cardModel = buildShareCardModel({
+    score: n, run, week,
+    learned: day.q.map((q) => { const item = byId.get(q.id); return { idiom: item.idiom, meaning: item.answer }; }),
+  });
+  const cardBtn = h('button', { type: 'button', class: 'secondary', onclick: () => saveCard(cardModel, shareNote, cardBtn) },
+    '성취 카드 저장하기', h('span', { class: 'en', lang: 'en' }, 'Save achievement card'));
   const section = h('section', { class: 'done' },
     h('h1', {}, '오늘의 3문제 완료'),
     h('p', { class: 'score' }, ...scoreLine(n)),
@@ -455,6 +467,7 @@ function renderDone() {
         endNote);
     })(),
     shareBtn,
+    cardBtn,
     shareNote,
     h('p', { class: 'tomorrow' }, '내일 새로운 3문제가 열립니다', en('Three new ones tomorrow.')),
     store.ok ? null : h('p', { class: 'note' }, '이 브라우저는 기록 저장이 제한되어 있습니다. 문제는 그대로 풀 수 있습니다.', en('This browser can’t save your stamps.')),
@@ -482,6 +495,20 @@ async function share(n, note, btn) {
       box.select();
     }
   }
+}
+
+let cardBusy = false;
+async function saveCard(model, note, btn) {
+  if (cardBusy) return;
+  cardBusy = true;
+  btn.setAttribute('aria-disabled', 'true');
+  note.replaceChildren();
+  const out = await downloadShareCard(model, { doc: document, nav: navigator, win: window });
+  if (out === 'shared') note.replaceChildren('성취 카드를 공유했습니다.', en('Achievement card shared.'));
+  else if (out === 'saved') note.replaceChildren('성취 카드(PNG)를 저장했습니다.', en('Achievement card saved.'));
+  else if (out === 'failed') note.replaceChildren('이 브라우저에서는 카드 이미지를 저장하지 못했습니다.', en('Could not save the card image here.'));
+  cardBusy = false;
+  btn.removeAttribute('aria-disabled');
 }
 
 function fail() {

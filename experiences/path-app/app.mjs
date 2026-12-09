@@ -305,6 +305,7 @@ const session = createPathSession({
     const changed = activeOwner !== null && (owner !== activeOwner || (ready && !hadDoc) || (wasOnboarded && !onb));
     activeOwner = owner; hadDoc = ready; wasOnboarded = onb;
     if (changed) resetForDoc(doc);
+    if (ready && studySettled && flushPendingArrivalHash()) return;
     if (!localMutation) render(false);
   },
   onStatus() { if (!localMutation) render(false); }
@@ -1054,6 +1055,58 @@ const careCtl = createCareController({
   root, session, render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
   eligible: () => settleOn() && studySettled,
 });
+// 「입국 첫 90일」 딥링크(/path/app/#arrival72, #arrival). 링크로 들어온 사람은 「한국에서 유학 중」으로 바꿔 화면을 바로 연다.
+// 다른 카드를 골라 두었어도 이 링크를 눌렀다면 유학 중으로 옮긴다. 「내 조건」(synk-path-study-v1)과 다른 탭 저장은 지우지 않는다.
+// 처리한 뒤 주소의 해시만 지운다(?lang=en 같은 쿼리는 남긴다). 입국일은 채우지 않는다.
+const ARRIVAL_HASHES = ['#arrival72', '#arrival'];
+let arrivalHashPending = null;
+function arrivalGoalOn() {
+  if (state.primaryGoal !== 'student' || !state.onboarded) {
+    if (!commit(updateProfile(state, { primaryGoal: 'student', onboarded: true }))) return false;
+  }
+  S.filter = 'student'; S.help = 'student'; S.step = 1; S.draft = newDraft();
+  return true;
+}
+function consumeArrivalHash() {
+  let hash = '';
+  try { hash = String(location.hash || ''); } catch { return null; }
+  if (!ARRIVAL_HASHES.includes(hash)) return null;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 고쳐도 화면은 연다 */ }
+  return hash;
+}
+function applyArrivalHash() {
+  const hash = consumeArrivalHash();
+  if (!hash) return null;
+  if (!arrivalGoalOn()) return null;
+  return hash;
+}
+function flushPendingArrivalHash() {
+  if (!arrivalHashPending) return false;
+  const st = session.status();
+  if (!st.loaded) return false;
+  const hash = arrivalHashPending; arrivalHashPending = null;
+  if (S.page === 'profile' || st.canImportGuest) return false;
+  if (!arrivalGoalOn()) return false;
+  settleCtl.sync();
+  S.page = 'arrival'; render(false);
+  if (hash === '#arrival72') focusFirst72();
+  return true;
+}
+function focusFirst72() {
+  const h = root.querySelector('#sd-arr-g-first72');
+  if (!h) return;
+  h.focus();
+  try { h.scrollIntoView?.({ block: 'start' }); } catch { /* 시험 환경 */ }
+  say(h.textContent);
+}
+try {
+  globalThis.addEventListener?.('hashchange', () => {
+    const hash = applyArrivalHash();
+    if (!hash) return;
+    go('arrival');
+    if (hash === '#arrival72' && S.page === 'arrival') focusFirst72();
+  });
+} catch { /* 시험 환경 */ }
 // 탭으로 돌아왔을 때 서울 날짜가 바뀌었으면 남은 날을 다시 센다(뒤로 가기로 되살아난 화면도 같다).
 try {
   const settleAgain = () => { if (!document.hidden && (settleCtl.dayChanged() | careCtl.weekChanged())) render(false); };
@@ -1759,6 +1812,7 @@ root.addEventListener('keydown', (e) => {
 });
 
 S.draft = newDraft();
+arrivalHashPending = consumeArrivalHash();
 render(false);
 void session.init().catch((err) => { const m = getAccountErrorMessage(err, state.lang); S.flash = esc(m); render(false); say(m); })
   .finally(() => {
@@ -1768,6 +1822,8 @@ void session.init().catch((err) => { const m = getAccountErrorMessage(err, state
     // 「내 날짜」도 이때 주인을 정한다(로그아웃이 확실하면 지우고, 같은 계정이면 가렸던 값을 다시 보인다).
     const studyCleared = syncStudyOwner(), settleShown = settleOn() && ['today', 'settle', 'arrival'].includes(S.page);
     const arrivalCleared = arrivalCtl.sync(), ladderCleared = ladderCtl.sync();
+    // 딥링크는 세션 주인과 문서가 확정된 뒤 한 번만 주 카드를 바꾸고 화면을 연다(부팅 중 손님 문서를 먼저 덮지 않는다).
+    if (flushPendingArrivalHash()) return;
     if (ladderCleared || settleCtl.sync() || arrivalCleared || studyCleared || settleShown) render(false);
   });
 void jobsFeed.load();

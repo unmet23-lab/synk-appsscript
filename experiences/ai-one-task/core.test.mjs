@@ -239,7 +239,92 @@ test('Wave 4: 끝 화면 두 갈래(솔리오 /shift/solio/?from=ai-one-task, �
   assert.match(html, /<a href="\/shift\/solio\/"><span>반복 업무를 매일 대신 처리하는 1인 AI 사무실 앱 솔리오<\/span><\/a>/);
   assert.match(html, /<a href="\/ai\/"><span>SYNK 아카데미 AI 실무 교육 및 출강 안내<\/span><\/a>/);
   assert.equal((html.match(/<a href=/g) || []).length, 4, '기존 세 링크 + 솔리오');
-  assert.ok(html.includes('./assets/suit-one-task.woff2?v=4') && html.includes('./style.css?v=5') && html.includes('./app.js?v=6'));
+  assert.ok(html.includes('./assets/suit-one-task.woff2?v=5') && html.includes('./style.css?v=6') && html.includes('./app.js?v=7'));
   const css = fs.readFileSync(new URL('./style.css', import.meta.url), 'utf8');
-  assert.ok(css.includes('url(./assets/suit-one-task.woff2?v=4)'));
+  assert.ok(css.includes('url(./assets/suit-one-task.woff2?v=5)'));
+});
+
+/* 2026-12-09 슬라이스 1: 절감 시간 카드(PNG) */
+
+const fakeMeasure = (font, s) => {
+  const size = Number(/(\d+)px/.exec(font)[1]);
+  let w = 0;
+  for (const ch of Array.from(s)) w += /[ㄱ-힣]/.test(ch) ? size : /[A-Z0-9]/.test(ch) ? size * 0.68 : size * 0.56;
+  return w;
+};
+const wideMeasure = (font, s) => Number(/(\d+)px/.exec(font)[1]) * 1.25 * Array.from(s).length;
+
+function assertInside(card, layout, measure) {
+  assert.ok(layout.bottom <= card.CONTENT_BOTTOM, `본문 아래 끝 ${layout.bottom}`);
+  for (const op of layout.ops) {
+    if (op.kind !== 'text') {
+      assert.ok(op.x >= 0 && op.y >= 0 && op.x + op.w <= card.CARD_WIDTH && op.y + op.h <= card.CARD_HEIGHT, JSON.stringify(op));
+      continue;
+    }
+    const width = op.box.width ?? card.CARD_WIDTH - card.CARD_PAD * 2;
+    assert.ok(measure(op.font, op.text) <= width + 0.01, `${op.text}: 칸 너비`);
+    assert.ok(op.box.x >= card.CARD_PAD && op.y + op.box.height <= card.CARD_HEIGHT - card.CARD_PAD + 8, `${op.text}: 자리`);
+  }
+}
+
+test('절감 시간 카드: 확정 문구와 자리(.done 안의 .share-card-row), 파일 이름과 글꼴', async () => {
+  const card = await import('./share-card.mjs');
+  assert.equal(card.CARD_FILE_NAME, 'synk-ai-time-card.png');
+  assert.equal(card.CARD_LABEL, 'SYNK 3분 AI 실무 체험');
+  assert.equal(card.CARD_URL, 'synk.im/shift/ai-one-task/');
+  assert.deepEqual([card.CARD_WIDTH, card.CARD_HEIGHT], [1080, 1350]);
+  assert.deepEqual({ ...card.CARD_COLORS }, { bg: '#0B0B0B', ink: '#FFFFFF', gold: '#FED027', muted: '#A8A8A8', hair: 'rgba(255,255,255,0.18)' });
+  assert.equal(card.CARD_FONT_FAMILY, '"SHIFT One Task", SUIT, "Inter Tight", sans-serif');
+  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  for (const s of ["save: '절감 시간 카드 저장하기'", "saved: '절감 시간 카드(PNG)를 저장했습니다.'", "shared: '절감 시간 카드를 공유했습니다.'",
+    "failed: '이 브라우저에서는 카드 이미지를 저장하지 못했습니다.'"]) assert.ok(app.includes(s), s);
+  assert.match(app, /return h\('div', \{ class: 'share-card-row' \}, btn, status\);/);
+  assert.match(app, /h\('p', \{ class: 'copy-note share-card-status', 'aria-live': 'polite' \}\)/);
+  const done = app.slice(app.indexOf('function renderDone()'), app.indexOf('/** 복사 전에 보는 전후 차이'));
+  assert.match(done, /h\('section', \{ class: 'done' \},[\s\S]*shareCardRow\(buildShareCardModel\(\{/);
+  // 손님이 적은 칸의 값(values)은 카드 모델로 넘기지 않는다
+  assert.ok(!/buildShareCardModel\(\{[^}]*values/.test(done));
+});
+
+test('renderFill의 doCopy 복사 성공 · 실패 구조는 그대로다(공개 사본 송신 주입 계약)', () => {
+  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(app, /    copyBtn\.after\(copyNote\);\n    const ok = await copyText\(p\.text\);\n    if \(ok\) \{\n      if \(!copyBtn\.isConnected\) return;/);
+  assert.match(app, /      save\(\);\n    \} else \{\n      if \(!copyBtn\.isConnected\) return;\n      selectNode\(preview\);/);
+});
+
+test('절감 시간 카드 모델: 업무 이름과 시간 숫자만 싣고 손님이 적은 메모는 싣지 않는다, 세 경우의 큰 글', async () => {
+  const card = await import('./share-card.mjs');
+  const memo = '김민수 010-1234-5678 화요일 회의 메모';
+  const saved = card.buildShareCardModel({ taskTitle: TASKS.report.title, roleLabel: '사무직', before: 40, after: 15, totalSaved: 55, streak: 3, values: { memo }, memo });
+  assert.deepEqual(Object.keys(saved), ['width', 'height', 'fileName', 'label', 'kind', 'head', 'title', 'compare', 'stats', 'url', 'note']);
+  assert.equal(saved.head, '25분 단축');
+  assert.equal(saved.title, `${TASKS.report.title} (사무직)`);
+  assert.equal(saved.compare, '기존 40분 -> AI 활용 15분');
+  assert.deepEqual(saved.stats, ['누적 55분 절약', '연속 3일']);
+  assert.ok(!JSON.stringify(saved).includes('010') && !JSON.stringify(saved).includes('김민수'));
+  assert.equal(card.buildShareCardModel({ taskTitle: 'x', before: 30, after: 30 }).head, '시간 동일');
+  const more = card.buildShareCardModel({ taskTitle: 'x', before: 10, after: 25, totalSaved: -15, streak: 1 });
+  assert.equal(more.head, '기준 기록 완료');
+  assert.deepEqual(more.stats, ['누적 0분 절약', '연속 1일']);
+  for (const role of ROLES) {
+    for (const t of tasksFor(role.id)) {
+      for (const [b, a] of [[600, 1], [1, 600], [45, 45]]) {
+        const m = card.buildShareCardModel({ taskTitle: t.title, roleLabel: role.label, before: b, after: a, totalSaved: 99999, streak: 365 });
+        for (const measure of [fakeMeasure, wideMeasure]) assertInside(card, card.layoutShareCard(m, measure), measure);
+      }
+    }
+  }
+});
+
+test('절감 시간 카드 글자는 모두 화면 글꼴(build-font.py가 굽는 네 파일의 글자)에 들어 있다', async () => {
+  const card = await import('./share-card.mjs');
+  const have = new Set();
+  for (const f of ['index.html', 'app.js', 'core.mjs', 'data.mjs']) for (const ch of readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')) have.add(ch);
+  const texts = [card.CARD_LABEL, card.CARD_URL, card.CARD_NOTE];
+  for (const role of ROLES) for (const t of tasksFor(role.id)) {
+    const m = card.buildShareCardModel({ taskTitle: t.title, roleLabel: role.label, before: 40, after: 15, totalSaved: 1234567890, streak: 12 });
+    texts.push(m.head, m.title, m.compare, ...m.stats, card.buildShareCardModel({ before: 1, after: 1 }).head, card.buildShareCardModel({ before: 1, after: 2 }).head);
+  }
+  const missing = [...new Set(texts.join('').split(''))].filter((ch) => !have.has(ch));
+  assert.deepEqual(missing, []);
 });

@@ -161,7 +161,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null } = {}) {
+async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null, href = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -230,7 +230,7 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
   }) : undefined;
   const root = new Element('div', { id: 'app' });
   const announcer = new Element('div', { id: 'announcer' });
-  const timers = [], revoked = [], downloads = [], confirmations = [], visits = [];
+  const timers = [], revoked = [], downloads = [], confirmations = [], visits = [], replaced = [], windowEvents = {};
   let confirmation = true;
   const body = new Element('body');
   const document = {
@@ -259,7 +259,9 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     docCheckItems: docCheck.docCheckItems, docCheckRows: docCheck.docCheckRows, validateDocCheckRequest: docCheck.validateDocCheckRequest, validateDocCheckReply: docCheck.validateDocCheckReply, DOC_CHECK_CONSENT_VERSION: docCheck.DOC_CHECK_CONSENT_VERSION,
     createAskController, createSettleController, createCareController, createArrivalController, createLadderController, handleServiceFeesEvent,
     renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
-    location: { assign: to => { visits.push(to); } },
+    location: href ? Object.assign(new URL(href), { assign: to => { visits.push(to); } }) : { assign: to => { visits.push(to); } },
+    // href를 준 시험만 주소 해시 · history · 창 이벤트를 쓴다(딥링크 시험).
+    ...(href ? { history: { replaceState: (_s, _t, url) => { replaced.push(url); context.location.hash = ''; } }, addEventListener: (type, callback) => { (windowEvents[type] ||= []).push(callback); } } : {}),
     createPathSession: options => {
       sessionOptions = options;
       session = createPathSession({ ...options, storage, fetcher, lang: 'ko', ...(accountFactory ? { accountFactory } : {}),
@@ -305,7 +307,8 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     notifyStatus: () => sessionOptions.onStatus(session.status()),
     switchOwner: id => { owner = id; remote = { ...createPathDocument('ko'), state: fixture() }; accountOptions.onStatus(status()); },
     flushTimers: (maximum = 0) => { for (const timer of timers.splice(0)) { if (timer.cancelled) continue; if (timer.delay <= maximum) timer.callback(); else timers.push(timer); } },
-    revoked, downloads, confirmations, visits, document, timers,
+    revoked, downloads, confirmations, visits, document, timers, replaced,
+    location: context.location, fireWindow: type => { for (const callback of windowEvents[type] || []) callback({ type }); },
     setConfirmation: value => { confirmation = value; },
     setConfirmHook: callback => { confirmHook = callback; },
     setStatusOverride: value => { statusOverride = value; },
@@ -2110,7 +2113,7 @@ test('입국 첫 90일: 입국일을 누르면 날짜가 생기고 내 날짜 �
   assert.deepEqual(JSON.parse(app.record(SETTLE_KEY)).tasks.map(x => [x.text, x.day]), [['외국인등록증 신청하기 (90일 넘게 머물 때)', '2027-02-28']]);
   assert.match(pageText(app), /이미 내 날짜 할 일에 있어요/);
   app.click('arrivalToggle', '#sd-arr-done-arc-apply');
-  assert.match(pageText(app), /1 \/ 7 완료/);
+  assert.match(pageText(app), /1 \/ 11 완료/);
   const input = app.root.querySelector('#sd-arr-date');
   input.value = '0002-11-30'; app.event('change', input);
   assert.equal(JSON.parse(app.record(ARRIVAL_KEY)).arrivalDate, '2026-11-30', '치는 도중의 해는 받지 않는다');
@@ -2165,6 +2168,61 @@ test('입국 첫 90일의 주인: 다른 계정이나 확실한 로그아웃이�
   assert.equal(same.record(ARRIVAL_KEY), undefined);
   const out = await boot(t, { seed: seed('qa-account'), clock: SETTLE_CLOCK });
   assert.equal(out.record(ARRIVAL_KEY), undefined);
+});
+test('입국 첫 72시간 딥링크: #arrival72로 부팅하면 유학 중으로 바꿔 바로 열고, 쿼리는 남기고 해시만 지우며 「내 조건」은 지우지 않는다', async t => {
+  const studyRaw = JSON.stringify({ v: 1, owner: 'guest', marker: 'keep-me' });
+  const app = await boot(t, { raw: studyGoalDocument(), seed: { [studyProfile.STUDY_KEY]: studyRaw }, clock: SETTLE_CLOCK, href: 'https://synk.im/path/app/?lang=en#arrival72' });
+  assert.equal(JSON.parse(app.saved()).state.primaryGoal, 'student', '유학 준비 카드를 골라 두었어도 링크로 들어오면 유학 중으로 옮긴다');
+  assert.equal(JSON.parse(app.saved()).state.onboarded, true);
+  assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  assert.ok(app.root.querySelector('#sd-arr-g-first72'));
+  assert.equal(app.document.activeElement?.id, 'sd-arr-g-first72', '첫 72시간 묶음으로 초점을 옮긴다');
+  assert.deepEqual(app.replaced, ['/path/app/?lang=en'], '?lang=en은 남기고 #arrival72만 지운다');
+  assert.equal(app.location.hash, '');
+  assert.equal(app.record(studyProfile.STUDY_KEY), studyRaw, 'synk-path-study-v1은 지우지 않는다');
+  assert.equal(app.record(ARRIVAL_KEY), undefined, '입국일을 멋대로 채우지 않는다');
+  const add72 = app.root.querySelector('#sd-arr-add72');
+  assert.ok(add72.disabled, '입국일이 없으면 일괄 추가를 막는다');
+  assert.match(pageText(app), /위에서 입국일\(또는 오늘 입국\)을 고르면 첫 72시간 4가지를 날짜와 함께 한 번에 넣을 수 있어요\./);
+  app.click('arrivalQuick', '#sd-arr-q0');
+  app.click('arrivalAdd72');
+  assert.deepEqual(JSON.parse(app.record(SETTLE_KEY)).tasks.map(x => [x.itemId, x.day]), [['arr-airport-sim', '2026-12-01'], ['arr-emergency-stay', '2026-12-01'], ['arr-school-checkin', '2026-12-03'], ['arr-hikorea-book', '2026-12-03']]);
+  assert.match(app.root.querySelector('#sd-arr-add72').textContent, /첫 72시간 4가지 모두 내 날짜에 있음/);
+  assert.match(app.announcer.textContent, /첫 72시간 4가지를 내 날짜 할 일에 넣었어요/);
+});
+test('입국 첫 72시간 딥링크: hashchange로 들어와도 유학 중으로 열고, #arrival은 화면만 연다', async t => {
+  const jobDoc = JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: 'job' }, '2026-11-21T00:00:00.000Z') });
+  const studyRaw = JSON.stringify({ v: 1, owner: 'guest', marker: 'keep-me' });
+  const app = await boot(t, { raw: jobDoc, seed: { [studyProfile.STUDY_KEY]: studyRaw }, clock: SETTLE_CLOCK, href: 'https://synk.im/path/app/?lang=en' });
+  assert.notEqual(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  assert.deepEqual(app.replaced, [], '해시가 없으면 주소를 건드리지 않는다');
+  app.location.hash = '#other'; app.fireWindow('hashchange');
+  assert.notEqual(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival', '다른 해시는 무시한다');
+  assert.equal(JSON.parse(app.saved()).state.primaryGoal, 'job');
+  app.location.hash = '#arrival72'; app.fireWindow('hashchange');
+  assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  assert.equal(app.root.querySelector('h1').textContent, '입국 첫 90일');
+  assert.equal(JSON.parse(app.saved()).state.primaryGoal, 'student');
+  assert.equal(app.document.activeElement?.id, 'sd-arr-g-first72');
+  assert.deepEqual(app.replaced, ['/path/app/?lang=en']);
+  assert.equal(app.record(studyProfile.STUDY_KEY), studyRaw);
+  app.click('nav', '#sd-arr-back');
+  app.location.hash = '#arrival'; app.fireWindow('hashchange');
+  assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  assert.equal(app.document.activeElement?.id, 'sd-arr-title', '#arrival은 머리 제목에 초점을 둔다');
+  assert.deepEqual(app.replaced, ['/path/app/?lang=en', '/path/app/?lang=en']);
+});
+test('입국 첫 72시간 딥링크: 로그인한 사용자의 계정 문서가 비어 있어도 손님 문서를 먼저 덮지 않고 첫 72시간 화면을 연다(F2)', async t => {
+  const emptyGuest = JSON.stringify(createPathDocument('ko'));
+  const app = await boot(t, { raw: emptyGuest, signedIn: true, emptyAccount: true, clock: SETTLE_CLOCK, href: 'https://synk.im/path/app/#arrival72' });
+  assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  assert.ok(app.root.querySelector('#sd-arr-g-first72'));
+  assert.equal(app.document.activeElement?.id, 'sd-arr-g-first72');
+  assert.equal(app.saved(), emptyGuest, '부팅 중 손님 저장소를 먼저 덮어쓰지 않는다');
+  const existing = await boot(t, { raw: emptyGuest, signedIn: true, remoteGoal: 'job', clock: SETTLE_CLOCK, href: 'https://synk.im/path/app/#arrival72' });
+  assert.equal(existing.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  assert.equal(existing.document.activeElement?.id, 'sd-arr-g-first72');
+  assert.equal(existing.saved(), emptyGuest, '기존 계정 문서가 있어도 손님 저장소는 건드리지 않는다');
 });
 test('일자리 사다리: 손님이 누르면 바로 다시 세고, 글은 종이에 이스케이프되어 나오고, 복사가 막히면 글 칸을 낸다', async t => {
   const app = await boot(t, { clock: SETTLE_CLOCK });

@@ -52,6 +52,8 @@ export const COPY = {
   sessionBlocked: '브라우저 임시 저장이 차단되어 다음 화면으로 자동 전달되지 않습니다. 위 준비서를 복사해 두시기 바랍니다.',
   localOpenAcademy: '아카데미 안내 페이지 열기',
   localOpenShift: '솔리오 안내 바로가기',
+  /** 서버 장애와 sessionStorage 차단이 겹쳐 코드 없이 빈 /studio/fit/을 열 때(「이어서 넣기」로 오해하지 않게) */
+  localOpenMarketingFallback: '60초 광고 견적 진단 열기',
   withdrawRetry: '동의 철회 다시 시도',
   withdrawing: '철회를 요청하는 중입니다.',
   withdrawForbidden: '서버가 철회 확인 값을 받아들이지 않아 서버 기록을 삭제 여부를 확인하지 못했습니다. 이 코드로는 이동하지 마시고 다시 시도해 주시기 바랍니다.',
@@ -62,6 +64,11 @@ export const COPY = {
   needConsent: '아래 전송 항목을 확인하고 동의한 뒤 코드를 받으면, 다시 입력하지 않고 다음 화면으로 이어집니다.',
   codeHint: '아래 버튼으로 이동하면 이 코드가 자동으로 전달되어 진단 조건이 바로 반영됩니다. 상담 메일에 붙여 넣으실 수도 있습니다.',
   mailDeliverable: '준비서로 상담 메일 쓰기',
+  /* 결과 카드 PNG(2026-12-09 확정 문구). 카드는 이 브라우저에서만 그리고 서버로 보내지 않는다 */
+  saveCard: '결과 카드 저장하기',
+  cardSaved: '진단 결과 카드(PNG)를 저장했습니다.',
+  cardShared: '진단 결과 카드를 공유했습니다.',
+  cardFailed: '이 브라우저에서는 카드 이미지를 저장하지 못했습니다. 위 문서 전체 복사를 이용해 주시기 바랍니다.',
   auditLink: '무료 광고 진단서 메일로 받기',
   expires: '사용 기한',
   secondPrefix: '2순위',

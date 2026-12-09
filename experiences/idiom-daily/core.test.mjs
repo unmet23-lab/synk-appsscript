@@ -265,3 +265,178 @@ test('소리: 문제마다 보통과 천천히 소리 주소가 있고, 소리 �
   }
   assert.ok(isDone(s.days[day]));
 });
+
+/* 2026-12-09 슬라이스 1: 3일 뒤 다시 확인(recheck)과 성취 카드(PNG) */
+
+test('3일 뒤 확인: 다시 나온 말을 맞히면 review에서 빠지고 recheck에 3일 뒤로 들어간다', () => {
+  const day1 = '2026-12-02', day2 = '2026-12-03';
+  let s = play(emptyState(), day1, [true, false, true]);
+  const missed = s.days[day1].q[1];
+  assert.deepEqual(s.recheck, []);
+  s = ensureToday(items, s, day2);
+  const first = s.days[day2].q[0];
+  assert.equal(first.review, 'yesterday');
+  s = answer(s, day2, 0, true);
+  assert.equal(s.review.length, 0);
+  assert.deepEqual(s.recheck, [{ id: missed.id, from: day2, due: '2026-12-06', format: first.format }]);
+  // 「지난번」(earlier)으로 다시 나온 말도 같다
+  let e = play(emptyState(), '2026-12-02', [false, true, true]);
+  const id = e.days['2026-12-02'].q[0].id;
+  e = ensureToday(items, e, '2026-12-05');
+  assert.equal(e.days['2026-12-05'].q[0].review, 'earlier');
+  e = answer(e, '2026-12-05', 0, true);
+  assert.deepEqual(e.recheck.map((r) => [r.id, r.due]), [[id, '2026-12-08']]);
+  // 처음 나온 문제를 맞히면 recheck에 넣지 않는다
+  assert.deepEqual(play(emptyState(), '2026-12-02', [true, true, true]).recheck, []);
+});
+
+test('3일 뒤 확인: 날이 되면 헷갈린 말이 없을 때 첫 문제로 다른 꼴로 나오고, 맞히면 완전히 빠진다', () => {
+  let s = play(emptyState(), '2026-12-02', [true, false, true]);
+  const missedId = s.days['2026-12-02'].q[1].id;
+  s = play(s, '2026-12-03', [true, true, true]);
+  const recheck = s.recheck[0];
+  assert.equal(recheck.id, missedId);
+  // 아직 날이 안 됐으면 나오지 않는다
+  for (const day of ['2026-12-04', '2026-12-05']) {
+    s = play(s, day, [true, true, true]);
+    assert.ok(s.days[day].q.every((q) => q.review === null), day);
+  }
+  s = ensureToday(items, s, '2026-12-06');
+  const q = s.days['2026-12-06'].q[0];
+  assert.equal(q.id, missedId);
+  assert.equal(q.review, 'recheck');
+  assert.notEqual(q.format, recheck.format);
+  assert.equal(new Set(s.days['2026-12-06'].q.map((x) => x.format)).size, 3);
+  assert.equal(new Set(s.days['2026-12-06'].q.map((x) => x.id)).size, 3);
+  s = answer(s, '2026-12-06', 0, true);
+  assert.deepEqual(s.recheck, []);
+  assert.deepEqual(s.review, []);
+  s = ensureToday(items, s, '2026-12-07');
+  assert.equal(s.days['2026-12-07'].q[0].review, null);
+});
+
+test('3일 뒤 확인: 틀리면 review로 되돌려 내일 다시 내고, 헷갈린 말이 있으면 그 말이 먼저다', () => {
+  let s = play(emptyState(), '2026-12-02', [true, false, true]);
+  const missedId = s.days['2026-12-02'].q[1].id;
+  s = play(s, '2026-12-03', [true, true, true]);
+  for (const day of ['2026-12-04', '2026-12-05']) s = play(s, day, [true, true, true]);
+  s = ensureToday(items, s, '2026-12-06');
+  s = answer(s, '2026-12-06', 0, false);
+  assert.deepEqual(s.recheck, []);
+  assert.deepEqual(s.review.map((r) => [r.id, r.from]), [[missedId, '2026-12-06']]);
+  s = ensureToday(items, s, '2026-12-07');
+  assert.equal(s.days['2026-12-07'].q[0].id, missedId);
+  assert.equal(s.days['2026-12-07'].q[0].review, 'yesterday');
+  // 헷갈린 말(review)이 있으면 날이 된 recheck는 기다린다
+  const base = dailyIds(items, '2026-12-10');
+  const wait = { v: 1, days: {}, review: [{ id: base[2], from: '2026-12-09', format: 'meaning' }], recheck: [{ id: base[1], from: '2026-12-06', due: '2026-12-09', format: 'blank' }] };
+  const plan = planToday(items, '2026-12-10', wait);
+  assert.equal(plan[0].id, base[2]);
+  assert.equal(plan[0].review, 'yesterday');
+  const next = planToday(items, '2026-12-10', { ...wait, review: [] });
+  assert.equal(next[0].id, base[1]);
+  assert.equal(next[0].review, 'recheck');
+  assert.equal(next[0].format, 'literal');
+});
+
+test('3일 뒤 확인: 저장해 다시 열어도 이어지고, 깨진 recheck 항목은 버린다', () => {
+  const box = new Map();
+  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)), removeItem: (k) => box.delete(k) };
+  const store = makeStore(() => storage);
+  let s = play(emptyState(), '2026-12-02', [true, false, true]);
+  s = play(s, '2026-12-03', [true, true, true]);
+  store.save(s);
+  assert.deepEqual(makeStore(() => storage).load().recheck, s.recheck);
+  box.set('synk.idiomDaily.v1', JSON.stringify({ days: {}, review: [], recheck: [null, { id: 'x', from: '2026-12-01' }, { id: 'y', from: '2026-12-01', due: '2026-12-04', format: 'blank' }] }));
+  assert.deepEqual(makeStore(() => storage).load().recheck, [{ id: 'y', from: '2026-12-01', due: '2026-12-04', format: 'blank' }]);
+  // recheck 칸이 없는 옛 기록도 그대로 열린다
+  box.set('synk.idiomDaily.v1', JSON.stringify({ days: {}, review: [] }));
+  assert.deepEqual(makeStore(() => storage).load(), emptyState());
+});
+
+test('복습 배지: recheck는 「3일 뒤 다시 확인」(3-day check)으로 보이고 관용구 공개 사본 주입 계약(pick · top · questionHead)은 그대로다', () => {
+  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(app, /if \(q\.review === 'recheck'\) \{[\s\S]*?`3일 뒤 다시 확인\. \$\{koWay\}`, en\(`3-day check\. \$\{enWay\}`\)/);
+  assert.ok(app.includes("  state = answer(state, today, index, opt.correct);\n  store.save(state);"));
+  assert.ok(app.includes('  const day = state.days[today];\n  const last = isDone(day);'));
+  assert.match(app, /if \(q\.format === 'blank'\) \{\n {4}const parts = exampleParts\(item\.example\.ko\);\n {4}head\.push\(h\('p', \{ class: 'ask' \}, ko, en\(english\)\)\);/);
+});
+
+const fakeMeasure = (font, s) => {
+  const size = Number(/(\d+)px/.exec(font)[1]);
+  let w = 0;
+  for (const ch of Array.from(s)) w += /[ㄱ-힣]/.test(ch) ? size : /[A-Z0-9]/.test(ch) ? size * 0.68 : size * 0.56;
+  return w;
+};
+const wideMeasure = (font, s) => Number(/(\d+)px/.exec(font)[1]) * 1.25 * Array.from(s).length;
+
+test('성취 카드: 확정 문구, 자리(공유 단추 바로 아래 보조 단추), 파일 이름과 글꼴', async () => {
+  const card = await import('./share-card.mjs');
+  assert.equal(card.CARD_FILE_NAME, 'synk-korean-idioms-card.png');
+  assert.equal(card.CARD_LABEL, 'SYNK KOREAN / 하루 3문제 관용구');
+  assert.equal(card.CARD_URL, 'synk.im/korean/idioms/');
+  assert.deepEqual([card.CARD_WIDTH, card.CARD_HEIGHT], [1080, 1350]);
+  assert.deepEqual({ ...card.CARD_COLORS }, { bg: '#0B0B0B', ink: '#FFFFFF', gold: '#FED027', muted: '#A8A8A8', hair: 'rgba(255,255,255,0.18)' });
+  assert.equal(card.CARD_FONT_FAMILY, '"SUIT Variable", SUIT, "Inter Tight", sans-serif');
+  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes("'성취 카드 저장하기', h('span', { class: 'en', lang: 'en' }, 'Save achievement card')"));
+  assert.ok(app.includes("note.replaceChildren('성취 카드(PNG)를 저장했습니다.', en('Achievement card saved.'))"));
+  assert.ok(app.includes("note.replaceChildren('성취 카드를 공유했습니다.', en('Achievement card shared.'))"));
+  assert.ok(app.includes("note.replaceChildren('이 브라우저에서는 카드 이미지를 저장하지 못했습니다.', en('Could not save the card image here.'))"));
+  assert.match(app, /    shareBtn,\n    cardBtn,\n    shareNote,/);
+  assert.match(app, /const cardBtn = h\('button', \{ type: 'button', class: 'secondary',/);
+});
+
+test('성취 카드 모델: 점수, 연속 기록 또는 7일 도장, 오늘 배운 관용구 셋만 싣고 캔버스 밖으로 넘치지 않는다', async () => {
+  const card = await import('./share-card.mjs');
+  let s = play(emptyState(), '2026-12-01', [true, false, true]);
+  s = play(s, '2026-12-02', [true, true, false]);
+  const week = weekStamps(s, '2026-12-02');
+  const learned = s.days['2026-12-02'].q.map((q) => { const it = items.find((x) => x.id === q.id); return { idiom: it.idiom, meaning: it.answer, audio: it.example.audio }; });
+  const m = card.buildShareCardModel({ score: score(s.days['2026-12-02']), run: streak(s, '2026-12-02'), week, learned, recording: 'blob:mine' });
+  assert.deepEqual(Object.keys(m), ['width', 'height', 'fileName', 'label', 'head', 'streak', 'week', 'learned', 'url', 'note']);
+  assert.equal(m.head, '2 / 3 정답');
+  assert.equal(m.streak, '2일 연속 학습 중');
+  assert.equal(m.week.length, 7);
+  assert.deepEqual(m.week.filter((d) => d.done).map((d) => d.day), [1, 2]);
+  assert.deepEqual(m.learned.map((x) => Object.keys(x)), [['idiom', 'meaning'], ['idiom', 'meaning'], ['idiom', 'meaning']]);
+  assert.ok(!JSON.stringify(m).includes('blob:') && !JSON.stringify(m).includes('mp3'));
+  assert.equal(card.buildShareCardModel({ score: 3, run: 1, week }).streak, '최근 7일 도장 2개');
+  assert.equal(card.buildShareCardModel({ score: 0, run: 0, week: [] }).head, '0 / 3 정답');
+  // 끝낸 날은 금색 칸, 아닌 날은 1px 테두리
+  const { ops, bottom } = card.layoutShareCard(m, fakeMeasure);
+  assert.equal(ops.filter((o) => o.kind === 'rect' && o.color === '#FED027' && o.w === o.h).length, 2);
+  assert.equal(ops.filter((o) => o.kind === 'box').length, 5);
+  assert.ok(bottom <= card.CONTENT_BOTTOM);
+  // 모든 관용구 셋 조합(오늘 문제 순환)에서 넘침 0
+  for (let i = 0; i < items.length; i += 1) {
+    const day = addDays('2026-12-01', i);
+    const ids = dailyIds(items, day);
+    const l = ids.map((id) => { const it = items.find((x) => x.id === id); return { idiom: it.idiom, meaning: it.answer }; });
+    const mm = card.buildShareCardModel({ score: 3, run: 365, week, learned: l });
+    for (const measure of [fakeMeasure, wideMeasure]) {
+      const lay = card.layoutShareCard(mm, measure);
+      assert.ok(lay.bottom <= card.CONTENT_BOTTOM, `${day}: ${lay.bottom}`);
+      for (const op of lay.ops) {
+        if (op.kind !== 'text') { assert.ok(op.x >= 0 && op.x + op.w <= 1080 && op.y + op.h <= 1350); continue; }
+        const width = op.box.width ?? 1080 - card.CARD_PAD * 2;
+        assert.ok(measure(op.font, op.text) <= width + 0.01, op.text);
+        assert.ok(op.box.x >= card.CARD_PAD && op.box.x + width <= 1080 - card.CARD_PAD + 0.01, op.text);
+      }
+    }
+  }
+});
+
+test('성취 카드 글자는 모두 화면 글꼴(build-idiom-daily.js --fonts가 굽는 글자)에 들어 있다', async () => {
+  const card = await import('./share-card.mjs');
+  const have = new Set('「」…·✓✗→↗←');
+  for (const f of ['data.json', 'index.html', 'app.js']) for (const ch of readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')) have.add(ch);
+  for (let c = 0x20; c < 0x7f; c += 1) have.add(String.fromCharCode(c));
+  const texts = [card.CARD_LABEL, card.CARD_URL, card.CARD_NOTE, '일월화수목금토', '…'];
+  for (const run of [0, 2]) {
+    const m = card.buildShareCardModel({ score: 3, run, week: weekStamps(emptyState(), '2026-12-09'), learned: items.slice(0, 3).map((x) => ({ idiom: x.idiom, meaning: x.answer })) });
+    texts.push(m.head, m.streak);
+  }
+  const missing = [...new Set(texts.join('').split(''))].filter((ch) => !have.has(ch));
+  assert.deepEqual(missing, []);
+});

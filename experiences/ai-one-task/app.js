@@ -3,6 +3,7 @@ import {
   localDateKey, roleById, tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes,
   addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink, pickFromSearch, openTaskState,
 } from './core.mjs?v=4';
+import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=4';
 
 const app = document.getElementById('app');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -349,8 +350,37 @@ function afterBlock(task, roleId, taskId, values, copiedAt) {
 }
 
 /* ── 끝: 오늘 단축한 시간과 내일 다시 적용 안내 ────────────── */
+/* 절감 시간 카드(PNG): 이 브라우저에서만 그린다. 손님이 적은 칸의 값은 싣지 않고 업무 이름과 시간 숫자만 싣는다 */
+// 카드에만 그리는 글자도 화면 글꼴에 들어가야 한다(qa/build-font.py는 index.html, app.js, core.mjs, data.mjs만 읽는다).
+// share-card.mjs의 카드 글 가운데 이 네 파일에 없던 글자: 기존
+const CARD = {
+  save: '절감 시간 카드 저장하기',
+  saved: '절감 시간 카드(PNG)를 저장했습니다.',
+  shared: '절감 시간 카드를 공유했습니다.',
+  failed: '이 브라우저에서는 카드 이미지를 저장하지 못했습니다.',
+};
+
+function shareCardRow(model) {
+  const status = h('p', { class: 'copy-note share-card-status', 'aria-live': 'polite' });
+  let busy = false;
+  const btn = h('button', {
+    type: 'button', class: 'secondary',
+    onclick: async () => {
+      if (busy) return;
+      busy = true;
+      btn.setAttribute('aria-disabled', 'true');
+      status.textContent = '';
+      const out = await downloadShareCard(model, { doc: document, nav: navigator, win: window });
+      status.textContent = out === 'shared' ? CARD.shared : out === 'saved' ? CARD.saved : out === 'cancelled' ? '' : CARD.failed;
+      busy = false;
+      btn.removeAttribute('aria-disabled');
+    },
+  }, CARD.save);
+  return h('div', { class: 'share-card-row' }, btn, status);
+}
+
 function renderDone() {
-  const { task: taskId, before, after } = view;
+  const { role: roleId, task: taskId, before, after } = view;
   const task = TASKS[taskId];
   const c = compare(before, after);
   const t = totals(state);
@@ -375,6 +405,9 @@ function renderDone() {
           h('div', {}, h('dt', {}, '실행 횟수'), h('dd', {}, `${t.count}회`)),
           h('div', {}, h('dt', {}, '단축 시간'), h('dd', {}, t.net > 0 ? formatMinutes(t.net) : '0분')),
           h('div', {}, h('dt', {}, '연속 일수'), h('dd', {}, `${run}일`)))),
+      shareCardRow(buildShareCardModel({
+        taskTitle: task.title, roleLabel: roleById(roleId)?.label || '', before, after, totalSaved: t.net > 0 ? t.net : 0, streak: run,
+      })),
       h('p', { class: 'tomorrow' }, '내일 같은 업무에 1번 더 적용하세요'),
       store.ok
         ? h('p', { class: 'note center' }, keepLabels.length

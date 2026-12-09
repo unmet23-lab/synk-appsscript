@@ -19,6 +19,7 @@ const 관용구 = '/korean/idioms/';
 const 업무 = '/shift/ai-one-task/';
 const 진단 = '/studio/fit/';
 const 유학 = '/study-abroad/check/';
+const 맞춤진단 = '/diagnosis/';
 const 송신주입 = "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});";
 
 function 하나(목록, 무엇) {
@@ -107,7 +108,7 @@ function 유학자료검사(파일들) {
 export const 화면규칙 = new Map([
   [관용구, {
     이름: '관용구', 행동: 'idiom_daily_complete', 방문필수: true,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'share-card.mjs', 'style.css', 'data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     // 따라 말할 문장의 소리. 폴더 바로 아래 .mp3만, data.json의 example.audio가 가리키는 이름과 정확히 같은 집합일 때만 싣는다
     필수폴더: ['assets/say'],
     // data.json의 소리 주소가 지금 굽기 설정으로 정해지는 이름(tools/build-idiom-daily.js)과 글자 그대로 같아야 한다
@@ -118,7 +119,7 @@ export const 화면규칙 = new Map([
   }],
   [업무, {
     이름: 'SHIFT', 행동: 'ai_one_task_copy', 방문필수: false,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.mjs', 'share-card.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(함수문장(문장들, 'renderFill'), 'doCopy'),
       'const ok = await copyText(p.text);', '      '),
   }],
@@ -140,6 +141,19 @@ export const 화면규칙 = new Map([
       'assets/suit-study-check.woff2', 'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(summaryText, isStillCurrent);', '    '),
     사전검사: 유학자료검사,
+  }],
+  [맞춤진단, {
+    이름: '60초 진단', 행동: 'boss_diagnosis_copy', 방문필수: true,
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'],
+    // 사본 밖 synk.im 공용 자산. HTML의 src · href와 CSS의 url()이 이 절대 경로와 글자 그대로 같을 때만 통과한다.
+    // 그 밖의 절대 경로와 외부 주소는 다른 화면과 같이 막는다(<link rel="canonical">만 이 화면의 공식 주소를 따로 허용한다)
+    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight.woff2', '/assets/v13/img/favicon.svg',
+      '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
+    허용API: {
+      HANDOFF_ENDPOINT: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff' },
+      HANDOFF_WITHDRAW_URL: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/withdraw' },
+    },
+    앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(함수문장(문장들, 'deliverableSection'), 'doCopy'), 'const ok = await copyText(d.text);', '      '),
   }],
 ]);
 
@@ -359,7 +373,10 @@ function 모아읽기(원본, 쪽) {
   for (const 폴더 of 규칙(쪽).필수폴더 || []) 소리폴더읽기(원본, 폴더, 파일들, 규칙(쪽).소리이름);
   // 소스가 새 정적 자산을 참조하면 목록에도 함께 추가한 뒤에만 공개한다.
   const 기준주소 = new URL(쪽, 'https://synk.im');
-  const 확인 = (url, 이름, 모듈 = false, 상대기준 = false) => {
+  const 공용 = new Set(규칙(쪽).공용자산 || []);
+  const 확인 = (url, 이름, 모듈 = false, 상대기준 = false, 공용허용 = false) => {
+    // 공용자산은 CSS의 url()에서만, 등록한 절대 경로와 글자 그대로 같을 때만 받는다(import · fetch에는 쓰지 않는다)
+    if (공용허용 && 공용.has(url)) return;
     const 바탕 = 상대기준 ? new URL(이름, 기준주소) : 기준주소;
     const 대상 = URL.parse(url, 바탕);
     if (대상?.username || 대상?.password) throw new Error(이름 + '에서 사용자 정보가 있는 자산 URL을 사용할 수 없습니다.');
@@ -381,7 +398,7 @@ function 모아읽기(원본, 쪽) {
       const css = buildSync({ stdin: { contents: 내용.toString('utf8'), loader: 'css' },
         bundle: true, external: ['*'], write: false, metafile: true, logLevel: 'silent' });
       if (css.warnings.length) throw new Error(이름 + ' 구문을 확인하세요: ' + css.warnings[0].text);
-      for (const 참조 of css.metafile.inputs['<stdin>'].imports) 확인(참조.path, 이름, false, true);
+      for (const 참조 of css.metafile.inputs['<stdin>'].imports) 확인(참조.path, 이름, false, true, true);
     }
   }
   return 파일들;
@@ -514,17 +531,26 @@ export function 화면HTML(문서, 파일들, 쪽) {
   if (전체방문.length !== 방문.length || 방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
   const 화면 = 규칙(쪽);
   if (화면.방문필수 && !방문.length) throw new Error(화면.이름 + ' 원본의 방문 송신 파일을 찾을 수 없습니다.');
-  const 자산확인 = url => {
+  const 공용 = new Set(화면.공용자산 || []);
+  // 공용자산은 글꼴과 그림 자리(link · img · source)에서만 받는다. script로는 싣지 못한다
+  const 자산확인 = (url, 태그 = '') => {
+    if (태그 !== 'script' && 공용.has(url)) return;
     if (!url.startsWith('./') || !파일들.has(url.slice(2).split(/[?#]/)[0])) throw new Error('공개 사본에 없는 자산: ' + url);
   };
+  // rel이 canonical 하나뿐인 link의 href가 이 화면의 공식 주소와 글자 그대로 같을 때만 사본 밖 주소로 받는다
+  const 공식주소 = n => n.tagName === 'link' && String(속성(n, 'rel') ?? '').trim().toLowerCase() === 'canonical' &&
+    !['src', 'srcset', 'imagesrcset'].some(k => 속성(n, k) !== undefined) && 속성(n, 'href') === new URL(쪽, 'https://synk.im').href;
   for (const n of 노드들) {
     if (!['script','link','img','source'].includes(n.tagName)) continue;
+    if (공식주소(n)) continue;
     for (const 이름 of ['src', 'href']) {
       const url = 속성(n, 이름);
-      if (url && url !== 방문자산) 자산확인(url);
+      if (url && url !== 방문자산) 자산확인(url, n.tagName);
     }
     const 후보 = 속성(n, 'srcset');
-    if (후보 !== undefined && ['img', 'source'].includes(n.tagName)) srcset주소들(후보).forEach(자산확인);
+    if (후보 !== undefined && ['img', 'source'].includes(n.tagName)) srcset주소들(후보).forEach(url => 자산확인(url, n.tagName));
+    const 그림후보 = 속성(n, 'imagesrcset');
+    if (그림후보 !== undefined && n.tagName === 'link') srcset주소들(그림후보).forEach(url => 자산확인(url, n.tagName));
   }
   if (방문.length) return 문서;
   const 자리 = 앱.sourceCodeLocation.endOffset;

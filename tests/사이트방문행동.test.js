@@ -471,3 +471,27 @@ test('요약 없이 하루 장부만 남아도 장부에 적힌 첫 행동 수�
   // 장부에 행동이 없던 화면은 그대로 미측정이다.
   assert.match(행동보기글(다음, 업무), /핵심 행동 미측정/);
 });
+
+test('60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_copy만 세고, 다른 화면의 행동 이름이나 쪽을 섞은 행은 버린다', async t => {
+  const 맞춤진단 = '/diagnosis/';
+  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[맞춤진단], ['boss_diagnosis_copy']);
+  // 다섯째 화면을 더해도 기존 네 화면의 차례는 그대로다(요약의 화면별 첫 줄이 관용구)
+  assert.deepEqual(Object.keys(require('../tools/사이트방문/핵심행동목록.json')),
+    [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단]);
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  const 진단방문 = { ...방문, 쪽: 맞춤진단 };
+  const 진단복사 = { 판: 'action-v1', 쪽: 맞춤진단, 행동: 'boss_diagnosis_copy' };
+  const 범위 = { version: 1, measured: ['/', 관용구, 업무, 맞춤진단], excluded: [] };
+  const 행들 = [줄(방문), 줄(완료), 줄(진단방문), 줄(진단방문, '2026-12-02T10:00:00+09:00'), 줄(진단복사),
+    줄({ ...진단복사, 행동: 'studio_fit_brief_copy' }), 줄({ ...복사, 쪽: 맞춤진단 }), 줄({ ...진단복사, 쪽: 업무 })];
+  const s = await 모으기(폴더, 행들, { 범위 });
+  요약쓰기(s, 자리);
+  const cli = 조회(자리, '--경로', 맞춤진단);
+  assert.equal(cli.status, 0);
+  assert.equal(cli.stdout.trim(), '2026-12-02 /diagnosis/ 방문 2회, 핵심 행동 1건 (boss_diagnosis_copy 1건), 전환율 50% (한국 시간 12:00:00 마감)');
+  assert.deepEqual(s.행동.버림까닭, { '행동 이름': 3 });
+  assert.match(조회(자리, '--경로', 관용구).stdout, /방문 1회, 핵심 행동 1건 \(idiom_daily_complete 1건\), 전환율 100%/);
+  // 공개 범위에 오르기 전에는 같은 행을 세지 않는다
+  const 전 = await 모으기(임시폴더(t), 행들);
+  assert.ok(!전.행동.화면별.some(x => x.쪽 === 맞춤진단 && x.날마다.some(d => d.핵심행동 > 0)));
+});

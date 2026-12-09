@@ -1449,6 +1449,13 @@ button.sx-photo:hover .sx-img{transform:scale(1.03)}
 .sd-arr-group[data-group=legal] .sd-arr-item[data-status=done] .sd-arr-top>span:first-child{background:var(--sd-line);color:var(--sd-ink)}
 .sd-arr-group[data-group=legal] .sd-arr-due{color:var(--sd-ink)}
 .sd .sd-arr-in{cursor:default}
+/* 첫 72시간 일괄 추가 바: 1px 선 한 줄과 노란 주 단추, 그림자 없음 */
+.sd .sd-arr-batch{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:12px 14px;border:1px solid var(--sd-line);border-radius:8px;box-shadow:none}
+.sd .sd-arr-batch .sd-btn{background:#fed027;color:#0a0a0a;white-space:normal;line-height:1.3;text-align:left;box-shadow:none}
+.sd .sd-arr-batch .sd-btn:hover{background:#f7c948;color:#0a0a0a}
+.sd .sd-arr-batch .sd-btn:disabled{border:1px solid var(--sd-line);background:none;color:var(--sd-dim);opacity:.6;cursor:default}
+.sd .sd-arr-batch .sd-arr-in{color:var(--sd-ink)}
+.sd .sd-arr-batch .sd-arr-batch-hint{flex:1 1 220px;margin:0!important}
 @media (max-width:767px){
   .sd-arr-item :is(.sd-txt,.sd-arr-src){padding:0 12px 0 0}
   .sd-arr-item .sd-txt{text-align:left}

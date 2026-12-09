@@ -1,7 +1,7 @@
 /* 오늘 할 일 1가지, AI로 시간 단축하기 — SYNK Flagship Design Floor */
 @font-face {
   font-family: "SHIFT One Task";
-  src: url(./assets/suit-one-task.woff2?v=4) format("woff2");
+  src: url(./assets/suit-one-task.woff2?v=5) format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -590,6 +590,17 @@ details.tried-box summary {
   font-size: 28px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+/* 절감 시간 카드 저장: 누적 기록 바로 아래 보조 단추와 상태 한 줄 */
+.share-card-row {
+  margin: -16px 0 24px;
+}
+.share-card-row .secondary {
+  margin: 0;
+}
+.share-card-status {
+  min-height: 1.5em;
+  text-align: center;
 }
 .tomorrow {
   margin: 24px 0 8px;

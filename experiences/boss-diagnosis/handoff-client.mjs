@@ -1,9 +1,11 @@
 /* 일회용 이어받기 코드 받기 · 철회. 서버(POST /api/public/handoff)가 답하지 않으면 화면을 깨지 않고
    이 브라우저에 임시 기록을 남겨 다시 고를 일이 없게 한다(local-fallback).
    기본 서버 주소는 아래 상수 그대로 둔다(미리보기 서버가 이 글자를 로컬 주소로 바꿔 끼운다). */
-import { HANDOFF_SESSION_KEY } from './data.mjs?v=2';
+import { HANDOFF_SESSION_KEY } from './data.mjs?v=4';
 
 export const HANDOFF_ENDPOINT = 'https://workspace.synk.im/api/public/handoff';
+/** 철회 주소. 공개 사본 검사(허용API)가 이 글자 그대로의 const만 바깥 fetch 주소로 인정한다 */
+export const HANDOFF_WITHDRAW_URL = 'https://workspace.synk.im/api/public/handoff/withdraw';
 export const HANDOFF_TIMEOUT_MS = 8000;
 export const HANDOFF_DAYS = 7;
 const CODE_RE = /^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
@@ -31,7 +33,8 @@ function safeSet(storage, key, value) {
 }
 
 /**
- * 시간 제한이 있는 fetch. 실패는 예외 대신 null(바깥 신호로 멈췄으면 { aborted: true }).
+ * 시간 제한이 있는 요청. fetchImpl을 주지 않으면 보내지 않고 null을 돌려준다(이 모듈은 전역 요청 함수를 직접 쓰지 않는다.
+ * 화면은 허용된 주소 상수로 직접 부르는 함수를 넘긴다). 실패는 예외 대신 null(바깥 신호로 멈췄으면 { aborted: true }).
  * JSON이 아닌 답(HTML 200 쪽 등)은 json: null.
  */
 async function post(fetchImpl, url, body, timeoutMs, signal = null) {
@@ -157,7 +160,7 @@ export function handoffRequestBody({ payload, allowedFields, snapshotHash, sourc
  */
 export async function requestHandoff({
   endpoint = HANDOFF_ENDPOINT, payload, allowedFields, snapshotHash, sourceService, targetService, purpose, consentVersion,
-  idempotencyKey, fetchImpl = globalThis.fetch, storage = null, clock = null, timeoutMs = HANDOFF_TIMEOUT_MS, online = true, extra = null,
+  idempotencyKey, fetchImpl = null, storage = null, clock = null, timeoutMs = HANDOFF_TIMEOUT_MS, online = true, extra = null,
   signal = null,
 } = {}) {
   const requestBody = handoffRequestBody({ payload, allowedFields, snapshotHash, sourceService, targetService, purpose, consentVersion, idempotencyKey });
@@ -212,7 +215,7 @@ async function withdrawByToken(fetchImpl, base, handoffCode, withdrawToken, time
  *   skipped: 서버에 보낸 적 없음(임시 기록만) / failed: 서버에 닿지 못했거나 403 · 답이 온전하지 않음 · 토큰 없음(다시 시도)
  */
 export async function withdrawHandoff({
-  endpoint = HANDOFF_ENDPOINT, handoffCode, withdrawToken, localToken = '', pendingRecovery = null, fetchImpl = globalThis.fetch, storage = null,
+  endpoint = HANDOFF_ENDPOINT, handoffCode, withdrawToken, localToken = '', pendingRecovery = null, fetchImpl = null, storage = null,
   timeoutMs = HANDOFF_TIMEOUT_MS,
 } = {}) {
   let localCleared = clearSessionIfMatchCode(storage, [handoffCode, localToken]);

@@ -1,5 +1,5 @@
 /* 하루 3문제 관용구 — SYNK Flagship Design Floor (Pure Black #0b0b0b ↔ Pure White #ffffff, 1px hairlines, #fed027 accent) */
-@font-face{font-family:'SUIT Variable';src:url('./assets/suit-idiom.woff2?v=1') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'SUIT Variable';src:url('./assets/suit-idiom.woff2?v=2') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Inter Tight';src:url('./assets/InterTight-700.woff2?v=1') format('woff2');font-weight:700;font-display:swap}
 :root{
   --paper:#ffffff;--ink:#0b0b0b;--muted:#666666;--faint:#767676;--line:rgba(0,0,0,.10);--line-strong:rgba(0,0,0,.20);
@@ -154,6 +154,9 @@ main{max-width:540px;margin:0 auto;padding:20px 20px calc(44px + env(safe-area-i
 .learned .w{display:block;font-size:17px;font-weight:800;letter-spacing:-.02em}
 .learned .m{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--muted)}
 .learned .again{display:block;margin-top:4px;font-size:12.5px;font-weight:700;color:#0b0b0b}
+.secondary{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;margin:10px 0 0;padding:12px 20px;border:1px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:15.5px;font-weight:700;cursor:pointer;touch-action:manipulation;transition:background-color .15s,color .15s}
+@media(hover:hover){.secondary:hover{background:var(--accent);color:#0b0b0b}.secondary:hover .en{color:#0b0b0b}}
+.secondary .en{display:inline;margin:0;color:var(--muted);font-size:13px}
 .share-note{margin:10px 2px 0;font-size:13px;font-weight:600;color:var(--muted);min-height:1em}
 .copy-box{width:100%;margin-top:8px;padding:12px;border:1px solid var(--line-strong);border-radius:8px;font:inherit;font-size:14px;color:var(--ink);background:#ffffff}
 .tomorrow{text-wrap:balance;margin:26px 0 0;text-align:center;font-size:19px;font-weight:800;letter-spacing:-.02em}

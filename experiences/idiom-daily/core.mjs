@@ -3,6 +3,8 @@
 
 export const FORMATS = ['meaning', 'blank', 'literal'];
 export const STORE_KEY = 'synk.idiomDaily.v1';
+/** 다시 나온 말을 맞힌 뒤 한 번 더 확인하기까지의 날 수 */
+export const RECHECK_DAYS = 3;
 const ANCHOR = '2026-12-01'; // 이날 은행의 첫 세 문제가 나온다
 const KEEP_DAYS = 60;
 
@@ -37,7 +39,7 @@ export function dailyIds(items, key) {
 }
 
 export function emptyState() {
-  return { v: 1, days: {}, review: [] };
+  return { v: 1, days: {}, review: [], recheck: [] };
 }
 
 function cleanState(raw) {
@@ -49,14 +51,22 @@ function cleanState(raw) {
     }
   }
   if (Array.isArray(raw.review)) s.review = raw.review.filter((r) => r && typeof r.id === 'string' && typeof r.from === 'string');
+  if (Array.isArray(raw.recheck)) {
+    s.recheck = raw.recheck.filter((r) => r && typeof r.id === 'string' && typeof r.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.due));
+  }
   return s;
 }
 
-/** 오늘의 계획(문제 셋과 꼴). 어제까지 헷갈린 말이 있으면 첫 문제를 그것으로 바꾼다. */
+/**
+ * 오늘의 계획(문제 셋과 꼴). 어제까지 헷갈린 말이 있으면 첫 문제를 그것으로 바꾼다.
+ * 헷갈린 말이 없으면, 다시 맞힌 뒤 3일이 된 말(recheck) 하나를 첫 문제로 한 번 더 확인한다.
+ */
 export function planToday(items, key, state) {
   const ids = new Set(items.map((x) => x.id));
   const base = dailyIds(items, key);
-  const back = (state?.review || []).find((r) => ids.has(r.id) && r.from < key);
+  const missed = (state?.review || []).find((r) => ids.has(r.id) && r.from < key);
+  const due = missed ? null : (state?.recheck || []).find((r) => ids.has(r.id) && r.from < key && r.due <= key);
+  const back = missed || due;
   let order = base;
   let formats = [...FORMATS];
   let tag = null;
@@ -67,7 +77,7 @@ export function planToday(items, key, state) {
     const missedAt = FORMATS.indexOf(back.format);
     const first = FORMATS[mod(missedAt + 1, FORMATS.length)];
     formats = [first, ...FORMATS.filter((f) => f !== first)];
-    tag = back.from === addDays(key, -1) ? 'yesterday' : 'earlier';
+    tag = due ? 'recheck' : back.from === addDays(key, -1) ? 'yesterday' : 'earlier';
   }
   return order.map((id, i) => ({ id, format: formats[i], review: i === 0 ? tag : null }));
 }
@@ -89,7 +99,11 @@ export const nextIndex = (day) => day.a.findIndex((x) => x === null);
 export const isDone = (day) => !!day && day.a.length === 3 && day.a.every((x) => x !== null);
 export const score = (day) => day.a.filter((x) => x === true).length;
 
-/** 답을 적는다. 틀리면 다시 볼 말에 넣고, 다시 나온 말을 맞히면 뺀다. */
+/**
+ * 답을 적는다. 틀리면 다시 볼 말에 넣고, 다시 나온 말을 맞히면 뺀다.
+ * 다시 나온 말(yesterday, earlier)을 맞히면 3일 뒤 한 번 더 확인할 말(recheck)에 넣고,
+ * 3일 뒤 확인(recheck)까지 맞히면 완전히 뺀다. 틀리면 다시 볼 말로 되돌려 내일 또 낸다.
+ */
 export function answer(state, key, index, correct) {
   const s = cleanState(state);
   const day = s.days[key];
@@ -97,7 +111,15 @@ export function answer(state, key, index, correct) {
   day.a = day.a.map((x, i) => (i === index ? !!correct : x));
   const q = day.q[index];
   s.review = s.review.filter((r) => r.id !== q.id);
-  if (!correct) s.review.push({ id: q.id, from: key, format: q.format });
+  if (!correct) {
+    s.review.push({ id: q.id, from: key, format: q.format });
+    s.recheck = s.recheck.filter((r) => r.id !== q.id);
+  } else if (q.review === 'yesterday' || q.review === 'earlier') {
+    s.recheck = s.recheck.filter((r) => r.id !== q.id);
+    s.recheck.push({ id: q.id, from: key, due: addDays(key, RECHECK_DAYS), format: q.format });
+  } else if (q.review === 'recheck') {
+    s.recheck = s.recheck.filter((r) => r.id !== q.id);
+  }
   return s;
 }
 

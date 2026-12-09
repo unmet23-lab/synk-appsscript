@@ -4,7 +4,9 @@ import { GUEST_OWNER, ARRIVAL_ORIGIN, isDay, addDays, daysLeft, ownerOf, cleanTe
 
 export const ARRIVAL_KEY = 'synk-path-arrival-v1';
 export const ARRIVAL_VERSION = 1;
-export const ARRIVAL_CHECKED = '2026-12-04';
+export const ARRIVAL_CHECKED = '2026-12-09';
+/** 도착 첫 72시간(1~3일)에 볼 네 가지. 화면 맨 앞 묶음이고 한 번에 내 날짜에 넣을 수 있다. */
+export const FIRST72_IDS = Object.freeze(['arr-airport-sim', 'arr-emergency-stay', 'arr-school-checkin', 'arr-hikorea-book']);
 /** 표시 기준(규칙이 아니다): 이 날 수 안으로 다가오면 「곧」으로 보인다. */
 export const ARRIVAL_URGENT_DAYS = 14;
 /** 받는 입국일 범위(오늘에서 앞뒤로 며칠). 잘못 넣은 해를 막는 울타리다. */
@@ -17,8 +19,23 @@ const NHIS = { ko: '국민건강보험공단', en: 'National Health Insurance Se
 const TOPIK = { ko: '한국어능력시험(TOPIK)', en: 'TOPIK (Test of Proficiency in Korean)', url: 'https://www.topik.go.kr/' };
 
 // kind: legal = 법에 기한이 있는 절차, advice = 앱이 권하는 때, check = 본인 상황을 확인할 일, event = 일이 생긴 날부터 세는 의무. offset: 입국일에서 며칠 뒤(null이면 입국일로 세지 않는다).
+// 도착 첫 72시간(2026-12-09 확인). 모두 권장(advice)이고 법정 기한이 아니다.
+const FIRST72 = [
+  { id: 'arr-airport-sim', kind: 'advice', offset: 1, title: { ko: '공항 유심(eSIM) 개통과 교통카드 준비하기', en: 'Get an airport SIM (eSIM) and transit card' },
+    prep: { ko: '여권, 소액 현금이나 해외 결제 카드', en: 'Passport and cash or an international card' },
+    note: { ko: '도착 첫날 통신과 교통을 먼저 열어 두면 학교와 숙소 이동이 한결 수월해요.', en: 'Setting up mobile data and a transit card on day one makes getting to your housing and campus much easier.' }, source: STUDY },
+  { id: 'arr-emergency-stay', kind: 'advice', offset: 1, title: { ko: '숙소 확인서 챙기고 긴급번호(112, 119, 1345) 저장하기', en: 'Keep proof of stay and save 112, 119, 1345' },
+    prep: { ko: '숙소 주소, 기숙사 배정서나 임대차 계약서', en: 'Housing address and dorm confirmation or lease' },
+    note: { ko: '경찰 112, 응급 119, 외국인종합안내센터 1345를 연락처에 저장해 두고 사는 곳 확인서를 따로 보관하세요.', en: 'Save 112 (police), 119 (emergency) and 1345 (immigration contact center), and keep your proof of stay handy.' }, source: HIKOREA },
+  { id: 'arr-school-checkin', kind: 'advice', offset: 3, title: { ko: '학교 국제처 방문과 재학증명서 발급일 확인하기', en: 'Check in with your international office' },
+    prep: { ko: '여권, 표준입학허가서', en: 'Passport and Certificate of Admission' },
+    note: { ko: '재학증명서는 은행 계좌와 외국인등록 신청에 필요하므로 오리엔테이션과 발급 가능 날짜를 먼저 확인하세요.', en: 'You will need an enrollment certificate for banking and residence registration, so confirm orientation and issue dates early.' }, source: STUDY },
+  { id: 'arr-hikorea-book', kind: 'advice', offset: 3, title: { ko: '하이코리아 방문예약 빈자리 먼저 확인하기', en: 'Check HiKorea visit reservation slots early' },
+    prep: { ko: '여권, 체류지 주소', en: 'Passport and Korean address' },
+    note: { ko: '학기 초에는 출입국 방문예약 자리가 빨리 차요. 90일 넘게 머물 계획이라면 첫 72시간 안에 예약 가능한 날짜를 먼저 보세요.', en: 'Immigration visit slots fill quickly at the start of term. If you plan to stay over 90 days, check available dates within your first 72 hours.' }, source: HIKOREA }
+].map((m) => ({ ...m, checkedAt: '2026-12-09' }));
 const deepFreeze = (v) => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };
-export const ARRIVAL_MILESTONES = deepFreeze([
+export const ARRIVAL_MILESTONES = deepFreeze([...FIRST72, ...[
   { id: 'sim-bank-prep', kind: 'advice', offset: 7, title: { ko: '유심 개통과 사는 곳 서류 챙기기', en: 'Get a SIM and proof of address' },
     prep: { ko: '여권, 거주지 계약서나 기숙사 확인서', en: 'Passport, plus a lease or dormitory certificate' },
     note: { ko: '휴대폰 번호와 사는 곳 서류는 뒤의 절차에서 자주 쓰여요.', en: 'You will often need a phone number and proof of address for the next steps.' }, source: STUDY },
@@ -40,11 +57,12 @@ export const ARRIVAL_MILESTONES = deepFreeze([
   { id: 'topik-validity', kind: 'check', offset: null, title: { ko: '한국어능력시험(TOPIK) 성적 유효기간 확인하기', en: 'Check your TOPIK (Korean test) score validity' },
     prep: { ko: '성적증명서의 발표일과 유효기간', en: 'Result date and validity on your score report' },
     note: { ko: '성적은 발표일부터 2년 동안 유효해요. 졸업과 비자에 쓸 때까지 남는지 보세요.', en: 'Scores are valid for two years from the result date. Check that yours lasts until graduation or your visa application.' }, source: TOPIK }
-].map((m) => ({ ...m, checkedAt: '2026-12-04' })));
+].map((m) => ({ ...m, checkedAt: '2026-12-04' }))]);
 const IDS = ARRIVAL_MILESTONES.map((m) => m.id);
 
-/** 화면의 묶음 셋(보이는 순서). */
+/** 화면의 묶음 넷(보이는 순서). */
 export const ARRIVAL_GROUPS = deepFreeze([
+  { id: 'first72', ids: ['arr-airport-sim', 'arr-emergency-stay', 'arr-school-checkin', 'arr-hikorea-book'], ko: '도착 첫 72시간 (1~3일)', en: 'First 72 hours (Days 1 to 3)' },
   { id: 'legal', ids: ['arc-apply', 'address-report'], ko: '법정 기한과 신고', en: 'Legal deadlines and reports' },
   { id: 'life', ids: ['sim-bank-prep', 'bank-account', 'nhis-check'], ko: '도착 뒤 생활 준비', en: 'Settling in' },
   { id: 'study', ids: ['part-time-permit', 'topik-validity'], ko: '학업과 취업 확인', en: 'Study and work checks' }
@@ -115,6 +133,19 @@ export function arrivalTaskState(item, tasks) {
   const user = arrivalTaskUser(item, tasks);
   if (!user) return { act: 'add', task: null, clash: false };
   return item.dueDate && user.day !== item.dueDate ? { act: 'add', task: user, clash: true } : { act: 'in', task: user, clash: false };
+}
+/**
+ * 첫 72시간 네 가지가 내 날짜에 얼마나 들어 있는지. inMyDates: 이미 있는 수, pendingIds: 새로 넣을 것, updateIds: 이 화면이 넣은 할 일의 날짜를 맞출 것.
+ * 입국일이 없으면(plan.valid가 거짓) 날짜를 셀 수 없어 allSynced는 거짓이다.
+ */
+export function first72Summary(plan, tasks) {
+  const list = Array.isArray(tasks) ? tasks : [], pendingIds = [], updateIds = [];
+  let inMyDates = 0;
+  for (const id of FIRST72_IDS) {
+    const m = plan.items.find((i) => i.id === id), act = arrivalTaskState(m, list).act;
+    if (act === 'in') inMyDates++; else if (act === 'update') updateIds.push(id); else pendingIds.push(id);
+  }
+  return { total: FIRST72_IDS.length, inMyDates, pendingIds, updateIds, allSynced: !!plan.valid && pendingIds.length + updateIds.length === 0 };
 }
 
 /** 탭 저장소. createSettleStore와 같은 규칙: 주인(손님 또는 계정 ID)을 함께 적고, 주인 표시가 깨졌으면 값을 버린다. */

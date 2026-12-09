@@ -6,7 +6,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const 공개도구 = import('../tools/사이트방문/공개사본.mjs');
 
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/';
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/';
+const 맞춤진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'];
 const 복사앱 = [
   'function renderFill() {',
   '  async function doCopy() {',
@@ -87,7 +88,8 @@ test('SHIFT는 실제 복사의 성공 분기 하나를 확인하고 자산이�
   적기('index.html', '<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>');
   적기('app.js', 복사앱);
   적기('core.mjs','export {};'); 적기('data.mjs','export {};');
-  assert.throws(() => 공개사본({원본, 기준, 출력, 경로:업무}), /style\.css.*suit-one-task\.woff2/);
+  assert.throws(() => 공개사본({원본, 기준, 출력, 경로:업무}), /style\.css, share-card\.mjs, assets\/suit-one-task\.woff2/);
+  적기('share-card.mjs', 'export const buildShareCardModel = () => null;');
   assert.equal(fs.existsSync(출력), false);
   적기('style.css', 'body{}'); 적기('assets/suit-one-task.woff2','fixture');
   assert.throws(() => 공개사본({원본, 기준, 출력, 경로:업무}), /OFL\.txt/);
@@ -112,11 +114,11 @@ test('두 실제 화면을 이어서 준비하면 같은 측정 목록에 들어
   공개사본({ 원본, 경로: 업무, 기준: path.join(출력, 'site-visit-scope.json'), 출력: 다음 });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(다음, 'site-visit-scope.json'))).measured, ['/', 관용구, 업무]);
   const 화면 = path.join(다음, 'shift/ai-one-task');
-  for (const 파일 of ['style.css', 'core.mjs', 'data.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt']) {
+  for (const 파일 of ['style.css', 'core.mjs', 'data.mjs', 'share-card.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt']) {
     assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)));
   }
   assert.match(fs.readFileSync(path.join(화면, 'core-action.mjs'), 'utf8'), /ai_one_task_copy/);
-  assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'core-action.mjs', 'core.mjs', 'data.mjs', 'index.html', 'style.css']);
+  assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'core-action.mjs', 'core.mjs', 'data.mjs', 'index.html', 'share-card.mjs', 'style.css']);
 });
 
 test('중첩 import와 fetch, CSS 참조가 공개 파일 안에서 확정될 때만 후보를 만든다', async t => {
@@ -214,11 +216,17 @@ const 진단감사 = `export const AUDIT_URL = '${진단주소}';\nexport const 
 const 인계주소 = 'https://workspace.synk.im/api/public/handoff/redeem';
 const 진단인계 = `export const HANDOFF_REDEEM_URL = '${인계주소}';\nexport async function redeem({ fetchImpl } = {}) { return fetchImpl ? fetchImpl('x', {}) : null; }\n`;
 
-test('화면 등록표는 네 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
+test('화면 등록표는 다섯 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
-  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학]);
+  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단]);
   assert.deepEqual([...화면규칙.values()].map(r => [r.행동, r.방문필수]),
-    [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false], ['path_study_check_copy', false]]);
+    [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false], ['path_study_check_copy', false],
+      ['boss_diagnosis_copy', true]]);
+  assert.ok(화면규칙.get(관용구).필수파일.includes('share-card.mjs'));
+  assert.ok(화면규칙.get(업무).필수파일.includes('share-card.mjs'));
+  assert.deepEqual(화면규칙.get(맞춤진단).필수파일, 맞춤진단필수);
+  assert.match(행동모듈(맞춤진단), /boss_diagnosis_copy/);
+  assert.match(행동모듈(맞춤진단), /\/diagnosis\//);
   assert.deepEqual(화면규칙.get(진단).필수파일, 진단필수);
   const 목록 = require('../tools/사이트방문/핵심행동목록.json');
   for (const [쪽, 규칙] of 화면규칙) assert.ok(목록[쪽].includes(규칙.행동), 쪽);
@@ -632,4 +640,153 @@ test('관용구 사본은 data.json이 가리키는 소리만 싣고, 소리 폴
   fs.writeFileSync(빠질, 바이트);
   fs.rmSync(소리, { recursive: true, force: true });
   다시(/폴더를 읽을 수 없습니다/);
+});
+
+// ── 60초 진단(/diagnosis/): 문서 전체 복사 성공 · synk.im 공용 자산 · 이어받기 두 주소 ──
+const 맞춤진단원본 = path.resolve(__dirname, '../experiences/boss-diagnosis');
+const 인계발급 = 'https://workspace.synk.im/api/public/handoff';
+const 인계철회 = 'https://workspace.synk.im/api/public/handoff/withdraw';
+
+test('60초 진단 공개 후보는 실제 원본의 문서 전체 복사 성공 분기 한 곳에만 송신을 넣고 공용 자산과 공식 주소만 사본 밖으로 둔다', async t => {
+  const { 공개사본, 화면앱 } = await 공개도구;
+  const { 기준, 출력 } = 시험자리(t);
+  const 원문 = fs.readFileSync(path.join(맞춤진단원본, 'app.js'), 'utf8');
+  공개사본({ 원본: 맞춤진단원본, 기준, 출력, 경로: 맞춤진단 });
+  const 화면 = path.join(출력, 'diagnosis');
+  const 받아 = 이름 => fs.readFileSync(path.join(화면, 이름), 'utf8');
+  assert.equal(fs.readFileSync(path.join(맞춤진단원본, 'app.js'), 'utf8'), 원문);
+  assert.deepEqual(파일목록(화면), ['app.js', 'core-action.mjs', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'index.html', 'share-card.mjs', 'style.css']);
+  const 사본 = 받아('app.js');
+  assert.equal(사본.split('./core-action.mjs').length, 2);
+  const 복사 = 사본.slice(사본.indexOf('  async function doCopy()'));
+  assert.match(복사, /const ok = await copyText\(d\.text\);\n {4}if \(ok\) \{\n {6}import\('\.\/core-action\.mjs'\)\.then\(module => module\.sendCoreAction\(\)\)\.catch\(\(\) => \{\}\);/);
+  assert.ok(!복사.slice(복사.indexOf('} else {'), 복사.indexOf('\n  }\n')).includes('core-action'));
+  assert.match(받아('core-action.mjs'), /행동: 'boss_diagnosis_copy'/);
+  assert.match(받아('core-action.mjs'), /const page = "\/diagnosis\/";/);
+  // 원본이 방문 송신을 직접 싣는다(방문필수). 사본에 한 번만 있다
+  assert.equal((받아('index.html').match(/visit-count\.js\?v=37cff7e301e4/g) || []).length, 1);
+  assert.match(받아('index.html'), /<link rel="canonical" href="https:\/\/synk\.im\/diagnosis\/">/);
+  for (const 파일 of 맞춤진단필수.filter(f => !['app.js', 'index.html'].includes(f))) {
+    assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(맞춤진단원본, 파일)), 파일);
+  }
+  // 바깥 요청은 handoff-client.mjs가 내보낸 두 주소 상수를 app.js가 fetch 첫 인자로 그대로 넘기는 두 곳뿐이다
+  assert.match(받아('handoff-client.mjs'), /^export const HANDOFF_ENDPOINT = 'https:\/\/workspace\.synk\.im\/api\/public\/handoff';$/m);
+  assert.match(받아('handoff-client.mjs'), /^export const HANDOFF_WITHDRAW_URL = 'https:\/\/workspace\.synk\.im\/api\/public\/handoff\/withdraw';$/m);
+  assert.ok(!/globalThis\.fetch|\bfetch\(/.test(받아('handoff-client.mjs')), 'handoff-client.mjs는 전역 요청 함수를 직접 쓰지 않는다');
+  assert.deepEqual([...사본.matchAll(/\bfetch\(([^,)]*)/g)].map(m => m[1]), ['HANDOFF_WITHDRAW_URL', 'HANDOFF_ENDPOINT']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 맞춤진단]);
+  assert.throws(() => 화면앱(맞춤진단, 사본), /이미/);
+  const 원문LF = 원문.replaceAll('\r\n', '\n');
+  for (const 수정 of [원문LF.replace('    if (ok) { flash(copyBtn', '    if (!ok) { flash(copyBtn'),
+    원문LF.replace('const ok = await copyText(d.text);', 'const ok = await copyText(d.title);'),
+    원문LF.replace('    const ok = await copyText(d.text);\n    if (ok)', '    const ok = await copyText(d.text);\n    note = "";\n    if (ok)')]) {
+    assert.notEqual(수정, 원문LF, '변형이 원문에 실제로 들어가야 한다');
+    assert.throws(() => 화면앱(맞춤진단, 수정), /한 곳|달라졌/);
+  }
+});
+
+test('60초 진단은 등록한 공용 자산과 이 화면의 canonical만 사본 밖 주소로 받고, 그 밖의 절대 경로와 외부 주소는 막는다', async t => {
+  const { 공개사본, 화면HTML } = await 공개도구;
+  const 파일들 = new Map([['app.js', ''], ['style.css', '']]);
+  const 방문 = '<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>';
+  const 문서 = 머리 => '<!doctype html><html><head>' + 머리 + '<link rel="stylesheet" href="./style.css?v=4"><script type="module" src="./app.js?v=4"></script>' + 방문 + '</head><body></body></html>';
+  for (const 머리 of [
+    '<link rel="canonical" href="https://synk.im/diagnosis/">',
+    '<link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">',
+    '<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">',
+    '<link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>',
+    '<img src="/assets/v13/img/synk-master-dark.svg" alt="SYNK">',
+  ]) assert.doesNotThrow(() => 화면HTML(문서(머리), 파일들, 맞춤진단), 머리);
+  for (const 머리 of [
+    '<link rel="canonical" href="https://synk.im/studio/fit/">',
+    '<link rel="canonical" href="https://evil.example/diagnosis/">',
+    '<link rel="canonical alternate" href="https://synk.im/diagnosis/">',
+    '<link rel="stylesheet" href="https://synk.im/diagnosis/">',
+    '<link rel="icon" href="/assets/v13/img/other.svg">',
+    '<link rel="preload" href="/assets/v13/fonts/SUIT.woff2?v=2" as="font">',
+    '<script type="module" src="/assets/v13/img/favicon.svg"></script>',
+    '<img src="https://synk.im/assets/v13/img/synk-master-dark.svg">',
+    '<img src="./assets/missing.png">',
+  ]) assert.throws(() => 화면HTML(문서(머리), 파일들, 맞춤진단), /공개 사본에 없는 자산/, 머리);
+  // 다른 화면은 공용 자산을 받지 않는다(기존 규칙 그대로). canonical은 그 화면 자기 주소일 때만 받는다(내려받는 자산이 아니다)
+  assert.throws(() => 화면HTML(문서('<link rel="icon" href="/assets/v13/img/favicon.svg">'), 파일들, 업무), /공개 사본에 없는 자산/);
+  assert.doesNotThrow(() => 화면HTML(문서('<link rel="canonical" href="https://synk.im/shift/ai-one-task/">'), 파일들, 업무));
+  assert.throws(() => 화면HTML(문서('<link rel="canonical" href="https://synk.im/diagnosis/">'), 파일들, 업무), /공개 사본에 없는 자산/);
+
+  // CSS url()도 등록한 공용 자산만 받고, 모듈 import에는 공용 자산을 쓰지 못한다
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '원본');
+  fs.cpSync(맞춤진단원본, 원본, { recursive: true });
+  let 차례 = 0;
+  const 만들기 = () => 공개사본({ 원본, 기준, 출력: `${출력}-${차례++}`, 경로: 맞춤진단 });
+  const css = path.join(원본, 'style.css'), js = path.join(원본, 'share-card.mjs');
+  const 스타일 = fs.readFileSync(css, 'utf8'), 카드 = fs.readFileSync(js, 'utf8');
+  assert.ok(fs.existsSync(만들기()));
+  for (const [파일, 앞, 이유] of [
+    [css, "@font-face{font-family:x;src:url('/assets/v13/fonts/Other.woff2')}", /Other\.woff2/],
+    [css, "body{background:url('https://synk.im/assets/v13/img/favicon.svg')}", /favicon\.svg/],
+    [js, "import '/assets/v13/img/favicon.svg';", /favicon\.svg/],
+  ]) {
+    fs.writeFileSync(파일, 앞 + '\n' + (파일 === css ? 스타일 : 카드));
+    const 자리 = `${출력}-${차례}`;
+    assert.throws(만들기, 이유);
+    assert.equal(fs.existsSync(자리), false);
+    fs.writeFileSync(파일, 파일 === css ? 스타일 : 카드);
+  }
+});
+
+test('60초 진단의 바깥 fetch는 handoff-client.mjs의 두 주소 상수를 그대로 넘길 때만 되고, 모듈의 전역 fetch 기본값이나 다른 주소는 막는다', async t => {
+  const { 공개사본 } = await 공개도구;
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '원본');
+  fs.cpSync(맞춤진단원본, 원본, { recursive: true });
+  const 인계 = path.join(원본, 'handoff-client.mjs'), 앱 = path.join(원본, 'app.js');
+  const 인계원문 = fs.readFileSync(인계, 'utf8'), 앱원문 = fs.readFileSync(앱, 'utf8');
+  let 차례 = 0;
+  const 만들기 = () => 공개사본({ 원본, 기준, 출력: `${출력}-${차례++}`, 경로: 맞춤진단 });
+  assert.ok(fs.existsSync(만들기()));
+  for (const [파일, 바꿈, 이유, 무엇] of [
+    [인계, 인계원문.replace('fetchImpl = null, storage = null, clock', 'fetchImpl = globalThis.fetch, storage = null, clock'), /간접 fetch/, '전역 fetch 기본값'],
+    [인계, 인계원문.replace(`'${인계철회}'`, "'https://evil.example/withdraw'"), /HANDOFF_WITHDRAW_URL/, '철회 주소가 다름'],
+    [인계, 인계원문.replace(`export const HANDOFF_WITHDRAW_URL = '${인계철회}';`, `export let HANDOFF_WITHDRAW_URL = '${인계철회}';`), /HANDOFF_WITHDRAW_URL/, 'let'],
+    [인계, 인계원문.replace(`export const HANDOFF_ENDPOINT = '${인계발급}';`, `export const HANDOFF_ENDPOINT = '${인계발급}/';`), /HANDOFF_ENDPOINT/, '발급 주소가 다름'],
+    [앱, 앱원문.replace('fetch(HANDOFF_WITHDRAW_URL, init)', 'fetch(url, init)'), /주소를 확정할 수 없습니다/, '받은 주소를 그대로 fetch'],
+    [앱, 앱원문.replace('fetch(HANDOFF_ENDPOINT, init)', 'fetch(HANDOFF_ENDPOINT + "/x", init)'), /주소를 확정할 수 없습니다/, '주소를 식으로 바꿈'],
+    [앱, 앱원문.replace("try { return name === 'sessionStorage' ? window.sessionStorage : window.localStorage; }", 'try { return window[name]; }'), /전역 객체의 간접 참조/, '계산된 전역 속성'],
+  ]) {
+    assert.notEqual(바꿈, 파일 === 인계 ? 인계원문 : 앱원문, 무엇);
+    fs.writeFileSync(파일, 바꿈);
+    const 자리 = `${출력}-${차례}`;
+    assert.throws(만들기, 이유, 무엇);
+    assert.equal(fs.existsSync(자리), false, 무엇);
+    fs.writeFileSync(파일, 파일 === 인계 ? 인계원문 : 앱원문);
+  }
+});
+
+test('다섯 화면을 이어서 준비하면 같은 측정 목록에 차례대로 들어가고 공유 카드 모듈이 세 체험 사본에 함께 실린다', async t => {
+  const { 공개사본 } = await 공개도구;
+  await 유학동기화;
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 차례 = [[관용구, '../experiences/idiom-daily'], [업무, '../experiences/ai-one-task'], [진단, '../experiences/studio-fit'],
+    [유학, '../experiences/study-cost-check'], [맞춤진단, '../experiences/boss-diagnosis']];
+  let 앞기준 = 기준, 마지막 = null;
+  차례.forEach(([경로, 원본], i) => {
+    const 자리 = i ? path.join(폴더, '다음' + i) : 출력;
+    공개사본({ 원본: path.resolve(__dirname, 원본), 경로, 기준: 앞기준, 출력: 자리 });
+    앞기준 = path.join(자리, 'site-visit-scope.json');
+    마지막 = 자리;
+    if ([관용구, 업무, 맞춤진단].includes(경로)) {
+      assert.ok(fs.existsSync(path.join(자리, 경로.slice(1), 'share-card.mjs')), 경로);
+    }
+  });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(마지막, 'site-visit-scope.json'))).measured, ['/', 관용구, 업무, 진단, 유학, 맞춤진단]);
+});
+
+test('화면HTML은 link의 imagesrcset 후보 주소도 자산 목록과 공용자산 기준으로 검증한다(D1)', async () => {
+  const { 화면HTML } = await 공개도구;
+  const 파일들 = new Map([['app.js', Buffer.from('')], ['style.css', Buffer.from('')]]);
+  const 틀 = extra => `<!doctype html><html><head><link rel="stylesheet" href="./style.css">${extra}<script type="module" src="./app.js"></script><script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script></head><body></body></html>`;
+  assert.throws(() => 화면HTML(틀('<link rel="preload" as="image" href="/assets/v13/img/favicon.svg" imagesrcset="https://evil.example/a.png 1x">'), 파일들, 맞춤진단), /evil\.example/);
+  assert.throws(() => 화면HTML(틀('<link rel="preload" as="image" imagesrcset="/assets/v13/img/other.svg 1x">'), 파일들, 맞춤진단), /other\.svg/);
+  assert.ok(화면HTML(틀('<link rel="preload" as="image" imagesrcset="/assets/v13/img/favicon.svg 1x">'), 파일들, 맞춤진단));
 });
