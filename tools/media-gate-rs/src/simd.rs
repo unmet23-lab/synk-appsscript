@@ -701,6 +701,626 @@ pub unsafe fn pcm_s16le_energy_peak_sse2(samples: &[i16]) -> (f64, f64) {
     (sum_sq as f64 / (32768.0 * 32768.0), max_abs as f64 / 32768.0)
 }
 
+// ============================================================================
+// 공통: 5~7번 커널의 실행 경로 선택
+// ============================================================================
+
+/// 5~7번 커널이 고르는 실행 경로. 세 경로는 원소마다 같은 연산 순서를 밟아 비트 단위로 같은 값을 낸다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SimdLevel {
+    Avx2,
+    Sse2,
+    Scalar,
+}
+
+/// 이 CPU에서 쓸 수 있는 가장 넓은 경로.
+pub fn simd_level() -> SimdLevel {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            return SimdLevel::Avx2;
+        }
+        if std::arch::is_x86_feature_detected!("sse2") {
+            return SimdLevel::Sse2;
+        }
+    }
+    SimdLevel::Scalar
+}
+
+/// 요청한 경로를 이 CPU가 못 쓰면 스칼라로 내린다(지원하지 않는 target_feature 함수 호출 방지).
+fn usable(level: SimdLevel) -> SimdLevel {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        match level {
+            SimdLevel::Avx2 if std::arch::is_x86_feature_detected!("avx2") => return SimdLevel::Avx2,
+            SimdLevel::Sse2 if std::arch::is_x86_feature_detected!("sse2") => return SimdLevel::Sse2,
+            _ => {}
+        }
+    }
+    let _ = level;
+    SimdLevel::Scalar
+}
+
+// ============================================================================
+// 5. sum_sq_f32_to_f64 / 6. mse_diff_f32: NumPy pairwise_sum과 같은 순서의 f64 누적
+// ============================================================================
+//
+// NumPy `np.add.reduce`(float64, 연속 1차원)는 128개 이하 덩이를 8칸 누적기 r[i % 8]로 더한 뒤
+// ((r0+r1)+(r2+r3))+((r4+r5)+(r6+r7))로 합치고 나머지를 차례로 더한다. 128개를 넘으면 반(8의 배수로 내림)씩
+// 나눠 재귀로 더한다. 8칸 누적기는 AVX2 `__m256d` 두 개(4칸 × 2) · SSE2 `__m128d` 네 개(2칸 × 4)와 정확히 겹치므로
+// 세 경로가 비트 단위로 같고, `np.mean(seg.astype(np.float64) ** 2)`와도 비트 단위로 같다(바탕잡음.py RMS).
+// 곱과 덧셈은 따로 반올림한다(FMA를 가정하지 않는다 — AVX2만으로 동작).
+
+const PW_BLOCKSIZE: usize = 128;
+
+#[inline]
+fn pairwise<F: Fn(usize, usize) -> f64 + Copy>(lo: usize, n: usize, leaf: F) -> f64 {
+    if n <= PW_BLOCKSIZE {
+        return leaf(lo, n);
+    }
+    let mut n2 = n / 2;
+    n2 -= n2 % 8;
+    pairwise(lo, n2, leaf) + pairwise(lo + n2, n - n2, leaf)
+}
+
+#[inline(always)]
+fn combine8(r: &[f64; 8]) -> f64 {
+    ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
+}
+
+#[inline(always)]
+fn leaf_scalar<G: Fn(usize) -> f64>(lo: usize, n: usize, g: G) -> f64 {
+    if n < 8 {
+        let mut res = 0.0_f64;
+        for i in 0..n {
+            res += g(lo + i);
+        }
+        return res;
+    }
+    let mut r = [0.0_f64; 8];
+    for (j, slot) in r.iter_mut().enumerate() {
+        *slot = g(lo + j);
+    }
+    let end = n - n % 8;
+    let mut i = 8;
+    while i < end {
+        for (j, slot) in r.iter_mut().enumerate() {
+            *slot += g(lo + i + j);
+        }
+        i += 8;
+    }
+    let mut res = combine8(&r);
+    while i < n {
+        res += g(lo + i);
+        i += 1;
+    }
+    res
+}
+
+/// NumPy와 같은 순서로 f64 슬라이스를 더한다(`np.sum` · `np.mean` 분자와 비트 단위로 같다).
+pub fn np_pairwise_sum_f64(x: &[f64]) -> f64 {
+    pairwise(0, x.len(), |lo, n| leaf_scalar(lo, n, |i| x[i]))
+}
+
+/// `sum((x as f64)^2)` — f32 표본을 f64로 넓혀 제곱합을 누적한다.
+pub fn sum_sq_f32_to_f64(samples: &[f32]) -> f64 {
+    sum_sq_f32_to_f64_with(simd_level(), samples)
+}
+
+pub fn sum_sq_f32_to_f64_with(level: SimdLevel, x: &[f32]) -> f64 {
+    let level = usable(level);
+    pairwise(0, x.len(), |lo, n| {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            match level {
+                SimdLevel::Avx2 => return unsafe { leaf_sq_avx2(x, lo, n) },
+                SimdLevel::Sse2 => return unsafe { leaf_sq_sse2(x, lo, n) },
+                SimdLevel::Scalar => {}
+            }
+        }
+        let _ = level;
+        leaf_scalar(lo, n, |i| {
+            let d = x[i] as f64;
+            d * d
+        })
+    })
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn leaf_sq_avx2(x: &[f32], lo: usize, n: usize) -> f64 {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    assert!(lo + n <= x.len());
+    if n < 8 {
+        return leaf_scalar(lo, n, |i| {
+            let d = x[i] as f64;
+            d * d
+        });
+    }
+    let p = x.as_ptr().add(lo);
+    let l0 = _mm256_cvtps_pd(_mm_loadu_ps(p));
+    let l1 = _mm256_cvtps_pd(_mm_loadu_ps(p.add(4)));
+    let mut a0 = _mm256_mul_pd(l0, l0);
+    let mut a1 = _mm256_mul_pd(l1, l1);
+    let end = n - n % 8;
+    let mut i = 8usize;
+    while i < end {
+        let l0 = _mm256_cvtps_pd(_mm_loadu_ps(p.add(i)));
+        let l1 = _mm256_cvtps_pd(_mm_loadu_ps(p.add(i + 4)));
+        a0 = _mm256_add_pd(a0, _mm256_mul_pd(l0, l0));
+        a1 = _mm256_add_pd(a1, _mm256_mul_pd(l1, l1));
+        i += 8;
+    }
+    let mut r = [0.0_f64; 8];
+    _mm256_storeu_pd(r.as_mut_ptr(), a0);
+    _mm256_storeu_pd(r.as_mut_ptr().add(4), a1);
+    let mut res = combine8(&r);
+    while i < n {
+        let d = *p.add(i) as f64;
+        res += d * d;
+        i += 1;
+    }
+    res
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "sse2")]
+unsafe fn leaf_sq_sse2(x: &[f32], lo: usize, n: usize) -> f64 {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    assert!(lo + n <= x.len());
+    if n < 8 {
+        return leaf_scalar(lo, n, |i| {
+            let d = x[i] as f64;
+            d * d
+        });
+    }
+    let p = x.as_ptr().add(lo);
+    let load8 = |off: usize| -> [__m128d; 4] {
+        let q0 = _mm_loadu_ps(p.add(off));
+        let q1 = _mm_loadu_ps(p.add(off + 4));
+        [
+            _mm_cvtps_pd(q0),
+            _mm_cvtps_pd(_mm_movehl_ps(q0, q0)),
+            _mm_cvtps_pd(q1),
+            _mm_cvtps_pd(_mm_movehl_ps(q1, q1)),
+        ]
+    };
+    let d = load8(0);
+    let mut acc = [
+        _mm_mul_pd(d[0], d[0]),
+        _mm_mul_pd(d[1], d[1]),
+        _mm_mul_pd(d[2], d[2]),
+        _mm_mul_pd(d[3], d[3]),
+    ];
+    let end = n - n % 8;
+    let mut i = 8usize;
+    while i < end {
+        let d = load8(i);
+        for k in 0..4 {
+            acc[k] = _mm_add_pd(acc[k], _mm_mul_pd(d[k], d[k]));
+        }
+        i += 8;
+    }
+    let mut r = [0.0_f64; 8];
+    for (k, v) in acc.iter().enumerate() {
+        _mm_storeu_pd(r.as_mut_ptr().add(2 * k), *v);
+    }
+    let mut res = combine8(&r);
+    while i < n {
+        let d = *p.add(i) as f64;
+        res += d * d;
+        i += 1;
+    }
+    res
+}
+
+/// `mean((a[i] - b[i])^2)` — 두 f32 값을 f64로 넓혀 뺀 뒤 제곱해 NumPy 순서로 누적한다. 길이가 다르면 짧은 쪽까지, 비면 NaN.
+pub fn mse_diff_f32(a: &[f32], b: &[f32]) -> f64 {
+    mse_diff_f32_with(simd_level(), a, b)
+}
+
+pub fn mse_diff_f32_with(level: SimdLevel, a: &[f32], b: &[f32]) -> f64 {
+    let n = a.len().min(b.len());
+    if n == 0 {
+        return f64::NAN;
+    }
+    let (a, b) = (&a[..n], &b[..n]);
+    let level = usable(level);
+    let total = pairwise(0, n, |lo, len| {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            match level {
+                SimdLevel::Avx2 => return unsafe { leaf_diff_sq_avx2(a, b, lo, len) },
+                SimdLevel::Sse2 => return unsafe { leaf_diff_sq_sse2(a, b, lo, len) },
+                SimdLevel::Scalar => {}
+            }
+        }
+        let _ = level;
+        leaf_scalar(lo, len, |i| {
+            let d = a[i] as f64 - b[i] as f64;
+            d * d
+        })
+    });
+    total / n as f64
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn leaf_diff_sq_avx2(a: &[f32], b: &[f32], lo: usize, n: usize) -> f64 {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    assert!(lo + n <= a.len() && lo + n <= b.len());
+    let scalar = |i: usize| {
+        let d = a[i] as f64 - b[i] as f64;
+        d * d
+    };
+    if n < 8 {
+        return leaf_scalar(lo, n, scalar);
+    }
+    let pa = a.as_ptr().add(lo);
+    let pb = b.as_ptr().add(lo);
+    let diff4 = |off: usize| _mm256_sub_pd(_mm256_cvtps_pd(_mm_loadu_ps(pa.add(off))), _mm256_cvtps_pd(_mm_loadu_ps(pb.add(off))));
+    let d0 = diff4(0);
+    let d1 = diff4(4);
+    let mut a0 = _mm256_mul_pd(d0, d0);
+    let mut a1 = _mm256_mul_pd(d1, d1);
+    let end = n - n % 8;
+    let mut i = 8usize;
+    while i < end {
+        let d0 = diff4(i);
+        let d1 = diff4(i + 4);
+        a0 = _mm256_add_pd(a0, _mm256_mul_pd(d0, d0));
+        a1 = _mm256_add_pd(a1, _mm256_mul_pd(d1, d1));
+        i += 8;
+    }
+    let mut r = [0.0_f64; 8];
+    _mm256_storeu_pd(r.as_mut_ptr(), a0);
+    _mm256_storeu_pd(r.as_mut_ptr().add(4), a1);
+    let mut res = combine8(&r);
+    while i < n {
+        res += scalar(lo + i);
+        i += 1;
+    }
+    res
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "sse2")]
+unsafe fn leaf_diff_sq_sse2(a: &[f32], b: &[f32], lo: usize, n: usize) -> f64 {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    assert!(lo + n <= a.len() && lo + n <= b.len());
+    let scalar = |i: usize| {
+        let d = a[i] as f64 - b[i] as f64;
+        d * d
+    };
+    if n < 8 {
+        return leaf_scalar(lo, n, scalar);
+    }
+    let pa = a.as_ptr().add(lo);
+    let pb = b.as_ptr().add(lo);
+    let diff8 = |off: usize| -> [__m128d; 4] {
+        let qa0 = _mm_loadu_ps(pa.add(off));
+        let qa1 = _mm_loadu_ps(pa.add(off + 4));
+        let qb0 = _mm_loadu_ps(pb.add(off));
+        let qb1 = _mm_loadu_ps(pb.add(off + 4));
+        [
+            _mm_sub_pd(_mm_cvtps_pd(qa0), _mm_cvtps_pd(qb0)),
+            _mm_sub_pd(_mm_cvtps_pd(_mm_movehl_ps(qa0, qa0)), _mm_cvtps_pd(_mm_movehl_ps(qb0, qb0))),
+            _mm_sub_pd(_mm_cvtps_pd(qa1), _mm_cvtps_pd(qb1)),
+            _mm_sub_pd(_mm_cvtps_pd(_mm_movehl_ps(qa1, qa1)), _mm_cvtps_pd(_mm_movehl_ps(qb1, qb1))),
+        ]
+    };
+    let d = diff8(0);
+    let mut acc = [
+        _mm_mul_pd(d[0], d[0]),
+        _mm_mul_pd(d[1], d[1]),
+        _mm_mul_pd(d[2], d[2]),
+        _mm_mul_pd(d[3], d[3]),
+    ];
+    let end = n - n % 8;
+    let mut i = 8usize;
+    while i < end {
+        let d = diff8(i);
+        for k in 0..4 {
+            acc[k] = _mm_add_pd(acc[k], _mm_mul_pd(d[k], d[k]));
+        }
+        i += 8;
+    }
+    let mut r = [0.0_f64; 8];
+    for (k, v) in acc.iter().enumerate() {
+        _mm_storeu_pd(r.as_mut_ptr().add(2 * k), *v);
+    }
+    let mut res = combine8(&r);
+    while i < n {
+        res += scalar(lo + i);
+        i += 1;
+    }
+    res
+}
+
+// ============================================================================
+// 7. gaussian_blur_f32_2d: OpenCV `cv2.GaussianBlur(g, (0, 0), sigma)` (CV_32F, BORDER_REFLECT_101)
+// ============================================================================
+//
+// OpenCV 경로를 그대로 따른다.
+//  - 커널 크기: CV_32F는 `cvRound(sigma * 4 * 2 + 1) | 1`(sigma 1 → 9, 3 → 25)
+//  - 가중치: `getGaussianKernelBitExact` 순서(exp((2d)^2 · −0.125/sigma²), 가운데는 1, 합 = 2·Σ옆 + 1로 나눔)를 f64로 계산해 f32로
+//  - 너비나 높이가 1이면 그 방향 커널을 1칸으로 줄인다(GaussianBlur의 BORDER_REFLECT_101 규칙)
+//  - 먼저 가로(RowFilter: s = x0·k0, s += xk·kk 차례로), 다음 세로(SymmColumnFilter: s = c·k0, s += (위 + 아래)·kj)
+// 곱과 덧셈은 따로 반올림한다. OpenCV의 AVX2 빌드는 FMA를 써서 마지막 자리가 다를 수 있다(가는 결 비 소수 셋째 자리 안).
+
+/// OpenCV `borderInterpolate(p, len, BORDER_REFLECT_101)` — −1 → 1, −2 → 2, len → len−2, 짧은 변은 되풀이 반사, len == 1이면 0.
+pub fn reflect_101(p: isize, len: usize) -> usize {
+    if len <= 1 {
+        return 0;
+    }
+    // i128 rem_euclid로 한 번에 접는다 — isize::MIN · MAX에서도 넘침 · 끝없는 되풀이가 없다.
+    let period = 2i128 * (len as i128 - 1);
+    let rem = (p as i128).rem_euclid(period);
+    let limit = (len as i128) - 1;
+    if rem <= limit {
+        rem as usize
+    } else {
+        (period - rem) as usize
+    }
+}
+
+/// CV_32F 자동 커널 크기 `cvRound(sigma * 4 * 2 + 1) | 1`.
+pub fn gaussian_ksize(sigma: f64) -> usize {
+    ((sigma * 4.0 * 2.0 + 1.0).round() as usize) | 1
+}
+
+/// OpenCV `getGaussianKernel(ksize, sigma, CV_32F)`와 같은 순서로 만든 커널.
+pub fn gaussian_kernel_f32(sigma: f64) -> Vec<f32> {
+    let n = gaussian_ksize(sigma);
+    let scale2x = -0.125 / (sigma * sigma);
+    let n2 = (n - 1) / 2;
+    let mut values = Vec::with_capacity(n2);
+    let mut sum = 0.0_f64;
+    let mut x = 1 - n as i64;
+    for _ in 0..n2 {
+        let t = ((x * x) as f64 * scale2x).exp();
+        values.push(t);
+        sum += t;
+        x += 2;
+    }
+    sum *= 2.0;
+    sum += 1.0;
+    let mul1 = 1.0 / sum;
+    let mut k = vec![0.0_f32; n];
+    for (i, v) in values.iter().enumerate() {
+        let t = (v * mul1) as f32;
+        k[i] = t;
+        k[n - 1 - i] = t;
+    }
+    k[n2] = mul1 as f32;
+    k
+}
+
+pub fn gaussian_blur_f32_2d(src: &[f32], width: usize, height: usize, sigma: f64) -> Vec<f32> {
+    gaussian_blur_f32_2d_with(simd_level(), src, width, height, sigma)
+}
+
+pub fn gaussian_blur_f32_2d_with(level: SimdLevel, src: &[f32], width: usize, height: usize, sigma: f64) -> Vec<f32> {
+    let total = width.checked_mul(height).expect("가우스 흐림: 너비 × 높이 넘침");
+    assert!(src.len() >= total, "가우스 흐림: 입력이 너비 × 높이보다 짧다");
+    let src = &src[..total];
+    if total == 0 {
+        return Vec::new();
+    }
+    if !(sigma.is_finite() && sigma > 0.0) {
+        return src.to_vec();
+    }
+    let level = usable(level);
+    let kern = gaussian_kernel_f32(sigma);
+    let one = [1.0_f32];
+    let kx: &[f32] = if width == 1 { &one } else { &kern };
+    let ky: &[f32] = if height == 1 { &one } else { &kern };
+
+    // 1) 가로: 반사 테두리를 붙인 한 줄 버퍼에서 출력 칸마다 커널 차례로 누적
+    let mut tmp = vec![0.0_f32; total];
+    if kx.len() == 1 {
+        tmp.copy_from_slice(src);
+    } else {
+        let half = kx.len() / 2;
+        let mut padded = vec![0.0_f32; width + 2 * half];
+        for y in 0..height {
+            let row = &src[y * width..(y + 1) * width];
+            for (j, slot) in padded.iter_mut().enumerate() {
+                *slot = row[reflect_101(j as isize - half as isize, width)];
+            }
+            let out = &mut tmp[y * width..(y + 1) * width];
+            hconv(level, &padded, kx, out);
+        }
+    }
+
+    // 2) 세로: 대칭 커널(가운데 · 위아래 쌍)
+    if ky.len() == 1 {
+        return tmp;
+    }
+    let half = ky.len() / 2;
+    let kc = &ky[half..];
+    let mut dst = vec![0.0_f32; total];
+    let mut plus = vec![0usize; half + 1];
+    let mut minus = vec![0usize; half + 1];
+    for y in 0..height {
+        for j in 1..=half {
+            plus[j] = reflect_101(y as isize + j as isize, height);
+            minus[j] = reflect_101(y as isize - j as isize, height);
+        }
+        let out = &mut dst[y * width..(y + 1) * width];
+        vconv(level, &tmp, width, y, &plus, &minus, kc, out);
+    }
+    dst
+}
+
+fn hconv(level: SimdLevel, padded: &[f32], k: &[f32], out: &mut [f32]) {
+    let width = out.len();
+    assert!(padded.len() >= width + k.len() - 1);
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    let mut x = match level {
+        SimdLevel::Avx2 => unsafe { hconv_avx2(padded, k, out) },
+        SimdLevel::Sse2 => unsafe { hconv_sse2(padded, k, out) },
+        SimdLevel::Scalar => 0,
+    };
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    let mut x = {
+        let _ = level;
+        0usize
+    };
+    while x < width {
+        let mut s = padded[x] * k[0];
+        for (t, &kt) in k.iter().enumerate().skip(1) {
+            s += padded[x + t] * kt;
+        }
+        out[x] = s;
+        x += 1;
+    }
+}
+
+/// 8칸씩 처리하고 다음에 처리할 칸 번호를 돌려준다.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn hconv_avx2(padded: &[f32], k: &[f32], out: &mut [f32]) -> usize {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    let width = out.len();
+    let pp = padded.as_ptr();
+    let op = out.as_mut_ptr();
+    let mut x = 0usize;
+    while x + 8 <= width {
+        let mut s = _mm256_mul_ps(_mm256_loadu_ps(pp.add(x)), _mm256_set1_ps(k[0]));
+        for (t, &kt) in k.iter().enumerate().skip(1) {
+            s = _mm256_add_ps(s, _mm256_mul_ps(_mm256_loadu_ps(pp.add(x + t)), _mm256_set1_ps(kt)));
+        }
+        _mm256_storeu_ps(op.add(x), s);
+        x += 8;
+    }
+    x
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "sse2")]
+unsafe fn hconv_sse2(padded: &[f32], k: &[f32], out: &mut [f32]) -> usize {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    let width = out.len();
+    let pp = padded.as_ptr();
+    let op = out.as_mut_ptr();
+    let mut x = 0usize;
+    while x + 4 <= width {
+        let mut s = _mm_mul_ps(_mm_loadu_ps(pp.add(x)), _mm_set1_ps(k[0]));
+        for (t, &kt) in k.iter().enumerate().skip(1) {
+            s = _mm_add_ps(s, _mm_mul_ps(_mm_loadu_ps(pp.add(x + t)), _mm_set1_ps(kt)));
+        }
+        _mm_storeu_ps(op.add(x), s);
+        x += 4;
+    }
+    x
+}
+
+/// 세로 한 줄. `kc[0]`은 가운데, `kc[j]`는 위아래 j칸 가중치. `plus[j]` · `minus[j]`는 반사된 줄 번호.
+#[allow(clippy::too_many_arguments)]
+fn vconv(level: SimdLevel, tmp: &[f32], width: usize, y: usize, plus: &[usize], minus: &[usize], kc: &[f32], out: &mut [f32]) {
+    let half = kc.len() - 1;
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    let mut x = match level {
+        SimdLevel::Avx2 => unsafe { vconv_avx2(tmp, width, y, plus, minus, kc, out) },
+        SimdLevel::Sse2 => unsafe { vconv_sse2(tmp, width, y, plus, minus, kc, out) },
+        SimdLevel::Scalar => 0,
+    };
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    let mut x = {
+        let _ = level;
+        0usize
+    };
+    while x < width {
+        let mut s = tmp[y * width + x] * kc[0];
+        for j in 1..=half {
+            s += (tmp[plus[j] * width + x] + tmp[minus[j] * width + x]) * kc[j];
+        }
+        out[x] = s;
+        x += 1;
+    }
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn vconv_avx2(tmp: &[f32], width: usize, y: usize, plus: &[usize], minus: &[usize], kc: &[f32], out: &mut [f32]) -> usize {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    let half = kc.len() - 1;
+    let height = tmp.len() / width;
+    assert!(y < height && plus[1..=half].iter().chain(minus[1..=half].iter()).all(|&r| r < height));
+    let base = tmp.as_ptr();
+    let center = base.add(y * width);
+    let op = out.as_mut_ptr();
+    let mut x = 0usize;
+    while x + 8 <= width {
+        let mut s = _mm256_mul_ps(_mm256_loadu_ps(center.add(x)), _mm256_set1_ps(kc[0]));
+        for j in 1..=half {
+            let up = _mm256_loadu_ps(base.add(plus[j] * width + x));
+            let dn = _mm256_loadu_ps(base.add(minus[j] * width + x));
+            s = _mm256_add_ps(s, _mm256_mul_ps(_mm256_add_ps(up, dn), _mm256_set1_ps(kc[j])));
+        }
+        _mm256_storeu_ps(op.add(x), s);
+        x += 8;
+    }
+    x
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "sse2")]
+unsafe fn vconv_sse2(tmp: &[f32], width: usize, y: usize, plus: &[usize], minus: &[usize], kc: &[f32], out: &mut [f32]) -> usize {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::*;
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::*;
+
+    let half = kc.len() - 1;
+    let height = tmp.len() / width;
+    assert!(y < height && plus[1..=half].iter().chain(minus[1..=half].iter()).all(|&r| r < height));
+    let base = tmp.as_ptr();
+    let center = base.add(y * width);
+    let op = out.as_mut_ptr();
+    let mut x = 0usize;
+    while x + 4 <= width {
+        let mut s = _mm_mul_ps(_mm_loadu_ps(center.add(x)), _mm_set1_ps(kc[0]));
+        for j in 1..=half {
+            let up = _mm_loadu_ps(base.add(plus[j] * width + x));
+            let dn = _mm_loadu_ps(base.add(minus[j] * width + x));
+            s = _mm_add_ps(s, _mm_mul_ps(_mm_add_ps(up, dn), _mm_set1_ps(kc[j])));
+        }
+        _mm_storeu_ps(op.add(x), s);
+        x += 4;
+    }
+    x
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -845,5 +1465,194 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn levels() -> Vec<SimdLevel> {
+        let mut v = vec![SimdLevel::Scalar];
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            if std::arch::is_x86_feature_detected!("sse2") {
+                v.push(SimdLevel::Sse2);
+            }
+            if std::arch::is_x86_feature_detected!("avx2") {
+                v.push(SimdLevel::Avx2);
+            }
+        }
+        v
+    }
+
+    fn lcg_f32(len: usize, seed: u32, scale: f32) -> Vec<f32> {
+        let mut x = seed;
+        (0..len)
+            .map(|_| {
+                x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+                ((x >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * scale
+            })
+            .collect()
+    }
+
+    /// NumPy pairwise_sum 순서를 그대로 옮긴 기준 구현(재귀 · 8칸 누적 · 나머지 차례로).
+    fn np_reference_sum(v: &[f64]) -> f64 {
+        let n = v.len();
+        if n < 8 {
+            let mut r = 0.0;
+            for &x in v {
+                r += x;
+            }
+            return r;
+        }
+        if n <= 128 {
+            let mut r = [0.0; 8];
+            r.copy_from_slice(&v[..8]);
+            let mut i = 8;
+            while i < n - n % 8 {
+                for j in 0..8 {
+                    r[j] += v[i + j];
+                }
+                i += 8;
+            }
+            let mut res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+            while i < n {
+                res += v[i];
+                i += 1;
+            }
+            return res;
+        }
+        let mut n2 = n / 2;
+        n2 -= n2 % 8;
+        np_reference_sum(&v[..n2]) + np_reference_sum(&v[n2..])
+    }
+
+    #[test]
+    fn sum_sq_f32_to_f64_paths_bit_identical_and_match_numpy_order() {
+        for &len in &[0usize, 1, 5, 7, 8, 9, 15, 16, 17, 64, 127, 128, 129, 255, 705, 1000, 4000, 32000, 100_001] {
+            let x = lcg_f32(len, 0xA5A5_0001 ^ len as u32, 1.0);
+            let sq: Vec<f64> = x.iter().map(|&v| (v as f64) * (v as f64)).collect();
+            let want = np_reference_sum(&sq);
+            for lv in levels() {
+                let got = sum_sq_f32_to_f64_with(lv, &x);
+                assert_eq!(got.to_bits(), want.to_bits(), "{lv:?} len={len}");
+            }
+            assert_eq!(sum_sq_f32_to_f64(&x).to_bits(), want.to_bits());
+            assert_eq!(np_pairwise_sum_f64(&sq).to_bits(), want.to_bits());
+        }
+        // 극단값: f32 최댓값의 제곱도 f64에서 넘치지 않는다
+        let big = vec![f32::MAX; 33];
+        let want = 33.0 * (f32::MAX as f64) * (f32::MAX as f64);
+        for lv in levels() {
+            let got = sum_sq_f32_to_f64_with(lv, &big);
+            assert!(got.is_finite() && ((got - want) / want).abs() < 1e-12, "{lv:?}");
+        }
+    }
+
+    #[test]
+    fn mse_diff_f32_paths_bit_identical() {
+        for &len in &[1usize, 3, 8, 13, 128, 129, 1000, 270 * 203, 1080 * 37 + 5] {
+            let a = lcg_f32(len, 0x1357_9BDF, 255.0);
+            let b = lcg_f32(len, 0x2468_ACE0, 255.0);
+            let d: Vec<f64> = a.iter().zip(&b).map(|(&p, &q)| {
+                let t = p as f64 - q as f64;
+                t * t
+            }).collect();
+            let want = np_reference_sum(&d) / len as f64;
+            for lv in levels() {
+                assert_eq!(mse_diff_f32_with(lv, &a, &b).to_bits(), want.to_bits(), "{lv:?} len={len}");
+            }
+        }
+        assert!(mse_diff_f32(&[], &[]).is_nan());
+        assert_eq!(mse_diff_f32(&[1.0, 2.0, 9.0], &[1.0, 2.0]), 0.0, "짧은 쪽 길이까지만");
+    }
+
+    #[test]
+    fn reflect_101_matches_opencv_border_interpolate() {
+        assert_eq!(reflect_101(-1, 5), 1);
+        assert_eq!(reflect_101(-2, 5), 2);
+        assert_eq!(reflect_101(5, 5), 3);
+        assert_eq!(reflect_101(6, 5), 2);
+        assert_eq!(reflect_101(0, 1), 0);
+        assert_eq!(reflect_101(-7, 1), 0);
+        // 짧은 변의 되풀이 반사: len 3에서 −12 → 12 → −8 → 8 → −4 → 4 → 0
+        assert_eq!(reflect_101(-12, 3), 0);
+        assert_eq!(reflect_101(13, 3), 1);
+        assert_eq!(reflect_101(isize::MIN, 2), 0);
+        assert_eq!(reflect_101(isize::MAX, 2), 1);
+        assert!(reflect_101(isize::MIN, 7) < 7 && reflect_101(isize::MAX, 7) < 7);
+        for len in 2..9usize {
+            for p in -40isize..40 {
+                assert!(reflect_101(p, len) < len);
+            }
+        }
+    }
+
+    #[test]
+    fn gaussian_kernel_sizes_and_weights_follow_opencv() {
+        assert_eq!(gaussian_ksize(1.0), 9);
+        assert_eq!(gaussian_ksize(3.0), 25);
+        for &sigma in &[1.0, 3.0] {
+            let k = gaussian_kernel_f32(sigma);
+            assert_eq!(k.len(), gaussian_ksize(sigma));
+            let n = k.len();
+            for i in 0..n / 2 {
+                assert_eq!(k[i].to_bits(), k[n - 1 - i].to_bits(), "대칭");
+                assert!(k[i] < k[i + 1], "가운데로 갈수록 커진다");
+            }
+            let s: f64 = k.iter().map(|&v| v as f64).sum();
+            assert!((s - 1.0).abs() < 1e-6, "합 1: {s}");
+            // 정규분포 꼴: 가운데 대비 비율이 exp(-d^2 / (2 sigma^2))
+            let c = k[n / 2] as f64;
+            let r = k[n / 2 + 1] as f64 / c;
+            assert!((r - (-1.0 / (2.0 * sigma * sigma)).exp()).abs() < 1e-6);
+        }
+        // OpenCV getGaussianKernel(9, 1, CV_32F)[4] = 0.39894348 · (25, 3)[12] = 0.13298453 실측과 같다
+        assert_eq!(gaussian_kernel_f32(1.0)[4], 0.398_943_48_f32);
+        assert_eq!(gaussian_kernel_f32(3.0)[12], 0.132_984_53_f32);
+    }
+
+    fn naive_blur(src: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f64> {
+        let k = gaussian_kernel_f32(sigma);
+        let kx: Vec<f64> = if w == 1 { vec![1.0] } else { k.iter().map(|&v| v as f64).collect() };
+        let ky: Vec<f64> = if h == 1 { vec![1.0] } else { k.iter().map(|&v| v as f64).collect() };
+        let (hx, hy) = (kx.len() as isize / 2, ky.len() as isize / 2);
+        let mut out = vec![0.0; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let mut s = 0.0;
+                for (j, &wy) in ky.iter().enumerate() {
+                    let yy = reflect_101(y as isize + j as isize - hy, h);
+                    for (i, &wx) in kx.iter().enumerate() {
+                        let xx = reflect_101(x as isize + i as isize - hx, w);
+                        s += wy * wx * src[yy * w + xx] as f64;
+                    }
+                }
+                out[y * w + x] = s;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn gaussian_blur_paths_bit_identical_and_close_to_naive_convolution() {
+        for &(w, h) in &[(1usize, 1usize), (1, 7), (7, 1), (3, 2), (5, 5), (8, 3), (17, 9), (33, 30), (64, 41)] {
+            let src: Vec<f32> = lcg_f32(w * h, 0xBEEF ^ (w * 131 + h) as u32, 127.5).iter().map(|v| v + 127.5).collect();
+            for &sigma in &[1.0, 3.0] {
+                let base = gaussian_blur_f32_2d_with(SimdLevel::Scalar, &src, w, h, sigma);
+                assert_eq!(base.len(), w * h);
+                for lv in levels() {
+                    let got = gaussian_blur_f32_2d_with(lv, &src, w, h, sigma);
+                    let same = got.iter().zip(&base).all(|(a, b)| a.to_bits() == b.to_bits());
+                    assert!(same, "{lv:?} {w}x{h} sigma={sigma}");
+                }
+                let want = naive_blur(&src, w, h, sigma);
+                for (i, (&g, &n)) in base.iter().zip(&want).enumerate() {
+                    assert!((g as f64 - n).abs() < 2e-3, "{w}x{h} sigma={sigma} i={i}: {g} vs {n}");
+                }
+            }
+        }
+        // 한 색 판은 흐려도 그대로다(커널 합 1)
+        let flat = vec![200.0_f32; 40 * 30];
+        for v in gaussian_blur_f32_2d(&flat, 40, 30, 3.0) {
+            assert!((v - 200.0).abs() < 1e-3);
+        }
+        assert!(gaussian_blur_f32_2d(&[], 0, 0, 1.0).is_empty());
     }
 }

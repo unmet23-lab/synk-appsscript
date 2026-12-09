@@ -338,6 +338,153 @@ def kind_of(rel):
     return "같은구도"
 
 
+# ── synk-media-gate(Rust + SIMD) 우선 경로 ──
+# 12-09 Wave 4: 화소(pick + detail_ratio)를 같은 셈의 Rust 실행기로 먼저 잰다. 소리 칸(audio_rms)은 NumPy가 더 빨라 파이썬만 쓴다
+# (synk-media-gate audio-rms는 파이썬이 아닌 호출기용 독립 명령으로 남는다).
+# SYNK_FINAL_CHECK_ENGINE=python · 미설치 · 실패 · 시간 초과 · 형식 오류면 None을 돌려 아래 파이썬 · OpenCV 경로로 잰다.
+def _media_gate_bin():
+    env = os.environ
+    if env.get("SYNK_MEDIA_GATE_BIN"):
+        return os.path.abspath(env["SYNK_MEDIA_GATE_BIN"])
+    if os.name == "nt":
+        base = env.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        return os.path.join(base, "SYNK", "media-gate-rs", "synk-media-gate.exe")
+    xdg = env.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(xdg, "synk", "media-gate-rs", "synk-media-gate")
+
+
+def _no_dup_pairs(pairs):
+    """같은 키가 두 번 나오면 뒤 값이 앞 값을 덮지 않게 JSON 전체를 거부한다."""
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"duplicate key: {k}")
+        out[k] = v
+    return out
+
+
+def _폴백(사유):
+    """실행기가 있고 켜져 있는데 못 써서 파이썬으로 넘어갈 때만 stderr에 한 줄 남긴다."""
+    print(f"[media-gate] 최종본검사 폴백: {사유}", file=sys.stderr)
+
+
+def _media_gate(args, timeout):
+    if os.environ.get("SYNK_FINAL_CHECK_ENGINE", "").lower() == "python":
+        return None
+    exe = _media_gate_bin()
+    if not os.path.isfile(exe):
+        return None
+    try:
+        r = subprocess.run([exe, *args], capture_output=True, timeout=timeout)
+        if r.returncode != 0:
+            _폴백(f"{args[0]} 종료 {r.returncode}")
+            return None
+        out = json.loads(r.stdout.decode("utf-8"), object_pairs_hook=_no_dup_pairs)
+    except Exception as e:  # noqa: BLE001 — 어떤 실패든(중복 키 포함) 파이썬 경로로 잰다
+        _폴백(f"{args[0]} {type(e).__name__}")
+        return None
+    if not isinstance(out, dict):
+        _폴백(f"{args[0]} 형식 오류")
+        return None
+    return out
+
+
+def _finite(v):
+    try:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    except OverflowError:  # float로 못 바꾸는 큰 정수(309자리 넘게)
+        return False
+
+
+def rust_detail_ratios(path, size, idxs, require_all=False):
+    """pick(path, size, idxs) + detail_ratio()를 한 번에 — {장 번호: 가는 결 비 또는 None}(읽은 장만). 못 쓰면 None.
+    고른 장이 있는데 하나도 못 받았거나, require_all이면서 하나라도 빠지면 None(파이썬으로 다시 잰다)."""
+    idxs = sorted(set(int(i) for i in idxs))
+    if not idxs:
+        return {}
+    w, h = size
+    out = _media_gate(["detail-ratio", "--", path, "--size", f"{w}x{h}", "--fps", f"{FPS:g}",
+                       "--idxs", ",".join(str(i) for i in idxs), "--detail-min", repr(float(DETAIL_MIN))], timeout=240)
+    if out is None:
+        return None
+    ratios = out.get("ratios")
+    if not isinstance(ratios, dict):
+        _폴백("detail-ratio ratios 없음")
+        return None
+    got = {}
+    want = set(idxs)
+    for k, v in ratios.items():
+        if not (isinstance(k, str) and k.isascii() and k.isdigit()):
+            _폴백("detail-ratio 장 번호 형식 오류")
+            return None
+        idx = int(k)
+        # "024" 같은 다른 표기 · 같은 장의 중복 키는 받지 않는다
+        if str(idx) != k or idx in got or idx not in want or not (v is None or _finite(v)):
+            _폴백("detail-ratio 값 형식 오류")
+            return None
+        got[idx] = None if v is None else float(v)
+    if not got or (require_all and len(got) != len(want)):
+        _폴백("detail-ratio 빠진 장")
+        return None
+    return got
+
+
+def _probe_audio_stream(path):
+    """오디오 스트림 목록(ffprobe streams) — ffprobe가 실패하면 None."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index,start_time,duration:stream_tags=DURATION",
+                            "-of", "json", path], capture_output=True, timeout=60)
+        if r.returncode != 0:
+            return None
+        data = json.loads(r.stdout.decode("utf-8"))
+    except Exception:  # noqa: BLE001 — 확인 못 하면 None(파이썬으로)
+        return None
+    if not isinstance(data, dict):
+        return None
+    streams = data.get("streams")
+    if not isinstance(streams, list):
+        return None
+    return streams
+
+
+def _selected_audio_dur(streams, stream_idx):
+    """ffmpeg가 실제로 고른 오디오 스트림의 길이(초) — 모르면 None."""
+    if not streams:
+        return None
+    pick = None
+    if stream_idx is not None:
+        pick = next((s for s in streams if isinstance(s, dict) and s.get("index") == stream_idx), None)
+    if pick is None and len(streams) == 1 and isinstance(streams[0], dict):
+        pick = streams[0]
+    if not pick:
+        return None
+    try:
+        v = float(pick.get("duration"))
+    except (TypeError, ValueError):
+        v = None
+    if v is None:
+        # MKV · WebM은 트랙 길이를 duration 대신 tags.DURATION(마지막 패킷 끝 시각, 「00:00:06.000000000」)에만 적는다.
+        # 시작 시각(start_time)이 0보다 크면 끝 시각에서 시작 시각을 빼 실제 재생 길이를 구한다(시작 시각을 모르면 None).
+        tags = pick.get("tags")
+        t = tags.get("DURATION") if isinstance(tags, dict) else None
+        mt = re.fullmatch(r"\s*(\d+):(\d{1,2}):(\d+(?:\.\d+)?)\s*", t) if isinstance(t, str) else None
+        if not mt:
+            return None
+        mm, ss = int(mt.group(2)), float(mt.group(3))
+        if mm >= 60 or ss >= 60.0 or not math.isfinite(ss):
+            return None
+        try:
+            st = float(pick.get("start_time"))
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(st):
+            return None
+        # Opus 초기 패딩(예: start_time=-0.007000)은 디코더가 0초 앞 표본을 버리므로 0으로 보고, 양수 지연 시작 시각만 뺀다.
+        v = int(mt.group(1)) * 3600 + mm * 60 + ss - max(0.0, st)
+    return v if math.isfinite(v) and v > 0 else None
+
+
+
 # ── 화소(잘라 키운 판) ──
 def detail_ratio(gray):
     """가는 결(σ1 아래) 에너지 / 중간 결(σ1~3) 에너지 — 제 화소 판은 0.25~0.31(B39 · 메일비서 실측), 720p 판을 화면에서 또 잘라 키운 컷은 0.11 안팎.
@@ -429,13 +576,32 @@ def measure_motion(path, fps, segs):
 
 # ── 소리 ──
 def audio_rms(path, dur=None, rate=16000):
-    """0.25초 칸마다 dBFS. 소리 줄기가 영상보다 짧으면 모자란 칸을 무음(−90dB)으로 채운다 — 소리가 먼저 끝난 끝도 「조용한 끝」이다(Fable 검수 5)"""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"], capture_output=True).stdout
-    x = np.frombuffer(raw, np.float32)
+    """0.25초 칸마다 dBFS. 소리 줄기가 영상보다 짧으면 모자란 칸을 무음(−90dB)으로 채운다 — 소리가 먼저 끝난 끝도 「조용한 끝」이다(Fable 검수 5).
+    Wave 4 실측: NumPy 1회 계산이 1ms 안팎이라 Rust 이중 실행이 오히려 느려 ffmpeg+NumPy로만 잰다.
+    표본이 하나도 없을 때는 ffprobe로 오디오 트랙이 정말 없을 때만 None(소리 없음)이고, 트랙이 있거나 확인을 못 하면 못잼으로 올린다."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-vn", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
+                       capture_output=True)
+    x = np.frombuffer(r.stdout, np.float32)
+    if r.returncode != 0 and len(x) > 0:
+        raise RuntimeError(f"소리 디코딩 실패(ffmpeg 종료 {r.returncode})")
     if not len(x):
-        return None
+        if not os.path.isfile(path):
+            return None
+        streams = _probe_audio_stream(path)
+        if streams == []:
+            return None
+        raise RuntimeError("소리 트랙을 읽지 못했다")
+    if not np.all(np.isfinite(x)):
+        raise RuntimeError("소리에 비유한(NaN/Inf) 표본이 있다")
     hop = rate // 4
     n = len(x) // hop
+    if os.path.isfile(path):
+        m = re.search(r"Stream #0:(\d+)\s*->\s*#0:0", r.stderr.decode("utf-8", "replace"))
+        adur = _selected_audio_dur(_probe_audio_stream(path), int(m.group(1)) if m else None)
+        if adur is None or adur <= 0:
+            raise RuntimeError("소리 트랙 길이를 확인하지 못했다")
+        if n < int(adur * 4):
+            raise RuntimeError("소리를 끝까지 읽지 못했다(길이 부족)")
     rms = np.sqrt(np.mean(x[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-12)
     db = 20 * np.log10(rms + 1e-9)
     want = int(dur * 4) if dur else 0
@@ -2157,13 +2323,21 @@ def main(argv=None):
 
     def _detail():
         if "화소" in want:
-            full = pick(o.mp4, (w, h), [(a + b) // 2 for a, b in segs if (b - a) / fps >= 0.5])
+            idxs = [(a + b) // 2 for a, b in segs if (b - a) / fps >= 0.5]
+            ratios = rust_detail_ratios(o.mp4, (w, h), idxs, require_all=True)
+            if ratios is None:
+                full = pick(o.mp4, (w, h), idxs)
+                ratios = {k: detail_ratio(g) for k, g in full.items()}
+            missing = [k for k in idxs if k not in ratios]
+            if missing:
+                # 장을 다 못 읽었으면 통과로 두지 않고 못잼으로(guard가 종료 2로 적는다)
+                raise RuntimeError(f"화소 장을 다 못 읽음({len(ratios)}/{len(idxs)})")
             end_from = n - int(round(END_SEC * fps))
             for a, b in segs:
                 k = (a + b) // 2
-                if k not in full:
+                if k not in ratios:
                     continue
-                r = detail_ratio(full[k])
+                r = ratios[k]
                 if r is None:
                     continue
                 if r < DETAIL_FLAG and b > end_from:
@@ -2432,7 +2606,12 @@ def 캐시자리(mp4, want, 컷초, speech_stamp=None, 판자료=None):
                 도구.update(b"none")
         쓰는컷초 = 컷초 if want & {"흐름", "첫머리", "말", "말넘김", "전환", "말자리", "자막읽기"} else ""
         # 결과를 바꾸는 환경(사람움직임 도구 자리 · 말 시각 끄기)도 열쇠에 넣는다 — 시험이 같은 영상을 다른 환경으로 잴 때 앞 결과를 쓰지 않게
-        환경 = [os.path.abspath(MOTION_PY), os.environ.get("SYNK_말시각", ""), speech_stamp, 판자료]
+        # 재는 엔진(파이썬 · Rust)과 Rust 실행 파일 지문도 넣는다 — 엔진을 바꾸거나 실행 파일을 새로 지으면 앞 결과를 쓰지 않는다
+        bin_path = _media_gate_bin()
+        # 크기 · 수정 시각이 같아도 내용이 바뀌면 다른 열쇠가 되게 내용 지문을 쓴다
+        bin_fp = [bin_path, file_sha256(bin_path)] if os.path.isfile(bin_path) else [bin_path, "missing"]
+        환경 = [os.path.abspath(MOTION_PY), os.environ.get("SYNK_말시각", ""), speech_stamp, 판자료,
+              os.environ.get("SYNK_FINAL_CHECK_ENGINE", "").lower(), bin_fp]
         열쇠 = hashlib.sha1(json.dumps([도구.hexdigest(), sorted(want), 쓰는컷초, 환경], ensure_ascii=False).encode()).hexdigest()[:12]
         return os.path.join(HERE, "..", ".tmp", "최종본검사캐시", f"{영상지문[:16]}-{열쇠}.json")
     except OSError:

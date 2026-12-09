@@ -62,8 +62,118 @@ function parseFrameDiffs(text) {
   return frames;
 }
 
+function mediaGateBin(env = process.env) {
+  if (env.SYNK_MEDIA_GATE_BIN) return path.resolve(env.SYNK_MEDIA_GATE_BIN);
+  if (process.platform === 'win32') {
+    const base = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(base, 'SYNK', 'media-gate-rs', 'synk-media-gate.exe');
+  }
+  const xdg = env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  return path.join(xdg, 'synk', 'media-gate-rs', 'synk-media-gate');
+}
+
+// 12-09 Wave 4: synk-media-gate freeze-check(같은 270폭 Y 평면의 이웃 장 차이 평균을 AVX2 SAD로)를 먼저 쓴다.
+// tblend + signalstats와 시각 · 값이 같다(실영상 · yuv420p/422p/444p · rgb24 · VFR 실측). 10비트처럼 확인 안 된 입력은
+// Rust가 스스로 거절한다. SYNK_STILL_ENGINE=ffmpeg · 미설치 · 실패 · 형식 오류면 null → 아래 tblend 경로.
+function rustFrameDiffs(file, env = process.env) {
+  if (String(env.SYNK_STILL_ENGINE || '').toLowerCase() === 'ffmpeg') return null;
+  const bin = mediaGateBin(env);
+  if (!fs.existsSync(bin)) return null;
+  const got = rustFrameDiffsOrWhy(bin, path.resolve(file), env);
+  if (typeof got === 'string') {
+    // 실행기가 있고 켜져 있는데 못 쓸 때만 한 줄 남긴다(꺼 두었거나 없는 PC는 조용히 tblend로)
+    process.stderr.write(`[media-gate] 정지구간 폴백: ${got}\n`);
+    return null;
+  }
+  return got;
+}
+
+// 첫 장과 마지막 장 사이 폭과 인접 간격의 가운데값(최소 0.001초)
+function spanStep(frames) {
+  if (frames.length < 2) return { span: 0, step: 0.001 };
+  const gaps = [];
+  for (let i = 1; i < frames.length; i++) gaps.push(frames[i][0] - frames[i - 1][0]);
+  gaps.sort((a, b) => a - b);
+  const mid = gaps.length % 2 ? gaps[(gaps.length - 1) / 2] : (gaps[gaps.length / 2 - 1] + gaps[gaps.length / 2]) / 2;
+  return { span: frames[frames.length - 1][0] - frames[0][0], step: Math.max(0.001, mid) };
+}
+
+// 쓸 수 있으면 frames, 못 쓰면 그 까닭(글)
+function rustFrameDiffsOrWhy(bin, abs, env) {
+  const r = spawnSync(bin, ['freeze-check', '--', abs], { env, encoding: 'utf8', windowsHide: true, timeout: 200000, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) return `실행 실패(${r.error.code || r.error.message})`;
+  if (r.status !== 0) return `종료 ${r.status}`;
+  let j;
+  try {
+    j = JSON.parse(String(r.stdout || '').trim());
+  } catch {
+    return 'JSON 아님';
+  }
+  const frames = j && j.frames;
+  if (!Array.isArray(frames) || frames.length < 1) return 'frames 없음';
+  if (!Number.isInteger(j.stream) || j.stream < 0) return '스트림 번호 형식 오류';
+  let prevT = -Infinity;
+  for (const p of frames) {
+    if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return '장 형식 오류';
+    if (p[1] < 0 || p[1] > 255 || p[0] < prevT) return '장 값 · 순서 오류';
+    prevT = p[0];
+  }
+  // 누락 · 잘린 목록 차단: 실제 비디오 스트림이 하나뿐이고 Rust가 디코딩한 그 스트림이어야 하며,
+  // 헤더의 장 수(tblend는 nb_frames − 1장)와 맞아야 쓴다. 장 수를 모르는 컨테이너는 tblend로.
+  const vs = probeVideoStream(abs, env);
+  if (!vs) return '비디오 스트림 확인 실패';
+  if (vs.index !== j.stream) return `스트림 번호 다름(${j.stream}, 실제 ${vs.index})`;
+  if (vs.nbFrames == null) return '장 수 모름';
+  if (frames.length !== vs.nbFrames - 1) return `장 수 다름(${frames.length}, 헤더 ${vs.nbFrames - 1})`;
+  // 시간 범위: 첫 장과 마지막 장 사이 폭(start_time 기준과 무관)에 인접 간격 둘을 더해 길이 − 1초에 못 미치면 잘린 목록이다.
+  if (vs.dur != null) {
+    const { span, step } = spanStep(frames);
+    if (span + 2 * step < vs.dur - 1.0) return '시간 범위 모자람';
+  }
+  return frames;
+}
+
+// 엔진과 상관없는 완전성 검사(Fable 5.2 Wave 4 검토): 잘린 MP4는 FFmpeg가 종료 0으로 앞부분만 내므로 tblend 결과도
+// 헤더 장 수 · 길이와 대 본다. 장 수가 모자라면서 시간 폭도 길이 − 1초에 못 미치면 뒷부분이 잘린 것이라 오류로 막는다.
+// 편집 목록 때문에 한두 장만 모자란 정상 영상은 시간 폭이 길이를 채우므로 걸리지 않는다.
+function assertComplete(frames, meta) {
+  if (!meta || meta.nbFrames == null || meta.dur == null) return;
+  if (frames.length >= meta.nbFrames - 1) return;
+  const { span, step } = spanStep(frames);
+  if (frames.length < 2 || span + 2 * step < meta.dur - 1.0) {
+    throw new Error(`영상을 끝까지 읽지 못했다(장 ${frames.length}/${meta.nbFrames - 1}, 폭 ${span.toFixed(2)}초/길이 ${meta.dur.toFixed(2)}초) — 파일이 잘렸을 수 있다`);
+  }
+}
+
+// 모든 스트림을 읽어 표지 그림이 아닌 비디오 스트림이 정확히 하나일 때 그 번호 · nb_frames(정수 2 이상, 아니면 null) ·
+// 길이(1초 넘게, 스트림 우선 · 없으면 컨테이너, 아니면 null)를 낸다. 실패하거나 비디오 스트림이 하나가 아니면 null.
+function probeVideoStream(abs, env = process.env) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=index,codec_type,nb_frames,duration,start_time:stream_disposition=attached_pic:format=duration,start_time',
+    '-of', 'json', abs], { env, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  if (r.error || r.status !== 0) return null;
+  let probe;
+  try { probe = JSON.parse(String(r.stdout || '')); } catch { return null; }
+  const streams = (probe && Array.isArray(probe.streams)) ? probe.streams : [];
+  const videos = streams.filter((s) => s && s.codec_type === 'video' && !(s.disposition && Number(s.disposition.attached_pic) === 1));
+  if (videos.length !== 1) return null;
+  const vs = videos[0];
+  const fmt = (probe && probe.format) || {};
+  const num = (v) => (v == null || v === '' || v === 'N/A' ? NaN : Number(v));
+  const index = num(vs.index);
+  if (!Number.isInteger(index) || index < 0) return null;
+  const nb = num(vs.nb_frames);
+  const nbFrames = Number.isInteger(nb) && nb >= 2 ? nb : null;
+  const sd = num(vs.duration);
+  const fd = num(fmt.duration);
+  let dur = Number.isFinite(sd) ? sd : (Number.isFinite(fd) ? fd : null);
+  if (!(dur > 1.0)) dur = null;
+  return { index, nbFrames, dur };
+}
+
 // 프레임마다 [시각, 앞 프레임과의 밝기 차이 평균]을 읽는다. 실패하면 오류.
 function frameDiffs(file) {
+  const fast = rustFrameDiffs(file);
+  if (fast) return fast;
   // ffmpeg 필터 인자 안의 「C:」 콜론을 피하려고 임시 폴더에서 상대 경로로 쓴다.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '정지구간-'));
   try {
@@ -72,7 +182,9 @@ function frameDiffs(file) {
       `scale=270:-1,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=${out}`,
       '-an', '-f', 'null', '-'], { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
     if (r.status !== 0) throw new Error('ffmpeg 실패: ' + String(r.stderr || '').trim().split('\n').slice(-2).join(' '));
-    return parseFrameDiffs(fs.readFileSync(path.join(dir, out), 'utf8'));
+    const frames = parseFrameDiffs(fs.readFileSync(path.join(dir, out), 'utf8'));
+    assertComplete(frames, probeVideoStream(path.resolve(file)));
+    return frames;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -325,4 +437,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { analyze, analyzeFrames, analyzeStutter, parseFrameDiffs, STUTTER, CUT, END_WINDOW };
+module.exports = { analyze, analyzeFrames, analyzeStutter, parseFrameDiffs, frameDiffs, rustFrameDiffs, mediaGateBin, STUTTER, CUT, END_WINDOW };
