@@ -86,17 +86,17 @@ test('six languages share the exact same key shape with no empty text', () => {
 test('Korean wording matches the confirmed copy sheet', () => {
   const ko = COPY.ko;
   assert.equal(ko.title, 'SYNK PATH | 대학 어학당과 유학원을 위한 실사 VR 한국어 도입 안내');
-  assert.equal(ko.h1, '별도 VR 장비 없이 교실과 박람회에서 바로 여는 한국 일터 실사 회화');
+  assert.equal(ko.h1, '별도 VR 장비 없이 교실과 박람회에서 바로 여는 한국 일터 실사 VR 회화');
   assert.equal(ko.heroPrimaryCta, '시범 수업과 기관 안내 신청');
   assert.equal(ko.heroSecondaryCta, 'A4 제안서 인쇄 및 PDF 저장');
   assert.equal(ko.heroLobbyCta, '8개 실사 체험 직접 열어 보기');
   assert.deepEqual(ko.benefits.map((b) => b.title), ['장비 부담 0원', '6개국어 동시 수업', '실제 인물 음성과 말하기', '개인정보 없는 교실 운영']);
-  assert.equal(ko.galleryTitle, '지금 바로 열어 볼 수 있는 8개 실사 체험');
-  assert.equal(ko.scenarioTitle, '현장에서 바로 쓰는 두 가지 운영 방식');
-  assert.equal(ko.stepsTitle, '시범 도입은 세 단계로 가볍게 시작합니다');
+  assert.equal(ko.galleryTitle, '지금 바로 여는 8개 일터 실사 체험');
+  assert.equal(ko.scenarioTitle, '교육 현장에 맞춘 2가지 운영 방식');
+  assert.equal(ko.stepsTitle, '시범 도입은 3단계로 간편하게 시작합니다');
   assert.equal(ko.qrLobbyLabel, '학생 체험 로비 바로 열기');
   assert.equal(ko.qrReserveLabel, '기관 시범 도입 문의 남기기');
-  assert.equal(ko.footerDraft, '체험 시안 | 2027년 2월 정식 출시 예정');
+  assert.equal(ko.footerDraft, '사전 체험판 | 2027년 2월 정식 출시 예정');
   assert.equal(ko.footerNote, 'SYNK는 입학이나 비자, 취업 결과를 약속하지 않으며, 준비 과정과 현장 체험을 돕습니다.');
 });
 
@@ -344,7 +344,7 @@ test('r6 review: Vietnamese names the care worker job, not a licensed nurse (B1)
 test('r6 review: one name for the eight scenes and the class materials in every language (B2, B3, C4)', () => {
   const ko = COPY.ko;
   assert.equal(ko.scenario1Body, '매주 45분 회화 수업에 맞춰 1주차 호텔과 카페, 2주차 K-뷰티와 의료 코디네이터, 3주차 무역과 IT 스타트업, 4주차 인천공항과 요양보호사 지원 면접을 수업에 바로 활용할 수 있습니다. 로비의 교실 수업 자료에서 큰 화면 발표 모드를 바로 열고, 흰 바탕 A4 학생 과제 워크시트도 무료로 내려받을 수 있습니다.');
-  assert.equal(ko.galleryTitle, '지금 바로 열어 볼 수 있는 8개 실사 체험');
+  assert.equal(ko.galleryTitle, '지금 바로 여는 8개 일터 실사 체험');
   assert.equal(ko.steps[0].title, '1. 8개 실사 체험 직접 확인');
   assert.equal(ko.scenario1Cta, '교실 수업 자료 바로 열기');
   for (const lang of LANGS) {

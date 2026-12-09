@@ -60,7 +60,7 @@ function staticChecks() {
   const css = read('app.css');
   const external = /(src|href)\s*=\s*["']https?:\/\//i.test(html) || /url\(\s*["']?https?:\/\//i.test(css) || /@import\s+url\(\s*["']?https?:/i.test(css);
   expect(!external, '외부 CDN 글꼴과 스크립트 0건 (브랜드 폰트 로컬 사용)', '외부 주소에서 글꼴이나 스크립트를 읽는다');
-  expect(/docs\/브랜드_폰트\//.test(css), '글꼴은 docs/브랜드_폰트에서만 읽는다', 'app.css에 docs/브랜드_폰트 경로가 없다');
+  expect(/(?:\.\/assets\/fonts\/|docs\/브랜드_폰트\/)/.test(css), '글꼴은 로컬 브랜드 폰트(./assets/fonts/ 또는 docs/브랜드_폰트/)에서만 읽는다', 'app.css에 로컬 브랜드 폰트 경로가 없다');
 }
 
 // ---------------------------------------------------------------- 로컬 정적 서버 (포트 0)
@@ -253,20 +253,19 @@ const waitGuideSettled = (page) => waitFor(page, () => {
   return g && g.textContent.trim() && !g.classList.contains('is-switching') && Number(getComputedStyle(g).opacity) > 0.98;
 }, null, 6000).catch(() => {});
 
-// 장면 이름표가 고른 작은 창 바로 위에 서는가 (가운데가 맞거나, 화면 끝이면 안쪽 여백에 붙는다)
-async function captionAnchorCheck(page, label) {
+// 장면 이름표가 화면 가운데, 장면 줄 바로 위에 서는가 (고른 창을 따라 옮겨 다니지 않는다)
+async function captionCenterCheck(page, label) {
   const c = await dbg(page, () => {
     const cap = document.getElementById('homeCaption').getBoundingClientRect();
-    const tile = document.querySelector('.scene-tile.is-focused').getBoundingClientRect();
+    const row = document.getElementById('sceneRow').getBoundingClientRect();
     return {
-      dx: Math.round((cap.left + cap.width / 2) - (tile.left + tile.width / 2)),
+      dx: Math.round((cap.left + cap.width / 2) - window.innerWidth / 2),
       capL: Math.round(cap.left), capR: Math.round(cap.right), capB: Math.round(cap.bottom),
-      tileT: Math.round(tile.top), vw: window.innerWidth,
+      rowT: Math.round(row.top), vw: window.innerWidth,
     };
   });
-  const clamped = c.capL >= 15 && c.capR <= c.vw - 15;
-  const aligned = Math.abs(c.dx) <= 3 || (clamped && (c.capL <= 17 || c.capR >= c.vw - 17));
-  expect(aligned && clamped && c.capB <= c.tileT, `[${label}] 장면 이름표가 고른 창 위에 선다 (가운데 차이 ${c.dx}px)`, `[${label}] 이름표 자리 어긋남: ${JSON.stringify(c)}`);
+  const ok = Math.abs(c.dx) <= 2 && c.capL >= 15 && c.capR <= c.vw - 15 && c.capB <= c.rowT;
+  expect(ok, `[${label}] 장면 이름표가 화면 가운데, 장면 줄 위에 선다 (가운데 차이 ${c.dx}px)`, `[${label}] 이름표 자리 어긋남: ${JSON.stringify(c)}`);
   await tileGoCheck(page, label);
 }
 
@@ -361,7 +360,7 @@ async function desktopJourney(browser, appUrl, errors) {
   await layoutCheck(page, 'home-1440', { tappable: ['.scene-tile', '.home-titlebar .quiet-btn:not(.only-fine)', '#previewToggle'], firstScreen: true });
   const homeShot = await page.screenshot({ path: path.join(OUT, 'home-1440.png') });
   await contrastCheck(page, 'home-1440', homeShot, ['.home-question', '.caption-title', '.caption-feeling', '.brand-mark', '.home-titlebar .quiet-btn']);
-  await captionAnchorCheck(page, 'home-1440');
+  await captionCenterCheck(page, 'home-1440');
 
   // 미리듣기는 켜고 끄는 스위치로 보인다: 누르면 손잡이가 옮겨 가고, 다시 누르면 꺼진다
   const readSwitch = () => dbg(page, () => {
@@ -379,6 +378,31 @@ async function desktopJourney(browser, appUrl, errors) {
   expect(sw0.role === 'switch' && sw0.checked === 'false' && sw1.checked === 'true' && sw1.x - sw0.x >= 10 && sw2.checked === 'false' && Math.abs(sw2.x - sw0.x) < 1,
     `미리듣기는 켜고 끄는 스위치로 보인다 (손잡이 ${Math.round(sw1.x - sw0.x)}px 이동)`, `미리듣기 스위치 이상: ${JSON.stringify({ sw0, sw1, sw2 })}`);
 
+  // 첫 화면 위쪽은 소리 켜기와 「더보기」 둘뿐이다. 회복 기록과 저장한 소리는 그 메뉴 안에서 연다
+  const homeBar = await dbg(page, () => Array.from(document.querySelectorAll('.home-titlebar .titlebar-end > button'))
+    .filter((b) => b.offsetParent !== null).map((b) => b.id));
+  await page.locator('#homeMoreBtn').click();
+  await page.waitForTimeout(350);
+  const hm = await dbg(page, () => ({
+    open: window.__synkCalmDebug.isMenuOpen() && !document.getElementById('homeMenu').hidden,
+    expanded: document.getElementById('homeMoreBtn').getAttribute('aria-expanded'),
+    items: Array.from(document.querySelectorAll('#homeMenu .menu-item')).map((b) => b.textContent.trim()),
+  }));
+  await page.screenshot({ path: path.join(OUT, 'home-1440-menu.png') });
+  const beforeFocus = await dbg(page, () => window.__synkCalmDebug.getFocus());
+  await page.keyboard.press('ArrowRight');
+  const hmKeys = await dbg(page, () => ({ f: window.__synkCalmDebug.getFocus(), open: window.__synkCalmDebug.isMenuOpen() }));
+  await page.locator('#homeMenu [data-open-sheet="records"]').click();
+  await page.waitForTimeout(700);
+  const hmRec = await dbg(page, () => ({ drawer: window.__synkCalmDebug.getOpenDrawer(), menu: window.__synkCalmDebug.isMenuOpen() }));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(560);
+  const hmBack = await dbg(page, () => ({ drawer: window.__synkCalmDebug.getOpenDrawer(), focus: document.activeElement && document.activeElement.id }));
+  expect(homeBar.join(',') === 'previewToggle,homeMoreBtn' && hm.open && hm.expanded === 'true' && hm.items.join(',') === '회복 기록,저장한 소리'
+    && hmKeys.open && hmKeys.f === beforeFocus && hmRec.drawer === 'records' && !hmRec.menu && hmBack.drawer === null && hmBack.focus === 'homeMoreBtn',
+    '첫 화면 위쪽은 소리 켜기와 더보기뿐이고, 더보기에서 회복 기록을 열고 닫으면 초점이 더보기로 돌아온다',
+    `첫 화면 더보기 이상: ${JSON.stringify({ homeBar, hm, hmKeys, hmRec, hmBack })}`);
+
   // 장면이 실제로 움직이는가 (프레임 수와 픽셀)
   const f1 = await dbg(page, () => window.__synkCalmDebug.getFrameCount());
   await page.waitForTimeout(700);
@@ -389,7 +413,7 @@ async function desktopJourney(browser, appUrl, errors) {
   const tileInfo = await dbg(page, () => ({
     count: document.querySelectorAll('.scene-tile').length,
     text: Array.from(document.querySelectorAll('.scene-tile')).map((t) => t.textContent.trim()).join(''),
-    imgs: document.querySelectorAll('img').length,
+    imgs: document.querySelectorAll('.scene-tile img').length,
   }));
   expect(tileInfo.count === 4 && /^(\d+분){4}$/.test(tileInfo.text) && tileInfo.imgs === 0, '홈 장면 4개는 GPU가 그리고, 창 안 글은 재생 알약의 시간뿐이다 (DOM 이미지 0개)', `홈 장면 구조 이상: ${JSON.stringify(tileInfo)}`);
 
@@ -403,7 +427,7 @@ async function desktopJourney(browser, appUrl, errors) {
   const beamShot = await page.screenshot({ path: path.join(OUT, 'home-1440-beam.png') });
   // 빛줄기가 이름표와 질문 뒤를 지나도 글이 또렷한가
   await contrastCheck(page, 'home-1440-beam', beamShot, ['.home-question', '.caption-title', '.caption-feeling']);
-  await captionAnchorCheck(page, 'home-1440-beam');
+  await captionCenterCheck(page, 'home-1440-beam');
   await page.mouse.move(720, 200);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('4');
@@ -457,6 +481,10 @@ async function desktopJourney(browser, appUrl, errors) {
   // 가만히 두면 조작이 숨고, 움직이면 돌아온다
   await page.waitForTimeout(4300);
   const hidden = await dbg(page, () => document.querySelector('.calm-app').classList.contains('is-ambient'));
+  await waitGuideSettled(page);
+  const stageGone = await dbg(page, () => Number(getComputedStyle(document.getElementById('journeyLabel')).opacity) < 0.05
+    && Number(getComputedStyle(document.getElementById('guidePrimary')).opacity) > 0.9);
+  expect(stageGone, '조작이 숨으면 작은 단계 이름도 물러나고, 가운데에는 숨 안내만 남는다', '조작이 숨어도 단계 이름이 남아 있다');
   await page.screenshot({ path: path.join(OUT, 'session-1440-ambient.png') });
   await page.mouse.move(640, 380);
   await page.waitForTimeout(150);
@@ -638,16 +666,26 @@ async function desktopJourney(browser, appUrl, errors) {
   await page.waitForTimeout(300);
   const savedMsg = await page.locator('#doneSavedMsg').innerText();
   expect(savedMsg.includes('맑고 가벼움'), '완료 화면에서 고른 상태가 기록에 저장된다', `완료 점수 저장 문구 없음: ${savedMsg}`);
-  await layoutCheck(page, 'done-1440', { tappable: ['.rating-btn', '#doneRestartBtn', '#doneHomeBtn', '#doneRecordsBtn'] });
+  await layoutCheck(page, 'done-1440', { tappable: ['.rating-btn', '#doneRestartBtn', '#doneHomeBtn'] });
   const doneShot = await page.screenshot({ path: path.join(OUT, 'done-1440.png') });
-  await contrastCheck(page, 'done-1440', doneShot, ['#doneHeading', '#doneMeta', '#doneQuestion', '#doneSavedMsg', '#doneRestartBtn', '#doneHomeBtn', '#doneRecordsBtn']);
+  await contrastCheck(page, 'done-1440', doneShot, ['#doneHeading', '#doneMeta', '#doneQuestion', '#doneSavedMsg', '#doneRestartBtn', '#doneHomeBtn']);
+  const doneActs = await dbg(page, () => Array.from(document.querySelectorAll('.done-actions > button')).map((b) => `${b.id}:${b.className.split(' ')[0]}`));
+  expect(doneActs.join(',') === 'doneHomeBtn:btn-ivory,doneRestartBtn:quiet-btn', '마친 화면의 할 일은 둘이다 (돌아가기가 흰 알약, 한 번 더는 글 단추)', `마친 화면 단추 이상: ${doneActs.join(',')}`);
 
-  await page.locator('#doneRecordsBtn').click();
+  await page.locator('#doneHomeBtn').click();
+  await waitFor(page, () => window.__synkCalmDebug.getView() === 'home', null, 4000).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.locator('#homeMoreBtn').click();
+  await page.waitForTimeout(350);
+  await page.locator('#homeMenu [data-open-sheet="records"]').click();
   await page.waitForTimeout(560);
   const rec = await page.locator('#recordsDrawer').innerText();
   const bars = await page.locator('#recordsDrawer .bar-col').count();
   expect(bars === 7 && rec.includes('평균') && rec.includes('이번 주 회복 시간') && !rec.includes('연속'), '회복 기록에 7일 막대, 평균 안정감이 보이고 연속 기록 압박이 없다', `회복 기록 이상: bars=${bars}, ${rec.slice(0, 120)}`);
-  await page.screenshot({ path: path.join(OUT, 'done-1440-records.png') });
+  // 1분이 안 되는 세션은 목록에서도 초로 적혀, 이번 주 합계와 어긋나지 않는다
+  const firstRow = await page.locator('#recordsDrawer .history-row .history-sub').first().innerText();
+  expect(/\/ \d+초$/.test(firstRow.trim()), `1분이 안 되는 세션은 기록 목록에서도 초로 적는다 (${firstRow.trim()})`, `기록 목록 길이 표기 이상: ${firstRow}`);
+  await page.screenshot({ path: path.join(OUT, 'home-1440-records.png') });
   await ctx.close();
 }
 
@@ -663,7 +701,14 @@ async function mobileJourney(browser, appUrl, errors) {
   await layoutCheck(page, 'home-390', { tappable: ['.scene-tile', '.home-titlebar .quiet-btn:not(.only-fine)'], firstScreen: true });
   const homeShot = await page.screenshot({ path: path.join(OUT, 'home-390.png') });
   await contrastCheck(page, 'home-390', homeShot, ['.home-question', '.caption-title', '.caption-feeling']);
-  await captionAnchorCheck(page, 'home-390');
+  await captionCenterCheck(page, 'home-390');
+  // 첫 화면 「더보기」는 휴대폰에서도 폭 전체가 아니라 오른쪽 작은 판으로 펼친다
+  await page.locator('#homeMoreBtn').tap();
+  await page.waitForTimeout(500);
+  const homeMenu390 = await page.evaluate(() => { const m = document.getElementById('homeMenu'); const r = m.getBoundingClientRect(); return { open: !m.hidden && m.classList.contains('is-open'), w: Math.round(r.width), right: Math.round(innerWidth - r.right) }; });
+  expect(homeMenu390.open && homeMenu390.w <= 240 && homeMenu390.right <= 16, `[home-390] 첫 화면 더보기는 오른쪽 작은 판으로 펼친다 (폭 ${homeMenu390.w}px)`, `[home-390] 첫 화면 더보기 판이 어긋났다: ${JSON.stringify(homeMenu390)}`);
+  await page.locator('#homeMoreBtn').tap();
+  await page.waitForTimeout(400);
 
   await page.locator('.scene-tile[data-protocol-id="recover"]').tap();
   await waitFor(page, () => window.__synkCalmDebug.getView() === 'session' && window.__synkCalmDebug.getTransition() >= 0.99, null, 6000).catch(() => {});
@@ -702,7 +747,7 @@ async function mobileJourney(browser, appUrl, errors) {
   await dpage.goto(`${appUrl}?view=done&mode=sleep`, { waitUntil: 'load' });
   await waitLive(dpage);
   await dpage.waitForTimeout(700);
-  await layoutCheck(dpage, 'done-390', { tappable: ['.rating-btn', '#doneRestartBtn', '#doneHomeBtn', '#doneRecordsBtn'] });
+  await layoutCheck(dpage, 'done-390', { tappable: ['.rating-btn', '#doneRestartBtn', '#doneHomeBtn'] });
   const doneShot = await dpage.screenshot({ path: path.join(OUT, 'done-390.png') });
   await contrastCheck(dpage, 'done-390', doneShot, ['#doneHeading', '#doneMeta', '#doneQuestion', '.rating-btn', '#doneRestartBtn', '#doneHomeBtn']);
   await dctx.close();
@@ -727,7 +772,7 @@ async function landscapeCheck(browser, appUrl, errors) {
   expect(hg.qBottom < hg.cTop - 6 && hg.cBottom <= hg.rowTop + 1, '낮은 가로 홈: 질문, 장면 이름, 장면 줄이 겹치지 않는다', `낮은 가로 홈 겹침: ${JSON.stringify(hg)}`);
   const homeShot = await page.screenshot({ path: path.join(OUT, 'home-844x390.png') });
   await contrastCheck(page, 'home-844x390', homeShot, ['.home-question', '.caption-title', '.caption-feeling']);
-  await captionAnchorCheck(page, 'home-844x390');
+  await captionCenterCheck(page, 'home-844x390');
 
   await page.locator('.scene-tile[data-protocol-id="focus"]').tap();
   await waitFor(page, () => window.__synkCalmDebug.getView() === 'session' && window.__synkCalmDebug.getTransition() >= 0.99, null, 6000).catch(() => {});

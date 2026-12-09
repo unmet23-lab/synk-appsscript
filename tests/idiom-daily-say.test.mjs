@@ -390,17 +390,17 @@ test('막혔던 견주어 듣기에서 내 녹음을 못 불러와도 「다시 
   await tick();
   assert.ok(slot.querySelector('.rec-again.blocked'), '막힌 화면이 아니다');
   assert.equal(slot.button('다시 녹음'), null);
-  // 「견주어 듣기」를 누르니 원어민 소리는 나오고 내 녹음은 불러오지 못한다
+  // 「비교해 듣기」를 누르니 원어민 소리는 나오고 내 녹음은 불러오지 못한다
   plan.delete('native.mp3');
   plan.set('blob:mine', 'NotSupportedError');
-  slot.button('견주어 듣기').attrs.onclick();
+  slot.button('비교해 듣기').attrs.onclick();
   await tick();
   assert.deepEqual(played, ['native.mp3']);
   player.onended();
   await tick();
   assert.equal(slot.querySelector('.rec-again.blocked'), null, '막힌 화면에 그대로 갇혔다');
   assert.ok(slot.button('다시 녹음'), '「다시 녹음」이 없다');
-  assert.match(sayNote.text, /소리를 불러오지 못했어요/);
+  assert.match(sayNote.text, /음성을 불러오지 못했습니다/);
 });
 
 test('막혔던 견주어 듣기가 AbortError로 멈추면 내 녹음을 틀지 않고 화면도 그대로 둔다(GA3)', async () => {
@@ -413,12 +413,12 @@ test('막혔던 견주어 듣기가 AbortError로 멈추면 내 녹음을 틀지
   await tick();
   plan.set('native.mp3', 'AbortError');
   plan.calls.length = 0;
-  slot.button('견주어 듣기').attrs.onclick();
+  slot.button('비교해 듣기').attrs.onclick();
   await tick();
   assert.deepEqual(plan.calls, ['native.mp3'], '멈춘 뒤 내 녹음의 play()를 불렀다');
   assert.deepEqual(played, []);
   assert.equal(sayNote.text, '', '손님이 멈춘 것을 불러오기 실패로 알렸다');
-  assert.ok(slot.button('견주어 듣기'), '다시 누를 단추가 사라졌다');
+  assert.ok(slot.button('비교해 듣기'), '다시 누를 단추가 사라졌다');
 });
 
 test('녹음 시작이 실패하면 멈추기 화면과 6초 타이머 전에 마이크를 닫는다(GA5)', () => {
@@ -428,7 +428,7 @@ test('녹음 시작이 실패하면 멈추기 화면과 6초 타이머 전에 �
   assert.ok(begin > 0, 'recorder.start()가 try 안에 없다');
   const fallback = body.slice(begin, body.indexOf('return;', begin));
   assert.match(fallback, /stopStream\(stream\)/);
-  assert.match(fallback, /녹음이 안 돼요/);
+  assert.match(fallback, /녹음할 수 없습니다/);
   assert.ok(begin < body.indexOf("'멈추기'"), '「멈추기」가 녹음 시작보다 먼저 그려진다');
   assert.ok(begin < body.indexOf('setTimeout(stop, REC_MAX)'), '6초 타이머가 녹음 시작보다 먼저 걸린다');
   assert.ok(!/onpause/.test(appSource), 'onpause를 클립 끝으로 쓰면 안 된다');
@@ -461,8 +461,8 @@ test('키보드로 녹음을 시작하면 「멈추기」 단추로 포커스가
   assert.equal(fakeDoc.activeElement, stopBtn, '녹음 시작 뒤 멈추기 단추로 포커스가 이어져야 한다');
   stopBtn.attrs.onclick();
   await tick();
-  const againBtn = slot.button('둘 다 다시 듣기');
-  assert.equal(fakeDoc.activeElement, againBtn, '멈춘 뒤 둘 다 다시 듣기 단추로 포커스가 이어져야 한다');
+  const againBtn = slot.button('모두 다시 듣기');
+  assert.equal(fakeDoc.activeElement, againBtn, '멈춘 뒤 모두 다시 듣기 단추로 포커스가 이어져야 한다');
 });
 
 test('마이크 허락을 기다리는 동안 다른 단추로 포커스를 옮겼으면 멈추기로 뺏지 않는다(UI2-GA1)', async () => {
@@ -529,7 +529,7 @@ test('멈추기 직후 onstop 전에 「듣기」를 눌러도 녹음 보관과 
   assert.deepEqual(played, ['native.mp3']);
   pendingStop();
   await tick();
-  assert.ok(slot.button('둘 다 다시 듣기'), 'onstop 완료 뒤 녹음 결과 단추가 유지되어야 한다');
+  assert.ok(slot.button('모두 다시 듣기'), 'onstop 완료 뒤 녹음 결과 단추가 유지되어야 한다');
   assert.deepEqual(played, ['native.mp3'], '자동 이어 듣기가 듣기를 덮지 않아야 한다');
 });
 

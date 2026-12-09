@@ -11,11 +11,26 @@ const zlib = require('node:zlib');
 
 const 일꾼 = require('../tools/일꾼시험.js');
 
+/** 시험 저장소를 다루는 git — 대소문자 무관하게 모든 GIT_* 변수(Git_Index_File · GIT_COMMON_DIR 등)를 제거한다(r2 GA1 · GA14). */
+function 깨끗한시험git환경(base = process.env) {
+  const e = { ...base };
+  for (const k of Object.keys(e)) if (/^git_/i.test(k)) delete e[k];
+  return e;
+}
+/** 실제 원본 저장소 읽기용 git — 외부 인덱스·객체·참조 경로 변수는 제거하되 호출자의 safe.directory 등 GIT_CONFIG_*는 보존한다(r3 GA6). */
+function 읽기전용git환경(base = process.env) {
+  const e = { ...base };
+  for (const k of Object.keys(e)) if (/^git_/i.test(k) && !/^git_config_(?:count|key_\d+|value_\d+|parameters)$/i.test(k)) delete e[k];
+  return e;
+}
+const git환경 = 깨끗한시험git환경();
+const 원본읽기git환경 = 읽기전용git환경();
+
 function 가짜저장소(t, url) {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-일꾼시험-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
-  execFileSync('git', ['init', '-q', '-b', 'master'], { cwd: 폴더 });
-  execFileSync('git', ['remote', 'add', 'origin', url], { cwd: 폴더 });
+  execFileSync('git', ['init', '-q', '-b', 'master'], { cwd: 폴더, env: git환경 });
+  execFileSync('git', ['remote', 'add', 'origin', url], { cwd: 폴더, env: git환경 });
   return 폴더;
 }
 
@@ -57,7 +72,7 @@ test('PC 커밋 시험은 임시 사본을 못 지워도 얻은 결과와 원래
   };
   쓰기('tools/lib/일꾼자리희소.txt', '/*\n');
   쓰기('tools/관련시험.js', "exports.돌리기 = ({시험}) => { if (시험[0] === '깨짐') throw Error('시험 실행기 오류'); return {통과함: true, 시험}; };\n");
-  const g = (...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: 'pipe', windowsHide: true }).trim();
+  const g = (...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: 'pipe', windowsHide: true, env: git환경 }).trim();
   g('add', '-A');
   g('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
   const 머리 = g('rev-parse', 'HEAD');
@@ -89,7 +104,7 @@ test('PC 커밋 시험은 임시 사본을 못 지워도 얻은 결과와 원래
 test('일꾼 자리 희소 규칙은 tests 밖 시험이 여는 회사 PULSE 그림, 맞춤도구 그림, 브랜드킷 SVG를 실제 희소 checkout에서 남긴다', (t) => {
   // gitignore식 check-ignore는 부모 폴더 제외를 먼저 따르므로, 자리와 같은 sparse-checkout --no-cone으로 확인한다.
   const 원본 = path.join(__dirname, '..');
-  const 추적 = (무늬) => execFileSync('git', ['-C', 원본, 'ls-files', '-z', '--', 무늬], { encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);
+  const 추적 = (무늬) => execFileSync('git', ['-C', 원본, 'ls-files', '-z', '--', 무늬], { encoding: 'utf8', windowsHide: true, env: 원본읽기git환경 }).split('\0').filter(Boolean);
   const 회사그림 = 'docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/request/';
   const 남길것 = [
     `${회사그림}model-scene-f02.webp`,
@@ -101,7 +116,7 @@ test('일꾼 자리 희소 규칙은 tests 밖 시험이 여는 회사 PULSE 그
   const 뺄것 = ['docs/마케팅/온라인마케팅지도/engagement/다른곳/x.webp', 'docs/홍보물/마케팅실행_20260909/브랜드킷/배치용/x.svg', '영상/x.mp4'];
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-worker-sparse-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
-  const git = (args, input) => execFileSync('git', ['-C', 폴더, ...args], { encoding: 'utf8', input, stdio: 'pipe', windowsHide: true });
+  const git = (args, input) => execFileSync('git', ['-C', 폴더, ...args], { encoding: 'utf8', input, stdio: 'pipe', windowsHide: true, env: git환경 });
   git(['init', '-q']);
   for (const p of [...남길것, ...뺄것]) {
     fs.mkdirSync(path.dirname(path.join(폴더, p)), { recursive: true });
@@ -246,7 +261,7 @@ test('자리마다 시험 커밋의 희소 규칙을 적용하고 지운 자리�
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
   const repo = path.join(폴더, 'repo');
   fs.mkdirSync(repo);
-  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', windowsHide: true }).trim();
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', windowsHide: true, env: git환경 }).trim();
   const 커밋 = () => {
     git('add', '-f', '.');
     git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
@@ -477,4 +492,421 @@ npm() {
   assert.match(혼합.taps[0], /ok 1 - 서버 시험/);
   assert.deepEqual(혼합.환경, 서버);
   assert.deepEqual(fs.readFileSync(path.join(홈, '호출'), 'utf8').trim().split('\n'), ['hash', 'ci', 'install']);
+});
+
+// ── --작업본(축 3-B, docs/설계_PC부하분산_3축_무중단_20261209.md 3-3-2) ─────────────────────────────────────────
+const MiB = 1 << 20;
+
+/** 공개 저장소에 토큰 꼴을 남기지 않게 시험 안에서 조립한다. */
+const 가짜토큰 = {
+  앤트: () => ['sk', 'ant', 'api03'].join('-') + '-' + 'A'.repeat(40),
+  깃허브: () => 'gh' + 'p_' + 'B'.repeat(36),
+  깃허브세밀: () => 'github' + '_pat_' + '11ABCDEFG0' + '_' + 'D'.repeat(40),
+  깃허브오쓰: () => 'gh' + 'o_' + 'E'.repeat(36),
+  구글: () => 'AIza' + 'Sy' + 'C'.repeat(33),
+  열쇠: () => '-----' + 'BEGIN RSA ' + 'PRIVATE KEY' + '-----\nMIIE\n',
+};
+
+/** origin/master가 A에서 O로 나아갔고, 로컬은 A 위에 push 안 한 B와 작업본 변경을 가진 저장소. */
+function 작업본저장소(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-작업본-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const g = (...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: 'pipe', env: git환경 }).trim();
+  const 쓰기 = (rel, 글) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), 글); };
+  g('init', '-q', '-b', 'master');
+  g('config', 'user.email', 't@example.invalid'); g('config', 'user.name', 't'); g('config', 'core.autocrlf', 'false');
+  쓰기('a.txt', 'A판\n'); 쓰기('del.txt', '지울\n'); 쓰기('keep.txt', '그대로\n'); 쓰기('wt-del.txt', '작업본에서 지움\n');
+  쓰기('media/big.png', 'png');
+  쓰기('tools/lib/일꾼자리희소.txt', '/*\n!/media/**\n');
+  쓰기('tests/본.test.js', "const t=require('node:test'),a=require('node:assert'),fs=require('node:fs');\n" +
+    "t.test('작업본이 얹혔다',()=>{a.equal(fs.readFileSync('a.txt','utf8'),'B판\\n');a.equal(fs.readFileSync('keep.txt','utf8'),'작업본 고침\\n');" +
+    "a.equal(fs.readFileSync('new.txt','utf8'),'새 파일\\n');a.ok(!fs.existsSync('del.txt'));a.ok(!fs.existsSync('wt-del.txt'));a.ok(!fs.existsSync('media/big.png'));" +
+    "a.equal(fs.readFileSync('o.txt','utf8'),'기준판\\n','기준 위에서 돈다 — origin이 나아간 몫은 섞지 않는다');});\n");
+  쓰기('o.txt', '기준판\n');
+  g('add', '-A'); g('commit', '-q', '-m', 'A');
+  const A = g('rev-parse', 'HEAD');
+  // origin/master는 A 뒤로 나아갔다(다른 세션의 push)
+  g('checkout', '-q', '-b', '옆', A); 쓰기('o.txt', 'origin이 나아감\n'); g('commit', '-qam', 'O');
+  const O = g('rev-parse', 'HEAD');
+  g('update-ref', 'refs/remotes/origin/master', O);
+  g('checkout', '-q', 'master'); g('branch', '-q', '-D', '옆');
+  // push 안 한 내 커밋 B
+  쓰기('a.txt', 'B판\n'); fs.rmSync(path.join(root, 'del.txt')); 쓰기('c.txt', 'B에서 더함\n');
+  g('add', '-A'); g('commit', '-q', '-m', 'B');
+  // 커밋 안 한 작업본
+  쓰기('keep.txt', '작업본 고침\n'); 쓰기('new.txt', '새 파일\n'); 쓰기('staged.txt', '올려 둠\n'); g('add', 'staged.txt');
+  fs.rmSync(path.join(root, 'wt-del.txt'));
+  return { root, g, 쓰기, A, O };
+}
+
+/** .git 아래 모든 파일의 경로 · 바이트 지문(객체 · 색인 · HEAD · 참조 · 로그). */
+function git지문(root) {
+  const h = crypto.createHash('sha256');
+  const 돌기 = (d) => {
+    for (const 이름 of fs.readdirSync(d).sort()) {
+      const p = path.join(d, 이름);
+      const st = fs.lstatSync(p);
+      if (st.isDirectory()) 돌기(p);
+      else { h.update(path.relative(root, p)); h.update('\0'); h.update(fs.readFileSync(p)); h.update('\0'); }
+    }
+  };
+  돌기(path.join(root, '.git'));
+  return h.digest('hex');
+}
+
+test('작업본패치수집 — merge-base(HEAD, origin/master) 위의 최종 차이를 모으고 .git(객체 · 색인 · HEAD)은 0바이트도 바꾸지 않는다', (t) => {
+  const { root, A, 쓰기 } = 작업본저장소(t);
+  // 색인 통계를 낡게 만들어 보통 status라면 색인을 새로 쓰게 한다
+  const 나중 = new Date(Date.now() + 5000);
+  fs.utimesSync(path.join(root, 'o.txt'), 나중, 나중);
+  쓰기('media/big.png', 'png'); // 같은 내용, 새 mtime
+  const 앞 = git지문(root);
+  const 앞색인 = fs.readFileSync(path.join(root, '.git', 'index'));
+  const r = 일꾼.작업본패치수집({ root });
+  assert.equal(r.폴백, undefined, r.폴백);
+  assert.equal(r.기준, A, '기준은 origin/master(O)가 아니라 merge-base(A)');
+  assert.deepEqual(r.보낼.map((f) => f.path), ['a.txt', 'c.txt', 'keep.txt', 'new.txt', 'staged.txt']);
+  assert.equal(r.보낼.find((f) => f.path === 'keep.txt').buf.toString(), '작업본 고침\n');
+  assert.ok(r.보낼.every((f) => f.mode === '100644'));
+  assert.deepEqual(r.지울, ['del.txt', 'wt-del.txt']);
+  assert.ok(!r.보낼.some((f) => f.path === 'o.txt'), 'origin이 나아간 파일은 보내지 않는다');
+  assert.equal(git지문(root), 앞, '.git 아래 어떤 파일도 바뀌지 않았다');
+  assert.deepEqual(fs.readFileSync(path.join(root, '.git', 'index')), 앞색인);
+  const 원문 = fs.readFileSync(require.resolve('../tools/일꾼시험.js'), 'utf8');
+  const 조각 = 원문.slice(원문.indexOf('function 작업본패치수집'), 원문.indexOf('function 패치묶기'));
+  assert.doesNotMatch(조각, /commit-tree|read-tree|update-index|update-ref|'add'|hash-object/, '수집은 쓰는 git 명령을 부르지 않는다');
+});
+
+test('작업본패치수집 — 비밀 파일 이름 · 본문 토큰이면 원격에 보내지 않고 로컬 폴백 사유를 낸다', (t) => {
+  const { root, 쓰기 } = 작업본저장소(t);
+  쓰기('.env', 'X=1\n');
+  assert.match(일꾼.작업본패치수집({ root }).폴백, /^비밀 의심 파일 포함: \.env$/);
+  fs.rmSync(path.join(root, '.env'));
+  쓰기('config/password.txt', 'x');
+  assert.match(일꾼.작업본패치수집({ root }).폴백, /비밀 의심 파일 포함: config\/password\.txt/);
+  fs.rmSync(path.join(root, 'config'), { recursive: true });
+  for (const [이름, 토큰] of Object.entries(가짜토큰)) {
+    쓰기('tools/설정.js', `const 열쇠 = '${토큰()}';\n`);
+    const r = 일꾼.작업본패치수집({ root });
+    assert.equal(r.폴백, '비밀 의심 파일 포함: tools/설정.js(본문 토큰)', 이름);
+  }
+  assert.equal(일꾼.본문비밀있나(Buffer.from('설명: sk-ant- 꼴 키는 커밋하지 않는다 · ghp_ · AIzaSy')), false, '이름만 적은 설명은 걸지 않는다');
+  assert.equal(일꾼.본문비밀있나(Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(가짜토큰.앤트())])), true, '바이너리 안의 키도 본다(GA3)');
+  fs.rmSync(path.join(root, 'tools', '설정.js'));
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, undefined);
+});
+
+test('작업본패치수집 — 10MiB 넘는 추적 수정 · 비추적 비미디어는 로컬 폴백, 순수 비추적 미디어만 건너뛰고, 합계 100MiB를 넘으면 폴백', (t) => {
+  const { root, 쓰기, g } = 작업본저장소(t);
+  const 큰 = Buffer.alloc(10 * MiB + 1, 0x61);
+  쓰기('docs/마케팅/편/원본.mov', 큰); 쓰기('영상.mp4', 큰);
+  let r = 일꾼.작업본패치수집({ root });
+  assert.equal(r.폴백, undefined, r.폴백);
+  assert.deepEqual(r.건너뜀.map((x) => [x.path, x.까닭]), [['docs/마케팅/편/원본.mov', '10MiB 넘는 비추적 미디어'], ['영상.mp4', '10MiB 넘는 비추적 미디어']]);
+  // docs/마케팅/ 아래여도 미디어가 아닌 큰 자료는 빼지 않는다(GB10) — 16MB data.json은 로컬 폴백
+  쓰기('docs/마케팅/data.json', Buffer.alloc(16 * MiB, 0x20));
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, '10MiB 넘는 비추적 파일: docs/마케팅/data.json');
+  fs.rmSync(path.join(root, 'docs', '마케팅', 'data.json'));
+  assert.ok(!r.보낼.some((f) => f.buf.length > 10 * MiB));
+  쓰기('자료.json', 큰);
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, '10MiB 넘는 비추적 파일: 자료.json');
+  fs.rmSync(path.join(root, '자료.json'));
+  쓰기('keep.txt', 큰);
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, '10MiB 넘는 추적 수정 파일: keep.txt', '추적 파일은 빼지 않는다(옛 데이터로 거짓 통과 방지)');
+  쓰기('keep.txt', '작업본 고침\n');
+  // 색인에 올린 미디어(A)도 추적이다
+  쓰기('올림.mp4', 큰); g('add', '올림.mp4');
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, '10MiB 넘는 추적 수정 파일: 올림.mp4');
+  g('rm', '-q', '--cached', '올림.mp4'); fs.rmSync(path.join(root, '올림.mp4'));
+  // push 안 한 커밋의 큰 파일도 추적이다(status에는 없어도)
+  쓰기('docs/마케팅/커밋.mp4', 큰); g('add', '-A'); g('commit', '-q', '-m', '큰 것');
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, '10MiB 넘는 추적 수정 파일: docs/마케팅/커밋.mp4');
+  g('reset', '-q', '--hard', 'HEAD~1');
+  쓰기('keep.txt', '작업본 고침\n'); 쓰기('new.txt', '새 파일\n'); 쓰기('staged.txt', '올려 둠\n'); g('add', 'staged.txt'); fs.rmSync(path.join(root, 'wt-del.txt'));
+  r = 일꾼.작업본패치수집({ root });
+  assert.equal(r.폴백, undefined, r.폴백);
+  for (let i = 0; i < 11; i++) 쓰기(`묶음/조각${i}.dat`, Buffer.alloc(9.5 * MiB, 0x62));
+  assert.match(일꾼.작업본패치수집({ root }).폴백, /^보낼 합계가 100MiB를 넘는다/);
+});
+
+test('작업본실행 — 켜기: false로만 묻고, 서버 꺼짐 · SSH 실패 · 준비 실패 · 수집 폴백 · SYNK_LOAD_GUARD=off면 이 PC의 node --test, --원격전용이면 비0', async () => {
+  const 수집 = () => ({ 기준: 'a'.repeat(40), 머리: 'b'.repeat(40), 보낼: [{ path: 'x.js', buf: Buffer.from('1'), mode: '100644' }], 지울: [], 건너뜀: [] });
+  const 판 = (주소, ssh) => {
+    const 기록 = { 물음: [], ssh: [], 로컬: [] };
+    const 덧 = {
+      까닭확인: () => null, 수집, 알림: () => {},
+      서버: { 주소얻기: async (o) => { 기록.물음.push(o); if (주소 instanceof Error) throw 주소; return 주소; }, ssh인자: (a) => ['-o', 'X', `u@${a}`] },
+      돌림: (cmd, args, opts) => { 기록.ssh.push({ cmd, args, opts }); return ssh; },
+      로컬돌림: (o) => { 기록.로컬.push(o.시험); return 7; },
+    };
+    return { 기록, 덧 };
+  };
+  const root = path.resolve(__dirname, '..');
+  const 인자 = { root, 시험: ['tests/a.test.js'] };
+
+  let { 기록, 덧 } = 판(null);
+  assert.equal(await 일꾼.작업본실행(인자, 덧), 7, '서버 꺼짐 → 로컬 결과');
+  assert.deepEqual(기록.물음, [{ 켜기: false, 최대기다림초: 10 }], '꺼진 VM을 깨우지 않는다');
+  assert.deepEqual(기록.로컬, [['tests/a.test.js']]);
+  assert.equal(기록.ssh.length, 0);
+
+  ({ 기록, 덧 } = 판(null));
+  assert.equal(await 일꾼.작업본실행({ ...인자, 원격전용: true }, 덧), 2, '--원격전용은 비0');
+  assert.equal(기록.로컬.length, 0);
+
+  ({ 기록, 덧 } = 판(Error('토큰 없음')));
+  assert.equal(await 일꾼.작업본실행(인자, 덧), 7);
+
+  for (const ssh of [{ status: 255 }, { status: 202 }, { status: 203 }, { status: null, error: { code: 'ETIMEDOUT' } }]) {
+    ({ 기록, 덧 } = 판('10.0.0.1', ssh));
+    assert.equal(await 일꾼.작업본실행(인자, 덧), 7, JSON.stringify(ssh));
+    assert.equal(기록.ssh.length, 1);
+    assert.equal(기록.로컬.length, 1);
+  }
+  ({ 기록, 덧 } = 판('10.0.0.1', { status: 255 }));
+  assert.equal(await 일꾼.작업본실행({ ...인자, 원격전용: true }, 덧), 2);
+
+  for (const status of [0, 1]) {
+    ({ 기록, 덧 } = 판('10.0.0.1', { status }));
+    assert.equal(await 일꾼.작업본실행(인자, 덧), status, '원격 시험 결과를 그대로(로컬에서 다시 돌지 않는다)');
+    assert.equal(기록.로컬.length, 0);
+    const { cmd, args, opts } = 기록.ssh[0];
+    assert.equal(cmd, 'ssh');
+    assert.deepEqual(args.slice(0, 3), ['-o', 'X', 'u@10.0.0.1']);
+    assert.ok(Buffer.isBuffer(opts.input) && zlib.gunzipSync(opts.input).length > 4, 'stdin은 gzip 패치 묶음');
+    assert.match(args[3], /~\/dev-test\/slots\/dev-\$n\.lock/);
+    assert.match(args[3], /trap 'rm -rf "\$JOBDIR"' EXIT/);
+    assert.doesNotMatch(args[3], /~\/slot\/[0-2]\.lock|~\/jobs|update-ref|fetch/, 'push 관문 자리 · ~/jobs · 미러 참조를 건드리지 않는다');
+  }
+
+  ({ 기록, 덧 } = 판('10.0.0.1', { status: 0 }));
+  assert.equal(await 일꾼.작업본실행({ ...인자, env: { SYNK_LOAD_GUARD: 'off' } }, 덧), 7);
+  assert.equal(기록.물음.length, 0, '원복 스위치면 서버를 묻지도 않는다');
+
+  ({ 기록, 덧 } = 판('10.0.0.1', { status: 0 }));
+  덧.수집 = () => ({ 폴백: '비밀 의심 파일 포함: .env' });
+  assert.equal(await 일꾼.작업본실행(인자, 덧), 7);
+  assert.equal(기록.물음.length, 0);
+  ({ 기록, 덧 } = 판('10.0.0.1', { status: 0 }));
+  덧.수집 = () => ({ 폴백: '비밀 의심 파일 포함: .env' });
+  assert.equal(await 일꾼.작업본실행({ ...인자, 원격전용: true }, 덧), 2);
+
+  ({ 기록, 덧 } = 판('10.0.0.1', { status: 0 }));
+  assert.equal(await 일꾼.작업본실행({ root, 시험: ['../밖.test.js'] }, 덧), 2, '저장소 밖 시험은 거절');
+});
+
+test('작업본실행 — 일꾼을 못 쓰는 저장소면 실제로 이 PC의 node --test로 돌고 그 종료 코드를 낸다', async (t) => {
+  const { root, 쓰기 } = 작업본저장소(t);
+  쓰기('tests/통과.test.js', "require('node:test').test('ok', () => {});\n");
+  쓰기('tests/깨짐.test.js', "require('node:test').test('no', () => { throw Error('깨짐'); });\n");
+  const 글 = [];
+  const 조용히 = (o) => {
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT; // 빈 값도 「시험 안」으로 보고 파일을 건너뛴다
+    return spawnSync(process.execPath, ['--test', ...o.시험], { cwd: o.root, env, encoding: 'utf8' }).status;
+  };
+  assert.equal(await 일꾼.작업본실행({ root, 시험: ['tests/통과.test.js'] }, { 알림: (m) => 글.push(m), 로컬돌림: 조용히 }), 0);
+  assert.match(글[0], /^\[일꾼시험 --작업본\] 원격을 못 씀 — .+ · 이 PC에서 node --test로 돈다$/, '열쇠 없음 · origin이 다름 등 못 쓰는 까닭');
+  assert.equal(await 일꾼.작업본실행({ root, 시험: ['tests/깨짐.test.js'] }, { 알림: () => {}, 로컬돌림: 조용히 }), 1);
+  assert.equal(await 일꾼.작업본실행({ root, 시험: ['tests/통과.test.js'], 원격전용: true }, { 알림: () => {} }), 2);
+  // 기본 로컬돌림도 node --test를 그 저장소에서 돈다(출력은 이 시험 출력에 섞인다) — 깨진 시험은 종료 1(GA18)
+  assert.equal(일꾼.작업본로컬돌림({ root, 시험: ['tests/통과.test.js'], env: { ...process.env } }), 0);
+  assert.equal(일꾼.작업본로컬돌림({ root, 시험: ['tests/깨짐.test.js'], env: { ...process.env } }), 1);
+});
+
+test('희소무늬맞나 — 일꾼 자리 희소 규칙을 비원뿔 무늬로 읽어 마지막으로 맞는 줄을 따른다', () => {
+  const 맞나 = 일꾼.희소무늬맞나(fs.readFileSync(path.join(__dirname, '..', 'tools', 'lib', '일꾼자리희소.txt'), 'utf8'));
+  for (const p of ['tools/일꾼시험.js', 'tests/일꾼시험.test.js', 'package.json', 'docs/마케팅/편/글.md', 'docs/라디오/무대/a.png',
+    'docs/캐릭터/정본_4K/마린_본체.png', 'docs/마케팅/맞춤도구/voice/samples/voice-a.wav']) assert.equal(맞나(p), true, p);
+  for (const p of ['docs/마케팅/편/컷.png', 'docs/마케팅/편/최종.MP4', 'docs/캐릭터/x.png', '영상/a/b.mp4', 'docs/홍보물/a.webp']) assert.equal(맞나(p), false, p);
+  const 작은 = 일꾼.희소무늬맞나('/*\n!/a/\n/a/keep/**\nb.txt\n!*.log\n/c/[!x]?.md\n');
+  assert.equal(작은('a/x.js'), false);
+  assert.equal(작은('a/keep/y.js'), true);
+  assert.equal(작은('z/q.log'), false);
+  assert.equal(작은('c/ab.md'), true);
+  assert.equal(작은('c/xb.md'), true, '/*가 c를 넣었고 [!x]?.md는 다시 넣을 뿐');
+  assert.equal(일꾼.희소무늬맞나('/tools/\n')('tests/a.js'), false);
+});
+
+test('작업본원격명령 — Windows ssh 한도(8,000바이트) 아래이고, 실제 bash에서 기준 커밋 위에 패치를 얹어 시험을 돈 뒤 작업 폴더를 지운다', { skip: process.platform === 'win32' ? '리눅스 셸 · flock 필요' : false }, (t) => {
+  const 명령 = 일꾼.작업본원격명령({ 작업: '1700000000000-1-abcdef', 기준: 'a'.repeat(40) });
+  assert.ok(Buffer.byteLength(명령) < 8000, `${Buffer.byteLength(명령)}바이트`);
+  const 있나 = (c) => spawnSync('bash', ['-c', `command -v ${c}`]).status === 0;
+  if (!['flock', 'tar', 'xargs', 'git'].every(있나)) return t.skip('flock · tar · xargs · git 중 없음');
+  const { root, A, g } = 작업본저장소(t);
+  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-작업본집-'));
+  t.after(() => fs.rmSync(집, { recursive: true, force: true }));
+  execFileSync('git', ['clone', '-q', '--bare', root, path.join(집, 'repo')], { env: git환경 });
+  const 수집 = 일꾼.작업본패치수집({ root });
+  const 캐시 = path.join(집, 'cache', 'node_modules');
+  fs.mkdirSync(캐시, { recursive: true });
+  const env = { ...git환경, HOME: 집, SYNK_NODE_CACHE: 캐시, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}` };
+  delete env.NODE_TEST_CONTEXT;
+  const 돌기 = (기준, 시험 = ['tests/본.test.js'], 덧env = {}, 묶을 = 수집) => spawnSync('bash', ['-c', 일꾼.작업본원격명령({ 작업: `1700000000000-${process.pid}-abcdef`, 기준 })],
+    { input: 일꾼.패치묶기(묶을, 시험), env: { ...env, ...덧env }, encoding: 'utf8', timeout: 120000 });
+  const p = 돌기(A);
+  assert.equal(p.status, 0, `${p.stdout}\n${p.stderr}`);
+  assert.match(p.stderr, /dev-0 자리 · 기준 .{10} 위 작업본으로 시험 1개/);
+  assert.deepEqual(fs.readdirSync(path.join(집, 'dev-test', 'jobs')), [], '끝나면 작업 폴더를 지운다');
+  assert.deepEqual(fs.readdirSync(path.join(집, 'dev-test', 'slots')).sort(), ['dev-0.lock']);
+  assert.ok(!fs.existsSync(path.join(집, 'slot')) && !fs.existsSync(path.join(집, 'jobs')), 'push 관문 자리를 만들지 않는다');
+  const 원문명령 = 일꾼.작업본원격명령({ 작업: 'x', 기준: 'a'.repeat(40) });
+  assert.doesNotMatch(원문명령, /slot\/0/, 'push 관문 자리(~/slot/0)를 직접 링크하거나 잠금 없이 복사하지 않는다(r3 A3 · A4 · GA8 · GA10)');
+  assert.match(원문명령, /nm-dev-\$got/, '개발 슬롯마다 전용 node_modules를 분리한다(r2 GA3 · GA16)');
+  assert.match(원문명령, /rev-parse --verify -q "\$BASE:package-lock\.json"/, '기준 커밋 package-lock.json 해시로 캐시를 검증한다(r2 GA3 · A1 · A7)');
+  assert.match(원문명령, /npm ci --ignore-scripts --no-audit --no-fund --prefer-offline/, '원격 개발 캐시 설치에도 --ignore-scripts를 적용한다(r3 GA7)');
+  assert.match(원문명령, /"\$NMSLOT\.tmp\/\.synk-lock" && rm -rf "\$NMSLOT" && mv "\$NMSLOT\.tmp" "\$NMSLOT"/, '해시 표식을 임시 디렉터리 안에 먼저 써서 mv 한 번에 원자 공개한다(r3 A2 · GA2)');
+  const 없는기준 = 돌기('f'.repeat(40));
+  assert.equal(없는기준.status, 203, 없는기준.stderr);
+  const 없는시험 = 돌기(A, ['tests/없음.test.js']);
+  assert.equal(없는시험.status, 205, 없는시험.stderr);
+  assert.deepEqual(fs.readdirSync(path.join(집, 'dev-test', 'jobs')), []);
+  // r3 A1: LOCKSHA=none일 때도 상위 폴더 SYNK_NODE_CACHE 정규화가 동작한다
+  fs.rmSync(path.join(집, 'dev-test', 'nm-dev-0'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(캐시, '표식'), { recursive: true });
+  fs.writeFileSync(path.join(캐시, '표식', 'index.js'), "module.exports = 'nm';\n");
+  fs.writeFileSync(path.join(root, 'tests', 'nm.test.js'), "const t=require('node:test'),a=require('node:assert'),fs=require('node:fs');\n" +
+    "t.test('nm',()=>{a.equal(require('표식'),'nm');const r=fs.realpathSync('node_modules');a.ok(!r.includes('/slot/0/'),r);a.ok(r.endsWith('/dev-test/nm-dev-0/node_modules'),r);});\n");
+  const 수집nm = 일꾼.작업본패치수집({ root });
+  assert.equal(수집nm.폴백, undefined, 수집nm.폴백);
+  const 상위캐시 = 돌기(A, ['tests/nm.test.js'], { SYNK_NODE_CACHE: path.join(집, 'cache'), SYNK_NODE_CI_FALLBACK: '0' }, 수집nm);
+  assert.equal(상위캐시.status, 0, `${상위캐시.stdout}\n${상위캐시.stderr}`);
+  assert.ok(fs.lstatSync(path.join(집, 'dev-test', 'nm-dev-0', 'node_modules')).isDirectory(), '링크가 아니라 슬롯 전용 복사본');
+  assert.equal(fs.readFileSync(path.join(집, 'dev-test', 'nm-dev-0', '.synk-lock'), 'utf8').trim(), `none|${process.version}`);
+  // 공용 캐시가 없고 CI 폴백도 끄면 204 (~/slot/0에 모듈이 있어도 훔쳐 복사하지 않는다)
+  fs.rmSync(path.join(집, 'dev-test', 'nm-dev-0'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(집, 'slot', '0', 'node_modules', '표식'), { recursive: true });
+  const 캐시없음 = { SYNK_NODE_CACHE: path.join(집, '없는캐시'), SYNK_NODE_CI_FALLBACK: '0' };
+  const 없음 = 돌기(A, ['tests/본.test.js'], 캐시없음);
+  assert.equal(없음.status, 204, 없음.stderr);
+  // r3 GA10: 공용 캐시의 node_modules 자체가 심볼릭 링크이면 204로 거절한다
+  const 링크캐시루트 = path.join(집, 'link-cache');
+  fs.mkdirSync(링크캐시루트, { recursive: true });
+  fs.symlinkSync(캐시, path.join(링크캐시루트, 'node_modules'));
+  const 링크거절 = 돌기(A, ['tests/본.test.js'], { SYNK_NODE_CACHE: 링크캐시루트, SYNK_NODE_CI_FALLBACK: '0' });
+  assert.equal(링크거절.status, 204, 링크거절.stderr);
+  // r2 GA3 · r3 GA1: 기준 커밋 B에 package-lock.json이 생겼을 때 .lock.sha 설치 도장이 없거나 package-lock.json만 바뀐 캐시는 204로 거절한다
+  fs.writeFileSync(path.join(root, 'package.json'), '{"name":"t"}\n');
+  fs.writeFileSync(path.join(root, 'package-lock.json'), '{"lockfileVersion":3,"v":1}\n');
+  g('add', 'package.json', 'package-lock.json'); g('commit', '-q', '-m', 'lock-v1');
+  const B = g('rev-parse', 'HEAD');
+  execFileSync('git', ['-C', path.join(집, 'repo'), 'fetch', '-q', root, 'HEAD'], { env: git환경 });
+  const 패치B = { ...수집nm, 기준: B, 머리: B };
+  fs.writeFileSync(path.join(집, 'cache', 'package-lock.json'), '{"lockfileVersion":3,"v":1}\n');
+  const 도장없음 = 돌기(B, ['tests/본.test.js', 'tests/nm.test.js'], { SYNK_NODE_CACHE: path.join(집, 'cache'), SYNK_NODE_CI_FALLBACK: '0' }, 패치B);
+  assert.equal(도장없음.status, 204, `설치 도장(.lock.sha) 없이 package-lock.json만 바뀐 캐시는 거절해야 한다(r3 GA1): ${도장없음.stderr}`);
+  // 설치 완료 도장(.lock.sha)이 기준 커밋 해시와 일치할 때만 nm-dev-0에 복사하고 .synk-lock을 디렉터리 안에 원자 기록한다
+  const 기대해시 = g('rev-parse', `${B}:package-lock.json`);
+  fs.writeFileSync(path.join(집, 'cache', '.lock.sha'), 기대해시);
+  const 일치 = 돌기(B, ['tests/본.test.js', 'tests/nm.test.js'], { SYNK_NODE_CACHE: path.join(집, 'cache'), SYNK_NODE_CI_FALLBACK: '0' }, 패치B);
+  assert.equal(일치.status, 0, `${일치.stdout}\n${일치.stderr}`);
+  assert.equal(fs.readFileSync(path.join(집, 'dev-test', 'nm-dev-0', '.synk-lock'), 'utf8').trim(), `${기대해시}|${process.version}`);
+  // 두 자리가 다 차면(다른 셸이 쥠) 15초 뒤 202
+  const 쥠 = require('node:child_process').spawn('bash', ['-c', 'exec 8>>"$1/dev-0.lock" 9>>"$1/dev-1.lock"; flock 8; flock 9; echo 쥠; sleep 60', '_', path.join(집, 'dev-test', 'slots')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => 쥠.kill('SIGKILL'));
+  return new Promise((r) => 쥠.stdout.once('data', r)).then(() => {
+    const 만석 = 돌기(A);
+    assert.equal(만석.status, 202, 만석.stderr);
+  });
+});
+
+test('본문비밀있나 — 바이너리 · UTF-16LE/BE · github_pat_ · gho_ 토큰도 잡고, 작업본패치수집은 로컬 폴백한다(GA3 · GB3 · GB4)', (t) => {
+  const 앤트 = 가짜토큰.앤트();
+  const 바이너리 = Buffer.concat([Buffer.from([0x53, 0x51, 0, 0, 0xff, 0x01]), Buffer.from(앤트, 'latin1'), Buffer.from([0, 0, 7])]);
+  const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`key=${앤트}`, 'utf16le')]);
+  const be = Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(`key=${앤트}`, 'utf16le').swap16()]);
+  const le무BOM홀수 = Buffer.concat([Buffer.from([0x01]), Buffer.from(`key=${앤트}`, 'utf16le')]);
+  for (const [이름, buf] of Object.entries({ 바이너리, le, be, le무BOM홀수, 세밀: Buffer.from(가짜토큰.깃허브세밀()), 오쓰: Buffer.from(가짜토큰.깃허브오쓰()) })) {
+    assert.equal(일꾼.본문비밀있나(buf), true, 이름);
+  }
+  assert.equal(일꾼.본문비밀있나(Buffer.from('설명: github_pat_ · gho_ 꼴', 'utf8')), false);
+  assert.equal(일꾼.본문비밀있나(Buffer.from([0, 1, 2, 3, 0xff, 0xfe, 0])), false);
+  const { root, 쓰기 } = 작업본저장소(t);
+  for (const [이름, buf] of Object.entries({ 'cache.sqlite': 바이너리, 'notes16.txt': le, 'pat.txt': Buffer.from(가짜토큰.깃허브세밀()) })) {
+    쓰기(이름, buf);
+    assert.equal(일꾼.작업본패치수집({ root }).폴백, `비밀 의심 파일 포함: ${이름}(본문 토큰)`, 이름);
+    fs.rmSync(path.join(root, 이름));
+  }
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, undefined);
+});
+
+test('작업본패치수집 — 부모가 링크(정션)면 읽지 않고 폴백 · ..notes 정상 허용 · package.json/lock 변경은 폴백 · 대소문자 무관 GIT_* 제거(GB2 · GB5 · r2 GA1 · GA13 · GA14 · A5)', (t) => {
+  const { root, 쓰기, g } = 작업본저장소(t);
+  // r2 GA1 · GA14: 혼합 대소문자 Git_Index_File · GIT_COMMON_DIR도 모두 제거한다
+  const 닦임 = 깨끗한시험git환경({ Git_Index_File: 'X', GIT_COMMON_DIR: 'Y', KEEP_ME: '1' });
+  assert.equal(닦임.Git_Index_File, undefined);
+  assert.equal(닦임.GIT_COMMON_DIR, undefined);
+  assert.equal(닦임.KEEP_ME, '1');
+  // r2 GA13: 점 두 개로 시작하는 정상 폴더 이름(..notes/file.txt)은 저장소 안으로 인정한다
+  쓰기('..notes/file.txt', '정상\n');
+  const 점폴더 = 일꾼.작업본패치수집({ root });
+  assert.equal(점폴더.폴백, undefined, 점폴더.폴백);
+  assert.ok(점폴더.보낼.some((f) => f.path === '..notes/file.txt'));
+  fs.rmSync(path.join(root, '..notes'), { recursive: true, force: true });
+  // r2 A5: Windows에서는 일반 권한 junction으로 정션 차단을 실제로 검증한다
+  쓰기('sub/a.txt', '안\n'); g('add', 'sub/a.txt'); g('commit', '-q', '-m', 'sub');
+  const 밖 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-작업본밖-'));
+  t.after(() => fs.rmSync(밖, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(밖, 'a.txt'), `밖의 비밀 아닌 글\n`);
+  fs.rmSync(path.join(root, 'sub'), { recursive: true });
+  fs.symlinkSync(밖, path.join(root, 'sub'), process.platform === 'win32' ? 'junction' : 'dir');
+  const r = 일꾼.작업본패치수집({ root });
+  assert.match(r.폴백 || '', /^링크 또는 저장소 밖 경로 포함\(sub\/a\.txt · 부모 경로에 심볼릭 링크나 정션이 있다\)$/, JSON.stringify(r.폴백));
+  fs.rmSync(path.join(root, 'sub'));
+  fs.mkdirSync(path.join(root, 'sub'));
+  fs.writeFileSync(path.join(root, 'sub', 'a.txt'), '안\n');
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, undefined);
+  for (const 이름 of ['package.json', 'package-lock.json']) {
+    쓰기(이름, '{}\n');
+    assert.equal(일꾼.작업본패치수집({ root }).폴백, `package.json/lock 변경으로 원격 캐시와 다를 수 있다(${이름})`);
+    fs.rmSync(path.join(root, 이름));
+  }
+  쓰기('sub/package.json', '{}\n');
+  assert.equal(일꾼.작업본패치수집({ root }).폴백, undefined, '하위 폴더의 package.json은 루트 캐시와 무관하다');
+});
+
+test('작업본패치수집 — 지운 추적 파일 자리가 폴더로 바뀌면 지우고 · Windows 대소문자 이름 바꿈은 지우고 · Windows 실행 비트는 색인을 따른다(GB8 · CB3 · GB9 · GB11)', (t) => {
+  const { root, 쓰기, g } = 작업본저장소(t);
+  // 파일 → 폴더 치환
+  쓰기('entry', '파일\n'); g('add', 'entry'); g('commit', '-q', '-m', 'entry');
+  fs.rmSync(path.join(root, 'entry'));
+  쓰기('entry/child.js', '자식\n');
+  let r = 일꾼.작업본패치수집({ root });
+  assert.equal(r.폴백, undefined, r.폴백);
+  assert.ok(r.지울.includes('entry'), JSON.stringify(r.지울));
+  assert.ok(r.보낼.some((f) => f.path === 'entry/child.js'));
+  assert.ok(!r.건너뜀.some((x) => x.path === 'entry'));
+  fs.rmSync(path.join(root, 'entry'), { recursive: true });
+  // 폴더 → 파일 치환(부모가 파일): 옛 entry2/a.js는 지우고 entry2 파일을 보낸다
+  쓰기('entry2/a.js', 'a\n'); g('add', 'entry2/a.js'); g('commit', '-q', '-m', 'entry2');
+  fs.rmSync(path.join(root, 'entry2'), { recursive: true });
+  쓰기('entry2', '이제 파일\n');
+  r = 일꾼.작업본패치수집({ root });
+  assert.equal(r.폴백, undefined, r.폴백);
+  assert.ok(r.지울.includes('entry2/a.js'));
+  assert.ok(r.보낼.some((f) => f.path === 'entry2'));
+  fs.rmSync(path.join(root, 'entry2'));
+  g('checkout', '-q', '--', 'entry', 'entry2');
+  fs.rmSync(path.join(root, 'entry'));
+  g('rm', '-q', '--cached', 'entry');
+  쓰기('entry', '같은 이름 비추적\n');
+  // Windows 대소문자 바꿈 흉내 — 색인에서 지운 Old.js가 lstat으로는 있어도 정확한 이름이 없으면 지운다
+  쓰기('Old.js', 'old\n'); g('add', 'Old.js'); g('commit', '-q', '-m', 'Old');
+  g('rm', '-q', '--cached', 'Old.js');
+  const 이름있음 = (뿌리, p) => p !== 'Old.js';
+  r = 일꾼.작업본패치수집({ root, platform: 'win32', 실제이름있음: 이름있음 });
+  assert.equal(r.폴백, undefined, r.폴백);
+  assert.ok(r.지울.includes('Old.js'), JSON.stringify(r.지울));
+  assert.ok(!r.보낼.some((f) => f.path === 'Old.js'));
+  r = 일꾼.작업본패치수집({ root, platform: 'linux', 실제이름있음: 이름있음 });
+  assert.ok(r.보낼.some((f) => f.path === 'Old.js'), '리눅스는 대소문자를 가리므로 그대로');
+  fs.rmSync(path.join(root, 'Old.js'));
+  // 새로 올린 +x 스크립트 — Windows는 디스크에 실행 비트가 없어도 색인 모드(100755)를 따른다
+  쓰기('run.sh', '#!/bin/sh\necho hi\n');
+  g('add', 'run.sh'); g('update-index', '--chmod=+x', 'run.sh');
+  if (process.platform !== 'win32') fs.chmodSync(path.join(root, 'run.sh'), 0o644);
+  r = 일꾼.작업본패치수집({ root, platform: 'win32' });
+  assert.equal(r.폴백, undefined, r.폴백);
+  assert.equal(r.보낼.find((f) => f.path === 'run.sh').mode, '100755');
+  assert.equal(r.보낼.find((f) => f.path === 'keep.txt').mode, '100644');
 });

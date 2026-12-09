@@ -2,29 +2,29 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#ffffff"><title>나에게 맞는 서울의 하루 · SYNK PATH</title>
-<meta name="description" content="하고 싶은 것과 쓸 시간만 고르면, 서울 종로의 실제 장소로 하루를 짜 드려요.">
+<meta name="theme-color" content="#ffffff"><title>나에게 맞는 서울의 하루 | SYNK PATH</title>
+<meta name="description" content="취향과 시간만 선택하면 서울 종로의 검증된 실제 장소로 하루 코스를 설계합니다.">
 <link rel="canonical" href="https://synk.im/try/travel/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://synk.im/try/travel/">
-<meta property="og:title" content="나에게 맞는 서울의 하루 · SYNK PATH">
-<meta property="og:description" content="하고 싶은 것과 쓸 시간만 고르면, 서울 종로의 실제 장소로 하루를 짜 드려요.">
+<meta property="og:title" content="나에게 맞는 서울의 하루 | SYNK PATH">
+<meta property="og:description" content="취향과 시간만 선택하면 서울 종로의 검증된 실제 장소로 하루 코스를 설계합니다.">
 <meta property="og:image" content="https://synk.im/try/travel/assets/og-travel-ko.jpg?v=f37f2296bc55">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="SYNK PATH 서울 하루 첫 화면. 「오늘, 뭐 하고 싶어요?」 아래에 맛있는 한 끼, 차 한 잔, 전시 보기, 궁궐·역사, 골목 산책, 시장 구경을 고르는 펠트 물건 여섯 개가 있다.">
+<meta property="og:image:alt" content="SYNK PATH 서울 하루 코스 플래너 첫 화면: 오늘, 무엇을 하고 싶나요? (맛있는 한 끼, 차 한 잔, 전시 보기, 궁궐과 역사, 골목 산책, 시장 구경)">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="나에게 맞는 서울의 하루 · SYNK PATH">
-<meta name="twitter:description" content="하고 싶은 것과 쓸 시간만 고르면, 서울 종로의 실제 장소로 하루를 짜 드려요.">
+<meta name="twitter:title" content="나에게 맞는 서울의 하루 | SYNK PATH">
+<meta name="twitter:description" content="취향과 시간만 선택하면 서울 종로의 검증된 실제 장소로 하루 코스를 설계합니다.">
 <meta name="twitter:image" content="https://synk.im/try/travel/assets/og-travel-ko.jpg?v=f37f2296bc55">
-<link rel="icon" href="./assets/logo-synk.webp" type="image/webp">
+<link rel="icon" href="./assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../synk-account/src/account-notebook.css"><link rel="stylesheet" href="./planner.css"><script type="module" src="./planner-ui.mjs"></script>
 <script src="/assets/launch-notice.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#before-result">본문으로 건너뛰기</a>
 <header class="masthead"><div class="wrap masthead-inner">
-<a class="brand" href="https://synk.im/#products"><img src="./assets/logo-synk.webp" width="103" height="49" alt="SYNK"><span>PATH</span></a>
-<nav aria-label="주요 메뉴"><a href="#travel-product-content">하루 만들기</a><a href="#explore">장소 둘러보기</a><button id="memory-open" class="nav-button">내 여행</button></nav>
+<a class="brand" href="https://synk.im/#products"><img src="./assets/brand/synk-master-dark.svg" height="24" alt="SYNK"><span>PATH</span></a>
+<nav aria-label="주요 메뉴"><a href="#travel-product-content">코스 만들기</a><a href="#explore">장소 둘러보기</a><button id="memory-open" class="nav-button">내 여행</button></nav>
 </div></header>
 <main id="travel-product-content">
 <section class="planner-section wrap" aria-labelledby="chooser-title">
@@ -37,23 +37,23 @@
    <div class="chooser-card" id="chooser-card" data-sky="3">
     <div class="chooser-step" id="step-intent">
      <div class="chooser-top"><span class="step-pill">1 / 2</span><button class="link-button" type="button" data-step="2" aria-label="하고 싶은 것 고르지 않고 넘어가기">건너뛰기</button></div>
-     <p class="chooser-kicker" id="hero-place-count">가입 없이 시작 · 서울 종로의 실제 장소</p>
-     <h1 class="chooser-title" id="chooser-title" tabindex="-1">오늘, 뭐 하고 싶어요?</h1>
-     <p class="chooser-sub">세 개까지 고를 수 있어요. 안 골라도 괜찮아요.</p>
-     <div class="intent-grid" role="group" aria-label="하고 싶은 것">
+     <p class="chooser-kicker" id="hero-place-count">가입 없이 바로 시작하는 서울 종로 맞춤 코스</p>
+     <h1 class="chooser-title" id="chooser-title" tabindex="-1">오늘, 무엇을 하고 싶나요?</h1>
+     <p class="chooser-sub">최대 3개까지 선택하세요. 건너뛰어도 괜찮습니다.</p>
+     <div class="intent-grid" role="group" aria-label="하고 싶은 활동">
       <button type="button" class="intent" data-intent="food" aria-pressed="false"><span class="intent-glow" aria-hidden="true"></span><img src="./assets/felt/intent-food.webp" alt="" width="150" height="150"><span class="intent-name">맛있는 한 끼</span></button>
       <button type="button" class="intent" data-intent="tea" aria-pressed="false"><span class="intent-glow" aria-hidden="true"></span><img src="./assets/felt/intent-tea.webp" alt="" width="150" height="150"><span class="intent-name">차 한 잔</span></button>
       <button type="button" class="intent" data-intent="art" aria-pressed="false"><span class="intent-glow" aria-hidden="true"></span><img src="./assets/felt/intent-art.webp" alt="" width="150" height="150"><span class="intent-name">전시 보기</span></button>
-      <button type="button" class="intent" data-intent="palace" aria-pressed="false"><span class="intent-glow" aria-hidden="true"></span><img src="./assets/felt/intent-palace.webp" alt="" width="150" height="150"><span class="intent-name">궁궐·역사</span></button>
+      <button type="button" class="intent" data-intent="palace" aria-pressed="false"><span class="intent-glow" aria-hidden="true"></span><img src="./assets/felt/intent-palace.webp" alt="" width="150" height="150"><span class="intent-name">궁궐과 역사</span></button>
       <button type="button" class="intent" data-intent="alley" aria-pressed="false"><span class="intent-glow" aria-hidden="true"></span><img src="./assets/felt/intent-alley.webp" alt="" width="150" height="150"><span class="intent-name">골목 산책</span></button>
       <button type="button" class="intent" data-intent="market" aria-pressed="false"><span class="intent-glow" aria-hidden="true"></span><img src="./assets/felt/intent-market.webp" alt="" width="150" height="150"><span class="intent-name">시장 구경</span></button>
      </div>
-     <div class="chooser-actions"><button class="button primary" type="button" data-step="2">다음 <span aria-hidden="true">→</span></button><p class="pick-note" id="pick-note" aria-live="polite">고르지 않으면 가까운 곳을 고루 섞어요.</p></div>
+     <div class="chooser-actions"><button class="button primary" type="button" data-step="2">다음 <span aria-hidden="true">→</span></button><p class="pick-note" id="pick-note" aria-live="polite">선택하지 않으면 가까운 명소를 균형 있게 구성합니다.</p></div>
     </div>
     <div class="chooser-step" id="step-time" hidden>
      <div class="chooser-top"><span class="step-pill">2 / 2</span><button class="link-button" type="button" data-step="1"><span aria-hidden="true">←</span> 이전</button></div>
-     <h2 class="chooser-title" id="time-title" tabindex="-1">몇 시간 있어요?</h2>
-     <p class="chooser-sub" id="time-context">안국역에서 출발해요</p>
+     <h2 class="chooser-title" id="time-title" tabindex="-1">여유 시간이 얼마나 있나요?</h2>
+     <p class="chooser-sub" id="time-context">안국역 출발 기준</p>
      <div class="time-layout">
       <div class="dial" aria-hidden="true"><svg viewBox="0 0 200 200"><circle class="ring-track" cx="100" cy="100" r="84"/><circle class="ring-fill" id="ring-fill" cx="100" cy="100" r="84" pathLength="100" stroke-dasharray="37.5 100" transform="rotate(-90 100 100)"/></svg><img class="dial-clock" id="dial-clock" src="./assets/sticker-time.webp" alt="" width="200" height="196"></div>
       <div class="time-side">
@@ -68,30 +68,30 @@
        <div class="fit"><span class="fit-objs" id="fit-objs" aria-hidden="true"></span><p id="fit-text" aria-live="polite"></p></div>
       </div>
      </div>
-     <div class="chooser-actions"><button class="button primary" type="button" id="make-day" data-action="make-day">이 시간으로 하루 만들기 <span aria-hidden="true">↗</span></button><button class="link-button" type="button" data-action="choose-origin">출발지 바꾸기</button></div>
+     <div class="chooser-actions"><button class="button primary" type="button" id="make-day" data-action="make-day">이 시간으로 코스 만들기 <span aria-hidden="true">↗</span></button><button class="link-button" type="button" data-action="choose-origin">출발지 변경</button></div>
     </div>
    </div>
-   <ul class="promise" aria-label="여행안에 담기는 것">
-    <li><img src="./assets/sticker-search.webp" alt="" width="37" height="50"><div><strong>실제 장소로만</strong><span>공식 안내를 확인한 종로·북촌·서촌의 식당·찻집·궁·박물관</span></div></li>
-    <li><img src="./assets/sticker-time.webp" alt="" width="50" height="49"><div><strong>시간표와 걷는 길</strong><span>실제 길 자료로 걷는 시간을 재고, 고른 시간에 맞춰 채워요</span></div></li>
-    <li><span class="promise-mark" aria-hidden="true">↺</span><div><strong>고쳐 쓰는 하루</strong><span>마음에 든 곳은 두고 나머지만 바꿔 다시 맞춰요</span></div></li>
+   <ul class="promise" aria-label="코스에 포함되는 정보">
+    <li><img src="./assets/sticker-search.webp" alt="" width="37" height="50"><div><strong>검증된 실제 장소</strong><span>공식 정보로 확인한 종로, 북촌, 서촌의 식당, 카페, 고궁, 박물관</span></div></li>
+    <li><img src="./assets/sticker-time.webp" alt="" width="50" height="49"><div><strong>예상 도보 동선</strong><span>공개 지도 데이터로 예상 이동 시간을 계산해 선택한 시간에 맞춥니다</span></div></li>
+    <li><span class="promise-mark" aria-hidden="true">↺</span><div><strong>자유로운 코스 편집</strong><span>마음에 드는 장소는 고정하고 나머지 코스만 유연하게 바꿉니다</span></div></li>
    </ul>
   </section>
   <section id="result" hidden aria-labelledby="result-title">
    <div class="result-head">
-    <div class="result-top"><div><p class="result-kicker" id="result-kicker">YOUR SEOUL DAY</p><h2 id="result-title" tabindex="-1">나에게 맞춘 서울의 하루</h2></div><button id="save-open" class="button secondary">여행 가져가기</button></div>
+    <div class="result-top"><div><p class="result-kicker" id="result-kicker">YOUR SEOUL DAY</p><h2 id="result-title" tabindex="-1">나에게 맞춘 서울의 하루</h2></div><button id="save-open" class="button secondary">코스 저장하기</button></div>
     <div id="journey-strip" class="journey-strip"></div>
    </div>
-   <aside class="result-aside" aria-label="하루 요약과 빠른 변경">
+   <aside class="result-aside" aria-label="코스 요약과 빠른 조정">
     <div class="aside-card">
      <div id="plan-overview"></div>
      <button class="map-open" type="button" data-action="open-map"><span class="map-thumb" id="map-thumb" aria-hidden="true"></span><span class="map-open-label">큰 지도로 동선 보기 <span aria-hidden="true">↗</span></span></button>
     </div>
     <div id="quick-actions" class="quick-actions" role="group" aria-labelledby="quick-title">
-     <p class="quick-title" id="quick-title">이렇게 바꿔 볼까요?</p>
-     <button class="chip" data-adjust="less-walk">덜 걷고 싶어요</button>
-     <button class="chip" data-adjust="less-cost">예산을 줄일래요</button>
-     <button class="chip" data-adjust="indoors">비가 와요 · 실내 위주</button>
+     <p class="quick-title" id="quick-title">코스 빠르게 조정하기</p>
+     <button class="chip" data-adjust="less-walk">덜 걷는 동선</button>
+     <button class="chip" data-adjust="less-cost">예산 줄이기</button>
+     <button class="chip" data-adjust="indoors">비 올 때, 실내 위주</button>
      <button class="chip" data-adjust="later">30분 늦게 시작</button>
     </div>
     <div class="aside-links" id="aside-links"></div>
@@ -104,7 +104,7 @@
   <section id="empty-result" hidden class="empty-result" aria-live="polite"></section>
  </div>
  <details id="conditions-panel" class="conditions">
-  <summary><span class="conditions-title when-plan">이번 여행의 조건</span><span class="conditions-title when-start">날짜·인원·예산까지 직접 정하기</span><span id="condition-chips" class="condition-chips"></span><span class="conditions-toggle" aria-hidden="true"></span></summary>
+  <summary><span class="conditions-title when-plan">적용된 여행 조건</span><span class="conditions-title when-start">날짜, 인원, 예산 세부 설정</span><span id="condition-chips" class="condition-chips"></span><span class="conditions-toggle" aria-hidden="true"></span></summary>
   <form id="trip-form" novalidate><div class="form-col">
   <div class="field"><label for="trip-date">언제 갈까요?</label><input id="trip-date" type="date" required></div>
   <div class="field-row"><div class="field"><label for="start-time">시작</label><input id="start-time" type="time" value="11:00" required></div><div class="field"><label for="end-time">마칠 시간</label><input id="end-time" type="time" value="17:00" required></div></div>
@@ -131,7 +131,7 @@
  </div>
 </section>
 <section id="explore" class="explore wrap" aria-labelledby="explore-title">
- <div class="section-head"><div><p class="eyebrow">종로의 장소</p><h2 id="explore-title">마음에 드는 곳부터 골라도 좋아요.</h2></div><p id="catalogue-count"></p></div>
+ <div class="section-head"><div><p class="eyebrow">종로 주요 장소</p><h2 id="explore-title">가고 싶은 장소부터 직접 골라 담으세요</h2></div><p id="catalogue-count"></p></div>
  <div class="explore-toolbar">
   <div class="category-tabs" role="group" aria-label="장소 분야"><button class="chip active" data-category="all" aria-pressed="true">모두</button><button class="chip" data-category="food" aria-pressed="false">한 끼</button><button class="chip" data-category="tea" aria-pressed="false">차와 카페</button><button class="chip" data-category="culture" aria-pressed="false">문화와 산책</button><button class="chip" data-category="stay" aria-pressed="false">숙소</button></div>
   <label class="search-label"><span class="visually-hidden">장소 이름 검색</span><input id="place-search" type="search" placeholder="장소 이름으로 찾아보기"></label>
@@ -140,8 +140,8 @@
  <details class="photo-credits"><summary>사진 출처 보기</summary><div id="photo-credit-list"></div></details>
 </section>
 <section class="closing wrap">
- <div class="closing-copy"><p class="eyebrow">다녀온 뒤</p><h2>다녀온 하루가,<br>다음 여행의 힌트가 됩니다.</h2><p>좋았던 이유, 아쉬웠던 순간. 기억하겠다고 고른 취향만 다음 추천에 이어 가요.</p></div>
- <button id="review-open" class="button secondary">내 취향과 방문 기록</button>
+ <div class="closing-copy"><p class="eyebrow">여행 기록</p><h2>다녀온 하루가<br>다음 여행의 힌트가 됩니다</h2><p>좋았던 이유와 아쉬웠던 순간 중 직접 선택한 취향만 다음 추천에 반영합니다.</p></div>
+ <button id="review-open" class="button secondary">내 취향 및 방문 기록</button>
 </section>
 </main>
 <section class="wrap travel-account-panel" id="travel-account-panel">
@@ -149,25 +149,25 @@
 <div id="travel-account"></div>
 </section>
 <footer class="wrap">
-<span>SYNK PATH · SEOUL</span>
-<p>공식 안내와 공개 지도 자료를 바탕으로 한 여행 계획이에요. 실시간 영업·예약 가능 여부는 방문 전 각 장소에서 확인하세요.</p>
+<span>SYNK PATH | SEOUL</span>
+<p>공식 안내와 공개 지도 데이터를 기반으로 생성된 코스입니다. 실시간 영업시간과 예약 가능 여부는 방문 전 각 장소에서 직접 확인하세요.</p>
 <a href="https://synk.im/#products">다른 SYNK 경험 ↗</a>
 </footer>
 <dialog id="map-dialog" class="map-dialog" aria-labelledby="map-title"><button class="dialog-close" aria-label="지도 닫기">×</button>
- <p class="eyebrow">걸어서 잇는 길</p><h2 id="map-title">오늘의 동선</h2>
+ <p class="eyebrow">도보 경로</p><h2 id="map-title">오늘의 동선</h2>
  <div id="map-panel" class="map-panel">
   <div class="map-frame">
    <div class="map-toolbar"><span>이동 경로</span><div><button id="map-zoom-in" aria-label="지도 확대">+</button><button id="map-zoom-out" aria-label="지도 축소">−</button></div></div>
    <div id="route-map"></div>
   </div>
-  <p class="map-credit"><span>지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors · ODbL</a></span> <a href="./assets/jongno-walking.json" download>지도 자료 받기</a></p>
-  <p class="micro map-note">초록 선은 도로망 기준 예상, 갈색 점선은 확인하지 못한 연결 구간이에요. 신호·공사·입구 상황은 지도 앱에서 확인하세요.</p>
+  <p class="map-credit"><span>지도 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors, ODbL</a></span> <a href="./assets/jongno-walking.json" download>지도 데이터 다운로드</a></p>
+  <p class="micro map-note">실선은 도로망 기준 예상 경로, 점선은 미확인 연결 구간입니다. 신호, 공사, 입구 상황은 지도 앱에서 확인하세요.</p>
  </div>
 </dialog>
 <dialog id="place-dialog" class="place-dialog"><button class="dialog-close" aria-label="장소 상세 닫기">×</button><div id="place-detail"></div></dialog>
-<dialog id="memory-dialog" class="memory-dialog"><button class="dialog-close" aria-label="내 여행 닫기">×</button><p class="eyebrow">내 여행</p><h2>내 여행을 이어가세요.</h2><div id="memory-content"></div></dialog>
-<dialog id="swap-dialog" class="swap-dialog"><button class="dialog-close" aria-label="장소 바꾸기 닫기">×</button><p class="eyebrow">같은 날, 다른 선택</p><h2>이곳 대신, 어디가 좋을까요?</h2><div id="swap-content"></div></dialog>
-<dialog id="origin-dialog" class="origin-dialog"><button class="dialog-close" aria-label="출발점 선택 닫기">×</button><p class="eyebrow">출발점</p><h2>내가 있는 곳에서 출발해요.</h2><div id="origin-content"></div><div class="origin-footer" id="origin-footer"></div></dialog>
-<dialog id="progress-dialog" class="progress-dialog"><button class="dialog-close" aria-label="진행 상황 닫기">×</button><p class="eyebrow">지금부터</p><h2>지금부터의 여행을 맞춰요.</h2><div id="progress-content"></div></dialog><div id="toast" role="status" aria-live="polite" hidden></div>
-<noscript>여행안을 만들려면 브라우저의 JavaScript가 필요해요. 각 장소의 공식 안내는 SYNK 홈페이지에서 확인할 수 있습니다.</noscript>
+<dialog id="memory-dialog" class="memory-dialog"><button class="dialog-close" aria-label="내 여행 닫기">×</button><p class="eyebrow">내 여행</p><h2>내 여행을 이어가세요</h2><div id="memory-content"></div></dialog>
+<dialog id="swap-dialog" class="swap-dialog"><button class="dialog-close" aria-label="장소 바꾸기 닫기">×</button><p class="eyebrow">같은 날, 다른 선택</p><h2>이곳 대신 어디로 갈까요?</h2><div id="swap-content"></div></dialog>
+<dialog id="origin-dialog" class="origin-dialog"><button class="dialog-close" aria-label="출발지 선택 닫기">×</button><p class="eyebrow">출발지</p><h2>출발지를 선택하세요</h2><div id="origin-content"></div><div class="origin-footer" id="origin-footer"></div></dialog>
+<dialog id="progress-dialog" class="progress-dialog"><button class="dialog-close" aria-label="진행 상황 닫기">×</button><p class="eyebrow">지금부터</p><h2>남은 시간에 맞춰 코스를 조정합니다</h2><div id="progress-content"></div></dialog><div id="toast" role="status" aria-live="polite" hidden></div>
+<noscript>여행 코스를 생성하려면 브라우저의 JavaScript가 필요합니다. 각 장소의 공식 안내는 SYNK 홈페이지에서 확인할 수 있습니다.</noscript>
 </body></html>

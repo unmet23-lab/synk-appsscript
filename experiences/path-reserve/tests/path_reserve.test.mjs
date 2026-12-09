@@ -252,9 +252,9 @@ test('교차 검수 회귀: aria-invalid 정리, 공유 상태 언어 전환, �
 });
 
 test('일곱 일터 미리 보기: 통합 로비 단추 하나와 호텔 프런트, 해외영업과 무역, 의료 코디네이터, K-뷰티 어드바이저, 카페 바리스타, IT 스타트업 오피스, 인천공항 체크인, 앱 미리 보기 칩이 있고, 안내 글이 일곱 일터를 함께 알린다', () => {
-  assert.equal(ko.previewLead, '읽고 고르는 설문이 아니라, 실제 사람이 연기한 인물을 마주 보고 직접 말로 응대하는 실사 VR 체험입니다. 호텔 프런트, 서울 강남 무역 사무실, 국제진료실, 성수 K-뷰티 플래그십, 연남동 스페셜티 카페, 성수 IT 스타트업 오피스, 인천공항 제2여객터미널 체크인까지 일곱 일터의 체험이 열려 있습니다.');
+  assert.equal(ko.previewLead, '객관식 설문이 아닌, 실제 출연진을 마주 보고 음성으로 직접 응대하는 실사 VR 시뮬레이션입니다. 호텔 프런트, 서울 강남 무역 오피스, 국제진료실, 성수 K-뷰티 플래그십, 연남동 스페셜티 카페, 성수 IT 스타트업 오피스, 인천공항 제2여객터미널 체크인까지 7개 일터 실사 VR이 지금 열려 있습니다.');
   assert.equal(en.previewLead, 'Skip multiple-choice quizzes. Face live-action people and respond in your own Korean voice. Seven Korean workplaces are open now: a hotel front desk, an export trade office, an international medical clinic, a Seongsu K-Beauty flagship store, a Yeonnam specialty cafe, a Seongsu IT startup office, and an Incheon Airport check-in counter.');
-  assert.match(html, /<p class="pr-preview-lead" data-t="previewLead">읽고 고르는 설문이 아니라,[^<]*인천공항 제2여객터미널 체크인까지 일곱 일터의 체험이 열려 있습니다\.<\/p>/);
+  assert.match(html, /<p class="pr-preview-lead" data-t="previewLead">객관식 설문이 아닌,[^<]*인천공항 제2여객터미널 체크인까지 7개 일터 실사 VR이 지금 열려 있습니다\.<\/p>/);
   assert.equal(ko.previewCta, '일터 실사 VR 로비 열기');
   assert.equal(en.previewCta, 'Explore all live VR shifts');
   assert.equal('previewTradeCta' in ko, false, '옛 두 직무 단추 키는 없앴다');

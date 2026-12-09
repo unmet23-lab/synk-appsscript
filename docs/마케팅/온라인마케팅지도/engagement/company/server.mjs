@@ -3330,6 +3330,8 @@ export function createCompanyApp(options={}) {
     // F04만 대표 사진이 더 가까운 틀이라 머리 1(캐스팅북 hero-s)을 따로 둔다(casting-catalog modelLooks).
     // 12-08 오리지널 캐릭터 5종(IP01~IP05)의 스튜디오 정본 그림(16:9) — 카탈로그 ORIGINAL_CHARACTERS의 image와 같은 주소다.
     for(const name of ['mongle','solio','noya','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];
+    // 12-09 버추얼 아이돌 대표 2팀 순수 벡터 로고(RIVET R5 · NOCTIN N7).
+    for(const team of ['rivet','noctin'])files['/pulse-app/assets/casting/logo-'+team+'.svg']=['public/pulse-app/assets/casting/logo-'+team+'.svg','image/svg+xml'];
     files['/pulse-app/assets/casting/photos/f04-hair-1.webp']=['public/pulse-app/assets/casting/photos/f04-hair-1.webp','image/webp'];
     for(const id of castingIds.map(value=>value.toLowerCase()))for(const shot of ['fullbody','look-1','look-2','context','hair-2','hair-3'])files['/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp']=['public/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp','image/webp'];
     // 완성 광고(films-view.mjs): 2026-11-26부터 남긴 세 편만 공개한다(유호님 11-25 「포트폴리오 영상 전부 내리고 … 3개만 일단 남기자」).

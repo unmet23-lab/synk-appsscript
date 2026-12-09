@@ -47,15 +47,6 @@ function stageFriendlyLabel(protocol, breath) {
   return protocol.shortTag;
 }
 
-const LAYER_TINTS = {
-  brown: '#8EB6FF',
-  rain: '#AAD5FF',
-  wind: '#8FDAC0',
-  train: '#E8AD89',
-  pad: '#F2C996',
-  breathWave: '#F3F1EC',
-};
-
 const TOUCH_NOTES = { reset: 130.81, focus: 164.81, recover: 146.83, sleep: 98.0 };
 
 function escapeHtml(str) {
@@ -100,6 +91,7 @@ export function mountSynkCalm(root) {
   let view = 'home'; // 'home' | 'session' | 'done'
   let openSheet = null; // null | 'sound' | 'records' | 'science'
   let menuOpen = false;
+  let openMenuKey = null; // 'session' | 'home'
   let previewEnabled = false;
   let focusIdx = 0;
   let ambientTimer = null;
@@ -124,7 +116,7 @@ export function mountSynkCalm(root) {
     <div class="cc-slider" role="slider" tabindex="0"
       data-well-key="${key}" data-layer-key="${key}"
       aria-label="${escapeHtml(LAYER_META[key])}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="꺼짐"
-      style="--pct: 0%; --tint: ${LAYER_TINTS[key]};">
+      style="--pct: 0%;">
       <span class="cc-fill" aria-hidden="true"></span>
       <span class="cc-name">${escapeHtml(LAYER_META[key])}</span>
       <span class="cc-val" data-fader-val="${key}">꺼짐</span>
@@ -137,15 +129,19 @@ export function mountSynkCalm(root) {
     <main class="layer home-layer" id="stageHome" aria-label="${escapeHtml(UX_COPY.homePrompt)}">
       <header class="titlebar home-titlebar">
         <div class="titlebar-start">
-          <span class="brand-mark">${escapeHtml(BRAND.name)}</span>
+          <span class="brand-mark"><img class="brand-logo" src="./assets/brand/synk-master-white.svg" alt="SYNK" height="20" /><span class="brand-sub">Calm</span></span>
           ${backPlatformHtml}
         </div>
         <nav class="titlebar-end" aria-label="${escapeHtml(BRAND.name)}">
           <button type="button" class="quiet-btn only-fine" id="previewToggle" role="switch" aria-checked="false">${escapeHtml(UX_COPY.previewSound)}<span class="mini-switch" aria-hidden="true"><span></span></span></button>
-          <button type="button" class="quiet-btn" data-open-sheet="records" aria-expanded="false">${escapeHtml(UX_COPY.records)}</button>
-          <button type="button" class="quiet-btn" data-open-sheet="presets" aria-expanded="false">${escapeHtml(UX_COPY.presets)}</button>
+          <button type="button" class="quiet-btn" id="homeMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="homeMenu">${escapeHtml(NEW_COPY.more)}</button>
         </nav>
       </header>
+
+      <div class="more-menu home-menu" id="homeMenu" role="menu" aria-label="${escapeHtml(NEW_COPY.more)}" hidden>
+        <button type="button" class="menu-item" role="menuitem" data-open-sheet="records"><span class="menu-label">${escapeHtml(UX_COPY.records)}</span></button>
+        <button type="button" class="menu-item" role="menuitem" data-open-sheet="presets"><span class="menu-label">${escapeHtml(UX_COPY.presets)}</span></button>
+      </div>
 
       <h1 class="home-question" id="homePromptText">${escapeHtml(UX_COPY.homePrompt)}</h1>
 
@@ -232,9 +228,8 @@ export function mountSynkCalm(root) {
         </div>
         <p class="done-saved-msg" id="doneSavedMsg" role="status" aria-live="polite"></p>
         <div class="done-actions">
-          <button type="button" class="btn-ivory" id="doneRestartBtn">${escapeHtml(UI_COPY.restart)}</button>
-          <button type="button" class="btn-glass" id="doneHomeBtn">${escapeHtml(UX_COPY.backToHome)}</button>
-          <button type="button" class="quiet-btn" id="doneRecordsBtn">${escapeHtml(UX_COPY.records)}</button>
+          <button type="button" class="btn-ivory" id="doneHomeBtn">${escapeHtml(UX_COPY.backToHome)}</button>
+          <button type="button" class="quiet-btn" id="doneRestartBtn">${escapeHtml(UI_COPY.restart)}</button>
         </div>
       </div>
     </section>
@@ -320,6 +315,8 @@ export function mountSynkCalm(root) {
     stageSession: $('#stageSession'),
     backToHomeBtn: $('#backToHomeBtn'),
     moreBtn: $('#moreBtn'),
+    homeMoreBtn: $('#homeMoreBtn'),
+    homeMenu: $('#homeMenu'),
     moreMenu: $('#moreMenu'),
     fullscreenBtn: $('#fullscreenBtn'),
     cooldownNotice: $('#cooldownNotice'),
@@ -345,7 +342,6 @@ export function mountSynkCalm(root) {
     doneSavedMsg: $('#doneSavedMsg'),
     doneRestartBtn: $('#doneRestartBtn'),
     doneHomeBtn: $('#doneHomeBtn'),
-    doneRecordsBtn: $('#doneRecordsBtn'),
     scrim: $('#drawerScrim'),
     soundDrawer: $('#soundDrawer'),
     recordsDrawer: $('#recordsDrawer'),
@@ -404,32 +400,14 @@ export function mountSynkCalm(root) {
   }
 
   // ---------------------------------------------------------------- 홈: 무대에 세울 장면
-  // 장면 이름은 고른 작은 창 바로 위에 선다 (맥 독의 이름표처럼). 화면 끝에서는 안쪽으로 붙는다.
-  // 줄의 마지막 자리(넓어진 창 기준)로 계산해 창이 넓어지는 도중에도 자리가 흔들리지 않는다.
-  function placeCaption() {
-    const cs = getComputedStyle(root);
-    const n = el.tiles.length;
-    const w = parseFloat(cs.getPropertyValue('--tile-w')) || 124;
-    const wf = parseFloat(cs.getPropertyValue('--tile-w-focus')) || 228;
-    const gap = parseFloat(cs.getPropertyValue('--tile-gap')) || 10;
-    const lw = el.stageHome.clientWidth || window.innerWidth;
-    const rowLeft = (lw - (w * (n - 1) + wf + gap * (n - 1))) / 2;
-    const cx = rowLeft + focusIdx * (w + gap) + wf / 2;
-    const half = el.homeCaption.offsetWidth / 2;
-    const margin = 16;
-    const x = Math.min(lw - margin - half, Math.max(margin + half, cx));
-    el.homeCaption.style.setProperty('--caption-x', `${Math.round(x)}px`);
-  }
-  window.addEventListener('resize', placeCaption);
-  document.fonts?.ready?.then(placeCaption).catch(() => {});
-
+  // 장면 이름은 화면 가운데, 장면 줄 바로 위에 선다. 고른 창은 넓어진 폭과 흰 알약으로 보이므로
+  // 이름이 창을 따라 옮겨 다니지 않는다(휴대폰에서 이름이 오른쪽 끝에 붙던 것을 없앤다).
   let captionTimer = null;
   function renderCaption(idx, { immediate = false } = {}) {
     const p = PROTOCOLS[idx];
     const apply = () => {
       el.captionTitle.textContent = p.cardTitle;
       el.captionFeeling.textContent = p.cardFeeling;
-      placeCaption();
       el.homeCaption.classList.remove('is-swapping');
     };
     if (captionTimer) clearTimeout(captionTimer);
@@ -480,7 +458,7 @@ export function mountSynkCalm(root) {
     el.stageHome.setAttribute('aria-hidden', String(view !== 'home'));
     el.stageSession.setAttribute('aria-hidden', String(view !== 'session'));
     el.doneOverlay.setAttribute('aria-hidden', String(view !== 'done'));
-    if (view !== 'session') closeMenu();
+    closeMenu();
     if (view === 'home') {
       root.classList.remove('is-ambient');
       if (ambientTimer) clearTimeout(ambientTimer);
@@ -571,30 +549,40 @@ export function mountSynkCalm(root) {
     }
   }
 
-  // ---------------------------------------------------------------- 더보기 메뉴
-  function menuItems() {
-    return Array.from(el.moreMenu.querySelectorAll('button')).filter((b) => !b.hidden && b.offsetParent !== null);
+  // ---------------------------------------------------------------- 더보기 메뉴(회복실과 첫 화면에 하나씩, 한 번에 하나만 열린다)
+  // 첫 화면 위쪽은 소리 켜기와 「더보기」만 둔다. 회복 기록과 저장한 소리는 첫 화면 「더보기」 안에 있다.
+  function menuPair(key) {
+    return key === 'home' ? { btn: el.homeMoreBtn, menu: el.homeMenu } : { btn: el.moreBtn, menu: el.moreMenu };
   }
-  function openMenu() {
-    if (menuOpen) return;
+  function menuItems(key = openMenuKey || 'session') {
+    return Array.from(menuPair(key).menu.querySelectorAll('button')).filter((b) => !b.hidden && b.offsetParent !== null);
+  }
+  function openMenu(key = 'session') {
+    if (menuOpen && openMenuKey === key) return;
+    if (menuOpen) closeMenu();
+    const { btn, menu } = menuPair(key);
     menuOpen = true;
-    el.moreMenu.hidden = false;
-    el.moreBtn.setAttribute('aria-expanded', 'true');
+    openMenuKey = key;
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => {
-      el.moreMenu.classList.add('is-open');
-      const first = menuItems()[0];
-      if (first && document.activeElement === el.moreBtn) first.focus({ preventScroll: true });
+      menu.classList.add('is-open');
+      const first = menuItems(key)[0];
+      if (first && document.activeElement === btn) first.focus({ preventScroll: true });
     });
     root.classList.remove('is-ambient');
     if (ambientTimer) clearTimeout(ambientTimer);
   }
   function closeMenu({ restoreFocus = false } = {}) {
     if (!menuOpen) return;
+    const key = openMenuKey;
+    const { btn, menu } = menuPair(key);
     menuOpen = false;
-    el.moreBtn.setAttribute('aria-expanded', 'false');
-    el.moreMenu.classList.remove('is-open');
-    setTimeout(() => { if (!menuOpen) el.moreMenu.hidden = true; }, 240);
-    if (restoreFocus) el.moreBtn.focus({ preventScroll: true });
+    openMenuKey = null;
+    btn.setAttribute('aria-expanded', 'false');
+    menu.classList.remove('is-open');
+    setTimeout(() => { if (openMenuKey !== key) menu.hidden = true; }, 240);
+    if (restoreFocus) btn.focus({ preventScroll: true });
     wakeAmbientControls();
   }
 
@@ -852,13 +840,15 @@ export function mountSynkCalm(root) {
     const recentHtml = analytics.recent.length
       ? analytics.recent.map((item) => {
           const proto = getProtocol(item.protocolId) || PROTOCOLS[0];
-          const mins = Math.max(1, Math.round((item.completedSec || 60) / 60));
+          const sec = item.completedSec || 60;
+          // 1분이 안 되는 세션은 끝난 화면처럼 초로 적는다(목록의 「1분」과 이번 주 합계 0분이 어긋나던 것)
+          const lengthText = sec >= 60 ? `${Math.round(sec / 60)}${UI_COPY.minutesUnit}` : `${Math.max(1, Math.round(sec))}초`;
           const ratingText = item.rating ? `${item.rating}점 ${RATING_LABELS[item.rating] || ''}` : '체감 미기록';
           return `
             <div class="history-row" style="--accent: ${escapeHtml(proto.coolColorHex)};">
               <div class="history-main">
                 <span class="history-title">${escapeHtml(proto.cardTitle)}</span>
-                <span class="history-sub">${escapeHtml(item.date || '')} / ${mins}${escapeHtml(UI_COPY.minutesUnit)}</span>
+                <span class="history-sub">${escapeHtml(item.date || '')} / ${escapeHtml(lengthText)}</span>
               </div>
               <span class="history-rating">${escapeHtml(ratingText)}</span>
             </div>
@@ -1200,25 +1190,29 @@ export function mountSynkCalm(root) {
   // ---------------------------------------------------------------- 회복실 조작
   el.backToHomeBtn.addEventListener('click', goHome);
 
-  el.moreBtn.addEventListener('click', () => {
-    if (menuOpen) closeMenu();
-    else openMenu();
-  });
-  el.moreMenu.addEventListener('keydown', (e) => {
-    const items = menuItems();
-    const at = items.indexOf(document.activeElement);
-    if (e.key === 'ArrowDown') { e.preventDefault(); items[(at + 1) % items.length]?.focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
-    else if (e.key === 'Tab') closeMenu();
-  });
+  for (const key of ['session', 'home']) {
+    const { btn, menu } = menuPair(key);
+    btn.addEventListener('click', () => {
+      if (menuOpen && openMenuKey === key) closeMenu();
+      else openMenu(key);
+    });
+    menu.addEventListener('keydown', (e) => {
+      const items = menuItems(key);
+      const at = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(at + 1) % items.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
+      else if (e.key === 'Tab') closeMenu();
+    });
+  }
   document.addEventListener('pointerdown', (e) => {
-    if (menuOpen && !e.target.closest('#moreMenu, #moreBtn')) closeMenu();
+    if (menuOpen && !e.target.closest('.more-menu, #moreBtn, #homeMoreBtn')) closeMenu();
   }, true);
 
   for (const btn of root.querySelectorAll('[data-open-sheet]')) {
     btn.addEventListener('click', () => {
       const target = btn.getAttribute('data-open-sheet');
-      const opener = btn.closest('#moreMenu') ? el.moreBtn : btn;
+      const host = btn.closest('.more-menu');
+      const opener = host ? (host === el.homeMenu ? el.homeMoreBtn : el.moreBtn) : btn;
       if (target === 'presets') openSheetPanel('sound', { focusPresets: true, opener });
       else openSheetPanel(target, { opener });
     });
@@ -1297,7 +1291,6 @@ export function mountSynkCalm(root) {
     renderFromState(session.getState());
   });
   el.doneHomeBtn.addEventListener('click', goHome);
-  el.doneRecordsBtn.addEventListener('click', () => openSheetPanel('records', { opener: el.doneRecordsBtn }));
 
   // ---------------------------------------------------------------- 사운드 공간 조작
   for (const btn of el.intensityButtons) {
@@ -1341,6 +1334,7 @@ export function mountSynkCalm(root) {
     }
 
     if (view === 'home') {
+      if (menuOpen) return; // 첫 화면 「더보기」가 열려 있으면 장면 넘기기 키는 쉬게 둔다
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         setFocus(focusIdx + (e.key === 'ArrowRight' ? 1 : -1));

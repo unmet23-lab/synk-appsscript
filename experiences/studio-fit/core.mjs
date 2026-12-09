@@ -3,8 +3,8 @@ import {
   STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, DEFAULT_INDUSTRY, PLACES, BUDGETS, FEELS,
   PRODUCTS, DIRECTIONS, DISPLAY_DIRECTIONS, PHOTO_DIRECTIONS, MATERIALS, WARNINGS, NOTICES, REASONS, CAT_REASONS,
   BUDGET_SHORT_TARGETS, BUDGET_SHORT_TAILS, PRICE_NOTE, LEGACY_BUDGETS,
-} from './data.mjs?v=3';
-import { auditText } from './audit.mjs?v=3';
+} from './data.mjs?v=4';
+import { auditText } from './audit.mjs?v=4';
 
 const ids = (list) => list.map((x) => x.id);
 const labelOf = (list, id) => list.find((x) => x.id === id)?.label || '';
@@ -69,7 +69,7 @@ export function reasonOf(pick, d) {
   // 대안이 고른 형식을 실제로 지원할 때만 대안을 가리키고 아니면 제공 가능한 구성을 말한다
   const tail = BUDGET_SHORT_TAILS[pick.place]?.[d.alt];
   if (d.main === 's15' && pick.budget !== 'unknown' && pick.place !== 'short' && tail) {
-    return `고른 예산에 맞춰 ${BUDGET_SHORT_TARGETS[pick.cat]}을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안해요. ${tail}`;
+    return `고른 예산에 맞춰 ${BUDGET_SHORT_TARGETS[pick.cat]}을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안합니다. ${tail}`;
   }
   return CAT_REASONS[pick.cat]?.[d.main] || REASONS[d.main];
 }

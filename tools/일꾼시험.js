@@ -14,6 +14,7 @@
  * 끄기: SYNK_일꾼=끔. origin이 GitHub의 이 저장소(unmet23-lab/synk-appsscript)가 아니면 쓰지 않는다(시험의 가짜 저장소).
  *
  *   node tools/일꾼시험.js <시험 파일…> [--커밋 <rev>]   일꾼과 PC 전용 시험 모두 지정한 커밋(기본 HEAD)에서 확인한다.
+ *   node tools/일꾼시험.js --작업본 <시험 파일…> [--원격전용]   커밋 안 한 작업본을 켜진 서버의 개발 자리에서 돈다(못 쓰면 이 PC, 아래 「개발 중 작업본 시험」).
  */
 const { spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -646,8 +647,402 @@ function 실패판(판들) {
   return 판들.find((판) => !판.통과함 && !시간만넘김(판)) || 판들.find((판) => !판.통과함);
 }
 
+// ── 개발 중 작업본 시험(--작업본, 축 3-B · docs/설계_PC부하분산_3축_무중단_20261209.md 3-3-2) ─────────────────────────────
+// 커밋하지 않은 작업본을 merge-base(HEAD, origin/master) 위의 패치로만 서버에 보낸다. 이 PC의 .git/objects · .git/index · HEAD는 0바이트도
+// 바꾸지 않는다(commit-tree · read-tree · update-index를 부르지 않고 status도 선택 잠금 없이 읽는다, A1 · GA5 · CA7). 서버는 push 관문 자리
+// ~/slot/0..2와 ~/jobs를 건드리지 않고 ~/dev-test/slots/dev-0 · dev-1.lock과 ~/dev-test/jobs/<작업>만 쓰며, 끝나면 그 폴더를 바로 지운다(CA6).
+// 이미 켜진 서버만 쓴다(켜기: false, GA7). 서버 꺼짐 · 자리 만석 · SSH 실패 · 용량 · 비밀 의심이면 이 PC의 node --test로 돈다(--원격전용이면 실패).
+//
+//   node tools/일꾼시험.js --작업본 <시험 파일…> [--원격전용]
+
+const MiB = 1 << 20;
+const 작업본파일한도 = 10 * MiB;
+const 작업본합계한도 = 100 * MiB;
+const 작업본막은폴더 = new Set(['.git', 'node_modules', '.tmp']);
+const 작업본미디어 = /\.(?:mp4|mov|m4v|webm|mkv|avi|wav|mp3|m4a|flac|ogg|png|jpe?g|webp|gif|bmp|avif|psd|aep|prproj|blend|zip|tar|gz|7z|safetensors|pt|ckpt|onnx)$/i;
+// 본문 비밀 토큰 — 이름만 적은 설명 글(이 파일 자신 포함)은 걸리지 않게 실제 토큰 꼴(충분한 길이의 몸)만 본다
+const 작업본비밀토큰 = [/sk-ant-[A-Za-z0-9_-]{20,}/, /sk-proj-[A-Za-z0-9_-]{20,}/, /ghp_[A-Za-z0-9]{30,}/, /gh[pousr]_[A-Za-z0-9]{30,}/,
+  /github_pat_[A-Za-z0-9_]{20,}/, /AIzaSy[0-9A-Za-z_-]{30,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/];
+
+/** 작업본 읽기용 git 환경 — 저장소를 가리키는 GIT_*를 빼고, status가 색인을 새로 쓰지 않게 선택 잠금을 끈다. */
+function 작업본git환경(env = process.env) {
+  const 새 = { ...env, GIT_OPTIONAL_LOCKS: '0' };
+  for (const k of Object.keys(새)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|PREFIX)$/i.test(k)) delete 새[k];
+  return 새;
+}
+
+/**
+ * 본문에 비밀 토큰 꼴이 있나 — 바이너리(NUL)도 건너뛰지 않는다(GA3 · GB3 · GB4).
+ * ① latin1(바이트 그대로 — SQLite · 캐시 · 바이너리 안의 ASCII 키) ② UTF-8 ③ NUL이 있거나 UTF-16 BOM이면 UTF-16LE와 바이트를 맞바꾼 UTF-16BE까지 본다.
+ */
+function 본문비밀있나(buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) return false;
+  const 걸림 = (글) => 작업본비밀토큰.some((re) => re.test(글));
+  if (걸림(buf.toString('latin1')) || 걸림(buf.toString('utf8'))) return true;
+  const bom = buf.length >= 2 && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff));
+  if (!bom && !buf.includes(0)) return false;
+  for (const 밀기 of [0, 1]) { // 홀수 자리에서 시작하는 UTF-16 글도 놓치지 않게 한 바이트 밀어서도 본다
+    const 조각 = buf.subarray(밀기, 밀기 + ((buf.length - 밀기) & ~1));
+    if (!조각.length) continue;
+    if (걸림(조각.toString('utf16le'))) return true;
+    const 바꿈 = Buffer.from(조각);
+    바꿈.swap16();
+    if (걸림(바꿈.toString('utf16le'))) return true;
+  }
+  return false;
+}
+
+/** 10MiB를 넘어도 빼고 갈 수 있는 순수 비추적 미디어인가 — 미디어 · 아카이브 · 모델 확장자만(폴더로는 가르지 않는다, GB10). */
+const 작업본미디어인가 = (p) => 작업본미디어.test(p);
+
+/** 원격 node_modules 캐시와 어긋날 수 있는 의존성 정의 — 바뀌면 이 PC에서 돈다(GB5 · CB2). */
+const 의존성정의 = new Set(['package.json', 'package-lock.json']);
+
+/**
+ * merge-base 기준 지금 작업본의 최종 차이 → { 기준, 머리, 보낼: [{ path, buf, mode }], 지울: [path], 건너뜀: [{ path, 까닭 }] } 또는 { 폴백: 사유 }.
+ * 커밋 안 한 변경(status)과 push 안 한 커밋(merge-base..HEAD)을 함께 본다. 객체 · 색인 · 참조를 하나도 쓰지 않는다.
+ * 부모가 링크 · 정션이거나 실제 경로가 저장소 밖인 파일은 읽지 않고 폴백한다(GB2). platform · 실제이름있음은 시험이 끼운다.
+ */
+function 작업본패치수집({ root, 원격기준 = 'origin/master', env = process.env, 비밀경로 = null, platform = process.platform, 실제이름있음 = null } = {}) {
+  const genv = 작업본git환경(env);
+  const g = (args, 옵션 = {}) => git(root, ['--no-optional-locks', '-c', 'core.quotepath=false', ...args], { env: genv, ...옵션 });
+  const 머리 = g(['rev-parse', '--verify', '-q', 'HEAD^{commit}']);
+  if (머리.status !== 0) return { 폴백: 'HEAD 커밋을 못 읽었다' };
+  const mb = g(['merge-base', 'HEAD', 원격기준]);
+  const 기준 = String(mb.stdout || '').trim();
+  if (mb.status !== 0 || !/^[0-9a-f]{40,64}$/.test(기준)) return { 폴백: `기준 커밋(merge-base HEAD ${원격기준})을 못 구했다` };
+  const 원격본 = require('./원격오푸스워커.js');
+  const 비밀 = 비밀경로 || 원격본.비밀경로;
+  const 이름그대로 = 실제이름있음 || 원격본.실제이름있음;
+  let realRoot;
+  try { realRoot = fs.realpathSync(root); } catch (e) { return { 폴백: `저장소 실제 경로를 못 읽었다(${e.code || e.message})` }; }
+  const 안인가 = (자리) => { const r = path.relative(realRoot, 자리); return r !== '' && r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r); };
+
+  const 표 = new Map(); // 경로 → { 추적, 상태들 }
+  const 적기 = (p, 상태, 추적) => {
+    const x = 표.get(p) || { 추적: false, 상태들: [] };
+    x.상태들.push(상태);
+    if (추적) x.추적 = true;
+    표.set(p, x);
+  };
+  const d = g(['diff', '--name-status', '-z', '--no-renames', 기준, 'HEAD']);
+  if (d.status !== 0) return { 폴백: `기준과 HEAD 차이를 못 읽었다 — ${String(d.stderr || '').trim().slice(0, 160)}` };
+  const 칸 = String(d.stdout || '').split('\0');
+  for (let i = 0; i + 1 < 칸.length; i += 2) if (칸[i]) 적기(칸[i + 1], 칸[i], true);
+  const s = g(['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']);
+  if (s.status !== 0) return { 폴백: `작업본 상태를 못 읽었다 — ${String(s.stderr || '').trim().slice(0, 160)}` };
+  for (const 줄 of String(s.stdout || '').split('\0')) {
+    if (줄.length < 4) continue;
+    const xy = 줄.slice(0, 2);
+    적기(줄.slice(3), xy, xy !== '??');
+  }
+
+  const 의존성 = [...표.keys()].find((p) => 의존성정의.has(p));
+  if (의존성) return { 폴백: `package.json/lock 변경으로 원격 캐시와 다를 수 있다(${의존성})` };
+
+  // Windows는 실행 비트가 없다 — 그곳에서는 색인(git ls-files -s, 새로 올린 +x 포함)을 먼저, 없으면 HEAD 트리의 모드를 따른다(읽기만, GB11)
+  const 윈도 = platform === 'win32';
+  let 머리모드 = null;
+  if (윈도 && 표.size) {
+    머리모드 = new Map();
+    const t = g(['ls-tree', '-r', '-z', 'HEAD']);
+    for (const e of String(t.stdout || '').split('\0').filter(Boolean)) { const k = e.indexOf('\t'); 머리모드.set(e.slice(k + 1), e.slice(0, 6)); }
+    const ix = g(['ls-files', '-s', '-z']);
+    for (const e of String(ix.stdout || '').split('\0').filter(Boolean)) { const k = e.indexOf('\t'); 머리모드.set(e.slice(k + 1), e.slice(0, 6)); }
+  }
+  const 보낼 = [], 지울 = [], 건너뜀 = [];
+  let 합계 = 0;
+  for (const [p, x] of [...표].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (p.split('/').some((seg) => 작업본막은폴더.has(seg.toLowerCase()))) { 건너뜀.push({ path: p, 까닭: '막은 폴더(.git · node_modules · .tmp)' }); continue; }
+    if (비밀(p)) return { 폴백: `비밀 의심 파일 포함: ${p}` };
+    const 지운추적 = x.상태들.some((xy) => xy[0] === 'D' || xy[1] === 'D');
+    // 부모 폴더가 링크 · 정션이면 그 너머(저장소 밖일 수 있다)를 읽지 않는다 — 부모가 파일로 바뀐 것은 아래 lstat(ENOTDIR)이 지움으로 본다
+    const 부모 = 원격본.부모걸림(root, p);
+    if (부모 && 부모 !== '부모 경로가 폴더가 아니다') return { 폴백: `링크 또는 저장소 밖 경로 포함(${p} · ${부모})` };
+    const 곳 = path.join(root, ...p.split('/'));
+    let st;
+    try { st = fs.lstatSync(곳); } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') { 지울.push(p); continue; }
+      return { 폴백: `작업본 파일을 못 읽었다: ${p} (${e.code || e.message})` };
+    }
+    // 지운 추적 파일 자리에 폴더가 생겼으면(entry → entry/child.js) 옛 파일을 지운다 — 폴더 안 새 파일은 따로 보낸다(GB8 · CB3)
+    if (지운추적 && st.isDirectory()) { 지울.push(p); continue; }
+    // 대소문자만 바꾼 이름(Old.js → old.js)은 대소문자를 가리지 않는 Windows에서 lstat이 새 이름을 집는다 — 정확한 이름이 없으면 지운다(GB9)
+    if (윈도 && 지운추적 && !이름그대로(root, p)) { 지울.push(p); continue; }
+    if (st.isSymbolicLink()) {
+      const buf = Buffer.from(fs.readlinkSync(곳).replace(/\\/g, '/'), 'utf8');
+      보낼.push({ path: p, buf, mode: '120000' });
+      합계 += buf.length;
+    } else if (st.isFile()) {
+      if (st.size > 작업본파일한도) {
+        const 순수비추적 = !x.추적 && x.상태들.every((v) => v === '??');
+        if (순수비추적 && 작업본미디어인가(p)) { 건너뜀.push({ path: p, 까닭: '10MiB 넘는 비추적 미디어' }); continue; }
+        return { 폴백: `10MiB 넘는 ${x.추적 ? '추적 수정' : '비추적'} 파일: ${p}` };
+      }
+      let buf;
+      let fd = null;
+      try {
+        // 열린 핸들 기준으로 부모 링크 · 저장소 내부 · dev/ino 일치를 재검증해 열기 직전 교체(TOCTOU)를 차단한다(r2 GA15).
+        fd = fs.openSync(곳, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+        const 부모후 = 원격본.부모걸림(root, p);
+        if (부모후) return { 폴백: `링크 또는 저장소 밖 경로 포함(${p} · ${부모후})` };
+        const 실제 = fs.realpathSync(곳);
+        if (!안인가(실제)) return { 폴백: `링크 또는 저장소 밖 경로 포함(${p})` };
+        const fst = fs.fstatSync(fd);
+        const lst = fs.lstatSync(곳);
+        if (!fst.isFile() || !lst.isFile() || (fst.ino && lst.ino && (fst.ino !== lst.ino || fst.dev !== lst.dev))) {
+          return { 폴백: `링크 또는 저장소 밖 경로 포함(${p} · 열기 중 파일이 바뀌었다)` };
+        }
+        buf = fs.readFileSync(fd);
+      } catch (e) {
+        return { 폴백: e.code === 'ELOOP' ? `링크 또는 저장소 밖 경로 포함(${p})` : `작업본 파일을 못 읽었다: ${p} (${e.code || e.message})` };
+      } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* 무시 */ } }
+      if (본문비밀있나(buf)) return { 폴백: `비밀 의심 파일 포함: ${p}(본문 토큰)` };
+      const 실행 = 머리모드 ? 머리모드.get(p) === '100755' : (st.mode & 0o111) !== 0;
+      보낼.push({ path: p, buf, mode: 실행 ? '100755' : '100644' });
+      합계 += buf.length;
+    } else {
+      건너뜀.push({ path: p, 까닭: '보통 파일이 아니다(폴더 · 하위 저장소)' });
+      continue;
+    }
+    if (합계 > 작업본합계한도) return { 폴백: `보낼 합계가 100MiB를 넘는다(${Math.round(합계 / MiB)}MiB)` };
+  }
+  return { 기준, 머리: String(머리.stdout).trim(), 보낼, 지울, 건너뜀, 합계 };
+}
+
+/** 패치 묶음 — gzip([머리 길이 4바이트][머리 JSON][보낼 파일 바이트를 차례로]). */
+function 패치묶기(수집, 시험) {
+  const 머리 = Buffer.from(JSON.stringify({ v: 1, 기준: 수집.기준, 시험,
+    보낼: 수집.보낼.map((f) => ({ p: f.path, m: f.mode, n: f.buf.length })), 지울: 수집.지울 }), 'utf8');
+  const 길이 = Buffer.alloc(4);
+  길이.writeUInt32BE(머리.length);
+  return zlib.gzipSync(Buffer.concat([길이, 머리, ...수집.보낼.map((f) => f.buf)]), { level: 6 });
+}
+
+/** 희소 규칙(tools/lib/일꾼자리희소.txt, 비원뿔 무늬) → 경로가 꺼낼 것인가. 파일과 그 위 폴더 가운데 마지막으로 맞는 줄이 이긴다. 서버에서도 돈다. */
+function 희소무늬맞나(규칙글) {
+  const 무늬들 = String(규칙글).split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((줄) => {
+    let p = 줄, 뺌 = false;
+    if (p.startsWith('!')) { 뺌 = true; p = p.slice(1); }
+    const 폴더만 = p.endsWith('/');
+    if (폴더만) p = p.replace(/\/+$/, '');
+    const 고정 = p.startsWith('/') || p.includes('/');
+    p = p.replace(/^\/+/, '');
+    let re = '';
+    for (let i = 0; i < p.length; i++) {
+      const c = p[i];
+      if (c === '*' && p[i + 1] === '*') {
+        if (p[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
+      } else if (c === '*') re += '[^/]*';
+      else if (c === '?') re += '[^/]';
+      else if (c === '[') {
+        const 끝 = p.indexOf(']', i + 1);
+        if (끝 < 0) { re += '\\['; continue; }
+        let 안 = p.slice(i + 1, 끝).replace(/\\/g, '\\\\');
+        if (안.startsWith('!')) 안 = '^' + 안.slice(1);
+        re += `[${안}]`;
+        i = 끝;
+      } else re += c.replace(/[.+^${}()|\\]/g, '\\$&');
+    }
+    return { 뺌, 폴더만, re: new RegExp(고정 ? `^${re}$` : `(?:^|/)${re}$`) };
+  });
+  return (경로) => {
+    const 칸 = String(경로).split('/');
+    const 후보 = 칸.map((_, i) => ({ p: 칸.slice(0, i + 1).join('/'), 폴더: i < 칸.length - 1 }));
+    for (let k = 무늬들.length - 1; k >= 0; k--) {
+      const m = 무늬들[k];
+      if (후보.some((c) => (!m.폴더만 || c.폴더) && m.re.test(c.p))) return !m.뺌;
+    }
+    return false;
+  };
+}
+
+/** 서버에서 도는 꺼내기 · 적용기(node -e). list <repo> <기준> <목록파일>: 그 커밋의 희소 규칙으로 꺼낼 파일 목록(NUL).
+ *  apply <묶음.gz> <작업폴더> <시험목록>: 패치를 덮고 지우고, 있는 시험 파일만 시험 목록(NUL)에 쓴다. 이상하면 던진다(→ 비0 → 이 PC에서 돈다). */
+function 작업본적용기() {
+  const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), { execFileSync } = require('node:child_process');
+  const [, , 할일, ...인자] = process.argv;
+  const 안전 = (p) => typeof p === 'string' && p.length > 0 && !p.startsWith('/') && !/[\\\0]/.test(p)
+    && p.split('/').every((s) => s && s !== '.' && s !== '..' && s.toLowerCase() !== '.git');
+  if (할일 === 'list') {
+    const [repo, base, out] = 인자;
+    let 규칙 = null;
+    try { 규칙 = execFileSync('git', ['-C', repo, 'show', `${base}:tools/lib/일꾼자리희소.txt`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 24 }); } catch { /* 규칙 없음 — 다 꺼낸다 */ }
+    const 맞나 = 규칙 === null ? () => true : 희소무늬맞나(규칙);
+    const 목록 = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '-z', '--full-tree', base], { maxBuffer: 1 << 30 }).toString('utf8').split('\0');
+    const 고른 = [];
+    for (const e of 목록) {
+      const k = e.indexOf('\t');
+      if (k < 0) continue;
+      const 종류 = e.slice(0, k).split(' ')[1];
+      const p = e.slice(k + 1);
+      if (종류 === 'blob' && 맞나(p)) 고른.push(p);
+    }
+    fs.writeFileSync(out, 고른.join('\0'));
+    return;
+  }
+  if (할일 !== 'apply') throw Error(`모르는 할일: ${할일}`);
+  const [묶음, W, 시험목록] = 인자;
+  const b = zlib.gunzipSync(fs.readFileSync(묶음), { maxOutputLength: 2 ** 31 - 1 });
+  const n = b.readUInt32BE(0);
+  const 머리 = JSON.parse(b.subarray(4, 4 + n).toString('utf8'));
+  let at = 4 + n;
+  const 부모확인 = (p) => {
+    let d = W;
+    for (const s of p.split('/').slice(0, -1)) {
+      d = path.join(d, s);
+      let st;
+      try { st = fs.lstatSync(d); } catch { return; }
+      if (st.isSymbolicLink() || !st.isDirectory()) throw Error(`부모가 폴더가 아니다: ${p}`);
+    }
+  };
+  for (const p of 머리.지울 || []) {
+    if (!안전(p)) throw Error(`안전하지 않은 경로: ${JSON.stringify(p)}`);
+    부모확인(p);
+    fs.rmSync(path.join(W, p), { recursive: true, force: true });
+  }
+  for (const f of 머리.보낼 || []) {
+    if (!안전(f.p) || !Number.isSafeInteger(f.n) || f.n < 0) throw Error(`안전하지 않은 항목: ${JSON.stringify(f.p)}`);
+    const buf = b.subarray(at, at + f.n);
+    at += f.n;
+    if (buf.length !== f.n) throw Error('묶음이 짧다');
+    부모확인(f.p);
+    const 곳 = path.join(W, f.p);
+    fs.mkdirSync(path.dirname(곳), { recursive: true });
+    fs.rmSync(곳, { recursive: true, force: true });
+    if (f.m === '120000') fs.symlinkSync(buf.toString('utf8'), 곳);
+    else { fs.writeFileSync(곳, buf); fs.chmodSync(곳, f.m === '100755' ? 0o755 : 0o644); }
+  }
+  if (at !== b.length) throw Error('묶음 끝이 맞지 않다');
+  const 시험 = 머리.시험 || [];
+  for (const t of 시험) {
+    if (!안전(t) || t.startsWith('-')) throw Error(`시험 경로가 이상하다: ${JSON.stringify(t)}`);
+    if (!fs.statSync(path.join(W, t)).isFile()) throw Error(`시험 파일이 없다: ${t}`);
+  }
+  fs.writeFileSync(시험목록, 시험.join('\0'));
+}
+
+/** 서버에서 돌 적용기 프로그램 글(node -e로 푼다) — 희소무늬맞나를 함께 싣는다. */
+const 작업본적용글 = () => `const 희소무늬맞나 = ${희소무늬맞나.toString()};\n(${작업본적용기.toString()})();\n`;
+
+/** 작업본 시험 원격 명령(ssh 인자, stdin은 패치 묶음). 종료: 시험 결과(0 · 1 …) · 124 시간 넘김 · 201~205 준비 실패(→ 이 PC에서 돈다).
+ *  Windows ssh가 원격 명령을 약 8KB에서 자르므로 적용기는 압축해 base64로 싣는다(시험이 8,000바이트 아래로 묶는다). */
+function 작업본원격명령({ 작업, 기준, 한도초 = 900 }) {
+  const 적용 = zlib.deflateSync(Buffer.from(작업본적용글(), 'utf8'), { level: 9 }).toString('base64');
+  const 부트 = 'eval(require("zlib").inflateSync(Buffer.from(process.argv[1],"base64")).toString())';
+  return `set -o pipefail
+JOB=${홑따옴(작업)}; BASE=${홑따옴(기준)}; A=${홑따옴(적용)}; BOOT=${홑따옴(부트)}
+say() { printf '[일꾼 작업본] %s\\n' "$*" >&2; }
+mkdir -p ~/dev-test/slots ~/dev-test/jobs || exit 201
+find ~/dev-test/jobs -mindepth 1 -maxdepth 1 -mmin +180 -exec rm -rf {} + 2>/dev/null
+JOBDIR=~/dev-test/jobs/$JOB
+trap 'rm -rf "$JOBDIR"' EXIT
+mkdir -p "$JOBDIR/w" && cat > "$JOBDIR/patch.gz" || { say "패치를 못 받았다"; exit 201; }
+got=
+for i in $(seq 0 15); do
+  for n in 0 1; do
+    exec 9>>~/dev-test/slots/dev-$n.lock || exit 202
+    if flock -n 9; then got=$n; break 2; fi
+    exec 9>&-
+  done
+  [ "$i" -lt 15 ] && sleep 1
+done
+[ -n "$got" ] || { say "개발 자리 둘이 15초 동안 다 찼다"; exit 202; }
+git -C ~/repo cat-file -e "$BASE^{commit}" 2>/dev/null || { say "서버 미러에 기준 커밋이 아직 없다"; exit 203; }
+node -e "$BOOT" "$A" list ~/repo "$BASE" "$JOBDIR/files.list" || { say "꺼낼 목록 실패"; exit 204; }
+xargs -0 -r -s 60000 git --literal-pathspecs -C ~/repo archive --format=tar "$BASE" -- < "$JOBDIR/files.list" | tar -x -i -C "$JOBDIR/w" || { say "기준 커밋 꺼내기 실패"; exit 204; }
+node -e "$BOOT" "$A" apply "$JOBDIR/patch.gz" "$JOBDIR/w" "$JOBDIR/tests.list" || { say "패치 적용 실패"; exit 205; }
+LOCKSHA=$(git -C ~/repo rev-parse --verify -q "$BASE:package-lock.json" 2>/dev/null || echo none)
+NODEVER=$(node -v 2>/dev/null || echo unknown)
+LOCKKEY="\${LOCKSHA}|\${NODEVER}"
+NMSLOT=~/dev-test/nm-dev-$got
+NM=
+if [ -d "$NMSLOT/node_modules" ] && [ "$(cat "$NMSLOT/.synk-lock" 2>/dev/null)" = "$LOCKKEY" ]; then
+  NM="$NMSLOT/node_modules"
+else
+  CACHE_BASE="\${SYNK_NODE_CACHE:-/opt/synk-worker/claude-node-cache}"
+  [ "$(basename "$CACHE_BASE")" = node_modules ] && CACHE_BASE="$(dirname "$CACHE_BASE")"
+  CAND=
+  if [ ! -L "$CACHE_BASE/node_modules" ] && [ -d "$CACHE_BASE/node_modules" ]; then
+    if [ "$LOCKSHA" != none ]; then
+      if [ -f "$CACHE_BASE/.lock.sha" ] && [ "$(cat "$CACHE_BASE/.lock.sha" 2>/dev/null)" = "$LOCKSHA" ]; then CAND="$CACHE_BASE/node_modules"; fi
+    else
+      CAND="$CACHE_BASE/node_modules"
+    fi
+  fi
+  rm -rf "$NMSLOT.tmp" && mkdir -p "$NMSLOT.tmp"
+  if [ -n "$CAND" ]; then
+    mkdir -p "$NMSLOT.tmp/node_modules" && cp -a "$CAND/." "$NMSLOT.tmp/node_modules" || { rm -rf "$NMSLOT.tmp"; say "개발 캐시 복사 실패"; exit 204; }
+  elif [ "$LOCKSHA" != none ] && [ "\${SYNK_NODE_CI_FALLBACK:-1}" != 0 ] && [ -f "$JOBDIR/w/package.json" ] && [ -f "$JOBDIR/w/package-lock.json" ]; then
+    cp "$JOBDIR/w/package.json" "$JOBDIR/w/package-lock.json" "$NMSLOT.tmp/" && (cd "$NMSLOT.tmp" && npm ci --ignore-scripts --no-audit --no-fund --prefer-offline >/dev/null 2>&1) || { rm -rf "$NMSLOT.tmp"; say "기준 커밋 node_modules 설치 실패"; exit 204; }
+  else
+    rm -rf "$NMSLOT.tmp"; say "기준 커밋과 맞는 node_modules 캐시가 없다"; exit 204
+  fi
+  printf '%s' "$LOCKKEY" > "$NMSLOT.tmp/.synk-lock" && rm -rf "$NMSLOT" && mv "$NMSLOT.tmp" "$NMSLOT" || { rm -rf "$NMSLOT.tmp"; say "개발 캐시 교체 실패"; exit 204; }
+  NM="$NMSLOT/node_modules"
+fi
+[ -n "$NM" ] || { say "node_modules 캐시가 없다"; exit 204; }
+[ -e "$JOBDIR/w/node_modules" ] || ln -s "$NM" "$JOBDIR/w/node_modules"
+mapfile -d '' -t T < "$JOBDIR/tests.list"
+cd "$JOBDIR/w" || exit 205
+say "dev-$got 자리 · 기준 \${BASE:0:10} 위 작업본으로 시험 \${#T[@]}개"
+CI=1 timeout ${Math.max(30, Math.floor(한도초))} node --test "\${T[@]}"`;
+}
+
+/** 이 PC에서 node --test로 돈다 → 종료 코드. */
+function 작업본로컬돌림({ root, 시험, env = process.env }) {
+  const 새 = { ...env };
+  delete 새.NODE_TEST_CONTEXT;
+  const p = spawnSync(process.execPath, ['--test', ...시험], { cwd: root, env: 새, stdio: 'inherit', windowsHide: true });
+  return p.status ?? 1;
+}
+
+/**
+ * --작업본 한 판 → 종료 코드. 원격에서 시험이 돌면 그 결과, 못 돌면 이 PC의 node --test 결과(원격전용이면 2).
+ * 덧: { 서버({ 주소얻기, ssh인자 }), 돌림(ssh spawnSync 자리), 로컬돌림, 수집, 까닭확인, 알림 } — 시험이 끼운다.
+ */
+async function 작업본실행({ root, 시험, 원격전용 = false, env = process.env, 한도초 = 900 }, 덧 = {}) {
+  const 알림 = 덧.알림 || ((m) => console.error(m));
+  const 로컬 = 덧.로컬돌림 || 작업본로컬돌림;
+  const 상대시험 = [];
+  for (const t of 시험) {
+    const r = path.relative(root, path.resolve(root, t));
+    if (!r || r.startsWith('..') || path.isAbsolute(r)) { 알림(`[일꾼시험 --작업본] 저장소 밖 시험 파일: ${t}`); return 2; }
+    상대시험.push(r.split(path.sep).join('/'));
+  }
+  const 폴백 = (사유) => {
+    if (원격전용) { 알림(`[일꾼시험 --작업본] 원격을 못 씀 — ${사유} · --원격전용이라 이 PC에서 돌지 않는다`); return 2; }
+    알림(`[일꾼시험 --작업본] 원격을 못 씀 — ${사유} · 이 PC에서 node --test로 돈다`);
+    return 로컬({ root, 시험: 상대시험, env });
+  };
+  if (require('./lib/ego차례.js').가드꺼짐(env)) return 폴백('SYNK_LOAD_GUARD=off');
+  const 까닭 = (덧.까닭확인 || 못쓰는까닭)(root);
+  if (까닭) return 폴백(까닭);
+  let 수집;
+  try { 수집 = (덧.수집 || 작업본패치수집)({ root, env }); } catch (e) { return 폴백(`작업본 차이를 못 모았다 — ${e.message}`); }
+  if (수집.폴백) return 폴백(수집.폴백);
+  const 서버 = 덧.서버 || require('./일꾼서버.js');
+  let 주소;
+  try { 주소 = await 서버.주소얻기({ 켜기: false, 최대기다림초: 10 }); } catch (e) { return 폴백(`서버 확인 실패 — ${e.message}`); }
+  if (!주소) return 폴백('일꾼 서버가 꺼져 있다(켜지 않는다)');
+  const 작업 = `${Date.now()}-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
+  const 묶음 = 패치묶기(수집, 상대시험);
+  알림(`[일꾼시험 --작업본] 기준 ${수집.기준.slice(0, 10)} · 보냄 ${수집.보낼.length} · 지움 ${수집.지울.length}${수집.건너뜀.length ? ` · 건너뜀 ${수집.건너뜀.length}` : ''} · ${Math.ceil(묶음.length / 1024)}KB`);
+  const p = (덧.돌림 || spawnSync)('ssh', [...서버.ssh인자(주소), 작업본원격명령({ 작업, 기준: 수집.기준, 한도초 })],
+    { input: 묶음, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true, timeout: (한도초 + 300) * 1000 });
+  if (p.error || p.status === null) return 폴백(`SSH가 끝까지 가지 않았다(${p.error?.code || p.signal || '모름'})`);
+  if (p.status === 255 || p.status >= 200) return 폴백(`서버 준비 실패(${p.status})`);
+  if (p.status === 124) 알림(`[일꾼시험 --작업본] 서버에서 ${한도초}초 안에 끝나지 않았다`);
+  return p.status;
+}
+
 async function main(argv = process.argv.slice(2)) {
   const root = path.resolve(__dirname, '..');
+  if (argv.includes('--작업본')) {
+    const 시험 = argv.filter((a) => !a.startsWith('--'));
+    if (!시험.length) { console.error('사용: node tools/일꾼시험.js --작업본 <시험 파일…> [--원격전용]'); return 2; }
+    return 작업본실행({ root, 시험, 원격전용: argv.includes('--원격전용') });
+  }
   const i = argv.indexOf('--커밋');
   const rev = i >= 0 ? argv[i + 1] : 'HEAD';
   const 시험 = argv.filter((a, k) => !a.startsWith('--') && !(i >= 0 && k === i + 1));
@@ -679,4 +1074,5 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로 };
+module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
+  작업본패치수집, 작업본실행, 작업본원격명령, 작업본적용글, 작업본로컬돌림, 패치묶기, 희소무늬맞나, 본문비밀있나 };

@@ -878,8 +878,8 @@ test('GB2 · CB1~CB10: 사전예약 동의 문구가 폼 항목과 맞고, 웹�
   // 폼의 객관식 보기 글은 한 글자도 바꾸지 않는다(다르면 폼이 거절한다)
   assert.equal(C.FORM.consentValue, '위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.');
   assert.equal(C.FORM.typeValue, '출시 소식 문의');
-  assert.ok(pre.includes('<h2 id="pre-say" class="mn-say">책이 나온 뒤 12주 동안<br>매주 월요일 웹북이 열립니다</h2>'));
-  assert.ok(pre.includes('<li><b>시즌 1, 12회</b><span>책이 나온 뒤 매주 월요일, 직접 써 보고 내린 판결이 열두 번 웹북에 올라옵니다.</span></li>'));
+  assert.ok(pre.includes('<h2 id="pre-say" class="mn-say">출간 후 12주 동안<br>매주 월요일 웹북이 업데이트됩니다</h2>'));
+  assert.ok(pre.includes('<li><b>시즌 1, 12회</b><span>출간 후 매주 월요일, 실무 검증을 거친 도구 판결이 총 12회 웹북에 업데이트됩니다.</span></li>'));
   assert.doesNotMatch(pre, /세팅값|지시문|첫 시즌|개인정보 처리방침/);
   assert.doesNotMatch(html, /개인정보 처리방침/);
   assert.equal(C.T.privacyLink, '개인정보처리방침');

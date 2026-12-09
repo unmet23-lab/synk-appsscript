@@ -823,7 +823,7 @@ async function runScheduledTask(o = {}) {
     const worker = await runWorker({
       spawnImpl, spawnSyncImpl, nodeBin, platform, env: workerEnvWithLeaseWait(env, budget, { platform }), logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
       timeoutMs: budget,
-      args: [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir],
+      args: [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir, '--로컬사유', 'scheduler'],
     });
     say(`오푸스워커 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
 

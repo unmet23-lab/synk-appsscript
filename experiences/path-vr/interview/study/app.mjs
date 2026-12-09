@@ -23,7 +23,7 @@ let mode = 'text', kind = 'fixed', disposed = false, busy = false, epoch = 0, la
 let voice = null, preparingVoice = false, checkingMic = false, microphoneReady = false, micActive = false, micLevel = 0, micPeak = 0, partial = '', calibration = '', micStopping = null;
 let vrSupported = false, reviewPage = 0, session = null, aiNote = '', reviewNote = '', notice = '', micError = '', filmReady = false, filmLoading = null, speechToken = 0;
 const ACTIVE = ['question', 'followup', 'listening', 'confirming', 'reviewing'];
-const report = (error) => { if (error?.name !== 'AbortError' && !disposed) ui.status.textContent = error?.message || '문제가 생겼어요. 다시 눌러 주세요.'; };
+const report = (error) => { if (error?.name !== 'AbortError' && !disposed) ui.status.textContent = error?.message || '문제가 발생했습니다. 다시 시도하세요.'; };
 const aiAllowed = () => kind === 'ai' && account.signedIn() && ui.adult.checked && ui.agree.checked;
 
 /* ── 질문 소리 ── 기기 안에 있는 한국어 목소리만 쓴다(원격 목소리는 글이 밖으로 나간다). 없으면 자막만 보인다. */
@@ -31,7 +31,7 @@ function localVoice() {
   try { return globalThis.speechSynthesis?.getVoices?.().find((v) => v.localService === true && /^ko\b|^ko[-_]/i.test(v.lang)) || null; } catch { return null; }
 }
 function renderSpeechNote() {
-  ui['speech-note'].textContent = localVoice() ? '질문은 이 기기에 있는 한국어 목소리로도 읽어요.' : '이 기기에는 기기 안의 한국어 목소리가 없어 질문을 글로만 보여요.';
+  ui['speech-note'].textContent = localVoice() ? '질문은 기기 내 한국어 음성으로도 재생됩니다.' : '이 기기에는 내장 한국어 음성이 없어 질문을 텍스트로만 표시합니다.';
 }
 function stopSpeaking() { speechToken++; try { globalThis.speechSynthesis?.cancel?.(); } catch { /* 소리 없는 기기 */ } }
 function speak(text) {
@@ -53,11 +53,11 @@ function speak(text) {
 function getState() {
   const s = interview.snapshot(), voiceReady = !!voice?.ready && microphoneReady && !preparingVoice && !checkingMic;
   return { ...s, mode, voiceReady, micLevel, micActive, automaticEnd: mode === 'voice', settling: false,
-    transcript: s.phase === 'confirming' ? s.draft : partial, reviewPages: transcriptReviewPages(s.draft), reviewPage, reviewPrompt: '들린 말이 맞으면 첫째 단추를, 다르면 「다시 말하기」를 누르세요.', partialReview: false, branch: null, repair: null,
-    clarificationPrompt: s.phase === 'listening' && micError && !micActive ? '마이크를 켜지 못했어요. 「답변 완료」를 누르면 다시 켜 봐요. 안 되면 「나가기」를 누르세요.' : null,
+    transcript: s.phase === 'confirming' ? s.draft : partial, reviewPages: transcriptReviewPages(s.draft), reviewPage, reviewPrompt: '인식된 답변이 맞으면 첫째 단추를, 다르면 「다시 말하기」를 누르세요.', partialReview: false, branch: null, repair: null,
+    clarificationPrompt: s.phase === 'listening' && micError && !micActive ? '마이크를 켜지 못했습니다. 「답변 완료」를 눌러 다시 시도하거나, 계속 안 되면 「나가기」를 누르세요.' : null,
     canStart: !busy && (s.phase === 'idle' || s.phase === 'complete') && (kind === 'fixed' || aiAllowed()) && (mode !== 'voice' || voiceReady), canSubmit: !busy && !s.paused && s.phase === 'listening', canConfirm: !busy && !s.paused && s.phase === 'confirming' };
 }
-const PHASE = { idle: '면접 시작 전', question: '질문', followup: '꼬리 질문', listening: '답변 중', confirming: '들린 말 확인', reviewing: '답을 듣는 중', complete: '면접 완료' };
+const PHASE = { idle: '시작 전', question: '질문', followup: '꼬리 질문', listening: '답변 중', confirming: '인식 결과 확인', reviewing: '답변 분석 중', complete: '면접 완료' };
 function render() {
   if (disposed) return;
   const s = getState(), active = ACTIVE.includes(s.phase);
@@ -67,7 +67,7 @@ function render() {
   // 화면 읽기에도 지금 장면을 알린다.
   document.querySelectorAll('.steps li').forEach((li, i) => { if (String(i + 1) === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
   Object.assign(document.body.dataset, { phase: s.paused ? 'paused' : s.phase, step, mode, mic: micActive ? 'on' : 'off', urgent: mode === 'voice' && s.phase === 'listening' && !s.paused && s.remainingSeconds <= 10 ? 'on' : 'off' });
-  ui['phase-label'].textContent = s.paused ? '일시 정지' : PHASE[s.phase] || '';
+  ui['phase-label'].textContent = s.paused ? '일시정지' : PHASE[s.phase] || '';
   ui['turn-label'].textContent = active ? `${s.turn} / ${s.total}` : '';
   ui.timer.textContent = mode === 'voice' && s.phase === 'listening' && !s.paused ? `${s.remainingSeconds}초` : '';
   // 화면에서는 면접관 그림이 늘 위에 있다. 영상은 그 뒤에서 돌며 VR 면접실과 방 둘러보기에만 쓰인다.
@@ -85,8 +85,8 @@ function render() {
   // 답
   ui['answer-area'].hidden = !['listening', 'confirming'].includes(s.phase);
   ui.answer.disabled = s.paused || busy || (mode === 'voice' && s.phase === 'listening');
-  ui['answer-label'].textContent = s.phase === 'confirming' ? '들린 말(틀리면 고쳐 쓰세요)' : `질문 · ${s.question}`;
-  ui.answer.placeholder = mode === 'voice' ? '말한 내용은 아래에 글로 나와요.' : '질문에 답을 써 주세요.';
+  ui['answer-label'].textContent = s.phase === 'confirming' ? '인식된 답변(오타가 있으면 수정하세요)' : `질문: ${s.question}`;
+  ui.answer.placeholder = mode === 'voice' ? '음성이 아래에 텍스트로 표시됩니다.' : '한국어로 답변을 입력하세요.';
   ui.partial.textContent = s.phase === 'listening' && mode === 'voice' ? partial : ''; ui.partial.hidden = !ui.partial.textContent;
   // 단추
   ui.start.hidden = active; ui.start.disabled = !s.canStart; ui.start.textContent = s.phase === 'complete' ? '처음부터 다시' : '면접 시작';
@@ -107,20 +107,20 @@ function render() {
   ui['room-preview'].disabled = busy || preparingVoice || checkingMic || !!vr?.active;
   ui.vr.disabled = !vrSupported || !s.voiceReady || mode !== 'voice' || busy || !!vr?.active || !s.canStart && !active;
   ui.vr.textContent = 'Quest 면접실 입장';
-  const note = s.note === 'empty' ? '답을 한 줄 써 주세요.' : s.note === 'not-heard' ? '말이 들리지 않았어요. 다시 말하거나 「직접 입력」으로 답해 주세요.' : '';
-  const micNote = mode === 'voice' && !micActive && micError ? `${micError} 「질문 다시 보기」로 다시 하거나 「직접 입력」으로 답해 주세요.` : '';
-  const status = { idle: notice ? notice : kind === 'ai' && !account.signedIn() ? 'AI 질문을 쓰려면 먼저 PATH 앱에서 로그인해 주세요.' : kind === 'ai' && !aiAllowed() ? '나이와 동의를 확인하면 시작할 수 있어요.' : mode === 'voice' && !s.voiceReady ? '「한국어 음성 준비」와 「마이크 확인」을 마치면 시작할 수 있어요. 글로 답하려면 「직접 입력」을 고르세요.' : '준비되면 「면접 시작」을 누르세요.',
-    question: '질문을 읽거나 들은 뒤 「답하기」를 누르세요.', followup: '내 답을 들은 면접관이 이어서 물어요. 「답하기」를 누르세요.',
-    listening: micNote || note || (mode === 'voice' ? micActive ? '말해 주세요. 다 말하면 「답변 완료」를 누르거나 잠깐 기다리세요.' : '마이크를 켜고 있어요.' : '답을 쓰고 「답변 완료」를 누르세요.'),
-    confirming: note || '들린 말이 맞는지 봐 주세요.', reviewing: s.reviewState === 'waiting' ? '답을 모아 보고 있어요.' : '면접관이 답을 듣고 있어요.', complete: aiNote || reviewNote || '면접을 마쳤어요. 다른 답으로 다시 해 볼 수 있어요.' };
-  ui.status.textContent = s.paused ? '잠시 멈췄어요. 「이어서 진행」을 누르면 이어져요.' : status[s.phase] || '';
+  const note = s.note === 'empty' ? '답변을 한 줄 이상 입력하세요.' : s.note === 'not-heard' ? '음성이 인식되지 않았습니다. 다시 말하거나 「직접 입력」으로 답하세요.' : '';
+  const micNote = mode === 'voice' && !micActive && micError ? `${micError} 「질문 다시 보기」로 재시도하거나 「직접 입력」으로 전환하세요.` : '';
+  const status = { idle: notice ? notice : kind === 'ai' && !account.signedIn() ? 'AI 꼬리 질문을 쓰려면 먼저 PATH 앱에서 로그인하세요.' : kind === 'ai' && !aiAllowed() ? '연령과 동의 항목을 체크하면 시작할 수 있습니다.' : mode === 'voice' && !s.voiceReady ? '「한국어 음성 준비」와 「마이크 확인」을 마치면 시작할 수 있습니다. 텍스트 답변은 「직접 입력」을 선택하세요.' : '준비가 되면 「면접 시작」을 누르세요.',
+    question: '질문을 확인한 뒤 「답변하기」를 누르세요.', followup: '앞선 답변에 이어지는 꼬리 질문입니다. 「답변하기」를 누르세요.',
+    listening: micNote || note || (mode === 'voice' ? micActive ? '지금 답변하세요. 말을 마치면 「답변 완료」를 누르거나 잠시 기다리세요.' : '마이크를 준비하고 있습니다.' : '답변을 입력하고 「답변 완료」를 누르세요.'),
+    confirming: note || '인식된 답변이 맞는지 확인하세요.', reviewing: s.reviewState === 'waiting' ? '전체 답변을 정리하고 있습니다.' : '면접관이 답변을 검토하고 있습니다.', complete: aiNote || reviewNote || '면접 연습을 마쳤습니다. 다시 시작해 다른 답변을 연습할 수 있습니다.' };
+  ui.status.textContent = s.paused ? '일시 정지되었습니다. 「이어서 진행」을 누르면 재개합니다.' : status[s.phase] || '';
   renderResult(s);
 }
 function renderResult(s) {
   ui.result.hidden = s.phase !== 'complete';
   if (s.phase !== 'complete') { if (s.phase === 'idle') { ui.transcript.replaceChildren(); delete ui.transcript.dataset.key; ui['review-good'].textContent = ui['review-next'].textContent = ''; } return; }
   ui.review.hidden = !s.review; ui['review-good'].textContent = s.review?.good || ''; ui['review-next'].textContent = s.review?.next || '';
-  ui['review-none'].hidden = !!s.review; ui['review-none'].textContent = kind === 'ai' ? '이번에는 AI 평가를 받지 못했어요. 아래 답을 소리 내어 다시 읽어 보세요.' : '아래 답을 소리 내어 다시 읽어 보세요. 짧은 답에는 까닭이나 예를 하나 더해 보세요.';
+  ui['review-none'].hidden = !!s.review; ui['review-none'].textContent = kind === 'ai' ? 'AI 피드백을 불러오지 못했습니다. 아래 답변을 소리 내어 읽으며 스스로 점검하세요.' : '작성한 답변을 소리 내어 읽으며 점검하세요. 짧은 답변에는 구체적인 이유나 사례를 더하면 좋습니다.';
   const key = JSON.stringify([s.asked, s.answers, s.sources]);
   if (ui.transcript.dataset.key === key) return;
   ui.transcript.dataset.key = key;

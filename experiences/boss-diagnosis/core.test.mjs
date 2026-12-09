@@ -79,7 +79,8 @@ test('확정 문구표가 글자 그대로 들어 있다(화면 · 메타 · 버
   assert.equal(COPY.withdrawn, '동의가 철회되었고 전송된 진단 데이터가 즉시 삭제되었습니다.');
   assert.equal(COPY.localOpen, '저장된 내용으로 바로 이어서 열기');
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
-  assert.match(app, /h\('a', \{ class: 'brand', href: '\/' \}, COPY\.brand\)/);
+  assert.match(app, /h\('a', \{ class: 'brand', href: '\/', 'aria-label': 'SYNK' \}/);
+  assert.match(app, /synk-master-dark\.svg/);
   assert.match(app, /h\('a', \{ class: 'top-link', href: '\/studio\/fit\/' \}, COPY\.quoteLink\)/);
 });
 

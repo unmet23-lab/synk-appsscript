@@ -77,7 +77,7 @@
         },
         {
           "title": "내 일 하나, AI로 줄여 보기",
-          "desc": "빈칸 몇 개만 채우면 내 업무에 바로 쓸 수 있는 AI 요청문을 1분 만에 만들어 드립니다.",
+          "desc": "빈칸 몇 개만 채우면 내 업무에 바로 쓸 수 있는 AI 프롬프트가 1분 만에 완성됩니다.",
           "url": "https://synk.im/shift/ai-one-task/?from=go-brief",
           "external": false
         },
@@ -141,7 +141,7 @@
         },
         {
           "title": "내 가게 60초 광고 방향과 견적 진단 (한국어)",
-          "desc": "의뢰 전에 우리 브랜드에 맞는 AI 광고 방향과 준비 메모 한 장을 먼저 받아 보세요.",
+          "desc": "의뢰 전 우리 브랜드에 맞는 AI 광고 방향성과 준비 메모 1장을 먼저 확인하세요.",
           "url": "https://synk.im/studio/fit/?from=go-pulse",
           "external": false,
           "lang": "ko"
@@ -201,7 +201,7 @@
         },
         {
           "title": "내 일 하나, AI로 줄여 보기",
-          "desc": "지금 반복하는 업무 하나를 골라 1분 만에 실전 AI 요청문으로 바꿔 보세요.",
+          "desc": "지금 반복하는 업무 1개를 골라 1분 만에 실전 AI 프롬프트로 전환하세요.",
           "url": "https://synk.im/shift/ai-one-task/?from=go-yuho",
           "external": false
         }

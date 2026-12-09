@@ -82,7 +82,7 @@ test('SHIFT는 실제 복사의 성공 분기 하나를 확인하고 자산이�
   const { 공개사본, 화면앱 } = await 공개도구;
   const { 폴더, 기준, 출력 } = 시험자리(t);
   const 원본 = path.join(폴더, '원본');
-  fs.mkdirSync(path.join(원본, 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(원본, 'assets/brand'), { recursive: true });
   const 적기 = (이름, 값) => fs.writeFileSync(path.join(원본, 이름), 값);
   적기('index.html', '<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>');
   적기('app.js', 복사앱);
@@ -92,6 +92,8 @@ test('SHIFT는 실제 복사의 성공 분기 하나를 확인하고 자산이�
   적기('style.css', 'body{}'); 적기('assets/suit-one-task.woff2','fixture');
   assert.throws(() => 공개사본({원본, 기준, 출력, 경로:업무}), /OFL\.txt/);
   적기('assets/OFL.txt', 'license fixture');
+  적기('assets/brand/synk-master-dark.svg', '<svg></svg>');
+  적기('assets/brand/favicon.svg', '<svg></svg>');
   공개사본({원본, 기준, 출력, 경로:업무});
   assert.equal(fs.readFileSync(path.join(출력, 'shift/ai-one-task/assets/OFL.txt'), 'utf8'), 'license fixture');
   const src = fs.readFileSync(path.join(출력,'shift/ai-one-task/app.js'),'utf8');
@@ -197,7 +199,7 @@ test('생성된 송신 모듈은 같은 방문 제외 조건을 지키고 익명
 });
 
 const 진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
-  'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'];
+  'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'];
 const 진단앱 = [
   "import { memoOf } from './core.mjs';",
   'async function copyText() { return true; }',
@@ -252,7 +254,7 @@ test('광고 진단 공개 후보는 실제 원본에서 성공 분기 한 곳�
   // 진단 인계 코드 꺼내기는 handoff.mjs가 내보낸 HANDOFF_REDEEM_URL을 app.js가 fetch 첫 인자로 그대로 넘긴다
   assert.match(받아('handoff.mjs'), /^export const HANDOFF_REDEEM_URL = 'https:\/\/workspace\.synk\.im\/api\/public\/handoff\/redeem';$/m);
   assert.match(사본, /fetch\(HANDOFF_REDEEM_URL, init\)/);
-  assert.deepEqual(fs.readdirSync(path.join(화면, 'assets')).sort(), ['OFL.txt', 'dm-mono-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'suit-studio-fit.woff2']);
+  assert.deepEqual(fs.readdirSync(path.join(화면, 'assets')).sort(), ['OFL.txt', 'brand', 'dm-mono-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'suit-studio-fit.woff2']);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 진단]);
   assert.throws(() => 화면앱(진단, 사본), /이미/);
 });
@@ -275,7 +277,7 @@ test('광고 진단은 doCopy의 복사 성공 · 실패 분기 구조가 달라
 
   const { 폴더, 기준, 출력 } = 시험자리(t);
   const 원본 = path.join(폴더, '진단원본');
-  fs.mkdirSync(path.join(원본, 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(원본, 'assets/brand'), { recursive: true });
   const 적기 = (이름, 값) => fs.writeFileSync(path.join(원본, 이름), 값);
   적기('index.html', '<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>');
   적기('app.js', 진단앱);
@@ -286,10 +288,11 @@ test('광고 진단은 doCopy의 복사 성공 · 실패 분기 구조가 달라
   assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /suit-studio-fit\.woff2, assets\/inter-tight-studio-fit\.woff2, assets\/dm-mono-studio-fit\.woff2, assets\/OFL\.txt/);
   assert.equal(fs.existsSync(출력), false);
   for (const 이름 of ['suit-studio-fit.woff2', 'inter-tight-studio-fit.woff2']) 적기('assets/' + 이름, 'fixture');
-  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /dm-mono-studio-fit\.woff2, assets\/OFL\.txt$/);
+  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /dm-mono-studio-fit\.woff2, assets\/OFL\.txt/);
   적기('assets/dm-mono-studio-fit.woff2', '');
   assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /dm-mono-studio-fit\.woff2/);
   적기('assets/dm-mono-studio-fit.woff2', 'fixture'); 적기('assets/OFL.txt', 'license fixture');
+  적기('assets/brand/synk-master-dark.svg', '<svg></svg>'); 적기('assets/brand/favicon.svg', '<svg></svg>');
   // 소스가 목록 밖 자산을 부르면 거부한다.
   적기('style.css', '@font-face{src:url(./assets/extra.woff2)}');
   assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /extra\.woff2/);
@@ -307,12 +310,13 @@ test('광고 진단의 바깥 fetch는 audit.mjs가 정확한 주소로 내보�
   const { 공개사본 } = await 공개도구;
   const { 폴더, 기준, 출력 } = 시험자리(t);
   const 원본 = path.join(폴더, '진단원본');
-  fs.mkdirSync(path.join(원본, 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(원본, 'assets/brand'), { recursive: true });
   const 적기 = (이름, 값) => fs.writeFileSync(path.join(원본, 이름), 값);
   적기('index.html', '<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>');
   for (const 이름 of ['core.mjs', 'data.mjs']) 적기(이름, 'export const memoOf = () => "";\nexport const AUDIT_URL = "' + 진단주소 + '";');
   적기('style.css', 'body{}');
   for (const 이름 of ['suit-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'dm-mono-studio-fit.woff2', 'OFL.txt']) 적기('assets/' + 이름, 'fixture');
+  적기('assets/brand/synk-master-dark.svg', '<svg></svg>'); 적기('assets/brand/favicon.svg', '<svg></svg>');
   적기('handoff.mjs', 진단인계);
   const 앱 = (머리, 몸) => 머리 + '\n' + 진단앱 + '\n' + 몸;
   const 보내기 = 'async function send(body) { return fetch(AUDIT_URL, { method: "POST", body }); }';
@@ -429,7 +433,8 @@ test('화면 등록표는 행동 허용 목록과 같은 화면을 갖고 유학
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
   assert.deepEqual([...화면규칙.get(유학).필수파일], ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'style.css',
     'generated/study-data.mjs', 'generated/study-shape.mjs', 'assets/suit-study-check.woff2',
-    'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt']);
+    'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt',
+    'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg']);
 });
 
 test('유학 확인 화면 공개 후보는 정본 자료 사본과 필수 파일만 싣고 복사 성공 분기에만 행동을 넣는다', async t => {
@@ -439,7 +444,8 @@ test('유학 확인 화면 공개 후보는 정본 자료 사본과 필수 파�
   const 원문 = fs.readFileSync(path.join(유학원본, 'app.js'), 'utf8');
   공개사본({ 원본: 유학원본, 기준, 출력, 경로: 유학 });
   const 화면 = path.join(출력, 'study-abroad/check');
-  assert.deepEqual(파일목록(화면), ['app.js', 'assets/OFL.txt', 'assets/dm-mono-study-check.woff2', 'assets/inter-tight-study-check.woff2',
+  assert.deepEqual(파일목록(화면), ['app.js', 'assets/OFL.txt', 'assets/brand/favicon.svg', 'assets/brand/synk-master-dark.svg',
+    'assets/dm-mono-study-check.woff2', 'assets/inter-tight-study-check.woff2',
     'assets/suit-study-check.woff2', 'core-action.mjs', 'core.mjs', 'generated/study-data.mjs', 'generated/study-shape.mjs',
     'i18n.mjs', 'index.html', 'style.css']);
   for (const 이름 of ['study-data.mjs', 'study-shape.mjs']) {

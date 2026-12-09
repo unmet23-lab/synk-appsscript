@@ -1213,3 +1213,154 @@ test('GA5 아침 점검 실행: 릴스 로그아웃 일시정지 파일이 깨�
     환경.지우기();
   }
 });
+
+// ── 축 2 · 오푸스 라우팅 요약(GA10) ──
+function 라우팅장부만들기(줄들) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-routing-'));
+  const 파일 = path.join(dir, 'opus-routing.jsonl');
+  fs.writeFileSync(파일, 줄들.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n') + '\n');
+  return { dir, 파일, 지우기: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+const 라우팅지금 = new Date('2026-12-09T00:00:00.000Z');
+const 레코드 = (분전, resolvedTarget, reasonCode, exitCode, runId = `r-${Math.random()}`) => ({
+  ts: new Date(라우팅지금.getTime() - 분전 * 60_000).toISOString(), runId, requestedMode: 'auto', resolvedTarget, reasonCode, exitCode, durationMs: 10, model: 'claude-opus-5-5',
+});
+
+test('오푸스라우팅점검: 최근 24시간 완료 레코드만 세고 같은 runId는 마지막 줄만 쓰며 정상이면 알림 0건', () => {
+  const 장 = 라우팅장부만들기([
+    레코드(10, 'remote', 'remote', 0),
+    레코드(20, 'remote', 'remote', 1, 'dup'),
+    레코드(21, 'remote', 'remote', 0, 'dup'), // 같은 runId — 마지막 줄(성공)만 센다
+    레코드(30, 'local', 'scheduler', 0),
+    레코드(40, 'local', 'unspecified_local', 0),
+    레코드(25 * 60, 'local', 'unspecified_local', 0), // 24시간 밖
+    레코드(-10, 'local', 'unspecified_local', 0), // 10분 뒤(미래) — 1분 여유 밖
+    { ...레코드(5, 'remote', 'remote', 0), exitCode: '0' }, // 숫자 아님
+    { ...레코드(5, 'pending', 'remote', 0) }, // 완료 레코드 아님
+    '{깨진 줄',
+  ]);
+  try {
+    const r = 아침점검.오푸스라우팅점검({ 장부파일: 장.파일, 지금: 라우팅지금, env: {} });
+    assert.equal(r.total, 4);
+    assert.equal(r.remote, 2);
+    assert.equal(r.local, 2);
+    assert.equal(r.remotePct, 50);
+    assert.equal(r.unspecifiedLocal, 1);
+    assert.equal(r.remoteFailed, 0);
+    assert.equal(r.remoteFailPct, 0);
+    assert.equal(r.event, null);
+  } finally { 장.지우기(); }
+});
+
+test('오푸스라우팅점검: 파일 없음은 0건 · unspecified_local 3건 이상이면 opus-routing-anomaly', () => {
+  const 없음 = 아침점검.오푸스라우팅점검({ 장부파일: path.join(os.tmpdir(), 'synk-없는-장부-xyz.jsonl'), 지금: 라우팅지금, env: {} });
+  assert.equal(없음.total, 0);
+  assert.equal(없음.remotePct, null);
+  assert.equal(없음.event, null);
+  const 장 = 라우팅장부만들기([레코드(1, 'local', 'unspecified_local', 0), 레코드(2, 'local', 'unspecified_local', 0), 레코드(3, 'local', 'unspecified_local', 0), 레코드(4, 'remote', 'remote', 0)]);
+  try {
+    const r = 아침점검.오푸스라우팅점검({ 장부파일: 장.파일, 지금: 라우팅지금, env: {} });
+    assert.equal(r.unspecifiedLocal, 3);
+    assert.equal(r.event.id, 'opus-routing-anomaly');
+    assert.equal(r.event.kind, 'opus_routing');
+    assert.equal(r.event.needs_attention, true);
+    assert.equal(r.event.notify, true);
+    assert.match(r.event.title, /원격 25%/);
+    assert.match(r.event.title, /unspecified_local 3건/);
+    assert.match(r.event.detail, /원격 실패 0건/);
+  } finally { 장.지우기(); }
+});
+
+test('오푸스라우팅점검: 원격 4건 이상 · 실패율 50% 이상이면 알림, 3건이면 알림 없음', () => {
+  const 넷 = 라우팅장부만들기([레코드(1, 'remote', 'remote', 1), 레코드(2, 'remote', 'remote', 3), 레코드(3, 'remote', 'remote', 0), 레코드(4, 'remote', 'remote', 0)]);
+  const 셋 = 라우팅장부만들기([레코드(1, 'remote', 'remote', 1), 레코드(2, 'remote', 'remote', 3), 레코드(3, 'remote', 'remote', 0)]);
+  try {
+    const r = 아침점검.오푸스라우팅점검({ 장부파일: 넷.파일, 지금: 라우팅지금, env: {} });
+    assert.equal(r.remoteFailed, 2);
+    assert.equal(r.remoteFailPct, 50);
+    assert.equal(r.event?.id, 'opus-routing-anomaly');
+    assert.match(r.event.title, /원격 실패 2건/);
+    assert.match(r.event.detail, /원격 실패 2\/4건\(50%\)/);
+    assert.equal(아침점검.오푸스라우팅점검({ 장부파일: 셋.파일, 지금: 라우팅지금, env: {} }).event, null);
+  } finally { 넷.지우기(); 셋.지우기(); }
+});
+
+test('오푸스라우팅점검: 원격 실패율은 반올림 없이 정수로 견준다 — 50/101(49.50%)은 알림 없음, 51/101은 알림(GB15)', () => {
+  const 줄들 = (실패) => Array.from({ length: 101 }, (_, i) => 레코드(1 + (i % 600), 'remote', 'remote', i < 실패 ? 1 : 0));
+  const 반 = 라우팅장부만들기(줄들(50));
+  const 넘음 = 라우팅장부만들기(줄들(51));
+  try {
+    const r = 아침점검.오푸스라우팅점검({ 장부파일: 반.파일, 지금: 라우팅지금, env: {} });
+    assert.equal(r.remote, 101);
+    assert.equal(r.remoteFailed, 50);
+    assert.equal(r.remoteFailPct, 50, '표시용 백분율은 반올림 50%');
+    assert.equal(r.event, null, '49.50%는 50% 미만이다');
+    assert.equal(아침점검.오푸스라우팅점검({ 장부파일: 넘음.파일, 지금: 라우팅지금, env: {} }).event?.id, 'opus-routing-anomaly');
+  } finally { 반.지우기(); 넘음.지우기(); }
+});
+
+test('오푸스라우팅점검: SYNK_LOAD_GUARD=off면 장부를 읽지 않고 skipped', () => {
+  const 장 = 라우팅장부만들기([레코드(1, 'local', 'unspecified_local', 0), 레코드(2, 'local', 'unspecified_local', 0), 레코드(3, 'local', 'unspecified_local', 0)]);
+  try {
+    const r = 아침점검.오푸스라우팅점검({ 장부파일: 장.파일, 지금: 라우팅지금, env: { SYNK_LOAD_GUARD: 'off' } });
+    assert.deepEqual(r, { skipped: true, total: 0, remote: 0, local: 0, remotePct: null, unspecifiedLocal: 0, remoteFailed: 0, remoteFailPct: null, event: null });
+  } finally { 장.지우기(); }
+});
+
+function 라우팅실행옵션(t, sent) {
+  return {
+    now: t.now, 점검방: t.점검방, backupHealthFile: t.backupFile, opsStatusFile: t.opsFile, gitLockLogFile: t.gitLockFile,
+    readSnsRemote: t.healthySns, uptimeSeconds: 7200, skipFieldNoteArchive: true, staleWorktreesCheck: () => [], skipTempSweep: true,
+    fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }), docHealthCheck: () => [], skipWorkflowBoardSync: true,
+    실행: () => ({ code: 0, stdout: '[]', stderr: '' }),
+    sender: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true, message_id: '1' }; },
+  };
+}
+
+test('실행: 오푸스 라우팅 이상이면 opus-routing-anomaly를 알리고 요약.opusRouting을 싣는다 · 정상이면 알림 0건', async () => {
+  const t = 임시장환경('2026-12-09T00:00:00.000Z');
+  const 나쁜 = 라우팅장부만들기([레코드(1, 'local', 'unspecified_local', 0), 레코드(2, 'local', 'unspecified_local', 0), 레코드(3, 'local', 'unspecified_local', 0), 레코드(4, 'remote', 'remote', 0)]);
+  const 좋은 = 라우팅장부만들기([레코드(1, 'remote', 'remote', 0), 레코드(2, 'local', 'scheduler', 0)]);
+  try {
+    const sent = [];
+    const r = await 아침점검.실행({ ...라우팅실행옵션(t, sent), dryRun: true, opusRoutingFile: 나쁜.파일 });
+    assert.ok(r.attentionIds.includes('opus-routing-anomaly'), JSON.stringify(r.attentionIds));
+    assert.deepEqual(r.opusRouting, { total: 4, remote: 1, local: 3, remotePct: 25, unspecifiedLocal: 3, remoteFailed: 0, remoteFailPct: 0 });
+    assert.match(r.text, /오푸스 워커 라우팅 점검 필요/);
+    const 정상 = await 아침점검.실행({ ...라우팅실행옵션(t, sent), opusRoutingFile: 좋은.파일 });
+    assert.equal(정상.status, 'ok');
+    assert.equal(정상.sent, false);
+    assert.equal(sent.length, 0);
+    assert.deepEqual(정상.opusRouting, { total: 2, remote: 1, local: 1, remotePct: 50, unspecifiedLocal: 0, remoteFailed: 0, remoteFailPct: 0 });
+    const 끔 = await 아침점검.실행({ ...라우팅실행옵션(t, sent), dryRun: true, opusRoutingFile: 나쁜.파일, skipOpusRoutingCheck: true });
+    assert.equal(끔.opusRouting, null);
+    assert.ok(!끔.attentionIds.includes('opus-routing-anomaly'));
+  } finally { t.지우기(); 나쁜.지우기(); 좋은.지우기(); }
+});
+
+test('실행: SYNK_LOAD_GUARD=off면 라우팅 알림을 우회하고 opusRouting은 null', async () => {
+  const t = 임시장환경('2026-12-09T00:00:00.000Z');
+  const 나쁜 = 라우팅장부만들기([레코드(1, 'local', 'unspecified_local', 0), 레코드(2, 'local', 'unspecified_local', 0), 레코드(3, 'local', 'unspecified_local', 0)]);
+  const 앞 = process.env.SYNK_LOAD_GUARD;
+  process.env.SYNK_LOAD_GUARD = 'off';
+  try {
+    const r = await 아침점검.실행({ ...라우팅실행옵션(t, []), dryRun: true, opusRoutingFile: 나쁜.파일 });
+    assert.ok(!r.attentionIds.includes('opus-routing-anomaly'));
+    assert.equal(r.opusRouting, null);
+  } finally {
+    if (앞 === undefined) delete process.env.SYNK_LOAD_GUARD; else process.env.SYNK_LOAD_GUARD = 앞;
+    t.지우기(); 나쁜.지우기();
+  }
+});
+
+test('실행: 시험 안(NODE_TEST_CONTEXT)에서 라우팅 옵션을 주지 않으면 실제 .tmp/opus-routing.jsonl을 열지 않는다', async () => {
+  const t = 임시장환경('2026-12-09T00:00:00.000Z');
+  const 본읽기 = fs.readFileSync;
+  const 읽은 = [];
+  fs.readFileSync = function (p, ...rest) { 읽은.push(String(p)); return 본읽기.call(this, p, ...rest); };
+  try {
+    const r = await 아침점검.실행({ ...라우팅실행옵션(t, []), dryRun: true });
+    assert.equal(r.opusRouting, null);
+    assert.ok(!읽은.some((p) => p.endsWith('opus-routing.jsonl')), 읽은.join('\n'));
+  } finally { fs.readFileSync = 본읽기; t.지우기(); }
+});

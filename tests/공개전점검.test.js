@@ -380,3 +380,55 @@ test('실제 크롬: listbox 안 단추(aria-required-children)와 크기 바꿈
   const g = r.쪽.find((x) => x.경로 === 'g/index.html');
   assert.deepEqual([g.오류.새, g.axe.새치명], [1, 1]);
 });
+
+// ── 축 3-A 적응 동시성(docs/설계_PC부하분산_3축_무중단_20261209.md 3-3-1) ──
+test('기본동시성: 평시 2 · LoRA 학습 중 1 · SYNK_LOAD_GUARD=off면 예전 3 · SYNK_PRECHECK_CONCURRENCY(1~8) 덮어쓰기', () => {
+  const 꺼짐 = () => false, 켜짐 = () => true;
+  assert.equal(점검.기본동시성({ env: {}, 로라활성: 꺼짐 }), 2);
+  assert.equal(점검.기본동시성({ env: {}, 로라활성: 켜짐 }), 1);
+  assert.equal(점검.기본동시성({ env: { SYNK_LORA_ACTIVE: '1' } }), 1, '기본 감지기는 ego차례.로라활성인가(SYNK_LORA_ACTIVE=1)');
+  assert.equal(점검.기본동시성({ env: { SYNK_LORA_ACTIVE: '0' } }), 2);
+  for (const v of ['off', '0', 'false', '끔', 'OFF']) assert.equal(점검.기본동시성({ env: { SYNK_LOAD_GUARD: v, SYNK_PRECHECK_CONCURRENCY: '1' }, 로라활성: 켜짐 }), 3, v);
+  assert.equal(점검.기본동시성({ env: { SYNK_PRECHECK_CONCURRENCY: '3' }, 로라활성: 켜짐 }), 3, '수동 값이 LoRA 감지보다 앞선다');
+  assert.equal(점검.기본동시성({ env: { SYNK_PRECHECK_CONCURRENCY: '8' }, 로라활성: 꺼짐 }), 8);
+  for (const v of ['0', '9', '-1', '2.5', 'abc', '']) assert.equal(점검.기본동시성({ env: { SYNK_PRECHECK_CONCURRENCY: v }, 로라활성: 꺼짐 }), 2, `무효 ${JSON.stringify(v)}는 무시`);
+  assert.equal(점검.기본동시성({ env: {}, 로라활성: () => { throw Error('못 봄'); } }), 2, '감지가 던지면 평시');
+  const 감지인자 = [];
+  점검.기본동시성({ env: { X: '1' }, 로라활성: (o) => { 감지인자.push(o); return false; } });
+  assert.deepEqual(감지인자, [{ env: { X: '1' } }]);
+});
+
+test('점검하기: 동시를 넘기지 않으면 기본동시성을 쓰고, 부른 쪽이 넘긴 동시는 그대로 지킨다 — 크롬 GPU를 끄는 깃발은 없다', async () => {
+  const 후보 = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((x) => [`${x}/index.html`, 쪽(`<p>${x}</p>`)]));
+  const 항목들 = [...후보.keys()].map((p) => 항(p, '새', 후보.get(p)));
+  const 돌려보기 = async (동시) => {
+    let 함께 = 0, 최대 = 0;
+    const 재기 = async (일) => {
+      함께++; 최대 = Math.max(최대, 함께);
+      await new Promise((r) => setTimeout(r, 10));
+      함께--;
+      return { 주소: 일.주소, 실림: true, 오류: [], 콘솔: [], axe: { 좁은: { 어긴것: [] }, 넓은: { 어긴것: [] } }, 문제: null };
+    };
+    const r = await 점검.점검하기({ 항목들, 후보읽기: 판읽개(후보), 공개읽기: 판읽개(new Map()), 후보있나: (p) => 후보.has(p), 재기, ...(동시 === undefined ? {} : { 동시 }) });
+    assert.equal(r.결과, '통과');
+    assert.deepEqual(Object.keys(r).sort(), ['걸림', '결과', '빠짐', '쪽', '알림', '초'].sort(), '반환 꼴 그대로');
+    return 최대;
+  };
+  const 앞 = { ...process.env };
+  try {
+    delete process.env.SYNK_LOAD_GUARD;
+    process.env.SYNK_LORA_ACTIVE = '0';
+    delete process.env.SYNK_PRECHECK_CONCURRENCY;
+    assert.equal(await 돌려보기(), 2, '평시 기본 2');
+    process.env.SYNK_LORA_ACTIVE = '1';
+    assert.equal(await 돌려보기(), 1, 'LoRA 학습 중 직렬');
+    process.env.SYNK_LOAD_GUARD = 'off';
+    assert.equal(await 돌려보기(), 3, '원복 스위치면 예전 3');
+    delete process.env.SYNK_LOAD_GUARD;
+    assert.equal(await 돌려보기(4), 4, '부른 쪽이 넘긴 값 존중(LoRA 중이어도)');
+  } finally {
+    for (const k of ['SYNK_LOAD_GUARD', 'SYNK_LORA_ACTIVE', 'SYNK_PRECHECK_CONCURRENCY']) { if (k in 앞) process.env[k] = 앞[k]; else delete process.env[k]; }
+  }
+  const 원문 = require('node:fs').readFileSync(path.join(REPO, 'tools', 'lib', '공개전점검.js'), 'utf8');
+  assert.ok(!/['"`]--disable-gpu['"`]/.test(원문), '크롬 깃발에 --disable-gpu가 없다(3자 검수 금지)');
+});

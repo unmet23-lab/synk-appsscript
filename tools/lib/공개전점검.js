@@ -38,6 +38,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
+const ego차례 = require('./ego차례.js');
 
 const 좁은 = { width: 390, height: 844 };
 const 넓은 = { width: 1440, height: 900 };
@@ -47,6 +48,19 @@ const 검사이름 = '공개 전 점검';
 const 건너뜀옵션 = '--공개전점검건너뜀';
 
 const 잠깐 = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 기본 동시성(축 3-A, docs/설계_PC부하분산_3축_무중단_20261209.md 3-3-1) — 헤드리스 크롬을 몇 개 함께 띄울지. GPU 렌더링 경로는 그대로 둔다(GPU를 끄는 깃발은 3자 검수 만장일치로 넣지 않는다).
+ * SYNK_LOAD_GUARD=off면 예전 3 · SYNK_PRECHECK_CONCURRENCY(1~8)면 그 값 · LoRA GPU 학습 중이면 1(직렬) · 평시 2.
+ */
+function 기본동시성({ env = process.env, 로라활성 = ego차례.로라활성인가 } = {}) {
+  if (ego차례.가드꺼짐(env)) return 3;
+  const 수동 = String(env.SYNK_PRECHECK_CONCURRENCY ?? '').trim();
+  if (/^\d+$/.test(수동) && Number(수동) >= 1 && Number(수동) <= 8) return Number(수동);
+  let 학습중 = false;
+  try { 학습중 = Boolean(로라활성({ env })); } catch { /* 못 보면 평시 */ }
+  return 학습중 ? 1 : 2;
+}
 /** 측정 「문제」가 시간 넘김인가 — 조종 명령이 답하지 않음(cdp연결 보냄) · 쪽 하나를 다 재지 못함(쪽재기 전체 시계) */
 const 시간넘김 = (문제) => /초 안에 답하지 않았다$|초 안에 재기를 마치지 못했다$/.test(String(문제 || ''));
 
@@ -552,8 +566,9 @@ async function 풀어서(일들, 동시, 하기) {
  * 재기(일): 시험이 크롬 대신 쓴다 — 일 {쪽, 판: '후보'|'공개본', 주소} → 쪽재기 결과 꼴. 브라우저열기: 크롬 열기를 바꿔 끼운다(시험).
  * 반환 {결과: '통과'|'걸림'|'못 잼'|'건너뜀'|'볼 쪽 없음', 쪽, 빠짐, 걸림, 알림, 초, 이유?, 까닭?}
  */
-async function 점검하기({ 항목들, 후보읽기, 공개읽기, 후보있나 = () => false, 건너뜀 = null, 재기 = null, 브라우저열기 = 크롬열기, 알리기 = () => {}, 동시 = 3, 시간 = {} }) {
+async function 점검하기({ 항목들, 후보읽기, 공개읽기, 후보있나 = () => false, 건너뜀 = null, 재기 = null, 브라우저열기 = 크롬열기, 알리기 = () => {}, 동시: 부른동시 = undefined, 시간 = {} }) {
   const 시작 = Date.now();
+  const 동시 = 부른동시 ?? 기본동시성();
   const { 쪽들, 빠짐 } = 쪽고르기(항목들, { 후보있나 });
   const 쪽목록 = 쪽들.map((x) => ({ 경로: x.경로, 주소: x.주소, 까닭: x.까닭, 새쪽: x.새쪽, ...(x.부른 ? { 부른: x.부른 } : {}) }));
   const 빠짐알림 = 빠짐.map((x) => ({ 경로: x.경로, 검사: 검사이름, 이유: `재지 않음 — ${x.이유}` }));
@@ -674,6 +689,6 @@ function 메시지덧(메시지, 까닭) {
 }
 
 module.exports = {
-  점검하기, 쪽고르기, 정적서버, 길풀기, 크롬열기, 쪽재기, cdp연결, axe견주기, 오류견주기, 잰것합치기, 판정, 점검글, 메시지덧,
+  점검하기, 기본동시성, 쪽고르기, 정적서버, 길풀기, 크롬열기, 쪽재기, cdp연결, axe견주기, 오류견주기, 잰것합치기, 판정, 점검글, 메시지덧,
   열쇠로, 주소로, 나가는경로, 검사이름, 건너뜀옵션, 기본시간,
 };

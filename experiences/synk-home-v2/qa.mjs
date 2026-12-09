@@ -1,8 +1,8 @@
 // synk.im SYNK 2.0 전수 점검. node experiences/synk-home-v2/qa.mjs
-// 1단계(정적, 항상): 20쪽과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
+// 1단계(정적, 항상): 30쪽과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, publish-platform-release.cjs planSite 실증(0.5.44 → 0.5.99 모의 매니페스트)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 20쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 30쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
 //   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
@@ -21,10 +21,16 @@ const SHOT_DIR = path.join(REPO, '.tmp/v2-qa-shots');
 
 const ROUTES = [
   '/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/academy/', '/entertainment/life/',
-  '/entertainment/marketing/', '/ai/', '/korean/', '/study-abroad/', '/studio/', '/shift/', '/shift/solio/', '/shift/shortform/',
-  '/shift/motif/', '/founder/', '/en/', '/en/entertainment/', '/en/shift/', '/en/founder/',
+  '/entertainment/marketing/', '/ai/', '/korean/', '/classroom/', '/study-abroad/', '/job/', '/community/', '/studio/',
+  '/shift/', '/shift/solio/', '/shift/shortform/', '/shift/motif/', '/founder/',
+  '/en/', '/en/entertainment/', '/en/shift/', '/en/founder/', '/en/studio/', '/en/ai/',
+  '/en/korean/', '/en/classroom/', '/en/study-abroad/', '/en/job/', '/en/community/',
 ];
-const PAIRS = { '/': '/en/', '/entertainment/': '/en/entertainment/', '/shift/': '/en/shift/', '/founder/': '/en/founder/' };
+const PAIRS = {
+  '/': '/en/', '/entertainment/': '/en/entertainment/', '/shift/': '/en/shift/', '/founder/': '/en/founder/',
+  '/studio/': '/en/studio/', '/ai/': '/en/ai/', '/korean/': '/en/korean/', '/classroom/': '/en/classroom/',
+  '/study-abroad/': '/en/study-abroad/', '/job/': '/en/job/', '/community/': '/en/community/',
+};
 const fileOf = (route) => path.join(PUBLIC, route.replace(/^\//, ''), 'index.html');
 
 const fails = [], warns = [];
@@ -66,9 +72,9 @@ for (const r of ROUTES) {
   if (!fs.existsSync(fileOf(r))) { fail(`${r} 파일 없음 (${path.relative(REPO, fileOf(r))})`); continue; }
   html[r] = fs.readFileSync(fileOf(r), 'utf8');
 }
-if (Object.keys(html).length === ROUTES.length) ok(`한국어 16쪽과 영어 4쪽, 모두 ${ROUTES.length}쪽 있음`);
+if (Object.keys(html).length === ROUTES.length) ok(`한국어 ${ROUTES.filter((r) => !r.startsWith('/en/')).length}쪽과 영어 ${ROUTES.filter((r) => r.startsWith('/en/')).length}쪽, 모두 ${ROUTES.length}쪽 있음`);
 
-// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 20쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
+// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 30쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
 const rules = publicRules();
 const textFiles = [];
 (function walk(dir) {
@@ -139,13 +145,13 @@ for (const [r, s] of Object.entries(html)) {
   const isHome = r === '/' || r === '/en/';
   if (isHome) {
     need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/classroom/'") && s.includes("'#founder':a+'/founder/#who'"), '해시 넘김 스크립트');
-    need(r, /<script defer src="\/desktop\/releases\/client\.js\?v=b41a73f06e57"><\/script>\n<\/body>/.test(s), '</body> 바로 앞 client.js');
+    need(r, /<script defer src="\/desktop\/releases\/client\.js\?v=b41a73f06e57"><\/script>\r?\n<\/body>/.test(s), '</body> 바로 앞 client.js');
   }
   if (r === '/') {
     need(r, head.includes('name="google-site-verification" content="0BvUf-mqDD6w2BHWJ4mze6k56M66_DqZ9Yf35URKfP8"') && head.includes('name="msvalidate.01" content="B5727CE80B8FBF3097822DE56E930BEB"') && head.includes('name="naver-site-verification" content="38e5ac6390392115cfbb04aa9860a59f798a5294"'), '검색 인증 메타 3종');
   }
 }
-if (!tagBad) ok('20쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, client.js');
+if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, client.js`);
 
 // 1-4. 홈 둘의 PC 앱 내려받기와 새 소식 계약
 const REL = 'https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.44/SYNK-Platform-Preview-0.5.44-Signal-';
@@ -491,8 +497,30 @@ try {
     await ctx.close();
   }
 
-  // /studio/, /shift/solio/ 6단계 투어
-  for (const [r, prefix] of [['/studio/', 'pt'], ['/shift/solio/', 'st']]) {
+  // /en/ai/ 영문 커리큘럼 필터와 상세, #ask 문의 연동
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const { ctx, page, errs } = await open('/en/ai/', w, h);
+    const bad = [];
+    const visible = () => page.$$eval('.cur-row', (rs) => rs.filter((r) => !r.parentNode.hidden).map((r) => r.dataset.id));
+    const title = () => page.$eval('#curStageTitle', (e) => e.textContent);
+    if ((await visible()).length !== 8) bad.push('처음 과정 8개가 다 보이지 않음');
+    await page.click('#cur-tab-school');
+    if ((await visible()).join() !== 'literacy,pilot') bad.push('학교 거르기 결과 ' + (await visible()).join());
+    if ((await title()) !== 'AI Literacy and Career Paths') bad.push('학교 거르기 뒤 상세가 안 바뀜');
+    await page.click('#cur-tab-all');
+    await page.click('.cur-row[data-id="pilot"]');
+    await page.click('#curStage .cur-go');
+    await page.waitForTimeout(200);
+    const c1 = await page.evaluate(() => ({ hidden: document.querySelector('#mailCtx').hidden, text: document.querySelector('#mailCtxText').textContent, href: document.querySelector('#mailBtn').href }));
+    if (c1.hidden || !c1.text.includes('Middle & High School AI Creative Workshop')) bad.push('#ask 선택 바 ' + JSON.stringify(c1.text));
+    if (!c1.href.includes('AI%20Lecture%20Inquiry')) bad.push('영문 메일 제목 누락');
+    bad.push(...errs);
+    if (bad.length) bad.forEach((b) => fail(`/en/ai/ ${w}: ${b}`)); else ok(`/en/ai/ ${w}: 영문 커리큘럼 거르기, 상세 전환, #ask 문의 연동`);
+    await ctx.close();
+  }
+
+  // /studio/, /en/studio/, /shift/solio/ 6단계 투어
+  for (const [r, prefix] of [['/studio/', 'pt'], ['/en/studio/', 'pt'], ['/shift/solio/', 'st']]) {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       const { ctx, page, errs } = await open(r, w, h);
       const bad = [];
@@ -507,7 +535,7 @@ try {
       if ((await state()) !== '000001|000001') bad.push('End 뒤 ' + (await state()));
       const img = await page.$eval(`#${prefix}-panel-6 img`, (i) => ({ ok: i.complete && i.naturalWidth > 0, src: i.currentSrc }));
       if (!img.ok) bad.push('6단계 화면 그림이 안 뜸 ' + img.src);
-      if (r === '/studio/') {
+      if (r === '/studio/' || r === '/en/studio/') {
         const v = await page.$eval('#way video', (x) => ({ poster: x.poster, src: x.currentSrc || x.src, controls: x.controls }));
         if (!v.controls || !/pulse-film-dodam-20261109c\.mp4$/.test(v.src)) bad.push('대표작 영상 플레이어');
       }

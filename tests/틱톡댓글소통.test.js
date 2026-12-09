@@ -1094,3 +1094,47 @@ test('R3 회귀 A1~A5 · GA1~GA10: skippedHashes lastSeenAt · 25라운드 찾�
   assert.equal(resolvedCalls, 1, 'A3·GA7: 다음 회차에 markResolved 재시도 성공');
   assert.equal(Object.values(원장(dRes).items)[0].resolvePending, false);
 });
+
+test('GA5: 운영 경로는 ego 자리를 잡은 뒤에야 sending을 쓰고, 기다리는 사이 창을 넘기면 sending 없이 older_than_window로 보류한다', async (t) => {
+  // 1) 자리 대기 중 창(72시간)을 넘김 — sending을 디스크에 쓰지 않고 답글도 보내지 않는다
+  const stateDir = 임시(t);
+  let 시각 = NOW;
+  const 본상태 = [];
+  const ego = 가짜에고({ comments: { 'synk.mn': [댓글('mn_user_1', 'Анужин')] } });
+  const 슬롯 = async (fn) => {
+    const st = fs.existsSync(path.join(stateDir, 'tiktok-state.json')) ? 원장(stateDir) : { items: {} };
+    본상태.push(Object.values(st.items || {}).map((x) => x.status));
+    시각 += 73 * 60 * 60_000; // 자리를 기다리는 동안 시간이 흐른다
+    return fn();
+  };
+  const { code, report } = await 소통.run(O(), 의존(t, { stateDir, runEgoImpl: ego, egoSlotImpl: 슬롯, now: () => 시각 }));
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.equal(ego.replies().length, 0, '창을 넘긴 뒤에는 보내지 않는다');
+  assert.ok(본상태.length === 1 && !본상태[0].includes('sending'), '자리 대기 전에 sending을 쓰지 않는다');
+  assert.deepEqual(report.items.map((x) => [x.action, x.reason]), [['hold', 'older_than_window']]);
+  assert.ok(Object.values(원장(stateDir).items).every((x) => x.status !== 'sending' && x.status !== 'sent'));
+
+  // 2) 창 안이면 자리 안에서 sending을 쓴 직후 보낸다
+  const stateDir2 = 임시(t);
+  const 순서 = [];
+  const ego2 = 가짜에고({
+    comments: { 'synk.mn': [댓글('mn_user_1', 'Анужин')] },
+    reply: (m) => { 순서.push(['보냄', Object.values(원장(stateDir2).items).find((it) => it.replyText === m.replyText)?.status]); return { ok: true, verified: true }; },
+  });
+  const 슬롯2 = async (fn) => {
+    const st = fs.existsSync(path.join(stateDir2, 'tiktok-state.json')) ? 원장(stateDir2) : { items: {} };
+    순서.push(['자리', Object.values(st.items || {}).map((x) => x.status).join(',')]);
+    return fn();
+  };
+  const r2 = await 소통.run(O(), 의존(t, { stateDir: stateDir2, runEgoImpl: ego2, egoSlotImpl: 슬롯2 }));
+  assert.equal(r2.code, 0, JSON.stringify(r2.report));
+  assert.equal(ego2.replies().length, 1);
+  assert.ok(!순서[0][1].includes('sending'), '자리를 잡을 때는 아직 sending이 없다');
+  assert.deepEqual(순서[1], ['보냄', 'sending'], '자리 안에서 sending을 쓴 뒤 보낸다');
+  assert.deepEqual(Object.values(원장(stateDir2).items).map((x) => x.status), ['sent']);
+});
+
+test('GA5: 운영 경로(runEgoImpl 미주입 · 시험 맥락 아님)만 답글 발송을 ego실행감싸기로 감싼다', () => {
+  const 글 = fs.readFileSync(path.join(__dirname, '..', 'tools', 'sns댓글소통', '틱톡소통.js'), 'utf8');
+  assert.match(글, /!deps\.runEgoImpl && !env\.NODE_TEST_CONTEXT \? \(fn\) => ego실행감싸기\(\{ tag: 'tiktok-comment', env \}, fn\)/);
+});

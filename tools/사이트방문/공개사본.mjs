@@ -107,7 +107,7 @@ function 유학자료검사(파일들) {
 export const 화면규칙 = new Map([
   [관용구, {
     이름: '관용구', 행동: 'idiom_daily_complete', 방문필수: true,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2'],
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     // 따라 말할 문장의 소리. 폴더 바로 아래 .mp3만, data.json의 example.audio가 가리키는 이름과 정확히 같은 집합일 때만 싣는다
     필수폴더: ['assets/say'],
     // data.json의 소리 주소가 지금 굽기 설정으로 정해지는 이름(tools/build-idiom-daily.js)과 글자 그대로 같아야 한다
@@ -118,14 +118,14 @@ export const 화면규칙 = new Map([
   }],
   [업무, {
     이름: 'SHIFT', 행동: 'ai_one_task_copy', 방문필수: false,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt'],
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(함수문장(문장들, 'renderFill'), 'doCopy'),
       'const ok = await copyText(p.text);', '      '),
   }],
   [진단, {
     이름: '광고 진단', 행동: 'studio_fit_brief_copy', 방문필수: false,
     필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
-      'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'],
+      'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     // 사본 밖으로 나가는 fetch는 이 표의 이름만 된다. 모듈이 그 이름을 이 주소 그대로의 const로 내보내고, 부르는 쪽이 그 모듈에서
     // 가져온 바인딩을 가리거나 바꾸지 않은 채 fetch의 첫 인자로 직접 넘길 때만 통과한다.
     허용API: {
@@ -137,7 +137,7 @@ export const 화면규칙 = new Map([
   [유학, {
     이름: '유학 확인', 행동: 'path_study_check_copy', 방문필수: false,
     필수파일: ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'style.css', 'generated/study-data.mjs', 'generated/study-shape.mjs',
-      'assets/suit-study-check.woff2', 'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt'],
+      'assets/suit-study-check.woff2', 'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(summaryText, isStillCurrent);', '    '),
     사전검사: 유학자료검사,
   }],

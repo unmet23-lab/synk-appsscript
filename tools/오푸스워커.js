@@ -4,7 +4,8 @@
  * 오푸스 워커 실행기 — `claude -p`를 Claude 구독 계정 여러 개로 돌린다. 한 계정이 한도면 기다리지 않고 곧바로 다음 계정으로 넘어간다.
  *
  *   node tools/오푸스워커.js [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함] [--로컬 | --원격]
- *                            [--크레딧(--크레딧만) | --구독만(--크레딧안씀)] [--크레딧임박일 <0..31>] [-- <claude에 그대로 넘길 인자...>]
+ *                            [--크레딧(--크레딧만) | --구독만(--크레딧안씀)] [--크레딧임박일 <0..31>]
+ *                            [--로컬사유 <코드>] [--동기화경로 <경로[,경로...]>]... [-- <claude에 그대로 넘길 인자...>]
  *
  * 무료 API 크레딧 3단계(2026-12-06 · tools/lib/오푸스워커크레딧.js)
  * - 1단계: 결제 수단 없음이 확인된 무료 키(~/SYNK_보안/클로드_키목록.json 「키」 · 결제수단없음확인 40일 · 키지문 일치) 가운데
@@ -29,11 +30,20 @@
  *   --로컬과 --원격을 함께 주면 종료 2.
  * - auto: 일꾼 서버(synk-worker-1)가 이미 켜져 있을 때만 tools/원격오푸스워커.js --로컬대체로 보낸다(꺼진 서버는 깨우지 않는다).
  *   --resume · SYNK_일꾼=끔 · 일꾼 열쇠 없음 · git 저장소 아님 · 다른 origin · 원격 명령 길이 초과 · 미커밋 변경 100 MiB(개별 10 MiB) 초과 ·
- *   서버 꺼짐이나 확인 실패(25초)면 이 PC에서 돈다. 지시문을 보내기 전 서버 장애나 잠금 5초 초과만 원격 쪽 --로컬대체가 이 PC로 넘기고,
+ *   서버 꺼짐이나 확인 실패(25초)면 이 PC에서 돈다. 지시문을 보내기 전 서버 장애나 잠금 30초(SYNK_LOAD_GUARD=off면 5초) 초과만 원격 쪽 --로컬대체가 이 PC로 넘기고,
  *   지시문을 보낸 뒤 실패 · 원격 차단 · 모든 계정 한도는 그 종료 코드를 그대로 낸다(이 PC에서 다시 돌리지 않는다).
  *   node --test 안이나 SYNK_CLAUDE_BIN이 있으면 auto는 곧바로 이 PC에서 돈다.
  * - --원격(SYNK_OPUS_REMOTE=1): 서버를 켜서라도 원격으로만 돈다(이 PC로 대신 돌지 않는다).
- * - 원격오푸스워커가 이 PC로 대신 돌 때는 SYNK_OPUS_LOCAL=1을 붙여 다시 원격으로 돌지 않는다.
+ * - 원격오푸스워커가 이 PC로 대신 돌 때는 SYNK_OPUS_LOCAL=1을 붙여 다시 원격으로 돌지 않는다(사유는 CLI 플래그 --로컬사유 fallback).
+ *
+ * 축 2(설계 docs/설계_PC부하분산_3축_무중단_20261209.md 3-2-1 · 3-2-2) — 모두 SYNK_LOAD_GUARD=off로 도입 전 동작으로 돌아간다.
+ * - 10 MiB 정합: 경로마다 git 상태(XY)를 모두 모은 뒤, 순수 비추적(`??` 하나)이고 미디어 · 아카이브 · 모델 확장자나 docs/마케팅/ 아래이며
+ *   지시문에 경로 · 파일 이름이 나오지 않는 10 MiB 초과 파일만 auto 판정에서 건너뛴다(원격 쪽이 그 경로를 제외 · 충돌 보호). 나머지는 그대로 로컬 전환.
+ * - --동기화경로 <경로>(여러 번 · 쉼표, 저장소 뿌리 기준 상대 경로, 절대 경로 · ..은 종료 2): 그 밖의 미커밋은 용량 판정과 원격 전송에서 빼고 제외 목록(충돌 보호)에 남긴다.
+ * - --로컬사유 <scheduler|secrets|windows-only|media-bake|resume|fallback|env-local|auto-precheck|test>(목록 밖은 종료 2 · 환경변수로는 받지 않는다).
+ *   사유 없는 --로컬은 막지 않고 stderr 안내 1줄 + unspecified_local로 적는다.
+ * - 라우팅 장부: 실행마다 runId · requestedMode · resolvedTarget · reasonCode · exitCode · durationMs · model 한 줄을 끝날 때 .tmp/opus-routing.jsonl에
+ *   적는다(5 MiB 로테이션 · 쓰기 실패 무시). node --test · SYNK_CLAUDE_BIN 시험 맥락은 경고 · 장부를 모두 생략한다.
  *
  * 규칙
  * - 지시문은 기본 stdin, --지시문 파일이 있으면 그 파일. 기본 모델 claude-opus-5-5, 언제나 --permission-mode auto.
@@ -104,6 +114,8 @@ const { spawn, spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
+const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
+const { 가드꺼짐 } = 라우팅장부;
 
 const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도|reached your .*limit|weekly limit|5-hour limit|Fable limit)/im;
 // 서비스 쪽 일시 제한은 계정 한도가 아니다 — 다른 계정으로 돌려도 똑같이 막히므로 한도로 세지 않는다.
@@ -161,12 +173,19 @@ function 넘길인자검사(넘길) {
 }
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false, 크레딧: false, 구독만: false, 크레딧임박일: null };
+  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false, 크레딧: false, 구독만: false, 크레딧임박일: null, 로컬사유: null, 동기화경로: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
     const 값 = () => { if (i + 1 >= argv.length) throw new 인자오류(`${a} 뒤에 값이 없다`); return argv[++i]; };
     if (a === '--model') 옵션.model = 값();
+    else if (a === '--로컬사유') {
+      const v = String(값()).trim();
+      if (!라우팅장부.로컬사유목록.includes(v)) throw new 인자오류(`--로컬사유는 ${라우팅장부.로컬사유목록.join(' · ')} 가운데 하나여야 한다: ${v}`);
+      옵션.로컬사유 = v;
+    } else if (a === '--동기화경로') {
+      try { 옵션.동기화경로.push(...라우팅장부.동기화경로풀기(값())); } catch (e) { throw e instanceof 인자오류 ? e : new 인자오류(e.message); }
+    }
     else if (a === '--지시문') 옵션.지시문 = 값();
     else if (a === '--작업폴더') 옵션.작업폴더 = 값();
     else if (a === '--100포함') 옵션.소진포함 = true;
@@ -203,11 +222,12 @@ function 원격모드판정(옵션, env = process.env) {
   return 'auto';
 }
 
-/** 원격오푸스워커에 넘길 인자 — --로컬 · --원격은 뺀다. */
+/** 원격오푸스워커에 넘길 인자 — --로컬 · --원격 · --로컬사유는 뺀다(--동기화경로는 넘긴다). */
 function 기본인자조립(옵션) {
   return ['--model', 옵션.model, ...(옵션.지시문 ? ['--지시문', 옵션.지시문] : []), ...(옵션.작업폴더 ? ['--작업폴더', 옵션.작업폴더] : []),
     ...(옵션.소진포함 ? ['--100포함'] : []), ...(옵션.크레딧 ? ['--크레딧'] : []), ...(옵션.구독만 ? ['--구독만'] : []),
-    ...(옵션.크레딧임박일 != null ? ['--크레딧임박일', String(옵션.크레딧임박일)] : []), ...(옵션.넘길.length ? ['--', ...옵션.넘길] : [])];
+    ...(옵션.크레딧임박일 != null ? ['--크레딧임박일', String(옵션.크레딧임박일)] : []),
+    ...(옵션.동기화경로 || []).flatMap(p => ['--동기화경로', p]), ...(옵션.넘길.length ? ['--', ...옵션.넘길] : [])];
 }
 
 const 우리저장소꼴 = /^https:\/\/github\.com\/unmet23-lab\/synk-appsscript(?:\.git)?\/?$/i;
@@ -236,28 +256,70 @@ function origin주소(뿌리) {
 const MiB = 1024 * 1024;
 const 미커밋막은폴더 = new Set(['.git', 'node_modules', '.tmp']);
 
+// 10 MiB를 넘어도 원격 라우팅을 막지 않는 순수 비추적 산출물 — 원격오푸스워커 로컬스냅샷이 그 경로를 「10 MiB 초과」로 제외 · 충돌 보호한다(3-2-1).
+const 큰파일예외확장자 = new Set(['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.wav', '.mp3', '.m4a', '.flac', '.png', '.jpg', '.jpeg', '.webp',
+  '.psd', '.aep', '.prproj', '.blend', '.zip', '.tar', '.gz', '.safetensors', '.pt', '.onnx']);
+
+/**
+ * 지시문 본문에 경로나 파일 이름이 직접 나오는가 — NFC · 소문자로 견준다.
+ * 파일 이름이 3자 미만이면 독립 낱말(앞뒤가 글 끝이거나 영숫자 · 한글 · _ · -가 아닌 구분자)일 때만 언급으로 본다(GA19) — 「ab 라벨」은 잡고 「lab 정리」는 안 잡는다.
+ */
+function 지시문언급(원래글, p) {
+  const 글 = String(원래글 || '').normalize('NFC').toLowerCase();
+  if (!글) return false;
+  const 경로 = String(p).normalize('NFC').toLowerCase();
+  const 이름 = path.posix.basename(경로);
+  if (글.includes(경로)) return true;
+  if (!이름) return false;
+  if (이름.length >= 3) return 글.includes(이름);
+  const 낱말글자 = /[\p{L}\p{N}_-]/u;
+  for (let i = 글.indexOf(이름); i !== -1; i = 글.indexOf(이름, i + 1)) {
+    const 앞 = i > 0 ? 글[i - 1] : '';
+    const 뒤 = 글[i + 이름.length] || '';
+    if ((!앞 || !낱말글자.test(앞)) && (!뒤 || !낱말글자.test(뒤))) return true;
+  }
+  return false;
+}
+
+/** 10 MiB를 넘는 경로를 원격 라우팅 판정에서 건너뛸 수 있는가 — 순수 `??` 하나 · 미디어/마케팅 산출물 · 지시문 미언급을 모두 채울 때만. */
+function 큰파일건너뛸까(p, 표, 원래글) {
+  if (!(표.length === 1 && 표[0] === '??')) return false;
+  const 소 = String(p).normalize('NFC').toLowerCase();
+  if (!(소.startsWith('docs/마케팅/') || 큰파일예외확장자.has(path.posix.extname(소)))) return false;
+  return !지시문언급(원래글, p);
+}
+
 /**
  * 미커밋 변경이 원격으로 보낼 수 있는 양(파일 10 MiB 이하 합 100 MiB)을 넘는지 stat만으로 빨리 본다 — { 초과, 까닭 }.
- * 원격오푸스워커가 보내지 않는 경로(막은 폴더 · 비밀 이름 · 안의 저장소 · 일반 파일 아님)는 세지 않는다. 보낼 파일 하나가 10 MiB를 넘으면
- * 서버에서 그 파일이 빠지므로 곧바로 초과로 본다. 같은 경로가 두 번 나와도(git rm --cached 뒤 `D ` · `??`) 한 번만 센다. git을 읽지 못하면 초과로 본다.
+ * 원격오푸스워커가 보내지 않는 경로(막은 폴더 · 비밀 이름 · 안의 저장소 · 일반 파일 아님 · --동기화경로 밖)는 세지 않는다.
+ * 같은 경로의 상태(XY)를 먼저 모두 모은다(git rm --cached 뒤 `D ` · `??`를 순수 비추적으로 오판하지 않는다 · A5 · CA1).
+ * 보낼 파일 하나가 10 MiB를 넘으면 초과로 본다 — 단 순수 `??` 미디어 · docs/마케팅/ 산출물이고 지시문(원래글)에 언급되지 않았으면 건너뛴다
+ * (원격 쪽이 그 경로를 제외 · 충돌 보호에 넣는다 · GA9). SYNK_LOAD_GUARD=off면 이 예외와 --동기화경로 필터를 모두 쓰지 않는다(GB12). git을 읽지 못하면 초과로 본다.
  */
-function 미커밋용량초과(뿌리, 원격, { 파일최대 = 10 * MiB, 전체최대 = 100 * MiB } = {}) {
+function 미커밋용량초과(뿌리, 원격, { 파일최대 = 10 * MiB, 전체최대 = 100 * MiB, 원래글 = '', 동기화경로 = null, env = process.env } = {}) {
   const r = spawnSync('git', ['-c', 'core.quotePath=false', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'],
     { cwd: 뿌리, env: 깨끗한git환경(), encoding: 'utf8', maxBuffer: 64 * MiB, timeout: 30000, windowsHide: true });
   if (r.error || r.status !== 0) return { 초과: true, 까닭: '미커밋 상태를 읽지 못했다' };
-  let 합 = 0;
-  const 본경로 = new Set();
+  const 표들 = new Map(); // 경로 → XY 상태들(원격오푸스워커 로컬스냅샷과 같다)
   for (const entry of String(r.stdout || '').split('\0').filter(Boolean)) {
     const p = entry.slice(3);
+    표들.set(p, [...(표들.get(p) || []), entry.slice(0, 2)]);
+  }
+  const 예외씀 = !가드꺼짐(env);
+  // 호출자가 명시한 --동기화경로 전송 범위 제한은 SYNK_LOAD_GUARD=off여도 유지한다(r2 GA2 — 부하 가드 해제가 의도치 않게 전송 범위를 넓히지 않는다).
+  let 합 = 0;
+  for (const [p, 표] of 표들) {
     if (!p || p.endsWith('/')) continue;
-    if (본경로.has(p)) continue;
-    본경로.add(p);
+    if (!라우팅장부.동기화경로안(p, 동기화경로)) continue;
     if (p.toLowerCase().split('/').some(x => 미커밋막은폴더.has(x))) continue;
     if (원격.비밀경로(p)) continue;
     let st;
     try { st = fs.lstatSync(path.join(뿌리, ...p.split('/'))); } catch { continue; }
     if (!st.isFile()) continue;
-    if (st.size > 파일최대) return { 초과: true, 까닭: `미커밋 파일이 ${Math.round(파일최대 / MiB)} MiB를 넘는다(${p})` };
+    if (st.size > 파일최대) {
+      if (예외씀 && 큰파일건너뛸까(p, 표, 원래글)) continue;
+      return { 초과: true, 까닭: `미커밋 파일이 ${Math.round(파일최대 / MiB)} MiB를 넘는다(${p})` };
+    }
     합 += st.size;
     if (합 > 전체최대) return { 초과: true, 까닭: `미커밋 변경이 ${Math.round(전체최대 / MiB)} MiB를 넘는다` };
   }
@@ -965,8 +1027,11 @@ function 끝코드(걸림들, { 세션 = null } = {}) {
 
 const 알림 = 글 => process.stderr.write(`[오푸스워커] ${글}\n`);
 
-/** auto 모드에서 원격을 시도하기 전에 이 PC로 돌 까닭(네트워크 · SSH 없이 알 수 있는 것) — 까닭 글 또는 { 원격, 저장소 }. */
-function 원격전확인(옵션, env, 덧) {
+/**
+ * auto 모드에서 원격을 시도하기 전에 이 PC로 돌 까닭(네트워크 · SSH 없이 알 수 있는 것) — 까닭 글 또는 { 원격, 저장소 }.
+ * 원래글(지시문 본문)은 10 MiB 초과 미디어 예외가 지시문에 언급된 파일을 건너뛰지 않게 하는 데 쓴다(없으면 언급 없음으로 본다).
+ */
+function 원격전확인(옵션, env, 덧, 원래글 = '') {
   if (옵션.세션) return '--resume 세션은 이 PC에서 실행한다';
   if (env.SYNK_일꾼 === '끔') return 'SYNK_일꾼=끔 · 이 PC에서 실행한다';
   const 열쇠있음 = 덧.열쇠있음 || (() => fs.existsSync(path.join(os.homedir(), '.ssh', 'synk_worker')));
@@ -983,7 +1048,7 @@ function 원격전확인(옵션, env, 덧) {
       원격.원격명령(원격.클로드명령({ 작업ID: 'c-0000000000000-00000000', 앞길, args: ['-p', '--model', 옵션.model, ...옵션.넘길], 한도초: 7200 }));
     }
   } catch { return '인자가 원격 명령 한도를 넘어 이 PC에서 실행한다'; }
-  const 용량 = 미커밋용량초과(저장소.뿌리, 원격, 덧.미커밋한도 || {});
+  const 용량 = 미커밋용량초과(저장소.뿌리, 원격, { 원래글, 동기화경로: 옵션.동기화경로, env, ...(덧.미커밋한도 || {}) });
   if (용량.초과) return `${용량.까닭} · 이 PC에서 실행한다`;
   return { 원격, 저장소 };
 }
@@ -1015,7 +1080,12 @@ async function 서버켜짐확인(일꾼서버, 상한ms) {
   }
 }
 
-/** 덧(시험용): { 원래글, 원격, 원격덧, 일꾼서버, 열쇠있음, 원본주소, 미커밋한도, 프로브상한ms, 잠금대기초, 실행로컬 }. */
+/**
+ * 덧(시험용): { 원래글, 원격, 원격덧, 일꾼서버, 열쇠있음, 원본주소, 미커밋한도, 프로브상한ms, 잠금대기초, 실행로컬, 장부파일, 장부강제 }.
+ * 덧(원격오푸스워커 직접 호출의 폴백 전용): { 요청모드덧: 'remote-direct', 시작ms덧 } — 장부 한 줄의 requestedMode와 원격 대기까지 합친 durationMs(GB14).
+ * 라우팅 장부(3-2-2): 실행마다 runId를 내고, 실제로 지시문이 간 타깃(resolvedTarget)과 사유(reasonCode) · 종료 코드를 끝날 때 한 번만
+ * .tmp/opus-routing.jsonl에 적는다. 시험 맥락(NODE_TEST_CONTEXT · SYNK_CLAUDE_BIN · 덧.장부강제 아님)과 SYNK_LOAD_GUARD=off는 경고 · 장부를 모두 생략한다.
+ */
 async function 실행(argv, env = process.env, 덧 = {}) {
   let 옵션;
   try { 옵션 = 인자읽기(argv); 무료크레딧.크레딧모드검사(옵션, env); }
@@ -1023,35 +1093,84 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   // stdin은 여기서 한 번만 읽는다 — 원격 위임과 이 PC 대체 모두 이 글을 쓴다.
   const 원래 = 덧.원래글 != null ? String(덧.원래글) : (옵션.지시문 ? fs.readFileSync(옵션.지시문, 'utf8').replace(/^﻿/, '') : fs.readFileSync(0, 'utf8'));
   if (!원래.trim()) throw new Error('지시문이 비었다');
-  const 로컬 = () => (덧.실행로컬 || 실행로컬)(옵션, 원래, env);
   const 모드 = 원격모드판정(옵션, env);
-  if (모드 === 'local') return 로컬();
-  if (모드 === 'remote') {
-    const 원격 = 덧.원격 || require('./원격오푸스워커.js');
-    return await 원격.실행(기본인자조립(옵션), env, { 원래글: 원래, ...(덧.원격덧 || {}) });
-  }
-  // 시험 안에서는 기존 스위트와 stderr를 그대로 두려고 말없이 이 PC에서 돈다.
-  if (!덧.원격 && (env.NODE_TEST_CONTEXT || env.SYNK_CLAUDE_BIN)) return 로컬();
-  // 지시문을 보내기 전의 사전 확인 · 모듈 읽기 예외는 auto에서 종료 2로 죽지 않고 이 PC로 넘긴다(로컬 실행 자체는 try 밖에서 부른다).
-  let 확인, 일꾼서버;
+  // 경고 · 장부를 낼지는 local 분기보다 먼저 정한다(CA4 · A6). 시험 맥락은 env · 시험 실행기(process.env)의 NODE_TEST_CONTEXT · SYNK_CLAUDE_BIN과,
+  // 가짜 실행로컬 · ssh실행을 장부파일 없이 넣은 호출이다 — 이때는 경고 · 장부를 모두 생략한다. 장부를 시험하려면 덧.장부강제: true와 함께 덧.장부파일을 준다(CB4).
+  const 가드끔 = 가드꺼짐(env);
+  const 시험맥락 = !덧.장부강제 && Boolean(env.NODE_TEST_CONTEXT || env.SYNK_CLAUDE_BIN || process.env.NODE_TEST_CONTEXT || (!덧.장부파일 && (덧.실행로컬 || 덧.ssh실행)));
+  const 장부씀 = !시험맥락 && !가드끔;
+  const runId = crypto.randomUUID();
+  const 시작ms = Number.isFinite(덧.시작ms덧) ? 덧.시작ms덧 : Date.now();
+  const 장부모드 = typeof 덧.요청모드덧 === 'string' && 덧.요청모드덧 ? 덧.요청모드덧 : 모드;
+  let 최종타깃 = 'local', 최종사유 = null, 종료코드 = 1;
+  const 로컬 = () => (덧.실행로컬 || 실행로컬)(옵션, 원래, env);
   try {
-    확인 = 원격전확인(옵션, env, 덧);
-    if (typeof 확인 !== 'string') 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
-  } catch (e) { 확인 = `원격 사전 확인 실패(${짧게(e?.message || e, 120)}) · 이 PC에서 실행한다`; }
-  if (typeof 확인 === 'string') { 알림(확인); return 로컬(); }
-  const { 원격 } = 확인;
-  const 켜짐 = await 서버켜짐확인(일꾼서버, 덧.프로브상한ms ?? 25000);
-  if (!켜짐.주소) { 알림(`일꾼 서버가 꺼져 있거나 닿지 않아 이 PC에서 실행한다(${켜짐.까닭})`); return 로컬(); }
-  const 주소 = 켜짐.주소;
-  알림(`일꾼 서버(${일꾼서버.서버이름 || 'synk-worker-1'})가 켜져 있어 원격으로 실행한다`);
-  // 원격.실행을 여기서 감싸 이 PC로 넘기지 않는다 — 지시문을 보내기 전의 서버 문제만 원격 쪽 --로컬대체가 로컬실행으로 넘긴다.
-  return await 원격.실행(['--로컬대체', ...기본인자조립(옵션)], env, {
-    원래글: 원래,
-    일꾼서버: { ...일꾼서버, 주소얻기: async () => 주소 },
-    잠금대기초: 덧.잠금대기초 ?? 5,
-    로컬실행: () => 로컬(),
-    ...(덧.원격덧 || {}),
-  });
+    종료코드 = await 라우팅본문();
+    return 종료코드;
+  } catch (e) {
+    종료코드 = Number.isInteger(e?.종료) ? e.종료 : 1;
+    throw e;
+  } finally {
+    if (장부씀 && 최종사유) {
+      try {
+        라우팅장부.장부기록(덧.장부파일 || 라우팅장부.기본장부파일경로(env), {
+          ts: new Date().toISOString(), runId, requestedMode: 장부모드, resolvedTarget: 최종타깃, reasonCode: 최종사유,
+          exitCode: 종료코드, durationMs: Date.now() - 시작ms, model: 옵션.model,
+        });
+      } catch { /* 장부를 못 써도 워커 종료 코드는 바꾸지 않는다 */ }
+    }
+  }
+
+  async function 라우팅본문() {
+    if (모드 === 'local') {
+      최종타깃 = 'local';
+      최종사유 = 옵션.로컬사유 || (옵션.로컬 ? 'unspecified_local' : 'env-local');
+      if (장부씀 && 옵션.로컬 && !옵션.로컬사유) 알림('참고: --로컬 호출에 --로컬사유가 없다(unspecified_local로 기록) · 로컬 고정 사유가 없으면 원격 우선(기본 auto)을 쓴다');
+      return 로컬();
+    }
+    if (모드 === 'remote') {
+      최종타깃 = 'remote';
+      최종사유 = 'remote-forced';
+      const 원격 = 덧.원격 || require('./원격오푸스워커.js');
+      return await 원격.실행(기본인자조립(옵션), env, { 원래글: 원래, 장부생략: true, ...(덧.원격덧 || {}) });
+    }
+    // 시험 안에서는 기존 스위트와 stderr를 그대로 두려고 말없이 이 PC에서 돈다.
+    if (!덧.원격 && (env.NODE_TEST_CONTEXT || env.SYNK_CLAUDE_BIN)) { 최종타깃 = 'local'; 최종사유 = 'test'; return 로컬(); }
+    // 지시문을 보내기 전의 사전 확인 · 모듈 읽기 예외는 auto에서 종료 2로 죽지 않고 이 PC로 넘긴다(로컬 실행 자체는 try 밖에서 부른다).
+    let 확인, 일꾼서버;
+    try {
+      확인 = 원격전확인(옵션, env, 덧, 원래);
+      if (typeof 확인 !== 'string') 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
+    } catch (e) { 확인 = `원격 사전 확인 실패(${짧게(e?.message || e, 120)}) · 이 PC에서 실행한다`; }
+    if (typeof 확인 === 'string') {
+      최종타깃 = 'local';
+      최종사유 = 옵션.세션 ? 'resume' : 'auto-precheck';
+      알림(확인);
+      return 로컬();
+    }
+    const { 원격 } = 확인;
+    const 켜짐 = await 서버켜짐확인(일꾼서버, 덧.프로브상한ms ?? 25000);
+    if (!켜짐.주소) {
+      최종타깃 = 'local';
+      최종사유 = 'auto-precheck';
+      알림(`일꾼 서버가 꺼져 있거나 닿지 않아 이 PC에서 실행한다(${켜짐.까닭})`);
+      return 로컬();
+    }
+    const 주소 = 켜짐.주소;
+    알림(`일꾼 서버(${일꾼서버.서버이름 || 'synk-worker-1'})가 켜져 있어 원격으로 실행한다`);
+    // 원격.실행을 여기서 감싸 이 PC로 넘기지 않는다 — 지시문을 보내기 전의 서버 문제만 원격 쪽 --로컬대체가 로컬실행으로 넘긴다.
+    // 장부는 미리 remote로 적지 않는다 — 콜백이 불리면 실제 타깃은 이 PC(fallback)다(CA2 · GA10).
+    최종타깃 = 'remote';
+    최종사유 = 'remote';
+    return await 원격.실행(['--로컬대체', ...기본인자조립(옵션)], env, {
+      원래글: 원래,
+      일꾼서버: { ...일꾼서버, 주소얻기: async () => 주소 },
+      잠금대기초: 덧.잠금대기초 ?? (가드끔 ? 5 : 30),
+      로컬실행: () => { 최종타깃 = 'local'; 최종사유 = 'fallback'; return 로컬(); },
+      장부생략: true,
+      ...(덧.원격덧 || {}),
+    });
+  }
 }
 
 /**

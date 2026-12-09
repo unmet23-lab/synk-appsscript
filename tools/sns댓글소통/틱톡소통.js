@@ -26,6 +26,7 @@ const 검증 = require('./lib/검증.js');
 const 생성 = require('./lib/생성.js');
 const 워크 = require('./lib/워크스페이스.js');
 const 틱톡 = require('./lib/틱톡.js');
+const { ego실행감싸기 } = require('../lib/ego차례.js');
 const { 변환하기 } = require('../lib/몽골이름한글.js');
 
 const STATE_SCHEMA = 'synk-tiktok-comment-state/v1';
@@ -225,7 +226,7 @@ function 기본알림(env) {
 
 /**
  * 한 회차 → { code, report }.
- * deps(시험 · 운영): stateDir · runEgoImpl(script, meta) · notifyImpl · callClaudeImpl · keyOptions · client · fetchImpl · now · personasDoc · dmIndex · env · config · log
+ * deps(시험 · 운영): stateDir · runEgoImpl(script, meta) · egoSlotImpl(fn) · notifyImpl · callClaudeImpl · keyOptions · client · fetchImpl · now · personasDoc · dmIndex · env · config · log
  */
 async function run(opts, deps = {}) {
   const env = deps.env || process.env;
@@ -245,9 +246,15 @@ async function run(opts, deps = {}) {
   const cfg = { ...doc.defaults, maxGenerationsPerRun: 15, maxStaleDraftsPerRun: 5, ...(deps.config || {}) };
   const 한도 = Object.fromEntries(Object.entries(한도상한).map(([k, v]) => [k, Math.min(Number(cfg[k]) || v, v)]));
   const dry = opts.mode === 'dry';
+  // 답글 발송의 ego 자리 감싸기(GA5) — 운영(실제 ego)은 ego실행감싸기, 시험은 egoSlotImpl로 대기를 흉내 낸다. runEgoImpl만 준 기존 시험은 그대로 지난다.
+  const 슬롯감싸기 = typeof deps.egoSlotImpl === 'function'
+    ? deps.egoSlotImpl
+    : (!deps.runEgoImpl && !env.NODE_TEST_CONTEXT ? (fn) => ego실행감싸기({ tag: 'tiktok-comment', env }, fn) : null);
   const runEgo = async (script, meta) => {
     try {
-      const r = deps.runEgoImpl ? await deps.runEgoImpl(script, meta) : 틱톡.runEgoScript(script, { timeoutMs: meta.timeoutMs });
+      const r = deps.runEgoImpl
+        ? await deps.runEgoImpl(script, meta)
+        : await ego실행감싸기({ tag: 'tiktok-comment', env }, () => 틱톡.runEgoScript(script, { timeoutMs: meta.timeoutMs }));
       return r && typeof r === 'object' ? r : { ok: false, errorCode: 'NO_RESULT', uncertain: true };
     } catch (e) {
       return { ok: false, errorCode: e?.code === 'ETIMEDOUT' ? 'EGO_TIMEOUT' : 'EGO_ERROR', uncertain: true, message: String(e?.message || e).slice(0, 200) };
@@ -587,9 +594,14 @@ async function run(opts, deps = {}) {
         }
         // 생성하는 동안 창을 넘겼거나 상대 시각의 보수적 상한 나이가 창을 넘으면 보내지 않는다
         const at = Date.parse(row.createdAt || '');
-        const maxAgeMs = 틱톡.parseMaxAgeMs(c.timeRaw, nowFn());
-        if (!Number.isFinite(at) || maxAgeMs === null || nowFn() - at >= opts.hours * 시간 || maxAgeMs > opts.hours * 시간) {
-          await 보류({ reason: maxAgeMs === null ? 'time_unknown' : 'older_than_window', ...이름표 }, g.replyText, g);
+        const 창밖이유 = () => {
+          const maxAgeMs = 틱톡.parseMaxAgeMs(c.timeRaw, nowFn());
+          if (!Number.isFinite(at) || maxAgeMs === null || nowFn() - at >= opts.hours * 시간 || maxAgeMs > opts.hours * 시간) return maxAgeMs === null ? 'time_unknown' : 'older_than_window';
+          return null;
+        };
+        const 창밖 = 창밖이유();
+        if (창밖) {
+          await 보류({ reason: 창밖, ...이름표 }, g.replyText, g);
           continue;
         }
         let replyScript;
@@ -597,8 +609,24 @@ async function run(opts, deps = {}) {
           replyScript = 틱톡.buildReplyScript({ profileId: profile.profileId, handle: profile.handle, author: row.author, text: row.text, videoCaptionPrefix: caption.slice(0, 60), replyText: g.replyText, maxAgeHours: opts.hours, createdAtMs: at });
         } catch (e) { await 보류({ reason: `script_${e.code || 'error'}`, ...이름표 }, g.replyText, g); continue; }
         // write-ahead: 브라우저를 열기 직전에 sending을 디스크에 남긴다 — 도중에 죽어도 다음 회차가 다시 보내지 않는다
-        기록(key, row, persona, { status: 'sending', replyText: g.replyText, textHash: th, attemptAt: new Date(nowFn()).toISOString(), ...이름표 });
-        const r = await runEgo(replyScript, { kind: 'reply', profileId: profile.profileId, handle: profile.handle, author: row.author, text: row.text, replyText: g.replyText, timeoutMs: 틱톡.DEFAULT_TIMEOUT_MS });
+        const 보내기 = () => {
+          기록(key, row, persona, { status: 'sending', replyText: g.replyText, textHash: th, attemptAt: new Date(nowFn()).toISOString(), ...이름표 });
+          return runEgo(replyScript, { kind: 'reply', profileId: profile.profileId, handle: profile.handle, author: row.author, text: row.text, replyText: g.replyText, timeoutMs: 틱톡.DEFAULT_TIMEOUT_MS });
+        };
+        let r;
+        if (슬롯감싸기) {
+          // 운영: ego 자리(최대 15분)를 먼저 잡고, 기다린 뒤 창을 다시 본 다음에야 sending을 쓴다(GA5) — 기다리다 죽어도 sending 고아가 남지 않고,
+          // 창을 넘겼으면 보내지 않고 보류한다. 안쪽 runEgo의 ego실행감싸기는 같은 흐름의 재진입이라 다시 줄을 서지 않는다.
+          const 결과 = await 슬롯감싸기(async () => {
+            const 늦음 = 창밖이유();
+            if (늦음) return { 창밖: 늦음 };
+            return { r: await 보내기() };
+          });
+          if (결과?.창밖) { await 보류({ reason: 결과.창밖, ...이름표 }, g.replyText, g); continue; }
+          r = 결과?.r;
+        } else {
+          r = await 보내기();
+        }
         const curNow = nowFn();
         const iso = new Date(curNow).toISOString();
         const code = String(r?.errorCode || '');

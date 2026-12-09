@@ -35,11 +35,11 @@
     <section class="studio interview" aria-label="면접 연습">
       <div class="stage">
         <div class="screen" id="screen">
-          <div id="film-stage" aria-label="세 면접관 영상"></div>
-          <img id="reference" src="../../assets/interview/film/room-poster-1920.jpg" srcset="../../assets/interview/film/room-poster-1280.jpg 1280w, ../../assets/interview/film/room-poster-1920.jpg 1920w, ../../assets/interview/film/room-poster-4k.jpg 3840w" sizes="(max-width: 900px) 100vw, 720px" width="3840" height="2160" fetchpriority="high" decoding="async" alt="세 면접관이 책상 앞에 앉아 있는 면접실. 시작하면 이 장면이 영상으로 이어져요.">
+          <div id="film-stage" aria-label="면접관 3명 영상"></div>
+          <img id="reference" src="../../assets/interview/film/room-poster-1920.jpg" srcset="../../assets/interview/film/room-poster-1280.jpg 1280w, ../../assets/interview/film/room-poster-1920.jpg 1920w, ../../assets/interview/film/room-poster-4k.jpg 3840w" sizes="(max-width: 900px) 100vw, 720px" width="3840" height="2160" fetchpriority="high" decoding="async" alt="면접관 3명이 책상 앞에 앉아 있는 면접실. 시작하면 이 장면이 영상으로 이어집니다.">
           <div class="screen-top"><span class="chip phase"><span id="phase-label">면접 시작 전</span></span><span id="timer" class="chip timer"></span></div>
-          <div id="pause-overlay" class="overlay" hidden><p>잠깐 쉬어요</p><span>「이어서 진행」을 누르면 다시 이어져요.</span></div>
-          <div id="complete-overlay" class="overlay" hidden><p>면접을 마쳤어요.</p><span>두 질문에 모두 답했어요.</span></div>
+          <div id="pause-overlay" class="overlay" hidden><p>면접 일시정지</p><span>「이어서 진행」을 누르면 계속합니다.</span></div>
+          <div id="complete-overlay" class="overlay" hidden><p>면접을 마쳤습니다</p><span>질문 2개에 모두 답했습니다.</span></div>
           <div class="caption" id="question-caption"></div>
           <div class="caption-native" id="question-caption-native" hidden></div>
         </div>
@@ -47,25 +47,25 @@
 
       <div class="side">
         <section class="hero" aria-labelledby="room-title">
-          <p class="eyebrow"><span class="eyebrow-tag">면접 연습 · 요양보호사</span></p>
-          <h1 id="room-title"><span>세 면접관 앞에서</span> <span>먼저 답해 봐요.</span></h1>
-          <p class="intro">요양보호사에 지원한 이유를 묻는 질문에 말이나 글로 답해요. 첫 답을 들은 면접관이 한 번 더 물어요.</p>
+          <p class="eyebrow"><span class="eyebrow-tag">요양보호사 면접 연습</span></p>
+          <h1 id="room-title"><span>면접관 3명 앞에서</span> <span>미리 답해 보세요</span></h1>
+          <p class="intro">요양보호사 지원 이유를 말이나 글로 답하세요. 첫 답변을 바탕으로 면접관이 후속 질문을 합니다.</p>
           <dl class="gauges">
             <div><dt>질문</dt><dd>2개</dd></div>
-            <div><dt>답하는 시간</dt><dd>30초 · 25초</dd></div>
+            <div><dt>답변 시간</dt><dd>30초 / 25초</dd></div>
             <div><dt>면접관</dt><dd>3명</dd></div>
           </dl>
         </section>
 
         <div class="console">
-          <div class="status-row"><p id="status" role="status" aria-live="polite">「면접 시작」을 누르면 첫 질문이 나와요.</p><span class="turn" id="turn-label"></span></div>
+          <div class="status-row"><p id="status" role="status" aria-live="polite">「면접 시작」을 누르면 첫 질문이 나옵니다.</p><span class="turn" id="turn-label"></span></div>
           <div class="mode-row">
             <fieldset class="segmented"><legend>답변 방식</legend><label><input type="radio" name="mode" value="text" checked><span>직접 입력</span></label><label><input type="radio" name="mode" value="voice"><span>마이크로 답변</span></label></fieldset>
             <div class="voice-steps"><button id="voice-prepare" class="subtle" hidden>1. 한국어 음성 준비</button><button id="microphone-check" class="subtle" hidden>2. 마이크 확인</button></div>
             <span id="voice-status"></span>
             <meter id="mic-meter" min="0" max="1" value="0" aria-label="마이크 음량" hidden></meter>
             <p id="mic-check-result" role="status" hidden></p>
-            <p class="voice-hint">처음 한 번 한국어 음성 모델(약 103MB)을 내려받아요. 받는 동안에도 「직접 입력」으로 바로 시작할 수 있어요.</p>
+            <p class="voice-hint">최초 1회 한국어 음성 모델(약 103MB)을 다운로드합니다. 다운로드 중에도 「직접 입력」으로 바로 시작할 수 있습니다.</p>
           </div>
           <p id="answer-context" class="answer-context small" hidden></p>
           <div id="answer-hint" class="answer-hint" hidden>
@@ -76,36 +76,36 @@
           <div id="answer-area" hidden>
             <p id="recognition-note" class="answer-context small" hidden></p>
             <label id="answer-label" for="answer">내 답변</label>
-            <textarea id="answer" rows="3" maxlength="2000" placeholder="질문이 끝나면 여기에 답을 써 주세요."></textarea>
+            <textarea id="answer" rows="3" maxlength="2000" placeholder="질문이 끝나면 여기에 답변을 입력하세요."></textarea>
             <p id="partial" class="partial" aria-live="off"></p>
-            <details id="recognized-full" hidden><summary>알아들은 답 전체 보기</summary><p id="recognized-full-text" class="small"></p></details>
+            <details id="recognized-full" hidden><summary>인식된 답변 전체 보기</summary><p id="recognized-full-text" class="small"></p></details>
           </div>
           <div class="actions">
             <button id="start" class="primary">면접 시작</button>
             <button id="submit" class="primary" hidden>답변 완료</button>
-            <button id="confirm" class="primary" hidden>이 부분이 맞아요</button>
+            <button id="confirm" class="primary" hidden>이 내용이 맞습니다</button>
             <button id="retry" hidden>다시 답변</button>
             <button id="repeat" hidden>질문 다시 듣기</button>
-            <button id="pause" class="quiet" hidden>일시 정지</button>
+            <button id="pause" class="quiet" hidden>일시정지</button>
             <button id="stop" class="quiet" hidden>종료</button>
           </div>
           <div class="row tools"><button id="room-preview" class="subtle">방 둘러보기</button><button id="vr" class="subtle" disabled>VR 지원 확인 중</button></div>
-          <p id="vr-status" class="small">VR 기기에서는 말로 답해요. PC와 휴대폰에서는 바로 글로 답할 수 있어요.</p>
+          <p id="vr-status" class="small">VR 기기에서는 말로 답합니다. PC와 휴대폰에서는 글로 바로 답할 수 있습니다.</p>
           <details class="more">
-            <summary>화질, VR 기기, 내 말 저장 안내 보기</summary>
-            <div id="quality-control" class="quality-control" hidden><label for="quality">영상 화질</label><select id="quality"><option value="4k" selected>4K · 720p 확대</option><option value="720p">720p 원본</option></select><p id="quality-note" class="small">4K는 720p 영상을 크게 늘린 화질이에요. 재생이 끊기면 720p를 골라 주세요. 면접 중에는 화질을 바꿀 수 없어요.</p></div>
-            <p class="small">VR 기기(Meta Quest)로 할 때만 아래 세 단계를 거쳐요. PC와 휴대폰에서는 바로 시작할 수 있어요.</p>
-            <ol class="quest-steps"><li><b>한국어 음성 준비</b> 처음 한 번 103MB쯤 내려받고, 다음부터는 받아 둔 것을 써요.</li><li><b>마이크 확인</b> “면접 연습을 시작하겠습니다”처럼 한 문장을 말해 봐요.</li><li><b>Quest 면접실 입장</b> 의자에 앉아 정면을 본 채로 들어가요. 어지러우면 바로 멈추세요.</li></ol>
-            <p class="small">말을 마치고 6초쯤 조용하면 다음으로 넘어가요. <span id="media-limit">면접관은 평면 영상이라 몸을 옮겨도 옆모습은 보이지 않아요.</span></p>
-            <ul class="privacy" aria-label="음성과 답변 처리"><li>마이크만 쓰고 카메라는 켜지 않아요.</li><li>말한 내용은 이 기기 안에서 글로 바꿔요.</li><li>답과 목소리는 저장하지 않고 서버로 보내지도 않아요.</li></ul>
+            <summary>화질, VR 기기, 답변 저장 안내</summary>
+            <div id="quality-control" class="quality-control" hidden><label for="quality">영상 화질</label><select id="quality"><option value="4k" selected>4K (720p 확대)</option><option value="720p">720p 원본</option></select><p id="quality-note" class="small">4K는 720p 영상을 확대한 화질입니다. 재생이 끊기면 720p를 선택하세요. 면접 중에는 화질을 바꿀 수 없습니다.</p></div>
+            <p class="small">VR 기기(Meta Quest)로 진행할 때만 아래 3단계를 거칩니다. PC와 휴대폰에서는 바로 시작할 수 있습니다.</p>
+            <ol class="quest-steps"><li><b>한국어 음성 준비</b> 최초 1회 약 103MB를 내려받으며 다음부터는 캐시를 사용합니다.</li><li><b>마이크 확인</b> “면접 연습을 시작하겠습니다”처럼 한 문장을 말해 보세요.</li><li><b>Quest 면접실 입장</b> 의자에 앉아 정면을 본 채로 입장하세요. 어지러우면 바로 중단하세요.</li></ol>
+            <p class="small">말을 마치고 6초 정도 조용하면 다음으로 넘어갑니다. <span id="media-limit">면접관은 평면 영상이므로 몸을 옮겨도 옆모습은 보이지 않습니다.</span></p>
+            <ul class="privacy" aria-label="음성과 답변 처리"><li>마이크만 사용하며 카메라는 켜지 않습니다.</li><li>말한 내용은 이 기기 안에서만 텍스트로 변환합니다.</li><li>답변과 음성은 저장하지 않으며 서버로 전송하지도 않습니다.</li></ul>
           </details>
         </div>
 
         <section id="result" class="result" aria-labelledby="result-title" hidden>
-          <p class="kicker">면접을 마쳤어요</p>
-          <h2 id="result-title">이번에 나온 후속 질문</h2>
+          <p class="kicker">면접 완료</p>
+          <h2 id="result-title">이번 면접의 후속 질문</h2>
           <dl id="branch-result"></dl>
-          <p class="small">첫 답에 직접 해 본 일이 있으면 경험을 묻고, 없으면 준비를 물어요. 채용 점수나 합격 여부는 매기지 않아요.</p>
+          <p class="small">첫 답변에 실무 경험이 있으면 관련 경험을 묻고, 없으면 준비 과정을 묻습니다. 채용 점수나 합격 여부는 평가하지 않습니다.</p>
           <div class="result-actions">
             <button id="btn-save-record" class="result-save" type="button">면접 기록 저장</button>
             <button id="btn-share-record" class="result-share" type="button">카드 바로 공유</button>
@@ -118,8 +118,8 @@
     </section>
     <div id="vr-stage" aria-hidden="true"></div>
   </main>
-  <footer><span>SYNK PATH | 면접 연습 | 면접관과 방은 생성 영상이에요.</span><a href="/study-abroad/">SYNK PATH 홈</a></footer>
+  <footer><span>SYNK PATH 요양보호사 면접 연습. 면접관과 면접실은 연습용 생성 영상입니다.</span><a href="/study-abroad/">SYNK PATH 홈</a></footer>
   <script type="module" src="./rehearsal.mjs?v=2"></script>
-  <script type="module" src="./rehearsal-companion.mjs?v=6"></script>
+  <script type="module" src="./rehearsal-companion.mjs?v=7"></script>
 </body>
 </html>

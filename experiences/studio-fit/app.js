@@ -1,15 +1,15 @@
-import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=3';
+import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=4';
 import {
   cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText, requestUrlOf,
-} from './core.mjs?v=3';
+} from './core.mjs?v=4';
 import {
   AUDIT_URL, AUDIT_TIMEOUT_MS, AUDIT_LIMITS, HOOK_LABELS, AUDIT_UNCHECKED_LINE, AUDIT_NONE_LINE, AUDIT_MAIL_FAILED,
   checkAuditForm, auditRequestBody, normalizeServerAudit, settleAudit, freshAuditState, auditAfterPick, auditText,
-} from './audit.mjs?v=3';
+} from './audit.mjs?v=4';
 import {
   HANDOFF_REDEEM_URL, HANDOFF_REVOKED_KEY, EMPTY_STATUSES, parseDiagnosisHandoff, redeemDiagnosisHandoff, applyDiagnosisHandoff,
   cleanHandoffUrl, handoffRevoked, revokedStore,
-} from './handoff.mjs?v=3';
+} from './handoff.mjs?v=4';
 
 const app = document.getElementById('app');
 
@@ -45,10 +45,10 @@ function h(tag, attrs = {}, ...kids) {
 }
 
 const QUESTIONS = [
-  { key: 'cat', no: '01', title: '무엇을 알리시나요?', short: '알릴 것', list: CATEGORIES },
-  { key: 'place', no: '02', title: '어디에 주로 올리시나요?', short: '올릴 곳', list: PLACES },
-  { key: 'budget', no: '03', title: '예산 감각은 어느 쪽인가요?', short: '예산 감각', list: BUDGETS },
-  { key: 'feel', no: '04', title: '보고 나서 어떤 느낌이 남길 바라시나요?', short: '남길 느낌', list: FEELS },
+  { key: 'cat', no: '01', title: '알릴 대상을 선택하세요', short: '알릴 대상', list: CATEGORIES },
+  { key: 'place', no: '02', title: '주로 올릴 채널을 선택하세요', short: '게시 채널', list: PLACES },
+  { key: 'budget', no: '03', title: '예상 예산 범위를 선택하세요', short: '예산 범위', list: BUDGETS },
+  { key: 'feel', no: '04', title: '시청 후 남길 인상을 선택하세요', short: '남길 인상', list: FEELS },
 ];
 
 let store;
@@ -63,13 +63,15 @@ const save = () => store.save(state);
 /* 진단서: 적던 칸 · 받은 진단서 · 보내는 중. 이 창의 기억에만 두고 저장하지 않는다.
    조건을 바꿔도 적던 칸은 남지만, 갈래나 업종이 바뀌면 받은 진단서는 지우고, 처음부터를 누르면 이메일 · 동의까지 모두 비운다 */
 let auditState = freshAuditState();
-const AUDIT_BUSY = '진단서를 만드는 중이에요';
+const AUDIT_BUSY = '진단서를 생성하고 있습니다';
 /** 진단서 차례 번호: 보내는 사이에 처음부터를 누르면 늦게 온 답을 버린다 */
 let auditSeq = 0;
 
 function top() {
   return h('header', { class: 'top' },
-    h('a', { class: 'brand', href: '/studio/' }, 'SYNK PULSE'),
+    h('a', { class: 'brand', href: '/studio/', 'aria-label': 'SYNK PULSE' },
+      h('img', { src: './assets/brand/synk-master-dark.svg', alt: 'SYNK', height: '22' }),
+      h('span', { class: 'brand-sub' }, 'PULSE')),
     h('span', { class: 'meta' }, '로그인 없이 바로 확인'));
 }
 
@@ -122,7 +124,7 @@ function groove(q, { compact = false } = {}) {
         onclick: () => choose(q.key, o.id),
       },
       optLabel(q, o),
-      !compact && o.sub ? h('span', { class: 'opt-sub' }, dim ? `${o.sub} · 제품 광고 전용` : o.sub) : null);
+      !compact && o.sub ? h('span', { class: 'opt-sub' }, dim ? `${o.sub}, 제품 광고 전용` : o.sub) : null);
     }));
 }
 
@@ -191,10 +193,10 @@ function renderPick() {
     top(),
     h('div', { class: 'pick-layout' },
       h('section', { class: 'intro pick-intro' },
-        h('h1', { id: 'pick-title', tabindex: '-1' }, '내 가게에 맞는 광고,', h('br'), '60초면 예상 비용까지 보여요'),
-        h('p', { class: 'lead' }, '네 가지만 고르면 추천 구성과 의뢰서 준비 메모를 한 장에 정리해 드려요.'),
+        h('h1', { id: 'pick-title', tabindex: '-1' }, h('span', { class: 'l1' }, '내 가게에 맞는 광고,'), h('br'), h('span', { class: 'l2' }, '60초 만에 예상 비용까지 확인하세요')),
+        h('p', { class: 'lead' }, '4가지만 선택하면 추천 구성과 의뢰 준비 메모를 1장으로 정리합니다.'),
         h('div', { class: 'progress' },
-          h('p', { class: 'progress-text' }, h('b', {}, `${done} / ${QUESTIONS.length}`), ' 고름'),
+          h('p', { class: 'progress-text' }, h('b', {}, `${done} / ${QUESTIONS.length}`), ' 선택'),
           h('div', { class: 'progress-bar', 'aria-hidden': 'true' },
             QUESTIONS.map((q) => h('span', { class: state.pick[q.key] ? 'on' : null }))),
           nextHint()),
@@ -203,7 +205,7 @@ function renderPick() {
         h('ol', { class: 'questions' },
           QUESTIONS.map((q) => h('li', { class: q === nextQ ? 'q is-next' : 'q' },
             h('h2', { class: 'q-title' }, h('span', { class: 'no', 'aria-hidden': 'true' }, q.no), h('span', {}, q.title)),
-            q === nextQ && left.length === 1 ? h('p', { class: 'q-next-cue' }, '하나를 고르면 바로 결과가 열려요') : null,
+            q === nextQ && left.length === 1 ? h('p', { class: 'q-next-cue' }, '선택을 마치면 바로 결과가 나옵니다') : null,
             groove(q),
             q.key === 'cat' ? industryGroove() : null,
             q.key === 'budget' ? budgetHint() : null))),
@@ -229,7 +231,7 @@ function editorialCount() {
 function nextHint(cls = 'progress-next') {
   const left = QUESTIONS.filter((q) => !state.pick[q.key]);
   if (!left.length) return null;
-  const text = left.length === 1 ? `${left[0].no} ${left[0].short}을 고르면 바로 결과가 열려요` : `다음은 ${left[0].no} ${left[0].short}`;
+  const text = left.length === 1 ? `${left[0].no} ${left[0].short}까지 선택하면 바로 결과가 나옵니다` : `다음 단계: ${left[0].no} ${left[0].short}`;
   return h('p', { class: cls }, text);
 }
 
@@ -242,8 +244,8 @@ function diagBack() {
 
 function storeLine() {
   return h('p', { class: 'foot-note' }, store.ok
-    ? '고르신 내용은 이 창에만 남아요. 진단서를 신청하실 때는 고른 업종과 적어 주신 내용(동의 시 이메일 포함)만 보내요.'
-    : '이 브라우저는 저장이 막혀 있어 새로 열면 처음부터 고르게 돼요. 진단과 복사는 그대로 쓸 수 있어요.');
+    ? '선택한 내용은 이 창에만 임시 저장됩니다. 진단서 신청 시 선택한 업종과 입력 내용(동의 시 이메일 포함)만 전송됩니다.'
+    : '이 브라우저는 저장 기능이 제한되어 새로 열면 선택 내용이 초기화됩니다. 진단과 복사 기능은 그대로 사용할 수 있습니다.');
 }
 
 /** 2화면 제목: 고른 대상만 짧게 세우고, 추천 구성 이름과 정가는 아래 카드가 처음 말한다. 예: 제품 광고 맞춤 진단 결과 */
@@ -306,7 +308,7 @@ function renderResult(fresh) {
           h('div', { class: 'fact-alt' }, h('dt', {}, '대안'), h('dd', {}, h('b', {}, r.alt.name), ` ${r.alt.price}`))),
         h('p', { class: 'price-note' }, r.priceNote)),
       h('section', { class: 'memo-panel', 'aria-labelledby': 'memo-title' },
-        h('h2', { id: 'memo-title' }, '의뢰 전에 챙길 준비물'),
+        h('h2', { id: 'memo-title' }, '의뢰 전 준비물'),
         h('ol', { class: 'mats' }, r.materials.map((m) => h('li', {}, m))),
         h('button', { type: 'button', class: 'primary', id: 'copy-btn', onclick: () => doCopy() }, '준비 메모 복사하기'),
         h('p', { id: 'copy-note', class: 'copy-note', 'aria-live': 'polite' }),
@@ -318,13 +320,13 @@ function renderResult(fresh) {
           h('summary', {}, '메모 원문 미리 보기'),
           h('pre', { class: 'memo', id: 'memo', tabindex: '0', 'aria-label': '준비 메모' }, memoText))),
       h('section', { class: 'warn-section', 'aria-labelledby': 'warn-title' },
-        h('h2', { id: 'warn-title' }, '의뢰 전에 알아 둘 것'),
+        h('h2', { id: 'warn-title' }, '의뢰 전 확인 사항'),
         h('ol', { class: 'warns' }, r.warnings.map(warnItem)))),
     h('section', { class: 'bespoke-fit', 'aria-labelledby': 'bespoke-fit-title' },
       h('div', { class: 'bespoke-fit-copy' },
         h('p', { class: 'bespoke-fit-k' }, '전속 모델과 마스코트'),
-        h('h2', { id: 'bespoke-fit-title' }, '우리 브랜드만의 전용 모델이나 마스코트도 고민 중이신가요?'),
-        h('p', { class: 'bespoke-fit-p' }, '다른 브랜드에 절대 출연하지 않는 독점 얼굴과 캐릭터를 제작하고, 전용 학습 LoRA 파일, 캐릭터 시트, 활용 가이드북과 10가지 실전 특전까지 함께 드립니다.')),
+        h('h2', { id: 'bespoke-fit-title' }, '우리 브랜드만의 전용 모델이나 마스코트 제작도 필요하신가요?'),
+        h('p', { class: 'bespoke-fit-p' }, '다른 브랜드에 절대 출연하지 않는 독점 얼굴과 캐릭터를 제작하고, 전용 학습 LoRA 파일, 캐릭터 시트, 활용 가이드북과 10가지 실전 특전까지 함께 제공합니다.')),
       h('div', { class: 'bespoke-fit-acts' },
         h('a', { class: 'bespoke-fit-btn primary-fit', href: '/pulse/casting/#bespoke-extras' }, '10가지 전속 특전 체험하기 ', h('span', { 'aria-hidden': 'true' }, '→')),
         h('a', { class: 'bespoke-fit-btn', href: '/pulse/casting/proposal/' }, '전속 1장 제안서 보기 (PDF) ', h('span', { 'aria-hidden': 'true' }, '→')))),
@@ -363,7 +365,7 @@ function restart() {
 const AUDIT_FIELDS_UI = [
   { key: 'productName', label: '제품이나 매장 이름', need: true, attrs: { type: 'text', autocomplete: 'off', maxlength: String(AUDIT_LIMITS.name), placeholder: '예: 우리밀 통밀 쿠키' } },
   { key: 'pageUrl', label: '제품 판매 페이지 주소', need: 'one', attrs: { type: 'url', inputmode: 'url', autocomplete: 'url', maxlength: String(AUDIT_LIMITS.url), placeholder: 'https://' } },
-  { key: 'productText', label: '제품 설명 직접 붙여 넣기', need: 'one', long: true, hint: '스마트스토어처럼 주소 자동 읽기가 막힌 페이지는 제품 특징 3~5줄을 그대로 붙여 넣어 주세요.', attrs: { rows: '5', maxlength: String(AUDIT_LIMITS.text), placeholder: '예: 국산 통밀과 버터로 매일 아침 굽습니다. 한 봉지 120g, 설탕을 줄여 담백해요.' } },
+  { key: 'productText', label: '제품 설명 직접 붙여 넣기', need: 'one', long: true, hint: '스마트스토어처럼 주소 자동 읽기가 막힌 페이지는 제품 특징 3~5줄을 그대로 붙여 넣으세요.', attrs: { rows: '5', maxlength: String(AUDIT_LIMITS.text), placeholder: '예: 국산 통밀과 버터로 매일 아침 굽습니다. 한 봉지 120g, 설탕을 줄여 담백합니다.' } },
   { key: 'email', label: '이메일', attrs: { type: 'email', inputmode: 'email', autocomplete: 'email', maxlength: String(AUDIT_LIMITS.email), placeholder: 'name@example.com' } },
 ];
 
@@ -398,21 +400,21 @@ function auditSection() {
   const form = h('form', { class: 'audit-form', novalidate: true, onsubmit: submitAudit, 'aria-describedby': 'audit-privacy' },
     fields,
     h('label', { class: 'audit-consent', for: 'audit-consent' }, consent,
-      h('span', {}, '진단서를 메일로 보관하고 SYNK 광고 활용 소식을 받아 볼게요 (선택)')),
+      h('span', {}, '진단서를 이메일로 보관하고 SYNK 광고 활용 소식을 받습니다 (선택)')),
     trap,
     h('p', { class: 'audit-privacy', id: 'audit-privacy' },
-      '적어 주신 제품 정보는 진단서를 만드는 데만 써요. 이메일은 체크하신 경우에만 받아 90일 동안 보관하고, 언제든 지워 달라고 하실 수 있어요. ',
+      '입력한 제품 정보는 진단서 생성에만 사용됩니다. 이메일은 동의 시에만 수집하여 90일간 보관하며, 언제든 삭제를 요청할 수 있습니다. ',
       h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, '개인정보처리방침')),
     err,
     // 보내는 동안에도 초점이 남도록 disabled 대신 aria-disabled를 쓰고, 다시 누르는 것은 submitAudit 첫 줄이 막는다
     h('button', { type: 'submit', class: 'primary', id: 'audit-go', 'aria-disabled': auditState.busy ? 'true' : null, 'aria-busy': auditState.busy ? 'true' : null },
-      auditState.busy ? AUDIT_BUSY : '진단서 한 장 무료로 받기'),
+      auditState.busy ? AUDIT_BUSY : '진단서 1장 무료로 받기'),
     h('p', { class: 'audit-status', id: 'audit-status', role: 'status', 'aria-live': 'polite' }));
   return h('section', { class: 'audit', id: 'audit', 'aria-labelledby': 'audit-title' },
     h('div', { class: 'audit-head' },
       h('p', { class: 'card-tag' }, '무료 진단서'),
-      h('h2', { id: 'audit-title' }, '내 제품 광고 진단서 한 장 받기'),
-      h('p', { class: 'audit-lead' }, '제품 설명을 넣으면 소비자가 끌릴 핵심 매력 세 가지, 주의할 광고 표현, 첫 3초에 시선을 잡는 도입부 문장 세 가지를 한 장으로 정리해 드려요.')),
+      h('h2', { id: 'audit-title' }, '내 제품 광고 진단서 1장 받기'),
+      h('p', { class: 'audit-lead' }, '제품 설명을 입력하면 소비자가 끌릴 핵심 매력 3가지, 주의할 광고 표현, 첫 3초에 시선을 잡는 도입부 문장 3가지를 1장으로 정리합니다.')),
     h('div', { class: 'audit-body' }, form, auditState.result ? auditCard(auditState.result) : null));
 }
 
@@ -431,8 +433,8 @@ function auditCard(a) {
         r.why ? h('p', { class: 'risk-why' }, r.why) : null,
         r.suggest ? h('p', { class: 'risk-fix' }, r.suggest) : null)))
       : a.unchecked
-        ? h('p', { class: 'audit-none' }, `${AUDIT_UNCHECKED_LINE} 제품 설명을 붙여 넣고 다시 받아 보시면 주의할 광고 표현까지 확인해 드려요.`)
-        : h('p', { class: 'audit-none' }, `${AUDIT_NONE_LINE} 올리기 전에 숫자와 효과를 말하는 문장만 한 번 더 확인해 주세요.`),
+        ? h('p', { class: 'audit-none' }, `${AUDIT_UNCHECKED_LINE} 제품 설명을 붙여 넣고 다시 받으면 주의할 광고 표현까지 확인합니다.`)
+        : h('p', { class: 'audit-none' }, `${AUDIT_NONE_LINE} 게시 전에 숫자와 효과를 말하는 문장만 한 번 더 확인하세요.`),
     h('h4', {}, '첫 3초 시선 잡는 도입부 문장 3가지'),
     h('ol', { class: 'audit-hooks' }, a.hooks.map((x) => h('li', {}, h('span', { class: 'hook-type' }, HOOK_LABELS[x.type] || '도입부'), h('span', { class: 'hook-line' }, x.line)))),
     h('p', { class: 'audit-disclaimer' }, a.disclaimer),
@@ -507,8 +509,8 @@ async function copyAudit(withMemo) {
   if (!note) return;
   if (done) {
     note.textContent = withMemo
-      ? '진단서와 준비 메모를 함께 복사했어요. 새로 열린 의뢰서의 요청 칸에 붙여 넣으시면 됩니다.'
-      : '진단서를 복사했어요. 메모장이나 메신저에 붙여 넣어 보관하실 수 있어요.';
+      ? '진단서와 준비 메모를 함께 복사했습니다. 새로 열린 의뢰서 요청란에 붙여 넣어 사용하세요.'
+      : '진단서를 복사했습니다. 메모장이나 메신저에 붙여 넣어 보관하세요.';
     note.className = 'copy-note ok';
   } else {
     // 복사할 글 전체(의뢰서용은 준비 메모까지)를 펼친 칸에 넣고 그 글만 골라 둔다
@@ -531,7 +533,7 @@ async function doCopy() {
     if (seq !== copySeq) return;
     const note = document.getElementById('copy-note');
     if (!note) return;
-    note.textContent = '복사했어요. 의뢰서의 요청 칸에 붙여 넣으시면 됩니다.';
+    note.textContent = '복사했습니다. 의뢰서 요청란에 붙여 넣어 사용하세요.';
     note.className = 'copy-note ok';
   } else {
     if (seq !== copySeq) return;

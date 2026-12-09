@@ -96,8 +96,9 @@ for (const g of catalog.groups || []) {
     return { code, position, color, hex, positionClean: noDot(position) };
   });
   // 팀 로고(11-06 유호님 「추천판으로」): 그룹로고/<id>.webp가 있으면 팀 카드 · 그룹 머리의 영문 이름 자리에 쓴다(홈페이지판은 assets/ 파일, claude.ai 판은 심음)
-  // 12-08 리디자인: 팀 로고 4종은 그룹로고/<id>.webp 정본을 우선 사용하고, 없을 때만 assetsDir의 img/logo-<id>.webp를 보완한다.
-  const logoFile = [path.join(here, '그룹로고', `${g.id}.webp`), path.join(assetsDir, 'img', `logo-${g.id}.webp`)].find((f) => fs.existsSync(f));
+  // 12-09 아티스트 로고 정본(NOCTIN N7 · RIVET R5): 아이돌로고_정본_20261209/webp 정본을 최우선 사용하고, 없으면 그룹로고/<id>.webp → assetsDir 순으로 보완한다.
+  const idolCanonLogo = path.join(root, 'docs/디자인/아이돌로고_정본_20261209/webp', `${g.id.toLowerCase()}-lockup-h-white.webp`);
+  const logoFile = [idolCanonLogo, path.join(here, '그룹로고', `${g.id}.webp`), path.join(assetsDir, 'img', `logo-${g.id}.webp`)].find((f) => fs.existsSync(f));
   const logo = logoFile ? `assets/logo-${g.id}.webp` : '';
   if (logo) groupLogos[logo] = logoFile;
   const clean = CLEAN_GROUPS[g.id];

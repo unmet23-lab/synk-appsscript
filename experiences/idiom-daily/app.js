@@ -7,15 +7,15 @@ const app = document.getElementById('app');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 const ASK = {
-  meaning: ['무슨 뜻일까요?', 'What does it mean?'],
-  blank: ['빈칸에 어울리는 말을 골라요', 'Pick the idiom that fits the blank.'],
-  literal: ['하지만 진짜 뜻은 달라요. 어느 쪽일까요?', 'The real meaning is different. Which one?'],
+  meaning: ['알맞은 뜻을 선택하세요', 'What does it mean?'],
+  blank: ['빈칸에 어울리는 말을 선택하세요', 'Pick the idiom that fits the blank.'],
+  literal: ['하지만 실제 뜻은 다릅니다. 알맞은 뜻을 선택하세요.', 'The real meaning is different. Which one?'],
 };
 // 헷갈린 말이 다시 나올 때, 지난번과 다른 꼴로 묻는다는 것을 한 줄로 알린다
 const NEW_WAY = {
-  meaning: ['이번엔 뜻을 골라요.', 'This time, pick its meaning.'],
-  blank: ['이번엔 빈칸에 넣어 봐요.', 'This time, fill the blank.'],
-  literal: ['이번엔 진짜 뜻을 찾아요.', 'This time, find its real meaning.'],
+  meaning: ['이번에는 알맞은 뜻을 선택하세요.', 'This time, pick its meaning.'],
+  blank: ['이번에는 빈칸에 알맞은 말을 넣으세요.', 'This time, fill the blank.'],
+  literal: ['이번에는 실제 뜻을 찾으세요.', 'This time, find its real meaning.'],
 };
 
 /** 작은 요소 만들기. 글은 늘 textContent로 넣는다 */
@@ -158,7 +158,7 @@ function sayBlock(item) {
     sayNote.replaceChildren();
     const how = await playList(urls);
     if (gen !== sayGen) return how;
-    if (how === 'error') sayNote.replaceChildren('소리를 불러오지 못했어요. 다시 눌러 주세요.', en('Couldn’t load the sound. Please tap again.'));
+    if (how === 'error') sayNote.replaceChildren('음성을 불러오지 못했습니다. 다시 눌러 주세요.', en('Couldn’t load the sound. Please tap again.'));
     return how;
   };
   let cancelRec = () => {};
@@ -196,17 +196,17 @@ function sayBlock(item) {
     else if ((how === 'ok' || how === 'error') && slot.querySelector('.rec-again.blocked')) showAfter(false);
   };
   const recordButton = (label, enLabel) => h('button', { type: 'button', class: 'rec-go', onclick: start }, icon('mic'), label, h('span', { class: 'en', lang: 'en' }, enLabel));
-  const note = () => h('p', { class: 'rec-note' }, '녹음은 이 기기 밖으로 나가지 않아요', en('Your recording stays on this device.'));
+  const note = () => h('p', { class: 'rec-note' }, '녹음은 이 기기 밖으로 전송되지 않습니다', en('Your recording stays on this device.'));
   function showIdle() { slot.replaceChildren(recordButton('내 목소리로 말해 보기', 'Say it yourself'), note()); }
-  // 견준 뒤: 무엇을 이어 들려주는지 한 줄로 알리고, 단추 둘을 나란히 둔다(듣기와 천천히 줄과 같은 두 칸)
+  // 비교한 뒤: 무엇을 이어 들려주는지 한 줄로 알리고, 단추 둘을 나란히 둔다(듣기와 천천히 줄과 같은 두 칸)
   function showAfter(blocked) {
     const keepFocus = typeof document !== 'undefined' && document.activeElement != null && typeof slot.contains === 'function' && slot.contains(document.activeElement);
     const primaryBtn = blocked
       ? h('button', { type: 'button', class: 'rec-go', onclick: compare },
-        icon('speaker'), '견주어 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both'))
-      : h('button', { type: 'button', class: 'rec-go', onclick: compare }, icon('speaker'), '둘 다 다시 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both again'));
+        icon('speaker'), '비교해 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both'))
+      : h('button', { type: 'button', class: 'rec-go', onclick: compare }, icon('speaker'), '모두 다시 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both again'));
     slot.replaceChildren(
-      h('p', { class: 'rec-what' }, '원어민 목소리 다음에 내 목소리가 이어서 나와요', en('First the native speaker, then you.')),
+      h('p', { class: 'rec-what' }, '원어민 발음 다음에 내 목소리가 이어서 재생됩니다', en('First the native speaker, then you.')),
       h('div', { class: `rec-again${blocked ? ' blocked' : ''}` },
         primaryBtn,
         blocked ? null : h('button', { type: 'button', class: 'slow', onclick: start }, icon('mic'), '다시 녹음', h('span', { class: 'en', lang: 'en' }, 'Record again'))),
@@ -219,11 +219,11 @@ function sayBlock(item) {
     const prevFocused = typeof document !== 'undefined' && document.activeElement != null && typeof slot.contains === 'function' && slot.contains(document.activeElement) ? document.activeElement : null;
     stopPlay();
     sayNote.replaceChildren();
-    const wait = h('p', { class: 'rec-wait' }, '마이크 허락을 기다리고 있어요', en('Waiting for microphone permission.'));
+    const wait = h('p', { class: 'rec-wait' }, '마이크 권한 승인을 기다리고 있습니다', en('Waiting for microphone permission.'));
     slot.replaceChildren(wait);
     // 허락 창을 천천히 읽는 손님이 많다. 시간이 지나도 기다림을 거두지 않고, 5초 뒤에 한 줄만 덧붙인다
     const hint = setTimeout(() => {
-      if (gen === sayGen && myWait === waitId && wait.isConnected) wait.after(h('p', { class: 'rec-hint' }, '이 앱 안에서 녹음이 안 되면 듣기만 해도 돼요', en('If recording doesn’t work in this app, just listen.')));
+      if (gen === sayGen && myWait === waitId && wait.isConnected) wait.after(h('p', { class: 'rec-hint' }, '앱 내 녹음이 지원되지 않으면 듣기만 진행할 수 있습니다', en('If recording doesn’t work in this app, just listen.')));
     }, 5000);
     let stream;
     try {
@@ -231,7 +231,7 @@ function sayBlock(item) {
     } catch {
       clearTimeout(hint);
       if (gen !== sayGen || myWait !== waitId) return;
-      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱에서는 녹음할 수 없습니다. 듣기 기능은 그대로 이용할 수 있습니다', en('Recording isn’t available here. Listening still works.')));
       return;
     }
     clearTimeout(hint);
@@ -241,7 +241,7 @@ function sayBlock(item) {
     let recorder;
     try { recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch {
       stopStream(stream);
-      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱에서는 녹음할 수 없습니다. 듣기 기능은 그대로 이용할 수 있습니다', en('Recording isn’t available here. Listening still works.')));
       return;
     }
     const chunks = [];
@@ -260,7 +260,7 @@ function sayBlock(item) {
     try { recorder.start(); } catch {
       recorder.onstop = null;
       stopStream(stream);
-      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱에서는 녹음할 수 없습니다. 듣기 기능은 그대로 이용할 수 있습니다', en('Recording isn’t available here. Listening still works.')));
       return;
     }
     const stop = () => {
@@ -268,7 +268,7 @@ function sayBlock(item) {
       if (recorder.state !== 'inactive') recorder.stop();
       stopStream(stream);
     };
-    const bar = h('span', { class: 'rec-bar', role: 'status', 'aria-label': '녹음 중, 6초 뒤에 자동으로 멈춰요' }, h('i', { style: `animation-duration:${REC_MAX}ms` }));
+    const bar = h('span', { class: 'rec-bar', role: 'status', 'aria-label': '녹음 중, 6초 뒤에 자동으로 멈춥니다' }, h('i', { style: `animation-duration:${REC_MAX}ms` }));
     const stopBtn = h('button', { type: 'button', class: 'rec-go on', onclick: stop }, icon('stop'), '멈추기', h('span', { class: 'en', lang: 'en' }, 'Stop'));
     slot.replaceChildren(stopBtn, bar, note());
     const cur = typeof document !== 'undefined' ? document.activeElement : null;
@@ -289,7 +289,10 @@ let today;
 function top(day, index) {
   const done = day ? day.a.filter((x) => x !== null).length : 3;
   return h('header', { class: 'top' },
-    h('span', { class: 'brand' }, 'SYNK LAB', h('small', {}, '하루 세 문제')),
+    h('a', { class: 'brand', href: '/korean/' },
+      h('img', { src: './assets/brand/synk-master-dark.svg', alt: 'SYNK', height: '20' }),
+      h('span', { class: 'brand-sub' }, 'LAB'),
+      h('small', {}, '하루 3문제')),
     h('div', { class: 'steps', 'aria-label': `세 문제 가운데 ${Math.min(done + (index === null ? 0 : 1), 3)}번째` },
       [0, 1, 2].map((i) => h('i', { class: i < done ? 'on' : i === index ? 'now' : '' })),
       h('b', { 'aria-hidden': 'true' }, `${Math.min(done + (index === null ? 0 : 1), 3)}/3`)));
@@ -300,7 +303,7 @@ function questionHead(item, q) {
   if (q.review) {
     const yesterday = q.review === 'yesterday';
     const [koWay, enWay] = NEW_WAY[q.format];
-    head.push(h('p', { class: 'again-note' }, `${yesterday ? '어제' : '지난번에'} 헷갈린 말이에요. ${koWay}`,
+    head.push(h('p', { class: 'again-note' }, `${yesterday ? '어제' : '지난번에'} 놓친 표현입니다. ${koWay}`,
       en(`You missed this ${yesterday ? 'yesterday' : 'last time'}. ${enWay}`)));
   }
   const [ko, english] = ASK[q.format];
@@ -315,7 +318,7 @@ function questionHead(item, q) {
     head.push(h('h1', { class: `idiom${item.idiom.length > 11 ? ' long' : ''}` }, item.idiom));
     head.push(literalDiffers(item)
       ? h('p', { class: 'literal' }, h('small', {}, '글자 그대로 옮기면 ', h('span', { lang: 'en' }, 'Word for word')), `「${item.literal}」`)
-      : h('p', { class: 'literal' }, '글자 그대로의 뜻이 아니에요.', en('It doesn’t mean what the words say.')));
+      : h('p', { class: 'literal' }, '글자 그대로의 뜻이 아닙니다.', en('It doesn’t mean what the words say.')));
     head.push(h('p', { class: 'then' }, ko, en(english)));
     return head;
   }
@@ -374,14 +377,14 @@ function pick(index, item, q, options, buttons, opt) {
   const after = h('div', { class: 'after' },
     // ✓ · ✗는 보기 안에 한 번만 둔다. 틀렸을 때 제목은 빨강 대신 먹색으로, 나무라지 않고 다시 볼 날을 알린다
     opt.correct
-      ? h('p', { class: 'verdict ok' }, '맞았어요', en('Nice, that’s right.'))
-      : h('p', { class: 'verdict no' }, '괜찮아요, 다른 방식으로 곧 다시 나와요', en('No worries. It comes back soon, asked a new way.')),
+      ? h('p', { class: 'verdict ok' }, '정답입니다', en('Nice, that’s right.'))
+      : h('p', { class: 'verdict no' }, '괜찮습니다. 다른 방식으로 곧 다시 나옵니다', en('No worries. It comes back soon, asked a new way.')),
     h('p', { class: 'eq' }, item.idiom, h('span', {}, ` = ${item.answer}`)),
     h('span', { class: 'lbl' }, '사전 뜻 ', h('span', { lang: 'en' }, 'Dictionary')),
     h('p', { class: 'dict' }, item.dict.sense),
-    h('span', { class: 'lbl' }, '이렇게 써요 ', h('span', { lang: 'en' }, 'Example')),
+    h('span', { class: 'lbl' }, '이렇게 사용합니다 ', h('span', { lang: 'en' }, 'Example')),
     h('p', { class: 'ex' }, exampleParts(item.example.ko).map((p) => (p.key ? h('b', {}, p.text) : p.text))),
-    h('span', { class: 'lbl' }, '따라 말해 봐요 ', h('span', { lang: 'en' }, 'Say it')),
+    h('span', { class: 'lbl' }, '따라 말하기 ', h('span', { lang: 'en' }, 'Say it')),
     ...sayBlock(item),
     h('a', { class: 'src', href: item.dict.url, target: '_blank', rel: 'noopener' }, `${item.dict.source}에서 보기 ↗`));
   app.querySelector('.q').append(after, next);
@@ -397,9 +400,9 @@ function pick(index, item, q, options, buttons, opt) {
 
 // 맞힌 수와 상관없이 도장은 찍힌다. 하나도 못 맞힌 날에도 나무라는 말이 없다
 function scoreLine(n) {
-  if (n === 3) return ['셋 다 맞혔어요! 오늘 도장을 찍었어요.', en('All three right. Today’s stamp is in.')];
-  if (n === 0) return ['오늘은 셋 다 헷갈렸어요. 그래도 도장은 찍었어요.', en('All three were tricky. You still got today’s stamp.')];
-  return [`3개 중 ${n}개 맞혔어요. 오늘 도장을 찍었어요.`, en(`You got ${n} of 3. Today’s stamp is in.`)];
+  if (n === 3) return ['3문제 모두 맞혔습니다. 오늘 도장을 찍었습니다.', en('All three right. Today’s stamp is in.')];
+  if (n === 0) return ['오늘은 3문제 모두 까다로웠지만 도장은 찍었습니다.', en('All three were tricky. You still got today’s stamp.')];
+  return [`3개 중 ${n}개 맞혔습니다. 오늘 도장을 찍었습니다.`, en(`You got ${n} of 3. Today’s stamp is in.`)];
 }
 
 function renderDone() {
@@ -411,15 +414,15 @@ function renderDone() {
   const stamps = week.filter((d) => d.done).length;
   const shareNote = h('p', { class: 'share-note', 'aria-live': 'polite' });
   const shareBtn = h('button', { type: 'button', class: 'primary', onclick: () => share(n, shareNote, shareBtn) },
-    '친구에게 보내기', h('span', { class: 'en', lang: 'en' }, 'Send to a friend'));
+    '친구에게 공유하기', h('span', { class: 'en', lang: 'en' }, 'Send to a friend'));
   const section = h('section', { class: 'done' },
-    h('h1', {}, '오늘 세 문제 끝!'),
+    h('h1', {}, '오늘의 3문제 완료'),
     h('p', { class: 'score' }, ...scoreLine(n)),
     h('div', { class: 'card' },
       h('div', { class: 'card-head' },
         h('h2', {}, '최근 7일 도장'),
         run >= 2
-          ? h('p', {}, `${run}일째 이어서 풀었어요`, h('span', { class: 'en', lang: 'en' }, `${run}-day streak`))
+          ? h('p', {}, `${run}일 연속 학습 중`, h('span', { class: 'en', lang: 'en' }, `${run}-day streak`))
           : h('p', {}, `도장 ${stamps}개`, h('span', { class: 'en', lang: 'en' }, `${stamps} ${stamps === 1 ? 'stamp' : 'stamps'} in the last 7 days`))),
       h('ol', { class: 'week', 'aria-label': '최근 7일 도장' },
         week.map((d) => h('li', {
@@ -435,10 +438,10 @@ function renderDone() {
         endNote.replaceChildren();
         const how = await playList([url]);
         if (endGen !== sayGen) return;
-        if (how === 'error') endNote.replaceChildren('소리를 불러오지 못했어요. 다시 눌러 주세요.', en('Couldn’t load the sound. Please tap again.'));
+        if (how === 'error') endNote.replaceChildren('음성을 불러오지 못했습니다. 다시 눌러 주세요.', en('Couldn’t load the sound. Please tap again.'));
       };
       return h('div', { class: 'card' },
-        h('div', { class: 'card-head' }, h('h2', {}, '오늘 배운 세 관용구', en('Today’s three idioms'))),
+        h('div', { class: 'card-head' }, h('h2', {}, '오늘 배운 관용구 3개', en('Today’s three idioms'))),
         h('ul', { class: 'learned' },
           day.q.map((q, i) => {
             const item = byId.get(q.id);
@@ -447,34 +450,34 @@ function renderDone() {
               audio && audio.normal ? h('button', { type: 'button', class: 'mini', 'aria-label': `「${item.example.say}」 듣기`, onclick: () => playEnd(audio.normal) }, icon('speaker'), '듣기') : null,
               h('span', { class: 'w' }, item.idiom),
               h('span', { class: 'm' }, item.answer),
-              day.a[i] === false ? h('span', { class: 'again' }, '곧 다시 나와요') : null);
+              day.a[i] === false ? h('span', { class: 'again' }, '곧 다시 출제됩니다') : null);
           })),
         endNote);
     })(),
     shareBtn,
     shareNote,
-    h('p', { class: 'tomorrow' }, '내일 세 문제가 기다려요', en('Three new ones tomorrow.')),
-    store.ok ? null : h('p', { class: 'note' }, '이 브라우저는 기록을 저장하지 못해요. 문제는 그대로 풀 수 있어요.', en('This browser can’t save your stamps.')),
-    h('p', { class: 'note' }, '뜻과 예문은 표준국어대사전을 바탕으로 했어요. 기록은 이 기기에만 남아요.'));
+    h('p', { class: 'tomorrow' }, '내일 새로운 3문제가 열립니다', en('Three new ones tomorrow.')),
+    store.ok ? null : h('p', { class: 'note' }, '이 브라우저는 기록 저장이 제한되어 있습니다. 문제는 그대로 풀 수 있습니다.', en('This browser can’t save your stamps.')),
+    h('p', { class: 'note' }, '뜻과 예문은 표준국어대사전을 기준으로 작성했습니다. 기록은 이 기기에만 저장됩니다.'));
   app.replaceChildren(top(null, null), section);
   window.scrollTo(0, 0);
 }
 
 async function share(n, note, btn) {
   const url = location.origin + location.pathname;
-  const text = n > 0 ? `오늘의 한국어 관용구 세 문제, 나는 3개 중 ${n}개 맞혔어요. 같이 풀어 봐요!` : '오늘의 한국어 관용구 세 문제를 풀었어요. 1분이면 끝나요, 같이 풀어 봐요!';
+  const text = n > 0 ? `오늘의 한국어 관용구 3문제 중 ${n}개 맞혔습니다. 같이 풀어 보세요!` : '오늘의 한국어 관용구 3문제를 풀었습니다. 1분이면 끝납니다, 같이 풀어 보세요!';
   if (navigator.share) {
-    try { await navigator.share({ title: '하루 세 문제 관용구', text, url }); return; } catch (e) {
+    try { await navigator.share({ title: '하루 3문제 관용구', text, url }); return; } catch (e) {
       if (e && e.name === 'AbortError') return;
     }
   }
   try {
     await navigator.clipboard.writeText(`${text} ${url}`);
-    note.textContent = '주소를 복사했어요. 친구에게 붙여 넣어 보내 주세요.';
+    note.textContent = '주소를 복사했습니다. 메신저에 붙여 넣어 공유하세요.';
   } catch {
-    note.textContent = '아래 주소를 길게 눌러 복사해 주세요.';
+    note.textContent = '아래 주소를 길게 눌러 복사하세요.';
     if (!btn.nextElementSibling?.classList.contains('copy-box')) {
-      const box = h('input', { class: 'copy-box', readonly: true, value: url, 'aria-label': '이 쪽 주소' });
+      const box = h('input', { class: 'copy-box', readonly: true, value: url, 'aria-label': '이 페이지 주소' });
       note.after(box);
       box.select();
     }
@@ -483,8 +486,8 @@ async function share(n, note, btn) {
 
 function fail() {
   app.replaceChildren(top(null, null), h('section', { class: 'done' },
-    h('h1', {}, '문제를 가져오지 못했어요'),
-    h('p', { class: 'score' }, '인터넷 연결을 확인하고 다시 열어 주세요.', en('Please check your connection and try again.')),
+    h('h1', {}, '문제를 불러오지 못했습니다'),
+    h('p', { class: 'score' }, '인터넷 연결을 확인한 뒤 다시 시도하세요.', en('Please check your connection and try again.')),
     h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, '다시 열기', h('span', { class: 'en', lang: 'en' }, 'Retry'))));
 }
 
