@@ -1,11 +1,12 @@
-# SYNK Filter 초기 정밀 설계서 (Wave C, v0.6 3자 사전 검토 r1~r3 마감본)
+# SYNK Filter 초기 정밀 설계서 (Wave C, v0.7 3자 사전 검토 r1~r3 마감본에 origin 코드 대조 보강)
 
-> **문서 성격:** 3사 사전 설계 검토 1·2·3차(GPT 6.2 아스트라, Claude Fable 5.2, 카본) 총 180건 지적을 전량 반영해 마감한 최종 정밀 설계서다. 코드는 아직 만들지 않았다.
-> **판 기록:** v0.1 초안(2026-12-09, 커밋 `2472d6d33`), v0.2 쟁점 4건 확정(2026-12-09), v0.3 마스터 설계 v0.5 정합 및 5.1절 문구 확정(2026-12-09), v0.4 1차 3자 검토(`shift-filter-design-r1-20261209`, 75건) 반영, v0.5 2차 3자 재검토(`shift-filter-design-r2-20261209`, 53건) 반영, v0.6 3차 3자 최종 검토(`shift-filter-design-r3-20261209`: 아스트라 22건, Fable 5.2 19건[P1 1건], 카본 11건 = 총 52건) 전량 반영 및 r3 마감 진단 기록(2026-12-09).
-> **작성일:** 2026-12-09 | **초안:** Claude Opus 5.5 | **마스터 정합·문구 확정·3자 검토 반영:** Gemini 네온
+> **문서 성격:** 3사 사전 설계 검토 1·2·3차(GPT 6.2 아스트라, Claude Fable 5.2, 카본) 총 180건 지적을 전량 반영해 마감한 최종 정밀 설계서다. v0.7에서는 2026-12-09 origin 코드와 마스터 설계(v0.5와 같은 날 올라온 v0.6)에 비춰 어긋나는 곳을 바로잡았는데, 이 보강분은 r3 마감 뒤에 더한 것이라 3자 검토를 아직 거치지 않았다(8절). 코드는 아직 만들지 않았다.
+> **판 기록:** v0.1 초안(2026-12-09, 커밋 `2472d6d33`), v0.2 쟁점 4건 확정(2026-12-09), v0.3 마스터 설계 v0.5 정합 및 5.1절 문구 확정(2026-12-09), v0.4 1차 3자 검토(`shift-filter-design-r1-20261209`, 75건) 반영, v0.5 2차 3자 재검토(`shift-filter-design-r2-20261209`, 53건) 반영, v0.6 3차 3자 최종 검토(`shift-filter-design-r3-20261209`: 아스트라 22건, Fable 5.2 19건[P1 1건], 카본 11건 = 총 52건) 전량 반영 및 r3 마감 진단 기록(2026-12-09), v0.7 origin 코드 대조 보강(2026-12-09: 화면이 불러오는 사본, 사실 잠금의 기간 방향, PC 링크 읽기와 다듬기 가림, 섞인 창, PC 넘김 우편 채우기, 다른 판 요청표, 마스터 v0.6의 수명 함수 이름과 200자 누적 셈과 제3자 참 처리표).
+> **작성일:** 2026-12-09 | **초안:** Claude Opus 5.5 | **마스터 정합·문구 확정·3자 검토 반영:** Gemini 네온 | **v0.7 origin 코드 대조:** Claude Opus 5.5
 > **대상 오리진 판:** [`261209-SHIFT-synk-filter-diet`](../../오리진/판/261209-SHIFT-synk-filter-diet.md) (1단계 독립 웹앱 MVP + 격리 서버 관문 완결 범위, 2단계 솔리오 곁창·오디오·피드/PDF는 마스터 6단계 별도 후속 장으로 분리)
 > **상위 문서:** [SYNK 본질](../../오리진/본질.md), [신규 5종 로드맵](README.md), [솔리오 통합 합류 마스터 설계 v0.5](솔리오_통합합류_마스터설계_20261209.md), [개발 준비서](05_SYNK_Filter_설계.md), [모티프 파이프라인](../../오리진/SYNK_모티프_파이프라인.md)
-> **맞물리는 계약:** [Wave A 정밀계약 v3.1](WaveA_정밀계약_20261209.md)(Pick, Proof, Think), [Wave B Shield 초기설계 v0.4](WaveB_SYNK_Shield_초기설계_20261209.md). 이 문서는 마스터 설계 v0.5(유호님 확정 8절 및 7절 차이표)를 Filter 쪽에 100% 반영하며, 다른 제품 문서를 임의로 고치지 않고 Filter 쪽 접점만 정한다. 1단계는 독립 웹앱으로 혼자 완결하고, 2단계 솔리오 합류는 마스터 로드맵 6단계(및 일감 개인 칸 분리 뒤 7단계)에 붙인다.
+> **맞물리는 계약:** [Wave A 정밀계약 v3.1](WaveA_정밀계약_20261209.md)(Pick, Proof, Think), [Wave B Shield 초기설계 v0.4](WaveB_SYNK_Shield_초기설계_20261209.md). 이 문서는 마스터 설계 v0.5(유호님 확정 8절 및 7절 차이표)를 Filter 쪽에 반영하며, 다른 제품 문서를 임의로 고치지 않고 Filter 쪽 접점만 정한다. 1단계는 독립 웹앱으로 혼자 완결하고, 2단계 솔리오 합류는 마스터 로드맵 6단계(및 일감 개인 칸 분리 뒤 7단계)에 붙인다.
+> **2026-12-09 origin 코드 기준:** Think 웹 1단계(`experiences/synk-think/`), Proof 웹 1단계(`experiences/synk-proof/`), Pick 엔진(`desktop/src/solio-pick-engine.cjs`), 9종 가림 규칙의 원천(`desktop/renderer/solio-mentor-model.mjs`)은 들어와 있다. Shield 코드, 마스터 0단계 합류 틀(등록부, 곁창 공장, 게이트웨이, 모티프 포트), `packages/synk-pii-rules/`는 아직 없다. Think 웹에는 넘김 받기가 없어 1단계는 복사로 넘기며(3.4절), Proof 사실 잠금은 `연장`과 `단축` 같은 기간 낱말을 방향으로 읽지 않는다(2.5절). 마스터 설계는 같은 날 v0.6(아스트라와 카본 r4 전)으로 올라갔고, 이 문서는 그중 Filter에 걸리는 세 곳(수명 함수 `wipeStored`, 확인한 글 묶음의 200자 누적 셈, 제3자 참 처리표)만 맞췄다. 나머지 마스터 인용은 v0.5 기준이다.
 
 ## 준비서에서 바로잡은 다섯 가지
 
@@ -25,7 +26,7 @@
 2. **링크 수집 안전 (SSRF, 사설 IP, 스킴, 주소 속 개인정보):** 받는 주소는 `https:`만 연다(1단계 웹 `http:`는 `https:`로 올려 한 번만 시도하고, 2단계 PC 바깥 읽기 갈래는 `https:`만 허용). `javascript:`, `data:`, `file:`, `blob:`, `ftp:`, `chrome:`, `intent:`, `about:` 같은 스킴, 주소 속 자격 증명, 443 밖 포트(`port_blocked`), 8진, 10진, 16진 IP 표기, 사설, 루프백, 링크로컬(`169.254.169.254` 포함), 통신사 공유 대역(`100.64.0.0/10`), `0.0.0.0/8`, IPv6 ULA(`fc00::/7`), IPv4 내장 IPv6 주소를 모두 막는다. DNS는 직접 해석해 결과 IP가 모두 전역 유니캐스트일 때만 그 IP로 연결하고(소켓 `lookup` 고정, 리바인딩 차단), 리다이렉트(1단계 5홉, 2단계 PC 3홉)는 매 홉 `Location`과 최종 `canonicalUrl`에 `guardUrl` 1~4번 전체(SSRF·포트·URL 개인정보·토큰·1회성 동작 주소·유사 도메인 `caution`)를 요청 전 다시 적용한다. 또한 **차단 사유 코드(9종 전체)를 가리지 않고 `blocked`로 분류된 모든 링크의 비밀값·쿼리·경로는 저장하거나 화면에 노출하지 않고**, 호스트가 있는 주소는 `https://<호스트>/[보안상 가려진 경로]`로, 호스트가 없는 스킴 차단 주소(`javascript:`, `data:`, `file:`, `blob:`, `about:`, `intent:`)는 `<스킴>://[보안상 가려진 주소]`로만 남긴다. 기준 구현은 라디오 제작기의 [`checkUrl`, `isGlobalUnicastIp`, `safeFetch`](../../../tools/라디오제작/lib/자료큐시트.mjs)와 마스터 설계 4-2절 바깥 읽기 갈래 규칙이다.
 3. **Hard Cap 3 및 집합 분할 불변식:** 메인 카드는 어떤 입력, 저장값, 살리기, 다시 거르기에서도 3장을 넘지 않는다. 상한은 고정 상수(`MAIN_CAP = 3`)이며 옵션으로 바꿀 수 없고, 화면 그리기도 다시 3장으로 자른다. 입력한 모든 `itemId`는 메인, 버림함 5묶음, 읽지 못한 자료, 열지 않은 링크, 읽는 중(`pending`, 메모리 진행 중에만 존재) 가운데 중복 없이 정확히 한 집합에만 속한다(집합 분할 불변식). 남길 글이 3건이 안 되면 모자란 대로 보이고 점수 낮은 글로 채우지 않는다.
 4. **기기 TTS 0줄:** `speechSynthesis`, `SpeechSynthesisUtterance`를 Filter 코드(`experiences/synk-filter/**`, `desktop/src/products/filter.manifest.cjs`, `desktop/src/filter-storage.cjs`)에 한 줄도 두지 않는다. 1단계는 소리 없이 텍스트 대본만 내고, 2단계 오디오는 서버에서 고품질 보이스로 만든 파일만 재생한다. 정적 검사와 실기 QA(재생 함수 감시 호출 0건)로 확인한다.
-5. **최소 자료 모양 4원칙 및 웹 저장소 격리:** ① 모든 저장 열쇠는 `compartmentId: 'personal'`을 필수로 달아 칸을 물리 분리한다(Filter는 1단계 웹과 2단계 PC 모두 `personal` 전용으로 고정하며, PC 곁창 다리 호출은 렌더러 인자가 아니라 메인이 `workId` 작업 표에서 `personal`을 강제 결정한다). 웹 1단계 기본 저장은 공용 PC 열람과 같은 탭 타 체험 이동 시의 저장소 접근을 원천 차단하기 위해 **순수 메모리(JavaScript RAM) 전용(`pagehide` 시 즉시 0바이트 소멸, `localStorage` 0바이트 — Think 넘김도 기본 모드에서는 디스크 저장 금지!)**으로 두고, 개인 기기에서 기록 유지를 원하는 사용자만 Web Locks 지원 브라우저에서 명시적 Opt-in(`persistLocal: true`, `localStorage`)을 켤 수 있게 한다(Opt-in 시 `synk.im` 동일 출처 저장소 경계는 T2 전 `https://filter.synk.im/` 독립 하위 도메인 분리 전까지 저장소 내 타 체험 코드의 `localStorage`/`sessionStorage` 키 열거(`Object.keys`, `storage.key`) 및 `synk.filter.` 접근 0건 정적 검사로 관리하고, 화면 고지로 안내한다). ② 외부 AI, 음성, 링크 읽기 호출은 단일 출구 한 곳으로만 나간다(웹 1단계는 `core/egress.mjs`와 서버 관문, 2단계 PC 곁창은 `window.synkFilter.ai.run`과 `web.read`로 넘기며 페이지 직접 네트워크는 0이다). 격리 메타 페처(`POST /filter/meta`)는 **쿠키가 자동 전송되지 않는 별도 무쿠키 호스트(`filter-meta.synk.im` 또는 Cloud Run 전용 오리진, `Cookie` 헤더 거절, CORS `credentials: omit`)**에 배치해 SYNK 로그인 세션을 원천 차단하고 전용 단기 서명 익명 토큰만 사용한다. 민감 원사실(`sensitive_raw`, **목표 입력과 외부 링크 추출 모두 포함**)과 제3자 글(`thirdParty: true`, 「내가 직접 쓴 메모」를 명시하지 않은 모든 붙여 넣은 `text` 기본 참)은 웹·PC 모두 외부 AI·TTS 전송을 차단하고 로컬 문장으로만 정리한다. ③ 목표와 항목 모두에 민감도 꼬리표(`daily_taste`, `work_strength`, `sensitive_raw`, `sensitive_derived`)와 `thirdParty`를 붙이며, 목표와 항목 저장 전 웹·PC 공통으로 신원 번호(R3) 검사를 통과시킨다. ④ 사용자 기록은 `subject_id`(로그인 시 고정 `m-<memberHash>`) 접두 열쇠와 폴더로 묶어 일반 `기록 모두 지우기` 시 Filter 메모리·로컬 저장·소유 넘김 항목·오디오 캐시를 지우되 본문·목표·주소가 없는 서버 원가 장부(열쇠: 로그인 계정 고정 `memberHash`)는 한도 우회 차단을 위해 당월 말까지 유지한다. **회원 탈퇴(계정 삭제) 및 `wipeMember` 시에는 계정 탈퇴 훅이 서버 원가 장부의 `memberHash`를 즉시 삭제하고 당일 전체 상한 합계 숫자만 비식별로 남긴다.** 브라우저 콘솔과 서버 로그에는 주소, 제목, 목표, 본문을 평문으로 남기지 않는다(닫힌 사건 코드와 숫자만).
+5. **최소 자료 모양 4원칙 및 웹 저장소 격리:** ① 모든 저장 열쇠는 `compartmentId: 'personal'`을 필수로 달아 칸을 물리 분리한다(Filter는 1단계 웹과 2단계 PC 모두 `personal` 전용으로 고정하며, PC 곁창 다리 호출은 렌더러 인자가 아니라 메인이 `workId` 작업 표에서 `personal`을 강제 결정한다). 웹 1단계 기본 저장은 공용 PC 열람과 같은 탭 타 체험 이동 시의 저장소 접근을 원천 차단하기 위해 **순수 메모리(JavaScript RAM) 전용(`pagehide` 시 즉시 0바이트 소멸, `localStorage` 0바이트 — Think 넘김도 기본 모드에서는 디스크 저장 금지!)**으로 두고, 개인 기기에서 기록 유지를 원하는 사용자만 Web Locks 지원 브라우저에서 명시적 Opt-in(`persistLocal: true`, `localStorage`)을 켤 수 있게 한다(Opt-in 시 `synk.im` 동일 출처 저장소 경계는 T2 전 `https://filter.synk.im/` 독립 하위 도메인 분리 전까지 저장소 내 타 체험 코드의 `localStorage`/`sessionStorage` 키 열거(`Object.keys`, `storage.key`) 및 `synk.filter.` 접근 0건 정적 검사로 관리하고, 화면 고지로 안내한다). ② 외부 AI, 음성, 링크 읽기 호출은 단일 출구 한 곳으로만 나간다(웹 1단계는 `core/egress.mjs`와 서버 관문, 2단계 PC 곁창은 `window.synkFilter.ai.run`과 `web.read`로 넘기며 페이지 직접 네트워크는 0이다). 격리 메타 페처(`POST /filter/meta`)는 **쿠키가 자동 전송되지 않는 별도 무쿠키 호스트(`filter-meta.synk.im` 또는 Cloud Run 전용 오리진, `Cookie` 헤더 거절, CORS `credentials: omit`)**에 배치해 SYNK 로그인 세션을 원천 차단하고 전용 단기 서명 익명 토큰만 사용한다. 민감 원사실(`sensitive_raw`, **목표 입력과 외부 링크 추출 모두 포함**)과 제3자 글(`thirdParty: true`, 「내가 직접 쓴 메모」를 명시하지 않은 모든 붙여 넣은 `text` 기본 참)은 웹·PC 모두 외부 AI·TTS 전송을 차단하고 로컬 문장으로만 정리한다. ③ 목표와 항목 모두에 민감도 꼬리표(`daily_taste`, `work_strength`, `sensitive_raw`, `sensitive_derived`)와 `thirdParty`를 붙이며, 목표와 항목 저장 전 웹·PC 공통으로 신원 번호(R3) 검사를 통과시킨다. ④ 사용자 기록은 `subject_id`(로그인 시 고정 `m-<memberHash>`) 접두 열쇠와 폴더로 묶어 일반 `기록 모두 지우기` 시 Filter 메모리·로컬 저장·소유 넘김 항목·오디오 캐시를 지우되 본문·목표·주소가 없는 서버 원가 장부(열쇠: 로그인 계정 고정 `memberHash`)는 한도 우회 차단을 위해 당월 말까지 유지한다. **회원 탈퇴(계정 삭제) 및 PC 회원 삭제(`wipeStored`) 시에는 계정 탈퇴 훅이 서버 원가 장부의 `memberHash`를 즉시 삭제하고 당일 전체 상한 합계 숫자만 비식별로 남긴다.** 브라우저 콘솔과 서버 로그에는 주소, 제목, 목표, 본문을 평문으로 남기지 않는다(닫힌 사건 코드와 숫자만).
 6. **고위험 조언 생성 금지 (로컬·다듬기 공통):** 카드의 로컬 사실 문장 선별, 행동 줄, 다듬은 문장 어디에서나 매수, 매도, 투자, 복용, 처방을 권하는 문장이나 소송 결과 단정이 나오면 해당 문장을 즉시 제외·로컬 안전 문장으로 대체한다. 행동 줄은 닫힌 문장 6종만 쓴다. 준비서 예시 목표인 「개인 투자 리스크 관리」에서도 Filter는 소식을 골라 줄 뿐 판단을 대신하지 않는다.
 
 ### 0.2 프리런치(손님 0명, T0와 T1) 제외 이론 경계 (P2 후속 기록)
@@ -42,7 +43,7 @@
 - 다듬기 응답이 Fact-Lock(원문에 없는 숫자, 날짜, 고유명사, 주소 또는 타 카드 넌스 혼입), 고위험 지시 금지, 문구 규칙 가운데 하나라도 어기면 그 카드만 로컬 문장으로 되돌린다.
 - 1인 일·월 또는 전체 하루 원가 상한에 닿으면 서버 원자 예약이 거절되어 외부 호출을 0으로 하고 로컬 조립으로 끝낸다(`BUDGET_DAILY_LIMIT` / `BUDGET_MONTHLY_LIMIT` / `BUDGET_GLOBAL_LIMIT`).
 - 저장값이 손상되었거나 모르는 필드가 있으면 덮어쓰지 않고 읽기 전용으로 연다(`STORAGE_LOCKED`). 메인이 3장을 넘는 저장값은 읽을 때 위 3장만 남기고 나머지를 `over_cap_score`로 내린다.
-- PC 곁창에서 회원이나 세대가 바뀌면(`AUTH_CHANGED`) 수명주기 버스가 곁창을 닫고 메모리 칸 저장소와 진행 중 호출, 특징 꾸러미를 비운다(같은 회원의 토큰 갱신과 같은 세대 안의 확인 중 상태에서는 곁창과 쓰던 글을 유지한다). 직접 작업의 제3자 여부가 「아직 모름」이면 첫 외부 문턱(`ai.run`, `web.read`, `link.open`, 외부 AI를 부르는 `relay.offer`)에서 메인의 네이티브 확인 창 확인을 받기 전까지 외부 호출 0건을 유지한다.
+- PC 곁창에서 회원이나 세대가 바뀌면(`AUTH_CHANGED`) 수명주기 버스가 곁창을 닫고 메모리 칸 저장소와 진행 중 호출, 특징 꾸러미를 비운다(같은 회원의 토큰 갱신과 같은 세대 안의 확인 중 상태에서는 곁창과 쓰던 글을 유지하고, 확인 중인 동안의 호출만 `SIGN_IN_REQUIRED`, 전환 중에 누른 호출은 `ACCOUNT_SWITCHING`으로 거절된다). 직접 작업의 제3자 여부가 「아직 모름」이면 첫 외부 문턱(`ai.run`, `web.read`, `link.open`, 외부 AI를 부르는 `relay.offer`)에서 메인의 네이티브 확인 창 확인을 받기 전까지 외부 호출 0건을 유지한다. 「아니요」로 답한 뒤에도 문턱마다 보내는 글을 확인한 글 묶음과 줄 단위로 대어, 묶음에 없는 줄이 합쳐 200자를 넘으면 다시 묻는다(199자씩 나눠 붙여도 합으로 센다). 한 번 「예」가 되면 창을 비울 때까지 참이다(마스터 [3-2절](솔리오_통합합류_마스터설계_20261209.md#3-2-작업-표와-공통-페이로드) 꼬리표 차례 2번, 섞인 창의 처리는 2.1절).
 - 어떤 실패에서도 목표, 학습 가중, 지난 기록을 1바이트도 훼손하지 않고 닫힌 오류 코드와 사람 한국어 안내로 멈춘다.
 
 ---
@@ -60,13 +61,13 @@
 | 항목 | 1단계 MVP | 2단계 확장 |
 |---|---|---|
 | 입력 | 수동 드롭존: 링크, 유튜브 주소, 단톡방 글 뭉치 (한 번 50건, 하루 100건) | 자동 피드 최대 15개(RSS, 유튜브 채널, 뉴스레터 전달 주소)와 PDF, 피드 포함 하루 100건 |
-| 목표 | Filter 안에서 직접 적는 목표 최대 3개 (모티프와 같은 모양) | 모티프 `focus_goals`가 정본, 자동 동기화 (쟁점 4 확정) |
+| 목표 | Filter 안에서 직접 적는 목표 최대 3개 (모티프와 같은 모양) | 모티프 `focus_goals`가 정본. Filter는 모티프 포트 `readGoals`로 읽기만 하고 쓰지 않음 (쟁점 4 확정, 3.2절) |
 | 링크 읽기 | 격리된 서버 메타 페처 (쟁점 1 확정) | PC 곁창은 본체 게이트웨이 바깥 읽기 갈래(`web.read`), 서버를 거치지 않음(Shield 1단계 완료 뒤 개통, 그 전에는 드롭존만) |
 | 거름 엔진 | 이 기기의 규칙과 점수 (0원) | 선택 경량 분류와 임베딩 (본체 게이트웨이 `ai.run`) |
 | 카드와 대본 | 로컬 조립, 상위 3건 다듬기는 하루 2회까지 (쟁점 3 확정 상한 안) | Pick 문체 기준(`pick.style`) 반영, 다듬기는 본체 게이트웨이 `ai.run` |
 | 브리핑 | 3분 텍스트 대본 (소리 없음, 기기 TTS 0줄) | 3분 오디오 (Chirp 3 HD 기본 보이스, 쟁점 2 확정, 배속, 마디 이동, 화면 꺼짐 재생), 지정 시각 준비 |
 | 버림함 | 사유별 묶음, `살리기`, 학습 | 같음 |
-| 생태계 | Think는 같은 출처 넘김, 일감은 복사로 대신 | 솔리오 곁창 공장 직결(`synk-companion://filter/`): `relay`로 Think 넘김(6단계), Shield 주소 검사, 커스텀 「작업 흐름」 묶음과 `Ctrl+K`. `Filter → 일감 확인`은 일감 `personal` 칸 분리(마스터 7단계) 뒤 개통 |
+| 생태계 | Think는 같은 출처 넘김(Think 웹에 받기가 생기기 전에는 정리 문구 복사, 3.4절), 일감은 복사로 대신 | 솔리오 곁창 공장 직결(`synk-companion://filter/`): `relay`로 Think 넘김(6단계), Shield 주소 검사, 커스텀 「작업 흐름」 묶음과 `Ctrl+K`. `Filter → 일감 확인`은 일감 `personal` 칸 분리(마스터 7단계) 뒤 개통 |
 | 칸 | `personal`만 | `personal` 전용 (메인 창이 `company` 칸이어도 Filter 곁창은 늘 `personal` 작업 표) |
 | 저장 | 순수 메모리 기본 (개인 기기 `localStorage` 선택 Opt-in) | PC 곁창은 메모리 칸(`synk-filter-m-<memberHash>-personal`), 영구 자료는 메인 `userData/Filter/m-<memberHash>/personal/`에만 |
 
@@ -90,7 +91,7 @@
 드롭존 입력
  → intake.mjs          항목 나누기, 주소 정규화, 붙여 넣은 글 개인정보 가림, 하루 상한
  → url-guard.mjs       스킴, 자격 증명, IP 표기, 유사 도메인 1차 판정, Shield 어댑터 자리
- → 링크 읽기           1단계 서버 메타 페처(쟁점 1 확정), 2단계 PC 로컬 페처
+ → 링크 읽기           1단계 서버 메타 페처(쟁점 1 확정), 2단계 PC 본체 게이트웨이 바깥 읽기 갈래(메타 태그만)
  → extract.mjs         HTML이나 글에서 특징 꾸러미만 뽑음, 본문은 여기서 버림
  → dedupe.mjs          같은 주소, 같은 소식, 이미 본 소식, 광고와 보도자료, 낚시성과 내용 없는 글
  → relevance-scorer    목표 관문, 행동 영향도, 시급성, 신규성, 학습 가중
@@ -114,10 +115,10 @@
 | `url` | 정규화 주소, 2,048자 (단, **사유 코드 9종 전체의 `blocked` 항목은 모두** 비밀값·쿼리·경로를 제거해 호스트가 있으면 `https://<호스트>/[보안상 가려진 경로]`, 호스트가 없는 스킴 차단이면 `<스킴>://[보안상 가려진 주소]`만 저장) | 이 기기에만 저장 |
 | `canonicalUrl` | 같은 사이트 canonical 주소(있을 때, `blocked`면 `null`) | 이 기기에만 저장 |
 | `sourceKey` | 출처 식별 키(일반 매체는 등록 도메인 eTLD+1, 네이버·다음 포털 기사는 경로 내 언론사 ID 또는 호스트명, `youtube`는 정규화 채널명 `ytch:<author_name>`, 주소 없는 `text`는 `null`로 출처 2장 상한·편향 제외) | 저장 |
-| `siteName`, `title` | 40자, 160자 (URL·유튜브 oEmbed `author_name`·붙여 넣은 글 모두 개인정보 9종을 `[전화번호]` 등 사람 표기로 치환) | 저장 |
+| `siteName`, `title` | 40자, 160자 (URL·유튜브 oEmbed `author_name`·붙여 넣은 글 모두 개인정보 9종을 `[연락처 1]` 등 사람 표기로 치환) | 저장 |
 | `publishedAt` | ISO 또는 `null` | 저장 |
 | `lede` | `min(160자, 원문 글자수의 15%)` 상한(`og:description`이나 첫 문단, 개인정보 9종 마스킹 완료. 외부 기사 250자 미만·`thirdParty: true` 250자 미만 `text`·`nosnippet`·`meta_only`는 빈 문자열 `""`) | **메모리 전용** |
-| `features` | `{ terms: 상위 120개 { term, zones: ('title'|'lede'|'body')[], count }, factSentences: 250자 이상 15% 이내 또는 thirdParty:false 사용자 text 80자 이상 최대 3개 각 60자 이내, ledeSimHash: 64비트 | null, signals, stats }` | **메모리 전용** (`scoreTerms`·`ledeSimHash`·`stats`로 7일 저장 동등 보존) |
+| `features` | `{ terms: 상위 120개 { term, zones: ('title'\|'lede'\|'body')[], count }, factSentences: 250자 이상 15% 이내 또는 thirdParty:false 사용자 text 80자 이상 최대 3개 각 60자 이내, ledeSimHash: 64비트 \| null, signals, stats }` | **메모리 전용** (`scoreTerms`·`ledeSimHash`·`stats`로 7일 저장 동등 보존) |
 | `pastedText` | 20,000자 | **메모리 전용**, 특징 추출 뒤 바로 버림 |
 | `urlVerdict` | `safe`, `caution`, `block`, `unknown` | 저장 |
 | `fetchState` | `ok`, `meta_only`, `unreadable`, `blocked`, `not_needed`, `pending`(메모리 진행 전용) | 저장 (`pending` 제외) |
@@ -135,7 +136,7 @@
 | `duplicate` (중복이거나 이미 본 글) | `dup_url`, `dup_title`, `seen_before` |
 | `promo_lowq` (광고와 낚시성 글) | `promo_wire`, `promo_disclosure`, `promo_affiliate`, `lowq_clickbait`, `lowq_thin` |
 | `user_discard` (직접 치운 글) | `user_discard` |
-| `unreadable` (읽지 못한 자료, 버림 아님) | `fetch_failed`, `fetch_timeout`, `rate_limited`, `empty_text`, `too_large` |
+| `unreadable` (읽지 못한 자료, 버림 아님) | `fetch_failed`, `fetch_timeout`, `rate_limited`, `empty_text`, `too_large`, `egress_blocked`(2단계 PC에서 창의 제3자 표시나 등급 때문에 게이트웨이가 읽기를 막음, 2.1절) |
 | `blocked` (열지 않은 링크, 버림 아님) | `scheme_blocked`, `port_blocked`, `private_network`, `credentials_in_url`, `nonstandard_ip`, `url_pii_or_token`, `one_shot_action_url`, `redirect_blocked`, `phishing_listed` |
 
 **목표 `Goal`:** `{ goalId: g1~g3, text: 2~40자, keywords: 8개까지 각 20자, exclude: 8개까지, sensitivity: 'daily_taste' | 'work_strength' | 'sensitive_derived' | 'sensitive_raw', thirdParty: boolean, goalVersion: SHA-256 앞 12자, updatedAt }`. 목표 글과 열쇠말은 사용자가 직접 적은 선언이라 학습이 지우거나 바꾸지 못한다. 1단계 웹 목표 입력·수정 경로에서도 `packages/synk-pii-rules/index.mjs`를 실행해 기본값은 `daily_taste`·`thirdParty: false`로 두되, 신원 번호가 검출되면 평문 저장을 차단(`VALUE` 또는 마스킹)하고 `sensitivity: 'sensitive_raw'`로 자동 승격하며 민감·제3자 표시 체크박스를 함께 제공한다. `goalVersion`은 정규화된 `(text, sorted(keywords), sorted(exclude))`의 내용 해시(SHA-256 앞 12자)여서 고쳤던 목표를 원래대로 되돌리면 옛 판본 사건이 결정적으로 다시 살아난다.
@@ -148,7 +149,8 @@
 
 - 붙여 넣은 덩이에서 주소마다 항목 하나를 만든다. 카카오톡 공유처럼 주소 바로 윗줄(120자 이하)은 그 주소의 `titleHint`로 두었다가, 링크를 못 읽었을 때 제목 대신 쓴다.
 - 주소가 없는 글 덩이는 80자 이상일 때만 `text` 항목이 되고, 짧은 잡담 줄은 항목으로 세지 않는다.
-- **저장 전 비식별 가림과 `thirdParty` 보수적 판정 (웹·PC 공통):** 공용 ESM 모듈 `packages/synk-pii-rules/index.mjs`(`desktop/renderer/solio-mentor-model.mjs` 9종 규칙을 순수 ESM 정본으로 공유하며 동등성 단위 시험으로 100% 일치 보장)를 사용해 목표(`Goal`)와 붙여 넣은 글(`text`), `titleHint`는 물론 **링크에서 읽은 `title`·`siteName`·`lede`·`factSentences`까지 모두** 저장 전 사람이 읽는 고정 표기(`[전화번호]`, `[이메일]`, `[이름]` 등)로 치환하고, 신원 번호(주민번호·외국인등록번호)가 나오면 `sensitivity: 'sensitive_raw'`로 올린다. 붙여 넣은 `text` 항목은 개인정보 패턴이 없는 단톡방·뉴스레터 복사본도 보호하기 위해 **사용자가 「내가 직접 쓴 메모」를 명시 선택하지 않으면 기본 `thirdParty: true`**로 설정한다(공개 `url`/`youtube` 항목의 초기값은 `daily_taste`, `thirdParty: false`이며 신원 번호 검출 시 `sensitive_raw`로 승격). `sensitive_raw` 또는 `thirdParty: true` 항목·목표는 웹·PC 어디서든 외부 AI 다듬기·외부 TTS로 절대 나가지 않고 로컬 문장으로만 정리한다.
+- **저장 전 비식별 가림과 `thirdParty` 보수적 판정 (웹·PC 공통):** 공용 ESM 모듈 `packages/synk-pii-rules/index.mjs`(`desktop/renderer/solio-mentor-model.mjs` 9종 규칙을 순수 ESM 정본으로 공유하며 동등성 단위 시험으로 100% 일치 보장)를 사용해 목표(`Goal`)와 붙여 넣은 글(`text`), `titleHint`는 물론 **링크에서 읽은 `title`·`siteName`·`lede`·`factSentences`까지 모두** 저장 전 사람이 읽는 고정 표기(규칙 원천이 지금 쓰는 꼴인 `[연락처 1]`, `[이메일 1]`, `[사람 1]`, `[고객사 A]` 등)로 치환하고, 신원 번호(주민번호·외국인등록번호)가 나오면 `sensitivity: 'sensitive_raw'`로 올린다. 붙여 넣은 `text` 항목은 개인정보 패턴이 없는 단톡방·뉴스레터 복사본도 보호하기 위해 **사용자가 「내가 직접 쓴 메모」를 명시 선택하지 않으면 기본 `thirdParty: true`**로 설정한다(공개 `url`/`youtube` 항목의 초기값은 `daily_taste`, `thirdParty: false`이며 신원 번호 검출 시 `sensitive_raw`로 승격). `sensitive_raw` 또는 `thirdParty: true` 항목·목표는 웹·PC 어디서든 외부 AI 다듬기·외부 TTS로 절대 나가지 않고 로컬 문장으로만 정리한다.
+- **공용 규칙을 불러오는 길 (2026-12-09 origin 대조):** `packages/`에는 지금 `atlas`, `genie`, `motif`만 있고, 9종 규칙의 원천은 `desktop/renderer/solio-mentor-model.mjs`의 `anonymize`다(본체 `solio-mentor-anonymizer.cjs`가 그대로 다시 내보낸다). 그런데 웹 Proof와 Think 페이지는 자기 폴더 밖 모듈을 불러오지 않고, PC 곁창은 명세의 `entry.dir`(`experiences/synk-filter`)만 앱에 묶으며 자기 입구 밖 요청을 모두 취소한다(마스터 [5-7절](솔리오_통합합류_마스터설계_20261209.md#5-7-곁창-공장)). 그래서 화면은 패키지를 직접 불러오지 않고 `experiences/synk-filter/vendor/synk-pii-rules.mjs`에 바이트 그대로 둔 사본을 불러오며, 서버 함수만 패키지를 직접 쓴다. 시험이 사본과 패키지의 바이트가 같은지, 같은 시험 글을 패키지와 멘토 모델 `anonymize`에 넣었을 때 가린 결과가 같은지 대조하므로 한쪽만 고치면 시험이 깨진다. 멘토 모델이 패키지를 다시 내보내도록 바꾸는 일은 솔리오 쪽에 요청한다(4.2절).
 - 한 번에 50항목, 하루 100항목(메타 서버가 필요한 URL 100건은 서버 당일 토큰·IP 카운터로 강제하며, 원가 0원인 순수 메모리 모드의 로컬 붙여 넣기 `text` 100항목은 공용 PC 무흔적 보호를 위해 현재 세션·Opt-in 시 1일 UX 상한으로 집행), 글 덩이 20,000자, 주소 2,048자를 넘으면 넘친 만큼 받지 않고 `TOO_MANY_ITEMS` 또는 `DAILY_LIMIT` 안내를 띄운다.
 
 **주소 정규화:** 스킴과 호스트 소문자, 기본 포트와 조각(`#`) 제거, 추적 인자 제거(닫힌 목록 `utm_*`, `fbclid`, `gclid`, `igshid`, `si`, `mc_cid`, `mc_eid`, `ref_src`, `spm`). 읽기용 `fetchUrl`과 중복 판정용 `dedupeKey`를 따로 둔다. `dedupeKey`는 위 정규화에 `www.`, `m.` 떼기, AMP 꼴 정리를 더하고, 유튜브는 `yt:<영상 ID>`(`youtu.be`, `watch?v=`, `/shorts/` 모두 같은 열쇠)로 만든다.
@@ -169,6 +171,8 @@
 **링크 읽기 계약** (1단계는 격리 서버 함수 `POST /filter/meta`로 확정, 쟁점 1. 2단계 PC 곁창은 본체 게이트웨이 바깥 읽기 갈래 `web.read`로 통일)
 
 - **요청 및 무쿠키 호스트 자격 격리:** 1단계 웹은 동일 포털 묶음의 호스트 충돌과 20초 조기 거르기를 함께 해결하기 위해 **같은 호스트끼리 라운드 로빈 분산한 5건 소배치(최대 동시 배치 2개, 권장 `application/x-ndjson` 건별 스트리밍)**로 요청한다. **격리 메타 페처는 쿠키가 절대 자동 첨부되지 않는 별도 무쿠키 호스트(`https://filter-meta.synk.im` 또는 Cloud Run 전용 오리진, `Cookie` 헤더 수신 시 400 거절, CORS `credentials: omit`, `Authorization: Bearer <metaToken>` 전용)**에 배치해 SYNK 로그인 세션 전송을 브라우저 수준에서 원천 차단한다(로그인 세션은 오직 URL을 읽지 않는 다듬기 관문 `POST /filter/refine`에만 전송한다). `POST /filter/meta-token`은 당일 `dayKey`(새벽 04:00) 만료 **24시간 수명 서명 익명 토큰**을 발급하며(IP당 분당 10회 발급 상한, 429 초과 시 브라우저는 기존 유효 토큰을 재사용하거나 안내 표시), 2단계 PC는 `window.synkFilter.web.read({ workId, url })`로 단건씩 게이트웨이 바깥 읽기 갈래에 넘긴다.
+- **2단계 PC의 읽기 결과:** `web.read`는 마스터 [4-2절](솔리오_통합합류_마스터설계_20261209.md#4-2-ai-출구-게이트웨이)대로 메타 태그만 돌려주고 본문은 남기지 않는다. 그래서 PC의 특징 꾸러미는 곁창 페이지가 제목과 설명 글만 `extractFeatures`에 넣어 만든 작은 꾸러미다. 설명 글은 대개 250자 아래라 사실 발췌가 0줄이고, 본문 낱말이 없는 만큼 채점도 웹보다 거칠다. 본체가 본문으로 특징 꾸러미를 만들어 주고 본문은 바로 버리는 선택지는 합류 틀 담당에게 요청한다(4.2절). 게이트웨이가 주소 규칙으로 읽기를 거절하면 그 항목은 `blocked`의 같은 사유로, 가림 엔진 멈춤과 혼잡(`EGRESS_GUARD_DOWN`, `EGRESS_BUSY`)과 시간 초과는 `unreadable`의 `fetch_failed`와 `fetch_timeout`으로 둔다. 창의 제3자 표시나 등급 때문에 막히면(`EGRESS_BLOCKED`) 안전하지 않은 주소가 아니므로 `blocked`에 넣지 않고 `unreadable`의 `egress_blocked`로 둔다.
+- **다른 사람 글이 섞인 창 (2단계 PC):** 곁창의 외부 호출은 그 창이 든 모든 작업 표를 넣은 확정값으로 판정한다(마스터 [3-2절](솔리오_통합합류_마스터설계_20261209.md#3-2-작업-표와-공통-페이로드) 요청 판정 차례 1번). 그래서 단톡방 글을 그대로 붙여 넣고 메인의 확인 창(「이 글에 고객 같은 다른 사람의 글이 들어 있나요?」)에 「예」로 답한 창은 창을 비울 때까지 링크 읽기와 원문 열기가 마스터 [4-2절](솔리오_통합합류_마스터설계_20261209.md#4-2-ai-출구-게이트웨이) 제3자 참 처리표대로 막히고(확인 기록이 있어도 같다), 다듬기와 낭독도 0.1절 5번대로 하지 않는다. 그 창에서 Filter는 카드와 대본을 로컬 문장으로 내고, 원문 주소는 글로만 보이며, `MIXED_WINDOW` 안내 한 줄을 띄운다. 이를 피할 길로, 붙여 넣은 덩이에 주소 밖의 글이 80자 넘게 있으면 첫 외부 호출 전에 「링크만 넣기」와 「모두 넣기」를 고르게 한다(문구는 5.1절 네온 확정 대기). 링크만 넣으면 둘레 글과 제목 힌트를 페이지 RAM에서 바로 버리고 주소만 남기므로, 사람이 확인 창에 「아니요」로 답할 수 있다. 1단계 웹은 서버에 주소만 보내므로 이 고르기를 두지 않는다. 주소 문자열만 나가는 읽기와 열기를 창 전체 제3자 표시와 따로 판정해 달라는 요청은 4.2절에 있다.
 - 안전 받기는 라디오 `safeFetch` 및 마스터 4-2절 바깥 읽기 갈래와 같게 한다: 최초 주소와 매 리다이렉트 `Location` 홉(1단계 5홉, 2단계 PC 3홉) 및 추출된 `canonicalUrl`에 `checkUrl`과 `guardUrl` 1~4번 전체(SSRF·포트·URL PII/토큰·1회성 동작 주소·유사 도메인 `caution`)를 **요청 전** 다시 실행하고, 중간 홉에서 차단되면 즉시 중단해 `blocked`(`redirect_blocked`, `finalUrl: null`, 마스킹된 `displayUrl`)를 반환하며, `caution`이 한 홉이라도 걸리면 `mergeVerdict`로 `urlVerdict: 'caution'`을 올려 반환한다. DNS를 직접 해석해 모든 IP가 전역 유니캐스트일 때만 커스텀 소켓 `lookup` 고정으로 검증한 IP에 직접 연결(SNI와 `Host`만 원래 이름, 2차 DNS 질의 0회), `https`에서 `http`로 내려가면 차단, HTML 상한 1단계 서버 2MB(2단계 PC 바깥 읽기 갈래 앞 512KB), 주소당 전체 8초와 유휴 4초, 쿠키와 저장소가 없는 별도 메모리 세션, GET만, 허용 형식 `text/html`, `application/xhtml+xml`, oEmbed의 `application/json`.
 - **남용 상한, 호스트 대기열 및 단일 인스턴스 카운터(초기값):** 요청당 동시 6개(호스트당 요청 내 동시 2개, 서버 전체 동일 호스트 동시 4개·초당 2회 — **단, 동일 호스트 초과분은 즉시 거절하지 않고 최대 6초 토큰 버킷 대기열로 페이싱해 동일 포털 링크 20건 묶음이 정상 통과하게 하고, 6초 초과 대기분만 `FETCH_RATE_LIMIT_MINUTE` 반환**), 당일 서명 토큰당 분당 60개·하루 100개, IP당 분당 120개·하루 400개, 토큰 발급 IP당 분당 10회, 전체 하루 20,000개. 1단계(T0~T1)는 **`max-instances=1` 단일 인스턴스(사설망 VPC 연결 없음)** 프로세스 메모리 카운터로 서비스 전체 상한을 100% 정확히 집행하고, 추후 다중 인스턴스 확장 시에는 VPC가 필요 없는 퍼블릭 TLS KV(Upstash HTTPS REST)로 전환한다. 호스트 카운터 열쇠도 평문 호스트명 대신 **부팅 시 휘발 키 기반 `HMAC-SHA256(host)`**만 사용해 주소 0바이트 저장을 지킨다. `FETCH_RATE_LIMIT_MINUTE`(분당 초과, `Retry-After` 초 반환)는 **일일 카운터를 차감하지 않으며**, 클라이언트가 `pending` 상태를 유지한 채 세대 `(subjectId, wipeEpoch, dayKey)` 대조 아래 **최대 2회(15초→30초 백오프)** 자동 재시도한 뒤에도 실패하면 `unreadable`(`rate_limited`)로 종결한다. 일일 상한 초과는 `FETCH_RATE_LIMIT_DAILY`로 즉시 `unreadable`(`rate_limited`) 종결한다.
 - **기다림 상한 및 전 배치 세대 펜스:** 소배치 요청을 시작할 때의 `(subjectId, wipeEpoch, dayKey)`를 잡아 두고, **20초 이전 정상 첫 결과와 20초 이후 늦은 응답 및 자동 재시도 응답 모두** 도착 시점의 `(subjectId, wipeEpoch, dayKey)`가 현재와 **100% 일치할 때만** 반영한다(그사이 기록을 지웠거나 로그아웃·계정 전환·같은 계정 재로그인으로 `wipeEpoch`가 올랐으면 즉시 폐기!). 20초가 지나도 남은 링크가 있으면 미도착 링크는 `pending`으로 표시하고 도착한 글만으로 먼저 거른 뒤, 뒤늦게 도착한 글은 같은 날 다시 거르기(교체 문턱 0.10, 직접 치운 글 부활 금지)로 합친다.
@@ -182,7 +186,7 @@
 **`extractFeatures({ html 또는 text, url, kind, thirdParty }) → { title, siteName, publishedAt, lede, sensitivity, features }`**
 
 - 글자 위치(`firstPos`) 없는 구역별 낱말 빈도 **상위 120개(`{ term, zones: ('title'|'lede'|'body')[], count }`, 세션 메모리와 7일 저장 동일 상한!)**, `lede`(`min(160자, 원문 15%)`, 마스킹 완료) 및 첫 문단 `ledeSimHash`(64비트), 짧은 사실 발췌 최대 3개(각 60자 이내 — 외부 기사 및 `thirdParty: true` 붙여 넣기 `text`는 원문 250자 이상·전체 15% 이내에 한함, `thirdParty: false` 직접 메모 `text`만 80자 이상 허용), `title`·`siteName`·`lede`·`factSentences` 전체 개인정보 9종 비식별 마스킹 및 신원 번호 검출(`sensitivity: 'sensitive_raw'` 명시 반환!) + 고위험 조언 문장 사전 배제, 문장 공출현(`coTerms` 최대 32개)·날짜·개체 수 `signals`, `stats`(`promoFlags` 포함)를 돌려준다. `meta_only`·`nosnippet`·외부 250자 미만·`youtube`는 본문을 제외하고 `title`·`siteName`만 처리한다.
-- 서버, PC 본체, 브라우저(붙여 넣은 글)가 같은 함수를 쓰므로 어느 길로 들어와도 본문 원문 전체는 이 함수 밖으로 나가지 않는다.
+- 1단계 서버(링크 본문), 2단계 곁창 페이지(게이트웨이가 돌려준 메타 글), 브라우저(붙여 넣은 글)가 같은 함수를 쓰므로 어느 길로 들어와도 본문 원문 전체는 이 함수 밖으로 나가지 않는다.
 
 ### 2.2 `dedupe.mjs` (중복 병합과 1차 탈락)
 
@@ -337,15 +341,15 @@
 
 - 하루 2회까지(로그인 전용) 새로 올라온 메인 카드 가운데 **`sensitive_raw`와 `thirdParty: true`가 아닌 카드와 목표만** 보낸다. **CSRF 방지**를 위해 `POST /filter/refine`은 엄격한 `Origin: https://synk.im` 검증과 커스텀 헤더(`X-SYNK-Filter-Client: 1`) 또는 `Authorization: Bearer` 인증을 필수로 요구한다.
 - **URL 재수신 폐기·동일 입력·멱등 요청(`idempotencyKey`):** 다듬기 관문(`POST /filter/refine`)은 URL을 다시 읽지 않고, 클라이언트 생성 **`idempotencyKey`(`rf_<UUID>`)**와 함께 카드마다 `sid`, 종류, 목표 표시 이름, 제목, 출처, 이미 검증된 짧은 사실 후보(**카드당 450자, 3장 합계 1,350자 이내**), `sensitivity`, `thirdParty`를 담는다(관문이 `sensitive_raw`·`thirdParty: true`를 독립 재검증·거절!). 같은 `(memberHash, idempotencyKey)` 재전송은 10분 휘발 메모리 멱등 표에서 기존 예약·처리 상태를 돌려줘 응답 유실 뒤 재시도로 하루 2회 기회를 중복 차감하거나 이중 과금하는 일을 막는다(본문·제목 영구 저장 0). 한 번 호출로 카드 셋과 대본 이음말을 함께 받고, 입력 **3,000토큰**과 출력 **1,200토큰**을 상한으로 둔다(7절 쟁점 3과 통일).
-- **카드별 고유 넌스 가림:** 웹 1단계는 브라우저 `core/egress.mjs`, 2단계 PC 곁창은 본체 게이트웨이 `ai.run`이 **카드마다 서로 다른 넌스(`⟪PII_<cardNonce>:종류:n⟫`)**로 9종 개인정보를 가려 보낸다. 응답에서 카드 A의 토큰이 카드 B에 섞이거나 모르는 넌스·깨진 조각이 나오면 해당 카드를 거절하고 로컬 문장으로 되돌린다.
-- **서버(또는 PC 게이트웨이)와 화면 2중 동일 입력 검사:** ① Fact-Lock: 보낸 **제목·사실 후보·목표 표시 이름·출처 이름**과 응답을 카드별 `sid`로 1:1 대조하고, **항목과 값의 짝 및 늘고 줆·연장/단축 방향성**(Proof `core/fact-lock.mjs` 그대로, 예: 「12일→20일 연장」을 「20일→12일 단축」으로 뒤집으면 거절!)을 검사한다. 대본 이음말에는 새로운 숫자·날짜·고유명사 삽입을 금지하고 Fact-Lock으로 확인한다. 영어→한국어 번역 시 수치·단위(`1.5 billion`↔`15억`) 및 날짜 정규화를 적용하고 고유명사는 영문 원표기 유지를 프롬프트로 강제한다. ② 고위험 지시 금지: 매수·매도·투자·복용·처방 권유와 소송 결과 단정. ③ 문구 규칙: 가운뎃점, 줄표, 빗금, 느낌표, 닫힌 AI 상투구 0. ④ 길이(`why` 90자 등). 하나라도 어기면 그 카드만 로컬 판으로 되돌리고 `factLock: reverted`로 적는다.
+- **카드별 고유 넌스 가림:** 웹 1단계는 브라우저 `core/egress.mjs`가 **카드마다 서로 다른 넌스(`⟪PII_<cardNonce>:종류:n⟫`)**로 9종 개인정보를 가려 보낸다. 응답에서 카드 A의 토큰이 카드 B에 섞이거나 모르는 넌스·깨진 조각이 나오면 해당 카드를 거절하고 로컬 문장으로 되돌린다. 2단계 PC 곁창은 본체 게이트웨이 `ai.run`이 가리는데, 게이트웨이는 호출마다 넌스 하나를 붙이므로(마스터 [4-2절](솔리오_통합합류_마스터설계_20261209.md#4-2-ai-출구-게이트웨이)) 같은 분리를 카드 셋을 조각 배열로 넘겨서 얻는다. 엔진이 조각마다 토큰 차례를 기억하고, 엄격 되살림(`strict`, `segment`)이 조각 밖 토큰이 섞인 카드를 원문으로 되돌린다. 그래서 명세 `egress`의 다듬기 목적은 엄격 되살림을 고른다. 조각 배열을 받지 못하는 가림 엔진으로 도는 동안에는 카드마다 따로 부른다(같은 원가 상한 안).
+- **서버(또는 PC 게이트웨이)와 화면 2중 동일 입력 검사:** ① Fact-Lock: 보낸 **제목·사실 후보·목표 표시 이름·출처 이름**과 응답을 카드별 `sid`로 1:1 대조하고, **항목과 값의 짝 및 늘고 줆·연장/단축 방향성**(Proof `core/fact-lock.mjs` 그대로, 예: 「12일→20일 연장」을 「20일→12일 단축」으로 뒤집으면 거절!)을 검사한다. 대본 이음말에는 새로운 숫자·날짜·고유명사 삽입을 금지하고 Fact-Lock으로 확인한다. 영어→한국어 번역 시 수치·단위(`1.5 billion`↔`15억`) 및 날짜 정규화를 적용하고 고유명사는 영문 원표기 유지를 프롬프트로 강제한다. ② 고위험 지시 금지: 매수·매도·투자·복용·처방 권유와 소송 결과 단정. ③ 문구 규칙: 가운뎃점, 줄표, 빗금, 느낌표, 닫힌 AI 상투구 0. ④ 길이(`why` 90자 등). 하나라도 어기면 그 카드만 로컬 판으로 되돌리고 `factLock: reverted`로 적는다. Proof 모듈은 2.1절과 같은 까닭으로 `experiences/synk-filter/vendor/proof/`에 `fact-lock.mjs`와 그것이 부르는 `segments.mjs`, `slop-rules.mjs`를 바이트 그대로 복사해 쓴다(셋은 다른 파일을 부르지 않는다). 다만 2026-12-09 origin의 Proof 사실 잠금은 수치가 든 절의 늘고 줆(증가, 감소, 확대, 축소 같은 서술어)만 방향으로 읽고 `연장`, `단축`, `앞당김`, `늦춤`은 읽지 않는다. 그래서 기간 방향은 Filter `brief-script.mjs`가 사실 잠금 뒤에 따로 본다(날짜 마디의 날짜 짝과 기간 낱말을 보낸 사실과 대조). Proof가 이 낱말을 방향 목록에 넣으면 Filter 쪽 검사를 지운다(Proof 판 요청, 4.2절).
 - 민감 목표(`sensitive_raw`)와 제3자 글(`thirdParty: true`)은 화면과 서버 관문·PC 게이트웨이 모두에서 `SENSITIVE_BLOCKED`(또는 `EGRESS_BLOCKED`)로 거절한다.
 - 서버는 요청과 응답을 저장하지 않는다. 첫 다듬기 전에 실제 전송 필드 5종을 정직하게 밝히는 외부 AI 고지를 한 번 보인다.
 
 **1단계와 2단계 소리 경계**
 
 - 1단계: 소리가 없다. `3분 브리핑 보기`는 대본을 화면에 펼치고 `들으면 약 3분` 같은 어림만 보인다. 기기 TTS는 0줄이다.
-- 2단계 (별도 후속 장): `3분 브리핑 듣기`를 누르거나 정한 시각에 서버가 Google Cloud TTS Chirp 3 HD(쟁점 2 확정, 목소리는 T0 블라인드 청취로 고름)로 마디마다 소리를 만들어 **즉시 반환하고 서버에는 저장하지 않는다.** PC는 `userData/Filter/m-<memberHash>/personal/audio/<hash>.mp3`에 7일 캐시(`media-src 'self'` 스킴 재생), 웹은 기본 메모리 모드(`persistLocal: false`)에서 메모리 Blob URL(탭 닫힘 시 소멸)로만 재생하고 개인 기기 Opt-in 사용자만 로컬 Cache Storage에 7일 보관한다. `기록 모두 지우기`, 로그아웃·계정 전환, `wipeMember` 시 오디오 캐시도 함께 통째 삭제한다. 민감 목표·제3자 글 카드는 외부 TTS로 보내지 않는다. 재생기는 배속(1.0, 1.25, 1.5, 2.0), 앞뒤 15초, 마디 건너뛰기, 화면 꺼짐 재생(Media Session)을 준다.
+- 2단계 (별도 후속 장): `3분 브리핑 듣기`를 누르거나 정한 시각에 서버가 Google Cloud TTS Chirp 3 HD(쟁점 2 확정, 목소리는 T0 블라인드 청취로 고름)로 마디마다 소리를 만들어 **즉시 반환하고 서버에는 저장하지 않는다.** PC는 `userData/Filter/m-<memberHash>/personal/audio/<hash>.mp3`에 7일 캐시(`media-src 'self'` 스킴 재생), 웹은 기본 메모리 모드(`persistLocal: false`)에서 메모리 Blob URL(탭 닫힘 시 소멸)로만 재생하고 개인 기기 Opt-in 사용자만 로컬 Cache Storage에 7일 보관한다. `기록 모두 지우기`, 로그아웃·계정 전환, 회원 삭제(`wipeStored`) 시 오디오 캐시도 함께 통째 삭제한다. 민감 목표·제3자 글 카드는 외부 TTS로 보내지 않는다. 재생기는 배속(1.0, 1.25, 1.5, 2.0), 앞뒤 15초, 마디 건너뛰기, 화면 꺼짐 재생(Media Session)을 준다. PC 곁창은 페이지 네트워크가 0이므로 소리도 `ai.run`으로 만드는데, 마스터 4-2절 목적별 가림 정책표에는 낭독 목적이 없고 소리에는 토큰을 되살릴 수 없다. 그래서 낭독 목적은 가리는 대신 거르는 줄(가림 대상이 나온 마디는 보내지 않고 화면에만 둠)로 합류 틀 담당에게 요청한다. 곁창 공장은 앱에 묶은 페이지 폴더만 `synk-companion://filter/`로 내주므로, `userData` 캐시의 소리를 같은 스킴의 `audio/` 아래로 내주는 명세 선택지도 함께 요청한다(4.2절).
 
 **1인 하루 원가 통제 (`core/budget.mjs`와 서버 원자 장부)**
 
@@ -364,14 +368,14 @@
 
 | 열쇠 | 내용 | 보관 |
 |---|---|---|
-| `synk.filter.v1.meta` | `{ subjectId, anonSubjectId: string | null, persistLocal: boolean, createdAt, wipeEpoch, activeCompartment: 'personal' }` | 기본 순수 메모리 (개인 기기 Opt-in 시 `localStorage`) |
+| `synk.filter.v1.meta` | `{ subjectId, anonSubjectId: string \| null, persistLocal: boolean, createdAt, wipeEpoch, activeCompartment: 'personal' }` | 기본 순수 메모리 (개인 기기 Opt-in 시 `localStorage`) |
 | `synk.filter.v1.<subjectKey>.personal.bundle` | `{ rev, profile, ruleExceptions(최대 50), rescuedPairs(최대 200), days(7일), seen(14일 고리 2,000개), feedback(최근 500개) }` — **단일 원자 번들** | 기본 순수 메모리 / Opt-in 시 7~14일 |
 
 - **웹 1단계 순수 메모리 기본 & Opt-in Web Locks 직렬화:** 공용 PC 잔류와 같은 탭의 타 `synk.im` 체험 이동 시 저장소 접근을 원천 차단하기 위해 기본 저장은 **순수 JavaScript 메모리(탭 닫힘·`pagehide` 시 즉시 0바이트 소멸, `localStorage` 0바이트)**로 둔다. 개인 기기에서 기록 유지를 원하는 사용자만 Web Locks(`navigator.locks`) 지원 브라우저에서 `이 기기에 기록 남기기(공용 PC에서는 끄기)` Opt-in(`persistLocal: true`)으로 `localStorage`를 켜며, 쓰기는 `navigator.locks.request('synk.filter.v1.write', ...)` 안에서 단일 번들 읽기-수정-쓰기로 직렬화한다. `navigator.locks` 미지원 구형 브라우저는 Opt-in을 비활성화하고 메모리 전용 단일 탭 모드로 안내한다.
 - **웹 익명↔로그인·계정 전환·로그아웃 (타 체험 보호, 무동의 삭제 금지 & 고아 번들 방지):**
   - 익명 사용 중 로그인할 때: `persistLocal: true` Opt-in 상태에서는 「지금 적은 목표와 오늘 기록을 이 계정으로 가져올까요?」 확인 창에서 **① 가져오기(계정 키 `m-<memberHash>`로 이관 후 익명 키 삭제·`anonSubjectId: null`), ② 익명 기록은 그대로 두고 이 계정으로 새로 시작(`meta.anonSubjectId`에 기존 익명 키 보존, 로그아웃 시 복귀 가능!), ③ 익명 기록 지우고 시작** 세 선택을 제공한다. 기본 순수 메모리 모드(`persistLocal: false`)에서는 남길 디스크 기록이 없으므로 **① 가져오기 / ② 익명 기록 지우고 시작** 두 선택만 제시한다.
   - **명시적 로그아웃 vs 세션 만료 구분:** 단순 세션 만료나 토큰 갱신은 로그아웃이 아니므로 Opt-in 로컬 번들을 삭제하지 않는다. 사용자가 **명시적으로 로그아웃**할 때 `persistLocal: true`이면 `이 기기 기록 함께 지우기` 선택 체크박스(기본 체크: 공용 보안 우선)를 제공해, 체크 시 계정 번들을 삭제하고 해제 시 계정 번들은 기기에 유지한 채 메모리와 현재 주체만 닫는다(보존된 `anonSubjectId`가 있으면 로그아웃 뒤 익명 기록으로 복귀). 어떤 전환(로그아웃·계정 전환·같은 계정 재로그인)에서도 **`wipeEpoch`를 1 올려 진행 중 메타 배치 응답이 섞이지 않게 차단**하며, 정리 범위는 **오직 Filter 메모리, 해당 `synk.filter.v1.<subjectKey>.` 접두 열쇠, 공용 Web Locks 안에서 삭제한 `synk.handoff.v1`의 Filter 소유 항목, Filter 오디오 캐시만**으로 한정해 타 체험 초안은 1바이트도 건드리지 않는다.
-- **2단계 PC 곁창 저장 경계 (마스터 3-5절 및 5-1절 규약):** 곁창 세션 칸은 디스크에 남지 않는 메모리 칸(`synk-filter-m-<memberHash>-personal`, `persist:` 없음)이다. 영구 자료는 다리 `window.synkFilter.call({ workId, verb: 'storage.load' | 'storage.save' | 'storage.wipe' })`를 통해 본체 `desktop/src/filter-storage.cjs`가 `userData/Filter/m-<memberHash>/personal/` 아래에 원자 쓰기로 보관한다. **임시 파일을 디스크에 쓰기 전(메모리 버퍼 단계)에 닫힌 모양 검사와 R3 신원 번호 검사를 먼저 수행**해 신원 번호가 나오면 임시 파일조차 0바이트만 남기고 거절한다. `renameSync` 직전에는 계정, 칸(`personal`), 세대, 회원·칸 삭제 잠금을 다시 확인한다. 회원 통째 삭제 시 `filter.manifest.cjs`의 `wipeMember`(서비스 인스턴스 없이 동작)가 `userData/Filter/m-<memberHash>/`(오디오 캐시 포함)를 통째로 지운다.
+- **2단계 PC 곁창 저장 경계 (마스터 3-5절 및 5-1절 규약):** 곁창 세션 칸은 디스크에 남지 않는 메모리 칸(`synk-filter-m-<memberHash>-personal`, `persist:` 없음)이다. 영구 자료는 다리 `window.synkFilter.call({ workId, verb: 'storage.load' | 'storage.save' | 'storage.wipe' })`를 통해 본체 `desktop/src/filter-storage.cjs`가 `userData/Filter/m-<memberHash>/personal/` 아래에 원자 쓰기로 보관한다. **임시 파일을 디스크에 쓰기 전(메모리 버퍼 단계)에 닫힌 모양 검사와 R3 신원 번호 검사를 먼저 수행**해 신원 번호가 나오면 임시 파일조차 0바이트만 남기고 거절한다. `renameSync` 직전에는 계정, 칸(`personal`), 세대, 회원·칸 삭제 잠금을 다시 확인한다. 회원 통째 삭제 시 `filter.manifest.cjs`의 `wipeStored`(서비스 인스턴스 없이 동작, 마스터 5-1절 삭제 고리)가 `userData/Filter/m-<memberHash>/`(오디오 캐시 포함)를 통째로 지운다.
 - **저장 전 닫힌 모양 & R3 신원 번호 검사 (웹·PC 공통):** 웹 `storage.mjs`와 PC `filter-storage.cjs` 모두 쓰기 전 닫힌 모양 검사(모르는 필드, `lede`, `features`, `pastedText` 유입 시 `VALUE`)와 **R3 평문 신원 번호 검사(목표·카드·항목 전체)**를 먼저 수행해 신원 번호가 평문으로 저장되는 일을 0바이트로 차단한다.
 - `기록 모두 지우기`: 확인 한 번 뒤 웹은 Filter 메모리, 현재 `synk.filter.v1.<subjectKey>.` 접두 열쇠(연결된 `anonSubjectId` 고아 번들 포함 여부 선택 정리), 공용 Web Locks 안의 `synk.handoff.v1` 현재 주체 Filter 항목, Filter 오디오 캐시를 지우고 `wipeEpoch`를 1 올린다(로그인 시 `m-<memberHash>` 열쇠는 고정 유지하고 익명 모드에서만 새 난수 `subjectId` 발급). PC는 `storage.wipe`로 `userData/Filter/m-<memberHash>/personal/`(오디오 캐시 포함)와 메모리 칸을 지운다. **서버 원가 장부는 일반 삭제에서는 지우지 않으며 회원 탈퇴 시에만 탈퇴 훅이 계정 해시를 삭제한다.**
 - 칸: 웹 1단계와 2단계 PC 곁창 모두 `personal` 칸 전용으로 고정한다. 웹 저장 키는 `personal`을 명시하고, PC 다리 호출은 메인이 `workId` 작업 표에서 `personal`을 강제 결정한다.
@@ -387,26 +391,44 @@
 - **같은 코어:** `experiences/synk-filter/core/`의 순수 모듈을 웹과 곁창이 함께 쓴다. 페이지는 `window.synkFilter` 다리가 보이면 PC 곁창 모드로 동작하고(외부 호출을 `ai.run`과 `web.read`로, 넘김을 `relay.offer`로, 저장을 `call`로, 바깥 링크 열기를 `link.open`으로), 다리가 없는 웹에서는 1단계 웹판(서버 메타 페처, 브라우저 저장소, 복사 폴백)으로 동작한다.
 - **웹 (1단계):** `https://synk.im/filter/`. 공개는 `tools/공개.js`로 하고 측정 경로 `/filter/`를 방문 측정 범위에 등록한다. 외부 CDN 0개, 글꼴은 `assets/fonts/`에 자립 복사한다.
 - **PC 곁창 (2단계, 마스터 로드맵 6단계 — 마스터 8절 결정 3 반영):** 원격 `https://synk.im/filter/`에 좁은 다리를 거는 v0.1~v0.2 안을 폐기하고, 마스터 설계 5-7절의 **곁창 공장(`desktop/src/companion-window.cjs`)**과 **등록 명세 한 장(`desktop/src/products/filter.manifest.cjs`)**으로 합류한다. 0단계 합류 틀이 들어온 뒤 `main.cjs`, `preload.cjs`, `orb-face.mjs` 본문은 고치지 않는다.
-  1. **앱에 묶은 로컬 사본 전용:** `entry: { kind: 'bundled', dir: 'experiences/synk-filter' }`, 커스텀 스킴 `synk-companion://filter/`에서만 연다. 원격 페이지에는 다리를 절대 붙이지 않는다.
+  1. **앱에 묶은 로컬 사본 전용:** `entry: { kind: 'bundled', dir: 'experiences/synk-filter' }`, 커스텀 스킴 `synk-companion://filter/`에서만 연다. 원격 페이지에는 다리를 절대 붙이지 않는다. 패키징(`desktop/tools/package.cjs`)은 명세의 이 폴더만 앱 리소스로 복사하므로, 웹판 고침은 다음 앱 판에 함께 실리고 폴더 밖 모듈은 실리지 않는다(2.1절 사본).
   2. **메모리 세션 칸과 `personal` 고정:** 세션 칸은 디스크에 남지 않는 메모리 칸 `synk-filter-m-<memberHash>-personal` (`persist:` 없음)이며, 메인 창이 `company` 칸이어도 Filter 곁창은 늘 `personal` 작업 표만 받는다. 비우거나 닫을 때 공장이 메모리 칸 저장소를 지운다.
-  3. **페이지 네트워크 0과 보안 바탕:** 공장이 `sandbox`, `contextIsolation` 켬, `nodeIntegration`, `webviewTag`, `devTools` 끔, CSP(`default-src 'self'`, `media-src 'self'`, `connect-src 'none'`, `frame-src 'none'`, `object-src 'none'`, `form-action 'none'`, `base-uri 'none'`), 자기 입구(`synk-companion://filter/`) 밖 요청 전부 취소(`onBeforeRequest`), WebRTC `disable_non_proxied_udp` + 미연결 프록시, 권한 요청·확인 전부 거절, `will-navigate`·`setWindowOpenHandler`·내려받기·webview 막기를 강제한다. 2단계 오디오 재생은 로컬 캐시를 `synk-companion://filter/audio/<hash>.mp3`로 서빙해 `media-src 'self'` 안에서 재생하고, 바깥 링크는 `link.open` 다리로만 확인 창을 거쳐 기본 브라우저에서 연다.
+  3. **페이지 네트워크 0과 보안 바탕:** 공장이 `sandbox`, `contextIsolation` 켬, `nodeIntegration`, `webviewTag`, `devTools` 끔, CSP(`default-src 'self'`, `media-src 'self'`, `connect-src 'none'`, `frame-src 'none'`, `object-src 'none'`, `form-action 'none'`, `base-uri 'none'`), 자기 입구(`synk-companion://filter/`) 밖 요청 전부 취소(`onBeforeRequest`), WebRTC `disable_non_proxied_udp` + 미연결 프록시, 권한 요청·확인 전부 거절, `will-navigate`·`setWindowOpenHandler`·내려받기·webview 막기를 강제한다. 2단계 오디오 재생은 로컬 캐시를 `synk-companion://filter/audio/<hash>.mp3`로 서빙해 `media-src 'self'` 안에서 재생하고(이 서빙은 공장 쪽 요청, 2.5절), 바깥 링크는 `link.open` 다리로만 확인 창을 거쳐 기본 브라우저에서 연다.
   4. **전용 preload 생성본과 수명주기:** `desktop/tools/preload-build.cjs`가 `desktop/src/preload/companion-filter.generated.cjs`를 생성해 `window.synkFilter` 하나와 명세 허용 함수만 노출한다. 회원이나 세대가 바뀌면 수명주기 버스가 곁창을 닫고(`session.onClosing` 알림) 메모리 칸을 비운다. 로그인한 회원만 열 수 있다.
-- **입구:** 등록 명세 `menu`로 커스텀 목록 **`작업 흐름` 묶음**(마스터 2-5절 배치표 확정)에 `filter` 키를 올린다(설명 `쏟아지는 링크 가운데 지금 목표에 필요한 세 건만 남깁니다.`). `Ctrl+K` 찾기 「작업 흐름」 구역에 「오늘 3건 고르기(Filter)」로 뜨며 찾기 낱말은 `filter`, `필터`, `뉴스`, `링크`, `브리핑`, `정보`다. 커스텀 키 목록과 상한은 `preload-build.cjs`가 등록부에서 자동 생성한다.
+- **등록 명세에 적는 값** (칸 이름은 마스터 [5-3절](솔리오_통합합류_마스터설계_20261209.md#5-3-등록부와-등록-명세)과 5-7절, 값의 정확한 모양은 0단계 합류 틀을 따른다)
+
+| 명세 칸 | Filter 값 |
+|---|---|
+| `key`, `form` | `filter`, `companion` |
+| `compartments` | `personal`만 |
+| `service(ctx)` | `desktop/src/filter-storage.cjs`의 Filter 서비스. `call`의 저장 동작, 목표 읽기 중계(`ctx`의 모티프 포트), 수명 함수 |
+| `lifecycle` | 수명 함수 넷 `accountChanged`, `wipeVolatile`, `quit`, `wipeStored`(마스터 v0.6 5-2절), `eager: false` |
+| `storage` | 뿌리 `Filter`(`userData/Filter/m-<memberHash>/personal/`, 소리 캐시 포함). `wipeStored(scope)`는 서비스 없이 이 뿌리의 회원 폴더를 삭제 대기 이름으로 바꾼 뒤 지운다(마스터 5-1절) |
+| `menu` | 커스텀 「작업 흐름」 묶음, `Ctrl+K` 「오늘 3건 고르기」, 찾기 낱말 6개(아래 입구) |
+| `relay.sends` | `task`(Think로): 받은 작업 표를 물려받고, 직접 쓴 글은 `work_strength`에 제3자 「아직 모름」. `signal`(Calm으로): `daily_taste`, 제3자 아님(마스터 3-2절 보내는 곳별 기본값 표) |
+| `relay.accepts` | 없음. Filter는 우편을 받지 않는다 |
+| `motif` | `readGoals`만. 쓰기 없음 |
+| `egress` | 다듬기(목적 「교정, 요약, 생성」, 조각 배열과 엄격 되살림, 2.5절), 낭독(새 목적, 4.2절 요청), 링크 메타 읽기(바깥 읽기 갈래) |
+| `windows` | 위 1~4. 다리는 `relay`, `ai.run`, `call`, `web.read`, `link.open`이고 계정에 묶인다. 권한 요청은 없고 바깥 링크는 `link.open`으로만 연다 |
+
+- **입구:** 등록 명세 `menu`로 커스텀 목록 **`작업 흐름` 묶음**(마스터 2-5절 배치표 확정)에 `filter` 키를 올린다(설명 `쏟아지는 링크 가운데 지금 목표에 필요한 세 건만 남깁니다.`). `Ctrl+K` 찾기 「작업 흐름」 구역에 「오늘 3건 고르기(Filter)」로 뜨며 찾기 낱말은 `filter`, `필터`, `뉴스`, `링크`, `브리핑`, `정보`다. 커스텀 키 목록과 상한은 `preload-build.cjs`가 등록부에서 자동 생성한다. 트레이의 아침 알림은 마스터 2-5절이 Filter 2단계에서 따로 정하라고 남긴 자리라, 2단계 상세 설계 때 정한다.
+- **카드의 「이어 하기」:** 마스터 3-5절대로 곁창은 복사 단추 대신 「이어 하기」를 쓴다. PC 곁창에서는 카드 끝에 「이어 하기」 단추 하나만 두고, 누르면 지금 보낼 수 있는 곳만 보이는 시트가 뜬다(6단계에는 Think와 Calm, 7단계부터 일감 확인). 웹의 `90초 생각 정리로 넘기기`와 `할 일 문장 복사`는 PC에서 이 단추 하나로 바뀐다.
 
 ### 3.2 모티프 집중 목표 읽기 (2단계, 쟁점 4 확정: 모티프가 정본)
 
 - 지금 모티프에는 목표 최대 3개를 담는 칸이 없다. 쟁점 4가 모티프 정본으로 확정되었으므로 모티프 판에 `focus_goals`(최대 3개, `personal` 칸, 민감도 꼬리표) 추가를 요청한다.
 - **모티프 포트 경계 (마스터 4-1절 정합):** Filter는 `solio-motif-desktop.cjs`를 직접 부르지 않고, 등록부가 넘겨주는 **모티프 포트(`desktop/src/motif-port.cjs`)의 `readGoals({ workId })`**(읽기 전용)만 부른다.
   - 허용 범위: `personal` 칸 작업 표만, 최대 3줄, `daily_taste`와 `work_strength` 등급만 돌려받는다. 민감 목표(`sensitive_raw`)나 모티프 쓰기 권한은 Filter 포트에 열지 않는다(마스터 4-1절 제품별 범위: Filter 쓰기 없음).
-  - 목표 수정 흐름: 1단계 웹에서는 Filter 안에 `focus_goals`와 같은 모양으로 목표를 저장해 두고, 2단계 PC 곁창에서는 모티프 `focus_goals`를 자동 읽어 온다. 목표를 바꿀 때는 「내 모티프」 화면에서 고치도록 안내하고, 1단계 웹 목표가 있으면 사용자가 확인해 모티프에 옮겨 적는다.
-  - `wipeEpoch`가 오르면 Filter는 모티프 목표에 묶인 학습을 버린다.
-- Filter의 피드백 사건은 읽은 글 목록에 가까운 자료라 모티프로 보내지 않는다. 모티프에서 사용자가 막아 둔 주제(L2 금지선)는 2단계에서 모티프 포트 확장으로 기기 안에서만 제외 낱말로 읽고 원문은 어디로도 내보내지 않는다.
+  - 목표 수정 흐름: 1단계 웹에서는 Filter 안에 `focus_goals`와 같은 모양으로 목표를 저장해 두고, 2단계 PC 곁창에서는 페이지가 `call({ workId, verb: 'motif.read-goals' })`를 부르면 Filter 서비스가 등록부에서 받은 모티프 포트의 `readGoals`를 대신 불러 읽어 온다. 목표를 바꿀 때는 「내 모티프」 화면에서 고치도록 안내하고, 1단계 웹 목표가 있으면 사용자가 확인해 모티프에 옮겨 적는다. Filter가 대신 쓰는 길은 없다.
+  - 목표 판본: 포트는 목표 글만 돌려주고 모티프의 세대 값(`wipeEpoch`)은 내주지 않는다. 그래서 `goalVersion`은 Filter가 목표 글의 해시로 만들고, 목표 글이 바뀌면 2.3절 9번대로 옛 판본 사건을 재생에서 뺀다. 포트가 성공 응답으로 빈 목록을 돌려주면(모티프에서 목표를 지웠을 때) 옛 해시에 묶인 학습도 버린다.
+- Filter의 피드백 사건은 읽은 글 목록에 가까운 자료라 모티프로 보내지 않는다. 모티프에서 사용자가 막아 둔 주제(L2 금지선)는 마스터 [4-1절](솔리오_통합합류_마스터설계_20261209.md#4-1-모티프-포트) 포트의 Filter 범위(`readGoals`)에 없으므로, 모티프 판이 포트 범위를 넓혀 준 뒤에만 기기 안에서 제외 낱말로 읽고 원문은 어디로도 내보내지 않는다(4.2절 요청).
 
 ### 3.3 Solio Pick 취향 기준표 읽기 (2단계)
 
 - 읽는 길: Pick 등록 명세(`pick.manifest.cjs`)의 `provides.style`을 Filter 곁창 다리 `window.synkFilter.call({ workId, verb: 'pick.style' })`로 읽기 전용 조회한다. Pick은 `self` 범위(`copy_tone`, `reply_voice` 도메인의 `adopt`, `avoid` 규칙)에서 추린 문체 손잡이 3개(`copyTone`, `charBucket`, `bulletBucket`)만 돌려주고 원본 기준표나 `client_<projectId>` 자료는 넘기지 않는다.
 - 쓰는 곳은 카드와 대본의 문체 손잡이뿐이다. `concise`는 짧은 틀, `warm`은 부드러운 틀, `direct`는 단정한 틀, `formal`은 격식 틀을 고른다. `charBucket: short`가 채택이면 대본 목표를 150초(하한 120초)로 줄이고, `bulletBucket: none`이 채택이면 사실 줄을 문장으로 잇는다.
 - Filter는 Pick에 아무것도 쓰지 않는다.
+- 이 제공은 마스터 [5-3절](솔리오_통합합류_마스터설계_20261209.md#5-3-등록부와-등록-명세) 명세 예시에 Pick의 `provides`(`style`을 Filter 곁창에)로 이미 적혀 있다. 기준표가 비었거나, 답이 없거나, Pick이 꺼져 있으면 기본 틀(`concise`)로 둔다.
 
 ### 3.4 Think로 넘기기 (`90초 생각 정리로 넘기기`) 및 Calm 열기
 
@@ -434,13 +456,13 @@
 }
 ```
 
-- **PC 2단계 (마스터 3절 이어 하기 버스 `relay` 통일):** 회원별 영구 파티션 공유(`persist:synk-shift-*`)와 전용 IPC(`synk:filter-handoff-think`)는 쓰지 않는다. Filter 곁창이 `window.synkFilter.relay.offer({ workId, to: 'think', kind: 'task', title, summary, body: { line, note }, source, raise })`를 부르면, 메인 `relay` 중개자가 작업 표(`personal`, `self`, 확정 등급과 제3자 표시)와 R1~R6(꺼낼 때 R9)를 확인한 뒤 RAM 우편함(받는 곳마다 3건, 전체 20건, 10분 만료)에 넣고 Think 곁창을 열어 `take(relayId)`로 한 번만 전달한다. 미리 고른 상황은 기회가 `새 기획 세우기`, 변화가 `어려운 결정 내리기`, 근거가 `자유 정리`다. 또한 마스터 3-1절(어디서든 → Calm)에 따라 자료 없이 휴식 창을 여는 `to: 'calm'`(`kind: 'signal'`, 기본 등급 `daily_taste`, 제3자 아님)을 `relay.sends`에 함께 선언한다.
-- Think 쪽 `relay` 받기는 마스터 로드맵 3단계에서 열리고, `Filter → Think` 경로는 6단계에서 열린다.
+- **PC 2단계 (마스터 3절 이어 하기 버스 `relay` 통일):** 회원별 영구 파티션 공유(`persist:synk-shift-*`)와 전용 IPC(`synk:filter-handoff-think`)는 쓰지 않는다. Filter 곁창이 `window.synkFilter.relay.offer({ workId, to: 'think', kind: 'task', title, summary, body: { line, note }, source, raise })`를 부르면, 메인 `relay` 중개자가 작업 표(`personal`, `self`, 확정 등급과 제3자 표시)와 R1~R6(꺼낼 때 R9)를 확인한 뒤 RAM 우편함(받는 곳마다 3건, 전체 20건, 10분 만료)에 넣고 Think 곁창을 열어 `take(relayId)`로 한 번만 전달한다. 카드에서 우편 칸은 마스터 [3-2절](솔리오_통합합류_마스터설계_20261209.md#3-2-작업-표와-공통-페이로드) 상한대로 채운다: `title`은 카드 제목(80자), `summary`는 왜 줄과 사실 두 줄(400자 안), `body.line`은 오늘 할 일 줄(200자 안), `body.note`는 출처 이름과 목표 표시 이름(2,000자 안), `source`는 원문이 https일 때만 `{kind: 'url', url}`이다. 원 항목이 `thirdParty: true`인 카드(「내가 직접 쓴 메모」로 고르지 않은 붙여 넣은 글)는 `raise: {thirdParty: true}`를 싣는다. 미리 고른 상황(웹 꾸러미의 `suggestedPreset`)은 기회가 `새 기획 세우기`, 변화가 `어려운 결정 내리기`, 근거가 `자유 정리`다. 우편 v1에는 상황 칸이 없으므로 PC에서는 이 값을 넘기지 않고 Think가 고른다. 또한 마스터 3-1절(어디서든 → Calm)에 따라 자료 없이 휴식 창을 여는 `to: 'calm'`(`kind: 'signal'`, 기본 등급 `daily_taste`, 제3자 아님)을 `relay.sends`에 함께 선언한다.
+- Think 쪽 `relay` 받기는 마스터 로드맵 3단계에서 열리고, `Filter → Think` 경로는 6단계에서 열린다. 다만 Think 명세의 `relay.accepts`에 Filter가 보내는 `task`를 받는 동작(마스터 [3-1절](솔리오_통합합류_마스터설계_20261209.md#3-1-흐름과-허용-경로표) 표의 「생각 카드 첫 칸을 채운다」, `personal` 칸)이 있어야 열리므로 Think 판에 요청한다(4.2절).
 
 ### 3.5 솔리오 일감으로 넘기기 (마스터 7단계 개통, 그전까지 오늘 3건 목록 유지)
 
-- 마스터 설계 3-1절과 6-2절 확정에 따라, 기존 일감 확인은 7단계 전까지 칸 구분 없는 회원 단위(`company` 칸 자료)이고 Filter는 `personal` 전용이다. 따라서 **마스터 6단계(Filter 2단계 곁창 첫 합류)에서는 `Filter → 일감 확인` 경로를 닫아 두고(`RELAY_ROUTE`)**, 전용 IPC `synk:filter-todo-add`와 `solio-queue.mjs` 직접 수정은 두지 않는다. 그때까지 PC 곁창의 할 일 담기는 Filter 안 오늘 3건 목록에 남기고 `할 일 문장 복사`를 함께 제공한다.
-- **마스터 7단계 개통:** 일감 확인이 명세로 옮겨지며 `personal` 칸이 분리된 뒤, 공용 `window.synkFilter.relay.offer({ workId, to: 'tasks', kind: 'task', ... })` 바로 반영 경로(`{ ok, duplicate, undo? }`, 30초 되돌리기 `relay.undo(handle)`, 멱등 저장)로 연다.
+- 마스터 설계 3-1절과 6-2절 확정에 따라, 기존 일감 확인은 7단계 전까지 칸 구분 없는 회원 단위(`company` 칸 자료)이고 Filter는 `personal` 전용이다. 따라서 **마스터 6단계(Filter 2단계 곁창 첫 합류)에서는 `Filter → 일감 확인` 경로를 닫아 두고(`RELAY_ROUTE`)**, 전용 IPC `synk:filter-todo-add`와 `solio-queue.mjs` 직접 수정은 두지 않는다. 그때까지 PC 곁창의 할 일은 Filter 안 오늘 3건 목록에 남는다. 곁창은 복사 단추 대신 「이어 하기」를 쓰므로(마스터 3-5절) `할 일 문장 복사`는 웹에만 두고, 「이어 하기」 시트는 6단계에 일감 확인을 보이지 않는다.
+- **마스터 7단계 개통:** 일감 확인이 명세로 옮겨지며 `personal` 칸이 분리된 뒤, 공용 `window.synkFilter.relay.offer({ workId, to: <일감 확인 명세의 키>, kind: 'task', ... })` 바로 반영 경로(`{ ok, duplicate, undo? }`, 30초 되돌리기 `relay.undo(handle)`, 멱등 저장)로 연다.
 - 웹 1단계에는 `할 일 문장 복사` 단추를 둔다.
 
 ### 3.6 SYNK Shield 연동 지점
@@ -449,7 +471,7 @@
 - 1단계 웹: Shield가 없으므로 로컬 규칙(`guardUrl`)만 쓴다. 로컬 규칙은 Wave B 2단계 피싱 규칙(호모그래프, 유사 브랜드 편집 거리, 단축 주소)의 부분집합으로 맞춘다.
 - 2단계 PC (마스터 4-3절, 5단계 Shield 이후 6단계 Filter):
   - **링크 메타 읽기 (`web.read`):** 게이트웨이 바깥 읽기 갈래가 본체 안에서 `shield-bridge` URL 규칙을 자동으로 거친다. Shield 1단계(5단계)가 늦으면 바깥 읽기 갈래가 열리지 않으므로, Filter 곁창은 자동 수집과 링크 읽기 없이 드롭존(붙여 넣은 글)만으로 먼저 합류한다.
-  - **화면 사전 표시 (`call`의 `shield.check-urls`):** 네트워크 없는 본체 호출로 `shield-bridge`의 `provides`에 최대 50개 URL 판정을 묻는다(Wave B v0.2 5.2절 제공 함수, 300ms 안에 답이 없거나 Shield가 꺼져 있으면 로컬 `guardUrl` 결과 유지).
+  - **화면 사전 표시 (`call`의 `shield.check-urls`):** 네트워크 없는 본체 호출로 Shield의 주소 판정(마스터 [4-3절](솔리오_통합합류_마스터설계_20261209.md#4-3-shield와-잇는-자리)의 `shieldUrls`)에 최대 50개 URL 판정을 묻는다(300ms 안에 답이 없거나 Shield가 꺼져 있으면 로컬 `guardUrl` 결과 유지). Shield 명세가 이 판정을 Filter 곁창의 `call`에 내주도록 Shield 판에 요청한다(4.2절).
 - 주소 평판을 묻기 위해 외부 서비스로 주소를 보내지 않는다. Shield의 외부 송신 0 원칙과 같다.
 
 ### 3.7 2단계 곁창 다리와 공용 채널 표 (마스터 3-5절 및 5-4절 규약)
@@ -458,12 +480,12 @@
 
 | `window.synkFilter` 함수 | 공용 IPC 채널 | 인자와 허용 동작 | 경계 |
 |---|---|---|---|
-| `relay.offer` | `synk:companion-relay-offer` | `{ workId, to, kind, title, summary, body, source, raise }` | 6단계 `to: 'think'`(`task`), `to: 'calm'`(`signal`, `daily_taste`, 자료 없음). `to: 'tasks'`는 7단계 일감 `personal` 칸 분리 뒤 개통. 창 전체 확정값과 R1~R6(꺼낼 때 R9) 적용 |
+| `relay.offer` | `synk:companion-relay-offer` | `{ workId, to, kind, title, summary, body, source, raise }` | 6단계 `to: 'think'`(`task`), `to: 'calm'`(`signal`, `daily_taste`, 자료 없음). 일감 확인(`to`는 그 명세의 키)은 7단계 일감 `personal` 칸 분리 뒤 개통. 창 전체 확정값과 R1~R6(꺼낼 때 R9) 적용 |
 | `relay.undo` | `synk:companion-relay-undo` | `{ handle }` | 7단계 일감 바로 반영 30초 되돌리기 전용 |
-| `ai.run` | `synk:companion-ai-run` | `{ workId, destination, purpose, payload }` | 게이트웨이 AI 갈래. 상위 3건 특징 꾸러미 다듬기(URL 재수신 없음) 및 2단계 Chirp 3 HD 오디오 생성 호출(로컬 캐시 저장 후 스킴 재생). 카드별 넌스 가림·되살림, 원자 원가 상한, 민감·제3자 차단 강제 |
+| `ai.run` | `synk:companion-ai-run` | `{ workId, destination, purpose, payload }` | 게이트웨이 AI 갈래. 상위 3건 특징 꾸러미 다듬기(URL 재수신 없음, 카드 셋을 조각 배열로 보내고 엄격 되살림, 2.5절) 및 2단계 Chirp 3 HD 오디오 생성 호출(로컬 캐시 저장 후 스킴 재생, 낭독 목적과 캐시 서빙은 합류 틀 요청). 원자 원가 상한, 민감·제3자 차단 강제 |
 | `call` | `synk:companion-call` | `{ workId, verb, input }` — 허용 `verb`: `motif.read-goals`, `pick.style`, `shield.check-urls`, `storage.load`, `storage.save`, `storage.wipe` (2단계 확장 시 로컬 PDF `pickId` 추출 추가) | 네트워크 0. `workId`에서 `personal` 고정. `storage.save`는 디스크 쓰기 전 메모리 단계에서 R3 검사 후 세대·삭제 잠금 확인 뒤 메인 `userData/Filter/m-<memberHash>/personal/` 원자 쓰기 |
-| `web.read` | `synk:companion-web-read` | `{ workId, url }` | 게이트웨이 바깥 읽기 갈래(Shield URL 규칙, SSRF, 매 홉·canonicalUrl URL PII/토큰/1회성 주소 차단, 512KB, 3홉, 8초, 쿠키 없음). 특징 꾸러미만 반환, 본문 미반환(2단계 자동 피드는 RSS/Atom 허용 형식 추가) |
-| `link.open` | `synk:companion-link-open` | `{ workId, url }` | 게이트웨이 링크 열기 판정(창 전체 확정값, `https`, 사용자 정보 금지, 푼 URL 전체 PII 검사) 통과 후 확인 창에서 사람이 눌러야 기본 브라우저 열기 |
+| `web.read` | `synk:companion-web-read` | `{ workId, url }` | 게이트웨이 바깥 읽기 갈래(Shield URL 규칙, SSRF, 매 홉·canonicalUrl URL PII/토큰/1회성 주소 차단, 512KB, 3홉, 8초, 쿠키 없음). 메타 태그만 반환, 본문 미반환(본문 특징 꾸러미는 합류 틀 요청, 2.1절). 마스터 5단계부터. 2단계 자동 피드는 RSS/Atom 허용 형식 추가 |
+| `link.open` | `synk:companion-link-open` | `{ workId, url }` | 게이트웨이 링크 열기 판정(창 전체 확정값, `https`, 사용자 정보 금지, 푼 URL 전체 PII 검사) 통과 후 확인 창에서 사람이 눌러야 기본 브라우저 열기. 마스터 4단계부터이고, 그 전에는 원문 주소를 글로만 보인다 |
 | `session.onClosing` | `synk:companion-closing` (알림) | 콜백 | 회원·세대 바뀜 또는 창 비우기 직전 메모리 초안 정리 알림 |
 
 Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.accepts` 없음) `relay.pending`, `relay.take`, `relay.onArrived`는 Filter 생성 preload에 넣지 않는다.
@@ -487,8 +509,9 @@ Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.
 | `core/budget.mjs`, `core/egress.mjs` | 원가 표시·단일 출구(웹은 호스트 분산 소배치·분당 한도 2회 백오프 재시도·전 배치 세대 펜스·무쿠키 메타 페처, PC 곁창은 `window.synkFilter.ai.run`과 `web.read`로 분기) |
 | `core/storage.mjs` | 2.6절 (웹은 순수 메모리 기본 + `localStorage` Opt-in·Web Locks 단일 번들·`anonSubjectId`·저장 전 R3 검사·로그아웃 체크박스, PC 곁창은 `window.synkFilter.call` 메인 저장) |
 | `core/copy.mjs` | `FILTER_COPY` 확정 문구표와 오류·사유 문구 전체 매핑 |
-| `core/handoff.mjs` | 웹 기본 복사 폴백 및 Think 수신 개통 후 Opt-in 공용 Web Locks `synk.handoff.v1`(팝업 차단 롤백·URL 미절단 생략·`thirdParty` 유지·`sensitive_raw` 차단), PC 곁창 `relay.offer` 분기, 할 일 문장 복사 |
-| `packages/synk-pii-rules/index.mjs` | `solio-mentor-model.mjs` 9종 규칙 공용 순수 ESM(브라우저·서버·PC 공통, 기존 파일 수정 없이 동등성 시험으로 100% 일치 강제) |
+| `core/handoff.mjs` | 웹 기본 복사 폴백 및 Think 수신 개통 후 Opt-in 공용 Web Locks `synk.handoff.v1`(팝업 차단 롤백·URL 미절단 생략·`thirdParty` 유지·`sensitive_raw` 차단), PC 곁창 `relay.offer` 분기와 우편 칸 채우기, 웹의 할 일 문장 복사 |
+| `packages/synk-pii-rules/index.mjs` | `solio-mentor-model.mjs` 9종 규칙 공용 순수 ESM(서버 함수는 직접 부르고 화면과 PC 곁창은 `vendor/` 사본으로 쓴다, 기존 파일 수정 없이 동등성 시험으로 100% 일치 강제) |
+| `vendor/synk-pii-rules.mjs`, `vendor/proof/fact-lock.mjs`, `vendor/proof/segments.mjs`, `vendor/proof/slop-rules.mjs` | 공용 규칙 패키지와 Proof 1단계 원본의 바이트 그대로 사본(2.1절, 2.5절). 화면과 PC 곁창은 이 사본을 불러오고, 고치지 않으며 원본과 대조 시험을 둔다 |
 | `assets/fonts/`, `manifest.webmanifest`, `qa/serve.mjs`, `qa/verify.mjs` | 자립 글꼴, 실기 검증 (Calm `qa` 꼴) |
 | 서버 `filter-fetch`(무쿠키 호스트 `POST /filter/meta`·`/filter/meta-token`, `max-instances=1`·VPC 없음·AI 키/로그인 세션 없음·6초 호스트 대기열·HMAC 호스트 해시), 다듬기 관문(`POST /filter/refine`, URL 미수신·Origin+커스텀 헤더 CSRF 방어·`idempotencyKey`·원자 원가 장부), 비식별 지표 종점(`POST /filter/metrics`, IP 상한·`eventId` 멱등) | 2.1절, 2.5절, 2.6절 계약 및 Cloud Run 배치 설정 매니페스트 |
 | 기존 최소 배선 3곳 | ① 기존 계정 탈퇴 핸들러(`POST /account/delete`) → 다듬기 관문 DB `memberHash` 삭제 훅 호출 1줄(호출 소유자: Filter 서버 구현 세션, 통합 시험 포함), ② `tools/공개.js` `/filter/` 공개 대상 등록, ③ `site-visit-scope*.json` `/filter/` 방문 측정 경로 등록 |
@@ -498,12 +521,24 @@ Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.
 
 | 구분 | 파일 | 바꾸는 것 |
 |---|---|---|
-| 새 파일 | `desktop/src/products/filter.manifest.cjs` | 등록 명세(곁창 명세 `synk-companion://filter/`, `compartments: ['personal']`, `menu` 작업 흐름, `relay.sends`, `motif` `readGoals`, `egress`, 수명 함수 4종과 서비스 독립 `wipeMember`) |
+| 새 파일 | `desktop/src/products/filter.manifest.cjs` | 등록 명세(곁창 명세 `synk-companion://filter/`, `compartments: ['personal']`, `menu` 작업 흐름, `relay.sends`, `motif` `readGoals`, `egress`, 수명 함수 넷과 서비스 없이 도는 `wipeStored`) |
 | 새 파일 | `desktop/src/filter-storage.cjs` | 메인 `userData/Filter/m-<memberHash>/personal/` 원자 저장, R3 신원 번호 차단, 세대·삭제 잠금 검증, 통째 삭제 |
 | 목록 1줄 및 생성본 | `desktop/src/products/index.cjs` 및 `desktop/tools/preload-build.cjs` 생성본 | 등록부 목록 1줄 추가, `companion-filter.generated.cjs`와 커스텀 키 생성본 자동 생성(`main.cjs`, `preload.cjs`, `orb-face.mjs` 본문 수정 없음) |
 | 새 파일 | `experiences/synk-filter/core/brief-audio.mjs`, 서버 보이스 함수, 피드 수거 함수 | 2단계 Chirp 3 HD 오디오 재생기와 자동 피드·PDF 읽기 |
-| 새 시험 | `desktop/tests/filter-companion.test.cjs` | 곁창 공장 보안(네트워크 0, WebRTC 차단, 메모리 칸), `personal` 칸 고정, 공용 다리 허용표, `Filter → Think` relay, 6단계 `Filter → 일감` 거절, 메인 원자 저장과 `wipeMember` |
-| 다른 판에 요청 | 모티프 판: `focus_goals`(쟁점 4 확정) / 마스터 7단계: 일감 `personal` 칸 분리 뒤 `Filter → 일감` 개통 | 이 문서는 다른 판과 마스터 설계 원문을 고치지 않는다 |
+| 새 시험 | `desktop/tests/filter-companion.test.cjs` | 곁창 공장 보안(네트워크 0, WebRTC 차단, 메모리 칸), `personal` 칸 고정, 공용 다리 허용표, `Filter → Think` relay, 6단계 `Filter → 일감` 거절, 메인 원자 저장과 `wipeStored` |
+| 다른 판에 요청 | 아래 요청표 | 이 문서는 다른 판과 마스터 설계 원문을 고치지 않는다 |
+
+**다른 판에 요청할 것** (v0.7 origin 코드 대조로 정리)
+
+| 받을 곳 | 요청 | 필요한 때 |
+|---|---|---|
+| 모티프 판 | `focus_goals`(최대 3개, `personal` 칸, 민감도 꼬리표, 할 수 있으면 열쇠말과 빼는 낱말 칸)와 「내 모티프」의 목표 고치기 화면. 포트의 Filter 범위(`readGoals`)는 마스터 6단계에 더한다. L2 금지선까지 읽으려면 포트 범위를 넓혀야 하므로 따로 묻는다(3.2절) | Filter 2단계 착수 전 |
+| Think 판 | 웹: `synk.handoff.v1` 받기(3.4절). PC: Think 명세 `relay.accepts`에 Filter의 `task`를 받는 동작 | 웹은 Think 판 증분 때(그 전까지 Filter는 복사로 넘긴다), PC는 마스터 6단계 전 |
+| Proof 판 | 사실 잠금 방향 목록에 기간 낱말(`연장`, `단축`, `앞당김`, `늦춤`) 넣기. 넣으면 Filter 쪽 따로 검사를 지운다(2.5절) | Filter 1단계 구현 무렵 |
+| Shield 판 | 주소 판정(`shieldUrls`)을 Filter 곁창의 `call`에 내주기와 바깥 읽기 갈래가 거칠 URL 규칙(3.6절) | 마스터 5단계 |
+| 합류 틀 담당 | ① 게이트웨이 목적별 정책표에 「낭독」 줄(가리는 대신 거르고 되살림 없음, 2.5절) ② 곁창 공장이 `userData` 소리 캐시를 `synk-companion://filter/audio/`로 내주는 명세 선택지(2.5절) ③ 바깥 읽기 갈래가 본문으로 특징 꾸러미를 만들어 주고 본문은 버리는 선택지(2.1절) ④ 주소 문자열만 나가는 `web.read`와 `link.open`을 창 전체 제3자 표시와 따로 판정하는 안(주소의 개인정보와 토큰은 URL 규칙이 이미 막는다, 2.1절) | 마스터 4단계와 5단계 |
+| 솔리오 멘토 기능 담당 | 멘토 모델(`solio-mentor-model.mjs`)이 `packages/synk-pii-rules`를 다시 내보내게 바꾸기. 그 전까지는 대조 시험으로 맞춘다(2.1절) | 패키지가 생길 때 |
+| 마스터 7단계 | 일감 `personal` 칸을 나눈 뒤 `Filter → 일감` 개통(3.5절) | 7단계 |
 
 뉴스레터 전달 주소는 받은 메일에서 제목, 링크, 보낸 매체 이름만 남기고 본문은 특징 추출 뒤 바로 버리는 조건으로 2단계에 둔다. 메일을 받을 서버는 2단계 설계 때 정한다.
 
@@ -574,9 +609,23 @@ Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.
 | `RELAY_EXPIRED` | `보낸 지 10분이 지나 내용이 지워졌습니다. 다시 보내 주세요.` |
 | `VALUE` | `입력 형식을 확인한 뒤 다시 시도해 주세요.` (Pick과 같은 문장) |
 
+**네온 확정을 기다리는 자리** (v0.7 코드 대조로 생긴 상태다. [운영 원칙](../../AI_운영원칙.md#역할)대로 문구는 네온이 정하고, 구현 워커는 이 표가 채워진 뒤 `core/copy.mjs`에 넣는다. 오른쪽 칸은 문구가 아니라 알려야 할 뜻이다)
+
+| 자리 | 알려야 할 뜻 | 근거 |
+|---|---|---|
+| 붙여 넣기 고르기와 단추 둘 (2단계 PC) | 주소 밖 글도 함께 들어왔다. 링크만 넣으면 링크 읽기와 다듬기를 그대로 쓸 수 있다. 단추는 링크만 넣기와 모두 넣기 | 2.1절 |
+| `MIXED_WINDOW` (2단계 PC) | 다른 사람 글이 섞인 창이라 링크 읽기와 다듬기를 멈추고 이 기기 안에서만 정리했다 | 2.1절 |
+| 버림 이유 `egress_blocked` (2단계 PC) | 이 창에서는 링크를 읽을 수 없었다. 본문을 붙여 넣으면 이 기기 안에서 다시 거른다 | 2.1절 |
+| `SIGN_IN_REQUIRED` (2단계 PC) | 로그인 상태를 확인하는 중이니 잠시 뒤 다시 누르면 된다 | 0.3절 |
+| `RELAY_SENSITIVE` (2단계 PC, Think로 넘기기) | 신원 번호가 든 카드라 넘기지 않았다. 그 부분을 지운 뒤 다시 보내면 된다 | 마스터 3-6절 |
+| 다듬기 막힘 (`EGRESS_GUARD_DOWN`, `EGRESS_BUSY`, `EGRESS_UNMASK_FAILED`, 2단계 PC) | 지금은 다듬기를 쓸 수 없어 기본 문장으로 정리했다 | 2.5절 (`EGRESS_BLOCKED`는 위 오류표에 있다) |
+| 낭독만 실패 (2단계) | 이번 브리핑은 소리 없이 글로 보여 준다 | 2.5절 |
+
+오류표의 `RELAY_ROUTE` 줄은 네온이 다시 봐 주어야 한다. 마스터 [3-6절](솔리오_통합합류_마스터설계_20261209.md#3-6-실패-동작과-화면-문구)은 이 코드를 화면에 띄우지 않고 「이어 하기」 시트가 갈 수 있는 곳만 보이게 하며, 곁창은 복사 단추 대신 「이어 하기」를 쓴다(마스터 3-5절, 이 문서 3.5절). 그래서 할 일 문장 복사를 권하는 지금 문장은 PC 곁창에서 쓰일 자리가 없다. 시트 밖 잘못에 대비한 문장으로 바꿀지 지울지는 네온이 정한다.
+
 ### 5.2 화면 구성 (대표 홈페이지 시안을 바닥선으로)
 
-기준값은 [대표 시안](../../디자인/synk.im_두줄기_리디자인_20261208/시안/site/)의 `base.css`를 그대로 쓴다: `--ink #0a0a0a`, `--paper #fff`, `--line rgba(10,10,10,.14)`, `--soft #6b6b6b`, 한글 `SYNK Sans`(SUIT), 숫자와 영문 `Inter Tight`, 로고 `SYNK Latin`, 움직임 `cubic-bezier(.22,1,.36,1)`.
+기준값은 [대표 시안](../../디자인/synk.im_두줄기_리디자인_20261208/시안/site/)이 불러오는 [`시안/base.css`](../../디자인/synk.im_두줄기_리디자인_20261208/시안/base.css)를 그대로 쓴다: `--ink #0a0a0a`, `--paper #fff`, `--line rgba(10,10,10,.14)`, `--soft #6b6b6b`, 한글 `SYNK Sans`(SUIT), 숫자와 영문 `Inter Tight`, 로고 `SYNK Latin`, 움직임 `cubic-bezier(.22,1,.36,1)`. PC 곁창도 같은 바닥선을 쓴다. 마스터 [2-1절](솔리오_통합합류_마스터설계_20261209.md#2-1-원칙) 6번대로 곁창은 Calm과 같은 형제 시각 언어를 따르되 이 바닥선 밑으로 내려가지 않는다.
 
 **1440px (위 검정 띠와 아래 흰 띠를 교차)**
 
@@ -634,12 +683,12 @@ Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.
 | `synk-filter-core.test.mjs` | 중복과 탈락 | 추적 인자 제거와 `m.`, `www.`, AMP 같은 열쇠, 유튜브 세 꼴 같은 `yt:` 열쇠, `sourceKey`(도메인/포털 언론사/유튜브 채널/`text: null`), 완전 연결 병합(`ledeSimHash` 재군집 일치·A–B–C 비병합·48시간 체인 비병합·분리 쌍 비병합), 기존 피드백 및 `wasMainToday` 최우선 대표(`SWAP_MARGIN` 우회 0건·`user_discard` 부활 0건), `youtube`·`meta_only`·`nosnippet` 본문 LQ 규칙 면제, `stats.promoFlags` 본문 끝 광고 고지 탈락, `drops` 항목 `scoreTerms`/`cardPreview` 보존, 당일 재거르기 `seen_before` 미오탐, 전날 메인 노출 항목만 `seen_before` |
 | `synk-filter-core.test.mjs` | 채점·학습 | 목표 0개 `NO_GOALS`, `Goal` 입력 PII 마스킹·`sensitive_raw` 승격, `features.signals` 문장 공출현 채점(`coTerms` 32개·쉼표 vs 마침표 구분), `G_base ≥ 0.40 && U ≥ 0.70` 위험 바닥선, 내용 해시 `goalVersion` 되돌리기 복원, `rate_capped` `applied: false` 영구 고정 및 임의 순서 되돌리기 하한 이탈 0·오차 0, 전용 예외(50개)·분리 쌍(200쌍) 배열이 일반 피드백 500건 초과에도 생존, 출발값 기준 결정적 지수 감쇠(0.20 → 30일 0.10 → 31일 삭제), `p_조합 -0.10` 별도 항, 대량 버림 가드 목표별 발동·해제 |
 | `synk-filter-core.test.mjs` | 상한과 버림함 | 30건 세트 기대표, 시드 고정 무작위 0~200건 1,000회에서 `main ≤ 3`·출처당 2장(`text` 제외)·`pending` 포함 집합 분할 불변식, `user_discard` 살리기=`reverted: true` 원복(가중치 급등 0), 3·4묶음 버림함 `살리기` 단건 채점 복원 및 복수 목표 `G=0` 시 `needGoalChoice`, `pinnedByUser` 유지, 같은 출처 2장 메인에서 3번째 살리기 `needChoice`, 새로고침 뒤 120낱말 다중 `zones`·`stats`·`ledeSimHash`·`cardPreview`로 목표 변경·재거르기 0오차 일치, 20초 이내/이후·재시도 전 배치 `(subjectId, wipeEpoch, dayKey)` 불일치 폐기 |
-| `synk-filter-core.test.mjs` | 카드·대본·다듬기 | 4줄 및 가변 사실 0~2줄(외부 단문·유튜브·`nosnippet`·`thirdParty: true` 250자 미만 `text` 0줄 vs `thirdParty: false` 직접 메모 80~249자 요약 유지), `why` 90자 상한, `kind: 'none'` 표시, 로컬 사실 문장 고위험 조언 차단, K=3 대본 `N = D + K` 및 최대 1,000음절(일반 155~182초, 사실 0줄 혼합 하한 미강제 ≤ 1,000음절), 다듬기 특징 꾸러미 전용(`idempotencyKey` 중복 방지·URL 미수신·카드당 450자·합계 1,350자), 카드별 고유 넌스 분리, Fact-Lock 목표 이름·출처·방향성(연장↔단축) 거절·이음말 새 사실 차단·영문 수치/날짜 정규화, `sensitive_raw`/`thirdParty: true` 외부 호출 0건 |
+| `synk-filter-core.test.mjs` | 카드·대본·다듬기 | 4줄 및 가변 사실 0~2줄(외부 단문·유튜브·`nosnippet`·`thirdParty: true` 250자 미만 `text` 0줄 vs `thirdParty: false` 직접 메모 80~249자 요약 유지), `why` 90자 상한, `kind: 'none'` 표시, 로컬 사실 문장 고위험 조언 차단, K=3 대본 `N = D + K` 및 최대 1,000음절(일반 155~182초, 사실 0줄 혼합 하한 미강제 ≤ 1,000음절), 다듬기 특징 꾸러미 전용(`idempotencyKey` 중복 방지·URL 미수신·카드당 450자·합계 1,350자), 카드별 고유 넌스 분리, Fact-Lock 목표 이름·출처·방향성(연장↔단축) 거절(기간 낱말은 Proof 사본이 읽지 않으므로 Filter 따로 검사가 거절)·이음말 새 사실 차단·영문 수치/날짜 정규화, `sensitive_raw`/`thirdParty: true` 외부 호출 0건 |
 | `synk-filter-core.test.mjs` | 저장·넘김 | 순수 메모리 기본(`pagehide` 즉시 소멸·`localStorage` 0바이트) 및 `localStorage` Opt-in·Web Locks 단일 번들 직렬화, 저장 전 R3 신원 번호 차단, `meta.anonSubjectId`로 익명→로그인 3선택 복귀(메모리 모드 2선택), Opt-in 로그아웃 `이 기기 기록 함께 지우기` 선택 vs 세션 만료 비삭제, 타 체험 저장소 무훼손, 기본 모드·Think 미배포 기간 `localStorage` 넘김 0바이트(복사 폴백), Opt-in 개통 후 공용 Web Locks `synk.handoff.v1`·팝업 차단 롤백·512자 초과 URL 미절단 생략·`thirdParty` 유지·`subjectId` 수신 일치 검증·`sensitive_raw` 차단, `report()` 문자열 인자 `VALUE` |
 | `synk-filter-server.test.mjs` | 서버 배치·원가·지표 | 실제 `http.createServer` 로컬 루프백 소켓 `lookup` 고정 시험(DNS 리바인딩 2차 질의 0회) + 배치 매니페스트 정적 검사(`max-instances=1`, VPC 없음, `AI_API_KEY`/`SESSION_SECRET` 0건), 무쿠키 격리 메타 페처(`Cookie` 헤더 400 거절·CORS `credentials: omit`·동일 포털 20건 6초 토큰 버킷 대기열 통과·`FETCH_RATE_LIMIT_MINUTE` 일일 미차감 및 2회 백오프 재시도·HMAC 호스트 해시·`no-store`), 다듬기 관문(`Origin`+`X-SYNK-Filter-Client` CSRF 차단·`idempotencyKey` 1회 과금·URL 미수신·로그인 전용·`sensitive_raw`/`thirdParty` 독립 차단·`memberHash` 고정 원자 원가 장부 경쟁 초과 0·타임아웃 비환불·계정 탈퇴 훅 통합 해시 삭제), 비식별 지표(`POST /filter/metrics` IP 상한·`eventId` 멱등·문자열 인자 거절) |
-| `synk-filter-static.test.mjs` | 정적 검사 | `speechSynthesis` 0줄, 외부 CDN 0개, `MAIN_CAP` 동결, `FILTER_COPY` 금지 기호 0건 및 `blocked` 9종·`unreadable` 5종·오류 코드 전수 매핑, 외부 문자열 `innerHTML` 0줄, CSP 메타, 저장소 내 타 체험 코드의 `localStorage`/`sessionStorage` 키 열거(`Object.keys`, `.key(`) 및 `synk.filter.` 접근 0건 |
+| `synk-filter-static.test.mjs` | 정적 검사 | `speechSynthesis` 0줄, 외부 CDN 0개, `MAIN_CAP` 동결, `FILTER_COPY` 금지 기호 0건 및 `blocked` 9종·`unreadable` 5종·오류 코드 전수 매핑, 외부 문자열 `innerHTML` 0줄, CSP 메타, 저장소 내 타 체험 코드의 `localStorage`/`sessionStorage` 키 열거(`Object.keys`, `.key(`) 및 `synk.filter.` 접근 0건, `vendor/` 사본과 원본(공용 규칙 패키지, Proof 1단계 원본) 바이트 동일 |
 
-2단계 별도 후속 장에는 `desktop/tests/filter-companion.test.cjs`(곁창 공장 보안과 네트워크 0·WebRTC 차단, `media-src 'self'` 오디오 재생, 메모리 칸과 계정 전환 닫힘, `personal` 칸 고정, 공용 다리 허용표, `Filter → Think`·`Calm` relay, 6단계 `Filter → 일감` 거절, 디스크 쓰기 전 메모리 단계 R3 차단과 메인 원자 저장·`wipeMember`)를 더한다.
+2단계 별도 후속 장에는 `desktop/tests/filter-companion.test.cjs`(곁창 공장 보안과 네트워크 0·WebRTC 차단, `media-src 'self'` 오디오 재생, 메모리 칸과 계정 전환 닫힘, `personal` 칸 고정, 공용 다리 허용표, `Filter → Think`·`Calm` relay, 6단계 `Filter → 일감` 거절, 디스크 쓰기 전 메모리 단계 R3 차단과 메인 원자 저장·`wipeStored`, 우편 칸 상한(제목 80자, 요약 400자, 할 일 줄 200자, 메모 2,000자, https 출처만)과 붙여 넣은 글 카드의 `raise.thirdParty`, 섞인 창에서 링크만 넣은 뒤 둘레 글 0바이트와 `EGRESS_BLOCKED`의 `egress_blocked` 분류, 조각 배열 엄격 되살림의 카드 사이 섞임 거절)를 더한다.
 
 ### 6.3 실기 검증과 재는 값
 
@@ -663,6 +712,7 @@ Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.
 4. 다듬기 Fact-Lock과 고위험 지시 금지의 빈틈
 5. 저작권 경계: 본문 비저장, 특징 꾸러미의 사실 문장 길이, `nosnippet`, 유료 장벽, 붙여 넣은 유료 뉴스레터
 6. 마스터 v0.5 곁창 공장(로컬 사본 `synk-companion://filter/`, 메모리 칸, 공용 다리 `call`/`web.read`/`link.open`/`ai.run`/`relay`)과 메인 저장 규약의 경계 및 `personal` 칸 고정 일관성
+7. v0.7 origin 코드 대조로 더한 것: 화면이 불러오는 `vendor/` 사본과 원본 대조, 기간 방향의 Filter 따로 검사, PC 조각 배열 가림과 엄격 되살림, 섞인 창의 링크만 넣기, 새 낭독 목적의 거름 규칙이 마스터 3-2절, 4-2절과 어긋나지 않는지
 
 ---
 
@@ -672,7 +722,7 @@ Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.
 
 | 쟁점 | 확정 |
 |---|---|
-| 1. 링크 읽기 | B. 회사 서버와 떨어진 권한 없는 서버 메타 페처 (2단계 PC 곁창은 로컬 페처) |
+| 1. 링크 읽기 | B. 회사 서버와 떨어진 권한 없는 서버 메타 페처 (2단계 PC는 이 PC 본체 게이트웨이의 바깥 읽기 갈래) |
 | 2. 오디오 목소리 | Google Cloud TTS Chirp 3 HD 기본. 2단계 T0에서 같은 대본을 목소리 이름을 가리고 들어 보신 뒤 목소리를 정한다 |
 | 3. 1인 원가 상한 | 1단계 하루 ₩100와 한 달 ₩1,500, 2단계 하루 ₩180와 한 달 ₩3,500, 전체 하루 ₩5,000. 다듬기와 오디오는 로그인했을 때만 쓴다. 청취에서 일레븐랩스를 고르시면 2단계 상한을 하루 ₩200~300, 한 달 ₩5,000~8,000으로 올린다 |
 | 4. 목표 정본 | A. 모티프 `focus_goals`가 정본. 1단계는 Filter 안에 같은 모양으로 두었다가 2단계에 옮긴다 |
@@ -729,3 +779,4 @@ Filter 곁창은 다른 제품으로부터 우편을 받지 않으므로(`relay.
 
 - **r3 원인 3분류 진단:** r1~r3를 거치며 Fable 5.2 P1이 7건 → 4건 → **1건**으로 급감했고, 핵심 아키텍처(무쿠키 격리 메타 페처, URL 미수신 다듬기 관문, 순수 메모리 기본과 Web Locks Opt-in, Hard Cap 3·집합 분할 불변식, 사건 로그 결정적 재생, 마스터 v0.5 2단계 곁창 분리)에는 이견이 없다. r3의 잔여 지적은 r2에서 세부 계약을 보강하며 생긴 인접 절 간 정합 틈새(`sensitivity` 반환 필드, `lede` 15%·마스킹, `drops`·`youtube` 규칙 예외, 공용 PC 넘김 `localStorage` 차단, 세션↔저장 120낱말·`ledeSimHash` 통일, 동일 호스트 6초 대기열, `idempotencyKey`, 실소켓 `lookup` 시험 등)로 **원인 3분류 중 「설계 미비」**에 해당한다.
 - **마감 판단:** r3 52건을 v0.6에 전량 반영했으며, 유호님이 쟁점 4건을 이미 추천안대로 확정하신 상태이므로 r4 무한 문서 핑퐁을 중단하고 오리진 판(`261209-SHIFT-synk-filter-diet`)을 `기획됨`으로 승격한다. 남은 세부 경계는 1단계 구현 단계의 실코드·실소켓 시험과 3자 코드 교차 검수에서 검증한다.
+- **v0.7 origin 코드 대조 보강 (r3 마감 뒤, Claude Opus 5.5):** 2026-12-09 origin 코드와 마스터 설계 v0.5, v0.6을 대 보고 실제와 어긋나는 곳만 고쳤다. 화면과 PC 곁창이 불러오는 `vendor/` 사본(2.1절), Proof 사실 잠금이 읽지 않는 기간 낱말의 따로 검사(2.5절), PC 링크 읽기 결과와 조각 배열 가림(2.1절, 2.5절), 섞인 창의 링크만 넣기(2.1절), PC 넘김 우편 칸(3.4절), 등록 명세 값(3.1절), 다른 판 요청표(4.2절), 네온 확정을 기다리는 문구 자리(5.1절), 마스터 v0.6에서 바뀐 수명 함수 `wipeStored`와 200자 누적 셈과 제3자 참 처리표(0.1절, 0.3절, 2.1절, 2.6절, 3.1절)다. 이 보강분은 3자 검토를 거치지 않았으므로 위 마감 판단대로 1단계 구현의 3자 코드 교차 검수에서 함께 본다.
