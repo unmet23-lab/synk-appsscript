@@ -84,6 +84,11 @@ test('확정 문구표 핵심 문구와 링크가 각 허브 HTML에 정확히 �
   assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/4x502YWbNjs/);
   assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/4u3pyr9jSwU/);
   assert.equal((pulse.match(/https:\/\/www\.youtube\.com\/shorts\/4u3pyr9jSwU/g) || []).length, 1);
+  assert.match(pulse, /https:\/\/www\.youtube\.com\/playlist\?list=PLdG-QZFLYrW8/);
+  assert.match(pulse, /Six 60fps 3D stop-motion shorts starring Mongle, Solio, Noya, Yuzu, and Bito\. Zero mouths, all eye and body acting\./);
+  assert.doesNotMatch(pulse, /unbroken/);
+  assert.match(pulse, /href="\/assets\/v13\/fonts\/InterTight-Variable\.woff2"/);
+  assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/\?from=go-pulse#character/);
   assert.match(pulse, /href="https:\/\/synk\.im\/studio\/fit\/\?from=go-pulse" lang="ko"/);
   assert.match(pulse, /body class="theme-dark accent-coral"/);
 
@@ -193,7 +198,7 @@ test('단일 <h1>과 prefers-reduced-motion, focus-visible, 조합 테마 안전
   assert.match(css, /body\.theme-dark\.accent-black/);
   assert.match(css, /body\.theme-light\.accent-coral/);
   assert.match(css, /\/assets\/v13\/fonts\/SUIT\.woff2/);
-  assert.match(css, /\/assets\/v13\/fonts\/InterTight\.woff2/);
+  assert.match(css, /\/assets\/v13\/fonts\/InterTight-Variable\.woff2/);
   assert.doesNotMatch(css, /\/assets\/v11\//);
   assert.match(css, /@media \(hover: hover\)/);
   for (const [rel, content] of files.entries()) {

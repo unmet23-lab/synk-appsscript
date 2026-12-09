@@ -1,6 +1,6 @@
 {
   "schema": "synk-go-hub/v1",
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-10",
   "baseUrl": "https://synk.im",
   "ogImage": "https://synk.im/assets/v13/og/home-ko.jpg?v=e573e141e3",
   "clarityId": "z67ez8kfp3",
@@ -158,16 +158,16 @@
           "external": true
         },
         {
-          "title": "Watch SYNK Original 5 EP.04: The Secret Folder (Shorts)",
-          "desc": "30-second 60fps stop-motion 3D short: Solio claims he deletes everything inefficient until Mongle spots the one glowing folder he locked forever.",
-          "url": "https://www.youtube.com/shorts/-5XWBU77yD4",
+          "title": "Watch SYNK Original 5 Season 1 (All 6 Shorts)",
+          "desc": "Six 60fps 3D stop-motion shorts starring Mongle, Solio, Noya, Yuzu, and Bito. Zero mouths, all eye and body acting.",
+          "url": "https://www.youtube.com/playlist?list=PLdG-QZFLYrW8",
           "external": true
         },
         {
-          "title": "Watch SYNK Original 5 EP.06: 11:00 PM (Shorts)",
-          "desc": "37-second unbroken stop-motion 3D short starring Mongle, Solio, Noya, Yuzu, and Bito. Zero mouths, all eye and body acting.",
-          "url": "https://www.youtube.com/shorts/YiGj2c9YRok",
-          "external": true
+          "title": "Meet SYNK Original 5 Characters (Casting Book)",
+          "desc": "Explore Mongle, Solio, Noya, Yuzu, and Bito motion portraits, Season 1 episode guide, and 3D brand IP inquiries.",
+          "url": "https://synk.im/en/pulse/casting/?from=go-pulse#character",
+          "external": false
         },
         {
           "title": "내 가게 60초 광고 방향과 견적 진단 (한국어)",

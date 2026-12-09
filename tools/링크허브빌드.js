@@ -207,7 +207,7 @@ function buildCss() {
 
 @font-face {
   font-family: 'Inter Tight';
-  src: url('/assets/v13/fonts/InterTight.woff2') format('woff2');
+  src: url('/assets/v13/fonts/InterTight-Variable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -684,7 +684,7 @@ function renderPage(page, { baseUrl, ogImage, clarityId, cssHash, canonicalPath 
   const needsInterTight = isEn || Boolean(page.brandSub || page.handle);
   const preloadTags = [
     needsSuit ? '  <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>' : '',
-    needsInterTight ? '  <link rel="preload" href="/assets/v13/fonts/InterTight.woff2" as="font" type="font/woff2" crossorigin>' : '',
+    needsInterTight ? '  <link rel="preload" href="/assets/v13/fonts/InterTight-Variable.woff2" as="font" type="font/woff2" crossorigin>' : '',
   ]
     .filter(Boolean)
     .join('\n');
