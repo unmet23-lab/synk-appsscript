@@ -70,7 +70,7 @@ test('첫 화면 1쪽: 두 팀은 나란히, 그 아래 전속 솔로 모델 세
   const grid=door.slice(door.indexOf('<div class="sx-door-team-grid">'),door.indexOf('<div class="sx-door-solos"'));
   assert.equal((grid.match(/<div class="sx-door-team" role="group" aria-label="(RIVET|NOCTIN)">/g)||[]).length,2,'두 팀이 한 격자에 나란히');
   for(const name of ['RIVET','카린','레아','루이','보니','NOCTIN','태혁','카일','제이든','도하'])assert.ok(grid.includes(name),name);
-  for(const [team,url] of [['RIVET','https://www.youtube.com/shorts/EOUr1dv8cgg'],['NOCTIN','https://www.youtube.com/shorts/ateIWyyKIic']]){
+  for(const [team,url] of [['RIVET','https://www.youtube.com/shorts/4x502YWbNjs'],['NOCTIN','https://www.youtube.com/shorts/4u3pyr9jSwU']]){
     assert.ok(grid.includes(`class="sx-team-teaser" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="데뷔 티저 보기: ${team} (새 탭)">데뷔 티저 보기 <span aria-hidden="true">↗</span></a>`),`door teaser ${team}`);
   }
   for(const id of ['f12','f13','f14','f15','m11','m12','m13','m14'])assert.ok(grid.includes(`./assets/casting/${id}.webp`),id);
@@ -186,7 +186,7 @@ test('의뢰서 출연진 단계: 안내 문구, 브랜드 맞춤 전속 제작 
   for(const [id,label,on2] of [['idol','아이돌과 솔로 모델',true],['character','오리지널 캐릭터',false],['custom','브랜드 맞춤 제작',false]])assert.ok(idol.includes(`aria-selected="${on2}" tabindex="${on2?0:-1}" data-do="casttab" data-id="${id}">${label}</button>`),id);
   assert.ok(idol.includes('<p class="sx-cast-group sx-small">대표 팀</p>'));
   for(const [team,line] of [['RIVET','대표 걸그룹 4인'],['NOCTIN','대표 보이그룹 4인']])assert.ok(idol.includes(`<b>${team}</b><span class="sx-small">${line}</span>`),team);
-  for(const [team,url] of [['RIVET','https://www.youtube.com/shorts/EOUr1dv8cgg'],['NOCTIN','https://www.youtube.com/shorts/ateIWyyKIic']]){
+  for(const [team,url] of [['RIVET','https://www.youtube.com/shorts/4x502YWbNjs'],['NOCTIN','https://www.youtube.com/shorts/4u3pyr9jSwU']]){
     assert.ok(idol.includes(`class="sx-team-teaser" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="데뷔 티저 보기: ${team} (새 탭)">데뷔 티저 보기 <span aria-hidden="true">↗</span></a>`),`request teaser ${team}`);
   }
   // 대표 팀 바로 아래 전속 솔로 모델 3인 묶음이 펼친 채 선다(접는 단추 없음). 이름 줄은 SOLO와 확정 쓰임 한 줄, 세 칸은 윤슬 · 노아 · 시우.

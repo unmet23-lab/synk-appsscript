@@ -81,9 +81,9 @@ test('확정 문구표 핵심 문구와 링크가 각 허브 HTML에 정확히 �
   assert.match(pulse, /Explore the SYNK PULSE Casting Book/);
   assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/\?from=go-pulse/);
   assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/proposal\/\?from=go-pulse/);
-  assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/EOUr1dv8cgg/);
-  assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/ateIWyyKIic/);
-  assert.equal((pulse.match(/https:\/\/www\.youtube\.com\/shorts\/ateIWyyKIic/g) || []).length, 1);
+  assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/4x502YWbNjs/);
+  assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/4u3pyr9jSwU/);
+  assert.equal((pulse.match(/https:\/\/www\.youtube\.com\/shorts\/4u3pyr9jSwU/g) || []).length, 1);
   assert.match(pulse, /href="https:\/\/synk\.im\/studio\/fit\/\?from=go-pulse" lang="ko"/);
   assert.match(pulse, /body class="theme-dark accent-coral"/);
 
