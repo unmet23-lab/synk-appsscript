@@ -9,7 +9,7 @@
         "유료 전환",
         "결제"
       ],
-      "exclude": []
+      "excludeTerms": []
     },
     {
       "text": "AI 영상 정책 변화 대응",
@@ -19,7 +19,7 @@
         "규제",
         "저작권"
       ],
-      "exclude": []
+      "excludeTerms": []
     },
     {
       "text": "개인 투자 리스크 관리",
@@ -28,7 +28,7 @@
         "리스크",
         "금리"
       ],
-      "exclude": [
+      "excludeTerms": [
         "코인"
       ]
     }

@@ -12,7 +12,7 @@ import { guardUrl, normalizeFetchUrl, registrableDomain, maskBlockedUrl, hasIdNu
 import { extractFeatures, toScoreTerms, buildCardPreview } from './extract.mjs';
 import { dayKeyOf } from './budget.mjs';
 
-export const INTAKE_LIMITS = Object.freeze({ perDrop: 50, perDay: 100, chars: 20000, urlChars: 2048, titleHint: 120, textMin: 80, goals: 3, goalText: [2, 40], keywords: 8, keyword: 20, exclude: 8 });
+export const INTAKE_LIMITS = Object.freeze({ perDrop: 50, perDay: 100, chars: 20000, urlChars: 2048, titleHint: 120, textMin: 80, goals: 3, goalText: [2, 40], keywords: 8, keyword: 20, excludeTerms: 8 });
 export const SENSITIVITIES = Object.freeze(['daily_taste', 'work_strength', 'sensitive_derived', 'sensitive_raw']);
 /** 더 민감한 등급(모르는 값은 daily_taste로 본다) */
 const stricter = (a, b) => SENSITIVITIES[Math.max(0, SENSITIVITIES.indexOf(a), SENSITIVITIES.indexOf(b))];
@@ -77,10 +77,10 @@ export function sourceKeyOf({ url = null, kind = 'url', author = null } = {}) {
   return registrableDomain(host);
 }
 
-/** 목표 판본: 정규화된 (text, sorted(keywords), sorted(exclude))의 SHA-256 앞 12자 */
-export function goalVersionOf({ text = '', keywords = [], exclude = [] } = {}) {
+/** 목표 판본: 정규화된 (text, sorted(keywords), sorted(excludeTerms))의 SHA-256 앞 12자 */
+export function goalVersionOf({ text = '', keywords = [], excludeTerms = [] } = {}) {
   const n = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-  const body = JSON.stringify([n(text), [...keywords].map(n).filter(Boolean).sort(), [...exclude].map(n).filter(Boolean).sort()]);
+  const body = JSON.stringify([n(text), [...keywords].map(n).filter(Boolean).sort(), [...excludeTerms].map(n).filter(Boolean).sort()]);
   return sha256Hex(body).slice(0, 12);
 }
 
@@ -88,25 +88,25 @@ const cleanList = (list, max, each) => [...new Set((Array.isArray(list) ? list :
 
 /**
  * normalizeGoal(input, { now, index }) → { goal } | { error: 'VALUE' }
- * input: { goalId?, text, keywords, exclude, sensitive?: boolean, thirdParty?: boolean, sensitivity? }
+ * input: { goalId?, text, keywords, excludeTerms, sensitive?: boolean, thirdParty?: boolean, sensitivity? }
  */
 export function normalizeGoal(input = {}, { now = Date.now(), index = 0 } = {}) {
   const rawText = String(input.text ?? '').replace(/\s+/g, ' ').trim();
   const masked = maskFilterText(rawText);
   const kwRaw = cleanList(input.keywords, INTAKE_LIMITS.keywords, INTAKE_LIMITS.keyword);
-  const exRaw = cleanList(input.exclude, INTAKE_LIMITS.exclude, INTAKE_LIMITS.keyword);
+  const exRaw = cleanList(input.excludeTerms, INTAKE_LIMITS.excludeTerms, INTAKE_LIMITS.keyword);
   let sensitive = masked.hasIdNumber;
   const maskList = (list) => list.map((k) => { const r = maskFilterText(k); if (r.hasIdNumber) sensitive = true; return r.text; });
   const text = masked.text;
   if (text.length < INTAKE_LIMITS.goalText[0] || text.length > INTAKE_LIMITS.goalText[1]) return { error: 'VALUE' };
-  const keywords = maskList(kwRaw), exclude = maskList(exRaw);
+  const keywords = maskList(kwRaw), excludeTerms = maskList(exRaw);
   // 신원 번호 > 명시적 민감 표시 > 기존 등급
   const sensitivity = stricter(input.sensitivity, sensitive ? 'sensitive_raw' : input.sensitive === true ? 'sensitive_derived' : 'daily_taste');
   const goalId = /^g[1-3]$/.test(input.goalId) ? input.goalId : `g${index + 1}`;
-  return { goal: Object.freeze({ goalId, text, keywords, exclude, sensitivity, sensitive: sensitivity.startsWith('sensitive_'), thirdParty: input.thirdParty === true, goalVersion: goalVersionOf({ text, keywords, exclude }), updatedAt: new Date(now).toISOString() }) };
+  return { goal: Object.freeze({ goalId, text, keywords, excludeTerms, sensitivity, sensitive: sensitivity.startsWith('sensitive_'), thirdParty: input.thirdParty === true, goalVersion: goalVersionOf({ text, keywords, excludeTerms }), updatedAt: new Date(now).toISOString() }) };
 }
 
-const goalBody = (g) => JSON.stringify([g.text, g.keywords || [], g.exclude || [], g.sensitivity, g.thirdParty === true]);
+const goalBody = (g) => JSON.stringify([g.text, g.keywords || [], g.excludeTerms || [], g.sensitivity, g.thirdParty === true]);
 /**
  * 목표 목록 정리. 4개 이상이면 TOO_MANY_GOALS, 0개면 NO_GOALS
  * prev: 이전 목표 배열. 넘겼을 때만 내용을 대조해 그대로인 목표의 예전 updatedAt을 지키고, 없으면 새 updatedAt을 준다.

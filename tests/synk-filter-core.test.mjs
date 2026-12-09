@@ -442,7 +442,7 @@ test('G 관문: 다중 구역 합산(제목 2.0 + 첫 문단 1.2 + 본문 0.6), 
   const g = [GOALS[0]];
   const all = scoreSingle(stItem('it_1', [['구독', ['title', 'lede', 'body']]]), { goals: g, now: NOW });
   assert.equal(all.score.G, Math.round((1 - Math.exp(-(1.0 * 3.8) / 2.5)) * 1e9) / 1e9);
-  const ex = normalizeGoals([{ text: '구독 전환 높이기', keywords: ['구독'], exclude: ['코인'] }], { now: NOW }).goals;
+  const ex = normalizeGoals([{ text: '구독 전환 높이기', keywords: ['구독'], excludeTerms: ['코인'] }], { now: NOW }).goals;
   const t = scoreSingle(stItem('it_2', [['구독', ['title']], ['코인', ['title']]]), { goals: ex, now: NOW });
   const b = scoreSingle(stItem('it_3', [['구독', ['title']], ['코인', ['body']]]), { goals: ex, now: NOW });
   const base = scoreSingle(stItem('it_4', [['구독', ['title']]]), { goals: ex, now: NOW });
@@ -488,7 +488,7 @@ test('사건 로그: 내용 해시 goalVersion, 목표를 되돌리면 옛 사�
   const edited = normalizeGoal({ ...g, text: '솔리오 구독 전환 크게 높이기' }, { now: NOW + 1000 }).goal;
   assert.notEqual(edited.goalVersion, g.goalVersion);
   assert.equal(w(edited), 1.0);
-  const back = normalizeGoal({ text: g.text, keywords: g.keywords, exclude: g.exclude }, { now: NOW + 2000 }).goal;
+  const back = normalizeGoal({ text: g.text, keywords: g.keywords, excludeTerms: g.excludeTerms }, { now: NOW + 2000 }).goal;
   assert.equal(back.goalVersion, g.goalVersion);
   assert.equal(w(back), 1.04);
   assert.equal(goalVersionOf({ text: 'A', keywords: ['b', 'a'] }), goalVersionOf({ text: 'a', keywords: ['a', 'b'] }));

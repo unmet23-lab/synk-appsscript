@@ -79,7 +79,7 @@ const terms = (m) => new Map(Object.entries(m).map(([t, [base, weight]]) => [t, 
 
 test('B8: 목표마다 위험 바닥선을 먼저 적용한 최종 G로 목표를 고른다', () => {
   const goals = [{ goalId: 'g1' }, { goalId: 'g2' }];
-  const model = { goals: { g1: { terms: terms({ 규제: [1.0, 0.5] }), exclude: [] }, g2: { terms: terms({ 구독: [1.0, 1.0] }), exclude: [] } }, sourceBias: {}, combo: {} };
+  const model = { goals: { g1: { terms: terms({ 규제: [1.0, 0.5] }), excludeTerms: [] }, g2: { terms: terms({ 구독: [1.0, 1.0] }), excludeTerms: [] } }, sourceBias: {}, combo: {} };
   const risk = { kind: 'risk', coTerms: ['규제'] };
   const item = { itemId: 'it_1', title: 'x', publishedAt: new Date(NOW - 3600000).toISOString(),
     scoreTerms: { terms: [{ term: '규제', zones: ['title', 'lede'] }, { term: '구독', zones: ['title'] }], signals: { sentenceActionTerms: [risk, risk, risk] } } };

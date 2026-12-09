@@ -79,6 +79,8 @@ jobs:
             /experiences/idiom-daily/assets/say/**
             /experiences/studio-fit/assets/brand/**
             /experiences/study-cost-check/assets/brand/**
+            /experiences/synk-filter/assets/brand/**
+            /experiences/synk-shield/ui/assets/brand/**
             /experiences/learning-hub/assets/**
             /experiences/korean-study/dist/study/assets/synk-paper.svg
             /experiences/synk-town/assets/ask/**

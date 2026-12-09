@@ -101,8 +101,8 @@ test('GB5: 평문 신원 번호는 문자열 하나하나(값 · 열쇠)에서 �
 
 test('CA1: 기기 번들은 민감 목표 · 민감 항목 · 제3자 항목과 그 결정 · 본 기록 · 피드백을 뺀 사본, 메모리는 전부', async () => {
   const goals = [
-    { goalId: 'g1', text: '구독 전환', keywords: [], exclude: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: 'v1', updatedAt: 'x' },
-    { goalId: 'g2', text: '건강 검진 결과', keywords: [], exclude: [], sensitivity: 'sensitive_derived', thirdParty: false, goalVersion: 'v2', updatedAt: 'x' },
+    { goalId: 'g1', text: '구독 전환', keywords: [], excludeTerms: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: 'v1', updatedAt: 'x' },
+    { goalId: 'g2', text: '건강 검진 결과', keywords: [], excludeTerms: [], sensitivity: 'sensitive_derived', thirdParty: false, goalVersion: 'v2', updatedAt: 'x' },
   ];
   const d = (id, extra) => ({ itemId: id, decision: 'main', reasonCode: 'kept', goalId: 'g1', title: `제목 ${id} 소식 알림`, sensitivity: 'daily_taste', thirdParty: false, perGoal: { g1: 0.5, g2: 0.4 }, ...extra });
   const decisions = { it_a: d('it_a'), it_raw: d('it_raw', { sensitivity: 'sensitive_raw' }), it_3p: d('it_3p', { thirdParty: true }), it_g2: d('it_g2', { goalId: 'g2' }) };
@@ -182,7 +182,7 @@ test('GB1: 다른 계정(m-…)에서 바로 로그인하면 어느 기록도 �
 
 test('GB2: import 때 기기에 계정 번들이 이미 있으면 덮어쓰지 않고 합친다, 손상이면 STORAGE_LOCKED로 거절', async () => {
   const ls = stdLocal(), locks = fakeLocks();
-  const existing = { ...emptyBundle(), rev: 4, seen: [seenOf('1'.repeat(16))], profile: { ...emptyBundle().profile, goals: [{ goalId: 'g1', text: '계정 목표', keywords: [], exclude: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: 'v', updatedAt: 'x' }] } };
+  const existing = { ...emptyBundle(), rev: 4, seen: [seenOf('1'.repeat(16))], profile: { ...emptyBundle().profile, goals: [{ goalId: 'g1', text: '계정 목표', keywords: [], excludeTerms: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: 'v', updatedAt: 'x' }] } };
   ls.setItem(bundleKey('m-abcdef77'), JSON.stringify(existing));
   const s = createStorage({ localStorage: ls, locks, now: () => NOW, rng: seeded(6) });
   await s.enablePersist();
@@ -324,11 +324,11 @@ test('GB33: flush는 send 성공 뒤에만 큐에서 빼고, 실패 · { ok: fal
 
 test('r1-2 보정: work_strength 일반 업무 목표는 Opt-in 시 기기에 저장 · 복원되고, sensitive_raw · sensitive_derived · sensitive 목표만 메모리 전용', async () => {
   const goals = [
-    { goalId: 'g1', text: '구독 전환', keywords: [], exclude: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: 'v1', updatedAt: 'x' },
-    { goalId: 'g2', text: '분기 영업 보고 준비', keywords: [], exclude: [], sensitivity: 'work_strength', thirdParty: false, goalVersion: 'v2', updatedAt: 'x' },
-    { goalId: 'g3', text: '건강 검진 결과', keywords: [], exclude: [], sensitivity: 'sensitive_derived', thirdParty: false, goalVersion: 'v3', updatedAt: 'x' },
-    { goalId: 'g4', text: '진료 기록 원문', keywords: [], exclude: [], sensitivity: 'sensitive_raw', thirdParty: false, goalVersion: 'v4', updatedAt: 'x' },
-    { goalId: 'g5', text: '개인 상담 메모', keywords: [], exclude: [], sensitivity: 'work_strength', sensitive: true, thirdParty: false, goalVersion: 'v5', updatedAt: 'x' },
+    { goalId: 'g1', text: '구독 전환', keywords: [], excludeTerms: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: 'v1', updatedAt: 'x' },
+    { goalId: 'g2', text: '분기 영업 보고 준비', keywords: [], excludeTerms: [], sensitivity: 'work_strength', thirdParty: false, goalVersion: 'v2', updatedAt: 'x' },
+    { goalId: 'g3', text: '건강 검진 결과', keywords: [], excludeTerms: [], sensitivity: 'sensitive_derived', thirdParty: false, goalVersion: 'v3', updatedAt: 'x' },
+    { goalId: 'g4', text: '진료 기록 원문', keywords: [], excludeTerms: [], sensitivity: 'sensitive_raw', thirdParty: false, goalVersion: 'v4', updatedAt: 'x' },
+    { goalId: 'g5', text: '개인 상담 메모', keywords: [], excludeTerms: [], sensitivity: 'work_strength', sensitive: true, thirdParty: false, goalVersion: 'v5', updatedAt: 'x' },
   ];
   const d = (id, goalId, extra) => ({ itemId: id, decision: 'main', reasonCode: 'kept', goalId, title: `제목 ${id} 업무 소식`, sensitivity: 'daily_taste', thirdParty: false, ...extra });
   const decisions = { it_w: d('it_w', 'g2', { sensitivity: 'work_strength' }), it_s3: d('it_s3', 'g3'), it_raw: d('it_raw', 'g1', { sensitivity: 'sensitive_raw' }) };
@@ -384,7 +384,7 @@ test('r3 저장: 지운 민감 목표의 기록은 기기에 되살아나지 않
 });
 
 // ── r3 마감 ──
-const mkGoal = (n, o = {}) => ({ goalId: `g${n}`, text: `목표 ${n}`, keywords: [], exclude: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: `v${n}`, updatedAt: 'x', ...o });
+const mkGoal = (n, o = {}) => ({ goalId: `g${n}`, text: `목표 ${n}`, keywords: [], excludeTerms: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: `v${n}`, updatedAt: 'x', ...o });
 const withGoals = (goals, o = {}) => ({ ...emptyBundle(), ...o, profile: { ...emptyBundle().profile, goals, ...(o.profile || {}) } });
 const rescueEv = (i, o = {}) => ({ eventId: `ev_r${i}`, ts: NOW + i, dayKey: TODAY, kind: 'rescue', prevDecision: 'duplicate', applied: true, reverted: false, itemId: `it_${i}`, goalId: 'g1', pairKey: `it_${i}|it_x${i}`, pairSources: ['a.com', 'b.com'], ...o });
 

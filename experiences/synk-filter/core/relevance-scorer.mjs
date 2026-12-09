@@ -113,7 +113,7 @@ export function replayProfile(profile = {}, goals = [], now = Date.now()) {
     const learnedList = [...learned.entries()].map(([t, v]) => [t, round(clamp(v, ...SCORE.RANGE.learned))]).filter(([, v]) => v >= SCORE.LEARNED_MIN)
       .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, SCORE.LEARNED_PER_GOAL);
     for (const [t, v] of learnedList) if (!terms.has(t)) terms.set(t, { base: 0, origin: 'learned', weight: v });
-    result.goals[g.goalId] = { terms, exclude: (g.exclude || []).flatMap((x) => nounsOf(x)) };
+    result.goals[g.goalId] = { terms, excludeTerms: (g.excludeTerms || []).flatMap((x) => nounsOf(x)) };
   }
   // 출처 편향: 같은 방향 신호가 14일 안 서로 다른 날 2번 이상일 때만
   const bySource = new Map();
@@ -176,7 +176,7 @@ function goalMatch(idx, goalModel, { useBase }) {
   }
   let G = 1 - Math.exp(-sum / SCORE.G_SCALE);
   let excluded = false, factor = 1;
-  for (const x of goalModel.exclude) {
+  for (const x of goalModel.excludeTerms) {
     const z = zonesFor(idx, x);
     if (!z || !z.length) continue;
     excluded = true;

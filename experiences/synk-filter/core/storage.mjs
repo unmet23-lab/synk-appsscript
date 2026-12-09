@@ -71,7 +71,7 @@ const DECISION = obj({
   cardPreview: obj({ kind: P, facts: arr(P) }),
   n: 'num',
 });
-const GOAL = obj({ ...fieldsOf(['goalId', 'text', 'sensitivity', 'thirdParty', 'goalVersion', 'updatedAt', 'sensitive']), keywords: arr(P), exclude: arr(P) });
+const GOAL = obj({ ...fieldsOf(['goalId', 'text', 'sensitivity', 'thirdParty', 'goalVersion', 'updatedAt', 'sensitive']), keywords: arr(P), excludeTerms: arr(P) });
 const FEEDBACK = obj({
   ...fieldsOf(['eventId', 'ts', 'dayKey', 'kind', 'applied', 'reverted', 'itemId', 'goalId', 'goalVersion', 'sourceKey', 'cardKind', 'prevDecision', 'pairKey', 'skipReason', 'diskSafe']),
   terms: arr(P), newTerms: arr(P), ruleIds: arr(P), pairSources: arr(STR, 2),

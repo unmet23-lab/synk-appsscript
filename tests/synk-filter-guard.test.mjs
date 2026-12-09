@@ -559,7 +559,7 @@ const allValues = (ls) => Array.from({ length: ls.length }, (_, i) => ls.getItem
 const allKeys = (ls) => Array.from({ length: ls.length }, (_, i) => ls.key(i)).sort();
 const fakeLocks = () => ({ request: async (_name, fn) => fn() });
 const STODAY = dayKeyOf(NOW);
-const goalRow = (goalId, text, extra) => ({ goalId, text, keywords: [], exclude: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: `v_${goalId}`, updatedAt: 'x', ...extra });
+const goalRow = (goalId, text, extra) => ({ goalId, text, keywords: [], excludeTerms: [], sensitivity: 'daily_taste', thirdParty: false, goalVersion: `v_${goalId}`, updatedAt: 'x', ...extra });
 const decRow = (id, goalId, extra) => ({ itemId: id, decision: 'main', reasonCode: 'kept', goalId, title: `제목 ${id} 소식`, sensitivity: 'daily_taste', thirdParty: false, ...extra });
 /** 메인 3장 상한(normalizeStoredMains)에 걸리지 않게 민감 행은 버림함 결정으로 둔다 */
 const sensRow = (id, goalId, extra) => decRow(id, goalId, { decision: 'over_cap', reasonCode: 'over_cap_score', pinnedByUser: false, ...extra });

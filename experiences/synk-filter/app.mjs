@@ -177,14 +177,14 @@ function applyLock() {
 
 // ── 목표 ──
 function readGoals() {
-  const raw = refs.goalInputs.map((g) => ({ text: g.text.value, keywords: g.kw.value, exclude: g.ex.value, sensitive: g.sens.checked, thirdParty: g.third.checked }));
+  const raw = refs.goalInputs.map((g) => ({ text: g.text.value, keywords: g.kw.value, excludeTerms: g.ex.value, sensitive: g.sens.checked, thirdParty: g.third.checked }));
   return normalizeGoals(raw, { now: now(), prev: S.goals });
 }
 function writeGoals(goals) {
   goals.forEach((g, i) => {
     const r = refs.goalInputs[i];
     if (!r) return;
-    r.text.value = g.text; r.kw.value = (g.keywords || []).join(', '); r.ex.value = (g.exclude || []).join(', ');
+    r.text.value = g.text; r.kw.value = (g.keywords || []).join(', '); r.ex.value = (g.excludeTerms || []).join(', ');
     r.sens.checked = g.sensitivity !== 'daily_taste'; r.third.checked = g.thirdParty === true;
   });
 }

@@ -21,15 +21,15 @@ const SHIELD = path.join(ROOT, 'experiences', 'synk-shield');
 const NATIVE_DIR = process.env.SYNK_SHIELD_NATIVE_DIR ? path.resolve(process.env.SYNK_SHIELD_NATIVE_DIR) : path.join(SHIELD, 'native');
 const NODE_PATH = path.join(NATIVE_DIR, 'shield-win-x64.node');
 const SHA_PATH = path.join(NATIVE_DIR, 'shield-win-x64.sha256');
-const CLI = [path.join(NATIVE_DIR, 'synk-shield-cli.exe'), ...(process.env.SYNK_SHIELD_NATIVE_DIR ? [] : [path.join(SHIELD, 'target', 'release', 'synk-shield-cli.exe')])].find(p => fs.existsSync(p));
 const WIN = process.platform === 'win32';
+const CLI = WIN ? [path.join(NATIVE_DIR, 'synk-shield-cli.exe'), ...(process.env.SYNK_SHIELD_NATIVE_DIR ? [] : [path.join(SHIELD, 'target', 'release', 'synk-shield-cli.exe')])].find(p => fs.existsSync(p)) : null;
 const HAVE_NATIVE = WIN && fs.existsSync(NODE_PATH);
 const ALLOW_FALLBACK = process.env.SYNK_SHIELD_ALLOW_FALLBACK_TEST === '1';
 const LIVE_CLIPBOARD = process.env.SYNK_SHIELD_LIVE_CLIPBOARD_TEST === '1';
 /* 네이티브 시험은 바이너리가 있을 때만 등록한다(건너뜀 0) */
 const nativeTest = HAVE_NATIVE ? test : () => {};
 const nativeCliTest = HAVE_NATIVE && CLI ? test : () => {};
-const cliTest = CLI ? test : () => {};
+const cliTest = WIN && CLI ? test : () => {};
 
 test('Windows 기본 실행에는 네이티브 .node · .sha256 · CLI가 있어야 한다(없으면 건너뛰지 않고 실패)', () => {
   if (!WIN || ALLOW_FALLBACK) return;
