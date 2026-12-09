@@ -2,12 +2,16 @@
 // - 사용자 데이터는 모두 textContent로만 그린다(HTML 문자열 주입 없음).
 // - 초안 본문은 메모리에만 있다. 저장소에는 최근 고른 독자 하나만 남는다(core/storage.mjs).
 // - 개인정보 가림은 외부 전송과 검색어에 항상 적용된다. 화면 토글은 보기 전환일 뿐 해제 설정이 아니다.
+// - 글 파일(.txt, .md)은 이 브라우저 안에서만 읽어 초안 메모리에 담는다. 리포트 카드 PNG도 이 브라우저 캔버스에서만 만든다.
 
 import {
   COPY, MICROCOPY, PERSONAS, SAMPLE_DRAFT, MAX_DRAFT_CHARS,
   runLocalCheck, runExternalPass, composeFinal, previewMask, mask,
   buildSearchQuery, isSafeHttpUrl, SOURCE_LABEL, ENGINE_ERROR,
   createProofStorage, createDraftMemory, normalizeDraft,
+  IMPORT_ACCEPT, IMPORT_ERROR, readImportFiles,
+  COPY_FORMATS, DEFAULT_COPY_FORMAT, formatForCopy,
+  REPORT_SIZE, REPORT_FONTS, buildReportSummary, paintReportCard,
 } from './core/index.mjs';
 
 /* 어댑터 자체가 실패한 롤백(연결 오류, 잘못된 응답)은 「사실 변경 감지」가 아니므로 복구 배지에 세지 않는다 */
@@ -27,8 +31,12 @@ const state = {
   stale: false,
   adapter: null,
   runId: 0, // 점검마다 늘어난다. 늦게 끝난 외부 교정 응답은 runId가 다르면 버린다
-  notice: '', // 상태 줄 안내(빈 초안, 길이 초과)
-  previousDraft: null, // 샘플로 바꾸기 전 내 초안과 점검 상태(메모리 1회 보관, 저장소에 쓰지 않는다)
+  notice: '', // 상태 줄 안내(빈 초안, 길이 초과, 파일 불러오기 결과)
+  previousDraft: null, // 샘플이나 파일로 바꾸기 전 내 초안과 점검 상태(메모리 1회 보관, 저장소에 쓰지 않는다)
+  swapKind: 'sample', // previousDraft를 만든 동작(sample, file)
+  copyFormat: DEFAULT_COPY_FORMAT, // 마감본 복사 형식(text, markdown). 메모리에만 둔다
+  importId: 0, // 파일을 잇달아 놓으면 늦게 끝난 앞 읽기는 버린다
+  reportBusy: false,
 };
 
 // ───────── DOM 도우미(텍스트만) ─────────
@@ -70,7 +78,11 @@ function build(root) {
     oninput: onDraftInput,
   });
   el.masked = h('pre', { class: 'masked-view', id: 'maskedView', hidden: true, 'aria-label': MICROCOPY.maskedLabel, tabindex: '0' });
-  el.counter = h('div', { class: 'counter', 'aria-hidden': 'true', text: '0' });
+  el.count = h('span', { class: 'count', text: '0' });
+  el.counter = h('div', { class: 'counter', 'aria-hidden': 'true' }, [h('span', { class: 'drop-tip', text: MICROCOPY.dropHint }), el.count]);
+  el.dropCover = h('div', { class: 'drop-cover', 'aria-hidden': 'true' }, [h('span', { text: MICROCOPY.dropHint })]);
+  el.fileInput = h('input', { type: 'file', id: 'fileInput', accept: IMPORT_ACCEPT, hidden: true, tabindex: '-1', onchange: onFilePicked });
+  el.fileBtn = h('button', { type: 'button', class: 'btn', id: 'fileBtn', 'aria-controls': 'draft', text: MICROCOPY.fileButton, onclick: () => el.fileInput.click() });
   el.chips = h('div', { class: 'chips', role: 'group', 'aria-label': MICROCOPY.personaGroup },
     PERSONAS.map((p) => h('button', { type: 'button', class: 'chip', dataset: { persona: p.id }, 'aria-pressed': String(p.id === state.persona), text: p.label, onclick: () => selectPersona(p.id) })));
   el.start = h('button', { type: 'button', class: 'btn btn-primary', id: 'startBtn', text: COPY.buttons.start, onclick: onStart });
@@ -85,8 +97,9 @@ function build(root) {
     h('span', { class: 'label', id: 'personaLabel', text: MICROCOPY.personaGroup }),
     el.chips,
     h('label', { class: 'label', for: 'draft', text: MICROCOPY.draftLabel }),
-    h('div', { class: 'editor-box' }, [el.draft, el.masked, el.counter]),
-    h('div', { class: 'actions' }, [el.start, el.sample, el.clearBtn]),
+    h('div', { class: 'editor-box', id: 'editorBox' }, [el.draft, el.masked, el.counter, el.dropCover]),
+    h('div', { class: 'actions' }, [el.start, el.sample, el.fileBtn, el.clearBtn]),
+    el.fileInput,
     h('div', { class: 'pii-row' }, [el.piiBadge, el.maskToggle]),
     el.adapterNotice,
   ]);
@@ -94,18 +107,24 @@ function build(root) {
   el.summary = h('div', { class: 'summary', id: 'summary' });
   el.applyAll = h('button', { type: 'button', class: 'btn btn-sm', id: 'applyAllBtn', text: COPY.buttons.applyAll, disabled: true, onclick: onApplyAll });
   el.copyBtn = h('button', { type: 'button', class: 'btn btn-sm', id: 'copyBtn', text: COPY.buttons.copyFinal, disabled: true, onclick: onCopy });
+  el.reportBtn = h('button', { type: 'button', class: 'btn btn-sm', id: 'reportBtn', text: MICROCOPY.reportButton, disabled: true, onclick: onSaveReport });
+  el.formatGroup = h('div', { class: 'format-toggle', id: 'formatToggle', role: 'group', 'aria-label': MICROCOPY.copyFormatGroup },
+    COPY_FORMATS.map((f) => h('button', { type: 'button', class: 'fmt', dataset: { format: f }, 'aria-pressed': String(f === state.copyFormat), text: MICROCOPY.copyFormats[f], onclick: () => setCopyFormat(f) })));
   el.statusLine = h('p', { class: 'status-line', id: 'statusLine', role: 'status', 'aria-live': 'polite' });
   el.restoreBtn = h('button', { type: 'button', class: 'btn btn-sm', id: 'restoreBtn', hidden: true, text: MICROCOPY.restoreDraft, onclick: onRestoreDraft });
   el.statusRow = h('div', { class: 'status-row' }, [el.statusLine, el.restoreBtn]);
   el.placeholder = h('div', { class: 'placeholder', 'aria-hidden': 'true' }, [h('span'), h('span'), h('span'), h('span'), h('span')]);
   el.cards = h('ol', { class: 'cards', id: 'cards' });
   el.finalText = h('pre', { class: 'final-text', id: 'finalText', tabindex: '0' });
-  el.final = h('div', { class: 'final', hidden: true }, [h('span', { class: 'field-label final-label', text: MICROCOPY.finalLabel }), el.finalText]);
+  el.final = h('div', { class: 'final', hidden: true }, [
+    h('div', { class: 'final-head' }, [h('span', { class: 'field-label final-label', text: MICROCOPY.finalLabel }), el.formatGroup]),
+    el.finalText,
+  ]);
 
   const results = h('section', { class: 'pane results', 'aria-labelledby': 'resultsTitle' }, [
     h('div', { class: 'results-head' }, [
       h('h2', { class: 'results-title', id: 'resultsTitle', text: MICROCOPY.resultsLabel }),
-      h('div', { class: 'results-actions' }, [el.applyAll, el.copyBtn]),
+      h('div', { class: 'results-actions' }, [el.applyAll, el.copyBtn, el.reportBtn]),
     ]),
     el.summary,
     el.statusRow,
@@ -151,7 +170,7 @@ function setDraft(text) {
   const t = normalizeDraft(text);
   draft.set(t);
   if (el.draft.value !== t) el.draft.value = t;
-  el.counter.textContent = `${t.length.toLocaleString('ko-KR')} / ${MAX_DRAFT_CHARS.toLocaleString('ko-KR')}`;
+  el.count.textContent = `${t.length.toLocaleString('ko-KR')} / ${MAX_DRAFT_CHARS.toLocaleString('ko-KR')}`;
   if (state.showMasked) el.masked.textContent = previewMask(t);
   updatePiiBadge();
 }
@@ -254,11 +273,154 @@ function onSample() {
     };
   }
   const keep = state.previousDraft;
+  state.importId++; // 읽는 중인 파일은 버린다
   setDraft(SAMPLE_DRAFT);
   if (state.showMasked) onToggleMask();
   onStart();
   state.previousDraft = keep;
+  state.swapKind = 'sample';
   render();
+}
+
+// ───────── 글 파일 불러오기(.txt, .md) ─────────
+function hasFiles(e) {
+  const types = e.dataTransfer && e.dataTransfer.types;
+  return Boolean(types && Array.prototype.includes.call(types, 'Files'));
+}
+
+function onFilePicked() {
+  const files = el.fileInput.files;
+  importFiles(files).finally(() => { el.fileInput.value = ''; });
+}
+
+async function importFiles(files) {
+  const myId = ++state.importId;
+  const res = await readImportFiles(files);
+  if (myId !== state.importId) return;
+  if (!res.ok) {
+    state.notice = MICROCOPY.importErrors[res.code] || MICROCOPY.importErrors[IMPORT_ERROR.READ_FAILED];
+    render({ animate: false });
+    return;
+  }
+  const current = draft.get();
+  // 내가 쓴 초안은 메모리에 한 번만 보관해 되돌릴 수 있게 한다(샘플과 같은 방식, 저장소에는 쓰지 않는다)
+  state.previousDraft = current.trim() && current !== res.text
+    ? { text: current, result: state.result, decisions: state.decisions, external: state.external, externalRolled: state.externalRolled, stale: state.stale }
+    : null;
+  state.swapKind = 'file';
+  state.runId++; // 진행 중인 외부 교정 응답은 버린다
+  resetResult();
+  if (state.showMasked) onToggleMask();
+  setDraft(res.text);
+  if (res.markdown) setCopyFormat('markdown', { silent: true });
+  state.notice = res.truncated ? MICROCOPY.tooLong : MICROCOPY.fileLoaded;
+  render();
+  el.draft.scrollTop = 0;
+  el.draft.focus({ preventScroll: true });
+  el.draft.setSelectionRange(0, 0);
+}
+
+// 파일을 끌어 오면 화면 어디에 놓아도 초안으로 받는다. 글자를 끄는 경우(파일 아님)는 건드리지 않는다.
+// 창 밖으로 나가거나 놓으면 표시를 거둔다. 브라우저가 파일을 열어 화면을 떠나는 기본 동작은 막는다.
+let dragDepth = 0;
+function setDragging(on) {
+  el.dropCover.parentElement.classList.toggle('is-drag', on);
+}
+window.addEventListener('dragenter', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth++;
+  setDragging(true);
+});
+window.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+});
+window.addEventListener('dragleave', (e) => {
+  if (!hasFiles(e)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) setDragging(false);
+});
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  setDragging(false);
+  importFiles(e.dataTransfer.files);
+});
+
+// ───────── 복사 형식 ─────────
+function setCopyFormat(format, { silent = false } = {}) {
+  if (!COPY_FORMATS.includes(format)) return;
+  state.copyFormat = format;
+  for (const b of el.formatGroup.querySelectorAll('.fmt')) b.setAttribute('aria-pressed', String(b.dataset.format === format));
+  if (!silent) render({ animate: false });
+}
+
+// ───────── 마감 리포트 카드(1080x1350 PNG) ─────────
+let reportAssets = null;
+function loadReportAssets() {
+  if (!reportAssets) {
+    const fonts = document.fonts
+      ? Promise.all(REPORT_FONTS.map((f) => document.fonts.load(f, 'Proof 가0').catch(() => null)))
+      : Promise.resolve();
+    const logo = new Image();
+    logo.src = './assets/brand/synk-master-white.svg';
+    const logoReady = (logo.decode ? logo.decode() : Promise.resolve()).then(() => logo, () => null);
+    reportAssets = Promise.all([fonts, logoReady]).then(([, img]) => ({ logo: img }));
+    // 실패하면 다음 저장 때 다시 불러온다
+    reportAssets.catch(() => { reportAssets = null; });
+  }
+  return reportAssets;
+}
+
+function stamp(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}`;
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function onSaveReport() {
+  if (!state.result || state.stale || state.reportBusy) return;
+  // 카드에는 숫자와 정해진 라벨만 들어간다(초안 문장, 마감본, 개인정보 원문은 넣지 않는다)
+  const summary = buildReportSummary({
+    result: state.result,
+    decisions: state.decisions,
+    external: state.external,
+    externalRolled: state.externalRolled,
+    persona: state.persona,
+    date: new Date(),
+  });
+  if (!summary) return;
+  state.reportBusy = true;
+  render({ animate: false });
+  try {
+    const { logo } = await loadReportAssets();
+    const canvas = document.createElement('canvas');
+    canvas.width = REPORT_SIZE.width;
+    canvas.height = REPORT_SIZE.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas');
+    paintReportCard(ctx, summary, { logo });
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('no blob');
+    downloadBlob(blob, `synk-proof-report-${stamp()}.png`);
+    toast(MICROCOPY.reportSaved);
+  } catch {
+    toast(MICROCOPY.reportFailed);
+  } finally {
+    state.reportBusy = false;
+    render({ animate: false, focus: { report: true } });
+  }
 }
 
 function onRestoreDraft() {
@@ -281,6 +443,7 @@ function onClear() {
   state.previousDraft = null;
   state.notice = '';
   state.runId++;
+  state.importId++; // 읽는 중인 파일은 버린다
   draft.clear();
   el.draft.value = '';
   resetResult();
@@ -345,7 +508,8 @@ async function onCopy() {
   if (!state.result || state.stale) return;
   const text = composeFinal(state.result.segments, appliedMap());
   try {
-    await navigator.clipboard.writeText(text);
+    // 고른 형식(순수 텍스트, 마크다운) 그대로 복사한다. 마감본 미리 보기와 같은 글이다
+    await navigator.clipboard.writeText(formatForCopy(text, state.copyFormat));
     toast(MICROCOPY.copied);
   } catch {
     // 클립보드 권한이 없으면 마감본을 선택해 둔다
@@ -371,7 +535,7 @@ function statusText(r, hasCards) {
   // 길이 초과 안내는 재점검 안내보다 먼저 보인다(잘린 사실을 놓치지 않게)
   if (state.notice) return state.notice;
   if (state.stale) return MICROCOPY.stale;
-  if (state.previousDraft) return MICROCOPY.sampleSwapped;
+  if (state.previousDraft) return state.swapKind === 'file' ? MICROCOPY.fileLoaded : MICROCOPY.sampleSwapped;
   if (r && !hasCards) return MICROCOPY.noFindings;
   return '';
 }
@@ -385,7 +549,9 @@ function render({ animate = true, focus = null } = {}) {
   el.final.hidden = !r || state.stale;
   el.applyAll.disabled = !r || state.stale || !r.segments.some((s) => !state.decisions[s.sid] && suggestionFor(s.sid) !== null);
   el.copyBtn.disabled = !r || state.stale;
+  el.reportBtn.disabled = !r || state.stale || state.reportBusy;
   el.restoreBtn.hidden = !state.previousDraft;
+  if (focus && focus.report) el.reportBtn.focus();
   if (!r) {
     el.statusLine.textContent = statusText(null, false);
     el.finalText.textContent = '';
@@ -412,8 +578,9 @@ function render({ animate = true, focus = null } = {}) {
   const ordered = r.segments.filter((s) => bySid.has(s.sid));
   el.statusLine.textContent = statusText(r, ordered.length > 0);
   ordered.forEach((seg, i) => el.cards.append(renderCard(seg, bySid.get(seg.sid), i, order.get(seg.sid), animate)));
-  el.finalText.textContent = composeFinal(r.segments, appliedMap());
-  if (focus) {
+  // 마감본 미리 보기는 고른 복사 형식 그대로 보인다(복사되는 글과 같다)
+  el.finalText.textContent = formatForCopy(composeFinal(r.segments, appliedMap()), state.copyFormat);
+  if (focus && focus.sid) {
     const btn = el.cards.querySelector(`.card[data-sid="${focus.sid}"] button[data-action="${focus.action}"]`);
     if (btn) btn.focus();
   }

@@ -616,7 +616,13 @@ test('화면: innerHTML 주입 0건, 외부 CDN 0개, 자립 폰트 5종, CSP �
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(app));
   const html = readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   const css = readFileSync(path.join(APP_DIR, 'app.css'), 'utf8');
-  assert.ok(!/https?:\/\//.test(html.replace(/<meta[^>]*Content-Security-Policy[^>]*>/, '')) && !/https?:\/\//.test(css));
+  // 링크 미리 보기(OG, 트위터 카드)와 구조화 데이터(JSON-LD)는 브라우저가 불러오는 자원이 아니다.
+  // 이 둘의 절대 주소는 synk.im과 schema.org만 허용하고, 그 밖의 html 어디에도 http(s) 주소가 없다
+  const SOCIAL = /<meta (?:property="og:[a-z:_]+"|name="twitter:[a-z:_]+") content="[^"]*"\s*\/?>|<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
+  const socialUrls = [...html.matchAll(SOCIAL)].flatMap((m) => [...m[0].matchAll(/https?:\/\/[^\s"<]+/g)].map((x) => x[0]));
+  assert.ok(socialUrls.length >= 4, '링크 미리 보기 주소');
+  for (const u of socialUrls) assert.match(u, /^https:\/\/(?:synk\.im\/\S*|schema\.org)$/, `링크 미리 보기 주소 ${u}`);
+  assert.ok(!/https?:\/\//.test(html.replace(/<meta[^>]*Content-Security-Policy[^>]*>/, '').replace(SOCIAL, '')) && !/https?:\/\//.test(css));
   assert.ok(/<head>\s*<meta charset="utf-8"\s*\/?>\s*<meta http-equiv="Content-Security-Policy"/.test(html));
   // CSP 실제 값: 모든 지시어가 'self', 'none', data:만 허용하고 외부 출처(호스트, http(s):, 별표, 프로토콜 상대)는 없다
   const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
@@ -1663,4 +1669,246 @@ test('[r10 FA1] 대리·선임·책임·직함+조사·민원과 앞의 조사 �
     assert.deepEqual(personsOf(text), ['김지은', '김지은'], text);
   }
   assertMasked([['담당자 김지은 대리', '김지은']]);
+});
+
+// ───────────────────────── 1.5단계: 글 파일 불러오기, 복사 형식, 마감 리포트 카드 ─────────────────────────
+const enc = (s) => new TextEncoder().encode(s);
+const fakeFile = (name, bytes, type = '') => ({
+  name, type, size: bytes.length,
+  arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+});
+
+test('[1.5 파일] 이름 끝과 형식: .txt, .md, .markdown만 받고 나머지는 거절한다', () => {
+  const { checkImportFile, IMPORT_ERROR, MAX_IMPORT_BYTES } = core;
+  assert.deepEqual(checkImportFile({ name: '초안.txt', type: 'text/plain', size: 10 }), { ok: true, ext: '.txt', markdown: false });
+  assert.deepEqual(checkImportFile({ name: 'README.MD', type: '', size: 10 }), { ok: true, ext: '.md', markdown: true });
+  assert.equal(checkImportFile({ name: 'a.markdown', type: 'text/markdown; charset=utf-8', size: 10 }).ok, true);
+  assert.equal(checkImportFile({ name: 'a.md', type: 'application/octet-stream', size: 10 }).ok, true);
+  for (const [name, type] of [['a.pdf', 'application/pdf'], ['a.docx', ''], ['a.txt', 'image/png'], ['a.md', 'text/html'], ['txt', 'text/plain'], ['a.txt.exe', '']]) {
+    assert.equal(checkImportFile({ name, type, size: 10 }).code, IMPORT_ERROR.UNSUPPORTED, name);
+  }
+  assert.equal(checkImportFile({ name: 'a.txt', type: '', size: MAX_IMPORT_BYTES + 1 }).code, IMPORT_ERROR.TOO_LARGE);
+  assert.equal(checkImportFile({ name: 'a.txt', type: '', size: 0 }).code, IMPORT_ERROR.EMPTY);
+  assert.equal(checkImportFile(null).code, IMPORT_ERROR.UNSUPPORTED);
+});
+
+test('[1.5 파일] 글자 풀기: UTF-8(BOM 포함), UTF-16 BOM, EUC-KR을 읽고 줄바꿈을 맞춘다', () => {
+  const { decodeImportBytes } = core;
+  const plain = decodeImportBytes(enc('2025년 매출은 40% 증가했습니다.\r\n잔금은 80%입니다.'));
+  assert.deepEqual(plain, { ok: true, text: '2025년 매출은 40% 증가했습니다.\n잔금은 80%입니다.', truncated: false, encoding: 'utf-8' });
+  const bom = decodeImportBytes(new Uint8Array([0xef, 0xbb, 0xbf, ...enc('안녕하세요')]));
+  assert.equal(bom.text, '안녕하세요');
+  const le = new Uint8Array([0xff, 0xfe, ...[...'안녕'].flatMap((c) => [c.charCodeAt(0) & 0xff, c.charCodeAt(0) >> 8])]);
+  assert.equal(decodeImportBytes(le).text, '안녕');
+  assert.equal(decodeImportBytes(le).encoding, 'utf-16le');
+  // EUC-KR 「안녕」 = B0 C8 B3 E7
+  const euc = decodeImportBytes(new Uint8Array([0xbe, 0xc8, 0xb3, 0xe7]));
+  assert.equal(euc.ok, true);
+  assert.equal(euc.text, '안녕');
+  assert.equal(euc.encoding, 'euc-kr');
+  assert.equal(decodeImportBytes(enc('a\tb')).text, 'a\tb', '탭은 남긴다');
+});
+
+test('[1.5 파일] 글이 아닌 바이트(PDF, ZIP, PNG, NUL, 깨진 UTF-8, 제어 문자 범벅)는 거절한다', () => {
+  const { decodeImportBytes, IMPORT_ERROR } = core;
+  for (const head of [[0x25, 0x50, 0x44, 0x46, 0x2d], [0x50, 0x4b, 0x03, 0x04], [0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff, 0xe0], [0x1f, 0x8b, 0x08]]) {
+    assert.equal(decodeImportBytes(new Uint8Array([...head, ...enc('글자처럼 보이는 꼬리')])).code, IMPORT_ERROR.NOT_TEXT, head.join(','));
+  }
+  assert.equal(decodeImportBytes(enc('abc\u0000def')).code, IMPORT_ERROR.NOT_TEXT);
+  assert.equal(decodeImportBytes(new Uint8Array([0x80, 0x81, 0xfe, 0x41])).code, IMPORT_ERROR.NOT_TEXT, '한글이 아닌 깨진 바이트');
+  assert.equal(decodeImportBytes(enc('ab\u0001\u0002\u0003\u0004cd')).code, IMPORT_ERROR.NOT_TEXT);
+  assert.equal(decodeImportBytes(enc(' \n\t ')).code, IMPORT_ERROR.EMPTY);
+  assert.equal(decodeImportBytes(new Uint8Array(0)).code, IMPORT_ERROR.EMPTY);
+  assert.equal(decodeImportBytes('문자열').code, IMPORT_ERROR.READ_FAILED);
+});
+
+test('[1.5 파일] 2만 자를 넘는 글은 앞 2만 자만 담고 잘렸다고 알린다', () => {
+  const { decodeImportBytes } = core;
+  const long = '가'.repeat(25000);
+  const r = decodeImportBytes(enc(long));
+  assert.equal(r.ok, true);
+  assert.equal(r.truncated, true);
+  assert.equal(r.text.length, 20000);
+});
+
+test('[1.5 파일] 여러 파일은 거절하고, 한 파일은 마크다운 여부와 함께 읽는다', async () => {
+  const { readImportFiles, IMPORT_ERROR } = core;
+  const a = fakeFile('a.md', enc('# 제목\n본문'));
+  const b = fakeFile('b.txt', enc('본문'));
+  assert.equal((await readImportFiles([a, b])).code, IMPORT_ERROR.MULTIPLE);
+  assert.equal((await readImportFiles([])).code, IMPORT_ERROR.EMPTY);
+  const md = await readImportFiles([a]);
+  assert.equal(md.ok, true);
+  assert.equal(md.markdown, true);
+  assert.equal(md.text, '# 제목\n본문');
+  assert.equal((await readImportFiles([b])).markdown, false);
+  const broken = { name: 'c.txt', type: '', size: 4, arrayBuffer: async () => { throw new Error('denied'); } };
+  assert.equal((await readImportFiles([broken])).code, IMPORT_ERROR.READ_FAILED);
+  assert.equal((await readImportFiles([fakeFile('x.txt', new Uint8Array([0x25, 0x50, 0x44, 0x46]))])).code, IMPORT_ERROR.NOT_TEXT);
+});
+
+test('[1.5 복사] 순수 텍스트는 마크다운 표시를 걷고, 마크다운은 그대로 둔다', () => {
+  const { toPlainText, formatForCopy, COPY_FORMATS, DEFAULT_COPY_FORMAT } = core;
+  assert.deepEqual([...COPY_FORMATS], ['text', 'markdown']);
+  assert.equal(DEFAULT_COPY_FORMAT, 'text');
+  assert.equal(toPlainText('# 제목\n\n**굵게** 와 *기울임* 그리고 `코드`'), '제목\n\n굵게 와 기울임 그리고 코드');
+  assert.equal(toPlainText('[링크](https://synk.im) <https://synk.im/proof> ![그림 설명](a.png)'), '링크 (https://synk.im) https://synk.im/proof 그림 설명');
+  assert.equal(toPlainText('- [ ] 할 일\n- [x] 끝난 일\n* 항목\n+ 다른\n1. 첫째'), '- 할 일\n- 끝난 일\n- 항목\n- 다른\n1. 첫째');
+  assert.equal(toPlainText('> 인용문\n\n---\n\n제목\n==='), '인용문\n\n제목');
+  assert.equal(toPlainText('```js\nconst a = 1;\n```'), 'const a = 1;');
+  assert.equal(toPlainText('| 항목 | 값 |\n| --- | ---: |\n| 매출 | 40% |'), '항목  값\n매출  40%');
+  assert.equal(toPlainText('5*3*2 = 30, file_name_x, ~~지움~~'), '5*3*2 = 30, file_name_x, 지움');
+  const md = '**계약금 20%**';
+  assert.equal(formatForCopy(md, 'markdown'), md);
+  assert.equal(formatForCopy(md, 'text'), '계약금 20%');
+  assert.equal(formatForCopy(md, '알 수 없음'), '계약금 20%', '모르는 형식은 순수 텍스트');
+});
+
+test('[1.5 복사] 마크다운 표시가 없는 글과 샘플 마감본은 순수 텍스트로 바꿔도 사실 표기가 그대로다', () => {
+  const { toPlainText } = core;
+  assert.equal(toPlainText(SAMPLE_DRAFT), SAMPLE_DRAFT.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n'));
+  const r = runLocalCheck(SAMPLE_DRAFT, { persona: 'partner' });
+  const applied = Object.fromEntries(r.findings.filter((f) => f.status === 'proposed').map((f) => [f.sid, f.suggestion]));
+  const final = composeFinal(r.segments, applied);
+  assert.deepEqual(extractFacts(toPlainText(final)), extractFacts(final));
+});
+
+test('[1.5 복사] 마크다운 정규식은 긴 악성 입력에도 선형에 가깝다', () => {
+  const { toPlainText } = core;
+  const t0 = Date.now();
+  toPlainText('*'.repeat(20000) + 'a' + '_'.repeat(20000));
+  toPlainText('['.repeat(10000) + ']('.repeat(10000));
+  toPlainText('`'.repeat(20000));
+  assert.ok(Date.now() - t0 < 1500, `${Date.now() - t0}ms`);
+});
+
+/* 캔버스 흉내: 그린 글과 크기만 기록한다 */
+function mockCtx() {
+  const texts = [];
+  const ctx = {
+    font: '', fillStyle: '', textAlign: 'left', textBaseline: 'alphabetic', letterSpacing: '0px',
+    fillRect() {}, drawImage() {}, texts,
+    measureText(s) { return { width: String(s).length * 10 }; },
+    fillText(s) { texts.push(String(s)); },
+  };
+  return ctx;
+}
+
+function sampleReport({ applyAll = true, persona = 'partner' } = {}) {
+  const r = runLocalCheck(SAMPLE_DRAFT, { persona });
+  const decisions = {};
+  if (applyAll) for (const f of r.findings) if (f.status === 'proposed') decisions[f.sid] = { d: 'apply', text: f.suggestion };
+  return { r, decisions, summary: core.buildReportSummary({ result: r, decisions, persona, date: new Date(2026, 11, 9) }) };
+}
+
+test('[1.5 리포트] 카드 요약에는 숫자와 라벨만 있고 초안 문장, 마감본, 개인정보 원문이 없다', () => {
+  const { r, decisions, summary } = sampleReport();
+  assert.ok(summary);
+  const strings = core.reportStrings(summary);
+  const joined = strings.join('\n');
+  for (const secret of ['김민수', '박지훈', '010-2345-6789', 'jihoon.park', 'hanbit-sol', '214-86-12345', '테헤란로', '한빛솔루션', '다온']) {
+    assert.ok(!joined.includes(secret), `카드에 원문 노출: ${secret}`);
+  }
+  const final = composeFinal(r.segments, Object.fromEntries(Object.entries(decisions).map(([k, v]) => [k, v.text])));
+  for (const seg of [...r.segments.map((s) => s.text), ...final.split('\n')]) {
+    const t = seg.trim();
+    if (t.length >= 8) assert.ok(!joined.includes(t), `문장 노출: ${t}`);
+  }
+  for (const f of r.findings) assert.ok(!joined.includes(f.suggestion || '\u0000'), '제안 문장 노출');
+  assert.equal(summary.date, '2026.12.09');
+  assert.equal(summary.factKept, summary.factTotal);
+  assert.ok(summary.factTotal >= 10);
+  assert.equal(summary.status, COPY.badges.factLocked);
+  assert.equal(summary.piiLine, `개인정보 가림 ${r.pii.count}건`);
+  assert.equal(summary.personaLine, `${core.MICROCOPY.personaGroup} 거래처 대표`);
+  assert.ok(Object.isFrozen(summary) && Object.isFrozen(summary.factRows));
+});
+
+test('[1.5 리포트] 캔버스에 그린 글은 모두 요약 안에서 나오고 크기는 1080x1350이다', () => {
+  const { summary } = sampleReport();
+  assert.deepEqual({ ...core.REPORT_SIZE }, { width: 1080, height: 1350 });
+  const ctx = mockCtx();
+  core.paintReportCard(ctx, summary, { logo: { width: 539, height: 134 } });
+  const allowed = new Set(core.reportStrings(summary));
+  assert.ok(ctx.texts.length >= 10);
+  for (const t of ctx.texts) assert.ok(allowed.has(t), `요약 밖 글: ${t}`);
+  assert.equal(ctx.letterSpacing, '0px', '자간을 되돌려 둔다');
+});
+
+test('[1.5 리포트] 문장을 지운 제안과 원문 유지, 남은 제안, 원문 복구를 숫자로 센다', () => {
+  const r = runLocalCheck(SAMPLE_DRAFT, { persona: 'partner' });
+  const proposed = r.findings.filter((f) => f.status === 'proposed');
+  assert.ok(proposed.length >= 2);
+  const factSeg = r.segments.find((s) => s.sid === proposed.find((f) => core.extractFacts(f.original).nums.length)?.sid)
+    || r.segments.find((s) => core.extractFacts(s.text).nums.length);
+  const decisions = { [factSeg.sid]: { d: 'apply', text: '' } };
+  const other = proposed.find((f) => f.sid !== factSeg.sid);
+  decisions[other.sid] = { d: 'keep', text: null };
+  const s = core.buildReportSummary({ result: r, decisions, externalRolled: { [r.segments[0].sid]: true } });
+  assert.ok(s.factKept < s.factTotal, '지운 문장의 표기는 빠진다');
+  assert.equal(s.status, core.MICROCOPY.report.factRemoved);
+  const rows = Object.fromEntries(s.editRows.map((x) => [x.label, x.value]));
+  assert.equal(rows[core.MICROCOPY.report.applied], '1');
+  assert.equal(rows[COPY.buttons.keep], '1');
+  assert.equal(rows[core.MICROCOPY.report.sentences], String(r.segments.length));
+  assert.ok(Number(rows[core.MICROCOPY.report.pending]) >= proposed.length - 2);
+  assert.equal(rows[core.MICROCOPY.report.restored], '1');
+});
+
+test('[1.5 리포트] 결과가 없으면 요약도 없고, 사실 표기와 개인정보가 없는 글은 「없음」 줄을 쓴다', () => {
+  assert.equal(core.buildReportSummary({}), null);
+  assert.equal(core.buildReportSummary({ result: { ok: false } }), null);
+  const r = runLocalCheck('그냥 평범한 문장입니다', { persona: 'general' });
+  const s = core.buildReportSummary({ result: r });
+  assert.equal(s.factTotal, 0);
+  assert.equal(s.status, core.MICROCOPY.report.noFacts);
+  assert.equal(s.piiLine, core.MICROCOPY.report.piiNone);
+  assert.equal(s.piiKinds, '');
+  const ctx = mockCtx();
+  core.paintReportCard(ctx, s);
+  assert.ok(!ctx.texts.some((t) => /^\/ /.test(t)), '전체가 0이면 「/ 0」을 그리지 않는다');
+});
+
+test('[1.5 화면] 파일 불러오기, 복사 형식, 리포트 저장이 화면에 이어져 있고 네트워크와 저장소를 쓰지 않는다', () => {
+  const app = readFileSync(path.join(APP_DIR, 'app.mjs'), 'utf8');
+  assert.match(app, /accept:\s*IMPORT_ACCEPT/);
+  assert.match(app, /readImportFiles\(/);
+  assert.match(app, /formatForCopy\(text, state\.copyFormat\)/);
+  assert.match(app, /paintReportCard\(ctx, summary/);
+  assert.match(app, /buildReportSummary\(\{\s*result: state\.result/);
+  assert.ok(!/paintReportCard\([^)]*(draft|segments|finalText)/.test(app), '그리기 함수에 원문을 넘기지 않는다');
+  assert.ok(!/localStorage|sessionStorage|indexedDB/.test(app), '화면은 저장소를 직접 쓰지 않는다');
+  assert.ok(!/readAsDataURL|FileReader/.test(app), '파일은 arrayBuffer로만 읽는다');
+  const css = readFileSync(path.join(APP_DIR, 'app.css'), 'utf8');
+  for (const sel of ['.drop-cover', '.format-toggle', '.fmt[aria-pressed="true"]']) assert.ok(css.includes(sel), sel);
+});
+
+test('[1.5 화면] 머리 정보: OG, 트위터, JSON-LD, PNG 다음 SVG 파비콘, CSP 유지', () => {
+  const html = readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const png = html.indexOf('favicon-32.png');
+  const svg = html.indexOf('favicon.svg');
+  assert.ok(png > 0 && svg > png, 'PNG 아이콘이 SVG보다 먼저');
+  for (const f of ['favicon-32.png', 'apple-touch-icon.png', 'favicon.svg']) assert.ok(existsSync(path.join(APP_DIR, 'assets', 'brand', f)), f);
+  assert.ok(existsSync(path.join(APP_DIR, 'assets', 'og.png')), 'og.png');
+  for (const p of ['og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:locale']) assert.match(html, new RegExp(`property="${p}"`), p);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
+  assert.equal(ld['@type'], 'WebApplication');
+  assert.equal(ld.url, 'https://synk.im/proof/');
+  assert.equal(ld.name, 'SYNK Proof');
+  assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<title>'), 'CSP가 제목보다 먼저');
+  assert.match(html, /script-src 'self';/);
+  assert.ok(!/<script(?![^>]*type="application\/ld\+json")(?![^>]*type="module" src="\.\/app\.mjs")/.test(html), '실행 스크립트는 app.mjs 하나');
+});
+
+test('[1.5 문구] 새 화면 문구에 가운뎃점, 줄표가 없다', () => {
+  const m = core.MICROCOPY;
+  const all = [m.fileButton, m.dropHint, m.fileLoaded, ...Object.values(m.importErrors), m.copyFormatGroup, ...Object.values(m.copyFormats),
+    m.reportButton, m.reportSaved, m.reportFailed, ...Object.values(m.report), ...core.FACT_KINDS.map((k) => k.label)];
+  for (const s of all) {
+    assert.equal(typeof s, 'string');
+    assert.ok(s.length > 0);
+    assert.ok(!/[·—]/.test(s), s);
+  }
+  assert.deepEqual(Object.keys(m.importErrors).sort(), Object.keys(core.IMPORT_ERROR).sort());
 });

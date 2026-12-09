@@ -279,12 +279,39 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .counter {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 8px 16px 12px;
   border-top: 1px solid var(--hair);
   font: 500 12px/1 var(--font-mono);
   color: var(--ink-3);
 }
+.count { margin-left: auto; white-space: nowrap; }
+.drop-tip { min-width: 0; font: 500 12px/1.4 var(--font-ko); letter-spacing: -0.01em; color: var(--ink-3); }
+/* 끌어 놓기가 없는 기기(터치)와 좁은 화면에서는 놓기 안내를 감춘다(파일 불러오기 단추가 같은 일을 한다) */
+@media (hover: none), (max-width: 640px) { .drop-tip { display: none; } }
+
+/* 파일을 끌어 오는 동안 초안 칸 위에 뜨는 놓기 표시(순백 바탕, 순흑 2px 테두리) */
+.drop-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border: 2px solid #0b0b0b;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.96);
+  font: 700 15px/1.5 var(--font-ko);
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-out);
+}
+.editor-box.is-drag { border-color: #0b0b0b; }
+.editor-box.is-drag .drop-cover { opacity: 1; }
 
 .actions {
   display: flex;
@@ -482,13 +509,50 @@ button { -webkit-tap-highlight-color: transparent; }
   background: #0b0b0b;
   color: #ffffff;
 }
-.final .final-label {
+.final-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
   margin: 0 0 14px;
   padding-bottom: 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.final .final-label {
+  margin: 0;
   font: 700 13px/1.2 var(--font-ko);
   letter-spacing: -0.01em;
   color: var(--solio);
+}
+/* 복사 형식: 순흑 블록 위 1px 헤어라인 두 칸, 고른 칸은 순백 반전 */
+.format-toggle {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.fmt {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  min-height: 36px;
+  padding: 0 14px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font: 600 13px/1 var(--font-ko);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
+}
+.fmt + .fmt { border-left: 1px solid rgba(255, 255, 255, 0.28); }
+.fmt[aria-pressed="true"] { background: #ffffff; color: #0b0b0b; font-weight: 700; }
+.fmt:focus-visible { outline: 2px solid #ffffff; outline-offset: -4px; }
+.fmt[aria-pressed="true"]:focus-visible { outline-color: #0b0b0b; }
+@media (hover: hover) {
+  .fmt:not([aria-pressed="true"]):hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
 }
 .final-text {
   margin: 0;
@@ -579,6 +643,11 @@ button { -webkit-tap-highlight-color: transparent; }
   .chip { padding: 0 12px; font-size: 13.5px; }
   .draft, .masked-view { min-height: 260px; }
   .actions .btn-primary { flex: 1 1 100%; }
+  /* 샘플과 파일 불러오기는 한 줄을 반씩 나눠 가장자리를 맞춘다 */
+  .actions .btn:not(.btn-primary):not(.btn-text) { flex: 1 1 calc(50% - 5px); min-width: 0; padding: 0 10px; font-size: 14px; white-space: nowrap; }
+  /* 결과 버튼: 적용과 복사는 반씩, 리포트 저장은 한 줄 전체 */
+  .results-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .results-actions #reportBtn { grid-column: 1 / -1; }
   .card { padding: 16px; }
   .foot { padding-top: 44px; }
 }

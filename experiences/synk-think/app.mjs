@@ -13,6 +13,13 @@ import {
   SENSITIVE_FLAG,
   createThinkStorage,
   createRingModel,
+  MICROCOPY,
+  fallbackReasonLabel,
+  CARD_SIZE,
+  CARD_FONTS,
+  paintThinkCard,
+  cardToMarkdown,
+  exportFileName,
 } from './core/index.mjs';
 
 // ------------------------------------------------------------------ 작은 도구
@@ -90,6 +97,55 @@ function selectForManualCopy(node) {
   node.focus({ preventScroll: false });
 }
 
+// 내려받기: 숨은 링크를 한 번 눌러 이 기기에 저장한다(서버로 보내지 않는다).
+function saveLink(href, name) {
+  const a = el('a', { href, download: name, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+// 카드 이미지가 쓰는 글꼴과 로고를 한 번만 불러 둔다.
+let cardAssets = null;
+function loadCardAssets() {
+  if (!cardAssets) {
+    cardAssets = (async () => {
+      if (document.fonts && typeof document.fonts.load === 'function') {
+        await Promise.all(CARD_FONTS.map((f) => document.fonts.load(f, '가A1').catch(() => null)));
+      }
+      const logo = new Image();
+      logo.src = './assets/brand/synk-master-white.svg';
+      try {
+        await logo.decode();
+        return { logo };
+      } catch (_) {
+        return { logo: null };
+      }
+    })();
+  }
+  return cardAssets;
+}
+
+async function downloadCardImage(card) {
+  const { logo } = await loadCardAssets();
+  const now = new Date();
+  const canvas = el('canvas', { width: CARD_SIZE.width, height: CARD_SIZE.height });
+  const ctx = canvas.getContext('2d');
+  if (!ctx || !paintThinkCard(ctx, card, { logo, date: now })) throw new Error('paint');
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('encode');
+  const url = URL.createObjectURL(blob);
+  saveLink(url, exportFileName('png', now));
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function downloadMarkdown(card) {
+  const now = new Date();
+  const md = cardToMarkdown(card, { date: now });
+  if (!md) throw new Error('empty');
+  saveLink(`data:text/markdown;charset=utf-8,${encodeURIComponent(md)}`, exportFileName('md', now));
+}
+
 // ------------------------------------------------------------------ 상태
 const storage = createThinkStorage({ storage: safeLocalStorage(), now: () => new Date() });
 const ring = createRingModel({ limitMs: DUMP_LIMIT_MS });
@@ -119,8 +175,35 @@ const voice = createVoiceCapture({
   onTranscript: ({ finalText, interim }) => updateLive(finalText, interim),
   onFinish: ({ text, fallbackReason }) => {
     if (engine.state !== STATES.DUMPING_VOICE) return;
-    engine.finishVoice(text, { fallbackReason });
+    // 마이크를 쓸 수 없거나 인식이 끊기면 모인 전사를 들고 글로 짧게 적기로 넘어간다(90초를 새로 잰다).
+    if (fallbackReason) engine.switchToText(text, { fallbackReason });
+    else engine.finishVoice(text, { fallbackReason });
   },
+});
+
+// 주 단추 단축키: Ctrl+Enter(맥은 Cmd+Enter). 글자 조합 중에는 받지 않는다.
+const IS_MAC = /Mac|iPhone|iPad/.test(
+  (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '',
+);
+function primaryShortcut(btn) {
+  btn.dataset.shortcut = 'primary';
+  btn.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
+  return btn;
+}
+// 마우스와 키보드가 있는 화면에서만 보이는 단축키 표시(낭독은 aria-keyshortcuts가 맡는다)
+function shortcutHint() {
+  return el('span', { class: 'kbd-hint', 'aria-hidden': 'true' }, [
+    el('kbd', { text: IS_MAC ? '⌘' : 'Ctrl' }),
+    el('kbd', { text: 'Enter' }),
+  ]);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  if (e.isComposing || e.keyCode === 229 || e.repeat) return;
+  const btn = main.querySelector('[data-shortcut="primary"]');
+  if (!btn || btn.disabled) return;
+  e.preventDefault();
+  btn.click();
 });
 
 // ------------------------------------------------------------------ 뼈대
@@ -375,8 +458,25 @@ function beginVoice() {
   engine.startVoice();
   ring.reset();
   voice.start().catch(() => {
-    if (engine.state === STATES.DUMPING_VOICE) engine.finishVoice(voice.transcript, { fallbackReason: 'start-exception' });
+    if (engine.state === STATES.DUMPING_VOICE) engine.switchToText(voice.transcript, { fallbackReason: 'start-exception' });
   });
+}
+
+// 말하는 중 조용한 자리로 옮기는 등 사용자가 직접 글로 바꿀 때: 모인 전사를 그대로 들고 간다.
+function switchVoiceToText() {
+  if (engine.state !== STATES.DUMPING_VOICE) return;
+  const text = voice.transcript;
+  voice.cancel();
+  engine.switchToText(text);
+}
+
+// 음성에서 글로 넘어온 까닭 표지 + 확정 폴백 안내
+function fallbackCallout(code) {
+  const tag = fallbackReasonLabel(code);
+  return el('div', { class: 'callout is-fallback', role: 'status', 'data-fallback': code }, [
+    tag ? el('span', { class: 'callout-tag', text: tag }) : null,
+    el('p', { text: COPY.notices.voiceFallback }),
+  ]);
 }
 
 function viewDumpingText() {
@@ -387,7 +487,7 @@ function viewDumpingText() {
     ring.pulse('key', performance.now());
     next.disabled = !ta.value.trim();
   });
-  const next = el('button', {
+  const next = primaryShortcut(el('button', {
     class: 'btn btn-ivory',
     type: 'button',
     text: COPY.buttons.getQuestions,
@@ -404,31 +504,44 @@ function viewDumpingText() {
         render();
       },
     },
-  });
+  }));
   resetTimeAlerts();
+  // 음성에서 넘어왔으면 까닭과 안내를 글 칸 위에 두고, 커서를 전사 끝에 놓아 바로 이어 적게 한다.
+  const parts = [];
+  if (engine.fallback) parts.push(fallbackCallout(engine.fallback));
+  parts.push(ta, el('div', { class: 'actions' }, [next, shortcutHint(), newThoughtButton()]));
   const view = el('section', { class: 'view' }, [
     ringBand(`${Math.round(DUMP_LIMIT_MS / 1000)}초 글 정리`, true),
-    stageBand([ta, el('div', { class: 'actions' }, [next, newThoughtButton()])], true),
+    stageBand(parts, true),
   ]);
-  return { view, after: () => ta.focus() };
+  return {
+    view,
+    after: () => {
+      ta.focus();
+      const end = ta.value.length;
+      ta.setSelectionRange(end, end);
+    },
+  };
 }
 
 function viewDumpingVoice() {
   liveFinal = el('span');
   liveInterim = el('span', { class: 'interim' });
   const live = el('p', { class: 'live', 'aria-live': 'polite' }, [liveFinal, liveInterim]);
-  const done = el('button', {
+  const done = primaryShortcut(el('button', {
     class: 'btn btn-ivory',
     type: 'button',
     text: COPY.buttons.finishSpeaking,
     on: { click: () => { done.disabled = true; voice.finish(); } },
-  });
+  }));
+  // 마이크를 쓰기 어려운 자리면 말하던 내용을 들고 바로 글로 바꾼다.
+  const toText = el('button', { class: 'btn btn-glass', type: 'button', text: COPY.buttons.writeText, on: { click: switchVoiceToText } });
   resetTimeAlerts();
   const view = el('section', { class: 'view' }, [
     ringBand('음성으로 듣는 중', true),
     stageBand([
       el('div', { class: 'panel' }, [live]),
-      el('div', { class: 'actions' }, [done, newThoughtButton()]),
+      el('div', { class: 'actions' }, [done, shortcutHint(), toText, newThoughtButton()]),
       el('p', { class: 'note', text: COPY.notices.noRawAudio }),
     ], true),
   ]);
@@ -444,20 +557,20 @@ function updateLive(finalText, interim) {
 function viewReview() {
   const ta = el('textarea', { class: 'dump', 'aria-label': COPY.buttons.writeText, spellcheck: false });
   ta.value = engine.text;
-  const next = el('button', {
+  const next = primaryShortcut(el('button', {
     class: 'btn btn-ivory',
     type: 'button',
     text: COPY.buttons.getQuestions,
     disabled: !engine.text.trim(),
     on: { click: () => engine.requestQuestions(ta.value) },
-  });
+  }));
   ta.addEventListener('input', () => {
     engine.updateText(ta.value);
     next.disabled = !ta.value.trim();
   });
   const parts = [];
-  if (engine.fallback) parts.push(el('p', { class: 'callout', role: 'status', text: COPY.notices.voiceFallback }));
-  parts.push(ta, el('div', { class: 'actions' }, [next, newThoughtButton()]));
+  if (engine.fallback) parts.push(fallbackCallout(engine.fallback));
+  parts.push(ta, el('div', { class: 'actions' }, [next, shortcutHint(), newThoughtButton()]));
   return { view: el('section', { class: 'view' }, [stageBand(parts, true)]), after: () => ta.focus() };
 }
 
@@ -467,7 +580,7 @@ function viewForking() {
     mem.answers = {};
   }
   const { propositions, forks } = mem.socratic;
-  const makeBtn = el('button', { class: 'btn btn-ivory', type: 'button', text: COPY.buttons.makeCard, disabled: true, on: { click: finishCard } });
+  const makeBtn = primaryShortcut(el('button', { class: 'btn btn-ivory', type: 'button', text: COPY.buttons.makeCard, disabled: true, on: { click: finishCard } }));
 
   const refresh = () => {
     makeBtn.disabled = !forks.every((f) => {
@@ -535,7 +648,7 @@ function viewForking() {
     el('p', { class: 'notice-line', text: COPY.notices.antiSpoiler }),
     propPanel,
     ...forkPanels,
-    el('div', { class: 'actions' }, [makeBtn, editBtn, newThoughtButton()]),
+    el('div', { class: 'actions' }, [makeBtn, shortcutHint(), editBtn, newThoughtButton()]),
   ].filter(Boolean), true)]);
   return { view, after: () => { if (firstFocus) firstFocus.focus(); } };
 }
@@ -606,6 +719,64 @@ function viewCard() {
   });
   const newBtn = el('button', { class: 'btn btn-glass', type: 'button', text: COPY.buttons.newThought, on: { click: newThought } });
 
+  // 구조도 내려받기: 이 브라우저 안에서 PNG와 .md를 만들어 이 기기에만 저장한다.
+  // 민감 내용(sensitive_raw)이 감지된 카드는 저장 전에 한 번 더 확인을 받는다.
+  const imageBtn = el('button', { class: 'btn btn-glass', type: 'button', 'data-export': 'png', text: MICROCOPY.exportImage, on: { click: () => requestExport('png') } });
+  const mdBtn = el('button', { class: 'btn btn-glass', type: 'button', 'data-export': 'md', text: MICROCOPY.exportMarkdown, on: { click: () => requestExport('md') } });
+  const exportBtn = (kind) => (kind === 'png' ? imageBtn : mdBtn);
+  let pendingExport = null;
+  const closeGuard = (focusKind) => {
+    pendingExport = null;
+    guard.hidden = true;
+    if (focusKind) exportBtn(focusKind).focus();
+  };
+  const guardOk = el('button', {
+    class: 'btn btn-ivory',
+    type: 'button',
+    text: MICROCOPY.guardConfirm,
+    on: { click: () => { const kind = pendingExport; closeGuard(null); if (kind) runExport(kind); } },
+  });
+  const guardCancel = el('button', { class: 'btn btn-glass', type: 'button', text: MICROCOPY.guardCancel, on: { click: () => closeGuard(pendingExport) } });
+  const guard = el('div', {
+    class: 'save-guard',
+    role: 'group',
+    'aria-labelledby': 'think-guard-title',
+    'aria-describedby': 'think-guard-body',
+    hidden: true,
+    on: { keydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); closeGuard(pendingExport); } } },
+  }, [
+    el('p', { class: 'save-guard-title', id: 'think-guard-title', text: MICROCOPY.guardTitle }),
+    el('p', { class: 'note', id: 'think-guard-body', text: MICROCOPY.guardBody }),
+    el('div', { class: 'actions is-inline' }, [guardOk, guardCancel]),
+  ]);
+  function requestExport(kind) {
+    if (p.flag === SENSITIVE_FLAG) {
+      pendingExport = kind;
+      guard.hidden = false;
+      guardOk.focus();
+      return;
+    }
+    runExport(kind);
+  }
+  async function runExport(kind) {
+    const btn = exportBtn(kind);
+    btn.disabled = true;
+    try {
+      if (kind === 'md') {
+        downloadMarkdown(card);
+        flash(btn, statusLine, MICROCOPY.exportMarkdownDone);
+      } else {
+        await downloadCardImage(card);
+        flash(btn, statusLine, MICROCOPY.exportImageDone);
+      }
+    } catch (_) {
+      announce(statusLine, MICROCOPY.exportFailed);
+    } finally {
+      btn.disabled = false;
+      if (btn.isConnected) btn.focus();
+    }
+  }
+
   const firstCell = cell('coreJudgment', el('p', { text: card.coreJudgment }), 'card-core');
   const firstHeading = firstCell.querySelector('h2');
   firstHeading.setAttribute('tabindex', '-1');
@@ -628,7 +799,8 @@ function viewCard() {
     brief,
   ]);
   parts.push(briefCell);
-  parts.push(el('div', { class: 'sub-actions' }, [saveBtn, newBtn, statusLine]));
+  parts.push(el('div', { class: 'sub-actions' }, [imageBtn, mdBtn, saveBtn, newBtn, statusLine]));
+  parts.push(guard);
   if (p.saveLocked) parts.push(el('p', { class: 'note', 'data-lock': 'storage', text: COPY.notices.sensitiveLock }));
   return {
     view: el('section', { class: 'view' }, [stageBand(parts)]),

@@ -4,8 +4,11 @@
 // 실패한 요청과 400 이상 응답 0건, 로드된 FontFace 목록의 SUIT 실측 적재,
 // 샘플 1클릭 체험, 가림 미리 보기 토글, 2만 자 초과 안내, 제안 적용(포커스 보존), 재점검 전 복사 차단, 내 초안 되돌리기, 초안 비우기,
 // 저장소에 페르소나 키 하나만 남는지, #cards, #finalText, #maskedView 어디에도 HTML이 주입되지 않는지 확인한다.
+// 1.5단계: 마감 리포트 카드 PNG(1080x1350) 내려받기, 복사 형식 전환, .md 파일 고르기와 .txt 끌어 놓기,
+// 여러 파일, PDF, 이름만 .txt인 그림 파일 거절을 확인한다.
+// 설치된 크롬으로 돌릴 때: CHROMIUM_PATH="C:/Program Files/Google/Chrome/Application/chrome.exe"
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,6 +105,72 @@ for (const vp of [{ w: 1440, h: 900, name: 'desktop' }, { w: 390, h: 844, name: 
   await page.screenshot({ path: path.join(OUT, `${vp.name}-masked.png`), fullPage: false });
   await page.click('#maskToggle');
   check((await page.locator('#maskToggle').innerText()) === '가림 결과 미리 보기', `${vp.name}: 원문으로 복귀`);
+
+  // 마감 리포트 카드: 브라우저 안에서 1080x1350 PNG를 그려 내려받는다(외부 요청 없음)
+  check(!(await page.locator('#reportBtn').isDisabled()), `${vp.name}: 점검 뒤 리포트 카드 저장 가능`);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#reportBtn')]);
+  const reportPath = path.join(OUT, `${vp.name}-report.png`);
+  await download.saveAs(reportPath);
+  const png = readFileSync(reportPath);
+  const pngOk = png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  check(pngOk && png.readUInt32BE(16) === 1080 && png.readUInt32BE(20) === 1350, `${vp.name}: 리포트 카드 PNG 1080x1350 (${png.readUInt32BE(16)}x${png.readUInt32BE(20)})`);
+  check(/^synk-proof-report-\d{8}-\d{4}\.png$/.test(download.suggestedFilename()), `${vp.name}: 리포트 파일 이름 ${download.suggestedFilename()}`);
+  check((await page.locator('.toast').innerText()) === '리포트 카드를 저장했습니다.', `${vp.name}: 저장 안내`);
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'reportBtn'), `${vp.name}: 저장 뒤 포커스 제자리`);
+
+  // 복사 형식: 기본은 순수 텍스트, 고르면 눌림 상태가 바뀐다
+  check((await page.locator('.fmt[data-format="text"]').getAttribute('aria-pressed')) === 'true', `${vp.name}: 복사 형식 기본 순수 텍스트`);
+  await page.click('.fmt[data-format="markdown"]');
+  check((await page.locator('.fmt[data-format="markdown"]').getAttribute('aria-pressed')) === 'true'
+    && (await page.locator('.fmt[data-format="text"]').getAttribute('aria-pressed')) === 'false', `${vp.name}: 마크다운 고름`);
+  await page.click('.fmt[data-format="text"]');
+
+  // 글 파일 불러오기(파일 고르기): .md는 마크다운 형식으로 바뀌고, 점검 뒤 형식에 따라 마감본 표시가 달라진다
+  const mdDraft = '# 제안 개요\n\n**계약금 20%**, 잔금 80%입니다.\n결론적으로 다양한 방법이 있습니다.';
+  const typedDraft = '내가 직접 쓴 초안입니다.';
+  await page.fill('#draft', typedDraft);
+  await page.setInputFiles('#fileInput', { name: '초안.md', mimeType: 'text/markdown', buffer: Buffer.from(mdDraft, 'utf8') });
+  await page.waitForFunction((t) => document.querySelector('#draft').value === t, mdDraft);
+  check(true, `${vp.name}: .md 파일 고르기로 초안 담기`);
+  check((await page.locator('#statusLine').innerText()) === '파일을 불러왔습니다.', `${vp.name}: 파일 불러옴 안내`);
+  check((await page.locator('.fmt[data-format="markdown"]').getAttribute('aria-pressed')) === 'true', `${vp.name}: .md를 불러오면 마크다운 형식`);
+  await page.click('#startBtn');
+  await page.waitForSelector('#finalText', { state: 'visible' });
+  check((await page.locator('#finalText').innerText()).includes('**계약금 20%**'), `${vp.name}: 마크다운 형식 마감본`);
+  await page.click('.fmt[data-format="text"]');
+  const plainFinal = await page.locator('#finalText').innerText();
+  check(!plainFinal.includes('**') && !plainFinal.includes('# ') && plainFinal.includes('계약금 20%'), `${vp.name}: 순수 텍스트 마감본`);
+  await page.click('#restoreBtn');
+  check((await page.locator('#draft').inputValue()) === typedDraft, `${vp.name}: 불러오기 전 내 초안 되돌리기`);
+
+  // 끌어 놓기: 표시가 켜졌다 꺼지고, .txt는 초안으로, 여러 개와 글 아닌 파일은 거절
+  const dropFiles = (files) => page.evaluate(async (list) => {
+    const dt = new DataTransfer();
+    for (const f of list) dt.items.add(new File([new Uint8Array(f.bytes)], f.name, { type: f.type }));
+    const box = document.querySelector('#editorBox');
+    box.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const during = box.classList.contains('is-drag');
+    box.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+    box.dispatchEvent(drop);
+    await new Promise((r) => setTimeout(r, 150));
+    return { during, after: box.classList.contains('is-drag'), prevented: drop.defaultPrevented };
+  }, files);
+  const txt = '2025년 국내 매출은 40% 증가했습니다.';
+  const dropped = await dropFiles([{ name: 'memo.txt', type: 'text/plain', bytes: [...Buffer.from(txt, 'utf8')] }]);
+  check(dropped.during && !dropped.after && dropped.prevented, `${vp.name}: 끌어 놓기 표시 켜짐, 놓으면 꺼짐, 브라우저 기본 열기 막음`);
+  check((await page.locator('#draft').inputValue()) === txt, `${vp.name}: .txt 끌어 놓기로 초안 담기`);
+  const before2 = await page.locator('#draft').inputValue();
+  await dropFiles([{ name: 'a.txt', type: 'text/plain', bytes: [65] }, { name: 'b.txt', type: 'text/plain', bytes: [66] }]);
+  check((await page.locator('#statusLine').innerText()) === '파일은 한 번에 하나만 불러올 수 있습니다.' && (await page.locator('#draft').inputValue()) === before2, `${vp.name}: 여러 파일 거절, 초안 그대로`);
+  await page.setInputFiles('#fileInput', { name: '제안서.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 x') });
+  check((await page.locator('#statusLine').innerText()) === '.txt, .md 글 파일만 불러올 수 있습니다.', `${vp.name}: PDF 거절`);
+  await page.setInputFiles('#fileInput', { name: '위장.txt', mimeType: 'text/plain', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]) });
+  check((await page.locator('#statusLine').innerText()) === '글자로 읽을 수 없는 파일입니다.' && (await page.locator('#draft').inputValue()) === before2, `${vp.name}: 이름만 .txt인 그림 파일 거절`);
+  check(await overflow() <= 0, `${vp.name}: 파일 불러오기 뒤 가로 넘침 0px`);
+  await page.click('#sampleBtn');
+  await page.waitForSelector('#cards .card');
+  await page.click('#applyAllBtn');
 
   // 독자 바꾸기 → 저장소에는 페르소나 키 하나
   await page.click('.chip[data-persona="judge"]');

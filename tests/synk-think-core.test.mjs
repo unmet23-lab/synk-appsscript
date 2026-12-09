@@ -1143,3 +1143,250 @@ test('[F7] 남은 시간은 aria-live 줄로 알리고, 민감 배너는 잉크 
   assert.ok(!/F2C57C|242, 197, 124|--warn/i.test(CSS_SRC), '골드 색 0건');
   for (const t of flatStrings(COPY)) assert.ok(!t.includes('·') && !t.includes('—') && !/claude\s*code/i.test(t), t);
 });
+
+// ================================================================ 1.5단계: 글로 바꾸기, 단축키, 구조도 내보내기
+test('[1.5 폴백] 음성에서 글로 바꾸면 전사를 들고 글 정리 90초를 새로 잰다', () => {
+  const clock = makeClock();
+  const events = [];
+  const eng = createSessionEngine({ now: clock.now, onChange: (s) => events.push(s.event) });
+  assert.equal(canTransition('dumping_voice', 'dumping_text'), true);
+  eng.startVoice();
+  clock.advance(60_000);
+  eng.switchToText('말하다 끊긴 내용', { fallbackReason: 'network' });
+  assert.equal(eng.state, 'dumping_text');
+  assert.equal(eng.text, '말하다 끊긴 내용');
+  assert.equal(eng.fallback, 'network');
+  assert.equal(eng.remainingMs(), DUMP_LIMIT_MS, '글 정리 시간은 새로 잰다');
+  assert.ok(events.includes('voice_to_text'));
+  eng.updateText('말하다 끊긴 내용 이어서 적음');
+  eng.submitText();
+  assert.equal(eng.state, 'review_text');
+  assert.equal(eng.fallback, null, '확인 칸에서는 폴백 안내를 다시 띄우지 않는다');
+  assert.throws(() => eng.switchToText('x'), { code: 'BAD_TRANSITION' });
+});
+
+test('[1.5 폴백] 사용자가 직접 바꾸면 폴백 표시 없이 넘어가고, 음성 90초가 끝난 뒤면 확인 칸으로 간다', () => {
+  const clock = makeClock();
+  const eng = createSessionEngine({ now: clock.now });
+  eng.startVoice();
+  eng.switchToText('조용한 자리라 글로');
+  assert.deepEqual([eng.state, eng.fallback], ['dumping_text', null]);
+  clock.advance(DUMP_LIMIT_MS);
+  assert.equal(eng.tick().mode, 'text');
+  assert.deepEqual([eng.state, eng.fallback, eng.text], ['review_text', null, '조용한 자리라 글로']);
+
+  const late = createSessionEngine({ now: clock.now });
+  late.startVoice();
+  clock.advance(DUMP_LIMIT_MS);
+  late.tick();
+  late.switchToText('끝까지 말함', { fallbackReason: 'network' });
+  assert.deepEqual([late.state, late.fallback], ['review_text', 'network']);
+});
+
+test('[1.5 폴백] 권한 거절, 미지원, 조용한 자리, 끊김 모두 화면 배선대로 글로 짧게 적기로 넘어간다', async () => {
+  // app.mjs의 onFinish 배선과 같은 규칙
+  const wire = (eng) => ({ text, fallbackReason }) => {
+    if (eng.state !== STATES.DUMPING_VOICE) return;
+    if (fallbackReason) eng.switchToText(text, { fallbackReason }); else eng.finishVoice(text, { fallbackReason });
+  };
+  assert.match(APP_SRC, /if \(fallbackReason\) engine\.switchToText\(text, \{ fallbackReason \}\);\s*else engine\.finishVoice\(text, \{ fallbackReason \}\);/);
+  assert.match(viewSource('beginVoice'), /engine\.switchToText\(voice\.transcript, \{ fallbackReason: 'start-exception' \}\)/);
+
+  const noSr = createSessionEngine();
+  noSr.startVoice();
+  const cap = createVoiceCapture({ env: {}, onFinish: wire(noSr) });
+  cap.markNoticeShown();
+  await cap.start();
+  assert.deepEqual([noSr.state, noSr.fallback, noSr.text], ['dumping_text', 'unsupported', '']);
+
+  for (const code of ['not-allowed', 'no-speech', 'network', 'audio-capture']) {
+    const eng = createSessionEngine();
+    eng.startVoice();
+    const { rec } = await startCapture({ onFinish: wire(eng) });
+    rec.onresult(resultEvent(0, [['여기까지 말함', true]]));
+    rec.onerror({ error: code });
+    assert.deepEqual([eng.state, eng.fallback, eng.text], ['dumping_text', code, '여기까지 말함'], code);
+  }
+});
+
+test('[1.5 폴백] 까닭 표지는 담백한 명사형이고 모든 폴백 코드에 표지가 붙는다', () => {
+  const { fallbackReasonLabel, MICROCOPY } = core;
+  assert.equal(fallbackReasonLabel('not-allowed'), '마이크 권한 꺼짐');
+  assert.equal(fallbackReasonLabel('service-not-allowed'), '마이크 권한 꺼짐');
+  assert.equal(fallbackReasonLabel('unsupported'), '음성 인식을 지원하지 않는 브라우저');
+  assert.equal(fallbackReasonLabel('no-speech'), '목소리 감지 안 됨');
+  assert.equal(fallbackReasonLabel('audio-capture'), '마이크 연결 안 됨');
+  assert.equal(fallbackReasonLabel('network'), '음성 인식 연결 끊김');
+  assert.equal(fallbackReasonLabel('unexpected-end'), '음성 인식 끊김');
+  assert.equal(fallbackReasonLabel(null), '');
+  for (const code of FALLBACK_REASONS) assert.ok(fallbackReasonLabel(code), code);
+  for (const t of flatStrings(MICROCOPY)) {
+    assert.ok(t.trim().length > 0);
+    assert.ok(!t.includes('·') && !t.includes('—') && !/claude\s*code/i.test(t), t);
+  }
+});
+
+test('[1.5 폴백] 말하는 화면에 글로 짧게 적기 단추가 있고, 전사를 챙긴 뒤 인식기를 놓는다', () => {
+  const v = viewSource('viewDumpingVoice');
+  assert.match(v, /text: COPY\.buttons\.writeText, on: \{ click: switchVoiceToText \}/);
+  const sw = viewSource('switchVoiceToText');
+  const take = sw.indexOf('voice.transcript');
+  const cancel = sw.indexOf('voice.cancel()');
+  const go = sw.indexOf('engine.switchToText(text)');
+  assert.ok(take > 0 && cancel > take && go > cancel, '전사 챙기기 → 인식기 놓기 → 글로 넘어가기');
+  const dump = viewSource('viewDumpingText');
+  assert.match(dump, /if \(engine\.fallback\) parts\.push\(fallbackCallout\(engine\.fallback\)\)/);
+  assert.match(dump, /ta\.setSelectionRange\(end, end\)/);
+  assert.match(viewSource('fallbackCallout'), /COPY\.notices\.voiceFallback/);
+});
+
+test('[1.5 단축키] 적기, 말하기, 확인, 갈림길의 주 단추는 Ctrl+Enter로 누르고 글자 조합 중에는 받지 않는다', () => {
+  for (const v of ['viewDumpingText', 'viewDumpingVoice', 'viewReview', 'viewForking']) {
+    assert.match(viewSource(v), /primaryShortcut\(el\('button'/, v);
+    assert.match(viewSource(v), /shortcutHint\(\)/, v);
+  }
+  assert.match(viewSource('primaryShortcut'), /'aria-keyshortcuts', 'Control\+Enter Meta\+Enter'/);
+  assert.match(APP_SRC, /e\.isComposing \|\| e\.keyCode === 229/);
+  assert.match(APP_SRC, /if \(!btn \|\| btn\.disabled\) return;/);
+  assert.match(viewSource('shortcutHint'), /'aria-hidden': 'true'/);
+  assert.match(CSS_SRC, /@media \(hover: none\), \(pointer: coarse\), \(max-width: 560px\) \{ \.kbd-hint \{ display: none; \} \}/);
+});
+
+function mockCtx(widthPerChar = 10) {
+  const texts = [];
+  return {
+    font: '', fillStyle: '', textAlign: 'left', textBaseline: 'alphabetic', letterSpacing: '0px', texts,
+    fillRect() {}, drawImage() {},
+    measureText(s) { return { width: [...String(s)].length * widthPerChar }; },
+    fillText(s) { texts.push(String(s)); },
+  };
+}
+
+test('[1.5 카드] 줄 나누기: 띄어쓰기 먼저, 긴 낱말은 글자 단위, 줄 수를 넘으면 말줄임표', () => {
+  const { wrapLines } = core;
+  const ctx = mockCtx(10);
+  assert.deepEqual(wrapLines(ctx, '가나 다라 마바', 50), ['가나 다라', '마바']);
+  assert.deepEqual(wrapLines(ctx, '가나다라마바사아', 30), ['가나다', '라마바', '사아']);
+  assert.deepEqual(wrapLines(ctx, '가나 다라 마바 사아 자차', 50, 2), ['가나 다라', '마바 사…']);
+  assert.deepEqual(wrapLines(ctx, '   ', 50), []);
+  assert.deepEqual(wrapLines(ctx, '줄\n바꿈', 100), ['줄 바꿈']);
+  for (const line of wrapLines(ctx, '아주 긴 문장을 여러 줄로 나눠도 각 줄은 너비를 넘지 않는다', 80, 5)) assert.ok(ctx.measureText(line).width <= 80, line);
+});
+
+test('[1.5 카드] 구조도 PNG는 1080x1350이고 그린 글은 카드 안 글과 정해진 라벨에서만 나온다', () => {
+  const { paintThinkCard, cardStrings, CARD_SIZE } = core;
+  assert.deepEqual({ ...CARD_SIZE }, { width: 1080, height: 1350 });
+  const { card } = sampleCard();
+  const date = new Date(2026, 11, 9, 21, 40);
+  const ctx = mockCtx(12);
+  assert.equal(paintThinkCard(ctx, card, { logo: { width: 539, height: 134 }, date }), true);
+  const allowed = cardStrings(card, { date });
+  assert.ok(allowed.includes('2026.12.09'));
+  assert.ok(ctx.texts.length >= 10);
+  for (const t of ctx.texts) {
+    const body = t.endsWith('…') ? t.slice(0, -1).trimEnd() : t;
+    assert.ok(allowed.some((a) => a.includes(body)), `카드 밖 글: ${t}`);
+  }
+  assert.ok(ctx.texts.includes(COPY.cardTitles.coreJudgment));
+  assert.ok(ctx.texts.includes(COPY.cardTitles.openAssumptions));
+  assert.ok(!ctx.texts.some((t) => t.includes(BRIEF_DIRECTIVE)), '구조도 그림에는 브리프를 넣지 않는다');
+  assert.equal(ctx.letterSpacing, '0px');
+  assert.equal(paintThinkCard(mockCtx(), null), false);
+  assert.equal(paintThinkCard(mockCtx(), { coreJudgment: '  ' }), false);
+});
+
+test('[1.5 카드] 아주 긴 카드도 본문 아래 꼬리를 침범하지 않게 줄 수를 줄인다', () => {
+  const { paintThinkCard } = core;
+  const long = '아주 긴 판단 문장 '.repeat(40);
+  const card = {
+    coreJudgment: long,
+    chosenTradeoffs: [
+      { question: long, chosen: long, gaveUp: long },
+      { question: long, chosen: long, gaveUp: long },
+    ],
+    openAssumptions: [long, long, long],
+    aiPromptBrief: long,
+  };
+  const ys = [];
+  const ctx = mockCtx(14);
+  ctx.fillText = (s, x, y) => { ctx.texts.push(String(s)); ys.push([String(s), y]); };
+  paintThinkCard(ctx, card);
+  const body = ys.filter(([s]) => s !== 'SYNK SHIFT / SYNK Think' && s !== 'synk.im/think');
+  assert.ok(body.every(([, y]) => y < 1280 - 10), `꼬리 침범: ${Math.max(...body.map(([, y]) => y))}`);
+});
+
+test('[1.5 카드] 마크다운: 3단 구조도와 실행 브리프를 담고, 사용자 글은 문법으로 읽히지 않는다', () => {
+  const { cardToMarkdown, exportFileName, cardDate } = core;
+  const { card } = sampleCard();
+  const date = new Date(2026, 11, 9, 21, 40);
+  const md = cardToMarkdown(card, { date });
+  assert.equal(md, cardToMarkdown(card, { date }), '결정론');
+  assert.ok(md.startsWith('# SYNK Think 2026.12.09\n'));
+  for (const h of [`## 1. ${COPY.cardTitles.coreJudgment}`, `## 2. ${COPY.cardTitles.chosenTradeoffs}`, `## 3. ${COPY.cardTitles.openAssumptions}`, `## ${COPY.cardTitles.aiPromptBrief}`]) {
+    assert.ok(md.includes(`\n${h}\n`), h);
+  }
+  assert.ok(md.indexOf('## 1.') < md.indexOf('## 2.') && md.indexOf('## 2.') < md.indexOf('## 3.'));
+  for (const t of card.chosenTradeoffs) assert.ok(md.includes(`- 고른 기준: `) && md.includes('- 포기한 것: '), t.question);
+  assert.ok(md.includes(`\`\`\`text\n${card.aiPromptBrief}\n\`\`\``), '브리프는 울타리 안에 원문 그대로');
+  assert.equal(cardDate(date), '2026.12.09');
+  assert.equal(exportFileName('png', date), 'synk-think-20261209-2140.png');
+  assert.equal(exportFileName('md', date), 'synk-think-20261209-2140.md');
+
+  const evil = {
+    coreJudgment: '# 제목처럼 <img src=x onerror=alert(1)> **굵게** [링크](javascript:alert(1))',
+    chosenTradeoffs: [{ question: '- 목록처럼?', chosen: '> 인용처럼', gaveUp: '' }],
+    openAssumptions: ['1. 번호처럼'],
+    aiPromptBrief: '브리프 ``` 울타리 깨기',
+  };
+  const out = cardToMarkdown(evil, { date });
+  assert.ok(out.includes('\\# 제목처럼 \\<img src=x onerror=alert(1)\\> \\*\\*굵게\\*\\* \\[링크\\](javascript:alert(1))'));
+  assert.ok(out.includes('### \\- 목록처럼?'));
+  assert.ok(out.includes('- 고른 기준: \\> 인용처럼'));
+  assert.ok(out.includes('- 포기한 것: 직접 적은 기준 밖의 나머지'));
+  assert.ok(out.includes('- 1\\. 번호처럼') || out.includes('- \\1. 번호처럼') || out.includes('- 1. 번호처럼'));
+  assert.ok(out.includes('````text\n브리프 ``` 울타리 깨기\n````'), '브리프 안 백틱보다 긴 울타리');
+  assert.equal(cardToMarkdown(null), '');
+});
+
+test('[1.5 카드] 내려받기는 이 브라우저 안에서만: 저장소, 네트워크, new Blob 없이 data:와 canvas.toBlob만 쓴다', () => {
+  assert.match(viewSource('downloadMarkdown'), /`data:text\/markdown;charset=utf-8,\$\{encodeURIComponent\(md\)\}`/);
+  assert.match(viewSource('downloadCardImage'), /canvas\.toBlob\(resolve, 'image\/png'\)/);
+  assert.match(viewSource('downloadCardImage'), /URL\.revokeObjectURL\(url\)/);
+  for (const name of ['downloadMarkdown', 'downloadCardImage', 'saveLink', 'loadCardAssets']) {
+    assert.ok(!/localStorage|sessionStorage|indexedDB|fetch\(|XMLHttpRequest|sendBeacon/.test(viewSource(name)), name);
+  }
+  const exportSrc = readFileSync(path.join(APP, 'core', 'card-export.mjs'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.ok(!/localStorage|document\.|window\.|fetch\(/.test(exportSrc), '내보내기 코어는 순수 함수');
+});
+
+test('[1.5 카드] 민감 내용이 감지된 카드는 파일로 저장하기 전에 확인을 받는다', () => {
+  const card = viewSource('viewCard');
+  assert.match(card, /if \(p\.flag === SENSITIVE_FLAG\) \{\s*pendingExport = kind;\s*guard\.hidden = false;\s*guardOk\.focus\(\);\s*return;\s*\}\s*runExport\(kind\);/);
+  assert.match(card, /MICROCOPY\.guardConfirm/);
+  assert.match(card, /MICROCOPY\.guardCancel/);
+  assert.match(card, /e\.key === 'Escape'/);
+  assert.match(card, /\[imageBtn, mdBtn, saveBtn, newBtn, statusLine\]/);
+  assert.match(CSS_SRC, /\.save-guard \{[^}]*border: 1px solid var\(--hl-l2\)/);
+  const { MICROCOPY } = core;
+  assert.deepEqual([MICROCOPY.exportImage, MICROCOPY.exportMarkdown, MICROCOPY.guardTitle, MICROCOPY.guardConfirm, MICROCOPY.guardCancel],
+    ['카드 이미지 저장', '마크다운 저장', '민감한 내용이 든 카드', '그대로 저장', '취소']);
+});
+
+test('[1.5 머리] index.html: OG, 트위터, JSON-LD, PNG 다음 SVG 파비콘, 엄격한 CSP 유지', () => {
+  const html = readFileSync(path.join(APP, 'index.html'), 'utf8');
+  const png = html.indexOf('favicon-32.png');
+  const svg = html.indexOf('favicon.svg');
+  assert.ok(png > 0 && svg > png, 'PNG 아이콘이 SVG보다 먼저');
+  for (const f of ['favicon-32.png', 'apple-touch-icon.png', 'favicon.svg']) assert.ok(existsSync(path.join(APP, 'assets', 'brand', f)), f);
+  assert.ok(existsSync(path.join(APP, 'assets', 'og.png')) && statSync(path.join(APP, 'assets', 'og.png')).size > 5000, 'og.png');
+  assert.match(html, /property="og:title" content="AI에게 묻기 전, 90초만 먼저 생각해 보세요\."/);
+  assert.match(html, /property="og:description" content="두서없이 말하거나 짧게 적어도 괜찮습니다\./);
+  assert.match(html, /property="og:url" content="https:\/\/synk\.im\/think\/"/);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
+  assert.deepEqual([ld['@type'], ld.name, ld.url], ['WebApplication', 'SYNK Think', 'https://synk.im/think/']);
+  assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<title>'));
+  for (const d of ["default-src 'none'", "connect-src 'none'", "media-src 'none'", "worker-src 'none'", "script-src 'self'"]) assert.ok(html.includes(d), d);
+  const urls = [...html.matchAll(/https?:\/\/[^\s"'<>]+/g)].map((m) => m[0]);
+  assert.ok(urls.length >= 4 && urls.every((u) => /^https:\/\/(?:synk\.im\/|schema\.org)/.test(u)), urls.join(' '));
+});

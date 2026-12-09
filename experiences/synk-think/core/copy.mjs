@@ -66,3 +66,45 @@ export function formatWeekly({ sessions = 0, forks = 0 } = {}) {
   const f = Number.isFinite(forks) && forks >= 0 ? Math.floor(forks) : 0;
   return COPY.weeklyTemplate.replace('{sessions}', String(s)).replace('{forks}', String(f));
 }
+
+// 1.5단계 보조 문구(3.2절 밖, 확정 문구표에 없는 새 라벨). 담백한 명사형 최소 문구로 두고 보고에 따로 적는다.
+export const MICROCOPY = Object.freeze({
+  // 구조도 카드 내려받기(이 브라우저 안에서 만들어 이 기기에만 저장한다)
+  exportImage: '카드 이미지 저장',
+  exportMarkdown: '마크다운 저장',
+  exportImageDone: '카드 이미지를 저장했습니다.',
+  exportMarkdownDone: '마크다운 파일을 저장했습니다.',
+  exportFailed: '파일을 만들지 못했습니다.',
+  // 민감 내용이 든 카드를 파일로 남기기 전 확인
+  guardTitle: '민감한 내용이 든 카드',
+  guardBody: '파일에는 적은 내용이 그대로 들어갑니다. 저장한 파일은 이 기기에만 남습니다.',
+  guardConfirm: '그대로 저장',
+  guardCancel: '취소',
+  // 카드 이미지와 마크다운의 칸 이름(앱 카드 칸과 같은 말)
+  chosen: '고른 기준',
+  gaveUp: '포기한 것',
+  gaveUpCustom: '직접 적은 기준 밖의 나머지',
+  // 음성에서 글로 넘어온 까닭(폴백 안내 위의 작은 표지)
+  fallbackReasons: Object.freeze({
+    permission: '마이크 권한 꺼짐',
+    unsupported: '음성 인식을 지원하지 않는 브라우저',
+    device: '마이크 연결 안 됨',
+    quiet: '목소리 감지 안 됨',
+    network: '음성 인식 연결 끊김',
+    other: '음성 인식 끊김',
+  }),
+});
+
+// 음성 폴백 코드 → 표지 열쇠
+export function fallbackReasonLabel(code) {
+  const r = MICROCOPY.fallbackReasons;
+  switch (code) {
+    case 'not-allowed':
+    case 'service-not-allowed': return r.permission;
+    case 'unsupported': return r.unsupported;
+    case 'audio-capture': return r.device;
+    case 'no-speech': return r.quiet;
+    case 'network': return r.network;
+    default: return code ? r.other : '';
+  }
+}
