@@ -1,7 +1,7 @@
 {
   "schema": "synk-slop-index/v1",
   "source": "docs/마케팅/제작양식/광고영상_슬롭점검표.md",
-  "sourceSha256": "3edb72bc9f1af2828448c7b62ca1871512628234c77c65ab89d8cf2c5ccf148d",
+  "sourceSha256": "497ebf06af6729e3566c3521c2659e0c49f53606489350b1b1dc229af40dd0fe",
   "generatedAt": "2026-12-09",
   "count": 67,
   "items": [
@@ -115,7 +115,7 @@
     },
     {
       "id": 11,
-      "place": "목소리 · 노래 보컬",
+      "place": "목소리 · 노래 · 배경음",
       "stages": [
         "굽기",
         "편집",
