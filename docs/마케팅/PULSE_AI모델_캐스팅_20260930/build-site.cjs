@@ -218,7 +218,12 @@ for (const m of data.models) {
   if (!line) throw Error(`${m.code} 장점 한 줄이 없다(wall.json lines)`);
   if (pictured !== undefined) { m.wall = { src: null, poster: (m.shots[pictured] || m.hero).l, line }; continue; }
   const src = path.join(here, 'wall', `${m.code}.mp4`), rel = `video/${m.code}-wall.mp4`, poster = `img/${m.code}/wall.webp`;
-  if (!fs.existsSync(src) || !fs.existsSync(path.join(here, 'wall', `${m.code}.webp`))) throw Error(`${m.code} 모델 벽 영상 · 포스터가 없다(wall/${m.code}.mp4 · .webp)`);
+  if (!fs.existsSync(src) || !fs.existsSync(path.join(here, 'wall', `${m.code}.webp`))) {
+    if (m.group || m.solo) throw Error(`${m.code} 모델 벽 영상 · 포스터가 없다(wall/${m.code}.mp4 · .webp)`);
+    // 퇴역 모델은 아래에서 화면 자료에서 빠지므로 멈추지 않고, site/에 남은 파일만 그대로 둔다
+    m.wall = { src: fs.existsSync(outRel(rel)) ? rel : null, poster: fs.existsSync(outRel(poster)) ? poster : ((m.hero && m.hero.l) || null), line };
+    continue;
+  }
   fs.mkdirSync(path.join(out, 'video'), { recursive: true });
   const stale = !fs.existsSync(outRel(rel)) || fs.statSync(outRel(rel)).size !== fs.statSync(src).size;
   if (stale) fs.copyFileSync(src, outRel(rel));
