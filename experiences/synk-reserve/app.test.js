@@ -132,13 +132,13 @@ test('솔리오 안내(12-07): 4급 이상이면 SYNK WORLD, 아니면 몽글 �
   assert.match(html, /<p class="sr" id="s-live" aria-live="polite"><\/p>/);
 });
 
-test('앱 이름은 copy.js NAMES 한 곳에서 바뀌고(12-07 유호님 「몽글의 하루」 · 「synk world 이름만 바꾸면 되겠다」), 기록 값과 주소는 그대로다', () => {
+test('앱 이름은 copy.js NAMES 한 곳에서 바뀌고(12-07 「synk world 이름만 바꾸면 되겠다」 · 12-09 「미리 서울로 해」), 기록 값과 주소는 그대로다', () => {
   // 회사 서버가 앱마다 세는 기록 값은 이름이 바뀌어도 그대로다.
   assert.deepEqual(C.APPS.map(a => [a.id, a.record]), [['mongle', '몽글 앱'], ['world', 'SYNK WORLD']]);
   for (const l of C.LANGS) for (const a of C.APPS) assert.equal(a[l], l === 'mn' ? C.NAMES[a.id].mn.base : C.NAMES[a.id][l], `${a.id}.${l}`);
-  assert.equal(C.ko.h1, `${C.NAMES.mongle.ko}와 ${C.NAMES.world.ko} 사전예약`);
-  // 한국어 조사는 이름의 받침을 따른다(몽글의 하루 → 와 · 가 · 야, 나의 서울 드라마 → 와 · 가 · 야). 라틴 글자로 끝나는 이름은 koFinal을 따른다.
-  assert.equal(C.nameIn('{mongle:과/와} {mongle:이/가} {mongle:이야/야}', 'ko'), '몽글의 하루와 몽글의 하루가 몽글의 하루야');
+  assert.equal(C.ko.h1, `${C.nameIn('{mongle:과/와}', 'ko')} ${C.NAMES.world.ko} 사전예약`);
+  // 한국어 조사는 이름의 받침을 따른다(미리 서울 → 과 · 이 · 이야, 나의 서울 드라마 → 와 · 가 · 야). 라틴 글자로 끝나는 이름은 koFinal을 따른다.
+  assert.equal(C.nameIn('{mongle:과/와} {mongle:이/가} {mongle:이야/야}', 'ko'), '미리 서울과 미리 서울이 미리 서울이야');
   assert.equal(C.nameIn('{world:과/와} {world:이/가} {world:이야/야}', 'ko'), '나의 서울 드라마와 나의 서울 드라마가 나의 서울 드라마야');
   assert.equal(C.NAMES.world.en, 'My Seoul Drama');
   assert.equal(C.nameIn('{world.acc} {world.gen}', 'mn'), 'Миний Сөүлийн драмыг Миний Сөүлийн драмын');
@@ -402,7 +402,7 @@ test('솔리오 사전예약 쪽(/reserve/solio/ — 11-30): 같은 폼에 솔�
     // 솔리오 쪽 글 어디에도 바탕 쪽 이름(SYNK가 문을 연다 · SYNK launches)이 남지 않는다(검수 synkim-1130s Fable F1).
     for (const k of ['title', 'description', 'h1', 'lead', 'privacy', 'doneBody', 'shareText']) assert.ok(!/SYNK/.test(t[k]), `${l}.${k}: ${t[k]}`);
     // 바탕 쪽 앱 이름(이름표의 지금 이름과 옛 이름)도 솔리오 쪽 글에 새지 않는다(검수 CA2 · A1).
-    const appNames = ['몽글의 하루', '나의 서울 드라마', 'Mongle', 'Seoul Drama', C.NAMES.mongle.ko, C.NAMES.mongle.en, C.NAMES.world.ko, C.NAMES.world.en].filter(Boolean);
+    const appNames = ['미리 서울', '몽글의 하루', '나의 서울 드라마', 'Mongle', 'Miri Seoul', 'Seoul Drama', C.NAMES.mongle.ko, C.NAMES.mongle.en, C.NAMES.world.ko, C.NAMES.world.en].filter(Boolean);
     for (const k of ['title', 'description', 'h1', 'lead', 'privacy', 'doneBody', 'shareText']) for (const n of appNames) assert.ok(!String(t[k]).includes(n), `${l}.${k}에 바탕 앱 이름 「${n}」: ${t[k]}`);
   }
   assert.equal(A.copyFor('ko', 'main'), C.ko);

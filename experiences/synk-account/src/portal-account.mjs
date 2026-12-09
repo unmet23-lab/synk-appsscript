@@ -195,7 +195,7 @@ export function createPortalAccount({ client, user, guard, notice, logout, previ
       const map = {
         'solio.beta': 'SYNK SOLIO 베타', 'solio.vip': 'SYNK SOLIO VIP',
         'practice.plus': '나의 서울 드라마 연습 더하기', 'world.vip': '나의 서울 드라마 VIP',
-        'mongle.beta': '몽글의 하루 베타', 'mongle.vip': '몽글의 하루 VIP',
+        'mongle.beta': '미리 서울 베타', 'mongle.vip': '미리 서울 VIP',
         'path.beta': 'SYNK PATH 베타', 'path.vip': 'SYNK PATH VIP',
       };
       if (row.key && map[row.key]) return map[row.key];

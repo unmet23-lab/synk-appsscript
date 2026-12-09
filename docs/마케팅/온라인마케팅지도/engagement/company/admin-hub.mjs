@@ -464,7 +464,7 @@ export function readAccessCodeResponse(op, status, data) {
 }
 
 const INTEREST_DISPLAY_MAP = Object.freeze({
-  '몽글 앱': { key: 'mongle', label: '몽글의 하루' },
+  '몽글 앱': { key: 'mongle', label: '미리 서울' },
   'SYNK WORLD': { key: 'world', label: '나의 서울 드라마' },
   '솔리오': { key: 'solio', label: 'SYNK SOLIO' },
 });
