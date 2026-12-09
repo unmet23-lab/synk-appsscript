@@ -313,11 +313,11 @@ mkdir -p "$SMOKE_DIR"
 printf 'SYNK shortform 100%% : test\n' > "$SMOKE_DIR/text.txt"
 "$FFMPEG_BIN" -hide_banner -nostdin -y -loglevel error \
   -f lavfi -i "color=c=black:s=1080x1920:r=30:d=1" \
-  -f lavfi -i "anullsrc=r=48000:cl=stereo" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
   -filter_complex "[0:v]drawtext=fontfile=${SMOKE_FONT}:textfile=${SMOKE_DIR}/text.txt:expansion=none:fontsize=72:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2[v];[1:a]atrim=0:1,loudnorm=I=-14.5:TP=-1.5:LRA=11,aresample=48000[a]" \
   -map "[v]" -map "[a]" \
   -c:v libopenh264 -pix_fmt yuv420p -colorspace bt709 \
-  -c:a aac -ar 48000 -t 1 -movflags +faststart \
+  -c:a aac -ar 48000 -ac 2 -t 1 -movflags +faststart \
   "$SMOKE_DIR/smoke.mp4" || die "검증 5 실패: 시험 인코딩이 실패했습니다"
 [ -s "$SMOKE_DIR/smoke.mp4" ] || die "검증 5 실패: smoke.mp4가 비었습니다"
 PROBE_V="$("$FFPROBE_BIN" -v error -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt -of default=noprint_wrappers=1 "$SMOKE_DIR/smoke.mp4")"
