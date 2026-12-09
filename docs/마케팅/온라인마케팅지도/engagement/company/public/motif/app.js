@@ -1442,9 +1442,15 @@ function confirmCard(data, text) {
     const res = await run(() => post('/action', body), button, { onError: err => { failure = err; } });
     if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
     if (!res) {
-      // web-r12 GA5: 30분이 지나 만료된 확인 카드는 서버가 409를 돌려주므로 확인이든 취소든 카드를 닫아 같은 오류가 반복되지 않게 한다
+      // web-r12 GA5: 만료된 확인 카드는 확인이든 취소든 카드를 닫아 같은 오류가 반복되지 않게 한다
+      // web-r13 GA4: WIPE_PENDING 같은 409는 카드가 아직 유효하므로 닫지 않고 버튼을 남겨 기존 유예를 취소한 뒤 다시 누를 수 있게 한다
       const code = String(failure?.code || '');
-      if (failure && (failure.status === 409 || code === 'STATE_CHANGED_RETRY' || (decision === 'cancel' && code.includes('EXPIRED')))) closeCard(UI.confirmExpired);
+      const confirmDead = code === 'STATE_CHANGED_RETRY'
+        || code === 'WIPE_ID_USED'
+        || code === 'WIPE_ALREADY_CANCELLED'
+        || code.includes('EXPIRED')
+        || code.includes('INVALID_CONFIRM');
+      if (failure && confirmDead) closeCard(UI.confirmExpired);
       return;
     }
     if (decision === 'cancel') closeCard(UI.confirmCancelled);
