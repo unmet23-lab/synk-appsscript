@@ -2584,7 +2584,17 @@
       "loginVerifiedAt": "2026-10-26",
       "loginIdentityRef": "unmet23",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
-      "brandRollout20261209Note": "2026-12-09 X Premium Under review 잠금으로 프로필 사진 편집 차단 — 검토 해제 후 profile-pulse-dark.png · banner-x-linkedin-pulse.png 반영 예정"
+      "publicBio": "AI models can look real. We make them act. Actor-directed AI video ads. RIVET, NOCTIN & Solo Models. synk.im/go/pulse",
+      "bioStatus": "two-track-homepage-2026-12-09-saved-after-review-unlock-and-public-reread-verified",
+      "bioVerifiedAt": "2026-12-09",
+      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md",
+      "avatarStatus": "blade-facet-pulse-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-pulse-dark.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "coverStatus": "blade-facet-x-linkedin-pulse-live-verified-2026-12-09",
+      "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-x-linkedin-pulse.png",
+      "coverVerifiedAt": "2026-12-09",
+      "brandRollout20261209Note": "2026-12-09 X Premium 검토 잠금 해제 확인 후 ego Profile 7에서 블레이드 패싯 배너(banner-x-linkedin-pulse.png), 프로필 사진(profile-pulse-dark.png), 확정 문구표 소개글 반영 및 공개 프로필 재조회 검증 완료(파란 체크 유지)"
     },
     "yuhobuilds-behance": {
       "brand": "SHIFT",
@@ -2934,7 +2944,13 @@
       "bioStatus": "two-track-homepage-2026-12-09-short-intro-saved-via-ego-profile-5-reload-verified",
       "bioVerifiedAt": "2026-12-09",
       "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md",
-      "brandRollout20261209Note": "2026-12-09 ego Profile 5에서 웹사이트(https://synk.im/go/pulse/)와 짧은 소개 반영 완료; profile-pulse-dark.png · banner-x-linkedin-pulse.png 교체만 남음"
+      "avatarStatus": "blade-facet-pulse-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-pulse-dark.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "coverStatus": "blade-facet-x-linkedin-pulse-live-verified-2026-12-09",
+      "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-x-linkedin-pulse.png",
+      "coverVerifiedAt": "2026-12-09",
+      "brandRollout20261209Note": "2026-12-09 ego Profile 5에서 웹사이트(https://synk.im/go/pulse/), 짧은 소개, 블레이드 패싯 프로필 사진(profile-pulse-dark.png)과 커버 배너(banner-x-linkedin-pulse.png) 반영 및 재조회 화면 캡처 검증 완료"
     },
     "pulse-tiktok": {
       "brand": "PULSE",
