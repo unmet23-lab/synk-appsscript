@@ -101,3 +101,4 @@
 - 2026-12-08 22:12 Gemini 네온, master: 보류 — 글: 판 밖에서 만든다: 유호님 12-08 지시로 솔리오 치프 1단계 구현
 - 2026-12-09 03:57 Gemini 네온: 적음 — 커밋 40b062f38 (origin/master 반영 완료). 4회차 5자 교차검수(GPT 6.2 Astra xhigh, Claude Fable 5.2, 카본 백엔드·UI) 및 Fable 5.2 설계검토 반영, preload·wiring 포함 Windows 단위시험 386건 0실패, Electron QA 15건 통과, 금지 파일 4종 0줄 수정 확인.
 - 2026-12-09 21:43 Gemini 네온: 적음 — 솔리오 PC 0.5.46(buildId 20261209.3 · synk-policy b3a40fa1 · 3-OS 설치 파일 및 서명 피드 바이트 검증 완료) 라이브 배포 완료. 비공개 SHIFT 3축 기준선(chief 3과업 ch-morning-triage · ch-inquiry-draft · ch-research-brief 자동 초안 산출, 봉인 시트 무수정) 확인 완료.
+- 2026-12-10 04:28 기획 · sched-origin-plan-1210-0421: 적음 — 보류를 그대로 둔다: 1단계는 0.5.46으로 나갔지만 솔리오 합류 틀 0단계(세션 claude/solio-merge-stage0-06f024, 12-10 교차 검수 중)가 같은 공유 파일(main · preload · 커스텀 목록)의 배선을 바꾸고 치프 2단계 검수 묶음(chief-phase2-2a)도 돌고 있다. 지금 검수를 다시 받으면 곧 바뀔 코드를 보게 된다. 0단계가 master에 합쳐진 뒤 기획이 기획됨으로 돌려 완료 조건 대조와 검수로 닫는다
