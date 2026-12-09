@@ -45,6 +45,36 @@ function observe(config){
   gates.createStartupUpdateGate=options=>originalGate({...options,earlyOpenMs:60000});
   const runtime=JSON.parse(fs.readFileSync(app.getAppPath()+'/runtime.json','utf8'));
   check('candidate runtime identity',runtime.update.buildId===config.buildId&&runtime.update.releaseId==='platform-preview-'+config.version);
+  // 가게 숏폼 FFmpeg(GF1 · GA4 · A3): app.asar 안 서명된 src/shortform-ffmpeg-pins.cjs의 win32-x64 핀, runtime.json 봉인값,
+  // resources/shortform-ffmpeg의 실제 파일 목록 · 바이트를 셋 다 대조한다. 실행(spawn)하지 않고, 큰 바이너리는 1MiB씩 읽어 해시한다.
+  // SHORTFORM-VERIFY-BEGIN: 이 함수는 바깥 변수를 쓰지 않는다(desktop/tests/release-pipeline.test.cjs가 떼어 내 단위 시험한다)
+  function verifyPackagedShortformFfmpeg({runtime,signedPin,dir,fs,path,crypto}){
+    try{
+      const hex=/^[a-f0-9]{64}$/,pin=runtime&&runtime.shortformFfmpeg,plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v),sorted=list=>JSON.stringify([...list].sort());
+      const sha256Stream=file=>{const hash=crypto.createHash('sha256'),buffer=Buffer.allocUnsafe(1<<20),fd=fs.openSync(file,'r');try{let count;while((count=fs.readSync(fd,buffer,0,buffer.length,null))>0)hash.update(buffer.subarray(0,count));}finally{fs.closeSync(fd);}return hash.digest('hex');};
+      if(!plain(signedPin)||!hex.test(signedPin.ffmpegSha256||'')||!hex.test(signedPin.ffprobeSha256||'')||!hex.test(signedPin.licenseSha256||'')||typeof signedPin.licenseFile!=='string'||!/^(?:LICENSE|COPYING|NOTICE)[A-Za-z0-9._-]*$/i.test(signedPin.licenseFile)||!Array.isArray(signedPin.licenses)||!signedPin.licenses.length||(signedPin.libs!==undefined&&!plain(signedPin.libs)))return {ok:false,reason:'signed win32-x64 shortform FFmpeg pin is missing or invalid'};
+      if(!plain(pin)||!hex.test(pin.ffmpegSha256||'')||!hex.test(pin.ffprobeSha256||'')||!Array.isArray(pin.licenses)||!pin.licenses.length)return {ok:false,reason:'runtime.json has no valid shortformFfmpeg pin'};
+      if(pin.ffmpegSha256!==signedPin.ffmpegSha256||pin.ffprobeSha256!==signedPin.ffprobeSha256)return {ok:false,reason:'runtime.json shortformFfmpeg hashes differ from the signed pin'};
+      if(sorted(pin.licenses)!==sorted(signedPin.licenses))return {ok:false,reason:'runtime.json shortformFfmpeg licenses differ from the signed pin',licenses:pin.licenses,signed:signedPin.licenses};
+      const signedLibs=signedPin.libs||{},sealedLibs=pin.libs===undefined?{}:pin.libs;
+      if(!plain(sealedLibs)||sorted(Object.entries(sealedLibs).map(([k,v])=>k+'='+v))!==sorted(Object.entries(signedLibs).map(([k,v])=>k+'='+v)))return {ok:false,reason:'runtime.json shortformFfmpeg libs differ from the signed pin'};
+      const dirStat=fs.lstatSync(dir);if(dirStat.isSymbolicLink()||!dirStat.isDirectory())return {ok:false,reason:'shortform-ffmpeg is not a real directory'};
+      // 폴더 목록은 서명된 핀의 목록과 1:1이어야 한다(추가 DLL · pin.json · 하위 폴더 · 링크 0건)
+      const wants={'ffmpeg.exe':signedPin.ffmpegSha256,'ffprobe.exe':signedPin.ffprobeSha256,...signedLibs,[signedPin.licenseFile]:signedPin.licenseSha256};
+      const expected=['ffmpeg.exe','ffprobe.exe',...Object.keys(pin.libs||{}),signedPin.licenseFile].sort(),actual=fs.readdirSync(dir).sort();
+      if(JSON.stringify(actual)!==JSON.stringify(expected)||JSON.stringify(Object.keys(wants).sort())!==JSON.stringify(expected))return {ok:false,reason:'shortform-ffmpeg folder listing differs from the signed pin',expected,actual};
+      for(const [name,want]of Object.entries(wants)){
+        let st;try{st=fs.lstatSync(path.join(dir,name));}catch{return {ok:false,reason:name+' is missing'};}
+        if(st.isSymbolicLink()||!st.isFile())return {ok:false,reason:name+' is not a regular file'};
+        if(sha256Stream(path.join(dir,name))!==want)return {ok:false,reason:name+' differs from the signed pin'};
+      }
+      return {ok:true,files:expected,kinds:[...pin.licenses]};
+    }catch(error){return {ok:false,reason:error.message};}
+  }
+  // SHORTFORM-VERIFY-END
+  const signedShortformPin=(()=>{try{return require(app.getAppPath()+'/src/shortform-ffmpeg-pins.cjs').SHORTFORM_FFMPEG_ARCHIVE_PINS['win32-x64']||null;}catch{return null;}})();
+  const shortform=verifyPackagedShortformFfmpeg({runtime,signedPin:signedShortformPin,dir:path.join(process.resourcesPath,'shortform-ffmpeg'),fs,path,crypto});
+  check('packaged shortform FFmpeg sealed and delivered',shortform.ok,shortform);
   // The candidate must pin real signing keys and refuse an unsigned feed; the QA feed below is signed by a
   // throwaway key handed only to this isolated updater, never by the publisher's key.
   check('packaged updater pins update signing keys',Array.isArray(updates.UPDATE_SIGNING_KEYS)&&updates.UPDATE_SIGNING_KEYS.length>=1&&updates.trustedSigningKeys(updates.UPDATE_SIGNING_KEYS).length===updates.UPDATE_SIGNING_KEYS.length);

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 304,
+  "expectedCount": 328,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2434,6 +2434,198 @@
       "id": "S304",
       "file": "desktop/tests/solio-design-r2-binder-brand-refs.test.cjs",
       "name": "GC5: Windows에서 설정 파일과 .synk-design.bak의 NTFS ACL을 현재 사용자 전용으로 제한한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S305",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "deleteAsset: 단일 삭제 토큰은 회원 · 가게 · 종류 · 자산 · 판본 · 만료에 묶이고, 타 자산 · wipe · 만료 토큰은 SHORTFORM_CONFIRM_TOKEN_INVALID로 거절하며 무관 자산과 완성본은 보존한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S306",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "exportVideo 정상 경로: 부모 폴더 핸들 기준 FILE_CREATE → 쓰기 · fsync → 같은 열린 핸들 3중 해시 → committed 선기록 → 원장 반영(exportedEvents runId당 1회)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S307",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "exportVideo 차단: 앱 관리 저장소(userData의 다른 가게 포함) · 정션 부모는 FORBIDDEN_EXPORT_DESTINATION, 기존 파일 · 동시 생성은 EXPORT_TARGET_EXISTS, 1번째 열기 실패는 EXPORT_IO_ERROR(모두 내부 잔여물 · 보존 안내 0건)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S308",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "exportVideo 경합: 부모 · 위쪽 폴더 이름 바꾸기 시도에도 검증된 폴더 안에만 만들고, 대화상자 중 글자 고치기 · 표시 확인 · 표시 파일 변조는 STALE_VERSION · SHORTFORM_MANIFEST_STALE(0바이트)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S309",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "exportVideo 중단: 같은 runId 동시 2번째는 대화상자 없이 SHORTFORM_EXPORT_BUSY, 1번째 생성 뒤 2번째 파일 EEXIST · ENOSPC는 고객 파일 무삭제 EXPORT_INCOMPLETE",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S310",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "EXPORT_COMMITTED_METRICS_PENDING: committed 뒤 원장 ENOSPC면 저널을 남기고, 재시작 없이 다른 파일명 재시도 · 공간 확보 · 재시작 뒤에도 처음 committedAt으로 exportedEvents 정확히 1회",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S311",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "재시작 복구 · v1/v2: v1 committed 뒤 원장 실패 → 글자 고치기 v2 → v2 저장의 ③이 v1을 복구하고 대화상자 취소 → 2GB 정리에서 exportedEvents 1회 유지 · 해시가 다른 미내보냄 v2 보존",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S312",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "④ 스테이지 직후 강제 종료 → 재시작 → 새 요청 재시도 · 2GB 정리에서 저널 없는 고아 export-stage는 0건으로 회수하고 고객 파일은 보존한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S313",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "2GB 정리: 이미 내보낸 오래된 실행에 이전 부팅의 staging 저널이 남아도 고객 파일을 보존한 채 안내를 기록하고 저널을 닫아 후보를 다시 세며 새 반입을 허용한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S314",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "exportBenchmarkDraft: 같은 winlock 규칙(FORBIDDEN · TARGET_EXISTS)으로 1과업 부분 초안만 저장하고, FILE_CREATE 뒤 쓰기 ENOSPC는 고객 파일 보존 EXPORT_INCOMPLETE",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S315",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "벤치마크 호환: 3과업 부분 초안 + 사람 고정값이 tools/lib/SHIFT벤치마크.cjs 실험판정()을 스키마 오류 없이 통과하고, c2paAiLabelCompliant=false는 자동 패다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S316",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "wipe: 반입 대화상자 · 초안 저장 대화상자가 열린 동안 store/member 삭제가 바로 끝나고, 선택을 마쳐도 SHORTFORM_WIPED로 자산 · 원장 · 목적지 파일 0건",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S317",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "wipe: exportVideo ③ 기존 저널 복구 중에는 기다리고, 저장 대화상자가 열린 동안에는 바로 진행하며 반환 시 0바이트 SHORTFORM_WIPED",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S318",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "wipe: 1번째 파일을 만든 직후의 활성 exportVideo 도중 store/member 삭제는 그 내보내기 전체 종료를 기다리고 인계받은 저널로 응답 본문에 1번째 파일 보존 경로와 새 이름 안내를 담는다(응답 뒤 쓰기 0건)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S319",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "wipe: 목적지 핸들을 닫은 직후 원장 기록 직전에 멈춘 exportVideo가 끝나기 전에는 삭제 · 응답하지 않고, ENOSPC가 이어지는 committed 저널이 있어도 고객 파일 2개를 보존한 채 삭제를 완결한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S320",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "14일 집계: enter_room만 roomSessionId마다 한 번 방문으로 세고 poll · refresh는 빼며, 날짜 경계 · 재시작 · 실행 정리 · 재저장 뒤에도 중복 0건",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S321",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "GF3 · GD4: AI 표시 확인만 해 MP4 해시는 같고 표시 파일 해시만 바뀌면 exportedNow는 거짓이다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S322",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "GF4: committed 저널이 디스크에 남은 채 바로 재시작하면 snapshot 복구가 처음 committedAt으로 정확히 1회 반영한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S323",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "GF10: 14일 달력 경계(23:59 → 14일 뒤 00:00, 312시간 경과)는 창 밖이고, 실행 정리 뒤에도 내보냄 기록은 따로 남는다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S324",
+      "file": "desktop/tests/solio-shortform-store.test.cjs",
+      "name": "checkSourcePath: 조상 정션 · 링크는 막고 보통 파일은 허용, 관리 자리는 막는다 (CD2)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S325",
+      "file": "desktop/tests/solio-shortform-store.test.cjs",
+      "name": "winlock: 요청 제한 시간 · 세대 태그 핸들 EBADF · EPIPE 무시 · dispose 정리 (GD13 · GD8 · CD4 · D4)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S326",
+      "file": "desktop/tests/solio-shortform-store.test.cjs",
+      "name": "winlock: dispose 시간 초과 뒤에도 실제 종료(exit)를 기다리고, 시간 초과 · 오류 난 워커는 바로 자리에서 뺀다 (D4 · GD11)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S327",
+      "file": "desktop/tests/solio-shortform-store.test.cjs",
+      "name": "winlock openParent: 260자를 넘는 경로도 열고 조상 정션을 문자열 분해로 본다 (D5)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S328",
+      "file": "desktop/tests/solio-shortform-store.test.cjs",
+      "name": "winlock openParent: 보통 폴더는 reparse false, 조상 정션은 true, dev · ino 64비트가 node lstat과 같다 (GD9 · GD16)",
       "group": "Windows 전용",
       "route": "windows",
       "profile": "default"

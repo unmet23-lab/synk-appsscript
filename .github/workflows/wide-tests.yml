@@ -283,7 +283,8 @@ jobs:
           if [ "$BUNDLE" = "experiences" ]; then (cd packages/atlas && npm ci --ignore-scripts --no-audit --no-fund); fi
           # 영상·납품 묶음 시험이 ffmpeg를 부른다 — 10-21 첫 실행에서 회사 19·루트 5개가 「spawn ffmpeg ENOENT」였다.
           # 경험 앱은 초보 게임 음성 시험이 후처리 도구(ffmpeg·ffprobe)를 확인한다(10-22).
-          if [ "$BUNDLE" = "회사" ] || [ "$BUNDLE" = "루트" ] || [ "$BUNDLE" = "experiences" ]; then
+          # desktop 묶음은 가게 숏폼 합성 시험(solio-shortform-host.test.cjs · solio-shortform-render.test.cjs)이 ffmpeg·ffprobe를 쓴다(12-09).
+          if [ "$BUNDLE" = "회사" ] || [ "$BUNDLE" = "루트" ] || [ "$BUNDLE" = "experiences" ] || [ "$BUNDLE" = "desktop" ]; then
             bash tools/ci-install-ffmpeg.sh
           fi
       # 형제 저장소 자리의 시험 도구 — PC에서 형제 저장소의 node_modules가 하는 몫을 시험이 쓰는 꾸러미만으로 채운다(앱 의존성 Expo 등은 받지 않는다).

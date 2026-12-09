@@ -148,6 +148,39 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $app 'src-tauri/target/debug/WorkBackup.exe') -Destination $out
           Copy-Item -LiteralPath (Join-Path $app 'src-tauri/target/debug/WorkBackupRun.exe') -Destination $out
           Copy-Item -LiteralPath (Join-Path $app 'inventory/target/release/WorkBackupPlanner.exe') -Destination $out
+      # S305–S323 — the shop shortform host tests (NEED_WIN) render with ffmpeg · ffprobe. They run the same official LGPL
+      # FFmpeg build the Solio installer ships: the archive and the three extracted files are pinned by SHA-256 in
+      # desktop/src/shortform-ffmpeg-pins.cjs, so the cache is keyed by that file and re-verified against it on every run.
+      # A missing or different FFmpeg is red, never a skip (tools/conditional-qa/README.md).
+      - name: restore the pinned official LGPL FFmpeg for the shortform tests
+        if: runner.os == 'Windows'
+        id: shortform-ffmpeg
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}\shortform-ffmpeg
+          key: shortform-ffmpeg-v1-${{ hashFiles('desktop/src/shortform-ffmpeg-pins.cjs') }}
+      - name: download and stage the pinned official LGPL FFmpeg
+        if: runner.os == 'Windows' && steps.shortform-ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          node desktop/tools/shortform-ffmpeg-runtime.cjs --download --out="${{ runner.temp }}\shortform-ffmpeg"
+          if ($LASTEXITCODE -ne 0) { throw 'Shortform FFmpeg download or staging failed' }
+      - name: verify the pinned FFmpeg against the signed pins and put it on PATH
+        if: runner.os == 'Windows'
+        run: |
+          node desktop/tools/shortform-ffmpeg-runtime.cjs --verify --dir="${{ runner.temp }}\shortform-ffmpeg"
+          if ($LASTEXITCODE -ne 0) { throw 'Shortform FFmpeg pin verification failed' }
+          "$env:RUNNER_TEMP\shortform-ffmpeg" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: the shortform tests find the pinned ffmpeg and ffprobe first
+        if: runner.os == 'Windows'
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'shortform-ffmpeg'
+          foreach ($tool in 'ffmpeg', 'ffprobe') {
+            $found = (Get-Command $tool -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+            if ($found -ne (Join-Path $folder "$tool.exe")) { throw "$tool resolves to $found, not the pinned build" }
+            $version = & $found -version
+            if ($LASTEXITCODE -ne 0) { throw "$tool -version failed with $LASTEXITCODE" }
+            $version | Select-Object -First 1
+          }
       - name: build current Rust source and install media tools
         if: runner.os == 'Linux'
         run: |

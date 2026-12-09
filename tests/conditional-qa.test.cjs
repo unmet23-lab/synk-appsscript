@@ -17,8 +17,35 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 304);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 196, linux: 17, local: 91 });
+  assert.equal(check(root), 328);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 220, linux: 17, local: 91 });
+});
+test('the Windows-only shop shortform host and store tests run on hosted Windows with the pinned official FFmpeg', () => {
+  // 12-09 the desktop wide-tests bundle stayed red: 19 host tests (NEED_WIN) and 5 store tests skip off Windows but were not registered,
+  // and on the hosted Windows runner the host tests would also skip without ffmpeg · ffprobe on PATH.
+  const cases = [
+    ['desktop/tests/solio-shortform-host.test.cjs', /^test\('([^']+)', NEED_WIN,/gm, 19],
+    ['desktop/tests/solio-shortform-store.test.cjs', /^test\('([^']+)', \{\s*skip:\s*process\.platform !== 'win32'/gm, 5],
+  ];
+  for (const [file, declaration, count] of cases) {
+    const names = [...fs.readFileSync(path.join(root, file), 'utf8').matchAll(declaration)].map(match => match[1]);
+    assert.equal(names.length, count, file);
+    const registered = manifest.cases.filter(row => row.file === file);
+    assert.deepEqual(registered.map(row => row.name).sort(), names.sort(), file);
+    for (const row of registered) assert.deepEqual([row.route, row.profile, row.group], ['windows', 'default', 'Windows 전용'], `${row.id} ${file}`);
+  }
+  assert.deepEqual(manifest.cases.filter(row => /solio-shortform-(?:host|store)\.test\.cjs$/.test(row.file)).map(row => row.id),
+    Array.from({ length: 24 }, (_, i) => `S${305 + i}`));
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/conditional-qa.yml'), 'utf8');
+  const download = workflow.indexOf('node desktop/tools/shortform-ffmpeg-runtime.cjs --download --out="${{ runner.temp }}\\shortform-ffmpeg"');
+  const verify = workflow.indexOf('node desktop/tools/shortform-ffmpeg-runtime.cjs --verify --dir="${{ runner.temp }}\\shortform-ffmpeg"');
+  const run = workflow.indexOf('node tools/conditional-qa/run.cjs --route');
+  assert.ok(download > 0 && verify > download && run > verify, 'conditional-qa.yml must download, then verify the pinned FFmpeg before the registered cases run');
+  assert.match(workflow, /key: shortform-ffmpeg-v1-\$\{\{ hashFiles\('desktop\/src\/shortform-ffmpeg-pins\.cjs'\) \}\}/);
+  assert.match(workflow, /"\$env:RUNNER_TEMP\\shortform-ffmpeg" \| Out-File -FilePath \$env:GITHUB_PATH -Encoding utf8 -Append/);
+  assert.ok(fs.existsSync(path.join(root, 'desktop/tools/shortform-ffmpeg-runtime.cjs')) && fs.existsSync(path.join(root, 'desktop/src/shortform-ffmpeg-pins.cjs')));
+  // wide-tests의 desktop 묶음(Linux)은 숏폼 합성 시험(NEED)이 쓰는 ffmpeg를 깐다
+  assert.match(fs.readFileSync(path.join(root, '.github/workflows/wide-tests.yml'), 'utf8'), /\[ "\$BUNDLE" = "desktop" \]; then\r?\n\s+bash tools\/ci-install-ffmpeg\.sh/);
 });
 test('a red run names every case that did not pass in lines the CI report reads as broken tests', () => {
   // 12-04–05 the hosted Windows job stayed red as 「170/171」 with no case named: the ledger sat in a 70 MB artifact.
@@ -862,7 +889,7 @@ test('the hosted run skips only records pushes, queues one commit per branch and
     'docs/AI_계정과_크레딧.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'AGENTS.md', 'DESIGN.md', 'GEMINI.md', 'CLAUDE.md',
     'tools/argon-schedules/README.md', 'tools/argon-schedules/configuration/paused.json'], 'only records and operating notes; a new entry needs a read trace of the hosted tests first');
   const hosted = [...new Set(manifest.cases.filter(row => row.route !== 'local').map(row => row.file))];
-  assert.equal(hosted.length, 53);
+  assert.equal(hosted.length, 55);
   const own = fs.readdirSync(path.join(root, 'tools/conditional-qa')).map(name => `tools/conditional-qa/${name}`);
   // tests/판본글잇기.test.js (linux) probes every docs/마케팅/<folder>/ for these two files, the planning ledger included (12-03 read trace).
   const probed = ['판본렌더.mjs', '판본지도.json'].map(name => `docs/마케팅/기획장부/${name}`);

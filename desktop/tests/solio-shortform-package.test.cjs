@@ -14,8 +14,9 @@ const FFMPEG = Buffer.from('MZ synthetic ffmpeg bytes');
 const FFPROBE = Buffer.from('MZ synthetic ffprobe bytes');
 const LICENSE = Buffer.from('GNU LESSER GENERAL PUBLIC LICENSE synthetic');
 
+const realTmp = () => { try { return fs.realpathSync(os.tmpdir()); } catch { return os.tmpdir(); } };
 function fixture(t, {pin = {}, ffmpeg = FFMPEG, ffprobe = FFPROBE, withFfmpeg = true, licenseFiles = {'LICENSE.txt': LICENSE}, extra = {}} = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-pkg-'));
+  const dir = fs.mkdtempSync(path.join(realTmp(), 'sf-pkg-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const root = path.join(dir, 'desktop');
   const write = (rel, data) => { fs.mkdirSync(path.dirname(path.join(root, rel)), {recursive: true}); fs.writeFileSync(path.join(root, rel), data); };
@@ -47,7 +48,7 @@ test('GF1: prepare()는 숏폼 FFmpeg를 extraResources로 넘기지 않고, 검
   assert.equal(pkg.configFor('platform', {mode: 'release', platform: 'darwin', arch: 'arm64'}).mac.signIgnore.some(p => /shortform|ffmpeg|ffprobe/.test(p)), false);
   assert.equal('SHORTFORM_FFMPEG_MAC_SIGN_IGNORE' in pkg, false);
   assert.equal(runtimeOf(pkg.prepare('platform', {...DEV, platform: 'darwin', arch: 'arm64'}, deps(f.root))).shortformFfmpeg, undefined, 'mac 판은 숏폼 FFmpeg를 싣지 않는다');
-  assert.throws(() => pkg.prepare('platform', {...DEV, platform: 'darwin', arch: 'arm64', shortformFfmpegDir: f.ffDir}, deps(f.root)), /win32 only/);
+  assert.throws(() => pkg.prepare('platform', {...DEV, platform: 'darwin', arch: 'arm64', shortformFfmpegDir: f.ffDir}, deps(f.root)), /win32-x64 only/);
   const opts = pkg.parseOptions(['--platform=win32', '--arch=x64', '--shortform-ffmpeg-dir=D:/ff', '--shortform-ffmpeg-pins=D:/pins.json']);
   assert.equal(opts.shortformFfmpegDir, 'D:/ff');
   assert.equal(opts.shortformFfmpegPins, 'D:/pins.json');
@@ -231,4 +232,216 @@ test('GE1 · CE1: 외부 고정 핀(expectedPins · --shortform-ffmpeg-pins)과 
   fs.mkdirSync(path.join(appOutDir, 'resources'), {recursive: true});
   await c.afterPack({appOutDir});
   assert.ok(fs.existsSync(path.join(appOutDir, 'resources', 'shortform-ffmpeg', 'ffmpeg.exe')));
+});
+
+test('12-09: release 판은 외부 핀을 주지 않아도 서명된 shortform-ffmpeg-pins.cjs의 공식 해시와 대조해 임의 바이너리를 거절한다', t => {
+  const f = fixture(t);
+  const releaseConfig = path.join(f.dir, 'release.json');
+  fs.writeFileSync(releaseConfig, JSON.stringify({version: 1, approved: true, releases: []}));
+  const RELEASE = {mode: 'release', platform: 'win32', arch: 'x64', releaseConfig, allowMissingMotifNode: 'true'};
+  // 합성 바이너리는 공식 빌드 해시와 다르므로 pin.json이 스스로 맞아도 싣지 않는다
+  assert.throws(() => pkg.prepare('platform', RELEASE, deps(f.root)), /expected external pins/);
+  // 개발 판은 기본 외부 핀을 대지 않는다(합성 준비 폴더 그대로)
+  assert.ok(runtimeOf(pkg.prepare('platform', DEV, deps(f.root))).shortformFfmpeg);
+  // GA2: 명시한 외부 핀이 합성 바이너리와 맞아도 서명된 공식 핀 대조를 우회하지 못한다
+  const good = {ffmpeg: sha(FFMPEG), ffprobe: sha(FFPROBE)};
+  assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: {...good, licenseFiles: {'LICENSE.txt': sha(LICENSE)}}}, deps(f.root)), /expected external pins/);
+  assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: {...good, licenseFiles: {'LICENSE.txt': 'e'.repeat(64)}}}, deps(f.root)), /expected external pins/);
+  assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: {...good, licenseFiles: {'COPYING.txt': sha(LICENSE)}}}, deps(f.root)), /expected external pins/);
+  // 기본 외부 핀은 서명된 저장소 핀(공식 LGPL 8.1 빌드)의 값이다
+  const {SHORTFORM_FFMPEG_ARCHIVE_PINS} = require('../src/shortform-ffmpeg-pins.cjs');
+  const official = SHORTFORM_FFMPEG_ARCHIVE_PINS['win32-x64'];
+  const pinned = fixture(t, {pin: {ffmpeg: official.ffmpegSha256, ffprobe: official.ffprobeSha256}});
+  assert.throws(() => pkg.prepare('platform', RELEASE, deps(pinned.root)), /ffmpeg\.exe does not match pin\.json/, '핀 해시만 베껴 쓴 pin.json은 실제 바이트에서 걸린다');
+  // 1단계는 win32만: darwin 릴리스에는 기본 핀을 대지 않는다
+  assert.equal(runtimeOf(pkg.prepare('platform', {...RELEASE, platform: 'darwin', arch: 'arm64'}, deps(f.root))).shortformFfmpeg, undefined);
+  // 준비 폴더가 없는 required 호출은 우회 없이 멈춘다
+  const empty = fixture(t, {withFfmpeg: false});
+  assert.equal(pkg.resolveShortformFfmpegBundle({root: empty.root, platform: 'win32', arch: 'x64'}), null);
+  assert.throws(() => pkg.resolveShortformFfmpegBundle({root: empty.root, platform: 'win32', arch: 'x64', required: true}), /must bundle the verified shortform FFmpeg/);
+});
+
+test('12-09: verifyDeliveredShortformFfmpeg는 resources/shortform-ffmpeg 안의 기대 목록 밖 파일을 거절한다', async t => {
+  const f = fixture(t);
+  const config = pkg.prepare('platform', DEV, deps(f.root));
+  const guard = pkg.guardShortformFfmpeg(config, DEV);
+  const appOutDir = path.join(f.dir, 'dist', 'win-unpacked');
+  fs.mkdirSync(path.join(appOutDir, 'resources'), {recursive: true});
+  await config.afterPack({appOutDir});
+  const resourcesDir = path.join(appOutDir, 'resources'), target = path.join(resourcesDir, 'shortform-ffmpeg');
+  const pins = {resourcesDir, platform: 'win32', ffmpegSha256: sha(FFMPEG), ffprobeSha256: sha(FFPROBE), licenseFiles: {'LICENSE.txt': sha(LICENSE)}, libs: {}};
+  assert.ok(pkg.verifyDeliveredShortformFfmpeg(pins));
+  for (const name of ['pin.json', 'ffplay.exe', 'avcodec-62.dll', 'COPYING.extra']) {
+    fs.writeFileSync(path.join(target, name), 'unexpected');
+    assert.throws(() => pkg.verifyDeliveredShortformFfmpeg(pins), new RegExp('unexpected file: ' + name.replace(/\./g, '\\.')), name);
+    await assert.rejects(config.afterSign({appOutDir}), /unexpected file/, name);
+    assert.throws(() => guard.verifyBuilt(), /unexpected file/, name);
+    fs.rmSync(path.join(target, name));
+  }
+  // licenseFiles를 모르는 호출은 라이선스 원문 이름만 더 허용한다
+  fs.writeFileSync(path.join(target, 'NOTICE.txt'), 'notice');
+  assert.ok(pkg.verifyDeliveredShortformFfmpeg({...pins, licenseFiles: null}));
+  assert.throws(() => pkg.verifyDeliveredShortformFfmpeg(pins), /unexpected file: NOTICE\.txt/);
+  fs.rmSync(path.join(target, 'NOTICE.txt'));
+  await config.afterSign({appOutDir});
+  assert.equal(guard.verifyBuilt().length, 1);
+});
+
+// ── R1 교차 검수 회귀(GA2 · GA3 · CA2 · A2 · CA3 · CA4 · GA11 · CA8) ──
+const RELEASE_OF = f => {
+  const releaseConfig = path.join(f.dir, 'release.json');
+  fs.writeFileSync(releaseConfig, JSON.stringify({version: 1, approved: true, releases: []}));
+  return {mode: 'release', platform: 'win32', arch: 'x64', releaseConfig, allowMissingMotifNode: 'true'};
+};
+// 서명된 공식 핀(src/shortform-ffmpeg-pins.cjs)을 이 시험 동안만 합성 바이트의 핀으로 바꿔 '공식 바이너리'를 흉내 낸다(끝나면 원복)
+function withSignedPins(pin, fn) {
+  const key = require.resolve('../src/shortform-ffmpeg-pins.cjs');
+  require(key);
+  const mod = require.cache[key], original = mod.exports;
+  mod.exports = {...original, SHORTFORM_FFMPEG_ARCHIVE_PINS: Object.freeze({'win32-x64': Object.freeze(pin)})};
+  try { return fn(); } finally { mod.exports = original; }
+}
+const SIGNED = {file: 'ffmpeg-synthetic-win64-lgpl.zip', url: 'https://example.invalid/ffmpeg-synthetic-win64-lgpl.zip', sha256: 'a'.repeat(64), ffmpegSha256: sha(FFMPEG), ffprobeSha256: sha(FFPROBE), licenseFile: 'LICENSE.txt', licenseSha256: sha(LICENSE), licenses: ['LGPL', 'OpenH264']};
+const OFFICIAL_PIN = {licenses: ['LGPL', 'OpenH264']};
+
+test('A2 · CA3: release 판(win32-x64)은 준비 폴더가 없으면 prepare()에서 바로 멈춘다(fail-closed)', t => {
+  const f = fixture(t, {withFfmpeg: false});
+  assert.throws(() => pkg.prepare('platform', RELEASE_OF(f), deps(f.root)), /must bundle the verified shortform FFmpeg/);
+  // 개발 판은 그대로 지나간다(기존 DEV 동작)
+  assert.equal(runtimeOf(pkg.prepare('platform', DEV, deps(f.root))).shortformFfmpeg, undefined);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'tools', 'package.cjs'), 'utf8'), /required:true,signedPins:defaultShortformExpectedPins\(platform,arch\)/);
+});
+
+test('GA2: release 판은 외부 핀(--shortform-ffmpeg-pins · shortformFfmpegExpectedPins)으로 서명된 공식 핀 대조를 우회하지 못하고, 둘 다 맞아야 한다', t => {
+  const f = fixture(t, {pin: OFFICIAL_PIN});
+  const RELEASE = RELEASE_OF(f);
+  const forged = {ffmpeg: sha(FFMPEG), ffprobe: sha(FFPROBE), licenses: ['LGPL', 'OpenH264'], licenseFiles: {'LICENSE.txt': sha(LICENSE)}};
+  const pinsFile = path.join(f.dir, 'pins.json');
+  fs.writeFileSync(pinsFile, JSON.stringify(forged));
+  // 저장소의 실제 공식 핀과 다른 합성 바이너리는 외부 핀이 맞아도 거절
+  assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: forged}, deps(f.root)), /expected external pins/);
+  assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegPins: pinsFile}, deps(f.root)), /expected external pins/);
+  withSignedPins(SIGNED, () => {
+    // 공식 핀과 같으면 외부 핀 없이 통과하고, 공식 핀이 정한 종류(LGPL · OpenH264)를 봉인한다
+    assert.deepEqual(runtimeOf(pkg.prepare('platform', RELEASE, deps(f.root))).shortformFfmpeg, {ffmpegSha256: sha(FFMPEG), ffprobeSha256: sha(FFPROBE), licenses: ['LGPL', 'OpenH264']});
+    assert.ok(runtimeOf(pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: forged}, deps(f.root))).shortformFfmpeg);
+    // 공식 핀은 맞아도 함께 준 외부 핀이 다르면 거절(둘 다 맞아야 한다)
+    assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: {...forged, ffmpeg: 'e'.repeat(64)}}, deps(f.root)), /expected external pins/);
+    assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: {...forged, licenseFiles: {'LICENSE.txt': 'e'.repeat(64)}}}, deps(f.root)), /license files do not match the expected external pins/);
+    assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegExpectedPins: {...forged, licenseFiles: {'COPYING.txt': sha(LICENSE)}}}, deps(f.root)), /license files do not match the expected external pins/);
+    fs.writeFileSync(pinsFile, JSON.stringify({...forged, ffprobe: 'e'.repeat(64)}));
+    assert.throws(() => pkg.prepare('platform', {...RELEASE, shortformFfmpegPins: pinsFile}, deps(f.root)), /expected external pins/);
+  });
+});
+
+test('GA3 · CA2: release 판은 공식 바이너리에 extra.dll이 붙거나 OpenH264 라이선스 종류 · 원문이 다르면 거절한다', t => {
+  const DLL = Buffer.from('MZ extra dll');
+  withSignedPins(SIGNED, () => {
+    const extraDll = fixture(t, {pin: {...OFFICIAL_PIN, libs: {'extra.dll': sha(DLL)}}, extra: {'extra.dll': DLL}});
+    assert.throws(() => pkg.prepare('platform', RELEASE_OF(extraDll), deps(extraDll.root)), /libs do not match the expected external pins/);
+    const noOpenH264 = fixture(t, {pin: {licenses: ['LGPL']}});
+    assert.throws(() => pkg.prepare('platform', RELEASE_OF(noOpenH264), deps(noOpenH264.root)), /licenses do not match the expected external pins/);
+    const gpl = fixture(t, {pin: {licenses: ['LGPL', 'OpenH264', 'GPL']}});
+    assert.throws(() => pkg.prepare('platform', RELEASE_OF(gpl), deps(gpl.root)), /licenses do not match the expected external pins/);
+    const extraNotice = fixture(t, {pin: OFFICIAL_PIN, licenseFiles: {'LICENSE.txt': LICENSE, 'NOTICE.txt': Buffer.from('extra notice')}});
+    assert.throws(() => pkg.prepare('platform', RELEASE_OF(extraNotice), deps(extraNotice.root)), /license files do not match the expected external pins/);
+    const ok = fixture(t, {pin: OFFICIAL_PIN});
+    assert.ok(runtimeOf(pkg.prepare('platform', RELEASE_OF(ok), deps(ok.root))).shortformFfmpeg);
+  });
+  // 기본 공식 핀에는 libs · licenses · licenseFiles가 모두 들어 있다
+  const {SHORTFORM_FFMPEG_ARCHIVE_PINS} = require('../src/shortform-ffmpeg-pins.cjs');
+  const official = SHORTFORM_FFMPEG_ARCHIVE_PINS['win32-x64'];
+  const src = fs.readFileSync(path.join(__dirname, '..', 'tools', 'package.cjs'), 'utf8');
+  assert.match(src, /return \{ffmpeg:pin\.ffmpegSha256,ffprobe:pin\.ffprobeSha256,libs:\{\.\.\.\(pin\.libs\|\|\{\}\)\},licenses:\[\.\.\.pin\.licenses\],licenseFiles:\{\[pin\.licenseFile\]:pin\.licenseSha256\}\};/);
+  assert.deepEqual([...official.licenses].sort(), ['LGPL', 'OpenH264']);
+});
+
+test('CA4: win32-arm64 release는 build/shortform-ffmpeg 없이 null로 지나가고, 숏폼 옵션을 주면 win32-x64 only로 멈춘다', t => {
+  const f = fixture(t, {withFfmpeg: false});
+  const ARM = {...RELEASE_OF(f), arch: 'arm64'};
+  assert.equal(runtimeOf(pkg.prepare('platform', ARM, deps(f.root))).shortformFfmpeg, undefined);
+  assert.equal(pkg.guardShortformFfmpeg(pkg.prepare('platform', ARM, deps(f.root)), ARM), null);
+  // 준비 폴더가 있어도 win32-arm64에는 싣지 않는다
+  const staged = fixture(t);
+  assert.equal(runtimeOf(pkg.prepare('platform', {...DEV, arch: 'arm64'}, deps(staged.root))).shortformFfmpeg, undefined);
+  for (const extra of [{shortformFfmpegDir: staged.ffDir}, {shortformFfmpegPins: path.join(f.dir, 'pins.json')}, {shortformFfmpegExpectedPins: {ffmpeg: sha(FFMPEG), ffprobe: sha(FFPROBE)}}]) {
+    assert.throws(() => pkg.prepare('platform', {...ARM, ...extra}, deps(f.root)), /win32-x64 only/, JSON.stringify(Object.keys(extra)));
+    assert.throws(() => pkg.prepare('platform', {...DEV, platform: 'darwin', arch: 'x64', ...extra}, deps(f.root)), /win32-x64 only/);
+  }
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'tools', 'package.cjs'), 'utf8'), /const isShortformTarget=id==='platform'&&platform==='win32'&&arch==='x64';/);
+});
+
+test('GA11: verifyDeliveredShortformFfmpeg(licenseFiles: null)도 라이선스 원문 0건 · 폴더 · 링크인 라이선스를 거절한다', async t => {
+  const f = fixture(t);
+  const config = pkg.prepare('platform', DEV, deps(f.root));
+  pkg.guardShortformFfmpeg(config, DEV);
+  const appOutDir = path.join(f.dir, 'dist', 'win-unpacked');
+  fs.mkdirSync(path.join(appOutDir, 'resources'), {recursive: true});
+  await config.afterPack({appOutDir});
+  const resourcesDir = path.join(appOutDir, 'resources'), target = path.join(resourcesDir, 'shortform-ffmpeg');
+  const loose = {resourcesDir, platform: 'win32', ffmpegSha256: sha(FFMPEG), ffprobeSha256: sha(FFPROBE), licenseFiles: null, libs: {}};
+  assert.ok(pkg.verifyDeliveredShortformFfmpeg(loose));
+  fs.rmSync(path.join(target, 'LICENSE.txt'));
+  assert.throws(() => pkg.verifyDeliveredShortformFfmpeg(loose), /license text is missing/);
+  fs.mkdirSync(path.join(target, 'NOTICE.txt'));
+  assert.throws(() => pkg.verifyDeliveredShortformFfmpeg(loose), /NOTICE\.txt must be a regular file/);
+  fs.rmSync(path.join(target, 'NOTICE.txt'), {recursive: true});
+  // 링크(Windows는 정션)인 라이선스 이름도 거절한다
+  const elsewhere = path.join(f.dir, 'elsewhere');
+  fs.mkdirSync(elsewhere);
+  fs.symlinkSync(elsewhere, path.join(target, 'COPYING'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.throws(() => pkg.verifyDeliveredShortformFfmpeg(loose), /COPYING must be a regular file/);
+});
+
+// 최소 stored ZIP(CRC-32 포함): 실제 shortform-ffmpeg-runtime.cjs 준비 결과를 package.cjs가 그대로 받는지 본다
+function storedZip(entries) {
+  const zlib = require('node:zlib'), locals = [], centrals = [];
+  let offset = 0;
+  for (const [entryName, data] of entries) {
+    const name = Buffer.from(entryName), crc = zlib.crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(name.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, name, data); centrals.push(central, name); offset += 30 + name.length + data.length;
+  }
+  const directory = Buffer.concat(centrals), eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(entries.length, 8); eocd.writeUInt16LE(entries.length, 10); eocd.writeUInt32LE(directory.length, 12); eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, eocd]);
+}
+
+test('CA8: stageBundledShortformFfmpeg가 만든 실제 pin.json(schemaVersion · version · archive · archiveSha256 · licenses)을 prepare()가 그대로 받는다', t => {
+  const rt = require('../tools/shortform-ffmpeg-runtime.cjs');
+  const f = fixture(t, {withFfmpeg: false});
+  const file = 'ffmpeg-n9.9.9-synthetic-win64-lgpl-9.9.zip', top = file.replace(/\.zip$/, '');
+  const archive = storedZip([[top + '/bin/ffmpeg.exe', FFMPEG], [top + '/bin/ffprobe.exe', FFPROBE], [top + '/LICENSE.txt', LICENSE]]);
+  const archivePath = path.join(f.dir, file);
+  fs.writeFileSync(archivePath, archive);
+  const pin = {...SIGNED, file, url: 'https://example.invalid/' + file, sha256: sha(archive)};
+  rt.stageBundledShortformFfmpeg({platform: 'win32', arch: 'x64', archivePath, destDir: f.ffDir, pins: {'win32-x64': pin}, version: '9.9.9-20991231'});
+  const manifest = JSON.parse(fs.readFileSync(path.join(f.ffDir, 'pin.json'), 'utf8'));
+  assert.deepEqual(Object.keys(manifest).sort(), ['arch', 'archive', 'archiveSha256', 'ffmpeg', 'ffprobe', 'licenseFiles', 'licenses', 'platform', 'schemaVersion', 'version']);
+  assert.deepEqual(manifest.licenses, ['LGPL', 'OpenH264']);
+  const expected = {ffmpegSha256: sha(FFMPEG), ffprobeSha256: sha(FFPROBE), licenses: ['LGPL', 'OpenH264']};
+  assert.deepEqual(runtimeOf(pkg.prepare('platform', DEV, deps(f.root))).shortformFfmpeg, expected);
+  assert.deepEqual(runtimeOf(pkg.prepare('platform', {...DEV, shortformFfmpegExpectedPins: {ffmpeg: sha(FFMPEG), ffprobe: sha(FFPROBE), licenses: ['OpenH264', 'LGPL'], libs: {}, licenseFiles: {'LICENSE.txt': sha(LICENSE)}}}, deps(f.root))).shortformFfmpeg, expected);
+  withSignedPins(pin, () => assert.deepEqual(runtimeOf(pkg.prepare('platform', RELEASE_OF(f), deps(f.root))).shortformFfmpeg, expected));
+  // R2 GA3: 공식 준비본과 함께 [] · [null] · null 핀 파일이나 빈 배열 외부 핀을 주면 통과하지 않고 즉시 거절한다
+  withSignedPins(pin, () => {
+    for (const badBody of ['[]', '[null]', 'null', '[{}]']) {
+      const pinsFile = path.join(f.dir, 'bad-pins-' + badBody.replace(/[^a-z0-9]/gi, '_') + '.json');
+      fs.writeFileSync(pinsFile, badBody);
+      assert.throws(() => pkg.prepare('platform', {...RELEASE_OF(f), shortformFfmpegPins: pinsFile}, deps(f.root)), /expected pins need lowercase SHA-256/, badBody);
+    }
+    for (const badVal of [[], [null], [{ffmpeg: sha(FFMPEG), ffprobe: sha(FFPROBE)}, null]]) {
+      assert.throws(() => pkg.prepare('platform', {...RELEASE_OF(f), shortformFfmpegExpectedPins: badVal}, deps(f.root)), /expected pins need lowercase SHA-256/, JSON.stringify(badVal));
+    }
+    // R3 GA2: 해시가 다른 핀 파일과 shortformFfmpegExpectedPins: null을 함께 넘겨도 핀 파일 검사를 건너뛰지 않고 거절한다
+    const wrongPinsFile = path.join(f.dir, 'wrong-pins.json');
+    fs.writeFileSync(wrongPinsFile, JSON.stringify({ffmpeg: 'e'.repeat(64), ffprobe: sha(FFPROBE)}));
+    assert.throws(() => pkg.prepare('platform', {...RELEASE_OF(f), shortformFfmpegPins: wrongPinsFile, shortformFfmpegExpectedPins: null}, deps(f.root)), /does not match the expected external pins/);
+    const badFile = path.join(f.dir, 'empty-with-null.json');
+    fs.writeFileSync(badFile, '[]');
+    assert.throws(() => pkg.prepare('platform', {...RELEASE_OF(f), shortformFfmpegPins: badFile, shortformFfmpegExpectedPins: null}, deps(f.root)), /expected pins need lowercase SHA-256/);
+  });
 });

@@ -824,6 +824,20 @@ test('CA15 · GA17: 동봉 motif-node 심볼릭 링크 · 변조 해시 거부, 
     const f = desktopFixture(t);
     const motifNodeDir = path.join(f.root, '.stage', 'motif-node', 'win32-x64');
     runtimeTools.stageBundledNodeRuntime({ platform: 'win32', arch: 'x64', archivePath: f.file, destDir: motifNodeDir, pins: f.pins });
+    // A2 · CA3: win32-x64 릴리스 prepare()는 숏폼 FFmpeg 준비 폴더 · 서명된 공식 핀 대조를 요구한다.
+    // 이 시험은 motif-node가 주제라, 합성 숏폼 준비본을 두고 이 시험 동안만 서명된 핀을 그 해시로 바꾼다(끝나면 원복)
+    {
+      const ffDir = path.join(f.root, 'build', 'shortform-ffmpeg'), bytes = { 'ffmpeg.exe': 'MZ sf ffmpeg', 'ffprobe.exe': 'MZ sf ffprobe', 'LICENSE.txt': 'LGPL sf' };
+      fs.mkdirSync(ffDir, { recursive: true });
+      for (const [name, data] of Object.entries(bytes)) fs.writeFileSync(path.join(ffDir, name), data);
+      const h = name => sha(Buffer.from(bytes[name]));
+      fs.writeFileSync(path.join(ffDir, 'pin.json'), JSON.stringify({ ffmpeg: h('ffmpeg.exe'), ffprobe: h('ffprobe.exe'), licenses: ['LGPL', 'OpenH264'], platform: 'win32', arch: 'x64', licenseFiles: { 'LICENSE.txt': h('LICENSE.txt') } }));
+      const key = require.resolve('../src/shortform-ffmpeg-pins.cjs');
+      require(key);
+      const mod = require.cache[key], original = mod.exports;
+      mod.exports = { ...original, SHORTFORM_FFMPEG_ARCHIVE_PINS: { 'win32-x64': { file: 'ffmpeg-sf.zip', sha256: 'a'.repeat(64), ffmpegSha256: h('ffmpeg.exe'), ffprobeSha256: h('ffprobe.exe'), licenseFile: 'LICENSE.txt', licenseSha256: h('LICENSE.txt'), licenses: ['LGPL', 'OpenH264'] } } };
+      t.after(() => { mod.exports = original; });
+    }
     const releaseConfig = path.join(f.dir, 'release.json');
     fs.writeFileSync(releaseConfig, JSON.stringify({ version: 1, approved: true, releases: [] }));
     const pkg = require('../tools/package.cjs');
@@ -958,7 +972,7 @@ test('CA15 · GA17: 동봉 motif-node 심볼릭 링크 · 변조 해시 거부, 
     fs.writeFileSync(runtimeFile, JSON.stringify({}));
     assert.throws(() => verifyDeliveredRuntime({ resources, platform: 'win32', motifNode: null, runtimeFile }), /not verified/, '동봉 안 한 판에 motif-node가 남아 있으면 멈춤');
     const source = fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-platform-release.cjs'), 'utf8');
-    assert.match(source, /verifyDeliveredRuntime\(\{resources,platform,motifNode,runtimeFile:path\.join\(stage,'runtime\.json'\)\}\);/);
+    assert.match(source, /verifyDeliveredRuntime\(\{resources,platform,motifNode,shortformFfmpeg,runtimeFile:path\.join\(stage,'runtime\.json'\)\}\);/);
     assert.match(source, /config\.mac\.signIgnore\.push\(MOTIF_NODE_MAC_SIGN_IGNORE\);/);
     assert.deepEqual(require('../tools/package.cjs').PLATFORM_FUSES, {
       runAsNode: false,

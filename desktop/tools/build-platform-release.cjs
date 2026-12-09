@@ -9,6 +9,12 @@ const {verifyArchive}=require('./archive-verification.cjs');
 const {inventory,audit}=require('./freeze-platform-release.cjs');
 // GE3: 동결된 unified/tools에 motif-node-runtime.cjs가 없어도(격리 적재 시험 등) 모듈 적재 자체는 죽지 않도록 쓸 때 읽는다
 const motifRuntime=()=>require('./motif-node-runtime.cjs');
+// 가게 숏폼 FFmpeg 준비 도구도 같은 까닭으로 쓸 때 읽는다
+const shortformRuntime=()=>require('./shortform-ffmpeg-runtime.cjs');
+// CA6: 1단계 숏폼 FFmpeg 대상(win32-x64) 판별은 준비 도구를 읽지 않고 여기서 한다(package.cjs isShortformTarget · shortform-ffmpeg-runtime.cjs isShortformFfmpegTarget와 같다)
+const isShortformTarget=(platform,arch)=>platform==='win32'&&arch==='x64';
+// GA9: 깨진 심볼릭 링크도 '있음'으로 본다(fs.existsSync는 링크 대상을 따라가 깨진 링크를 없다고 한다)
+const existsEntry=p=>{try{fs.lstatSync(p);return true;}catch(e){if(e?.code==='ENOENT')return false;throw e;}};
 const assert=(value,message)=>{if(!value)throw Error(message);};
 // 플랫폼이 싣는 하위 앱 설치 파일. 따로 설치하는 Workspace 앱(messenger)은 11-23에 거뒀다(4단계 구현 설계 14절).
 // 고정 바탕 설치본에는 아직 Workspace 설치 파일이 있어도 옮겨 싣지 않고, 실행 정보의 판 목록에서도 Workspace 줄을 모두 뺀다
@@ -79,11 +85,59 @@ function readFrozenMotifNodePins(root){
   assert(typeof loaded?.MOTIF_NODE_VERSION==='string'&&/^v\d+\.\d+\.\d+$/.test(loaded.MOTIF_NODE_VERSION)&&loaded.MOTIF_NODE_ARCHIVE_PINS&&typeof loaded.MOTIF_NODE_ARCHIVE_PINS==='object','Frozen motif-node pins invalid');
   return {version:loaded.MOTIF_NODE_VERSION,pins:loaded.MOTIF_NODE_ARCHIVE_PINS};
 }
+// 가게 숏폼 FFmpeg(GF1 · GE1): 판 · 핀도 검증된 동결본(source/src/shortform-ffmpeg-pins.cjs)에서 매번 새로 읽는다
+function readFrozenShortformFfmpegPins(root){
+  const file=path.join(path.resolve(root),'source','src','shortform-ffmpeg-pins.cjs');
+  assert(fs.existsSync(file)&&fs.lstatSync(file).isFile(),'Frozen shortform FFmpeg pins missing');
+  delete require.cache[require.resolve(file)];
+  const loaded=require(file);delete require.cache[require.resolve(file)];
+  assert(typeof loaded?.SHORTFORM_FFMPEG_VERSION==='string'&&/^\d+\.\d+(?:\.\d+)?-\d{8}$/.test(loaded.SHORTFORM_FFMPEG_VERSION)&&loaded.SHORTFORM_FFMPEG_ARCHIVE_PINS&&typeof loaded.SHORTFORM_FFMPEG_ARCHIVE_PINS==='object','Frozen shortform FFmpeg pins invalid');
+  return {version:loaded.SHORTFORM_FFMPEG_VERSION,pins:loaded.SHORTFORM_FFMPEG_ARCHIVE_PINS};
+}
+// 출시 판의 숏폼 FFmpeg(1단계 win32-x64만): --shortform-ffmpeg-dir · --shortform-ffmpeg-archive도, 기본 build/shortform-ffmpeg ·
+// .stage/shortform-ffmpeg/win32-x64도 없으면 서명된 핀의 공식 아카이브를 out 아래로 내려받아 핀 대조 · 세 파일 추출 뒤 검증한다.
+// 우회 옵션은 없다(fail-closed). 다른 대상은 싣지 않고, 그 대상에 숏폼 옵션을 주면 멈춘다
+async function prepareReleaseShortformFfmpeg(options={},{platform,arch,out,downloader=defaultMotifNodeDownloader,root=path.resolve(__dirname,'..'),pins,version}={}){
+  // CA6: 비대상(darwin · win32-arm64)은 준비 도구를 읽지 않고 지나간다(숏폼 옵션을 주면 멈춘다)
+  if(!isShortformTarget(platform,arch)){
+    assert(!options.shortformFfmpegDir&&!options.shortformFfmpegArchive,'Shortform FFmpeg bundling supports win32-x64 only in phase 1');
+    return null;
+  }
+  const rt=shortformRuntime();
+  assert(options.allowMissingShortformFfmpeg===undefined,'Release builds must bundle the verified shortform FFmpeg; there is no option to skip it.');
+  const dir=options.shortformFfmpegDir?path.resolve(options.shortformFfmpegDir):null,archive=options.shortformFfmpegArchive?path.resolve(options.shortformFfmpegArchive):null;
+  // GA2: 기본 준비 폴더도 lstat(existsEntry)으로 확인해 대상이 사라진 깨진 링크가 다운로드 대체로 넘어가지 않고 즉시 거절되게 한다
+  const staged=[path.join(root,'build','shortform-ffmpeg'),path.join(root,'.stage','shortform-ffmpeg',platform+'-'+arch)].some(file=>existsEntry(file));
+  if(dir||staged)return rt.resolveShortformFfmpegBundle({root,platform,arch,dir,required:true,...(pins?{pins}:{}),...(version?{version}:{}),archivePath:archive});
+  const loaded=pins&&version?null:rt.loadShortformFfmpegPins(),pin=(pins||loaded.SHORTFORM_FFMPEG_ARCHIVE_PINS)[platform+'-'+arch];
+  assert(pin&&typeof pin.file==='string'&&/^ffmpeg-[A-Za-z0-9._-]+\.zip$/.test(pin.file)&&typeof pin.url==='string'&&pin.url.startsWith('https://')&&pin.url.endsWith('/'+pin.file),'No pinned official shortform FFmpeg archive for this target');
+  assert(typeof out==='string'&&out,'Build output directory required');
+  // CA1: out을 신뢰 기준 폴더(base)로 넘겨, 작업 폴더 위쪽의 시스템 링크 · 정션 때문에 막히지 않으면서 out 안쪽의 링크 · 정션은 차단한다
+  const baseOut=path.resolve(out);fs.mkdirSync(baseOut,{recursive:true});
+  const destDir=path.join(baseOut,'shortform-ffmpeg');
+  let archivePath=archive;
+  // GA5: 내려받기는 같은 폴더의 배타적 .part 임시 파일 → 일반 파일 · 핀 SHA-256 확인 → linkSync(EEXIST) 원자 확정 순서다(이미 있는 정상 ZIP은 재사용, 다르거나 링크면 덮어쓰지 않고 멈춘다)
+  if(!archivePath)({archivePath}=await rt.obtainPinnedShortformFfmpegArchive({pin,archiveDir:path.join(baseOut,'shortform-ffmpeg-archive'),downloader,base:baseOut}));
+  rt.stageBundledShortformFfmpeg({platform,arch,archivePath,destDir,...(pins?{pins}:{}),...(version?{version}:{}),base:baseOut});
+  return rt.resolveShortformFfmpegBundle({root,platform,arch,dir:destDir,required:true,...(pins?{pins}:{}),...(version?{version}:{}),archivePath});
+}
 // 빌드 직후 최종 산출물의 resources/motif-node/node(.exe)가 runtime.json에 실은 motifNodeSha256과 같은지 대조한다(GC2 · CC1).
-// 재서명 · 교체가 있었다면 여기서 멈춘다. motifNode가 없으면(--allow-missing-motif-node=true) 동봉본이 없어야 한다
-function verifyDeliveredRuntime({resources,platform,motifNode,runtimeFile}){
+// 재서명 · 교체가 있었다면 여기서 멈춘다. motifNode가 없으면(--allow-missing-motif-node=true) 동봉본이 없어야 한다.
+// 숏폼 FFmpeg도 runtime.json shortformFfmpeg 봉인값과 resources/shortform-ffmpeg의 실제 바이트 · 파일 목록을 대조한다(없으면 폴더도 없어야 한다)
+function verifyDeliveredRuntime({resources,platform,motifNode,shortformFfmpeg=null,runtimeFile}){
   const runtime=JSON.parse(fs.readFileSync(runtimeFile,'utf8'));
-  if(!motifNode){assert(runtime.motifNodeSha256===undefined&&!fs.existsSync(path.join(resources,'motif-node')),'Delivered motif-node runtime was not verified');return null;}
+  if(!shortformFfmpeg)assert(runtime.shortformFfmpeg===undefined&&!existsEntry(path.join(resources,'shortform-ffmpeg')),'Delivered shortform FFmpeg was not verified');
+  else{
+    // GA8: runtime.json 봉인값의 ffmpeg · ffprobe · 라이선스 종류 · libs 전 항목을 검증한 준비본과 엄격히 대조한다
+    const sealed=runtime.shortformFfmpeg,plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v),sorted=list=>JSON.stringify([...list].sort());
+    assert(plain(sealed)&&sealed.ffmpegSha256===shortformFfmpeg.ffmpegSha256&&sealed.ffprobeSha256===shortformFfmpeg.ffprobeSha256,'Delivered runtime.json shortform FFmpeg pin differs');
+    assert(Array.isArray(sealed.licenses)&&Array.isArray(shortformFfmpeg.licenses)&&sorted(sealed.licenses)===sorted(shortformFfmpeg.licenses),'Delivered runtime.json shortform FFmpeg licenses differ');
+    const wantLibs=shortformFfmpeg.libs||{},wantKeys=Object.keys(wantLibs);
+    if(!wantKeys.length)assert(sealed.libs===undefined||(plain(sealed.libs)&&Object.keys(sealed.libs).length===0),'Delivered runtime.json shortform FFmpeg libs differ');
+    else assert(plain(sealed.libs)&&sorted(Object.keys(sealed.libs))===sorted(wantKeys)&&wantKeys.every(name=>sealed.libs[name]===wantLibs[name]),'Delivered runtime.json shortform FFmpeg libs differ');
+    shortformRuntime().verifyDeliveredShortformFfmpeg({resourcesDir:resources,platform,ffmpegSha256:shortformFfmpeg.ffmpegSha256,ffprobeSha256:shortformFfmpeg.ffprobeSha256,licenseFiles:shortformFfmpeg.licenseFiles,libs:sealed.libs||{}});
+  }
+  if(!motifNode){assert(runtime.motifNodeSha256===undefined&&!existsEntry(path.join(resources,'motif-node')),'Delivered motif-node runtime was not verified');return null;}
   assert(runtime.motifNodeSha256===motifNode.binarySha256,'Delivered runtime.json motif-node pin differs');
   return motifRuntime().verifyDeliveredMotifNode({resourcesDir:resources,platform,binarySha256:motifNode.binarySha256,licenseSha256:motifNode.licenseSha256});
 }
@@ -119,10 +173,15 @@ async function buildTarget(options){
   // GA26 · CA10: out을 먼저 만들고, 동봉본이 준비돼 있지 않으면 공식 핀 아카이브를 그 아래로 내려받아 검증한다(실패하면 만든 out을 지운다)
   // GG2 · G1: 동봉 Node 판 · 핀은 검증된 동결본(source/src/motif-node-pins.cjs)에서 읽는다(살아 있는 저장소 핀을 쓰지 않는다)
   const frozenPins=readFrozenMotifNodePins(root);
+  // 가게 숏폼 FFmpeg(1단계 win32-x64): 판 · 핀도 동결본(source/src/shortform-ffmpeg-pins.cjs)에서 읽는다
+  const frozenShortformPins=isShortformTarget(platform,arch)?readFrozenShortformFfmpegPins(root):null;
   // GG3: out은 배타적으로 만든다(부모만 recursive). 동시에 같은 --out으로 들어온 다른 빌드는 여기서 EEXIST로 멈추고,
   // 실패 때 지우는 것도 이 실행이 실제로 만든 out뿐이다
-  fs.mkdirSync(path.dirname(out),{recursive:true});fs.mkdirSync(out);let motifNode;
-  try{motifNode=await prepareReleaseMotifNode(options,{platform,arch,out,version:frozenPins.version,pins:frozenPins.pins,root:path.join(root,'source'),...(typeof options.motifNodeDownloader==='function'?{downloader:options.motifNodeDownloader}:{})});}
+  fs.mkdirSync(path.dirname(out),{recursive:true});fs.mkdirSync(out);let motifNode,shortformFfmpeg;
+  try{
+    motifNode=await prepareReleaseMotifNode(options,{platform,arch,out,version:frozenPins.version,pins:frozenPins.pins,root:path.join(root,'source'),...(typeof options.motifNodeDownloader==='function'?{downloader:options.motifNodeDownloader}:{})});
+    shortformFfmpeg=await prepareReleaseShortformFfmpeg(options,{platform,arch,out,root:path.join(root,'source'),...(frozenShortformPins?{version:frozenShortformPins.version,pins:frozenShortformPins.pins}:{}),...(typeof options.shortformFfmpegDownloader==='function'?{downloader:options.shortformFfmpegDownloader}:{})});
+  }
   catch(error){fs.rmSync(out,{recursive:true,force:true});throw error;}
   const {MOTIF_ASAR_UNPACK,MOTIF_NODE_MAC_SIGN_IGNORE,PC_AUDIT_NATIVE_MODULE,isPcAuditNativeTarget,deliverMotifNode,verifyDeliveredMotifNode,verifyDeliveredPcAuditNative}=motifRuntime();
   const deps=createRequire(path.join(builder,'package.json'));assert(deps('electron-builder/package.json').version==='26.15.3','Pinned builder required');const asar=deps('@electron/asar');
@@ -165,6 +224,8 @@ async function buildTarget(options){
   }
   runtime.update={manifestUrl:spec.manifestUrl,channel:spec.channel,releaseId:spec.releaseId,buildId:spec.buildId};
   delete runtime.motifNodeSha256;if(motifNode)runtime.motifNodeSha256=motifNode.binarySha256;
+  // GF1: 검증한 숏폼 FFmpeg 해시를 app.asar 안 runtime.json에 봉인한다(같은 폴더 pin.json은 싣지 않는다)
+  delete runtime.shortformFfmpeg;if(shortformFfmpeg)runtime.shortformFfmpeg={ffmpegSha256:shortformFfmpeg.ffmpegSha256,ffprobeSha256:shortformFfmpeg.ffprobeSha256,licenses:[...shortformFfmpeg.licenses],...(Object.keys(shortformFfmpeg.libs||{}).length?{libs:{...shortformFfmpeg.libs}}:{})};
   runtime.auth=removeRetiredAuthClients(runtime.auth);
   {const mailSend=mailSendFromEnv(process.env);delete runtime.mailSend;if(mailSend)runtime.mailSend=mailSend;}
   require(path.join(stage,'src/auth-config.cjs')).configuration(runtime.auth,runtime.clientId,runtime.mode);
@@ -202,10 +263,12 @@ async function buildTarget(options){
   // GE2: motif-node는 extraResources로 넘기지 않고(Windows .exe 자동 재서명 노출 차단) afterPack에서 검증된 준비 폴더로부터 직접 복사한다.
   // macOS는 signIgnore로 Apple 공증 서명을 보존하고 0o755를 보장하며, 복사 직후 해시 · 실행 비트를 대조한다
   if(motifNode){const previousAfterPack=config.afterPack||null;config.afterPack=async context=>{if(previousAfterPack)await previousAfterPack(context);deliverMotifNode({appOutDir:context.appOutDir,platform,productFilename:'SYNKPlatformPreview',sourceDir:motifNode.dir,binarySha256:motifNode.binarySha256});};}
+  // GF1 · CF2: 숏폼 FFmpeg도 extraResources(Windows .exe 자동 재서명 노출)로 넘기지 않고 afterPack에서 검증된 준비 폴더로부터 직접 복사 · 대조한다
+  if(shortformFfmpeg){const previousAfterPack=config.afterPack||null;config.afterPack=async context=>{if(previousAfterPack)await previousAfterPack(context);shortformRuntime().deliverShortformFfmpeg({appOutDir:context.appOutDir,platform,productFilename:'SYNKPlatformPreview',source:shortformFfmpeg});};}
   const {build,Platform,Arch}=deps('electron-builder');const built=await build({projectDir:builder,targets:(platform==='win32'?Platform.WINDOWS:Platform.MAC).createTarget(platform==='win32'?'dir':'dmg',arch==='arm64'?Arch.arm64:Arch.x64),config,publish:'never'});
   const app=platform==='win32'?path.join(dist,'win-unpacked'):path.join(dist,arch==='arm64'?'mac-arm64':'mac','SYNKPlatformPreview.app'),resources=platform==='win32'?path.join(app,'resources'):path.join(app,'Contents/Resources'),archive=path.join(resources,'app.asar');const memberCount=verifyArchive(asar,stage,archive);
   assert(JSON.stringify(JSON.parse(fs.readFileSync(path.join(resources,'synk-install.json'))))===JSON.stringify(metadata),'Delivered metadata differs');for(const child of children)assert(sha(path.join(resources,'clients',child.installer.relativePath))===child.installer.sha256,'Delivered child changed');
-  verifyDeliveredRuntime({resources,platform,motifNode,runtimeFile:path.join(stage,'runtime.json')});
+  verifyDeliveredRuntime({resources,platform,motifNode,shortformFfmpeg,runtimeFile:path.join(stage,'runtime.json')});
   verifyDeliveredPcAuditNative({resourcesDir:resources,platform,arch,expectedSha256:pcAuditNative.sha256,asar});
   motifRuntime().verifyPlatformAsarIntegrityAndFuses({appPath:app,platform,productFilename:'SYNKPlatformPreview',asar,resedit:platform==='win32'?deps('resedit'):null,plist:platform==='darwin'?deps('plist'):null});
   let artifact;
@@ -228,4 +291,4 @@ async function buildTarget(options){
   const report={ok:true,schemaVersion:1,product:'platform',channel:spec.channel,version:spec.version,releaseId:spec.releaseId,buildId:spec.buildId,builtAt:new Date().toISOString(),sourceHash:spec.sourceHash,artifact:descriptor,artifactFile:artifact,memberCount,bundled:children.map(child=>({id:child.id,version:child.version,platform:child.platform,arch:child.arch,installer:child.installer,asarSHA256:child.asarSHA256})),metadata,unsignedPreview:platform==='win32',adHocSigned:platform==='darwin',notarized:false,installedStateTouched:false,published:false};json(path.join(out,'build-report.json'),report);json(path.join(out,'artifact.json'),descriptor);fs.writeFileSync(path.join(out,'SHA256SUMS.txt'),descriptor.sha256+'  '+path.basename(artifact)+'\n');validateSnapshot(root);return report;
 }
 if(require.main===module){const options={};for(const arg of process.argv.slice(2)){const match=/^--([a-z-]+)=(.+)$/.exec(arg);assert(match,'Unsupported argument');options[match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase())]=match[2];}buildTarget(options).then(report=>console.log(JSON.stringify(report))).catch(error=>{console.error(error.stack);process.exitCode=1;});}
-module.exports={buildTarget,readFrozenMotifNodePins,resolveReleaseMotifNode,prepareReleaseMotifNode,verifyDeliveredRuntime,prepareTargetPcAuditNative,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,sha,command};
+module.exports={buildTarget,readFrozenMotifNodePins,readFrozenShortformFfmpegPins,resolveReleaseMotifNode,prepareReleaseMotifNode,prepareReleaseShortformFfmpeg,verifyDeliveredRuntime,prepareTargetPcAuditNative,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,sha,command};

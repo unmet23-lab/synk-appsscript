@@ -116,7 +116,7 @@ function previewEntry(id,options={}){
 // desktopRoot · verifyRenderer · motifNodePins · renderBundle은 임시 폴더로 포장 준비를 시험하기 위한 주입점이다(명령줄 main은 쓰지 않는다)
 function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=verifyMemberActivity,motifNodePins,renderBundle=options=>require('./build-renderer-bundle.cjs').buildRendererBundle(options)}={}){
   const root=path.resolve(desktopRoot);
-  const platform=options.platform||'win32',arch=options.arch||'x64';
+  const {platform,arch}=sfTarget(options);
   const config=configFor(id,{...options,platform,arch,desktopRoot:root}),c=identity(id,options.mode);let entry=previewEntry(id,options),releases=[],auth=null;
   if(id==='platform'&&['index.html','launcher.mjs','launcher.css'].some(file=>!fs.existsSync(path.join(root,'renderer',file))))throw Error('The native platform renderer must be built before packaging.');
   if(id==='platform')verifyRenderer(root);
@@ -193,9 +193,22 @@ function prepare(id,options,{freshStage,desktopRoot=DESKTOP_ROOT,verifyRenderer=
   // 가게 숏폼 제작(GF1 · GF2): FFmpeg · ffprobe는 extraResources로 넘기지 않는다. 준비 폴더(build/shortform-ffmpeg 또는 --shortform-ffmpeg-dir)의 pin.json과 실제 해시를 여기서 엄격히 검증하고,
   // runtime.json에 봉인한 뒤 guardShortformFfmpeg의 afterPack이 직접 복사 · 대조한다(Windows 자동 재서명 · 원본 바꿔치기 차단)
   let shortformFfmpeg=null;
-  // GE5 · CE4: 1단계 숏폼 내보내기는 win32만 싣는다(macOS 미서명 ffmpeg를 signIgnore로 빼지 않는다)
-  if(id==='platform'&&options.platform!=='win32'&&(options.shortformFfmpegDir||options.shortformFfmpegPins))throw Error('Shortform FFmpeg bundling supports win32 only in phase 1');
-  if(id==='platform'&&options.platform==='win32')shortformFfmpeg=resolveShortformFfmpegBundle({root,platform:options.platform,arch:options.arch,dir:options.shortformFfmpegDir||null,expectedPins:options.shortformFfmpegExpectedPins||readShortformExpectedPins(options.shortformFfmpegPins)});
+  // GE5 · CE4: 1단계 숏폼 내보내기는 win32-x64만 싣는다(build-platform-release.cjs isShortformTarget · shortform-ffmpeg-runtime.cjs isShortformFfmpegTarget와 같은 판별).
+  // macOS 미서명 ffmpeg를 signIgnore로 빼지 않고, 다른 대상에 숏폼 옵션을 주면 멈춘다
+  const isShortformTarget=id==='platform'&&platform==='win32'&&arch==='x64';
+  if(id==='platform'&&!isShortformTarget&&(options.shortformFfmpegDir||options.shortformFfmpegPins||options.shortformFfmpegExpectedPins!==undefined))throw Error('Shortform FFmpeg bundling supports win32-x64 only in phase 1');
+  if(isShortformTarget){
+    // GA3 · R3 GA2: 파일 핀(--shortform-ffmpeg-pins)과 직접 전달 핀(shortformFfmpegExpectedPins)은 독립적으로 읽고 검증해 둘 다 적용한다.
+    // shortformFfmpegExpectedPins: null을 함께 넘겨도 명시된 핀 파일 검사를 건너뛰지 못한다.
+    const filePins=readShortformExpectedPins(options.shortformFfmpegPins);
+    const directPins=options.shortformFfmpegExpectedPins!==undefined?options.shortformFfmpegExpectedPins:null;
+    const mergedExternal=[...sfPinList(filePins),...sfPinList(directPins)];
+    const externalPins=mergedExternal.length?mergedExternal:null;
+    // GA2 · A2 · CA3: 릴리스 판은 준비 폴더가 없으면 여기서 바로 멈추고(required), 서명된 src/shortform-ffmpeg-pins.cjs의 공식 핀 대조를 늘 강제한다.
+    // 외부 핀(--shortform-ffmpeg-pins · shortformFfmpegExpectedPins)은 공식 핀을 대신하지 못하고 함께 맞아야 한다
+    if(options.mode==='release')shortformFfmpeg=resolveShortformFfmpegBundle({root,platform,arch,dir:options.shortformFfmpegDir||null,required:true,signedPins:defaultShortformExpectedPins(platform,arch),expectedPins:externalPins});
+    else shortformFfmpeg=resolveShortformFfmpegBundle({root,platform,arch,dir:options.shortformFfmpegDir||null,required:false,expectedPins:externalPins});
+  }
   if(shortformFfmpeg)SHORTFORM_FFMPEG_SOURCES.set(config,shortformFfmpeg);
   // GE2: motif-node는 extraResources로 넘기지 않는다(Windows .exe 자동 재서명 노출 차단). guardMotifNode의 afterPack이 직접 복사 · 대조한다
   if(motifNode)MOTIF_NODE_SOURCES.set(config,motifNode.dir);
@@ -233,7 +246,7 @@ function guardMotifNode(config,options){
 }
 // CA2 · A1: 플랫폼 산출물의 pc-audit-win-x64.node 언팩 · 해시 일치 및 .sha256 app.asar 봉인을 afterPack · afterSign · verifyBuilt에서 검증한다.
 function guardPcAuditNative(config,options={},{verify=verifyDeliveredPcAuditNative,expectedSha256,asar=null}={}){
-  const platform=options.platform||'win32',arch=options.arch||'x64';
+  const {platform,arch}=sfTarget(options);
   const hasPin=expectedSha256!==undefined||PC_AUDIT_NATIVE_PINS.has(config);
   const pin=expectedSha256!==undefined?expectedSha256:PC_AUDIT_NATIVE_PINS.get(config);
   if(!hasPin&&isPcAuditNativeTarget({clientId:'platform',platform,arch}))throw Error('Verified pc-audit native SHA-256 pin is missing for this package configuration');
@@ -268,26 +281,55 @@ function sfRegularFile(file,what){
   if(st.isSymbolicLink()||!st.isFile())throw Error('Shortform FFmpeg '+what+' must be a regular file (not a link)');
   return st;
 }
-// GE1 · CE1: pin.json 자기 증명 밖의 외부 고정 해시(--shortform-ffmpeg-pins=<file>)
+// CA3: prepare()와 guardShortformFfmpeg()가 같은 platform · arch 유도식을 공유한다
+const sfTarget=(options={})=>({platform:options.platform||'win32',arch:options.arch||'x64'});
+// GE1 · CE1 · GA3: pin.json 자기 증명 밖의 외부 고정 해시(--shortform-ffmpeg-pins=<file>). 빈 배열 · [null] · null 파일도 즉시 거절한다
 function readShortformExpectedPins(file){
   if(!file)return null;
   let pins;try{pins=JSON.parse(fs.readFileSync(path.resolve(file),'utf8'));}catch{throw Error('Shortform FFmpeg expected pins file is not readable JSON');}
+  if(!sfPlainObject(pins)&&!(Array.isArray(pins)&&pins.length>0&&pins.every(sfPlainObject)))throw Error('Shortform FFmpeg expected pins need lowercase SHA-256 values for ffmpeg and ffprobe');
   return pins;
 }
-function sfCheckExpectedPins(expectedPins,pin,libs){
+// 릴리스 판의 공식 핀: 서명된 src/shortform-ffmpeg-pins.cjs의 공식 빌드 ffmpeg · ffprobe · libs · 라이선스 종류 · 라이선스 원문 해시 전부(GA3 · CA2)
+function defaultShortformExpectedPins(platform,arch){
+  const pin=require('../src/shortform-ffmpeg-pins.cjs').SHORTFORM_FFMPEG_ARCHIVE_PINS[platform+'-'+arch];
+  if(!pin||!SHA64.test(pin.ffmpegSha256||'')||!SHA64.test(pin.ffprobeSha256||'')||typeof pin.licenseFile!=='string'||!SHA64.test(pin.licenseSha256||'')||!Array.isArray(pin.licenses)||!pin.licenses.length||(pin.libs!==undefined&&!sfPlainObject(pin.libs)))throw Error('No signed shortform FFmpeg pin for this release target');
+  return {ffmpeg:pin.ffmpegSha256,ffprobe:pin.ffprobeSha256,libs:{...(pin.libs||{})},licenses:[...pin.licenses],licenseFiles:{[pin.licenseFile]:pin.licenseSha256}};
+}
+const sfSameMap=(want,have)=>{const a=Object.keys(want).sort(),b=Object.keys(have).sort();return a.length===b.length&&a.every((k,i)=>k===b[i]&&want[k]===have[k]);};
+function sfCheckExpectedPins(expectedPins,pin,libs,licenseFiles){
   if(expectedPins==null)return;
   if(!sfPlainObject(expectedPins)||!SHA64.test(String(expectedPins.ffmpeg||''))||!SHA64.test(String(expectedPins.ffprobe||'')))throw Error('Shortform FFmpeg expected pins need lowercase SHA-256 values for ffmpeg and ffprobe');
   if(expectedPins.ffmpeg!==pin.ffmpeg||expectedPins.ffprobe!==pin.ffprobe)throw Error('Shortform FFmpeg pin.json does not match the expected external pins');
   if(expectedPins.libs!==undefined){
     if(!sfPlainObject(expectedPins.libs))throw Error('Shortform FFmpeg expected pins libs must be an object');
-    const a=Object.keys(expectedPins.libs).sort(),b=Object.keys(libs).sort();
-    if(a.length!==b.length||a.some((k,i)=>k!==b[i]||expectedPins.libs[k]!==libs[k]))throw Error('Shortform FFmpeg pin.json libs do not match the expected external pins');
+    if(!sfSameMap(expectedPins.libs,libs))throw Error('Shortform FFmpeg pin.json libs do not match the expected external pins');
+  }
+  if(expectedPins.licenseFiles!==undefined){
+    if(!sfPlainObject(expectedPins.licenseFiles))throw Error('Shortform FFmpeg expected pins licenseFiles must be an object');
+    if(!sfSameMap(expectedPins.licenseFiles,licenseFiles))throw Error('Shortform FFmpeg license files do not match the expected external pins');
+  }
+  // GA3 · CA2: 라이선스 종류(LGPL · OpenH264 등)도 집합으로 같아야 한다(OpenH264 고지 누락 차단)
+  if(expectedPins.licenses!==undefined){
+    if(!Array.isArray(expectedPins.licenses)||!expectedPins.licenses.every(l=>typeof l==='string'))throw Error('Shortform FFmpeg expected pins licenses must be a list');
+    const want=[...new Set(expectedPins.licenses)].sort(),have=[...new Set(pin.licenses)].sort();
+    if(want.length!==expectedPins.licenses.length||JSON.stringify(want)!==JSON.stringify(have))throw Error('Shortform FFmpeg pin.json licenses do not match the expected external pins');
   }
 }
-// 준비 폴더가 없으면 null(prepare() 단독 시험 호환). 있으면 pin.json · 대상 · 실제 SHA-256 · 라이선스 원문이 하나라도 어긋날 때 예외다
-function resolveShortformFfmpegBundle({root=DESKTOP_ROOT,platform,arch,dir=null,expectedPins=null}={}){
+// 준비 폴더가 없으면 null(prepare() 단독 시험 호환), required면 예외. 있으면 pin.json · 대상 · 실제 SHA-256 · 라이선스 원문이 하나라도 어긋날 때 예외다.
+// signedPins(릴리스의 서명된 공식 핀)와 expectedPins(객체 하나 또는 배열)는 모두 맞아야 한다. 하나가 다른 하나를 대신하지 못한다
+// GA3: 명시적으로 준 외부 핀이 [] · [null] · 비객체면 공식 핀과 합치기 전에 바로 거절한다(빈 배열로 외부 핀 검사가 사라지는 문제 차단)
+function sfPinList(value){
+  if(value===null||value===undefined)return [];
+  if(Array.isArray(value)){
+    if(!value.length||value.some(v=>!sfPlainObject(v)))throw Error('Shortform FFmpeg expected pins need lowercase SHA-256 values for ffmpeg and ffprobe');
+    return value;
+  }
+  return [value];
+}
+function resolveShortformFfmpegBundle({root=DESKTOP_ROOT,platform,arch,dir=null,expectedPins=null,signedPins=null,required=false}={}){
   const base=path.resolve(dir||path.join(root,'build','shortform-ffmpeg'));
-  let dst;try{dst=fs.lstatSync(base);}catch(error){if(error.code==='ENOENT'){if(dir)throw Error('Shortform FFmpeg directory does not exist: '+base);return null;}throw error;}
+  let dst;try{dst=fs.lstatSync(base);}catch(error){if(error.code==='ENOENT'){if(dir)throw Error('Shortform FFmpeg directory does not exist: '+base);if(required)throw Error('Release builds must bundle the verified shortform FFmpeg (stage build/shortform-ffmpeg or pass --shortform-ffmpeg-dir).');return null;}throw error;}
   if(dst.isSymbolicLink()||!dst.isDirectory())throw Error('Shortform FFmpeg directory must be a real directory');
   sfRegularFile(path.join(base,'pin.json'),'pin.json');
   let pin;try{pin=JSON.parse(fs.readFileSync(path.join(base,'pin.json'),'utf8'));}catch{throw Error('Shortform FFmpeg pin.json is not valid JSON');}
@@ -314,7 +356,6 @@ function resolveShortformFfmpegBundle({root=DESKTOP_ROOT,platform,arch,dir=null,
       libs[name]=want;
     }
   }
-  sfCheckExpectedPins(expectedPins,pin,libs);
   const licenseFiles={};
   for(const name of fs.readdirSync(base).filter(sfLicenseName).sort()){sfRegularFile(path.join(base,name),name);licenseFiles[name]=hashFile(path.join(base,name));}
   // GE6 · CE3: 라이선스 원문이 하나도 없으면 싣지 않는다. pin.licenseFiles가 있으면 이름과 해시까지 맞아야 한다
@@ -324,7 +365,10 @@ function resolveShortformFfmpegBundle({root=DESKTOP_ROOT,platform,arch,dir=null,
     const a=Object.keys(pin.licenseFiles).sort(),b=Object.keys(licenseFiles);
     if(a.length!==b.length||a.some((k,i)=>k!==b[i]||pin.licenseFiles[k]!==licenseFiles[k]))throw Error('Shortform FFmpeg license files do not match pin.json licenseFiles');
   }
-  return {dir:base,platform,arch,ffmpegSha256:pin.ffmpeg,ffprobeSha256:pin.ffprobe,licenses:[...pin.licenses],licenseFiles,libs,expectedPins};
+  const references=[...sfPinList(signedPins),...sfPinList(expectedPins)];
+  if(required&&!references.length)throw Error('Release builds must verify the shortform FFmpeg against the signed pin');
+  for(const reference of references)sfCheckExpectedPins(reference,pin,libs,licenseFiles);
+  return {dir:base,platform,arch,ffmpegSha256:pin.ffmpeg,ffprobeSha256:pin.ffprobe,licenses:[...pin.licenses],licenseFiles,libs,expectedPins:references.length?references:null};
 }
 function sfNoLinkedComponents(appOutDir,target){
   const rootDir=path.resolve(appOutDir),rel=path.relative(rootDir,path.resolve(target));
@@ -341,6 +385,16 @@ function verifyDeliveredShortformFfmpeg({resourcesDir,platform,ffmpegSha256,ffpr
   let st;try{st=fs.lstatSync(target);}catch{throw Error('Delivered shortform FFmpeg directory is missing');}
   if(st.isSymbolicLink()||!st.isDirectory())throw Error('Delivered shortform FFmpeg directory must be a real directory');
   const [ffmpegName,ffprobeName]=sfBinNames(platform);
+  // 기대 목록(ffmpeg · ffprobe · libs · licenseFiles) 밖의 항목이 하나라도 실리면 멈춘다(licenseFiles를 모르면 라이선스 원문 이름만 더 허용)
+  const expected=new Set([ffmpegName,ffprobeName,...Object.keys(libs||{}),...Object.keys(licenseFiles||{})]);
+  const names=fs.readdirSync(target);
+  for(const name of names)if(!expected.has(name)&&!(!licenseFiles&&sfLicenseName(name)))throw Error('Delivered shortform FFmpeg directory contains an unexpected file: '+name);
+  // GA11: licenseFiles를 모르는 호출도 라이선스 원문이 최소 1개 있어야 하고, 모두 링크 · 폴더가 아닌 일반 파일이어야 한다
+  if(!licenseFiles){
+    const licenses=names.filter(sfLicenseName);
+    if(!licenses.length)throw Error('Delivered shortform FFmpeg license text is missing');
+    for(const name of licenses)sfRegularFile(path.join(target,name),'delivered '+name);
+  }
   for(const [name,want]of [[ffmpegName,ffmpegSha256],[ffprobeName,ffprobeSha256],...Object.entries(libs||{})]){
     sfRegularFile(path.join(target,name),'delivered '+name);
     if(hashFile(path.join(target,name))!==want)throw Error('Delivered shortform '+name+' does not match runtime.json');
@@ -373,8 +427,9 @@ function guardShortformFfmpeg(config,options){
   const runtime=JSON.parse(fs.readFileSync(path.join(config.directories.app,'runtime.json'),'utf8'));
   const pin=runtime.shortformFfmpeg;
   if(!pin){
-    // GE2: win32 플랫폼 릴리스 판은 숏폼 FFmpeg를 빠뜨린 채 포장하지 않는다(우회 옵션 없음, fail-closed)
-    if(options.mode==='release'&&runtime.clientId==='platform'&&options.platform==='win32')throw Error('Release builds must bundle the verified shortform FFmpeg (runtime.json has no shortformFfmpeg).');
+    // GE2 · CA4 · CA3: win32-x64 플랫폼 릴리스 판은 숏폼 FFmpeg를 빠뜨린 채 포장하지 않는다(우회 옵션 없음, fail-closed). prepare()와 같은 sfTarget()으로 대상을 판별한다
+    const target=sfTarget(options);
+    if(options.mode==='release'&&runtime.clientId==='platform'&&target.platform==='win32'&&target.arch==='x64')throw Error('Release builds must bundle the verified shortform FFmpeg (runtime.json has no shortformFfmpeg).');
     return null;
   }
   if(typeof pin!=='object'||!SHA64.test(pin.ffmpegSha256||'')||!SHA64.test(pin.ffprobeSha256||'')||!Array.isArray(pin.licenses)||!pin.licenses.length)throw Error('runtime.json shortformFfmpeg pin is invalid');
@@ -438,4 +493,4 @@ async function main(args=process.argv.slice(2)) {
   }
 }
 if(require.main===module)main().catch(error=>{process.stderr.write(error.message+'\n');process.exitCode=1;});
-module.exports={configFor,prepare,previewEntry,parseOptions,verifyMemberActivity,guardMotifNode,guardPcAuditNative,guardShortformFfmpeg,resolveShortformFfmpegBundle,guardPlatformIntegrity,PLATFORM_FUSES,MOTIF_ASAR_UNPACK,PC_AUDIT_NATIVE_MODULE,PC_AUDIT_NATIVE_SHA,verifyPcAuditNative,pruneNonTargetPcAuditNative};
+module.exports={configFor,prepare,previewEntry,parseOptions,verifyMemberActivity,guardMotifNode,guardPcAuditNative,guardShortformFfmpeg,resolveShortformFfmpegBundle,verifyDeliveredShortformFfmpeg,guardPlatformIntegrity,PLATFORM_FUSES,MOTIF_ASAR_UNPACK,PC_AUDIT_NATIVE_MODULE,PC_AUDIT_NATIVE_SHA,verifyPcAuditNative,pruneNonTargetPcAuditNative};
