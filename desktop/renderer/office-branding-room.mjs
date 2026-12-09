@@ -3,6 +3,8 @@
    보내기, 세대 가드, 부서에 넘기기는 office-maker-kit.mjs의 틀을 쓴다 */
 import { BRANDING_FEATURE, BRAND_ABOUT, BRAND_COLORS, BRAND_LIMIT, HEX, brandCodeSay, brandHeadline, brandPlan, brandRunning, brandTabs, tooLong } from './office-branding-model.mjs';
 import { copyDefault, createMakerCore, looksSecret, makerStage, oneLine, str } from './office-maker-kit.mjs';
+import { candidatesFromBranding } from './solio-pick-model.mjs';
+import { launchBlindPick, pickBridge } from './solio-pick-arena.mjs';
 
 export function createBrandingRoom({ copy = copyDefault, ...opts } = {}) {
   const core = createMakerCore({ ...opts, feature: BRANDING_FEATURE, codeSay: brandCodeSay, sourceKey: snap => { const k = snap?.activeKit; return k ? [k.readId, k.id, k.updatedAt].join('/') : ''; },
@@ -25,6 +27,11 @@ export function createBrandingRoom({ copy = copyDefault, ...opts } = {}) {
     } });
   const changed = opts.changed || (() => {});
   const tabs = () => brandTabs(core.st.snap);
+  /* Solio Pick(12-09): 시안이 둘 이상이면 출처를 가린 1:1 비교로 고른다. 확정은 「이 안으로 확정」을 눌러 completed와 winnerId가 왔을 때만 br-select로 잇는다 */
+  const blindPick = typeof opts.blindPick === 'function' ? opts.blindPick : launchBlindPick;
+  const blindOn = () => (typeof opts.blindPick === 'function' || !!pickBridge());
+  const blindTabs = () => tabs().filter(t => t.key !== 'kit');
+  let lastRunning = false;
   /* 고른 탭. 처음에는 확정한 브랜드, 없으면 시안 A */
   const pickOf = list => list.find(t => t.key === core.st.tab) || list.find(t => t.chosen && t.key !== 'kit') || list[0] || null;
   /* 누름에 함께 온 칸 값을 방이 든다 */
@@ -87,7 +94,7 @@ export function createBrandingRoom({ copy = copyDefault, ...opts } = {}) {
     st.fieldSeq += 1; changed();
   }
 
-  return {
+  const room = {
     get departmentId() { return core.st.departmentId; },
     open: core.open, close: core.close, reset: core.close, dispose: core.close, reload: core.load, busy: () => core.st.busy,
     /* 화면이 보내는 동작. p.act는 'br-'로 시작한다. 처리했으면 참 */
@@ -107,6 +114,17 @@ export function createBrandingRoom({ copy = copyDefault, ...opts } = {}) {
           const res = await core.act('select', { readId, optionId: t.id }, `「${t.name}」 시안을 브랜드로 확정했습니다.`);
           // 기다리는 사이 다른 탭으로 옮겼으면 그 탭에 머물고 알리기만 한다
           if (core.okNow(res, my) && st.nav === nav) { st.tab = t.key; changed(); }
+          return true;
+        }
+        case 'br-pick': {
+          const readId = st.snap?.read?.id, dept = st.departmentId, cands = candidatesFromBranding(blindTabs());
+          // 시안을 만드는 중(sc.running)에는 열지 않는다. 장면의 단추와 같은 조건이다
+          if (st.busy || lastRunning || brandRunning(st.snap) || !readId || cands.length < 2) return true;
+          blindPick({ domain: 'design_visual', candidates: cands, onConfirm: out => {
+            // no_winner이거나 그사이 시안이 바뀌었으면 확정하지 않는다
+            if (out?.status !== 'completed' || !out.winnerId || !out.sourceKey || core.st.snap?.read?.id !== readId || core.st.departmentId !== dept) return;
+            void room.handle({ act: 'br-select', arg: out.sourceKey });
+          }, onAuthClosed: msg => core.tell(msg) });
           return true;
         }
         case 'br-tune': Object.assign(st, { tune: !st.tune, edit: {}, live: '', nav: st.nav + 1 }); st.fieldSeq += 1; core.dropHandoff(); changed(); return true;
@@ -132,10 +150,11 @@ export function createBrandingRoom({ copy = copyDefault, ...opts } = {}) {
       const st = core.st, s = st.snap, stage = makerStage(s), base = core.base(BRANDING_FEATURE, deptName);
       if (stage !== 'ready') { core.schedule(false); return { ...base, stage, say: brandHeadline(s) }; }
       const running = brandRunning(s, task) || st.busy === 'generate';
+      lastRunning = running;
       core.schedule(brandRunning(s, task));
       const list = tabs(), pick = pickOf(list), mine = s.list?.about || {}, eff = s.list?.effective || {}, kit = list.find(t => t.chosen);
       const out = { ...base, stage, say: brandHeadline(s, running), running, plan: brandPlan(s), error: !running && s.lastError?.code ? brandCodeSay(s.lastError.code) : s.broken ? brandCodeSay('BROKEN') : '',
-        settingsOpen: st.settings, canSave: s.canSave === true, tabs: list.map(t => ({ key: t.key, label: t.label, chosen: t.chosen })), hasRead: list.length > 0, tune: null,
+        settingsOpen: st.settings, canSave: s.canSave === true, blind: !st.settings && Boolean(s.read?.id) && candidatesFromBranding(blindTabs()).length >= 2 && blindOn(), tabs: list.map(t => ({ key: t.key, label: t.label, chosen: t.chosen })), hasRead: list.length > 0, tune: null,
         // 하는 일과 고객을 모두 모르면 시안을 만들 수 없다
         needAbout: !str(eff.work) && !str(eff.target) };
       if (st.settings) out.settings = BRAND_ABOUT.map(([key, label, max, hint]) => ({ key, label, max, hint: str(eff[key]) && !str(mine[key]) ? `사업계획서: ${eff[key]}` : hint, value: st.about[key] ?? str(mine[key]) }));
@@ -147,4 +166,5 @@ export function createBrandingRoom({ copy = copyDefault, ...opts } = {}) {
       return out;
     },
   };
+  return room;
 }

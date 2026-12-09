@@ -16,6 +16,11 @@ const NO_MAKEUP = '제가 적지 않은 사실(숫자, 이름, 날짜, 약속 �
 
 export const TASKS = {
   report: {
+    beforeAfter: {
+      vagueAsk: '11월 광고 보고서 써 줘.',
+      vagueProblem: '수치 근거가 비어 있어 일반론만 길게 나오거나, 없는 숫자를 임의로 채워 다시 고쳐야 합니다.',
+      structuredGain: '읽을 사람, 결론 먼저 구성, A4 한 쪽 분량과 「[확인 필요]」 잠금을 넣어 검토 시간을 줄입니다.',
+    },
     triedRole: 'office',
     tried: '11월 문의는 10월보다 22% 늘었고, 12월에는 검색 광고 예산 일부를 인스타 광고로 옮기는 방안을 제안합니다.',
     title: '보고서 첫 초안',
@@ -30,6 +35,11 @@ export const TASKS = {
     next: { field: 'memo', tip: '「내 메모」에 숫자를 한두 개 더 적어 보세요.' },
   },
   minutes: {
+    beforeAfter: {
+      vagueAsk: '오늘 회의 내용 회의록으로 정리해 줘.',
+      vagueProblem: '결정된 일과 보류된 일이 뒤섞이고 담당자와 마감일이 빠져 다시 확인해야 합니다.',
+      structuredGain: '정한 것, 할 일 표(담당자, 내용, 마감일), 미결정 항목을 분리해 실행 항목이 바로 드러납니다.',
+    },
     triedRole: 'office',
     tried: '정한 것\n- 신제품 홍보 시안은 다음 주 수요일까지 준비한다.',
     title: '회의 메모를 회의록으로',
@@ -48,6 +58,11 @@ export const TASKS = {
     next: { field: 'memo', tip: '「대충 적은 메모」에 누가 맡았는지 이름을 붙여 보세요.' },
   },
   email: {
+    beforeAfter: {
+      vagueAsk: '거래처에 단가 조정 메일 정중하게 써 줘.',
+      vagueProblem: '인사말이 길어지거나 본인이 약속하지 않은 발주 수량과 일정을 임의로 적어 위험합니다.',
+      structuredGain: '받는 사람, 말투, 다섯 문장 제한과 임의 약속 금지를 걸어 바로 보낼 초안을 얻습니다.',
+    },
     triedRole: 'office',
     tried: '제안해 주신 단가가 저희 예산보다 15% 높아, 주문 수량을 늘릴 경우 단가 조정이 가능한지 문의드립니다.',
     title: '보낼 메일 다듬기',
@@ -66,6 +81,11 @@ export const TASKS = {
     next: { field: 'tone', tip: '「말투」를 더 구체적으로 적어 보세요. 예를 들면 「세 줄 안, 사과는 한 번만」처럼요.' },
   },
   table: {
+    beforeAfter: {
+      vagueAsk: '이 메모 표로 정리하고 합계 구해 줘.',
+      vagueProblem: '일부 줄을 빠뜨리거나 빈 칸을 추정해 채우고, 합계 계산 과정이 안 보여 다시 검산해야 합니다.',
+      structuredGain: '원하는 칸 이름과 누락 금지, 합계 계산식 표시를 지정해 검수 시간을 크게 줄입니다.',
+    },
     triedRole: 'office',
     tried: '합계 = 59,800 + 12,300 + 46,000 + 59,800 + 8,000 = 185,900',
     title: '흩어진 메모를 표로',
@@ -83,6 +103,11 @@ export const TASKS = {
     next: { field: 'cols', tip: '「원하는 칸」을 내가 늘 쓰는 장부 칸 이름 그대로 적어 보세요.' },
   },
   reply: {
+    beforeAfter: {
+      vagueAsk: '배달 문의에 친절하게 답장 써 줘.',
+      vagueProblem: '가게에 없는 무료 배달이나 임의 시간을 안내해 손님과 오해가 생길 수 있습니다.',
+      structuredGain: '우리 가게 사실만 근거로 잠그고 세 문장 답안 2종을 뽑아 바로 복사해 보냅니다.',
+    },
     triedRole: 'shop',
     tried: '안녕하세요! 같은 구 안이라면 오후 3시까지 주문하실 때 당일 배달이 가능해요. 배달비는 5천 원이고, 일요일은 쉬어요.',
     title: '자주 오는 문의 답장',
@@ -97,6 +122,11 @@ export const TASKS = {
     next: { field: 'facts', tip: '「우리 가게 사실」에 손님이 자주 되묻는 것을 한 줄 더 적어 보세요.' },
   },
   promo: {
+    beforeAfter: {
+      vagueAsk: '겨울 새 메뉴 인스타 홍보글 써 줘.',
+      vagueProblem: '어디서 본 듯한 광고 말투와 과장 표현이 섞여 우리 가게 분위기와 어긋납니다.',
+      structuredGain: '예전에 직접 쓴 한 줄 말투를 기준으로 과장을 빼고 가격과 기간을 원문 그대로 지킵니다.',
+    },
     triedRole: 'shop',
     tried: '겨울 새 메뉴 유자차를 준비했어요. 12월 한 달 첫 잔 1,000원 할인, 따끈할 때 들러 주세요!',
     title: '가게 홍보 글',
@@ -112,6 +142,11 @@ export const TASKS = {
   },
   // 광고 영상을 받은 가게 사장님이 올릴 때 쓰는 글(/studio/fit/의 영상 의뢰와 잇는다). 아직 직접 돌려 본 답이 없어 tried를 두지 않는다.
   adCopy: {
+    beforeAfter: {
+      vagueAsk: '신제품 릴스 올릴 문구랑 해시태그 써 줘.',
+      vagueProblem: '효능 과장 표현이나 내가 적지 않은 할인 문구가 들어가 광고 심의나 신뢰에 문제가 생깁니다.',
+      structuredGain: '금지 표현 목록을 먼저 막고 본문 2안, 해시태그 5개, 댓글 첫 질문 1개를 규격대로 뽑습니다.',
+    },
     triedRole: 'shop',
     title: '받은 광고 영상의 업로드 문구',
     sub: '완성된 광고 영상의 본문 두 가지, 해시태그 다섯 개, 댓글을 부르는 첫 질문을 1분 만에 뽑아요',
@@ -126,6 +161,11 @@ export const TASKS = {
     next: { field: 'avoid', tip: '「피해야 할 과장 표현」에 우리 업종에서 조심할 말을 하나 더 적어 보세요.' },
   },
   notice: {
+    beforeAfter: {
+      vagueAsk: '현장체험학습 가정통신문 써 줘.',
+      vagueProblem: '딱딱한 문체가 섞이거나 없는 시간과 문의처를 지어내 학부모 혼선이 생깁니다.',
+      structuredGain: '쉬운 말과 일정 표, 준비물, 회신 안내를 A4 한 쪽에 담고 빈 문의처는 「[확인 필요]」로 비웁니다.',
+    },
     triedRole: 'teacher',
     tried: '회신 안내\n참가 동의서를 12월 11일까지 보내 주세요.\n\n문의처  [확인 필요]',
     title: '가정통신문',
@@ -140,6 +180,11 @@ export const TASKS = {
     next: { field: 'details', tip: '「날짜, 시간, 준비물」에 비 올 때 어떻게 하는지 한 줄 더 적어 보세요.' },
   },
   script: {
+    beforeAfter: {
+      vagueAsk: '학교 플라스틱 줄이기 5분 발표 대본 써 줘.',
+      vagueProblem: '읽기 딱딱한 문어체로 나오고 출처 없는 통계를 섞어 발표 신뢰가 떨어집니다.',
+      structuredGain: '첫 30초 질문과 입말 톤을 맞추고 내 메모 숫자만 쓰며 예상 질문 2개까지 함께 받습니다.',
+    },
     triedRole: 'student',
     tried: '먼저 질문 하나 드릴게요. 우리 학교 매점에서 하루에 일회용 컵을 몇 개나 쓸까요?',
     title: '내 메모로 발표 대본',

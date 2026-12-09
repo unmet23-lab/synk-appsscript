@@ -871,3 +871,133 @@ test('GA8 spam deletion notice separates deleted from already_deleted',async()=>
     f.requests.at(-1).resolve(JSON.parse(JSON.stringify(f.context.initial)));await pending;await settle();assert.equal(f.run('socialWorkspaceState.notice'),notice,status);
   }
 });
+
+test('inbox spam_suspect and spam_deleted filters, audit panel escaping, Meta throttle notices and nameRequestPost draft preservation',async()=>{
+  const f=fixture();
+  f.run(`socialWorkspaceState.data.inbox=[
+    {id:"normal",channelId:"ch",revision:1,text:"질문 있어요",source:"api:instagram",kind:"comment",author:"reader",status:"open",createdAt:"2026-10-13T01:00:00Z"},
+    {id:"suspect1",channelId:"ch",revision:1,text:"프로필 확인",source:"api:instagram",kind:"comment",author:"sus1",status:"open",createdAt:"2026-10-13T02:00:00Z",autoTriage:{state:"spam_suspect",reasonKo:"<script>alert(1)</script> 의심",commentKo:"번역 <b>링크</b>",updatedAt:"2026-10-13T02:05:00Z"}},
+    {id:"delOld",channelId:"ch",revision:2,text:"옛 스팸",source:"api:instagram",kind:"comment",author:"bot1",status:"resolved",deleted:true,deletedAt:"2026-10-13T01:30:00Z",autoTriage:{state:"spam_deleted",reasonKo:"단축 링크 스팸"}},
+    {id:"delNew",channelId:"ch",revision:2,text:"새 스팸",source:"api:instagram",kind:"comment",author:"bot2",status:"resolved",deleted:true,deletedAt:"2026-10-13T03:00:00Z",autoTriage:{state:"spam_deleted",reasonKo:"코인 <img onerror=x> 광고",commentKo:"무료 코인 <script>x</script>"}}
+  ];
+  socialWorkspaceState.data.replies={items:[
+    {inboxId:"delNew",canDelete:false,moderations:[{id:"m2",status:"deleted",reason:"코인 <img onerror=x> 광고",originalText:"원본 <script>boom</script>",deletedAt:"2026-10-13T03:00:00Z"}]},
+    {inboxId:"delOld",canDelete:false,moderations:[{id:"m1",status:"already_deleted",reason:"단축 링크 스팸",deletedAt:"2026-10-13T01:30:00Z"}]}
+  ],attempts:[]};`);
+  // Poster stats include 광고 의심 & 스팸 삭제됨
+  const stats=JSON.parse(f.run('JSON.stringify(snswPosterStats("inbox"))'));
+  assert.ok(stats.some(([k,v])=>k==='광고 의심'&&v===1));
+  assert.ok(stats.some(([k,v])=>k==='스팸 삭제됨'&&v===2));
+  // Filter chips render counts and switch views via snswAction('inbox-filter', ...)
+  let allHtml=f.run('snswInbox()');
+  assert.match(allHtml,/data-value="spam_suspect"[^>]*>광고 의심<b>1<\/b>/);
+  assert.match(allHtml,/data-value="spam_deleted"[^>]*>스팸 삭제됨<b>2<\/b>/);
+  await f.run('snswAction("inbox-filter","spam_deleted")');
+  const delHtml=f.run('snswInbox()');
+  assert.ok(delHtml.includes('data-sw-inbox-card="delNew"')&&delHtml.includes('data-sw-inbox-card="delOld"'));
+  assert.ok(!delHtml.includes('data-sw-inbox-card="normal"')&&!delHtml.includes('data-sw-inbox-card="suspect1"'));
+  assert.ok(delHtml.indexOf('data-sw-inbox-card="delNew"')<delHtml.indexOf('data-sw-inbox-card="delOld"'),'latest deleted first');
+  assert.match(delHtml,/스팸 삭제 기록/);assert.match(delHtml,/SNS에서 삭제 완료/);assert.match(delHtml,/SNS에서 이미 삭제됨/);
+  assert.match(delHtml,/삭제 당시 원문/);assert.match(delHtml,/원문 번역/);
+  assert.ok(!delHtml.includes('<script>boom</script>')&&!delHtml.includes('<img onerror=x>')&&!delHtml.includes('<script>x</script>'),'all audit fields are HTML escaped');
+  assert.doesNotMatch(delHtml,/data-sw-form="inbox-update"/,'deleted audit cards stay read-only');
+  await f.run('snswAction("inbox-filter","spam_suspect")');
+  const susHtml=f.run('snswInbox()');
+  assert.ok(susHtml.includes('data-sw-inbox-card="suspect1"')&&!susHtml.includes('data-sw-inbox-card="delNew"'));
+  assert.match(susHtml,/광고 의심 분류/);assert.match(susHtml,/확신이 충분하지 않아 자동으로 지우지 않았어요\./);
+  assert.ok(!susHtml.includes('<script>alert(1)</script>')&&!susHtml.includes('<b>링크</b>'));
+  // Empty states for spam_suspect & spam_deleted
+  f.run('socialWorkspaceState.data.inbox=[{id:"normal",channelId:"ch",revision:1,text:"질문",source:"api:instagram",kind:"comment",author:"a",status:"open"}];socialWorkspaceState.data.replies={items:[],attempts:[]}');
+  await f.run('snswAction("inbox-filter","spam_suspect")');
+  assert.match(f.run('snswInbox()'),/광고 의심 댓글이 없어요/);
+  await f.run('snswAction("inbox-filter","spam_deleted")');
+  assert.match(f.run('snswInbox()'),/삭제된 스팸 댓글이 없어요/);
+  // Live row with stale spam_deleted triage and no moderation records renders no audit panel
+  const staleHtml=f.run('snswSpamAuditPanel({id:"live",text:"hi",deleted:false,autoTriage:{state:"spam_deleted"}})');
+  assert.equal(staleHtml,'');
+  // Meta throttle notices in snswInboxProvider
+  f.run('socialWorkspaceState.data.inboxProvider={channels:[{channelId:"ch",enabled:true,available:true,canSync:true,throttleLevel:"slow",metaUsage:{pct:68.4}}]}');
+  assert.match(f.run('snswInboxProvider()'),/Meta API 사용량이 올라가\(68%\) 댓글 수집과 자동 답장 속도를 절반으로 낮춰서 처리하고 있어요\./);
+  f.run('socialWorkspaceState.data.inboxProvider={channels:[{channelId:"ch",enabled:true,available:true,canSync:true,throttleLevel:"pause",metaUsage:{pct:84}}]}');
+  assert.match(f.run('snswInboxProvider()'),/Meta API 사용량이 높아\(84%\) 댓글 수집과 자동 답장을 잠시 쉬고 있어요\./);
+  f.run('socialWorkspaceState.data.inboxProvider={channels:[{channelId:"ch",enabled:true,available:true,canSync:true,throttleLevel:"normal",metaUsage:null}]}');
+  assert.doesNotMatch(f.run('snswInboxProvider()'),/sw-throttle-note/);
+  // snswPostInput preserves explicit boolean nameRequestPost and omits when unset
+  f.run('socialWorkspaceState.draft={...snswBlank(),title:"t",body:"b"}');
+  assert.equal('nameRequestPost' in JSON.parse(f.run('JSON.stringify(snswPostInput())')),false);
+  f.run('socialWorkspaceState.draft={...snswBlank(),title:"t",body:"b",nameRequestPost:true}');
+  assert.equal(JSON.parse(f.run('JSON.stringify(snswPostInput())')).nameRequestPost,true);
+  f.run('socialWorkspaceState.draft={...snswBlank(),title:"t",body:"b",nameRequestPost:false}');
+  assert.equal(JSON.parse(f.run('JSON.stringify(snswPostInput())')).nameRequestPost,false);
+});
+
+test('r2 UI audit truth: non-spam deleted comments stay out of spam_deleted filter and never borrow triage reason, moderation failure/already_deleted use accurate labels, duplicate drops nameRequestPost, guidance respects permissions and throttle pct handles null/regain',async()=>{
+  const f=fixture();
+  f.run(`socialWorkspaceState.data.posts=[{id:"pName",revision:2,title:"이름 릴스",body:"댓글로 이름 남겨 주세요",brandId:"lab",category:"이름",language:"mn",nameRequestPost:true,variants:[{channelId:"ch",text:"캡션",format:"reel"}]}];
+  socialWorkspaceState.data.inbox=[
+    {id:"plainDel",channelId:"ch",revision:1,text:"일반 삭제",source:"api:instagram",kind:"comment",author:"u1",status:"resolved",deleted:true,deletedAt:"2026-10-13T04:00:00Z"},
+    {id:"plainDelTriage",channelId:"ch",revision:1,text:"유튜브 연쇄 삭제",source:"api:youtube",kind:"comment",author:"u2",status:"resolved",deleted:true,deletedAt:"2026-10-13T04:10:00Z",autoTriage:{state:"spam_suspect",reasonKo:"광고 링크 의심 분류",updatedAt:"2026-10-13T02:00:00Z"}},
+    {id:"spamDel",channelId:"ch",revision:2,text:"스팸 삭제",source:"api:instagram",kind:"comment",author:"bot",status:"resolved",deleted:true,deletedAt:"2026-10-13T03:00:00Z",autoTriage:{state:"spam_deleted",reasonKo:"단축 링크 스팸"}},
+    {id:"alreadyDel",channelId:"ch",revision:2,text:"이미 삭제된 스팸",source:"api:instagram",kind:"comment",author:"bot2",status:"resolved",deleted:true,deletedAt:"2026-10-13T03:05:00Z",autoTriage:{state:"spam_deleted",reasonKo:"봇 스팸"}},
+    {id:"susFail",channelId:"ch",revision:1,text:"프로필 봐주세요",source:"api:instagram",kind:"comment",author:"sus",status:"open",createdAt:"2026-10-13T02:00:00Z",autoTriage:{state:"spam_suspect",reasonKo:"홍보성 문구 의심",updatedAt:"2026-10-13T02:01:00Z"}},
+    {id:"liveModFail",channelId:"ch",revision:1,text:"삭제 실패 살아있음",source:"api:instagram",kind:"comment",author:"u3",status:"open",deleted:false,createdAt:"2026-10-13T01:00:00Z"}
+  ];
+  socialWorkspaceState.data.replies={items:[
+    {inboxId:"alreadyDel",canDelete:false,canReply:false,moderations:[{id:"ma1",status:"already_deleted",reason:"봇 스팸",deletedAt:"2026-10-13T03:05:00Z",updatedAt:"2026-10-13T03:05:00Z"}]},
+    {inboxId:"susFail",canDelete:false,canReply:true,moderations:[{id:"mf1",status:"failed",reason:"삭제 재시도 실패",updatedAt:"2026-10-13T02:05:00Z"}]},
+    {inboxId:"liveModFail",canDelete:true,canReply:true,moderations:[{id:"mf2",status:"failed",reason:"일시 오류",updatedAt:"2026-10-13T01:10:00Z"}]}
+  ],attempts:[]};`);
+  // GA4 / GA7: duplicating a nameRequestPost: true post drops nameRequestPost, and composer renders an explicit control so duplicates/new posts can set true or false
+  f.run('snswOpenDraftReady("pName",true,true)');
+  assert.equal('nameRequestPost' in JSON.parse(f.run('JSON.stringify(snswPostInput())')),false,'GA4: duplicate drops nameRequestPost');
+  const dupComposer=f.run('snswComposer()');
+  assert.match(dupComposer,/data-sw-bool-field="nameRequestPost"/,'GA7: composer exposes nameRequestPost select control');
+  assert.match(dupComposer,/value=""[^>]*>자동 판별/);
+  assert.match(dupComposer,/value="true"[^>]*>이름 요청 게시물/);
+  for(const h of f.handlers.get('change'))h({type:'change',target:{value:'true',dataset:{swBoolField:'nameRequestPost'},hasAttribute:()=>false,closest:()=>null}});
+  assert.equal(JSON.parse(f.run('JSON.stringify(snswPostInput())')).nameRequestPost,true,'GA7: user can explicitly set nameRequestPost: true on duplicated/new post');
+  for(const h of f.handlers.get('change'))h({type:'change',target:{value:'false',dataset:{swBoolField:'nameRequestPost'},hasAttribute:()=>false,closest:()=>null}});
+  assert.equal(JSON.parse(f.run('JSON.stringify(snswPostInput())')).nameRequestPost,false,'GA7: user can explicitly set nameRequestPost: false');
+  f.run('snswOpenDraftReady("pName",true,false)');
+  assert.equal(JSON.parse(f.run('JSON.stringify(snswPostInput())')).nameRequestPost,true,'editing preserves nameRequestPost');
+  // GA5 / A1 / CA3: plainDel and plainDelTriage are NOT counted in 스팸 삭제됨 stats or filter
+  const stats=JSON.parse(f.run('JSON.stringify(snswPosterStats("inbox"))'));
+  assert.ok(stats.some(([k,v])=>k==='스팸 삭제됨'&&v===2),'only true spam_deleted counts');
+  await f.run('snswAction("inbox-filter","spam_deleted")');
+  const delHtml=f.run('snswInbox()');
+  assert.ok(delHtml.includes('data-sw-inbox-card="spamDel"')&&delHtml.includes('data-sw-inbox-card="alreadyDel"')&&!delHtml.includes('data-sw-inbox-card="plainDel"')&&!delHtml.includes('data-sw-inbox-card="plainDelTriage"'));
+  // CA4: plainDel card uses neutral 삭제 기록 / SNS에서 삭제된 댓글이에요.
+  const plainCard=f.run('snswInboxItem(socialWorkspaceState.data.inbox[0])');
+  assert.match(plainCard,/삭제된 댓글/);assert.match(plainCard,/삭제 기록/);assert.match(plainCard,/SNS에서 삭제된 댓글이에요\./);
+  assert.ok(!plainCard.includes('스팸 삭제 기록')&&!plainCard.includes('스팸 삭제됨'));
+  // GA6 / A2 / CA2: plainDelTriage does NOT borrow autoTriage.reasonKo as 삭제 사유; shows it under 분류 사유 instead
+  const plainTriagePanel=f.run('snswSpamAuditPanel(socialWorkspaceState.data.inbox[1])');
+  assert.match(plainTriagePanel,/삭제 사유<\/dt><dd>SNS에서 삭제된 댓글이에요\.<\/dd>/);
+  assert.match(plainTriagePanel,/분류 사유<\/dt><dd>광고 링크 의심 분류<\/dd>/);
+  // GA5: already_deleted labels timestamp as 삭제 확인 시각 (not 삭제 시각)
+  const alreadyPanel=f.run('snswSpamAuditPanel(socialWorkspaceState.data.inbox[3])');
+  assert.match(alreadyPanel,/삭제 확인 시각<\/dt>/);assert.doesNotMatch(alreadyPanel,/<dt>삭제 시각<\/dt>/);
+  // GA5 / CA3: live row with failed moderation shows 삭제 시도 기록 / 삭제 시도 사유 / 시도 시각 (never 삭제 기록 / 삭제 시각)
+  const modFailPanel=f.run('snswSpamAuditPanel(socialWorkspaceState.data.inbox[5])');
+  assert.match(modFailPanel,/data-state="moderation"/);assert.match(modFailPanel,/삭제 시도 기록/);
+  assert.match(modFailPanel,/삭제 시도 사유<\/dt><dd>일시 오류<\/dd>/);assert.match(modFailPanel,/시도 시각<\/dt>/);
+  assert.doesNotMatch(modFailPanel,/<h4>삭제 기록<\/h4>|<dt>삭제 시각<\/dt>/);
+  // GA6 / GA7: spam_suspect keeps triage reasonKo separately from failed delete reason and adapts guidance to canDelete/canReply
+  const susPanel=f.run('snswSpamAuditPanel(socialWorkspaceState.data.inbox[4])');
+  assert.match(susPanel,/분류 사유<\/dt><dd>홍보성 문구 의심<\/dd>/);
+  assert.match(susPanel,/삭제 시도 사유<\/dt><dd>삭제 재시도 실패<\/dd>/);
+  assert.match(susPanel,/원문을 보고 아래에서 답장할 수 있어요\./);
+  // GA7: viewer gets read-only guidance
+  f.context.state.user.role='viewer';
+  const viewerSus=f.run('snswSpamAuditPanel(socialWorkspaceState.data.inbox[4])');
+  assert.match(viewerSus,/담당자가 원문을 보고 처리할 수 있어요\./);
+  f.context.state.user.role='admin';
+  // A4: null / empty / regain-only low pct never shows (0%) or (10%)
+  for(const u of [{pct:null},{pct:''},{pct:10,regainMinutes:25}]){
+    f.context.u=u;
+    f.run('socialWorkspaceState.data.inboxProvider={channels:[{channelId:"ch",enabled:true,available:true,canSync:true,throttleLevel:"pause",metaUsage:u}]}');
+    const h=f.run('snswInboxProvider()');
+    assert.match(h,/Meta API 사용량이 높아 댓글 수집과 자동 답장을 잠시 쉬고 있어요\./,JSON.stringify(u));
+    assert.doesNotMatch(h,/\(0%\)|\(10%\)/,JSON.stringify(u));
+  }
+});

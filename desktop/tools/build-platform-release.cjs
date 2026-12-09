@@ -87,6 +87,12 @@ function verifyDeliveredRuntime({resources,platform,motifNode,runtimeFile}){
   assert(runtime.motifNodeSha256===motifNode.binarySha256,'Delivered runtime.json motif-node pin differs');
   return motifRuntime().verifyDeliveredMotifNode({resourcesDir:resources,platform,binarySha256:motifNode.binarySha256,licenseSha256:motifNode.licenseSha256});
 }
+function prepareTargetPcAuditNative(stage,{platform,arch}){
+  const rt=motifRuntime();
+  if(rt.isPcAuditNativeTarget({clientId:'platform',platform,arch}))return rt.verifyPcAuditNative(stage);
+  rt.pruneNonTargetPcAuditNative(stage,{clientId:'platform',platform,arch});
+  return {verified:false,sha256:null};
+}
 function command(exe,args,options={}){const result=cp.spawnSync(exe,args,{encoding:'utf8',windowsHide:true,maxBuffer:16<<20,timeout:600000,...options});assert(result.status===0,'Command failed: '+exe+' '+(result.error?.message||result.stderr||result.stdout));return result.stdout;}
 function validateSnapshot(root){const spec=JSON.parse(fs.readFileSync(path.join(root,'release-input.json'))),source=path.join(root,'source');assert(spec.schemaVersion===1&&spec.product==='platform'&&spec.channel==='preview','Unsupported release');assert(spec.releaseId==='platform-preview-'+spec.version&&/^\d+\.\d+\.\d+$/.test(spec.version)&&/^\d{8}\.\d+$/.test(spec.buildId),'Invalid release identity');assert(JSON.stringify(inventory(source))===JSON.stringify(spec.sourceFiles),'Frozen source changed');audit(source,spec.sourceFiles);assert(sourceHash(source)===spec.sourceHash,'Frozen source hash changed');return spec;}
 
@@ -118,7 +124,7 @@ async function buildTarget(options){
   fs.mkdirSync(path.dirname(out),{recursive:true});fs.mkdirSync(out);let motifNode;
   try{motifNode=await prepareReleaseMotifNode(options,{platform,arch,out,version:frozenPins.version,pins:frozenPins.pins,root:path.join(root,'source'),...(typeof options.motifNodeDownloader==='function'?{downloader:options.motifNodeDownloader}:{})});}
   catch(error){fs.rmSync(out,{recursive:true,force:true});throw error;}
-  const {MOTIF_ASAR_UNPACK,MOTIF_NODE_MAC_SIGN_IGNORE,deliverMotifNode,verifyDeliveredMotifNode}=motifRuntime();
+  const {MOTIF_ASAR_UNPACK,MOTIF_NODE_MAC_SIGN_IGNORE,PC_AUDIT_NATIVE_MODULE,isPcAuditNativeTarget,deliverMotifNode,verifyDeliveredMotifNode,verifyDeliveredPcAuditNative}=motifRuntime();
   const deps=createRequire(path.join(builder,'package.json'));assert(deps('electron-builder/package.json').version==='26.15.3','Pinned builder required');const asar=deps('@electron/asar');
   const baseline=options.baseline?path.resolve(options.baseline):path.join(out,'baseline'+(platform==='win32'?'.exe':'.dmg'));
   if(!fs.existsSync(baseline))command(platform==='win32'?'curl.exe':'curl',['--fail','--location','--retry','2','--output',baseline,pin.url]);
@@ -141,6 +147,14 @@ async function buildTarget(options){
   // Only this invocation's newly-created extraction is disposable; keep the pinned input and evidence.
   if(platform==='win32')for(const leaf of ['baseline-content','baseline-backend.exe']){const target=path.resolve(out,leaf);assert(path.dirname(target)===out&&target!==out,'Cleanup escaped the build output');fs.rmSync(target,{recursive:leaf==='baseline-content',force:false});}
   const stage=path.join(out,'stage');fs.cpSync(path.join(root,'source'),stage,{recursive:true});
+  const pcAuditNative=prepareTargetPcAuditNative(stage,{platform,arch});
+  // 트랙 2: 출시 스테이징 폴더(stage/renderer/dist)에 첫 화면 번들(launcher.bundle.mjs·css + bundle-manifest.json)을 생성해 app.asar에 함께 봉인한다
+  const stagedRenderer=path.join(stage,'renderer');
+  if(fs.existsSync(path.join(stagedRenderer,'launcher.mjs'))){
+    let esbuildImpl;try{esbuildImpl=deps('esbuild');}catch{}
+    const bundle=require('./build-renderer-bundle.cjs').buildRendererBundle({rendererDir:stagedRenderer,esbuildImpl});
+    if(!bundle.ok)process.stderr.write('Renderer bundle skipped ('+bundle.reason+(bundle.message?': '+bundle.message:'')+'); the release serves the individual renderer files.\n');
+  }
   for(const legacy of spec.additionalLegacyPins||[]){
     assert(!legacy.installer&&[...BUNDLED_CHILDREN,...RETIRED_CHILDREN].includes(legacy.id)&&legacy.mode==='development'&&/^\d+\.\d+\.\d+$/.test(legacy.version)&&/^[a-f0-9]{64}$/.test(legacy.executableSHA256)&&/^[a-f0-9]{64}$/.test(legacy.asarSHA256),'Invalid reviewed legacy pin');
     // 공개 release-input에 남은 거둔 앱(Workspace 0.4.0)의 옛 판 승인은 싣지 않는다(4단계 구현 설계 14절)
@@ -160,6 +174,7 @@ async function buildTarget(options){
     // 업무 백업 호스트의 부모라 실행 파일로 임의 스크립트를 돌리는 두 길을 끄고 ASAR 무결성 · app.asar 전용 기동을 켠다. package.cjs의 PLATFORM_FUSES와 같아야 한다(SOLIO_ONE_CLIENT.md 2.3 · GJ1, 시험 solio-launch.test.cjs)
     electronFuses:{runAsNode:false,enableNodeOptionsEnvironmentVariable:false,enableEmbeddedAsarIntegrityValidation:true,onlyLoadAppFromAsar:true}};
   if(platform==='win32'){
+    if(isPcAuditNativeTarget({clientId:'platform',platform,arch}))config.asarUnpack.push(PC_AUDIT_NATIVE_MODULE);
     config.win={target:[{target:'dir',arch:['x64']}],signExecutable:false,icon:path.join(stage,'assets/platform.ico')};
     if(options.electronChecksums){const name='electron-v'+spec.electronVersion+'-win32-x64.zip',line=fs.readFileSync(options.electronChecksums,'utf8').split(/\r?\n/).find(row=>row.endsWith(' '+name)||row.endsWith(' *'+name));assert(line,'Electron official checksum missing');const expected=line.split(/\s+/)[0],cache=path.join(process.env.LOCALAPPDATA,'electron/Cache'),zips=fs.readdirSync(cache).map(dir=>path.join(cache,dir,name)).filter(file=>fs.existsSync(file));assert(zips.length&&zips.every(file=>sha(file)===expected),'Cached Electron checksum mismatch');config.electronDownload={isVerifyChecksum:false};}
   }else{
@@ -191,6 +206,7 @@ async function buildTarget(options){
   const app=platform==='win32'?path.join(dist,'win-unpacked'):path.join(dist,arch==='arm64'?'mac-arm64':'mac','SYNKPlatformPreview.app'),resources=platform==='win32'?path.join(app,'resources'):path.join(app,'Contents/Resources'),archive=path.join(resources,'app.asar');const memberCount=verifyArchive(asar,stage,archive);
   assert(JSON.stringify(JSON.parse(fs.readFileSync(path.join(resources,'synk-install.json'))))===JSON.stringify(metadata),'Delivered metadata differs');for(const child of children)assert(sha(path.join(resources,'clients',child.installer.relativePath))===child.installer.sha256,'Delivered child changed');
   verifyDeliveredRuntime({resources,platform,motifNode,runtimeFile:path.join(stage,'runtime.json')});
+  verifyDeliveredPcAuditNative({resourcesDir:resources,platform,arch,expectedSha256:pcAuditNative.sha256,asar});
   motifRuntime().verifyPlatformAsarIntegrityAndFuses({appPath:app,platform,productFilename:'SYNKPlatformPreview',asar,resedit:platform==='win32'?deps('resedit'):null,plist:platform==='darwin'?deps('plist'):null});
   let artifact;
   if(platform==='win32'){
@@ -212,4 +228,4 @@ async function buildTarget(options){
   const report={ok:true,schemaVersion:1,product:'platform',channel:spec.channel,version:spec.version,releaseId:spec.releaseId,buildId:spec.buildId,builtAt:new Date().toISOString(),sourceHash:spec.sourceHash,artifact:descriptor,artifactFile:artifact,memberCount,bundled:children.map(child=>({id:child.id,version:child.version,platform:child.platform,arch:child.arch,installer:child.installer,asarSHA256:child.asarSHA256})),metadata,unsignedPreview:platform==='win32',adHocSigned:platform==='darwin',notarized:false,installedStateTouched:false,published:false};json(path.join(out,'build-report.json'),report);json(path.join(out,'artifact.json'),descriptor);fs.writeFileSync(path.join(out,'SHA256SUMS.txt'),descriptor.sha256+'  '+path.basename(artifact)+'\n');validateSnapshot(root);return report;
 }
 if(require.main===module){const options={};for(const arg of process.argv.slice(2)){const match=/^--([a-z-]+)=(.+)$/.exec(arg);assert(match,'Unsupported argument');options[match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase())]=match[2];}buildTarget(options).then(report=>console.log(JSON.stringify(report))).catch(error=>{console.error(error.stack);process.exitCode=1;});}
-module.exports={buildTarget,readFrozenMotifNodePins,resolveReleaseMotifNode,prepareReleaseMotifNode,verifyDeliveredRuntime,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,sha,command};
+module.exports={buildTarget,readFrozenMotifNodePins,resolveReleaseMotifNode,prepareReleaseMotifNode,verifyDeliveredRuntime,prepareTargetPcAuditNative,mailSendFromEnv,validateSnapshot,verifyArchive,verifySignalPackage,removeRetiredAuthClients,selectBundledChildren,BUNDLED_CHILDREN,sha,command};

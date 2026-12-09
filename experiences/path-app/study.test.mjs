@@ -480,7 +480,7 @@ test('갈 수 있는 길은 머리 숫자와 같은 기준이고, 「조건 맞�
 test('나란히 보기는 기숙사 · 장학금을 칸마다 보이고, 빠진 비용을 칸에 적는다', () => {
   const p = { ...setField(createProfile(), 'topik', 3), compare: ['jbnu-lang', 'wku-lang', 'wku-ug'] };
   const html = renderUnivCompare(view(p, { programs: programsFor(PROGRAMS, true) })), text = textOf(html);
-  for (const want of ['한 해 등록금 · 수업료', '한 해 기숙사', '합계에 없음', '두 학기 · 2인실 · 식비 별도', '지금 급수 장학금', '− 162만 4,000원', '기숙사 · 생활비 빠짐', '생활비 빠짐', '칸마다 견주어 보세요']) assert.ok(text.includes(want), want);
+  for (const want of ['한 해 등록금 · 수업료', '한 해 기숙사', '합계에 없음', '두 학기 · 2인실 · 식비 별도', '지금 급수 장학금', '− 162만 4,000원', '기숙사 · 생활비 빠짐', '생활비 빠짐', '항목마다 비교해 보세요']) assert.ok(text.includes(want), want);
   assert.doesNotMatch(text, /한 해 수업료 /);
 });
 

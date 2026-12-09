@@ -752,7 +752,18 @@ p.doneline span{color:var(--ink-2)}
 
 .ub{padding-bottom:24px}
 .ub .bar{margin-bottom:22px}
-.ub .brand .bead img{width:50px;height:24px;object-fit:contain}
+.ub .brand .bead{height:auto;padding:0 2px;border-radius:0;background:transparent;box-shadow:none}
+.ub .brand .bead .brand-logo{display:block;width:auto;height:22px}
+.ub .brand .bead .brand-logo-d{display:none}
+:root[data-theme=day] .ub .brand .bead .brand-logo-w{display:none}
+:root[data-theme=day] .ub .brand .bead .brand-logo-d{display:block}
+@media (prefers-color-scheme:light){
+  :root[data-theme=system] .ub .brand .bead .brand-logo-w{display:none}
+  :root[data-theme=system] .ub .brand .bead .brand-logo-d{display:block}
+}
+@media (hover:hover){
+  .ub .btn.primary:not(:disabled):hover{background:#FED027;color:#0B0B0B}
+}
 
 /* 화면 언어 바꾸기: 어두운 알약 안에 두 칸, 고른 칸은 흰 알약 */
 .ub-lang{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
@@ -919,6 +930,7 @@ html:not(.js) .ub-fallback{display:block}
   :root[lang=mn] .ub-facts li{flex-direction:column;align-items:flex-start;gap:4px}
   .ub .foot{margin-bottom:84px}
   .ub-lang button{min-width:58px;padding:0 10px}
+  .ub .brand .bead .brand-logo{height:19px}
   .ub .brand .crumb{display:none}
 }
 @media(max-width:360px){

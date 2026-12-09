@@ -26,9 +26,10 @@ const PASS_THROUGH = Object.freeze([
   'PAYLOAD_TOO_LARGE',
   'TOKEN_LIMIT',
   'MOTIF_LOCKED',
+  'WIPE_PENDING',
 ]);
 const SYNC_ERROR_CODES = Object.freeze([
-  'LOGIN', 'ACCOUNT_CHANGED', ...PASS_THROUGH.filter(c => !['TOKEN_LIMIT', 'MOTIF_LOCKED'].includes(c)), 'SECURE_STORAGE_UNAVAILABLE', 'NETWORK',
+  'LOGIN', 'ACCOUNT_CHANGED', ...PASS_THROUGH.filter(c => !['TOKEN_LIMIT', 'MOTIF_LOCKED', 'WIPE_PENDING'].includes(c)), 'SECURE_STORAGE_UNAVAILABLE', 'NETWORK',
 ]);
 
 function mapServerError(status, code) {
@@ -154,7 +155,8 @@ function createMotifSyncClient({
     const serverCode = data?.error && typeof data.error.code === 'string' ? data.error.code : '';
     const code = mapServerError(response.status, serverCode);
     const current = data?.current && typeof data.current === 'object' ? data.current : null;
-    return { ok: false, code, dispatched: true, ...(current ? { current } : {}) };
+    const pendingWipe = data?.pendingWipe && typeof data.pendingWipe === 'object' ? data.pendingWipe : null;
+    return { ok: false, code, dispatched: true, ...(current ? { current } : {}), ...(pendingWipe ? { pendingWipe } : {}) };
   }
 
   function compartmentOk(compartmentId) {

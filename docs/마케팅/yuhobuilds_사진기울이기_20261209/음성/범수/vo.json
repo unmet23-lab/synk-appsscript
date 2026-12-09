@@ -1,0 +1,102 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1209,
+  "lufs": -17
+ },
+ "made": "2026-12-09T06:39:46.600Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "여행 사진 한 장을 기울였더니, 배랑 산이 따로 움직여요.",
+   "dur": 2.9,
+   "syllablesPerSec": 7.59,
+   "src": "P1.wav",
+   "key": "3c98c7c7aa6d78c83bc59b4138605a3b",
+   "words": 9
+  },
+  {
+   "id": "V2",
+   "text": "설치 없이 쓰는 무료 웹 도구예요.",
+   "dur": 1.696,
+   "syllablesPerSec": 7.67,
+   "src": "V2.wav",
+   "key": "5e56f2a51b229356a6e6d8a528b02a98",
+   "words": 6
+  },
+  {
+   "id": "V3",
+   "text": "사진을 넣으면 영 점 사 초 만에 거리를 재요.",
+   "dur": 2.506,
+   "syllablesPerSec": 6.78,
+   "src": "V3.wav",
+   "key": "b952b4b2f1c0fd43336495d0b67c3802",
+   "words": 9
+  },
+  {
+   "id": "V4",
+   "text": "가까운 배는 하얗게, 먼 산은 까맣게요.",
+   "dur": 2.154,
+   "syllablesPerSec": 6.96,
+   "src": "V4.wav",
+   "key": "6c5b7ef78f6f9753a232c1d6e8778602",
+   "words": 6
+  },
+  {
+   "id": "V5",
+   "text": "사진은 내 컴퓨터 밖으로 안 나가요.",
+   "dur": 1.706,
+   "syllablesPerSec": 8.21,
+   "src": "V5.wav",
+   "key": "3fcf305ad9b5a0bfbb803db5e5a07cd8",
+   "words": 6
+  },
+  {
+   "id": "V6",
+   "text": "다만 세게 기울이면, 배 옆 물이 줄무늬로 번져요.",
+   "dur": 2.48,
+   "syllablesPerSec": 7.66,
+   "src": "V6.wav",
+   "key": "b22c726f05a531ec8222f18120e82645",
+   "words": 8
+  },
+  {
+   "id": "V7",
+   "text": "살짝만 기울이면, 진짜 같아요.",
+   "dur": 1.532,
+   "syllablesPerSec": 7.83,
+   "src": "V7.wav",
+   "key": "13949a44faa3bc73dedcec3920afe7f7",
+   "words": 4
+  },
+  {
+   "id": "P2",
+   "text": "잘 되는 사진 고르는 법, PDF 한 장에 담았어요. 댓글에 기울여 남겨 주세요.",
+   "dur": 3.571,
+   "syllablesPerSec": 7.56,
+   "src": "P2.wav",
+   "key": "1749e189d4482402cebf8de622412d2f",
+   "words": 13
+  },
+  {
+   "id": "P2G",
+   "text": "잘 되는 사진 고르는 법, PDF 한 장에 담았어요. 게시글 주소에서 받아 가세요.",
+   "dur": 4,
+   "syllablesPerSec": 7,
+   "src": "P2G.wav",
+   "key": "3ff894fb60ee3a73f63175a2081cf818",
+   "words": 13
+  }
+ ]
+}

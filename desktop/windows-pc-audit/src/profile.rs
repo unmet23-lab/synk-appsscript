@@ -33,7 +33,7 @@ use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
 
 use crate::win_util::{
     decode_reg_memory_bytes, from_wide_nul_terminated, reg_enum_subkeys, reg_open_key,
-    reg_query_raw, reg_read_string, reg_subkey_count, ThreadErrorModeGuard,
+    reg_query_raw, reg_read_string, reg_subkey_count, ComGuard, ThreadErrorModeGuard,
 };
 
 const DRIVE_REMOVABLE: u32 = 2;
@@ -228,6 +228,9 @@ fn read_battery_count() -> Option<u32> {
 }
 
 fn read_net_winrt() -> Option<JsonValue> {
+    // Hold an explicit MTA reference across the WinRT call so a concurrent COM worker
+    // calling CoUninitialize() cannot tear down the implicit MTA mid-call.
+    let _com = ComGuard::init().ok()?;
     match NetworkInformation::GetInternetConnectionProfile() {
         Ok(profile) => {
             let wlan = profile.IsWlanConnectionProfile().unwrap_or(false);

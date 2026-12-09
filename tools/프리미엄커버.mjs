@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 프리미엄 커버 자동화(2026-12-07, 2차 영상 퀄리티 패키지) — 1080×1920 cover916 표지를 무인으로 만든다.
 //
-//   node tools/프리미엄커버.mjs --프리셋 opalin|handwriting|pulse-ad --제목 <글> [--부제 <글>] [--배지 <글>] [--배경 <이미지>]
-//                               --출력 <cover.png|cover.jpg|cover.webp|cover.svg> [--어도비JSX <경로.jsx>] [--json]
+//   node tools/프리미엄커버.mjs --프리셋 pulse|rivet|noctin|handwriting|pulse-ad|opalin --제목 <글> [--부제 <글>] [--배지 <글>] [--배경 <이미지>]
+//                               --출력 <cover.png|cover.jpg|cover.webp|cover.svg> [--어도비JSX <경로.jsx>] [--json]  (구 opalin 하위 호환)
 //
 // 기본 경로(GUI 팝업 0, Windows · Linux 공용): 안전선(상 150px · 하 320px · 좌우 70px) 안에 모든 글자를 두는 벡터 SVG를 만든다
 //   (SUIT · InterTight · DMMono 브랜드 서체, 광학 비네팅, 상하 그라데이션 스크림, 에디토리얼 프레임, 배경 data-URI, XML 완전 이스케이프).
@@ -26,10 +26,14 @@ export const H = 1920;
 export const SAFE = Object.freeze({ top: 150, bottom: 320, side: 70 });
 export const RASTER = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
+export const DEFAULT_PRESET = 'pulse';
 export const PRESETS = Object.freeze({
-  opalin: { label: 'OPALIN', wordmark: 'SYNK LAB × OPALIN', bgTop: '#1a1024', bgBottom: '#3b1f4f', accent: '#f4c8ff', text: '#fff7fb', sub: '#e9d5f5', badgeText: '#1a1024', scrim: '#0b0510', vignette: 0.55 },
+  pulse: { label: 'PULSE', wordmark: 'SYNK LAB × PULSE', bgTop: '#0a0a0a', bgBottom: '#1c1c20', accent: '#e5e7eb', text: '#ffffff', sub: '#d4d4d8', badgeText: '#0a0a0a', scrim: '#050506', vignette: 0.58 },
+  rivet: { label: 'RIVET', wordmark: 'SYNK LAB × RIVET', bgTop: '#0b0b0c', bgBottom: '#23131d', accent: '#f472b6', text: '#ffffff', sub: '#f5d0e6', badgeText: '#0b0b0c', scrim: '#050507', vignette: 0.58 },
+  noctin: { label: 'NOCTIN', wordmark: 'SYNK LAB × NOCTIN', bgTop: '#090b10', bgBottom: '#131d33', accent: '#7dd3fc', text: '#ffffff', sub: '#cfe8ff', badgeText: '#090b10', scrim: '#05060a', vignette: 0.58 },
+  opalin: { label: 'OPALIN', wordmark: 'SYNK LAB × OPALIN', bgTop: '#1a1024', bgBottom: '#3b1f4f', accent: '#f4c8ff', text: '#fff7fb', sub: '#e9d5f5', badgeText: '#1a1024', scrim: '#0b0510', vignette: 0.55, deprecated: true },
   handwriting: { label: 'HANDWRITING', wordmark: 'SYNK LAB', bgTop: '#f6f1e7', bgBottom: '#e6d9c2', accent: '#c2410c', text: '#1c1a17', sub: '#44403c', badgeText: '#fff7ed', scrim: '#fffaf0', vignette: 0.28 },
-  'pulse-ad': { label: 'PULSE', wordmark: 'PULSE', bgTop: '#0b0f1a', bgBottom: '#101c3a', accent: '#3d7bff', text: '#ffffff', sub: '#c7d2fe', badgeText: '#ffffff', scrim: '#05070d', vignette: 0.6 },
+  'pulse-ad': { label: 'PULSE AD', wordmark: 'PULSE', bgTop: '#0b0f1a', bgBottom: '#101c3a', accent: '#3d7bff', text: '#ffffff', sub: '#c7d2fe', badgeText: '#ffffff', scrim: '#05070d', vignette: 0.6 },
 });
 const FONTS = Object.freeze({
   title: { family: "'SUIT', 'SUIT Variable', 'Noto Sans KR', 'Noto Sans', sans-serif", weight: 800, ps: 'SUIT-ExtraBold' },
@@ -100,9 +104,9 @@ export function wrapText(text, fontSize, maxW, tracking = 0) {
 }
 
 /** 글자 상자 배치 — 제목 · 부제 · 배지 · 워드마크. 제목은 4줄 안에 들도록 글자 크기를 104 → 64px로 줄인다 */
-export function layoutCover({ preset = 'opalin', 제목, 부제 = '', 배지 = '' } = {}) {
+export function layoutCover({ preset = DEFAULT_PRESET, 제목, 부제 = '', 배지 = '' } = {}) {
   const P = presetOf(preset);
-  if (!P) throw new CoverError(`모르는 프리셋: ${preset}(opalin · handwriting · pulse-ad)`, 2);
+  if (!P) throw new CoverError(`모르는 프리셋: ${preset}(${Object.keys(PRESETS).join(' · ')})`, 2);
   if (!String(제목 ?? '').trim()) throw new CoverError('--제목이 비었습니다.', 2);
   const left = SAFE.side + 40;
   const maxW = W - SAFE.side - 40 - left;
@@ -326,7 +330,7 @@ export function backgroundHref(file, { embed = true, outDir = null, link = 'rela
 }
 
 /** 커버 SVG 글 — { svg, layout, 안전선, 경고 } */
-export function 커버SVG만들기({ preset = 'opalin', 제목, 부제 = '', 배지 = '', 배경 = null, 배경임베드 = true, outDir = null, 배경링크 = 'relative' } = {}) {
+export function 커버SVG만들기({ preset = DEFAULT_PRESET, 제목, 부제 = '', 배지 = '', 배경 = null, 배경임베드 = true, outDir = null, 배경링크 = 'relative' } = {}) {
   const layout = layoutCover({ preset, 제목, 부제, 배지 });
   const P = layout.palette;
   const 안전 = 안전선검사(layout);
@@ -340,7 +344,7 @@ export function 커버SVG만들기({ preset = 'opalin', 제목, 부제 = '', 배
   t.push('<defs>');
   t.push(`<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.bgTop}"/><stop offset="1" stop-color="${P.bgBottom}"/></linearGradient>`);
   t.push(`<linearGradient id="scrimTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.scrim}" stop-opacity="0.62"/><stop offset="1" stop-color="${P.scrim}" stop-opacity="0"/></linearGradient>`);
-  t.push(`<linearGradient id="scrimBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.scrim}" stop-opacity="0"/><stop offset="0.55" stop-color="${P.scrim}" stop-opacity="0.58"/><stop offset="1" stop-color="${P.scrim}" stop-opacity="0.86"/></linearGradient>`);
+  t.push(`<linearGradient id="scrimBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.scrim}" stop-opacity="0"/><stop offset="0.2" stop-color="${P.scrim}" stop-opacity="0.65"/><stop offset="0.55" stop-color="${P.scrim}" stop-opacity="0.8"/><stop offset="1" stop-color="${P.scrim}" stop-opacity="0.9"/></linearGradient>`);
   t.push(`<radialGradient id="vignette" cx="0.5" cy="0.46" r="0.78"><stop offset="0.55" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="${P.vignette}"/></radialGradient>`);
   t.push(`<style>.t{font-family:${FONTS.title.family};font-weight:${FONTS.title.weight}}.s{font-family:${FONTS.sub.family};font-weight:${FONTS.sub.weight}}.m{font-family:${FONTS.mono.family};font-weight:${FONTS.mono.weight}}</style>`);
   t.push('</defs>');
@@ -348,7 +352,7 @@ export function 커버SVG만들기({ preset = 'opalin', 제목, 부제 = '', 배
   if (href) t.push(`<image href="${a(href)}" xlink:href="${a(href)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`);
   t.push(`<rect width="${W}" height="${H}" fill="url(#vignette)"/>`);
   t.push(`<rect width="${W}" height="560" fill="url(#scrimTop)"/>`);
-  t.push(`<rect y="1040" width="${W}" height="880" fill="url(#scrimBottom)"/>`);
+  t.push(`<rect y="900" width="${W}" height="1020" fill="url(#scrimBottom)"/>`);
   t.push(`<rect x="46" y="46" width="${W - 92}" height="${H - 92}" fill="none" stroke="${P.accent}" stroke-opacity="0.55" stroke-width="2"/>`);
   t.push(`<rect x="${layout.accentRule.x}" y="${Math.round(layout.accentRule.y)}" width="${layout.accentRule.w}" height="6" fill="${P.accent}"/>`);
   const cls = { title: 't', sub: 's', mono: 'm' };
@@ -583,7 +587,7 @@ function 함께교체(pairs) {
  * 커버만들기(opts) — opts: { preset, 제목, 부제, 배지, 배경, 출력, 어도비JSX, renderImpl, adobeDetectImpl, 배경임베드, templatePath }
  * 돌려줌: { ok, preset, 출력, 형식, 렌더, 안전선, 어도비, 어도비JSX, 경고? }
  */
-export async function 커버만들기({ preset = 'opalin', 제목, 부제 = '', 배지 = '', 배경 = null, 출력, 어도비JSX = null, renderImpl = defaultRender, adobeDetectImpl = 어도비감지, 배경임베드 = true, platform = process.platform, templatePath = JSX_TEMPLATE } = {}) {
+export async function 커버만들기({ preset = DEFAULT_PRESET, 제목, 부제 = '', 배지 = '', 배경 = null, 출력, 어도비JSX = null, renderImpl = defaultRender, adobeDetectImpl = 어도비감지, 배경임베드 = true, platform = process.platform, templatePath = JSX_TEMPLATE } = {}) {
   if (!출력) throw new CoverError('--출력 <cover.png|cover.svg>이 필요합니다.', 2);
   const out = path.resolve(출력);
   const ext = path.extname(out).toLowerCase();
@@ -642,7 +646,10 @@ export async function 커버만들기({ preset = 'opalin', 제목, 부제 = '', 
       어도비안내 = `배경 ${라벨(배경)}이 JSX(${jsxLabel})와 다른 폴더에 있습니다 — Photoshop · Illustrator에서 배경까지 넣으려면 ${라벨(배경)}을 JSX 옆에 복사한 뒤 여세요.`;
     }
   }
-  return { ok: true, preset, 출력: 라벨(out), 형식: ext.slice(1), 렌더, 크기: { 폭: W, 높이: H }, 안전선, 어도비, 어도비JSX: jsxLabel, ...(어도비안내 ? { 어도비안내 } : {}), ...(경고.length ? { 경고, exifOrientationRotated: true } : {}) };
+  const 프리셋안내 = layout.palette.deprecated
+    ? `구 프리셋 ${preset}(은퇴)입니다 — 새 편 표지는 pulse · rivet · noctin을 쓰세요.`
+    : null;
+  return { ok: true, preset, 출력: 라벨(out), 형식: ext.slice(1), 렌더, 크기: { 폭: W, 높이: H }, 안전선, 어도비, 어도비JSX: jsxLabel, ...(어도비안내 ? { 어도비안내 } : {}), ...(프리셋안내 ? { 프리셋안내 } : {}), ...(경고.length ? { 경고, exifOrientationRotated: true } : {}) };
 }
 
 // ── CLI ──
@@ -660,8 +667,8 @@ export function parseArgs(argv) {
   }
   return o;
 }
-const HELP = `프리미엄 커버 — 1080×1920 cover916 안전선 벡터 표지(+ 선택 래스터 · Photoshop/Illustrator 2027 JSX)
-  node tools/프리미엄커버.mjs --프리셋 opalin|handwriting|pulse-ad --제목 <글> [--부제 <글>] [--배지 <글>] [--배경 <이미지>]
+const HELP = `프리미엄 커버 — 1080×1920 cover916 안전선 벡터 표지(+ 선택 래스터 · Photoshop/Illustrator 2027 JSX, 구 opalin 하위 호환)
+  node tools/프리미엄커버.mjs --프리셋 pulse|rivet|noctin|handwriting|pulse-ad|opalin --제목 <글> [--부제 <글>] [--배지 <글>] [--배경 <이미지>]
                               --출력 <cover.png|cover.svg> [--어도비JSX <경로.jsx>] [--json]`;
 
 export async function main(argv = process.argv.slice(2), { log = console.log, err = console.error, ...impl } = {}) {
@@ -671,7 +678,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
   try {
     const r = await 커버만들기({ ...o, ...impl });
     if (o.json) log(JSON.stringify(r, null, 1));
-    else log(`완료: ${r.출력}(${r.렌더}) · 안전선 통과${r.어도비JSX ? ` · 어도비 JSX ${r.어도비JSX}` : ''}${r.어도비안내 ? `\n안내: ${r.어도비안내}` : ''}${r.경고 ? r.경고.map((x) => `\n경고: ${x}`).join('') : ''}`);
+    else log(`완료: ${r.출력}(${r.렌더}) · 안전선 통과${r.어도비JSX ? ` · 어도비 JSX ${r.어도비JSX}` : ''}${r.어도비안내 ? `\n안내: ${r.어도비안내}` : ''}${r.프리셋안내 ? `\n안내: ${r.프리셋안내}` : ''}${r.경고 ? r.경고.map((x) => `\n경고: ${x}`).join('') : ''}`);
     return 0;
   } catch (e) {
     const code = e instanceof CoverError ? e.exitCode : 1;

@@ -6,7 +6,43 @@ import React from 'react';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { EN } from '../lib/fonts';
 import type { Pt } from '../film/geo';
+import { CONFIG } from './config';
 import { at, fr, NAME, QMARK, STICKER, SYL_ID, T, Timed, VO, W, WRITE } from './timeline';
+
+// 연일 같은 화면으로 걸리지 않게 6종 테마를 돌린다 — 짝수는 밝음 · 책상 정방향, 홀수는 어두움 · 책상 좌우반전.
+// 엔드카드 몽골어 문구(yourName · ask · comment)는 확정 문구표다. 새편.mjs의 끝줄 문구표와 같이 고친다.
+export type Theme = {
+  bg: string;
+  deskFilter: string;
+  deskFlip: boolean;
+  red: string;
+  coral: string;
+  brown: string;
+  cream: string;
+  rom: string;
+  yourName: string;
+  ask: [string, string];
+  comment: string;
+  endTop: string;
+  endSub: string;
+};
+export const THEMES: Theme[] = [
+  { bg: '#D9BE95', deskFilter: 'none', deskFlip: false, red: '#C82921', coral: '#F96859', brown: '#2B1A14', cream: '#FFF8EC', rom: '#7A6458', yourName: 'Таны нэр', ask: ['Таны нэр', 'хэдэн үе болох бол?'], comment: 'Нэрээ сэтгэгдэлд бичээрэй ↓', endTop: 'САЙН УУ', endSub: 'миний нэр' },
+  { bg: '#1E293B', deskFilter: 'brightness(0.32) saturate(0.25) contrast(1.15)', deskFlip: true, red: '#C2410C', coral: '#B45309', brown: '#431407', cream: '#FFF8EC', rom: '#7A6458', yourName: 'Өөрийн нэр?', ask: ['Энэ удаад хэний нэрийг', 'бичүүлэх вэ?'], comment: 'Доор бичээд үлдээгээрэй ↓', endTop: 'ДАРААГИЙНХ', endSub: 'таны нэр' },
+  { bg: '#EDE9FE', deskFilter: 'brightness(1.12) saturate(0.45) hue-rotate(220deg)', deskFlip: false, red: '#7C3AED', coral: '#9333EA', brown: '#2E1065', cream: '#F5F3FF', rom: '#6D28D9', yourName: 'Дараагийн нэр?', ask: ['Таны нэр солонгосоор', 'яаж бичигдэх бол?'], comment: 'Нэрээ доор үлдээгээрэй ↓', endTop: 'ТАНЫ ЭЭЛЖ', endSub: 'солонгосоор' },
+  { bg: '#1C1917', deskFilter: 'brightness(0.38) saturate(0.55) hue-rotate(-15deg) contrast(1.18)', deskFlip: true, red: '#1D4ED8', coral: '#2563EB', brown: '#172554', cream: '#EFF6FF', rom: '#3B82F6', yourName: 'Хэний нэр?', ask: ['Дараагийн дугаарт', 'хэний нэр гарах бол?'], comment: 'Сэтгэгдэлд нэрээ бичээрэй ↓', endTop: 'ХЭНИЙ НЭР?', endSub: 'бичүүлэх үү' },
+  { bg: '#DCFCE7', deskFilter: 'brightness(1.08) saturate(0.55) hue-rotate(95deg)', deskFlip: false, red: '#0F766E', coral: '#0D9488', brown: '#134E4A', cream: '#F0FDFA', rom: '#0F766E', yourName: 'Шинэ нэр?', ask: ['Солонгос үсгээр нэрээ', 'харж үзмээр байна уу?'], comment: 'Доор нэрээ бичээрэй ↓', endTop: 'ШИНЭ НЭР', endSub: 'захиалах' },
+  { bg: '#18181B', deskFilter: 'brightness(0.30) saturate(0.40) hue-rotate(280deg) contrast(1.2)', deskFlip: true, red: '#BE123C', coral: '#E11D48', brown: '#4C0519', cream: '#FFF1F2', rom: '#9F1239', yourName: 'Миний нэр?', ask: ['Таны нэр хэдэн', 'үсгээр бичигдэх вэ?'], comment: 'Нэрээ коммент дээр бичээрэй ↓', endTop: 'СЭТГЭГДЭЛ', endSub: 'нэрээ үлдээ' },
+];
+// theme 숫자가 있으면 그 값, 없으면 slotDate(YYYY-MM-DD)의 UTC 일수(1970-01-01 기준)로 고른다(월·연 경계 포함 연속 중복 0). 음수도 안전하게 접는다.
+export const pickTheme = (slotDate?: string, theme?: number): Theme => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(slotDate ?? '');
+  const dayIndex = m ? Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000) : 0;
+  const base = typeof theme === 'number' && Number.isFinite(theme) ? Math.trunc(theme) : dayIndex;
+  const n = THEMES.length;
+  return THEMES[((base % n) + n) % n];
+};
+export const THEME = pickTheme(CONFIG.slotDate, (CONFIG as { theme?: number }).theme);
 
 export const TXT = {
   title: ['Монгол нэрээ', 'солонгос үсгээр бичвэл?'],
@@ -15,20 +51,20 @@ export const TXT = {
   myName: 'миний нэр',
   three: `Монгол хэлээр ${NAME.mnSyl.length} үе`,
   five: `→ Солонгос үсгээр ${NAME.src.length} үе!`,
-  yourName: 'Таны нэр',
-  ask: ['Таны нэр', 'хэдэн үе болох бол?'],
-  comment: 'Нэрээ сэтгэгдэлд бичээрэй ↓',
+  yourName: THEME.yourName,
+  ask: THEME.ask,
+  comment: THEME.comment,
   link: 'synk.im/name',
 };
 
 const C = {
-  coral: '#F96859',
-  red: '#C82921',
-  brown: '#2B1A14',
+  coral: THEME.coral,
+  red: THEME.red,
+  brown: THEME.brown,
   ink: '#161414',
   paper: '#FBFAF6',
-  cream: '#FFF8EC',
-  rom: '#7A6458',
+  cream: THEME.cream,
+  rom: THEME.rom,
 };
 const MASTER = 0.85;
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
@@ -54,10 +90,10 @@ const Ink: React.FC<{ d: string; p: number; w?: number }> = ({ d, p, w = INK_W }
   return <path d={d} fill="none" stroke={C.ink} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={ev.strokeDasharray} strokeDashoffset={ev.strokeDashoffset} opacity={0.95} filter="url(#ink)" />;
 };
 
-const Sticker: React.FC = () => (
+const Sticker: React.FC<{ top?: string; sub?: string }> = ({ top = TXT.hello, sub = TXT.myName }) => (
   <div style={{ position: 'absolute', left: STICKER.x, top: STICKER.y, width: STICKER.w, height: STICKER.h, borderRadius: 34, background: C.red, boxShadow: '0 18px 30px rgba(60,35,15,0.28), 0 3px 6px rgba(60,35,15,0.25)' }}>
-    <div style={{ position: 'absolute', left: 0, right: 0, top: 18, textAlign: 'center', fontFamily: EN, fontWeight: 900, fontSize: 92, lineHeight: 1, letterSpacing: 4, color: '#FFFFFF', textShadow: '0 2px 6px rgba(45,8,5,0.45)' }}>{TXT.hello}</div>
-    <div style={{ position: 'absolute', left: 0, right: 0, top: 118, textAlign: 'center', fontFamily: EN, fontWeight: 600, fontSize: 40, lineHeight: 1, letterSpacing: 1, color: '#FFFFFF', textShadow: '0 1px 4px rgba(45,8,5,0.35)' }}>{TXT.myName}</div>
+    <div style={{ position: 'absolute', left: 0, right: 0, top: top.length > 8 ? 24 : 18, textAlign: 'center', fontFamily: EN, fontWeight: 900, fontSize: top.length > 8 ? 78 : 92, lineHeight: 1, letterSpacing: top.length > 8 ? 2 : 4, color: '#FFFFFF', textShadow: '0 2px 6px rgba(45,8,5,0.45)' }}>{top}</div>
+    <div style={{ position: 'absolute', left: 0, right: 0, top: 118, textAlign: 'center', fontFamily: EN, fontWeight: 600, fontSize: 40, lineHeight: 1, letterSpacing: 1, color: '#FFFFFF', textShadow: '0 1px 4px rgba(45,8,5,0.35)' }}>{sub}</div>
     <div style={{ position: 'absolute', left: 24, right: 24, top: STICKER.band, bottom: STICKER.foot, borderRadius: 12, background: C.paper, boxShadow: 'inset 0 2px 5px rgba(0,0,0,0.12)' }} />
   </div>
 );
@@ -105,6 +141,10 @@ const NameLayer: React.FC = () => {
   const t = sec(f);
   if (t > T.end + T.slap + 0.05) return null;
   const covered = t >= T.end;
+  const N = W.sylX.length;
+  // 발음 칩은 이름표 띠 아래 10px, 번호 동그라미는 칸 아래 12px — 한글 획과 21px 넘게 띄우고 5~6음절도 가로가 겹치지 않게 줄인다
+  const chip = N >= 5 ? { half: 54, fontSize: 28, padding: '4px 10px 5px' } : { half: 70, fontSize: 34, padding: '5px 16px 6px' };
+  const dot = N >= 6 ? 44 : 54;
   const scale = (k: number) => {
     const rulePulse = NAME.hot[k] && t >= T.rule && t < T.end ? 1 + 0.08 * Math.sin((t - T.rule) * 7.0) : 1;
     return hop(t, T.syl[k] - 0.02, 0.17) * hop(t, T.full + 0.05 + k * 0.17) * rulePulse;
@@ -125,12 +165,12 @@ const NameLayer: React.FC = () => {
           })}
         </svg>
         {W.sylX.map((sx, k) => (
-          <PopIn key={`s${k}`} at={Math.max(0.2, T.sylStart[k] - 0.2)} style={{ position: 'absolute', left: sx - 70, width: 140, top: STICKER.y + STICKER.band + 6, textAlign: 'center' }}>
-            <span style={{ display: 'inline-block', background: NAME.hot[k] ? C.red : C.cream, color: NAME.hot[k] ? '#FFFFFF' : C.brown, fontFamily: EN, fontWeight: 900, fontSize: 42, lineHeight: 1, padding: '6px 18px 8px', borderRadius: 999, border: NAME.hot[k] ? 'none' : `2px solid ${C.rom}`, transform: `scale(${scale(k)})` }}>{NAME.src[k]}</span>
+          <PopIn key={`s${k}`} at={Math.max(0.2, T.sylStart[k] - 0.2)} style={{ position: 'absolute', left: sx - chip.half, width: chip.half * 2, top: STICKER.y + STICKER.band + 10, textAlign: 'center' }}>
+            <span style={{ display: 'inline-block', background: NAME.hot[k] ? C.red : C.cream, color: NAME.hot[k] ? '#FFFFFF' : C.brown, fontFamily: EN, fontWeight: 900, fontSize: chip.fontSize, lineHeight: 1, padding: chip.padding, borderRadius: 999, border: NAME.hot[k] ? 'none' : `2px solid ${C.rom}`, transform: `scale(${scale(k)})` }}>{NAME.src[k]}</span>
           </PopIn>
         ))}
         {W.sylX.map((sx, k) => (
-          <PopIn key={`n${k}`} at={T.syl[k]} style={{ position: 'absolute', left: sx - 27, top: WRITE.cy + WRITE.s / 2 + 8, width: 54, height: 54, borderRadius: 27, background: NAME.hot[k] ? C.red : C.coral, color: '#FFFFFF', fontFamily: EN, fontWeight: 900, fontSize: 36, lineHeight: '54px', textAlign: 'center' }}>{k + 1}</PopIn>
+          <PopIn key={`n${k}`} at={T.syl[k]} style={{ position: 'absolute', left: sx - dot / 2, top: WRITE.cy + WRITE.s / 2 + 12, width: dot, height: dot, borderRadius: dot / 2, background: NAME.hot[k] ? C.red : C.coral, color: '#FFFFFF', fontFamily: EN, fontWeight: 900, fontSize: N >= 6 ? 30 : 36, lineHeight: `${dot}px`, textAlign: 'center' }}>{k + 1}</PopIn>
         ))}
       </AbsoluteFill>
       {covered ? null : <Bubble at={0}>{NAME.mn}</Bubble>}
@@ -143,7 +183,7 @@ const Pills: React.FC = () => {
   if (t >= T.end) return null;
   const sylLine = `${TXT.three}: ${NAME.mnSyl.join(' · ')}`;
   return (
-    <div style={{ position: 'absolute', left: STICKER.x, width: STICKER.w, top: STICKER.y + STICKER.h + 30, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+    <div style={{ position: 'absolute', left: STICKER.x, width: STICKER.w, top: STICKER.y + STICKER.h + 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
       <PopIn at={0}><Pill bg="#FFFFFF" size={sylLineSize(sylLine)} weight={800} maxWidth={SYL_LINE_MAX}>{sylLine}</Pill></PopIn>
       <PopIn at={T.five}><Pill bg={C.coral} color="#FFFFFF" size={46} weight={900}>{TXT.five}</Pill></PopIn>
     </div>
@@ -159,7 +199,7 @@ const EndCard: React.FC = () => {
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{ opacity: o, transform: `scale(${s})`, transformOrigin: `${WRITE.cx}px ${STICKER.y + STICKER.h / 2}px` }}>
-        <Sticker />
+        <Sticker top={THEME.endTop} sub={THEME.endSub} />
         <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0 }}>
           <InkDefs />
           {QMARK.map((q, k) => <Ink key={k} d={q.d} p={prog(t, q.t)} w={186 * 0.115} />)}
@@ -168,7 +208,7 @@ const EndCard: React.FC = () => {
       <Bubble at={T.end + 0.1}>
         <span>{TXT.yourName}<span style={{ opacity: caret ? 1 : 0, color: C.coral }}>|</span></span>
       </Bubble>
-      <div style={{ position: 'absolute', left: STICKER.x, width: STICKER.w, top: STICKER.y + STICKER.h + 30, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
+      <div style={{ position: 'absolute', left: STICKER.x, width: STICKER.w, top: STICKER.y + STICKER.h + 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
         <PopIn at={T.comment}><Pill bg={C.coral} color="#FFFFFF" size={44} weight={900}>{TXT.comment}</Pill></PopIn>
         <PopIn at={T.link}><Pill bg="#FFFFFF" size={40} weight={800}>{TXT.link}</Pill></PopIn>
       </div>
@@ -258,12 +298,12 @@ const Sfx: React.FC<{ src: string; at: number; vol: number; from?: number; dur?:
   </Sequence>
 );
 
-// BGM 기본 0.30, 대사 중에는 실제 -12dB(0.30 × 10^(-12/20) ≈ 0.075)로 낮춘다(2026-12-07 GA14)
-const BGM_BASE = 0.3;
-const BGM_DUCKED = BGM_BASE * Math.pow(10, -12 / 20);
+// BGM 기본 0.62, 대사 중에는 실제 -10dB(0.62 × 10^(-10/20) ≈ 0.196)로 낮춘다(2026-12-09 검수 보정 · 2026-12-07 GA14)
+const BGM_BASE = 0.62;
+const BGM_DUCKED = BGM_BASE * Math.pow(10, -10 / 20);
 
 const Sound: React.FC = () => {
-  // 대사 구간 자동 덕킹(몽골어 3줄 · 한국어 음절 발음 구간에 BGM -12dB 감쇠)
+  // 대사 구간 자동 덕킹(몽골어 3줄 · 한국어 음절 발음 구간에 BGM -10dB 감쇠)
   const duckRanges: [number, number][] = [
     [T.hook, T.hook + VO.hook],
     [T.syl[0], T.full + VO.full],
@@ -310,18 +350,29 @@ const Sound: React.FC = () => {
 const SEGS = [0, T.end, T.total];
 const camera = (t: number) => {
   const k = t >= SEGS[1] ? 1 : 0;
-  const push = 1 + 0.005 * (t - SEGS[k]);
-  const x = 7 * Math.sin(t * 1.1) + 3 * Math.sin(t * 2.3 + 0.7);
-  const y = 6 * Math.sin(t * 0.8 + 1.3) + 3 * Math.sin(t * 1.9);
+  // 필기 구간(T.syl[0]..T.full)에서 위로 살짝 당겨 펜 끝에 시선을 모으고, 규칙 구간(T.rule..T.end)에서 다시 당겨 한 구성 7초 초과를 방지(우측 920px 안전선 준수)
+  const wStart = T.syl[0];
+  const wEnd = T.full;
+  const writeBeat = t >= wStart && t < wEnd && wEnd > wStart + 0.5
+    ? interpolate(t, [wStart, wStart + 0.3, wEnd - 0.2, wEnd], [0, 1, 1, 0], clamp)
+    : 0;
+  const zStart = T.rule;
+  const zMid = Math.min(zStart + 0.35, T.end - 0.05);
+  const ruleZoom = t >= zStart && t < T.end && zMid > zStart && T.end > zMid
+    ? interpolate(t, [zStart, zMid, T.end], [0, 0.04, 0.05], clamp)
+    : 0;
+  const push = 1 + 0.004 * (t - SEGS[k]) + 0.045 * writeBeat + ruleZoom;
+  const x = 5 * Math.sin(t * 1.1) + 2 * Math.sin(t * 2.3 + 0.7);
+  const y = 6 * Math.sin(t * 0.8 + 1.3) + 3 * Math.sin(t * 1.9) - 52 * writeBeat;
   return `translate(${x}px, ${y}px) scale(${push})`;
 };
 
 export const Film: React.FC = () => {
   const f = useCurrentFrame();
   return (
-    <AbsoluteFill style={{ backgroundColor: '#D9BE95' }}>
-      <AbsoluteFill style={{ transform: camera(sec(f)), transformOrigin: `540px ${STICKER.y + STICKER.h / 2}px` }}>
-        <Img src={staticFile('img/desk.jpg')} style={{ position: 'absolute', left: -60, top: -110, width: 1200, height: 2133 }} />
+    <AbsoluteFill style={{ backgroundColor: THEME.bg }}>
+      <AbsoluteFill style={{ transform: camera(sec(f)), transformOrigin: `${WRITE.cx}px ${STICKER.y + STICKER.h / 2}px` }}>
+        <Img src={staticFile('img/desk.jpg')} style={{ position: 'absolute', left: -60, top: -110, width: 1200, height: 2133, transform: THEME.deskFlip ? 'scaleX(-1)' : undefined, filter: THEME.deskFilter !== 'none' ? THEME.deskFilter : undefined }} />
         <NameLayer />
         <EndCard />
         <Marker />

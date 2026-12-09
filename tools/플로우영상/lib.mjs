@@ -1,5 +1,6 @@
 // Flow 영상 칸 굽기 공용 실행기(2026-11-25 Claude) — 광명역 공모 편 flow/lib.mjs(11-23)를 편 폴더 설정으로 돌게 옮겼다. 부르는 쪽은 tools/플로우영상.js다.
 // LAB 편 전체를 샷마다 Omni 1.2 Flash로 굽는다(결정 11-25 「LAB 영상 칸 엔진 · Omni 1.2 Flash · Veo 안 씀」 · 「LAB 편 전체를 영상으로」).
+// 생성 직후 받기(downloadRow)는 검수용 720p만 받고, 고른 판의 4K 업스케일(50크레딧 · 2160×3840)은 tools/플로우영상/up4k.mjs가 따로 맡는다(12-09).
 // 지키는 것: 「AI 크레딧 추가」 · 업그레이드 · 구독 · 요금제 · 로그아웃 · 계정 전환 · 워터마크 · 보기 설정(톱니) · 공유 단추는 누르지 않는다.
 //  누르는 것은 aria-label · 역할 · 표식(data-synk-*)으로 하나까지 좁힌 단추만. 계정 창 안은 「계정 패널 닫기」 말고 누르지 않는다.
 // 편 폴더는 라운드 파일이 globalThis.V4.편(절대 경로)으로 준다. 편 아래 「영상칸/」이 이 실행기의 자리다:
@@ -116,11 +117,149 @@ export function takeLock(name) {
 }
 export const hasLock = (name) => fs.existsSync(FLOW + name + ".lock");
 
-// 결과 장부(라운드 사이에 이어 쓴다)
+// 결과 장부(라운드 사이에 이어 쓴다). 읽은 그대로의 사본을 따로 쥐어 두고, saveRes가 「부르는 쪽이 실제로 바꾼 키」만 가려 쓴다(GA8)
+const 읽은사본 = new WeakMap();
+const 깊은사본 = (v) => JSON.parse(JSON.stringify(v));
 export function loadRes() {
-  try { return JSON.parse(fs.readFileSync(RESF, "utf8")); } catch { return {}; }
+  let res;
+  try { res = JSON.parse(fs.readFileSync(RESF, "utf8")); } catch { res = {}; }
+  if (!res || typeof res !== "object" || Array.isArray(res)) res = {};
+  읽은사본.set(res, 깊은사본(res));
+  return res;
 }
-export function saveRes(res) { fs.writeFileSync(RESF, JSON.stringify(res, null, 1)); }
+const 쉼칸 = new Int32Array(new SharedArrayBuffer(4));
+const 잠깐 = (ms) => Atomics.wait(쉼칸, 0, 0, ms);
+
+// 이름을 유일한 무덤 이름으로 바꿔 떼어 낸 뒤 그 파일이 정말 maxAgeMs보다 오래됐을 때만 지운다.
+// 떼어 낸 것이 그사이 새로 잡힌 잠금이면(나이 maxAgeMs 이하) 같은 이름으로 되돌려 놓는다(이미 다른 것이 잡았으면 못 되돌린다)
+function 오래된것떼기(p, maxAgeMs) {
+  const grave = `${p}.stale.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
+  try { fs.renameSync(p, grave); } catch { return false; }
+  let age = Infinity;
+  try { age = Date.now() - fs.statSync(grave).mtimeMs; } catch {}
+  if (age <= maxAgeMs) {
+    try { fs.linkSync(grave, p); } catch {}
+    try { fs.unlinkSync(grave); } catch {}
+    return false;
+  }
+  try { fs.unlinkSync(grave); } catch {}
+  return true;
+}
+/** 주인 없는(수정 시각이 maxAgeMs보다 오래된) 잠금을 안전하게 치운다(GPT 6.2 Sol r2 GA1).
+ *  stat → unlink를 바로 하면, 두 실행이 같은 옛 잠금을 보고 한쪽이 지운 뒤 새로 잡은 잠금을 다른 쪽이 지웠다.
+ *  그래서 보조 잠금 <lockPath>.evict를 wx로 잡은 실행 하나만 치우고, 그 안에서 나이를 다시 읽어 여전히 오래됐을 때만 떼어 낸다.
+ *  30초 넘은 .evict(치우다 죽은 실행)는 같은 방식으로 떼어 낸다. 치웠거나 잠금이 이미 없으면 true, 아니면 false */
+export function tryEvictStaleLock(lockPath, maxAgeMs) {
+  const evictPath = lockPath + ".evict";
+  let fd = null;
+  try { fd = fs.openSync(evictPath, "wx"); }
+  catch {
+    try { if (Date.now() - fs.statSync(evictPath).mtimeMs > 30000) 오래된것떼기(evictPath, 30000); } catch {}
+    return false;
+  }
+  try {
+    try { fs.closeSync(fd); } catch {}
+    fd = null;
+    let st;
+    try { st = fs.statSync(lockPath); } catch (e) { return !!(e && e.code === "ENOENT"); }
+    if (Date.now() - st.mtimeMs <= maxAgeMs) return false;
+    return 오래된것떼기(lockPath, maxAgeMs);
+  } finally {
+    if (fd != null) { try { fs.closeSync(fd); } catch {} }
+    try { fs.unlinkSync(evictPath); } catch {}
+  }
+}
+// 임시 파일에 다 쓴 뒤 바꿔 놓는다 — 다른 실행기가 반쯤 쓴 장부를 읽지 않게(바이러스 검사 · 색인이 잠깐 잡으면 몇 번 다시)
+function 원자쓰기(file, text) {
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, text);
+  try {
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(tmp, file); return; }
+      catch (e) { if (!e || !["EPERM", "EBUSY", "EACCES"].includes(e.code) || i >= 5) throw e; 잠깐(50 * (i + 1)); }
+    }
+  } finally { try { fs.unlinkSync(tmp); } catch {} }
+}
+// 잠금 안에서 디스크 장부를 엄격히 읽는다 — 깨진 장부를 {}로 읽고 덮어 다른 기록을 지우지 않게, 못 읽으면 던진다
+function 장부엄격읽기() {
+  let text;
+  try { text = fs.readFileSync(RESF, "utf8"); } catch (e) { if (e && e.code === "ENOENT") return {}; throw e; }
+  if (!text.trim()) return {};
+  const v = JSON.parse(text.replace(/^\uFEFF/, ""));
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("results.json 형식이 객체가 아님");
+  return v;
+}
+/** RESF.lock을 wx로 잡고(최대 5초 · 50ms 간격, 15초 넘은 잠금은 tryEvictStaleLock으로만 치움) 디스크의 최신 장부를 엄격히 읽어
+ *  merge(fresh)가 돌려준 장부를 임시 파일 → 바꿔 놓기로 쓴다. 잠금 글은 이 호출만의 토큰이라, 늦게 끝난 호출이 남의 잠금을 지우지 않는다 */
+function 장부잠금쓰기(merge) {
+  const lockPath = RESF + ".lock";
+  const token = `${process.pid} ${Date.now()} ${Math.random().toString(36).slice(2, 10)}`;
+  const t0 = Date.now();
+  let fd = null;
+  for (;;) {
+    try { fd = fs.openSync(lockPath, "wx"); break; }
+    catch (e) {
+      if (!e || !["EEXIST", "EPERM", "EBUSY", "EACCES"].includes(e.code)) throw e;
+      if (tryEvictStaleLock(lockPath, 15000)) continue;
+      if (Date.now() - t0 > 5000) throw new Error("멈춤 — results.json 잠금을 5초 안에 못 잡음(" + lockPath + ")");
+      잠깐(50);
+    }
+  }
+  try {
+    try { fs.writeSync(fd, token); } catch {}
+    fs.closeSync(fd);
+    fd = null;
+    let fresh = null, err = null;
+    // 잠금을 안 쓰는 옛 실행기가 막 쓰는 중이면 반쯤 쓴 글일 수 있어 몇 번만 다시 읽는다
+    for (let i = 0; i < 5 && !fresh; i++) {
+      try { fresh = 장부엄격읽기(); } catch (e) { err = e; 잠깐(60); }
+    }
+    if (!fresh) throw new Error("멈춤 — results.json을 못 읽어 덮지 않음: " + String((err && err.message) || err).slice(0, 120));
+    const out = merge(fresh);
+    원자쓰기(RESF, JSON.stringify(out, null, 1));
+    return out;
+  } finally {
+    if (fd != null) { try { fs.closeSync(fd); } catch {} }
+    try { if (fs.readFileSync(lockPath, "utf8") === token) fs.unlinkSync(lockPath); } catch {}
+  }
+}
+/** results.json의 한 키만 원자적으로 합친다(GPT 6.2 Sol GA6): 잠금 안에서 fresh[key] = updater(fresh[key], fresh).
+ *  동시에 도는 clip · up4k가 서로의 키를 지우지 않는다 */
+export function saveResKey(key, updater) {
+  return 장부잠금쓰기((fresh) => {
+    const next = updater(fresh[key], fresh);
+    if (next !== undefined) fresh[key] = next;
+    return fresh;
+  });
+}
+const 객체임 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+/** 통째로 쓰기(r01 실행기 · 옛 코드가 쓴다)도 잠금 + 최신 디스크본 병합으로 한다(GPT 6.2 Sol r2 GA8).
+ *  - 디스크에만 있는 키는 모두 남긴다(다른 실행이 그사이 쓴 샷 기록).
+ *  - loadRes로 읽은 뒤(또는 지난 saveRes 뒤) 부르는 쪽이 바꾸지 않은 키는 디스크 것을 쓴다 — 처음 읽은 옛 사본으로 남의 새 기록을 되돌리지 않게.
+ *  - _projects · _assets 같은 밑줄 객체는 키 단위로 합치고(디스크 위에 부르는 쪽), _올림 · _올림@<계정> 배열은 합집합.
+ *  - 샷 키는 부르는 쪽 값을 쓰되 디스크에 upscale4k가 있고 부르는 쪽에 없으면 upscale4k를 남긴다 */
+export function saveRes(res) {
+  const base = 읽은사본.get(res) || null;
+  const 같음 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const out = 장부잠금쓰기((fresh) => {
+    const merged = { ...fresh };
+    for (const [k, mine] of Object.entries(res || {})) {
+      const disk = fresh[k];
+      if (base && Object.hasOwn(base, k) && Object.hasOwn(fresh, k) && 같음(base[k], mine)) continue; // 내가 안 바꾼 키
+      if (k.startsWith("_")) {
+        if (/^_올림(?:@|$)/.test(k) && Array.isArray(mine) && Array.isArray(disk)) merged[k] = [...new Set([...disk, ...mine])];
+        else if (객체임(mine) && 객체임(disk)) merged[k] = { ...disk, ...mine };
+        else merged[k] = mine;
+        continue;
+      }
+      if (객체임(mine) && 객체임(disk) && disk.upscale4k && !mine.upscale4k) merged[k] = { ...mine, upscale4k: disk.upscale4k };
+      else merged[k] = mine;
+    }
+    return merged;
+  });
+  읽은사본.set(res, 깊은사본(res));
+  return out;
+}
 
 // 지시문: 원본(저장소 작업본)을 읽고, 없으면 round-01이 떠 둔 사본(읽기만 — 원본은 고치지 않는다)
 export function loadPrompts(round) {
@@ -672,29 +811,97 @@ export const markRowButton = (page, key, src) => page.evaluate(({ key, src }) =>
 }, { key, src });
 
 // 줄의 「다운로드」(두 판이 끝났으면 zip, 한 판이면 mp4)를 waitForEvent → saveAs로 받는다(다운로드 폴더를 거치지 않음).
-// 메뉴가 뜨면 「720p」 하나만 고른다(1080p · 4K 업스케일은 하지 않는다 — 4K는 50크레딧).
+// 메뉴가 뜨면 「720p」 하나만 고른다 — 생성 직후 검수용 받기라서다. 고른 판의 4K 업스케일(50크레딧)은 up4k.mjs가 상세 화면에서 따로 한다(12-09).
 // 10-27: 같은 ego 브라우저의 다른 세션(서울로 네이처) 받기 이벤트가 내 waitForEvent("download")로 들어왔다(벚꽃 JPEG가 C04o_줄.zip으로 저장).
 // 받기 앞뒤로 공유 노트 폴더의 잠금을 잡고, 받은 파일 머리(zip=PK · mp4=ftyp)가 기대와 다르면 「_섞임_」 이름으로 남기고 실패로 돌려준다.
-const DL_LOCK = "C:/Users/q1212/AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc/side-session-notes/local_129d6aba-b501-42b0-a446-c2f175d042cb/ego_받기.lock";
+// SYNK_FLOW_DL_LOCK은 시험이 실제 공유 잠금을 건드리지 않게 다른 자리를 줄 때만 쓴다
+export const DL_LOCK = String(process.env.SYNK_FLOW_DL_LOCK || "C:/Users/q1212/AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc/side-session-notes/local_129d6aba-b501-42b0-a446-c2f175d042cb/ego_받기.lock").split("\\").join("/");
 // 잠금 글은 「세션이름 도구 컷 시각」(첫 낱말 = 주인) — 네이처 세션과 맞춘 꼴(10-27). 수정 시각이 3분 넘은 잠금은 주인 없는 것으로 치운다(두 세션 같은 규칙).
-async function takeDlLock(page, round, id) {
+// 잠금 글 둘째 낱말은 늘 이 실행만의 토큰이다(첫 낱말 「labvt」는 다른 세션과 맞춘 그대로). 부르는 쪽이 ownerToken을 주면 그것을, 안 주면 새로 만든다 —
+// 같은 「flow」 토큰을 나눠 쓰면 시간이 지난 720p 받기의 finally가 그 뒤 잡힌 4K 잠금을 지웠다(GPT 6.2 Sol GA4).
+// 잡으면 잠금에 쓴 토큰(참 값), maxWaitSec(기본 180초) 안에 못 잡으면 false.
+export async function takeDlLock(page, round, id, ownerToken = null, maxWaitSec = 180) {
   try { fs.mkdirSync(DL_LOCK.replace(/\/[^/]+$/, ""), { recursive: true }); } catch {}
-  for (let i = 0; i < 90; i++) {
-    try { fs.writeFileSync(DL_LOCK, `labvt flow ${id} ${kst()}`, { flag: "wx" }); return true; } catch {}
+  const token = ownerToken || `flow-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const tries = Math.max(1, Math.ceil((Number(maxWaitSec) || 180) / 2));
+  for (let i = 0; i < tries; i++) {
+    try { fs.writeFileSync(DL_LOCK, `labvt ${token} ${id} ${kst()}`, { flag: "wx" }); return token; } catch {}
     let age = 0;
     try { age = (Date.now() - fs.statSync(DL_LOCK).mtimeMs) / 1000; } catch { continue; }
-    if (age > 180) { try { fs.unlinkSync(DL_LOCK); step(round, "주인 없는 받기 잠금 치움", { age: Math.round(age) }); } catch {} continue; }
+    // 주인 없는 잠금은 .evict 보조 잠금 안에서 나이를 다시 본 뒤에만 치운다(GA1 — 막 새로 잡힌 잠금을 지우지 않게)
+    if (age > 180 && tryEvictStaleLock(DL_LOCK, 180000)) { step(round, "주인 없는 받기 잠금 치움", { age: Math.round(age) }); continue; }
     if (i % 10 === 0) step(round, "받기 잠금 기다림", { age: Math.round(age), who: (() => { try { return fs.readFileSync(DL_LOCK, "utf8").split(" ")[0]; } catch { return null; } })() });
     await page.waitForTimeout(2000);
   }
   return false;
 }
-const dropDlLock = () => { try { if (fs.readFileSync(DL_LOCK, "utf8").startsWith("labvt ")) fs.unlinkSync(DL_LOCK); } catch {} };
+// 4K 업스케일 직렬 구간(크레딧 읽기부터 끝 크레딧까지 · 받기 대기 최대 360초)이 180초 주인 없는 잠금 청소에 뺏기지 않게, 아직 내 토큰 잠금일 때만 수정 시각을 새로 한다
+export function touchDlLock(ownerToken) {
+  if (!ownerToken) return false;
+  try {
+    if (!fs.readFileSync(DL_LOCK, "utf8").startsWith(`labvt ${ownerToken} `)) return false;
+    const now = new Date();
+    fs.utimesSync(DL_LOCK, now, now);
+    return true;
+  } catch { return false; }
+}
+// 내 토큰 잠금일 때만 지운다. 토큰 없이 부르면 아무것도 지우지 않는다(남의 잠금을 지우지 않게 — GA4)
+export function dropDlLock(ownerToken = null) {
+  if (!ownerToken) return false;
+  try {
+    if (!fs.readFileSync(DL_LOCK, "utf8").startsWith(`labvt ${ownerToken} `)) return false;
+    fs.unlinkSync(DL_LOCK);
+    return true;
+  } catch { return false; }
+}
+// ── 계정별 크레딧 잠금(GPT 6.2 Sol r2 GA4): 같은 계정의 「잔액 읽기 → 값 내기 → 잔액 다시 읽기」를 굽기 접수(clip.mjs)와 4K 업스케일(up4k.mjs)이
+// 한 줄로 서서 하게 한다. 잔액 350에서 굽기 24와 4K 50이 같은 350을 읽고 함께 내 바닥 300 밑(276)으로 내려가지 않게.
+// 자리는 받기 잠금과 같은 폴더(시험에서 SYNK_FLOW_DL_LOCK을 임시 폴더로 주면 이 잠금도 함께 격리된다). 잠금 글은 「credit <토큰> <계정> <시각>」.
+// 순서는 늘 크레딧 잠금 → 받기 잠금이다(up4k). clip은 크레딧 잠금을 푼 뒤에만 downloadRow에서 받기 잠금을 잡으므로 서로 물고 기다리지 않는다.
+export const creditLockPath = (account) => path.join(path.dirname(DL_LOCK), `flow_credit_${String(account || "").replace(/[^A-Za-z0-9_-]/g, "_")}.lock`);
+const 크레딧잠금글 = (account, token) => `credit ${token} ${account} `;
+/** 잡으면 토큰, maxWaitSec(기본 400초) 안에 못 잡으면 false. 180초 넘게 갱신되지 않은 잠금은 tryEvictStaleLock으로만 치운다 */
+export async function takeCreditLock(page, round, account, ownerToken = null, maxWaitSec = 400) {
+  const lp = creditLockPath(account);
+  try { fs.mkdirSync(path.dirname(lp), { recursive: true }); } catch {}
+  const token = ownerToken || `credit-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const tries = Math.max(1, Math.ceil((Number(maxWaitSec) || 400) / 2));
+  for (let i = 0; i < tries; i++) {
+    try { fs.writeFileSync(lp, 크레딧잠금글(account, token) + kst(), { flag: "wx" }); return token; } catch {}
+    let age = 0;
+    try { age = (Date.now() - fs.statSync(lp).mtimeMs) / 1000; } catch { continue; }
+    if (age > 180 && tryEvictStaleLock(lp, 180000)) { step(round, "주인 없는 크레딧 잠금 치움", { account, age: Math.round(age) }); continue; }
+    if (i % 10 === 0) step(round, "크레딧 잠금 기다림", { account, age: Math.round(age) });
+    await page.waitForTimeout(2000);
+  }
+  return false;
+}
+/** 아직 내 토큰 잠금일 때만 수정 시각을 새로 한다 */
+export function touchCreditLock(account, ownerToken) {
+  if (!ownerToken) return false;
+  const lp = creditLockPath(account);
+  try {
+    if (!fs.readFileSync(lp, "utf8").startsWith(크레딧잠금글(account, ownerToken))) return false;
+    const now = new Date();
+    fs.utimesSync(lp, now, now);
+    return true;
+  } catch { return false; }
+}
+/** 내 토큰 잠금일 때만 지운다(토큰 없이 부르면 아무것도 지우지 않는다) */
+export function dropCreditLock(account, ownerToken) {
+  if (!ownerToken) return false;
+  const lp = creditLockPath(account);
+  try {
+    if (!fs.readFileSync(lp, "utf8").startsWith(크레딧잠금글(account, ownerToken))) return false;
+    fs.unlinkSync(lp);
+    return true;
+  } catch { return false; }
+}
 // 사용자 다운로드 폴더의 mp4(이름 · 경로 · 크기 · 수정 시각) — 받기 사건이 안 올 때 찾는다
-const DOWNLOADS = (process.env.USERPROFILE || "C:/Users/q1212").split("\\").join("/") + "/Downloads/";
+export const DOWNLOADS = (process.env.USERPROFILE || "C:/Users/q1212").split("\\").join("/") + "/Downloads/";
 // 받은 판 파일 이름의 둘째 글자부터(_a 다음). 11-30: 「bcdefgh」까지만 두어 아홉째 판(E53 e9r16)이 「이미 있는 파일 e9_h」로 버려졌다 — z까지 둔다
 const 판글자 = "bcdefghijklmnopqrstuvwxyz";
-function downloadsMp4() {
+export function downloadsMp4() {
   try {
     return fs.readdirSync(DOWNLOADS).filter((n) => /\.mp4$/i.test(n)).map((n) => {
       const st = fs.statSync(DOWNLOADS + n);
@@ -702,7 +909,7 @@ function downloadsMp4() {
     });
   } catch { return []; }
 }
-function magicOk(path, zip) {
+export function magicOk(path, zip) {
   const b = Buffer.alloc(12);
   const fd = fs.openSync(path, "r");
   try { fs.readSync(fd, b, 0, 12, 0); } finally { fs.closeSync(fd); }
@@ -710,8 +917,12 @@ function magicOk(path, zip) {
 }
 
 export async function downloadRow(page, round, id, key) {
-  if (!(await takeDlLock(page, round, id))) return { err: "받기 잠금을 3분 안에 못 잡음" };
-  try { return await downloadRowInner(page, round, id, key); } finally { dropDlLock(); }
+  const dlToken = await takeDlLock(page, round, id);
+  if (!dlToken) return { err: "받기 잠금을 3분 안에 못 잡음" };
+  // 받기 대기(150초) · 저장이 길어져도 180초 주인 없는 잠금 청소에 뺏기지 않게 30초마다 잠금 시각을 새로 한다(GPT 6.2 Sol r2 GA6)
+  const hb = setInterval(() => touchDlLock(dlToken), 30000);
+  if (hb && typeof hb.unref === "function") hb.unref();
+  try { return await downloadRowInner(page, round, id, key); } finally { clearInterval(hb); dropDlLock(dlToken); }
 }
 
 async function downloadRowInner(page, round, id, key) {

@@ -18,25 +18,114 @@ let cachedAddon;
 let loadAttempted = false;
 let cancelSeq = 0;
 
+function assertRegularNonLinkFile(filePath, fsImpl = fs) {
+  if (typeof fsImpl.lstatSync !== 'function') return;
+  const st = fsImpl.lstatSync(filePath);
+  if (!st.isFile() || st.isSymbolicLink()) {
+    throw new Error('Invalid pc-audit native module file type');
+  }
+}
+
+function resolveUnpackedAsarPath(filePath, { fsImpl = fs } = {}) {
+  if (typeof filePath !== 'string' || !filePath) return filePath;
+  const normalized = path.resolve(filePath);
+  const asarToken = `${path.sep}app.asar${path.sep}`;
+  const idx = normalized.lastIndexOf(asarToken);
+  if (idx === -1) return filePath;
+
+  const unpackedRoot = normalized.slice(0, idx) + `${path.sep}app.asar.unpacked`;
+  const relInside = normalized.slice(idx + asarToken.length);
+  const unpacked = path.join(unpackedRoot, relInside);
+
+  if (typeof fsImpl.lstatSync === 'function') {
+    const parts = relInside.split(path.sep).filter(Boolean);
+    let cur = unpackedRoot;
+    for (let i = 0; i <= parts.length; i++) {
+      if (i > 0) cur = path.join(cur, parts[i - 1]);
+      let st;
+      try {
+        st = fsImpl.lstatSync(cur);
+      } catch (err) {
+        if (err?.code === 'ENOENT') return filePath;
+        throw err;
+      }
+      if (st.isSymbolicLink()) {
+        throw new Error('Invalid pc-audit native module path');
+      }
+      if (i < parts.length) {
+        if (!st.isDirectory()) throw new Error('Invalid pc-audit native module path');
+      } else if (!st.isFile()) {
+        throw new Error('Invalid pc-audit native module file type');
+      }
+    }
+    return unpacked;
+  }
+
+  return typeof fsImpl.existsSync === 'function' && fsImpl.existsSync(unpacked) ? unpacked : filePath;
+}
+
 function verifyAndLoadNative({
-  modulePath = DEFAULT_MODULE,
-  shaPath = DEFAULT_SHA,
+  modulePath,
+  shaPath,
   loader = require,
   fsImpl = fs,
+  resolveUnpacked = modulePath === undefined,
+  defaultModulePath = DEFAULT_MODULE,
+  defaultShaPath = DEFAULT_SHA,
 } = {}) {
-  const expected = fsImpl.readFileSync(shaPath, 'utf8').trim();
+  const candidatePath = modulePath === undefined ? defaultModulePath : modulePath;
+  const resolvedShaPath = shaPath === undefined ? defaultShaPath : shaPath;
+  const resolvedModulePath = resolveUnpacked
+    ? resolveUnpackedAsarPath(candidatePath, { fsImpl })
+    : candidatePath;
+  const expected = fsImpl.readFileSync(resolvedShaPath, 'utf8').trim();
   if (!HEX64.test(expected)) {
     throw new Error('Invalid pc-audit native module hash pin');
   }
-  const actual = createHash('sha256').update(fsImpl.readFileSync(modulePath)).digest('hex');
+  assertRegularNonLinkFile(resolvedModulePath, fsImpl);
+
+  const loadAndValidate = () => {
+    const addon = loader(resolvedModulePath);
+    if (!addon || typeof addon.runAsync !== 'function') {
+      throw new Error('Unavailable pc-audit native module async export');
+    }
+    return addon;
+  };
+
+  if (typeof fsImpl.openSync === 'function' && typeof fsImpl.fstatSync === 'function') {
+    const fd = fsImpl.openSync(resolvedModulePath, 'r');
+    try {
+      const fdStat = fsImpl.fstatSync(fd, { bigint: true });
+      if (!fdStat.isFile()) {
+        throw new Error('Invalid pc-audit native module file type');
+      }
+      const actual = createHash('sha256').update(fsImpl.readFileSync(fd)).digest('hex');
+      if (actual !== expected) {
+        throw new Error('Invalid pc-audit native module checksum');
+      }
+      if (typeof fsImpl.lstatSync === 'function') {
+        const pathStat = fsImpl.lstatSync(resolvedModulePath, { bigint: true });
+        if (
+          !pathStat.isFile()
+          || pathStat.isSymbolicLink()
+          || pathStat.dev !== fdStat.dev
+          || pathStat.ino !== fdStat.ino
+          || pathStat.size !== fdStat.size
+        ) {
+          throw new Error('Invalid pc-audit native module file identity');
+        }
+      }
+      return loadAndValidate();
+    } finally {
+      if (typeof fsImpl.closeSync === 'function') fsImpl.closeSync(fd);
+    }
+  }
+
+  const actual = createHash('sha256').update(fsImpl.readFileSync(resolvedModulePath)).digest('hex');
   if (actual !== expected) {
     throw new Error('Invalid pc-audit native module checksum');
   }
-  const addon = loader(modulePath);
-  if (!addon || typeof addon.runAsync !== 'function') {
-    throw new Error('Unavailable pc-audit native module async export');
-  }
-  return addon;
+  return loadAndValidate();
 }
 
 function getAddon() {
@@ -212,6 +301,7 @@ const scanTokenJsonlAsync = (jobs, opts) =>
 module.exports = {
   DEFAULT_MODULE,
   DEFAULT_SHA,
+  resolveUnpackedAsarPath,
   verifyAndLoadNative,
   resetNativeCache,
   isNativeEnabled,

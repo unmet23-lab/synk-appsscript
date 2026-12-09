@@ -1642,12 +1642,12 @@ def 지시문검수결과검사(seq, 폴더, 판들):
     return out
 
 
-def 굽기전검사(지시문글, 실내=None, 인물=None, 소리만=False, 박자최소=1):
-    """내기 도구(크레딧내기.py · 드리미나내기.py)가 내기 전에 부른다 — 지시문검사(물건 · 실내) + 사람지시문검사(정지 낱말 · 박자 · ACTION 칸 · 시작 첫 줄) + 대사빠르기검사.
+def 굽기전검사(지시문글, 실내=None, 인물=None, 소리만=False, 박자최소=1, 립싱크=True, 소리설정=None, 판길이=None):
+    """내기 도구(크레딧내기.py · 드리미나내기.py)가 내기 전에 부른다 — 지시문검사(물건 · 실내) + 사람지시문검사(정지 낱말 · 박자 · ACTION 칸 · 시작 첫 줄) + 대사빠르기검사 + 립싱크지시문.
     → [(등급, 글)], 등급은 "걸림" · "주의". 컷표가 없어도 돈다. 걸림이 하나라도 있으면 내지 않는다. 인물 · 소리만 · 박자최소는 사람지시문검사와 같다(판정보가 판마다 정한다)."""
     if not 지시문글.strip(): return [("걸림", "지시문이 비었다")]
     return [(등급, f"({항목}) {말}") for 등급, 항목, 말 in 지시문검사(지시문글, 실내) + 사람지시문검사(지시문글, 낼판=True, 인물=인물, 소리만=소리만, 박자최소=박자최소)
-            + 대사빠르기검사(지시문글, 소리만=소리만)]
+            + 대사빠르기검사(지시문글, 소리만=소리만)] + ([] if (소리만 or not 립싱크) else [(등급, f"(립싱크) {말}") for 등급, 말 in 립싱크지시문(지시문글, 등급="걸림", 소리설정=소리설정, 판길이=판길이)])
 
 
 def 판정보(판, seq=None):
@@ -3398,6 +3398,709 @@ def 쓰임검사(seq, 폴더=None):
     return out
 
 
+# ───────── T36 호흡 · T37 립싱크 결합 · T38 노래방 자막 — 12-08 공모전 세 편 시사 ─────────
+# 왜: 유호님 「엥글이 너무 정적이야. 클로즈업을 자주 써주고 박진감있게 … 긴장감있는 장면이라면 눈을 클로즈업해주던지 손을 클로즈업해서 …
+#   처음 스토리보드나오고 이미지 제작할때 장면마다 분석해서 … 짧게짧게 가져가야해」 — 뮤직비디오 편 평균 6.59초/컷(극접 0), 극 영상 편 18컷 전부 7~8초였는데 막지 못했다(점검표 33 · 50).
+#   「입 모양이랑 노래랑 따로놀아」 — 극 영상 18컷을 「SOUND: No sound.」로 구운 뒤 성우 대사 여덟을 덮었고, 뮤직비디오 편은 립싱크 컷을 5~10초 통째로 굽고
+#   지시문에 가사 · 초 없이 「sings in lip-sync with @오디오 1」만 적어 0.48~2.0초 밀렸다(점검표 67).
+#   「노란색 자막은 지금 ai 슬롭느낌이 강하게 나거든, ai쓰면 저렇게 노래방처럼 나오더라」 — 말자막 핵심 어절을 줄마다 노랑 · 금색으로 칠했다(점검표 61).
+# 날짜 문: 이 변경을 올린 날(12-08)부터 시작한 편은 걸림, 앞선 편 · 날짜를 못 읽는 편은 주의(진행 중인 옛 편과 옛 컷표를 막지 않는다).
+# 빠져나갈 칸: 편 맨 위 「호흡예외」(이 편은 일부러 긴 호흡 — 까닭 글) · 컷 「장컷까닭」(그 컷만 길게) · 「직접발성」(엔진이 그 목소리를 직접 낸다 true) ·
+#   「화면밖소리」(화면 속 인물이 말하지 않는 소리 true) · 글자 줄 「강조예외」(색 강조를 일부러 쓰는 까닭 글).
+리듬립싱크부터 = "20261208"
+호흡평균최대, 호흡단일최대, 호흡뮤직최대, 호흡짧은컷 = 4.0, 5.0, 4.5, 2.8
+립싱크최대, 립싱크판최대 = 5.0, 6.0
+_발성말 = re.compile(
+    r"립싱크|lip[- ]?sync|노래한|노래해|노래했|노래하|노래를\s*부|노래\s*부|부르는|부른다|부르며|합창|열창|대사(?!관|령|부|성|당|원|적)|외친|외치|소리친|소리치|말한다|말하며|말하듯|말하고|말을\s*건|중얼|속삭"
+    r"|\bsings?\b|\bsinging\b|\bspeaks?\b|\bspeaking\b|\bsays?\b|\bsaying\b|\btalks?\b|\btalking\b|\bshouts?\b|\bshouting\b|\bwhispers?\b|\bwhispering\b",
+    re.I,
+)
+_목록발성부정 = re.compile(
+    r"(?:대사|말|노래|보컬|목소리|립싱크)(?:\s*(?:[·,/]|및|와|과|이나|나)\s*(?:대사|말|노래|보컬|목소리|립싱크))*"
+    r"\s*(?::\s*)?(?:이|가|은|는|을|를)?\s*(?:없음|없이|없다|없고|안\s*함|안\s*한|안\s*부르|미포함|아님|아니라|(?:부르지|하지|말하지)\s*않)",
+    re.I,
+)
+_영발성명사 = r"(?:dialogue|speech|vocals?|singing|lip[- ]?sync|voices?|talking|speaking|shouting|whispering)"
+_발성부정 = re.compile(
+    r"(?:대사|말|노래|보컬|목소리|립싱크)(?:이|가|은|는|을|를)?\s*(?:없음|없이|없다|없고|안\s*함|안\s*한|안\s*부르|미포함|아님|아니라)"
+    r"|(?:노래|말|대사|립싱크)(?:를|을|이|가)?\s*(?:부르지|하지|말하지)\s*않"
+    r"|(?:노래|음악|보컬|대사|말|목소리)(?:를|을|가|이|에)?\s*(?:듣|들으며|들으면서|듣고|들린|들려|들리|감상|흐르|흘러)"
+    r"|배경\s*(?:노래|음악|보컬|대사)"
+    r"|\blisten(?:s|ing)?\s+to\b[^.,;\n]{0,24}\b(?:dialogue|speech|vocals?|singing|voice|lines?)\b"
+    rf"|\b(?:no|without)\s+(?:any\s+)?(?:human\s+)?{_영발성명사}(?:\s*(?:[,/]|or|and|nor)\s*(?:no\s+)?(?:any\s+)?(?:human\s+)?{_영발성명사})*\b"
+    r"|\b(?:not|never)\s+(?:singing|speaking|talking|shouting|whispering|lip[- ]?syncing|saying)(?:\s*(?:,|or|and|nor)\s*(?:singing|speaking|talking|shouting|whispering|lip[- ]?syncing|saying))*\b"
+    r"|\b(?:does|do|did)\s+not\s+(?:sing|speak|talk|say|shout|whisper|lip[- ]?sync)\b"
+    r"|\b(?:doesn't|don't|didn't)\s+(?:sing|speak|talk|say|shout|whisper|lip[- ]?sync)\b"
+    r"|\b(?:says?|speaks?|talks?|sings?)\s+nothing\b"
+    r"|\b(?:sign|label|poster|banner|board|book|screen|text|card|badge|tag|neon)\s+(?:that\s+)?(?:reads?|says?|saying|reading|showing)\b",
+    re.I,
+)
+_밖소리말 = re.compile(r"내레이션|나레이션|보이스 ?오버|voice[- ]?over|화면 밖 (?:목소리|말|대사)|off[- ]?screen|속말|독백|마음속|inner voice|internal monologue", re.I)
+_밖소리배경절 = re.compile(
+    r"(?:성우\s*)?(?:내레이션|나레이션|보이스 ?오버|voice[- ]?over|화면 밖 (?:목소리|말|대사)|off[- ]?screen(?:\s+narrat(?:or|ion))?)"
+    r"\s*(?:이|가|은|는|을|를|으로|로)?\s*(?:없음|없이|없고|없다|이어지는\s*동안|흐르는\s*동안|깔리는\s*동안|나오는\s*동안|진행되는\s*동안|깔리고|깔리며|이어지고|흐르고|중에도?)",
+    re.I,
+)
+_혼합발성명사 = re.compile(r"보컬|노래|목소리|발성|대사(?!관|령|부|성|당|원|적)|\b(?:vocals?|singing|dialogue|speech|voice)\b", re.I)
+_절나눔 = re.compile(r"[.,;/\n·+]|(?<![가-힣])(?:끝나면|끝난\s*뒤|끝나고|뒤에|후에|뒤|후|다음|그리고|및)(?![가-힣])|(?<=[가-힣])(?:과|와)\s+")
+_춤말 = re.compile(r"칼춤|(?<![가-힣])춤|군무|안무|댄스|dance|dancing", re.I)
+_감정부위인서트 = re.compile(r"^\s*(?:눈가|눈동자|눈빛|동공|손끝|손가락|두\s*손|입술|입가|소품|발걸음|발끝|(?:눈|손|입|발)(?=$|[\s,·./을를이가의은는에과와]))")
+_인서트비대상 = re.compile(r"입구|입장|입력|출입|입원|입학|손님|발견|발표|발생|발사|발성|발휘|출발|눈부신|눈앞|눈길")
+_인서트단어 = re.compile(r"눈빛|눈동자|동공|눈가|눈물|눈매|손끝|손가락|두\s*손|손목|손바닥|입술|입가|발걸음|발끝|소품|보자기|도자기|꿀병|거울|(?<![가-힣])(?:눈|손|입|발|잔)(?=[을를이가의은는에과와\s,·.]|$)")
+_노랑말 = re.compile(
+    r"노란|노랑|연노랑|금색|골드|옐로|금빛 ?(?:글|강조|어절)|노래방|카라오케|karaoke|yellow|\bcolor\s*:\s*(?:yellow|gold|amber)\b|gold(?:en)? (?:highlight|accent)"
+    r"|#(?:f[0-9a-f][b-f][0-9a-f][0-9a-b][0-9a-f]|(?:d[4-9a-f]|e[0-9a-f])[9a-f][0-9a-f][0-3][0-9a-f])(?:[0-9a-f]{2})?(?![0-9a-f])|#f[a-f][0-9a-b](?![0-9a-f])"
+    r"|rgba?\(\s*2[2-5]\d\s*,\s*(?:1[7-9]\d|2[0-5]\d)\s*,\s*(?:[0-9]|[1-8]\d)(?:\s*,\s*[\d.]+)?\s*\)",
+    re.I,
+)
+_노랑배경맥락 = re.compile(r"^\s*(?:색|빛)?\s*(?:배경|바탕|벽|조명|등불|화면)")
+_노랑금지절 = re.compile(
+    r"(?:(?:노란색?|노랑|연노랑|금색|골드|옐로|금빛|노래방|카라오케|karaoke|yellow|gold(?:en)?|#f[0-9a-f][b-f][0-9a-f][0-9a-b][0-9a-f](?:[0-9a-f]{2})?(?![0-9a-f])|#f[a-f][0-9a-b](?![0-9a-f]))"
+    r"(?:\s*(?:[·/]|및|와|과|이나|나|처럼|같이|으로|로)?\s*(?:노란색?|노랑|연노랑|금색|골드|옐로|금빛|노래방|카라오케|어절|글자?|자막|강조|색상?|하이라이트|스타일|표시|효과|느낌|은|는|을|를|도|만|처럼|같이|으로|로))*"
+    r"\s*(?:금지|제외|제거|빼고|뺀다|빼서|없음|없다|없이|(?:사용하?|넣|쓰|하|칠하?|입히|강조하?)지\s*않(?:는다|음|고|게|도록)?|보이지\s*않(?:게|도록|는다)?|안\s*(?:씀|함|넣)|말고|불가|미사용|피하|피한|피해))"
+    r"|(?:\b(?:no|without|avoid|never|do\s+not\s+use|don't\s+use)\s+(?:(?:yellow|gold(?:en)?|karaoke)(?:\s*(?:,|/|or|and)\s*(?:yellow|gold(?:en)?|karaoke))*)(?:\s+(?:highlights?|accents?|text|subtitles?|color|style))?\b)",
+    re.I,
+)
+
+
+def _리듬등급(seq, 폴더=None):
+    날짜 = 편날짜(seq, 폴더)
+    return "걸림" if (날짜 and 날짜 >= 리듬립싱크부터) else "주의"
+
+
+def _사람컷인가(d):
+    return any(isinstance(d.get(k), list) and any(isinstance(x, str) and x.strip() for x in d.get(k)) for k in ("인물", "그림인물", "끝그림인물"))
+
+
+def _발성절있나(글, 명사허용=False):
+    """한 칸 글에서 목록 부정 · 배경 내레이션 구문을 먼저 걷어 낸 뒤 절 단위로 화면 속 발성 동사·표현이 남는지 본다(B3 · CB3 · GB13 · GB14 · C4 · C6)."""
+    s = str(글 or "")
+    if not s.strip():
+        return False
+    s = _목록발성부정.sub(" ", s)
+    s = _밖소리배경절.sub(" ", s)
+    for 절 in _절나눔.split(s):
+        절 = 절.strip()
+        if not 절 or _밖소리말.search(절):
+            continue
+        깨끗 = _발성부정.sub(" ", 절)
+        if _발성말.search(깨끗) or (명사허용 and _혼합발성명사.search(깨끗)):
+            return True
+    return False
+
+
+def _원고컷들(seq):
+    """소리.원고에 줄이 있는 컷 이름 — [컷, 글] · [컷, 초, 글] · {컷, 글} 꼴 모두. 내레이션 전용(현장 대사·노래 언급 없음)이면 빈 집합(C6 · GC10 · CC3 · C8)"""
+    소리 = seq.get("소리") if isinstance(seq.get("소리"), dict) else {}
+    목소리글 = str(소리.get("목소리") or "")
+    밖확인 = _밖소리배경절.sub(" ", 목소리글)
+    현장혼합 = bool(re.search(r"보컬|노래|립싱크|직접\s*발성|현장\s*(?:음성|목소리|대사)|대사(?!관|령|부|성|당|원|적)|\b(?:vocals?|singing|dialogue|on[- ]?camera)\b", 밖확인, re.I)) or _발성절있나(목소리글, 명사허용=False)
+    if _밖소리말.search(밖확인) and not 현장혼합: return set()
+    out = set()
+    for 줄 in 소리.get("원고") or []:
+        if isinstance(줄, list) and len(줄) >= 2 and isinstance(줄[0], str):
+            글 = str(줄[2]) if len(줄) > 2 else str(줄[1]); 컷 = 줄[0]
+        elif isinstance(줄, dict) and isinstance(줄.get("컷"), str):
+            글 = str(줄.get("글") or ""); 컷 = 줄["컷"]
+        else: continue
+        if not str(글 or "").strip(): continue
+        if _밖소리말.search(_밖소리배경절.sub(" ", 글)) and not _발성절있나(글, 명사허용=True): continue
+        out.add(컷.strip())
+    return out
+
+
+def _판견본맵(폴더):
+    """<편>/영상지시문/_판.json에서 목소리견본이 적힌 판 id → 컷 목록 맵 — 대안 판의 컷 이름을 현재 판으로 섞지 않으면서 <편>-<컷>과 공유 컷 목록을 지원한다(GA16 · GB11 · GB17 · B5 · CB9)."""
+    if not 폴더: return {}
+    p = Path(폴더) / "영상지시문" / "_판.json"
+    if not p.is_file(): return {}
+    try:
+        j = json.loads(p.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(j, dict): return {}
+    지시문폴더 = p.parent
+    존재글 = {f.stem for f in 지시문폴더.glob("*.txt")} if 지시문폴더.is_dir() else set()
+    out = {}
+    for pid, v in j.items():
+        if not isinstance(v, dict): continue
+        견본 = v.get("목소리견본")
+        있음 = (isinstance(견본, str) and bool(견본.strip())) or (isinstance(견본, list) and any(isinstance(x, str) and x.strip() for x in 견본))
+        if 있음:
+            컷목록 = v.get("컷")
+            컷들 = [컷목록.strip()] if isinstance(컷목록, str) and 컷목록.strip() else ([str(x).strip() for x in 컷목록 if isinstance(x, str) and x.strip()] if isinstance(컷목록, list) else [])
+            out[str(pid).strip()] = (컷들, 존재글)
+    return out
+
+
+def _컷견본있음(d, 판견본=None, 판id=None):
+    """컷 d 자체의 목소리견본 또는 지정된 판id(또는 d['판']/d['cut'])의 _판.json 견본 유무 — 양쪽 경로 모두 정확·접미·컷목록 일치 규칙을 동일 적용(C5 · CB9 · GB11 · GC12)."""
+    견본 = d.get("목소리견본")
+    if (isinstance(견본, str) and bool(견본.strip())) or (isinstance(견본, list) and any(isinstance(x, str) and x.strip() for x in 견본)):
+        return True
+    if not 판견본:
+        return False
+    키들 = set(판견본.keys()) if isinstance(판견본, dict) else set(판견본)
+    후보들 = []
+    명시판 = str(d.get("판") or "").strip()
+    컷 = str(d.get("cut") or "").strip()
+    for raw in (판id, 명시판, 컷 if not (판id or 명시판) else ""):
+        p = str(raw or "").strip()
+        if not p:
+            continue
+        후보들.append(p)
+        p0 = re.sub(r"__\d+$", "", p)
+        if p0 != p:
+            후보들.append(p0)
+        p_num = re.sub(r"^\d+_", "", p0)
+        if p_num and p_num != p0:
+            후보들.append(p_num)
+        if "-" in p0:
+            후보들.append(p0.rsplit("-", 1)[-1])
+    for t in 후보들:
+        if t in 키들 or any(k.endswith(f"-{t}") or t.endswith(f"-{k}") for k in 키들):
+            return True
+    if isinstance(판견본, dict) and not 명시판 and 컷:
+        for pid, (컷들, 존재글) in 판견본.items():
+            if 컷 in 컷들 and 컷 not in 존재글:
+                return True
+    return False
+
+
+def 직접발성컷(seq, d, 원고컷=None, 판견본=None, 판id=None):
+    """화면 속 인물이 입으로 노래 · 말을 하는 컷인가 — 「화면밖소리」가 아니고, 명시 표식(직접발성 · 발성컷 · 목소리견본/_판.json)이 있거나
+    사람 컷(인물∪그림인물∪끝그림인물)으로서 line · 연기 · 소리 절에 화면 속 발성이 있거나 소리.원고에 그 컷 줄이 있다(GC10 · GC11 · C7)."""
+    if not isinstance(d, dict) or d.get("화면밖소리") is True: return False
+    if d.get("직접발성") is True or d.get("발성컷") is True or _컷견본있음(d, 판견본, 판id=판id): return True
+    if d.get("발성컷") is False: return False
+    if not _사람컷인가(d): return False
+    연 = d.get("연기") if isinstance(d.get("연기"), list) else []
+    글들 = [d.get("line"), d.get("소리")] + [x.get("무엇") for x in 연 if isinstance(x, dict)]
+    if any(_발성절있나(g) for g in 글들): return True
+    원고컷 = _원고컷들(seq) if 원고컷 is None else 원고컷
+    컷 = str(d.get("cut") or "").strip()
+    if 컷 and 컷 in 원고컷:
+        소리글 = str(d.get("소리") or "")
+        if not (_밖소리말.search(_밖소리배경절.sub(" ", 소리글)) and not _발성절있나(소리글)):
+            return True
+    return False
+
+
+def _컷길이들(det):
+    return [(d, 유한수(d.get("dur"))) for d in det if isinstance(d, dict)]
+
+
+def _컷띠맵(seq):
+    """seq[i][2]에서 컷 이름 → 띠 앞글자(기/승/전/결) 맵(GA18)."""
+    out = {}
+    for row in (seq.get("seq") or []):
+        if isinstance(row, (list, tuple)) and len(row) >= 3 and isinstance(row[0], str):
+            b = str(row[2] or "").strip()
+            if b: out[row[0].strip()] = b[0]
+    return out
+
+
+def _컷띠(d, 띠맵):
+    b = str(d.get("band") or "").strip()
+    if b: return b[0]
+    return 띠맵.get(str(d.get("cut") or "").strip(), "")
+
+
+def _크기이름(d):
+    ang = d.get("앵글")
+    if not isinstance(ang, dict): return ""
+    return re.split(r"\s*(?:[—–-]|\()\s*", str(ang.get("크기") or "").strip())[0].strip()
+
+
+def _크기꼬리(d):
+    ang = d.get("앵글")
+    if not isinstance(ang, dict): return ""
+    s = str(ang.get("크기") or "").strip()
+    조각 = re.split(r"\s*(?:[—–-]|\()\s*", s, maxsplit=1)
+    return 조각[1].rstrip(")").strip() if len(조각) > 1 else ""
+
+
+def _연속컷합침(길이들):
+    """GC1: 같은 판·같은 컷의 연속 이어찍기 토막(0~3초 + 3~6초)을 한 화면 컷으로 합산한다."""
+    out = []
+    for d, x in 길이들:
+        cut = str(d.get("cut") or "").strip()
+        판 = str(d.get("판") or cut).strip()
+        t = 유한수(d.get("t"))
+        if out:
+            pd, px, pt = out[-1]
+            pcut = str(pd.get("cut") or "").strip()
+            p판 = str(pd.get("판") or pcut).strip()
+            인접 = (t is None or pt is None or abs((pt + px) - t) <= 0.05)
+            같은화면 = (cut and cut == pcut and (not 판 or not p판 or 판 == p판)) or (d.get("이어찍기") is True and 판 and 판 == p판)
+            if 같은화면 and 인접:
+                out[-1] = (pd, round(px + x, 4), pt)
+                continue
+        out.append((d, x, t))
+    return [(d, x) for d, x, _ in out]
+
+
+def 호흡인서트검사(seq, 폴더=None):
+    """T36 — 스토리보드 호흡(50 · 33): 단일 5초 초과(전 편) · 극접/클로즈 25%(6컷 이상) · 평균 4초 초과 · 균일 루즈 · 승전결 짧은 컷 · 긴장 인서트 → [(등급, 어디, 글)]"""
+    out = []
+    det = [d for d in (seq.get("detail") or []) if isinstance(d, dict)]
+    길이들 = _연속컷합침([(d, x) for d, x in _컷길이들(det) if x is not None and x > 0])
+    if not 길이들: return out
+    총 = round(sum(x for _, x in 길이들), 4)
+    등급 = _리듬등급(seq, 폴더)
+    예외 = seq.get("호흡예외")
+    호흡등급 = "주의" if _글있음(예외) else 등급
+    예외말 = f" — 「호흡예외」: {한칸(예외)[:60]}" if _글있음(예외) else ""
+    컨셉 = str(seq.get("컨셉") or "")
+    뮤직 = "뮤직" in 컨셉
+    원고컷 = _원고컷들(seq)
+    판견본 = _판견본맵(폴더)
+    띠맵 = _컷띠맵(seq)
+    # (b) 단일 컷 5초 초과 · 뮤직 립싱크/춤 4.5초 초과 — 컷 수·총 길이와 무관하게 전 편 적용(CA9 · GA17 · GC26)
+    for d, x in 길이들:
+        if _글있음(d.get("장컷까닭")): continue
+        cut = str(d.get("cut", "?"))
+        한도 = 호흡단일최대
+        연기목록 = d.get("연기") if isinstance(d.get("연기"), list) else []
+        if 뮤직 and _사람컷인가(d) and (직접발성컷(seq, d, 원고컷, 판견본) or any(_춤말.search(str(d.get(k) or "")) for k in ("line", "움직임", "구도"))
+                                      or any(_춤말.search(str(b.get("무엇") or "")) for b in 연기목록 if isinstance(b, dict))):
+            한도 = 호흡뮤직최대
+        if x > 한도:
+            out.append((등급, cut, f"한 컷 {x:g}초 — {'뮤직비디오 립싱크 · 춤 컷은 ' if 한도 == 호흡뮤직최대 else ''}{한도:g}초를 넘는다(50 · T36). "
+                                   "짧은 컷 둘 이상과 표정 · 손 · 소품 인서트로 쪼개거나, 꼭 길어야 하면 「장컷까닭」을 적는다(12-08 5~10초 루즈 호흡 지적)"))
+    # (d) 극접 · 클로즈 비율(6컷 이상 · 사람 4컷 이상 — 12초 미만 짧은 컷 편도 검사 · GB24)
+    합친컷 = [d for d, _ in 길이들]
+    사람수 = sum(1 for d in 합친컷 if _사람컷인가(d))
+    가까운 = [d for d in 합친컷 if _크기이름(d) in ("극접", "클로즈")]
+    if len(합친컷) >= 6 and 사람수 >= 4:
+        몫 = len(가까운) / len(합친컷)
+        if 몫 < 0.25:
+            out.append((호흡등급, "표", f"극접 · 클로즈 컷이 {len(가까운)}/{len(합친컷)}({몫 * 100:.0f}%)다 — 4분의 1 넘게 둔다(33 · 50 · T36). "
+                                   f"감정 · 사건 박자마다 눈 · 손 · 입 · 소품 가까운 인서트를 끼운다(12-08 「클로즈업을 자주 써주고」){예외말}"))
+    if len(길이들) < 2 or 총 < 12.0: return out
+    평균 = 총 / len(길이들)
+    # (a) 평균 컷 길이(2컷 이상 · 총 12초 이상 — GA17)
+    if 평균 > 호흡평균최대:
+        out.append((호흡등급, "표", f"컷 {len(길이들)}개 평균 {평균:.2f}초 — 평균 {호흡평균최대:g}초 아래로 쪼갠다(50 · 33 · T36). 긴장 · 클라이맥스는 1.2~2.8초 컷과 눈 · 손 · 소품 극접 인서트로 나눈다"
+                               f"(12-08 「엥글이 너무 정적이야 … 짧게짧게 가져가야해」){예외말}"))
+    # (c) 균일 루즈 호흡 · 긴장 구간 짧은 컷(seq와 detail.band 모두 읽음 — GA17 · GA18 · CC8)
+    띠들 = {_컷띠(d, 띠맵) for d, _ in 길이들}
+    if len(길이들) >= 4 and 총 >= 15.0 and (띠들 & {"승", "전"}):
+        값 = [x for _, x in 길이들]
+        if min(값) >= 4.0 and max(값) - min(값) < 1.0:
+            out.append((호흡등급, "표", f"모든 컷이 {min(값):g}~{max(값):g}초로 같은 호흡이다 — 기승전결마다 컷 길이가 달라야 한다(50 · T36){예외말}"))
+        짧은 = [d for d, x in 길이들 if _컷띠(d, 띠맵) in ("승", "전", "결") and x <= 호흡짧은컷]
+        if 총 > 15.0 and not 짧은 and not _글있음(예외):   # 15초 이하 4컷 기본 편(컷표_틀.json 포함)은 짧은 컷 의무에서 면제
+            out.append((등급, "표", f"승 · 전 · 결 구간에 {호흡짧은컷:g}초 아래 짧은 컷이 하나도 없다(50 · 33 · T36) — 긴장 · 클라이맥스 장면은 콘티 단계에서 "
+                                   "1.2~2.8초 컷(눈 극접 · 떨리는 손 · 소품 인서트)으로 쪼갠다. 일부러 긴 호흡이면 편 맨 위 「호흡예외」에 까닭을 적는다"))
+    # (e) 긴장 · 고조 편 승·전·결 눈·손·입·소품 인서트(A9 · GA20 · GB21 · GB22 · GB23 · GC21)
+    if len(합친컷) >= 6 and 사람수 >= 4:
+        흐름 = seq.get("감정흐름") if isinstance(seq.get("감정흐름"), dict) else {}
+        기세기 = 유한수((흐름.get("기") or {}).get("세기")) if isinstance(흐름.get("기"), dict) else None
+        전세기 = 유한수((흐름.get("전") or {}).get("세기")) if isinstance(흐름.get("전"), dict) else None
+        긴장 = any(isinstance(v, dict) and str(v.get("갈래") or "") == "긴장" for v in 흐름.values()) or (기세기 is not None and 전세기 is not None and 전세기 > 기세기)
+        def _핵심인서트(d):
+            if _컷띠(d, 띠맵) not in ("승", "전", "결"): return False
+            부위 = _인서트비대상.sub(" ", str(d.get("감정부위") or "")).strip()
+            if 부위 and (_감정부위인서트.search(부위) or _인서트단어.search(부위)): return True
+            꼬리 = _인서트비대상.sub(" ", _크기꼬리(d)).strip()
+            if 꼬리 and (_감정부위인서트.search(꼬리) or _인서트단어.search(꼬리)): return True
+            if _크기이름(d) in ("극접", "클로즈"):
+                설명 = " ".join(str(d.get(k) or "") for k in ("line", "구도")) + " " + str((d.get("앵글") or {}).get("까닭") or "")
+                설명 = _인서트비대상.sub(" ", 설명)
+                return bool(_인서트단어.search(설명))
+            return False
+        인서트 = [d for d in 가까운 if _핵심인서트(d)]
+        if 총 >= 30.0 and 긴장 and not 인서트:
+            out.append((호흡등급, "표", f"긴장 · 고조가 있는 편인데 승 · 전 · 결에 눈 · 손 · 입 · 소품 극접/클로즈 인서트가 하나도 없다(33 · T36) — "
+                                   f"「앵글.크기」 극접 또는 클로즈 + 「감정부위」 눈 · 손 · 소품 컷을 긴장 박자마다 하나 넘게 둔다{예외말}"))
+    return out
+
+
+def 립싱크결합검사(seq, 폴더=None):
+    """T37 — 화면 속 인물이 노래 · 말하는 컷의 소리 결합(67): 목소리견본도 직접발성도 없으면(무음으로 굽고 더빙) 걸림,
+    립싱크 · 발성 컷 사용 구간 > 5.0초 또는 판 길이 > 6.0초면 걸림(A7 · B5 · CB3 · GA15 · GA16 · GB16 · GB17) → [(등급, 어디, 글)]"""
+    out = []
+    등급 = _리듬등급(seq, 폴더)
+    원고컷 = _원고컷들(seq)
+    판견본 = _판견본맵(폴더)
+    for i, d in enumerate(d for d in (seq.get("detail") or []) if isinstance(d, dict)):
+        if d.get("화면밖소리") is True and (d.get("직접발성") is True or d.get("발성컷") is True):
+            cut = str(d.get("cut", f"#{i + 1}")).strip()
+            out.append((등급, cut, "「화면밖소리」: true와 「직접발성」/「발성컷」: true가 함께 적혀 모순이다(67 · T37 · GB12) — "
+                                   "화면 속 인물이 직접 말하면 「화면밖소리」를 빼고, 화면 밖 내레이션이면 「직접발성」 · 「발성컷」을 뺀다"))
+            continue
+        if not 직접발성컷(seq, d, 원고컷, 판견본): continue
+        cut = str(d.get("cut", f"#{i + 1}")).strip()
+        있음 = _컷견본있음(d, 판견본)
+        직접 = d.get("직접발성") is True
+        if not 있음 and not 직접:
+            out.append((등급, cut, "화면 속 인물이 노래 · 말하는 컷인데 「목소리견본」도 「직접발성」: true도 없다(67 · T37) — 무음으로 굽고 성우 소리를 덮으면 입과 소리가 따로 논다"
+                                   "(12-08 무음 생성 후 더빙 금지). 목소리 · 노래 조각을 견본으로 붙여 같이 굽거나, 엔진이 직접 말하게 하고 「직접발성」: true, "
+                                   "화면 밖 소리면 「화면밖소리」: true를 적는다"))
+        x = 유한수(d.get("dur"))
+        판길이 = 유한수(d.get("길이"))
+        장컷등급 = "주의" if _글있음(d.get("장컷까닭")) else 등급
+        if 있음 or 직접:
+            if 있음 and x is not None and x > 립싱크최대:
+                out.append((장컷등급, cut, f"목소리견본 립싱크 사용 구간이 {x:g}초다 — {립싱크최대:g}초를 넘으면 시댄스가 소리와 0.5~2초 밀린다(67 · T37). "
+                                           "5초 아래 컷으로 나눠 조각마다 0.4초 여유를 두고 굽거나, 꼭 길어야 하면 「장컷까닭」을 적는다"))
+            elif 판길이 is not None and 판길이 > 립싱크판최대:
+                out.append((장컷등급, cut, f"발성 · 립싱크 판 길이가 {판길이:g}초다 — 앞뒤 0.4초 여유 포함 {립싱크판최대:g}초까지만 굽는다(67 · T37). 꼭 길어야 하면 「장컷까닭」을 적는다"))
+    return out
+
+
+def _노랑금지인가(법, m):
+    """매치 m이 속한 괄호/문장 절에서 m 자체가 노랑·금색 강조 금지·제외 부정 구문 안에 드는지 본다(CA4 · A3 · GA21)."""
+    구분 = ".;\n()"
+    a = max((법.rfind(ch, 0, m.start()) for ch in 구분), default=-1) + 1
+    b_vals = [법.find(ch, m.end()) for ch in 구분 if 법.find(ch, m.end()) != -1]
+    b = min(b_vals) if b_vals else len(법)
+    절 = 법[a:b]
+    rel_s, rel_e = m.start() - a, m.end() - a
+    return any(nm.start() <= rel_s and rel_e <= nm.end() for nm in _노랑금지절.finditer(절))
+
+
+def 노래방자막검사(seq, 폴더=None):
+    """T38 — 말자막 · 내레이션 자막 · 노랫말 줄의 만드는법에 노랑 · 금색 · 노래방 강조가 있으면 걸림(61) → [(등급, 어디, 글)]"""
+    out = []
+    등급 = _리듬등급(seq, 폴더)
+    글자 = seq.get("글자") if isinstance(seq.get("글자"), list) else []
+    뮤직 = "뮤직" in str(seq.get("컨셉") or "")
+    for i, g in enumerate(글자):
+        if not isinstance(g, dict) or _글있음(g.get("강조예외")): continue
+        종류 = re.sub(r"\s+", "", str(g.get("종류") or ""))
+        if not (re.search(r"말자막|내레이션|나레이션|노랫말|가사", 종류) or (뮤직 and 종류 == "강조")): continue
+        법 = str(g.get("만드는법") or "")
+        m = next((m for m in _노랑말.finditer(법) if not _노랑금지인가(법, m) and not _노랑배경맥락.match(법[m.end():])), None)
+        if not m: continue
+        out.append((등급, f"글자 {i + 1}", f"{g.get('종류')} 「{한칸(g.get('글') or '')[:16]}」의 만드는법에 「{m.group(0)}」 — 줄마다 어절을 노랑 · 금색으로 칠한 자막은 AI 노래방 자막으로 읽힌다"
+                                          "(61 · T38 · 12-08 「노란색 자막은 지금 ai 슬롭느낌이 강하게 나거든」). 단색 흰색 · 미색으로 통일한다. 꼭 칠해야 하면 「강조예외」에 까닭을 적는다"))
+    return out
+
+
+_따옴가사 = re.compile(r"\"([^\"\n]{1,})\"|“([^”\n]{1,})”|‘([^’\n]{1,})’|「([^」\n]{1,})」|『([^』\n]{1,})』|(?<![A-Za-z0-9])'((?:[^'\n]|(?<=[A-Za-z])'(?=[A-Za-z]))+)'(?![A-Za-z0-9])")
+_간판따옴 = re.compile(
+    r"\b(?:sign|label|poster|banner|board|book|screen|text|card|badge|tag|neon)\s+(?:that\s+)?(?:reads?|says?|reading|saying|showing|labeled|titled|with|marked)?\s*"
+    r"(?:\"[^\"\n]+\"|“[^”\n]+”|‘[^’\n]+’|「[^」\n]+」|『[^』\n]+』|(?<![A-Za-z0-9])'(?:[^'\n]|(?<=[A-Za-z])'(?=[A-Za-z]))+'(?![A-Za-z0-9]))"
+    r"|\b(?:file|track|clip|audio|sample|recording|stem)\s*(?:named|called)?\s*(?:\"[^\"\n]+\"|“[^”\n]+”|‘[^’\n]+’|(?<![A-Za-z0-9])'[^'\n]+'(?![A-Za-z0-9]))"
+    r"|(?:\"[^\"\n]+\.(?:wav|mp3|ogg|m4a|flac|mp4)\"|'[^'\n]+\.(?:wav|mp3|ogg|m4a|flac|mp4)')",
+    re.I,
+)
+_초구간값 = re.compile(
+    r"(?:from\s+(-?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:s|sec|seconds?)?\s*(?:to|through|until|-|~|–)\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:s|sec|seconds?)\b"
+    r"|(?<![A-Za-z0-9.])(-?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:s|sec|seconds?|초)?\s*[~–-]\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:s\b|sec\b|seconds?\b|초))",
+    re.I,
+)
+_지시문발성 = re.compile(
+    r"lip[- ]?sync|\bsings?\b|\bsinging\b|\bspeaks?\b|\bspeaking\b|\bsays?\b|\bsaying\b|\btalks?\b|\btalking\b|\bshouts?\b|\bshouting\b|\bwhispers?\b|\bwhispering\b|\bdelivers?\s+(?:the\s+)?lines?\b"
+    r"|노래한|노래해|노래했|노래하|노래를?\s*부|립싱크|대사를?\s*(?:말|외치|치|읊|읽)|말하|말한|외치|속삭",
+    re.I,
+)
+_비발성줄 = re.compile(r"^\s*(?:SIGN|TEXT|PROP|LOOK|CAMERA|PHYSICS|GRADE|PALETTE|FRAME|AROUND|NOT)\s*:", re.I)
+_오디오1슬롯 = re.compile(r"@\s*오디오\s*1(?![0-9])")
+_대사전용줄 = re.compile(r"^\s*(?:DIALOGUE|VOICE|대사)\s*:[ \t]*(\S.*)$", re.I | re.M)
+_빈보이스값 = re.compile(r"^(?:none|no\s+(?:voice|dialogue|speech)|n/?a|silent|mute|muted|없음|무음|대사\s*없음|소리\s*없음|\"\"|''|<[^<>]{1,20}>)\s*[.!?]?$", re.I)
+_소리라벨 = re.compile(r"(?:^|(?<=\s))(?:SOUND|소리)\s*:[ \t]*(.*?)(?=(?:\s+(?:ACTION|CAMERA|LOOK|PHYSICS|WHO|VOICE|DIALOGUE|NOT|SIGN|TEXT)\s*:)|$)", re.I | re.M)
+_밖소리문장 = re.compile(r"\boff[- ]?screen\s+(?:narrat(?:or|ion)|voice|speech|dialogue)\b|\bvoice[- ]?over\b|\bnarrat(?:or|ion)\b|화면\s*밖\s*(?:목소리|내레이션|대사)|내레이션|나레이션", re.I)
+_밖소리부정문구 = re.compile(
+    r"\b(?:no|without)\s+(?:any\s+)?(?:voice[- ]?over|narration|off[- ]?screen(?:\s+(?:narrat(?:or|ion)|voice|speech|dialogue))?)\b"
+    r"|(?:성우\s*)?(?:내레이션|나레이션|보이스 ?오버|화면\s*밖\s*(?:목소리|내레이션|대사))\s*(?:이|가|은|는|을|를)?\s*(?:없음|없이|없고|없다)",
+    re.I,
+)
+
+
+def _실제가사있나(글):
+    """GC17: 공백만 있거나 <가사> 같은 빈 틀 따옴표가 아닌 실제 대사·가사 텍스트가 있는지 확인."""
+    for m in _따옴가사.finditer(글):
+        inner = next((g for g in m.groups() if g is not None), "").strip()
+        if inner and not re.fullmatch(r"<[^<>]{1,20}>|\.{2,}|…+", inner):
+            return True
+    return False
+
+
+def _화면안발성문장들(줄들):
+    """C2 · GC8 · GC18 · CC1 · GC4 · C1: 비발성 줄·부정된 보이스오버·화면 밖 내레이션 문장을 제외한 화면 속 발성 문장만 반환."""
+    out = []
+    for l in 줄들:
+        for s in _문장나누기(l):
+            검사문장 = _밖소리부정문구.sub(" ", s)
+            if _밖소리문장.search(검사문장) and not re.search(r"lip[- ]?sync|립싱크|\bon[- ]?camera\b", 검사문장, re.I):
+                continue
+            out.append(s)
+    return out
+
+
+def _지시문발성있나(글):
+    """영상 지시문 본문(비발성 줄 · 간판 인용 · 화면밖 내레이션 · 부정 구문 제외)에 화면 속 발성 · 립싱크 · DIALOGUE/VOICE 줄이 있는지 본다(GA6 · C2 · GC6 · GC18 · GC19)."""
+    if not isinstance(글, str) or not 글.strip():
+        return False
+    for m in _대사전용줄.finditer(글):
+        val = m.group(1).strip()
+        if val and not _빈보이스값.match(val) and not _밖소리문장.search(val):
+            return True
+    줄들 = [l for l in 글.splitlines() if l.strip() and not _비발성줄.match(l)]
+    화면안 = "\n".join(_화면안발성문장들(줄들))
+    깨끗 = _발성부정.sub(" ", _목록발성부정.sub(" ", _간판따옴.sub(" ", 화면안)))
+    return bool(re.search(r"lip[- ]?sync|립싱크", 깨끗, re.I) or _지시문발성.search(깨끗))
+
+
+def _소리줄추출(글):
+    return [m.group(1).strip() for m in _소리라벨.finditer(글) if m.group(1).strip()]
+
+
+def _무음판인가(글):
+    """SOUND/소리 줄 단독 무음 지시(No sound. / No audio / none / mute / silent / silence / 무음 / 소리 없음 / 음소거) 또는 비-NOT 줄의 Silent clip이면 True(A1 · CA1 · GA2 · GB17 · GC3 · GC17 · C4)."""
+    비금지 = "\n".join(l for l in 글.splitlines() if not re.match(r"^\s*NOT\s*:", l, re.I))
+    if re.search(r"\bSilent\s+clip\b", 비금지, re.I):
+        return True
+    for s in _소리줄추출(글):
+        if re.search(r"(?:^|[.;!?]\s*)No\s+(?:sound|audio)(?:\s+at\s+all|,?\s*completely\s+silent)?\s*(?:[.;!?]|$)", s, re.I):
+            return True
+        if re.search(r"^\s*(?:none|mute|muted|silent|silence|무음|소리\s*없음|음소거)\s*(?:[.;!?]|$)", s, re.I):
+            return True
+    return False
+
+
+def _문장나누기(줄):
+    """따옴표(\"\" · “” · ‘’ · '' · 「」 · 『』) 내부의 . ! ? 에서는 쪼개지 않고 문장 경계만 나눈다(B1 · B5 · CB1 · GB19)."""
+    out, buf, 열림 = [], [], None
+    짝 = {'"': '"', '“': '”', '‘': '’', '「': '」', '『': '』'}
+    n, i = len(줄), 0
+    while i < n:
+        ch = 줄[i]
+        if 열림 is None and ch in 짝:
+            열림 = 짝[ch]; buf.append(ch); i += 1
+        elif 열림 is None and ch == "'" and (i == 0 or not 줄[i - 1].isalnum()):
+            열림 = "'"; buf.append(ch); i += 1
+        elif 열림 is not None and ch == 열림:
+            if ch == "'" and i > 0 and i + 1 < n and 줄[i - 1].isascii() and 줄[i - 1].isalpha() and 줄[i + 1].isascii() and 줄[i + 1].isalpha():
+                buf.append(ch); i += 1
+            else:
+                열림 = None; buf.append(ch); i += 1
+        elif 열림 is None and ch in ".!?" and i + 1 < n and 줄[i + 1].isspace():
+            buf.append(ch)
+            s = "".join(buf).strip()
+            if s: out.append(s)
+            buf = []; i += 1
+            while i < n and 줄[i].isspace(): i += 1
+        else:
+            buf.append(ch); i += 1
+    s = "".join(buf).strip()
+    if s: out.append(s)
+    return out
+
+
+def _소리전처리(s):
+    s = re.sub(r"\bno\s+(?:voice[- ]?over|narration|other\s+voices?|background\s+voices?)\b", " ", s, flags=re.I)
+    s = re.sub(r"(?:다른|배경|화면\s*밖)\s*목소리\s*(?:없음|없이)", " ", s)
+    s = re.sub(r"\b(?:no\s+(?:sound|audio|voices?|dialogue|speech|vocals?|singing)\s+)?(?:during|for|in)\s+(?:the\s+)?(?:first|last|initial|final)\s+\d+(?:\.\d+)?\s*(?:s|sec|seconds?)\s*(?:room\s+tone\s+only|ambien(?:ce|t)(?:\s+sounds?)?\s+only)?\b", " ", s, flags=re.I)
+    s = re.sub(r"\b(?:first|last|initial|final)\s+\d+(?:\.\d+)?\s*(?:s|sec|seconds?)\s+(?:room\s+tone\s+only|ambien(?:ce|t)(?:\s+sounds?)?\s+only|silent|silence)\b", " ", s, flags=re.I)
+    s = re.sub(r"(?:앞뒤|앞|뒤|처음|끝)\s*\d+(?:\.\d+)?\s*초(?:는|간|동안)?\s*(?:무음|여유|대사\s*없음|소리\s*없음)", " ", s, flags=re.I)
+    s = re.sub(r"\d+(?:\.\d+)?\s*[~–-]\s*\d+(?:\.\d+)?\s*초(?:는|간|동안)?\s*(?:무음|여유)", " ", s, flags=re.I)
+    return s
+
+
+def _무목소리인가(글):
+    """SOUND 줄이 현장 발성을 차단하는 무음·환경음 전용 지시인지 본다(B1 · CB5 · C3 · CC5 · GC4 · GC9)."""
+    줄들 = _소리줄추출(글)
+    if not 줄들:
+        return False
+    s = _소리전처리(" ".join(줄들))
+    긍정영역 = re.sub(rf"\b(?:no|without)\s+(?:any\s+)?(?:human\s+)?{_영발성명사}(?:\s*(?:[,/]|or|and|nor)\s*(?:no\s+)?(?:any\s+)?(?:human\s+)?{_영발성명사})*\b", " ", s, flags=re.I)
+    긍정영역 = re.sub(r"\bvoice[- ]?over\b[^.,;\n]*|\boff[- ]?screen\s+(?:narrat(?:or|ion)|voice)[^.,;\n]*", " ", 긍정영역, flags=re.I)
+    긍정영역 = _발성부정.sub(" ", _목록발성부정.sub(" ", 긍정영역))
+    노래있음 = bool(re.search(r"\b(?:singing|sings?|vocals?|vocal|song|lip[- ]?sync)\b|노래|보컬|립싱크", 긍정영역, re.I))
+    말있음 = bool(re.search(r"\b(?:speaking|speaks?|speech|dialogue|says?|saying|talks?|talking|shouts?|shouting|whispers?|whispering|voices?)\b|대사(?!관|령|부|성|당|원|적)|말하|말한|외치|속삭|목소리", 긍정영역, re.I))
+    if not (노래있음 or 말있음) and re.search(r"\broom tone only\b|\bambien(?:ce|t)(?:\s+sounds?)?\s+only\b|목소리\s*없음|무음", s, re.I):
+        return True
+    if re.search(r"\b(?:no|without)\s+(?:any\s+)?(?:human\s+)?voices?\b|목소리\s*(?:없음|없이)", s, re.I) and not (노래있음 or 말있음):
+        return True
+    if re.search(r"\b(?:no|without)\s+(?:any\s+)?(?:dialogue|speech)\b|대사\s*(?:없음|없이)", s, re.I) and not (노래있음 or 말있음):
+        return True
+    if re.search(r"\b(?:no|without)\s+(?:any\s+)?(?:vocals?|singing)\b|(?:노래|보컬)\s*(?:없음|없이)", s, re.I) and not 말있음:
+        return True
+    return False
+
+
+def _유효발화구간(글, 판길이=None, 여유필요=False, 장컷면제=False):
+    """발성 절 안의 모든 시작~끝 초 구간을 읽어 (유효함, 거부이유) 반환 — 무음 여유 표기 제외(C2) · 음수 시작 차단(GC15) · 부동소수 오차 보정(GC16) · 5.05초 상한(장컷면제 시 주의 완화)."""
+    정리글 = _소리전처리(글)
+    발견 = []
+    for m in _초구간값.finditer(정리글):
+        a = float(m.group(1) if m.group(1) is not None else m.group(3))
+        b = float(m.group(2) if m.group(2) is not None else m.group(4))
+        발견.append((a, b))
+    if not 발견:
+        return False, None
+    for a, b in 발견:
+        if a < 0:
+            return False, f"발화 초 구간({a:g}~{b:g}초)의 시작 시각이 음수다"
+        if b <= a:
+            return False, f"발화 초 구간({a:g}~{b:g}초)의 끝 시각이 시작보다 빠르거나 같다"
+        if not 장컷면제 and (b - a) > 립싱크최대 + 0.05:
+            return False, f"발화 초 구간({a:g}~{b:g}초, {b - a:.2f}초)이 {립싱크최대:g}초를 넘는다"
+        if 판길이 is not None and b > 판길이 + 0.05:
+            return False, f"발화 초 구간 끝({b:g}초)이 판 길이({판길이:g}초)를 넘는다"
+    if 여유필요:
+        가장앞 = min(a for a, _ in 발견)
+        가장끝 = max(b for _, b in 발견)
+        if 가장앞 < 0.20 - 1e-6:
+            return False, f"목소리견본 발화 시작({가장앞:g}초)에 앞 0.4초(최소 0.2초) 여유가 없다"
+        if 판길이 is not None and (판길이 - 가장끝) < 0.20 - 1e-6:
+            return False, f"목소리견본 발화 끝({가장끝:g}초 / 판 {판길이:g}초)에 뒤 0.4초(최소 0.2초) 여유가 없다"
+    return True, None
+
+
+def _소리줄발성있나(글):
+    """SOUND 줄에 부정·화면밖 구문을 걷어낸 뒤 현장 발성(노래·대사·목소리) 지시가 명시돼 있는지 본다(Fable r4 P1 #2 · C7 · GC8)."""
+    줄들 = _소리줄추출(글)
+    if not 줄들:
+        return False
+    s = _소리전처리(" ".join(줄들))
+    s = re.sub(r"\bvoice[- ]?over(?:\s+only)?\b[^.,;\n]*|\boff[- ]?screen\s+(?:narrat(?:or|ion)|voice)[^.,;\n]*", " ", s, flags=re.I)
+    긍정영역 = re.sub(rf"\b(?:no|without)\s+(?:any\s+)?(?:human\s+)?{_영발성명사}(?:\s*(?:[,/]|or|and|nor)\s*(?:no\s+)?(?:any\s+)?(?:human\s+)?{_영발성명사})*\b", " ", s, flags=re.I)
+    긍정영역 = _발성부정.sub(" ", _목록발성부정.sub(" ", 긍정영역))
+    긍정영역 = re.sub(r"\binstrumental\s+songs?\b", " ", 긍정영역, flags=re.I)
+    return bool(re.search(r"\b(?:singing|sings?|vocals?|vocal|song|lip[- ]?sync|speaking|speaks?|speech|dialogue|says?|saying|talks?|talking|shouts?|shouting|whispers?|whispering|voices?)\b|노래|보컬|립싱크|대사(?!관|령|부|성|당|원|적)|말하|말한|외치|속삭|합창|열창|목소리", 긍정영역, re.I))
+
+
+def _발성절나누기(문장):
+    """C1: 따옴표 밖 쉼표/세미콜론으로 절을 나눠 비발성 앞뒤 여유 절(0.0~0.4초 숨 고름)을 발성 절과 분리한다."""
+    out, buf, 열림 = [], [], None
+    짝 = {'"': '"', '“': '”', '‘': '’', '「': '」', '『': '』'}
+    for i, ch in enumerate(문장):
+        if 열림 is None and ch in 짝:
+            열림 = 짝[ch]; buf.append(ch)
+        elif 열림 is None and ch == "'" and (i == 0 or not 문장[i - 1].isalnum()):
+            열림 = "'"; buf.append(ch)
+        elif 열림 is not None and ch == 열림:
+            if ch == "'" and i > 0 and i + 1 < len(문장) and 문장[i - 1].isascii() and 문장[i - 1].isalpha() and 문장[i + 1].isascii() and 문장[i + 1].isalpha():
+                buf.append(ch)
+            else:
+                열림 = None; buf.append(ch)
+        elif 열림 is None and ch in ",;":
+            s = "".join(buf).strip()
+            if s: out.append(s)
+            buf = []
+        else:
+            buf.append(ch)
+    s = "".join(buf).strip()
+    if s: out.append(s)
+    return out
+
+
+def 립싱크지시문(글, 발성컷=False, 등급="걸림", 견본있음=False, 소리설정=None, 판길이=None, 화면밖전용=False, 장컷면제=False):
+    """T37 지시문 단계 — 영상 지시문 글 하나 → [(등급, 말)]."""
+    out = []
+    if not isinstance(글, str) or not 글.strip(): return out
+    줄들 = [l for l in 글.splitlines() if l.strip() and not _비발성줄.match(l)]
+    화면안문장들 = _화면안발성문장들(줄들)
+    발성영역 = "\n".join(줄들)
+    화면안영역 = "\n".join(화면안문장들)
+    깨끗화면안 = _발성부정.sub(" ", _목록발성부정.sub(" ", _간판따옴.sub(" ", 화면안영역)))
+    보이스대사줄 = [m.group(1).strip() for m in _대사전용줄.finditer(글) if m.group(1).strip() and not _빈보이스값.match(m.group(1).strip()) and not _밖소리문장.search(m.group(1))]
+    # Fable r4 P1 #1 · GC7: 컷표는 화면밖소리 전용인데 화면 안 문장에 직접 발성·립싱크가 적히면 모순 걸림
+    if 화면밖전용:
+        명시충돌 = bool(re.search(r"lip[- ]?sync|립싱크", 깨끗화면안, re.I)) or bool(_지시문발성.search(깨끗화면안)) or bool(보이스대사줄)
+        if 명시충돌:
+            out.append((등급, "컷표는 「화면밖소리」 전용 판인데 지시문에 화면 속 립싱크 · 직접 발성이 함께 적혀 모순이다(67 · T37 · Fable r4 P1 · GC7)"))
+    명시립싱크 = False if 화면밖전용 else bool(re.search(r"lip[- ]?sync|립싱크", 깨끗화면안, re.I))
+    본문발성 = False if 화면밖전용 else (bool(_지시문발성.search(깨끗화면안)) or bool(보이스대사줄))
+    무음주문 = _무음판인가(글) or _무목소리인가(글) or (소리설정 == "끔")
+    발성판 = 발성컷 or 견본있음 or 명시립싱크 or 본문발성
+    if 발성판 and 무음주문:
+        사유 = "주문 설정이 「소리: 끔」" if 소리설정 == "끔" else "「SOUND: No sound.」 또는 목소리 없는 환경음만 적었다"
+        out.append(("걸림", f"화면 속 인물이 노래 · 말하는 판인데 {사유}(67 · T37) — 무음으로 굽고 소리를 덮으면 입과 소리가 따로 논다. "
+                            "목소리 견본을 @오디오 1로 붙이거나 SOUND · VOICE 줄에 직접 발성을 적는다(12-08 무음 생성 후 더빙 금지)"))
+    수길이 = 유한수(판길이)
+    if 발성판 and 수길이 is not None and 수길이 > 립싱크판최대:
+        장컷등급 = "주의" if 장컷면제 else 등급
+        out.append((장컷등급, f"발성 · 립싱크 판이 {수길이:g}초다 — 노래 · 대사 모두 앞뒤 0.4초 여유를 넣어 {립싱크판최대:g}초까지만 굽는다. 5초 안 컷으로 나눈다"
+                              "(점검표 67 · 5~10초 판은 0.48~2.0초 밀림). 꼭 길어야 하면 해당 발성 컷에 「장컷까닭」을 적는다"))
+    오디오참조있음 = bool(re.search(r"@\s*오디오", 발성영역))
+    if 견본있음 and not _오디오1슬롯.search(발성영역):
+        out.append((등급, "컷표에 「목소리견본」이 있는데 발성 지시문에 「@오디오 1」 참조가 없다(67 · T37 · GA5 · GA11 · GB15)"))
+    if 발성판 and not 오디오참조있음 and not 무음주문:
+        # Fable r4 P1 #2 · GC5 · GC6: 직접발성 판의 긍정 요건(비어있지 않은 VOICE/DIALOGUE 줄 · 발성 문장 따옴표 대사 · 현장 발성 SOUND)
+        발성문장들 = [s for s in 화면안문장들 if _지시문발성.search(_발성부정.sub(" ", _목록발성부정.sub(" ", _간판따옴.sub(" ", s))))]
+        따옴대사 = _실제가사있나(_간판따옴.sub(" ", "\n".join(발성문장들 + 보이스대사줄)))
+        if not (보이스대사줄 or 따옴대사 or _소리줄발성있나(글)):
+            out.append((등급, "직접 발성 판인데 VOICE 줄 · 따옴표 대사 · 현장 발성 SOUND 지시가 없다(67 · T37 · Fable r4 P1) — 환경음만 적으면 입이 움직이지 않거나 헛소리가 난다"))
+    if 오디오참조있음 and 발성판:
+        if not 견본있음 and not _오디오1슬롯.search(발성영역):
+            out.append((등급, "발성 지시문에 「@오디오 1」 슬롯 참조가 없다 — 첫 번째 목소리 견본을 「@오디오 1」로 지정한다(67 · T37 · GA5 · GA11 · GC27)"))
+        # C1 · CC2 · GC2 · GC14 · GC17 · C2: 쉼표 절 분리 시 앞선 시간절(From 0.40 s to 2.10 s,)이 발성 절과 떨어지지 않게 이어 붙인다
+        발성절들 = []
+        for s in 화면안문장들:
+            절목록 = _발성절나누기(s)
+            활성 = []
+            for cl in 절목록:
+                cl_clean = _발성부정.sub(" ", _목록발성부정.sub(" ", _간판따옴.sub(" ", cl)))
+                활성.append(bool(_지시문발성.search(cl_clean) or re.search(r"@\s*오디오", cl)))
+            for idx, cl in enumerate(절목록):
+                if 활성[idx]:
+                    발성절들.append(cl)
+                elif re.fullmatch(r"(?:(?:at|from)\s+)?\d+(?:\.\d+)?\s*(?:s|sec|seconds?|초)?\s*(?:to|[~–-])\s*\d+(?:\.\d+)?\s*(?:s|sec|seconds?|초)?", cl.strip(), re.I) and ((idx + 1 < len(절목록) and 활성[idx + 1]) or (idx > 0 and 활성[idx - 1])):
+                    발성절들.append(cl)
+        발성절들 += 보이스대사줄
+        발성블록 = "\n".join(발성절들)
+        가사영역 = _간판따옴.sub(" ", 발성블록)
+        가사 = _실제가사있나(가사영역)
+        # GC2: @오디오 1이 환경음 전용이 아니라 실제 발성 절 또는 SOUND 동기화 줄에 연결돼 있는지 확인
+        오디오발성연결 = any(_오디오1슬롯.search(cl) and (_지시문발성.search(_발성부정.sub(" ", _목록발성부정.sub(" ", cl))) or re.search(r"\b(?:sync|vocal|sing|speak|dialogue|voice)\b|맞춰|립싱크|보컬|대사|노래", cl, re.I)) for cl in 발성절들)
+        if 견본있음 and _오디오1슬롯.search(발성영역) and not 오디오발성연결 and re.search(r"@\s*오디오\s*[2-9]", 발성블록):
+            out.append((등급, "발성 절은 다른 @오디오 슬롯에 묶고 @오디오 1은 환경음으로 분리했다 — 주 발성 슬롯을 「@오디오 1」로 맞춘다(67 · T37 · GC2)"))
+        초유효, 초사유 = _유효발화구간(발성블록, 판길이=수길이, 여유필요=(견본있음 or 오디오참조있음), 장컷면제=장컷면제)
+        if not 가사 and not 초유효:
+            out.append((등급, "@오디오에 맞춰 노래 · 말하게 하면서 실제 가사 · 대사(따옴표)도 발화 초 구간(시작~끝)도 적지 않았다(67 · T37 · S72 · S78) — "
+                            "「From 0.40 s to 2.10 s she sings \"<가사>\"」처럼 가사와 구간을 적어야 입이 밀리거나 멈추지 않는다"))
+        elif not 가사:
+            out.append((등급, "@오디오 립싱크 지시문의 발성 줄에 따옴표 가사 · 대사가 없다(67 · T37) — 가사와 구간을 함께 적어야 입이 밀리지 않는다(S72 · S78)"))
+        elif not 초유효:
+            꼬리 = f" ({초사유})" if 초사유 else ""
+            out.append((등급, f"@오디오 립싱크 지시문의 발성 줄에 유효한 발화 초 구간(시작~끝)이 없다{꼬리}(67 · T37) — 「From 0.40 s to 3.20 s」처럼 시작~끝 구간을 적는다(S72 · S78)"))
+    return out
+
+
+def 판립싱크상태(seq, rows, 글, 판견본=None, 판id=None, 견본덮음없음=False):
+    """컷연속성검사 · 꾸러미만들기가 단일 정본으로 공유하는 판 단위 립싱크 상태 계산(Fable r4 · GB4)."""
+    det = [d for d in (rows or []) if isinstance(d, dict)]
+    모순들 = []
+    for d in det:
+        if d.get("화면밖소리") is True and (d.get("직접발성") is True or d.get("발성컷") is True):
+            모순들.append(f"{d.get('cut', '?')}: 「화면밖소리」: true와 「직접발성」/「발성컷」: true가 함께 적혀 모순이다(67 · T37 · GB12)")
+    원고컷 = _원고컷들(seq) if isinstance(seq, dict) else set()
+    모두밖 = (bool(det) and any(d.get("화면밖소리") is True for d in det)
+            and not any(d.get("화면밖소리") is not True and (_사람컷인가(d) or 직접발성컷(seq or {}, d, 원고컷, 판견본, 판id=판id)) for d in det))
+    발성행 = [d for d in det if 직접발성컷(seq or {}, d, 원고컷, 판견본, 판id=판id)]
+    견본있음 = (not 견본덮음없음) and (not 모두밖) and any(d.get("화면밖소리") is not True and _컷견본있음(d, 판견본, 판id=판id) for d in det)
+    발성 = bool(발성행) or 견본있음
+    본문발성 = not 모두밖 and _지시문발성있나(글)
+    대상행 = 발성행 if 발성행 else ([d for d in det if d.get("화면밖소리") is not True] if (견본있음 or 본문발성) else [])
+    장컷면제 = bool(대상행) and all(_글있음(d.get("장컷까닭")) for d in 대상행)
+    return {"발성": 발성, "견본있음": 견본있음, "화면밖전용": 모두밖, "장컷면제": 장컷면제, "모순들": 모순들}
+
+
+def 립싱크대조(seq, 컷들, 글, 폴더=None, 소리설정=None, 판길이=None, 판id=None):
+    """T37 — 컷표에 이은 판의 영상 지시문 대조 → [(등급, 말)]. 판립싱크상태 단일 정본을 쓴다."""
+    det = [d for d in (seq.get("detail") or []) if isinstance(d, dict) and d.get("cut") in set(컷들 or [])]
+    등급 = _리듬등급(seq, 폴더)
+    판견본 = _판견본맵(폴더)
+    st = 판립싱크상태(seq, det, 글, 판견본=판견본, 판id=판id)
+    out = [(등급, m) for m in st["모순들"]]
+    수길이 = 유한수(판길이)
+    if 수길이 is None:
+        길이들 = [유한수(d.get("길이")) for d in det if 유한수(d.get("길이")) is not None]
+        if 길이들:
+            수길이 = max(길이들)
+    out += [((등급 if 판정 == "걸림" else 판정), 말) for 판정, 말 in 립싱크지시문(
+        글, st["발성"], 등급, 견본있음=st["견본있음"], 소리설정=소리설정, 판길이=수길이,
+        화면밖전용=st["화면밖전용"], 장컷면제=st["장컷면제"],
+    )]
+    return out
+
+
 간격부터 = "20261119"   # T25 · T26 — 이 날 이후 편(편 날짜)은 걸림, 앞선 편 · 날짜를 못 읽는 편은 주의(진행 중인 다른 편의 판을 막지 않으려고)
 
 
@@ -3779,6 +4482,7 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None, 읽은=None):
     # T31 둘레에 무리가 있는 컷은 「둘레」 칸 · 끝 그림의 둘레 자리를 본다(26 · 11-21)
     # T33 「넘어옴」이 깸 · 일어남 · 놀람 같은 상태 바뀜을 건너뛰지 않나(29 · 12-01) · T35 제품을 쓰는 동작이 실제 쓰는 법대로인가(65 · 12-02)
     for 등급, 어디, 글 in 감정자리검사(seq, 폴더, 읽은=읽은) + 앵글검사(seq, 폴더, 그림폴더, 읽은=읽은) + 시늉검사(seq, 폴더) + 둘레검사(seq, 폴더, 읽은=읽은) + 상태건너뜀검사(seq, 폴더) + 쓰임검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)
+    for 등급, 어디, 글 in 호흡인서트검사(seq, 폴더) + 립싱크결합검사(seq, 폴더) + 노래방자막검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)   # T36 · T37 · T38(12-08)
     # T8 끝
     끝 = seq.get("끝")
     if not isinstance(끝, dict): 걸림("끝", "「끝」 표가 없다 — 끝 컷 · 가장 센 그림 · 제품(브랜드)이 보이는지 · 로고 멈춤 초를 적는다(2 · 45 · 53)")
@@ -4028,6 +4732,12 @@ def 지시문항목(seq, r, 경로들, 실내목록=None, 폴더=None, 검수=Fa
         for 등급, 항목, 말 in 남길것검사(남길것 or ""): r.더함("지시문", 이름, 등급, f"({항목}) {말}")
         for 등급, 항목, 말 in 사람지시문검사(글, 낼판=True, 인물=정보["인물"], 소리만=정보["소리만"], 박자최소=정보["박자최소"]): r.더함(항목, 이름, 등급, 말)   # 항목 「연기」 — 물건 · 실내 줄(지시문)과 섞지 않는다
         for 등급, 항목, 말 in 대사빠르기검사(글, 소리만=정보["소리만"]): r.더함(항목, 이름, 등급, 말)   # 항목 「대사」(11-18)
+        if not 정보["소리만"] and not (틀2 and 컷들):
+            기본등급 = _리듬등급(seq, 폴더) if (seq or 폴더) else "걸림"
+            판파일들 = [str(x).lower() for x in (판["판"].get("파일") or []) if isinstance(x, str)]
+            판견본유무 = any(x.endswith((".wav", ".mp3", ".ogg", ".m4a", ".flac")) for x in 판파일들) or bool(판["판"].get("목소리견본"))
+            for 등급, 말 in 립싱크지시문(글, 등급=기본등급, 견본있음=판견본유무, 소리설정=판["판"].get("소리"), 판길이=판["판"].get("길이")):
+                r.더함("지시문", 이름, (기본등급 if 등급 == "걸림" else 등급), f"(립싱크) {말}")   # T37 — 컷표에 잇지 못한 판은 글·첨부 소리 파일로 본다(CB2 · GB27 · GC13)
         if 정보["소리만"]: r.더함("지시문", 이름, "알림", "소리만 쓰는 판 — 사람 연기 · 컷표 대조 건너뜀")
         elif 틀2 and not 컷들: r.더함("지시문", 이름, "걸림", f"(컷표) 컷표에 없는 판 — {컷표에없는판}")
         elif 틀2:
@@ -4035,6 +4745,7 @@ def 지시문항목(seq, r, 경로들, 실내목록=None, 폴더=None, 검수=Fa
             for 등급, 말 in 시늉대조(seq, 컷들, 글): r.더함("지시문", 이름, 등급, f"(시늉) {말}")   # T30(29) — 크레딧내기.py의 굽기전도 같은 함수
             for 등급, 말 in 둘레대조(seq, 컷들, 글, 폴더): r.더함("지시문", 이름, 등급, f"(둘레) {말}")   # T31(26) — 크레딧내기.py의 굽기전도 같은 함수
             for 등급, 말 in 기법대조(seq, 컷들, 글, 폴더): r.더함("지시문", 이름, 등급, f"(기법) {말}")   # T29 기법(11-25) — 크레딧내기.py의 굽기전도 같은 함수
+            for 등급, 말 in 립싱크대조(seq, 컷들, 글, 폴더, 소리설정=판["판"].get("소리"), 판길이=판["판"].get("길이"), 판id=이름): r.더함("지시문", 이름, 등급, f"(립싱크) {말}")   # T37(67 · 12-08 · B2 · CB1 · GB9~GB11)
             검수판.append((이름, 글, 컷들))
         if not hits: r.더함("지시문", 이름, "통과", "물건 · 실내 낱말 없음")
     if 검수 and 검수판 and 폴더 is not None:   # 지시문 검수(11-25) — 내기 도구의 굽기전도 같은 함수

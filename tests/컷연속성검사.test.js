@@ -549,8 +549,9 @@ function 돌리기_함께(args) {
 }
 async function 틀돌리기_여럿(고침들) {
   const out = [];
-  for (let i = 0; i < 고침들.length; i += 8) {
-    out.push(...await Promise.all(고침들.slice(i, i + 8).map((고침) => {
+  const 묶음 = Math.max(1, Math.min(8, Number(process.env.SYNK_CUT_BATCH) || 8));
+  for (let i = 0; i < 고침들.length; i += 묶음) {
+    out.push(...await Promise.all(고침들.slice(i, i + 묶음).map((고침) => {
       const dir = 임시(); const seq = 틀읽기(); 고침(seq);
       return 돌리기_함께([쓰기(dir, '컷표.json', JSON.stringify(seq)), '--출력', path.join(dir, '검사')]);
     })));
@@ -961,11 +962,24 @@ test('지시문 — 사람 연기 판정은 꾸러미점검.py의 check()와 같
 function 꾸러미만들기(dir, 판들, 이름 = '꾸러미') {
   const pack = path.join(dir, 이름);
   fs.mkdirSync(pack, { recursive: true });
+  const 정지폴더 = path.join(dir, '정지');
   const 순서 = 판들.map((p, i) => {
     const 폴더 = `${String(i + 1).padStart(3, '0')}_${p.id}`;
     fs.mkdirSync(path.join(pack, 폴더));
     fs.writeFileSync(path.join(pack, 폴더, '지시문.txt'), p.글, 'utf8');
-    return { 순서: i + 1, id: p.id, 폴더, 길이: 5, 비율: '9:16', 소리: '끔', 파일: [], '빠진 파일': [], ...(p.실내 === undefined ? {} : { 실내: p.실내 }) };
+    const 파일 = p.파일 !== undefined ? p.파일 : (/@\s*이미지\s*1\b/.test(p.글 || '') ? ['1_시작.png'] : []);
+    const 컷키 = p.컷키 || (Array.isArray(p.더?.컷) && p.더.컷[0]) || (String(p.id).match(/(C[1-4])[a-z]?$/)?.[1]) || `${p.id}_${i}`;
+    const 그림속 = `fixture-start:${컷키}`;
+    for (const f of 파일) {
+      const fp = path.join(pack, 폴더, f);
+      if (!fs.existsSync(fp)) fs.writeFileSync(fp, 그림속, 'utf8');
+    }
+    if (파일.includes('1_시작.png') && /^C[1-4]$/.test(컷키)) {
+      fs.mkdirSync(정지폴더, { recursive: true });
+      const sp = path.join(정지폴더, `${컷키}.png`);
+      if (!fs.existsSync(sp)) fs.writeFileSync(sp, 그림속, 'utf8');
+    }
+    return { 순서: i + 1, id: p.id, 폴더, 길이: 5, 비율: '9:16', 소리: '끔', 파일, '빠진 파일': [], ...(p.실내 === undefined ? {} : { 실내: p.실내 }) };
   });
   fs.writeFileSync(path.join(pack, '_순서.json'), JSON.stringify(순서), 'utf8');
   return pack;
@@ -976,9 +990,9 @@ test('틀 2 + --지시문 — 판(id = 컷 이름 · <편>-<컷> · 컷의 「�
   const 좋은 = 꾸러미만들기(dir, [
     { id: 'C1', 글: 지시문글() },
     { id: 'rm-C2', 글: 지시문글({ 빛: 빛문장.replace('; the window', ';\n   the window') }) },   // 줄바꿈 · 공백 여러 칸은 한 칸으로 견준다
-    { id: 'A7', 글: 지시문글({ 카메라: 'the camera follows the hands toward the right of the frame by 6% from 0 s to 3.9 s.' }) },   // C3 — 기법 「따라가기」
+    { id: 'A7', 컷키: 'C3', 글: 지시문글({ 카메라: 'the camera follows the hands toward the right of the frame by 6% from 0 s to 3.9 s.' }) },   // C3 — 기법 「따라가기」
   ], '좋은');
-  const r = 틀돌리기((s) => { 컷(s, 'C3').판 = 'A7'; }, ['--지시문', 좋은], dir);
+  const r = 틀돌리기((s) => { 컷(s, 'C3').판 = 'A7'; delete 컷(s, 'C3').감정자리; delete 컷(s, 'C3').감정부위; }, ['--지시문', 좋은], dir);
   assert.equal(r.코드, 0, JSON.stringify(r.항목들.filter((x) => x.등급 !== '통과')));
   assert.deepEqual(r.항목들.filter((x) => ['지시문', '연기'].includes(x.항목) && x.등급 !== '통과'), []);
   const 나쁜 = 꾸러미만들기(dir, [
@@ -1484,7 +1498,11 @@ test('내기 도구 — 크레딧내기 · 드리미나내기 main()(미리 보�
     assert.equal(g3b.status, 1, `${도구이름}: 판 이름 없는 까닭은 거절한다`);
     assert.match(g3b.stderr, /--걸림무시는 "<판 id>,<판 id>: <까닭>".*받은 값/);
     assert.ok(!/미리 보기만 했다/.test(g3b.stdout));
-    const g4 = 굽기전(도구이름, 좋은, 'C1', '--컷표', 틀경로);
+    const 표폴더 = path.join(dir, `표확인_${도구이름}`);
+    fs.mkdirSync(path.join(표폴더, '정지'), { recursive: true });
+    fs.copyFileSync(path.join(좋은, '001_C1', '1_시작.png'), path.join(표폴더, '정지', 'C1.png'));
+    const 표복사 = 쓰기(표폴더, '컷표.json', JSON.stringify(틀읽기()));
+    const g4 = 굽기전(도구이름, 좋은, 'C1', '--컷표', 표복사);
     assert.equal(g4.status, 0, `${도구이름}: ${g4.stdout}${g4.stderr}`);
     assert.match(g4.stdout, /낼 것 1판[\s\S]*지시문 검사: 걸림 0 · 주의 0[\s\S]*미리 보기만 했다/);
     assert.ok(!/컷표 없음/.test(g4.stdout));
@@ -2153,7 +2171,7 @@ test('틀 2 — 사람이 나오는 판인지는 컷표의 「인물」이 먼�
   // 표가 없으면 C1 글은 사람 증거가 없어 지나간다(짐작으로는 못 잡는다 — 그래서 표가 정한다)
   const 맨 = 돌리기(['지시문', path.join(pack, '001_C1', '지시문.txt')]);
   assert.deepEqual(맨.항목들.filter((x) => x.항목 === '연기'), []);
-  const r = 틀돌리기(null, ['--지시문', pack], 편);
+  const r = 틀돌리기((s) => { delete 컷(s, 'C3').감정자리; delete 컷(s, 'C3').감정부위; }, ['--지시문', pack], 편);
   assert.equal(r.코드, 1);
   const 연기 = (이름) => r.항목들.filter((x) => x.항목 === '연기' && x.컷 === 이름 && x.등급 === '걸림').map((x) => x.글);
   assert.equal(연기('C1').length, 1);
@@ -2210,7 +2228,7 @@ test('틀 2 — 대안 판은 _순서.json의 "컷"으로 컷에 잇고, 소리�
     { id: '수아-목소리', 글: 목소리글, 더: { 방식: '목소리 판' } },
     { id: 'C3-말', 글: 목소리글, 더: { 소리만: true } },
   ]);
-  const r = 틀돌리기(null, ['--지시문', pack], 편);
+  const r = 틀돌리기((s) => { delete 컷(s, 'C3').감정자리; delete 컷(s, 'C3').감정부위; }, ['--지시문', pack], 편);
   assert.equal(r.코드, 0, JSON.stringify(r.항목들.filter((x) => !['통과', '알림'].includes(x.등급))));
   assert.deepEqual(r.항목들.filter((x) => x.항목 === '지시문' && x.등급 === '알림').map((x) => `${x.컷}: ${x.글}`),
     ['수아-목소리: 소리만 쓰는 판 — 사람 연기 · 컷표 대조 건너뜀', 'C3-말: 소리만 쓰는 판 — 사람 연기 · 컷표 대조 건너뜀']);
@@ -3594,4 +3612,375 @@ test('GA8 · GA15(close-r2) — 파이썬 열린 줄: 다른 장의 닫힘으로
   assert.deepEqual(파이썬견줌열린(편2, ['C01', 'C02']), { C01: '확인', C02: '확인' });
   fs.writeFileSync(path.join(f2, '견줌실림.json'), JSON.stringify({ 판: 1, 칸: [{ 칸: '감정 자리', 잴장: [{ 컷: 'C02', 지문: X, 묶음: 1 }] }] }));
   assert.deepEqual(파이썬견줌열린(편2, ['C01', 'C02']), { C01: '견줌 파일 없음', C02: '채점 전' });
+});
+
+test('T36 · T37 · T38(12-08) — 호흡·극접 인서트 · 립싱크 결합 · 노란 노래방 자막을 새 편에서 걸림으로 막고, 박진감·립싱크·단색 자막 편은 통과한다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 틀경로 = path.join(__dirname, '..', 'docs', '마케팅', '제작양식', '영상양식', '컷표_틀.json');
+  const 새표 = (만든날, 컷수, 길이들, 크기들, 추가 = {}) => {
+    const s = JSON.parse(fs.readFileSync(틀경로, 'utf8'));
+    s.편.만든날 = 만든날;
+    s.컨셉 = 추가.컨셉 || '코믹';
+    const 기본컷 = s.detail[0];
+    let t = 0;
+    const 띠들 = ['기', '승', '전', '결'];
+    const 방향들 = ['정면', '비스듬히', '옆', '어깨 너머'];
+    s.seq = [];
+    s.detail = [];
+    for (let i = 0; i < 컷수; i++) {
+      const cut = `C${i + 1}`;
+      const dur = 길이들[i];
+      const band = 띠들[Math.min(3, Math.floor((i * 4) / 컷수))];
+      s.seq.push([cut, t.toFixed(1), band, `장면 ${cut}`]);
+      s.detail.push({
+        ...JSON.parse(JSON.stringify(기본컷)),
+        cut, t, dur, in: 0.4, out: 0.4 + dur, band,
+        시작그림: `정지/${cut}.png`,
+        line: 추가.lineFn ? 추가.lineFn(i, cut) : `장면 ${cut}`,
+        앵글: { 크기: 크기들[i], 높이: i % 2 ? '로우' : '눈높이', 방향: 방향들[i % 4], 렌즈: 50, 기법: ['밀어 들어감'], 까닭: '테스트' },
+        ...(추가.extraFn ? 추가.extraFn(i, cut) : {}),
+      });
+      t += dur;
+    }
+    s.end = t;
+    s.편.길이 = t;
+    s.끝.컷 = `C${컷수}`;
+    if (추가.글자) s.글자.push(...추가.글자);
+    return s;
+  };
+
+  // 1) 나쁜 편: 6컷 전부 7초 균일, 극접 0, 무음 립싱크 컷, 노란 강조 자막 -> 모두 걸림
+  const d1 = 임시();
+  const 나쁜 = 새표('2026-12-08', 6, [7, 7, 7, 7, 7, 7], ['허리 위', '무릎 위', '전신', '넓게', '허리 위', '무릎 위'], {
+    lineFn: (i) => (i === 1 ? '대사를 외친다' : '걸어간다'),
+    글자: [{ 글: '한양의 운명', 종류: '말자막', 크기: 66, 어디: 'C2', 만드는법: '흰 글자 + 핵심 어절 노란색 강조' }],
+  });
+  const r나쁨 = 돌리기([쓰기(d1, '컷표.json', JSON.stringify(나쁜))]);
+  const 걸림들 = r나쁨.항목들.filter((x) => x.등급 === '걸림').map((x) => x.글);
+  assert.ok(걸림들.some((g) => g.includes('T36') && g.includes('평균')), `T36 평균 누락: ${걸림들.join('\n')}`);
+  assert.ok(걸림들.some((g) => g.includes('T36') && g.includes('같은 호흡')), `T36 균일 호흡 누락: ${걸림들.join('\n')}`);
+  assert.ok(걸림들.some((g) => g.includes('T36') && g.includes('극접')), `T36 극접 누락: ${걸림들.join('\n')}`);
+  assert.ok(걸림들.some((g) => g.includes('T37') && g.includes('목소리견본')), `T37 무음 더빙 누락: ${걸림들.join('\n')}`);
+  assert.ok(걸림들.some((g) => g.includes('T38') && g.includes('노래방')), `T38 노란 자막 누락: ${걸림들.join('\n')}`);
+
+  // 2) 옛 편(2026-12-07)은 T36/T37/T38이 걸림이 아니라 주의만 낸다(GA20 · CA6: 세 규칙 모두 주의가 실제로 나와야 한다)
+  const dOld = 임시();
+  나쁜.편.만든날 = '2026-12-07';
+  const r옛 = 돌리기([쓰기(dOld, '컷표.json', JSON.stringify(나쁜))]);
+  assert.ok(!r옛.항목들.some((x) => x.등급 === '걸림' && /T36|T37|T38/.test(x.글)), '옛 편에서 T36/37/38이 걸림으로 승격되면 안 된다');
+  assert.ok(r옛.항목들.some((x) => x.등급 === '주의' && x.글.includes('T36')), '옛 편 T36 주의 누락');
+  assert.ok(r옛.항목들.some((x) => x.등급 === '주의' && x.글.includes('T37')), '옛 편 T37 주의 누락');
+  assert.ok(r옛.항목들.some((x) => x.등급 === '주의' && x.글.includes('T38')), '옛 편 T38 주의 누락');
+
+  // 3) 좋은 편: 평균 2.5초, 긴장 1.5초 눈 극접, 직접발성/목소리견본 4초 이내, 단색 흰색 자막 -> T36/T37/T38 걸림 0
+  const d2 = 임시();
+  const 좋은 = 새표('2026-12-08', 8, [3.0, 1.5, 3.5, 1.8, 2.2, 3.0, 2.0, 3.0], ['넓게', '극접', '클로즈', '극접', '가슴 위', '클로즈', '극접', '넓게'], {
+    lineFn: (i) => (i === 2 ? '립싱크 노래한다' : '긴장 반응'),
+    extraFn: (i) => (i === 2 ? { 목소리견본: ['음성/C3.wav'] } : i === 1 ? { 감정부위: '눈 — 긴장한 동공' } : {}),
+    글자: [{ 글: '깨끗한 자막', 종류: '말자막', 크기: 66, 어디: 'C3', 만드는법: '단색 흰색 명조 자막' }],
+  });
+  const r좋음 = 돌리기([쓰기(d2, '컷표.json', JSON.stringify(좋은))]);
+  assert.ok(!r좋음.항목들.some((x) => x.등급 === '걸림' && /T36|T37|T38/.test(x.글)), `좋은 편에서 T36/37/38 오탐: ${JSON.stringify(r좋음.항목들.filter((x) => /T36|T37|T38/.test(x.글)))}`);
+
+  // 4) T37 지시문 단계 — C3.txt로 실제 컷표 C3에 바인딩해 립싱크대조가 실행되게 검증한다(A1 · A2 · A10 · CA3 · CA7 · GA9 · GA11 · GA12 · GA13 · GA14 · GA26)
+  const 지시문검사 = (파일글, 표변형) => {
+    const dir = 임시();
+    const 표복사 = JSON.parse(JSON.stringify(좋은));
+    if (표변형) 표변형(표복사, dir);
+    const 표경로 = 쓰기(dir, '컷표.json', JSON.stringify(표복사));
+    const txt = 쓰기(dir, 'C3.txt', 파일글);
+    return 돌리기([표경로, '--지시문', txt]);
+  };
+  const r무음 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: From 0.0 s to 3.5 s she sings in lip-sync.\nSOUND: No sound.');
+  assert.ok(r무음.항목들.some((x) => x.등급 === '걸림' && x.글.includes('No sound')), '무음 립싱크 지시문이 걸려야 한다');
+
+  // GA13 · A2: says 동사로 가사/초 없이 @오디오 1만 쓴 컷표 발성 컷 -> 걸림
+  const r가사없음 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: She says the line to @오디오 1.\nSOUND: Sync to @오디오 1.');
+  assert.ok(r가사없음.항목들.some((x) => x.등급 === '걸림' && x.글.includes('가사 · 대사')), `가사 없는 @오디오 립싱크 걸림 누락: ${JSON.stringify(r가사없음.항목들)}`);
+
+  // GA14 · A2 · A6 · CA6: ① 간판 따옴표 + 유효 구간 -> 가사 누락 걸림 / ② 유효 가사 + 단일 시각(At 1 s) -> 발화 초 구간 누락 걸림 / ③ 역전 구간(From 3 s to 1 s) -> 걸림
+  const r간판거짓 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: She points at the label "EXIT". From 0.40 s to 2.20 s she sings to @오디오 1.\nSOUND: Sync to @오디오 1.');
+  assert.ok(r간판거짓.항목들.some((x) => x.등급 === '걸림' && x.글.includes('따옴표 가사 · 대사')), `GB14 간판 따옴표 거짓 통과: ${JSON.stringify(r간판거짓.항목들)}`);
+
+  const r단일시각 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: At 0.4 s she blinks. At 1.0 s she sings "안녕" to @오디오 1.\nSOUND: Sync to @오디오 1.');
+  assert.ok(r단일시각.항목들.some((x) => x.등급 === '걸림' && x.글.includes('발화 초 구간')), `A6/CA6/GB13 단일 시각 거짓 통과: ${JSON.stringify(r단일시각.항목들)}`);
+
+  const r역전구간 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: From 3.0 s to 1.0 s she sings "안녕" to @오디오 1.\nSOUND: Sync to @오디오 1.');
+  assert.ok(r역전구간.항목들.some((x) => x.등급 === '걸림' && x.글.includes('발화 초 구간')), `GA9/GB13 역전 구간 거짓 통과: ${JSON.stringify(r역전구간.항목들)}`);
+
+  // GA11 · GA5 · GB15: 번호 없는 @오디오 및 SIGN: @오디오 1은 걸림
+  const r번호없음 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: From 0.40 s to 3.20 s she sings "맑은 아침 햇살" with @오디오.\nSOUND: Sync to @오디오.');
+  assert.ok(r번호없음.항목들.some((x) => x.등급 === '걸림' && x.글.includes('@오디오 1')), `번호 없는 @오디오 걸림 누락: ${JSON.stringify(r번호없음.항목들)}`);
+
+  // GA12 · CA6: 직접발성 컷에 SOUND: room tone only, no voices. -> T37 걸림
+  const r목소리억제 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: From 0.40 s to 3.20 s she speaks naturally.\nSOUND: room tone only, no voices.', (표) => {
+    delete 표.detail[2].목소리견본;
+    표.detail[2].직접발성 = true;
+  });
+  assert.ok(r목소리억제.항목들.some((x) => x.등급 === '걸림' && x.글.includes('T37') && x.글.includes('환경음')), `목소리 억제 T37 걸림 누락: ${JSON.stringify(r목소리억제.항목들)}`);
+
+  // B1 · CB1 · GB12 · GA14: 따옴표 안 문장부호("정말? 고마워") + Lead singing, no dialogue + 한 음절("가") 정상 통과
+  const r정상 = 지시문검사('@이미지 1 is the exact first frame.\nONE SINGLE CONTINUOUS SHOT.\nACTION: From 0.40 s to 3.20 s she sings "정말? 고마워" in exact lip-sync with @오디오 1.\nSOUND: Lead singing synced to @오디오 1, no dialogue.');
+  assert.ok(!r정상.항목들.some((x) => x.글.includes('컷표에 없는 판')), `C3.txt가 컷표 C3에 바인딩되지 않았다: ${JSON.stringify(r정상.항목들)}`);
+  assert.ok(!r정상.항목들.some((x) => x.등급 === '걸림' && x.글.includes('립싱크')), `B1/CB1/GB12 정상 립싱크 오탐: ${JSON.stringify(r정상.항목들)}`);
+
+  // A1 · B2 · CB4 · GA1 · GB11: 굽기전검사 직접 호출(가사 누락 · 무음 대사 · 소리설정='끔' 걸림, 노래에 맞춰 군무 비발성 통과)
+  const pyCheck = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import 컷연속성검사 as 검사
+print(json.dumps({
+  "가사누락": 검사.굽기전검사("ACTION: She sings in lip-sync to @오디오 1.\nSOUND: Sync to @오디오 1."),
+  "무음대사": 검사.굽기전검사('ACTION: From 0.5 s to 2.0 s she says "Go".\nSOUND: No sound'),
+  "소리끔주문": 검사.굽기전검사('ACTION: From 0.4 s to 2.2 s she sings "안녕" to @오디오 1.\nSOUND: Sync to @오디오 1.', 소리설정="끔"),
+  "군무참조": 검사.굽기전검사('ACTION: 0-4 s 노래에 맞춰 군무.\nSOUND: @오디오 1.'),
+}, ensure_ascii=False))
+`, path.join(__dirname, '..', 'tools')], { encoding: 'utf8' });
+  assert.equal(pyCheck.status, 0, pyCheck.stderr);
+  const 굽기결과 = JSON.parse(pyCheck.stdout);
+  assert.ok(굽기결과.가사누락.some(([등급, 말]) => 등급 === '걸림' && 말.includes('가사 · 대사')));
+  assert.ok(굽기결과.무음대사.some(([등급, 말]) => 등급 === '걸림' && 말.includes('T37')), `B2/GB11 무음 대사 누락: ${JSON.stringify(굽기결과.무음대사)}`);
+  assert.ok(굽기결과.소리끔주문.some(([등급, 말]) => 등급 === '걸림' && 말.includes('소리: 끔')), `GA1 소리 끔 주문 누락: ${JSON.stringify(굽기결과.소리끔주문)}`);
+  assert.ok(!굽기결과.군무참조.some(([, 말]) => 말.includes('립싱크')), `CB4 노래에 맞춰 군무 오탐: ${JSON.stringify(굽기결과.군무참조)}`);
+});
+
+test('T36 · T37 · T38 2차 경계 회귀 — 표준 흰색 문구 · #FFFF00 · #FFFFFF · 부정 발성 · 끝그림인물 · _판.json · 짧은편 7초 · seq띠 · 클로즈풀이 · 승전결 인서트(A3~A9 · CA4~CA9 · GA7~GA21)', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 틀경로 = path.join(__dirname, '..', 'docs', '마케팅', '제작양식', '영상양식', '컷표_틀.json');
+  const 기본틀 = () => JSON.parse(fs.readFileSync(틀경로, 'utf8'));
+
+  // 1) T38(A3 · CA4 · CA6 · CB7 · GA9 · GA21 · GB21 · GB22 · GB25): 표준 문구·금지 표현 통과, #fc0·뮤직 강조 노랑 걸림, 강조예외 면제(CA5)
+  const dT38 = 임시();
+  const sT38 = 기본틀();
+  sT38.편.만든날 = '2026-12-08';
+  sT38.컨셉 = '뮤직비디오';
+  sT38.글자 = [
+    { 글: '표준 감동홍보', 종류: '말자막', 크기: 66, 어디: 'C1', 만드는법: '단색 흰색 명조(노랑 · 금색 강조 금지), #FFFFFF 명조' },
+    { 글: '표준 코믹', 종류: '말자막', 크기: 66, 어디: 'C2', 만드는법: '단색 흰 글(노란색 강조를 사용하지 않는다 · no yellow or gold highlights · 노래방 자막처럼 보이지 않게)' },
+    { 글: '나쁜 헥스조사', 종류: '말자막', 크기: 66, 어디: 'C3', 만드는법: '#fc0으로 단어를 강조' },
+    { 글: '나쁜 테두리', 종류: '말자막', 크기: 66, 어디: 'C4', 만드는법: '노란색 강조 테두리 없이' },
+    { 글: '뮤직 노랫말 강조', 종류: '강조', 어디: 'C1', 만드는법: '핵심 어절 노란색 강조' },
+    { 글: '예외 승인', 종류: '말자막', 크기: 66, 어디: 'C2', 만드는법: '핵심 어절 노란색 강조', 강조예외: '공고 브랜드 포인트 지정' },
+  ];
+  const rT38 = 돌리기([쓰기(dT38, '컷표.json', JSON.stringify(sT38))]);
+  const t38걸림 = rT38.항목들.filter((x) => x.등급 === '걸림' && x.글.includes('T38'));
+  assert.equal(t38걸림.length, 3, `T38 정확히 3건(글자 3·4·5)만 걸려야 한다: ${JSON.stringify(t38걸림)}`);
+  assert.deepEqual(t38걸림.map((x) => x.컷), ['글자 3', '글자 4', '글자 5']);
+
+  // 2) T37(A7 · A8 · B3 · B5 · CB3 · GA15 · GB12 · GB13 · GB14 · GB16~GB20): 2원소 원고 단독 검증(GA15) · 모순 차단(GB12) · 혼합 내레이션(GB13) · 듣기 제외(GB14)
+  const dT37 = 임시();
+  const sT37 = 기본틀();
+  sT37.편.만든날 = '2026-12-08';
+  sT37.소리 = { 목소리: '내레이션과 현장 대사', 원고: [['C3', '야 거기 서']] };
+  sT37.detail[0].인물 = []; sT37.detail[0].끝그림인물 = ['수아']; sT37.detail[0].line = '가수가 노래한다'; // GA7 · GB20 -> 걸림
+  sT37.detail[1].line = '상대의 대사를 듣는다'; sT37.detail[1].소리 = '대사 · 노래 없이 눈빛만'; // CB3 · GB14 -> 통과
+  sT37.detail[2].line = '카메라를 응시한다'; sT37.detail[2].소리 = '현장음'; // GA15: 2원소 원고만으로 C3 발성 판정!
+  sT37.detail[3].인물 = ['수아']; sT37.detail[3].line = '카메라를 응시한다'; sT37.detail[3].소리 = '현장음'; sT37.detail[3].dur = 4.5; sT37.detail[3].길이 = 8;
+  sT37.detail.push({ ...JSON.parse(JSON.stringify(sT37.detail[1])), cut: 'C5', t: 16, dur: 2, 화면밖소리: true, 직접발성: true }); // GB12 모순
+  fs.mkdirSync(path.join(dT37, '영상지시문'), { recursive: true });
+  쓰기(dT37, path.join('영상지시문', '_판.json'), JSON.stringify({ C4: { 목소리견본: ['음성/C4.wav'] } }));
+  const rT37 = 돌리기([쓰기(dT37, '컷표.json', JSON.stringify(sT37))]);
+  const t37걸림 = rT37.항목들.filter((x) => x.등급 === '걸림' && x.글.includes('T37'));
+  assert.ok(t37걸림.some((x) => x.컷 === 'C1' && x.글.includes('목소리견본')), `GA7/GB20 노래한다 누락: ${JSON.stringify(t37걸림)}`);
+  assert.ok(!t37걸림.some((x) => x.컷 === 'C2'), `CB3/GB14 듣기·목록부정 오탐: ${JSON.stringify(t37걸림)}`);
+  assert.ok(t37걸림.some((x) => x.컷 === 'C3' && x.글.includes('목소리견본')), `GA15/GB13 2원소 원고+내레이션과 현장 대사 누락: ${JSON.stringify(t37걸림)}`);
+  assert.ok(!t37걸림.some((x) => x.컷 === 'C4' && x.글.includes('직접발성')), `GA16 _판.json 견본 오탐: ${JSON.stringify(t37걸림)}`);
+  assert.ok(t37걸림.some((x) => x.컷 === 'C4' && x.글.includes('8초')), `B5/CB3/GB16 _판.json 단독 견본 8초 걸림 누락: ${JSON.stringify(t37걸림)}`);
+  assert.ok(t37걸림.some((x) => x.컷 === 'C5' && x.글.includes('모순')), `GB12 화면밖소리+직접발성 모순 누락: ${JSON.stringify(t37걸림)}`);
+
+  // 3) T36(CA5 · CA6 · CA9 · CB8 · GA16~GA20 · GB20~GB24 · A9): 총 11.8초(<12초) 짧은편 단일 7초 걸림(GA16) · 멈춤 비춤(CB8) · 입구/거울(GB20) · 호흡예외(CA5)
+  const dShort7 = 임시();
+  const sShort7 = 기본틀();
+  sShort7.편.만든날 = '2026-12-08';
+  sShort7.컨셉 = '뮤직비디오';
+  const baseS7 = sShort7.detail[0];
+  sShort7.seq = [['C1', '0', '기', '1'], ['C2', '4.8', '결', '2']];
+  sShort7.detail = [
+    { ...JSON.parse(JSON.stringify(baseS7)), cut: 'C1', t: 0, dur: 4.8, in: 0.2, out: 5.0, 움직임: '카메라 멈춤', 구도: '눈높이 맞춤', 시작그림: '정지/C1.png' }, // CB8: 멈춤·맞춤은 춤 아님(≤5.0 통과)
+    { ...JSON.parse(JSON.stringify(baseS7)), cut: 'C2', t: 4.8, dur: 7.0, in: 0.2, out: 7.2, 시작그림: '정지/C2.png' }, // GA16: 총 11.8초(<12초) 짧은편 단일 7초 걸림
+  ];
+  const rShort7 = 돌리기([쓰기(dShort7, '컷표.json', JSON.stringify(sShort7))]);
+  assert.ok(rShort7.항목들.some((x) => x.등급 === '걸림' && x.컷 === 'C2' && x.글.includes('7초')), 'GA16 <12초 짧은편 단일 7초 걸림 누락');
+  assert.ok(!rShort7.항목들.some((x) => x.등급 === '걸림' && x.컷 === 'C1' && x.글.includes('4.5초')), 'CB8 카메라 멈춤/눈높이 맞춤이 춤으로 오탐됨');
+  const dShort6 = 임시();
+  const sShort6 = 기본틀();
+  sShort6.편.만든날 = '2026-12-08';
+  const baseS6 = sShort6.detail[0];
+  sShort6.seq = []; sShort6.detail = [];
+  for (let i = 0; i < 6; i++) {
+    const cut = `C${i + 1}`;
+    sShort6.seq.push([cut, (i * 1.6).toFixed(1), '승', `컷 ${i + 1}`]);
+    sShort6.detail.push({ ...JSON.parse(JSON.stringify(baseS6)), cut, t: i * 1.6, dur: 1.6, in: 0.2, out: 1.8, 시작그림: `정지/${cut}.png`, 앵글: { 크기: '전신', 높이: '눈높이', 방향: '정면', 렌즈: 35, 기법: ['고정'], 까닭: '테스트' } });
+  }
+  const rShort6 = 돌리기([쓰기(dShort6, '컷표.json', JSON.stringify(sShort6))]);
+  assert.ok(rShort6.항목들.some((x) => x.등급 === '걸림' && x.글.includes('T36') && x.글.includes('4분의 1')), `GB24 9.6초 6컷 전신 클로즈 0 걸림 누락`);
+
+  const dTight = 임시();
+  const sTight = 기본틀();
+  sTight.편.만든날 = '2026-12-08';
+  sTight.감정흐름 = { 기: { 갈래: '애', 세기: 2 }, 승: { 갈래: '긴장', 세기: 3 }, 전: { 갈래: '긴장', 세기: 5 }, 결: { 갈래: '희', 세기: 4 } };
+  const baseD = sTight.detail[0];
+  sTight.seq = []; sTight.detail = [];
+  const 띠목록 = ['기', '기', '승-긴장', '승', '전', '전', '결', '결'];
+  for (let i = 0; i < 8; i++) {
+    const cut = `C${i + 1}`;
+    sTight.seq.push([cut, String(i * 4), 띠목록[i], `컷 ${i + 1}`]);
+    sTight.detail.push({
+      ...JSON.parse(JSON.stringify(baseD)),
+      cut, t: i * 4, dur: 4, in: 0.4, out: 4.4, 시작그림: `정지/${cut}.png`,
+      앵글: { 크기: i === 2 ? '극접' : '클로즈', 높이: '눈높이', 방향: '정면', 렌즈: 50, 기법: ['고정'], 까닭: i === 2 ? '건물 입구를 보여 준다' : '얼굴 반응' },
+      line: i === 2 ? '건물 입구' : '숨을 고른다',
+      감정부위: i === 0 ? '어깨 — 긴장' : undefined,
+    });
+    delete sTight.detail[i].band;
+  }
+  const rTight = 돌리기([쓰기(dTight, '컷표.json', JSON.stringify(sTight))]);
+  const t36Tight = rTight.항목들.filter((x) => x.등급 === '걸림' && x.글.includes('T36'));
+  assert.ok(t36Tight.some((x) => x.글.includes('2.8초 아래')), `GA18 seq 띠 짧은 컷 걸림 누락`);
+  assert.ok(t36Tight.some((x) => x.글.includes('승 · 전 · 결에 눈')), `GB22 '건물 입구'가 입 인서트로 오인됨: ${JSON.stringify(t36Tight)}`);
+
+  // CA6 · GB20 · CA5: 보통 '클로즈' 2.0초와 '클로즈 — 입구'는 인서트 불인정, '클로즈 — 거울'/'클로즈 — 눈'은 인정, 호흡예외는 주의 완화
+  const dPlainClose = 임시();
+  const sPlainClose = JSON.parse(JSON.stringify(sTight));
+  sPlainClose.detail[3].dur = 2.0;
+  sPlainClose.detail[3].앵글.크기 = '클로즈 — 입구';
+  const rPlainClose = 돌리기([쓰기(dPlainClose, '컷표.json', JSON.stringify(sPlainClose))]);
+  assert.ok(rPlainClose.항목들.some((x) => x.등급 === '걸림' && x.글.includes('승 · 전 · 결에 눈')), `CA6/GB20 '클로즈 — 입구'가 인서트로 오인됨`);
+
+  const dMirrorAngle = 임시();
+  const sMirrorAngle = JSON.parse(JSON.stringify(sTight));
+  sMirrorAngle.detail[3].dur = 2.0;
+  sMirrorAngle.detail[3].앵글.크기 = '클로즈 — 거울';
+  const rMirrorAngle = 돌리기([쓰기(dMirrorAngle, '컷표.json', JSON.stringify(sMirrorAngle))]);
+  assert.ok(!rMirrorAngle.항목들.some((x) => x.글.includes('승 · 전 · 결에 눈')), `GB20 '클로즈 — 거울'이 인서트로 인정되지 않음`);
+
+  const dEx = 임시();
+  const sEx = JSON.parse(JSON.stringify(sTight));
+  sEx.호흡예외 = '의도적 명상 롱테이크';
+  const rEx = 돌리기([쓰기(dEx, '컷표.json', JSON.stringify(sEx))]);
+  assert.ok(!rEx.항목들.some((x) => x.등급 === '걸림' && x.글.includes('T36')), `CA5 호흡예외 걸림 완화 실패: ${JSON.stringify(rEx.항목들.filter((x) => x.글.includes('T36')))}`);
+
+  // GB21: 승 구간에 '클로즈 — 눈'(감정부위 미기재)이 있으면 눈 인서트로 인정된다
+  const dEyeAngle = 임시();
+  const sEyeAngle = JSON.parse(JSON.stringify(sTight));
+  sEyeAngle.detail[3].dur = 2.0;
+  sEyeAngle.detail[3].앵글.크기 = '클로즈 — 눈';
+  const rEyeAngle = 돌리기([쓰기(dEyeAngle, '컷표.json', JSON.stringify(sEyeAngle))]);
+  assert.ok(!rEyeAngle.항목들.some((x) => x.글.includes('승 · 전 · 결에 눈')), `GB21 '클로즈 — 눈'이 눈 인서트로 인정되지 않음`);
+
+  // A9: 잔잔한 32초 편(긴장 갈래 없고 전 세기 <= 기 세기, 2.0초 짧은 컷 있음)은 긴장 인서트 오탐 없음
+  const dCalm = 임시();
+  const sCalm = JSON.parse(JSON.stringify(sTight));
+  sCalm.감정흐름 = { 기: { 갈래: '애', 세기: 3 }, 승: { 갈래: '애', 세기: 3 }, 전: { 갈래: '희', 세기: 3 }, 결: { 갈래: '락', 세기: 2 } };
+  sCalm.detail[3].dur = 2.0; sCalm.detail[4].dur = 2.5;
+  const rCalm = 돌리기([쓰기(dCalm, '컷표.json', JSON.stringify(sCalm))]);
+  assert.ok(!rCalm.항목들.some((x) => x.글.includes('승 · 전 · 결에 눈')), `A9 잔잔한 편에서 긴장 인서트 오탐: ${JSON.stringify(rCalm.항목들)}`);
+});
+
+test('T37 3차 경계 회귀 — 연결판 소리끔 · 판길이 · 대안판 _판.json · 무목소리 · 작은따옴표 · 파일명 · 역순구간 · 크레딧내기 GA3~GA5(B1~B5 · CB1~CB9 · GA3~GA5 · GB9~GB19)', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const pyOut = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
+import contextlib, importlib.util, io, json, os, shutil, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import 컷연속성검사 as 검사
+spec = importlib.util.spec_from_file_location("credit", sys.argv[2]); cr = importlib.util.module_from_spec(spec); spec.loader.exec_module(cr)
+d = Path(tempfile.mkdtemp(prefix="synk-r3-"))
+try:
+    seq = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
+    seq["편"]["만든날"] = "2026-12-08"
+    seq["detail"][0]["직접발성"] = True
+    seq["detail"][1]["line"] = "대기한다"
+    (d / "영상지시문").mkdir()
+    (d / "영상지시문" / "_판.json").write_text(json.dumps({"C2b": {"목소리견본": ["v.wav"]}}, ensure_ascii=False), encoding="utf-8")
+    # B2/CB1/GB9: 연결판 --지시문에서 _순서.json 소리: 끔 전달
+    pack = d / "꾸러미"
+    (pack / "001_C1").mkdir(parents=True)
+    (pack / "001_C1" / "지시문.txt").write_text('@이미지 1 is the exact first frame.\nACTION: From 0.4 s to 2.0 s she says "안녕".\nSOUND: Live voice.', encoding="utf-8")
+    (pack / "_순서.json").write_text(json.dumps([{"id": "C1", "폴더": "001_C1", "길이": 5, "소리": "끔", "파일": []}], ensure_ascii=False), encoding="utf-8")
+    r_link = 검사.결과()
+    검사.지시문항목(seq, r_link, [str(pack)], 폴더=d)
+    # GA3/GA4/GA5: 크레딧내기 9초 립싱크 · @오디오 1 누락 첨부 · 검사 후 변조 차단
+    p2 = d / "pack2"
+    (p2 / "001_X1").mkdir(parents=True)
+    (p2 / "001_X1" / "1_시작.png").write_bytes(b"png")
+    (p2 / "001_X1" / "4_목소리1.wav").write_bytes(b"wav")
+    good_prompt = '@이미지 1 is the exact first frame.\nACTION: From 0.4 s to 2.6 s she sings "안녕" to @오디오 1.\nSOUND: Sync to @오디오 1.'
+    (p2 / "001_X1" / "지시문.txt").write_text(good_prompt, encoding="utf-8")
+    b9 = {"id": "X1", "폴더": "001_X1", "길이": 9, "비율": "16:9", "소리": "켬", "파일": ["1_시작.png", "4_목소리1.wav"], "판 수": 1, "순서": 1}
+    b_noaud = {**b9, "길이": 5, "파일": ["1_시작.png"]}
+    b_ok = {**b9, "길이": 5}
+    def run_gb(b):
+        with contextlib.redirect_stdout(io.StringIO()):
+            try: cr.굽기전([(str(p2), b)]); return "ok"
+            except SystemExit as e: return str(e)
+    res_9s = run_gb(b9)
+    res_noaud = run_gb(b_noaud)
+    res_ok = run_gb(b_ok)
+    (p2 / "001_X1" / "지시문.txt").write_text(good_prompt.replace("SOUND: Sync to @오디오 1.", "SOUND: No sound."), encoding="utf-8")
+    try:
+        cr.run_one("fake", str(p2), str(d / "out"), b_ok, 10)
+        toctou = "missed"
+    except RuntimeError as e:
+        toctou = str(e)
+    print(json.dumps({
+      "연결소리끔": [x["글"] for x in r_link.항목들 if x["등급"] == "걸림"],
+      "대안견본": 검사.립싱크대조(seq, ["C2"], "ACTION: She sings.\nSOUND: Singing.", 폴더=d, 판id="C2b", 판길이=5),
+      "판길이초과": 검사.립싱크대조(seq, ["C1"], 'ACTION: From 10 to 12 s she sings "가" to @오디오 1.\nSOUND: Sync to @오디오 1.', 폴더=d, 판길이=4),
+      "한국어무목소리": 검사._무목소리인가("SOUND: 바람 소리, 대사 없음"),
+      "단수인간무목소리": 검사._무목소리인가("SOUND: Ambient wind, no human voice."),
+      "앞여유허용": 검사._무목소리인가("SOUND: No sound for the first 0.4 seconds, then lead vocals."),
+      "영어부정": 검사.립싱크지시문("ACTION: Lips closed, no talking.\nSOUND: No sound."),
+      "작은따옴간판": 검사.립싱크지시문("ACTION: A neon sign saying 'OPEN' glows. From 0.40 s to 2.80 s she sings in lip-sync with @오디오 1.\nSOUND: Sync to @오디오 1.", 발성컷=True),
+      "작은따옴가사": 검사.립싱크지시문("ACTION: From 0.40 s to 2.80 s she sings 'Go! Come back!' with @오디오 1.\nSOUND: Sync to @오디오 1.", 발성컷=True),
+      "파일명거절": 검사.립싱크지시문('ACTION: She sings to @오디오 1.\nSOUND: Play @오디오 1 file "scratch.wav" from 0.4 to 2 s.', 발성컷=True),
+      "혼합역순": 검사.립싱크지시문('ACTION: From 0.4 to 2.0 s she says "안녕" and from 8 to 7 s she says "잘가" with @오디오 1.\nSOUND: Sync to @오디오 1.', 발성컷=True),
+      "크레딧9초": res_9s,
+      "크레딧첨부누락": res_noaud,
+      "크레딧정상": res_ok,
+      "크레딧변조": toctou,
+      "화면밖모순립싱크": 검사.립싱크지시문('ACTION: From 0.4 s to 2.5 s she sings "가" in lip-sync with @오디오 1.\nSOUND: No sound.', 화면밖전용=True),
+      "직접발성환경음만": 검사.립싱크지시문('ACTION: She walks calmly down the street.\nSOUND: street ambience.', 발성컷=True),
+      "발성컷거짓권위": 검사.직접발성컷(seq, {"cut": "C9", "인물": ["수아"], "발성컷": False, "line": "노래를 부른다"}),
+      "직접발성거짓유지": 검사.직접발성컷(seq, {"cut": "C9", "인물": ["수아"], "직접발성": False, "line": "관객에게 말한다"}),
+      "영어목록부정": 검사.립싱크지시문('ACTION: No dialogue or lip-sync.\nSOUND: No sound.'),
+      "쉼표여유정상": 검사.립싱크지시문('ACTION: 0.0~0.4초 숨을 고르고, 0.4~3.2초 @오디오 1에 맞춰 "빛나는 밤"을 노래하고, 3.2~3.6초 웃는다.\nSOUND: @오디오 1 보컬, 다른 목소리 없음.', 발성컷=True, 견본있음=True, 판길이=3.6),
+      "빈보이스거절": 검사.립싱크지시문('ACTION: She speaks.\nVOICE:\nSOUND: Street ambience.', 발성컷=True),
+      "공백따옴거절": 검사.립싱크지시문('ACTION: From 0.4 s to 2.2 s she sings " " with @오디오 1.\nSOUND: Sync to @오디오 1.', 발성컷=True, 견본있음=True, 판길이=3.0),
+      "부동여유허용": 검사.립싱크지시문('ACTION: From 0.4 s to 1.8 s she sings "가" with @오디오 1.\nSOUND: Sync to @오디오 1.', 발성컷=True, 견본있음=True, 판길이=2.0),
+      "음수구간거절": 검사.립싱크지시문('ACTION: -0.40–2.10 s she sings "가" with @오디오 1.\nSOUND: Sync to @오디오 1.', 발성컷=True, 견본있음=True, 판길이=4.0),
+      "NOT줄무시": 검사.립싱크지시문('ACTION: She rolls her eyes.\nNOT: singing or speaking.\nSOUND: No sound.'),
+      "대사관비발성": 검사.직접발성컷(seq, {"cut": "C9", "인물": ["수아"], "line": "아이와 엄마가 대사관에 들어간다."}),
+      "노래따라부름": 검사.직접발성컷(seq, {"cut": "C9", "인물": ["수아"], "line": "주인공이 노래를 따라 부른다"}),
+    }, ensure_ascii=False))
+finally:
+    shutil.rmtree(d, ignore_errors=True)
+`, path.join(__dirname, '..', 'tools'), path.join(__dirname, '..', 'docs', '마케팅', 'PULSE_포트폴리오_제작준비_20261012', '시댄스무제한', '크레딧내기.py'), path.join(__dirname, '..', 'docs', '마케팅', '제작양식', '영상양식', '컷표_틀.json')], { encoding: 'utf8' });
+  assert.equal(pyOut.status, 0, pyOut.stderr);
+  const o = JSON.parse(pyOut.stdout);
+  assert.ok(o.연결소리끔.some((s) => s.includes('소리: 끔')), `B2/CB1/GB9 연결판 소리 끔 누락: ${JSON.stringify(o.연결소리끔)}`);
+  assert.ok(o.대안견본.some(([g, s]) => g === '걸림' && s.includes('@오디오 1')), `GB11/GB17 대안판 C2b 견본 @오디오 1 걸림 누락: ${JSON.stringify(o.대안견본)}`);
+  assert.ok(o.판길이초과.some(([g, s]) => g === '걸림' && s.includes('판 길이')), `GB10/GB17 판 길이 4초 초과 발화 걸림 누락: ${JSON.stringify(o.판길이초과)}`);
+  assert.equal(o.한국어무목소리, true, 'B1/GB16 대사 없음 차단');
+  assert.equal(o.단수인간무목소리, true, 'B1/CB5/GB16 no human voice 차단');
+  assert.equal(o.앞여유허용, false, 'GB17 앞 0.4초 무음 허용');
+  assert.deepEqual(o.영어부정, [], `CB4 no talking 오탐: ${JSON.stringify(o.영어부정)}`);
+  assert.ok(o.작은따옴간판.some(([, s]) => s.includes('따옴표 가사')), `B5/GB19 작은따옴 간판 거짓 통과: ${JSON.stringify(o.작은따옴간판)}`);
+  assert.deepEqual(o.작은따옴가사, [], `GB19 작은따옴 가사 오탐: ${JSON.stringify(o.작은따옴가사)}`);
+  assert.ok(o.파일명거절.some(([, s]) => s.includes('따옴표 가사')), `GB18 scratch.wav 파일명 거짓 통과: ${JSON.stringify(o.파일명거절)}`);
+  assert.ok(o.혼합역순.some(([, s]) => s.includes('발화 초 구간')), `GB18 둘째 역순 구간 거짓 통과: ${JSON.stringify(o.혼합역순)}`);
+  assert.match(o.크레딧9초, /멈춤/, 'GA3 크레딧내기 9초 립싱크 차단');
+  assert.match(o.크레딧첨부누락, /멈춤/, 'GA4 크레딧내기 @오디오 1 첨부 누락 차단');
+  assert.equal(o.크레딧정상, 'ok', `크레딧내기 정상 5초 립싱크 통과 실패: ${o.크레딧정상}`);
+  assert.match(o.크레딧변조, /굽기 전 검사 뒤에/, `GA5 검사 후 변조 차단 실패: ${o.크레딧변조}`);
+  assert.ok(o.화면밖모순립싱크.some(([, s]) => s.includes('모순')), `Fable r4 P1 #1 화면밖소리+lip-sync 모순 차단 누락: ${JSON.stringify(o.화면밖모순립싱크)}`);
+  assert.ok(o.직접발성환경음만.some(([, s]) => s.includes('VOICE')), `Fable r4 P1 #2 직접발성 환경음 우회 차단 누락: ${JSON.stringify(o.직접발성환경음만)}`);
+  assert.equal(o.발성컷거짓권위, false, '발성컷: false 권위 존중');
+  assert.equal(o.직접발성거짓유지, true, 'GC11 직접발성: false여도 말하는 사람 컷은 견본 검사 대상 유지');
+  assert.deepEqual(o.영어목록부정, [], `CC1/GC4 No dialogue or lip-sync 오탐: ${JSON.stringify(o.영어목록부정)}`);
+  assert.deepEqual(o.쉼표여유정상, [], `C1/C3 쉼표 앞뒤 여유·다른 목소리 없음 오탐: ${JSON.stringify(o.쉼표여유정상)}`);
+  assert.ok(o.빈보이스거절.some(([, s]) => s.includes('VOICE')), `GC5 빈 VOICE 줄 우회 차단 누락: ${JSON.stringify(o.빈보이스거절)}`);
+  assert.ok(o.공백따옴거절.some(([, s]) => s.includes('따옴표 가사')), `GC17 공백 따옴표 거짓 통과: ${JSON.stringify(o.공백따옴거절)}`);
+  assert.deepEqual(o.부동여유허용, [], `GC16 2.0-1.8 부동소수점 여유 오탐: ${JSON.stringify(o.부동여유허용)}`);
+  assert.ok(o.음수구간거절.some(([, s]) => s.includes('음수')), `GC15 음수 시작 구간 거짓 통과: ${JSON.stringify(o.음수구간거절)}`);
+  assert.deepEqual(o.NOT줄무시, [], `GC18 NOT: 금지 줄 발성 오탐: ${JSON.stringify(o.NOT줄무시)}`);
+  assert.equal(o.대사관비발성, false, 'GC23 대사관 오탐 차단');
+  assert.equal(o.노래따라부름, true, 'C4 노래를 따라 부른다 누락 차단');
 });

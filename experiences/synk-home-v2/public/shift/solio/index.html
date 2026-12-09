@@ -7,17 +7,19 @@
 <meta name="description" content="3,000시간과 5천만 원어치 시행착오를 솔리오 하나에 담았습니다. 복잡한 세팅 없이 목표만 정하면 실행까지 이어집니다.">
 <link rel="canonical" href="https://synk.im/shift/solio/">
 <meta property="og:type" content="website"><meta property="og:url" content="https://synk.im/shift/solio/"><meta property="og:title" content="솔리오 | 1인 사장님 AI 사무실 PC 앱 | SYNK SHIFT"><meta property="og:description" content="3,000시간과 5천만 원어치 시행착오를 솔리오 하나에 담았습니다. 복잡한 세팅 없이 목표만 정하면 실행까지 이어집니다.">
-<meta property="og:image" content="https://synk.im/assets/v12/og/home-ko.jpg?v=d1dfd7e91944"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="https://synk.im/assets/v13/og/shift-ko.jpg?v=07ab359db4"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml"><link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
 <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/v13/lando.css?v=d00961db84b6">
+<link rel="stylesheet" href="/assets/v13/lando.css?v=6861a767413b">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script defer src="/assets/v13/site.js?v=b8bd7377025c"></script>
+<script defer src="/assets/v13/diag-handoff.js?v=2bc6803a6098"></script>
 <script>(function(c,l,a,r,i,t,y){if(c.location.hostname!=="synk.im"||c.navigator.webdriver)return;c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y)})(window,document,"clarity","script","z67ez8kfp3");</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://synk.im/#org","name":"SYNK","url":"https://synk.im/","email":"hello@synk.im"},{"@type":"SoftwareApplication","@id":"https://synk.im/shift/solio/#app","name":"솔리오","alternateName":"SOLIO","url":"https://synk.im/shift/solio/","inLanguage":"ko","applicationCategory":"BusinessApplication","operatingSystem":"Windows 64비트, macOS 13 이상","publisher":{"@id":"https://synk.im/#org"},"description":"흩어진 할 일을 급한 순서로 줄 세우고 부서마다 AI 직원이 하는 일을 한 화면에 모아 보는 1인 사장님 AI 사무실 PC 앱입니다.","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW","description":"회원 무료 미리보기판"}},{"@type":"FAQPage","@id":"https://synk.im/shift/solio/#faq","url":"https://synk.im/shift/solio/","inLanguage":"ko","mainEntity":[{"@type":"Question","name":"솔리오는 어떤 앱입니까?","acceptedAnswer":{"@type":"Answer","text":"흩어진 할 일을 급한 순서로 줄 세우고, 부서마다 AI 직원이 무엇을 하고 있는지 한 화면에 모아 보는 1인 사장님 AI 사무실 PC 앱입니다."}},{"@type":"Question","name":"어떤 컴퓨터에서 쓸 수 있습니까?","acceptedAnswer":{"@type":"Answer","text":"Windows 64비트와 macOS 13 이상에서 쓰는 미리보기판이며 회원은 무료입니다. 정식 출시는 2027년 2월이며 사전예약을 받고 있습니다."}},{"@type":"Question","name":"설치 전에 미리 체험해 볼 수 있습니까?","acceptedAnswer":{"@type":"Answer","text":"로그인 없이 내 업무 1건을 3분 안에 AI로 줄여 보는 웹 체험(https://synk.im/shift/ai-one-task/)을 먼저 해 보실 수 있습니다."}}]}]}</script>
 </head>
 <body>
-<main id="main">
+<main id="main" data-handoff-target="shift">
 <section class="say page short" aria-label="01 솔리오">
   <header class="top">
     <a class="logo" href="/"><img width="109" height="27" src="/assets/v13/img/synk-master-white.svg" alt="SYNK" decoding="async"></a>
@@ -33,6 +35,7 @@
 <section class="band of" id="tour" aria-labelledby="tr-t">
   <div class="wrap">
     <h2 id="tr-t" class="sr">솔리오 실제 화면 6대 기능</h2>
+    <div class="diag-bar" id="diagBanner" role="status" hidden></div>
     <div class="tour" data-tour style="margin-top:0">
       <div class="tour-tabs" role="tablist" aria-label="솔리오 6대 기능"><button type="button" role="tab" id="st-tab-1" aria-controls="st-panel-1" aria-selected="true" tabindex="0"><span class="n">01</span>한 번에 처리</button><button type="button" role="tab" id="st-tab-2" aria-controls="st-panel-2" aria-selected="false" tabindex="-1"><span class="n">02</span>사무실</button><button type="button" role="tab" id="st-tab-3" aria-controls="st-panel-3" aria-selected="false" tabindex="-1"><span class="n">03</span>사업계획서 심사</button><button type="button" role="tab" id="st-tab-4" aria-controls="st-panel-4" aria-selected="false" tabindex="-1"><span class="n">04</span>원클릭 백업</button><button type="button" role="tab" id="st-tab-5" aria-controls="st-panel-5" aria-selected="false" tabindex="-1"><span class="n">05</span>보안</button><button type="button" role="tab" id="st-tab-6" aria-controls="st-panel-6" aria-selected="false" tabindex="-1"><span class="n">06</span>구독 관리</button></div>
       <div class="tour-panel" id="st-panel-1" role="tabpanel" aria-labelledby="st-tab-1"><picture><source media="(max-width:860px)" srcset="/assets/v11/solio-tour-todo-m-20261127.webp" width="820" height="640"><img src="/assets/v11/solio-tour-todo-20261127.webp" alt="솔리오의 한 번에 처리 화면" width="1440" height="820" decoding="async"></picture><div><span class="n">01 / 06</span><h3>한 번에 처리</h3><p>흩어진 할 일을 급한 순서로 줄 세웁니다. 단추 하나로 1순위부터 한 장씩 끝냅니다.</p></div></div>
@@ -66,7 +69,7 @@
       <div class="hof-side"><p class="lede">회원은 무료이며 Windows 64비트와 macOS 13 이상에서 쓰는 미리보기판입니다.</p></div>
     </div>
     <div class="plats" data-platform-downloads><a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.44/SYNK-Platform-Preview-0.5.44-Signal-win-x64.exe"><span class="pl"><b>Windows용 다운로드</b><small>Preview 0.5.44</small></span><i aria-hidden="true">↓</i></a><a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.44/SYNK-Platform-Preview-0.5.44-Signal-mac-arm64.dmg"><span class="pl"><b>Mac용 Apple Silicon</b><small>Preview 0.5.44</small></span><i aria-hidden="true">↓</i></a><a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.44/SYNK-Platform-Preview-0.5.44-Signal-mac-x64.dmg"><span class="pl"><b>Mac용 Intel</b><small>Preview 0.5.44</small></span><i aria-hidden="true">↓</i></a></div>
-    <p class="pf-more"><a href="/account/platform.html#home">웹에서 열기 <i aria-hidden="true">→</i></a><a href="https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.44" target="_blank" rel="noopener">파일 확인값(SHA-256) <i aria-hidden="true">↗</i></a></p>
+    <p class="pf-more"><a href="/account/platform.html#home">웹에서 열기 <i aria-hidden="true">→</i></a><a href="https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.44" target="_blank" rel="noopener">파일 확인값(SHA-256) <i aria-hidden="true">↗</i></a><a href="/shift/ai-one-task/">내 업무 3분 웹 체험 해 보기 <i aria-hidden="true">→</i></a></p>
     <details class="pf-help"><summary>설치 안내</summary><ul><li><b>Windows</b><span>받은 SYNK-Platform-Preview 파일을 엽니다. 「Windows의 PC 보호」가 나오면 「추가 정보」를 누르고 「실행」을 누릅니다. 미리보기판이라 아직 정식 코드 서명 전이어서 나오는 화면입니다.</span></li><li><b>Mac</b><span>왼쪽 위 Apple 메뉴에서 이 Mac에 관하여를 열어 칩을 확인합니다. 받은 DMG를 열고 SYNKPlatformPreview를 Applications 폴더로 끌어 놓은 뒤 응용 프로그램에서 엽니다. 처음 열 때 확인 창이 나오면 시스템 설정의 개인정보 보호 및 보안에서 「그래도 열기」를 누릅니다. 아직 Apple 공증 전이어서 나오는 화면입니다.</span></li></ul></details>
   </div>
 </section>

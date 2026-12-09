@@ -52,15 +52,26 @@ const 후보장부 = (dir, 후보) => {
 };
 
 // ─────────────────────────────── 등록 ───────────────────────────────
-test('틀.json 「다른틀」에 두 전용 편틀 접두가 걸리고 기존 노래 · 퀴즈 · 예외는 그대로다', () => {
+test('틀.json 「다른틀」에 전용 편틀 접두 7종(공용 새편.js와 실사폴더꼴 1:1 동치)이 걸리고 기존 노래 · 퀴즈 · 예외는 그대로다', async () => {
+  const { 실사폴더꼴 } = await 들이기(오팔린틀);
   const 틀 = 틀읽기();
   assert.equal(틀.다른틀.LAB_손글씨이름_, 'docs/마케팅/LAB_손글씨이름틀/틀/새편.mjs');
-  assert.equal(틀.다른틀.LAB_오팔린_, 'docs/마케팅/LAB_오팔린틀/틀/새편.mjs');
+  for (const 접두 of ['LAB_리벳', 'LAB_녹틴', 'LAB_PULSE_', 'LAB_윤슬_', 'LAB_노아_', 'LAB_시우_', 'LAB_오팔린']) {
+    assert.equal(틀.다른틀[접두], 'docs/마케팅/LAB_오팔린틀/틀/새편.mjs', 접두);
+  }
   assert.equal(틀.다른틀.LAB_노래_, 'docs/마케팅/LAB_노래틀/틀/새편.mjs');
   assert.equal(틀.다른틀.LAB_퀴즈_, 'docs/마케팅/LAB_퀴즈은행/틀/새편.mjs');
   assert.ok(틀.예외.LAB_몽골이름한글2_mn_20261207 && 틀.예외.LAB_오팔린인사_mn_20261207);
   assert.ok(다른틀찾기(틀, 'LAB_손글씨이름_아누진_mn_20261208'));
-  assert.ok(다른틀찾기(틀, 'LAB_오팔린_억양_mn_20261209'));
+  // 기존 운영 편 이름 형식(LAB_리벳인사_...) 포함 공용 다른틀찾기와 실사폴더꼴이 1:1 동치(GA3)
+  for (const 이름 of ['LAB_리벳인사_mn_20261213', 'LAB_리벳_억양_mn_20261210', 'LAB_녹틴인사_mn_20261213', 'LAB_녹틴_귀_mn_20261211', 'LAB_PULSE_인사_mn_20261212', 'LAB_윤슬_억양_mn_20261213', 'LAB_노아_귀_mn_20261214', 'LAB_시우_POV_mn_20261215', 'LAB_오팔린_억양_mn_20261209']) {
+    assert.ok(다른틀찾기(틀, 이름), `틀.json 다른틀: ${이름}`);
+    assert.ok(실사폴더꼴.test(이름), `실사폴더꼴: ${이름}`);
+  }
+  for (const 오탐 of ['LAB_윤슬기_mn_20261213', 'LAB_PULSEX_mn_20261213', 'lab_pulse_a_mn_20261213']) {
+    assert.equal(다른틀찾기(틀, 오탐), null, `틀.json 오탐 차단: ${오탐}`);
+    assert.equal(실사폴더꼴.test(오탐), false, `실사폴더꼴 오탐 차단: ${오탐}`);
+  }
   for (const 세우는법 of Object.values(틀.다른틀)) assert.ok(fs.existsSync(path.join(REPO, 세우는법)), 세우는법);
   // 틀 원천에는 .gitignore · 글꼴을 두지 않는다(편을 세울 때 만든다 · docs/브랜드_폰트에서 복사)
   const 원천 = path.join(REPO, 'docs', '마케팅', 'LAB_손글씨이름틀', '틀', 'remotion');
@@ -220,31 +231,61 @@ test('손글씨이름 — 설정글은 따옴표를 이스케이프하고, 몽�
   assert.match(글, /mongolian: 'O\\'Neil'/);
 });
 
-// ─────────────────────────────── 오팔린 ───────────────────────────────
-const 오팔린편 = (마케팅, 이름, prep) => {
+// ─────────────────────────────── PULSE 실사(현역 11인) ───────────────────────────────
+const 실사편 = (마케팅, 이름, prep) => {
   fs.mkdirSync(path.join(마케팅, 이름, '게시'), { recursive: true });
-  if (prep) fs.writeFileSync(path.join(마케팅, 이름, '게시', '준비.json'), JSON.stringify({ 브랜드: 'LAB', 형식: '오팔린실사', ...prep }));
+  if (prep) fs.writeFileSync(path.join(마케팅, 이름, '게시', '준비.json'), JSON.stringify({ 브랜드: 'LAB', 형식: 'PULSE실사', ...prep }));
 };
 
-test('오팔린 — 다음멤버고르기 · 다음포맷고르기: 직전과 같은 멤버 · 포맷이 이틀 잇달아 나오지 않고 포맷은 고르게 돈다', async () => {
-  const { 다음멤버고르기, 다음포맷고르기, 멤버들, 포맷들 } = await 들이기(오팔린틀);
-  assert.deepEqual([...멤버들], ['윤슬', '세린', '미아', '소이']);
+test('PULSE 실사 — 다음멤버고르기 · 다음포맷고르기: 현역 11인 교차 순환(팀 연속 0), 정본 catalog.json 일치, 은퇴 5인 배제', async () => {
+  const { 다음멤버고르기, 다음포맷고르기, 멤버들, 포맷들, 캐스팅 } = await 들이기(오팔린틀);
+  const { 멤버색, 멤버로마자, 멤버팀 } = await 들이기(엔드카드틀);
+  assert.deepEqual([...멤버들], ['카린', '태혁', '레아', '카일', '윤슬', '노아', '루이', '제이든', '보니', '도하', '시우']);
+  for (const 은퇴 of ['세린', '미아', '소이', '재윤', '유찬']) assert.equal(멤버들.includes(은퇴), false, `${은퇴}은 은퇴 모델`);
+  // 5곳 명단 키 일치 · 고유 배지색 · 정본 catalog.json(현역 2팀 8명+솔로 3인) 대조
+  const 정렬 = (a) => [...a].sort();
+  assert.deepEqual(정렬(Object.keys(캐스팅)), 정렬(멤버들));
+  assert.deepEqual(정렬(Object.keys(멤버색).filter((k) => k !== '전원')), 정렬(멤버들));
+  assert.deepEqual(정렬(Object.keys(멤버로마자).filter((k) => k !== '전원')), 정렬(멤버들));
+  assert.deepEqual(정렬(Object.keys(멤버팀).filter((k) => k !== '전원')), 정렬(멤버들));
+  assert.equal(new Set(멤버들.map((m) => 멤버색[m])).size, 11, '11인 배지색이 모두 고유하다');
+  const catalog = JSON.parse(fs.readFileSync(path.join(REPO, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930', 'catalog.json'), 'utf8'));
+  const roster = JSON.parse(fs.readFileSync(path.join(REPO, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930', 'roster-v2.json'), 'utf8'));
+  const byCode = new Map(roster.models.map((m) => [m.code, m]));
+  const 정본맵 = new Map([
+    ...catalog.groups.flatMap((g) => g.members.map((m) => [m.code, { 팀: g.id, 엔드팀: g.id }])),
+    ...catalog.solos.map((s) => [s.code, { 팀: '전속 솔로', 엔드팀: 'PULSE' }]),
+  ]);
+  assert.equal(정본맵.size, 11);
+  // 11인 전원 이름 ↔ 코드 ↔ 팀 ↔ 성별 ↔ 히어로 파일명 ↔ 엔드카드 멤버팀 1:1 전수 일치(CA4)
+  for (const 이름 of 멤버들) {
+    const c = 캐스팅[이름];
+    const r = byCode.get(c.코드);
+    const g = 정본맵.get(c.코드);
+    assert.ok(r && g, `${이름}(${c.코드}) 정본 존재`);
+    assert.equal(r.name, 이름, `${c.코드} 이름 일치`);
+    assert.equal(c.팀, g.팀, `${이름} 팀 일치`);
+    assert.equal(멤버팀[이름], g.엔드팀, `${이름} 엔드카드 팀 일치`);
+    assert.equal(c.성별, r.gender, `${이름} 성별 일치`);
+    assert.equal(c.사진, path.basename(r.hero), `${이름} 히어로 파일명 일치`);
+  }
   assert.deepEqual([...포맷들], ['한단어억양', '현지어인사', '교과서vs진짜POV', '귀테스트', 'K팝드라마속뜻']);
-  assert.equal(다음멤버고르기([]), '윤슬');
-  assert.equal(다음멤버고르기([{ 멤버: null }]), '윤슬', '전원(첫 인사) 편만 있으면 윤슬부터');
-  assert.equal(다음멤버고르기([{ 멤버: '소이' }]), '윤슬', '끝에서 처음으로 돈다');
-  assert.equal(다음멤버고르기([{ 멤버: '세린' }, { 멤버: null }]), '미아', '전원 편은 건너 마지막 1인 편의 다음');
-  // 28일을 시뮬레이션 — 연속 0, 멤버 균등(7번씩), 포맷 균등(최대 - 최소 ≤ 1)
+  assert.equal(다음멤버고르기([]), '카린');
+  assert.equal(다음멤버고르기([{ 멤버: null }]), '카린', '전원(첫 인사) 편만 있으면 카린부터');
+  assert.equal(다음멤버고르기([{ 멤버: '시우' }]), '카린', '끝(시우)에서 처음(카린)으로 돈다');
+  assert.equal(다음멤버고르기([{ 멤버: '레아' }, { 멤버: null }]), '카일', '전원 편은 건너 마지막 1인 편의 다음');
+  // 33일을 시뮬레이션 — 연속 0, 같은 아이돌 팀(RIVET/NOCTIN) 연속 0, 현역 11인 균등(3번씩), 포맷 균등(최대 - 최소 ≤ 1)
   const 앞 = [{ 멤버: null, 포맷: '현지어인사' }];
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 33; i++) {
     const 멤버 = 다음멤버고르기(앞), 포맷 = 다음포맷고르기(앞);
     const 직전 = 앞[앞.length - 1];
     assert.notEqual(멤버, 직전.멤버);
+    if (직전.멤버 && 캐스팅[직전.멤버].팀 !== '전속 솔로') assert.notEqual(캐스팅[멤버].팀, 캐스팅[직전.멤버].팀, `팀 연속 방지: ${직전.멤버} → ${멤버}`);
     assert.notEqual(포맷, 직전.포맷);
     앞.push({ 멤버, 포맷 });
   }
   const 셈 = (k) => 앞.slice(1).reduce((m, x) => m.set(x[k], (m.get(x[k]) || 0) + 1), new Map());
-  assert.deepEqual([...셈('멤버').values()], [7, 7, 7, 7]);
+  assert.deepEqual([...셈('멤버').values()], Array(11).fill(3));
   const 포맷셈 = [...셈('포맷').values()].concat();
   const 전체 = 포맷들.map((f) => (셈('포맷').get(f) || 0) + (f === '현지어인사' ? 1 : 0));
   assert.ok(Math.max(...전체) - Math.min(...전체) <= 1, `포맷 고르게: ${전체}`);
@@ -254,36 +295,68 @@ test('오팔린 — 다음멤버고르기 · 다음포맷고르기: 직전과 �
   assert.equal(다음포맷고르기([{ 포맷: '한단어억양' }, { 포맷: '현지어인사' }]), '교과서vs진짜POV');
 });
 
-test('오팔린 — 편세우기가 마케팅 폴더의 LAB_오팔린* 편을 날짜 차례로 읽어 순번을 정한다(틀 폴더 · 앞날이 아닌 편은 뺀다)', async () => {
-  const { 편세우기, 오팔린편목록 } = await 들이기(오팔린틀);
+test('PULSE 실사 — 편세우기가 현역 팀 · 솔로 + 옛 오팔린 폴더를 날짜 차례로 읽어 순번을 정하고 비실사 형식 제외 · 불일치 경고 · 은퇴 5인 거절', async () => {
+  const { 편세우기, 실사편목록, 오팔린편목록 } = await 들이기(오팔린틀);
+  assert.equal(실사편목록, 오팔린편목록, '하위 호환 별칭 유지');
   const 마케팅 = 임시('오순번');
-  오팔린편(마케팅, 'LAB_오팔린인사_mn_20261207', { 슬롯: '2026-12-08', 오팔린포맷: '현지어인사' });
-  오팔린편(마케팅, 'LAB_오팔린_귀_mn_20261209', { 슬롯: '2026-12-10', 출연멤버: '미아', 오팔린포맷: '귀테스트' });
-  오팔린편(마케팅, 'LAB_오팔린_억양_mn_20261208', { 슬롯: '2026-12-09', 출연멤버: '세린', 오팔린포맷: '한단어억양' });
-  오팔린편(마케팅, 'LAB_오팔린_미래_mn_20261230', { 슬롯: '2026-12-31', 출연멤버: '소이', 오팔린포맷: 'K팝드라마속뜻' });
+  실사편(마케팅, 'LAB_오팔린인사_mn_20261207', { 형식: '오팔린실사', 슬롯: '2026-12-08', 오팔린포맷: '현지어인사' });
+  실사편(마케팅, 'LAB_녹틴_귀_mn_20261209', { 슬롯: '2026-12-10', 출연멤버: '태혁', 실사포맷: '귀테스트' });
+  실사편(마케팅, 'LAB_리벳_억양_mn_20261208', { 슬롯: '2026-12-09', 출연멤버: '카린', 실사포맷: '한단어억양' });
+  실사편(마케팅, 'LAB_리벳_미래_mn_20261230', { 슬롯: '2026-12-31', 출연멤버: '레아', 실사포맷: 'K팝드라마속뜻' });
+  // 비실사 형식(노래 · 돌림.형식 이야기)은 폴더 접두가 같아도 실사 순번 · 같은날 차단에서 제외(GA2)
+  실사편(마케팅, 'LAB_리벳_노래시험_mn_20261210', { 형식: '노래', 슬롯: '2026-12-11', 출연멤버: '카린' });
+  실사편(마케팅, 'LAB_리벳_이야기시험_mn_20261210', { 형식: undefined, 돌림: { 형식: '이야기' }, 슬롯: '2026-12-11' });
+  // { 형식: '실사', 포맷: '오팔린실사' } 레거시 조합 및 LAB_OPALIN_ · LAB_PULSE실사_ 폴더도 편형식판정과 단일 기준으로 실사 편으로 잡힌다(GA2 · r2 GA1/GA4)
+  실사편(마케팅, 'LAB_리벳_레거시실사_mn_20261206', { 형식: '실사', 포맷: '오팔린실사', 슬롯: '2026-12-07', 출연멤버: '보니' });
+  실사편(마케팅, 'LAB_OPALIN_hello_mn_20261205', { 형식: '오팔린실사', 슬롯: '2026-12-06' });
+  실사편(마케팅, 'LAB_PULSE실사_test_mn_20261204', { 형식: 'PULSE실사', 슬롯: '2026-12-05' });
+  // 경계 음성 테스트(비실사 형식의 LAB_윤슬기 · LAB_PULSEX)는 편형식판정이 실사가 아니므로 순번에서 제외된다
+  실사편(마케팅, 'LAB_윤슬기_오탐_mn_20261208', { 형식: undefined, 슬롯: '2026-12-11', 출연멤버: '윤슬' });
+  실사편(마케팅, 'LAB_PULSEX_오탐_mn_20261208', { 형식: undefined, 슬롯: '2026-12-11', 출연멤버: '노아' });
   fs.mkdirSync(path.join(마케팅, 'LAB_오팔린틀', '틀'), { recursive: true });
-  assert.deepEqual(오팔린편목록(마케팅).map((x) => x.이름), ['LAB_오팔린인사_mn_20261207', 'LAB_오팔린_억양_mn_20261208', 'LAB_오팔린_귀_mn_20261209', 'LAB_오팔린_미래_mn_20261230']);
-  const r = 편세우기({ 편폴더: path.join(마케팅, 'LAB_오팔린_다음_mn_20261210'), 마케팅폴더: 마케팅, 기준건너뜀: true });
+  assert.deepEqual(실사편목록(마케팅).map((x) => x.이름), ['LAB_PULSE실사_test_mn_20261204', 'LAB_OPALIN_hello_mn_20261205', 'LAB_리벳_레거시실사_mn_20261206', 'LAB_오팔린인사_mn_20261207', 'LAB_리벳_억양_mn_20261208', 'LAB_녹틴_귀_mn_20261209', 'LAB_리벳_미래_mn_20261230']);
+  // r2 GA1 재현: LAB_OPALIN_ 편과 같은 슬롯(2026-12-06)에는 중복 편을 허용하지 않는다
+  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_PULSE_중복_mn_20261205'), 슬롯: '2026-12-06', 마케팅폴더: 마케팅, 기준건너뜀: true }), /같은 슬롯\(2026-12-06 14:00\)/);
+  // r3 GA1 재현: 준비.json이 없는 소문자 lab_pulse_ 폴더는 게시 전 관문과 같이 LAB 대상에서 제외되어 같은 슬롯을 막지 않는다
+  fs.mkdirSync(path.join(마케팅, 'lab_pulse_a_mn_20261213'), { recursive: true });
+  assert.equal(실사편목록(마케팅).some((x) => x.이름 === 'lab_pulse_a_mn_20261213'), false);
+  const r소문자무시 = 편세우기({ 편폴더: path.join(마케팅, 'LAB_PULSE_소문자통과_mn_20261212'), 슬롯: '2026-12-13', 마케팅폴더: 마케팅, 기준건너뜀: true });
+  assert.equal(r소문자무시.슬롯, '2026-12-13');
+  // r3 GA2 재현: LAB_로 시작하지만 권장 접두가 아닌 LAB_OPALIN_ 편은 순번 누락이 아니라 전용 틀 자동 분기 경고만 낸다
+  const r비권장접두 = 편세우기({ 편폴더: path.join(마케팅, 'LAB_OPALIN_hello_mn_20261214'), 슬롯: '2026-12-15', 마케팅폴더: 마케팅, 기준건너뜀: true });
+  assert.ok(r비권장접두.경고.some((x) => /전용 틀 자동 분기/.test(x)) && !r비권장접두.경고.some((x) => /순번/.test(x)));
+  const r = 편세우기({ 편폴더: path.join(마케팅, 'LAB_PULSE_다음_mn_20261210'), 마케팅폴더: 마케팅, 기준건너뜀: true });
   assert.equal(r.슬롯, '2026-12-11');
-  assert.equal(r.직전.이름, 'LAB_오팔린_귀_mn_20261209', '미래 칸 편은 직전이 아니다');
-  assert.equal(r.다음.이름, 'LAB_오팔린_미래_mn_20261230', '슬롯보다 늦은 가장 이른 편이 다음 편');
-  assert.equal(r.멤버, '윤슬', '미아 다음 차례는 소이지만 다음 편(소이)과 겹치니 한 칸 더 민다(GA10)');
+  assert.equal(r.직전.이름, 'LAB_녹틴_귀_mn_20261209', '미래 칸 편은 직전이 아니다');
+  assert.equal(r.다음.이름, 'LAB_리벳_미래_mn_20261230', '슬롯보다 늦은 가장 이른 편이 다음 편');
+  assert.equal(r.멤버, '윤슬', '태혁(NOCTIN) 다음 레아(RIVET)는 다음 편과 겹치고, 카일(NOCTIN)은 직전 팀과 겹치니 솔로 윤슬을 고른다(GA5 · CA3)');
   assert.equal(r.포맷, '교과서vs진짜POV', '귀테스트(직전)를 빼고 안 쓴 포맷 중 목록 차례');
+  assert.deepEqual(r.경고, [], '중립 접두 LAB_PULSE_는 불일치 경고 없음');
   assert.deepEqual(r.남은일.filter((x) => /이틀 연속/.test(x)), []);
-  // 직접 고른 멤버가 직전과 같으면 경고(시각 다양성 ㉘과 같은 말)
-  const r2 = 편세우기({ 편폴더: path.join(마케팅, 'LAB_오팔린_같은_mn_20261210'), 멤버: '미아', 포맷: '귀테스트', 마케팅폴더: 마케팅, 기준건너뜀: true });
-  assert.ok(r2.남은일.some((x) => /같은 멤버 미아/.test(x)) && r2.남은일.some((x) => /같은 포맷 귀테스트/.test(x)));
-  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_오팔린_x_mn_20261210'), 멤버: '누구', 마케팅폴더: 마케팅 }), /--멤버/);
-  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_오팔린_x_mn_20261210'), 포맷: '없는포맷', 마케팅폴더: 마케팅 }), /--포맷/);
+  // --멤버 없이 팀/솔로 접두로 세우면 해당 접두 후보군에서 자동 배정되어 경고 0건(CA2)
+  const rSolo = 편세우기({ 편폴더: path.join(마케팅, 'LAB_윤슬_자동_mn_20261210'), 마케팅폴더: 마케팅, 기준건너뜀: true });
+  assert.equal(rSolo.멤버, '윤슬');
+  assert.deepEqual(rSolo.경고, []);
+  const rTeam = 편세우기({ 편폴더: path.join(마케팅, 'LAB_리벳_자동_mn_20261210'), 마케팅폴더: 마케팅, 기준건너뜀: true });
+  assert.equal(rTeam.멤버, '루이', 'RIVET 직전 카린 다음 레아는 다음 편과 겹치니 루이 자동 배정');
+  assert.deepEqual(rTeam.경고, []);
+  // 폴더 접두(리벳)와 명시 멤버(NOCTIN 태혁)가 어긋나면 경고
+  const rMismatch = 편세우기({ 편폴더: path.join(마케팅, 'LAB_리벳_어긋남_mn_20261210'), 멤버: '태혁', 포맷: '귀테스트', 마케팅폴더: 마케팅, 기준건너뜀: true });
+  assert.ok(rMismatch.경고.some((x) => /폴더 접두/.test(x) && /RIVET/.test(x) && /태혁/.test(x)));
+  assert.ok(rMismatch.남은일.some((x) => /같은 멤버 태혁/.test(x)) && rMismatch.남은일.some((x) => /같은 포맷 귀테스트/.test(x)));
+  for (const 거절 of ['누구', '세린', '미아', '소이', '재윤', '유찬']) {
+    assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_PULSE_x_mn_20261210'), 멤버: 거절, 마케팅폴더: 마케팅 }), /--멤버/, 거절);
+  }
+  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_PULSE_x_mn_20261210'), 포맷: '없는포맷', 마케팅폴더: 마케팅 }), /--포맷/);
 });
 
-test('오팔린 — --실행: 기획(18~24초 · 5~7컷 칸표 · 캐스팅 · 체크리스트) · 준비.json(14:00 · 오팔린포맷 · 출연멤버) · 지시문 · 엔드카드 · 대본', async () => {
+test('PULSE 실사 — --실행: 기획(18~24초 · 5~7컷 칸표 · 받침 조사 · 은퇴 이력 표기) · 준비.json(PULSE실사 · 14:00 · 실사포맷) · 성별 지시문 · 팀 엔드카드 · 대본', async () => {
   const { 편세우기 } = await 들이기(오팔린틀);
   const 마케팅 = 임시('오실행');
-  오팔린편(마케팅, 'LAB_오팔린인사_mn_20261207', { 슬롯: '2026-12-08', 오팔린포맷: '현지어인사' });
-  const 편 = path.join(마케팅, 'LAB_오팔린_다음_mn_20261208');
+  실사편(마케팅, 'LAB_오팔린인사_mn_20261207', { 형식: '오팔린실사', 슬롯: '2026-12-08', 출연멤버: '세린', 오팔린포맷: '현지어인사' });
+  const 편 = path.join(마케팅, 'LAB_리벳_다음_mn_20261208');
   const r = 편세우기({ 편폴더: 편, 주제: '「진짜?」 네 가지 억양', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
-  assert.equal(r.멤버, '윤슬');
+  assert.equal(r.멤버, '카린');
   assert.equal(r.포맷, '한단어억양');
   assert.ok(r.칸표.줄.length >= 5 && r.칸표.줄.length <= 7);
   assert.ok(r.칸표.총 >= 18 && r.칸표.총 <= 24, `${r.칸표.총}초`);
@@ -291,24 +364,58 @@ test('오팔린 — --실행: 기획(18~24초 · 5~7컷 칸표 · 캐스팅 · �
     assert.ok(fs.statSync(path.join(편, '이미지지시문', `${k.컷}.txt`)).size > 100);
     assert.ok(fs.statSync(path.join(편, '영상지시문', `${k.컷}.txt`)).size > 100);
   }
+  const 첫그림 = fs.readFileSync(path.join(편, '이미지지시문', 'C01.txt'), 'utf8');
+  assert.match(첫그림, /One young adult woman matching the PULSE casting reference F12 \(F12_karin_hero_1\.png\)/);
+  assert.doesNotMatch(첫그림, /RIVET/, '이미지 프롬프트에 팀명 소품 오해 단어 없음');
+  assert.match(첫그림, /카린이 카메라를 보고/);
   const 기획 = fs.readFileSync(path.join(편, '기획.md'), 'utf8');
-  assert.match(기획, /## 칸표/);
-  assert.match(기획, /F08/);
+  assert.match(기획, /## 칸표\(PULSE실사/);
+  assert.match(기획, /세린\(은퇴\)/, '직전 은퇴 멤버 이력이 전원으로 왜곡되지 않고 보존된다');
+  // 비은퇴 문자열('전원')은 '(은퇴)'가 붙지 않는다(A1 · CA1)
+  const 마케팅전원 = 임시('오전원');
+  실사편(마케팅전원, 'LAB_녹틴인사_mn_20261207', { 형식: 'PULSE실사', 슬롯: '2026-12-08', 출연멤버: '전원', 실사포맷: '현지어인사' });
+  const 편전원 = path.join(마케팅전원, 'LAB_PULSE_뒤_mn_20261208');
+  편세우기({ 편폴더: 편전원, 마케팅폴더: 마케팅전원, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  const 기획전원 = fs.readFileSync(path.join(편전원, '기획.md'), 'utf8');
+  assert.doesNotMatch(기획전원, /전원\(은퇴\)/);
+  assert.match(기획전원, /LAB_녹틴인사_mn_20261207\(전원 · 현지어인사\)/);
+  assert.match(기획, /F12/);
   assert.match(기획, /입모양검사\.py/);
   assert.match(기획, /마감레일\.mjs .*--음량마감 --입모양 --학습갱신/);
+  assert.match(기획, /에셋\/pulse_endcard\.svg/);
   assert.doesNotMatch(기획, /[A-Za-z]:[\\/]|\/home\//, '캐스팅 사진은 코드 · 파일 이름만');
   // 칸표 길이를 LAB이야기관문이 읽는다(권장 상한 26초 안)
   const { 칸표 } = 이야기관문.기획읽기(기획);
   assert.equal(칸표.칸.length, r.칸표.줄.length);
   const 준비 = JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'));
   assert.equal(준비.브랜드, 'LAB');
-  assert.equal(준비.형식, '오팔린실사');
-  assert.equal(준비.오팔린포맷, '한단어억양');
-  assert.equal(준비.출연멤버, '윤슬');
+  assert.equal(준비.형식, 'PULSE실사');
+  assert.equal(준비.실사포맷, '한단어억양');
+  assert.equal(준비.출연멤버, '카린');
   assert.equal(준비.슬롯, '2026-12-09');
+  assert.match(준비.제목, /^RIVET 카린/);
   assert.deepEqual(준비.판.map((p) => p.계정), ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']);
   assert.deepEqual(판시각들(준비), Array(4).fill('2026-12-09T14:00:00+09:00'));
-  assert.match(fs.readFileSync(path.join(편, '에셋', 'opalin_endcard.svg'), 'utf8'), /윤슬/);
+  const 카드 = fs.readFileSync(path.join(편, '에셋', 'pulse_endcard.svg'), 'utf8');
+  assert.match(카드, /SYNK LAB × RIVET/);
+  assert.match(카드, />카린</);
+  assert.match(카드, /KARIN/);
+  // 남성 멤버(NOCTIN 태혁) · 전속 솔로(노아) 실행 — 이미지/영상 지시문 성별 누수(woman/she/her) 0건 · 워드마크 · 받침 조사 검증
+  const 편남 = path.join(마케팅, 'LAB_녹틴_태혁_mn_20261209');
+  편세우기({ 편폴더: 편남, 멤버: '태혁', 포맷: '귀테스트', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  const 남그림 = fs.readFileSync(path.join(편남, '이미지지시문', 'C01.txt'), 'utf8');
+  const 남영상 = fs.readFileSync(path.join(편남, '영상지시문', 'C01.txt'), 'utf8');
+  assert.match(남그림, /One young adult man matching the PULSE casting reference M11 \(M11_taehyuk_hero_1\.png\)/);
+  assert.doesNotMatch(남그림, /\b(woman|she|her)\b/i);
+  assert.doesNotMatch(남영상, /\b(woman|she|her)\b/i);
+  assert.match(남그림, /태혁이 「3초 귀 테스트!」/);
+  assert.match(fs.readFileSync(path.join(편남, '에셋', 'pulse_endcard.svg'), 'utf8'), /SYNK LAB × NOCTIN/);
+  const 편솔로 = path.join(마케팅, 'LAB_노아_인사_mn_20261210');
+  편세우기({ 편폴더: 편솔로, 멤버: '노아', 포맷: '현지어인사', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  const 솔로그림 = fs.readFileSync(path.join(편솔로, '이미지지시문', 'C01.txt'), 'utf8');
+  assert.match(솔로그림, /One young adult man matching the PULSE casting reference M07 \(M07_noah_hero_1\.png\)/);
+  assert.match(솔로그림, /노아가 서울 햇살 아래/);
+  assert.match(fs.readFileSync(path.join(편솔로, '에셋', 'pulse_endcard.svg'), 'utf8'), /SYNK LAB × PULSE/);
   // 몽골어 판 언어(12-08) — 캡션 속 한국어 예시 낱말이 relative-date에 오탐 걸리지 않게
   assert.deepEqual(준비.판.map((p) => p.언어), ['mn', 'mn', 'mn', undefined]);
   // 12fps 끊김 차단 · 48fps 광학 흐름 · 박스 없는 자막 · 댓글 참여 체크리스트(12-08)
@@ -329,15 +436,15 @@ test('오팔린 — --실행: 기획(18~24초 · 5~7컷 칸표 · 캐스팅 · �
   assert.match(r2.stderr, /멈춤: .*덮어쓰기/); // 사유까지 본다(CC6)
 });
 
-test('오팔린 — 생성된 준비.json은 오팔린실사 · 포맷of · 14:00 slotTimeFindings · 시각 다양성 ㉘을 지난다(09:00으로 옮기면 slot-format-mismatch)', async () => {
+test('PULSE 실사 — 생성된 준비.json은 PULSE실사 · 포맷of · 14:00 slotTimeFindings · 시각 다양성 ㉘을 지난다(09:00으로 옮기면 slot-format-mismatch)', async () => {
   const { 편세우기 } = await 들이기(오팔린틀);
   const 마케팅 = 임시('오관문');
-  오팔린편(마케팅, 'LAB_오팔린인사_mn_20261207', { 슬롯: '2026-12-08', 오팔린포맷: '현지어인사' });
+  실사편(마케팅, 'LAB_오팔린인사_mn_20261207', { 형식: '오팔린실사', 슬롯: '2026-12-08', 오팔린포맷: '현지어인사' });
   fs.mkdirSync(path.join(마케팅, 'LAB_오팔린틀', '틀'), { recursive: true });
-  const 편 = path.join(마케팅, 'LAB_오팔린_다음_mn_20261208');
+  const 편 = path.join(마케팅, 'LAB_리벳_다음_mn_20261208');
   편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
   const bundle = 묶음.load(편);
-  assert.equal(이야기관문.편형식판정(bundle.name, bundle.prep), '오팔린실사');
+  assert.equal(이야기관문.편형식판정(bundle.name, bundle.prep), 'PULSE실사');
   assert.equal(포맷of(bundle.name, bundle.prep), '한단어억양');
   assert.deepEqual(이야기관문.storyFindings(bundle).filter((f) => f.level === '고칠 것'), []);
   assert.deepEqual(걸림(bundle), []);
@@ -345,21 +452,37 @@ test('오팔린 — 생성된 준비.json은 오팔린실사 · 포맷of · 14:0
   assert.deepEqual(다양.filter((f) => /^opalin-/.test(f.code)), [], '순번이 돌았으니 멤버 · 포맷 연속 없음');
   assert.equal(다양.filter((f) => f.code === 'visual-diversity-monotony').length, 0, '단조 경고 0건(CC5)');
   assert.deepEqual(다양.filter((f) => f.level === '고칠 것'), []);
+  // CA5 양성 테스트: 같은 멤버 · 같은 포맷으로 연속 생성한 새 PULSE실사 편은 시각 다양성 ㉘이 실제로 둘 다 잡는다
+  const 연속편 = path.join(마케팅, 'LAB_리벳_연속_mn_20261209');
+  편세우기({ 편폴더: 연속편, 멤버: '카린', 포맷: '한단어억양', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  const 연속다양 = 시각다양성.visualDiversityFindings(묶음.load(연속편), { 마케팅폴더: 마케팅 }).filter((f) => /^opalin-/.test(f.code)).map((f) => f.code).sort();
+  assert.deepEqual(연속다양, ['opalin-format-repeat', 'opalin-member-repeat']);
   시각바꾸기(편, (t) => t.replace('T14:00', 'T09:00'));
   const 옮김 = 묶음.load(편);
   assert.ok(걸림(옮김).length === 4 && 걸림(옮김).every((x) => x.startsWith('고칠 것:slot-format-mismatch:')));
 });
 
-test('오팔린 엔드카드 — 1080×1920 SVG · 워드마크 · 멤버 · 포맷 · 몽골어 CTA, XML 특수문자 다섯 모두 이스케이프', async () => {
+test('PULSE 엔드카드 — 1080×1920 SVG · 팀별 워드마크(RIVET/NOCTIN/PULSE) · 멤버 · 포맷 · 몽골어 CTA, XML 특수문자 다섯 모두 이스케이프', async () => {
   const { 엔드카드SVG, xml이스케이프, 엔드카드쓰기, 안전선 } = await 들이기(엔드카드틀);
   assert.equal(xml이스케이프(`a&b<c>d"e'f\u0001`), 'a&amp;b&lt;c&gt;d&quot;e&apos;f');
-  const 글 = 엔드카드SVG({ 멤버: '세린', 포맷: 'K팝드라마속뜻', CTA: `Tom & "Jerry" <script>alert('x')</script>` });
+  const 글 = 엔드카드SVG({ 멤버: '카린', 포맷: 'K팝드라마속뜻', CTA: `Tom & "Jerry" <script>alert('x')</script>` });
   assert.match(글, /viewBox="0 0 1080 1920"/);
   assert.match(글, /width="1080" height="1920"/);
-  assert.match(글, /SYNK LAB × OPALIN/);
-  assert.match(글, />세린</);
-  assert.match(글, /SERIN/);
+  assert.match(글, /SYNK LAB × RIVET/);
+  assert.match(글, />카린</);
+  assert.match(글, /KARIN/);
   assert.match(글, /K-pop · K-drama/);
+  // NOCTIN · 전속 솔로(PULSE) · 전원 워드마크 구분 + 공백 정규화 + 은퇴(한글/로마자) · 미등록 · 프로토타입 키 fail-closed 차단(A2 · GA4)
+  assert.match(엔드카드SVG({ 멤버: '도하', 포맷: '귀테스트' }), /SYNK LAB × NOCTIN[\s\S]*>도하<[\s\S]*DOHA/);
+  assert.match(엔드카드SVG({ 멤버: ' 레아 ', 포맷: '귀테스트' }), /SYNK LAB × RIVET[\s\S]*>레아<[\s\S]*REA/);
+  assert.match(엔드카드SVG({ 멤버: '윤슬', 포맷: '현지어인사' }), /SYNK LAB × PULSE[\s\S]*>윤슬<[\s\S]*YUNSEUL/);
+  assert.match(엔드카드SVG({ 멤버: '전원', 포맷: '현지어인사' }), /SYNK LAB × PULSE[\s\S]*PULSE/);
+  for (const 은퇴 of ['세린', '세린 ', ' SERIN ', '미아', 'mia', '소이', 'SOYI', '재윤', '유찬']) {
+    assert.throws(() => 엔드카드SVG({ 멤버: 은퇴, 포맷: '귀테스트' }), /은퇴한 모델/, 은퇴);
+  }
+  for (const 비허용 of ['태현', 'toString', 'constructor', '__proto__', '   ']) {
+    assert.throws(() => 엔드카드SVG({ 멤버: 비허용, 포맷: '귀테스트' }), /지원하지 않는 멤버/, 비허용);
+  }
   // 긴 CTA는 두 줄로 나뉘어도(GA13) 줄마다 이스케이프된다
   assert.match(글, /Tom &amp; &quot;Jerry&quot;/);
   assert.match(글, /&lt;script&gt;alert\(&apos;x&apos;\)&lt;\/script&gt;/);
@@ -369,11 +492,11 @@ test('오팔린 엔드카드 — 1080×1920 SVG · 워드마크 · 멤버 · 포
   // 글 기준선은 안전선 안(위 150 · 아래 320)
   for (const m of 글.matchAll(/<text [^>]*y="(\d+)"/g)) assert.ok(Number(m[1]) >= 안전선.위 && Number(m[1]) <= 1920 - 안전선.아래, m[0]);
   // 에펙_조립 계획에 바로 넣는 .svg 파일
-  const f = path.join(임시('엔드'), '에셋', 'opalin_endcard.svg');
-  const r = 엔드카드쓰기(f, { 멤버: '소이', 포맷: '귀테스트' });
+  const f = path.join(임시('엔드'), '에셋', 'pulse_endcard.svg');
+  const r = 엔드카드쓰기(f, { 멤버: '시우', 포맷: '귀테스트' });
   assert.ok(r.바이트 > 1000);
   assert.match(fs.readFileSync(f, 'utf8'), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
-  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['opalin_endcard.svg'], '임시 파일이 남지 않는다');
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['pulse_endcard.svg'], '임시 파일이 남지 않는다');
 });
 
 // ─────────────────────────────── 2026-12-07 교차 검수 보완 ───────────────────────────────
@@ -456,7 +579,15 @@ test('두 편틀 — 없는 달력 날짜(--슬롯 · 폴더 날짜)는 바로 �
   const r손 = 손.편세우기({ 편폴더: path.join(뿌리, '몽골이름_a_mn_20261208'), 이름: 'Номин', 기준건너뜀: true, 부품자리: 부품없음() });
   assert.ok(r손.경고.some((x) => /LAB_손글씨이름_/.test(x)) && r손.남은일.some((x) => /^경고:/.test(x)));
   const r오 = 오.편세우기({ 편폴더: path.join(뿌리, '오팔린_a_mn_20261208'), 마케팅폴더: 뿌리, 기준건너뜀: true });
-  assert.ok(r오.경고.some((x) => /LAB_오팔린/.test(x) && /순번/.test(x)));
+  assert.ok(r오.경고.some((x) => /LAB_리벳/.test(x) && /순번/.test(x)));
+  // 현역 접두와 일치하는 멤버(또는 중립 LAB_PULSE_)는 경고 0건, 음성 경계(LAB_윤슬기 · LAB_PULSEX · 소문자 lab_pulse)는 이름 경고
+  for (const [이름, 멤버] of [['LAB_리벳_a_mn_20261208', '카린'], ['LAB_녹틴_a_mn_20261208', '태혁'], ['LAB_PULSE_a_mn_20261208', null], ['LAB_윤슬_a_mn_20261208', '윤슬'], ['LAB_노아_a_mn_20261208', '노아'], ['LAB_시우_a_mn_20261208', '시우']]) {
+    assert.deepEqual(오.편세우기({ 편폴더: path.join(뿌리, 이름), ...(멤버 ? { 멤버 } : {}), 마케팅폴더: 뿌리, 기준건너뜀: true }).경고, [], 이름);
+  }
+  for (const 오탐 of ['LAB_윤슬기_a_mn_20261208', 'LAB_PULSEX_a_mn_20261208']) {
+    assert.ok(오.편세우기({ 편폴더: path.join(뿌리, 오탐), 마케팅폴더: 뿌리, 기준건너뜀: true }).경고.some((x) => /전용 틀 자동 분기/.test(x)), 오탐);
+  }
+  assert.ok(오.편세우기({ 편폴더: path.join(뿌리, 'lab_pulse_a_mn_20261208'), 마케팅폴더: 뿌리, 기준건너뜀: true }).경고.some((x) => /순번/.test(x)), '소문자 lab_pulse_는 순번 경고');
 });
 
 test('두 편틀 — --실행은 편 폴더 OS잠금을 쥔다(이미 잠겨 있으면 멈추고 아무것도 쓰지 않는다 · 끝나면 푼다)(GA2)', async () => {
@@ -521,24 +652,24 @@ test('오팔린 — 네 판 모두 AI표시 · 명시한 --마케팅폴더가 �
   assert.equal(r0b.status, 1);
   assert.match(r0b.stderr, /멈춤: --마케팅폴더가 없다/); // CC6
   assert.equal(fs.existsSync(path.join(마케팅, 'LAB_오팔린_x_mn_20261210')), false);
-  오팔린편(마케팅, 'LAB_오팔린_앞_mn_20261208', { 슬롯: '2026-12-09', 출연멤버: '세린', 오팔린포맷: '한단어억양' });
-  오팔린편(마케팅, 'LAB_오팔린_뒤_mn_20261210', { 슬롯: '2026-12-11', 출연멤버: '미아', 오팔린포맷: '현지어인사' });
-  fs.mkdirSync(path.join(마케팅, 'LAB_오팔린_깨짐_mn_20261201', '게시'), { recursive: true });
-  fs.writeFileSync(path.join(마케팅, 'LAB_오팔린_깨짐_mn_20261201', '게시', '준비.json'), '{ 깨짐');
-  const 편 = path.join(마케팅, 'LAB_오팔린_빈칸_mn_20261209');
+  실사편(마케팅, 'LAB_리벳_앞_mn_20261208', { 슬롯: '2026-12-09', 출연멤버: '레아', 실사포맷: '한단어억양' });
+  실사편(마케팅, 'LAB_녹틴_뒤_mn_20261210', { 슬롯: '2026-12-11', 출연멤버: '카일', 실사포맷: '현지어인사' });
+  fs.mkdirSync(path.join(마케팅, 'LAB_PULSE_깨짐_mn_20261201', '게시'), { recursive: true });
+  fs.writeFileSync(path.join(마케팅, 'LAB_PULSE_깨짐_mn_20261201', '게시', '준비.json'), '{ 깨짐');
+  const 편 = path.join(마케팅, 'LAB_PULSE_빈칸_mn_20261209');
   const r = 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
   assert.equal(r.슬롯, '2026-12-10');
-  assert.equal(r.직전.이름, 'LAB_오팔린_앞_mn_20261208');
-  assert.equal(r.다음.이름, 'LAB_오팔린_뒤_mn_20261210');
-  assert.equal(r.멤버, '소이', '세린 다음 미아는 다음 편과 겹치니 소이');
+  assert.equal(r.직전.이름, 'LAB_리벳_앞_mn_20261208');
+  assert.equal(r.다음.이름, 'LAB_녹틴_뒤_mn_20261210');
+  assert.equal(r.멤버, '윤슬', '레아 다음 카일은 다음 편과 겹치니 윤슬');
   assert.ok(![r.직전.포맷, r.다음.포맷].includes(r.포맷), r.포맷);
-  assert.ok(r.경고.some((x) => /깨진 준비\.json/.test(x) && /LAB_오팔린_깨짐/.test(x)));
+  assert.ok(r.경고.some((x) => /깨진 준비\.json/.test(x) && /LAB_PULSE_깨짐/.test(x)));
   const 준비 = JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'));
   assert.deepEqual(준비.판.map((p) => p.AI표시), [true, true, true, true]);
   // 체크리스트 명령은 저장소 뿌리 기준 경로(CA4)
   const 기획 = fs.readFileSync(path.join(편, '기획.md'), 'utf8');
-  assert.match(기획, /tools\/입모양검사\.py docs\/마케팅\/LAB_오팔린_빈칸_mn_20261209\/게시\/01-ig-fb-mn\/video\.mp4 .*--밖 docs\/마케팅\/LAB_오팔린_빈칸_mn_20261209\/게시\/01-ig-fb-mn\/video_입모양/);
-  assert.match(기획, /마감레일\.mjs docs\/마케팅\/LAB_오팔린_빈칸_mn_20261209\/vfx_계획\.json --밖 docs\/마케팅\/LAB_오팔린_빈칸_mn_20261209\/vfx_마감 --편 docs\/마케팅\/LAB_오팔린_빈칸_mn_20261209 /);
+  assert.match(기획, /tools\/입모양검사\.py docs\/마케팅\/LAB_PULSE_빈칸_mn_20261209\/게시\/01-ig-fb-mn\/video\.mp4 .*--밖 docs\/마케팅\/LAB_PULSE_빈칸_mn_20261209\/게시\/01-ig-fb-mn\/video_입모양/);
+  assert.match(기획, /마감레일\.mjs docs\/마케팅\/LAB_PULSE_빈칸_mn_20261209\/vfx_계획\.json --밖 docs\/마케팅\/LAB_PULSE_빈칸_mn_20261209\/vfx_마감 --편 docs\/마케팅\/LAB_PULSE_빈칸_mn_20261209 /);
   assert.doesNotMatch(기획, /<편 폴더>|<vfx_계획\.json>/);
 });
 
@@ -716,6 +847,87 @@ test('손글씨이름 화면 — 쓰기 폭 상한 720px(이름표 752px 안) ·
   }
 });
 
+test('손글씨이름 화면 — 6종 테마(짝수 밝음·정방향 / 홀수 어두움·반전) · 엔드카드 문구 6종 모두 다름 · 칩·번호 간격 · BGM 0.62 · 규칙 줌 · 알약 +14 안전선', async () => {
+  const 이름틀 = path.join(REPO, 'docs', '마케팅', 'LAB_손글씨이름틀', '틀', 'remotion', 'src', 'name');
+  const 화면 = fs.readFileSync(path.join(이름틀, 'Film.tsx'), 'utf8');
+  const 시간표 = fs.readFileSync(path.join(이름틀, 'timeline.ts'), 'utf8');
+  const 설정 = fs.readFileSync(path.join(이름틀, 'config.ts'), 'utf8');
+  // THEMES 배열 글을 그대로 떼어 값으로 읽는다(TSX라 바로 들일 수 없다)
+  const 배열글 = /export const THEMES: Theme\[\] = (\[[\s\S]*?\n\]);/.exec(화면);
+  assert.ok(배열글, 'Film.tsx에 THEMES 배열');
+  const THEMES = new Function(`return ${배열글[1]};`)();
+  assert.equal(THEMES.length, 6);
+  const 밝기 = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
+  THEMES.forEach((th, i) => {
+    if (i % 2 === 0) {
+      assert.equal(th.deskFlip, false, `${i} 정방향`);
+      assert.ok(밝기(th.bg) > 150, `${i} 밝은 배경 ${th.bg}`);
+      assert.doesNotMatch(th.deskFilter, /brightness\(0\./, `${i} 책상을 어둡게 하지 않는다`);
+    } else {
+      assert.equal(th.deskFlip, true, `${i} 좌우반전`);
+      assert.ok(밝기(th.bg) < 60, `${i} 어두운 배경 ${th.bg}`);
+      assert.match(th.deskFilter, /brightness\(0\.\d+\)/, `${i} 책상도 어둡게`);
+    }
+    assert.equal(th.ask.length, 2);
+    assert.match(th.comment, /↓$/);
+  });
+  for (const 칸 of ['yourName', 'comment']) assert.equal(new Set(THEMES.map((th) => th[칸])).size, 6, `${칸} 6종 모두 다름`);
+  assert.equal(new Set(THEMES.map((th) => th.ask.join(' '))).size, 6, 'ask 6종 모두 다름');
+  // 첫 테마는 첫 편 그대로(하위 호환)
+  assert.deepEqual({ bg: THEMES[0].bg, yourName: THEMES[0].yourName, ask: THEMES[0].ask, comment: THEMES[0].comment },
+    { bg: '#D9BE95', yourName: 'Таны нэр', ask: ['Таны нэр', 'хэдэн үе болох бол?'], comment: 'Нэрээ сэтгэгдэлд бичээрэй ↓' });
+  // 선택: theme 숫자 우선, 없으면 slotDate의 UTC 일수, 음수·옛 config도 안전
+  assert.match(화면, /export const pickTheme = \(slotDate\?: string, theme\?: number\)/);
+  assert.match(화면, /export const THEME = pickTheme\(CONFIG\.slotDate, \(CONFIG as \{ theme\?: number \}\)\.theme\)/);
+  assert.match(화면, /\(\(base % n\) \+ n\) % n/);
+  assert.match(설정, /theme\?: number;/);
+  // 화면이 THEME을 쓴다
+  for (const 줄 of [/backgroundColor: THEME\.bg/, /THEME\.deskFlip \? 'scaleX\(-1\)' : undefined/, /THEME\.deskFilter !== 'none' \? THEME\.deskFilter : undefined/,
+    /yourName: THEME\.yourName/, /ask: THEME\.ask/, /comment: THEME\.comment/, /coral: THEME\.coral/, /red: THEME\.red/, /brown: THEME\.brown/, /cream: THEME\.cream/, /rom: THEME\.rom/]) assert.match(화면, 줄);
+  // 발음 칩과 한글 획 21px+ 간격 · 5~6음절 가로 여유
+  assert.match(시간표, /cy: BASE_WRITE\.cy \+ 20/);
+  assert.match(화면, /top: STICKER\.y \+ STICKER\.band \+ 10/);
+  assert.match(화면, /N >= 5 \? \{ half: 54, fontSize: 28, padding: '4px 10px 5px' \} : \{ half: 70, fontSize: 34, padding: '5px 16px 6px' \}/);
+  assert.match(화면, /top: WRITE\.cy \+ WRITE\.s \/ 2 \+ 12/);
+  assert.match(화면, /const dot = N >= 6 \? 44 : 54/);
+  assert.match(화면, /fontSize: N >= 6 \? 30 : 36/);
+  for (let N = 5; N <= 6; N++) {
+    const GAP = 14, s = Math.min(126, Math.floor((720 - (N - 1) * GAP) / N));
+    assert.ok(108 <= s + GAP, `N=${N} 칩 폭 108px이 이웃 칸 간격(${s + GAP}px) 안`);
+    if (N >= 6) assert.ok(44 <= s + GAP, `N=${N} 번호 44px`);
+  }
+  // 긴 규칙 구간 줌(단조 증가 보호 + 우측 920px 안전선 유지) · 하단 알약 안전선 · BGM
+  assert.match(화면, /zMid > zStart && T\.end > zMid/);
+  assert.match(화면, /\[0, 0\.04, 0\.05\]/);
+  assert.match(화면, /transformOrigin: `\$\{WRITE\.cx\}px \$\{STICKER\.y \+ STICKER\.h \/ 2\}px`/);
+  assert.ok(492 + (892 - 492) * 1.05 + 7 <= 920, '최대 줌(1.05) + 최대 우측 이동(+7px)에도 x <= 920 안전선 유지');
+  assert.equal((화면.match(/top: STICKER\.y \+ STICKER\.h \+ 14,/g) || []).length, 2, 'Pills · EndCard 두 묶음');
+  assert.doesNotMatch(화면, /STICKER\.h \+ 30/);
+  assert.match(화면, /const BGM_BASE = 0\.62;/);
+  assert.match(화면, /const BGM_DUCKED = BGM_BASE \* Math\.pow\(10, -10 \/ 20\);/);
+  // 새편.mjs 끝줄 문구표는 Film.tsx THEMES와 글자까지 같고, 월·연 경계 포함 이웃한 슬롯끼리 끝줄이 겹치지 않는다
+  const { 끝문구표, 끝줄고르기, 테마번호, 편세우기 } = await 들이기(손글씨틀);
+  assert.deepEqual(끝문구표.map((r) => ({ ask: [...r.ask], comment: r.comment })), THEMES.map((th) => ({ ask: th.ask, comment: th.comment })));
+  assert.equal(끝줄고르기('2026-12-06', 0), 'Таны нэр хэдэн үе болох бол? / Нэрээ сэтгэгдэлд бичээрэй');
+  for (let d = 1; d <= 30; d++) {
+    const a = `2026-12-${String(d).padStart(2, '0')}`, b = `2026-12-${String(d + 1).padStart(2, '0')}`;
+    assert.notEqual(끝줄고르기(a), 끝줄고르기(b), `${a} · ${b}`);
+    assert.notEqual(테마번호(a) % 2, 테마번호(b) % 2, `명암 교대 ${a} · ${b}`);
+  }
+  for (const [a, b] of [['2026-12-31', '2027-01-01'], ['2026-02-28', '2026-03-01'], ['2026-04-30', '2026-05-01']]) {
+    assert.notEqual(끝줄고르기(a), 끝줄고르기(b), `월·연 경계 ${a} · ${b}`);
+    assert.notEqual(테마번호(a) % 2, 테마번호(b) % 2, `월·연 경계 명암 교대 ${a} · ${b}`);
+  }
+  const 준비들 = ['2026-12-10', '2026-12-11'].map((슬롯) => 편세우기({ 편폴더: path.join(임시('손끝줄'), 'LAB_손글씨이름_바트조리그_mn_20261209'), 이름: 'Батзориг', 슬롯, 기준건너뜀: true, 부품자리: 부품없음() }).준비);
+  assert.equal(준비들[0].끝줄, 끝줄고르기('2026-12-10'));
+  assert.equal(준비들[1].끝줄, 끝줄고르기('2026-12-11'));
+  assert.notEqual(준비들[0].끝줄, 준비들[1].끝줄);
+  assert.doesNotMatch(준비들[0].끝줄, /↓/);
+  // 설정글의 NameConfig도 theme 선택 칸을 맞춘다
+  const { 설정글 } = await 들이기(손글씨틀);
+  assert.match(설정글({ mongolian: 'Батзориг', hangul: '바트조리그', syllables: [...'바트조리그'], slotDate: '2026-12-10' }), /theme\?: number;/);
+});
+
 test('손글씨이름 --다음이름 — --마케팅폴더 없이 저장소 밖 편 폴더면 그 부모 폴더의 기제작 편도 제작됨으로 친다(GA9)', async () => {
   const { 편세우기 } = await 들이기(손글씨틀);
   const 뿌리 = 임시('손부모');
@@ -730,23 +942,23 @@ test('손글씨이름 --다음이름 — --마케팅폴더 없이 저장소 밖 
   assert.equal(r.이름, 'Шалгалнэр', '부모 폴더에 이미 만든 Туршилнэр은 건너뛴다');
 });
 
-test('오팔린 — 같은 슬롯 날짜의 다른 편이 있으면 --덮어쓰기 없이 멈추고 덮어쓰기면 경고(GB1 · CB1) · 마케팅 폴더 순번 잠금(GB2 · CB2)', async () => {
+test('PULSE 실사 — 같은 슬롯 날짜의 다른 편이 있으면 --덮어쓰기 없이 멈추고 덮어쓰기면 경고(GB1 · CB1) · 마케팅 폴더 순번 잠금(GB2 · CB2)', async () => {
   const { 편세우기, 편틀오류, 잠금경로 } = await 들이기(오팔린틀);
   const { OS잠금 } = require('../tools/lib/OS잠금.js');
   const 마케팅 = 임시('오같은날');
-  오팔린편(마케팅, 'LAB_오팔린_먼저_mn_20261208', { 슬롯: '2026-12-09', 출연멤버: '윤슬', 오팔린포맷: '한단어억양' });
-  const 편 = path.join(마케팅, 'LAB_오팔린_둘째_mn_20261208');
-  assert.throws(() => 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 기준건너뜀: true }), (e) => e instanceof 편틀오류 && /같은 슬롯\(2026-12-09 14:00\)/.test(e.message) && /LAB_오팔린_먼저/.test(e.message));
+  실사편(마케팅, 'LAB_리벳_먼저_mn_20261208', { 슬롯: '2026-12-09', 출연멤버: '윤슬', 실사포맷: '한단어억양' });
+  const 편 = path.join(마케팅, 'LAB_녹틴_둘째_mn_20261208');
+  assert.throws(() => 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 기준건너뜀: true }), (e) => e instanceof 편틀오류 && /같은 슬롯\(2026-12-09 14:00\)/.test(e.message) && /LAB_리벳_먼저/.test(e.message));
   assert.equal(fs.existsSync(편), false);
   const r = 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 덮어쓰기: true, 기준건너뜀: true });
   assert.ok(r.경고.some((x) => /같은 슬롯/.test(x)), r.경고.join('\n'));
   // 마케팅 폴더 순번 잠금을 다른 실행이 쥐고 있으면 멈추고 아무것도 쓰지 않는다
-  const 편2 = path.join(마케팅, 'LAB_오팔린_셋째_mn_20261209');
+  const 편2 = path.join(마케팅, 'LAB_PULSE_셋째_mn_20261209');
   const 잠금폴더 = 임시('오순번잠금');
   const 쥔 = OS잠금(잠금경로(마케팅, { 잠금폴더 }));
   try {
     assert.ok(!쥔.busy);
-    assert.throws(() => 편세우기({ 편폴더: 편2, 마케팅폴더: 마케팅, 실행: true, 기준건너뜀: true, 잠금폴더, 잠금기다림ms: 0 }), (e) => e instanceof 편틀오류 && /오팔린 순번/.test(e.message));
+    assert.throws(() => 편세우기({ 편폴더: 편2, 마케팅폴더: 마케팅, 실행: true, 기준건너뜀: true, 잠금폴더, 잠금기다림ms: 0 }), (e) => e instanceof 편틀오류 && /PULSE 실사 순번/.test(e.message));
     assert.equal(fs.existsSync(편2), false);
   } finally { 쥔.풀기(); }
   const r2 = 편세우기({ 편폴더: 편2, 마케팅폴더: 마케팅, 실행: true, 기준건너뜀: true, 잠금폴더, 잠금기다림ms: 0 });
@@ -774,37 +986,47 @@ test('오팔린 --실행 — 정션 탈출 차단 · 실패 시 원상 복구(GB
   assert.equal(준비.기획, '기획.md');
   assert.deepEqual(준비.최종본, ['게시/01-ig-fb-mn/video.mp4']);
   assert.ok(준비.판.every((p) => p.파일 === '게시/01-ig-fb-mn/video.mp4' && !/docs\/마케팅/.test(JSON.stringify(p))));
-  // GB5 — 덮어쓰기 중간 실패: 바꾼 파일 · 지울 옛 지시문 모두 원상 복구, 임시 · 백업 없음
+  // GB5 · GA7 — 덮어쓰기 삭제 단계 중간 실패(C07 삭제 뒤 opalin_endcard 삭제 직전 실패): 바꾼 파일 · 이미 지운 C07 · 남은 opalin_endcard 모두 원상 복구
   for (const 칸 of ['이미지지시문', '영상지시문']) { fs.writeFileSync(path.join(편, 칸, 'C07.txt'), '옛 C07'); fs.writeFileSync(path.join(편, 칸, 'C00.txt'), '표지 메모'); }
+  fs.writeFileSync(path.join(편, '에셋', 'opalin_endcard.svg'), '<svg>old</svg>');
   const 옛기획 = fs.readFileSync(path.join(편, '기획.md'), 'utf8');
   const 옛C01 = fs.readFileSync(path.join(편, '이미지지시문', 'C01.txt'), 'utf8');
-  const 고리 = (안) => { if (안 === '게시/준비.json') throw new Error('시험 실패 주입'); };
-  assert.throws(() => 편세우기({ 편폴더: 편, 포맷: '현지어인사', 마케팅폴더: 마케팅, 덮어쓰기: true, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 시험고리: 고리 }), /시험 실패 주입/);
+  const 고리 = (안) => { if (안 === '에셋/opalin_endcard.svg') throw new Error('삭제 단계 실패 주입'); };
+  assert.throws(() => 편세우기({ 편폴더: 편, 포맷: '현지어인사', 마케팅폴더: 마케팅, 덮어쓰기: true, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 시험고리: 고리 }), /삭제 단계 실패 주입/);
   assert.equal(fs.readFileSync(path.join(편, '기획.md'), 'utf8'), 옛기획);
   assert.equal(fs.readFileSync(path.join(편, '이미지지시문', 'C01.txt'), 'utf8'), 옛C01);
-  assert.equal(fs.readFileSync(path.join(편, '이미지지시문', 'C07.txt'), 'utf8'), '옛 C07');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8')).오팔린포맷, '한단어억양');
+  assert.equal(fs.readFileSync(path.join(편, '이미지지시문', 'C07.txt'), 'utf8'), '옛 C07', '삭제 루프에서 이미 옮긴 C07까지 복구');
+  assert.equal(fs.readFileSync(path.join(편, '에셋', 'opalin_endcard.svg'), 'utf8'), '<svg>old</svg>');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8')).실사포맷, '한단어억양');
   assert.deepEqual(남은임시(편), []);
-  // GB6 — 성공하면 초과 번호(C07 · C06)만 지우고 C00은 남긴다
+  // GA1 · r2 GA3 — 기존 vfx/vfx_계획.json이 opalin_endcard.svg를 대소문자 무관하게 참조하면 지우지 않고 경고만 남긴다
+  fs.mkdirSync(path.join(편, 'vfx'), { recursive: true });
+  fs.writeFileSync(path.join(편, 'vfx', 'vfx_계획.json'), JSON.stringify({ endcard: { file: '../에셋/OPALIN_ENDCARD.svg' } }));
+  const r참조 = 편세우기({ 편폴더: 편, 포맷: '현지어인사', 마케팅폴더: 마케팅, 덮어쓰기: true, 기준건너뜀: true });
+  assert.ok(!r참조.지울것.includes('에셋/opalin_endcard.svg'), 'vfx 계획이 대소문자 혼합으로 참조하는 엔드카드도 삭제 목록 제외');
+  assert.ok(r참조.경고.some((x) => /vfx\/vfx_계획\.json/.test(x) && /opalin_endcard\.svg/.test(x)));
+  fs.rmSync(path.join(편, 'vfx'), { recursive: true, force: true });
+  // GB6 — 참조하는 vfx 계획이 없을 때만 초과 번호(C07 · C06)와 고아 opalin_endcard.svg를 지우고 C00은 남긴다
   const r = 편세우기({ 편폴더: 편, 포맷: '현지어인사', 마케팅폴더: 마케팅, 덮어쓰기: true, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
-  assert.deepEqual(r.지울것, ['이미지지시문/C06.txt', '이미지지시문/C07.txt', '영상지시문/C06.txt', '영상지시문/C07.txt']);
+  assert.deepEqual(r.지울것, ['이미지지시문/C06.txt', '이미지지시문/C07.txt', '영상지시문/C06.txt', '영상지시문/C07.txt', '에셋/opalin_endcard.svg']);
+  assert.equal(fs.existsSync(path.join(편, '에셋', 'opalin_endcard.svg')), false, '고아 옛 엔드카드 정리');
   for (const 칸 of ['이미지지시문', '영상지시문']) assert.deepEqual(fs.readdirSync(path.join(편, 칸)).sort(), ['C00.txt', 'C01.txt', 'C02.txt', 'C03.txt', 'C04.txt', 'C05.txt']);
   assert.deepEqual(남은임시(편), []);
 });
 
-test('오팔린편목록 — 틀 · 은행 폴더 제외(GB9) · 읽기 오류는 빈 목록으로 삼키지 않음(GB10) · 준비.json 날짜도 달력 검증(GB11)', async () => {
-  const { 오팔린편목록, 편틀오류 } = await 들이기(오팔린틀);
+test('실사편목록 — 틀 · 은행 폴더 제외(GB9) · 읽기 오류는 빈 목록으로 삼키지 않음(GB10) · 준비.json 날짜도 달력 검증(GB11) · 옛 은퇴 멤버는 null 처리', async () => {
+  const { 실사편목록, 편틀오류 } = await 들이기(오팔린틀);
   const 마케팅 = 임시('오목록');
-  오팔린편(마케팅, 'LAB_오팔린은행', { 슬롯: '2026-12-01', 출연멤버: '윤슬' });
-  오팔린편(마케팅, 'LAB_오팔린_새틀', { 슬롯: '2026-12-01', 출연멤버: '윤슬' });
-  오팔린편(마케팅, 'LAB_오팔린_없는날_mn_20261205', { 슬롯: '2026-02-30', 날짜: '2026-13-01', 출연멤버: '세린' });
-  오팔린편(마케팅, 'LAB_오팔린_정상_mn_20261206', { 슬롯: '2026-12-07', 출연멤버: '미아' });
-  const 목록 = 오팔린편목록(마케팅);
-  assert.deepEqual(목록.map((x) => [x.이름, x.날짜]), [['LAB_오팔린_없는날_mn_20261205', '2026-12-05'], ['LAB_오팔린_정상_mn_20261206', '2026-12-07']]);
-  assert.deepEqual(오팔린편목록(path.join(마케팅, '없는폴더')), [], '없는 폴더만 빈 목록');
+  실사편(마케팅, 'LAB_오팔린은행', { 슬롯: '2026-12-01', 출연멤버: '윤슬' });
+  실사편(마케팅, 'LAB_리벳_새틀', { 슬롯: '2026-12-01', 출연멤버: '윤슬' });
+  실사편(마케팅, 'LAB_오팔린_없는날_mn_20261205', { 슬롯: '2026-02-30', 날짜: '2026-13-01', 출연멤버: '세린' });
+  실사편(마케팅, 'LAB_녹틴_정상_mn_20261206', { 슬롯: '2026-12-07', 출연멤버: '태혁' });
+  const 목록 = 실사편목록(마케팅);
+  assert.deepEqual(목록.map((x) => [x.이름, x.날짜, x.멤버]), [['LAB_오팔린_없는날_mn_20261205', '2026-12-05', null], ['LAB_녹틴_정상_mn_20261206', '2026-12-07', '태혁']]);
+  assert.deepEqual(실사편목록(path.join(마케팅, '없는폴더')), [], '없는 폴더만 빈 목록');
   const 파일 = path.join(마케팅, '파일.txt');
   fs.writeFileSync(파일, 'x');
-  assert.throws(() => 오팔린편목록(파일), (e) => e instanceof 편틀오류 && /마케팅 폴더를 읽지 못했다/.test(e.message));
+  assert.throws(() => 실사편목록(파일), (e) => e instanceof 편틀오류 && /마케팅 폴더를 읽지 못했다/.test(e.message));
 });
 
 test('오팔린 엔드카드 — .svg 출력만 · 이미 있는 파일은 --덮어쓰기 없이 덮지 않음(GB7) · CJK 전각 1.0em(GB13) · 옵션 값 누락은 멈춤(GB14)', async () => {
@@ -831,10 +1053,10 @@ test('오팔린 엔드카드 — .svg 출력만 · 이미 있는 파일은 --덮
   const c2 = 실행(path.join(폴더, 'n.txt'), '--멤버', '윤슬');
   assert.equal(c2.status, 2);
   assert.match(c2.stderr, /\.svg/);
-  const c3 = 실행(f, '--멤버', '세린');
+  const c3 = 실행(f, '--멤버', '카린');
   assert.equal(c3.status, 1);
   assert.match(c3.stderr, /덮어쓰기/);
-  const c4 = 실행(f, '--멤버', '세린', '--덮어쓰기');
+  const c4 = 실행(f, '--멤버', '카린', '--덮어쓰기');
   assert.equal(c4.status, 0, c4.stderr);
-  assert.match(fs.readFileSync(f, 'utf8'), /SERIN/);
+  assert.match(fs.readFileSync(f, 'utf8'), /KARIN/);
 });

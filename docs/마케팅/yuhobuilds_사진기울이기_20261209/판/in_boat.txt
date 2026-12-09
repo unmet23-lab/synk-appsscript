@@ -1,0 +1,4 @@
+Generate one photorealistic image, portrait 1024x1536, that looks like an ordinary smartphone travel photo (not professional, not cinematic, natural colors, slight phone-camera sharpness).
+Scene: a calm alpine lake on a clear late-autumn morning. In the near foreground, at the bottom third, a small weathered wooden rowing boat (pale blue paint, chipped) is tied to a short wooden dock post, close to the camera, sharp and large (the boat fills about 45% of the width). Behind it, the still lake water. In the far background, a tall rocky mountain with a little snow on the peak and dark pine forest at its base, under a pale blue sky with one small cloud.
+Clear depth layers: near boat and post, middle water, far mountain — they must be clearly separated in distance.
+The hull is plain painted wood with no name and no lettering. No people, no animals, no text, no logos, no watermark, no signs, no letters anywhere.

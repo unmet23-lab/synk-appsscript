@@ -25,6 +25,8 @@
   --pill: 999px;
   --gap: 16px;
   --maxw: 760px;
+  --boot-rail-track: rgba(255, 255, 255, .18);
+  --boot-rail-beam: #FFFFFF;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -37,6 +39,8 @@
   --cta: #000000;
   --cta-ink: #FFFFFF;
   --alert: #B23A1E;
+  --boot-rail-track: rgba(0, 0, 0, .14);
+  --boot-rail-beam: #000000;
   color-scheme: light;
 }
 :root[data-large-text="1"] { --fs: 20px; --tap: 56px; --gap: 20px; }
@@ -80,7 +84,18 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 /* 본문 */
 .main { max-width: var(--maxw); margin: 0 auto; padding: var(--gap) max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); outline: none; }
-.boot { padding: 30vh 0; text-align: center; }
+.boot { min-height: 56vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 48px 24px; text-align: center; }
+.boot::before { content: "SYNK MOTIF"; display: block; font-size: .75rem; font-weight: 700; letter-spacing: .28em; color: var(--boot-rail-beam); }
+.boot:not(:has(button))::after {
+  content: "";
+  display: block;
+  width: min(136px, 44vw);
+  height: 1px;
+  background: linear-gradient(90deg, var(--boot-rail-track), var(--boot-rail-beam) 50%, var(--boot-rail-track));
+  background-size: 200% 100%;
+  animation: motif-load-sweep 1.55s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+@keyframes motif-load-sweep { 0% { background-position: 140% 0; } 100% { background-position: -60% 0; } }
 .boot-line { font-size: 1rem; color: var(--ink-soft); }
 body.session-masked > :not(#main),
 body.session-masked #main > :not(#boot) {
@@ -92,7 +107,7 @@ body.session-masked #boot {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 18px;
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -136,6 +151,12 @@ body.session-masked #boot {
 .failed-row { align-self: flex-end; display: flex; align-items: center; gap: 8px; font-size: .875rem; color: var(--alert); }
 .bubble-user { align-self: flex-end; background: var(--ink); color: var(--bg); border-bottom-right-radius: 6px; }
 .bubble-motif { align-self: flex-start; border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+.bubble-thinking { min-width: 96px; }
+.thinking-dots { display: inline-flex; align-items: center; gap: 6px; padding: 6px 2px 2px; }
+.thinking-dots i { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); opacity: .48; animation: motif-think 1.35s ease-in-out infinite; }
+.thinking-dots i:nth-child(2) { animation-delay: .18s; }
+.thinking-dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes motif-think { 0%, 80%, 100% { opacity: .48; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 .bubble-meta { display: block; margin-bottom: 4px; font-family: var(--mono); font-size: .75rem; color: var(--ink-soft); letter-spacing: .02em; }
 .bubble-user .bubble-meta { color: inherit; opacity: .7; }
 .receipt { align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 4px; font-size: .9375rem; }
@@ -277,4 +298,10 @@ body.session-masked #boot {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .boot:not(:has(button))::after { background-position: 50% 0; opacity: .7; }
+  .thinking-dots i { opacity: .72; }
+}
+@media (forced-colors: active) {
+  .boot:not(:has(button))::after { background: CanvasText; opacity: 1; forced-color-adjust: none; }
+  .thinking-dots i { background: CanvasText; opacity: 1; forced-color-adjust: none; }
 }

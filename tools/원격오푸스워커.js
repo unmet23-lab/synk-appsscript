@@ -70,9 +70,21 @@ const 기본오푸스 = require('./오푸스워커.js');
 const { 셸따옴, 안전상대경로 } = require('./일꾼렌더.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
+let 원격고속엔진 = null;
+try { 원격고속엔진 = require('./lib/원격고속엔진.cjs'); } catch { /* 부분 사본 · 미설치 시 기존 Node 경로로 폴백 */ }
+
+const 기본파일읽기 = fs.readFileSync;
+const 기본SSH표식 = Symbol('기본ssh');
+const 해시64꼴 = /^[0-9a-f]{64}$/;
 
 const 작업ID꼴 = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
 const MiB = 1 << 20;
+// Go batch-hash(synk-remote-ops.exe)는 Windows에서 바이너리 SHA-256 무결성 검증과 프로세스 기동 고정비(~40ms)가 있어
+// 소량 변경은 인프로세스 Node가 더 빠르고, 대량 파일(400개 이상) 또는 대용량(8개 이상 · 48 MiB 이상)에서 8워커 병렬 해싱 이득이 난다.
+const 기본Go해시최소파일수 = 400;
+const 기본Go해시최소바이트 = 48 * MiB;
+const GoSSH입력상한 = 24 * MiB; // Go pull-rpc stdin JSON 상한(64 MiB) 안에 안전하게 드는 문자열 입력 상한
+const GoSSH요청JSON상한 = 60 * MiB; // 실제 JSON.stringify(요청) UTF-8 크기 상한(64 MiB Go 상한 여유치 · GA6)
 const 보낼파일최대 = 10 * MiB;
 const 보낼전체최대 = 100 * MiB;
 const 받을파일최대 = 20 * MiB;
@@ -633,10 +645,172 @@ function 지금상태(뿌리, rel) {
   if (부모걸림(뿌리, rel)) return '다름:부모';
   const p = path.join(뿌리, ...rel.split('/'));
   let st;
-  try { st = fs.lstatSync(p); } catch (e) { if (e.code === 'ENOENT') return '없음'; throw e; }
+  try { st = fs.lstatSync(p); } catch (e) {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return 부모걸림(뿌리, rel) ? '다름:부모' : '없음';
+    throw e;
+  }
   if (st.isSymbolicLink()) return '다름:링크';
   if (!st.isFile()) return '다름:폴더';
-  return 해시(fs.readFileSync(p));
+  try { return 해시(fs.readFileSync(p)); } catch (e) {
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return 부모걸림(뿌리, rel) ? '다름:부모' : '없음';
+    throw e;
+  }
+}
+
+const Go임계숫자 = (값, 기본) => {
+  if (값 == null || String(값).trim() === '') return 기본;
+  const n = Number(String(값).trim());
+  return Number.isInteger(n) && n >= 0 ? n : 기본;
+};
+
+const Go안전상대경로인가 = rel => {
+  if (typeof rel !== 'string' || !rel || rel.includes('\0') || rel.includes('\\') || rel.startsWith('/')) return false;
+  if (process.platform === 'win32' && /^[A-Za-z]:/.test(rel)) return false;
+  for (const s of rel.split('/')) {
+    if (!s || s === '.' || s === '..') return false;
+    if (process.platform === 'win32' && s.includes(':')) return false;
+  }
+  return true;
+};
+
+/**
+ * 여러 경로의 지금 상태(Map(경로 → sha256 | '없음' | '다름:…'))를 한 번에 구한다.
+ * Go를 쓰지 않을 조건(비활성 · 미설치 · 모의 readFileSync · 임계 미만)에서는 2패스로 나누지 않고
+ * 기존 지금상태(뿌리, rel)를 파일별로 바로 호출해 검사 사이 삭제된 파일의 ENOENT 예외를 막는다(GB3).
+ * Go 경로에서도 부모 경로(링크 · 비폴더)와 대상 lstat(링크 · 폴더 · 없음)을 먼저 확정해
+ * 내부 심볼릭 링크나 폴더를 Go로 넘기지 않으며, Go 누락 · 오류 · 폴백 시에도 지금상태로 안전하게 마무리한다.
+ */
+function 지금상태들일괄(뿌리, 경로들, {
+  env = process.env,
+  엔진 = 원격고속엔진,
+  최소파일수 = Go임계숫자(env?.SYNK_REMOTE_OPS_GO_HASH_MIN_FILES, 기본Go해시최소파일수),
+  최소바이트 = Go임계숫자(env?.SYNK_REMOTE_OPS_GO_HASH_MIN_BYTES, 기본Go해시최소바이트),
+  강제Go = false,
+} = {}) {
+  const 결과 = new Map();
+  if (!Array.isArray(경로들) || !경로들.length) return 결과;
+
+  const 고유경로 = [];
+  const 본경로 = new Set();
+  for (const rel of 경로들) {
+    if (본경로.has(rel)) continue;
+    본경로.add(rel);
+    고유경로.push(rel);
+  }
+
+  const Go가능 = Boolean(
+    엔진 && typeof 엔진.batchHash === 'function'
+    && env?.SYNK_REMOTE_OPS_GO !== '0'
+    && fs.readFileSync === 기본파일읽기
+    && (강제Go || 고유경로.length >= 최소파일수 || 고유경로.length >= 8),
+  );
+
+  if (!Go가능) {
+    for (const rel of 고유경로) 결과.set(rel, 지금상태(뿌리, rel));
+    return 결과;
+  }
+
+  const 부모캐시 = new Map([['', 'ok']]);
+  const 부모캐시무효화 = 칸들 => {
+    for (let i = 1; i <= 칸들.length; i++) 부모캐시.delete(칸들.slice(0, i).join('/'));
+  };
+  const 부모검사 = 칸들 => {
+    if (!칸들.length) return 'ok';
+    const 열쇠 = 칸들.join('/');
+    if (부모캐시.has(열쇠)) return 부모캐시.get(열쇠);
+    const 앞 = 부모검사(칸들.slice(0, -1));
+    if (앞 !== 'ok') {
+      if (앞 === 'bad') 부모캐시.set(열쇠, 'bad');
+      return 앞;
+    }
+    let st;
+    try { st = fs.lstatSync(path.join(뿌리, ...칸들)); } catch (e) {
+      // ENOENT · ENOTDIR 시 캐시된 상위 부모 상태를 믿지 않고 호출부가 지금상태로 직접 재판정한다(GA3 · CA3).
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return 'recheck';
+      부모캐시.set(열쇠, 'bad');
+      return 'bad';
+    }
+    const 판정 = st.isSymbolicLink() || !st.isDirectory() ? 'bad' : 'ok';
+    부모캐시.set(열쇠, 판정);
+    return 판정;
+  };
+
+  const Go후보 = [];
+  let 후보바이트 = 0;
+
+  for (const rel of 고유경로) {
+    if (!Go안전상대경로인가(rel)) {
+      결과.set(rel, 지금상태(뿌리, rel));
+      continue;
+    }
+    const 칸들 = rel.split('/');
+    const 부모칸들 = 칸들.slice(0, -1);
+    const 부모판정 = 부모검사(부모칸들);
+    if (부모판정 === 'bad') { 결과.set(rel, '다름:부모'); continue; }
+    if (부모판정 === 'recheck') {
+      부모캐시무효화(부모칸들);
+      결과.set(rel, 지금상태(뿌리, rel));
+      continue;
+    }
+    const 자리 = path.join(뿌리, ...칸들);
+    let st;
+    try { st = fs.lstatSync(자리); } catch (e) {
+      if (e.code === 'ENOENT' || e.code === 'ENOTDIR') {
+        부모캐시무효화(부모칸들);
+        결과.set(rel, 지금상태(뿌리, rel));
+        continue;
+      }
+      throw e;
+    }
+    if (st.isSymbolicLink()) { 결과.set(rel, '다름:링크'); continue; }
+    if (!st.isFile()) { 결과.set(rel, '다름:폴더'); continue; }
+    결과.set(rel, null); // 입력 순서 보존용 자리 예약
+    Go후보.push({ rel, 자리 });
+    후보바이트 += st.size;
+  }
+
+  const Go조건 = Boolean(
+    Go후보.length
+    && (강제Go || Go후보.length >= 최소파일수 || (Go후보.length >= 8 && 후보바이트 >= 최소바이트)),
+  );
+
+  if (!Go조건) {
+    // 임계 미달로 Go를 부르지 않을 때도 스캔 직후 대상이나 부모가 심볼릭 링크·폴더로 바뀔 수 있으므로
+    // 읽기 직전에 지금상태(뿌리, rel)로 부모와 대상 파일 유형을 재확인한다(r2 GA1).
+    for (const { rel } of Go후보) {
+      결과.set(rel, 지금상태(뿌리, rel));
+    }
+    return 결과;
+  }
+
+  let go결과맵 = null;
+  let 답 = null;
+  try {
+    답 = 엔진.batchHash({ root: 뿌리, paths: Go후보.map(x => x.rel), workers: 8 }, { env });
+  } catch { 답 = null; }
+  if (답 && 답.ok === true && Array.isArray(답.files)) {
+    go결과맵 = new Map();
+    for (const f of 답.files) {
+      if (!f || typeof f.path !== 'string') continue;
+      // exists: false는 부모가 파일로 바뀐 경우(다름:부모)와 실제 삭제(없음)를 구분해야 하므로
+      // 캐시 없이 지금상태(뿌리, rel)로 재판정한다(GA3 · CA3).
+      if (f.exists === true && !f.error
+        && Number.isInteger(f.size) && f.size >= 0 && 해시64꼴.test(String(f.sha256 || ''))) {
+        go결과맵.set(f.path, f.sha256);
+      }
+    }
+  }
+
+  for (const { rel } of Go후보) {
+    if (go결과맵 && go결과맵.has(rel)) {
+      결과.set(rel, go결과맵.get(rel));
+    } else {
+      // Go 실패 · 누락 · exists: false · 오류 항목은 캐시 없이 지금상태로 직접 재판정한다(GB3 · GA3 · CA3).
+      결과.set(rel, 지금상태(뿌리, rel));
+    }
+  }
+
+  return 결과;
 }
 
 // ── 이 PC의 git ──────────────────────────────────────────────────────
@@ -827,7 +1001,7 @@ const 같은이름있음 = 실제이름있음; // 예전 이름
  * 되받은 파일 가운데 이 PC에서 그 사이 바뀐 것 — { 충돌: [{ path, 까닭 }], 지금: Map(경로 → 상태) }.
  * 기준지문(지금헤드지문)을 주면 같은 커밋의 다른 브랜치로 옮긴 것도 충돌로 본다.
  */
-function 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 기준지문 = null) {
+function 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 기준지문 = null, { env = process.env, 고속엔진 } = {}) {
   const 충돌 = [];
   const 지금 = new Map();
   const 걸기 = (p, 까닭) => 충돌.push({ path: p, 까닭 });
@@ -844,10 +1018,12 @@ function 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 기준지문 = null)
   const 깨끗후보 = [];
   const 삭제들 = new Set(항목들.filter(f => f.status === 'D').map(f => f.path));
   const 쌍 = 대소문자쌍(항목들);
+  const 상태대상 = 항목들.filter(f => !건너뜀파일.has(f.path)).map(f => f.path);
+  const 상태맵 = 상태대상.length ? 지금상태들일괄(뿌리, 상태대상, { env, ...(고속엔진 !== undefined ? { 엔진: 고속엔진 } : {}) }) : new Map();
   for (const { path: p, status } of 항목들) {
     if (건너뜀파일.has(p)) { 걸기(p, '희소 체크아웃(skip-worktree) 경로라 자동 반영하지 않는다'); continue; }
     // 스냅샷과는 아래 치환(빈자리로 보기) 전의 지금 실제 상태로 견준다 — 치환은 반영 계획에만 쓴다(v3 GPT GD9).
-    const 실제값 = 지금상태(뿌리, p);
+    const 실제값 = 상태맵.has(p) ? 상태맵.get(p) : 지금상태(뿌리, p);
     let 값 = 실제값;
     // 대소문자만 바꾼 이름(D Name.txt + A name.txt) — 대소문자를 가리지 않는 파일 시스템에서는 새 이름이 지울 파일을 가리킨다.
     // 그 자리에 정확히 같은 이름이 따로 없으면 빈자리로 본다(지울 파일의 내용은 그 D 줄이 기준과 견준다).
@@ -1027,7 +1203,7 @@ function 실행비트반영(뿌리, 넣을것, 되돌림) {
  * Windows는 파일에 실행 비트를 담지 못한다 — 서버가 실행 비트를 바꿨으면(기준 모드와 다르면) 이 PC의 인덱스 모드만 바꾼다(내용은 스테이징하지 않는다).
  * 인덱스에 없는 새 파일이 실행 파일로 왔으면 그 내용을 실행 모드로 인덱스에 올린다(Windows에서 실행 비트를 남길 곳이 인덱스뿐이다). 실패하면 인덱스도 되돌린다.
  */
-function 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문 = null, 윈도우 = process.platform === 'win32' } = {}) {
+function 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문 = null, 윈도우 = process.platform === 'win32', env = process.env, 고속엔진 } = {}) {
   const 머리확인 = () => { if (기준지문 && 지금헤드지문(뿌리) !== 기준지문) throw new Error('반영하는 동안 이 PC의 HEAD가 바뀌었다'); };
   const 쌍 = 대소문자쌍(항목들);
   const 대피들 = new Map(); // 대소문자 쌍의 옛 이름 → 임시 자리
@@ -1093,10 +1269,17 @@ function 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문 = null
   let 되돌림실패 = false;
   try {
     머리확인();
+    const 백업확인목록 = [];
     for (const f of 항목들) {
       if (지금.get(f.path) === '없음') continue;
       보관쓰기(백업자리, f.path, p => fs.copyFileSync(자리(f.path), p));
-      if (해시(fs.readFileSync(백업(f.path))) !== 지금.get(f.path)) throw new Error(`반영 직전에 파일이 바뀌었다: ${f.path}`);
+      백업확인목록.push(f);
+    }
+    if (백업확인목록.length) {
+      const 백업상태들 = 지금상태들일괄(백업자리, 백업확인목록.map(f => f.path), { env, ...(고속엔진 !== undefined ? { 엔진: 고속엔진 } : {}) });
+      for (const f of 백업확인목록) {
+        if (백업상태들.get(f.path) !== 지금.get(f.path)) throw new Error(`반영 직전에 파일이 바뀌었다: ${f.path}`);
+      }
     }
     for (const f of 지울것) {
       머리확인();
@@ -1972,12 +2155,428 @@ const 준비됨 = r => /^@@READY\r?$/m.test(String(r.stdout || ''));
 /** 원격 코딩 워커의 SSH 인자 — 늘 runner다(claude-worker는 SSH로 들어오지 못한다). */
 const 원격ssh인자 = (일꾼서버, 주소) => 일꾼서버.ssh인자(주소);
 
-/** SSH 실행 · 띄우기 — 모두 runner로 들어간다. claude-worker로는 명령 안에서 sudo -n -u로만 내려간다. */
-const 기본ssh = 일꾼서버 => ({
-  ssh실행: (주소, 명령, { input, timeout = 120000, maxBuffer = 128 * MiB } = {}) =>
-    spawnSync('ssh', [...원격ssh인자(일꾼서버, 주소), 명령], { input, encoding: 'utf8', timeout, maxBuffer, windowsHide: true }),
-  ssh스폰: (주소, 명령, stdio) => spawn('ssh', [...원격ssh인자(일꾼서버, 주소), 명령], { stdio, windowsHide: true }),
-});
+/**
+ * OpenSSH argv_split 인용·이스케이프 규칙으로 문자열을 토큰 목록으로 나눈다(GA1 · A1 · CA1).
+ * 큰따옴표("...") · 작은따옴표('...') · 이스케이프(\\, \", \', 따옴표 밖 \ )를 처리하며,
+ * 닫히지 않은 따옴표나 빈 인용 토큰(""/'' 등)은 null을 돌려준다.
+ */
+function SSH경로토큰분리(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return [];
+  const 토큰들 = [];
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) break;
+    let buf = '';
+    let quote = null; // '"' | "'" | null
+    let 따옴있음 = false;
+    while (i < s.length) {
+      const ch = s[i];
+      if (quote === "'") {
+        if (ch === "'") { quote = null; i++; continue; }
+        buf += ch;
+        i++;
+      } else if (quote === '"') {
+        if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === '\\' || s[i + 1] === "'")) {
+          buf += s[i + 1];
+          i += 2;
+          continue;
+        }
+        if (ch === '"') { quote = null; i++; continue; }
+        buf += ch;
+        i++;
+      } else {
+        if (/\s/.test(ch)) break;
+        if (ch === '"' || ch === "'") { quote = ch; 따옴있음 = true; i++; continue; }
+        if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '\\' || s[i + 1] === '"' || s[i + 1] === "'" || /\s/.test(s[i + 1]))) {
+          buf += s[i + 1];
+          i += 2;
+          continue;
+        }
+        buf += ch;
+        i++;
+      }
+    }
+    if (quote !== null || (!buf && 따옴있음)) return null;
+    토큰들.push(buf);
+  }
+  return 토큰들;
+}
+
+/**
+ * OpenSSH -o 인자 하나를 { key, rawVal }로 나눈다(GA1 · A1 · CA1).
+ * 키워드의 큰/작은따옴표("StrictHostKeyChecking"=no)와 이스케이프를 해제하며,
+ * 닫히지 않은 따옴표가 있으면 { syntaxError: true }를 돌려준다.
+ */
+function SSH옵션분리(opt) {
+  const s = String(opt ?? '').trim();
+  if (!s) return { empty: true };
+  let i = 0;
+  let key = '';
+  let quote = null;
+  while (i < s.length) {
+    const ch = s[i];
+    if (quote === "'") {
+      if (ch === "'") { quote = null; i++; continue; }
+      key += ch;
+      i++;
+    } else if (quote === '"') {
+      if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '"' || s[i + 1] === '\\' || s[i + 1] === "'")) {
+        key += s[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === '"') { quote = null; i++; continue; }
+      key += ch;
+      i++;
+    } else {
+      if (ch === '=' || /\s/.test(ch)) break;
+      if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+      if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '\\' || s[i + 1] === '"' || s[i + 1] === "'" || /\s/.test(s[i + 1]))) {
+        key += s[i + 1];
+        i += 2;
+        continue;
+      }
+      key += ch;
+      i++;
+    }
+  }
+  if (quote !== null) return { syntaxError: true };
+  while (i < s.length && /\s/.test(s[i])) i++;
+  if (i < s.length && s[i] === '=') {
+    i++;
+    while (i < s.length && /\s/.test(s[i])) i++;
+  }
+  return { key: key.toLowerCase(), rawVal: s.slice(i).trim() };
+}
+
+const SSH확장토큰있음 = p => typeof p === 'string' && (/^~/.test(p) || p.includes('%'));
+
+/**
+ * ssh 인자에서 -i <개인키>(OpenSSH getopt 그대로 따옴표 미해제 · A2)와 -o 옵션을 분석한다.
+ * - OpenSSH readconf 규칙(선행 옵션 우선 first-match-wins · 작은/큰따옴표 · 이스케이프 · 공백 구분 다중 경로)으로
+ *   명시적 보안 위반(badOpt)과 보안 충족(안전)을 판정한다(B2 · GA1 · A1 · CA1).
+ * - OpenSSH는 허용하지만 Go 바이너리 validateSSHArgs가 거절하는 형식(따옴표 감싼 값 · 중복 뒤 옵션 · ~/% 확장 토큰)은
+ *   badOpt: false로 두되 go호환: false로 표식해 OpenSSH 실행기로 안전 폴백시킨다(GA4).
+ */
+function SSH인자분석(args) {
+  let keyFile = null, knownHostsFile = null, hasStrict = false, hasBatch = false, badOpt = false;
+  let seenStrict = false, seenBatch = false, seenKnownHosts = false;
+  let goHasStrict = false, goHasBatch = false, goBlocked = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = String(args[i]);
+    if (a.includes('\0')) { badOpt = true; break; }
+    if (a === '--') break;
+    if (a === '-i') {
+      if (i + 1 >= args.length) { badOpt = true; break; }
+      const v = String(args[++i]);
+      if (v.includes('\0')) { badOpt = true; break; }
+      if (SSH확장토큰있음(v)) goBlocked = true;
+      if (!keyFile) keyFile = v;
+      continue;
+    }
+    if (a.startsWith('-i') && a.length > 2) {
+      const v = a.slice(2);
+      if (SSH확장토큰있음(v)) goBlocked = true;
+      if (!keyFile) keyFile = v;
+      continue;
+    }
+    let opt = null;
+    if (a === '-o') {
+      if (i + 1 >= args.length) { badOpt = true; break; }
+      opt = String(args[++i]);
+      if (opt.includes('\0')) { badOpt = true; break; }
+    } else if (a.startsWith('-o') && a.length > 2) {
+      opt = a.slice(2);
+    }
+    if (opt == null) continue;
+    // Go validateSSHArgs(pull_rpc.go parseSSHOption)와 동일한 규칙으로 Go 호환성 동시 판정(GA4)
+    const goTrim = opt.trim();
+    if (goTrim) {
+      let goK = '', goV = '', goOk = false;
+      const eqIdx = goTrim.indexOf('=');
+      if (eqIdx >= 0) {
+        goK = goTrim.slice(0, eqIdx).trim().toLowerCase();
+        goV = goTrim.slice(eqIdx + 1).trim().toLowerCase();
+        goOk = Boolean(goK);
+      } else {
+        const fields = goTrim.split(/\s+/);
+        if (fields.length >= 2) {
+          goK = fields[0].toLowerCase();
+          goV = fields.slice(1).join(' ').toLowerCase();
+          goOk = true;
+        }
+      }
+      if (goOk) {
+        if (goK === 'stricthostkeychecking') {
+          if (goV !== 'yes') goBlocked = true;
+          else goHasStrict = true;
+        } else if (goK === 'batchmode') {
+          if (goV !== 'yes') goBlocked = true;
+          else goHasBatch = true;
+        } else if (goK === 'userknownhostsfile') {
+          if (goV === '/dev/null' || goV === 'none' || goV === 'nul') goBlocked = true;
+        }
+      }
+    }
+    const 파싱 = SSH옵션분리(opt);
+    if (파싱.empty) continue;
+    if (파싱.syntaxError) { badOpt = true; continue; }
+    const { key: k, rawVal: v } = 파싱;
+    if (k === 'stricthostkeychecking') {
+      const 토큰들 = SSH경로토큰분리(v);
+      if (!토큰들) {
+        badOpt = true;
+      } else if (!seenStrict) {
+        seenStrict = true;
+        if (토큰들.length !== 1 || 토큰들[0].toLowerCase() !== 'yes') badOpt = true;
+        else hasStrict = true;
+      }
+    } else if (k === 'batchmode') {
+      const 토큰들 = SSH경로토큰분리(v);
+      if (!토큰들) {
+        badOpt = true;
+      } else if (!seenBatch) {
+        seenBatch = true;
+        if (토큰들.length !== 1 || 토큰들[0].toLowerCase() !== 'yes') badOpt = true;
+        else hasBatch = true;
+      }
+    } else if (k === 'userknownhostsfile') {
+      const 토큰들 = SSH경로토큰분리(v);
+      if (!토큰들) {
+        badOpt = true;
+      } else if (!seenKnownHosts) {
+        seenKnownHosts = true;
+        if (!토큰들.length || 토큰들.some(t => {
+          const l = t.toLowerCase();
+          return !l || l === '/dev/null' || l === 'none' || l === 'nul';
+        })) {
+          badOpt = true;
+        } else if (토큰들.length === 1) {
+          knownHostsFile = 토큰들[0];
+        } else {
+          // 유효한 공백 구분 다중 파일 — Go 단일 파일 경로는 건너뛰고 OpenSSH 기본 경로로 폴백한다.
+          knownHostsFile = null;
+        }
+      }
+    }
+  }
+  const 안전 = !badOpt && hasStrict && hasBatch && Boolean(keyFile && knownHostsFile);
+  const go호환 = 안전 && !goBlocked && goHasStrict && goHasBatch
+    && !SSH확장토큰있음(keyFile) && !SSH확장토큰있음(knownHostsFile);
+  return { keyFile, knownHostsFile, badOpt, 안전, go호환 };
+}
+
+const 일반파일인가 = p => {
+  if (!p || typeof p !== 'string' || p.includes('\0')) return false;
+  try { const st = fs.lstatSync(p); return st.isFile() && !st.isSymbolicLink(); } catch { return false; }
+};
+
+/** Go 엔진이 호출 전 가용(무결성 검증 포함)한지 사전 확인한다. 시험용 최소 모의 객체는 가용으로 본다. */
+function Go엔진사전가용(엔진, env) {
+  if (!엔진) return false;
+  if (typeof 엔진.verifiedBinary === 'function') {
+    try { return Boolean(엔진.verifiedBinary({ env })); } catch { return false; }
+  }
+  if (typeof 엔진.isAvailable === 'function') {
+    try { return Boolean(엔진.isAvailable({ env })); } catch { return false; }
+  }
+  return true;
+}
+
+/**
+ * 여러 독립 명령(예: 서로 다른 슬롯의 비정상 회수 정리 확인)을 Go probe-slots로 고루틴 병렬 실행한다.
+ * - Go 호출 전 사전가용확인(verifiedBinary/isAvailable)을 먼저 거치고, 커스텀 실행기 주입(명시 엔진 없음) 시 Go를 우회한다(A4).
+ * - 일단 probeSlots를 호출한 뒤 실패 · 예외 · id 불일치가 나면 명령을 이중 실행하지 않고
+ *   go전용: true일 때는 'none', 아니면 'go-error'로 반환한다(CB1 · B1/GB7 · A4).
+ */
+function 병렬슬롯프로브(대상들, 옵션 = {}) {
+  const {
+    timeoutMs = 30000,
+    overallTimeoutMs = 35000,
+    maxConcurrency = 최대슬롯수,
+    maxOutputBytes = 64 * 1024,
+    env = process.env,
+    실행기 = spawnSync,
+    go전용 = false,
+  } = 옵션;
+  const 명시엔진 = Object.prototype.hasOwnProperty.call(옵션, '엔진') && 옵션.엔진 !== undefined;
+  const 사용엔진 = 명시엔진 ? 옵션.엔진 : 원격고속엔진;
+  if (!Array.isArray(대상들) || !대상들.length) return { ok: true, 엔진사용: 'none', results: [] };
+  const 정규화대상 = 대상들.map((t, i) => ({
+    id: String(t.id || `target-${i + 1}`),
+    command: String(t.command || ''),
+    args: Array.isArray(t.args) ? t.args.map(String) : [],
+    input: t.input,
+    timeoutMs: t.timeoutMs,
+    maxOutputBytes: t.maxOutputBytes,
+  }));
+  const 고유ID됨 = new Set(정규화대상.map(t => t.id)).size === 정규화대상.length;
+  const Go허용 = 고유ID됨 && 사용엔진 && typeof 사용엔진.probeSlots === 'function'
+    && env?.SYNK_REMOTE_OPS_GO !== '0'
+    && 정규화대상.length >= 2
+    && (실행기 === spawnSync || 명시엔진);
+  if (Go허용 && Go엔진사전가용(사용엔진, env)) {
+    let 답 = null;
+    try {
+      답 = 사용엔진.probeSlots({
+        targets: 정규화대상.map(t => ({
+          id: t.id,
+          command: t.command,
+          args: t.args,
+          ...(t.input != null ? { input: String(t.input) } : {}),
+          ...(t.timeoutMs ? { timeoutMs: t.timeoutMs } : {}),
+          ...(t.maxOutputBytes ? { maxOutputBytes: t.maxOutputBytes } : {}),
+        })),
+        timeoutMs,
+        overallTimeoutMs,
+        maxConcurrency,
+        maxOutputBytes,
+      }, { env });
+    } catch { 답 = null; }
+    if (답 && 답.ok === true && Array.isArray(답.results) && 답.results.length === 정규화대상.length) {
+      const byId = new Map();
+      let 일치 = true;
+      for (const res of 답.results) {
+        if (!res || typeof res.id !== 'string' || !res.id || byId.has(res.id)) { 일치 = false; break; }
+        byId.set(res.id, res);
+      }
+      if (일치 && 정규화대상.every(t => byId.has(t.id))) {
+        return { ok: true, 엔진사용: 'go', results: 정규화대상.map(t => byId.get(t.id)) };
+      }
+    }
+    return { ok: false, 엔진사용: go전용 ? 'none' : 'go-error', results: [] };
+  }
+  if (go전용) return { ok: false, 엔진사용: 'none', results: [] };
+  const 마감 = overallTimeoutMs > 0 ? Date.now() + overallTimeoutMs : Infinity;
+  const results = 정규화대상.map(t => {
+    const id = t.id;
+    const 남은 = Number.isFinite(마감) ? Math.floor(마감 - Date.now()) : (t.timeoutMs || timeoutMs);
+    if (남은 <= 0) return { id, ok: false, exitCode: -1, stdout: '', stderr: '', timedOut: true, errorCode: 'PROBE_TIMEOUT' };
+    const 제한 = Math.min(t.timeoutMs || timeoutMs, 남은);
+    const r = 실행기(t.command, t.args, {
+      input: t.input,
+      encoding: 'utf8',
+      timeout: 제한,
+      maxBuffer: t.maxOutputBytes || maxOutputBytes,
+      windowsHide: true,
+    });
+    if (r.error) {
+      const 시간초과 = r.error.code === 'ETIMEDOUT';
+      const 상한 = r.error.code === 'ENOBUFS';
+      return {
+        id,
+        ok: false,
+        exitCode: -1,
+        stdout: String(r.stdout || ''),
+        stderr: String(r.stderr || r.error.message || ''),
+        timedOut: 시간초과,
+        errorCode: 시간초과 ? 'PROBE_TIMEOUT' : 상한 ? 'OUTPUT_LIMIT' : 'PROBE_START_FAILED',
+      };
+    }
+    const ok = r.status === 0;
+    return {
+      id,
+      ok,
+      exitCode: r.status == null ? -1 : r.status,
+      stdout: String(r.stdout || ''),
+      stderr: String(r.stderr || ''),
+      timedOut: false,
+      ...(ok ? {} : { errorCode: 'PROBE_EXIT_NONZERO' }),
+    };
+  });
+  return { ok: true, 엔진사용: 'node', results };
+}
+
+/**
+ * SSH 실행 · 띄우기 — 모두 runner로 들어간다. claude-worker로는 명령 안에서 sudo -n -u로만 내려간다.
+ * - 실제 기본 전송(실행기 === spawnSync && sshBin === 'ssh')일 때만 기본SSH표식을 붙여 비정상정리기다리기실행의 Go 병렬 프로브를 허가한다(GA2).
+ * - 커스텀 실행기가 주입되고 명시적 엔진이 없으면 Go pullRpc를 타지 않고 주입된 실행기를 호출한다(GA2 · A3).
+ * - 실제 직렬화할 JSON 요청 크기가 60 MiB 미만이고 Go 호환·사전가용을 모두 통과할 때만 synk-remote-ops pull-rpc를 호출한다(GA4 · GA6).
+ * - 일단 pullRpc를 호출한 뒤의 null · 예외 · 미처리 errorCode는 비멱등 원격 명령 이중 실행을 막기 위해
+ *   spawnSync로 재실행하지 않고 명시적 실패(REMOTE_OPS_GO_POST_START_ERROR)로 반환한다(CB2).
+ */
+const 기본ssh = (일꾼서버, 옵션 = {}) => {
+  const { env = process.env, sshBin = 'ssh', 실행기 = spawnSync } = 옵션;
+  const 명시엔진 = Object.prototype.hasOwnProperty.call(옵션, '엔진') && 옵션.엔진 !== undefined;
+  const 사용엔진 = 명시엔진 ? 옵션.엔진 : 원격고속엔진;
+  const 기본전송 = 실행기 === spawnSync && sshBin === 'ssh';
+  const Go엔진허용 = Boolean(사용엔진 && typeof 사용엔진.pullRpc === 'function' && (실행기 === spawnSync || 명시엔진));
+
+  const ssh실행 = (주소, 명령, { input, timeout = 120000, maxBuffer = 128 * MiB } = {}) => {
+    const ssh앞인자 = 원격ssh인자(일꾼서버, 주소);
+    const args = [...ssh앞인자, 명령];
+    // 명시적 보안 위반 옵션(StrictHostKeyChecking!=yes · BatchMode!=yes · UserKnownHostsFile=/dev/null 등)은
+    // Go 비활성(SYNK_REMOTE_OPS_GO=0) · Buffer/대용량 입력 · 다중 known_hosts 여부와 무관하게 항상 차단한다(A3 · GA1).
+    const 분석 = SSH인자분석(ssh앞인자);
+    if (분석.badOpt) {
+      return { status: 255, stdout: '', stderr: 'SSH_ARGS_INVALID', error: Object.assign(new Error('SSH_ARGS_INVALID'), { code: 'SSH_ARGS_INVALID' }) };
+    }
+    const 문자열입력 = input == null || typeof input === 'string';
+    const 입력바이트 = 문자열입력 ? Buffer.byteLength(input || '', 'utf8') : Infinity;
+    if (분석.go호환 && 분석.keyFile && 분석.knownHostsFile
+      && Go엔진허용 && env?.SYNK_REMOTE_OPS_GO !== '0'
+      && 문자열입력 && 입력바이트 <= GoSSH입력상한 && Go엔진사전가용(사용엔진, env)) {
+      const 요청 = {
+        sshBin,
+        sshArgs: args,
+        input: input ?? '',
+        timeoutMs: timeout,
+        maxStdoutBytes: maxBuffer,
+        maxStderrBytes: maxBuffer,
+        keyFile: 분석.keyFile,
+        knownHostsFile: 분석.knownHostsFile,
+      };
+      let 요청바이트 = Infinity;
+      try { 요청바이트 = Buffer.byteLength(JSON.stringify(요청), 'utf8'); } catch { 요청바이트 = Infinity; }
+      if (요청바이트 < GoSSH요청JSON상한) {
+        let r = null;
+        let 호출오류 = null;
+        try {
+          r = 사용엔진.pullRpc(요청, { env });
+        } catch (e) { 호출오류 = e; }
+        if (r && r.ok) return { status: 0, stdout: r.stdout, stderr: r.stderr, error: undefined };
+        if (r && (r.errorCode === 'REMOTE_EXIT' || r.errorCode === 'SSH_FAILED')) {
+          return { status: r.exitCode, stdout: r.stdout, stderr: r.stderr, error: undefined };
+        }
+        if (r && r.errorCode === 'SSH_TIMEOUT') {
+          return { status: null, stdout: r.stdout, stderr: r.stderr, error: Object.assign(new Error('SSH_TIMEOUT'), { code: 'ETIMEDOUT' }) };
+        }
+        if (r && r.errorCode === 'OUTPUT_LIMIT') {
+          return { status: null, stdout: r.stdout, stderr: r.stderr, error: Object.assign(new Error('OUTPUT_LIMIT'), { code: 'ENOBUFS' }) };
+        }
+        if (r && (r.errorCode === 'SSH_FILE_MISSING' || r.errorCode === 'SSH_ARGS_INVALID')) {
+          return { status: 255, stdout: '', stderr: r.stderr || r.errorCode, error: Object.assign(new Error(r.stderr || r.errorCode), { code: r.errorCode }) };
+        }
+        if (r && r.errorCode === 'SSH_START_FAILED') {
+          return { status: null, stdout: r.stdout, stderr: r.stderr, error: Object.assign(new Error(r.stderr || 'SSH_START_FAILED'), { code: 'ENOENT' }) };
+        }
+        // Go 프로세스가 기동된 뒤의 null · 예외 · 미처리 errorCode는 SSH 이중 실행을 막기 위해 폴백하지 않는다(CB2).
+        const 상세 = 호출오류 ? String(호출오류.message || 호출오류) : (r?.errorCode || r?.stderr || 'null response');
+        const 메시지 = `REMOTE_OPS_GO_POST_START_ERROR: ${상세}`;
+        return {
+          status: 255,
+          stdout: String(r?.stdout || ''),
+          stderr: r?.stderr ? `${메시지}\n${r.stderr}` : 메시지,
+          error: Object.assign(new Error(메시지), { code: 'REMOTE_OPS_GO_POST_START_ERROR' }),
+        };
+      }
+    }
+    return 실행기(sshBin, args, { input, encoding: 'utf8', timeout, maxBuffer, windowsHide: true });
+  };
+  if (기본전송) ssh실행[기본SSH표식] = true;
+  return {
+    ssh실행,
+    ssh스폰: (주소, 명령, stdio) => {
+      const ssh앞인자 = 원격ssh인자(일꾼서버, 주소);
+      if (SSH인자분석(ssh앞인자).badOpt) {
+        throw Object.assign(new Error('SSH_ARGS_INVALID'), { code: 'SSH_ARGS_INVALID' });
+      }
+      return spawn(sshBin, [...ssh앞인자, 명령], { stdio, windowsHide: true });
+    },
+  };
+};
 
 /**
  * 서버의 코딩 잠금을 쥔 SSH 세션을 띄우고, 쥔 뒤에 { 끊김, 끊김때, 확인(), 풀기({ 깨끗 }) }를 준다. 풀기를 부르기 전에 세션이 끝나면 끊김이 참이 되고 끊김때를 부른다.
@@ -2257,6 +2856,87 @@ async function 임대기다리기(임대, 후보목록) {
   }
 }
 
+/**
+ * 계정의 슬롯이 적힌 미확인 비정상 회수 이력을 모두(GA8 · CA3) 확인해 지운다 — 확인한 행은 곧바로 그 행((계정, 작업, marked_at))만 지운다.
+ * 서로 다른 슬롯에 걸린 미확인 이력이 2개 이상이고 실제 기본 SSH 경로(시험 모의 아님)일 때는 먼저 Go probe-slots
+ * (go전용: true — 미가용 시 동기 spawnSync 중복 실행 금지 · B1/GB7)로 슬롯마다 한 번에 병렬 조회하고,
+ * 결과는 res.id 기준 Map으로 매칭(CB1)해 @@CLEAR 슬롯 이력을 즉시 지운 뒤 남은 이력만 순차 대기로 이어 간다.
+ * 하나라도 확인하지 못하면 그 행(과 아직 보지 않은 행)은 남긴 채 거짓.
+ */
+async function 비정상정리기다리기실행({
+  목록, 열쇠, 임대db, 주소, 자리, 도구, env = process.env,
+  시켜보기, 잠금확인, 엔진 = 원격고속엔진, sshBin = 'ssh', 실행기 = spawnSync,
+}) {
+  const 대상목록 = 목록.filter(x => x.last_slot != null);
+  const 지운집합 = new Set();
+  if (도구?.ssh?.ssh실행?.[기본SSH표식] === true && 대상목록.length >= 2 && 엔진 && env?.SYNK_REMOTE_OPS_GO !== '0'
+    && typeof 도구.일꾼서버?.ssh인자 === 'function') {
+    const 슬롯별첫 = [];
+    const 본슬롯 = new Set();
+    for (const 이력 of 대상목록) {
+      const 슬롯 = Number(이력.last_slot);
+      if (!작업ID꼴.test(String(이력.last_job_id || '')) || !(슬롯 === 0 || (Number.isInteger(슬롯) && 슬롯 >= 1 && 슬롯 <= 최대슬롯수))) continue;
+      if (슬롯 !== 0 && !자리.슬롯잠금루트) continue;
+      if (본슬롯.has(슬롯)) continue; // 같은 슬롯의 flock 경합 방지
+      본슬롯.add(슬롯);
+      슬롯별첫.push({ 이력, 슬롯, id: `recover-${슬롯별첫.length}-slot-${슬롯}` });
+    }
+    if (슬롯별첫.length >= 2) {
+      let sshArgs = null;
+      try { sshArgs = 원격ssh인자(도구.일꾼서버, 주소); } catch { sshArgs = null; }
+      const 분석 = sshArgs ? SSH인자분석(sshArgs) : null;
+      if (분석?.안전 && 일반파일인가(분석.keyFile) && 일반파일인가(분석.knownHostsFile)) {
+        const targets = 슬롯별첫.map(({ 이력, 슬롯, id }) => ({
+          id,
+          command: sshBin,
+          args: [...sshArgs, 원격명령(비정상정리확인명령(이력.last_job_id, 슬롯, 자리))],
+          timeoutMs: 30000,
+          maxOutputBytes: 64 * 1024,
+        }));
+        const 프로브 = 병렬슬롯프로브(targets, {
+          timeoutMs: 30000,
+          overallTimeoutMs: 35000,
+          maxConcurrency: 최대슬롯수,
+          env,
+          엔진,
+          실행기,
+          go전용: true,
+        });
+        if (프로브.엔진사용 === 'go') {
+          const 결과맵 = new Map(프로브.results.map(r => [r.id, r]));
+          for (const { 이력, id } of 슬롯별첫) {
+            const res = 결과맵.get(id);
+            if (res && res.ok && res.exitCode === 0 && /^@@CLEAR\r?$/m.test(String(res.stdout || ''))) {
+              지운집합.add(이력);
+              try { 이력지우기(임대db, 열쇠, 이력.marked_at, 이력.last_job_id); } catch (e) { 알림(`비정상 회수 이력을 지우지 못했다(${e?.message || e}) · 다음 작업이 다시 확인한다`); }
+            }
+          }
+        }
+      }
+    }
+  }
+  const 한이력기다리기 = async 이력 => {
+    const 슬롯 = Number(이력.last_slot);
+    if (!작업ID꼴.test(String(이력.last_job_id || '')) || !(슬롯 === 0 || (Number.isInteger(슬롯) && 슬롯 >= 1 && 슬롯 <= 최대슬롯수))) return false;
+    if (슬롯 !== 0 && !자리.슬롯잠금루트) return false;
+    const 끝 = Date.now() + (도구.비정상대기ms ?? 150000);
+    for (;;) {
+      let r = null;
+      try { r = 시켜보기(비정상정리확인명령(이력.last_job_id, 슬롯, 자리), { timeout: 30000 }); } catch { /* 다시 본다 */ }
+      if (r && !r.error && r.status === 0 && /^@@CLEAR\r?$/m.test(String(r.stdout || ''))) return true;
+      if (Date.now() >= 끝) return false;
+      await 잠금확인();
+      await new Promise(x => setTimeout(x, 도구.임대간격ms ?? 3000));
+    }
+  };
+  for (const 이력 of 대상목록) {
+    if (지운집합.has(이력)) continue;
+    if (!(await 한이력기다리기(이력))) return false;
+    try { 이력지우기(임대db, 열쇠, 이력.marked_at, 이력.last_job_id); } catch (e) { 알림(`비정상 회수 이력을 지우지 못했다(${e?.message || e}) · 다음 작업이 다시 확인한다`); }
+  }
+  return true;
+}
+
 async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대 = { db: null, 지금: null }, 임대놓기 = () => {}, 계획 = { 경로: null }, 구독초기걸림 = [] }) {
   const { ssh, 오푸스, home, 자리 } = 도구;
   const 저장소 = 저장소자리(폴더);
@@ -2276,32 +2956,10 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
     if (r.error || r.status !== 0) throw new Error(`${이름} 실패(${r.error?.code || `종료 ${r.status}`}) ${짧게(r.stderr || '', 300)}`);
     return r;
   };
-  /** 앞서 비정상 종료한 작업 하나의 서버 슬롯(0은 단일 슬롯)이 정리를 마쳤는지 간격마다 본다. 끝내 확인하지 못하면 거짓. */
-  const 한이력기다리기 = async 이력 => {
-    const 슬롯 = Number(이력.last_slot);
-    if (!작업ID꼴.test(String(이력.last_job_id || '')) || !(슬롯 === 0 || (Number.isInteger(슬롯) && 슬롯 >= 1 && 슬롯 <= 최대슬롯수))) return false;
-    if (슬롯 !== 0 && !자리.슬롯잠금루트) return false;
-    const 끝 = Date.now() + (도구.비정상대기ms ?? 150000);
-    for (;;) {
-      let r = null;
-      try { r = 시켜보기(비정상정리확인명령(이력.last_job_id, 슬롯, 자리), { timeout: 30000 }); } catch { /* 다시 본다 */ }
-      if (r && !r.error && r.status === 0 && /^@@CLEAR\r?$/m.test(String(r.stdout || ''))) return true;
-      if (Date.now() >= 끝) return false;
-      await 잠금.확인();
-      await new Promise(x => setTimeout(x, 도구.임대간격ms ?? 3000));
-    }
-  };
-  /**
-   * 그 계정의 슬롯이 적힌 미확인 이력을 모두(GA8 · CA3) 하나씩 확인한다 — 확인한 행은 곧바로 그 행((계정, 작업, marked_at))만 지운다.
-   * 하나라도 확인하지 못하면 그 행(과 아직 보지 않은 행)은 남긴 채 거짓.
-   */
-  const 비정상정리기다리기 = async (목록, 열쇠) => {
-    for (const 이력 of 목록.filter(x => x.last_slot != null)) {
-      if (!(await 한이력기다리기(이력))) return false;
-      try { 이력지우기(임대.db, 열쇠, 이력.marked_at, 이력.last_job_id); } catch (e) { 알림(`비정상 회수 이력을 지우지 못했다(${e?.message || e}) · 다음 작업이 다시 확인한다`); }
-    }
-    return true;
-  };
+  /** 앞서 비정상 종료한 작업의 서버 슬롯이 정리를 마쳤는지 확인하고 지운다(서로 다른 슬롯 2개 이상이면 Go 병렬 프로브 선행). */
+  const 비정상정리기다리기 = (목록, 열쇠) => 비정상정리기다리기실행({
+    목록, 열쇠, 임대db: 임대.db, 주소, 자리, 도구, env, 시켜보기, 잠금확인: () => 잠금.확인(),
+  });
   const 두번시켜보기 = (글, 덧, 됨) => {
     for (let i = 0; i < 2; i++) {
       const r = 시켜보기(글, 덧);
@@ -2715,12 +3373,12 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       마무리 = true;
       return `되받은 파일: ${자리}`;
     };
-    const { 충돌, 지금 } = 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 흐름.기준지문);
+    const { 충돌, 지금 } = 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 흐름.기준지문, { env });
     if (충돌.length) {
       알림(`🔴 서버가 일하는 동안 이 PC가 바뀌어 반영하지 않았다 · 이 PC의 파일은 그대로다\n${충돌.map(c => `  ${c.path}: ${c.까닭}`).join('\n')}\n  ${남기기(충돌)}`);
       return 1;
     }
-    try { 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문: 흐름.기준지문 }); } catch (e) {
+    try { 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문: 흐름.기준지문, env }); } catch (e) {
       알림(`🔴 반영하다 멈췄다${e.되돌림실패 ? '' : ' · 앞 내용으로 되돌렸다'} · ${키가림(e.message)}\n  ${남기기([])}`);
       return 1;
     }
@@ -2796,7 +3454,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     return 2;
   }
   const 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
-  const 본ssh = 기본ssh(일꾼서버);
+  const 본ssh = 기본ssh(일꾼서버, { env });
   // 서버 자리는 운영에서 늘 /dev/shm/synk-claude-auth와 /opt/synk-worker/claude-*다. node --test 안에서 덧.테스트…를 줄 때만 시험 자리를 쓴다.
   // 8슬롯 자리(슬롯…)도 운영에서 늘 /opt/synk-worker/claude-slots-* · /dev/shm/synk-claude-slots-auth · /run/synk-claude-slots.ready다.
   const 자리 = { 인증루트: 인증뿌리, 잠금루트: 잠금뿌리, 작업루트: 작업뿌리, 미러루트: 미러뿌리, 노드캐시: 노드캐시뿌리,
@@ -2867,7 +3525,9 @@ module.exports = { 실행, 인자읽기, 인증확인비동기, 대소문자쌍,
   // 8슬롯 · 계정 임대
   최대슬롯수, 슬롯범위읽기, 범위슬롯들, 슬롯범위정하기, 실시간기본범위, 자기교착확인, 빈계정기다리기, 임대기다리기, 시간한도정하기, 슬롯잠금뿌리, 슬롯작업뿌리, 슬롯로그인뿌리, 슬롯준비표식, 슬롯사용자이름, 슬롯자리만들기, 멀티슬롯잠금명령, 멈추기함수만들기, 내려가기만들기, 버린작업치우기,
   비정상정리확인명령, 계정열쇠, 계정임대잡기, 계정임대풀기, 임대비정상표시, 임대유효확인, 임대슬롯기록, 임대심장, 임대목록, 임대DB자리, 프로세스살아있나, 고정DB파일,
-  남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음, 슬롯최소여유KB };
+  남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음, 슬롯최소여유KB,
+  // Go 원격 고속 엔진 배선
+  지금상태들일괄, SSH인자분석, 병렬슬롯프로브, 기본ssh, 비정상정리기다리기실행, 기본Go해시최소파일수, 기본Go해시최소바이트 };
 
 if (require.main === module) {
   실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {

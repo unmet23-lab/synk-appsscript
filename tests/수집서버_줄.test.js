@@ -135,7 +135,7 @@ function 가짜gws() {
 
 /* ── 시험 판 ─────────────────────────────────────────────── */
 
-async function 판(t, { 줄 = 'gpt', 일들 = [], 설정 = {} } = {}) {
+async function 판(t, { 줄 = 'gpt', 일들 = [], 설정 = { gpt: { accounts: ['bake1'] } } } = {}) {
   const b = await 부르기('lib/바탕.mjs');
   const { 목록읽기 } = await 부르기('lib/목록.mjs');
   const { 줄돌리기, 줄상태파일 } = await 부르기('lib/줄.mjs');
@@ -309,10 +309,10 @@ test('gpt 줄: 시간 한도를 넘기면 TIMEOUT, 답이 스키마 꼴이 아�
   assert.deepEqual(p.받은편지().map((n) => p.편지(n)).filter((x) => x.status === 'ok').map((x) => x.cards.map((c) => c.title)), [['AI 영상 공모 3']]);
 });
 
-test('gpt 계정: 설정이 없으면 bake1, 수집은 95% 문턱 아래인 첫 계정을 쓰고, 모두 넘으면 풀리는 시각까지 멈췄다가 저절로 다시 돈다(상태 문서의 줄 꼴은 그대로)', async (t) => {
+test('gpt 계정: 설정이 없으면 빈 목록(bake1 묵시 폴백 금지), 수집은 95% 문턱 아래인 첫 계정을 쓰고, 모두 넘으면 풀리는 시각까지 멈췄다가 저절로 다시 돈다(상태 문서의 줄 꼴은 그대로)', async (t) => {
   const { gpt계정들 } = await 부르기('lib/줄.mjs');
   const { 상태문서 } = await 부르기('lib/상태.mjs');
-  assert.deepEqual(gpt계정들({}), ['bake1']);
+  assert.deepEqual(gpt계정들({}), []);
   assert.deepEqual(gpt계정들({ gpt: { accounts: ['bake2', 'bake2', '../x', 'bake3'] } }), ['bake2', 'bake3']);
   const p = await 판(t, { 일들: ['contest-gpt'], 설정: { gpt: { accounts: ['bake1', 'bake2'] } } });
   p.계정('bake1');
@@ -1527,4 +1527,98 @@ test('gpt 줄: 공모전 회차는 줄돌리기가 뿌리를 넘겨 state/known-
   assert.match(x.프롬프트, /## 이미 수집한 공고 \(중복 제외 · 정정 공지는 예외\)\n\n[^\n]+\n\n- 청년 숏폼 챌린지/);
   assert.match(x.프롬프트, /이미 수집한 공고」와 제목 · 주최 · 회차 · 공고번호 · 공식 주소가 모두 같은 공고는 다시 넣지 않고 새 공고만 찾는다/);
   assert.match(x.프롬프트, /마감 연장 · 상금 변경 · 접수 재개 · 취소 같은 정정 공지/);
+});
+
+test('gpt 줄(2026-12-09 Pro 1번 성역 격리): gpt.accounts 비어 있으면 bake1 묵시 폴백 금지(CONFIG_INVALID) · protectedAccounts 차단 · 몫 읽기 null은 fail-closed 건너뜀', async (t) => {
+  const { gpt계정들 } = await 부르기('lib/줄.mjs');
+  const gpt = await 부르기('lib/부르기gpt.mjs');
+
+  assert.deepEqual(gpt계정들({}), [], '설정 누락 시 bake1 묵시 폴백 금지');
+  assert.deepEqual(gpt계정들({ gpt: { accounts: [] } }), [], '빈 계정 목록 시 bake1 묵시 폴백 금지');
+  assert.deepEqual(gpt계정들({ gpt: { accounts: ['bake2', 'bake1', 'bake3'], protectedAccounts: ['bake1'] } }), ['bake2', 'bake3'], '보호 계정은 accounts에 있어도 제외');
+
+  // 1) 설정 gpt.accounts가 비어 있으면 bake1 폴더가 있어도 절대 실행하지 않고 CONFIG_INVALID로 멈춘다
+  const pEmpty = await 판(t, { 일들: ['contest-gpt'], 설정: {} });
+  pEmpty.계정('bake1');
+  pEmpty.도구설정('codex', { quota: { bake1: { weekly: 10 } } });
+  pEmpty.상태쓰기({ runs: { 'contest-gpt': { lastSlot: new Date(pEmpty.b.서울에서('2026-12-02', '10:30')).toISOString(), result: 'ok', code: null, attempts: 1 } } });
+  pEmpty.때('2026-12-03', '10:31');
+  assert.deepEqual(await pEmpty.돌리기(), { 한일: 'stopped', code: 'CONFIG_INVALID' });
+  assert.equal(pEmpty.실행들().length, 0, 'bake1으로 절대 실행하지 않는다');
+
+  // 2) protectedAccounts에 포함된 bake1은 건너뛰고 bake2로 실행한다
+  const pProt = await 판(t, { 일들: ['contest-gpt'], 설정: { gpt: { accounts: ['bake1', 'bake2'], protectedAccounts: ['bake1'] } } });
+  pProt.계정('bake1');
+  pProt.계정('bake2');
+  pProt.도구설정('codex', { quota: { bake1: { weekly: 5 }, bake2: { weekly: 20 } } });
+  pProt.상태쓰기({ runs: { 'contest-gpt': { lastSlot: new Date(pProt.b.서울에서('2026-12-02', '10:30')).toISOString(), result: 'ok', code: null, attempts: 1 } } });
+  pProt.때('2026-12-03', '10:31');
+  const rProt = await pProt.돌리기();
+  assert.equal(rProt.한일, 'ran');
+  assert.equal(pProt.실행들()[0].계정, 'bake2', '보호 계정 bake1 대신 bake2 사용');
+
+  // 3) 몫 읽기 실패(null) 시 맹목 실행 금지(fail-closed) → 다음 계정으로 넘어가고, 전부 실패면 실행하지 않고 QUOTA_READ_FAILED
+  const pFail = await 판(t, { 일들: ['contest-gpt'], 설정: { gpt: { accounts: ['bake2', 'bake3'] } } });
+  pFail.계정('bake2');
+  pFail.계정('bake3');
+  const 고름 = await gpt.계정고르기({
+    계정들: ['bake2', 'bake3'],
+    문턱값: 95,
+    홈: pFail.홈,
+    bin: path.join(pFail.도구, 'codex.cjs'),
+    지금: Date.now(),
+    몫읽기함수: async ({ codexHome }) => (codexHome.endsWith('bake2') ? null : { weeklyUsedPct: 30, sessionUsedPct: 10, reached: false }),
+  });
+  assert.equal(고름.계정, 'bake3', '몫 읽기 실패한 bake2를 맹목 실행하지 않고 bake3 선택');
+  assert.equal(고름.읽기실패수, 1);
+
+  pFail.상태쓰기({ runs: { 'contest-gpt': { lastSlot: new Date(pFail.b.서울에서('2026-12-02', '10:30')).toISOString(), result: 'ok', code: null, attempts: 1 } } });
+  pFail.때('2026-12-03', '10:31');
+  const rNull = await pFail.돌리기({ 몫읽기: async () => null });
+  assert.equal(rNull.한일, 'not-run');
+  assert.equal(rNull.code, 'QUOTA_READ_FAILED');
+  assert.equal(pFail.실행들().length, 0, '모든 계정 몫 읽기 실패 시 codex exec를 실행하지 않는다');
+
+  // 4) 몫풀기 빈 rateLimits({}) · usedPercent null(주간/5시간 손상창) 오판 차단(fail-closed) + protectedAccounts 형식 오타 CONFIG_INVALID
+  assert.equal(gpt.몫풀기({ rateLimits: { secondary: { usedPercent: null, windowDurationMins: 10080 } } }).weeklyUsedPct, null);
+  assert.equal(gpt.몫풀기({ rateLimits: { primary: { usedPercent: null, windowDurationMins: 300 }, secondary: { usedPercent: 10, windowDurationMins: 10080 } } }).손상창, true);
+  const 고름빈 = await gpt.계정고르기({
+    계정들: ['bake2'], 문턱값: 95, 홈: pFail.홈, bin: path.join(pFail.도구, 'codex.cjs'), 지금: Date.now(),
+    몫읽기함수: async () => gpt.몫풀기({ rateLimits: {} }),
+  });
+  assert.equal(고름빈.계정, null, '주간 사용률이 없는 빈 rateLimits는 선택하지 않고 fail-closed');
+  assert.equal(고름빈.읽기실패수, 1);
+  const 고름세션손상 = await gpt.계정고르기({
+    계정들: ['bake2'], 문턱값: 95, 홈: pFail.홈, bin: path.join(pFail.도구, 'codex.cjs'), 지금: Date.now(),
+    몫읽기함수: async () => gpt.몫풀기({ rateLimits: { primary: { usedPercent: null, windowDurationMins: 300 }, secondary: { usedPercent: 10, windowDurationMins: 10080 } } }),
+  });
+  assert.equal(고름세션손상.계정, null, '5시간 창 usedPercent null 손상창은 선택하지 않고 fail-closed');
+  assert.equal(고름세션손상.읽기실패수, 1);
+  assert.deepEqual(gpt계정들({ gpt: { accounts: ['bake2'], protectedAccounts: ['BAKE 1'] } }), [], 'protectedAccounts 형식 오타는 말없이 버리지 않고 빈 목록(CONFIG_INVALID)');
+
+  // 4b) 앞 계정(bake2) 몫 조회가 3회 연속 실패하고 bake3로 폴백 성공해도 QUOTA_UNREADABLE 알림이 기록된다
+  pFail.상태쓰기({
+    runs: { 'contest-gpt': { lastSlot: new Date(pFail.b.서울에서('2026-12-02', '10:30')).toISOString(), result: 'ok', code: null, attempts: 1 } },
+    quota: { weeklyUsedPct: null, at: null, billedUsd: null, accounts: { bake2: { readFails: 2 } } },
+  });
+  pFail.때('2026-12-03', '10:31');
+  const rFallback = await pFail.돌리기({
+    몫읽기: async ({ codexHome }) => (codexHome.endsWith('bake2') ? null : { weeklyUsedPct: 20, sessionUsedPct: 10, 손상창: false, reached: false }),
+  });
+  assert.equal(rFallback.한일, 'ran');
+  const stAfter = pFail.상태();
+  assert.ok(stAfter.alerts.some((a) => a.code === 'QUOTA_UNREADABLE' && a.detail.includes('bake2')), '폴백 성공 시에도 3회 연속 실패 계정 QUOTA_UNREADABLE 알림 발행');
+
+  // 5) 설치기(서버준비.sh CONFIG_CHECK_JS)가 gpt.protectedAccounts를 허용하고 accounts와 겹치면 6으로 거절한다
+  const { spawnSync } = require('node:child_process');
+  const sh = fs.readFileSync(path.join(path.resolve(__dirname, '..'), 'tools', '수집서버', '서버준비.sh'), 'utf8');
+  const m = sh.match(/CONFIG_CHECK_JS='\r?\n([\s\S]*?)\r?\n'/);
+  assert.ok(m, '서버준비.sh에 CONFIG_CHECK_JS가 있다');
+  const tmpCfg = path.join(pFail.뿌리, 'cfg-check.json');
+  fs.writeFileSync(tmpCfg, JSON.stringify({ gpt: { accounts: ['bake2', 'bake3'], protectedAccounts: ['bake1'] } }));
+  const okCfg = spawnSync(process.execPath, ['-e', m[1], tmpCfg], { encoding: 'utf8', windowsHide: true });
+  assert.equal(okCfg.status, 0, `protectedAccounts 정상 설정 허용: ${okCfg.stderr}`);
+  fs.writeFileSync(tmpCfg, JSON.stringify({ gpt: { accounts: ['bake1', 'bake2'], protectedAccounts: ['bake1'] } }));
+  const overlapCfg = spawnSync(process.execPath, ['-e', m[1], tmpCfg], { encoding: 'utf8', windowsHide: true });
+  assert.equal(overlapCfg.status, 6, 'accounts와 protectedAccounts가 겹치면 설치기가 6으로 거절한다');
 });

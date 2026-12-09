@@ -28,46 +28,47 @@ const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Pro
 // keep은 <도구>/keep/의 파일을 바이트 그대로 싣는다(이미 공개된 PDF·ZIP처럼 다른 작업이 만든 자료).
 const STICKERS = ['sticker-check.webp', 'sticker-envelope.webp', 'sticker-person.webp', 'sticker-search.webp', 'sticker-time.webp', 'sticker-book.webp', 'sticker-adapt.webp'];
 const SHARED_ASSETS = ['brand-shift.webp', 'thread-shift.webp', 'felt-paper.webp', 'favicon-32.png', ...STICKERS];
+const BRAND_SVGS = ['favicon.svg', 'synk-master-white.svg', 'synk-master-dark.svg'];
 const TOOLS = {
   // synkbrief 기초 「AI 하려고 컴퓨터 사기 전에」(09-29 첫 도구). 10-18 스크랩북 → 시그널(유호님 「프론트가 엉망인데 업그레이드 제대로 한 버전으로」).
   // 포스터 그림은 화면마다 내용을 설명하는 펠트 물건 14개(GPT 이미지 2.5로 흰 판 두 장에 구워 오림, 판·지시문 .tmp/computer-signal-20261018/).
-  computer: { out: 'brief/computer', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: ['favicon-32.png', 'brand-shift.webp', 'computer-art-intro.webp', 'computer-art-owned.webp', 'computer-art-uses.webp', 'computer-art-video.webp', 'computer-art-photo.webp', 'computer-art-code.webp', 'computer-art-localai.webp', 'computer-art-multitask.webp', 'computer-art-current.webp', 'computer-art-place.webp', 'computer-art-os.webp', 'computer-art-budget.webp', 'computer-art-result.webp', 'computer-art-desk.webp'] },
+  computer: { out: 'brief/computer', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'computer-art-intro.webp', 'computer-art-owned.webp', 'computer-art-uses.webp', 'computer-art-video.webp', 'computer-art-photo.webp', 'computer-art-code.webp', 'computer-art-localai.webp', 'computer-art-multitask.webp', 'computer-art-current.webp', 'computer-art-place.webp', 'computer-art-os.webp', 'computer-art-budget.webp', 'computer-art-result.webp', 'computer-art-desk.webp'] },
   // synkbrief 활용 「회의 메모를 회의록으로」(09-29). 10-18 스크랩북 → 시그널, 포스터 펠트 물건 12개(GPT 이미지 2.5, 청금석 판에 구워 오림). keep의 11쪽 PDF·연습 ZIP은 영상 속 자료라 바이트 그대로.
-  meeting: { out: 'brief/meeting', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: ['favicon-32.png', 'brand-shift.webp', 'meeting-art-intro.webp', 'meeting-art-meet.webp', 'meeting-art-record.webp', 'meeting-art-audio.webp', 'meeting-art-length.webp', 'meeting-art-ai.webp', 'meeting-art-freq.webp', 'meeting-art-share.webp', 'meeting-art-channel.webp', 'meeting-art-sensitive.webp', 'meeting-art-result.webp', 'meeting-art-save.webp'], keep: ['meeting-guide.pdf', 'meeting-kit.zip'] },
+  meeting: { out: 'brief/meeting', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'meeting-art-intro.webp', 'meeting-art-meet.webp', 'meeting-art-record.webp', 'meeting-art-audio.webp', 'meeting-art-length.webp', 'meeting-art-ai.webp', 'meeting-art-freq.webp', 'meeting-art-share.webp', 'meeting-art-channel.webp', 'meeting-art-sensitive.webp', 'meeting-art-result.webp', 'meeting-art-save.webp'], keep: ['meeting-guide.pdf', 'meeting-kit.zip'] },
   // synkbrief 뉴스 「카타나 써 봤습니다」(10-13). 시그널로 그린 첫 도구(10-13). 포스터 그림은 화면마다 내용을 설명하는 펠트 물건(GPT 이미지 2.5로 한 판에 구워 오림 — 클래퍼보드·주인공 후보·필름·사진 묶음·휴대폰과 모니터·코인 탑·자물쇠·체크 메모), 실제 요청 카드는 카타나 결과 장면.
-  katana: { out: 'brief/katana', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: ['favicon-32.png', 'brand-shift.webp', 'katana-art-intro.webp', 'katana-art-hero.webp', 'katana-art-style.webp', 'katana-art-input.webp', 'katana-art-where.webp', 'katana-art-quality.webp', 'katana-art-keep.webp', 'katana-art-result.webp', 'katana-ex-ad.webp', 'katana-ex-aura.webp'] },
+  katana: { out: 'brief/katana', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'katana-art-intro.webp', 'katana-art-hero.webp', 'katana-art-style.webp', 'katana-art-input.webp', 'katana-art-where.webp', 'katana-art-quality.webp', 'katana-art-keep.webp', 'katana-art-result.webp', 'katana-ex-ad.webp', 'katana-ex-aura.webp'] },
   // synkbrief 뉴스 「GPTs·젬, 올해 둘 다 사라집니다」(10-17). 카타나와 같은 시그널 틀. 포스터 그림은 화면마다 내용을 설명하는 펠트 물건
   // (GPT 이미지 2.5로 한 판에 구워 오림 — 달력·보석과 말풍선 상자·열쇠·집과 회사와 학교·열린 상자·보석과 필름·체크 클립보드).
-  skills: { out: 'brief/skills', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: ['favicon-32.png', 'brand-shift.webp', 'skills-art-intro.webp', 'skills-art-where.webp', 'skills-art-who.webp', 'skills-art-account.webp', 'skills-art-gpthas.webp', 'skills-art-gemhas.webp', 'skills-art-result.webp', 'skills-shot-migrate.webp', 'skills-shot-confirm.webp', 'skills-shot-confirm-action.webp', 'skills-shot-at.webp', 'skills-shot-private.webp', 'skills-shot-gems.webp', 'gemini-guide-5-slash.webp'] },
+  skills: { out: 'brief/skills', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'skills-art-intro.webp', 'skills-art-where.webp', 'skills-art-who.webp', 'skills-art-account.webp', 'skills-art-gpthas.webp', 'skills-art-gemhas.webp', 'skills-art-result.webp', 'skills-shot-migrate.webp', 'skills-shot-confirm.webp', 'skills-shot-confirm-action.webp', 'skills-shot-at.webp', 'skills-shot-private.webp', 'skills-shot-gems.webp', 'gemini-guide-5-slash.webp'] },
   // yuhobuilds 「노트북 이사, AI한테 통째로 맡겨 봤어요」(10-17)의 「내 PC 이사 목록」. 시그널 + 카타나 2판 요소. 그림은 화면마다 내용을 설명하는 펠트 물건
   // (GPT 이미지 2.5로 청금석 바탕 판 세 장에 구워 오림 — 이삿짐 상자·이정표·하는 일 쟁반·꼬리표 단 옛 노트북·방법별 결과 넷·넘친 보관함·열쇠 고리).
-  move: { out: 'builds/move', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: ['favicon-32.png', 'brand-shift.webp', 'move-art-intro.webp', 'move-art-how.webp', 'move-art-uses.webp', 'move-art-old.webp', 'move-art-ssd.webp', 'move-art-cloud.webp', 'move-art-direct.webp', 'move-art-scale.webp', 'move-art-onedrive.webp', 'move-art-keys.webp'] },
+  move: { out: 'builds/move', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'move-art-intro.webp', 'move-art-how.webp', 'move-art-uses.webp', 'move-art-old.webp', 'move-art-ssd.webp', 'move-art-cloud.webp', 'move-art-direct.webp', 'move-art-scale.webp', 'move-art-onedrive.webp', 'move-art-keys.webp'] },
   // yuhobuilds 허브(synk.im/builds/)의 첫 도구. outside = 도구 폴더 밖에 둘 파일(허브 첫 화면).
   // 10-18 스크랩북(theme.css 검정·버터) → 시그널, 포스터 펠트 물건 7개(GPT 이미지 2.5, 청금석 판에 구워 오림). gpt-·gemini-guide = 넣어 두기 단계의 실제 앱 화면.
   // builds-index.html = synk.im/builds/ 허브. 10-17부터 도구 목록(이사 목록·매뉴얼)이고, 글자는 manual의 줄인 SUIT에 함께 실린다(아래 subsetFont가 outside 원고도 읽는다).
   // hero-manual은 허브 첫 화면이 manual/assets/에서 읽으므로 그대로 싣는다.
-  manual: { out: 'builds/manual', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: ['favicon-32.png', 'brand-shift.webp', 'hero-manual.webp', 'manual-art-intro.webp', 'manual-art-task.webp', 'manual-art-finish.webp', 'manual-art-checks.webp', 'manual-art-stops.webp', 'manual-art-ai.webp', 'manual-art-result.webp', 'gpt-guide-1-sidebar.webp', 'gpt-guide-2-create.webp', 'gpt-guide-3-menu.webp', 'gpt-guide-4-instructions.webp', 'gemini-guide-1-settings.webp', 'gemini-guide-2-menu.webp', 'gemini-guide-3-skills.webp', 'gemini-guide-4-form.webp', 'gemini-guide-5-slash.webp'], outside: { 'builds-index.html': 'builds/index.html' } },
+  manual: { out: 'builds/manual', files: ['content.js', 'rules.js', 'view.js', 'index.html'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'hero-manual.webp', 'manual-art-intro.webp', 'manual-art-task.webp', 'manual-art-finish.webp', 'manual-art-checks.webp', 'manual-art-stops.webp', 'manual-art-ai.webp', 'manual-art-result.webp', 'gpt-guide-1-sidebar.webp', 'gpt-guide-2-create.webp', 'gpt-guide-3-menu.webp', 'gpt-guide-4-instructions.webp', 'gemini-guide-1-settings.webp', 'gemini-guide-2-menu.webp', 'gemini-guide-3-skills.webp', 'gemini-guide-4-form.webp', 'gemini-guide-5-slash.webp'], outside: { 'builds-index.html': 'builds/index.html' } },
 };
 
 // 질문 흐름이 없는 한 쪽 페이지. 원고 <이름>/프롬프트.json을 <이름>/page.js가 검사하고 그린다(wizard·Atlas를 싣지 않는다).
 // prompts = synk.im/prompts(10-22 유호님 「우리 프롬프트들 모아놓자」) — yuhobuilds 편마다 「가져갈 프롬프트」 한 항목. 영상·글 주소는 각 편 게시결과.json에서 읽는다.
 const PAGES = {
-  prompts: { out: 'prompts', assets: ['favicon-32.png', 'logo-synk.webp'] },
+  prompts: { out: 'prompts', assets: [...BRAND_SVGS, 'favicon-32.png', 'logo-synk.webp'] },
 };
 
 // 질문 흐름도 Atlas도 없는 한 쪽 도구. 원고 폴더의 files를 그대로 싣고, 화면 양식은 시그널 app.css 하나, keep은 <도구>/의 파일을 바이트 그대로.
 // voice = synk.im/builds/voice-check(10-30, yuhobuilds Y22 「AI 목소리가 지지직 깨질 때」) — 파일을 넣으면 브라우저 안에서 깨짐 %·최고 음높이를 잰다.
 // 그림은 펠트 마이크(GPT 이미지 2.5로 청금석 판에 구워 오림, 판·지시문 .tmp/voice-check-felt-20261030/). samples = 영상 속 그 한 줄의 목소리 A · B.
 const STATIC = {
-  voice: { out: 'builds/voice-check', files: ['index.html', 'crackle.js', 'view.js'], assets: ['favicon-32.png', 'brand-shift.webp', 'voice-art-intro.webp'], keep: ['samples/voice-a.wav', 'samples/voice-b.wav'] },
+  voice: { out: 'builds/voice-check', files: ['index.html', 'crackle.js', 'view.js'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'voice-art-intro.webp'], keep: ['samples/voice-a.wav', 'samples/voice-b.wav'] },
   // homepage = synk.im/builds/homepage(11-01, yuhobuilds Y29 「AI 홈페이지가 다 똑같은 이유」 나눔 자료) — render(page.js)가 내용.json 하나로 쪽(index.html)과 PDF 원고를 그린다.
   // keepDirs = 폴더째 싣는 그림(실험 화면 28장 · 작은 그림과 큰 그림). 펠트 우체통은 GPT 이미지 2.5로 청금석 판에 구워 오림(판·지시문 .tmp/homepage-felt-20261101/).
-  homepage: { out: 'builds/homepage', render: 'page.js', files: ['request.js', 'view.js'], assets: ['favicon-32.png', 'brand-shift.webp', 'homepage-art-intro.webp'], keepDirs: ['shots'] },
+  homepage: { out: 'builds/homepage', render: 'page.js', files: ['request.js', 'view.js'], assets: [...BRAND_SVGS, 'favicon-32.png', 'brand-shift.webp', 'homepage-art-intro.webp'], keepDirs: ['shots'] },
   // profile-photo = synk.im/brief/profile-photo(11-22, synkbrief 「셀카 한 장으로 프로필 사진」 나눔 자료) — page.js가 편의 자료 원고(.md)를 글 그대로 읽어 한 쪽을 그린다.
   // 인스타 앱 안 브라우저에서 가볍게 열리도록 화면 양식은 쪽 안에 두고 app.css(시그널 68KB)를 싣지 않는다(theme 'none'). PDF 없음. shots = 실험 사진 일곱 장(webp, 메타데이터 없음), brand-shift-sm = 머리 로고를 표시 크기의 3배(264×72)로 줄인 사본(원본 142KB → 10KB).
-  'profile-photo': { out: 'brief/profile-photo', render: 'page.js', files: [], assets: ['favicon-32.png'], keep: ['brand-shift-sm.webp'], keepDirs: ['shots'], theme: 'none' },
+  'profile-photo': { out: 'brief/profile-photo', render: 'page.js', files: [], assets: [...BRAND_SVGS, 'favicon-32.png'], keep: ['brand-shift-sm.webp'], keepDirs: ['shots'], theme: 'none' },
   // privacy-check = synk.im/brief/privacy-check(11-23, synkbrief 「인터넷에 드러난 내 정보를 ChatGPT로 찾고 지우기」 나눔 자료) — profile-photo와 같은 짜임. shots = 실험 화면 세 장(가린 판, webp).
-  'privacy-check': { out: 'brief/privacy-check', render: 'page.js', files: [], assets: ['favicon-32.png'], keep: ['brand-shift-sm.webp'], keepDirs: ['shots'], theme: 'none' },
+  'privacy-check': { out: 'brief/privacy-check', render: 'page.js', files: [], assets: [...BRAND_SVGS, 'favicon-32.png'], keep: ['brand-shift-sm.webp'], keepDirs: ['shots'], theme: 'none' },
 };
 
 async function buildStatic(name) {

@@ -1697,15 +1697,20 @@ test('PULSE, teacher world and AI market first loads are monochrome editorial bo
   assert.ok(teacher.includes('@keyframes sg-load-sweep{0%{background-position:140% 0}100%{background-position:-60% 0}}'));
   assert.match(teacher, /@media\(prefers-reduced-motion:reduce\)\{html\[data-teacher-app\] \*,html\[data-teacher-app\] \*::before,html\[data-teacher-app\] \*::after\{transition:none!important;animation:none!important\}\}/);
 
-  const market = strip(repo('experiences/ai-market/style.css'));
-  assert.match(market, /\.loading\{max-width:440px;margin:48px auto;padding:56px 24px;border:1px solid var\(--line\);background:#fff;[^}]*\}/);
-  assert.ok(market.includes('.loading::before{content:"SYNK AI MARKET";display:block;font-size:11px;font-weight:700;letter-spacing:.24em;color:#0a0a0a}'));
-  assert.match(market, /\.loading::after\{[^}]*height:1px;[^}]*animation:am-load-sweep 1\.55s cubic-bezier\(\.4,0,\.2,1\) infinite\}/);
-  assert.ok(market.includes('@keyframes am-load-sweep{0%{background-position:140% 0}100%{background-position:-60% 0}}'));
-  assert.ok(market.includes('@media(prefers-reduced-motion:reduce){.loading::after{animation:none;background:rgba(10,10,10,.35)}}'));
-  assert.match(market, /@media\(max-width:720px\)\{[^{}]*\{[^}]*\}\.loading\{margin:28px 16px;padding:44px 20px\}/);
-  const marketHtml = repo('experiences/ai-market/index.html'), marketApp = repo('experiences/ai-market/app.mjs');
-  assert.ok(marketHtml.includes('<div class="loading" role="status">마켓을 불러오고 있습니다.</div>'));
-  assert.ok(marketApp.includes(`'<div class="loading" role="status">불러오는 중입니다.</div>'`));
-  for (const html of [pulseHtml, teacherHtml, marketHtml]) assert.doesNotMatch(html, /\sstyle=|\sonclick=/i, 'no inline style or handlers under the strict CSP');
+  for (const html of [pulseHtml, teacherHtml]) assert.doesNotMatch(html, /\sstyle=|\sonclick=/i, 'no inline style or handlers under the strict CSP');
+
+  // AI 마켓은 2026-11-11 얼림 상태라 회사 서버 배포 후보 이미지에는 들지 않는다 — 저장소 전체 체크아웃에서만 확인한다
+  if (fs.existsSync(new URL('../../../../../experiences/ai-market/style.css', import.meta.url))) {
+    const market = strip(repo('experiences/ai-market/style.css'));
+    assert.match(market, /\.loading\{max-width:440px;margin:48px auto;padding:56px 24px;border:1px solid var\(--line\);background:#fff;[^}]*\}/);
+    assert.ok(market.includes('.loading::before{content:"SYNK AI MARKET";display:block;font-size:11px;font-weight:700;letter-spacing:.24em;color:#0a0a0a}'));
+    assert.match(market, /\.loading::after\{[^}]*height:1px;[^}]*animation:am-load-sweep 1\.55s cubic-bezier\(\.4,0,\.2,1\) infinite\}/);
+    assert.ok(market.includes('@keyframes am-load-sweep{0%{background-position:140% 0}100%{background-position:-60% 0}}'));
+    assert.ok(market.includes('@media(prefers-reduced-motion:reduce){.loading::after{animation:none;background:rgba(10,10,10,.35)}}'));
+    assert.match(market, /@media\(max-width:720px\)\{[^{}]*\{[^}]*\}\.loading\{margin:28px 16px;padding:44px 20px\}/);
+    const marketHtml = repo('experiences/ai-market/index.html'), marketApp = repo('experiences/ai-market/app.mjs');
+    assert.ok(marketHtml.includes('<div class="loading" role="status">마켓을 불러오고 있습니다.</div>'));
+    assert.ok(marketApp.includes(`'<div class="loading" role="status">불러오는 중입니다.</div>'`));
+    assert.doesNotMatch(marketHtml, /\sstyle=|\sonclick=/i, 'no inline style or handlers under the strict CSP');
+  }
 });

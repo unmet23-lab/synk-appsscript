@@ -932,7 +932,7 @@ test('판매처 원장 꼴: 틀린 것은 멈춘다(approved인데 https:// 주�
 });
 
 test('웹북 화면(12-09): 킷 아래 솔리오 독자 특전 안내와 솔리오 다리 카드가 확정 문구 그대로, 외부 결제 · 연락처 · 가입 강제 없이', () => {
-  const html = fs.readFileSync(path.join(HERE, 'src/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(HERE, 'src/index.html'), 'utf8').replace(/\r\n/g, '\n');
   const kit = html.slice(html.indexOf('<section id="kit"'), html.indexOf('</section>', html.indexOf('<section id="kit"')));
   const zipEnd = kit.indexOf('<ol id="kit-howto" class="mn-howto"></ol>\n        </div>');
   assert.ok(zipEnd > 0);

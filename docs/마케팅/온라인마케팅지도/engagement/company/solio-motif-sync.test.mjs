@@ -3433,3 +3433,60 @@ test('ship-review GC16: 원장 상한(maxEvents - 1)에서 통째 삭제 유예 
   assert.equal(appended.appendedEventIds.length, 1);
   assert.equal(appended.bundle.events.length, 6);
 });
+
+test('sync5 CB2: 만 14세 확인 대기 잠금 변조 · 패킷 주입 차단, 유예 조기 파기 오류, 상한 취소 체크포인트 · 합성 패킷 무효화 · patchSafetyFlags 검증', async t => {
+  const f = await harness(t, { limits: { maxEvents: 6 } });
+  const bridge = f.handler.phase3Bridge;
+  const seed = [
+    ev('p1', 1, 'persona_feedback', { scope: 'work', axis: 'warmth', direction: 'up' }),
+    ev('c1', 2, 'core_declared', { slot_key: 'answer_length', value: '짧게' }),
+  ];
+  const baseBundle = bundleFor(seed).bundle;
+  baseBundle.packets = {
+    work_biz: {
+      memory_version: 1,
+      items: [
+        { event_id: 'c1', kind: 'preference', layer: 'universal_core', slot_key: 'answer_length', text: '짧게' },
+        toneItem('work', 'warmth', 72),
+      ],
+    },
+  };
+  assert.equal((await f.push(pushInput(baseBundle))).status, 200);
+  // 1) 합성 패킷 무효화: persona_feedback 개별 삭제 시 합성 persona: 줄을 포함한 낡은 패킷이 즉시 비워진다
+  bridge.appendEvents(ALICE, 'personal', [], { deleteEventIds: ['p1'] });
+  const afterDel = await f.get('personal');
+  assert.deepEqual(afterDel.data.bundle.packets, {}, '성격 사건 삭제 시 합성 패킷 무효화');
+
+  // 2) 만 14세 확인 대기 상태에서 /sync를 통한 새 기억 · 기존 사건 변조 · 패킷 주입 · E2E 전환을 모두 409 MOTIF_LOCKED로 차단
+  bridge.appendEvents(ALICE, 'personal', [ev('u14p', 3, 'under_14_pending', { source: 'voice_turn' })]);
+  const lockedState = (await f.get('personal')).data;
+  const tamperedNew = { ...lockedState.bundle, events: [...lockedState.bundle.events, ev('sneak', 4, 'core_declared', { slot_key: 'answer_length', value: '몰래' })] };
+  assert.equal((await f.push(pushInput(tamperedNew, { expectedRevision: lockedState.revision, memoryVersion: lockedState.memoryVersion + 1 }))).status, 409);
+  const tamperedEdit = { ...lockedState.bundle, events: lockedState.bundle.events.map(e => (e.id === 'c1' ? { ...e, payload: { slot_key: 'answer_length', value: '변조' } } : e)) };
+  assert.equal((await f.push(pushInput(tamperedEdit, { expectedRevision: lockedState.revision, memoryVersion: lockedState.memoryVersion + 1 }))).status, 409);
+  const tamperedPkt = { ...lockedState.bundle, packets: { work_biz: { items: [{ event_id: 'c1', text: '주입' }] } } };
+  assert.equal((await f.push(pushInput(tamperedPkt, { expectedRevision: lockedState.revision, memoryVersion: lockedState.memoryVersion + 1 }))).status, 409);
+  assert.equal((await f.push(sealedInput({ expectedRevision: lockedState.revision }))).status, 409);
+  // 해제 사건으로 정상 잠금 해제
+  bridge.appendEvents(ALICE, 'personal', [ev('u14d', 5, 'under_14_dismissed', {})]);
+
+  // 3) 유예 조기 파기(409 WIPE_GRACE_ACTIVE) · 옵션 불일치(409 WIPE_OPTION_MISMATCH) · 취소된 wipeId 재확정(409) · 상한 취소 체크포인트 보존
+  const wId = randomUUID();
+  bridge.requestWipe(ALICE, { compartmentId: 'personal', wipeId: wId, cascadeCompany: false, graceMs: 30_000 });
+  assert.throws(() => bridge.finalizeWipe(ALICE, { compartmentId: 'personal', wipeId: wId }), err => err.code === 'WIPE_GRACE_ACTIVE');
+  assert.throws(() => bridge.finalizeWipe(ALICE, { compartmentId: 'personal', wipeId: wId, cascadeCompany: true }), err => err.code === 'WIPE_GRACE_ACTIVE' || err.code === 'WIPE_OPTION_MISMATCH');
+  bridge.cancelWipe(ALICE, { compartmentId: 'personal', wipeId: wId });
+  assert.throws(() => bridge.finalizeWipe(ALICE, { compartmentId: 'personal', wipeId: wId }), err => err.status === 409);
+  const afterCancel = bridge.readState(ALICE, 'personal');
+  assert.ok(afterCancel.row.cardCheckpointId, '취소 뒤 cardCheckpointId가 유지된다');
+
+  // 4) patchSafetyFlags: 원장 사건 0건으로 14~18세 단조 재잠금 반영
+  const beforeLen = bridge.readState(ALICE, 'personal').bundle.events.length;
+  const patched = bridge.patchSafetyFlags(ALICE, 'personal', { age_status: 'minor_14_18', minor_relocked: true });
+  assert.equal(patched.patched, true);
+  assert.equal(patched.safetyFlags.minor_relocked, true);
+  const afterPatch = bridge.readState(ALICE, 'personal');
+  assert.equal(afterPatch.bundle.events.length, beforeLen, '원장 사건 추가 0건');
+  assert.equal(afterPatch.safetyFlags.age_status, 'minor_14_18');
+  assert.equal(afterPatch.safetyFlags.minor_relocked, true);
+});

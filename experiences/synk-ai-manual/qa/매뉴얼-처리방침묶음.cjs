@@ -9,7 +9,7 @@
 // 문장의 근거:
 //   사전예약 — src/preorder.js buildBody(표시 · 동의 줄 · 들어온 곳 세 줄)와 buildPayload(이메일 · 문의 유형 · 동의), 같은 구글 폼(copy.js FORM).
 //     이메일은 브라우저에 남기지 않는다(preorder.js 머리글).
-//   웹북 — src/copy.js STORE의 세 열쇠, src/manual.js SAVED_MAX = 6, 실습 칸의 「적은 것 모두 지우기」(copy.js labWipe), 점검표의 「이 목록 다시 하기」(copy.js reset).
+//   웹북 — src/copy.js STORE의 세 열쇠, src/manual.js SAVED_MAX = 6, 실습 칸(「내 업무에 바로 적용하기」)의 「입력 내용과 저장한 프롬프트 모두 지우기」(copy.js labWipe), 점검표의 「이 목록 초기화」(copy.js reset).
 //   방문 통계 — src/index.html이 싣는 /assets/v10/visit-count.js. 공개본의 #site-visits 절과 /site-visit-scope.json을 가리킨다.
 //   node experiences/synk-ai-manual/qa/매뉴얼-처리방침묶음.cjs [개정일 YYYY-MM-DD, 기본 2026-12-07] --웹북기준 <공개본 커밋 SHA> [--웹북 <dist 폴더, 기본 experiences/synk-ai-manual/dist>]
 // 처리방침 · 적용 목록은 fetch 직후 고정한 공개본 SHA에서, ai/manual의 base는 웹북을 고치기 전 공개본 커밋(--웹북기준)에서만 읽는다(GA1 · GA3).
@@ -53,16 +53,42 @@ function patchPrivacyHtml(liveHtml, dateStr) {
   const 더할문단 = [
     '',
     '    <p id="ai-manual-preorder"><strong>AI 매뉴얼 시즌 1 사전예약(synk.im/ai/manual/):</strong> 출시 전 사전예약 양식은 위 SYNK 출시 소식 문의 양식(Google Forms)으로 접수합니다. 모으는 정보는 이메일, 사전예약 표시([AI 매뉴얼 시즌 1 사전예약]), 동의 기록, 이 쪽에 들어온 링크 표시(?from)와 제출 시각이며, 책 출시와 시즌 1(12주) 시작 소식을 회신하는 데만 씁니다. 광고 메일은 보내지 않으며, 이메일을 브라우저 저장소에 남기지 않습니다. 보관 기간, 열람·삭제·동의 철회 요청(hello@synk.im)과 Google Forms 이용 안내는 위 웹 문의 기준을 따릅니다. 이 쪽(synk.im/ai/manual/)도 아래 <a href="#site-visits">사이트 방문 통계</a> 대상이며(<a href="/site-visit-scope.json">방문 통계 적용 목록</a> 기준), 보내는 항목에 이름·이메일·IP 주소·쿠키를 넣지 않고 Google Forms로 익명 집계합니다. 브라우저의 전역 개인정보 신호(GPC)가 켜져 있거나 주소에 ?nocount=1을 붙여 연 브라우저에서는 보내지 않습니다.</p>',
-    '    <p id="ai-manual-webbook"><strong>AI 매뉴얼 독자 전용 웹북(synk.im/ai/manual/):</strong> 책 출시 후 독자 전용 웹북을 열면, 다시 묻지 않기 위한 열람 코드 해시(<code>synk.ai-manual.reader.v1</code>), 작업 전후 점검표 체크 상태(<code>synk.ai-manual.checklist.v1</code>), 「내 일에 바로 써 보기」 실습 칸의 입력·저장본(<code>synk.ai-manual.lab.v1</code>, 최대 6건)을 방문자의 브라우저 로컬 저장소(localStorage)에만 저장합니다. 이 정보는 SYNK 서버나 외부로 전송되지 않습니다. 실습 입력과 저장본은 실습 칸의 「적은 것 모두 지우기」로, 점검표 체크는 「이 목록 다시 하기」로 지울 수 있으며, 열람 코드 해시를 포함한 세 항목 모두 브라우저의 사이트 데이터 삭제로 언제든 지울 수 있습니다. 이 쪽(synk.im/ai/manual/)도 아래 <a href="#site-visits">사이트 방문 통계</a> 대상이며(<a href="/site-visit-scope.json">방문 통계 적용 목록</a> 기준), 보내는 항목에 이름·이메일·IP 주소·쿠키를 넣지 않고 Google Forms로 익명 집계합니다. 브라우저의 전역 개인정보 신호(GPC)가 켜져 있거나 주소에 ?nocount=1을 붙여 연 브라우저에서는 보내지 않습니다.</p>',
+    '    <p id="ai-manual-webbook"><strong>AI 매뉴얼 독자 전용 웹북(synk.im/ai/manual/):</strong> 책 출시 후 독자 전용 웹북을 열면, 다시 묻지 않기 위한 열람 코드 해시(<code>synk.ai-manual.reader.v1</code>), 작업 전후 점검표 체크 상태(<code>synk.ai-manual.checklist.v1</code>), 「내 업무에 바로 적용하기」 실습 칸의 입력·저장본(<code>synk.ai-manual.lab.v1</code>, 최대 6건)을 방문자의 브라우저 로컬 저장소(localStorage)에만 저장합니다. 이 정보는 SYNK 서버나 외부로 전송되지 않습니다. 실습 입력과 저장본은 실습 칸의 「입력 내용과 저장한 프롬프트 모두 지우기」로, 점검표 체크는 「이 목록 초기화」로 지울 수 있으며, 열람 코드 해시를 포함한 세 항목 모두 브라우저의 사이트 데이터 삭제로 언제든 지울 수 있습니다. 이 쪽(synk.im/ai/manual/)도 아래 <a href="#site-visits">사이트 방문 통계</a> 대상이며(<a href="/site-visit-scope.json">방문 통계 적용 목록</a> 기준), 보내는 항목에 이름·이메일·IP 주소·쿠키를 넣지 않고 Google Forms로 익명 집계합니다. 브라우저의 전역 개인정보 신호(GPC)가 켜져 있거나 주소에 ?nocount=1을 붙여 연 브라우저에서는 보내지 않습니다.</p>',
     '    <details lang="en"><summary>AI Manual pre-order &amp; reader webbook notice · English</summary>',
     '      <p id="ai-manual-preorder-en"><strong>AI Manual Season 1 pre-order (synk.im/ai/manual/):</strong> Pre-orders before launch are received through the SYNK launch news inquiry form (Google Forms) described above. We collect your email address, the pre-order label ([AI 매뉴얼 시즌 1 사전예약]), your consent record, the link tag that brought you to the page (?from) and the time of submission, and use them only to let you know when the book launches and when Season 1 (12 weeks) starts. We do not send advertising emails, and your email address is not kept in your browser’s storage. Retention, requests to access or delete your information or withdraw consent (hello@synk.im), and the use of Google Forms follow the website inquiry terms above. This page (synk.im/ai/manual/) is also covered by the <a href="#site-visits-en">site visit statistics</a> described below (see the <a href="/site-visit-scope.json">list of measured pages</a>): the records carry no name, email, IP address or cookie and are counted anonymously through Google Forms, and nothing is sent when your browser’s Global Privacy Control (GPC) signal is on or after you open the page with ?nocount=1.</p>',
-    '      <p id="ai-manual-webbook-en"><strong>AI Manual reader-only webbook (synk.im/ai/manual/):</strong> After the book launches, opening the reader-only webbook saves the following only in your browser’s local storage (localStorage): a hash of your access code so you are not asked again (<code>synk.ai-manual.reader.v1</code>), the ticks on the before-and-after work checklist (<code>synk.ai-manual.checklist.v1</code>), and what you type and save in the “Try it on your own work” practice area (<code>synk.ai-manual.lab.v1</code>, up to 6 saved entries). This information is not sent to SYNK servers or anywhere else. You can clear your practice entries and saved items with “Clear everything I wrote” in the practice area, clear checklist ticks with “Reset this list”, and remove all three items (including the saved access code hash) at any time by clearing site data in your browser. This page (synk.im/ai/manual/) is also covered by the <a href="#site-visits-en">site visit statistics</a> described below (see the <a href="/site-visit-scope.json">list of measured pages</a>): the records carry no name, email, IP address or cookie and are counted anonymously through Google Forms, and nothing is sent when your browser’s Global Privacy Control (GPC) signal is on or after you open the page with ?nocount=1.</p>',
+    '      <p id="ai-manual-webbook-en"><strong>AI Manual reader-only webbook (synk.im/ai/manual/):</strong> After the book launches, opening the reader-only webbook saves the following only in your browser’s local storage (localStorage): a hash of your access code so you are not asked again (<code>synk.ai-manual.reader.v1</code>), the ticks on the before-and-after work checklist (<code>synk.ai-manual.checklist.v1</code>), and what you type and save in the “Apply directly to your work” practice area (<code>synk.ai-manual.lab.v1</code>, up to 6 saved entries). This information is not sent to SYNK servers or anywhere else. You can clear your practice entries and saved items with “Clear all inputs and saved prompts” in the practice area, clear checklist ticks with “Reset this list”, and remove all three items (including the saved access code hash) at any time by clearing site data in your browser. This page (synk.im/ai/manual/) is also covered by the <a href="#site-visits-en">site visit statistics</a> described below (see the <a href="/site-visit-scope.json">list of measured pages</a>): the records carry no name, email, IP address or cookie and are counted anonymously through Google Forms, and nothing is sent when your browser’s Global Privacy Control (GPC) signal is on or after you open the page with ?nocount=1.</p>',
     `      <p>Added ${d} ${영월} ${y}.</p>`,
     '    </details>',
   ].join('\n');
 
   let html = liveHtml.replace(날짜줄, () => 날짜줄.replace('</p>', ` · AI 매뉴얼 시즌 1 사전예약 및 웹북 안내 추가: ${y}년 ${m}월 ${d}일</p>`));
   html = html.replace(끝문단, () => 끝문단 + 더할문단);
+  return html;
+}
+
+/** 이미 공개된 privacy/index.html의 #ai-manual-webbook · #ai-manual-webbook-en 두 문단 속 옛 실습 칸 · 삭제 단추 이름을 최신 화면과 맞춘다. */
+function syncPrivacyWebbookButtons(liveHtml) {
+  if (typeof liveHtml !== 'string') throw TypeError('공개본 HTML 글이 필요하다');
+  const pairs = [
+    ['id="ai-manual-webbook"', '「내 일에 바로 써 보기」', '「내 업무에 바로 적용하기」'],
+    ['id="ai-manual-webbook"', '「적은 것 모두 지우기」', '「입력 내용과 저장한 프롬프트 모두 지우기」'],
+    ['id="ai-manual-webbook"', '「이 목록 다시 하기」', '「이 목록 초기화」'],
+    ['id="ai-manual-webbook-en"', '“Try it on your own work”', '“Apply directly to your work”'],
+    ['id="ai-manual-webbook-en"', '“Clear everything I wrote”', '“Clear all inputs and saved prompts”'],
+  ];
+  for (const id of ['id="ai-manual-webbook"', 'id="ai-manual-webbook-en"']) {
+    if (횟수(liveHtml, id) !== 1) throw Error(`공개본에 ${id} 문단이 정확히 한 번 있어야 한다`);
+  }
+  let html = liveHtml;
+  for (const [id, from, to] of pairs) {
+    const start = html.indexOf(`<p ${id}>`);
+    const end = start >= 0 ? html.indexOf('</p>', start) : -1;
+    if (start < 0 || end < 0) throw Error(`${id} 문단을 찾지 못했다`);
+    const seg = html.slice(start, end);
+    if (seg.includes(to)) continue;
+    if (!seg.includes(from)) throw Error(`${id}에 옛 문구도 새 문구도 없다: ${from}`);
+    html = html.slice(0, start) + seg.replace(from, to) + html.slice(end);
+  }
   return html;
 }
 
@@ -217,7 +243,7 @@ function buildAtomicInputs({ git, liveRef, webBaseRef, webbookDir, dateStr }) {
   };
 }
 
-module.exports = { patchPrivacyHtml, patchVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs };
+module.exports = { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs };
 
 if (require.main === module) {
   const { execFileSync } = require('node:child_process');

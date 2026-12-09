@@ -1,7 +1,7 @@
 'use strict';
 // SHIFT 3축 고정 벤치마크 하네스(tools/lib/SHIFT벤치마크.cjs · tools/SHIFT벤치마크.js) 단위 · 경계 · 호환 회귀 시험.
 // 모든 쓰기는 fs.mkdtempSync(os.tmpdir()/shift-bench-*) 임시 폴더에서만 하고, 원장 연동도 그 임시 폴더를 --상태폴더로 준다.
-// 시험 전후 공용 docs/오리진/수집함/shift_state/ 파일 목록과 SHA-256이 그대로인지 단언한다. 주소 · 조직 · 값은 지어낸 것이다.
+// 시험 전후 공용 docs/오리진/수집함/shift_state/ 파일 목록과 git 변경 줄이 그대로인지 단언한다(기록 파일 내용은 열지 않는다). 주소 · 조직 · 값은 지어낸 것이다.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,22 +20,18 @@ const 공용상태 = path.join(뿌리, 'docs', '오리진', '수집함', 'shift_
 
 /* ── 공용 원장 불변 단언 ───────────────────────────────────── */
 
-function 해시표(폴더) {
-  const 표 = {};
-  const 돌기 = (d) => {
-    if (!fs.existsSync(d)) return;
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, e.name);
-      if (e.isDirectory()) 돌기(p);
-      else 표[path.relative(폴더, p)] = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-    }
-  };
-  돌기(폴더);
-  return 표;
+// 폴더 나열(새 파일 생성 · 삭제)과 경로 인자 없는 git status(추적 파일 내용 변경 · 삭제)로 잰다 — 기록 경로의 파일은 열지 않는다.
+function 공용모습() {
+  let 목록 = [];
+  try { 목록 = fs.readdirSync(공용상태).sort(); } catch { /* 폴더가 없으면 빈 목록 */ }
+  const st = spawnSync('git', ['-c', 'core.quotepath=false', 'status', '--porcelain'], { cwd: 뿌리, encoding: 'utf8', maxBuffer: 64 << 20 });
+  assert.equal(st.status, 0, `git status 실패: ${st.stderr}`);
+  const 변경 = st.stdout.split('\n').filter((l) => l.includes('docs/오리진/수집함/shift_state/'));
+  return { 목록, 변경 };
 }
 let 공용전 = null;
-before(() => { 공용전 = 해시표(공용상태); });
-after(() => { assert.deepEqual(해시표(공용상태), 공용전, '공용 shift_state/ 파일 목록 · SHA-256이 시험 전후로 같아야 한다'); });
+before(() => { 공용전 = 공용모습(); });
+after(() => { assert.deepEqual(공용모습(), 공용전, '공용 shift_state/ 파일 목록과 git 변경 줄이 시험 전후로 같아야 한다'); });
 
 /* ── 도우미 ────────────────────────────────────────────────── */
 

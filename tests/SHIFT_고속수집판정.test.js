@@ -20,6 +20,13 @@ function 임시(t) {
   return dir;
 }
 const 읽기 = (폴더, 이름) => 적.줄읽기(path.join(폴더, 이름));
+/** 실제 .gitignore를 그대로 복사한 임시 저장소에서 git check-ignore를 묻는다(실제 저장소의 기록 경로를 자식 명령 인자로 넘기지 않게). */
+function 무시검사(t) {
+  const 저장소 = 임시(t);
+  assert.equal(spawnSync('git', ['init', '-q'], { cwd: 저장소 }).status, 0, 'git init');
+  fs.copyFileSync(path.join(뿌리, '.gitignore'), path.join(저장소, '.gitignore'));
+  return (f) => spawnSync('git', ['check-ignore', '-q', f], { cwd: 저장소 }).status === 0;
+}
 const 등록id = (r) => r.사건.signals.filter((e) => e.ev === 'registered').map((e) => e.signal_id);
 const 기회ids = (r) => r.사건.opportunities.filter((e) => e.ev === 'created').map((e) => e.opportunity_id);
 
@@ -621,7 +628,7 @@ test('[검수 P1-1] 원장 · 뷰 · --json 정제: 작성자 원문 대신 auth
   assert.equal(p.status, 0, p.stderr);
   assert.ok(!p.stdout.includes('leak@x'), p.stdout);
   // .gitignore가 런타임 원장을 막고 이관 감사표는 남긴다
-  const 무시 = (f) => spawnSync('git', ['check-ignore', '-q', f], { cwd: 뿌리 }).status === 0;
+  const 무시 = 무시검사(t);
   for (const f of ['signals.jsonl', 'bottlenecks.jsonl', 'opportunities.jsonl', 'signals_view.json', 'shift_state.sqlite', 'shift_state.sqlite-wal', 'shift_state.sqlite-shm', '.shift.lock', 'x.tmp', '판다리/op_1.json']) {
     assert.ok(무시(`docs/오리진/수집함/shift_state/${f}`), `${f}는 git이 무시해야 한다`);
   }
@@ -802,7 +809,7 @@ test('[검수 P1-10] 판 직행 차단: SHIFT 새로는 근거 없으면 설계�
   const 다리 = 만.전이({ 상태폴더, 기회: 기획id, 상태: '제품 기획', 근거: 통과근거(), 오늘: '2026-11-06' }).판다리;
   assert.deepEqual(다리.명령.slice(-2), ['--기회ID', 기획id]);
   const 판도구 = path.join(뿌리, 'tools', '오리진판.js');
-  const env = { ...process.env, SYNK_ORIGIN_BOARD_DIR: 판폴더, SYNK_ORIGIN_LEASE_DB: path.join(뿌리폴더, 'lease.sqlite'), NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8' };
+  const env = { ...process.env, SYNK_ORIGIN_BOARD_DIR: 판폴더, SYNK_ORIGIN_LEASE_DB: path.join(뿌리폴더, 'lease.sqlite'), SYNK_ORIGIN_BOARD_GIT: path.join(뿌리폴더, '없는-저장소'), NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8' };
   const 판 = (...a) => spawnSync(process.execPath, [판도구, ...a], { encoding: 'utf8', env });
   const 머리상태 = (id) => /- 상태: (\S+)/.exec(fs.readFileSync(path.join(판폴더, fs.readdirSync(판폴더).find((f) => f.includes(id))), 'utf8'))[1];
   // 근거 없이: 기본 설계중, --상태 기획됨은 종료 2
@@ -963,16 +970,20 @@ test('[r2 P1-3 · P2-2] 원장 자리: --상태폴더가 없으면 SYNK_SHIFT_ST
   const 공용 = 임시(t);
   const 공용상태 = path.join(공용, 'docs', '오리진', '수집함', 'shift_state');
   assert.equal(만.기본SHIFT상태폴더({ SYNK_SHIFT_STATE_DIR: 공용상태 }), 공용상태);
-  const 이작업본있음 = ['shift_state.sqlite', 'opportunities.jsonl'].some((f) => fs.existsSync(path.join(적.작업본상태폴더, f)));
-  if (!이작업본있음) {
-    // r3 P1-B: 어디에도 원장이 없으면 공용 작업본 자리(새 워크트리가 빈 원장을 따로 만들지 않게). 명시 작업본 인자는 그대로 존중한다.
-    assert.equal(만.기본SHIFT상태폴더({ SYNK_ORIGIN_SHARED_ROOT: 공용 }), 공용상태, '공용에도 원장이 없으면 공용 작업본 자리');
-    assert.equal(만.기본SHIFT상태폴더({ SYNK_ORIGIN_SHARED_ROOT: 공용 }, { 작업본: 뿌리 }), 적.작업본상태폴더, '명시 작업본은 그대로 존중');
-    fs.mkdirSync(공용상태, { recursive: true });
-    fs.writeFileSync(path.join(공용상태, 'opportunities.jsonl'), '');
-    assert.equal(만.기본SHIFT상태폴더({ SYNK_ORIGIN_SHARED_ROOT: 공용 }), 공용상태, '새 워크트리는 공용 작업본 원장을 본다');
-  }
-  const 무시 = (f) => spawnSync('git', ['check-ignore', '-q', f], { cwd: 뿌리 }).status === 0;
+  // 이 작업본 자리는 빈 임시 작업본으로 준다(실제 docs/오리진/수집함/shift_state의 원장 유무에 따라 갈리지 않게).
+  const 빈작업본 = 임시(t);
+  const 빈작업본상태 = path.join(빈작업본, 'docs', '오리진', '수집함', 'shift_state');
+  const 환경 = { SYNK_ORIGIN_WORKTREE_ROOT: 빈작업본, SYNK_ORIGIN_SHARED_ROOT: 공용 };
+  // r3 P1-B: 어디에도 원장이 없으면 공용 작업본 자리(새 워크트리가 빈 원장을 따로 만들지 않게). 명시 작업본 인자는 그대로 존중한다.
+  assert.equal(만.기본SHIFT상태폴더(환경), 공용상태, '공용에도 원장이 없으면 공용 작업본 자리');
+  assert.equal(만.기본SHIFT상태폴더(환경, { 작업본: 뿌리 }), 적.작업본상태폴더, '명시 작업본은 그대로 존중');
+  fs.mkdirSync(공용상태, { recursive: true });
+  fs.writeFileSync(path.join(공용상태, 'opportunities.jsonl'), '');
+  assert.equal(만.기본SHIFT상태폴더(환경), 공용상태, '새 워크트리는 공용 작업본 원장을 본다');
+  fs.mkdirSync(빈작업본상태, { recursive: true });
+  fs.writeFileSync(path.join(빈작업본상태, 'shift_state.sqlite'), '');
+  assert.equal(만.기본SHIFT상태폴더(환경), 빈작업본상태, '이 작업본에 원장이 있으면 공용보다 먼저 본다');
+  const 무시 = 무시검사(t);
   for (const f of ['shift_state.sqlite-journal', '적재기록.json']) assert.ok(무시(`docs/오리진/수집함/shift_state/${f}`), f);
   assert.ok(!무시('docs/오리진/수집함/shift_state/이관표_20261207.json'));
 });

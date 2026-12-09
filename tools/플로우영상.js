@@ -10,7 +10,15 @@
  *   node tools/플로우영상.js 준비 <편 폴더>            점검 → Flow 프로젝트 만들기(처음 한 번) → 시작 그림 올리기(안 올린 것만). 크레딧 없음
  *   node tools/플로우영상.js 굽기 <편 폴더> [칸…]      칸(샷)마다 한 판 굽고 영상칸/받음/<칸>_<a|b|…>.mp4로 받는다(칸을 안 주면 계획의 모든 칸). 끝에 작업 공간을 닫는다
  *   node tools/플로우영상.js 띠 <편 폴더> <칸> [판]    받은 판을 0.5초 간격 띠(영상칸/flow/<칸>_<판>_띠.jpg)로 — 몽글 검사용
- *   node tools/플로우영상.js 넣기 <편 폴더> <칸> [판]  고른 판(기본 a)을 remotion/public/vid/<칸>.mp4로 복사한다
+ *   node tools/플로우영상.js 넣기 <편 폴더> <칸> [판] [--원본|--720p] [--계정 <계정>]
+ *       고른 판(기본 a)을 기본으로 Flow 4K 업스케일(50크레딧 · 2160×3840)한 뒤 remotion/public/vid/<칸>.mp4로 복사한다(12-09 — LAB · synkbrief · yuhobuilds 매일 편).
+ *       이미 받은 영상칸/받음/<칸>_<판>_4k.mp4가 4K 9:16이고 지금 720p 판에서 나온 것이면 크레딧 없이 그것을 쓴다(같은 이름으로 새로 구운 판의
+ *       옛 4K · 불량 4K는 쓰지 않고 종료 1). 4K가 실패하면 720p로 몰래 바꾸지 않고 종료 1로 멈추며, 긴급할 때만 --원본(또는 --720p)으로 720p 원본을 복사한다.
+ *   node tools/플로우영상.js 4k <편 폴더> <칸> [판] | <칸1[:판]> <칸2[:판]> … [--계정 <계정>]
+ *       고른 판(들)을 차례대로 Flow 4K 업스케일해 영상칸/받음/<칸>_<판>_4k.mp4로 받는다. 계정은 그 판을 구운 계정(results.json)이고,
+ *       경고 쉼(24 · 48시간) · 두 계정 보호 · 바닥(300) · 메일 검증은 굽기와 같게 지키되 일일 상한(12샷)은 세지 않는다.
+ *       어느 판이든 실패하면 남은 판을 부르지 않고 바로 멈추고(유료 실행을 이어 가지 않음), 경고가 한 번 뜨면 남은 판까지 접는다.
+ *       이미 업스케일한 판(기록 · 접수 잠금)은 「4K 업스케일링됨」 무료 다시 받기라 바닥 300에서도 브라우저를 연다(값을 요구하면 up4k.mjs가 누르지 않음).
  *   node tools/플로우영상.js 계정                      네 Flow 계정의 마지막으로 읽은 크레딧 · 마지막 사용 · 오늘 사용 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
  *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds|unmet25>을 주면 그 계정으로만 내되 아래 잣대(경고 쉼 · 두 계정 보호 · 상한 · 바닥)는 똑같이 지킨다.
  *   안 주면 굽기 처음에 한 계정을 골라 그 실행 내내 이어 쓰고, 그 계정이 일일 상한이나 크레딧 바닥에 닿을 때만 다음 계정을 고른다: 24시간 안에 「비정상적인 활동」이
@@ -33,7 +41,9 @@
  * 지키는 것: 모델은 Omni 1.2 Flash만, 값은 720p 1초 3크레딧(4초 12 · 8초 24)이라 계획 값이 「길이 × 3」이 아니면 멈춘다.
  *   접수 뒤 계정에 남을 크레딧이 1,000 밑이면 내지 않는다(실행기 FLOOR — 그 편은 정지 그림 판으로).
  *   _예산(기본 360)은 첫 굽기 계획 합의 상한이라 점검만 본다. 크레딧을 아끼는 선이 아니라 값 오타를 막는 선이다(11-26 유호님 「크레딧 아끼지 마」 — 샷마다 두 판을 굽고 고른다). 떨어진 샷은 계정 바닥까지 다시 굽는다(11-25 유호님 「크레딧 모자라는거 아니면 끝까지 진행해」).
- *   _누적상한을 적은 편만 다시 굽기까지 합한 값이 넘을 때 실행기가 멈춘다. 「다시 시도」 · 업스케일 · 결제 단추는 누르지 않는다(tools/플로우영상/lib.mjs 머리).
+ *   _누적상한을 적은 편만 다시 굽기까지 합한 값이 넘을 때 실행기가 멈춘다. 「다시 시도」 · 결제 단추는 누르지 않는다(tools/플로우영상/lib.mjs 머리).
+ *   4K 업스케일은 넣기 · 4k 명령에서만, Flow 카드(/edit/<id>)마다 한 번(접수 잠금)만 누른다. 값이 50크레딧을 넘거나 메뉴를 하나로 못 좁히거나 받은 파일이 2160×3840(9:16)이 아니면 멈춘다(tools/플로우영상/up4k.mjs).
+ *   두 세션의 4K가 같은 잔액을 읽고 연달아 내지 않게 업스케일 전 크레딧부터 끝 크레딧까지 ego 받기 잠금 하나로 묶는다.
  * 종료 코드: 0 = 됨 · 1 = 점검 걸림 · 굽기 실패 · 2 = 사용법 · 실행 오류.  시험: node --test tests/플로우영상.test.js
  */
 const fs = require('node:fs');
@@ -43,6 +53,7 @@ const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const os = require('node:os');
 const 현장주입 = require('./현장주입.js');
+const { MAX_4K_COST, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText, matchesExpected4kDownloadName } = require('./플로우영상/up4k-match.cjs');
 
 const 실행기 = path.join(__dirname, '플로우영상');
 const OMNI = 'Omni 1.2 Flash';
@@ -295,18 +306,56 @@ function ego(args, 옵션 = {}) {
 
 /** 실행기 하나를 ego 브라우저에서 돌린다. -e 글은 ASCII만(경로는 file URL로 퍼센트 부호화) */
 function 돌리기(파일, v4) {
+  holder갱신();
   const 라운드 = path.join(v4.편, '영상칸', 'flow', `_라운드_${v4.round}.mjs`);
   fs.mkdirSync(path.dirname(라운드), { recursive: true });
   fs.writeFileSync(라운드, `globalThis.V4 = ${JSON.stringify(v4)};\nawait import(${JSON.stringify(pathToFileURL(path.join(실행기, 파일)).href)});\n`, 'utf8');
   const r = ego(['nodejs', '-e', `await import('${pathToFileURL(라운드).href}')`], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 20 * 60 * 1000 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const 줄 = out.split(/\r?\n/).filter((l) => /^\{/.test(l)).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  for (const s of 줄) if (/오류|멈춤|끝|받음|옮김|생성 시작 누름|크레딧 (시작 전|접수 뒤|끝)|새 프로젝트|올리기 끝|예산/.test(s.step || '')) console.log(`  ${s.local || ''} ${s.step}${s.e ? ` — ${String(s.e).slice(0, 200)}` : ''}${s.stop ? ` — ${String(s.stop).slice(0, 200)}` : ''}${s.dest ? ` → ${s.dest}` : ''}${s.credits != null ? ` (크레딧 ${s.credits})` : ''}`);
+  for (const s of 줄) if (/오류|멈춤|끝|받음|옮김|생성 시작 누름|4K (메뉴|누름|받음|이미 있음)|크레딧 (시작 전|접수 뒤|업스케일 전|업스케일 끝|끝)|새 프로젝트|올리기 끝|예산/.test(s.step || '')) console.log(`  ${s.local || ''} ${s.step}${s.e ? ` — ${String(s.e).slice(0, 200)}` : ''}${s.stop ? ` — ${String(s.stop).slice(0, 200)}` : ''}${Array.isArray(s.menu) ? ` [${s.menu.join(' | ').slice(0, 200)}]` : ''}${s.text ? ` 「${String(s.text).slice(0, 80)}」` : ''}${s.width ? ` ${s.width}x${s.height}` : ''}${s.dest ? ` → ${s.dest}` : ''}${s.credits != null ? ` (크레딧 ${s.credits})` : ''}`);
   if (r.status !== 0) console.log(`  ego-browser 종료 ${r.status}: ${out.split(/\r?\n/).filter((l) => /Error/.test(l)).slice(0, 3).join(' | ').slice(0, 300)}`);
   return { status: r.status, 줄 };
 }
 
 function 결과(편) { try { return 읽기(path.join(편, '영상칸', 'flow', 'results.json')); } catch { return {}; } }
+/** results.json을 lib.mjs와 같은 results.json.lock 안에서 최신본과 합쳐 원자 교체한다(GPT 6.2 Sol r3 GA10) */
+function 결과키병합(편, mutator) {
+  const resPath = path.join(편, '영상칸', 'flow', 'results.json');
+  const lockPath = `${resPath}.lock`;
+  fs.mkdirSync(path.dirname(resPath), { recursive: true });
+  const waitBuf = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + 5000;
+  let locked = false;
+  while (Date.now() < deadline) {
+    try { fs.writeFileSync(lockPath, `${process.pid} ${Date.now()}`, { flag: 'wx' }); locked = true; break; } catch {}
+    try {
+      const st = fs.statSync(lockPath);
+      if (Date.now() - st.mtimeMs > 15000) {
+        const grave = `${lockPath}.stale.${process.pid}.${Date.now()}`;
+        try { fs.renameSync(lockPath, grave); fs.unlinkSync(grave); } catch {}
+        continue;
+      }
+    } catch {}
+    Atomics.wait(waitBuf, 0, 0, 50);
+  }
+  if (!locked) throw new Error('results.json 잠금을 5초 안에 못 잡음');
+  try {
+    const fresh = 결과(편);
+    mutator(fresh);
+    const tmp = `${resPath}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(fresh, null, 1), 'utf8');
+      fs.renameSync(tmp, resPath);
+    } catch (e) {
+      try { fs.unlinkSync(tmp); } catch {}
+      throw e;
+    }
+    return fresh;
+  } finally {
+    try { fs.unlinkSync(lockPath); } catch {}
+  }
+}
 const 시각 = () => new Date().toLocaleTimeString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/:/g, '');
 
 function 공간닫기(편) {
@@ -316,17 +365,81 @@ function 공간닫기(편) {
   ego(['nodejs', '-e', 글], { encoding: 'utf8' });
 }
 
+/* ── 같은 편 작업 공간 참조 세기(GPT 6.2 Sol r2 GA7) ── 같은 편의 「4k S1」 · 「4k S2」(또는 굽기 · 준비)가 함께 돌면 한 브라우저 작업 공간을 나눠 쓴다.
+ * 실행마다 영상칸/flow/_space_holders/h_<pid>_<시각>_<난수>.lock을 두고, 끝날 때 제 파일만 지운 뒤 살아 있는 다른 holder가 0개일 때만 공간을 닫는다.
+ * 살아 있음 = 그 pid가 아직 있고(process.kill(pid, 0)) 파일이 30분 안에 새로 쓰였음. 실행 중에는 실행기를 부를 때마다 제 파일 시각을 새로 한다(긴 굽기 실행 보호) */
+const 공간holder칸 = (편) => path.join(편, '영상칸', 'flow', '_space_holders');
+const 내holder들 = new Set();
+const holder수명 = 30 * 60 * 1000;
+function 공간잡기(편) {
+  try {
+    const 칸 = 공간holder칸(편);
+    fs.mkdirSync(칸, { recursive: true });
+    const f = path.join(칸, `h_${process.pid}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.lock`);
+    fs.writeFileSync(f, JSON.stringify({ pid: process.pid, t: Date.now() }), { flag: 'wx' });
+    내holder들.add(f);
+    return f;
+  } catch (e) {
+    // holder를 못 남겨도 실행은 막지 않는다 — 끝에 다른 holder가 살아 있으면 여전히 닫지 않는다
+    console.log(`  · 작업 공간 holder를 못 남김: ${String(e && e.message ? e.message : e).slice(0, 120)}`);
+    return null;
+  }
+}
+function holder갱신() {
+  const now = new Date();
+  for (const f of 내holder들) { try { fs.utimesSync(f, now, now); } catch {} }
+}
+function pid살아있음(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (pid === process.pid) return true;
+  try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); }
+}
+/** 나(빼기) 말고 살아 있는 holder 수. 죽은 pid · 30분 넘은 holder 파일은 치운다 */
+function 살아있는holder수(편, 빼기 = null) {
+  const 칸 = 공간holder칸(편);
+  let names = [];
+  try { names = fs.readdirSync(칸); } catch { return 0; }
+  let n = 0;
+  for (const name of names) {
+    const m = name.match(/^h_(\d+)_\d+_[0-9a-f]+\.lock$/);
+    if (!m) continue;
+    const f = path.join(칸, name);
+    if (빼기 && path.resolve(f) === path.resolve(빼기)) continue;
+    let age = Infinity;
+    try { age = Date.now() - fs.statSync(f).mtimeMs; } catch { continue; }
+    if (age < holder수명 && pid살아있음(Number(m[1]))) { n += 1; continue; }
+    try { fs.unlinkSync(f); } catch {}
+  }
+  return n;
+}
+/** 제 holder를 지우고, 닫기여부이고 살아 있는 다른 holder가 없을 때만 공간을 닫는다 → 닫았으면 true */
+function 공간놓기(편, holder, 닫기여부 = true) {
+  if (holder) { try { fs.unlinkSync(holder); } catch {} 내holder들.delete(holder); }
+  if (!닫기여부) return false;
+  const 남은 = 살아있는holder수(편, holder);
+  if (남은 > 0) { console.log(`  · 같은 편의 다른 실행 ${남은}개가 작업 공간을 쓰는 중 — 공간을 닫지 않음`); return false; }
+  공간닫기(편);
+  return true;
+}
+
 function main(argv) {
   const 옵션 = {};
   const 인자 = [];
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--계정') { 옵션.계정 = argv[i + 1]; i += 1; } else 인자.push(argv[i]);
+    const a = argv[i];
+    if (a === '--계정') {
+      if (i + 1 >= argv.length) { console.error('--계정 뒤에 계정 이름을 준다'); return 2; }
+      옵션.계정 = argv[i + 1]; i += 1;
+    } else if (a === '--원본' || a === '--720p') 옵션.원본 = true;
+    else if (a.startsWith('--')) { console.error(`모르는 옵션: ${a} — 파일 머리 참고`); return 2; }
+    else 인자.push(a);
   }
   if (옵션.계정 !== undefined && !계정들.includes(옵션.계정)) { console.error(`--계정은 ${계정들.join(' · ')} 가운데 하나`); return 2; }
+  if (옵션.원본 && 인자[0] !== '넣기') { console.error('--원본 · --720p는 넣기에만 쓴다'); return 2; }
   if (인자[0] === '계정') return 계정보기();
   const [명령, 편인자, ...나머지] = 인자;
-  if (!명령 || !편인자 || !['점검', '준비', '굽기', '띠', '넣기'].includes(명령)) {
-    console.error('쓰는 법: node tools/플로우영상.js <점검|준비|굽기|띠|넣기> <편 폴더> [칸…] — 파일 머리 참고');
+  if (!명령 || !편인자 || !['점검', '준비', '굽기', '띠', '넣기', '4k'].includes(명령)) {
+    console.error('쓰는 법: node tools/플로우영상.js <점검|준비|굽기|띠|넣기|4k> <편 폴더> [칸…] — 파일 머리 참고');
     return 2;
   }
   const 편 = 슬래시(편인자);
@@ -335,23 +448,23 @@ function main(argv) {
   if (명령 === '띠' || 명령 === '넣기') {
     const [id, 판 = 'a'] = 나머지;
     if (!id) { console.error(`쓰는 법: node tools/플로우영상.js ${명령} <편 폴더> <칸> [판]`); return 2; }
+    if (!/^[A-Za-z0-9_-]+$/.test(id) || !/^[a-z]$/.test(판)) { console.error(`칸은 영문 · 숫자 · _ · -, 판은 소문자 한 글자(지금 ${id} ${판})`); return 2; }
+    if (명령 === '넣기') return 넣기(편, id, 판, 옵션);
     const src = path.join(편, '영상칸', '받음', `${id}_${판}.mp4`);
     if (!fs.existsSync(src)) { console.error(`받은 판이 없음: ${src}`); return 1; }
-    if (명령 === '띠') {
-      const dst = path.join(편, '영상칸', 'flow', `${id}_${판}_띠.jpg`);
-      const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', 'fps=2,scale=432:768,tile=5x4', '-frames:v', '1', dst], { encoding: 'utf8' });
-      if (r.status !== 0) { console.error(`ffmpeg 실패: ${r.stderr}`); return 2; }
-      console.log(dst);
-      return 0;
-    }
-    const pr = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', src], { encoding: 'utf8' });
-    const [w, h] = String(pr.stdout || '').trim().split(',').map(Number);
-    if (!(w > 0 && h > 0) || Math.abs(w / h - 9 / 16) > 0.01) { console.error(`9:16 영상이 아님(${w}x${h})`); return 1; }
-    const dst = path.join(편, 'remotion', 'public', 'vid', `${id}.mp4`);
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(src, dst);
-    console.log(`넣음 ${path.relative(편, dst).split(path.sep).join('/')} ← ${id}_${판}.mp4 (${w}x${h})`);
+    const dst = path.join(편, '영상칸', 'flow', `${id}_${판}_띠.jpg`);
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', 'fps=2,scale=432:768,tile=5x4', '-frames:v', '1', dst], { encoding: 'utf8' });
+    if (r.status !== 0) { console.error(`ffmpeg 실패: ${r.stderr}`); return 2; }
+    console.log(dst);
     return 0;
+  }
+
+  if (명령 === '4k') {
+    let 대상;
+    try { 대상 = 사케대상파싱(편, 나머지); } catch (e) { console.error(`${e.message}\n쓰는 법: node tools/플로우영상.js 4k <편 폴더> <칸> [판] | <칸1[:판]> <칸2[:판]> … [--계정 <계정>]`); return 2; }
+    const r = 사케실행(편, 대상, { 고정계정: 옵션.계정 });
+    if (!r.ok) console.error(`✗ 4K 업스케일 ${r.경고중단 ? '경고로 접음' : `실패 ${r.실패}건`}`);
+    return r.ok ? 0 : 1;
   }
 
   const 본 = 점검(편);
@@ -372,8 +485,9 @@ function main(argv) {
     const 골라 = 계정고르기스냅샷(0, Date.now(), sRes.값, 고른계정 || null, mRes);
     const 계정 = 골라.계정;
     if (!계정) { console.log(`  ✗ 지금 낼 Flow 계정이 없음${골라.까닭 ? ` — ${골라.까닭}` : ''} — node tools/플로우영상.js 계정`); return 1; }
-    const 끝 = 준비하기(편, 계정, 본);
-    공간닫기(편);
+    const holder = 공간잡기(편);
+    let 끝 = false;
+    try { 끝 = 준비하기(편, 계정, 본); } finally { 공간놓기(편, holder, true); }
     return 끝 ? 0 : 1;
   }
 
@@ -396,7 +510,9 @@ function main(argv) {
   // 한 실행은 한 계정으로 이어 굽는다. 처음 고를 때 가장 오래 쉰 계정을 잡고, 일일 상한 · 크레딧 바닥에 닿을 때만 다음 계정으로 넘긴다(Fable 5.2 P2-2 —
   // 샷마다 마지막사용때가 바뀌어 A → B → C → D로 돌며 프로젝트 만들기 · 그림 올리기를 되풀이했다)
   let 현재실행계정 = null;
-  const 경고접기 = (id, 계정, 때, 준비중) => {
+  // 같은 편의 다른 실행(4k · 준비 · 굽기)이 함께 쓰는 작업 공간을 먼저 끝난 쪽이 닫지 않게 holder를 둔다(GA7). 도중에 던지면 pid가 죽어 다른 실행이 치운다
+  const 공간holder = 공간잡기(편);
+  const 경고접기 =(id, 계정, 때, 준비중) => {
     경고난계정.add(계정);
     연속경고중단 = true;
     console.log(`  ✗ ${id} ${계정} ${준비중 ? '준비 중 ' : ''}「비정상적인 활동」 — 다른 계정으로 넘기지 않고 남은 샷까지 접음(${경고쉼시간(계정, 때)}시간 쉼)`);
@@ -440,7 +556,7 @@ function main(argv) {
     if (!받음) { 실패 += 1; console.log(`  ✗ ${id} 받지 못함`); }
     if (연속경고중단) break;
   }
-  공간닫기(편);
+  공간놓기(편, 공간holder, true);
   // 경고로 접었으면 그 샷을 받았어도 실패로 끝낸다(GPT 6.2 P2-1 · Fable 5.2 P3-1)
   return 실패 || 연속경고중단 ? 1 : 0;
 }
@@ -500,9 +616,11 @@ function 준비하기(편, 계정, 본, 흔적 = null) {
       console.log(`  ✗ ${계정} 시작 그림 올리기 실패`);
       return false;
     }
-    res = 결과(편);
-    res[올림열쇠(계정)] = [...new Set([...(res[올림열쇠(계정)] || []), ...올릴])];
-    fs.writeFileSync(path.join(편, '영상칸', 'flow', 'results.json'), JSON.stringify(res, null, 1));
+    // 동시 실행 중인 4K 기록(upscale4k)을 덮지 않도록 results.json.lock 안에서 올림 목록만 합쳐 원자 교체한다(GPT 6.2 Sol r3 GA10)
+    res = 결과키병합(편, (fresh) => {
+      const k = 올림열쇠(계정);
+      fresh[k] = [...new Set([...(Array.isArray(fresh[k]) ? fresh[k] : []), ...올릴])];
+    });
   }
   console.log(`준비 끝(${계정}) — 프로젝트 ${res._projects[pj]} · 올린 그림 ${(res[올림열쇠(계정)] || []).length}장`);
   return true;
@@ -831,5 +949,313 @@ function 다음run(편, id) {
   return `${id}r${Date.now()}`;
 }
 
-module.exports = { 점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기 };
+/* ── 4K 업스케일(12-09) ── 넣기는 기본으로 고른 판을 Flow 4K(50크레딧 · 2160×3840)로 받아 넣고, 4k 명령은 여러 판을 차례로 받는다.
+ * 4K는 그 판을 구운 계정의 프로젝트 상세 화면에서만 받을 수 있어 results.json 기록으로 계정과 프로젝트를 찾는다. 브라우저 조작은 tools/플로우영상/up4k.mjs. */
+
+/** ffprobe로 첫 영상 줄의 가로 · 세로 · 길이 */
+function 영상정보(파일) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', 파일], { encoding: 'utf8' });
+  try {
+    const j = JSON.parse(r.stdout || '{}');
+    const s = (j.streams || [])[0] || {};
+    const w = Number(s.width), h = Number(s.height), dur = Number((j.format || {}).duration);
+    return { ok: r.status === 0 && w > 0 && h > 0, w, h, dur };
+  } catch { return { ok: false, w: NaN, h: NaN, dur: NaN }; }
+}
+
+const 받은이름 = (v) => {
+  if (v.destFile) return String(v.destFile);
+  const d = v.download && v.download.dest;
+  return d ? path.posix.basename(String(d).replace(/\\/g, '/')) : null;
+};
+
+/** results.json에서 받음/<id>_<판>.mp4를 받은 굽기 기록과, 그 판을 구운 계정 · 프로젝트 주소를 찾는다(모호하면 추정하지 않고 거절).
+ *  옵션 = { stepsPath: 영상칸/flow/steps.jsonl(옛 기록의 계정 복원), 고정계정: --계정 } */
+/** 받음/<id>_<판>.mp4를 받은 가장 최근 굽기 기록 [run, rec] — 계정 · 주소는 따지지 않는다(없으면 null) */
+function 판기록고르기(res, id, 판) {
+  const 대상파일 = `${id}_${판}.mp4`;
+  const 기록들 = Object.entries(res || {}).filter(([k, v]) => !k.startsWith('_') && v && typeof v === 'object' && v.id === id);
+  const 맞음 = 기록들.filter(([, v]) => 받은이름(v) === 대상파일)
+    .sort((a, b) => (Number(b[1].submittedMs) || 0) - (Number(a[1].submittedMs) || 0));
+  let 찾음 = 맞음[0] || null;
+  if (!찾음 && 판 === 'a' && res && res[id] && typeof res[id] === 'object' && res[id].id === id && res[id].key) {
+    // 받은 파일 이름을 남기기 전(12-09 이전) 기록: 첫 굽기(run = id)가 a판이다 — 다른 판 파일로 묶여 있지 않을 때만
+    const n = 받은이름(res[id]);
+    if (!n || n === 대상파일) 찾음 = [id, res[id]];
+  }
+  return 찾음;
+}
+
+function 판기록찾기(res, id, 판, 옵션 = {}) {
+  const 대상파일 = `${id}_${판}.mp4`;
+  const 찾음 = 판기록고르기(res, id, 판);
+  if (!찾음) return { ok: false, 오류: `${대상파일}을 받은 굽기 기록을 영상칸/flow/results.json에서 못 찾음` };
+  const [run, rec] = 찾음;
+  const 프로젝트 = (res && res._projects) || {};
+  const 유효 = (a) => typeof a === 'string' && 계정들.includes(a);
+  const 고정 = 옵션.고정계정 || null;
+  let account = null;
+  let projectUrl = null;
+  if (유효(rec.account)) {
+    account = rec.account;
+    projectUrl = rec.projectUrl || 프로젝트[열쇠(account)] || null;
+  } else {
+    const 후보 = 계정들.filter((a) => 프로젝트[열쇠(a)]);
+    if (후보.length === 1) account = 후보[0];
+    else if (후보.length > 1) {
+      const 줄계정 = new Set();
+      if (옵션.stepsPath && rec.round) {
+        let 글 = '';
+        try { 글 = fs.readFileSync(옵션.stepsPath, 'utf8'); } catch {}
+        for (const l of 글.split(/\r?\n/)) {
+          if (!l.trim()) continue;
+          try { const s = JSON.parse(l); if (s && s.round === rec.round && 유효(s.account)) 줄계정.add(s.account); } catch {}
+        }
+      }
+      if (줄계정.size === 1) account = [...줄계정][0];
+      else if (고정 && 프로젝트[열쇠(고정)]) account = 고정;
+    }
+    if (!account) return { ok: false, 오류: `${대상파일}을 어느 계정에서 구웠는지 모름(프로젝트 ${후보.length}개 · 기록에 계정 없음) — --계정으로 정한다` };
+    projectUrl = 프로젝트[열쇠(account)] || null;
+  }
+  if (고정 && 고정 !== account) return { ok: false, 오류: `${대상파일}은 ${account} 계정에서 구운 판 — --계정 ${고정}와 다름` };
+  if (!projectUrl) return { ok: false, 오류: `${대상파일}의 ${account} 프로젝트 주소가 없음` };
+  if (!rec.key && !(Array.isArray(rec.titles) && rec.titles.length)) return { ok: false, 오류: `${대상파일} 기록에 줄 찾기 key도 판 제목도 없음` };
+  // 720p를 받을 때 Flow가 준 파일 이름(「<제목>_<해시>.mp4」) — up4k가 다운로드 폴더의 4K를 해시까지 맞춰 고른다(GPT 6.2 Sol r2 GA3). zip(두 판 줄)은 넘기지 않는다
+  const 받은원래이름 = rec.download && typeof rec.download.name === 'string' && rec.download.name;
+  const downloadName = 받은원래이름 && /\.mp4$/i.test(받은원래이름) ? 받은원래이름 : null;
+  return { ok: true, run, rec, account, projectUrl, key: rec.key || '', titles: Array.isArray(rec.titles) ? rec.titles : [], downloadName };
+}
+
+/** 같은 Flow 카드를 가리킬 수 있는 형제 기록들 [run, rec] — 자기 run, 같은 key(비어 있지 않음), 같은 (계정, 첫 제목) */
+function 형제기록들(res, run, account, key, titles) {
+  const t0 = Array.isArray(titles) && titles.length ? String(titles[0]) : '';
+  return Object.entries(res || {}).filter(([k, v]) => !k.startsWith('_') && v && typeof v === 'object'
+    && (k === run || (key && v.key === key) || (t0 && v.account === account && Array.isArray(v.titles) && v.titles[0] === t0)));
+}
+const 정규식글 = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 형제 run들이 남긴 4K 접수 잠금(<run>_<판>_4k.submit.lock · 기록된 카드 id의 edit_<id>_4k.submit.lock) 이름들 */
+function 형제접수잠금들(flow, 형제) {
+  let names = [];
+  try { names = fs.readdirSync(flow); } catch {}
+  const hits = new Set();
+  for (const [k, v] of 형제) {
+    const re = new RegExp(`^${정규식글(k)}_[a-z]_4k\\.submit\\.lock$`);
+    for (const n of names) if (re.test(n)) hits.add(n);
+    const u = v && v.upscale4k;
+    if (u && typeof u.editUuid === 'string' && names.includes(`edit_${u.editUuid}_4k.submit.lock`)) hits.add(`edit_${u.editUuid}_4k.submit.lock`);
+  }
+  return [...hits];
+}
+
+/** 4k 명령 인자 → [{ id, 판 }]. 「칸:판」이 하나라도 있으면 모두 그 꼴, 「칸 판」 둘이면 띠 · 넣기와 같은 문법, 아니면 칸마다 a판. 틀리면 던진다 */
+function 사케대상파싱(편, 나머지) {
+  const 인자 = (나머지 || []).map(String);
+  if (!인자.length) throw new Error('4K로 받을 칸을 하나 이상 준다');
+  let 대상;
+  if (인자.some((a) => a.includes(':'))) {
+    대상 = 인자.map((a) => {
+      const 조각 = a.split(':');
+      if (조각.length > 2) throw new Error(`칸[:판] 꼴이 아님: ${a}`);
+      return { id: 조각[0], 판: 조각[1] || 'a' };
+    });
+  } else if (인자.length === 2 && /^[a-z]$/.test(인자[1])) {
+    let 계획 = null;
+    try { 계획 = 읽기(path.join(편, '영상칸', '계획.json')); } catch {}
+    const 받음 = path.join(편, '영상칸', '받음');
+    const 칸아님 = 계획 ? !Object.hasOwn(계획, 인자[1]) : true;
+    const 판으로 = 칸아님 && (fs.existsSync(path.join(받음, `${인자[0]}_${인자[1]}.mp4`)) || !fs.existsSync(path.join(받음, `${인자[1]}_a.mp4`)));
+    대상 = 판으로 ? [{ id: 인자[0], 판: 인자[1] }] : 인자.map((id) => ({ id, 판: 'a' }));
+  } else {
+    대상 = 인자.map((id) => ({ id, 판: 'a' }));
+  }
+  for (const { id, 판 } of 대상) {
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`칸 이름은 영문 · 숫자 · _ · -만: ${id}`);
+    if (!/^[a-z]$/.test(판)) throw new Error(`판은 소문자 한 글자: ${id}:${판}`);
+  }
+  const 본 = new Set();
+  return 대상.filter(({ id, 판 }) => (본.has(`${id}_${판}`) ? false : (본.add(`${id}_${판}`), true)));
+}
+
+/** 4K 업스케일을 그 계정으로 내도 되나 — 메일 · 두 계정 보호 · 경고 쉼 · 바닥은 굽기(계정고르기스냅샷)와 같게 보고, 일일 상한(샷 수)은 보지 않는다 */
+function 업스케일계정검사(계정, now, sRes, mRes, 값 = MAX_4K_COST) {
+  if (!sRes || !sRes.ok) return { ok: false, 까닭: (sRes && sRes.오류) || '계정 상태를 못 읽음' };
+  if (!계정들.includes(계정)) return { ok: false, 까닭: `모르는 Flow 계정: ${계정}` };
+  if (!Object.hasOwn(기본메일, 계정) && !(mRes && mRes.ok)) return { ok: false, 까닭: `${계정} ${(mRes && mRes.오류) || 'flow_메일.json을 못 읽음'}` };
+  const m = 계정메일상세(계정, mRes && mRes.ok ? mRes.값 : {});
+  if (!m.메일) return { ok: false, 까닭: m.까닭 };
+  const 상태 = sRes.값 || {};
+  const 최근경고계정 = 계정들.filter((x) => ((상태[x] || {}).경고 || []).some((t) => Number.isFinite(t) && t <= now && now - t < 경고쉼));
+  if (최근경고계정.length >= 2) return { ok: false, 까닭: `최근 24시간 안에 두 계정 이상(${최근경고계정.join(' · ')}) 「비정상적인 활동」 — 남은 계정 보호를 위해 접음` };
+  const a = 상태[계정] || {};
+  const 쉼 = 경고쉼상태(계정, a.경고, now);
+  if (쉼) return { ok: false, 까닭: 쉼.까닭 };
+  const 찼다 = a.크레딧때 && 다음다시참(계정, a.크레딧때) <= now;
+  if (Number.isFinite(a.크레딧) && !찼다 && a.크레딧 - 값 < 바닥) return { ok: false, 까닭: `${계정} 크레딧 ${a.크레딧} — 4K ${값}을 쓰면 바닥 ${바닥} 밑` };
+  return { ok: true, 까닭: null };
+}
+
+/** 파일 첫 12바이트의 4~8번째가 「ftyp」(mp4 머리)인가 */
+function mp4머리확인(파일) {
+  let fd = null;
+  try {
+    fd = fs.openSync(파일, 'r');
+    const b = Buffer.alloc(12);
+    const n = fs.readSync(fd, b, 0, 12, 0);
+    return n >= 8 && b.toString('latin1', 4, 8) === 'ftyp';
+  } catch { return false; } finally { if (fd != null) { try { fs.closeSync(fd); } catch {} } }
+}
+
+const 밑이름 = (p) => path.posix.basename(String(p || '').replace(/\\/g, '/'));
+
+/** 받음/<id>_<판>_4k.mp4 캐시를 써도 되나 → { 상태: '없음' | '유효' | '불량' | '오래됨', v?, 이유? }
+ *  불량: mp4 머리가 아니거나 4K 9:16(2160×3840)이 아님. 오래됨: 같은 이름으로 새로 구운 720p 판보다 옛 4K다(GA7 —
+ *  720p가 4K보다 새로 쓰임 · 최신 굽기 기록이 4K보다 뒤 · 4K 기록의 원본 크기와 지금 720p 크기가 다름 · 4K가 이전 굽기 run의 결과임).
+ *  옵션.res로 results.json을 넘길 수 있다(없으면 읽는다) */
+function 캐시4k검사(편, id, 판, 옵션 = {}) {
+  const 받음 = path.join(편, '영상칸', '받음');
+  const 이름4k = `${id}_${판}_4k.mp4`;
+  const dst4k = path.join(받음, 이름4k);
+  const src720 = path.join(받음, `${id}_${판}.mp4`);
+  if (!fs.existsSync(dst4k)) return { 상태: '없음' };
+  const v = 영상정보(dst4k);
+  if (!mp4머리확인(dst4k)) return { 상태: '불량', v, 이유: 'mp4 머리(ftyp)가 아님' };
+  if (!isValid4kDims(v.w, v.h)) return { 상태: '불량', v, 이유: `4K 9:16이 아님(${v.w}x${v.h})` };
+  const st4k = fs.statSync(dst4k);
+  // 720p를 옮기거나 지웠어도 장부 대조는 한다(GPT 6.2 Sol r2 GA9) — 파일 시각 · 크기 비교만 720p가 있을 때 한다
+  const st720 = fs.existsSync(src720) ? fs.statSync(src720) : null;
+  if (st720 && st720.mtimeMs > st4k.mtimeMs + 1000) return { 상태: '오래됨', v, 이유: '새로 구운 판이 기존 4K보다 최신임' };
+  const res = 옵션.res || 결과(편);
+  const 찾음 = 판기록고르기(res, id, 판);
+  if (찾음) {
+    const [run, rec] = 찾음;
+    if (rec.submittedMs && Number(rec.submittedMs) > st4k.mtimeMs + 1000) return { 상태: '오래됨', v, 이유: '최신 굽기 기록이 기존 4K보다 최신임' };
+    const u = rec.upscale4k;
+    if (u && typeof u === 'object') {
+      if (st720 && u.sourceSize != null && Number.isFinite(Number(u.sourceSize)) && st720.size !== Number(u.sourceSize)) {
+        return { 상태: '오래됨', v, 이유: '원본 판 파일 크기가 4K 기록과 다름' };
+      }
+      if (st720 && u.sourceMtimeMs != null && Number.isFinite(Number(u.sourceMtimeMs)) && Math.abs(st720.mtimeMs - Number(u.sourceMtimeMs)) > 1000) {
+        return { 상태: '오래됨', v, 이유: '원본 판 파일 수정 시각이 4K 기록과 다름' };
+      }
+    } else {
+      const 이전 = Object.entries(res || {}).some(([k, x]) => k !== run && !k.startsWith('_') && x && typeof x === 'object'
+        && x.upscale4k && typeof x.upscale4k === 'object' && 밑이름(x.upscale4k.dest) === 이름4k);
+      if (이전) return { 상태: '오래됨', v, 이유: '기존 4K가 이전 굽기 판의 결과임' };
+    }
+  }
+  return { 상태: '유효', v };
+}
+
+/** 캐시가 못 쓰는 것일 때 알리는 글 */
+function 캐시거절글(id, 판, 캐시) {
+  const 이름4k = `${id}_${판}_4k.mp4`;
+  if (캐시.상태 === '불량') return `✗ ${이름4k}가 있지만 ${캐시.이유} — 4K로 치지 않음. 파일을 확인하고 지운 뒤 다시 받는다(긴급히 720p 원본만 넣으려면 넣기 --원본)`;
+  return `✗ ${이름4k}는 옛 4K임 — ${캐시.이유}. 옛 4K를 지우거나 옮긴 뒤 다시 받는다(새 판을 4K로 업스케일, 긴급히 720p 원본만 넣으려면 넣기 --원본)`;
+}
+
+/** 판들을 차례로(하나씩) 4K로 받는다. 유효한 4K 캐시는 다시 받지 않고, 어느 판이든 실패하면 남은 판(유료)을 부르지 않고 바로 멈추며(GA9),
+ *  경고가 한 번 뜨면 남은 판까지 접는다 → { ok, 실패, 경고중단 } */
+function 사케실행(편, 대상들, 옵션 = {}) {
+  let 브라우저엶 = false;
+  let 실패 = 0;
+  let 경고중단 = false;
+  const 받음 = path.join(편, '영상칸', '받음');
+  const holder = 공간잡기(편);
+  try {
+    for (const { id, 판 } of 대상들) {
+      const 이름4k = `${id}_${판}_4k.mp4`;
+      const dst4k = path.join(받음, 이름4k);
+      const 캐시 = 캐시4k검사(편, id, 판);
+      if (캐시.상태 === '유효') { console.log(`이미 4K 있음 ${이름4k} (${캐시.v.w}x${캐시.v.h}) — 캐시 씀(0크레딧)`); continue; }
+      if (캐시.상태 !== '없음') { console.error(`  ${캐시거절글(id, 판, 캐시)}`); 실패 += 1; break; }
+      const src720 = path.join(받음, `${id}_${판}.mp4`);
+      if (!fs.existsSync(src720)) { console.error(`  ✗ 받은 판이 없음: ${src720}`); 실패 += 1; break; }
+      const 찾음 = 판기록찾기(결과(편), id, 판, { stepsPath: path.join(편, '영상칸', 'flow', 'steps.jsonl'), 고정계정: 옵션.고정계정 });
+      if (!찾음.ok) { console.error(`  ✗ ${찾음.오류}`); 실패 += 1; break; }
+      // 이미 업스케일한 판(기록 또는 옛 판 이름 접수 잠금)은 Flow가 「4K 업스케일링됨」으로 무료 다시 받기를 줄 수 있어 바닥 검사를 0크레딧으로 본다(GA10).
+      // 같은 key · 같은 (계정, 첫 제목)인 형제 판이 같은 카드를 이미 업스케일했어도 같다(GPT 6.2 Sol r2 GA11).
+      // Flow가 값을 요구하면 up4k.mjs가 메뉴의 값으로 바닥을 다시 보고 누르기 전에 멈춘다
+      const flow칸 = path.join(편, '영상칸', 'flow');
+      const 접수잠금 = path.join(flow칸, `${찾음.run}_${판}_4k.submit.lock`);
+      const 형제 = 형제기록들(결과(편), 찾음.run, 찾음.account, 찾음.key, 찾음.titles);
+      const 무료다시 = Boolean(찾음.rec && 찾음.rec.upscale4k) || fs.existsSync(접수잠금)
+        || 형제.some(([, v]) => v.upscale4k && typeof v.upscale4k === 'object') || 형제접수잠금들(flow칸, 형제).length > 0;
+      const 값 = 무료다시 ? 0 : MAX_4K_COST;
+      const 검사 = 업스케일계정검사(찾음.account, Date.now(), 상태읽기상세(), 메일맵읽기(), 값);
+      if (!검사.ok) { console.error(`  ✗ ${id}_${판} 4K 업스케일을 내지 않음 — ${검사.까닭}`); 실패 += 1; break; }
+      console.log(`${id}_${판} → 4K 업스케일(${찾음.account} · ${무료다시 ? '이미 업스케일한 판 — 무료 다시 받기 확인' : `${MAX_4K_COST}크레딧`})`);
+      const r = 돌리기('up4k.mjs', {
+        편, round: `4k-${id}_${판}-${시각()}`, id, 판, run: 찾음.run, key: 찾음.key, titles: 찾음.titles,
+        account: 찾음.account, projectUrl: 찾음.projectUrl, destPath: 슬래시(dst4k), cost: MAX_4K_COST, downloadName: 찾음.downloadName,
+      });
+      // 라운드 잠금 중복 · 이미 있는 4K면 up4k가 작업 공간을 열지 않았다 — 그때는 같은 편 공간을 쓰는 다른 실행을 닫지 않는다(GA5)
+      const 중복 = r.줄.some((s) => s.step === '중복 — 그만둠');
+      const 이미있음 = r.줄.some((s) => /^4K 이미 있음 /.test(s.step || ''));
+      const 공간엶 = r.줄.some((s) => s.step === '작업 공간 엶' || s.step === '프로젝트' || /^4K (메뉴|누름|받음)/.test(s.step || ''));
+      if (공간엶 || (r.status !== 0 && !중복 && !이미있음)) 브라우저엶 = true;
+      // 잔액 · 경고 · 마지막 사용만 남기고 오늘 샷 수는 늘리지 않는다
+      const 끝때 = Date.now();
+      상태적기(찾음.account, r.줄, 끝때, { 샷: 0 });
+      if (비정상줄(r.줄)) {
+        경고중단 = true;
+        console.log(`  ✗ ${id}_${판} ${찾음.account} 「비정상적인 활동」 — 남은 4K 업스케일까지 접음(${경고쉼시간(찾음.account, 끝때)}시간 쉼)`);
+        break;
+      }
+      const v = fs.existsSync(dst4k) ? 영상정보(dst4k) : null;
+      const 오류 = r.줄.some((s) => s.step === '오류');
+      if (r.status !== 0 || 오류 || 중복 || !v || !mp4머리확인(dst4k) || !isValid4kDims(v.w, v.h)) {
+        console.error(`  ✗ ${이름4k}를 못 받음${중복 ? '(같은 라운드가 이미 도는 중 — 그만둠)' : ''}${v ? `(받은 파일 ${v.w}x${v.h} — 4K로 치지 않음)` : ''}`);
+        실패 += 1;
+        break;
+      }
+      console.log(`  4K 받음 ${이름4k} (${v.w}x${v.h})`);
+    }
+  } finally {
+    공간놓기(편, holder, 브라우저엶);
+  }
+  return { ok: 실패 === 0 && !경고중단, 실패, 경고중단 };
+}
+
+/** 넣기 — 기본은 4K(유효한 캐시면 그것, 없으면 업스케일), --원본 · --720p일 때만 720p 원본. 4K가 실패하거나 캐시가 불량 · 옛 4K면 720p로 바꾸지 않고 1 */
+function 넣기(편, id, 판, 옵션 = {}) {
+  const 받음 = path.join(편, '영상칸', '받음');
+  const src720 = path.join(받음, `${id}_${판}.mp4`);
+  const dst4k = path.join(받음, `${id}_${판}_4k.mp4`);
+  const dst = path.join(편, 'remotion', 'public', 'vid', `${id}.mp4`);
+  const 상대 = path.relative(편, dst).split(path.sep).join('/');
+  const 복사 = (from) => { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(from, dst); };
+  if (옵션.원본) {
+    if (!fs.existsSync(src720)) { console.error(`받은 판이 없음: ${src720}`); return 1; }
+    const v = 영상정보(src720);
+    if (!(v.w > 0 && v.h > 0) || Math.abs(v.w / v.h - 9 / 16) > 0.01) { console.error(`9:16 영상이 아님(${v.w}x${v.h})`); return 1; }
+    복사(src720);
+    console.log(`넣음 ${상대} ← ${id}_${판}.mp4 (${v.w}x${v.h} · 720p 원본)`);
+    return 0;
+  }
+  const 캐시 = 캐시4k검사(편, id, 판);
+  if (캐시.상태 === '유효') {
+    복사(dst4k);
+    console.log(`넣음 ${상대} ← ${id}_${판}_4k.mp4 (${캐시.v.w}x${캐시.v.h} · 4K 캐시)`);
+    return 0;
+  }
+  if (캐시.상태 !== '없음') { console.error(캐시거절글(id, 판, 캐시)); return 1; }
+  if (!fs.existsSync(src720)) { console.error(`받은 판이 없음: ${src720}`); return 1; }
+  const r = 사케실행(편, [{ id, 판 }], { 고정계정: 옵션.계정 });
+  const 뒤 = r.ok ? 캐시4k검사(편, id, 판) : null;
+  if (!r.ok || !뒤 || 뒤.상태 !== '유효') {
+    if (뒤 && 뒤.상태 !== '유효' && 뒤.상태 !== '없음') console.error(캐시거절글(id, 판, 뒤));
+    console.error('✗ 4K 업스케일 실패로 넣기를 멈춤(긴급히 720p 원본만 넣으려면 --원본)');
+    return 1;
+  }
+  복사(dst4k);
+  console.log(`넣음 ${상대} ← ${id}_${판}_4k.mp4 (${뒤.v.w}x${뒤.v.h} · 4K)`);
+  return 0;
+}
+
+module.exports = {
+  점검, jpg크기, 계정고르기, 다음다시참, 계정메일, 메일해시, 상태읽기상세, 상태적기,
+  판기록찾기, 사케대상파싱, 업스케일계정검사, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText,
+  캐시4k검사, matchesExpected4kDownloadName, mp4머리확인,
+};
 if (require.main === module) process.exit(main(process.argv.slice(2)));

@@ -1,0 +1,138 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 1209,
+  "lufs": -16
+ },
+ "made": "2026-12-09T06:32:49.564Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "이모~!",
+   "dur": 0.695,
+   "syllablesPerSec": 2.88,
+   "src": "m1.wav",
+   "key": "5c8cfa3684342dd37a32362efc0a7470",
+   "words": 1
+  },
+  {
+   "id": "i1",
+   "text": "서비스~!",
+   "dur": 1.057,
+   "syllablesPerSec": 2.84,
+   "src": "i1.wav",
+   "key": "6b87a63012b96122ce254a2f19522e99",
+   "words": 1
+  },
+  {
+   "id": "m3",
+   "text": "이모~!",
+   "dur": 0.516,
+   "syllablesPerSec": 3.88,
+   "src": "m3.wav",
+   "key": "d70aa153b0c0259b25a5a8d6ef963225",
+   "words": 1
+  },
+  {
+   "id": "a4",
+   "text": "…이모요?",
+   "dur": 0.613,
+   "syllablesPerSec": 4.89,
+   "src": "a4.wav",
+   "key": "6736048e00fe1ba8050cd5cd7f5ed092",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "저기요~!",
+   "dur": 0.678,
+   "syllablesPerSec": 4.42,
+   "src": "m5.wav",
+   "key": "b8913125e7025428a40f0ce59b3b096a",
+   "words": 1
+  },
+  {
+   "id": "m6",
+   "text": "이모~?",
+   "dur": 0.484,
+   "syllablesPerSec": 4.13,
+   "src": "m6.wav",
+   "key": "f51e19f42c695fe49c5816c4840850da",
+   "words": 1
+  },
+  {
+   "id": "m7",
+   "text": "선생님!",
+   "dur": 0.721,
+   "syllablesPerSec": 4.16,
+   "src": "m7.wav",
+   "key": "56639c820682dbbd4d148d3f5931d089",
+   "words": 1
+  },
+  {
+   "id": "d7",
+   "text": "허허, 네~",
+   "dur": 1.723,
+   "syllablesPerSec": 1.74,
+   "src": "d7.wav",
+   "key": "7ffa1312dcfb5dbfb961f1545f673b35",
+   "words": 2
+  },
+  {
+   "id": "m8",
+   "text": "이…",
+   "dur": 0.719,
+   "syllablesPerSec": 1.39,
+   "src": "m8.wav",
+   "key": "67c023ac47d5ae890f6579452273d555",
+   "words": 1
+  },
+  {
+   "id": "m9",
+   "text": "사장님~!",
+   "dur": 0.692,
+   "syllablesPerSec": 4.34,
+   "src": "m9.wav",
+   "key": "35a6b2920e2f67ed3d45af2a6a07c680",
+   "words": 1
+  },
+  {
+   "id": "b9",
+   "text": "허허허! 옜다, 덤이다!",
+   "dur": 1.924,
+   "syllablesPerSec": 4.16,
+   "src": "b9.wav",
+   "key": "6ba3a5952b64a17c27709ed47beb7516",
+   "words": 3
+  },
+  {
+   "id": "m10",
+   "text": "사, 사장님!",
+   "dur": 1.079,
+   "syllablesPerSec": 3.71,
+   "src": "m10.wav",
+   "key": "d2bd4289676ecffff6b64afa800b56e0",
+   "words": 2
+  },
+  {
+   "id": "m12",
+   "text": "이모~!!",
+   "dur": 0.497,
+   "syllablesPerSec": 4.02,
+   "src": "m12.wav",
+   "key": "1423f1b9e86926bf0961778a0de760e1",
+   "words": 1
+  }
+ ]
+}

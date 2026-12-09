@@ -225,13 +225,39 @@ def 판길이(rows, 덮음):
 
 
 def 소리읽기(글):
-    """(끔 | 켬, 주의 글 | None) — 지시문 글의 SOUND 줄에서"""
-    # 「No sound.」가 한 문장으로 서 있을 때만 끔이다 — 대사 판의 「no music, no other voices, no sound effects.」를 끔으로 읽지 않는다
-    if re.search(r"(?:^|[\n.:]\s*)No sound\s*\.", 글, re.I) or re.search(r"\bSilent clip\b", 글, re.I):
+    """(끔 | 켬, 주의 글 | None) — 지시문 글의 SOUND/소리 줄에서(컷연속성검사._무음판인가 단일 정본 공유 · Fable r4 · GB4)."""
+    if 컷검사모듈()._무음판인가(글):
         return "끔", None
-    if re.search(r"^\s*SOUND\s*:", 글, re.M):
+    if re.search(r"(?:^|(?<=\s))(?:SOUND|소리)\s*:", 글, re.I | re.M):
         return "켬", None
     return "끔", "SOUND 줄이 없다 — 소리 끔 판은 「SOUND: No sound.」, 대사 판은 SOUND · VOICE 줄을 쓴다(지시문 틀 8)"
+
+
+_검사모듈 = None
+
+
+def 컷검사모듈():
+    """tools/컷연속성검사.py — 발성 컷 · 립싱크 지시문 · 상수를 단일 정본으로 공유한다."""
+    global _검사모듈
+    if _검사모듈 is None:
+        spec = importlib.util.spec_from_file_location("컷연속성검사", str(Path(__file__).resolve().parent / "컷연속성검사.py"))
+        _검사모듈 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_검사모듈)
+    return _검사모듈
+
+
+def 립싱크판검사(rows, 목소리, 소리, 글, 길이, seq=None, 판견본=None, 판id=None, 견본덮음없음=False, 등급포함=False):
+    """한 판의 소리 결합 걸림(또는 등급포함=True 시 (등급, 글)) 목록 — 컷연속성검사.판립싱크상태 + 립싱크지시문 단일 정본만 호출한다(Fable r4 · GB4 · CA1 · GA5)."""
+    검사 = 컷검사모듈()
+    st = 검사.판립싱크상태(seq or {}, rows, 글, 판견본=판견본, 판id=판id, 견본덮음없음=견본덮음없음)
+    수길이 = float(길이) if isinstance(길이, (int, float)) and not isinstance(길이, bool) and math.isfinite(float(길이)) else None
+    견본있음 = False if 견본덮음없음 else (st["견본있음"] if rows else bool(목소리))
+    발성 = st["발성"] or 견본있음
+    항목 = [("걸림", m) for m in st["모순들"]] + list(검사.립싱크지시문(
+        글, 발성컷=발성, 등급="걸림", 견본있음=견본있음, 소리설정=소리, 판길이=수길이,
+        화면밖전용=st["화면밖전용"], 장컷면제=st["장컷면제"],
+    ))
+    return 항목 if 등급포함 else [말 for 등, 말 in 항목 if 등 == "걸림"]
 
 
 def 판기준이름(값):
@@ -261,7 +287,7 @@ def 대안의컷(이름, 컷들):
     return None
 
 
-def 판모으기(편, seq, 지시문폴더, 고른):
+def 판모으기(편, seq, 지시문폴더, 고른, 표폴더=None):
     """→ (판 목록, 걸림 [(판, 글)], 주의 [(판, 글)]) — 파일을 쓰지 않는다"""
     걸림, 주의, 판들 = [], [], []
     det = [d for d in seq.get("detail") or [] if isinstance(d, dict) and isinstance(d.get("cut"), str) and d["cut"].strip()]
@@ -374,6 +400,13 @@ def 판모으기(편, seq, 지시문폴더, 고른):
             넘침 = [n for n in 쓴 if n > 수 or n < 1]
             if 넘침:
                 걸림.append((이름, f"지시문이 @{꼬리표} {' · '.join(map(str, 넘침))}을 부르는데 이 판의 {뜻}은 {수}개다 — 컷표 「끝그림」 · 「참고그림」 · 「목소리견본」이나 _판.json에 파일을 적는다(차례: 시작 · 끝 · 참고)"))
+        if not 소리만:
+            날짜 = k.편날짜(seq, 표폴더 or 편)
+            엄격립 = bool(날짜 and 날짜 >= 컷검사모듈().리듬립싱크부터)
+            판견본 = {pid for pid, v in 덮음표.items() if isinstance(v, dict) and 목록으로(v.get("목소리견본"))}
+            견본덮음없음 = "목소리견본" in 덮음 and not 목소리
+            for 등, 탈 in 립싱크판검사(rows, 목소리, 소리, 글, 길이, seq=seq, 판견본=판견본, 판id=이름, 견본덮음없음=견본덮음없음, 등급포함=True):
+                (걸림 if (엄격립 and 등 == "걸림") else 주의).append((이름, 탈))
         if 시작 and not 소리만 and not re.search(r"@\s*이미지\s*1\b", 글) and "attached image" not in 글.lower():
             주의.append((이름, "지시문에 「@이미지 1」이 없다 — 첫 줄에서 시작 그림을 가리킨다(지시문 틀 1)"))
         실내값 = [r["실내"] for r in rows if isinstance(r.get("실내"), bool)]
@@ -607,7 +640,7 @@ def main(argv=None):
         raise SystemExit("이 도구는 컷표 틀 2에서만 돈다(맨 위 \"틀\": 2) — 옛 틀 편은 그 편의 꾸러미를 그대로 쓴다")
     지시문폴더 = Path(o["지시문"]).resolve() if o["지시문"] else 편 / "영상지시문"
     꾸러미 = Path(o["꾸러미"]).resolve() if o["꾸러미"] else 편 / "꾸러미"
-    판들, 걸림, 주의 = 판모으기(편, seq, 지시문폴더, o["컷"])
+    판들, 걸림, 주의 = 판모으기(편, seq, 지시문폴더, o["컷"], 표폴더=컷표.parent)
     원천 = {"컷표": 지문(컷표), "지시문": {p["id"]: hashlib.sha256(p["글"].encode("utf-8")).hexdigest()[:16] for p in 판들},
             # 판마다 1_시작을 어디서 가져왔나 — 굽기 전 검사(컷연속성검사.꾸러미그림대조)가 _판.json 덮음인지 알고 같은 그림과 견준다(11-30)
             "시작": {p["id"]: {"글": p["시작글"], "덮음": p["시작덮음"]} for p in 판들 if p.get("시작글")}}

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// OPALIN 실사 편 엔드카드 — 1080×1920 벡터 SVG(2026-12-07). tools/vfx/에펙_조립.mjs 계획의 endcard.file로 바로 넣는다(.svg 벡터 → AE 연속 래스터화).
+// PULSE 실사 편 엔드카드 — 1080×1920 벡터 SVG(2026-12-07 · 2026-12-09 현역 2팀 8명+전속 솔로 3인 개편). tools/vfx/에펙_조립.mjs 계획의 endcard.file로 바로 넣는다(.svg 벡터 → AE 연속 래스터화).
 //
-//   node docs/마케팅/LAB_오팔린틀/틀/엔드카드.mjs <출력.svg> --멤버 <윤슬|세린|미아|소이|전원> --포맷 <포맷> [--CTA <몽골어 글>] [--덮어쓰기]
+//   node docs/마케팅/LAB_오팔린틀/틀/엔드카드.mjs <출력.svg> --멤버 <카린|레아|루이|보니|태혁|카일|제이든|도하|윤슬|노아|시우|전원> --포맷 <포맷> [--CTA <몽골어 글>] [--덮어쓰기]
 //   출력은 .svg 확장자만 받고, 이미 있는 파일은 --덮어쓰기 없이 덮지 않는다(2026-12-07 GB7). 옵션 값이 빠지면 멈춘다(GB14).
 //
-// 들어가는 것: SYNK LAB × OPALIN 워드마크 · 오팔 엠블럼(순수 경로) · 멤버 이름 · 포맷 · 몽골어 CTA. 글은 모두 XML 이스케이프(& < > " ')한다.
+// 들어가는 것: SYNK LAB × RIVET/NOCTIN/PULSE 워드마크 · 패싯 엠블럼(순수 경로) · 멤버 이름 · 포맷 · 몽골어 CTA. 글은 모두 XML 이스케이프(& < > " ')한다.
 // 글 자리는 cover916 안전선(위 150 · 아래 320 · 좌우 70) 안이다. 긴 CTA는 두 줄 · 글자 줄임(최소 34px)으로 940px 안에 맞춘다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,9 +13,51 @@ import { pathToFileURL } from 'node:url';
 export const W = 1080;
 export const H = 1920;
 export const 안전선 = Object.freeze({ 위: 150, 아래: 320, 좌우: 70 });
-// PULSE v5 OPALIN 멤버 색의 고대비 다크 배지 톤(흰 글자 대비 ≥ 5:1 확보)
-export const 멤버색 = Object.freeze({ 윤슬: '#475569', 세린: '#6D4AA8', 미아: '#0369A1', 소이: '#0E7490', 전원: '#2563EB' });
-export const 멤버로마자 = Object.freeze({ 윤슬: 'YUNSEUL', 세린: 'SERIN', 미아: 'MIA', 소이: 'SOYI', 전원: 'OPALIN' });
+// PULSE v5 현역 11인(RIVET 4 · NOCTIN 4 · 전속 솔로 3) 멤버 고유 고대비 배지 색(흰 글자 대비 ≥ 5:1 · 다크 스크림 위 구분)
+export const 멤버색 = Object.freeze({
+  카린: '#334155',
+  레아: '#3B234A',
+  루이: '#1E3A8A',
+  보니: '#1D4ED8',
+  태혁: '#1E293B',
+  카일: '#4B5563',
+  제이든: '#3730A3',
+  도하: '#1E40AF',
+  윤슬: '#475569',
+  노아: '#0F766E',
+  시우: '#0369A1',
+  전원: '#2563EB',
+});
+export const 은퇴멤버들 = Object.freeze(['세린', '미아', '소이', '재윤', '유찬']);
+const 은퇴로마자 = new Set(['SERIN', 'MIA', 'SOYI', 'JAEYUN', 'YUCHAN']);
+export const 멤버로마자 = Object.freeze({
+  카린: 'KARIN',
+  레아: 'REA',
+  루이: 'RUI',
+  보니: 'BONI',
+  태혁: 'TAEHYUK',
+  카일: 'KYLE',
+  제이든: 'JAYDEN',
+  도하: 'DOHA',
+  윤슬: 'YUNSEUL',
+  노아: 'NOAH',
+  시우: 'SIWOO',
+  전원: 'PULSE',
+});
+export const 멤버팀 = Object.freeze({
+  카린: 'RIVET',
+  레아: 'RIVET',
+  루이: 'RIVET',
+  보니: 'RIVET',
+  태혁: 'NOCTIN',
+  카일: 'NOCTIN',
+  제이든: 'NOCTIN',
+  도하: 'NOCTIN',
+  윤슬: 'PULSE',
+  노아: 'PULSE',
+  시우: 'PULSE',
+  전원: 'PULSE',
+});
 export const 포맷이름 = Object.freeze({
   한단어억양: 'Нэг үг · 4 өнгө аяс',
   현지어인사: 'Мэндчилгээ',
@@ -77,10 +119,18 @@ export function xml이스케이프(s) {
     .replace(/'/g, '&apos;');
 }
 
-/** 엔드카드 SVG 글 — { 멤버, 포맷, CTA } */
+/** 엔드카드 SVG 글 — { 멤버, 포맷, CTA } (공백 정규화 · 은퇴 모델 및 미등록/프로토타입 키 fail-closed 차단) */
 export function 엔드카드SVG({ 멤버 = '전원', 포맷 = '', CTA = 기본CTA } = {}) {
-  const 색 = 멤버색[멤버] || 멤버색.전원;
-  const 로마자 = 멤버로마자[멤버] || String(멤버);
+  const 이름 = String(멤버 ?? '전원').trim();
+  if (은퇴멤버들.includes(이름) || 은퇴로마자.has(이름.toUpperCase())) {
+    throw new Error(`은퇴한 모델은 엔드카드를 만들 수 없다: ${이름}`);
+  }
+  if (!Object.hasOwn(멤버색, 이름)) {
+    throw new Error(`지원하지 않는 멤버 이름이다(현역 11인 또는 전원만 허용): ${이름 || '(빈 값)'}`);
+  }
+  const 색 = 멤버색[이름];
+  const 로마자 = 멤버로마자[이름];
+  const 팀 = 멤버팀[이름];
   const 포맷글 = 포맷이름[포맷] || String(포맷 || '');
   const x = xml이스케이프;
   const 가운데 = W / 2;
@@ -89,9 +139,9 @@ export function 엔드카드SVG({ 멤버 = '전원', 포맷 = '', CTA = 기본CT
   const 줄간격 = Math.round(cta.크기 * 1.18);
   const cta글 = cta.줄.map((줄, i) => `<text x="${가운데}" y="${끝기준선 - (cta.줄.length - 1 - i) * 줄간격}" font-family="InterTight, 'Inter Tight', SUIT, sans-serif" font-size="${cta.크기}" font-weight="800" fill="#FFFFFF">${x(줄)}</text>`).join('\n    ');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
-  <!-- OPALIN 실사 엔드카드 · docs/마케팅/LAB_오팔린틀/틀/엔드카드.mjs · 글 자리는 안전선(위 ${안전선.위} · 아래 ${안전선.아래} · 좌우 ${안전선.좌우}) 안 -->
+  <!-- PULSE 실사 엔드카드 · docs/마케팅/LAB_오팔린틀/틀/엔드카드.mjs · 글 자리는 안전선(위 ${안전선.위} · 아래 ${안전선.아래} · 좌우 ${안전선.좌우}) 안 -->
   <defs>
-    <linearGradient id="opal" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="pulse-accent" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#FFFFFF"/>
       <stop offset="0.45" stop-color="#DCE7FF"/>
       <stop offset="1" stop-color="${색}"/>
@@ -102,21 +152,21 @@ export function 엔드카드SVG({ 멤버 = '전원', 포맷 = '', CTA = 기본CT
     </linearGradient>
   </defs>
   <rect x="0" y="${H - 900}" width="${W}" height="900" fill="url(#scrim)"/>
-  <g id="opal-emblem" transform="translate(${가운데} 470)">
-    <path d="M0 -96 L70 0 L0 96 L-70 0 Z" fill="url(#opal)" stroke="#FFFFFF" stroke-width="4"/>
+  <g id="pulse-emblem" transform="translate(${가운데} 470)">
+    <path d="M0 -96 L70 0 L0 96 L-70 0 Z" fill="url(#pulse-accent)" stroke="#FFFFFF" stroke-width="4"/>
     <path d="M0 -60 L44 0 L0 60 L-44 0 Z" fill="#FFFFFF" fill-opacity="0.85"/>
     <path d="M0 -30 L22 0 L0 30 L-22 0 Z" fill="${색}"/>
   </g>
   <g id="wordmark" font-family="InterTight, 'Inter Tight', SUIT, sans-serif" text-anchor="middle" fill="#FFFFFF">
-    <text x="${가운데}" y="680" font-size="44" font-weight="600" letter-spacing="8">SYNK LAB × OPALIN</text>
+    <text x="${가운데}" y="680" font-size="44" font-weight="600" letter-spacing="8">SYNK LAB × ${x(팀)}</text>
     <path d="M${가운데 - 300} 712 L${가운데 + 300} 712" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2"/>
   </g>
   <g id="member" text-anchor="middle" fill="#FFFFFF">
-    <text x="${가운데}" y="1060" font-family="SUIT, sans-serif" font-size="120" font-weight="900">${x(멤버)}</text>
+    <text x="${가운데}" y="1060" font-family="SUIT, sans-serif" font-size="120" font-weight="900">${x(이름)}</text>
     <text x="${가운데}" y="1130" font-family="InterTight, 'Inter Tight', sans-serif" font-size="40" font-weight="700" letter-spacing="10" fill-opacity="0.9">${x(로마자)}</text>
   </g>
   <g id="format" text-anchor="middle">
-    <rect x="${안전선.좌우 + 60}" y="1200" width="${W - 2 * (안전선.좌우 + 60)}" height="92" rx="46" fill="${색}" fill-opacity="0.92"/>
+    <rect x="${안전선.좌우 + 60}" y="1200" width="${W - 2 * (안전선.좌우 + 60)}" height="92" rx="46" fill="${색}" fill-opacity="0.92" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
     <text x="${가운데}" y="1260" font-family="InterTight, 'Inter Tight', SUIT, sans-serif" font-size="40" font-weight="700" fill="#FFFFFF">${x(포맷글)}</text>
   </g>
   <g id="cta" text-anchor="middle">

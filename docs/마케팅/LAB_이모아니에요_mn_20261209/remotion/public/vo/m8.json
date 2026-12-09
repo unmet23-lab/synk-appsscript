@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m8",
+ "text": "이…",
+ "dur": 0.719,
+ "words": [
+  {
+   "text": "이…",
+   "start": 0.01,
+   "end": 0.498
+  }
+ ],
+ "source": {
+  "key": "67c023ac47d5ae890f6579452273d555",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 8209,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "시장에서 덩치 큰 아저씨 사장님 앞에서 습관처럼 이모라고 부르려다, 앞에서 두 번 혼난 게 떠올라 말을 멈춘다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 328
+ }
+}

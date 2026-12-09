@@ -160,7 +160,7 @@ test('영상 속 실제 이사 숫자는 기획.md 사실 대조 표와 같다',
 test('결과 화면: 네 칸 머리·요청문 복사·그림 파일이 있고, 결과 전체 글에 네 칸이 다 실린다', () => {
   const rec = R.compute(GA);
   const out = view(rec);
-  for (const h of ['① 절대 두고 가면 안 되는 것', '② 두고 와도 되는 것', '③ 옮긴 뒤 다시 할 것', '④ 끝났는지 확인하는 법', 'AI한테 이사를 맡길 때 붙여 넣을 요청문']) assert.ok(out.html.includes(h), h);
+  for (const h of ['① 절대 두고 가면 안 되는 것', '② 두고 와도 되는 것', '③ 옮긴 뒤 다시 할 것', '④ 끝났는지 확인하는 법', 'AI에 이사를 맡길 때 붙여 넣을 프롬프트']) assert.ok(out.html.includes(h), h);
   assert.equal(out.texts.prompt, rec.prompt);
   for (const k of ['must', 'skip', 'redo', 'verify']) for (const x of rec[k]) assert.ok(out.texts.all.includes(x.t), x.t);
   for (const [file] of Object.values(V.ART)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', file)), file);

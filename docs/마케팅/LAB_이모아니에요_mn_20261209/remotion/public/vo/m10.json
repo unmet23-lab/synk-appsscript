@@ -1,0 +1,45 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m10",
+ "text": "사, 사장님!",
+ "dur": 1.079,
+ "words": [
+  {
+   "text": "사,",
+   "start": 0.03,
+   "end": 0.151
+  },
+  {
+   "text": "사장님!",
+   "start": 0.373,
+   "end": 1.079
+  }
+ ],
+ "source": {
+  "key": "d2bd4289676ecffff6b64afa800b56e0",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 10286,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 458
+ }
+}

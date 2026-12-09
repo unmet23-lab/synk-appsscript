@@ -98,6 +98,7 @@ const UI = Object.freeze({
   you: '나',
   motif: '모티프',
   loading: '모티프를 불러오는 중입니다.',
+  thinking: '모티프가 답변을 정리하고 있습니다.',
   loginUnavailable: '지금은 로그인을 열 수 없습니다. 잠시 후 다시 시도해 주세요.',
   loginFailed: '로그인을 완료하지 못했습니다. 다시 시도해 주세요.',
   errNetwork: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
@@ -180,7 +181,7 @@ const S = {
   finals: [],
   busy: false,
   drawerReturn: null,
-  userEphemeral: false,
+  userEphemeralByComp: { personal: false, company: false },
   draftEdits: new Map(),
   draftInputs: new Map(),
   pickedBranches: new Map(),
@@ -201,6 +202,8 @@ const S = {
   preMaskFocus: null,
   maskHiddenPrior: new Map(),
   booting: false,
+  bootPromise: null,
+  bootPending: false,
   pendingTextRetryByComp: new Map(),
   eduLoadFailed: false,
   pendingFocus: null,
@@ -331,13 +334,21 @@ function resetSessionState() {
   S.eduLoadFailed = false;
   S.catalyst = null;
   S.cancellingWipeSet.clear();
-  // r5 GA3: CSS 없는 차폐 중 계정 초기화가 헤더 복원 기록을 지우지 않게 유지한다
+  // r5 GA3, r6 P2: CSS 없는 차폐 중 계정 초기화가 헤더 복원 기록을 지우지 않게 유지하되 이전 계정의 알림과 타이머는 확실히 정리한다
+  clearTimeout(toastTimer);
+  toastTimer = 0;
+  const toastEl = $('toast');
+  if (toastEl) {
+    toastEl.hidden = true;
+    toastEl.textContent = '';
+    if (S.maskHiddenPrior.has(toastEl)) S.maskHiddenPrior.set(toastEl, true);
+  }
   if (!S.sessionMasked) S.maskHiddenPrior.clear();
   S.pendingTextRetryByComp.clear();
   S.sessionSyncAt = 0;
-  if (!S.sessionSyncing) S.sessionSyncQueued = false;
+  if (!S.sessionSyncing && !S.booting) S.sessionSyncQueued = false;
   S.compartment = 'personal';
-  S.userEphemeral = false;
+  S.userEphemeralByComp = { personal: false, company: false };
   S.showCategories = false;
   S.draftEdits.clear();
   S.draftInputs.clear();
@@ -414,7 +425,11 @@ function toast(message) {
   node.textContent = message;
   node.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { node.hidden = true; }, 4200);
+  toastTimer = setTimeout(() => {
+    toastTimer = 0;
+    node.hidden = true;
+    if (S.sessionMasked && S.maskHiddenPrior.has(node)) S.maskHiddenPrior.set(node, true);
+  }, 4200);
 }
 
 // ── 바탕과 글씨 ──
@@ -516,91 +531,90 @@ function show(id) {
   }
   for (const key of ['boot', 'login', 'app']) $(key).hidden = key !== id;
 }
-async function boot(recheck = 0) {
-  if (S.booting) {
-    S.sessionSyncQueued = true;
-    return;
+function boot() {
+  if (S.booting && S.bootPromise) {
+    S.bootPending = true;
+    return S.bootPromise;
   }
   S.booting = true;
-  if (!S.sessionMasked) show('boot');
-  abortListening();
-  closeDrawer();
-  let attempts = recheck;
-  try {
-    while (true) {
-      let session;
-      try { session = await api('/session'); } catch (err) {
-        const hadQueued = S.sessionSyncQueued;
+  S.bootPending = false;
+  const task = (async () => {
+    if (!S.sessionMasked) show('boot');
+    abortListening();
+    closeDrawer();
+    try {
+      while (true) {
+        S.bootPending = false;
         S.sessionSyncQueued = false;
-        if (hadQueued && attempts < 5 && !S.loggingOut) {
-          attempts += 1;
-          continue;
+        let session;
+        try { session = await api('/session'); } catch (err) {
+          if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+          resetSessionState();
+          S.user = null;
+          show('login');
+          $('loginNote').textContent = errorText(err);
+          $('loginBtn').disabled = false;
+          if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+          return;
         }
-        resetSessionState();
-        S.user = null;
-        show('login');
-        $('loginNote').textContent = errorText(err);
-        $('loginBtn').disabled = false;
-        return;
-      }
-      // CA15: 비인증 세션이어도 서버가 준 csrfToken은 보존한다
-      S.csrf = typeof session?.csrfToken === 'string' ? session.csrfToken : '';
-      if (!session?.authenticated) {
-        // r4 Q4, r5 GA6: 비인증 응답이 오던 사이 다른 탭 로그인 복귀로 예약된 세션 확인이 있으면 같은 boot 안에서 S.booting을 유지한 채 재확인한다
-        const hadQueued = S.sessionSyncQueued;
-        S.sessionSyncQueued = false;
-        if (hadQueued && attempts < 5 && !S.loggingOut) {
-          attempts += 1;
-          continue;
+        // CA15: 비인증 세션이어도 서버가 준 csrfToken은 보존한다
+        S.csrf = typeof session?.csrfToken === 'string' ? session.csrfToken : '';
+        if (!session?.authenticated) {
+          // r4 Q4, r5 GA6, r6 Q6: 비인증 응답이 오던 사이 다른 탭 로그인 복귀나 새 boot 요청이 들어왔으면 횟수 제한 없이 최신 세션을 다시 확인한다
+          if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+          resetSessionState();
+          S.user = null;
+          show('login');
+          $('loginNote').textContent = S.loginFailed
+            ? UI.loginFailed
+            : (session?.loginAvailable === false ? UI.loginUnavailable : T.loginNote);
+          $('loginBtn').disabled = session?.loginAvailable === false;
+          if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+          return;
         }
-        resetSessionState();
-        S.user = null;
-        show('login');
-        $('loginNote').textContent = S.loginFailed
-          ? UI.loginFailed
-          : (session?.loginAvailable === false ? UI.loginUnavailable : T.loginNote);
-        $('loginBtn').disabled = session?.loginAvailable === false;
-        return;
+        // r5 GA7: 인증 응답을 받은 사이 더 최근 복귀 확인이나 재기동이 예약됐으면 앱을 열기 전에 최신 세션을 먼저 다시 확인한다
+        if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+        // A2: 다른 계정으로 전환되었으면 이전 계정의 대화, 초안 DOM, 삭제 타이머를 즉시 초기화한다
+        const nextUser = session.user || null;
+        if (S.user && S.user.id !== nextUser?.id) resetSessionState();
+        S.loginFailed = false;
+        S.user = nextUser;
+        S.sessionSyncAt = Date.now();
+        const epoch = S.authEpoch;
+        show('app');
+        if (!S.bootPending && !S.sessionSyncQueued) setSessionMask(false);
+        try {
+          await refresh();
+        } catch (err) {
+          if (err?.code === 'COMPANY_ACCESS_REVOKED') {
+            S.pendingTextRetryByComp.delete('company');
+            S.compartment = 'personal';
+            resetCompartmentView();
+            toast(T.errCompanyRevoked);
+            await refresh().catch(e => handleError(e, { inBoot: true }));
+          } else await handleError(err, { inBoot: true });
+        }
+        // r6 P1, web-r7 GA4: 초기 /state 대기 중 로그아웃, 재기동, 다른 탭 재로그인 복귀가 예약됐으면 같은 boot 루프에서 곧바로 최신 세션을 다시 확인한다
+        if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+        // A2: 초기 조회 중 401 등으로 로그아웃, 재기동되었으면 앱 화면을 덮어쓰지 않는다
+        if (epoch !== S.authEpoch || !S.user) return;
+        setVessel(S.vessel, false, true);
+        if (S.pendingWipe) openDrawer();
+        if (S.bootPending || (S.sessionSyncQueued && !S.loggingOut)) continue;
+        break;
       }
-      // r5 GA7: 인증 응답을 받은 사이 더 최근 복귀 확인이 예약됐으면 앱을 열기 전에 최신 세션을 먼저 다시 확인한다
-      if (S.sessionSyncQueued && attempts < 5 && !S.loggingOut) {
-        S.sessionSyncQueued = false;
-        attempts += 1;
-        continue;
-      }
-      // A2: 다른 계정으로 전환되었으면 이전 계정의 대화, 초안 DOM, 삭제 타이머를 즉시 초기화한다
-      const nextUser = session.user || null;
-      if (S.user && S.user.id !== nextUser?.id) resetSessionState();
-      S.loginFailed = false;
-      S.user = nextUser;
-      S.sessionSyncAt = Date.now();
-      const epoch = S.authEpoch;
-      show('app');
-      if (!S.sessionSyncQueued) setSessionMask(false);
-      try {
-        await refresh();
-      } catch (err) {
-        if (err?.code === 'COMPANY_ACCESS_REVOKED') {
-          S.pendingTextRetryByComp.delete('company');
-          S.compartment = 'personal';
-          resetCompartmentView();
-          toast(T.errCompanyRevoked);
-          await refresh().catch(e => handleError(e, { inBoot: true }));
-        } else await handleError(err, { inBoot: true });
-      }
-      // A2: 초기 조회 중 401 등으로 로그아웃, 재기동되었으면 앱 화면을 덮어쓰지 않는다
-      if (epoch !== S.authEpoch || !S.user) return;
-      setVessel(S.vessel, false, true);
-      if (S.pendingWipe) openDrawer();
-      break;
+    } finally {
+      S.booting = false;
+      S.bootPromise = null;
     }
-  } finally {
-    S.booting = false;
-  }
-  if (!S.sessionSyncing && S.sessionSyncQueued && S.user && !S.loggingOut) {
-    S.sessionSyncQueued = false;
-    checkSessionSync({ force: true, mask: true });
-  }
+    if (!S.sessionSyncing && S.sessionSyncQueued && !S.loggingOut) {
+      S.sessionSyncQueued = false;
+      if (S.user) checkSessionSync({ force: true, mask: true });
+      else boot();
+    }
+  })();
+  S.bootPromise = task;
+  return task;
 }
 
 async function login(event) {
@@ -676,8 +690,10 @@ async function refresh(vessel = S.vessel === 'education' ? 'education' : 'voice'
 function applyState(data) {
   if (!S.user || !data || data.ok !== true) return;
   if (typeof data.compartment === 'string' && data.compartment !== S.compartment) return;
-  const prevWipeEpoch = S.state?.wipe_epoch;
-  const wipeEpochChanged = typeof data.wipe_epoch === 'number' && typeof prevWipeEpoch === 'number' && data.wipe_epoch !== prevWipeEpoch;
+  // web-r7 GA1: 칸 전환 시 이전 칸의 삭제 세대와 비교하지 않고 같은 칸 내부 변화와 저장된 재시도의 세대 일치 여부만 판정한다
+  const sameComp = S.state?.compartment === S.compartment;
+  const prevWipeEpoch = sameComp ? S.state?.wipe_epoch : null;
+  const wipeEpochChanged = sameComp && typeof data.wipe_epoch === 'number' && typeof prevWipeEpoch === 'number' && data.wipe_epoch !== prevWipeEpoch;
   S.refreshSeq += 1;
   S.state = data;
   // GA2, r4 Finding 2: /action의 vessel:'voice', edu:null 응답이 학습 탭의 S.edu를 지우지 않게 하되, 보호나 격리 또는 wipe_epoch 변경 시에는 즉시 비우고 재조회한다
@@ -689,9 +705,17 @@ function applyState(data) {
   } else if (data.vessel === 'education' || data.edu != null) {
     S.edu = data.edu ?? null;
     S.eduLoadFailed = false;
-  } else if (wipeEpochChanged) {
-    S.edu = null;
-    S.eduLoadFailed = false;
+  }
+  const savedRetry = S.pendingTextRetryByComp.get(S.compartment);
+  if (savedRetry && typeof data.wipe_epoch === 'number' && Number.isSafeInteger(savedRetry.expectedWipeEpoch) && savedRetry.expectedWipeEpoch !== data.wipe_epoch) {
+    S.pendingTextRetryByComp.delete(S.compartment);
+  }
+  if (wipeEpochChanged) {
+    S.pendingTextRetryByComp.delete(S.compartment);
+    if (data.vessel !== 'education' && data.edu == null) {
+      S.edu = null;
+      S.eduLoadFailed = false;
+    }
   }
   if (data.catalyst !== undefined) S.catalyst = data.catalyst;
   setPendingWipe(data.pending_wipe || null);
@@ -736,7 +760,7 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
       resetSessionState();
       S.user = null;
       if (hadQueued && !S.loggingOut) {
-        await boot(1);
+        await boot();
         return;
       }
       show('login');
@@ -754,9 +778,14 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
   } catch (err) {
     if (epoch !== S.authEpoch || !S.user) return;
     if (err?.status === 401 || err?.code === 'AUTH_REQUIRED') {
+      const hadQueued = S.sessionSyncQueued;
       S.sessionSyncQueued = false;
       resetSessionState();
       S.user = null;
+      if (hadQueued && !S.loggingOut) {
+        await boot();
+        return;
+      }
       show('login');
       $('loginNote').textContent = T.errAuth;
       $('loginBtn').disabled = false;
@@ -768,9 +797,10 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
     }
   } finally {
     S.sessionSyncing = false;
-    if (S.sessionSyncQueued && S.user && !S.loggingOut) {
+    if (S.sessionSyncQueued && !S.loggingOut) {
       S.sessionSyncQueued = false;
-      checkSessionSync({ force: true, mask: true });
+      if (S.user) checkSessionSync({ force: true, mask: true });
+      else boot();
     }
   }
 }
@@ -902,8 +932,8 @@ function renderComposer() {
   const st = S.state;
   const sealed = st?.e2e_sealed_local_only === true;
   const box = $('ephemeral');
-  // A3: E2E 봉인 칸에서 일반 칸으로 돌아오면 사용자가 직접 설정한 S.userEphemeral을 복원한다
-  if (sealed) { box.checked = true; box.disabled = true; } else { box.disabled = false; box.checked = S.userEphemeral; }
+  // A3, r6 Q8: 칸별 이번만 대화 설정을 분리 보관해 다른 칸 토글 변경이나 E2E 왕복 뒤에도 원래 칸 설정을 복원한다
+  if (sealed) { box.checked = true; box.disabled = true; } else { box.disabled = false; box.checked = Boolean(S.userEphemeralByComp[S.compartment]); }
   const prompt = $('orbPrompt');
   if (!SR) {
     prompt.textContent = T.voiceUnsupported;
@@ -942,6 +972,8 @@ function toggleListening() {
       else interim += alt.transcript;
     }
     S.finals = [...finalsByIndex.entries()].sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    // web-r7 GA2: 실제 새 음성 인식이 들어와 입력창을 덮을 때만 이전 초안의 재시도 정보를 비운다
+    S.pendingTextRetryByComp.delete(S.compartment);
     $('textInput').value = (S.finals.map(f => f.text).join(' ') + ' ' + interim).trim();
   };
   rec.onerror = event => {
@@ -1023,7 +1055,7 @@ function scrollToEnd(node) {
   node.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' });
 }
 
-async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral = null, restoreInput = false, clientRequestId = null } = {}) {
+async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral = null, restoreInput = false, clientRequestId = null, expectedWipeEpoch = null } = {}) {
   const value = String(text || '').trim();
   if (!value) return;
   const epoch = S.authEpoch;
@@ -1043,6 +1075,12 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
   const stream = streamOf(vessel);
   const userBubble = bubble('user', value);
   stream.append(userBubble);
+  const waitBubble = el('div', { class: 'bubble bubble-motif bubble-thinking', 'aria-hidden': 'true' },
+    el('span', { class: 'bubble-meta', text: UI.motif }),
+    el('span', { class: 'thinking-dots' }, el('i'), el('i'), el('i')));
+  stream.append(waitBubble);
+  const statusEl = $('turnStatus');
+  if (statusEl) statusEl.textContent = UI.thinking;
   renderComposer();
   scrollToEnd(stream);
   // GA1: 최초 전송 시점의 이번만 대화 설정을 고정해 재시도 시 토글이 바뀌어도 원래 선택을 유지한다
@@ -1050,7 +1088,7 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
     ? (ephemeral || S.state.e2e_sealed_local_only === true)
     : ($('ephemeral').checked || S.state.e2e_sealed_local_only === true);
   if (!isEphemeral) storeSet(day1Key(), 'seen');
-  // r4 Q7, r5 GA2, r5 GA8: 칸별 멱등 키와 원래 inputMode, confidence를 함께 보존해 음성 복원 재전송과 칸 왕복 뒤에도 409 충돌과 중복 호출을 막는다
+  // r4 Q7, r5 GA2, r5 GA8, r6 P1, srv5 GD3: 칸별 멱등 키와 원래 inputMode, confidence, wipe_epoch를 함께 보존해 유실 재전송을 안전하게 잇는다
   const savedRetry = !clientRequestId ? S.pendingTextRetryByComp.get(reqComp) : null;
   const matchSaved = Boolean(savedRetry
     && savedRetry.text === value
@@ -1059,15 +1097,27 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
     && savedRetry.ephemeral === isEphemeral);
   const effectiveInputMode = matchSaved ? savedRetry.inputMode : inputMode;
   const effectiveConfidence = matchSaved ? savedRetry.confidence : confidence;
+  const effectiveWipeEpoch = Number.isSafeInteger(expectedWipeEpoch)
+    ? expectedWipeEpoch
+    : (matchSaved && Number.isSafeInteger(savedRetry.expectedWipeEpoch)
+      ? savedRetry.expectedWipeEpoch
+      : (Number.isSafeInteger(S.state?.wipe_epoch) ? S.state.wipe_epoch : null));
   const reqId = (typeof clientRequestId === 'string' && clientRequestId)
     ? clientRequestId
     : (matchSaved ? savedRetry.clientRequestId : newClientRequestId());
   S.pendingTextRetryByComp.delete(reqComp);
   const body = { compartment: reqComp, text: value, inputMode: effectiveInputMode, vessel, ephemeral: isEphemeral, localHour: new Date().getHours(), clientRequestId: reqId };
+  if (effectiveWipeEpoch !== null) body.expectedWipeEpoch = effectiveWipeEpoch;
   if (effectiveInputMode === 'voice' && typeof effectiveConfidence === 'number') body.confidence = effectiveConfidence;
   // GA4, GA7: 외부 모델 턴은 서버 최악 인증 4회(30초)와 모델 응답(12초)을 합쳐도 여유 있게 기다린다
   let sendErr = null;
-  const data = await run(() => post('/turn', body, { timeoutMs: 50_000 }), null, { onError: err => { sendErr = err; } });
+  let data = null;
+  try {
+    data = await run(() => post('/turn', body, { timeoutMs: 50_000 }), null, { onError: err => { sendErr = err; } });
+  } finally {
+    waitBubble.remove();
+    if (statusEl && statusEl.textContent === UI.thinking) statusEl.textContent = '';
+  }
   if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) {
     userBubble.remove();
     return;
@@ -1091,6 +1141,7 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
           ephemeral: isEphemeral,
           inputMode: effectiveInputMode,
           confidence: effectiveConfidence,
+          expectedWipeEpoch: effectiveWipeEpoch,
           clientRequestId: reqId,
         });
       }
@@ -1102,7 +1153,7 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
           if (S.busy) { toast(UI.errBusy); return; }
           userBubble.remove();
           retryRow.remove();
-          sendTurn(value, { inputMode: effectiveInputMode, confidence: effectiveConfidence, ephemeral: isEphemeral, restoreInput: false, clientRequestId: keepReqId ? reqId : null });
+          sendTurn(value, { inputMode: effectiveInputMode, confidence: effectiveConfidence, ephemeral: isEphemeral, restoreInput: false, clientRequestId: keepReqId ? reqId : null, expectedWipeEpoch: keepReqId ? effectiveWipeEpoch : null });
         }, 'btn'));
       userBubble.after(retryRow);
       scrollToEnd(stream);
@@ -1139,12 +1190,14 @@ function receiptRow(receipt) {
 }
 function confirmCard(data, text) {
   const intent = data.pending_action.type;
+  const openedWipeEpoch = Number.isSafeInteger(S.state?.wipe_epoch) ? S.state.wipe_epoch : null;
   const card = el('div', { class: 'confirm', role: 'group' }, el('p', { class: 'confirm-text', text: data.confirmation_prompt || '' }));
   const decide = async (decision, button) => {
     const epoch = S.authEpoch;
     const reqComp = S.compartment;
     const body = { type: 'confirm_voice_action', compartment: reqComp, intent, decision };
     if (intent !== 'wipe_all' && intent !== 'switch_casual_honorific') body.text = text;
+    if (decision === 'confirm' && openedWipeEpoch !== null) body.expectedWipeEpoch = openedWipeEpoch;
     const res = await run(() => post('/action', body), button);
     if (!res || epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) return;
     row.remove();
@@ -1696,7 +1749,12 @@ async function switchCompartment(next, button) {
       const data = await api(`/state?compartment=${encodeURIComponent(next)}&vessel=${requestedVessel}`);
       if (sw !== S.switchSeq || epoch !== S.authEpoch || !S.user) return;
       abortListening({ clearInput: true });
-      if ($('textInput')) S.draftInputs.set(draftInputKey(prevComp), $('textInput').value);
+      if ($('textInput')) {
+        const prevVal = $('textInput').value;
+        S.draftInputs.set(draftInputKey(prevComp), prevVal);
+        const prevSaved = S.pendingTextRetryByComp.get(prevComp);
+        if (prevSaved && prevVal.trim() !== prevSaved.text) S.pendingTextRetryByComp.delete(prevComp);
+      }
       S.compartment = next;
       S.refreshSeq += 1;
       clearStreams();
@@ -1784,7 +1842,7 @@ function wire() {
     try { window.history.replaceState(null, '', '/motif/'); } catch { /* ignore */ }
   }
   $('ephemeral').addEventListener('change', event => {
-    if (!S.state?.e2e_sealed_local_only) S.userEphemeral = Boolean(event.currentTarget.checked);
+    if (!S.state?.e2e_sealed_local_only) S.userEphemeralByComp[S.compartment] = Boolean(event.currentTarget.checked);
   });
   $('largeTextBtn').addEventListener('click', () => {
     storeSet('motif.largeText', document.documentElement.dataset.largeText === '1' ? '0' : '1');
@@ -1816,7 +1874,7 @@ function wire() {
     }
     if (document.visibilityState === 'visible') {
       if (S.user) checkSessionSync({ force: true, mask: true });
-      else if (S.booting) S.sessionSyncQueued = true;
+      else if (S.booting) { if (!S.loggingOut) S.sessionSyncQueued = true; }
       else if (!S.loggingOut && !$('login').hidden) boot();
     }
   });
@@ -1843,6 +1901,10 @@ function wire() {
     abortListening({ clearInput: false });
     if (!text.trim()) return;
     sendTurn(text, { inputMode: 'text', restoreInput: true });
+  });
+  // web-r7 GA3: 입력창 내용을 직접 수정하거나 공백 포함 새 문장으로 교체하면 이전 요청 ID를 재사용하지 않는다
+  $('textInput').addEventListener('input', () => {
+    S.pendingTextRetryByComp.delete(S.compartment);
   });
   $('textInput').addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }

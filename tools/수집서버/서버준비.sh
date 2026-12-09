@@ -533,8 +533,10 @@ const want = (ok, key) => { if (!ok) bad(6, key); };
 if ("workspaceUrl" in j) want(typeof j.workspaceUrl === "string" && /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~\/-]*)?$/.test(j.workspaceUrl), "workspaceUrl");
 if ("sections" in j) want(Array.isArray(j.sections) && j.sections.length <= 4 && j.sections.every((s) => ["contest", "content", "info", "benchmark"].includes(s)), "sections");
 if ("gpt" in j) {
-  want(obj(j.gpt), "gpt"); only(j.gpt, ["accounts"], "gpt.");
+  want(obj(j.gpt), "gpt"); only(j.gpt, ["accounts", "protectedAccounts"], "gpt.");
   if ("accounts" in j.gpt) want(Array.isArray(j.gpt.accounts) && j.gpt.accounts.length <= 10 && j.gpt.accounts.every((a) => typeof a === "string" && /^[a-z0-9-]{2,24}$/.test(a)), "gpt.accounts");
+  if ("protectedAccounts" in j.gpt) want(Array.isArray(j.gpt.protectedAccounts) && j.gpt.protectedAccounts.length <= 10 && j.gpt.protectedAccounts.every((a) => typeof a === "string" && /^[a-z0-9-]{2,24}$/.test(a)), "gpt.protectedAccounts");
+  if ("accounts" in j.gpt && "protectedAccounts" in j.gpt) want(!j.gpt.accounts.some((a) => j.gpt.protectedAccounts.includes(a)), "gpt.accounts");
 }
 if ("muse" in j) {
   want(obj(j.muse), "muse"); only(j.muse, ["accounts", "model", "effort", "maxSteps", "stopPct"], "muse.");

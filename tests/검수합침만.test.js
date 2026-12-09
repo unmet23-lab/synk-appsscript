@@ -513,7 +513,7 @@ test('GPT 작성 사슬: 처음 검수(GPT · Claude) 뒤 합침 고리는 그�
   const api = await tool(), s = 세판(t);
   const 클로드 = async (폴더, 목록, 답) => { for (const b of 목록.묶음) api.검수받기(폴더, 'Claude', b.이름, (await 답({ prompt: fs.readFileSync(path.join(폴더, b.파일), 'utf8') })).text); };
   s.쓰기({ 'src/a.js': 판({ 3: 'const v3 = "GPT 작성";' }) });
-  const x = await api.준비하기({ 이름: 'g1', 폴더: s.폴더('g1'), 저장소: s.나, 종류: '백엔드', 작성자: 'GPT', 바탕: s.바탕, 경로: ['src'] });
+  const x = await api.준비하기({ 이름: 'g1', 폴더: s.폴더('g1'), 저장소: s.나, 종류: '백엔드', 작성자: 'GPT', 바탕: s.바탕, 경로: ['src'], 정책판: 10 });
   await api.GPT보내기(x.폴더, x.목록, { call: 답하기([지적하나('src/a.js:4')]), 몫: 몫충분 });
   await 클로드(x.폴더, x.목록, 답하기());
   api.지적표고치기(x.폴더, 표 => api.처리하기(표, ['GA1=반영']));
@@ -533,7 +533,7 @@ test('GPT 작성 사슬: 처음 검수(GPT · Claude) 뒤 합침 고리는 그�
   // 처음 검수만 받은 GPT 작성 사슬(Claude가 본 판) 뒤 합침 고리는 그대로 닫힌다
   const s2 = 세판(t);
   s2.쓰기({ 'src/a.js': 판({ 3: 'const v3 = "GPT 작성";' }) });
-  const p = await api.준비하기({ 이름: 'q1', 폴더: s2.폴더('q1'), 저장소: s2.나, 종류: '백엔드', 작성자: 'GPT', 바탕: s2.바탕, 경로: ['src'] });
+  const p = await api.준비하기({ 이름: 'q1', 폴더: s2.폴더('q1'), 저장소: s2.나, 종류: '백엔드', 작성자: 'GPT', 바탕: s2.바탕, 경로: ['src'], 정책판: 10 });
   await api.GPT보내기(p.폴더, p.목록, { call: 답하기(), 몫: 몫충분 });
   await 클로드(p.폴더, p.목록, 답하기());
   s2.남올림({ 'src/a.js': 판({ 15: 'const v15 = "남";' }) }, 'fix(남)');

@@ -2339,6 +2339,10 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
 .sx-door-team-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sx-door-team{min-width:0;padding:10px 10px 8px;border-radius:16px;background:rgba(8,30,62,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 .sx-door-team-name{margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:.1em;color:#fff}
+.sx-door-team-name.is-branded{position:relative;display:flex;align-items:center;min-height:22px}
+.sx-door-cast .sx-door-team-name.is-branded img.sx-team-logo{display:block;width:auto;height:19px;max-width:100%;aspect-ratio:auto;object-fit:contain;border-radius:0;background:none}
+.sx-door-cast .sx-door-team-name.is-branded img.sx-team-logo.is-noctin{height:21px}
+.sx-door-team-name.is-branded span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .sx-door-cast ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .sx-door-cast img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:50% 16%;border-radius:10px;background:rgba(8,30,62,.4)}
 .sx-door-cast li span{display:block;margin-top:4px;overflow:hidden;font-size:13px;font-weight:500;text-align:center;text-overflow:ellipsis;white-space:nowrap;color:var(--sx-dim)}
@@ -2494,6 +2498,8 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
   .sx-door-axis{margin-bottom:5px}
   .sx-door-team{padding:7px 8px 6px}
   .sx-door-team-name{margin-bottom:5px}
+  .sx-door-cast .sx-door-team-name.is-branded img.sx-team-logo{height:17px;aspect-ratio:auto}
+  .sx-door-cast .sx-door-team-name.is-branded img.sx-team-logo.is-noctin{height:19px;aspect-ratio:auto}
   .sx-door-cast img{aspect-ratio:1/1}
   .sx-door-chars .sx-door-axis-label,.sx-door-solos .sx-door-axis-label{margin-bottom:5px}
   .sx-door-cast .sx-door-solos li{padding:6px 8px 6px 6px}
@@ -2993,6 +2999,10 @@ html.view-share #main .sx-share-pill,html.view-share #main .sx-share-media-meta 
 .sx-cast-group{margin:2px 0 0;font-weight:800;color:rgba(255,255,255,.66)}
 .sx-cast-team{display:grid;gap:6px}
 .sx-cast-team-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0;color:#fff}
+.sx-cast-team-head.is-branded{position:relative;align-items:center;gap:4px 10px;min-height:24px}
+.sx-cast-team-head.is-branded img.sx-team-logo{display:block;width:auto;height:21px;max-width:100%;aspect-ratio:auto;object-fit:contain;border-radius:0;background:none}
+.sx-cast-team-head.is-branded img.sx-team-logo.is-noctin{height:24px}
+.sx-cast-team-head.is-branded b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .sx-cast-team-head b{font-size:15px;font-weight:800;letter-spacing:.08em}
 .sx-cast-team-head .sx-small{color:rgba(255,255,255,.66)}
 .sx-cast-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}

@@ -279,8 +279,8 @@ function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', reche
       return res(200, {
         inbox: s.rows.map((r) => ({ ...r, inboxReplyState: { alreadyAnswered: r.outboundSent, isAccountReply: !!r.isAccountReply } })),
         replies: { items: s.rows.map((r) => ({ inboxId: r.id, canReply: !r.parentExternalId, alreadyAnswered: r.outboundSent, ...(quick ? { canDelete: canDelete(r) && !r.deleted } : {}) })), attempts: [...s.attempts.values()].map((a) => ({ ...a })) },
-        inboxProvider: { channels: s.channels.map((c) => ({ channelId: c.id, enabled: c.enabled !== false, canConfigure: true, available: true, canSync: true, missingScopes: [] })) },
-        inboxHealth: { channels: s.channels.map((c) => ({ channelId: c.id, canReply: true })) },
+        inboxProvider: { channels: s.channels.map((c) => ({ channelId: c.id, enabled: c.enabled !== false, canConfigure: true, available: true, canSync: true, missingScopes: [], ...(c.throttleLevel ? { throttleLevel: c.throttleLevel } : {}), ...(c.metaUsage ? { metaUsage: c.metaUsage } : {}), ...(c.metaAppGroup ? { metaAppGroup: c.metaAppGroup } : {}) })) },
+        inboxHealth: { channels: s.channels.map((c) => ({ channelId: c.id, canReply: true, ...(c.healthThrottleLevel ? { throttleLevel: c.healthThrottleLevel } : {}), ...(c.healthMetaUsage ? { metaUsage: c.healthMetaUsage } : {}), ...(c.metaAppGroup ? { metaAppGroup: c.metaAppGroup } : {}) })) },
         channels: s.channels.map((c) => ({ id: c.id, name: c.name, platform: c.platform, url: c.url })),
         accounts: s.channels.map((c) => ({ id: `acct-${c.id}`, name: c.name, platform: c.platform, handle: c.handle, canonicalUrl: c.url })),
       });
@@ -307,16 +307,18 @@ function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', reche
       if (quickVerify) await quickVerify(row);
       if (창지남()) return res(409, { error: '허용된 답장 시간 창이 지나 답장을 보내지 않았어요.', code: 'REPLY_WINDOW_EXPIRED', preAttempt: true });
       const out = sendOutcome(row, { text: body.text });
+      if (out && typeof out === 'object' && out.httpStatus) return res(out.httpStatus, out.body);
       if (out === 'http500') return res(500, { error: 'x' });
       if (out === 'pre502') return res(502, { error: 'Meta 처리 결과를 알 수 없어요.', code: 'META_UNAVAILABLE', preAttempt: true });
       if (out === 'http502') return res(502, { error: 'bad gateway' });
-      const attempt = { id: body.idempotencyKey, inboxId: row.id, text: body.text, status: out === 'policy' ? 'failed' : out, remoteReplyId: null, errorCode: null, message: null };
-      if (out === 'sent') { attempt.remoteReplyId = `remote-${attempt.id}`; row.outboundSent = true; row.revision += 1; }
-      if (out === 'unknown') attempt.errorCode = 'REPLY_RESULT_UNKNOWN';
-      if (out === 'policy') { attempt.errorCode = 'META_POLICY_BLOCK'; attempt.message = '(#368) temporarily blocked'; }
-      if (out === 'failed') attempt.errorCode = 'COMMENT_UNAVAILABLE';
+      const statusOut = out && typeof out === 'object' ? out.status : out;
+      const attempt = { id: body.idempotencyKey, inboxId: row.id, text: body.text, status: statusOut === 'policy' ? 'failed' : statusOut, remoteReplyId: null, errorCode: null, message: null };
+      if (statusOut === 'sent') { attempt.remoteReplyId = `remote-${attempt.id}`; row.outboundSent = true; row.revision += 1; }
+      if (statusOut === 'unknown') attempt.errorCode = 'REPLY_RESULT_UNKNOWN';
+      if (statusOut === 'policy') { attempt.errorCode = 'META_POLICY_BLOCK'; attempt.message = '(#368) temporarily blocked'; }
+      if (statusOut === 'failed') attempt.errorCode = (out && typeof out === 'object' && out.errorCode) || 'COMMENT_UNAVAILABLE';
       s.attempts.set(attempt.id, attempt);
-      return res(200, { attempt });
+      return res(200, { attempt, ...(out && typeof out === 'object' && out.metaThrottle ? { metaThrottle: out.metaThrottle } : {}) });
     }
     if (quick && p === '/api/social/inbox/moderation/recheck') {
       const row = s.rows.find((r) => r.id === body.inboxId);
@@ -3438,4 +3440,344 @@ test('R4 GE1/GE2/GE3/GE4/GE5/GE6/GE7/GE9 통합 회귀', async (t) => {
   for (const t1 of ['Таны нэрийг доор үлдээгээрэй. Солонгосоор бичиж өгье!', 'Нэрээ бичнэ үү. Солонгосоор бичиж өгье!', 'Нэрээ комментод үлдээ!']) {
     assert.equal(실행.이름게시물인가({ post: { title: t1, text: '' } }, []), true, t1);
   }
+});
+
+// ───────── Phase 2(2026-12-09): 답글 다양성 · nameRequestPost · Meta 동적 스로틀 ─────────
+
+test('Phase 2-1: 몽골 이름 답글 30종 전체 품질 통과 + 20건 연속 본문 지문 반복 0건 + 페르소나 v3 규칙', () => {
+  assert.equal(doc.promptVersion, 'sns-comment-v3-20261209');
+  assert.equal(doc.defaults.recentRepliesWindow, 20);
+  assert.ok(실행.몽골이름문구.length >= 30, `문구 수: ${실행.몽골이름문구.length}`);
+  const sampleRes = { 원래이름: 'Батбаяр', 이름: 'Батбаяр', 한글: '바트바야르', 후보: ['바트바야르'], 음절: ['바', '트', '바', '야', '르'] };
+  const 지문 = new Set();
+  for (let i = 0; i < 실행.몽골이름문구.length; i += 1) {
+    const text = 실행.몽골이름문구[i](sampleRes);
+    const q = 검증.checkReplyQuality(text, { persona: P('lab-mn'), comment: { text: 'Батбаяр', author: 'mn_user' }, replyLanguage: 'mn', recentReplies: [], dmKeywords: [], config: doc.defaults });
+    assert.equal(q.ok, true, `템플릿 ${i} 품질 실패(${q.issues.join(',')}): ${text}`);
+    지문.add(검증.normalize(text.replace(/Батбаяр\s*→\s*바트바야르/g, '')));
+  }
+  assert.equal(지문.size, 실행.몽골이름문구.length, '30종 본문 지문이 모두 고유하다');
+  // GB7: 20건 연속 이름 요청 — 20건 전체에서 본문 지문이 한 번도 반복되지 않는다(20/20 고유)
+  const 이름20 = ['Хулан', 'Энхжин', 'Номин', 'Солонго', 'Болормаа', 'Төгөлдөр', 'Мишээл', 'Гантулга', 'Билгүүн', 'Уянга', 'Анужин', 'Тэмүүлэн', 'Батзориг', 'Оюунтуяа', 'Мөнхбат', 'Эрдэнэ', 'Сарантуяа', 'Дөлгөөн', 'Баярсайхан', 'Цэцэг'];
+  const 최근 = [];
+  const 고른지문 = [];
+  for (let i = 0; i < 이름20.length; i += 1) {
+    // 같은 시작 인덱스를 유도해 지문 회피가 실제로 작동하는지 확인
+    const r = 실행.몽골이름답글시도({ persona: P('lab-mn'), row: 몽골댓글행(100 + i, 이름20[i]), recentReplies: 최근, dmKeywords: [], config: doc.defaults, keyHash: '0000000000000000' });
+    assert.ok(r && r.action === 'reply', `${i}번 실패`);
+    const fp = 검증.normalize(r.replyText.replace(/[^→\s]+\s*→\s*[^\s✨💛🌿✍️😊🌸]+(?:\s*\/\s*[^\s✨💛🌿✍️😊🌸]+)*/g, ''));
+    assert.ok(!고른지문.includes(fp), `20건 연속 안에 같은 문구 반복(${i}): ${r.replyText}`);
+    고른지문.unshift(fp);
+    최근.unshift(r.replyText);
+  }
+  assert.equal(new Set(고른지문).size, 20, 'GB7: 20건 연속 모두 고유한 템플릿 본문');
+  // GB8 / CB2 / CC4: 페르소나 buildPromptPayload는 recentReplies를 기본 20개까지 전달하고 상담원 말투 금지 · 패턴 반복 금지 규칙을 모두 포함한다
+  const prompts = 페르소나.buildPromptPayload({ persona: P('yuhobuilds'), comment: { text: '좋아요', author: 'v' }, recentReplies: Array.from({ length: 25 }, (_, i) => `답글 ${i}`) });
+  assert.match(prompts.system, /고객센터/);
+  assert.match(prompts.system, /recentReplies에 이미 쓴 첫인사/);
+  assert.equal(prompts.data.recentReplies.length, 20);
+});
+
+test('Phase 2-2: nameRequestPost 명시 플래그가 캡션 정규식/자체 답글보다 우선하고, 30종 템플릿 전부가 폴백 추측에 매칭되며, 발행 완료 스냅샷은 초안 변경에 오염되지 않는다', () => {
+  // 명시 true: 캡션·답글 전혀 없어도 이름 게시물
+  assert.equal(실행.이름게시물인가({ post: { title: '아무 제목', text: '', nameRequestPost: true } }, []), true);
+  // 명시 false: 캡션 정규식 + 자체 이름 답글 2건이 있어도 false 우선
+  const ownReplies = [
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/P1/' }, text: 'Батбаяр → 바트바야르 ✨ Гоё нэр байна.' },
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/P1/' }, text: 'Анужин → 아누진 💛 Хангылаар яг ингэж бичигддэг шүү.' },
+  ];
+  assert.equal(실행.이름게시물인가({ post: { url: 'https://www.instagram.com/reel/P1/', title: 'Нэрээ бичээрэй. Солонгосоор бичиж өгье!', text: '', nameRequestPost: false } }, ownReplies), false);
+  // GB5 / B1 / CB1: 30종 템플릿 전부가 레거시 자체 답글 추측(2건)으로 true를 반환하고, 일반 학습 답글은 false를 유지한다
+  const sampleA = { 원래이름: 'Батбаяр', 이름: 'Батбаяр', 한글: '바트바야르', 후보: ['바트바야르'] };
+  const sampleB = { 원래이름: 'Анужин', 이름: 'Анужин', 한글: '아누진', 후보: ['아누진'] };
+  for (let i = 0; i < 실행.몽골이름문구.length; i += 1) {
+    const url = `https://www.instagram.com/reel/TPL${i}/`;
+    const pair = [
+      { isAccountReply: true, post: { url }, text: 실행.몽골이름문구[i](sampleA) },
+      { isAccountReply: true, post: { url }, text: 실행.몽골이름문구[i](sampleB) },
+    ];
+    assert.equal(실행.이름게시물인가({ post: { url, title: '', text: '' } }, pair), true, `템플릿 ${i} 레거시 이름게시물 추측 누락`);
+  }
+  const generalReplies = [
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/GEN1/' }, text: 'сайн уу → 안녕하세요' },
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/GEN1/' }, text: 'баярлалаа → 감사합니다' },
+  ];
+  assert.equal(실행.이름게시물인가({ post: { url: 'https://www.instagram.com/reel/GEN1/', title: '', text: '' } }, generalReplies), false, '일반 학습 답글은 이름 게시물로 오인하지 않는다');
+  // GC2 / GA2 / GA8: 이름 변환(→ 한글) 없는 일반 한글 칭찬 · 이름 언급 표현은 이름 게시물로 오인하지 않는다
+  const hangulPraiseReplies = [
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/GEN2/' }, text: 'Хангыл хэлбэр нь их эвтэйхэн юм аа!' },
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/GEN2/' }, text: 'Хангылаар маш эвтэйхэн харагдаж байна 😊' },
+  ];
+  assert.equal(실행.이름게시물인가({ post: { url: 'https://www.instagram.com/reel/GEN2/', title: '', text: '' } }, hangulPraiseReplies), false, 'GC2: 이름 변환 없는 일반 한글 칭찬 답글은 이름 게시물이 아니다');
+  const bareNamePraiseReplies = [
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/GEN3/' }, text: 'Ийм гоё нэрийг хаанаас олсон бэ?' },
+    { isAccountReply: true, post: { url: 'https://www.instagram.com/reel/GEN3/' }, text: 'Ийм гоё нэрийг киноноос сонссон уу?' },
+  ];
+  assert.equal(실행.이름게시물인가({ post: { url: 'https://www.instagram.com/reel/GEN3/', title: '', text: '' } }, bareNamePraiseReplies), false, 'GA2/GA8: 이름 변환 없는 일반 이름 언급은 이름 게시물이 아니다');
+  // GB4 / GC3 / CC1: 발행 완료 스냅샷 우선, publicationUrl 없이 providerId 일치, 빈 캡션 handoff의 variant 폴백
+  const rows = 워크.normalizeRows({
+    inbox: [
+      { id: 'i1', kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', url: 'https://www.instagram.com/reel/N1/', text: 'Анужин' },
+      { id: 'i2', kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', url: 'https://www.instagram.com/reel/N2/', text: 'Батбаяр' },
+      { id: 'i3', kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', postId: 'p3', text: 'Наран' },
+      { id: 'i4', kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', nativePostId: '17990044', text: 'Тэмүүлэн' },
+      { id: 'i5', kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', url: 'https://www.instagram.com/reel/N5/', text: 'Саран' },
+    ],
+    posts: [
+      { id: 'p1', title: '손글씨1', nameRequestPost: false, variants: [{ channelId: 'ch-mn', text: '캡션1' }] },
+      { id: 'p2', title: '일반2', nameRequestPost: true, variants: [{ channelId: 'ch-mn', text: '캡션2' }] },
+      { id: 'p3', title: '손글씨3', nameRequestPost: false, variants: [{ channelId: 'ch-mn', text: '캡션3' }] },
+      { id: 'p4', title: '주소없는발행4', variants: [{ channelId: 'ch-mn', text: '캡션4' }] },
+      { id: 'p5', title: '빈스냅샷5', variants: [{ channelId: 'ch-mn', title: '공개제목5', text: '원고본문5' }] },
+    ],
+    jobs: [
+      { postId: 'p1', channelId: 'ch-mn', status: 'published', publicationUrl: 'https://www.instagram.com/reel/N1/', handoff: { text: '캡션1', nameRequestPost: true } },
+      { postId: 'p2', channelId: 'ch-mn', status: 'published', publicationUrl: 'https://www.instagram.com/reel/N2/', handoff: { text: '캡션2' } },
+      { postId: 'p4', channelId: 'ch-mn', status: 'published', publicationUrl: '', providerId: '17990044', handoff: { text: '발행캡션4', nameRequestPost: true } },
+      { postId: 'p5', channelId: 'ch-mn', status: 'published', publicationUrl: 'https://www.instagram.com/reel/N5/', handoff: { title: '', text: '', nameRequestPost: true } },
+    ],
+  });
+  assert.equal(rows[0].post.nameRequestPost, true, '발행 스냅샷 true가 수정된 초안 false보다 우선');
+  assert.equal(rows[1].post.nameRequestPost, undefined, 'GB4: 발행 스냅샷에 플래그가 없으면 뒤늦게 바뀐 초안 true를 소급하지 않는다');
+  assert.equal(rows[2].post.nameRequestPost, undefined, 'Fable P1-2: 발행 작업을 찾지 못한 댓글 행에는 사후 수정 가능한 초안 플래그를 소급하지 않는다');
+  assert.equal(rows[3].post.nameRequestPost, true, 'GC3: publicationUrl이 비어도 providerId === nativePostId로 발행 플래그를 찾는다');
+  assert.equal(rows[3].post.text, '발행캡션4', 'GC3: providerId 매칭 발행 문구도 복원');
+  assert.equal(rows[4].post.nameRequestPost, true, 'GA1: 빈 캡션 handoff의 nameRequestPost 유지');
+  assert.equal(rows[4].post.text, '', 'GA1: 발행 당시 캡션이 비어 있었으면 사후 편집된 초안 본문을 소급 적용하지 않는다');
+
+  // Fable 5.2 설계 검토 + GA1 판정표(매칭 4종 × 스냅샷 5종 + FB watch/?v= + 모호한 다중 발행 작업 + 모르는 throttleLevel)
+  const matrixCases = [
+    { name: 'url', row: { url: 'https://www.instagram.com/reel/M1/' }, jobExtra: { publicationUrl: 'https://www.instagram.com/reel/M1/' } },
+    { name: 'nativeId', row: { nativePostId: 'np-2' }, jobExtra: { publicationUrl: '', providerId: 'np-2' } },
+    { name: 'postChannel', row: { postId: 'mp' }, jobExtra: { publicationUrl: '', providerId: '' } },
+    { name: 'none', row: { postId: 'mp' }, jobExtra: null },
+  ];
+  const snapShapes = [
+    { name: 'fullText', handoff: { title: '내부메모', text: '발행본문', nameRequestPost: true }, expectText: '발행본문', expectFlag: true },
+    { name: 'memoTitleOnly', handoff: { title: '12월 2주차 내부메모', text: '', nameRequestPost: true }, expectText: '', expectFlag: true },
+    { name: 'flagOnly', handoff: { title: '', text: '', nameRequestPost: true }, expectText: '', expectFlag: true },
+    { name: 'emptyHandoff', handoff: { title: '', text: '' }, expectText: '', expectFlag: undefined },
+    { name: 'noHandoff', handoff: null, expectText: '원고본문', expectFlag: undefined },
+  ];
+  for (const m of matrixCases) {
+    for (const s of snapShapes) {
+      const wsMatrix = {
+        inbox: [{ id: `m-${m.name}-${s.name}`, kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', text: 'Анужин', ...m.row }],
+        posts: [{ id: 'mp', title: '내부제목', body: '원고본문', nameRequestPost: false, variants: [{ channelId: 'ch-mn', title: '', text: '' }] }],
+        jobs: m.jobExtra ? [{ postId: 'mp', channelId: 'ch-mn', status: 'published', ...m.jobExtra, ...(s.handoff ? { handoff: s.handoff } : {}) }] : [],
+      };
+      const [out] = 워크.normalizeRows(wsMatrix);
+      assert.equal(out.post.text, m.jobExtra ? s.expectText : '원고본문', `matrix ${m.name}/${s.name} text`);
+      assert.equal(out.post.nameRequestPost, m.jobExtra ? s.expectFlag : undefined, `matrix ${m.name}/${s.name} flag`);
+    }
+  }
+  // GA1 직접 재현: 빈 캡션·플래그 없이 발행된 릴스 초안에 나중에 '이름을 한글로 써 드려요'를 넣어도 과거 댓글은 이름 게시물이 되지 않는다
+  const [ga1Row] = 워크.normalizeRows({
+    inbox: [{ id: 'ga1-i', kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', url: 'https://www.instagram.com/reel/GA1/', text: 'Hongorzul' }],
+    posts: [{ id: 'p-ga1', title: '편집됨', body: '이름을 한글로 써 드려요', variants: [{ channelId: 'ch-mn', text: '이름을 한글로 써 드려요' }] }],
+    jobs: [{ postId: 'p-ga1', channelId: 'ch-mn', status: 'published', publicationUrl: 'https://www.instagram.com/reel/GA1/', handoff: { title: '메모', text: '' } }],
+  });
+  assert.equal(ga1Row.post.text, '');
+  assert.equal(실행.이름게시물인가(ga1Row, [ga1Row]), false, 'GA1: 사후 초안 캡션 편집이 빈 캡션으로 발행된 과거 릴스에 소급 오염되지 않는다');
+  // Facebook watch/?v= 구분 · 다중 발행 모호성 · 모르는 throttleLevel → pause
+  assert.notEqual(워크.postUrlKey('https://www.facebook.com/watch/?v=111'), 워크.postUrlKey('https://www.facebook.com/watch/?v=222'), 'FB watch/?v= video id preserved');
+  const ambigRows = 워크.normalizeRows({
+    inbox: [{ id: 'amb1', kind: 'comment', source: 'api:instagram', channelId: 'ch-mn', postId: 'p-dup', text: 'Анужин' }],
+    posts: [{ id: 'p-dup', body: '본문', nameRequestPost: true, variants: [{ channelId: 'ch-mn', text: '본문' }] }],
+    jobs: [
+      { id: 'j1', postId: 'p-dup', channelId: 'ch-mn', status: 'published', handoff: { text: '1판', nameRequestPost: true } },
+      { id: 'j2', postId: 'p-dup', channelId: 'ch-mn', status: 'published', handoff: { text: '2판', nameRequestPost: false } },
+    ],
+  });
+  assert.equal(ambigRows[0].post.nameRequestPost, undefined, '같은 원고·채널에 발행 작업 2건 이상이면 postId+channelId 폴백을 쓰지 않는다');
+  const unknownLevel = 워크.buildChannels({
+    channels: [{ id: 'ch-u', name: 'u', platform: 'instagram' }],
+    inboxProvider: { channels: [{ channelId: 'ch-u', enabled: true, throttleLevel: 'hard_stop' }] },
+  });
+  assert.equal(unknownLevel[0].throttleLevel, 'pause', '모르는 throttleLevel은 안전하게 pause로 처리');
+});
+
+test('Phase 2-3B: Meta throttleLevel slow(0건 보존 포함), pause 중 위험 댓글 에스컬레이션 유지, 회차 도중 스로틀 전파 및 로컬 429 쿨다운 24시간 오정지 방지', async (t) => {
+  // buildChannels는 provider/health 중 더 강한 스로틀을 채택한다
+  const built = 워크.buildChannels({
+    channels: [{ id: 'ch-yuho', name: 'yuhobuilds', platform: 'instagram' }],
+    inboxProvider: { channels: [{ channelId: 'ch-yuho', enabled: true, throttleLevel: 'slow', metaUsage: { pct: 68 } }] },
+    inboxHealth: { channels: [{ channelId: 'ch-yuho', canReply: true, throttleLevel: 'pause', metaUsage: { pct: 84 } }] },
+  });
+  const chBuilt = built.find((c) => c.id === 'ch-yuho');
+  assert.equal(chBuilt.throttleLevel, 'pause');
+  assert.equal(chBuilt.metaUsage.pct, 84);
+
+  // slow: perRunPerChannel 10 -> 5, replyDelayMs 1500 -> 3000
+  const dSlow = 임시(t);
+  const slowChannel = { ...유호채널, throttleLevel: 'slow', metaUsage: { pct: 68 } };
+  const sSlow = 목서버({ quick: true, rows: [1, 2, 3, 4, 5, 6, 7].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 20) })), channels: [slowChannel] });
+  const sleeps = [];
+  const rSlow = await 돌리기(sSlow, 'run', { stateDir: dSlow, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 1500 }, sleepImpl: async (ms) => { sleeps.push(ms); } });
+  assert.equal(sSlow.보낸수(), 5, 'slow에서 회차 상한 10 -> 5 절반');
+  assert.ok(sleeps.length >= 4 && sleeps.every((ms) => ms === 3000), `slow에서 replyDelayMs 2배(3000ms): ${JSON.stringify(sleeps)}`);
+  assert.ok(rSlow.report.notes.some((n) => n.includes('Meta 사용량(68%) 감속 모드(회차당 5건)')));
+  assert.equal(원장(dSlow).channels['ch-yuho'].pausedUntil, undefined);
+
+  // GB3: perRunPerChannel: 0 under slow stays 0 (never bumped to 1)
+  const dZero = 임시(t);
+  const sZero = 목서버({ quick: true, rows: [댓글행(1)], channels: [slowChannel] });
+  const rZero = await 돌리기(sZero, 'run', { stateDir: dZero, config: { perRunPerChannel: 0, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(sZero.보낸수(), 0, 'GB3: slow에서 perRunPerChannel 0이 1로 늘어나지 않는다');
+  assert.ok(rZero.report.items.some((x) => x.action === 'defer' && x.reason === 'per_run_limit'));
+
+  // GB2 + B2: pause 상태에서도 사전 분류를 통과한 위험 댓글은 LLM 분류 · 긴급 텔레그램 에스컬레이션되고, 안전 댓글과 스팸 삭제만 유예된다. pct null은 0%가 아닌 높음으로 기록.
+  const dPause = 임시(t);
+  const pauseChannel = { ...유호채널, throttleLevel: 'pause', metaUsage: { pct: null, regainMinutes: 25 } };
+  const sPause = 목서버({
+    quick: true,
+    rows: [
+      댓글행(1, { text: '좋은 영상이에요' }),
+      댓글행(2, { text: 'https://bit.ly/free-coin' }),
+      댓글행(3, { text: '이 영상 제가 만든 거랑 똑같네요' }),
+    ],
+    channels: [pauseChannel],
+  });
+  const pauseNotices = [];
+  const pauseClaude = 모의클로드(({ user }) => (String(user || '').includes('제가 만든 거랑 똑같네요')
+    ? { ...답글(''), decision: 'escalate', escalationCategory: 'legal_copyright', urgent: true, reasonKo: '저작권 침해 주장', suggestedReply: '확인해 보고 연락드릴게요.' }
+    : 답글('고마워요! 다음에도 잘 봐 주세요.')));
+  const rPause = await 돌리기(sPause, 'run', { stateDir: dPause, notices: pauseNotices, claude: pauseClaude, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(sPause.보낸수(), 0);
+  assert.equal(sPause.지운수(), 0);
+  assert.ok(rPause.report.items.some((x) => x.inboxId === 'meta:1' && x.action === 'defer' && x.reason === 'meta_usage_throttled'));
+  assert.ok(rPause.report.items.some((x) => x.inboxId === 'meta:2' && x.action === 'defer' && x.reason === 'meta_usage_throttled'));
+  assert.ok(rPause.report.items.some((x) => x.inboxId === 'meta:3' && x.action === 'escalate'), 'GB2: pause 중에도 위험 댓글 에스컬레이션은 멈추지 않는다');
+  assert.equal(pauseNotices.length, 1, 'GB2: 긴급 저작권 댓글 텔레그램 알림 발송');
+  assert.ok(rPause.report.notes.some((n) => n.includes('Meta 사용량(높음)으로 자동 처리 일시 유예')), 'B2: pct null은 0%가 아닌 높음');
+  assert.equal(실행.원장읽기(dPause).channels['ch-yuho']?.pausedUntil, undefined, '24시간 정지로 오인하지 않는다');
+
+  // GB1a: 회차 도중 첫 답글 응답이 metaThrottle pause를 돌려주면 같은 회차의 뒤 답글과 스팸 삭제를 즉시 유예한다
+  const dMid = 임시(t);
+  let sentIdx = 0;
+  const sMid = 목서버({
+    quick: true,
+    rows: [
+      댓글행(1, { text: '첫 댓글이에요', remoteCreatedAt: 시간전(1) }),
+      댓글행(2, { text: '둘째 댓글이에요', remoteCreatedAt: 시간전(2) }),
+      댓글행(3, { text: 'https://bit.ly/spam-later', remoteCreatedAt: 시간전(3) }),
+    ],
+    channels: [유호채널],
+    sendOutcome: () => { sentIdx += 1; return sentIdx === 1 ? { status: 'sent', metaThrottle: { level: 'pause', usage: { pct: 86 } } } : 'sent'; },
+  });
+  const rMid = await 돌리기(sMid, 'run', { stateDir: dMid, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(sMid.보낸수(), 1, 'GB1: 회차 도중 pause 전환 뒤 두 번째 답글을 보내지 않는다');
+  assert.equal(sMid.지운수(), 0, 'GB1: 회차 도중 pause 전환 뒤 스팸 삭제도 보내지 않는다');
+  assert.ok(rMid.report.items.some((x) => x.inboxId === 'meta:2' && x.action === 'defer' && x.reason === 'meta_usage_throttled'));
+  assert.ok(rMid.report.items.some((x) => x.inboxId === 'meta:3' && x.action === 'defer' && x.reason === 'meta_usage_throttled'));
+
+  // GB1b / GB6 / B4 / CB2 / CB3: 실제 서버 POST 429(HTTP 200 failed attempt + META_RATE_LIMIT) 처리와 다음 회차 localCooldown 429 실제 소비 확인
+  const d429 = 임시(t);
+  let phase429 = 'real_attempt';
+  const s429 = 목서버({
+    quick: true,
+    rows: [
+      댓글행(1, { text: '첫 댓글', remoteCreatedAt: 시간전(1) }),
+      댓글행(2, { text: '둘째 댓글', remoteCreatedAt: 시간전(2) }),
+    ],
+    channels: [유호채널],
+    sendOutcome: () => (phase429 === 'real_attempt'
+      ? { status: 'failed', errorCode: 'META_RATE_LIMIT', metaThrottle: { level: 'slow', usage: { pct: 72 } } }
+      : { httpStatus: 429, body: { error: '댓글 API 요청 한도를 다 썼어요.', code: 'META_RATE_LIMIT', preAttempt: true, localCooldown: true } }),
+  });
+  const r429a = await 돌리기(s429, 'run', { stateDir: d429, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(s429.보낸수(), 1, 'GB6/B4/CB3: HTTP 200 failed attempt(META_RATE_LIMIT) 뒤 같은 회차 2번째 댓글은 서버를 두드리지 않는다');
+  assert.ok(r429a.report.items.some((x) => x.inboxId === 'meta:2' && x.action === 'defer' && x.reason === 'rate_limit_cooldown'));
+  assert.equal(원장(d429).channels['ch-yuho'].rateLimitHits.length, 1);
+  assert.equal(원장(d429).channels['ch-yuho'].pausedUntil, undefined, '실제 429 1회로는 24시간 정지하지 않는다');
+  phase429 = 'cooldown';
+  const r429b = await 돌리기(s429, 'run', { stateDir: d429, now: NOW + 5 * 60_000, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(s429.보낸수(), 2, 'CB2: 둘째 회차가 실제로 서버에 요청해 localCooldown 429 응답을 소비했는지 검증');
+  assert.ok(r429b.report.items.some((x) => x.action === 'defer' && x.reason === 'rate_limit_cooldown'));
+  assert.equal(원장(d429).channels['ch-yuho'].rateLimitHits.length, 1, 'GB1: localCooldown 429는 rateLimitHits를 올리지 않는다');
+  assert.equal(원장(d429).channels['ch-yuho'].pausedUntil, undefined, 'GB1: localCooldown 429로 24시간 정지가 걸리지 않는다');
+
+  // GC1 / CC3: 같은 metaAppGroup의 형제 채널로 공용 앱 사용량 slow 승격 전파 + 단조 상향(normal로 하향 금지)
+  const dGroup = 임시(t);
+  const chA = { ...유호채널, id: 'ch-app-a', metaAppGroup: 'app:shared1' };
+  const chB = { ...유호채널, id: 'ch-app-b', name: 'yuhobuilds', handle: '@yuhobuilds', metaAppGroup: 'app:shared1' };
+  let aSent = 0;
+  const sGroup = 목서버({
+    quick: true,
+    rows: [
+      ...[1, 2, 3, 4, 5].map((i) => 댓글행(i, { id: `b:${i}`, externalId: `eb-${i}`, channelId: chB.id, remoteCreatedAt: 시간전(1 + i / 20) })),
+      댓글행(10, { id: 'a:1', externalId: 'ea-1', channelId: chA.id, remoteCreatedAt: 시간전(1.5) }),
+      댓글행(6, { id: 'b:6', externalId: 'eb-6', channelId: chB.id, remoteCreatedAt: 시간전(2) }),
+    ],
+    channels: [chA, chB],
+    sendOutcome: (row) => {
+      if (row.channelId === chA.id) {
+        aSent += 1;
+        return { status: 'sent', metaThrottle: { level: 'slow', usage: { pct: 62, source: 'app+buc' }, appGroup: 'app:shared1', appLevel: 'slow', appUsage: { pct: 62, source: 'app' } } };
+      }
+      return { status: 'sent', metaThrottle: { level: 'normal', usage: { pct: 12 } } };
+    },
+  });
+  const rGroup = await 돌리기(sGroup, 'run', { stateDir: dGroup, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(aSent, 1);
+  assert.equal(sGroup.보낸수(), 6, 'GC1: A 응답의 앱 공용 slow(62%)가 같은 앱 그룹 B로 전파돼 B의 6번째 답글을 멈춘다');
+  assert.ok(rGroup.report.items.some((x) => x.inboxId === 'b:6' && x.action === 'defer' && x.reason === 'per_run_limit'));
+  // GA4: 회차 도중 A가 앱 ID 미확인 토큰으로 재연결되어 서버가 appGroup: null을 내려주면 기존 앱 그룹 B로 전파하지 않는다
+  const dReconn = 임시(t);
+  const sReconn = 목서버({
+    quick: true,
+    rows: [
+      ...[1, 2, 3, 4, 5].map((i) => 댓글행(i, { id: `rb:${i}`, externalId: `erb-${i}`, channelId: chB.id, remoteCreatedAt: 시간전(1 + i / 20) })),
+      댓글행(10, { id: 'ra:1', externalId: 'era-1', channelId: chA.id, remoteCreatedAt: 시간전(1.5) }),
+      댓글행(6, { id: 'rb:6', externalId: 'erb-6', channelId: chB.id, remoteCreatedAt: 시간전(2) }),
+    ],
+    channels: [chA, chB],
+    sendOutcome: (row) => (row.channelId === chA.id
+      ? { status: 'sent', metaThrottle: { level: 'slow', usage: { pct: 62, source: 'app' }, appGroup: null } }
+      : { status: 'sent', metaThrottle: { level: 'normal', usage: { pct: 12 }, appGroup: 'app:shared1' } }),
+  });
+  await 돌리기(sReconn, 'run', { stateDir: dReconn, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(sReconn.보낸수(), 7, 'GA4: appGroup: null 응답은 옛 형제 채널 B를 감속시키지 않는다');
+  // CC3: health 때문에 slow로 시작한 채널은 답글 응답의 normal로 하향되지 않는다
+  const dMono = 임시(t);
+  const sMono = 목서버({
+    quick: true,
+    rows: [1, 2, 3, 4, 5, 6].map((i) => 댓글행(i, { remoteCreatedAt: 시간전(1 + i / 20) })),
+    channels: [{ ...유호채널, healthThrottleLevel: 'slow', healthMetaUsage: { pct: 65 } }],
+    sendOutcome: () => ({ status: 'sent', metaThrottle: { level: 'normal', usage: { pct: 10 } } }),
+  });
+  await 돌리기(sMono, 'run', { stateDir: dMono, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(sMono.보낸수(), 5, 'CC3: slow로 시작한 채널은 응답의 normal로 감속이 풀리지 않는다');
+
+  // GC4: 답글 전용 로컬 예산(localBudgetLimit: true)에 걸려도 같은 채널의 스팸 삭제는 멈추지 않는다
+  const dBudget = 임시(t);
+  const sBudget = 목서버({
+    quick: true,
+    rows: [
+      댓글행(1, { text: '첫 일반 댓글', remoteCreatedAt: 시간전(1) }),
+      댓글행(2, { text: '둘째 일반 댓글', remoteCreatedAt: 시간전(2) }),
+      댓글행(3, { text: 'https://bit.ly/free-casino', remoteCreatedAt: 시간전(3) }),
+    ],
+    channels: [유호채널],
+    sendOutcome: () => ({ httpStatus: 429, body: { error: '댓글 API 요청 한도를 다 썼어요.', code: 'META_RATE_LIMIT', preAttempt: true, localBudgetLimit: true } }),
+  });
+  const rBudget = await 돌리기(sBudget, 'run', { stateDir: dBudget, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(sBudget.보낸수(), 1, '답글 예산 초과 뒤 둘째 일반 답글은 유예');
+  assert.equal(sBudget.지운수(), 1, 'GC4: 답글 전용 localBudgetLimit은 같은 채널의 스팸 삭제를 막지 않는다');
+  assert.ok(rBudget.report.items.some((x) => x.inboxId === 'meta:2' && x.action === 'defer' && x.reason === 'local_write_budget'));
+  assert.ok(rBudget.report.items.some((x) => x.inboxId === 'meta:3' && x.action === 'spam_deleted'));
+  // GA5: 공용 읽기 예산(budgetScope: 'read') 초과는 스팸 삭제도 공용 제한으로 즉시 유예한다
+  const dReadBudget = 임시(t);
+  const sReadBudget = 목서버({
+    quick: true,
+    rows: [
+      댓글행(1, { text: '첫 일반 댓글', remoteCreatedAt: 시간전(1) }),
+      댓글행(2, { text: 'https://bit.ly/free-casino', remoteCreatedAt: 시간전(2) }),
+    ],
+    channels: [유호채널],
+    sendOutcome: () => ({ httpStatus: 429, body: { error: '댓글 API 요청 한도를 다 썼어요.', code: 'META_RATE_LIMIT', preAttempt: true, localBudgetLimit: true, budgetScope: 'read' } }),
+  });
+  const rReadBudget = await 돌리기(sReadBudget, 'run', { stateDir: dReadBudget, config: { perRunPerChannel: 10, perChannelPerHour: 60, replyDelayMs: 0 } });
+  assert.equal(sReadBudget.지운수(), 0, 'GA5: 공용 읽기 예산 소진 시 스팸 삭제도 추가 요청 없이 유예');
+  assert.ok(rReadBudget.report.items.some((x) => x.inboxId === 'meta:2' && x.action === 'defer' && x.reason === 'spam_delete_rate_limited'));
 });

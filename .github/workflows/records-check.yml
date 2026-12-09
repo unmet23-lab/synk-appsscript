@@ -1,6 +1,6 @@
 name: records-check
 
-# 기록 전용 경로(트랙·결정·현장노트·_ops jsonl·월별 보관)만 바꾼 push의 검사(2026-10-20).
+# 기록 전용 경로(트랙·결정·현장노트·_ops jsonl·월별 보관, 12-09부터 오리진 수집함·판·작업장부 포함)만 바꾼 push의 검사(2026-10-20).
 # 무거운 검사(syntax-check.yml)는 이 경로만 바뀐 push를 건너뛰고, 여기서는 그 경로를 실제로 읽는 시험과 저장 용량 검사만 돈다.
 # 어느 시험이 이 경로를 읽는지는 무거운 검사가 돌 때마다 「읽기 대조」(tools/ci읽기대조.cjs)가 실제 읽기로 확인한다 —
 # 새 시험이 이 경로를 읽으면 그 단계가 아래 node --test 줄에 더하라고 멈춘다.
@@ -12,6 +12,9 @@ on:
       - 'docs/_ops/보관/**'
       - 'docs/_ops/*.jsonl'
       - 'docs/현장노트/**'
+      - 'docs/오리진/수집함/**'
+      - 'docs/오리진/판/**'
+      - 'docs/오리진/작업장부.md'
       - '.github/workflows/records-check.yml'
   workflow_dispatch:
 
@@ -61,6 +64,7 @@ jobs:
             /desktop/assets/*.png
             /desktop/assets/launcher/*.webp
             /experiences/synk-account/assets/**
+            /experiences/synk-go-hub/assets/brand/**
             /experiences/idiom-daily/assets/say/**
             /experiences/learning-hub/assets/**
             /experiences/korean-study/dist/study/assets/synk-paper.svg
@@ -115,4 +119,4 @@ jobs:
           fi
           node tools/git-storage-check.cjs --base "$base" --head "$GITHUB_SHA" --allow-lazy-fetch
       - name: run the tests that read record files
-        run: node --test --test-reporter=tap tests/결정정본.test.js tests/prism대장절.test.js tests/철학인용.test.js tests/몽골어출구.test.js tests/시안승인.test.js tests/텔레그램액션.test.js tests/워크스페이스승인동기.test.js
+        run: node --test --test-reporter=tap tests/결정정본.test.js tests/prism대장절.test.js tests/철학인용.test.js tests/몽골어출구.test.js tests/시안승인.test.js tests/텔레그램액션.test.js tests/워크스페이스승인동기.test.js tests/오리진기록정본.test.js

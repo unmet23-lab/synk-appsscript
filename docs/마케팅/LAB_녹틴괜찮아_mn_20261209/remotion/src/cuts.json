@@ -1,0 +1,188 @@
+[
+  {
+    "id": "C01",
+    "kind": "hook",
+    "startFrame": 0,
+    "frames": 177,
+    "member": "NOCTIN",
+    "role": "SYNK LAB",
+    "lines": [
+      "Нэг л солонгос үг «괜찮아»!",
+      "4 өөр нөхцөл, өнгө аясаар нь суръя!"
+    ],
+    "accent": "#60A5FA",
+    "voiceFile": "C01.wav",
+    "sfx": "pop.wav"
+  },
+  {
+    "id": "C02a",
+    "kind": "lesson",
+    "startFrame": 177,
+    "frames": 77,
+    "member": "DOHA",
+    "role": "NOCTIN",
+    "stepNum": 1,
+    "korean": "아니요, 괜찮아요.",
+    "pron": "аниё, гвэнчанаё.",
+    "noFadeOut": true,
+    "lines": [
+      "Үгүй ээ, баярлалаа."
+    ],
+    "accent": "#60A5FA",
+    "voiceFile": "C02a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C02b",
+    "kind": "lesson",
+    "startFrame": 254,
+    "frames": 73,
+    "member": "DOHA",
+    "role": "NOCTIN",
+    "stepNum": 1,
+    "korean": "아니요, 괜찮아요.",
+    "pron": "аниё, гвэнчанаё.",
+    "noFadeIn": true,
+    "lines": [
+      "Үгүй ээ, баярлалаа."
+    ],
+    "accent": "#60A5FA",
+    "voiceFile": "C02b.wav"
+  },
+  {
+    "id": "C03a",
+    "kind": "lesson",
+    "startFrame": 327,
+    "frames": 89,
+    "member": "KYLE",
+    "role": "NOCTIN",
+    "stepNum": 2,
+    "korean": "야, 진짜 괜찮아?",
+    "pron": "я, жинчча гвэнчана?",
+    "noFadeOut": true,
+    "lines": [
+      "Хөөе, нээрээ зүгээр үү?"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C03a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C03b",
+    "kind": "lesson",
+    "startFrame": 416,
+    "frames": 83,
+    "member": "KYLE",
+    "role": "NOCTIN",
+    "stepNum": 2,
+    "korean": "야, 진짜 괜찮아?",
+    "pron": "я, жинчча гвэнчана?",
+    "noFadeIn": true,
+    "lines": [
+      "Хөөе, нээрээ зүгээр үү?"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C03b.wav"
+  },
+  {
+    "id": "C04a",
+    "kind": "lesson",
+    "startFrame": 499,
+    "frames": 91,
+    "member": "JAYDEN",
+    "role": "NOCTIN",
+    "stepNum": 3,
+    "korean": "아, 괜찮아 괜찮아!",
+    "pron": "а, гвэнчана гвэнчана!",
+    "noFadeOut": true,
+    "lines": [
+      "Зүгээр ээ, санаа зоволтгүй!"
+    ],
+    "accent": "#34D399",
+    "voiceFile": "C04a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C04b",
+    "kind": "lesson",
+    "startFrame": 590,
+    "frames": 91,
+    "member": "JAYDEN",
+    "role": "NOCTIN",
+    "stepNum": 3,
+    "korean": "아, 괜찮아 괜찮아!",
+    "pron": "а, гвэнчана гвэнчана!",
+    "noFadeIn": true,
+    "lines": [
+      "Зүгээр ээ, санаа зоволтгүй!"
+    ],
+    "accent": "#34D399",
+    "voiceFile": "C04b.wav"
+  },
+  {
+    "id": "C05a",
+    "kind": "lesson",
+    "startFrame": 681,
+    "frames": 81,
+    "member": "TAEHYUK",
+    "role": "NOCTIN",
+    "stepNum": 4,
+    "korean": "어, 이거 꽤 괜찮은데?",
+    "pron": "ө, игө кквэ гвэнчанындэ?",
+    "noFadeOut": true,
+    "lines": [
+      "Өө, дажгүй юм байна шүү!"
+    ],
+    "accent": "#A78BFA",
+    "voiceFile": "C05a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C05b",
+    "kind": "lesson",
+    "startFrame": 762,
+    "frames": 95,
+    "member": "TAEHYUK",
+    "role": "NOCTIN",
+    "stepNum": 4,
+    "korean": "어, 이거 꽤 괜찮은데?",
+    "pron": "ө, игө кквэ гвэнчанындэ?",
+    "noFadeIn": true,
+    "lines": [
+      "Өө, дажгүй юм байна шүү!"
+    ],
+    "accent": "#A78BFA",
+    "voiceFile": "C05b.wav"
+  },
+  {
+    "id": "C06a",
+    "kind": "outro",
+    "startFrame": 857,
+    "frames": 159,
+    "member": "NOCTIN",
+    "role": "SYNK LAB",
+    "noFadeOut": true,
+    "lines": [
+      "Та өдөр бүр алийг нь хэлдэг вэ?",
+      "Дугаараа үлдээгээрэй!"
+    ],
+    "accent": "#93C5FD",
+    "voiceFile": "C06a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C06b",
+    "kind": "outro",
+    "startFrame": 1016,
+    "frames": 49,
+    "member": "NOCTIN",
+    "role": "SYNK LAB",
+    "noFadeIn": true,
+    "lines": [
+      "Та өдөр бүр алийг нь хэлдэг вэ?",
+      "Дугаараа үлдээгээрэй!"
+    ],
+    "accent": "#93C5FD",
+    "voiceFile": "C06b.wav"
+  }
+]

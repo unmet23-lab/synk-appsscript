@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "저기요~!",
+ "dur": 0.678,
+ "words": [
+  {
+   "text": "저기요~!",
+   "start": 0.03,
+   "end": 0.678
+  }
+ ],
+ "source": {
+  "key": "b8913125e7025428a40f0ce59b3b096a",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 5209,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "카페 직원에게 이모라고 불렀다가 머쓱해진 외국인 학생이, 몸을 낮추고 공손하게 다시 부른다.",
+   "next": "주문할게요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 529
+ }
+}

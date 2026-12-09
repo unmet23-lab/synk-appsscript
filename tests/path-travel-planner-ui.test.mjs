@@ -515,7 +515,7 @@ test('워커가 계산하지 못했다고 하면 그 요청만 예전처럼 다�
   worker.emit('message', { data: { token: 1, error: 'map unavailable' } });
   assert.equal(q.queue.length, 1);
   assert.equal(q.warnings.length, 1);
-  assert.match(q.warnings[0], /화면에서 계산해요: map unavailable/);
+  assert.match(q.warnings[0], /화면에서 계산합니다: map unavailable/);
   q.flush();
   assert.equal(q.calls.length, 2);
   assert.equal(q.calls[1], q.options, '메인 계산은 경로 함수까지 든 같은 조건을 쓴다');

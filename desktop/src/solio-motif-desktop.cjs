@@ -97,6 +97,15 @@ function finalizedEpochOf(events) {
   return epoch;
 }
 
+// Pick r3 축 1: 이 기기에서 실제 파기가 확정(finalizeWipeLocked)된 횟수. 단일 진실원은 meta.local_wipe_seq이고,
+// 원장 events는 보지 않는다(새 PC 첫 동기화의 realign이 파기 머리글을 만들어도 오르지 않는다). 유예 요청 · 취소 · 에포크 재조정으로는 오르지 않는다
+// Pick wiring GA3: meta.json 읽기 실패(EBUSY 등 I/O 오류)를 ENOENT와 구별하는 내부 심볼(JSON 직렬화되지 않는다)
+const META_READ_FAILED = Symbol('motif_meta_read_failed');
+function wipeFinalizedEpochOf(meta) {
+  const stored = Number(meta?.local_wipe_seq);
+  return Number.isSafeInteger(stored) && stored >= 0 ? stored : 0;
+}
+
 function eventSignature(events) {
   return (events || [])
     .filter(ev => ev && typeof ev.id === 'string')
@@ -276,14 +285,14 @@ function createDesktopSolioMotif({
     }
   }
 
-  async function writePlain(subjectHash, compartmentId, fileKind, text, ring = null) {
+  async function writePlain(subjectHash, compartmentId, fileKind, text, ring = null, { beforeRename = null } = {}) {
     const filePath = path.join(cDirOf(subjectHash, compartmentId), ENC_FILE_NAMES[fileKind]);
     let data = text;
     if (encryptionOn) {
       const keyring = ring || await keyringFor(subjectHash, compartmentId);
       data = motifCrypto.encryptMotifContent(text, keyring.current, encCtx(subjectHash, compartmentId, fileKind));
     }
-    await atomicWriteFile(filePath, data, { mode: 0o600, rootBoundary: storeDir });
+    await atomicWriteFile(filePath, data, { mode: 0o600, rootBoundary: storeDir, beforeRename });
   }
 
   async function readEvents(subjectHash, compartmentId) {
@@ -291,8 +300,8 @@ function createDesktopSolioMotif({
     return raw === null ? [] : parseLedgerText(raw);
   }
 
-  async function writeEvents(subjectHash, compartmentId, events, ring = null) {
-    await writePlain(subjectHash, compartmentId, 'ledger', ledgerText(events), ring);
+  async function writeEvents(subjectHash, compartmentId, events, ring = null, opts = {}) {
+    await writePlain(subjectHash, compartmentId, 'ledger', ledgerText(events), ring, opts);
   }
 
   async function readDoc(subjectHash, compartmentId, fileKind, fallback = null) {
@@ -747,9 +756,17 @@ function createDesktopSolioMotif({
 
   async function readMeta(subjectHash, compartmentId, initialAgeStatus = 'unknown') {
     const metaPath = path.join(cDirOf(subjectHash, compartmentId), 'meta.json');
-    const existing = await readJsonSafe(metaPath, null);
+    let existing = null;
+    let readFailed = false;
+    try {
+      existing = await readJsonSafe(metaPath, null, { strict: true });
+    } catch (err) {
+      // Pick wiring r2 GA2: 심볼릭 링크 거절은 기본 메타로 덮지 않고 그대로 전파해 조회·쓰기를 중단한다
+      if (err?.code === 'SYMLINK_FORBIDDEN') throw err;
+      readFailed = true;
+    }
     if (existing && typeof existing === 'object') return existing;
-    return {
+    const fallback = {
       wipe_epoch: 0,
       memory_version: 0,
       pending_wipe: null,
@@ -763,6 +780,8 @@ function createDesktopSolioMotif({
       tombstones: [],
       last_delivery_by_host: {},
     };
+    if (readFailed) fallback[META_READ_FAILED] = true;
+    return fallback;
   }
 
   // B2 · GB4: meta.json에 이미 적힌 보호 · 진행 표식은 원장 접기 결과로 조용히 덮어쓰지 않는다.
@@ -775,6 +794,8 @@ function createDesktopSolioMotif({
     allowClearMinorRelock = false,
     allowClearWipeInProgress = false,
     onLedgerCommitted = null,
+    // Pick r3 축 3: 원장 rename 직전 동기 검사(meta · state · packets 파생 쓰기에는 걸지 않는다)
+    beforeLedgerRename = null,
   } = {}) {
     const dir = cDirOf(who.subjectHash, compartmentId);
     await ensureDirSafe(dir, storeDir);
@@ -826,7 +847,7 @@ function createDesktopSolioMotif({
     const stamped = epochNow > 0 ? stampWipeEpoch(events, epochNow) : events;
     if (allowClearWipeInProgress) delete nextMeta.wipe_in_progress;
     const ring = encryptionOn ? await keyringFor(who.subjectHash, compartmentId) : null;
-    await writeEvents(who.subjectHash, compartmentId, stamped, ring);
+    await writeEvents(who.subjectHash, compartmentId, stamped, ring, { beforeRename: beforeLedgerRename });
     // GA1: 원장 교체가 확정된 시점을 호출자에게 알린다(이후 meta · state · packets 실패는 원장 확정을 되돌리지 않는다)
     if (typeof onLedgerCommitted === 'function') onLedgerCommitted();
     await atomicWriteFile(path.join(dir, 'meta.json'), JSON.stringify(nextMeta, null, 2) + '\n', { mode: 0o600, rootBoundary: storeDir });
@@ -1220,6 +1241,8 @@ function createDesktopSolioMotif({
       ...(encryptionOn ? {} : (_rekeyDue !== undefined ? { rekey_due: _rekeyDue } : {})),
       ...(encryptionOn && _encUpgraded !== undefined ? { encryption_upgraded: _encUpgraded } : {}),
       wipe_epoch: targetEpoch,
+      // Pick r3 축 1: 실제 파기 확정 순번은 여기서만 하나씩 오른다(재시작 뒤에도 meta에 남는다)
+      local_wipe_seq: wipeFinalizedEpochOf(meta) + 1,
       memory_version: 0,
       pending_wipe: null,
       storage_frozen_under_14: frozen,
@@ -1564,6 +1587,7 @@ function createDesktopSolioMotif({
     });
 
     // GB9: 통째 삭제 유예 중이거나 만 14세 미만 격리 상태에서는 원장 본문(ledger.jsonl)을 아예 읽지 않고 보호 스냅샷만 반환!
+    const metaSeqKnown = !meta?.[META_READ_FAILED];
     if (guardedOf(meta)) {
       const emptyPersona = core.createInitialPersonaState({
         subjectId: who.id,
@@ -1580,6 +1604,10 @@ function createDesktopSolioMotif({
         compartment_id: compartmentId,
         memory_version: Number(meta.memory_version || 0),
         wipe_epoch: Number(meta.wipe_epoch || 0),
+        local_wipe_seq: metaSeqKnown ? wipeFinalizedEpochOf(meta) : null,
+        wipe_finalized_epoch: metaSeqKnown ? wipeFinalizedEpochOf(meta) : null,
+        // Pick r3 구멍 1: 원장을 읽지 않은 보호 스냅샷(domain_overlays가 비어 있어도 실제 슬롯이 빈 것이 아니다)
+        guarded: true,
         pending_wipe: meta.pending_wipe || null,
         age_status: meta.age_status || who.initialAgeStatus,
         minor_relocked: Boolean(meta.minor_relocked || meta.age_status === 'minor_14_18'),
@@ -1650,6 +1678,9 @@ function createDesktopSolioMotif({
       compartment_id: compartmentId,
       memory_version: state.memory_version,
       wipe_epoch: state.wipe_epoch,
+      local_wipe_seq: metaSeqKnown ? wipeFinalizedEpochOf(meta) : null,
+      wipe_finalized_epoch: metaSeqKnown ? wipeFinalizedEpochOf(meta) : null,
+      guarded: !metaSeqKnown,
       pending_wipe: state.pending_wipe,
       age_status: state.age_status,
       // GA14: 병합으로 받은 미성년 재잠금도 스냅샷에 반영한다
@@ -1714,8 +1745,8 @@ function createDesktopSolioMotif({
       await ensureActiveSessionSynced(null);
       return { ok: false, code: 'SIGNED_OUT' };
     }
-    // strict 정책에서 OS 보호기가 없으면 기억을 읽지도 쓰지도 않는다(fail-closed)
-    if (protector.blocked) return { ok: false, code: 'SECURE_STORAGE_UNAVAILABLE' };
+    // strict 정책에서 OS 보호기가 없으면 기억을 읽지도 쓰지도 않는다(fail-closed, 원장 커밋 전)
+    if (protector.blocked) return { ok: false, code: 'SECURE_STORAGE_UNAVAILABLE', pre_commit: true };
     await ensureActiveSessionSynced(who);
     const targetComp = compartmentId && VALID_COMPARTMENTS.has(compartmentId) ? compartmentId : activeCompartment;
     // GB8: 요청한 칸만 준비한다. 개인 칸 쓰기(회사 사본 연동)처럼 두 칸이 모두 필요한 동작만 두 칸을 준비한다
@@ -1725,7 +1756,7 @@ function createDesktopSolioMotif({
       if (needBoth) await ensureCryptoForLogin(who);
       else await ensureCompartmentCrypto(who, targetComp);
     } catch (err) {
-      if (err?.code === 'SECURE_STORAGE_UNAVAILABLE' || err?.code === 'DECRYPT_FAILED') return { ok: false, code: err.code };
+      if (err?.code === 'SECURE_STORAGE_UNAVAILABLE' || err?.code === 'DECRYPT_FAILED') return { ok: false, code: err.code, pre_commit: true };
       return { ok: false, code: 'ENCRYPTION_UNAVAILABLE' };
     }
     const core = await loadMotifCore();
@@ -1733,7 +1764,7 @@ function createDesktopSolioMotif({
     try {
       result = await fn({ core, who, compartmentId: targetComp });
     } catch (err) {
-      // Carbon Q1: 보호기 부재 · 복호화 실패는 미처리 예외가 아니라 코드로 돌려준다
+      // Carbon Q1: 보호기 부재 · 복호화 실패는 미처리 예외가 아니라 코드로 돌려준다(원장 커밋 뒤 스냅샷 단계일 수 있어 pre_commit을 붙이지 않는다)
       if (err?.code === 'SECURE_STORAGE_UNAVAILABLE' || err?.code === 'DECRYPT_FAILED') return { ok: false, code: err.code };
       throw err;
     }
@@ -1746,7 +1777,9 @@ function createDesktopSolioMotif({
 
   // GB7/CB2: 공통 쓰기 게이트 — pending_wipe / pending_under_14_confirm / storage_frozen_under_14 / access_quarantined 원천 차단!
   // GA1 · A3: onBeforeLedgerFail은 원장 교체(writeEvents)가 성공하기 전에 실패했을 때만 같은 칸 잠금 안에서 부른다
-  async function appendEventsLocked(core, who, compartmentId, buildEventsFn, { allowDuringGuard = false, persistOpts = {}, onBeforeLedgerFail = null, markSyncDirty = false } = {}) {
+  // GA6: requireSameLogin(기본은 보호 상태 예외 경로가 아닌 일반 쓰기)이면 원장을 읽고 사건을 만든 뒤 디스크에 쓰기 직전에 계정을 다시 본다.
+  //      그사이 계정이 바뀌었으면 앞 계정의 쓰기를 확정하지 않는다
+  async function appendEventsLocked(core, who, compartmentId, buildEventsFn, { allowDuringGuard = false, persistOpts = {}, onBeforeLedgerFail = null, markSyncDirty = false, requireSameLogin = !allowDuringGuard } = {}) {
     return withFileLock(cLockOf(who.subjectHash, compartmentId), async () => {
       if (!sameLogin(who)) return { ok: false, code: 'AUTH_CHANGED' };
       const meta = await readMeta(who.subjectHash, compartmentId, who.initialAgeStatus);
@@ -1758,7 +1791,13 @@ function createDesktopSolioMotif({
           return { ok: false, code: 'UNDER_14_QUARANTINED' };
         }
       }
-      const events = await readEvents(who.subjectHash, compartmentId);
+      let events;
+      try {
+        events = await readEvents(who.subjectHash, compartmentId);
+      } catch (err) {
+        if (err?.code === 'SECURE_STORAGE_UNAVAILABLE' || err?.code === 'DECRYPT_FAILED') return { ok: false, code: err.code, pre_commit: true };
+        throw err;
+      }
       const curState = core.foldLedger(events, {
         subjectId: who.id,
         compartmentId,
@@ -1776,13 +1815,20 @@ function createDesktopSolioMotif({
         if (ledgerCommitted || typeof onBeforeLedgerFail !== 'function') return;
         await onBeforeLedgerFail().catch(() => {});
       };
+      // Pick r3 축 3: 암호화 · fsync · close를 기다리는 동안 계정이 바뀌어도 원장 rename 바로 앞에서 다시 보고 막는다.
+      // 이 고유 오류 객체만 AUTH_CHANGED로 바꾸고(객체 동일성), 그 밖의 오류는 그대로 올린다
+      const authAbort = requireSameLogin ? Object.assign(new Error('AUTH_CHANGED'), { code: 'AUTH_CHANGED' }) : null;
       try {
         const built = await buildEventsFn({ events, curState, meta });
         if (built?.error) { await failBeforeCommit(); return built.error; }
+        // Pick wiring r2 GA3: CAS 검증(WIPE_EPOCH_STALE 등 커밋 전 거절 코드)을 먼저 마친 뒤에도 meta.json 읽기 실패가 남으면 원장 쓰기를 막는다
+        if (meta?.[META_READ_FAILED]) { await failBeforeCommit(); return { ok: false, code: 'NOT_AVAILABLE' }; }
         const nextEvents = built.nextEvents || [...events, ...(built.append || [])];
+        if (requireSameLogin && !sameLogin(who)) { await failBeforeCommit(); return { ok: false, code: 'AUTH_CHANGED' }; }
         const userCommitted = persistOpts?.onLedgerCommitted;
         const persisted = await persistDerivedState(core, who, compartmentId, nextEvents, meta, {
           ...persistOpts,
+          ...(authAbort ? { beforeLedgerRename: () => { if (!sameLogin(who)) throw authAbort; } } : {}),
           onLedgerCommitted: () => {
             ledgerCommitted = true;
             if (typeof userCommitted === 'function') userCommitted();
@@ -1796,6 +1842,11 @@ function createDesktopSolioMotif({
         return { ok: true, ...persisted, extra: built.extra || {} };
       } catch (err) {
         await failBeforeCommit();
+        if (authAbort && err === authAbort) return { ok: false, code: 'AUTH_CHANGED' };
+        // 원장 교체 전에 발생한 보호기 부재 · 복호화 실패는 커밋 전 거절로 표시한다(원장 커밋 뒤 실패는 runAuthorized가 pre_commit 없이 반환)
+        if (!ledgerCommitted && (err?.code === 'SECURE_STORAGE_UNAVAILABLE' || err?.code === 'DECRYPT_FAILED')) {
+          return { ok: false, code: err.code, pre_commit: true };
+        }
         throw err;
       }
     }, { rootBoundary: storeDir });
@@ -2039,6 +2090,14 @@ function createDesktopSolioMotif({
     }, { compartmentId: input?.compartmentId, mutate: true });
   }
 
+  // Pick CAS(선택): expectedWipeEpoch · expectedLocalWipeSeq · expectedValue를 넘긴 호출만 잠금 안에서 지금 값과 대조한다. 넘기지 않는 기존 호출은 그대로다
+  function overlayCasError(input, curState, meta, gd, slotKey) {
+    if (typeof input?.expectedWipeEpoch === 'number' && Number.isFinite(input.expectedWipeEpoch) && (meta?.[META_READ_FAILED] || (Number(curState.wipe_epoch) || 0) !== input.expectedWipeEpoch)) return { ok: false, code: 'WIPE_EPOCH_STALE' };
+    if (typeof input?.expectedLocalWipeSeq === 'number' && Number.isFinite(input.expectedLocalWipeSeq) && (meta?.[META_READ_FAILED] || wipeFinalizedEpochOf(meta) !== input.expectedLocalWipeSeq)) return { ok: false, code: 'WIPE_EPOCH_STALE' };
+    if ((typeof input?.expectedValue === 'string' || input?.expectedValue === null) && (curState.domain_overlays?.[gd]?.[slotKey]?.value ?? null) !== input.expectedValue) return { ok: false, code: 'OVERLAY_CONFLICT' };
+    return null;
+  }
+
   async function upsertOverlay(input = {}) {
     return runAuthorized(async ({ core, who, compartmentId }) => {
       const gd = input?.guideDomain;
@@ -2052,7 +2111,9 @@ function createDesktopSolioMotif({
       }
       // GB10/GB11/B2: 건강 원사실 자동 sensitive_raw 격리 + 1길 안전 게이트 + 연령 단서 감지 전량 통과!
       const isHealthRaw = core.HEALTH_SENSITIVE_RAW_RE.test(value);
-      const res = await appendEventsLocked(core, who, compartmentId, ({ curState }) => {
+      const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => {
+        const cas = overlayCasError(input, curState, meta, gd, slotKey);
+        if (cas) return { error: cas };
         const ageSignal = core.detectAgeSignal(value);
         if (ageSignal.detected && ageSignal.signal === 'under_14_candidate') {
           return {
@@ -2123,7 +2184,7 @@ function createDesktopSolioMotif({
           payload: { guide_domain: gd, slot_key: slotKey, value },
         }));
         return { append };
-      });
+      }, { requireSameLogin: true });
       if (!res.ok) return res;
       if (res.extra?.blockedError) return res.extra.blockedError;
       const snap = await buildSnapshotFor(core, who, compartmentId);
@@ -2136,7 +2197,7 @@ function createDesktopSolioMotif({
       const gd = input?.guideDomain;
       const slotKey = typeof input?.slotKey === 'string' ? input.slotKey.trim() : '';
       if (!core.GUIDE_DOMAINS.includes(gd) || !slotKey) return { ok: false, code: 'VALUE' };
-      const res = await appendEventsLocked(core, who, compartmentId, ({ curState }) => ({
+      const res = await appendEventsLocked(core, who, compartmentId, ({ curState, meta }) => (cas => (cas ? { error: cas } : {
         append: [core.createEvent({
           id: `ev-${randomUUID().slice(0, 12)}`,
           ts: now(),
@@ -2146,7 +2207,7 @@ function createDesktopSolioMotif({
           wipe_epoch: curState.wipe_epoch,
           payload: { guide_domain: gd, slot_key: slotKey },
         })],
-      }));
+      }))(overlayCasError(input, curState, meta, gd, slotKey)), { requireSameLogin: true });
       if (!res.ok) return res;
       return buildSnapshotFor(core, who, compartmentId);
     }, { compartmentId: input?.compartmentId, mutate: true });
@@ -2583,6 +2644,9 @@ function createDesktopSolioMotif({
     return runAuthorized(async ({ core, who, compartmentId }) => {
       const pMeta = await readMeta(who.subjectHash, 'personal', who.initialAgeStatus);
       const cMeta = await readMeta(who.subjectHash, 'company', who.initialAgeStatus);
+      if (pMeta?.[META_READ_FAILED] || cMeta?.[META_READ_FAILED]) {
+        return { ok: false, code: 'NOT_AVAILABLE' };
+      }
       if (!pMeta.pending_under_14_confirm && !cMeta.pending_under_14_confirm) {
         return { ok: false, code: 'NO_PENDING_CONFIRM', message: '진행 중인 연령 보호 확인 요청이 없습니다.' };
       }
@@ -2598,7 +2662,8 @@ function createDesktopSolioMotif({
             await finalizeWipeLocked(core, who, comp, { requirePending: false, forceBumpEpoch: true, storageFrozenUnder14: true });
           }, { rootBoundary: storeDir });
         } else {
-          await appendEventsLocked(core, who, comp, ({ curState }) => ({
+          // Pick wiring r3 GA1: 칸별 저장 실패를 무시하지 않고 즉시 중단해 남은 칸의 확인 표식을 유지한다
+          const step = await appendEventsLocked(core, who, comp, ({ curState }) => ({
             append: [core.createEvent({
               id: `ev-${randomUUID().slice(0, 12)}`,
               ts: now(),
@@ -2609,6 +2674,7 @@ function createDesktopSolioMotif({
               payload: { purge: false },
             })],
           }), { allowDuringGuard: true, persistOpts: { allowClearUnder14Confirm: true } });
+          if (!step?.ok) return step;
           await revokeTokens(t => t.subject_hash === who.subjectHash && t.compartment_id === comp);
         }
         locallyHandled.push(comp);
@@ -3683,13 +3749,29 @@ function createDesktopSolioMotif({
         const remoteServerCascade = Array.isArray(remote.personalCascadeWipeIds) ? remote.personalCascadeWipeIds : [];
         const remoteCascadeIds = [...new Set([...remoteBundleCascade, ...remoteServerCascade])];
         const latestRemoteCascadeId = remoteCascadeIds.length ? remoteCascadeIds.at(-1) : null;
+        const rawRemoteMeta = remoteBundle?.meta && typeof remoteBundle.meta === 'object' ? remoteBundle.meta : {};
+        const serverSafety = remote.safetyFlags && typeof remote.safetyFlags === 'object' ? remote.safetyFlags : null;
+        const AGE_RANK_LOCAL = { unknown: 0, adult: 1, minor_14_18: 2, minor_under_14: 3 };
+        const rankAge = v => (Object.prototype.hasOwnProperty.call(AGE_RANK_LOCAL, v) ? AGE_RANK_LOCAL[v] : -1);
+        const mergedRemoteAge = rankAge(serverSafety?.age_status) > rankAge(rawRemoteMeta.age_status)
+          ? serverSafety.age_status
+          : rawRemoteMeta.age_status;
+        const mergedRemoteMeta = serverSafety
+          ? {
+            ...rawRemoteMeta,
+            ...(mergedRemoteAge !== undefined ? { age_status: mergedRemoteAge } : {}),
+            ...(rawRemoteMeta.minor_relocked || serverSafety.minor_relocked ? { minor_relocked: true } : {}),
+            ...(rawRemoteMeta.storage_frozen_under_14 || serverSafety.storage_frozen_under_14 ? { storage_frozen_under_14: true } : {}),
+            ...(rawRemoteMeta.access_quarantined || serverSafety.access_quarantined ? { access_quarantined: true } : {}),
+          }
+          : rawRemoteMeta;
         const remoteSide = {
           status: remote.status,
           compartmentId,
           wipeEpoch: remoteEpoch,
           lastWipeId: remote.lastWipeId ?? null,
           events: Array.isArray(remoteBundle?.events) ? remoteBundle.events : [],
-          meta: remoteBundle?.meta && typeof remoteBundle.meta === 'object' ? remoteBundle.meta : {},
+          meta: mergedRemoteMeta,
           personalCascadeWipeIds: remoteCascadeIds,
           // GA3 · CA6: 개인 칸 파기 에포크와 가장 최근 연쇄 파기 ID를 넘겨 그 뒤에 만든 회사 사본만 보호한다
           personalWipeEpoch: Math.max(Number(remote.personalWipeEpoch) || 0, Number(remoteBundle?.meta?.personal_wipe_epoch) || 0),
@@ -3778,13 +3860,16 @@ function createDesktopSolioMotif({
           }
         }
 
+        const nextAge = rankAge(mergedRemoteMeta.age_status) > rankAge(m.age_status || meta.age_status)
+          ? mergedRemoteMeta.age_status
+          : (m.age_status || meta.age_status);
         const nextMeta = {
           ...meta,
-          age_status: m.age_status || meta.age_status,
-          storage_frozen_under_14: !!(meta.storage_frozen_under_14 || m.storage_frozen_under_14),
-          access_quarantined: !!(meta.access_quarantined || m.access_quarantined),
-          // GA14: 병합으로 받은 미성년 재잠금을 영속화한다
-          minor_relocked: !!(meta.minor_relocked || m.minor_relocked || m.meta?.minor_relocked),
+          age_status: nextAge,
+          storage_frozen_under_14: !!(meta.storage_frozen_under_14 || m.storage_frozen_under_14 || mergedRemoteMeta.storage_frozen_under_14),
+          access_quarantined: !!(meta.access_quarantined || m.access_quarantined || mergedRemoteMeta.access_quarantined),
+          // GA14 · sync6 GG1: 병합 결과 및 서버 행 평문 safetyFlags(E2E 봉인 칸 포함)의 미성년 재잠금을 영속화한다
+          minor_relocked: !!(meta.minor_relocked || m.minor_relocked || m.meta?.minor_relocked || mergedRemoteMeta.minor_relocked),
         };
         const newlyQuarantined = !meta.access_quarantined && !meta.storage_frozen_under_14 && (nextMeta.access_quarantined || nextMeta.storage_frozen_under_14);
         const persisted = await persistDerivedState(core, who, compartmentId, m.events, nextMeta);

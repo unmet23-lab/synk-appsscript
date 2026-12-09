@@ -70,13 +70,13 @@ test('확정 문구표 핵심 문구와 링크가 각 허브 HTML에 정확히 �
   assert.match(brief, /24종 전체 표와 실무 핵심 8종 요약/);
   assert.match(brief, /https:\/\/blog\.naver\.com\/synkshift\/224508900227/);
   assert.match(brief, /https:\/\/yuhobuilds\.tistory\.com\/50/);
-  assert.match(brief, /property="og:image" content="https:\/\/synk\.im\/assets\/v11\/og\/ai-ko\.jpg"/);
+  assert.match(brief, /property="og:image" content="https:\/\/synk\.im\/assets\/v13\/og\/go-brief\.jpg\?v=[0-9a-f]{10}"/);
   assert.match(brief, /body class="theme-light accent-lapis"/);
 
   const pulse = files.get('pulse/index.html');
   assert.match(pulse, /<html lang="en" class="theme-dark">/);
   assert.match(pulse, /<meta name="theme-color" content="#000000">/);
-  assert.match(pulse, /property="og:image" content="https:\/\/synk\.im\/assets\/v11\/og\/studio-en\.jpg"/);
+  assert.match(pulse, /property="og:image" content="https:\/\/synk\.im\/assets\/v13\/og\/studio-en\.jpg\?v=[0-9a-f]{10}"/);
   assert.match(pulse, /AI models can look real\. We make them act\./);
   assert.match(pulse, /Explore the SYNK PULSE Casting Book/);
   assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/\?from=go-pulse/);
@@ -90,14 +90,14 @@ test('확정 문구표 핵심 문구와 링크가 각 허브 HTML에 정확히 �
   assert.match(yuho, /실전 AI &amp; 바이브 코딩 매뉴얼/);
   assert.match(yuho, /24종 전체 정리와 실무 핵심 8종 요약/);
   assert.match(yuho, /https:\/\/synk\.im\/ai\/book\/\?from=go-yuho/);
-  assert.match(yuho, /property="og:image" content="https:\/\/synk\.im\/assets\/v11\/og\/ai-ko\.jpg"/);
+  assert.match(yuho, /property="og:image" content="https:\/\/synk\.im\/assets\/v13\/og\/go-yuho\.jpg\?v=[0-9a-f]{10}"/);
   assert.match(yuho, /body class="theme-light accent-black"/);
 
   const idx = files.get('index.html');
   assert.match(idx, /SYNK 공식 채널 바로가기/);
   assert.match(idx, /SYNK 몽골 \(@synk\.mn\)/);
   assert.doesNotMatch(idx, /몽골어 사전예약/);
-  assert.match(idx, /property="og:image" content="https:\/\/synk\.im\/assets\/v11\/og\/home-ko\.jpg"/);
+  assert.match(idx, /property="og:image" content="https:\/\/synk\.im\/assets\/v13\/og\/home-ko\.jpg\?v=[0-9a-f]{10}"/);
   assert.match(idx, /href="\/go\/brief\/"/);
   assert.match(idx, /href="\/go\/pulse\/"/);
   assert.match(idx, /href="\/go\/yuho\/"/);
@@ -190,7 +190,10 @@ test('단일 <h1>과 prefers-reduced-motion, focus-visible, 조합 테마 안전
   assert.match(css, /\.sr-only/);
   assert.match(css, /body\.theme-dark\.accent-black/);
   assert.match(css, /body\.theme-light\.accent-coral/);
-  assert.match(css, /\/assets\/v11\/synk-sans-v11\.woff2/);
+  assert.match(css, /\/assets\/v13\/fonts\/SUIT\.woff2/);
+  assert.match(css, /\/assets\/v13\/fonts\/InterTight\.woff2/);
+  assert.doesNotMatch(css, /\/assets\/v11\//);
+  assert.match(css, /@media \(hover: hover\)/);
   for (const [rel, content] of files.entries()) {
     if (!rel.endsWith('.html')) continue;
     const h1Count = (content.match(/<h1[\s>]/g) || []).length;

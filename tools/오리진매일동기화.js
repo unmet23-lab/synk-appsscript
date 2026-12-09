@@ -67,8 +67,8 @@ function 안인가(폴더, file) {
   return 것 === 뿌리 || 것.startsWith(뿌리.endsWith(path.sep) ? 뿌리 : 뿌리 + path.sep);
 }
 
-/** 같은 파일이거나 한쪽이 다른 쪽의 안인가. */
-const 겹침 = (a, b) => 같은파일(a, b) || 안인가(a, b) || 안인가(b, a);
+/** 같은 파일이거나 한쪽이 다른 쪽의 안인가. 경로로 먼저 가려 불필요한 stat을 하지 않는다. */
+const 겹침 = (a, b) => 안인가(a, b) || 안인가(b, a) || 같은파일(a, b);
 
 const 객체인가 = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
@@ -125,20 +125,20 @@ function 자리정하기(o) {
   const 폴더들 = [
     ['판', 판.판폴더({ 폴더: o.판 })], ['판', 판.판폴더()],
     ...[o.원천, process.env.SYNK_ORIGIN_SERVER_COLLECT_DIR, path.join(공용, '.tmp', '오리진', '수집서버')].filter(Boolean).map((d) => ['원천', d]),
-    ...(o.수집함 ? [['수집함', o.수집함]] : []),
+    ...[o.수집함, process.env.SYNK_ORIGIN_INBOX_DIR].filter(Boolean).map((d) => ['수집함', d]),
     ...[저장소, 공용].flatMap((뿌리) => [path.join('docs', '오리진', '판'), path.join('docs', '오리진', '수집함'), 'docs', 'tools', 'tests'].map((d) => [d, path.join(뿌리, d)])),
   ];
-  const 자료줌 = 자료칸.some((k) => o[k]);
+  const 자료줌 = 자료칸.some((k) => o[k]) || Boolean(process.env.SYNK_ORIGIN_INBOX_DIR);
   const 운영상태보호 = 자료줌 && !o.상태;
   const 운영장부보호 = 자료줌 && !o.장부;
   const 장부 = path.resolve(o.장부 || path.join(공용, '.tmp', '오리진', '반응장부.jsonl'));
   const 상태 = 운영상태보호 ? null : path.resolve(o.상태 || 기본상태());
   const 쓸것 = (상태 ? [['상태', 상태], ['장부', 장부]] : [['장부', 장부]]).flatMap(([이름, f]) => [[이름, f], [`${이름} 잠금`, `${f}.lock`]]);
   for (const [이름, f] of 쓸것) {
-    const 읽는 = Object.entries(파일들).find(([, x]) => 같은파일(path.resolve(x), f));
-    if (읽는) throw new RSI.RSI오류(`${이름} 파일이 ${읽는[0]}과 같은 파일이다(읽는 자료를 덮지 않게 멈췄다)`);
     const 든 = 폴더들.find(([, d]) => 겹침(path.resolve(d), f));
     if (든) throw new RSI.RSI오류(`${이름} 파일이 ${든[0]} 폴더와 겹친다(읽는 자료를 덮지 않게 멈췄다)`);
+    const 읽는 = Object.entries(파일들).find(([, x]) => 같은파일(path.resolve(x), f));
+    if (읽는) throw new RSI.RSI오류(`${이름} 파일이 ${읽는[0]}과 같은 파일이다(읽는 자료를 덮지 않게 멈췄다)`);
     if (fs.statSync(f, { throwIfNoEntry: false })?.isDirectory()) throw new RSI.RSI오류(`${이름} 파일 자리가 폴더다`);
   }
   const 상태것 = 쓸것.filter(([이름]) => 이름.startsWith('상태')), 장부것 = 쓸것.filter(([이름]) => 이름.startsWith('장부'));
@@ -169,7 +169,7 @@ function 반응단계(o, 지금ms, 자리) {
 async function 수집단계(o, 지금ms) {
   try {
     for (const k of ['원천', '수집함']) if (o[k] && !fs.existsSync(path.resolve(o[k]))) throw new RSI.RSI오류(`--${k}의 자리가 없다`);
-    const 자리 = { ...고름(o, ['원천', '수집함']), 판: 판.판폴더({ 폴더: o.판 }) };
+    const 자리 = { ...(process.env.SYNK_ORIGIN_INBOX_DIR ? { 수집함: process.env.SYNK_ORIGIN_INBOX_DIR } : {}), ...고름(o, ['원천', '수집함']), 판: 판.판폴더({ 폴더: o.판 }) };
     let r, s;
     // 두 번 읽는 사이에 새 스냅샷이 들어오면 한 번 더 읽고, 그래도 다르면 다른 시점을 섞지 않는다.
     for (let i = 0; i < 2; i += 1) {
@@ -197,7 +197,7 @@ async function 수집단계(o, 지금ms) {
 async function SHIFT단계(o, 지금ms) {
   const 날 = RSI.한국날(지금ms);
   try {
-    if (Object.keys(o).some((k) => 자료칸.includes(k) && !k.startsWith('SHIFT')) && !o.SHIFT상태) {
+    if ((Object.keys(o).some((k) => 자료칸.includes(k) && !k.startsWith('SHIFT')) || Boolean(process.env.SYNK_ORIGIN_INBOX_DIR)) && !o.SHIFT상태) {
       return { 상태: '건너뜀', 까닭: '자료 자리를 따로 받았고 --SHIFT상태가 없어 운영 SHIFT 원장을 건드리지 않았다', 적재: 0, 점검: 0 };
     }
     const 적재 = require('./SHIFT적재분류.js');

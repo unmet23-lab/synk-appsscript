@@ -13,11 +13,11 @@ body[data-view="ledger"] .main-grid{display:none}
 
 /* ── 단추: 옛 이름 → 시그널 ── */
 .felt-button,.soft-button,.text-button,.add-button,.close-button,.file-button,.small-tab,.sample-button,.calendar-nav{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.felt-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border:0;border-radius:999px;background:var(--ink);color:var(--on-ink);font-size:15.5px;font-weight:600;white-space:nowrap;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12);transition:box-shadow .2s var(--ease),transform .12s var(--ease)}
-.felt-button:hover{box-shadow:inset 0 -2px 0 rgba(0,0,0,.12),0 0 0 3px color-mix(in srgb,var(--glow) 55%,transparent)}
-.felt-button:active{transform:scale(.97)}
+.felt-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border:0;border-radius:6px;background:var(--ink);color:var(--on-ink);font-size:15px;font-weight:600;white-space:nowrap;transition:background .16s var(--ease),color .16s var(--ease),transform .12s var(--ease)}
+.felt-button:hover{background:#FED027;color:#0A0A0A;box-shadow:none}
+.felt-button:active{transform:scale(.98)}
 .felt-button:disabled{background:transparent;color:var(--ink-3);box-shadow:inset 0 0 0 1px var(--line-2);cursor:not-allowed;transform:none}
-.soft-button,.file-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-2);font-size:15px;font-weight:550;white-space:nowrap;text-decoration:none}
+.soft-button,.file-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 16px;border:0;border-radius:6px;background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-2);font-size:14.5px;font-weight:550;white-space:nowrap;text-decoration:none}
 .soft-button:hover,.file-button:hover{background:var(--surface-2)}
 .soft-button:disabled{color:var(--ink-3);cursor:not-allowed;background:transparent}
 .soft-button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);box-shadow:none}
@@ -42,7 +42,7 @@ body[data-view="ledger"] .main-grid{display:none}
 .app-shell label[for]+input,.app-shell label[for]+textarea,.app-shell label[for]+select,dialog label[for]+input,dialog label[for]+textarea{margin-bottom:14px}
 .app-shell label.check-label,dialog label.check-label,.sheet label.check-label{display:flex;align-items:flex-start;gap:10px;margin:6px 0;font-weight:450;color:var(--ink-2);cursor:pointer}
 .check-label input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink)}
-.app-shell input:not([type=checkbox]):not([type=radio]):not([type=file]),.app-shell select,.app-shell textarea,dialog input:not([type=checkbox]):not([type=radio]):not([type=file]),dialog select,dialog textarea{width:100%;min-height:48px;padding:11px 14px;border:0;border-radius:14px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink);font:450 16px/1.5 var(--sans)}
+.app-shell input:not([type=checkbox]):not([type=radio]):not([type=file]),.app-shell select,.app-shell textarea,dialog input:not([type=checkbox]):not([type=radio]):not([type=file]),dialog select,dialog textarea{width:100%;min-height:46px;padding:10px 14px;border:0;border-radius:8px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink);font:450 16px/1.5 var(--sans)}
 .app-shell textarea,dialog textarea{min-height:110px;resize:vertical}
 .app-shell input:focus,.app-shell select:focus,.app-shell textarea:focus,dialog input:focus,dialog select:focus,dialog textarea:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--tint)}
 .app-shell input::placeholder,.app-shell textarea::placeholder,dialog input::placeholder,dialog textarea::placeholder{color:var(--ink-4)}
@@ -215,16 +215,16 @@ details[open]>summary{margin-bottom:12px}
 .heading-suffix{color:var(--ink-3)}
 .person-checkin-summary{margin:0;font-size:14px;color:var(--ink-3)}
 .person-tools{display:flex;gap:14px}
-.workspace .tabs{display:flex;flex-wrap:wrap;gap:2px;width:fit-content;max-width:100%;margin:0 0 22px;padding:4px;border-radius:999px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line)}
-.workspace .tab{min-height:38px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font-size:14.5px;font-weight:550;white-space:nowrap}
+.workspace .tabs{display:flex;flex-wrap:wrap;gap:2px;width:fit-content;max-width:100%;margin:0 0 22px;padding:3px;border-radius:8px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line)}
+.workspace .tab{min-height:36px;padding:0 14px;border:0;border-radius:6px;background:transparent;color:var(--ink-2);font-size:14px;font-weight:550;white-space:nowrap}
 .workspace .tab.active,.workspace .tab[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}
 /* 휴대폰 폭에서 사람 수첩 탭 넷이 두 줄로 꺾이지 않게 같은 너비 네 칸으로 둔다(2026-10-21). */
 @media (max-width:480px){.workspace .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.workspace .tab{padding:0 4px;font-size:13.5px}}
 .tab-panel{min-width:0}
 .subheading,.section-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
 .subheading h3,.section-heading h3,.section-heading h4{margin:0;font-size:18px;font-weight:650}
-.import-tabs{display:inline-flex;gap:2px;margin:0 0 14px;padding:4px;border-radius:999px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line)}
-.small-tab{min-height:36px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font-size:14px;font-weight:550}
+.import-tabs{display:inline-flex;gap:2px;margin:0 0 14px;padding:3px;border-radius:8px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line)}
+.small-tab{min-height:36px;padding:0 14px;border:0;border-radius:6px;background:transparent;color:var(--ink-2);font-size:14px;font-weight:550}
 .small-tab.active,.small-tab[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
 .speaker-details,.memory-personalization,.care-plan-details,.draft-details,.followup-add,.memory-card-builder,.quick-event-fields,.person-details,.push-alternative,.care-focus-basis{margin:12px 0;padding:14px 16px;border-radius:var(--r-md);background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line)}
 .speaker-grid{display:grid;gap:8px}

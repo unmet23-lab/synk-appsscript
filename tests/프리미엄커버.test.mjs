@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   커버SVG만들기, 안전선검사, 어도비조립스크립트만들기, 커버만들기, 어도비감지, layoutCover, wrapText, xmlEscape, parseArgs, main,
-  PRESETS, SAFE, W, H, CoverError, JSX_TEMPLATE, stripJpegMetadata, 래스터서명검사, charEm, measure,
+  PRESETS, DEFAULT_PRESET, SAFE, W, H, CoverError, JSX_TEMPLATE, stripJpegMetadata, 래스터서명검사, charEm, measure,
   stripPngMetadata, stripWebpMetadata, exifOrientation, backgroundHref, defaultRender, presetOf, 경로열쇠, JSX_BOM,
 } from '../tools/프리미엄커버.mjs';
 
@@ -33,8 +33,33 @@ const 가짜그림 = { png: 가짜PNG, jpg: 가짜JPG, jpeg: 가짜JPG, webp: �
 const 가짜렌더 = (calls) => async ({ svg, outPath, width, height, format }) => { calls.push({ svg, width, height, format }); fs.writeFileSync(outPath, 가짜그림[format]); return { renderer: '시험' }; };
 const 감지없음 = () => ({ photoshop: { 설치: false, 판: null }, illustrator: { 설치: false, 판: null }, 띄움: false });
 
-test('세 프리셋 모두 1080×1920 SVG를 만들고 모든 글자가 cover916 안전선(상 150 · 하 320 · 좌우 70) 안에 든다', () => {
+test('모든 프리셋이 1080×1920 SVG를 만들고 안전선(cover916)과 WCAG 대비를 지킨다', async () => {
+  const parseHex = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lumRgb = (rgb) => {
+    const [r, g, b] = rgb.map((ch) => {
+      const v = ch / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrastRgb = (a, b) => {
+    const [l1, l2] = [lumRgb(a), lumRgb(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+  const blend = (fg, bg, alpha) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
+  const scrimAlphaAt = (y) => {
+    const t = Math.max(0, Math.min(1, (y - 900) / 1020));
+    const stops = [[0, 0], [0.2, 0.65], [0.55, 0.8], [1, 0.9]];
+    for (let i = 1; i < stops.length; i++) {
+      if (t <= stops[i][0]) {
+        const [t0, a0] = stops[i - 1], [t1, a1] = stops[i];
+        return a0 + ((t - t0) / (t1 - t0)) * (a1 - a0);
+      }
+    }
+    return 0.9;
+  };
   for (const preset of Object.keys(PRESETS)) {
+    const P = PRESETS[preset];
     const r = 커버SVG만들기({ preset, 제목: '한국어 진짜 억양, 15초면 들린다', 부제: 'Сайн байна уу · 안녕하세요', 배지: 'TOP 5' });
     assert.ok(r.안전선.ok, `${preset}: ${JSON.stringify(r.안전선.위반)}`);
     assert.match(r.svg, /<svg [^>]*width="1080" height="1920" viewBox="0 0 1080 1920"/);
@@ -44,7 +69,44 @@ test('세 프리셋 모두 1080×1920 SVG를 만들고 모든 글자가 cover916
       assert.ok(b.x >= SAFE.side && b.x + b.w <= W - SAFE.side, `${preset} ${b.role} x`);
       assert.ok(b.y >= SAFE.top && b.y + b.h <= H - SAFE.bottom, `${preset} ${b.role} y`);
     }
+    // 1) 무배경 팔레트 대비 검증
+    assert.ok(contrastRgb(parseHex(P.text), parseHex(P.bgBottom)) >= 4.5, `${preset} 무배경 text/bgBottom 대비`);
+    assert.ok(contrastRgb(parseHex(P.sub), parseHex(P.bgBottom)) >= 4.5, `${preset} 무배경 sub/bgBottom 대비`);
+    const minBadge = preset === 'pulse-ad' ? 3.0 : 4.5;
+    assert.ok(contrastRgb(parseHex(P.badgeText), parseHex(P.accent)) >= minBadge, `${preset} badgeText/accent 대비`);
+    // 2) GA1: 최악 실사 배경(어두운 프리셋=#ffffff, 밝은 프리셋=#000000) + scrimBottom 합성 기준선 대비 >= 4.5
+    const worstBg = lumRgb(parseHex(P.scrim)) < 0.5 ? [255, 255, 255] : [0, 0, 0];
+    const titleBox = r.layout.boxes.find((b) => b.role === 'title');
+    const subBox = r.layout.boxes.find((b) => b.role === 'subtitle');
+    const titleBaseY = titleBox.y + titleBox.fontSize * 0.86;
+    const subBaseY = subBox.y + subBox.fontSize * 0.86;
+    assert.ok(contrastRgb(parseHex(P.text), blend(parseHex(P.scrim), worstBg, scrimAlphaAt(titleBaseY))) >= 4.5, `${preset} 최악 배경+스크림 title 대비`);
+    assert.ok(contrastRgb(parseHex(P.sub), blend(parseHex(P.scrim), worstBg, scrimAlphaAt(subBaseY))) >= 4.5, `${preset} 최악 배경+스크림 sub 대비`);
   }
+  // 현역 기본 프리셋(pulse) · 팀별 프리셋(rivet · noctin) · label 구분 · opalin 폐기 안내 확인
+  assert.equal(DEFAULT_PRESET, 'pulse');
+  assert.equal(PRESETS['pulse-ad'].label, 'PULSE AD');
+  assert.equal(PRESETS.opalin.deprecated, true);
+  const def = 커버SVG만들기({ 제목: '기본 PULSE 커버', 배지: 'LIVE' });
+  assert.equal(def.layout.preset, 'pulse');
+  assert.ok(def.svg.includes('SYNK LAB × PULSE'));
+  assert.ok(커버SVG만들기({ preset: 'rivet', 제목: 'RIVET 커버' }).svg.includes('SYNK LAB × RIVET'));
+  assert.ok(커버SVG만들기({ preset: 'noctin', 제목: 'NOCTIN 커버' }).svg.includes('SYNK LAB × NOCTIN'));
+  assert.equal(presetOf('rivet'), PRESETS.rivet);
+  assert.equal(presetOf('noctin'), PRESETS.noctin);
+  assert.equal(presetOf('pulse'), PRESETS.pulse);
+  assert.equal(presetOf('opalin'), PRESETS.opalin);
+  const dir = tmp();
+  try {
+    const cliLogs = [];
+    assert.equal(await main(['--제목', 'CLI 기본값', '--출력', path.join(dir, 'def.svg'), '--json'], { log: (x) => cliLogs.push(String(x)), err: () => {} }), 0);
+    const cliOut = JSON.parse(cliLogs.at(-1));
+    assert.equal(cliOut.preset, 'pulse');
+    assert.equal(cliOut.프리셋안내, undefined);
+    const legOut = await 커버만들기({ preset: 'opalin', 제목: '옛 호환', 출력: path.join(dir, 'leg.svg') });
+    assert.match(legOut.프리셋안내, /은퇴/);
+    assert.equal(legOut.exifOrientationRotated, undefined);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('XML 특수 문자와 제어 문자는 완전히 이스케이프된다 — 제목이 SVG를 깨거나 태그를 끼워 넣지 못한다', () => {

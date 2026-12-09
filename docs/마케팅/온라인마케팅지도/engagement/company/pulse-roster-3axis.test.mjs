@@ -340,8 +340,10 @@ test('HTTP: 예전 일반 모델로 진행 중인 방(F01)도 계속 제안 · �
 test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버가 image/webp로 내주고, 셸 캐시에 들어 있다',async t=>{
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js');
   assert.ok(server.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];"));
+  assert.ok(server.includes("for(const team of ['rivet','noctin'])files['/pulse-app/assets/casting/logo-'+team+'.svg']=['public/pulse-app/assets/casting/logo-'+team+'.svg','image/svg+xml'];"));
   assert.ok(sw.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v92-2teams-3solos-20261209';/);
+  assert.ok(sw.includes("for(const team of ['rivet','noctin'])FILES.push(BASE+'assets/casting/logo-'+team+'.svg');"));
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v93-idol-logos-20261209';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){
@@ -350,5 +352,12 @@ test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버�
     const response=await fetch(`${f.base}/pulse-app/assets/casting/ip/${file}`),bytes=Buffer.from(await response.arrayBuffer());
     assert.equal(response.status,200,file);assert.match(response.headers.get('content-type')||'',/^image\/webp/,file);assert.ok(bytes.equals(disk),`${file}: same bytes`);
   }
+  for(const team of ['rivet','noctin']){
+    const file=`logo-${team}.svg`,path=new URL(`assets/casting/${file}`,appDir);assert.ok(existsSync(path),file);
+    const disk=readFileSync(path);assert.match(disk.toString('utf8'),/^<svg\b/,file);
+    const response=await fetch(`${f.base}/pulse-app/assets/casting/${file}`),bytes=Buffer.from(await response.arrayBuffer());
+    assert.equal(response.status,200,file);assert.match(response.headers.get('content-type')||'',/^image\/svg\+xml/,file);assert.ok(bytes.equals(disk),`${file}: same bytes`);
+  }
   assert.equal((await fetch(`${f.base}/pulse-app/assets/casting/ip/other.webp`)).status,404,'목록 밖 파일은 내주지 않는다');
+  assert.equal((await fetch(`${f.base}/pulse-app/assets/casting/logo-opalin.svg`)).status,404,'해체 팀 로고는 내주지 않는다');
 });

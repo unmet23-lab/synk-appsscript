@@ -618,7 +618,7 @@ test('대학 탭: 목록에서 자세히, 내 조건에서 넣은 값이 결과�
   app.click('studyCompare', '[data-id="example-b-lang"]');
   assert.match(app.announcer.textContent, /비교에서 뺐어요. 지금 1곳을 담았어요/);
   app.click('nav', '[data-page="profile"]');
-  assert.match(pageText(app), /「내 조건」\(한국어 · 성적 · 준비한 돈\)과 「다가오는 날」은 계정에 저장되지 않고/);
+  assert.match(pageText(app), /「내 조건」\(한국어, 성적, 준비한 돈\)과 「다가오는 날」은 계정에 저장되지 않고/);
   app.click('clear');
   assert.equal(app.record(STUDY_KEY), undefined, '이 탭의 자료를 지우면 내 조건도 지운다');
 });
@@ -703,7 +703,7 @@ test('실제 과정이 있으면 유학 첫 화면과 찾기는 연습 예시(�
     source: { title: { ko: '시험대학교 모집 요강', en: 'Test University admissions guide' }, url: 'https://example.ac.kr/guide.pdf' }, checkedAt: '2026-11-21', postedAt: '2026-11-21' };
   const app = await boot(t, { raw: studyGoalDocument(), publicWeb: false, programs: [...studyData.PROGRAMS.filter(program => program.example), real] });
   const home = pageText(app);
-  assert.match(home, /대학을 둘러보고 과정 하나를 골라요/);
+  assert.match(home, /대학을 둘러보고 과정 하나를 골라 보세요/);
   assert.match(home, /대학이 공개한 모집요강으로 과정을 비교합니다/);
   assert.doesNotMatch(home, /연습 예시|예시대학 [AB]/);
   assert.ok(app.root.querySelector('.home-grid.is-one'), '공식 안내 한 묶음만 남아 한 칸으로 편다');
@@ -717,12 +717,12 @@ test('실제 과정이 있으면 유학 첫 화면과 찾기는 연습 예시(�
   assert.equal(app.root.querySelector('details.practice'), null, '연습 예시 묶음이 없다');
   assert.ok(app.root.querySelector('button.sx-entry-btn'), '유학 입구 카드');
   // 머리글도 공고 · 연습 예시 대신 대학으로 잇는다(전체 거르기는 그대로)
-  assert.match(pageText(app), /대학이 공개한 모집요강으로 과정을 비교합니다/);
-  assert.doesNotMatch(pageText(app), /공고와 연습 예시를 구분해서 봐요/);
+  assert.match(pageText(app), /대학이 공개한 모집요강으로 과정을 비교해요/);
+  assert.doesNotMatch(pageText(app), /실제 공고와 연습 예시를 구분해서 봐요/);
   app.click('filter', '[data-id="all"]');
   assert.doesNotMatch(pageText(app), /예시대학 [AB]/);
   assert.match(pageText(app), /예시공고A/);
-  assert.match(pageText(app), /공고와 연습 예시를 구분해서 봐요/);
+  assert.match(pageText(app), /실제 공고와 연습 예시를 구분해서 봐요/);
 });
 
 test('오늘(유학): 과정을 고르면 둘째 도장이 지금이 되고, 원서를 냈다고 표시하면 셋째 도장이 지금이 된다', async t => {
@@ -732,7 +732,7 @@ test('오늘(유학): 과정을 고르면 둘째 도장이 지금이 되고, 원
   const stamps = () => app.root.querySelectorAll('li.stamp').map(li => (li.getAttribute('class').match(/\bis-(done|now|next)\b/) || [])[1]);
   const title = () => app.root.querySelector('h1.page-title').textContent.replace(/\s+/g, ' ').trim();
   assert.deepEqual(stamps(), ['now', 'next', 'next']);
-  assert.equal(title(), '오늘은 여기부터예요. 대학을 둘러보고 과정 하나를 골라요.');
+  assert.equal(title(), '오늘은 여기부터 시작해요. 대학을 둘러보고 과정 하나를 골라 보세요.');
   app.click('nav', '[data-page="univ"]');
   app.click('univOpen', `[data-id="${program.id}"]`);
   app.click('pathPick', `[data-id="${program.id}"]`);
@@ -1656,7 +1656,7 @@ test('번역 초안: 한도 · 쉼 · 대조 실패를 알리고, 계정이 바�
   fillTranslate(third);
   third.click('trSend');
   await settle();
-  assert.match(pageText(third), /다시 옮겨 견주지 못했어요\. 초안은 이 화면에 남아 있으니 원문과 직접 견줘 보세요/);
+  assert.match(pageText(third), /다시 옮겨 비교하지 못했어요\. 초안은 이 화면에 남아 있으니 원문과 직접 비교해 보세요/);
   assert.match(pageText(third), /번역 초안 — 번역본이 아니에요/);
   third.switchOwner('other-account');
   await settle();
@@ -2035,7 +2035,7 @@ test('내 날짜: 입구는 「한국에서 유학 중」 카드에만 있고, �
   app.click('nav', '#sd-back');
   assert.match(app.root.querySelector('#sd-entry').textContent, /체류 기간 D-212/);
   app.click('nav', '[data-page="profile"]');
-  assert.match(pageText(app), /「내 날짜」\(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일\)는 계정에 저장되지 않고 이 탭에만 있어요/);
+  assert.match(pageText(app), /「내 날짜」\(체류 기간, TOPIK 유효기간, 시간제 취업 시간, 할 일\)는 계정에 저장되지 않고 이 탭에만 남아요/);
   app.click('clear');
   assert.equal(app.record(SETTLE_KEY), undefined, '「이 탭의 PATH 데이터 지우기」가 내 날짜도 지운다');
 });

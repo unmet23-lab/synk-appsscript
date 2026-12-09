@@ -1,8 +1,8 @@
-import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs?v=3';
+import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs?v=4';
 import {
   localDateKey, roleById, tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes,
   addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink, pickFromSearch, openTaskState,
-} from './core.mjs?v=3';
+} from './core.mjs?v=4';
 
 const app = document.getElementById('app');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -282,6 +282,7 @@ function renderFill() {
       fields,
       exampleBtn,
       h('p', { class: 'step' }, '2  프롬프트를 복사해 ChatGPT에 붙여 넣습니다'),
+      baMini(task),
       preview,
       copyBtn,
       copyNote,
@@ -385,12 +386,33 @@ function renderDone() {
   );
 }
 
-/** 체험을 마친 뒤 팀 단위 교육과 출강 안내 */
+/** 복사 전에 보는 전후 차이: 짧게 물었을 때의 한계와 이 구조로 넣었을 때의 변화 */
+function baMini(task) {
+  const ba = task.beforeAfter;
+  if (!ba) return null;
+  return h('div', { class: 'ba-mini' },
+    h('p', { class: 'ba-mini-head' }, '복사 전에 확인하는 전후 차이'),
+    h('div', { class: 'ba-mini-grid' },
+      h('div', { class: 'ba-mini-col bad' },
+        h('p', { class: 'ba-mini-label' }, '그냥 짧게 물었을 때'),
+        h('p', { class: 'ba-mini-ask' }, `「${ba.vagueAsk}」`),
+        h('p', { class: 'ba-mini-text' }, ba.vagueProblem)),
+      h('div', { class: 'ba-mini-col good' },
+        h('p', { class: 'ba-mini-label' }, '이 구조로 복사해 넣었을 때'),
+        h('p', { class: 'ba-mini-text' }, ba.structuredGain))));
+}
+
+/** 체험을 마친 뒤 두 갈래: 매일 자동으로 돌리는 솔리오, 팀 단위 교육과 출강 안내 */
 function nextHelp() {
-  return h('div', { class: 'next-help' },
-    h('p', { class: 'next-help-head' }, '팀 실무에 맞춘 AI 실습과 자동화 교육도 확인하세요'),
-    h('p', { class: 'next-help-text' }, 'SYNK 아카데미 대표 강사가 직접 진행하는 7개 실무 커리큘럼과 출강 안내를 확인할 수 있습니다.'),
-    h('a', { class: 'secondary next-help-link', href: lectureLink(location.search) }, '맞춤 AI 교육 및 출강 안내 보기'));
+  return h('div', { class: 'next-help next-grid' },
+    h('div', { class: 'next-card solio' },
+      h('p', { class: 'next-help-head' }, '이 업무를 매일 자동으로 돌리려면'),
+      h('p', { class: 'next-help-text' }, '매번 프롬프트를 복사하지 않고 1인 AI 사무실 PC 앱 솔리오와 SYNK 모티프로 반복 업무와 답장을 이어서 처리할 수 있습니다.'),
+      h('a', { class: 'primary next-help-link', href: '/shift/solio/?from=ai-one-task' }, '솔리오 PC 앱 자세히 보기')),
+    h('div', { class: 'next-card academy' },
+      h('p', { class: 'next-help-head' }, '팀 실무에 맞춘 AI 실습과 자동화 교육도 확인하세요'),
+      h('p', { class: 'next-help-text' }, 'SYNK 아카데미 대표 강사가 직접 진행하는 7개 실무 커리큘럼과 출강 안내를 확인할 수 있습니다.'),
+      h('a', { class: 'secondary next-help-link', href: lectureLink(location.search) }, '맞춤 AI 교육 및 출강 안내 보기')));
 }
 
 function clearAll() {

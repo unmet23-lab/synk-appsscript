@@ -34,7 +34,7 @@
 </header>
 
 <main id="main" class="main" tabindex="-1">
-  <section class="boot" id="boot" aria-live="polite">
+  <section class="boot" id="boot" role="status" aria-live="polite">
     <p class="boot-line">모티프를 불러오는 중입니다.</p>
   </section>
 
@@ -83,6 +83,7 @@
   </div>
 
   <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+  <p class="sr-only" id="turnStatus" role="status" aria-live="polite"></p>
 </main>
 
 <div class="scrim" id="scrim" hidden></div>

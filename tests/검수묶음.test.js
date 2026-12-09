@@ -1049,7 +1049,7 @@ test('카본 작성 화면(판 6~9 봉인 사슬 재생)도 독립 아르곤·Fa
   assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: '카본' }, [], { 판: 9 }), /화면 구현에만/);
   assert.throws(() => 증명.정책만들기({ 종류: '화면', 작성자: '카본' }, [], { 판: 5 }), /판 6~9/);
   assert.throws(() => 증명.정책만들기({ 종류: '화면', 작성자: '카본', GPT구독: '종료', 사유: '시험' }, [], { 판: 9 }), /Claude 작업/);
-  assert.deepEqual(증명.정책만들기({ 종류: '백엔드', 작성자: 'GPT' }, []).필수, ['GPT', 'Claude']);
+  assert.deepEqual(증명.정책만들기({ 종류: '백엔드', 작성자: 'GPT' }, [], { 판: 10 }).필수, ['GPT', 'Claude']);
   const r = 임시저장소(t, { 'view.html': '<p>옛</p>\n' }); r.쓰기('view.html', '<p>새</p>\n');
   const { 폴더, 목록 } = await api.준비하기({ 이름: 'carbon-screen', 폴더: r.출력, 저장소: r.저장소, 종류: '화면', 작성자: '카본', 바탕: r.바탕, 정책판: 9 });
   assert.equal(목록.정책.작성자, '카본');
@@ -1171,7 +1171,7 @@ test('몫 0 경계: 사전 0이면 호출하지 않고, 정상 답을 받은 뒤
 
 test('GPT 작성은 외부 Claude 응답 필요, 한도 실패 원문만 대체 사유', async t => {
   const api = await tool(), r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const { 폴더, 목록 } = await api.준비하기({ 이름: 'gpt-owner', 폴더: r.출력, 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕 });
+  const { 폴더, 목록 } = await api.준비하기({ 이름: 'gpt-owner', 폴더: r.출력, 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕, 정책판: 10 });
   await api.GPT보내기(폴더, 목록, { call: 답하기(), 몫: 몫충분 }); assert.equal(api.검수확인(폴더).통과, false);
   const missing = api.집계하기(목록, [], api.지적표읽기(폴더), api.결과들읽기(폴더, 목록, 'GPT'));
   assert.equal(missing.한줄, 'GPT 0건(반영 0) · Claude 미실행'); assert.equal(missing.배포조건충족, false);
@@ -1313,7 +1313,7 @@ test('GPT 보내기: 아르곤과 같은 묶음·대조로 GPT-<묶음>.json과 
   const { 준비하기, 아르곤보내기, GPT보내기, 지적표읽기, 처리하기, 집계하기, 묶음상태들 } = await tool();
   const r = 임시저장소(t, { 'src/app.js': 'export const b = 2;\n' });
   r.쓰기('src/app.js', 'export const b = 3;\n');
-  const { 폴더, 목록 } = await 준비하기({ 이름: 'gpt', 폴더: r.출력, 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const { 폴더, 목록 } = await 준비하기({ 이름: 'gpt', 폴더: r.출력, 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10 });
   const 몫 = () => ({ 주간: 0.99 });
   const 받은 = [];
   const gpt = async a => { 받은.push(a); return 답하기([지적하나('src/app.js:1'), 지적하나('src/app.js:1', 'P2')])(a); };
@@ -1903,7 +1903,7 @@ const 다시답하기 = (지적 = [], 풀림 = {}) => async ({ prompt }) => {
 
 test('추가 검수자의 유효한 재확인도 집계하되 필수 검수와 입력 대조는 유지한다', async t => {
   const api = await tool(), r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const first = await api.준비하기({ 이름:'extra-first', 폴더:path.join(r.뿌리,'first'), 저장소:r.저장소, 종류:'백엔드', 작성자:'GPT', 바탕:r.바탕 });
+  const first = await api.준비하기({ 이름:'extra-first', 폴더:path.join(r.뿌리,'first'), 저장소:r.저장소, 종류:'백엔드', 작성자:'GPT', 바탕:r.바탕, 정책판: 10 });
   await api.GPT보내기(first.폴더,first.목록,{call:답하기(),몫:몫충분});
   const send = async (p,who,answer) => api.검수받기(p.폴더,who,'A',(await answer({prompt:fs.readFileSync(path.join(p.폴더,'묶음-A.txt'),'utf8')})).text);
   await send(first,'Claude',답하기()); await api.아르곤보내기(first.폴더,first.목록,{call:답하기([지적하나('a.js:1')]),몫:몫충분});
@@ -2098,7 +2098,7 @@ test('판 6 · 7로 봉인한 Claude 백엔드: 그록 없이 GPT → 아르곤 
   const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 7, ...덧 });
   // ① 판 7 — 필수는 GPT 하나, 차례는 GPT → 아르곤 → Fable
   const a = await 준비('p7-sub');
-  assert.equal(증명.정책판, 10); assert.equal(a.목록.정책.판, 7); assert.deepEqual(a.목록.정책.필수, ['GPT']); assert.deepEqual(증명.실제필수(a.목록.정책), ['GPT']);
+  assert.equal(증명.정책판, 11); assert.equal(a.목록.정책.판, 7); assert.deepEqual(a.목록.정책.필수, ['GPT']); assert.deepEqual(증명.실제필수(a.목록.정책), ['GPT']);
   assert.deepEqual(증명.대체순서(a.목록.정책), ['GPT', '아르곤', 'Fable']);
   assert.equal(증명.필수글(a.목록.정책), 'GPT(한도가 없으면 생략 · 로그인으로 막히면 아르곤 → Fable)');
   assert.deepEqual(증명.대신할검수자(a.목록.정책, 'GPT'), ['GPT', '아르곤', 'Fable']);
@@ -2138,8 +2138,8 @@ test('판 6 · 7로 봉인한 Claude 백엔드: 그록 없이 GPT → 아르곤 
   assert.deepEqual(증명.대신할검수자(증명.정책만들기({ 종류: '백엔드' }, [], { 판: 5 }), '아르곤'), ['아르곤', 'Fable']);
   // 옛 지적표의 그록 출처 지적도 다시 검수자는 정책의 첫 검수자다
   assert.deepEqual(증명.다시검수자들(a.목록.정책, [{ 출처: '그록' }]), ['GPT']);
-  // ⑤ 끝난 작업 한정 판(3 · 4)과 미래 판(11), 사용자지정 · 담당예외는 받지 않는다
-  for (const 판 of [3, 4, 11]) assert.throws(() => 증명.정책만들기({ 종류: '백엔드' }, [], { 판 }), /모르는 검수 정책 판/);
+  // ⑤ 끝난 작업 한정 판(3 · 4)과 미래 판(12), 사용자지정 · 담당예외는 받지 않는다
+  for (const 판 of [3, 4, 12]) assert.throws(() => 증명.정책만들기({ 종류: '백엔드' }, [], { 판 }), /모르는 검수 정책 판/);
   assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 담당예외: 'topik-writing-semantic-20261028' }, []), /담당예외는 그 작업이 끝나 받지 않는다/);
   assert.throws(() => 증명.정책만들기({ 종류: '화면', 사용자지정: 'x.json' }, [], { 판: 8 }), /사용자지정 · 담당예외는 그 작업이 끝나 받지 않는다/);
 });
@@ -2147,7 +2147,7 @@ test('판 6 · 7로 봉인한 Claude 백엔드: 그록 없이 GPT → 아르곤 
 test('정책 판 8 · 9 · 10: 새 Claude 백엔드 묶음은 GPT → 아르곤 → Fable — 아르곤이 낸 지적을 다시 볼 때 아르곤이 막히면 바로 Fable', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const a = await api.준비하기({ 이름: 'p8', 폴더: path.join(r.뿌리, 'p8'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const a = await api.준비하기({ 이름: 'p8', 폴더: path.join(r.뿌리, 'p8'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10 });
   assert.equal(a.목록.정책.판, 10); assert.deepEqual(a.목록.정책.필수, ['GPT']);
   assert.deepEqual(증명.대체순서(a.목록.정책), ['GPT', '아르곤', 'Fable']);
   assert.equal(증명.필수글(a.목록.정책), 'GPT(한도가 없으면 생략 · 로그인으로 막히면 아르곤 → Fable)');
@@ -2198,10 +2198,10 @@ test('보이는 이름(11-16): 화면 · md 글은 카본으로 바꾸고, 지�
 test('GPT 한도 생략(11-18): GPT가 한도로 막힌 고리는 GPT 몫을 생략으로 치고 대신 보는 검수자를 요구하지 않는다 — 로그인 막힘은 전처럼 대신, GPT 작성의 Claude 자리는 그대로, 다시 볼 GPT 지적은 Claude 반영으로 닫힌다', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, ...덧 });
+  // ① Claude 백엔드(판 10 봉인 재생): 한도면 카본 없이 통과하고, 집계도 막지 않으며 「생략(한도 없음)」으로 보인다
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10, ...덧 });
   const 한도 = async () => { throw new Error('GPT quota — 몫이 남은 Pro 계정이 없다(모두 주간이나 5시간 100%)'); };
   const 로그인 = async () => { throw new Error('GPT login 필요 — not logged in'); };
-  // ① Claude 백엔드: 한도면 카본 없이 통과하고, 집계도 막지 않으며 「생략(한도 없음)」으로 보인다
   const a = await 준비('skip-claude');
   const 알림 = [];
   const ga = await api.GPT보내기(a.폴더, a.목록, { call: 한도, 몫: 몫충분, 알리기: m => 알림.push(m) });
@@ -2259,7 +2259,7 @@ test('GPT 한도 생략 후속(11-18 GA1~GA7): 까닭 글 · 옛 90% 기록 · �
   assert.equal(증명.한도생략증거(증명.막힘증거('GPT', 'GPT quota — 몫이 남은 Pro 계정이 없다(모두 주간이나 5시간 100%)')), true);
   assert.equal(증명.한도생략증거(증명.막힘증거('GPT', 'GPT login 필요 — not logged in')), false);
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, ...덧 });
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10, ...덧 });
   const o = await 준비('old-90');
   await api.GPT보내기(o.폴더, o.목록, { call: async () => { throw new Error('GPT quota — 주간 90% 아래인 Pro 계정이 없다'); }, 몫: 몫충분 });
   assert.match(api.검수확인(o.폴더).사유.join(' / '), /필수 아르곤 검수 미완료.*GPT 검수가 한도·로그인으로 막혀 대신/, '옛 90% 기록은 생략이 아니라 전처럼 대신 차례');
@@ -2407,7 +2407,7 @@ test('GPT 골라부르기(11-18 설계 검토): 사진 한 장 · 부르는 중 
   }
   // 12: 한 계정만 본 한도 기록(codex의 날 한도 글)은 검수확인 · 집계에서 생략이 아니라 대신 차례다
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10 });
   const 날 = await 준비('raw-quota');
   await api.GPT보내기(날.폴더, 날.목록, { call: async () => { throw new Error("GPT 한도(quota) — You've hit your usage limit"); }, 몫: 몫충분 });
   assert.match(api.검수확인(날.폴더).사유.join(' / '), /GPT 검수가 한도·로그인으로 막혀 대신/);
@@ -2775,7 +2775,7 @@ test('GPT 골라부르기 · API 크레딧 길(12-02): 모든 Pro 계정이 100%
 test('API 크레딧 길의 결과(12-02): 성공한 묶음은 몫 칸이 비어 막힘으로 판정되지 않고 확인을 통과하며 「GPT(API 크레딧 · 조직)」와 어림 달러가 집계에 적힌다 · 실패한 묶음은 생략(한도 없음)으로 끝난다', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, ...덧 });
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10, ...덧 });
   const API답 = async x => ({ ...(await 답하기()(x)), ...API결과(), 몫: { 앞: null, 뒤: null } });
   // 성공
   const a = await 준비('api-ok');
@@ -2912,7 +2912,7 @@ test('GPT 명령 끝까지(12-02): API 크레딧 길이 답을 못 받으면 생
     ? { 상태: 401, json: { error: { code: 'invalid_api_key', message: `Incorrect API key provided: sk-test-****************WXYZ. You can find your API key at https://platform.openai.com/account/api-keys. ${API키A}` } } }
     : { 상태: 429, json: { error: { code: 'rate_limit_exceeded', message: `Rate limit reached for gpt-6.2-sol in organization org-FAKEORG1234567890abcd on tokens per min. ${API키B}` } } }), { 조직들: ['synk.yuh', 'bake1'] });
   const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' }); r.쓰기('a.js', 'export const a = 2;\n');
-  const x = await api.준비하기({ 이름: 'api-e2e-fail', 폴더: path.join(r.뿌리, 'api-e2e-fail'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const x = await api.준비하기({ 이름: 'api-e2e-fail', 폴더: path.join(r.뿌리, 'api-e2e-fail'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10 });
   const p = await 검수명령(['GPT', x.폴더], { ...o.env, FAKE_USED: '100' });
   assert.equal(p.종료, 1, p.알림);
   const 결과 = JSON.parse(fs.readFileSync(path.join(x.폴더, 'GPT-A.json'), 'utf8'));
@@ -3276,8 +3276,8 @@ test('GA2 Claude 한도 생략은 Claude P1 다시 검수를 닫지 못하고, -
   const api = await tool();
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
   const 생략call = async () => { throw Object.assign(new Error(`${api.CLAUDE한도생략문장} — 구독 2개 한도 · 무료 API: 무료1:크레딧소진`), { invocationStarted: false }); };
-  // 1) Claude가 낸 P1을 반영 → 다시 검수에서 Claude가 생략 → 그 P1은 풀림으로 닫히지 않는다
-  const 처음 = await api.준비하기({ 이름: 'claude-p1', 폴더: path.join(r.뿌리, 'claude-p1'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕 });
+  // 1) Claude가 낸 P1을 반영 → 다시 검수에서 Claude가 생략 → 그 P1은 풀림으로 닫히지 않는다(판 10 봉인 재생)
+  const 처음 = await api.준비하기({ 이름: 'claude-p1', 폴더: path.join(r.뿌리, 'claude-p1'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 정책판: 10, 바탕: r.바탕 });
   await api.GPT보내기(처음.폴더, 처음.목록, { call: 답하기(), 몫: 몫충분 });
   await api.Claude보내기(처음.폴더, 처음.목록, { call: 답하기([지적하나('a.js:1')]) });
   const 번호 = api.지적표읽기(처음.폴더).지적.find(x => x.출처 === 'Claude').번호;
@@ -3294,7 +3294,7 @@ test('GA2 Claude 한도 생략은 Claude P1 다시 검수를 닫지 못하고, -
 
   // 2) --끝판: GPT 지적을 고친 끝 판을 Claude가 봐야 하는데 Claude가 생략이면 닫히지 않는다
   const r2 = 임시저장소(t, { 'a.js': 'a=1\n' }); r2.쓰기('a.js', 'a=2\n');
-  const 첫 = await api.준비하기({ 이름: 'final-skip', 폴더: path.join(r2.뿌리, 'final-skip'), 저장소: r2.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r2.바탕 });
+  const 첫 = await api.준비하기({ 이름: 'final-skip', 폴더: path.join(r2.뿌리, 'final-skip'), 저장소: r2.저장소, 종류: '백엔드', 작성자: 'GPT', 정책판: 10, 바탕: r2.바탕 });
   await api.GPT보내기(첫.폴더, 첫.목록, { call: 답하기([지적하나('a.js:1')]), 몫: 몫충분 });
   await api.Claude보내기(첫.폴더, 첫.목록, { call: 답하기() });
   const G번호 = api.지적표읽기(첫.폴더).지적.find(x => x.출처 === 'GPT').번호;

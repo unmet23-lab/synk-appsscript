@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "a4",
+ "text": "…이모요?",
+ "dur": 0.613,
+ "words": [
+  {
+   "text": "…이모요?",
+   "start": 0.02,
+   "end": 0.613
+  }
+ ],
+ "source": {
+  "key": "6736048e00fe1ba8050cd5cd7f5ed092",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 4209,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "스무 살 남자 카페 알바생이 손님에게 갑자기 이모라고 불리자 얼어붙어, 어이없고 당황한 목소리로 작게 되묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

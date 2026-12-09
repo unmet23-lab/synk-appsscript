@@ -1,0 +1,395 @@
+// node --test experiences/synk-home-v2/handoff.test.mjs
+// /ai/ 와 /shift/solio/ 의 60초 진단 이어받기(public/assets/v13/diag-handoff.js) 전수 시험.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const HERE = import.meta.dirname;
+const ROOT = path.resolve(HERE, '../..');
+const PUBLIC = path.join(HERE, 'public');
+const FILE = path.join(PUBLIC, 'assets/v13/diag-handoff.js');
+const require = createRequire(import.meta.url);
+const H = require(FILE);
+const SERVER_DIR = path.join(ROOT, 'docs/마케팅/온라인마케팅지도/engagement/company');
+
+const NOW = Date.parse('2026-12-09T03:00:00.000Z');
+const CODE = 'SYNK-ABCD-EF23';
+
+function memStorage(init = {}) {
+  const m = new Map(Object.entries(init));
+  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
+}
+const tabWith = (rec) => memStorage({ [H.DIAGNOSIS_HANDOFF_KEY]: JSON.stringify(rec) });
+const revokedWith = (...codes) => memStorage({ [H.HANDOFF_REVOKED_KEY]: JSON.stringify(codes.map((code) => ({ code, at: '2026-12-09T00:00:00.000Z' }))) });
+const PAYLOAD = { role: 'store', bottleneck: 'ad', mode: 'recommend', budget: 'zero', path: 'academy', nextStep: 'academy-curriculum' };
+
+/** 서버 흉내: status와 몸통을 정해 돌려주고 받은 요청을 기록한다 */
+function fakeFetch(status, json, calls = []) {
+  return async (url, init) => {
+    calls.push({ url, init, body: JSON.parse(init.body) });
+    return { ok: status >= 200 && status < 300, status, json: async () => { if (json instanceof Error) throw json; return json; } };
+  };
+}
+
+/* ── 상수와 금지 글자 ── */
+
+test('상수: 서버 주소, 저장 열쇠, 경로별 같은 탭 열쇠가 글자 그대로', () => {
+  assert.equal(H.HANDOFF_ENDPOINT, 'https://workspace.synk.im/api/public/handoff');
+  assert.equal(H.HANDOFF_REDEEM_URL, 'https://workspace.synk.im/api/public/handoff/redeem');
+  assert.equal(H.HANDOFF_REVOKED_KEY, 'synk.handoff.revoked.v1');
+  assert.equal(H.DIAGNOSIS_HANDOFF_KEY, 'synk.handoff.v1');
+  assert.deepEqual(H.TARGET_STORE_KEYS, { academy: 'synk.aiHandoff.v1', shift: 'synk.solioHandoff.v1' });
+});
+
+test('파일 위생: 가운뎃점, 줄표, AI 도구 이름, innerHTML 0건이고 화면 글은 textContent로만 넣는다', () => {
+  const src = fs.readFileSync(FILE, 'utf8');
+  for (const c of ['·', '—', '–']) assert.ok(!src.includes(c), c);
+  assert.ok(!/chatgpt|claude|gpt|gemini|opus|sonnet|codex|클로드|제미나이|챗GPT/i.test(src));
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(src));
+  assert.match(src, /textContent = text/);
+  assert.match(src, /addEventListener\('storage'/);
+});
+
+/* ── 주소 읽기와 정리 ── */
+
+test('readHandoffCode: #handoff= 먼저, 없으면 ?handoff=, 모양이 맞는 코드만', () => {
+  assert.deepEqual(H.readHandoffCode({ hash: '', search: '' }), { present: false, code: '', from: '' });
+  assert.deepEqual(H.readHandoffCode({ hash: '#handoff=' + CODE }), { present: true, code: CODE, from: 'hash' });
+  assert.deepEqual(H.readHandoffCode({ hash: '#handoff=' + CODE, search: '?handoff=SYNK-ZZZZ-ZZZZ' }).code, CODE);
+  assert.deepEqual(H.readHandoffCode({ search: '?utm_source=x&handoff=synk-abcd-ef23' }), { present: true, code: CODE, from: 'search' });
+  assert.equal(H.readHandoffCode({ hash: '#handoff=LOCAL-0A1B2C' }).code, 'LOCAL-0A1B2C');
+  for (const bad of ['SYNK-ABCD-EF2I', 'SYNK-ABC-EF23', 'LOCAL-XYZ', 'LOCAL-0123456789ABC', '<script>', 'SYNK-ABCD-EF23x', '']) {
+    const r = H.readHandoffCode({ hash: '#handoff=' + encodeURIComponent(bad) });
+    assert.equal(r.present, true, bad);
+    assert.equal(r.code, '', bad);
+  }
+});
+
+test('cleanHandoffUrl: handoff 칸만 지우고 utm_*, askKind, askLabel, 다른 조각은 글자 그대로', () => {
+  assert.equal(H.cleanHandoffUrl({ pathname: '/ai/', search: '', hash: '#handoff=' + CODE }), '/ai/');
+  assert.equal(H.cleanHandoffUrl({ pathname: '/ai/', search: '?utm_source=ig&utm_campaign=w4&askKind=%EA%B3%BC%EC%A0%95&askLabel=AI%20%EB%AC%B8%EC%84%9C', hash: '#handoff=' + CODE }),
+    '/ai/?utm_source=ig&utm_campaign=w4&askKind=%EA%B3%BC%EC%A0%95&askLabel=AI%20%EB%AC%B8%EC%84%9C');
+  assert.equal(H.cleanHandoffUrl({ pathname: '/shift/solio/', search: '?handoff=' + CODE + '&from=diagnosis&utm_medium=x', hash: '#platform' }), '/shift/solio/?from=diagnosis&utm_medium=x#platform');
+  assert.equal(H.cleanHandoffUrl({ pathname: '/ai/', search: '?a=1', hash: '#handoff=' + CODE + '&ask' }), '/ai/?a=1#ask');
+});
+
+/* ── 1회 소비 규칙 ── */
+
+test('인계 칸이 없으면 null, 모양이 틀린 코드는 invalid로 확정(settled)', async () => {
+  assert.equal(await H.redeemPageHandoff({ targetService: 'academy', hash: '', search: '?utm_source=x' }), null);
+  assert.deepEqual(await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=nope' }),
+    { code: '', status: 'invalid', source: 'none', payload: null, settled: true });
+});
+
+test('LOCAL 코드: 같은 탭 기록과 맞으면 한 번 쓰고 바로 지운다, 두 번째는 local-missing', async () => {
+  const tab = tabWith({ code: 'LOCAL-0A1B2C', savedAt: '2026-12-08T00:00:00.000Z', expiresAt: '2026-12-15T00:00:00.000Z', payload: { ...PAYLOAD, extra: '<img onerror=1>' } });
+  const calls = [];
+  const first = await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=LOCAL-0A1B2C', storage: tab, clock: NOW, fetchImpl: fakeFetch(200, {}, calls) });
+  assert.deepEqual(first, { code: 'LOCAL-0A1B2C', status: 'local', source: 'storage', payload: PAYLOAD, settled: true });
+  assert.equal(tab.getItem(H.DIAGNOSIS_HANDOFF_KEY), null, '쓰자마자 지운다');
+  assert.equal(calls.length, 0, 'LOCAL 코드는 서버에 묻지 않는다');
+  const second = await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=LOCAL-0A1B2C', storage: tab, clock: NOW });
+  assert.equal(second.status, 'local-missing');
+  assert.equal(second.payload, null);
+});
+
+test('LOCAL 코드: 기한이 지났거나(expiresAt, savedAt + 7일) 코드가 다르거나 추천 경로가 다르면 거부하고 기록을 지운다', async () => {
+  const expired = tabWith({ code: 'LOCAL-0A1B2C', expiresAt: '2026-12-09T02:59:59.000Z', payload: PAYLOAD });
+  assert.equal((await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=LOCAL-0A1B2C', storage: expired, clock: NOW })).status, 'local-missing');
+  assert.equal(expired.getItem(H.DIAGNOSIS_HANDOFF_KEY), null);
+  const oldSaved = tabWith({ code: 'LOCAL-0A1B2C', savedAt: '2026-12-02T02:00:00.000Z', payload: PAYLOAD });
+  assert.equal((await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=LOCAL-0A1B2C', storage: oldSaved, clock: NOW })).status, 'local-missing');
+  const freshSaved = tabWith({ code: 'LOCAL-0A1B2C', savedAt: '2026-12-03T04:00:00.000Z', payload: PAYLOAD });
+  assert.equal((await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=LOCAL-0A1B2C', storage: freshSaved, clock: NOW })).status, 'local');
+  const other = tabWith({ code: 'LOCAL-FFFF', expiresAt: '2026-12-15T00:00:00.000Z', payload: PAYLOAD });
+  assert.equal((await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=LOCAL-0A1B2C', storage: other, clock: NOW })).status, 'local-missing');
+  assert.notEqual(other.getItem(H.DIAGNOSIS_HANDOFF_KEY), null, '다른 코드의 기록은 건드리지 않는다');
+  for (const [target, path] of [['academy', 'shift'], ['academy', undefined], ['academy', 'marketing'], ['shift', 'academy'], ['shift', undefined]]) {
+    const tab = tabWith({ code: 'LOCAL-0A1B2C', expiresAt: '2026-12-15T00:00:00.000Z', payload: { ...PAYLOAD, path } });
+    const out = await H.redeemPageHandoff({ targetService: target, hash: '#handoff=LOCAL-0A1B2C', storage: tab, clock: NOW });
+    assert.equal(out.status, 'local-missing', `${target} ← ${path}`);
+    assert.equal(tab.getItem(H.DIAGNOSIS_HANDOFF_KEY), null);
+  }
+  const shiftTab = tabWith({ code: 'LOCAL-0A1B2C', expiresAt: '2026-12-15T00:00:00.000Z', payload: { ...PAYLOAD, path: 'shift', nextStep: 'solio-setup' } });
+  assert.equal((await H.redeemPageHandoff({ targetService: 'shift', hash: '#handoff=LOCAL-0A1B2C', storage: shiftTab, clock: NOW })).status, 'local');
+});
+
+test('SYNK 코드: 서버에서 1회 꺼내고(credentials omit, no-referrer, 받는 서비스) 거른 값만 돌려주며 같은 탭 기록을 지운다', async () => {
+  const tab = tabWith({ code: CODE, savedAt: '2026-12-08T00:00:00.000Z' });
+  const calls = [];
+  const out = await H.redeemPageHandoff({
+    targetService: 'shift', hash: '#handoff=' + CODE, storage: tab,
+    fetchImpl: fakeFetch(200, { ok: true, payload: { ...PAYLOAD, path: 'shift', role: 'org', email: 'a@b.c', budget: 'lots' } }, calls),
+  });
+  assert.deepEqual(out, { code: CODE, status: 'redeemed', source: 'server', payload: { role: 'org', bottleneck: 'ad', mode: 'recommend', path: 'shift', nextStep: 'academy-curriculum' }, settled: true });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, H.HANDOFF_REDEEM_URL);
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.credentials, 'omit');
+  assert.equal(calls[0].init.referrerPolicy, 'no-referrer');
+  assert.deepEqual(calls[0].body, { handoffCode: CODE, targetService: 'shift' });
+  assert.equal(tab.getItem(H.DIAGNOSIS_HANDOFF_KEY), null);
+});
+
+test('SYNK 코드: 409 consumed, 410 gone, 403과 그 밖의 4xx rejected(같은 탭 기록 지움, settled)', async () => {
+  for (const [status, want] of [[409, 'consumed'], [410, 'gone'], [403, 'rejected'], [400, 'rejected'], [404, 'rejected']]) {
+    const tab = tabWith({ code: CODE, payload: PAYLOAD, expiresAt: '2026-12-15T00:00:00.000Z' });
+    const out = await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=' + CODE, storage: tab, clock: NOW, fetchImpl: fakeFetch(status, { ok: false }) });
+    assert.deepEqual(out, { code: CODE, status: want, source: 'none', payload: null, settled: true }, String(status));
+    assert.equal(tab.getItem(H.DIAGNOSIS_HANDOFF_KEY), null, String(status));
+  }
+});
+
+test('SYNK 코드: 네트워크 오류, 시간 초과, 5xx, 408, 429, JSON 아닌 200, 요청 함수 없음은 network-error(settled false), 같은 탭 기록으로 채우지 않고 지우지도 않는다', async () => {
+  const cases = [
+    ['throw', async () => { throw new TypeError('offline'); }],
+    ['500', fakeFetch(500, { ok: false })],
+    ['503', fakeFetch(503, new Error('html'))],
+    ['408', fakeFetch(408, {})],
+    ['429', fakeFetch(429, {})],
+    ['html200', fakeFetch(200, new Error('not json'))],
+    ['ok-false-200', fakeFetch(200, { ok: false })],
+    ['none', null],
+    ['timeout', (url, init) => new Promise((_, no) => init.signal.addEventListener('abort', () => no(new Error('abort'))))],
+  ];
+  for (const [name, fetchImpl] of cases) {
+    const rec = JSON.stringify({ code: CODE, payload: PAYLOAD, expiresAt: '2026-12-15T00:00:00.000Z' });
+    const tab = memStorage({ [H.DIAGNOSIS_HANDOFF_KEY]: rec });
+    const out = await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=' + CODE, storage: tab, clock: NOW, fetchImpl, timeoutMs: 20 });
+    assert.deepEqual(out, { code: CODE, status: 'network-error', source: 'none', payload: null, settled: false }, name);
+    assert.equal(tab.getItem(H.DIAGNOSIS_HANDOFF_KEY), rec, `${name}: 기록을 그대로 둔다(연결된 뒤 서버에서 다시 꺼낸다)`);
+  }
+});
+
+test('철회 기록(synk.handoff.revoked.v1)에 있는 코드는 서버에 묻지 않고 gone, 같은 탭 기록도 지운다', async () => {
+  const revoked = revokedWith(CODE, 'LOCAL-0A1B2C');
+  assert.equal(H.isRevokedCode(revoked, CODE), true);
+  assert.equal(H.isRevokedCode(revoked, 'SYNK-ZZZZ-ZZZZ'), false);
+  assert.equal(H.isRevokedCode(memStorage({ [H.HANDOFF_REVOKED_KEY]: '{bad' }), CODE), false);
+  assert.equal(H.isRevokedCode(null, CODE), false);
+  const calls = [];
+  const tab = tabWith({ code: CODE, payload: PAYLOAD });
+  const out = await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=' + CODE, storage: tab, revokedStorage: revoked, fetchImpl: fakeFetch(200, { ok: true, payload: PAYLOAD }, calls) });
+  assert.deepEqual(out, { code: CODE, status: 'gone', source: 'none', payload: null, settled: true });
+  assert.equal(calls.length, 0);
+  assert.equal(tab.getItem(H.DIAGNOSIS_HANDOFF_KEY), null);
+  const local = tabWith({ code: 'LOCAL-0A1B2C', expiresAt: '2026-12-15T00:00:00.000Z', payload: PAYLOAD });
+  assert.equal((await H.redeemPageHandoff({ targetService: 'academy', hash: '#handoff=LOCAL-0A1B2C', storage: local, revokedStorage: revoked, clock: NOW })).status, 'gone');
+  assert.equal(local.getItem(H.DIAGNOSIS_HANDOFF_KEY), null);
+});
+
+test('sanitizePayload: 허용 키의 알려진 값만, 글 조각과 배열과 모르는 키는 모두 버린다', () => {
+  assert.deepEqual(H.sanitizePayload(null), {});
+  assert.deepEqual(H.sanitizePayload([1]), {});
+  assert.deepEqual(H.sanitizePayload({ role: '<b>x</b>', bottleneck: 'ad', budget: ['zero'], mode: 'diy', path: 'shift', nextStep: 'javascript:alert(1)', __proto__: { role: 'org' }, phone: '010' }),
+    { bottleneck: 'ad', mode: 'diy', path: 'shift' });
+  assert.deepEqual(H.sanitizePayload(PAYLOAD), PAYLOAD);
+});
+
+/* ── 결정적 추천 ── */
+
+const ROLES = ['store', 'brand', 'solo', 'org'];
+const NECKS = ['ad', 'workflow', 'skill', 'growth'];
+const ACADEMY_WANT = {
+  'store:ad': ['cur-tab-shop', 'promo', '/shift/ai-one-task/?role=shop&task=adCopy'],
+  'brand:ad': ['cur-tab-shop', 'video', '/shift/ai-one-task/?role=shop&task=adCopy'],
+  'solo:ad': ['cur-tab-all', 'video', '/shift/ai-one-task/?role=shop&task=adCopy'],
+  'org:ad': ['cur-tab-all', 'video', '/shift/ai-one-task/?role=shop&task=adCopy'],
+  'store:workflow': ['cur-tab-all', 'automation', '/shift/ai-one-task/?role=shop&task=reply'],
+  'brand:workflow': ['cur-tab-all', 'automation', '/shift/ai-one-task/?role=office&task=table'],
+  'solo:workflow': ['cur-tab-all', 'automation', '/shift/ai-one-task/?role=office&task=table'],
+  'org:workflow': ['cur-tab-company', 'automation', '/shift/ai-one-task/?role=office&task=table'],
+  'store:skill': ['cur-tab-all', 'talk', '/shift/ai-one-task/?role=office&task=report'],
+  'brand:skill': ['cur-tab-all', 'talk', '/shift/ai-one-task/?role=office&task=report'],
+  'solo:skill': ['cur-tab-all', 'talk', '/shift/ai-one-task/?role=office&task=report'],
+  'org:skill': ['cur-tab-company', 'report', '/shift/ai-one-task/?role=office&task=report'],
+  'store:growth': ['cur-tab-shop', 'promo', '/shift/ai-one-task/?role=shop&task=promo'],
+  'brand:growth': ['cur-tab-shop', 'promo', '/shift/ai-one-task/?role=shop&task=promo'],
+  'solo:growth': ['cur-tab-all', 'maker', '/shift/ai-one-task/?role=office&task=email'],
+  'org:growth': ['cur-tab-all', 'maker', '/shift/ai-one-task/?role=office&task=email'],
+};
+
+test('recommendAcademy: 업종 4 × 병목 4 = 16조합 전수 결정적 매핑, 고른 과정은 그 탭에서 보이고 과정 제목은 ai-courses.js와 같다', () => {
+  const courses = require(path.join(PUBLIC, 'assets/v13/ai-courses.js')).C;
+  const tabAud = { 'cur-tab-all': '', 'cur-tab-company': 'company', 'cur-tab-shop': 'shop' };
+  const html = fs.readFileSync(path.join(PUBLIC, 'ai/index.html'), 'utf8');
+  let n = 0;
+  for (const role of ROLES) for (const bottleneck of NECKS) {
+    const r = H.recommendAcademy({ role, bottleneck, budget: 'mid' });
+    const [tabId, courseId, oneTaskHref] = ACADEMY_WANT[`${role}:${bottleneck}`];
+    assert.deepEqual([r.tabId, r.courseId, r.oneTaskHref], [tabId, courseId, oneTaskHref], `${role}:${bottleneck}`);
+    const c = courses.find((x) => x.id === courseId);
+    assert.ok(c, courseId);
+    assert.equal(r.courseTitle, c.title);
+    assert.ok(!tabAud[tabId] || c.aud.includes(tabAud[tabId]), `${courseId}가 ${tabId}에서 보인다`);
+    assert.ok(html.includes(`id="${tabId}"`), tabId);
+    assert.deepEqual(r.labels, { role: H.LABELS.role[role], bottleneck: H.LABELS.bottleneck[bottleneck], budget: '10만~150만원 미만' });
+    assert.deepEqual(H.recommendAcademy({ role, bottleneck, budget: 'mid' }), r, '같은 값이면 늘 같은 결과');
+    n++;
+  }
+  assert.equal(n, 16);
+});
+
+test('recommendSolio: 16조합 전수 결정적 매핑(기능 단추, 첫 자동화 대상 3개, 3분 체험 주소), 단추는 /shift/solio/에 있다', () => {
+  const html = fs.readFileSync(path.join(PUBLIC, 'shift/solio/index.html'), 'utf8');
+  const TARGETS = {
+    store: ['예약과 문의 답장 초안', '오늘의 메뉴나 공지 글', '가게 마스코트 15초 숏폼'],
+    brand: ['상세페이지 문구 초안', '고객 후기 정리와 답글', '제품 소개 숏폼 대본과 장면'],
+    solo: ['제안서와 견적서 초안', '상담 기록 정리', '서비스 소개 숏폼'],
+    org: ['회의록과 할 일 정리', '자료 조사 요약 보고', '사내 공지와 교육 안내 글'],
+  };
+  const TAB = { ad: 'st-tab-2', skill: 'st-tab-3', workflow: 'st-tab-1', growth: 'st-tab-1' };
+  const ONE = { store: '/shift/ai-one-task/?role=shop&task=reply', brand: '/shift/ai-one-task/?role=shop&task=promo', solo: '/shift/ai-one-task/?role=office&task=report', org: '/shift/ai-one-task/?role=office&task=report' };
+  let n = 0;
+  for (const role of ROLES) for (const bottleneck of NECKS) {
+    const r = H.recommendSolio({ role, bottleneck, budget: 'high' });
+    assert.deepEqual(r, { tabId: TAB[bottleneck], targets: TARGETS[role], oneTaskHref: ONE[role], labels: { role: H.LABELS.role[role], bottleneck: H.LABELS.bottleneck[bottleneck], budget: '150만원 이상' } }, `${role}:${bottleneck}`);
+    assert.ok(html.includes(`id="${r.tabId}"`));
+    n++;
+  }
+  assert.equal(n, 16);
+  // 진단 쪽 준비서의 대상 3개와 같은 표
+  return import(pathToFileURL(path.join(ROOT, 'experiences/boss-diagnosis/data.mjs')).href).then((d) => assert.deepEqual(H.SHIFT_TARGETS, d.SHIFT_TARGETS));
+});
+
+test('라벨 표: 가운뎃점 없이 확정 문구 그대로', () => {
+  assert.deepEqual(H.LABELS.role, { store: '매장 및 오프라인 사업', brand: '제품 및 커머스 브랜드', solo: '1인 기업 및 프리랜서', org: '기업 및 기관 실무 팀' });
+  assert.deepEqual(H.LABELS.bottleneck, { ad: '광고와 홍보 콘텐츠 제작', workflow: '반복 업무와 고객 응대 자동화', skill: 'AI 실무 역량 강화', growth: '유입 구조와 판매 전환 개선' });
+  assert.deepEqual(H.LABELS.budget, { zero: '월 10만원 미만', mid: '10만~150만원 미만', high: '150만원 이상', undecided: '아직 정하지 않음' });
+});
+
+test('쪽 연결: /ai/ 와 /shift/solio/ 가 배너 자리와 받는 경로, 해시가 맞는 스크립트를 싣는다', async () => {
+  const { createHash } = await import('node:crypto');
+  const shas = (f) => {
+    const lf = fs.readFileSync(path.join(PUBLIC, 'assets/v13', f), 'utf8').replace(/\r\n/g, '\n');
+    const crlf = lf.replace(/\n/g, '\r\n');
+    return [lf, crlf].map((s) => createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 12));
+  };
+  const ai = fs.readFileSync(path.join(PUBLIC, 'ai/index.html'), 'utf8');
+  const solio = fs.readFileSync(path.join(PUBLIC, 'shift/solio/index.html'), 'utf8');
+  assert.match(ai, /<main id="main" data-handoff-target="academy">/);
+  assert.match(solio, /<main id="main" data-handoff-target="shift">/);
+  for (const s of [ai, solio]) {
+    assert.ok(s.includes('<div class="diag-bar" id="diagBanner" role="status" hidden></div>'));
+    assert.ok(shas('diag-handoff.js').some((h) => s.includes(`<script defer src="/assets/v13/diag-handoff.js?v=${h}"></script>`)));
+    assert.ok(shas('lando.css').some((h) => s.includes(`/assets/v13/lando.css?v=${h}`)));
+  }
+  assert.ok(ai.indexOf('ai-courses.js?v=') < ai.indexOf('diag-handoff.js?v='), 'ai-courses.js 뒤에 싣는다');
+  assert.ok(shas('ai-courses.js').some((h) => ai.includes(`/assets/v13/ai-courses.js?v=${h}`)));
+  assert.ok(solio.indexOf('site.js?v=') < solio.indexOf('diag-handoff.js?v='), 'site.js 뒤에 싣는다');
+  assert.match(solio, /<script defer src="\/desktop\/releases\/client\.js\?v=b41a73f06e57"><\/script>\r?\n<\/body>/);
+  // 배너는 #curriculum 머리 바로 위, #tour 제목 바로 뒤
+  assert.match(ai, /id="curriculum"[^>]*>\s*<div class="wrap">\s*<div class="diag-bar" id="diagBanner"/);
+  assert.match(solio, /<h2 id="tr-t" class="sr">[^<]*<\/h2>\s*<div class="diag-bar" id="diagBanner"/);
+  // 진단 쪽 다음 화면 주소가 이 쪽들이다
+  const d = await import(pathToFileURL(path.join(ROOT, 'experiences/boss-diagnosis/data.mjs')).href);
+  assert.equal(d.PATHS.academy.cta.href, '/ai/');
+  assert.equal(d.PATHS.shift.cta.href, '/shift/solio/');
+  assert.equal(d.AI_HANDOFF_STORE_KEY, H.TARGET_STORE_KEYS.academy);
+  assert.equal(d.SOLIO_HANDOFF_STORE_KEY, H.TARGET_STORE_KEYS.shift);
+});
+
+test('ai-courses.js 진단 훅: 진단 조건이 없으면 문의 메일 주소가 예전과 1바이트도 같고, 있으면 본문 끝에 한 줄만 붙는다', () => {
+  const { mailHref } = require(path.join(PUBLIC, 'assets/v13/ai-courses.js'));
+  const base = '대상:\r\n희망 시간:\r\n예상 인원:\r\n일정:\r\n';
+  const old = (sel) => 'mailto:hello@synk.im?subject=' + encodeURIComponent(sel ? 'AI 출강 문의: ' + sel.label : 'AI 출강 문의')
+    + '&body=' + encodeURIComponent(sel ? '선택한 ' + sel.kind + ': ' + sel.label + '\r\n\r\n' + base : base);
+  const sel = { kind: '과정', label: 'AI 문서와 보고서' };
+  assert.equal(mailHref(null), old(null));
+  assert.equal(mailHref(sel), old(sel));
+  assert.equal(mailHref(sel, ''), old(sel));
+  const note = '60초 진단 조건: 기업 및 기관 실무 팀, AI 실무 역량 강화, 예산 150만원 이상';
+  assert.equal(mailHref(sel, note), old(sel).replace(/$/, encodeURIComponent('\r\n' + note)));
+  const src = fs.readFileSync(path.join(PUBLIC, 'assets/v13/ai-courses.js'), 'utf8');
+  assert.match(src, /window\.__synkAi = \{/);
+  for (const k of ['selectCourse(tabId, courseId)', 'setDiagNote(text)', 'askCourse(title)']) assert.ok(src.includes(k), k);
+});
+
+/* ── 실제 서버 서비스와 연동 ── */
+
+test('실제 customer-handoff 서비스: 진단 발급 → /ai/ redeem 1회 → 2차 409 consumed, /shift/solio/ redeem 1회, 철회 뒤 410 gone', async (t) => {
+  const { Store } = await import(pathToFileURL(path.join(SERVER_DIR, 'store.mjs')).href);
+  const { createCustomerHandoffService } = await import(pathToFileURL(path.join(SERVER_DIR, 'customer-handoff.mjs')).href);
+  const { requestHandoff, withdrawHandoff } = await import(pathToFileURL(path.join(ROOT, 'experiences/boss-diagnosis/handoff-client.mjs')).href);
+  const core = await import(pathToFileURL(path.join(ROOT, 'experiences/boss-diagnosis/core.mjs')).href);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-home-handoff-'));
+  const store = new Store(dir);
+  t.after(() => { store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const service = createCustomerHandoffService({ store, clock: () => new Date().toISOString() });
+  const ROUTES = { '': 'create', '/withdraw': 'withdraw', '/redeem': 'redeem' };
+  const serverFetch = async (url, init) => {
+    const action = ROUTES[url.slice(H.HANDOFF_ENDPOINT.length)];
+    try {
+      const result = service[action](JSON.parse(init.body), { client: 'test' });
+      return { ok: true, status: 200, json: async () => result };
+    } catch (e) { return { ok: false, status: e.status || 500, json: async () => ({ ok: false, code: e.code }) }; }
+  };
+  const issue = async (pick, nonce) => {
+    const r = core.recommendLadder(pick);
+    const hp = core.buildHandoffPayload(r);
+    const out = await requestHandoff({
+      payload: hp.payload, allowedFields: hp.allowedFields, snapshotHash: hp.snapshotHash, sourceService: hp.sourceService,
+      targetService: hp.targetService, purpose: hp.purpose, consentVersion: hp.consentVersion,
+      idempotencyKey: core.idempotencyKeyOf(hp.snapshotHash, nonce), fetchImpl: serverFetch,
+    });
+    assert.equal(out.mode, 'server');
+    return { r, hp, out, hash: new URL(core.nextUrlOf(r, out.handoffCode), 'https://synk.im').hash };
+  };
+
+  // 아카데미: 발급 → 1회 꺼냄 → 다시 열면 409
+  const a = await issue({ role: 'org', bottleneck: 'skill', mode: 'learn', budget: 'high' }, 'w4a');
+  assert.equal(a.hp.targetService, 'academy');
+  assert.equal(a.hash, '#handoff=' + a.out.handoffCode);
+  const a1 = await H.redeemPageHandoff({ targetService: 'academy', hash: a.hash, fetchImpl: serverFetch });
+  assert.equal(a1.status, 'redeemed');
+  assert.deepEqual(a1.payload, a.hp.payload);
+  assert.deepEqual(H.recommendAcademy(a1.payload).courseId, 'report');
+  const a2 = await H.redeemPageHandoff({ targetService: 'academy', hash: a.hash, fetchImpl: serverFetch });
+  assert.equal(a2.status, 'consumed');
+  assert.equal(a2.payload, null);
+
+  // 다른 화면 코드(아카데미 코드를 솔리오에서): 403 rejected
+  const x = await issue({ role: 'store', bottleneck: 'skill', mode: 'learn', budget: 'mid' }, 'w4x');
+  assert.equal((await H.redeemPageHandoff({ targetService: 'shift', hash: x.hash, fetchImpl: serverFetch })).status, 'rejected');
+
+  // SHIFT: 발급 → 1회 꺼냄 → 다시 열면 409
+  const s = await issue({ role: 'store', bottleneck: 'workflow', mode: 'diy', budget: 'mid' }, 'w4s');
+  assert.equal(s.hp.targetService, 'shift');
+  assert.equal(s.hash, '#handoff=' + s.out.handoffCode);
+  const s1 = await H.redeemPageHandoff({ targetService: 'shift', hash: s.hash, fetchImpl: serverFetch });
+  assert.equal(s1.status, 'redeemed');
+  assert.equal(H.recommendSolio(s1.payload).tabId, 'st-tab-1');
+  assert.equal((await H.redeemPageHandoff({ targetService: 'shift', hash: s.hash, fetchImpl: serverFetch })).status, 'consumed');
+
+  // 철회한 코드: 410 gone(공용 철회 기록이 없어도 서버가 막는다)
+  const w = await issue({ role: 'brand', bottleneck: 'skill', mode: 'learn', budget: 'zero' }, 'w4w');
+  assert.equal((await withdrawHandoff({ handoffCode: w.out.handoffCode, withdrawToken: w.out.withdrawToken, fetchImpl: serverFetch })).server, 'withdrawn');
+  const gone = await H.redeemPageHandoff({ targetService: 'academy', hash: w.hash, fetchImpl: serverFetch });
+  assert.equal(gone.status, 'gone');
+  assert.equal(gone.payload, null);
+});
+
+test('카본 검수 반영(B1, B2, B3, B5, B6): 6종 확정 오류 문구, 예산 포함 배너와 솔리오 3목록, 비동기 철회 재확인, CSS 방어 규칙', () => {
+  const src = fs.readFileSync(FILE, 'utf8');
+  const css = fs.readFileSync(path.join(PUBLIC, 'assets/v13/lando.css'), 'utf8');
+  for (const line of [
+    '이미 사용한 진단 이어받기 코드입니다. 다시 진단하시려면 60초 맞춤 진단을 열어 주시기 바랍니다.',
+    '만료되었거나 동의가 철회된 코드입니다. 필요하시면 60초 맞춤 진단에서 새로 받으실 수 있습니다.',
+    '이 페이지에서 사용할 수 없는 이어받기 코드입니다.',
+    '이어받기 코드 형식을 확인하지 못했습니다.',
+    '임시 저장된 진단 기록을 찾지 못했습니다. 60초 맞춤 진단에서 다시 진행해 주시기 바랍니다.',
+    '지금은 서버에 연결할 수 없어 진단 내용을 불러오지 못했습니다. 연결된 뒤 새로 고침해 주시기 바랍니다.',
+  ]) assert.ok(src.includes(line), line);
+  assert.match(src, /parts\.push\('예산: ' \+ labels\.budget\)/);
+  assert.match(src, /el\('ul', \{ class: 'diag-list' \}\)/);
+  assert.match(src, /에 맞춘 첫 자동화 추천 3가지입니다\./);
+  assert.match(src, /if \(isRevokedCode\(sharedStore, out\.code\)\) \{\s*revoke\(\);\s*showError\('gone'\);\s*return;\s*\}/);
+  assert.match(src, /const stored = readSaved\(\);\s*if \(\(active && isRevokedCode\(sharedStore, active\)\) \|\| \(stored && isRevokedCode\(sharedStore, stored\.code\)\)\) revoke\(\);/);
+  assert.ok(css.includes('.diag-bar[hidden]{display:none}'));
+  assert.ok(css.includes('.diag-bar .btn.ghost{color:#fff;border-color:rgba(255,255,255,.32)}'));
+  assert.ok(css.includes('.diag-bar .diag-list{'));
+});

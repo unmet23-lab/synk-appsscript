@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "잘 되는 사진 고르는 법, PDF 한 장에 담았어요. 댓글에 기울여 남겨 주세요.",
+ "dur": 3.571,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.164
+  },
+  {
+   "text": "되는",
+   "start": 0.201,
+   "end": 0.345
+  },
+  {
+   "text": "사진",
+   "start": 0.38,
+   "end": 0.525
+  },
+  {
+   "text": "고르는",
+   "start": 0.561,
+   "end": 0.814
+  },
+  {
+   "text": "법,",
+   "start": 0.85,
+   "end": 0.994
+  },
+  {
+   "text": "PDF",
+   "start": 1.21,
+   "end": 1.523
+  },
+  {
+   "text": "한",
+   "start": 1.559,
+   "end": 1.619
+  },
+  {
+   "text": "장에",
+   "start": 1.655,
+   "end": 1.776
+  },
+  {
+   "text": "담았어요.",
+   "start": 1.812,
+   "end": 2.184
+  },
+  {
+   "text": "댓글에",
+   "start": 2.437,
+   "end": 2.713
+  },
+  {
+   "text": "기울여",
+   "start": 2.761,
+   "end": 2.977
+  },
+  {
+   "text": "남겨",
+   "start": 3.014,
+   "end": 3.206
+  },
+  {
+   "text": "주세요.",
+   "start": 3.242,
+   "end": 3.571
+  }
+ ],
+ "source": {
+  "key": "1749e189d4482402cebf8de622412d2f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1209,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 156
+ }
+}

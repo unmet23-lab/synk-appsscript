@@ -53,6 +53,8 @@ export async function buildPublicGenie({ out, accountOrigin }) {
   const files = new Map([
     ['index.html', html], ['app.js', appJs], ['genie.css', css], ['assets/supabase.js', supabase],
     ['assets/fonts/SUIT-Variable.woff2', await readFile(path.join(root, 'docs/브랜드_폰트/SUIT/SUIT-Variable.woff2'))],
+    ['assets/brand/favicon.svg', await readFile(path.join(root, 'experiences/studio-fit/assets/brand/favicon.svg'))],
+    ['assets/brand/synk-master-dark.svg', await readFile(path.join(root, 'experiences/studio-fit/assets/brand/synk-master-dark.svg'))],
   ]);
   for (const name of SCENE_FILES) {
     files.set('scenes/' + name, await readFile(path.join(source, 'scenes', name)));

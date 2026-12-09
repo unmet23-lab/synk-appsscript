@@ -88,12 +88,12 @@
     },
     claude: {
       off: r('설정 → Privacy(개인정보)에서 모델 학습 허용 스위치를 끄세요. 허용하면 대화를 최대 5년, 끄면 30일 보관해요.', 'an-terms'),
-      temp: r('민감한 회의는 시크릿(Incognito) 채팅으로 보내세요. 기록·기억·학습에 쓰이지 않아요. 프로젝트 밖에서만 열리니 요청문 전체를 함께 붙여요.', 'an-incognito'),
+      temp: r('민감한 회의는 시크릿(Incognito) 채팅을 이용하세요. 대화 기록·메모리·학습에 반영되지 않아요. 프로젝트 밖에서만 열리므로 프롬프트 전체를 함께 붙여 넣으세요.', 'an-incognito'),
       work: r('Claude 업무용(Team·Enterprise) 계정에는 개인 계정의 학습 선택이 적용되지 않아요. 회사 규칙을 따르면 돼요.', 'an-terms'),
     },
     gemini: {
       off: r('‘설정 및 도움말’ → ‘활동’에서 활동 기록 보관을 ‘사용 중지’하면 학습에 쓰이지 않아요. 꺼도 대화는 최대 72시간 보관돼요.', 'gg-activity'),
-      temp: r('민감한 회의는 ‘임시 채팅’으로 보내세요. 학습에 쓰이지 않아요. 임시 채팅에서는 저장해 둔 스킬·Gem에 기대지 말고 요청문 전체를 붙여요.', 'gg-temp'),
+      temp: r('민감한 회의는 ‘임시 채팅’을 이용하세요. 모델 학습에 사용되지 않아요. 임시 채팅에서는 저장해 둔 스킬이나 Gem이 적용되지 않을 수 있으니 프롬프트 전체를 직접 붙여 넣으세요.', 'gg-temp'),
       work: r('업무·학교 계정의 Gemini 대화는 허락 없이 조직 밖 모델 학습에 쓰이지 않아요.', 'gg-workspace'),
     },
   };
@@ -184,12 +184,12 @@
       else { method = 'file'; reasons.push(r(ai.app === 'chatgpt' ? '유료·회사 계정은 한 번에 약 40쪽을 읽어요. 그보다 길면 .txt 파일로 올리거나 나눠 보내세요.' : '한 번에 읽는 양이 커서 긴 기록도 붙여 넣거나 파일로 올릴 수 있어요.', ai.app === 'chatgpt' ? 'oa-pricing' : 'gg-limits')); }
     } else if (f.length === 'mid' && ai.app === 'chatgpt' && ai.plan === 'free') {
       reasons.push(r('1시간 안쪽 메모는 대부분 한 번에 붙여 넣을 수 있어요. 무료는 한 번에 약 12쪽이 한도예요.', 'oa-pricing'));
-    } else if (!onlyAttach(f, ai)) reasons.push(r('기록을 그대로 복사해 요청문 아래에 붙여 넣으면 돼요.'));
+    } else if (!onlyAttach(f, ai)) reasons.push(r('회의 기록을 그대로 복사해 프롬프트 아래에 붙여 넣으면 돼요.'));
     if (has(f, 'photo')) reasons.push(r('사진은 복사하지 말고 그대로 첨부하세요. AI가 사진 속 글을 먼저 옮겨 적고 정리해요.'));
     if (has(f, 'chat')) reasons.push(r('메신저 대화는 회의와 관련된 날짜 범위만 복사하세요. 앞뒤 잡담이 많으면 결정이 묻혀요.'));
     if (has(f, 'auto')) reasons.push(r('회의 앱의 자동 요약만 넣지 말고 자막(대본)도 함께 넣으면 빠진 결정을 찾을 수 있어요.'));
     const direct = directAudio(f, ai);
-    if (direct) reasons.unshift(r('녹음 파일은 요청문과 함께 첨부해 보내요. Gemini가 받아 적은 뒤 정리해요.', 'gg-limits'));
+    if (direct) reasons.unshift(r('녹음 파일은 프롬프트와 함께 첨부해 보내세요. Gemini가 음성을 텍스트로 받아 적은 뒤 회의록으로 정리해요.', 'gg-limits'));
     const v = direct && f.record.length === 1 ? '녹음 파일 그대로 첨부' : has(f, 'photo') && f.record.length === 1 ? '사진 그대로 첨부' : { paste: '그대로 붙여 넣기', split: '두세 번에 나눠 보내기', file: '파일로 올리거나 나눠 보내기' }[method];
     return { method, v, reasons };
   }
@@ -210,7 +210,7 @@
     else if (f.audio.mins === 'u10') reasons.push(r('10분 이하라면 Gemini 무료에 녹음 파일을 바로 올려 받아 적게 해도 돼요. 무료는 오디오를 합쳐 10분까지예요.', 'gg-limits'));
     else if (ai.app === 'gemini') reasons.push(r('Gemini에 녹음 파일을 바로 올리려면 무료는 오디오 합계 10분, Google AI Pro·Ultra는 3시간까지예요.', 'gg-limits'));
     if (ai.app === 'chatgpt' && ai.plan !== 'free') reasons.push(r('ChatGPT의 기록 모드(Record)는 유료 요금제의 macOS 앱에서만 되고 영어에서 가장 정확해요. 한국어 회의라면 받아 적기 앱을 먼저 쓰세요.', 'oa-record'));
-    reasons.push(r('받아 적은 글은 이름·숫자·말한 사람이 틀릴 수 있어요. 요청문에 확인 규칙을 넣었어요.'));
+    reasons.push(r('녹음을 글로 바꾼 기록은 이름·숫자·말한 사람 구분이 틀릴 수 있어요. 프롬프트에 이를 점검하는 확인 규칙을 넣었어요.'));
     return { v, reasons };
   }
 
@@ -354,16 +354,16 @@
     const where = `${ai.label} ${careful ? tempName : '새 채팅'}에`;
     const attach = direct ? '녹음 파일' : has(f, 'photo') ? '사진' : '';
     S.push({
-      t: attach ? `${where} 요청문을 붙이고 ${attach}을 첨부해 보내기` : `${where} 요청문과 기록을 함께 보내기`,
-      d: `${direct ? 'Gemini 무료는 오디오를 합쳐 10분까지예요. 받아 적기와 정리를 한 번에 해요. ' : ''}${attach && f.record.length > 1 ? '다른 기록은 [회의 기록] 아래에 붙여 넣어요. ' : attach ? '' : '아래 요청문을 붙이고 [회의 기록] 아래에 기록을 넣어요. '}날짜와 참석자 칸을 채우면 더 정확해요.${careful ? ` ${tempName}은 기록에 남지 않고 학습에 쓰이지 않아요.` : ''}`,
+      t: attach ? `${where} 프롬프트를 붙여 넣고 ${attach} 첨부해 보내기` : `${where} 프롬프트와 기록을 함께 보내기`,
+      d: `${direct ? 'Gemini 무료 버전은 오디오가 합산 10분까지 지원돼요. 받아 적기와 요약 정리를 한 번에 처리해요. ' : ''}${attach && f.record.length > 1 ? '나머지 기록은 [회의 기록] 아래에 붙여 넣으세요. ' : attach ? '' : '아래 프롬프트를 붙여 넣고 [회의 기록] 아래에 내용을 입력하세요. '}날짜와 참석자 칸을 채우면 훨씬 정확해져요.${careful ? ` ${tempName}은 기록에 남지 않고 학습에도 쓰이지 않아요.` : ''}`,
       src: careful ? { chatgpt: 'oa-temp', claude: 'an-incognito', gemini: 'gg-temp' }[ai.app] : direct ? 'gg-limits' : 'synk',
     });
     S.push({ t: '이름·날짜·숫자를 원본과 대조하기', d: '특히 ‘확인 필요’와 기한 칸을 보세요. 틀린 곳은 같은 채팅에 “○○의 기한은 9월 30일이야, 고쳐줘”라고 말하면 돼요.', src: 'synk' });
-    if (share) S.push({ t: `${share.names}에게 보낼 글로 바꿔 직접 보내기`, d: `‘보낼 글로 바꾸는 요청문’을 같은 채팅에 보내고, 읽어 본 뒤 복사해서 ${share.channel}로 보내요.`, src: 'synk' });
+    if (share) S.push({ t: `${share.names}에게 공유할 메시지로 바꿔 직접 보내기`, d: `‘${share.names}에게 공유할 글로 바꾸는 프롬프트’를 같은 채팅창에 입력하고, 결과를 확인한 뒤 복사해서 ${share.channel}로 보내세요.`, src: 'synk' });
     // Gemini 스킬은 새 채팅에서 /로 골라야 쓰인다.
     const call = { gemini: '새 채팅에서 /로 그 스킬을 고르고 ' }[ai.app] || '';
     if (save.recommend) S.push({ t: `규칙을 ${ai.label} ${SAVE[ai.app].name}에 한 번 저장하기`, d: `다음 회의부터는 ${call}‘이번 회의도 정리해줘’ 한 줄과 기록만 보내면 같은 형식으로 나와요.`, src: 'synk' });
-    if (save.privateMode) S.push({ t: '요청문을 메모 앱에 저장해 두기', d: `다음 회의 때도 저장해 둔 요청문과 기록을 ${tempName}에 붙이면 같은 형식으로 나와요.`, src: 'synk' });
+    if (save.privateMode) S.push({ t: '프롬프트를 메모 앱에 저장해 두기', d: `다음 회의 때도 저장해 둔 프롬프트와 기록을 ${tempName}에 붙여 넣으면 같은 형식으로 정리돼요.`, src: 'synk' });
     return S;
   }
 
@@ -423,8 +423,8 @@
     // 10-07: Gemini ‘모름’ 알림(‘스킬은 활동 기록 보관을 켜야 쓴다’)은 근거가 도움말에서 확인되지 않아 뺐다.
     const warns = [];
     if (privateMode) warns.push(ai.app === 'claude'
-      ? r('Claude 시크릿 채팅은 프로젝트 밖에서만 열려요. 그래서 민감한 회의는 규칙을 프로젝트에 저장하는 대신, 요청문을 메모 앱에 저장해 두고 매번 시크릿 채팅에 붙이는 방법으로 안내했어요.', 'an-incognito')
-      : r('Gemini 임시 채팅에서는 저장해 둔 Gem을 쓸 수 없다고 안내돼 있고, 스킬을 쓸 수 있다는 안내도 아직 없어요. 그래서 민감한 회의는 규칙을 스킬에 저장하는 대신, 요청문을 메모 앱에 저장해 두고 매번 임시 채팅에 붙이는 방법으로 안내했어요.', 'gg-temp'));
+      ? r('Claude 시크릿 채팅은 프로젝트 밖에서만 열려요. 그래서 민감한 회의는 규칙을 프로젝트에 저장하는 대신, 프롬프트를 메모 앱에 저장해 두고 매번 시크릿 채팅에 붙여 넣는 방식으로 안내했어요.', 'an-incognito')
+      : r('Gemini 임시 채팅에서는 저장해 둔 Gem을 쓸 수 없고, 스킬 지원 여부도 아직 공식 안내가 없어요. 그래서 민감한 회의는 규칙을 스킬에 저장하는 대신, 프롬프트를 메모 앱에 저장해 두고 매번 임시 채팅에 붙여 넣는 방식으로 안내했어요.', 'gg-temp'));
 
     const prompts = { first: firstPrompt(f, ai, input), rules: rulesText(f, ai, share), next: nextLine(f, ai, input), share: sharePrompt(f, share) };
     const flow = flowSteps(f, ai, input, tr, share, save);
@@ -434,7 +434,7 @@
     cards.push({ k: '기록 넣는 법', v: input.v, small: true, reasons: input.reasons });
     if (tr) cards.push({ k: '녹음을 글로', v: tr.v, small: true, reasons: tr.reasons });
     cards.push({ k: '정리 칸', v: SECTIONS_SHORT[f.meet], small: true, s: `${MEET[f.meet]}에 맞춘 칸이에요.`, reasons: [r('칸이 정해져 있으면 매번 같은 모양으로 나오고, 빠진 정보가 칸째로 눈에 띄어요.'), r('정해지지 않은 기한과 담당자는 지어내지 않고 ‘확인 필요’로 남기게 했어요.', ai.app === 'claude' ? 'an-accuracy' : 'oa-mistakes')] });
-    cards.push({ k: '규칙 저장', v: save.recommend ? `${ai.label} ${save.name}에 한 번 저장` : save.privateMode ? '요청문을 메모 앱에 저장' : '저장 없이 요청문만', small: true, reasons: save.recommend ? [r('자주 정리한다면 한 번 저장해 두고 다음부터는 한 줄만 보내요.'), save.steps[0]] : save.privateMode ? [warns[0]] : [r('이번 한 번이라면 저장하지 않아도 돼요. 요청문 하나로 충분해요.')] });
+    cards.push({ k: '규칙 저장', v: save.recommend ? `${ai.label} ${save.name}에 한 번 저장` : save.privateMode ? '프롬프트를 메모 앱에 저장' : '저장 없이 프롬프트만', small: true, reasons: save.recommend ? [r('자주 정리한다면 한 번 저장해 두고 다음부터는 한 줄만 보내세요.'), save.steps[0]] : save.privateMode ? [warns[0]] : [r('이번 한 번만 쓴다면 저장하지 않아도 돼요. 프롬프트 하나로 충분해요.')] });
     cards.push({ k: '정보 보호', v: privacy.v, small: true, reasons: privacy.reasons });
     if (share) cards.push({ k: '보내기', v: share.v, small: true, reasons: share.reasons });
 
@@ -444,7 +444,7 @@
     for (const c of cards) (c.reasons || []).forEach(collect);
     flow.forEach(collect);
 
-    const title = save.recommend ? `${ai.label} ${save.name}에 규칙을 저장하고, 다음부턴 한 줄로` : save.privateMode ? `${ai.label} ${ai.app === 'claude' ? '시크릿 채팅' : '임시 채팅'}에 요청문을 붙여 정리해요` : `이번엔 ${ai.label}에 요청문 하나면 돼요`;
+    const title = save.recommend ? `${ai.label} ${save.name}에 규칙을 저장하고, 다음부턴 한 줄로` : save.privateMode ? `${ai.label} ${ai.app === 'claude' ? '시크릿 채팅' : '임시 채팅'}에 프롬프트를 붙여 정리해요` : `이번엔 ${ai.label}에 프롬프트 하나면 돼요`;
     const sub = `${MEET[f.meet]} · ${f.record.map(x => RECORD[x]).join('·')} · ${share ? `${share.names}에게 보낼 ${share.channel}` : '나만 보는 기록'} 기준으로 맞춘 순서와 문장이에요.${ai.picked ? '' : ` 쓰는 AI가 없어서 ${josa(ai.label, '을', '를')} 골랐어요.`}`;
 
     return {
@@ -452,8 +452,8 @@
       checklist: checklist(f, share), tips: tipIds(f, ai), sourcesUsed: [...sourcesUsed],
       headline: { title, sub },
       flowTitle: `${ai.label}에서 이렇게 해요 · ${flow.length}단계`,
-      takeSub: save.recommend ? '처음 한 번은 요청문을, 저장한 뒤에는 한 줄을 보내면 돼요. 복사한 문장은 고친 뒤 써도 괜찮아요.' : save.privateMode ? '민감한 회의라 규칙을 저장하지 않고, 이 요청문을 메모 앱에 저장해 두고 매번 붙이는 방법으로 안내했어요.' : '요청문을 복사해 AI 새 채팅에 붙이고, 아래에 기록을 넣어 보내면 돼요.',
-      shareLabel: share ? `${share.names}에게 보낼 글로 바꾸는 요청문(회의록을 받은 같은 채팅에)` : '',
+      takeSub: save.recommend ? '처음 한 번은 프롬프트를 보내고, 규칙을 저장한 뒤에는 한 줄만 입력하면 돼요. 복사한 문장은 상황에 맞게 다듬어 써도 좋아요.' : save.privateMode ? '민감한 회의라 AI에 규칙을 저장하지 않고, 이 프롬프트를 메모 앱에 저장해 두고 매번 붙여 넣는 방식으로 안내했어요.' : '프롬프트를 복사해 AI 새 채팅창에 붙여 넣고, 아래에 회의 기록을 이어서 보내면 돼요.',
+      shareLabel: share ? `${share.names}에게 공유할 글로 바꾸는 프롬프트(회의록을 정리한 같은 채팅창에)` : '',
     };
   }
 
