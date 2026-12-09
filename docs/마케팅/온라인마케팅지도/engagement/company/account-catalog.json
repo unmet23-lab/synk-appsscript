@@ -751,6 +751,25 @@
       "accountStatus": "operating"
     },
     {
+      "id": "shift-x",
+      "business": "SHIFT",
+      "secondaryBusinesses": [],
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 신규 개설)",
+      "classificationBasis": "2026-12-09 유호님 신규 가입 및 배너·프로필·영문 소개·웹사이트 공개 확인 완료.",
+      "classificationSourcePaths": [
+        "docs/마케팅_정본.md",
+        "docs/마케팅/sns-계정.json"
+      ],
+      "platform": "x",
+      "handle": "@synkshift",
+      "publicUrl": "https://x.com/synkshift",
+      "externalId": null,
+      "country": "글로벌·영어",
+      "countryCode": null,
+      "accountStatus": "operating"
+    },
+    {
       "id": "shift-class-naverblog",
       "business": "SHIFT",
       "secondaryBusinesses": [],

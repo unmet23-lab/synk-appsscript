@@ -3176,6 +3176,25 @@
       "coverVerifiedAt": "2026-12-09",
       "loginIdentityRef": "aside-profile-3"
     },
+    "shift-x": {
+      "brand": "SHIFT",
+      "platform": "x",
+      "locale": "en",
+      "displayName": "SYNK SHIFT",
+      "handle": "@synkshift",
+      "publicUrl": "https://x.com/synkshift",
+      "publisher": "blocked-no-x-adapter",
+      "connection": "web-owner-verified-2026-12-09",
+      "dailyOff": "SHIFT 글로벌 원소스 멀티유즈 데모 채널(매일 판 밖)",
+      "websiteUrl": "https://synk.im/en/shift/",
+      "publicBio": "Practical AI tools for solo founders and small teams. Real demos of SOLIO, SYNK Motif, and automated short-form workflows.",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-shift-dark.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-x-linkedin-shift.png",
+      "coverVerifiedAt": "2026-12-09",
+      "profileStatus": "2026-12-09 신규 가입·배너·프로필·영문 소개·웹사이트 공개 확인 완료",
+      "loginIdentityRef": "aside-profile-3"
+    },
     "politics-youtube": {
       "brand": "SHIFT",
       "platform": "youtube",
