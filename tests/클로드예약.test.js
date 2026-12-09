@@ -605,6 +605,61 @@ test('실행: 전용 워크트리 — 깨끗하고 push됐을 때만 지우고, 
   } finally { f.cleanup(); }
 });
 
+test('실행: 데운 사본(reuseWorktree) — 깨끗이 끝나면 남겨 다음 회차가 바뀐 파일만 맞춰 다시 쓰고, 어긋난 사본은 건드리지 않고 새로 푼다', async () => {
+  const f = fixture({ withGit: true });
+  const id = 'synk-daily-lab-versions';
+  try {
+    f.writeSkill(id);
+    const args = f.out('args.json');
+    const warmDir = path.join(f.wtRoot, `wsched-${id}-warm`);
+    const cwdOf = () => JSON.parse(fs.readFileSync(args, 'utf8')).cwd;
+
+    // 1) 데운 사본이 없으면 그 이름으로 만들고, push까지 깨끗하면 지우지 않고 남긴다
+    let r = await f.run(id, { env: { FAKE_ARGS_OUT: args, FAKE_MODE: 'pushed' } });
+    assert.equal(r.status, 'ok');
+    assert.equal(r.preservedWorktree, null);
+    assert.equal(path.resolve(cwdOf()).toLowerCase(), path.resolve(warmDir).toLowerCase());
+    assert.ok(fs.existsSync(warmDir), '데운 사본을 남긴다');
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /데운 사본으로 남긴다/);
+
+    // 2) origin이 앞서 나가면 다음 회차가 같은 자리를 origin/master로 맞춰 쓴다(새로 풀지 않는다)
+    git(f.mainRepo, 'pull', '-q', '--rebase', 'origin', 'master');
+    fs.writeFileSync(path.join(f.mainRepo, 'next.txt'), 'n');
+    git(f.mainRepo, 'add', 'next.txt');
+    git(f.mainRepo, 'commit', '-q', '-m', 'next');
+    git(f.mainRepo, 'push', '-q', 'origin', 'master');
+    fs.rmSync(args);
+    r = await f.run(id, { env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    assert.equal(path.resolve(cwdOf()).toLowerCase(), path.resolve(warmDir).toLowerCase());
+    assert.ok(fs.existsSync(path.join(warmDir, 'next.txt')), 'origin의 새 파일이 들어온다');
+    assert.equal(git(warmDir, 'rev-parse', 'HEAD'), git(f.mainRepo, 'rev-parse', 'origin/master'));
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /데운 사본을 origin\/master로 맞춰 다시 쓴다/);
+    assert.deepEqual(fs.readdirSync(f.wtRoot), [path.basename(warmDir)], '시각 이름 사본을 따로 풀지 않는다');
+
+    // 3) 미커밋을 남긴 회차는 데운 사본을 남김(보존)으로 적고, 다음 회차는 그 사본을 건드리지 않고 시각 이름으로 새로 푼다
+    r = await f.run(id, { env: { FAKE_MODE: 'dirty' } });
+    assert.equal(path.resolve(r.preservedWorktree).toLowerCase(), path.resolve(warmDir).toLowerCase());
+    fs.rmSync(args);
+    r = await f.run(id, { env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    assert.match(path.basename(cwdOf()), new RegExp(`^wsched-${id}-\\d{8}-\\d{4}-\\d+$`));
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /데운 사본을 쓰지 않고 새로 푼다\(dirty\)/);
+    assert.ok(fs.existsSync(path.join(warmDir, 'new.txt')), '어긋난 데운 사본의 파일은 그대로');
+    assert.equal(fs.existsSync(cwdOf()), false, '시각 이름 사본은 깨끗하면 지운다');
+  } finally { f.cleanup(); }
+});
+
+test('목록: reuseWorktree는 full에서만 켠다', () => {
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', '클로드예약', '목록.json'), 'utf8'));
+  assert.equal(cat.tasks.find((t) => t.id === 'synk-daily-lab-versions').reuseWorktree, true);
+  const light = cat.tasks.find((t) => t.mode === 'local-rotate' && t.worktree === 'light');
+  const bad = { ...cat, tasks: cat.tasks.map((t) => (t === light ? { ...t, reuseWorktree: true } : t)) };
+  const file = path.join(os.tmpdir(), `synk-목록-${process.pid}.json`);
+  fs.writeFileSync(file, JSON.stringify(bad));
+  try { assert.throws(() => C.loadCatalog(file), /reuseWorktree는 full에서만/); } finally { fs.rmSync(file, { force: true }); }
+});
+
 test('실행: 이관 뒤에는 앱 스텁 대신 상태 폴더의 정본을 읽는다', async () => {
   const f = fixture();
   try {

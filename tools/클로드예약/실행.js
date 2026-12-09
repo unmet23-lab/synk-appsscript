@@ -259,6 +259,47 @@ function cleanupFailedWorktree({ wt, mainRepo, wtRoot, existedBefore, branchTake
   return out;
 }
 
+/**
+ * 데워 둔 사본(2026-12-09 판본 회차 세 번 연속 worktree_failed) — 디스크를 다투는 밤 · 낮에는 추적 파일 7만 9천 개 전체 체크아웃이
+ * 30분 한도를 넘겨(어젯밤 22:10 · 오늘 11:11 · 22:10, 절반쯤에서 끊김) 판본을 하나도 못 만들었다. reuseWorktree가 켜진 full 예약은
+ * wsched-<id>-warm 하나를 회차 사이에 남겨 두고, 다음 회차는 origin/master로 바뀐 파일만 맞춰(checkout -B) 다시 쓴다.
+ */
+function warmWorktreeOf(id, wtRoot) {
+  return { dir: path.join(wtRoot, `wsched-${id}-warm`), branch: `wsched/${id}-warm`, warm: true };
+}
+
+/**
+ * 데운 사본을 origin/master로 맞춘다 — { ok, reason }. 하나라도 어긋나면 손대지 않고 ok: false(fail-closed, 새 사본으로 간다):
+ * 자리(wtRoot 바로 아래 · wsched- 이름 · 링크 아님) · 그 폴더가 제 워크트리 · 미커밋 없음 · origin에 없는 커밋 없음 · 확인 안 된 무시 결과물 없음.
+ * 앞 회차 「끝」이 docs/마케팅 git 밖 파일을 공용 작업본에 넘긴 뒤에만 남기므로 마케팅 무시 파일은 넘긴 것으로 본다(들기가 옛 판을 공용 판으로 맞춘다).
+ */
+function refreshWarmWorktree({ warm, mainRepo, wtRoot, env, spawnSyncImpl, checkoutTimeoutMs, say = () => {} }) {
+  const no = (reason) => ({ ok: false, reason });
+  try {
+    if (!C.isDirectChild(wtRoot, warm.dir) || !path.basename(warm.dir).startsWith('wsched-') || fs.lstatSync(warm.dir).isSymbolicLink()) return no('unsafe_path');
+  } catch { return no('unsafe_path'); }
+  const top = runSync(spawnSyncImpl, 'git', ['-C', warm.dir, 'rev-parse', '--show-toplevel'], { env, timeout: 30_000 });
+  const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  if (top.status !== 0 || !top.stdout.trim() || !same(top.stdout.trim(), warm.dir)) return no('not_worktree');
+  const f = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: 120_000 });
+  if (f.status !== 0) say(`git fetch 실패(종료 ${f.status}) — 로컬 origin/master로 맞춘다`);
+  const st = runSync(spawnSyncImpl, 'git', ['-C', warm.dir, 'status', '--porcelain'], { env, timeout: 300_000 });
+  if (st.status !== 0) return no('status_failed');
+  if (st.stdout.trim() !== '') return no('dirty');
+  const ahead = runSync(spawnSyncImpl, 'git', ['-C', warm.dir, 'rev-list', '--count', 'origin/master..HEAD'], { env, timeout: 30_000 });
+  if (ahead.status !== 0 || ahead.stdout.trim() !== '0') return no('unpushed');
+  const ign = runSync(spawnSyncImpl, 'git', ['-C', warm.dir, 'status', '--porcelain', '--ignored=matching', '-z'], { env, timeout: 300_000 });
+  const unchecked = ign.status === 0 ? uncheckedIgnored(warm.dir, ign.stdout, { marketingHandled: true }) : null;
+  if (!Array.isArray(unchecked)) return no('ignored_status_failed');
+  if (unchecked.length) return no(`unchecked_ignored:${unchecked.slice(0, 3).join(',')}`);
+  const co = runSync(spawnSyncImpl, 'git', ['-C', warm.dir, 'checkout', '-B', warm.branch, 'origin/master'], { env, timeout: checkoutTimeoutMs });
+  if (co.status !== 0) return no(`checkout_failed:${co.status}${co.error ? `:${co.error.code || co.error.message}` : ''}`);
+  const head = runSync(spawnSyncImpl, 'git', ['-C', warm.dir, 'rev-parse', 'HEAD'], { env, timeout: 30_000 });
+  const om = runSync(spawnSyncImpl, 'git', ['-C', warm.dir, 'rev-parse', 'origin/master'], { env, timeout: 30_000 });
+  if (head.status !== 0 || om.status !== 0 || head.stdout.trim() !== om.stdout.trim()) return no('head_mismatch');
+  return { ok: true, reason: null };
+}
+
 /** 걸린 정지 파일 이름(전체 > 수동 > 원복) 또는 null — task에 skillFrom이 있으면 공용 원본 id(예: origin-build)의 정지 파일도 본다(P3-1). */
 function readFlagState(stateDir, id, task = null) {
   return C.getDisabledState(stateDir, id, task).reason;
@@ -532,6 +573,11 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
     say(`지우기 직전 재확인에서 새 변경을 찾아 남긴다: ${JSON.stringify(late)} → ${wt.dir}`);
     return { removed: false, preserved: wt.dir, checks: late, unchecked: againUnchecked };
   }
+  // 데운 사본은 깨끗이 끝났을 때 지우지 않고 다음 회차를 위해 남긴다(링크는 「끝」이 이미 끊었고 다음 「들기」가 다시 잇는다).
+  if (wt.warm) {
+    say(`데운 사본으로 남긴다(다음 회차가 바뀐 파일만 맞춰 다시 쓴다): ${path.basename(wt.dir)}`);
+    return { removed: false, preserved: null, kept: wt.dir, checks };
+  }
   // --force 없음: git이 수정 · 추적 안 된 파일이 있으면 거절한다(무시된 파일만 있으면 지운다).
   const rm = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'remove', wt.dir], { env, timeout: 300_000 });
   if (rm.status !== 0) {
@@ -706,6 +752,18 @@ async function runScheduledTask(o = {}) {
         return finish('skipped_budget_exhausted', 0, { logFile });
       };
       if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
+      // 데운 사본이 있으면 바뀐 파일만 맞춰 다시 쓴다. 없으면 이번 회차가 그 이름으로 만들고, 어긋나 있으면 손대지 않고 새로 푼다.
+      let warmFresh = null;
+      if (task.worktree === 'full' && task.reuseWorktree) {
+        const warm = warmWorktreeOf(id, wtRoot);
+        if (fs.existsSync(warm.dir)) {
+          const warmCoMs = Math.min(WORKTREE_ADD_TIMEOUT_MS, Math.max(60_000, budgetLeft() - MIN_WORKER_MS));
+          const r = refreshWarmWorktree({ warm, mainRepo, wtRoot, env, spawnSyncImpl, checkoutTimeoutMs: warmCoMs, say });
+          if (r.ok) { wt = warm; say(`데운 사본을 origin/master로 맞춰 다시 쓴다: ${path.basename(warm.dir)}`); }
+          else say(`데운 사본을 쓰지 않고 새로 푼다(${r.reason}) — 그 폴더는 건드리지 않는다: ${warm.dir}`);
+        } else warmFresh = warm;
+      }
+      if (!wt) {
       // 여러 예약이 한꺼번에 체크아웃하며 디스크를 다투지 않도록 생성 구간만 차례로 돈다. 대기도 절대 마감 안에 묶는다.
       const lockWaitCap = o.worktreeLockWaitMs ?? WORKTREE_LOCK_WAIT_MS;
       const lockWaitMs = Math.min(lockWaitCap, Math.max(0, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
@@ -729,7 +787,11 @@ async function runScheduledTask(o = {}) {
         // 남겨 둔 워크트리 · 가지와 이름이 겹치면 꼬리 번호를 붙인다. 50번 모두 겹치면 남의 것을 건드리지 않고 멈춘다(fail-closed).
         let existedBefore = false;
         let branchTakenBefore = false;
-        for (let n = 1; n <= 50; n += 1) {
+        const warmBranchTaken = warmFresh
+          && runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'show-ref', '--verify', '--quiet', `refs/heads/${warmFresh.branch}`], { env }).status === 0;
+        if (warmFresh && !warmBranchTaken && !fs.existsSync(warmFresh.dir)) wt = warmFresh;
+        else if (warmFresh) say(`데운 사본 가지 ${warmFresh.branch}가 폴더 없이 남아 있어 이번에는 시각 이름으로 푼다`);
+        if (!wt) for (let n = 1; n <= 50; n += 1) {
           const tail = n === 1 ? '' : `-${n}`;
           wt = {
             dir: path.join(wtRoot, `wsched-${id}-${sp.ymd}-${sp.hm}-${process.pid}${tail}`),
@@ -785,6 +847,7 @@ async function runScheduledTask(o = {}) {
         }
       } finally {
         wtCreateLock?.풀기();
+      }
       }
       workDir = wt.dir;
       if (task.worktree === 'light') {
@@ -992,4 +1055,5 @@ module.exports = {
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
   OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS, checkResourceBackpressure, readResourceLedger, countActiveSiblings, decideAccountHeadroom,
   WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,
+  warmWorktreeOf, refreshWarmWorktree,
 };

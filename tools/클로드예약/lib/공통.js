@@ -95,6 +95,7 @@ function validateCatalog(data) {
     if (names.has(t.taskName)) throw catalogError(`중복 taskName: ${t.taskName}`);
     names.add(t.taskName);
     if (!WORKTREES.has(t.worktree)) throw catalogError(`${t.id}: worktree는 light · full`);
+    if (t.reuseWorktree !== undefined && (typeof t.reuseWorktree !== 'boolean' || (t.reuseWorktree && t.worktree !== 'full'))) throw catalogError(`${t.id}: reuseWorktree는 full에서만 true · false`);
     if (!Object.prototype.hasOwnProperty.call(groups, t.concurrencyGroup)) throw catalogError(`${t.id}: 없는 concurrencyGroup ${t.concurrencyGroup}`);
     if (!Number.isInteger(t.timeoutMin) || t.timeoutMin < 5 || t.timeoutMin > 600) throw catalogError(`${t.id}: timeoutMin은 5~600`);
     if (typeof t.model !== 'string' || !MODEL_RE.test(t.model)) throw catalogError(`${t.id}: model 형식`);
