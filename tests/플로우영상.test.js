@@ -926,7 +926,8 @@ test('Flow 사용 기록 — 상태적기가 사용때 · 샷을 덧붙이고 �
  * SYNK_FLOW_EGO_BROWSER에 .cjs를 주면 도구가 그 파일을 지금 node로 돌린다. Windows의 .cmd 래퍼는 shell 없이 spawn할 수 없어 쓰지 않는다.
  * FAKE_FLOW = { log, 공간log, 경고: [접두], 받고: [접두], 실패: [접두], 중복: [접두], 잠: ms } — 접두는 「종류:계정:칸」(예: "clip:", "r01:", "up:77yuhbs")
  * 공간log를 주면 공간 닫기(listTaskSpaces) 호출과 닫으려는 공간 이름을 그 파일에 따로 남긴다(호출 log의 기존 셈은 그대로)
- * 닫기실패: true면 공간 닫기가 종료 1로 끝난다. 제출뒤경고: [접두]는 clip이 생성 시작을 누른 뒤 판 결과 없이 경고로 멈추고(모호 — 과금됐을 수 있음),
+ * 닫기실패: true면 공간 닫기가 종료 1로 끝난다. 닫기stderr: 'closed' | 'no space'면 실제 ego-browser처럼 stdout은 비우고 stderr로만 결과를 내고 종료 0.
+ * 제출뒤경고: [접두]는 clip이 생성 시작을 누른 뒤 판 결과 없이 경고로 멈추고(모호 — 과금됐을 수 있음),
  * 전판실패경고: [접두]는 실제 Flow처럼 판 결과(모든 판 실패) · 받을 판 없음 · 끝(모든 판 실패)을 내고 종료 0(확정 미과금) */
 const 가짜브라우저 = `'use strict';
 const fs = require('node:fs');
@@ -937,6 +938,7 @@ const cfg = JSON.parse(process.env.FAKE_FLOW || '{}');
 if (/listTaskSpaces/.test(code)) {
   if (cfg.공간log) fs.appendFileSync(cfg.공간log, JSON.stringify({ 종류: '공간닫기', 이름: (code.match(/x\\.name==="([^"]+)"/) || [])[1] || null, t: Date.now() }) + '\\n');
   if (cfg.닫기실패) { console.error('Error: listTaskSpaces failed'); process.exit(1); }
+  if (cfg.닫기stderr) { process.stderr.write(cfg.닫기stderr === 'closed' ? 'closed 1\\r\\n' : 'no space\\r\\n'); process.exit(0); }
   console.log('no space');
   process.exit(0);
 }
@@ -1355,6 +1357,32 @@ test('Flow 세션 재부팅 실패(GPT 6.2 Sol r1 P1) — 공간을 닫지 못�
     assert.equal(판3.공간닫음().length, 2, '공유건너뜀은 공간을 닫지 않는다');
     assert.ok(잠금풀림(판3));
   } finally { 판3.치우기(); }
+});
+
+test('Flow 세션 재부팅 — 실제 ego-browser처럼 닫기 결과가 stdout은 비고 stderr로만 나와도 재부팅됨으로 보고 다음 계정으로 넘어간다', () => {
+  // 단위 — closed / no space 둘 다
+  const 판 = 굽기판({ 샷: 1 });
+  try {
+    for (const 모드 of ['closed', 'no space']) {
+      assert.deepEqual(env잠깐(가짜env(판, { 닫기stderr: 모드 }), () => 세션재부팅(판.편폴더, null)), { 상태: '재부팅됨' }, 모드);
+    }
+    assert.ok(잠금풀림(판));
+  } finally { 판.치우기(); }
+  // 굽기 — clip 경고 뒤 계정 B로 이어 굽고 종료 0
+  for (const 모드 of ['closed', 'no space']) {
+    const 판2 = 굽기판({ 샷: 2 });
+    try {
+      const A = 첫계정();
+      const r = 판2.돌려(['굽기'], { 경고: [`clip:${A}:S1`], 닫기stderr: 모드 });
+      assert.equal(r.status, 0, 출력(r));
+      const B = 판2.호출()[1].계정;
+      assert.notEqual(B, A);
+      assert.deepEqual(흐름(판2), [`clip:${A}:S1`, `clip:${B}:S1`, `clip:${B}:S2`], r.stdout);
+      assert.match(r.stdout, /다음 정상 계정으로 전환/);
+      assert.doesNotMatch(r.stdout, /작업 공간을 닫지 못함/);
+      assert.ok(잠금풀림(판2));
+    } finally { 판2.치우기(); }
+  }
 });
 
 /* ── GPT 6.2 Sol r3 P1 — 공간 잠금을 node:sqlite BEGIN EXCLUSIVE(운영체제 파일 잠금)로. 모두 실제 다른 프로세스가 쥔 잠금으로 본다 ── */

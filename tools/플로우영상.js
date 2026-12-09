@@ -362,13 +362,15 @@ function 결과키병합(편, mutator) {
 const 시각 = () => new Date().toLocaleTimeString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/:/g, '');
 
 /** 이 편의 작업 공간(flowvid-<편 경로 sha1>) 하나만 닫는다 — 다른 편 · 다른 세션의 공간은 이름이 달라 건드리지 않는다.
- *  ego가 0으로 끝나고 stdout에 「closed」나 「no space」 줄이 있을 때만 닫힌 것으로 본다(GPT 6.2 Sol r1 P1) → { ok, status?, err? } */
+ *  ego가 0으로 끝나고 stdout이나 stderr에 「closed」나 「no space」 줄이 있을 때만 닫힌 것으로 본다(GPT 6.2 Sol r1 P1) → { ok, status?, err? } */
 function 공간닫기(편) {
   const { createHash } = require('node:crypto');
   const SPACE = `flowvid-${createHash('sha1').update(슬래시(편)).digest('hex').slice(0, 10)}`;
   const 글 = `const s=(await listTaskSpaces()).find((x)=>x.name===${JSON.stringify(SPACE)}); if (s && s.ownership==='agent') { const t=await taskSpace(s.id); await t.finish({ keep: [] }); console.log('closed', s.id); } else console.log('no space');`;
   const r = ego(['nodejs', '-e', 글], { encoding: 'utf8', timeout: 30000 });
-  if (r.status === 0 && /(?:^|\r?\n)(?:closed\b|no space\b)/.test(String(r.stdout || ''))) return { ok: true };
+  // 실제 ego-browser nodejs -e는 console.log를 stderr로 내보낸다 — 돌리기()처럼 둘을 합쳐 본다
+  const out = `${r.stdout || ''}\n${r.stderr || ''}`;
+  if (r.status === 0 && /(?:^|\r?\n)(?:closed\b|no space\b)/.test(out)) return { ok: true };
   const err = String((r.error && r.error.message) || r.stderr || r.stdout || '').slice(0, 300);
   return { ok: false, status: r.status, err };
 }
