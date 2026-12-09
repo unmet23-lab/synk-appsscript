@@ -1,8 +1,8 @@
 // synk.im SYNK 2.0 전수 점검. node experiences/synk-home-v2/qa.mjs
-// 1단계(정적, 항상): 40쪽(한국어 24, 영어 16)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
+// 1단계(정적, 항상): 45쪽(한국어 24, 영어 21)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.44 → 0.5.99 모의 매니페스트)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 40쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 45쪽 × 1440×900, 390×844 + 홈 둘 320×568에서
 //   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
@@ -27,6 +27,7 @@ const ROUTES = [
   '/en/', '/en/entertainment/', '/en/shift/', '/en/founder/', '/en/studio/', '/en/ai/',
   '/en/korean/', '/en/classroom/', '/en/study-abroad/', '/en/job/', '/en/community/',
   '/en/entertainment/artist/', '/en/entertainment/contents/', '/en/entertainment/academy/', '/en/entertainment/life/', '/en/entertainment/marketing/',
+  '/en/guides/', '/en/guides/ai-video-ad-cost/', '/en/guides/company-ai-training/', '/en/guides/solo-ai-automation/', '/en/guides/korea-study-cost-checklist/',
 ];
 const PAIRS = {
   '/': '/en/', '/entertainment/': '/en/entertainment/', '/shift/': '/en/shift/', '/founder/': '/en/founder/',
@@ -35,6 +36,9 @@ const PAIRS = {
   '/entertainment/artist/': '/en/entertainment/artist/', '/entertainment/contents/': '/en/entertainment/contents/',
   '/entertainment/academy/': '/en/entertainment/academy/', '/entertainment/life/': '/en/entertainment/life/',
   '/entertainment/marketing/': '/en/entertainment/marketing/',
+  '/guides/': '/en/guides/', '/guides/ai-video-ad-cost/': '/en/guides/ai-video-ad-cost/',
+  '/guides/company-ai-training/': '/en/guides/company-ai-training/', '/guides/solo-ai-automation/': '/en/guides/solo-ai-automation/',
+  '/guides/korea-study-cost-checklist/': '/en/guides/korea-study-cost-checklist/',
 };
 const fileOf = (route) => path.join(PUBLIC, route.replace(/^\//, ''), 'index.html');
 
@@ -79,7 +83,7 @@ for (const r of ROUTES) {
 }
 if (Object.keys(html).length === ROUTES.length) ok(`한국어 ${ROUTES.filter((r) => !r.startsWith('/en/')).length}쪽과 영어 ${ROUTES.filter((r) => r.startsWith('/en/')).length}쪽, 모두 ${ROUTES.length}쪽 있음`);
 
-// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 40쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
+// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 45쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
 const rules = publicRules();
 const textFiles = [];
 (function walk(dir) {
@@ -398,7 +402,7 @@ const DEVIATE = new Map([
     chk(JSON.stringify(seen.map((m) => [plain(m[2]), plain(m[3])])) === JSON.stringify(page[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text])), `${r}: 보이는 FAQ와 FAQPage JSON-LD 글자가 다름`);
     chk(seen.length && seen[0][1] && seen.slice(1).every((m) => !m[1]), `${r}: FAQ는 첫 항목만 펼쳐 둔다`);
   }
-  chk(faqs === 11, `FAQPage가 있는 쪽 ${faqs}곳(11곳이어야 함)`);
+  chk(faqs === 15, `FAQPage가 있는 쪽 ${faqs}곳(15곳이어야 함)`);
   const raw = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
   const llms = raw('llms.txt'), map = raw('sitemap.xml');
   chk(llms.startsWith('# SYNK') && !map.startsWith('\ufeff'), 'llms.txt, sitemap.xml 첫머리 또는 BOM');

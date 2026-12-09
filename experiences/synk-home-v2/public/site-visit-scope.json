@@ -47,7 +47,12 @@
     "/guides/ai-video-ad-cost/",
     "/guides/company-ai-training/",
     "/guides/solo-ai-automation/",
-    "/guides/korea-study-cost-checklist/"
+    "/guides/korea-study-cost-checklist/",
+    "/en/guides/",
+    "/en/guides/ai-video-ad-cost/",
+    "/en/guides/company-ai-training/",
+    "/en/guides/solo-ai-automation/",
+    "/en/guides/korea-study-cost-checklist/"
   ],
   "excluded": [
     "/ub/",

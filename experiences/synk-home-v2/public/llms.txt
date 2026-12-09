@@ -135,6 +135,11 @@ Everyone gets stuck somewhere different. SYNK builds AI that starts right there.
   - **SOLIO** (https://synk.im/shift/solio/): Free member preview AI office desktop app (SYNK Platform Preview 0.5.47) for Windows 64-bit and macOS 13 or later (official launch February 2027), helping solo founders manage daily priorities, quote reply drafts, business plan reviews, brand packs, backups, and AI subscriptions.
   - **Shortform Studio** (https://synk.im/shift/shortform/): One-line 15-second vertical promo video pipeline with client-owned store mascots and platform AI disclosure compliance.
   - **SYNK Motif & Atlas** (https://synk.im/shift/motif/): Context-carrying personalization engine across everyday AI tools and adaptive memory scheduling for Korean learning. Hardware devices are not planned; SYNK focuses on desktop and mobile software.
+- **Practical Guides (English)** (https://synk.im/en/guides/):
+  - AI Model Video Ad Pricing and Production Workflow: https://synk.im/en/guides/ai-video-ad-cost/
+  - Corporate and Institutional AI Training Curriculum Guide: https://synk.im/en/guides/company-ai-training/
+  - Solo Business AI Automation Sequence and SOLIO Guide: https://synk.im/en/guides/solo-ai-automation/
+  - Study in Korea First-Year Cost and First 72-Hour Arrival Checklist: https://synk.im/en/guides/korea-study-cost-checklist/
 
 ## 공식 채널 (Official Channels)
 
