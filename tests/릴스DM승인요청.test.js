@@ -11,12 +11,32 @@ const { run, acknowledge } = require('../tools/릴스DM승인요청');
 const publisher = require('../tools/lib/sns-publisher');
 
 const examples = [
-  { episode: 'yuhobuilds_PDF사용량_20261121', keyword: 'PDF', post: 'DgNDlDdPz79', anchor: 'pdf-to-text' },
-  { episode: 'yuhobuilds_받아쓰기_20261123', keyword: '받아쓰기', post: 'DgPoYb0zGay', anchor: 'audio-to-text-local' },
+  { episode: 'yuhobuilds_PDF사용량_20261121', keyword: 'PDF', post: 'DgNDlDdPz79', anchor: 'pdf-to-text',
+    publishedAt: '2026-11-26T12:00:00.000Z', observedAt: '2026-11-26T12:01:30.000Z',
+    job: '4adb0b729483b76f879b8f53b6ca1e990b026a665d1ed9f43f2e4c431ef0c3dd', draftId: 'a7c445b0-f5fe-48f4-bfe7-96bca2d46fac' },
+  { episode: 'yuhobuilds_받아쓰기_20261123', keyword: '받아쓰기', post: 'DgPoYb0zGay', anchor: 'audio-to-text-local',
+    publishedAt: '2026-11-27T12:00:00.000Z', observedAt: '2026-11-27T12:01:35.000Z',
+    job: '31c3a6f529f4f4a0def82f5e25bb322bcfda0f192e9b7182df8c4013ae9b936d', draftId: 'fc0ac378-19b6-42c7-bc58-3db95d7f2baa' },
 ];
 const itemId = '01-yuhobuilds-instagram';
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const save = (file, object) => fs.writeFileSync(file, JSON.stringify(object), 'utf8');
+const sampleReceipts = ex => ({
+  판: [{
+    계정: 'yuhobuilds-instagram',
+    상태: '게시됨',
+    시각: ex.publishedAt,
+    방법: '작업실',
+    작업: ex.job,
+    지문: '',
+    편ID: ex.episode,
+    원고ID: ex.draftId,
+    주소: `https://www.instagram.com/reel/${ex.post}/`,
+    게시관측시각: ex.observedAt,
+    플랫폼: 'instagram',
+    게시물ID: ex.post,
+  }],
+});
 
 function fixture(t) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-30T12:00:00+09:00') });
@@ -33,16 +53,18 @@ function fixture(t) {
   }
   copy('sns-계정.json');
   copy('맞춤도구/prompts/프롬프트.json');
-  const files = examples.map(({ episode }) => {
+  const files = examples.map(ex => {
+    const { episode } = ex;
     const publication = path.join(episode, '게시');
     const draft = copy(path.join(publication, itemId, '원고.json'));
     const schedule = read(copy(path.join(publication, '준비.json')));
     copy(path.join(publication, '프롬프트_초안.json'));
-    const receipt = copy(path.join(publication, '게시결과.json'));
-    const receipts = read(receipt);
-    const instagram = receipts.판.find(row => row.계정 === 'yuhobuilds-instagram');
-    // CI 사본에는 대용량 영상이 없다. 원고·계정·게시 주소는 실제 두 편에서 읽고
-    // 각 영상과 그 영상에 대응하는 영수증 지문만 시험 바이트로 교체한다.
+    // 게시결과.json은 기록 전용 경로(records-check)이므로 실제 저장소 파일을 읽지 않고 고정 표본을 쓴다.
+    const receipt = path.join(marketing, publication, '게시결과.json');
+    const receipts = sampleReceipts(ex);
+    const instagram = receipts.판[0];
+    // CI 사본에는 대용량 영상이 없다. 원고·계정·준비 표는 실제 두 편에서 읽고
+    // 각 영상과 그 영상에 대응하는 영수증 지문은 시험 바이트로 채운다.
     const video = path.join(repo, schedule.판.find(row => row.계정 === instagram.계정).파일);
     const bytes = Buffer.from('CI test media: ' + episode);
     fs.writeFileSync(video, bytes);
@@ -502,9 +524,9 @@ test('N5 — 옛 스키마 요청 장부는 user_version으로 한 번만 이전
   게시흔적(options.repo, 'ep-e', 'POSTE', 'D0123');
   const script = `
     const { openRequests } = require('./tools/릴스DM승인요청');
-    const db = openRequests(process.argv[1], true, { registrationRoot: process.argv[2] }); db.close(); console.log('ok');
+    const db = openRequests(process.argv[1], true, { registrationRoot: process.argv[2], repo: process.argv[3] }); db.close(); console.log('ok');
   `;
-  const start = () => promisify(execFile)(process.execPath, ['-e', script, file, 등록뿌리], { cwd: publisher.REPO_ROOT });
+  const start = () => promisify(execFile)(process.execPath, ['-e', script, file, 등록뿌리, options.repo], { cwd: publisher.REPO_ROOT });
   const outs = await Promise.all([start(), start(), start()]);
   assert.deepEqual(outs.map(o => o.stdout.trim()), ['ok', 'ok', 'ok']);
   const db = new DatabaseSync(file, { readOnly: true });
@@ -558,7 +580,7 @@ test('GB3 — v2 장부를 v3로 올리면 plan_hash 자동 채움 트리거가 
     .run('POSTB', 'ep-b', itemId, 'fb', JSON.stringify({ planHash: 'b'.repeat(64) }), Date.now());
   v2.exec('PRAGMA user_version = 2');
   v2.close();
-  승인요청.openRequests(file, true).close();
+  승인요청.openRequests(file, true, { repo: options.repo }).close();
   const db = new DatabaseSync(file);
   try {
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
@@ -622,11 +644,11 @@ test('GA2(r2) — v4 이전은 잠금(BEGIN IMMEDIATE) 안에서 근거를 읽�
   v3.exec('BEGIN IMMEDIATE');
   const script = `
     const { openRequests } = require('./tools/릴스DM승인요청');
-    const db = openRequests(process.argv[1], true, { registrationRoot: process.argv[2] }); db.close(); console.log('ok');
+    const db = openRequests(process.argv[1], true, { registrationRoot: process.argv[2], repo: process.argv[3] }); db.close(); console.log('ok');
   `;
   let child;
   try {
-    child = promisify(execFile)(process.execPath, ['-e', script, file, 등록뿌리], { cwd: publisher.REPO_ROOT });
+    child = promisify(execFile)(process.execPath, ['-e', script, file, 등록뿌리, options.repo], { cwd: publisher.REPO_ROOT });
     await new Promise(resolve => setTimeout(resolve, 1500)); // 이전 프로세스가 잠금을 기다리게 둔다
     save(path.join(등록뿌리, 키 + '.status.json'), { state: 'registered', routing_code: 'D0777' });
     save(path.join(등록뿌리, 키 + '.journal.json'), { stage: 'complete' });
@@ -755,7 +777,7 @@ test('GA3 — v3 장부에서 게시 영수증만 보고 applied로 찍힌 행�
   ins.run('POSTE', 'ep-e', itemId, 'fe', JSON.stringify({ planFile: 영수증만, planHash: 'e'.repeat(64) }), 'e'.repeat(64), 'open');
   v3.exec('PRAGMA user_version = 3');
   v3.close();
-  승인요청.openRequests(file, true, { registrationRoot: 등록뿌리 }).close();
+  승인요청.openRequests(file, true, { registrationRoot: 등록뿌리, repo: options.repo }).close();
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
@@ -763,7 +785,7 @@ test('GA3 — v3 장부에서 게시 영수증만 보고 applied로 찍힌 행�
     assert.deepEqual(상태, { POSTA: 'committing', POSTB: 'applied', POSTC: 'committing', POSTD: 'committing', POSTE: 'open', POSTF: 'committing', POSTG: 'committing' });
   } finally { db.close(); }
   // 한 번만 이전한다 — 다시 열어도 바뀌지 않는다
-  승인요청.openRequests(file, true, { registrationRoot: 등록뿌리 }).close();
+  승인요청.openRequests(file, true, { registrationRoot: 등록뿌리, repo: options.repo }).close();
   assert.equal(장부행(file, 'POSTB').exec_status, 'applied');
 });
 

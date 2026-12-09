@@ -11,6 +11,9 @@ on:
       - 'docs/현장노트/**'
       - 'docs/현장카드/**'
       - 'docs/마케팅/기획장부/**'
+      - 'docs/마케팅/채널성과.md'
+      - 'docs/마케팅/*/게시/게시결과.json'
+      - 'docs/마케팅/*/게시/작업실.json'
       - 'docs/참고카드/**'
       - 'docs/지원사업/**'
       - 'docs/오리진/**'
@@ -338,6 +341,38 @@ jobs:
       - name: verify sparse inputs were not skipped
         if: ${{ success() || failure() }}
         run: node tools/ci읽기대조.cjs --sparse-only --trace "$SYNK_READ_TRACE_DIR"
+      - name: verify Solio shortform Linux FFmpeg cases ran without drops or skips
+        if: matrix.bundle == 'desktop'
+        run: |
+          set -euo pipefail
+          events="$RUNNER_TEMP/shortform-linux-events.jsonl"
+          node --test --test-reporter="file://${PWD}/tools/conditional-qa/reporter.cjs" --test-reporter-destination="$events" desktop/tests/solio-shortform-host.test.cjs
+          node -e '
+            const fs = require("node:fs");
+            const src = fs.readFileSync("desktop/tests/solio-shortform-host.test.cjs", "utf8");
+            const expected = [...src.matchAll(/^\s*(?:test|it)\(\s*([\x27"\x60])((?:\\.|(?!\1).)*)\1\s*,\s*NEED\b/gm)].map((m) => m[2].replace(/\\(.)/g, "$1"));
+            if (expected.length !== 31) throw new Error("Expected 31 Linux NEED shortform tests, found " + expected.length);
+            if (new Set(expected).size !== expected.length) throw new Error("Duplicate Linux NEED shortform test names detected");
+            const evs = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+            const failed = evs.filter((e) => e.event === "test:fail");
+            if (failed.length) throw new Error("Shortform Linux FFmpeg test failures: " + failed.map((e) => e.name).join(" | "));
+            const byName = new Map();
+            for (const e of evs) {
+              if (e.nesting !== 0 || (e.event !== "test:pass" && e.event !== "test:fail")) continue;
+              const list = byName.get(e.name) || [];
+              list.push(e);
+              byName.set(e.name, list);
+            }
+            const bad = [];
+            for (const name of expected) {
+              const list = byName.get(name) || [];
+              if (list.length !== 1 || list[0].event !== "test:pass" || list[0].skip || list[0].todo) {
+                bad.push(name + " (events=" + list.length + ")");
+              }
+            }
+            if (bad.length) throw new Error("Missing, duplicate, or skipped Linux FFmpeg shortform tests (" + bad.length + "): " + bad.join(" | "));
+            console.log("Verified " + expected.length + "/31 unique Linux FFmpeg shortform tests passed exactly once with 0 drops and 0 skips");
+          ' "$events"
       - name: 기준선 후보 올리기
         if: ${{ always() }}
         continue-on-error: true

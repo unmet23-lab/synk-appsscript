@@ -1,6 +1,6 @@
 name: records-check
 
-# 기록 전용 경로(트랙·결정·현장노트·_ops jsonl·월별 보관, 12-09부터 오리진 수집함·판·작업장부 포함)만 바꾼 push의 검사(2026-10-20).
+# 기록 전용 경로(트랙·결정·현장노트·_ops jsonl·월별 보관, 12-09부터 오리진 수집함·판·작업장부와 마케팅 자동 기록 포함)만 바꾼 push의 검사(2026-10-20).
 # 무거운 검사(syntax-check.yml)는 이 경로만 바뀐 push를 건너뛰고, 여기서는 그 경로를 실제로 읽는 시험과 저장 용량 검사만 돈다.
 # 어느 시험이 이 경로를 읽는지는 무거운 검사가 돌 때마다 「읽기 대조」(tools/ci읽기대조.cjs)가 실제 읽기로 확인한다 —
 # 새 시험이 이 경로를 읽으면 그 단계가 아래 node --test 줄에 더하라고 멈춘다.
@@ -15,11 +15,16 @@ on:
       - 'docs/오리진/수집함/**'
       - 'docs/오리진/판/**'
       - 'docs/오리진/작업장부.md'
+      - 'docs/마케팅/기획장부/손글씨이름_후보.json'
+      - 'docs/마케팅/채널성과.md'
+      - 'docs/마케팅/*/게시/게시결과.json'
+      - 'docs/마케팅/*/게시/작업실.json'
       - '.github/workflows/records-check.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: records-${{ github.ref }}
@@ -109,14 +114,147 @@ jobs:
           STORAGE_BEFORE: ${{ github.event.before }}
           STORAGE_EVENT: ${{ github.event_name }}
           STORAGE_DEFAULT: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          prev_tips=()
+          add_prev_tip() {
+            local tip="$1"
+            [ -z "$tip" ] && return 0
+            for existing in "${prev_tips[@]+"${prev_tips[@]}"}"; do
+              [ "$existing" = "$tip" ] && return 0
+            done
+            prev_tips+=("$tip")
+          }
+          ensure_default_ref() {
+            if ! git rev-parse --verify "origin/$STORAGE_DEFAULT" >/dev/null 2>&1; then
+              git fetch --no-tags --filter=blob:none origin "$STORAGE_DEFAULT:refs/remotes/origin/$STORAGE_DEFAULT"
+            fi
+          }
+          fetch_commit_strict() {
+            local sha="$1"
+            if ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --filter=blob:none origin "$sha"
+            fi
+          }
+          first_root_commit() {
+            git rev-list --max-parents=0 "$GITHUB_SHA" | node -e 'const s = require("fs").readFileSync(0, "utf8").trim().split(/\r?\n/).filter(Boolean); process.stdout.write(s[s.length - 1] || "");'
+          }
+
           base="$STORAGE_BEFORE"
           if [ "$STORAGE_EVENT" = "workflow_dispatch" ]; then
-            base=$(git rev-parse "$GITHUB_SHA^")
+            base=$(git rev-parse "$GITHUB_SHA^1")
           elif [ -z "$base" ] || [[ "$base" =~ ^0+$ ]]; then
+            ensure_default_ref
             base=$(git merge-base "origin/$STORAGE_DEFAULT" "$GITHUB_SHA")
           fi
+
+          # GA3 · GA5: 강제 push/rebase로 직전 tip(STORAGE_BEFORE)이 현재 HEAD와 조상·후손 관계가 아니면 이전 tip으로 보존한다.
+          if [ "$STORAGE_EVENT" = "push" ] && [[ "$STORAGE_BEFORE" =~ ^[0-9a-f]{40}$ ]] && ! [[ "$STORAGE_BEFORE" =~ ^0+$ ]]; then
+            fetch_commit_strict "$STORAGE_BEFORE"
+            if ! git merge-base --is-ancestor "$STORAGE_BEFORE" "$GITHUB_SHA" && ! git merge-base --is-ancestor "$GITHUB_SHA" "$STORAGE_BEFORE"; then
+              add_prev_tip "$STORAGE_BEFORE"
+            fi
+          fi
+
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$base" "$GITHUB_SHA"; then
+            if [ "$GITHUB_REF_NAME" != "$STORAGE_DEFAULT" ]; then
+              ensure_default_ref
+              base=$(git merge-base "origin/$STORAGE_DEFAULT" "$GITHUB_SHA")
+            else
+              base=$(git rev-parse "$GITHUB_SHA^1")
+            fi
+          fi
           node tools/git-storage-check.cjs --base "$base" --head "$GITHUB_SHA" --allow-lazy-fetch
+
+          # GA1 · GA2 · GA3 · GA4 · GA5 · A1 · CA1:
+          # - 현재 실행 번호(GITHUB_RUN_NUMBER) 이전의 push 성공 실행(status=success)에서 조상인 최신 커밋(last_ok)을 기준선으로 쓴다(재실행 시 미래 커밋 제외).
+          # - last_ok 이후 ~ 현재 실행 사이에 발생한 비조상·비후손 실행(강제 push로 밀린 이전 tip)은 strict fetch로 대조에 포함하고, 못 읽으면 실패한다(fail-closed).
+          # - 브랜치에 조상 last_ok가 없으면: 비기본 브랜치는 기본 브랜치의 검증된 최신 push 성공 커밋(default_ok)과의 merge-base를,
+          #   기본 브랜치(또는 기본 브랜치도 무성공일 때)는 브랜치 루트 커밋을 기준선으로 써 첫 실패 다중 커밋 push까지 빠짐없이 검사한다.
+          records_base="$base"
+          green_rows=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -f per_page=30 | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const curSha = process.env.GITHUB_SHA || "";
+            const curNum = Number(process.env.GITHUB_RUN_NUMBER || 0);
+            const rows = (d.workflow_runs || [])
+              .filter((r) => r && /^[0-9a-f]{40}$/.test(r.head_sha || "") && r.head_sha !== curSha && (!curNum || Number(r.run_number) < curNum))
+              .map((r) => `${r.run_number || 0} ${r.head_sha}`);
+            process.stdout.write(rows.join("\n"));
+          ')
+          last_ok=""
+          last_ok_num=0
+          while read -r rnum sha; do
+            [ -z "${sha:-}" ] && continue
+            fetch_commit_strict "$sha"
+            if git merge-base --is-ancestor "$sha" "$records_base"; then
+              last_ok="$sha"
+              last_ok_num="$rnum"
+              break
+            elif ! git merge-base --is-ancestor "$GITHUB_SHA" "$sha"; then
+              add_prev_tip "$sha"
+            fi
+          done <<< "$green_rows"
+
+          # last_ok 이후 ~ 현재 실행 사이의 비성공 비조상 push tip(대기열에서 밀린 강제 push 직전 실패 tip 포함)도 fail-closed로 수집한다.
+          recent_rows=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$GITHUB_REF_NAME" -f event=push -f per_page=30 | LAST_OK_NUM="$last_ok_num" node -e '
+            const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const curSha = process.env.GITHUB_SHA || "";
+            const curNum = Number(process.env.GITHUB_RUN_NUMBER || 0);
+            const minNum = Number(process.env.LAST_OK_NUM || 0);
+            const rows = (d.workflow_runs || [])
+              .filter((r) => r && /^[0-9a-f]{40}$/.test(r.head_sha || "") && r.head_sha !== curSha && Number(r.run_number || 0) > minNum && (!curNum || Number(r.run_number) < curNum))
+              .map((r) => r.head_sha);
+            process.stdout.write(rows.join("\n"));
+          ')
+          while IFS= read -r sha; do
+            [ -z "$sha" ] && continue
+            fetch_commit_strict "$sha"
+            if ! git merge-base --is-ancestor "$sha" "$GITHUB_SHA" && ! git merge-base --is-ancestor "$GITHUB_SHA" "$sha"; then
+              add_prev_tip "$sha"
+            fi
+          done <<< "$recent_rows"
+
+          if [ -n "$last_ok" ]; then
+            records_base="$last_ok"
+          elif [ "$GITHUB_REF_NAME" != "$STORAGE_DEFAULT" ]; then
+            default_green=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/records-check.yml/runs" -f branch="$STORAGE_DEFAULT" -f event=push -f status=success -f per_page=30 | node -e '
+              const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              const curNum = Number(process.env.GITHUB_RUN_NUMBER || 0);
+              const shas = (d.workflow_runs || [])
+                .filter((r) => r && /^[0-9a-f]{40}$/.test(r.head_sha || "") && (!curNum || Number(r.run_number) < curNum))
+                .map((r) => r.head_sha);
+              process.stdout.write(shas.join("\n"));
+            ')
+            default_ok=""
+            while IFS= read -r sha; do
+              [ -z "$sha" ] && continue
+              fetch_commit_strict "$sha"
+              mb=$(git merge-base "$sha" "$GITHUB_SHA" 2>/dev/null || true)
+              if [ -n "$mb" ]; then
+                default_ok="$mb"
+                break
+              fi
+            done <<< "$default_green"
+            if [ -n "$default_ok" ]; then
+              records_base="$default_ok"
+            else
+              root_sha=$(first_root_commit)
+              if [ -n "$root_sha" ]; then
+                records_base="$root_sha"
+              fi
+            fi
+          else
+            root_sha=$(first_root_commit)
+            if [ -n "$root_sha" ]; then
+              records_base="$root_sha"
+            fi
+          fi
+          echo "RECORDS_CHECK_BASE=$records_base" >> "$GITHUB_ENV"
+          echo "RECORDS_CHECK_HEAD=$GITHUB_SHA" >> "$GITHUB_ENV"
+          if [ "${#prev_tips[@]}" -gt 0 ]; then
+            prev_tips_csv=$(IFS=,; echo "${prev_tips[*]}")
+            echo "RECORDS_CHECK_PREV_TIPS=$prev_tips_csv" >> "$GITHUB_ENV"
+          fi
       - name: run the tests that read record files
-        run: node --test --test-reporter=tap tests/결정정본.test.js tests/prism대장절.test.js tests/철학인용.test.js tests/몽골어출구.test.js tests/시안승인.test.js tests/텔레그램액션.test.js tests/워크스페이스승인동기.test.js tests/오리진기록정본.test.js
+        run: node --test --test-reporter=tap tests/결정정본.test.js tests/prism대장절.test.js tests/철학인용.test.js tests/몽골어출구.test.js tests/시안승인.test.js tests/텔레그램액션.test.js tests/워크스페이스승인동기.test.js tests/오리진기록정본.test.js tests/몽골이름한글.test.js tests/프롬프트모음.test.js tests/마케팅기록정본.test.js

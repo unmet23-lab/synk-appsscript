@@ -3333,7 +3333,19 @@ test('실제 HTTP · C4: 서버와 처음 맞추는 새 기기의 로컬 기억�
 test('실제 HTTP · GC3 · GD2: 꾸러미를 만든 뒤 전송 직전에 지운 사건은 서버에 올라가지 않는다(beforeSend 원장 대조 · syncGuard)', async t => {
   const { srv, mk } = await httpRig(t, ['a']);
   let hook = null;
-  const A = mk(0, { tokenHook: () => hook?.() });
+  let onDeleteQueued = null;
+  const A = mk(0, {
+    tokenHook: () => hook?.(),
+    extra: {
+      onSyncEnqueued: comp => {
+        if (comp === 'personal' && onDeleteQueued) {
+          const fn = onDeleteQueued;
+          onDeleteQueued = null;
+          fn();
+        }
+      },
+    },
+  });
   await A.M.declareCore({ slotKey: 'answer_length', value: 'GC3 지울 기억' });
   await A.M.setCloudSync({ enabled: true });
   assert.equal((await A.M.syncNow({})).ok, true);
@@ -3344,11 +3356,32 @@ test('실제 HTTP · GC3 · GD2: 꾸러미를 만든 뒤 전송 직전에 지운
   hook = async () => {
     calls += 1;
     if (calls !== 2) return; // 1: GET /sync, 2: POST /sync 직전 토큰
+    // deleteEvent는 원장 교체 → syncCompanyFromPersonalLocked → release(g.busy=0) 뒤에 enqueueSync('personal')를 부른다.
+    // g.busy가 1인 채로 hook이 돌아가면 리눅스 로컬호스트에서 재시도 3회가 release() 전에 모두 소진돼 SYNC_CONFLICT가 날 수 있다.
+    let rejectQueued = null;
+    const queued = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (onDeleteQueued) {
+          onDeleteQueued = null;
+          reject(new Error('deleteEvent did not reach enqueueSync(personal) within 15s'));
+        }
+      }, 15000);
+      if (typeof timer.unref === 'function') timer.unref();
+      onDeleteQueued = () => { clearTimeout(timer); resolve(); };
+      rejectQueued = err => {
+        if (!onDeleteQueued) return;
+        onDeleteQueued = null;
+        clearTimeout(timer);
+        reject(err);
+      };
+    });
     delP = A.M.deleteEvent({ eventId: src.id, compartmentId: 'personal' });
-    for (let i = 0; i < 300; i++) {
-      if (!JSON.stringify(await decryptedLedgerOf(A.M, 'personal', A.prot).catch(() => [])).includes('GC3 지울 기억')) break;
-      await sleep(10);
-    }
+    delP.then(
+      res => { if (onDeleteQueued) rejectQueued(new Error(`deleteEvent settled without enqueueSync: ${JSON.stringify(res)}`)); },
+      err => { if (onDeleteQueued) rejectQueued(err); },
+    );
+    await queued;
+    assert.doesNotMatch(JSON.stringify(await decryptedLedgerOf(A.M, 'personal', A.prot)), /GC3 지울 기억/);
   };
   const before = A.f.ctl.log.length;
   const r = await A.M.syncNow({});

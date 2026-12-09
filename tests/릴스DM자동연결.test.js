@@ -227,8 +227,58 @@ test('원고폴더갱신 — 원고.json은 1바이트도 바꾸지 않고 곁 �
 const 나 = 9990001;
 const 시험토큰 = `123456789:${'A'.repeat(32)}`;
 const examples = [
-  { episode: 'yuhobuilds_PDF사용량_20261121', keyword: 'PDF', post: 'DgNDlDdPz79' },
+  { episode: 'yuhobuilds_PDF사용량_20261121', keyword: 'PDF', post: 'DgNDlDdPz79',
+    publishedAt: '2026-11-26T12:00:00.000Z', observedAt: '2026-11-26T12:01:30.000Z',
+    job: '4adb0b729483b76f879b8f53b6ca1e990b026a665d1ed9f43f2e4c431ef0c3dd', draftId: 'a7c445b0-f5fe-48f4-bfe7-96bca2d46fac' },
 ];
+const RECEIPT_SEEDS = {
+  yuhobuilds_PDF사용량_20261121: {
+    post: 'DgNDlDdPz79', publishedAt: '2026-11-26T12:00:00.000Z', observedAt: '2026-11-26T12:01:30.000Z',
+    job: '4adb0b729483b76f879b8f53b6ca1e990b026a665d1ed9f43f2e4c431ef0c3dd', draftId: 'a7c445b0-f5fe-48f4-bfe7-96bca2d46fac',
+    ytId: 'tGjYBEGCrsI', ytJob: 'eca67759a010843861d1e7bdf26447ecf3fa8ae7e17027f3e9e4c1898089f351', ytHash: '885b9382d2c36eb4494e63af1e07b7b3f4e724c8bd9848bb9b0c85a12fca12d0',
+  },
+  yuhobuilds_받아쓰기_20261123: {
+    post: 'DgPoYb0zGay', publishedAt: '2026-11-27T12:00:00.000Z', observedAt: '2026-11-27T12:01:35.000Z',
+    job: '31c3a6f529f4f4a0def82f5e25bb322bcfda0f192e9b7182df8c4013ae9b936d', draftId: 'fc0ac378-19b6-42c7-bc58-3db95d7f2baa',
+    ytId: 'gkhejSSrEuw', ytJob: 'd3527e929a609c35c6cd52f8649644c273211e54374a64e346f5458cffb3b386', ytHash: 'dbb27ebd1c5a52e15c93bea40f97035ac5fc6b639e44d5f7df6041046d158a2b',
+  },
+};
+const sampleReceipts = (episode) => {
+  const s = RECEIPT_SEEDS[episode];
+  if (!s) throw new Error(`missing receipt seed: ${episode}`);
+  return {
+    판: [
+      {
+        계정: 'yuhobuilds-instagram',
+        상태: '게시됨',
+        시각: s.publishedAt,
+        방법: '작업실',
+        작업: s.job,
+        지문: '',
+        편ID: episode,
+        원고ID: s.draftId,
+        주소: `https://www.instagram.com/reel/${s.post}/`,
+        게시관측시각: s.observedAt,
+        플랫폼: 'instagram',
+        게시물ID: s.post,
+      },
+      {
+        계정: 'yuhobuilds-youtube',
+        상태: '게시됨',
+        시각: s.publishedAt,
+        방법: '작업실',
+        작업: s.ytJob,
+        지문: s.ytHash,
+        편ID: episode,
+        원고ID: s.draftId,
+        주소: `https://www.youtube.com/watch?v=${s.ytId}`,
+        게시관측시각: s.observedAt,
+        플랫폼: 'youtube',
+        게시물ID: s.ytId,
+      },
+    ],
+  };
+};
 
 function 가짜텔레그램() {
   const 호출 = [];
@@ -265,9 +315,9 @@ function fixture(t) {
   const draft = copy(path.join(publication, ITEM, '원고.json'));
   const schedule = read(copy(path.join(publication, '준비.json')));
   copy(path.join(publication, '프롬프트_초안.json'));
-  const receipt = copy(path.join(publication, '게시결과.json'));
-  const receipts = read(receipt);
-  const instagram = receipts.판.find(row => row.계정 === 'yuhobuilds-instagram');
+  const receipt = path.join(marketing, publication, '게시결과.json');
+  const receipts = sampleReceipts(episode);
+  const instagram = receipts.판[0];
   const video = path.join(repo, schedule.판.find(row => row.계정 === instagram.계정).파일);
   const bytes = Buffer.from('CI test media: ' + episode);
   fs.writeFileSync(video, bytes);
@@ -547,9 +597,9 @@ test('코드 위치와 다른 데이터 저장소 — 기존 .tmp/dm-* 등록본
     fs.writeFileSync(draft, JSON.stringify(원고, null, 2) + '\n');
     const schedule = read(copy(path.join(publication, '준비.json')));
     copy(path.join(publication, '프롬프트_초안.json'));
-    const receipt = copy(path.join(publication, '게시결과.json'));
-    const receipts = read(receipt);
-    const instagram = receipts.판.find(row => row.계정 === 'yuhobuilds-instagram');
+    const receipt = path.join(marketing, publication, '게시결과.json');
+    const receipts = sampleReceipts(episode);
+    const instagram = receipts.판[0];
     // git 밖 영상(최종.mp4 등)은 데이터 저장소에만 있다
     const video = path.join(repo, schedule.판.find(row => row.계정 === instagram.계정).파일);
     fs.mkdirSync(path.dirname(video), { recursive: true });
@@ -895,9 +945,9 @@ test('GB1 — 운영 사본의 새 게시결과를 즉시 잡고, 영상 · 과�
       const 원고 = read(draft); delete 원고._첫DM; fs.writeFileSync(draft, JSON.stringify(원고, null, 2) + '\n');
       copy(root, path.join(publication, '준비.json'));
       copy(root, path.join(publication, '프롬프트_초안.json'));
-      const receipt = copy(root, path.join(publication, '게시결과.json'));
-      const receipts = read(receipt);
-      const row = receipts.판.find(x => x.계정 === 'yuhobuilds-instagram');
+      const receipt = path.join(root, 'docs', '마케팅', publication, '게시결과.json');
+      const receipts = sampleReceipts(episode);
+      const row = receipts.판[0];
       row.지문 = createHash('sha256').update(Buffer.from('GB1 media: ' + episode)).digest('hex');
       if (!게시됨) { row.상태 = '예약됨'; delete row.게시관측시각; }
       fs.writeFileSync(receipt, JSON.stringify(receipts, null, 2) + '\n');

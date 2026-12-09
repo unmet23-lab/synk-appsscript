@@ -788,7 +788,6 @@ export const LIFE_CHOICE_MEANINGS=Object.freeze({
  '버스를 다시 타요.':{en:'Get on the bus again.',mn:'Автобусанд дахин сууна.'},
  '교통카드를 카드 기계에 대요.':{en:'Hold the transit card to the card machine.',mn:'Нийтийн тээврийн картаа уншуулна.'},
  '교통카드 사진을 찍어요.':{en:'Take a photo of the transit card.',mn:'Нийтийн тээврийн картынхаа зургийг авна.'},
- '학교':{en:'school',mn:'сургууль'},
  '도서관':{en:'library',mn:'номын сан'},
  '꽃길 공원':{en:'Kkotgil Park',mn:'Коткил цэцэрлэгт хүрээлэн'},
  '마루 도서관':{en:'Maru Library',mn:'Мару номын сан'},

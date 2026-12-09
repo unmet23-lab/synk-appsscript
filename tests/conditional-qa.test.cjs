@@ -44,8 +44,14 @@ test('the Windows-only shop shortform host and store tests run on hosted Windows
   assert.match(workflow, /key: shortform-ffmpeg-v1-\$\{\{ hashFiles\('desktop\/src\/shortform-ffmpeg-pins\.cjs'\) \}\}/);
   assert.match(workflow, /"\$env:RUNNER_TEMP\\shortform-ffmpeg" \| Out-File -FilePath \$env:GITHUB_PATH -Encoding utf8 -Append/);
   assert.ok(fs.existsSync(path.join(root, 'desktop/tools/shortform-ffmpeg-runtime.cjs')) && fs.existsSync(path.join(root, 'desktop/src/shortform-ffmpeg-pins.cjs')));
-  // wide-tests의 desktop 묶음(Linux)은 숏폼 합성 시험(NEED)이 쓰는 ffmpeg를 깐다
-  assert.match(fs.readFileSync(path.join(root, '.github/workflows/wide-tests.yml'), 'utf8'), /\[ "\$BUNDLE" = "desktop" \]; then\r?\n\s+bash tools\/ci-install-ffmpeg\.sh/);
+  // wide-tests의 desktop 묶음(Linux)은 숏폼 합성 시험(NEED)이 쓰는 ffmpeg를 깔고 31건 누락·건너뜀 없이 통과를 대조한다
+  const wideWorkflow = fs.readFileSync(path.join(root, '.github/workflows/wide-tests.yml'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(wideWorkflow, /\[ "\$BUNDLE" = "desktop" \]; then\n\s+bash tools\/ci-install-ffmpeg\.sh/);
+  assert.match(wideWorkflow, /verify Solio shortform Linux FFmpeg cases ran without drops or skips[\s\S]*?desktop\/tests\/solio-shortform-host\.test\.cjs[\s\S]*?expected\.length !== 31[\s\S]*?new Set\(expected\)\.size !== expected\.length[\s\S]*?list\.length !== 1/);
+  const sfSource = fs.readFileSync(path.join(root, 'desktop/tests/solio-shortform-host.test.cjs'), 'utf8');
+  const linuxNames = [...sfSource.matchAll(/^\s*(?:test|it)\(\s*(['"`])((?:\\.|(?!\1).)*)\1\s*,\s*NEED\b/gm)].map(m => m[2].replace(/\\(.)/g, '$1'));
+  assert.equal(linuxNames.length, 31);
+  assert.equal(new Set(linuxNames).size, linuxNames.length, 'Linux NEED test names must be unique');
 });
 test('a red run names every case that did not pass in lines the CI report reads as broken tests', () => {
   // 12-04–05 the hosted Windows job stayed red as 「170/171」 with no case named: the ledger sat in a 70 MB artifact.
@@ -885,7 +891,9 @@ test('the hosted run skips only records pushes, queues one commit per branch and
   const filter = 푸시필터(workflow);
   assert.equal(filter.종류, 'paths-ignore', 'tools/원격ci.js reads the filter, so a skipped push carries the last hosted verdict');
   assert.deepEqual(filter.패턴, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/_ops/보관/**', 'docs/_ops/*.jsonl', 'docs/_ops/관문_자동화.md',
-    'docs/현장노트/**', 'docs/현장카드/**', 'docs/마케팅/기획장부/*.md', 'docs/마케팅/기획장부/보관/**', 'docs/참고카드/**', 'docs/지원사업/**', 'docs/오리진/**',
+    'docs/현장노트/**', 'docs/현장카드/**', 'docs/마케팅/기획장부/*.md', 'docs/마케팅/기획장부/보관/**',
+    'docs/마케팅/기획장부/손글씨이름_후보.json', 'docs/마케팅/채널성과.md', 'docs/마케팅/*/게시/게시결과.json', 'docs/마케팅/*/게시/작업실.json',
+    'docs/참고카드/**', 'docs/지원사업/**', 'docs/오리진/**',
     'docs/AI_계정과_크레딧.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'AGENTS.md', 'DESIGN.md', 'GEMINI.md', 'CLAUDE.md',
     'tools/argon-schedules/README.md', 'tools/argon-schedules/configuration/paused.json'], 'only records and operating notes; a new entry needs a read trace of the hosted tests first');
   const hosted = [...new Set(manifest.cases.filter(row => row.route !== 'local').map(row => row.file))];

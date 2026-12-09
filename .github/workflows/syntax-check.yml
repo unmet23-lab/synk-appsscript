@@ -15,6 +15,10 @@ on:
       - 'docs/오리진/수집함/**'
       - 'docs/오리진/판/**'
       - 'docs/오리진/작업장부.md'
+      - 'docs/마케팅/기획장부/손글씨이름_후보.json'
+      - 'docs/마케팅/채널성과.md'
+      - 'docs/마케팅/*/게시/게시결과.json'
+      - 'docs/마케팅/*/게시/작업실.json'
   workflow_dispatch:
 
 permissions:
