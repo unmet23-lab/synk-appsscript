@@ -109,9 +109,16 @@ test('페이지 글 — JOB 머리(슬래시 경로 · 계정 번호 · 표시 �
   assert.equal(JOB.profile, 'Profile 7', '11-11 다시 로그인 뒤 구글 로그인은 ego 「Profile 7」(유호, 기본)에만 있다');
   assert.notEqual(웹.기본공간, 'synk-argon-web-p2', '11-07~10 공간은 사라진 Profile 2 것이다');
   assert.notEqual(웹.기본공간, 'synk-argon-web', '옛 이름 공간은 「유호」(Profile 1) 그대로 열려 로그아웃 화면이다');
-  assert.ok(s.includes('await taskSpace(space, { profileId: profile })'));
-  assert.ok(/oldSpace \? await taskSpace\(space\) :/.test(s), '이미 있는 공간에 profileId를 넘기면 ego가 막는다 — 있으면 이름만으로 연다(11-07 두 번째 실행 실패)');
-  assert.ok(s.indexOf('listTaskSpaces()') < s.indexOf('await taskSpace('), '공간이 있는지 먼저 본다');
+  assert.ok(s.includes('await taskSpace(실공간, { profileId: profile })'));
+  assert.ok(/task = oldSpace \? await taskSpace\(실공간\) :/.test(s), '이미 있는 공간에 profileId를 넘기면 ego가 막는다 — 있으면 이름만으로 연다(11-07 두 번째 실행 실패)');
+  assert.ok(s.indexOf('공간고르기(await listTaskSpaces(), space)') > 0 && s.indexOf('공간고르기(await listTaskSpaces(), space)') < s.indexOf('await taskSpace('), '공간이 있는지 · 사람 몫인지 먼저 본다(12-09 권한 창)');
+  // 12-09 권한 창 — Gemini로 가기 전 · 누르기 직전에 알림을 「거부」로 덮는다. 「허용」으로 바꾸는 줄은 어디에도 없다
+  const 몸 = fs.readFileSync(웹.페이지, 'utf8');
+  assert.ok(몸.includes('setting: "denied"') && 몸.includes('permission: { name: "notifications" }') && 몸.includes('origin: "https://gemini.google.com"'));
+  assert.doesNotMatch(몸, /setting:\s*["']granted["']|grantPermissions/, '권한 창의 「허용」 쪽으로는 가지 않는다');
+  const 첫화면몸 = 몸.slice(몸.indexOf('const 첫화면 = async'), 몸.indexOf('const 사이드바펴기 = async'));
+  assert.ok(첫화면몸.indexOf('await 알림막기();') > 0 && 첫화면몸.indexOf('await 알림막기();') < 첫화면몸.indexOf('page.goto('), 'Gemini 주소로 가기 전에 건다');
+  assert.ok(몸.indexOf('await 알림막기(); // 누르기 바로 앞') < 몸.indexOf('label: "send prompt"'), '보내기 누르기 직전에 다시 건다');
   assert.equal(JSON.parse(웹.페이지글(j, 5, '확인').split('\n')[0].replace(/^globalThis\.JOB = /, '').replace(/;$/, '')).account, '', '계정을 안 주면 대조하지 않는다');
   const oj = 오마주.argonJob(path.join('C:', 'x', 'yt_abc'), path.join('C:', 'x', 'yt_abc', '원본.mp4'), '첫 분석');
   const OJ = JSON.parse(웹.페이지글(oj, 1, '보내기').split('\n')[0].replace(/^globalThis\.JOB = /, '').replace(/;$/, ''));
@@ -1760,6 +1767,84 @@ test('페이지 스크립트(새 계정 11-12) — 모드 단추가 세 번 다 
   assert.ok(steps.some((x) => x.step === 'cleared' && x.글자 === 1));
 });
 
+// 권한 창(12-09) — 공간 목록(ownership)을 주고 연 공간 · cdp 부름 순서를 적는 확인 돌리기. 가는길오류면 Gemini로 갈 때 그 오류로 막힌다(ego가 공간을 넘긴 판)
+const 권한돌리기 = async ({ spaces = [], 가는길오류 = '', 거부오류 = '' } = {}) => {
+  const 화면 = 카본화면();
+  const 부름 = { taskSpace: [], cdp: [], 순서: [] };
+  const 원래cdp = 화면.page.cdp;
+  const 원래goto = 화면.page.goto;
+  화면.page.targetId = 'T1';
+  화면.page.cdp = async (m, p) => {
+    부름.cdp.push([m, p]); 부름.순서.push(m);
+    if (m === 'Browser.setPermission' && 거부오류) throw new Error(거부오류);
+    return 원래cdp(m, p);
+  };
+  화면.page.goto = async (u) => { 부름.순서.push('goto'); if (가는길오류) throw new Error(가는길오류); return 원래goto(u); };
+  const dir = 임시();
+  const job = { 이름: '계정 확인', files: [], prompt: '', out: path.join(dir, '확인.md'), shots: dir, space: 웹.기본공간, head: '계정 확인', answerMin: 1 };
+  const steps = [];
+  const old = { taskSpace: globalThis.taskSpace, listTaskSpaces: globalThis.listTaskSpaces, JOB: globalThis.JOB, log: console.log };
+  globalThis.listTaskSpaces = async () => spaces;
+  globalThis.taskSpace = async (...a) => {
+    부름.taskSpace.push(a);
+    return { pages: async () => [], newPage: async () => 화면.page, cdp: async (m, p) => (m === 'Target.getTargetInfo' ? { targetInfo: { targetId: p.targetId, browserContextId: 'CTX7' } } : {}) };
+  };
+  console.log = (s) => steps.push(JSON.parse(s));
+  try {
+    const AsyncFunction = (async () => {}).constructor;
+    let 오류 = null;
+    try { await new AsyncFunction(웹.페이지글(job, 1, '확인', 'acct'))(); } catch (e) { 오류 = e; }
+    return { steps, 오류, 부름 };
+  } finally {
+    globalThis.taskSpace = old.taskSpace; globalThis.listTaskSpaces = old.listTaskSpaces; globalThis.JOB = old.JOB; console.log = old.log;
+  }
+};
+
+test('페이지 스크립트(권한 창 12-09) — Gemini로 가기 전에 그 탭 프로필의 gemini.google.com 알림을 「거부」로 덮는다(허용은 없음) · 못 덮어도 멈추지 않는다', async () => {
+  const { steps, 오류, 부름 } = await 권한돌리기({ spaces: [{ id: 3, name: 웹.기본공간, profileId: 웹.기본프로필, ownership: 'agent' }] });
+  assert.equal(오류, null, 오류 && 오류.message);
+  assert.deepEqual(부름.taskSpace, [[웹.기본공간]], '내 공간이면 옛길 그대로 이름으로 연다');
+  const 거부 = 부름.cdp.filter(([m]) => m === 'Browser.setPermission');
+  assert.ok(거부.length >= 1);
+  assert.deepEqual(거부[0][1], { origin: 'https://gemini.google.com', permission: { name: 'notifications' }, setting: 'denied', browserContextId: 'CTX7' }, '기본 문맥이 아니라 그 탭의 프로필(Profile 7)에');
+  assert.ok(거부.every(([, p]) => p.setting === 'denied'));
+  assert.ok(부름.순서.indexOf('Browser.setPermission') < 부름.순서.indexOf('goto'), 'Gemini 주소로 가기 전에');
+  assert.equal(steps.find((x) => x.step === 'notify-denied').문맥, '그 탭의 프로필');
+  assert.ok(steps.some((x) => x.step === 'done'));
+  const 못함 = await 권한돌리기({ 거부오류: "'Browser.setPermission' wasn't found" });
+  assert.equal(못함.오류, null, 못함.오류 && 못함.오류.message);
+  assert.match(못함.steps.find((x) => x.step === 'notify-deny-fail').why, /wasn't found/);
+  assert.ok(못함.steps.some((x) => x.step === 'done'), '거부를 못 걸어도 하던 일은 한다(창이 뜨면 「권한창」으로 끝난다)');
+});
+
+test('페이지 스크립트(권한 창 12-09) — 줄 공간이 사람 몫이면 그 공간은 두고 이름만 바꾼 새 공간(~2 …)에 선다 · 모두 사람 몫이면 공간을 열지 않고 「권한창」', async () => {
+  const 넘긴 = { id: 1, name: 웹.기본공간, profileId: 웹.기본프로필, ownership: 'agentDelegatedToUser' };
+  const 새 = await 권한돌리기({ spaces: [넘긴] });
+  assert.equal(새.오류, null, 새.오류 && 새.오류.message);
+  assert.deepEqual(새.부름.taskSpace, [[`${웹.기본공간}~2`, { profileId: 웹.기본프로필 }]], '없던 이름이니 프로필을 주어 새로 만든다');
+  assert.deepEqual(새.steps.find((x) => x.step === 'space-replaced'), { ...새.steps.find((x) => x.step === 'space-replaced'), from: 웹.기본공간, to: `${웹.기본공간}~2`, 넘긴: [`${웹.기본공간}(agentDelegatedToUser)`] });
+  assert.ok(새.steps.some((x) => x.step === 'done'));
+  const 있던 = await 권한돌리기({ spaces: [{ ...넘긴, ownership: 'user' }, { id: 9, name: `${웹.기본공간}~2`, profileId: 웹.기본프로필, ownership: 'agent' }] });
+  assert.deepEqual(있던.부름.taskSpace, [[`${웹.기본공간}~2`]], '이미 있는 바꾼 공간은 이름으로 다시 연다');
+  const 모두 = await 권한돌리기({ spaces: [넘긴, ...[2, 3, 4, 5, 6].map((n) => ({ id: 10 + n, name: `${웹.기본공간}~${n}`, profileId: 웹.기본프로필, ownership: 'user' }))] });
+  assert.equal(모두.오류 && 모두.오류.kind, '권한창');
+  assert.deepEqual(모두.부름.taskSpace, [], '사람 몫 공간을 열지 않는다(창은 누르지 않는다)');
+  const f = 모두.steps.find((x) => x.step === 'fail');
+  assert.deepEqual([f.kind, f.권한, f.넘긴.length], ['권한창', '?', 6]);
+});
+
+test('페이지 스크립트(권한 창 12-09) — 일하는 중에 ego가 공간을 넘긴 오류(permission prompt … has appeared)는 「권한창」 실패 한 줄을 남기고 끝난다', async () => {
+  const 날 = 'task.listTabs: A browser permission prompt for notifications has appeared.';
+  const { steps, 오류 } = await 권한돌리기({ 가는길오류: 날 });
+  assert.equal(오류 && 오류.kind, '권한창');
+  const f = steps.filter((x) => x.step === 'fail');
+  assert.equal(f.length, 1);
+  assert.deepEqual([f[0].kind, f[0].권한, f[0].공간, f[0].누름], ['권한창', 'notifications', 웹.기본공간, false]);
+  assert.match(f[0].why, /창은 누르지 않는다\(보내기 전\)/);
+  const r = 웹.결과가르기(steps.map((x) => JSON.stringify(x)).join('\n') + `\nError: ${날}`, false);
+  assert.deepEqual([r.결과, r.권한창], ['권한창', 'notifications'], '부르는 쪽은 보내기 전 권한창으로 읽는다');
+});
+
 // ── 여러 줄(11-12) — 줄은 공용 차례의 `줄들`(a 77yuhbs · b unmet25 · c 77unmet · d synk.yuh · e unmet22, 모두 메인 ego Profile 7) ──
 // 11-12 b 줄(unmet25)이 4일 넘게 놀았다 — 미학맹검 · 아르곤웹이 a 줄만 섰다. 같은 날 가족 계정 셋이 더 들어와 줄을 차례 `줄들`에서 읽게 고쳤다.
 // 고친 뒤: 줄을 안 고르면 --여러줄로 먼저 비는 줄, 꺼진 줄은 빼고, 보낸 대화는 보낸 줄 · 보낸 공간으로만 읽는다. 차례가 ego=<서버>를 주는 줄은 그 ego로.
@@ -1898,6 +1983,12 @@ process.stdin.on('end', () => {
   }
   // 사용량 한도(12-07) — 첫 화면에서 한도 문구를 보고 보내지 않은 채 멈춘다(표시를 쓰지 않는다)
   if (process.env.FAKE_LIMIT === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '멈춤', why: '사용량 한도 문구가 보임(가짜 — 첫 화면, 보내지 않음)' })); process.exit(1); }
+  // 브라우저 권한 창(12-09) — FAKE_PERMISSION=<계정 이름>(*이면 모든 계정)이면 보내기 전에 ego가 공간을 사람에게 넘겨 「권한창」으로 끝난다(표시를 쓰지 않는다)
+  if ((process.env.FAKE_PERMISSION === J.account || process.env.FAKE_PERMISSION === '*') && J.mode === '보내기') {
+    console.error(JSON.stringify({ step: 'fail', kind: '권한창', 권한: 'notifications', 공간: J.space, 누름: false, why: '브라우저 권한 창(notifications)이 떠 ego가 공간 「' + J.space + '」을 사람에게 넘겼다 — 창은 누르지 않는다(보내기 전)' }));
+    console.error('Error: task.listTabs: A browser permission prompt for notifications has appeared.');
+    process.exit(1);
+  }
   if (process.env.FAKE_SORRY === J.account) { console.error(JSON.stringify({ step: 'fail', kind: '멈춤', why: '로봇 확인 화면(sorry) — 멈춤, 유호님 손' })); process.exit(1); }
   if (process.env.FAKE_WRONG_ACCOUNT === J.account && J.mode !== '읽기') { console.error(JSON.stringify({ step: 'fail', kind: '멈춤', why: '계정이 ' + J.account + '가 아님(/u/' + J.u + ' · 공간 ' + J.space + '): 계정 표시 없음 — 로그아웃 화면일 수 있다' })); process.exit(1); }
   if (J.mode === '확인') { console.error(JSON.stringify({ step: 'account', u: J.u, account: J.account, who: 'Google 계정: x (' + J.account + '@gmail.com)' })); console.error(JSON.stringify({ step: 'done', url: '', chars: 0, out: null })); return; }
@@ -1913,7 +2004,7 @@ process.stdin.on('end', () => {
   console.error(JSON.stringify({ step: 'done', url, chars: 300 }));
 });
 `;
-const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT'];
+const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION'];
 const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
@@ -1945,11 +2036,11 @@ const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
 const 줄작업 = (dir, n, prompt = '질문') => 웹.작업만들기({ files: [쓰기(dir, `컷${n}.jpg`)], prompt: `${prompt} ${n}`, out: `답${n}.md` }, dir, `작업${n}`);
 const 끔 = (dir, k, 글 = '시험으로 끔') => fs.writeFileSync(path.join(dir, `gemini-${k}.off`), `${글}\n`);
 
-test('여러 줄 보내기 — 줄을 안 고르면 모든 켜진 줄에 역할 차례(--줄 b,a,c,d,e — 기본 역할은 yuhobuilds · unmet25 · 77yuhbs 순, 12-07)로 서서 잡은 줄(c)의 계정 · 주소 · 공간(-c)으로 · 쓰임 기록에 줄마다, --줄 d면 d만', async () => {
+test('여러 줄 보내기 — 줄을 안 고르면 모든 켜진 줄에 역할 차례(--줄 c,b,a,d,e — 기본 역할은 yuhobuilds · 77unmet · unmet25 · 77yuhbs 순, 12-09 역할표)로 서서 잡은 줄(c)의 계정 · 주소 · 공간(-c)으로 · 쓰임 기록에 줄마다, --줄 d면 d만', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const jobs = [줄작업(dir, 1), 줄작업(dir, 2)];
     assert.equal(await 웹.돌리기(jobs, { _: [], 파일: [], 이름: 'multi-c' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e']], '가짜 차례에는 f 줄이 없다 — unmet25(b) · 77yuhbs(a) 다음은 원래 차례');
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e']], '가짜 차례에는 f 줄이 없다 — 77unmet(c) · unmet25(b) · 77yuhbs(a) 다음은 원래 차례');
     assert.deepEqual(본.ego().map((x) => [x.어느, x.mode, x.u, x.account, x.space, x.profile, x.줄]), [
       ['메인', '보내기', 3, '77unmet', `${웹.기본공간}-c`, 웹.기본프로필, 'gemini-c'],
       ['메인', '보내기', 3, '77unmet', `${웹.기본공간}-c`, 웹.기본프로필, 'gemini-c'],
@@ -1960,7 +2051,7 @@ test('여러 줄 보내기 — 줄을 안 고르면 모든 켜진 줄에 역할 
   }, { 환경: { FAKE_LANE: 'c' } });
   await 여러줄시험(async (dir, 찍힘, 본) => {
     assert.equal(await 웹.돌리기([줄작업(dir, 1)], { _: [], 파일: [], 두줄: true, 이름: 'old-two' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e']], '옛 --두줄도 모든 줄(역할 차례)');
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e']], '옛 --두줄도 모든 줄(역할 차례)');
     assert.deepEqual(본.ego().map((x) => [x.u, x.account, x.space]), [[2, '77yuhbs', 웹.기본공간]], 'a를 잡으면 기본 공간');
   });
   await 여러줄시험(async (dir, 찍힘, 본) => {
@@ -2002,7 +2093,7 @@ test('여러 줄 읽기 — 보낸 대화는 보낸 줄 · 보낸 공간에서�
     fs.writeFileSync(웹.표시경로(c2.out), JSON.stringify({ 시각: '2026-11-12 19:00:00', 공간: 'synk-argon-web-p7-c', 계정: 3, 계정이름: '77unmet' }));
     fs.writeFileSync(웹.표시경로(a.out), JSON.stringify({ 시각: '2026-11-12 19:00:00', 공간: 웹.기본공간, 계정: 2 }));
     assert.equal(await 웹.돌리기([c1, c2, a], { _: [], 파일: [], 이름: 'read-mix' }, '읽기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'a,c'], ['--줄', 'a']], '두 줄에 일이 있으면 그 두 줄(가짜는 c를 줌) → c 일을 한 뒤 남은 a 일은 a 줄만');
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,a'], ['--줄', 'a']], '두 줄에 일이 있으면 그 두 줄(가짜는 c를 줌) → c 일을 한 뒤 남은 a 일은 a 줄만');
     assert.deepEqual(본.ego().map((x) => [x.어느, x.mode, x.out, x.account, x.space]), [
       ['메인', '읽기', '답1.md', '77unmet', 'synk-argon-web-p7-c'], ['메인', '읽기', '답2.md', '77unmet', 'synk-argon-web-p7-c'], ['메인', '읽기', '답3.md', '77yuhbs', 웹.기본공간],
     ]);
@@ -2052,7 +2143,7 @@ test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 �
     const j = 줄작업(dir, 1);
     process.env.FAKE_WAIT_WRITE = JSON.stringify({ [웹.표시경로(j.out)]: JSON.stringify({ 시각: '2026-11-12 19:00:00', 공간: 'synk-argon-web-p7-c', 계정: 3, 계정이름: '77unmet', 줄: 'gemini-c', 표식: 'abcdef12' }) });
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'wait-sent' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => [x.깃발, x.줄]), [[['--줄', 'b,a,c,d,e'], 'a'], [['--줄', 'c'], 'c']], 'a를 잡은 뒤 표시를 보고 c로 다시 선다');
+    assert.deepEqual(본.차례().map((x) => [x.깃발, x.줄]), [[['--줄', 'c,b,a,d,e'], 'a'], [['--줄', 'c'], 'c']], 'a를 잡은 뒤 표시를 보고 c로 다시 선다');
     assert.deepEqual(본.ego().map((x) => [x.mode, x.account, x.space]), [['읽기', '77unmet', 'synk-argon-web-p7-c']], 'a에서 다시 보내지 않는다');
     assert.match(찍힘.join('\n'), /작업1: 기다리는 사이 보냄 표시가 생겼다\(gemini-c\) — 다시 보내지 않고 그 줄에서 읽기/);
     assert.ok(fs.existsSync(j.out));
@@ -2066,7 +2157,7 @@ test('여러 줄 — a 말고 다른 줄에서 화면 계정이 다르면 그 �
     assert.deepEqual(본.끄기().map((x) => x.키), ['c']);
     assert.match(fs.readFileSync(path.join(dir, 'gemini-c.off'), 'utf8'), /gemini-c 계정 확인 실패 · wrong-c — 계정이 77unmet가 아님/);
     assert.ok(!fs.existsSync(path.join(dir, 'gemini-a.off')), '다른 줄은 그대로');
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e'], ['--줄', 'b,a,d,e']], 'c를 끈 뒤에는 남은 줄로');
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e'], ['--줄', 'b,a,d,e']], 'c를 끈 뒤에는 남은 줄로');
     assert.deepEqual(본.ego().map((x) => x.account), ['77unmet', 'unmet25'], '남은 줄 가운데 역할 차례 맨 앞(b)');
     assert.ok(fs.existsSync(j.out));
     assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-c', '멈춤'], ['gemini-b', '받음']]);
@@ -2092,7 +2183,7 @@ test('여러 줄 — 이름 붙은 ego 줄(차례 ego=)은 그 서버 · Default
   }, { 환경: { FAKE_LANE: 'b', FAKE_EGO_LANE: 'b=gemini-x' } });
   await 여러줄시험(async (dir, 찍힘, 본) => {
     assert.equal(await 웹.돌리기([줄작업(dir, 1)], { _: [], 파일: [], 이름: 'ego-b-no' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'a,c,d,e']]);
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,a,d,e']]);
     assert.equal(본.ego()[0].어느, '메인');
     assert.match(찍힘.join('\n'), /ego 서버 gemini-x를 못 쓴다 — 가짜 — ego 서버 gemini-x 없음 · 그 줄은 쓰지 않는다/);
   }, { 서버됨: false, 환경: { FAKE_LANE: 'b', FAKE_EGO_LANE: 'b=gemini-x' } });
@@ -2100,7 +2191,7 @@ test('여러 줄 — 이름 붙은 ego 줄(차례 ego=)은 그 서버 · Default
     const j = 줄작업(dir, 1);
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'ego-b-noconn' }, '보내기'), 0, 찍힘.join('\n'));
     assert.ok(!fs.existsSync(path.join(dir, 'gemini-b.off')), '못 붙은 것은 계정 문제가 아니라 줄을 끄지 않는다');
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e'], ['--줄', 'a,c,d,e']]);
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e'], ['--줄', 'c,a,d,e']]);
     assert.deepEqual(본.ego().map((x) => x.어느), ['gemini-x', '메인']);
     assert.match(찍힘.join('\n'), /ego 서버 gemini-x에 못 붙었다 · 그 건은 다른 줄로 다시 선다/);
   }, { 환경: { FAKE_LANE: 'b', FAKE_EGO_LANE: 'b=gemini-x', FAKE_NO_CONNECT: 'gemini-x' } });
@@ -2137,7 +2228,7 @@ test('여러 줄 — 늦은 답은 보낸 줄 표시를 남기고, 다음 부름
     delete process.env.FAKE_LATE;
     process.env.FAKE_LANE = 'a';
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'late-d' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e'], ['--줄', 'd']], '다시 부르면 보내기가 아니라 d 줄 읽기');
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e'], ['--줄', 'd']], '다시 부르면 보내기가 아니라 d 줄 읽기');
     assert.deepEqual(본.ego().map((x) => [x.mode, x.account, x.space]), [['보내기', 'synk.yuh', `${웹.기본공간}-d`], ['읽기', 'synk.yuh', `${웹.기본공간}-d`]]);
   }, { 환경: { FAKE_LANE: 'd' } });
 });
@@ -2508,14 +2599,14 @@ test('Gemini 오류 뒤 다시 보내기(11-13 · 12-07) — 서버 오류 문�
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const j = 줄작업(dir, 1);
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'gemini-error-once' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77yuhbs'], ['보내기', 'unmet25']], '한 번 다시 보낸다 — 막힌 계정 말고 다른 계정으로(12-07)');
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77yuhbs'], ['보내기', '77unmet']], '한 번 다시 보낸다 — 막힌 계정 말고 다른 계정으로(12-07)');
     assert.ok(fs.existsSync(j.out));
     assert.match(찍힘.join('\n'), /작업1: Gemini 오류 — 쉬는 줄\(gemini-a\) 대신 다른 줄\(gemini-b · gemini-c · gemini-d · gemini-e\)로 한 번 다시 보낸다/);
     assert.match(찍힘.join('\n'), /줄 쉼 — gemini-a\(77yuhbs\) \d\d:\d\d까지\(서버오류\)/);
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e'], ['--줄', 'b,c,d,e']], '쉬는 a는 빼고 다시 선다');
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e'], ['--줄', 'c,b,d,e']], '쉬는 a는 빼고 다시 선다');
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'gemini-a.쉼'), 'utf8')).꼴, '서버오류');
-    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과, x.역할]), [['gemini-a', 'Gemini 오류', '기본'], ['gemini-b', '받음', '기본']]);
-    assert.deepEqual(본.정리().map(([space, , 쥠]) => [space, 쥠]), [[웹.기본공간, true], [`${웹.기본공간}-b`, true]], '차례마다 쓴 공간을 줄을 쥔 채로 치운다');
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과, x.역할]), [['gemini-a', 'Gemini 오류', '기본'], ['gemini-c', '받음', '기본']]);
+    assert.deepEqual(본.정리().map(([space, , 쥠]) => [space, 쥠]), [[웹.기본공간, true], [`${웹.기본공간}-c`, true]], '차례마다 쓴 공간을 줄을 쥔 채로 치운다');
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md' } });
   await 여러줄시험(async (dir, 찍힘, 본) => {
     // 한 작업이 내용 때문에 늘 거절(처음 + 다시 보내기) — 하나로 세어 남은 건은 그대로 보낸다(Fable 설계 검토 ④)
@@ -2576,11 +2667,12 @@ test('영상 권리 동의 창 — 작업에 유호님 허락 원문(동의허�
 test('역할 계정 차례(12-07) — 맹검은 77yuhbs, 카본검수 · 현지어대조는 unmet25(unmet23은 웹 줄이 없다), 기본은 yuhobuilds부터 · 표에 없는 계정은 원래 차례로 뒤에', () => {
   const 줄들 = [['a', '77yuhbs'], ['b', 'unmet25'], ['c', '77unmet'], ['d', 'synk.yuh'], ['e', 'unmet22'], ['f', 'yuhobuilds']].map(([키, 계정]) => ({ 줄: `gemini-${키}`, 키, 계정 }));
   const 차례 = (역할) => 웹.역할줄차례(줄들, 역할).map((l) => l.키).join(',');
+  // 12-09 역할표(77unmet 합류, tools/lib/제미나이역할.js) — 표의 계정 차례 다음에 표에 없는 계정(d · e)
   assert.equal(차례('맹검'), 'a,f,b,c,d,e');
-  assert.equal(차례('기본'), 'f,b,a,c,d,e');
-  assert.equal(차례('카본검수'), 'b,f,a,c,d,e');
-  assert.equal(차례('현지어대조'), 'b,f,a,c,d,e');
-  assert.equal(차례(undefined), 'f,b,a,c,d,e', '역할이 없으면 기본');
+  assert.equal(차례('기본'), 'f,c,b,a,d,e');
+  assert.equal(차례('카본검수'), 'b,f,c,a,d,e');
+  assert.equal(차례('현지어대조'), 'b,c,f,a,d,e');
+  assert.equal(차례(undefined), 'f,c,b,a,d,e', '역할이 없으면 기본');
   assert.throws(() => 웹.역할줄차례(줄들, '이미지'), /모르는 Gemini 역할/);
   assert.deepEqual(줄들.map((l) => l.키), ['a', 'b', 'c', 'd', 'e', 'f'], '받은 목록은 바꾸지 않는다');
 });
@@ -2615,13 +2707,54 @@ test('줄 쉼(12-07) — 한도 · 서버 오류 · 사라짐 · 빈 답만 쉬�
   } finally { if (앞 === undefined) delete process.env.SYNK_CHARYE_PY; else process.env.SYNK_CHARYE_PY = 앞; }
 });
 
+test('권한 창 판단(12-09) — ego 오류 글에서 권한 이름을 읽고, 사람 몫 공간은 건너 이름만 바꾼 공간(~2 … ~6)을 고른다', () => {
+  const 날 = 'Error: task.listTabs: A browser permission prompt for notifications has appeared.';
+  assert.equal(웹.권한창꼴(날), 'notifications');
+  assert.equal(웹.권한창꼴('A browser permission prompt for geolocation has appeared.'), 'geolocation', '위치 같은 다른 권한도 같은 길(그 공간은 두고 다른 줄로)');
+  assert.equal(웹.권한창꼴('EGO_TASK_SPACE_USER_IN_CONTROL'), '?');
+  assert.equal(웹.권한창꼴('The user now controls this task space.'), '?');
+  for (const x of ['', null, undefined, 'Timeout 15000ms exceeded', 'Error: Failed to connect to ego_cli bootstrap', '로봇 확인 화면(sorry) — 멈춤, 유호님 손']) assert.equal(웹.권한창꼴(x), '', String(x));
+  const 바탕 = 'synk-argon-web-p7';
+  assert.deepEqual(웹.공간고르기([], 바탕), { 이름: 바탕, 있던: null, 넘긴: [] });
+  const 내것 = { id: 1, name: 바탕, ownership: 'agent' };
+  assert.deepEqual(웹.공간고르기([내것], 바탕), { 이름: 바탕, 있던: 내것, 넘긴: [] });
+  const 옛판 = { id: 1, name: 바탕 };
+  assert.equal(웹.공간고르기([옛판], 바탕).이름, 바탕, 'ownership이 없는 옛 ego 판은 내 공간으로 본다');
+  assert.deepEqual(웹.공간고르기([{ ...내것, ownership: 'agentDelegatedToUser' }], 바탕), { 이름: `${바탕}~2`, 있던: null, 넘긴: [`${바탕}(agentDelegatedToUser)`] });
+  const 셋째 = { id: 7, name: `${바탕}~3`, ownership: 'agent' };
+  assert.deepEqual(웹.공간고르기([{ ...내것, ownership: 'user' }, { id: 5, name: `${바탕}~2`, ownership: 'agentDelegatedToUser' }, 셋째, { id: 2, name: `${바탕}-b`, ownership: 'user' }], 바탕),
+    { 이름: `${바탕}~3`, 있던: 셋째, 넘긴: [`${바탕}(user)`, `${바탕}~2(agentDelegatedToUser)`] }, '다른 줄 공간(-b)은 상관없다');
+  const 모두 = [바탕, ...[2, 3, 4, 5, 6].map((n) => `${바탕}~${n}`)].map((name, i) => ({ id: i + 1, name, ownership: 'user' }));
+  assert.deepEqual([웹.공간고르기(모두, 바탕).이름, 웹.공간고르기(모두, 바탕).넘긴.length], [null, 6]);
+});
+
+test('권한 창 결과(12-09) — 보내기 전이면 「권한창」(그 줄 30분 쉼), 보낸 뒤면 「보냄」(같은 줄에서 읽기) · 감싼 실패의 까닭에 있어도 권한창 · 다른 멈춤은 그대로', () => {
+  const 날 = 'Error: task.listTabs: A browser permission prompt for notifications has appeared.';
+  const 앞 = 웹.결과가르기(`${날}\n    at reconcilePages (file:///x/ego.mjs:1:1)`, false);
+  assert.deepEqual([앞.결과, 앞.권한창], ['권한창', 'notifications']);
+  assert.match(앞.까닭, /권한 창\(notifications\)이 떠 ego가 작업 공간을 사람에게 넘겼다\(창은 누르지 않음\)/);
+  const 뒤 = 웹.결과가르기(`${JSON.stringify({ step: 'sent', url: 'https://gemini.google.com/u/2/app/abc123' })}\n${날}`, true);
+  assert.deepEqual([뒤.결과, 뒤.권한창, 뒤.늦음, 뒤.사라짐, 뒤.url], ['보냄', 'notifications', false, false, 'https://gemini.google.com/u/2/app/abc123'], '보냈으면 다시 보내지 않는다');
+  const 적음 = 웹.결과가르기(JSON.stringify({ step: 'fail', kind: '권한창', 권한: 'notifications', why: '브라우저 권한 창(notifications)이 떠 ego가 공간 「x」을 사람에게 넘겼다' }), false);
+  assert.deepEqual([적음.결과, 적음.권한창], ['권한창', 'notifications']);
+  const 모두넘김 = 웹.결과가르기(JSON.stringify({ step: 'fail', kind: '권한창', 권한: '?', why: '공간 「x」와 이름만 바꾼 공간이 모두 사람 몫이다' }), false);
+  assert.deepEqual([모두넘김.결과, 모두넘김.권한창], ['권한창', '?']);
+  const 감쌈 = 웹.결과가르기(JSON.stringify({ step: 'fail', kind: '멈춤', why: `파일 선택 창이 안 뜸(동의 창일 수 있다 — 누르지 않는다): ${날}` }), false);
+  assert.deepEqual([감쌈.결과, 감쌈.권한창], ['권한창', 'notifications'], '파일 고르기가 감싼 권한 창도 묶음을 멈추지 않고 다른 줄로');
+  assert.equal(웹.결과가르기(JSON.stringify({ step: 'fail', kind: '멈춤', why: '로봇 확인 화면(sorry) — 멈춤, 유호님 손' }), false).결과, '멈춤');
+  assert.equal(웹.결과가르기('Error: Failed to connect to ego_cli bootstrap', false).결과, '실패');
+  assert.equal(웹.쉼까닭(앞), '권한창');
+  assert.equal(웹.쉼까닭(뒤), '권한창');
+  assert.equal(웹.쉼분.권한창, 30);
+});
+
 test('사용량 한도(12-07) — 첫 화면에서 한도로 보내지 않았으면 그 줄을 쉬게 하고 묶음을 멈추지 않고 다른 계정 줄로 다시 서서 보낸다 · 고른 줄뿐이면 옛날처럼 멈춘다', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const j = 줄작업(dir, 1);
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'limit-a' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e'], ['--줄', 'b,c,d,e']], '쉬는 a는 빼고 다시 선다');
-    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77yuhbs'], ['보내기', 'unmet25']]);
-    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', '멈춤'], ['gemini-b', '받음']]);
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'c,b,a,d,e'], ['--줄', 'c,b,d,e']], '쉬는 a는 빼고 다시 선다');
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77yuhbs'], ['보내기', '77unmet']]);
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', '멈춤'], ['gemini-c', '받음']]);
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'gemini-a.쉼'), 'utf8')).꼴, '한도');
     assert.match(찍힘.join('\n'), /작업1: gemini-a\(77yuhbs\) 사용량 한도 — 보내지 않았다\. 다른 줄\(gemini-b · gemini-c · gemini-d · gemini-e\)로 다시 선다/);
     assert.doesNotMatch(찍힘.join('\n'), /멈춤: /);
@@ -2634,6 +2767,31 @@ test('사용량 한도(12-07) — 첫 화면에서 한도로 보내지 않았으
   }, { 환경: { FAKE_LIMIT: '77yuhbs' } });
 });
 
+test('권한 창(12-09) — 보내기 전 권한 창이면 그 줄을 30분 쉬게 하고(끄지 않음) 묶음을 멈추지 않고 다른 줄로 다시 서서 보낸다 · 다른 줄에서도 이어 뜨면 멈춘다', async () => {
+  // 12-09 낮 맹검(77yuhbs부터)에서 났다 — 맹검 역할 차례(a · b · c …)로 본다
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = 줄작업(dir, 1);
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 역할: '맹검', 이름: 'perm-a' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'a,b,c,d,e'], ['--줄', 'b,c,d,e']], '쉬는 a는 빼고 다시 선다');
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77yuhbs'], ['보내기', 'unmet25']]);
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', '권한창'], ['gemini-b', '받음']]);
+    const 쉼 = JSON.parse(fs.readFileSync(path.join(dir, 'gemini-a.쉼'), 'utf8'));
+    assert.equal(쉼.꼴, '권한창');
+    assert.ok(Math.abs(Number(쉼.까지) - Date.now() - 30 * 60_000) < 60_000, '30분');
+    assert.match(찍힘.join('\n'), /작업1: gemini-a\(77yuhbs\) 브라우저 권한 창\(notifications\) — 보내지 않았다\. 그 공간은 두고 다른 줄\(gemini-b · gemini-c · gemini-d · gemini-e\)로 다시 선다/);
+    assert.doesNotMatch(찍힘.join('\n'), /멈춤: /);
+    assert.deepEqual(본.끄기(), [], '줄을 끄지 않는다 — 로그인 문제가 아니다');
+    assert.ok(fs.existsSync(j.out));
+  }, { 환경: { FAKE_PERMISSION: '77yuhbs' } });
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    assert.equal(await 웹.돌리기([줄작업(dir, 1), 줄작업(dir, 2)], { _: [], 파일: [], 역할: '맹검', 이름: 'perm-all' }, '보내기'), 1);
+    assert.deepEqual(본.ego().map((x) => x.account), ['77yuhbs', 'unmet25'], '두 번째 줄에서도 뜨면 더 두드리지 않는다');
+    assert.match(찍힘.join('\n'), /멈춤: .*권한 창이 이어 두 번 떴다/);
+    assert.match(찍힘.join('\n'), /권한 창 {2}작업1 — /);
+    assert.match(찍힘.join('\n'), /권한 창 1/, '맺음 줄에 권한 창 수');
+  }, { 환경: { FAKE_PERMISSION: '*' } });
+});
+
 test('--역할(12-07) — 맹검은 77yuhbs 줄부터, 카본검수는 unmet25 줄부터 서고 쓰임 기록에 역할을 남긴다 · 모르는 역할은 서지도 보내지도 않고 2', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     assert.equal(await 웹.돌리기([줄작업(dir, 1)], { _: [], 파일: [], 여러줄: true, 역할: '맹검', 이름: 'role-blind' }, '보내기'), 0, 찍힘.join('\n'));
@@ -2642,7 +2800,7 @@ test('--역할(12-07) — 맹검은 77yuhbs 줄부터, 카본검수는 unmet25 �
   });
   await 여러줄시험(async (dir, 찍힘, 본) => {
     assert.equal(await 웹.돌리기([줄작업(dir, 1)], { _: [], 파일: [], 역할: '카본검수', 이름: 'role-carbon' }, '보내기'), 0, 찍힘.join('\n'));
-    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,a,c,d,e']]);
+    assert.deepEqual(본.차례().map((x) => x.깃발), [['--줄', 'b,c,a,d,e']]);
     assert.deepEqual(본.쓰임().map((x) => x.역할), ['카본검수']);
   });
   await 여러줄시험(async (dir, 찍힘, 본) => {
@@ -2677,6 +2835,11 @@ test('공간 정리 부름(12-07) — 정리 스크립트를 JOB(공간 · 탭 �
   const fake = 쓰기(dir, 'clean-ego.cjs', `const fs = require('fs'); let s = ''; process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => {
     fs.writeFileSync(${JSON.stringify(받은)}, process.argv[2] + '\\n' + s);
     if (process.argv[2] === '깨짐') { console.log('Node.js v26'); return; }
+    if (process.argv[2] === '식구') {
+      console.log(JSON.stringify({ step: 'space-skip', space: 'synk-argon-web-p7', ownership: 'agentDelegatedToUser' }));
+      console.log(JSON.stringify({ step: 'space-finished', space: 'synk-argon-web-p7~2', 닫음: 1 }));
+      return;
+    }
     console.log(JSON.stringify({ step: 'close-empty' }));
     console.log(JSON.stringify({ step: 'space-finished', space: 'x', 닫음: 2 }));
   });`);
@@ -2695,6 +2858,10 @@ test('공간 정리 부름(12-07) — 정리 스크립트를 JOB(공간 · 탭 �
     assert.match(찍힘.join('\n'), /공간 정리 synk-argon-web-p7-b — 탭 2개를 닫고 공간째 닫음/);
     await 웹.공간정리('synk-argon-web-b', 'gemini-x');
     assert.match(fs.readFileSync(받은, 'utf8'), /^gemini-x\n/, '이름 붙은 ego 줄은 그 ego로');
+    웹.설정.에고 = `"${process.execPath}" "${fake}" 식구`;
+    const 식구 = await 웹.공간정리('synk-argon-web-p7');
+    assert.deepEqual([식구.step, 식구.space], ['space-finished', 'synk-argon-web-p7~2']);
+    assert.match(찍힘.join('\n'), /공간 정리 synk-argon-web-p7 — 사람에게 넘긴 공간이라 두었다 · synk-argon-web-p7~2: 탭 1개를 닫고 공간째 닫음/, '이름을 바꾼 공간(12-09)도 한 줄에');
     웹.설정.에고 = `"${process.execPath}" "${fake}" 깨짐`;
     assert.equal(await 웹.공간정리('synk-argon-web-p7'), null);
     assert.match(찍힘.join('\n'), /공간 정리 synk-argon-web-p7 — 결과 없음\(Node\.js v26\)/);
@@ -2715,19 +2882,24 @@ const 정리쪽 = (label, url, 화면 = {}) => {
   };
   return p;
 };
-const 정리돌려 = async ({ spaces, pages = [], tabs = [], 탭기록 = null }) => {
+// 쪽표 { 공간 번호: 쪽들 }를 주면 공간마다 다른 탭(12-09 이름 식구), 아니면 모든 공간이 pages
+const 정리돌려 = async ({ spaces, pages = [], tabs = [], 탭기록 = null, 쪽표 = null, space = 'synk-argon-web-p7-b' }) => {
   const AsyncFunction = (async () => {}).constructor;
   const 앞 = { listTaskSpaces: globalThis.listTaskSpaces, taskSpace: globalThis.taskSpace, JOB: globalThis.JOB, log: console.log };
-  const 찍힘 = []; const 부름 = { taskSpace: [], finish: [] };
+  const 찍힘 = []; const 부름 = { taskSpace: [], finish: [], 닫은공간: [] };
   globalThis.listTaskSpaces = async () => spaces;
-  globalThis.taskSpace = async (x) => { 부름.taskSpace.push(x); return { spaceId: x, pages: async () => pages.filter((p) => !p.닫힘), tabs: async () => tabs, finish: async (o) => { 부름.finish.push(o); } }; };
-  globalThis.JOB = { space: 'synk-argon-web-p7-b', 탭기록, 탭수명분: 120 };
+  globalThis.taskSpace = async (x) => {
+    부름.taskSpace.push(x);
+    const 쪽 = 쪽표 ? 쪽표[x] || [] : pages;
+    return { spaceId: x, pages: async () => 쪽.filter((p) => !p.닫힘), tabs: async () => tabs, finish: async (o) => { 부름.finish.push(o); 부름.닫은공간.push(x); } };
+  };
+  globalThis.JOB = { space, 탭기록, 탭수명분: 120 };
   console.log = (s) => { 찍힘.push(JSON.parse(s)); };
   try { await new AsyncFunction(fs.readFileSync(웹.정리페이지, 'utf8'))(); } finally {
     globalThis.listTaskSpaces = 앞.listTaskSpaces; globalThis.taskSpace = 앞.taskSpace; console.log = 앞.log;
     if (앞.JOB === undefined) delete globalThis.JOB; else globalThis.JOB = 앞.JOB;
   }
-  return { 단계: 찍힘[찍힘.length - 1], 부름 };
+  return { 단계: 찍힘[찍힘.length - 1], 부름, 찍힘 };
 };
 
 test('공간 정리 스크립트(12-07) — 빈 탭 · 끝난 대화 · 탭수명 지난 탭은 닫고 생기는 중인 탭 · 로봇 확인은 둔다, 남은 것이 없으면 공간째 닫고, 없는 공간 · 사람에게 넘긴 공간은 손대지 않는다', async () => {
@@ -2786,4 +2958,36 @@ test('공간 정리 스크립트 — 보내다 멈춘 새 채팅(초안 · 첨�
   const 남은쪽 = [정리쪽('p2', 'https://gemini.google.com/u/2/app', { 초안: '아래 화면을 미학 기준으로 본다', 첨부: 2, 단추: ['메시지 보내기'] })];
   const 끝 = await 정리돌려({ spaces: 공간, pages: 남은쪽 });
   assert.deepEqual([끝.단계.step, 끝.부름.finish], ['space-finished', [{ keep: [] }]], '멈춘 초안 탭뿐이면 공간째 닫는다');
+});
+
+test('공간 정리 스크립트(권한 창 12-09) — 같은 줄의 이름 식구(<공간>, <공간>~N)를 모두 본다: 사람 몫인 공간은 두고, 이름을 바꾼 공간은 같은 잣대로 치우고 탭 기록은 따로', async () => {
+  const 바탕 = 'synk-argon-web-p7';
+  const dir = 임시();
+  const 기록 = path.join(dir, 'synk-argonweb-tabs-synk-argon-web-p7.json').replace(/\\/g, '/');
+  const 지금 = Date.now();
+  fs.writeFileSync(기록.replace(/\.json$/, '~3.json'), JSON.stringify({ 공간: 31, 탭: { q1: 지금 - 3 * 3600_000 } }));
+  const 쪽표 = {
+    21: [정리쪽('p1', 'about:blank'), 정리쪽('p2', 'https://gemini.google.com/u/2/app/abc123', { 대화: true })],
+    31: [정리쪽('q1', 'https://gemini.google.com/u/2/app/0a0a0a', { 대화: true, 단추: ['대답 생성 중지'] }), 정리쪽('q2', 'https://gemini.google.com/u/2/app/0b0b0b', { 대화: true, 단추: ['대답 생성 중지'] })],
+  };
+  const spaces = [
+    { id: 31, name: `${바탕}~3`, ownership: 'agent' },
+    { id: 1, name: 바탕, ownership: 'agentDelegatedToUser' },
+    { id: 21, name: `${바탕}~2`, ownership: 'agent' },
+    { id: 5, name: `${바탕}-b`, ownership: 'agent' },
+    { id: 6, name: `${바탕}~2x`, ownership: 'agent' },
+  ];
+  const r = await 정리돌려({ spaces, 쪽표, 탭기록: 기록, space: 바탕 });
+  assert.deepEqual(r.찍힘.map((x) => [x.step, x.space]), [['space-skip', 바탕], ['space-finished', `${바탕}~2`], ['space-kept', `${바탕}~3`]], '번호 차례로, 다른 줄(-b) · 꼴이 다른 이름은 건드리지 않는다');
+  assert.equal(r.찍힘[0].ownership, 'agentDelegatedToUser');
+  assert.deepEqual(r.부름.taskSpace, [21, 31], '사람 몫 공간은 열지 않는다(창은 누르지 않는다)');
+  assert.deepEqual(r.부름.닫은공간, [21], '끝난 바꾼 공간은 창째 닫는다');
+  assert.deepEqual(쪽표[31].map((p) => [p.label, p.닫힘]), [['q1', true], ['q2', false]], '바꾼 공간도 탭수명은 그 공간의 기록으로 잰다');
+  assert.equal(fs.existsSync(기록.replace(/\.json$/, '~2.json')), false, '닫은 공간의 기록은 남기지 않는다');
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(기록.replace(/\.json$/, '~3.json'), 'utf8')).탭), ['q2']);
+  assert.equal(fs.existsSync(기록), false, '사람 몫인 원래 공간의 기록은 건드리지 않는다');
+  const 홀로 = await 정리돌려({ spaces: [{ id: 1, name: 바탕, ownership: 'user' }], space: 바탕 });
+  assert.deepEqual(홀로.찍힘.map((x) => x.step), ['space-skip'], '바꾼 공간이 없으면 옛 꼴 그대로 한 줄');
+  const 바꾼것만 = await 정리돌려({ spaces: [{ id: 21, name: `${바탕}~2`, ownership: 'agent' }], 쪽표: { 21: [] }, space: 바탕 });
+  assert.deepEqual(바꾼것만.찍힘.map((x) => [x.step, x.space]), [['space-finished', `${바탕}~2`]], '원래 공간이 없어졌으면 「공간이 없다」를 따로 찍지 않는다');
 });

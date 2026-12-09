@@ -20,9 +20,12 @@
 //   ② 탭에 없고 보냄 표시가 있으면 빈 탭 하나로 같은 계정 첫 화면의 사이드바 최근 대화(보낸 지 20분 안 8개 · 지나면 15개)를 차례로 열어 찾고,
 //   찾으면 그 답을 읽고 표시에 주소를 남긴다. ③ 어디에도 없고 보낸 지 20분이 지났으면 표시를 unsentMark(<답>.안보내짐.json)로 옮긴다 —
 //   다음 보내기가 다시 보낸다. 지시문이 같은데 첨부가 다르거나 같은 대화가 여럿이면 「헷갈림」으로 멈춘다(표시는 그대로, 손으로).
+// - 권한 창(12-09): Gemini가 보낸 직후 알림 권한을 묻자 ego가 공간을 사람 몫으로 넘겨 그 뒤 모든 실행이 막혔다. Gemini로 가기 전 · 누르기 직전 · 기다리는
+//   동안 이 프로필의 gemini.google.com 알림을 「거부」로 덮고(아래 알림막기 — 허용은 하지 않는다), 이미 사람 몫인 공간은 두고 이름만 바꾼 새 공간에 선다
+//   (공간고르기). 그래도 권한 창이 뜨면 누르지 않고 「권한창」으로 끝낸다 — 부르는 쪽이 그 줄을 쉬게 하고 다른 줄로 보낸다.
 const fs = await import("node:fs/promises");
 const J = globalThis.JOB;
-if (typeof 대화견주기 !== "function" || typeof 표시풀까 !== "function") throw new Error("판단 함수가 없다 — tools/아르곤웹.js 페이지글()로 붙여 부른다");
+if (typeof 대화견주기 !== "function" || typeof 표시풀까 !== "function" || typeof 공간고르기 !== "function") throw new Error("판단 함수가 없다 — tools/아르곤웹.js 페이지글()로 붙여 부른다");
 const mode = J.mode || "보내기";
 const files = J.files || (J.video ? [J.video] : []);
 const { prompt, out, u } = J;
@@ -69,12 +72,41 @@ const now = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul" })
 const 경로 = (x) => { try { return new URL(x).pathname; } catch { return ""; } };
 let page = null;
 let shot = failShot;
+let 실공간 = space; // 실제로 연 공간 — space가 사람 몫이면 이름만 바꾼 새 공간(12-09 공간고르기). 표시 · 읽기의 「공간」은 줄 이름(space) 그대로
 const fail = async (why, kind_ = "실패", more = {}) => {
   if (page) await page.screenshot({ path: shot }).catch(() => {});
   log({ step: "fail", kind: kind_, why, ...more });
   const e = new Error(why);
   e.kind = kind_;
   throw e;
+};
+// ego가 브라우저 권한 창 때문에 이 공간을 사람 몫으로 넘긴 오류인가 — 권한 이름 · '?' · ''(판단은 tools/아르곤웹.js 권한창꼴, 시험은 그쪽)
+const 사람넘김 = (e) => 권한창꼴(`${(e && e.code) || ""} ${(e && e.message) || e || ""}`);
+let task = null; // 연 작업 공간(아래 본문에서 연다)
+// 알림 권한 거부(12-09) — Gemini가 보낸 직후 Notification.requestPermission()을 불러 권한 창이 뜨면 ego가 공간을 사람 몫으로 넘긴다(11:40~12:00 맹검 세 묶음).
+// 이 프로필의 gemini.google.com 알림을 「거부」로 덮어 두면 창이 뜨지 않는다. 허용은 하지 않는다. task.cdp에는 이 명령이 없어(「wasn't found」) 탭의
+// page.cdp로 걸고, 기본 문맥이 다른 프로필일 수 있어 그 탭의 프로필(browserContextId)을 준다. 덮어쓰기는 건 탭의 연결이 붙어 있는 동안만 살고(스크립트가
+// 끝나면 풀린다 — ego 설정은 그대로), 같은 프로필에서 덮어쓰기를 건 다른 탭이 닫히면(다른 줄 실행이 끝남) 프로필 전체가 함께 풀린다(12-09 example.com 실측).
+// 그래서 Gemini로 가기 전 · 고른 탭을 읽기 전 · 누르기 직전 · 보냈는지 볼 때 · 답을 기다리는 동안 다시 건다. 못 걸면 한 번 적고 그대로 간다 —
+// 권한 창이 뜨면 맨 끝 catch가 「권한창」으로 적는다
+let 알림문맥, 알림건때 = 0, 알림못함 = "";
+const 알림막기 = async (p = page) => {
+  if (!p || typeof p.cdp !== "function") return false;
+  if (알림문맥 === undefined) {
+    알림문맥 = null;
+    try { const ti = await task.cdp("Target.getTargetInfo", { targetId: p.targetId }); 알림문맥 = (ti && ti.targetInfo && ti.targetInfo.browserContextId) || null; } catch (e) { if (사람넘김(e)) throw e; }
+  }
+  try {
+    await p.cdp("Browser.setPermission", { origin: "https://gemini.google.com", permission: { name: "notifications" }, setting: "denied", ...(알림문맥 ? { browserContextId: 알림문맥 } : {}) });
+  } catch (e) {
+    if (사람넘김(e)) throw e;
+    const m = String((e && e.message) || e).slice(0, 160);
+    if (m !== 알림못함) { 알림못함 = m; log({ step: "notify-deny-fail", why: m }); }
+    return false;
+  }
+  if (!알림건때) log({ step: "notify-denied", 문맥: 알림문맥 ? "그 탭의 프로필" : "기본 문맥" });
+  알림건때 = Date.now();
+  return true;
 };
 const state = () => page.evaluate(() => {
   const labs = [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "");
@@ -144,7 +176,7 @@ let markAt = null;
 const writeMark = (url, more = {}) => {
   markAt = markAt || now();
   // 줄(11-12) — 다음 읽기가 보낸 줄(브라우저 · 계정)로만 선다(b 줄은 둘째 ego)
-  return fs.writeFile(mark, JSON.stringify({ 시각: markAt, 공간: space, 계정: u, 계정이름: account || null, ...(J.줄 ? { 줄: J.줄 } : {}), 대화: url || null, 지시문앞: promptHead, ...(J.표식 ? { 표식: J.표식 } : {}), 답: out, ...more }, null, 1) + "\n", "utf8").catch(() => {});
+  return fs.writeFile(mark, JSON.stringify({ 시각: markAt, 공간: space, ...(실공간 !== space ? { 실공간 } : {}), 계정: u, 계정이름: account || null, ...(J.줄 ? { 줄: J.줄 } : {}), 대화: url || null, 지시문앞: promptHead, ...(J.표식 ? { 표식: J.표식 } : {}), 답: out, ...more }, null, 1) + "\n", "utf8").catch(() => {});
 };
 
 // 답 기다리기 — 글이 30초 동안 안 늘고 멈춤 단추가 없으면 끝(200자 아래 짧은 답은 60초). 대화 주소가 늦게 붙으면 붙는 대로 표시에 적는다.
@@ -162,7 +194,9 @@ const waitAnswer = async (url, 빈답마감 = 0, 사라짐진단 = false) => {
   const t0 = Date.now();
   while (Date.now() - t0 < answerMs) {
     await page.waitForTimeout(5000);
+    await 알림막기(); // 다른 줄 실행이 끝나며 프로필의 알림 거부가 풀렸을 수 있다(12-09) — 기다리는 동안에도 다시 건다
     const r = await answerNow(page).catch((e) => {
+      if (사람넘김(e)) throw e; // 권한 창으로 공간이 사람 몫이 됐다 — 기다려도 못 읽는다(맨 끝 catch가 「권한창」으로 적는다)
       오류수 += 1;
       const m = String((e && (e.code || e.message)) || e).slice(0, 160);
       if (m !== 읽기오류) { 읽기오류 = m; log({ step: "answer-read-error", 번째: 오류수, why: m }); }
@@ -381,9 +415,16 @@ if (upDeadline) {
 try {
 // profileId는 공간을 처음 만들 때만 받는다 — 이미 있는 이름에 넘기면 ego가 「profileId only applies when creating」으로 막는다(11-07, 두 번째 실행부터 전부 실패).
 // 있으면 그 공간의 프로필이 맞는지만 보고 이름으로 다시 연다.
-const oldSpace = (await listTaskSpaces()).find((s) => s.name === space);
-if (oldSpace && oldSpace.profileId && oldSpace.profileId !== profile) await fail(`공간 「${space}」이 ${oldSpace.profileId}에 있다(${profile} 아님) — 다른 이름으로 새로 만든다`, "멈춤");
-const task = oldSpace ? await taskSpace(space) : await taskSpace(space, { profileId: profile });
+// 12-09 권한 창 — 이름이 space인 공간이 사람 몫(권한 창이 떠 ego가 넘김 · 사람이 쥔 공간)이면 다시 열 때 「permission prompt … has appeared」로 막힌다.
+// 그 공간은 두고(창은 누르지 않는다) 이름만 바꾼 새 공간(<space>~2 …)에 선다(공간고르기, 브라우저 노트 11-11 덧). 모두 넘어갔으면 「권한창」 — 부르는 쪽이
+// 이 줄을 쉬게 하고 다른 줄로 보낸다. 표시 · 사이드바 읽기의 「공간」은 줄 이름(space) 그대로 — 바꾼 공간도 같은 줄(같은 ego · 프로필 · 계정)이다
+const 고른공간 = 공간고르기(await listTaskSpaces(), space);
+if (!고른공간.이름) await fail(`공간 「${space}」와 이름만 바꾼 공간이 모두 사람 몫이다(${고른공간.넘긴.join(" · ")}) — 권한 창은 누르지 않는다`, "권한창", { 권한: "?", 넘긴: 고른공간.넘긴 });
+실공간 = 고른공간.이름;
+if (고른공간.넘긴.length) log({ step: "space-replaced", from: space, to: 실공간, 넘긴: 고른공간.넘긴 });
+const oldSpace = 고른공간.있던;
+if (oldSpace && oldSpace.profileId && oldSpace.profileId !== profile) await fail(`공간 「${실공간}」이 ${oldSpace.profileId}에 있다(${profile} 아님) — 다른 이름으로 새로 만든다`, "멈춤");
+task = oldSpace ? await taskSpace(실공간) : await taskSpace(실공간, { profileId: profile });
 await 마감확인(); // 공간 열기가 마감 뒤에 돌아왔으면 여기서 멈춘다(잠금 없는 읽기 · 확인은 그냥 지나간다)
 
 // 일마다 새 탭(12-07 유호님 「한 세션을 너무 많이써도 되나? 저게 몇날 며칠 열려있는데 … 항상 새로운 세션에서 시작」) — 빈 탭을 다시 쓰던 판은
@@ -450,6 +491,7 @@ const 첫화면 = async () => {
   await page.info();
   const win = await page.cdp("Browser.getWindowForTarget", {});
   if (win.bounds.windowState === "minimized") { await page.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } }); await page.waitForTimeout(1500); }
+  await 알림막기(); // Gemini로 가기 전에 이 프로필의 gemini.google.com 알림을 「거부」로(12-09 — 보낸 직후 알림 권한 창이 공간을 사람 몫으로 넘겼다)
   for (let i = 0; ; i++) {
     try { await page.goto(`https://gemini.google.com/u/${u}/app`); break; } catch (e) {
       if (/navigation committed/.test(e.message)) break;
@@ -663,6 +705,7 @@ if (mode === "읽기") {
   if (고른탭) {
     page = 고른탭.p;
     await page.info();
+    await 알림막기(); // 답이 생기는 중인 탭도 그 프로필의 알림을 「거부」로 덮고 읽는다(12-09)
     const url = await page.url();
     log({ step: "tab", url });
     const r = await waitAnswer(url);
@@ -855,6 +898,7 @@ if (mode === "읽기") {
     log({ step: "clicking", 첨부칩: s.chips, 모드: s.mode });
     await 올리기풀기(); // 올리기 · 썸네일 뒤 기다림 · 지시문 넣기가 끝났다 — 누르기 전에 다음 올리기에 넘긴다(답을 기다리는 동안 쥐지 않는다)
     let clickErr = "";
+    await 알림막기(); // 누르기 바로 앞 — Gemini가 보낸 직후 알림 권한을 묻는다(12-09). 다른 줄 실행이 끝나며 풀렸을 수 있어 다시 건다
     await 진단걸기();
     await 누름표시();
     await page.click('loc=css:[aria-label="메시지 보내기"]', { timeout: 15000, label: "send prompt" }).catch((e) => { clickErr = e.message; });
@@ -863,7 +907,9 @@ if (mode === "읽기") {
     const t1 = Date.now();
     while (Date.now() - t1 < sentWait) {
       await page.waitForTimeout(2000);
-      const st = await state().catch(() => null);
+      await 알림막기(); // 보낸 직후가 알림 권한을 묻는 때다 — 2초마다 다시 건다(12-09)
+      // 권한 창으로 공간이 사람 몫이 됐으면 3분을 헛기다리지 않는다(12-09 02:40 — 「보낸 글도 대화 주소도 안 보임」으로 끝났다). 맨 끝 catch가 「권한창」으로 적는다
+      const st = await state().catch((e) => { if (사람넘김(e)) throw e; return null; });
       if (!st) continue;
       url = await page.url().catch(() => url);
       if (st.consent && await 동의누르기()) continue; // 허락이 있으면 눌렀다 — 창이 닫히고 보내기가 이어지는지 다시 본다
@@ -882,6 +928,16 @@ if (mode === "읽기") {
     await finish(r.text, r.url);
   }
 }
+} catch (e) {
+  // 12-09 권한 창 — ego가 브라우저 권한 창 때문에 공간을 사람 몫으로 넘긴 오류(「permission prompt for notifications has appeared」)가 fail을 거치지
+  // 않고 올라왔으면 「권한창」으로 적는다(창은 누르지 않는다). 부르는 쪽(아르곤웹.js 결과가르기)은 보내기 전이면 이 줄을 쉬게 하고 다른 줄로, 보낸 뒤면
+  // 같은 줄에서 이름을 바꾼 새 공간으로 읽는다. 사람 몫이 된 탭은 찍지 않는다(찍기가 막힌다). fail이 꼴을 붙여 던진 실패는 그대로 둔다
+  const 권한 = e && !e.kind ? 사람넘김(e) : "";
+  if (권한) {
+    log({ step: "fail", kind: "권한창", 권한, 공간: 실공간, 누름, why: `브라우저 권한 창(${권한})이 떠 ego가 공간 「${실공간}」을 사람에게 넘겼다 — 창은 누르지 않는다(${누름 ? "보낸 뒤" : "보내기 전"}) · ${String((e && e.message) || e).slice(0, 200)}` });
+    e.kind = "권한창";
+  }
+  throw e;
 } finally {
   if (감시) clearTimeout(감시);
   await 올리기풀기();

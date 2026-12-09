@@ -8,6 +8,9 @@
 //   ② 남은 관리 탭이 없고 사람이 연 탭도 없으면 공간째(창째) 닫는다 — 다음 보내기가 새 창 · 새 탭으로 연다. 창이 며칠씩 남지 않는다.
 // 공간이 없거나 사람에게 넘긴 공간(ownership ≠ agent)이면 아무것도 하지 않는다. 처음 본 때는 부르는 쪽이 준 탭 기록 파일(공간 번호 · 탭 이름마다)에 둔다 —
 // 기록이 없는 탭(옛 판이 연 탭 포함)은 지금을 처음 본 때로 적어, 옛 탭도 탭수명 뒤에는 닫힌다.
+// 12-09 권한 창 — 줄 공간이 사람 몫이 되면 보내기 · 읽기는 이름만 바꾼 새 공간(<space>~2 …)에 선다(tools/아르곤웹.js 공간고르기). 그래서 같은 줄의
+// 이름 식구(<space>, <space>~N)를 모두 본다. 사람 몫인 공간은 두고(창은 누르지 않는다), 바꾼 공간은 원래 공간과 같은 잣대로 치운다 — 원래 공간이
+// 돌아온 뒤에도 바꾼 공간이 창째 남지 않게. 바꾼 공간의 탭 기록은 탭기록 파일 이름에 ~N을 붙여 따로 둔다.
 // JOB = { space, 탭기록, 탭수명분 }
 const fs = await import("node:fs/promises");
 const J = globalThis.JOB || {};
@@ -43,14 +46,18 @@ const 끝난대화 = () => {
   });
 };
 const 빈주소 = (u) => u === "about:blank" || /^chrome:\/\/new-?tab/.test(u);
-const 있는공간 = space ? (await listTaskSpaces()).find((s) => s.name === space) : null;
-if (!있는공간) log({ step: "space-none", space });
-else if (있는공간.ownership !== "agent") log({ step: "space-skip", space, ownership: 있는공간.ownership });
-else {
+const 식구꼴 = new RegExp(`^${space.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:~(\\d+))?$`);
+const 순번 = (s) => Number((식구꼴.exec(s.name) || [])[1]) || 1;
+const 식구 = space ? (await listTaskSpaces()).filter((s) => s && 식구꼴.test(String(s.name || ""))).sort((a, b) => 순번(a) - 순번(b)) : [];
+if (!식구.length) log({ step: "space-none", space });
+for (const 있는공간 of 식구) {
+  const 이름 = 있는공간.name;
+  const 탭기록 = J.탭기록 && 이름 !== space ? String(J.탭기록).replace(/(\.json)?$/i, `${이름.slice(space.length)}$1`) : J.탭기록;
+  if (있는공간.ownership !== "agent") { log({ step: "space-skip", space: 이름, ownership: 있는공간.ownership }); continue; }
   const task = await taskSpace(있는공간.id);
   let 기록 = { 공간: task.spaceId, 탭: {} };
-  if (J.탭기록) {
-    try { const j = JSON.parse(await fs.readFile(J.탭기록, "utf8")); if (j && j.공간 === task.spaceId && j.탭 && typeof j.탭 === "object") 기록 = j; } catch { /* 처음 본다 */ }
+  if (탭기록) {
+    try { const j = JSON.parse(await fs.readFile(탭기록, "utf8")); if (j && j.공간 === task.spaceId && j.탭 && typeof j.탭 === "object") 기록 = j; } catch { /* 처음 본다 */ }
   }
   const 지금 = Date.now();
   const 닫음 = [], 둠 = [];
@@ -76,10 +83,10 @@ else {
   const 사람탭 = (await task.tabs().catch(() => [])).filter((x) => !x.label && x.openedBy === "unknown" && !빈주소(String(x.url || "")));
   if (!둠.length && !사람탭.length) {
     await task.finish({ keep: [] });
-    if (J.탭기록) await fs.unlink(J.탭기록).catch(() => {});
-    log({ step: "space-finished", space, 닫음: 닫음.length });
+    if (탭기록) await fs.unlink(탭기록).catch(() => {});
+    log({ step: "space-finished", space: 이름, 닫음: 닫음.length });
   } else {
-    if (J.탭기록) await fs.writeFile(J.탭기록, JSON.stringify(기록), "utf8").catch(() => {});
-    log({ step: "space-kept", space, 닫음: 닫음.length, 둠: 둠.length, 사람탭: 사람탭.length, 탭: 둠 });
+    if (탭기록) await fs.writeFile(탭기록, JSON.stringify(기록), "utf8").catch(() => {});
+    log({ step: "space-kept", space: 이름, 닫음: 닫음.length, 둠: 둠.length, 사람탭: 사람탭.length, 탭: 둠 });
   }
 }
