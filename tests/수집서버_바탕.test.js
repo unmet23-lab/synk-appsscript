@@ -81,12 +81,12 @@ test('한국 시각: 시간대(TZ)와 상관없이 날짜 · 때 · 회차 표�
   }
 });
 
-test('예약표: 목록.json의 일 25개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
+test('예약표: 목록.json의 일 26개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
   const { 목록읽기, 회차들, 최근회차, 마감시각 } = await 부르기('lib/목록.mjs');
   const { 서울에서 } = await 부르기('lib/바탕.mjs');
   const 목록 = 목록읽기();
-  assert.equal(목록.length, 25);
-  assert.equal(new Set(목록.map((j) => j.id)).size, 25);
+  assert.equal(목록.length, 26);
+  assert.equal(new Set(목록.map((j) => j.id)).size, 26);
   for (const job of 목록) {
     assert.ok(fs.existsSync(path.join(코드, job.prompt)), `${job.id} 요청문`);
     assert.ok(fs.existsSync(path.join(코드, '조건표', `${job.section}.md`)), `${job.section} 조건표`);
@@ -100,14 +100,17 @@ test('예약표: 목록.json의 일 25개가 꼴에 맞고, 요일 · 회차 · 
   assert.deepEqual(회차들(제품그록, 서울에서('2026-11-30'), 서울에서('2026-12-06', '23:59')), ['2026-12-01', '2026-12-04'].map((날) => 서울에서(날, '21:30')), '화 · 금 21:30');
   assert.deepEqual(회차들(제품뮤즈, 서울에서('2026-12-05'), 서울에서('2026-12-07', '23:59')), ['2026-12-05', '2026-12-06', '2026-12-07'].map((날) => 서울에서(날, '10:00')), '매일 10:00');
   assert.deepEqual([제품.export, 제품그록.export, 제품뮤즈.export, 제품.deadlineMin, 제품그록.deadlineMin, 제품뮤즈.deadlineMin], ['none', 'none', 'none', 990, 690, 120]);
-  // 레이더(12-07, GA19): PULSE 수주 브리프는 매일 07:15 공모전 칸(마감 08:05), 엔진 속보는 매일 07:50 벤치마킹 칸(마감 08:40). 실패 뒤 30분 재시도 1회까지 08:55 PC 받기 전에 끝나 09:00 아침 점검에 당일 반영된다(GA7). 둘 다 그록이고 radar-json으로 PC에 간다.
-  const 펄스 = 목록.find((j) => j.id === 'pulse-briefs-grok'), 엔진 = 목록.find((j) => j.id === 'engine-news-grok');
+  // 레이더(12-07, GA19 · 12-09 SHIFT 해외 B2B 리드 추가): PULSE 수주 브리프(07:15) · 엔진 속보(07:50) · SHIFT 해외 B2B 리드(08:15) 모두 그록이고 radar-json으로 PC에 간다.
+  const 펄스 = 목록.find((j) => j.id === 'pulse-briefs-grok'), 엔진 = 목록.find((j) => j.id === 'engine-news-grok'), 시프트리드 = 목록.find((j) => j.id === 'shift-b2b-leads-grok');
   assert.deepEqual([펄스.section, 펄스.who, 펄스.lane, 펄스.export, 펄스.schedule, 펄스.deadlineMin, 펄스.timeoutMin, 펄스.prompt],
     ['contest', 'grok', 'grok', 'radar-json', { times: ['07:15'], weekdays: null }, 50, 25, '요청문/pulse-briefs-grok.md']);
   assert.deepEqual([엔진.section, 엔진.who, 엔진.lane, 엔진.export, 엔진.schedule, 엔진.deadlineMin, 엔진.timeoutMin, 엔진.prompt],
     ['benchmark', 'grok', 'grok', 'radar-json', { times: ['07:50'], weekdays: null }, 50, 25, '요청문/engine-news-grok.md']);
+  assert.deepEqual([시프트리드.section, 시프트리드.who, 시프트리드.lane, 시프트리드.export, 시프트리드.schedule, 시프트리드.deadlineMin, 시프트리드.timeoutMin, 시프트리드.prompt],
+    ['contest', 'grok', 'grok', 'radar-json', { times: ['08:15'], weekdays: null }, 50, 25, '요청문/shift-b2b-leads-grok.md']);
   assert.deepEqual(회차들(펄스, 서울에서('2026-12-05'), 서울에서('2026-12-07', '23:59')), ['2026-12-05', '2026-12-06', '2026-12-07'].map((날) => 서울에서(날, '07:15')), '매일 07:15');
   assert.deepEqual(회차들(엔진, 서울에서('2026-12-05'), 서울에서('2026-12-07', '23:59')), ['2026-12-05', '2026-12-06', '2026-12-07'].map((날) => 서울에서(날, '07:50')), '매일 07:50');
+  assert.deepEqual(회차들(시프트리드, 서울에서('2026-12-05'), 서울에서('2026-12-07', '23:59')), ['2026-12-05', '2026-12-06', '2026-12-07'].map((날) => 서울에서(날, '08:15')), '매일 08:15');
   const 공모 = 목록.find((j) => j.id === 'contest-gpt');
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:29')), 서울에서('2026-12-02', '10:30'));
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:30')), 서울에서('2026-12-03', '10:30'));

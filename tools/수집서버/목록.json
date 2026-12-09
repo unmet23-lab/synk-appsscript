@@ -1,5 +1,5 @@
 {
-  "설명": "수집 서버 예약표(설계 docs/수집서버_24시간_설계.md 6-2). 시각은 한국 시각, weekdays는 월=1 … 일=7(null이면 매일). deadlineMin은 회차 시각부터 카드가 워크스페이스에 서야 하는 때까지의 분이고, 주 노드 감시가 이것으로 안 돈 회차를 잡는다. 시각마다 마감이 다른 일은 일을 나눴다. docs 줄의 일은 Gemini 앱 태스크가 쓴 문서를 10분마다 읽기만 하므로 timeoutMin은 문서 읽기 한도다. muse 줄은 글로벌 AI 영화제 · 공식 공모전 훑기(contest-muse, contest-report로 PC 공모 지도 내보냄), 유학 정보 공식 게시판 훑기(info-muse, 워크스페이스 전용), synkbrief 롱폼 라디오 소재(content-radio-muse, radio-md), 오픈소스 · 해외 제품 벤치마킹(benchmark-product-muse, 워크스페이스 및 오리진 연계)을 돈다. content-radio-* 일은 synkbrief 롱폼 라디오 소재(토론 칸이 찬 카드)를 모으고 PC 라디오 제작이 받아 가도록 radio-md(exports/radio/, PC .tmp/라디오소재/)로 내보낸다. pulse-briefs-grok(PULSE 해외 수주 브리프) · engine-news-grok(AI 영상 엔진 속보)은 radar-json(exports/radar/, PC .tmp/레이더/)으로 내보내고 PC 레이더 후속 처리가 영문 제안 초안과 공식 속보 큐를 만든다.",
+  "설명": "수집 서버 예약표(설계 docs/수집서버_24시간_설계.md 6-2). 시각은 한국 시각, weekdays는 월=1 … 일=7(null이면 매일). deadlineMin은 회차 시각부터 카드가 워크스페이스에 서야 하는 때까지의 분이고, 주 노드 감시가 이것으로 안 돈 회차를 잡는다. 시각마다 마감이 다른 일은 일을 나눴다. docs 줄의 일은 Gemini 앱 태스크가 쓴 문서를 10분마다 읽기만 하므로 timeoutMin은 문서 읽기 한도다. muse 줄은 글로벌 AI 영화제 · 공식 공모전 훑기(contest-muse, contest-report로 PC 공모 지도 내보냄), 유학 정보 공식 게시판 훑기(info-muse, 워크스페이스 전용), synkbrief 롱폼 라디오 소재(content-radio-muse, radio-md), 오픈소스 · 해외 제품 벤치마킹(benchmark-product-muse, 워크스페이스 및 오리진 연계)을 돈다. content-radio-* 일은 synkbrief 롱폼 라디오 소재(토론 칸이 찬 카드)를 모으고 PC 라디오 제작이 받아 가도록 radio-md(exports/radio/, PC .tmp/라디오소재/)로 내보낸다. pulse-briefs-grok(PULSE 해외 수주 브리프) · engine-news-grok(AI 영상 엔진 속보)은 radar-json(exports/radar/, PC .tmp/레이더/)으로 내보내고 PC 레이더 후속 처리가 영문 제안 초안과 공식 속보 큐를 만든다. shift-b2b-leads-grok(SYNK SHIFT 해외 B2B 리드: X · Reddit · Product Hunt 신규 런칭 스타트업의 공개 의뢰와 공식 문의처, 하루 5~10건)도 radar-json으로 내보내고, PC 레이더 후속 처리가 링크 없는 영문 콜드메일 초안과 해외리드 큐를 만든다(자동 발송 없음, 공모 지도에는 섞지 않는다).",
   "jobs": [
     {
       "id": "contest-gpt",
@@ -60,6 +60,19 @@
       "prompt": "요청문/pulse-briefs-grok.md",
       "export": "radar-json",
       "readers": "워크스페이스 공모전 칸, PC 레이더 후속 처리(.tmp/레이더/ → 맞춤 영문 제안 초안 자동 생성 · 09:00 아침 점검 요약)"
+    },
+    {
+      "id": "shift-b2b-leads-grok",
+      "section": "contest",
+      "who": "grok",
+      "lane": "grok",
+      "schedule": { "times": ["08:15"], "weekdays": null },
+      "deadlineMin": 50,
+      "timeoutMin": 25,
+      "prompt": "요청문/shift-b2b-leads-grok.md",
+      "export": "radar-json",
+      "addedAt": "2026-12-09T09:00:00+09:00",
+      "readers": "워크스페이스 공모전 칸, PC 레이더 후속 처리(.tmp/레이더/ → 해외 B2B 리드 초안 생성 · 09:00 아침 점검 요약)"
     },
     {
       "id": "content-grok-0630",

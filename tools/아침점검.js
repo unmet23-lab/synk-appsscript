@@ -17,6 +17,7 @@
  *   주간 사용률 85% 이상(전환 추천 두 계정)을 한 줄씩 싣는다(tools/lib/만료계정점검.js).
  * - 12-07: 레이더 후속 처리(tools/레이더후속처리.js)를 돌려 새 PULSE 수주 브리프(영문 제안 초안 준비)와 새 AI 영상 엔진 공식 속보가
  *   있을 때만 한 줄씩 싣는다(0건이면 싣지 않는다). 마른실행이면 초안 · 큐 · 상태를 쓰지 않는다.
+ * - 12-09: 같은 처리에서 나온 SHIFT 해외 B2B 리드(링크 없는 영문 콜드메일 초안, 발송 전)가 있으면 한 줄(shift-b2b-lead-radar)을 더 싣는다.
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -1043,6 +1044,28 @@ async function 실행(옵션 = {}) {
           detail: 묶음.글,
         });
       }
+      // SHIFT 해외 B2B 리드(12-09): 링크 없는 영문 콜드메일 초안만 준비한다. 발송은 전용 도메인이 정해진 뒤 사람이 한다.
+      // GA7 · r2 GA8: 여러 날짜의 대기 리드가 쌓여 있을 때는 3일까지 모두 나열하고, 4일 이상이면 시작~끝 범위로 축약해 240자 안에서 절대 잘리지 않게 한다.
+      const 리드들 = (radarRes?.pendingLeads ?? radarRes?.newLeads) || [];
+      if (리드들.length > 0) {
+        const 폴더날짜들 = [...new Set(리드들.map((l) => (l?.draft ? path.basename(path.dirname(l.draft)) : (l?.date || ''))).filter(Boolean))].sort();
+        const 폴더표기 = 폴더날짜들.length <= 3
+          ? 폴더날짜들.join(', ')
+          : `${폴더날짜들[0]}~${폴더날짜들.at(-1)} (${폴더날짜들.length}일)`;
+        const 폴더 = 폴더날짜들.length ? `초안: 레이더/해외리드초안/${폴더표기}` : '';
+        const 최신우선 = [...리드들].sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
+        const 보일것 = 최신우선.slice(0, 3);
+        const 묶음 = 레이더묶음(보일것.map((l) => ({ title: 자르기(l.organizer || l.title, 50), extra: l.need ? 자르기(l.need, 24) : '', url: l.url || '' })), 폴더);
+        레이더알림.set('shift-b2b-lead-radar', { 종류: 'lead', 키들: 리드들.map((l) => l?.key) });
+        수집이벤트.push({
+          id: 'shift-b2b-lead-radar',
+          kind: 'shift_b2b_lead_radar',
+          needs_attention: true,
+          notify: true,
+          title: `SHIFT 해외 B2B 리드 ${리드들.length}건 (링크 없는 영문 메일 초안 준비, 발송 전)`,
+          detail: 묶음.글,
+        });
+      }
     } catch { /* 레이더 후속 처리 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
@@ -1168,6 +1191,8 @@ async function 실행(옵션 = {}) {
       newBriefs: radarRes.newBriefs?.length || 0,
       newEngineNews: radarRes.newEngineNews?.length || 0,
       ignoredRumors: radarRes.ignoredRumors || 0,
+      // 해외 리드가 있을 때만 싣는다(리드가 없는 날의 요약 꼴은 12-07 그대로).
+      ...(radarRes.newLeads?.length ? { newLeads: radarRes.newLeads.length } : {}),
     } : null,
     radarNotified: null,
     opusRouting,
@@ -1220,13 +1245,15 @@ async function 실행(옵션 = {}) {
   if (sendResult?.ok === true && 레이더알림.size && (옵션.radarMarkNotified || !옵션.radarCheck)) {
     const 실린id = new Set(알림항목.slice(0, 8).map((x) => x.id));
     const 키 = (종류) => [...레이더알림].filter(([id, v]) => v.종류 === 종류 && 실린id.has(id)).flatMap(([, v]) => v.키들).filter((k) => typeof k === 'string' && k);
-    const briefKeys = 키('brief'), engineKeys = 키('engine');
-    if (briefKeys.length || engineKeys.length) {
+    const briefKeys = 키('brief'), engineKeys = 키('engine'), leadKeys = 키('lead');
+    if (briefKeys.length || engineKeys.length || leadKeys.length) {
       try {
         const 표시 = 옵션.radarMarkNotified || ((a) => 레이더후속.알림완료표시(a));
-        const r = await 표시({ 뿌리: 옵션.radarDir, briefKeys, engineKeys, 지금: now });
-        // 실제로 표시된 것만 기록한다(GA10): 잠금에 막혔거나 0건이면 남기지 않는다.
-        if (!r?.locked && (r?.briefKeys || 0) + (r?.engineKeys || 0) > 0) radarNotified = { briefKeys, engineKeys };
+        const r = await 표시({ 뿌리: 옵션.radarDir, briefKeys, engineKeys, leadKeys, 지금: now });
+        // 실제로 표시된 것만 기록한다(GA10): 잠금에 막혔거나 0건이면 남기지 않는다. 리드 키는 있을 때만 싣는다.
+        if (!r?.locked && (r?.briefKeys || 0) + (r?.engineKeys || 0) + (r?.leadKeys || 0) > 0) {
+          radarNotified = { briefKeys, engineKeys, ...(leadKeys.length ? { leadKeys } : {}) };
+        }
       } catch { /* 표시 실패면 다음 점검에 한 번 더 실린다 */ }
     }
   }

@@ -348,7 +348,9 @@ test('레이더 후속 처리: 새 브리프마다 영문 초안을 쓰고, 엔�
     assert.equal(마른.newEngineNews.length, 2);
 
     const r = 레이더.실행({ 뿌리: t.뿌리, 지금 });
-    assert.deepEqual(Object.keys(r).sort(), ['badFiles', 'dryRun', 'filteredBriefs', 'ignoredRumors', 'newBriefs', 'newEngineNews', 'pendingBriefs', 'pendingEngineNews', 'processedFiles', 'root', 'skippedDuplicates'].sort());
+    // 12-09: 해외 리드 칸(newLeads · pendingLeads · filteredLeads)이 더해졌다. 리드 파일이 없으면 빈 값이다.
+    assert.deepEqual(Object.keys(r).sort(), ['badFiles', 'dryRun', 'filteredBriefs', 'filteredLeads', 'ignoredRumors', 'newBriefs', 'newEngineNews', 'newLeads', 'pendingBriefs', 'pendingEngineNews', 'pendingLeads', 'processedFiles', 'root', 'skippedDuplicates'].sort());
+    assert.deepEqual([r.newLeads, r.pendingLeads, r.filteredLeads], [[], [], 0]);
     assert.deepEqual(r.pendingBriefs.map((b) => b.key), r.newBriefs.map((b) => b.key), '새 브리프는 알림 대기에 들어간다');
     assert.deepEqual(r.pendingEngineNews.map((n) => n.key), r.newEngineNews.map((n) => n.key));
     assert.equal(r.root, path.resolve(t.뿌리));
@@ -1066,4 +1068,286 @@ test('2차 재검수(A1): 실제 레이더 폴더에서도 요약 발송 성공 
     const 상태 = JSON.parse(글(path.join(레이더뿌리, '처리상태.json')));
     assert.deepEqual([상태.pendingBriefs.length, 상태.notifiedBriefKeys.length], [0, 5]);
   } finally { t.done(); }
+});
+
+/* ── C. SYNK SHIFT 해외 B2B 리드 레이더(2026-12-09) ─────────────────────── */
+
+test('해외 B2B 리드(shift-b2b-leads-grok): 서버 내보내기 · 공모전 제외 · PC 받기 · Fiverr/Upwork 차단 · 10건 상한 · 링크 0건 3~4줄 초안 · 아침 점검 연동', async () => {
+  const { 내보내기, 공모전인가 } = await 부르기('lib/내보내기.mjs');
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const { collectFiles } = await import(pathToFileURL(path.join(코드, '설치.mjs')).href);
+
+  const 목록 = 목록읽기();
+  const 리드일 = 목록.find((j) => j.id === 'shift-b2b-leads-grok');
+  assert.ok(리드일, '목록.json에 shift-b2b-leads-grok이 있어야 한다');
+  assert.equal(리드일.export, 'radar-json');
+  assert.ok(collectFiles().some((f) => f.replace(/\\/g, '/').endsWith('요청문/shift-b2b-leads-grok.md')));
+
+  const 리드카드 = (더 = {}, 사실더 = {}) => {
+    const f = { 갈래: '해외리드', 출처: 'ProductHunt', 니즈: '런칭데모', 공식문의처: 'https://acme.ai/contact', 신호: 'Just launched Acme AI workflow studio for indie founders', ...사실더 };
+    return {
+      section: 'contest',
+      title: 'Acme AI — Launch on Product Hunt',
+      url: 'https://www.producthunt.com/posts/acme-ai',
+      officialUrl: 'https://acme.ai',
+      organizer: 'Acme AI',
+      round: null,
+      summary: 'New indie launch needing short launch clips.',
+      facts: Object.entries(f).map(([k, v]) => 사실(k, v)),
+      deadline: null,
+      eligibility: null,
+      aiClause: null,
+      whyUs: 'SYNK SHIFT 숏폼·데모 워크플로우 적합',
+      debate: null,
+      mediaRefs: [],
+      ...더,
+    };
+  };
+
+  assert.equal(공모전인가(리드카드()), false, '갈래 해외리드는 PC 공모 지도에서 제외된다');
+
+  const 서버뿌리 = 임시('shift-lead-export');
+  const t = 아침판();
+  const 레이더뿌리 = path.join(t.dir, '레이더');
+  try {
+    const fiverr카드 = 리드카드({ title: 'Buyer on Fiverr', url: 'https://www.fiverr.com/buyers/99', officialUrl: null, organizer: 'BuyerCo' });
+    const upwork카드 = 리드카드({ title: 'Hiring on Upwork', url: 'https://www.upwork.com/jobs/123', officialUrl: null, organizer: 'UpCo' });
+    const 정상12개 = Array.from({ length: 12 }, (_, i) => 리드카드({
+      title: `Startup ${i + 1} automating weekly clips`,
+      url: `https://www.producthunt.com/posts/startup-${i + 1}`,
+      officialUrl: `https://startup${i + 1}.example.org`,
+      organizer: `Startup ${i + 1}`,
+    }));
+    const raw = {
+      job: 리드일.id, section: 'contest', who: 'grok', model: 'grok-4',
+      slot: '2026-12-08T23:15:00.000Z', finishedAt: '2026-12-08T23:25:00.000Z',
+      status: 'ok', code: null, redacted: 0, text: '해외 리드 보고',
+      cards: [fiverr카드, upwork카드, ...정상12개],
+    };
+    const mdPath = 내보내기(서버뿌리, raw, 리드일);
+    assert.ok(mdPath.endsWith(path.join('radar', '2026-12-09', '서버_shift-b2b-leads-grok-0815.md')));
+    const jsonSrc = mdPath.replace(/\.md$/, '.json');
+
+    fs.mkdirSync(path.join(레이더뿌리, '2026-12-09'), { recursive: true });
+    fs.copyFileSync(jsonSrc, path.join(레이더뿌리, '2026-12-09', '서버_shift-b2b-leads-grok-0815.json'));
+
+    const res = 레이더.실행({ 뿌리: 레이더뿌리, 지금: '2026-12-09T00:00:00.000Z' });
+    assert.equal(res.newLeads.length, 10, '회차당 최대 10건 상한이 적용된다');
+    assert.equal(res.filteredLeads, 4, 'Fiverr 1 + Upwork 1 + 상한 초과 2 = 4건 필터링');
+    const 첫초안 = 글(res.newLeads[0].draft);
+    assert.match(첫초안, /Subject: Congrats on launching Startup 1/);
+    const 본문구간 = 첫초안.split('## 복사용 영문 콜드메일(링크 없음)\n\n')[1] || '';
+    assert.ok(본문구간.includes('Hi Startup 1 team,'));
+    assert.doesNotMatch(본문구간, /https?:\/\/|www\.|mailto:/i, '첫 메일 복사 영역에는 링크가 0건이어야 한다');
+
+    const 큐 = JSON.parse(글(path.join(레이더뿌리, '해외리드_큐.json')));
+    assert.equal(큐.items.length, 10);
+
+    // 두 번째 실행(GA11): 다른 파일에 같은 회사 · 같은 게시물(다른 서브도메인 문의처)이 다시 와도 회사 키/게시물 키로 중복 차단된다
+    const dupRaw = {
+      ...raw,
+      slot: '2026-12-09T23:15:00.000Z',
+      cards: [
+        // 첫날과 같은 공식 사이트 호스트
+        리드카드({
+          title: 'Startup 1 follow-up thread',
+          url: 'https://www.reddit.com/r/SaaS/comments/startup1_again/',
+          officialUrl: 'https://startup1.example.org',
+          organizer: 'Startup 1',
+        }),
+        // GA6: 첫날과 같은 게시물 URL이지만 다음 날 support 서브도메인 문의처만 붙어 온 경우
+        리드카드({
+          title: 'Startup 2 automating weekly clips',
+          url: 'https://www.producthunt.com/posts/startup-2',
+          officialUrl: null,
+          organizer: 'Startup 2',
+        }, { 공식문의처: 'https://support.startup2.example.org/contact' }),
+      ],
+    };
+    fs.mkdirSync(path.join(레이더뿌리, '2026-12-10'), { recursive: true });
+    fs.writeFileSync(path.join(레이더뿌리, '2026-12-10', '서버_shift-b2b-leads-grok-0815.json'), JSON.stringify({
+      schema: 'synk-collect-radar/v1', job: 리드일.id, section: 'contest', who: 'grok',
+      slot: dupRaw.slot, slotKst: '2026-12-10 08:15 KST', answer: { cards: dupRaw.cards },
+    }));
+    const res2 = 레이더.실행({ 뿌리: 레이더뿌리, 지금: '2026-12-10T00:10:00.000Z' });
+    assert.equal(res2.newLeads.length, 0);
+    assert.equal(res2.skippedDuplicates, 2, '회사 키 1건 + 게시물 URL 키(다른 서브도메인 문의처) 1건 모두 중복 차단');
+    assert.equal(res2.pendingLeads.length, 10);
+
+    // 아침 점검 알림 연동 및 완료 표시
+    const r = await 아침점검.실행(t.옵션({ now: new Date('2026-12-10T00:00:00.000Z'), radarDir: 레이더뿌리 }));
+    assert.equal(r.status, 'sent');
+    assert.match(t.sent.at(-1).text, /해외리드초안\/2026-12-09/);
+    assert.equal(r.radarNotified.leadKeys.length, 10);
+    const 상태 = JSON.parse(글(path.join(레이더뿌리, '처리상태.json')));
+    assert.equal(상태.pendingLeads.length, 0);
+    assert.equal(상태.notifiedLeadKeys.length, 10);
+  } finally {
+    fs.rmSync(서버뿌리, { recursive: true, force: true });
+    t.done();
+  }
+});
+
+test('교차 검수 회귀 GA1 · GA2 · GA4 · GA5 · GA7 · GA8 · GA9: 큐 저장 후 상태 누락 복구, 인코딩 연락처·메신저 차단, 원문/공식 분리, 공용 폼 충돌 방지, 다일 폴더 알림, 오탐 완화', async () => {
+  const 리드카드 = (더 = {}, 사실더 = {}) => {
+    const f = { 갈래: '해외리드', 출처: 'Reddit', 니즈: 'AI자동화', 공식문의처: 'https://acme.example/contact', 신호: 'automating repetitive onboarding', ...사실더 };
+    return {
+      title: 'Team automating onboarding',
+      url: 'https://www.reddit.com/r/SaaS/comments/abc123/',
+      officialUrl: 'https://acme.example',
+      organizer: 'Acme',
+      summary: 'Need workflow automation for repetitive tasks.',
+      facts: Object.entries(f).map(([k, v]) => 사실(k, v)),
+      aiClause: null,
+      ...더,
+    };
+  };
+
+  // GA2 · r2 GA2/GA5: 인코딩 이메일 · wa.me · 경로 전화번호 · 폼 인코딩 '+' 전화번호는 차단하고, Zendesk ticket_form_id 숫자 ID는 유지한다
+  assert.equal(레이더.리드문의처(리드카드({}, { 공식문의처: 'https://acme.example/contact?email=sample%40example.org' })), '');
+  assert.equal(레이더.리드문의처(리드카드({}, { 공식문의처: 'https://wa.me/14155550199' })), '');
+  assert.equal(레이더.리드문의처(리드카드({}, { 공식문의처: 'https://acme.example/contact/+14155550199' })), '');
+  assert.equal(레이더.리드문의처(리드카드({}, { 공식문의처: 'https://acme.example/contact?phone=%2B1+415+555+0199' })), '');
+  assert.equal(레이더.리드문의처(리드카드({}, { 공식문의처: 'https://acme.example/contact?phoneNumber=14155550199' })), '');
+  assert.equal(
+    레이더.리드문의처(리드카드({}, { 공식문의처: 'https://support.acme.example/hc/en-us/requests/new?ticket_form_id=1500001787962' })),
+    'https://support.acme.example/hc/en-us/requests/new?ticket_form_id=1500001787962',
+  );
+  assert.equal(레이더.리드문의처(리드카드({}, { 공식문의처: 'https://acme.example/contact' })), 'https://acme.example/contact');
+
+  // GA5 · r2 GA3/GA7: 공용 폼(forms.gle · forms.office.com 등)은 전체 URL로 분리하고, Google Forms ?usp=sf_link 공유 쿼리는 같은 키로 합친다
+  const kFormA = 레이더.리드회사키(리드카드({ officialUrl: null }, { 공식문의처: 'https://forms.gle/formA' }));
+  const kFormB = 레이더.리드회사키(리드카드({ officialUrl: null }, { 공식문의처: 'https://forms.gle/formB' }));
+  assert.notEqual(kFormA, kFormB, '공용 폼 주소는 호스트가 아니라 전체 URL로 구분된다');
+  const kMsA = 레이더.리드회사키(리드카드({ officialUrl: null }, { 공식문의처: 'https://forms.office.com/r/formA' }));
+  const kMsB = 레이더.리드회사키(리드카드({ officialUrl: null }, { 공식문의처: 'https://forms.office.com/r/formB' }));
+  assert.notEqual(kMsA, kMsB, '목록 밖 공용 폼(forms.office.com)도 문의처 전용이면 전체 URL로 구분된다');
+  const kG1 = 레이더.리드회사키(리드카드({ officialUrl: null }, { 공식문의처: 'https://docs.google.com/forms/d/e/1FAIp/viewform' }));
+  const kG2 = 레이더.리드회사키(리드카드({ officialUrl: null }, { 공식문의처: 'https://docs.google.com/forms/d/e/1FAIp/viewform?usp=sf_link' }));
+  assert.equal(kG1, kG2, 'Google Forms ?usp=sf_link 공유 쿼리는 같은 회사 키로 정규화된다');
+
+  // GA8 · r2 GA9: 본문에 Upwork 언급 및 타사 URL 경로(/integrations/upwork.com)는 통과하고, 실제 Fiverr/Upwork 호스트·출처는 차단한다
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'How can our team automate client onboarding for Upwork projects?',
+    url: 'https://www.reddit.com/r/SaaS/comments/upwork_q/',
+    officialUrl: 'https://onboardfast.example',
+  })).유효, true);
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'Automating https://acme.example/integrations/upwork.com sync',
+    url: 'https://www.reddit.com/r/SaaS/comments/acme_sync/',
+    officialUrl: 'https://acme.example',
+  })).유효, true);
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'Looking for freelancer',
+    url: 'https://www.upwork.com/jobs/999',
+    officialUrl: null,
+  })).까닭, 'BLOCKED_MARKETPLACE');
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'We need to automate our intake from https://upwork.com, can anyone help?',
+    url: 'https://www.reddit.com/r/SaaS/comments/u1/',
+    officialUrl: 'https://intake.example',
+  })).까닭, 'BLOCKED_MARKETPLACE');
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'Need quick workflow',
+    url: 'https://www.reddit.com/r/SaaS/comments/x/',
+  }, { 출처: 'Fiverr' })).까닭, 'BLOCKED_MARKETPLACE');
+
+  // GA9 · r2 GA4/GA10: unpaid invoices · exposure correction · revenue share reports는 통과하고, The project is unpaid · rev-share는 차단한다
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'We spend 10 hours chasing unpaid invoices. How can we automate reminders?',
+    url: 'https://www.reddit.com/r/smallbusiness/comments/inv1/',
+    officialUrl: 'https://invoicepilot.example',
+  })).유효, true);
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'We need automation for exposure correction in our short videos.',
+    url: 'https://www.reddit.com/r/marketing/comments/exp1/',
+    officialUrl: 'https://clipgrade.example',
+  })).유효, true);
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'We need to automate monthly revenue share reports for our partners.',
+    url: 'https://www.reddit.com/r/SaaS/comments/revrep1/',
+    officialUrl: 'https://partnerops.example',
+  })).유효, true);
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'Looking for help automating onboarding. The project is unpaid.',
+    url: 'https://www.reddit.com/r/startups/comments/unpaid1/',
+    officialUrl: 'https://free1.example',
+  })).까닭, 'UNPAID');
+  assert.equal(레이더.리드판정(리드카드({
+    title: 'Looking for an unpaid trial creator for rev-share project',
+    url: 'https://www.reddit.com/r/startups/comments/free1/',
+    officialUrl: 'https://freebie.example',
+  })).까닭, 'UNPAID');
+
+  // GA4 + GA1 + GA7: 초안 원문 링크/공식 웹사이트 분리, 큐 저장 뒤 상태 유실 복구, 이틀치 폴더 안내
+  const t = 아침판();
+  const 레이더뿌리 = path.join(t.dir, '레이더');
+  try {
+    const 쓰기파일 = (날짜, cards) => {
+      fs.mkdirSync(path.join(레이더뿌리, 날짜), { recursive: true });
+      fs.writeFileSync(path.join(레이더뿌리, 날짜, '서버_shift-b2b-leads-grok-0815.json'), JSON.stringify({
+        schema: 'synk-collect-radar/v1', job: 'shift-b2b-leads-grok', section: 'contest', who: 'grok',
+        slot: `${날짜}T00:00:00.000Z`, slotKst: `${날짜} 08:15 KST`, answer: { cards },
+      }));
+    };
+
+    // GA4: 원문 링크(Product Hunt)와 공식 웹사이트(acme.example)가 초안에 다르게 적힌다
+    const day1Cards = Array.from({ length: 10 }, (_, i) => 리드카드({
+      title: `Day1 Co ${i + 1} Launch`,
+      url: `https://www.producthunt.com/posts/day1-co-${i + 1}`,
+      officialUrl: `https://day1co${i + 1}.example`,
+      organizer: `Day1Co${i + 1}`,
+    }));
+    쓰기파일('2026-12-08', day1Cards);
+    const r1 = 레이더.실행({ 뿌리: 레이더뿌리, 지금: '2026-12-08T01:00:00.000Z' });
+    assert.equal(r1.newLeads.length, 10);
+    const md1 = 글(r1.newLeads[0].draft);
+    assert.match(md1, /- 원문 링크: https:\/\/www\.producthunt\.com\/posts\/day1-co-1/);
+    assert.match(md1, /- 공식 웹사이트: https:\/\/day1co1\.example\//);
+
+    // GA1: 큐는 남았는데 처리상태 쓰기가 실패(처리상태.json 삭제 시뮬레이션)한 직후 재실행하면 중복 키 10+와 pendingLeads 10건이 복구된다
+    fs.rmSync(path.join(레이더뿌리, '처리상태.json'));
+    const r1Recover = 레이더.실행({ 뿌리: 레이더뿌리, 지금: '2026-12-08T01:05:00.000Z' });
+    assert.equal(r1Recover.newLeads.length, 0);
+    assert.equal(r1Recover.pendingLeads.length, 10, '큐에 저장된 10건이 알림 대기로 복구된다');
+    const 복구상태 = JSON.parse(글(path.join(레이더뿌리, '처리상태.json')));
+    assert.ok(복구상태.seenLeadKeys.length >= 10, '중복 방지 키가 복구 저장된다');
+    assert.equal(복구상태.pendingLeads.length, 10);
+
+    // GA7: 다음 날 2건이 추가되어 이틀치(12-08 10건 + 12-09 2건) 대기 시 아침 점검 알림에 두 날짜 폴더가 모두 안내된다
+    const day2Cards = [
+      리드카드({ title: 'Day2 Alpha', url: 'https://www.producthunt.com/posts/d2-a', officialUrl: null, organizer: 'Alpha' }, { 공식문의처: 'https://forms.gle/formA' }),
+      리드카드({ title: 'Day2 Beta', url: 'https://www.producthunt.com/posts/d2-b', officialUrl: null, organizer: 'Beta' }, { 공식문의처: 'https://forms.gle/formB' }),
+    ];
+    쓰기파일('2026-12-09', day2Cards);
+    const r2 = 레이더.실행({ 뿌리: 레이더뿌리, 지금: '2026-12-09T01:00:00.000Z' });
+    assert.equal(r2.newLeads.length, 2, 'GA5: forms.gle/formA와 formB 두 회사 모두 생성');
+    assert.equal(r2.pendingLeads.length, 12);
+
+    const morning = await 아침점검.실행(t.옵션({ now: new Date('2026-12-09T01:05:00.000Z'), radarDir: 레이더뿌리 }));
+    assert.equal(morning.status, 'sent');
+    const msg = t.sent.at(-1).text;
+    assert.match(msg, /해외리드초안\/2026-12-08, 2026-12-09/, '이틀치 초안 폴더가 모두 안내된다');
+    assert.equal(morning.radarNotified.leadKeys.length, 12);
+
+    // r2 GA8: 18개 날짜에 걸친 대기가 쌓여도 폴더 안내가 시작~끝 범위로 축약돼 240자 안에서 빠지지 않는다
+    const tMany = 아침판();
+    try {
+      const manyLeads = Array.from({ length: 18 }, (_, i) => {
+        const day = new Date(Date.UTC(2026, 10, 22 + i)).toISOString().slice(0, 10);
+        return { key: `lead-${i}`, organizer: `Co${i}`, need: 'AI자동화', url: `https://co${i}.example`, date: day, draft: `/tmp/해외리드초안/${day}/a.md` };
+      });
+      const rMany = await 아침점검.실행(tMany.옵션({
+        now: new Date('2026-12-09T01:05:00.000Z'),
+        radarDir: 레이더뿌리,
+        radarCheck: () => ({ newBriefs: [], newEngineNews: [], newLeads: [], pendingBriefs: [], pendingEngineNews: [], pendingLeads: manyLeads }),
+      }));
+      assert.equal(rMany.status, 'sent');
+      assert.match(tMany.sent.at(-1).text, /해외리드초안\/2026-11-22~2026-12-09 \(18일\)/);
+    } finally {
+      tMany.done();
+    }
+  } finally {
+    t.done();
+  }
 });
