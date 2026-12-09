@@ -2738,4 +2738,6 @@ export default {
   "가게 마스코트":"Store mascot",
   "내 광고 방 보관과 시리즈 재사용":"Saved in your ad room for repeat campaigns",
   "대표나 직원 디지털 모델":"Founder or staff digital model",
+  "데뷔 티저 보기":"Watch debut teaser",
+  "데뷔 티저 보기: {team} (새 탭)":"Watch debut teaser: {team} (opens in a new tab)",
 };

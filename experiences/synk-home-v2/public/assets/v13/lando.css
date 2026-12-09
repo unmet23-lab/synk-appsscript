@@ -185,6 +185,18 @@ a.fig:hover img{opacity:.86}
 .arch .more.sub{color:var(--mute);font-weight:600}
 .arch .more.sub:hover{color:inherit}
 .dk .arch .more.sub:hover{color:var(--solio)}
+.team-links{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:14px}
+.team-link{display:inline-flex;align-items:center;gap:10px;min-height:40px;padding:7px 14px;border:1px solid var(--hl);font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--ink);transition:border-color .2s,background-color .2s,color .2s}
+.team-link img.team-logo{display:block;width:auto;height:15px;max-width:100%;aspect-ratio:auto;object-fit:contain}
+.team-link img.team-logo.is-noctin{height:17px}
+.team-link span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.team-link i{font-style:normal;transition:transform .25s var(--ease)}
+@media (hover:hover){.team-link:hover{border-color:#0b0b0b;background:#0b0b0b;color:#fff}.team-link:hover img.team-logo{filter:invert(1)}.team-link:hover i{transform:translate(2px,-2px)}}
+.dk .team-link{border-color:var(--hl-d);color:#fff}
+.dk .team-link img.team-logo{filter:invert(1)}
+@media (hover:hover){.dk .team-link:hover{border-color:#fff;background:#fff;color:#0b0b0b}.dk .team-link:hover img.team-logo{filter:none}}
+.team-link:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.dk .team-link:focus-visible{outline-color:var(--solio)}
 .arch .more i{font-style:normal;transition:transform .3s var(--ease)}
 .arch a:hover .more i,.arch .more:hover i{transform:translateX(4px)}
 .arch .more.sub:hover i{transform:translate(2px,-2px)}

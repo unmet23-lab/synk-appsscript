@@ -96,8 +96,9 @@
 // v91(12-09): 버추얼 아이돌 메인 대표팀 승격(RIVET · NOCTIN 앞자리, OPALIN · SWELL 추가 팀) — 첫 화면 · 의뢰서 · 복도 · 추천 넷 · 서브셋 폰트 · 영문 사전 갱신.
 // v92(12-09): 2팀 + 전속 솔로 3인 체제 — OPALIN · SWELL 해체, 윤슬 · 노아 · 시우는 전속 솔로 모델, 세린 · 미아 · 소이 · 재윤 · 유찬 퇴역. 첫 화면 · 의뢰서 · 업종 예시 · 추천 넷 · 영문 사전 갱신.
 // v93(12-09): RIVET(R5 Liquid Blade) · NOCTIN(N7 Neo-Gothic Blade) 순수 벡터 팀 로고 2종(assets/casting/logo-{rivet,noctin}.svg) 첫 화면 · 의뢰서 반영 및 셸 목록 추가.
+// v94(12-09): RIVET · NOCTIN 데뷔 티저 바로가기 링크(첫 화면 · 의뢰서 출연진 팀 헤더 · 한영 번역) 추가.
 // 퇴역한 다섯 명의 대표 사진은 예전 방이 읽으므로 셸 목록에 그대로 둔다.
-const CACHE = 'synk-pulse-shell-v93-idol-logos-20261209';
+const CACHE = 'synk-pulse-shell-v94-idol-teasers-20261209';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m01.webp','assets/casting/f01.webp','assets/casting/f02.webp','assets/casting/f03.webp','assets/casting/m02.webp','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 FILES.push(BASE+'assets/casting/f04.webp');
