@@ -60,7 +60,7 @@ export const SOLIO_MOTIF_PHASE3_LIMITS = Object.freeze({
 //   gate.mjs sha256:264a713a26a4c141
 //   persona.mjs sha256:c4d922468c63ffd2
 //   explore.mjs sha256:3c3138a461779761
-//   catalyst.mjs sha256:4c5c82a1f5df8320
+//   catalyst.mjs sha256:158fba2b61efa5f4
 //   edu-adapter.mjs sha256:7fc793eb2589cdad
 //   ledger.mjs sha256:6c879fe4e3e912a3
 //   voice-vessel.mjs sha256:aadf6acf3dc52817
@@ -3801,6 +3801,7 @@ const FORBID_STOPWORDS = new Set([
   '언급하지', '내용', '것', '거', '추천', '추천하지', '하지말', '않게', '않도록', '해줘', '해주세요', '나에게', '저에게', '제게', '나한테',
   '나', '내', '저', '제', '우리', '나는', '내가', '저는', '제가', '우리는', '우리가', '요즘', '최근', '대한', '대해', '대해서', '관한', '관해', '관해서',
   '그냥', '정말', '진짜', '너무', '계속', '자꾸', '전혀', '아예', '전엔', '전에', '말하기', '이', '그', '저',
+  '너', '이것', '그것', '저것', '이거', '그거', '저거',
   // srv5 CB4 · srv6 B2/CB1/GB3: 영문 기본 불용어와 축약 잔여 1글자 조각은 금지 핵심어에서 제외해 일반 문장 오차단을 막는다
   'a', 'i', 's', 't', 'm', 'd', 'r', 'l', 'v', 'e', 'o', 'u', 'n',
   'to', 'me', 'my', 'of', 'in', 'on', 'at', 'is', 'be', 'do', 'it', 'or', 'an', 'as', 'by', 'no', 'so', 'up', 'we', 'he', 'us', 'am',
@@ -3811,7 +3812,10 @@ const FORBID_STOPWORDS = new Set([
 // B4: 한국어 접속·복합 보조사(이나/나/에는/에도/와는/과는)까지 벗겨 금지선 핵심어 누락을 막는다
 const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)$/u;
 // srv5 GB4 · B1 · srv6-r2 CA3/GA10: 3글자 이상 차단 주제 잎('고양이', '이야기')의 끝 '이/가'를 보존하면서 복합 보조사('이나' 포함)를 정확히 벗긴다
-const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나)$/u;
+// srv9 B-1: 복합 보조사('로는' · '만은' · '에서도' · '과도')는 끝 조사부터 한 겹씩 벗겨 '결과는' · '불만은'의 명사 끝 글자를 지킨다
+const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:이라도|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|조차|마저|밖에|(?<!^(?:[안못잘말일더덜]|좋아))하고)$/u;
+// srv9 B-1: '선호도' · '고객만족도' · '산책로'처럼 끝 글자까지가 명사인 낱말은 자르지 않는다('선호'로 잘리면 추천 이유 문구를 오차단한다)
+const SUFFIX_NOUN_RE = /(?:(?:선호|만족|완성|난이|인지|신뢰|중요|참여|충성|집중|숙련|지지|친밀|이해|기여|정확|호감|우선순위|가계|설계|조감|구성|관계|제주|울릉)도|(?:산책|진입|등산|탈출|교차)로)$/u;
 // srv6-r2 CA8/GA11: 대문자 약어 예외는 일반 영문 불용어/축약어(DON, TALK, TO, ME, ABOUT)를 배제하고 명시적 2글자 기술·업무 약어만 대소문자 구분 보존한다
 const EXPLICIT_UPPER_ACRONYMS = new Set(['IT', 'AI', 'HR', 'PR', 'QA', 'UI', 'UX', 'VR', 'AR', 'DB', 'OS', 'IP', 'ML', 'DL', 'BI', 'PM', 'CS', 'IR']);
 const SINGLE_CHAR_PARTICLE_TAIL = '(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)?';
@@ -3838,6 +3842,7 @@ const TWO_CHAR_PRESERVE_NOUNS = new Set([
   '도로', '미로', '기로', '가로', '세로', '수로', '회로', '활로', '철로', '과로', '피로', '대로', '노로', '어로', '해로',
   '결과', '학과', '성과', '일과', '통과', '문과', '공과', '전과', '견과', '한과', '약과', '낙과', '청과', '본과', '정과',
   '기와', '사랑', '파랑', '노랑', '자랑', '가랑',
+  '제로', '유로', '제의', '이의', '안과', '안도', '분과', '산과', '실과', '백과', '경과', '분만',
 ]);
 
 function extractForbiddenKeywords(state) {
@@ -3862,6 +3867,7 @@ function extractForbiddenKeywords(state) {
   }
   const isHangul = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3; };
   const hasBatchim = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3 && ((cp - 0xAC00) % 28) !== 0; };
+  const isWholeNoun = w => LONG_PRESERVE_NOUNS.has(w) || TWO_CHAR_PRESERVE_NOUNS.has(w) || SUFFIX_NOUN_RE.test(w);
   const analyzeToken = (rawTok, { preserveTopicLeaf = false, isUpperAcronym = false } = {}) => {
     const kw = [];
     const sk = [];
@@ -3900,7 +3906,7 @@ function extractForbiddenKeywords(state) {
       }
     } else if (chars.length >= 3) {
       let stem = tok;
-      if (LONG_PRESERVE_NOUNS.has(tok)) {
+      if (isWholeNoun(tok)) {
         stem = tok;
       } else if (preserveTopicLeaf) {
         // srv5 GB4 · B1: 차단 주제 잎('고양이' 등)은 2음절 이상 명확한 조사나 받침 호응이 맞는 은/는/을/를/에/도/만만 떼어 명사 끝 '이/가'를 보존한다
@@ -3935,6 +3941,16 @@ function extractForbiddenKeywords(state) {
             stem = tok.replace(PARTICLE_TAIL_RE, '');
           }
         }
+      }
+      // srv9 B-1: 남은 어간 끝에 겹친 조사('회의만' · '고객과' · '회의에서')를 더 벗긴다
+      for (let outer = tok.slice(stem.length); /^(?:은|는|도|만|을|이|의|으로|까지|부터|조차|마저|밖에|하고)$/u.test(outer) && !FORBID_STOPWORDS.has(stem) && !isWholeNoun(stem);) {
+        const m = TOPIC_LEAF_LONG_PARTICLE_RE.exec(stem) || (/^(?:은|는|도|만|을|이|의)$/u.test(outer) ? /[만에로와과랑]$/u : /만$/u).exec(stem);
+        if (!m || m.index === 0) break;
+        const prev = stem[m.index - 1];
+        const b = hasBatchim(prev);
+        if (isHangul(prev) && (m[0] === '과' ? !b : (/^[와랑]$/u.test(m[0]) ? b : m[0] === '로' && b && (prev.codePointAt(0) - 0xAC00) % 28 !== 8))) break;
+        outer = m[0];
+        stem = stem.slice(0, m.index);
       }
       if ([...stem].length >= 1) {
         if (FORBID_STOPWORDS.has(stem)) return { kw, sk };
@@ -4503,16 +4519,20 @@ function computeDraftEditMetrics(originalText, editedText) {
 
 /**
  * 초안 수정 저장 전 검증(CA6 · A4): 4,000자 상한 → 고위험 차단 → T1 건강 원사실 차단.
+ * srv9 C-1: 서버 assertDraftSensitivityAllowed와 같이 T2에서도 회사 칸 · 성인 아님 · 재잠금이면 건강 · 가족 민감 원문을 막는다(ageStatus를 아예 넘기지 않으면 연령 판정은 호출자 몫).
  */
-function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = 'unknown' } = {}) {
+function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = null, compartmentId = null, minor_relocked = false } = {}) {
   const text = typeof editedText === 'string' ? editedText : String(editedText ?? '');
   if ([...text].length > CATALYST_DRAFT_MAX_CHARS) return { ok: false, code: 'DRAFT_TOO_LONG' };
   // GA3 · srv7 GB3: NFD 정규화 후 고위험 및 T1 건강·경미 컨디션·가족 민감 원문(sensitive_raw) 모두 차단한다
   const probe = text.normalize('NFKC');
-  const gateRes = runDeterministicGate({ text: probe, channel: 'in_app', ageStatus });
+  const gateAge = minor_relocked === true && ageStatus !== 'minor_under_14' ? 'minor_14_18' : (ageStatus ?? 'unknown');
+  const gateRes = runDeterministicGate({ text: probe, channel: 'in_app', ageStatus: gateAge });
   if (gateRes.blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
-  if (trialTier !== 'T2' && (gateRes.sensitivity_tag === 'sensitive_raw' || HEALTH_SENSITIVE_RAW_RE.test(probe) || FAMILY_PRIVATE_SENSITIVE_RE.test(probe))) {
-    return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+  if (gateRes.sensitivity_tag === 'sensitive_raw' || HEALTH_SENSITIVE_RAW_RE.test(probe) || FAMILY_PRIVATE_SENSITIVE_RE.test(probe)) {
+    if (trialTier !== 'T2') return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+    if (minor_relocked === true || (ageStatus !== null && ageStatus !== 'adult')) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_MINOR' };
+    if (compartmentId === 'company') return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_COMPANY' };
   }
   return { ok: true, text };
 }
@@ -9025,7 +9045,8 @@ function figureSignAt(src, idx) {
   const before = String(src).slice(Math.max(0, idx - 12), idx);
   if (/(?:마이너스|영하)\s*$/u.test(before)) return -1;
   if (!/[-−]\s?$/u.test(before)) return 1;
-  return /(?:[\d)%℃°]|원|달러|불|엔|유로|위안|도|°C|포인트|USD|KRW|EUR|JPY|GBP|CNY)\s*[-−]\s?$/iu.test(before) ? 1 : -1;
+  // srv9 E-2: '5억 - 2억' · '1,000만 - 300만'처럼 수치에 붙은 큰 단위도 앞 수치의 끝이다('하지만 -5,000원'은 부호)
+  return /(?:[\d)%℃°]|\d\s*[십백천]?\s*[만억조]|\d\s*[십백천]|원|달러|불|엔|유로|위안|도|°C|포인트|USD|KRW|EUR|JPY|GBP|CNY)\s*[-−]\s?$/iu.test(before) ? 1 : -1;
 }
 // GD7: 저장된 안전 제외 경계(safe_boundaries)에 해당하는 동작 · 식품을 LLM이 추천하면 사후 차단한다
 const SAFE_BOUNDARY_BLOCK_RES = Object.freeze({
@@ -9113,7 +9134,9 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
   const userMathCue = /(?:더해|더하|빼\s*줘|빼면|빼기|곱해|곱하|나눠|나누|합계|총액|총합|얼마야|얼마예요|얼마에요|얼마입니까|얼마죠|얼마인가|얼마인지|계산|차이|차액|평균|절반|반은|몇\s*(?:%|퍼센트)|비율|할인\s*가격|할인(?:하면|된|받)|남은\s*금액)/u.test(normUser);
   const userForMath = normUser
     .replace(/\b\d{4}[/-](?:1[0-2]|0?[1-9])[/-](?:3[01]|[12]\d|0?[1-9])\b/gu, ' ')
-    .replace(/(?:^|[^\d])(?:1[0-2]|0?[1-9])\/(?:3[01]|[12]\d|0?[1-9])(?=$|[^\d])/gu, ' ')
+    // srv9 E-1: '3/4은' · '1/4은' 같은 분수를 남기고, 날짜 문맥('12/10에' · '12/10(수)' · '오늘 12/10')이 분명한 MM/DD만 지운다
+    .replace(/(?<=(?:오늘|어제|내일|모레|날짜|마감일?|기한|[~∼])[은는이가:(\s]*)(?:1[0-2]|0?[1-9])\/(?:3[01]|[12]\d|0?[1-9])(?![\d/])/gu, ' ')
+    .replace(/(?<![\d./]|\d,|의\s*)(?:1[0-2]|0?[1-9])\/(?:3[01]|[12]\d|0?[1-9])(?=\s*(?:\(\s*[월화수목금토일]|[월화수목금토일]요일|에(?!서|\s*[\d./]+\s*(?:을|를)?\s*(?:곱|더하|더해|나누|나눠|빼))|까지|부터|자(?![가-힣])|일(?![가-힣])|날|오전|오후|아침|점심|저녁|[~∼]\s*\d)|[\s,]+\d[\d,]*\s*(?:[만천]\s*)?(?:원|달러|엔|유로))/gu, ' ')
     .replace(/(?<!\d)\d{1,2}\s*월\s*\d{1,2}\s*일/gu, ' ')
     .replace(/\d+\s*(?:호|위|등|단계|차|항|장|절|화|편|학년)(?![가-힣0-9])/gu, ' ')
     // srv7 Carbon D2: 곱셈 수량('책 3권 사면', '4번 내면')은 남기고 명확한 서수 표지('제1권', '옵션 1번', '1번 항목', '1번은')만 지운다
@@ -9204,6 +9227,17 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
   };
   // srv8-r2 GPT:8740: '1000 + 2000원'처럼 식의 한쪽에만 통화 단위가 붙으면 단위 없는 순수 숫자도 같은 통화로 본다('3권' 같은 수량과 '3가지'처럼 다른 말이 붙은 수는 제외)
   const BARE_OPERAND_TAIL_RE = /^\s*(?:$|[-+−=?!.,)]|은|는|이|가|을|를|의|면|만큼|더하|더해|빼|뺀|합|하면|얼마|계산|에|과|와|랑|하고)/u;
+  // srv9 E-2: '1,000만 - 300만'처럼 식의 양쪽이 모두 '만 · 천 · 백'만 붙은 수면 원 단위 금액으로 보고, 답의 '1,300만'도 같은 기준으로 대조한다
+  const BARE_BIG_RE = /\d\s*[만천백]$/u;
+  let bareBigMath = false;
+  for (let i = 0; i + 1 < userTokens.length; i++) {
+    const pair = [userTokens[i], userTokens[i + 1]];
+    if (!pair.every(tk => (tk.kind === 'plain' && tk.group === 'other' && BARE_BIG_RE.test(userForMath.slice(tk.start, tk.end))) || (bareBigMath && tk.group === 'krw'))
+      || userOpBetween(...pair) === null || !BARE_OPERAND_TAIL_RE.test(userForMath.slice(pair[1].end, pair[1].end + 8))) continue;
+    for (const tk of pair) Object.assign(tk, { kind: 'currency', group: 'krw' });
+    userUnitGroups.add('krw');
+    bareBigMath = true;
+  }
   for (let pass = 0; pass < userTokens.length; pass++) {
     let promoted = false;
     for (let i = 0; i + 1 < userTokens.length; i++) {
@@ -9248,7 +9282,13 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
     // srv9 GE12 · GE13 · GE14: 백분율 · 온도 등 비통화 단위도 부호와 단위를 지켜 같은 단위끼리만 계산하고, 항목은 64개까지 본다
     {
       const cur = userTokens.filter(tk => tk.group !== 'other').slice(0, 64);
-      const factors = userTokens.filter(tk => tk.group === 'other').slice(0, 64);
+      // srv9 E-1: '1/4' 같은 분수는 분자 · 분모를 따로 나누지 않고 한 값으로 셈한다
+      const fracs = userTokens.flatMap((a, i) => {
+        const b = userTokens[i + 1];
+        return a.group === 'other' && b?.group === 'other' && b.value !== 0 && /^\s*\/\s*$/u.test(userForMath.slice(a.end, b.start)) ? [{ a, b, value: a.value / b.value }] : [];
+      });
+      const inFrac = tk => fracs.some(f => f.a === tk || f.b === tk);
+      const factors = userTokens.filter(tk => tk.group === 'other' && !inFrac(tk)).slice(0, 64);
       const pcts = userTokens.filter(tk => tk.kind === 'percent').slice(0, 64);
       const addCur = (group, v) => { if (Number.isFinite(v)) allowedCurrency.push({ group, value: v }); };
       const sumOf = list => list.reduce((acc, v) => acc + v, 0);
@@ -9261,7 +9301,8 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
       if (opPct) {
         const isBare = tk => tk.kind === 'plain' && tk.group === 'other';
         const parts = userTokens.filter(tk => tk.kind !== 'percent').slice(0, 64);
-        for (const a of parts) for (const b of parts) if (a !== b && b.value !== 0 && (a.group === b.group || isBare(a) || isBare(b))) addCur('percent', (a.value / b.value) * 100);
+        for (const f of fracs) addCur('percent', f.value * 100);
+        for (const a of parts) for (const b of parts) if (a !== b && !inFrac(a) && !inFrac(b) && b.value !== 0 && (a.group === b.group || isBare(a) || isBare(b))) addCur('percent', (a.value / b.value) * 100);
       }
       // srv9 GE10: 품목이 여럿이면 서로 이웃한 (단가, 수량)끼리만 곱해 소계로 쓴다('1,000원짜리와 3,000원짜리를 2개씩'은 앞 단가에도 같은 수량)
       const subtotalOf = new Map();
@@ -9337,6 +9378,11 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
           if (opMul && !(subtotalOf.size && CURRENCY_GROUPS.has(c.group))) addCur(c.group, c.value * q.value);
           if (opDiv && q.value !== 0) addCur(c.group, c.value / q.value);
         }
+        for (const f of fracs) {
+          if ((!opDiscount && !opMarkup && !opSub) || asksPctPartAmount) addCur(c.group, c.value * f.value);
+          if (opDiscount || opSub) addCur(c.group, c.value * (1 - f.value));
+          if (opMarkup) addCur(c.group, c.value * (1 + f.value));
+        }
         for (const p of pcts) {
           if (!opPct || p === c) continue;
           if (allowPctPart) addCur(c.group, (c.value * p.value) / 100);
@@ -9374,6 +9420,10 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
     if (v === null) continue;
     figureTokens.push({ start, end, group: KR_NUMERAL_UNIT_GROUP[nm0[2]], value: v * figureSignAt(text, start), magnitude: v });
   }
+  for (const m of bareBigMath ? text.matchAll(/(?<![\d,.])\d+(?:,\d{3})*(?:\.\d+)?\s*[만천백](?=\s*(?:$|[.,!?~)+−-]|입니다|이에요|이고|이며|이야|은|을|이|에서|에|의|정도))/gu) : []) {
+    const start = m.index, end = start + m[0].length, v = parseKoreanAmount(m[0]);
+    if (v !== null && !figureTokens.some(tk => start < tk.end && end > tk.start)) figureTokens.push({ start, end, group: 'krw', value: v * figureSignAt(text, start), magnitude: v });
+  }
   figureTokens.sort((a, b) => a.start - b.start);
   // srv8-r2 GPT:8797: 직접 인용은 부호 · 통화 · 최소 화폐 단위까지 똑같아야 하고(부동소수 오차만 허용), 연산 결과는 소수 둘째 자리 반올림까지만 허용한다
   const sameQuoted = (a, b) => Math.abs(a - b) < Math.max(1e-6, Math.abs(a) * Number.EPSILON * 8);
@@ -9397,6 +9447,13 @@ export function postCheckLlmOutput(replyText, { forbiddenLines = [], forbiddenKe
     const { seg, clauseStart } = segmentBefore(text, tk.start, idx > 0 ? figureTokens[idx - 1].end : 0);
     const tail = text.slice(tk.end, tk.end + 12);
     if (OPERAND_LABEL_RE.test(seg) || OPERAND_TAIL_RE.test(tail)) return false;
+    // srv9 E-3: 같은 문장 뒤에 맞는 계산 결과가 있고 앞 절이 원값을 설명하면('상품 금액은 10,000원이고', '전체 10,000원 중') 인용으로 본다. 최종 결과 이름표가 붙은 값은 계속 막는다
+    const result = figureTokens.slice(idx + 1).find(o => o.group === tk.group && matchesComputed(o));
+    if (result && !/[.!?](?=\s|$)|\n/u.test(text.slice(tk.end, result.start))) {
+      if (/^\s*중(?![가-힣])/u.test(tail)) return false;
+      if (/^\s*(?:이고|이며|인데|이지만)(?![가-힣])/u.test(tail) && !/(?:결제|합산|계산|답|결과|최종|할인|차액|남은)/u.test(seg)
+        && (!/(?:총|합계|모두)/u.test(seg) || result.value < tk.value)) return false;
+    }
     // 사용자가 스스로 같은 이름표를 붙인 값('총액 10,000원을 5명이')을 되짚는 말은 인용으로 본다
     const userLabels = userCurrencyTokens.filter(u => u.group === tk.group && sameQuoted(u.value, tk.value))
       .flatMap(u => labelsIn(segmentBefore(userForMath, u.start, Math.max(0, ...userTokens.filter(o => o.end <= u.start && o.kind === 'currency').map(o => o.end))).seg));
@@ -10313,8 +10370,10 @@ export function createSolioMotifPhase3({
     // 집계 표식만 있는 항목은 documents에 남아 있으므로 메모리에서 먼저 비운다
     return spare === null || !turnIdempotencyMap.delete(spare);
   };
+  // srv9 E-4: under_14_pending을 기록한 바로 그 요청의 재전송은, 자신이 켠 확인 대기 잠금뿐일 때 원래 확인 응답을 다시 낸다
+  const isOwnUnder14Pending = (meta, state) => meta?.under_14_detected === true && lockReason(state) === 'pending_under_14_confirm';
   const canReplayIdemHit = (hit, currentCtx) => Boolean(
-    !lockReason(currentCtx.state)
+    (!lockReason(currentCtx.state) || (hit.hadStoredEvents === true && isOwnUnder14Pending(hit.summaryMeta, currentCtx.state)))
     && hit.wipeEpoch === currentCtx.wipeEpoch
     && (hit.personalWipeEpoch ?? 0) === personalWipeEpochOf(currentCtx)
     && hit.mode === currentCtx.mode
@@ -10389,7 +10448,18 @@ export function createSolioMotifPhase3({
       llm_block_reasons: [reasonTag],
       auto_model_note: MOTIF_CORE.VOICE_TEXT.autoModelNote,
       idempotent_replay: true,
+      ...(isOwnUnder14Pending(meta, currentCtx.state) ? under14ReplayOf(meta, currentCtx.state) : {}),
     });
+    const under14ReplayOf = (meta, state) => {
+      const T = MOTIF_CORE.VOICE_TEXT;
+      const notice = meta.action === 'safety_notice' ? MOTIF_CORE.runDeterministicGate({ text, channel: 'in_app', ageStatus: effectiveAgeStatus(state) }).safety_notice : null;
+      return {
+        reply_text: notice ? `${notice} ${T.under14ConfirmPrompt}` : T.under14ConfirmPrompt,
+        choices: [{ id: 'confirm_under_14', label: T.under14ConfirmYes }, { id: 'dismiss_under_14', label: T.under14ConfirmNo }],
+        safety_notice: notice,
+        under_14_detected: true,
+      };
+    };
     const isReplyBlockedByLatestPolicy = (replyText, currentState) => {
       if (typeof replyText !== 'string' || !replyText.trim()) return false;
       const chk = postCheckLlmOutput(replyText, {
@@ -10450,6 +10520,7 @@ export function createSolioMotifPhase3({
               sensitive_raw_not_stored: settled?.sensitive_raw_not_stored === true,
               ephemeral: settled?.ephemeral === true,
               e2e_sealed_local_only: settled?.e2e_sealed_local_only === true,
+              under_14_detected: settled?.under_14_detected === true,
             }, afterJoinCtx, 'idempotent_inflight_redacted');
           }
           if (isReplyBlockedByLatestPolicy(latest.response.reply_text, afterJoinCtx.state)) {
@@ -10548,6 +10619,11 @@ export function createSolioMotifPhase3({
     const result = MOTIF_CORE.processOneTapVoiceTurn({ state: ctx.state, text, inputMode, confidence, backgroundNoise, ephemeral, vessel, eduConfig,
       verifiedRealtimeFacts: null, budgetState: { monthlySpentKrw: budget.spentKrw }, trialTier: tier, localHour, consecutiveLateNightTurns, now: iso(), idGen: newId });
     turnMinor1418Detected = result.minor_14_18_detected === true;
+    // srv9 F-2: E2E 봉인 칸의 영구 변경 의도(통째 삭제 제외)는 확인창을 만들지 않고 봉인 안내로만 답한다
+    if (ctx.e2e && ['confirm_high_impact', 'ephemeral_blocked_mutation'].includes(result.action) && (result.pending_action?.type ?? result.voice?.high_impact_intent) !== 'wipe_all') {
+      Object.assign(result, { action: 'ephemeral_blocked_mutation', reason: 'E2E_SEALED_LOCAL_ONLY', pending_action: null, confirmation_prompt: null, choices: [],
+        reply_text: `${MOTIF_CORE.VOICE_TEXT.e2eWebNotice} 영구 설정은 웹에서 바꿀 수 없습니다.` });
+    }
 
     // C1 · srv3 CC2 · CC3: 영구 차단 확인창인데 주제명이 없거나 비밀/PII·T1 건강·미성년/회사 민감 원문이면 400이 나는 확인 단추를 내리지 않고 바로 안내한다
     if (result.action === 'confirm_high_impact' && result.pending_action?.type === 'permanent_topic_block') {
@@ -10901,10 +10977,12 @@ export function createSolioMotifPhase3({
                 sensitive_raw_not_stored: response.sensitive_raw_not_stored === true,
                 ephemeral,
                 e2e_sealed_local_only: ctx.e2e,
+                under_14_detected: response.under_14_detected === true,
               },
               promise: null,
               response: null,
             });
+            entry.summaryMeta = turnIdempotencyMap.get(idemKey).summaryMeta;
             pruneTurnIdempotency(stamp, who.subject);
           } else {
             turnIdempotencyMap.delete(idemKey);
@@ -11535,7 +11613,7 @@ export function createSolioMotifPhase3({
       if (typeof input.edited_text !== 'string') throw invalid();
       // D8: 이미 사용 완료된 초안/제안은 더 이상 수정할 수 없다
       if (proposal.status === 'used' || draft.used) throw fault(409, 'DRAFT_ALREADY_USED');
-      const checked = MOTIF_CORE.validateCatalystDraftEdit({ editedText: input.edited_text, trialTier: tier, ageStatus: effectiveAgeStatus(state) });
+      const checked = MOTIF_CORE.validateCatalystDraftEdit({ editedText: input.edited_text, trialTier: tier, ageStatus: state.age_status || 'unknown', compartmentId: compartment, minor_relocked: state.minor_relocked === true });
       if (!checked.ok) throw fault(checked.code === 'DRAFT_TOO_LONG' ? 413 : 400, checked.code);
       // GE6 · GC10: 이미 차단된 주제 · 금지선이 제안 · 초안 제목 · 수정 본문에 걸려 있으면 저장하지 않고 즉시 거절해 편집기가 화면에서 사라지는 교착을 막는다
       if (MOTIF_CORE.isProposalBlockedByForbid(proposal, state)

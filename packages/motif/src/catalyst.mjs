@@ -369,6 +369,7 @@ const FORBID_STOPWORDS = new Set([
   '언급하지', '내용', '것', '거', '추천', '추천하지', '하지말', '않게', '않도록', '해줘', '해주세요', '나에게', '저에게', '제게', '나한테',
   '나', '내', '저', '제', '우리', '나는', '내가', '저는', '제가', '우리는', '우리가', '요즘', '최근', '대한', '대해', '대해서', '관한', '관해', '관해서',
   '그냥', '정말', '진짜', '너무', '계속', '자꾸', '전혀', '아예', '전엔', '전에', '말하기', '이', '그', '저',
+  '너', '이것', '그것', '저것', '이거', '그거', '저거',
   // srv5 CB4 · srv6 B2/CB1/GB3: 영문 기본 불용어와 축약 잔여 1글자 조각은 금지 핵심어에서 제외해 일반 문장 오차단을 막는다
   'a', 'i', 's', 't', 'm', 'd', 'r', 'l', 'v', 'e', 'o', 'u', 'n',
   'to', 'me', 'my', 'of', 'in', 'on', 'at', 'is', 'be', 'do', 'it', 'or', 'an', 'as', 'by', 'no', 'so', 'up', 'we', 'he', 'us', 'am',
@@ -379,7 +380,10 @@ const FORBID_STOPWORDS = new Set([
 // B4: 한국어 접속·복합 보조사(이나/나/에는/에도/와는/과는)까지 벗겨 금지선 핵심어 누락을 막는다
 const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)$/u;
 // srv5 GB4 · B1 · srv6-r2 CA3/GA10: 3글자 이상 차단 주제 잎('고양이', '이야기')의 끝 '이/가'를 보존하면서 복합 보조사('이나' 포함)를 정확히 벗긴다
-const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나)$/u;
+// srv9 B-1: 복합 보조사('로는' · '만은' · '에서도' · '과도')는 끝 조사부터 한 겹씩 벗겨 '결과는' · '불만은'의 명사 끝 글자를 지킨다
+const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:이라도|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|조차|마저|밖에|(?<!^(?:[안못잘말일더덜]|좋아))하고)$/u;
+// srv9 B-1: '선호도' · '고객만족도' · '산책로'처럼 끝 글자까지가 명사인 낱말은 자르지 않는다('선호'로 잘리면 추천 이유 문구를 오차단한다)
+const SUFFIX_NOUN_RE = /(?:(?:선호|만족|완성|난이|인지|신뢰|중요|참여|충성|집중|숙련|지지|친밀|이해|기여|정확|호감|우선순위|가계|설계|조감|구성|관계|제주|울릉)도|(?:산책|진입|등산|탈출|교차)로)$/u;
 // srv6-r2 CA8/GA11: 대문자 약어 예외는 일반 영문 불용어/축약어(DON, TALK, TO, ME, ABOUT)를 배제하고 명시적 2글자 기술·업무 약어만 대소문자 구분 보존한다
 const EXPLICIT_UPPER_ACRONYMS = new Set(['IT', 'AI', 'HR', 'PR', 'QA', 'UI', 'UX', 'VR', 'AR', 'DB', 'OS', 'IP', 'ML', 'DL', 'BI', 'PM', 'CS', 'IR']);
 const SINGLE_CHAR_PARTICLE_TAIL = '(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)?';
@@ -406,6 +410,7 @@ const TWO_CHAR_PRESERVE_NOUNS = new Set([
   '도로', '미로', '기로', '가로', '세로', '수로', '회로', '활로', '철로', '과로', '피로', '대로', '노로', '어로', '해로',
   '결과', '학과', '성과', '일과', '통과', '문과', '공과', '전과', '견과', '한과', '약과', '낙과', '청과', '본과', '정과',
   '기와', '사랑', '파랑', '노랑', '자랑', '가랑',
+  '제로', '유로', '제의', '이의', '안과', '안도', '분과', '산과', '실과', '백과', '경과', '분만',
 ]);
 
 export function extractForbiddenKeywords(state) {
@@ -430,6 +435,7 @@ export function extractForbiddenKeywords(state) {
   }
   const isHangul = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3; };
   const hasBatchim = ch => { const cp = ch ? ch.codePointAt(0) : 0; return cp >= 0xAC00 && cp <= 0xD7A3 && ((cp - 0xAC00) % 28) !== 0; };
+  const isWholeNoun = w => LONG_PRESERVE_NOUNS.has(w) || TWO_CHAR_PRESERVE_NOUNS.has(w) || SUFFIX_NOUN_RE.test(w);
   const analyzeToken = (rawTok, { preserveTopicLeaf = false, isUpperAcronym = false } = {}) => {
     const kw = [];
     const sk = [];
@@ -468,7 +474,7 @@ export function extractForbiddenKeywords(state) {
       }
     } else if (chars.length >= 3) {
       let stem = tok;
-      if (LONG_PRESERVE_NOUNS.has(tok)) {
+      if (isWholeNoun(tok)) {
         stem = tok;
       } else if (preserveTopicLeaf) {
         // srv5 GB4 · B1: 차단 주제 잎('고양이' 등)은 2음절 이상 명확한 조사나 받침 호응이 맞는 은/는/을/를/에/도/만만 떼어 명사 끝 '이/가'를 보존한다
@@ -503,6 +509,16 @@ export function extractForbiddenKeywords(state) {
             stem = tok.replace(PARTICLE_TAIL_RE, '');
           }
         }
+      }
+      // srv9 B-1: 남은 어간 끝에 겹친 조사('회의만' · '고객과' · '회의에서')를 더 벗긴다
+      for (let outer = tok.slice(stem.length); /^(?:은|는|도|만|을|이|의|으로|까지|부터|조차|마저|밖에|하고)$/u.test(outer) && !FORBID_STOPWORDS.has(stem) && !isWholeNoun(stem);) {
+        const m = TOPIC_LEAF_LONG_PARTICLE_RE.exec(stem) || (/^(?:은|는|도|만|을|이|의)$/u.test(outer) ? /[만에로와과랑]$/u : /만$/u).exec(stem);
+        if (!m || m.index === 0) break;
+        const prev = stem[m.index - 1];
+        const b = hasBatchim(prev);
+        if (isHangul(prev) && (m[0] === '과' ? !b : (/^[와랑]$/u.test(m[0]) ? b : m[0] === '로' && b && (prev.codePointAt(0) - 0xAC00) % 28 !== 8))) break;
+        outer = m[0];
+        stem = stem.slice(0, m.index);
       }
       if ([...stem].length >= 1) {
         if (FORBID_STOPWORDS.has(stem)) return { kw, sk };
@@ -1071,16 +1087,20 @@ export function computeDraftEditMetrics(originalText, editedText) {
 
 /**
  * 초안 수정 저장 전 검증(CA6 · A4): 4,000자 상한 → 고위험 차단 → T1 건강 원사실 차단.
+ * srv9 C-1: 서버 assertDraftSensitivityAllowed와 같이 T2에서도 회사 칸 · 성인 아님 · 재잠금이면 건강 · 가족 민감 원문을 막는다(ageStatus를 아예 넘기지 않으면 연령 판정은 호출자 몫).
  */
-export function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = 'unknown' } = {}) {
+export function validateCatalystDraftEdit({ editedText, trialTier = 'T1', ageStatus = null, compartmentId = null, minor_relocked = false } = {}) {
   const text = typeof editedText === 'string' ? editedText : String(editedText ?? '');
   if ([...text].length > CATALYST_DRAFT_MAX_CHARS) return { ok: false, code: 'DRAFT_TOO_LONG' };
   // GA3 · srv7 GB3: NFD 정규화 후 고위험 및 T1 건강·경미 컨디션·가족 민감 원문(sensitive_raw) 모두 차단한다
   const probe = text.normalize('NFKC');
-  const gateRes = runDeterministicGate({ text: probe, channel: 'in_app', ageStatus });
+  const gateAge = minor_relocked === true && ageStatus !== 'minor_under_14' ? 'minor_14_18' : (ageStatus ?? 'unknown');
+  const gateRes = runDeterministicGate({ text: probe, channel: 'in_app', ageStatus: gateAge });
   if (gateRes.blocked_high_risk === true) return { ok: false, code: 'HIGH_RISK_BLOCKED' };
-  if (trialTier !== 'T2' && (gateRes.sensitivity_tag === 'sensitive_raw' || HEALTH_SENSITIVE_RAW_RE.test(probe) || FAMILY_PRIVATE_SENSITIVE_RE.test(probe))) {
-    return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+  if (gateRes.sensitivity_tag === 'sensitive_raw' || HEALTH_SENSITIVE_RAW_RE.test(probe) || FAMILY_PRIVATE_SENSITIVE_RE.test(probe)) {
+    if (trialTier !== 'T2') return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_T1' };
+    if (minor_relocked === true || (ageStatus !== null && ageStatus !== 'adult')) return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_MINOR' };
+    if (compartmentId === 'company') return { ok: false, code: 'SENSITIVE_RAW_BLOCKED_COMPANY' };
   }
   return { ok: true, text };
 }
