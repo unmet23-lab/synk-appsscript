@@ -14,10 +14,12 @@ const C = [
 const F = ['단일 특별강의', '실무 집중 워크숍', '하루 마스터 과정', '기관 맞춤 및 4주 과정'];
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const MAIL = 'hello@synk.im';
-function mailHref(sel) {
+// note: 60초 진단에서 이어받은 조건 한 줄(개인정보 없음). 비어 있으면 예전과 1바이트도 다르지 않다
+function mailHref(sel, note) {
   const base = '대상:\r\n희망 시간:\r\n예상 인원:\r\n일정:\r\n';
   const subject = sel ? 'AI 출강 문의: ' + sel.label : 'AI 출강 문의';
-  const body = sel ? '선택한 ' + sel.kind + ': ' + sel.label + '\r\n\r\n' + base : base;
+  const plain = sel ? '선택한 ' + sel.kind + ': ' + sel.label + '\r\n\r\n' + base : base;
+  const body = note ? plain + '\r\n' + note : plain;
   return 'mailto:' + MAIL + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
 }
 const askHref = (kind, label) => '?askKind=' + encodeURIComponent(kind) + '&askLabel=' + encodeURIComponent(label) + '#ask';
@@ -48,8 +50,10 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 출강 문의(#ask): 고른 과정을 표시 바와 메일 제목, 본문에 잇는다
 const ctx = $('#mailCtx'), ctxTxt = $('#mailCtxText'), mbtn = $('#mailBtn'), askEl = $('#ask');
 const validAsk = (k, l) => (k === '출강 과정' && F.includes(l)) || (k === '과정' && C.some((c) => c.title === l));
+let askSel = null, diagNote = '';
 const setCtx = (sel) => {
-  if (mbtn) mbtn.href = mailHref(sel);
+  askSel = sel;
+  if (mbtn) mbtn.href = mailHref(sel, diagNote);
   if (!ctx || !ctxTxt) return;
   if (sel) { ctxTxt.textContent = '선택한 ' + sel.kind + ': ' + sel.label; ctx.hidden = false; }
   else { ctxTxt.textContent = ''; ctx.hidden = true; }
@@ -97,6 +101,21 @@ if (copy) {
   });
 }
 
+// 60초 진단 이어받기(diag-handoff.js)가 부르는 훅: 탭과 과정 고르기, 문의 메일 끝의 진단 조건 한 줄, 과정 문의로 바로 가기
+const cur = { selectCourse: null };
+window.__synkAi = {
+  selectCourse(tabId, courseId) { if (cur.selectCourse) cur.selectCourse(tabId, courseId); },
+  setDiagNote(text) {
+    diagNote = typeof text === 'string' ? text : '';
+    if (mbtn) mbtn.href = mailHref(askSel, diagNote);
+  },
+  askCourse(title) {
+    if (!validAsk('과정', title)) return;
+    setCtx({ kind: '과정', label: title });
+    if (askEl) { askEl.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }); askEl.focus({ preventScroll: true }); }
+  },
+};
+
 // 커리큘럼(#curriculum): 대상 단추로 거르고, 과정을 고르면 상세 판이 바뀐다
 const sec = $('#curriculum');
 if (!sec) return;
@@ -130,6 +149,12 @@ tabs.forEach((b, i) => {
     if (k) { e.preventDefault(); pick(tabs[(i + k + tabs.length) % tabs.length], true); }
   });
 });
+cur.selectCourse = (tabId, courseId) => {
+  const b = tabs.find((t) => t.id === tabId);
+  if (b) pick(b);
+  const row = rows.find((r) => r.dataset.id === courseId);
+  if (row && !row.parentNode.hidden) show(courseId);
+};
 rows.forEach((r) => r.addEventListener('click', () => {
   show(r.dataset.id);
   if (innerWidth <= 860) stage.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });

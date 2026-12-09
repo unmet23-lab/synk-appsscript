@@ -1,7 +1,7 @@
 // 내 일 하나, AI로 줄여 보기: 화면 없이 시험할 수 있는 규칙만 모은 곳.
 // 요청문 채우기, 손님이 잰 시간 셈, 이 기기에 쌓는 기록(막혀도 쓸 수 있게)을 맡는다.
 
-import { ROLES, TASKS } from './data.mjs?v=3';
+import { ROLES, TASKS } from './data.mjs?v=4';
 
 export const STORE_KEY = 'synk.aiOneTask.v1';
 export const MAX_MINUTES = 600;

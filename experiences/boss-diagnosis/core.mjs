@@ -5,7 +5,7 @@ import {
   ACADEMY_DAYS, ACADEMY_METRICS, ACADEMY_PROMPT_TASKS, SHIFT_TARGETS, SHIFT_VOICE, SHIFT_SETUP, SHIFT_MASCOT_BRIEF,
   PRODUCTS, BUDGET_NOTES, MARKETING_MATERIALS, MARKETING_FUNNEL, MARKETING_14_DAYS, FIT_CAT, FIT_PLACE, FIT_BUDGET, FIT_BUDGET_BY_ROLE,
   SOURCE_SERVICE, CONSENT_VERSION, HANDOFF_DAYS,
-} from './data.mjs?v=1';
+} from './data.mjs?v=2';
 
 export const KEYS = QUESTIONS.map((q) => q.key);
 const listOf = (key) => QUESTIONS.find((q) => q.key === key)?.list || [];
@@ -259,14 +259,80 @@ export function sha256Hex(input) {
 
 /**
  * 다음 화면 주소. 코드와 고른 값은 HTTP 요청 주소(?…)에 절대 싣지 않는다(첫 요청 · Referer로 새지 않게).
- * 마케팅은 /studio/fit/이 주소 조각(#handoff=…)에서 코드를 읽어 서버에서 1회 꺼낸다.
- * 아카데미 · SHIFT는 아직 코드를 받는 화면이 없으므로 깨끗한 주소만 쓴다(코드는 화면에서 복사).
+ * 세 경로 모두 주소 조각(#handoff=…)으로만 코드를 넘기고, 받는 화면(/studio/fit/ · /ai/ · /shift/solio/)이 서버에서 1회 꺼낸다.
  */
 export function nextUrlOf(result, handoffCode = '') {
   const primary = result?.primary;
-  if (primary === 'marketing') return handoffCode ? `/studio/fit/#handoff=${encodeURIComponent(handoffCode)}` : '/studio/fit/';
-  if (primary === 'academy') return PATHS.academy.cta.href;
-  return PATHS.shift.cta.href;
+  const tail = handoffCode ? `#handoff=${encodeURIComponent(handoffCode)}` : '';
+  if (primary === 'marketing') return `/studio/fit/${tail}`;
+  if (primary === 'academy') return PATHS.academy.cta.href + tail;
+  return PATHS.shift.cta.href + tail;
+}
+
+/** 상담 메일에 싣는 준비서 요약의 최대 글자 수(코드 포인트 기준)와 mailto 주소 최대 길이(Windows/Outlook 안전선) */
+export const MAIL_SUMMARY_MAX = 1200;
+export const MAILTO_URL_MAX = 1900;
+const MAIL_CUT_TAIL = '(이하 생략: 전체 준비서는 화면에서 복사해 붙여 넣어 주시기 바랍니다)';
+
+/** 긴 글을 max 글자 안으로 줄 단위에서 자른다(서로게이트 쌍을 가르지 않는다) */
+export function clipText(text, max = MAIL_SUMMARY_MAX) {
+  const chars = Array.from(String(text || ''));
+  if (chars.length <= max) return chars.join('');
+  const tailLen = Array.from(MAIL_CUT_TAIL).length;
+  if (max <= tailLen) return Array.from(MAIL_CUT_TAIL).slice(0, Math.max(0, max)).join('');
+  const room = max - tailLen - 1;
+  let head = chars.slice(0, room).join('');
+  const nl = head.lastIndexOf('\n');
+  if (nl > room / 2) head = head.slice(0, nl);
+  return `${head.replace(/\s+$/, '')}\n${MAIL_CUT_TAIL}`;
+}
+
+/**
+ * 준비서로 상담 메일 쓰기(mailto). 이름 · 연락처 같은 개인정보는 싣지 않고, 업종 · 핵심 병목 · 예산 · 추천 경로와
+ * 준비서 요약, 활성 서버 이어받기 코드(SYNK- 코드만)를 담아 본문 글자 수(MAIL_SUMMARY_MAX)와
+ * 인코딩된 전체 mailto 주소 길이(MAILTO_URL_MAX, 1,900자 이하)를 모두 안전 범위 안으로 맞춘다.
+ */
+export function deliverableMailHref(result, deliverable, handoffCode = '') {
+  const r = result?.primary ? result : recommendLadder(result);
+  if (!r) return 'mailto:hello@synk.im';
+  const d = deliverable && deliverable.kind === r.primary ? deliverable : buildDeliverable(r);
+  const { pick } = r;
+  const lines = [
+    `업종: ${labelOf('role', pick.role)}`,
+    `핵심 병목: ${labelOf('bottleneck', pick.bottleneck)}`,
+    `예산 범위: ${labelOf('budget', pick.budget)}`,
+    `추천 경로: ${PATHS[r.primary].short}, 다음 단계는 ${PATHS[r.secondary].short}`,
+  ];
+  const code = typeof handoffCode === 'string' && CODE_RE.test(handoffCode) ? handoffCode : '';
+  if (code) lines.push(`이어받기 코드: ${code}`);
+  const summary = [d.title];
+  for (const sec of d.sections) {
+    summary.push('', sec.heading);
+    sec.items.forEach((x, i) => summary.push(sec.block || sec.plain ? x : sec.checklist ? `[ ] ${x}` : `${i + 1}. ${x}`));
+  }
+  const subject = `60초 진단 상담 문의: ${PATHS[r.primary].short}`;
+  const prefix = `mailto:hello@synk.im?subject=${encodeURIComponent(subject)}&body=`;
+  const head = [...lines, '', '준비서 요약'].join('\n');
+  const fullSummary = summary.join('\n');
+  const build = (limit) => {
+    const clipped = limit >= Array.from(fullSummary).length ? fullSummary : clipText(fullSummary, limit);
+    const body = `${head}\n${clipped}`.replace(/\n/g, '\r\n');
+    return `${prefix}${encodeURIComponent(body)}`;
+  };
+  let hi = Math.min(Array.from(fullSummary).length, Math.max(0, MAIL_SUMMARY_MAX - Array.from(head).length - 1));
+  if (build(hi).length <= MAILTO_URL_MAX) return build(hi);
+  // 한글은 UTF-8 퍼센트 인코딩 시 최대 9바이트이므로 이진 탐색으로 1,900자 안의 최대 요약 길이를 찾는다
+  let lo = Array.from(MAIL_CUT_TAIL).length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (build(mid).length <= MAILTO_URL_MAX) lo = mid;
+    else hi = mid - 1;
+  }
+  const url = build(lo);
+  if (url.length <= MAILTO_URL_MAX) return url;
+  // 극단 조합에서도 1,900자를 넘지 않도록 머리글과 안내 한 줄만 남긴다
+  const fallback = `${head}\n${d.title}\n${MAIL_CUT_TAIL}`.replace(/\n/g, '\r\n');
+  return `${prefix}${encodeURIComponent(fallback)}`;
 }
 
 /** 전송 묶음: 보낼 칸(allowedFields)만 담고, 서버와 같은 규칙으로 snapshotHash를 계산한다 */

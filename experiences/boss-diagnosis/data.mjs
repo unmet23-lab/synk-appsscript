@@ -7,6 +7,9 @@ export const HANDOFF_SESSION_KEY = 'synk.handoff.v1';
 export const HANDOFF_ENDPOINT = 'https://workspace.synk.im/api/public/handoff';
 /** /studio/fit/이 같은 탭에 남기는 고른 값(철회하면 함께 지운다) */
 export const STUDIO_FIT_STORE_KEY = 'synk.studioFit.v1';
+/** /ai/ 와 /shift/solio/ 가 같은 탭에 남기는 이어받은 진단 조건(철회하면 함께 지운다) */
+export const AI_HANDOFF_STORE_KEY = 'synk.aiHandoff.v1';
+export const SOLIO_HANDOFF_STORE_KEY = 'synk.solioHandoff.v1';
 export const CONSENT_VERSION = '2026-12-07-v1';
 export const SOURCE_SERVICE = 'boss-diagnosis';
 export const HANDOFF_DAYS = 7;
@@ -53,11 +56,13 @@ export const COPY = {
   withdrawing: '철회를 요청하는 중입니다.',
   withdrawForbidden: '서버가 철회 확인 값을 받아들이지 않아 서버 기록을 지웠는지 확인하지 못했습니다. 이 코드로는 이동하지 마시고 다시 시도해 주십시오.',
   withdrawPending: '철회를 마치기 전까지 이 코드로 이동할 수 없습니다. 아래 「동의 철회 다시 시도」를 눌러 주십시오.',
-  usedNote: '이 코드는 이미 견적 화면으로 넘겼습니다. 다시 이어받으려면 동의한 뒤 새 코드를 받아 주십시오.',
+  usedNote: '이 코드는 이미 다음 화면으로 전달되었습니다. 다시 이어받으려면 동의한 뒤 새 코드를 받아 주시기 바랍니다.',
   issueAgain: '새 이어받기 코드 발급하기',
   withdrawnPick: '동의를 철회해 이전 답변과 이어받기 기록을 모두 지웠습니다. 필요하면 처음부터 다시 고르실 수 있습니다.',
-  needConsent: '아래 전송 항목을 확인하고 동의한 뒤 코드를 받으면, 다시 입력하지 않고 광고 견적 화면으로 이어집니다.',
-  codeHint: '이 화면은 아직 코드를 자동으로 받지 않습니다. 코드를 복사해 두었다가 7일 안에 상담이나 문의에 붙여 넣어 주십시오.',
+  needConsent: '아래 전송 항목을 확인하고 동의한 뒤 코드를 받으면, 다시 입력하지 않고 다음 화면으로 이어집니다.',
+  codeHint: '아래 버튼으로 이동하면 이 코드가 자동으로 전달되어 진단 조건이 바로 반영됩니다. 상담 메일에 붙여 넣으실 수도 있습니다.',
+  mailDeliverable: '준비서로 상담 메일 쓰기',
+  auditLink: '무료 광고 진단서 메일로 받기',
   expires: '사용 기한',
   secondPrefix: '2순위',
   whyPrefix: '이렇게 본 까닭',
@@ -117,7 +122,7 @@ export const PATHS = {
     badge: '1순위 추천 · 직접 하기 (SYNK SHIFT)',
     title: '솔리오와 모티프로 매일 반복되는 일을 직접 줄입니다',
     desc: 'PC 앱 솔리오 안에서 솔리오 치프와 음성 대화가 기본 포함된 SYNK 모티프를 연결하고, 가게 마스코트 숏폼까지 한곳에서 직접 제작합니다.',
-    cta: { label: '솔리오 미리보기 내려받기', href: '/#platform' },
+    cta: { label: '솔리오 안내와 내려받기', href: '/shift/solio/' },
     sub: { label: '실전 AI 매뉴얼 보기', href: '/ai/manual/' },
     short: '직접 하기 (SYNK SHIFT)',
     target: 'shift', purpose: 'solio-setup', nextStep: 'solio-setup',
