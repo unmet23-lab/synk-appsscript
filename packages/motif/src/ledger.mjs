@@ -198,9 +198,8 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
       const parsedMs = Date.parse(ev.ts || '');
       const ms = Number.isFinite(parsedMs) ? parsedMs : null;
       const prev = deletedAtById.get(targetId);
-      // srv6 GB1: 같은 사건의 뒤늦은 중복 event_deleted가 삭제 경계를 뒤로 밀어 재생성된 초안(D2)을 죽이지 않도록 가장 이른 삭제 경계를 유지한다
+      // srv6 GB1 · srv6-r2 GA21: 같은 사건의 뒤늦은 중복 event_deleted(더 늦거나 시계 오차로 더 이른 ts 모두)가 최초 삭제 경계(idx · ms)를 덮어쓰지 않도록 첫 삭제 사건의 경계를 고정한다
       if (!prev) deletedAtById.set(targetId, { idx, ms });
-      else if (ms !== null && (prev.ms === null || ms < prev.ms)) deletedAtById.set(targetId, { idx: Math.min(prev.idx, idx), ms });
     }
   });
   const markDeadBranch = (branchKey, cutoff) => {
@@ -223,13 +222,31 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
       const cur = deadBranchCutoff.get(branchKey);
       if (cur) {
         const curMs = Number.isFinite(cur.ms) ? cur.ms : null;
-        const nextMs = normCutoff.ms !== null && curMs !== null
-          ? Math.max(curMs, normCutoff.ms)
-          : (normCutoff.ms !== null ? normCutoff.ms : curMs);
-        const nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
-        const nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
-          ? normCutoff.idx
-          : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+        // srv6-r2 GA2 · sync2-r2 Carbon #3: (ms, idx) 사전식 최댓값으로 경계를 유지해 뒤늦게 합쳐진 과거 별칭 초안이 최신 삭제 경계의 idx를 덮어써 새 초안(D2)을 죽이지 못하게 한다
+        let nextIdx = cur.idx;
+        let nextMs = curMs;
+        let nextFromCompacted = Boolean(cur.fromCompacted);
+        if (normCutoff.ms !== null && curMs !== null) {
+          if (normCutoff.ms > curMs) {
+            nextMs = normCutoff.ms;
+            nextIdx = normCutoff.idx;
+            nextFromCompacted = Boolean(normCutoff.fromCompacted);
+          } else if (normCutoff.ms === curMs) {
+            nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
+            nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
+              ? normCutoff.idx
+              : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+          }
+        } else if (normCutoff.ms !== null && curMs === null) {
+          nextMs = normCutoff.ms;
+          nextIdx = normCutoff.idx;
+          nextFromCompacted = Boolean(normCutoff.fromCompacted);
+        } else if (normCutoff.ms === null && curMs === null) {
+          nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
+          nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
+            ? normCutoff.idx
+            : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+        }
         if (nextIdx !== cur.idx || nextMs !== curMs || nextFromCompacted !== Boolean(cur.fromCompacted)) {
           deadBranchCutoff.set(branchKey, { idx: nextIdx, ms: nextMs, ...(nextFromCompacted ? { fromCompacted: true } : {}) });
           added = true;
@@ -325,12 +342,21 @@ export function collectCascadeCatalystEventIds(events = [], deletedIds = []) {
               if (deletedAtById.has(ev.id)) {
                 cutoff = deletedAtById.get(ev.id);
               } else if (alreadyPurged) {
-                const evMs = Date.parse(ev.ts || '');
-                cutoff = { idx: i, ms: Number.isFinite(evMs) ? evMs : null };
+                const isJournalDraftStub = String(ev.id || '').startsWith('__purged_draft__');
+                const rawStubDelMs = ev.ref_deleted_at_ms !== null && ev.ref_deleted_at_ms !== undefined && ev.ref_deleted_at_ms !== ''
+                  ? Number(ev.ref_deleted_at_ms)
+                  : (isJournalDraftStub ? Date.parse(ev.ts || '') : NaN);
+                if (Number.isFinite(rawStubDelMs) && rawStubDelMs > 0) {
+                  cutoff = { idx: i, ms: rawStubDelMs, ...(isJournalDraftStub ? { fromCompacted: true } : {}) };
+                } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null) {
+                  cutoff = deadBranchCutoff.get(branchKey);
+                } else {
+                  const evMs = Date.parse(ev.ts || '');
+                  cutoff = { idx: i, ms: Number.isFinite(evMs) ? evMs : null };
+                }
               } else if (seed.has(ev.id)) {
-                // srv6 B4: 원격 톰스톤(deletedIds)으로 새 초안을 삭제할 때 기존 이전 cutoff에 묶이지 않고 현재 초안 시각/위치로 최댓값을 갱신한다
-                const evMs = Date.parse(ev.ts || '');
-                cutoff = Number.isFinite(evMs) ? { idx: i, ms: evMs } : null;
+                // sync2-r2 GA1 · CA6 · GA17: event_deleted 없이 톰스톤(seed)으로 직접 삭제되는 경우 초안의 생성 시각은 삭제 시각이 아니므로 같은 갈래의 기존 별칭 초안까지 함께 파기한다
+                cutoff = null;
               } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null) {
                 cutoff = deadBranchCutoff.get(branchKey);
               }
@@ -790,10 +816,14 @@ export function foldLedger(
    * 유효 변경이 일어나면 memory_version을 올린다(CA8).
    */
   const applyCatalystEvent = (cev, p, { finalPass = false, orderIdx = Infinity } = {}) => {
-    // srv6 C4: 같은 제안에 먼저 기록되어 대기 중인 catalyst_dismissed가 있으면 뒤따른 수락 · 초안 · 수정 · 사용이 새치기하지 못하게 대기시킨다
-    if (!finalPass && cev.kind !== 'catalyst_proposed' && cev.kind !== 'catalyst_dismissed' && p.proposal_id
-      && parkedCatalyst.some(item => item.orderIdx < orderIdx && item.p?.proposal_id === p.proposal_id && item.ev.kind === 'catalyst_dismissed')) {
-      return false;
+    // srv6 C4 · srv6-r2 CA6 · GA3 · Carbon #4: 같은 제안에 먼저 기록되어 대기 중인 catalyst_dismissed 뒤의 수락·초안을 보류하되, 그 기각보다 앞선 사용 완료·수정이 초안을 기다리면 선결 조건을 풀어 3자 교착을 막는다
+    if (!finalPass && cev.kind !== 'catalyst_proposed' && cev.kind !== 'catalyst_dismissed' && p.proposal_id) {
+      const earlierDismiss = parkedCatalyst.find(item => item.orderIdx < orderIdx && item.p?.proposal_id === p.proposal_id && item.ev.kind === 'catalyst_dismissed');
+      if (earlierDismiss) {
+        const unlocksEarlierAction = (cev.kind === 'catalyst_accepted' || cev.kind === 'catalyst_draft_generated')
+          && parkedCatalyst.some(item => item.orderIdx < earlierDismiss.orderIdx && item.p?.proposal_id === p.proposal_id && (item.ev.kind === 'catalyst_used' || item.ev.kind === 'catalyst_draft_edited'));
+        if (!unlocksEarlierAction) return false;
+      }
     }
     switch (cev.kind) {
       case 'catalyst_proposed': {
@@ -1295,14 +1325,27 @@ export function foldLedger(
     const evIdGen = tag => `${tag}-${highestFinalWipeEpoch}-${ev.id || vIndex[i]}`;
 
     if (ev.kind === 'wipe_cancelled') {
-      // A8 · srv4 Carbon B2: 활성 삭제 유예(activePendingWipes) 중 일치하는 요청만 해제하고, 모든 유예가 풀렸을 때 pending_wipe를 비운다
-      if (!activePendingWipes.length) continue;
-      // GB3 · srv3 GB1 · sync3 Carbon A4: null/빈 문자열이 Number(null)=0으로 오해되지 않게 먼저 걸러낸다
+      // A8 · srv4 Carbon B2 · sync2-r2 GA2 · GA18: 활성 유예가 있으면 일치하는 요청만 해제하고, 5,000건 상한으로 대응 wipe_requested만 잘려나간 구판 원장의 합법적 wipe_cancelled도 체크포인트 재발급을 복원해 기존 주간 확정 CAS를 보존한다
       const cancelWipeId = typeof ev.payload?.wipe_id === 'string' ? ev.payload.wipe_id : null;
       const rawTargetEpoch = ev.payload?.target_wipe_epoch;
       const cancelTargetEpoch = rawTargetEpoch !== null && rawTargetEpoch !== undefined && rawTargetEpoch !== '' && Number.isFinite(Number(rawTargetEpoch)) ? Number(rawTargetEpoch) : null;
       const rawEvEpoch = ev.wipe_epoch;
       const cancelEpoch = rawEvEpoch !== null && rawEvEpoch !== undefined && rawEvEpoch !== '' && Number.isFinite(Number(rawEvEpoch)) ? Number(rawEvEpoch) : null;
+      if (!activePendingWipes.length) {
+        const staleOrphan = (cancelTargetEpoch !== null && cancelTargetEpoch <= highestFinalWipeEpoch)
+          || (cancelTargetEpoch === null && cancelEpoch !== null && cancelEpoch < highestFinalWipeEpoch);
+        if (!staleOrphan && (cancelWipeId || cancelTargetEpoch !== null || ev.payload?.source === 'phase3' || events.some(x => x && x.kind === 'compacted_checkpoint'))) {
+          const reissued = evIdGen('ckpt');
+          state.persona.card_checkpoint_id = reissued;
+          if (state.persona.last_confirmed_checkpoint) {
+            state.persona.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+          }
+          const evMs = Date.parse(ev.ts || '');
+          if (Number.isFinite(evMs)) lastReissueTsMs = Math.max(lastReissueTsMs, evMs);
+        }
+        continue;
+      }
+      // GB3 · srv3 GB1 · sync3 Carbon A4: null/빈 문자열이 Number(null)=0으로 오해되지 않게 먼저 걸러낸다
       let matchIdx = -1;
       if (cancelWipeId) {
         matchIdx = activePendingWipes.findIndex(w => w.wipe_id === cancelWipeId);
@@ -1390,18 +1433,46 @@ export function foldLedger(
       } else {
         // C4 · GC4 · CC5: event_deleted뿐 아니라 개인 연쇄 삭제로 purged된 회사 사본도 과거 memory_version 증가분을 유지한다
         if (VERSION_BUMPING_KINDS.has(ev.kind)) state.memory_version += 1;
-        // GB11 · CB3 · srv4 GC3 · srv6 GC5: 물리 파기된 category_switched · weekly_confirmed 등도 confirm_seq와 결정론적 card_checkpoint_id를 함께 복원해 후속 확인(W2)의 CAS를 유지한다
+        // GB11 · CB3 · srv4 GC3 · srv6 GC5 · srv6-r2 GA22 · sync2-r2 GA3: 물리 파기·삭제된 확정 스텁은 원래 CAS에 맞았던 유효 건만 confirm_seq·기준선(auto_deltas·last_shown_drift_key)을 복원해 중복 확정 오적용과 후속 W2 탈락을 모두 막는다
         const switchMode = ev.payload?.mode ?? ev.ref_switch_mode ?? metaById.get(ev.id)?.mode;
+        const isWeeklyStub = ev.kind === 'weekly_confirmed' || ev.kind === 'weekly_rolled_back';
         if ((deletedIds.has(ev.id) || ev.purged === true) && (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && switchMode !== 'B'))) {
-          state.persona.confirm_seq += 1;
-          const stubCkptId = evIdGen('ckpt');
-          state.persona.card_checkpoint_id = stubCkptId;
-          if (state.persona.last_confirmed_checkpoint) {
-            state.persona.last_confirmed_checkpoint.confirm_seq = state.persona.confirm_seq;
-            state.persona.last_confirmed_checkpoint.card_checkpoint_id = stubCkptId;
+          let stubCasOk = true;
+          if (isWeeklyStub) {
+            const refSeq = ev.payload?.confirm_seq ?? ev.ref_confirm_seq;
+            const refCkpt = ev.payload?.card_checkpoint_id ?? ev.ref_card_checkpoint_id;
+            const refEpoch = ev.payload?.wipe_epoch ?? ev.ref_wipe_epoch;
+            if (typeof refSeq === 'number' && refSeq !== state.persona.confirm_seq) stubCasOk = false;
+            if (typeof refCkpt === 'string' && refCkpt && refCkpt !== state.persona.card_checkpoint_id) stubCasOk = false;
+            if (typeof refEpoch === 'number' && refEpoch !== state.persona.wipe_epoch) stubCasOk = false;
           }
-          if (ev.kind === 'category_switched' && switchMode !== 'B' && state.persona.pre_switch_checkpoint) {
-            state.persona.pre_switch_checkpoint.valid = false;
+          if (stubCasOk) {
+            state.persona.confirm_seq += 1;
+            const stubCkptId = evIdGen('ckpt');
+            state.persona.card_checkpoint_id = stubCkptId;
+            if (ev.kind === 'weekly_confirmed') {
+              state.persona.last_shown_drift_key = null;
+              for (const c of state.persona.delta_contributions || []) {
+                if (c.confirmed_at_seq === undefined) c.confirmed_at_seq = state.persona.confirm_seq;
+              }
+              state.persona.last_confirmed_checkpoint = {
+                ...(state.persona.last_confirmed_checkpoint || {}),
+                card_checkpoint_id: stubCkptId,
+                confirm_seq: state.persona.confirm_seq,
+                wipe_epoch: state.persona.wipe_epoch,
+                category_id: state.persona.active_chat_category_id,
+                deltas: JSON.parse(JSON.stringify(state.persona.deltas || {})),
+                auto_deltas: JSON.parse(JSON.stringify(state.persona.auto_deltas || {})),
+                domain_interactions: { ...(state.persona.domain_interactions || {}) },
+                created_at: ev.ts,
+              };
+            } else if (state.persona.last_confirmed_checkpoint) {
+              state.persona.last_confirmed_checkpoint.confirm_seq = state.persona.confirm_seq;
+              state.persona.last_confirmed_checkpoint.card_checkpoint_id = stubCkptId;
+            }
+            if (ev.kind === 'category_switched' && switchMode !== 'B' && state.persona.pre_switch_checkpoint) {
+              state.persona.pre_switch_checkpoint.valid = false;
+            }
           }
         }
       }
@@ -1972,7 +2043,8 @@ export function foldLedger(
           state.sensitive_derived_consent = p.sensitive_derived_consent;
           if (!p.sensitive_derived_consent) {
             state.destination_sensitive_consents = {};
-            isolateMinorRelationData();
+            // srv6-r2 GA9: 한 번도 관계 기억에 동의하지 않은 성인이 false를 재저장할 때는 일반 daily_social 학습값과 주간 카드를 지우지 않는다
+            if (wasSensitiveConsentTrue) isolateMinorRelationData();
           }
         }
         if (p.destination_id && typeof p.destination_consented === 'boolean') {

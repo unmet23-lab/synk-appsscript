@@ -193,6 +193,7 @@ const S = {
   switchSeq: 0,
   runSeq: 0,
   turnStatusSeq: 0,
+  turnStatusActive: false,
   authEpoch: 0,
   lastWipeEpochByComp: new Map(),
   cancellingWipeSet: new Set(),
@@ -326,6 +327,7 @@ function resetSessionState() {
   S.switchSeq += 1;
   S.runSeq += 1;
   S.turnStatusSeq += 1;
+  S.turnStatusActive = false;
   S.busy = false;
   const statusEl = $('turnStatus');
   if (statusEl) statusEl.textContent = '';
@@ -624,7 +626,6 @@ function boot() {
       S.sessionSyncQueued = false;
       S.sessionSyncNeedsRefresh = false;
       if (S.user) checkSessionSync({ force: true, mask: true, refreshState: needRefresh });
-      else boot();
     }
   })();
   S.bootPromise = task;
@@ -663,6 +664,7 @@ async function logout(event) {
   S.authEpoch += 1;
   S.refreshSeq += 1;
   S.turnStatusSeq += 1;
+  S.turnStatusActive = false;
   if ($('turnStatus')) $('turnStatus').textContent = '';
   try {
     await post('/auth/logout', {});
@@ -759,11 +761,11 @@ function applyState(data) {
 // GA1, GA3, GA4, GA5, GA8, Fable 설계 검토: 레이아웃 보존 고정 덮개 + inert + 세대 번호 + fail-closed 자동 1회 재시도
 async function checkSessionSync({ force = false, mask = false, refreshState = false } = {}) {
   if (S.loggingOut) return;
-  // web-r8 GA4, web-r9 GA1: boot 진행 중에는 별도 /session 조회를 병렬로 띄우지 않고 복귀 예약과 상태 재조회 필요 표식으로 통합한다
+  // web-r8 GA4, web-r9 GA1, Fable 설계 검토: boot나 sync 진행 중 복귀 이벤트는 병렬 /session 대신 재확인 및 상태 재조회 요구로 통합한다
   if (S.booting || S.sessionSyncing) {
     if (force) {
       S.sessionSyncQueued = true;
-      if (S.booting) S.sessionSyncNeedsRefresh = true;
+      S.sessionSyncNeedsRefresh = true;
       if (mask && (!$('app').hidden || S.sessionMasked)) setSessionMask(true);
     }
     return;
@@ -773,6 +775,9 @@ async function checkSessionSync({ force = false, mask = false, refreshState = fa
   if (!force && S.sessionSyncAt > 0 && now - S.sessionSyncAt < 3000) return;
   S.sessionSyncing = true;
   S.sessionSyncAt = now;
+  const wantRefresh = Boolean(refreshState || S.sessionSyncNeedsRefresh);
+  S.sessionSyncNeedsRefresh = false;
+  let refreshed = false;
   const gen = ++S.sessionSyncGen;
   const prevUserId = S.user.id;
   const epoch = S.authEpoch;
@@ -803,15 +808,23 @@ async function checkSessionSync({ force = false, mask = false, refreshState = fa
       $('loginBtn').disabled = session?.loginAvailable === false;
       return;
     }
-    if (session.user?.id && session.user.id !== prevUserId) {
+    // Fable 설계 검토: user.id가 누락된 비정상 응답도 fail-closed로 boot 재초기화에 넘긴다
+    if (!session.user?.id || session.user.id !== prevUserId) {
       await boot();
       return;
     }
-    // web-r9 GA1: boot 초기 /state 대기 중 탭 복귀로 예약된 재확인이라면 같은 계정이어도 최신 /state를 다시 읽어 다른 탭의 삭제 확정과 잠금 해제를 반영한 뒤 가림막을 연다
-    if (refreshState && gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
-      await refresh().catch(err => handleError(err));
+    // web-r9 GA1, Fable 설계 검토: 재조회 요구는 실제 /state 갱신 성공까지 유지하고 성공 시 최신 pendingWipe 기준으로만 서랍을 연다
+    if (wantRefresh && gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
+      let fresh = false;
+      try {
+        await refresh();
+        fresh = true;
+      } catch (err) {
+        await handleError(err);
+      }
       if (epoch !== S.authEpoch || !S.user) return;
-      if (S.pendingWipe && !S.sessionSyncQueued) openDrawer();
+      refreshed = fresh;
+      if (fresh && S.pendingWipe && !S.sessionSyncQueued) openDrawer();
     }
     if (gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
       setSessionMask(false);
@@ -837,6 +850,9 @@ async function checkSessionSync({ force = false, mask = false, refreshState = fa
       setSessionMask(true, { failed: true });
     }
   } finally {
+    if (wantRefresh && !refreshed && epoch === S.authEpoch && S.user && !S.loggingOut) {
+      S.sessionSyncNeedsRefresh = true;
+    }
     S.sessionSyncing = false;
     if (S.sessionSyncQueued && !S.loggingOut) {
       const needRefresh = S.sessionSyncNeedsRefresh;
@@ -1117,13 +1133,14 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
   if (restoreInput) $('textInput').value = '';
   const stream = streamOf(vessel);
   const userBubble = bubble('user', value);
+  const statusSeq = ++S.turnStatusSeq;
+  S.turnStatusActive = true;
   stream.append(userBubble);
   const waitBubble = el('div', { class: 'bubble bubble-motif bubble-thinking', 'aria-hidden': 'true' },
     el('span', { class: 'bubble-meta', text: UI.motif }),
     el('span', { class: 'thinking-dots' }, el('i'), el('i'), el('i')));
   stream.append(waitBubble);
   const statusEl = $('turnStatus');
-  const statusSeq = ++S.turnStatusSeq;
   if (statusEl) statusEl.textContent = UI.thinking;
   renderComposer();
   scrollToEnd(stream);
@@ -1158,10 +1175,12 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
   let data = null;
   try {
     data = await run(() => post('/turn', body, { timeoutMs: 50_000 }), null, { onError: err => { sendErr = err; } });
+    if (statusSeq === S.turnStatusSeq) S.turnStatusActive = false;
   } finally {
     waitBubble.remove();
-    if (statusEl && statusSeq === S.turnStatusSeq && statusEl.textContent === UI.thinking) statusEl.textContent = '';
+    if (statusEl && statusEl.textContent === UI.thinking) statusEl.textContent = '';
   }
+  if (statusSeq !== S.turnStatusSeq && S.turnStatusActive && statusEl && !statusEl.textContent) statusEl.textContent = UI.thinking;
   if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) {
     userBubble.remove();
     return;
@@ -1917,8 +1936,8 @@ function wire() {
       return;
     }
     if (document.visibilityState === 'visible') {
-      if (S.user) checkSessionSync({ force: true, mask: true });
-      else if (S.booting) { if (!S.loggingOut) S.sessionSyncQueued = true; }
+      if (S.user) checkSessionSync({ force: true, mask: true, refreshState: true });
+      else if (S.booting) { if (!S.loggingOut) { S.sessionSyncQueued = true; S.sessionSyncNeedsRefresh = true; } }
       else if (!S.loggingOut && !$('login').hidden) boot();
     }
   });

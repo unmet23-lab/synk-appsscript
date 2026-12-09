@@ -142,6 +142,12 @@ export function detectHighImpactVoiceIntent(text) {
       if (r.bareWholeRe && r.bareWholeRe.test(wholeNorm)) return true;
       return sentences.some(sent => {
         const subClauses = sent.split(/,\s+|\s+(?:그리고|근데|그런데|하지만|다만)\s+/u).map(normalizeText).filter(Boolean);
+        // srv6-r2 GA7: 같은 문장 뒷절에 명시적 자기 취소('아니 지우지 마세요')가 있으면 앞절의 삭제 요청을 취소한다
+        if (r.intent === 'wipe_all' && subClauses.length > 1) {
+          const lastIdx = subClauses.length - 1;
+          const hasExplicitSelfCancel = subClauses.some((c, idx) => idx > 0 && /(?:아니|잠깐|취소|그만|말고).{0,12}(?:지우지\s*(?:마|말)|삭제하지\s*(?:마|말)|지우지|삭제하지|안\s*할래|취소)/u.test(c) && idx === lastIdx);
+          if (hasExplicitSelfCancel) return false;
+        }
         return subClauses.some(c => r.re.test(c) && !(r.negRe && r.negRe.test(c)));
       });
     }).map(r => r.intent)
@@ -311,8 +317,8 @@ function findCoreDeclarationOverwrite({ text, state, ageStatus = null, trialTier
 // CC2 · GC6 · GC7: 낱말 경계와 한국어 조사를 정밀화해 '삼성전자 주가는 얼마예요?'는 잡고 '맥주가/비와 눈의 차이/약속보다' 일상 오탐은 제거한다
 const REALTIME_RULES = Object.freeze([
   Object.freeze({ kind: 'stock', re: /(?:(?<![가-힣])주가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만|의|와|과)(?=$|[\s,.!?]))|주식\s*시세|(?<![가-힣])종가(?:$|[\s,.!?]|(?:은|는|이|가|을|를|도|만)(?=$|[\s,.!?]))|시가\s*총액|코스피\s*지수|코스닥\s*지수|나스닥\s*지수)/u }),
-  // srv5 GC9 · srv6 C1 · srv6 GC8: 시점/시세/얼마 조회('지금 달러 환율이 뭐야?', '오늘 달러 환율이 얼마인지')는 항상 차단하고, 시점 없는 개념 질문('환율의 뜻', '원 달러 환율이 뭔지')만 통과시킨다
-  Object.freeze({ kind: 'fx', re: /(?:(?:오늘|지금|현재|최신|실시간|요즘)\s*(?:[가-힣A-Za-z]+\s*){0,2}(?:환율|달러\s*시세|엔화\s*시세)|(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)?\s*환율(?:이|은|는|을|를)?\s*(?:얼마|몇|어때|어떨까|시세|오르|내리|떨어|올랐|내렸|떨어졌)|(?:달러|엔화|유로|위안)\s*(?:시세|얼마)|(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)\s*환율(?:이|은|는|을|를)?\s*(?!.*(?:뜻|의미|개념|정의|원리|무엇|뭔지|뭔가요|뭐야))(?:알려|궁금|보여|확인))/u }),
+  // srv5 GC9 · srv6 C1 · srv6 GC8 · srv6-r2 CA2/GA8: 일반 '환율 알려/궁금/보여/확인/변동/어떻게 돼요?'와 통화명+환율 실시간 조회를 모두 잡되, 개념 질문('환율의 뜻', '원 달러 환율이 뭔지')만 통과시킨다
+  Object.freeze({ kind: 'fx', re: /(?:(?:오늘|지금|현재|최신|실시간|요즘)\s*(?:[가-힣A-Za-z]+\s*){0,2}(?:환율|달러\s*시세|엔화\s*시세)|(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)?\s*환율(?:이|은|는|을|를)?\s*(?:얼마|몇|어때|어떨까|어떻게\s*돼|어떻게\s*되|시세|변동|오르|내리|떨어|올랐|내렸|떨어졌)|(?:달러|엔화|유로|위안)\s*(?:시세|얼마)|(?:(?:달러|엔화|유로|위안|원\s*달러|원달러|미국|일본|중국|유럽)\s*)?환율(?:이|은|는|을|를)?\s*(?:좀\s*)?(?!.*(?:뜻|의미|개념|정의|원리|무엇|뭔지|뭔가요|뭐야))(?:알려|궁금|보여|확인|변동))/u }),
   Object.freeze({ kind: 'crypto', re: /(?:코인\s*시세|비트코인\s*(?:가격|시세|얼마)|이더리움\s*(?:가격|시세|얼마)|가상\s*화폐\s*시세)/u }),
   Object.freeze({ kind: 'weather', re: /(?:(?:오늘|내일|모레|지금|현재|이번\s*주|주말)(?:\s+[가-힣A-Za-z0-9]{1,10}){0,2}\s*날씨|날씨\s*(?:어때|어떨까|알려|예보|궁금|보여|확인)|기온\s*(?:몇|얼마)|(?<![가-힣])비(?:가\s*(?:와(?!서|도)|오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까)|\s+(?:오나|올까|오는지|내리(?:나|는지|고\s*있나)|내릴까|와(?=$|\s*[?？!])))|미세\s*먼지\s*(?:어때|농도))/u }),
   Object.freeze({ kind: 'price', re: /(?:(?:최신|현재|지금|오늘|실시간|요즘)\s*(?:가격|시세|금값|유가|기름값)|(?:금값|유가|기름값)\s*(?:얼마|어때))/u }),
@@ -492,13 +498,15 @@ export function extractTurnMemoryDeclarations({
     }
   }
 
-  // srv6 GC2: 발화 전체에 비밀 번호·인증 번호·주민등록번호·카드번호·토큰이 섞여 있으면 뒤 문장의 반복 과업·금지선에도 비밀값이 새지 않게 차단한다
-  const turnHasSecretOrPii = SECRET_OR_PII_RE.test(rawNorm);
+  // srv6 GC2 · srv6-r2 GA18: 실제 비밀값·식별자(토큰·카드·주민번호·숫자 코드)가 문장 경계를 넘어 유출되는 경우만 전체 차단하고, 비밀값이 없는 독립 문장('사물함 비밀 번호는 바꿨어요. 매일 저녁 회의 자료를 정리해요')의 반복 과업은 문장 단위 검사로 보존한다
+  const HARD_SECRET_VALUE_RE = /(?:(?<!\d)(?:\d{6}-[1-8]\d{6}|\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?[1-8]\d{6})(?!\d)|(?<!\d)(?:\d{4}[\s-]){3}\d{3,4}(?!\d)|(?<!\d)\d{4}[\s-]\d{6}[\s-]\d{5}(?!\d)|(?<!\d)(?:4\d{15}|5[1-5]\d{14}|3[47]\d{13}|6(?:011|5\d{2})\d{12}|9\d{15})(?!\d)|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{8,}|smfs_[A-Za-z0-9_-]{12,}|(?:비밀\s*번호|패스워드|password|passwd|otp|인증\s*번호|계좌\s*번호|카드\s*번호|api[\s_-]?key|secret[\s_-]?key|access[\s_-]?token)\s*(?:는|은|가|이|:|=)?\s*[A-Za-z0-9!@#$%^&*_-]{4,})/iu;
+  const turnHasHardSecretValue = HARD_SECRET_VALUE_RE.test(rawNorm);
 
   for (const entry of sentenceEntries) {
-    if (turnHasSecretOrPii) break;
+    if (turnHasHardSecretValue) break;
     const sent = entry.text;
     if (ONE_OFF_RE.test(sent)) continue;
+    if (SECRET_OR_PII_RE.test(sent)) continue;
     // srv4 CC1 · srv4 GC11: 의문문('?'/'？')이나 의문사가 포함된 일상 질문은 반복 과업 선언으로 저장하지 않는다
     if (/^[?\uFF1F]/u.test(rawNorm.slice(entry.end).trimStart()) || RECURRING_QUESTION_RE.test(sent)) continue;
     const rec = RECURRING_RE.exec(sent);
@@ -523,8 +531,8 @@ export function extractTurnMemoryDeclarations({
     }
   }
 
-  // GC23 · GA6 · C3 · srv3 GC2 · CC1 · CC2 · srv6 GC2: 안전 경계가 이미 추출된 경우 중복 금지선을 뽑지 않고, 비밀·PII·가족·건강 민감 원문을 차단한다
-  if (seenBoundaryCodes.size === 0 && !turnHasSecretOrPii) {
+  // GC23 · GA6 · C3 · srv3 GC2 · CC1 · CC2 · srv6 GC2 · srv6-r2 GA18: 안전 경계가 이미 추출된 경우 중복 금지선을 뽑지 않고, 실제 비밀값이 든 턴이나 문장 내 비밀·PII·가족·건강 민감 원문을 차단한다
+  if (seenBoundaryCodes.size === 0 && !turnHasHardSecretValue) {
     for (const entry of sentenceEntries) {
       const sent = entry.text;
       if (ONE_OFF_RE.test(sent)) continue;

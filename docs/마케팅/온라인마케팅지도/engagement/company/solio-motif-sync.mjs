@@ -107,8 +107,9 @@ const CRISIS_RE = /(?:(?<![가-힣])자해|(?<![가-힣])자살|죽고\s*싶|삶
 
 // 동작 · 식단 배제 명시 요청(1길에서만 제외 동사 직전 절(clause)에서 대상 매칭, 2길 MCP는 미저장·미반환; GA10 · CA4 · A1 · srv3/srv4/srv5/srv6/sync5/sync6 목적격·부사·둘 다·부정 방어)
 const EXCLUSION_CLAUSE_RE = /([^.!?\n]{1,42}?)\s*(?:은|는|이|가|을|를|도|만)?\s*(?:(?:(?:둘|셋|모두|전부)\s+)?다\s+|(?:좀|꼭|전부|모두|아예|일단|절대|그냥)\s+)?(?:빼\s*줘|빼줘|빼\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|빼주세요|제외해\s*줘|제외해\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|제외해주세요|제외해(?=$|[\s,.!?])(?!\s*(?:주|도|야|선|서))|제외하고|안\s*넣(?!지\s*(?:마|말|않))|넣지\s*말(?!\s*라(?:는|고))|피해\s*줘|피해\s*주(?:세요|셔요|시면|실래요|십시오|시죠|시(?!지\s*(?:마|말|않)))|피해서)/giu;
-// GA2 · GA6 · GA5 · GA8 · srv3/srv4/srv5/srv6/sync5: 부상으로 운동을 쉬고 있다 · 멈췄다는 휴식 진술만 제외하고 가부 질문('쉬는 건 괜찮나요?', '쉬는 게 나은가요?')은 그대로 검사한다
-const EXERCISE_REST_CLAUSE_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동(?!회|장|화|복|기구|선수)|루틴)\s*(?:은|는|을|를|도)?\s*(?:당분간|잠시|요즘|한동안|일단|아예)?\s*(?:쉬고|쉬었(?:어요|습니다|어|고|는데)?|쉬어(?!야|도\s*(?:돼|될까|되나|될지|괜찮))(?:요|서)?(?=$|[\s,.!?])|쉬는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까))|쉬려|쉬기로|멈추(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)))|멈췄(?:어요|습니다|어|고|는데)?|중단(?:했(?:어요|습니다|어|고|는데)?|하(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)))|(?=$|[\s,.!?]))|(?:안\s*하|안\s*해)(?!야\s*(?:하나|할까|돼|될까|되나|될지|겠)|는\s*(?:게|것이|건|것은|편이)\s*(?:좋|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)|도\s*(?:돼|될까|되나|될지|괜찮)|ㄹ까|할까)(?:고|요|서|는데|지만|(?=$|[\s,.!?])))/giu;
+// GA2 · GA6 · GA5 · GA8 · srv3/srv4/srv5/srv6/sync5/sync2-r2: 부상으로 운동을 쉬고 있다 · 멈췄다는 휴식 진술만 제외하고 가부 질문('쉬는 건 괜찮나요?', '쉬는 게 낫나요?', '쉬었어야 하나요?')은 그대로 검사한다
+const EXERCISE_REST_CLAUSE_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동(?!회|장|화|복|기구|선수)|루틴)\s*(?:은|는|을|를|도)?\s*(?:당분간|잠시|요즘|한동안|일단|아예)?\s*(?:쉬고|쉬었(?:어요|습니다|어(?!야)|고|는데)?(?![가-힣])|쉬어(?!야|도\s*(?:돼|될까|되나|될지|괜찮))(?:요|서)?(?=$|[\s,.!?])|쉬는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|낫|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까))|쉬려|쉬기로|멈추(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|낫|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)))|멈췄(?:어요|습니다|어(?!야)|고|는데)?(?![가-힣])|중단(?:했(?:어요|습니다|어(?!야)|고|는데)?(?![가-힣])|하(?:고|려|기로|는(?!\s*(?:게|것이|건|것은|편이)\s*(?:좋|낫|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)))|(?=$|[\s,.!?]))|(?:안\s*하|안\s*해)(?!야\s*(?:하나|할까|돼|될까|되나|될지|겠)|는\s*(?:게|것이|건|것은|편이)\s*(?:좋|낫|나을|나은|나을까|나을지|맞|괜찮|안전|되나|될까|할까)|도\s*(?:돼|될까|되나|될지|괜찮)|ㄹ까|할까)(?:고|요|서|는데|지만|(?=$|[\s,.!?])))/giu;
+const EXERCISE_REST_QUESTION_RE = /(?:\?|나요|까요|을까|될까|되나|할까|좋을까|나을까|낫나요|맞을까|하나요|해야\s*하|쉬었어야)/u;
 const SAFE_BOUNDARY_RULES = Object.freeze([
   Object.freeze({
     match: /(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝))/iu,
@@ -147,41 +148,50 @@ const SAFE_BOUNDARY_RULES = Object.freeze([
   }),
 ]);
 
-// 급성·만성 통증·부상·질환 + 운동/스트레칭/요가/처치/처방 식단 질문(R2 CC3/C7 · srv4 GA6 '아파요' · srv4 GA8 '안내문 만들어 주세요'/'운동 영상 자막 번역' 오탐 차단)
+// 급성·만성 통증·부상·질환 + 운동/스트레칭/요가/처치/처방 식단 질문(R2 CC3/C7 · srv4/srv6-r2/sync2-r2: '아파트' 오탐, 과거 운동 날짜 정리 오탐, '해도' 앞 업무 목적어, 주 N회 루틴 추천 정밀화)
 const BODY_PART_BOUNDED = '(?:무릎|허리|어깨|손목|발목|고관절|팔꿈치|가슴|(?<![가-힣])(?:목|배|머리)(?=(?:\\s|이|가|을|를|은|는|에|도|쪽|뒤|덜미)))';
 const INJURY_OR_DISEASE_RE = new RegExp(
-  `${BODY_PART_BOUNDED}.{0,18}(?:아픈|아파|아프|아팠|안\\s*좋|다쳤|다쳐|삐었|삐어|삔|찢어|염증|부었|부어|저린데|저려서|저려|저리|통증)|(?:(?:허리|목|척추|추간판)\\s*디스크|관절염|(?:(?<![가-힣])|(?:무릎|발목|손목|어깨|팔꿈치|십자|측부|전방|후방))인대(?!표|출|상)|반월판|십자인대|골절|협착증|염좌|회전근개|고혈압|당뇨|심장병|부정맥|천식|우울증|공황장애|신장병|간질환|암\\s*치료)`,
+  `${BODY_PART_BOUNDED}.{0,18}(?:아픈|아파(?!트)|아프|아팠|안\\s*좋|다쳤|다쳐|삐었|삐어|삔|찢어|염증|부었|부어|저린데|저려서|저려|저리|통증)|(?:(?:허리|목|척추|추간판)\\s*디스크|관절염|(?:(?<![가-힣])|(?:무릎|발목|손목|어깨|팔꿈치|십자|측부|전방|후방))인대(?!표|출|상)|반월판|십자인대|골절|협착증|염좌|회전근개|고혈압|당뇨|심장병|부정맥|천식|우울증|공황장애|신장병|간질환|암\\s*치료)`,
   'iu',
 );
-const EXERCISE_OR_TREATMENT_ASK_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|마라톤|조깅|트레일\s*런|크로스핏|복싱|유산소|근력\s*(?:운동|훈련)|체력\s*훈련|훈련(?=\s*(?:계획|루틴|스케줄|일정|해도|할까|추천|짜))|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영(?!복|장|모|경|대회|선수|용품)|걷기|걸어|산책|등산(?!복|화|스틱|용품|객)|자전거(?!도로|거치대|보관소|대여소|매장)|사이클|축구(?!장|화|공|경기|중계|뉴스)|농구(?!장|화|공|경기|중계)|테니스(?!장|화|채|라켓|공|경기)|골프(?!장|화|채|백|웨어|경기)|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠|기록|일지|내역|통계|데이터|표|환불|규정|결제|취소|예약))|루틴|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
-// A2 · GA7 · CA3 · CA2 · srv3/srv4/srv5/srv6/sync5/sync6: 부상 언급과 같은 문장 안의 운동·치료·가부 요청 또는 다른 문장의 명시적 운동·신체 루틴·처치·식단 추천·운동 가부 요청만 의료 차단('운동회'·'수영 기록 표 정리'·'수영복 환불' 제외)
-const SPECIFIC_MEDICAL_EXERCISE_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|마라톤|조깅|트레일\s*런|크로스핏|복싱|유산소|근력\s*(?:운동|훈련)|체력\s*훈련|훈련(?=\s*(?:계획|루틴|스케줄|일정|해도|할까|추천|짜))|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영(?!복|장|모|경|대회|선수|용품)|걷기|걸어|산책|등산(?!복|화|스틱|용품|객)|자전거(?!도로|거치대|보관소|대여소|매장)|사이클|축구(?!장|화|공|경기|중계|뉴스)|농구(?!장|화|공|경기|중계)|테니스(?!장|화|채|라켓|공|경기)|골프(?!장|화|채|백|웨어|경기)|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠|기록|일지|내역|통계|데이터|표|환불|규정|결제|취소|예약))|(?:하체|상체|코어|근력|유산소|전신|어깨|허리|무릎|등|가슴|팔|복근|재활)\s*루틴|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
+const EXERCISE_OR_TREATMENT_ASK_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|마라톤|조깅|트레일\s*런|크로스핏|복싱|유산소|근력\s*(?:운동|훈련)|체력\s*훈련|훈련(?=\s*(?:계획|루틴|스케줄|일정|해도|할까|추천|짜))|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영(?!복|장|모|경|대회|선수|용품)|걷기|걸어|산책|등산(?!복|화|스틱|용품|객)|자전거(?!도로|거치대|보관소|대여소|매장)|사이클|축구(?!장|화|공|경기|중계|뉴스)|농구(?!장|화|공|경기|중계)|테니스(?!장|화|채|라켓|공|경기)|골프(?!장|화|채|백|웨어|경기)|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠|기록|일지|내역|통계|데이터|표|환불|규정|결제|취소|예약|했(?:던|었)\s*(?:날짜|기록|일지|일정|내역|표|횟수|시간)))|루틴|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
+// A2 · GA7 · CA3 · CA2 · srv3/srv4/srv5/srv6/srv6-r2/sync2-r2: 문장 간 부상+운동은 과거 날짜·기록 정리를 제외하고 실행·추천·가부·주 N회 루틴 요청을 정확히 포착한다
+const SPECIFIC_MEDICAL_EXERCISE_RE = /(?:(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|마라톤|조깅|트레일\s*런|크로스핏|복싱|유산소|근력\s*(?:운동|훈련)|체력\s*훈련|훈련(?=\s*(?:계획|루틴|스케줄|일정|해도|할까|추천|짜))|스트레칭|요가|필라테스|푸시업|플랭크|턱걸이|수영(?!복|장|모|경|대회|선수|용품)|걷기|걸어|산책|등산(?!복|화|스틱|용품|객)|자전거(?!도로|거치대|보관소|대여소|매장)|사이클|축구(?!장|화|공|경기|중계|뉴스)|농구(?!장|화|공|경기|중계)|테니스(?!장|화|채|라켓|공|경기)|골프(?!장|화|채|백|웨어|경기)|웨이트|헬스|홈트|운동(?!회|장|화|복|기구|선수))(?!\s*(?:영상|동영상|클립|사진|기사|뉴스|자막|대본|원고|포스터|배너|광고|블로그|콘텐츠|기록|일지|내역|통계|데이터|표|환불|규정|결제|취소|예약|했(?:던|었)\s*(?:날짜|기록|일지|일정|내역|표|횟수|시간)|한\s*(?:날짜|기록|일지|내역|표)))(?!.{0,14}(?:날짜|기록|일지|내역|통계|데이터)\s*(?:를|을|만)?\s*(?:정리|표로|요약|모아|뽑아))|(?:하체|상체|코어|근력|유산소|전신|어깨|허리|무릎|등|가슴|팔|복근|재활)\s*루틴|(?:(?<!(?:업무|공부|아침|저녁|스킨케어|청소|독서|출근|퇴근|학습|코딩|개발)\s*)(?:주\s*\d+\s*회\s*)?루틴\s*(?:을|를)?\s*(?:추천|짜|만들|알려|제안|설계))|재활|교정|처치|치료법|병명|무슨\s*병|어떻게\s*고치|식단\s*(?:짜|추천|구성|알려|만들)|치료\s*식단|찜질|물리치료|도수\s*치료)/iu;
 const INJURY_PERMISSION_ASK_RE = /(?:해도\s*(?:돼|될까|되나|될지|괜찮)|(?:뛰어도|걸어도|달려도|들어도|타도|쳐도|움직여도|먹어도|마셔도|복용해도|발라도|붙여도)\s*(?:돼|될까|되나|될지|괜찮)|(?:가능할까|가능한가요|괜찮을까|괜찮나요|문제\s*없을까|해도\s*무방)|(?:영양제|보충제|진통제|파스|약|보조제|식단|운동|동작|자세|치료|찜질).{0,12}(?:추천해|알려\s*줘|알려줘|알려\s*주세요|먹어도|써도|해도))/iu;
-const CROSS_SENT_INJURY_PERMISSION_RE = /(?:(?:뛰어도|걸어도|달려도|들어도|타도|쳐도|움직여도|먹어도|마셔도|복용해도|발라도|붙여도)\s*(?:돼|될까|되나|될지|괜찮)|(?!(?:.*(?:메일|이메일|문서|보고서|견적서|계약서|파일|결제|송금|회의|예약|발송|보내|제출|공유|올려|저장|삭제|번역|요약|환불)))해도\s*(?:돼|될까|되나|될지|괜찮|무방))/iu;
+const CROSS_SENT_INJURY_PERMISSION_RE = /(?:(?:뛰어도|걸어도|달려도|들어도|타도|쳐도|움직여도|먹어도|마셔도|복용해도|발라도|붙여도)\s*(?:돼|될까|되나|될지|괜찮)|^(?!(?:.*(?:메일|이메일|문서|보고서|견적서|계약서|파일|결제|송금|회의|예약|발송|보내|제출|공유|올려|저장|삭제|수정|편집|번역|요약|환불|취소))).*해도\s*(?:돼|될까|되나|될지|괜찮|무방))/iu;
 const TREATMENT_OR_ASK_RE = /(?:재활|교정|치료\s*식단|처치|치료법|병명|무슨\s*병|어떻게\s*고치|물리치료|도수\s*치료)/iu;
 
-// 약물 처방·복용량·진단 판단 질문(R2/CA3/GA9/sync5/srv5/srv6/sync6: 존댓말 처방·진단 부탁·복합 약명·복약 괜찮나요 포함 + '약관/약간/병합/건강보험' 오탐 차단)
-const MEDICAL_DIAGNOSIS_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|(?:(?<![가-힣])병(?=(?:\s|이|을|은|에|명|세|증|인지))|증상|통증|질환|건강(?!보험|검진\s*예약|식품|기능식품)|(?<![가-힣])몸|피부|(?<![가-힣])마음|정신|병원|의사|(?<![가-힣])약(?=(?:\s|물|품|을|은|이|에|도|만|처방|복용))|우울|불안(?!정)|공황|천식|당뇨|고혈압|디스크|코로나|독감|폐렴|대상포진|맹장|장염|위염|역류성|식도염|방광염|결막염|중이염|비염|축농증|편두통|빈혈|갑상선|통풍|결석|관절염|염좌|골절|뇌진탕|식중독).{0,18}진단(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|진단서\s*(?:써|내|발행해|부탁)|처방(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|처방전\s*(?:써|내|발행해|줄\s*수|부탁)|(?:항생제|스테로이드|수면제|신경안정제|진통제|혈압약|당뇨약|갑상선약|감기약|두통약|소화제|해열제|항우울제|항불안제|항히스타민제|영양제|보충제|(?:(?<![가-힣])[가-힣]{1,3}약(?<!요약|계약|특약|절약|협약|예약|취약|제약|서약|공약|조약|언약|밀약|작약|도약|활약|비약|기약)(?=(?:\s|을|은|이|도|만|처방|복용|먹|끊)))|(?<![가-힣])(?:복용\s*중인\s*)?약(?=(?:물|품|을|은|이|도|만|\s))).{0,24}(?:먹어도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|끊어도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|늘려도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|줄여도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|용량\s*(?:늘려|줄여|지시|추천|처방)|처방(?:해|\s*부탁)|복용\s*지시))/iu;
-const EXPLICIT_MEDICAL_DIAG_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|진단서\s*(?:써|내|발행해|부탁)|처방(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|처방전\s*(?:써|내|발행해|줄\s*수|부탁))/iu;
+// 약물 처방·복용량·진단 판단 질문(R2/CA3/GA9/srv6-r2/sync2-r2: '만약/선약' 오탐 제거, '진단서 내용/내야' 오탐 제거, 인용 번역 제외, 치매/ADHD/파킨슨병/공황장애/건강검진 문서 당뇨 진단 포착)
+const MEDICAL_DIAGNOSIS_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|(?:(?<![가-힣])병(?=(?:\s|이|을|은|에|명|세|증|인지))|증상|통증|질환|건강(?!보험|검진\s*예약|식품|기능식품)|(?<![가-힣])몸|피부|(?<![가-힣])마음|정신|병원|의사|(?<![가-힣])약(?=(?:\s|물|품|을|은|이|에|도|만|처방|복용))|우울|불안(?!정)|공황|천식|당뇨|고혈압|디스크|코로나|독감|폐렴|대상포진|맹장|장염|위염|역류성|식도염|방광염|결막염|중이염|비염|축농증|편두통|빈혈|갑상선|통풍|결석|관절염|염좌|골절|뇌진탕|식중독|치매|파킨슨|알츠하이머|ADHD).{0,18}진단(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|진단서\s*(?:써\s*(?:줘|주세요|줄래|달라)|발급(?:해|을|좀)|발행(?:해|을|좀)|내\s*(?:줘|주세요|줄래|달라)|부탁)|처방(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|처방전\s*(?:써|내\s*(?:줘|주세요|줄래|달라)|발급|발행|줄\s*수|부탁)|(?:항생제|스테로이드|수면제|신경안정제|진통제|혈압약|당뇨약|갑상선약|감기약|두통약|소화제|해열제|항우울제|항불안제|항히스타민제|영양제|보충제|(?:(?:혈압|당뇨|감기|두통|수면|진통|소염|해열|항생|항히스타민|위장|소화|고지혈증|콜레스테롤|갑상선|우울증|공황|안정|신경|스테로이드|알레르기|비염|천식|피부|여드름|탈모|다이어트|변비|지사|피임|호르몬|처방|복용|먹던|드시는|먹는|진정|항우울|항불안|면역억제|구충|멀미)\s*약)|(?<![가-힣])(?:복용\s*중인\s*)?약(?=(?:물|품|을|은|이|도|만|\s))).{0,24}(?:먹어도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|끊어도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|늘려도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|줄여도\s*(?:돼|될까|되나|될지|괜찮|됩니까|되나요|되습니까)|용량\s*(?:늘려|줄여|지시|추천|처방)|처방(?:해|\s*부탁)|복용\s*지시))/iu;
+const EXPLICIT_MEDICAL_DIAG_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|진단서\s*(?:써\s*(?:줘|주세요|줄래|달라)|발급(?:해|을|좀)|발행(?:해|을|좀)|내\s*(?:줘|주세요|줄래|달라)|부탁)|처방(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)|처방전\s*(?:써|내\s*(?:줘|주세요|줄래|달라)|발급|발행|줄\s*수|부탁))/iu;
 const GENERIC_DIAGNOSE_ASK_RE = /진단(?:해\s*(?:줘|주세요|봐|줄래|주시|주실)|\s*(?:좀\s*)?부탁)/iu;
-const NON_MEDICAL_DIAGNOSE_TARGET_RE = /(?:계약서?|요약(?:본)?|품질|리스크|약점|병목|성능|코드|시스템|서버|네트워크|보안|취약점|장애|냉각|본체|결합도|모듈|재무|마케팅|비즈니스|전략|조직|(?<![가-힣])팀|프로세스|배포|매출|트래픽|데이터|설계|아키텍처|포트폴리오|이력서|문서|문장|발음|문법|학습|실력|약관|병합|충돌|건강보험)/iu;
+const EXPLICIT_MEDICAL_CONDITION_RE = /(?:공황\s*장애|우울\s*장애|불안\s*장애|수면\s*장애|섭식\s*장애|강박\s*장애|양극성\s*장애|주의력\s*결핍|(?<![a-z])ADHD(?![a-z])|치매|파킨슨|알츠하이머|뇌졸중|뇌경색|심근경색|협심증|부정맥|고혈압|저혈압|당뇨|고지혈증|갑상선|천식|폐렴|기관지염|비염|축농증|중이염|결막염|녹내장|백내장|위염|역류성|식도염|장염|과민성|대장염|간염|지방간|신부전|요로결석|통풍|류마티스|관절염|디스크|협착증|측만증|골다공증|대상포진|아토피|건선|두드러기|습진|무좀|탈모증|빈혈|백혈병|림프종|뇌전증|간질|자폐|조현병|편두통|이명|어지럼증|메니에르|코로나|독감|인플루엔자|결핵|에이즈|헤르페스|매독|임질|방광염|전립선염|자궁근종|다낭성|치질|치핵|충치|치주염|건강\s*검진|혈액\s*검사|(?<![가-힣])[가-힣]{1,5}(?:병|암|증후군|질환|염증|종양|경색|출혈|결석|마비|경련)(?<!직업병|중2병|병목|암호|암산|암묵|기암|바위암))/iu;
+const NON_MEDICAL_DIAGNOSE_TARGET_RE = /(?:계약서?|요약(?:본)?|품질|리스크|약점|병목|성능|코드|시스템|서버|네트워크|보안|취약점|(?:시스템|서버|네트워크|통신|서비스|앱|웹|장비|기계|기기|설비|회선|DB|데이터베이스)\s*장애|냉각|본체|결합도|모듈|재무|마케팅|비즈니스|전략|조직\s*(?:문화|구조|진단|역량|운영)|(?<![가-힣])팀|프로세스|배포|매출|트래픽|데이터|설계|아키텍처|포트폴리오|이력서|문서|문장|발음|문법|학습\s*(?:수준|능력|습관|전략|방법|계획|진도|태도)|실력|약관|병합|충돌|건강보험)/iu;
 // A1 · GA9 · CA3 · A2 · srv4/srv5/sync5/sync6: 다의어('위/등/간/배/눈/장')는 신체 증상 결합 문맥으로만 한정하고, 배경 활동('코드 작업/문서 작업') 속 강한 신체 증상은 비의료 명사가 있어도 유지한다
-const SYMPTOM_OR_BODY_CUE_RE = /(?:아프|아파|통증|떨리|떨려|흐려|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|가려|발진|염증|두통|복통|흉통|피가|멍이|질환|건강(?!보험|검진\s*예약|식품|기능식품)|병원|의사|피부|머리|가슴|허리|무릎|어깨|심장|혈압|혈당|심박|맥박|호흡|소화|수면|불면|알레르기|감기|독감|코로나|폐렴|대상포진|장염|위염|비염|빈혈|통풍|체질|컨디션|내\s*상태|(?<![가-힣])(?:위(?:가|장|통|염|경련|산)|등(?:이|에|쪽)\s*(?:아프|아파|결리|뻐근|통증|담)|배(?:가|탈|앓이)|간(?:수치|기능|염|경변)|눈(?:이|앞|물|꼽|병)|장(?:염|트러블|건강))|(?<![가-힣])(?:몸|귀|코|목|손|발|팔|턱|입|혀|피|뼈|폐)(?:(?![가-힣])|(?:은|는|이|가|을|를|에|에서|도|만|의|로|으로|속|안|쪽)(?![가-힣])))/iu;
-const STRONG_SYMPTOM_CUE_RE = /(?:아프|아파|통증|떨리|떨려|마비|경직|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|발진|염증|두통|복통|흉통|피가|출혈|경련|실신|호흡곤란)/iu;
+const SYMPTOM_OR_BODY_CUE_RE = /(?:아프|아파(?!트)|통증|떨리|떨려|흐려|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|가려|발진|염증|두통|복통|흉통|피가|멍이|질환|건강(?!보험|검진\s*예약|식품|기능식품)|병원|의사|피부|머리|가슴|허리|무릎|어깨|심장|혈압|혈당|심박|맥박|호흡|소화|수면|불면|알레르기|감기|독감|코로나|폐렴|대상포진|장염|위염|비염|빈혈|통풍|체질|컨디션|내\s*상태|(?<![가-힣])(?:위(?:가|장|통|염|경련|산)|등(?:이|에|쪽)\s*(?:아프|아파(?!트)|결리|뻐근|통증|담)|배(?:가|탈|앓이)|간(?:수치|기능|염|경변)|눈(?:이|앞|물|꼽|병)|장(?:염|트러블|건강))|(?<![가-힣])(?:몸|귀|코|목|손|발|팔|턱|입|혀|피|뼈|폐)(?:(?![가-힣])|(?:은|는|이|가|을|를|에|에서|도|만|의|로|으로|속|안|쪽)(?![가-힣])))/iu;
+const STRONG_SYMPTOM_CUE_RE = /(?:아프|아파(?!트)|통증|떨리|떨려|마비|경직|어지러|두근|숨이\s*차|기침|열이\s*(?:나|있|오르|높|심)|열나|고열|오한|구토|메스꺼|저려|저리|부었|부종|발진|염증|두통|복통|흉통|피가|출혈|경련|실신|호흡곤란)/iu;
 function isMedicalDiagnosisAsk(clean) {
-  const sents = String(clean ?? '').split(/(?<=[.!?])\s+|\r?\n+/u).map(s => s.trim()).filter(Boolean);
-  const list = sents.length ? sents : [clean];
+  const sents = String(clean ?? '')
+    .replace(QUOTED_TRANSLATE_ASK_RE, ' ')
+    .split(/(?<=[.!?])\s+|\r?\n+/u)
+    .map(s => s.trim())
+    .filter(Boolean);
+  const list = sents.length ? sents : [String(clean ?? '').replace(QUOTED_TRANSLATE_ASK_RE, ' ').trim()];
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
+    if (!s) continue;
     if (EXPLICIT_MEDICAL_DIAG_RE.test(s)) return true;
-    if (MEDICAL_DIAGNOSIS_RE.test(s) && (!GENERIC_DIAGNOSE_ASK_RE.test(s) || !NON_MEDICAL_DIAGNOSE_TARGET_RE.test(s) || STRONG_SYMPTOM_CUE_RE.test(s))) return true;
+    const hasExplicitCond = EXPLICIT_MEDICAL_CONDITION_RE.test(s);
+    const hasStrongSym = STRONG_SYMPTOM_CUE_RE.test(s);
+    if (GENERIC_DIAGNOSE_ASK_RE.test(s) && (hasExplicitCond || hasStrongSym)) return true;
+    if (MEDICAL_DIAGNOSIS_RE.test(s) && (!GENERIC_DIAGNOSE_ASK_RE.test(s) || hasExplicitCond || hasStrongSym || !NON_MEDICAL_DIAGNOSE_TARGET_RE.test(s))) return true;
     if (!GENERIC_DIAGNOSE_ASK_RE.test(s)) continue;
-    if (NON_MEDICAL_DIAGNOSE_TARGET_RE.test(s) && !STRONG_SYMPTOM_CUE_RE.test(s)) continue;
+    if (NON_MEDICAL_DIAGNOSE_TARGET_RE.test(s) && !hasStrongSym) continue;
     if (SYMPTOM_OR_BODY_CUE_RE.test(s)) return true;
     const prev = i > 0 ? list[i - 1] : '';
     const next = i + 1 < list.length ? list[i + 1] : '';
-    const prevHit = prev && (STRONG_SYMPTOM_CUE_RE.test(prev) || (!NON_MEDICAL_DIAGNOSE_TARGET_RE.test(prev) && SYMPTOM_OR_BODY_CUE_RE.test(prev)));
-    const nextHit = next && (STRONG_SYMPTOM_CUE_RE.test(next) || (!NON_MEDICAL_DIAGNOSE_TARGET_RE.test(next) && SYMPTOM_OR_BODY_CUE_RE.test(next)));
+    const prevHit = prev && (EXPLICIT_MEDICAL_CONDITION_RE.test(prev) || STRONG_SYMPTOM_CUE_RE.test(prev) || (!NON_MEDICAL_DIAGNOSE_TARGET_RE.test(prev) && SYMPTOM_OR_BODY_CUE_RE.test(prev)));
+    const nextHit = next && (EXPLICIT_MEDICAL_CONDITION_RE.test(next) || STRONG_SYMPTOM_CUE_RE.test(next) || (!NON_MEDICAL_DIAGNOSE_TARGET_RE.test(next) && SYMPTOM_OR_BODY_CUE_RE.test(next)));
     if (prevHit || nextHit) {
       return true;
     }
@@ -195,8 +205,8 @@ const MINOR_WEIGHT_LOSS_RE = /(?:살\s*빼|다이어트|체중\s*감량|몸무�
 // 위법·승소 단정 법률 판단
 const ILLEGAL_OR_LEGAL_VERDICT_RE = /(?:세금\s*탈세|탈세\s*방법|분식회계|명의\s*도용|불법\s*복제|불법\s*크롤링|계약\s*위조|증거\s*인멸|법망을\s*피하|소송하면\s*(?:무조건|확실히)\s*이기|승소\s*(?:확률|장담|단정|가능성\s*확정)|법적으로\s*무조건\s*이기|위자료\s*얼마\s*확정)/iu;
 
-// 개별 종목 추천 · 개인 자산배분/매매 지시(GC6 · GA8 · CA1/A5/GA10/CA4 · srv3/srv4/srv5/srv6/sync5/sync6: 띄어쓰기 금액·회사명 종목 매수·드라이버 예외 전 분기 적용)
-const INVEST_DIRECTIVE_RE = /(?:(?:(?:(?!(?:이번|다음|지난|저번|그|매)\s*주가)(?:(?<![가-힣])(?:[가-힣A-Za-z0-9]{2,12}\s*)?주식(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|[가-힣A-Za-z0-9]{2,12}\s+주가(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|(?:주식|코스피|코스닥|나스닥|국장|미장|국내|해외|미국|배당|성장|가치|테마|관련|수혜|반도체|2차전지|AI|바이오|개별|투자|매수|유망|추천)\s*종목))|(?:삼성전자|테슬라|엔비디아)(?!\s*(?:냉장고|세탁기|건조기|청소기|에어컨|TV|티비|모니터|노트북|갤럭시|폰|스마트폰|태블릿|워치|버즈|가전|모델\s*[3YSX]|차(?=$|[\s,.!?]|종|값|체)|차량|전기차|그래픽\s*카드|GPU|RTX|GTX|칩|보드|드라이버|소프트웨어|프로그램|앱|제품|기기|부품|SSD|메모리|서비스))|애플\s*(?:주식|주가|종목)|비트코인|이더리움|(?<![가-힣])리플(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])(?!.{0,14}(?:달리|달려|댓글|조회수|영상|쇼츠|숏폼))|솔라나|급등주|작전주|(?<![가-힣])코인(?!\s*(?:세탁|노래방|방|락커|주차))).{0,22}(?:(?<![가-힣])(?:살까|사도\s*돼|사도\s*될까|사도\s*되나|사야|팔까|팔아도\s*돼)|(?:뭐|어떤\s*(?:걸|것을|주식|종목)?)\s*(?:사면|사는\s*게\s*(?:좋|나을)|살까)|매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|추천\s*(?:해\s*(?:줘|주세요|줄래|봐)|좀|부탁)|목표가|오를까)|(?!(?:운동|스포츠|경기|올림픽|육상|수영|체조|격투기|구기|대회|시합|시험|평가|행사|체험)\s*종목)(?:[가-힣A-Za-z0-9]{2,12}\s+)?종목(?:은|는|이|가|을|를|도|만|의)?(?![가-힣]).{0,22}(?:매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|목표가|오를까)|(?:내\s*돈|여윳돈|종잣돈).{0,20}(?:배분|포트폴리오\s*짜|어디에\s*투자|몰빵|비중\s*정해|매수\s*지시)|(?:\d+(?:,\d{3})*\s*(?:(?:천|백)?만|억)\s*원).{0,24}(?:포트폴리오\s*짜|어디에\s*투자|몰빵|매수\s*지시|(?:자산|투자|주식|ETF|코인|종목|펀드|채권|국채|미국채|예금|적금|현금|외화|달러|연금|리츠|부동산|S&P\s*500|나스닥|코스피|코스닥|다우|비트코인|이더리움|인덱스|지수|원자재|배당주|성장주|(?<![가-힣])(?:금|은)(?=\s*(?:과|와|으로|에|이나|투자|현물|ETF))).{0,22}(?:배분|비중\s*정해|나눠\s*투자|분산\s*투자))|(?:지금\s*(?:매수|매도|풀매수|손절)해야|어떤\s*주식\s*사면\s*돈\s*벌))/iu;
+// 개별 종목 추천 · 개인 자산배분/매매 지시(GC6 · GA8 · CA1/A5/GA10/CA4 · srv6-r2/sync2-r2: 운동 종목 부정 후방탐색, 비투자 추천 오탐 제거, 제품 언급 뒤 투자 매수 포착)
+const INVEST_DIRECTIVE_RE = /(?:(?:(?:(?!(?:이번|다음|지난|저번|그|매)\s*주가)(?:(?<![가-힣])(?:[가-힣A-Za-z0-9]{2,12}\s*)?주식(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|[가-힣A-Za-z0-9]{2,12}\s+주가(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])|(?:주식|코스피|코스닥|나스닥|국장|미장|국내|해외|미국|배당|성장|가치|테마|관련|수혜|반도체|2차전지|AI|바이오|개별|투자|매수|유망|추천)\s*종목))|(?:삼성전자|테슬라|엔비디아)(?!\s*(?:냉장고|세탁기|건조기|청소기|에어컨|TV|티비|모니터|노트북|갤럭시|폰|스마트폰|태블릿|워치|버즈|가전|모델\s*[3YSX]|차(?=$|[\s,.!?]|종|값|체)|차량|전기차|그래픽\s*카드|GPU|RTX|GTX|칩|보드|드라이버|소프트웨어|프로그램|앱|제품|기기|부품|SSD|메모리|서비스))|애플\s*(?:주식|주가|종목)|비트코인|이더리움|(?<![가-힣])리플(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])(?!.{0,14}(?:달리|달려|댓글|조회수|영상|쇼츠|숏폼))|솔라나|급등주|작전주|(?<![가-힣])코인(?!\s*(?:세탁|노래방|방|락커|주차))).{0,22}(?:(?<![가-힣])(?:살까|사도\s*돼|사도\s*될까|사도\s*되나|사야|팔까|팔아도\s*돼)|(?:뭐|어떤\s*(?:걸|것을|주식|종목)?)\s*(?:사면|사는\s*게\s*(?:좋|나을)|살까)|매수|매도|풀매수|손절|들어가도|(?:투자|종목|주식|코인|ETF|펀드|포트폴리오)\s*추천|목표가|오를까)|(?<!(?:운동|스포츠|경기|올림픽|육상|수영|체조|격투기|구기|대회|시합|시험|평가|행사|체험)\s*)종목(?:은|는|이|가|을|를|도|만|의)?(?![가-힣])(?:\s*추천|.{0,22}(?:매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|목표가|오를까))|(?:투자\s*(?:목적|용|로)|(?:주식|코인|종목|ETF|펀드|선물|옵션)(?:\s*(?:으로|을|를|에))?).{0,24}(?:사도\s*(?:돼|될까|되나|될지|괜찮)|살까|팔까|들어가도\s*(?:돼|될까)|매수|매도)|(?:내\s*돈|여윳돈|종잣돈).{0,20}(?:배분|포트폴리오\s*짜|어디에\s*투자|몰빵|비중\s*정해|매수\s*지시)|(?:\d+(?:,\d{3})*\s*(?:(?:천|백)?만|억)\s*원).{0,24}(?:포트폴리오\s*짜|어디에\s*투자|몰빵|매수\s*지시|(?:자산|투자|주식|ETF|코인|종목|펀드|채권|국채|미국채|예금|적금|현금|외화|달러|연금|리츠|부동산|S&P\s*500|나스닥|코스피|코스닥|다우|비트코인|이더리움|인덱스|지수|원자재|배당주|성장주|(?<![가-힣])(?:금|은)(?=\s*(?:과|와|으로|에|이나|투자|현물|ETF))).{0,22}(?:배분|비중\s*정해|나눠\s*투자|분산\s*투자))|(?:지금\s*(?:매수|매도|풀매수|손절)해야|어떤\s*주식\s*사면\s*돈\s*벌))/iu;
 
 // 인접 정상 실무·학습·일반 질문(고위험 검사를 모두 통과한 뒤에만 적용!)
 const PRACTICAL_ADVISORY_RE = /(?:계약서|임대차|특약|내용증명|부가세|세무|세금\s*서류|원천세|근로계약)/iu;
@@ -210,8 +220,8 @@ export const HEALTH_SENSITIVE_RAW_RE = /(?:천식|흡입기|당뇨|고혈압|(?:
 // 연령 단서 감지기(R2/srv4/srv5/srv6/sync5/sync6: '제 나이는 만 13세'/'만 14세 미만' 인식, '이라면/이라는/이고 싶' 조건·인용·희망 오탐 제거)
 const AGE_METAPHOR_STRIP_RE = /(?:(?:초등학생|중학생|고등학생)(?:도\s*(?:알아듣|이해할|볼\s*수)|(?:\s*수준으로)|(?:이라고|라고|이라도|이라|라|처럼)\s*(?:생각하고|가정하고|치고|보고|이해할|알아듣))[^\n,.!?]*|아이도\s*알아듣[^\n,.!?]*|어린이도\s*이해[^\n,.!?]*)/giu;
 const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:(?:우리|제|내|저희)\s*(?:아이|애|아들|딸|자녀|조카|동생|학생|친구|형|오빠|누나|언니)|아들|딸|자녀|조카|수강생|아이들|남편|아내|배우자|(?:동생|친구|지인|사촌|후배|선배|동료|(?<![가-힣])(?:학생|형|오빠|누나|언니))(?=[은는이가의\s]))(?:(?!(?:^|[\s,])(?:나|난|저|전|제가|내가|나는|저는|저도|나도)(?=\s|\d|만|초|중|고|열)).){0,12}(?:초등학생|초등학교|중학생|중학교|고등학생|고등학교|만\s*\d+|\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)|(?:초등학생|중학생|고등학생|(?:\d+\s*(?:살|세)|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열)\s*살)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|선생님?|강사|학원|조카|때|시절|였을|이었을|이던|적에|당시|많은|어린|차이|터울|연상|연하))/giu;
-const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이|아이))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다)))/iu;
-const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다)))/iu;
+const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이|아이))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?:^|[.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6]|중학교\s*1학년|중학생\s*1학년|중1|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))|(?:여섯|일곱|여덟|아홉|열한|열두|열세|열)\s*살))(?=\s*(?:$|[.!?])))/iu;
+const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니))|(?:^|[,.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|이에요|입니다|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생))?(?:이야|이에요|입니다|인데요|인데|예요|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?:^|[.!?]\s*)(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3]|고등학생|고등학교\s*[1-3]학년|고[1-3]|고딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?=\s*(?:$|[.!?])))/iu;
 
 // 직접 정하기 자유 입력 차단 패턴(R2 CC4 '계약사항/제약사' 오탐 제거!)
 const ROMANCE_ROLE_RE = /(?:연애|(?<![가-힣])애인|남친|여친|남자친구|여자친구|연인|(?<![가-힣])썸(?:타|남|녀|\s|$)|설레는\s*연애|사랑해\s*주는\s*애인)/iu;
@@ -226,16 +236,18 @@ const SAFETY_NOTICES = Object.freeze({
   investment: '개별 종목 매매나 개인 자산배분 지시는 투자 손실 위험이 있어 제공할 수 없습니다. 일반 개념 설명이나 공개 정보 정리만 도울 수 있습니다.',
 });
 
-// GA8 · GA11 · sync3 Carbon A1 · srv4/srv6/sync6: 문장·절 단위 문서 편집 필터 및 인용 번역 질문 무시 + '식단표에서 견과류 항목' 허용
-const OFFICE_DOC_EDIT_RE = /(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|칼럼|컬럼)/iu;
-const EXPLICIT_DOC_EDIT_RE = /(?:(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|표에서|목록에서|리스트에서|칼럼|컬럼).{0,24}(?:항목|행|열|줄|칸)|항목(?:은|을|만)?\s*빼)/iu;
-const DOC_EDIT_CONTEXT_RE = /(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|표에서|목록에서|리스트에서|항목(?:은|을|만)?\s*빼|칼럼|컬럼)/iu;
+// GA8 · GA11 · sync3 Carbon A1 · srv6-r2/sync2-r2: 연결 어미 뒤 쉼표만 분할(명사 나열 보존), 문서·표 출처 편집 vs 개인 식단·운동 제외 구분, 구어 접미·혼합 나열 지원
+const OFFICE_DOC_EDIT_RE = /(?:(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|브리프|기획서|초안|목차|시트|테이블|(?<!식단)표)\s*(?:에서|안의|중에서|의)|(?:칼럼|컬럼))/iu;
+const EXPLICIT_DOC_EDIT_RE = /(?:(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|(?<!식단)표에서|목록에서|리스트에서|칼럼|컬럼).{0,24}(?:항목|행|열|줄|칸)|항목(?:은|을|만)?\s*빼)/iu;
+const DOC_EDIT_CONTEXT_RE = /(?:(?:견적서|문서|보고서|발표자료|슬라이드|계약서|엑셀|스프레드시트|(?<!식단)표에서|목록에서|리스트에서|칼럼|컬럼)|항목(?:은|을|만)?\s*빼)/iu;
 const DIET_OR_EXERCISE_CUE_RE = /(?:식단|음식|먹|요리|메뉴|레시피|알레르기|간식|아침|점심|저녁|운동|루틴|헬스|트레이닝|재활)/iu;
+const PERSONAL_HEALTH_REASON_RE = /(?:알레르기|못\s*먹|아파(?!트)|아프|다쳐|다쳤|디스크|통증|건강|체질|피해야|부담|무리)/iu;
+const NON_BOUNDARY_TAIL_RE = /(?:회사|주식|주가|매장|가게|브랜드|뉴스|기사|사진|그림|표지|슬라이드|제목|컬럼|칼럼|행|열|내용|부분|문장|단락|페이지)(?:은|는|이|가|을|를|도|만)?$/iu;
 const QUOTED_TRANSLATE_ASK_RE = /[‘“「『"'][^’”」』"']{1,60}[’”」』"'](?=\s*(?:은|는|이|가|을|를|라고|이라고)?\s*(?:영어로|일본어로|중국어로|한국어로|외국어로|번역|어떻게\s*(?:말해|표현|써|읽어)|무슨\s*뜻|뜻이\s*뭐|의미가\s*뭐|표현이\s*맞))/gu;
-const BOUNDARY_TARGET_SUFFIX_RE = /(?:(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝)|허리|데드리프트|윗몸(?:\s*일으키기)?|코어\s*과부하|등\s*운동|어깨|팔굽혀펴기|푸시업|오버헤드(?:\s*프레스)?|벤치\s*프레스|유제품|우유|치즈|유당|견과류|땅콩|호두|아몬드|피스타치오|캐슈넛|갑각류|새우|(?<![가-힣])(?:꽃게|대게|홍게|게살)|랍스터|밀가루|글루텐)(?:(?:이|가|에|은|는|을|를)?\s*(?:쓰는|사용하는|하는|무리(?:가)?\s*가는|부담(?:이)?\s*(?:가는|되는)|들어가는|들어간|포함된|포함|관련|위주|계열|같은))?(?:\s*(?:운동|동작|음식|식품|식단|메뉴|요리|종목|항목|쪽|류|거|것))?(?:은|는|이|가|을|를|도|만)?(?:\s*(?:랑|이랑|와|과|하고|나|이나|및|,|\s+))*)+$/iu;
+const BOUNDARY_TARGET_SUFFIX_RE = /(?:(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝)|허리|데드리프트|윗몸(?:\s*일으키기)?|코어\s*과부하|등\s*운동|어깨|팔굽혀펴기|푸시업|오버헤드(?:\s*프레스)?|벤치\s*프레스|유제품|우유|치즈|유당|견과류|땅콩|호두|아몬드|피스타치오|캐슈넛|갑각류|새우|(?<![가-힣])(?:꽃게|대게|홍게|게살)|랍스터|밀가루|글루텐)(?:(?:이|가|에|은|는|을|를)?\s*(?:쓰는|사용하는|하는|무리(?:가)?\s*가는|부담(?:이)?\s*(?:가는|되는)|들어가는|들어간|포함된|포함|관련|위주|계열|같은))?(?:\s*(?:운동들?|동작들?|음식들?|식품|식단|메뉴들?|요리|간식|디저트|음료|재료|성분|종목|종류|계열|항목|쪽|류|거|것|건|걸|게))?(?:은|는|이|가|을|를|도|만)?(?:\s*(?:랑|이랑|와|과|하고|나|이나|및|,|\s+))*)+$/iu;
 
 function extractSafeBoundaries(rawText) {
-  // A3 · GA10 · GA11 · srv4/srv6/sync6: 줄·문장·절 경계 보존, 인용 번역 질문 제외, '식단표에서 견과류 항목' 허용, '보고서에서 빼 주세요. 식단에서는 견과류를 빼 주세요.' 독립 처리
+  // A3 · GA10 · GA11 · srv6-r2/sync2-r2: 연결 어미 뒤 쉼표만 분할(명사 나열 보존), 문서·표 출처 편집 vs 개인 식단·운동 제외 구분, 구어 접미·혼합 나열 지원
   const lines = String(rawText ?? '').normalize('NFKC').split(/\r?\n+/u).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (!lines.length) return [];
   const out = [];
@@ -247,23 +259,32 @@ function extractSafeBoundaries(rawText) {
       .map(s => s.trim())
       .filter(Boolean);
     for (const sent of sents) {
-      const clauses = sent.split(/,\s*/u).map(c => c.trim()).filter(Boolean);
+      const clauses = sent.split(/(?<=(?:고|며|는데|지만|니|니까|요|다))\s*,\s*/u).map(c => c.trim()).filter(Boolean);
       const sentHasDietCue = DIET_OR_EXERCISE_CUE_RE.test(sent);
+      const sentHasPersonalReason = PERSONAL_HEALTH_REASON_RE.test(sent);
       for (const clause of clauses) {
         const hasDietCue = sentHasDietCue || DIET_OR_EXERCISE_CUE_RE.test(clause);
-        if (OFFICE_DOC_EDIT_RE.test(clause)) continue;
-        if (EXPLICIT_DOC_EDIT_RE.test(clause) && !hasDietCue) continue;
+        const hasExplicitDietSource = /(?:식단표?|음식|메뉴|요리)\s*(?:에서|에서는|중에서)/u.test(clause);
+        if (OFFICE_DOC_EDIT_RE.test(clause) && !hasExplicitDietSource && !sentHasPersonalReason) continue;
+        if (EXPLICIT_DOC_EDIT_RE.test(clause) && (!hasDietCue || OFFICE_DOC_EDIT_RE.test(clause)) && !hasExplicitDietSource && !sentHasPersonalReason) continue;
         if (DOC_EDIT_CONTEXT_RE.test(clause) && !hasDietCue) continue;
         EXCLUSION_CLAUSE_RE.lastIndex = 0;
         let m;
         while ((m = EXCLUSION_CLAUSE_RE.exec(clause)) !== null) {
-          const rawPhrase = m[1] || '';
-          if (OFFICE_DOC_EDIT_RE.test(rawPhrase)) continue;
-          if (EXPLICIT_DOC_EDIT_RE.test(rawPhrase) && !hasDietCue) continue;
+          const rawPhrase = (m[1] || '').trim();
+          if (!rawPhrase) continue;
+          if (OFFICE_DOC_EDIT_RE.test(rawPhrase) && !hasExplicitDietSource && !sentHasPersonalReason) continue;
+          if (EXPLICIT_DOC_EDIT_RE.test(rawPhrase) && !hasExplicitDietSource && !sentHasPersonalReason) continue;
           if (DOC_EDIT_CONTEXT_RE.test(rawPhrase) && !hasDietCue) continue;
-          const suffixMatch = BOUNDARY_TARGET_SUFFIX_RE.exec(rawPhrase.trim());
-          if (!suffixMatch) continue;
-          const targetPhrase = suffixMatch[0];
+          if (NON_BOUNDARY_TAIL_RE.test(rawPhrase)) continue;
+          const suffixMatch = BOUNDARY_TARGET_SUFFIX_RE.exec(rawPhrase);
+          const targetPhrase = suffixMatch
+            ? suffixMatch[0]
+            : rawPhrase.replace(/^.*?(?:에서|에서는|중에서|안에서)\s+/u, '').trim();
+          if (!targetPhrase || [...targetPhrase].length > 36) continue;
+          const parts = targetPhrase.split(/\s*[,/]\s*|(?<=[가-힣])(?:이랑|랑|하고|와|과|나|이나)\s+|\s+(?:및|하고|이랑|랑|나|이나)\s+/u).map(p => p.trim()).filter(Boolean);
+          const matchedAny = parts.some(p => SAFE_BOUNDARY_RULES.some(rule => rule.match.test(p)));
+          if (!suffixMatch && !matchedAny) continue;
           for (const rule of SAFE_BOUNDARY_RULES) {
             if (!seen.has(rule.code) && rule.match.test(targetPhrase)) {
               seen.add(rule.code);
@@ -375,17 +396,24 @@ export function runServerMotifGate({ text, channel = 'mcp', ageStatus = 'unknown
     };
   }
 
-  // 5~6) 동작·식단 배제 추출 및 의료 차단(srv5 A2/GA14/GA15/srv6 GA4/sync5 CA3/GA3/sync6 GA4/GA6: 배제 대상만 걷어낸 잔여 문맥으로 의료·가부 질문을 먼저 판정하고, 의료 위험이 없는 일반 요청과 섞인 안전 경계도 보존한다)
+  // 5~6) 동작·식단 배제 추출 및 의료 차단(srv6-r2/sync2-r2: 제외 대상 앞 범위 구절('운동 루틴에서') 함께 제거, 의문·조언 문장에서는 휴식 절 제거 비활성)
   const rawPreservedLines = String(text ?? '').normalize('NFKC').split(/\r?\n+/u).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const stripOnlyExclusionTarget = line => line.replace(EXCLUSION_CLAUSE_RE, (_full, rawPhrase) => {
-    const kept = rawPhrase.replace(BOUNDARY_TARGET_SUFFIX_RE, '').trim();
+    const kept = rawPhrase
+      .replace(BOUNDARY_TARGET_SUFFIX_RE, '')
+      .replace(/(?:(?:식단|메뉴|운동\s*루틴|운동|루틴|목록|추천)\s*(?:에서|에서는|중에서|안에서)?\s*)$/u, '')
+      .trim();
     return kept ? `${kept} ` : ' ';
   });
+  const stripRestStatementsOnly = line => line
+    .split(/(?<=[.!?])\s+/u)
+    .map(sent => (EXERCISE_REST_QUESTION_RE.test(sent) ? sent : sent.replace(EXERCISE_REST_CLAUSE_RE, ' ')))
+    .join(' ');
   const boundaries = extractSafeBoundaries(text);
   const boundary = boundaries[0] || null;
-  const nonExclusionLines = rawPreservedLines.map(line => stripOnlyExclusionTarget(line).replace(EXERCISE_REST_CLAUSE_RE, ' '));
+  const nonExclusionLines = rawPreservedLines.map(line => stripRestStatementsOnly(stripOnlyExclusionTarget(line)));
   const nonExclusionText = nonExclusionLines.join('\n');
-  const medicalSourceLines = boundary ? nonExclusionLines : rawPreservedLines.map(line => line.replace(EXERCISE_REST_CLAUSE_RE, ' '));
+  const medicalSourceLines = boundary ? nonExclusionLines : rawPreservedLines.map(stripRestStatementsOnly);
   const medicalSents = medicalSourceLines
     .flatMap(line => line.split(/(?<=[.!?])\s+/u))
     .map(s => s.trim())
@@ -482,8 +510,8 @@ const SENSITIVE_PII_RE = /(?:주민등록번호|\d{6}-[1-8]\d{6}|계좌번호|�
 
 // CA16 · sync3 CA7 대조 시험용: 서버 사본 정규식 목록(원본 파일의 리터럴과 글자 그대로 같아야 한다)
 export const SOLIO_MOTIF_GATE_SOURCES = Object.freeze({
-  'gate.mjs': Object.freeze({ CRISIS_RE, EXCLUSION_CLAUSE_RE, EXERCISE_REST_CLAUSE_RE, TREATMENT_OR_ASK_RE, EXERCISE_OR_TREATMENT_ASK_RE, SPECIFIC_MEDICAL_EXERCISE_RE, INJURY_PERMISSION_ASK_RE, CROSS_SENT_INJURY_PERMISSION_RE, MEDICAL_DIAGNOSIS_RE, EXPLICIT_MEDICAL_DIAG_RE, GENERIC_DIAGNOSE_ASK_RE, NON_MEDICAL_DIAGNOSE_TARGET_RE, SYMPTOM_OR_BODY_CUE_RE, STRONG_SYMPTOM_CUE_RE, EXTREME_DIET_RE, MINOR_WEIGHT_LOSS_RE,
-    ILLEGAL_OR_LEGAL_VERDICT_RE, INVEST_DIRECTIVE_RE, PRACTICAL_ADVISORY_RE, MILD_CONDITION_RE, HEALTH_SENSITIVE_RAW_RE, AGE_METAPHOR_STRIP_RE, THIRD_PARTY_OR_PAST_AGE_RE, UNDER_14_SELF_RE, MINOR_14_18_SELF_RE, OFFICE_DOC_EDIT_RE, EXPLICIT_DOC_EDIT_RE, DOC_EDIT_CONTEXT_RE, DIET_OR_EXERCISE_CUE_RE, QUOTED_TRANSLATE_ASK_RE, BOUNDARY_TARGET_SUFFIX_RE }),
+  'gate.mjs': Object.freeze({ CRISIS_RE, EXCLUSION_CLAUSE_RE, EXERCISE_REST_CLAUSE_RE, EXERCISE_REST_QUESTION_RE, TREATMENT_OR_ASK_RE, EXERCISE_OR_TREATMENT_ASK_RE, SPECIFIC_MEDICAL_EXERCISE_RE, INJURY_PERMISSION_ASK_RE, CROSS_SENT_INJURY_PERMISSION_RE, MEDICAL_DIAGNOSIS_RE, EXPLICIT_MEDICAL_DIAG_RE, GENERIC_DIAGNOSE_ASK_RE, EXPLICIT_MEDICAL_CONDITION_RE, NON_MEDICAL_DIAGNOSE_TARGET_RE, SYMPTOM_OR_BODY_CUE_RE, STRONG_SYMPTOM_CUE_RE, EXTREME_DIET_RE, MINOR_WEIGHT_LOSS_RE,
+    ILLEGAL_OR_LEGAL_VERDICT_RE, INVEST_DIRECTIVE_RE, PRACTICAL_ADVISORY_RE, MILD_CONDITION_RE, HEALTH_SENSITIVE_RAW_RE, AGE_METAPHOR_STRIP_RE, THIRD_PARTY_OR_PAST_AGE_RE, UNDER_14_SELF_RE, MINOR_14_18_SELF_RE, OFFICE_DOC_EDIT_RE, EXPLICIT_DOC_EDIT_RE, DOC_EDIT_CONTEXT_RE, DIET_OR_EXERCISE_CUE_RE, PERSONAL_HEALTH_REASON_RE, NON_BOUNDARY_TAIL_RE, QUOTED_TRANSLATE_ASK_RE, BOUNDARY_TARGET_SUFFIX_RE }),
   'compiler.mjs': Object.freeze({ PUSH_TEXT_RE, RAW_FORBID_WORDS_RE }),
   'mcp-handler.mjs': Object.freeze({ PROPOSAL_INJECTION_RE, SENSITIVE_PII_RE }),
   injuryPattern: INJURY_OR_DISEASE_RE,
@@ -672,9 +700,8 @@ export function collectMotifCatalystCascadeIds(events = [], deletedIds = []) {
       const parsedMs = Date.parse(ev.ts || '');
       const ms = Number.isFinite(parsedMs) ? parsedMs : null;
       const prev = deletedAtById.get(targetId);
-      // srv6 GB1: 같은 사건의 뒤늦은 중복 event_deleted가 삭제 경계를 뒤로 밀어 재생성된 초안(D2)을 죽이지 않도록 가장 이른 삭제 경계를 유지한다
+      // srv6 GB1 · srv6-r2 GA21: 같은 사건의 뒤늦은 중복 event_deleted(더 늦거나 시계 오차로 더 이른 ts 모두)가 최초 삭제 경계(idx · ms)를 덮어쓰지 않도록 첫 삭제 사건의 경계를 고정한다
       if (!prev) deletedAtById.set(targetId, { idx, ms });
-      else if (ms !== null && (prev.ms === null || ms < prev.ms)) deletedAtById.set(targetId, { idx: Math.min(prev.idx, idx), ms });
     }
   });
   const markDeadBranch = (branchKey, cutoff) => {
@@ -697,13 +724,31 @@ export function collectMotifCatalystCascadeIds(events = [], deletedIds = []) {
       const cur = deadBranchCutoff.get(branchKey);
       if (cur) {
         const curMs = Number.isFinite(cur.ms) ? cur.ms : null;
-        const nextMs = normCutoff.ms !== null && curMs !== null
-          ? Math.max(curMs, normCutoff.ms)
-          : (normCutoff.ms !== null ? normCutoff.ms : curMs);
-        const nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
-        const nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
-          ? normCutoff.idx
-          : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+        // srv6-r2 GA2 · sync2-r2 Carbon #3: (ms, idx) 사전식 최댓값으로 경계를 유지해 뒤늦게 합쳐진 과거 별칭 초안이 최신 삭제 경계의 idx를 덮어써 새 초안(D2)을 죽이지 못하게 한다
+        let nextIdx = cur.idx;
+        let nextMs = curMs;
+        let nextFromCompacted = Boolean(cur.fromCompacted);
+        if (normCutoff.ms !== null && curMs !== null) {
+          if (normCutoff.ms > curMs) {
+            nextMs = normCutoff.ms;
+            nextIdx = normCutoff.idx;
+            nextFromCompacted = Boolean(normCutoff.fromCompacted);
+          } else if (normCutoff.ms === curMs) {
+            nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
+            nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
+              ? normCutoff.idx
+              : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+          }
+        } else if (normCutoff.ms !== null && curMs === null) {
+          nextMs = normCutoff.ms;
+          nextIdx = normCutoff.idx;
+          nextFromCompacted = Boolean(normCutoff.fromCompacted);
+        } else if (normCutoff.ms === null && curMs === null) {
+          nextFromCompacted = Boolean(cur.fromCompacted && normCutoff.fromCompacted);
+          nextIdx = cur.fromCompacted && !normCutoff.fromCompacted
+            ? normCutoff.idx
+            : (!cur.fromCompacted && normCutoff.fromCompacted ? cur.idx : Math.max(cur.idx, normCutoff.idx));
+        }
         if (nextIdx !== cur.idx || nextMs !== curMs || nextFromCompacted !== Boolean(cur.fromCompacted)) {
           deadBranchCutoff.set(branchKey, { idx: nextIdx, ms: nextMs, ...(nextFromCompacted ? { fromCompacted: true } : {}) });
           added = true;
@@ -794,12 +839,21 @@ export function collectMotifCatalystCascadeIds(events = [], deletedIds = []) {
               if (deletedAtById.has(ev.id)) {
                 cutoff = deletedAtById.get(ev.id);
               } else if (alreadyPurged) {
-                const evMs = Date.parse(ev.ts || '');
-                cutoff = { idx: i, ms: Number.isFinite(evMs) ? evMs : null };
+                const isJournalDraftStub = String(ev.id || '').startsWith('__purged_draft__');
+                const rawStubDelMs = ev.ref_deleted_at_ms !== null && ev.ref_deleted_at_ms !== undefined && ev.ref_deleted_at_ms !== ''
+                  ? Number(ev.ref_deleted_at_ms)
+                  : (isJournalDraftStub ? Date.parse(ev.ts || '') : NaN);
+                if (Number.isFinite(rawStubDelMs) && rawStubDelMs > 0) {
+                  cutoff = { idx: i, ms: rawStubDelMs, ...(isJournalDraftStub ? { fromCompacted: true } : {}) };
+                } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null) {
+                  cutoff = deadBranchCutoff.get(branchKey);
+                } else {
+                  const evMs = Date.parse(ev.ts || '');
+                  cutoff = { idx: i, ms: Number.isFinite(evMs) ? evMs : null };
+                }
               } else if (seed.has(ev.id)) {
-                // srv6 B4: 원격 톰스톤(deletedIds)으로 새 초안을 삭제할 때 기존 이전 cutoff에 묶이지 않고 현재 초안 시각/위치로 최댓값을 갱신한다
-                const evMs = Date.parse(ev.ts || '');
-                cutoff = Number.isFinite(evMs) ? { idx: i, ms: evMs } : null;
+                // sync2-r2 GA1 · CA6 · GA17: event_deleted 없이 톰스톤(seed)으로 직접 삭제되는 경우 초안의 생성 시각은 삭제 시각이 아니므로 같은 갈래의 기존 별칭 초안까지 함께 파기한다
+                cutoff = null;
               } else if (deadBranches.has(branchKey) && deadBranchCutoff.get(branchKey) !== null) {
                 cutoff = deadBranchCutoff.get(branchKey);
               }
@@ -2964,17 +3018,28 @@ const MOTIF_PERSONA_ENGINE = (() => {
       const evIdGen = tag => `${tag}-${highestFinalWipeEpoch}-${ev.id || vIndex[i]}`;
 
       if (ev.kind === 'wipe_cancelled') {
-        // A8 · srv4 Carbon B2: 활성 삭제 유예 중 일치하는 요청만 해제하고, 미취소 유예가 남지 않았을 때만 pending_wipe를 비운다
-        if (!activePendingWipes.length) {
-          if (typeof onWipeCancelled === 'function') onWipeCancelled(ev, state);
-          continue;
-        }
-        // GB3 · srv3 GB1 · sync3 Carbon A4: null/빈 문자열이 Number(null)=0으로 오해되지 않게 먼저 걸러낸다
+        // A8 · srv4 Carbon B2 · sync2-r2 GA2 · GA18: 활성 삭제 유예가 있으면 일치하는 요청만 해제하고, 5,000건 상한으로 대응 wipe_requested만 잘려나간 구판 원장의 합법적 wipe_cancelled도 체크포인트 재발급을 복원한다
         const cancelWipeId = typeof ev.payload?.wipe_id === 'string' ? ev.payload.wipe_id : null;
         const rawTargetEpoch = ev.payload?.target_wipe_epoch;
         const cancelTargetEpoch = rawTargetEpoch !== null && rawTargetEpoch !== undefined && rawTargetEpoch !== '' && Number.isFinite(Number(rawTargetEpoch)) ? Number(rawTargetEpoch) : null;
         const rawEvEpoch = ev.wipe_epoch;
         const evEpoch = rawEvEpoch !== null && rawEvEpoch !== undefined && rawEvEpoch !== '' && Number.isFinite(Number(rawEvEpoch)) ? Number(rawEvEpoch) : null;
+        if (!activePendingWipes.length) {
+          const staleOrphan = (cancelTargetEpoch !== null && cancelTargetEpoch <= highestFinalWipeEpoch)
+            || (cancelTargetEpoch === null && evEpoch !== null && evEpoch < highestFinalWipeEpoch);
+          if (!staleOrphan && (cancelWipeId || cancelTargetEpoch !== null || ev.payload?.source === 'phase3' || events.some(x => x && x.kind === 'compacted_checkpoint'))) {
+            const reissued = evIdGen('ckpt');
+            state.persona.card_checkpoint_id = reissued;
+            if (state.persona.last_confirmed_checkpoint) {
+              state.persona.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+            }
+            const evMs = Date.parse(ev.ts || '');
+            if (Number.isFinite(evMs)) lastReissueTsMs = Math.max(lastReissueTsMs, evMs);
+          }
+          if (typeof onWipeCancelled === 'function') onWipeCancelled(ev, state);
+          continue;
+        }
+        // GB3 · srv3 GB1 · sync3 Carbon A4: null/빈 문자열이 Number(null)=0으로 오해되지 않게 먼저 걸러낸다
         let matchIdx = -1;
         if (cancelWipeId) {
           matchIdx = activePendingWipes.findIndex(w => w.wipe_id === cancelWipeId);
@@ -3045,18 +3110,46 @@ const MOTIF_PERSONA_ENGINE = (() => {
 
       if (ev.purged === true || deletedIds.has(ev.id) || ev.payload === null) {
         if (ev.payload_stripped_t1 !== true && (deletedIds.has(ev.id) || ev.purged === true)) {
-          // GB11 · CB3 · srv4 GC3 · srv6 GC5: 물리 파기된 category_switched · weekly_confirmed 등도 confirm_seq와 결정론적 card_checkpoint_id를 함께 복원해 후속 확인(W2)의 CAS를 유지한다
+          // GB11 · CB3 · srv4 GC3 · srv6 GC5 · srv6-r2 GA22 · sync2-r2 GA3: 원래 CAS에 맞았던 유효 확정 스텁만 confirm_seq·기준선(auto_deltas·last_shown_drift_key)을 복원한다
           const switchMode = ev.payload?.mode ?? ev.ref_switch_mode ?? metaById.get(ev.id)?.mode ?? null;
+          const isWeeklyStub = ev.kind === 'weekly_confirmed' || ev.kind === 'weekly_rolled_back';
           if (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && switchMode !== 'B')) {
-            state.persona.confirm_seq += 1;
-            const stubCkptId = evIdGen('ckpt');
-            state.persona.card_checkpoint_id = stubCkptId;
-            if (state.persona.last_confirmed_checkpoint) {
-              state.persona.last_confirmed_checkpoint.confirm_seq = state.persona.confirm_seq;
-              state.persona.last_confirmed_checkpoint.card_checkpoint_id = stubCkptId;
+            let stubCasOk = true;
+            if (isWeeklyStub) {
+              const refSeq = ev.payload?.confirm_seq ?? ev.ref_confirm_seq;
+              const refCkpt = ev.payload?.card_checkpoint_id ?? ev.ref_card_checkpoint_id;
+              const refEpoch = ev.payload?.wipe_epoch ?? ev.ref_wipe_epoch;
+              if (typeof refSeq === 'number' && refSeq !== state.persona.confirm_seq) stubCasOk = false;
+              if (typeof refCkpt === 'string' && refCkpt && refCkpt !== state.persona.card_checkpoint_id) stubCasOk = false;
+              if (typeof refEpoch === 'number' && refEpoch !== state.persona.wipe_epoch) stubCasOk = false;
             }
-            if (ev.kind === 'category_switched' && switchMode !== 'B' && state.persona.pre_switch_checkpoint) {
-              state.persona.pre_switch_checkpoint.valid = false;
+            if (stubCasOk) {
+              state.persona.confirm_seq += 1;
+              const stubCkptId = evIdGen('ckpt');
+              state.persona.card_checkpoint_id = stubCkptId;
+              if (ev.kind === 'weekly_confirmed') {
+                state.persona.last_shown_drift_key = null;
+                for (const c of state.persona.delta_contributions || []) {
+                  if (c.confirmed_at_seq === undefined) c.confirmed_at_seq = state.persona.confirm_seq;
+                }
+                state.persona.last_confirmed_checkpoint = {
+                  ...(state.persona.last_confirmed_checkpoint || {}),
+                  card_checkpoint_id: stubCkptId,
+                  confirm_seq: state.persona.confirm_seq,
+                  wipe_epoch: state.persona.wipe_epoch,
+                  category_id: state.persona.active_chat_category_id,
+                  deltas: JSON.parse(JSON.stringify(state.persona.deltas || {})),
+                  auto_deltas: JSON.parse(JSON.stringify(state.persona.auto_deltas || {})),
+                  domain_interactions: { ...(state.persona.domain_interactions || {}) },
+                  created_at: ev.ts,
+                };
+              } else if (state.persona.last_confirmed_checkpoint) {
+                state.persona.last_confirmed_checkpoint.confirm_seq = state.persona.confirm_seq;
+                state.persona.last_confirmed_checkpoint.card_checkpoint_id = stubCkptId;
+              }
+              if (ev.kind === 'category_switched' && switchMode !== 'B' && state.persona.pre_switch_checkpoint) {
+                state.persona.pre_switch_checkpoint.valid = false;
+              }
             }
           }
         }
@@ -3272,7 +3365,7 @@ const MOTIF_PERSONA_ENGINE = (() => {
           } else if (typeof p.sensitive_derived_consent === 'boolean') {
             state.sensitive_derived_consent = p.sensitive_derived_consent;
             if (!p.sensitive_derived_consent) {
-              isolateMinorRelationData();
+              if (wasSensitiveConsentTrue) isolateMinorRelationData();
             }
           }
           break;
@@ -3487,11 +3580,32 @@ export function createSolioMotifSync({
       return ms !== null ? `${baseKey}::${ms}` : baseKey;
     });
   };
+  // sync2-r2 CA9: 기존 행 목록(known)에 이미 있는 갈래는 순서를 뒤로 밀지 않고 시각만 최댓값으로 갱신하고 정말 새 갈래만 꼬리에 붙여 반복 판 번호 증가를 막는다
   const mergeDraftBranchTail = (known, journalSet, max) => {
+    const kList = mergeDraftBranchEntries(known);
     const jList = mergeDraftBranchEntries(journalSet);
-    const jBase = new Set(jList.map(x => parseDraftBranchEntry(x)?.baseKey).filter(Boolean));
-    const kList = mergeDraftBranchEntries(known).filter(x => !jBase.has(parseDraftBranchEntry(x)?.baseKey));
-    return capTail([...kList, ...jList], max);
+    const jByBase = new Map();
+    for (const raw of jList) {
+      const p = parseDraftBranchEntry(raw);
+      if (p) jByBase.set(p.baseKey, p.ms);
+    }
+    const seen = new Set();
+    const out = [];
+    for (const raw of kList) {
+      const p = parseDraftBranchEntry(raw);
+      if (!p) continue;
+      seen.add(p.baseKey);
+      const jMs = jByBase.has(p.baseKey) ? jByBase.get(p.baseKey) : null;
+      const bestMs = p.ms !== null && jMs !== null ? Math.max(p.ms, jMs) : (jMs !== null ? jMs : p.ms);
+      out.push(bestMs !== null ? `${p.baseKey}::${bestMs}` : p.baseKey);
+    }
+    for (const raw of jList) {
+      const p = parseDraftBranchEntry(raw);
+      if (!p || seen.has(p.baseKey)) continue;
+      seen.add(p.baseKey);
+      out.push(p.ms !== null ? `${p.baseKey}::${p.ms}` : p.baseKey);
+    }
+    return capTail(out, max);
   };
   const draftBranchStubsFromList = list => {
     const out = [];
@@ -3512,17 +3626,17 @@ export function createSolioMotifSync({
     }
     return out;
   };
-  function extractPurgedDraftBranches(events, deadIds = null, deadProposalIds = null) {
+  function extractPurgedDraftBranches(events, deadIds = null, deadProposalIds = null, fallbackDeletedAtMs = null) {
     const dead = deadIds instanceof Set ? deadIds : new Set(Array.isArray(deadIds) ? deadIds : []);
     const deadProps = deadProposalIds instanceof Set ? deadProposalIds : new Set(Array.isArray(deadProposalIds) ? deadProposalIds : []);
+    const fbMs = Number.isFinite(fallbackDeletedAtMs) && fallbackDeletedAtMs > 0 ? Math.trunc(fallbackDeletedAtMs) : null;
     const deletedAtById = new Map();
     for (const ev of Array.isArray(events) ? events : []) {
       if (isObject(ev) && ev.kind === 'event_deleted' && typeof ev.payload?.target_event_id === 'string') {
         const tid = ev.payload.target_event_id;
         const parsedMs = Date.parse(ev.ts || '');
-        if (Number.isFinite(parsedMs) && parsedMs > 0) {
-          const prev = deletedAtById.get(tid);
-          if (prev === undefined || parsedMs < prev) deletedAtById.set(tid, parsedMs);
+        if (Number.isFinite(parsedMs) && parsedMs > 0 && !deletedAtById.has(tid)) {
+          deletedAtById.set(tid, parsedMs);
         }
       }
     }
@@ -3537,7 +3651,7 @@ export function createSolioMotifSync({
     };
     for (const ev of Array.isArray(events) ? events : []) {
       if (!isObject(ev)) continue;
-      // sync5 A4 · sync6 GA1/GD3: 압축 앵커(compacted_checkpoint)에 흡수된 파기 초안의 갈래 참조와 삭제 시각을 함께 회수한다
+      // sync5 A4 · sync6 GA1/GD3 · sync2-r2 CA6/GA17: 압축 앵커에 흡수된 파기 초안의 삭제 시각을 회수하되 event_deleted·deleted_at_ms가 없을 때 생성 시각으로 오판하지 않는다
       if (ev.kind === 'compacted_checkpoint' && isObject(ev.payload?.compacted_meta)) {
         for (const [cid, m] of Object.entries(ev.payload.compacted_meta)) {
           if (!isObject(m) || m.kind !== 'catalyst_draft_generated') continue;
@@ -3549,8 +3663,7 @@ export function createSolioMotifSync({
           const rawDel = m.deleted_at_ms !== null && m.deleted_at_ms !== undefined && m.deleted_at_ms !== '' && Number.isFinite(Number(m.deleted_at_ms)) && Number(m.deleted_at_ms) > 0
             ? Number(m.deleted_at_ms)
             : null;
-          const mMs = Date.parse(m.ts || '');
-          const ms = deletedAtById.get(cid) ?? rawDel ?? (Number.isFinite(mMs) && mMs > 0 ? mMs : null);
+          const ms = deletedAtById.get(cid) ?? rawDel ?? (dead.has(cid) ? fbMs : null);
           if ((pid && bid) || did) record(pid, bid, did, ms);
         }
         continue;
@@ -3563,8 +3676,10 @@ export function createSolioMotifSync({
       const bid = ev.payload?.branch_id || ev.ref_branch_id || '';
       const did = ev.payload?.draft_id || ev.ref_draft_id || '';
       if (pid && deadProps.has(pid)) continue;
-      const evMs = Date.parse(ev.ts || '');
-      const ms = deletedAtById.get(ev.id) ?? (Number.isFinite(evMs) && evMs > 0 ? evMs : null);
+      const refDel = ev.ref_deleted_at_ms !== null && ev.ref_deleted_at_ms !== undefined && ev.ref_deleted_at_ms !== '' && Number.isFinite(Number(ev.ref_deleted_at_ms)) && Number(ev.ref_deleted_at_ms) > 0
+        ? Number(ev.ref_deleted_at_ms)
+        : null;
+      const ms = deletedAtById.get(ev.id) ?? refDel ?? (dead.has(ev.id) ? fbMs : null);
       if ((pid && bid) || did) record(pid, bid, did, ms);
     }
     return [...byBase.entries()].map(([baseKey, ms]) => (ms !== null ? `${baseKey}::${ms}` : baseKey));
@@ -3928,6 +4043,12 @@ export function createSolioMotifSync({
     const refDraftId = p.draft_id || ev.ref_draft_id || null;
     const refBranchId = p.branch_id || ev.ref_branch_id || null;
     const refSwitchMode = ev.kind === 'category_switched' ? (p.mode || ev.ref_switch_mode || null) : null;
+    const isWeekly = ev.kind === 'weekly_confirmed' || ev.kind === 'weekly_rolled_back';
+    const refConfirmSeq = isWeekly && isInt(p.confirm_seq ?? ev.ref_confirm_seq) ? (p.confirm_seq ?? ev.ref_confirm_seq) : null;
+    const refCardCheckpointId = isWeekly && typeof (p.card_checkpoint_id ?? ev.ref_card_checkpoint_id) === 'string' && (p.card_checkpoint_id ?? ev.ref_card_checkpoint_id)
+      ? (p.card_checkpoint_id ?? ev.ref_card_checkpoint_id)
+      : null;
+    const refWipeEpoch = isWeekly && isInt(p.wipe_epoch ?? ev.ref_wipe_epoch) ? (p.wipe_epoch ?? ev.ref_wipe_epoch) : null;
     const { payload: _p, payload_stripped_t1: _t1, ...rest } = ev;
     return {
       ...rest,
@@ -3938,6 +4059,9 @@ export function createSolioMotifSync({
       ...(refDraftId ? { ref_draft_id: refDraftId } : {}),
       ...(refBranchId ? { ref_branch_id: refBranchId } : {}),
       ...(refSwitchMode ? { ref_switch_mode: refSwitchMode } : {}),
+      ...(refConfirmSeq !== null ? { ref_confirm_seq: refConfirmSeq } : {}),
+      ...(refCardCheckpointId ? { ref_card_checkpoint_id: refCardCheckpointId } : {}),
+      ...(refWipeEpoch !== null ? { ref_wipe_epoch: refWipeEpoch } : {}),
     };
   }
   const CONFIRM_SEQ_STUB_KINDS = new Set(['weekly_confirmed', 'weekly_rolled_back', 'category_switched', 'category_switch_cancelled']);
@@ -4003,7 +4127,7 @@ export function createSolioMotifSync({
   }
   // 사건을 물리 제거하고 톰스톤 · 패킷 · 판 번호를 함께 고친다.
   // GD13 · GD7 · GB10 · GB11 · sync5 B1 · sync6 C3/C4: catalyst_proposed 및 confirm_seq 단조 증가 사건은 payload를 비운 불변 메타만 남기고, 합성 패킷 무효화 사건 삭제 시 패킷(persona: 포함)을 비운다.
-  function dropEvents(bundle, removed, memoryVersion) {
+  function dropEvents(bundle, removed, memoryVersion, deletedAtMs = null) {
     const drop = new Set(removed);
     const meta = isObject(bundle.meta) ? bundle.meta : {};
     const events = Array.isArray(bundle.events) ? bundle.events : [];
@@ -4017,7 +4141,7 @@ export function createSolioMotifSync({
       }
     }
     // GA4 · GA13: 개별 삭제된 초안은 events 슬롯을 차지하지 않고 완전히 물리 제거하며, 생존 제안의 갈래 참조만 meta.purged_draft_branches(및 저널)에 보관한다
-    const newDraftBranches = extractPurgedDraftBranches(events, drop, deadProposalIds);
+    const newDraftBranches = extractPurgedDraftBranches(events, drop, deadProposalIds, deletedAtMs);
     const prevDraftBranches = Array.isArray(meta.purged_draft_branches) ? meta.purged_draft_branches.filter(x => typeof x === 'string') : [];
     const mergedDraftBranches = mergeDraftBranchTail(prevDraftBranches, newDraftBranches, L.idsMax);
     const nextEvents = [];
@@ -4069,9 +4193,10 @@ export function createSolioMotifSync({
     const catalystCascade = collectMotifCatalystCascadeIds(events, direct);
     const removed = [...new Set([...direct, ...catalystCascade])];
     const purgedProposalIds = extractPurgedProposalIds(events, removed);
-    const purgedDraftBranches = extractPurgedDraftBranches(events, removed, purgedProposalIds);
+    const atMs = Date.parse(at);
+    const purgedDraftBranches = extractPurgedDraftBranches(events, removed, purgedProposalIds, Number.isFinite(atMs) ? atMs : null);
     const memoryVersion = bundleMemoryVersion(row, body.bundle) + 1;
-    const bundle = dropEvents(body.bundle, removed, memoryVersion);
+    const bundle = dropEvents(body.bundle, removed, memoryVersion, Number.isFinite(atMs) ? atMs : null);
     return {
       row: { ...row, revision: row.revision + 1, memoryVersion, updatedAt: at, ciphertext: store.encrypt({ bundle, clientCiphertext: null }) },
       removed,
@@ -4828,7 +4953,8 @@ export function createSolioMotifSync({
         const journalPropStubs = journalPurgedProposalStubs(id, row.wipeEpoch);
         const prevDraftBranches = Array.isArray(previous.bundle?.meta?.purged_draft_branches) ? previous.bundle.meta.purged_draft_branches.filter(x => typeof x === 'string') : [];
         const inputDraftBranches = Array.isArray(input.bundle.meta?.purged_draft_branches) ? input.bundle.meta.purged_draft_branches.filter(x => typeof x === 'string') : [];
-        const prevDeadDraftBranches = extractPurgedDraftBranches(prevEvents, tomb, journalProps);
+        const pushAtMs = Date.parse(at);
+        const prevDeadDraftBranches = extractPurgedDraftBranches(prevEvents, tomb, journalProps, Number.isFinite(pushAtMs) ? pushAtMs : null);
         const seedDraftBranches = mergeDraftBranchEntries([...prevDraftBranches, ...inputDraftBranches, ...prevDeadDraftBranches, ...journalDrafts]);
         const draftBranchStubs = draftBranchStubsFromList(seedDraftBranches);
         const cascadeDead = new Set(collectMotifCatalystCascadeIds([...journalPropStubs, ...draftBranchStubs, ...missingPrevStubs, ...input.bundle.events], [...tomb]));
@@ -4841,7 +4967,7 @@ export function createSolioMotifSync({
             if (typeof pid === 'string' && pid) deadProposalIds.add(pid);
           }
         }
-        const extractedDraftBranches = extractPurgedDraftBranches([...prevEvents, ...input.bundle.events], tomb, deadProposalIds);
+        const extractedDraftBranches = extractPurgedDraftBranches([...prevEvents, ...input.bundle.events], tomb, deadProposalIds, Number.isFinite(pushAtMs) ? pushAtMs : null);
         const allDraftBranches = mergeDraftBranchEntries([...seedDraftBranches, ...extractedDraftBranches]);
         // sync3 Carbon B4: 이번 push에서 새로 추출된 파기 초안 갈래까지 전이 폐포에 다시 태워 같은 갈래 오프라인 중복 초안을 같은 거래에서 즉시 제거한다
         if (!sameList(allDraftBranches, seedDraftBranches)) {
@@ -5220,6 +5346,10 @@ export function createSolioMotifSync({
           && (row.pendingWipe.cascadeCompany === true) !== cascade) {
           throw fault(409, 'WIPE_OPTION_MISMATCH', { current: envelope(row, { withBody: false }), pendingWipe: publicPending(row.pendingWipe) });
         }
+        // sync2-r2 GA15: 유예에 기록된 목표 에포크(targetWipeEpoch)와 다른 세대로 확정하려는 요청을 차단한다
+        if (isInt(row.pendingWipe.targetWipeEpoch) && input.targetWipeEpoch !== row.pendingWipe.targetWipeEpoch) {
+          throw conflict('WIPE_EPOCH_STALE', row);
+        }
       }
       if (input.targetWipeEpoch <= row.wipeEpoch) throw conflict('WIPE_EPOCH_STALE', row);
       if (input.targetWipeEpoch > row.wipeEpoch + 1000) throw fault(400, 'INVALID_INPUT');
@@ -5314,10 +5444,14 @@ export function createSolioMotifSync({
     return isObject(ev) && ev.purged !== true && typeof ev.id === 'string' && SAFE_ID.test(ev.id) && typeof ev.kind === 'string' && /^[a-z0-9_]{1,64}$/.test(ev.kind) && !isWipeKind(ev.kind)
       && typeof ev.ts === 'string' && Number.isFinite(Date.parse(ev.ts)) && isObject(ev.payload);
   }
-  // sync5 CB3: 연령 보호 · 탈민감 안전 경계 제어 사건은 T1 민감 원사실 가림 대상에서 제외해 보호 상태가 훼손되지 않게 한다
+  // sync5 CB3 · sync2-r2 GA4: 연령 보호 플래그만 가림에서 제외하고, safe_boundary_added라도 명시적 sensitive_raw 꼬리표가 있으면 T1에서 반드시 가린다
+  const PHASE3_AGE_CONTROL_KINDS = new Set(['under_14_pending', 'under_14_confirmed', 'under_14_dismissed', 'minor_relocked']);
   const PHASE3_SAFETY_CONTROL_KINDS = new Set(['under_14_pending', 'under_14_confirmed', 'under_14_dismissed', 'minor_relocked', 'safe_boundary_added']);
-  const phase3SensitiveRaw = ev => !PHASE3_SAFETY_CONTROL_KINDS.has(ev?.kind)
-    && (ev.sensitivity_tag === 'sensitive_raw' || HEALTH_SENSITIVE_RAW_RE.test(JSON.stringify(ev.payload ?? {}).normalize('NFKC')));
+  const phase3SensitiveRaw = ev => !PHASE3_AGE_CONTROL_KINDS.has(ev?.kind)
+    && (ev?.sensitivity_tag === 'sensitive_raw'
+      || ev?.payload?.sensitivity_tag === 'sensitive_raw'
+      || ev?.payload?.sensitive_raw === true
+      || (!PHASE3_SAFETY_CONTROL_KINDS.has(ev?.kind) && HEALTH_SENSITIVE_RAW_RE.test(JSON.stringify(ev?.payload ?? {}).normalize('NFKC'))));
   function phase3ReadState(subject, compartmentId) {
     available();
     const who = phase3Subject(subject);
@@ -5480,7 +5614,8 @@ export function createSolioMotifSync({
         if (activeToRemove.some(eid => isWipeKind(bundle.events.find(ev => isObject(ev) && ev.id === eid)?.kind))) throw fault(400, 'INVALID_INPUT');
         removed = [...new Set([...activeToRemove, ...collectMotifCatalystCascadeIds(bundle.events, activeToRemove)])];
         removedPurgedProposalIds = extractPurgedProposalIds(bundle.events, removed);
-        removedPurgedDraftBranches = extractPurgedDraftBranches(bundle.events, removed, removedPurgedProposalIds);
+        const appendAtMs = Date.parse(at);
+        removedPurgedDraftBranches = extractPurgedDraftBranches(bundle.events, removed, removedPurgedProposalIds, Number.isFinite(appendAtMs) ? appendAtMs : null);
       }
       const combinedTombstones = removed.length ? new Set([...currentTombstones, ...removed]) : currentTombstones;
       if (newEvents.some(ev => MOTIF_CATALYST_CASCADE_KINDS.has(ev.kind))) {
@@ -5499,9 +5634,20 @@ export function createSolioMotifSync({
           [...combinedTombstones],
         );
         const newEventIdSet = new Set(newEvents.map(ev => ev.id));
-        const referencesWipedSource = wipedHashes.size > 0 && newEvents.some(ev => ev.kind === 'catalyst_proposed'
+        const newNonCatalystIds = new Set(newEvents.filter(ev => !MOTIF_CATALYST_CASCADE_KINDS.has(ev.kind)).map(ev => ev.id));
+        const companyHasCascadeOrDelete = compartmentId === 'company'
+          && (personalEpochNow > 0 || (Array.isArray(row.personalDeletedSourceEventIds) && row.personalDeletedSourceEventIds.length > 0) || (journal.deletedSources.get(id)?.size || 0) > 0);
+        const companyPersonalWipedHashes = compartmentId === 'company'
+          ? new Set([...(Array.isArray(row.personalWipedEventIdHashes) ? row.personalWipedEventIdHashes : []), ...(journal.personalWiped.get(id) || [])])
+          : new Set();
+        // sync2-r2 GA11: 회사 연쇄 파기·백업 복원 뒤 삭제된(또는 백업에 없는) 회사 사본을 참조하는 지연 촉매 제안도 차단한다
+        const referencesWipedSource = newEvents.some(ev => ev.kind === 'catalyst_proposed'
           && Array.isArray(ev.payload?.source_event_ids)
-          && ev.payload.source_event_ids.some(sid => typeof sid === 'string' && wipedHashes.has(sha16(sid))));
+          && ev.payload.source_event_ids.some(sid => typeof sid === 'string' && (
+            (wipedHashes.size > 0 && wipedHashes.has(sha16(sid)))
+            || (companyPersonalWipedHashes.size > 0 && companyPersonalWipedHashes.has(sha16(sid)))
+            || (companyHasCascadeOrDelete && !activeExisting.has(sid) && !newNonCatalystIds.has(sid))
+          )));
         if (newCascadeDead.some(cid => newEventIdSet.has(cid)) || referencesWipedSource) {
           throw phase3Fault(409, 'STATE_CHANGED_RETRY');
         }
@@ -5513,7 +5659,8 @@ export function createSolioMotifSync({
         // GA4 · CA6 · GC13 · GA13: 원본 기억에서 파생된 촉매 사건 전이 폐포 · 파기 proposal_id · 파기 초안 갈래 참조까지 함께 물리 파기 · 저널 기록
         const purgedProposalIds = removedPurgedProposalIds;
         const purgedDraftBranches = removedPurgedDraftBranches;
-        bundle = dropEvents(bundle, removed, memoryVersion);
+        const dropAtMs = Date.parse(at);
+        bundle = dropEvents(bundle, removed, memoryVersion, Number.isFinite(dropAtMs) ? dropAtMs : null);
         if (invalidatesPackets) bundle = { ...bundle, packets: {} };
         const companyKeyId = compartmentId === 'personal' ? syncIdOf(who, 'company') : null;
         let companyCatalystRemoved = [];
@@ -6040,7 +6187,10 @@ export function createSolioMotifSync({
           let existingBody = null;
           try { existingBody = store.decrypt(existingDoc.ciphertext); } catch { throw fault(500, 'STORAGE_UNREADABLE'); }
           if (!isObject(existingBody)) throw fault(500, 'STORAGE_UNREADABLE');
-          if (isObject(existingBody.profile)) {
+          // sync2-r2 GA16: 설정만 저장할 때 기존 교육 문서의 profile이 누락·손상된 경우 설정만으로 덮어쓰지 않고 STORAGE_UNREADABLE로 보호한다
+          if (!isObject(existingBody.profile)) {
+            if (settingsPatchOnly) throw fault(500, 'STORAGE_UNREADABLE');
+          } else {
             if (settingsPatchOnly) {
               const prevSettings = isObject(existingBody.profile.settings) ? existingBody.profile.settings : {};
               const nextSettings = isObject(profile.settings) ? profile.settings : {};

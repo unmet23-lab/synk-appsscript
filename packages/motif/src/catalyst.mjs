@@ -378,8 +378,10 @@ const FORBID_STOPWORDS = new Set([
 ]);
 // B4: 한국어 접속·복합 보조사(이나/나/에는/에도/와는/과는)까지 벗겨 금지선 핵심어 누락을 막는다
 const PARTICLE_TAIL_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)$/u;
-// srv5 GB4 · B1: 3글자 이상 차단 주제 잎('고양이', '이야기' 등)의 끝 글자 '이/가' 훼손을 막는 보수적 조사 패턴
-const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑)$/u;
+// srv5 GB4 · B1 · srv6-r2 CA3/GA10: 3글자 이상 차단 주제 잎('고양이', '이야기')의 끝 '이/가'를 보존하면서 복합 보조사('이나' 포함)를 정확히 벗긴다
+const TOPIC_LEAF_LONG_PARTICLE_RE = /(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나)$/u;
+// srv6-r2 CA8/GA11: 대문자 약어 예외는 일반 영문 불용어/축약어(DON, TALK, TO, ME, ABOUT)를 배제하고 명시적 2글자 기술·업무 약어만 대소문자 구분 보존한다
+const EXPLICIT_UPPER_ACRONYMS = new Set(['IT', 'AI', 'HR', 'PR', 'QA', 'UI', 'UX', 'VR', 'AR', 'DB', 'OS', 'IP', 'ML', 'DL', 'BI', 'PM', 'CS', 'IR']);
 const SINGLE_CHAR_PARTICLE_TAIL = '(?:으로는|에서는|에게는|이라도|까지는|에는|에도|와는|과는|으로|에서|에게|한테|까지|부터|처럼|보다|이랑|이나|은|는|이|가|을|를|에|도|만|의|로|와|과|랑|나)?';
 // srv6 GB2: 끝 글자가 '이/가/리/기' 등인 3글자 이상 보통명사는 조사 탈락 대상에서 보호한다('고양이' -> '고양' 오훼손 차단)
 const LONG_PRESERVE_NOUNS = new Set([
@@ -424,13 +426,20 @@ export function extractForbiddenKeywords(state) {
   const analyzeToken = (rawTok, { preserveTopicLeaf = false, isUpperAcronym = false } = {}) => {
     const kw = [];
     const sk = [];
-    const tok = String(rawTok || '').toLowerCase();
-    if (!tok || (!isUpperAcronym && FORBID_STOPWORDS.has(tok))) return { kw, sk };
+    const rawStr = String(rawTok || '');
+    const explicitAcronym = isUpperAcronym && EXPLICIT_UPPER_ACRONYMS.has(rawStr);
+    const tok = rawStr.toLowerCase();
+    if (!tok) return { kw, sk };
+    if (explicitAcronym) {
+      kw.push(rawStr);
+      return { kw, sk };
+    }
+    if (FORBID_STOPWORDS.has(tok)) return { kw, sk };
     const chars = [...tok];
     let word = tok;
     if (chars.length === 2) {
-      // CB1 · srv3 GB4 · srv5 CB3 · srv6 CB2/GB4: 대문자 약어(IT 등)와 TWO_CHAR_PRESERVE_NOUNS는 불용어+조사 판정보다 먼저 보존한다
-      if (!isUpperAcronym && !TWO_CHAR_PRESERVE_NOUNS.has(tok)) {
+      // CB1 · srv3 GB4 · srv5 CB3 · srv6 CB2/GB4: TWO_CHAR_PRESERVE_NOUNS는 불용어+조사 판정보다 먼저 보존한다
+      if (!TWO_CHAR_PRESERVE_NOUNS.has(tok)) {
         const prev = chars[0];
         const last = chars[1];
         if (isHangul(prev)) {
@@ -485,18 +494,19 @@ export function extractForbiddenKeywords(state) {
         }
       }
       if ([...stem].length >= 1) {
-        if (!isUpperAcronym && FORBID_STOPWORDS.has(stem)) return { kw, sk };
+        if (FORBID_STOPWORDS.has(stem)) return { kw, sk };
         word = stem;
       }
     }
-    if (!isUpperAcronym && FORBID_STOPWORDS.has(word)) return { kw, sk };
+    if (FORBID_STOPWORDS.has(word)) return { kw, sk };
     if ([...word].length >= 2) kw.push(word);
     else if ([...word].length === 1 && /\p{L}/u.test(word)) sk.push(word);
     return { kw, sk };
   };
-  // srv6 B2 · GB3 · GB4 · CB1: 영문 축약형·소유격('don\'t', 'Valentine\'s')의 1글자 잔여 조각을 제거하고 대문자 약어('IT')의 원표기를 보존한다
+  // srv6 B2 · GB3 · GB4 · CB1 · srv6-r2 GA11: 영문 부정 축약형('DON\'T', 'can\'t')은 아예 소문자 합체('dont')로 정규화해 불용어 처리하고, 소유격 잔여 조각을 제거한다
   const splitRawTokens = line => String(line)
     .normalize('NFKC')
+    .replace(/\b([A-Za-z]+)n['’]t\b/giu, (_, base) => `${base.toLowerCase()}nt`)
     .replace(/(?<=[A-Za-z])['’](?:s|t|m|d|ll|re|ve)(?![A-Za-z])/giu, '')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
@@ -563,16 +573,22 @@ function templateCorpus(t) {
 
 const ASCII_WORD_RE = /^[a-z0-9]+$/i;
 const hitsForbidden = (text, forbid) => {
-  const norm = String(text ?? '').normalize('NFKC').toLowerCase();
+  const rawNorm = String(text ?? '').normalize('NFKC');
+  const norm = rawNorm.toLowerCase();
   if (!norm) return false;
-  // GB3 · CB2 · GD10 · GE7 · GB8 · srv3 GB5 · srv5 CB4: 한 글자 금지 주제('돈', '술', '살', '빚')는 경계+조사, 영문 키워드는 영숫자 단어 경계로 매칭한다
+  // GB3 · CB2 · GD10 · GE7 · GB8 · srv3 GB5 · srv5 CB4 · srv6-r2 CA8: 한 글자 금지 주제는 경계+조사, 대문자 전용 약어('IT')는 대문자 단어 경계, 일반 영문 키워드는 영숫자 단어 경계로 매칭한다
   const hitSingle = ch => {
     const escaped = String(ch).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(?:^|[\\s,.!?("'\\u201C\\u201D\\u2018\\u2019·•\\[<「『/:-])${escaped}${SINGLE_CHAR_PARTICLE_TAIL}(?=$|[\\s,.!?)"'\\u201C\\u201D\\u2018\\u2019·•\\]>」』/:-])`, 'iu').test(norm);
   };
   const hitWord = tok => {
-    const t = String(tok ?? '').normalize('NFKC').toLowerCase();
-    if (!t) return false;
+    const rawTok = String(tok ?? '').normalize('NFKC');
+    if (!rawTok) return false;
+    if (EXPLICIT_UPPER_ACRONYMS.has(rawTok)) {
+      const esc = rawTok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?<![A-Za-z0-9])${esc}(?![A-Za-z0-9])`).test(rawNorm);
+    }
+    const t = rawTok.toLowerCase();
     if ([...t].length === 1) return hitSingle(t);
     if (ASCII_WORD_RE.test(t)) {
       const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
