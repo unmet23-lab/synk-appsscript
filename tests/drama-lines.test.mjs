@@ -109,7 +109,8 @@ test('접힌 기록 · 다른 게임 · 빈 입력', () => {
 
 test('누가 무엇을 말하나: 칭찬은 fixed → clean(목표 줄) → heard, 남은 일은 코치 노트 차례', () => {
   assert.equal(GOAL, L7, '목표 줄');
-  assert.deepEqual(NOTE_ORDER, ['ending', 'length', 'missing']);
+  // 부르는 말 노트 둘(12-09, WORLD 그룹 합류)은 판정기 차례대로 맨 앞이다. 1화 줄에는 나지 않는다.
+  assert.deepEqual(NOTE_ORDER, ['call-wrong', 'call-unheard', 'ending', 'length', 'missing']);
   const r = (line, result, kind) => (kind ? { line, result, kind } : { line, result });
   assert.deepEqual(pickLines([r(L6, 'clean'), r(L7, 'fixed', 'length'), r(L8, 'fixed', 'ending')], { goal: GOAL }).praise, r(L7, 'fixed', 'length'), 'fixed는 대본 차례');
   assert.deepEqual(pickLines([r(L6, 'clean'), r(L7, 'clean'), r(L8, 'heard')], { goal: GOAL }).praise, r(L7, 'clean'), 'clean은 목표 줄 먼저');

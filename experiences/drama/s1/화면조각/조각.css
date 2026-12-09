@@ -1,0 +1,145 @@
+/* WORLD 시즌 1 화면 조각(2026-12-09, 장 261207-ACADEMY-world-idol-joins-group, 설계 7절 「화면」).
+   서울행(experiences/seoul-arrival/style.css)의 변수(--sans, --ink, --ink2, --ink3, --line2)와 글꼴을 그대로 쓰고, 없을 때만 같은 값으로 받는다.
+   바닥선은 대표 홈페이지 시안(흑 #0a0a0a와 백 #fff 교차, 1px 헤어라인, 굵기 300 대 700~800)이다.
+   움직임은 투명도와 0.3초 안의 자리 이동뿐이다. 커지는 효과, 화면 전체가 움직이는 효과, 그늘과 빛 번짐, 그러데이션, 둥근 알약, 되풀이 무늬를 두지 않는다. */
+
+.wg{box-sizing:border-box;max-width:100%;font-family:var(--sans,'World Latin','World Cyrillic','World SUIT','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif);font-weight:400;letter-spacing:-.02em;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;font-kerning:normal}
+:where(.wg) *,:where(.wg) *::before,:where(.wg) *::after{box-sizing:border-box}
+/* 초기화는 :where로 겹침 점수를 0으로 두어 아래 조각별 규칙이 늘 이긴다. */
+:where(.wg) :where(h2,h3,p,ol,dl,dd,figure){margin:0;padding:0}
+:where(.wg) :where(ol){list-style:none}
+:where(.wg) :where(img){max-width:100%}
+:where(.wg) :where(button){margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:where(.wg) :where(button:disabled){cursor:default}
+.wg button:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+.wg [hidden]{display:none!important}
+
+.wg-dark{--wg-ink:var(--ink,#FAFAF9);--wg-ink2:var(--ink2,rgba(250,250,249,.76));--wg-ink3:var(--ink3,rgba(250,250,249,.58));--wg-line:var(--line2,rgba(255,255,255,.14));--wg-bg:#0a0a0a;background:#0a0a0a;color:var(--wg-ink)}
+.wg-paper,.wg-dark .wg-doc{--wg-ink:#0a0a0a;--wg-ink2:rgba(10,10,10,.72);--wg-ink3:rgba(10,10,10,.56);--wg-line:rgba(10,10,10,.14);--wg-bg:#fff;background:#fff;color:#0a0a0a}
+
+.wg-help{font-size:14px;line-height:1.55;color:var(--wg-ink2)}
+.wg-tag{font-size:12px;font-weight:600;letter-spacing:0;color:var(--wg-ink3)}
+.wg-error{margin-top:10px;font-size:13px;line-height:1.5;color:var(--wg-ink2)}
+.wg-foot{padding-top:20px}
+.wg-primary{display:block;width:100%;min-height:48px;padding:12px 16px;border-radius:2px;background:var(--wg-ink);color:var(--wg-bg);font-size:16px;font-weight:700;text-align:center;transition:opacity .2s ease}
+.wg-primary:disabled{opacity:.3}
+
+/* 2화 지원서 */
+.wg-apply{padding:28px 20px 24px}
+.wg-apply-head{padding-bottom:20px;border-bottom:1px solid var(--wg-line)}
+.wg-apply-head small{display:block;font-size:12px;font-weight:600;letter-spacing:0;color:var(--wg-ink3)}
+.wg-apply-head h2{margin-top:6px;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-.045em}
+.wg-apply-head p{margin-top:4px;font-size:15px;font-weight:300;color:var(--wg-ink2)}
+.wg-field{padding:20px 0;border-bottom:1px solid var(--wg-line)}
+.wg-field h3,.wg-done h3{font-size:16px;font-weight:700;letter-spacing:-.02em}
+.wg-field .wg-help,.wg-done .wg-help{margin-top:4px}
+.wg-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px;border:1px solid var(--wg-line)}
+.wg-opt{min-height:56px;padding:8px 4px;text-align:center;font-size:17px;font-weight:700;transition:opacity .2s ease}
+.wg-opt+.wg-opt{border-left:1px solid var(--wg-line)}
+.wg-opt small{display:block;margin-top:2px;font-size:12px;font-weight:400;letter-spacing:0;color:var(--wg-ink3)}
+.wg-opt[aria-pressed=true]{background:var(--wg-ink);color:var(--wg-bg)}
+.wg-opt[aria-pressed=true] small{color:inherit;opacity:.72}
+.wg-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:12px}
+.wg-card{display:block;width:100%;min-width:0;padding:14px;border:1px solid var(--wg-line);transition:opacity .2s ease}
+.wg-card[aria-pressed=true]{border-color:var(--wg-ink)}
+.wg-card:disabled:not([aria-pressed=true]){opacity:.4}
+.wg-card>span{display:block}
+.wg-card-top{display:flex!important;justify-content:space-between;align-items:baseline;gap:8px}
+.wg-card-top b{font-size:22px;font-weight:800;letter-spacing:-.045em}
+.wg-card-top small{font-size:12px;font-weight:700;letter-spacing:0}
+.wg-faces{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.wg-face{display:block;min-width:0}
+.wg-face img{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;background:#e9e9e9}
+.wg-face small{display:block;margin-top:4px;font-size:12px;font-weight:600;letter-spacing:0;text-align:center}
+.wg-card-room{display:flex!important;justify-content:space-between;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--wg-line);font-size:14px;font-weight:600;text-align:right}
+.wg-card-room small{flex:none;font-size:13px;font-weight:400;color:var(--wg-ink3);text-align:left}
+.wg-frame{margin-top:10px}
+.wg-frame img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#e9e9e9}
+.wg-done{padding:20px 0}
+.wg-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px;border:1px solid var(--wg-line)}
+.wg-sum div{padding:10px 12px}
+.wg-sum div+div{border-left:1px solid var(--wg-line)}
+.wg-sum dt{font-size:12px;font-weight:600;color:var(--wg-ink3)}
+.wg-sum dd{margin-top:2px;font-size:18px;font-weight:800;letter-spacing:-.03em}
+.wg-cards-one{margin-top:0;max-width:360px}
+
+/* 방 */
+.wg-room{padding-bottom:8px}
+.wg-room-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:16px 16px 12px;border-bottom:1px solid var(--wg-line)}
+.wg-room-head h3{min-width:0;font-size:18px;font-weight:800;letter-spacing:-.035em}
+.wg-room-n{display:flex;flex:none;align-items:baseline;gap:2px;font-size:13px;color:var(--wg-ink2)}
+.wg-count{display:inline-grid;font-size:22px;font-weight:300;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--wg-ink)}
+.wg-n{grid-area:1/1;font-weight:300;opacity:0;transition:opacity .3s ease}
+.wg-n.on{opacity:1}
+.wg-pin{display:flex;align-items:baseline;gap:10px;padding:10px 16px;border-bottom:1px solid var(--wg-line)}
+.wg-pin-body{flex:1;min-width:0;text-align:left}
+.wg-pin-body b{display:block;font-size:14px;font-weight:700}
+.wg-pin-body span{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--wg-ink2)}
+.wg-lines{display:flex;flex-direction:column;gap:14px;padding:16px}
+.wg-line{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:100%}
+.wg-who{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:12px;font-weight:700;letter-spacing:0;color:var(--wg-ink2)}
+.wg-mini{display:block;width:18px;height:auto;aspect-ratio:3/4;object-fit:cover}
+.wg-hit{display:block;max-width:86%;text-align:left}
+.wg-bubble .wg-hit{padding:9px 12px;border:1px solid var(--wg-line);font-size:15px;line-height:1.55;white-space:pre-line}
+.wg-me{align-items:flex-end}
+.wg-me .wg-hit{border-color:var(--wg-ink);background:var(--wg-ink);color:var(--wg-bg)}
+.wg-mean{max-width:86%;margin-top:6px;font-size:13px;line-height:1.55;letter-spacing:0;color:var(--wg-ink3);white-space:pre-line}
+.wg-me .wg-mean{text-align:right}
+.wg-alert{align-items:center;text-align:center}
+.wg-alert .wg-hit{max-width:100%;padding:4px 0;font-size:12.5px;font-weight:600;letter-spacing:0;color:var(--wg-ink3);text-align:center}
+.wg-alert .wg-mean{max-width:100%;margin-top:2px;text-align:center}
+.wg-board,.wg-doc{align-items:stretch;border:1px solid var(--wg-line)}
+.wg-doc-head{display:flex;align-items:baseline;gap:8px;padding:10px 12px;border-bottom:1px solid var(--wg-line)}
+.wg-doc-head b{flex:1;min-width:0;font-size:14.5px;font-weight:700;letter-spacing:-.02em}
+.wg-mean-btn{flex:none;margin-left:auto;padding:2px 0 2px 10px;font-size:12px;font-weight:700;letter-spacing:0;color:var(--wg-ink2)}
+.wg-doc-body{display:block;width:100%;padding:12px;font-size:14.5px;line-height:1.65;white-space:pre-line;text-align:left}
+.wg-board .wg-mean,.wg-doc .wg-mean{max-width:none;margin:0;padding:0 12px 12px}
+
+/* 통화 장면(5화 국제처, 합격 전화의 다리 줄) */
+.wg-call{padding-bottom:4px}
+.wg-call-head{padding:16px 16px 12px;border-bottom:1px solid var(--wg-line)}
+.wg-call-head small{display:block;font-size:12px;font-weight:600;letter-spacing:0;color:var(--wg-ink3)}
+.wg-call-head h3{margin-top:2px;font-size:20px;font-weight:800;letter-spacing:-.04em}
+.wg-call-head p{margin-top:2px;font-size:13px;font-weight:300;color:var(--wg-ink2)}
+.wg-call .wg-who .wg-tag{margin-left:2px;font-weight:600}
+.wg-phone .wg-hit{border-color:var(--wg-ink3)}
+
+/* 멤버 색 */
+.wg-color{padding:20px 16px}
+.wg-color-head small{display:block;font-size:12px;font-weight:600;letter-spacing:0;color:var(--wg-ink3)}
+.wg-color-head h3{margin-top:4px;font-size:20px;font-weight:800;letter-spacing:-.04em}
+.wg-color-head p{margin-top:6px;font-size:14px;line-height:1.55;color:var(--wg-ink2)}
+.wg-swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.wg-swatch{display:block;min-width:0;padding:8px;border:1px solid var(--wg-line);transition:opacity .2s ease}
+.wg-swatch[aria-pressed=true]{border-color:var(--wg-ink)}
+.wg-swatch:disabled:not([aria-pressed=true]){opacity:.3}
+.wg-chip{display:block;width:100%;aspect-ratio:4/3;background:var(--sw)}
+.wg-swatch b{display:block;margin-top:6px;font-size:14px;font-weight:700}
+.wg-color .wg-foot{padding-top:16px}
+
+/* 내 길 */
+.wg-road{padding:16px 20px;border-top:1px solid var(--wg-line);border-bottom:1px solid var(--wg-line)}
+.wg-road h3{font-size:22px;font-weight:800;letter-spacing:-.045em}
+.wg-days{margin-top:10px}
+.wg-days li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--wg-line);font-size:14px}
+.wg-days li b{font-weight:700}
+.wg-days li small{flex:none;font-size:13px;font-weight:300;color:var(--wg-ink2)}
+
+/* 8화 뒤 */
+.wg-after{display:flex;flex-direction:column;align-items:center;gap:22px;padding:44px 20px;text-align:center}
+.wg-after[data-kind=응원봉]{padding:0 0 32px}
+.wg-seats{position:relative;width:100%;margin:0}
+.wg-seats img{display:block;width:100%;height:auto;aspect-ratio:906/620;object-fit:cover}
+.wg-lit{position:absolute;inset:0;background:var(--mc);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.wg-seats .wg-lit-core{position:absolute;inset:0;height:100%}
+.wg-after-line b{display:block;font-size:20px;font-weight:800;letter-spacing:-.04em}
+.wg-after-line small{display:block;margin-top:6px;font-size:13px;color:var(--wg-ink3)}
+.wg-credits{width:100%;max-width:320px}
+.wg-credit-top small{display:block;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--wg-ink3)}
+.wg-credit-top b{display:block;margin-top:6px;font-size:34px;font-weight:800;line-height:1.15;letter-spacing:-.05em}
+.wg-credit-rest{display:grid;gap:16px;margin-top:28px;padding-top:22px;border-top:1px solid var(--wg-line)}
+.wg-credit-rest dt{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--wg-ink3)}
+.wg-credit-rest dd{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:4px;font-size:15px;font-weight:300}
+.wg-credit-title{margin-top:28px;font-size:13px;font-weight:700;color:var(--wg-ink2)}
+
+@media (prefers-reduced-motion:reduce){.wg *{transition:none!important}}

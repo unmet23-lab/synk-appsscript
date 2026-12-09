@@ -379,19 +379,106 @@ test('드라마 대사 — 2~8화 줄의 블라인드 몫에는 줄 갈래 · �
   const t = await tool();
   const eps = [];
   for (const ep of ['ep05', 'ep06', 'ep08']) eps.push((await freshImport(path.join(root, `experiences/drama/s1/${ep}.mjs`))).default);
-  const units = await t.dramaUnits(['s1e05-i3', 's1e05-4', 's1e06-i3-c2', 's1e06-i5-yo', 's1e08-i5'], { episodes: eps });
+  // 12-08 그룹 합류 설계로 5화 꿈 장면은 두 문이 같은 최종 심사(공통 판 · 빈 강의실)가 됐다. 옛 아이돌 판 무대 인사 줄(s1e05-i3)은 없다.
+  // 6화 촬영하는 날도 공통 한 판(옥상 S#12)이 됐다. 옛 아이돌 판 줄(s1e06-i*)은 없다.
+  const units = await t.dramaUnits(['s1e05-a3', 's1e05-4', 's1e06-a3-c2', 's1e06-a8-b2-yo', 's1e06-a1', 's1e08-i4'], { episodes: eps });
   const by = Object.fromEntries(units.map(u => [u.id, u.blind]));
-  assert.equal(by['s1e05-i3'].듣는_사람, 'audience — 무대나 상영 뒤의 관객', '무대 인사는 앞에서 물은 심사위원이 아니라 관객에게 한다');
-  assert.match(by['s1e05-i3'].줄_갈래.join(' '), /고르는 줄 — 학생이 후보 3개 가운데 .*1번째 후보다/);
-  assert.match(by['s1e05-i3'].꿈_판, /^아이돌 판 — 학교 공연장 무대/);
+  assert.match(by['s1e05-a3'].듣는_사람, /^friend — .*장면 인물 하린: /, '최종 심사의 줄은 같이 읽는 하린에게 한다');
+  assert.match(by['s1e05-a3'].줄_갈래.join(' '), /고르는 줄 — 학생이 후보 3개 가운데 .*1번째 후보다/);
+  assert.match(by['s1e05-a3'].꿈_판, /^공통 판 — 빈 강의실, 최종 심사/);
   assert.match(by['s1e05-4'].줄_갈래.join(' '), /서하를 부르는 말\(누나 · 언니 · 선배\)/);
   assert.match(by['s1e05-4'].듣는_사람, /^senior — 선배 · 장면 인물 서하: /);
-  assert.match(by['s1e06-i3-c2'].종류, /새 상황이라 대사 카드 없이/);
-  assert.match(by['s1e06-i3-c2'].줄_갈래.join(' '), /2번째 후보다\(화면에 글 없이 고름 그림만 보인다\)/);
-  assert.match(by['s1e06-i3-c2'].듣는_사람, /장면 인물 수민/);
-  assert.match(by['s1e06-i5-yo'].줄_갈래.join(' '), /존댓말을 고른 학생만/);
-  assert.ok(by['s1e08-i5'].앞_지문 && !('앞_사람_말' in by['s1e08-i5']), '앞 줄이 지문뿐이면 앞_지문으로 보인다');
+  assert.match(by['s1e06-a3-c2'].종류, /새 상황이라 대사 카드 없이/);
+  assert.match(by['s1e06-a3-c2'].줄_갈래.join(' '), /2번째 후보다\(화면에 글 없이 고름 그림만 보인다\)/);
+  assert.match(by['s1e06-a3-c2'].듣는_사람, /장면 인물 상대역 주원/);
+  assert.match(by['s1e06-a3-c2'].꿈_판, /^공통 판 — 학교 영상관 옥상/);
+  assert.match(by['s1e06-a8-b2-yo'].줄_갈래.join(' '), /존댓말을 고른 학생만/);
+  assert.ok(by['s1e06-a1'].앞_지문 && !('앞_사람_말' in by['s1e06-a1']), '앞 줄이 지문뿐이면 앞_지문으로 보인다');
+  // 12-10: 8화 무대 인사는 리더가 나를 소개한 뒤 시작한다. 앞말은 보이지만 듣는 사람은 여전히 객석 전체다.
+  assert.ok(by['s1e08-i4'].앞_사람_말, '리더의 소개가 앞말로 보인다');
+  assert.ok(/장면 인물 관객/.test(by['s1e08-i4'].듣는_사람) && !/리더/.test(by['s1e08-i4'].듣는_사람), '여럿 앞에서 하는 말에는 앞에 말한 인물을 붙이지 않는다');
   for (const u of units) assert.ok(!('명세' in u.blind) && !JSON.stringify(u.blind).includes('"alts"'), `${u.id} 블라인드에 명세가 없다`);
+});
+
+test('드라마 대사 — 부르는 말 표가 있는 줄은 검수 단위 하나로 두고, 판정 시험과 시험 말은 학생 칸 여덟에 펼쳐 판정한다(12-09, GPT 지적 GA6)', async () => {
+  const t = await tool();
+  const ep05 = (await freshImport(path.join(root, 'experiences/drama/s1/ep05.mjs'))).default;
+  const [u] = await t.dramaUnits(['s1e05-8'], { episodes: [ep05] });
+  assert.ok(u.spec.부르는말, '원문 명세에 표가 그대로 있다(검수 지문도 원문 하나로 센다)');
+  const cells = u.blind.부르는_말_칸;
+  assert.equal(cells.length, 8, '블라인드 몫에 학생 칸 여덟이 보인다');
+  assert.deepEqual(cells.map(c => c.칸), ['idol.eonni.rivet', 'idol.hyeong.noctin', 'idol.seonbae.rivet', 'idol.seonbae.noctin', 'actor.eonni.rivet', 'actor.hyeong.noctin', 'actor.seonbae.rivet', 'actor.seonbae.noctin']);
+  for (const c of cells) assert.ok(!c.모범_대사.includes('{호칭}'), `${c.칸} 칸 모범 대사의 호칭 자리가 채워진다`);
+  // 판정 시험: 표가 있어도 던지지 않고(옛 TypeError), 칸마다 모범 대사는 확실한 통과, 받지 않는 호칭은 틀린 호칭 노트다.
+  const rows = t.dramaSpecTests(u.spec);
+  assert.ok(rows.every(r => Array.isArray(r.칸) && r.칸.length), '줄마다 그 결과가 나온 칸을 적는다');
+  for (const r of rows.filter(r => r.무엇 === '모범 대사')) assert.equal(r.결과, '통과 · 확실', `${r.칸.join(',')} 모범 대사`);
+  assert.ok(rows.some(r => /^호칭 「언니」 대신 「형」$/.test(r.무엇) && /^노트 틀린 호칭/.test(r.결과)), '받지 않는 호칭 시험');
+  assert.ok(rows.some(r => /빼기$/.test(r.무엇) && /^노트 호칭이 들리지 않음/.test(r.결과)), '받는 호칭을 뺀 시험');
+  // 시험 말: cell로 고른 칸의 명세로 판정한다. cell이 비었거나 모르는 칸이면 판정하지 않고 막는 문제 bad_cell이다(핵심 검수 GA1 · 카본 A1).
+  const probe = (say, expect, kind, cell) => ({ say, expect, kind, why: '', cell });
+  const got = t.dramaProbeResults(u, [probe('형, 잘 부탁드려요.', 'pass', 'none', 'idol.hyeong.noctin'), probe('형, 잘 부탁드려요.', 'note', 'call-wrong', 'idol.eonni.rivet'),
+    probe('잘 부탁드려요. 내일 세 시에 갈게요.', 'note', 'call-unheard', 'idol.eonni.rivet'), probe('언니, 잘 부탁드려요.', 'pass', 'none', ''), probe('언니, 잘 부탁드려요.', 'pass', 'none', 'actor.seonbae.rivett')]);
+  assert.deepEqual(got.map(g => [g.cell, g.problem]), [['idol.hyeong.noctin', null], ['idol.eonni.rivet', null], ['idol.eonni.rivet', null], ['', 'bad_cell'], ['actor.seonbae.rivett', 'bad_cell']]);
+  assert.ok(t.DRAMA_SERIOUS.includes('bad_cell') && t.dramaBlocking({ role: 'scene' }).includes('bad_cell'), '모르는 칸은 장면 줄과 처음 보는 대사 모두에서 막는다');
+  assert.deepEqual(t.DRAMA_CELL_NAMES, ['none', ...cells.map(c => c.칸)], '검수자 답 꼴의 cell은 none과 여덟 칸 이름만 받는다');
+  // 12-10: 제미나이는 enum의 빈 값을 거절한다. 카본에 보내는 틀 어디에도 빈 값이 없어야 한다.
+  const 빈값 = node => node && typeof node === 'object' && ((Array.isArray(node.enum) && node.enum.includes('')) || Object.values(node).some(빈값));
+  for (const key of Object.keys(t).filter(k => /SCHEMA$/.test(k))) assert.ok(!빈값(t[key]), `${key}에 빈 enum 값이 없다`);
+  // 표가 있는 줄의 상대가 멤버 자리 넷 밖이면(오타, 다른팀리더) 검수 단위를 만들지 않는다(카본 A2).
+  for (const 상대 of ['비쥬얼', '다른팀리더']) assert.throws(() => t.dramaCellSpecs({ ...u.spec, 상대 }), /상대는 리더, 비주얼, 막내, 상대역/);
+  assert.match(got[1].got, /^노트 틀린 호칭\(들은 말 형 · 바라는 말 언니\)/);
+  // 표가 없는 줄은 예전 그대로: 칸이 없고 시험 말에 cell을 붙이지 않는다.
+  const [plain] = await t.dramaUnits(['s1e05-4'], { episodes: [ep05] });
+  assert.ok(!('부르는_말_칸' in plain.blind) && t.dramaSpecTests(plain.spec).every(r => !('칸' in r)));
+  assert.ok(t.dramaProbeResults(plain, [probe('선배, 이거 제가 할게요.', 'pass', 'none', '')]).every(r => !('cell' in r)));
+});
+
+test('드라마 대사 — 부르는 말 표가 있는 줄은 여덟 칸 모두에 시험 말이 있어야 판정이 된다. 한 칸에 몰리면 결과 없음이다(검수 1209-2 GA5)', async () => {
+  const t = await tool();
+  const ep05 = (await freshImport(path.join(root, 'experiences/drama/s1/ep05.mjs'))).default;
+  const [u] = await t.dramaUnits(['s1e05-8'], { episodes: [ep05] });
+  u.ref = 'u001';
+  const cells = u.blind.부르는_말_칸, probe = c => ({ say: c.모범_대사, expect: 'pass', kind: 'none', why: '', cell: c.칸 });
+  const argon = probes => t.effectiveArgon(u, { results: { u001: { verdict: 'pass', summary: '좋다', fixes: [], grammarLevels: [], probes } } });
+  const claude = probes => t.effectiveClaude(u, { u001: { review: { verdict: 'pass', summary: '좋다', fixes: [], grammarLevels: [] }, blind: { probes, reason: '' }, errors: [] } });
+  for (const judge of [argon, claude]) {
+    assert.equal(judge(cells.map(probe)).verdict, 'pass');
+    const 한칸 = judge(Array.from({ length: 4 }, () => probe(cells[0])));
+    assert.equal(한칸.verdict, null);
+    assert.match(한칸.notes, /시험 말이 없는 칸 idol\.hyeong\.noctin, /);
+    assert.match(judge(cells.slice(0, 7).map(probe)).notes, /시험 말이 없는 칸 actor\.seonbae\.noctin\)/);
+  }
+  assert.equal(t.effectiveArgon(u, { results: {} }).verdict, null);
+  // 검수자에게도 같은 규칙을 알린다
+  assert.match(t.argonDramaPrompt([u]).prompt, /여덟 칸 모두 시험 말이 하나 이상/);
+});
+
+test('드라마 대사 — 꿈판이 있는 줄은 검수 단위 하나에 두 문의 모범 대사와 뜻을 보이고, 두 문의 말이 모두 확실히 통과해야 한다(12-10, 6화 a8)', async () => {
+  const t = await tool();
+  const ep06 = (await freshImport(path.join(root, 'experiences/drama/s1/ep06.mjs'))).default;
+  const 순서 = ['s1e06-a8', 's1e06-a8-yo', 's1e06-11'];
+  const units = (await t.dramaUnits(순서, { episodes: [ep06] })).sort((x, y) => 순서.indexOf(x.id) - 순서.indexOf(y.id));
+  for (const u of units.slice(0, 2)) {
+    const 문별 = u.blind.문별_모범_대사;
+    assert.deepEqual(문별.map(d => d.문), ['아이돌', '배우']);
+    assert.notEqual(문별[0].모범_대사, 문별[1].모범_대사);
+    assert.equal(문별[1].모범_대사, u.blind.모범_대사, '꿈판에 없는 문은 줄의 말 그대로다');
+    assert.ok(문별.every(d => d.뜻 && !('명세' in d)));
+    const 모범 = u.specView.판정_시험.filter(r => r.무엇.startsWith('모범 대사'));
+    assert.deepEqual(모범.map(r => [r.무엇, r.말, r.결과]), 문별.map(d => [`모범 대사(${d.문} 문)`, d.모범_대사, '통과 · 확실']));
+    assert.deepEqual(t.dramaModelMisses(u.spec, u.doors), []);
+  }
+  // 한 문의 말만 명세와 어긋나도 검수자의 pass를 받지 않는다
+  const u = { ...units[0], ref: 'u001', doors: units[0].doors.map(d => (d.문 === '아이돌' ? { ...d, 말: '무대에 서요.' } : d)) };
+  assert.deepEqual(t.dramaModelMisses(u.spec, u.doors).map(m => m.말), ['무대에 서요.']);
+  const say = units[0].blind.모범_대사, probes = Array.from({ length: 4 }, () => ({ say, expect: 'pass', kind: 'none', why: '', cell: '' }));
+  const 판정 = unit => t.effectiveArgon(unit, { results: { u001: { verdict: 'pass', summary: '좋다', fixes: [], grammarLevels: [], probes } } });
+  assert.equal(판정({ ...units[0], ref: 'u001' }).verdict, 'pass');
+  assert.equal(판정(u).verdict, 'fix');
+  assert.match(판정(u).notes, /모범 대사가 확실히 통과하지 못함 「무대에 서요\.」/);
+  // 꿈판이 없는 줄은 예전 그대로다
+  assert.ok(!('문별_모범_대사' in units[2].blind) && !('doors' in units[2]));
 });
 
 test('드라마 대사 — 반영: 통과한 줄에만 검수:passed와 검수지문을 달고 못 넘은 줄은 검수 칸을 지우며, 빌더는 지문이 같을 때만 passed로 싣는다(고치면 풀린다)', async () => {

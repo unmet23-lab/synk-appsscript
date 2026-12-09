@@ -16065,6 +16065,32 @@ function readSign(value, name) {
   }
   return { w, s };
 }
+var PROGRESS_TEXT = ["team", "addr", "auditionDoor", "door", "memberColor"];
+var PROGRESS_TIME = ["preShoot", "roomInvite"];
+var PROGRESS_MAP = ["epOpen", "epDone", "roomScenes"];
+var PROGRESS_LIST = ["room", "auditions", "\uBCF4\uB0BC\uC0AC\uAC74"];
+var PROGRESS_FIELDS = Object.freeze([...PROGRESS_TEXT, ...PROGRESS_MAP, ...PROGRESS_TIME, ...PROGRESS_LIST]);
+var rawCopy = (value) => {
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return null;
+  }
+};
+function readProgress(value) {
+  const out = {};
+  for (const k of PROGRESS_TEXT) out[k] = typeof value[k] === "string" && value[k].length <= 40 ? value[k] : null;
+  for (const k of PROGRESS_MAP) {
+    const v = object2(value[k]) ? rawCopy(value[k]) : null;
+    out[k] = object2(v) ? v : {};
+  }
+  for (const k of PROGRESS_TIME) out[k] = time(value[k]) ? value[k] : null;
+  for (const k of PROGRESS_LIST) {
+    const v = Array.isArray(value[k]) ? rawCopy(value[k]) : null;
+    out[k] = Array.isArray(v) ? v : [];
+  }
+  return out;
+}
 function readArrival(value) {
   if (!object2(value) || value.version !== 1) return null;
   const scenes = Array.isArray(value.scenes) ? value.scenes.filter((s) => object2(s) && typeof s.id === "string" && /^[a-z0-9._-]{1,40}$/i.test(s.id) && time(s.at)).slice(-200).map((s) => ({ id: s.id, at: s.at, ...Number.isSafeInteger(s.lines) && s.lines >= 0 && s.lines <= 200 ? { lines: s.lines } : {} })) : [];
@@ -16089,7 +16115,8 @@ function readArrival(value) {
     momAnswer: MOM.has(value.momAnswer) ? value.momAnswer : null,
     momAt: time(value.momAt) ? value.momAt : null,
     issuedAt: time(value.issuedAt) ? value.issuedAt : null,
-    updatedAt: time(value.updatedAt) ? value.updatedAt : null
+    updatedAt: time(value.updatedAt) ? value.updatedAt : null,
+    ...readProgress(value)
   };
 }
 

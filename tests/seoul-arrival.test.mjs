@@ -10,11 +10,11 @@ const ROOT=fileURLToPath(new URL('../',import.meta.url));
 const read=rel=>fs.readFileSync(path.join(ROOT,rel),'utf8');
 const stub=(name,value)=>{if(!(name in globalThis))Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});};
 stub('location',{search:'',hostname:'synk.im'});
-const {readArrival}=await import('../experiences/synk-world-app/seoul-record.mjs');
+const {readArrival,PROGRESS_FIELDS}=await import('../experiences/synk-world-app/seoul-record.mjs');
 const {createLifeProgress}=await import('../experiences/synk-world-app/life-progress.mjs');
 const {spokenOf,stepsDone,STEP_TAGS,EPISODE}=await import('../experiences/synk-world-app/seoul-watch.mjs');
 const {L,sub,TEXT_TABLES}=await import('../experiences/seoul-arrival/strings.mjs');
-const entrySource=read('experiences/synk-world-app/seoul-entry.mjs');
+const entrySource=read('experiences/synk-world-app/seoul-entry.mjs'),app0=read('experiences/seoul-arrival/app.mjs').replace(/\r\n/g,'\n');
 
 test('스위치 상수는 값 하나로 남아 있다', () => {
  assert.match(entrySource,/export const SEOUL_AUTO=(true|false);/);
@@ -197,6 +197,83 @@ test('생활 기록의 칸: 쓰고 읽고, 옛 칸은 지키고, 옛 판 기록�
  assert.equal(third.selectedTutor(),'mongle');
 });
 
+// 시즌 1 진도 칸(그룹 합류 설계 4절): 서울행이 무엇을 저장하든 진도 기록 모듈이 적은 칸이 하나도 빠지지 않는다
+async function progressed(){
+ const m=await import('../experiences/drama/s1/진도기록.mjs');
+ let r=readArrival({version:1,stage:'left',dream:'actor',name:'민',call:'언니',scenes:[{id:'s1e01.wrap',at:1}]});
+ let n=0;const store={판:()=>n,읽기:()=>r,쓰기:(patch,{판})=>{if(판!==n)return false;r=readArrival({...r,...patch});n++;return true;}};
+ for(const [write,...args] of [[m.화열기,'s1e02',{때:10}],[m.지원서내기,{call:'언니'}],[m.화마침,'s1e02',{때:20}]]){const x=m.적기(store,write,...args);assert.equal(x.ok,true,JSON.stringify(x));}
+ return {m,rec:{...r,auditionDoor:'actor',door:'idol',memberColor:'lemon',preShoot:0,roomInvite:30,roomScenes:{'s1e05.room':31},
+  room:[{쪽:'합류',id:'s1e05-r1',때:31,값:null},{쪽:'매일방',id:'d1',때:40,값:{a:[1,'가']}}],auditions:[{자리:'1급',깨짐:true}]}};
+}
+
+test('진도 칸: 칸 이름이 모듈과 같고, 모듈이 적은 값은 읽기와 저장을 거듭해도 그대로다', async () => {
+ const {m,rec}=await progressed();
+ assert.deepEqual([...PROGRESS_FIELDS].sort(),Object.keys(m.진도칸읽기({})).sort(),'모듈이 칸을 더하면 seoul-record.mjs도 더한다');
+ assert.equal(rec.team,'rivet');assert.equal(rec.epOpen.s1e02,10);assert.equal(rec.epDone.s1e02,20);assert.equal(rec.보낼사건.length,1);
+ const again=readArrival(JSON.parse(JSON.stringify(readArrival(rec))));
+ for(const k of PROGRESS_FIELDS)assert.deepEqual(again[k],rec[k],k);
+ assert.deepEqual(m.진도칸읽기(again),m.진도칸읽기(rec));
+ // 칸은 사본이라 읽은 값을 고쳐도 원본이 바뀌지 않는다
+ again.room.push(1);again.epOpen.x=1;assert.equal(rec.room.length,2);assert.equal(rec.epOpen.x,undefined);
+});
+
+test('진도 칸: 꼴이 틀린 칸만 없는 것으로 읽고, 기록이 없던 학생은 빈 칸이다', async () => {
+ const {rec}=await progressed();
+ const bad={team:7,addr:{},auditionDoor:[],door:'x'.repeat(41),memberColor:null,epOpen:[],epDone:'x',preShoot:'3',roomInvite:-1,roomScenes:null,room:{},auditions:'[]',보낼사건:{}};
+ const empty=readArrival({version:1});
+ assert.deepEqual(Object.keys(bad).sort(),[...PROGRESS_FIELDS].sort());
+ for(const [k,v] of Object.entries(bad)){
+  const a=readArrival({...rec,[k]:v});assert.deepEqual(a[k],empty[k],k);
+  for(const other of PROGRESS_FIELDS)if(other!==k)assert.deepEqual(a[other],rec[other],`${k}가 망가져도 ${other}는 남는다`);
+ }
+});
+
+test('진도 칸: 생활 기록에 서울행 값을 저장하고 다시 열어도 남는다', async () => {
+ const {rec}=await progressed(),storage=memoryStorage();
+ const life=createLifeProgress({storage,owner:'guest',now:()=>1000});
+ life.setArrival(rec);life.setArrival({lights:7});life.setArrival({momAnswer:'ok',momAt:5});life.selectTutor('mongle');
+ const a=createLifeProgress({storage,owner:'guest',now:()=>2000}).arrival();
+ assert.equal(a.lights,7);for(const k of PROGRESS_FIELDS)assert.deepEqual(a[k],rec[k],k);
+});
+
+test('부르는 말 값은 서울행 부스, 진도 기록, 팀 정하기가 같다', async () => {
+ const {부르는말}=await import('../experiences/drama/s1/팀정하기.mjs');
+ for(const call of 부르는말)assert.equal(readArrival({version:1,call}).call,call);
+ const shown=[...app0.matchAll(/'(누나|언니|선배)\|(?:남자가|여자가|누구나)'/g)].map(m=>m[1]);
+ assert.deepEqual(shown.sort(),[...부르는말].sort());
+});
+
+// 눌러 본 동작은 tests/seoul-arrival-locks-smoke.mjs(브라우저). 여기서는 화면이 잠금을 스스로 셈하지 않고 모듈의 답을 쓰는지 본다
+test('잠금: 꿈 바꾸기와 부스는 앞 기록을 진도 모듈에 물어 정한다', async () => {
+ const m=await import('../experiences/drama/s1/진도기록.mjs'),{rec}=await progressed();
+ const before={...rec,door:null};
+ assert.equal(m.꿈바꾸기닫힘(readArrival(before)),false);assert.equal(m.꿈바꾸기닫힘(readArrival(rec)),true);assert.equal(m.꿈바꾸기(readArrival(rec),'actor').ok,false);
+ assert.equal(m.부스고정(readArrival(rec)),'언니');assert.equal(m.부스고정(readArrival({version:1,call:'언니'})),null);
+ assert.match(app0,/\$\('#changeDream'\)\.onclick=\(\)=>\{if\(꿈바꾸기닫힘\(held\(\)\)\)\{dreamLocked\(\);return;\}/);
+ assert.match(app0,/const fixed=부스고정\(held\(\)\);/);assert.match(app0,/if\(!fixed&&부스부르는말\(held\(\),k\)\.ok\)\{save\(\{call:k\}\)/);
+ assert.match(app0,/const w=꿈바꾸기\(held\(\),state\.dream\);\n\s*if\(!w\.ok\)/);
+ assert.match(fs.readFileSync(new URL('../experiences/seoul-arrival/style.css',import.meta.url),'utf8'),/\.who \.dream-lock\[hidden\]\{display:none\}/);
+ // 이야기를 다시 볼 때 거울 앞에서도 붙은 문과 다른 물건은 집히지 않고 같은 안내가 보인다
+ assert.match(app0,/if\(꿈바꾸기닫힘\(held\(\)\)&&k!==held\(\)\.door\)\{hint\.textContent=L\(꿈잠김글\);continue;\}\n\s*picks\.forEach\(b=>b\.onclick=null\);\n\s*const D=DREAM\[k\]/);
+});
+
+test('그룹 합류 글: 두 꿈의 장면 이름과 안내가 설계와 같고, 내린 낱말이 화면 글에 없다', () => {
+ const design=read('docs/WORLD_그룹합류_설계_20261207.md');
+ const lines=[...app0.matchAll(/^    line:'([^']+)'/gm)].map(m=>m[1]);assert.equal(lines.length,2);
+ for(const line of lines)assert.ok(design.includes(`「${line}」`),line);
+ const scenes=[...app0.matchAll(/^    scenes:\[([^\]]+)\]/gm)].map(m=>[...m[1].matchAll(/'([^']+)'/g)].map(x=>x[1]));
+ const six=['신인 공개 오디션','2차 오디션','최종 심사','위원장 저녁 자리','일정이 바뀐 날','방송국 인터뷰'];
+ assert.deepEqual(scenes,[[...six,'축제 첫 무대 인사'],[...six,'1화 상영 무대 인사']]);
+ const code=app0.replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,'').replace(/\s\/\/ .*$/gm,'');
+ for(const [name,text] of [['app.mjs',code],['index.html',read('experiences/seoul-arrival/index.html')],['strings.mjs',read('experiences/seoul-arrival/strings.mjs')]])
+  for(const word of ['쇼케이스','영화제','시사회','티저','수민','언제든 바꿀'])assert.ok(!text.includes(word),`${name}: ${word}`);
+ const keys=[...scenes.flat(),...lines,'첫 주연 드라마 상영','엔딩 크레딧 맨 위에 내 이름이 오르는 날','촬영하는 날','시즌 2에서 다시 고를 수 있어요','부르는 말 고정','5화 최종 심사에 붙기 전까지 바꿀 수 있어요.',
+  ...['그룹 활동 일정','촬영 일정','내 일정'].flatMap(n=>[n,`${n} 보기`,`${n}으로`])];
+ for(const lang of ['en','mn'])for(const key of keys)assert.ok(TEXT_TABLES.UI[lang][key],`${lang}: ${key}`);
+ for(const lang of ['ko','en','mn'])assert.ok(L('부르는 말 고정',{call:'언니'},lang).includes('<b>언니</b>'),lang);
+});
+
 test('시범판 끝 읽기: 실제 글(한 · 영 · 몽)에서 말한 줄을 고른다', async () => {
  const strings=read('experiences/drama/pilot/strings.mjs');
  const forms=[...strings.matchAll(/wrapLines: \(n, m\) => `([^`]+)`/g)].map(m=>m[1]);
@@ -320,6 +397,14 @@ test('공개 빌드가 서울행을 싣고 시험 · 설계는 뺀다', () => {
  assert.match(build,/copyTree\(path\.join\(root,'experiences','seoul-arrival'\),'seoul-arrival',/);
  assert.match(build,/qa\\\/\|/);
  assert.match(build,/'seoul-entry\.mjs','seoul-watch\.mjs','seoul-record\.mjs'/);
+ // 진도 기록 모듈: 입구와 서울행이 부르는 주소가 공개 묶음에서 한 자리(drama/s1/)로 모이고, 모듈이 부르는 파일까지 모두 실린다
+ const listed=[...build.matchAll(/for\(const name of \[([^\]]+)\]\)copyFile\(path\.join\(root,'experiences\/drama\/s1',name\)/g)].map(m=>[...m[1].matchAll(/'([^']+)'/g)].map(x=>x[1]))[0];
+ const need=new Set(),walk=name=>{if(need.has(name))return;need.add(name);for(const m of read('experiences/drama/s1/'+name).matchAll(/^import [^;]*from '\.\/([^']+)'/gm))walk(m[1]);};walk('진도기록.mjs');
+ assert.deepEqual([...need].sort(),[...listed].sort());
+ assert.ok(build.includes("text=text.replace(from,\"from './drama/s1/\")"));
+ assert.equal(entrySource.split("from '../drama/s1/").length,2);
+ assert.ok(app0.includes("from '../drama/s1/진도기록.mjs'"));
+ const server=read('experiences/synk-world-app/server.mjs');for(const name of listed)assert.ok(server.includes(`'/drama/s1/${name}'`),name);
 });
 
 test('시범판 파일을 고치지 않았다: 서울행은 부모 쪽에서만 읽는다', () => {

@@ -4,5 +4,6 @@
   "/studio/fit/": ["studio_fit_brief_copy"],
   "/study-abroad/check/": ["path_study_check_copy"],
   "/diagnosis/": ["boss_diagnosis_copy"],
-  "/en/diagnosis/": ["boss_diagnosis_en_copy"]
+  "/en/diagnosis/": ["boss_diagnosis_en_copy"],
+  "/world/": ["world_apply_submit"]
 }

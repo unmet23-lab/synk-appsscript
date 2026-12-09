@@ -129,6 +129,8 @@ const server=http.createServer(async(req,res)=>{
   // 옷 가게(11-05): 가게 모듈 · 글 · 소리 · 손글씨 서체 조각, 봉 끌기 공용 부품.
   else if(['/me2-shop.mjs','/me2-shop.css','/me2-shop-items.mjs','/me2-shop-sound.mjs','/me2-assets/shop-pencil.woff2'].includes(pathname))base=root;
   else if(pathname==='/play-common/drag-rail.js'){base=path.resolve(root,'..');}
+  // 시즌 1 진도 기록 모듈(그룹 합류 설계 4절): 서울행과 서울행 입구가 ../drama/s1/로 부른다. 공개 빌드처럼 모듈 셋만 내고 대본과 명세는 내지 않는다.
+  else if(['/drama/s1/진도기록.mjs','/drama/s1/인물표.mjs','/drama/s1/팀정하기.mjs'].includes(pathname)){base=path.resolve(root,'../drama/s1');pathname=pathname.slice('/drama/s1'.length);}
   else if(['/me2-photo.mjs','/me2-photo.css','/me2-photo-consent.json','/vendor/face-api/face-api.esm.js','/vendor/face-api/tiny_face_detector_model.bin','/vendor/face-api/tiny_face_detector_model-weights_manifest.json'].includes(pathname)||/^\/me2-assets\/[a-z0-9-]+\.webp$/.test(pathname))base=root;
   // Preview-only route (10-14 redesign worktree): the games import ../social-conversion.mjs (shared trial tracking, in progress elsewhere).
   else if(pathname==='/social-conversion.mjs'){base=path.resolve(root,'..');}

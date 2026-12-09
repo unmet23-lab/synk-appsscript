@@ -8,6 +8,8 @@ import {createNameTrace,nameSyllables,signSvg} from './name-trace.mjs';
 import {clubCall,clubWanted} from './club-call.mjs';
 import {FANS,curtainSay,bestSay,faceCount} from './fans.mjs';
 import {fanLine} from './fan-lines.mjs';
+// 2화 이후 진도(팀, 부르는 말, 꿈 문, 오디션)는 진도 기록 모듈만 셈한다. 서울행은 그 답으로 부스, 꿈 바꾸기, 「내 길」 이름과 급을 그린다.
+import {내길이름,꿈바꾸기,꿈바꾸기닫힘,꿈잠김글,부스고정,부스부르는말,화열수있나} from '../drama/s1/진도기록.mjs';
 const HOST=(()=>{try{if(window.parent!==window&&window.parent.location.origin===location.origin)return window.parent.SYNKSeoulHost||null;}catch{}return null;})();
 const A=name=>new URL(`./assets/img/${name}.webp`,import.meta.url).href;
 const CONCERT=new URL('../brand-opening/assets/world-title-concert-port-v3.webp',import.meta.url).href;
@@ -210,7 +212,9 @@ async function narrate(r,text,{hold=null,marks=[]}={}){
   state.seenHint=true;$('#tapHint').classList.remove('on');
   n.classList.add('out');$('#narrSub').classList.add('out');await sleep(380);guard(r);
 }
-const state={dream:'idol',lights:0,best:{},scenes:[],replayOf:null,prologue:false,seenHint:false,name:null,nameEn:null,sign:null,from:null,call:null,look:null,dreamPicked:false,momSeen:false,momAnswer:null,issuedAt:null};
+const state={dream:'idol',lights:0,best:{},scenes:[],replayOf:null,prologue:false,seenHint:false,name:null,nameEn:null,sign:null,from:null,call:null,look:null,dreamPicked:false,momSeen:false,momAnswer:null,issuedAt:null,held:null};
+// held: 저장된 서울행 기록 한 벌(readArrival 꼴). 진도 기록 모듈에 그대로 넘긴다. 이번 판의 꿈과 장면은 state에 따로 있고, 저장하면 held도 맞춰 둔다.
+const held=()=>state.held||{};
 function show(id){if(id==='s-path')ambient(IMG[state.dream+'Goal']);else if(id==='s-gate')ambient(IMG.booth);document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));$('#skipBtn').hidden=!(id==='s-cut'&&!state.prologue);if($('#skipAsk').classList.contains('on'))$('#skipStay').click();}
 
 /* 0 → 1: 입구를 누르면 콘서트가 터지고, 그 화면이 내 방 휴대폰 속이었음이 드러난다 */
@@ -273,16 +277,18 @@ async function prologue(r){
 
 /* ══ 꿈 고르기 ══ */
 // story = 이야기 안에서 고를 때의 한 줄, line = 꿈을 바꿀 때(이야기 밖)의 설명
+// line · scenes · 배우 goal과 goalSub는 그룹 합류 설계 3-8(docs/WORLD_그룹합류_설계_20261207.md). 꿈 장면 일곱은 두 꿈이 여섯을 같이 쓰고 마지막 무대 인사만 다르다.
+// 아이돌 goal(데뷔 무대)은 꿈이 가 닿을 끝이라 그대로 두고, 시즌 1의 축제 무대는 그 꿈의 첫 무대다.
 const DREAM={
   idol:{ko:'아이돌',title:'무대에 서는 꿈',chip:'아이돌의 꿈',goalEn:'목표',goal:'데뷔 무대',goalSub:'객석이 전부 내 불빛으로 차는 날',
     story:'언젠가 그 무대에 서는 날까지, 여기서부터 시작해요.',
-    line:'한국 생활 이야기는 그대로이고, 사이사이 열리는 <em>꿈 장면</em>만 바뀌어요.',
-    scenes:['쇼케이스 오디션','2차 오디션','최종 심사','뒤풀이 자리','일정이 바뀐 날','쇼케이스 인터뷰','데뷔 무대 인사'],
+    line:'한국 생활과 드라마 촬영은 그대로예요. 바꾼 꿈은 다음 꿈 장면부터 보여요. 5화 최종 심사에 아이돌로 붙으면 팀 방에 다섯 번째 멤버로 들어가 내 멤버 색을 고르고, 「내 길」에 그룹 활동 일정이 붙고, 축제 무대 뒤 객석 응원봉이 내 색으로 켜져요. 붙은 뒤로는 바꿀 수 없어요.',
+    scenes:['신인 공개 오디션','2차 오디션','최종 심사','위원장 저녁 자리','일정이 바뀐 날','방송국 인터뷰','축제 첫 무대 인사'],
     desk:['오디션도, 연습실도, 무대 인사도','전부 한국어로 해야 했어요.'],bag:'연습화랑 이어폰은, 맨 위에.'},
-  actor:{ko:'배우',title:'주연으로 서는 꿈',chip:'배우의 꿈',goalEn:'목표',goal:'첫 주연 시사회',goalSub:'레드카펫 끝에 내 이름이 걸리는 날',
+  actor:{ko:'배우',title:'주연으로 서는 꿈',chip:'배우의 꿈',goalEn:'목표',goal:'첫 주연 드라마 상영',goalSub:'엔딩 크레딧 맨 위에 내 이름이 오르는 날',
     story:'언젠가 주연으로 서는 날까지, 여기서부터 시작해요.',
-    line:'한국 생활 이야기는 그대로이고, 사이사이 열리는 <em>꿈 장면</em>만 바뀌어요.',
-    scenes:['학생 영화제 오디션','2차 오디션','최종 심사','뒤풀이 자리','일정이 바뀐 날','시사회 간담회','첫 주연 시사회 인사'],
+    line:'한국 생활과 드라마 촬영은 그대로예요. 바꾼 꿈은 다음 꿈 장면부터 보여요. 5화 최종 심사에 배우로 붙으면 출연진 방에 주연으로 들어가고, 「내 길」에 촬영 일정이 붙고, 1화 상영 무대 인사 뒤 엔딩 크레딧 맨 위에 내 이름이 올라요. 멤버 색은 고르지 않아요. 붙은 뒤로는 바꿀 수 없어요.',
+    scenes:['신인 공개 오디션','2차 오디션','최종 심사','위원장 저녁 자리','일정이 바뀐 날','방송국 인터뷰','1화 상영 무대 인사'],
     desk:['오디션도, 대본 리딩도, 무대 인사도','전부 한국어로 해야 했어요.'],bag:'밑줄 친 대본은, 맨 위에.'}
 };
 function confetti(color){
@@ -301,7 +307,7 @@ document.querySelectorAll('.dream').forEach(btn=>btn.addEventListener('click',()
   if(!state.prologue){const r=RUN;SND.muffle('bgm_anthem',false,.5);SND.level('bgm_anthem',.9,.4);setTimeout(()=>{if(r===RUN)SND.level('bgm_anthem',.5,2.4);},2600);}
   $('#sheetEn').textContent=L(D.ko);$('#sheetTitle').textContent=L(D.title);
   // 이야기 안에서는 이야기 한 줄만, 꿈 바꾸기에서는 무엇이 바뀌는지와 꿈 장면
-  $('#sheetLine').innerHTML=state.prologue?L(D.line):L(D.story);
+  $('#sheetLine').innerHTML=state.prologue?L(D.line).replace(/「[^」]+」\S*|«[^»]+»\S*/g,m=>`<span class="nw">${m}</span>`):L(D.story);
   $('#sheetChips').innerHTML=state.prologue?[...D.scenes.slice(0,3),D.goal].map(t=>`<span>${L(t)}</span>`).join(''):'';
   $('#goPath').textContent=state.prologue?L('이 꿈으로 바꾸기'):L('이 꿈을 안고 출발');
   setTimeout(()=>{$('#sheet').classList.add('on');SND.felt('open');},reduce?0:650);
@@ -311,7 +317,11 @@ $('#rePick').onclick=()=>{unpick();if(!state.prologue){SND.level('bgm_anthem',.5
 let leaving=false;
 $('#goPath').onclick=async()=>{
   if(leaving)return;leaving=true;setTimeout(()=>{leaving=false;},1500);
-  if(state.prologue){state.prevDream=null;save({dream:state.dream});warm(WARM.road(state.dream));$('#s-dream').classList.remove('change');buildRoad();show('s-path');setTimeout(unpick,600);momMaybe();return;}
+  if(state.prologue){
+    // 5화 최종 심사 합격(door) 뒤에는 모듈이 꿈 바꾸기를 거절한다. 그때는 저장하지 않고 앞 꿈으로 돌린다(문은 내 길에서 이미 막혀 있다)
+    const w=꿈바꾸기(held(),state.dream);
+    if(!w.ok){state.dream=state.prevDream??state.dream;document.body.dataset.dream=state.dream;state.prevDream=null;$('#s-dream').classList.remove('change');unpick();buildRoad();show('s-path');dreamLocked();return;}
+    state.held={...held(),dream:state.dream};state.prevDream=null;save({dream:state.dream});warm(WARM.road(state.dream));$('#s-dream').classList.remove('change');buildRoad();show('s-path');setTimeout(unpick,600);momMaybe();return;}
   const r=++RUN;try{await journey(r);}catch(e){if(e!==SKIP)throw e;}
 };
 $('#closeDream').onclick=e=>{e.stopPropagation();if(state.prevDream!=null){state.dream=state.prevDream;document.body.dataset.dream=state.dream;state.prevDream=null;}$('#s-dream').classList.remove('change');unpick();buildRoad();show('s-path');momMaybe();};
@@ -343,9 +353,11 @@ async function mirrorPart(r,{intro=true}={}){
   const box=$('#mirror'),hint=$('#mrHint'),sheet=$('#mrSheet'),picks=[...document.querySelectorAll('.mr-pick')];
   box.classList.remove('lit','done');picks.forEach(b=>b.classList.remove('chosen'));sheet.classList.remove('on');mirrorLift(false);
   if(intro){await sleep(500);guard(r);await narrate(r,'다들 잠든 밤이면,',{hold:1000});await narrate(r,'몰래 꺼내 보는 게 있었어요.',{hold:1000});}
-  mirrorFit();box.classList.add('on');hint.classList.add('on');$('#skipBtn').hidden=true;
+  mirrorFit();hint.textContent=L(hint.dataset.l);box.classList.add('on');hint.classList.add('on');$('#skipBtn').hidden=true;
   for(;;){
     const k=await new Promise(res=>picks.forEach(b=>b.onclick=e=>{e.stopPropagation();res(b.dataset.dream);}));guard(r);
+    // 5화 최종 심사에 붙은 기록으로 이야기를 다시 보면 붙은 문의 물건만 집을 수 있다(내 길의 꿈 바꾸기와 같은 잠금, 같은 안내)
+    if(꿈바꾸기닫힘(held())&&k!==held().door){hint.textContent=L(꿈잠김글);continue;}
     picks.forEach(b=>b.onclick=null);
     const D=DREAM[k],b=picks.find(x=>x.dataset.dream===k);state.dream=k;document.body.dataset.dream=k;
     b.classList.add('chosen');mirrorFit();box.classList.add('lit');hint.classList.remove('on');SND.felt('heart');
@@ -847,12 +859,22 @@ async function gate(r){
   if(from==='?'){from=await pad({title:'신입생 명단',label:'나라',ph:'나라 이름',later:true});guard(r);}
   if(from){state.from=from;save({from});await me(r,`${from}에서 왔어요.`);await say(r,'seoha',`${HELLO[from]||`${from}! 멀리서 왔네요.`} 나중에 ${from} 이야기 많이 들려줘요.`);}
   else{await me(r,'나중에 말해도 돼요?');await say(r,'jiho','네, 괜찮아요.');}
-  await say(r,'seoha','앞으로 자주 볼 텐데, 저는 뭐라고 부를래요?');
-  const p2=panel(`<div class="memo"><span class="mono">${L('한국어 메모')}</span><p>${L('부르는 말 메모')}</p></div><div class="opts3">`+['누나|남자가','언니|여자가','선배|누구나'].map(x=>{const [a,b]=x.split('|');return `<button type="button" class="opt" data-k="${a}">${a}<small>${L(b)}</small></button>`;}).join('')+'</div>');
-  const k=await pick(p2,'[data-k]',b=>b.dataset.k);guard(r);
-  state.call=k;save({call:k});await me(r,`서하 ${k}! 잘 부탁해요.`);
+  await callPart(r);
   await say(r,'seoha','네! 저도 잘 부탁해요.');
   await lookPart(r);
+}
+// 부르는 말 부스(장면 차례는 그대로, 시험이 이 마디만 따로 돌리게 나눴다. __seoulQA.callPart)
+async function callPart(r){
+  await say(r,'seoha','앞으로 자주 볼 텐데, 저는 뭐라고 부를래요?');
+  // 2화 지원서를 낸 학생은 그때 낸 말로 부른다(그룹 합류 설계 3-2). 고르기 없이 낸 말 하나만 보이고 저장하지 않는다.
+  const fixed=부스고정(held());
+  const p2=fixed?panel(`<div class="memo"><span class="mono">${L('한국어 메모')}</span><p>${L('부르는 말 고정',{call:fixed})}</p></div><div class="opts3 one"><button type="button" class="opt" data-k="${fixed}">${fixed}</button></div>`)
+    :panel(`<div class="memo"><span class="mono">${L('한국어 메모')}</span><p>${L('부르는 말 메모')}</p></div><div class="opts3">`+['누나|남자가','언니|여자가','선배|누구나'].map(x=>{const [a,b]=x.split('|');return `<button type="button" class="opt" data-k="${a}">${a}<small>${L(b)}</small></button>`;}).join('')+'</div>');
+  const k=await pick(p2,'[data-k]',b=>b.dataset.k);guard(r);
+  state.call=k;
+  // 새로 여는 판은 학생증이 나올 때 앞 기록을 비우고 쓰므로(seoul-entry reset), 같은 말이어도 늘 저장한다. 모듈은 지원서를 낸 기록만 거절한다.
+  if(!fixed&&부스부르는말(held(),k).ok){save({call:k});state.held={...held(),call:k};}
+  await me(r,`서하 ${k}! 잘 부탁해요.`);
 }
 async function lookPart(r){
   void askPhoto();   // 레일을 열기 전에 내 사진 칸을 알아 둔다(초대받은 학생만 켜진다)
@@ -1241,7 +1263,9 @@ function flyToSlit(from,yIn){
 
 let rolling=false;
 $('#toPath').onclick=()=>{if(rolling)return;const viewing=$('#s-card').classList.contains('view');CardFX.stop();if(state.replayOf){const a=state.replayOf;state.replayOf=null;loadState(a);}SND.sfx('pix_whoosh_short',.5);buildRoad();show('s-path');if(viewing){$('#s-card').classList.remove('view');const r=$('#road');r.scrollTop=r.scrollHeight;momMaybe();return;}rolling=true;setTimeout(()=>{rolling=false;},2700);rollRoad();};
-$('#changeDream').onclick=()=>{fillLazy('data-dream-src');unpick();$('#s-dream').classList.add('change');show('s-dream');};
+// 5화 최종 심사에 붙은 뒤(door)에는 꿈 바꾸기가 닫힌다. 누르면 고르는 화면 대신 「시즌 2에서 다시 고를 수 있어요」를 보인다(그룹 합류 설계 3-8).
+function dreamLocked(){const n=$('#dreamLock');if(!n)return;n.textContent=L(꿈잠김글);n.hidden=false;requestAnimationFrame(()=>n.classList.add('on'));}
+$('#changeDream').onclick=()=>{if(꿈바꾸기닫힘(held())){dreamLocked();return;}fillLazy('data-dream-src');unpick();$('#s-dream').classList.add('change');show('s-dream');};
 $('#meBadge').onclick=()=>openCardView();
 
 /* ══ 내 길 ══ */
@@ -1269,12 +1293,25 @@ const ROAD=[
 ];
 const DOT_CROP=[[190,'50% 55%'],[280,'30% 42%'],[240,'72% 60%'],[320,'50% 30%'],[220,'20% 70%'],[300,'78% 38%'],[170,'50% 50%']];
 /* 급마다 끝에 승급 오디션이 선다(설계 docs/WORLD_승급오디션_설계_20261123.md). 붙기 전에는 다음 급이 잠긴다.
- * 오디션은 아직 없어 지금 급은 늘 1이다 — 오디션 기록이 생기면 여기서 읽는다. 3급 오디션은 6화 뒤 촬영하는 날(11-24 유호님 「가 · 촬영하는 날」). */
-const roadGrade=()=>1;
-const SHOOT={actor:()=>L('촬영하는 날'),idol:()=>L('티저 찍는 날')},SHOOT_CROP=[260,'40% 40%'];
+ * 지금 급은 진도 기록 모듈이 다음 급의 첫 화(3화, 5화, 7화)를 열어 주는지로 센다. 오디션에 붙어야 그 화가 열리므로 붙은 급까지 열린다.
+ * 3급 오디션은 6화 뒤 촬영하는 날이고 두 꿈이 같은 한 판이다(그룹 합류 설계 3-4, 아이돌 판 「티저」 안은 내렸다). */
+const GRADE_DOORS=['s1e03','s1e05','s1e07'];
+function roadGrade(){let g=1;for(const ep of GRADE_DOORS){try{if(!화열수있나(held(),ep).ok)break;}catch{break;}g++;}return g;}
+const SHOOT_TITLE='촬영하는 날',SHOOT_CROP=[260,'40% 40%'];
+// 「내 길」의 이름도 모듈이 정한다: 합격 전 내 길, 5화 합격 뒤 아이돌 문 그룹 활동 일정, 배우 문 촬영 일정, ⑦ 합격 뒤 내 일정(그룹 합류 설계 3-7).
+const ROAD_NAMES={'내 길':['내 길','내 길 보기','내 길로'],'그룹 활동 일정':['그룹 활동 일정','그룹 활동 일정 보기','그룹 활동 일정으로'],'촬영 일정':['촬영 일정','촬영 일정 보기','촬영 일정으로'],'내 일정':['내 일정','내 일정 보기','내 일정으로']};
+function roadNames(){let n='내 길';try{n=내길이름(held());}catch{}return ROAD_NAMES[n]||ROAD_NAMES['내 길'];}
+function paintRoadName(){
+  const [name,see,back]=roadNames().map(k=>L(k));
+  $('#s-path')?.setAttribute('aria-label',name);
+  if($('#toPath'))$('#toPath').textContent=see;
+  for(const id of ['#backPath','#momBye'])if($(id))$(id).textContent=back;
+  $('#fansBack')?.setAttribute('aria-label',back);
+  const lock=$('#dreamLock');if(lock&&!lock.hidden)lock.textContent=L(꿈잠김글);   // 잠김 안내가 떠 있을 때 화면 언어를 바꿔도 따라간다
+}
 const LOCK_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 function examCard(r,D,locked){
-  const title=r.shoot?SHOOT[state.dream]():L(D.scenes[r.dream]),crop=r.shoot?SHOOT_CROP:DOT_CROP[r.dream];
+  const title=r.shoot?L(SHOOT_TITLE):L(D.scenes[r.dream]),crop=r.shoot?SHOOT_CROP:DOT_CROP[r.dream];
   const soon=!locked&&r.exam===1;   // 2화가 아직 없어 1급 오디션도 곧 열린다
   return `<div class="exam${locked?' locked':''}"><div class="ex-card"><span class="ph" style="background-image:url(${IMG[state.dream]});background-size:${crop[0]}%;background-position:${crop[1]}"></span><span class="ex-txt"><small>${L('{n}급 승급 오디션',{n:r.exam})}</small><b>${title}</b><em>${L(r.goal)}</em>${soon?`<span class="town">${L('곧 열려요')}</span>`:''}</span></div></div>`;
 }
@@ -1286,6 +1323,7 @@ function paintBadge(){
 }
 function buildRoad(){
   const D=DREAM[state.dream];
+  paintRoadName();const lockNote=$('#dreamLock');if(lockNote){lockNote.hidden=true;lockNote.classList.remove('on');}
   $('#lightNum').textContent=litCount();$('#lightIcon').setAttribute('href',state.dream==='actor'?'#seat':'#stick');paintFans();
   $('#dreamChip').textContent=L(D.chip);const wn=$('#whoName'),gr=document.createElement('i');gr.className='gr';gr.textContent=L('{n}급 과정',{n:roadGrade()});wn.textContent=(state.name||L('유학생'))+'\u00a0· ';wn.append(gr);
   paintBadge();
@@ -1340,7 +1378,8 @@ function playScene(){
     if(out?.status==='wrap')crowdScene(out.lines||{});else backToRoad();
   },()=>{playing=false;});
 }
-function noteScene(s){if(!s?.id||state.scenes.some(x=>x.id===s.id&&s.id!==EP+'.wrap'))return;state.scenes=[...state.scenes,{id:s.id,at:Date.now(),...(s.lines!=null?{lines:s.lines}:{})}].slice(-200);save({scenes:state.scenes});}
+// 장면 기록은 1화 장면 id(s1e01.로 시작)만 받는다 — 2화~8화와 승급 오디션은 진도 기록(drama/s1/진도기록.mjs)에 적고, 여기에 줄을 더해 1화 마침을 밀어내지 않는다(그룹 합류 설계 4절).
+function noteScene(s){if(typeof s?.id!=='string'||!s.id.startsWith(EP+'.')||state.scenes.some(x=>x.id===s.id&&s.id!==EP+'.wrap'))return;state.scenes=[...state.scenes,{id:s.id,at:Date.now(),...(s.lines!=null?{lines:s.lines}:{})}].slice(-200);save({scenes:state.scenes});}
 function backToRoad(){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});buildRoad();show('s-path');const r=$('#road');r.scrollTop=r.scrollHeight;momMaybe();}
 let crowdRun=0;
 // 이번 회까지 켜진 자리: 사람은 말한 줄 수만큼, 친구는 테이크 2 · 새 상황을 한 판에 한 마리(지어내지 않는다)
@@ -1639,9 +1678,11 @@ function applyStatic(){
   document.querySelectorAll('[data-l-html]').forEach(el=>{el.innerHTML=L(el.dataset.lHtml);});
   momOptionSubs();
   $('#bigSub').textContent=sub('안녕, 서울.');$('#bigSub').hidden=!$('#bigSub').textContent;
+  paintRoadName();
 }
 function loadState(a){
   if(!a)return;
+  state.held=a;
   Object.assign(state,{dream:a.dream||state.dream,name:a.name??null,nameEn:a.nameEn??null,sign:a.sign??null,from:a.from??null,call:a.call??null,look:lookOf(a),lights:a.lights||0,best:a.best||{},scenes:a.scenes||[],momSeen:!!a.momAt,momAnswer:a.momAnswer||null,issuedAt:a.issuedAt||null,dreamPicked:!!a.dream});
   document.body.dataset.dream=state.dream;
   if(state.look?.mine)void askPhoto(0);   // 내 사진 학생은 바로 새 주소를 받아 내 길 머리 · 학생증에 붙인다
@@ -1659,8 +1700,10 @@ window.__seoulFrame=Object.freeze({
   unlock(){SND.unlock();},
   // 1화 끝 띠를 누른 순간에도 소리를 깨운다
   wake(){SND.unlock();},
-  start({at='title',handoff=false,arrival=null,replay=false,part=null}={}){
-    loadState(arrival);insets();if(replay)state.replayOf=arrival;
+  start({at='title',handoff=false,arrival=null,held:kept=null,replay=false,part=null}={}){
+    // 새로 여는 판(arrival 없음)은 앞 기록의 진도만 held로 받는다. 지원서를 냈으면 부스가, 5화에 붙었으면 꿈 바꾸기가 그 기록대로 잠긴다.
+    if(!arrival&&kept)state.held=kept;
+    loadState(arrival);insets();if(replay)state.replayOf=arrival;paintRoadName();
     if(at==='road'){state.prologue=true;warm(WARM.road(state.dream));buildRoad();$('#s-title').classList.remove('on');show('s-path');const r=$('#road');r.scrollTop=r.scrollHeight;ambient(IMG[state.dream+'Goal']);if(SND.ctx?.state==='running'){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}else{const go=()=>{document.removeEventListener('pointerdown',go);if($('#s-path').classList.contains('on')){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}};document.addEventListener('pointerdown',go);}if(part==='mom'&&episodeDone())setTimeout(()=>momNote({force:true}),reduce?50:250);else momMaybe();return;}
     warm(WARM.first);ambient(IMG.concert);
     document.body.classList.toggle('handoff',handoff);
@@ -1669,7 +1712,9 @@ window.__seoulFrame=Object.freeze({
 });
 window.__seoulQA={state,show,get SND(){return SND;},traceGa,nameTrace,buildRoad,crowdScene,momNote,
   // 내 사진 시험(qa/내사진.mjs): 사진 상태를 바로 다시 묻고, 정문의 얼굴 고르기 마디만 따로 돌린다
-  photo:()=>askPhoto(0).then(()=>({...PHOTO})),photoWaiting:()=>!!photoPoll,lookPart:()=>{const r=++RUN;show('s-gate');$('#vn').classList.add('on');return lookPart(r).then(()=>true,e=>{if(e!==SKIP)throw e;return false;});}};
+  photo:()=>askPhoto(0).then(()=>({...PHOTO})),
+  // 부르는 말 부스만 따로 돌린다(진도 잠금 시험): 고른 말을 돌려준다
+  callPart:()=>{const r=++RUN;show('s-gate');$('#vn').classList.add('on');return callPart(r).then(()=>state.call,e=>{if(e!==SKIP)throw e;return null;});},photoWaiting:()=>!!photoPoll,lookPart:()=>{const r=++RUN;show('s-gate');$('#vn').classList.add('on');return lookPart(r).then(()=>true,e=>{if(e!==SKIP)throw e;return false;});}};
 if(!HOST){
   if(['127.0.0.1','localhost'].includes(location.hostname)&&new URLSearchParams(location.search).has('qa')){window.__seoulFrame.start({at:new URLSearchParams(location.search).get('qa')==='road'?'road':'title'});}
   else outside();

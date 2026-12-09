@@ -28,7 +28,7 @@ const TXT={
  fixedQ:t('정해 둔 질문','Set questions','Бэлэн асуултууд'),fromRecord:t('내 기록에서','From my record','Миний тэмдэглэлээс'),peek:t('뜻 보기','Show meaning','Утгыг харах'),
  phone:t('휴대폰이나 웹에서 열어요.','Open this on your phone or the web.','Утас эсвэл вэбээс нээнэ үү.'),fail:t('잠시 뒤 다시 열어 주세요.','Please try again in a moment.','Түр хүлээгээд дахин нээнэ үү.'),noHost:t('학교를 불러오지 못했어요. 앱에서 다시 열어 주세요.','Couldn’t load the school. Please open it again from the app.','Сургуулийг ачаалж чадсангүй. Аппаас дахин нээнэ үү.'),
  loading:t('불러오는 중이에요','Loading','Ачаалж байна'),retry:t('다시 불러오기','Try again','Дахин оролдох'),saved:t('적어 뒀어요.','Saved.','Хадгаллаа.'),notSaved:t('저장하지 못했어요.','Couldn’t save.','Хадгалж чадсангүй.'),
- settings:t('언어 · 설정','Settings','Хэл · Тохиргоо'),lang:t('화면 언어','Screen language','Дэлгэцийн хэл'),level:t('말의 눈높이','Reading level','Үгийн түвшин'),dream:t('내 꿈','My dream','Миний мөрөөдөл'),dreamNote:t('바꿔도 지금까지 한 것은 그대로예요.','Everything you’ve done stays.','Сольсон ч хийсэн бүх зүйл хэвээр үлдэнэ.'),
+ settings:t('언어 · 설정','Settings','Хэл · Тохиргоо'),lang:t('화면 언어','Screen language','Дэлгэцийн хэл'),level:t('말의 눈높이','Reading level','Үгийн түвшин'),dream:t('내 꿈','My dream','Миний мөрөөдөл'),dreamLocked:t('시즌 2에서 다시 고를 수 있어요','You can choose again in Season 2','2-р улиралд дахин сонгох боломжтой'),dreamNote:t('바꿔도 지금까지 한 것은 그대로예요.','Everything you’ve done stays.','Сольсон ч хийсэн бүх зүйл хэвээр үлдэнэ.'),
  peopleOn:t('학교 사람들이 먼저 말 걸기','School people speak first','Хүмүүс эхэлж яриа өдөх'),peopleNote:t('꺼도 기능은 모두 그대로예요.','Everything else stays the same.','Унтраасан ч бусад нь хэвээр.'),muted:t('그만하기로 한 말','Things you asked to stop','Зогсоосон үгс'),mutedNone:t('없어요.','None.','Байхгүй.'),restore:t('다시 켜기','Turn back on','Дахин асаах'),on:t('켜짐','On','Асаалттай'),off:t('꺼짐','Off','Унтраалттай'),sound:t('소리','Sound','Дуу'),
  account:t('계정 · 로그아웃','Account · sign out','Бүртгэл · Гарах'),
  position:t('내 위치','My level','Миний түвшин'),positionNone:t('아직 기록이 적어요. 몇 번 더 해 보면 여기에 보여요.','Not much on record yet. It’ll show here after a few tries.','Одоохондоо тэмдэглэл цөөн. Хэд дахин хийвэл энд харагдана.'),positionForms:t('4급 문형','Level 4 grammar','4-р түвшний дүрэм'),check:t('짧게 확인하기','Short check','Товч шалгах'),
@@ -451,7 +451,7 @@ const PANELS={
  settings(body){
   title(TXT.settings);
   put(body,`<div class="slim sets"><section><h2>${bothHtml(TXT.lang)}</h2><div class="opts">${Object.entries(LANG_NAMES).map(([k,n])=>choice(S.lang===k,`data-set="lang" data-v="${k}" lang="${k}"`,n)).join('')}</div></section>
-   <section><h2>${esc(ui(TXT.dream))}</h2><div class="opts dreams">${['idol','actor'].map(k=>choice(S.dream===k,`data-set="dream" data-v="${k}"`,DREAMS[k],`<img src="${roomOf('stage',k).photo}" alt="">`)).join('')}</div><p class="note">${esc(ui(TXT.dreamNote))}</p></section>
+   <section><h2>${esc(ui(TXT.dream))}</h2><div class="opts dreams">${['idol','actor'].map(k=>choice(S.dream===k,`data-set="dream" data-v="${k}"`,DREAMS[k],`<img src="${roomOf('stage',k).photo}" alt="">`)).join('')}</div><p class="note">${esc(ui(S.arrival?.dreamLocked?TXT.dreamLocked:TXT.dreamNote))}</p></section>
    <section><h2>${esc(ui(TXT.peopleOn))}</h2><div class="opts">${choice(S.settings.peopleEnabled,'data-set="people" data-v="on"',TXT.on)}${choice(!S.settings.peopleEnabled,'data-set="people" data-v="off"',TXT.off)}</div><p class="note">${esc(ui(TXT.peopleNote))}</p></section>
    <section><h2>${esc(ui(TXT.muted))}</h2>${S.settings.mutedMoments.length?`<ul class="rows">${S.settings.mutedMoments.map(m=>`<li><b>${esc(ui(MOMENT_NAMES[m])||m)}</b><button type="button" class="link" data-set="restore" data-v="${esc(m)}">${esc(ui(TXT.restore))}</button></li>`).join('')}</ul>`:`<p class="note">${esc(ui(TXT.mutedNone))}</p>`}</section>
    <section><h2>${esc(ui(TXT.level))}</h2><div class="opts">${Object.keys(LEVEL_NAMES).map(k=>choice(S.level===k,`data-set="level" data-v="${k}"`,LEVEL_NAMES[k])).join('')}</div></section>
@@ -460,7 +460,7 @@ const PANELS={
   $$('[data-set]',body).forEach(b=>b.addEventListener('click',async()=>{
    const {set,v}=b.dataset;let r={ok:true};
    if(set==='lang'){S.lang=v;r=await host.setLang(v);}
-   else if(set==='dream'){S.dream=v;S.arrival={...S.arrival,dream:v};r=await host.setDream(v);}
+   else if(set==='dream'){r=await host.setDream(v);if(r?.locked){toast(ui(TXT.dreamLocked));return;}S.dream=v;S.arrival={...S.arrival,dream:v};}
    else if(set==='people'){S.settings.peopleEnabled=v==='on';r=await host.setPeopleEnabled(v==='on');}
    else if(set==='level'){S.level=v;r=await host.setLevel(v);}
    else if(set==='sound'){setSound(v==='on');}

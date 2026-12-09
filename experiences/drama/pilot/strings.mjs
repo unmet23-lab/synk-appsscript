@@ -3,6 +3,12 @@
 // 바깥 틀(결정 10-31 「싱크타운 다시 짜기」 ③): 학생은 이야기 속 유학생 주인공이고 고칠 점은 이야기 밖 코치가 준다.
 // 배우·촬영·감독·오디션·컷·테이크 말은 쓰지 않는다(11-05 「테이크 2」도 「한 번 더」로 바꿈 — 키 이름 take2는 코드 안 이름). 사이트 규칙대로 제작 도구 이름과 「무엇으로 만들었다」는 표기도 쓰지 않는다.
 
+// 「언니」로 · 「형」으로 · 「선배님」으로: 받침이 있으면 「으로」, 없거나 ㄹ 받침이면 「로」(부르는 말 노트).
+const withRo = (word) => {
+ const said = String(word).normalize('NFC'), code = said.codePointAt(said.length - 1) - 0xAC00, final = code >= 0 && code <= 11171 ? code % 28 : 0;
+ return final && final !== 8 ? '으로' : '로';
+};
+
 // 끝맺음 노트의 「헤맸어 → 헤맸어요」 표시. 「요」만 붙이면 맞는 꼴일 때만 돌려준다(「어디야 → 어디야요」 같은 틀린 표시를 내지 않는다).
 const PLUS_YO = new Set([...'어아여해돼봐줘워와지네게까걸래대데']);
 export function endingFix(note) {
@@ -140,6 +146,10 @@ export const STR = {
   noteLengthFix: '대사 한 줄을 끝까지 말해 봐요.',
   noteMissing: (w) => `받아 적은 글에서는 「${w}」 표현을 찾지 못했어요.`,
   noteMissingFix: '그 말을 넣어 다시 말해 봐요.',
+  // 부르는 말 노트(12-08, WORLD 그룹 합류 설계 5절 — 판정기 callCheck의 call-wrong · call-unheard). got: 들린 받지 않는 말, want: 받는 말의 첫 호칭.
+  // 받는 말이 없는 상대(동갑 막내)에게는 want가 null이다. 들리지 않음 노트는 받아 적기가 놓쳤을 수 있어 틀렸다는 말을 하지 않는다.
+  noteCallWrong: (got, want) => (want ? `「${got}」 말고 「${want}」${withRo(want)} 불러 볼까요?` : '동갑이니까 호칭 없이 말해 봐요.'),
+  noteCallUnheard: (want) => `「${want}」 하고 먼저 불러 볼까요?`,
   noteHedge: '받아쓰기가 틀렸을 수도 있어요. 내 녹음을 들어 보고 「제가 한 말과 달라요」를 눌러도 돼요.',
   practiceTitle: '다른 말로 한 번 더',
   practiceTag: '연습',
@@ -340,6 +350,8 @@ export const STR = {
   noteLengthFix: 'Try saying the whole line to the end.',
   noteMissing: (w) => `The transcript didn't contain 「${w}」.`,
   noteMissingFix: 'Try it again with that in.',
+  noteCallWrong: (got, want) => (want ? `Try calling them 「${want}」 instead of 「${got}」.` : "You're the same age, so try it without a title."),
+  noteCallUnheard: (want) => `Shall we start by calling them 「${want}」?`,
   noteHedge: 'The transcript could be wrong. Play your recording and tap "That\'s not what I said" if so.',
   practiceTitle: 'Once more, in other words',
   practiceTag: 'Practice',
@@ -542,6 +554,9 @@ export const STR = {
   noteLengthFix: 'Үгээ эцэс хүртэл нь хэлж үзээрэй.',
   noteMissing: (w) => `Бичвэрээс «${w}» гэсэн үгийг олсонгүй.`,
   noteMissingFix: 'Тэр үгийг оруулаад дахин хэлж үзээрэй.',
+  // 12-08 부르는 말 노트 — 현지어 확인 전 초안(몽골어 확인 회차에 넣는다).
+  noteCallWrong: (got, want) => (want ? `«${got}» биш, «${want}» гэж дуудаад үзэх үү?` : 'Нас чацуу болохоор хандах үггүйгээр хэлээд үзээрэй.'),
+  noteCallUnheard: (want) => `Эхлээд «${want}» гэж дуудаад үзэх үү?`,
   noteHedge: 'Бичвэрт буруу буулгасан байж магадгүй. Бичлэгээ сонсоод «Миний хэлснээс өөр байна» товчийг дарж болно.',
   practiceTitle: 'Өөр үгээр дахиад нэг',
   practiceTag: 'Дасгал',

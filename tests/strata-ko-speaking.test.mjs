@@ -27,7 +27,9 @@ test('말하기 지도: 유효한 지도이고 TOPIK II 능력 15칸을 같은 �
   assert.equal(new Set(content.map(node => node.label_ko)).size, content.length, '문법과 어휘 이름 충돌');
   const ask = nodes.get('ko.speaking.ask');
   assert.match(ask.label_ko, /부탁.*제안/);
-  for (const id of ['request-juseyo', 'casual-request-jwo', 'suggest-kkayo']) {
+  // 부탁 문형 셋이 「부탁 · 제안」 능력에 잇는지 본다. 12-08 그룹 합류 장에서 「-아/어 주세요(부탁하기)」를 쓰던 6화 줄(한강 소나기,
+  // MT 가는 날)이 내려가 지도에서 빠졌으므로, 지금 대본이 쓰는 정중한 부탁 「-아/어 주시겠어요?」로 같은 자리를 본다.
+  for (const id of ['polite-request', 'casual-request-jwo', 'suggest-kkayo']) {
     assert.ok(speaking.edges.some(edge => edge.from === 'ko.speaking.grammar.' + id && edge.to === ask.id), id);
   }
   assert.match(speaking.map_ver, /^ko-speaking-1-[0-9a-f]{12}$/);

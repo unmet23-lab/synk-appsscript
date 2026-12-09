@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WORLD 화면 조각 시험 쪽</title>
+<!-- 2화~8화 재생 화면에 얹을 화면 조각을 한 쪽에 모두 띄운다(설계 7절 「화면」). 저장소 루트를 로컬 HTTP 서버로 띄워 연다.
+     기록 벌은 본보기기록.mjs가 진도 기록 모듈의 쓰기를 정상 경로대로 불러 만든다. 저장소는 이 쪽의 메모리이고 계정에 아무것도 적지 않는다. -->
+<link rel="stylesheet" href="조각.css">
+<style>
+@font-face{font-family:'World SUIT';src:url(../../../brand-opening/assets/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'World Latin';src:url(../../../brand-opening/assets/SYNKLatin-Regular.woff2) format('woff2');font-weight:100 549;font-display:swap;unicode-range:U+0020-007E,U+00A0-00B6,U+00B8-00FF,U+2010-2027}
+@font-face{font-family:'World Latin';src:url(../../../brand-opening/assets/SYNKLatin-SemiBold.woff2) format('woff2');font-weight:550 649;font-display:swap;unicode-range:U+0020-007E,U+00A0-00B6,U+00B8-00FF,U+2010-2027}
+@font-face{font-family:'World Latin';src:url(../../../brand-opening/assets/SYNKLatin-Bold.woff2) format('woff2');font-weight:650 1000;font-display:swap;unicode-range:U+0020-007E,U+00A0-00B6,U+00B8-00FF,U+2010-2027}
+:root{--ink:#FAFAF9;--ink2:rgba(250,250,249,.76);--ink3:rgba(250,250,249,.58);--line2:rgba(255,255,255,.14);--sans:'World Latin','World SUIT','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:#0a0a0a;font-family:var(--sans);letter-spacing:-.02em;-webkit-font-smoothing:antialiased}
+.page{max-width:1400px;margin:0 auto;padding:28px 16px 64px}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(10,10,10,.14)}
+.top h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.05em}
+.top p{margin:4px 0 0;font-size:14px;font-weight:300;color:rgba(10,10,10,.72)}
+.pick{display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%;font-size:12px;font-weight:600;color:rgba(10,10,10,.56)}
+.pick select{max-width:100%;min-height:40px;padding:6px 8px;border:1px solid rgba(10,10,10,.3);border-radius:2px;background:#fff;color:#0a0a0a;font:inherit;font-size:14px;font-weight:600}
+.log{margin:12px 0 0;min-height:20px;font-size:13px;color:rgba(10,10,10,.72)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:28px;margin-top:24px;align-items:start}
+.slot{min-width:0}
+.slot>h2{margin:0 0 8px;font-size:13px;font-weight:700;letter-spacing:0}
+.slot>h2 small{display:block;margin-top:2px;font-weight:400;color:rgba(10,10,10,.56)}
+.slot .empty{margin:0;padding:14px;border:1px solid rgba(10,10,10,.14);font-size:13px;color:rgba(10,10,10,.56)}
+.slot .wg-paper{border:1px solid rgba(10,10,10,.14)}
+.steps{display:flex;gap:8px;margin-top:8px}
+.steps button{min-height:36px;padding:6px 12px;border:1px solid rgba(10,10,10,.3);border-radius:2px;background:#fff;color:#0a0a0a;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+@media (min-width:1100px){.slot.wide{grid-column:span 2}}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <div><h1>화면 조각 시험 쪽</h1><p>WORLD 시즌 1, 2화부터 8화 뒤까지 재생 화면에 얹을 조각</p></div>
+    <label class="pick">기록 벌<select id="벌"></select></label>
+  </header>
+  <p class="log" id="기록글" role="status"></p>
+  <div class="grid" id="판"></div>
+</main>
+<script type="module">
+import * as 조각 from './조각.mjs';
+import * as 진도 from '../진도기록.mjs';
+import { 기록벌, 본보기이름, 오화방, 육화방, 국제처날, 다리줄, 모범대사만들기, 매일펼치기 } from './본보기기록.mjs';
+import 오화 from '../ep05.mjs';
+
+const 이름 = { ko: 본보기이름, en: 'Bolor' };
+const 고르개 = document.getElementById('벌'), 판 = document.getElementById('판'), 글줄 = document.getElementById('기록글');
+const 쪽주소 = new URL(location.href);
+const 처음벌 = 기록벌[쪽주소.searchParams.get('벌')] ? 쪽주소.searchParams.get('벌') : '첫지원서전_언니';
+for (const [k, [설명]] of Object.entries(기록벌)) 고르개.insertAdjacentHTML('beforeend', `<option value="${k}"${k === 처음벌 ? ' selected' : ''}>${설명}</option>`);
+조각.펼치기꽂기('매일', 매일펼치기); // 앱이 뜰 때 한 번 꽂는 자리(이어지는 장 몫의 시험용 펼치기)
+
+const 남김 = [];
+const 적음 = 글 => { 남김.push(글); 글줄.textContent = 남김.slice(-3).join('  /  '); };
+
+function 칸(제목, 설명, 넓게 = false) {
+  const slot = document.createElement('section');
+  slot.className = `slot${넓게 ? ' wide' : ''}`;
+  slot.innerHTML = `<h2>${제목}<small>${설명}</small></h2>`;
+  const 자리 = document.createElement('div');
+  slot.append(자리);
+  판.append(slot);
+  return { slot, 자리 };
+}
+function 비었으면(자리, 글) {
+  if (!자리.innerHTML.trim()) 자리.innerHTML = `<p class="empty">${글}</p>`;
+}
+
+function 그리기(벌이름) {
+  판.textContent = '';
+  남김.length = 0; 글줄.textContent = '';
+  let 기록 = JSON.parse(JSON.stringify(기록벌[벌이름][1]()));
+  // 계정 저장소 꼴(계약 4 끝 줄): 판 번호를 두고, 읽은 판과 지금 판이 다르면 저장하지 않고 false(비교 후 쓰기).
+  let 판번호 = 0;
+  const 저장소 = {
+    읽기: () => 기록,
+    판: () => 판번호,
+    쓰기: (patch, { 판 } = {}) => {
+      if (판 !== 판번호) return false;
+      기록 = { ...기록, ...patch }; 판번호 += 1; 다시(); return true;
+    },
+  };
+  const 공통 = { 저장소, 이름, 사건보내기: 사건 => { 적음(`사건 ${사건.map(e => e.종류).join(', ')}`); return true; } };
+  const 띄운것 = [];
+  const 빈칸 = [];
+  const 다시 = () => { 띄운것.forEach(x => x.그리기()); 빈칸.forEach(([자리, 글]) => 비었으면(자리, 글)); };
+
+  const 지원서 = 칸('2화 지원서', '부르는 말 칸과 팀 칸', true);
+  띄운것.push(조각.지원서띄우기(지원서.자리, { ...공통, 계측: 이름 => 적음(`계측 ${이름}`) }));
+
+  const 국제 = 칸('5화 국제처 장면', '촬영일 조각 국제처');
+  띄운것.push(조각.국제처띄우기(국제.자리, { ...공통, 촬영일: 국제처날, 인물: 오화.인물 }));
+
+  const 다리 = 칸('5화 합격 전화의 다리 줄', '합격다리가 없으면 보이지 않아요');
+  띄운것.push(조각.다리띄우기(다리.자리, { ...공통, 줄: 다리줄, 인물: 오화.인물 }));
+  빈칸.push([다리.자리, '이 기록에는 다리 줄이 없어요.']);
+
+  const 문 = 칸('방, 화 밖의 문', '목록 전체');
+  if (진도.방들어온때(기록) != null) 띄운것.push(조각.방띄우기(문.자리, { ...공통, 열림: '문', 알리기: (id, 알릴이름) => 적음(`알림 ${id} ${알릴이름}`) }));
+  else 문.자리.innerHTML = '<p class="empty">아직 방에 들어오지 않았어요.</p>';
+
+  for (const [제목, 촬영일] of [['5화 방 장면', 오화방], ['6화 끝 밤의 방 장면', 육화방]]) {
+    const 장면 = 칸(제목, '앞의 목록과 그 장면의 줄');
+    const s = 진도.진도칸읽기(기록);
+    if (!s.door) { 장면.자리.innerHTML = '<p class="empty">5화 합격 뒤에 열려요.</p>'; continue; }
+    if (촬영일 === 육화방 && 진도.방들어온때(기록) == null) { 장면.자리.innerHTML = '<p class="empty">5화 방 첫 대화를 마친 뒤에 열려요.</p>'; continue; }
+    const 방 = 조각.방띄우기(장면.자리, { ...공통, 열림: '장면', 촬영일, 모범대사: 모범대사만들기(기록), 알리기: (id, n) => 적음(`알림 ${id} ${n}`) });
+    띄운것.push(방);
+    const 줄수 = 진도.방장면줄(촬영일).줄들.length;
+    let 까지 = 줄수;
+    const 단추 = document.createElement('div');
+    단추.className = 'steps';
+    단추.innerHTML = '<button type="button" data-k="처음">처음부터</button><button type="button" data-k="더">한 줄 더</button>';
+    단추.addEventListener('click', e => {
+      const k = e.target.closest('button')?.dataset.k;
+      if (k === '처음') 까지 = 0; else if (k === '더') 까지 = Math.min(줄수, 까지 + 1); else return;
+      방.까지바꾸기(까지);
+    });
+    장면.slot.append(단추);
+  }
+
+  const 색 = 칸('멤버 색 고르기', '아이돌 문만');
+  띄운것.push(조각.멤버색띄우기(색.자리, { ...공통, 끝: c => 적음(`멤버 색 ${c}`) }));
+  빈칸.push([색.자리, '배우 문이거나 아직 합격 전이라 보이지 않아요.']);
+
+  const 길 = 칸('내 길', '일정 이름');
+  띄운것.push(조각.내길띄우기(길.자리, { ...공통 }));
+
+  const 뒤 = 칸('8화 뒤', '응원봉이나 엔딩 크레딧');
+  띄운것.push(조각.팔화뒤띄우기(뒤.자리, { ...공통 }));
+  빈칸.push([뒤.자리, '⑦에 붙은 뒤에 열려요.']);
+  빈칸.forEach(([자리, 글]) => 비었으면(자리, 글));
+}
+
+고르개.addEventListener('change', () => {
+  쪽주소.searchParams.set('벌', 고르개.value);
+  history.replaceState(null, '', 쪽주소);
+  그리기(고르개.value);
+});
+그리기(처음벌);
+window.__조각쪽 = { 그리기, 벌들: Object.keys(기록벌) };
+</script>
+</body>
+</html>

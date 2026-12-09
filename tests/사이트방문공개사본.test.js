@@ -440,9 +440,11 @@ function 파일목록(폴더, 앞 = '') {
 }
 
 test('화면 등록표는 행동 허용 목록과 같은 화면을 갖고 유학 확인 화면의 필수 파일을 적는다', async () => {
-  const { 화면규칙 } = await 공개도구;
+  const { 화면규칙, 따로싣는화면 } = await 공개도구;
   const 행동목록 = require('../tools/사이트방문/핵심행동목록.json');
-  assert.deepEqual([...화면규칙.keys()].sort(), Object.keys(행동목록).sort());
+  // WORLD는 제 공개 빌드가 싣는다(송신 시험은 tests/world-core-action.test.mjs)
+  assert.deepEqual([...따로싣는화면], ['/world/']);
+  assert.deepEqual([...화면규칙.keys(), ...따로싣는화면].sort(), Object.keys(행동목록).sort());
   for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동], 쪽);
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
   assert.deepEqual([...화면규칙.get(유학).필수파일], ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'share-card.mjs', 'style.css',

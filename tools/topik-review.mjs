@@ -21,8 +21,9 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { contentHash, itemKeyOf, familyKeyOf, reviewOutcome } from '../experiences/topik-items/validate.mjs';
-import { judgeLine, allowedEndings, minSyllablesOf } from './lib/드라마판정.mjs';
-import { DRAMA_SPEC_RUBRIC, DRAMA_SPEC_RUBRICS, dramaReviewRows, dramaSpecUnit, dramaSpecHash, dramaSpecOf } from './lib/drama-spec-review-unit.mjs';
+import { judgeLine, allowedEndings, minSyllablesOf, CALL_CELLS, callCellId, expandCallCell } from './lib/드라마판정.mjs';
+import { DRAMA_SPEC_RUBRIC, DRAMA_SPEC_RUBRICS, dramaReviewRows, dramaSpecUnit, dramaSpecHash, dramaSpecOf, dramaDoorLines } from './lib/drama-spec-review-unit.mjs';
+import { 자리사람, 멤버자리 } from '../experiences/drama/s1/인물표.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -373,18 +374,69 @@ function judgedLabel(r) {
   if (r.status !== 'ok') return `관문 ${r.status}`;
   if (r.verdict === 'pass') return r.sure ? '통과 · 확실' : '통과 · 확신 아님';
   const n = r.note || {};
-  return n.kind === 'ending' ? `노트 끝맺음(들은 꼴 ${n.got} · 바라는 꼴 ${n.want})` : n.kind === 'length' ? `노트 길이(최소 ${n.min}음절)` : `노트 빠진 말 「${n.word}」`;
+  return n.kind === 'ending' ? `노트 끝맺음(들은 꼴 ${n.got} · 바라는 꼴 ${n.want})` : n.kind === 'length' ? `노트 길이(최소 ${n.min}음절)`
+    : n.kind === 'call-wrong' ? `노트 틀린 호칭(들은 말 ${n.got} · 바라는 말 ${n.want ?? '호칭 없이'})` : n.kind === 'call-unheard' ? `노트 호칭이 들리지 않음(바라는 말 ${n.want})` : `노트 빠진 말 「${n.word}」`;
 }
+const MODEL_OK = '통과 · 확실';
 const tidySay = s => String(s).replace(/\s+/g, ' ').replace(/\s+([,.?!])/g, '$1').replace(/^[\s,.]+/, '').trim();
-/** 지금 명세로 돌린 판정 시험: 모범 대사 · 허용 변형 · 핵심 말을 alts로 바꾼 말 · 끝 「요」를 뺀 말 · 핵심 말을 뺀 말. */
-export function dramaSpecTests(spec) {
+// 부르는 말 표(12-09, WORLD 그룹 합류 설계 3-5 · 5절): 표가 있는 원문 명세는 판정기가 바로 판정하지 않고(TypeError) 학생 칸 여덟로 펼친 뒤 판정한다.
+// 검수 단위와 검수 지문은 원문 줄 하나 그대로이고(표가 지문에 든다), 판정 시험과 시험 말만 칸마다 돈다. talk 은행 빌더가 같은 칸 펼치기로 칸 항목을 만든다.
+const hasCallTable = spec => spec?.부르는말 != null;
+// 표가 있는 줄의 상대는 내 팀 멤버 자리 넷 가운데 하나다(talk 은행 빌더와 같은 규칙). 아니면 검수 단위를 만들지 않고 던진다.
+function callee(team, 자리) {
+  if (!멤버자리.includes(자리)) throw new TypeError(`부르는 말 표가 있는 줄의 상대는 ${멤버자리.join(', ')} 가운데 하나여야 함: ${자리}`);
+  const 이름 = 자리사람(team, 자리)?.이름;
+  if (!이름) throw new TypeError(`인물표에 ${team} ${자리} 이름이 없음`);
+  return 이름;
+}
+/** 시험 말의 cell 값으로 받는 칸 이름: 표가 없는 줄은 none, 표가 있는 줄은 여덟 칸.
+ * 빈 글은 쓰지 않는다 — 제미나이가 enum의 빈 값을 거절해 카본 검수가 통째로 실패했다(12-10). */
+export const DRAMA_NO_CELL = 'none';
+export const DRAMA_CELL_NAMES = Object.freeze([DRAMA_NO_CELL, ...CALL_CELLS.map(cell => callCellId('', cell).slice(1))]);
+// 꿈판(12-10): 아이돌 문과 배우 문의 모범 대사가 다른 줄. 명세와 검수 단위는 하나이고 모범 대사만 둘이다. 꿈판에 없는 문은 줄의 말 그대로다.
+const DRAMA_DOORS = Object.freeze({ idol: '아이돌', actor: '배우' });
+/** 꿈판이 있는 줄의 문마다 모범 대사 [{문, 말, 뜻, 어휘}]. 꿈판이 없으면 null. */
+export function dramaDoorModels(row) {
+  const doors = dramaDoorLines(row);
+  return doors && Object.values(DRAMA_DOORS).map(문 => ({ 문, ...(doors[문] ?? { 말: row.말, 뜻: row.뜻 ?? null, 어휘: row.어휘 || [] }) }));
+}
+/** 표가 있는 명세의 칸 여덟 [{칸:'idol.eonni.rivet', spec:펼친 명세}]. 표가 없으면 [{칸:'', spec}] 하나. doors(dramaDoorModels)가 있으면 칸의 문에 맞는 말로 편다. */
+export function dramaCellSpecs(spec, doors = null) {
+  if (!hasCallTable(spec)) return [{ 칸: '', spec }];
+  return CALL_CELLS.map(cell => ({ 칸: callCellId('', cell).slice(1),
+    spec: expandCallCell({ ...spec, line: doors?.find(d => d.문 === DRAMA_DOORS[cell.door])?.말 ?? spec.line }, { ...cell, name: callee(cell.team, spec.상대) }) }));
+}
+/** 확실히 통과하지 못하는 모범 대사 [{말, 결과}]. 꿈판이 있으면 두 문의 말을 모두 보고, 표가 있으면 칸마다 본다. 하나라도 있으면 검수가 통과하지 못한다. */
+export function dramaModelMisses(spec, doors = null) {
+  const said = hasCallTable(spec) ? dramaCellSpecs(spec, doors).map(({ spec: one }) => [one, one.line]) : (doors ?? [{ 말: spec.line }]).map(d => [spec, d.말]);
+  return said.map(([one, 말]) => ({ 말, 결과: judgedLabel(judgeLine(one, { transcript: 말 })) })).filter(r => r.결과 !== MODEL_OK);
+}
+function specTestsOne(spec, doors = null) {
   const rows = [], add = (what, say) => { say = tidySay(say); if (!say || rows.some(r => r.말 === say)) return; rows.push({ 무엇: what, 말: say, 결과: judgedLabel(judgeLine(spec, { transcript: say })) }); };
-  add('모범 대사', spec.line);
+  if (doors) for (const d of doors) add(`모범 대사(${d.문} 문)`, d.말); else add('모범 대사', spec.line);
   for (const v of spec.variants || []) add('허용 변형', v);
   for (const key of spec.keys || []) if (spec.line.includes(key.word)) for (const alt of key.alts || []) add(`「${key.word}」 대신 「${alt}」`, spec.line.replace(key.word, alt));
   const yo = spec.line.replace(/요([.?!…~]*)\s*$/, '$1');
   if (yo !== spec.line) add('끝 「요」를 뺌', yo);
   for (const key of spec.keys || []) if (spec.line.includes(key.word)) add(`「${key.word}」를 뺌`, spec.line.replace(key.word, ''));
+  // 펼친 칸이면 부르는 말 시험: 받는 첫 호칭을 받지 않는 말로 바꾼 말, 그 호칭을 뺀 말. 받는 말이 없는 칸(막내)은 호칭을 붙인 말.
+  const calls = spec.calls || [], wrong = spec.wrongCalls || [];
+  if (calls.length && spec.line.includes(calls[0])) {
+    for (const w of wrong) add(`호칭 「${calls[0]}」 대신 「${w}」`, spec.line.replace(calls[0], w));
+    add(`호칭 「${calls[0]}」 빼기`, spec.line.replace(calls[0], ''));
+  } else if (!calls.length) for (const w of wrong) add(`호칭 「${w}」 붙이기`, `${w}, ${spec.line}`);
+  return rows;
+}
+/** 지금 명세로 돌린 판정 시험: 모범 대사 · 허용 변형 · 핵심 말을 alts로 바꾼 말 · 끝 「요」를 뺀 말 · 핵심 말을 뺀 말.
+ *  꿈판이 있으면(doors — dramaDoorModels) 모범 대사 줄이 문마다 하나씩이다.
+ *  부르는 말 표가 있으면 칸 여덟마다 돌리고(호칭 시험을 더해), 같은 말 · 같은 결과는 한 줄로 묶어 그 칸들을 「칸」에 적는다. */
+export function dramaSpecTests(spec, doors = null) {
+  if (!hasCallTable(spec)) return specTestsOne(spec, doors);
+  const rows = [], at = new Map();
+  for (const { 칸, spec: one } of dramaCellSpecs(spec, doors)) for (const r of specTestsOne(one)) {
+    const k = `${r.무엇}\u0000${r.말}\u0000${r.결과}`;
+    if (at.has(k)) at.get(k).칸.push(칸); else { const row = { 칸: [칸], ...r }; at.set(k, row); rows.push(row); }
+  }
   return rows;
 }
 // 대본을 새로 읽는다(같은 프로세스에서 고친 대본도 보이게 — ESM은 한 번 읽은 모듈을 기억한다).
@@ -416,6 +468,8 @@ export async function dramaUnits(ids = null, { episodes = null } = {}) {
       const spec = dramaSpecOf(entry), who = dramaAddressee(entry, spec), person = who ? ep.인물?.[who] : null, label = DRAMA_TO[spec.to] || spec.to;
       const same = kind === 'unseen' ? rows.filter(r => r.kind === 'scene' && r.row.능력 === row.능력).map(r => `${r.row.id}: ${r.row.말}`) : [];
       const pan = kind === 'scene' ? pans.get(row.id.replace(/-c\d+$/, '')) : null, kinds = dramaLineKinds(entry);
+      const doors = dramaDoorModels(row);
+      const cellView = hasCallTable(spec) ? { 부르는_말_칸: dramaCellSpecs(spec, doors).map(({ 칸, spec: one }) => ({ 칸, 모범_대사: one.line, 받는_호칭: one.calls, 받지_않는_호칭: one.wrongCalls })) } : {};
       const blind = { 줄: row.id,
         종류: kind !== 'scene' ? '처음 보는 대사 — 상황 카드(뜻 · 상황)만 보고 한국어 답 없이 처음 말한다(확실한 통과 = 혼자 해 봄)'
           : row.판정 === '새 상황' ? '장면 대사 — 꿈 장면의 새 상황이라 대사 카드 없이 장면 상황만 보고 처음 말한다(연습, 평가로 세지 않음)'
@@ -425,13 +479,14 @@ export async function dramaUnits(ids = null, { episodes = null } = {}) {
         ...(pan ? { 꿈_판: `${pan.이름} 판 — ${[pan.장소, pan.상황].filter(Boolean).join(' · ')}` } : {}),
         듣는_사람: person ? `${spec.to} — ${label}${who === label ? '' : ` · 장면 인물 ${who}`}${person.이름 && person.이름 !== who ? ` ${person.이름}` : ''}: ${person.소개 || ''}${person.말투 ? ` 학생에게 하는 말투: ${person.말투}` : ''}` : `${spec.to} — ${label}`,
         ...dramaBefore(before),
-        모범_대사: row.말, 뜻: row.뜻 ?? null, 능력: { id: row.능력 ?? null, 이름: labels[row.능력] || null },
+        모범_대사: row.말, 뜻: row.뜻 ?? null,
+        ...(doors ? { 문별_모범_대사: doors.map(d => ({ 문: d.문, 모범_대사: d.말, 뜻: d.뜻, ...(d.어휘.length ? { 어휘: tags(d.어휘).map(({ 글, id }) => ({ 글, id })) } : {}) })) } : {}), 능력: { id: row.능력 ?? null, 이름: labels[row.능력] || null },
         ...(row.문법?.length ? { 문법: tags(row.문법) } : {}), ...(row.어휘?.length ? { 어휘: tags(row.어휘).map(({ 글, id }) => ({ 글, id })) } : {}),
-        ...(same.length ? { 같은_능력의_장면_대사: same } : {}) };
+        ...(same.length ? { 같은_능력의_장면_대사: same } : {}), ...cellView };
       const specView = { 명세: row.명세, ...(spec.free ? { 판정_종류: '스스로 만드는 말(free) — 핵심 말이 없어도 빠진 말 노트를 주지 않고 확신 없음으로 둔다' } : {}),
-        받는_끝맺음: allowedEndings(spec), 최소_음절: minSyllablesOf(spec), 판정_시험: dramaSpecTests(spec),
+        받는_끝맺음: allowedEndings(spec), 최소_음절: minSyllablesOf(spec), 판정_시험: dramaSpecTests(spec, doors),
         ...(ep.카드 ? { 회차_말투_카드: [ep.카드.제목, ...(ep.카드.줄 || [])] } : {}) };
-      units.push({ key: `drama:${row.id}`, kind: 'drama', role: kind, id: row.id, episode: ep.id, hash: dramaSpecHash(dramaSpecUnit(entry, ep.id)), spec, blind, specView, view: { ...blind, ...specView } });
+      units.push({ key: `drama:${row.id}`, kind: 'drama', role: kind, id: row.id, episode: ep.id, hash: dramaSpecHash(dramaSpecUnit(entry, ep.id)), spec, ...(doors ? { doors } : {}), blind, specView, view: { ...blind, ...specView } });
     }
   }
   const missing = (ids || []).filter(id => !units.some(u => u.id === id));
@@ -441,27 +496,42 @@ export async function dramaUnits(ids = null, { episodes = null } = {}) {
 /** 시험 말 하나하나를 지금 명세로 판정한다. problem: false_note(맞는 말에 노트 — 두 종류 모두 검수를 막는다) · false_credit(노트 줄 말이
  *  확실한 통과 — 처음 보는 대사만 막는다: 그 확실한 통과만 「혼자 해 봄」으로 기록에 남고, 장면 대사는 평가로 세지 않아 「노트를 못 준 것」이다).
  *  unsure(맞는 말이 확신 아님) · no_note(노트 줄 말에 노트 없음) · other_note(다른 노트) · gate(소리 관문)는 기록만 한다. */
-export const DRAMA_SERIOUS = Object.freeze(['false_note', 'false_credit']);
-export const dramaBlocking = unit => (unit.role === 'unseen' ? DRAMA_SERIOUS : ['false_note']);
+export const DRAMA_SERIOUS = Object.freeze(['false_note', 'false_credit', 'bad_cell']);
+export const dramaBlocking = unit => (unit.role === 'unseen' ? DRAMA_SERIOUS : ['false_note', 'bad_cell']);
 export function dramaProbeResults(unit, probes = []) {
   // 판정 명세는 묶음을 만든 때의 것(unit.spec). 그것이 없는 옛 묶음(drama-ep01-r1 · r2 — drama-judge-3)은 free 없이 그때와 같게 본다.
   const spec = unit.spec || { id: unit.id, line: unit.view.모범_대사, ...unit.view.명세 };
+  // 부르는 말 표가 있는 줄은 시험 말의 cell(칸 이름)로 펼친 명세에 판정한다. cell이 비었거나 모르는 칸이면 판정하지 않고 bad_cell로 적는다(막는 문제).
+  const cells = dramaCellSpecs(spec, unit.doors), table = hasCallTable(spec);
   return (Array.isArray(probes) ? probes : []).filter(p => typeof p?.say === 'string' && p.say.trim() && ['pass', 'note'].includes(p.expect)).map(p => {
-    const r = judgeLine(spec, { transcript: p.say });
+    const pick = table ? cells.find(c => c.칸 === p.cell) : cells[0];
+    if (!pick) return { say: p.say, expect: p.expect, kind: p.kind ?? null, why: p.why ?? '', cell: typeof p.cell === 'string' ? p.cell : null, got: null, problem: 'bad_cell' };
+    const r = judgeLine(pick.spec, { transcript: p.say });
     const problem = p.expect === 'pass' ? (r.status !== 'ok' ? 'gate' : r.verdict === 'note' ? 'false_note' : r.sure ? null : 'unsure')
       : r.status !== 'ok' ? 'gate' : r.verdict === 'pass' ? (r.sure ? 'false_credit' : 'no_note') : (p.kind && p.kind !== 'none' && r.note.kind !== p.kind ? 'other_note' : null);
-    return { say: p.say, expect: p.expect, kind: p.kind ?? null, why: p.why ?? '', got: judgedLabel(r), problem };
+    return { say: p.say, expect: p.expect, kind: p.kind ?? null, why: p.why ?? '', ...(table ? { cell: pick.칸 } : {}), got: judgedLabel(r), problem };
   });
 }
-/** 검수자 한 명의 드라마 판정: 시험 말에 오노트 · 너그러움이 있으면 pass를 fix로 내린다. 시험 말이 넷보다 적으면 결과 없음. */
-function dramaVerdict(unit, review, probes) {
-  if (!review?.verdict || !Array.isArray(probes)) return null;
-  const results = dramaProbeResults(unit, probes);
-  if (results.length < 4) return null;
+/** 시험 말이 모자란 까닭(모자라지 않으면 null): 넷보다 적거나, 부르는 말 표가 있는 줄인데 시험 말이 하나도 없는 칸이 있다.
+ *  한 줄의 통과가 여덟 칸 항목을 모두 공개할 수 있게 하므로, 보지 않은 칸을 남긴 판정은 결과로 치지 않는다(검수 1209-2 GA5). */
+export function dramaProbeGap(unit, results) {
+  if (results.length < 4) return `시험 말 ${results.length}개(넷 이상이어야 한다)`;
+  if (!hasCallTable(unit.spec)) return null;
+  const seen = new Set(results.filter(r => r.problem !== 'bad_cell').map(r => r.cell)), 빈칸 = DRAMA_CELL_NAMES.filter(칸 => 칸 !== DRAMA_NO_CELL && !seen.has(칸));
+  return 빈칸.length ? `시험 말이 없는 칸 ${빈칸.join(', ')}` : null;
+}
+/** 검수자 한 명의 드라마 판정: 시험 말에 오노트 · 너그러움이 있거나 모범 대사가 확실히 통과하지 못하면 pass를 fix로 내린다. 시험 말이 모자라면 결과 없음. */
+function dramaVerdict(unit, review, probes, errors = []) {
+  const none = why => ({ verdict: null, notes: [...errors, why].join('; ') });
+  if (!review?.verdict || !Array.isArray(probes)) return none('결과 없음(검수와 시험 말이 다 있어야 한다)');
+  const results = dramaProbeResults(unit, probes), gap = dramaProbeGap(unit, results);
+  if (gap) return none(`결과 없음(${gap})`);
   const serious = results.filter(x => dramaBlocking(unit).includes(x.problem)), count = p => results.filter(x => x.problem === p).length;
   let verdict = review.verdict;
   const notes = [review.summary, `시험 말 ${results.length} — 오노트 ${count('false_note')} · 너그러움 ${count('false_credit')} · 확신 아님 ${count('unsure')} · 노트 없음 ${count('no_note')} · 다른 노트 ${count('other_note')}`];
-  if (serious.length) { if (verdict === 'pass') verdict = 'fix'; notes.push(serious.map(x => `${x.problem === 'false_note' ? '오노트' : '너그러움'} 「${x.say}」 → ${x.got}`).join(' · ')); }
+  if (serious.length) { if (verdict === 'pass') verdict = 'fix'; notes.push(serious.map(x => x.problem === 'bad_cell' ? `모르는 칸 「${x.cell ?? ''}」 「${x.say}」` : `${x.problem === 'false_note' ? '오노트' : '너그러움'} 「${x.say}」 → ${x.got}`).join(' · ')); }
+  const misses = unit.spec ? dramaModelMisses(unit.spec, unit.doors) : [];
+  if (misses.length) { if (verdict === 'pass') verdict = 'fix'; notes.push(misses.map(m => `모범 대사가 확실히 통과하지 못함 「${m.말}」 → ${m.결과}`).join(' · ')); }
   return { verdict, notes: notes.join(' / '), fixes: review.fixes || [], grammarLevels: review.grammarLevels || [], criteria: review.criteria || null, probes: results };
 }
 /** 대본 글에서 그 줄의 검수 칸을 바꾼다 — hash가 있으면 검수:'passed'·검수지문, null이면 검수 칸을 지운다(draft). 줄이 없으면 그대로. */
@@ -611,8 +681,9 @@ function composeClaude(unit, system) {
 
 // 드라마 대사 칸 명세: 블라인드는 명세 없이 시험 말을 쓰고, 검수는 명세와 판정 시험을 보고 기준 열을 판정한다.
 const DRAMA_CRITERIA = ['listener_fit', 'keys_fit', 'alts_ok', 'length_fit', 'strictness', 'skill_fit', 'level_fit', 'naturalness', 'unseen_fit', 'culture_bias'];
-const dramaProbes = { type: 'array', items: { type: 'object', additionalProperties: false, required: ['say', 'expect', 'kind', 'why'],
-  properties: { say: { type: 'string' }, expect: { type: 'string', enum: ['pass', 'note'] }, kind: { type: 'string', enum: ['none', 'ending', 'length', 'missing'] }, why: { type: 'string' } } } };
+// cell(12-09): 부르는 말 표가 있는 줄에서 그 시험 말을 볼 학생 칸 이름(예 idol.eonni.rivet). 표가 없는 줄은 none.
+const dramaProbes = { type: 'array', items: { type: 'object', additionalProperties: false, required: ['say', 'expect', 'kind', 'why', 'cell'],
+  properties: { say: { type: 'string' }, expect: { type: 'string', enum: ['pass', 'note'] }, kind: { type: 'string', enum: ['none', 'ending', 'length', 'missing', 'call-wrong', 'call-unheard'] }, why: { type: 'string' }, cell: { type: 'string', enum: [...DRAMA_CELL_NAMES] } } } };
 export const DRAMA_BLIND_SCHEMA = { type: 'object', additionalProperties: false, required: ['probes', 'reason'], properties: { probes: dramaProbes, reason: { type: 'string' } } };
 export const DRAMA_REVIEW_SCHEMA = { type: 'object', additionalProperties: false, required: ['verdict', 'criteria', 'fixes', 'grammarLevels', 'summary'],
   properties: { verdict: { type: 'string', enum: ['pass', 'fix', 'drop'] },
@@ -621,7 +692,7 @@ export const DRAMA_REVIEW_SCHEMA = { type: 'object', additionalProperties: false
     grammarLevels: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['tag', 'level', 'note'],
       properties: { tag: { type: 'string' }, level: { type: 'string', enum: ['topik1', 'topik2-3', 'topik2-4', 'topik2-5+'] }, note: { type: 'string' } } } },
     summary: { type: 'string' } } };
-const DRAMA_PROBE_ASK = '시험 말 6~10개를 probes에 쓴다(기준 글 「시험 말 쓰기」대로 — pass와 note를 셋 이상씩, note에는 듣는 사람이 윗사람이면 ending, 그리고 length · missing을 하나씩).';
+const DRAMA_PROBE_ASK = '시험 말 6~10개를 probes에 쓴다(기준 글 「시험 말 쓰기」대로 — pass와 note를 셋 이상씩, note에는 듣는 사람이 윗사람이면 ending, 그리고 length · missing을 하나씩). 줄에 「부르는_말_칸」이 있으면 시험 말을 8~14개 쓰고, 시험 말마다 cell에 그 칸 이름 하나를 적어 그 칸의 학생이 하는 말로 쓴다. 여덟 칸 모두 시험 말이 하나 이상 있어야 하고(하나라도 빠지면 이 줄의 검수를 쓰지 못한다), 받지 않는 호칭을 넣은 note(call-wrong)와 받는 호칭을 뺀 note(call-unheard, 받는 말이 있는 칸일 때)를 하나씩 더한다. 칸이 없는 줄은 cell을 none으로 둔다. 줄에 「문별_모범_대사」가 있으면 아이돌 문과 배우 문 학생의 말을 pass 시험 말에 하나 이상씩 넣는다.';
 function dramaClaude(unit, system) {
   return [
     { custom_id: `${unit.ref}-blind`, params: { model: CLAUDE_MODEL, max_tokens: 8000, system, output_config: { effort: 'medium', format: { type: 'json_schema', schema: DRAMA_BLIND_SCHEMA } },
@@ -770,7 +841,7 @@ function composeVerdict(unit, review, solved) {
 }
 export function effectiveClaude(unit, claude) {
   const c = claude?.[unit.ref];
-  if (unit.kind === 'drama') return dramaVerdict(unit, c?.review, c?.blind?.probes) ?? { verdict: null, notes: c?.errors?.length ? c.errors.join('; ') : '결과 없음(검수 · 시험 말 넷 이상이 다 있어야 한다)' };
+  if (unit.kind === 'drama') return dramaVerdict(unit, c?.review, c?.blind?.probes, c?.errors || []);
   if (unit.kind === 'compose') {
     const got = composeVerdict(unit, c?.review, c?.blind?.solved);
     return got ? { ...got, notes: c?.blind?.reason && got.notes.includes('풀이 어긋남') ? `${got.notes}: ${c.blind.reason}` : got.notes } : { verdict: null, notes: c?.errors?.length ? c.errors.join('; ') : '결과 없음' };
@@ -792,7 +863,7 @@ export function effectiveClaude(unit, claude) {
 export function effectiveArgon(unit, argon) {
   const a = argon?.results?.[unit.ref];
   if (!a) return { verdict: null, notes: '결과 없음' };
-  if (unit.kind === 'drama') return dramaVerdict(unit, a, a.probes) ?? { verdict: null, notes: '결과 없음(검수 · 시험 말 넷 이상이 다 있어야 한다)' };
+  if (unit.kind === 'drama') return dramaVerdict(unit, a, a.probes);
   if (unit.kind === 'compose') return composeVerdict(unit, a, a.solved) ?? { verdict: null, notes: '결과 없음' };
   if (unit.kind === 'writing') return { verdict: a.verdict, notes: a.summary, fixes: a.fixes, altAnswers: a.altAnswers };
   let verdict = a.verdict;

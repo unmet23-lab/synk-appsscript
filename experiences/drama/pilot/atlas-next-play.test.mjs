@@ -379,6 +379,10 @@ test('테이크 결과를 답으로 옮기는 규칙(판정 갈래 · 서버 tra
     result({ kind: 'note', note: { kind: 'length' } }, { correct: false, assessable: false }),
     result({ kind: 'note', note: { kind: 'missing', word: '요' } }, { correct: false, assessable: true }),
     result({ kind: 'note', note: { kind: 'odd' } }, { correct: false, assessable: false }),
+    // 부르는 말 노트(12-08, WORLD 그룹 합류 설계 5절): 틀린 호칭 · 막내에게 낸 호칭(받는 말 없음) · 호칭이 들리지 않음.
+    result({ kind: 'note', note: { kind: 'call-wrong', got: '오빠', want: '언니' } }, { correct: false, assessable: true }),
+    result({ kind: 'note', note: { kind: 'call-wrong', got: '오빠', want: null } }, { correct: false, assessable: true }),
+    result({ kind: 'note', note: { kind: 'call-unheard', want: '선배님' } }, { correct: false, assessable: false }),
     result({ kind: 'pending' }, { correct: null, assessable: false }),
     { kind: 'result', data: { status: 'no_speech', transcript: '', trail: { correct: null, assessable: false, reason: 'unanswered' } } },
     { kind: 'result', data: { status: 'unclear', transcript: '뭐라고', trail: { correct: null, assessable: false } } },
@@ -392,4 +396,12 @@ test('테이크 결과를 답으로 옮기는 규칙(판정 갈래 · 서버 tra
     assert.equal(judgedAs(outcome?.data), Old.judgedAs(outcome?.data));
   }
   assert.ok(!JSON.stringify(outcomes.map(takeAnswer)).includes('요'), '빠진 낱말은 답에 없다');
+  // 부르는 말 노트는 판정 보류(hold)로 접히지 않고 제 갈래로 남는다. 들린 호칭 · 받는 말은 답에 없다.
+  const calls = outcomes.filter((outcome) => String(outcome?.data?.observation?.note?.kind || '').startsWith('call-'));
+  assert.deepEqual(calls.map((outcome) => judgedAs(outcome.data)), ['note-call-wrong', 'note-call-wrong', 'note-call-unheard']);
+  assert.deepEqual(calls.map((outcome) => Old.judgedAs(outcome.data)), ['note-call-wrong', 'note-call-wrong', 'note-call-unheard']);
+  assert.deepEqual(calls.map((outcome) => takeAnswer(outcome).choice), [
+    { selectedId: 'note-call-wrong', correctId: 'pass' }, { selectedId: 'note-call-wrong', correctId: 'pass' }, { selectedId: 'note-call-unheard', correctId: 'pass' },
+  ]);
+  assert.ok(!/오빠|언니|선배님/.test(JSON.stringify(outcomes.map(takeAnswer))), '들린 호칭과 받는 말은 답에 없다');
 });

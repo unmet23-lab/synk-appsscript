@@ -6,9 +6,10 @@
 // 의존이 없는 순수 함수다. 기록에는 받아 적은 글 · 소리가 원래 없다.
 export const GAME_ID = 'drama-s1';
 // 판정된 시도의 갈래(choice). hold(판정 보류) · unclear(한국어인지 · 말 빠르기를 못 가림)는 판정이 아니라 건너뛴다.
-export const JUDGED = Object.freeze(['pass', 'note-ending', 'note-length', 'note-missing']);
-// 튜터 코치 노트와 같은 차례(pilot.mjs pickNote): 끝맺음 → 길이 → 빠진 말.
-export const NOTE_ORDER = Object.freeze(['ending', 'length', 'missing']);
+// note-call-wrong · note-call-unheard는 부르는 말 노트다(12-09, WORLD 그룹 합류 설계 5절. 부르는 말 표가 있는 5화 뒤 줄에서만 난다).
+export const JUDGED = Object.freeze(['pass', 'note-call-wrong', 'note-call-unheard', 'note-ending', 'note-length', 'note-missing']);
+// 노트 차례: 판정기가 주는 차례와 같다(부르는 말 → 끝맺음 → 길이 → 빠진 말). 1화 줄에는 부르는 말 노트가 없어 pilot.mjs pickNote의 차례와 어긋나지 않는다.
+export const NOTE_ORDER = Object.freeze(['call-wrong', 'call-unheard', 'ending', 'length', 'missing']);
 const TASK = /^drama-s1\.(scene|retake|transfer|review)\.([a-zA-Z0-9_.:-]+)$/;
 const noteKind = (choice) => (typeof choice === 'string' && choice.startsWith('note-') ? choice.slice(5) : null);
 

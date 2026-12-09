@@ -477,7 +477,7 @@ test('60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_copy만 세�
   assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[맞춤진단], ['boss_diagnosis_copy']);
   // 다섯째 화면을 더해도 기존 네 화면의 차례는 그대로다(요약의 화면별 첫 줄이 관용구)
   assert.deepEqual(Object.keys(require('../tools/사이트방문/핵심행동목록.json')),
-    [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단, '/en/diagnosis/']);
+    [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단, '/en/diagnosis/', '/world/']);
   const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
   const 진단방문 = { ...방문, 쪽: 맞춤진단 };
   const 진단복사 = { 판: 'action-v1', 쪽: 맞춤진단, 행동: 'boss_diagnosis_copy' };

@@ -536,6 +536,19 @@ test('꿈: 서울행 기록이 없으면 기록을 새로 만들지 않고, 손�
   assert.deepEqual(dh.setDream('actor'), {ok: false, error: true}, '계정 저장 거절을 그대로 알린다');
 });
 
+test('꿈: 5화 최종 심사에 붙은 뒤에는 서울행과 똑같이 잠기고 아무것도 저장하지 않는다(계정, 손님)', async () => {
+  const joined = {...left, dream: 'idol', call: '언니', team: 'rivet', addr: '언니', door: 'idol'};
+  for (const over of [{arrival: joined}, {account: null, guestArr: joined}]) {
+    const w = world(over);const h = await opened(w);
+    const key = SCHOOL_PREFS_KEY + (over.account === null ? 'guest' : 'A'), before = storage.getItem(key);
+    assert.equal((await h.state()).arrival.dreamLocked, true, '설정 화면이 잠긴 글을 보인다');
+    assert.deepEqual(h.setDream('actor'), {ok: false, locked: true});
+    assert.equal(w.calls.some(([n]) => n === 'setArrival' || n === 'saveGuestArrival'), false);
+    assert.equal(storage.getItem(key), before);
+    w.entry.drop();
+  }
+});
+
 const PLAN = {selected: {id: 'sel', route: 'lesson', lessonId: 'greetings-expressions', label: '첫 인사'}, alternatives: [{id: 'alt', route: 'game', gameId: 'rhythm'}],
   today: {items: [{open: {id: 'prac', route: 'practice', skillId: 'ko2.reading.grammar'}}, {open: {id: 'rev', route: 'review', lessonId: 'L', reviewIds: ['r1']}}, {open: {id: 'mock', route: 'mock'}},
     {open: {id: 'pos', route: 'position'}}, {open: {id: 'wri', route: 'writing', routeId: 'writing:54'}}, {open: {id: 'spk', route: 'speaking'}}, {open: {id: 'drm', route: 'game', gameId: 'drama'}}]}, examPlan: {areas: []}};
@@ -1203,7 +1216,7 @@ test('F1: seoul-entry openRoad({part:\'mom\'})는 틀의 start에 part를 넘기
 test('F1: 서울행 틀은 part:\'mom\'이면 「나중에」로 본 쪽지도 다시 연다(momNote force)', () => {
   const app = readFileSync('experiences/seoul-arrival/app.mjs', 'utf8');
   assert.match(app, /async function momNote\(\{force=false\}=\{\}\)\{\r?\n  if\(\(!force&&state\.momSeen\)\|\|/);
-  assert.match(app, /start\(\{at='title',handoff=false,arrival=null,replay=false,part=null\}=\{\}\)/);
+  assert.match(app, /start\(\{at='title',handoff=false,arrival=null,held:kept=null,replay=false,part=null\}=\{\}\)/);
   // 교차 검수 P3(12-04 r2): 다리 sceneId처럼 서울행 episodeDone도 문자열 장면 id를 1화 끝으로 센다.
   assert.match(app, /const episodeDone=\(\)=>state\.scenes\.some\(s=>\(typeof s==='string'\?s:s\?\.id\)===EP\+'\.wrap'\);/);
   assert.match(app, /if\(part==='mom'&&episodeDone\(\)\)setTimeout\(\(\)=>momNote\(\{force:true\}\),reduce\?50:250\);else momMaybe\(\);return;\}/);

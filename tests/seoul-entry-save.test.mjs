@@ -25,7 +25,7 @@ define('location', { search: '', hostname: 'synk.im', pathname: '/world/' });
 define('document', { body: node(), createElement: () => node(), querySelector: sel => sel === '#world-panel' ? panel : null });
 define('window', globalThis);
 
-const { createSeoulEntry, GUEST_ARRIVAL_KEY } = await import('../experiences/synk-world-app/seoul-entry.mjs');
+const { createSeoulEntry, GUEST_ARRIVAL_KEY, roadKey, seoulText } = await import('../experiences/synk-world-app/seoul-entry.mjs');
 const { readArrival } = await import('../experiences/synk-world-app/seoul-record.mjs');
 const SEEN = 'synk.brand-opening.v1.seen';
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(res => setImmediate(res)); };
@@ -33,6 +33,7 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(res 
 // 한 판: 타이틀 전 → 타이틀 누름 → 돌리기 → (묻기에 답) → 틀의 저장 두 번(꿈 고르기 · 이름) → 떠남
 async function play(t, c) {
   // 틀을 기다리는 15초 타이머가 시험을 붙잡지 않게 setTimeout만 흉내 낸다(기다림은 setImmediate로)
+  t.mock.timers.reset();   // 한 시험에서 두 판을 돌릴 수 있게
   t.mock.timers.enable({ apis: ['setTimeout'] });
   localStorage.clear(); sessionStorage.clear();
   localStorage.setItem('synk.world.lang', 'ko');
@@ -119,6 +120,32 @@ test('새 학생증 전에 끝난 판은 계정의 앞 기록을 남긴다', asy
 test('새 학생증 전에 끝난 판은 손님의 앞 사본을 남긴다', async t => {
   const g = await play(t, { owner: 'guest', guest: FINISHED });
   assert.equal(g.guest.stage, 'left'); assert.equal(g.guest.name, '볼로르'); assert.equal(g.guest.lights, 40);
+});
+
+// 2화 지원서를 낸 기록(그룹 합류 설계 4절). 끝내지 않은 서울행(stage card)이어도 새 판이 덮지 않는다
+const JOINED = { stage: 'card', dream: 'idol', name: '볼로르', call: '언니', team: 'rivet', addr: '언니', door: 'idol', issuedAt: 1000, epOpen: { s1e02: 10 }, epDone: { s1e02: 20 },
+  room: [{ 쪽: '합류', id: 's1e05-r1', 때: 31, 값: null }], scenes: [{ id: 's1e01.wrap', at: 5 }] };
+const kept = (a, why) => { for (const k of ['team', 'addr', 'door', 'epOpen', 'epDone', 'room', 'name', 'issuedAt', 'call']) assert.deepEqual(a[k], JOINED[k], `${why}: ${k}`); };
+
+test('지원서를 낸 학생이 링크로 다시 들어와 새 학생증까지 가도 계정과 손님 사본의 진도가 남고, 틀은 그 기록(held)을 받는다', async t => {
+  const a = await play(t, { owner: 'a', acc: JOINED, card: true });
+  fresh(a); assert.equal(a.writes.length, 0); kept(a.acc, '계정'); kept(a.starts[0].held, '계정 held');
+  const g = await play(t, { owner: 'guest', guest: JOINED, card: true });
+  fresh(g); kept(g.guest, '손님'); kept(g.starts[0].held, '손님 held');
+});
+
+test('이어 가는 판(?seoul=1)과 손님 학생증 옮기기도 진도 칸을 잃지 않는다', async t => {
+  const a = await play(t, { owner: 'a', search: '?seoul=1', acc: JOINED });
+  assert.ok(a.writes.length > 0);
+  for (const k of ['team', 'addr', 'door', 'epOpen', 'epDone', 'room']) { assert.deepEqual(a.acc[k], JOINED[k], k); assert.deepEqual(a.starts[0].arrival[k], JOINED[k], `틀 ${k}`); }
+  const m = await play(t, { owner: 'a', guest: { ...JOINED, stage: 'left' }, answer: 'yes' });
+  kept(m.acc, '옮긴 계정'); assert.equal(m.guest, null);
+});
+
+test('「내 길」 문 이름은 진도 기록을 따른다', () => {
+  assert.equal(roadKey(null), 'road'); assert.equal(roadKey(readArrival({ version: 1, dream: 'idol' })), 'road');
+  assert.equal(roadKey(readArrival({ version: 1, ...JOINED })), 'roadIdol'); assert.equal(roadKey(readArrival({ version: 1, ...JOINED, door: 'actor' })), 'roadActor');
+  for (const lang of ['ko', 'en', 'mn']) for (const k of ['road', 'roadIdol', 'roadActor', 'roadMine']) assert.notEqual(seoulText(k, lang), k);
 });
 
 test('기록 없는 계정: 비우는 칸 없이 그대로 쓴다', async t => {

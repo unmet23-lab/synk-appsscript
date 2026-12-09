@@ -1,6 +1,7 @@
 // 서울행 앱 쪽(설계 experiences/seoul-arrival/설계.md 3 · 5 · 6절). 새 학생 판별 · 전체 화면 틀 · 부모 통로 · 손님 사본 옮기기 · 1화 잇기.
 // 판별이 실패하거나 틀을 못 불러오면 조용히 물러나 지금의 입장 관문으로 넘긴다 — 서울행이 앱 입구를 막으면 안 된다.
 import {readArrival} from './seoul-record.mjs';
+import {내길이름} from '../drama/s1/진도기록.mjs';
 import {watchEpisode,EPISODE} from './seoul-watch.mjs';
 import {logResults} from './drama-lines.mjs';
 import {currentLang,hasChosenLang,setLang,suggestedLang,onLang,t as worldText} from '../brand-opening/world-lang.mjs';
@@ -22,6 +23,10 @@ const FRAME_WAIT_MS=15000;
 // 앱 쪽 글(화면 언어). world-strings.mjs에 넣으면 드라마 시범판 학습 묶음까지 다시 만들어야 해서 여기 둔다. 틀 안 글은 seoul-arrival/strings.mjs.
 const TEXT={
  road:{ko:'내 길',en:'My road',mn:'Миний зам'},
+ // 5화 합격 뒤 「내 길」의 이름(진도 기록 모듈 내길이름, 그룹 합류 설계 3-7). 아이돌 문은 그룹 활동 일정, 배우 문은 촬영 일정, ⑦ 합격 뒤는 내 일정이다.
+ roadIdol:{ko:'그룹 활동 일정',en:'Group schedule',mn:'Хамтлагийн хуваарь'},
+ roadActor:{ko:'촬영 일정',en:'Shooting schedule',mn:'Зураг авалтын хуваарь'},
+ roadMine:{ko:'내 일정',en:'My schedule',mn:'Миний хуваарь'},
  // 「내 객석」을 「내 팬」으로 부른다(유호님 11-23 「객석이라기보다 내 팬이라고 적는게 더 좋을것같아」).
  toCrowd:{ko:'내 팬 보기',en:'See my fans',mn:'Фэнүүдээ харах'},
  trialEnd:{ko:'체험은 여기까지예요',en:'This is where the trial ends',mn:'Туршилтын хэсэг үүгээр дууслаа'},
@@ -40,6 +45,9 @@ const TEXT={
 };
 export const seoulText=(key,lang=currentLang())=>TEXT[key]?.[lang]??TEXT[key]?.ko??key;
 const t=key=>seoulText(key);
+// 「내 길」 문의 이름 글 열쇠. 셈은 진도 기록 모듈이 하고 여기서는 모듈이 낸 이름을 글 열쇠로만 바꾼다. 기록이 없거나 못 읽으면 「내 길」이다.
+const ROAD_KEYS={'내 길':'road','그룹 활동 일정':'roadIdol','촬영 일정':'roadActor','내 일정':'roadMine'};
+export function roadKey(arrival){try{return ROAD_KEYS[내길이름(arrival||{})]||'road';}catch{return 'road';}}
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 손님 1화 끝의 사전예약 주소(11-23 유호님 「링크같은거 넣어서 등록하기 편하게」). 사전예약 쪽이 from · lang을 읽는다(experiences/synk-reserve).
 export function reserveUrl(lang){return `https://synk.im/reserve/?${new URLSearchParams({from:'world-ep1',lang:['ko','en','mn'].includes(lang)?lang:'en'})}`;}
@@ -63,7 +71,10 @@ export function seoulDecision({mode=null,owner='guest',arrival=null,guest=null,t
  // 학생증 · 내 팬 · 학교 기록이 그대로 남고, 끝내지 않은 기록은 이번 판이 학생증을 받을 때 새로 쓰며, 기록이 없으면 처음처럼 쓴다.
  if(mode==='auto'){
   const own=owner==='guest'?guest:arrival;
-  if(owner!=='guest'&&(own?.stage==='left'||tutor))return {run:true,at:'title',fresh:true,keep:true};
+  // 2화를 연 기록(진도 칸 team이나 epOpen이 있다, 그룹 합류 설계 4절)은 손님이든 계정이든 이번 판이 덮지 않는다. 덮으면 학생증과 함께
+  // 1화 마침, 팀, 꿈 문, 방 메시지, 오디션 기록이 한꺼번에 비워진다. 부스와 꿈 바꾸기는 그 기록대로 잠긴 채 보인다(틀에 held로 싣는다).
+  const moved=!!own&&((typeof own.team==='string'&&own.team.length>0)||(!!own.epOpen&&typeof own.epOpen==='object'&&Object.keys(own.epOpen).length>0));
+  if(moved||(owner!=='guest'&&(own?.stage==='left'||tutor)))return {run:true,at:'title',fresh:true,keep:true};
   return own?{run:true,at:'title',fresh:true,reset:true}:{run:true,at:'title',fresh:true};
  }
  const own=owner==='guest'?guest:arrival;
@@ -103,6 +114,9 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  function dropGuest(){try{localStorage.removeItem(GUEST_ARRIVAL_KEY);}catch{}}
  const accountArrival=()=>{try{return life.progress?.arrival?.()??null;}catch{return null;}};
  const mine=who=>who==='guest'?readGuest():accountArrival();
+ // 새로 여는 판에 싣는 앞 기록(held). 못 읽으면 싣지 않는다(틀을 여는 일은 막지 않는다)
+ const heldOf=who=>{try{return mine(who)||null;}catch{return null;}};
+ const roadName=()=>{try{return roadKey(mine(owner()));}catch{return 'road';}};
  const hasLocalTutor=()=>{try{for(let i=0;i<localStorage.length;i++)if(localStorage.key(i)?.startsWith('synk.world.tutor.v1:'))return true;}catch{}return false;};
  const languageReady=()=>hasChosenLang()||suggestedLang()==='ko';
  // 서울행을 살펴볼 까닭이 있는가(없으면 입구 길은 지금 코드 그대로다).
@@ -157,7 +171,7 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  function reveal(d){d.inert=false;d.classList.remove('is-waiting');}
  function raise(){const d=session?.dialog;if(!d)return;session.raised=true;reveal(d);try{if(d.open)d.close();d.showModal();}catch{/* 이미 모달 */}}
  const insets=()=>{const probe=document.createElement('div');probe.style.cssText='position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';document.body.append(probe);const c=getComputedStyle(probe),out={sat:parseFloat(c.paddingTop)||0,sab:parseFloat(c.paddingBottom)||0};probe.remove();return out;};
- onLang(code=>{try{session?.api?.setLang(code);}catch{}if(session?.frame)session.frame.title=worldText('app.name',undefined,code);const door=document.querySelector('#my-road-button');if(door)door.textContent=seoulText('road',code);const band=document.querySelector('#panel-content>.seoul-cta');if(band){band.remove();showBand(code);}});
+ onLang(code=>{try{session?.api?.setLang(code);}catch{}if(session?.frame)session.frame.title=worldText('app.name',undefined,code);const door=document.querySelector('#my-road-button');if(door)door.textContent=seoulText(roadName(),code);const band=document.querySelector('#panel-content>.seoul-cta');if(band){band.remove();showBand(code);}});
 
  /* ── 부모 통로 ── 틀(같은 출처)이 부른다. 저장은 그때의 주인에게만 쓴다. 다시 보기 중에는 틀이 부르지 않는다(app.mjs save · state.replayOf) */
  function save(patch){
@@ -270,7 +284,7 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   if(d?.run&&d.fresh&&languageReady()){
    if(!hasChosenLang()){setLang('ko');try{selectLanguage?.('ko');}catch{}}
    reveal(s.dialog);s.keep=!!d.keep;s.reset=!!d.reset;
-   try{s.api.start({at:'title',handoff:true});s.begun=true;s.api.begin();}catch{s.begun=false;s.dialog.inert=true;s.dialog.classList.add('is-waiting');return false;}
+   try{s.api.start({at:'title',handoff:true,held:heldOf(d.owner||owner())});s.begun=true;s.api.begin();}catch{s.begun=false;s.dialog.inert=true;s.dialog.classList.add('is-waiting');return false;}
    return true;
   }
   return false;
@@ -326,7 +340,8 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
    const auto=d.at==='title'&&d.fresh&&session.tapped;
    // 새로 여는 판(fresh)은 앞 기록을 틀에 싣지 않는다. 링크로 다시 들어온 학생도 처음 온 학생과 같은 첫 장면을 본다.
    session.keep=!!d.keep;session.reset=!!d.reset;
-   api.start({at:d.at,arrival:d.fresh?null:mine(d.owner),replay:!!d.replay,handoff:auto});
+   // 새로 여는 판에도 앞 기록의 진도(held)는 싣는다. 지원서를 낸 학생의 부스와 5화 합격 뒤 꿈 바꾸기가 그 기록대로 잠겨 보인다(저장은 keep이 막는다).
+   api.start({at:d.at,arrival:d.fresh?null:mine(d.owner),...(d.fresh?{held:heldOf(d.owner)}:{}),replay:!!d.replay,handoff:auto});
    if(auto){session.begun=true;api.begin();}
   }
   await new Promise(res=>{finish=res;});
@@ -340,7 +355,7 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  function syncDoor(){
   const has=!!mine(owner());let door=document.querySelector('#my-road-button');
   if(!door&&has){const bar=document.querySelector('.world-topbar'),settings=document.querySelector('#settings-open');if(!bar)return;door=document.createElement('button');door.className='road-door';door.id='my-road-button';door.dataset.homeHost='road';bar.insertBefore(door,settings);}
-  if(door){door.textContent=t('road');door.hidden=!has;}
+  if(door){door.textContent=t(roadName());door.hidden=!has;}
  }
  // opts.part==='mom': 학교 오늘의 하루 「엄마 쪽지가 왔어요」 — 틀이 내 길을 열며 엄마 쪽지를 바로 띄운다(「나중에」로 미룬 학생도).
  async function openRoad(opts={}){

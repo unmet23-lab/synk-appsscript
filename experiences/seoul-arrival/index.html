@@ -64,7 +64,7 @@
   </section>
 
   <section id="s-dream" class="screen" aria-labelledby="dreamAsk">
-    <div class="dream-ask"><small class="in-story" data-l="그날 밤, 꿈이 하나 생겼어요.">그날 밤, 꿈이 하나 생겼어요.</small><small class="in-change" data-l="꿈은 언제든 바꿀 수 있어요.">꿈은 언제든 바꿀 수 있어요.</small><strong id="dreamAsk"><span class="in-story" data-l="어떤 꿈이었나요?">어떤 꿈이었나요?</span><span class="in-change" data-l="어떤 꿈으로 갈까요?">어떤 꿈으로 갈까요?</span></strong></div>
+    <div class="dream-ask"><small class="in-story" data-l="그날 밤, 꿈이 하나 생겼어요.">그날 밤, 꿈이 하나 생겼어요.</small><small class="in-change" data-l="5화 최종 심사에 붙기 전까지 바꿀 수 있어요.">5화 최종 심사에 붙기 전까지 바꿀 수 있어요.</small><strong id="dreamAsk"><span class="in-story" data-l="어떤 꿈이었나요?">어떤 꿈이었나요?</span><span class="in-change" data-l="어떤 꿈으로 갈까요?">어떤 꿈으로 갈까요?</span></strong></div>
     <button type="button" class="close-dream" id="closeDream" data-l-aria="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <button class="dream" data-dream="idol" type="button" data-l-aria="아이돌 — 무대에 서는 날까지" aria-label="아이돌 — 무대에 서는 날까지">
       <img data-k="IDOL" data-dream-src="assets/img/idol.webp" alt="">
@@ -141,7 +141,7 @@
   <section id="s-path" class="screen" data-l-aria="내 길" aria-label="내 길">
     <header class="bar">
       <button class="me" id="meBadge" type="button" data-l-aria="학생증 보기" aria-label="학생증 보기"><svg viewBox="0 0 24 24"><use href="#stick"/></svg></button>
-      <div class="who"><b id="whoName"></b><span id="dreamChip"></span><button id="changeDream" type="button" data-l="바꾸기">바꾸기</button></div>
+      <div class="who"><b id="whoName"></b><span id="dreamChip"></span><button id="changeDream" type="button" data-l="바꾸기" aria-describedby="dreamLock">바꾸기</button><small class="dream-lock" id="dreamLock" role="status" hidden></small></div>
       <button class="lights" id="fansBtn" type="button" data-l-aria="내 팬 보기" aria-label="내 팬 보기"><span class="fan-faces" id="fanFaces" aria-hidden="true" hidden></span><span class="fan-n"><small data-l="내 팬">내 팬</small><b><svg viewBox="0 0 24 24" aria-hidden="true"><use id="lightIcon" href="#stick"/></svg><span id="lightNum">0</span></b></span></button>
     </header>
     <div class="road" id="road"></div>

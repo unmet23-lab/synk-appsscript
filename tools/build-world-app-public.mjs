@@ -40,7 +40,9 @@ function rewrite(text,relative=''){
  // 첫날 끝 · 맞춤 앞면 다리는 원천에서 형제 폴더 ../seoul-arrival/의 얼굴 자르기 값을 부른다 — 공개본에서는 /world/seoul-arrival/에 있다.
  if(relative==='world-front-entry.mjs'){const from="from '../seoul-arrival/";if(text.split(from).length!==2)throw Error('Front entry seoul-arrival import changed');text=text.replace(from,"from './seoul-arrival/");}
  // 새솔대학교 학교 화면 다리도 같은 얼굴 자르기 값을 부른다.
- if(relative==='world-school-entry.mjs'){const from="from '../seoul-arrival/";if(text.split(from).length!==2)throw Error('School entry seoul-arrival import changed');text=text.replace(from,"from './seoul-arrival/");}
+ if(relative==='world-school-entry.mjs'){const from="from '../seoul-arrival/";if(text.split(from).length!==2)throw Error('School entry seoul-arrival import changed');text=text.replace(from,"from './seoul-arrival/");const drama="from '../drama/s1/";if(text.split(drama).length!==2)throw Error('School entry drama/s1 import changed');text=text.replace(drama,"from './drama/s1/");}
+ // 서울행 입구는 「내 길」 문 이름을 시즌 1 진도 기록 모듈에서 받는다(그룹 합류 설계 3-7). 모듈은 아래에서 drama/s1/에 싣는다.
+ if(relative==='seoul-entry.mjs'){const from="from '../drama/s1/";if(text.split(from).length!==2)throw Error('Seoul entry drama/s1 import changed');text=text.replace(from,"from './drama/s1/");}
  if(relative==='world-missed-spot.mjs'){const from="from '../entry-check/";if(text.split(from).length!==4)throw Error('Missed-spot entry-check imports changed');text=text.replaceAll(from,"from './entry-check/");}
  // All mounted standalone games/assets live beneath this public WORLD path.
  text=text.replace(/(["'`])\/(scene-assets|[a-zA-Z0-9_-]+\.mjs|engine|korean-runner|korean-rhythm|hangul-stage|brand-opening|world-town-client\.mjs)(?=[/"'`])/g,(_,quote,folder)=>quote+config.basePath+folder);
@@ -220,6 +222,9 @@ copyTree(path.join(root,'experiences','talk-rally'),'talk-rally',(source,relativ
 copyTree(path.join(root,'experiences','subway-rush'),'subway-rush',(source,relative)=>!/^subway-rush\/(?:qa\/|.*\.test\.mjs$|.*\.md$|review-items\.mjs$|plan-items\.mjs$)/.test(relative));
 // 서울행(11-05, 새 학생 첫 실행): 화면 · 그림 · 소리만 싣는다. 설계 · 시험 · qa는 싣지 않는다.
 copyTree(path.join(root,'experiences','seoul-arrival'),'seoul-arrival',(source,relative)=>!/^seoul-arrival\/(?:qa\/|.*\.test\.mjs$|.*\.md$)/.test(relative));
+// 시즌 1 진도 기록 모듈(그룹 합류 설계 4절)과 그 모듈이 부르는 둘: 서울행(seoul-arrival/app.mjs의 ../drama/s1/), 서울행 입구(seoul-entry.mjs), 학교 화면 다리(world-school-entry.mjs)가 부른다.
+// 대본, 명세, 시험은 싣지 않는다. 파일 이름이 한글이라 주소는 퍼센트 인코딩으로 나간다(checkReference가 풀어서 찾는다).
+for(const name of ['진도기록.mjs','인물표.mjs','팀정하기.mjs'])copyFile(path.join(root,'experiences/drama/s1',name),'drama/s1/'+name);
 // 첫날 끝 · 맞춤 앞면 틀(11-19 1차): 화면 원고 · 그림만 싣는다(약속 문서와 시험 · 견줌 자료는 뺀다).
 copyTree(path.join(root,'experiences','world-front'),'world-front',(source,relative)=>!/^world-front\/(?:qa\/|.*\.test\.mjs$|.*\.md$|assets\/.*\.(?:txt|json)$)/.test(relative));
 // 새솔대학교 학교 화면(12-04): 화면 · 그림 · 4급 문형 은행만 싣는다(약속 문서와 시험은 뺀다). dev-host.mjs는 school-host.mjs가 혼자 열릴 때 부른다.

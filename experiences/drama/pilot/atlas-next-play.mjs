@@ -23,7 +23,8 @@ export const SET_LENGTH = 12;
 const PHASES = Object.freeze(['scene', 'retake', 'transfer', 'review']);
 // text: 한국어 대사 카드가 보임, answer: 빈칸을 열었거나 모범을 봄, explanation: 장면이 끝난 뒤 그 줄에 준 코치 노트(11-03).
 const HELPS = Object.freeze(['text', 'answer', 'explanation']);
-const NOTE_KINDS = Object.freeze(['ending', 'length', 'missing']);
+// call-wrong · call-unheard: 부르는 말 노트(12-08, WORLD 그룹 합류 설계 5절 — tools/lib/드라마판정.mjs callCheck). 모르는 노트 종류는 hold로 접히므로 여기 둔다.
+const NOTE_KINDS = Object.freeze(['ending', 'length', 'missing', 'call-wrong', 'call-unheard']);
 const LINE = /^[a-zA-Z0-9_.:-]{1,120}$/;
 const line = (id) => typeof id === 'string' && LINE.test(id);
 const quietly = (fn) => { try { return fn(); } catch { return null; } };
@@ -32,7 +33,8 @@ const quietly = (fn) => { try { return fn(); } catch { return null; } };
 export const itemKeyOf = (lineId) => `${GAME_ID}.${lineId}`;
 
 // 판정 종류(11-03, 몽골 시범 §7 ①) — 받아 적힌 테이크는 규칙 판정의 갈래를 choice의 고른 칸에 남긴다: pass · note-ending · note-length · note-missing ·
-// hold(판정 보류) · unclear(글은 받아 적혔지만 한국어인지 · 말 빠르기를 가리지 못함). 받아 적은 글 · 빠진 낱말(note.word)은 넣지 않는다.
+// note-call-wrong · note-call-unheard(12-08 부르는 말) · hold(판정 보류) · unclear(글은 받아 적혔지만 한국어인지 · 말 빠르기를 가리지 못함).
+// 받아 적은 글 · 빠진 낱말(note.word) · 들린 호칭(note.got)은 넣지 않는다.
 export function judgedAs(data) {
   if (data?.status === 'ok') {
     const o = data.observation;

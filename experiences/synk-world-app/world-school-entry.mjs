@@ -7,6 +7,7 @@ import {currentLang,onLang,setLang} from '../brand-opening/world-lang.mjs';
 import {onPref,setPref,getPref} from '../brand-opening/world-sound.mjs';
 import {homeTutorDays} from '../brand-opening/home-tutor-days.mjs';
 import {LOOK_FACES} from '../seoul-arrival/data.mjs';
+import {꿈바꾸기닫힘} from '../drama/s1/진도기록.mjs';
 import {LESSONS} from './life-content.mjs';
 import {lifeExpressionText} from './life-content-lang.mjs';
 import {isCafeLesson,CAFE_COMPOSE_ID} from './cafe-activity.mjs';
@@ -350,7 +351,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   if(session&&session.owner===who)session.sig=sigOf(who,raw,facts.readState,count,arrival);
   return {owner:who,lang,level:prefs.level||'easy',native:!!native(),dream,
    student:buildSchoolStudent(arrival,{lang,photo,worldUrl}),
-   arrival:{stage:arrival?.stage||(schoolMode(location.search)==='force'?'left':'prologue'),scenes:list(arrival?.scenes),dream},
+   arrival:{stage:arrival?.stage||(schoolMode(location.search)==='force'?'left':'prologue'),scenes:list(arrival?.scenes),dream,dreamLocked:!!arrival&&꿈바꾸기닫힘(arrival)},
    plan,facts,position:mapPositionToSchool(me),
    progress:computeSchoolProgress({snapshot,writingTimes:writes,topik4Answers:topik4.answers,me}),
    seenPlaces:prefs.seenPlaces,visited:prefs.visited,classroom:(()=>{try{return who!=='guest'&&!!classroom();}catch{return false;}})(),
@@ -572,7 +573,10 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
  }
  function setDream(dream){
   if(!same()||!DREAMS.includes(dream))return {error:true};
-  const who=owner(),saved=writePrefs(who,{dream});if(!saved.ok)return saved;
+  const who=owner(),held=arrivalOf(who);
+  // 5화 최종 심사에 붙은 뒤에는 서울행과 똑같이 꿈을 바꾸지 않는다(그룹 합류 설계 3-3).
+  if(held&&held.dream!==dream&&꿈바꾸기닫힘(held))return {ok:false,locked:true};
+  const saved=writePrefs(who,{dream});if(!saved.ok)return saved;
   // 서울행 기록이 있을 때만 그 기록의 꿈을 바꾼다 — 없는 기록을 꿈 하나로 새로 만들면 서울행 판별이 어긋난다.
   const cur=arrivalOf(who);if(!cur)return {ok:true};
   // 학기 첫날 기준(issuedAt)이 없던 옛 기록은 지금까지의 updatedAt을 첫날로 남긴다 — 꿈만 바꿔도 학기 날수가 1일째로 돌아가지 않게(손님 사본은 셸 saveGuestArrival이 같은 일을 한다).

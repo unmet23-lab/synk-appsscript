@@ -29,7 +29,7 @@ const B_ID = PILOT.transfer.id, C_ID = PILOT.delayed.id;
 const DAY = 86400000;
 // C · 다시 만나기는 B 판정 날(기준 시각)에서 학습일(새벽 4시에 바뀜) 3일째부터다(11-14 설계 §18-2 — 옛 Atlas d7 창 7~10일 대신). 끝은 없다.
 const { revisitFacts } = createRequire(import.meta.url)('../experiences/drama/pilot/learning-entry.cjs');
-const JUDGED = new Set(['pass', 'note-ending', 'note-length', 'note-missing']);
+const JUDGED = new Set(['pass', 'note-call-wrong', 'note-call-unheard', 'note-ending', 'note-length', 'note-missing']); // 부르는 말 노트 둘은 12-09(WORLD 그룹 합류)
 // decision.made: 틀린 장면 다시(revisitFacts)가 보임이 이 게임 결정에서 나왔는지 본다(GPT 검수 GA2 — 빠지면 (라)가 0).
 const TYPES = ['decision.made', 'practice.presented', 'practice.attempted', 'practice.helped', 'record.excluded'];
 

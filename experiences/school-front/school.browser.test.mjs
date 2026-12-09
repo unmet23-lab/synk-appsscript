@@ -106,11 +106,11 @@ test('GA12 답을 남기지 못하면 풀린 것으로 세지 않는다',{skip},
  }
 });
 test('GB2 장면을 보고 목록으로 나갔다 다시 풀어도 도움 표시가 남는다',{skip},async t=>{
- const {f,calls}=await open(t,'view=topik4&f=S411');await f.waitForSelector('.q-ask');
- const pick=async right=>{const it=await f.evaluate(async()=>{const b=await (await fetch('data/topik4-bank.json')).json(),p=document.querySelector('.passage').textContent.slice(0,6);return b.items.find(i=>i.grammarId==='S411'&&document.querySelector('.q-choices').textContent.includes(i.choices[0])&&i.passage.startsWith(p)).answer;});await f.click(`.q-choices li:nth-child(${(right?it:(it+1)%4)+1}) button`);};
- await pick(false);await f.click('[data-act=scene]');await f.click('[data-act=list]');await f.click('.form[data-v=S411]');await pick(true);await wait(80);
+ const {f,calls}=await open(t,'view=topik4&f=S453');await f.waitForSelector('.q-ask');
+ const pick=async right=>{const it=await f.evaluate(async()=>{const b=await (await fetch('data/topik4-bank.json')).json(),p=document.querySelector('.passage').textContent.slice(0,6);return b.items.find(i=>i.grammarId==='S453'&&document.querySelector('.q-choices').textContent.includes(i.choices[0])&&i.passage.startsWith(p)).answer;});await f.click(`.q-choices li:nth-child(${(right?it:(it+1)%4)+1}) button`);};
+ await pick(false);await f.click('[data-act=scene]');await f.click('[data-act=list]');await f.click('.form[data-v=S453]');await pick(true);await wait(80);
  const rows=await calls('recordTopik4');assert.deepEqual(rows.map(r=>r[1].aided),[false,true]);assert.equal(await f.evaluate(()=>document.activeElement.tagName),'BUTTON');
- await f.click('[data-act=list]');assert.equal(await f.$eval('.form[data-v=S411]',e=>e.className.includes('s-again')),true);
+ await f.click('[data-act=list]');assert.equal(await f.$eval('.form[data-v=S453]',e=>e.className.includes('s-again')),true);
 });
 test('CB1 날짜 칸: 적는 동안 같은 칸이 남고, 떠날 때 완성된 날짜만 저장한다',{skip},async t=>{
  const {f,page,calls}=await open(t,'view=keep4');await f.evaluate(()=>{window.__d=document.querySelector('#kdate');});

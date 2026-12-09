@@ -106,6 +106,10 @@ function 유학자료검사(파일들) {
   }
 }
 
+// 이 도구가 사본을 만들지 않고 제 공개 빌드가 송신까지 맡는 화면. 핵심행동목록.json에는 있고 아래 화면규칙에는 없다.
+// /world/는 tools/build-world-app-public.mjs가 싣고 보내는 코드는 experiences/synk-world-app/world-core-action.mjs다.
+export const 따로싣는화면 = new Set(['/world/']);
+
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // 필수파일의 차례가 누락 안내의 차례다. 방문필수가 참이면 원본이 visit-count.js를 직접 실어야 하고, 아니면 사본에 자동으로 넣는다.
 export const 화면규칙 = new Map([

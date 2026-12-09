@@ -24,57 +24,51 @@ const BATCHES=Object.freeze({'tii-g4-a':86,'tii-g4-b':48});
 export const FORBIDDEN=/(?:^|[^a-z])(?:claude|gemini|fable|opus|sonnet|haiku|carbon|argon|gpt)(?![a-z])|"review"|reviewStatus|rubric|국립어학원|4급 ?보장|유지 ?보장|예상 ?급수/i;
 
 const t=(ko,en,mn)=>({ko,en,mn});
-// 시즌 1 꿈 장면 ④~⑦과 4급 문형(docs/WORLD_TOPIK4급_기출반영_설계_20261120.md 5-1절). 두 꿈은 사건이 다르고 문형은 같다.
-// 장면의 자리 · 할 일은 설계 표 그대로이고, line은 그 장면에서 그 문형으로 할 말이다.
+// ④⑤⑥은 두 꿈이 같은 장면을 쓰는 한 판이다(docs/WORLD_그룹합류_설계_20261207.md 3-4). 두 꿈에 같은 글은 한 번만 적는다.
+const both=text=>({idol:text,actor:text});
+// 시즌 1 꿈 장면 ④~⑦과 4급 문형(docs/WORLD_TOPIK4급_기출반영_설계_20261120.md 5-1절의 꿈 장면 표). 묶는 문형은 그 표가 정하고 여기는 따른다.
+// ⑦만 두 판이다(아이돌: 가을 축제 첫 무대와 1화 상영 뒤 인사, 배우: 1화 상영 뒤 무대 인사). 무대 인사는 입말로 쓰므로 ⑦에는 입말 4급 문형 넷을 묶고,
+// 전에 ⑦에 묶었던 글말 셋(S411 으로서 · S416 -고자 · S442 -을 따름이다)은 다른 4급 문형처럼 꿈 장면에 묶지 않는다. 한 문형은 한 장면에만 묶는다.
+// 장면의 자리 · 할 일은 설계 표 그대로이고, line은 그 장면에서 그 문형으로 할 말이다. ④⑥처럼 장면이 같아도 꿈마다 맡은 일이 다른 말은 따로 적는다.
 export const DREAM_SCENES=Object.freeze([
  {id:'formal',no:4,episode:7,title:t('격식 자리','A formal setting','Албан ёсны уулзалт'),
-  idol:t('축제 저녁 식사에서 위원장의 물음에 답해요.','At the festival dinner, you answer the committee chair.','Баярын оройн зоог дээр хорооны даргын асуултад хариулна.'),
-  actor:t('영상관 로비에서 초청 손님에게 나를 알려요.','In the cinema lobby, you introduce yourself to an invited guest.','Кино театрын үүдний танхимд уригдсан зочинд өөрийгөө танилцуулна.'),
+  ...both(t('축제 위원장 저녁 자리에서 나를 알려요.','At the festival chair’s dinner, you introduce yourself.','Фестивалийн хорооны даргын урилгаар оройн зоог барих үеэр өөрийгөө танилцуулна.')),
   forms:{
-   S466:{idol:t('올해는 앞자리를 학교 분들께 드린대요.','I hear the front seats are for people from our school this year.','Энэ жил урд суудлыг манай сургуулийнханд өгнө гэнэ.'),
-    actor:t('오늘 상영이 끝나면 손님들도 남아 이야기를 나누신대요.','I hear the guests will stay and talk after today’s screening.','Өнөөдрийн үзүүлбэрийн дараа зочид ч үлдэж ярилцана гэнэ.')},
-   S436:{idol:t('위원장님도 예전에 이 무대에 서셨다면서요?','I heard you once stood on this stage too — is that right?','Дарга та ч өмнө нь энэ тайзан дээр гарч байсан гэл үү?'),
-    actor:t('이 영화를 먼저 보셨다면서요?','I heard you’ve already seen this film — is that right?','Та энэ киног түрүүлээд үзсэн гэл үү?')},
-   S426:{idol:t('처음에는 멤버들이 다 다르게 움직이더니 이제는 발이 맞아요.','At first the members moved differently, and now their steps match.','Эхэндээ гишүүд бүгд өөр өөр хөдөлж байснаа одоо хөл нь нийлдэг болсон.'),
-    actor:t('하린이 첫날에는 대본만 보더니 이제는 먼저 눈을 맞춰요.','On day one Harin only looked at the script, and now she makes eye contact first.','Жүжигчин найз Харин эхний өдөр зөвхөн зохиолоо харж байснаа одоо эхэлж харц тулгардаг болсон.')},
+   S466:both(t('같은 반 친구들도 다 보러 온대요.','I hear everyone in my class is coming to watch, too.','Ангийнхан маань ч бүгд үзэхээр ирнэ гэнэ.')),
+   S436:both(t('위원장님도 학생 때 축제 무대에 서셨다면서요?','I heard you were on the festival stage as a student, too — is that right?','Дарга аа, та ч бас оюутан байхдаа фестивалийн тайзан дээр гарч байсан гэл үү?')),
+   S426:{idol:t('처음에는 멤버들이 엄하더니 요즘은 제 밥부터 챙겨 줘요.','At first the members were strict, and now they’re the first to check I’ve eaten.','Эхэндээ гишүүд хатуу байснаа одоо надаас хоолоо идсэн үү гэж түрүүлж асуудаг болсон.'),
+    actor:t('처음에는 같이 찍는 분들이 엄하시더니 요즘은 제 밥부터 챙겨 주세요.','At first my castmates were strict, and now they’re the first to check I’ve eaten.','Эхэндээ хамт тоглодог хүмүүс хатуу байснаа одоо надаас хоолоо идсэн үү гэж түрүүлж асуудаг болсон.')},
    S446:{idol:t('인사드리는 김에 저희 노래도 한 줄 들려 드릴게요.','While I’m greeting you, let me share one line of our song.','Мэндчилсэн дээрээ дуунаасаа нэг мөр сонсгоё.'),
-    actor:t('오신 김에 포스터도 보고 가세요.','Since you’re here, please take a look at the poster too.','Нэгэнт ирснийх зурагт хуудсыг маань ч үзээд яваарай.')}}},
+    actor:t('인사드리는 김에 저희 드라마도 잠깐 소개할게요.','While I’m greeting you, let me tell you a little about our drama.','Мэндчилснийхээ дашрамд цувралаа товч танилцуулъя.')}}},
  {id:'schedule',no:5,episode:7,title:t('일정 변경 보고','Reporting a schedule change','Хуваарийн өөрчлөлт мэдээлэх'),
-  idol:t('공연장 문 앞에서 리허설 동선을 줄이는 대안을 내요.','Outside the hall, you suggest a shorter rehearsal route.','Тоглолтын танхимын үүдэнд бэлтгэлийн хөдөлгөөнийг цөөлөх санал гаргана.'),
-  actor:t('대본 읽는 방에서 녹음 날짜를 옮기는 대안을 내요.','In the script room, you suggest moving the recording date.','Зохиол уншдаг өрөөнд бичлэгийн өдрийг өөрчлөх санал гаргана.'),
+  ...both(t('위원회가 보낸 촬영 일정 초안이 오전 수업과 겹치는 것을 보고하고 대안을 내요.','You report that the committee’s draft shooting schedule clashes with your morning classes, and propose an alternative.','Хорооноос ирүүлсэн зураг авалтын хуваарийн төсөл өглөөний хичээлтэй давхцаж байгааг мэдэгдээд өөр санал гаргана.')),
   forms:{
-   S454:{idol:t('갑자기 비가 오는 바람에 무대 확인이 늦어졌습니다.','It suddenly rained, so the stage check ran late.','Гэнэт бороо орсноос болж тайз шалгах ажил хоцорлоо.'),
-    actor:t('녹음기가 꺼지는 바람에 첫 장면이 빠졌습니다.','The recorder switched off, so the first scene is missing.','Бичлэгийн төхөөрөмж унтарчихсанаас болж эхний хэсэг дутуу үлдлээ.')},
-   S451:{idol:t('시간이 줄어든 탓에 동선을 그대로 쓰기 어렵습니다.','Because our time was cut, it’s hard to keep the same route.','Цаг багассанаас болж хөдөлгөөнөө хэвээр үлдээхэд хэцүү байна.'),
-    actor:t('방이 겹친 탓에 오늘은 녹음하기 어렵습니다.','Because the room was double-booked, we can’t record today.','Өрөө давхцсанаас болж өнөөдөр бичлэг хийхэд хэцүү байна.')},
-   S420:{idol:t('동선을 줄이더라도 마지막 인사는 남기고 싶습니다.','Even if we cut the route, I’d like to keep the final bow.','Хөдөлгөөнөө цөөлсөн ч төгсгөлийн мэндчилгээг үлдээмээр байна.'),
-    actor:t('날짜를 옮기더라도 다 같이 녹음하고 싶습니다.','Even if we move the date, I’d like us all to record together.','Өдрөө өөрчилсөн ч бүгдээрээ хамт бичүүлмээр байна.')},
-   S424:{idol:t('순서표를 고치고서 바로 알려 드리겠습니다.','I’ll fix the running order and then let you know right away.','Дарааллаа засаад тэр даруй мэдэгдье.'),
-    actor:t('모두에게 물어보고서 날짜를 정하겠습니다.','I’ll ask everyone first and then set the date.','Бүгдээс асуусны дараа өдрөө товлоё.')}}},
+   S454:both(t('일정 초안이 또 바뀌는 바람에 오전 수업과 겹쳤습니다.','The draft schedule changed again, so now it clashes with my morning classes.','Хуваарийн төсөл дахиад өөрчлөгдсөнөөс болж өглөөний хичээлтэй давхцлаа.')),
+   S451:both(t('촬영이 오전 수업과 겹친 탓에 이 초안대로는 하기 어렵습니다.','Because the shoot overlaps with my morning classes, it’s hard to go with this plan as it is.','Зураг авалт өглөөний хичээлтэй давхацсанаас болж энэ хуваариар явахад хэцүү байна.')),
+   S420:both(t('조금 늦게 끝나더라도 수업이 끝난 뒤 저녁에 찍으면 어떨까요?','Even if it finishes a little late, how about filming in the evening after class?','Жаахан оройтож дуусах ч гэсэн хичээл тарсны дараа орой зураг авбал ямар вэ?')),
+   S424:both(t('실장님께 먼저 여쭤보고서 위원회에 답하려고 합니다.','I’d like to ask you first, and then reply to the committee.','Эхлээд танаас асуугаад дараа нь хороонд хариу өгье гэж бодож байна.'))}},
  {id:'interview',no:6,episode:8,title:t('인터뷰','Interview','Ярилцлага'),
-  idol:t('라디오 부스에서 질문에 답해요.','You answer questions in the radio booth.','Радиогийн өрөөнд асуултад хариулна.'),
-  actor:t('기자 간담회에서 질문에 답해요.','You answer questions at a press meeting.','Сэтгүүлчидтэй хийсэн уулзалт дээр асуултад хариулна.'),
+  ...both(t('학교 방송국 라디오 부스에서 답해요.','You answer questions in the school radio station’s booth.','Сургуулийн радиогийн өрөөнд асуултад хариулна.')),
   forms:{
-   S408:{idol:t('첫 무대치고 많이 떨지는 않았어요.','For a first stage, I wasn’t that nervous.','Анхны тайз гэхэд тийм ч их сандраагүй.'),
-    actor:t('첫 작품치고 대사가 많은 편이었어요.','For a first film, I had quite a lot of lines.','Анхны бүтээл гэхэд үг нэлээд олон байсан.')},
+   S408:{idol:t('신인치고 맡은 일이 많은 편이에요.','For a newcomer, I’ve got quite a lot on my plate.','Шинэ уран бүтээлч гэхэд хариуцсан ажил маань нэлээд олон.'),
+    actor:t('첫 작품치고 대사가 많은 편이었어요.','For a first production, I had quite a lot of lines.','Анхны бүтээл гэхэд үг нэлээд олон байсан.')},
    S428:{idol:t('친구에게 말하듯이 노래하려고 했어요.','I tried to sing as if I were talking to a friend.','Найздаа ярьж байгаа юм шиг дуулахыг хичээсэн.'),
     actor:t('일기를 쓰듯이 대본에 밑줄을 그었어요.','I underlined the script as if I were writing a diary.','Өдрийн тэмдэглэл бичиж байгаа юм шиг зохиолынхоо доогуур зурсан.')},
    S449:{idol:t('다섯이 이제는 한 사람인 듯 움직여요.','The five of us now move as if we were one person.','Тавуулаа одоо нэг хүн мэт хөдөлдөг.'),
     actor:t('그 장면은 제 이야기인 듯 가까웠어요.','That scene felt close, as if it were my own story.','Тэр хэсэг миний өөрийн түүх мэт ойр санагдсан.')},
-   S462:{idol:t('무대 순서는 조원들의 투표에 의하여 정해졌어요.','The stage order was decided by our group’s vote.','Тайзны дарааллыг багийнхны саналаар тогтоосон.'),
-    actor:t('상영 순서는 심사 결과에 의하여 정해졌어요.','The screening order was decided by the judges’ results.','Үзүүлэх дарааллыг шүүгчдийн дүнгээр тогтоосон.')}}},
+   S462:both(t('무대 순서는 위원회 추첨에 의하여 정해졌어요.','The stage order was decided by the committee’s draw.','Үзүүлбэрийн дарааллыг хорооноос сугалаагаар тогтоосон.'))}},
  {id:'stage',no:7,episode:8,title:t('무대 인사 3분','A three-minute stage greeting','Тайзны гурван минутын мэндчилгээ'),
-  idol:t('쇼케이스 무대에서 인사해요.','You greet the audience at the showcase.','Шоу тоглолтын тайзнаас мэндчилнэ.'),
-  actor:t('시사회 무대에서 인사해요.','You greet the audience at the premiere.','Нээлтийн үзүүлбэрийн тайзнаас мэндчилнэ.'),
+  idol:t('가을 축제 첫 무대와 1화 상영 뒤에 인사해요.','After your first festival stage and the episode 1 screening, you greet the audience.','Намрын фестивалийн анхны тоглолт болон цувралын 1-р ангийг толилуулсны дараа үзэгчидтэй мэндчилнэ.'),
+  actor:t('1화 상영 뒤에 무대 인사를 해요.','After the episode 1 screening, you greet the audience from the stage.','Цувралын 1-р ангийг үзүүлсний дараа тайзнаас үзэгчидтэй мэндчилнэ.'),
   forms:{
-   S411:{idol:t('신인으로서 처음 인사드립니다.','I greet you for the first time as a new artist.','Шинэ уран бүтээлчийн хувьд анх удаа мэндчилж байна.'),
-    actor:t('신인 배우로서 처음 인사드립니다.','I greet you for the first time as a new actor.','Шинэ жүжигчний хувьд анх удаа мэндчилж байна.')},
-   S429:{idol:t('연습할수록 이 노래가 더 좋아졌습니다.','The more we practised, the more I loved this song.','Бэлдэх тусам энэ дуунд улам дуртай болсон.'),
-    actor:t('읽을수록 이 사람이 더 궁금해졌습니다.','The more I read, the more curious I became about this person.','Унших тусам энэ хүнийг улам ихээр мэдэхийг хүссэн.')},
-   S416:{idol:t('제 말로 노래하고자 이 자리에 섰습니다.','I’m standing here because I want to sing in my own words.','Өөрийнхөө үгээр дуулахыг хүсэж энд зогсож байна.'),
-    actor:t('제 목소리로 이야기하고자 이 자리에 섰습니다.','I’m standing here because I want to tell a story in my own voice.','Өөрийнхөө хоолойгоор түүх ярихыг хүсэж энд зогсож байна.')},
-   S442:{idol:t('끝까지 들어 주셔서 감사할 따름입니다.','I am simply grateful that you listened to the end.','Эцсийг нь хүртэл сонссон та бүхэнд талархахаас өөр үггүй.'),
-    actor:t('끝까지 봐 주셔서 감사할 따름입니다.','I am simply grateful that you watched to the end.','Эцсийг нь хүртэл үзсэн та бүхэнд талархахаас өөр үггүй.')}}},
+   S429:{idol:t('연습할수록 이 노래가 더 좋아졌어요.','The more we practised, the more I loved this song.','Бэлдэх тусам энэ дуунд улам дуртай болсон.'),
+    actor:t('대본을 읽을수록 이 인물이 더 궁금해졌어요.','The more I read the script, the more curious I got about this character.','Зохиолыг унших тусам энэ дүрийн талаар улам ихийг мэдмээр санагдсан.')},
+   S465:{idol:t('아까 첫 소절에서 또 반 박자 늦을 뻔했어요.','Just now I almost came in half a beat late again on the first line.','Түрүүн эхний мөрөн дээр дахиад хагас тактаар хоцрох шахсан.'),
+    actor:t('옥상 장면은 해가 너무 빨리 져서 다 못 찍을 뻔했어요.','The sun went down so fast that we almost didn’t finish the rooftop scene.','Нар хэтэрхий хурдан жаргаад дээвэр дээрх хэсгээ бүрэн авч амжихгүй болох шахсан.')},
+   S453:{idol:t('처음엔 제가 이 무대에 서도 되나 싶었어요.','At first I wondered if it was really okay for me to be on this stage.','Эхэндээ би энэ тайзан дээр гарч болох болов уу гэж бодож байсан.'),
+    actor:t('처음엔 제가 주연을 맡아도 되나 싶었어요.','At first I wondered if it was really okay for me to play the lead.','Эхэндээ би гол дүрд тоглож болох болов уу гэж бодож байсан.')},
+   S459:{idol:t('다섯이 같이 서서인지 생각보다 덜 떨렸어요.','Maybe because the five of us were up there together, I was less nervous than I expected.','Тавуулаа хамт зогссон болохоор ч юм уу, бодсоноос бага сандарсан.'),
+    actor:t('다들 옆에 있어서인지 생각보다 덜 떨려요.','Maybe because everyone’s right beside me, I’m less nervous than I expected.','Бүгд хажууд минь байгаа болохоор ч юм уу, бодсоноос бага сандарч байна.')}}},
 ]);
 
 const readJson=path=>JSON.parse(readFileSync(join(root,path),'utf8'));
