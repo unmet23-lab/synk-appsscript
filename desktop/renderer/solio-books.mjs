@@ -47,6 +47,46 @@ export const BOOKS_UPDATES_TITLE = '이번 주 업데이트';
 export const BOOKS_INSTALL = '내 컴퓨터에 작업 폴더 11종 바로 설치';
 export const BOOKS_INSTALLING = '작업 폴더를 설치하고 있습니다';
 export const BOOKS_CHECKOUT = 'https://synk.im/ai/book/';
+// 12-09 영어판(네온 확정 문구). 한국어판 문구는 위 그대로 두고, 영어판이 활성일 때만 아래를 쓴다
+export const EN_BOOK_ID = 'ai-manual-en-v1';
+export const BOOKS_TITLE_EN = 'Practical AI & Vibe Coding Manual';
+export const BOOKS_COVER_EN = './assets/book_obsidian_en.webp';
+export const BOOKS_EDITIONS = Object.freeze([Object.freeze({ id: 'ai-manual-v1', label: '한국어판' }), Object.freeze({ id: 'ai-manual-en-v1', label: 'English Edition' })]);
+export const BOOKS_LIGHTS_EN = Object.freeze({ change: 'Switch Now', watch: 'Watch Closely', keep: 'Keep As Is' });
+const BOOK_IDS = Object.freeze([BOOK_ID, EN_BOOK_ID]);
+// 영어 서점은 영어판, 한국 서점은 한국어판을 먼저 고른다. 엠북 · 기타 서점은 고른 판본을 그대로 둔다
+const CHANNEL_BOOK = Object.freeze({ kdp: EN_BOOK_ID, gumroad: EN_BOOK_ID, whop: EN_BOOK_ID, kmong: BOOK_ID, taling: BOOK_ID, ridi: BOOK_ID });
+const EN = Object.freeze({
+  meta: 'SYNK Library',
+  lead: 'Weekly updates, 11-file Workspace Kit install, and instant AI Staff recipes are ready here.',
+  edition: 'English Edition',
+  install: 'Install 11-File Workspace Kit (EN)',
+  installing: 'Installing Workspace Kit',
+  openFolder: 'Open Installed Folder',
+  updatesTitle: 'This Week’s Update',
+  updatesPast: 'Previous Week’s Update',
+  togglePast: 'View Previous Week',
+  toggleNow: 'View This Week',
+  waste: 'Waste Alert',
+  recipe: 'This Week’s Recipe',
+  recipePast: 'Selected Week’s Recipe',
+  run: 'Run with AI Staff',
+  copy: 'Copy Prompt',
+  confirm: 'Opening the weekly update begins digital book usage and limits the 7-day standard refund.',
+  open: 'Open This Week’s Update',
+  loading: 'Loading this week’s update.',
+  expired: 'Your weekly update access period has ended.',
+  refund: 'Updates are unavailable while a refund is in progress for this order.',
+  failed: 'Could not load the latest update. Please try reloading in a moment.',
+  reload: 'Reload',
+  webbook: 'Open Live Webbook',
+  pdf: 'Download eBook PDF (EN)',
+  code: 'Copy Webbook Password',
+  claimMore: 'Link another order or reader code',
+  close: 'Close',
+});
+const EN_READERS = Object.freeze({ gumroad: 'Gumroad Reader', whop: 'Whop Reader', kdp: 'Amazon KDP Reader', kmong: 'Kmong Reader', taling: 'Taling Reader', ridi: 'Ridibooks Reader', mbook: 'Mbook Reader' });
+const EN_MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
 const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const ORDER_ID = /^SYNK-\d{6}-[A-Z0-9]{6}$/;
 const DOWNLOAD_TOKEN = /^[A-Za-z0-9_-]{8,400}\.[0-9a-f]{32,128}$/;
@@ -100,9 +140,60 @@ const NOTICES = Object.freeze({
   RECIPE_COPY_FAILED: '복사하지 못했습니다. 요청문을 직접 골라 복사해 주세요.',
   FOLDER_OPEN_FAILED: '폴더를 열지 못했습니다. 설치한 위치를 직접 열어 주세요.',
 });
+const NOTICES_EN = Object.freeze({
+  LOADING: 'Loading your library.',
+  OFFLINE: 'Could not load your library. Check your internet connection and click Reload.',
+  NETWORK: 'Could not reach the server. Check your internet connection and try again.',
+  LOGIN: 'Could not verify your sign-in. Close this window, sign in again, and reopen.',
+  ACCOUNT_CHANGED: 'Your signed-in account changed. Close this window and reopen it.',
+  EMAIL: 'Please check your email address.',
+  CONSENT: 'Please agree to both items below before placing an order.',
+  VALUE: 'Please check your order details.',
+  CODE: 'Please check your order number and live webbook password.',
+  ALREADY_CLAIMED: 'This order is already linked to another account. Contact hello@synk.im for help.',
+  CONFLICT: 'This order is already registered. Close this window and reopen it.',
+  RATE_LIMITED: 'Too many requests. Please try again in a moment.',
+  BUSY: 'A previous action is still running. Please wait a moment.',
+  CLOSED: 'Your library cannot be opened from this window.',
+  COPIED: 'Live webbook password copied.',
+  COPY_FAILED: 'Could not copy automatically. Please select and copy the password manually.',
+  NO_CODE: 'Your live webbook password is in your purchase confirmation email.',
+  NO_DOWNLOAD: 'Download link is not ready yet. Close this window and reopen it.',
+  OPEN_FAILED: 'Could not open your browser. Please try again in a moment.',
+  CHECKOUT_OPENED: 'Opened the checkout page in your browser. Once payment finishes, your book unlocks here.',
+  CLAIMED: 'Linked to your library.',
+  PAID_DONE: 'Payment verified. Your edition is ready in your library.',
+  NOT_PAID_YET: 'Payment is not confirmed yet. Finish checkout in your browser, then check again.',
+  READER_CLAIMED: 'Linked to your library. 11-file Workspace Kit install and your 30-day Solio Reader Pass are unlocked.',
+  READER_CLAIMED_PLAIN: 'Linked to your library. 11-file Workspace Kit install and weekly updates are ready.',
+  READER_CODE: 'Please check your reader code. Enter the 12-character code from Appendix 2 of the book.',
+  READER_USED: 'This reader code is already linked to another account. Contact hello@synk.im for help.',
+  INSTALLED: '11-file Workspace Kit installed. Open the folder to get started.',
+  INSTALL_CONFLICT: 'A file with the same name already exists in the selected folder. Installation stopped to protect your files. Please choose an empty folder.',
+  INSTALL_CANCELLED: 'Folder selection canceled.',
+  INSTALL_WRITE: 'Could not write files to the selected folder. Please choose another writable folder.',
+  RECIPE_SENT: 'Loaded this week’s recipe into your AI Staff input.',
+  RECIPE_SENT_PAST: 'Loaded the selected week’s recipe into your AI Staff input.',
+  RECIPE_FALLBACK: 'AI Staff Office is not open yet, so the prompt was copied to your clipboard.',
+  RECIPE_COPIED: 'Copied this week’s recipe.',
+  RECIPE_COPIED_PAST: 'Copied the selected week’s recipe.',
+  UPDATES_LOADING: 'Loading this week’s update.',
+  UPDATES_CONFIRM: 'Opening the weekly update begins digital book usage and limits the 7-day standard refund.',
+  UPDATES_FAILED: 'Could not load the latest update. Please try reloading in a moment.',
+  REFUND_IN_PROGRESS: 'Updates are unavailable while a refund is in progress for this order.',
+  BOOK_REQUIRED: 'Could not confirm this edition in your account library. Close and reopen this window.',
+  UPDATES_EXPIRED: 'Your weekly update access period has ended.',
+  KIT_MISSING: 'Workspace Kit files were not found in the app bundle. Please reinstall the app and try again.',
+  RECIPE_COPY_FAILED: 'Could not copy automatically. Please select and copy the prompt manually.',
+  FOLDER_OPEN_FAILED: 'Could not open the folder. Please open the installed location directly.',
+});
 const QUIET = Object.freeze(['COPIED', 'CHECKOUT_OPENED', 'CLAIMED', 'PAID_DONE', 'READER_CLAIMED', 'READER_CLAIMED_PLAIN', 'INSTALLED', 'INSTALL_CANCELLED', 'RECIPE_SENT', 'RECIPE_SENT_PAST', 'RECIPE_FALLBACK', 'RECIPE_COPIED', 'RECIPE_COPIED_PAST']);
 const CODES = Object.freeze({ SIGN_IN_REQUIRED: 'LOGIN', LAUNCHER_ONLY: 'CLOSED', CONFLICT_INSTALL: 'INSTALL_CONFLICT' });
-export const booksNotice = code => NOTICES[CODES[code] || code] || NOTICES.NETWORK;
+export const booksNotice = (code, lang) => {
+  const key = CODES[code] || code;
+  if (lang === 'en') return NOTICES_EN[key] || NOTICES_EN.NETWORK;
+  return NOTICES[key] || NOTICES.NETWORK;
+};
 export const won = n => `${Number(n || 0).toLocaleString('ko-KR')}원`;
 export const booksEmailOk = v => typeof v === 'string' && v.trim().length <= 254 && EMAIL.test(v.trim());
 export function booksAccessCode(value) {
@@ -116,21 +207,27 @@ export function booksReaderCode(value) {
   const c = value.normalize('NFKC').toUpperCase().replace(/[\s-]/g, '');
   return /^[A-Z0-9]{12}$/.test(c) ? c : null;
 }
-/* 주차 제목: 2026-12-07 → 12월 1주차 업데이트(웹북과 같은 셈) */
-export function booksWeekTitle(week) {
+/* 주차 제목: 2026-12-07 → 12월 1주차 업데이트(웹북과 같은 셈). lang 'en'이면 Dec Week 1 Update */
+export function booksWeekTitle(week, lang) {
   const m = typeof week === 'string' ? week.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
-  return m ? `${Number(m[2])}월 ${Math.ceil(Number(m[3]) / 7)}주차 업데이트` : '';
+  if (!m) return '';
+  if (lang === 'en') return EN_MONTHS[Number(m[2]) - 1] ? `${EN_MONTHS[Number(m[2]) - 1]} Week ${Math.ceil(Number(m[3]) / 7)} Update` : '';
+  return `${Number(m[2])}월 ${Math.ceil(Number(m[3]) / 7)}주차 업데이트`;
 }
-/* 독자 특전 배지: 비활성(active === false) 특전은 보이지 않는다. 만료일이 있으면 ~YYYY.MM.DD, 없으면 30일 적용 */
-export function booksPerkLabel(perk) {
+/* 독자 특전 배지: 비활성(active === false) 특전은 보이지 않는다. 만료일이 있으면 ~YYYY.MM.DD, 없으면 30일 적용. lang 'en'이면 Reader Pass */
+export function booksPerkLabel(perk, lang) {
   if (!perk || typeof perk !== 'object' || perk.active === false) return '';
+  const en = lang === 'en';
   const t = typeof perk.expiresAt === 'string' ? Date.parse(perk.expiresAt) : NaN;
   if (Number.isFinite(t)) {
     if (t < Date.now()) return '';
     const d = new Date(t), p = n => String(n).padStart(2, '0');
-    return `독자 특전 ~${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`;
+    const day = `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`;
+    return en ? `Reader Pass ~${day}` : `독자 특전 ~${day}`;
   }
-  return perk.active === true ? `독자 특전 ${Number.isSafeInteger(perk.days) && perk.days > 0 ? perk.days : 30}일 적용` : '';
+  if (perk.active !== true) return '';
+  const days = Number.isSafeInteger(perk.days) && perk.days > 0 ? perk.days : 30;
+  return en ? `Reader Pass ${days} Days` : `독자 특전 ${days}일 적용`;
 }
 const channelName = id => (BOOKS_READER_CHANNELS.find(c => c.id === id)?.label || '기타 서점').replace(/\s*\(.*\)$/, '');
 export const booksOrderId = v => { const id = typeof v === 'string' ? v.trim().toUpperCase() : ''; return ORDER_ID.test(id) ? id : null; };
@@ -148,14 +245,19 @@ export function booksPlans(snap) {
     return ok ? { ...p, price: s.price, supplyPrice: s.supplyPrice, vat: s.vat } : { ...p };
   });
 }
-export const booksOwned = snap => (Array.isArray(snap?.owned) ? snap.owned.filter(o => o?.bookId === BOOK_ID) : []);
+/* 보유 줄. bookId를 주지 않으면 지원 판본(한국어판 · 영어판) 모두, 주면 그 판본만 */
+export const booksOwned = (snap, bookId) => (Array.isArray(snap?.owned) ? snap.owned.filter(o => (bookId === undefined ? BOOK_IDS.includes(o?.bookId) : o?.bookId === bookId)) : []);
+/* 보유한 지원 판본 id(한국어판 먼저, 그다음 영어판) */
+export const booksEditions = snap => BOOK_IDS.filter(id => booksOwned(snap, id).length > 0);
+/* 지금 보는 판본: 고른 판본을 보유하고 있으면 그것, 아니면 보유 판본 첫 번째 */
+const activeOf = s => { const eds = booksEditions(s.snap); return eds.includes(s.activeBookId) ? s.activeBookId : eds[0] || BOOK_ID; };
 /* 여러 이용권이면 활성(updatesActive) → 만료일이 늦은 것 → 최근 결제 순으로 앞에 둔다. 비밀번호와 내려받기는 앞의 것부터 쓴다 */
 const when = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : 0; };
-export function booksRanked(snap) {
-  return booksOwned(snap).map((o, i) => [o, i]).sort(([a, i], [b, j]) => (b.updatesActive === true) - (a.updatesActive === true)
+export function booksRanked(snap, bookId) {
+  return booksOwned(snap, bookId).map((o, i) => [o, i]).sort(([a, i], [b, j]) => (b.updatesActive === true) - (a.updatesActive === true)
     || when(b.updatesUntil) - when(a.updatesUntil) || when(b.paidAt || b.grantedAt) - when(a.paidAt || a.grantedAt) || i - j).map(([o]) => o);
 }
-export const booksPrimary = snap => booksRanked(snap)[0] || null;
+export const booksPrimary = (snap, bookId) => booksRanked(snap, bookId)[0] || null;
 /* 결제창 다시 열기: 주문 번호만 주소에 싣고, 영수증 확인값은 서버로 가지 않는 # 뒤에 둔다(본체 checkoutLink와 같은 꼴) */
 export function booksCheckoutUrl(orderId, receiptToken) {
   if (typeof orderId !== 'string' || !ORDER_ID.test(orderId)) return null;
@@ -196,33 +298,63 @@ export function booksScene(s) {
     const tabs = BOOKS_CLAIM_TABS.map(t => ({ id: t.id, label: t.label, on: t.id === tab }));
     if (tab === 'reader') {
       const ready = !!booksReaderCode(s.readerCode) && BOOKS_READER_CHANNELS.some(c => c.id === s.readerChannel);
+      const enPick = s.readerBookId === EN_BOOK_ID;
       return {
-        ...base, view: 'claim', tab, tabs, lead: BOOKS_READER_LEAD,
+        ...base, ...(enPick ? { title: BOOKS_TITLE_EN, cover: BOOKS_COVER_EN } : {}), view: 'claim', tab, tabs, lead: BOOKS_READER_LEAD,
         channels: { label: '구매한 서점', list: BOOKS_READER_CHANNELS.map(c => ({ id: c.id, label: c.label, on: c.id === s.readerChannel })) },
+        editions: { label: '도서 판본', list: BOOKS_EDITIONS.map(e => ({ id: e.id, label: e.label, on: e.id === (enPick ? EN_BOOK_ID : BOOK_ID) })) },
         fields: [{ id: 'readerCode', label: '독자 코드', value: s.readerCode, placeholder: '부록 2 독자 코드 12자리' }],
         notice, alert, ready, extra: reload, main: { id: 'claim', label: busy ? '연결하고 있습니다' : '독자 코드로 서재 연결', busy, off: offline }, alt: { id: 'to-shelf', label: '돌아가기' },
       };
     }
     const ready = !!booksOrderId(s.claimId) && !!booksAccessCode(s.claimCode);
     return {
-      ...base, view: 'claim', tab, tabs, lead: BOOKS_ORDER_LEAD, channels: null,
+      ...base, view: 'claim', tab, tabs, lead: BOOKS_ORDER_LEAD, channels: null, editions: null,
       fields: [{ id: 'claimId', label: '주문번호', value: s.claimId, placeholder: 'SYNK-000000-XXXXXX' }, { id: 'claimCode', label: '전용 웹북 비밀번호', value: s.claimCode, placeholder: 'SYNK-XXXX-XXXX' }],
       notice, alert, ready, extra: reload, main: { id: 'claim', label: busy ? '연결하고 있습니다' : '서재에 연결하기', busy, off: offline }, alt: { id: 'to-shelf', label: '돌아가기' },
     };
   }
-  const owned = booksRanked(snap);
-  if (owned.length) {
+  const editions = booksEditions(snap);
+  if (editions.length) {
+    const bookId = activeOf(s), en = bookId === EN_BOOK_ID, owned = booksRanked(snap, bookId);
+    // 한국어판과 영어판을 둘 다 가졌을 때만 판본 전환을 단다
+    const switcher = editions.length > 1 ? BOOKS_EDITIONS.filter(e => editions.includes(e.id)).map(e => ({ id: e.id, label: e.label, on: e.id === bookId })) : null;
+    const updates = updatesScene(s.updates || { phase: 'idle', weeks: [], index: 0 }, { needsConfirm: updatesNeedsConfirm(snap, bookId), en });
+    const inst = s.install || { phase: 'idle', targetDir: null }, installing = inst.phase === 'sending';
+    const dir = installedDir(inst, bookId);
+    const hasRowPerk = booksOwned(snap).some(o => o.perk && typeof o.perk === 'object');
+    const sharedPerk = !hasRowPerk && (editions.length === 1 || owned.some(o => o.source === 'reader_code')) ? snap?.readerPerk : null;
+    const perk = [s.perkBookId === bookId ? s.perk : null, ...owned.map(o => o.perk), sharedPerk].find(p => p && typeof p === 'object' && p.active !== false && !(Date.parse(p.expiresAt) < Date.now())) || null;
+    if (en) {
+      const weeks = [...new Set(owned.filter(o => o.source !== 'reader_code').map(o => (o.weeks === 24 ? 24 : 12)))].sort((a, b) => a - b);
+      const readers = [...new Set(owned.filter(o => o.source === 'reader_code').map(o => EN_READERS[o.channel] || 'Partner Store Reader'))];
+      const best = owned.find(o => o.downloads) || owned[0], code = owned.map(o => o.accessCode).find(Boolean) || s.codes?.[EN_BOOK_ID] || '';
+      const noticeEn = s.notice ? booksNotice(s.notice, 'en') : loading ? NOTICES_EN.LOADING : snap?.offline ? NOTICES_EN.OFFLINE : '';
+      const reloadEn = offline && !loading ? [{ id: 'reload', label: EN.reload }] : [];
+      return {
+        ...base, meta: EN.meta, title: BOOKS_TITLE_EN, cover: BOOKS_COVER_EN, view: 'owned', bookId, editions: switcher, lead: EN.lead,
+        badges: [EN.edition, ...weeks.map(w => `${w} Weeks`), ...readers], perk: booksPerkLabel(perk, 'en'), notice: noticeEn, alert,
+        main: { id: 'install-kit', label: installing ? EN.installing : EN.install, busy: installing, off: false },
+        installed: dir ? { path: dir, open: { id: 'open-folder', label: EN.openFolder } } : null,
+        updates,
+        acts: [
+          { id: 'open-webbook', label: EN.webbook, ready: true },
+          ...(booksDownloadUrl('pdf', best.downloads?.pdf) ? [{ id: 'download-pdf', label: EN.pdf, ready: true }] : []),
+          ...(code ? [{ id: 'copy-code', label: EN.code, ready: true }] : []),
+        ],
+        extra: reloadEn,
+        claimLink: { id: 'open-claim', label: EN.claimMore }, alt: { id: 'close', label: EN.close },
+      };
+    }
     // 홈페이지 주문은 구성(12주 · 24주), 외부 서점 독자 코드는 서점 이름으로 배지를 단다
     const weeks = [...new Set(owned.filter(o => o.source !== 'reader_code').map(o => (o.weeks === 24 ? 24 : 12)))].sort((a, b) => a - b);
     const readers = [...new Set(owned.filter(o => o.source === 'reader_code').map(o => `${channelName(o.channel)} 독자`))];
-    const best = owned.find(o => o.downloads) || owned[0], code = owned.map(o => o.accessCode).find(Boolean) || s.code || '';
-    const perk = [s.perk, snap?.readerPerk, ...owned.map(o => o.perk)].find(p => p && typeof p === 'object' && p.active !== false && !(Date.parse(p.expiresAt) < Date.now())) || null;
-    const inst = s.install || { phase: 'idle', targetDir: null }, installing = inst.phase === 'sending';
+    const best = owned.find(o => o.downloads) || owned[0], code = owned.map(o => o.accessCode).find(Boolean) || s.codes?.[BOOK_ID] || s.code || '';
     return {
-      ...base, view: 'owned', lead: BOOKS_LEAD_OWNED, badges: [...weeks.map(w => `${w}주`), ...readers], perk: booksPerkLabel(perk), notice, alert,
+      ...base, view: 'owned', bookId, editions: switcher, lead: BOOKS_LEAD_OWNED, badges: [...weeks.map(w => `${w}주`), ...readers], perk: booksPerkLabel(perk), notice, alert,
       main: { id: 'install-kit', label: installing ? BOOKS_INSTALLING : BOOKS_INSTALL, busy: installing, off: false },
-      installed: inst.targetDir ? { path: inst.targetDir, open: { id: 'open-folder', label: '설치한 폴더 열기' } } : null,
-      updates: updatesScene(s.updates || { phase: 'idle', weeks: [], index: 0 }, { needsConfirm: updatesNeedsConfirm(snap) }),
+      installed: dir ? { path: dir, open: { id: 'open-folder', label: '설치한 폴더 열기' } } : null,
+      updates,
       acts: [
         { id: 'open-webbook', label: '웹북으로 보기', ready: true },
         ...(booksDownloadUrl('pdf', best.downloads?.pdf) ? [{ id: 'download-pdf', label: '전자책 PDF 내려받기', ready: true }] : []),
@@ -251,13 +383,38 @@ export function booksScene(s) {
 }
 
 /* 미사용 7일 이내 자체결제 주문만 활성 상태인 계정은 서재를 열기만 해서는 서버 업데이트를 자동 호출하지 않는다(7일 일반 환불 권리 보호).
-   만료된 옛 권한(updatesActive !== true)은 서버와 동일하게 제외하고 활성 이용권만 본다 */
-function updatesNeedsConfirm(snap) {
-  const active = booksOwned(snap).filter(o => o.updatesActive === true);
+   만료된 옛 권한(updatesActive !== true)은 서버와 동일하게 제외하고 활성 이용권만 본다. 판본마다 따로 본다(지금 보는 판본의 활성 이용권만) */
+function updatesNeedsConfirm(snap, bookId = BOOK_ID) {
+  const active = booksOwned(snap, bookId).filter(o => o.updatesActive === true);
   return active.length > 0 && active.every(o => o.source !== 'reader_code' && o.updatesActivated === false);
 }
+/* 설치한 폴더는 판본마다 따로 기억한다(dirs[bookId]) */
+const installedDir = (inst, bookId) => (inst?.dirs && typeof inst.dirs[bookId] === 'string' && inst.dirs[bookId] ? inst.dirs[bookId] : null);
+/* 영어판 이번 주 업데이트 구역(네온 확정 문구). 구조는 한국어판과 같다 */
+function updatesSceneEn(u, needsConfirm) {
+  const head = { title: EN.updatesTitle, phase: u.phase };
+  if (u.phase === 'idle' && needsConfirm) return { ...head, phase: 'confirm', message: EN.confirm, week: null, toggle: null, reload: { id: 'updates-open', label: EN.open } };
+  if (u.phase === 'loading' || u.phase === 'idle') return { ...head, message: EN.loading, week: null, toggle: null, reload: null };
+  if (u.phase === 'error' || !u.weeks.length) {
+    const quiet = u.code === 'UPDATES_EXPIRED' || u.code === 'REFUND_IN_PROGRESS';
+    return { ...head, phase: 'error', message: u.code === 'UPDATES_EXPIRED' ? EN.expired : u.code === 'REFUND_IN_PROGRESS' ? EN.refund : EN.failed, week: null, toggle: null,
+      reload: quiet ? null : { id: 'updates-reload', label: EN.reload } };
+  }
+  const i = Math.min(u.index, u.weeks.length - 1), w = u.weeks[i], past = i > 0;
+  return {
+    ...head, title: past ? EN.updatesPast : EN.updatesTitle, phase: 'ready', message: '', index: i,
+    toggle: u.weeks.length > 1 ? { id: 'updates-toggle', label: i === 0 ? EN.togglePast : EN.toggleNow } : null, reload: null,
+    week: {
+      key: w.week, title: booksWeekTitle(w.week, 'en'), light: w.verdict.light, lightLabel: BOOKS_LIGHTS_EN[w.verdict.light] || '', headline: w.verdict.headline, body: w.verdict.body || '',
+      waste: w.waste ? { label: EN.waste, name: w.waste.name, why: w.waste.why || '', instead: w.waste.instead || '' } : null,
+      recipe: w.recipe ? { label: past ? EN.recipePast : EN.recipe, title: w.recipe.title || '', when: w.recipe.when || '', prompt: w.recipe.prompt,
+        run: { id: 'recipe-run', label: EN.run }, copy: { id: 'recipe-copy', label: EN.copy } } : null,
+    },
+  };
+}
 /* 이번 주 업데이트 구역. index 0이 이번 주, 1이 이전 주다 */
-function updatesScene(u, { needsConfirm = false } = {}) {
+function updatesScene(u, { needsConfirm = false, en = false } = {}) {
+  if (en) return updatesSceneEn(u, needsConfirm);
   const head = { title: BOOKS_UPDATES_TITLE, phase: u.phase };
   if (u.phase === 'idle' && needsConfirm) return { ...head, phase: 'confirm', message: NOTICES.UPDATES_CONFIRM, week: null, toggle: null, reload: { id: 'updates-open', label: '이번 주 업데이트 열기' } };
   if (u.phase === 'loading' || u.phase === 'idle') return { ...head, message: NOTICES.UPDATES_LOADING, week: null, toggle: null, reload: null };
@@ -292,11 +449,13 @@ function cleanWeeks(list) {
    runRecipe({ title, prompt }): AI 직원 입력칸에 레시피를 채운다. { ok: true }가 아니면 클립보드로 넘어간다 */
 export function createSolioBooks({ api = null, copy = null, uuid = () => globalThis.crypto.randomUUID(), changed = () => {}, runRecipe = null } = {}) {
   const fresh = () => ({ phase: 'loading', view: 'shelf', snap: null, productId: BOOKS_PLANS[0].productId, method: 'card', email: '', emailTouched: false, consent: false,
-    requestId: null, notice: '', claimId: '', claimCode: '', receipt: null, code: '', checkoutUrl: null, opened: null,
-    claimTab: 'reader', readerChannel: BOOKS_READER_CHANNELS[0].id, readerCode: '', perk: null,
-    install: { phase: 'idle', targetDir: null, count: 0 }, updates: { phase: 'idle', weeks: [], index: 0, source: null, code: '' } });
+    requestId: null, notice: '', claimId: '', claimCode: '', receipt: null, code: '', codes: {}, checkoutUrl: null, opened: null,
+    claimTab: 'reader', readerChannel: BOOKS_READER_CHANNELS[0].id, readerCode: '', perk: null, perkBookId: null, readerBookId: BOOK_ID, activeBookId: null,
+    install: { phase: 'idle', targetDir: null, count: 0, dirs: {} }, updates: { phase: 'idle', weeks: [], index: 0, source: null, code: '' } });
   let s = fresh(), open = false, turn = 0, sessionTurn = 0;
   const account = () => (typeof s.snap?.account === 'string' && s.snap.account ? s.snap.account : null);
+  /* 한국어판만 가졌으면 예전과 같이 bookId 없이 묻는다. 영어판을 가졌으면 판본을 밝혀 묻는다 */
+  const bookArg = (who, book) => (booksEditions(s.snap).includes(EN_BOOK_ID) ? { account: who, bookId: book } : { account: who });
   const set = patch => { s = { ...s, ...patch }; changed(); };
   async function read() {
     let value = null;
@@ -317,15 +476,16 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
   let updTurn = 0;
   async function loadUpdates({ force = false, explicit = false } = {}) {
     if (!open || !booksOwned(s.snap).length || typeof api?.readUpdates !== 'function') return false;
-    if (!explicit && updatesNeedsConfirm(s.snap)) return false;
+    const book = activeOf(s);
+    if (!explicit && updatesNeedsConfirm(s.snap, book)) return false;
     if (s.updates.phase === 'loading' || (!force && s.updates.phase === 'ready')) return false;
     const who = account();
     if (!who) return false;
     const sess = sessionTurn, mine = ++updTurn;
     set({ updates: { ...s.updates, phase: 'loading', code: '' } });
     let res = null;
-    try { res = await api.readUpdates({ account: who }); } catch { res = { ok: false, code: 'NETWORK' }; }
-    if (sess !== sessionTurn || mine !== updTurn || !open) return false;
+    try { res = await api.readUpdates(bookArg(who, book)); } catch { res = { ok: false, code: 'NETWORK' }; }
+    if (sess !== sessionTurn || mine !== updTurn || !open || activeOf(s) !== book) return false;
     if (account() !== who || (typeof res?.account === 'string' && res.account.toLowerCase() !== who.toLowerCase())) { set({ updates: { ...s.updates, phase: 'error', code: 'ACCOUNT_CHANGED' } }); return false; }
     const weeks = res?.ok === true ? cleanWeeks(res.weeks) : [];
     if (!weeks.length) { set({ updates: { phase: 'error', weeks: [], index: 0, source: null, code: String(res?.code || 'NETWORK') } }); return false; }
@@ -346,14 +506,22 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
       set({ phase: 'ready', notice: quiet ? s.notice : String(snap.offline ? 'NETWORK' : snap.code || 'NETWORK') });
       return false;
     }
-    const gained = booksOwned(snap).some(o => !had.has(o.orderId)), paidNow = waitingId && booksOwned(snap).some(o => o.orderId === waitingId);
-    const nextPerk = snap.readerPerk || booksRanked(snap).map(o => o.perk).find(Boolean) || null;
-    if (paidNow || (gained && s.view === 'receipt')) { set({ snap, perk: nextPerk, phase: 'ready', view: 'shelf', receipt: null, checkoutUrl: null, opened: null, notice: 'PAID_DONE' }); void loadUpdates(); return true; }
-    if (gained) { set({ snap, perk: nextPerk, phase: 'ready', notice: 'PAID_DONE' }); void loadUpdates(); return true; }
+    const gainedRow = booksOwned(snap).find(o => !had.has(o.orderId)) || null, gained = Boolean(gainedRow), paidNow = waitingId && booksOwned(snap).some(o => o.orderId === waitingId);
+    const prevBook = booksEditions(s.snap).length ? activeOf(s) : null;
+    const nextEditions = booksEditions(snap);
+    const nextBook = (paidNow || gained) && gainedRow && nextEditions.includes(gainedRow.bookId)
+      ? gainedRow.bookId
+      : (nextEditions.length ? (nextEditions.includes(s.activeBookId) ? s.activeBookId : nextEditions[0]) : null);
+    const bookChanged = prevBook !== nextBook;
+    if (bookChanged) updTurn += 1;
+    const resetUpd = bookChanged ? { updates: { phase: 'idle', weeks: [], index: 0, source: null, code: '' } } : {};
+    if (paidNow || (gained && s.view === 'receipt')) { set({ snap, activeBookId: nextBook, perk: null, perkBookId: null, phase: 'ready', view: 'shelf', receipt: null, checkoutUrl: null, opened: null, notice: 'PAID_DONE', ...resetUpd }); void loadUpdates(); return true; }
+    if (gained) { set({ snap, activeBookId: nextBook, perk: null, perkBookId: null, phase: 'ready', notice: 'PAID_DONE', ...resetUpd }); void loadUpdates(); return true; }
     const still = waitingId ? snap.pendingOrders.find(o => o?.orderId === waitingId) : null;
-    set({ snap, perk: nextPerk, phase: 'ready', receipt: still && s.receipt ? { ...s.receipt, ...still, receiptToken: still.receiptToken || s.receipt.receiptToken } : s.receipt,
-      notice: quiet ? (s.notice === 'NOT_PAID_YET' ? '' : s.notice) : (waitingId || payableOf(snap) ? 'NOT_PAID_YET' : '') });
-    if (s.updates.phase !== 'ready') void loadUpdates();
+    const awaitingHere = s.view === 'receipt' ? Boolean(waitingId) : (!nextEditions.length && Boolean(payableOf(snap)));
+    set({ snap, activeBookId: nextBook, perk: null, perkBookId: null, phase: 'ready', receipt: still && s.receipt ? { ...s.receipt, ...still, receiptToken: still.receiptToken || s.receipt.receiptToken } : s.receipt,
+      notice: quiet ? (s.notice === 'NOT_PAID_YET' ? '' : s.notice) : (awaitingHere ? 'NOT_PAID_YET' : ''), ...resetUpd });
+    if (bookChanged || s.updates.phase !== 'ready') void loadUpdates();
     return false;
   }
   // 고르기와 글 칸은 서재를 읽는 동안에도 받는다(보내는 동안만 멈춘다). 주문과 연결은 읽은 뒤에만 나간다
@@ -368,7 +536,7 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     return res?.ok === true;
   }
   async function copyCode() {
-    const owned = booksRanked(s.snap), code = s.receipt?.accessCode || owned.map(o => o.accessCode).find(Boolean) || s.code;
+    const book = activeOf(s), owned = booksRanked(s.snap, book), code = s.receipt?.accessCode || owned.map(o => o.accessCode).find(Boolean) || s.codes?.[book] || (book === BOOK_ID ? s.code : '');
     if (!code) { set({ notice: 'NO_CODE' }); return false; }
     let ok = false;
     try { ok = typeof copy === 'function' ? (await copy(code)) === true : false; } catch { ok = false; }
@@ -384,14 +552,14 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     if (typeof api?.installKit !== 'function') { set({ notice: 'CLOSED' }); return false; }
     const who = account();
     if (!who) { set({ notice: 'LOGIN' }); return false; }
-    const sess = sessionTurn;
+    const sess = sessionTurn, book = activeOf(s);
     set({ install: { ...s.install, phase: 'sending' }, notice: '' });
     let res = null;
-    try { res = await api.installKit({ account: who, createSubfolder: true }); } catch { res = { ok: false, code: 'WRITE' }; }
+    try { res = await api.installKit({ ...bookArg(who, book), createSubfolder: true }); } catch { res = { ok: false, code: 'WRITE' }; }
     if (sess !== sessionTurn || !open) return res?.ok === true;
     if (account() !== who) { set({ install: { ...s.install, phase: 'idle' }, notice: 'ACCOUNT_CHANGED' }); return false; }
     if (res?.ok === true && typeof res.targetDir === 'string' && res.targetDir) {
-      set({ install: { phase: 'idle', targetDir: res.targetDir, count: Number(res.count) || 0 }, notice: 'INSTALLED' });
+      set({ install: { phase: 'idle', targetDir: res.targetDir, count: Number(res.count) || 0, dirs: { ...(s.install.dirs || {}), [book]: res.targetDir } }, notice: 'INSTALLED' });
       return true;
     }
     const code = String(res?.code || 'WRITE');
@@ -399,7 +567,7 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     return false;
   }
   async function openFolder() {
-    const dir = s.install.targetDir, who = account();
+    const dir = installedDir(s.install, activeOf(s)), who = account();
     if (!dir || !who) return false;
     let res = null;
     try { res = typeof api?.openFolder === 'function' ? await api.openFolder(dir, { account: who }) : { ok: false }; } catch { res = { ok: false }; }
@@ -444,7 +612,15 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     setConsent(on) { if (!editable()) return; set({ consent: on === true, notice: s.notice === 'CONSENT' && on === true ? '' : s.notice }); },
     setClaim(field, v) { if (!editable() || !['claimId', 'claimCode', 'readerCode'].includes(field)) return; const value = String(v ?? '').slice(0, 40); if (value === s[field]) return; set({ [field]: value, notice: s.notice === 'CODE' || s.notice === 'READER_CODE' ? '' : s.notice }); },
     setClaimTab(id) { if (!editable() || !BOOKS_CLAIM_TABS.some(t => t.id === id) || id === s.claimTab) return; set({ claimTab: id, notice: '' }); },
-    setReaderChannel(id) { if (!editable() || !BOOKS_READER_CHANNELS.some(c => c.id === id) || id === s.readerChannel) return; set({ readerChannel: id, notice: s.notice === 'READER_CODE' ? '' : s.notice }); },
+    setReaderChannel(id) { if (!editable() || !BOOKS_READER_CHANNELS.some(c => c.id === id) || id === s.readerChannel) return; set({ readerChannel: id, readerBookId: CHANNEL_BOOK[id] || s.readerBookId, notice: s.notice === 'READER_CODE' ? '' : s.notice }); },
+    setReaderBook(id) { if (!editable() || !BOOKS_EDITIONS.some(e => e.id === id) || id === s.readerBookId) return; set({ readerBookId: id }); },
+    /* 보유 서재의 판본 전환: 업데이트와 이전 판본 알림을 비우고 새 판본 업데이트를 부른다(환불 보호는 새 판본의 활성 이용권만 본다) */
+    setActiveBook(id) {
+      if (!open || s.view !== 'shelf' || !booksEditions(s.snap).includes(id) || id === activeOf(s)) return;
+      updTurn += 1;
+      set({ activeBookId: id, notice: '', updates: { phase: 'idle', weeks: [], index: 0, source: null, code: '' } });
+      void loadUpdates();
+    },
     go(view) {
       if (!open || s.phase === 'sending' || !['shelf', 'claim'].includes(view)) return;
       set({ view, notice: '', receipt: view === 'shelf' ? null : s.receipt, ...(view === 'claim' ? { claimTab: 'reader' } : {}) });
@@ -472,7 +648,7 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
             updatesActive: true, updatesActivated: false, updatesUntil: o.updatesUntil || null, paidAt: o.paidAt || new Date().toISOString() }, ...booksOwned(s.snap)] }
           : { ...s.snap, pendingOrders: [o, ...pend] };
         const checkoutUrl = typeof res.checkoutUrl === 'string' && res.checkoutUrl.startsWith(BOOKS_CHECKOUT) ? res.checkoutUrl : (o.status === 'PENDING_PAYMENT' && o.mode === 'pg_live' ? booksCheckoutUrl(o.orderId, token) : null);
-        set({ phase: 'ready', view: 'receipt', receipt: o, snap, code: o.accessCode || s.code, requestId: null, checkoutUrl, opened: o.status === 'PENDING_PAYMENT' ? res.opened === true : null, notice: res.opened ? 'CHECKOUT_OPENED' : '' });
+        set({ phase: 'ready', view: 'receipt', receipt: o, snap, code: o.accessCode || s.code, codes: o.accessCode ? { ...(s.codes || {}), [BOOK_ID]: o.accessCode } : s.codes, requestId: null, checkoutUrl, opened: o.status === 'PENDING_PAYMENT' ? res.opened === true : null, notice: res.opened ? 'CHECKOUT_OPENED' : '' });
         return true;
       }
       // 같은 번호로 다시 보내면 서버가 한 번만 받는다. 값이 엇갈린 번호(CONFLICT)만 새로 만든다
@@ -491,18 +667,22 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
         const my = turn;
         set({ phase: 'sending', notice: '' });
         let res = null;
-        try { res = await api.claimReaderCode({ accessCode, channel, bookId: BOOK_ID, account: who }); } catch { res = { ok: false, code: 'NETWORK' }; }
+        const bookId = BOOK_IDS.includes(s.readerBookId) ? s.readerBookId : BOOK_ID;
+        try { res = await api.claimReaderCode({ accessCode, channel, bookId, account: who }); } catch { res = { ok: false, code: 'NETWORK' }; }
         if (my !== turn || !open) return res?.ok === true;
-        if (res?.ok === true && res.owned && res.owned.bookId === BOOK_ID) {
+        if (res?.ok === true && res.owned && BOOK_IDS.includes(res.owned.bookId)) {
           // 본체 cleanOwned가 돌려준 source와 updatesActivated를 보존한다(독자 코드 탭에 자체결제 비밀번호를 넣은 경우 환불 보호와 배지를 유지)
           const isDirect = res.owned.source === 'direct';
           const row = isDirect
             ? { ...res.owned, source: 'direct', channel: res.owned.channel || 'direct', updatesActivated: res.owned.updatesActivated === true }
             : { ...res.owned, source: 'reader_code', channel: res.owned.channel || channel, updatesActivated: true };
           const owned = [row, ...booksOwned(s.snap).filter(o => o.orderId !== row.orderId)];
-          const hasPerk = Boolean(res.perk && typeof res.perk === 'object' && res.perk.active !== false);
-          set({ phase: 'ready', view: 'shelf', snap: { ...s.snap, owned }, perk: res.perk && typeof res.perk === 'object' ? res.perk : s.perk, readerCode: '', notice: isDirect ? 'CLAIMED' : (hasPerk ? 'READER_CLAIMED' : 'READER_CLAIMED_PLAIN'),
-            updates: s.updates.phase === 'ready' ? s.updates : { phase: 'idle', weeks: [], index: 0, source: null, code: '' } });
+          const hasPerk = Boolean(res.perk && typeof res.perk === 'object' && res.perk.active !== false), gotPerk = res.perk && typeof res.perk === 'object';
+          // 연결한 판본으로 서재를 연다. 판본이 바뀌면 업데이트를 비우고 그 판본 것을 새로 부른다
+          const same = booksEditions(s.snap).length > 0 && activeOf(s) === row.bookId;
+          if (!same) updTurn += 1;
+          set({ phase: 'ready', view: 'shelf', snap: { ...s.snap, owned }, activeBookId: row.bookId, perk: gotPerk ? res.perk : s.perk, perkBookId: gotPerk ? row.bookId : s.perkBookId, readerCode: '', notice: isDirect ? 'CLAIMED' : (hasPerk ? 'READER_CLAIMED' : 'READER_CLAIMED_PLAIN'),
+            updates: same && s.updates.phase === 'ready' ? s.updates : { phase: 'idle', weeks: [], index: 0, source: null, code: '' } });
           void loadUpdates();
           return true;
         }
@@ -518,9 +698,13 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
       let res = null;
       try { res = await api.claimOrder({ orderId, accessCode, account: who }); } catch { res = { ok: false, code: 'NETWORK' }; }
       if (my !== turn || !open) return res?.ok === true;
-      if (res?.ok === true && res.owned && res.owned.bookId === BOOK_ID) {
+      if (res?.ok === true && res.owned && BOOK_IDS.includes(res.owned.bookId)) {
         const owned = [{ ...res.owned, accessCode: res.owned.accessCode || accessCode }, ...booksOwned(s.snap).filter(o => o.orderId !== res.owned.orderId)];
-        set({ phase: 'ready', view: 'shelf', snap: { ...s.snap, owned }, code: accessCode, claimId: '', claimCode: '', notice: 'CLAIMED' });
+        const same = booksEditions(s.snap).length > 0 && activeOf(s) === res.owned.bookId;
+        if (!same) updTurn += 1;
+        set({ phase: 'ready', view: 'shelf', snap: { ...s.snap, owned }, activeBookId: res.owned.bookId, code: res.owned.bookId === BOOK_ID ? accessCode : s.code,
+          codes: { ...(s.codes || {}), [res.owned.bookId]: accessCode }, claimId: '', claimCode: '', notice: 'CLAIMED',
+          ...(same ? {} : { updates: { phase: 'idle', weeks: [], index: 0, source: null, code: '' } }) });
         void loadUpdates();
         return true;
       }
@@ -529,7 +713,7 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     },
     async act(id) {
       if (!open) return false;
-      const ranked = booksRanked(s.snap), best = ranked.find(o => o.downloads) || ranked[0];
+      const ranked = booksRanked(s.snap, activeOf(s)), best = ranked.find(o => o.downloads) || ranked[0];
       if (id === 'refresh') return refresh();
       if (id === 'reload') return refresh();
       if (id === 'reopen-checkout' || id === 'resume-checkout') {

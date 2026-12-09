@@ -46,7 +46,7 @@ export function approvedExternalStores(channelsData, lang) {
 }
 
 /**
- * 승인된 외부 판매처 블록 HTML을 만든다. variant: 'footer'(하단 안내 포함) | 'hero'(첫 화면 한 줄 바로 구매).
+ * 승인된 외부 판매처 블록 HTML을 만든다. variant: 'footer'(하단 안내 포함) | 'hero'(첫 화면 한 줄 바로 구매) | 'sheet'(결제 시트 안 즉시 구매).
  * 승인 항목이 없으면 빈 문자열을 돌려준다.
  */
 export function buildExternalStoresHtml(channelsData, lang, ui, variant = 'footer') {
@@ -57,6 +57,11 @@ export function buildExternalStoresHtml(channelsData, lang, ui, variant = 'foote
     const label = typeof ui?.storesHeroLabel === 'string' && ui.storesHeroLabel.trim() ? ui.storesHeroLabel.trim() : ui?.storesLabel;
     if (typeof label !== 'string' || !label.trim()) throw new Error(`UI.storesHeroLabel이 없습니다(${lang})`);
     return `<div class="b-hero-stores" data-qa="hero-stores"><span class="b-hero-stores-lab">${escHtml(label)}</span>${links}</div>`;
+  }
+  if (variant === 'sheet') {
+    const label = typeof ui?.storesSheetLabel === 'string' && ui.storesSheetLabel.trim() ? ui.storesSheetLabel.trim() : ui?.storesLabel;
+    if (typeof label !== 'string' || !label.trim()) throw new Error(`UI.storesSheetLabel이 없습니다(${lang})`);
+    return `<div class="ck-stores" data-qa="sheet-stores">\n        <p class="ck-stores-lab">${escHtml(label)}</p>\n        <div class="ck-stores-links">${links}</div>\n      </div>`;
   }
   if (!ui || typeof ui.storesLabel !== 'string' || !ui.storesLabel.trim()) throw new Error(`UI.storesLabel이 없습니다(${lang})`);
   const hint = typeof ui.storesHint === 'string' && ui.storesHint.trim() ? `\n          <p class="b-stores-hint">${escHtml(ui.storesHint)}</p>` : '';
@@ -189,9 +194,11 @@ if (IS_MAIN) {
     const sp = B.split(COPY.plans[0].price);
     let heroStores = '';
     let externalStores = '';
+    let sheetStores = '';
     try {
       heroStores = buildExternalStoresHtml(channelsData, L.lang, UI, 'hero');
       externalStores = buildExternalStoresHtml(channelsData, L.lang, UI, 'footer');
+      sheetStores = buildExternalStoresHtml(channelsData, L.lang, UI, 'sheet');
     } catch (err) { fail(err.message); }
     const blocks = {
       LANGNAV: `<nav class="b-lang" aria-label="Language" data-qa="lang">${LOCALES.map((T) => `<a href="${langHref(L, T)}" lang="${T.lang}" hreflang="${T.lang}" data-qa="lang-${T.lang}"${T.lang === L.lang ? ' aria-current="page"' : ''}>${T.label}</a>`).join('')}</nav>`,
@@ -204,6 +211,7 @@ if (IS_MAIN) {
         : '',
       HERO_STORES: heroStores,
       EXTERNAL_STORES: externalStores,
+      SHEET_STORES: sheetStores,
       SUPPORT: B.rich(COPY.footSupportLabel || '문의'),
       OG_LOCALE: L.og,
       PAYLABEL: B.esc(B.payLabel(COPY.plans[0].price, B.MODES.preorder)),

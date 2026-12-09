@@ -114,3 +114,8 @@ tools/colab/notebooks/*.ipynb text eol=lf
 docs/마케팅/온라인마케팅지도/engagement/company/public/index.html text eol=lf
 # SNS 고정 링크 허브(synk.im/go/) 생성 산출물은 --check와 공개 바이트가 LF 기준이다(2026-12-09).
 experiences/synk-go-hub/dist/** text eol=lf
+# 1호 도서 작업 폴더 11종과 주간 패치노트는 sync-book-assets --check가 원본과 사본을 바이트 단위로 대조하므로 Windows 체크아웃도 LF로 고정한다(2026-12-09).
+experiences/synk-ai-manual/src/kit/** text eol=lf
+experiences/synk-ai-manual/src/data/patchnotes*.json text eol=lf
+desktop/assets/books/** text eol=lf
+docs/마케팅/온라인마케팅지도/engagement/company/book-patchnotes*.json text eol=lf

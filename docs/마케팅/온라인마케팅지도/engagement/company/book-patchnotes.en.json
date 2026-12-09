@@ -1,0 +1,58 @@
+{
+ "version": 1,
+ "season": {
+  "name": "Season 1 (12 Weeks)",
+  "start": "2027-02-01",
+  "promised": 12
+ },
+ "weeks": [
+  {
+   "week": "2026-12-07",
+   "published": "2026-12-07",
+   "verdict": {
+    "light": "change",
+    "headline": "Pay month-to-month for AI subscriptions—skip annual plans.",
+    "body": "AI pricing tiers and usage limits shift every few months. Even with an annual discount, a better model can drop a quarter later and leave you paying for months you no longer use. Pay for one month, test the tool on one real task, and review the actual hours saved one week before renewal. Keep only the one tool you open every day, and turn the rest back on only during months you need them."
+   },
+   "waste": {
+    "name": "Overlapping AI subscriptions",
+    "why": "Paying for two or three tools that cover the same writing, summary, or image job drains your card every month while you really open only one. Renewal dates always arrive before you get around to canceling.",
+    "instead": "Run the recipe below to build your personal subscription audit table, and cancel anything you opened fewer than twice last month before your next billing date."
+   },
+   "recipe": {
+    "title": "Build My AI Subscription Audit Table",
+    "when": "When you pay for two or more AI tools and are not sure which ones to cancel",
+    "prompt": "Below is the list of AI services I currently pay for, along with each monthly price, next billing date, and what I actually used it for last month. Organize them into a table with these columns: Service, Monthly Price, Next Billing Date, Used Last Month For, Overlapping Tool, Keep or Cancel, and One-Line Reason. Base the Keep or Cancel decision strictly on the usage I wrote—do not invent pricing or features I did not provide; mark missing details as [Verify]. Below the table, calculate the total monthly savings if I cancel the flagged subscriptions and show the math.\n\nMy subscriptions:\n(One line per service: Service name, monthly price, next billing date, what I actually used it for last month)"
+   },
+   "summary": [
+    "Verdict: Pay month-to-month for AI tools instead of annual plans, and review before every renewal.",
+    "Waste Alert: Cut overlapping subscriptions that do the same job.",
+    "Recipe: Prompt to audit your AI subscriptions into a keep-or-cancel table."
+   ]
+  },
+  {
+   "week": "2026-11-30",
+   "published": "2026-12-04",
+   "verdict": {
+    "light": "keep",
+    "headline": "If you set up your workspace from the manual, keep it as is.",
+    "body": "If you installed the 11-file Workspace Kit from the book appendix, there is no reason to touch your rule files. The kit already includes CLAUDE.md for Claude Code, AGENTS.md for Codex, and GEMINI.md for Gemini CLI, and both secondary entry files already point straight to CLAUDE.md. The only time to edit them is when you bring Codex or Gemini CLI into an older folder that only has CLAUDE.md. Copying rules into three separate files guarantees drift, so use the recipe below to link AGENTS.md and GEMINI.md to CLAUDE.md, then open a fresh session and ask the model to recite your three safety guardrails to confirm it read them."
+   },
+   "waste": {
+    "name": "Paid prompt-pack subscriptions",
+    "why": "Every time a model updates, static prompt libraries go stale—and generic prompts written by strangers know nothing about your customers or brand voice.",
+    "instead": "Refine CLAUDE.md and the brand and rules files inside your AI Workspace Kit to match your own business, and reuse the prompts that already delivered real results."
+   },
+   "recipe": {
+    "title": "Unify Three AI Tools Under One Rule File",
+    "when": "When adding Codex or Gemini CLI to an older folder that only has CLAUDE.md",
+    "prompt": "Read CLAUDE.md in this folder. Create AGENTS.md and GEMINI.md in the same folder, and write only one line in each file: \"Before starting any task, read CLAUDE.md and every startup document listed inside it in that exact order, and follow them strictly.\" Do not copy the rule text into the other files. If a file with the same name already exists, do not overwrite it—show me its contents first and ask. When finished, list the created filenames and the exact line written."
+   },
+   "summary": [
+    "Verdict: If you installed the 11-file Workspace Kit, all three tool entry files are already wired—keep them as is.",
+    "Waste Alert: Skip paid prompt-pack subscriptions and maintain your own kit rule files instead.",
+    "Recipe: Prompt to link AGENTS.md and GEMINI.md to an existing CLAUDE.md."
+   ]
+  }
+ ]
+}

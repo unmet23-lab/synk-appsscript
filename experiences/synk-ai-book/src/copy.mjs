@@ -126,6 +126,7 @@ export const UI = Object.freeze({
   readerLink: '독자 전용 웹북',
   storesLabel: '지금 바로 구매 가능한 공식 판매처',
   storesHeroLabel: '바로 구매',
+  storesSheetLabel: '지금 바로 구매 가능한 공식 판매처',
   storesHint: '외부 서점에서 구매하셔도 책 부록 2 독자 코드로 웹북과 솔리오 독자 특전 30일을 똑같이 연결하실 수 있습니다.',
   webbookUrl: 'https://synk.im/ai/manual/',
   supply: '공급가액',

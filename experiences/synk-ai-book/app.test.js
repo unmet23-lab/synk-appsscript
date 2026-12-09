@@ -996,25 +996,26 @@ test('GA5: 빌드 검사 — 폴더 주소(…/)는 <a href>만, <img src="./"> 
   assert.ok(!src.includes("if (r.endsWith('/'))"));
 });
 
-test('판매처 단일 원장(channels.json) 연동: 원장의 승인된 외부 판매처만 각 언어판 첫 화면과 하단에 자동 반영한다', async () => {
+test('판매처 단일 원장(channels.json) 연동: 원장의 승인된 외부 판매처만 각 언어판 첫 화면 · 시트 · 하단에 자동 반영한다', async () => {
   const { approvedExternalStores } = await load('build.mjs');
   const channelsData = JSON.parse(fs.readFileSync(path.join(REPO, 'experiences/synk-ai-manual/src/data/channels.json'), 'utf8'));
   for (const L of LANGS) {
     const html = pageOf(L);
     const expected = approvedExternalStores(channelsData, L.lang);
     assert.equal(html.includes('data-qa="hero-stores"'), expected.length > 0, `${L.lang}: 첫 화면 판매처 블록`);
+    assert.equal(html.includes('data-qa="sheet-stores"'), expected.length > 0, `${L.lang}: 결제 시트 판매처 블록`);
     assert.equal(html.includes('data-qa="external-stores"'), expected.length > 0, `${L.lang}: 하단 판매처 블록`);
     for (const c of expected) {
       assert.ok(html.includes(`data-store="${c.id}"`) && html.includes(`href="${c.url}"`), `${L.lang}: ${c.id}`);
     }
     const links = html.match(/data-qa="store-link"[^>]*rel="noopener noreferrer"/g) || [];
-    assert.equal(links.length, expected.length * 2, `${L.lang}: 첫 화면 + 하단 승인 판매처 링크 모두 noreferrer`);
+    assert.equal(links.length, expected.length * 3, `${L.lang}: 첫 화면 + 시트 + 하단 승인 판매처 링크 모두 noreferrer`);
   }
 });
 
 test('buildExternalStoresHtml: 승인된 외부 채널만 추리고 비HTTPS · 빈 이름 · 깨진 원장은 fail-closed 거부한다', async () => {
   const { buildExternalStoresHtml } = await load('build.mjs');
-  const ui = { storesLabel: '공식 판매처', storesHeroLabel: '바로 구매', storesHint: '부록 2 독자 코드로 솔리오 30일 혜택 연결' };
+  const ui = { storesLabel: '공식 판매처', storesHeroLabel: '바로 구매', storesSheetLabel: '지금 바로 구매', storesHint: '부록 2 독자 코드로 솔리오 30일 혜택 연결' };
   const sample = {
     version: 1,
     channels: [
@@ -1026,10 +1027,13 @@ test('buildExternalStoresHtml: 승인된 외부 채널만 추리고 비HTTPS · 
   };
   const koHero = buildExternalStoresHtml(sample, 'ko', ui, 'hero');
   assert.ok(koHero.includes('data-qa="hero-stores"') && koHero.includes('바로 구매') && koHero.includes('data-store="kmong"') && koHero.includes('rel="noopener noreferrer"'));
+  const koSheet = buildExternalStoresHtml(sample, 'ko', ui, 'sheet');
+  assert.ok(koSheet.includes('data-qa="sheet-stores"') && koSheet.includes('지금 바로 구매') && koSheet.includes('data-store="kmong"') && koSheet.includes('rel="noopener noreferrer"'));
   const koHtml = buildExternalStoresHtml(sample, 'ko', ui, 'footer');
   assert.ok(koHtml.includes('data-store="kmong"') && koHtml.includes('href="https://kmong.com/gig/123"') && koHtml.includes('rel="noopener noreferrer"'));
   assert.ok(!koHtml.includes('direct-ko') && !koHtml.includes('taling') && !koHtml.includes('gumroad'));
   assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'hero'), '', '승인 판매처가 없는 언어는 빈 문자열(hero)');
+  assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'sheet'), '', '승인 판매처가 없는 언어는 빈 문자열(sheet)');
   assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'footer'), '', '승인 판매처가 없는 언어는 빈 문자열(footer)');
   assert.throws(() => buildExternalStoresHtml({ version: 2, channels: [] }, 'ko', ui), /형식/);
   assert.throws(() => buildExternalStoresHtml({ version: 1, channels: [{ id: 'bad', status: 'approved', lang: 'ko', label: 'Bad', url: 'http://evil.example', externalMarket: true }] }, 'ko', ui), /https:\/\//);

@@ -774,10 +774,10 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       // 12-09: 외부 서점 독자 코드 연결 · 주간 업데이트 · 작업 폴더 11종 설치 · 설치한 폴더 열기
       claimReaderCode:input=>{const {accessCode,channel,bookId='ai-manual-v1',account}=input&&typeof input==='object'?input:{};
         return str(accessCode,40)&&str(channel,20)&&str(bookId,40)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-claim-reader',{accessCode,channel,bookId,account}):bad('READER_CODE');},
-      readUpdates:input=>{const {account}=input&&typeof input==='object'?input:{};
-        return str(account,40)?ipcRenderer.invoke('synk:solio-books-updates',{account}):bad('VALUE');},
-      installKit:input=>{const {account,createSubfolder=true}=input&&typeof input==='object'?input:{};
-        return str(account,40)&&typeof createSubfolder==='boolean'?ipcRenderer.invoke('synk:solio-books-install-kit',{account,createSubfolder}):bad('VALUE');},
+      readUpdates:input=>{const {account,bookId}=input&&typeof input==='object'?input:{};
+        return str(account,40)&&(bookId===undefined||str(bookId,40))?ipcRenderer.invoke('synk:solio-books-updates',bookId===undefined?{account}:{account,bookId}):bad('VALUE');},
+      installKit:input=>{const {account,bookId,createSubfolder=true}=input&&typeof input==='object'?input:{};
+        return str(account,40)&&(bookId===undefined||str(bookId,40))&&typeof createSubfolder==='boolean'?ipcRenderer.invoke('synk:solio-books-install-kit',bookId===undefined?{account,createSubfolder}:{account,bookId,createSubfolder}):bad('VALUE');},
       openFolder:(dir,input)=>{const {account}=input&&typeof input==='object'?input:{};
         return str(dir,4096)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-open-folder',dir,{account}):bad('VALUE');},
     });

@@ -1803,7 +1803,8 @@ test('[READER-0] 독자 코드 정규화 · 기본 해시 · salt 덮어쓰기, 
 });
 
 test('[READER-1] 부록 2 공용 코드: 연결 · 같은 계정 멱등 · 다른 계정 독립 연결, 서재에 owned · 30일 특전, 주문 원장은 그대로', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: READER_ENV });
+  const READER_EN_1 = 'TEST-RDR2-EN19';
+  const store = await tempStore(t), books = createBookStore({ store, env: { ...READER_ENV, SYNK_BOOK_READER_CODE_HASHES_EN: readerHash(READER_EN_1) } });
   const first = books.claimReaderCodeForAccount(ALICE, { accessCode: 'test rdr2 fix9', channel: ' KMONG ' }, NOW);
   assert.equal(first.duplicate, false);
   assert.equal(first.owned.source, 'reader_code');
@@ -1818,19 +1819,20 @@ test('[READER-1] 부록 2 공용 코드: 연결 · 같은 계정 멱등 · 다�
   assert.equal(again.duplicate, true);
   assert.equal(again.owned.grantedAt, NOW);
   assert.equal(again.owned.channel, 'kmong');
-  const bob = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1', channel: 'kdp' }, NOW);
+  const bob = books.claimReaderCodeForAccount(BOB, { accessCode: READER_EN_1, bookId: 'ai-manual-en-v1', channel: 'kdp' }, NOW);
   assert.equal(bob.duplicate, false);
   assert.deepEqual([bob.owned.productId, bob.owned.lang, bob.owned.currency], ['ai-manual-en-12w', 'en', 'USD']);
   const lib = books.library(ALICE, { now: days(NOW, 2) });
   assert.equal(lib.owned.length, 1);
   assert.match(lib.owned[0].orderId, /^reader:edition:[0-9a-f]{16}:/);
   assert.equal(lib.owned[0].orderId, first.owned.orderId);
-  // [GA3] 같은 공용 코드로 만료 뒤 다른 판본(bookId)을 넣어도 기간 · 특전이 리셋되지 않고 기존 권한을 돌려준다
-  const resetTry = books.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1', channel: 'kdp' }, days(NOW, 90));
+  // [GA3] 같은 공용 코드로 만료 뒤 다시 넣어도 기간 · 특전이 리셋되지 않고, 다른 판본(bookId) 교차 등록은 400 INVALID_CODE로 차단한다
+  const resetTry = books.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE, bookId: 'ai-manual-v1', channel: 'kmong' }, days(NOW, 90));
   assert.equal(resetTry.duplicate, true);
   assert.equal(resetTry.owned.orderId, first.owned.orderId);
   assert.equal(resetTry.owned.updatesActive, false);
   assert.equal(resetTry.perk.active, false);
+  assert.throws(() => books.claimReaderCodeForAccount(ALICE, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1', channel: 'kdp' }, days(NOW, 90)), error => error.status === 400 && error.code === 'INVALID_CODE');
   assert.deepEqual(lib.readerPerk, { kind: 'solio_reader_trial', days: 30, grantedAt: NOW, expiresAt: days(NOW, 30), active: true });
   assert.equal(books.library(ALICE, { now: days(NOW, 31) }).readerPerk.active, false);
   assert.equal(books.library('33333333-3333-4333-8333-333333333333', { now: NOW }).readerPerk, null);
@@ -2058,7 +2060,7 @@ test('[READER-GA2] 자체결제 주문으로 인앱 업데이트를 읽으면 co
 
 test('[READER-R2-GA1-GA3] 환불 기한이 지난 활성 주문이 있으면 신규 미사용 주문에 codeActivatedAt을 쓰지 않고, 서로 다른 공용 코드는 독립 연결된다', async t => {
   const READER_FIXTURE_B = 'TEST-RDR2-SEC8';
-  const multiEnv = { SYNK_BOOK_READER_CODE_HASHES: [readerHash(READER_FIXTURE), readerHash(READER_FIXTURE_B)].join(',') };
+  const multiEnv = { SYNK_BOOK_READER_CODE_HASHES_KO: readerHash(READER_FIXTURE), SYNK_BOOK_READER_CODE_HASHES_EN: readerHash(READER_FIXTURE_B) };
   const store = await tempStore(t), books = createBookStore({ store, env: multiEnv, readPatchnotes: () => PATCHNOTES });
   // r3 GA1: 일반 환불 기간(7일)이 지난 미사용 24주 주문이 활성인 계정에 최근 산 미사용 12주 주문을 추가하고 읽어도 12주 주문 환불이 유지된다
   const o24 = books.createOrder(order({ productId: 'ai-manual-24w', paymentMethod: 'transfer' }), { now: NOW });
@@ -2070,12 +2072,13 @@ test('[READER-R2-GA1-GA3] 환불 기한이 지난 활성 주문이 있으면 신
   books.readUpdatesForAccount(ALICE, { now: days(NOW, 11) });
   assert.equal(books.getOrder(o12.order.orderId).codeActivatedAt ?? null, null);
   assert.equal(books.refundEligibility(books.getOrder(o12.order.orderId), days(NOW, 11)).canRefund, true);
-  // r3 GA3: 공용 코드 A가 만료된 계정도 서로 다른 공용 코드 B는 독립적으로 새 권한을 받는다(같은 코드 A의 판본 변경 리셋은 계속 차단)
+  // r3 GA3: 공용 코드 A가 만료된 계정도 서로 다른 판본의 공용 코드 B는 독립적으로 새 권한을 받는다(같은 코드 A의 재등록 리셋 · 판본 교차 등록 차단)
   const firstA = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-v1' }, NOW);
-  const retryA = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1' }, days(NOW, 90));
+  const retryA = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-v1' }, days(NOW, 90));
   assert.equal(retryA.duplicate, true);
   assert.equal(retryA.owned.orderId, firstA.owned.orderId);
   assert.equal(retryA.owned.updatesActive, false);
+  assert.throws(() => books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, bookId: 'ai-manual-en-v1' }, days(NOW, 90)), error => error.status === 400 && error.code === 'INVALID_CODE');
   const secondB = books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE_B, bookId: 'ai-manual-en-v1', channel: 'kdp' }, days(NOW, 90));
   assert.equal(secondB.duplicate, false);
   assert.notEqual(secondB.owned.orderId, firstA.owned.orderId);
@@ -2140,4 +2143,226 @@ test('[READER-FABLE-P1A] 서재 owned의 updatesActivated는 미사용 7일 이�
   assert.equal(books.library(ALICE, { now: NOW }).owned[0].updatesActivated, true, '업데이트 열람 뒤에는 true');
   books.claimReaderCodeForAccount(BOB, { accessCode: READER_FIXTURE, channel: 'kmong' }, NOW);
   assert.equal(books.library(BOB, { now: NOW }).owned[0].updatesActivated, true, '외부 독자 코드는 처음부터 true');
+});
+
+test('[READER-EN-1] 영어판(ai-manual-en-v1) 독자 코드 연결 · ?bookId=ai-manual-en-v1 영문 패치노트 조회 · 판본 격리 · 쿼리 fail-closed', async t => {
+  const READER_EN_FIXTURE = 'TEST-EN13-CODE';
+  const READER_BOTH_ENV = { ...READER_ENV, SYNK_BOOK_READER_CODE_HASHES_EN: readerHash(READER_EN_FIXTURE) };
+  const { call, token, app } = await companyServer(t, { env: READER_BOTH_ENV });
+  const path = '/api/native/solio/library/updates';
+  const CAROL = '55555555-5555-4555-8555-555555555555', DAVE = '66666666-6666-4666-8666-666666666666';
+  // 쿼리 fail-closed: 지원하지 않는 판본 · 빈 값 · 중복 키 · 알 수 없는 키 모두 400 INVALID_INPUT
+  for (const qs of ['?bookId=ai-manual-mn-v1', '?bookId=other', '?bookId=', '?foo=1', '?bookId=ai-manual-v1&bookId=ai-manual-en-v1', '?bookId=ai-manual-en-v1&foo=1']) {
+    const bad = await call('GET', path + qs, { bearer: token(ALICE) });
+    assert.deepEqual([bad.status, bad.data.error.code], [400, 'INVALID_INPUT'], qs);
+  }
+  // 판본 접두사 없는 환경 변수(SYNK_BOOK_READER_CODE_HASHES) 해시는 기본 한국어판 전용이므로 영어판 등록을 400 INVALID_CODE로 차단한다
+  const bareCross = await call('POST', '/api/native/solio/library/claim-reader', { json: { accessCode: READER_FIXTURE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, bearer: token(ALICE) });
+  assert.deepEqual([bareCross.status, bareCross.data.error.code], [400, 'INVALID_CODE']);
+  // 영어판(Gumroad) 전용 부록 2 코드 연결
+  const enClaim = await call('POST', '/api/native/solio/library/claim-reader', { json: { accessCode: READER_EN_FIXTURE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, bearer: token(ALICE) });
+  assert.equal(enClaim.status, 200);
+  assert.deepEqual([enClaim.data.owned.bookId, enClaim.data.owned.channel, enClaim.data.owned.source], ['ai-manual-en-v1', 'gumroad', 'reader_code']);
+  const EN_PACKAGED = JSON.parse(fs.readFileSync(new URL('./book-patchnotes.en.json', import.meta.url), 'utf8'));
+  // ?bookId=ai-manual-en-v1 → 영문 패치노트 반환(주차·제목은 현재 영문 원천 첫 항목과 대조해 다음 주 갱신에도 깨지지 않음)
+  const enUpdates = await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(ALICE) });
+  assert.equal(enUpdates.status, 200);
+  assert.equal(enUpdates.data.bookId, 'ai-manual-en-v1');
+  assert.equal(enUpdates.data.latestWeek, EN_PACKAGED.weeks[0].week);
+  assert.equal(enUpdates.data.weeks[0].verdict.headline, EN_PACKAGED.weeks[0].verdict.headline);
+  assert.ok(!/[가-힣]/.test(JSON.stringify(enUpdates.data.weeks)), '영문 패치노트에 한글이 섞이지 않는다');
+  // 영어판만 보유한 계정이 ?bookId 없이 호출해도 영문 패치노트를 돌려준다(구버전 호환)
+  const fallback = await call('GET', path, { bearer: token(ALICE) });
+  assert.deepEqual([fallback.status, fallback.data.bookId], [200, 'ai-manual-en-v1']);
+  // 영어판만 보유한 계정이 한국어판(?bookId=ai-manual-v1)을 요청하면 403 BOOK_REQUIRED
+  const crossKo = await call('GET', path + '?bookId=ai-manual-v1', { bearer: token(ALICE) });
+  assert.deepEqual([crossKo.status, crossKo.data.error.code], [403, 'BOOK_REQUIRED']);
+
+  // 한국어판만 보유한 계정이 영어판(?bookId=ai-manual-en-v1)을 요청하면 403 BOOK_REQUIRED
+  const books = createBookStore({ store: app.store, env: READER_ENV });
+  const koCode = books.issueReaderCode({ bookId: 'ai-manual-v1', channel: 'kmong' }, { now: new Date().toISOString() });
+  assert.equal((await call('POST', '/api/native/solio/library/claim-reader', { json: { accessCode: koCode.accessCode, channel: 'kmong', bookId: 'ai-manual-v1' }, bearer: token(BOB) })).status, 200);
+  assert.deepEqual([(await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(BOB) })).status, (await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(BOB) })).data.error.code], [403, 'BOOK_REQUIRED']);
+
+  // 판본 간 7일 환불 보호 격리: CAROL은 한국어판 미사용 자체결제 주문 + 영어판 1회용 초대코드를 함께 보유
+  const nowIso = new Date().toISOString();
+  const koDirect = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: nowIso });
+  const koPaid = books.settleOrderPaid(koDirect.order.orderId, { paidAmount: 39000, now: nowIso });
+  books.claimOrderForAccount(CAROL, { orderId: koDirect.order.orderId, accessCode: koPaid.accessCode }, nowIso);
+  const enSingle = books.issueReaderCode({ bookId: 'ai-manual-en-v1', channel: 'whop' }, { now: nowIso });
+  books.claimReaderCodeForAccount(CAROL, { accessCode: enSingle.accessCode, channel: 'whop', bookId: 'ai-manual-en-v1' }, nowIso);
+  // 영어판 업데이트를 열어도 한국어판 미사용 자체결제 주문에 codeActivatedAt이 찍히지 않는다
+  const carolEn = await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(CAROL) });
+  assert.deepEqual([carolEn.status, carolEn.data.bookId], [200, 'ai-manual-en-v1']);
+  assert.equal(books.getOrder(koDirect.order.orderId).codeActivatedAt ?? null, null);
+  assert.equal(books.refundEligibility(books.getOrder(koDirect.order.orderId), nowIso).canRefund, true);
+
+  // 한국어판 만료 + 영어판 활성 혼합: ?bookId=ai-manual-v1은 403 UPDATES_EXPIRED, ?bookId=ai-manual-en-v1은 200
+  const oldKo = books.issueReaderCode({ bookId: 'ai-manual-v1', channel: 'kmong', weeks: 12 }, { now: '2025-01-01T00:00:00.000Z' });
+  books.claimReaderCodeForAccount(DAVE, { accessCode: oldKo.accessCode, channel: 'kmong', bookId: 'ai-manual-v1' }, '2025-01-01T00:00:00.000Z');
+  const activeEn = books.issueReaderCode({ bookId: 'ai-manual-en-v1', channel: 'gumroad', weeks: 12 }, { now: nowIso });
+  books.claimReaderCodeForAccount(DAVE, { accessCode: activeEn.accessCode, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, nowIso);
+  const daveKo = await call('GET', path + '?bookId=ai-manual-v1', { bearer: token(DAVE) });
+  assert.deepEqual([daveKo.status, daveKo.data.error.code], [403, 'UPDATES_EXPIRED']);
+  const daveEn = await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(DAVE) });
+  assert.deepEqual([daveEn.status, daveEn.data.bookId], [200, 'ai-manual-en-v1']);
+  const daveDefault = await call('GET', path, { bearer: token(DAVE) });
+  assert.deepEqual([daveDefault.status, daveDefault.data.bookId], [200, 'ai-manual-en-v1']);
+
+  // 카본 A2 보강: 한·영 모두 미사용 자체결제(direct) 보유 시 영어판 열람은 영어판 주문에만 codeActivatedAt을 찍고 한국어판 환불을 보존한다.
+  // 또한 CAROL(한국어 direct + 영어 reader_code)이 한국어판을 열람하면 영어 reader_code에 가려지지 않고 한국어 direct 주문에 codeActivatedAt이 찍힌다.
+  const EVE = '77777777-7777-4777-8777-777777777777';
+  const eveKo = books.createOrder(order({ productId: 'ai-manual-12w', paymentMethod: 'transfer' }), { now: nowIso });
+  const eveKoPaid = books.settleOrderPaid(eveKo.order.orderId, { paidAmount: 39000, now: nowIso });
+  books.claimOrderForAccount(EVE, { orderId: eveKo.order.orderId, accessCode: eveKoPaid.accessCode }, nowIso);
+  const eveEn = books.createOrder(order({ bookId: 'ai-manual-en-v1', productId: 'ai-manual-en-12w', paymentMethod: 'card', receiptType: 'none' }), { now: nowIso });
+  const eveEnPaid = books.settleOrderPaid(eveEn.order.orderId, { paidAmount: 29, now: nowIso });
+  books.claimOrderForAccount(EVE, { orderId: eveEn.order.orderId, accessCode: eveEnPaid.accessCode }, nowIso);
+  const eveEnUpdates = await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(EVE) });
+  assert.deepEqual([eveEnUpdates.status, eveEnUpdates.data.bookId], [200, 'ai-manual-en-v1']);
+  assert.ok(books.getOrder(eveEn.order.orderId).codeActivatedAt, '영어판 자체결제 주문에만 codeActivatedAt 기록');
+  assert.equal(books.getOrder(eveKo.order.orderId).codeActivatedAt ?? null, null, '한국어판 미사용 자체결제 주문은 환불 보호 유지');
+  assert.equal(books.refundEligibility(books.getOrder(eveKo.order.orderId), nowIso).canRefund, true);
+  // CAROL 반대 방향: 영어 reader_code가 있어도 한국어판 조회 시 한국어 direct 주문에 codeActivatedAt 정상 기록
+  const carolKo = await call('GET', path + '?bookId=ai-manual-v1', { bearer: token(CAROL) });
+  assert.deepEqual([carolKo.status, carolKo.data.bookId], [200, 'ai-manual-v1']);
+  assert.ok(books.getOrder(koDirect.order.orderId).codeActivatedAt, '영어 reader_code에 가려지지 않고 한국어 자체결제 주문에 기록');
+
+  // 카본 A3 보강: ① 몽골어판 단독 보유 계정의 무쿼리 조회 → 403 BOOK_REQUIRED(한국어판 누출 차단)
+  const FRANK = '88888888-8888-4888-8888-888888888888';
+  const mnCode = books.issueReaderCode({ bookId: 'ai-manual-mn-v1', channel: 'mbook', weeks: 12 }, { now: nowIso });
+  books.claimReaderCodeForAccount(FRANK, { accessCode: mnCode.accessCode, channel: 'mbook', bookId: 'ai-manual-mn-v1' }, nowIso);
+  const frankDefault = await call('GET', path, { bearer: token(FRANK) });
+  assert.deepEqual([frankDefault.status, frankDefault.data.error.code], [403, 'BOOK_REQUIRED']);
+
+  // 카본 A3 보강: ② 판본별 환불 잠금(refundingAt) 격리 — 한국어판 환불 진행 중 → 한국어 409, 영어판 200
+  const eveKoRow = app.store.get(BOOK_KINDS.orders, eveKo.order.orderId);
+  app.store.put(BOOK_KINDS.orders, eveKoRow.id, { ...eveKoRow, refundingAt: nowIso });
+  const eveKoLocked = await call('GET', path + '?bookId=ai-manual-v1', { bearer: token(EVE) });
+  assert.deepEqual([eveKoLocked.status, eveKoLocked.data.error.code], [409, 'REFUND_IN_PROGRESS']);
+  const eveEnStillOk = await call('GET', path + '?bookId=ai-manual-en-v1', { bearer: token(EVE) });
+  assert.deepEqual([eveEnStillOk.status, eveEnStillOk.data.bookId], [200, 'ai-manual-en-v1']);
+
+  // 카본 A3 보강: ③ 영문 패치노트 손상/누락 및 아스트라 GA2(잘못된 날짜 "TBD" · 달력 밖 "2026-02-30") 시 503 차단 + 미사용 자체결제 환불 보호 유지
+  const brokenEnStore = createBookStore({ store: app.store, env: READER_ENV, readPatchnotesEn: () => ({ version: 1, weeks: [] }) });
+  assert.throws(() => brokenEnStore.readUpdatesForAccount(ALICE, { now: nowIso, bookId: 'ai-manual-en-v1' }), error => error.status === 503 && error.code === 'UPDATES_UNAVAILABLE');
+  const missingEnStore = createBookStore({ store: app.store, env: READER_ENV, patchnotesEnPath: join(tmpdir(), 'synk-missing-en-' + randomBytes(4).toString('hex') + '.json') });
+  assert.throws(() => missingEnStore.readUpdatesForAccount(ALICE, { now: nowIso, bookId: 'ai-manual-en-v1' }), error => error.status === 503 && error.code === 'UPDATES_UNAVAILABLE');
+
+  const GRACE = '99999999-9999-4999-8999-999999999999';
+  const graceOrder = books.createOrder(order({ bookId: 'ai-manual-en-v1', productId: 'ai-manual-en-12w', paymentMethod: 'card', receiptType: 'none' }), { now: nowIso });
+  const gracePaid = books.settleOrderPaid(graceOrder.order.orderId, { paidAmount: 29, now: nowIso });
+  books.claimOrderForAccount(GRACE, { orderId: graceOrder.order.orderId, accessCode: gracePaid.accessCode }, nowIso);
+  for (const badWeek of [{ ...EN_PACKAGED.weeks[0], week: 'TBD' }, { ...EN_PACKAGED.weeks[0], published: '2026-02-30' }]) {
+    const badDateStore = createBookStore({ store: app.store, env: READER_ENV, readPatchnotesEn: () => ({ version: 1, season: EN_PACKAGED.season, weeks: [badWeek] }) });
+    assert.throws(() => badDateStore.readUpdatesForAccount(GRACE, { now: nowIso, bookId: 'ai-manual-en-v1' }), error => error.status === 503 && error.code === 'UPDATES_UNAVAILABLE');
+  }
+  assert.equal(books.getOrder(graceOrder.order.orderId).codeActivatedAt ?? null, null, 'GA2: 잘못된 날짜 503 차단 시 codeActivatedAt을 찍지 않아 7일 환불 자격 유지');
+  assert.equal(books.refundEligibility(books.getOrder(graceOrder.order.orderId), nowIso).canRefund, true);
+
+  // 아스트라 GA1 · r2 GA1 · r2 GA2 보강: 판본 고정 공용 코드, 충돌 차단(fail-closed), 기존 저장 권한 정정, 내장 Rev 1.3 한·영 한정
+  const { resolveReaderCodeConfig, READER_CODE_HASHES } = await import('./book-store.mjs');
+  const defaultCfg = resolveReaderCodeConfig(READER_ENV);
+  assert.deepEqual(defaultCfg.entries.find(e => e.hash === READER_CODE_HASHES[0])?.allowedBookIds, ['ai-manual-v1', 'ai-manual-en-v1']);
+  assert.deepEqual(defaultCfg.entries.find(e => e.hash === readerHash(READER_FIXTURE))?.allowedBookIds, ['ai-manual-v1']);
+
+  const KO_ONLY_CODE = 'TEST-KOON-LY11', EN_ONLY_CODE = 'TEST-ENON-LY22';
+  const boundStore = createBookStore({ store: app.store, env: { SYNK_BOOK_READER_CODE_HASHES_KO: readerHash(KO_ONLY_CODE), SYNK_BOOK_READER_CODE_HASHES_EN: readerHash(EN_ONLY_CODE) } });
+  const HANK = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  assert.throws(() => boundStore.claimReaderCodeForAccount(HANK, { accessCode: KO_ONLY_CODE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, nowIso), error => error.status === 400 && error.code === 'INVALID_CODE');
+  assert.throws(() => boundStore.claimReaderCodeForAccount(HANK, { accessCode: EN_ONLY_CODE, channel: 'kmong', bookId: 'ai-manual-v1' }, nowIso), error => error.status === 400 && error.code === 'INVALID_CODE');
+  const hankEn = boundStore.claimReaderCodeForAccount(HANK, { accessCode: EN_ONLY_CODE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, nowIso);
+  assert.deepEqual([hankEn.duplicate, hankEn.owned.bookId, hankEn.owned.channel], [false, 'ai-manual-en-v1', 'gumroad']);
+  assert.throws(() => boundStore.readUpdatesForAccount(HANK, { now: nowIso, bookId: 'ai-manual-v1' }), error => error.status === 403 && error.code === 'BOOK_REQUIRED');
+  assert.equal(boundStore.readUpdatesForAccount(HANK, { now: nowIso, bookId: 'ai-manual-en-v1' }).bookId, 'ai-manual-en-v1');
+
+  // r2 GA1: 예전 방식으로 같은 해시에 영어판 권한이 저장된 계정이 있을 때, 그 해시를 한국어판(_KO)에 고정하면
+  // 조회(library · updates)와 재등록(claim) 모두 한국어판으로 정정되며 기존 만료일·특전은 리셋되지 않는다
+  const IVAN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const LEGACY_CODE = 'TEST-LEGA-CY33';
+  const legacyEnStore = createBookStore({ store: app.store, env: { SYNK_BOOK_READER_CODE_HASHES_EN: readerHash(LEGACY_CODE) } });
+  const ivanLegacy = legacyEnStore.claimReaderCodeForAccount(IVAN, { accessCode: LEGACY_CODE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, nowIso);
+  assert.equal(ivanLegacy.owned.bookId, 'ai-manual-en-v1');
+  const laterIso = days(nowIso, 10);
+  const pinnedKoStore = createBookStore({ store: app.store, env: { SYNK_BOOK_READER_CODE_HASHES_KO: readerHash(LEGACY_CODE) } });
+  assert.deepEqual(pinnedKoStore.library(IVAN, { now: laterIso }).owned.map(r => [r.bookId, r.productId]), [['ai-manual-v1', 'ai-manual-12w']]);
+  assert.throws(() => pinnedKoStore.readUpdatesForAccount(IVAN, { now: laterIso, bookId: 'ai-manual-en-v1' }), error => error.status === 403 && error.code === 'BOOK_REQUIRED');
+  assert.equal(pinnedKoStore.readUpdatesForAccount(IVAN, { now: laterIso, bookId: 'ai-manual-v1' }).bookId, 'ai-manual-v1');
+  const ivanFixed = pinnedKoStore.claimReaderCodeForAccount(IVAN, { accessCode: LEGACY_CODE, channel: 'kmong', bookId: 'ai-manual-v1' }, laterIso);
+  assert.deepEqual([ivanFixed.duplicate, ivanFixed.owned.bookId, ivanFixed.owned.productId], [true, 'ai-manual-v1', 'ai-manual-12w']);
+  assert.equal(ivanFixed.owned.grantedAt, ivanLegacy.owned.grantedAt, '기존 권한 정정 시 grantedAt · 만료일 리셋 금지');
+  assert.equal(ivanFixed.owned.updatesUntil, ivanLegacy.owned.updatesUntil);
+  assert.equal(ivanFixed.perk.expiresAt, ivanLegacy.perk.expiresAt);
+  assert.throws(() => pinnedKoStore.claimReaderCodeForAccount(IVAN, { accessCode: LEGACY_CODE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, laterIso), error => error.status === 400 && error.code === 'INVALID_CODE');
+
+  // r2 GA2: 같은 해시에 서로 다른 판본(_KO · _EN 또는 bare + _EN)이 중복 지정되면 설정 충돌로 해당 해시 발급을 전면 차단하고 경고를 남긴다
+  const CLASH_CODE = 'TEST-CLAS-H444', clashHash = readerHash(CLASH_CODE);
+  for (const conflictEnv of [
+    { SYNK_BOOK_READER_CODE_HASHES_KO: clashHash, SYNK_BOOK_READER_CODE_HASHES_EN: clashHash },
+    { SYNK_BOOK_READER_CODE_HASHES: `ai-manual-v1:${clashHash},ai-manual-en-v1:${clashHash}` },
+    { SYNK_BOOK_READER_CODE_HASHES: clashHash, SYNK_BOOK_READER_CODE_HASHES_EN: clashHash },
+  ]) {
+    const cfg = resolveReaderCodeConfig(conflictEnv);
+    assert.ok(cfg.conflicts.includes(clashHash) && !cfg.hashes.includes(clashHash));
+    const warnings = [];
+    const conflictStore = createBookStore({ store: app.store, env: conflictEnv, warn: msg => warnings.push(msg) });
+    assert.equal(warnings.length, 1);
+    assert.throws(() => conflictStore.claimReaderCodeForAccount(HANK, { accessCode: CLASH_CODE, channel: 'kmong', bookId: 'ai-manual-v1' }, nowIso), error => error.status === 400 && error.code === 'INVALID_CODE');
+    assert.throws(() => conflictStore.claimReaderCodeForAccount(HANK, { accessCode: CLASH_CODE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, nowIso), error => error.status === 400 && error.code === 'INVALID_CODE');
+  }
+
+  // Fable 설계 검토 P1 · P2 · P3 보강: 내장 Rev 1.3 한·영 공유 해시 실동작(readerCodeBuiltinHashes 주입)
+  // ① 몽골어판 차단, ② bare SYNK_BOOK_READER_CODE_HASHES에 내장 해시 중복 기재 시에도 한·영 공유 유지,
+  // ③ 구버전 앱에서 한국어판으로 먼저 연결된 계정이 영어판으로 정정 재등록 시 같은 행을 정정(기간·특전 비리셋, 동시 보유 불가, 원판 기록 남김)
+  const SHARED_CODE = 'TEST-REV1-3SHR', sharedHash = readerHash(SHARED_CODE);
+  const JUDY = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', KARL = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const sharedStore = createBookStore({ store: app.store, env: { SYNK_BOOK_READER_CODE_HASHES: sharedHash }, readerCodeBuiltinHashes: [sharedHash] });
+  const sharedCfg = resolveReaderCodeConfig({ SYNK_BOOK_READER_CODE_HASHES: sharedHash }, { builtinHashes: [sharedHash] });
+  assert.deepEqual(sharedCfg.entries, [{ hash: sharedHash, allowedBookIds: ['ai-manual-v1', 'ai-manual-en-v1'] }]);
+  assert.equal('bookId' in sharedCfg.entries[0], false, 'entries에 오해 소지 있는 null bookId 칸이 없다');
+  assert.throws(() => sharedStore.claimReaderCodeForAccount(JUDY, { accessCode: SHARED_CODE, channel: 'mbook', bookId: 'ai-manual-mn-v1' }, nowIso), error => error.status === 400 && error.code === 'INVALID_CODE');
+  const judyKo = sharedStore.claimReaderCodeForAccount(JUDY, { accessCode: SHARED_CODE, channel: 'gumroad', bookId: 'ai-manual-v1' }, nowIso);
+  assert.deepEqual([judyKo.duplicate, judyKo.owned.bookId], [false, 'ai-manual-v1']);
+  const judyLater = days(nowIso, 15);
+  const judyFixed = sharedStore.claimReaderCodeForAccount(JUDY, { accessCode: SHARED_CODE, channel: 'gumroad', bookId: 'ai-manual-en-v1' }, judyLater);
+  assert.deepEqual([judyFixed.duplicate, judyFixed.owned.bookId, judyFixed.owned.productId], [true, 'ai-manual-en-v1', 'ai-manual-en-12w']);
+  assert.equal(judyFixed.owned.grantedAt, judyKo.owned.grantedAt, '판본 정정 시 기간 · 특전 리셋 금지');
+  assert.equal(judyFixed.owned.updatesUntil, judyKo.owned.updatesUntil);
+  assert.equal(judyFixed.perk.expiresAt, judyKo.perk.expiresAt);
+  assert.equal(sharedStore.library(JUDY, { now: judyLater }).owned.length, 1, '한 행으로 두 판본 동시 보유 차단');
+  assert.throws(() => sharedStore.readUpdatesForAccount(JUDY, { now: judyLater, bookId: 'ai-manual-v1' }), error => error.status === 403 && error.code === 'BOOK_REQUIRED');
+  assert.equal(sharedStore.readUpdatesForAccount(JUDY, { now: judyLater, bookId: 'ai-manual-en-v1' }).bookId, 'ai-manual-en-v1');
+  const savedJudyRow = app.store.get(BOOK_KINDS.entitlements, judyFixed.owned.orderId);
+  assert.deepEqual([savedJudyRow.bookIdCorrectedFrom, savedJudyRow.correctedAt], ['ai-manual-v1', judyLater]);
+  const karlEn = sharedStore.claimReaderCodeForAccount(KARL, { accessCode: SHARED_CODE, channel: 'kdp', bookId: 'ai-manual-en-v1' }, nowIso);
+  assert.deepEqual([karlEn.duplicate, karlEn.owned.bookId], [false, 'ai-manual-en-v1']);
+});
+
+test('[READER-EN-2] 회사 서버 패키징 book-patchnotes.en.json이 웹북 원천과 같고 Dockerfile · Dockerfile.dockerignore에 실린다', () => {
+  const packaged = fs.readFileSync(new URL('./book-patchnotes.en.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const parsed = JSON.parse(packaged);
+  assert.equal(parsed.version, 1);
+  assert.ok(Array.isArray(parsed.weeks) && parsed.weeks.length > 0);
+  const inReleaseCandidate = fs.existsSync(new URL('../../../../../release-manifest.json', import.meta.url));
+  if (!inReleaseCandidate) {
+    const source = fs.readFileSync(new URL('../../../../../experiences/synk-ai-manual/src/data/patchnotes.en.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    assert.equal(packaged, source);
+  }
+  const docker = fs.readFileSync(new URL('./Dockerfile', import.meta.url), 'utf8');
+  const ignore = fs.readFileSync(new URL('./Dockerfile.dockerignore', import.meta.url), 'utf8');
+  const hasDockerCopy = (text, src, dst) => text.split(/\r?\n/).some(line => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || !/^COPY\s+\[/.test(trimmed)) return false;
+    try {
+      const args = JSON.parse(trimmed.replace(/^COPY\s+/, ''));
+      return Array.isArray(args) && args.length === 2 && args[0] === src && args[1] === dst;
+    } catch { return false; }
+  });
+  const enRel = 'docs/마케팅/온라인마케팅지도/engagement/company/book-patchnotes.en.json';
+  const enDst = '/workspace/' + enRel;
+  assert.equal(hasDockerCopy(docker, enRel, enDst), true);
+  // r2 GA3: 쉼표 뒤 공백 표기도 허용하고 주석(# COPY)은 거부한다
+  assert.equal(hasDockerCopy(`COPY ["${enRel}", "${enDst}"]`, enRel, enDst), true);
+  assert.equal(hasDockerCopy(`# COPY ["${enRel}","${enDst}"]`, enRel, enDst), false);
+  assert.match(ignore, /^!docs\/마케팅\/온라인마케팅지도\/engagement\/company\/book-patchnotes\.en\.json$/m);
 });

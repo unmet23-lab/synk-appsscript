@@ -54,10 +54,16 @@ function ownedBadgesNodes(doc, sc) {
 function ownedActsNodes(doc, sc) {
   return sc.acts.map(a => button(doc, a.id, a.label, 'sb-tile', { 'data-sb-act': a.id, 'data-ready': String(a.ready) }));
 }
+/* 판본 두 칸(한국어판 · English Edition). attr는 서재 연결 data-sb-edition, 보유 서재 data-sb-active-edition */
+function editionsNodes(doc, list, attr, label) {
+  return h(doc, 'div', { class: 'sb-tabs sb-editions', role: 'group', 'aria-label': label }, ...list.map(e => h(doc, 'button', { type: 'button', class: 'sb-tab', [attr]: e.id, 'aria-pressed': String(e.on) }, e.label)));
+}
 function ownedNodes(doc, sc) {
+  const en = sc.bookId === 'ai-manual-en-v1';
   return [
     ...head(doc, sc),
-    h(doc, 'p', { class: 'sb-badges', 'aria-label': '보유 구성', 'data-sb-badges': '' }, ...ownedBadgesNodes(doc, sc)),
+    ...(sc.editions ? [editionsNodes(doc, sc.editions, 'data-sb-active-edition', en ? 'Book edition' : '도서 판본')] : []),
+    h(doc, 'p', { class: 'sb-badges', 'aria-label': en ? 'Owned items' : '보유 구성', 'data-sb-badges': '' }, ...ownedBadgesNodes(doc, sc)),
     h(doc, 'div', { class: 'sb-install' }, button(doc, sc.main.id, sc.main.label, 'sb-pay', { 'data-sb-main': '' }), h(doc, 'div', { class: 'sb-installed', 'data-sb-installed': '' })),
     h(doc, 'section', { class: 'sb-upd', 'aria-labelledby': 'sb-upd-title', 'data-sb-updates': '' }),
     h(doc, 'div', { class: 'sb-shelf', 'data-sb-shelf': '' }, ...ownedActsNodes(doc, sc)),
@@ -99,6 +105,7 @@ function claimNodes(doc, sc) {
     h(doc, 'div', { class: 'sb-tabs', role: 'group', 'aria-label': '연결 방법' }, ...sc.tabs.map(t => h(doc, 'button', { type: 'button', class: 'sb-tab', 'data-sb-tab': t.id, 'aria-pressed': String(t.on) }, t.label))),
     ...(sc.channels ? [h(doc, 'section', { class: 'sb-sec' }, h(doc, 'p', { class: 'sb-lab' }, sc.channels.label),
       h(doc, 'div', { class: 'sb-channels', role: 'group', 'aria-label': sc.channels.label }, ...sc.channels.list.map(c => h(doc, 'button', { type: 'button', class: 'sb-m', 'data-sb-channel': c.id, 'aria-pressed': String(c.on) }, c.label))))] : []),
+    ...(sc.editions ? [h(doc, 'section', { class: 'sb-sec' }, h(doc, 'p', { class: 'sb-lab' }, sc.editions.label), editionsNodes(doc, sc.editions.list, 'data-sb-edition', sc.editions.label))] : []),
     ...sc.fields.map(f => h(doc, 'section', { class: 'sb-sec' }, h(doc, 'label', { class: 'sb-field' }, h(doc, 'span', { class: 'sb-lab' }, f.label),
       h(doc, 'input', { type: 'text', class: 'sb-input sb-mono', 'data-sb-claim': f.id, autocomplete: 'off', spellcheck: 'false', maxlength: '40', placeholder: f.placeholder, 'aria-describedby': 'sb-notice' })))),
     h(doc, 'div', { class: 'sb-acts' }, notice(doc), button(doc, sc.main.id, sc.main.label, 'sb-pay', { 'data-sb-main': '' }), extra(doc), h(doc, 'p', { class: 'sb-foot' }, button(doc, sc.alt.id, sc.alt.label, 'sb-quiet'))),
@@ -125,8 +132,8 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
   const dialog = h(doc, 'dialog', { class: 'sb', 'aria-labelledby': 'sb-title', 'data-solio-books': '' });
   const cover = h(doc, 'img', { src: BOOKS_COVER, alt: '', width: '640', height: '640', decoding: 'async', draggable: 'false' });
   const stage = h(doc, 'figure', { class: 'sb-stage', 'aria-hidden': 'true' }, cover);
-  // 그림을 읽지 못하면 빈 틀을 남기지 않고 책 자리를 접는다
-  cover.addEventListener?.('error', () => dialog.classList.add('no-cover'), { once: true });
+  // 그림을 읽지 못하면 빈 틀을 남기지 않고 책 자리를 접는다(판본 표지를 바꾼 뒤에도 다시 알아보게 한 번만 듣지 않는다)
+  cover.addEventListener?.('error', () => dialog.classList.add('no-cover'));
   const card = h(doc, 'div', { class: 'sb-card' });
   dialog.append(h(doc, 'div', { class: 'sb-frame' }, stage, card));
   const clip = typeof copy === 'function' ? copy : text => {
@@ -158,16 +165,20 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
     const sc = model.scene();
     dialog.dataset.view = sc.view;
     dialog.toggleAttribute('data-busy', sc.busy || sc.loading);
-    const shape = sc.view === 'claim' ? 'claim:' + sc.tab : sc.view;
+    // 판본 표지: 바뀌었을 때만 갈아 끼우고, 접어 둔 책 자리를 다시 편다
+    if (sc.cover && cover.getAttribute('src') !== sc.cover) { dialog.classList.remove('no-cover'); cover.setAttribute('src', sc.cover); }
+    // 보유 서재는 판본과 판본 전환 바 유무가 바뀌면 통째로 다시 그린다
+    const shape = sc.view === 'claim' ? 'claim:' + sc.tab : sc.view === 'owned' ? `owned:${sc.bookId}:${sc.editions ? 2 : 1}` : sc.view;
     if (shown !== shape) {
       const tabWas = shown.startsWith('claim:') && shape.startsWith('claim:');
+      const editionWas = shown.startsWith('owned:') && shape.startsWith('owned:') && Boolean(doc.activeElement?.dataset?.sbActiveEdition);
       shown = shape;
       card.replaceChildren(...NODES[sc.view](doc, sc));
       const st = model.state();
       const email = $('[data-sb-email]'); if (email) email.value = st.email;
       for (const f of card.querySelectorAll('[data-sb-claim]')) f.value = st[f.dataset.sbClaim] || '';
-      // 연결 탭을 바꾸면 고른 탭에 초점을 둔다(자판으로 옆 탭을 오갈 수 있게)
-      if (dialog.open) (tabWas ? $(`[data-sb-tab="${sc.tab}"]`) : sc.view === 'claim' ? $('[data-sb-claim]') : $('[data-sb-head]'))?.focus({ preventScroll: true });
+      // 연결 탭 · 보유 판본을 바꾸면 고른 단추에 초점을 유지한다(자판으로 옆 탭·판본을 오갈 수 있게)
+      if (dialog.open) (tabWas ? $(`[data-sb-tab="${sc.tab}"]`) : editionWas ? $(`[data-sb-active-edition="${sc.bookId}"]`) : sc.view === 'claim' ? $('[data-sb-claim]') : $('[data-sb-head]'))?.focus({ preventScroll: true });
       card.scrollTop = 0;
       extraKey = ''; updKey = ''; instKey = ''; badgesKey = ''; actsKey = '';
     }
@@ -209,6 +220,8 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
       for (const f of card.querySelectorAll('[data-sb-claim]')) f.readOnly = sc.busy;
       for (const t of sc.tabs) { const b = $(`[data-sb-tab="${t.id}"]`); b?.setAttribute('aria-pressed', String(t.on)); busyOn(b, sc.busy); }
       for (const c of sc.channels?.list || []) { const b = $(`[data-sb-channel="${c.id}"]`); b?.setAttribute('aria-pressed', String(c.on)); busyOn(b, sc.busy); }
+      for (const e of sc.editions?.list || []) { const b = $(`[data-sb-edition="${e.id}"]`); b?.setAttribute('aria-pressed', String(e.on)); busyOn(b, sc.busy); }
+      put($('[data-sb-head]'), sc.title);
     }
   }
   function close() {
@@ -242,6 +255,8 @@ export function mountSolioBooks({ doc = globalThis.document, api = null, onClose
     const method = t?.closest?.('[data-sb-method]'); if (method) { model.setMethod(method.dataset.sbMethod); return; }
     const tab = t?.closest?.('[data-sb-tab]'); if (tab) { model.setClaimTab(tab.dataset.sbTab); return; }
     const channel = t?.closest?.('[data-sb-channel]'); if (channel) { model.setReaderChannel(channel.dataset.sbChannel); return; }
+    const edition = t?.closest?.('[data-sb-edition]'); if (edition) { model.setReaderBook(edition.dataset.sbEdition); return; }
+    const activeEdition = t?.closest?.('[data-sb-active-edition]'); if (activeEdition) { model.setActiveBook(activeEdition.dataset.sbActiveEdition); return; }
     const act = t?.closest?.('[data-sb]')?.dataset.sb;
     if (!act) return;
     if (act === 'close') close();

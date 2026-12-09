@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path'), os = require('node:os'), fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
-const { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs } = require('./매뉴얼-처리방침묶음.cjs');
+const { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, ensureVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs } = require('./매뉴얼-처리방침묶음.cjs');
 
 const 날짜줄 = '<p class="doc-sub">적용일: 2026년 9월 15일 · 유입 경로 선택 항목 추가: 2026년 11월 30일</p>';
 const 끝문단 = '<p>출시 소식 문의는 방문자가 요청한 후속 연락입니다. 이 양식의 제출을 유료 예약·수강 등록·계약 체결·정기 광고 수신 동의로 처리하지 않습니다.</p>';
@@ -381,4 +381,49 @@ test('syncPrivacyWebbookButtons: 이미 공개된 처리방침의 옛 단추 이
   assert.equal(synced, latest);
   assert.equal(syncPrivacyWebbookButtons(synced), latest, '이미 최신이면 그대로 통과');
   assert.throws(() => syncPrivacyWebbookButtons(fixture), /정확히 한 번/);
+});
+
+test('FA1: 이미 웹북 문단과 measured가 올라간 공개본에서도 buildAtomicInputs가 자동 분기로 단추 이름을 맞추고 excluded · retiredMeasured는 여전히 거부한다', (t) => {
+  const latest = patchPrivacyHtml(fixture, '2026-12-07');
+  const legacy = latest
+    .replace('「내 업무에 바로 적용하기」', '「내 일에 바로 써 보기」')
+    .replace('「입력 내용과 저장한 프롬프트 모두 지우기」', '「적은 것 모두 지우기」')
+    .replace('「이 목록 초기화」', '「이 목록 다시 하기」')
+    .replace('“Apply directly to your work”', '“Try it on your own work”')
+    .replace('“Clear all inputs and saved prompts”', '“Clear everything I wrote”');
+  const measuredScope = patchVisitScopeJson(scope());
+  assert.equal(ensureVisitScopeJson(measuredScope), measuredScope, '이미 measured에 있으면 바이트 그대로 유지');
+  assert.throws(() => ensureVisitScopeJson(scope({ excluded: ['/privacy/', '/ai/manual/'] })), /excluded/);
+  assert.throws(() => ensureVisitScopeJson(scope({ retiredMeasured: [{ path: '/ai/manual/', until: '2026-11-30T07:50:51.000Z' }] })), /retiredMeasured/);
+
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-manual-fa1-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const bare = path.join(뿌리, 'live.git'), work = path.join(뿌리, 'work');
+  const g = (cwd, args) => execFileSync('git', ['-C', cwd, '-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args]);
+  execFileSync('git', ['init', '-q', '--bare', bare]);
+  execFileSync('git', ['init', '-q', work]);
+  const 쓰기 = (rel, body) => { const f = path.join(work, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
+  쓰기('ai/manual/index.html', '<head><script type="module" src="/assets/v10/visit-count.js?v=1"></script></head><p>옛 웹북</p>');
+  쓰기('privacy/index.html', legacy);
+  쓰기('site-visit-scope.json', measuredScope);
+  g(work, ['add', '-A']); g(work, ['commit', '-q', '-m', 'C1-live']);
+  const C1 = g(work, ['rev-parse', 'HEAD']).toString().trim();
+  g(work, ['push', '-q', bare, 'HEAD:refs/heads/main']);
+  const git = (args, opt = {}) => execFileSync('git', ['-C', bare, ...args], { maxBuffer: 1 << 28, ...opt });
+  const dist = path.join(뿌리, 'dist', 'ai', 'manual');
+  fs.mkdirSync(dist, { recursive: true });
+  fs.writeFileSync(path.join(dist, 'index.html'), '<head><script type="module" src="/assets/v10/visit-count.js?v=2"></script></head><p>새 웹북</p>');
+
+  const { baseFiles, newFiles } = buildAtomicInputs({ git, liveRef: C1, webBaseRef: C1, webbookDir: dist, dateStr: '2026-12-09' });
+  assert.equal(baseFiles['privacy/index.html'], legacy);
+  assert.equal(newFiles['privacy/index.html'], latest, '이미 얹힌 공개본은 syncPrivacyWebbookButtons로 단추 이름만 맞춘다');
+  assert.equal(newFiles['site-visit-scope.json'], measuredScope, '이미 measured에 있으면 그대로 유지한다');
+  // 이미 최신 문구로 올라간 뒤 재실행하면 멱등으로 통과한다
+  쓰기('privacy/index.html', latest);
+  g(work, ['add', '-A']); g(work, ['commit', '-q', '-m', 'C2-synced']);
+  const C2 = g(work, ['rev-parse', 'HEAD']).toString().trim();
+  g(work, ['push', '-q', bare, 'HEAD:refs/heads/main']);
+  const again = buildAtomicInputs({ git, liveRef: C2, webBaseRef: C1, webbookDir: dist, dateStr: '2026-12-09' });
+  assert.equal(again.newFiles['privacy/index.html'], latest);
+  assert.equal(again.newFiles['site-visit-scope.json'], measuredScope);
 });

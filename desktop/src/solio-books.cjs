@@ -13,6 +13,11 @@ const path=require('node:path');
 const BASE_URL='https://workspace.synk.im';
 const BOOK_ID='ai-manual-v1';
 const PRODUCTS=Object.freeze(['ai-manual-12w','ai-manual-24w']);
+// 12-09 영어판: 같은 책의 영어판(ai-manual-en-v1). 보유 · 업데이트 · 작업 폴더를 판본마다 따로 다룬다
+const EN_BOOK_ID='ai-manual-en-v1';
+const BOOK_IDS=Object.freeze([BOOK_ID,EN_BOOK_ID]);
+const EN_PRODUCTS=Object.freeze(['ai-manual-en-12w','ai-manual-en-24w']);
+const productsOf=bookId=>bookId===EN_BOOK_ID?EN_PRODUCTS:PRODUCTS;
 const PAYMENT_METHODS=Object.freeze(['card','tosspay','kakaopay','naverpay','transfer']);
 const RECEIPT_TYPES=Object.freeze(['cash','biz','none']);
 const LINK_KINDS=Object.freeze(['webbook','pdf','kit','checkout','book']);
@@ -25,17 +30,25 @@ const EMAIL=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[
 const ORDER_ID=/^SYNK-\d{6}-[A-Z0-9]{6}$/;
 const RECEIPT_TOKEN=/^[A-Za-z0-9._~-]{8,512}$/;
 const DOWNLOAD_TOKEN=/^[A-Za-z0-9_-]{8,400}\.[0-9a-f]{32,128}$/;
-const READER_ID=/^reader:(?:ai-manual-v1|single|edition):[A-Za-z0-9:_-]{1,100}$/;
+const READER_ID=/^reader:(?:ai-manual-v1|ai-manual-en-v1|single|edition):[A-Za-z0-9:_-]{1,100}$/;
 const READER_CHANNELS=Object.freeze(['kmong','taling','kdp','gumroad','whop','mbook','polar','ridi','direct','external']);
 const LIGHTS=Object.freeze(['change','watch','keep']);
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
 const KIT_DIR='SYNK_AI_작업실';
+const KIT_DIR_EN='SYNK_AI_Workspace';
 const KIT_MAX_BYTES=1048576,NOTES_MAX_BYTES=1048576;
 /* 작업 폴더 11종. name: 사용자 폴더에 생기는 이름, source: 웹북 원본(experiences/synk-ai-manual/src/kit/하네스_스타터킷)의 이름, asset: 앱 안 사본(assets/books/starter-kit)의 이름.
    규칙 파일 셋과 .gitignore는 저장소와 앱 꾸러미 안에서 .tmpl을 붙여 두고, 설치할 때만 뗀다 */
 const KIT_FILES=Object.freeze([
   ['작업실안내.md','작업실안내.md','작업실안내.md'],['CLAUDE.md','CLAUDE.md.tmpl','CLAUDE.md.tmpl'],['AGENTS.md','AGENTS.md.tmpl','AGENTS.md.tmpl'],['GEMINI.md','GEMINI.md.tmpl','GEMINI.md.tmpl'],
   ['점검표.md','점검표.md','점검표.md'],['.gitignore','.gitignore','.gitignore.tmpl'],['01_brand/brand_voice.md','01_brand/brand_voice.md','01_brand/brand_voice.md'],
+  ['02_rules/anti_patterns.md','02_rules/anti_patterns.md','02_rules/anti_patterns.md'],['02_rules/workflow_rules.md','02_rules/workflow_rules.md','02_rules/workflow_rules.md'],
+  ['03_references/reference_guide.md','03_references/reference_guide.md','03_references/reference_guide.md'],['04_memory/current_status.md','04_memory/current_status.md','04_memory/current_status.md'],
+].map(([name,source,asset])=>Object.freeze({name,source,asset})));
+/* 영어판 작업 폴더 11종. 원본은 experiences/synk-ai-manual/src/kit/AI_Workspace_Kit_EN, 앱 안 사본은 assets/books/starter-kit-en */
+const KIT_FILES_EN=Object.freeze([
+  ['WORKSPACE_GUIDE.md','WORKSPACE_GUIDE.md','WORKSPACE_GUIDE.md'],['CLAUDE.md','CLAUDE.md.tmpl','CLAUDE.md.tmpl'],['AGENTS.md','AGENTS.md.tmpl','AGENTS.md.tmpl'],['GEMINI.md','GEMINI.md.tmpl','GEMINI.md.tmpl'],
+  ['CHECKLIST.md','CHECKLIST.md','CHECKLIST.md'],['.gitignore','.gitignore.tmpl','.gitignore.tmpl'],['01_brand/brand_voice.md','01_brand/brand_voice.md','01_brand/brand_voice.md'],
   ['02_rules/anti_patterns.md','02_rules/anti_patterns.md','02_rules/anti_patterns.md'],['02_rules/workflow_rules.md','02_rules/workflow_rules.md','02_rules/workflow_rules.md'],
   ['03_references/reference_guide.md','03_references/reference_guide.md','03_references/reference_guide.md'],['04_memory/current_status.md','04_memory/current_status.md','04_memory/current_status.md'],
 ].map(([name,source,asset])=>Object.freeze({name,source,asset})));
@@ -80,10 +93,10 @@ function readerInput(input){
   const {accessCode,channel,bookId=BOOK_ID,account}=input;
   const code=normalizeReaderCode(accessCode);
   if(!code)return {code:'READER_CODE'};
-  if(!READER_CHANNELS.includes(channel)||bookId!==BOOK_ID)return {code:'VALUE'};
+  if(!READER_CHANNELS.includes(channel)||!BOOK_IDS.includes(bookId))return {code:'VALUE'};
   const who=accountOf(account);
   if(!who)return {code:'VALUE'};
-  return {value:{accessCode:code,channel,bookId:BOOK_ID,account:who}};
+  return {value:{accessCode:code,channel,bookId,account:who}};
 }
 /* 주문 입력: 정해진 칸만 다시 만든다. 금액은 받지 않는다(서버 가격표로만 정한다) */
 function orderInput(input){
@@ -133,15 +146,16 @@ function cleanPerk(p){
   if(!kind&&!days&&!expiresAt)return null;
   return {kind,days,grantedAt,expiresAt,active:p.active===true};
 }
-/* 보유 줄: 홈페이지 주문(SYNK-YYYYMM-XXXXXX)과 외부 서점 독자 코드 권한(reader:ai-manual-v1:…) 둘을 받는다 */
+/* 보유 줄: 홈페이지 주문(SYNK-YYYYMM-XXXXXX)과 외부 서점 독자 코드 권한(reader:ai-manual-v1:… · reader:ai-manual-en-v1:…) 둘을 받는다. 판본(bookId)은 그대로 둔다 */
 function cleanOwned(row){
-  if(!row||row.bookId!==BOOK_ID||typeof row.orderId!=='string'||row.orderId.length>120)return null;
+  if(!row||!BOOK_IDS.includes(row.bookId)||typeof row.orderId!=='string'||row.orderId.length>120)return null;
+  const products=productsOf(row.bookId);
   const reader=READER_ID.test(row.orderId);
-  if(!reader&&(!ORDER_ID.test(row.orderId)||!PRODUCTS.includes(row.productId)))return null;
-  const productId=PRODUCTS.includes(row.productId)?row.productId:PRODUCTS[0];
-  const weeks=productId==='ai-manual-24w'?24:12;
+  if(!reader&&(!ORDER_ID.test(row.orderId)||!products.includes(row.productId)))return null;
+  const productId=products.includes(row.productId)?row.productId:products[0];
+  const weeks=productId.endsWith('-24w')?24:12;
   const perk=cleanPerk(row.perk);
-  return {orderId:row.orderId,bookId:BOOK_ID,productId,weeks,source:reader?'reader_code':'direct',channel:READER_CHANNELS.includes(row.channel)?row.channel:(reader?'external':'direct'),
+  return {orderId:row.orderId,bookId:row.bookId,productId,weeks,source:reader?'reader_code':'direct',channel:READER_CHANNELS.includes(row.channel)?row.channel:(reader?'external':'direct'),
     grantedAt:ISO(row.grantedAt),paidAt:ISO(row.paidAt),updatesUntil:ISO(row.updatesUntil),
     updatesActive:row.updatesActive===true,updatesActivated:reader?true:row.updatesActivated===true,webbookUrl:safeLink(row.webbookUrl)||WEBBOOK_URL,downloads:cleanDownloads(row.downloads),
     ...(perk?{perk}:{}),
@@ -204,13 +218,13 @@ function inside(root,target){const rel=path.relative(root,target);return rel==='
 const OS_JUNK=new Set(['.DS_Store','Thumbs.db','desktop.ini']);
 function lstatOrNull(p){try{return fs.lstatSync(p);}catch(error){if(error&&error.code==='ENOENT')return null;throw error;}}
 /* 앱 안 작업 폴더 사본을 읽는다. 정한 11개 이름만, 심볼릭 링크 없이, 크기를 넘지 않게. 하나라도 어긋나면 null */
-function readKit(assetsDir){
+function readKit(assetsDir,kitAssets='starter-kit',kitFiles=KIT_FILES){
   if(typeof assetsDir!=='string'||!assetsDir)return null;
   try{
-    const base=path.join(assetsDir,'starter-kit'),st=fs.lstatSync(base);
+    const base=path.join(assetsDir,kitAssets),st=fs.lstatSync(base);
     if(st.isSymbolicLink()||!st.isDirectory())return null;
     const out=[];
-    for(const f of KIT_FILES){
+    for(const f of kitFiles){
       const parts=f.asset.split('/');
       let dir=base,ok=true;
       for(const part of parts.slice(0,-1)){dir=path.join(dir,part);const d=lstatOrNull(dir);if(!d||d.isSymbolicLink()||!d.isDirectory()){ok=false;break;}}
@@ -224,15 +238,15 @@ function readKit(assetsDir){
     return out;
   }catch{return null;}
 }
-/* 고른 폴더에 쓴다. 빈 폴더면 그 안에 바로, 아니면 SYNK_AI_작업실 아래에. 겹치는 이름이 하나라도 있으면 쓰지 않고 CONFLICT */
-function writeKit(chosen,files,createSubfolder){
+/* 고른 폴더에 쓴다. 빈 폴더면 그 안에 바로, 아니면 kitDir(한국어판 SYNK_AI_작업실 · 영어판 SYNK_AI_Workspace) 아래에. 겹치는 이름이 하나라도 있으면 쓰지 않고 CONFLICT */
+function writeKit(chosen,files,createSubfolder,kitDir=KIT_DIR){
   let root;
   try{root=fs.realpathSync(chosen);const st=fs.lstatSync(root);if(!st.isDirectory())return {ok:false,code:'WRITE'};}catch{return {ok:false,code:'WRITE'};}
   let entries;
   try{entries=fs.readdirSync(root).filter(n=>!OS_JUNK.has(n));}catch{return {ok:false,code:'WRITE'};}
-  const target=entries.length===0||!createSubfolder?root:path.join(root,KIT_DIR);
+  const target=entries.length===0||!createSubfolder?root:path.join(root,kitDir);
   const conflicts=[];
-  if(target!==root){const st=lstatOrNullSafe(target);if(st&&(st.isSymbolicLink()||!st.isDirectory()))return {ok:false,code:'CONFLICT',conflicts:[KIT_DIR]};}
+  if(target!==root){const st=lstatOrNullSafe(target);if(st&&(st.isSymbolicLink()||!st.isDirectory()))return {ok:false,code:'CONFLICT',conflicts:[kitDir]};}
   const plan=[];
   for(const f of files){
     const dest=path.join(target,...f.name.split('/'));
@@ -240,7 +254,7 @@ function writeKit(chosen,files,createSubfolder){
     // 중간 폴더(01_brand 따위)가 파일이거나 링크면 겹침이다
     let dir=target,blocked=false;
     for(const part of f.name.split('/').slice(0,-1)){dir=path.join(dir,part);const st=lstatOrNullSafe(dir);if(st===false||(st&&(st.isSymbolicLink()||!st.isDirectory()))){blocked=true;break;}}
-    const prefix=target===root?'':KIT_DIR+'/';
+    const prefix=target===root?'':kitDir+'/';
     if(blocked){const at=path.relative(target,dir).split(path.sep).join('/');if(!conflicts.includes(prefix+at))conflicts.push(prefix+at);continue;}
     const st=lstatOrNullSafe(dest);
     if(st!==null){conflicts.push(prefix+f.name);continue;}
@@ -276,12 +290,16 @@ function lstatOrNullSafe(p){try{return lstatOrNull(p);}catch{return false;}}
 function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFolder,openFolder,assetsDir=null,baseUrl=BASE_URL,timeoutMs=TIMEOUT_MS}={}){
   const base=String(baseUrl||BASE_URL).replace(/\/+$/,'');
   const inFlight=new Set();
-  // 서버가 보유를 확인한 로그인(id|세대) → { updates: 서버가 주간 업데이트를 거절하지 않았는가 }. 계정이나 세대가 바뀌면 다른 열쇠다
+  // 서버가 보유를 확인한 로그인과 판본(id|세대|bookId) → { updates: 서버가 주간 업데이트를 거절하지 않았는가 }. 계정 · 세대 · 판본이 바뀌면 다른 열쇠다
+  // (한국어판만 가진 계정이 영어판 내장 업데이트나 영어판 작업 폴더를 열지 못하게 판본마다 따로 둔다)
   const entitled=new Map();
   // 이 서비스가 설치한 폴더 → 설치한 계정 id. 여기 있는 폴더만 연다
   const installed=new Map();
   const whoKey=who=>String(who.id).toLowerCase()+'|'+String(who.generation);
-  const grant=(who,updates=true)=>{const k=whoKey(who),prev=entitled.get(k);entitled.set(k,{updates:updates===true||(prev?.updates===true&&updates===undefined)});};
+  const bookKey=(who,bookId)=>whoKey(who)+'|'+bookId;
+  const grant=(who,bookId,updates=true)=>{const k=bookKey(who,bookId),prev=entitled.get(k);entitled.set(k,{updates:updates===true||(prev?.updates===true&&updates===undefined)});};
+  /* 이 로그인의 판본 기억을 모두 지운다 */
+  const forget=who=>{const prefix=whoKey(who)+'|';for(const k of [...entitled.keys()])if(k.startsWith(prefix))entitled.delete(k);};
   const failed=(error,code)=>({ok:false,code:error?.retryable===true?'NETWORK':code});
   /* 토큰을 받는 앞뒤로 같은 로그인인지 본다. account를 주면 그 계정과도 같아야 한다 */
   async function token(account){
@@ -324,11 +342,13 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
     const res=await call('/api/native/solio/library',{auth:t.token});
     if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED',...fallbackShelf()};
     if(res.network||res.code==='NETWORK'||res.code==='RATE_LIMITED')return {ok:true,offline:true,code:'NETWORK',account,...fallbackShelf()};
-    if(res.code){if(res.code==='LOGIN')entitled.delete(whoKey(t.who));return {...fallbackShelf(),ok:false,code:res.code,account};}
+    if(res.code){if(res.code==='LOGIN')forget(t.who);return {...fallbackShelf(),ok:false,code:res.code,account};}
     const d=res.data;
     const owned=(Array.isArray(d.owned)?d.owned:[]).slice(0,20).map(cleanOwned).filter(Boolean);
     // 서버가 답한 보유만 기억한다(환불 · 회수로 비면 지운다). 오프라인 업데이트 폴백은 updatesActive가 하나라도 참일 때만 연다
-    if(owned.length)grant(t.who,owned.some(o=>o.updatesActive));else entitled.delete(whoKey(t.who));
+    // 판본마다 따로 기억한다. 먼저 이 로그인의 판본 기억을 비우고, 서버가 답한 판본만 다시 적는다
+    forget(t.who);
+    for(const bid of BOOK_IDS)if(owned.some(o=>o.bookId===bid))entitled.set(bookKey(t.who,bid),{updates:owned.some(o=>o.bookId===bid&&o.updatesActive)});
     const readerPerk=cleanPerk(d.readerPerk);
     return {ok:true,account,mode:modeOf(d.mode),pg:{mode:modeOf(d.pg?.mode)},catalog:cleanCatalog(d.catalog),owned,
       pendingOrders:(Array.isArray(d.pendingOrders)?d.pendingOrders:[]).slice(0,20).map(cleanOrder).filter(Boolean),...(readerPerk?{readerPerk}:{})};
@@ -367,7 +387,7 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
       if(res.code)return {ok:false,code:res.code};
       if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
       const owned=cleanOwned(res.data.owned);
-      if(owned)grant(t.who,owned.updatesActive===true);
+      if(owned)grant(t.who,owned.bookId,owned.updatesActive===true);
       return owned?{ok:true,orderId:owned.orderId,owned}:{ok:false,code:'NETWORK'};
     });
   }
@@ -384,7 +404,7 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
       if(res.code)return {ok:false,code:res.code==='CODE'||res.code==='VALUE'?'READER_CODE':res.code==='ALREADY_CLAIMED'?'READER_USED':res.code};
       const owned=cleanOwned(res.data.owned);
       if(!owned)return {ok:false,code:'NETWORK'};
-      grant(t.who,owned.updatesActive===true);
+      grant(t.who,owned.bookId,owned.updatesActive===true);
       const perk=cleanPerk(res.data.perk)||owned.perk||null;
       return {ok:true,orderId:owned.orderId,owned,perk,duplicate:res.data.duplicate===true};
     });
@@ -393,30 +413,36 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
   async function readUpdates(input){
     const account=accountOf(input?.account);
     if(!account)return {ok:false,code:'VALUE'};
+    // 판본을 주지 않으면 예전처럼 한국어판을 같은 주소로 읽는다. 주면 정한 판본이어야 한다
+    const explicitBookId=input?.bookId===undefined?null:input.bookId;
+    if(explicitBookId!==null&&!BOOK_IDS.includes(explicitBookId))return {ok:false,code:'VALUE'};
+    const targetBook=explicitBookId||BOOK_ID;
     const t=await token(account);
     if(!t.ok)return t.code==='SIGN_IN_REQUIRED'?{ok:false,code:'LOGIN'}:t;
-    const res=await call('/api/native/solio/library/updates',{auth:t.token});
+    const res=await call(explicitBookId?`/api/native/solio/library/updates?bookId=${encodeURIComponent(explicitBookId)}`:'/api/native/solio/library/updates',{auth:t.token});
     if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
-    const k=whoKey(t.who);
+    const k=bookKey(t.who,targetBook);
     if(res.data){
-      grant(t.who);entitled.get(k).updates=true;
+      const resolvedBook=BOOK_IDS.includes(res.data.bookId)?res.data.bookId:targetBook;
+      grant(t.who,resolvedBook);entitled.get(bookKey(t.who,resolvedBook)).updates=true;
       const u=cleanUpdates(res.data);
-      return u.weeks.length?{ok:true,source:'server',account,...u}:{ok:false,code:'NETWORK'};
+      return u.weeks.length?{ok:true,source:'server',account,bookId:resolvedBook,...u}:{ok:false,code:'NETWORK'};
     }
     if(!res.network&&res.status!==503){
-      if(res.status===401||res.code==='BOOK_REQUIRED'||res.code==='LOGIN')entitled.delete(k);
+      if(res.status===401||res.code==='LOGIN')forget(t.who);
+      else if(res.code==='BOOK_REQUIRED')entitled.delete(k);
       else if((res.status===403||res.status===409)&&entitled.has(k))entitled.get(k).updates=false;
       return {ok:false,code:res.code||'NETWORK'};
     }
     const ent=entitled.get(k);
     if(!ent||ent.updates!==true)return {ok:false,code:'NETWORK'};
-    const local=readLocalNotes();
-    return local&&local.weeks.length?{ok:true,source:'local',account,...local}:{ok:false,code:'NETWORK'};
+    const local=readLocalNotes(targetBook===EN_BOOK_ID?'patchnotes.en.json':'patchnotes.json');
+    return local&&local.weeks.length?{ok:true,source:'local',account,bookId:targetBook,...local}:{ok:false,code:'NETWORK'};
   }
-  function readLocalNotes(){
+  function readLocalNotes(name='patchnotes.json'){
     if(typeof assetsDir!=='string'||!assetsDir)return null;
     try{
-      const file=path.join(assetsDir,'patchnotes.json'),st=fs.lstatSync(file);
+      const file=path.join(assetsDir,name),st=fs.lstatSync(file);
       if(st.isSymbolicLink()||!st.isFile()||st.size>NOTES_MAX_BYTES)return null;
       const data=JSON.parse(fs.readFileSync(file,'utf8'));
       return data&&data.version===1?cleanUpdates(data):null;
@@ -426,20 +452,23 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
   async function installKit(input){
     const account=accountOf(input?.account);
     if(!account)return {ok:false,code:'VALUE'};
+    const bookId=input?.bookId===undefined?BOOK_ID:input.bookId;
+    if(!BOOK_IDS.includes(bookId))return {ok:false,code:'VALUE'};
+    const en=bookId===EN_BOOK_ID;
     const createSubfolder=input?.createSubfolder!==false;
     return once('install',async()=>{
       const t=await token(account);
       if(!t.ok)return t.code==='SIGN_IN_REQUIRED'?{ok:false,code:'LOGIN'}:t;
-      // 이 로그인의 보유를 서버에서 아직 보지 못했으면 서재를 먼저 읽는다
-      if(!entitled.has(whoKey(t.who))){
+      // 이 로그인이 이 판본을 가졌는지 서버에서 아직 보지 못했으면 서재를 먼저 읽는다
+      if(!entitled.has(bookKey(t.who,bookId))){
         const snap=await snapshot();
         if(!same(t.who)||snap.code==='ACCOUNT_CHANGED')return {ok:false,code:'ACCOUNT_CHANGED'};
         if(snap.offline)return {ok:false,code:'NETWORK'};
         if(!snap.ok)return {ok:false,code:snap.code==='SIGN_IN_REQUIRED'?'LOGIN':snap.code||'NETWORK'};
-        if(!entitled.has(whoKey(t.who)))return {ok:false,code:'BOOK_REQUIRED'};
+        if(!entitled.has(bookKey(t.who,bookId)))return {ok:false,code:'BOOK_REQUIRED'};
       }
       if(typeof chooseFolder!=='function')return {ok:false,code:'CLOSED'};
-      const files=readKit(assetsDir);
+      const files=en?readKit(assetsDir,'starter-kit-en',KIT_FILES_EN):readKit(assetsDir);
       if(!files)return {ok:false,code:'KIT_MISSING'};
       let chosen=null;
       try{chosen=await chooseFolder();}catch{chosen=null;}
@@ -447,7 +476,7 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
       if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
       if(typeof chosen!=='string'||!chosen)return {ok:false,code:'CANCELLED'};
       if(!path.isAbsolute(chosen)||chosen.length>4096)return {ok:false,code:'WRITE'};
-      const res=writeKit(chosen,files,createSubfolder);
+      const res=writeKit(chosen,files,createSubfolder,en?KIT_DIR_EN:KIT_DIR);
       if(res.ok)installed.set(res.targetDir,String(t.who.id).toLowerCase());
       return res;
     });
@@ -474,4 +503,4 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
   return {snapshot,createOrder,claimOrder,openLink,claimReaderCode,readUpdates,installKit,openInstalledFolder};
 }
 module.exports={createSolioBooks,orderInput,claimInput,readerInput,safeLink,normalizeAccessCode,normalizeReaderCode,checkoutLink,cleanOrder,cleanOwned,cleanPerk,cleanCatalog,cleanUpdates,
-  KIT_FILES,KIT_DIR,READER_CHANNELS,BASE_URL,BOOK_ID,PRODUCTS,PAYMENT_METHODS,LINK_KINDS,DEFAULT_CATALOG,SERVER_ERRORS,WEBBOOK_URL,CHECKOUT_URL};
+  KIT_FILES,KIT_DIR,KIT_FILES_EN,KIT_DIR_EN,EN_BOOK_ID,BOOK_IDS,EN_PRODUCTS,READER_CHANNELS,BASE_URL,BOOK_ID,PRODUCTS,PAYMENT_METHODS,LINK_KINDS,DEFAULT_CATALOG,SERVER_ERRORS,WEBBOOK_URL,CHECKOUT_URL};

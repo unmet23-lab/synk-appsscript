@@ -1,0 +1,25 @@
+# Files blocked from ever being uploaded to online repositories (GitHub).
+# Lines starting with # are comments and safe to keep.
+
+# Passwords, tokens, and secret keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+client_secret*.json
+service-account*.json
+# Always review staged file lists with your own eyes before pushing in case a custom secret file isn't listed above.
+
+# Generated dependencies and build caches
+node_modules/
+.next/
+dist/
+
+# OS metadata and log files
+.DS_Store
+Thumbs.db
+*.log

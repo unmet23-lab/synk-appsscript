@@ -119,6 +119,7 @@ export const UI = Object.freeze({
   readerLink: 'Вэб ном нээх',
   storesLabel: 'Одоо шууд худалдан авах албан ёсны дэлгүүрүүд',
   storesHeroLabel: 'Шууд авах',
+  storesSheetLabel: 'Одоо шууд худалдан авах дэлгүүрүүд',
   storesHint: 'Албан ёсны гаднын дэлгүүрүүдээр Монгол бүрэн PDF болон 11 файлын багцыг шууд худалдан авах боломжтой.',
   webbookUrl: 'https://synk.im/ai/manual/',
   supply: 'Үндсэн дүн',

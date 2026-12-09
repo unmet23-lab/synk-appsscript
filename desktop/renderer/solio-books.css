@@ -212,3 +212,19 @@ dialog.sb .sb-sticky-notice .sb-notice:not(:empty){margin:0;padding:12px 0 14px;
   dialog.sb .sb-channels{grid-template-columns:repeat(2,minmax(0,1fr))}
   dialog.sb .sb-recipe-acts{grid-template-columns:1fr}
 }
+
+/* 12-09 판본 두 칸(한국어판 · English Edition): 서재 연결의 「도서 판본」과 두 판본을 모두 가진 보유 서재 머리. .sb-tabs 타일 문법을 그대로 쓴다 */
+dialog.sb .sb-editions{grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%;min-width:0}
+dialog.sb .sb-sec .sb-editions{margin-top:0}
+dialog.sb .sb-editions .sb-tab{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+dialog.sb .sb-editions+.sb-badges{margin-top:14px}
+@media (max-width:860px){
+  dialog.sb .sb-editions{margin-top:14px}
+  dialog.sb .sb-sec .sb-editions{margin-top:0}
+}
+@media (max-width:520px){
+  dialog.sb .sb-editions .sb-tab{padding:0 6px;font-size:13.5px}
+}
+@media (max-width:390px){
+  dialog.sb .sb-editions .sb-tab{height:40px;padding:0 4px;font-size:13px}
+}

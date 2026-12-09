@@ -109,6 +109,23 @@ function patchVisitScopeJson(liveScopeText) {
   return JSON.stringify(obj, null, 2) + '\n';
 }
 
+/**
+ * 공개본 site-visit-scope.json에 /ai/manual/이 measured에 들어 있도록 보장한다.
+ * 이미 measured에 있으면 바이트 그대로 돌려주고, excluded · retiredMeasured에 있거나 꼴이 틀리면 fail-closed로 멈춘다.
+ */
+function ensureVisitScopeJson(liveScopeText) {
+  if (typeof liveScopeText !== 'string') throw TypeError('site-visit-scope.json 글이 필요하다');
+  let obj;
+  try { obj = JSON.parse(liveScopeText); } catch (e) { throw Error('site-visit-scope.json이 JSON이 아니다: ' + e.message); }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw Error('site-visit-scope.json의 꼴이 맞지 않다(객체가 아니다)');
+  if (obj.version !== 1) throw Error(`site-visit-scope.json의 version이 1이 아니다: ${JSON.stringify(obj.version)}`);
+  for (const k of ['measured', 'excluded', 'retiredMeasured']) if (!Array.isArray(obj[k])) throw Error(`site-visit-scope.json의 ${k}가 배열이 아니다`);
+  if (obj.excluded.includes(웹북경로)) throw Error(`${웹북경로}이 excluded에 있다 — 재는 쪽으로 옮기려면 사람이 먼저 정한다`);
+  if (obj.retiredMeasured.some((r) => r && r.path === 웹북경로)) throw Error(`${웹북경로}이 retiredMeasured에 있다 — 다시 재려면 사람이 먼저 정한다`);
+  if (obj.measured.includes(웹북경로)) return liveScopeText;
+  return patchVisitScopeJson(liveScopeText);
+}
+
 /** 공개 상대 경로(/ 구분)인지 본다. 절대 경로 · .. · 빈 마디는 받지 않는다. */
 function 상대경로(rel) {
   if (typeof rel !== 'string' || !rel || rel.startsWith('/') || /^[A-Za-z]:/.test(rel) || rel.includes('\\')) throw Error('공개 상대 경로가 아니다: ' + rel);
@@ -237,13 +254,17 @@ function buildAtomicInputs({ git, liveRef, webBaseRef, webbookDir, dateStr }) {
   const 웹북기준본 = {};
   for (const rel of git(['ls-tree', '-r', '--name-only', '-z', webBaseRef, '--', 'ai/manual']).toString('utf8').split('\0').filter(Boolean)) 웹북기준본[rel] = 읽기(webBaseRef, rel);
 
+  const alreadyPatchedPrivacy = /id="ai-manual-(preorder|webbook)(-en)?"/.test(live);
+  const nextPrivacy = alreadyPatchedPrivacy ? syncPrivacyWebbookButtons(live) : patchPrivacyHtml(live, dateStr);
+  const nextScope = ensureVisitScopeJson(scope);
+
   return {
     baseFiles: { ...웹북기준본, 'site-visit-scope.json': scope, 'privacy/index.html': live },
-    newFiles: { ...폴더읽기(webbookDir, 'ai/manual'), 'site-visit-scope.json': patchVisitScopeJson(scope), 'privacy/index.html': patchPrivacyHtml(live, dateStr) },
+    newFiles: { ...폴더읽기(webbookDir, 'ai/manual'), 'site-visit-scope.json': nextScope, 'privacy/index.html': nextPrivacy },
   };
 }
 
-module.exports = { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs };
+module.exports = { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, ensureVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs };
 
 if (require.main === module) {
   const { execFileSync } = require('node:child_process');

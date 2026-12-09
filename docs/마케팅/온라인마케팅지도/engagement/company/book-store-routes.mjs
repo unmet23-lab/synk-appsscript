@@ -244,10 +244,15 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
     }
     if (path === BOOK_STORE_PATHS.library + '/updates') {
       if (method !== 'GET') throw fault(405, 'METHOD_NOT_ALLOWED');
-      noQuery(url);
+      let bookId;
+      if (url.search) {
+        const entries = [...url.searchParams.entries()];
+        if (entries.length !== 1 || entries[0][0] !== 'bookId' || !entries[0][1]) throw fault(400, 'INVALID_INPUT', '주소를 확인해 주세요.');
+        bookId = entries[0][1];
+      }
       const accountId = requireUuid(await account(req));
       available();
-      return [200, books.readUpdatesForAccount(accountId, { now: stamp() })];
+      return [200, books.readUpdatesForAccount(accountId, { now: stamp(), ...(bookId ? { bookId } : {}) })];
     }
     if (path === READER_CODES_PATH) {
       if (method === 'GET') {

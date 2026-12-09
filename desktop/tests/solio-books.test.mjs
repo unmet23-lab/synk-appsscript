@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createOfficeTaskRoom } from '../renderer/office-task-room.mjs';
 import { createOfficeRoom } from '../renderer/office-room.mjs';
 import { officeState } from '../renderer/office-model.mjs';
-import { booksReaderCode, booksWeekTitle, booksPerkLabel, BOOKS_CLAIM_TABS, BOOKS_READER_CHANNELS, BOOKS_READER_LEAD, BOOKS_CLAIM_MORE } from '../renderer/solio-books.mjs';
+import { booksReaderCode, booksWeekTitle, booksPerkLabel, booksEditions, BOOKS_LIGHTS_EN, BOOKS_CLAIM_TABS, BOOKS_READER_CHANNELS, BOOKS_READER_LEAD, BOOKS_CLAIM_MORE } from '../renderer/solio-books.mjs';
 
 const require = createRequire(import.meta.url);
 const books = require('../src/solio-books.cjs');
@@ -450,7 +450,7 @@ function fakeDom() {
     constructor(tag) { this.tagName = tag.toUpperCase(); this.attrs = new Map(); this.children = []; this.parentNode = null; this.className = ''; this._text = ''; this.listeners = {}; this.value = ''; this.checked = false; this.readOnly = false; this.disabled = false; this.open = false; this.nodeType = 1;
       const self = this;
       this.dataset = new Proxy({}, { get: (_, k) => self.attrs.get('data-' + kebab(String(k))), set: (_, k, v) => { self.attrs.set('data-' + kebab(String(k)), String(v)); return true; }, has: (_, k) => self.attrs.has('data-' + kebab(String(k))) });
-      this.classList = { add: c => { if (!self.className.split(' ').includes(c)) self.className = (self.className + ' ' + c).trim(); }, toggle: (c, on) => { const list = self.className.split(' ').filter(x => x && x !== c); if (on) list.push(c); self.className = list.join(' '); }, contains: c => self.className.split(' ').includes(c) };
+      this.classList = { add: c => { if (!self.className.split(' ').includes(c)) self.className = (self.className + ' ' + c).trim(); }, toggle: (c, on) => { const list = self.className.split(' ').filter(x => x && x !== c); if (on) list.push(c); self.className = list.join(' '); }, contains: c => self.className.split(' ').includes(c), remove: c => { self.className = self.className.split(' ').filter(x => x && x !== c).join(' '); } };
       this.style = {};
     }
     setAttribute(k, v) { this.attrs.set(k, String(v)); }
@@ -1124,7 +1124,7 @@ test('창: 서재 연결은 「서점 구매 독자 코드」 탭이 먼저 서�
   assert.equal($('[data-sb-notice]').textContent, '이미 다른 계정에 연결된 독자 코드입니다. hello@synk.im으로 알려 주세요.');
   readerAnswer = { ok: true, orderId: READER_ID, owned: { ...READER_OWNED, channel: 'kdp', source: 'reader_code' }, perk: PERK };
   fire($('[data-sb-main]'), 'click'); await tick(); await tick();
-  assert.deepEqual(readerClaims.at(-1), { accessCode: 'AB12CD34EF56', channel: 'kdp', bookId: 'ai-manual-v1', account: ALICE });
+  assert.deepEqual(readerClaims.at(-1), { accessCode: 'AB12CD34EF56', channel: 'kdp', bookId: 'ai-manual-en-v1', account: ALICE }, '아마존 KDP를 고르면 영어판이 먼저 골라진다');
   assert.equal(claims.length, 0);
   assert.equal(dialog.dataset.view, 'owned');
   assert.equal($('[data-sb-notice]').textContent, '서재에 연결했습니다. 작업 폴더 11종 바로 설치와 독자 특전 30일이 열렸습니다.');
@@ -1443,4 +1443,417 @@ test('Fable 최종 F1 · F2 · F4 회귀: 독자 코드 탭에 자체결제 비�
   await m4.act('updates-toggle');
   await m4.act('recipe-run');
   assert.equal(ran[0].past, true, '지난 주 레시피 실행 시 past: true를 넘긴다(F4)');
+});
+
+/* ── 12-09 영어판(ai-manual-en-v1) ── */
+const EN = 'ai-manual-en-v1';
+const KIT_SRC_EN = fileURLToPath(new URL('../../experiences/synk-ai-manual/src/kit/AI_Workspace_Kit_EN', import.meta.url));
+const NOTES_EN = JSON.parse(fs.readFileSync(path.join(ASSETS, 'patchnotes.en.json'), 'utf8'));
+const WEEK_NEW_EN = NOTES_EN.weeks.find(w => w.week === '2026-12-07'), WEEK_OLD_EN = NOTES_EN.weeks.find(w => w.week === '2026-11-30');
+const KIT_NAMES_EN = ['.gitignore', '01_brand/brand_voice.md', '02_rules/anti_patterns.md', '02_rules/workflow_rules.md', '03_references/reference_guide.md', '04_memory/current_status.md',
+  'AGENTS.md', 'CHECKLIST.md', 'CLAUDE.md', 'GEMINI.md', 'WORKSPACE_GUIDE.md'].sort();
+const EN_READER_ID = 'reader:ai-manual-en-v1:gumroad:GR12AB';
+const EN_READER_OWNED = { orderId: EN_READER_ID, bookId: EN, productId: 'ai-manual-en-12w', channel: 'gumroad', grantedAt: '2026-12-09T03:00:00.000Z', updatesActive: true, perk: PERK };
+const EN_DIRECT = { orderId: 'SYNK-202612-ENGL12', bookId: EN, productId: 'ai-manual-en-24w', weeks: 24, paidAt: '2026-12-08T00:00:00.000Z', updatesUntil: '2027-05-24T00:00:00.000Z',
+  updatesActive: true, updatesActivated: false, source: 'direct', channel: 'direct', webbookUrl: 'https://synk.im/ai/manual/', downloads: { pdf: TOKEN, kit: KIT, expiresAt: '2027-01-06T00:00:00.000Z' } };
+
+test('영어판 자산: sync-book-assets --check가 starter-kit-en과 patchnotes.en.json까지 보고, 규칙 파일은 .tmpl을 붙인 채다', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../tools/sync-book-assets.cjs', import.meta.url)), '--check'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /starter-kit-en 11종/);
+  assert.match(r.stdout, /patchnotes\.en\.json/);
+  const kit = path.join(ASSETS, 'starter-kit-en');
+  for (const n of ['CLAUDE.md.tmpl', 'AGENTS.md.tmpl', 'GEMINI.md.tmpl', '.gitignore.tmpl']) assert.ok(fs.existsSync(path.join(kit, n)), n);
+  for (const n of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', '.gitignore']) assert.ok(!fs.existsSync(path.join(kit, n)), n);
+  assert.equal(books.KIT_FILES_EN.length, 11);
+  assert.deepEqual(books.KIT_FILES_EN.map(f => f.name).sort(), KIT_NAMES_EN);
+  for (const f of books.KIT_FILES_EN) assert.ok(fs.readFileSync(path.join(kit, f.asset)).equals(fs.readFileSync(path.join(KIT_SRC_EN, f.source))), f.asset);
+  assert.deepEqual(listAll(kit), books.KIT_FILES_EN.map(f => f.asset).sort());
+  assert.ok(fs.readFileSync(path.join(ASSETS, 'patchnotes.en.json')).equals(fs.readFileSync(fileURLToPath(new URL('../../experiences/synk-ai-manual/src/data/patchnotes.en.json', import.meta.url)))));
+  // 하위 호환: 기존 상수와 이름은 그대로다
+  assert.equal(books.BOOK_ID, 'ai-manual-v1');
+  assert.equal(books.KIT_DIR, 'SYNK_AI_작업실');
+  assert.deepEqual([books.EN_BOOK_ID, books.KIT_DIR_EN, [...books.BOOK_IDS], [...books.EN_PRODUCTS]], [EN, 'SYNK_AI_Workspace', ['ai-manual-v1', EN], ['ai-manual-en-12w', 'ai-manual-en-24w']]);
+});
+
+test('영어판 본체: 독자 코드 연결(gumroad) · 판본 보존 · bookId 쿼리로 업데이트를 읽고, 닿지 못하면 patchnotes.en.json을 보인다', async () => {
+  const t = service({ assetsDir: ASSETS, respond: (init, url) => {
+    if (url.endsWith('/claim-reader')) return { status: 200, body: { version: 1, owned: EN_READER_OWNED, perk: PERK } };
+    if (url.endsWith('/library')) return libraryWith([EN_READER_OWNED]);
+    throw new Error('offline');
+  } });
+  const res = await t.s.claimReaderCode({ accessCode: 'gr12-ab34-cd56', channel: 'gumroad', bookId: EN, account: ALICE });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.deepEqual(t.calls[0].body, { bookId: EN, channel: 'gumroad', accessCode: 'GR12AB34CD56' });
+  assert.equal(res.owned.bookId, EN);
+  assert.equal(res.owned.productId, 'ai-manual-en-12w');
+  assert.equal(res.owned.weeks, 12);
+  assert.equal(res.owned.source, 'reader_code');
+  assert.equal(books.cleanOwned({ ...EN_DIRECT }).weeks, 24);
+  assert.equal(books.cleanOwned({ ...EN_DIRECT, productId: 'ai-manual-24w' }), null, '영어판 주문에 한국어판 상품 번호는 받지 않는다');
+  assert.equal(books.cleanOwned({ ...OWNED }).bookId, 'ai-manual-v1');
+  assert.deepEqual(books.readerInput({ accessCode: 'AB12CD34EF56', channel: 'gumroad', bookId: 'ai-manual-xx', account: ALICE }), { code: 'VALUE' });
+  assert.equal(books.readerInput({ accessCode: 'AB12CD34EF56', channel: 'kmong', account: ALICE }).value.bookId, 'ai-manual-v1', '판본을 주지 않으면 한국어판');
+  // 독자 코드 연결로 확인한 영어판만 열린다: 닿지 못하면 영어판 앱 안 사본
+  const before = t.calls.length;
+  const local = await t.s.readUpdates({ account: ALICE, bookId: EN });
+  assert.equal(t.calls[before].url, 'https://workspace.synk.im/api/native/solio/library/updates?bookId=ai-manual-en-v1');
+  assert.equal(local.ok, true, JSON.stringify(local));
+  assert.equal(local.source, 'local');
+  assert.equal(local.bookId, EN);
+  assert.equal(local.weeks[0].verdict.headline, WEEK_NEW_EN.verdict.headline);
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE, bookId: 'ai-manual-xx' }), { ok: false, code: 'VALUE' });
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '한국어판은 보유를 확인하지 않았으므로 앱 안 사본을 열지 않는다');
+  assert.equal(t.calls.at(-1).url, 'https://workspace.synk.im/api/native/solio/library/updates', '판본을 주지 않으면 예전 주소 그대로');
+  // 서버 200: 답의 bookId로 판본을 정한다
+  const ok = service({ respond: () => ({ status: 200, body: { version: 1, bookId: EN, weeks: [WEEK_NEW_EN] } }) });
+  const srv = await ok.s.readUpdates({ account: ALICE, bookId: EN });
+  assert.deepEqual([srv.ok, srv.source, srv.bookId, srv.weeks.length], [true, 'server', EN, 1]);
+});
+
+test('영어판 판본 격리: 한국어판만 가진 계정은 영어판 앱 안 업데이트와 영어판 작업 폴더를 열지 못한다. 거절은 그 판본만 닫는다', async () => {
+  let mode = 'down', owned = [OWNED];
+  const dir = tmp();
+  const picks = [];
+  const t = service({ assetsDir: ASSETS, chooseFolder: async () => { picks.push(1); return dir; }, respond: (init, url) => {
+    if (url.endsWith('/library')) return libraryWith(owned);
+    if (mode === 'required') return { status: 403, body: { error: { code: 'BOOK_REQUIRED' } } };
+    throw new Error('offline');
+  } });
+  await t.s.snapshot();
+  assert.equal((await t.s.readUpdates({ account: ALICE })).source, 'local', '한국어판은 열린다');
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE, bookId: EN }), { ok: false, code: 'NETWORK' }, '한국어판만 가졌으면 영어판 앱 안 사본은 닫혀 있다');
+  assert.deepEqual(await t.s.installKit({ account: ALICE, bookId: EN }), { ok: false, code: 'BOOK_REQUIRED' });
+  assert.deepEqual(picks, [], '영어판을 가지지 않았으면 폴더도 묻지 않는다');
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.deepEqual(await t.s.installKit({ account: ALICE, bookId: 'ai-manual-xx' }), { ok: false, code: 'VALUE' });
+  // 두 판본을 모두 가진 뒤 영어판만 BOOK_REQUIRED로 거절되면 영어판만 닫히고 한국어판은 그대로다
+  owned = [OWNED, EN_READER_OWNED];
+  await t.s.snapshot();
+  assert.equal((await t.s.readUpdates({ account: ALICE, bookId: EN })).source, 'local');
+  mode = 'required';
+  assert.equal((await t.s.readUpdates({ account: ALICE, bookId: EN })).code, 'BOOK_REQUIRED');
+  mode = 'down';
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE, bookId: EN }), { ok: false, code: 'NETWORK' });
+  assert.equal((await t.s.readUpdates({ account: ALICE })).source, 'local', '한국어판 권한은 남는다');
+  // 다른 계정(세대)은 따로다
+  t.setLogin({ id: ALICE, generation: 2 });
+  assert.deepEqual(await t.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' });
+});
+
+test('영어판 설치: 비어 있지 않은 폴더에 SYNK_AI_Workspace를 만들고 .tmpl을 떼며 영어판 원본과 바이트가 같다', async () => {
+  const busy = tmp();
+  fs.writeFileSync(path.join(busy, 'memo.txt'), 'mine');
+  const t = installer({ owned: [EN_READER_OWNED], choose: busy });
+  const res = await t.s.installKit({ account: ALICE, bookId: EN });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  const target = path.join(fs.realpathSync(busy), 'SYNK_AI_Workspace');
+  assert.equal(res.targetDir, target);
+  assert.equal(res.count, 11);
+  assert.deepEqual(listAll(target), KIT_NAMES_EN);
+  for (const f of books.KIT_FILES_EN) assert.ok(fs.readFileSync(path.join(target, f.name)).equals(fs.readFileSync(path.join(KIT_SRC_EN, f.source))), f.name);
+  assert.ok(!listAll(target).some(n => n.endsWith('.tmpl')));
+  assert.equal(fs.readFileSync(path.join(busy, 'memo.txt'), 'utf8'), 'mine');
+  assert.deepEqual(await t.s.openInstalledFolder(target, { account: ALICE }), { ok: true });
+  // 같은 자리에 다시 설치하면 한 파일도 쓰지 않는다
+  const again = await t.s.installKit({ account: ALICE, bookId: EN });
+  assert.equal(again.code, 'CONFLICT');
+  assert.ok(again.conflicts.every(n => n.startsWith('SYNK_AI_Workspace/')));
+  // 영어판만 가졌으면 한국어판 설치는 막힌다
+  const ko = await t.s.installKit({ account: ALICE });
+  assert.deepEqual(ko, { ok: false, code: 'BOOK_REQUIRED' });
+});
+
+test('영어판 다리(preload): bookId를 주면 그대로 건네고, 주지 않으면 예전 꼴 그대로다', async () => {
+  const preload = source('src/preload.cjs').replace(/\r\n/g, '\n'), at = preload.indexOf('  solioBooks:(()=>{'), end = preload.indexOf('\n  })(),', at) + 7;
+  const sent = [];
+  const bridge = vm.runInNewContext('({' + preload.slice(at, end) + '})', { Object, Promise, ipcRenderer: { invoke: (...args) => { sent.push(JSON.parse(JSON.stringify(args))); return Promise.resolve({ ok: true }); } } }).solioBooks;
+  await bridge.readUpdates({ account: ALICE, bookId: EN });
+  await bridge.installKit({ account: ALICE, bookId: EN });
+  await bridge.readUpdates({ account: ALICE });
+  await bridge.installKit({ account: ALICE, createSubfolder: false });
+  assert.deepEqual(sent, [['synk:solio-books-updates', { account: ALICE, bookId: EN }], ['synk:solio-books-install-kit', { account: ALICE, bookId: EN, createSubfolder: true }],
+    ['synk:solio-books-updates', { account: ALICE }], ['synk:solio-books-install-kit', { account: ALICE, createSubfolder: false }]]);
+  assert.equal((await bridge.readUpdates({ account: ALICE, bookId: 1 })).code, 'VALUE');
+  assert.equal((await bridge.installKit({ account: ALICE, bookId: 'x'.repeat(41) })).code, 'VALUE');
+  assert.equal(sent.length, 4);
+});
+
+test('영어판 서재 연결: 영어 서점은 English Edition, 한국 서점은 한국어판을 고르고, 판본 두 칸을 누르면 바로 바뀌며 표지와 제목도 따라간다', async () => {
+  const { doc, fire } = fakeDom();
+  const readerClaims = [], updates = [];
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }), createOrder: async () => ({ ok: false }), claimOrder: async () => ({ ok: false, code: 'CODE' }), openLink: async () => ({ ok: true }),
+    claimReaderCode: async input => { readerClaims.push(input); return { ok: true, orderId: EN_READER_ID, owned: { ...EN_READER_OWNED, source: 'reader_code' }, perk: PERK }; },
+    readUpdates: async input => { updates.push(input); return { ok: true, source: 'server', account: ALICE, bookId: EN, weeks: [WEEK_NEW_EN, WEEK_OLD_EN] }; } };
+  const v = mountSolioBooks({ doc, api, copy: async () => true });
+  v.open(); await tick();
+  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s), img = dialog.querySelector('img');
+  fire($('[data-sb="to-claim"]'), 'click');
+  assert.ok(dialog.querySelectorAll('.sb-lab').some(x => x.textContent === '도서 판본'));
+  const pressed = () => dialog.querySelectorAll('[data-sb-edition]').map(b => [b.dataset.sbEdition, b.textContent, b.getAttribute('aria-pressed')]);
+  assert.deepEqual(pressed(), [['ai-manual-v1', '한국어판', 'true'], [EN, 'English Edition', 'false']]);
+  assert.equal(img.getAttribute('src'), './assets/book_obsidian.webp');
+  for (const id of ['kdp', 'gumroad', 'whop']) {
+    fire($('[data-sb-channel="kmong"]'), 'click');
+    assert.equal(pressed()[0][2], 'true', 'kmong → 한국어판');
+    fire($(`[data-sb-channel="${id}"]`), 'click');
+    assert.deepEqual(pressed().map(x => x[2]), ['false', 'true'], id + ' → English Edition');
+  }
+  assert.equal(img.getAttribute('src'), './assets/book_obsidian_en.webp');
+  assert.equal($('[data-sb-head]').textContent, 'Practical AI & Vibe Coding Manual');
+  fire($('[data-sb-channel="taling"]'), 'click');
+  assert.deepEqual(pressed().map(x => x[2]), ['true', 'false']);
+  fire($('[data-sb-channel="ridi"]'), 'click');
+  assert.deepEqual(pressed().map(x => x[2]), ['true', 'false']);
+  assert.equal($('[data-sb-head]').textContent, '실전 AI & 바이브 코딩 매뉴얼');
+  assert.equal(img.getAttribute('src'), './assets/book_obsidian.webp');
+  // 엠북 · 기타 서점은 고른 판본을 그대로 둔다. 판본 단추는 바로 바꾼다
+  fire($('[data-sb-edition="ai-manual-en-v1"]'), 'click');
+  assert.deepEqual(pressed().map(x => x[2]), ['false', 'true']);
+  fire($('[data-sb-channel="mbook"]'), 'click');
+  assert.deepEqual(pressed().map(x => x[2]), ['false', 'true']);
+  fire($('[data-sb-channel="external"]'), 'click');
+  assert.deepEqual(pressed().map(x => x[2]), ['false', 'true']);
+  fire($('[data-sb-edition="ai-manual-v1"]'), 'click');
+  assert.deepEqual(pressed().map(x => x[2]), ['true', 'false']);
+  fire($('[data-sb-edition="ai-manual-en-v1"]'), 'click');
+  fire($('[data-sb-channel="gumroad"]'), 'click');
+  const code = $('[data-sb-claim="readerCode"]'); code.value = 'gr12-ab34-cd56'; fire(code, 'input');
+  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
+  assert.deepEqual(readerClaims.at(-1), { accessCode: 'GR12AB34CD56', channel: 'gumroad', bookId: EN, account: ALICE });
+  assert.equal(dialog.dataset.view, 'owned');
+  assert.deepEqual(updates, [{ account: ALICE, bookId: EN }], '영어판을 가지면 판본을 밝혀 묻는다');
+  assert.equal($('[data-sb-head]').textContent, 'Practical AI & Vibe Coding Manual');
+  assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['English Edition', 'Gumroad Reader']);
+  assert.match($('[data-sb-perk]').textContent, /^Reader Pass ~2027\.01\.0[89]$/);
+  assert.equal(dialog.querySelectorAll('[data-sb-active-edition]').length, 0, '한 판본만 가졌으면 판본 전환이 없다');
+  v.dispose();
+});
+
+test('영어판 단독 보유: 영문 표지 · 제목 · 배지 · 특전 · 주간 업데이트 · 설치 단추를 확정 문구로 보이고, 설치와 업데이트에 bookId를 싣는다', async () => {
+  const { doc, fire } = fakeDom();
+  const sent = { updates: [], installs: [] };
+  let release;
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...EN_READER_OWNED, source: 'reader_code' }, { ...EN_DIRECT, updatesActivated: true }] }),
+    openLink: async () => ({ ok: true }),
+    readUpdates: async input => { sent.updates.push(input); return { ok: true, source: 'server', account: ALICE, bookId: EN, weeks: [WEEK_NEW_EN, WEEK_OLD_EN] }; },
+    installKit: input => { sent.installs.push(input); return new Promise(r => { release = () => r({ ok: true, targetDir: '/home/me/SYNK_AI_Workspace', files: [], count: 11 }); }); },
+    openFolder: async () => ({ ok: true }) };
+  const v = mountSolioBooks({ doc, api, copy: async () => true });
+  v.open(); await tick(); await tick();
+  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
+  assert.equal(dialog.dataset.view, 'owned');
+  assert.equal(dialog.querySelector('img').getAttribute('src'), './assets/book_obsidian_en.webp');
+  assert.equal($('.sb-meta').textContent, 'SYNK Library');
+  assert.equal($('[data-sb-head]').textContent, 'Practical AI & Vibe Coding Manual');
+  assert.equal($('[data-sb-lead]').textContent, 'Weekly updates, 11-file Workspace Kit install, and instant AI Staff recipes are ready here.');
+  assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['English Edition', '24 Weeks', 'Gumroad Reader']);
+  assert.match($('[data-sb-perk]').textContent, /^Reader Pass ~2027\.01\.0[89]$/);
+  assert.equal($('.sb-pay').textContent, 'Install 11-File Workspace Kit (EN)');
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-act]').map(b => b.textContent), ['Open Live Webbook', 'Download eBook PDF (EN)']);
+  assert.equal($('[data-sb="open-claim"]').textContent, 'Link another order or reader code');
+  assert.equal($('[data-sb="close"]').textContent, 'Close');
+  assert.deepEqual(sent.updates, [{ account: ALICE, bookId: EN }]);
+  assert.equal($('.sb-upd-title').textContent, 'This Week’s Update');
+  assert.equal($('[data-sb-week]').textContent, 'Dec Week 1 Update');
+  assert.equal($('.sb-light').textContent, 'Switch Now');
+  assert.equal($('.sb-upd-head').textContent, WEEK_NEW_EN.verdict.headline);
+  assert.deepEqual(dialog.querySelectorAll('.sb-upd-lab').map(x => x.textContent), ['Waste Alert', 'This Week’s Recipe']);
+  assert.equal($('[data-sb="recipe-run"]').textContent, 'Run with AI Staff');
+  assert.equal($('[data-sb="recipe-copy"]').textContent, 'Copy Prompt');
+  assert.equal($('[data-sb="updates-toggle"]').textContent, 'View Previous Week');
+  fire($('[data-sb="updates-toggle"]'), 'click'); await tick();
+  assert.equal($('.sb-upd-title').textContent, 'Previous Week’s Update');
+  assert.equal($('[data-sb-week]').textContent, 'Nov Week 5 Update');
+  assert.equal($('.sb-light').textContent, 'Keep As Is');
+  assert.deepEqual(dialog.querySelectorAll('.sb-upd-lab').map(x => x.textContent), ['Waste Alert', 'Selected Week’s Recipe']);
+  assert.equal($('[data-sb="updates-toggle"]').textContent, 'View This Week');
+  fire($('[data-sb-main]'), 'click'); await tick();
+  assert.equal($('.sb-pay').textContent, 'Installing Workspace Kit');
+  assert.deepEqual(sent.installs, [{ account: ALICE, bookId: EN, createSubfolder: true }]);
+  release(); await tick();
+  assert.equal($('[data-sb-path]').textContent, '/home/me/SYNK_AI_Workspace');
+  assert.equal($('[data-sb="open-folder"]').textContent, 'Open Installed Folder');
+  assert.equal($('.sb-pay').textContent, 'Install 11-File Workspace Kit (EN)');
+  // 순수 함수: 주 제목 · 신호등 · 특전 영어 꼴
+  assert.equal(booksWeekTitle('2026-12-07', 'en'), 'Dec Week 1 Update');
+  assert.equal(booksWeekTitle('2027-01-14', 'en'), 'Jan Week 2 Update');
+  assert.equal(booksWeekTitle('2026-12-07'), '12월 1주차 업데이트');
+  assert.equal(booksPerkLabel({ kind: 'reader_trial', days: 30, active: true }, 'en'), 'Reader Pass 30 Days');
+  assert.equal(booksPerkLabel({ kind: 'reader_trial', days: 30, active: false }, 'en'), '');
+  assert.deepEqual({ ...BOOKS_LIGHTS_EN }, { change: 'Switch Now', watch: 'Watch Closely', keep: 'Keep As Is' });
+  v.dispose();
+});
+
+test('영어판 업데이트 실패 문구: 열람 기간 끝 · 환불 처리 중 · 그 밖의 실패는 다시 불러오기', async () => {
+  for (const [code, message, reload] of [['UPDATES_EXPIRED', 'Your weekly update access period has ended.', null],
+    ['REFUND_IN_PROGRESS', 'Updates are unavailable while a refund is in progress for this order.', null],
+    ['NETWORK', 'Could not load the latest update. Please try reloading in a moment.', { id: 'updates-reload', label: 'Reload' }]]) {
+    const m = createModel({ api: { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...EN_READER_OWNED, source: 'reader_code' }] }), readUpdates: async () => ({ ok: false, code }) } });
+    await m.open(); await tick(); await tick();
+    const u = m.scene().updates;
+    assert.deepEqual([u.phase, u.message, u.reload], ['error', message, reload], code);
+  }
+  let release;
+  const m = createModel({ api: { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...EN_READER_OWNED, source: 'reader_code' }] }), readUpdates: () => new Promise(r => { release = r; }) } });
+  await m.open(); await tick();
+  assert.equal(m.scene().updates.message, 'Loading this week’s update.');
+  release({ ok: false, code: 'NETWORK' });
+});
+
+test('한국어판 · 영어판 동시 보유: 두 칸 판본 전환, 판본마다 7일 환불 보호를 따로 보고 설치 경로도 판본별로 둔다', async () => {
+  const { doc, fire } = fakeDom();
+  const sent = { updates: [], installs: [] };
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...READER_OWNED, source: 'reader_code' }, EN_DIRECT] }),
+    openLink: async () => ({ ok: true }),
+    readUpdates: async input => { sent.updates.push(input); return { ok: true, source: 'server', account: ALICE, bookId: input.bookId, weeks: input.bookId === EN ? [WEEK_NEW_EN, WEEK_OLD_EN] : [WEEK_NEW, WEEK_OLD] }; },
+    installKit: async input => { sent.installs.push(input); return { ok: true, targetDir: input.bookId === EN ? '/w/SYNK_AI_Workspace' : '/w/SYNK_AI_작업실', files: [], count: 11 }; },
+    openFolder: async () => ({ ok: true }) };
+  const v = mountSolioBooks({ doc, api, copy: async () => true });
+  v.open(); await tick(); await tick();
+  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s), img = dialog.querySelector('img');
+  const eds = () => dialog.querySelectorAll('[data-sb-active-edition]').map(b => [b.dataset.sbActiveEdition, b.textContent, b.getAttribute('aria-pressed')]);
+  // 한국어판이 먼저 서고, 문구는 한국어판 그대로다. 영어판을 가졌으므로 bookId를 밝혀 묻는다
+  assert.deepEqual(eds(), [['ai-manual-v1', '한국어판', 'true'], [EN, 'English Edition', 'false']]);
+  assert.equal($('[data-sb-head]').textContent, '실전 AI & 바이브 코딩 매뉴얼');
+  assert.equal(img.getAttribute('src'), './assets/book_obsidian.webp');
+  assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['크몽 독자']);
+  assert.equal($('.sb-pay').textContent, '내 컴퓨터에 작업 폴더 11종 바로 설치');
+  assert.deepEqual(sent.updates, [{ account: ALICE, bookId: 'ai-manual-v1' }]);
+  assert.equal($('[data-sb-week]').textContent, '12월 1주차 업데이트');
+  fire($('[data-sb-main]'), 'click'); await tick();
+  assert.deepEqual(sent.installs, [{ account: ALICE, bookId: 'ai-manual-v1', createSubfolder: true }]);
+  assert.equal($('[data-sb-path]').textContent, '/w/SYNK_AI_작업실');
+  // 영어판으로 바꾸면 미사용 자체결제라 영어판에서만 확인 단계가 선다(업데이트를 부르지 않는다)
+  fire($('[data-sb-active-edition="ai-manual-en-v1"]'), 'click'); await tick();
+  assert.deepEqual(eds().map(x => x[2]), ['false', 'true']);
+  assert.equal(img.getAttribute('src'), './assets/book_obsidian_en.webp');
+  assert.equal($('[data-sb-head]').textContent, 'Practical AI & Vibe Coding Manual');
+  assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['English Edition', '24 Weeks']);
+  assert.equal(sent.updates.length, 1, '영어판 미사용 자체결제는 자동으로 열지 않는다');
+  assert.equal($('[data-sb-upd-msg]').textContent, 'Opening the weekly update begins digital book usage and limits the 7-day standard refund.');
+  assert.equal($('[data-sb="updates-open"]').textContent, 'Open This Week’s Update');
+  assert.equal(dialog.querySelectorAll('[data-sb-path]').length, 0, '한국어판 설치 경로를 영어판에 보이지 않는다');
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-act]').map(b => b.textContent), ['Open Live Webbook', 'Download eBook PDF (EN)']);
+  fire($('[data-sb="updates-open"]'), 'click'); await tick();
+  assert.deepEqual(sent.updates.at(-1), { account: ALICE, bookId: EN });
+  assert.equal($('[data-sb-week]').textContent, 'Dec Week 1 Update');
+  fire($('[data-sb-main]'), 'click'); await tick();
+  assert.deepEqual(sent.installs.at(-1), { account: ALICE, bookId: EN, createSubfolder: true });
+  assert.equal($('[data-sb-path]').textContent, '/w/SYNK_AI_Workspace');
+  // 한국어판으로 돌아오면 한국어판 업데이트와 설치 경로가 다시 보이고, 확인 단계는 서지 않는다
+  fire($('[data-sb-active-edition="ai-manual-v1"]'), 'click'); await tick();
+  assert.equal($('[data-sb-head]').textContent, '실전 AI & 바이브 코딩 매뉴얼');
+  assert.equal(img.getAttribute('src'), './assets/book_obsidian.webp');
+  assert.deepEqual(sent.updates.at(-1), { account: ALICE, bookId: 'ai-manual-v1' });
+  assert.equal($('[data-sb-week]').textContent, '12월 1주차 업데이트');
+  assert.equal($('[data-sb-path]').textContent, '/w/SYNK_AI_작업실');
+  v.dispose();
+  // 반대로: 한국어판이 미사용 자체결제이고 영어판은 독자 코드면 한국어판에서만 확인 단계가 선다
+  const calls = [];
+  const m = createModel({ api: { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...OWNED, source: 'direct', updatesActivated: false }, { ...EN_READER_OWNED, source: 'reader_code' }] }),
+    readUpdates: async input => { calls.push(input); return { ok: true, source: 'server', account: ALICE, weeks: [WEEK_NEW_EN] }; } } });
+  await m.open(); await tick();
+  assert.equal(m.scene().updates.phase, 'confirm');
+  assert.deepEqual(calls, []);
+  m.setActiveBook(EN); await tick();
+  assert.equal(m.scene().updates.phase, 'ready');
+  assert.deepEqual(calls, [{ account: ALICE, bookId: EN }]);
+  assert.deepEqual(booksEditions({ owned: [{ bookId: EN }, { bookId: 'ai-manual-v1' }, { bookId: 'other' }] }), ['ai-manual-v1', EN]);
+});
+
+test('카본 A1~A7 보강: refresh 판본 변경 시 업데이트 재조회, 판본별 비밀번호 격리, 영어판 알림 · 특전 대칭 · aria-label · 키보드 초점 유지', async () => {
+  // A1: 영어판 단독 보유 상태에서 refresh로 한국어판(미사용 자체결제)이 추가되면 activeBookId가 바뀌며 영어판 업데이트를 지우고 한국어판 7일 환불 확인 단계로 전환한다
+  let snapList = [{ ...EN_READER_OWNED, source: 'reader_code' }];
+  const updCalls = [];
+  const m1 = createModel({ api: {
+    snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: snapList, pendingOrders: [{ orderId: ORDER2, status: 'PENDING_PAYMENT', productId: 'ai-manual-12w', receiptToken: 'rcpt.12345678' }] }),
+    readUpdates: async input => { updCalls.push(input); return { ok: true, source: 'server', account: ALICE, weeks: input.bookId === EN ? [WEEK_NEW_EN] : [WEEK_NEW] }; },
+  } });
+  await m1.open(); await tick(); await tick();
+  assert.equal(m1.scene().bookId, EN);
+  assert.equal(m1.scene().updates.phase, 'ready');
+  assert.equal(m1.scene().updates.week.key, WEEK_NEW_EN.week);
+  // A3: 보유 서재 화면에서 미결제 pendingOrders가 있더라도 refresh()가 NOT_PAID_YET 경고나 NETWORK 문구를 띄우지 않는다
+  await m1.refresh(); await tick();
+  assert.equal(m1.scene().notice, '');
+  assert.notEqual(booksNotice('NOT_PAID_YET', 'en'), booksNotice('NETWORK', 'en'));
+  assert.notEqual(booksNotice('CHECKOUT_OPENED', 'en'), booksNotice('NETWORK', 'en'));
+  // 한국어판 미사용 자체결제 추가 후 refresh → 한국어판으로 전환되며 영어판 업데이트가 남지 않고 확인 단계(confirm)로 선다
+  snapList = [{ ...OWNED, source: 'direct', updatesActivated: false, perk: null }, { ...EN_READER_OWNED, source: 'reader_code', perk: PERK }];
+  await m1.refresh(); await tick();
+  assert.equal(m1.scene().bookId, 'ai-manual-v1');
+  assert.equal(m1.scene().updates.phase, 'confirm');
+  // A5: 한국어판(자체결제, 특전 없음) + 영어판(독자 코드, 특전 있음) 보유 시 한국어판에 독자 특전이 잘못 붙지 않고 영어판에만 Reader Pass가 붙는다
+  assert.equal(m1.scene().perk, '');
+  m1.setActiveBook(EN); await tick(); await tick();
+  assert.match(m1.scene().perk, /^Reader Pass /);
+  // A1 (역방향): 한국어판으로 보고 있다가 환불·회수로 한국어판이 빠지고 영어판만 남으면 refresh가 영어판으로 전환하며 영어판 업데이트를 새로 읽는다
+  m1.setActiveBook('ai-manual-v1'); await tick();
+  assert.equal(m1.scene().bookId, 'ai-manual-v1');
+  assert.equal(m1.scene().updates.phase, 'confirm');
+  snapList = [{ ...EN_READER_OWNED, source: 'reader_code', perk: PERK }];
+  await m1.refresh(); await tick(); await tick();
+  assert.equal(m1.scene().bookId, EN);
+  assert.equal(m1.scene().updates.phase, 'ready');
+  assert.equal(m1.scene().updates.week.key, WEEK_NEW_EN.week);
+
+  // A4: 판본 전환(setActiveBook) 시 이전 판본의 알림(INSTALLED 등)을 비운다
+  const m4 = createModel({ api: {
+    snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...READER_OWNED, source: 'reader_code' }, { ...EN_READER_OWNED, source: 'reader_code' }] }),
+    readUpdates: async input => ({ ok: true, source: 'server', account: ALICE, weeks: input.bookId === EN ? [WEEK_NEW_EN] : [WEEK_NEW] }),
+    installKit: async () => ({ ok: true, targetDir: '/w/SYNK_AI_작업실', files: [], count: 11 }),
+  } });
+  await m4.open(); await tick(); await tick();
+  await m4.act('install-kit');
+  assert.equal(m4.scene().notice, booksNotice('INSTALLED'));
+  m4.setActiveBook(EN); await tick();
+  assert.equal(m4.scene().notice, '');
+
+  // A2: 영어판 홈페이지 주문 연결 시 임시 비밀번호를 판본별(codes[bookId])로 보관해 한국어판에 누출되지 않고 refresh 뒤에도 영어판에 유지된다
+  let currentOwned = [{ ...READER_OWNED, source: 'reader_code', accessCode: null }];
+  const copied = [];
+  const m2 = createModel({
+    copy: async text => { copied.push(text); return true; },
+    api: {
+      snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: currentOwned }),
+      claimOrder: async () => {
+        const enRow = { ...EN_DIRECT, accessCode: null };
+        currentOwned = [enRow, ...currentOwned];
+        return { ok: true, orderId: EN_DIRECT.orderId, owned: enRow };
+      },
+      readUpdates: async input => ({ ok: true, source: 'server', account: ALICE, weeks: input.bookId === EN ? [WEEK_NEW_EN] : [WEEK_NEW] }),
+    },
+  });
+  await m2.open(); await tick(); await tick();
+  m2.go('claim'); m2.setClaimTab('order');
+  m2.setClaim('claimId', ORDER); m2.setClaim('claimCode', CODE);
+  assert.equal(await m2.claim(), true);
+  assert.equal(m2.scene().bookId, EN);
+  assert.ok(m2.scene().acts.some(a => a.id === 'copy-code'), '영어판 주문 연결 직후 Copy Webbook Password 노출');
+  await m2.refresh(); await tick();
+  assert.ok(m2.scene().acts.some(a => a.id === 'copy-code'), 'refresh 뒤에도 영어판 임시 비밀번호 유지');
+  await m2.act('copy-code');
+  assert.deepEqual(copied, [CODE]);
+  m2.setActiveBook('ai-manual-v1'); await tick();
+  assert.equal(m2.scene().acts.some(a => a.id === 'copy-code'), false, '독자 코드 한국어판에 영어판 비밀번호 복사 단추 노출 금지');
+
+  // A6 · A7: 영어판 보유 화면 aria-label 영문 일치 및 판본 전환 단추 키보드 초점 유지
+  const { doc, fire } = fakeDom();
+  const v = mountSolioBooks({ doc, api: {
+    snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [{ ...READER_OWNED, source: 'reader_code' }, { ...EN_READER_OWNED, source: 'reader_code' }] }),
+    readUpdates: async input => ({ ok: true, source: 'server', account: ALICE, weeks: input.bookId === EN ? [WEEK_NEW_EN] : [WEEK_NEW] }),
+    openLink: async () => ({ ok: true }),
+  } });
+  v.open(); await tick(); await tick();
+  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
+  assert.equal($('.sb-editions').getAttribute('aria-label'), '도서 판본');
+  assert.equal($('[data-sb-badges]').getAttribute('aria-label'), '보유 구성');
+  const enBtn = $('[data-sb-active-edition="ai-manual-en-v1"]');
+  enBtn.focus();
+  fire(enBtn, 'click'); await tick();
+  assert.equal($('.sb-editions').getAttribute('aria-label'), 'Book edition');
+  assert.equal($('[data-sb-badges]').getAttribute('aria-label'), 'Owned items');
+  assert.equal(doc.activeElement, $('[data-sb-active-edition="ai-manual-en-v1"]'), '판본 전환 뒤 새로 그려진 활성 판본 단추에 초점 유지');
+  v.dispose();
 });

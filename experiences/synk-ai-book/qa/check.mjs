@@ -504,10 +504,11 @@ async function locales(browser) {
         const wantIds = expectedStoresOf(lang);
         const stores = await page.evaluate(() => ({
           hero: [...document.querySelectorAll('[data-qa=hero-stores] [data-qa=store-link]')].map((a) => ({ id: a.dataset.store, href: a.getAttribute('href'), rel: a.getAttribute('rel') })),
+          sheet: [...document.querySelectorAll('[data-qa=sheet-stores] [data-qa=store-link]')].map((a) => ({ id: a.dataset.store, href: a.getAttribute('href'), rel: a.getAttribute('rel') })),
           foot: [...document.querySelectorAll('[data-qa=external-stores] [data-qa=store-link]')].map((a) => ({ id: a.dataset.store, href: a.getAttribute('href'), rel: a.getAttribute('rel') })),
         }));
         const okList = (arr) => arr.map((s) => s.id).join(',') === wantIds.join(',') && arr.every((s) => /^https:\/\//.test(s.href) && s.rel === 'noopener noreferrer');
-        check(`${tag} 외부 판매처 원장 연동(${wantIds.length ? wantIds.join(',') : '없음'})`, okList(stores.hero) && okList(stores.foot), JSON.stringify(stores));
+        check(`${tag} 외부 판매처 원장 연동(${wantIds.length ? wantIds.join(',') : '없음'})`, okList(stores.hero) && okList(stores.sheet) && okList(stores.foot), JSON.stringify(stores));
         let ov = await noOverflow(page);
         check(`${tag} 페이지 가로 넘침 0`, ov.doc <= 0, `${ov.doc}px`);
         await page.screenshot({ path: path.join(SHOTS, `i18n-${lang}-${V.viewport.width}-1-hero.png`) });
@@ -527,6 +528,19 @@ async function locales(browser) {
         check(`${tag} 증빙 ${L.showProof ? '보임' : '숨김'} · 공급가액/부가세 ${L.showTaxSplit ? '보임' : '숨김'} · 총액 ${fmtPrice(C.plans[0].price, L.currency)}`, sheet.proofHidden === !L.showProof && sheet.tax === L.showTaxSplit && sheet.price === fmtPrice(C.plans[0].price, L.currency), JSON.stringify({ proofHidden: sheet.proofHidden, tax: sheet.tax, price: sheet.price }));
         ov = await noOverflow(page);
         check(`${tag} 시트 넘침 0 · 타일 글자 칸 안`, ov.sheet <= 0 && ov.doc <= 0 && sheet.tiles, JSON.stringify(ov));
+        if (wantIds.length) {
+          const sheetStoresVis = await page.evaluate(() => {
+            const el = document.querySelector('[data-qa=sheet-stores]');
+            if (!el) return null;
+            const prev = document.documentElement.dataset.mode;
+            const pre = getComputedStyle(el).display;
+            document.documentElement.dataset.mode = 'pg_live';
+            const live = getComputedStyle(el).display;
+            document.documentElement.dataset.mode = prev;
+            return { pre, live };
+          });
+          check(`${tag} 시트 외부 판매처: preorder_ready 보임 · pg_live 숨김`, sheetStoresVis && sheetStoresVis.pre !== 'none' && sheetStoresVis.live === 'none', JSON.stringify(sheetStoresVis));
+        }
         await page.screenshot({ path: path.join(SHOTS, `i18n-${lang}-${V.viewport.width}-2-sheet.png`) });
         // 둘째 구성 · 마지막 결제 수단으로 예약
         await page.click(`[data-qa=opt][data-v="${C.plans[1].productId}"]`);
