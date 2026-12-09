@@ -199,6 +199,7 @@ const S = {
   sessionSyncAt: 0,
   sessionSyncing: false,
   sessionSyncQueued: false,
+  sessionSyncNeedsRefresh: false,
   sessionSyncGen: 0,
   sessionMasked: false,
   preMaskFocus: null,
@@ -352,7 +353,10 @@ function resetSessionState() {
   S.pendingTextRetryByComp.clear();
   S.lastWipeEpochByComp.clear();
   S.sessionSyncAt = 0;
-  if (!S.sessionSyncing && !S.booting) S.sessionSyncQueued = false;
+  if (!S.sessionSyncing && !S.booting) {
+    S.sessionSyncQueued = false;
+    S.sessionSyncNeedsRefresh = false;
+  }
   S.compartment = 'personal';
   S.userEphemeralByComp = { personal: false, company: false };
   S.showCategories = false;
@@ -607,7 +611,7 @@ function boot() {
         // A2: 초기 조회 중 401 등으로 로그아웃, 재기동되었으면 앱 화면을 덮어쓰지 않는다
         if (epoch !== S.authEpoch || !S.user) return;
         setVessel(S.vessel, false, true);
-        if (S.pendingWipe) openDrawer();
+        if (S.pendingWipe && !S.sessionSyncQueued) openDrawer();
         if (S.bootPending) continue;
         break;
       }
@@ -616,8 +620,10 @@ function boot() {
       S.bootPromise = null;
     }
     if (!S.sessionSyncing && S.sessionSyncQueued && !S.loggingOut) {
+      const needRefresh = S.sessionSyncNeedsRefresh;
       S.sessionSyncQueued = false;
-      if (S.user) checkSessionSync({ force: true, mask: true });
+      S.sessionSyncNeedsRefresh = false;
+      if (S.user) checkSessionSync({ force: true, mask: true, refreshState: needRefresh });
       else boot();
     }
   })();
@@ -751,12 +757,13 @@ function applyState(data) {
   }
 }
 // GA1, GA3, GA4, GA5, GA8, Fable 설계 검토: 레이아웃 보존 고정 덮개 + inert + 세대 번호 + fail-closed 자동 1회 재시도
-async function checkSessionSync({ force = false, mask = false } = {}) {
+async function checkSessionSync({ force = false, mask = false, refreshState = false } = {}) {
   if (S.loggingOut) return;
-  // web-r8 GA4: boot 진행 중에는 별도 /session 조회를 병렬로 띄우지 않고 복귀 예약으로 통합한다
+  // web-r8 GA4, web-r9 GA1: boot 진행 중에는 별도 /session 조회를 병렬로 띄우지 않고 복귀 예약과 상태 재조회 필요 표식으로 통합한다
   if (S.booting || S.sessionSyncing) {
     if (force) {
       S.sessionSyncQueued = true;
+      if (S.booting) S.sessionSyncNeedsRefresh = true;
       if (mask && (!$('app').hidden || S.sessionMasked)) setSessionMask(true);
     }
     return;
@@ -800,6 +807,12 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
       await boot();
       return;
     }
+    // web-r9 GA1: boot 초기 /state 대기 중 탭 복귀로 예약된 재확인이라면 같은 계정이어도 최신 /state를 다시 읽어 다른 탭의 삭제 확정과 잠금 해제를 반영한 뒤 가림막을 연다
+    if (refreshState && gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
+      await refresh().catch(err => handleError(err));
+      if (epoch !== S.authEpoch || !S.user) return;
+      if (S.pendingWipe && !S.sessionSyncQueued) openDrawer();
+    }
     if (gen === S.sessionSyncGen && !S.sessionSyncQueued && S.user) {
       setSessionMask(false);
     }
@@ -826,8 +839,10 @@ async function checkSessionSync({ force = false, mask = false } = {}) {
   } finally {
     S.sessionSyncing = false;
     if (S.sessionSyncQueued && !S.loggingOut) {
+      const needRefresh = S.sessionSyncNeedsRefresh;
       S.sessionSyncQueued = false;
-      if (S.user) checkSessionSync({ force: true, mask: true });
+      S.sessionSyncNeedsRefresh = false;
+      if (S.user) checkSessionSync({ force: true, mask: true, refreshState: needRefresh });
       else boot();
     }
   }
