@@ -43,6 +43,7 @@ node tools/remote-ops-go/bench.cjs
 ## Node 연동 방식
 
 - **서버 받기 3종 연동:** [수집서버/받기.cjs](../수집서버/받기.cjs), [자동화서버/받기.cjs](../자동화서버/받기.cjs), [서버자동화/받기.cjs](../서버자동화/받기.cjs)는 테스트가 `옵션.ssh`, `옵션.실행`, `옵션.읽기`를 주입하지 않은 기본 실제 SSH 호출 경로에서만 `원격고속엔진.pullRpc`를 우선 사용합니다.
+- **원격 워커 실배선 ([원격오푸스워커.js](../원격오푸스워커.js)):** `충돌찾기` · `반영하기` 백업 대조(`지금상태들일괄` → `batchHash`, 1,500개 실측 1.95배), 기본 실제 SSH JSON-RPC(`기본ssh.ssh실행` → `pullRpc`, OpenSSH `argv_split` 보안 차단 · 시작 후 이중 실행 금지 · 60 MiB JSON 분기), 다중 슬롯 비정상 복구(`비정상정리기다리기실행` → `probeSlots`, 8슬롯 실측 7.09배 · `res.id` Map 매칭 · `go전용: true` 중복 방지) 3곳을 실배선하고 통합 시험([원격오푸스워커_Go엔진.test.cjs](../../tests/원격오푸스워커_Go엔진.test.cjs))을 `wide-tests` 루트 묶음에 연결했습니다.
 - **원격 워커 지원 API:** [원격고속엔진.cjs](../lib/원격고속엔진.cjs)는 `pullRpc`, `batchHash`, `syncBundle`, `probeSlots`, `version`, `isAvailable`, `verifiedBinary`를 제공합니다.
 
 ## 실측 벤치마크 (2026-12-09)
