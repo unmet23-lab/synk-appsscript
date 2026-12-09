@@ -2368,7 +2368,11 @@
       "loginIdentityRef": "telegram-owner",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "소개를 「SYNK 대표 유호예요. AI 강의와 AI 광고 제작 문의를 받아요. synk.im」로 바꿨다(공개 확인) · docs/마케팅/프로필점검_20261118/README.md",
-      "brandRollout20261209Note": "2026-12-09 점검: ego·Aside 전 프로필에서 web.telegram.org 세션 만료로 휴대폰 QR/SMS 인증 필요(공개 프로필 t.me/yuhobuilds 11-18 소개 및 인물 사진 정상 유지)"
+      "publicBio": "SYNK 대표 유호입니다. AI 교육, AI 광고 PULSE, 협업 문의를 받습니다. synk.im",
+      "bioStatus": "two-track-homepage-2026-12-09-saved-via-ego-profile-7-and-public-tme-verified",
+      "bioVerifiedAt": "2026-12-09",
+      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표_확장.md",
+      "brandRollout20261209Note": "2026-12-09 유호님 QR 로그인 후 ego Profile 7 web.telegram.org에서 확정 소개글 반영 및 공개 프로필(t.me/yuhobuilds) 재조회 검증 완료(승인 인물 사진 유지)"
     },
     "synklab-substack": {
       "brand": "SHIFT",
@@ -2481,7 +2485,15 @@
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
       "profileAudit20261118": "11-19 03:02 소개를 원고 kakao-bio로 바꾸고 로그인하지 않은 공개 채널 홈에서 같음을 확인 — ego Profile 7 카카오 로그인, 파트너센터 채널홈 설정 → 프로필 카드. 기본 정보 카드 제목 「유호의 작업과 AI 사용법」은 그대로",
       "egoProfile": "Profile 7",
-      "brandRollout20261209Note": "2026-12-09 점검: ego Profile 22는 세션 만료(비밀번호/QR), Aside u0는 카카오 간편로그인으로 business.kakao.com 진입까지 통과했으나 SYNK SHIFT 파트너센터(space/10671395) 접근 시 휴대폰 카카오톡 2단계 추가 인증이 필요해 유호님 직접 승인 대기"
+      "websiteUrl": "https://synk.im/shift/",
+      "moreLinkUrl": "https://synk.im/go/yuho/",
+      "publicBio": "솔리오, 숏폼 자동 제작, 모티프와 실무 AI 강의를 만드는 SYNK SHIFT입니다.",
+      "bioStatus": "two-track-homepage-2026-12-09-saved-and-public-pf-kakao-verified",
+      "bioVerifiedAt": "2026-12-09",
+      "avatarStatus": "blade-facet-shift-dark-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-shift-dark.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "brandRollout20261209Note": "2026-12-09 유호님 카카오비즈니스 파트너센터 로그인 후 ego Profile 7에서 블레이드 패싯 프로필 사진(profile-shift-dark.png), 두 줄기 소개(48/55자), 웹사이트(https://synk.im/shift/) 및 더 알아보기(https://synk.im/go/yuho/) 저장·공개 채널 홈(pf.kakao.com/_kvlrX) 캡처 검증 완료"
     },
     "shift-tistory": {
       "brand": "SHIFT",
