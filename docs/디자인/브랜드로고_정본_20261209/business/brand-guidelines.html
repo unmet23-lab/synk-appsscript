@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNK Brand Guidelines 2026</title>
+<style>
+  @font-face{font-family:'SUIT';src:url('../../../브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+  @font-face{font-family:'Inter Tight';src:url('../../../브랜드_폰트/InterTight/InterTight-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
+  @font-face{font-family:'Inter Tight';src:url('../../../브랜드_폰트/InterTight/InterTight-Medium.ttf') format('truetype');font-weight:500;font-display:swap}
+  @font-face{font-family:'Inter Tight';src:url('../../../브랜드_폰트/InterTight/InterTight-SemiBold.ttf') format('truetype');font-weight:600;font-display:swap}
+  @font-face{font-family:'Inter Tight';src:url('../../../브랜드_폰트/InterTight/InterTight-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+  @font-face{font-family:'DM Mono';src:url('../../../브랜드_폰트/DM_Mono/DMMono-Medium.ttf') format('truetype');font-weight:500;font-display:swap}
+
+  @page{size:A4 portrait;margin:0}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body{margin:0;padding:0;background:#141518;color:#0a0a0a;font-family:'SUIT','Inter Tight',-apple-system,'Malgun Gothic',sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all}
+
+  .toolbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 28px;background:rgba(10,10,10,.96);color:#ffffff;border-bottom:1px solid rgba(255,255,255,.14)}
+  .toolbar .t-title{font-size:14px;font-weight:700;letter-spacing:-.01em}
+  .toolbar .t-sub{font-size:12px;color:#9aa0ad;margin-top:2px}
+  .toolbar button{border:0;border-radius:0;background:#ffffff;color:#0a0a0a;padding:10px 18px;font:700 13px/1 'SUIT',sans-serif;cursor:pointer;white-space:nowrap}
+  .toolbar button:hover{background:#fed027}
+
+  .book{display:flex;flex-direction:column;align-items:center;gap:28px;padding:28px 16px 64px}
+  .sheet{position:relative;width:210mm;min-height:297mm;background:#ffffff;color:#0a0a0a;box-shadow:0 24px 72px rgba(0,0,0,.45);display:flex;flex-direction:column;justify-content:space-between;padding:16mm 16mm 14mm;overflow:hidden}
+  .sheet.dark{background:#0a0a0a;color:#ffffff}
+  .sheet.dark::before{content:'';position:absolute;top:0;left:16mm;width:36mm;height:2.4mm;background:#fed027}
+  .sheet.light::before{content:'';position:absolute;top:0;left:0;right:0;height:1.8mm;background:#0a0a0a}
+
+  .top-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:6mm;border-bottom:1px solid rgba(10,10,10,.12)}
+  .sheet.dark .top-bar{border-bottom-color:rgba(255,255,255,.14)}
+  .top-logo{height:20px;width:auto;display:block}
+  .mono{font-family:'DM Mono','Inter Tight',monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#626670}
+  .sheet.dark .mono{color:rgba(255,255,255,.58)}
+
+  .foot-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:5mm;border-top:1px solid rgba(10,10,10,.12);font-size:11px;color:#626670}
+  .sheet.dark .foot-bar{border-top-color:rgba(255,255,255,.14);color:rgba(255,255,255,.58)}
+
+  /* Cover */
+  .cover-main{padding:20mm 0 12mm}
+  .cover-eyebrow{font-family:'DM Mono','Inter Tight',monospace;font-size:12px;letter-spacing:.18em;color:#fed027;margin:0 0 8mm}
+  .cover-h1{margin:0;font-size:48px;line-height:1.14;letter-spacing:-.035em;font-weight:700}
+  .cover-h1 span{display:block;font-weight:300;color:rgba(255,255,255,.88)}
+  .cover-desc{margin:8mm 0 0;font-size:15px;line-height:1.68;color:rgba(255,255,255,.72);max-width:140mm}
+  .cover-hero-sym{margin:14mm 0 0;padding:10mm;border:1px solid rgba(255,255,255,.14);display:grid;grid-template-columns:1fr 1fr;gap:8mm;align-items:center}
+  .cover-hero-sym img.big-sym{height:58px;width:auto;display:block}
+  .cover-hero-sym .cap{font-size:12px;line-height:1.65;color:rgba(255,255,255,.68)}
+  .cover-hero-sym .cap strong{display:block;color:#ffffff;font-size:13.5px;margin-bottom:4px}
+
+  .tier-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:8mm}
+  .tier-box{border:1px solid rgba(255,255,255,.14);padding:4.5mm}
+  .tier-box .k{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.14em;color:#fed027;margin-bottom:2.5mm}
+  .tier-box .v{font-size:13px;font-weight:700;color:#ffffff;margin-bottom:1.5mm}
+  .tier-box .d{font-size:11px;line-height:1.5;color:rgba(255,255,255,.64)}
+
+  /* Section headings */
+  .sec{margin-top:6mm}
+  .sec:first-of-type{margin-top:5mm}
+  .sec-hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:3.5mm}
+  .sec-title{margin:0;font-size:18px;font-weight:700;letter-spacing:-.025em}
+  .sec-lead{margin:0 0 4mm;font-size:12.5px;line-height:1.62;color:#4a4e59}
+  .sheet.dark .sec-lead{color:rgba(255,255,255,.72)}
+
+  /* Grids */
+  .g2{display:grid;grid-template-columns:repeat(2,1fr);gap:4mm}
+  .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:3.5mm}
+  .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:3.5mm}
+
+  .logo-tile{border:1px solid #e2e4e8;padding:5.5mm 5mm 4.5mm;display:flex;flex-direction:column;justify-content:space-between;min-height:31mm}
+  .logo-tile.inv{background:#0a0a0a;border-color:#0a0a0a;color:#ffffff}
+  .logo-tile .stage{display:flex;align-items:center;min-height:14mm}
+  .logo-tile img{height:24px;width:auto;max-width:100%;display:block}
+  .logo-tile img.tall{height:30px}
+  .logo-tile img.wide{height:20px}
+  .logo-tile .meta{display:flex;align-items:center;justify-content:space-between;margin-top:3.5mm;padding-top:2.5mm;border-top:1px solid #eceef2;font-size:10.5px;color:#525661}
+  .logo-tile.inv .meta{border-top-color:rgba(255,255,255,.14);color:rgba(255,255,255,.64)}
+
+  /* Clearspace diagram */
+  .spec-box{border:1px solid #e2e4e8;padding:5mm;background:#fafafa}
+  .cs-diagram{display:flex;align-items:center;justify-content:center;padding:5mm 4mm}
+  .cs-frame{position:relative;border:1px dashed #9aa0ad;padding:16px 24px;background:#ffffff}
+  .cs-inner{border:1px solid #fed027;padding:10px 14px;display:flex;align-items:center;justify-content:center}
+  .cs-inner img{height:24px;width:auto;display:block}
+  .cs-tag{position:absolute;font-family:'DM Mono',monospace;font-size:9.5px;color:#0a0a0a;background:#fed027;padding:1px 5px}
+  .cs-tag.t{top:-8px;left:50%;transform:translateX(-50%)}
+  .cs-tag.l{left:-10px;top:50%;transform:translateY(-50%)}
+
+  .kv-list{margin:0;padding:0;list-style:none;display:grid;gap:2.5mm}
+  .kv-list li{display:flex;justify-content:space-between;gap:8px;padding-bottom:2mm;border-bottom:1px solid #eceef2;font-size:11.5px}
+  .kv-list li:last-child{border-bottom:0;padding-bottom:0}
+  .kv-list .k{color:#525661}
+  .kv-list .v{font-weight:700;text-align:right}
+
+  /* Swatches */
+  .swatch{border:1px solid #e2e4e8;display:flex;flex-direction:column}
+  .swatch .chip{height:19mm;position:relative;display:flex;align-items:flex-end;padding:2.5mm 3mm;font-family:'DM Mono',monospace;font-size:10px}
+  .swatch .info{padding:3mm;font-size:10.5px;line-height:1.45;background:#ffffff}
+  .swatch .info strong{display:block;font-size:11.5px;margin-bottom:2px}
+
+  /* Type specimen */
+  .type-row{border:1px solid #e2e4e8;padding:4mm 5mm;display:grid;grid-template-columns:1.15fr 1fr;gap:5mm;align-items:center}
+  .type-sample-ko{font-size:24px;line-height:1.25;letter-spacing:-.03em}
+  .type-sample-ko .lt{font-weight:300;display:block}
+  .type-sample-ko .bd{font-weight:800;display:block}
+  .type-sample-en{font-family:'Inter Tight',sans-serif;font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+  .type-meta{font-size:11px;line-height:1.58;color:#4a4e59}
+  .type-meta strong{color:#0a0a0a}
+
+  /* Do / Dont */
+  .rule-card{border:1px solid #e2e4e8;padding:3.5mm 4mm;font-size:11px;line-height:1.5}
+  .rule-badge{display:inline-block;font-family:'DM Mono',monospace;font-size:9.5px;font-weight:700;padding:1.5px 6px;margin-bottom:2mm}
+  .rule-badge.ok{background:#0a0a0a;color:#ffffff}
+  .rule-badge.no{background:#f3f4f6;color:#991b1b;border:1px solid #fecaca}
+  .rule-card strong{display:block;font-size:11.5px;margin-bottom:1.5mm;color:#0a0a0a}
+  .rule-card p{margin:0;color:#4a4e59}
+
+  /* Page 4 Social & Mascot */
+  .avatar-card{border:1px solid rgba(255,255,255,.14);padding:4.5mm;display:flex;gap:4mm;align-items:center;background:#121317}
+  .avatar-card img.av{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none;border:1px solid rgba(255,255,255,.2)}
+  .avatar-card img.sq{width:64px;height:64px;object-fit:contain;flex:none;border:1px solid rgba(255,255,255,.16);background:#1b1c22;padding:6px}
+  .avatar-card .t{font-size:13px;font-weight:700;color:#ffffff;margin-bottom:2px}
+  .avatar-card .s{font-size:11px;line-height:1.5;color:rgba(255,255,255,.68)}
+
+  .kit-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:2mm}
+  .kit-table th,.kit-table td{text-align:left;padding:2.6mm 2.5mm;border-bottom:1px solid rgba(255,255,255,.12);vertical-align:top}
+  .kit-table th{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.1em;color:#fed027;font-weight:500}
+  .kit-table td{color:rgba(255,255,255,.82)}
+  .kit-table code{font-family:'DM Mono',monospace;font-size:10px;color:#ffffff}
+
+  @media screen and (max-width:860px){
+    .toolbar{flex-direction:column;align-items:flex-start;padding:14px 16px}
+    .book{padding:16px 10px 40px;gap:18px}
+    .sheet{width:100%;min-height:auto;padding:22px 18px;box-shadow:none}
+    .sheet.dark::before{left:18px}
+    .cover-main{padding:28px 0 18px}
+    .cover-h1{font-size:32px}
+    .cover-hero-sym,.tier-strip,.g2,.g3,.g4,.type-row{grid-template-columns:1fr}
+    .avatar-card{flex-direction:column;align-items:flex-start}
+    .kit-table{display:block;overflow-x:auto}
+  }
+
+  @media print{
+    html,body{background:#ffffff}
+    .toolbar{display:none!important}
+    .book{display:block;padding:0;gap:0}
+    .sheet{width:210mm;height:297mm;min-height:297mm;box-shadow:none;break-after:page;page-break-after:always}
+    .sheet:last-child{break-after:auto;page-break-after:auto}
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <div>
+    <div class="t-title">SYNK 공식 브랜드 가이드라인 (2026 정본, A4 4페이지)</div>
+    <div class="t-sub">외부 파트너, 미디어, 디자인 협력사 전달용 정본입니다. 오른쪽 버튼으로 A4 PDF를 바로 저장할 수 있습니다.</div>
+  </div>
+  <button type="button" onclick="window.print()">A4 PDF로 저장 / 인쇄</button>
+</div>
+
+<main class="book">
+  <!-- PAGE 1: COVER -->
+  <section class="sheet dark">
+    <header class="top-bar">
+      <img class="top-logo" src="../svg/synk-master-white.svg" alt="SYNK">
+      <span class="mono">BRAND GUIDELINES / 2026 EDITION</span>
+    </header>
+
+    <div class="cover-main">
+      <p class="cover-eyebrow">00 / IDENTITY MANUAL</p>
+      <h1 class="cover-h1"><span>즐거울 때, 가장 빠르게 흡수됩니다.</span>SYNK 브랜드 가이드라인.</h1>
+      <p class="cover-desc">SYNK 법인과 산하 사업(SYNK ENTERTAINMENT, SYNK SHIFT, SYNK PULSE)의 로고, 색상, 서체, 디지털 채널과 마스코트를 대외 문서와 화면에서 한결같이 사용하기 위한 공식 정본 안내서입니다.</p>
+
+      <div class="cover-hero-sym">
+        <img class="big-sym" src="../svg/synk-symbol-white.svg" alt="SYNK Blade Facet Symbol">
+        <div class="cap">
+          <strong>블레이드 패싯 (Blade Facet)</strong>
+          41도 상승 사선의 연속 리본이 양끝을 날카롭게 열어 젖힌 SYNK의 단일 마스터 심볼입니다. 이니셜 S와 지식에서 경험으로 이어지는 순환의 리듬을 담고 있습니다.
+        </div>
+      </div>
+
+      <div class="tier-strip">
+        <div class="tier-box">
+          <div class="k">TIER 01 / CORPORATE</div>
+          <div class="v">SYNK 법인 3종</div>
+          <div class="d">모회사 SYNK와 두 축인 SYNK ENTERTAINMENT, SYNK SHIFT를 대외 공식 간판으로 사용합니다.</div>
+        </div>
+        <div class="tier-box">
+          <div class="k">TIER 02 / STUDIO</div>
+          <div class="v">SYNK PULSE</div>
+          <div class="d">엔터테인먼트 산하 AI 모델과 광고 스튜디오 전용 서비스 로고로 캐스팅북과 광고 의뢰 화면에 사용합니다.</div>
+        </div>
+        <div class="tier-box">
+          <div class="k">CHARACTER / LAB</div>
+          <div class="v">몽글과 노야</div>
+          <div class="d">글로벌 한국어 교육 채널(SYNK LAB, SYNK WORLD)의 얼굴은 공식 마스코트 초상 정본으로 통일합니다.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="foot-bar">
+      <span>SYNK Inc.</span>
+      <span>hello@synk.im &nbsp;|&nbsp; https://synk.im &nbsp;|&nbsp; 01 / 04</span>
+    </footer>
+  </section>
+
+  <!-- PAGE 2: LOGO SYSTEM -->
+  <section class="sheet light">
+    <div>
+      <header class="top-bar">
+        <img class="top-logo" src="../svg/synk-master-dark.svg" alt="SYNK">
+        <span class="mono">01 / LOGO ARCHITECTURE</span>
+      </header>
+
+      <section class="sec">
+        <div class="sec-hd">
+          <h2 class="sec-title">1. 마스터 심볼과 2층위 공식 로고 체계</h2>
+          <span class="mono">LOCKUPS &amp; HIERARCHY</span>
+        </div>
+        <p class="sec-lead">SYNK는 모든 법인 문서, 제품 화면, 영상 크레딧에서 블레이드 패싯 심볼과 퓨어 컷(Pure Cut) 워드마크 조합을 정본으로 사용합니다. 밝은 바탕에서는 옵시디언 블랙(#0D0E12), 어두운 바탕과 사진 위에서는 순백(#FFFFFF) 단색만 적용합니다.</p>
+
+        <div class="g2">
+          <div class="logo-tile">
+            <div class="stage"><img src="../svg/synk-master-dark.svg" alt="SYNK Master Dark"></div>
+            <div class="meta"><span>법인 마스터 (라이트 바탕)</span><span class="mono">TIER 01</span></div>
+          </div>
+          <div class="logo-tile inv">
+            <div class="stage"><img src="../svg/synk-master-white.svg" alt="SYNK Master White"></div>
+            <div class="meta"><span>법인 마스터 (다크 바탕)</span><span class="mono">TIER 01</span></div>
+          </div>
+          <div class="logo-tile">
+            <div class="stage"><img class="wide" src="../svg/synk-entertainment-dark.svg" alt="SYNK ENTERTAINMENT Dark"></div>
+            <div class="meta"><span>엔터테인먼트 5부서</span><span class="mono">TIER 01</span></div>
+          </div>
+          <div class="logo-tile inv">
+            <div class="stage"><img class="wide" src="../svg/synk-entertainment-white.svg" alt="SYNK ENTERTAINMENT White"></div>
+            <div class="meta"><span>엔터테인먼트 5부서 (다크)</span><span class="mono">TIER 01</span></div>
+          </div>
+          <div class="logo-tile">
+            <div class="stage"><img class="wide" src="../svg/synk-shift-dark.svg" alt="SYNK SHIFT Dark"></div>
+            <div class="meta"><span>AI 제품과 자동화 시스템</span><span class="mono">TIER 01</span></div>
+          </div>
+          <div class="logo-tile inv">
+            <div class="stage"><img class="wide" src="../svg/synk-shift-white.svg" alt="SYNK SHIFT White"></div>
+            <div class="meta"><span>AI 제품과 자동화 시스템 (다크)</span><span class="mono">TIER 01</span></div>
+          </div>
+          <div class="logo-tile">
+            <div class="stage"><img class="wide" src="../svg/synk-pulse-dark.svg" alt="SYNK PULSE Dark"></div>
+            <div class="meta"><span>PULSE AI 모델 광고 스튜디오</span><span class="mono">TIER 02</span></div>
+          </div>
+          <div class="logo-tile inv">
+            <div class="stage"><img class="wide" src="../svg/synk-pulse-white.svg" alt="SYNK PULSE White"></div>
+            <div class="meta"><span>PULSE AI 모델 광고 스튜디오 (다크)</span><span class="mono">TIER 02</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-hd">
+          <h2 class="sec-title">2. 단독 요소, 보호 여백과 최소 크기</h2>
+          <span class="mono">CLEAR SPACE &amp; MINIMUM SIZE</span>
+        </div>
+
+        <div class="g2">
+          <div class="spec-box">
+            <div class="mono" style="margin-bottom:3mm">CLEAR SPACE = 0.5x SYMBOL HEIGHT</div>
+            <div class="cs-diagram">
+              <div class="cs-frame">
+                <span class="cs-tag t">0.5x</span>
+                <span class="cs-tag l">0.5x</span>
+                <div class="cs-inner"><img src="../svg/synk-master-dark.svg" alt="Clear Space Example"></div>
+              </div>
+            </div>
+            <p style="margin:2mm 0 0;font-size:11px;line-height:1.55;color:#4a4e59">심볼 높이(x)의 최소 절반(0.5x) 이상을 사방 보호 여백으로 확보하고, 이 영역 안에 다른 글자나 도형, 테두리를 넣지 않습니다.</p>
+          </div>
+
+          <div class="spec-box" style="display:flex;flex-direction:column;justify-content:space-between">
+            <div>
+              <div class="mono" style="margin-bottom:3mm">MINIMUM DISPLAY RULES</div>
+              <ul class="kv-list">
+                <li><span class="k">가로 조합 로고 (웹 헤더)</span><span class="v">최소 높이 19px 이상</span></li>
+                <li><span class="k">단독 심볼 / 브라우저 파비콘</span><span class="v">최소 16px × 16px 이상</span></li>
+                <li><span class="k">인쇄물 (명함, 브로셔)</span><span class="v">최소 높이 5.5mm 이상</span></li>
+                <li><span class="k">모바일 앱 / SNS 아이콘</span><span class="v">안전 여백 16% 이상 확보</span></li>
+              </ul>
+            </div>
+            <div style="display:flex;align-items:center;gap:14px;padding-top:3.5mm;border-top:1px solid #e2e4e8;margin-top:3mm">
+              <img src="../svg/synk-symbol-dark.svg" alt="Symbol" style="height:24px;width:auto">
+              <img src="../svg/synk-wordmark-dark.svg" alt="Wordmark" style="height:17px;width:auto">
+              <img src="../svg/favicon.svg" alt="Favicon" style="height:26px;width:26px">
+              <span style="font-size:10.5px;color:#525661">단독 심볼, 단독 워드마크, 파비콘</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="foot-bar">
+      <span>SYNK Brand Guidelines 2026</span>
+      <span>02 / 04</span>
+    </footer>
+  </section>
+
+  <!-- PAGE 3: COLOR, TYPOGRAPHY & DO/DON'T -->
+  <section class="sheet light">
+    <div>
+      <header class="top-bar">
+        <img class="top-logo" src="../svg/synk-master-dark.svg" alt="SYNK">
+        <span class="mono">02 / COLOR, TYPE &amp; USAGE RULES</span>
+      </header>
+
+      <section class="sec">
+        <div class="sec-hd">
+          <h2 class="sec-title">3. 공식 색상 체계</h2>
+          <span class="mono">STRICT MONOCHROME + SIGNAL ACCENT</span>
+        </div>
+        <p class="sec-lead">SYNK의 모든 웹과 문서는 순수 흑(#0A0A0A)과 순수 백(#FFFFFF)의 선명한 교차 구조를 기본 바닥선으로 삼습니다. 시그널 옐로(#FED027)는 상단 포인트 바와 핵심 번호 표시처럼 아주 좁은 자리에만 절제해서 사용합니다.</p>
+
+        <div class="g4">
+          <div class="swatch">
+            <div class="chip" style="background:#0a0a0a;color:#ffffff">#0A0A0A / #0D0E12</div>
+            <div class="info"><strong>Pure Black &amp; Logo Ink</strong>다크 바탕 #0A0A0A (RGB 10,10,10)<br>라이트 위 로고 #0D0E12 (RGB 13,14,18)</div>
+          </div>
+          <div class="swatch">
+            <div class="chip" style="background:#ffffff;color:#0a0a0a;border-bottom:1px solid #e2e4e8">#FFFFFF</div>
+            <div class="info"><strong>Pure Paper</strong>RGB 255, 255, 255<br>라이트 바탕, 반전 로고</div>
+          </div>
+          <div class="swatch">
+            <div class="chip" style="background:#fed027;color:#0a0a0a">#FED027</div>
+            <div class="info"><strong>Signal Yellow</strong>RGB 254, 208, 39<br>포인트 바, 강조 인덱스</div>
+          </div>
+          <div class="swatch">
+            <div class="chip" style="background:#626670;color:#ffffff">#626670 / #E5E7EB</div>
+            <div class="info"><strong>Neutral Ink &amp; Line</strong>보조 본문과 1px 헤어라인<br>카드 경계선</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-hd">
+          <h2 class="sec-title">4. 공식 서체와 굵기 대비</h2>
+          <span class="mono">TYPOGRAPHY SYSTEM</span>
+        </div>
+
+        <div style="display:grid;gap:3mm">
+          <div class="type-row">
+            <div class="type-sample-ko">
+              <span class="lt">지식을 경험으로,</span>
+              <span class="bd">경험을 체화로.</span>
+            </div>
+            <div class="type-meta">
+              <strong>한글 기본 서체: SUIT Variable</strong><br>
+              제목은 300(Light)과 700~800(Bold) 굵기를 대비시켜 리듬을 만들고, 자간은 -0.03em으로 조밀하게 맞춥니다. 본문은 400~500 굵기와 1.65 행간을 씁니다.
+            </div>
+          </div>
+          <div class="type-row">
+            <div>
+              <div class="type-sample-en">SYNK ENTERTAINMENT / SHIFT</div>
+              <div class="mono" style="margin-top:6px;color:#0a0a0a">SECTION 01 / 2026.12.09 / SYNK.IM</div>
+            </div>
+            <div class="type-meta">
+              <strong>영문 및 수치: Inter Tight + DM Mono</strong><br>
+              영문 헤드라인과 큰 숫자는 Inter Tight(500~800)를 쓰고, 분류 표식과 날짜, 페이지 번호는 DM Mono 대문자로 정돈합니다.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-hd">
+          <h2 class="sec-title">5. 올바른 사용과 금지 사항</h2>
+          <span class="mono">DO &amp; DO NOT</span>
+        </div>
+
+        <div class="g3">
+          <div class="rule-card">
+            <span class="rule-badge ok">DO</span>
+            <strong>고대비 단색 적용</strong>
+            <p>밝은 배경에는 #0D0E12, 어두운 배경과 사진 위에는 #FFFFFF 정본 파일만 그대로 얹습니다.</p>
+          </div>
+          <div class="rule-card">
+            <span class="rule-badge ok">DO</span>
+            <strong>원본 비율과 간격 유지</strong>
+            <p>제공된 SVG, AI, PNG 원본의 가로세로 비율과 심볼과 글자 사이 간격을 그대로 지킵니다.</p>
+          </div>
+          <div class="rule-card">
+            <span class="rule-badge ok">DO</span>
+            <strong>절제된 1px 헤어라인</strong>
+            <p>면과 구획은 둥근 알약 대신 직각 프레임과 1px 실선, 넉넉한 여백으로 나눕니다.</p>
+          </div>
+          <div class="rule-card">
+            <span class="rule-badge no">DO NOT</span>
+            <strong>임의 변형과 효과 금지</strong>
+            <p>로고를 늘리거나 기울이고, 임의 그라데이션, 네온 발광, 굵은 외곽선이나 그림자를 씌우지 않습니다.</p>
+          </div>
+          <div class="rule-card">
+            <span class="rule-badge no">DO NOT</span>
+            <strong>옐로 바탕 남용 금지</strong>
+            <p>#FED027을 페이지 전체 배경이나 흰 배경 위 본문 글자색으로 사용하지 않습니다.</p>
+          </div>
+          <div class="rule-card">
+            <span class="rule-badge no">DO NOT</span>
+            <strong>구형 심볼 혼용 금지</strong>
+            <p>2026년 12월 이전 구형 리본 심볼이나 펠트 로고를 신규 대외 문서와 웹 헤더에 섞지 않습니다.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="foot-bar">
+      <span>SYNK Brand Guidelines 2026</span>
+      <span>03 / 04</span>
+    </footer>
+  </section>
+
+  <!-- PAGE 4: DIGITAL CHANNELS, MASCOT & ASSET KIT -->
+  <section class="sheet dark">
+    <div>
+      <header class="top-bar">
+        <img class="top-logo" src="../svg/synk-master-white.svg" alt="SYNK">
+        <span class="mono">03 / CHANNELS, MASCOTS &amp; KIT</span>
+      </header>
+
+      <section class="sec">
+        <div class="sec-hd">
+          <h2 class="sec-title">6. 공식 채널 프로필과 마스코트 정본 운영</h2>
+          <span class="mono">SOCIAL AVATARS &amp; WATERMARK</span>
+        </div>
+        <p class="sec-lead">법인과 서비스 공식 채널(SYNK, ENTERTAINMENT, SHIFT, PULSE)은 블레이드 패싯 심볼 아바타를 쓰고, 글로벌 한국어 교육 채널(SYNK LAB, SYNK WORLD)은 친근한 공식 마스코트 초상 정본을 프로필 얼굴로 통일합니다.</p>
+
+        <div class="g2">
+          <div class="avatar-card">
+            <img class="av" src="../social/profile-synk-dark.png" alt="SYNK Official Avatar">
+            <div>
+              <div class="t">법인 및 서비스 공식 아바타</div>
+              <div class="s">1080×1080 정사각 원형 안전 마진 정본. YouTube, Instagram, X, Threads, LinkedIn, GitHub 공식 계정에 적용합니다.</div>
+            </div>
+          </div>
+          <div class="avatar-card">
+            <img class="sq" src="../social/watermark-youtube-synk.png" alt="YouTube Video Watermark">
+            <div>
+              <div class="t">유튜브 영상 브랜딩 워터마크</div>
+              <div class="s">150×150 투명 PNG. 옵시디언 배지 상단에 #FED027 포인트 바를 올려 영상 전체 구간 우하단에 고정 표시합니다.</div>
+            </div>
+          </div>
+          <div class="avatar-card">
+            <img class="av" src="../social/profile-lab-mongle.png" alt="Mongle Official Avatar">
+            <div>
+              <div class="t">몽글 (MONGLE) 공식 채널 초상</div>
+              <div class="s">해외 한국어 LAB 전 채널 대표 얼굴. 코랄 펠트 질감과 유광 검은 눈을 유지하며, 코와 입을 절대 그리지 않는 원형을 지킵니다.</div>
+            </div>
+          </div>
+          <div class="avatar-card">
+            <img class="av" src="../social/profile-lab-noya.png" alt="Noya Official Avatar">
+            <div>
+              <div class="t">노야 (NOYA) 공식 캐릭터 초상</div>
+              <div class="s">미드나잇 네이비 고양이 마스코트 정본. 야간 콘텐츠와 세계관 확장 채널, 보조 캐릭터 에디션에 사용합니다.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-hd">
+          <h2 class="sec-title">7. 대외 정본 자산 패키지 목록</h2>
+          <span class="mono">OFFICIAL DELIVERABLES</span>
+        </div>
+
+        <table class="kit-table">
+          <thead>
+            <tr>
+              <th style="width:20%">구분</th>
+              <th style="width:48%">정본 파일 경로</th>
+              <th>용도</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>벡터 로고 정본</td>
+              <td><code>svg/synk-*.svg</code><br><code>ai/SYNK-*.ai</code></td>
+              <td>웹 헤더, 인쇄물, 영상 크레딧, 일러스트레이터 편집 원본</td>
+            </tr>
+            <tr>
+              <td>웹 파비콘과 앱 아이콘</td>
+              <td><code>svg/favicon.svg</code><br><code>png/icon-{192,512}.png</code></td>
+              <td>synk.im 전 사이트 브라우저 탭, PWA 및 데스크톱 앱 아이콘</td>
+            </tr>
+            <tr>
+              <td>소셜 프로필과 배너</td>
+              <td><code>social/profile-*.png</code><br><code>social/banner-*.png</code><br><code>social/watermark-youtube-synk.png</code></td>
+              <td>공식 SNS 아바타, 채널 헤더 배너, 유튜브 영상 워터마크, LAB 마스코트 초상</td>
+            </tr>
+            <tr>
+              <td>명함과 이메일 서명</td>
+              <td><code>business/SYNK-BusinessCard-*.ai</code><br><code>business/email-signature.html</code></td>
+              <td>90×50mm 인쇄용 명함 3종, 원클릭 회사 메일 서명 생성기</td>
+            </tr>
+            <tr>
+              <td>제안서와 발표 템플릿</td>
+              <td><code>business/SYNK-Presentation-Template-2026.pptx</code><br><code>business/presentation-cover-template.html</code></td>
+              <td>16:9 편집용 파워포인트 정본(8슬라이드) 및 브라우저 PDF 출력판</td>
+            </tr>
+            <tr>
+              <td>브랜드 가이드라인</td>
+              <td><code>business/SYNK-Brand-Guidelines-2026.pdf</code><br><code>business/brand-guidelines.html</code></td>
+              <td>외부 파트너, 언론, 협력사 전달용 A4 공식 브랜드 매뉴얼</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div style="margin-top:6mm;border:1px solid rgba(255,255,255,.16);padding:4.5mm 5mm;display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <div>
+          <div class="mono" style="color:#fed027;margin-bottom:1.5mm">BRAND ASSET INQUIRY</div>
+          <div style="font-size:12.5px;color:#ffffff">로고 원본 요청, 공동 마케팅 표기 협의 및 보도자료 자산 문의는 공식 이메일로 연락해 주세요.</div>
+        </div>
+        <div style="text-align:right;font-family:'Inter Tight',sans-serif;font-size:13px;font-weight:700;white-space:nowrap">
+          hello@synk.im<br><span style="font-weight:400;opacity:.7">https://synk.im</span>
+        </div>
+      </div>
+    </div>
+
+    <footer class="foot-bar">
+      <span>© 2026 SYNK Inc. All rights reserved.</span>
+      <span>04 / 04</span>
+    </footer>
+  </section>
+</main>
+</body>
+</html>

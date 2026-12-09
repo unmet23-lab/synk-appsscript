@@ -102,7 +102,7 @@
       "bioVerifiedAt": "2026-11-08",
       "profileStatus": "name-and-full-bio-owner-profile-verified-avatar-account-icon-verified-after-reload",
       "publicProfileComplete": true,
-      "avatarStatus": "approved-lab-logo-visible-in-account-icon-after-reload",
+      "avatarStatus": "mascot-mongle-portrait-pending-mobile-app-web-no-avatar-edit-2026-12-09",
       "avatarVerifiedAt": "2026-11-08",
       "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
       "customHandleStatus": "not-set-numeric-douyin-id-retained",
@@ -134,7 +134,8 @@
       "egoProfile": "Profile 5",
       "egoProfileNote": "2026-11-12 ego Profile 5에 로그인 확인 — 더우인 앱 QR 승인 — 「SYNK LAB 韩语」 39504393074 확인.",
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 읽음 — 그대로(이름 · 소개 · LAB 로고). 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 읽음 — 그대로(이름 · 소개 · LAB 로고). 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "targetAvatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png"
     },
     "lab-jp-instagram": {
       "brand": "LAB",
@@ -154,8 +155,8 @@
       "profileStatus": "name-bio-link-in-bio-avatar-owner-profile-verified-2026-11-16",
       "publicProfileComplete": true,
       "publicBioVerifiedAt": "2026-11-16",
-      "avatarStatus": "approved-lab-logo-owner-profile-verified",
-      "avatarVerifiedAt": "2026-11-08",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarVerifiedAt": "2026-12-09",
       "externalWebsiteLinkStatus": "not-set-mobile-app-required",
       "profileWebsite": "https://synk.im/lab/",
       "profileEvidence": "프로필설정_20261108/README.md",
@@ -182,7 +183,9 @@
       "metricsRoute": "server",
       "metricsState": "reading",
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 읽음 — 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 읽음 — 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d"
     },
     "lab-uz-instagram": {
       "brand": "LAB",
@@ -202,8 +205,8 @@
       "profileStatus": "name-bio-link-in-bio-avatar-owner-profile-verified-2026-11-16",
       "publicProfileComplete": true,
       "publicBioVerifiedAt": "2026-11-16",
-      "avatarStatus": "approved-lab-logo-owner-profile-verified",
-      "avatarVerifiedAt": "2026-11-08",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarVerifiedAt": "2026-12-09",
       "externalWebsiteLinkStatus": "not-set-mobile-app-required",
       "profileWebsite": "https://synk.im/lab/",
       "profileEvidence": "프로필설정_20261108/README.md",
@@ -232,7 +235,9 @@
       "profileCheckedAt": "2026-11-18",
       "profileCheckNote": "2026-11-18 읽음 — 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
       "businessSuiteBusinessId": "1057004986835568",
-      "businessSuiteAssetId": "17841430359387312"
+      "businessSuiteAssetId": "17841430359387312",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d"
     },
     "lab-mx-youtube": {
       "brand": "LAB",
@@ -249,7 +254,7 @@
       "profilePublished": false,
       "publicProfileComplete": true,
       "publicProfileVerified": false,
-      "avatarStatus": "historical-upload-current-state-unverified",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "coverStatus": "historical-upload-current-state-unverified",
       "bioStatus": "current-studio-state-unverified",
       "externalWebsiteLinkStatus": "historical-input-current-state-unverified",
@@ -299,7 +304,10 @@
       "metricsRoute": "public-api",
       "metricsState": "missing",
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-br-youtube": {
       "brand": "LAB",
@@ -316,7 +324,7 @@
       "profilePublished": true,
       "publicProfileComplete": true,
       "publicProfileVerified": true,
-      "avatarStatus": "published-approved-mongle-avatar-publicly-verified",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "coverStatus": "published-correct-brazil-banner-publicly-verified",
       "bioStatus": "saved-and-full-public-description-source-match-verified",
       "externalWebsiteLinkStatus": "saved-and-public-link-verified",
@@ -390,7 +398,10 @@
       "metricsRoute": "public-api",
       "metricsState": "missing",
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-cn-xiaohongshu": {
       "brand": "LAB",
@@ -414,7 +425,7 @@
       "bio": "",
       "bioStatus": "empty-prepared-lab-copy-not-applied",
       "profileStatus": "account-identity-confirmed; lab-name-bio-avatar-cover-not-applied; upload-ui-accessible-actual-upload-and-publishing-not-verified",
-      "avatarStatus": "default-balloon-approved-kkamong-not-applied",
+      "avatarStatus": "mascot-mongle-portrait-pending-sms-login-expired-2026-12-09",
       "coverStatus": "draft-prepared-not-applied",
       "externalWebsiteLinkStatus": "not-added",
       "contentPostCountObserved": 0,
@@ -452,7 +463,8 @@
       "egoProfile": "Profile 5",
       "egoProfileNote": "2026-11-12 ego Profile 5에 로그인 확인 — +82 휴대폰 문자 인증(creator.rednote.com) — 노트 23 · 11-13/14 예약 판 확인.",
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 읽음 — 이름이 자동 이름(小红薯6AB25DEB), 소개 비어 있음, 기본 사진. 웹에 편집이 없어 앱에서 이름 SYNK LAB 韩语 · 더우인과 같은 소개 · LAB 로고로 바꿀 것(유호님 차례). 크리에이터 센터 로그인 풀림(문자 인증). 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 읽음 — 이름이 자동 이름(小红薯6AB25DEB), 소개 비어 있음, 기본 사진. 웹에 편집이 없어 앱에서 이름 SYNK LAB 韩语 · 더우인과 같은 소개 · LAB 로고로 바꿀 것(유호님 차례). 크리에이터 센터 로그인 풀림(문자 인증). 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "targetAvatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png"
     },
     "lab-mm-tiktok": {
       "brand": "LAB",
@@ -475,7 +487,7 @@
       "bioStatus": "publicly-verified-20260921",
       "bioPreparedSourceField": "bioShort",
       "profileStatus": "created-handle-and-bio-publicly-verified-2026-09-21; desired-name-limited-until-after-2026-09-27; avatar-verified-20260921; external-links-not-set; separate-content-post-not-created; automatic-photo-activity-not-fully-audited",
-      "avatarStatus": "approved-kkamong-v4-profile-verified-20260921",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "coverStatus": "not-configured",
       "externalWebsiteLinkStatus": "not-added",
       "contentPostCountObserved": 0,
@@ -488,10 +500,10 @@
       "profileEvidence": "온라인마케팅지도/intl-social/execution-20260920.json",
       "setupEvidence": "온라인마케팅지도/intl-social/execution-20260920.json",
       "bioVerifiedAt": "2026-09-21",
-      "avatarVerifiedAt": "2026-09-21",
-      "avatarAsset": "docs/마케팅/온라인마케팅지도/jp-vn-profile/kkamong-profile-v4-open-eyes.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
       "avatarVerificationScope": "authenticated-tiktok-profile-after-reload",
-      "avatarSha256": "a72b86bb2ad8d492d97b1bee00c4ebf2832ee50d5c88233bdcd1749e2f32f66b",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
       "contentPostCountObservationScope": "historical-before-2026-09-21-avatar-update; automatic-photo-activity-not-fully-audited",
       "dailyLine": "LAB 두 채널",
       "loginIdentityRef": "synk-yuh",
@@ -605,7 +617,7 @@
       "bioVerifiedAt": "2026-09-21",
       "bioCharacterCount": 297,
       "profileStatus": "created-2026-09-20; name-full-bio-and-description-lab-link-publicly-verified-2026-09-21; avatar-verified-20260921; cover-custom-handle-not-set; separate-content-post-not-created; automatic-photo-activity-not-fully-audited",
-      "avatarStatus": "approved-kkamong-v4-profile-verified-20260921",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "coverStatus": "not-set",
       "customHandleStatus": "not-set",
       "customHandleObservation": "이번에 본 Channel/View 화면에 별도 편집 항목은 없었음; 플랫폼 전체에서 불가능하다고 판단하지 않음",
@@ -620,10 +632,10 @@
       "profileCopy": "온라인마케팅지도/intl-social/copy.json",
       "profileEvidence": "온라인마케팅지도/intl-social/execution-20260920.json",
       "setupEvidence": "온라인마케팅지도/intl-social/execution-20260920.json",
-      "avatarVerifiedAt": "2026-09-21",
-      "avatarAsset": "docs/마케팅/온라인마케팅지도/jp-vn-profile/kkamong-profile-v4-open-eyes.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
       "avatarVerificationScope": "authenticated-public-channel-after-followup-reload",
-      "avatarSha256": "a72b86bb2ad8d492d97b1bee00c4ebf2832ee50d5c88233bdcd1749e2f32f66b",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
       "contentPostCountObservationScope": "historical-before-2026-09-21-avatar-update; automatic-photo-activity-not-fully-audited",
       "loginIdentityRef": "synk-yuh",
       "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
@@ -672,17 +684,17 @@
       "publisher": "manual-only",
       "connection": "web-admin-verified-api-not-verified",
       "profileStatus": "created-name-bio-website-and-vanity-handle-publicly-verified-2026-09-21; avatar-verified-20260921; cover-not-set; separate-content-post-not-created; automatic-photo-activity-not-fully-audited",
-      "avatarStatus": "approved-kkamong-v4-profile-verified-20260921",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
       "coverStatus": "not-set",
       "contentPostCountObserved": 0,
       "profileCopy": "온라인마케팅지도/intl-social/copy.json",
       "profileEvidence": "온라인마케팅지도/intl-social/execution-20260920.json",
       "setupEvidence": "온라인마케팅지도/intl-social/execution-20260920.json",
       "vanityHandleStatus": "publicly-verified-20260921",
-      "avatarVerifiedAt": "2026-09-21",
-      "avatarAsset": "docs/마케팅/온라인마케팅지도/jp-vn-profile/kkamong-profile-v4-open-eyes.png",
+      "avatarVerifiedAt": "2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
       "avatarVerificationScope": "authenticated-facebook-profile-after-save-toast",
-      "avatarSha256": "a72b86bb2ad8d492d97b1bee00c4ebf2832ee50d5c88233bdcd1749e2f32f66b",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
       "contentPostCountObservationScope": "historical-before-2026-09-21-avatar-update; automatic-photo-activity-not-fully-audited",
       "egoProfile": "Profile 5",
       "egoProfileNote": "2026-11-12 ego Person 1(Profile 5)의 페이스북 로그인으로 Business Suite를 연다(유호님 「지금은 그렇게」 — 한 계정으로 모으기는 준비 뒤). 포트폴리오 밖 페이지라 business_id를 붙여 열면 안 열릴 수 있다 — 첫 게시 전에 한 판으로 확인한다.",
@@ -1299,7 +1311,11 @@
       "metricsState": "unconfirmed",
       "publicProfileComplete": true,
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-kg-youtube": {
       "brand": "LAB",
@@ -1555,7 +1571,11 @@
       "metricsState": "unconfirmed",
       "publicProfileComplete": true,
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-jp-youtube": {
       "brand": "LAB",
@@ -1596,7 +1616,11 @@
       "metricsState": "unconfirmed",
       "publicProfileComplete": true,
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-vn-youtube": {
       "brand": "LAB",
@@ -1637,7 +1661,11 @@
       "metricsState": "unconfirmed",
       "publicProfileComplete": true,
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 LAB 39 프로필 점검 — 채널 설명을 13:00 이야기 편에 맞춰 바꿨다(카본 · Opus 직역 · Fable 5.2 세 겹, 스튜디오를 다시 열어 같은 글 확인). 배너 · 사진은 그대로. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-np-youtube": {
       "brand": "LAB",
@@ -1669,7 +1697,7 @@
       "publicVerificationScope": "banner-avatar-name-handle-description-first-line-website",
       "publicBioFirstLine": "भन्न मन लागेको कुरा, कोरियनमा भनौँ।",
       "bioReview": "12-03 3겹 검수 통과(카본 high + 하이드로젠 직역 · 원문을 숨긴 Opus 5.5 직역 · Fable 5.2 주간 한도로 Opus 5.5 high 대체 교정 · 고친 줄 카본 재채점)",
-      "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
       "bannerAsset": "docs/마케팅/LAB_5개국보강_20261203/배너/04_yt-banner_lab-np-youtube.png",
       "profileWebsite": "https://synk.im/en/lab/",
       "profileWebsiteTitle": "SYNK LAB",
@@ -1700,7 +1728,10 @@
       "metricsRoute": "server",
       "metricsState": "reading",
       "profileCheckedAt": "2026-12-03",
-      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 거주 국가 네팔로 「설정 저장됨」 확인. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
+      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 거주 국가 네팔로 「설정 저장됨」 확인. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-uz-youtube": {
       "brand": "LAB",
@@ -1732,7 +1763,7 @@
       "publicVerificationScope": "banner-avatar-name-handle-description-first-line-website",
       "publicBioFirstLine": "Aytmoqchi bo‘lgan gapingizni koreys tilida aytib ko‘ring.",
       "bioReview": "12-03 3겹 검수 통과(카본 high + 하이드로젠 직역 · 원문을 숨긴 Opus 5.5 직역 · Fable 5.2 주간 한도로 Opus 5.5 high 대체 교정 · 고친 줄 카본 재채점)",
-      "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
       "bannerAsset": "docs/마케팅/LAB_5개국보강_20261203/배너/05_yt-banner_lab-uz-youtube.png",
       "profileWebsite": "https://synk.im/en/lab/",
       "profileWebsiteTitle": "SYNK LAB",
@@ -1763,7 +1794,10 @@
       "metricsRoute": "server",
       "metricsState": "reading",
       "profileCheckedAt": "2026-12-03",
-      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
+      "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 같은 날 저녁 작업실 라이브 API에서 YouTube 직접 자동 게시(빠진 권한 없음)와 정기 수집 연결이 켜져 있음을 확인했다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-vn-instagram": {
       "brand": "LAB",
@@ -1789,7 +1823,7 @@
       "profileStatus": "name-bio-avatar-creator-education-owner-profile-verified-2026-12-03; website-mobile-app-required",
       "publicProfileComplete": true,
       "publicBioVerifiedAt": "2026-12-03",
-      "avatarStatus": "approved-lab-logo-owner-profile-verified",
+      "avatarStatus": "mascot-mongle-portrait-pending-mobile-app-no-ego-profile-2026-12-09",
       "avatarVerifiedAt": "2026-12-03",
       "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
       "externalWebsiteLinkStatus": "not-set-mobile-app-required",
@@ -1818,7 +1852,8 @@
       "metricsRoute": "server",
       "metricsState": "reading",
       "profileCheckedAt": "2026-12-03",
-      "profileCheckNote": "2026-12-03 저녁 프로필 화면(호스트 스크린샷)에서 이름 SYNK LAB Vietnam, LAB 로고, 11-18 검수본 소개 두 줄, 프로페셔널(크리에이터, 교육) 전환을 확인했다. 웹사이트 칸은 인스타 웹에서 바뀌지 않아 아직 비어 있다(휴대폰 앱에서 입력). 같은 날 작업실 라이브 API에서 Meta 직접 게시와 인사이트 연결, 자동 게시 켜짐을 확인했다. 가입한 12-03에서 3일 워밍업한 뒤 12-06 현지 13:00 이야기 칸 하나로 첫 판을 받고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
+      "profileCheckNote": "2026-12-03 저녁 프로필 화면(호스트 스크린샷)에서 이름 SYNK LAB Vietnam, LAB 로고, 11-18 검수본 소개 두 줄, 프로페셔널(크리에이터, 교육) 전환을 확인했다. 웹사이트 칸은 인스타 웹에서 바뀌지 않아 아직 비어 있다(휴대폰 앱에서 입력). 같은 날 작업실 라이브 API에서 Meta 직접 게시와 인사이트 연결, 자동 게시 켜짐을 확인했다. 가입한 12-03에서 3일 워밍업한 뒤 12-06 현지 13:00 이야기 칸 하나로 첫 판을 받고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md",
+      "targetAvatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png"
     },
     "lab-youtube": {
       "brand": "LAB",
@@ -1878,7 +1913,11 @@
       "metricsState": "reading",
       "rotationSeed": true,
       "profileCheckedAt": "2026-11-21",
-      "profileCheckNote": "2026-11-21 몽골로 전환 중 — 채널 이름 · 설명을 몽골어로 바꾸는 중(유호님 11-21 결정)"
+      "profileCheckNote": "2026-11-21 몽골로 전환 중 — 채널 이름 · 설명을 몽골어로 바꾸는 중(유호님 11-21 결정)",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "lab-instagram": {
       "brand": "LAB",
@@ -1934,7 +1973,12 @@
       "rotationSeed": true,
       "profileCheckedAt": "2026-11-18",
       "profileCheckNote": "2026-11-18 읽음 — 소개에 한국어 두 줄과 「이름을 한국어로 써 보세요」가 남아 있다. 고칠 글(몽골어 두 줄)은 세 겹 통과. Business Suite 계정 인증(약관 동의) 허락이나 휴대폰 앱이 필요해 유호님 차례. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
-      "profileAudit20261118": "11-19 02:47 소개를 틱톡 @synk.mn과 같은 몽골어 두 줄로 바꾸고 로그인하지 않은 공개 화면에서 같음을 확인 — 웹 편집은 ego Profile 23 「IG synk.mn」(인스타 웹 로그인 전용, 게시 경로 egoProfile은 그대로) · docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileAudit20261118": "11-19 02:47 소개를 틱톡 @synk.mn과 같은 몽골어 두 줄로 바꾸고 로그인하지 않은 공개 화면에서 같음을 확인 — 웹 편집은 ego Profile 23 「IG synk.mn」(인스타 웹 로그인 전용, 게시 경로 egoProfile은 그대로) · docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09",
+      "webEditEgoProfile": "Profile 23"
     },
     "lab-tiktok": {
       "brand": "LAB",
@@ -1989,7 +2033,11 @@
       "rotationSeed": true,
       "egoProfileNote": "2026-11-12 ego 「TikTok synk.mn」(Profile 8)에 로그인 확인 — Google 77yuhbs. 틱톡 웹은 계정 전환이 없어 프로필 하나에 계정 하나.",
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 소개의 한국어 줄을 몽골어 두 줄(페이스북 synkworld와 같은 글)로, 이름 모를 사람 사진을 몽글로 바꿨다. 다른 틱톡 계정에서 열어 확인. 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 소개의 한국어 줄을 몽골어 두 줄(페이스북 synkworld와 같은 글)로, 이름 모를 사람 사진을 몽글로 바꿨다. 다른 틱톡 계정에서 열어 확인. 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "yuhobuilds-youtube": {
       "brand": "SHIFT",
@@ -2016,7 +2064,10 @@
         "https://www.youtube.com/@synkbrief",
         "https://synk.im/shift/",
         "https://synk.im"
-      ]
+      ],
+      "videoWatermarkStatus": "blade-facet-synk-watermark-entire-video-live-verified-2026-12-09",
+      "videoWatermarkAsset": "docs/디자인/브랜드로고_정본_20261209/social/watermark-youtube-synk.png",
+      "videoWatermarkVerifiedAt": "2026-12-09"
     },
     "yuhobuilds-instagram": {
       "brand": "SHIFT",
@@ -2097,7 +2148,10 @@
         "https://www.youtube.com/@yuhobuilds",
         "https://yuhobuilds.tistory.com/",
         "https://synk.im/shift/"
-      ]
+      ],
+      "videoWatermarkStatus": "blade-facet-synk-watermark-entire-video-live-verified-2026-12-09",
+      "videoWatermarkAsset": "docs/디자인/브랜드로고_정본_20261209/social/watermark-youtube-synk.png",
+      "videoWatermarkVerifiedAt": "2026-12-09"
     },
     "synkbrief-instagram": {
       "brand": "SHIFT",
@@ -2198,7 +2252,11 @@
       "metricsState": "reading",
       "rotationSeed": true,
       "profileCheckedAt": "2026-11-18",
-      "profileCheckNote": "2026-11-18 읽음 — 그대로(몽골어 두 줄 · 커버 · 링크). 기록 docs/마케팅/LAB프로필점검_20261118/README.md"
+      "profileCheckNote": "2026-11-18 읽음 — 그대로(몽골어 두 줄 · 커버 · 링크). 기록 docs/마케팅/LAB프로필점검_20261118/README.md",
+      "avatarStatus": "mascot-mongle-portrait-live-verified-2026-12-09",
+      "avatarAsset": "docs/디자인/브랜드로고_정본_20261209/social/profile-lab-mongle.png",
+      "avatarSha256": "c9411fb97b5e2133a28aecd43bfbf21769f8977d03c0ed2ef1bee70cf91be58d",
+      "avatarVerifiedAt": "2026-12-09"
     },
     "yuhobuilds-threads": {
       "brand": "SHIFT",
@@ -2915,7 +2973,10 @@
       "coverVerifiedAt": "2026-12-09",
       "bioStatus": "two-track-homepage-2026-12-09-en-studio-link-published-and-publicly-verified",
       "bioVerifiedAt": "2026-12-09",
-      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md"
+      "bioCopySource": "docs/마케팅/프로필최신화_20261209/확정문구표.md",
+      "videoWatermarkStatus": "blade-facet-synk-watermark-entire-video-live-verified-2026-12-09",
+      "videoWatermarkAsset": "docs/디자인/브랜드로고_정본_20261209/social/watermark-youtube-synk.png",
+      "videoWatermarkVerifiedAt": "2026-12-09"
     },
     "pulse-instagram": {
       "brand": "PULSE",
@@ -3031,7 +3092,10 @@
       "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-youtube-shift.png",
       "coverVerifiedAt": "2026-12-09",
       "egoProfile": "Profile 7",
-      "loginIdentityRef": "aside-profile-3"
+      "loginIdentityRef": "aside-profile-3",
+      "videoWatermarkStatus": "blade-facet-synk-watermark-entire-video-live-verified-2026-12-09",
+      "videoWatermarkAsset": "docs/디자인/브랜드로고_정본_20261209/social/watermark-youtube-synk.png",
+      "videoWatermarkVerifiedAt": "2026-12-09"
     },
     "yuhokorean-instagram": {
       "brand": "SHIFT",
@@ -3132,7 +3196,10 @@
       "coverAsset": "docs/디자인/브랜드로고_정본_20261209/social/banner-youtube-shift.png",
       "coverVerifiedAt": "2026-12-09",
       "egoProfile": "Profile 7",
-      "loginIdentityRef": "aside-profile-3"
+      "loginIdentityRef": "aside-profile-3",
+      "videoWatermarkStatus": "blade-facet-synk-watermark-entire-video-live-verified-2026-12-09",
+      "videoWatermarkAsset": "docs/디자인/브랜드로고_정본_20261209/social/watermark-youtube-synk.png",
+      "videoWatermarkVerifiedAt": "2026-12-09"
     },
     "politics-facebook": {
       "brand": "SHIFT",

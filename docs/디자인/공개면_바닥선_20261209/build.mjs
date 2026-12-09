@@ -172,11 +172,12 @@ const listenHtml = `<!doctype html>
 <meta property="og:title" content="SYNK Radio — 방송 종료 안내">
 <meta property="og:description" content="SYNK Radio는 2026년 10월을 끝으로 24시간 방송을 종료했습니다.">
 <meta property="og:url" content="https://synk.im/listen/">
-<meta property="og:image" content="https://synk.im/assets/pulse-radio-courtyard-20260919.webp">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="720">
-<meta property="og:image:alt" content="SYNK PULSE 라디오 마당 일러스트">
+<meta property="og:image" content="https://synk.im/assets/v13/og/listen.jpg?v=c4e3eb89b0">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SYNK PULSE 라디오 방송 종료 안내">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://synk.im/assets/v13/og/listen.jpg?v=c4e3eb89b0">
 <link rel="preload" href="/assets/suit.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   @font-face{font-family:'SUIT Variable';src:url('/assets/suit.woff2') format('woff2');font-weight:100 900;font-display:swap}
