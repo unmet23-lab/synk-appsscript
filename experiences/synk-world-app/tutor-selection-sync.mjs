@@ -85,7 +85,7 @@ export function createWorldEntryGate({restore,prepare,read,choose,offer=null,onS
    if(ticket!==revision)return false;
    // 입장 준비(되살리기·튜터·진도 읽기)의 모든 오류가 여기로 온다. 원인을 아는 것은 로그인이 끝난 경우뿐이고,
    // 나머지(인터넷 끊김·서버 오류·이 기기 저장소)는 함께 뜨는 복구 창의 단추 이름으로 안내한다.
-   state('error',{message:SIGNED_OUT.has(error?.code)?'로그인이 끝났어요. 다시 로그인해 주세요.':'WORLD를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.'});onError(error);return false;
+   state('error',{message:SIGNED_OUT.has(error?.code)?'로그인이 끝났어요. 다시 로그인해 주세요.':'나의 서울 드라마를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.'});onError(error);return false;
   }
  }
  return Object.freeze({start,invalidate,cancel:()=>invalidate('idle'),state:()=>({phase,identity:selectedOwner})});

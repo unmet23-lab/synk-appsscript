@@ -77,7 +77,7 @@ test('entry failures name the next step and every status line has a translated m
  const offline=await run({restore:()=>Promise.reject(Object.assign(Error('offline'),{code:'NETWORK_UNAVAILABLE'}))});
  const signedOut=await run({restore:()=>Promise.reject(Object.assign(Error('401'),{code:'AUTH_REQUIRED'}))});
  const blocked=await run({prepare:()=>Promise.resolve(false)});
- assert.equal(offline,'WORLD를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.');
+ assert.equal(offline,'나의 서울 드라마를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.');
  assert.equal(signedOut,'로그인이 끝났어요. 다시 로그인해 주세요.');
  assert.equal(blocked,'들어가기 전에 고를 것이 있어요. 열린 창에서 골라 주세요.');
  assert.equal(STRINGS['account.reconnect'].ko,'다시 불러오기','상태 줄이 부르는 단추 이름이 복구 창의 단추와 같다');

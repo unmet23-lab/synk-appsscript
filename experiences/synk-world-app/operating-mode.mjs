@@ -22,6 +22,6 @@ export function publicWorldConfig(value,base){
 export async function loadWorldConfig({value=globalThis.__SYNK_WORLD_CONFIG__,base=globalThis.location.href,fetcher=(...args)=>globalThis.fetch(...args)}={}){
  if(value)return publicWorldConfig(value,base);
  const response=await fetcher(new URL('./world-config.json',base).href,{credentials:'omit',cache:'no-store'});
- if(!response.ok)throw new Error('WORLD 계정 연결 설정을 불러오지 못했어요.');
+ if(!response.ok)throw new Error('나의 서울 드라마 계정 연결 설정을 불러오지 못했어요.');
  return publicWorldConfig(await response.json(),base);
 }

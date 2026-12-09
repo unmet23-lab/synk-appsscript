@@ -397,7 +397,7 @@ async function prepareWorldTutor(){
  if(!await prepareTutor())return false;
  // 계정 진도를 못 읽었거나 튜터 화면이 준비되지 않았으면 들어가지 않는다 — 오류로 던져 관문이 상태 줄에 「다시 불러오기」를 적고
  // onError(showEntryRecovery)로 그 창을 띄운다. false는 이어 갈 기록을 고르는 창을 띄운 갈래(prepareTutor)에만 쓴다.
- if(!life.mounted||client.snapshot&&!life.progress?.status().scoped)throw Object.assign(Error('WORLD를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.'),{code:'ENTRY_NOT_READY'});
+ if(!life.mounted||client.snapshot&&!life.progress?.status().scoped)throw Object.assign(Error('나의 서울 드라마를 열지 못했어요. 「다시 불러오기」를 눌러 주세요.'),{code:'ENTRY_NOT_READY'});
  return true;
 }
 function finishDramaInvite(){

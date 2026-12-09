@@ -277,7 +277,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
   if(path==='town/entry'){townBinding=null;townStateRevision=-1;townVerifiedAt=-Infinity;}
   if(path==='town/sharing'&&!townBinding?.classId)throw Object.assign(Error('CLASSROOM_FORBIDDEN'),{code:'CLASSROOM_FORBIDDEN',status:403});
   if((path==='town/check'||path==='town/placement')&&native&&!nativeTownCheck)throw Object.assign(Error('PC 앱에서는 아직 마을 준비 확인을 열 수 없어요.'),{code:'TOWN_CHECK_UNSUPPORTED'});
-  if((path==='town/pulse'||path==='town/boundary')&&native&&!nativeTownPulse)throw Object.assign(Error('PC 앱에서는 아직 이 마을 화면을 열 수 없어요. 브라우저의 SYNK WORLD에서 열어 주세요.'),{code:'TOWN_PULSE_UNSUPPORTED'});
+  if((path==='town/pulse'||path==='town/boundary')&&native&&!nativeTownPulse)throw Object.assign(Error('PC 앱에서는 아직 이 마을 화면을 열 수 없어요. 브라우저의 나의 서울 드라마에서 열어 주세요.'),{code:'TOWN_PULSE_UNSUPPORTED'});
   const accept=(data,ok,status)=>{
    guard(expected);
    if(path!=='me2'&&(status===401||authErrors.has(data?.error?.code))){clear();forgetSession();}
