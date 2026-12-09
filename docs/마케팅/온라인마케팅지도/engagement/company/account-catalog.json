@@ -1569,22 +1569,22 @@
     },
     {
       "id": "lab-au-youtube",
-      "business": "LAB",
+      "business": "PULSE",
       "secondaryBusinesses": [],
-      "contentTrack": "LAB",
-      "purpose": "현지 한국어 학습 콘텐츠",
-      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "PULSE",
+      "purpose": "SYNK 엔터테인먼트 걸그룹 RIVET 공식 유튜브 채널(2026-12-09 휴면 LAB 호주 전환)",
+      "classificationBasis": "2026-12-09 유호님 승인으로 구독자 0명의 휴면 LAB 호주 유튜브를 RIVET Official(@rivet_synk) 공식 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/채널과_발행.md"
+        "docs/마케팅/sns-계정.json"
       ],
       "platform": "youtube",
-      "handle": "@synklabaustralia",
-      "publicUrl": "https://www.youtube.com/@synklabaustralia",
+      "handle": "@rivet_synk",
+      "publicUrl": "https://www.youtube.com/@rivet_synk",
       "externalId": "UCSTmpu2wPZYimD3jkXzr3aQ",
-      "country": "호주",
-      "countryCode": "AU",
-      "accountStatus": "confirmed-expansion"
+      "country": "글로벌·영어",
+      "countryCode": null,
+      "accountStatus": "operating"
     },
     {
       "id": "lab-au-tiktok",
@@ -1645,22 +1645,22 @@
     },
     {
       "id": "lab-nz-youtube",
-      "business": "LAB",
+      "business": "PULSE",
       "secondaryBusinesses": [],
-      "contentTrack": "LAB",
-      "purpose": "현지 한국어 학습 콘텐츠",
-      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "PULSE",
+      "purpose": "SYNK 엔터테인먼트 오리지널 캐릭터 5종 전용 유튜브 채널(2026-12-09 휴면 LAB 뉴질랜드 전환)",
+      "classificationBasis": "2026-12-09 유호님 승인으로 구독자 0명의 휴면 LAB 뉴질랜드 유튜브를 SYNK Originals(@synkoriginals) 공식 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/채널과_발행.md"
+        "docs/마케팅/sns-계정.json"
       ],
       "platform": "youtube",
-      "handle": "@synklabnewzealand",
-      "publicUrl": "https://www.youtube.com/@synklabnewzealand",
+      "handle": "@synkoriginals",
+      "publicUrl": "https://www.youtube.com/@synkoriginals",
       "externalId": "UCN0hYfLSOCuaIc_f0QW2Iww",
-      "country": "뉴질랜드",
-      "countryCode": "NZ",
-      "accountStatus": "confirmed-expansion"
+      "country": "글로벌·영어",
+      "countryCode": null,
+      "accountStatus": "operating"
     },
     {
       "id": "lab-nz-instagram",
@@ -1721,22 +1721,22 @@
     },
     {
       "id": "lab-ca-youtube",
-      "business": "LAB",
+      "business": "PULSE",
       "secondaryBusinesses": [],
-      "contentTrack": "LAB",
-      "purpose": "현지 한국어 학습 콘텐츠",
-      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "PULSE",
+      "purpose": "SYNK 엔터테인먼트 보이그룹 NOCTIN 공식 유튜브 채널(2026-12-09 휴면 LAB 캐나다 전환)",
+      "classificationBasis": "2026-12-09 유호님 승인으로 구독자 0명의 휴면 LAB 캐나다 유튜브를 NOCTIN(@noctin_synk) 공식 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/채널과_발행.md"
+        "docs/마케팅/sns-계정.json"
       ],
       "platform": "youtube",
-      "handle": "@synklabcanada",
-      "publicUrl": "https://www.youtube.com/@synklabcanada",
+      "handle": "@noctin_synk",
+      "publicUrl": "https://www.youtube.com/@noctin_synk",
       "externalId": "UCtw3xrupij61YVBR_IgBVUQ",
-      "country": "캐나다",
-      "countryCode": "CA",
-      "accountStatus": "confirmed-expansion"
+      "country": "글로벌·영어",
+      "countryCode": null,
+      "accountStatus": "operating"
     },
     {
       "id": "lab-ca-instagram",

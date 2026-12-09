@@ -577,11 +577,11 @@ test('실제 sns-계정.json — 모든 계정이 매일 판 줄 · 매일 판 �
 });
 
 // 11-10 LAB 하루 두 편 · 39계정(설계 1): LAB 모든 계정에 줄 · 현지 칸 · IANA 시간대 · 언어 · 나라 · 예약 경로가 있다 — 예약큐 · 검사 ⑩ · ⑫ · ⑯ · 돌림표가 읽는다.
-test('실제 sns-계정.json — LAB 43곳(11-19 캄보디아 틱톡, 12-03 네팔 · 우즈베키스탄 유튜브와 베트남 인스타가 더해짐) 모두 줄(12-03부터 23곳은 발행 중단 · 옛 줄 보존) · 현지 칸(13:00 이야기 · 21:00 노래, 텔레그램은 21:00 노래 하나 — 11-10 밤 퀴즈에서 노래로, 우즈베크 텔레그램은 11-20부터 13:00 이야기도) · 시간대 · 언어 · 경로', () => {
+test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네팔 · 우즈베키스탄 유튜브와 베트남 인스타가 더해짐) 모두 줄(12-03부터 20곳은 발행 중단 · 옛 줄 보존) · 현지 칸(13:00 이야기 · 21:00 노래, 텔레그램은 21:00 노래 하나 — 11-10 밤 퀴즈에서 노래로, 우즈베크 텔레그램은 11-20부터 13:00 이야기도) · 시간대 · 언어 · 경로', () => {
   const T = require('../tools/lib/계정시간.js');
   const real = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'docs', '마케팅', 'sns-계정.json'), 'utf8').replace(/^﻿/, '')).accounts;
   const lab = Object.entries(real).filter(([, a]) => a.brand === 'LAB');
-  assert.equal(lab.length, 43); // 11-19 쉬던 yuhobuilds 틱톡을 LAB 캄보디아 틱톡(lab-kh-tiktok)으로 바꿨고, 12-03 5개국 보강으로 네팔 · 우즈베키스탄 유튜브(77yuhbs 브랜드 채널)를 열고 베트남 인스타(@synklab.vn) 가입을 확인했다
+  assert.equal(lab.length, 40); // 12-09 휴면 LAB 유튜브 3곳(뉴질랜드·호주·캐나다)을 SYNK 엔터테인먼트 IP 공식 채널(PULSE)로 전환. 11-19 쉬던 yuhobuilds 틱톡을 LAB 캄보디아 틱톡(lab-kh-tiktok)으로 바꿨고, 12-03 5개국 보강으로 네팔 · 우즈베키스탄 유튜브(77yuhbs 브랜드 채널)를 열고 베트남 인스타(@synklab.vn) 가입을 확인했다
   // 12-03 유호님 확정 — 중복 제재 · 반응 부진 23곳은 매일 판에서 뺐다(계정은 원장에 둔다). 매일 판 LAB은 17곳에 새 유튜브 둘과 베트남 인스타를 더해 20곳
   // (베트남 인스타는 12-03 낮에 줄에만 들고 dailyFrom 「미정」이었다가, 그날 저녁 프로필 세팅과 작업실 Meta 연결을 확인해 3일 워밍업 뒤 12-06에 연다)
   assert.equal(lab.filter(([, a]) => a.dailyLine).length, 20, '매일 판 LAB 계정 수');
@@ -594,7 +594,7 @@ test('실제 sns-계정.json — LAB 43곳(11-19 캄보디아 틱톡, 12-03 네�
     assert.equal(real[id].postRouteVerified, firstVerified[id] ?? '첫판', `${id}: 첫 판 확인 상태`);
     assert.ok(real[id].workspaceChannelId, `${id}: 작업실 채널 ID`);
   }
-  assert.equal(lab.filter(([, a]) => a.dailyOff).length, 23, '발행 중단 LAB 계정 수');
+  assert.equal(lab.filter(([, a]) => a.dailyOff).length, 20, '발행 중단 LAB 계정 수');
   for (const [key, a] of lab) {
     // 중단한 계정은 줄을 지우고 옛 줄을 previousDailyLine에 남기며, 남은 미예약 판이 걸리지 않게 dailyBlocked도 함께 적는다
     if (a.dailyOff) {
@@ -634,7 +634,7 @@ test('실제 sns-계정.json — LAB 43곳(11-19 캄보디아 틱톡, 12-03 네�
     if (line === 'LAB 나라별') assert.ok(a.dailyFrom === '미정' || /^\d{4}-\d{2}-\d{2}$/.test(a.dailyFrom), `${key}: dailyFrom ${a.dailyFrom}`);
   }
   assert.equal(new Set(lab.map(([, a]) => a.language)).size, 21);
-  assert.equal(new Set(lab.map(([, a]) => a.countryCode).filter(Boolean)).size, 25);
+  assert.equal(new Set(lab.map(([, a]) => a.countryCode).filter(Boolean)).size, 22);
   assert.deepEqual(lab.filter(([, a]) => a.audience === 'global').map(([key]) => key), [], '11-21부터 전 세계 계정은 없다(@synkkorean은 몽골 MN)');
   // 11-21 유호님 — @synkkorean은 몽골 줄(몽골 다섯 계정과 같은 시각), 영어 원본은 11-26 점검까지 @synklabusa 현지 21:00 한 칸
   assert.deepEqual([real['lab-youtube'].countryCode, real['lab-youtube'].language, real['lab-youtube'].dailyLine], ['MN', 'mn', 'LAB 몽골']);
@@ -644,11 +644,11 @@ test('실제 sns-계정.json — LAB 43곳(11-19 캄보디아 틱톡, 12-03 네�
   // 같은 나라 · 같은 플랫폼에 계정이 둘이면 안 된다(나라를 헷갈려 같은 영상이 두 번 나간다)
   const spots = lab.map(([, a]) => `${a.platform}|${a.countryCode || a.audience}`);
   assert.equal(new Set(spots).size, spots.length, '같은 나라 · 같은 플랫폼 계정 겹침');
-  // 같은 언어 묶음(같은 플랫폼 · 같은 말 — languageGroup, 없으면 language): 유튜브 영어 다섯(필리핀은 판이 필리핀어, 검사만 함께 · 11-21부터 @synkkorean은 몽골어라 빠짐) · 유튜브 스페인어 둘뿐
+  // 같은 언어 묶음(같은 플랫폼 · 같은 말 — languageGroup, 없으면 language): 유튜브 영어 둘(필리핀은 판이 필리핀어, 검사만 함께 · 11-21부터 @synkkorean은 몽골어라 빠짐) · 유튜브 스페인어 둘뿐
   const 돌림 = require('../tools/lib/돌림.js');
   const bundles = 돌림.bundlesOf(Object.fromEntries(lab));
   assert.deepEqual(bundles.map((b) => `${b.platform}|${b.group}|${[...b.accounts].sort().join(',')}`), [
-    'youtube|en|lab-au-youtube,lab-ca-youtube,lab-nz-youtube,lab-ph-youtube,lab-us-youtube',
+    'youtube|en|lab-ph-youtube,lab-us-youtube',
     'youtube|es|lab-mx-youtube,lab-py-youtube',
   ]);
   // 묶음 안에서 판본 키를 둘이 쓰지 않는다(같은 키면 같은 파일이 두 계정에 간다)
