@@ -955,7 +955,7 @@ test('[A2][A3] 복사 실패는 브리프를 골라 두고 상태 줄로 알리�
   assert.match(card, /COPY\.status\.saved/);
   assert.match(card, /role: 'status', 'aria-live': 'polite'/);
   assert.match(APP_SRC, /btn\.dataset\.done = 'true'/);
-  assert.match(CSS_SRC, /\.btn\[data-done="true"\] \{ outline: 1px solid var\(--ivory\)/);
+  assert.match(CSS_SRC, /\.btn\[data-done="true"\] \{ outline: 2px solid var\(--focus\); outline-offset: 3px; \}/);
 });
 
 test('[A4] 화면 전환 뒤 포커스를 옮기고, 첫 로드에는 옮기지 않는다', () => {
@@ -974,10 +974,14 @@ test('[A5] 카드 기준 칸에 고른 기준, 포기한 것 라벨을 붙인다
 });
 
 test('[A6] 입력 칸 포커스 테두리는 대비 3:1 이상, 민감 배너 테두리는 무채색 헤어라인', () => {
-  assert.match(CSS_SRC, /\.dump:focus \{ border-color: rgba\(245, 243, 238, 0\.72\); \}/);
-  assert.match(CSS_SRC, /\.fork-custom:focus \{ border-color: rgba\(245, 243, 238, 0\.72\); \}/);
+  // 순백 무대 위 순흑 #0b0b0b 테두리(대비 약 19:1)
+  assert.match(CSS_SRC, /\.dump:focus \{ border-color: #0b0b0b; \}/);
+  assert.match(CSS_SRC, /\.fork-custom:focus \{ border-color: #0b0b0b; \}/);
   const warn = CSS_SRC.match(/\.callout\.is-warn \{[^}]*\}/)[0];
-  assert.ok(!/242, 197, 124, 0\.35/.test(warn) && /border-color: rgba\(245, 243, 238/.test(warn), warn);
+  assert.ok(!/242, 197, 124|F2C57C|D9B46A|FED027|--solio|--warn/i.test(warn), warn);
+  assert.match(warn, /border-color: var\(--hl-l2?\)/);
+  assert.match(CSS_SRC, /--hl-l: rgba\(10, 10, 10, 0\.12\);/);
+  assert.match(CSS_SRC, /--hl-l2: rgba\(10, 10, 10, 0\.28\);/);
 });
 
 test('[A7] 움직임을 줄인 환경에서는 링 숨결과 박동을 0으로 두고 상시 rAF를 멈춘다', () => {
@@ -1118,7 +1122,7 @@ test('[F6] 음성 90초는 인식기가 실제로 듣기 시작한 순간부터 
   void Ctor; void capture;
 });
 
-test('[F7] 남은 시간은 aria-live 줄로 알리고, 민감 배너는 아이보리 글자와 순백 6% 바탕이다', () => {
+test('[F7] 남은 시간은 aria-live 줄로 알리고, 민감 배너는 잉크 글자와 오프화이트 바탕의 무채색 헤어라인이다', () => {
   assert.deepEqual({ ...COPY.timeAlerts }, {
     left30: '남은 시간 30초입니다.',
     left10: '남은 시간 10초입니다.',
@@ -1131,9 +1135,11 @@ test('[F7] 남은 시간은 aria-live 줄로 알리고, 민감 배너는 아이�
   assert.equal((APP_SRC.match(/announce\(timeLive, COPY\.timeAlerts\.expired\)/g) || []).length, 2);
   assert.match(CSS_SRC, /\.sr-only \{/);
   const warn = CSS_SRC.match(/\.callout\.is-warn \{[^}]*\}/)[0];
-  assert.match(warn, /color: var\(--ink\)/);
-  assert.match(warn, /background: rgba\(255, 255, 255, 0\.06\)/);
-  assert.match(warn, /border-color: rgba\(245, 243, 238, 0\.22\)/);
+  assert.match(warn, /(?:^|[\s;{])color: var\(--ink\)/);
+  assert.match(warn, /background: var\(--off\)/);
+  assert.match(CSS_SRC, /--off: #f6f6f4;/);
+  assert.match(CSS_SRC, /--ink: #0a0a0a;/);
+  assert.match(warn, /border-color: var\(--hl-l2?\)/);
   assert.ok(!/F2C57C|242, 197, 124|--warn/i.test(CSS_SRC), '골드 색 0건');
   for (const t of flatStrings(COPY)) assert.ok(!t.includes('·') && !t.includes('—') && !/claude\s*code/i.test(t), t);
 });

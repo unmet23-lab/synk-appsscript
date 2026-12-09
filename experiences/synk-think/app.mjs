@@ -126,11 +126,25 @@ const voice = createVoiceCapture({
 // ------------------------------------------------------------------ 뼈대
 const root = document.getElementById('app');
 const shell = el('div', { class: 'shell' });
-const top = el('header', { class: 'top' }, [el('div', { class: 'brand' }, ['SYNK ', el('span', { text: 'Think' })])]);
+// 머리: 정본 블레이드 패싯 로고 + 1px 세로선 + 제품 이름(SYNK Latin)
+const top = el('header', { class: 'top dk' }, [
+  el('div', { class: 'wrap' }, [
+    el('div', { class: 'brand' }, [
+      el('img', { class: 'brand-logo', src: './assets/brand/synk-master-white.svg', alt: 'SYNK', height: '24' }),
+      el('span', { class: 'brand-rule', 'aria-hidden': 'true' }),
+      el('span', { class: 'brand-sub', text: 'Think' }),
+    ]),
+    el('span', { class: 'top-mark', text: 'SYNK SHIFT' }),
+  ]),
+]);
 const main = el('main', { class: 'main' });
 const weekly = el('p', { class: 'weekly', 'aria-live': 'polite' });
 const clearBtn = el('button', { class: 'btn-text', type: 'button', text: COPY.buttons.clearAll, on: { click: clearEverything } });
-const foot = el('footer', { class: 'foot' }, [weekly, clearBtn]);
+// 꼬리: 순흑 바탕에 주간 기록, 기록 지우기, 초대형 synk 워드마크(꾸밈이라 낭독하지 않는다)
+const foot = el('footer', { class: 'foot dk' }, [
+  el('div', { class: 'wrap foot-row' }, [weekly, clearBtn]),
+  el('div', { class: 'word', 'aria-hidden': 'true', text: 'synk' }),
+]);
 // 시각 링은 aria-hidden이라, 남은 시간은 화면 전환에도 사라지지 않는 이 줄로만 화면 낭독기에 알린다.
 const timeLive = el('p', { class: 'sr-only', 'aria-live': 'polite', 'data-live': 'time' });
 shell.append(top, main, foot, timeLive);
@@ -179,11 +193,11 @@ function drawRing(t) {
   const r = base * (1 + energy * 0.06);
   ctx.clearRect(0, 0, w, h);
 
-  // 숨결 빛
+  // 숨결 빛(순흑 무대 위 절제된 흰 빛)
   const glow = ctx.createRadialGradient(cx, cy, base * 0.6, cx, cy, base * 1.32);
-  glow.addColorStop(0, 'rgba(243,241,236,0)');
-  glow.addColorStop(0.7, `rgba(243,241,236,${0.05 + energy * 0.16})`);
-  glow.addColorStop(1, 'rgba(243,241,236,0)');
+  glow.addColorStop(0, 'rgba(255,255,255,0)');
+  glow.addColorStop(0.7, `rgba(255,255,255,${0.03 + energy * 0.1})`);
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
   ctx.arc(cx, cy, base * 1.32, 0, Math.PI * 2);
@@ -191,13 +205,13 @@ function drawRing(t) {
 
   // 바탕 고리
   ctx.lineWidth = Math.max(2, 3 * dpr);
-  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 남은 시간 호
-  ctx.strokeStyle = '#F3F1EC';
+  // 남은 시간 호: 적거나 말하는 동안은 솔리오 골드, 기다리는 동안은 흰색
+  ctx.strokeStyle = dumping ? '#FED027' : '#FFFFFF';
   ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(3, (4 + energy * 3) * dpr);
   ctx.beginPath();
@@ -258,6 +272,29 @@ setInterval(() => {
   if (reducedMotion() && (engine.state === STATES.DUMPING_TEXT || engine.state === STATES.DUMPING_VOICE)) drawRing(performance.now());
 }, 250);
 
+// ------------------------------------------------------------------ 밴드 도구
+// 확정 제목을 첫 쉼표에서 가는 줄과 굵은 줄로 나눈다. 두 줄 사이 공백 한 칸을 남겨 textContent가 원문과 같다.
+function titleLines(text) {
+  const cut = text.indexOf(', ');
+  if (cut < 0) return [el('span', { class: 'l2', text })];
+  return [el('span', { class: 'l1', text: text.slice(0, cut + 1) }), ' ', el('span', { class: 'l2', text: text.slice(cut + 2) })];
+}
+
+// 순흑 무대(선언문, 링)
+function darkBand(kind, children) {
+  return el('div', { class: `${kind} dk` }, [el('div', { class: 'wrap' }, children)]);
+}
+
+// 순백 작업 무대
+function stageBand(children, narrow = false) {
+  return el('div', { class: 'stage wh' }, [el('div', { class: `wrap${narrow ? ' is-narrow' : ''}` }, children)]);
+}
+
+// 적기, 말하기 화면의 순흑 링 무대
+function ringBand(meta, live = false) {
+  return darkBand('stage-dk', [makeRing(), el('span', { class: `stage-meta${live ? ' is-live' : ''}`, 'aria-hidden': 'true', text: meta })]);
+}
+
 // ------------------------------------------------------------------ 화면별
 function viewIdle() {
   const presetIds = COPY.presets.map((p) => p.id);
@@ -303,16 +340,23 @@ function viewIdle() {
     el('p', { class: 'note is-strong', text: COPY.notices.voiceExternal }),
     el('p', { class: 'note', text: COPY.notices.noRawAudio }),
   ]);
-  const title = el('h1', { class: 'title', text: COPY.title, tabindex: '-1' });
+  const title = el('h1', { class: 'title', tabindex: '-1' }, titleLines(COPY.title));
 
   const view = el('section', { class: 'view' }, [
-    title,
-    el('p', { class: 'subtitle', text: COPY.subtitle }),
-    makeRing(true),
-    jelly,
-    voiceNotice,
-    el('div', { class: 'actions' }, [startText, startVoice]),
-    el('p', { class: 'note', text: COPY.notices.quietPlace }),
+    darkBand('hero', el('div', { class: 'hero-grid' }, [
+      el('div', { class: 'hero-copy' }, [
+        el('span', { class: 'kick', 'aria-hidden': 'true', text: 'SYNK SHIFT' }),
+        title,
+        el('p', { class: 'subtitle', text: COPY.subtitle }),
+      ]),
+      makeRing(true),
+    ])),
+    stageBand([
+      jelly,
+      voiceNotice,
+      el('div', { class: 'actions' }, [startText, startVoice]),
+      el('p', { class: 'note', text: COPY.notices.quietPlace }),
+    ]),
   ]);
   return {
     view,
@@ -362,7 +406,10 @@ function viewDumpingText() {
     },
   });
   resetTimeAlerts();
-  const view = el('section', { class: 'view' }, [makeRing(), ta, el('div', { class: 'actions' }, [next, newThoughtButton()])]);
+  const view = el('section', { class: 'view' }, [
+    ringBand(`${Math.round(DUMP_LIMIT_MS / 1000)}초 글 정리`, true),
+    stageBand([ta, el('div', { class: 'actions' }, [next, newThoughtButton()])], true),
+  ]);
   return { view, after: () => ta.focus() };
 }
 
@@ -378,10 +425,12 @@ function viewDumpingVoice() {
   });
   resetTimeAlerts();
   const view = el('section', { class: 'view' }, [
-    makeRing(),
-    el('div', { class: 'panel' }, [live]),
-    el('div', { class: 'actions' }, [done, newThoughtButton()]),
-    el('p', { class: 'note', text: COPY.notices.noRawAudio }),
+    ringBand('음성으로 듣는 중', true),
+    stageBand([
+      el('div', { class: 'panel' }, [live]),
+      el('div', { class: 'actions' }, [done, newThoughtButton()]),
+      el('p', { class: 'note', text: COPY.notices.noRawAudio }),
+    ], true),
   ]);
   return { view, after: () => done.focus() };
 }
@@ -409,7 +458,7 @@ function viewReview() {
   const parts = [];
   if (engine.fallback) parts.push(el('p', { class: 'callout', role: 'status', text: COPY.notices.voiceFallback }));
   parts.push(ta, el('div', { class: 'actions' }, [next, newThoughtButton()]));
-  return { view: el('section', { class: 'view' }, parts), after: () => ta.focus() };
+  return { view: el('section', { class: 'view' }, [stageBand(parts, true)]), after: () => ta.focus() };
 }
 
 function viewForking() {
@@ -474,20 +523,20 @@ function viewForking() {
     }
     const q = el('p', { class: 'fork-q', text: fork.question, tabindex: '-1' });
     if (!firstFocus) firstFocus = q;
-    return el('div', { class: 'panel' }, [q, legend, jelly, custom]);
+    return el('div', { class: 'fork' }, [q, legend, jelly, custom]);
   });
 
   // 명제가 없으면 빈 상자를 그리지 않는다.
   const propPanel = propositions.length
-    ? el('div', { class: 'panel' }, [el('ol', { class: 'props' }, propositions.map((p) => el('li', { text: p })))])
+    ? el('ol', { class: 'props' }, propositions.map((p) => el('li', { text: p })))
     : null;
   const editBtn = el('button', { class: 'btn btn-glass', type: 'button', text: COPY.actions.editThought, on: { click: () => engine.backToReview() } });
-  const view = el('section', { class: 'view' }, [
+  const view = el('section', { class: 'view' }, [stageBand([
+    el('p', { class: 'notice-line', text: COPY.notices.antiSpoiler }),
     propPanel,
     ...forkPanels,
-    el('p', { class: 'note', text: COPY.notices.antiSpoiler }),
     el('div', { class: 'actions' }, [makeBtn, editBtn, newThoughtButton()]),
-  ].filter(Boolean));
+  ].filter(Boolean), true)]);
   return { view, after: () => { if (firstFocus) firstFocus.focus(); } };
 }
 
@@ -510,7 +559,7 @@ function finishCard() {
 function viewCard() {
   const card = mem.card;
   const p = mem.privacy;
-  const cell = (titleKey, body, wide = false) => el('article', { class: `panel card-cell${wide ? ' is-wide' : ''}` }, [el('h2', { text: COPY.cardTitles[titleKey] }), body]);
+  const cell = (titleKey, body, cls = '') => el('article', { class: `card-cell${cls ? ` ${cls}` : ''}` }, [el('h2', { text: COPY.cardTitles[titleKey] }), body]);
 
   // 브리프와 같은 구분 라벨(고른 기준, 포기한 것)을 붙여 둘을 헷갈리지 않게 한다.
   const tradeList = el('ul', {}, card.chosenTradeoffs.map((t) => el('li', {}, [
@@ -557,24 +606,32 @@ function viewCard() {
   });
   const newBtn = el('button', { class: 'btn btn-glass', type: 'button', text: COPY.buttons.newThought, on: { click: newThought } });
 
-  const firstCell = cell('coreJudgment', el('p', { text: card.coreJudgment }));
+  const firstCell = cell('coreJudgment', el('p', { text: card.coreJudgment }), 'card-core');
   const firstHeading = firstCell.querySelector('h2');
   firstHeading.setAttribute('tabindex', '-1');
+  // 위: 순백 에디토리얼(큰 핵심 판단, 아래 2열 기준과 가정)
   const parts = [
-    el('div', { class: 'card-grid' }, [
+    el('div', { class: 'card-sheet' }, [
       firstCell,
-      cell('chosenTradeoffs', tradeList),
-      cell('openAssumptions', assumeList, true),
-      cell('aiPromptBrief', brief, true),
+      el('div', { class: 'card-grid' }, [
+        cell('chosenTradeoffs', tradeList),
+        cell('openAssumptions', assumeList),
+      ]),
     ]),
     el('p', { class: 'note', text: COPY.notices.antiSpoiler }),
   ];
+  // 민감 배너는 반드시 복사 단추보다 앞(위)에 둔다.
   if (p.showExternalBanner) parts.push(el('p', { class: 'callout is-warn', role: 'alert', 'data-banner': 'external', text: COPY.notices.sensitiveBanner }));
-  parts.push(el('div', { class: 'actions' }, [copyBtn, saveBtn, newBtn]));
-  parts.push(statusLine);
+  // 아래: 실행 브리프는 순흑 반전 블록, 복사 단추는 블록 머리에 둔다.
+  const briefCell = el('article', { class: 'card-cell brief-block' }, [
+    el('div', { class: 'brief-head' }, [el('h2', { text: COPY.cardTitles.aiPromptBrief }), copyBtn]),
+    brief,
+  ]);
+  parts.push(briefCell);
+  parts.push(el('div', { class: 'sub-actions' }, [saveBtn, newBtn, statusLine]));
   if (p.saveLocked) parts.push(el('p', { class: 'note', 'data-lock': 'storage', text: COPY.notices.sensitiveLock }));
   return {
-    view: el('section', { class: 'view' }, parts),
+    view: el('section', { class: 'view' }, [stageBand(parts)]),
     // 저장해 둔 카드로 처음 열릴 때는 포커스를 옮기지 않는다.
     after: ({ initial }) => { if (!initial) firstHeading.focus(); },
   };

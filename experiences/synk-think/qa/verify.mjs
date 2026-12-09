@@ -96,7 +96,7 @@ for (const vp of [{ w: 1440, h: 900, tag: '1440' }, { w: 390, h: 844, tag: '390'
   for (const t of ['내 핵심 판단', '내가 세운 기준과 포기한 것', '아직 확인이 필요한 가정', 'AI에게 바로 넘길 실행 브리프']) {
     check(await page.getByRole('heading', { name: t }).isVisible(), `${vp.tag}: 카드 제목 ${t}`);
   }
-  check((await page.locator('img').count()) === 0, `${vp.tag}: 입력 HTML이 요소로 그려짐`);
+  check((await page.locator('img:not(.brand-logo)').count()) === 0, `${vp.tag}: 입력 HTML이 요소로 그려짐`);
   check((await page.locator('[data-banner="external"]').count()) === 0, `${vp.tag}: 일반 글인데 배너`);
   check(await page.getByRole('button', { name: '이 기기에 임시 저장' }).isEnabled(), `${vp.tag}: 일반 글 저장 버튼`);
   check((await overflow(page)) <= 0, `${vp.tag}: card 가로 넘침`);

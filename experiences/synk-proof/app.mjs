@@ -51,6 +51,12 @@ function h(tag, props = {}, children = []) {
   return el;
 }
 function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+/* 확정 제목을 첫 쉼표에서 가는 줄과 굵은 줄로 나눈다. 두 줄 사이 공백 한 칸을 남겨 textContent가 원문과 같다 */
+function titleLines(text) {
+  const cut = text.indexOf(', ');
+  if (cut < 0) return [h('span', { class: 'l2', text })];
+  return [h('span', { class: 'l1', text: text.slice(0, cut + 1) }), ' ', h('span', { class: 'l2', text: text.slice(cut + 2) })];
+}
 function badge(text, tone, extra) {
   return h('span', { class: 'badge', dataset: tone ? { tone } : undefined }, [text, extra ? h('span', { class: 'num', text: extra }) : null]);
 }
@@ -75,9 +81,7 @@ function build(root) {
   el.maskToggle = h('button', { type: 'button', class: 'btn btn-sm', id: 'maskToggle', 'aria-controls': 'maskedView', text: COPY.maskToggle.preview, onclick: onToggleMask });
   el.adapterNotice = h('p', { class: 'notice', id: 'adapterNotice', hidden: true, text: COPY.adapterNotice });
 
-  const editor = h('section', { class: 'pane editor', 'aria-labelledby': 'heroTitle' }, [
-    h('h1', { class: 'hero-title', id: 'heroTitle', text: COPY.title }),
-    h('p', { class: 'hero-sub', text: COPY.subtitle }),
+  const editor = h('section', { class: 'pane editor', 'aria-label': MICROCOPY.draftLabel }, [
     h('span', { class: 'label', id: 'personaLabel', text: MICROCOPY.personaGroup }),
     el.chips,
     h('label', { class: 'label', for: 'draft', text: MICROCOPY.draftLabel }),
@@ -96,7 +100,7 @@ function build(root) {
   el.placeholder = h('div', { class: 'placeholder', 'aria-hidden': 'true' }, [h('span'), h('span'), h('span'), h('span'), h('span')]);
   el.cards = h('ol', { class: 'cards', id: 'cards' });
   el.finalText = h('pre', { class: 'final-text', id: 'finalText', tabindex: '0' });
-  el.final = h('div', { class: 'final', hidden: true }, [h('span', { class: 'field-label', text: MICROCOPY.finalLabel }), el.finalText]);
+  el.final = h('div', { class: 'final', hidden: true }, [h('span', { class: 'field-label final-label', text: MICROCOPY.finalLabel }), el.finalText]);
 
   const results = h('section', { class: 'pane results', 'aria-labelledby': 'resultsTitle' }, [
     h('div', { class: 'results-head' }, [
@@ -111,12 +115,31 @@ function build(root) {
   ]);
 
   el.toast = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+  // 위: 순흑 밴드(머리 + 선언문), 가운데: 순백과 오프화이트 2단 작업 무대, 아래: 순흑 꼬리(초대형 synk 워드마크)
   const app = h('div', { class: 'proof-app' }, [
-    h('header', { class: 'topbar' }, [
-      h('div', { class: 'brand' }, [h('span', { class: 'brand-dot', 'aria-hidden': 'true' }), MICROCOPY.brand]),
-      h('p', { class: 'privacy', id: 'privacyNotice', text: COPY.privacy }),
+    h('div', { class: 'hero-band' }, [
+      h('header', { class: 'topbar' }, [
+        h('div', { class: 'brand' }, [
+          h('img', { class: 'brand-logo', src: './assets/brand/synk-master-white.svg', alt: 'SYNK', height: '24' }),
+          h('span', { class: 'brand-rule', 'aria-hidden': 'true' }),
+          h('span', { class: 'brand-sub', text: 'Proof' }),
+        ]),
+        h('p', { class: 'privacy', id: 'privacyNotice', text: COPY.privacy }),
+      ]),
+      h('section', { class: 'hero-copy', 'aria-labelledby': 'heroTitle' }, [
+        h('span', { class: 'kick', 'aria-hidden': 'true', text: 'SYNK SHIFT / PROOF' }),
+        h('h1', { class: 'hero-title', id: 'heroTitle' }, titleLines(COPY.title)),
+        h('p', { class: 'hero-sub', text: COPY.subtitle }),
+      ]),
     ]),
     h('main', { class: 'grid' }, [editor, results]),
+    h('footer', { class: 'foot' }, [
+      h('div', { class: 'foot-row' }, [
+        h('strong', { class: 'foot-name', text: 'SYNK SHIFT / SYNK Proof' }),
+        h('p', { class: 'foot-note', text: '© 2026 SYNK' }),
+      ]),
+      h('div', { class: 'word', 'aria-hidden': 'true', text: 'synk' }),
+    ]),
     el.toast,
   ]);
   clear(root);
