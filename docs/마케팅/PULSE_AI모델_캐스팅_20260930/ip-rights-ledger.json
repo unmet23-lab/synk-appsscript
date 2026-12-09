@@ -1,0 +1,1157 @@
+{
+  "schemaVersion": "1.0",
+  "title": "SYNK 아티스트 IP 권리 원장",
+  "updated": "2026-12-09",
+  "note": "PULSE 모델·버추얼 아이돌·오리지널 캐릭터·학습 마스코트의 권리 상태 정본. 이름·그룹·실존 여부는 roster-v2.json과 catalog.json, 캐릭터는 캐릭터시트_정본.json과 정본_4K에서 옮겼다. 실존 인물 유사도 감사는 아직 한 번도 기계로 재지 않았으므로 모두 pending이며, 점수와 날짜는 실측 뒤에만 적는다. nameEn은 roster에 영문 칸이 없어 한글 이름을 옮겨 적은 표기다. loraRights·voiceRights의 상용 칸은 Slice 4 지시문의 원장 틀을 따른 운영 값이다. 라이선스 문서를 개별 대조하기 전 항목은 활동·퇴역 모두 loraRights.baseModelLicense와 voiceRights.licenseStatus를 pending_verification, 각 licenseRef를 null로 정직하게 기록하며, 출시 검증에서는 활동(active) 항목의 미대조 항목을 일반 모드 경고·엄격(--엄격) 모드 오류로 차단한다(퇴역 항목의 대조 전 기록은 경고·차단 대상이 아니다). 본인 동의로 본인 목소리를 쓰는 M03만 voiceRights.licenseStatus를 self_consented로 두고 동의 근거 문서를 licenseRef에 적으며, 실존 인물 동의서는 subjectId를 항목 id와 같게 적고 subject에 본인 이름을 낱말로 적는다. 장면별 연기 보이스의 목소리 감사를 cleared로 적을 때는 모델마다 자기 출시 음성 자산을 assetRef에 적고, 엄격 검증은 --음성자산 표와 정확히 대조한다. 고객사 가게 마스코트(CLIENT_ASSET)는 이 원장에 넣지 않는다.",
+  "sources": {
+    "catalog": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json",
+    "roster": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json",
+    "characterSheet": "docs/캐릭터/오리지널5종_화보_20261208/캐릭터시트_정본.json",
+    "mascotCanon": "docs/캐릭터/정본_4K",
+    "mascotModule": "tools/lib/마스코트자산.js"
+  },
+  "entries": [
+    {
+      "id": "F12",
+      "nameKo": "카린",
+      "nameEn": "KARIN",
+      "category": "virtual_idol",
+      "group": "RIVET",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F12",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F12"
+      ]
+    },
+    {
+      "id": "F13",
+      "nameKo": "레아",
+      "nameEn": "LEA",
+      "category": "virtual_idol",
+      "group": "RIVET",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F13",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F13"
+      ]
+    },
+    {
+      "id": "F14",
+      "nameKo": "루이",
+      "nameEn": "RUI",
+      "category": "virtual_idol",
+      "group": "RIVET",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F14",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F14"
+      ]
+    },
+    {
+      "id": "F15",
+      "nameKo": "보니",
+      "nameEn": "BONNIE",
+      "category": "virtual_idol",
+      "group": "RIVET",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F15",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F15"
+      ]
+    },
+    {
+      "id": "M11",
+      "nameKo": "태혁",
+      "nameEn": "TAEHYEOK",
+      "category": "virtual_idol",
+      "group": "NOCTIN",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M11",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M11"
+      ]
+    },
+    {
+      "id": "M12",
+      "nameKo": "카일",
+      "nameEn": "KYLE",
+      "category": "virtual_idol",
+      "group": "NOCTIN",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M12",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M12"
+      ]
+    },
+    {
+      "id": "M13",
+      "nameKo": "제이든",
+      "nameEn": "JAYDEN",
+      "category": "virtual_idol",
+      "group": "NOCTIN",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M13",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M13"
+      ]
+    },
+    {
+      "id": "M14",
+      "nameKo": "도하",
+      "nameEn": "DOHA",
+      "category": "virtual_idol",
+      "group": "NOCTIN",
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M14",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M14"
+      ]
+    },
+    {
+      "id": "F08",
+      "nameKo": "윤슬",
+      "nameEn": "YUNSEUL",
+      "category": "solo_model",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F08",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F08"
+      ]
+    },
+    {
+      "id": "M07",
+      "nameKo": "노아",
+      "nameEn": "NOAH",
+      "category": "solo_model",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M07",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M07"
+      ]
+    },
+    {
+      "id": "M08",
+      "nameKo": "시우",
+      "nameEn": "SIWOO",
+      "category": "solo_model",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M08",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M08"
+      ]
+    },
+    {
+      "id": "M03",
+      "nameKo": "유호",
+      "nameEn": "YUHO",
+      "category": "ad_model",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "real_person_with_consent",
+      "realPersonConsent": {
+        "subjectId": "M03",
+        "subject": "양유호 (SYNK 대표, 모델명 유호)",
+        "verified": true,
+        "consentProof": "SYNK 대표 양유호 본인 동의 (캐스팅북 정본 기재)",
+        "proof": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/README.md#M03 (본인 요청 「나도 넣자」, 2026-10-01 본인이 확정한 얼굴, 목소리 3가지는 본인 인터뷰 원음 구간). 확인 범위: 본인 얼굴과 본인 목소리를 SYNK 상용 광고·홍보 콘텐츠에 쓰는 데 본인이 동의함",
+        "source": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/README.md (M03 유호: SYNK 대표 본인 요청 「나도 넣자」, 2026-10-01 확정 얼굴)",
+        "scope": [
+          "face",
+          "voice"
+        ]
+      },
+      "consentProof": "SYNK 대표 양유호 본인 동의 (캐스팅북 정본 기재)",
+      "faceSimilarityAudit": {
+        "status": "not_applicable",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 본인 얼굴을 본인 동의로 쓰는 모델이라 타인 유사도 감사 대상이 아님"
+      },
+      "voiceSimilarityAudit": {
+        "status": "not_applicable",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "본인 인터뷰 원음 기반, 타인 유사도 감사 대상이 아님"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "real_person_consented_photos",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "own_voice",
+        "commercialAllowed": true,
+        "consentType": "real_person_self_consent",
+        "licenseStatus": "self_consented",
+        "licenseRef": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/README.md#M03",
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M03",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M03"
+      ]
+    },
+    {
+      "id": "F09",
+      "nameKo": "세린",
+      "nameEn": "SERIN",
+      "category": "virtual_idol",
+      "group": "OPALIN",
+      "status": "retired",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": false,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": false,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F09",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F09"
+      ],
+      "retiredReason": "2026-12-09 OPALIN·SWELL 해체 퇴역"
+    },
+    {
+      "id": "F10",
+      "nameKo": "미아",
+      "nameEn": "MIA",
+      "category": "virtual_idol",
+      "group": "OPALIN",
+      "status": "retired",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": false,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": false,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F10",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F10"
+      ],
+      "retiredReason": "2026-12-09 OPALIN·SWELL 해체 퇴역"
+    },
+    {
+      "id": "F11",
+      "nameKo": "소이",
+      "nameEn": "SOI",
+      "category": "virtual_idol",
+      "group": "OPALIN",
+      "status": "retired",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": false,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": false,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#F11",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.F11"
+      ],
+      "retiredReason": "2026-12-09 OPALIN·SWELL 해체 퇴역"
+    },
+    {
+      "id": "M09",
+      "nameKo": "재윤",
+      "nameEn": "JAEYUN",
+      "category": "virtual_idol",
+      "group": "SWELL",
+      "status": "retired",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": false,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": false,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M09",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M09"
+      ],
+      "retiredReason": "2026-12-09 OPALIN·SWELL 해체 퇴역"
+    },
+    {
+      "id": "M10",
+      "nameKo": "유찬",
+      "nameEn": "YUCHAN",
+      "category": "virtual_idol",
+      "group": "SWELL",
+      "status": "retired",
+      "assetOwnership": "SYNK_IP",
+      "originType": "synthetic_virtual",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "실존 아이돌·연예인 유사도 기계 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "장면별 연기 보이스 적용 시 유사도 확인 대상"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": false,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "per_scene_acting",
+        "commercialAllowed": false,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/roster-v2.json#M10",
+        "docs/마케팅/PULSE_AI모델_캐스팅_20260930/catalog.json#models.M10"
+      ],
+      "retiredReason": "2026-12-09 OPALIN·SWELL 해체 퇴역"
+    },
+    {
+      "id": "CHAR-MONGLE",
+      "nameKo": "몽글",
+      "nameEn": "MONGLE",
+      "category": "original_character",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "original_character_design",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "기존 상용 캐릭터 IP와의 조형 유사도 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "캐릭터 보이스의 실존 성우·연예인 유사도 측정 대기"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "character_voice",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/캐릭터/오리지널5종_화보_20261208/캐릭터시트_정본.json#IP01",
+        "docs/캐릭터/정본_4K/몽글_본체.png",
+        "tools/lib/마스코트자산.js"
+      ]
+    },
+    {
+      "id": "CHAR-SOLIO",
+      "nameKo": "솔리오",
+      "nameEn": "SOLIO",
+      "category": "original_character",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "original_character_design",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "기존 상용 캐릭터 IP와의 조형 유사도 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "캐릭터 보이스의 실존 성우·연예인 유사도 측정 대기"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "character_voice",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/캐릭터/오리지널5종_화보_20261208/캐릭터시트_정본.json#IP02"
+      ]
+    },
+    {
+      "id": "CHAR-NOYA",
+      "nameKo": "노야",
+      "nameEn": "NOYA",
+      "category": "original_character",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "original_character_design",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "기존 상용 캐릭터 IP와의 조형 유사도 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "캐릭터 보이스의 실존 성우·연예인 유사도 측정 대기"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "character_voice",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/캐릭터/오리지널5종_화보_20261208/캐릭터시트_정본.json#IP03"
+      ]
+    },
+    {
+      "id": "CHAR-YUZU",
+      "nameKo": "유주",
+      "nameEn": "YUZU",
+      "category": "original_character",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "original_character_design",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "기존 상용 캐릭터 IP와의 조형 유사도 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "캐릭터 보이스의 실존 성우·연예인 유사도 측정 대기"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "character_voice",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/캐릭터/오리지널5종_화보_20261208/캐릭터시트_정본.json#IP04"
+      ]
+    },
+    {
+      "id": "CHAR-BITO",
+      "nameKo": "비토",
+      "nameEn": "BITO",
+      "category": "original_character",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "original_character_design",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "기존 상용 캐릭터 IP와의 조형 유사도 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "캐릭터 보이스의 실존 성우·연예인 유사도 측정 대기"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "character_voice",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/캐릭터/오리지널5종_화보_20261208/캐릭터시트_정본.json#IP05"
+      ]
+    },
+    {
+      "id": "MASCOT-KKAMONG",
+      "nameKo": "까몽",
+      "nameEn": "KKAMONG",
+      "category": "learning_mascot",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "original_character_design",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "기존 상용 캐릭터 IP와의 조형 유사도 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "캐릭터 보이스의 실존 성우·연예인 유사도 측정 대기"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "character_voice",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/캐릭터/정본_4K/까몽_본체.png",
+        "tools/lib/마스코트자산.js"
+      ]
+    },
+    {
+      "id": "MASCOT-MARINE",
+      "nameKo": "마린",
+      "nameEn": "MARINE",
+      "category": "learning_mascot",
+      "group": null,
+      "status": "active",
+      "assetOwnership": "SYNK_IP",
+      "originType": "original_character_design",
+      "realPersonConsent": null,
+      "faceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "기존 상용 캐릭터 IP와의 조형 유사도 측정 대기"
+      },
+      "voiceSimilarityAudit": {
+        "status": "pending",
+        "maxRealPersonScore": null,
+        "threshold": 0.35,
+        "checkedAt": null,
+        "method": null,
+        "note": "캐릭터 보이스의 실존 성우·연예인 유사도 측정 대기"
+      },
+      "loraRights": {
+        "required": true,
+        "commercialAllowed": true,
+        "baseModelLicense": "pending_verification",
+        "licenseRef": null,
+        "trainingSource": "synthetic_inhouse_only",
+        "backupRef": "SYNK 비공개 보관함 및 허깅페이스 비공개 백업 대상"
+      },
+      "voiceRights": {
+        "mode": "character_voice",
+        "commercialAllowed": true,
+        "consentType": "licensed_provider_or_original",
+        "licenseStatus": "pending_verification",
+        "licenseRef": null,
+        "expiresAt": null
+      },
+      "sourceRefs": [
+        "docs/캐릭터/정본_4K/마린_본체.png",
+        "tools/lib/마스코트자산.js"
+      ]
+    }
+  ]
+}
