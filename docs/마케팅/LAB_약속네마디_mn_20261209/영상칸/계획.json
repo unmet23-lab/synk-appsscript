@@ -1,0 +1,147 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "밥 잘 먹을게요",
+      "한글": "밥 잘 먹을게요!",
+      "읽기": "паб жал мөгылккэё!",
+      "뜻": "Хоолоо сайн иднэ ээ!",
+      "초": 3.8,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "따뜻하게 입을게요",
+      "한글": "따뜻하게 입을게요!",
+      "읽기": "ттаттытагэ ибылккэё!",
+      "뜻": "Дулаан хувцаслана аа!",
+      "초": 4.2,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m3"
+      ]
+    },
+    {
+      "말": "매일 연락할게요",
+      "한글": "매일 연락할게요!",
+      "읽기": "мэил ёллакалккэё!",
+      "뜻": "Өдөр бүр холбоо барина аа!",
+      "초": 4.1,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "꼭 다시 올게요",
+      "한글": "꼭 다시 올게요!",
+      "읽기": "ккок таши олккэё!",
+      "뜻": "Заавал дахин ирнэ ээ!",
+      "초": 3.8,
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "m7"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "leans gently toward Mongle with a worried warm look"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "tucks a bright glass-lidded felt side-dish container into the open navy suitcase"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "wraps the cozy mustard-yellow knit felt scarf snugly around Mongle's lower dome"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "tuck another stack of colorful felt side-dish containers and chunky knit winter socks"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "stacks yet another colorful felt side-dish container higher onto the towering mountain"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "the stuffed navy suitcase lid springs open wider"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "bows its whole round dome deeply and sincerely forward toward the grandma"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "proudly lifts the biggest red-lidded felt kimchi container with both hands"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "springs upward in one adorable little arc and lands softly right on top"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "bouncing gently up and down together in rhythmic playful hops"
+  }
+}

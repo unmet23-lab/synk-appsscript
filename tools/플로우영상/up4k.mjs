@@ -221,17 +221,28 @@ if (!R || !L.takeLock(R)) {
       task = await L.openSpace();
       L.step(R, "작업 공간 엶", { space: task.spaceId });
       const pages = await task.pages();
-      const page = pages.length ? pages[pages.length - 1] : task.page("p1");
+      const page = pages.length ? pages[pages.length - 1] : await task.newPage();
       await L.unmin(page, R);
       await L.fixInput(page, R);
       const gotoProject = async () => {
-        try { await page.goto(projectUrl); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: short(e, 120) }); }
+        try { await page.goto(projectUrl, { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: short(e, 120) }); }
         try { await page.waitForLoadState(); } catch {}
         for (let i = 0; i < 20; i++) {
-          const ready = await page.evaluate(() => !!document.querySelector("div.batch-container")
-            || !!document.querySelector("[role=textbox], [contenteditable=true]")
-            || !!document.querySelector('button[aria-label="설정 트리거"]')
-            || [...document.querySelectorAll("[role=button]")].some((b) => b.querySelector("img, video"))).catch(() => false);
+          // 12-09: 상단 구글 공통 링크 <a role="button" aria-label="Google 계정: …"><img></a>는 Flow UI보다 먼저 떠 1초 만에 준비로 오탐했다 —
+          //   링크(A · href)는 빼고, 카드(그림 · 영상 단추)는 「계정 세부정보」 아바타가 함께 떴을 때만 준비로 본다.
+          //   본문(batch-container · 입력칸 · 설정 트리거)만 먼저 떠도 준비 — 아바타 하이드레이션은 openAccount가 최대 15초 기다린다.
+          const ready = await page.evaluate(() => {
+            if (!document.body) return false;
+            const body = !!document.querySelector("div.batch-container")
+              || !!document.querySelector("[role=textbox], [contenteditable=true]")
+              || !!document.querySelector('button[aria-label="설정 트리거"]');
+            if (body) return true;
+            const avatar = !!document.querySelector('[aria-label="계정 세부정보"]');
+            const card = [...document.querySelectorAll("[role=button]")]
+              .filter((b) => b.tagName !== "A" && !b.getAttribute("href"))
+              .some((b) => b.querySelector("img, video"));
+            return avatar && card;
+          }).catch(() => false);
           if (ready) break;
           await page.waitForTimeout(1500);
         }
@@ -429,7 +440,7 @@ if (!R || !L.takeLock(R)) {
 
         // 프로젝트로 돌아가 끝 크레딧(받기 잠금 안 — 다음 세션이 내 값을 뺀 잔액을 읽게)
         L.touchCreditLock(L.ACCOUNT, ownerToken); L.touchDlLock(ownerToken);
-        try { await page.goto(projectUrl); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: short(e, 120) }); }
+        try { await page.goto(projectUrl, { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: short(e, 120) }); }
         await page.waitForTimeout(3000);
         try { cz = await L.readCredits(page, R, "업스케일 끝 " + tag); }
         catch (e) { L.step(R, "4K 끝 크레딧 못 읽음 " + tag, { e: short(e, 200) }); }

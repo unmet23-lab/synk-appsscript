@@ -1,0 +1,76 @@
+{
+  "브랜드": "LAB",
+  "날짜": "2026-12-09",
+  "슬롯": "2026-12-11",
+  "성격": "상시",
+  "역할": "유입",
+  "형식": "이야기",
+  "시한": null,
+  "상태": "제작 중",
+  "작업실등록": false,
+  "제목": "「떠나기 전 어른께 하는 약속 네 마디」 — 약속할 때마다 반찬통이 쌓이는 하숙집 밤(M77 · 몽골 21:00 칸)",
+  "기획": "M77 · docs/마케팅/기획장부/LAB.md · 기획 docs/마케팅/LAB_약속네마디_mn_20261209/기획.md",
+  "최종본": [
+    "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/video.mp4"
+  ],
+  "판": [
+    {
+      "계정": "lab-instagram",
+      "파일": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "시각": "2026-12-11T21:00:00+09:00",
+      "게시글": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/캡션_mn_instagram.txt",
+      "첫댓글": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/첫댓글_mn.txt",
+      "표지": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/cover.png",
+      "AI표시": false,
+      "형식": "이야기"
+    },
+    {
+      "계정": "lab-facebook",
+      "파일": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "시각": "2026-12-11T21:00:00+09:00",
+      "게시글": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/캡션_mn_facebook.txt",
+      "첫댓글": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/첫댓글_mn.txt",
+      "표지": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/cover.png",
+      "AI표시": false,
+      "형식": "이야기"
+    },
+    {
+      "계정": "lab-tiktok",
+      "파일": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "시각": "2026-12-11T21:00:00+09:00",
+      "게시글": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/캡션_mn_tiktok.txt",
+      "첫댓글": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/첫댓글_mn.txt",
+      "표지": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/cover.png",
+      "AI표시": false,
+      "형식": "이야기"
+    },
+    {
+      "계정": "lab-youtube",
+      "파일": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "시각": "2026-12-11T21:00:00+09:00",
+      "게시글": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/02-youtube-mn/게시문안.txt",
+      "표지": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/01-ig-fb-mn/cover.png",
+      "AI표시": false,
+      "원고": "docs/마케팅/LAB_약속네마디_mn_20261209/게시/02-youtube-mn/원고.json",
+      "형식": "이야기"
+    }
+  ],
+  "미룰편": [],
+  "목소리": [
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/g1.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/m2.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/m3.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/g4.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/m5.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/m6.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/m7.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/g8.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/g9.wav",
+    "docs/마케팅/LAB_약속네마디_mn_20261209/remotion/public/vo/m10.wav"
+  ],
+  "끝줄": "Та явахын өмнө ахмад хүнд хамгийн түрүүнд ямар амлалт өгмөөр байна вэ? Коммент дээр бичээрэй",
+  "남은위험": [],
+  "빠진판": {
+    "lab-telegram": "2026-12-03 발행 중단"
+  }
+}

@@ -1,0 +1,172 @@
+[
+  {
+    "id": "C01",
+    "kind": "hook",
+    "startFrame": 0,
+    "frames": 155,
+    "member": "NOCTIN",
+    "role": "SYNK LAB",
+    "lines": [
+      "Солонгос хэлний сонсголын сорил!",
+      "Нэг үсгийн зөрүү, утга нь шал өөр!"
+    ],
+    "accent": "#60A5FA",
+    "voiceFile": "C01.wav",
+    "sfx": "pop.wav"
+  },
+  {
+    "id": "C02a",
+    "kind": "lesson",
+    "startFrame": 155,
+    "frames": 87,
+    "member": "DOHA",
+    "role": "NOCTIN",
+    "stepNum": 1,
+    "korean": "커요!  /  꺼요!",
+    "pron": "көё!  /  ккөё!",
+    "noFadeOut": true,
+    "lines": [
+      "Том байна! / Унтраана!"
+    ],
+    "accent": "#60A5FA",
+    "voiceFile": "C02a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C02b",
+    "kind": "lesson",
+    "startFrame": 242,
+    "frames": 107,
+    "member": "DOHA",
+    "role": "NOCTIN",
+    "stepNum": 1,
+    "korean": "커요!  /  꺼요!",
+    "pron": "көё!  /  ккөё!",
+    "noFadeIn": true,
+    "lines": [
+      "Том байна! / Унтраана!"
+    ],
+    "accent": "#60A5FA",
+    "voiceFile": "C02b.wav"
+  },
+  {
+    "id": "C03a",
+    "kind": "lesson",
+    "startFrame": 349,
+    "frames": 81,
+    "member": "KYLE",
+    "role": "NOCTIN",
+    "stepNum": 2,
+    "korean": "자요!  /  짜요!",
+    "pron": "жаё!  /  жжаё!",
+    "noFadeOut": true,
+    "lines": [
+      "Унтана! / Шорвог байна!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C03a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C03b",
+    "kind": "lesson",
+    "startFrame": 430,
+    "frames": 85,
+    "member": "KYLE",
+    "role": "NOCTIN",
+    "stepNum": 2,
+    "korean": "자요!  /  짜요!",
+    "pron": "жаё!  /  жжаё!",
+    "noFadeIn": true,
+    "lines": [
+      "Унтана! / Шорвог байна!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C03b.wav"
+  },
+  {
+    "id": "C04a",
+    "kind": "lesson",
+    "startFrame": 515,
+    "frames": 95,
+    "member": "JAYDEN",
+    "role": "NOCTIN",
+    "stepNum": 3,
+    "korean": "달!  /  딸!",
+    "pron": "тал!  /  ттал!",
+    "noFadeOut": true,
+    "lines": [
+      "Сар! / Охин!"
+    ],
+    "accent": "#34D399",
+    "voiceFile": "C04a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C04b",
+    "kind": "lesson",
+    "startFrame": 610,
+    "frames": 93,
+    "member": "JAYDEN",
+    "role": "NOCTIN",
+    "stepNum": 3,
+    "korean": "달!  /  딸!",
+    "pron": "тал!  /  ттал!",
+    "noFadeIn": true,
+    "lines": [
+      "Сар! / Охин!"
+    ],
+    "accent": "#34D399",
+    "voiceFile": "C04b.wav"
+  },
+  {
+    "id": "C05a",
+    "kind": "lesson",
+    "startFrame": 703,
+    "frames": 87,
+    "member": "TAEHYUK",
+    "role": "NOCTIN",
+    "stepNum": 4,
+    "korean": "발!  /  팔!",
+    "pron": "бал!  /  пал! (амьсгаатай)",
+    "noFadeOut": true,
+    "lines": [
+      "Хөл! / Гар!"
+    ],
+    "accent": "#A78BFA",
+    "voiceFile": "C05a.wav",
+    "sfx": "whoosh.wav"
+  },
+  {
+    "id": "C05b",
+    "kind": "lesson",
+    "startFrame": 790,
+    "frames": 75,
+    "member": "TAEHYUK",
+    "role": "NOCTIN",
+    "stepNum": 4,
+    "korean": "발!  /  팔!",
+    "pron": "бал!  /  пал! (амьсгаатай)",
+    "noFadeIn": true,
+    "lines": [
+      "Хөл! / Гар!"
+    ],
+    "accent": "#A78BFA",
+    "voiceFile": "C05b.wav"
+  },
+  {
+    "id": "C06a",
+    "kind": "outro",
+    "startFrame": 865,
+    "frames": 177,
+    "member": "NOCTIN",
+    "role": "SYNK LAB",
+    "lines": [
+      "Аль хос нь хамгийн хэцүү байсан бэ?",
+      "Дугаараа коммент дээр бичээрэй!"
+    ],
+    "accent": "#93C5FD",
+    "voiceFile": "C06a.wav",
+    "sfx": "whoosh.wav"
+  }
+]

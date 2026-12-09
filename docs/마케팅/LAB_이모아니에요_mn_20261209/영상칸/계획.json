@@ -6,7 +6,7 @@
       "한글": "저기요!",
       "읽기": "жогиё!",
       "뜻": "Уучлаарай!",
-      "초": 2.2,
+      "초": 2.65,
       "칸": [
         "s5"
       ],
@@ -19,7 +19,7 @@
       "한글": "선생님!",
       "읽기": "сонсэнним!",
       "뜻": "Эмч ээ! / Багш аа!",
-      "초": 2,
+      "초": 2.65,
       "칸": [
         "s7"
       ],
@@ -32,7 +32,7 @@
       "한글": "사장님!",
       "읽기": "сажанним!",
       "뜻": "Дарга аа!",
-      "초": 2,
+      "초": 2.8,
       "칸": [
         "s9"
       ],
@@ -66,7 +66,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s3",
-    "key": "stays completely frozen, staring at Mongle with wide eyes"
+    "key": "stands completely frozen, staring at Mongle with wide eyes"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -102,7 +102,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7",
-    "key": "finishes hanging the felt stethoscope back around his neck"
+    "key": "puts the felt stethoscope back around his neck"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -147,6 +147,6 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s12",
-    "key": "stretches its whole dome tall toward the phone with a big joyful bounce"
+    "key": "gently bobbing and swaying joyfully toward the phone"
   }
 }

@@ -1,0 +1,182 @@
+[
+  {
+    "id": "C01",
+    "kind": "hook",
+    "startFrame": 0,
+    "frames": 159,
+    "member": "RIVET",
+    "role": "SYNK LAB",
+    "lines": [
+      "К-драм, К-попын жинхэнэ далд утга — 4 хэллэг!",
+      "Жинхэнэ утгыг нь мэдэх үү?"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C01.wav",
+    "sfx": "amp_hit.wav"
+  },
+  {
+    "id": "C02a",
+    "kind": "lesson",
+    "startFrame": 159,
+    "frames": 65,
+    "member": "RUI",
+    "role": "RIVET",
+    "stepNum": 1,
+    "tag": "Жинхэнэ утга",
+    "korean": "밥 먹었어?",
+    "pron": "пам мөгөссө?",
+    "noFadeOut": true,
+    "lines": [
+      "«Хоол идсэн үү?» биш, сайн уу гэж мэндэлж байна!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C02a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C02b",
+    "kind": "lesson",
+    "startFrame": 224,
+    "frames": 131,
+    "member": "RUI",
+    "role": "RIVET",
+    "stepNum": 1,
+    "tag": "Жинхэнэ утга",
+    "korean": "밥 먹었어?",
+    "pron": "пам мөгөссө?",
+    "noFadeIn": true,
+    "lines": [
+      "«Хоол идсэн үү?» биш, сайн уу гэж мэндэлж байна!"
+    ],
+    "accent": "#FBBF24",
+    "voiceFile": "C02b.wav"
+  },
+  {
+    "id": "C03a",
+    "kind": "lesson",
+    "startFrame": 355,
+    "frames": 55,
+    "member": "KARIN",
+    "role": "RIVET",
+    "stepNum": 2,
+    "tag": "Жинхэнэ утга",
+    "korean": "잠깐만요!",
+    "pron": "жамкканманё!",
+    "noFadeOut": true,
+    "lines": [
+      "Уучлаарай / Зам тавиач / Түр хүлээгээрэй!"
+    ],
+    "accent": "#38BDF8",
+    "voiceFile": "C03a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C03b",
+    "kind": "lesson",
+    "startFrame": 410,
+    "frames": 107,
+    "member": "KARIN",
+    "role": "RIVET",
+    "stepNum": 2,
+    "tag": "Жинхэнэ утга",
+    "korean": "잠깐만요!",
+    "pron": "жамкканманё!",
+    "noFadeIn": true,
+    "lines": [
+      "Уучлаарай / Зам тавиач / Түр хүлээгээрэй!"
+    ],
+    "accent": "#38BDF8",
+    "voiceFile": "C03b.wav"
+  },
+  {
+    "id": "C04a",
+    "kind": "lesson",
+    "startFrame": 517,
+    "frames": 61,
+    "member": "REA",
+    "role": "RIVET",
+    "stepNum": 3,
+    "tag": "Жинхэнэ утга",
+    "korean": "죽을래?",
+    "pron": "жугылле?",
+    "noFadeOut": true,
+    "lines": [
+      "Хөөе, боль доо!",
+      "(Зөвхөн дотно найзтай — ууртай хэлбэл бүдүүлэг!)"
+    ],
+    "accent": "#C4B5FD",
+    "voiceFile": "C04a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C04b",
+    "kind": "lesson",
+    "startFrame": 578,
+    "frames": 89,
+    "member": "REA",
+    "role": "RIVET",
+    "stepNum": 3,
+    "tag": "Жинхэнэ утга",
+    "korean": "죽을래?",
+    "pron": "жугылле?",
+    "noFadeIn": true,
+    "lines": [
+      "Хөөе, боль доо!",
+      "(Зөвхөн дотно найзтай — ууртай хэлбэл бүдүүлэг!)"
+    ],
+    "accent": "#C4B5FD",
+    "voiceFile": "C04b.wav"
+  },
+  {
+    "id": "C05a",
+    "kind": "lesson",
+    "startFrame": 667,
+    "frames": 59,
+    "member": "BONI",
+    "role": "RIVET",
+    "stepNum": 4,
+    "tag": "Жинхэнэ утга",
+    "korean": "갈게~",
+    "pron": "калккэ~",
+    "noFadeOut": true,
+    "lines": [
+      "Явлаа (гэхдээ үүдэн дээр 10 минут дахиж ярина!)"
+    ],
+    "accent": "#FDA4AF",
+    "voiceFile": "C05a.wav",
+    "sfx": "whoosh_rock.wav"
+  },
+  {
+    "id": "C05b",
+    "kind": "lesson",
+    "startFrame": 726,
+    "frames": 121,
+    "member": "BONI",
+    "role": "RIVET",
+    "stepNum": 4,
+    "tag": "Жинхэнэ утга",
+    "korean": "갈게~",
+    "pron": "калккэ~",
+    "noFadeIn": true,
+    "lines": [
+      "Явлаа (гэхдээ үүдэн дээр 10 минут дахиж ярина!)"
+    ],
+    "accent": "#FDA4AF",
+    "voiceFile": "C05b.wav"
+  },
+  {
+    "id": "C06a",
+    "kind": "outro",
+    "startFrame": 847,
+    "frames": 193,
+    "member": "RIVET",
+    "role": "SYNK LAB",
+    "lines": [
+      "К-драмаас алийг нь хамгийн их сонссон бэ?",
+      "Тоогоо бичээрэй!"
+    ],
+    "accent": "#FDE68A",
+    "voiceFile": "C06a.wav",
+    "sfx": "whoosh_rock.wav"
+  }
+]

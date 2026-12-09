@@ -7,22 +7,78 @@ const L = await import(new URL("./lib.mjs", import.meta.url).href);
 const R = (globalThis.V4 && globalThis.V4.round) || "r01";
 const PJ = (globalThis.V4 && globalThis.V4.proj) || "omni";
 const t0 = Date.now();
+// 「새 프로젝트」 단추를 하나로 좁혀 표식을 단다(페이지 안에서 도는 함수 — 닫힌 변수 없이)
+const findNp = () => {
+  if (!document.body) return { n: 0, texts: [] };
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const c = [...document.querySelectorAll("button, a, [role=button]")].filter(vis).filter((e) => /새 프로젝트/.test(e.innerText || ""));
+  const inner = c.filter((e) => !c.some((o) => o !== e && e.contains(o)));
+  document.querySelectorAll("[data-synk-np]").forEach((e) => e.removeAttribute("data-synk-np"));
+  if (inner.length === 1) inner[0].setAttribute("data-synk-np", "1");
+  return { n: inner.length, texts: inner.map((e) => (e.innerText || "").replace(/\s+/g, " ").trim().slice(0, 30)) };
+};
+// 환영 · 온보딩 창 · 쿠키 동의 띠 닫기(최대 3번) — 보이는 대화상자 · 오버레이 · 화면 위아래 끝 고정 띠 안의
+//   닫기 · 동의 · 건너뛰기 · 시작하기 단추만 누른다(계정 · 결제 · 로그아웃 쪽 단추는 이 글귀에 걸리지 않는다).
+const OVERLAY_BTN = "^(확인|동의|모두 수락|건너뛰기|닫기|계속|시작하기|동의하고 계속|Got it|Accept all|Close|Continue|Get started|Skip|OK)$";
+async function closeOverlays(page) {
+  let closed = 0;
+  for (let i = 0; i < 3; i++) {
+    let hit = null;
+    try {
+      hit = await page.evaluate((pat) => {
+        if (!document.body) return null;
+        const re = new RegExp(pat, "i");
+        const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+        const boxes = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [role="alertdialog"]')].filter(vis);
+        // 화면 최상위 배너(쿠키 동의 띠 등): 고정 · 끈끈이 자리로 화면 위나 아래 끝에 붙은 것
+        for (const e of document.querySelectorAll("body *")) {
+          const cs = getComputedStyle(e);
+          if (cs.position !== "fixed" && cs.position !== "sticky") continue;
+          if (!vis(e)) continue;
+          const r = e.getBoundingClientRect();
+          if ((r.top <= 2 || r.bottom >= innerHeight - 2) && r.width >= innerWidth * 0.5 && r.height < innerHeight * 0.5) boxes.push(e);
+        }
+        document.querySelectorAll("[data-synk-ov]").forEach((e) => e.removeAttribute("data-synk-ov"));
+        for (const box of boxes) {
+          const btns = [...box.querySelectorAll("button, [role=button], a[role=button]")].filter(vis)
+            .filter((b) => re.test((b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim()));
+          if (btns.length) {
+            const b = btns[0];
+            b.scrollIntoView({ block: "center" });
+            b.click();
+            return (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 30);
+          }
+        }
+        return null;
+      }, OVERLAY_BTN);
+    } catch { hit = null; }
+    if (!hit) break;
+    closed += 1;
+    L.step(R, "덮개 닫음", { button: hit });
+    await page.waitForTimeout(800);
+  }
+  return closed;
+}
+async function scrollNp(page) {
+  try { await page.evaluate(() => { const el = document.querySelector('[data-synk-np="1"]'); if (el) el.scrollIntoView({ block: "center" }); }); } catch {}
+  await page.waitForTimeout(300);
+}
 const res = L.loadRes();
 try {
   const task = await L.openSpace();
   const pages = await task.pages();
-  const page = pages.length ? pages[pages.length - 1] : task.page("p1");
+  const page = pages.length ? pages[pages.length - 1] : await task.newPage();
   L.step(R, "작업 공간", { spaceId: task.spaceId || task.id, pages: pages.map((p) => p.label) });
   await L.unmin(page, R);
   await L.fixInput(page, R);
   res._projects = res._projects || {};
   let 크레딧은프로젝트에서 = false; // 첫 화면에 계정 창이 없으면 프로젝트를 연 뒤 읽는다(12-03)
   if (!res._projects[PJ]) {
-    await page.goto(L.FLOW_HOME);
+    try { await page.goto(L.FLOW_HOME, { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 120) }); }
     try { await page.waitForLoadState(); } catch {}
     let home = null;
     for (let i = 0; i < 25; i++) {
-      home = await page.evaluate(() => ({ url: location.href, home: /새 프로젝트/.test(document.body.innerText || "") }));
+      home = await page.evaluate(() => ({ url: location.href, home: /새 프로젝트/.test(document.body && document.body.innerText || "") }));
       if (home.home) break;
       await page.waitForTimeout(1500);
     }
@@ -44,17 +100,32 @@ try {
       if (!who.ok) throw new Error("멈춤 — 첫 화면 계정이 " + L.ACCOUNT + "가 아님");
       크레딧은프로젝트에서 = true;
     }
-    const np = await page.evaluate(() => {
-      const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-      const c = [...document.querySelectorAll("button, a, [role=button]")].filter(vis).filter((e) => /새 프로젝트/.test(e.innerText || ""));
-      const inner = c.filter((e) => !c.some((o) => o !== e && e.contains(o)));
-      document.querySelectorAll("[data-synk-np]").forEach((e) => e.removeAttribute("data-synk-np"));
-      if (inner.length === 1) inner[0].setAttribute("data-synk-np", "1");
-      return { n: inner.length, texts: inner.map((e) => (e.innerText || "").replace(/\s+/g, " ").trim().slice(0, 30)) };
-    });
+    const np = await page.evaluate(findNp);
     L.step(R, "새 프로젝트 단추", np);
     if (np.n !== 1) throw new Error("멈춤 — 새 프로젝트 단추를 하나로 못 좁힘");
-    await page.click('[data-synk-np="1"]', { label: "create new project" });
+    // 12-09: 새 Flow 계정(unmet25 · 77unmet) 첫 진입엔 환영 · 온보딩 창이나 쿠키 동의 띠가 덮어
+    //   「none can receive input」으로 못 눌렀다 — 덮개를 닫고 단추를 가운데로 끌어온 뒤 누른다.
+    await closeOverlays(page);
+    await scrollNp(page);
+    try {
+      await page.click('[data-synk-np="1"]', { label: "create new project" });
+    } catch (e) {
+      if (!/none can receive input|다른 것이 덮음/.test(String(e))) throw e;
+      L.step(R, "새 프로젝트 단추 가려짐 — 다시", { e: String(e).slice(0, 160) });
+      try { await page.keyboard.press("Escape"); } catch {}
+      await page.waitForTimeout(500);
+      await closeOverlays(page);
+      const again = await page.evaluate(findNp);
+      if (again.n !== 1) throw new Error("멈춤 — 새 프로젝트 단추를 하나로 못 좁힘");
+      await scrollNp(page);
+      try {
+        await page.click('[data-synk-np="1"]', { label: "create new project (retry)" });
+      } catch (e2) {
+        L.step(R, "새 프로젝트 단추 DOM 클릭", { e: String(e2).slice(0, 160) });
+        const ok = await page.evaluate(() => { const el = document.querySelector('[data-synk-np="1"]'); if (!el) return false; el.click(); return true; });
+        if (!ok) throw new Error("멈춤 — 새 프로젝트 단추를 못 누름");
+      }
+    }
     let proj = null;
     for (let i = 0; i < 30; i++) {
       await page.waitForTimeout(1000);
@@ -66,7 +137,7 @@ try {
     L.saveRes(res);
     L.step(R, "새 프로젝트", { project: proj });
   } else {
-    try { await page.goto(res._projects[PJ]); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
+    try { await page.goto(res._projects[PJ], { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
   }
   for (let i = 0; i < 20; i++) {
     const ready = await page.evaluate(() => !!document.querySelector("[role=textbox], [contenteditable=true]") && !!document.querySelector('button[aria-label="설정 트리거"]'));

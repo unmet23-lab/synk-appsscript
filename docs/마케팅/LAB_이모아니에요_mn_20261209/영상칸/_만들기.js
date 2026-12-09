@@ -9,14 +9,14 @@ const 판기본 = process.argv[2] || 'a';
 const B판 = (process.env.B || '').split(',').filter(Boolean);
 const 판of = (id) => (B판.includes(id) ? 'b' : 판기본);
 const common = fs.readFileSync(path.join(here, '../../LAB_하루두편_설계_20261110/영상_공통글.txt'), 'utf8').trim();
-const MB = " Mongle's two eyes are ALWAYS plain glossy solid black beads, even when surprised: NO white of the eye, NO pupils, NO eyebrows. Mongle has NO mouth and NO nose: when it speaks, only its whole dome stretches and bounces a little. Mongle's sides stay smooth and round: no arms, hands, flippers or legs ever grow out of its body.";
+const MB = " Mongle's two eyes are ALWAYS plain glossy solid black beads, even when surprised: NO white of the eye, NO pupils, NO eyebrows. Mongle has ABSOLUTELY NO mouth, NO smile line, NO grin, NO open mouth, and NO nose anywhere on its smooth round white face: when it speaks or reacts, ONLY its whole dome stretches and bounces a little while the lower face stays completely blank white wool. Mongle's sides stay smooth and round: no arms, hands, flippers or legs ever grow out of its body.";
 const PP = ' The felt doll-people keep exactly the same face, hair and clothes as in the start frame in every frame; their hands stay felt doll hands with five fingers.';
 const NOM = ' MONGLE is not in this shot.';
 const ST = ' No signs, no menus, no labels, no writing, no numbers anywhere. No round bokeh dots. Nothing is drawn over the picture. The camera does not move.';
 
 // [칸, 길이(초), 글, key, b판 key, 몽글 나옴]
 const clips = [
-  ['s1', 3, 'Wide shot in the felt restaurant from the start frame. ACTION: From 0 to 1 s Mongle at the table stretches its whole dome tall toward the auntie with one eager bounce as it calls her; from 1 to 2 s the auntie in the red apron smiles warmly and sets the plate of yellow rolled omelette down on the table with a small tap, saying a short cheerful word; from 2 to 3 s Mongle\'s eyes curve into happy arcs and its blush grows pink.',
+  ['s1', 3, 'Wide shot in the felt restaurant from the start frame. ACTION: From 0 to 1 s Mongle at the table stays seated solidly on its single continuous cream-stitched felt base with zero extra layers beneath its hem, gently bobbing its upper dome toward the auntie as it calls her; from 1 to 2 s the auntie in the red apron smiles warmly and sets the plate of yellow rolled omelette down on the table with a small tap, saying a short cheerful word; from 2 to 3 s Mongle\'s eyes curve into happy arcs and its blush grows pink.',
     'sets the plate of yellow rolled omelette down on the table with a small tap', 'puts the plate of yellow rolled omelette down on the table with a soft tap', true],
   ['s2', 3, 'Extreme close-up of Mongle from the start frame. ACTION: From 0 to 3 s Mongle\'s happy arc eyes stay curved, its blush glows pinker and its whole dome puffs up a little proudly and settles, swaying gently once from side to side with delight.',
     'its whole dome puffs up a little proudly and settles', 'its whole dome swells a little proudly and settles', true],
@@ -38,14 +38,14 @@ const clips = [
     'bows its whole dome very deeply and stiffly toward the phone', 'bends its whole dome very deeply and stiffly toward the phone', true],
   ['s11', 3, 'Extreme close-up of the phone screen from the start frame. ACTION: From 0 to 1.5 s the Mongolian aunt stays frozen with wide eyes while the creamy milk tea keeps pouring from her felt kettle and overflowing the bowl across the counter; from 1.5 to 3 s she suddenly bursts into a big warm laugh, eyes curving into happy arcs.' + NOM,
     'the creamy milk tea keeps pouring from her felt kettle and overflowing the bowl', 'the creamy milk tea keeps flowing from her felt kettle and spilling over the bowl', false],
-  ['s12', 3, 'Medium close shot in Mongle\'s room from the start frame. ACTION: From 0 to 1 s Mongle stretches its whole dome tall toward the phone with a big joyful bounce as it calls out, small felt tears of joy at its happy arc eyes; from 1 to 3 s on the phone screen the aunt laughs and opens her arms wide toward the camera, and Mongle sways happily from side to side.',
-    'stretches its whole dome tall toward the phone with a big joyful bounce', 'stretches its whole dome up toward the phone with a big joyful bounce', true],
+  ['s12', 3, 'Medium close shot in Mongle\'s room from the start frame. ACTION: From 0 to 1 s Mongle stays seated solidly on the beige cushion keeping its single smooth rounded felt dome and continuous cream dashed-stitch hem intact (no leg-like prongs, no jumping off the cushion), gently bobbing and swaying joyfully toward the phone as it calls out, small felt tears of joy at its happy arc eyes; from 1 to 3 s on the phone screen the aunt laughs and opens her arms wide toward the camera, and Mongle sways happily from side to side.',
+    'gently bobbing and swaying joyfully toward the phone', 'gently bobbing and swaying happily toward the phone', true],
 ];
 const 지시 = { 모델: 'M80 이모아니에요 — LAB 편 전체를 영상으로(제작 절차 lab-whole-video). 공통 글은 영상_공통글.txt 그대로', 공통: common, 클립: [] };
 const 계획 = { _예산: 200, _배우는말: [
   { 말: '저기요', 한글: '저기요!', 읽기: 'жогиё!', 뜻: 'Уучлаарай!', 초: 2.2, 칸: ['s5'], 음성: ['m5'] },
-  { 말: '선생님', 한글: '선생님!', 읽기: 'сонсэнним!', 뜻: 'Эмч ээ! / Багш аа!', 초: 2.0, 칸: ['s7'], 음성: ['m7'] },
-  { 말: '사장님', 한글: '사장님!', 읽기: 'сажанним!', 뜻: 'Дарга аа!', 초: 2.0, 칸: ['s9'], 음성: ['m9'] },
+  { 말: '선생님', 한글: '선생님!', 읽기: 'сонсэнним!', 뜻: 'Эмч ээ! / Багш аа!', 초: 2.65, 칸: ['s7'], 음성: ['m7'] },
+  { 말: '사장님', 한글: '사장님!', 읽기: 'сажанним!', 뜻: 'Дарга аа!', 초: 2.8, 칸: ['s9'], 음성: ['m9'] },
 ] };
 for (const [id, dur, text, k1, k2, mongle] of clips) {
   const 판 = 판of(id);
