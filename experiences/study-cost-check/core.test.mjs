@@ -852,3 +852,281 @@ test('[ui2 P1] 탭 복귀 자정 갱신, 조건부 장학금·TOPIK 대체 조�
   assert.match(t('en', 'heroEqual'), /base amount/i);
   assert.match(t('mn', 'proofD4', { issued: 14, held: 30 }), /банкны дансны хуулга[\s\S]*3 сарын гүйлгээний хуулгыг/);
 });
+
+// ── Slice 2: 세부 생활비 · 초기 정착비 · 결과 카드 ──
+
+const CARD_FORBIDDEN = /[·—–]/;
+const NEW_KEYS = ['extras', 'livingDetailNote', 'livingPresetLocal', 'livingPresetMetro', 'livingClear', 'housingInput', 'foodInput', 'transitInput',
+  'healthInsInput', 'settlementInput', 'settlementPlaceholder', 'settlementError', 'totalLineFull', 'totalLineSettlementOnly', 'summarySettlement',
+  'summaryEstimatedTotal', 'saveCard', 'cardSaved', 'cardShared', 'cardFailed', 'cardLabel', 'cardFactTrack', 'cardFactTopik', 'cardFactMatch',
+  'cardMatchCount', 'cardTotalLabel', 'cardOfficialOnlyLabel', 'cardFootnote'];
+const parts = (h, f, tr, hi) => ({ housingManwon: h, foodManwon: f, transitManwon: tr, healthInsManwon: hi });
+const fakeMeasureAt = (font, s) => {
+  const size = Number(/(\d+)px/.exec(font)[1]);
+  return Array.from(String(s)).reduce((w, ch) => w + (ch.codePointAt(0) > 0x2E7F ? size : size * 0.62), 0);
+};
+
+test('[S2] 새 문구는 세 언어 모두 있고 가운뎃점 · 줄표가 없으며 확정 문구 그대로다', () => {
+  for (const lang of LANGS) {
+    for (const k of NEW_KEYS) {
+      assert.ok(Object.hasOwn(STRINGS[lang], k) && STRINGS[lang][k].trim(), lang + ' ' + k);
+      assert.doesNotMatch(STRINGS[lang][k], CARD_FORBIDDEN, lang + ' ' + k);
+    }
+  }
+  assert.equal(t('ko', 'extras'), '내 예상 생활비, 초기 정착비와 은행 환율 계산');
+  assert.equal(t('ko', 'livingDetailNote'), '아래 금액은 대학 공식 비용이 아니라 본인이 넣는 예상치예요. 기숙사나 식사가 이미 포함된 과정이면 주거비나 식비를 0으로 비워 두세요.');
+  assert.equal(t('en', 'settlementError', { max: '1,000' }), 'Please enter a whole number from 0 to 1,000.');
+  assert.equal(t('mn', 'cardTotalLabel'), 'Эхний жилийн нийт зардлын баримжаа');
+  for (const lang of LANGS) assert.ok(t(lang, 'livingSumError').includes('{max}'), lang + ' livingSumError');
+  assert.equal(t('ko', 'cardSaved'), '유학 비용 확인 카드(PNG)를 저장했습니다.');
+  assert.equal(t('en', 'cardLabel'), 'SYNK PATH 60s Study Check');
+  assert.equal(t('mn', 'cardMatchCount', { n: 2 }), '2 хөтөлбөр');
+});
+
+test('[F6] 세부 네 칸: 합계 초과 뒤 다른 칸을 낮추면 네 칸을 모두 다시 읽어 화면과 상태가 같아진다(1500, 400, 200, 다시 300)', () => {
+  const raws = { housing: '', food: '', transit: '', healthIns: '' };
+  let s = normalizeState(ready());
+  const type = (k, text) => {
+    raws[k] = text;
+    const r = core.livingPartsPatch(raws, k);
+    s = normalizeState({ ...s, ...r.patch });
+    return r;
+  };
+  assert.equal(type('housing', '1500').over, false);
+  assert.equal(s.livingManwon, 1500);
+  assert.equal(type('food', '400').over, false);
+  assert.equal(s.livingManwon, 1900);
+  // 교통 200은 합 2,100이라 받지 않고 합계 오류를 띄운다(상태는 1,900 그대로)
+  const over = type('transit', '200');
+  assert.equal(over.over, true);
+  assert.equal(s.transitManwon, null);
+  assert.equal(s.livingManwon, 1900);
+  // 식비를 300으로 낮추면 화면에 남은 교통 200까지 함께 받아 2,000이 된다
+  const back = type('food', '300');
+  assert.equal(back.over, false);
+  assert.deepEqual([s.housingManwon, s.foodManwon, s.transitManwon, s.healthInsManwon], [1500, 300, 200, null]);
+  assert.equal(s.livingManwon, core.MAX_LIVING_MANWON);
+  // 틀린 글은 그 칸만 비우고 알린다, 네 칸을 모두 지우면 합도 비운다
+  const bad = type('healthIns', '1,0');
+  assert.equal(bad.invalid.healthIns, true);
+  assert.equal(s.livingManwon, 2000);
+  for (const k of Object.keys(raws)) type(k, '');
+  assert.equal(s.livingManwon, null);
+});
+
+test('[S2] 세부 네 칸의 합이 월 생활비가 되고 상한에서 자르며, 틀린 세부 값은 버린다', () => {
+  const s = normalizeState({ ...ready(), ...parts(20, 25, 10, 10), livingManwon: 999 });
+  assert.equal(s.livingManwon, 65);
+  assert.equal(core.sumLivingParts(s), 65);
+  // 한 칸만 적어도 그 값이 합이다(나머지 빈칸은 0으로 셈하되 null로 남긴다)
+  const one = normalizeState({ ...ready(), foodManwon: 30 });
+  assert.equal(one.livingManwon, 30);
+  assert.equal(one.housingManwon, null);
+  // 합이 상한을 넘으면 말없이 자르지 않는다: 넘침을 알리고, 저장값이면 세부 칸과 월 생활비를 함께 비운다
+  assert.equal(core.isLivingSumOver(parts(1500, 600, 0, 0)), true);
+  assert.equal(core.sumLivingParts(parts(1500, 600, 0, 0)), null);
+  const over = normalizeState({ ...ready(), ...parts(1500, 600, 0, 0) });
+  assert.equal(over.livingManwon, null);
+  assert.deepEqual(core.LIVING_PARTS.map((k) => over[k + 'Manwon']), [null, null, null, null]);
+  assert.equal(core.isLivingSumOver(parts(1500, 500, 0, 0)), false);
+  assert.equal(normalizeState({ ...ready(), ...parts(1500, 500, 0, 0) }).livingManwon, core.MAX_LIVING_MANWON);
+  for (const bad of [-1, 2.5, '20', NaN, core.MAX_LIVING_MANWON + 1]) {
+    assert.equal(normalizeState({ ...ready(), housingManwon: bad }).housingManwon, null, String(bad));
+  }
+  const r = evaluate(s, { now: NOW });
+  const jj = r.programs.find((x) => x.id === 'jj-ug');
+  assert.equal(jj.livingYear, 65 * 10000 * 12);
+  assert.equal(jj.myTotal, jj.costs.total + 7800000);
+  // 대학 공개 비용 합계는 내 예상치로 바뀌지 않는다
+  assert.equal(jj.costs.total, evaluate(ready(), { now: NOW }).programs.find((x) => x.id === 'jj-ug').costs.total);
+});
+
+test('[S2] 초기 정착비는 한 번만 더하고 생활비와 함께면 전체 줄, 정착비만이면 정착비 줄을 쓴다', () => {
+  const both = evaluate({ ...ready(), livingManwon: 65, settlementManwon: 150 }, { now: NOW });
+  const jj = both.programs.find((x) => x.id === 'jj-ug');
+  assert.equal(jj.settlementWon, 1500000);
+  assert.equal(both.settlementWon, 1500000);
+  assert.equal(jj.myTotal, jj.costs.total + 7800000 + 1500000);
+  const w = (n) => n.toLocaleString('en-US');
+  assert.equal(livingLine(jj, 'ko'), `대학 공개 비용 ${w(jj.costs.total)}원 + 내 예상 12개월 생활비 7,800,000원 + 초기 정착비 1,500,000원 = 내 첫 해 예상 총비용 ${w(jj.myTotal)}원`);
+  assert.match(livingLine(jj, 'en'), /^Published university costs ₩[\d,]+ \+ your 12-month living ₩7,800,000 \+ initial setup ₩1,500,000 = your estimated first-year total ₩[\d,]+$/);
+  assert.match(livingLine(jj, 'mn'), /12 сарын амьжиргаа ₩7,800,000 \+ эхний суурьших зардал ₩1,500,000/);
+  const summary = buildSummary(both, 'ko');
+  assert.match(summary, /예상 월 생활비: 650,000원/);
+  assert.match(summary, /예상 초기 정착비: 1,500,000원/);
+  assert.ok(summary.includes(livingLine(jj, 'ko')));
+  const only = evaluate({ ...ready(), settlementManwon: 150 }, { now: NOW });
+  const o = only.programs.find((x) => x.id === 'jj-ug');
+  assert.equal(o.livingYear, null);
+  assert.equal(o.myTotal, o.costs.total + 1500000);
+  assert.equal(livingLine(o, 'ko'), `대학 공개 비용 ${w(o.costs.total)}원 + 내 예상 초기 정착비 1,500,000원 = 내 첫 해 예상 총비용 ${w(o.myTotal)}원`);
+  assert.doesNotMatch(buildSummary(only, 'ko'), /예상 월 생활비/);
+  assert.equal(normalizeState({ ...ready(), settlementManwon: core.MAX_SETTLEMENT_MANWON }).settlementManwon, 5000);
+  assert.equal(normalizeState({ ...ready(), settlementManwon: 5001 }).settlementManwon, null);
+  assert.equal(core.MAX_SETTLEMENT_MANWON, 5000);
+});
+
+test('[S2] 월 생활비 총액만 적은 예전 상태는 그대로 보존된다(세부 칸 null, 정착비 null, 예전 줄)', () => {
+  const s = normalizeState({ ...ready(), livingManwon: 80 });
+  assert.equal(s.livingManwon, 80);
+  for (const k of ['housingManwon', 'foodManwon', 'transitManwon', 'healthInsManwon', 'settlementManwon']) assert.equal(s[k], null, k);
+  const r = evaluate(s, { now: NOW });
+  for (const x of r.programs) {
+    assert.equal(x.settlementWon, null);
+    assert.equal(x.myTotal, x.costs.total + 9600000);
+    assert.match(livingLine(x, 'ko'), /^대학 공개 비용 .+ \+ 내가 입력한 12개월 생활비 9,600,000원 = 내 예상 합계 /);
+  }
+  assert.doesNotMatch(buildSummary(r, 'ko'), /초기 정착비/);
+  // 예전 세션에 저장된 값(새 칸이 아예 없음)도 그대로 읽는다
+  const map = new Map([[STORAGE_KEY, JSON.stringify({ ...ready(), livingManwon: 80, lang: 'ko' })]]);
+  const store = createStore(() => ({ setItem: (k, v) => map.set(k, v), getItem: (k) => map.get(k) ?? null, removeItem: (k) => map.delete(k) }));
+  assert.equal(store.load().livingManwon, 80);
+  assert.equal(store.load().settlementManwon, null);
+});
+
+test('[S2] 0만 원 입력과 빈칸(null)을 나눈다', () => {
+  const zero = evaluate({ ...ready(), settlementManwon: 0 }, { now: NOW });
+  assert.ok(zero.programs.every((x) => x.settlementWon === 0 && x.myTotal === x.costs.total));
+  assert.match(livingLine(zero.programs[0], 'ko'), /내 예상 초기 정착비 0원/);
+  assert.match(buildSummary(zero, 'ko'), /예상 초기 정착비: 0원/);
+  const none = evaluate(ready(), { now: NOW });
+  assert.ok(none.programs.every((x) => x.settlementWon === null && x.myTotal === null && livingLine(x, 'ko') === null));
+  const zeroPart = normalizeState({ ...ready(), housingManwon: 0 });
+  assert.equal(zeroPart.livingManwon, 0);
+  assert.equal(zeroPart.housingManwon, 0);
+  assert.equal(normalizeState({ ...ready(), ...parts(null, null, null, null) }).livingManwon, null);
+});
+
+test('[S2] 참고 프리셋은 손님이 고치는 값이고 지방 월 65 · 초기 150, 수도권 월 90 · 초기 250이며 비우기는 모두 null', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(core.LIVING_PRESETS)), {
+    local: { housing: 20, food: 25, transit: 10, healthIns: 10, settlement: 150 },
+    metro: { housing: 40, food: 30, transit: 10, healthIns: 10, settlement: 250 }
+  });
+  const local = normalizeState({ ...ready(), ...core.presetPatch('local') });
+  assert.equal(local.livingManwon, 65);
+  assert.equal(local.settlementManwon, 150);
+  const metro = normalizeState({ ...ready(), ...core.presetPatch('metro') });
+  assert.equal(metro.livingManwon, 90);
+  assert.equal(metro.settlementManwon, 250);
+  // 프리셋 뒤에 한 칸을 고치면 합이 따라간다
+  assert.equal(normalizeState({ ...metro, housingManwon: 55 }).livingManwon, 105);
+  assert.deepEqual(core.presetPatch('nope'), {});
+  const cleared = normalizeState({ ...metro, ...core.clearEstimatesPatch() });
+  for (const k of ['livingManwon', 'housingManwon', 'foodManwon', 'transitManwon', 'healthInsManwon', 'settlementManwon']) assert.equal(cleared[k], null, k);
+  // 프리셋 금액은 화면 원천에서 대학 자료(generated)가 아니라 core.mjs의 참고값 한 곳에만 있다
+  assert.match(t('ko', 'livingPresetLocal'), /월 65만, 초기 150만/);
+  assert.match(t('ko', 'livingPresetMetro'), /월 90만, 초기 250만/);
+});
+
+test('[S2] 결과 카드: ko · en · mn 모델이 유효하고 금지 문자 · 개인정보가 없으며 내 예상치와 대학 공개 비용 범위를 나눈다', async () => {
+  const card = await import('./share-card.mjs');
+  const cases = [
+    ready(), ready({ track: 'language', topik: 0, fundsManwon: 800 }), ready({ fundsManwon: 500, region: 'metro' }),
+    { ...ready(), livingManwon: 65, settlementManwon: 150 }, { ...ready(), settlementManwon: 0 }, { ...ready(), ...parts(40, 30, 10, 10) },
+    { ...ready(), openOnly: true, livingManwon: 90 }
+  ];
+  for (const st of cases) {
+    const r = evaluate(st, { now: NOW });
+    const mine = r.programs.some((x) => x.myTotal !== null);
+    for (const lang of LANGS) {
+      const m = card.buildShareCardModel(r, lang);
+      assert.ok(m, lang + JSON.stringify(st));
+      assert.equal(m.width, 1080);
+      assert.equal(m.height, 1350);
+      assert.equal(m.fileName, 'synk-study-check-result.png');
+      assert.equal(m.url, 'synk.im/study-abroad/check/');
+      assert.equal(m.label, t(lang, 'cardLabel'));
+      assert.equal(m.note, t(lang, 'cardFootnote').replace(/\s*[·—–]\s*/g, ', '));
+      assert.deepEqual(m.facts.map(([k]) => k), [t(lang, 'cardFactTrack'), t(lang, 'cardFactTopik'), t(lang, 'cardFactMatch')]);
+      assert.equal(m.facts[2][1], t(lang, card.matchCountKey(r.groups.fit.length, lang), { n: r.groups.fit.length }));
+      assert.equal(m.footLabel, t(lang, !mine ? 'cardOfficialOnlyLabel' : r.settlementWon !== null ? 'cardTotalLabel' : 'cardLivingTotalLabel'));
+      assert.equal(m.estimated, mine);
+      const text = JSON.stringify(m);
+      assert.doesNotMatch(text, CARD_FORBIDDEN, lang);
+      for (const k of ['email', 'memo', 'phone', 'name', 'fxRate', 'state']) assert.ok(!Object.hasOwn(m, k), k);
+      const { ops, bottom } = card.planShareCard(m, fakeMeasureAt);
+      assert.ok(bottom <= card.CONTENT_BOTTOM, `${lang} 본문 넘침 ${bottom}`);
+      for (const op of ops.filter((o) => o.kind === 'text')) {
+        assert.doesNotMatch(op.text, CARD_FORBIDDEN);
+        assert.ok(fakeMeasureAt(op.font, op.text) <= op.box.width + 0.5, `${lang} 칸 넘침: ${op.text}`);
+      }
+    }
+  }
+  // 범위: 대학 공개 비용만이면 costs.total의 최소 ~ 최대, 내 예상치가 있으면 myTotal의 최소 ~ 최대
+  const off = evaluate(ready(), { now: NOW });
+  const totals = [...off.groups.fit, ...off.groups.review].map((x) => x.costs.total);
+  const rangeOff = card.cardCostRange(off);
+  assert.deepEqual([rangeOff.mine, rangeOff.min, rangeOff.max], [false, Math.min(...totals), Math.max(...totals)]);
+  const on = evaluate({ ...ready(), livingManwon: 65, settlementManwon: 150 }, { now: NOW });
+  const rangeOn = card.cardCostRange(on);
+  assert.equal(rangeOn.mine, true);
+  assert.equal(rangeOn.min, Math.min(...totals) + 7800000 + 1500000);
+  // 영어 과정 수는 1개면 단수
+  assert.equal(t('en', card.matchCountKey(1, 'en'), { n: 1 }), '1 program');
+  assert.equal(t('en', card.matchCountKey(2, 'en'), { n: 2 }), '2 programs');
+  assert.equal(t('ko', card.matchCountKey(1, 'ko'), { n: 1 }), '1개 과정');
+  const oneFit = { ...off, groups: { ...off.groups, fit: off.groups.fit.slice(0, 1) } };
+  assert.equal(card.buildShareCardModel(oneFit, 'en').facts[2][1], '1 program');
+  // 범위 이름은 화면 줄과 같은 말: 생활비만이면 livingLine의 「내 예상 합계」, 정착비까지면 「내 첫 해 예상 총비용」
+  const livingOnly = evaluate({ ...ready(), livingManwon: 65 }, { now: NOW });
+  assert.equal(card.buildShareCardModel(livingOnly, 'ko').footLabel, '내 예상 합계 범위');
+  assert.ok(core.livingLine(livingOnly.programs.find((x) => x.myTotal !== null), 'ko').includes('내 예상 합계'));
+  assert.equal(card.buildShareCardModel(on, 'ko').footLabel, '내 첫 해 예상 총비용 범위');
+  assert.ok(core.livingLine(on.programs.find((x) => x.myTotal !== null), 'ko').includes('내 첫 해 예상 총비용'));
+  // myTotal이 null인 과정이 섞여도 0원이나 NaN을 내지 않는다
+  const mixed = { programs: [{ myTotal: null, costs: { total: 5000000 } }, { myTotal: 9000000, costs: { total: 7000000 } }, { myTotal: null, costs: null }] };
+  assert.deepEqual(card.cardCostRange(mixed), { mine: true, min: 5000000, max: 9000000 });
+  assert.equal(card.cardCostRange({ programs: [{ myTotal: null, costs: null }] }), null);
+  // 자금이 비면 카드를 만들지 않는다
+  assert.equal(card.buildShareCardModel(evaluate(ready({ fundsManwon: null }), { now: NOW }), 'ko'), null);
+  assert.equal(card.buildShareCardModel(off, 'fr'), null);
+  // 몽골어 카드는 키릴 글자를 담고 글꼴 목록은 이 화면 글꼴 뒤에 SUIT, Inter Tight, 시스템 산세리프로 내려간다
+  assert.match(JSON.stringify(card.buildShareCardModel(off, 'mn')), /[Ѐ-ӿ]/);
+  assert.equal(card.CARD_FONT_FAMILY, '"Study SUIT", "Study Inter Tight", SUIT, "Inter Tight", sans-serif');
+  assert.deepEqual(card.CARD_COLORS, { bg: '#0B0B0B', ink: '#FFFFFF', gold: '#FED027', muted: '#A8A8A8', hair: 'rgba(255,255,255,0.18)' });
+});
+
+test('[S2] 화면 원천: ?v=11 통일, canonical · JSON-LD, 카드 단추는 자금이 비면 막히고 서버로 보내지 않으며, 예상치 위에 공식 금액 아님 안내', () => {
+  const app = readText('app.js');
+  const html = readText('index.html');
+  const card = readText('share-card.mjs');
+  const coreSrc = readText('core.mjs');
+  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=11">/);
+  assert.match(html, /<script type="module" src="\.\/app\.js\?v=11"><\/script>/);
+  for (const [f, src] of [['app.js', app], ['core.mjs', coreSrc], ['share-card.mjs', card]]) {
+    for (const m of src.matchAll(/from '(\.\/[^']+)'/g)) {
+      if (m[1].startsWith('./generated/')) assert.doesNotMatch(m[1], /\?v=/, f + ' ' + m[1]);
+      else assert.match(m[1], /\?v=11$/, f + ' ' + m[1]);
+    }
+  }
+  assert.match(app, /^import \{ buildShareCardModel, saveShareCard \} from '\.\/share-card\.mjs\?v=11';$/m);
+  assert.match(html, /<link rel="canonical" href="https:\/\/synk\.im\/study-abroad\/check\/">/);
+  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
+  const byType = Object.fromEntries(ld['@graph'].map((x) => [x['@type'], x]));
+  assert.deepEqual(byType.WebApplication.inLanguage, ['ko', 'en', 'mn']);
+  assert.equal(byType.WebApplication.isAccessibleForFree, true);
+  assert.equal(byType.WebApplication.url, 'https://synk.im/study-abroad/check/');
+  assert.ok(byType.Organization);
+  assert.match(app, /id: 'btn-card', class: 'cta-card', 'data-key': 'card', disabled: noFunds,/);
+  assert.match(app, /id: 'card-note', class: [^\n]*role: 'status', 'aria-live': 'polite'/);
+  // 세부 생활비는 한 칸을 고칠 때마다 네 칸을 모두 다시 읽고(livingPartsPatch), 합계가 상한을 넘을 때만 #living-err에 합계 오류를 띄운다
+  assert.match(app, /id: 'living-err', class: 'err'/);
+  assert.match(app, /L\(over \? 'livingSumError' : 'livingError', livingMax\)/);
+  assert.match(app, /const raws = Object\.fromEntries\(LIVING_PARTS\.map\(\(p\) => \[p, partInputs\[p\]\.value\]\)\);/);
+  assert.match(app, /const \{ patch, over, invalid \} = livingPartsPatch\(raws, k\);/);
+  assert.match(app, /livingErr\.hidden = !over;/);
+  assert.match(app, /async function doSaveCard\(\) \{\n {2}if \(state\.fundsManwon === null \|\| cardBusy\) return;/);
+  assert.doesNotMatch(card, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage/);
+  // 내 예상치 묶음은 「대학 공식 금액 아님」 안내가 맨 위에 온다
+  const est = app.slice(app.indexOf("el('div', { class: 'estimates'"));
+  assert.ok(est.indexOf("L('livingDetailNote')") < est.indexOf('presets') && est.indexOf('presets') < est.indexOf('partBlocks'));
+  // 총액 칸을 직접 고치면 세부 칸을 비운다
+  assert.match(app, /patch\[k \+ 'Manwon'\] = null;\n {6}partInputs\[k\]\.value = '';/);
+  const css = readText('style.css');
+  assert.match(css, /\.cta-card\{[^}]*border:1px solid #0b0b0b;border-radius:var\(--r-md\)/);
+  assert.match(css, /\.cta-card\{[^}]*background:#ffffff;color:#0b0b0b;/);
+  assert.match(css, /\.cta-card:hover,\.cta-card:focus-visible\{background:#FED027;border-color:#0b0b0b;color:#0b0b0b\}/);
+  // 월 세부 4칸은 2×2 대칭 격자(좁은 휴대폰 1열)
+  assert.match(css, /\.parts\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /@media \(max-width:359px\)\{\.parts\{grid-template-columns:minmax\(0,1fr\)\}\}/);
+});

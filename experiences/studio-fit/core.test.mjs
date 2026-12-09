@@ -397,7 +397,7 @@ test('저장: 결과 화면으로 저장됐어도 고른 값이 모자라면 고
 });
 
 test('공개 화면 소스에 런칭가 · 월 묶음 · 확정 약속 · 제작 도구 이름 · 금지 표현 · 로컬 경로가 없다', () => {
-  const files = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'style.css'];
+  const files = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'style.css', 'share-card.mjs'];
   const banned = [
     /4\.9만/, /39만/, /89만/, /199만/, /89만\s*\/\s*월/, /월\s*89만/, /\/\s*월/, /월 묶음/, /크몽/, /런칭/,
     /납기/, /\d+\s*일\s*(안에|이내|만에)/, /수정\s*\d+\s*회/, /무제한 수정/, /확정 견적/, /보장/,
@@ -412,8 +412,10 @@ test('공개 화면 소스에 런칭가 · 월 묶음 · 확정 약속 · 제작
     let text = fs.readFileSync(path.join(HERE, f), 'utf8');
     // 진단서 규칙 표는 손님 글에서 「보장」 같은 표현을 찾아 알려 주는 쪽이라 그 낱말을 담는다. 공식 브랜드 SVG 로고·파비콘 파일 경로와 JSON-LD 조직 로고 PNG 주소만 제외하고 고객 문구의 SVG · PNG 언급은 막는다
     if (f === 'audit.mjs') text = text.replace(/보장/g, '');
+    // 결과 카드: 네온 확정 저장 안내(「결과 카드(PNG)」)와 파일 형식(image/png, .png)만 PNG를 쓴다
+    text = text.replace(/광고 진단 결과 카드\(PNG\)를 저장했습니다\./g, '').replace(/image\/png|result\.png|카드\(PNG\)/g, '');
     text = text.replace(/\.\/assets\/brand\/(?:synk-master-dark|favicon)\.svg/g, '').replace(/type="image\/svg\+xml"/g, '');
-    text = text.replace(/"logo":"https:\/\/synk\.im\/assets\/favicon-synk-20260919-32\.png"/g, '');
+    text = text.replace(/"logo":\s*"https:\/\/synk\.im\/assets\/favicon-synk-20260919-32\.png"/g, '');
     for (const re of banned) assert.ok(!re.test(text), `${f}: ${re}`);
   }
   // 정가 숫자는 지금 판매가 다섯 가지 밖의 「만원」을 쓰지 않는다
@@ -632,7 +634,7 @@ test('CA7 · CA8 · CA10 · CA11 · CA12 · GA9 · CA14: 보내는 중 초점 ·
   assert.match(css, /\.primary\[aria-disabled="true"\]/);
   assert.match(app, /raw\.textContent = text; raw\.hidden = false; selectNode\(raw\);/);
   for (const [f, text] of [['app.js', app], ['core.mjs', core]]) {
-    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=4$/, `${f}: ${m[1]}`);
+    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=5$/, `${f}: ${m[1]}`);
   }
   for (const word of ['조심할 표현', '강점 ']) assert.ok(!app.includes(word) && !buildLocalAudit({ productName: 'a', productText: '바삭해요 최고' }).summary.includes(word), word);
 });
@@ -897,22 +899,22 @@ test('recommend(): 갈래 · 올릴 곳 · 예산만으로 결정표의 1순위 
   assert.equal(recommend(null), null);
 });
 
-test('캐시 버전 ?v=4: app.js는 core.mjs?v=4에서 예전 판 이름만 읽고, 승계 모듈 handoff.mjs?v=4을 정적으로 읽는다(변수 동적 import 없음)', () => {
+test('캐시 버전 ?v=5: app.js는 core.mjs?v=5에서 예전 판 이름만 읽고, 승계 모듈 handoff.mjs?v=5을 정적으로 읽는다(변수 동적 import 없음)', () => {
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
   const OLD_CORE = ['cleanPick', 'isComplete', 'isDimBudget', 'resultOf', 'memoOf', 'makeStore', 'whatLabel', 'labelOf', 'auditRequestText', 'requestUrlOf'];
-  const m = /import \{([^}]*)\} from '\.\/core\.mjs\?v=4';/.exec(app);
+  const m = /import \{([^}]*)\} from '\.\/core\.mjs\?v=5';/.exec(app);
   assert.ok(m);
   for (const name of m[1].split(',').map((x) => x.trim()).filter(Boolean)) assert.ok(OLD_CORE.includes(name), `예전 core.mjs에 없는 이름: ${name}`);
   assert.ok(!/HANDOFF_MODULE/.test(app) && !/import\(/.test(app), '변수 동적 import를 쓰지 않는다');
-  assert.match(app, /import \{[^}]*HANDOFF_REDEEM_URL[^}]*\} from '\.\/handoff\.mjs\?v=4';/);
+  assert.match(app, /import \{[^}]*HANDOFF_REDEEM_URL[^}]*\} from '\.\/handoff\.mjs\?v=5';/);
   assert.match(app, /window\.history\.replaceState\(window\.history\.state, '', cleanHandoffUrl\(snap\)\)/);
   assert.ok(!/pathname \+ window\.location\.hash/.test(app), '검색 칸 전체(utm_*)를 지우던 정리 방식은 쓰지 않는다');
   const mod = fs.readFileSync(path.join(HERE, 'handoff.mjs'), 'utf8');
-  assert.match(mod, /^import \* as core from '\.\/core\.mjs\?v=4';$/m);
+  assert.match(mod, /^import \* as core from '\.\/core\.mjs\?v=5';$/m);
   assert.ok(!/import \{[^}]*\} from '\.\/core\.mjs/.test(mod), 'core에서 이름을 꺼내 읽지 않는다(예전 판이면 SyntaxError)');
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=4">/);
-  assert.match(html, /<script type="module" src="\.\/app\.js\?v=4"><\/script>/);
+  assert.match(html, /<link rel="stylesheet" href="\.\/style\.css\?v=5">/);
+  assert.match(html, /<script type="module" src="\.\/app\.js\?v=5"><\/script>/);
   assert.ok(!/(app\.js|style\.css)\?v=2/.test(html));
 });
 
@@ -1047,19 +1049,19 @@ test('8. 실제 공개사본.mjs로 /studio/fit/ 공개 사본을 임시 폴더�
   const 출력 = path.join(dir, 'out');
   const made = 공개사본({ 원본: HERE, 기준: path.join(ROOT, 'tools/사이트방문/site-visit-scope.json'), 경로: '/studio/fit/', 출력 });
   const 화면 = path.join(made, 'studio/fit');
-  for (const f of ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'core-action.mjs']) assert.ok(fs.existsSync(path.join(화면, f)), f);
+  for (const f of ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'core-action.mjs', 'share-card.mjs']) assert.ok(fs.existsSync(path.join(화면, f)), f);
   assert.deepEqual(fs.readFileSync(path.join(화면, 'handoff.mjs')), fs.readFileSync(path.join(HERE, 'handoff.mjs')));
-  assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=4"/);
+  assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=5"/);
 });
 
-test('8. 캐시 ?v=4 일괄: index.html의 app.js · style.css, app.js · core.mjs · handoff.mjs의 모듈 주소가 모두 ?v=4', () => {
+test('8. 캐시 ?v=5 일괄: index.html의 app.js · style.css, app.js · core.mjs · handoff.mjs의 모듈 주소가 모두 ?v=5', () => {
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  for (const m of html.matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css)[^"]*)"/g)) assert.match(m[1], /\?v=4$/, m[1]);
+  for (const m of html.matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css)[^"]*)"/g)) assert.match(m[1], /\?v=5$/, m[1]);
   for (const f of ['app.js', 'core.mjs', 'handoff.mjs']) {
     const text = fs.readFileSync(path.join(HERE, f), 'utf8');
     const refs = [...text.matchAll(/from '(\.\/[^']+)'/g)].map((m) => m[1]);
     assert.ok(refs.length, f);
-    for (const r of refs) assert.match(r, /\?v=4$/, `${f}: ${r}`);
+    for (const r of refs) assert.match(r, /\?v=5$/, `${f}: ${r}`);
   }
 });
 
@@ -1073,4 +1075,96 @@ test('9. 라디오 방향키: 진단 화면처럼 초점 + 실제 선택 + aria-
   assert.match(choose, /if \(!fromArrow && state\.screen === 'pick' && !wasComplete && isComplete\(state\.pick\)\)/);
   assert.match(choose, /if \(!fromArrow && state\.screen === 'pick' && before\[key\] === id && isComplete\(before\)\) \{[\s\S]*renderResult\(true\);/);
   assert.match(app, /'aria-checked': on \? 'true' : 'false'/);
+});
+
+// ── Slice 2: 결과 카드(PNG) 모델 · 배치 · 화면 연결 ──
+
+/** Node 시험용 글자 너비: 한글 · 전각은 글자 크기만큼, 그 밖은 0.6배(실제 글꼴보다 넉넉하게 잰다) */
+const fakeMeasureAt = (font, s) => {
+  const size = Number(/(\d+)px/.exec(font)[1]);
+  return Array.from(String(s)).reduce((w, ch) => w + (ch.codePointAt(0) > 0x2E7F ? size : size * 0.6), 0);
+};
+const CARD_FORBIDDEN = /[·—–]/;
+const CARD_PRIVATE_KEYS = ['email', 'mail', 'memo', 'productName', 'productText', 'pageUrl', 'marketingConsent', 'website', 'draft', 'audit', 'sourceHandoffCode', 'code'];
+
+function everyPick() {
+  const out = [];
+  for (const cat of CATEGORIES.map((x) => x.id)) {
+    const inds = cat === 'product' ? INDUSTRIES.map((x) => x.id) : ['etc'];
+    for (const ind of inds) for (const place of PLACES.map((x) => x.id)) for (const budget of BUDGETS.map((x) => x.id)) for (const feel of FEELS.map((x) => x.id)) {
+      out.push({ cat, ind, place, budget, feel });
+    }
+  }
+  return out;
+}
+
+test('결과 카드: 80개 조합(갈래 4 × 올릴 곳 4 × 정가 있는 예산 5) 모두 유효한 모델이고 금지 문자 · 개인정보가 없다', async () => {
+  const card = await import('./share-card.mjs');
+  const base = new Set();
+  let n = 0;
+  for (const pick of everyPick()) {
+    const r = resultOf(pick);
+    assert.ok(r, JSON.stringify(pick));
+    if (pick.budget !== 'unknown') base.add(`${pick.cat}:${pick.place}:${pick.budget}`);
+    // 진단서 입력값과 이메일이 결과에 섞여 들어와도 카드 모델에는 옮기지 않는다
+    const m = card.buildShareCardModel({ ...r, email: 'a@b.co', memo: memoOf(r), audit: { productName: '비밀 제품', email: 'a@b.co' } });
+    assert.ok(m, JSON.stringify(pick));
+    n += 1;
+    assert.equal(m.width, 1080);
+    assert.equal(m.height, 1350);
+    assert.equal(m.fileName, 'synk-studio-fit-result.png');
+    assert.equal(m.label, 'SYNK PULSE 60초 광고 진단');
+    assert.equal(m.url, 'synk.im/studio/fit/');
+    assert.equal(m.note, '로그인 없이 4가지 선택으로 확인한 맞춤 광고 방향');
+    assert.equal(m.footLabel, '추천 구성 기준');
+    assert.deepEqual(m.facts.map(([k]) => k), ['알릴 대상', '게시 채널', '예산 범위']);
+    assert.ok(m.subtitle.startsWith('대안 구성 '));
+    assert.ok(m.title && m.subtitle && m.footValue && m.facts.every(([, v]) => v));
+    assert.ok(m.footValue.includes(r.main.price));
+    assert.ok(m.subtitle.includes(r.alt.price));
+    const text = JSON.stringify(m);
+    assert.doesNotMatch(text, CARD_FORBIDDEN, JSON.stringify(pick));
+    assert.ok(!text.includes('a@b.co') && !text.includes('비밀 제품') && !text.includes('준비 메모'), '개인 입력값 없음');
+    assert.deepEqual(Object.keys(m).sort(), ['facts', 'fileName', 'footLabel', 'footValue', 'height', 'label', 'note', 'subtitle', 'title', 'url', 'width']);
+    for (const k of CARD_PRIVATE_KEYS) assert.ok(!Object.hasOwn(m, k), k);
+    const { ops, bottom } = card.planShareCard(m, fakeMeasureAt);
+    assert.ok(bottom <= card.CONTENT_BOTTOM, `본문이 아래 구분선을 넘지 않는다: ${bottom}`);
+    for (const op of ops.filter((o) => o.kind === 'text')) {
+      assert.doesNotMatch(op.text, CARD_FORBIDDEN);
+      assert.ok(fakeMeasureAt(op.font, op.text) <= op.box.width + 0.5, `칸 넘침: ${op.text}`);
+      assert.ok(op.x >= card.CARD_PAD && op.y >= 0 && op.y < 1350);
+    }
+  }
+  assert.equal(base.size, 80);
+  assert.ok(n >= 80);
+  assert.equal(card.buildShareCardModel(null), null);
+  assert.equal(card.buildShareCardModel({ pick: {} }), null);
+  assert.equal(card.cleanCardText('가 · 나 — 다–라'), '가, 나, 다, 라');
+  assert.deepEqual(card.CARD_COLORS, { bg: '#0B0B0B', ink: '#FFFFFF', gold: '#FED027', muted: '#A8A8A8', hair: 'rgba(255,255,255,0.18)' });
+});
+
+test('결과 카드: 서버로 보내지 않고 화면은 저장 · 공유 · 실패 안내를 상태 칸으로 알리며 doCopy 꼴은 그대로다', () => {
+  const src = fs.readFileSync(path.join(HERE, 'share-card.mjs'), 'utf8');
+  assert.doesNotMatch(src, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage/);
+  assert.match(src, /^import \{[^}]*\} from '\.\/data\.mjs\?v=5';$/m);
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  assert.match(app, /^import \{ buildShareCardModel, saveShareCard \} from '\.\/share-card\.mjs\?v=5';$/m);
+  for (const s of ['결과 카드 저장하기', '광고 진단 결과 카드(PNG)를 저장했어요.', '광고 진단 결과 카드를 공유했어요.',
+    '이 브라우저에서는 카드 이미지를 저장하지 못했어요. 위 준비 메모 복사를 이용해 주세요.']) assert.ok(app.includes(`'${s}'`), s);
+  assert.match(app, /id: 'card-note', class: 'copy-note', role: 'status', 'aria-live': 'polite'/);
+  assert.match(fitFnBody(app, 'doCopy'), /const ok = await copyText\(memoText\);\n {2}if \(ok\) \{[\s\S]*\} else \{/);
+  const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
+  assert.match(html, /<link rel="canonical" href="https:\/\/synk\.im\/studio\/fit\/">/);
+  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
+  const byType = Object.fromEntries(ld['@graph'].map((x) => [x['@type'], x]));
+  assert.equal(byType.WebApplication.name, '내 가게 60초 광고 진단');
+  assert.equal(byType.WebApplication.url, 'https://synk.im/studio/fit/');
+  assert.equal(byType.WebApplication.inLanguage, 'ko');
+  assert.equal(byType.WebApplication.isAccessibleForFree, true);
+  assert.equal(byType.Service.name, 'SYNK PULSE 광고 제작');
+  assert.ok(byType.Organization);
+  const css = fs.readFileSync(path.join(HERE, 'style.css'), 'utf8');
+  assert.match(css, /\.card-save \{[^}]*border: 1px solid #0b0b0b; border-radius: 8px;/);
+  assert.match(css, /\.card-save:not\(\[aria-busy="true"\]\):hover \{ background: #FED027;/);
+  assert.match(css, /\.card-save:not\(\[aria-busy="true"\]\):focus-visible \{ background: #FED027; border-color: #0b0b0b; color: #0b0b0b; \}/);
 });

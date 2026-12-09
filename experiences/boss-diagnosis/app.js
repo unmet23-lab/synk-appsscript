@@ -58,7 +58,9 @@ function top() {
   return h('header', { class: 'top' },
     h('a', { class: 'brand', href: '/', 'aria-label': 'SYNK' },
       h('img', { src: '/assets/v13/img/synk-master-dark.svg', alt: 'SYNK', width: '97', height: '24', decoding: 'async' })),
-    h('a', { class: 'top-link', href: '/studio/fit/' }, COPY.quoteLink));
+    h('span', { class: 'top-links' },
+      h('a', { class: 'top-link', href: '/studio/fit/' }, COPY.quoteLink),
+      h('a', { class: 'top-link lang', href: '/en/diagnosis/', hreflang: 'en', lang: 'en' }, 'EN')));
 }
 
 function focusTitle(id) {

@@ -533,13 +533,13 @@ test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 
   assert.ok(!/box-shadow|text-shadow|drop-shadow/.test(css.slice(css.indexOf('/* Wave 4B'))), 'Wave 4B 규칙에 그림자 없음');
 });
 
-test('Wave 4B lando.css 해시: 35쪽 모두 같은 ?v=가 lando.css의 CRLF SHA-256 앞 12자', async () => {
+test('Wave 4B lando.css 해시: 40쪽 모두 같은 ?v=가 lando.css의 CRLF SHA-256 앞 12자', async () => {
   const { createHash } = await import('node:crypto');
   const lf = fs.readFileSync(path.join(PUBLIC, 'assets/v13/lando.css'), 'utf8').replace(/\r\n/g, '\n');
   const h = createHash('sha256').update(lf.replace(/\n/g, '\r\n'), 'utf8').digest('hex').slice(0, 12);
   const files = [];
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name === 'index.html') files.push(p); } })(PUBLIC);
   const linked = files.filter((f) => fs.readFileSync(f, 'utf8').includes('/assets/v13/lando.css?v='));
-  assert.equal(linked.length, 35);
+  assert.equal(linked.length, 40);
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });

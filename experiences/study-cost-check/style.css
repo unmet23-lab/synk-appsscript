@@ -1,5 +1,5 @@
 /* 유학 60초 확인 — SYNK Flagship Design Floor (Pure Black #0b0b0b ↔ Pure White #ffffff, 1px hairlines, #fed027 hover) */
-@font-face{font-family:'Study SUIT';src:url(./assets/suit-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+1100-11FF,U+3000-303F,U+3130-318F,U+A960-A97F,U+AC00-D7A3,U+D7B0-D7FF,U+FF00-FFEF}
+@font-face{font-family:'Study SUIT';src:url(./assets/suit-study-check.woff2?v=11) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+1100-11FF,U+3000-303F,U+3130-318F,U+A960-A97F,U+AC00-D7A3,U+D7B0-D7FF,U+FF00-FFEF}
 @font-face{font-family:'Study Inter Tight';src:url(./assets/inter-tight-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:'Study DM Mono';src:url(./assets/dm-mono-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+0020-007E}
 
@@ -108,6 +108,21 @@ details.more[open] summary svg{transform:rotate(180deg)}
 .more-in{padding:0 2px 18px}
 .more-in .seg{margin-bottom:12px}
 .more-in>div+div{margin-top:12px}
+/* 내 예상치 묶음: 대학 공식 금액과 나누려고 왼쪽 노란 1px 선과 「대학 공식 금액 아님」 안내를 위에 둔다 */
+.estimates{min-width:0;padding:12px 0 2px 14px;border-left:1px solid var(--accent)}
+.estimates>div+div,.estimates>.parts{margin-top:12px}
+.estimate-note{margin:0 0 10px;font:600 12.5px/1.5 var(--kr);color:var(--ink-2)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.preset{flex:1 1 auto;min-width:0;max-width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--line-2);border-radius:var(--r-md);background:#ffffff;color:var(--ink);font:600 13px/1.35 var(--kr);text-align:center;overflow-wrap:anywhere;transition:background-color .15s,border-color .15s}
+.preset:hover{background:#FED027;border-color:#0b0b0b;color:#0b0b0b}
+.preset:focus-visible{outline:2px solid #0b0b0b;outline-offset:2px}
+.preset.is-clear{flex:0 1 auto;color:var(--gray)}
+.preset.is-clear:hover{color:#0b0b0b}
+/* 월 세부 4칸(집세, 식비, 교통·통신, 그 밖): 넷째 칸이 혼자 떨어지지 않게 2×2 대칭, 좁은 휴대폰은 1열 */
+.parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+@media (max-width:359px){.parts{grid-template-columns:minmax(0,1fr)}}
+.parts .part{display:flex;flex-direction:column;min-width:0}
+.parts .part>.label{flex:1 0 auto}
 
 /* 2화면 */
 .grid{display:grid;gap:0 28px}
@@ -211,6 +226,13 @@ details.policy-fold[open]>summary svg{transform:rotate(180deg)}
 .cta-2:hover{background:#0b0b0b;color:#ffffff}
 .cta-2-in{flex:0 1 auto;text-wrap:balance}
 .cta-2 svg{flex:none;width:15px;height:15px}
+/* 결과 카드 저장: 흰 바탕 1px 선 단추(각진 8px). 마우스를 올리면 노란 바탕과 검정 글자 */
+.cta-card{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;max-width:100%;min-height:48px;padding:8px 16px;border:1px solid #0b0b0b;border-radius:var(--r-md);background:#ffffff;color:#0b0b0b;font:700 14px/1.35 var(--kr);text-align:center;overflow-wrap:anywhere;transition:background-color .15s,color .15s}
+.cta-card:hover,.cta-card:focus-visible{background:#FED027;border-color:#0b0b0b;color:#0b0b0b}
+.cta-card:focus-visible{outline:2px solid #0b0b0b;outline-offset:2px}
+.cta-card[aria-busy="true"]{cursor:progress;color:#595959}
+.cta-card:disabled,.cta-card:disabled:hover{border-color:#cccccc;background:#ffffff;color:#8c8c8c;cursor:not-allowed}
+.copy-note.card-note:empty{display:none}
 .copy-note{margin:2px 4px 0;font:600 13px/1.45 var(--kr)}
 .copy-note.ok{color:var(--ok)}
 .copy-note.warn{color:var(--warn)}

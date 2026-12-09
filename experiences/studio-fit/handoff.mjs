@@ -9,7 +9,7 @@
    예전 주소(?handoff=… · ?from=diagnosis&cat=…)도 읽는다. 주소를 정리할 때는 인계 칸만 지우고 utm_* 같은 측정 칸은 그대로 둔다.
    바깥 요청은 app.js가 fetch(HANDOFF_REDEEM_URL, …)로만 보낸다(공개 사본 허용 API 규칙). 이 모듈은 넘겨받은 fetchImpl만 부른다.
    기본 서버 주소는 아래 상수 그대로 둔다(미리보기 서버가 이 글자를 로컬 주소로 바꿔 끼운다). */
-import * as core from './core.mjs?v=4';
+import * as core from './core.mjs?v=5';
 
 export const HANDOFF_ENDPOINT = 'https://workspace.synk.im/api/public/handoff';
 /** 서버에서 코드를 1회 꺼내는 주소(공개 사본 허용 API: app.js가 이 이름을 fetch 첫 인자로 그대로 넘긴다) */

@@ -3,8 +3,8 @@ import {
   STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, DEFAULT_INDUSTRY, PLACES, BUDGETS, FEELS,
   PRODUCTS, DIRECTIONS, DISPLAY_DIRECTIONS, PHOTO_DIRECTIONS, MATERIALS, WARNINGS, NOTICES, REASONS, CAT_REASONS,
   BUDGET_SHORT_TARGETS, BUDGET_SHORT_TAILS, PRICE_NOTE, LEGACY_BUDGETS,
-} from './data.mjs?v=4';
-import { auditText } from './audit.mjs?v=4';
+} from './data.mjs?v=5';
+import { auditText } from './audit.mjs?v=5';
 
 const ids = (list) => list.map((x) => x.id);
 const labelOf = (list, id) => list.find((x) => x.id === id)?.label || '';

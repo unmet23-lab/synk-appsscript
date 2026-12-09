@@ -1,15 +1,17 @@
 // 유학 60초 확인 화면. 글은 모두 textContent와 글 노드로 넣는다(HTML 문자열을 해석시키지 않는다).
 // 1화면: 과정 · 한국어 급수 · 준비한 자금. 2화면: 상단 검정 판(비자 재정 기준과 차이) · 대학 공개 과정 · 조건표 복사.
 import {
-  DEFAULT_STATE, TRACKS, MAX_TOPIK, MAX_FUNDS_MANWON, MAX_LIVING_MANWON, MAX_FX_RATE, APP_URL,
+  DEFAULT_STATE, TRACKS, MAX_TOPIK, MAX_FUNDS_MANWON, MAX_LIVING_MANWON, MAX_SETTLEMENT_MANWON, MAX_FX_RATE, APP_URL,
+  LIVING_PARTS, presetPatch, clearEstimatesPatch, livingPartsPatch,
   createStore, detectLang, normalizeState, isReady, parseAmount, fundChips, evaluate, buildSummary,
   windowText, lineLabel, missingNames, conditionTexts, livingLine, localText, gapSentence, programNotes,
   currencyPatch, proofText, hiddenText, scholarshipPendingText, dataNoteText, conditionsLine, glossaryText,
   hasConditionalScholarship, hasNextPublishedSchedule
-} from './core.mjs';
+} from './core.mjs?v=11';
 import {
   LANGS, LANG_NAMES, HTML_LANG, CURRENCIES, t, pickData, dataLang, formatWon, formatWonShort, formatGap, regionName
-} from './i18n.mjs';
+} from './i18n.mjs?v=11';
+import { buildShareCardModel, saveShareCard } from './share-card.mjs?v=11';
 
 const root = document.getElementById('app');
 const store = createStore(() => window.sessionStorage);
@@ -19,7 +21,11 @@ let fundsError = false;
 let needFirst = false;
 let pendingOpen = false;
 let copyStatus = null;
-let extrasOpen = Boolean(state.livingManwon !== null || state.fxRate);
+let extrasOpen = Boolean(state.livingManwon !== null || state.settlementManwon !== null || state.fxRate);
+// 결과 카드 저장 결과('saved' | 'shared' | 'failed'). 조건이 바뀌면 지운다.
+let cardStatus = null;
+let cardSeq = 0;
+let cardBusy = false;
 let mineOpen = false;
 // 좁은 화면에서 몽골 서류 · 예정 안내 접이식 안내를 펼쳤는지(넓은 화면은 늘 펼친 가로 띠).
 let policyOpen = false;
@@ -138,6 +144,7 @@ function dataLong(tag, cls, pair, { bullets = false } = {}) {
 /** 조건이 바뀔 때: 「복사했어요」 안내는 지우고, 열려 있는 수동 복사 칸은 두어 최신 조건표로 다시 채운다(actsContent). */
 function resetCopy() {
   if (copyStatus?.ok) copyStatus = null;
+  cardStatus = null;
 }
 
 function save() { state = store.save(state); }
@@ -299,7 +306,7 @@ function fundsBlock(live) {
     err.hidden = v !== null || raw === '';
     input.setAttribute('aria-invalid', v === null && raw !== '' ? 'true' : 'false');
     fundsDraft = v === null ? input.value : null;
-    if (v === null) copyStatus = null; else resetCopy();
+    if (v === null) { copyStatus = null; cardStatus = null; } else resetCopy();
     if (v !== state.fundsManwon || v === null) setState({ fundsManwon: v }, { full: false });
   });
   return el('div', {},
@@ -319,20 +326,82 @@ function extrasBlock() {
     id: 'living', type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: L('livingPlaceholder'),
     value: state.livingManwon !== null ? String(state.livingManwon) : ''
   });
-  const livingErr = el('p', { class: 'err', role: 'alert', hidden: true, text: L('livingError', { max: MAX_LIVING_MANWON.toLocaleString('en-US') }) });
+  const livingMax = { max: MAX_LIVING_MANWON.toLocaleString('en-US') };
+  const livingErr = el('p', { id: 'living-err', class: 'err', role: 'alert', hidden: true, text: L('livingError', livingMax) });
   const livingLive = el('p', { class: 'vh', role: 'status', 'aria-live': 'polite' });
+  // 세부 네 칸(월 주거비, 식비, 교통과 통신비, 건강보험과 기타). 하나를 고치면 그 합이 바로 월 생활비 칸에 들어간다.
+  const partInputs = {};
+  const partErrs = {};
+  const partBlocks = LIVING_PARTS.map((k) => {
+    const id = 'living-' + k;
+    const input = el('input', {
+      id, type: 'text', inputmode: 'numeric', autocomplete: 'off', 'data-part': k,
+      value: state[k + 'Manwon'] !== null ? String(state[k + 'Manwon']) : ''
+    });
+    const err = el('p', { class: 'err', role: 'alert', hidden: true, text: L('livingError', { max: MAX_LIVING_MANWON.toLocaleString('en-US') }) });
+    input.addEventListener('input', () => {
+      // 한 칸을 고칠 때마다 네 칸을 모두 다시 읽는다. 합이 상한 안이면 네 칸 모두 상태에 넣고 합계 오류를 숨긴다.
+      // 넘을 때만 지금 고친 칸 값을 받지 않고 합계 오류를 보인다(말없이 자르지 않고, 화면과 상태가 어긋나지 않는다).
+      const raws = Object.fromEntries(LIVING_PARTS.map((p) => [p, partInputs[p].value]));
+      const { patch, over, invalid } = livingPartsPatch(raws, k);
+      for (const p of LIVING_PARTS) {
+        partErrs[p].hidden = !invalid[p];
+        partInputs[p].setAttribute('aria-invalid', invalid[p] || (over && p === k) ? 'true' : 'false');
+      }
+      resetCopy();
+      setState(patch, { full: false });
+      living.value = state.livingManwon !== null ? String(state.livingManwon) : '';
+      livingErr.textContent = L(over ? 'livingSumError' : 'livingError', livingMax);
+      livingErr.hidden = !over;
+      living.setAttribute('aria-invalid', 'false');
+      livingLive.textContent = state.livingManwon === null ? '' : L('summaryLiving') + ' ' + formatWon(state.livingManwon * 10000, state.lang);
+    });
+    partInputs[k] = input;
+    partErrs[k] = err;
+    return el('div', { class: 'part' }, el('label', { class: 'label', for: id, text: L(k + 'Input') }), el('div', { class: 'field' }, input), err);
+  });
   living.addEventListener('input', () => {
     const raw = living.value.trim();
     const prevLiving = state.livingManwon;
     const v = raw === '' ? null : parseAmount(raw, { max: MAX_LIVING_MANWON });
+    livingErr.textContent = L('livingError', livingMax);
     livingErr.hidden = raw === '' || v !== null;
+    living.setAttribute('aria-invalid', livingErr.hidden ? 'false' : 'true');
     // 틀린 값이면 앞의 맞는 값도 바로 비운다(옛 값으로 계속 셈하지 않는다). 0은 0원 생활비로 받는다.
+    // 총액을 직접 고치면 세부 네 칸은 비운다(합과 총액이 서로 다르게 남지 않는다).
+    const patch = { livingManwon: v };
+    for (const k of LIVING_PARTS) {
+      patch[k + 'Manwon'] = null;
+      partInputs[k].value = '';
+      // 비운 칸에 앞의 오류 표시가 남지 않게 함께 거둔다
+      partErrs[k].hidden = true;
+      partInputs[k].setAttribute('aria-invalid', 'false');
+    }
     resetCopy();
-    setState({ livingManwon: v }, { full: false });
+    setState(patch, { full: false });
     livingLive.textContent = v === null
       ? (prevLiving !== null ? L('costTitle') : '')
       : L('summaryLiving') + ' ' + formatWon(v * 10000, state.lang);
   });
+  // 초기 1회 정착비(보증금, 항공권, 유심, 초기 생활용품). 월 생활비와 따로 한 번만 더한다.
+  const settlement = el('input', {
+    id: 'settlement', type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: L('settlementPlaceholder'),
+    value: state.settlementManwon !== null ? String(state.settlementManwon) : ''
+  });
+  const settlementErr = el('p', { class: 'err', role: 'alert', hidden: true, text: L('settlementError', { max: MAX_SETTLEMENT_MANWON.toLocaleString('en-US') }) });
+  settlement.addEventListener('input', () => {
+    const raw = settlement.value.trim();
+    const v = raw === '' ? null : parseAmount(raw, { max: MAX_SETTLEMENT_MANWON });
+    settlementErr.hidden = raw === '' || v !== null;
+    settlement.setAttribute('aria-invalid', settlementErr.hidden ? 'false' : 'true');
+    resetCopy();
+    setState({ settlementManwon: v }, { full: false });
+  });
+  // 1클릭 참고값과 비우기. 누른 뒤 칸을 모두 새 값으로 다시 그린다(초점은 data-key로 되살린다).
+  const presets = el('div', { class: 'presets', role: 'group', 'aria-label': L('livingDetailNote') },
+    el('button', { type: 'button', class: 'preset', 'data-key': 'preset:local', onclick: () => { resetCopy(); setState(presetPatch('local')); }, text: L('livingPresetLocal') }),
+    el('button', { type: 'button', class: 'preset', 'data-key': 'preset:metro', onclick: () => { resetCopy(); setState(presetPatch('metro')); }, text: L('livingPresetMetro') }),
+    el('button', { type: 'button', class: 'preset is-clear', 'data-key': 'preset:clear', onclick: () => { resetCopy(); setState(clearEstimatesPatch()); }, text: L('livingClear') }));
   const rate = el('input', {
     id: 'fx', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: L('fxPlaceholder'),
     value: state.fxRate ? String(state.fxRate) : ''
@@ -362,7 +431,13 @@ function extrasBlock() {
     el('summary', { 'data-key': 'extras' }, el('span', { text: L('extras') }), icon('down')),
     el('div', { class: 'more-in' },
       el('p', { class: 'hint', text: L('extrasHint') }),
-      el('div', {}, el('label', { class: 'label', for: 'living', text: L('livingInput') }), el('div', { class: 'field' }, living), livingErr, livingLive),
+      // 대학 공식 금액과 섞이지 않게, 내 예상치 묶음 바로 위에 「대학 공식 금액 아님」을 적는다.
+      el('div', { class: 'estimates', 'data-estimates': '' },
+        el('p', { class: 'estimate-note', 'data-estimate-note': '', text: L('livingDetailNote') }),
+        presets,
+        el('div', { class: 'parts' }, partBlocks),
+        el('div', {}, el('label', { class: 'label', for: 'living', text: L('livingInput') }), el('div', { class: 'field' }, living), livingErr, livingLive),
+        el('div', {}, el('label', { class: 'label', for: 'settlement', text: L('settlementInput') }), el('div', { class: 'field' }, settlement), settlementErr)),
       el('div', {},
         el('p', { class: 'label', id: 'fx-cur', text: L('fxCurrency') }),
         seg(CURRENCIES.map((c) => ({
@@ -510,7 +585,16 @@ function actsContent(r) {
       type: 'button', id: 'btn-copy', class: 'cta', 'data-key': 'copy', 'data-copy': '', disabled: noFunds,
       'aria-describedby': noFunds ? 'copy-need' : null, onclick: () => { doCopy(); }
     }, icon('copy'), el('span', { text: L('copy') })),
-    el('a', { class: 'cta-2', href: APP_URL, 'data-app': '' }, el('span', { class: 'cta-2-in', text: L('openApp') }), icon('out'))
+    el('a', { class: 'cta-2', href: APP_URL, 'data-app': '' }, el('span', { class: 'cta-2-in', text: L('openApp') }), icon('out')),
+    // 결과 카드(그림 파일)는 이 브라우저에서만 그린다. 자금이 비면 복사처럼 막는다.
+    el('button', {
+      type: 'button', id: 'btn-card', class: 'cta-card', 'data-key': 'card', disabled: noFunds,
+      'aria-describedby': noFunds ? 'copy-need' : null, onclick: () => { doSaveCard(); }
+    }, el('span', { text: L('saveCard') })),
+    el('p', {
+      id: 'card-note', class: 'copy-note card-note' + (cardStatus ? (cardStatus === 'failed' ? ' warn' : ' ok') : ''), role: 'status', 'aria-live': 'polite',
+      text: !noFunds && cardStatus ? L(CARD_NOTES[cardStatus]) : ''
+    })
   ];
   if (noFunds) {
     kids.push(el('p', { class: 'copy-note warn', id: 'copy-need', 'data-copy-need': '', text: L('copyNeedsFunds') }));
@@ -787,11 +871,42 @@ async function doCopy() {
   }
 }
 
+const CARD_NOTES = Object.freeze({ saved: 'cardSaved', shared: 'cardShared', failed: 'cardFailed' });
+
+/** 결과 카드 저장. 그리는 사이 조건이 바뀌거나 다시 누르면 늦게 온 결과로 안내를 덮지 않는다. 서버로는 아무것도 보내지 않는다. */
+async function doSaveCard() {
+  if (state.fundsManwon === null || cardBusy) return;
+  const seq = ++cardSeq;
+  const rev = stateRev;
+  const fresh = evaluate(state);
+  if (lastResult && fresh.today !== lastResult.today) refresh();
+  const model = buildShareCardModel(lastResult || fresh, state.lang);
+  cardBusy = true;
+  root.querySelector('#btn-card')?.setAttribute('aria-busy', 'true');
+  let out = 'failed';
+  try {
+    out = model ? await saveShareCard(model, { doc: document, nav: navigator, win: window }) : 'failed';
+  } catch {
+    // 어떤 브라우저, WebView 예외도 미처리 거부 없이 실패 안내로 모은다
+    out = 'failed';
+  } finally {
+    cardBusy = false;
+    root.querySelector('#btn-card')?.removeAttribute('aria-busy');
+  }
+  if (seq !== cardSeq || rev !== stateRev || out === 'cancelled') return;
+  cardStatus = out;
+  // 이미 있는 알림 칸(role=status)에 글만 넣어 화면 낭독기가 읽게 한다.
+  const note = root.querySelector('#card-note');
+  if (!note) return;
+  note.textContent = L(CARD_NOTES[out]);
+  note.className = 'copy-note card-note ' + (out === 'failed' ? 'warn' : 'ok');
+}
+
 window.addEventListener('popstate', (ev) => {
   if (ev.state && ev.state.studyCheck === 'result' && state.track && state.topik !== null) {
-    if (state.screen !== 'result') { copyStatus = null; fundsDraft = null; setState({ screen: 'result' }); }
+    if (state.screen !== 'result') { copyStatus = null; cardStatus = null; fundsDraft = null; setState({ screen: 'result' }); }
   } else if (state.screen === 'result') {
-    copyStatus = null; fundsDraft = null; setState({ screen: 'input' });
+    copyStatus = null; cardStatus = null; fundsDraft = null; setState({ screen: 'input' });
   }
 });
 

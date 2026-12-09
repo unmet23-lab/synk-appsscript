@@ -20,6 +20,9 @@ const 업무 = '/shift/ai-one-task/';
 const 진단 = '/studio/fit/';
 const 유학 = '/study-abroad/check/';
 const 맞춤진단 = '/diagnosis/';
+const 영문진단 = '/en/diagnosis/';
+// 60초 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소(rel="alternate" link의 href로만 받는다)
+const 진단대체주소 = ['https://synk.im/diagnosis/', 'https://synk.im/en/diagnosis/'];
 const 송신주입 = "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});";
 
 function 하나(목록, 무엇) {
@@ -125,7 +128,7 @@ export const 화면규칙 = new Map([
   }],
   [진단, {
     이름: '광고 진단', 행동: 'studio_fit_brief_copy', 방문필수: false,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'share-card.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
       'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     // 사본 밖으로 나가는 fetch는 이 표의 이름만 된다. 모듈이 그 이름을 이 주소 그대로의 const로 내보내고, 부르는 쪽이 그 모듈에서
     // 가져온 바인딩을 가리거나 바꾸지 않은 채 fetch의 첫 인자로 직접 넘길 때만 통과한다.
@@ -137,7 +140,7 @@ export const 화면규칙 = new Map([
   }],
   [유학, {
     이름: '유학 확인', 행동: 'path_study_check_copy', 방문필수: false,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'style.css', 'generated/study-data.mjs', 'generated/study-shape.mjs',
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'share-card.mjs', 'style.css', 'generated/study-data.mjs', 'generated/study-shape.mjs',
       'assets/suit-study-check.woff2', 'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt', 'assets/brand/synk-master-dark.svg', 'assets/brand/favicon.svg'],
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(summaryText, isStillCurrent);', '    '),
     사전검사: 유학자료검사,
@@ -153,6 +156,19 @@ export const 화면규칙 = new Map([
       HANDOFF_ENDPOINT: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff' },
       HANDOFF_WITHDRAW_URL: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/withdraw' },
     },
+    대체주소: 진단대체주소,
+    앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(함수문장(문장들, 'deliverableSection'), 'doCopy'), 'const ok = await copyText(d.text);', '      '),
+  }],
+  [영문진단, {
+    이름: '영문 60초 진단', 행동: 'boss_diagnosis_en_copy', 방문필수: true,
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'],
+    공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/fonts/InterTight.woff2', '/assets/v13/img/favicon.svg',
+      '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
+    허용API: {
+      HANDOFF_ENDPOINT: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff' },
+      HANDOFF_WITHDRAW_URL: { 모듈: 'handoff-client.mjs', 주소: 'https://workspace.synk.im/api/public/handoff/withdraw' },
+    },
+    대체주소: 진단대체주소,
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(함수문장(문장들, 'deliverableSection'), 'doCopy'), 'const ok = await copyText(d.text);', '      '),
   }],
 ]);
@@ -540,9 +556,14 @@ export function 화면HTML(문서, 파일들, 쪽) {
   // rel이 canonical 하나뿐인 link의 href가 이 화면의 공식 주소와 글자 그대로 같을 때만 사본 밖 주소로 받는다
   const 공식주소 = n => n.tagName === 'link' && String(속성(n, 'rel') ?? '').trim().toLowerCase() === 'canonical' &&
     !['src', 'srcset', 'imagesrcset'].some(k => 속성(n, k) !== undefined) && 속성(n, 'href') === new URL(쪽, 'https://synk.im').href;
+  // rel이 alternate 하나뿐이고 hreflang이 있는 link의 href가 이 화면 규칙의 대체주소와 글자 그대로 같을 때만 받는다(내려받는 자산이 아니다)
+  const 대체 = new Set(화면.대체주소 || []);
+  const 대체주소 = n => n.tagName === 'link' && String(속성(n, 'rel') ?? '').trim().toLowerCase() === 'alternate' &&
+    String(속성(n, 'hreflang') ?? '').trim() !== '' && !['src', 'srcset', 'imagesrcset'].some(k => 속성(n, k) !== undefined) &&
+    대체.has(속성(n, 'href'));
   for (const n of 노드들) {
     if (!['script','link','img','source'].includes(n.tagName)) continue;
-    if (공식주소(n)) continue;
+    if (공식주소(n) || 대체주소(n)) continue;
     for (const 이름 of ['src', 'href']) {
       const url = 속성(n, 이름);
       if (url && url !== 방문자산) 자산확인(url, n.tagName);

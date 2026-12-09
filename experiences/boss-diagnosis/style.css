@@ -51,6 +51,7 @@ a { color: inherit; text-decoration: none; }
 .brand { display: inline-flex; align-items: center; font: 800 22px/1 var(--sans); letter-spacing: -.02em; }
 .brand img { display: block; height: 24px; width: auto; }
 .top-link { font-size: 14px; font-weight: 600; letter-spacing: -.01em; padding: 8px 0; transition: opacity .15s ease; }
+.top-links { display: inline-flex; align-items: center; gap: 18px; }
 
 /* 첫 화면 */
 .intro { padding: 48px 0 8px; }

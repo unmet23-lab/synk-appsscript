@@ -1,15 +1,16 @@
-import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=4';
+import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=5';
 import {
   cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText, requestUrlOf,
-} from './core.mjs?v=4';
+} from './core.mjs?v=5';
 import {
   AUDIT_URL, AUDIT_TIMEOUT_MS, AUDIT_LIMITS, HOOK_LABELS, AUDIT_UNCHECKED_LINE, AUDIT_NONE_LINE, AUDIT_MAIL_FAILED,
   checkAuditForm, auditRequestBody, normalizeServerAudit, settleAudit, freshAuditState, auditAfterPick, auditText,
-} from './audit.mjs?v=4';
+} from './audit.mjs?v=5';
 import {
   HANDOFF_REDEEM_URL, HANDOFF_REVOKED_KEY, EMPTY_STATUSES, parseDiagnosisHandoff, redeemDiagnosisHandoff, applyDiagnosisHandoff,
   cleanHandoffUrl, handoffRevoked, revokedStore,
-} from './handoff.mjs?v=4';
+} from './handoff.mjs?v=5';
+import { buildShareCardModel, saveShareCard } from './share-card.mjs?v=5';
 
 const app = document.getElementById('app');
 
@@ -170,6 +171,7 @@ function choose(key, id, { fromArrow = false } = {}) {
   }
   state = { ...state, pick: cleanPick({ ...state.pick, [key]: id }) };
   copySeq += 1;
+  cardSeq += 1;
   const after = auditAfterPick(auditState, before, state.pick);
   if (after.reset) { auditState = after.audit; auditSeq += 1; }
   if (!fromArrow && state.screen === 'pick' && !wasComplete && isComplete(state.pick)) {
@@ -312,6 +314,8 @@ function renderResult(fresh) {
         h('ol', { class: 'mats' }, r.materials.map((m) => h('li', {}, m))),
         h('button', { type: 'button', class: 'primary', id: 'copy-btn', onclick: () => doCopy() }, '준비 메모 복사하기'),
         h('p', { id: 'copy-note', class: 'copy-note', 'aria-live': 'polite' }),
+        h('button', { type: 'button', class: 'card-save', id: 'card-btn', onclick: () => { doSaveCard(); } }, CARD_COPY.button),
+        h('p', { id: 'card-note', class: 'copy-note', role: 'status', 'aria-live': 'polite' }),
         h('a', {
           class: 'request', id: 'memo-request-link', href: requestUrlOf(r, auditState.result), target: '_blank', rel: 'noopener',
           onclick: () => { doCopy(); },
@@ -352,6 +356,7 @@ function restart() {
   state = { pick: cleanPick(null), screen: 'pick' };
   changeOpen = false;
   copySeq += 1;
+  cardSeq += 1;
   auditSeq += 1;
   // 적던 칸 · 이메일 · 동의 · 받은 진단서 · 오류 · 보내는 중을 모두 처음으로(새로 고른 제품에 이전 이메일이 실려 가지 않게)
   auditState = freshAuditState();
@@ -547,6 +552,42 @@ async function doCopy() {
   }
 }
 
+/* 결과 카드(PNG): 이 브라우저에서만 그려 저장하거나 공유한다. 카드에는 고른 칸 이름과 추천 구성, 대안 구성만 싣는다 */
+const CARD_COPY = Object.freeze({
+  button: '결과 카드 저장하기',
+  saved: '광고 진단 결과 카드(PNG)를 저장했어요.',
+  shared: '광고 진단 결과 카드를 공유했어요.',
+  failed: '이 브라우저에서는 카드 이미지를 저장하지 못했어요. 위 준비 메모 복사를 이용해 주세요.',
+});
+/** 카드 차례 번호: 그리는 사이에 조건이 바뀌거나 다시 누르면 늦게 온 결과로 안내를 덮지 않는다 */
+let cardSeq = 0;
+let cardBusy = false;
+
+async function doSaveCard() {
+  if (cardBusy) return;
+  const r = resultOf(state.pick);
+  const model = r ? buildShareCardModel(r) : null;
+  const seq = ++cardSeq;
+  cardBusy = true;
+  const btn = document.getElementById('card-btn');
+  btn?.setAttribute('aria-busy', 'true');
+  let out = 'failed';
+  try {
+    out = model ? await saveShareCard(model, { doc: document, nav: navigator, win: window }) : 'failed';
+  } catch {
+    // 어떤 브라우저, WebView 예외도 미처리 거부 없이 실패 안내로 모은다
+    out = 'failed';
+  } finally {
+    cardBusy = false;
+    document.getElementById('card-btn')?.removeAttribute('aria-busy');
+  }
+  if (seq !== cardSeq) return;
+  const note = document.getElementById('card-note');
+  if (!note || out === 'cancelled') return;
+  note.textContent = out === 'shared' ? CARD_COPY.shared : out === 'saved' ? CARD_COPY.saved : CARD_COPY.failed;
+  note.className = out === 'failed' ? 'copy-note warn' : 'copy-note ok';
+}
+
 /** 옛 방식(같은 누름 안에서 바로 끝남)을 먼저 쓰고, 안 되면 클립보드 기능을 쓴다. 새 탭이 열려도 복사가 먼저 끝난다 */
 async function copyText(text) {
   try {
@@ -593,6 +634,7 @@ function dropRevokedHandoff() {
   state = { pick: cleanPick(null), screen: 'pick' };
   changeOpen = false;
   copySeq += 1;
+  cardSeq += 1;
   auditSeq += 1;
   auditState = freshAuditState();
   handoffNote = HANDOFF_NOTES.revoked;

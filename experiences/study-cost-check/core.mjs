@@ -4,7 +4,7 @@ import {
   RULES, PROGRAMS, MAX_TOPIK, financeRule, proofRule, announcedRules, staleItems, applyWindow, scholarshipAmount
 } from './generated/study-data.mjs';
 import { MAX_FUNDS_WON } from './generated/study-shape.mjs';
-import { LANGS, CURRENCIES, t, pickData, formatWon, formatWonShort, formatGap, formatLocal, regionName, topikName } from './i18n.mjs';
+import { LANGS, CURRENCIES, t, pickData, formatWon, formatWonShort, formatGap, formatLocal, regionName, topikName } from './i18n.mjs?v=11';
 
 export { RULES, PROGRAMS, MAX_TOPIK };
 export const STORAGE_KEY = 'synk.studyCostCheck.v1';
@@ -13,6 +13,18 @@ export const PAGE_URL = 'https://synk.im/study-abroad/check/';
 export const APP_URL = 'https://synk.im/path/app/';
 export const MAX_FUNDS_MANWON = Math.floor(MAX_FUNDS_WON / 10000);
 export const MAX_LIVING_MANWON = 2000;
+/** 초기 1회 정착비(보증금, 항공권, 유심, 초기 생활용품) 입력 상한(만 원) */
+export const MAX_SETTLEMENT_MANWON = 5000;
+/** 월 생활비 세부 네 칸(state의 <이름>Manwon). 하나라도 적으면 그 합이 livingManwon이 된다 */
+export const LIVING_PARTS = Object.freeze(['housing', 'food', 'transit', 'healthIns']);
+/**
+ * 1클릭 참고 프리셋(만 원). 대학 공식 금액이 아니라 손님이 고쳐 쓰는 참고 예상치다(화면도 livingDetailNote로 그렇게 알린다).
+ * 지방: 월 65만(20 + 25 + 10 + 10), 초기 150만. 수도권: 월 90만(40 + 30 + 10 + 10), 초기 250만.
+ */
+export const LIVING_PRESETS = Object.freeze({
+  local: Object.freeze({ housing: 20, food: 25, transit: 10, healthIns: 10, settlement: 150 }),
+  metro: Object.freeze({ housing: 40, food: 30, transit: 10, healthIns: 10, settlement: 250 })
+});
 export const MAX_FX_RATE = 10000000;
 
 export const TRACKS = Object.freeze({
@@ -25,10 +37,79 @@ export const CURRENCY_IDS = Object.freeze(CURRENCIES.map((c) => c.id));
 
 export const DEFAULT_STATE = Object.freeze({
   lang: null, track: null, topik: null, fundsManwon: null, region: 'local',
-  livingManwon: null, fxCurrency: 'MNT', fxRate: null, openOnly: false, screen: 'input'
+  livingManwon: null, fxCurrency: 'MNT', fxRate: null, openOnly: false, screen: 'input',
+  // 내가 정하는 참고 예상치(대학 공식 금액 아님). 빈칸은 null, 0은 0원으로 받는다.
+  housingManwon: null, foodManwon: null, transitManwon: null, healthInsManwon: null, settlementManwon: null
 });
 
 const intIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+
+/**
+ * 월 생활비 세부 네 칸의 그대로 합(만 원). 네 칸이 모두 비면(null) null.
+ */
+function rawLivingSum(s) {
+  const parts = LIVING_PARTS.map((k) => s?.[k + 'Manwon']);
+  if (parts.every((v) => v === null || v === undefined)) return null;
+  return parts.reduce((sum, v) => sum + (Number.isInteger(v) ? v : 0), 0);
+}
+
+/** 세부 네 칸의 합이 MAX_LIVING_MANWON을 넘는가(화면은 이때 livingSumError를 띄우고 넘치게 한 값을 받지 않는다) */
+export const isLivingSumOver = (s) => { const v = rawLivingSum(s); return v !== null && v > MAX_LIVING_MANWON; };
+
+/**
+ * 월 생활비 세부 네 칸의 합(만 원). 네 칸이 모두 비면(null) null을 돌려 livingManwon을 건드리지 않는다
+ * (총액만 직접 적은 예전 상태를 그대로 둔다). 합이 MAX_LIVING_MANWON을 넘으면 말없이 자르지 않고 null이다(isLivingSumOver로 알린다).
+ */
+export function sumLivingParts(s) {
+  const v = rawLivingSum(s);
+  return v === null || v > MAX_LIVING_MANWON ? null : v;
+}
+
+/**
+ * 세부 네 칸 입력 글(raws[k])을 한 칸만이 아니라 네 칸 모두 다시 읽어 state 변경을 만든다.
+ * 네 칸의 맞는 값 합이 MAX_LIVING_MANWON 이하이면 네 칸을 모두 상태에 넣고(over: false),
+ * 넘을 때만 지금 고친 칸(current)의 값을 받지 않고 over: true로 합계 오류를 알린다.
+ * 그래서 넘친 뒤 다른 칸을 낮춰 합이 다시 상한 안으로 들어오면, 화면의 네 칸이 그대로 상태와 총액이 된다.
+ * invalid[k]는 글은 있으나 금액으로 읽히지 않는 칸이다(그 칸은 null로 비운다).
+ */
+export function livingPartsPatch(raws, current) {
+  const parsed = {};
+  const invalid = {};
+  for (const k of LIVING_PARTS) {
+    const raw = String(raws?.[k] ?? '').trim();
+    const v = raw === '' ? null : parseAmount(raw, { max: MAX_LIVING_MANWON });
+    parsed[k] = v;
+    invalid[k] = raw !== '' && v === null;
+  }
+  const values = LIVING_PARTS.map((k) => parsed[k]).filter((v) => v !== null);
+  const over = values.length > 0 && values.reduce((a, b) => a + b, 0) > MAX_LIVING_MANWON;
+  const patch = {};
+  if (over) {
+    if (LIVING_PARTS.includes(current)) patch[current + 'Manwon'] = null;
+  } else {
+    for (const k of LIVING_PARTS) patch[k + 'Manwon'] = parsed[k];
+    // 네 칸이 모두 비면 합도 비운다(앞의 합을 남기지 않는다).
+    if (values.length === 0) patch.livingManwon = null;
+  }
+  return { patch, over, invalid };
+}
+
+/** 프리셋 하나를 state 변경으로 바꾼다(세부 네 칸, 그 합인 월 생활비, 초기 정착비). 없는 이름이면 빈 변경. */
+export function presetPatch(id) {
+  const p = Object.hasOwn(LIVING_PRESETS, id) ? LIVING_PRESETS[id] : null;
+  if (!p) return {};
+  const patch = { settlementManwon: p.settlement };
+  for (const k of LIVING_PARTS) patch[k + 'Manwon'] = p[k];
+  patch.livingManwon = sumLivingParts(patch);
+  return patch;
+}
+
+/** 예상치 비우기: 세부 네 칸, 월 생활비, 초기 정착비를 모두 null로 */
+export function clearEstimatesPatch() {
+  const patch = { livingManwon: null, settlementManwon: null };
+  for (const k of LIVING_PARTS) patch[k + 'Manwon'] = null;
+  return patch;
+}
 
 /** 저장된 값을 믿지 않고 하나씩 검사해 정한 꼴로 다시 짓는다. 틀린 칸은 기본값으로 둔다. */
 export function normalizeState(raw) {
@@ -40,6 +121,17 @@ export function normalizeState(raw) {
   if (intIn(r.fundsManwon, 0, MAX_FUNDS_MANWON)) s.fundsManwon = r.fundsManwon;
   if (REGION_IDS.includes(r.region)) s.region = r.region;
   if (intIn(r.livingManwon, 0, MAX_LIVING_MANWON)) s.livingManwon = r.livingManwon;
+  for (const k of LIVING_PARTS) if (intIn(r[k + 'Manwon'], 0, MAX_LIVING_MANWON)) s[k + 'Manwon'] = r[k + 'Manwon'];
+  if (intIn(r.settlementManwon, 0, MAX_SETTLEMENT_MANWON)) s.settlementManwon = r.settlementManwon;
+  // 세부 칸을 하나라도 적었으면 월 생활비는 그 합이다(총액만 적은 상태는 위 값을 그대로 둔다).
+  // 세부 합이 상한을 넘는 저장값은 자르지 않고 세부 칸과 월 생활비를 함께 비운다(총액과 세부 칸이 어긋나지 않게).
+  if (isLivingSumOver(s)) {
+    for (const k of LIVING_PARTS) s[k + 'Manwon'] = null;
+    s.livingManwon = null;
+  } else {
+    const parts = sumLivingParts(s);
+    if (parts !== null) s.livingManwon = parts;
+  }
   if (CURRENCY_IDS.includes(r.fxCurrency)) s.fxCurrency = r.fxCurrency;
   if (typeof r.fxRate === 'number' && Number.isFinite(r.fxRate) && r.fxRate > 0 && r.fxRate <= MAX_FX_RATE) s.fxRate = r.fxRate;
   if (typeof r.openOnly === 'boolean') s.openOnly = r.openOnly;
@@ -225,6 +317,8 @@ export function evaluate(state, { rules = RULES, programs = PROGRAMS, now = new 
 
   // 0만 원도 적은 값이다(빈칸만 null).
   const living = s.livingManwon !== null ? s.livingManwon * 10000 * 12 : null;
+  // 초기 1회 정착비(내 예상치). 0만 원도 적은 값이다.
+  const settlementWon = s.settlementManwon !== null ? s.settlementManwon * 10000 : null;
   const items = livePrograms(programs).filter((p) => p.level === track.level).map((p) => {
     const stale = staleIds.has('program:' + p.id);
     const rule = financeRule(usable, p.visa, p.region);
@@ -242,14 +336,15 @@ export function evaluate(state, { rules = RULES, programs = PROGRAMS, now = new 
       financeShort: financeOk === false ? rule.won - fundsWon : 0,
       fit: !stale && topikOk === true && financeOk === true,
       costs,
-      livingYear: living, myTotal: living !== null ? costs.total + living : null
+      livingYear: living, settlementWon,
+      myTotal: living !== null || settlementWon !== null ? costs.total + (living || 0) + (settlementWon || 0) : null
     };
   });
   // 「접수 중인 과정만 보기」를 켜면 화면과 복사표 모두 지금 접수 중(open)인 과정만 남긴다.
   const shown = s.openOnly ? items.filter((x) => x.open) : items;
   const hidden = items.filter((x) => !shown.includes(x));
   return {
-    state: s, today: kstToday(now), track, fundsWon, hero, proof, waivers,
+    state: s, today: kstToday(now), track, fundsWon, hero, proof, waivers, settlementWon,
     programs: items,
     groups: { fit: shown.filter((x) => x.fit), review: shown.filter((x) => !x.fit) },
     hidden: {
@@ -345,9 +440,16 @@ export function glossaryText(program, lang) {
   return items.length ? t(lang, 'glossary', { items: items.join(' · ') }) : null;
 }
 
-/** 생활비를 적었을 때만 쓰는 따로 줄. */
+/** 생활비나 초기 정착비를 적었을 때만 쓰는 따로 줄(대학 공개 비용과 내 예상치를 나눠 적는다). */
 export function livingLine(item, lang) {
   if (item.myTotal === null) return null;
+  const settlementWon = item.settlementWon ?? null;
+  if (settlementWon !== null) {
+    return t(lang, item.livingYear !== null ? 'totalLineFull' : 'totalLineSettlementOnly', {
+      a: formatWon(item.costs.total, lang), b: item.livingYear !== null ? formatWon(item.livingYear, lang) : '',
+      s: formatWon(settlementWon, lang), c: formatWon(item.myTotal, lang)
+    });
+  }
   return t(lang, 'livingLine', {
     a: formatWon(item.costs.total, lang), b: formatWon(item.livingYear, lang), c: formatWon(item.myTotal, lang)
   });
@@ -417,6 +519,7 @@ export function buildSummary(result, lang) {
   L.push(t(lang, 'summaryTopik') + ': ' + topikName(s.topik, lang));
   if (result.fundsWon !== null) L.push(t(lang, 'summaryFunds') + ': ' + withFx(result.fundsWon));
   if (s.livingManwon !== null) L.push(t(lang, 'summaryLiving') + ': ' + formatWon(s.livingManwon * 10000, lang));
+  if (s.settlementManwon !== null) L.push(t(lang, 'summarySettlement') + ': ' + formatWon(s.settlementManwon * 10000, lang));
   if (fx) L.push(t(lang, 'summaryFx') + ': ' + t(lang, 'summaryFxValue', { rate: fx.rate, currency: fx.currency }));
   L.push('');
   const h = result.hero;

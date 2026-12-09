@@ -2,7 +2,7 @@
    고르는 줄은 회색 홈 하나 안에 고른 칸만 흰 알약이 뜬다. 테두리 알약 나열, 밑줄, 형광펜, 점 무늬, 큰 움직임은 쓰지 않는다. */
 @font-face {
   font-family: "SYNK Studio Fit Sans";
-  src: url(./assets/suit-studio-fit.woff2?v=2) format("woff2");
+  src: url(./assets/suit-studio-fit.woff2?v=5) format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -251,6 +251,18 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .copy-note:empty { display: none; }
 .copy-note.ok { color: var(--ink); }
 .copy-note.warn { color: var(--ink); padding: 10px 12px; border-radius: 8px; background: #f5f5f5; }
+/* 결과 카드 저장: 복사 단추 바로 아래 흰 바탕 1px 선 단추(각진 8px). 마우스를 올리거나 키보드로 고르면 노란 바탕과 검정 글자로 바뀐다 */
+.card-save {
+  display: flex; align-items: center; justify-content: center; width: 100%; max-width: 100%; min-height: 48px; margin-top: 12px; padding: 11px 16px;
+  border: 1px solid #0b0b0b; border-radius: 8px; background: #ffffff; color: #0b0b0b; font: 700 15px/1.3 var(--sans); text-align: center;
+  overflow-wrap: anywhere; transition: background-color .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease);
+}
+@media (hover: hover) {
+  .card-save:not([aria-busy="true"]):hover { background: #FED027; border-color: #0b0b0b; color: #0b0b0b; }
+}
+.card-save:not([aria-busy="true"]):focus-visible { background: #FED027; border-color: #0b0b0b; color: #0b0b0b; }
+.card-save:focus-visible { outline: 2px solid #0b0b0b; outline-offset: 2px; }
+.card-save[aria-busy="true"] { cursor: progress; color: #595959; }
 .request {
   display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; margin-top: 12px; padding: 11px 16px;
   border: 1px solid var(--ink); border-radius: 8px; background: #ffffff; font: 700 15px/1.3 var(--sans); color: var(--ink); text-align: center;
