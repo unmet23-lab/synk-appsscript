@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "다만 세게 기울이면, 배 옆 물이 줄무늬로 번져요.",
+ "dur": 2.48,
+ "words": [
+  {
+   "text": "다만",
+   "start": 0.03,
+   "end": 0.23
+  },
+  {
+   "text": "세게",
+   "start": 0.274,
+   "end": 0.445
+  },
+  {
+   "text": "기울이면,",
+   "start": 0.487,
+   "end": 0.903
+  },
+  {
+   "text": "배",
+   "start": 1.117,
+   "end": 1.203
+  },
+  {
+   "text": "옆",
+   "start": 1.246,
+   "end": 1.347
+  },
+  {
+   "text": "물이",
+   "start": 1.389,
+   "end": 1.533
+  },
+  {
+   "text": "줄무늬로",
+   "start": 1.589,
+   "end": 1.948
+  },
+  {
+   "text": "번져요.",
+   "start": 1.99,
+   "end": 2.48
+  }
+ ],
+ "source": {
+  "key": "b22c726f05a531ec8222f18120e82645",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1209,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 134
+ }
+}

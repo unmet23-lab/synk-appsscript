@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V7",
+ "text": "살짝만 기울이면, 진짜 같아요.",
+ "dur": 1.532,
+ "words": [
+  {
+   "text": "살짝만",
+   "start": 0.04,
+   "end": 0.396
+  },
+  {
+   "text": "기울이면,",
+   "start": 0.44,
+   "end": 0.782
+  },
+  {
+   "text": "진짜",
+   "start": 0.825,
+   "end": 0.996
+  },
+  {
+   "text": "같아요.",
+   "start": 1.039,
+   "end": 1.532
+  }
+ ],
+ "source": {
+  "key": "13949a44faa3bc73dedcec3920afe7f7",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1209,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 179
+ }
+}

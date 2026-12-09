@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "잘 되는 사진 고르는 법, PDF 한 장에 담았어요. 게시글 주소에서 받아 가세요.",
+ "dur": 4,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.141
+  },
+  {
+   "text": "되는",
+   "start": 0.181,
+   "end": 0.356
+  },
+  {
+   "text": "사진",
+   "start": 0.397,
+   "end": 0.586
+  },
+  {
+   "text": "고르는",
+   "start": 0.639,
+   "end": 0.922
+  },
+  {
+   "text": "법,",
+   "start": 0.963,
+   "end": 1.097
+  },
+  {
+   "text": "PDF",
+   "start": 1.393,
+   "end": 1.702
+  },
+  {
+   "text": "한",
+   "start": 1.743,
+   "end": 1.81
+  },
+  {
+   "text": "장에",
+   "start": 1.851,
+   "end": 1.972
+  },
+  {
+   "text": "담았어요.",
+   "start": 2.012,
+   "end": 2.415
+  },
+  {
+   "text": "게시글",
+   "start": 2.752,
+   "end": 3.048
+  },
+  {
+   "text": "주소에서",
+   "start": 3.089,
+   "end": 3.398
+  },
+  {
+   "text": "받아",
+   "start": 3.439,
+   "end": 3.587
+  },
+  {
+   "text": "가세요.",
+   "start": 3.626,
+   "end": 4
+  }
+ ],
+ "source": {
+  "key": "3ff894fb60ee3a73f63175a2081cf818",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1209,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

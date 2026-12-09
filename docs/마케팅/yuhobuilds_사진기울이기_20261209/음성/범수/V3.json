@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "사진을 넣으면 영 점 사 초 만에 거리를 재요.",
+ "dur": 2.506,
+ "words": [
+  {
+   "text": "사진을",
+   "start": 0.02,
+   "end": 0.335
+  },
+  {
+   "text": "넣으면",
+   "start": 0.378,
+   "end": 0.707
+  },
+  {
+   "text": "영",
+   "start": 1.122,
+   "end": 1.237
+  },
+  {
+   "text": "점",
+   "start": 1.279,
+   "end": 1.394
+  },
+  {
+   "text": "사",
+   "start": 1.437,
+   "end": 1.509
+  },
+  {
+   "text": "초",
+   "start": 1.565,
+   "end": 1.651
+  },
+  {
+   "text": "만에",
+   "start": 1.694,
+   "end": 1.823
+  },
+  {
+   "text": "거리를",
+   "start": 1.866,
+   "end": 2.11
+  },
+  {
+   "text": "재요.",
+   "start": 2.152,
+   "end": 2.506
+  }
+ ],
+ "source": {
+  "key": "b952b4b2f1c0fd43336495d0b67c3802",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1209,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 157
+ }
+}

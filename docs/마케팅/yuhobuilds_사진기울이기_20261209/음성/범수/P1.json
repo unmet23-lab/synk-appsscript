@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "여행 사진 한 장을 기울였더니, 배랑 산이 따로 움직여요.",
+ "dur": 2.9,
+ "words": [
+  {
+   "text": "여행",
+   "start": 0.01,
+   "end": 0.217
+  },
+  {
+   "text": "사진",
+   "start": 0.283,
+   "end": 0.439
+  },
+  {
+   "text": "한",
+   "start": 0.478,
+   "end": 0.555
+  },
+  {
+   "text": "장을",
+   "start": 0.594,
+   "end": 0.764
+  },
+  {
+   "text": "기울였더니,",
+   "start": 0.803,
+   "end": 1.27
+  },
+  {
+   "text": "배랑",
+   "start": 1.62,
+   "end": 1.854
+  },
+  {
+   "text": "산이",
+   "start": 1.893,
+   "end": 2.062
+  },
+  {
+   "text": "따로",
+   "start": 2.101,
+   "end": 2.282
+  },
+  {
+   "text": "움직여요.",
+   "start": 2.335,
+   "end": 2.9
+  }
+ ],
+ "source": {
+  "key": "3c98c7c7aa6d78c83bc59b4138605a3b",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1209,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

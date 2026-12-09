@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "설치 없이 쓰는 무료 웹 도구예요.",
+ "dur": 1.696,
+ "words": [
+  {
+   "text": "설치",
+   "start": 0.02,
+   "end": 0.274
+  },
+  {
+   "text": "없이",
+   "start": 0.316,
+   "end": 0.457
+  },
+  {
+   "text": "쓰는",
+   "start": 0.5,
+   "end": 0.739
+  },
+  {
+   "text": "무료",
+   "start": 0.782,
+   "end": 0.937
+  },
+  {
+   "text": "웹",
+   "start": 0.979,
+   "end": 1.092
+  },
+  {
+   "text": "도구예요.",
+   "start": 1.134,
+   "end": 1.696
+  }
+ ],
+ "source": {
+  "key": "5e56f2a51b229356a6e6d8a528b02a98",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1209,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 173
+ }
+}
