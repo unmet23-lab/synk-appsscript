@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
@@ -10,13 +10,21 @@ async function fixture(t,options={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-meta-http-'));let hook,statistics=0,permissions=['instagram_business_basic','instagram_business_manage_comments'],identity={id:'900',user_id:'100',username:'synk'},commentRows=[];const calls=[],oauthCalls=[];
   const metaConnectionFetch=async(raw,init)=>{const url=new URL(raw),path=url.pathname.replace(/^\/v[\d.]+\//,'');calls.push({path,init});const hooked=await hook?.(path,url);if(hooked instanceof Response)return hooked;if(path==='me')return json(identity);if(path==='100/media')return json({data:[{id:'600',permalink:'https://www.instagram.com/p/SYNK/'}]});if(path==='600')return json({id:'600',owner:{id:'900'}});if(path==='600/comments')return json({data:commentRows});if(path==='700/replies')return json({data:[]});throw Error('unexpected fake read');};
   const oauthFetch=async(raw,init)=>{oauthCalls.push(String(raw));if(options.oauthFetch)return options.oauthFetch(raw,init);return String(raw).includes('api.instagram.com')?json({access_token:'short-synthetic',user_id:'100',permissions}):json({access_token:'long-synthetic',expires_in:5184000});};
-  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async(...args)=>{statistics++;if(options.collector)return options.collector(...args);throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{}),...(options.threadsConnectionFetch?{threadsConnectionFetch:options.threadsConnectionFetch}:{}),...(options.clock?{clock:options.clock}:{})});
+  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,origin:'https://workspace.example.test',schedule:false,metaConnectionFetch,oauthFetch,socialInboxOptions:{fetchImpl:metaConnectionFetch},collector:async(...args)=>{statistics++;if(options.collector)return options.collector(...args);throw Error('statistics must not be required for comments or publishing');},synkIdentityConfig:null,teachingConfig:null,synkCustomerIdentityConfig:null,workNotificationsEnabled:false,webPushEnabled:false,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},...(options.youtubeConnectionFetch?{youtubeConnectionFetch:options.youtubeConnectionFetch}:{}),...(options.threadsConnectionFetch?{threadsConnectionFetch:options.threadsConnectionFetch}:{}),...(options.clock?{clock:options.clock}:{}),...(options.legacyMapPath!==undefined?{legacyMapPath:options.legacyMapPath}:{}),...(options.legacyRecordsPath!==undefined?{legacyRecordsPath:options.legacyRecordsPath}:{})});
   t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
   const admin=app.store.createUser({email:'admin@meta.test',name:'합성 관리자',role:'admin'}),member=app.store.createUser({email:'member@meta.test',name:'합성 담당자',role:'member'});
   app.store.put('channels','ig',{id:'ig',platform:'instagram',handle:'synk',canonicalUrl:'https://www.instagram.com/synk/',ownerIds:[member.id],active:true,connectionVersion:2});
   const tokens=new Map([admin,member].map(user=>[user.id,app.store.mint('session',user.id,{csrfToken:'csrf-synthetic'},60)]));await app.start();const base='http://127.0.0.1:'+app.server.address().port;
   const request=async(user,path,input)=>{const res=await fetch(base+path,{method:input===undefined?'GET':'POST',redirect:'manual',headers:{Cookie:'synk_company_session='+tokens.get(user.id),Origin:app.origin,'X-CSRF-Token':'csrf-synthetic',...(input===undefined?{}:{'Content-Type':'application/json'})},...(input===undefined?{}:{body:JSON.stringify(input)})});return {status:res.status,location:res.headers.get('location'),data:res.headers.get('content-type')?.includes('json')?await res.json():null};};
   return {app,admin,member,calls,oauthCalls,request,setHook:value=>hook=value,setPermissions:value=>permissions=value,setIdentity:value=>identity=value,setComments:value=>commentRows=value,get statistics(){return statistics;}};
+}
+// Synthetic legacy map and records in a temp directory removed by t.after, so importLegacy never reads files outside the repository test.
+function withLegacyFiles(t){
+  const directory=mkdtempSync(join(tmpdir(),'synk-meta-legacy-'));t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  const legacyMapPath=join(directory,'legacy-map.json'),legacyRecordsPath=join(directory,'legacy-records.json');
+  writeFileSync(legacyMapPath,JSON.stringify({queries:{channels:{rows:[{id:'lab-instagram',brand:'SYNK LAB',country:'MN',handle:'@synk.mn',publicUrl:'https://www.instagram.com/synk.mn/',channelScope:'기존 운영',publishable:true}]}}}));
+  writeFileSync(legacyRecordsPath,JSON.stringify({posts:[{id:'p-core2',channelId:'lab-instagram',title:'합성 예전 게시물'}],snapshots:[],channelSnapshots:[]}));
+  return {legacyMapPath,legacyRecordsPath};
 }
 const input={accessToken:'manual-synthetic',authType:'instagram-login',accountId:'100',scope:'forged',expiresAt:'2099-01-01'};
 test('HTTP direct Meta connection verifies the account and capability without trusting client scope or running statistics',async t=>{
@@ -546,12 +554,11 @@ const connectIg=(f,extra={})=>f.app.store.setSecret('channel:ig',{accessToken:'i
 const igRename=(f,handle,user=f.admin,extra={})=>f.request(user,'/api/channels/ig/details',{displayName:'합성 인스타',publicUrl:`https://www.instagram.com/${handle}/`,...extra});
 
 test('core2 GA1: re-running the legacy import after a rename keeps the legacyId channel and its legacy posts',async t=>{
-  const f=await fixture(t),store=f.app.store;
+  const f=await fixture(t,withLegacyFiles(t)),store=f.app.store;
   const first=await f.request(f.admin,'/api/import-legacy',{});assert.equal(first.status,200);assert.ok(first.data.added>0);
   const legacy=store.all('channels').find(c=>c.legacyId==='lab-instagram');assert.ok(legacy);
-  // 'legacy:p-core2' is a synthetic sentinel row, not a real legacy record: this repository ships no engagement/data/records.json,
-  // so importLegacy maps no real legacy posts here. The sentinel only proves a re-import never re-homes a post already on the legacyId channel.
-  store.put('posts','legacy:p-core2',{id:'legacy:p-core2',channelId:legacy.id,source:'manual-import'});
+  // The synthetic legacy-records.json post p-core2 is imported by the first run onto the legacyId channel.
+  assert.equal(store.get('posts','legacy:p-core2').channelId,legacy.id);assert.equal(store.get('posts','legacy:p-core2').source,'manual-import');
   const count=store.all('channels').length;
   assert.equal((await f.request(f.admin,`/api/channels/${legacy.id}/details`,{publicUrl:'https://www.instagram.com/synk_mn_renamed/'})).status,200);
   assert.equal(store.get('channels',legacy.id).canonicalUrl,'https://www.instagram.com/synk_mn_renamed/');
@@ -561,18 +568,20 @@ test('core2 GA1: re-running the legacy import after a rename keeps the legacyId 
 });
 
 test('core2-r2 GA1 · GA6 · GA7: the first import pins legacyId on a manual channel found by address, so a rename and re-import create no duplicate',async t=>{
-  const f=await fixture(t),store=f.app.store;
+  const f=await fixture(t,withLegacyFiles(t)),store=f.app.store;
   // A manually registered channel already owns the legacy row's address (lab-instagram -> https://www.instagram.com/synk.mn/) and has no legacyId.
   store.put('channels','manual-mn',{id:'manual-mn',platform:'instagram',handle:'synk.mn',canonicalUrl:'https://www.instagram.com/synk.mn/',displayName:'수동 등록 몽골',ownerIds:[f.admin.id],active:true,connectionVersion:1});
   const first=await f.request(f.admin,'/api/import-legacy',{});assert.equal(first.status,200);
   assert.equal(store.get('channels','manual-mn').legacyId,'lab-instagram','the address match is pinned to the legacy row');
   assert.equal(store.all('channels').filter(c=>c.legacyId==='lab-instagram').length,1);
+  assert.equal(store.get('posts','legacy:p-core2').channelId,'manual-mn');
   const count=store.all('channels').length;
   assert.equal((await f.request(f.admin,'/api/channels/manual-mn/details',{publicUrl:'https://www.instagram.com/synk_mn_renamed/'})).status,200);
   const again=await f.request(f.admin,'/api/import-legacy',{});assert.equal(again.status,200);assert.equal(again.data.added,0,'the renamed channel is still found by legacyId');
   assert.equal(store.all('channels').length,count);
   assert.deepEqual(store.all('channels').filter(c=>c.legacyId==='lab-instagram').map(c=>c.id),['manual-mn']);
   assert.equal(store.all('channels').filter(c=>canonicalUrlOf(c)==='https://www.instagram.com/synk.mn/').length,0,'no duplicate channel at the old address');
+  assert.equal(store.get('posts','legacy:p-core2').channelId,'manual-mn');
 });
 
 test('core2-r2 GA8: a YouTube public-statistics channel keeps ACCOUNT_MISMATCH on rename even when its reader owner is inactive',async t=>{
@@ -700,7 +709,7 @@ test('core2 A1: an unconnected Instagram channel with a pinned official ID canno
 
 // Fable 5.2 independent design review follow-ups (P1 #1 · P3 #3 · P3 #4).
 test('Fable P1 #1: importLegacy matches a renamed legacyId channel before a newer channel that took its old address',async t=>{
-  const f=await fixture(t),store=f.app.store;
+  const f=await fixture(t,withLegacyFiles(t)),store=f.app.store;
   // A (stored first) now owns the old address U1; B carries legacyId L1 and was renamed U1 -> U2.
   store.put('channels','a-new',{id:'a-new',platform:'instagram',handle:'synk.mn',canonicalUrl:'https://www.instagram.com/synk.mn/',displayName:'새 채널 A',ownerIds:[f.admin.id],active:true,connectionVersion:1});
   store.put('channels','b-legacy',{id:'b-legacy',platform:'instagram',handle:'synk_mn_renamed',canonicalUrl:'https://www.instagram.com/synk_mn_renamed/',displayName:'예전 채널 B',legacyId:'lab-instagram',ownerIds:[f.admin.id],active:true,connectionVersion:1});
@@ -713,6 +722,7 @@ test('Fable P1 #1: importLegacy matches a renamed legacyId channel before a newe
   assert.deepEqual(matched,['b-legacy'],'legacyId L1 must win over the address match on A');
   assert.equal(store.all('channels').filter(c=>c.legacyId==='lab-instagram').length,1);
   assert.equal(store.get('channels','a-new').legacyId,undefined);
+  assert.equal(store.get('posts','legacy:p-core2').channelId,'b-legacy');
 });
 
 test('Fable P3 #4: an admin demoted to member during live rename verification is refused with 403',async t=>{

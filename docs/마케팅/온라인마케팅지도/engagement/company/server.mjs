@@ -324,6 +324,9 @@ export function defaultCsReceiptMail(pulseMail,{store,env=process.env,clock=()=>
   return Object.assign(send,{state});
 }
 export function createCompanyApp(options={}) {
+  for(const key of ['legacyMapPath','legacyRecordsPath'])if(options[key]!==undefined&&(typeof options[key]!=='string'||!options[key].trim()))throw new Error(`${key}는 비어 있지 않은 파일 경로 문자열이어야 합니다.`);
+  const legacyMapPath=options.legacyMapPath??join(here,'../../dashboard/src/data.json');
+  const legacyRecordsPath=options.legacyRecordsPath??join(here,'../data/records.json');
   const deliveryCheckSchedule=options.deliveryCheckSchedule??(options.schedule!==false);
   if(typeof deliveryCheckSchedule!=='boolean')throw httpError('납품 파일 점검 자동 실행 설정을 확인해 주세요.');
   const backgroundJobsSetting=process.env.SYNK_COMPANY_BACKGROUND_JOBS_ENABLED??'1';
@@ -1431,8 +1434,8 @@ export function createCompanyApp(options={}) {
     const checked=connected.map(c=>c.recentLastCollectedAt||c.lastCollectedAt).filter(x=>x&&Number.isFinite(Date.parse(x))&&Date.parse(x)<=Date.parse(at));
     return {...buildHypeFeed({channels:safe,posts,observations,users:visibleMembers(store,user),now:at}),collection:{intervalMinutes:RECENT_INTERVAL_MINUTES,activeChannels:channels.length,connectedChannels:connected.length,waitingChannels:connected.filter(c=>!c.recentLastCollectedAt&&!c.lastCollectedAt).length,collectingChannels:busy.length,partialChannels:connected.filter(c=>c.recentCoverage?.status==='partial').length,backoffChannels:backoffs.length,failedChannels:backoffs.filter(x=>!x.nextRetryAt).length,nextCheckAt:next.length?next.sort()[0]:null,lastCheckedAt:checked.length?checked.sort().at(-1):null,enabled:settings.enabled===true,backoffs}};
   }
-  async function importLegacy(user){admin(user);const map=JSON.parse(await readFile(join(here,'../../dashboard/src/data.json'),'utf8'));
-    let legacy={posts:[],snapshots:[],channelSnapshots:[]};try{legacy=JSON.parse(await readFile(join(here,'../data/records.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+  async function importLegacy(user){admin(user);const map=JSON.parse(await readFile(legacyMapPath,'utf8'));
+    let legacy={posts:[],snapshots:[],channelSnapshots:[]};try{legacy=JSON.parse(await readFile(legacyRecordsPath,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
     return store.transaction(()=>{const mappings=new Map(),added=[],skipped=[];
       for(const row of map.queries.channels.rows){if(!((row.channelScope==='기존 운영'&&row.publishable)||row.channelScope==='확장 확보'))continue;
         try{const parsed=normalizeChannelUrl(row.publicUrl);let c=store.all('channels').find(x=>x.legacyId&&x.legacyId===row.id)||store.all('channels').find(x=>canonicalOf(x.canonicalUrl)===parsed.canonicalUrl);if(c&&!c.legacyId){c={...c,legacyId:row.id};store.put('channels',c.id,c);}if(!c){const id=randomUUID();c={...parsed,id,displayName:[row.brand,row.country,row.handle].filter(Boolean).join(' · '),ownerIds:[user.id],active:true,status:'not-connected',createdAt:clock(),teamId:user.teamId||null,legacyId:row.id};store.put('channels',id,c);seedOwnership(store,c,clock());added.push(id);}mappings.set(row.id,c.id);
@@ -3353,7 +3356,7 @@ export function createCompanyApp(options={}) {
         /* GA1: 보낸 곳 전화 · 사업장 주소는 관리자 전용 — 그 밖의 역할에는 빼고 내려 준다. */ const {contactPhone:_contactPhone,businessAddress:_businessAddress,...publicSchedule}=schedule||{};
         const teams=store.all('teams').filter(t=>user.role==='admin'||teamIds.has(t.id)).map(t=>({...t,memberCount:members.filter(u=>u.teamId===t.id&&u.active).length,channelCount:channels.filter(c=>c.teamId===t.id&&c.active).length}));
         const safe=channels.map(c=>safeChannel(c,user));
-        return send(res,200,{user:publicUser(user),permissions:permissions(user),workspaceCatalog:workspaceProfiles.catalog(user),teams,companyName:schedule.companyName,members,channels:safe,collection:collectionHealth(safe,{at:clock(),hourKst:schedule.hourKst,hoursKst:schedule.hoursKst,enabled:schedule.enabled}),capabilities:PLATFORM_CAPABILITIES,oauthProviders:providerStates(),schedule:user.role==='admin'?schedule:publicSchedule,pulseAutoReply:user.role==='admin'?pulseAutoReply.settings(user):null,runs:store.latestIn('runs','channelId',ids,'startedAt',100),deployment:{localOnly:isLocalHost(host),origin,serverMustStayRunning:true},legacyImportAvailable:user.role==='admin'&&existsSync(join(here,'../../dashboard/src/data.json')),demoAvailable:user.role==='admin'&&demo.available()});
+        return send(res,200,{user:publicUser(user),permissions:permissions(user),workspaceCatalog:workspaceProfiles.catalog(user),teams,companyName:schedule.companyName,members,channels:safe,collection:collectionHealth(safe,{at:clock(),hourKst:schedule.hourKst,hoursKst:schedule.hoursKst,enabled:schedule.enabled}),capabilities:PLATFORM_CAPABILITIES,oauthProviders:providerStates(),schedule:user.role==='admin'?schedule:publicSchedule,pulseAutoReply:user.role==='admin'?pulseAutoReply.settings(user):null,runs:store.latestIn('runs','channelId',ids,'startedAt',100),deployment:{localOnly:isLocalHost(host),origin,serverMustStayRunning:true},legacyImportAvailable:user.role==='admin'&&existsSync(legacyMapPath),demoAvailable:user.role==='admin'&&demo.available()});
       }
       // 외부 관측 읽기(11-14): 채널 읽기 권한 그대로. 증거 해시와 출처 주소(경로까지)만 있고 자격증명은 없다.
       const externalObservationRead=path.match(/^\/api\/channels\/([^/]+)\/external-observations$/);
