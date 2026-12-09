@@ -171,7 +171,7 @@ test('narrow screens fold the list to three with a show-all button; same, unavai
   const same=fixture();same.resolveRequest(0,withPrevious({...revised,state:'same',changes:[],decision:'approve'}));await flush();
   assert.match(same.text(same.ids['review-facts']),/지난 판과 같음/);assert.match(same.text(same.ids['review-content']),/지난 판과 같아요\n10월 13일에 승인한 판\(버전 1\)과 보이는 내용은 같아요/);
   const closed=fixture();closed.resolveRequest(0,withPrevious({state:'unavailable',contentVersion:1}));await flush();
-  assert.doesNotMatch(closed.text(closed.ids['review-facts']),/바뀐 곳|지난 판/);assert.match(closed.text(closed.ids['review-content']),/지난 판\(버전 1\)과는 이 링크에서 견줘 볼 수 없어요/);
+  assert.doesNotMatch(closed.text(closed.ids['review-facts']),/바뀐 곳|지난 판/);assert.match(closed.text(closed.ids['review-content']),/지난 판\(버전 1\)과는 이 링크에서 비교해 볼 수 없어요/);
   const first=fixture();first.resolveRequest(0,opened);await flush();assert.equal(byClass(first.ids['review-content'],'changes').length,0);assert.doesNotMatch(first.text(first.ids['review-facts']),/바뀐 곳/);
   const big=fixture();big.resolveRequest(0,withPrevious({...revised,dropped:4}));await flush();
   assert.match(big.text(big.ids['review-facts']),/바뀐 곳 10/,'six shown + four the server left out');assert.match(big.text(big.ids['review-content']),/그 밖에 바뀐 곳 4곳은 길어서 여기 보이지 않아요/);

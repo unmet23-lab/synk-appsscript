@@ -10802,8 +10802,8 @@
   {
    "source": "world-strings",
    "key": "reminder.push.guest",
-   "mnHash": "f0a8a7693c",
-   "batch": "mn-check-20261022-push/final-03.txt",
+   "mnHash": "2e30dda8a9",
+   "batch": "mn-check-20261209-rename-p2.txt",
    "grammar": "정상",
    "spelling": [],
    "status": "두 겹 깨끗"

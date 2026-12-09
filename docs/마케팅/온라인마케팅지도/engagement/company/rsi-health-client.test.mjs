@@ -239,7 +239,7 @@ test('stale boards, pauses, an empty board and a failed first read each say what
   assert.match(stale.run('rsiHealthBody()'),/36시간 넘게 새 판이 오지 않았어요. PC의 예약 작업이 도는지 확인해 주세요./);
   assert.match(stale.run('rsiHealthHeadSlot()'),/<span class="rh-fresh is-stale">40시간 전 받음<\/span>/);
   const paused=fixture({api:async()=>view({status:'멈춤',pauseReason:'자동 개선 커밋이 수동으로 되돌려졌다'})});await paused.run('rsiHealthLoad()');
-  assert.match(paused.run('rsiHealthBody()'),/<div class="rh-banner is-paused" role="status"><p><b>무인 개선을 잠시 멈췄어요.<\/b>[^<]*<\/p><p class="rh-banner-reason">까닭: 자동 개선 커밋이 수동으로 되돌려졌다<\/p><\/div>/);
+  assert.match(paused.run('rsiHealthBody()'),/<div class="rh-banner is-paused" role="status"><p><b>무인 개선을 잠시 멈췄어요.<\/b>[^<]*<\/p><p class="rh-banner-reason">이유: 자동 개선 커밋이 수동으로 되돌려졌다<\/p><\/div>/);
   assert.match(paused.run('rsiHealthHeadSlot()'),/rh-state is-paused[^>]*><span class="rh-sr">지금 상태 <\/span>일시 정지/);
   // 멈춤 파일을 손으로 지우라고 하지 않는다(되돌리기 대기가 사라질 수 있다). 솔리오의 「다시 켜기」로 안내한다
   assert.match(paused.run('rsiHealthBody()'),/<b>무인 개선을 잠시 멈췄어요.<\/b> 확인하신 뒤 PC의 솔리오 「시스템 건강」에서 「다시 켜기」를 눌러 주세요.<\/p>/);

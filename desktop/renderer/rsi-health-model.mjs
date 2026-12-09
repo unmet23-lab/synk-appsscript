@@ -131,7 +131,7 @@ export function rsiActionNotice(action, result) {
   if (code === 'NOT_ALLOWED' || code === 'SIGN_IN_REQUIRED') return '이 계정으로는 바꿀 수 없습니다.';
   if (action === 'rsi-revert') {
     const why = clean(result?.outcome?.이유, LIMITS.cell);
-    return why ? `되돌리지 못했습니다. 도구가 남긴 까닭은 「${why}」입니다.` : '되돌리지 못했습니다.';
+    return why ? `되돌리지 못했습니다. 도구가 남긴 이유는 「${why}」입니다.` : '되돌리지 못했습니다.';
   }
   return {
     'rsi-refresh': '계기판을 다시 재지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
@@ -246,7 +246,7 @@ export function trendLine(trend) {
     if (!isNum(a) || !isNum(b)) continue;
     parts.push(a === b ? `${label} ${num(b)}${unit} 그대로` : `${label} ${num(a)}${unit}에서 ${num(b)}${unit}${ro}`);
   }
-  if (!parts.length) return '견줄 숫자가 아직 모자랍니다.';
+  if (!parts.length) return '비교할 숫자가 아직 모자랍니다.';
   return `${dayText(oldest.day)}부터 ${dayText(newest.day)}까지 ${parts.join(', ')} 바뀌었습니다.`.replace(/ 그대로 바뀌었습니다\.$/, ' 그대로입니다.');
 }
 
@@ -297,7 +297,7 @@ function runsRow(s, ui) {
   more.push(['head', '되돌림 교훈']);
   if (!lessons.length) more.push(['note', '아직 되돌린 개선이 없습니다.']);
   for (const l of lessons) {
-    more.push(['row', l.때 ? monthDay(l.때) : '날 모름', clean(l.걸린기준, LIMITS.cell) || '까닭을 남기지 않았습니다', commit8(l.원본커밋) || commit8(l.커밋), paths(l.경로들, 2), 0]);
+    more.push(['row', l.때 ? monthDay(l.때) : '날 모름', clean(l.걸린기준, LIMITS.cell) || '이유를 남기지 않았습니다', commit8(l.원본커밋) || commit8(l.커밋), paths(l.경로들, 2), 0]);
   }
   return {
     key: 'runs', nm: '최근 무인 실행과 교훈',
@@ -388,7 +388,7 @@ export function rsiHealthView(result, now = Date.now(), ui = {}) {
   } else if (s.paused === true) {
     const why = clean(s.pauseInfo?.까닭, LIMITS.cell);
     say = '자동 개선이 스스로 멈춰 있습니다.';
-    then = [why ? `까닭은 「${why}」입니다.` : '', resumeThen(s, '확인한 뒤 「다시 켜기」를 누르면 다음 새벽 점검부터 이어 갑니다.')].filter(Boolean).join(' ');
+    then = [why ? `이유는 「${why}」입니다.` : '', resumeThen(s, '확인한 뒤 「다시 켜기」를 누르면 다음 새벽 점검부터 이어 갑니다.')].filter(Boolean).join(' ');
   } else if (snapshotProblem) {
     say = SNAPSHOT_PROBLEM_SAY[snapshotProblem];
     then = snapshotProblem === 'VERSION' ? '「지금 다시 재기」를 누르면 이 앱이 읽는 꼴로 새로 잽니다.' : '「지금 다시 재기」를 누르면 새로 잽니다.';

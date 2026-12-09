@@ -20,10 +20,10 @@ const snap = (o = {}) => ({ ok: true, list: list(), read: read(), drafts: {}, sa
 const depts = [{ id: 'plan01', name: '기획부' }, { id: 'dev001', name: '개발부' }];
 
 test('맨 위 두 줄: 넣기 전, 기다림, 읽는 중, 메모 있음, 다 고름, 저장함, 메모 없음, 실패, 멈춤', () => {
-  assert.deepEqual(bizplanScene(snap({ read: null, list: list({ plan: null, data: [] }) }), null, {}).head, ['사업계획서 파일을 넣어 주세요.', '회사 자료와 견주어 다른 숫자와 빠진 내용을 짚고, 고친 문장을 새 파일로 저장합니다.']);
-  assert.deepEqual(bizplanScene(snap({ read: null }), null, {}).head, ['준비가 끝났습니다.', '직원이 계획서를 회사 자료 하나와 견주어 다른 숫자와 빠진 내용을 찾습니다. 몇 분 걸립니다.'], '계획서를 고른 뒤에는 다음에 누를 것을 말한다');
+  assert.deepEqual(bizplanScene(snap({ read: null, list: list({ plan: null, data: [] }) }), null, {}).head, ['사업계획서 파일을 넣어 주세요.', '회사 자료와 비교해 다른 숫자와 빠진 내용을 짚고, 고친 문장을 새 파일로 저장합니다.']);
+  assert.deepEqual(bizplanScene(snap({ read: null }), null, {}).head, ['준비가 끝났습니다.', '직원이 계획서를 회사 자료 하나와 비교해 다른 숫자와 빠진 내용을 찾습니다. 몇 분 걸립니다.'], '계획서를 고른 뒤에는 다음에 누를 것을 말한다');
   assert.match(bizplanScene(snap({ read: null, list: list({ data: [] }) }), null, {}).head[0], /회사 자료를 더하면/);
-  assert.match(bizplanScene(snap({ read: null, list: list({ data: [{ name: 'a.csv' }, { name: 'b.csv' }] }) }), null, {}).head[1], /회사 자료 둘과 견주어/);
+  assert.match(bizplanScene(snap({ read: null, list: list({ data: [{ name: 'a.csv' }, { name: 'b.csv' }] }) }), null, {}).head[1], /회사 자료 둘과 비교해/);
   assert.equal(bizplanScene(snap({ read: null }), { id: 't', status: 'queued', updatedAt: 2 }, {}, { deptName: '기획부' }).head[1], '앞에 맡긴 일이 끝나면 기획부 직원이 읽기 시작합니다.');
   const reading = bizplanScene(snap({ progress: { taskId: 't', part: 2, total: 3, title: '3년 뒤' } }), { id: 't', status: 'running', updatedAt: 2 }, {}, { deptName: '기획부' });
   assert.deepEqual(reading.head, ['기획부가 계획서를 읽고 있습니다.', '3번 가운데 2번째 · 3년 뒤']);
@@ -62,7 +62,7 @@ test('까닭 글, 개인정보 줄, 조사, 부서 줄', () => {
   assert.deepEqual([iga('기획부'), iga('기획팀')], ['기획부가', '기획팀이']);
   assert.equal(attachesBizplan({ name: '기획부' }), true);
   assert.equal(attachesBizplan({ name: '마케팅부' }), false);
-  assert.deepEqual(bizplanLine(null), { line: '계획서를 넣으면 회사 자료와 견주어 고칠 곳을 짚어 드립니다', when: '시작' });
+  assert.deepEqual(bizplanLine(null), { line: '계획서를 넣으면 회사 자료와 비교해 고칠 곳을 짚어 드립니다', when: '시작' });
   assert.equal(bizplanLine({ status: 'completed', answer: '사업계획서에서 고칠 곳 3곳을 찾았습니다.', updatedAt: new Date(2026, 10, 23, 9, 2).getTime(), featureAlert: true }).line, '사업계획서에서 고칠 곳 3곳을 찾았습니다');
 });
 
@@ -821,7 +821,7 @@ test('지은 계획서(14.4): 쪽마다 판, 설명 접기, 쪽마다 근거, �
   const S = (o, ui = {}, task = null) => bizplanScene(snap(o), task, { departmentId: 'plan01', ...ui }, { departments: depts });
   const v = S({ compose: composed() }, { compose: 7000 });
   assert.equal(v.stage, 'compose');
-  assert.deepEqual(v.head, ['계획서를 만들었습니다.', '기승전결 네 쪽으로 나눴습니다. 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.']);
+  assert.deepEqual(v.head, ['계획서를 만들었습니다.', '기승전결 네 쪽으로 나눴습니다. 아래에서 솔리오가 쪽마다 이렇게 만든 이유를 말합니다.']);
   assert.deepEqual(v.compose.pages.map(p => [p.no, p.tag, p.title]), [['01', '기', '아침을 거르는 직장인'], ['02', '승', '무엇을 하고 지금까지 얼마나 했나'], ['03', '전', '무엇이 다르고 돈은 어떻게 남나'], ['04', '결', '누가 하고 어디까지 가나']]);
   assert.equal(v.compose.pages[2].nums[0].calc, '셈: 9,800원 - 4,100원');
   assert.deepEqual([v.compose.pages[3].empty, v.compose.pages[1].srcCount, v.compose.pages[1].srcs], [true, 2, []]);

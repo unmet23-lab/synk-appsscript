@@ -128,7 +128,7 @@ test('a 2판 card shows the deadline, the summary, checked facts with their sour
   for(const [shown,tone] of [['확인됨','is-ok'],['원문에 없음','is-warn'],['열리지 않음','is-warn'],['확인 못 함','is-muted']])assert.ok(marks.includes(`<span class="cl-check ${tone}">${shown}</span>`),shown);
   // 함께 나온 곳이 수만 있으면 링크 없이 수만, 걸러진 카드는 「걸러진 까닭」, 판정 전은 매긴 이 없이
   assert.match(f.run(`collectedTrail(${JSON.stringify({group:{count:2,others:[]}})})`),/함께 나온 곳 2<\/span><\/p>/);
-  assert.match(f.run(`collectedTrail(${JSON.stringify(screen('filtered','상금이 없어요'))})`),/<p class="is-filtered"><span class="cl-trail-label">걸러진 까닭<\/span>상금이 없어요 <span class="cl-trail-by">\(gpt-5.5\)<\/span><\/p>/);
+  assert.match(f.run(`collectedTrail(${JSON.stringify(screen('filtered','상금이 없어요'))})`),/<p class="is-filtered"><span class="cl-trail-label">걸러진 이유<\/span>상금이 없어요 <span class="cl-trail-by">\(gpt-5.5\)<\/span><\/p>/);
   assert.equal(f.run(`collectedTrail(${JSON.stringify(screen('pending'))})`),'<div class="cl-trail"><p class=""><span class="cl-trail-label">판정</span>아직 AI가 보지 않았어요.</p></div>');
 });
 
@@ -162,7 +162,7 @@ test('four views split the cards: new, decided, filtered and past, each with its
   f.click({clAction:'view',clView:'filtered'});body=f.run('collectedBody()');
   assert.deepEqual(ids(body),['c:filtered']);
   // 걸러진 카드는 까닭을 보이고 살리기 단추 둘만 둔다
-  assert.match(body,/걸러진 까닭<\/span>지역 제한/);
+  assert.match(body,/걸러진 이유<\/span>지역 제한/);
   assert.match(body,/<p class="cl-salvage-lead">아깝다면 살려 두세요<\/p>/);
   assert.deepEqual([...body.matchAll(/data-cl-action="decide"[^>]*data-cl-status="([^"]+)"/g)].map(m=>m[1]),['써 볼 것','보류']);
   f.click({clAction:'view',clView:'expired'});body=f.run('collectedBody()');
@@ -195,7 +195,7 @@ test('「안 씀」 first opens its reasons; a reason button sends the judgment 
   assert.equal(f.posted().length,0,'nothing is sent before a reason');
   let body=f.run('collectedBody()');
   assert.match(body,/data-cl-id="c:one" data-cl-status="안 씀"[^>]*aria-expanded="true"/);
-  assert.match(body,/<span class="cl-reasons-lead" aria-hidden="true">아직 남기지 않았어요. 까닭을 골라 주세요<\/span>/);
+  assert.match(body,/<span class="cl-reasons-lead" aria-hidden="true">아직 남기지 않았어요. 이유를 골라 주세요<\/span>/);
   for(const reason of ['자격 안 됨','이 출처 빼기','이 주제 빼기'])assert.match(body,new RegExp(`data-cl-reason="${reason}"[^>]*aria-pressed="false"`));
   assert.equal(f.run('collected.focus'),'reason:c:one:자격 안 됨');
   // 한 번 더 누르면 닫힌다
@@ -210,7 +210,7 @@ test('「안 씀」 first opens its reasons; a reason button sends the judgment 
   // 판단함에서는 고른 까닭이 눌려 있고, 까닭 글은 메모로 다시 보이지 않는다
   f.click({clAction:'view',clView:'decided'});body=f.run('collectedBody()');
   assert.match(body,/data-cl-reason="이 출처 빼기"[^>]*aria-pressed="true"/);
-  assert.match(body,/<span class="cl-reasons-lead" aria-hidden="true">까닭<\/span>/);
+  assert.match(body,/<span class="cl-reasons-lead" aria-hidden="true">이유<\/span>/);
   assert.equal(body.includes('class="cl-note"'),false);
   assert.match(body,/data-cl-status="안 씀"[^>]*aria-pressed="true"/);
   // 다른 판단으로 바꾸면 까닭 글은 따라가지 않는다
@@ -225,7 +225,7 @@ test('「기타」 opens a line for a reason of one\'s own; it is sent with 「�
   f.click({clAction:'note-open',clId:'c:one'});
   let body=f.run('collectedBody()');
   assert.match(body,/<form class="cl-note-form" data-cl-note-form data-cl-id="c:one" data-cl-status="안 씀">/);
-  assert.match(body,/placeholder="안 쓰는 까닭을 한 줄로"/);
+  assert.match(body,/placeholder="안 쓰는 이유를 한 줄로"/);
   assert.match(body,/<button type="submit" class="btn small" >안 씀으로 남기기<\/button>/);
   f.submit('c:one','마감이 너무 빠듯해요','안 씀');await settle();
   assert.deepEqual(f.posted().at(-1)[1],{id:'c:one',status:'안 씀',note:'마감이 너무 빠듯해요'});
@@ -300,7 +300,7 @@ test('a filtered card can be saved with 「써 볼 것」 or 「보류」, which
   assert.deepEqual(ids(body),['c:f']);
   // 살린 뒤에는 판단 단추 넷이 다 보이고, 걸러진 까닭은 그대로 남는다
   assert.deepEqual([...body.matchAll(/data-cl-action="decide"[^>]*data-cl-status="([^"]+)"/g)].map(m=>m[1]),['써 볼 것','써 봄','보류','안 씀']);
-  assert.match(body,/걸러진 까닭<\/span>지역 제한이 있어요/);
+  assert.match(body,/걸러진 이유<\/span>지역 제한이 있어요/);
 });
 
 test('the 「수집 상태」 line tells today\'s runs per tool in plain words, and says so when the collect server has gone quiet for 30 minutes',async()=>{
@@ -323,7 +323,7 @@ test('the 「수집 상태」 line tells today\'s runs per tool in plain words, 
   assert.match(f.run('collectedBody()'),/class="cl-runs"/);
   // 돌고 있는 회차, 모르는 까닭 코드, 예정만 있는 칸
   assert.match(f.run(`collectedRun('gpt',${JSON.stringify([job({startedAt:kstAt('10:30')})])})`),/10:30 회차를 모으는 중이에요/);
-  assert.match(f.run(`collectedRun('gpt',${JSON.stringify([job({result:'skipped',code:'zzz-unknown'})])})`),/10:30 회차를 건너뛰었어요. 까닭은 수집 서버 기록에 있어요/);
+  assert.match(f.run(`collectedRun('gpt',${JSON.stringify([job({result:'skipped',code:'zzz-unknown'})])})`),/10:30 회차를 건너뛰었어요. 이유는 수집 서버 기록에 있어요/);
   // muse 줄(12-04): 이름은 Muse, 새 까닭 코드 셋(모델 막힘 · 설정 틀림 · 단계 한도)도 쉬운 말로
   assert.equal(f.run(`collectedRun('muse',${JSON.stringify([job({who:'muse',result:'failed',startedAt:kstAt('10:30'),finishedAt:kstAt('10:40'),code:'model-unavailable'})])})`),'<span class="cl-run is-bad"><b>Muse</b> 10:30 회차를 못 마쳤어요. 이 계정으로 쓸 수 없는 모델이에요</span>');
   assert.match(f.run(`collectedRun('muse',${JSON.stringify([job({who:'muse',result:'failed',code:'config-invalid'})])})`),/수집 서버 설정을 고쳐야 해요/);
@@ -499,7 +499,7 @@ test('a memo being written survives opening and closing the 「안 씀」 reason
   f.click({clAction:'decide',clId:'gh:a/one',clStatus:'안 씀'});
   let body=f.run('collectedBody()');
   assert.equal(body.includes('<form class="cl-note-form"'),false);
-  assert.match(body,/아직 남기지 않았어요. 까닭을 골라 주세요/);
+  assert.match(body,/아직 남기지 않았어요. 이유를 골라 주세요/);
   f.click({clAction:'decide',clId:'gh:a/one',clStatus:'안 씀'});
   body=f.run('collectedBody()');
   assert.match(body,/<form class="cl-note-form"/);assert.match(body,/value="쓰던 글"/);

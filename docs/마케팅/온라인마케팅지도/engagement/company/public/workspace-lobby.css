@@ -14,7 +14,7 @@
   --lobby-bg:#FED027;--lobby-fg:#141414;--lobby-mute:rgba(20,20,20,.68);--lobby-fg2:rgba(20,20,20,.74);--lobby-soft:rgba(20,20,20,.07);--lobby-line:rgba(20,20,20,.12);--lobby-tagline:rgba(20,20,20,.22);
   --lobby-chip:rgba(255,255,255,.64);--lobby-rowhover:rgba(255,255,255,.48);--lobby-off:rgba(255,255,255,.42);--lobby-off-fg:rgba(20,20,20,.6);
   --lobby-solid:#141414;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:90,64,0;--lobby-sel:rgba(20,20,20,.16);
-  /* 유리 판은 애플 지갑 · 알림 결: 흰빛 92%, 큰 모서리, 0.5px 테, 겹친 부드러운 그림자 */
+  /* 유리 판은 애플 지갑 · 알림 결: 순백 95%, 큰 모서리, 0.5px 테, 겹친 부드러운 그림자 */
   --lobby-glass:rgba(255,255,255,.95);--lobby-paper:#FFFFFF;--lobby-label:#0B0B0B;--lobby-label2:rgba(38,38,42,.82);--lobby-label3:rgba(38,38,42,.72);--lobby-hair:rgba(0,0,0,.08);
   --lobby-lift:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(var(--lobby-shade),.32),0 36px 64px -36px rgba(var(--lobby-shade),.5);
   --lobby-float:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 8px 18px -12px rgba(var(--lobby-shade),.36);
@@ -43,7 +43,7 @@ html[data-lobby-theme="night"] .synk-workspace,html[data-lobby-theme="night"] .t
   --lobby-chip:rgba(243,241,236,.1);--lobby-rowhover:rgba(243,241,236,.06);--lobby-off:rgba(243,241,236,.05);--lobby-off-fg:rgba(243,241,236,.5);
   --lobby-solid:#FED027;--lobby-solid-fg:#141414;--lobby-logo:invert(1);--lobby-shade:0,0,0;--lobby-sel:rgba(254,208,39,.36);
   /* 유리 판이 검은 바탕을 조금 비쳐 어두워지므로 판 안의 가장 흐린 글만 한 단계 진하게 한다 */
-  --lobby-label3:rgba(60,60,67,.8);
+  --lobby-label3:rgba(38,38,42,.8);
 }
 /* 쪽 바탕(쪽 끝 · 스크롤 너머)도 틀 바탕과 같다. 입구는 늘 노랑, 안은 종이 · 검정이다(카본 A1: 고른 바탕이 기본값보다 특이도가 높아야 이긴다) */
 html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}
@@ -304,7 +304,7 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .synk-workspace .ws-cover{border-radius:16px}
 
 /* ── 휴대폰: 아래 탭과 「더보기」 시트도 유리 ── */
-.synk-workspace .ws-tabbar{background:rgba(255,254,250,.86);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-top:.5px solid var(--lobby-hair)}
+.synk-workspace .ws-tabbar{background:rgba(255,255,255,.86);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-top:.5px solid var(--lobby-hair)}
 .synk-workspace .ws-tab{color:rgba(20,20,20,.7)}
 .synk-workspace .ws-tab[aria-current="page"]{color:var(--lobby-ink)}
 .synk-workspace .ws-tools-drawer{background:var(--lobby-paper);border-radius:24px 24px 0 0;color:var(--lobby-label)}

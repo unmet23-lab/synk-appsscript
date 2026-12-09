@@ -527,7 +527,7 @@ function tipRowItem(row,stale=false){
   const conflict=!row.pending&&row.decision?.outcome==='conflict'&&!sameWay&&Date.now()-Date.parse(row.decision.requestedAt)<TIP_CONFLICT_SHOW_MS?'<span class="ts-row-when is-warn">장부가 먼저 바뀌어 옮기지 않았어요</span>':'';
   const noId=!row.pending&&!conflict&&row.stage==='시안 나옴'&&row.status==='새로'&&!row.postId?'<span class="ts-row-when is-warn">게시물 번호가 없어 여기서는 고를 수 없어요</span>':'';
   const holdNote=row.stage==='보류'&&row.stageNote?row.stageNote:'';
-  const noteLabel=holdNote?'멈춘 까닭':row.verdict==='기각'?'사유':'가져올 것';
+  const noteLabel=holdNote?'멈춘 이유':row.verdict==='기각'?'사유':'가져올 것';
   const noteText=holdNote||row.note;
   const open=tipShares.open.has(tipRowKey(row));
   const draft=row.draft?.url?tipLink(row.draft.url,'시안 보기'):'';

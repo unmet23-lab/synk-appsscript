@@ -126,7 +126,7 @@ const NOTICES = Object.freeze({
   INSTALL_WRITE: '선택한 폴더에 파일을 만들지 못했습니다. 쓰기 권한이 있는 다른 폴더를 골라 주세요.',
   RECIPE_SENT: 'AI 직원 입력칸에 이번 주 레시피를 채워 두었습니다.',
   RECIPE_SENT_PAST: 'AI 직원 입력칸에 선택한 주 레시피를 채워 두었습니다.',
-  RECIPE_FALLBACK: '아직 AI 직원 사무실이 열려 있지 않아 요청문을 클립보드에 복사해 두었습니다.',
+  RECIPE_FALLBACK: '아직 AI 직원 사무실이 열려 있지 않아 프롬프트를 클립보드에 복사해 두었습니다.',
   RECIPE_COPIED: '이번 주 레시피를 복사했습니다.',
   RECIPE_COPIED_PAST: '선택한 주 레시피를 복사했습니다.',
   UPDATES_LOADING: '이번 주 업데이트를 불러오고 있습니다.',
@@ -137,7 +137,7 @@ const NOTICES = Object.freeze({
   BOOK_REQUIRED: '이 계정 서재에서 책을 확인하지 못했습니다. 창을 닫고 다시 열어 주세요.',
   UPDATES_EXPIRED: '주간 업데이트 열람 기간이 끝났습니다.',
   KIT_MISSING: '앱 안의 작업 폴더 파일을 찾지 못했습니다. 앱을 다시 설치한 뒤 시도해 주세요.',
-  RECIPE_COPY_FAILED: '복사하지 못했습니다. 요청문을 직접 골라 복사해 주세요.',
+  RECIPE_COPY_FAILED: '복사하지 못했습니다. 프롬프트를 직접 골라 복사해 주세요.',
   FOLDER_OPEN_FAILED: '폴더를 열지 못했습니다. 설치한 위치를 직접 열어 주세요.',
 });
 const NOTICES_EN = Object.freeze({
@@ -431,7 +431,7 @@ function updatesScene(u, { needsConfirm = false, en = false } = {}) {
       key: w.week, title: booksWeekTitle(w.week), light: w.verdict.light, lightLabel: BOOKS_LIGHTS[w.verdict.light] || '', headline: w.verdict.headline, body: w.verdict.body || '',
       waste: w.waste ? { label: '헛돈 경보', name: w.waste.name, why: w.waste.why || '', instead: w.waste.instead || '' } : null,
       recipe: w.recipe ? { label: past ? '해당 주 레시피' : '이번 주 레시피', title: w.recipe.title || '', when: w.recipe.when || '', prompt: w.recipe.prompt,
-        run: { id: 'recipe-run', label: 'AI 직원에게 바로 실행' }, copy: { id: 'recipe-copy', label: '요청문 복사' } } : null,
+        run: { id: 'recipe-run', label: 'AI 직원에게 바로 실행' }, copy: { id: 'recipe-copy', label: '프롬프트 복사' } } : null,
     },
   };
 }

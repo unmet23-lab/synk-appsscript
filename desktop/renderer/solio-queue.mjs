@@ -149,7 +149,7 @@ export function solioTaskItem(t, now) {
     }
     if (status === 'completed' && t.quoteOutcome === 'held') {
       return { ...base, key: 'quote-held:' + id, outside: true, since: asked,
-        done: `${whoAsked}의 보류한 견적 문의를 살폈습니다.`, say: `${whoAsked}의 견적 문의를 직원이 보류했습니다.`, then: '사무실에서 보류한 까닭을 보고 답할지 정해 주세요.', acts: [goOffice('사무실에서 보기', id)] };
+        done: `${whoAsked}의 보류한 견적 문의를 살폈습니다.`, say: `${whoAsked}의 견적 문의를 직원이 보류했습니다.`, then: '사무실에서 보류한 이유를 보고 답할지 정해 주세요.', acts: [goOffice('사무실에서 보기', id)] };
     }
     if (status === 'failed' && t.canRetry === true && reason !== 'CANCELLED') {
       return { ...base, key: 'quote-retry:' + id, outside: true, since: asked,
@@ -162,7 +162,7 @@ export function solioTaskItem(t, now) {
         acts: [{ id: 'resume', label: '다시 시작', kind: 'do', run: taskRun(id, 'resume') }, goOffice('사무실에서 보기', id)] };
     }
     if (status === 'interrupted' && reason !== 'CANCELLED') {
-      return { ...base, key: 'quote-stopped:' + id, outside: true, since: asked, done: `${whoAsked}의 중단된 견적 답장 일을 살폈습니다.`, say: `${whoAsked}의 견적 답장 일이 중단됐습니다.`, then: '사무실에서 까닭을 보고 다시 맡겨 주세요.', acts: [goOffice('사무실에서 보기', id)] };
+      return { ...base, key: 'quote-stopped:' + id, outside: true, since: asked, done: `${whoAsked}의 중단된 견적 답장 일을 살폈습니다.`, say: `${whoAsked}의 견적 답장 일이 중단됐습니다.`, then: '사무실에서 이유를 보고 다시 맡겨 주세요.', acts: [goOffice('사무실에서 보기', id)] };
     }
     return null;
   }
@@ -185,7 +185,7 @@ export function solioTaskItem(t, now) {
   }
   const failed = (status === 'failed' || status === 'interrupted') && reason !== 'CANCELLED';
   if (failed && since != null && now - since < QUEUE_FAILED_MS) {
-    return { ...base, key: `task:${id}:failed`, done: `끝내지 못한 ${josa(job, ['을', '를'])} 살폈습니다.`, say: `${job}을 끝내지 못했습니다.`, then: '사무실에서 까닭을 보고 다시 맡길 수 있습니다.', acts: [goOffice('사무실에서 보기', id)] };
+    return { ...base, key: `task:${id}:failed`, done: `끝내지 못한 ${josa(job, ['을', '를'])} 살폈습니다.`, say: `${job}을 끝내지 못했습니다.`, then: '사무실에서 이유를 보고 다시 맡길 수 있습니다.', acts: [goOffice('사무실에서 보기', id)] };
   }
   return null;
 }

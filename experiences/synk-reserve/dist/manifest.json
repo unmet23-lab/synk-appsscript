@@ -1,7 +1,7 @@
 {
   "lab/topik4/index.html": {
     "bytes": 2284,
-    "sha256": "5655bfbe57e4a82c0385eb0f2d736948c8de35b3919650480689929b50ff22d6"
+    "sha256": "e72d25cac55ee70a60641c1d764c950651fc0b193f4862b2b7dd8ce1d583b629"
   },
   "reserve/app.js": {
     "bytes": 74888,
@@ -189,7 +189,7 @@
   },
   "reserve/index.html": {
     "bytes": 24334,
-    "sha256": "815f25f8f3f834e934b48c630968bfff87d73d0261d7fb5e71bd35e0fc576ccd"
+    "sha256": "7f01aec30e4b9b9a22233b548d46d10aa9c836e5c459675ed65e4405a276787b"
   },
   "reserve/og.jpg": {
     "bytes": 143889,
@@ -197,7 +197,7 @@
   },
   "reserve/play/index.html": {
     "bytes": 1491,
-    "sha256": "fad00d5d55feb2b118a5e83015b902532eca7df0cd0de94f9acd7427f3c75685"
+    "sha256": "b34fa7d24d0079087b0b03bb34976346c08026cf1c93186e946f7f6eddaa0746"
   },
   "reserve/play/play.css": {
     "bytes": 4526,
@@ -213,7 +213,7 @@
   },
   "reserve/solio/index.html": {
     "bytes": 6343,
-    "sha256": "307ff9ffa5b05595abc96b6bd909d03023be48056261bd91d35359bb3dd9b0c1"
+    "sha256": "1ea02ea5001e126e948e7d3ba6f5841e92fd3a48891b6a87ba6a26449bc5e5b3"
   },
   "reserve/solio/og.jpg": {
     "bytes": 47136,

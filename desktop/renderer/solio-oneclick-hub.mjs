@@ -83,7 +83,7 @@ export const ONECLICK_TOOLS = Object.freeze([
   tool('plan', 'contests', '공모전 조사관', '내 사업에 맞는 공모전을 점수와 마감 순으로 찾습니다.', { kind: 'office-feature', feature: 'contests' }, 'office', ['공모전 조사', '공모전', '지원사업', '대회', 'contest', 'contests', 'grant']),
   tool('plan', 'competitors', '경쟁사', '경쟁 가게의 값과 배송 조건, 새 글을 다시 읽고 바뀐 것만 알려 드립니다.', { kind: 'office-feature', feature: 'competitors' }, 'office', ['경쟁사 분석', '경쟁사 조사관', '경쟁사', '경쟁', '비교', 'competitor', 'competitors']),
   tool('plan', 'market-demand', '시장 수요 조사', '공개 통계와 검색 흐름으로 시장 크기를 확인합니다.', { kind: 'office-feature', feature: 'market-demand' }, 'office', ['시장', '수요', '통계', 'market', 'demand']),
-  tool('plan', 'idea', '아이디어 띵킹', '주제를 적으면 AI 직원 둘이 답하고 팀장이 견줘 추천합니다.', { kind: 'office-idea' }, 'idea', ['아이디어 정리', '아이디어', '메모', '기획', '띵킹', 'idea', 'ideas', 'brainstorm']),
+  tool('plan', 'idea', '아이디어 띵킹', '주제를 적으면 AI 직원 둘이 답하고 팀장이 비교해 추천합니다.', { kind: 'office-idea' }, 'idea', ['아이디어 정리', '아이디어', '메모', '기획', '띵킹', 'idea', 'ideas', 'brainstorm']),
   tool('brand', 'design-studio', '디자인 스튜디오', '사업계획서 정본을 바탕으로 화면 시안 둘을 짓습니다.', { kind: 'room', key: 'design-studio' }, 'member', ['디자인 스튜디오', '디자인실', '디자인', '시안', '화면 시안', '랜딩 페이지', '슬라이드', 'design', 'studio']),
   tool('brand', 'design-canon', '사업계획서 정본', '모든 솔리오 기능이 함께 보는 기준 문서를 채우고 보강합니다.', { kind: 'room', key: 'design-canon' }, 'member', ['사업계획서 정본', '정본', '기준 문서', '사업 본질', 'canon']),
   tool('brand', 'branding', '브랜딩 시안', '색과 글꼴, 말투가 다른 브랜드 시안 셋을 만들어 고르게 합니다.', { kind: 'office-feature', feature: 'branding' }, 'office', ['브랜딩 스튜디오', '브랜딩', '브랜드', '로고', '이름', 'brand', 'branding', 'logo']),

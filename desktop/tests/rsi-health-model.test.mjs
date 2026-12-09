@@ -171,7 +171,7 @@ test('the trend line compares the oldest and the newest day, and waits for two d
   assert.equal(trendLine([]), '추이는 이틀치가 쌓이면 보입니다.');
   assert.equal(trendLine([{ day: '2026-12-02', 낡은곳: 3 }]), '추이는 이틀치가 쌓이면 보입니다.');
   assert.equal(trendLine([{ day: '2026-12-02', 낡은곳: 3 }, { day: '2026-12-01', 낡은곳: 3 }]), '12월 1일부터 12월 2일까지 낡은 곳은 3곳 그대로입니다.');
-  assert.equal(trendLine([{ day: '2026-12-02' }, { day: '2026-12-01' }]), '견줄 숫자가 아직 모자랍니다.');
+  assert.equal(trendLine([{ day: '2026-12-02' }, { day: '2026-12-01' }]), '비교할 숫자가 아직 모자랍니다.');
 });
 
 test('switched off, it says so first and the main button is 다시 켜기', () => {
@@ -185,7 +185,7 @@ test('paused by itself, it gives the reason, and 다시 켜기 waits while rever
   const why = `자동 개선 커밋이 수동으로 되돌려졌다 ${C0(0x2014)} 확인 필요${C0(0x202e)}${C0(10)}끝`;
   const v = view({ status: 'paused', paused: true, pauseInfo: { 까닭: why, 대기: 0 } });
   assert.equal(v.say, '자동 개선이 스스로 멈춰 있습니다.');
-  assert.equal(v.then, '까닭은 「자동 개선 커밋이 수동으로 되돌려졌다, 확인 필요 끝」입니다. 확인한 뒤 「다시 켜기」를 누르면 다음 새벽 점검부터 이어 갑니다.');
+  assert.equal(v.then, '이유는 「자동 개선 커밋이 수동으로 되돌려졌다, 확인 필요 끝」입니다. 확인한 뒤 「다시 켜기」를 누르면 다음 새벽 점검부터 이어 갑니다.');
   assert.equal(v.acts[1].disabled, false);
   const pending = view({ status: 'paused', paused: true, pauseInfo: { 까닭: '수동 되돌리기 명령 실행', 대기: 1 } });
   assert.match(pending.then, /되돌리기 기록을 맞추는 중이라 다음 새벽 점검에서 정리가 끝난 뒤에 다시 켤 수 있습니다\.$/);
@@ -433,7 +433,7 @@ test('each answer to a press has a short sentence in the same voice', () => {
   assert.equal(said[0], '방금 계기판을 다시 쟀습니다.');
   assert.equal(said[4], '되돌렸습니다. 자동 개선은 멈춤 상태가 되었으니 확인한 뒤 다시 켜 주세요.');
   assert.equal(said[10], '되돌리기 기록을 맞추는 중이라 아직 다시 켤 수 없습니다. 다음 새벽 점검이 끝난 뒤 다시 눌러 주세요.');
-  assert.equal(said[14], '되돌리지 못했습니다. 도구가 남긴 까닭은 「원격, 바뀜」입니다.');
+  assert.equal(said[14], '되돌리지 못했습니다. 도구가 남긴 이유는 「원격, 바뀜」입니다.');
   for (const s of said) { assert.ok(s && /(?:니다|세요)\.$/.test(s), s); }
   noBanned(said, 'notices');
 });

@@ -100,12 +100,12 @@ export function marketDiffLine(snap) {
   const d = snap?.latest?.diff;
   if (!d) return '';
   if (snap.latest.recovery || d.status === 'recovered') return '손상된 기록을 옆에 두고 새로 조사했습니다.';
-  if (d.status === 'first') return '첫 조사입니다. 다음 조사부터 바뀐 값을 견줍니다.';
-  if (d.status === 'scope_changed') return '업종이나 목표 고객이 바뀌어 지난 조사와 견주지 않았습니다.';
+  if (d.status === 'first') return '첫 조사입니다. 다음 조사부터 바뀐 값을 비교합니다.';
+  if (d.status === 'scope_changed') return '업종이나 목표 고객이 바뀌어 지난 조사와 비교하지 않았습니다.';
   const changes = Array.isArray(d.changes) ? d.changes : [];
   const n = changes.filter(c => c.type === 'changed').length, added = changes.filter(c => c.type === 'added').length;
-  if (n && added) return `지난 조사와 견주어 바뀐 값이 ${n}개, 새 지표가 ${added}건입니다.`;
-  if (n) return `지난 조사와 견주어 바뀐 값이 ${n}개입니다.`;
+  if (n && added) return `지난 조사와 비교해 바뀐 값이 ${n}개, 새 지표가 ${added}건입니다.`;
+  if (n) return `지난 조사와 비교해 바뀐 값이 ${n}개입니다.`;
   if (added) return `새 지표 ${added}건을 찾았습니다.`;
   return '지난 조사와 같은 값입니다.';
 }

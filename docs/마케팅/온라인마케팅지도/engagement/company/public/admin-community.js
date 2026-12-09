@@ -204,7 +204,7 @@ function communityReportsMarkup() {
       </div>
       <strong class="community-title">${escape(title)}</strong>
       ${row.preview ? `<p class="community-preview">${escape(row.preview)}</p>` : '<p class="community-preview is-empty">본문을 볼 수 없어요(이미 비웠거나 파기됨).</p>'}
-      <div class="community-meta">신고 ${communityCount(row.reportCount)}건 ${reasons}${row.blindReason ? `, 블라인드 까닭: ${escape(row.blindReason)}` : ''}<span class="grants-sub">처음 신고 ${escape(communityTime(row.firstReportedAt))}${row.authorId ? `, 작성자 ${escape(communityShortId(row.authorId))}` : ''}</span></div>
+      <div class="community-meta">신고 ${communityCount(row.reportCount)}건 ${reasons}${row.blindReason ? `, 블라인드 사유: ${escape(row.blindReason)}` : ''}<span class="grants-sub">처음 신고 ${escape(communityTime(row.firstReportedAt))}${row.authorId ? `, 작성자 ${escape(communityShortId(row.authorId))}` : ''}</span></div>
       ${adminCommunity.forbidden ? '' : communityRowActionsMarkup(row, key)}
     </li>`;
   }).join('')}</ul>`;
@@ -492,10 +492,10 @@ function communityFieldsMarkup(p) {
   const v = p.values || {};
   const max = COMMUNITY_REASON_MAX[p.op] || 500;
   const reason = (label = '처리 사유') => `<label class="field"><span>${label} (2자 이상 ${max}자 안, 작성자에게 알릴 수 있어요)</span><input name="reason" maxlength="${max}" minlength="2" required autocomplete="off" value="${escape(v.reason || '')}"></label>`;
-  if (communityDismiss(p)) return `${reason('기각하는 까닭')}<p class="grants-note">글은 지금처럼 공개된 채로 두고, 이 글에 쌓인 신고만 처리 끝으로 닫아요. 72시간 넘은 신고 수에서도 빠져요.</p>${communityPreconditionMarkup(p)}`;
-  if (p.op === 'restore') return `${reason('되살리는 까닭')}${communityPreconditionMarkup(p)}`;
-  if (p.op === 'dismiss_reports') return `${reason('닫는 까닭')}<p class="grants-note">글은 작성자가 이미 지웠어요. 남은 신고만 처리 끝으로 닫고 72시간 넘은 신고 수에서도 빠져요. 개인정보나 불법 신고가 남아 있으면 먼저 원문을 확인하고 즉시 파기해 주세요.</p>${communityPreconditionMarkup(p)}`;
-  if (p.op === 'delete') return `${reason('지우는 까닭')}<p class="grants-warning">지운 글은 바로 목록에서 빠지고, 본문은 이의 기간 30일 동안 운영자만 볼 수 있게 둔 뒤 자동으로 파기돼요. 작성자는 30일 안에 한 번 이의를 낼 수 있어요.</p>`;
+  if (communityDismiss(p)) return `${reason('기각하는 이유')}<p class="grants-note">글은 지금처럼 공개된 채로 두고, 이 글에 쌓인 신고만 처리 끝으로 닫아요. 72시간 넘은 신고 수에서도 빠져요.</p>${communityPreconditionMarkup(p)}`;
+  if (p.op === 'restore') return `${reason('되살리는 이유')}${communityPreconditionMarkup(p)}`;
+  if (p.op === 'dismiss_reports') return `${reason('닫는 이유')}<p class="grants-note">글은 작성자가 이미 지웠어요. 남은 신고만 처리 끝으로 닫고 72시간 넘은 신고 수에서도 빠져요. 개인정보나 불법 신고가 남아 있으면 먼저 원문을 확인하고 즉시 파기해 주세요.</p>${communityPreconditionMarkup(p)}`;
+  if (p.op === 'delete') return `${reason('지우는 이유')}<p class="grants-warning">지운 글은 바로 목록에서 빠지고, 본문은 이의 기간 30일 동안 운영자만 볼 수 있게 둔 뒤 자동으로 파기돼요. 작성자는 30일 안에 한 번 이의를 낼 수 있어요.</p>`;
   if (p.op === 'takedown_pii') {
     const chosen = COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === v.reason) ? v.reason : 'pii';
     const checking = communityCheckingMarkup(p);
@@ -503,13 +503,13 @@ function communityFieldsMarkup(p) {
     // 원문을 다시 읽는 중이거나 보내는 중에는 확인란을 잠근다(GA7).
     const ackLocked = p.checkingEditedAt === true || p.busy === true;
     const inspected = communityInspectedMarkup(p);
-    return `<fieldset class="community-choice"><legend>파기하는 까닭</legend>
+    return `<fieldset class="community-choice"><legend>파기하는 이유</legend>
       ${COMMUNITY_TAKEDOWN_REASONS.map(([key, label]) => `<label class="grants-check"><input type="radio" name="reason" value="${key}" ${chosen === key ? 'checked' : ''}><span>${label}</span></label>`).join('\n      ')}</fieldset>
     <div class="community-danger-box" role="alert"><strong>원문을 즉시 덮어써요. 되살릴 수 없어요.</strong><p>제목, 본문, 부가 정보가 지금 바로 비워지고 운영자 삭제 상태가 돼요. 작성자가 이의를 내서 받아들여도 원문은 돌아오지 않아요. 감사 기록에는 지운 본문의 해시와 시각만 남아요.</p></div>
     ${inspected}
     <label class="grants-check"><input type="checkbox" name="acknowledgeIrreversible" data-community-ack ${v.acknowledgeIrreversible ? 'checked' : ''} ${ackLocked ? 'disabled aria-disabled="true"' : ''}><span>원문을 되살릴 수 없다는 것을 확인했어요.</span></label>${checking}${editedError}`;
   }
-  if (p.op === 'sanction') return `<label class="field"><span>제재 단계</span><select name="level" required>${COMMUNITY_LEVELS.map(([key, label]) => `<option value="${key}" ${v.level === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${reason('제재 까닭')}<p class="grants-note">읽기는 막지 않아요. 단계와 까닭은 제재 기록에 남아요.</p>`;
+  if (p.op === 'sanction') return `<label class="field"><span>제재 단계</span><select name="level" required>${COMMUNITY_LEVELS.map(([key, label]) => `<option value="${key}" ${v.level === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${reason('제재 사유')}<p class="grants-note">읽기는 막지 않아요. 단계와 사유는 제재 기록에 남아요.</p>`;
   if (p.op === 'resolve_appeal') {
     const accept = p.payload.decision === 'accepted';
     return `<label class="field"><span>메모 (고르면 적어요, 500자 안)</span><input name="note" maxlength="500" autocomplete="off" value="${escape(v.note || '')}"></label>
@@ -596,7 +596,7 @@ function communityCollect(p, form) {
   p.values = communityReadForm(p, form);
   const payload = { ...p.payload };
   if (p.op === 'takedown_pii') {
-    if (!COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === p.values.reason)) return '파기하는 까닭을 골라 주세요.';
+    if (!COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === p.values.reason)) return '파기하는 이유를 골라 주세요.';
     if (!p.values.acknowledgeIrreversible) return '원문을 되살릴 수 없다는 것을 확인해 주세요.';
     payload.reason = p.values.reason;
   } else if (p.op === 'resolve_appeal') {
@@ -820,7 +820,7 @@ function communityInspectMarkup(view) {
   if (target.deletedAt) lines.push(['지운 때', communityTime(target.deletedAt)]);
   if (target.purgeAt) lines.push(['본문 파기 예정', communityTime(target.purgeAt)]);
   if (target.authorId) lines.push(['작성자', communityShortId(target.authorId)]);
-  if (target.blindReason) lines.push(['블라인드 까닭', target.blindReason]);
+  if (target.blindReason) lines.push(['블라인드 사유', target.blindReason]);
   const meta = target.meta && Object.keys(target.meta).length
     ? `<h3 class="community-inspect-head">부가 정보</h3><dl class="grants-lines community-inspect-meta">${Object.entries(target.meta).map(([key, value]) => `<div><dt>${escape(key)}</dt><dd>${escape(communityMetaValue(value))}</dd></div>`).join('')}</dl>` : '';
   const body = target.bodyPurged

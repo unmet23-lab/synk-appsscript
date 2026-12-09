@@ -226,7 +226,7 @@ function seenBlock(vm) {
 
 function compareBlock(vm) {
   if (vm.compare.length) return `<section class="mi2-block mi2-compare" aria-labelledby="mi2-compare-title"><div class="mi2-block-head"><div><h3 id="mi2-compare-title">그 전 30일과 비교</h3></div></div><table><caption class="mi2-hidden">그 전 30일과 최근 30일 비교</caption><thead><tr><th scope="col">기록</th><th scope="col">그 전 30일</th><th scope="col">최근 30일</th></tr></thead><tbody>${vm.compare.map(([label, before, after, unit, mark]) => `<tr><th scope="row">${escape(label)}</th><td>${number(before)}${unit}</td><td><b>${number(after)}${unit}</b>${mark && after > before ? ' <span class="mi2-up">늘었어요</span>' : ''}</td></tr>`).join('')}</tbody></table><p class="mi2-foot">해 본 횟수만 비교해요. 실력 점수가 아니에요.</p></section>`;
-  return vm.periodsShort ? '<section class="mi2-block mi2-compare" aria-label="그 전 30일과 비교"><p class="mi2-foot">아직 비교할 만큼 기록이 쌓이지 않았어요. 며칠 더 쌓이면 그 전 30일과 견줘 보여 드려요.</p></section>' : '';
+  return vm.periodsShort ? '<section class="mi2-block mi2-compare" aria-label="그 전 30일과 비교"><p class="mi2-foot">아직 비교할 만큼 기록이 쌓이지 않았어요. 며칠 더 쌓이면 그 전 30일과 비교해 보여 드려요.</p></section>' : '';
 }
 
 function historyFold(vm, state) {

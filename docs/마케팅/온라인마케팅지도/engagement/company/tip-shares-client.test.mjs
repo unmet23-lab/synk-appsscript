@@ -108,11 +108,11 @@ test('the list shows verdict, stage, the 보류 reason, the 기각 reason and th
   const f=fixture({api:async()=>data(rows)});await f.run('tipSharesLoad()');
   const body=f.run('tipSharesBody()');
   assert.match(body,/<span>사유<\/span> 우리와 맞지 않음/);
-  assert.match(body,/<span>멈춘 까닭<\/span> 유호님 차례: 채널 이름 정하기/);
+  assert.match(body,/<span>멈춘 이유<\/span> 유호님 차례: 채널 이름 정하기/);
   // 보류 까닭이 비어 있는 줄은 가져올 것을 「멈춘 까닭」으로 보이지 않는다.
   const bare=fixture({api:async()=>data([row({row:61,stage:'보류',stageNote:'',note:'채운 단추 하나에만',decidable:false})])});await bare.run('tipSharesLoad()');
   const bareBody=bare.run('tipSharesBody()');
-  assert.match(bareBody,/<span>가져올 것<\/span> 채운 단추 하나에만/);assert.equal(bareBody.includes('멈춘 까닭'),false);
+  assert.match(bareBody,/<span>가져올 것<\/span> 채운 단추 하나에만/);assert.equal(bareBody.includes('멈춘 이유'),false);
   assert.match(body,/11월 16일에 적용하기로 정했어요/,'18:30 UTC on the 15th is the 16th in Korea');
   assert.match(body,/<span class="ts-verdict is-wait">판단 중<\/span>/);
   assert.match(body,/data-tip-filter="기각"[^>]*>기각<span class="ts-filter-count">1<\/span>/);

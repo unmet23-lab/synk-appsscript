@@ -38,7 +38,7 @@ export function createCompetitorsView(host, send, doc = host.ownerDocument) {
       b.append(line, el('span', 'oss-w', it.line));
       nav.append(b);
     }
-    if (!sc.items.length) nav.append(el('p', 'fx-empty', sc.tab === 'all' ? '넣은 가게가 없습니다.' : '지난 읽기와 견주어 바뀐 것이 없습니다.'));
+    if (!sc.items.length) nav.append(el('p', 'fx-empty', sc.tab === 'all' ? '넣은 가게가 없습니다.' : '지난 읽기와 비교해 바뀐 것이 없습니다.'));
     return nav;
   }
   function changeDetail(sc, c, draft) {

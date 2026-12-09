@@ -708,7 +708,7 @@ test('the dock keeps its last menu clear of the down arrow, and the top progress
   const sc = /\.synk-workspace \.ws-side-scroll\{[^}]*padding:8px 8px (\d+)px;/.exec(plain);
   assert.ok(sc && Number(sc[1]) >= 34, 'room under the last menu: ' + sc?.[1]);
   assert.match(plain, /\.synk-workspace \.ws-side-scroll\{[^}]*mask-image:linear-gradient\(to bottom,transparent,#000 8px,#000 calc\(100% - 28px\),transparent\)/);
-  assert.match(plain, /\.synk-workspace \.ws-side-down>span\{position:absolute;left:50%;bottom:6px;[^}]*backdrop-filter:blur\(12px\)[^}]*background:rgba\(255,254,250,\.92\)/);
+  assert.match(plain, /\.synk-workspace \.ws-side-down>span\{position:absolute;left:50%;bottom:6px;[^}]*backdrop-filter:blur\(12px\)[^}]*background:rgba\(255,255,255,\.92\)/);
   assert.match(plain, /html\[data-lobby-theme="night"\] \.synk-workspace \.ws-side-down>span\{background:rgba\(34,37,45,\.92\)/);
   assert.match(plain, /\.synk-workspace \.wj-top-bar\{position:fixed;top:0;left:0;right:0;z-index:85;height:2\.5px;[^}]*pointer-events:none;/);
   assert.match(plain, /body:has\(\.synk-workspace\) #toast\{display:inline-flex;align-items:center;gap:10px;/);
@@ -994,7 +994,7 @@ test('wjNetSync shows the offline banner with the fixed words, welcomes the conn
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
-  const paperBg = over(0.97, [255, 254, 250], [243, 241, 235]), nightBg = over(0.96, [22, 24, 30], [14, 15, 18]);
+  const paperBg = over(0.97, [255, 255, 255], [243, 241, 235]), nightBg = over(0.96, [22, 24, 30], [14, 15, 18]);
   assert.ok(ratio(over(0.74, [20, 20, 20], paperBg), paperBg) >= 4.5, 'paper body text');
   assert.ok(ratio(over(0.8, [243, 241, 236], nightBg), nightBg) >= 4.5, 'night body text');
   assert.ok(ratio([255, 255, 255], [22, 22, 24]) >= 4.5 && ratio([20, 20, 20], [243, 241, 236]) >= 4.5, 'retry buttons');

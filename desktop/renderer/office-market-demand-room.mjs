@@ -171,7 +171,7 @@ export function createMarketDemandRoom({ api = null, changed = () => {}, hidden 
       const snap = s.latest.snapshot, groups = marketGroups(s);
       const missing = groups.reduce((n, g) => n + g.rows.filter(r => r.status !== 'accepted').length, 0);
       return { ...out, say: [marketTitle(groups),
-        missing ? `읽지 못했거나 보류한 자료 ${missing}개는 까닭과 함께 남겼습니다.` : marketDiffLine(s)],
+        missing ? `읽지 못했거나 보류한 자료 ${missing}개는 이유와 함께 남겼습니다.` : marketDiffLine(s)],
       at: snap.researchedAt, revision: snap.revision, diffLine: marketDiffLine(s), gapsReady: gaps.length > 0,
       groups: groups.map(g => ({ ...g, rows: g.rows.map(({ slot, ...r }) => ({ ...r, open: st.open.has(r.key), gap: st.gaps.get(r.key) || null })) })) };
     },

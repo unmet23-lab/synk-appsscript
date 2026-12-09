@@ -265,7 +265,7 @@ function rsiHealthFresh(data){
 function rsiHealthHeadSlot(){const data=rsiHealth.data;return `${rsiHealthStateBadge(data)}${rsiHealthFresh(data)}`;}
 
 function rsiHealthBanner(data){
-  const reason=data.pauseReason?`<p class="rh-banner-reason">까닭: ${escape(data.pauseReason)}</p>`:'';
+  const reason=data.pauseReason?`<p class="rh-banner-reason">이유: ${escape(data.pauseReason)}</p>`:'';
   // 멈춤 파일을 손으로 지우라고 하지 않는다. 그 파일에는 되돌리기 기록 맞추기 대기가 들어 있을 수 있어, 솔리오의 「다시 켜기」가 살펴보고 지운다.
   if(data.status==='멈춤')return `<div class="rh-banner is-paused" role="status"><p><b>무인 개선을 잠시 멈췄어요.</b> 확인하신 뒤 PC의 솔리오 「시스템 건강」에서 「다시 켜기」를 눌러 주세요.</p>${reason}</div>`;
   if(data.status==='꺼둠')return `<div class="rh-banner is-off" role="status"><p><b>무인 개선이 꺼져 있어요.</b> 다시 켜려면 PC의 솔리오 「시스템 건강」에서 「다시 켜기」를 눌러 주세요.</p>${reason}</div>`;

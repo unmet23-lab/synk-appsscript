@@ -42,7 +42,7 @@ test('15 tools in three groups, each tied to a real run the controller knows (20
   assert.equal(byKey.branding.desc, '색과 글꼴, 말투가 다른 브랜드 시안 셋을 만들어 고르게 합니다.');
   assert.doesNotMatch(byKey.branding.desc, /로고/, '브랜딩 시안은 로고를 만들지 않는다(F1)');
   assert.equal(byKey.idea.name, '아이디어 띵킹');
-  assert.equal(byKey.idea.desc, '주제를 적으면 AI 직원 둘이 답하고 팀장이 견줘 추천합니다.');
+  assert.equal(byKey.idea.desc, '주제를 적으면 AI 직원 둘이 답하고 팀장이 비교해 추천합니다.');
   assert.equal(byKey.homepage.name, '홈페이지 제작');
   assert.equal(byKey.homepage.desc, '참고 사이트를 읽고 첫 화면 초안 둘을 짓습니다.');
   assert.equal(byKey.contests.name, '공모전 조사관');

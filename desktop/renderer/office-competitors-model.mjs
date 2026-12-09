@@ -243,7 +243,7 @@ export function cmpHeadline(view) {
   const { total, ok, miss } = cmpFirstSummary(view);
   if (!miss || !total) return say;
   const first = ok ? `${total}곳 중 ${ok}곳의 지금 값을 적어 두었고 ${miss}곳은 확인하지 못했습니다.` : `${total}곳 모두 이번에는 확인하지 못했습니다.`;
-  return [first, '전체 가게에서 읽지 못한 까닭을 보고, 지금 읽기로 다시 읽을 수 있습니다.'];
+  return [first, '전체 가게에서 읽지 못한 이유를 보고, 지금 읽기로 다시 읽을 수 있습니다.'];
 }
 /* 바뀐 항목의 안정 열쇠(B2-P1-6): 읽은 때 · 가게 · 페이지 · 항목 · 첫 글 주소나 제목. 배열 차례가 바뀌어도 같은 항목은 같은 열쇠다 */
 export function cmpChangeKey(readAt, c) {

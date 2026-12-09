@@ -101,7 +101,7 @@ function requestCard(r,{preview}){
     ${quoteBox(r)}
     ${posts.length?`<ul class="sx-ppl-posts">${posts.map((href,i)=>`<li><a class="sx-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(posts.length>1?t('게시물 {n} 보기',{n:i+1}):t('게시물 보기'))}</a></li>`).join('')}</ul>`:''}
     ${r.status==='done'&&r.result?`<p class="sx-body sx-ppl-result">${esc(r.result)}</p>`:''}
-    ${r.status==='closed'&&r.closed?.why?`<p class="sx-small sx-ppl-why">${esc(t('까닭: {why}',{why:r.closed.why}))}</p>`:''}
+    ${r.status==='closed'&&r.closed?.why?`<p class="sx-small sx-ppl-why">${esc(t('이유: {why}',{why:r.closed.why}))}</p>`:''}
     ${r.note?`<p class="sx-small sx-ppl-note">${esc(t('남기신 말: {note}',{note:r.note}))}</p>`:''}
     ${acts?`<div class="sx-ppl-req-act">${acts}</div>`:''}
   </li>`;

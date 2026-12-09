@@ -161,10 +161,10 @@ function ssResults(D,{brand='전체',sort='recent',open=new Set(),perf=null}={})
   const bl=S.best?.lp[1];
   // 계정과 「72시간 N회」를 두 줄로 나눠, 핸들 길이에 따라 숫자가 중간에서 끊기지 않게 한다. 긴 핸들은 점·밑줄 뒤에서 끊는다.
   const posterStats=S.best?[[`${ssTimes(bl.multiple.value)}배`,`${ssEsc(ssPfName(S.best.p.platform))} ${ssEsc(S.best.p.handle).replace(/([._])/g,'$1<wbr>')}<br>${ssEsc(`${S.best.lp[0]} ${ssN(bl.views)}회`)}`]]:[[`${ssN(R.length)}편`,'올린 편'],[`${ssN(S.passN)}판`,'2배 이상']];
-  return ssHead({title:'성과',lede:'기간 동안 늘어난 숫자를 바로 앞 같은 길이 기간과 견주고, 올린 편마다 같은 계정의 평소 조회와 견줘요.',poster:ssPoster({label:S.best?'이번 주 최고 반응':'SNS · 성과',stats:posterStats,word:'성과',art:'results'})})
+  return ssHead({title:'성과',lede:'기간 동안 늘어난 숫자를 바로 앞 같은 길이 기간과 비교하고, 올린 편마다 같은 계정의 평소 조회와 비교해요.',poster:ssPoster({label:S.best?'이번 주 최고 반응':'SNS · 성과',stats:posterStats,word:'성과',art:'results'})})
     +ssMeter([['올린 편',ssUnit(R.length,'편'),undefined,'올린 편'],['평소 2배 이상',ssUnit(S.passN,'판'),'green','2배 이상'],['숫자 기다림',ssUnit(S.waitingN,'판'),'butter','기다림'],['판정 자료 부족',ssUnit(S.lackN,'판'),'','자료 부족']])
     +(perf?ssPerfBlock(perf,D):'')
-    +(S.judgedN||!S.all.length?'':`<p class="ss-note">판정(3초 유지율·평균 시청·저장·도구 유입 네 숫자)은 아직 모두 「자료 부족」이에요. 같은 계정에서 견줄 편이 4편은 쌓여야 나와요.</p>`)
+    +(S.judgedN||!S.all.length?'':`<p class="ss-note">판정(3초 유지율·평균 시청·저장·도구 유입 네 숫자)은 아직 모두 「자료 부족」이에요. 같은 계정에서 비교할 편이 4편은 쌓여야 나와요.</p>`)
     +`<section class="ss-block">${ssBlockHead('편별',{hint:res.since?ssEsc(`${ssMd(res.since)} 뒤 올린 편`):'',tools:`${brands.length>2?`<div class="ss-seg" role="group" aria-label="브랜드">${brands.map(b=>`<button type="button" data-ss-action="brand" data-value="${ssEsc(b)}" aria-pressed="${brand===b}">${ssEsc(b)}</button>`).join('')}</div>`:''}<div class="ss-seg" role="group" aria-label="순서"><button type="button" data-ss-action="sort" data-value="recent" aria-pressed="${sort==='recent'}">최근 순</button><button type="button" data-ss-action="sort" data-value="best" aria-pressed="${sort==='best'}">잘된 순</button></div>`})}<div class="ss-rows">${rows||'<div class="ss-empty-day">이 기간에 올린 편이 아직 없어요</div>'}</div>`
     +`<p class="ss-foot">${ssEsc(`배수 = 이 판 조회 ÷ 같은 계정·형식에서 앞서 올린 최근 12편이 같은 시점(24·72시간)에 낸 조회의 가운데 값이에요. 견줄 편이 4개는 돼야 보이고, 72시간 조회가 2배 이상이면 초록이에요.${excluded.운영시험||excluded.작품?` 시험 게시 ${excluded.운영시험||0}편과 공모전 출품작 ${excluded.작품||0}편은 뺐어요.`:''}`)}</p></section>`;
 }

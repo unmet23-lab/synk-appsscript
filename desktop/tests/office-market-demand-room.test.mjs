@@ -55,8 +55,8 @@ test('결과 표: 원문과 추정을 나누고, 추정은 산식과 피연산�
   assert.equal(jp.rows[1].reason, '단위가 맞지 않았습니다');
   assert.equal(marketReason({ status: 'unverified', reason: 'operand_login' }), '산식에 쓴 페이지가 로그인이 필요한 페이지라 읽지 않았습니다');
   assert.equal(marketDelta({ value: -3, unit: 'KRW' }), '−3 원');
-  assert.equal(marketDiffLine(SNAP()), '지난 조사와 견주어 바뀐 값이 1개입니다.');
-  assert.equal(marketDiffLine(SNAP({ latest: { ...LATEST, diff: { status: 'first', changes: [] } } })), '첫 조사입니다. 다음 조사부터 바뀐 값을 견줍니다.');
+  assert.equal(marketDiffLine(SNAP()), '지난 조사와 비교해 바뀐 값이 1개입니다.');
+  assert.equal(marketDiffLine(SNAP({ latest: { ...LATEST, diff: { status: 'first', changes: [] } } })), '첫 조사입니다. 다음 조사부터 바뀐 값을 비교합니다.');
 });
 
 test('단계: 읽는 중 · 오류 · 조사 중 · 손상 · 시작 · 결과', () => {
@@ -80,7 +80,7 @@ test('방: 고른 나라가 저장과 다르면 set-countries를 먼저 보내�
   let sc = h.room.scene(null, { deptName: '기획부' });
   assert.equal(sc.stage, 'result');
   assert.equal(sc.picked, 2);
-  assert.deepEqual(sc.say, ['2개 나라를 조사해 한국 1곳에서 숫자 2개를 확인했습니다.', '읽지 못했거나 보류한 자료 2개는 까닭과 함께 남겼습니다.']);
+  assert.deepEqual(sc.say, ['2개 나라를 조사해 한국 1곳에서 숫자 2개를 확인했습니다.', '읽지 못했거나 보류한 자료 2개는 이유와 함께 남겼습니다.']);
   await h.room.handle({ act: 'mkt-run' });
   assert.deepEqual(h.calls.map(c => c[0]), ['run'], '같은 나라면 저장하지 않고 바로 조사한다');
   for (const c of ['US', 'CN', 'VN']) await h.room.handle({ act: 'mkt-country', arg: c });

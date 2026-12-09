@@ -6,7 +6,7 @@
   --qd-ink: var(--ws-ink, #0B0B0C);
   --qd-ink-2: var(--ws-ink-secondary, #46464A);
   --qd-ink-3: var(--ws-ink-muted, #6B6B6E);
-  --qd-paper: rgba(255, 254, 250, 0.94);
+  --qd-paper: rgba(255, 255, 255, 0.94);
   --qd-surface: var(--ws-surface, #F6F6F7);
   --qd-line: var(--ws-line, rgba(11, 11, 12, 0.1));
   --qd-control-line: var(--ws-control-line, rgba(11, 11, 12, 0.22));

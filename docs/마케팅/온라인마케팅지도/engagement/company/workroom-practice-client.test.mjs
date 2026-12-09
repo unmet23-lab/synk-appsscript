@@ -102,7 +102,7 @@ test('saved work keeps requests and drafts readable without scores or an analyti
   f.action('history');const html=f.evaluate('wpPanel()');
   assert.equal((html.match(/추천·평가에 사용하지 않음/g)||[]).length,2);
   assert.match(html,/작성 중이던 내용/);assert.match(html,/완료한 실습의 작성물/);
-  assert.match(html,/내 요청문/);assert.match(html,/직접 작성한 내용/);
+  assert.match(html,/내 프롬프트/);assert.match(html,/직접 작성한 내용/);
   assert.match(html,/&lt;img src=x/);assert.match(html,/&lt;\/pre&gt;&lt;script&gt;/);
   assert.doesNotMatch(html,/<img src=x|<script>|undefined|NaN|첫 근거 확인/);
   f.evaluate(`wp.value.history.push({task:'research',at:'2026-10-03T00:00:00.000Z',correct:1,total:3,draft:'일반 완료 결과'})`);

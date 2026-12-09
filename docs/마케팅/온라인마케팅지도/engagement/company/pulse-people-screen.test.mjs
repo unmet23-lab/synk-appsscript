@@ -143,7 +143,7 @@ test('내 의뢰: 진행 줄, 값 안내의 동의 · 진행하지 않기, 결�
   assert.match(html,/href="https:\/\/www\.instagram\.com\/p\/abc\/"[^>]*>게시물 보기<\/a>/);assert.doesNotMatch(html,/javascript:/,'게시물 주소는 https만');
   assert.match(html,/지난 의뢰 2건/);assert.doesNotMatch(html,/합성 지난/,'지난 의뢰는 접혀 있다');
   const open=peopleScreen({entries:[channel()],kind:'food',requests,hasVideo:true,past:true});
-  assert.match(open,/3일 동안 조회 1\.2만/);assert.match(open,/담당자가 의뢰를 닫았어요\./);assert.match(open,/까닭: 채널 일정이 맞지 않아요/);assert.match(open,/지난 의뢰 접기/);
+  assert.match(open,/3일 동안 조회 1\.2만/);assert.match(open,/담당자가 의뢰를 닫았어요\./);assert.match(open,/이유: 채널 일정이 맞지 않아요/);assert.match(open,/지난 의뢰 접기/);
   assert.match(html,/남기신 말: 주말 오전이면 좋겠어요/);
   assert.doesNotMatch(html,/\sstyle=/);
   // 스위치가 꺼져 명단이 없어도 보낸 의뢰는 보인다.

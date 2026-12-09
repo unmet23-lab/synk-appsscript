@@ -290,7 +290,7 @@ function conclusion(s, now) {
     if (ready(g) && isCount(g.노출) && isCount(g.클릭)) return `구글 검색에는 최근 28일 동안 ${num(g.노출)}번 보였고 ${num(g.클릭)}번 눌렸습니다.`;
     const web = ready(ai) && ai.서비스?.length ? ai.서비스.find(x => x.이름 === 'Claude') || ai.서비스[0] : null;
     if (web && web.답받음 > 0) return `웹 검색을 켠 ${web.이름}에게 일반 질문 ${num(web.답받음)}개를 물었더니 SYNK를 말한 답은 ${num(web.언급)}개였습니다.`;
-    return '아래 줄마다 까닭을 적었습니다.';
+    return '아래 줄마다 이유를 적었습니다.';
   };
   // 숫자가 없는 칸은 기다리는 것(세기 전 · 권한 기다림)과 고장(못 읽음)을 섞지 않고, 0건처럼 말하지 않는다(PC 0.4.96 원천 검수 B1 · B2)
   if (!ready(v)) return { say: { before: '사이트 방문은 아직 세기 전입니다.', wait: '사이트 방문 기록을 읽을 권한을 기다리는 중입니다.', unread: '사이트 방문 숫자를 아직 읽지 못했습니다.' }[notYet(v?.상태)], then: fallback() };

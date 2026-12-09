@@ -442,8 +442,8 @@ function renderPage(data, { links = {}, now = Date.now() } = {}) {
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" type="image/svg+xml" href="/prompts/assets/favicon.svg">
 <link rel="icon" type="image/png" href="/prompts/assets/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/prompts/assets/favicon.svg">
 <link rel="preload" href="/prompts/assets/SUIT-subset.woff2" as="font" type="font/woff2" crossorigin>
 <style>${STYLE}</style>
 </head>

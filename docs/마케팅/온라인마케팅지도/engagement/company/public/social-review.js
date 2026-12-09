@@ -318,7 +318,7 @@
     const box=el('section','sheet changes'),title=el('h2'),more=dropped(previous),total=changes.length+more,same=previous.state==='same'||previous.state==='compared'&&!total,narrow=typeof matchMedia==='function'&&matchMedia('(max-width:640px)').matches;
     const version=Number(previous.contentVersion)>0&&previous.contentVersion!==state.contentVersion?'(버전 '+previous.contentVersion+')':'';
     box.tabIndex=-1;
-    if(previous.state==='unavailable'){box.append(el('h2',null,'지난 판과 바뀐 곳'),el('p','note','지난 판'+version+'과는 이 링크에서 견줘 볼 수 없어요. 바뀐 곳은 담당자에게 물어봐 주세요.'));return box;}
+    if(previous.state==='unavailable'){box.append(el('h2',null,'지난 판과 바뀐 곳'),el('p','note','지난 판'+version+'과는 이 링크에서 비교해 볼 수 없어요. 바뀐 곳은 담당자에게 물어봐 주세요.'));return box;}
     if(same)title.textContent='지난 판과 같아요';
     else{title.append(el('span',null,'지난 판과 바뀐 곳'),el('span','count',String(total)));title.setAttribute('aria-label','지난 판과 바뀐 곳 '+total+'곳');}
     const date=day(previous.decidedAt||previous.answeredAt),what=previous.decision==='approve'?'승인한':previous.decision==='reject'?'수정을 요청한':previous.answeredAt?'의견을 남긴':'';

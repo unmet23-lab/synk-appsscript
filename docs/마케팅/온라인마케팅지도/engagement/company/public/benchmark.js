@@ -7,7 +7,7 @@ const bmMetricLabels = {views:'조회',likes:'좋아요',comments:'댓글',share
 const cpPersonalizationFields = [
   ['situation','보는 사람의 상황','예: AI를 처음 써 보는데, 긴 회의 메모에서 할 일을 못 찾는 팀원'],
   ['choice','상황마다 고를 수 있는 도움','예: 급하면 3줄 요약, 일을 넘겨야 하면 담당자·기한 표'],
-  ['nextStep','보고 나서 바로 할 일','예: 내 회의 메모 하나에 맞는 양식을 골라 써 보고 원문과 견주기']
+  ['nextStep','보고 나서 바로 할 일','예: 내 회의 메모 하나에 맞는 양식을 골라 써 보고 원문과 비교하기']
 ];
 function bmReset(){bm.request++;bm.edit++;bm.issue=null;bm.raw='';bm.preview=null;}
 function bmDateText(value){if(!value)return '날짜 모름';const day=String(value).length===10?String(value):new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));return day.replaceAll('-','.');}
@@ -43,7 +43,7 @@ function bmImportModal(){
 function bmDownload(name,text,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function bmPreviewPanel(){
   const {report,warnings=[]}=bm.preview;
-  return `<div class="bm-preview-panel">${warnings.length?`<div class="bm-stale">${cpList(warnings)}</div>`:''}<p class="cp-review-note">형식만 검사했어요. 날짜·출처·반응 수치가 맞는지는 원문과 직접 견줘 주세요.</p>${bmIssue(report,true)}<form data-bm-form="publish" class="bm-publish"><div class="form-error" role="alert"></div><label class="cp-consent"><input type="checkbox" name="reviewConfirmed" required>원문, 게시일, 수치, 조사 범위를 직접 확인했어요. 이 자료를 크루에게 공유해요.</label><button class="btn primary" type="submit">크루에게 공유${icon('check')}</button><p class="cp-review-note">전에 올린 자료는 조사 기록에 남아요.</p></form></div>`;
+  return `<div class="bm-preview-panel">${warnings.length?`<div class="bm-stale">${cpList(warnings)}</div>`:''}<p class="cp-review-note">형식만 검사했어요. 날짜·출처·반응 수치가 맞는지는 원문과 직접 비교해 주세요.</p>${bmIssue(report,true)}<form data-bm-form="publish" class="bm-publish"><div class="form-error" role="alert"></div><label class="cp-consent"><input type="checkbox" name="reviewConfirmed" required>원문, 게시일, 수치, 조사 범위를 직접 확인했어요. 이 자료를 크루에게 공유해요.</label><button class="btn primary" type="submit">크루에게 공유${icon('check')}</button><p class="cp-review-note">전에 올린 자료는 조사 기록에 남아요.</p></form></div>`;
 }
 document.addEventListener('input',event=>{if(event.target.matches('[data-bm-form="preview"] [name="report"]')){bm.edit++;bm.raw=event.target.value;bm.preview=null;const box=document.querySelector('#bm-preview');if(box)box.innerHTML='';}});
 document.addEventListener('change',async event=>{

@@ -372,7 +372,7 @@ function oaActions(item){
     // 실물 시안(미디어)이 붙은 카드는 판이 단추 글을 주지 않았을 때 「좋아, 그대로 진행」과 「수정 요청」을 쓴다
     const media=oaMedia(item).length>0;
     const open=opsApprovals.feedbackOpen===item.id,fieldId=`oa-feedback-${oaDomId(item.id)}`;
-    const form=open?`<div class="oa-feedback"><label for="${fieldId}">${media?'수정할 내용을 적어 주세요':'다시 요청할 까닭을 적어 주세요'}</label><textarea id="${fieldId}" rows="3" maxlength="${OPS_APPROVALS_FEEDBACK_MAX}" data-oa-feedback="${escape(item.id)}" data-oa-key="feedback:${escape(item.id)}" placeholder="${escape(OPS_APPROVALS_FEEDBACK_HINT)}">${escape(opsApprovals.feedback[item.id]||'')}</textarea><div class="oa-feedback-actions"><button type="button" class="btn small quiet" data-oa-action="feedback-cancel" ${idAttr}${dis}>그만두기</button><button type="button" class="btn small primary" data-oa-action="feedback-send" ${idAttr} data-oa-key="feedback-send:${escape(item.id)}"${oaBusy(`feedback-send:${item.id}`)}${dis}>${media?'수정 요청 보내기':'다시 요청 보내기'}</button></div></div>`:'';
+    const form=open?`<div class="oa-feedback"><label for="${fieldId}">${media?'수정할 내용을 적어 주세요':'다시 요청할 이유를 적어 주세요'}</label><textarea id="${fieldId}" rows="3" maxlength="${OPS_APPROVALS_FEEDBACK_MAX}" data-oa-feedback="${escape(item.id)}" data-oa-key="feedback:${escape(item.id)}" placeholder="${escape(OPS_APPROVALS_FEEDBACK_HINT)}">${escape(opsApprovals.feedback[item.id]||'')}</textarea><div class="oa-feedback-actions"><button type="button" class="btn small quiet" data-oa-action="feedback-cancel" ${idAttr}${dis}>그만두기</button><button type="button" class="btn small primary" data-oa-action="feedback-send" ${idAttr} data-oa-key="feedback-send:${escape(item.id)}"${oaBusy(`feedback-send:${item.id}`)}${dis}>${media?'수정 요청 보내기':'다시 요청 보내기'}</button></div></div>`:'';
     const again=`<button type="button" class="btn" aria-expanded="${open}" data-oa-action="feedback-open" ${idAttr} data-oa-key="feedback-open:${escape(item.id)}"${dis}>${oaEsc(item.noLabel||(media?'수정 요청':choices.length>1?'모두 다시 요청':'다시 요청'))}</button>`;
     if(choices.length>1)return `${picks}<div class="oa-actions">${again}</div>${form}`;
     return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${oaBusy(`approve:${item.id}`)}${dis}>${oaEsc(item.okLabel||(media?'좋아, 그대로 진행':'좋아'))}</button>${again}</div>${form}`;
@@ -610,7 +610,7 @@ document.addEventListener('click',event=>{
   if(action==='feedback-cancel'){opsApprovals.feedbackOpen='';opsApprovals.focus=`feedback-open:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
   if(action==='feedback-send'&&item.kind==='preview-approval'){
     const text=String(opsApprovals.feedback[item.id]||'').trim().slice(0,OPS_APPROVALS_FEEDBACK_MAX);
-    if(!text){notify(oaMedia(item).length?'수정할 내용을 한 줄이라도 적어 주세요.':'다시 요청할 까닭을 한 줄이라도 적어 주세요.');opsApprovals.focus=`feedback:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
+    if(!text){notify(oaMedia(item).length?'수정할 내용을 한 줄이라도 적어 주세요.':'다시 요청할 이유를 한 줄이라도 적어 주세요.');opsApprovals.focus=`feedback:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
     void opsApprovalsDecide(item,'reject',{feedback:text});
   }
 });

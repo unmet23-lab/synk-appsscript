@@ -110,7 +110,7 @@ test('rows not measured yet are kept, with 측정 전 and the reason in the midd
   const wait = siteVisitsView(ok(summary({ ...s, 검색: { 구글: { 상태: '권한 기다림', 까닭: '구글 서치콘솔을 읽을 권한을 기다립니다.' }, 네이버: { 상태: '등록 전', 까닭: 'x' } } })), NOW);
   assert.equal(wait.rows[3].val, '측정 전', 'waiting for permission is not a failure');
   assert.equal(wait.rows[3].mid, '구글 서치콘솔을 읽을 권한을 기다립니다.');
-  assert.equal(wait.then, '아래 줄마다 까닭을 적었습니다.');
+  assert.equal(wait.then, '아래 줄마다 이유를 적었습니다.');
   const broken = siteVisitsView(ok(summary({ ...s, 검색: { 구글: { 상태: '못 읽음', 까닭: '서치콘솔이 500을 돌려주었습니다.' }, 네이버: { 상태: '등록 전', 까닭: 'x' } } })), NOW);
   assert.equal(broken.rows[3].val, '못 읽음');
   const full = summary();
@@ -320,7 +320,7 @@ test('a round where Claude could not ask says so instead of zero, and compares w
   assert.ok(g.more.some(m => m[0] === 'row' && m[1] === 'Gemini' && m[2] === '이번 회차에는 묻지 못했습니다'));
   const fallback = summary({ 방문: { 상태: '측정 전', 까닭: 'x' }, 검색: { 구글: { 상태: '권한 기다림', 까닭: 'x' }, 네이버: { 상태: '등록 전', 까닭: 'x' } } });
   fallback.AI.서비스[0] = { ...fallback.AI.서비스[0], 답받음: 0 };
-  assert.equal(siteVisitsView(ok(fallback), NOW).then, '아래 줄마다 까닭을 적었습니다.', 'a round Claude could not ask is not quoted as 0 of 0');
+  assert.equal(siteVisitsView(ok(fallback), NOW).then, '아래 줄마다 이유를 적었습니다.', 'a round Claude could not ask is not quoted as 0 of 0');
 });
 
 // 설계 검토 1차 P2-12 · 2차: 이 IPC 채널이 등록되고, 보낸 쪽 검사를 거치고, 플랫폼 창에서 로그인한 계정만 묻는다

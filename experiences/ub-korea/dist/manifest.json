@@ -1,7 +1,7 @@
 {
   "app.css": {
-    "bytes": 85240,
-    "sha256": "ee83583b85808adc1689f5c7483d340057289739b5a4e8908bc7e29802a864c4"
+    "bytes": 84156,
+    "sha256": "28c8fd0008215abf17f8c5cd7bf354597433171e218f70513b08fcb4e4a41550"
   },
   "app.js": {
     "bytes": 23945,
@@ -57,10 +57,10 @@
   },
   "index.html": {
     "bytes": 16686,
-    "sha256": "e839106172daf635942566644341afa9bab9d00c6fcb241090ad67afebd8c171"
+    "sha256": "045cd276baa63c7924bddf278933e7a789bcab48365d2eeb3261e85cbd9829b8"
   },
   "og.png": {
-    "bytes": 351806,
-    "sha256": "2196813b8df862efceeb4f152e9e64926ce8c99b17a6d036c04970194b8b52b8"
+    "bytes": 129084,
+    "sha256": "1f2eb6195a51ad0cde8c893553bfb7801066065d1324faa08501dc78dc14b1c0"
   }
 }

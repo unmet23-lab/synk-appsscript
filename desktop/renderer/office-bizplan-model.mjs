@@ -22,7 +22,7 @@ export const WRITE = [
   { name: '문제 인식', q: '누가, 어떤 불편을 겪고 있나요?', num: true, why: '다 쓰면 직원이 이 계획서를 읽는데, 가장 먼저 보는 장이에요. 누가, 얼마나 불편한지 숫자 하나만 있어도 문제가 진짜로 보여요.', ex: '바쁜 직장인은 아침을 거르기 쉽습니다. 시중 그래놀라는 설탕이 많아 매일 먹기 어렵습니다.' },
   { name: '해결책', q: '그 불편을 어떻게 풀어 주나요?', num: false, why: '문제와 해결이 짝이 맞는지 보는 장이에요. 손님이 겪게 될 하루를 그려 주시면 돼요.', ex: '설탕을 절반으로 줄인 그래놀라를 매일 굽습니다. 홈페이지에서 주문합니다.' },
   { name: '고객과 시장', q: '누가 사고, 지금까지 얼마나 팔았나요?', num: true, why: '처음 살 사람이 분명해야 첫 매출이 보여요. 그 숫자를 어디서 셌는지도 같이 적어 주세요.', ex: '2025년 9월부터 온라인으로 팔아 왔습니다. 단골 손님 300명이 매달 다시 삽니다.' },
-  { name: '경쟁과 차별점', q: '이미 있는 것과 무엇이 다른가요?', num: false, why: '「이미 있지 않나요?」는 심사에서 꼭 나오는 물음이에요. 손님이 지금 쓰는 것과 견줘 주세요.', ex: '마트 그래놀라보다 설탕이 절반이고, 그날 구운 것을 보냅니다.' },
+  { name: '경쟁과 차별점', q: '이미 있는 것과 무엇이 다른가요?', num: false, why: '「이미 있지 않나요?」는 심사에서 꼭 나오는 물음이에요. 손님이 지금 쓰는 것과 비교해 주세요.', ex: '마트 그래놀라보다 설탕이 절반이고, 그날 구운 것을 보냅니다.' },
   { name: '비즈니스 모델', q: '누가, 얼마를, 왜 내나요?', num: true, why: '누가 얼마를 내고 그 돈이 남는지 보여야 해요. 받는 돈과 나가는 돈을 같이 적어 주세요.', ex: '한 봉지 9,800원에 팝니다. 재료와 포장에 한 봉지 4,100원이 듭니다.' },
   { name: '팀', q: '이 일을 해낼 사람은 누구인가요?', num: false, why: '같은 계획이라도 해낼 사람이 보이면 믿음이 달라져요. 맡을 일과 해 본 일을 짝지어 주세요.', ex: '대표가 직접 굽고, 포장은 동네 자활센터와 함께합니다.' },
   { name: '실행 계획과 자금', q: '앞으로 무엇을 하고, 돈은 얼마가 필요한가요?', num: true, why: '마지막이에요! 언제 무엇을 하고 돈이 어디에 드는지 보이면 계획이 현실이 돼요.', ex: '3년 뒤 매출 5억 원을 목표로 합니다.' },
@@ -102,7 +102,7 @@ function panelOf(ids) {
 }
 const SAT_OUT = { LIMIT: '이번 주 사용량을 다 써서 이번에는 쉬었습니다.', LOGIN: '로그인이 풀려 이번에는 쉬었습니다.', OFF: '다른 회사 심사위원 부르기가 꺼져 있어 이번에는 쉬었습니다.' };
 export const satOut = reason => SAT_OUT[reason] || '답을 받지 못해 이번에는 쉬었습니다.';
-const FIXED_WHY = /(?:점수|표시)의 까닭을 확인하지 못했습니다\.$/;
+const FIXED_WHY = /(?:점수|표시)의 (?:까닭을|이유를) 확인하지 못했습니다\.$/;
 const planTitle = name => String(name || '').replace(/\.[^.]+$/, '').slice(0, 24) || '사업계획서';
 /* 인용이 든 문단(1부터)의 묶음: 번호와 제목 */
 function secOfPara(read, para) {
@@ -507,7 +507,7 @@ function composeView(c, ui, read, settings, fail, exported = null) {
   const head = c.kind === 'revise' ? ['계획서를 고쳤습니다.', c.reply || '말씀하신 대로 고쳤습니다.']
     : c.kind === 'undo' ? ['앞 판으로 되돌렸습니다.', c.canUndo ? '한 번 더 되돌리면 그 앞 판으로 갑니다.' : '처음 지은 판입니다.']
     // 둘째 줄은 솔리오의 소개(intro)가 있으면 그것, 없으면 쓰임에 맞는 정해진 글. 같은 말을 두 번 보이지 않는다
-    : ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : pages.some(p => p.brief) ? '첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다.' : '기승전결 네 쪽으로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 까닭을 말합니다.' : '')];
+    : ['계획서를 만들었습니다.', c.intro || (submit ? `제출본 ${pages.length}쪽을 장 차례대로 지었습니다.` : pages.some(p => p.brief) ? '첫 쪽 요약과 기승전결 네 쪽으로 나눴습니다.' : '기승전결 네 쪽으로 나눴습니다.') + (why ? ' 아래에서 솔리오가 쪽마다 이렇게 만든 이유를 말합니다.' : '')];
   return {
     head, id: c.id, kind: c.kind || 'compose', canUndo: !!c.canUndo, revise,
     stale: !!c.stale, notes, why, pages, use: c.use, calc: !!c.calc, settings,
@@ -611,9 +611,9 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
       return { ...base, stage: 'start', draftReady: true, head: ['사업계획서 초안이 생겼습니다.', '직원이 읽고 고칠 곳과 비어 있는 장을 짚습니다. 몇 분 걸립니다.'], paper: null,
         chapters: WRITE.map((c, k) => ({ name: c.name, first: firstLine(dr.chapters[k]) })) };
     }
-    const head = !snap.list.plan ? ['사업계획서 파일을 넣어 주세요.', '회사 자료와 견주어 다른 숫자와 빠진 내용을 짚고, 고친 문장을 새 파일로 저장합니다.']
-      : dataCount ? ['준비가 끝났습니다.', `직원이 계획서를 회사 자료 ${wa(countWord(dataCount))} 견주어 다른 숫자와 빠진 내용을 찾습니다. 몇 분 걸립니다.`]
-      : ['회사 자료를 더하면 숫자까지 견줍니다.', '자료 없이도 근거 없는 문장과 빈약한 평가 항목은 찾습니다.'];
+    const head = !snap.list.plan ? ['사업계획서 파일을 넣어 주세요.', '회사 자료와 비교해 다른 숫자와 빠진 내용을 짚고, 고친 문장을 새 파일로 저장합니다.']
+      : dataCount ? ['준비가 끝났습니다.', `직원이 계획서를 회사 자료 ${wa(countWord(dataCount))} 비교해 다른 숫자와 빠진 내용을 찾습니다. 몇 분 걸립니다.`]
+      : ['회사 자료를 더하면 숫자까지 비교합니다.', '자료 없이도 근거 없는 문장과 빈약한 평가 항목은 찾습니다.'];
     return { ...base, stage: 'start', head, paper: null };
   }
   if (read.status === 'failed') {
@@ -695,7 +695,7 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
 /* 사무실의 부서 안쪽 기능 줄(기능줄_경쟁사_설계.md 6.3과 같은 꼴): 한 문장과 때 */
 export function bizplanLine(task, now = Date.now()) {
   const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-  if (!task) return { line: '계획서를 넣으면 회사 자료와 견주어 고칠 곳을 짚어 드립니다', when: '시작' };
+  if (!task) return { line: '계획서를 넣으면 회사 자료와 비교해 고칠 곳을 짚어 드립니다', when: '시작' };
   const score = task.featureKind === 'score';
   // 짓기(14.4)는 읽기 · 심사와 따로 말한다
   // 말로 고치기(4b)

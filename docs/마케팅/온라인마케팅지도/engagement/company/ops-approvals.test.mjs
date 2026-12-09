@@ -723,7 +723,7 @@ test('a preview candidate sends choose, and 다시 요청 opens a reason box tha
   assert.match(d.run('opsApprovalsBody()'),/<textarea id="oa-feedback-preview-approval_poster_3" rows="3" maxlength="600" data-oa-feedback="preview-approval:poster:3"/);
   d.click({oaAction:'feedback-send',oaId:preview().id});await tick();
   assert.equal(d.calls.some(call=>call[0]==='/api/ops-approvals/decide'),false,'an empty reason is not sent');
-  assert.match(d.notices.at(-1),/까닭/);
+  assert.match(d.notices.at(-1),/이유/);
   d.input({oaFeedback:preview().id},'글씨를 더 크게 해 주세요');
   d.click({oaAction:'feedback-send',oaId:preview().id});await tick();await tick();
   assert.deepEqual(d.calls.find(call=>call[0]==='/api/ops-approvals/decide'),['/api/ops-approvals/decide',{id:preview().id,fingerprint:'fp-preview',decision:'reject',feedback:'글씨를 더 크게 해 주세요'}]);

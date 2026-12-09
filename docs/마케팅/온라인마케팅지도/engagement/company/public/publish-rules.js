@@ -24,7 +24,7 @@ const publishRules=(()=>{
         add('화면 비율·최소 해상도',sizeOK?'match':'review','세로 540×960, 가로 960×540, 정사각 640×640 이상 · 9:16 권장');
         add('재생 시간',media.kind!=='video'?'unknown':media.duration<=600?'match':'review',media.kind==='video'?`${media.duration.toFixed(2)}초 · 600초 이내`:'재생 시간은 영상 파일에만 있어요.');
         add('파일 용량',media.bytes<=500000000?'match':'review',`${(media.bytes/1000000).toFixed(1)} MB · 500 MB 이내`);
-        add('파일 확장자',/\.(mp4|mov|mpeg|3gp|avi)$/i.test(media.name)?'match':'review','MP4 · MOV · MPEG · 3GP · AVI · 확장자만 견줘 봤어요.');
+        add('파일 확장자',/\.(mp4|mov|mpeg|3gp|avi)$/i.test(media.name)?'match':'review','MP4 · MOV · MPEG · 3GP · AVI · 확장자만 비교해 봤어요.');
         add('영상 비트레이트','unknown','516 kbps가 넘는지는 편집 프로그램의 내보내기 정보에서 봐요.');
       }
     }

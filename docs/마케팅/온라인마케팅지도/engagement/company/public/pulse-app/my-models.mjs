@@ -97,7 +97,7 @@ function consent(st){
 function ask(st){
   const {ws,card,kind}=st.pick,a=MODEL_ASK[kind],keep=a.keep&&Date.parse(card.deleteAt)>Date.now();
   return `<article class="sx-mm-paper is-ask"><p class="sx-kicker">${esc(nameOf(card))} · ${esc(ws.name)}</p><h1 class="sx-display" tabindex="-1" data-mm-title>${esc(t(a.title))}</h1><p class="sx-body">${esc(t(a.text))}</p>${keep?`<p class="sx-body" data-mm-keep>${esc(t(a.keep,{date:dateOf(card.deleteAt)}))}</p>`:''}
-    <label class="sx-field"><span class="sx-small">${esc(t('까닭 · 선택'))}</span><textarea data-mm-note rows="2" maxlength="300" placeholder="${esc(t('예) 이번 시즌 캠페인이 끝났어요'))}">${esc(st.note||'')}</textarea></label>${alertOf(st)}
+    <label class="sx-field"><span class="sx-small">${esc(t('이유 · 선택'))}</span><textarea data-mm-note rows="2" maxlength="300" placeholder="${esc(t('예) 이번 시즌 캠페인이 끝났어요'))}">${esc(st.note||'')}</textarea></label>${alertOf(st)}
     <div class="sx-mm-paper-act"><button type="button" class="sx-go is-solid" data-mm-do="ask-go" ${st.busy?'disabled':''}><span>${esc(t(a.go))}</span>${arrow}</button><button type="button" class="sx-quiet" data-mm-do="back">${esc(t('내 모델로 돌아가기'))}</button></div></article>`;
 }
 // st: {view:'loading'|'login'|'list'|'consent'|'ask', session(/session 응답), data(/models 응답), pick:{ws,card,kind?}, note, error, failed(로그인 실패로 돌아옴), busy}.

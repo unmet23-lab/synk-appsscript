@@ -39,7 +39,7 @@ html[data-lobby-theme="night"] .synk-workspace{
   --gf:rgba(255,255,255,.24);--gh:rgba(255,255,255,.62);--gb:#fff;--go:.5;
 }
 /* 종이 판 화면(사무실과 사람 밖)에서는 휴대폰 아래 띠도 종이 색이다 */
-.synk-workspace:not([data-view="home"]):not([data-view="members"]){--wj-edge:#FFFEFA}
+.synk-workspace:not([data-view="home"]):not([data-view="members"]){--wj-edge:#FFFFFF}
 
 /* 방 색 */
 .synk-workspace [data-room="lab"],body>.wj-bead[data-room="lab"]{--wj-c:#F96859}
@@ -178,7 +178,7 @@ html[data-lobby-theme="night"] .synk-workspace{
   .synk-workspace .ws-side-down{display:block;position:relative;z-index:2;width:100%;height:0}
   /* 아래 화살표는 맨 아래 메뉴 글 위가 아니라 34px 여백 안의 선명한 서리 유리 알약이다(라이브 겹침 수정 12-08) */
   .synk-workspace .ws-side-down>span{position:absolute;left:50%;bottom:6px;display:grid;place-items:center;width:30px;height:20px;margin-left:-15px;border-radius:999px;cursor:pointer;color:var(--lobby-fg);
-    -webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);background:rgba(255,254,250,.92);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(var(--lobby-shade),.14),0 4px 10px -6px rgba(var(--lobby-shade),.5);
+    -webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);background:rgba(255,255,255,.92);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(var(--lobby-shade),.14),0 4px 10px -6px rgba(var(--lobby-shade),.5);
     opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .2s,transform .3s var(--wj-soft,cubic-bezier(.2,.8,.2,1)),background-color .2s}
   .synk-workspace .ws-side[data-more-down] .ws-side-down>span{opacity:1;pointer-events:auto;transform:none}
   /* 아래로 더 내릴 메뉴가 없으면(넘치지 않거나 끝까지 내렸으면) 마지막 메뉴가 아래 가장자리에서 흐려지지 않게 위쪽만 흐린다(FA4) */
@@ -1988,7 +1988,7 @@ body:has(.synk-workspace) #overlay .ob-btn:is([aria-busy="true"],[data-wj-busy="
    종이: 밝은 유리 카드 + 먹 글, 검정: 흑요석 유리 + 크림 글. 글 명암비는 모두 4.5:1을 넘는다.
    데스크톱은 오른쪽 위(하단 가운데 #toast와 겹치지 않음 · F2), 휴대폰은 아래 탭 위(상단 뒤로 가기 · 알림 섬과 겹치지 않음 · F4) */
 .wj-net-banner{position:fixed;z-index:70;right:24px;top:18px;display:flex;align-items:center;gap:12px;max-width:min(460px,calc(100vw - 48px));padding:12px 10px 12px 14px;border-radius:20px;
-  color:#141414;font:500 13.5px/1.45 var(--ws-sans);background:rgba(255,254,250,.97);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
+  color:#141414;font:500 13.5px/1.45 var(--ws-sans);background:rgba(255,255,255,.97);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
   box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(20,20,20,.14),0 18px 40px -16px rgba(20,20,20,.42);animation:ws-net-in .42s cubic-bezier(.22,1,.36,1) both}
 .wj-net-banner .ws-motion-stage{flex:none;width:34px;margin:0}
 .wj-net-banner .ws-motion-stage[data-actor="duo"]{width:56px}
