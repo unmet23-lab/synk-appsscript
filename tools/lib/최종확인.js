@@ -246,6 +246,18 @@ function 보조자산해시(bundle) {
   return out;
 }
 
+// 글 자산(자료 · 게시글)은 줄끝만 다른 판을 같은 것으로 본다(12-09) — 봉인을 쓴 회차 사본은 CRLF(전역 autocrlf true),
+// 작업실을 등록하는 운영 사본은 LF(저장소 autocrlf false)라 내용이 같아도 바이트가 달라 「자료 바뀜」으로 막혔다(12-08 · 12-09 가족사진 · 폰에서깨짐).
+const 글자산 = new Set(['자료', '게시글']);
+function 줄끝만다름(file, row) {
+  if (!글자산.has(row?.종류) || !file) return false;
+  let buf;
+  try { buf = fs.readFileSync(file); } catch { return false; }
+  const lf = Buffer.from(buf.toString('binary').replace(/\r\n/g, '\n'), 'binary');
+  const crlf = Buffer.from(lf.toString('binary').replace(/\n/g, '\r\n'), 'binary');
+  return [lf, crlf].some((b) => b.length === row.바이트 && crypto.createHash('sha256').update(b).digest('hex') === row.sha256);
+}
+
 // 봉인한 보조 자산과 지금 파일을 견준다 → { 일치, 바뀐자산: [{ 종류, 경로, 까닭 }] }. 봉인이 없는 옛 기록은 { 일치: true, 봉인없음: true }
 function 자산상태(bundle, record) {
   if (!Array.isArray(record?.보조자산)) return { 일치: true, 바뀐자산: [], 봉인없음: true };
@@ -269,11 +281,11 @@ function 자산상태(bundle, record) {
       const roots = [bundle.repo, bundle.mediaRoot].filter(Boolean);
       const file = roots.map((b) => path.join(b, row.경로)).find((f) => fs.existsSync(f));
       if (!file) { 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '없어졌다' }); continue; }
-      if (fs.statSync(file).size !== row.바이트 || sha256(file) !== row.sha256) 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '바뀌었다' });
+      if ((fs.statSync(file).size !== row.바이트 || sha256(file) !== row.sha256) && !줄끝만다름(file, row)) 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '바뀌었다' });
       else 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '판에서 빠졌다' });
       continue;
     }
-    if (now.바이트 !== row.바이트 || now.sha256 !== row.sha256) 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '바뀌었다' });
+    if ((now.바이트 !== row.바이트 || now.sha256 !== row.sha256) && !줄끝만다름(묶음.resolve(bundle, now.경로), row)) 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '바뀌었다' });
   }
   const 봉인 = record.보조자산.filter((x) => x && typeof x.경로 === 'string');
   const 봉인정확 = new Set(봉인.filter(판있음).map(정확키));

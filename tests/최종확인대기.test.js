@@ -701,3 +701,16 @@ test('3차 P1: 판 칸이 있는 항목과 없는 옛 항목이 섞인 기록은
   // 옛 항목(유튜브 · cover_yt)은 경로로만 보므로 cover_yt가 다른 판으로 가도 「새로 들어왔다」로 두 번 세지 않는다
   assert.ok(!s.바뀐자산.some((x) => x.까닭 === '새로 들어왔다' && /cover_yt/.test(x.경로)));
 });
+
+test('보조 자산: 자료 · 게시글이 줄끝(CRLF/LF)만 다르면 바뀐 것으로 보지 않는다(12-09 운영 사본 LF)', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_줄끝_20261209');
+  fs.writeFileSync(path.join(dir, '게시', '자료.json'), '{\r\n  "링크": "https://synk.im/a"\r\n}\r\n');
+  fs.writeFileSync(path.join(dir, '게시글.md'), '첫 줄\n둘째 줄\n');
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  fs.writeFileSync(path.join(dir, '게시', '자료.json'), '{\n  "링크": "https://synk.im/a"\n}\n');
+  fs.writeFileSync(path.join(dir, '게시글.md'), '첫 줄\r\n둘째 줄\r\n');
+  assert.deepEqual(확인.자산상태(묶음.load(dir), r).바뀐자산, []);
+  fs.writeFileSync(path.join(dir, '게시', '자료.json'), '{\n  "링크": "https://synk.im/b"\n}\n');
+  assert.deepEqual(확인.자산상태(묶음.load(dir), r).바뀐자산.map((x) => [x.종류, x.까닭]), [['자료', '바뀌었다']]);
+});
