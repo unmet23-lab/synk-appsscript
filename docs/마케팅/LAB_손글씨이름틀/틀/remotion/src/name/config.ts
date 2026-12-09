@@ -1,6 +1,7 @@
 // 틀 기본값 — node docs/마케팅/LAB_손글씨이름틀/틀/새편.mjs <편 폴더> --이름 <몽골이름> --실행 이 편마다 이 파일을 새로 찍는다.
 // mongolian: 몽골 키릴 이름 · hangul: 한글 표기 · syllables: 한글 음절(쓰는 순서) · slotDate: 게시 칸 날짜(KST)
 // mnSyllables: 몽골어 음절 묶음(화면 알약) · pieces: 한글 음절마다 그 소리의 키릴 조각 · hot: 몽골어에 없던 음절(모음이 붙어 새로 생김)
+// theme: 6종 테마 번호(선택 · 없으면 slotDate의 일로 고른다)
 // vo: 소리 길이(초) — TTS를 받은 뒤 실측값으로 고친다 · sylIds: public/vo/pick/<id>.wav 이름
 export type NameConfig = {
   mongolian: string;
@@ -13,6 +14,7 @@ export type NameConfig = {
   sylIds: string[];
   rule: string[];
   vo: { hook: number; syl: number[]; full: number; rule: number; cta: number };
+  theme?: number;
 };
 
 export const CONFIG: NameConfig = {

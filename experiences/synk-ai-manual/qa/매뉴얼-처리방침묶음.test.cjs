@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path'), os = require('node:os'), fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
-const { patchPrivacyHtml, patchVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs } = require('./매뉴얼-처리방침묶음.cjs');
+const { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs } = require('./매뉴얼-처리방침묶음.cjs');
 
 const 날짜줄 = '<p class="doc-sub">적용일: 2026년 9월 15일 · 유입 경로 선택 항목 추가: 2026년 11월 30일</p>';
 const 끝문단 = '<p>출시 소식 문의는 방문자가 요청한 후속 연락입니다. 이 양식의 제출을 유료 예약·수강 등록·계약 체결·정기 광고 수신 동의로 처리하지 않습니다.</p>';
@@ -52,7 +52,7 @@ test('정상 치환: 날짜 줄 뒤에 개정일이 붙고, 끝 문단 바로 �
 test('한 · 영 문단의 글이 정해진 문장과 한 글자도 다르지 않고, 세 저장 열쇠가 양쪽에 정확히 한 번씩 있다', () => {
   const out = patchPrivacyHtml(fixture, '2026-12-07');
   assert.ok(out.includes('<p id="ai-manual-preorder"><strong>AI 매뉴얼 시즌 1 사전예약(synk.im/ai/manual/):</strong> 출시 전 사전예약 양식은 위 SYNK 출시 소식 문의 양식(Google Forms)으로 접수합니다. 모으는 정보는 이메일, 사전예약 표시([AI 매뉴얼 시즌 1 사전예약]), 동의 기록, 이 쪽에 들어온 링크 표시(?from)와 제출 시각이며, 책 출시와 시즌 1(12주) 시작 소식을 회신하는 데만 씁니다. 광고 메일은 보내지 않으며, 이메일을 브라우저 저장소에 남기지 않습니다. 보관 기간, 열람·삭제·동의 철회 요청(hello@synk.im)과 Google Forms 이용 안내는 위 웹 문의 기준을 따릅니다.' + VISIT_KO + '</p>'));
-  assert.ok(out.includes('<p id="ai-manual-webbook"><strong>AI 매뉴얼 독자 전용 웹북(synk.im/ai/manual/):</strong> 책 출시 후 독자 전용 웹북을 열면, 다시 묻지 않기 위한 열람 코드 해시(<code>synk.ai-manual.reader.v1</code>), 작업 전후 점검표 체크 상태(<code>synk.ai-manual.checklist.v1</code>), 「내 일에 바로 써 보기」 실습 칸의 입력·저장본(<code>synk.ai-manual.lab.v1</code>, 최대 6건)을 방문자의 브라우저 로컬 저장소(localStorage)에만 저장합니다. 이 정보는 SYNK 서버나 외부로 전송되지 않습니다. 실습 입력과 저장본은 실습 칸의 「적은 것 모두 지우기」로, 점검표 체크는 「이 목록 다시 하기」로 지울 수 있으며, 열람 코드 해시를 포함한 세 항목 모두 브라우저의 사이트 데이터 삭제로 언제든 지울 수 있습니다.' + VISIT_KO + '</p>'));
+  assert.ok(out.includes('<p id="ai-manual-webbook"><strong>AI 매뉴얼 독자 전용 웹북(synk.im/ai/manual/):</strong> 책 출시 후 독자 전용 웹북을 열면, 다시 묻지 않기 위한 열람 코드 해시(<code>synk.ai-manual.reader.v1</code>), 작업 전후 점검표 체크 상태(<code>synk.ai-manual.checklist.v1</code>), 「내 업무에 바로 적용하기」 실습 칸의 입력·저장본(<code>synk.ai-manual.lab.v1</code>, 최대 6건)을 방문자의 브라우저 로컬 저장소(localStorage)에만 저장합니다. 이 정보는 SYNK 서버나 외부로 전송되지 않습니다. 실습 입력과 저장본은 실습 칸의 「입력 내용과 저장한 프롬프트 모두 지우기」로, 점검표 체크는 「이 목록 초기화」로 지울 수 있으며, 열람 코드 해시를 포함한 세 항목 모두 브라우저의 사이트 데이터 삭제로 언제든 지울 수 있습니다.' + VISIT_KO + '</p>'));
   const ko = out.match(/<p id="ai-manual-webbook">.*?<\/p>/)[0], en = out.match(/<p id="ai-manual-webbook-en">.*?<\/p>/)[0];
   for (const key of KEYS) {
     assert.equal(ko.split(`<code>${key}</code>`).length - 1, 1, 'ko ' + key);
@@ -96,9 +96,12 @@ test('사전예약 · 웹북 문단(한 · 영)마다 synk.im/ai/manual/이 익�
 test('지우는 길을 세 가지로 나눠 적고, 화면의 단추 이름과 같다(GA4 · CA9)', () => {
   const out = patchPrivacyHtml(fixture, '2026-12-07');
   const ko = out.match(/<p id="ai-manual-webbook">.*?<\/p>/)[0], en = out.match(/<p id="ai-manual-webbook-en">.*?<\/p>/)[0];
-  assert.ok(ko.includes('이 정보는 SYNK 서버나 외부로 전송되지 않습니다. 실습 입력과 저장본은 실습 칸의 「적은 것 모두 지우기」로, 점검표 체크는 「이 목록 다시 하기」로 지울 수 있으며, 열람 코드 해시를 포함한 세 항목 모두 브라우저의 사이트 데이터 삭제로 언제든 지울 수 있습니다.'));
-  assert.ok(en.includes('This information is not sent to SYNK servers or anywhere else. You can clear your practice entries and saved items with “Clear everything I wrote” in the practice area, clear checklist ticks with “Reset this list”, and remove all three items (including the saved access code hash) at any time by clearing site data in your browser.'));
+  assert.ok(ko.includes('이 정보는 SYNK 서버나 외부로 전송되지 않습니다. 실습 입력과 저장본은 실습 칸의 「입력 내용과 저장한 프롬프트 모두 지우기」로, 점검표 체크는 「이 목록 초기화」로 지울 수 있으며, 열람 코드 해시를 포함한 세 항목 모두 브라우저의 사이트 데이터 삭제로 언제든 지울 수 있습니다.'));
+  assert.ok(en.includes('This information is not sent to SYNK servers or anywhere else. You can clear your practice entries and saved items with “Clear all inputs and saved prompts” in the practice area, clear checklist ticks with “Reset this list”, and remove all three items (including the saved access code hash) at any time by clearing site data in your browser.'));
   const C = require('../src/copy.js');
+  const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.html'), 'utf8');
+  const labTitle = (idxHtml.match(/<h2 id="lab-title"[^>]*>([^<]+)<\/h2>/) || [])[1];
+  assert.ok(labTitle && ko.includes(`「${labTitle}」`), 'lab-title 구역 이름');
   assert.ok(ko.includes(`「${C.T.labWipe}」`), 'labWipe 단추 이름');
   assert.ok(ko.includes(`「${C.T.reset}」`), 'reset 단추 이름');
 });
@@ -364,4 +367,18 @@ test('이미 얹은 판에 다시 걸면 멈춘다(두 번 얹지 않는다)', (
   assert.throws(() => patchPrivacyHtml(once, '2026-12-07'), /이미/);
   assert.throws(() => patchPrivacyHtml(once, '2026-12-08'), /이미/);
   assert.throws(() => patchPrivacyHtml(fixture.replace(방문통계, '<p id="ai-manual-webbook-en">x</p>'), '2026-12-07'), /이미/, '영문 문단만 있어도 멈춘다');
+});
+
+test('syncPrivacyWebbookButtons: 이미 공개된 처리방침의 옛 단추 이름을 최신 화면과 맞추고 멱등 동작한다', () => {
+  const latest = patchPrivacyHtml(fixture, '2026-12-07');
+  const legacy = latest
+    .replace('「내 업무에 바로 적용하기」', '「내 일에 바로 써 보기」')
+    .replace('「입력 내용과 저장한 프롬프트 모두 지우기」', '「적은 것 모두 지우기」')
+    .replace('「이 목록 초기화」', '「이 목록 다시 하기」')
+    .replace('“Apply directly to your work”', '“Try it on your own work”')
+    .replace('“Clear all inputs and saved prompts”', '“Clear everything I wrote”');
+  const synced = syncPrivacyWebbookButtons(legacy);
+  assert.equal(synced, latest);
+  assert.equal(syncPrivacyWebbookButtons(synced), latest, '이미 최신이면 그대로 통과');
+  assert.throws(() => syncPrivacyWebbookButtons(fixture), /정확히 한 번/);
 });

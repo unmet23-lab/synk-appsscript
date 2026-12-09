@@ -496,3 +496,39 @@ test('⑲ 예비의 실시간 한도를 기다리는 사이 보조 계정의 막
   assert.doesNotMatch(r2.stderr, /예비 spare2/);
   assert.deepStrictEqual(열린예비.찌꺼기(), []);
 });
+
+test('⑳ 검수전용 성역 격리: 검수전용 계정은 보조·예비 어느 층에서도 굽기(exec)에 쓰지 않고 --검수전용으로 켜고 끈다(2026-12-09)', (t) => {
+  const 판 = 실시간판(t, [
+    { 이름: 'bake2', 메일: 'sub2@example.com', 막힘까지: 먼날 },
+    { 이름: 'bake1', 메일: 'pro1@example.com', 예비: true, 검수전용: true },
+  ], { FAKE_LIVE: 'bake2:100,bake1:5' });
+  const r = 판.부르기();
+  assert.strictEqual(r.status, 3, '보조가 막혀도 검수전용 예비 bake1으로 넘어가지 않고 3으로 종료');
+  assert.deepStrictEqual(판.차례(), ['app-server bake2'], '검수전용 계정은 실시간 확인도 실행도 하지 않는다');
+  assert.match(r.stderr, /bake1.*검수전용/);
+  assert.match(r.stderr, /모두 한도/, '굽기 대상(bake2)만 모두 한도이므로 모두 한도로 판정');
+
+  // --검수전용 해제 → 다시 예비로 굽기 가능, --검수전용 켜기 → 다시 격리
+  const off = spawnSync(process.execPath, [도구, '--검수전용', 'bake1', '해제'], { env: 판.env, encoding: 'utf8', windowsHide: true });
+  assert.strictEqual(off.status, 0, off.stderr);
+  assert.strictEqual(판.장부().find((a) => a.이름 === 'bake1').검수전용, false);
+
+  const on = spawnSync(process.execPath, [도구, '--검수전용', 'bake1'], { env: 판.env, encoding: 'utf8', windowsHide: true });
+  assert.strictEqual(on.status, 0, on.stderr);
+  assert.strictEqual(판.장부().find((a) => a.이름 === 'bake1').검수전용, true);
+  assert.doesNotMatch(on.stdout, /pro1@example\.com/, '검수전용 설정 출력도 메일을 가린다');
+
+  // 20-b) 성역 계정과 동일 메일의 별칭 계정 제외 + 손상된 계정.json에서는 본 계정으로 폴백하지 않고 종료 3
+  const 판별칭 = 실시간판(t, [
+    { 이름: 'bake1', 메일: 'pro1@example.com', 예비: true, 검수전용: true },
+    { 이름: 'alias1', 메일: 'PRO1@example.com' },
+  ], { FAKE_LIVE: 'alias1:5,bake1:5' });
+  const rAlias = 판별칭.부르기();
+  assert.strictEqual(rAlias.status, 3, '성역과 같은 메일의 별칭 계정은 굽기에서 제외');
+  assert.deepStrictEqual(판별칭.차례(), [], '성역 동일 메일 별칭은 실행하지 않는다');
+
+  fs.writeFileSync(path.join(판별칭.뿌리, '계정.json'), '{corrupt json');
+  const rCorrupt = 판별칭.부르기();
+  assert.strictEqual(rCorrupt.status, 3, '손상된 장부는 본 계정으로 넘어가지 않고 종료 3');
+  assert.match(rCorrupt.stderr, /손상/);
+});

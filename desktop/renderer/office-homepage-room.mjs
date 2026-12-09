@@ -6,6 +6,8 @@
    앞 요청의 답과 화면 반영 전에 만들기가 같은 정리를 두 번 알리지 않게 한다. 화면이 보던 고른 번호(expectedReferenceIds)를 만들기와 함께 보낸다 */
 import { HOMEPAGE_FEATURE, HOME_COPY, HOME_DEVICES, HOME_FILTERS, HOME_LIMIT, HOME_STEPS, HOME_TYPES, homeCatalog, homeCodeSay, homeCrawl, homeCrawlLine, homeDoing, homeDrafts, homeFirstView, homeGoLabel, homeHeadline, homeIsTemplate, homeRevision, homeRevisions, homeRunning, homeSelected, homeSourceOk, homeSources, homeViewOk } from './office-homepage-model.mjs';
 import { count, createMakerCore, looksSecret, makerStage, oneLine, str } from './office-maker-kit.mjs';
+import { candidatesFromHomepage } from './solio-pick-model.mjs';
+import { launchBlindPick, pickBridge } from './solio-pick-arena.mjs';
 
 const FIELDS = [['goal', '목표'], ['pagesNote', '원하는 구성']];
 /* 「최신 템플릿 불러오기」 결과 안내(네온 확정 문구) */
@@ -13,6 +15,8 @@ const HOME_REFRESHED = '최신 템플릿 목록을 불러왔습니다.', HOME_RE
 
 export function createHomepageRoom(opts = {}) {
   const changed = opts.changed || (() => {}), hidden = opts.hidden || (() => false), setTimer = opts.setTimer || globalThis.setTimeout, clearTimer = opts.clearTimer || globalThis.clearTimeout;
+  const blindPick = typeof opts.blindPick === 'function' ? opts.blindPick : launchBlindPick;
+  const blindOn = () => (typeof opts.blindPick === 'function' || !!pickBridge());
   const core = createMakerCore({ ...opts, feature: HOMEPAGE_FEATURE, codeSay: homeCodeSay, sourceKey: snap => str(snap?.revision?.id),
     fresh: () => ({ view: null, device: 'desktop', zoom: null, about: {}, source: {}, instructions: new Map(), typed: null, sent: null, refFail: false, editing: false, awaiting: false, nav: 0, returnView: null, plain: false, filter: 'all', syncing: 0 }),
     taken(st, next, prev) {
@@ -168,7 +172,7 @@ export function createHomepageRoom(opts = {}) {
     failCleaned(res, my, 'references-select');
   }
 
-  return {
+  const room = {
     get departmentId() { return core.st.departmentId; },
     open, close, reset: close, dispose: close, reload, busy: () => core.st.busy,
     /* 화면이 보내는 동작. p.act는 'hp-'로 시작한다. 처리했으면 참 */
@@ -240,6 +244,16 @@ export function createHomepageRoom(opts = {}) {
         case 'hp-generate-plain': await generate(my, true); return true;
         // 2단계: 초안 비교와 선택
         case 'hp-zoom': if (['A', 'B', ''].includes(arg)) { st.zoom = arg || null; changed(); } return true;
+        // Solio Pick(12-09): 두 초안을 출처를 가려 1:1로 비교한다. 「이 안으로 확정」으로 completed와 winnerId가 왔을 때만 hp-select로 잇는다
+        case 'hp-pick': {
+          const runId = st.snap?.draftRun?.id, dept = st.departmentId, cands = candidatesFromHomepage(homeDrafts(st.snap));
+          if (st.busy || !runId || cands.length < 2) return true;
+          blindPick({ domain: 'design_visual', candidates: cands, onConfirm: out => {
+            if (out?.status !== 'completed' || !out.winnerId || !out.sourceKey || core.st.snap?.draftRun?.id !== runId || core.st.departmentId !== dept) return;
+            void room.handle({ act: 'hp-select', arg: out.sourceKey });
+          }, onAuthClosed: msg => core.tell(msg) });
+          return true;
+        }
         case 'hp-select': {
           const runId = st.snap?.draftRun?.id, nav = st.nav;
           if (!runId || !homeDrafts(st.snap).some(d => d.id === arg)) return true;
@@ -292,11 +306,12 @@ export function createHomepageRoom(opts = {}) {
           failed: !doing && (st.refFail || code === 'REFERENCES_FAILED') ? crawl.failed : [], plain: !doing && (st.refFail || code === 'REFERENCES_FAILED' || !refs.count) };
       } else if (view === 'choose') {
         const crawl = homeCrawl(s.draftRun?.crawled), c = s.list?.chosen;
-        out.choose = { line: homeCrawlLine(crawl, s.draftRun?.basis, s.draftRun?.templates), failed: crawl.failed, zoom: st.zoom, device: st.device, chosen: c && c.runId === s.draftRun?.id ? c.draftId : null, drafts };
+        out.choose = { line: homeCrawlLine(crawl, s.draftRun?.basis, s.draftRun?.templates), failed: crawl.failed, zoom: st.zoom, device: st.device, chosen: c && c.runId === s.draftRun?.id ? c.draftId : null, drafts, blind: Boolean(s.draftRun?.id) && candidatesFromHomepage(drafts).length >= 2 && blindOn() };
       } else {
         out.revise = { ...rev, device: st.device, canSave: s.canSave === true, revisions: homeRevisions(s), request: str(st.instructions.get(askKey())), locked: doing === 'revise' || st.sent !== null };
       }
       return out;
     },
   };
+  return room;
 }

@@ -152,8 +152,24 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
         if not os.path.exists(f):
             줄.append(("걸림", 판id, f"지시문.txt가 없다: {f}"))
             continue
-        글 = open(f, encoding="utf-8").read()
-        hits = list(검사.굽기전검사(글, 정보["실내"], 정보["인물"], 정보["소리만"], 정보["박자최소"]))
+        try:
+            소스 = 판소스(pack, b)
+            글 = open(f, encoding="utf-8").read()
+            _, 첨부역할 = media(pack, b)
+        except (OSError, ValueError) as e:
+            줄.append(("걸림", 판id, f"지시문 · 첨부 파일을 읽지 못했다: {e}"))
+            continue
+        연결판 = bool(seq and 검사.틀둘(seq) and not 정보["소리만"] and 정보["컷들"])
+        hits = list(검사.굽기전검사(글, 정보["실내"], 정보["인물"], 정보["소리만"], 정보["박자최소"], 립싱크=not 연결판 and not 정보["소리만"], 소리설정=b.get("소리"), 판길이=b.get("길이")))
+        # GA2 · GA4: 지시문의 @오디오/@이미지/@영상 및 <<<audio/image/video_N>>> 참조를 실제 전송 첨부(드리미나 .mp4 포함) 개수와 대조
+        그림수 = sum(1 for r in 첨부역할 if r in ("start_image", "end_image", "image"))
+        소리수 = sum(1 for r in 첨부역할 if r == "audio")
+        영상수 = max(sum(1 for r in 첨부역할 if r == "video"), sum(1 for fn in _판파일목록(pack, b) if isinstance(fn, str) and fn.lower().endswith((".mp4", ".mov", ".webm"))))
+        for 꼬리표, 영문, 수, 뜻 in (("오디오", "audio", 소리수, "소리"), ("이미지", "image", 그림수, "그림"), ("영상", "video", 영상수, "영상")):
+            쓴 = sorted({int(n) for n in re.findall(rf"@\s*{꼬리표}\s*(\d+)", 글)} | {int(n) for n in re.findall(rf"<<<{영문}_(\d+)>>>", 글, re.I)})
+            넘침 = [n for n in 쓴 if n < 1 or n > 수]
+            if 넘침:
+                hits.append(("걸림", f"(첨부) 지시문이 @{꼬리표} {' · '.join(map(str, 넘침))}을 부르는데 실제 전송 첨부의 {뜻}은 {수}개다 — _순서.json 「파일」을 확인한다"))
         if 정보["소리만"]:   # 그림을 쓰지 않는 판 — 컷표에 없어도 되고 빛 문장도 견주지 않는다
             hits.append(("알림", "소리만 쓰는 판 — 사람 연기 · 컷표 대조 건너뜀"))
         elif seq and 검사.틀둘(seq):
@@ -169,6 +185,17 @@ def 굽기전(판목록, 무시까닭=None, 컷표=None):
                 if hasattr(검사, "기법대조"):   # T29 기법(11-25) — 컷표 「앵글.기법」의 영상 기법 낱말이 지시문에 있나(명령줄 --지시문과 같은 함수)
                     표경로 = 판의표[pack][0]
                     hits += [(등급, f"(기법) {말}") for 등급, 말 in 검사.기법대조(seq, 정보["컷들"], 글, os.path.dirname(표경로) if 표경로 else None)]
+                if hasattr(검사, "립싱크대조"):   # T37 립싱크(67 · 12-08) — 무음 더빙 · _순서.json 소리 끔 · 판 길이 · @오디오 가사/구간 누락 차단(A1 · CA3 · GA1 · GA3 · GA9 · GB11)
+                    표경로 = 판의표[pack][0]
+                    hits += [(등급, f"(립싱크) {말}") for 등급, 말 in 검사.립싱크대조(seq, 정보["컷들"], 글, os.path.dirname(표경로) if 표경로 else None, 소리설정=b.get("소리"), 판길이=b.get("길이"), 판id=판id)]
+        # GA2 · GA3 · GA5 · A1 · CA2: 검사 시작 시점의 지문을 run_one과 동일한 정규화 키로 고정하고, 검사 도중 변조도 차단한다
+        try:
+            if 판소스(pack, b) != 소스:
+                hits.append(("걸림", "(변조) 굽기 전 검사 도중 지시문이나 첨부 파일이 바뀌었다 — 다시 검사한 뒤 낸다"))
+            else:
+                CHECKED_SOURCE[(os.path.abspath(pack), str(판id), str(폴더))] = (소스, b.get("길이"), b.get("소리"), list(b.get("파일") or []))
+        except OSError as e:
+            hits.append(("걸림", f"(변조) 검사 직후 지시문 · 첨부 지문을 확인하지 못했다: {e}"))
         for 등급, 말 in hits:
             줄.append((등급, 판id, 말))
         if seq and 검사.틀둘(seq) and not 정보["소리만"] and not 정보["프리비즈"]:
@@ -421,8 +448,17 @@ def boards(pack):   # _순서.json, 없으면 순서표.md의 표(| 순번 | 판
     return out
 
 
+def _판파일목록(pack, b):
+    if "파일" in b:
+        return list(b["파일"] or [])
+    폴더 = Path(pack, b["폴더"])
+    if not 폴더.is_dir():
+        return []
+    return sorted(p.name for p in 폴더.iterdir() if p.is_file() and p.name != "지시문.txt")
+
+
 def media(pack, b):   # 웹과 같은 차례 — 시작 · 끝 · 그 밖의 그림 · 소리
-    files = sorted(b["파일"])
+    files = sorted(_판파일목록(pack, b))
     start = [f for f in files if f.startswith("1_") and f.lower().endswith(PIC)]
     end = [f for f in files if "끝" in f and f.lower().endswith(PIC)]
     refs = [f for f in files if f.lower().endswith(PIC) and f not in start + end]
@@ -434,7 +470,7 @@ def media(pack, b):   # 웹과 같은 차례 — 시작 · 끝 · 그 밖의 그
 
 def 판소스(pack, b):
     """낼 때의 지시문 · 참고 파일 지문. 받기 기록에 남겨 첫 컷 검사가 받은 영상을 낼 때의 지시문으로 판정하게 한다."""
-    return [[이름, hashlib.sha256(Path(pack, b["폴더"], 이름).read_bytes()).hexdigest()] for 이름 in ["지시문.txt", *b["파일"]]]
+    return [[이름, hashlib.sha256(Path(pack, b["폴더"], 이름).read_bytes()).hexdigest()] for 이름 in ["지시문.txt", *_판파일목록(pack, b)]]
 
 
 def prompt(pack, b):
@@ -468,8 +504,14 @@ def record(out, jid, b, name, job, roles, acct, cost, 소스=None):
                 "모델": job.get("job_type"), "어긋남": [], "지시문": p.get("prompt"), "참고": roles, "길": "크레딧", "소스": 소스})
 
 
+CHECKED_SOURCE = {}   # (pack, 판id, 폴더) → 굽기전() 통과 시점의 (판소스, 길이, 소리, 파일목록) 스냅샷(GA5)
+
+
 def run_one(acct, pack, out, b, cost, check=False):
     소스 = 판소스(pack, b)   # 내기 직전 — 기다리는 동안 지시문을 고쳐도 받은 영상은 이 지시문으로 판정한다
+    기대 = CHECKED_SOURCE.get((os.path.abspath(pack), str(b["id"]), str(b["폴더"])))
+    if 기대 is not None and 기대 != (소스, b.get("길이"), b.get("소리"), list(b.get("파일") or [])):
+        raise RuntimeError("굽기 전 검사 뒤에 지시문이나 참고 파일 · 판 설정이 바뀌었다. 이 판은 내지 않았다 — 다시 검사한 뒤 낸다")
     margs, roles = media(pack, b)
     글 = prompt(pack, b)
     if 판소스(pack, b) != 소스:   # 지문을 잰 뒤 읽는 사이에 바뀌었으면 기록과 실제 요청이 어긋난다 — 내지 않는다

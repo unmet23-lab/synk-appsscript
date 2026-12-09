@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-export const MEMBER_SIGNAL_FILES = Object.freeze(['signal.css', 'signal.mjs', 'theme.js', ...['SUIT-Variable.woff2', 'InterTight-Regular.woff2', 'InterTight-Medium.woff2', 'InterTight-700.woff2', 'DMMono-Medium.woff2', 'SYNKArrow.woff2', 'synk-logo.svg', 'grain.svg'].map(name => `assets/${name}`)]);
+export const MEMBER_SIGNAL_FILES = Object.freeze(['signal.css', 'signal.mjs', 'theme.js', ...['SUIT-Variable.woff2', 'InterTight-Regular.woff2', 'InterTight-Medium.woff2', 'InterTight-700.woff2', 'DMMono-Medium.woff2', 'SYNKArrow.woff2', 'synk-logo.svg', 'synk-master-white.svg', 'synk-master-dark.svg', 'favicon.svg', 'grain.svg'].map(name => `assets/${name}`)]);
 
 /** [요청 경로, 파일 경로] 목록 */
 export function memberSignalRoutes() {

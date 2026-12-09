@@ -1,11 +1,11 @@
 {
   "app.css": {
-    "bytes": 84620,
-    "sha256": "b23439991340ad8ac84ca133828ada57c01a68680de83627f8507097c6d88835"
+    "bytes": 85240,
+    "sha256": "ee83583b85808adc1689f5c7483d340057289739b5a4e8908bc7e29802a864c4"
   },
   "app.js": {
-    "bytes": 23506,
-    "sha256": "4c2fa751ce97ccf8b04bcf174afdee5047e7a6e84514825a94bf3b0bf88c2bb1"
+    "bytes": 23945,
+    "sha256": "28ddde00c1afbddd6f76804493841ce8efd8ceaa9d2a869392810f722e69e47e"
   },
   "assets/DMMono-400.woff2": {
     "bytes": 5896,
@@ -32,12 +32,8 @@
     "sha256": "da566df28eba9c21a26ce4a6e4f03318449de2f8b9cc7e7f61856e727b821d90"
   },
   "assets/favicon-32.png": {
-    "bytes": 2310,
-    "sha256": "b8c3f86ea746b58ef3fc4110755453c426db133aff38c5a4df9649b2487419f9"
-  },
-  "assets/logo-synk.webp": {
-    "bytes": 4872,
-    "sha256": "00e1e9f2af9934730196f72044619de9b04491fa4baedc990460db21197535e1"
+    "bytes": 1534,
+    "sha256": "725f86ef4c81f8f4d73ad883be83830ccbb589adba75bbcb558162ac58f7d9fc"
   },
   "assets/ub-art-books.webp": {
     "bytes": 100192,
@@ -56,12 +52,12 @@
     "sha256": "bc36599de82539b7ddea7e75c4c114f2217b736ff0c41b07adc8d9165818cca8"
   },
   "copy.js": {
-    "bytes": 23747,
-    "sha256": "71728fb4ecf81895fd1ed6460a23727933d36353445e14debb177190917a908c"
+    "bytes": 23990,
+    "sha256": "c37453ee466b0a9e014729a87139b1c39f318fe44829c9946c9b1e55b3ef0fe6"
   },
   "index.html": {
-    "bytes": 16190,
-    "sha256": "877644e3c10616213fcca6cd85d02636bd40fa615be62162de8244a621656a6d"
+    "bytes": 16686,
+    "sha256": "e839106172daf635942566644341afa9bab9d00c6fcb241090ad67afebd8c171"
   },
   "og.png": {
     "bytes": 351806,

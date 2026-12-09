@@ -2,6 +2,7 @@
 // SYNK 모티프 교차 프로세스 파일 락, 심볼릭 링크 거부, 원자적 파일 쓰기(CA3 · CA8).
 // Electron 본체와 최대 4개 외부 MCP 서버 프로세스 간의 Read-Modify-Write 경합을 직렬화한다.
 
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomBytes } = require('node:crypto');
@@ -42,7 +43,8 @@ async function ensureDirSafe(dirPath, rootBoundary = null) {
   await assertNotSymlink(dirPath, { checkParentsUpTo: rootBoundary });
 }
 
-async function atomicWriteFile(targetPath, data, { mode = 0o600, preserveMode = false, rootBoundary = null } = {}) {
+// beforeRename: 매 rename 시도 바로 앞(동기 구간)에서 부른다. 던지면 임시 파일을 지우고 그 오류를 그대로 올린다
+async function atomicWriteFile(targetPath, data, { mode = 0o600, preserveMode = false, rootBoundary = null, beforeRename = null } = {}) {
   const dir = path.dirname(targetPath);
   await ensureDirSafe(dir, rootBoundary);
   await assertNotSymlink(targetPath, { checkParentsUpTo: rootBoundary });
@@ -77,10 +79,13 @@ async function atomicWriteFile(targetPath, data, { mode = 0o600, preserveMode = 
       try { await fsp.chmod(tmpPath, writeMode); } catch { /* best-effort on POSIX */ }
     }
     // Windows에서 짧은 파일 점유(EPERM/EBUSY)에 대비해 원자 rename 3회 재시도
+    // beforeRename이 있으면 확인 직후 이벤트 루프를 양보하지 않도록 동기 renameSync로 교체한다(Pick wiring GA4)
     let lastErr = null;
     for (let attempt = 0; attempt < 4; attempt++) {
+      if (typeof beforeRename === 'function') beforeRename();
       try {
-        await fsp.rename(tmpPath, targetPath);
+        if (typeof beforeRename === 'function') fs.renameSync(tmpPath, targetPath);
+        else await fsp.rename(tmpPath, targetPath);
         lastErr = null;
         break;
       } catch (err) {

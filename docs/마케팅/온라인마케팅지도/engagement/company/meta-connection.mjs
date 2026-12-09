@@ -90,7 +90,7 @@ export async function verifyMetaConnection({channel,credentials={},provider={},p
     if(!response.ok||data?.error)throw fail('META_VERIFICATION_REJECTED','Meta가 계정이나 권한 조회를 허용하지 않았어요. 로그인 방식과 앱 권한을 확인해 주세요.',409);
     return data;
   }
-  let identity,scope=[],expiresAt=null,dataAccessExpiresAt=null,expiryStatus='not-provided',pageToken=accessToken,capabilityVerification=null,selectedPageId=null;
+  let identity,scope=[],expiresAt=null,dataAccessExpiresAt=null,expiryStatus='not-provided',pageToken=accessToken,capabilityVerification=null,selectedPageId=null,verifiedAppId=null;
   if(direct){
     identity=instagramIdentity(await get('me',{fields:'id,user_id,username'}),{requireUserId:true});
     assertIdentity(identity);
@@ -117,12 +117,14 @@ export async function verifyMetaConnection({channel,credentials={},provider={},p
       capabilityVerification={method:'owned-media-comments-read',testedAt:new Date(clock()).toISOString(),accountId:identity.id,appScopedId:identity.appScopedId,tokenSha256:digest(accessToken),commentsRead:true,replyPermissionInferred:true,replySendVerified:false};
       }
     }
+    if(trustedGrant&&string(provider.clientId,150))verifiedAppId=string(provider.clientId,150);
     if(trustedExpiry&&credentials.expiresAt!=null){expiresAt=at(credentials.expiresAt);if(!expiresAt)throw fail('META_EXPIRY_INVALID','서버에서 받은 토큰 만료 정보를 확인해 주세요.',409);expiryStatus='provider';}
   }else{
     if(!string(provider.clientId,150)||!string(provider.clientSecret))throw fail('META_APP_REQUIRED','이 Facebook 로그인 방식은 앱 연결 설정이 있어야 토큰 권한과 만료를 확인할 수 있어요.',409);
     const debug=await get('debug_token',{input_token:accessToken},provider.clientId+'|'+provider.clientSecret,'https://graph.facebook.com');
     const info=debug.data;
     if(!info||info.is_valid!==true||String(info.app_id)!==provider.clientId||!Array.isArray(info.scopes)||!info.scopes.every(s=>typeof s==='string'))throw fail('META_TOKEN_INVALID','이 앱에서 쓸 수 있는 토큰과 승인 권한을 확인하지 못했어요.',409);
+    verifiedAppId=String(info.app_id);
     scope=unique(info.scopes);expiresAt=epoch(info.expires_at);dataAccessExpiresAt=epoch(info.data_access_expires_at);expiryStatus=expiresAt?'provider':info.expires_at===0?'provider-no-expiry':'not-provided';
     if(info.expires_at!=null&&info.expires_at!==0&&!expiresAt||info.data_access_expires_at!=null&&info.data_access_expires_at!==0&&!dataAccessExpiresAt)throw fail('META_EXPIRY_INVALID','Meta가 보낸 만료 정보를 확인하지 못했어요.',409);
     if(platform==='facebook'&&authType==='facebook-user'){
@@ -145,7 +147,158 @@ export async function verifyMetaConnection({channel,credentials={},provider={},p
   if(expiresAt&&Date.parse(expiresAt)<=Date.parse(verifiedAt)||metaDataAccessExpired(channel,{authType,dataAccessExpiresAt},{purpose,requiredScopes:needed,now:verifiedAt}))throw fail('META_TOKEN_EXPIRED','연결 토큰이나 데이터 접근 권한이 만료됐어요. 다시 연결해 주세요.',409);
   assertIdentity(identity);
   if((purpose==='publishing'||!capabilityVerification)&&needed.some(value=>!scope.includes(value)))throw fail('META_SCOPES_REQUIRED',purpose==='publishing'?'자동 게시에 필요한 권한이 허용되지 않았어요. 게시 권한을 허용한 뒤 다시 연결해 주세요.':'승인한 권한에 이 연결에 필요한 댓글이나 계정 조회 권한이 없어요. 권한을 허용한 뒤 다시 연결해 주세요.',409);
-  check();return {identity,credentials:{accessToken,authType,apiVersion,accountId:identity.id,...(identity.appScopedId?{appScopedId:identity.appScopedId}:{}),scope:scope.join(' '),expiresAt,dataAccessExpiresAt,expiryStatus,verifiedAt,permissionsVerifiedAt:scope.length?verifiedAt:null,capabilityVerification,refreshMode:trustedExpiry&&credentials.longLived===true?'oauth-long-lived':'external-manual',metaIdentityVersion:1,graphHost:new URL(origin).hostname,...(trustedExpiry&&at(credentials.issuedAt)?{issuedAt:at(credentials.issuedAt),longLived:credentials.longLived===true}:{})}};
+  check();return {identity,credentials:{accessToken,authType,apiVersion,accountId:identity.id,...(verifiedAppId?{appId:verifiedAppId}:{}),...(identity.appScopedId?{appScopedId:identity.appScopedId}:{}),scope:scope.join(' '),expiresAt,dataAccessExpiresAt,expiryStatus,verifiedAt,permissionsVerifiedAt:scope.length?verifiedAt:null,capabilityVerification,refreshMode:trustedExpiry&&credentials.longLived===true?'oauth-long-lived':'external-manual',metaIdentityVersion:1,graphHost:new URL(origin).hostname,...(trustedExpiry&&at(credentials.issuedAt)?{issuedAt:at(credentials.issuedAt),longLived:credentials.longLived===true}:{})}};
+}
+
+// Real-time Meta Graph API usage headers (X-App-Usage and X-Business-Use-Case-Usage).
+// https://developers.facebook.com/docs/graph-api/overview/rate-limiting
+export const META_USAGE_TTL_MS=15*60000;
+const META_USAGE_HEADER_MAX=16384,META_REGAIN_MAX_MIN=1440;
+const BUC_COMMENT_TYPES={facebook:new Set(['pages','page']),instagram:new Set(['instagram','pages','page'])};
+const DEFAULT_BUC_TYPES=new Set(['instagram','pages','page']);
+const usageNumber=value=>{const n=typeof value==='number'?value:typeof value==='string'&&value.trim()?Number(value):NaN;return Number.isFinite(n)&&n>=0?n:null;};
+const newerIso=(a,b)=>{const ta=at(a)?Date.parse(a):NaN,tb=at(b)?Date.parse(b):NaN;if(Number.isFinite(ta)&&Number.isFinite(tb))return tb>=ta?new Date(tb).toISOString():new Date(ta).toISOString();return Number.isFinite(tb)?new Date(tb).toISOString():Number.isFinite(ta)?new Date(ta).toISOString():null;};
+function normalizeScopeUsage(entry,withRegain=false){
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))return null;
+  const iso=at(entry.observedAt);if(!iso)return null;
+  const callCount=usageNumber(entry.callCount)??0,cpuTime=usageNumber(entry.cpuTime)??0,totalTime=usageNumber(entry.totalTime)??0;
+  const pct=usageNumber(entry.pct)??Math.max(callCount,cpuTime,totalTime);
+  if(!withRegain)return {pct,callCount,cpuTime,totalTime,observedAt:iso};
+  const rawRegain=usageNumber(entry.regainMinutes)??0,regainMinutes=rawRegain>0?Math.min(rawRegain,META_REGAIN_MAX_MIN):0;
+  const maxUntilMs=Date.parse(iso)+META_REGAIN_MAX_MIN*60000;
+  // A1 / GA3 / CA1: preserve exact regainUntil verbatim (capped at 24h from observedAt) without recomputing from rounded regainMinutes.
+  const explicitUntil=at(entry.regainUntil);
+  const regainUntil=explicitUntil?new Date(Math.min(Date.parse(explicitUntil),maxUntilMs)).toISOString():(regainMinutes>0?new Date(Date.parse(iso)+regainMinutes*60000).toISOString():null);
+  return {pct,callCount,cpuTime,totalTime,regainMinutes,regainUntil,observedAt:iso};
+}
+function unpackMetaUsage(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return {app:null,buc:null};
+  if(raw.app||raw.buc)return {app:normalizeScopeUsage(raw.app,false),buc:normalizeScopeUsage(raw.buc,true)};
+  if(raw.source==='app')return {app:normalizeScopeUsage(raw,false),buc:null};
+  if(raw.source==='buc')return {app:null,buc:normalizeScopeUsage(raw,true)};
+  const generic=normalizeScopeUsage(raw,true);if(!generic)return {app:null,buc:null};
+  return generic.regainUntil?{app:null,buc:generic}:{app:normalizeScopeUsage(raw,false),buc:null};
+}
+function packMetaUsage(app,buc){
+  if(!app&&!buc)return null;
+  const observedAt=newerIso(app?.observedAt,buc?.observedAt);
+  const callCount=Math.max(app?.callCount??0,buc?.callCount??0),cpuTime=Math.max(app?.cpuTime??0,buc?.cpuTime??0),totalTime=Math.max(app?.totalTime??0,buc?.totalTime??0);
+  const pct=Math.max(app?.pct??0,buc?.pct??0,callCount,cpuTime,totalTime);
+  const regainMinutes=buc?.regainMinutes??0,regainUntil=buc?.regainUntil||null;
+  const source=app&&buc?'app+buc':app?'app':'buc';
+  return {pct,callCount,cpuTime,totalTime,regainMinutes,regainUntil,source,observedAt,...(app?{app}:{}),...(buc?{buc}:{})};
+}
+// GA1: share an app-level usage bucket only when credentials carry a verified appId.
+export function metaAppBucketKey(channel,credentials){
+  if(!channel||!['instagram','facebook'].includes(channel.platform))return null;
+  const appId=typeof credentials?.appId==='string'&&credentials.appId.trim()?credentials.appId.trim():null;
+  return appId?'__meta_app__:'+appId:null;
+}
+export function metaAppGroupId(channel,credentials){
+  const key=metaAppBucketKey(channel,credentials);
+  return key?'app:'+digest(key).slice(0,12):null;
+}
+export function parseMetaUsageHeaders(headers,observedAt=new Date().toISOString(),scope={}){
+  if(!headers||typeof headers.get!=='function')return null;
+  const iso=at(observedAt)||new Date().toISOString();
+  const absorb=(entry,target)=>{
+    if(!entry||typeof entry!=='object'||Array.isArray(entry))return false;
+    const c=usageNumber(entry.call_count),cpu=usageNumber(entry.total_cputime),t=usageNumber(entry.total_time),r=usageNumber(entry.estimated_time_to_regain_access);
+    if(c===null&&cpu===null&&t===null&&r===null)return false;
+    if(c!==null)target.callCount=Math.max(target.callCount,c);
+    if(cpu!==null)target.cpuTime=Math.max(target.cpuTime,cpu);
+    if(t!==null)target.totalTime=Math.max(target.totalTime,t);
+    if(r!==null&&target.regainMinutes!==undefined)target.regainMinutes=Math.max(target.regainMinutes,Math.min(r,META_REGAIN_MAX_MIN));
+    return true;
+  };
+  let app=null,buc=null;
+  try{
+    const raw=headers.get('x-app-usage');
+    if(typeof raw==='string'&&raw.length>0&&raw.length<=META_USAGE_HEADER_MAX){
+      const parsed=JSON.parse(raw),box={callCount:0,cpuTime:0,totalTime:0};
+      if(absorb(parsed,box))app={pct:Math.max(box.callCount,box.cpuTime,box.totalTime),...box,observedAt:iso};
+    }
+  }catch{}
+  try{
+    const raw=headers.get('x-business-use-case-usage');
+    if(typeof raw==='string'&&raw.length>0&&raw.length<=META_USAGE_HEADER_MAX){
+      const parsed=JSON.parse(raw);
+      if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){
+        // GA2 / GA6: scope BUC by matching account/appScoped/business ID when present, ignore unrelated API use-case types (e.g. ads_management),
+        // and never aggregate multiple unrelated business keys when a known account/business scope matches none of them.
+        const allowedTypes=BUC_COMMENT_TYPES[scope?.platform]||DEFAULT_BUC_TYPES;
+        const ids=[scope?.accountId,scope?.appScopedId,scope?.businessId].filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim());
+        const matchedLists=ids.filter(id=>Object.hasOwn(parsed,id)).map(id=>parsed[id]);
+        const keys=Object.keys(parsed);
+        const lists=matchedLists.length?matchedLists:(!ids.length||keys.length<=1?Object.values(parsed):[]);
+        const box={callCount:0,cpuTime:0,totalTime:0,regainMinutes:0};let hit=false;
+        for(const list of lists){
+          if(!Array.isArray(list))continue;
+          for(const item of list.slice(0,50)){
+            if(!item||typeof item!=='object'||Array.isArray(item))continue;
+            const itemType=typeof item.type==='string'?item.type.trim().toLowerCase():'';
+            if(itemType&&!allowedTypes.has(itemType))continue;
+            if(absorb(item,box))hit=true;
+          }
+        }
+        if(hit)buc={pct:Math.max(box.callCount,box.cpuTime,box.totalTime),...box,regainUntil:box.regainMinutes>0?new Date(Date.parse(iso)+box.regainMinutes*60000).toISOString():null,observedAt:iso};
+      }
+    }
+  }catch{}
+  return packMetaUsage(app,buc);
+}
+export function mergeMetaUsage(existing,incoming){
+  const a=unpackMetaUsage(existing),b=unpackMetaUsage(incoming);
+  if(!b.app&&!b.buc)return packMetaUsage(a.app,a.buc);
+  const pickScope=(oldScope,newScope,preserveRegain=false)=>{
+    if(!newScope)return oldScope;
+    if(!oldScope)return newScope;
+    const oldMs=Date.parse(oldScope.observedAt),newMs=Date.parse(newScope.observedAt);
+    let chosen;
+    if(newMs>oldMs)chosen=newScope;
+    else if(newMs<oldMs)chosen=oldScope;
+    else{
+      const callCount=Math.max(oldScope.callCount??0,newScope.callCount??0),cpuTime=Math.max(oldScope.cpuTime??0,newScope.cpuTime??0),totalTime=Math.max(oldScope.totalTime??0,newScope.totalTime??0);
+      const pct=Math.max(oldScope.pct??0,newScope.pct??0,callCount,cpuTime,totalTime);
+      chosen={...oldScope,...newScope,pct,callCount,cpuTime,totalTime,observedAt:newScope.observedAt};
+    }
+    if(!preserveRegain)return chosen;
+    const bestUntil=newerIso(oldScope.regainUntil,newScope.regainUntil);
+    const chosenMs=Date.parse(chosen.observedAt);
+    if(bestUntil&&Date.parse(bestUntil)>chosenMs){
+      const cappedUntil=new Date(Math.min(Date.parse(bestUntil),chosenMs+META_REGAIN_MAX_MIN*60000)).toISOString();
+      return {...chosen,regainUntil:cappedUntil};
+    }
+    return chosen;
+  };
+  return packMetaUsage(pickScope(a.app,b.app,false),pickScope(a.buc,b.buc,true));
+}
+export function evaluateMetaThrottle(metaUsage,nowMs=Date.now()){
+  const {app,buc}=unpackMetaUsage(metaUsage);
+  const activeApp=app&&nowMs-Date.parse(app.observedAt)<META_USAGE_TTL_MS?app:null;
+  const bucFresh=Boolean(buc&&nowMs-Date.parse(buc.observedAt)<META_USAGE_TTL_MS);
+  const bucRegainActive=Boolean(buc?.regainUntil&&Date.parse(buc.regainUntil)>nowMs);
+  const activeBuc=buc&&(bucFresh||bucRegainActive)?buc:null;
+  if(!activeApp&&!activeBuc)return {level:'normal',stale:true,usage:null,pauseUntil:null};
+  const pct=Math.max(activeApp?.pct??0,bucFresh?(activeBuc?.pct??0):0);
+  const level=bucRegainActive||pct>=80?'pause':pct>=60?'slow':'normal';
+  const callCount=Math.max(activeApp?.callCount??0,bucFresh?(activeBuc?.callCount??0):0);
+  const cpuTime=Math.max(activeApp?.cpuTime??0,bucFresh?(activeBuc?.cpuTime??0):0);
+  const totalTime=Math.max(activeApp?.totalTime??0,bucFresh?(activeBuc?.totalTime??0):0);
+  const regainMinutes=bucRegainActive?Math.max(1,Math.ceil((Date.parse(activeBuc.regainUntil)-nowMs)/60000)):0;
+  // GA3: compute the latest unblock instant across all active pause causes (app pct >= 80, buc pct >= 80, buc regainUntil).
+  const pauseUntilMs=Math.max(
+    activeApp&&(activeApp.pct??0)>=80?Date.parse(activeApp.observedAt)+META_USAGE_TTL_MS:0,
+    bucFresh&&(activeBuc?.pct??0)>=80?Date.parse(activeBuc.observedAt)+META_USAGE_TTL_MS:0,
+    bucRegainActive?Date.parse(activeBuc.regainUntil):0,
+  );
+  const pauseUntil=level==='pause'&&pauseUntilMs>nowMs?new Date(pauseUntilMs).toISOString():null;
+  const usage={pct,callCount,cpuTime,totalTime,regainMinutes,regainUntil:bucRegainActive?activeBuc.regainUntil:null,source:activeApp&&activeBuc?'app+buc':activeApp?'app':'buc',observedAt:newerIso(activeApp?.observedAt,activeBuc?.observedAt)};
+  return {level,stale:false,usage,pauseUntil};
+}
+export function evaluateCombinedMetaThrottle(channelUsage,appUsage,nowMs=Date.now()){
+  const merged=mergeMetaUsage(channelUsage,appUsage?packMetaUsage(unpackMetaUsage(appUsage).app,null):null);
+  return evaluateMetaThrottle(merged,nowMs);
 }
 
 // Also usable by an explicitly authorized administrative operation, without

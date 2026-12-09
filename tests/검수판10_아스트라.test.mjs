@@ -169,11 +169,11 @@ test('1) GPT검수모델 이원화 · GPT검수설정 · 환경변수 충돌 차
 
 test('2) 정책 판 10 계약 · 판 9/미지정 봉인 재생 · 카본검수금지인가 fail-closed 검증', async () => {
   const 증명 = await proofMod();
-  assert.equal(증명.정책판, 10);
+  assert.equal(증명.정책판, 11);
 
-  // 네온 / Gemini 판 10
+  // 네온 / Gemini 판 10 봉인 재생
   for (const 작성자 of ['네온', 'Gemini']) {
-    const be = 증명.정책만들기({ 종류: '백엔드', 작성자 }, []);
+    const be = 증명.정책만들기({ 종류: '백엔드', 작성자 }, [], { 판: 10 });
     assert.equal(be.판, 10);
     assert.deepEqual(be.필수, ['GPT', 'Claude', '아르곤']);
     assert.equal(증명.네온작성정책(be), true);
@@ -183,27 +183,27 @@ test('2) 정책 판 10 계약 · 판 9/미지정 봉인 재생 · 카본검수�
     assert.deepEqual(증명.대신할검수자(be, 'GPT'), ['GPT']);
     assert.deepEqual(증명.대신할검수자(be, 'Claude'), ['Claude']);
 
-    const ui = 증명.정책만들기({ 종류: '화면', 작성자 }, []);
+    const ui = 증명.정책만들기({ 종류: '화면', 작성자 }, [], { 판: 10 });
     assert.deepEqual(ui.필수, ['아르곤', 'Fable']);
-    const uiSkip = 증명.정책만들기({ 종류: '화면', 작성자, 페이블생략: '문구 오타' }, []);
+    const uiSkip = 증명.정책만들기({ 종류: '화면', 작성자, 페이블생략: '문구 오타' }, [], { 판: 10 });
     assert.deepEqual(uiSkip.필수, ['아르곤']);
-    const uiAstra = 증명.정책만들기({ 종류: '화면', 작성자, 아스트라: true }, []);
+    const uiAstra = 증명.정책만들기({ 종류: '화면', 작성자, 아스트라: true }, [], { 판: 10 });
     assert.deepEqual(uiAstra.필수, ['GPT', '아르곤', 'Fable']);
     assert.equal(uiAstra.아스트라, true);
   }
-  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: '네온' }, [], { 판: 9 }), /현재 판\(10\)/);
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: '네온' }, [], { 판: 9 }), /판 10부터/);
 
   // 카본 직접 작성 판 10 (화면 · 백엔드 모두 지원, 자기 검수 금지)
-  const cbBe = 증명.정책만들기({ 종류: '백엔드', 작성자: '카본' }, []);
+  const cbBe = 증명.정책만들기({ 종류: '백엔드', 작성자: '카본' }, [], { 판: 10 });
   assert.deepEqual(cbBe.필수, ['GPT', 'Claude']);
   assert.equal(증명.카본작성금지정책(cbBe), true);
   assert.equal(증명.카본검수금지인가(cbBe), true);
   assert.deepEqual(증명.대신할검수자(cbBe, 'GPT'), ['GPT']);
 
-  const cbUi = 증명.정책만들기({ 종류: '화면', 작성자: '카본' }, []);
+  const cbUi = 증명.정책만들기({ 종류: '화면', 작성자: '카본' }, [], { 판: 10 });
   assert.deepEqual(cbUi.필수, ['GPT', 'Fable']);
   assert.deepEqual(증명.대신할검수자(cbUi, 'GPT'), ['GPT', 'Fable']);
-  const cbUiSkip = 증명.정책만들기({ 종류: '화면', 작성자: '카본', 페이블생략: '색상 미세 조정' }, []);
+  const cbUiSkip = 증명.정책만들기({ 종류: '화면', 작성자: '카본', 페이블생략: '색상 미세 조정' }, [], { 판: 10 });
   assert.deepEqual(cbUiSkip.필수, ['GPT']);
 
   // 봉인된 판 9 및 판 누락(undefined) 안전성(GB5: 구판 예외는 종류 === '화면'만 허용)
@@ -216,18 +216,18 @@ test('2) 정책 판 10 계약 · 판 9/미지정 봉인 재생 · 카본검수�
   assert.equal(증명.카본검수금지인가({ 작성자: '카본', 종류: '화면' }), true, '판 누락 카본도 fail-closed 차단');
 
   // --아스트라 계약(예외 · 대체 차단 · 빈 대상 다시검수자 보존)
-  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 아스트라: true }, [], { 판: 9 }), /현재 판\(10\)/);
-  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', GPT구독: '종료', 사유: '시험', 아스트라: true }, []), /구독 종료/);
-  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: '네온', 아스트라: true, 예외: '아주작은수정', 대상: 'a.js', 사유: '시험' }, [{ 경로: 'a.js', 상태: 'M', 더함: 1, 뺌: 1 }]), /검수 예외/);
-  const clAstra = 증명.정책만들기({ 종류: '백엔드', 작성자: 'Claude', 아스트라: true }, []);
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 아스트라: true }, [], { 판: 9 }), /판 10부터/);
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', GPT구독: '종료', 사유: '시험', 아스트라: true }, [], { 판: 10 }), /구독 종료/);
+  assert.throws(() => 증명.정책만들기({ 종류: '백엔드', 작성자: '네온', 아스트라: true, 예외: '아주작은수정', 대상: 'a.js', 사유: '시험' }, [{ 경로: 'a.js', 상태: 'M', 더함: 1, 뺌: 1 }], { 판: 10 }), /검수 예외/);
+  const clAstra = 증명.정책만들기({ 종류: '백엔드', 작성자: 'Claude', 아스트라: true }, [], { 판: 10 });
   assert.equal(증명.대체순서(clAstra), null, '아스트라 필수 묶음은 대체순서 없음');
   assert.deepEqual(증명.대신할검수자(clAstra, 'GPT'), ['GPT']);
-  const gptAstra = 증명.정책만들기({ 종류: '백엔드', 작성자: 'GPT', 아스트라: true }, []);
+  const gptAstra = 증명.정책만들기({ 종류: '백엔드', 작성자: 'GPT', 아스트라: true }, [], { 판: 10 });
   assert.equal(증명.GPT자리대체정책(gptAstra), false, '아스트라 필수 묶음은 카본 대체 금지');
   assert.deepEqual(증명.대신할검수자(gptAstra, 'GPT'), ['GPT']);
-  const neBe = 증명.정책만들기({ 종류: '백엔드', 작성자: '네온' }, []);
+  const neBe = 증명.정책만들기({ 종류: '백엔드', 작성자: '네온' }, [], { 판: 10 });
   assert.deepEqual(증명.다시검수자들(neBe, []), ['GPT', 'Claude', '아르곤'], '빈 대상 함께올림에서도 카본 누락 없음');
-  const neUiAstra = 증명.정책만들기({ 종류: '화면', 작성자: '네온', 아스트라: true }, []);
+  const neUiAstra = 증명.정책만들기({ 종류: '화면', 작성자: '네온', 아스트라: true }, [], { 판: 10 });
   assert.deepEqual(증명.다시검수자들(neUiAstra, []), ['GPT', 'Fable']);
 });
 
@@ -364,7 +364,7 @@ test('5) 카본 단독 P1 다시 검수: 한도 생략 자동 닫힘 차단 · G
   t.after(() => { if (savedModel === undefined) delete process.env.SYNK_GPT_REVIEW_MODEL; else process.env.SYNK_GPT_REVIEW_MODEL = savedModel; });
   const r = 임시저장소(t, { 'a.js': 'a=1\n' });
   r.쓰기('a.js', 'a=2\n');
-  const 처음 = await api.준비하기({ 이름: 'neon-p1', 폴더: path.join(r.뿌리, 'neon-p1'), 저장소: r.저장소, 종류: '백엔드', 작성자: '네온', 바탕: r.바탕 });
+  const 처음 = await api.준비하기({ 이름: 'neon-p1', 폴더: path.join(r.뿌리, 'neon-p1'), 저장소: r.저장소, 종류: '백엔드', 작성자: '네온', 바탕: r.바탕, 정책판: 10 });
   await api.GPT보내기(처음.폴더, 처음.목록, { call: 답하기(), 몫: 몫충분 });
   await api.Claude보내기(처음.폴더, 처음.목록, { call: 답하기() });
   await api.아르곤보내기(처음.폴더, 처음.목록, { call: 답하기([지적하나('a.js:1', '카본이 잡은 P1')]), 몫: 몫충분 });
@@ -547,7 +547,7 @@ test('8) 사후 교차 검수 회귀: 아스트라 환경변수 폴백·selected
 
   // 8e) GD4: 판 10 네온 백엔드에서 GPT 단독 P1 다시 검수 시 GPT 한도만으로 무독 자동 닫힘 불가 · Claude가 읽고 targets 확인 시 닫힘
   const r2 = 임시저장소(t, { 'a.js': 'a=1\n' }); r2.쓰기('a.js', 'a=2\n');
-  const ne = await api.준비하기({ 이름: 'neon-gpt-p1', 폴더: path.join(r2.뿌리, 'neon-gpt-p1'), 저장소: r2.저장소, 종류: '백엔드', 작성자: '네온', 바탕: r2.바탕 });
+  const ne = await api.준비하기({ 이름: 'neon-gpt-p1', 폴더: path.join(r2.뿌리, 'neon-gpt-p1'), 저장소: r2.저장소, 종류: '백엔드', 작성자: '네온', 정책판: 10, 바탕: r2.바탕 });
   await api.GPT보내기(ne.폴더, ne.목록, { call: 답하기([지적하나('a.js:1', 'GPT P1')]), 몫: 몫충분 });
   await api.Claude보내기(ne.폴더, ne.목록, { call: 답하기() });
   await api.아르곤보내기(ne.폴더, ne.목록, { call: 답하기(), 몫: 몫충분 });
@@ -589,7 +589,7 @@ test('9) 2차 교차 검수 회귀: 다시검수자들 아스트라 강제(CB1/G
   // 9c) GB3/GC5/CC2/GC13: 확인때 만료·미래·보낸때 누락은 검수확인·집계 모두 거절, 긴 호출 뒤(보낸때+초) 정상 확인때는 허용
   const r = 임시저장소(t, { 'a.js': 'a=1\n', 'ui.html': '<p>1</p>\n' });
   r.쓰기('a.js', 'a=2\n'); r.쓰기('ui.html', '<p>2</p>\n');
-  const ne = await api.준비하기({ 이름: 'argon-time-check', 폴더: path.join(r.뿌리, 'argon-time-check'), 저장소: r.저장소, 종류: '백엔드', 작성자: '네온', 바탕: r.바탕 });
+  const ne = await api.준비하기({ 이름: 'argon-time-check', 폴더: path.join(r.뿌리, 'argon-time-check'), 저장소: r.저장소, 종류: '백엔드', 작성자: '네온', 정책판: 10, 바탕: r.바탕 });
   await api.GPT보내기(ne.폴더, ne.목록, { call: 답하기(), 몫: 몫충분 });
   await api.Claude보내기(ne.폴더, ne.목록, { call: 답하기() });
   const 전원0 = async () => ({ 등록수: 2, 계정들: [{ 이름: '기본', 응답: true, 주간: 0, 다섯시간: 0 }, { 이름: 'u2', 응답: true, 주간: 0, 다섯시간: 0 }], 확인때: new Date().toISOString() });

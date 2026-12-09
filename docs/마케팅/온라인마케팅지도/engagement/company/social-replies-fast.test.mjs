@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Store} from './store.mjs';
 import {createSocialReplies} from './social-replies.mjs';
+import {createSocialRoutes} from './social-routes.mjs';
 import {createSocialMarketingService} from './social-marketing.mjs';
 
 // quickSend (one-step reply with cached account / post checks) and deleteComment (spam deletion with an audit ledger).
@@ -510,4 +511,88 @@ test('R4 GB1/GC1/GC2/GC3/GC4/GC5/GE1 regressions',async t=>{
     const r1=await p1;release();const r2=await p2;
     assert.equal(r1.attempt.status,'sent');assert.equal(r2.attempt.status,'sent');assert.equal(r2.attempt.id,'same-k');assert.equal(f.calls.filter(c=>c.method==='POST').length,1);
   });
+});
+
+test('quickSend and deleteComment persist Meta usage headers into socialInboxRequests, expose throttleLevel via health() and preserve metaUsage across reserve()',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');f.add('303');
+  let usage={'x-app-usage':'{"call_count":66,"total_cputime":20,"total_time":25}'};
+  f.setHandler((path,url,init)=>{
+    if(path==='301/replies'&&init.method==='POST')return json({id:'901'},200,usage);
+    if(path==='302'&&init.method==='DELETE')return json({success:true},200,{'x-business-use-case-usage':'{"100":[{"type":"instagram","call_count":84,"total_cputime":40,"total_time":55}]}'});
+    return null;
+  });
+  await f.quick('301');
+  let health=f.service.health(f.member).channels.find(c=>c.channelId==='channel');
+  assert.equal(health.throttleLevel,'slow');assert.equal(health.metaUsage.pct,66);
+  // A subsequent call without usage headers preserves metaUsage inside reserve()
+  await f.quick('303');
+  assert.equal(f.store.get('socialInboxRequests','channel').metaUsage.pct,66,'reserve preserves stored metaUsage');
+  // deleteComment also captures X-Business-Use-Case-Usage into the shared budget row while preserving X-App-Usage scope
+  f.advance(60000);
+  const delRes=await f.remove('302');
+  assert.equal(delRes.metaThrottle.level,'pause');assert.equal(delRes.metaThrottle.usage.pct,84);
+  health=f.service.health(f.member).channels.find(c=>c.channelId==='channel');
+  assert.equal(health.throttleLevel,'pause');assert.equal(health.metaUsage.pct,84);assert.equal(health.metaUsage.source,'app+buc');
+  // Expires back to normal after 15m TTL
+  f.advance(16*60000);
+  health=f.service.health(f.member).channels.find(c=>c.channelId==='channel');
+  assert.equal(health.throttleLevel,'normal');assert.equal(health.metaUsage,null);
+});
+
+test('GB1 / GA1 / B1 / B2 / B3 / CB4: quickSend, send and deleteComment enforce pre-POST throttle and localCooldown/localBudgetLimit, share only verified appId, and forward 429 metadata via social-routes',async t=>{
+  const f=fixture(t);f.add('301');f.add('302');f.add('303');f.add('304');
+  f.store.setSecret('channel:channel',{...f.credentials,appId:'app-shared-1'});
+  const ch2={id:'channel-2',platform:'instagram',externalId:'202',handle:'synk2',displayName:'SYNK 2',ownerIds:[f.member.id],teamId:'a',active:true,connectionVersion:1};
+  const ch3={id:'channel-3',platform:'instagram',externalId:'303',handle:'synk3',displayName:'SYNK 3',ownerIds:[f.member.id],teamId:'a',active:true,connectionVersion:1};
+  f.store.put('channels',ch2.id,ch2);f.store.setSecret('channel:'+ch2.id,{...f.credentials,appId:'app-shared-1',accessToken:'synthetic-meta-secret-2'});
+  f.store.put('channels',ch3.id,ch3);f.store.setSecret('channel:'+ch3.id,{...f.credentials,accessToken:'synthetic-meta-secret-3'});
+  f.store.put('socialInbox','inbox-401',{id:'inbox-401',channelId:ch2.id,revision:1,kind:'comment',source:'api:instagram',sourceAccountId:'202',externalId:'401',nativePostId:'200',parentExternalId:null,text:'질문 401',author:'reader',url:'https://www.instagram.com/p/ABC/',importedAt:'2026-10-13T00:00:00.000Z',status:'open',outboundSent:false});
+  f.store.put('socialInbox','inbox-501',{id:'inbox-501',channelId:ch3.id,revision:1,kind:'comment',source:'api:instagram',sourceAccountId:'303',externalId:'501',nativePostId:'200',parentExternalId:null,text:'질문 501',author:'reader',url:'https://www.instagram.com/p/ABC/',importedAt:'2026-10-13T00:00:00.000Z',status:'open',outboundSent:false});
+  f.setHandler((path,url,init)=>{
+    if(path==='301/replies'&&init.method==='POST')return json({id:'901'},200,{'x-app-usage':'{"call_count":88,"total_cputime":25,"total_time":35}'});
+    return null;
+  });
+  const first=await f.quick('301');
+  assert.equal(first.attempt.status,'sent');
+  assert.equal(first.metaThrottle.level,'pause');assert.equal(first.metaThrottle.usage.pct,88);assert.equal(first.metaThrottle.appLevel,'pause');assert.ok(first.metaThrottle.appGroup);
+  const afterFirst=f.calls.length;
+  // Next quickSend & deleteComment on channel 1 and quickSend on same-app channel 2 reject preAttempt with 0 Meta calls
+  await assert.rejects(f.quick('302'),err=>err.code==='META_USAGE_THROTTLED'&&err.status===429&&err.preAttempt===true&&err.metaThrottle?.level==='pause');
+  await assert.rejects(f.remove('303'),err=>err.code==='META_USAGE_THROTTLED'&&err.status===429&&err.preAttempt===true&&err.metaThrottle?.level==='pause');
+  await assert.rejects(f.service.quickSend(f.member,{inboxId:'inbox-401',revision:1,text:'답글'}),err=>err.code==='META_USAGE_THROTTLED'&&err.status===429&&err.preAttempt===true,'GA3: sibling channel with same appId blocked');
+  assert.equal(f.calls.length,afterFirst,'0 extra Meta network calls while paused');
+  // GA1: unverified channel-3 (no appId) has no metaAppGroup and stays normal
+  assert.equal(f.service.health(f.member).channels.find(c=>c.channelId==='channel-3').throttleLevel,'normal');
+  assert.equal(f.service.health(f.member).channels.find(c=>c.channelId==='channel-3').metaAppGroup,null);
+  // HTTP routes forward 429 code, preAttempt, localCooldown, nextRetryAt and metaThrottle in JSON body (including /inbox/provider/sync CB4)
+  const sent=[];let currentBody={};
+  const stubInboxProvider={sync:async()=>{throw Object.assign(new Error('Meta API 사용량이 높아 댓글 수집을 잠시 쉬고 있어요.'),{code:'RATE_LIMIT',status:429,inboxSafe:true,metaUsageThrottled:true,nextRetryAt:'2026-10-13T00:15:00.000Z',metaThrottle:{level:'pause',usage:{pct:88}}});}};
+  const routeHandle=createSocialRoutes({replies:f.service,inboxProvider:stubInboxProvider,origin:'https://workspace.test',session:()=>({hash:'h',user:f.member,body:{csrfToken:'csrf'}}),body:async()=>currentBody,send:(res,status,data)=>{sent.push({status,body:data});}});
+  const handle=async(p,payload)=>{currentBody=payload;const before=sent.length;const ok=await routeHandle({method:'POST',headers:{origin:'https://workspace.test','x-csrf-token':'csrf'}},{},{url:new URL('https://workspace.test'+p)});assert.equal(ok,true);return sent[before];};
+  const rQuick=await handle('/api/social/inbox/reply/quick',{inboxId:'inbox-302',revision:1,text:'고마워요'});
+  assert.equal(rQuick.status,429);assert.equal(rQuick.body.code,'META_USAGE_THROTTLED');assert.equal(rQuick.body.preAttempt,true);assert.equal(rQuick.body.metaThrottle.level,'pause');
+  const rDel=await handle('/api/social/inbox/moderation/delete',{inboxId:'inbox-303',revision:1,reason:'광고'});
+  assert.equal(rDel.status,429);assert.equal(rDel.body.code,'META_USAGE_THROTTLED');assert.equal(rDel.body.preAttempt,true);
+  const rSync=await handle('/api/social/inbox/provider/sync',{channelId:'channel'});
+  assert.equal(rSync.status,429);assert.equal(rSync.body.code,'RATE_LIMIT');assert.equal(rSync.body.metaUsageThrottled,true);assert.equal(rSync.body.nextRetryAt,'2026-10-13T00:15:00.000Z');assert.equal(rSync.body.metaThrottle.level,'pause');
+  // B1 / GB1 / CB1: after TTL clears, send() blocks POST when GET /me inside send() returns 88% usage and cleans up preparing attempt
+  f.advance(16*60000);f.setHandler(null);
+  const pv=await f.service.preview(f.member,{inboxId:'inbox-302',revision:1,text:'미리보기 답장'});
+  const postsBeforeSend=f.calls.filter(c=>c.method==='POST').length;
+  f.setHandler(path=>path==='me'?json({id:'100',username:'synk',name:'SYNK'},200,{'x-app-usage':'{"call_count":88,"total_cputime":20,"total_time":30}'}):null);
+  const rSendPause=await handle('/api/social/inbox/reply/send',{previewId:pv.preview.id,confirmationToken:pv.confirmationToken,idempotencyKey:pv.idempotencyKey});
+  assert.equal(rSendPause.status,429);assert.equal(rSendPause.body.code,'META_USAGE_THROTTLED');assert.equal(rSendPause.body.preAttempt,true);
+  assert.equal(f.calls.filter(c=>c.method==='POST').length,postsBeforeSend,'B1/GB1: send() never POSTs after GET reports 88% pause');
+  assert.equal(f.store.get('socialReplyAttempts',pv.idempotencyKey),null,'B1/GB1: preparing attempt cleaned up on pre-POST pause');
+  // B2 / GB2 / GB5 / B3: after TTL clears, setting ONLY socialReplyRequests (K.writes) cooldown blocks quickSend, send and deleteComment with preAttempt: true and localCooldown: true
+  f.advance(16*60000);f.setHandler(null);
+  const pv2=await f.service.preview(f.member,{inboxId:'inbox-304',revision:1,text:'쿨다운 검증'});
+  f.store.put('socialReplyRequests','channel',{times:[],retryAt:Date.parse('2026-10-13T01:00:00.000Z')});
+  const rSendCool=await handle('/api/social/inbox/reply/send',{previewId:pv2.preview.id,confirmationToken:pv2.confirmationToken,idempotencyKey:pv2.idempotencyKey});
+  assert.equal(rSendCool.status,429);assert.equal(rSendCool.body.code,'META_RATE_LIMIT');assert.equal(rSendCool.body.localCooldown,true);assert.equal(rSendCool.body.preAttempt,true);
+  assert.equal(f.store.get('socialReplyAttempts',pv2.idempotencyKey),null,'GB2: no failed attempt created on send() localCooldown');
+  await assert.rejects(f.quick('302'),err=>err.code==='META_RATE_LIMIT'&&err.status===429&&err.localCooldown===true&&err.preAttempt===true);
+  await assert.rejects(f.remove('303'),err=>err.code==='META_RATE_LIMIT'&&err.status===429&&err.localCooldown===true&&err.preAttempt===true,'B3: deleteComment pre-DELETE cooldown sets preAttempt: true');
+  const rCool=await handle('/api/social/inbox/reply/quick',{inboxId:'inbox-302',revision:1,text:'고마워요'});
+  assert.equal(rCool.status,429);assert.equal(rCool.body.code,'META_RATE_LIMIT');assert.equal(rCool.body.localCooldown,true);assert.equal(rCool.body.preAttempt,true);
 });

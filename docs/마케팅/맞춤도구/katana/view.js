@@ -51,7 +51,7 @@
 
   // 카타나가 하는 일: 우리 제품 광고 실제 기록(38분) 기준.
   function pipeline() {
-    return '<div class="lanes" role="img" aria-label="요청을 보내면 카타나가 레퍼런스를 찾아 분석하고, 장면을 생성하고, 합성해서 결과를 줘요. 우리 실제 기록은 38분이었어요."><div class="lane"><b>요청 한 번</b><div class="flow"><span class="node">사진 + 요청문</span><span class="arr">→</span><span class="node">레퍼런스 찾기·분석 25분</span><span class="arr">→</span><span class="node">생성 4분</span><span class="arr">→</span><span class="node">합성 4분</span><span class="arr">→</span><span class="node hot">결과</span></div></div></div><p class="vis-cap" style="font-size:13px;color:var(--faint);margin:8px 0 0">10월 13일 우리 제품 광고 실제 기록이에요. 중간에 질문하지 않고 끝까지 가요.</p>';
+    return '<div class="lanes" role="img" aria-label="프롬프트를 보내면 카타나가 레퍼런스를 찾아 분석하고, 장면을 생성한 뒤 합성해 완성본을 만들어요. 실제 테스트에서는 38분이 걸렸어요."><div class="lane"><b>프롬프트 한 번</b><div class="flow"><span class="node">사진 + 프롬프트</span><span class="arr">→</span><span class="node">레퍼런스 탐색·분석 25분</span><span class="arr">→</span><span class="node">생성 4분</span><span class="arr">→</span><span class="node">합성 4분</span><span class="arr">→</span><span class="node hot">결과</span></div></div></div><p class="vis-cap" style="font-size:13px;color:var(--faint);margin:8px 0 0">10월 13일 제품 광고 영상 실제 제작 기록이에요. 중간 질문 없이 끝까지 자동으로 진행돼요.</p>';
   }
   function rates() {
     const rows = [['480p', 3, '미리 보기'], ['720p', 7, '기본값'], ['1080p', 12, '완성본']];
@@ -95,10 +95,10 @@
   function summaryText(rec, content) {
     const tips = content.TIPS || {};
     const lines = [
-      `synkbrief 뉴스 · 카타나 요청문 만들기 (${content.checked} 기준)`,
+      `synkbrief 뉴스 · 카타나 프롬프트 만들기 (${content.checked} 기준)`,
       rec.headline.title, rec.headline.sub, '',
       '[이 순서대로]', ...rec.flow.map((x, i) => `${i + 1}. ${x.t} — ${x.d}`), '',
-      '[/katana 뒤에 붙여 넣을 요청문]', rec.prompt, '',
+      '[/katana 뒤에 붙여 넣을 프롬프트]', rec.prompt, '',
       '[어림과 설정]', ...rec.cards.map(c => `- ${c.k}: ${c.v}${c.s ? ` (${c.s})` : ''}`), '',
     ];
     if (rec.warns.length) lines.push('[먼저 알아 둘 것]', ...rec.warns.map(w => `※ ${w.t}`), '');
@@ -136,24 +136,24 @@
     const H = title => head(++n, title);
 
     const flow = `<section class="formbox"><p class="eyebrow">이 순서대로 하세요</p><h2>클로드에서 카타나 쓰기</h2><ol class="steps">${rec.flow.map(x => `<li><div><b>${keepDots(x.t)}${x.src && x.src !== 'synk' ? badge(x.src) : ''}</b>${x.d && !quick ? `<p>${keepDots(x.d)}</p>` : ''}</div></li>`).join('')}</ol></section>`;
-    const take = `<section class="block">${H('가져가기')}<p class="sub">클로드 새 채팅에 재료를 붙이고, 입력창에 <b>/katana</b> 를 쓴 다음 이 요청문을 붙여 넣어 보내세요.</p>${copyBox('prompt', '/katana 뒤에 붙여 넣을 요청문', rec.prompt, '요청문 복사', true, 0, '요청문을 복사했어요. 클로드 새 채팅에서 /katana 를 쓰고 붙여 넣으세요.')}</section>`;
+    const take = `<section class="block">${H('가져가기')}<p class="sub">클로드 새 채팅에 원본 파일을 첨부하고, 입력창에 <b>/katana</b> 를 입력한 뒤 아래 프롬프트를 붙여 넣어 보내세요.</p>${copyBox('prompt', '/katana 뒤에 붙여 넣을 프롬프트', rec.prompt, '프롬프트 복사', true, 0, '프롬프트를 복사했어요. 클로드 새 채팅에서 /katana 를 입력하고 붙여 넣으세요.')}</section>`;
     const cards = `<section class="block">${H('어림과 설정')}<p class="sub">비용은 화질과 길이로 어림했어요. 실제 비용은 카타나가 계획할 때 받는 견적을 따라요.</p><div class="specs">${rec.cards.map(c => cardHtml(c, layout)).join('')}</div></section>`;
     const tipsHtml = tipCards(rec, content, layout, H('나에게 필요한 팁'));
     const checklist = quick ? '' : `<section class="block">${H('결과 받은 뒤 확인할 것')}<p class="sub">카타나는 끝까지 혼자 가요. 받은 뒤 이것만 보세요. 체크한 내용은 이 기기에 남아요.</p><ul class="checks">${rec.checklist.map(c => `<li><label><input type="checkbox" data-check="${esc(c.id)}"${checks[c.id] ? ' checked' : ''}><span><b>${keepDots(c.t)}</b><small>${keepDots(c.d)}</small></span></label></li>`).join('')}</ul></section>`;
     const examples = examplesBlock(content, H('영상 속 실제 요청 두 개'));
     const saveRow = `<section class="block">${H('저장하고 다시 보기')}<div class="take"><button type="button" class="btn soft" data-action="share">내 결과 링크 복사</button><button type="button" class="btn soft" data-action="copy:all" data-what="결과 전체">결과 전체 복사</button><button type="button" class="btn soft" data-action="print">PDF로 저장·인쇄</button><span class="status" role="status" style="flex-basis:100%"></span></div><p class="hint">인스타그램 안에서 열었다면 오른쪽 위 메뉴에서 ‘외부 브라우저로 열기’를 누르면 복사와 저장이 더 잘 돼요.</p></section>`;
     const fbMsg = { helpful: '고마워요. 다음에도 이렇게 보여 드릴게요.', too_much: '알겠어요. 다음에 이 기기에서 열면 간단히 보여 드릴게요.', want_more: '알겠어요. 다음에 이 기기에서 열면 자세히 보여 드릴게요.', not_fit: '알려 주셔서 고마워요. 어떤 점이 안 맞았는지 synkbrief 댓글이나 DM으로 알려 주시면 다음 버전에 반영할게요.' };
-    const fb = `<section class="block">${H('이 요청문, 도움이 됐나요?')}<div class="fb" role="group" aria-label="추천에 대한 반응">${[['helpful', '도움이 됐어요'], ['too_much', '너무 많아요'], ['want_more', '더 자세히 알고 싶어요'], ['not_fit', '나와 안 맞아요']].map(([id, t]) => `<button type="button" class="glass chip" aria-pressed="${feedbackGiven === id}" data-action="feedback:${id}"${feedbackGiven ? ' disabled' : ''}>${t}</button>`).join('')}</div><p class="fbnote">${feedbackGiven ? esc(fbMsg[feedbackGiven]) : '답은 이 기기에만 저장되고, 다음에 이 도구를 열 때 보여 주는 분량에 반영돼요.'}</p></section>`;
+    const fb = `<section class="block">${H('이 프롬프트, 도움이 됐나요?')}<div class="fb" role="group" aria-label="추천에 대한 반응">${[['helpful', '도움이 됐어요'], ['too_much', '너무 많아요'], ['want_more', '더 자세히 알고 싶어요'], ['not_fit', '나와 안 맞아요']].map(([id, t]) => `<button type="button" class="glass chip" aria-pressed="${feedbackGiven === id}" data-action="feedback:${id}"${feedbackGiven ? ' disabled' : ''}>${t}</button>`).join('')}</div><p class="fbnote">${feedbackGiven ? esc(fbMsg[feedbackGiven]) : '응답은 이 기기에만 저장되며, 다음에 이 도구를 열 때 설명 분량을 조절하는 데 반영돼요.'}</p></section>`;
 
     const used = new Set(rec.sourcesUsed);
     const tipBank = content.TIPS || {};
     for (const id of rec.tips) for (const s of (tipBank[id] || {}).src || []) used.add(s);
     const srcList = Object.entries(content.SOURCES).filter(([id]) => used.has(id) || id === 'synk');
-    const sourcesBox = `<details class="sources"${deep ? ' open' : ''}><summary>출처와 기준 (${esc(content.checked)} 확인)</summary><ul>${srcList.map(([, s]) => `<li><span class="src ${esc(s.kind)}">${KIND_TEXT[s.kind]}</span> ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul><p style="font-size:14px;color:var(--muted)">이 화면은 사진을 받지 않고 AI도 부르지 않아요. 요청문은 고른 답으로 이 화면 안에서 만들고, 영상은 여러분의 클로드·힉스필드 계정에서 만들어져요. 메뉴 이름과 요금은 업데이트에 따라 바뀔 수 있어요.</p></details>`;
+    const sourcesBox = `<details class="sources"${deep ? ' open' : ''}><summary>출처와 기준 (${esc(content.checked)} 확인)</summary><ul>${srcList.map(([, s]) => `<li><span class="src ${esc(s.kind)}">${KIND_TEXT[s.kind]}</span> ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul><p style="font-size:14px;color:var(--muted)">이 화면은 사진을 업로드받거나 외부 AI를 호출하지 않아요. 선택한 답변을 바탕으로 이 화면 안에서 프롬프트만 생성하며, 실제 영상은 여러분의 클로드·힉스필드 계정에서 만들어져요. 메뉴 이름과 요금은 서비스 업데이트에 따라 달라질 수 있어요.</p></details>`;
     const editable = content.steps.filter(s => !s.when || s.when(ctx.answers)).map(s => `<button type="button" class="glass chip" data-action="edit:${esc(s.id)}">${esc(s.short || s.eyebrow || s.title)}</button>`).join('');
-    const edit = `<section class="block no-print">${H('답 바꿔 보기')}<p class="sub">하나만 바꿔도 요청문과 어림이 다시 만들어져요.</p><div class="take">${editable}</div></section>`;
+    const edit = `<section class="block no-print">${H('답 바꿔 보기')}<p class="sub">항목을 하나만 바꿔도 프롬프트와 예상 크레딧이 바로 다시 계산돼요.</p><div class="take">${editable}</div></section>`;
 
-    const html = `<article class="result"><header class="r-top"><p class="rec"><span class="sticker">${esc(content.checked.replace(/-/g, '.'))} 기준</span><span>${esc(content.series)} · 나의 카타나 요청문</span></p><h1 id="q" tabindex="-1">${marked(rec.headline.title, ['아우라 에딧', '제품 광고', '편집 영상', '레퍼런스 리믹스'])}</h1><p>${esc(rec.headline.sub)}</p>${because ? `<p class="because">${esc(because)}</p>` : ''}<figure class="shot cut" aria-hidden="true">${art('result', '')}</figure></header><div class="layout"><span>보기</span><div class="seg" role="radiogroup" aria-label="결과 분량">${seg}</div></div>${warns}${flow}${take}${cards}${tipsHtml}${checklist}${examples}${saveRow}${fb}${edit}${sourcesBox}<div class="nav no-print"><button type="button" class="btn ghost" data-action="restart">처음부터 다시</button></div><div class="dock no-print" role="group" aria-label="바로 쓰기"><button type="button" class="btn primary" data-proxy="copy:prompt">요청문 복사</button><button type="button" class="btn soft" data-proxy="share">내 결과 링크</button></div></article>`;
+    const html = `<article class="result"><header class="r-top"><p class="rec"><span class="sticker">${esc(content.checked.replace(/-/g, '.'))} 기준</span><span>${esc(content.series)} · 나의 카타나 프롬프트</span></p><h1 id="q" tabindex="-1">${marked(rec.headline.title, ['아우라 에딧', '제품 광고', '편집 영상', '레퍼런스 리믹스'])}</h1><p>${esc(rec.headline.sub)}</p>${because ? `<p class="because">${esc(because)}</p>` : ''}<figure class="shot cut" aria-hidden="true">${art('result', '')}</figure></header><div class="layout"><span>보기</span><div class="seg" role="radiogroup" aria-label="결과 분량">${seg}</div></div>${warns}${flow}${take}${cards}${tipsHtml}${checklist}${examples}${saveRow}${fb}${edit}${sourcesBox}<div class="nav no-print"><button type="button" class="btn ghost" data-action="restart">처음부터 다시</button></div><div class="dock no-print" role="group" aria-label="바로 쓰기"><button type="button" class="btn primary" data-proxy="copy:prompt">프롬프트 복사</button><button type="button" class="btn soft" data-proxy="share">내 결과 링크</button></div></article>`;
     const texts = { prompt: rec.prompt, all: summaryText(rec, content) };
     for (const e of content.examples || []) texts[`ex-${e.id}`] = e.text;
     return { html, texts };

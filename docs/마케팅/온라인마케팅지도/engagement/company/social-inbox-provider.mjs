@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {canReadChannel,canWriteChannel,canManageOwners} from './organization.mjs';
-import {instagramIdentity,hasVerifiedMetaComments,metaDataAccessExpired} from './meta-connection.mjs';
+import {instagramIdentity,hasVerifiedMetaComments,metaDataAccessExpired,parseMetaUsageHeaders,mergeMetaUsage,metaAppBucketKey,metaAppGroupId,evaluateCombinedMetaThrottle,META_USAGE_TTL_MS} from './meta-connection.mjs';
 import {THREADS_BASIC_SCOPE,THREADS_READ_REPLIES_SCOPE,THREADS_MANAGE_REPLIES_SCOPE,THREADS_PUBLISH_SCOPE,readLimitedText,threadsRegisteredHandle} from './oauth.mjs';
 import {inboxProgressBinding,loadInboxProgress,newInboxTraversal,nextInboxPage,inboxProgressView,youtubeCommentId,youtubeVideoId,youtubeChannelId,youtubeProgressBinding,loadYouTubeProgress,youtubeProgressView,YOUTUBE_REPLY_CURSORS,YOUTUBE_RECENT_CATCHUP} from './social-inbox-progress.mjs';
 
@@ -106,6 +106,20 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     if(!channel||channel.active===false||channel.hidden===true||!(manage?canManageOwners(live,channel):canWriteChannel(live,channel)))throw fail('CHANNEL_FORBIDDEN','댓글을 수집할 채널의 담당 권한을 확인해 주세요.',403);
     return {user:live,channel};
   }
+  function channelMetaThrottle(channel,credentials=store.secret('channel:'+channel.id),atMs=Date.parse(now())){
+    if(!['instagram','facebook'].includes(channel?.platform))return {level:'normal',stale:true,usage:null};
+    const appKey=metaAppBucketKey(channel,credentials);
+    return evaluateCombinedMetaThrottle(store.get(BUDGET,channel.id)?.metaUsage,appKey?store.get(BUDGET,appKey)?.metaUsage:null,atMs);
+  }
+  function saveMetaUsage(channel,credentials,parsedUsage){
+    if(!parsedUsage)return;
+    const appKey=parsedUsage.app?metaAppBucketKey(channel,credentials):null;
+    transaction(()=>{
+      const prev=store.get(BUDGET,channel.id)||{};
+      store.put(BUDGET,channel.id,{...prev,metaUsage:mergeMetaUsage(prev.metaUsage,parsedUsage)});
+      if(appKey){const prevApp=store.get(BUDGET,appKey)||{};store.put(BUDGET,appKey,{...prevApp,metaUsage:mergeMetaUsage(prevApp.metaUsage,{app:parsedUsage.app,observedAt:parsedUsage.app.observedAt})});}
+    });
+  }
   function capability(channel){
     const state=store.get(SETTINGS,channel.id),credentials=store.secret('channel:'+channel.id),issue=credentialIssue(channel,credentials,now());
     const reason=channel.active===false?'보관한 채널이에요.':issue?.[0]==='UNSUPPORTED_PLATFORM'?issue[1]:!state?.enabled?'이 계정의 댓글 자동 수집을 켜 주세요.':state.connectionVersion!==(channel.connectionVersion||0)?'계정 연결이나 담당이 바뀌었어요. 댓글 수집을 다시 설정해 주세요.':issue?.[1]||(['AUTH_REQUIRED','SCOPES_REQUIRED','ACCOUNT_MISMATCH','PAGE_ACCESS_REQUIRED'].includes(state.lastErrorCode)?state.lastError:null);
@@ -116,7 +130,8 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     // connection time (threads_publishing_limit, writeStatus 'verified'). A merely requested grant (older connections
     // saved writeStatus 'requested') or one a send saw revoked never replies.
     const replyReady=youtube?!reason:threads?!reason&&credentials?.capabilityVerification?.comments?.writeStatus==='verified'&&granted.has(THREADS_MANAGE_REPLIES_SCOPE)&&granted.has(THREADS_PUBLISH_SCOPE):false;
-    return {provider:youtube?'youtube':threads?'threads':'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:replyReady,...(youtube?{replyMode:reason?'unavailable':'reply',replyScope:YOUTUBE_FORCE_SSL}:threads?{replyMode:replyReady?'reply':'unavailable'}:{}),canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:5,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null};
+    const throttle=channelMetaThrottle(channel,credentials),metaAppGroup=metaAppGroupId(channel,credentials);
+    return {provider:youtube?'youtube':threads?'threads':'meta',mode:reason?'unavailable':'read-only',available:!reason,canSync:!reason,enabled:state?.enabled===true,kinds:['comment'],canReply:replyReady,...(youtube?{replyMode:reason?'unavailable':'reply',replyScope:YOUTUBE_FORCE_SSL}:threads?{replyMode:replyReady?'reply':'unavailable'}:{}),canReadMessages:false,reason:reason||'권한이 허용하는 최근 게시물의 댓글·답글을 읽어 와요. 지난 기록을 빠짐없이 가져오지는 못할 수 있어요.',requiredScopes:requiredScopes(channel,credentials),missingScopes:issue?.[2]||[],errorCode:reason?(issue?.[0]||state?.lastErrorCode||'NOT_ENABLED'):null,lastSyncedAt:state?.lastSyncedAt||null,lastAttemptAt:state?.lastAttemptAt||null,intervalMinutes:5,lastStatus:state?.lastStatus||null,lastError:state?.lastError||null,coverage:state?.coverage||null,metaUsage:throttle.usage,throttleLevel:throttle.level,metaAppGroup};
   }
   function settings(user){const live=store.get('users',user?.id);return {supports:{comments:true,directMessages:false,replies:false},channels:live?.active?store.all('channels').filter(c=>c.active!==false&&c.hidden!==true&&canReadChannel(live,c)).map(c=>{const cap=capability(c);return {channelId:c.id,...cap,canConfigure:SUPPORTED.includes(c.platform)&&canManageOwners(live,c),canSync:canWriteChannel(live,c)&&cap.canSync};}):[]};}
   function configure(user,input={},context={}){
@@ -128,7 +143,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     store.put(SETTINGS,channel.id,{...previous,id:channel.id,enabled:input.enabled,version:randomUUID(),connectionVersion:channel.connectionVersion||0,updatedBy:user.id,updatedAt:now(),lastError:null,lastErrorCode:null,progress:prevRev?{revision:prevRev}:null});return {channelId:channel.id,...capability(channel)};
   }
   // Collection and replies share the 200 requests an hour in BUDGET; collection stops at 160 so replies always keep 40.
-  function reserveRequest(channelId){transaction(()=>{const at=Date.parse(now()),row=store.get(BUDGET,channelId)||{},times=(row.times||[]).filter(t=>t>at-3600000);if(times.length>=COLLECTION_LIMIT||row.retryAt>at)throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(Math.max(row.retryAt||0,(times[0]||at)+3600000)).toISOString(),...(row.retryAt>at?{}:{localCollectionLimit:true})});store.put(BUDGET,channelId,{times:[...times,at],retryAt:row.retryAt||null});});}
+  function reserveRequest(channelId){transaction(()=>{const at=Date.parse(now()),row=store.get(BUDGET,channelId)||{},times=(row.times||[]).filter(t=>t>at-3600000);if(times.length>=COLLECTION_LIMIT||row.retryAt>at)throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(Math.max(row.retryAt||0,(times[0]||at)+3600000)).toISOString(),...(row.retryAt>at?{}:{localCollectionLimit:true})});store.put(BUDGET,channelId,{times:[...times,at],retryAt:row.retryAt||null,...(row.metaUsage?{metaUsage:row.metaUsage}:{})});});}
   async function sync(user,input={},context={}){
     if(closed)throw fail('INBOX_STOPPED','댓글 수집기가 멈춰 있어 새 요청을 받지 않아요.',503);
     const initial=authorized(user,input.channelId,context),channel=initial.channel,state=store.get(SETTINGS,channel.id),ready=capability(channel);
@@ -137,14 +152,25 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
     const maxPosts=input.maxPosts??10,maxComments=input.maxComments??200,maxRequests=input.maxRequests??SCAN_REQUESTS;
     if(!Number.isInteger(maxPosts)||maxPosts<1||maxPosts>25||!Number.isInteger(maxComments)||maxComments<1||maxComments>1000)throw fail('INVALID_LIMIT','한 번에 게시물 1~25개, 댓글 1~1000개까지 확인할 수 있어요.',400);
     if(!Number.isInteger(maxRequests)||maxRequests<1)throw fail('INVALID_LIMIT','한 번에 쓸 댓글 조회 요청 수를 확인해 주세요.',400);
+    // Real-time Meta usage guard on both manual sync() and scheduled scanDue().
+    const startThrottle=channelMetaThrottle(channel);
+    if(startThrottle.level==='pause'){
+      const u=startThrottle.usage,obsMs=u?.observedAt?Date.parse(u.observedAt):NaN,regainMs=u?.regainUntil?Date.parse(u.regainUntil):NaN;
+      const pauseMs=startThrottle.pauseUntil?Date.parse(startThrottle.pauseUntil):NaN;
+      const retryMs=Number.isFinite(pauseMs)?pauseMs:Math.max(Number.isFinite(regainMs)?regainMs:0,Number.isFinite(obsMs)?obsMs+META_USAGE_TTL_MS:Date.parse(now())+META_USAGE_TTL_MS);
+      throw fail('RATE_LIMIT','Meta API 사용량이 높아 댓글 수집을 잠시 쉬고 있어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,metaUsageThrottled:true,nextRetryAt:new Date(retryMs).toISOString(),metaThrottle:{level:startThrottle.level,usage:u,appGroup:metaAppGroupId(channel,store.secret('channel:'+channel.id))}});
+    }
     // effectiveRequestLimit: a scheduled scan passes the hourly requests still left (maxRequests). Reaching it is a bounded,
     // saved stop (partial, reason budget-headroom), never a RATE_LIMIT failure in the middle of a scan.
-    const effectiveRequestLimit=Math.min(SCAN_REQUESTS,maxRequests),youtubeLimit=Math.min(YOUTUBE_SCAN_REQUESTS,effectiveRequestLimit),budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;
+    let effectiveRequestLimit=Math.min(SCAN_REQUESTS,maxRequests);
+    if(startThrottle.level==='slow')effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(SCAN_REQUESTS/2)));
+    const youtubeLimit=Math.min(YOUTUBE_SCAN_REQUESTS,effectiveRequestLimit);
+    let budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;
     // YouTube plans at most YOUTUBE_SCAN_REQUESTS a run, so only a budget below that caps it (maxRequests 30 does not).
     const youtubeBudgetCapped=maxRequests<YOUTUBE_SCAN_REQUESTS;
     // Another reader (replies) can take the last of collection's hourly share after a scan started: once collection is
     // under way that ends the scan as a saved partial result (budget-headroom), never a RATE_LIMIT failure.
-    const localLimit=error=>error?.code==='RATE_LIMIT'&&error.localCollectionLimit===true;
+    const localLimit=error=>error?.code==='RATE_LIMIT'&&error.localCollectionLimit===true||error?.code==='SCAN_LIMIT'&&error.metaUsageThrottled===true;
     const controller=new AbortController();controllers.add(controller);context={...context,signal:context.signal?AbortSignal.any([context.signal,controller.signal]):controller.signal};
     inFlight.add(channel.id);let tokenFingerprint,requests=0,partial=false,progress=null,recentStatus='not-polled',expectedRevision=state.progress?.revision||0;
     const partialReasons=new Set();
@@ -845,9 +871,20 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       const version=credentials.apiVersion||'v26.0';if(!/^v\d{1,2}\.\d{1,2}$/.test(version))throw fail('INVALID_CONFIG','Meta API 버전 설정을 확인해 주세요.');
       const direct=channel.platform==='instagram'&&credentials.authType==='instagram-login',origin=direct?'https://graph.instagram.com':'https://graph.facebook.com';let token=credentials.accessToken;
       async function api(path,params={}){
-        check();if(requests>=effectiveRequestLimit)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true});reserveRequest(channel.id);requests++;
+        check();
+        const preThrottle=channelMetaThrottle(channel,credentials);
+        if(preThrottle.level==='pause')throw fail('SCAN_LIMIT','Meta API 사용량이 높아 이번 댓글 조회를 잠시 멈췄어요.',429,{partial:true,metaUsageThrottled:true});
+        if(preThrottle.level==='slow'){effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(SCAN_REQUESTS/2)));budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;}
+        if(requests>=effectiveRequestLimit)throw fail('SCAN_LIMIT','한 번에 할 수 있는 댓글 조회량을 다 썼어요.',429,{partial:true,...(budgetCapped?{metaUsageThrottled:true}:{})});
+        reserveRequest(channel.id);requests++;
         const url=new URL('/'+version+'/'+path,origin);for(const [key,value] of Object.entries(params))if(value!==undefined)url.searchParams.set(key,String(value));
-        let response;try{response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:context.signal?AbortSignal.any([context.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch{throw fail('PROVIDER_NETWORK','Meta에서 댓글 조회 응답을 받지 못했어요.',502,{retryable:true});}check();
+        let response;try{response=await fetchImpl(url.href,{method:'GET',redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:context.signal?AbortSignal.any([context.signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}catch{throw fail('PROVIDER_NETWORK','Meta에서 댓글 조회 응답을 받지 못했어요.',502,{retryable:true});}
+        check();
+        const parsedUsage=parseMetaUsageHeaders(response.headers,now(),{platform:channel.platform,accountId:credentials?.accountId||channel.externalId,appScopedId:credentials?.appScopedId||null,businessId:credentials?.businessId||null});
+        if(parsedUsage){
+          saveMetaUsage(channel,credentials,parsedUsage);
+          if(channelMetaThrottle(channel,credentials).level==='slow'){effectiveRequestLimit=Math.min(effectiveRequestLimit,Math.max(1,Math.floor(SCAN_REQUESTS/2)));budgetCapped=effectiveRequestLimit<SCAN_REQUESTS;}
+        }
         let data;try{if(Number(response.headers?.get?.('content-length')||0)>2*1024*1024)throw Error();const body=await response.text();if(Buffer.byteLength(body)>2*1024*1024)throw Error();data=JSON.parse(body);}catch{throw fail('INVALID_RESPONSE','Meta 댓글 응답을 읽을 수 없어요.',502);}check();
         const code=Number(data?.error?.code);if(response.status===429||[4,17,32,613,80001].includes(code)){const retryAt=Date.parse(now())+3600000;const budget=store.get(BUDGET,channel.id)||{};store.put(BUDGET,channel.id,{...budget,retryAt});throw fail('RATE_LIMIT','Meta 댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(retryAt).toISOString()});}
         if([401,403].includes(response.status)||[102,190,200,283,459].includes(code))throw fail('AUTH_REQUIRED','댓글 조회 토큰이나 권한이 만료됐어요. 다시 연결해 주세요.',409);
@@ -858,7 +895,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       // headroom, page limit or an unusable cursor) reports truncated, so a missing row is never read as absent.
       async function pages(path,params,limit,onRow,firstAfter){
         let after=firstAfter,count=0;const cursors=new Set();
-        do{const result=await api(path,{...params,limit:Math.min(50,limit-count),after});if(!Array.isArray(result.data))throw fail('INVALID_RESPONSE','Meta 목록 응답이 올바르지 않아요.',502);
+        do{let result;try{result=await api(path,{...params,limit:Math.min(50,limit-count),after});}catch(error){if(localLimit(error)){limited('budget-headroom');return {truncated:true,reason:'budget-headroom'};}throw error;}if(!Array.isArray(result.data))throw fail('INVALID_RESPONSE','Meta 목록 응답이 올바르지 않아요.',502);
           for(const row of result.data){if(count>=limit){partial=true;break;}count++;if(await onRow(row)===true)return {truncated:false,reason:null,found:true};}
           if(!result.paging?.next)return {truncated:false,reason:null};const next=result.paging?.cursors?.after;if(typeof next!=='string'||!next||next.length>2000||/[\s\x00-\x1f\x7f]/.test(next)||cursors.has(next)){limited('cursor-unavailable');warnings.push('다음 목록을 이어서 불러오지 못했어요.');return {truncated:true,reason:'cursor-unavailable'};}if(count>=limit||requests>=effectiveRequestLimit-1){const reason=budgetCapped&&requests>=effectiveRequestLimit-1?'budget-headroom':'account-page-limit';limited(reason);return {truncated:true,reason};}after=next;cursors.add(next);
         }while(true);
@@ -873,7 +910,19 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         }
         if(!matched?.access_token||!Array.isArray(matched.tasks)||!matched.tasks.includes('MODERATE'))throw fail('PAGE_ACCESS_REQUIRED','연결한 페이지의 MODERATE 관리 권한과 페이지 토큰을 확인해 주세요.');token=matched.access_token;
       }
-      account=await api(channel.platform==='instagram'&&!direct?(credentials.accountId||channel.externalId):'me',{fields:channel.platform==='instagram'?(direct?'id,user_id,username':'id,username'):'id,name'});
+      try{
+        account=await api(channel.platform==='instagram'&&!direct?(credentials.accountId||channel.externalId):'me',{fields:channel.platform==='instagram'?(direct?'id,user_id,username':'id,username'):'id,name'});
+      }catch(error){
+        // GB3: if me/accounts pushed Meta usage into pause, stop before reading /me as a saved partial (never lastStatus:'error'/failed:1) and preserve existing progress.
+        // Only intercept mid-scan Meta usage pause here; an already-exhausted hourly collection budget (localCollectionLimit on the very first call) still rejects with RATE_LIMIT.
+        if(error?.code==='SCAN_LIMIT'&&error.metaUsageThrottled===true){
+          limited('budget-headroom');
+          const earlyCoverage={scope:'recent-and-history',postLimit:maxPosts,commentLimit:maxComments,postsChecked:0,commentsReceived:0,status:'partial',partialReasons:[...new Set([...partialReasons,...(state.progress?.history?.length?['history-pending']:[])])],recentStatus:'not-polled',requestsUsed:requests,requestsLimit:effectiveRequestLimit,includesReplies:true,includesMessages:false,completeHistory:false,progress:state.progress?inboxProgressView(state.progress,counts):null};
+          const at=now();transaction(()=>{check();const live=store.get(SETTINGS,channel.id);if((live?.progress?.revision||0)===expectedRevision)store.put(SETTINGS,channel.id,{...live,lastSyncedAt:at,lastStatus:'partial',lastError:null,lastErrorCode:null,coverage:earlyCoverage});});
+          return {channelId:channel.id,status:'partial',imported:0,updated:0,unchanged:0,coverage:earlyCoverage,warnings:[...new Set(warnings)],outboundSent:false};
+        }
+        throw error;
+      }
       if(direct)account=instagramIdentity(account,{requireUserId:credentials.metaIdentityVersion===1});
       if(!id(account?.id)||channel.externalId&&account.id!==channel.externalId||channel.platform==='instagram'&&channel.handle&&clean(account.username).toLowerCase()!==channel.handle.replace(/^@/,'').toLowerCase())throw fail('ACCOUNT_MISMATCH','연결한 SNS 계정이 SYNK 채널과 달라요.');
       const accountId=account.id,ownIds=new Set([accountId,account.appScopedId].filter(Boolean));
@@ -970,7 +1019,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         while(tasks.length&&!budgetStopped){
           check();drain();if(!tasks.length)break;
           if(comments>=commentLimit){limited(lane+'-comment-limit');break;}
-          if(requests>=requestLimit){limited(capped||budgetCapped&&requests>=effectiveRequestLimit?'budget-headroom':lane+'-request-limit');break;}
+          if(requests>=Math.min(requestLimit,effectiveRequestLimit)){limited(capped||budgetCapped&&requests>=effectiveRequestLimit?'budget-headroom':lane+'-request-limit');break;}
           const task=tasks[0];
           if(task.kind==='item'){limited(lane+'-post-limit');break;}
           if(task.kind!=='posts'&&!posts.has(task.post.id)){if(posts.size>=postLimit){limited(lane+'-post-limit');break;}posts.add(task.post.id);counts[lane+'Posts']++;}
@@ -1052,11 +1101,15 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         const channel=store.get('channels',saved.id),actor=store.get('users',saved.updatedBy),state=store.get(SETTINGS,saved.id);
         if(!state?.enabled||!channel||channel.active===false||channel.hidden===true||!actor?.active||!canWriteChannel(actor,channel)||inFlight.has(channel.id)||!capability(channel).canSync)continue;
         if(state.lastAttemptAt&&Date.parse(state.lastAttemptAt)>Date.parse(now())-5*60000)continue;
-        const budget=store.get(BUDGET,channel.id),hourAgo=Date.parse(now())-3600000;if(budget?.retryAt>Date.parse(now()))continue;
+        const budget=store.get(BUDGET,channel.id),nowMs=Date.parse(now()),hourAgo=nowMs-3600000;if(budget?.retryAt>nowMs)continue;
+        // Real-time Meta usage throttling: skip scheduled scan at >=80% (or active regain cooldown) and halve cap at 60~79%.
+        const metaThrottle=channelMetaThrottle(channel,store.secret('channel:'+channel.id),nowMs);
+        if(metaThrottle.level==='pause')continue;
         // A scheduled scan (every 5 minutes) starts only while at least SCAN_HEADROOM requests stay in collection's share.
         const available=COLLECTION_LIMIT-(budget?.times||[]).filter(t=>t>hourAgo).length;if(available<SCAN_HEADROOM)continue;
+        const scanCap=metaThrottle.level==='slow'?Math.max(1,Math.floor(SCAN_REQUESTS/2)):SCAN_REQUESTS;
         result.checked++;
-        try{const imported=await sync(actor,{channelId:channel.id,maxRequests:Math.min(SCAN_REQUESTS,available)},{signal:joined});result.imported+=imported.imported||0;result.updated+=imported.updated||0;}catch{result.failed++;}
+        try{const imported=await sync(actor,{channelId:channel.id,maxRequests:Math.min(scanCap,available)},{signal:joined});result.imported+=imported.imported||0;result.updated+=imported.updated||0;}catch{result.failed++;}
       }
       return result;
     })();

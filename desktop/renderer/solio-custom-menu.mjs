@@ -6,7 +6,7 @@
    실행(run)은 원클릭 허브와 같은 꼴이다(solio-oneclick-hub.mjs 머리 주석). 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
 import { bizplanStatus, BIZPLAN_JUDGES_FAILED, cleanText, normalizeQuery, ONECLICK_NEED_DEPT, COCKPIT_CTA, OFFICE_CTA } from './solio-oneclick-hub.mjs';
 
-export const CUSTOM_MENU_MAX = 35;
+export const CUSTOM_MENU_MAX = 36;
 export const CUSTOM_MENU_TITLE = '커스텀 목록';
 export const CUSTOM_MENU_LEAD_EMPTY = '자주 쓰는 방과 도구만 골라 한 줄로 모아 둡니다.';
 export const customMenuLead = n => (n > 0 ? `원하는 항목 ${n}개만 모아 바로 엽니다.` : CUSTOM_MENU_LEAD_EMPTY);
@@ -43,6 +43,8 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('office', 'rsi', '시스템 건강', '자동화 시스템 가동 상태와 승인 대기 제안을 봅니다.', { kind: 'room', key: 'rsi' }, 'rsi', ['시스템', 'rsi']),
   // 솔리오 치프 1단계(2026-12-08): 목표 한 줄로 부서 실무 기능을 묶어 돌리고 결과를 한 장으로 정리한다(orb-face.mjs openTalk('chief')). 치프 다리가 있는 PC에서만 고를 수 있다
   item('office', 'chief', '솔리오 치프', '목표 한 줄로 부서 실무 기능을 조합해 실행하고 결과를 한 장으로 정리합니다.', { kind: 'room', key: 'chief' }, 'chief', ['치프', 'chief', '목표', '요약', '실행']),
+  // 가게 숏폼 제작 1단계(2026-12-08): 가게 마스코트와 매장 사진으로 15초 세로 홍보 영상을 만든다(orb-face.mjs openTalk('shortform')). 숏폼 다리가 있는 PC에서만 고를 수 있다
+  item('office', 'shortform', '가게 숏폼 제작', '가게 마스코트와 매장 사진으로 15초 세로 홍보 영상을 만들고 글자를 바로 고칩니다.', { kind: 'room', key: 'shortform' }, 'shortform', ['숏폼', '영상', '마스코트', '가게', '홍보', 'shortform']),
   // 디자인실(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 3.1절): 설치판 모든 회원에게 열린다
   item('design', 'design-studio', '디자인 스튜디오', '사업계획서 정본으로 랜딩, 웹 앱, 모바일과 슬라이드 시안을 만듭니다.', { kind: 'room', key: 'design-studio' }, 'member', ['디자인', '스튜디오', '시안', 'design', 'studio']),
   item('design', 'design-canon', '사업계획서 정본', '전 기능이 참고하는 사업 본질과 브랜드 취향을 정리합니다.', { kind: 'room', key: 'design-canon' }, 'member', ['정본', '사업계획서', '기준', 'canon']),
@@ -68,6 +70,10 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('app', 'settings', '설정', '화면 테마, 보고 스타일, 업데이트와 앱 환경을 설정합니다.', { kind: 'aside', key: 'settings' }, 'member', ['설정', 'settings', '테마']),
   item('app', 'account', '내 계정', '로그인 정보와 계정 설정을 확인합니다.', { kind: 'aside', key: 'account' }, 'account', ['계정', 'account', '로그인']),
 ]);
+/* 「Solio Pick」(2026-12-09, 실무 도구 묶음): 출처를 가린 1:1 비교와 내 취향 기준표 창(orb-face.mjs openTalk('pick')). 본체 다리(can.pick)가 있을 때만 연다.
+   저장 목록의 허용 열쇠(solio-user-prefs.cjs · preload SOLIO_CUSTOM_MENU_KEYS)는 이 회차의 소유 범위 밖이라 아직 CUSTOM_MENU_CATALOG에 넣지 않고,
+   같은 꼴의 항목 하나로 Ctrl+K 찾기에 선다. 저장 허용 목록을 함께 넓히는 회차에서 CATALOG로 옮긴다 */
+export const SOLIO_PICK_MENU_ITEM = item('tools', 'pick', 'Solio Pick', '두 안 이상을 출처를 가리고 비교해 내 취향 기준을 쌓습니다.', { kind: 'room', key: 'pick' }, 'pick', ['pick', '픽', '블라인드', '비교', '고르기', '취향', '기준표', '결단']);
 export const CUSTOM_MENU_KEYS = Object.freeze(CUSTOM_MENU_CATALOG.map(c => c.key));
 const BY_KEY = new Map(CUSTOM_MENU_CATALOG.map(c => [c.key, c]));
 const GROUP_LABEL = Object.fromEntries(CUSTOM_MENU_GROUPS.map(g => [g.key, g.label]));

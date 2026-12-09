@@ -1014,3 +1014,50 @@ test('GA7(r2) — 실시간 조회 중 끼어든 취소 뒤에는 서버 갱신 
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('Phase 2: 손글씨이름 편은 nameRequestPost: true를 게시물 등록에 실어 보내고 일반 편은 필드를 생략한다', async (t) => {
+  const f = await fixture(t);
+  const { isNameRequestBundle, explicitNameRequestField } = f.예약;
+  assert.deepEqual(explicitNameRequestField({ name: '일반편', prep: { 형식: '이야기' } }), {});
+  assert.deepEqual(explicitNameRequestField({ name: '일반편', prep: { 댓글이름요청: true } }), { nameRequestPost: true });
+  assert.deepEqual(explicitNameRequestField({ name: 'LAB_손글씨이름_아누진_mn_20261209', prep: { 댓글이름요청: false } }), { nameRequestPost: false }, '명시 false가 폴더/형식 추론보다 우선');
+  assert.equal(isNameRequestBundle({ name: 'LAB_손글씨이름_아누진_mn_20261209', prep: {} }), true);
+  assert.equal(isNameRequestBundle({ name: '일반편', prep: { 형식: '손글씨이름' } }), true);
+  assert.equal(isNameRequestBundle({ name: '일반편', prep: { 손글씨이름: { 이름: 'Анужин' } } }), true);
+  assert.equal(isNameRequestBundle({ name: '일반편', prep: {} }), false);
+  // 1) 일반 편 등록: socialPosts에 nameRequestPost 키가 없다
+  const normalDone = await f.예약.register(묶음.load(f.dir), f.ws, f.예약.planBundle(묶음.load(f.dir), await f.ws.get('/api/social/workspace'), {}), {});
+  assert.equal('nameRequestPost' in f.app.store.get('socialPosts', normalDone.post.id), false);
+  // 2) 손글씨이름 편 등록: 댓글이름요청: true -> socialPosts · job.snapshot.post 모두 nameRequestPost: true
+  const f2 = await fixture(t, { brand: 'LAB', folder: 'LAB_손글씨이름_아누진_mn_20261209' });
+  const prepFile = path.join(f2.dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(prepFile, 'utf8'));
+  prep.형식 = '손글씨이름';
+  prep.댓글이름요청 = true;
+  fs.writeFileSync(prepFile, JSON.stringify(prep, null, 2));
+  const namedBundle = 묶음.load(f2.dir);
+  const namedDone = await f2.예약.register(namedBundle, f2.ws, f2.예약.planBundle(namedBundle, await f2.ws.get('/api/social/workspace'), {}), {});
+  assert.equal(f2.app.store.get('socialPosts', namedDone.post.id).nameRequestPost, true);
+  const namedJobs = f2.app.store.all('socialPublishJobs').filter((j) => j.postId === namedDone.post.id);
+  assert.ok(namedJobs.length > 0 && namedJobs.every((j) => j.snapshot?.post?.nameRequestPost === true));
+  // GB6 / B5 / GC5: 비불리언 댓글이름요청/nameRequestPost(null 포함)은 planBundle 미리보기에서 eligible: false로 막고 register 전에 INVALID_PREP으로 거절한다
+  for (const field of ['댓글이름요청', 'nameRequestPost']) {
+    for (const bad of [null, 'true', 'false', 1, 0, {}]) {
+      assert.throws(() => explicitNameRequestField({ name: 'LAB_손글씨이름_오류_mn_20261209', prep: { [field]: bad } }), { code: 'INVALID_PREP' }, `${field}=${JSON.stringify(bad)}`);
+    }
+    for (const badVal of [null, 'false']) {
+      const fBad = await fixture(t, { brand: 'LAB', folder: `LAB_손글씨이름_오류_${field}_${String(badVal)}_20261209` });
+      const badPrepFile = path.join(fBad.dir, '게시', '준비.json');
+      const badPrep = JSON.parse(fs.readFileSync(badPrepFile, 'utf8'));
+      badPrep[field] = badVal;
+      fs.writeFileSync(badPrepFile, JSON.stringify(badPrep, null, 2));
+      const badBundle = 묶음.load(fBad.dir);
+      const badRows = fBad.예약.planBundle(badBundle, await fBad.ws.get('/api/social/workspace'), {});
+      assert.ok(badRows.length > 0 && badRows.every((r) => r.eligible === false && r.reasons.some((m) => m.includes('불리언'))), `GC5: planBundle blocks ${field}=${JSON.stringify(badVal)}`);
+      await assert.rejects(() => fBad.예약.register(badBundle, fBad.ws, badRows, {}), { code: 'INVALID_PREP' });
+      assert.equal(fBad.app.store.all('socialPosts').length, 0, `${field}: socialPosts 생성 없음`);
+      assert.equal(fBad.app.store.all('socialMedia').length, 0, `${field}: 미디어 업로드 없음`);
+      assert.equal(fs.existsSync(path.join(fBad.dir, '게시', '작업실.json')), false, `${field}: 작업실.json 미생성`);
+    }
+  }
+});

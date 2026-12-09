@@ -121,7 +121,7 @@ export const M = {
   aiDone: ['AI가 이미 안내한 것', 'What AI already explained', 'Хиймэл оюуны аль хэдийн тайлбарласан зүйл'],
   openQ: ['아직 풀리지 않은 것', 'Still unresolved', 'Шийдэгдээгүй байгаа зүйл'],
   tasks: ['담당자가 할 일', 'What the staff member will do', 'Ажилтны хийх ажил'],
-  why: ['까닭', 'Why a person', 'Хүн хэрэгтэй шалтгаан'],
+  why: ['이유', 'Why a person', 'Хүн хэрэгтэй шалтгаан'],
   by: ['기한', 'Due', 'Эцсийн хугацаа'],
   edited: ['내가 고침', 'Edited by me', 'Би зассан'],
   added: ['내가 더함', 'Added by me', 'Би нэмсэн'],

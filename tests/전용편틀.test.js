@@ -876,9 +876,9 @@ test('손글씨이름 화면 — 6종 테마(짝수 밝음·정방향 / 홀수 �
   // 첫 테마는 첫 편 그대로(하위 호환)
   assert.deepEqual({ bg: THEMES[0].bg, yourName: THEMES[0].yourName, ask: THEMES[0].ask, comment: THEMES[0].comment },
     { bg: '#D9BE95', yourName: 'Таны нэр', ask: ['Таны нэр', 'хэдэн үе болох бол?'], comment: 'Нэрээ сэтгэгдэлд бичээрэй ↓' });
-  // 선택: theme 숫자 우선, 없으면 slotDate의 일(DD), 음수도 안전
+  // 선택: theme 숫자 우선, 없으면 slotDate의 UTC 일수, 음수·옛 config도 안전
   assert.match(화면, /export const pickTheme = \(slotDate\?: string, theme\?: number\)/);
-  assert.match(화면, /export const THEME = pickTheme\(CONFIG\.slotDate, CONFIG\.theme\)/);
+  assert.match(화면, /export const THEME = pickTheme\(CONFIG\.slotDate, \(CONFIG as \{ theme\?: number \}\)\.theme\)/);
   assert.match(화면, /\(\(base % n\) \+ n\) % n/);
   assert.match(설정, /theme\?: number;/);
   // 화면이 THEME을 쓴다
@@ -896,9 +896,11 @@ test('손글씨이름 화면 — 6종 테마(짝수 밝음·정방향 / 홀수 �
     assert.ok(108 <= s + GAP, `N=${N} 칩 폭 108px이 이웃 칸 간격(${s + GAP}px) 안`);
     if (N >= 6) assert.ok(44 <= s + GAP, `N=${N} 번호 44px`);
   }
-  // 긴 규칙 구간 줌 · 하단 알약 안전선 · BGM
-  assert.match(화면, /const ruleZoom = t >= T\.rule \+ 1\.8 && t < T\.end \? interpolate\(t, \[T\.rule \+ 1\.8, T\.rule \+ 2\.2, T\.end\], \[0, 0\.13, 0\.15\], clamp\) : 0;/);
-  assert.match(화면, /push = 1 \+ 0\.005 \* \(t - SEGS\[k\]\) \+ ruleZoom/);
+  // 긴 규칙 구간 줌(단조 증가 보호 + 우측 920px 안전선 유지) · 하단 알약 안전선 · BGM
+  assert.match(화면, /zMid > zStart && T\.end > zMid/);
+  assert.match(화면, /\[0, 0\.04, 0\.05\]/);
+  assert.match(화면, /transformOrigin: `\$\{WRITE\.cx\}px \$\{STICKER\.y \+ STICKER\.h \/ 2\}px`/);
+  assert.ok(492 + (892 - 492) * 1.05 + 7 <= 920, '최대 줌(1.05) + 최대 우측 이동(+7px)에도 x <= 920 안전선 유지');
   assert.equal((화면.match(/top: STICKER\.y \+ STICKER\.h \+ 14,/g) || []).length, 2, 'Pills · EndCard 두 묶음');
   assert.doesNotMatch(화면, /STICKER\.h \+ 30/);
   assert.match(화면, /const BGM_BASE = 0\.62;/);

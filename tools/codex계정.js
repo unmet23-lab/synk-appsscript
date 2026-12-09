@@ -13,6 +13,7 @@
  *   node tools/codex계정.js --추가 [이름]           새 폴더를 만들고 로그인한다(브라우저 로그인은 유호님).
  *                                                  있는 이름을 주면 그 폴더만 다시 로그인한다.
  *   node tools/codex계정.js --예비 <이름>           로그인해 둔 폴더를 맨 마지막 예비로 넣는다(본 계정과 같아도 된다).
+ *   node tools/codex계정.js --검수전용 <이름> [해제] 핵심 검수·아스트라 성역으로 격리(굽기 exec에서 절대 쓰지 않는다).
  *   node tools/codex계정.js exec <codex exec 인자…>  `codex exec` 대신 쓴다. 지시문은 표준입력으로 준다.
  *   종료 코드 3 — 쓸 수 있는 굽기 계정이 없다(모두 막힘·로그인 필요).
  *
@@ -52,12 +53,29 @@ const 계정없음 = 3;
 /* ── 장부 ─────────────────────────────────────────────────────────────── */
 
 function 장부() {
+  if (!fs.existsSync(장부경로)) return { 계정: [] };
   try {
     const j = JSON.parse(fs.readFileSync(장부경로, 'utf8'));
-    return Array.isArray(j.계정) ? j : { 계정: [] };
+    if (!j || typeof j !== 'object' || !Array.isArray(j.계정)) return { 계정: [], 손상: true };
+    const 본이름 = new Set();
+    for (const a of j.계정) {
+      if (!a || typeof a !== 'object' || typeof a.이름 !== 'string' || !이름꼴.test(a.이름)) return { 계정: [], 손상: true };
+      const k = a.이름.toLowerCase();
+      if (본이름.has(k)) return { 계정: [], 손상: true };
+      본이름.add(k);
+    }
+    return j;
   } catch {
-    return { 계정: [] };
+    return { 계정: [], 손상: true };
   }
+}
+
+/** 검수전용 성역 계정의 메일(소문자) 집합 — 같은 메일로 로그인된 다른 이름의 폴더도 굽기에서 제외한다. */
+function 성역메일집합(장) {
+  return new Set((장.계정 || []).filter((a) => a.검수전용 && a.메일).map((a) => String(a.메일).toLowerCase()));
+}
+function 굽기제외인가(a, 성역메일) {
+  return Boolean(a.검수전용 || (a.메일 && 성역메일.has(String(a.메일).toLowerCase())));
 }
 
 /** 장부 전체를 임시 파일에 쓴 뒤 바꿔 넣는다(반쪽 장부를 다른 굽기가 읽지 않게). 임시 파일 이름은 쓸 때마다 새로 짓고, 실패하면 지운다. */
@@ -122,6 +140,7 @@ function 장부잠금(fn) {
 function 계정고치기(이름, 바꿀것) {
   장부잠금(() => {
     const j = 장부();
+    if (j.손상) throw new Error('계정 장부(계정.json)가 손상되어 수정할 수 없다 — 먼저 파일을 확인한다');
     const a = j.계정.find((x) => x.이름 === 이름);
     if (a) Object.assign(a, 바꿀것);
     else j.계정.push({ 이름, ...바꿀것 });
@@ -137,6 +156,7 @@ function 계정고치기(이름, 바꿀것) {
 function 묵은막힘지우기(이름, 앞막힘까지, 앞막힌때) {
   return 장부잠금(() => {
     const j = 장부();
+    if (j.손상) return false;
     const a = j.계정.find((x) => x.이름 === 이름);
     if (!a || a.막힘까지 !== 앞막힘까지 || (a.막힌때 ?? null) !== (앞막힌때 ?? null)) return false;
     a.막힘까지 = null;
@@ -275,9 +295,11 @@ function 한도판정(r) {
   if (!r || typeof r !== 'object' || r.error || r.ordinaryUsageAllowed === false) return false;
   const snap = r.rateLimits || Object.values(r.rateLimitsByLimitId || {})[0] || null;
   if (!snap || snap.rateLimitReachedType || snap.spendControlReached === true) return false;
+  const 원시창 = [snap.primary, snap.secondary].filter(Boolean);
+  if (원시창.length > 0 && 원시창.some((w) => typeof w.usedPercent !== 'number' || !Number.isFinite(w.usedPercent) || w.usedPercent < 0)) return false;
   const { session, weekly } = codexWindows(snap);
   const 창목록 = [weekly, session].filter(Boolean);
-  return 창목록.length > 0 && 창목록.every((w) => Number.isFinite(w.usedPercent) && w.usedPercent < 100);
+  return 창목록.length > 0 && 창목록.every((w) => typeof w.usedPercent === 'number' && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent < 100);
 }
 
 /** 장부에 막혔다고 적힌 계정의 실시간 한도를 다시 본다(토큰 0). 시간 안에 못 읽으면 false. */
@@ -351,7 +373,10 @@ function 표준입력() {
  */
 function 열린보조(시도한) {
   const 지금 = Date.now();
-  return 장부().계정.find((x) => !x.예비 && !시도한.has(x.이름) && !x.로그인필요 && !(x.막힘까지 > 지금)) || null;
+  const 장 = 장부();
+  if (장.손상) return null;
+  const 성역메일 = 성역메일집합(장);
+  return 장.계정.find((x) => !굽기제외인가(x, 성역메일) && !x.예비 && !시도한.has(x.이름) && !x.로그인필요 && !(x.막힘까지 > 지금)) || null;
 }
 
 async function 다음계정(시도한, 재확인함) {
@@ -360,7 +385,10 @@ async function 다음계정(시도한, 재확인함) {
     for (const 예비여부 of [false, true]) {
       for (;;) {
         const 지금 = Date.now();
-        const 층 = 장부().계정.filter((a) => !!a.예비 === 예비여부 && !시도한.has(a.이름) && !a.로그인필요);
+        const 장 = 장부();
+        if (장.손상) return null;
+        const 성역메일 = 성역메일집합(장);
+        const 층 = 장.계정.filter((a) => !굽기제외인가(a, 성역메일) && !!a.예비 === 예비여부 && !시도한.has(a.이름) && !a.로그인필요);
         const 열린 = 층.find((a) => !(a.막힘까지 > 지금));
         if (열린) return (예비여부 && 열린보조(시도한)) || 열린;
         const a = 층.find((x) => !재확인함.has(x.이름) && x.막힘까지 > 지금);
@@ -371,13 +399,19 @@ async function 다음계정(시도한, 재확인함) {
         const 앞막힘 = a.막힘까지, 앞막힌때 = a.막힌때 ?? null;
         if (!(await 한도열렸나(a.이름))) continue;
         if (!묵은막힘지우기(a.이름, 앞막힘, 앞막힌때)) continue;
-        process.stderr.write(`[codex계정] ${a.이름}(${메일가림(a.메일)}) 묵은 막힘 해제 — 실시간 한도가 열려 다시 쓴다\n`);
+        /* 재확인 대기 중 다른 프로세스가 검수전용·로그인필요로 바꿨으면 반환하지 않고 최신 장부 기준으로 다시 고른다 */
+        const 최신장 = 장부();
+        if (최신장.손상) return null;
+        const 최신성역메일 = 성역메일집합(최신장);
+        const 최신a = 최신장.계정.find((x) => x.이름 === a.이름);
+        if (!최신a || 굽기제외인가(최신a, 최신성역메일) || 최신a.로그인필요) continue;
+        process.stderr.write(`[codex계정] ${최신a.이름}(${메일가림(최신a.메일)}) 묵은 막힘 해제 — 실시간 한도가 열려 다시 쓴다\n`);
         const 보조 = 예비여부 ? 열린보조(시도한) : null;
         if (보조) {
           process.stderr.write(`[codex계정] 그사이 보조 ${보조.이름}(${메일가림(보조.메일)})의 막힘이 풀려 예비보다 먼저 쓴다\n`);
           return 보조;
         }
-        return { ...a, 막힘까지: null };
+        return { ...최신a, 막힘까지: null };
       }
     }
     if (!다시보기함) return null;
@@ -386,7 +420,12 @@ async function 다음계정(시도한, 재확인함) {
 
 async function 굽기(args) {
   const 입력 = await 표준입력();
-  if (!장부().계정.length) {
+  const 첫장부 = 장부();
+  if (첫장부.손상) {
+    process.stderr.write(`[codex계정] 굽기 장부(${장부경로})를 읽지 못했다(손상) — 안전을 위해 본 계정(~/.codex)으로 넘어가지 않고 종료한다.\n`);
+    return 계정없음;
+  }
+  if (!첫장부.계정.length) {
     process.stderr.write('[codex계정] 굽기 계정이 아직 없다 — 본 계정으로 부른다(--추가로 계정을 더한다)\n');
     return (await 실행(null, ['exec', ...args], 입력)).code ?? 1;
   }
@@ -395,10 +434,16 @@ async function 굽기(args) {
     const 후보 = await 다음계정(시도한, 재확인함);
     if (!후보) {
       const 지금 = Date.now();
-      const 순서 = [...장부().계정].sort((a, b) => !!a.예비 - !!b.예비);
-      const 줄들 = 순서.map((a) => `  ${a.이름} ${메일가림(a.메일)}${a.예비 ? '(예비)' : ''} — ${a.로그인필요 ? '로그인 필요' : a.막힘까지 > 지금 ? `${시각(a.막힘까지)}에 풀림` : '이번에 실패'}`);
+      const 최신장 = 장부();
+      const 성역메일 = 성역메일집합(최신장);
+      const 전체 = [...최신장.계정].sort((a, b) => !!굽기제외인가(a, 성역메일) - !!굽기제외인가(b, 성역메일) || !!a.예비 - !!b.예비);
+      const 굽기대상 = 전체.filter((a) => !굽기제외인가(a, 성역메일));
+      const 줄들 = 전체.map((a) => {
+        const 성역임 = 굽기제외인가(a, 성역메일);
+        return `  ${a.이름} ${메일가림(a.메일)}${성역임 ? '(검수전용·제외)' : a.예비 ? '(예비)' : ''} — ${성역임 ? '핵심 검수 전용 성역(굽기 제외)' : a.로그인필요 ? '로그인 필요' : a.막힘까지 > 지금 ? `${시각(a.막힘까지)}에 풀림` : '이번에 실패'}`;
+      });
       /* 부르는 쪽(lib/뜻검사GPT.js)은 「모두 한도」일 때만 API 크레딧으로 잇는다 — 로그인 필요 · 한도 밖 실패가 섞이면 그렇다고 밝힌다(12-03 GA1) */
-      const 모두한도 = 순서.length > 0 && 순서.every((a) => !a.로그인필요 && a.막힘까지 > 지금);
+      const 모두한도 = 굽기대상.length > 0 && 굽기대상.every((a) => !a.로그인필요 && a.막힘까지 > 지금);
       process.stderr.write(`[codex계정] 쓸 수 있는 굽기 계정이 없다(${모두한도 ? '모두 한도' : '로그인 필요·실패 포함'}). 본 계정 폴더(~/.codex)로는 넘어가지 않는다.\n${줄들.join('\n')}\n`);
       return 계정없음;
     }
@@ -425,7 +470,9 @@ async function 굽기(args) {
 }
 
 async function 추가(이름) {
-  const 있는 = 장부().계정;
+  const 기존장 = 장부();
+  if (기존장.손상) throw new Error('계정 장부(계정.json)가 손상되어 추가할 수 없다 — 먼저 파일을 확인한다');
+  const 있는 = 기존장.계정;
   if (!이름) {
     let n = 1;
     while (있는.some((a) => a.이름 === `bake${n}`)) n++;
@@ -443,6 +490,10 @@ async function 추가(이름) {
     }
     fs.writeFileSync(설정, 줄들.join('\n') + '\n', 'utf8');
   }
+  // 기존 계정을 재로그인하기 전에 먼저 선택 대상에서 제외해, 로그인 도중 실패·account/read 타임아웃 시 바뀐 토큰으로 옛 메일 항목이 재사용되는 틈을 막는다.
+  if (있는.some((a) => a.이름 === 이름)) {
+    계정고치기(이름, { 로그인필요: true });
+  }
   console.log(`[codex계정] ${이름} 로그인을 시작한다. 브라우저가 열리면 굽기에 쓸 계정으로 로그인한다.`);
   console.log('  브라우저에 이미 다른 GPT 계정이 로그인돼 있으면 그 계정으로 붙는다 — 아래 주소를 크롬 시크릿 창에 붙여 넣는 편이 안전하다.\n');
   const r = await 실행(이름, ['login'], null);
@@ -451,7 +502,9 @@ async function 추가(이름) {
   const 메일 = 계정?.account?.email;
   if (!메일) throw new Error('로그인 뒤 계정을 읽지 못했다 — 다시 시도한다');
   const [본] = await 묻기(null, [계정읽기]);
-  const 겹침 = 본?.account?.email === 메일 ? '본 계정' : 있는.find((a) => a.이름 !== 이름 && a.메일 === 메일)?.이름;
+  const 겹침 = 본?.account?.email?.toLowerCase() === 메일.toLowerCase()
+    ? '본 계정'
+    : 있는.find((a) => a.이름 !== 이름 && a.메일 && a.메일.toLowerCase() === 메일.toLowerCase())?.이름;
   if (겹침) {
     const 예비안내 = 겹침 === '본 계정' ? `\n  맨 마지막 예비로 쓰려면: node tools/codex계정.js --예비 ${이름}` : '';
     console.log(`\n[codex계정] ${메일}은 ${겹침}과 같은 계정이다. 돌림에 넣지 않았다 — 시크릿 창에서 다른 계정으로: node tools/codex계정.js --추가 ${이름}${예비안내}`);
@@ -475,13 +528,28 @@ async function 예비(이름) {
   return 0;
 }
 
+/** 핵심 검수·아스트라 전용 성역으로 격리(굽기 exec에서 절대 쓰지 않는다). 둘째 인자 '해제'로 풀 수 있다. */
+async function 검수전용설정(이름, 모드) {
+  if (!이름 || !이름꼴.test(이름)) throw new Error(`장부에 있는 계정 이름을 준다: ${이름 || '(없음)'}`);
+  const j = 장부();
+  if (j.손상) throw new Error('계정 장부(계정.json)가 손상되어 읽지 못했다 — 먼저 파일을 확인한다');
+  const 있음 = j.계정.find((a) => a.이름 === 이름);
+  if (!있음) throw new Error(`장부에 ${이름} 계정이 없다 — 먼저 --추가 또는 --예비로 등록한다`);
+  const 켜기 = 모드 !== '해제';
+  계정고치기(이름, { 검수전용: 켜기 });
+  console.log(`[codex계정] ${이름} (${메일가림(있음.메일) || '메일 모름'}) → ${켜기 ? '검수전용(핵심 검수·아스트라 성역 · 굽기 제외)' : '검수전용 해제'}.`);
+  return 0;
+}
+
 async function 목록() {
-  const { 계정 } = 장부();
+  const j = 장부();
+  if (j.손상) throw new Error('계정 장부(계정.json)가 손상되어 읽지 못했다 — 먼저 파일을 확인한다');
+  const { 계정 } = j;
   if (!계정.length) {
     console.log('굽기 계정이 없다 — node tools/codex계정.js --추가');
     return 0;
   }
-  for (const a of [...계정].sort((x, y) => !!x.예비 - !!y.예비)) {
+  for (const a of [...계정].sort((x, y) => !!x.검수전용 - !!y.검수전용 || !!x.예비 - !!y.예비)) {
     /* 묻기 전에 읽은 막힘 — 기다리는 사이 굽기가 새 막힘을 적었으면 지우지 않는다(GA4) */
     const 앞막힘 = a.막힘까지, 앞막힌때 = a.막힌때 ?? null;
     const [정보, 한도] = await 묻기(a.이름, [계정읽기, 한도읽기]);
@@ -500,7 +568,8 @@ async function 목록() {
       }
     }
     const 막힘 = 막힘까지 > Date.now() ? ` · 막힘 ${시각(막힘까지)}까지` : '';
-    console.log(`${a.이름}${a.예비 ? '(예비)' : ''}  ${메일 || '로그인 필요'}  ${정보?.account?.planType || a.요금제 || ''}  ${메일 ? 주간 : ''}${막힘}${해제}`);
+    const 꼬리표 = a.검수전용 ? '(검수전용)' : a.예비 ? '(예비)' : '';
+    console.log(`${a.이름}${꼬리표}  ${메일 || '로그인 필요'}  ${정보?.account?.planType || a.요금제 || ''}  ${메일 ? 주간 : ''}${막힘}${해제}`);
   }
   return 0;
 }
@@ -509,12 +578,13 @@ async function main(argv) {
   if (argv[0] === 'exec') return 굽기(argv.slice(1));
   if (argv[0] === '--추가') return 추가(argv[1]);
   if (argv[0] === '--예비') return 예비(argv[1]);
+  if (argv[0] === '--검수전용') return 검수전용설정(argv[1], argv[2]);
   if (!argv.length) return 목록();
-  console.error('사용: node tools/codex계정.js [--추가 [이름] | --예비 <이름> | exec <codex exec 인자…>]');
+  console.error('사용: node tools/codex계정.js [--추가 [이름] | --예비 <이름> | --검수전용 <이름> [해제] | exec <codex exec 인자…>]');
   return 2;
 }
 
-module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 묻기, 메일가림, 구독에서뺄키, 구독키지우기, 한도판정, 한도열렸나 };
+module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 묻기, 메일가림, 구독에서뺄키, 구독키지우기, 한도판정, 한도열렸나, 장부읽기: 장부, 실제자리 };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(

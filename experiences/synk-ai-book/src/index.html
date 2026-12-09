@@ -19,6 +19,9 @@
 <meta property="og:description" content="{{UI.description}}">
 <meta property="og:url" content="{{LOCALE.canonical}}">
 <meta property="og:locale" content="{{OG_LOCALE}}">
+<meta property="og:image" content="https://synk.im/assets/v13/og/ai-book.jpg?v=5f6767bd97">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
 <!-- 서체는 정본(docs/브랜드_폰트)을 book.css의 @font-face로 싣는다. 빌드가 fonts/로 복사하고 주소를 바꾼다. 바깥 CDN은 부르지 않는다.
      이 틀 하나로 세 언어판(ko · en · mn)을 짓는다. en · mn 페이지는 한 칸 아래(/ai/book/en/)에 있어 빌드가 공용 자산 주소에 ../를 붙인다.
@@ -47,6 +50,7 @@
       <button type="button" class="b-cta" data-open-checkout data-qa="hero-buy">{{COPY.cta}}</button>
       <p class="b-cta-note">{{COPY.ctaNote}}</p>
       <p class="b-cta-sub">{{COPY.ctaSub}}</p>
+      {{HERO_STORES}}
     </div>
     <figure class="b-stage"><span class="b-book"><img class="obs" src="assets/book_obsidian.webp" alt="{{UI.coverAlt}}" width="900" height="1033" fetchpriority="high"><i class="b-pages" aria-hidden="true"></i></span></figure>
   </section>
@@ -117,6 +121,7 @@
         <p class="b-lead">{{COPY.ctaNote}}</p>
         <button type="button" class="b-cta" data-open-checkout data-qa="foot-buy">{{COPY.cta}}</button>
         <p class="b-cta-sub">{{COPY.ctaSub}}</p>
+        {{EXTERNAL_STORES}}
         <p class="b-reader" data-qa="reader-note">{{UI.readerNote}} <a href="{{UI.webbookUrl}}" rel="noopener noreferrer">{{UI.readerLink}}</a></p>
       </div>
     </div>

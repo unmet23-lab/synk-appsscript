@@ -64,7 +64,7 @@
     return '<div class="cal" role="img" aria-label="다음 회의 날짜를 할 일의 기한으로 착각하는 예시"><div><b>메모에 적힌 것</b>설문 초안은 민호가. 마감은 안 정함. 다음 회의는 9월 25일.</div><div class="bad"><b>AI가 잘못 채우기 쉬운 것</b>설문 초안 · 민호 · 9월 25일까지 ← 기록에 없는 기한이에요</div></div>';
   }
   function repeat() {
-    return '<div class="lanes" role="img" aria-label="처음에는 요청문과 기록을 함께 보내고, 규칙을 저장한 뒤에는 한 줄과 기록만 보낸다"><div class="lane"><b>처음 한 번</b><div class="flow"><span class="node">요청문</span><span class="arr">+</span><span class="node">회의 기록</span><span class="arr">→</span><span class="node hot">회의록</span></div></div><div class="lane"><b>규칙 저장 뒤</b><div class="flow"><span class="node">“이번 회의도 정리해줘”</span><span class="arr">+</span><span class="node">새 기록</span><span class="arr">→</span><span class="node hot">같은 형식</span></div></div></div>';
+    return '<div class="lanes" role="img" aria-label="처음에는 프롬프트와 기록을 함께 보내고, 규칙을 저장한 뒤에는 한 줄과 기록만 보낸다"><div class="lane"><b>처음 한 번</b><div class="flow"><span class="node">프롬프트</span><span class="arr">+</span><span class="node">회의 기록</span><span class="arr">→</span><span class="node hot">회의록</span></div></div><div class="lane"><b>규칙 저장 뒤</b><div class="flow"><span class="node">“이번 회의도 정리해줘”</span><span class="arr">+</span><span class="node">새 기록</span><span class="arr">→</span><span class="node hot">같은 형식</span></div></div></div>';
   }
   function names() {
     return '<div class="pool mem" role="img" aria-label="ChatGPT와 Claude는 프로젝트, Gemini는 스킬이라는 이름으로 규칙을 저장한다"><div class="p"><b class="kr">ChatGPT·Claude</b><div class="row"><span>프로젝트</span><span class="alt">지침</span></div></div><div class="p"><b class="kr">Gemini</b><div class="row"><span>스킬</span><span class="alt">요청 사항</span></div></div></div>';
@@ -113,10 +113,10 @@
       `synkbrief 활용 · 회의 기록 맞춤 정리 (${content.checked} 기준)`,
       rec.headline.title, rec.headline.sub, '',
       '[나의 정리 순서]', ...rec.flow.map((x, i) => `${i + 1}. ${x.t}${x.d ? ` — ${x.d}` : ''}`), '',
-      '[처음 정리할 때 보낼 요청문]', rec.prompts.first, '',
+      '[처음 정리할 때 보낼 프롬프트]', rec.prompts.first, '',
     ];
     if (rec.save.recommend) lines.push(`[${rec.save.where}에 저장할 규칙]`, rec.prompts.rules, '', '[저장하는 곳]', ...rec.save.steps.map((x, i) => `${i + 1}. ${x.t}`), ...[rec.save.miss, rec.save.note].filter(Boolean).map(x => `※ ${x.t}`), '', '[다음 회의 때]', rec.prompts.next, '');
-    if (rec.prompts.share) lines.push('[보낼 글로 바꾸는 요청문]', rec.prompts.share, '');
+    if (rec.prompts.share) lines.push('[공유용 글로 바꾸는 프롬프트]', rec.prompts.share, '');
     lines.push('[내 상황에 맞춘 설정]', ...rec.cards.map(c => `- ${c.k}: ${c.v}${c.s ? ` (${c.s})` : ''}`), '');
     lines.push('[나에게 필요한 팁]', ...rec.tips.filter(id => tips[id]).flatMap(id => [`· ${tips[id].title}`, ...tips[id].body.map(b => `  ${b}`)]), '');
     lines.push('[보내기 전에 확인할 것]', ...rec.checklist.map(c => `[ ] ${c.t}: ${c.d}`), '', `영상 속 11쪽 PDF: https://synk.im/brief/meeting/${content.guidePdf}`, `다시 보기: https://synk.im/brief/meeting/`);
@@ -152,8 +152,8 @@
     // 저장하는 곳 아래 줄: 메뉴가 안 보일 때 할 일(miss, 예: 회사·학교 계정의 Gems) → 알아 둘 것(note).
     const saveNote = x => (x ? `<p class="s save-note">${keepDots(x.t)}${badge(x.src)}</p>` : '');
     const saveBox = rec.save.recommend ? `${copyBox('rules', `${rec.save.where}에 한 번 저장할 규칙`, rec.prompts.rules, '규칙 복사', false, 260)}<div class="formbox save-where"><figure class="save-art cut" aria-hidden="true">${art('save', '')}</figure><p class="eyebrow">저장하는 곳 · ${esc(rec.ai.label)}</p><ol class="plain">${rec.save.steps.map(x => `<li>${keepDots(x.t)}${badge(x.src)}</li>`).join('')}</ol>${saveNote(rec.save.miss)}${saveNote(rec.save.note)}</div>${copyBox('next', '다음 회의 때 보낼 한 줄', rec.prompts.next, '한 줄 복사', false, 110)}` : '';
-    const shareBox = rec.prompts.share ? copyBox('share', rec.shareLabel, rec.prompts.share, '요청문 복사', false, 200) : '';
-    const take = `<section class="block">${H('가져가기')}<p class="sub">${keepDots(rec.takeSub)}</p>${copyBox('first', '처음 정리할 때 보낼 요청문', rec.prompts.first, '요청문 복사', true, 300)}${saveBox}${shareBox}</section>`;
+    const shareBox = rec.prompts.share ? copyBox('share', rec.shareLabel, rec.prompts.share, '프롬프트 복사', false, 200) : '';
+    const take = `<section class="block">${H('가져가기')}<p class="sub">${keepDots(rec.takeSub)}</p>${copyBox('first', '처음 정리할 때 보낼 프롬프트', rec.prompts.first, '프롬프트 복사', true, 300)}${saveBox}${shareBox}</section>`;
 
     const cards = `<section class="block">${H('내 상황에 맞춘 설정')}<p class="sub">왜 이렇게 했는지와, 신경 쓰지 않아도 되는 것까지 함께 적었어요.</p><div class="specs">${rec.cards.map(c => cardHtml(c, layout)).join('')}</div></section>`;
 
@@ -171,12 +171,12 @@
     const tipBank = content.TIPS || {};
     for (const id of rec.tips) for (const s of (tipBank[id] || {}).src || []) used.add(s);
     const srcList = Object.entries(content.SOURCES).filter(([id]) => used.has(id) || id === 'synk');
-    const sourcesBox = `<details class="sources"${deep ? ' open' : ''}><summary>출처와 기준 (${esc(content.checked)} 확인)</summary><ul>${srcList.map(([, s]) => `<li><span class="src ${esc(s.kind)}">${KIND_TEXT[s.kind]}</span> ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul><p style="font-size:14px;color:var(--muted)">회의 내용은 이 화면에 입력하지 않아요. 요청문은 이 화면 안에서 규칙으로 만들고, 실제 정리는 여러분이 쓰는 AI에서 해요. AI 앱의 메뉴 이름은 화면 언어와 업데이트에 따라 조금 다를 수 있어요.</p></details>`;
+    const sourcesBox = `<details class="sources"${deep ? ' open' : ''}><summary>출처와 기준 (${esc(content.checked)} 확인)</summary><ul>${srcList.map(([, s]) => `<li><span class="src ${esc(s.kind)}">${KIND_TEXT[s.kind]}</span> ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : esc(s.label)}</li>`).join('')}</ul><p style="font-size:14px;color:var(--muted)">회의 내용은 이 화면에 입력하지 않아요. 이 화면에서는 선택한 조건에 맞춰 프롬프트만 만들고, 실제 회의록 정리는 여러분이 쓰는 AI에서 진행해요. AI 앱의 메뉴 이름은 언어 설정과 업데이트에 따라 조금씩 다를 수 있어요.</p></details>`;
 
     const editable = content.steps.filter(s => !s.when || s.when(ctx.answers)).map(s => `<button type="button" class="glass chip" data-action="edit:${esc(s.id)}">${esc(s.short || s.eyebrow || s.title)}</button>`).join('');
-    const edit = `<section class="block no-print">${H('답 바꿔 보기')}<p class="sub">하나만 바꿔도 요청문과 순서가 다시 만들어져요.</p><div class="take">${editable}</div></section>`;
+    const edit = `<section class="block no-print">${H('답 바꿔 보기')}<p class="sub">항목을 하나만 바꿔도 프롬프트와 안내 순서가 바로 업데이트돼요.</p><div class="take">${editable}</div></section>`;
 
-    const html = `<article class="result r-tool"><header class="r-top"><p class="rec"><span class="sticker">${esc(content.checked.replace(/-/g, '.'))} 확인</span><span>${esc(content.series)} · 나의 회의 정리법</span></p><h1 id="q" tabindex="-1">${marked(rec.headline.title, ['다음부턴 한 줄로', '요청문 하나면', '시크릿 채팅', '임시 채팅'])}</h1><p>${keepDots(rec.headline.sub)}</p>${because ? `<p class="because">${esc(because)}</p>` : ''}<figure class="shot cut" aria-hidden="true">${art('result', '')}</figure></header><div class="layout"><span>보기</span><div class="seg" role="radiogroup" aria-label="결과 분량">${seg}</div></div>${warns}${flow}${take}${cards}${tipsHtml}${checklist}${practice}${saveRow}${fb}${edit}${sourcesBox}<div class="nav no-print"><button type="button" class="btn ghost" data-action="restart">처음부터 다시</button></div><div class="dock no-print" role="group" aria-label="바로 쓰기"><button type="button" class="btn primary" data-proxy="copy:first">요청문 복사</button><button type="button" class="btn soft" data-proxy="share">내 결과 링크</button></div></article>`;
+    const html = `<article class="result r-tool"><header class="r-top"><p class="rec"><span class="sticker">${esc(content.checked.replace(/-/g, '.'))} 확인</span><span>${esc(content.series)} · 나의 회의 정리법</span></p><h1 id="q" tabindex="-1">${marked(rec.headline.title, ['다음부턴 한 줄로', '프롬프트 하나면', '시크릿 채팅', '임시 채팅'])}</h1><p>${keepDots(rec.headline.sub)}</p>${because ? `<p class="because">${esc(because)}</p>` : ''}<figure class="shot cut" aria-hidden="true">${art('result', '')}</figure></header><div class="layout"><span>보기</span><div class="seg" role="radiogroup" aria-label="결과 분량">${seg}</div></div>${warns}${flow}${take}${cards}${tipsHtml}${checklist}${practice}${saveRow}${fb}${edit}${sourcesBox}<div class="nav no-print"><button type="button" class="btn ghost" data-action="restart">처음부터 다시</button></div><div class="dock no-print" role="group" aria-label="바로 쓰기"><button type="button" class="btn primary" data-proxy="copy:first">프롬프트 복사</button><button type="button" class="btn soft" data-proxy="share">내 결과 링크</button></div></article>`;
     const texts = { first: rec.prompts.first, rules: rec.prompts.rules, next: rec.prompts.next, share: rec.prompts.share, practice: content.practiceMemo, all: summaryText(rec, content) };
     return { html, texts };
   }

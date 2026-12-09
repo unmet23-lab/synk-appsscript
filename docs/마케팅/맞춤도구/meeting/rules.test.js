@@ -90,7 +90,7 @@ test('AI가 없으면: 10분 이하 녹음만 → Gemini, 긴 기록 → Claude,
   const audio = run({ record: ['audio'], audio: { device: 'galaxy', mins: 'u10' }, ai: { app: 'none', plan: 'free' } });
   assert.equal(audio.ai.app, 'gemini');
   assert.match(audio.prompts.first, /첨부한 녹음을 먼저 받아 적은 뒤/);
-  assert.equal(audio.flow[0].t, 'Gemini 새 채팅에 요청문을 붙이고 녹음 파일을 첨부해 보내기');
+  assert.equal(audio.flow[0].t, 'Gemini 새 채팅에 프롬프트를 붙여 넣고 녹음 파일 첨부해 보내기');
   assert.equal(run({ length: 'long', ai: { app: 'none', plan: 'free' } }).ai.app, 'claude');
   const plain = run({ ai: { app: 'none', plan: 'free' } });
   assert.equal(plain.ai.app, 'chatgpt');

@@ -4,8 +4,8 @@
 
 ## 가동 자산
 
-- `synk.im/studio/`: 광고와 영상을 맡기려는 손님의 입구다. 의뢰와 작업 소식은 손님 방에서 주고받는다.
-- `synk.im/studio/fit/`: 의뢰 전에 60초 안에 업종별 광고 형태, 예상 정가 범위, 주의 규정, 바로 쓰는 한 장 준비 메모를 받아 보는 공개 자가 진단 화면이다([261204-MARKETING-ad-fit-check](../판/261204-MARKETING-ad-fit-check.md)).
+- `synk.im/studio/`: 광고와 영상을 맡기려는 손님의 입구다. 의뢰와 작업 소식은 손님 방에서 주고받는다. 2026-12-09(Wave 4)에 업종 4종 광고 전후 비교 쇼케이스(`#before-after`, `/entertainment/marketing/` 직결)와 `Service`·`FAQPage` JSON-LD를 반영했다.
+- `synk.im/diagnosis/` · `synk.im/studio/fit/`: 무로그인 60초 통합 진단(`/diagnosis/`)에서 아카데미(`/ai/`), SHIFT(`/shift/solio/`), 마케팅(`/studio/fit/`) 세 경로 모두 `#handoff=` 1회 소비로 조건을 자동 승계하고, 준비서 상담 메일(`mailto:` 1,900자 이하)과 무료 광고 진단서까지 잇는다([261204-MARKETING-ad-fit-check](../판/261204-MARKETING-ad-fit-check.md)).
 - 광고에 쓰는 인물은 [ARTIST 자산](ARTIST.md)의 PULSE AI 모델이고, 영상은 [CONTENTS 자산](CONTENTS.md)의 제작 절차로 만든다.
 
 ## 재는 길
@@ -14,6 +14,6 @@
 
 ## 약점
 
-- **① 성과를 눈으로 견줄 곳이 없다.** 업종마다 광고 전과 후를 직접 넘겨 보는 쇼케이스가 없다.
+- **① 성과를 눈으로 견줄 곳이 없다.** (1차 풀림 2026-12-09 Wave 4) `synk.im/studio/#before-after`에 업종 4종 광고 전후 비교 쇼케이스를 공개하고 `/entertainment/marketing/`에서 바로 연결했다. 실고객 집행 전후 수치 사례 누적은 후속 과제다.
 - **② 묻기 전에 혼자 알아볼 도구가 없다.** 1차 자가 진단(`synk.im/studio/fit/`)을 12-04에 공개해 14일 실측을 시작했다(방문 30회 · 복사 전환율 20% 검증 중).
-- **③ 전사 마케팅 자동화 퍼널이 없다.** 무료 진단서 · 리드 마그넷으로 들어온 사람에게 이메일 온보딩, 댓글 · DM 자동화, 자동 후속 제안을 잇는 판매 전환 퍼널이 없고, AI 검색 노출(GEO)과 프로그래매틱 SEO 자동화, 제품 안 바이럴 공유 루프(PLG) · 어필리에이트 발굴도 아직 없다. 엔터 5부서와 SHIFT 3축의 가입 · 결제 전환을 숫자로 끌어올릴 길이 비어 있다.
+- **③ 전사 마케팅 자동화 퍼널이 없다.** (1차 착수 2026-12-09 Wave 4) 60초 통합 진단(`/diagnosis/`)의 3경로(`/studio/fit/` · `/ai/` · `/shift/solio/`) `#handoff=` 1회 소비 자동 승계, 준비서 상담 메일, 핵심 5쪽 `schema.org` JSON-LD(GEO/SEO)를 라이브 공개했다. 이메일 온보딩, 댓글 · DM 자동화, 프로그래매틱 SEO, 제품 안 바이럴 공유 루프(PLG) · 어필리에이트 발굴은 후속 과제다.

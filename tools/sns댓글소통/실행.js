@@ -43,7 +43,42 @@ const 몽골이름문구 = Object.freeze([
   (r) => `${몽골이름표시(r)} ✍️ Хангылаар маш эвтэйхэн харагдаж байна.`,
   (r) => `${몽골이름표시(r)} 😊 Энэ дуудлагаараа солонгосоор их гоё сонсогддог.`,
   (r) => `${몽골이름표시(r)} ✨ Дарааллыг нь дагаад дэвтэртээ туршаад үзээрэй.`,
+  (r) => `${몽골이름표시(r)} 💛 Дуудлага нь зөөлөн, их хөөрхөн нэр байна.`,
+  (r) => `Хөөх, гоё нэр байна! ${몽골이름표시(r)} гэж бичнэ шүү 😊`,
+  (r) => `${몽골이름표시(r)} гээд уншихад яг таардаг юм. Өөрөө нэг бичиж үзээрэй!`,
+  (r) => `${몽골이름표시(r)} 📝 Нэрээ үлдээсэнд баярлалаа, тэмдэглэлдээ авлаа.`,
+  (r) => `Солонгос үсгээр бол ${몽골이름표시(r)} болно шүү 🌿`,
+  (r) => `${몽골이름표시(r)}, үе үеэр нь салгаад бичвэл бүр амархан санагдана.`,
+  (r) => `Нэр чинь хангылаар их цэвэрхэн буудаг юм байна, ${몽골이름표시(r)} ✨`,
+  (r) => `${몽골이름표시(r)} 🙌 Зураас бүрийг нь аажуухан дагаад бичээд үзээрэй.`,
+  (r) => `Их сонсголонтой нэр байна шүү. ${몽골이름표시(r)} гэж бичдэг юм.`,
+  (r) => `${몽골이름표시(r)} 🌸 Солонгост танилцуулахдаа ингэж бичиж өгвөл шууд ойлгоно.`,
+  (r) => `Бэлэн боллоо! ${몽골이름표시(r)} ✍️ Гоё бичээд үзээрэй.`,
+  (r) => `${몽골이름표시(r)} 💛 Хангыл үсгээр бичихэд нэг л дулаахан харагдаж байна.`,
+  (r) => `Энэ нэрийг хангылаар бичвэл ${몽골이름표시(r)} болдог шүү.`,
+  (r) => `${몽골이름표시(r)} 😊 Чангаар нэг дуудаж үзээрэй, өөрийнх чинь нэртэй яг ойрхон сонсогдоно.`,
+  (r) => `Нэрээ бичсэнд баярлалаа! ${몽골이름표시(r)} 🌿 Гар бичмэлийн санаандаа нэмлээ.`,
+  (r) => `${몽골이름표시(r)} ✍️ Эхний үеэс нь эхлээд тайван бичвэл дорхноо сурчихна.`,
+  (r) => `Хангыл хэлбэр нь их эвтэйхэн юм аа, ${몽골이름표시(r)} 😊`,
+  (r) => `${몽골이름표시(r)} ✨ Солонгос дэвтэр дээрээ хамгийн түрүүнд бичээд үзээрэй.`,
+  (r) => `Ийм гоё нэрийг бичиж үзэх гоё шүү, ${몽골이름표시(r)} 💛`,
+  (r) => `${몽골이름표시(r)} гэж бичвэл солонгос хүмүүс шууд зөв дуудаж чадна.`,
 ]);
+// 각 템플릿의 고정 본문 지문(이름 표시 자리를 기준으로 나눈 정규화 조각 배열) — 이름이 문장 가운데 들어가는 템플릿도 정확히 중복을 가른다(12-09).
+const 몽골이름지문목록 = Object.freeze(몽골이름문구.map((fn) => {
+  const sample = fn({ 원래이름: '@@A@@', 이름: '@@A@@', 한글: '@@B@@', 후보: ['@@B@@'] });
+  return Object.freeze(sample.split(/@@A@@\s*→\s*@@B@@/).map((part) => 검증.normalize(part)).filter(Boolean));
+}));
+const 지문일치 = (normReply, parts) => {
+  if (!parts?.length) return false;
+  let pos = 0;
+  for (const part of parts) {
+    const idx = normReply.indexOf(part, pos);
+    if (idx < 0) return false;
+    pos = idx + part.length;
+  }
+  return true;
+};
 const 시간 = 3_600_000;
 /** 댓글 본문 지문(GC7) — deferred_safe 판정을 같은 본문에만 다시 쓴다 */
 const 본문해시 = (text) => crypto.createHash('sha256').update(String(text ?? '')).digest('hex').slice(0, 16);
@@ -181,9 +216,21 @@ function 이름요청키발급(state, existingId = null) {
 // GA3 · GA4 · GA11 · R7-GA3/GA4/GA7 — 시청자에게 이름을 남겨 달라는 요청·명령(어미 없는 үлдээ!/бич! 포함)·조건만 허용.
 // 「миний · түүний · найзынхаа」 같은 1·3인칭 소유격 서술과 과거형(харлаа · бичлээ · өгсөн)은 구조적으로 제외한다.
 const 이름게시물글_RE = /(?:(?:^|[^\p{L}])(?:таны\s+нэр(?:ийг|ээ)\s*[^\n]{0,25}(?:үлдээ(?:гээрэй|нэ\s*үү|ч)?|бич(?:ээрэй|ээч|нэ\s*үү|вэл)?|бичиж\s*өг(?:ье|нө|өөч|өөрэй))|(?<!(?:миний|чиний|түүний|тэрний|тэдний|найзын(?:хаа)?|аавын(?:хаа)?|ээжийн(?:хаа)?|багшийн)\s+)(?:нэрээ\s*[^\n]{0,25}(?:үлдээ(?:гээрэй|нэ\s*үү|ч)?|бич(?:ээрэй|ээч|нэ\s*үү|вэл)?)|нэрийг\s*[^\n]{0,25}(?:үлдээ(?:гээрэй|нэ\s*үү|ч)?|бич(?:ээрэй|ээч|нэ\s*үү|вэл))))(?![\p{L}])|(?:солонгос\s*үсгээр|хангылаар)\s*(?:бичвэл|бичиж\s*өг(?:ье|нө|өөч|өөрэй))(?![\p{L}])\s*[^\n]{0,20}(?:таны\s+нэр|нэрээ)|이름을\s*한글로|몽골\s*이름[^\n]*한글|몽골이름한글|손글씨\s*이름)/iu;
-const 이름안내답글_RE = /Нэрсийн\s*жагсаалтдаа|гар\s*бичмэлээр\s*хийх|Гоё\s*нэр\s*байна|Хангылаар\s*(?:яг\s*ингэж\s*бичигддэг|маш\s*эвтэйхэн)|Солонгос\s*найзууд\s*чинь\s*ингэж\s*дуудна|Солонгосоор\s*ингэж\s*бичдэг\s*шүү|Хадгалаад\s*аваад\s*өөрөө\s*бичээд|Энэ\s*дуудлагаараа\s*солонгосоор|Дарааллыг\s*нь\s*дагаад\s*дэвтэртээ|таны\s*нэр\s*хангылаар/i;
+const 이름안내답글_RE = /Нэрсийн\s*жагсаалтдаа|гар\s*бичмэлээр\s*хийх|Гоё\s*нэр\s*байна|таны\s*нэр\s*хангылаар|Нэрээ\s*(?:үлдээсэнд|бичсэнд)\s*баярлалаа|Нэр\s*чинь\s*хангылаар|Энэ\s*нэрийг\s*хангылаар|Гар\s*бичмэлийн\s*санаандаа/i;
+// GB5 · B1 · CB1 · GC2: 이름 낱말 없는 일반 한글 칭찬 표현이 일반 학습 게시물을 오판하지 않도록,
+// 이름 전용 정규식 밖의 30종 템플릿 지문은 실제 이름 변환 표기(「… → 한글」)가 함께 있을 때만 인정한다.
+const 이름안내답글인가 = (text) => {
+  const s = String(text || '');
+  if (이름안내답글_RE.test(s)) return true;
+  if (!/\S+\s*→\s*[가-힣]/.test(s)) return false;
+  const norm = 검증.normalize(s);
+  return 몽골이름지문목록.some((parts) => 지문일치(norm, parts));
+};
 const 게시물열쇠 = (row) => row?.post?.id || row?.post?.url || null;
 function 이름게시물인가(row, rows = [], cache = null) {
+  // 명시적 메타(nameRequestPost)가 있으면 최우선으로 따른다(12-09). 미지정일 때만 레거시 캡션·답글 추측으로 물러난다.
+  if (row?.post?.nameRequestPost === true) return true;
+  if (row?.post?.nameRequestPost === false) return false;
   if (이름게시물글_RE.test(`${row?.post?.title || ''}\n${row?.post?.text || ''}`)) return true;
   const pk = 게시물열쇠(row);
   if (!pk) return false;
@@ -191,7 +238,7 @@ function 이름게시물인가(row, rows = [], cache = null) {
   let n = 0;
   for (const r of rows) {
     if (게시물열쇠(r) !== pk || !(r.isOwnComment === true || r.isAccountReply === true)) continue;
-    if (이름안내답글_RE.test(String(r.text || ''))) n += 1;
+    if (이름안내답글인가(r.text)) n += 1;
     if (n >= 2) break;
   }
   if (cache) cache.set(pk, n >= 2);
@@ -201,7 +248,7 @@ function 이름게시물인가(row, rows = [], cache = null) {
 /**
  * lab-mn 몽골어 이름 요청 무LLM 결정적 답글 시도.
  * preFilterComment 이후(강제 에스컬레이션 · DM 소유 · 이미 답함 뒤)에만 부르며, 기존 품질 검사(checkReplyQuality)를
- * 반드시 통과한 문구만 채택한다. 10종 모두 떨어지거나 이름 요청이 아니면 null(기존 Claude 흐름으로 넘긴다).
+ * 반드시 통과한 문구만 채택한다. 최근 답글과 문구 지문이 겹치지 않는 템플릿을 먼저 고르고, 30종 모두 떨어지거나 이름 요청이 아니면 null.
  */
 function 몽골이름답글시도({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false } = {}) {
   if (persona?.id !== 'lab-mn') return null;
@@ -209,18 +256,28 @@ function 몽골이름답글시도({ persona, row, recentReplies = [], dmKeywords
   if (!res || res.허용 !== true) return null;
   const seed = Number.parseInt(String(keyHash || '0').slice(0, 8), 16);
   const start = Number.isFinite(seed) ? Math.abs(seed) % 몽골이름문구.length : 0;
+  const recentWindow = Number.isFinite(Number(config?.recentRepliesWindow)) && Number(config.recentRepliesWindow) > 0 ? Number(config.recentRepliesWindow) : 20;
+  const 최근정규 = (recentReplies || []).slice(0, recentWindow).map((t) => 검증.normalize(t));
   let chosen = null;
-  for (let i = 0; i < 몽골이름문구.length; i += 1) {
-    const text = 몽골이름문구[(start + i) % 몽골이름문구.length](res);
-    const q = 검증.checkReplyQuality(text, {
-      persona,
-      comment: { text: row?.text || '', author: row?.author || '' },
-      replyLanguage: 'mn',
-      recentReplies,
-      dmKeywords,
-      config,
-    });
-    if (q.ok) { chosen = text; break; }
+  for (const pass of ['fresh', 'fallback']) {
+    for (let i = 0; i < 몽골이름문구.length; i += 1) {
+      const idx = (start + i) % 몽골이름문구.length;
+      if (pass === 'fresh') {
+        const parts = 몽골이름지문목록[idx];
+        if (parts.length && 최근정규.some((r) => 지문일치(r, parts))) continue;
+      }
+      const text = 몽골이름문구[idx](res);
+      const q = 검증.checkReplyQuality(text, {
+        persona,
+        comment: { text: row?.text || '', author: row?.author || '' },
+        replyLanguage: 'mn',
+        recentReplies,
+        dmKeywords,
+        config,
+      });
+      if (q.ok) { chosen = text; break; }
+    }
+    if (chosen) break;
   }
   if (!chosen) return null;
   return {
@@ -490,11 +547,53 @@ async function run(opts, deps = {}) {
     const 이번채널 = new Map();
     let 생성수 = 0, 묵은초안수 = 0, 키소진 = false, 쓰기수 = 0;
     const 이름게시물캐시 = new Map();
-    // 이번 회차에 삭제 API가 속도 제한(429)을 돌려준 채널(GC13)
+    // 이번 회차에 삭제 · 공용 속도 제한 · 답글 전용 로컬 예산(60/시간)이 걸린 채널(GC13 · GB1 · GC4)
     const 삭제일시중지채널 = new Set();
-    // 연속 SNS 쓰기(답글 · 삭제) 사이 안전 간격 — 두 번째 쓰기부터 replyDelayMs(기본 1.5초) 쉰다(12-08)
-    const 쓰기간격 = async () => {
-      const ms = Number(cfg.replyDelayMs ?? 1500);
+    const 공용속도제한채널 = new Set();
+    const 답글예산소진채널 = new Set();
+    const 쓰로틀안내채널 = new Set();
+    const THROTTLE_RANK = { normal: 0, slow: 1, pause: 2 };
+    // CC3 · GC1: 회차 도중 쓰로틀 단계는 단조 상향만 허용하고(slow → normal 하향 금지), 같은 Meta 앱 그룹(metaAppGroup)에 공용 앱 사용량 승격을 전파한다.
+    const 쓰로틀올리기 = (target, level, usage) => {
+      if (!target || THROTTLE_RANK[level] === undefined) return;
+      const cur = THROTTLE_RANK[target.throttleLevel] ?? 0;
+      const next = THROTTLE_RANK[level];
+      if (next > cur) target.throttleLevel = level;
+      if (usage !== undefined && next >= cur) target.metaUsage = usage;
+    };
+    const 쓰로틀갱신 = (channel, metaThrottle) => {
+      if (!channel || !metaThrottle || typeof metaThrottle !== 'object') return;
+      쓰로틀올리기(channel, metaThrottle.level, metaThrottle.usage);
+      // GA4: 서버 응답이 appGroup 키를 명시하면(null 포함) 그대로 덮어써 재연결로 앱 그룹에서 빠진 채널이 옛 형제 채널을 오염시키지 않게 한다.
+      if (Object.hasOwn(metaThrottle, 'appGroup')) {
+        channel.metaAppGroup = typeof metaThrottle.appGroup === 'string' && metaThrottle.appGroup ? metaThrottle.appGroup : null;
+      }
+      const appGroup = channel.metaAppGroup || null;
+      const appLevel = THROTTLE_RANK[metaThrottle.appLevel] !== undefined
+        ? metaThrottle.appLevel
+        : (metaThrottle.usage?.source === 'app' && THROTTLE_RANK[metaThrottle.level] !== undefined ? metaThrottle.level : null);
+      const appUsage = metaThrottle.appUsage !== undefined ? metaThrottle.appUsage : (metaThrottle.usage?.source === 'app' ? metaThrottle.usage : undefined);
+      if (appGroup && appLevel && THROTTLE_RANK[appLevel] > 0) {
+        for (const sib of channels) {
+          if (sib.id !== channel.id && sib.metaAppGroup === appGroup) 쓰로틀올리기(sib, appLevel, appUsage);
+        }
+      }
+    };
+    const 쓰로틀메모 = (channel, level, cap = null) => {
+      const noteKey = channel ? `${channel.id}:${level}` : '';
+      if (!channel || 쓰로틀안내채널.has(noteKey)) return;
+      쓰로틀안내채널.add(noteKey);
+      const rawPct = channel.metaUsage?.pct;
+      const pctNum = rawPct != null && rawPct !== '' && Number.isFinite(Number(rawPct)) ? Math.round(Number(rawPct)) : null;
+      const pctValid = pctNum != null && ((level === 'pause' && pctNum >= 80) || (level === 'slow' && pctNum >= 60));
+      const pct = pctValid ? `${pctNum}%` : '높음';
+      if (level === 'pause') report.notes.push(`채널 ${channel.id} Meta 사용량(${pct})으로 자동 처리 일시 유예`);
+      else if (level === 'slow') report.notes.push(`채널 ${channel.id} Meta 사용량(${pct}) 감속 모드(회차당 ${cap}건)`);
+    };
+    // 연속 SNS 쓰기(답글 · 삭제) 사이 안전 간격 — 두 번째 쓰기부터 replyDelayMs(기본 1.5초, slow 시 2배) 쉰다(12-09)
+    const 쓰기간격 = async (channel = null) => {
+      const baseMs = Number(cfg.replyDelayMs ?? 1500);
+      const ms = channel?.throttleLevel === 'slow' ? baseMs * 2 : baseMs;
       if (쓰기수 > 0 && Number.isFinite(ms) && ms > 0) await sleep(ms);
       쓰기수 += 1;
     };
@@ -528,7 +627,7 @@ async function run(opts, deps = {}) {
     };
     const 최근답글 = (channelId) => Object.values(state.items)
       .filter((it) => it.channelId === channelId && it.replyText && ['sent', 'hold'].includes(it.status))
-      .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, cfg.recentRepliesWindow || 10).map((it) => it.replyText);
+      .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, cfg.recentRepliesWindow || 20).map((it) => it.replyText);
     const 키워드들 = (row, channel, persona) => {
       const s = new Set(검증.dmKeywordsFor(row, dmIndex));
       for (const id of [channel.accountId, ...(persona?.match?.accountIds || [])].filter(Boolean)) for (const k of dmIndex.keywordsByAccount?.get(id) || []) s.add(k);
@@ -610,8 +709,10 @@ async function run(opts, deps = {}) {
         return 의심(opts.mode !== 'run' ? 'shadow_draft' : !스팸삭제켬 ? 'spam_delete_off' : !persona?.autoEnabled ? 'auto_disabled' : 'cannot_delete');
       }
       if (ch.pausedUntil && Date.parse(ch.pausedUntil) > now) { 보고('defer', 'channel_paused'); return; }
-      // 이번 회차에 삭제 API가 429(속도 제한)를 돌려준 채널은 더 지우지 않고 미룬다(GC13)
-      if (삭제일시중지채널.has(row.channelId)) { 보고('defer', 'spam_delete_rate_limited'); return; }
+      const liveChannel = chanById.get(row.channelId);
+      if (opts.mode === 'run' && liveChannel?.throttleLevel === 'pause') { 쓰로틀메모(liveChannel, 'pause'); 보고('defer', 'meta_usage_throttled'); return; }
+      // 이번 회차에 삭제 제한이나 공용 Meta 속도 제한(429 · 쿨다운)이 걸린 채널은 더 지우지 않고 미룬다 — 답글 전용 로컬 예산(60/시간)은 스팸 삭제를 막지 않는다(GC13 · GB1 · GC4)
+      if (삭제일시중지채널.has(row.channelId) || 공용속도제한채널.has(row.channelId)) { 보고('defer', 'spam_delete_rate_limited'); return; }
       // 지난 회차가 삭제 요청 중(deleting)에 끊겼거나 결과를 모르면(deleting_unknown) 같은 요청 키로 다시 물어 서버 원장의 결과를 받는다
       const 이어묻기 = ['deleting', 'deleting_unknown'].includes(entry?.status) && typeof entry.attemptId === 'string' && entry.attemptId ? entry.attemptId : null;
       // GC4 — 이어묻기라도 그때 산입한 시각이 지금 시간창(ch.deletedAt)에 남아 있을 때만 한도 검사를 건너뛴다.
@@ -619,7 +720,7 @@ async function run(opts, deps = {}) {
       // GE7 — 결과모름(deleting_unknown)의 같은 키 재조회는 새 DELETE가 아니라 서버의 읽기 전용 확인이다 — 한도에 다시 넣지 않는다.
       const 이미이번시간산입 = Boolean(이어묻기 && (결과모름 || (entry.deleteLimitCountedAt && Number.isFinite(Date.parse(entry.deleteLimitCountedAt)) && now - Date.parse(entry.deleteLimitCountedAt) < 시간 && (ch.deletedAt || []).includes(entry.deleteLimitCountedAt))));
       if (!이미이번시간산입 && (ch.deletedAt || []).length >= (cfg.perChannelDeletePerHour || 30)) { 보고('defer', 'spam_delete_limit'); return; }
-      await 쓰기간격();
+      await 쓰기간격(liveChannel);
       // GB4 — 실제 삭제 호출 직전에 한도(ch.deletedAt)에 먼저 넣고 원장에 deleting을 원자 저장한다. 응답이 끊기거나 프로세스가 멈춰도
       // 이 삭제는 시간당 한도에 남는다(31번째 삭제 방지). 원격에 나가지 않은 것이 확실한 거절(보호 · 사전 4xx)만 되돌린다.
       let 산입시각 = null;
@@ -642,6 +743,7 @@ async function run(opts, deps = {}) {
         },
       });
       const iso = new Date(nowFn()).toISOString();
+      쓰로틀갱신(liveChannel, r.metaThrottle);
       if (r.outcome === 'deleted' || r.outcome === 'already_deleted') {
         // 이미 지워져 있던 건(원격 404)은 삭제 호출이 없었다 — 한도에는 실제로 지운 것만 센다
         if (r.outcome === 'already_deleted') 산입되돌리기();
@@ -655,6 +757,14 @@ async function run(opts, deps = {}) {
       }
       // 원격에 나가지 않은 것이 확실한 거절(사전 4xx · 삭제 경로 없음)만 한도에서 뺀다. unknown · 서버가 받은 뒤의 실패는 한도에 남긴다.
       if (r.preAttempt === true) 산입되돌리기();
+      // GB1 — 회차 도중 Meta 실시간 사용량이 80%를 넘어 차단(META_USAGE_THROTTLED)되면 이 채널을 즉시 유예로 전환하고 실패로 세지 않는다
+      if (r.outcome === 'failed' && r.errorCode === 'META_USAGE_THROTTLED') {
+        if (liveChannel) { liveChannel.throttleLevel = 'pause'; 쓰로틀메모(liveChannel, 'pause'); }
+        산입되돌리기();
+        if (entry) state.items[key] = entry; else delete state.items[key];
+        저장();
+        보고('defer', 'meta_usage_throttled'); return;
+      }
       // GC13 — 삭제 API 속도 제한(429)이면 이번 회차의 이 채널 삭제를 멈추고, 임시 deleting 원장을 되돌려 실패로 세지 않고 미룬다
       if (r.outcome === 'failed' && (r.httpStatus === 429 || /RATE_LIMIT|DAILY_LIMIT|HTTP_429/.test(String(r.errorCode || '')))) {
         삭제일시중지채널.add(row.channelId);
@@ -775,9 +885,21 @@ async function run(opts, deps = {}) {
       let 작성자한도 = false;
       let 채널한도 = null;
       if (opts.mode === 'run') {
-        // 채널 한도에 걸리면 생성 없이 바로 defer(다음 회차에 다시 본다, 12-08). 위험 댓글은 사전 분류가 이미 사람에게 넘겼다.
-        if ((이번채널.get(row.channelId) || 0) >= cfg.perRunPerChannel) 채널한도 = 'per_run_limit';
-        else if ((ch.sentAt || []).length >= cfg.perChannelPerHour) 채널한도 = 'per_hour_limit';
+        const basePerRun = Number.isFinite(Number(cfg.perRunPerChannel)) ? Number(cfg.perRunPerChannel) : 10;
+        const effectivePerRun = channel?.throttleLevel === 'slow'
+          ? (basePerRun > 0 ? Math.max(1, Math.floor(basePerRun / 2)) : 0)
+          : basePerRun;
+        // GB2 · GB3: pause 상태에서도 위험 댓글 분류 · 에스컬레이션은 멈추지 않고, 안전 답글과 스팸 삭제만 유예한다(0건 설정 보존).
+        if (channel?.throttleLevel === 'pause') {
+          쓰로틀메모(channel, 'pause');
+          채널한도 = 'meta_usage_throttled';
+        } else {
+          if (channel?.throttleLevel === 'slow') 쓰로틀메모(channel, 'slow', effectivePerRun);
+          if (공용속도제한채널.has(row.channelId)) 채널한도 = 'rate_limit_cooldown';
+          else if (답글예산소진채널.has(row.channelId)) 채널한도 = 'local_write_budget';
+          else if ((이번채널.get(row.channelId) || 0) >= effectivePerRun) 채널한도 = 'per_run_limit';
+          else if ((ch.sentAt || []).length >= cfg.perChannelPerHour) 채널한도 = 'per_hour_limit';
+        }
         // 작성자 한도에 걸려도 분류는 한다 — 긴급 에스컬레이션을 막지 않고, 일반 답글만 게시 없이 hold(GC6)
         작성자한도 = Boolean(authorKey) && (state.authors[authorKey] || []).length >= cfg.perAuthorPer24h;
       }
@@ -833,7 +955,7 @@ async function run(opts, deps = {}) {
       };
       if (창넘김()) { await 창넘김보류(); continue; }
       const 보류이름후보 = 이름결정 ? 이름후보항목만들기(row, g, entry?.nameRequestId || entry?.pendingNameCandidate?.keyHash) : null;
-      await 쓰기간격();
+      await 쓰기간격(channel);
       const sendResult = await 워크.sendReplySafely(client, row, g.replyText, {
         autoTriage: 분류('auto_replied', persona, { ...g, reasonKo: '' }),
         // 서버가 검증하는 동안에도 창 마감을 지키도록 마감 시각을 넘긴다 — 넘기면 409 REPLY_WINDOW_EXPIRED → older_than_window(GC6)
@@ -846,6 +968,7 @@ async function run(opts, deps = {}) {
         },
       });
       if (sendResult.outcome === 'not_sent' && sendResult.reason === 'older_than_window') { await 창넘김보류(); continue; }
+      쓰로틀갱신(channel, sendResult.metaThrottle);
       const iso = new Date(nowFn()).toISOString();
       // 한도 카운터와 익명 이름 후보를 메모리에서 먼저 올린 뒤 원장 항목과 함께 한 번에 원자 쓰기한다(GC9 · 중단 유실 방지)
       if (sendResult.outcome === 'sent') {
@@ -873,9 +996,27 @@ async function run(opts, deps = {}) {
       }
       // failed · not_sent — 정책 차단(368) · 반복 429는 채널을 24시간 쉰다
       const code = String(sendResult.errorCode || sendResult.reason || '');
+      // GB1 — 회차 도중 Meta 사용량 차단(META_USAGE_THROTTLED)은 실패 · 24시간 정지가 아니라 즉시 일시 유예로 전환한다
+      if (code === 'META_USAGE_THROTTLED') {
+        if (channel) { channel.throttleLevel = 'pause'; 쓰로틀메모(channel, 'pause'); }
+        if (entry) state.items[key] = entry; else delete state.items[key];
+        저장();
+        보고('defer', 'meta_usage_throttled'); continue;
+      }
       const 정책 = /\b368\b|POLICY|SPAM|BLOCK/i.test(`${code} ${sendResult.message || ''}`);
       const 한도 = /RATE_LIMIT|HTTP_429/.test(code) || sendResult.httpStatus === 429 || sendResult.status === 429;
-      if (한도) ch.rateLimitHits = [...(ch.rateLimitHits || []), iso];
+      // GB1 · GC4 · GA5 — 서버 로컬 쿨다운(retryAt)과 공용 읽기 예산(budgetScope: 'read')은 공용 제한으로, 답글 전용 쓰기 예산(60/시간)은 답글만 유예해 스팸 삭제를 막지 않는다
+      if (한도 && (sendResult.localCooldown === true || sendResult.localBudgetLimit === true)) {
+        if (sendResult.localCooldown === true || sendResult.budgetScope === 'read') 공용속도제한채널.add(row.channelId);
+        else 답글예산소진채널.add(row.channelId);
+        if (entry) state.items[key] = entry; else delete state.items[key];
+        저장();
+        보고('defer', sendResult.localCooldown === true ? 'rate_limit_cooldown' : 'local_write_budget'); continue;
+      }
+      if (한도) {
+        공용속도제한채널.add(row.channelId);
+        ch.rateLimitHits = [...(ch.rateLimitHits || []), iso];
+      }
       // Meta 368(정책 차단)이 COMMENT_UNAVAILABLE로 뭉쳐 올 수 있다 — 1시간 안에 연속 3번이면 정책 차단과 같이 쉰다(GC8)
       if (/COMMENT_UNAVAILABLE/i.test(code)) ch.unavailableHits = [...(ch.unavailableHits || []).filter((t) => nowFn() - Date.parse(t) < 시간), iso];
       else ch.unavailableHits = [];
@@ -952,4 +1093,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름답글시도, 이름후보내보내기, 이름게시물인가 };
+module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 이름후보내보내기, 이름게시물인가 };

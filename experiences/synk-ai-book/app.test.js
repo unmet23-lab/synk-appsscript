@@ -67,8 +67,8 @@ const NEON = {
   ctaSub: '부가세 포함, 유호 지음',
   inc: [
     ['84쪽', '전자책 PDF', 'B5 판형 고해상도 전자책. 실전 화면 캡처 5종과 도해 20종, 비교표 24종을 담았습니다.'],
-    ['12주', '매주 월요일 도구 추천 웹북', '직접 써 보고 지금 쓸 도구와 돈 아까운 도구, 바로 쓰는 예시를 매주 정리해 드립니다.'],
-    ['11종', '바로 쓰는 AI 작업 폴더', '압축을 풀면 바로 AI 작업 환경이 세팅되는 설정 파일 묶음입니다.'],
+    ['12주', '매주 월요일 도구 추천 웹북', '직접 써 보고 지금 쓸 도구와 돈 아까운 도구, 바로 쓰는 예시를 웹북과 솔리오 PC 앱 서재에서 매주 정리해 드립니다.'],
+    ['11종', '바로 쓰는 AI 작업 폴더', '압축을 풀거나 솔리오 PC 앱에서 한 번에 설치해 바로 AI 작업 환경을 세팅하는 설정 파일 묶음입니다.'],
   ],
   planTitle: '구성 선택',
   common: '공통 포함: 84쪽 전자책 PDF, 바로 쓰는 AI 작업 폴더 11종',
@@ -87,11 +87,11 @@ const NEON = {
   reservedTitle: '주문 예약이 접수되었습니다',
   reservedBody: 'PG 결제창 오픈 즉시 입력하신 메일로 결제 링크와 전자책 PDF, 작업 폴더 11종, 전용 웹북 비밀번호를 보내 드립니다.',
   paidTitle: '구매가 완료되었습니다',
-  paidBody: '전자책 PDF와 작업 폴더를 바로 내려받으실 수 있습니다. 전용 웹북 비밀번호는 메일과 솔리오 앱 서재에도 함께 기록됩니다.',
+  paidBody: '전자책 PDF와 작업 폴더를 바로 내려받으실 수 있습니다. 전용 웹북 비밀번호는 메일로도 보내 드리며, 솔리오 PC 앱 서재에 주문번호와 전용 웹북 비밀번호를 입력하면 11종 폴더 자동 설치와 솔리오 독자 특전 30일까지 여실 수 있습니다.',
   faq: [
     ['결제하면 무엇을 언제 받나요?', '결제가 완료되는 즉시 이 화면과 입력하신 이메일로 84쪽 전자책 PDF, 바로 쓰는 AI 작업 폴더 11종, 매주 월요일 갱신되는 전용 웹북 비밀번호를 받으실 수 있습니다.'],
     ['12주나 24주가 지나면 자동으로 다시 결제되나요?', '아니요. 일회성 구매이며 기간이 끝나도 자동 결제가 일어나지 않습니다. 내려받으신 PDF와 작업 폴더 11종은 평생 소장하실 수 있습니다.'],
-    ['솔리오 앱에서도 읽을 수 있나요?', '네. 솔리오 PC 앱의 서재에서 같은 SYNK 계정으로 바로 구매하시거나, 홈페이지에서 받으신 주문번호와 전용 웹북 비밀번호를 입력해 서재에 연결하실 수 있습니다.'],
+    ['솔리오 앱에서도 읽을 수 있나요?', '네. 홈페이지에서 받으신 주문번호와 전용 웹북 비밀번호를 입력하거나, 외부 서점에서 구매하신 책 부록 2 독자 코드를 솔리오 PC 앱 서재에 넣어 연결하실 수 있습니다. 연결하면 매주 월요일 업데이트 열람, 11종 작업 폴더 자동 설치, AI 직원 바로 실행, 솔리오 독자 특전 30일이 함께 열립니다.'],
     ['회사 비용으로 지출증빙을 받을 수 있나요?', '결제하실 때 사업자 지출증빙을 선택하고 사업자등록번호를 입력하시면 증빙이 발급됩니다.'],
   ],
   foot: 'SYNK | 문의 hello@synk.im | 개인정보 처리방침',
@@ -994,4 +994,45 @@ test('GA5: 빌드 검사 — 폴더 주소(…/)는 <a href>만, <img src="./"> 
   const src = fs.readFileSync(path.join(HERE, 'build.mjs'), 'utf8');
   assert.match(src, /const refs = classifyLocalRefs\(html\);\s*if \(refs\.errors\.length\) fail\(/);
   assert.ok(!src.includes("if (r.endsWith('/'))"));
+});
+
+test('판매처 단일 원장(channels.json) 연동: 원장의 승인된 외부 판매처만 각 언어판 첫 화면과 하단에 자동 반영한다', async () => {
+  const { approvedExternalStores } = await load('build.mjs');
+  const channelsData = JSON.parse(fs.readFileSync(path.join(REPO, 'experiences/synk-ai-manual/src/data/channels.json'), 'utf8'));
+  for (const L of LANGS) {
+    const html = pageOf(L);
+    const expected = approvedExternalStores(channelsData, L.lang);
+    assert.equal(html.includes('data-qa="hero-stores"'), expected.length > 0, `${L.lang}: 첫 화면 판매처 블록`);
+    assert.equal(html.includes('data-qa="external-stores"'), expected.length > 0, `${L.lang}: 하단 판매처 블록`);
+    for (const c of expected) {
+      assert.ok(html.includes(`data-store="${c.id}"`) && html.includes(`href="${c.url}"`), `${L.lang}: ${c.id}`);
+    }
+    const links = html.match(/data-qa="store-link"[^>]*rel="noopener noreferrer"/g) || [];
+    assert.equal(links.length, expected.length * 2, `${L.lang}: 첫 화면 + 하단 승인 판매처 링크 모두 noreferrer`);
+  }
+});
+
+test('buildExternalStoresHtml: 승인된 외부 채널만 추리고 비HTTPS · 빈 이름 · 깨진 원장은 fail-closed 거부한다', async () => {
+  const { buildExternalStoresHtml } = await load('build.mjs');
+  const ui = { storesLabel: '공식 판매처', storesHeroLabel: '바로 구매', storesHint: '부록 2 독자 코드로 솔리오 30일 혜택 연결' };
+  const sample = {
+    version: 1,
+    channels: [
+      { id: 'direct-ko', status: 'approved', lang: 'ko', label: '자체', url: 'https://synk.im/ai/book/', externalMarket: false },
+      { id: 'kmong', status: 'approved', lang: 'ko', label: '크몽', url: 'https://kmong.com/gig/123', externalMarket: true },
+      { id: 'taling', status: 'pending', lang: 'ko', label: '탈잉', url: null, externalMarket: true },
+      { id: 'gumroad', status: 'approved', lang: 'en', label: 'Gumroad', url: 'https://unmet.gumroad.com/l/x', externalMarket: true },
+    ],
+  };
+  const koHero = buildExternalStoresHtml(sample, 'ko', ui, 'hero');
+  assert.ok(koHero.includes('data-qa="hero-stores"') && koHero.includes('바로 구매') && koHero.includes('data-store="kmong"') && koHero.includes('rel="noopener noreferrer"'));
+  const koHtml = buildExternalStoresHtml(sample, 'ko', ui, 'footer');
+  assert.ok(koHtml.includes('data-store="kmong"') && koHtml.includes('href="https://kmong.com/gig/123"') && koHtml.includes('rel="noopener noreferrer"'));
+  assert.ok(!koHtml.includes('direct-ko') && !koHtml.includes('taling') && !koHtml.includes('gumroad'));
+  assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'hero'), '', '승인 판매처가 없는 언어는 빈 문자열(hero)');
+  assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'footer'), '', '승인 판매처가 없는 언어는 빈 문자열(footer)');
+  assert.throws(() => buildExternalStoresHtml({ version: 2, channels: [] }, 'ko', ui), /형식/);
+  assert.throws(() => buildExternalStoresHtml({ version: 1, channels: [{ id: 'bad', status: 'approved', lang: 'ko', label: 'Bad', url: 'http://evil.example', externalMarket: true }] }, 'ko', ui), /https:\/\//);
+  assert.throws(() => buildExternalStoresHtml({ version: 1, channels: [{ id: 'bad2', status: 'approved', lang: 'ko', label: 'Bad', url: 'javascript:alert(1)', externalMarket: true }] }, 'ko', ui), /https:\/\//);
+  assert.throws(() => buildExternalStoresHtml({ version: 1, channels: [{ id: 'bad3', status: 'approved', lang: 'ko', label: '', url: 'https://ok.example', externalMarket: true }] }, 'ko', ui), /label/);
 });

@@ -25,7 +25,7 @@ async function fixture(t) {
 
 test('fixed public artifact preserves brand assets and keeps all imports under its subpath', async t => {
   const temp = await fixture(t), result = await prepareCarePublic({ root, targetUrl, config, out: path.join(temp, 'build') });
-  assert.equal(result.fileCount, 81);
+  assert.equal(result.fileCount, 84);
   const html = await fs.readFile(path.join(result.output, 'index.html'), 'utf8');
   assert.match(html, /name="synk-care-runtime" content="public-web"/); assert.match(html, /name="referrer" content="no-referrer"/);
   assert.match(html, /connect-src 'self' https:\/\/auth.example.test https:\/\/api.example.test/);
@@ -108,7 +108,7 @@ test('entry, styles and every shipped static or dynamic module resolve to their 
       assert.ok(normalized.has(new URL(match[2], importerUrl).href), `${entry.name} imports an unpublished module ${match[2]}`);
     }
   }
-  assert.equal(result.fileCount, 81);
+  assert.equal(result.fileCount, 84);
   assert.equal(result.manifest.files.find(entry => entry.name === 'index.html').sha256, sha(html));
 });
 
@@ -134,5 +134,5 @@ test('changing a dependency or stylesheet changes its public URL and the HTML ha
   assert.notEqual(changed.manifest.files.find(entry => entry.name === 'index.html').sha256, initial.manifest.files.find(entry => entry.name === 'index.html').sha256);
   for (const entry of changed.manifest.files) assert.equal(entry.sha256, sha(await fs.readFile(path.join(changed.output, entry.name))), entry.name);
   for (const source of changed.manifest.sourceFiles) assert.equal(source.sha256, sha(await fs.readFile(path.join(sourceRoot, source.file))), source.file);
-  assert.equal(changed.fileCount, 81);
+  assert.equal(changed.fileCount, 84);
 });

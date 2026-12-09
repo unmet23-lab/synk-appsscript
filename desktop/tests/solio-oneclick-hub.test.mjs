@@ -1484,10 +1484,10 @@ test('4축 상수: 점검실, 사무실, 디자인실의 하위 방이 섞이지
   for (const w of ['점검실', '원클릭', 'pc', 'ai세팅', '최적화']) assert.ok(AXIS[0].keywords.includes(w), w);
   assert.deepEqual(CHECKUP_AXIS_PROGS, ['oneclick', 'pc', 'backup', 'subs', 'workflows']);
   assert.deepEqual(OFFICE_ROOM_PROGS, ['office', 'health', 'visits', 'rsi']);
-  assert.deepEqual(OFFICE_AXIS_PROGS, ['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'chief'], '솔리오 치프(12-08)가 사무실 축 끝에 더해진다');
+  assert.deepEqual(OFFICE_AXIS_PROGS, ['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'chief', 'shortform'], '솔리오 치프 · 가게 숏폼 제작(12-08)이 사무실 축 끝에 더해진다');
   assert.ok(!OFFICE_AXIS_PROGS.includes('workflows') && !OFFICE_ROOM_PROGS.includes('workflows'), '협업 흐름은 사무실 길에 섞이지 않는다');
   assert.deepEqual(CHECKUP_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['점검실 원클릭', '내 PC 진단', '업무 백업', '구독과 정산', '협업 흐름']);
-  assert.deepEqual(OFFICE_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['사무실 원클릭', '일감 확인', 'AI 직원', '사업계획서', 'SNS 상태', '방문자와 사이트', '시스템 건강', '솔리오 치프']);
+  assert.deepEqual(OFFICE_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['사무실 원클릭', '일감 확인', 'AI 직원', '사업계획서', 'SNS 상태', '방문자와 사이트', '시스템 건강', '솔리오 치프', '가게 숏폼 제작']);
   assert.equal(OFFICE_SUBNAV_LABEL, SUBNAV_LABEL, '예전 이름도 같은 표를 내보낸다');
   for (const s of Object.values(SUBNAV_LABEL)) assert.ok(!BANNED.test(s), s);
 });

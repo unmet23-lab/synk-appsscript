@@ -1,12 +1,14 @@
 /* 60초 AI·마케팅 진단 화면: 네 물음 → 1순위 경로 · 사다리 · 실물 준비서 1장 · 동의 기반 이어받기 */
-import { COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, STUDIO_FIT_STORE_KEY } from './data.mjs?v=1';
+import {
+  COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, STUDIO_FIT_STORE_KEY, AI_HANDOFF_STORE_KEY, SOLIO_HANDOFF_STORE_KEY,
+} from './data.mjs?v=2';
 import {
   cleanPick, isComplete, recommendLadder, buildDeliverable, buildHandoffPayload, makeStore, freshState, firstOpenStep,
-  idempotencyKeyOf, nextUrlOf, newNonce, withdrawnState, addOrphan, dropOrphan, expiresAtOf,
-} from './core.mjs?v=1';
+  idempotencyKeyOf, nextUrlOf, newNonce, withdrawnState, addOrphan, dropOrphan, expiresAtOf, deliverableMailHref,
+} from './core.mjs?v=2';
 import {
   requestHandoff, withdrawHandoff, handoffRequestBody, writeSessionRecord, markRevoked,
-} from './handoff-client.mjs?v=1';
+} from './handoff-client.mjs?v=2';
 
 const app = document.getElementById('app');
 
@@ -275,7 +277,14 @@ function ladderSection(r) {
         s.rank === 1 ? h('p', { class: 'step-mark' }, '1순위') : s.rank === 2 ? h('p', { class: 'step-mark' }, COPY.secondPrefix) : null))));
 }
 
-function deliverableSection(d) {
+/** 상담 메일에 실을 수 있는 활성 서버 이어받기 코드(SYNK- 코드만, LOCAL 임시 토큰 제외) */
+function activeCode() {
+  const hnd = state.handoff;
+  const code = hnd?.mode === 'server' ? hnd.handoffCode : '';
+  return code && !hnd.cleared && !hnd.used ? code : '';
+}
+
+function deliverableSection(r, d) {
   const status = h('p', { class: 'copy-status', 'aria-live': 'polite' });
   const copyBtn = h('button', {
     type: 'button', class: 'primary',
@@ -295,14 +304,18 @@ function deliverableSection(d) {
       h('h4', {}, s.heading),
       s.block ? h('pre', { class: 'prompt' }, s.items.join('\n'))
         : h(s.checklist || s.plain ? 'ul' : 'ol', { class: s.checklist ? 'checks' : s.plain ? 'plain' : 'nums' }, s.items.map((x) => h('li', {}, x))))));
+  const code = activeCode();
+  const mailHref = code ? deliverableMailHref(r, d, code) : deliverableMailHref(r, d);
   return h('section', { class: 'deliverable', 'aria-labelledby': 'deliv-title' },
     h('div', { class: 'deliv-head' },
       h('h2', { id: 'deliv-title' }, COPY.deliverableTitle),
       h('div', { class: 'deliv-actions' },
         copyBtn,
-        h('button', { type: 'button', class: 'ghost', onclick: () => window.print() }, COPY.print))),
+        h('button', { type: 'button', class: 'ghost', onclick: () => window.print() }, COPY.print),
+        h('a', { class: 'ghost', href: mailHref }, COPY.mailDeliverable))),
     status,
-    doc);
+    doc,
+    r.primary === 'marketing' ? h('p', { class: 'deliv-follow' }, h('a', { class: 'sub-link', href: '/studio/fit/#audit' }, `${COPY.auditLink} →`)) : null);
 }
 
 /**
@@ -319,6 +332,8 @@ function wipeBrowserRecords(codes = []) {
   for (const tab of [sessionStore(), localStore()]) {
     removeKey(tab, HANDOFF_SESSION_KEY);
     removeKey(tab, STUDIO_FIT_STORE_KEY);
+    removeKey(tab, AI_HANDOFF_STORE_KEY);
+    removeKey(tab, SOLIO_HANDOFF_STORE_KEY);
     removeKey(tab, STORE_KEY);
   }
   // 다른 탭에서 이미 이 코드로 채운 견적 값도 지우도록 철회된 코드를 공용 기록에 남긴다(storage 이벤트)
@@ -428,16 +443,23 @@ function markUsed() {
   save();
 }
 
-/** 마케팅 결과의 대표 버튼: 코드가 있으면 그 코드로 바로, 없으면 동의 칸으로 안내한다(빈 견적 화면을 열지 않는다) */
-function heroCta(r, p) {
-  if (r.primary !== 'marketing') return h('a', { class: 'primary', href: p.cta.href }, p.cta.label);
+/**
+ * 결과의 대표 버튼(세 경로 공통): 서버 코드 또는 sessionStorage에 저장된 임시 코드가 있으면 그 코드로 바로 이어받는다.
+ * sessionStorage가 막혀 임시 기록을 못 남겼으면 #handoff= 없이 기본 경로로 열고 markUsed를 부르지 않는다.
+ * 코드가 없으면 마케팅은 동의 칸으로 안내하고(빈 견적 화면을 열지 않는다), 아카데미 · SHIFT는 안내 화면을 바로 연다.
+ */
+function heroCta(r, p, localReady = false) {
   const hnd = state.handoff;
-  const code = hnd?.mode === 'server' ? hnd.handoffCode : hnd?.mode === 'local-fallback' ? hnd.localToken : '';
+  const code = hnd?.mode === 'server' ? hnd.handoffCode : hnd?.mode === 'local-fallback' && localReady ? hnd.localToken : '';
   if (code && !hnd.cleared && !hnd.used) {
     return h('a', { class: 'primary', href: nextUrlOf(r, code), 'data-cta': 'handoff', onclick: markUsed }, p.cta.label);
   }
-  // 철회 실패 뒤에는 이 코드로 이동하지 않고 다시 시도 단추로만 안내한다
+  // 철회 실패 뒤에는 세 경로 모두 이 코드로 이동하지 않고 다시 시도 단추로만 안내한다
   const pending = hnd?.cleared === true;
+  if (!pending && hnd?.mode === 'local-fallback' && !localReady && !hnd.used) {
+    return h('a', { class: 'primary', href: nextUrlOf(r) }, p.cta.label);
+  }
+  if (!pending && r.primary !== 'marketing') return h('a', { class: 'primary', href: p.cta.href }, p.cta.label);
   return h('a', {
     class: 'primary', href: '#handoff-title', 'data-cta': pending ? 'withdraw-pending' : 'consent',
     onclick: (e) => {
@@ -472,12 +494,8 @@ function consentRow(r, hp, statusLine, label) {
   return [h('label', { class: 'consent', for: 'consent' }, box, h('span', {}, COPY.consent)), h('div', { class: 'row' }, btn)];
 }
 
-/** 오프라인 임시 기록일 때 이동 단추 글: 코드를 자동으로 받는 화면(마케팅)만 「이어서 열기」 */
-const LOCAL_OPEN = { marketing: COPY.localOpen, academy: COPY.localOpenAcademy, shift: COPY.localOpenShift };
-
-function handoffSection(r, hp) {
+function handoffSection(r, hp, localReady = null) {
   const hnd = state.handoff;
-  const marketing = r.primary === 'marketing';
   const statusLine = h('p', { class: 'handoff-status', id: 'handoff-status', role: 'status', 'aria-live': 'polite', tabindex: '-1' },
     note || withdrawMsg);
   const preview = h('div', { class: 'preview' },
@@ -512,19 +530,21 @@ function handoffSection(r, hp) {
       h('p', { class: 'code-label', id: 'code-title', tabindex: '-1' }, COPY.codeLabel),
       h('p', { class: 'code' }, hnd.handoffCode),
       hnd.expiresAt ? h('p', { class: 'code-exp' }, `${COPY.expires} ${hnd.expiresAt.slice(0, 10)}`) : null,
-      marketing ? null : h('p', { class: 'code-hint' }, COPY.codeHint),
+      h('p', { class: 'code-hint' }, COPY.codeHint),
       h('div', { class: 'row' },
         codeBtn,
-        h('a', { class: 'primary', href: nextUrlOf(r, hnd.handoffCode), onclick: marketing ? markUsed : null }, COPY.goWithCode)),
+        h('a', { class: 'primary', href: nextUrlOf(r, hnd.handoffCode), onclick: markUsed }, COPY.goWithCode)),
       withdrawBtn));
   } else if (hnd?.mode === 'local-fallback') {
-    const sessionSaved = sessionRecord(hnd, hp);
+    const sessionSaved = localReady === null ? sessionRecord(hnd, hp) : localReady;
     const honest = !sessionSaved ? COPY.sessionBlocked : store.persistent ? COPY.localSaved : COPY.memoryOnly;
     parts.push(h('div', { class: 'code-box' },
       h('p', { class: 'local-note', id: 'local-note', tabindex: '-1' }, honest),
       h('div', { class: 'row' }, h('a', {
-        class: 'primary', href: nextUrlOf(r, hnd.localToken), onclick: marketing && sessionSaved ? markUsed : null,
-      }, LOCAL_OPEN[r.primary] || COPY.localOpen)),
+        class: 'primary',
+        href: sessionSaved ? nextUrlOf(r, hnd.localToken) : nextUrlOf(r),
+        onclick: sessionSaved ? markUsed : null,
+      }, sessionSaved ? COPY.localOpen : PATHS[r.primary].cta.label)),
       withdrawBtn));
   } else {
     parts.push(...consentRow(r, hp, statusLine, COPY.issue));
@@ -539,6 +559,8 @@ function renderResult(fresh, focusId = null) {
   const d = buildDeliverable(r);
   const hp = buildHandoffPayload(r);
   const p = PATHS[r.primary];
+  const hnd = state.handoff;
+  const localReady = hnd?.mode === 'local-fallback' && !hnd.cleared && !hnd.used ? sessionRecord(hnd, hp) : false;
   app.className = `screen-result path-${r.primary}`;
   document.title = COPY.title;
   show(
@@ -548,14 +570,14 @@ function renderResult(fresh, focusId = null) {
       h('h1', { id: 'result-title', tabindex: '-1' }, r.title),
       h('p', { class: 'desc' }, r.desc),
       h('div', { class: 'row' },
-        heroCta(r, p),
+        heroCta(r, p, localReady),
         r.sub ? h('a', { class: 'sub-link', href: r.sub.href }, r.sub.label) : null),
       h('dl', { class: 'why' },
         h('div', {}, h('dt', {}, COPY.whyPrefix), h('dd', {}, r.reason)),
         h('div', {}, h('dt', {}, `${COPY.secondPrefix} · ${r.secondLabel}`), h('dd', {}, r.secondReason)))),
     ladderSection(r),
-    deliverableSection(d),
-    handoffSection(r, hp),
+    deliverableSection(r, d),
+    handoffSection(r, hp, localReady),
     h('div', { class: 'foot' }, h('button', { type: 'button', class: 'text-btn', onclick: restart }, COPY.restart)),
   );
   if (fresh) focusTitle('result-title');

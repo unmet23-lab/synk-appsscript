@@ -77,7 +77,7 @@ test('주인공별 잠금: 캐릭터는 팔다리·입, 제품은 로고·글자
 
 test('가진 영상 편집인데 사진뿐이면 경고하고 새 장면 요청문으로 바꾼다(캐릭터·사람은 아우라, 그 밖은 제품 광고)', () => {
   const photo = run({ style: 'clip', input: 'one' });
-  assert.match(photo.warns.map(w => w.t).join(' '), /영상이 있어야.*아우라 에딧 요청문으로/);
+  assert.match(photo.warns.map(w => w.t).join(' '), /영상이 필요해요.*아우라 에딧 프롬프트로/);
   assert.match(photo.prompt, /아우라 파밍 에딧을 만들어 줘/);
   assert.match(run({ hero: 'place', style: 'clip', input: 'one' }).prompt, /제품 광고 영상을 만들어 줘/);
   assert.match(photo.prompt, /붙인 사진 속/);
@@ -119,14 +119,14 @@ test('영상 속 실제 요청 두 개는 10-13 결과 숫자와 맞고 결과 �
   assert.ok(out.html.includes('영상 속 실제 요청 두 개'));
   assert.equal(out.texts.prompt, rec.prompt);
   assert.equal(out.texts['ex-aura'], C.examples[1].text);
-  assert.match(out.texts.all, /\/katana 뒤에 붙여 넣을 요청문/);
+  assert.match(out.texts.all, /\/katana 뒤에 붙여 넣을 프롬프트/);
 });
 
 test('연결 주소는 전체 URL, 상한은 강제 장치가 아니라고 밝힌다', () => {
   const rec = run({});
   assert.match(rec.flow[0].d, /https:\/\/mcp\.higgsfield\.ai\/mcp/);
   assert.match(C.TIPS['connect-steps'].body.join(' '), /https:\/\/mcp\.higgsfield\.ai\/mcp/);
-  assert.match(C.TIPS['cost-cap'].body.join(' '), /강제로 막아 주는 장치는 아니라서/);
+  assert.match(C.TIPS['cost-cap'].body.join(' '), /강제로 차단하는 방식은 아니니/);
   assert.doesNotMatch(rec.headline.sub, /끝까지 만들어요/);
   assert.equal(C.SOURCES['trial-blog'], undefined);
 });

@@ -1,7 +1,7 @@
 /* 오늘 할 일 1가지, AI로 시간 단축하기 — SYNK Flagship Design Floor */
 @font-face {
   font-family: "SHIFT One Task";
-  src: url(./assets/suit-one-task.woff2?v=3) format("woff2");
+  src: url(./assets/suit-one-task.woff2?v=4) format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -728,5 +728,99 @@ details.tried-box summary {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* 복사 전에 보는 전후 차이(왼쪽 짧게 물었을 때, 오른쪽 이 구조로 넣었을 때) */
+.ba-mini {
+  margin: 4px 0 16px;
+}
+.ba-mini-head {
+  margin: 0 0 10px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.ba-mini-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ba-mini-col {
+  min-width: 0;
+  padding: 16px 18px;
+}
+.ba-mini-col + .ba-mini-col {
+  border-top: 1px solid var(--line-strong);
+}
+.ba-mini-col.bad {
+  background: var(--soft);
+  color: var(--ink);
+}
+.ba-mini-col.good {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.ba-mini-label {
+  margin: 0 0 6px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ba-mini-col.good .ba-mini-label {
+  color: var(--accent);
+}
+.ba-mini-ask {
+  margin: 0 0 6px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ba-mini-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* 체험을 마친 뒤 두 갈래(솔리오, 아카데미) */
+.next-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.next-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 0 8px;
+}
+.next-card + .next-card {
+  margin-top: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.next-card .next-help-link {
+  margin-top: auto;
+}
+@media (min-width: 720px) {
+  .ba-mini-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ba-mini-col + .ba-mini-col {
+    border-top: 0;
+    border-left: 1px solid var(--line-strong);
+  }
+  .next-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .next-card + .next-card {
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 24px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+  .next-card.solio {
+    padding-right: 24px;
   }
 }

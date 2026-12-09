@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export const SIGNAL_SOURCE = 'experiences/member-signal';
 export const SIGNAL_DIR = 'signal';
-export const SIGNAL_ASSETS = Object.freeze(['SUIT-Variable.woff2', 'InterTight-Regular.woff2', 'InterTight-Medium.woff2', 'InterTight-700.woff2', 'DMMono-Medium.woff2', 'SYNKArrow.woff2', 'synk-logo.svg', 'grain.svg', 'SUIT-OFL.txt', 'InterTight-OFL.txt', 'DMMono-OFL.txt']);
+export const SIGNAL_ASSETS = Object.freeze(['SUIT-Variable.woff2', 'InterTight-Regular.woff2', 'InterTight-Medium.woff2', 'InterTight-700.woff2', 'DMMono-Medium.woff2', 'SYNKArrow.woff2', 'synk-logo.svg', 'synk-master-white.svg', 'synk-master-dark.svg', 'favicon.svg', 'grain.svg', 'SUIT-OFL.txt', 'InterTight-OFL.txt', 'DMMono-OFL.txt']);
 
 /** [공개 경로, 원본 경로] — 스타일과 그 안의 글꼴·그림 */
 export function signalPublicFiles({ withTheme = false } = {}) {

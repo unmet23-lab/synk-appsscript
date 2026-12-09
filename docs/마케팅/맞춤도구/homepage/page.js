@@ -107,7 +107,7 @@ section.block>h2 .no::before{content:counter(blk,decimal-leading-zero)}
 .tally{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-width:0;padding:10px;border-radius:10px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-2)}
 .tally b{font-size:30px;font-weight:680;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .tally span{font-size:13px;font-weight:550;line-height:1.3;color:var(--ink-2)}
-.tally.win{background:var(--studio),var(--face);color:var(--on-face);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.tally.win{background:var(--face);color:var(--on-face);box-shadow:inset 0 0 0 1px var(--line-2)}
 .tally.win span{color:var(--on-face)}
 .read{margin:12px 0 0;font-size:15.5px;line-height:1.6;color:var(--ink);text-wrap:pretty}
 /* 물건 고르는 법: 기준 셋 + 실제 물건 일곱 + 만들기로 가는 칸 */
@@ -117,7 +117,7 @@ section.block>h2 .no::before{content:counter(blk,decimal-leading-zero)}
 .rules b{display:block;font-size:17px;font-weight:600;line-height:1.35;letter-spacing:-.01em}
 .rules p{margin:6px 0 0;font-size:15px;line-height:1.6;color:var(--ink-2);text-wrap:pretty}
 .picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 0;padding:0;list-style:none}
-.pick{display:flex;flex-direction:column;height:100%;overflow:hidden;border-radius:18px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);text-decoration:none}
+.pick{display:flex;flex-direction:column;height:100%;overflow:hidden;border-radius:10px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);text-decoration:none}
 .pick img{width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:top}
 .pick b{display:block;padding:12px 14px 0;font-size:15.5px;font-weight:600;line-height:1.4;letter-spacing:-.01em}
 .pick span{display:block;padding:2px 14px 14px;font-size:13px;color:var(--ink-3)}
@@ -128,7 +128,7 @@ section.block>h2 .no::before{content:counter(blk,decimal-leading-zero)}
 .maker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px}
 .fld{min-width:0}
 .fld label{display:block;margin:0 0 8px;font-size:15.5px;font-weight:600}
-.fld input{display:block;width:100%;min-height:52px;padding:0 16px;border:0;border-radius:14px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line-2);font-size:16px}
+.fld input{display:block;width:100%;min-height:52px;padding:0 16px;border:0;border-radius:8px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line-2);font-size:16px}
 .fld input::placeholder{color:var(--ink-3)}
 .fld input:focus{outline:2px solid var(--tint);outline-offset:1px}
 .fld .hint{margin:10px 0 0}
@@ -158,8 +158,8 @@ dl.facts dd{margin:0;max-width:66ch;font-size:15.5px;line-height:1.66;color:var(
 .lb img{width:auto;max-width:100%;height:auto;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));aspect-ratio:390/844;border-radius:12px;background:#121317}
 .lb figcaption{min-height:1.5em;font-size:14px;font-weight:550;text-align:center}
 .lb-bar{display:flex;gap:8px;width:100%}
-.lb-bar button{flex:1;min-height:48px;border:0;border-radius:999px;background:rgba(255,255,255,.1);color:#FAFAF9;font-size:15px;font-weight:600}
-.lb-bar [data-close]{background:#FAFAF9;color:#08090C}
+.lb-bar button{flex:1;min-height:48px;border:0;border-radius:6px;background:rgba(255,255,255,.1);color:#FFFFFF;font-size:15px;font-weight:600}
+.lb-bar [data-close]{background:#FFFFFF;color:#0A0A0A}
 @media(hover:hover){.shot:hover,.pick:hover{box-shadow:0 0 0 1px var(--ink-4)}.links a:hover{box-shadow:inset 0 0 0 1px var(--line-2);background:var(--surface-2)}}
 @media(prefers-reduced-motion:reduce){.shot img{transition:none}}
 @media(max-width:880px){.rules{grid-template-columns:minmax(0,1fr)}.links{grid-template-columns:minmax(0,1fr)}}
@@ -199,12 +199,13 @@ function renderPage(data) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="synk-visit-scope" content="excluded">
 <title>${esc(data.제목)} · yuhobuilds</title>
 <meta name="description" content="${esc(data.메타설명)}">
-<meta name="theme-color" content="#060709">
+<meta name="theme-color" content="#0A0A0A">
 <script>
 /* 화면 테마: SYNK 플랫폼(웹, 같은 synk.im)에서 고른 밤·낮·기기 설정을 따른다. 고른 적이 없으면 밤(core/signal.css). */
-(function(){var v='night';try{v=localStorage.getItem('synk.platform.theme')||'night'}catch(e){}if(['night','day','system'].indexOf(v)<0)v='night';document.documentElement.setAttribute('data-theme',v);var day=v==='day'||(v==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',day?'#ECECEA':'#060709')})();
+(function(){var v='night';try{v=localStorage.getItem('synk.platform.theme')||'night'}catch(e){}if(['night','day','system'].indexOf(v)<0)v='night';document.documentElement.setAttribute('data-theme',v);var day=v==='day'||(v==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',day?'#FFFFFF':'#0A0A0A')})();
 </script>
 <link rel="canonical" href="${esc(data.주소)}">
 <meta property="og:type" content="website">
@@ -216,9 +217,10 @@ function renderPage(data) {
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon-32.png">
 <link rel="preload" href="assets/SUIT-subset.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261209">
 <style>
 ${CSS}
 </style>
@@ -227,7 +229,7 @@ ${CSS}
 <div class="tool">
   <header class="bar">
     <a class="brand" href="https://synk.im/builds/" aria-label="yuhobuilds 맞춤 프로그램 모음">
-      <span class="bead"><img src="assets/brand-shift.webp" alt="synk SHIFT" width="88" height="24"></span>
+      <span class="bead"><img class="brand-logo brand-logo-w" src="assets/synk-master-white.svg" alt="SYNK" width="84" height="22"><img class="brand-logo brand-logo-d" src="assets/synk-master-dark.svg" alt="" aria-hidden="true" width="84" height="22"></span>
       <span class="crumb" aria-hidden="true">yuhobuilds <i>/</i> homepage</span>
     </a>
   </header>
@@ -240,11 +242,11 @@ ${CSS}
         <ul class="meta" aria-label="이 화면에 든 것">
           <li>실제 화면 28장</li>
           <li>물건 고르는 법</li>
-          <li>요청문 만들기</li>
+          <li>프롬프트 만들기</li>
           <li>PDF 한 장</li>
         </ul>
         <div class="cta">
-          <a class="btn primary" href="#make">요청문 만들기</a>
+          <a class="btn primary" href="#make">프롬프트 만들기</a>
           <a class="btn soft" href="guide.pdf" download="${PDF_NAME}">PDF 받기</a>
         </div>
       </div>
@@ -267,7 +269,7 @@ ${data.단계.map((s, i) => roundBlock(data, s, i)).join('\n')}
       <h2 id="h-pick"><span class="no"></span>${esc(c2)}</h2>
       <p class="sub">${esc(data.고르는법.머리)}</p>
       <ol class="rules">${data.고르는법.기준.map((r) => `<li><b>${esc(r.제목)}</b><p>${esc(r.글)}</p></li>`).join('')}</ol>
-      <ul class="picks" aria-label="일곱 판에 정해 준 물건">${picks}<li><a class="pick go" href="#make"><b>우리 가게 물건으로</b><span>요청문 만들기로 가기</span></a></li></ul>
+      <ul class="picks" aria-label="일곱 판에 정해 준 물건">${picks}<li><a class="pick go" href="#make"><b>우리 가게 물건으로</b><span>프롬프트 만들기로 가기</span></a></li></ul>
     </section>
 
     <section class="block" id="make" aria-labelledby="h-make">
@@ -285,9 +287,9 @@ ${data.단계.map((s, i) => roundBlock(data, s, i)).join('\n')}
           <p class="hint">색까지 같이 적어 주세요.</p>
         </div>
         <div class="copybox main">
-          <label for="make-out">완성된 요청문</label>
+          <label for="make-out">완성된 프롬프트</label>
           <textarea id="make-out" data-out readonly>${esc(start)}</textarea>
-          <div class="row"><button type="button" class="btn primary" data-copy disabled>요청문 복사</button><span class="status" data-status role="status"></span></div>
+          <div class="row"><button type="button" class="btn primary" data-copy disabled>프롬프트 복사</button><span class="status" data-status role="status"></span></div>
         </div>
         <p class="privacy">${esc(a.약속)}</p>
       </form>
@@ -314,9 +316,9 @@ ${data.더보기.map((l) => `        <li><a href="${esc(l.주소)}"><b>${esc(l.�
     </figure>
   </dialog>
 </div>
-<noscript><p style="max-width:680px;margin:40px auto;padding:0 20px;font-size:17px">요청문 만들기는 브라우저 안에서 돌아요. 자바스크립트를 켜 주세요.</p></noscript>
+<noscript><p style="max-width:680px;margin:40px auto;padding:0 20px;font-size:17px">프롬프트 만들기는 브라우저 안에서 작동해요. 자바스크립트를 켜 주세요.</p></noscript>
 <script src="request.js"></script>
-<script src="view.js"></script>
+<script src="view.js?v=20261209"></script>
 </body>
 </html>
 `;

@@ -1580,14 +1580,22 @@ test('CA15 · GA17: 동봉 motif-node 심볼릭 링크 · 변조 해시 거부, 
   // 원자 쓰기(rename) 순서를 기록한다: 크래시 안전 순서(무엇이 먼저 디스크에 확정되는지)를 확인하는 데 쓴다
   const recordRenames = t => {
     const original = fsp.rename;
+    const originalSync = fs.renameSync;
     const log = [];
-    fsp.rename = async function (from, to) {
+    const record = (from, to) => {
       let text = null;
       try { text = fs.readFileSync(from, 'utf8'); } catch { text = null; }
       log.push({ name: path.basename(String(to)), dir: path.basename(path.dirname(String(to))), text });
+    };
+    fsp.rename = async function (from, to) {
+      record(from, to);
       return original.call(this, from, to);
     };
-    const restore = () => { fsp.rename = original; };
+    fs.renameSync = function (from, to) {
+      record(from, to);
+      return originalSync.call(this, from, to);
+    };
+    const restore = () => { fsp.rename = original; fs.renameSync = originalSync; };
     t.after(restore);
     return { log, restore };
   };
@@ -4117,6 +4125,7 @@ test('GB7: deleteEvent의 원장 저장이 실패하면 방금 넣은 pending_ca
   const userId = 'user-gb7del';
   const M = makeMotif(env, { userId, ...offlineOpts });
   const origRename = fsp.rename;
+  const origRenameSync = fs.renameSync;
   try {
     await M.declareCore({ slotKey: 'answer_length', value: '지울 기억' });
     await M.setCloudSync({ enabled: true, compartmentId: 'personal' });
@@ -4126,14 +4135,20 @@ test('GB7: deleteEvent의 원장 저장이 실패하면 방금 넣은 pending_ca
       if (String(to).endsWith('ledger.jsonl')) return Promise.reject(Object.assign(new Error('EIO'), { code: 'EIO' }));
       return origRename.call(this, from, to, ...a);
     };
+    fs.renameSync = function patchedSync(from, to) {
+      if (String(to).endsWith('ledger.jsonl')) throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      return origRenameSync.call(this, from, to);
+    };
     let res;
     try { res = await M.deleteEvent({ eventId: src.id, compartmentId: 'personal' }); } catch (err) { res = { ok: false, code: err?.code }; }
     fsp.rename = origRename;
+    fs.renameSync = origRenameSync;
     assert.equal(res.ok, false);
     assert.deepEqual(readJsonFile(path.join(pDir, 'sync.json')).pending_cascade_ids || [], [], '실패 직후 대기열에 남지 않는다');
     assert.ok(plainLedgerOf(pDir).some(ev => ev.id === src.id && !ev.purged), '원장은 그대로');
   } finally {
     fsp.rename = origRename;
+    fs.renameSync = origRenameSync;
     M.dispose();
     await env.cleanup();
   }

@@ -35,7 +35,10 @@ import { mountSolioBooks } from './solio-books-view.mjs';
 import { mountPcAudit } from './pc-audit-view.mjs';
 import { mountSolioExport } from './solio-export-view.mjs';
 import { mountSolioMotif } from './solio-motif-view.mjs';
+import { mountPickRoom } from './solio-pick-arena.mjs';
+import { SOLIO_PICK_MENU_ITEM } from './solio-custom-menu.mjs';
 import { mountSolioChief } from './solio-chief-view.mjs';
+import { mountSolioShortform } from './solio-shortform-view.mjs';
 import { THEME_EVENT, DARK_QUERY, applyTheme, readResolvedTheme, toggledTheme } from './solio-theme.mjs';
 import { createCommandPaletteView } from './solio-oneclick-hub-view.mjs';
 import { createOneclickCockpitView } from './solio-oneclick-cockpit-view.mjs';
@@ -619,10 +622,16 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const setBtn = $('[data-settings-btn]');
   let ocRoom = null, pkShown = false, pkWidth = '', setWidth = '';
   const pkView = createCommandPaletteView(pkEl, { doc,
-    model: () => ({ hub: ocRoom?.oneclick || null, seg: ocRoom?.seg || null, checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null, designSubnav: ocRoom?.designSubnav || null, communityOn: cmShown, theme: lobbyTheme(), motifable: ocRoom?.motifable === true, calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true }),
+    model: () => ({ hub: pickHub(ocRoom?.oneclick || null, ocRoom?.pickOn === true), seg: ocRoom?.seg || null, checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null, designSubnav: ocRoom?.designSubnav || null, communityOn: cmShown, theme: lobbyTheme(), motifable: ocRoom?.motifable === true, calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true }),
     run: r => onAction('oneclick-run', r) === true,
     // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
     onToggle: open => { if (!disposed) onAction('native-cover', open); } });
+  /* Ctrl+K 찾기에 「Solio Pick」을 원클릭 도구 한 줄로 더한다(본체 다리가 있을 때만) */
+  function pickHub(hub, on) {
+    if (!on) return hub;
+    const it = SOLIO_PICK_MENU_ITEM;
+    return { ...(hub || {}), groups: [...(Array.isArray(hub?.groups) ? hub.groups : []), { key: 'pick', items: [{ key: it.key, name: it.label, desc: it.desc, status: '', run: { ...it.run }, keywords: [...it.keywords] }] }] };
+  }
   function openPalette() {
     if (disposed || !pkShown || cmRoom.isImportBusy()) return false;
     if ('inbox' in stageEl.dataset) onAction('inbox', 'close');
@@ -733,12 +742,28 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (!mtView) mtView = mountSolioMotif({ doc, api: options.solioMotif, onClose: () => onAction('feedback-closed') });
     return mtView.open();
   }
+  /* 「Solio Pick」 창(solio-pick-arena.mjs mountPickRoom). 여닫는 차례는 모티프 창과 같다 */
+  let pkRoom = null;
+  function openPick() {
+    const api = desktopBridge('solioPick');
+    if (disposed || !api) return false;
+    // 로그인 계정이 바뀌어 닫히면 솔리오 상태 줄과 보이는 알림 줄에 닫힘 문구를 남긴다
+    if (!pkRoom) pkRoom = mountPickRoom({ doc, api, onClose: () => onAction('feedback-closed'), onAuthClosed: msg => { if (msg) { setText(app.solioStatus, msg); if (ask?.note) setText(ask.note, msg); } } });
+    return pkRoom.open();
+  }
   /* 「솔리오 치프」 창(solio-chief-view.mjs). 여닫는 차례는 모티프 창과 같다. 산출물 방 이동은 컨트롤러가 맡는다 */
   let chView = null;
   function openChief() {
     if (disposed || !options.solioChief) return false;
     if (!chView) chView = mountSolioChief({ doc, api: options.solioChief, onClose: () => onAction('feedback-closed'), onNavigateFeature: nav => onAction('chief-navigate', nav) });
     return chView.open();
+  }
+  /* 「가게 숏폼 제작」 창(solio-shortform-view.mjs). 여닫는 차례는 치프 창과 같다 */
+  let sfView = null;
+  function openShortform() {
+    if (disposed || !options.solioShortform) return false;
+    if (!sfView) sfView = mountSolioShortform({ doc, api: options.solioShortform, onClose: () => onAction('feedback-closed') });
+    return sfView.open();
   }
   /* 「SYNK 서재」 창(solio-books-view.mjs). 여닫는 차례는 피드백 창과 같다 */
   let sbView = null;
@@ -3904,8 +3929,12 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     closeExport() { exView?.close(); },
     openMotif,
     closeMotif() { mtView?.close(); },
+    openPick,
+    closePick() { pkRoom?.close(); },
     openChief,
     closeChief() { chView?.close(); },
+    openShortform,
+    closeShortform() { sfView?.close(); },
     openBooks,
     closeBooks() { sbView?.close(); },
     /* 워크플로우 방 안 계기판 자리의 높이(솔리오 머리 줄 아래)와 아래 여백(창 아래로 내려간 「다음 일」 줄) */

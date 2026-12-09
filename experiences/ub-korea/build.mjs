@@ -28,10 +28,7 @@ const ART = [
   ['src/art/ub-art-folder.webp', 'ub-art-folder.webp'],
   ['src/art/ub-art-envelope.webp', 'ub-art-envelope.webp'],
 ];
-const COPIED = [
-  [path.join(REPO, 'docs/마케팅/맞춤도구/assets/favicon-32.png'), 'favicon-32.png'],
-];
-const LOGO = path.join(REPO, 'docs/디자인/SNS키트/assets/logo-synk.webp');
+const FAVICON_SRC = path.join(REPO, 'docs/디자인/브랜드로고_정본_20261209/social/profile-synk-dark.png');
 
 const sha = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const run = (cmd, args) => {
@@ -84,10 +81,9 @@ const latinCyr = ascii() + LATIN_EXTRA + CYRILLIC;
 for (const [src, out] of [['InterTight/InterTight-Regular.ttf', 'InterTight-400.woff2'], ['InterTight/InterTight-Medium.ttf', 'InterTight-500.woff2'], ['InterTight/InterTight-Bold.ttf', 'InterTight-700.woff2']]) subset(path.join(FONTS, src), latinCyr, path.join(ASSETS, out));
 for (const [src, out] of [['DM_Mono/DMMono-Regular.ttf', 'DMMono-400.woff2'], ['DM_Mono/DMMono-Medium.ttf', 'DMMono-500.woff2']]) subset(path.join(FONTS, src), ascii() + LATIN_EXTRA, path.join(ASSETS, out));
 
-// 3) 그림. 로고는 표시 크기의 2배(100×48)로 줄인다.
+// 3) 그림과 블레이드 패싯 32px PNG 파비콘 폴백(SVG 주 파비콘과 로고는 /assets/v13/img/ 정본을 쓴다).
 for (const [src, out] of ART) fs.copyFileSync(path.join(HERE, src), path.join(ASSETS, out));
-for (const [src, out] of COPIED) fs.copyFileSync(src, path.join(ASSETS, out));
-run('python', ['-I', '-c', 'import sys\nfrom PIL import Image\nim=Image.open(sys.argv[1]).convert("RGBA")\nim.thumbnail((100,48),Image.LANCZOS)\nim.save(sys.argv[2],"WEBP",lossless=True)', LOGO, path.join(ASSETS, 'logo-synk.webp')]);
+run('python', ['-I', '-c', 'import sys\nfrom PIL import Image\nim=Image.open(sys.argv[1]).convert("RGBA").resize((32,32),Image.LANCZOS)\nim.save(sys.argv[2],"PNG",optimize=True)', FAVICON_SRC, path.join(ASSETS, 'favicon-32.png')]);
 
 // 4) 링크 미리보기: og.html을 dist에 잠깐 놓고 찍은 뒤 지운다(공개하지 않는다).
 const og = path.join(OUT, 'og.html');

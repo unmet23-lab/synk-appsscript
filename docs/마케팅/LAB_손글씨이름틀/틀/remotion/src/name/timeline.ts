@@ -9,8 +9,9 @@ const N = CONFIG.syllables.length;
 // 오른쪽 SNS 단추 안전선(<=920px) 안으로 깔끔하게 수납(중앙 492px, 폭 800px → x 92~892px)
 export const STICKER = { ...BASE_STICKER, x: 92, w: 800 };
 // 칸 크기는 음절 수에 맞춘다 — 다섯 칸은 첫 편과 같은 126px, 넷 이하는 156px, 여섯 넘으면 폭 720px 안으로 줄인다(이름표 흰 종이 752px 안 여유 · 2026-12-07 GA7 · CA1)
+// 칸은 기본보다 20px 내려 위 발음 칩과 한글 획 사이를 21px 넘게 띄운다(2026-12-09 검수)
 const GAP = 14;
-export const WRITE = { ...BASE_WRITE, cx: 492, s: N >= 5 ? Math.min(126, Math.floor((720 - (N - 1) * GAP) / N)) : 156, gap: GAP };
+export const WRITE = { ...BASE_WRITE, cx: 492, cy: BASE_WRITE.cy + 20, s: N >= 5 ? Math.min(126, Math.floor((720 - (N - 1) * GAP) / N)) : 156, gap: GAP };
 export { at, fr, FPS, len };
 export type { Timed };
 

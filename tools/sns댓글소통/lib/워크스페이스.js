@@ -151,16 +151,28 @@ function buildChannels(ws) {
   const chans = new Map((Array.isArray(ws?.channels) ? ws.channels : []).map((c) => [c.id, c]));
   const accounts = Array.isArray(ws?.accounts) ? ws.accounts : [];
   const health = new Map((Array.isArray(ws?.inboxHealth?.channels) ? ws.inboxHealth.channels : []).map((h) => [h.channelId, h]));
+  const rank = { normal: 0, slow: 1, pause: 2 };
+  // 알 수 없는 상위 쓰로틀 단계(미래 서버 확장)는 안전하게 pause로 본다(Fable 5.2 설계 검토).
+  const 단계 = (v) => (v == null || v === '' ? 'normal' : rank[v] !== undefined ? v : 'pause');
   return provider.map((p) => {
     const c = chans.get(p.channelId) || {};
     const acct = 계정찾기(accounts, c);
+    const h = health.get(p.channelId) || null;
+    const pLevel = 단계(p.throttleLevel);
+    const hLevel = 단계(h?.throttleLevel);
+    const useHealth = rank[hLevel] > rank[pLevel];
+    const throttleLevel = useHealth ? hLevel : pLevel;
+    const metaUsage = useHealth ? (h?.metaUsage || p.metaUsage || null) : (p.metaUsage || h?.metaUsage || null);
     return {
       id: p.channelId, name: c.name || '', platform: c.platform || '', url: c.url || '',
       handle: acct?.handle || 핸들of(c.url) || null, accountId: acct?.id || null,
       enabled: p.enabled === true, canConfigure: p.canConfigure === true, canSync: p.canSync === true, available: p.available === true,
       missingScopes: Array.isArray(p.missingScopes) ? p.missingScopes : [], mode: p.mode || null,
       errorCode: p.errorCode || null, replyMode: p.replyMode || null,
-      healthCanReply: health.get(p.channelId)?.canReply, healthMissingScopes: health.get(p.channelId)?.missingScopes || [],
+      healthCanReply: h?.canReply, healthMissingScopes: h?.missingScopes || [],
+      metaUsage,
+      throttleLevel,
+      metaAppGroup: h?.metaAppGroup || p.metaAppGroup || null,
     };
   });
 }
@@ -168,8 +180,8 @@ function buildChannels(ws) {
 /** 게시물 주소 비교용 정규화: 프로토콜 · www. · m. · 쿼리 · 해시 · 끝 / 를 뗀다 */
 const 주소정규 = (u) => String(u || '').trim().toLowerCase()
   .replace(/^https?:\/\//, '').replace(/^(www\.|m\.)/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-/** Facebook 게시물을 가르는 쿼리(story_fbid · fbid · id)만 정렬해 남긴다 — utm_* · fbclid 같은 추적 쿼리는 버린다(GB9) */
-const FB_ID_PARAMS = ['fbid', 'id', 'story_fbid'];
+/** Facebook 게시물을 가르는 쿼리(fbid · id · story_fbid · v)만 정렬해 남긴다 — utm_* · fbclid 같은 추적 쿼리는 버린다(GB9 · Fable 설계 검토) */
+const FB_ID_PARAMS = ['fbid', 'id', 'story_fbid', 'v'];
 function facebook식별쿼리(raw) {
   let q;
   try { q = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).searchParams; } catch { return ''; }
@@ -203,58 +215,91 @@ const postUrlKey = 게시물열쇠;
  * 댓글 행의 공개 게시물 제목 · 본문. ws.posts[].title은 제작 내부 메모라 넘기지 않고,
  * 채널 판(variants)의 공개 제목 · 본문만 싣는다.
  */
+const AMBIGUOUS_JOB = Symbol('ambiguous_job');
 function postIndex(ws) {
   const posts = new Map((Array.isArray(ws?.posts) ? ws.posts : []).filter((x) => x && x.id).map((x) => [x.id, x]));
   const byUrl = new Map();
   const jobByUrl = new Map();
+  const jobByNativeId = new Map();
   const jobByPostChannel = new Map();
-  const jobs = (Array.isArray(ws?.jobs) ? ws.jobs : []).filter((j) => j && j.postId && j.publicationUrl);
-  // published를 먼저 넣어 같은 주소면 게시된 작업이 이긴다
+  // GC3: 공개 주소(publicationUrl)가 비어 있어도 게시물 ID(providerId)나 원고 연결(postId)이 있는 발행 완료 작업은 모두 인덱싱한다.
+  const jobs = (Array.isArray(ws?.jobs) ? ws.jobs : []).filter((j) => j && (j.postId || (j.status === 'published' && (j.publicationUrl || j.providerId))));
+  // published를 먼저 넣어 같은 주소 · 게시물 ID면 게시된 작업이 이긴다
   jobs.sort((a, b) => (a.status === 'published' ? 0 : 1) - (b.status === 'published' ? 0 : 1));
   for (const j of jobs) {
-    const k = 게시물열쇠(j.publicationUrl);
-    if (k && !byUrl.has(k)) byUrl.set(k, j.postId);
+    const k = j.publicationUrl ? 게시물열쇠(j.publicationUrl) : '';
+    if (k && j.postId && !byUrl.has(k)) byUrl.set(k, j.postId);
     if (j.status !== 'published') continue;
     if (k && !jobByUrl.has(k)) jobByUrl.set(k, j);
-    const pc = `${j.postId}|${j.channelId || ''}`;
-    if (!jobByPostChannel.has(pc)) jobByPostChannel.set(pc, j);
+    const nid = typeof j.providerId === 'string' ? j.providerId.trim() : '';
+    if (nid) {
+      const nk = `${j.channelId || ''}|${nid}`;
+      if (!jobByNativeId.has(nk)) jobByNativeId.set(nk, j);
+    }
+    if (j.postId) {
+      const pc = `${j.postId}|${j.channelId || ''}`;
+      // 같은 원고 · 같은 채널에 발행 완료 작업이 둘 이상이면 모호하므로 postId+channelId 폴백을 쓰지 않는다(Fable 5.2 설계 검토).
+      if (!jobByPostChannel.has(pc)) jobByPostChannel.set(pc, j);
+      else if (jobByPostChannel.get(pc) !== j) jobByPostChannel.set(pc, AMBIGUOUS_JOB);
+    }
   }
-  return { posts, byUrl, jobByUrl, jobByPostChannel };
+  return { posts, byUrl, jobByUrl, jobByNativeId, jobByPostChannel };
 }
-/** 발행 완료 작업의 공개 스냅샷(서버 jobView의 handoff = 발행 당시 snapshot.variant의 title · text) */
+/** 발행 완료 작업의 공개 스냅샷(서버 jobView의 handoff = 발행 당시 snapshot.variant의 title · text · nameRequestPost) */
 function 공개스냅샷(job) {
   const h = job && job.status === 'published' && job.handoff && typeof job.handoff === 'object' ? job.handoff : null;
   if (!h) return null;
   const title = String(h.title || ''), text = String(h.text || '');
-  return title.trim() || text.trim() ? { title, text } : null;
+  const nameRequestPost = typeof h.nameRequestPost === 'boolean' ? h.nameRequestPost : null;
+  return title.trim() || text.trim() || nameRequestPost !== null ? { title, text, nameRequestPost } : null;
 }
 function publicPost(r, idx) {
   let post = r.postId ? idx.posts.get(r.postId) : null;
-  if (!post && r.url) { const pid = idx.byUrl.get(게시물열쇠(r.url)); if (pid) post = idx.posts.get(pid) || null; }
+  const rowUrlKey = r.url ? 게시물열쇠(r.url) : '';
+  if (!post && rowUrlKey) { const pid = idx.byUrl.get(rowUrlKey); if (pid) post = idx.posts.get(pid) || null; }
   let title = '', text = '';
-  // 게시된 그 판의 공개 스냅샷이 있으면 편집 중인 최신 초안(ws.posts)보다 먼저 쓴다(GB4)
-  const job = (r.url && idx.jobByUrl.get(게시물열쇠(r.url))) || (post && idx.jobByPostChannel.get(`${post.id}|${r.channelId || ''}`)) || null;
+  // 게시된 그 판의 공개 스냅샷이 있으면 편집 중인 최신 초안(ws.posts)보다 먼저 쓴다(GB4 · GC3 · Fable 5.2 설계 검토).
+  // 매칭 순서: ① 공개 주소(publicationUrl) ② 같은 채널의 게시물 ID(providerId === nativePostId) ③ 단일 발행 작업(postId|channelId, 주소·ID 충돌 없을 때만).
+  const nid = typeof r.nativePostId === 'string' ? r.nativePostId.trim() : '';
+  let job = (rowUrlKey && idx.jobByUrl.get(rowUrlKey))
+    || (nid && idx.jobByNativeId.get(`${r.channelId || ''}|${nid}`))
+    || null;
+  if (!job && post) {
+    const pcJob = idx.jobByPostChannel.get(`${post.id}|${r.channelId || ''}`) || null;
+    if (pcJob && pcJob !== AMBIGUOUS_JOB) {
+      const jobUrlKey = pcJob.publicationUrl ? 게시물열쇠(pcJob.publicationUrl) : '';
+      const jobNid = typeof pcJob.providerId === 'string' ? pcJob.providerId.trim() : '';
+      const urlConflict = Boolean(rowUrlKey && jobUrlKey && rowUrlKey !== jobUrlKey);
+      const nidConflict = Boolean(nid && jobNid && nid !== jobNid);
+      if (!urlConflict && !nidConflict) job = pcJob;
+    }
+  }
+  if (!post && job?.postId) post = idx.posts.get(job.postId) || null;
+  const hasHandoff = Boolean(job && job.status === 'published' && job.handoff && typeof job.handoff === 'object');
   const snap = 공개스냅샷(job);
-  if (snap) {
-    if (!post && job.postId) post = idx.posts.get(job.postId) || null;
-    // handoff.title은 발행 당시 판 제목이 비면 내부 메모(posts[].title)로 채워진다. 그 뒤 메모를 고치고 판 제목을 새로 넣으면
-    // 지금 메모와도, 지금 판 제목이 비었는지로도 옛 메모를 거를 수 없다(GC2 · GA17).
-    // 그래서 handoff.title 자체는 믿지 않고, 지금 이 채널 판 제목(variant.title)과 글자가 같을 때만 공개 제목으로 쓴다.
-    // 다르면(발행 뒤 판 제목을 고쳤거나 발행 때 메모가 들어갔거나) 제목은 넘기지 않는다 — 본문(snap.text)은 그대로 쓴다.
-    const chId = job.channelId || r.channelId || '';
-    const vs = Array.isArray(post?.variants) ? post.variants.filter(Boolean) : [];
-    const variant = vs.find((x) => x.channelId && x.channelId === chId) || null;
-    const 판제목 = String(variant?.title || '').trim();
-    title = variant && 판제목 && snap.title.trim() === 판제목 ? snap.title : '';
-    text = snap.text;
+  const vs = Array.isArray(post?.variants) ? post.variants.filter(Boolean) : [];
+  const chId = job?.channelId || r.channelId || '';
+  const channelVariant = vs.find((x) => x.channelId && x.channelId === chId) || null;
+  // GA1 · GB4: 발행 완료 작업에 handoff 스냅샷 객체가 있으면 발행 당시 고정된 본문(빈 캡션 포함)만 쓰고
+  // 사후 수정된 초안(post.variants/body)을 과거 게시물에 소급 적용하지 않는다. handoff가 아예 없는 구판 작업이나 미매칭 행만 post 폴백.
+  if (hasHandoff) {
+    const snapTitle = String(job.handoff.title || '');
+    const 판제목 = String(channelVariant?.title || '').trim();
+    title = channelVariant && 판제목 && snapTitle.trim() === 판제목 ? snapTitle : '';
+    text = String(job.handoff.text || '');
   } else if (post) {
-    const vs = Array.isArray(post.variants) ? post.variants.filter(Boolean) : [];
     if (vs.length) {
       const v = vs.find((x) => x.channelId && x.channelId === r.channelId) || vs.find((x) => String(x.title || '').trim() || String(x.text || '').trim()) || null;
       if (v) { title = String(v.title || ''); text = String(v.text || post.body || ''); } else text = String(post.body || '');
     } else text = String(post.body || '');
   }
-  return { id: r.nativePostId || null, postId: r.postId || '', url: r.url || '', title, text };
+  // GB4 · Fable 5.2 P1-2: 발행 완료 작업(job)을 찾았을 때만 그 발행 스냅샷/contentSummary의 고정 플래그를 쓴다.
+  // 발행 작업을 못 찾은 댓글 행에 사후 수정 가능한 초안(post.nameRequestPost)을 소급 적용하지 않는다(null → 레거시 휴리스틱).
+  const nameRequestPost = job
+    ? (typeof snap?.nameRequestPost === 'boolean' ? snap.nameRequestPost
+      : typeof job.contentSummary?.nameRequestPost === 'boolean' ? job.contentSummary.nameRequestPost : null)
+    : null;
+  return { id: r.nativePostId || null, postId: r.postId || '', url: r.url || '', title, text, ...(nameRequestPost !== null ? { nameRequestPost } : {}) };
 }
 
 /** 수신함 행(API로 모은 댓글만) → 내부 꼴 */
@@ -346,15 +391,32 @@ async function markResolved(client, inboxId, { autoTriage = null } = {}) {
   return { saved: false, reason: 'conflict' };
 }
 
+/** 200 응답 · 4xx/5xx 예외 객체에서 공통 스로틀 · 로컬 한도 메타데이터를 한 곳에서 추출한다(Fable 5.2 설계 검토). */
+function 응답메타(src) {
+  if (!src || typeof src !== 'object') return {};
+  const d = src.data && typeof src.data === 'object' ? src.data : null;
+  const metaThrottle = src.metaThrottle || d?.metaThrottle || null;
+  const localCooldown = src.localCooldown === true || d?.localCooldown === true;
+  const localBudgetLimit = src.localBudgetLimit === true || d?.localBudgetLimit === true;
+  const budgetScope = typeof src.budgetScope === 'string' && src.budgetScope ? src.budgetScope : (typeof d?.budgetScope === 'string' && d.budgetScope ? d.budgetScope : null);
+  return {
+    ...(metaThrottle ? { metaThrottle } : {}),
+    ...(localCooldown ? { localCooldown: true } : {}),
+    ...(localBudgetLimit ? { localBudgetLimit: true } : {}),
+    ...(budgetScope ? { budgetScope } : {}),
+  };
+}
+
 /** 보낸 attempt → 결과(sent면 최신 revision으로 resolved 저장) */
-async function attempt결과(client, row, attempt, attemptId, autoTriage) {
+async function attempt결과(client, row, attempt, attemptId, autoTriage, res = null) {
+  const extra = 응답메타(res);
   if (attempt?.status === 'sent') {
     let resolved;
     try { resolved = await markResolved(client, row.id, { autoTriage: autoTriage ? { ...autoTriage, state: 'auto_replied' } : null }); } catch (e) { resolved = { saved: false, reason: e.code || 'error' }; }
-    return { outcome: 'sent', remoteReplyId: attempt.remoteReplyId || null, attemptId: attempt.id || attemptId, resolved };
+    return { outcome: 'sent', remoteReplyId: attempt.remoteReplyId || null, attemptId: attempt.id || attemptId, resolved, ...extra };
   }
-  if (attempt?.status === 'failed') return { outcome: 'failed', errorCode: attempt.errorCode || 'FAILED', message: attempt.message || null, attemptId: attempt.id || attemptId };
-  return { outcome: 'unknown', attemptId: attempt?.id || attemptId };
+  if (attempt?.status === 'failed') return { outcome: 'failed', errorCode: attempt.errorCode || 'FAILED', message: attempt.message || null, attemptId: attempt.id || attemptId, ...extra };
+  return { outcome: 'unknown', attemptId: attempt?.id || attemptId, ...extra };
 }
 /**
  * 시도가 생기기 전 거절(409 · 429 등 4xx)만 보내지 않은 것이다. 응답을 못 받았거나 5xx는 결과를 모른다.
@@ -363,9 +425,10 @@ async function attempt결과(client, row, attempt, attemptId, autoTriage) {
  * preAttempt 표시가 없는 5xx(프록시 502 · 네트워크 끊김)는 그대로 unknown — 중복 전송을 막는다.
  */
 function 보내기오류(e, attemptId) {
-  if (e.preAttempt === true || e.data?.preAttempt === true) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status || 502}`, httpStatus: e.status || null, attemptId, preAttempt: true };
-  if (e.status && e.status >= 400 && e.status < 500) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status}`, httpStatus: e.status, attemptId, preAttempt: true };
-  return { outcome: 'unknown', attemptId, reason: e.code || 'no_response' };
+  const extra = 응답메타(e);
+  if (e.preAttempt === true || e.data?.preAttempt === true) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status || 502}`, httpStatus: e.status || null, attemptId, preAttempt: true, ...extra };
+  if (e.status && e.status >= 400 && e.status < 500) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status}`, httpStatus: e.status, attemptId, preAttempt: true, ...extra };
+  return { outcome: 'unknown', attemptId, reason: e.code || 'no_response', ...extra };
 }
 
 /**
@@ -386,17 +449,17 @@ async function sendReplySafely(client, row, text, { onBeforeSend = async () => {
     const idempotencyKey = crypto.randomUUID();
     const pre = await onBeforeSend({ attemptId: idempotencyKey });
     if (pre && pre.abort) return { outcome: 'not_sent', reason: pre.abort };
-    let attempt;
+    let quickRes = null;
     let 구판 = false;
     try {
-      attempt = (await client.quickReply({ inboxId: row.id, revision: row.revision, text, idempotencyKey, ...(ack ? { observedReplyAcknowledgmentKey: ack } : {}), ...(deadlineAt ? { deadlineAt } : {}) }))?.attempt;
+      quickRes = await client.quickReply({ inboxId: row.id, revision: row.revision, text, idempotencyKey, ...(ack ? { observedReplyAcknowledgmentKey: ack } : {}), ...(deadlineAt ? { deadlineAt } : {}) });
     } catch (e) {
       // 서버가 검증하는 동안 답장 창이 닫혔다 — POST 없이 거절됐다(GC6)
-      if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
+      if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window', ...응답메타(e) };
       // 404(reply/quick 없는 구판 서버) 또는 409 QUICK_REPLY_UNSUPPORTED(Threads 등)는 시도 전 거절 — preview → send로 물러난다
       if (e.status === 404 || (e.status === 409 && e.code === 'QUICK_REPLY_UNSUPPORTED')) 구판 = true; else return 보내기오류(e, idempotencyKey);
     }
-    if (!구판) return attempt결과(client, row, attempt, idempotencyKey, autoTriage);
+    if (!구판) return attempt결과(client, row, quickRes?.attempt, idempotencyKey, autoTriage, quickRes);
   }
   let pv;
   try {
@@ -405,24 +468,27 @@ async function sendReplySafely(client, row, text, { onBeforeSend = async () => {
     pv = await client.preview(body);
   } catch (e) {
     // GE8 — preview에서 이미 답장 창이 지났다(POST · 시도 기록 없음)
-    if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
-    return { outcome: 'not_sent', reason: e.code || 'preview_failed', status: e.status || null };
+    if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window', ...응답메타(e) };
+    return { outcome: 'not_sent', reason: e.code || 'preview_failed', status: e.status || null, ...응답메타(e) };
   }
+  const pvMeta = 응답메타(pv);
   const attemptId = pv?.idempotencyKey;
-  if (!pv?.preview?.id || !pv.confirmationToken || !attemptId) return { outcome: 'not_sent', reason: 'preview_incomplete' };
+  if (!pv?.preview?.id || !pv.confirmationToken || !attemptId) return { outcome: 'not_sent', reason: 'preview_incomplete', ...pvMeta };
   // preview가 오래 걸려 창(72시간)을 넘기는 등 보내면 안 되게 됐으면 onBeforeSend가 { abort }로 멈춘다 — sending 기록 · send 없음(GA19)
   const pre = await onBeforeSend({ attemptId });
-  if (pre && pre.abort) return { outcome: 'not_sent', reason: pre.abort };
-  let attempt;
+  if (pre && pre.abort) return { outcome: 'not_sent', reason: pre.abort, ...pvMeta };
+  let sendRes = null;
   try {
-    attempt = (await client.send({ previewId: pv.preview.id, confirmationToken: pv.confirmationToken, idempotencyKey: attemptId, ...(deadlineAt ? { deadlineAt } : {}) }))?.attempt;
+    sendRes = await client.send({ previewId: pv.preview.id, confirmationToken: pv.confirmationToken, idempotencyKey: attemptId, ...(deadlineAt ? { deadlineAt } : {}) });
   } catch (e) {
     // GE8 — 서버가 발행(threads_publish) 전에 창 마감을 넘겨 멈췄다 — 게시되지 않았다
-    if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
-    return 보내기오류(e, attemptId);
+    if (e.status === 409 && e.code === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window', ...pvMeta, ...응답메타(e) };
+    return { ...pvMeta, ...보내기오류(e, attemptId) };
   }
-  if (attempt?.status === 'failed' && attempt?.errorCode === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window' };
-  return attempt결과(client, row, attempt, attemptId, autoTriage);
+  const mergedMeta = { ...pvMeta, ...응답메타(sendRes) };
+  const attempt = sendRes?.attempt;
+  if (attempt?.status === 'failed' && attempt?.errorCode === 'REPLY_WINDOW_EXPIRED') return { outcome: 'not_sent', reason: 'older_than_window', ...mergedMeta };
+  return attempt결과(client, row, attempt, attemptId, autoTriage, mergedMeta);
 }
 
 /**
@@ -436,19 +502,22 @@ async function deleteSpamSafely(client, row, { reason = '', idempotencyKey = cry
   if (typeof fn !== 'function') return { outcome: 'failed', errorCode: recheckOnly ? 'DELETE_RECHECK_UNSUPPORTED' : 'DELETE_UNSUPPORTED', attemptId, preAttempt: true };
   const pre = await onBeforeDelete({ attemptId });
   if (pre && pre.abort) return { outcome: 'failed', errorCode: `ABORTED:${pre.abort}`, attemptId, preAttempt: true };
-  let m;
+  let res = null;
   try {
-    m = (await fn.call(client, { inboxId: row.id, revision: row.revision, reason: String(reason || '').slice(0, 500), idempotencyKey: attemptId }))?.moderation;
+    res = await fn.call(client, { inboxId: row.id, revision: row.revision, reason: String(reason || '').slice(0, 500), idempotencyKey: attemptId });
   } catch (e) {
-    if (e.status === 409 && /_PROTECTED$/.test(String(e.code || ''))) return { outcome: 'protected', errorCode: e.code, attemptId, httpStatus: 409 };
-    if (e.status === 409 && e.code === 'ALREADY_DELETED') return { outcome: 'already_deleted', errorCode: e.code, attemptId };
-    if (e.status && e.status >= 400 && e.status < 500) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status}`, httpStatus: e.status, attemptId, preAttempt: true };
-    return { outcome: 'unknown', errorCode: e.code || 'no_response', attemptId };
+    const extra = 응답메타(e);
+    if (e.status === 409 && /_PROTECTED$/.test(String(e.code || ''))) return { outcome: 'protected', errorCode: e.code, attemptId, httpStatus: 409, ...extra };
+    if (e.status === 409 && e.code === 'ALREADY_DELETED') return { outcome: 'already_deleted', errorCode: e.code, attemptId, ...extra };
+    if (e.status && e.status >= 400 && e.status < 500) return { outcome: 'failed', errorCode: e.code || `HTTP_${e.status}`, httpStatus: e.status, attemptId, preAttempt: true, ...extra };
+    return { outcome: 'unknown', errorCode: e.code || 'no_response', attemptId, ...extra };
   }
+  const m = res?.moderation;
+  const extra = 응답메타(res);
   const id = m?.id || attemptId;
-  if (m?.status === 'deleted' || m?.status === 'already_deleted') return { outcome: m.status, attemptId: id, deletedAt: m.deletedAt || null };
-  if (m?.status === 'failed') return { outcome: 'failed', errorCode: m.errorCode || 'DELETE_FAILED', message: m.message || null, attemptId: id };
-  return { outcome: 'unknown', errorCode: m?.errorCode || null, attemptId: id };
+  if (m?.status === 'deleted' || m?.status === 'already_deleted') return { outcome: m.status, attemptId: id, deletedAt: m.deletedAt || null, ...extra };
+  if (m?.status === 'failed') return { outcome: 'failed', errorCode: m.errorCode || 'DELETE_FAILED', message: m.message || null, attemptId: id, ...extra };
+  return { outcome: 'unknown', errorCode: m?.errorCode || null, attemptId: id, ...extra };
 }
 
 /**

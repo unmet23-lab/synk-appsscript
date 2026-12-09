@@ -107,3 +107,95 @@ for name, (x0, x1), h in [("S01_1", (900, 1100), 108), ("S02_1", (1400, 1900), 1
   assert.ok(등급(o.항목, '3_1').includes('걸림'), '실제 화면에서 너무 작은 글자는 걸림');
   assert.ok(o.항목.find((x) => x.화면 === '3_1').글.includes('640×120'));
 });
+
+test('--단색 기준에서는 강조 태그 · SRT/ASS/CSS 색·노래방 태그를 차단하고 --강조예외·흰색·비색상 WebVTT 클래스는 통과한다(점검표 61 · GA22 · GA23 · GB26~GB29)', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 강조있음 = 돌리기(['아침 햇살 번지는 <i>우리 동네</i> 골목길', '작은 정성 모아 만든 <i>따뜻한 하루</i>'], ['--단색']);
+  assert.equal(강조있음.걸림, 1, JSON.stringify(강조있음.항목));
+  assert.equal(강조있음.끝코드, 1);
+  assert.ok(강조있음.항목.some((x) => x.등급 === '걸림' && x.글.includes('노래방')));
+
+  // GA22 · GA19 · CA7 · GB26: <font color="#FFFF00"> · ASS {\c&H00FFFF&} · <c.yellow> · style="color:#FFD700" · ASS 노래방 {\k30} 모두 차단
+  const 색태그 = 돌리기([
+    '우리 <font color="#FFFF00">동네</font> 골목길',
+    '작은 정성 {\\c&H00FFFF&}따뜻한 하루',
+    '<c.yellow>함께</c> 걷는 골목길',
+    '<span style="color:#FFD700">따뜻한</span> 햇살',
+    '{\\k30}노래방 효과',
+  ], ['--단색']);
+  assert.equal(색태그.걸림, 1, JSON.stringify(색태그.항목));
+  assert.equal(색태그.끝코드, 1);
+  assert.ok(색태그.항목.some((x) => x.등급 === '걸림' && x.글.includes('5화면')));
+
+  // CA7 · GB28 · GB29 · B8: 흰색 font, 비색상 화자 <c.speaker>는 통과, </c> 제거로 마침표 확인 유지, 중첩 <i><font> 예외 통과
+  const 허용 = 돌리기([
+    '<font color="#FFFFFF">깨끗한 흰색 줄</font>',
+    '<c.speaker>화자 구분 줄</c>',
+  ], ['--단색']);
+  assert.equal(허용.걸림, 0, JSON.stringify(허용.항목));
+
+  const 예외검증 = 돌리기([
+    '<i><font color="#FFFF00">특별한</font></i> 한 줄',
+    '<c.yellow>마침표가</c> 남는 줄.',
+  ], ['--단색', '--강조예외', '1,2']);
+  assert.equal(예외검증.걸림, 0, JSON.stringify(예외검증.항목));
+  assert.ok(예외검증.항목.some((x) => x.등급 === '확인' && x.글.includes('마침표')), `GB29 </c> 제거 뒤 마침표 확인 누락: ${JSON.stringify(예외검증.항목)}`);
+  // GA6 · B3 · GB14 · GB15: 예외 화면의 다어절 통강조 차단, 대문자 <I> · 따옴표 없는 style=color:yellow 차단, 본문 리터럴 style= 오탐 방지
+  const 다어절예외 = 돌리기(['<c.yellow>문장 전체를 노랗게</c>'], ['--단색', '--강조예외', '1']);
+  assert.equal(다어절예외.걸림, 1, `GA6 예외 화면 다어절 통강조 차단 누락: ${JSON.stringify(다어절예외.항목)}`);
+  const 대소태그 = 돌리기(['<I>대문자강조</I>', '<span style=color:yellow>따옴없음</span>', '{\\c&h00ffff&}소문자ASS'], ['--단색']);
+  assert.ok(대소태그.걸림 >= 1, `B3/GB14/GB15 <I>·style=color:yellow·소문자 ASS 차단 누락: ${JSON.stringify(대소태그.항목)}`);
+  const 본문설명 = 돌리기(['style="color:yellow"을 입력해'], ['--단색']);
+  assert.equal(본문설명.걸림, 0, `GB14 태그 밖 style 설명 오탐: ${JSON.stringify(본문설명.항목)}`);
+
+  // GA23 · GA14: --강조예외 1은 승인된 1번 줄만 예외 허용하고 2번 줄 미승인 강조만 정확히 차단
+  const 예외부분 = 돌리기(['승인된 <font color="#FFFF00">특별한</font> 한 줄', '미승인 <font color="#FFFF00">노란</font> 줄'], ['--단색', '--강조예외', '1']);
+  assert.equal(예외부분.걸림, 1, JSON.stringify(예외부분.항목));
+  assert.equal(예외부분.항목.find((x) => x.등급 === '걸림').화면, '2', `GA14 1번 면제·2번만 걸림이어야 함: ${JSON.stringify(예외부분.항목)}`);
+  assert.ok(예외부분.항목.find((x) => x.등급 === '걸림').글.includes('1화면'), JSON.stringify(예외부분.항목));
+
+  // B6 · CB2 · GB24: 공백 포함 흰색/미색(#FFFFF0), CSS background-color, ASS 흰색(\c/\1c) 및 외곽선·그림자(\3c/\4c) 정상 통과
+  const 흰색확장 = 돌리기([
+    '<span style="color: white">공백 흰색</span>',
+    '<span style="background-color: black; color: #FFFFF0">미색과 배경</span>',
+    '<font color= "white">공백 속성 흰색</font>',
+    '<font color="#FFFFF0">미색 폰트</font>',
+    '{\\1c&HFFFFFF&\\3c&H000000&\\4c&H000000&}외곽선 흰색 ASS',
+  ], ['--단색']);
+  assert.equal(흰색확장.걸림, 0, `B6/CB2/GB24 흰색·미색·테두리 오탐: ${JSON.stringify(흰색확장.항목)}`);
+
+  // B6 · GB25: WebVTT 다중 클래스(<c.actor.yellow> · <c.bold.yellow>) 및 커스텀 강조(<c.point> · <c.노랑>) 차단
+  const 다중클래스 = 돌리기([
+    '<c.actor.yellow>화자와 노랑</c>',
+    '<c.bold.yellow>굵은 노랑</c>',
+    '<c.point>핵심 포인트</c>',
+    '<c.노랑>한글 노랑</c>',
+  ], ['--단색']);
+  assert.equal(다중클래스.걸림, 1, JSON.stringify(다중클래스.항목));
+  assert.ok(다중클래스.항목.some((x) => x.등급 === '걸림' && x.글.includes('4화면')), `B6/GB25 다중·커스텀 클래스 누락: ${JSON.stringify(다중클래스.항목)}`);
+
+  // B7: 빈 강조 태그(<i></i> · <i>{\an8}</i>) 오탐 방지 + 중첩 태그 속성 숫자(id="c2025")로 갈래 오분류 방지
+  const 빈태그 = 돌리기(['<i></i>깨끗한 한 줄', '<i>{\\an8}</i>또 한 줄'], ['--단색']);
+  assert.equal(빈태그.걸림, 0, `B7 빈 <i> 태그 오탐: ${JSON.stringify(빈태그.항목)}`);
+  const 속성숫자 = 돌리기(['<i><span id="c2025">우리</span></i> 마을', '<i>아이</i> 웃음']);
+  assert.ok(!속성숫자.항목.some((x) => x.글.includes('갈래가 섞였다')), `B7 속성 숫자 c2025 갈래 오분류: ${JSON.stringify(속성숫자.항목)}`);
+
+  // GB23 · Fable r4 P1 #3 & #4 · A3 · GB3: --자막시각 SRT 단색 검사, 원고 줄 번호와 SRT 큐 번호 1:1 매칭(중복 후렴 확산 방지), WebVTT 허용목록 외 <c.lyricA> 차단
+  const customCls = 돌리기(['<c.lyricA>커스텀 클래스</c>'], ['--단색']);
+  assert.equal(customCls.걸림, 1, `Fable r4 P1 #4 <c.lyricA> 차단 누락: ${JSON.stringify(customCls.항목)}`);
+  const srtDir = 임시();
+  const txtP = path.join(srtDir, '원고.txt');
+  const srtP = path.join(srtDir, '최종.srt');
+  fs.writeFileSync(txtP, '첫째\n\n<i>둘째</i>\n둘째\n', 'utf8');
+  fs.writeFileSync(srtP, '1\n00:00:00,000 --> 00:00:01,000\n첫째\n\n2\n00:00:01,000 --> 00:00:02,000\n<font color="yellow">둘째</font>\n\n3\n00:00:02,000 --> 00:00:03,000\n<font color="yellow">둘째</font>\n', 'utf8');
+  const rSrt = spawnSync('python', ['-I', '-X', 'utf8', 도구, txtP, '--자막시각', srtP, '--단색', '--강조예외', '3', '--json'], { encoding: 'utf8' });
+  assert.equal(rSrt.status, 1, rSrt.stdout + rSrt.stderr);
+  const oSrt = JSON.parse(rSrt.stdout);
+  assert.equal(oSrt.걸림, 1, `A3/GB3 원고 3번 줄(첫 둘째) 면제·중복 큐 3번(둘째 둘째)만 걸림 1건이어야 함: ${rSrt.stdout}`);
+  const srtHits = oSrt.항목.filter((x) => x.등급 === '걸림' && x.글.includes('SRT'));
+  assert.equal(srtHits.length, 1, `Fable r4 P1 #3 큐 3번만 차단이어야 함: ${rSrt.stdout}`);
+  assert.ok(srtHits[0].화면.endsWith('3') && srtHits[0].글.includes('1화면'), `GB3/P1 #3 큐 3번만 걸림이어야 함: ${JSON.stringify(srtHits)}`);
+
+  const 단색 = 돌리기(['아침 햇살 번지는 우리 동네 골목길', '작은 정성 모아 만든 따뜻한 하루'], ['--단색']);
+  assert.equal(단색.걸림, 0, JSON.stringify(단색.항목));
+  assert.equal(단색.끝코드, 0);
+});

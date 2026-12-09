@@ -100,6 +100,16 @@ function 가짜문서({ 요청 = 요청문서, 수집함 = {} } = {}) {
   return { 집, 문서뿌리, 저장뿌리, 치우기: () => fs.rmSync(집, { recursive: true, force: true }) };
 }
 
+/** 실제 본질.md · 수집_지시문.md를 그대로 복사하고 수집함은 비워 둔 임시 문서 뿌리(실제 docs/오리진/수집함을 읽지 않게). */
+function 실제문서뿌리(t) {
+  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-origin-real-'));
+  t.after(() => fs.rmSync(집, { recursive: true, force: true }));
+  const 문서뿌리 = path.join(집, 'repo');
+  fs.mkdirSync(path.join(문서뿌리, 'docs', '오리진', '수집함'), { recursive: true });
+  for (const f of ['본질.md', '수집_지시문.md']) fs.copyFileSync(path.join(뿌리, 'docs', '오리진', f), path.join(문서뿌리, 'docs', '오리진', f));
+  return { 문서뿌리, 저장뿌리: path.join(집, '없는폴더') };
+}
+
 /** 폴더 안 파일과 내용 — 돌리기 전후 비교용. */
 function 찍어두기(폴더) {
   const 표 = {};
@@ -204,9 +214,10 @@ test('초점: 요청.md의 그 부서 절에서 안 한 줄 둘만 쓴다. 파�
   } finally { 판.치우기(); }
 });
 
-test('실제 본질과 지시문 틀로 네 부서 모두 요청문을 지을 수 있다(읽기만)', () => {
+test('실제 본질과 지시문 틀로 네 부서 모두 요청문을 지을 수 있다(읽기만)', (t) => {
+  const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
   for (const 부서 of 수.부서들) {
-    const r = 수.요청준비({ 부서, 날짜, 문서뿌리: 뿌리, 저장뿌리: path.join(os.tmpdir(), 'synk-origin-없는폴더') });
+    const r = 수.요청준비({ 부서, 날짜, 문서뿌리, 저장뿌리 });
     assert.match(r.요청문, /^주제: \S/m, 부서);
     assert.match(r.요청문, /「모을 인정 지표」 갈래마다/, 부서);
     assert.match(r.요청문, /오늘의 초점/, 부서);
@@ -798,10 +809,14 @@ test('저장소 안에 아무것도 쓰지 않는다: 기본 저장 자리는 �
     if (g.status !== null && g.error == null) assert.equal(g.status, 0, '.tmp/수집/오리진은 git이 무시한다');
   }
   const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-origin-dry-'));
+  // 문서 뿌리는 가짜 저장소로 준다(실제 docs/오리진/수집함을 읽지 않게). --마른이 그 수집함도 고치지 않는지 함께 본다.
+  const 가짜 = 가짜문서({ 수집함: { LAB: [JSON.stringify({ 날짜: '2026-11-01', 부서: 'LAB', 제목: '옛', 출처: 'https://lab.example.com/dry/1', 지표: '' })] } });
+  const 가짜수집함 = path.join(가짜.문서뿌리, 'docs', '오리진', '수집함');
   try {
-    const 문서전 = 찍어두기(path.join(뿌리, 'docs', '오리진', '수집함'));
+    const 문서전 = 찍어두기(가짜수집함);
+    assert.ok(Object.keys(문서전).length >= 2, '가짜 수집함에 요청.md와 LAB.jsonl이 있다');
     const r = spawnSync(process.execPath, [path.join(뿌리, 'tools', '수집', '오리진원천수집.js'), 'LAB', '--마른'], {
-      cwd: 뿌리, encoding: 'utf8', env: { ...process.env, SYNK_COLLECT_DIR: 집 }, timeout: 60_000,
+      cwd: 뿌리, encoding: 'utf8', env: { ...process.env, SYNK_COLLECT_DIR: 집, SYNK_ORIGIN_DOC_ROOT: 가짜.문서뿌리 }, timeout: 60_000,
     });
     assert.equal(r.status, 0, r.stderr);
     const 끝 = JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
@@ -811,8 +826,8 @@ test('저장소 안에 아무것도 쓰지 않는다: 기본 저장 자리는 �
     assert.match(r.stdout, /SOL: node tools\/codex계정\.js exec/);
     assert.match(r.stdout, /카본: agy -p <앞머리 \+ 요청문> --model \S+ --sandbox/);
     assert.deepEqual(fs.readdirSync(집), [], '--마른은 저장 자리에 아무것도 쓰지 않는다');
-    assert.deepEqual(찍어두기(path.join(뿌리, 'docs', '오리진', '수집함')), 문서전);
-  } finally { fs.rmSync(집, { recursive: true, force: true }); }
+    assert.deepEqual(찍어두기(가짜수집함), 문서전);
+  } finally { fs.rmSync(집, { recursive: true, force: true }); 가짜.치우기(); }
 });
 
 /* ── Wave 1 호환 브리지(2026-12-07): 본질이 6영문 키 절로 바뀐 뒤에도 옛 4키가 그대로 돈다 ── */
@@ -924,9 +939,10 @@ test('Wave 1 브리지: 새 본질 문서로 옛 4키와 신 6키 모두 요청�
   } finally { 판.치우기(); }
 });
 
-test('Wave 1 브리지: 실제 본질로 옛 4키와 신 6키 모두 요청문을 짓는다(읽기만)', () => {
+test('Wave 1 브리지: 실제 본질로 옛 4키와 신 6키 모두 요청문을 짓는다(읽기만)', (t) => {
+  const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
   for (const 부서 of 수.받는부서들) {
-    const r = 수.요청준비({ 부서, 날짜, 문서뿌리: 뿌리, 저장뿌리: path.join(os.tmpdir(), 'synk-origin-없는폴더') });
+    const r = 수.요청준비({ 부서, 날짜, 문서뿌리, 저장뿌리 });
     assert.match(r.요청문, /^주제: \S/m, 부서);
     assert.ok(r.초점.length >= 1, 부서);
   }

@@ -21,15 +21,18 @@ async function settle(n = 12) { for (let i = 0; i < n; i++) { await tick(); if (
 const ALL_CAN = { pc: true, backup: true, workflows: true, office: true, health: true, visits: true, rsi: true, officeTasking: true, idea: true, motif: true, export: true, books: true, community: true, account: true };
 
 /* ── 1. 순수 모델 ── */
-test('model: 35 keys in six groups with the fixed names, the same list as the prefs store and the preload bridge (2026-12-08 디자인실 6방 · SYNK Calm · 솔리오 치프)', () => {
-  assert.equal(CUSTOM_MENU_CATALOG.length, 35);
-  assert.ok(CUSTOM_MENU_CATALOG.length <= CUSTOM_MENU_MAX, '총 35개 <= CUSTOM_MENU_MAX(35)');
+test('model: 36 keys in six groups with the fixed names, the same list as the prefs store and the preload bridge (2026-12-08 디자인실 6방 · SYNK Calm · 솔리오 치프 · 가게 숏폼 제작)', () => {
+  assert.equal(CUSTOM_MENU_CATALOG.length, 36);
+  assert.equal(CUSTOM_MENU_MAX, 36);
+  assert.ok(CUSTOM_MENU_CATALOG.length <= CUSTOM_MENU_MAX, '총 36개 <= CUSTOM_MENU_MAX(36)');
   assert.equal(new Set(CUSTOM_MENU_KEYS).size, CUSTOM_MENU_KEYS.length, '키 중복 0건');
   // 기존 34개 키는 이름 · 차례 그대로 남고, 솔리오 치프(chief) 하나만 사무실 묶음 끝에 더해진다(12-08)
   const before34 = ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account'];
-  assert.deepEqual(CUSTOM_MENU_KEYS.filter(k => k !== 'chief'), before34, '기존 34개 키와 차례 100% 보존');
+  assert.deepEqual(CUSTOM_MENU_KEYS.filter(k => k !== 'chief' && k !== 'shortform'), before34, '기존 34개 키와 차례 100% 보존');
+  // 가게 숏폼 제작(12-08): 기존 35개(치프 포함) 키 · 차례는 그대로 두고 사무실 묶음의 치프 뒤에 하나만 더한다
+  assert.deepEqual(CUSTOM_MENU_KEYS.filter(k => k !== 'shortform'), [...before34.slice(0, 12), 'chief', ...before34.slice(12)], '기존 35개 키와 차례 100% 보존');
   assert.deepEqual(CUSTOM_MENU_GROUPS.map(g => [g.key, g.label]), [['checkup', '점검실'], ['office', '사무실'], ['design', '디자인실'], ['tools', '실무 도구'], ['rest', '휴식'], ['app', '앱과 계정']]);
-  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'chief', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
+  assert.deepEqual([...CUSTOM_MENU_KEYS], ['oneclick', 'pc', 'backup', 'subs', 'workflows', 'office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'chief', 'shortform', 'design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp', 'contests', 'competitors', 'market-demand', 'idea', 'branding', 'homepage', 'auto-reply', 'harness-clean', 'oss', 'motif', 'export', 'books', 'community', 'calm', 'settings', 'account']);
   const { CUSTOM_MENU_KEYS: stored } = require('../src/solio-user-prefs.cjs');
   assert.deepEqual([...stored], [...CUSTOM_MENU_KEYS], '본체 저장의 허용 목록과 같다');
   const preload = fs.readFileSync(new URL('../src/preload.cjs', import.meta.url), 'utf8');
@@ -56,6 +59,9 @@ test('model: 35 keys in six groups with the fixed names, the same list as the pr
   // 솔리오 치프(12-08): 사무실 묶음의 방 하나. Calm처럼 본체가 치프 다리를 줄 때(can.chief)만 고를 수 있고 창은 orb-face.mjs가 연다(카본 검수 CB6)
   assert.deepEqual({ ...byKey.chief, run: { ...byKey.chief.run }, keywords: [...byKey.chief.keywords] }, { key: 'chief', group: 'office', label: '솔리오 치프', desc: '목표 한 줄로 부서 실무 기능을 조합해 실행하고 결과를 한 장으로 정리합니다.', run: { kind: 'room', key: 'chief' }, need: 'chief', keywords: ['치프', 'chief', '목표', '요약', '실행'] });
   assert.deepEqual([customMenuAvailable('chief', {}), customMenuAvailable('chief', { chief: true })], [false, true]);
+  // 가게 숏폼 제작(12-08): 숏폼 다리가 있을 때(can.shortform)만 고를 수 있고 창은 orb-face.mjs가 연다
+  assert.deepEqual({ ...byKey.shortform, run: { ...byKey.shortform.run }, keywords: [...byKey.shortform.keywords] }, { key: 'shortform', group: 'office', label: '가게 숏폼 제작', desc: '가게 마스코트와 매장 사진으로 15초 세로 홍보 영상을 만들고 글자를 바로 고칩니다.', run: { kind: 'room', key: 'shortform' }, need: 'shortform', keywords: ['숏폼', '영상', '마스코트', '가게', '홍보', 'shortform'] });
+  assert.deepEqual([customMenuAvailable('shortform', {}), customMenuAvailable('shortform', { shortform: true })], [false, true]);
   for (const c of CUSTOM_MENU_CATALOG) assert.ok(!BANNED.test(c.label + c.desc), c.key);
   for (const s of Object.values(CUSTOM_MENU_TEXT)) assert.ok(!BANNED.test(s), s);
   assert.deepEqual([CUSTOM_MENU_TEXT.tab, CUSTOM_MENU_TEXT.subnavLabel, CUSTOM_MENU_TEXT.subnavFirst, CUSTOM_MENU_TEXT.title], ['커스텀', '커스텀의 방', '커스텀 목록', '커스텀 목록']);

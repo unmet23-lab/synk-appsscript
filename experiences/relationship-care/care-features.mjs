@@ -168,7 +168,7 @@ export function captureCandidates(text, { person = null, now = new Date() } = {}
       if (calendar === 'lunar') cautions.push('음력 날짜예요. 윤달인지 보고 저장해 주세요.');
       const time = readTime(mentions.length === 1 ? block : line);
       if (time.caution) cautions.push(time.caution);
-      if (mentions.length > 1) cautions.push('날짜가 여러 개 있어요. 이 날짜의 종류와 시간, 장소가 맞는지 글과 견줘 보세요.');
+      if (mentions.length > 1) cautions.push('날짜가 여러 개 있어요. 이 날짜의 종류와 시간, 장소가 맞는지 원문과 비교해 보세요.');
       if (type === 'anniversary' && !/기념일|주년/u.test(block)) cautions.push('어떤 날인지 알 수 없어 기념일로 넣었어요. 종류를 골라 주세요.');
       const title = `${person?.name ? `${person.name} ` : ''}${EVENT_TYPES[type]}`;
       const quoteStart = Math.max(0, mention.index - 1500);

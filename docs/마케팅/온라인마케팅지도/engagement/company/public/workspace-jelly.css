@@ -833,8 +833,9 @@ html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([
 .sw-workspace .sw-badge{--led:var(--sw-ink-4)}
 .sw-workspace .sw-badge:is([data-status=published],[data-status=connected],[data-status=resolved],[data-status=recorded]){--led:var(--sw-green)}
 .sw-workspace .sw-badge:is([data-status=approved],[data-status=scheduled],[data-status=publishing],[data-status=accepted],[data-status=processing],[data-status=assigned]){--led:var(--sw-lapis)}
-.sw-workspace .sw-badge:is([data-status=review],[data-status=unknown],[data-status=manual],[data-status=open],[data-status=manual-required]){--led:var(--sw-butter)}
-.sw-workspace .sw-badge:is([data-status=failed],[data-status=missed]){--led:var(--sw-coral)}
+.sw-workspace .sw-badge:is([data-status=review],[data-status=unknown],[data-status=manual],[data-status=open],[data-status=manual-required],[data-status=spam_suspect]){--led:var(--sw-butter)}
+.sw-workspace .sw-badge:is([data-status=failed],[data-status=missed],[data-status=spam_deleted]){--led:var(--sw-coral)}
+.sw-workspace .sw-badge[data-status=deleted]{--led:var(--sw-ink-4)}
 .sw-workspace .sw-glyph{border-color:var(--sw-line-2);background-color:var(--sw-surface-2);color:var(--sw-ink)}
 .sw-workspace .sw-thumb{background-color:var(--sw-surface-2)}
 .sw-workspace .sw-thumb.is-video::after{background-color:rgba(26,29,36,.72)}

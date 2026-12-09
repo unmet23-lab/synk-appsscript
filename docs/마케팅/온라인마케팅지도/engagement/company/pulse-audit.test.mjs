@@ -31,7 +31,7 @@ test('진단서: 외부 키 없이 0.1초 안에 강점 셋 · 업종별 조심�
   assert.ok(buildProductAudit({industry:'food',productText:'최고 최초 100% 보장 부작용 없음 다이어트 면역 디톡스 치료'}).risks.length<=5,'주의 표현은 다섯까지');
   // 점검할 글이 하나도 없으면 업종 기본 문장을 찾은 강점처럼 내지 않고, 「조심할 표현이 없었다」고도 하지 않는다(GB2).
   const blank=buildProductAudit({productName:'',industry:'place'});
-  assert.equal(blank.strengths.length,0);assert.equal(blank.unchecked,true);assert.doesNotMatch(blank.summary,/없었어요/);assert.equal(blank.hooks.length,3);
+  assert.equal(blank.strengths.length,0);assert.equal(blank.unchecked,true);assert.doesNotMatch(blank.summary,/발견되지 않았습니다|없었어요/);assert.equal(blank.hooks.length,3);
   // 글이 조금이라도 있으면 찾은 강점이 모자란 만큼 업종 기본 강점으로 세 줄을 채운다.
   assert.equal(buildProductAudit({industry:'place',productText:'역 앞 2분 거리'}).strengths.length,3);
   assert.equal(buildProductAudit({pageUrl:'javascript:alert(1)'}).pageUrl,undefined,'http(s) 주소만 남긴다');
@@ -109,7 +109,7 @@ test('공개 무료 진단 서비스: 허니팟은 빈 성공, 둘 다 비면 40
   for(let i=0;i<5;i++)await service.run({productText:'칩',email:`lead${i}@pulse-synthetic.test`,marketingConsent:true},{client:`9.9.${i}.1`});
   // 페이지가 열렸어도 읽은 글이 없고 설명도 없으면 점검을 못 했다고 알린다(GB2).
   const unread=await service.run({productName:'바삭칩',industry:'food',pageUrl:'https://blank.example/a'},{client:'4.4.4.4'});
-  assert.equal(unread.audit.fetchNote,AUDIT_UNREAD_NOTE);assert.equal(unread.audit.unchecked,true);assert.equal(unread.audit.strengths.length,0);assert.doesNotMatch(unread.audit.summary,/없었어요/);
+  assert.equal(unread.audit.fetchNote,AUDIT_UNREAD_NOTE);assert.equal(unread.audit.unchecked,true);assert.equal(unread.audit.strengths.length,0);assert.doesNotMatch(unread.audit.summary,/발견되지 않았습니다|없었어요/);
   // 시간당 10회는 주소(IP)마다 센다 — 새 주소로 열 번까지 받고 열한 번째는 429, 다른 주소는 그대로 받는다.
   for(let i=0;i<AUDIT_LIMITS.perHour;i++)await service.run({productText:'칩'},{client:'2.2.2.2'});
   await assert.rejects(service.run({productText:'칩'},{client:'2.2.2.2'}),error=>error.status===429&&error.code==='SYNK_PULSE_AUDIT_BUSY');
@@ -139,7 +139,7 @@ test('업종 주의 표현(GB3 · CB4 · CB5): 의뢰서 피할 말 칩이 모�
   assert.ok(words('place','예약 1위 미용실').length>=1);assert.ok(words('living','살균 100% 세제').length>=1);assert.ok(words('fashion','세계 최초 원단').includes('최초 · 유일'));assert.ok(words('app','업계 1위 앱').includes('최고 · 1위'));
   assert.equal(buildProductAudit({industry:'의류',productText:'면 100%'}).industry,'fashion');
   const twist=name=>buildProductAudit({productName:name,industry:'food',productText:'한 병 500ml'}).hooks.find(item=>item.type==='twist').line;
-  assert.match(twist('올리브 오일'),/올리브 오일로 답해요/);assert.match(twist('바삭칩'),/바삭칩으로 답해요/);assert.match(twist('세트 1'),/세트 1로 답해요/);assert.match(twist('Oil'),/Oil로 답해요/);assert.match(twist('주스'),/주스로 답해요/);
+  assert.match(twist('올리브 오일'),/올리브 오일로 답합니다/);assert.match(twist('바삭칩'),/바삭칩으로 답합니다/);assert.match(twist('세트 1'),/세트 1로 답합니다/);assert.match(twist('Oil'),/Oil로 답합니다/);assert.match(twist('주스'),/주스로 답합니다/);
   // 찾은 강점이 없으면 시각 임팩트형 자막에 업종 기본 문장을 인용하지 않는다.
   const none=buildProductAudit({industry:'food',productText:'좋아요?'});
   assert.doesNotMatch(none.hooks.find(item=>item.type==='visual').line,/「먹는 순간의 소리/);assert.match(none.hooks.find(item=>item.type==='visual').line,/제품 이름은 마지막에/);
@@ -227,7 +227,7 @@ test('v2 무료 진단: 압축 응답 풀기 · 제목만 읽힌 페이지 · �
   assert.ok(!negative.strengths.some(line=>/불편|오래 걸려/.test(line)));assert.ok(!negative.hooks.some(item=>/불편|오래 걸려/.test(item.line)));
   assert.ok(negative.strengths.includes('한 번에 두 장씩 빨리 말라요.'));
   // GC10 · CC2.
-  assert.equal(buildProductAudit({industry:'beauty',productText:'미백 크림이에요'}).risks.find(item=>item.word==='기능성 표현').why,'미백 · 주름 개선은 기능성 화장품 심사 또는 보고를 마친 제품만 쓸 수 있어요.');
+  assert.equal(buildProductAudit({industry:'beauty',productText:'미백 크림이에요'}).risks.find(item=>item.word==='기능성 표현').why,'미백 · 주름 개선은 기능성 화장품 심사 또는 보고를 마친 제품만 쓸 수 있습니다.');
   for(const name of ['constructor','toString','__proto__','hasOwnProperty'])assert.equal(buildProductAudit({industry:name,productText:'튼튼한 가방'}).industry,'brand',name);
   // GC8: 설명 없이 주소만 냈는데 제목만 읽혔으면(자바스크립트로 그리는 페이지) 점검을 마쳤다고 단정하지 않는다.
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-audit-v2-'));const store=new Store(directory);
@@ -236,7 +236,7 @@ test('v2 무료 진단: 압축 응답 풀기 · 제목만 읽힌 페이지 · �
   const service=createPulseAuditService({store,clock:()=>now,fetchPage:async url=>url.includes('title-only')?{ok:true,title:'바삭칩 - 스마트스토어',description:'',text:''}:{ok:true,title:'짧음',description:'',text:'국내산 칩'}});
   for(const pageUrl of ['https://title-only.example/a','https://short.example/a']){
     const thin=await service.run({productName:'바삭칩',industry:'food',pageUrl},{client:'5.5.5.5'});
-    assert.equal(thin.audit.fetchNote,AUDIT_UNREAD_NOTE,pageUrl);assert.equal(thin.audit.unchecked,true);assert.equal(thin.audit.strengths.length,0);assert.doesNotMatch(thin.audit.summary,/없었어요/);
+    assert.equal(thin.audit.fetchNote,AUDIT_UNREAD_NOTE,pageUrl);assert.equal(thin.audit.unchecked,true);assert.equal(thin.audit.strengths.length,0);assert.doesNotMatch(thin.audit.summary,/발견되지 않았습니다|없었어요/);
   }
   // GC1 · GC6: 리드는 미확인(verified:false)으로 신청마다 따로, 같은 주소는 하루 한 건, 90일 지난 같은 주소는 지우고 새로, 하루 상한을 넘으면 적지 않는다.
   const lead=(email,client='6.6.6.6')=>service.run({productText:'칩',email,marketingConsent:true},{client});
@@ -269,7 +269,7 @@ test('v3 무료 진단: 메뉴만 있는 빈 페이지 · 꾸밈 태그 「1위�
   assert.equal(thin.audit.unchecked,true);assert.equal(thin.audit.fetchNote,AUDIT_UNREAD_NOTE);
   const cut=createPulseAuditService({store,fetchPage:async()=>({ok:true,title:'칩',description:'',text:'국내산 감자를 얇게 썰어 바삭하게 구웠어요. 한 봉지 30g이라 가볍게 먹기 좋아요. 아이 간식으로도 든든하고 하루 한 봉지로 딱 맞는 양이라 부담 없이 즐기실 수 있어요.',truncated:true})});
   const partial=await cut.run({productName:'칩',industry:'food',pageUrl:'https://big.example/a'},{client:'7.7.7.2'});
-  assert.equal(partial.audit.unchecked,true);assert.match(partial.audit.fetchNote,/페이지 일부만 읽어/);assert.doesNotMatch(partial.audit.summary,/없었어요/);assert.ok(partial.audit.strengths.length>0);
+  assert.equal(partial.audit.unchecked,true);assert.match(partial.audit.fetchNote,/페이지 일부만 읽어/);assert.doesNotMatch(partial.audit.summary,/발견되지 않았습니다|없었어요/);assert.ok(partial.audit.strengths.length>0);
 });
 
 // v4(GC3 · GC4 · GC5 · GC6 · GC7 · GC8 · GC9): 진단 지문 아홉 칸 · 긴 페이지 직접 입력 · 제목만 읽힌 페이지 안내 · 금지 · 메타 문장 · 「No. 12」 · 따옴표 속 「>」 · 본문 머리말.

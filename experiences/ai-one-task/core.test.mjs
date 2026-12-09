@@ -196,5 +196,50 @@ test('GA1: 보고서 초안 저장 뒤 ?role=shop&task=adCopy로 열기만 해�
   const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
   assert.match(app, /openTask\(asked\.role, asked\.task, same \? state\.draft\.values : undefined, \{ hold: true \}\);/);
   assert.match(app, /if \(!opened\.held\) \{ state = opened\.state; save\(\); \}/);
-  for (const m2 of app.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m2[1], /\?v=3$/, m2[1]);
+  for (const m2 of app.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m2[1], /\?v=4$/, m2[1]);
+});
+
+test('Wave 4: 아홉 가지 일 모두 복사 전 전후 비교(vagueAsk, vagueProblem, structuredGain)를 갖고 화면이 .ba-mini로 그린다', async () => {
+  const fs = await import('node:fs');
+  assert.equal(Object.keys(TASKS).length, 9);
+  for (const [id, t] of Object.entries(TASKS)) {
+    assert.ok(t.beforeAfter, id);
+    for (const k of ['vagueAsk', 'vagueProblem', 'structuredGain']) {
+      assert.equal(typeof t.beforeAfter[k], 'string', `${id}.${k}`);
+      assert.ok(t.beforeAfter[k].trim().length > 5, `${id}.${k}`);
+    }
+  }
+  assert.equal(TASKS.report.beforeAfter.vagueAsk, '11월 광고 보고서 써 줘.');
+  assert.equal(TASKS.script.beforeAfter.structuredGain, '첫 30초 질문과 입말 톤을 맞추고 내 메모 숫자만 쓰며 예상 질문 2개까지 함께 받습니다.');
+  const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(app, /h\('div', \{ class: 'ba-mini' \}/);
+  assert.match(app, /'ba-mini-col bad'/);
+  assert.match(app, /'ba-mini-col good'/);
+  assert.ok(app.includes("'복사 전에 확인하는 전후 차이'"));
+  assert.ok(app.includes("'그냥 짧게 물었을 때'"));
+  assert.ok(app.includes("'이 구조로 복사해 넣었을 때'"));
+  // 2단계 제목 바로 아래, 프롬프트 미리보기와 복사 단추 바로 위
+  assert.match(app, /'2  프롬프트를 복사해 ChatGPT에 붙여 넣습니다'\),\r?\n\s*baMini\(task\),\r?\n\s*preview,\r?\n\s*copyBtn,/);
+  const css = fs.readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+  for (const sel of ['.ba-mini {', '.ba-mini-grid {', '.ba-mini-col.bad {', '.ba-mini-col.good {', '.next-grid {']) assert.ok(css.includes(sel), sel);
+  const added = css.slice(css.indexOf('/* 복사 전에 보는 전후 차이'));
+  assert.ok(added.length > 100 && !/box-shadow|gradient/.test(added), '새 블록에 그림자와 그러데이션 없음');
+});
+
+test('Wave 4: 끝 화면 두 갈래(솔리오 /shift/solio/?from=ai-one-task, 아카데미 lectureLink)와 쪽 아래 솔리오 링크', async () => {
+  const fs = await import('node:fs');
+  const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(app, /h\('div', \{ class: 'next-help next-grid' \}/);
+  assert.match(app, /h\('div', \{ class: 'next-card solio' \}/);
+  assert.match(app, /h\('a', \{ class: 'primary next-help-link', href: '\/shift\/solio\/\?from=ai-one-task' \}, '솔리오 PC 앱 자세히 보기'\)/);
+  assert.match(app, /h\('div', \{ class: 'next-card academy' \}/);
+  assert.match(app, /h\('a', \{ class: 'secondary next-help-link', href: lectureLink\(location\.search\) \}, '맞춤 AI 교육 및 출강 안내 보기'\)/);
+  assert.ok(app.includes("'이 업무를 매일 자동으로 돌리려면'"));
+  const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  assert.match(html, /<a href="\/shift\/solio\/"><span>반복 업무를 매일 대신 처리하는 1인 AI 사무실 앱 솔리오<\/span><\/a>/);
+  assert.match(html, /<a href="\/ai\/"><span>SYNK 아카데미 AI 실무 교육 및 출강 안내<\/span><\/a>/);
+  assert.equal((html.match(/<a href=/g) || []).length, 4, '기존 세 링크 + 솔리오');
+  assert.ok(html.includes('./assets/suit-one-task.woff2?v=4') && html.includes('./style.css?v=5') && html.includes('./app.js?v=6'));
+  const css = fs.readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('url(./assets/suit-one-task.woff2?v=4)'));
 });

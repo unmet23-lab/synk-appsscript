@@ -18,7 +18,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 #play{position:fixed;inset:0;display:grid;place-items:center}
-.pl-mark{grid-area:1/1;font:800 40px/1 var(--sans);letter-spacing:-.04em;color:#fff}
+.pl-mark{grid-area:1/1;display:flex;align-items:center;justify-content:center}
+.pl-mark img{display:block;height:32px;width:auto}
 .pl-story{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--sky);opacity:0;pointer-events:none;transition:opacity .4s ease}
 .pl-story.on{opacity:1;pointer-events:auto}
 .pl-fail{position:relative;grid-area:1/1;display:grid;gap:18px;justify-items:center;padding:24px;text-align:center;background:var(--sky)}

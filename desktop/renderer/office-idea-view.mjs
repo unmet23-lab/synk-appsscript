@@ -1,3 +1,6 @@
+import { PICK_COPY, candidatesFromIdea } from './solio-pick-model.mjs';
+import { launchBlindPick, pickBridge } from './solio-pick-arena.mjs';
+
 const PHASE_KO = {
   collecting: '의견 수집',
   synthesizing: '팀장 비교·종합',
@@ -121,6 +124,8 @@ export function createIdeaView(taskHost, win) {
   let gen = 0, seq = 0, inflightSnap = 0;
   let mounted = false, visible = false, disposed = false, busy = false, composeNew = false;
   let timer = null, snap = null, errText = '', statusSig = '', resultSig = '', lastAuthKey;
+  // 계정 전환으로 비교 화면이 닫힐 때의 문구. 전환 뒤 다시 읽은 첫 응답이 오류 줄을 비우지 않게 한 번 더 세운다
+  let authNote = '';
   // Consecutive failed status reads. Each one doubles the wait up to 30 seconds,
   // so a main process that keeps failing is not asked again every 1.2 seconds.
   let readFailures = 0;
@@ -159,6 +164,7 @@ export function createIdeaView(taskHost, win) {
     stopTimer();
     snap = null;
     errText = statusSig = resultSig = '';
+    if (!keepVisible) authNote = '';
     topicInput.value = '';
     statusBox.replaceChildren();
     resultBox.replaceChildren();
@@ -219,6 +225,14 @@ export function createIdeaView(taskHost, win) {
     };
     const cands = Array.isArray(r.candidates) ? r.candidates.filter(Boolean) : [];
     const rejected = Array.isArray(r.rejected) ? r.rejected.filter(Boolean) : [];
+    // Solio Pick(12-09): 후보가 둘 이상이면 결과 위에 블라인드 비교 진입 단추를 둔다. 이 방에는 확정 동작이 없어 비교와 공개만 한다
+    const blindCands = candidatesFromIdea(cands);
+    if (blindCands.length >= 2 && pickBridge(win)) {
+      const pickBtn = el('button', 'blind-pick', PICK_COPY.entry);
+      pickBtn.type = 'button';
+      pickBtn.addEventListener('click', () => { launchBlindPick({ win, domain: 'biz_strategy', candidates: blindCands, onAuthClosed: msg => { if (!msg || disposed) return; errText = authNote = msg; syncControls(); } }); });
+      resultBox.append(pickBtn);
+    }
     const first = r.firstChoice;
     const topIdx = first?.label ? cands.findIndex((c) => c.label === first.label) : -1;
     const top = topIdx >= 0 ? cands[topIdx] : null;
@@ -269,7 +283,8 @@ export function createIdeaView(taskHost, win) {
       schedulePoll();
       return;
     }
-    if (!keepErr) errText = '';
+    if (!keepErr) errText = authNote;
+    authNote = '';
     const typing = !res.active && (Boolean(topicInput.value) || doc.activeElement === topicInput);
     if (res.active) composeNew = false;
     else if (res.phase !== 'idle' && typing) composeNew = true;

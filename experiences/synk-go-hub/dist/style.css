@@ -1,12 +1,22 @@
 @font-face {
   font-family: 'SYNK Sans';
-  src: url('/assets/v11/synk-sans-v11.woff2') format('woff2');
+  src: url('/assets/v13/fonts/SUIT.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter Tight';
+  src: url('/assets/v13/fonts/InterTight.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
+  --font-kr: 'SYNK Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
+  --font-mix: 'Inter Tight', 'SYNK Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
   --bg: #FFFFFF;
   --surface: #FFFFFF;
   --surface-hover: #F5F5F5;
@@ -125,10 +135,14 @@ body {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
-  font-family: 'SYNK Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
+  font-family: var(--font-kr);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+html[lang^="en"] body {
+  font-family: var(--font-mix);
 }
 
 .shell {
@@ -166,6 +180,7 @@ body {
 }
 
 .brand-sub {
+  font-family: var(--font-mix);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -183,6 +198,7 @@ body {
   border: 1px solid var(--border);
   background: var(--pill-bg);
   color: var(--pill-ink);
+  font-family: var(--font-mix);
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -234,13 +250,15 @@ main {
   transition: background-color 0.16s ease, transform 0.16s ease;
 }
 
-.card-featured:hover {
-  background: var(--feat-bg-hover);
-  transform: translateY(-1px);
-}
+@media (hover: hover) {
+  .card-featured:hover {
+    background: var(--feat-bg-hover);
+    transform: translateY(-1px);
+  }
 
-.card-featured:hover .feat-cta {
-  color: var(--feat-cta-hover);
+  .card-featured:hover .feat-cta {
+    color: var(--feat-cta-hover);
+  }
 }
 
 .card-featured:active {
@@ -302,10 +320,12 @@ main {
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
 
-.card-link:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-hover);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .card-link:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+    transform: translateY(-1px);
+  }
 }
 
 .card-link:active {
@@ -343,10 +363,12 @@ main {
   transition: transform 0.16s ease, opacity 0.16s ease;
 }
 
-.card-link:hover .arrow,
-.card-featured:hover .arrow {
-  opacity: 1;
-  transform: translateX(2px);
+@media (hover: hover) {
+  .card-link:hover .arrow,
+  .card-featured:hover .arrow {
+    opacity: 1;
+    transform: translateX(2px);
+  }
 }
 
 .card-featured:focus-visible,
@@ -375,9 +397,11 @@ main {
   padding: 6px 0;
 }
 
-.foot-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .foot-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

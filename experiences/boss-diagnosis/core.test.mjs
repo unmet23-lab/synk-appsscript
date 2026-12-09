@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import {
   cleanPick, isComplete, firstOpenStep, recommendLadder, buildDeliverable, buildHandoffPayload, makeStore, restoreState, freshState,
-  sha256Hex, canonicalJson, fitPickOf, nextUrlOf, idempotencyKeyOf, marketingPlan, labelOf, KEYS,
+  sha256Hex, canonicalJson, fitPickOf, nextUrlOf, idempotencyKeyOf, marketingPlan, labelOf, KEYS, deliverableMailHref, clipText, MAIL_SUMMARY_MAX, MAILTO_URL_MAX,
   newNonce, withdrawnState, cleanOrphans, addOrphan, dropOrphan, ORPHAN_LIMIT,
 } from './core.mjs';
 import {
@@ -67,7 +67,7 @@ test('확정 문구표가 글자 그대로 들어 있다(화면 · 메타 · 버
   assert.deepEqual(QUESTIONS[3].list.map((o) => o.label), ['월 10만원 미만 · 바로 시작', '10만~150만원 미만 · 이번 달 착수', '150만원 이상 · 집중 구축', '아직 정하지 않음']);
   assert.equal(QUESTIONS[3].list[1].sub, '실무 워크숍·15~30초 광고·도구 도입');
   assert.equal(PATHS.academy.badge, '1순위 추천 · 배우기 (SYNK 아카데미)');
-  assert.equal(PATHS.shift.cta.href, '/#platform');
+  assert.equal(PATHS.shift.cta.href, '/shift/solio/');
   assert.equal(PATHS.shift.sub.href, '/ai/manual/');
   assert.equal(PATHS.marketing.cta.label, '60초 광고 견적·구성에 이어서 넣기');
   assert.equal(PATHS.marketing.sub.href, '/studio/');
@@ -192,9 +192,13 @@ test('다음 화면 주소: 마케팅은 주소 조각(#handoff=)으로만 코�
   assert.equal(url.hash, '#handoff=SYNK-ABCD-EF23');
   assert.equal(nextUrlOf(m), '/studio/fit/');
   assert.equal(nextUrlOf(m, 'LOCAL-0A1B2C'), '/studio/fit/#handoff=LOCAL-0A1B2C');
-  // 아카데미 · SHIFT는 코드를 받는 화면이 아직 없으므로 깨끗한 주소만
-  assert.equal(nextUrlOf(recommendLadder({ role: 'org', bottleneck: 'skill', mode: 'learn', budget: 'high' }), 'SYNK-ABCD-EF23'), '/ai/');
-  assert.equal(nextUrlOf(recommendLadder({ role: 'solo', bottleneck: 'workflow', mode: 'diy', budget: 'mid' }), 'LOCAL-ABC'), '/#platform');
+  // 아카데미 · SHIFT도 받는 화면(/ai/ · /shift/solio/)이 주소 조각에서 코드를 꺼낸다
+  const academy = recommendLadder({ role: 'org', bottleneck: 'skill', mode: 'learn', budget: 'high' });
+  const shift = recommendLadder({ role: 'solo', bottleneck: 'workflow', mode: 'diy', budget: 'mid' });
+  assert.equal(nextUrlOf(academy, 'SYNK-ABCD-EF23'), '/ai/#handoff=SYNK-ABCD-EF23');
+  assert.equal(nextUrlOf(shift, 'LOCAL-ABC'), '/shift/solio/#handoff=LOCAL-ABC');
+  assert.equal(nextUrlOf(academy), '/ai/');
+  assert.equal(nextUrlOf(shift), '/shift/solio/');
   for (const pick of allPicks()) {
     const r = recommendLadder(pick);
     const u = new URL(nextUrlOf(r, 'SYNK-ABCD-EF23'), 'https://synk.im');
@@ -459,7 +463,7 @@ test('화면 접근성: 진행 표시 aria · 라디오 키보드 이동 · 상�
   assert.ok(!/fetch\(/.test(app));
   for (const f of ['app.js', 'core.mjs', 'handoff-client.mjs']) {
     const t = fs.readFileSync(path.join(HERE, f), 'utf8');
-    for (const m of t.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=1$/, `${f}: ${m[1]}`);
+    for (const m of t.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=2$/, `${f}: ${m[1]}`);
     assert.ok(!/innerHTML/.test(t), `${f}: innerHTML`);
   }
 });
@@ -773,7 +777,7 @@ test('화면 흐름(app.js): 대표 버튼 승계 · 발급 레이스 차단 · 
   assert.match(hero, /e\.preventDefault\(\)/);
   assert.match(hero, /scrollIntoView\(/);
   assert.match(hero, /getElementById\(pending \? 'withdraw-retry' : 'consent'\)/);
-  assert.match(fnBody(app, 'renderResult'), /heroCta\(r, p\)/);
+  assert.match(fnBody(app, 'renderResult'), /heroCta\(r, p, localReady\)/);
   assert.ok(!/h\('a', \{ class: 'primary', href: p\.cta\.href \}, p\.cta\.label\),\n\s*r\.sub/.test(app), '마케팅도 고정 주소 버튼을 쓰지 않는다');
   // 발급: AbortController + 시퀀스 비교 + 늦은 답 철회, 철회 안내 줄 비우기
   const issue = fnBody(app, 'issue');
@@ -799,7 +803,7 @@ test('화면 흐름(app.js): 대표 버튼 승계 · 발급 레이스 차단 · 
   assert.match(consentRow, /btn\.setAttribute\('aria-disabled', box\.checked && !busy \? 'false' : 'true'\)/);
   // 철회: 성공이면 세 저장값을 모두 지우고, 실패면 기록을 되살리지 않는다
   const wipe = fnBody(app, 'wipeBrowserRecords');
-  for (const k of ['HANDOFF_SESSION_KEY', 'STUDIO_FIT_STORE_KEY', 'STORE_KEY']) assert.match(wipe, new RegExp(`removeKey\\(tab, ${k}\\)`), k);
+  for (const k of ['HANDOFF_SESSION_KEY', 'STUDIO_FIT_STORE_KEY', 'AI_HANDOFF_STORE_KEY', 'SOLIO_HANDOFF_STORE_KEY', 'STORE_KEY']) assert.match(wipe, new RegExp(`removeKey\\(tab, ${k}\\)`), k);
   assert.match(wipe, /store\.clear\(\);/);
   const withdraw = fnBody(app, 'withdraw');
   assert.match(withdraw, /handoff: \{ \.\.\.hnd, cleared: true \}/);
@@ -819,8 +823,9 @@ test('화면 흐름(app.js): 대표 버튼 승계 · 발급 레이스 차단 · 
   assert.match(app, /const MOVE = \{ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 \};/);
   // 1화면은 step이 깨져도 물음을 찾는다
   assert.match(fnBody(app, 'renderPick'), /QUESTIONS\[Math\.min\(Math\.max\(state\.step, 0\), QUESTIONS\.length - 1\)\]/);
-  // 아카데미 · SHIFT 코드 상자에는 복사 안내
-  assert.match(section, /marketing \? null : h\('p', \{ class: 'code-hint' \}, COPY\.codeHint\)/);
+  // 코드 상자에는 세 경로 모두 자동 전달 안내
+  assert.match(section, /h\('p', \{ class: 'code-hint' \}, COPY\.codeHint\)/);
+  assert.ok(!/marketing \? null/.test(section));
 });
 
 // ── Wave 3B 2차 교차 검수(아스트라 P1 15 · P2 3 + 페이블 P1 3 · P2 2) 최종 마감 ──
@@ -1076,7 +1081,7 @@ test('5. 코드 사용 표시(used): 이동 링크를 누르면 used, 돌아와�
   const hero = fnBody(app, 'heroCta');
   assert.match(hero, /'data-cta': 'handoff', onclick: markUsed/);
   const section = fnBody(app, 'handoffSection');
-  assert.match(section, /h\('a', \{ class: 'primary', href: nextUrlOf\(r, hnd\.handoffCode\), onclick: marketing \? markUsed : null \}, COPY\.goWithCode\)/);
+  assert.match(section, /h\('a', \{ class: 'primary', href: nextUrlOf\(r, hnd\.handoffCode\), onclick: markUsed \}, COPY\.goWithCode\)/);
   const usedBranch = section.slice(section.indexOf('} else if (hnd?.used) {'), section.indexOf("} else if (hnd?.mode === 'server') {"));
   assert.match(usedBranch, /consentRow\(r, hp, statusLine, COPY\.issueAgain\)/);
   assert.ok(!/sessionRecord\(/.test(usedBranch));
@@ -1131,7 +1136,7 @@ test('7. sessionStorage만 막혀도 정직하게: sessionSaved=false면 「안�
   assert.equal((await requestHandoff(reqArgs(hp, { online: false, storage: memStorage() }))).sessionSaved, true);
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
   assert.match(fnBody(app, 'handoffSection'), /const honest = !sessionSaved \? COPY\.sessionBlocked : store\.persistent \? COPY\.localSaved : COPY\.memoryOnly;/);
-  assert.match(fnBody(app, 'handoffSection'), /onclick: marketing && sessionSaved \? markUsed : null/);
+  assert.match(fnBody(app, 'handoffSection'), /onclick: sessionSaved \? markUsed : null/);
 });
 
 test('9. 예산 미정 3조합(매장 · 브랜드 · 1인 + 유입 개선 + 추천받기): 「예산이 크지 않으면」 대신 예산 미정 근거', () => {
@@ -1150,13 +1155,108 @@ test('9. 예산 미정 3조합(매장 · 브랜드 · 1인 + 유입 개선 + 추
   assert.equal(n, 3);
 });
 
-test('9. 오프라인 임시 기록의 이동 단추 글은 실제 동작과 같다: 아카데미 · SHIFT는 안내 페이지 열기', () => {
-  assert.equal(COPY.localOpenAcademy, '아카데미 안내 페이지 열기');
-  assert.equal(COPY.localOpenShift, '솔리오 안내 바로가기');
+test('9. 오프라인 임시 기록의 이동 단추: 저장 성공이면 LOCAL 코드로 이어서 열기, 저장 차단이면 #handoff= · markUsed 없이 기본 경로로 연다', () => {
   assert.equal(COPY.localOpen, '저장된 내용으로 바로 이어서 열기');
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
-  assert.match(app, /const LOCAL_OPEN = \{ marketing: COPY\.localOpen, academy: COPY\.localOpenAcademy, shift: COPY\.localOpenShift \};/);
-  assert.match(fnBody(app, 'handoffSection'), /LOCAL_OPEN\[r\.primary\] \|\| COPY\.localOpen/);
-  assert.equal(nextUrlOf(recommendLadder({ role: 'store', bottleneck: 'skill', mode: 'learn', budget: 'mid' }), 'LOCAL-0A1B'), PATHS.academy.cta.href, '아카데미는 코드를 넘기지 않는다');
-  assert.equal(nextUrlOf(recommendLadder({ role: 'store', bottleneck: 'workflow', mode: 'diy', budget: 'mid' }), 'LOCAL-0A1B'), PATHS.shift.cta.href);
+  assert.ok(!/LOCAL_OPEN/.test(app));
+  const section = fnBody(app, 'handoffSection');
+  assert.match(section, /href: sessionSaved \? nextUrlOf\(r, hnd\.localToken\) : nextUrlOf\(r\),\s*onclick: sessionSaved \? markUsed : null,\s*\}, sessionSaved \? COPY\.localOpen : PATHS\[r\.primary\]\.cta\.label\)/);
+  const hero = fnBody(app, 'heroCta');
+  assert.match(hero, /hnd\?\.mode === 'local-fallback' && localReady \? hnd\.localToken : ''/);
+  assert.match(hero, /if \(!pending && hnd\?\.mode === 'local-fallback' && !localReady && !hnd\.used\) \{\s*return h\('a', \{ class: 'primary', href: nextUrlOf\(r\) \}, p\.cta\.label\);/);
+  assert.equal(nextUrlOf(recommendLadder({ role: 'store', bottleneck: 'skill', mode: 'learn', budget: 'mid' }), 'LOCAL-0A1B'), '/ai/#handoff=LOCAL-0A1B');
+  assert.equal(nextUrlOf(recommendLadder({ role: 'store', bottleneck: 'workflow', mode: 'diy', budget: 'mid' }), 'LOCAL-0A1B'), '/shift/solio/#handoff=LOCAL-0A1B');
+});
+
+// ── Wave 4: 세 경로 자동 이어받기 · 준비서 상담 메일 ──
+
+test('W4. 세 경로 모두 #handoff=로만 코드를 넘기고(검색 칸 0건), 받는 화면 주소는 /studio/fit/ · /ai/ · /shift/solio/', () => {
+  const seen = new Set();
+  for (const pick of allPicks()) {
+    const r = recommendLadder(pick);
+    for (const code of ['SYNK-ABCD-EF23', 'LOCAL-0A1B2C']) {
+      const raw = nextUrlOf(r, code);
+      assert.ok(!raw.includes('?'), raw);
+      const u = new URL(raw, 'https://synk.im');
+      assert.equal(u.hash, `#handoff=${code}`);
+      assert.equal(u.pathname, { marketing: '/studio/fit/', academy: '/ai/', shift: '/shift/solio/' }[r.primary]);
+      seen.add(r.primary);
+    }
+    assert.ok(!nextUrlOf(r).includes('#'), '코드가 없으면 조각도 없다');
+  }
+  assert.deepEqual([...seen].sort(), ['academy', 'marketing', 'shift']);
+  assert.equal(DATA.AI_HANDOFF_STORE_KEY, 'synk.aiHandoff.v1');
+  assert.equal(DATA.SOLIO_HANDOFF_STORE_KEY, 'synk.solioHandoff.v1');
+});
+
+test('W4. 바뀐 안내 문구(usedNote · needConsent · codeHint)와 새 문구(mailDeliverable · auditLink)', () => {
+  assert.equal(COPY.usedNote, '이 코드는 이미 다음 화면으로 전달되었습니다. 다시 이어받으려면 동의한 뒤 새 코드를 받아 주시기 바랍니다.');
+  assert.equal(COPY.needConsent, '아래 전송 항목을 확인하고 동의한 뒤 코드를 받으면, 다시 입력하지 않고 다음 화면으로 이어집니다.');
+  assert.equal(COPY.codeHint, '아래 버튼으로 이동하면 이 코드가 자동으로 전달되어 진단 조건이 바로 반영됩니다. 상담 메일에 붙여 넣으실 수도 있습니다.');
+  assert.equal(COPY.mailDeliverable, '준비서로 상담 메일 쓰기');
+  assert.equal(COPY.auditLink, '무료 광고 진단서 메일로 받기');
+  assert.equal(PATHS.shift.cta.label, '솔리오 안내와 내려받기');
+  const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
+  assert.ok(html.includes('<link rel="stylesheet" href="./style.css?v=3">'));
+  assert.ok(html.includes('<script type="module" src="./app.js?v=3"></script>'));
+});
+
+test('W4. deliverableMailHref: 256개 조합 모두 개인정보 없이 본문 1200자 · 전체 mailto 1900자 안, 서버 SYNK 코드만 싣고 LOCAL 토큰은 제외', () => {
+  for (const pick of allPicks()) {
+    const r = recommendLadder(pick);
+    const d = buildDeliverable(r);
+    const href = deliverableMailHref(r, d);
+    assert.match(href, /^mailto:hello@synk\.im\?subject=[^&]+&body=/);
+    assert.ok(href.length <= MAILTO_URL_MAX, `${JSON.stringify(pick)}: href.length=${href.length}`);
+    const u = new URL(href);
+    const body = u.searchParams.get('body');
+    const subject = u.searchParams.get('subject');
+    assert.ok(subject.includes(PATHS[r.primary].short));
+    for (const [k, v] of d.facts.filter(([k]) => k !== '선호 방식')) assert.ok(body.includes(`${k}: ${v}`), `${k}`);
+    assert.ok(body.includes('\r\n'), '메일 줄바꿈은 CRLF');
+    assert.ok(!/이어받기 코드/.test(body), '코드를 주지 않으면 싣지 않는다');
+    assert.ok(!/@|010-|전화|이메일:|이름:/.test(body), '개인정보 칸 없음');
+    const plainBody = body.replace(/\r\n/g, '\n');
+    assert.ok(Array.from(plainBody).length <= MAIL_SUMMARY_MAX, `${JSON.stringify(pick)}: ${Array.from(plainBody).length}`);
+    const summary = plainBody.slice(plainBody.indexOf('준비서 요약\n') + '준비서 요약\n'.length);
+    assert.ok(summary.startsWith(d.title));
+    assert.equal(deliverableMailHref(r, d), deliverableMailHref(pick), '결과 없이 고른 값만 줘도 같다');
+    const hrefWithCode = deliverableMailHref(r, d, 'SYNK-ABCD-EF23');
+    assert.ok(hrefWithCode.length <= MAILTO_URL_MAX, `${JSON.stringify(pick)} + code: href.length=${hrefWithCode.length}`);
+  }
+  const r = recommendLadder({ role: 'store', bottleneck: 'skill', mode: 'learn', budget: 'mid' });
+  const withCode = new URL(deliverableMailHref(r, buildDeliverable(r), 'SYNK-ABCD-EF23')).searchParams.get('body');
+  assert.ok(withCode.includes('이어받기 코드: SYNK-ABCD-EF23'));
+  assert.ok(Array.from(withCode.replace(/\r\n/g, '\n')).length <= MAIL_SUMMARY_MAX, '코드를 실어도 본문 전체 1200자 안');
+  const withLocal = new URL(deliverableMailHref(r, buildDeliverable(r), 'LOCAL-0A1B2C')).searchParams.get('body');
+  assert.ok(!withLocal.includes('LOCAL-'), '브라우저 임시 토큰(LOCAL-)은 상담 메일에 싣지 않는다');
+  const junk = new URL(deliverableMailHref(r, buildDeliverable(r), 'x\r\nBcc: a@b.c')).searchParams.get('body');
+  assert.ok(!junk.includes('Bcc'), '모양이 틀린 코드는 싣지 않는다');
+});
+
+test('W4. clipText: 1200자 안으로 줄 단위에서 자르고 서로게이트 쌍을 가르지 않는다', () => {
+  assert.equal(clipText('짧은 글'), '짧은 글');
+  const long = Array.from({ length: 200 }, (_, i) => `${i}번째 줄 😀 내용`).join('\n');
+  const out = clipText(long);
+  assert.ok(Array.from(out).length <= MAIL_SUMMARY_MAX);
+  assert.ok(out.endsWith('(이하 생략: 전체 준비서는 화면에서 복사해 붙여 넣어 주시기 바랍니다)'));
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(out), '깨진 서로게이트 없음');
+  const one = '가'.repeat(5000);
+  assert.ok(Array.from(clipText(one)).length <= MAIL_SUMMARY_MAX);
+});
+
+test('W4. 화면 흐름: 대표 버튼 세 경로 승계 · 코드 없을 때 아카데미/SHIFT 바로 열기 · 준비서 메일과 무료 진단서 링크', () => {
+  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const hero = fnBody(app, 'heroCta');
+  assert.ok(!/if \(r\.primary !== 'marketing'\) return h\('a', \{ class: 'primary', href: p\.cta\.href \}/.test(hero.split('const pending')[0]), '코드 확인이 먼저');
+  assert.ok(hero.indexOf("'data-cta': 'handoff', onclick: markUsed") < hero.indexOf('const pending'));
+  assert.match(hero, /if \(!pending && r\.primary !== 'marketing'\) return h\('a', \{ class: 'primary', href: p\.cta\.href \}, p\.cta\.label\);/);
+  const deliv = fnBody(app, 'deliverableSection');
+  assert.match(deliv, /const mailHref = code \? deliverableMailHref\(r, d, code\) : deliverableMailHref\(r, d\);/);
+  assert.match(deliv, /h\('a', \{ class: 'ghost', href: mailHref \}, COPY\.mailDeliverable\)/);
+  assert.match(deliv, /r\.primary === 'marketing' \? h\('p', \{ class: 'deliv-follow' \}, h\('a', \{ class: 'sub-link', href: '\/studio\/fit\/#audit' \}, `\$\{COPY\.auditLink\} →`\)\) : null/);
+  assert.match(fnBody(app, 'activeCode'), /const code = hnd\?\.mode === 'server' \? hnd\.handoffCode : '';\s*return code && !hnd\.cleared && !hnd\.used \? code : '';/);
+  assert.match(fnBody(app, 'renderResult'), /deliverableSection\(r, d\)/);
+  const css = fs.readFileSync(path.join(HERE, 'style.css'), 'utf8');
+  assert.match(css, /\.deliv-follow \{ margin: 18px 0 0; \}/);
 });

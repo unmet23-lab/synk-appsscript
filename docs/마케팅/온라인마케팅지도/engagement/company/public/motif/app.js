@@ -98,6 +98,7 @@ const UI = Object.freeze({
   you: '나',
   motif: '모티프',
   loading: '모티프를 불러오는 중입니다.',
+  thinking: '모티프가 답변을 정리하고 있습니다.',
   loginUnavailable: '지금은 로그인을 열 수 없습니다. 잠시 후 다시 시도해 주세요.',
   loginFailed: '로그인을 완료하지 못했습니다. 다시 시도해 주세요.',
   errNetwork: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
@@ -1074,6 +1075,12 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
   const stream = streamOf(vessel);
   const userBubble = bubble('user', value);
   stream.append(userBubble);
+  const waitBubble = el('div', { class: 'bubble bubble-motif bubble-thinking', 'aria-hidden': 'true' },
+    el('span', { class: 'bubble-meta', text: UI.motif }),
+    el('span', { class: 'thinking-dots' }, el('i'), el('i'), el('i')));
+  stream.append(waitBubble);
+  const statusEl = $('turnStatus');
+  if (statusEl) statusEl.textContent = UI.thinking;
   renderComposer();
   scrollToEnd(stream);
   // GA1: 최초 전송 시점의 이번만 대화 설정을 고정해 재시도 시 토글이 바뀌어도 원래 선택을 유지한다
@@ -1104,7 +1111,13 @@ async function sendTurn(text, { inputMode = 'text', confidence = null, ephemeral
   if (effectiveInputMode === 'voice' && typeof effectiveConfidence === 'number') body.confidence = effectiveConfidence;
   // GA4, GA7: 외부 모델 턴은 서버 최악 인증 4회(30초)와 모델 응답(12초)을 합쳐도 여유 있게 기다린다
   let sendErr = null;
-  const data = await run(() => post('/turn', body, { timeoutMs: 50_000 }), null, { onError: err => { sendErr = err; } });
+  let data = null;
+  try {
+    data = await run(() => post('/turn', body, { timeoutMs: 50_000 }), null, { onError: err => { sendErr = err; } });
+  } finally {
+    waitBubble.remove();
+    if (statusEl && statusEl.textContent === UI.thinking) statusEl.textContent = '';
+  }
   if (epoch !== S.authEpoch || reqComp !== S.compartment || !S.user) {
     userBubble.remove();
     return;

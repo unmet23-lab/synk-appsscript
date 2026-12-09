@@ -294,11 +294,11 @@ test('배포 후보: 앞 공개본이 있으면 달라진 곳만 싣고, 앞 판
   assert.deepEqual(api.옛문구찾기(지움, [{ 경로: 'a', 글: '연구실 장면을 볼 수 없어요\n', 앞글: '연구실 장면을 볼 수 있어요\n' }]), []);
 });
 
-test('GPT 작성(정책 판 5): 다시는 GPT만, Claude는 첫 판·끝 판·자기 지적만 — 끝 판을 안 보면 배포가 막히고, 옛 판 사슬은 그대로 둘 다', async t => {
+test('GPT 작성(정책 판 5~10 봉인 재생): 다시는 GPT만, Claude는 첫 판·끝 판·자기 지적만 — 끝 판을 안 보면 배포가 막히고, 옛 판 사슬은 그대로 둘 다', async t => {
   const api = await tool(), r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕, ...덧 });
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕, 정책판: 10, ...덧 });
   const 클로드 = async (목록, 폴더, 답) => { for (const b of 목록.묶음) api.검수받기(폴더, 'Claude', b.이름, (await 답({ prompt: fs.readFileSync(path.join(폴더, b.파일), 'utf8') })).text); };
-  // 새 묶음은 판 10(2026-12-07 — GPT 작성은 판 7~9와 같다: GPT 자리를 카본이 대신, 아래 판 7 시험)이고, GPT가 막히지 않은 사슬은 판 5와 같다
+  // 판 10(2026-12-07 — GPT 작성은 판 7~9와 같다: GPT 자리를 카본이 대신, 아래 판 7 시험) 봉인 사슬 재생
   const x = await 준비('g1'); assert.equal(x.목록.정책.판, 10); assert.deepEqual(x.목록.정책.필수, ['GPT', 'Claude']);
   await api.GPT보내기(x.폴더, x.목록, { call: 답하기([지적하나('a.js:1')]), 몫: 몫충분 });
   await 클로드(x.목록, x.폴더, 답하기());
@@ -338,10 +338,10 @@ test('GPT 작성(정책 판 5): 다시는 GPT만, Claude는 첫 판·끝 판·�
   assert.deepEqual((await api.다시하기({ 이름: 'o2', 폴더: path.join(r.뿌리, 'o2'), 앞: o.폴더 })).목록.검수자들, ['GPT', 'Claude']);
 });
 
-test('GPT 작성 카본 대체(정책 판 7 · 11-14 유호님 「웅 만약에 한도에 차면 카본이 대시 봐도 돼」): GPT 자리는 GPT가 한도·로그인으로 막힌 증거가 있을 때만 아르곤이 채우고, Claude 자리는 대신이 없다', async t => {
+test('GPT 작성 카본 대체(정책 판 7~10 봉인 재생 · 11-14 유호님 「웅 만약에 한도에 차면 카본이 대시 봐도 돼」): GPT 자리는 GPT가 한도·로그인으로 막힌 증거가 있을 때만 아르곤이 채우고, Claude 자리는 대신이 없다', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
-  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕, ...덧 });
+  const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕, 정책판: 10, ...덧 });
   const 클로드 = async (x, 답 = 답하기()) => { for (const b of x.목록.묶음) api.검수받기(x.폴더, 'Claude', b.이름, (await 답({ prompt: fs.readFileSync(path.join(x.폴더, b.파일), 'utf8') })).text); };
   const 한도로 = 말 => async () => { throw new Error(말); };
   // GPT 자리 대신은 이제 로그인 막힘에서만 본다 — GPT가 한도로 막히면 대신 없이 생략이다(11-18, 검수묶음.test.js 「GPT 한도 생략」)

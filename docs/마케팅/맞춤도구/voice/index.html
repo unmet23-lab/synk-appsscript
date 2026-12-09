@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="synk-visit-scope" content="excluded">
 <title>AI 목소리 깨짐 검사 · yuhobuilds</title>
 <meta name="description" content="같은 글을 목소리 후보마다 만든 파일을 넣으면, 소리가 갈라진 순간이 몇 %인지와 가장 높이 올라간 음을 재서 표로 보여 드려요. 깨짐 5% 아래 · 최고 음높이 560Hz 아래만 통과. 파일은 서버로 보내지 않아요.">
-<meta name="theme-color" content="#060709">
+<meta name="theme-color" content="#0A0A0A">
 <script>
 /* 화면 테마: SYNK 플랫폼(웹, 같은 synk.im)에서 고른 밤·낮·기기 설정을 따른다. 고른 적이 없으면 밤(core/signal.css). */
-(function(){var v='night';try{v=localStorage.getItem('synk.platform.theme')||'night'}catch(e){}if(['night','day','system'].indexOf(v)<0)v='night';document.documentElement.setAttribute('data-theme',v);var day=v==='day'||(v==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',day?'#ECECEA':'#060709')})();
+(function(){var v='night';try{v=localStorage.getItem('synk.platform.theme')||'night'}catch(e){}if(['night','day','system'].indexOf(v)<0)v='night';document.documentElement.setAttribute('data-theme',v);var day=v==='day'||(v==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',day?'#FFFFFF':'#0A0A0A')})();
 </script>
 <link rel="canonical" href="https://synk.im/builds/voice-check/">
 <meta property="og:type" content="website">
@@ -20,9 +21,10 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/png" href="assets/favicon-32.png">
 <link rel="preload" href="assets/SUIT-subset.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261209">
 <style>
 /* 이 도구에만 있는 부품(싱ㅋ 시그널 토큰만 쓴다). 공통 양식은 app.css(core/signal.css). */
 /* 기준을 넘은 숫자: 코랄 LED와 같은 계열의 글자 색(밤 옅은 코랄 · 낮 짙은 코랄) */
@@ -135,7 +137,7 @@ dl.facts dd{margin:0;max-width:66ch;font-size:15.5px;line-height:1.66;color:var(
 <div class="tool">
   <header class="bar">
     <a class="brand" href="https://synk.im/builds/" aria-label="yuhobuilds 맞춤 프로그램 모음">
-      <span class="bead"><img src="assets/brand-shift.webp" alt="synk SHIFT" width="88" height="24"></span>
+      <span class="bead"><img class="brand-logo brand-logo-w" src="assets/synk-master-white.svg" alt="SYNK" width="84" height="22"><img class="brand-logo brand-logo-d" src="assets/synk-master-dark.svg" alt="" aria-hidden="true" width="84" height="22"></span>
       <span class="crumb" aria-hidden="true">yuhobuilds <i>/</i> voice-check</span>
     </a>
   </header>
@@ -203,7 +205,7 @@ dl.facts dd{margin:0;max-width:66ch;font-size:15.5px;line-height:1.66;color:var(
       <h2><span class="no"></span>더 보기</h2>
       <ul class="links">
         <li><a href="https://www.youtube.com/watch?v=CuDCrPaWd4U" target="_blank" rel="noopener"><b>영상 보기</b><span>「AI 목소리가 지지직 깨질 때, 귀로만 말고 숫자로 거르기」</span></a></li>
-        <li><a href="https://synk.im/prompts/#voice-crackle-check"><b>직접 만들어 쓰려면</b><span>코딩 AI에 붙여 넣으면 같은 검사기를 만들어 주는 요청문</span></a></li>
+        <li><a href="https://synk.im/prompts/#voice-crackle-check"><b>직접 만들어 쓰려면</b><span>코딩 AI에 붙여 넣으면 같은 검사기를 만들어 주는 프롬프트</span></a></li>
       </ul>
     </section>
   </main>
@@ -216,6 +218,6 @@ dl.facts dd{margin:0;max-width:66ch;font-size:15.5px;line-height:1.66;color:var(
 </div>
 <noscript><p style="max-width:680px;margin:40px auto;padding:0 20px;font-size:17px">검사는 브라우저 안에서 해요. 자바스크립트를 켜 주세요.</p></noscript>
 <script src="crackle.js"></script>
-<script src="view.js"></script>
+<script src="view.js?v=20261209"></script>
 </body>
 </html>
