@@ -240,7 +240,9 @@ test('⑪ 한도판정 — 오류 · 일반 사용 막힘 · 한도 도달 표�
  * noorg이면 일반 사용이 막혀 있다(ordinaryUsageAllowed: false). bake1은 실행하면 한도로 실패한다. 부른 차례를 FAKE_LOG에 적는다.
  * 기다리는 사이 장부가 바뀌는 경우(12-03 GA4 · GA5): race는 한도를 답하기 전에 자기 장부 칸에 새 막힘(막힘까지 · 막힌때)을 적고 「열림」을 답한다,
  * race2는 막힌때만 새로 적고 「열림」을 답한다, slow는 late 계정의 막힘을 곧 지나는 시각으로 적은 뒤 그 시각이 지나고서야 「막힘」을 답한다.
- * wait로 시작하는 폴더는 FAKE_EXPIRE(쉼표 목록)의 계정 막힘을 곧 지나는 시각으로 적은 뒤 그 시각이 지나고서야 답한다 — waitopen은 「열림」, 그 밖은 「막힘」(2차 GA5). */
+ * wait로 시작하는 폴더는 FAKE_EXPIRE(쉼표 목록)의 계정 막힘을 곧 지나는 시각으로 적은 뒤 그 시각이 지나고서야 답한다 — waitopen은 「열림」, 그 밖은 「막힘」(2차 GA5).
+ * 마친 뒤 쓰기(12-09): stray는 한도 답 바로 뒤에 같은 쓰기로 id 0 줄을 하나 더 보낸다, gone은 initialize와 첫 account/read에만 답하고
+ * 나머지는 읽지 않은 채 끝난다, early는 exec에서 표준입력을 읽지 않고 곧바로 로그인 오류로 끝난다. */
 const 가짜실시간 = `
 const fs = require('fs');
 const home = require('path').basename(process.env.CODEX_HOME || '');
@@ -266,6 +268,8 @@ if (args[0] === 'app-server') {
       let m; try { m = JSON.parse(줄); } catch { continue; }
       const 답 = (result) => console.log(JSON.stringify({ id: m.id, result }));
       if (m.id === 0) console.log(JSON.stringify({ id: 0, result: {} }));
+      else if (m.method === 'account/rateLimits/read' && home === 'stray') process.stdout.write(JSON.stringify({ id: m.id, result: { rateLimits: 창(12, 40) } }) + '\\n' + JSON.stringify({ id: 0, result: {} }) + '\\n');
+      else if (m.method === 'account/read' && home === 'gone') { process.stdin.pause(); process.stdout.write(JSON.stringify({ id: m.id, result: { account: { email: home + 'acct@example.com', planType: 'pro' } } }) + '\\n', () => process.exit(0)); return; }
       else if (m.method === 'account/read') console.log(JSON.stringify({ id: m.id, result: { account: { email: home + 'acct@example.com', planType: 'pro' } } }));
       else if (m.method === 'account/rateLimits/read' && home === 'race') { 장부고침('race', { 막힘까지: new Date(2099, 0, 1, 0, 1).getTime(), 막힌때: 2 }); 답({ rateLimits: 창(12, 40) }); }
       else if (m.method === 'account/rateLimits/read' && home === 'race2') { 장부고침('race2', { 막힌때: 2 }); 답({ rateLimits: 창(12, 40) }); }
@@ -278,6 +282,7 @@ if (args[0] === 'app-server') {
     }
   });
 } else {
+  if (home === 'early') { 적기('exec early'); console.error('ERROR: Not logged in. Please log in'); process.exit(1); }
   let input = '';
   process.stdin.on('data', (d) => { input += d; });
   process.stdin.on('end', () => {
@@ -531,4 +536,69 @@ test('⑳ 검수전용 성역 격리: 검수전용 계정은 보조·예비 어�
   const rCorrupt = 판별칭.부르기();
   assert.strictEqual(rCorrupt.status, 3, '손상된 장부는 본 계정으로 넘어가지 않고 종료 3');
   assert.match(rCorrupt.stderr, /손상/);
+});
+
+/* 마친 뒤 쓰기(12-09) — 아래 셋은 고치기 전 판에서 이 도구가 통째로 죽었다. end 뒤의 write와 끊긴 파이프에 쓰는 write는 예외를 바로 던지지 않고
+ * 표준입력의 비동기 'error'(ERR_STREAM_WRITE_AFTER_END · EPIPE · Windows는 EOF)로 오므로 try/catch가 못 잡고, 처리기가 없으면 잡히지 않은 예외가 된다. */
+
+/** 묻기를 따로 띄운 node에서 불러 { 결과, 끝뒤쓰기 }를 돌려준다 — 고치기 전 판처럼 잡히지 않은 예외로 죽어도 시험은 남는다.
+ *  spawn을 감싸 자식 표준입력을 end한 뒤 write를 부른 횟수를 센다 — 오류 처리기가 그 쓰기의 오류를 삼켜도 쓰기 시도는 잡힌다(아스트라 GA1).
+ *  단계식은 JS 식 글이다(4MB 값을 명령줄에 싣지 않고 그 안에서 만든다). */
+function 묻기따로(판, 이름, 단계식) {
+  const 부름 = [
+    "const cp = require('child_process');",
+    'const 원래 = cp.spawn;',
+    'let 끝뒤쓰기 = 0;',
+    'cp.spawn = (...인자) => {',
+    '  const c = 원래(...인자);',
+    '  if (c.stdin) {',
+    '    const 쓰기 = c.stdin.write.bind(c.stdin), 끝내기 = c.stdin.end.bind(c.stdin);',
+    '    let 닫음 = false;',
+    '    c.stdin.end = (...x) => { 닫음 = true; return 끝내기(...x); };',
+    '    c.stdin.write = (...x) => { if (닫음) 끝뒤쓰기++; return 쓰기(...x); };',
+    '  }',
+    '  return c;',
+    '};',
+    'const { 묻기 } = require(process.argv[1]);',
+    `묻기(${JSON.stringify(이름)}, ${단계식}, 20000).then((결과) => console.log(JSON.stringify({ 결과, 끝뒤쓰기 })));`,
+  ].join('\n');
+  const r = spawnSync(process.execPath, ['-e', 부름, 도구], { env: 판.env, encoding: 'utf8', timeout: 60000 });
+  assert.strictEqual(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim().split('\n').pop());
+}
+const 계정답 = (이름) => ({ account: { email: `${이름}acct@example.com`, planType: 'pro' } });
+
+test('㉑ 묻기 — 마지막 답과 같은 덩어리로 줄이 더 와도 마친 뒤에는 닫은 표준입력에 쓰지 않는다(12-09 솔리오 설계 r1 아스트라 검토가 멈춘 결함)', (t) => {
+  /* 고치기 전에는 마친 뒤에도 줄 고리가 남은 id 0 줄을 처리해 initialized를 다시 쓰다 ERR_STREAM_WRITE_AFTER_END로 죽었다 */
+  const 판 = 실시간판(t, [{ 이름: 'stray' }]);
+  const r = 판.부르기([]);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /ERR_STREAM_WRITE_AFTER_END/);
+  assert.match(r.stdout, /^stray {2}strayacct@example\.com {2}pro {2}주간 40%$/m);
+  assert.deepStrictEqual(판.차례(), ['app-server stray']);
+  /* 마친 뒤의 쓰기 시도 자체가 없어야 한다 — 마친 뒤 검사를 빼고 오류 처리기만 남긴 판은 여기서 끝뒤쓰기 1로 걸린다 */
+  const 답 = 묻기따로(판, 'stray', "[{ method: 'account/read', params: {} }, { method: 'account/rateLimits/read', params: {} }]");
+  assert.deepStrictEqual(답, { 결과: [계정답('stray'), { rateLimits: 창(12, 40) }], 끝뒤쓰기: 0 });
+});
+
+test('㉒ 묻기 — app-server가 나머지를 읽지 않고 끝나 쓰기가 끊겨도(EPIPE · Windows는 EOF) 죽지 않고 이미 받은 답까지 돌려준다', (t) => {
+  /* gone은 첫 단계(account/read)에 답한 뒤 더 읽지 않고 끝난다. 둘째 단계에 파이프 버퍼보다 큰 값을 실어 그 쓰기가 끊긴 파이프에서 실패하게 한다.
+   * 고치기 전에는 그 오류로 죽었다. 오류로 마칠 때도 이미 받은 첫 답은 버리지 않는다(아스트라 GA2) */
+  const 판 = 실시간판(t, [{ 이름: 'gone' }]);
+  const 답 = 묻기따로(판, 'gone', "[{ method: 'account/read', params: {} }, { method: 'account/rateLimits/read', params: { 덧: 'a'.repeat(4 * 1024 * 1024) } }]");
+  assert.deepStrictEqual(답, { 결과: [계정답('gone')], 끝뒤쓰기: 0 });
+  assert.deepStrictEqual(판.차례(), ['app-server gone']);
+});
+
+test('㉓ exec — codex가 지시문을 다 읽기 전에 끝나도(시작하자마자 로그인 오류 등) 죽지 않고 그 계정을 적은 뒤 다음 계정으로 다시 부른다', (t) => {
+  /* 고치기 전에는 지시문이 파이프 버퍼보다 크면 남은 쓰기의 오류로 죽어, early에 로그인 필요를 적지 못하고 bake2로도 넘어가지 못했다 */
+  const 판 = 실시간판(t, [{ 이름: 'early' }, { 이름: 'bake2' }]);
+  const 큰지시문 = 'a'.repeat(4 * 1024 * 1024);
+  const r = spawnSync(process.execPath, [도구, 'exec', '--skip-git-repo-check', '-'], { input: 큰지시문, env: 판.env, encoding: 'utf8', timeout: 120000 });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(`done\\[bake2\\] ${큰지시문.length}`));
+  assert.match(r.stderr, /early 로그인이 풀렸다/);
+  assert.deepStrictEqual(판.차례(), ['exec early', 'exec bake2']);
+  assert.strictEqual(판.장부().find((a) => a.이름 === 'early').로그인필요, true);
+  assert.deepStrictEqual(판.찌꺼기(), []);
 });

@@ -215,7 +215,12 @@ function 실행(이름, args, 입력) {
     child.stderr.on('data', (d) => { 담기('오류', d); process.stderr.write(d); });
     child.on('error', (e) => resolve({ code: -1, 출력: 끝.출력, 오류: `${끝.오류}\n${e}` }));
     child.on('close', (code) => resolve({ code, ...끝 }));
-    if (입력 != null) child.stdin.end(입력);
+    if (입력 != null) {
+      /* codex가 지시문을 다 읽기 전에 끝나면(시작하자마자 로그인 오류 등) 남은 쓰기가 EPIPE(Windows는 EOF)로 실패하고, 그 오류는 비동기 'error'로 온다.
+       * 처리기가 없으면 이 도구가 죽어 장부에 로그인 · 한도를 적지 못하고 다음 계정으로도 못 넘어간다(12-09). 판정은 codex의 종료 코드와 오류 문장으로 하므로 삼킨다. */
+      child.stdin.on('error', () => {});
+      child.stdin.end(입력);
+    }
   });
 }
 
@@ -242,7 +247,11 @@ function 코덱스오류(r) {
   return 문장;
 }
 
-/** app-server에 순서대로 묻고 결과 배열을 돌려준다(계정판 `codexSession`과 같은 주고받기). 제한ms 안에 다 못 받으면 받은 데까지만 돌려준다. */
+/**
+ * app-server에 순서대로 묻고 결과 배열을 돌려준다(계정판 `codexSession`과 같은 주고받기). 제한ms 안에 다 못 받으면 받은 데까지만 돌려준다.
+ * 마친 뒤에는 표준입력에 쓰지 않는다(12-09) — end 뒤의 write는 try/catch로 못 잡는 비동기 'error'(ERR_STREAM_WRITE_AFTER_END)로 오고,
+ * 처리기가 없어 검수 도구째 죽었다(솔리오 설계 r1 아스트라 검토). 마지막 답과 같은 덩어리로 온 남은 줄도 처리하지 않는다.
+ */
 function 묻기(이름, 단계들, 제한ms = 60000) {
   return new Promise((resolve) => {
     const { command, argv, verbatim } = codex(['app-server']);
@@ -256,16 +265,22 @@ function 묻기(이름, 단계들, 제한ms = 60000) {
       resolve(결과);
     };
     const 시계 = setTimeout(마침, 제한ms);
-    const 보내기 = (m) => { try { child.stdin.write(JSON.stringify(m) + '\n'); } catch {} };
+    const 보내기 = (m) => {
+      if (끝) return;
+      try { child.stdin.write(JSON.stringify(m) + '\n'); } catch {}
+    };
     try {
       child = spawn(command, argv, { env: 환경(이름), windowsVerbatimArguments: verbatim, windowsHide: true });
     } catch { 마침(); return; }
     child.on('error', 마침);
     child.on('close', 마침);
+    /* app-server가 먼저 끝나 파이프가 끊기면 쓰기가 EPIPE(Windows는 EOF)로, 마친 뒤 쓰기는 ERR_STREAM_WRITE_AFTER_END로 실패한다 — 받은 데까지로 마친다 */
+    child.stdin.on('error', 마침);
     child.stdout.on('data', (d) => {
+      if (끝) return;
       버퍼 += d;
       let 자리;
-      while ((자리 = 버퍼.indexOf('\n')) >= 0) {
+      while (!끝 && (자리 = 버퍼.indexOf('\n')) >= 0) {
         const 줄 = 버퍼.slice(0, 자리).trim();
         버퍼 = 버퍼.slice(자리 + 1);
         let m;
