@@ -79,6 +79,7 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
 - 기업과 기관 AI 실무 출강 커리큘럼과 강사 섭외 기준: https://synk.im/guides/company-ai-training/
 - 1인 사장님 AI 업무 자동화 시작 순서와 솔리오 활용법: https://synk.im/guides/solo-ai-automation/
 - 한국 유학 첫해 비용과 도착 후 첫 72시간 정착 체크리스트: https://synk.im/guides/korea-study-cost-checklist/
+- TOPIK 4급 온라인 공부 순서와 드라마 한국어 회화 활용법: https://synk.im/guides/topik-4-study-roadmap/
 
 ## 무료 웹 체험과 도구
 
@@ -140,6 +141,7 @@ Everyone gets stuck somewhere different. SYNK builds AI that starts right there.
   - Corporate and Institutional AI Training Curriculum Guide: https://synk.im/en/guides/company-ai-training/
   - Solo Business AI Automation Sequence and SOLIO Guide: https://synk.im/en/guides/solo-ai-automation/
   - Study in Korea First-Year Cost and First 72-Hour Arrival Checklist: https://synk.im/en/guides/korea-study-cost-checklist/
+  - TOPIK Level 4 Online Study Roadmap and K-Drama Speaking Guide: https://synk.im/en/guides/topik-4-study-roadmap/
 
 ## 공식 채널 (Official Channels)
 
