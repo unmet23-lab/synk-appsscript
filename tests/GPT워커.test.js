@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
 
 const 도구 = path.resolve(__dirname, '../tools/GPT워커.js');
 const api = require(도구);
@@ -129,6 +130,10 @@ if (!짝있음('-s', ['workspace-write'])) {
 }
 if (!짝있음('-c', ['approval_policy="never"', 'approval_policy=never'])) {
   process.stderr.write('error: missing -c approval_policy="never"\\n');
+  process.exit(2);
+}
+if (process.platform === 'win32' && !짝있음('-c', ['windows.sandbox="elevated"'])) {
+  process.stderr.write('error: missing -c windows.sandbox="elevated"\\n');
   process.exit(2);
 }
 
@@ -850,14 +855,22 @@ test('codexExec인자는 codex-cli 0.172.0에서 빠진 --full-auto 대신 works
   assert.ok(args.includes('--skip-git-repo-check'));
   assert.equal(args[0], 'exec');
   assert.equal(args[args.length - 1], '-');
-  assert.deepEqual(args, [
+  const 기대 = (덧) => [
     'exec', '--ephemeral', '--skip-git-repo-check',
     '-s', 'workspace-write',
     '-C', 작업폴더, '-m', 'gpt-5.5',
     '-c', 'approval_policy="never"',
     '-c', 'model_reasoning_effort="high"',
+    ...덧,
     '-',
-  ]);
+  ];
+  const 윈도우 = 기대(['-c', 'windows.sandbox="elevated"']);
+  const 포직스 = 기대([]);
+  assert.deepEqual(api.codexExec인자({ 작업폴더, 모델: 'gpt-5.5', 수준: 'high', 플랫폼: 'win32' }), 윈도우);
+  const 리눅스 = api.codexExec인자({ 작업폴더, 모델: 'gpt-5.5', 수준: 'high', 플랫폼: 'linux' });
+  assert.deepEqual(리눅스, 포직스);
+  assert.ok(!리눅스.some((a) => a.includes('windows.sandbox')));
+  assert.deepEqual(args, process.platform === 'win32' ? 윈도우 : 포직스);
 });
 
 /** 저장소 하나와 가짜 codex·열린 계정 하나를 갖추고, 설정 조각만 바꿔 워커를 끝까지 돌리는 시험 틀. */
@@ -1293,5 +1306,1092 @@ test('26) GA4(2차): 2개 파일 반입 도중 · 직후 반입전확인이 거�
     assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
     assert.equal(fs.existsSync(새파일), false);
     assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a.js'), 'utf8'), '1\n');
+  });
+});
+
+const 자격 = '.sandbox-secrets/sandbox_users.json';
+const 표식 = '.sandbox/setup_marker.json';
+
+/** 임시 본자리 · home 한 쌍. 표는 { 상대경로: 내용 }. */
+function 샌드박스틀(t, 본표 = {}, 집표 = {}) {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-sb-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true, maxRetries: 5 }));
+  const 본자리 = path.join(뿌리, 'main');
+  const home = path.join(뿌리, 'bake1');
+  const 채우기 = (dir, 표) => {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [rel, body] of Object.entries(표)) {
+      const f = path.join(dir, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, body);
+    }
+  };
+  채우기(본자리, 본표);
+  채우기(home, 집표);
+  // Windows가 아니면 icacls가 없으므로 ACL 단계만 빈 함수로 바꾼다(Windows에서는 실제 icacls가 돈다).
+  const 기본acl = process.platform === 'win32' ? {} : { acl적용함수: () => {} };
+  return { 뿌리, 본자리, home, 준비: (덧 = {}) => api.윈도우샌드박스준비(home, { 본자리, 플랫폼: 'win32', ...기본acl, ...덧 }) };
+}
+
+/** 계정 단위 SQLite 잠금 DB(r3 GA1) — 지우지 않고 계속 쓰는 잠금 자리라 자격 쓰기 비교에서 뺀다. */
+const 잠금DB이름 = '.synk-sandbox-sync.lock.sqlite';
+const 잠금DB = (home) => path.join(home, 잠금DB이름);
+/** 폴더의 모든 항목을 { 상대경로: 내용 · 종류 · 수정시각 }으로 찍는다(링크는 따라가지 않는다). 잠금 DB는 뺀다. */
+function 폴더찍기(dir) {
+  const 표 = {};
+  const 걷기 = (d, 접두) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      if (ent.name.startsWith(잠금DB이름) && !ent.isSymbolicLink()) continue;
+      const rel = `${접두}${ent.name}`;
+      const f = path.join(d, ent.name);
+      if (ent.isSymbolicLink()) 표[rel] = 'link';
+      else if (ent.isDirectory()) { 표[rel] = 'dir'; 걷기(f, `${rel}/`); }
+      else 표[rel] = `${fs.statSync(f).mtimeMs}:${fs.readFileSync(f, 'utf8')}`;
+    }
+  };
+  걷기(dir, '');
+  return 표;
+}
+
+// 원본은 실제 Codex 꼴을 따른 올바른 JSON이어야 동기화된다(GA7). 자격과 표식의 사용자 이름은 서로 맞아야 한다(r2 GA10).
+const 새자격 = JSON.stringify({ version: 1, offline: { username: 'CodexSandboxOffline', password: 'new-users-p1' }, online: { username: 'CodexSandboxOnline', password: 'new-users-p2' } });
+const 새표식 = JSON.stringify({ version: 1, offline_username: 'CodexSandboxOffline', online_username: 'CodexSandboxOnline', created_at: '2026-12-10', tag: 'new-marker' });
+/** 동기화 부산물(스테이징 폴더 · 옛 잠금 파일) 경로인가. 계속 쓰는 SQLite 잠금 DB는 부산물이 아니다. */
+const 부산물 = (f) => /\.synk-(?:stage-|sync-|sandbox-sync\.lock(?!\.sqlite))/.test(String(f));
+const 본자격표 = { [자격]: 새자격, [표식]: 새표식, 'auth.json': 'main-auth', 'config.toml': 'main-config' };
+
+test('27) 윈도우샌드박스준비: 비 Windows · home 없음 · 본자리 없음 · 같은 폴더는 건너뛴다', (t) => {
+  const { 본자리, home, 준비 } = 샌드박스틀(t, 본자격표);
+  const 건너뜀 = { 상태: '건너뜀', 동기화파일: [] };
+  assert.deepEqual(준비({ 플랫폼: 'linux' }), 건너뜀);
+  assert.deepEqual(준비({ 본자리: null }), 건너뜀);
+  assert.deepEqual(api.윈도우샌드박스준비(null, { 본자리, 플랫폼: 'win32' }), 건너뜀);
+  assert.deepEqual(api.윈도우샌드박스준비(본자리, { 본자리, 플랫폼: 'win32' }), 건너뜀);
+  assert.deepEqual(폴더찍기(home), {});
+});
+
+test('28) 윈도우샌드박스준비: 비었거나 낡은 home을 동기화하고 계정 파일은 읽지도 쓰지도 않으며, 같으면 쓰지 않는다', (t) => {
+  const 계정파일 = { 'auth.json': 'bake-auth', 'config.toml': 'bake-config', 'sessions/a.jsonl': 's' };
+  for (const [집표, 기대] of [
+    [계정파일, [자격, 표식]],
+    [{ ...계정파일, [자격]: 'old-users', [표식]: 'old-marker' }, [자격, 표식]],
+    [{ ...계정파일, [자격]: 'old-users', [표식]: 새표식 }, [자격]],
+  ]) {
+    const { 본자리, home, 준비 } = 샌드박스틀(t, 본자격표, 집표);
+    const 본전 = 폴더찍기(본자리);
+    const 집전 = 폴더찍기(home);
+    const 읽은것 = [];
+    const 원읽기 = fs.readFileSync;
+    const 원열기 = fs.openSync;
+    fs.readFileSync = (f, ...a) => { if (typeof f !== 'number' && !부산물(f)) 읽은것.push(path.basename(String(f))); return 원읽기(f, ...a); };
+    fs.openSync = (f, ...a) => { if (!부산물(f)) 읽은것.push(path.basename(String(f))); return 원열기(f, ...a); };
+    let 결과;
+    try { 결과 = 준비(); } finally { fs.readFileSync = 원읽기; fs.openSync = 원열기; }
+    assert.deepEqual(결과, { 상태: '동기화', 동기화파일: 기대 });
+    assert.deepEqual([...new Set(읽은것)].sort(), ['sandbox_users.json', 'setup_marker.json']);
+    assert.deepEqual(폴더찍기(본자리), 본전, '원본 무변경');
+    const 집후 = 폴더찍기(home);
+    assert.match(집후[자격], /new-users/);
+    assert.match(집후[표식], /new-marker/);
+    for (const f of Object.keys(계정파일)) assert.equal(집후[f], 집전[f], `${f} 무변경`);
+    assert.ok(!Object.keys(집후).some(부산물), '스테이징 폴더 · 잠금 파일이 남지 않는다');
+
+    assert.deepEqual(준비(), { 상태: '최신', 동기화파일: [] });
+    assert.deepEqual(폴더찍기(home), 집후, '최신이면 수정 시각까지 그대로');
+  }
+});
+
+test('29) 윈도우샌드박스준비: 원본 한쪽 · 양쪽이 없으면 원본없음이고 기존 home 파일을 보존한다', (t) => {
+  for (const 본표 of [{}, { [자격]: 새자격 }, { [표식]: 새표식 }]) {
+    const { home, 준비 } = 샌드박스틀(t, 본표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    const 전 = 폴더찍기(home);
+    assert.deepEqual(준비(), { 상태: '원본없음', 동기화파일: [] });
+    assert.deepEqual(폴더찍기(home), 전);
+  }
+});
+
+test('30) 윈도우샌드박스준비: 링크나 잘못된 종류가 있으면 fail-closed로 던지고 한 건도 쓰지 않는다', async (t) => {
+  const 낡은표 = { [자격]: 'old-users', [표식]: 'old-marker', '.sandbox-bin/x.exe': 'bin' };
+  const 자리들 = [
+    ...['.sandbox-secrets', '.sandbox', '.sandbox-bin', 자격, 표식].map((rel) => ['home', rel]),
+    ...['.sandbox-secrets', '.sandbox', 자격, 표식].map((rel) => ['본자리', rel]),
+  ];
+  for (const [쪽, rel] of 자리들) {
+    const 파일자리 = rel.endsWith('.json');
+    for (const 방식 of ['링크', '잘못된 종류']) {
+      await t.test(`${쪽} ${rel} ${방식}`, (tt) => {
+        const 틀 = 샌드박스틀(tt, 본자격표, 낡은표);
+        const 자리 = path.join(틀[쪽], ...rel.split('/'));
+        const 밖 = path.join(틀.뿌리, 'outside');
+        fs.renameSync(자리, 밖);
+        if (방식 === '링크') {
+          try { fs.symlinkSync(밖, 자리, 파일자리 ? 'file' : 'junction'); } catch (e) {
+            if (e.code === 'EPERM') { tt.skip('파일 심볼릭 링크 권한 없음'); return; }
+            throw e;
+          }
+        } else if (파일자리) fs.mkdirSync(자리);
+        else fs.writeFileSync(자리, 'x');
+        const 전 = 폴더찍기(틀.뿌리);
+        assert.throws(() => 틀.준비(), 방식 === '링크' ? /심볼릭 링크/ : /종류가 잘못됨/);
+        assert.deepEqual(폴더찍기(틀.뿌리), 전, '쓰기 0건');
+      });
+    }
+  }
+});
+
+test('31) 윈도우샌드박스준비: 교체가 실패하면 임시 파일을 지우고 던진다', (t) => {
+  const { home, 준비 } = 샌드박스틀(t, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+  const 전 = 폴더찍기(home);
+  const 원교체 = fs.renameSync;
+  fs.renameSync = () => { throw new Error('교체 실패'); };
+  try { assert.throws(() => 준비(), /교체 실패/); } finally { fs.renameSync = 원교체; }
+  assert.deepEqual(폴더찍기(home), 전);
+});
+
+test('32) 실행하기 연동: CODEX_BIN 시험은 실제 홈 자격을 복사하지 않고, 운영 실행은 본 계정 자격을 자동으로 맞춘다', { skip: process.platform !== 'win32' && 'Windows 전용' }, (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  const 가짜홈 = path.join(r.뿌리, 'userhome');
+  for (const [rel, body] of Object.entries(본자격표)) {
+    const f = path.join(가짜홈, '.codex', ...rel.split('/'));
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, body);
+  }
+  const 집 = path.join(r.bake, 'bake2');
+  const 로그 = path.join(r.뿌리, 'fake-log.jsonl');
+
+  const 격리 = r.돌리기({}, { env: { USERPROFILE: 가짜홈, HOME: 가짜홈 } });
+  assert.equal(격리.status, 0, 격리.stderr);
+  assert.deepEqual(폴더찍기(집), {}, '시험 환경에서는 복사하지 않는다');
+
+  // 운영 경로: CODEX_BIN 없이 가짜 홈의 .local/bin/codex.cmd(후보 1순위)를 찾게 해 실제 codex를 부르지 않는다.
+  const 명령 = path.join(가짜홈, '.local', 'bin', 'codex.cmd');
+  fs.mkdirSync(path.dirname(명령), { recursive: true });
+  fs.writeFileSync(명령, `@"${process.execPath}" "${path.join(r.뿌리, 'fake-codex.cjs')}" %*\r\n`);
+  fs.rmSync(로그, { force: true });
+  const 운영 = r.돌리기({}, { env: { USERPROFILE: 가짜홈, HOME: 가짜홈, CODEX_BIN: '' } });
+  assert.equal(운영.status, 0, 운영.stderr);
+  assert.match(운영.stderr, /Windows 샌드박스 자격 동기화\(bake2\)/);
+  const 후 = 폴더찍기(집);
+  assert.match(후[자격], /new-users/);
+  assert.match(후[표식], /new-marker/);
+  assert.equal(후['auth.json'], undefined);
+  assert.equal(후['config.toml'], undefined);
+  assert.equal(fs.readFileSync(로그, 'utf8').trim().split('\n').length, 1);
+});
+
+test('33) 실행하기 연동: 명시한 샌드박스본자리가 깨져 있으면 codex exec 없이 종료 1, 정상이면 동기화 뒤 실행한다', { skip: process.platform !== 'win32' && 'Windows 전용' }, async (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  const { 본자리, 뿌리 } = 샌드박스틀(t, 본자격표);
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), '{}');
+  const 지시문 = path.join(r.뿌리, '지시.md');
+  fs.writeFileSync(지시문, '고쳐줘');
+  const 로그 = path.join(r.뿌리, 'fake-log.jsonl');
+  const 전환경 = { CODEX_BIN: process.env.CODEX_BIN, CODEX_BAKE_DIR: process.env.CODEX_BAKE_DIR };
+  const 원오류 = console.error;
+  let 줄들 = [];
+  t.after(() => {
+    console.error = 원오류;
+    for (const [k, v] of Object.entries(전환경)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  });
+  process.env.CODEX_BIN = path.join(r.뿌리, 'fake-codex.cjs');
+  process.env.CODEX_BAKE_DIR = r.bake;
+  console.error = (...a) => 줄들.push(a.join(' '));
+  const 계정 = { account: { email: 'sub2@example.com', planType: 'pro' } };
+  const 한도 = { rateLimits: { primary: { usedPercent: 10, windowDurationMins: 300 }, secondary: { usedPercent: 20, windowDurationMins: 10080 } } };
+  const 돌리기 = (샌드박스본자리) => {
+    줄들 = [];
+    return api.실행하기(['--작업폴더', r.repo, '--지시문', 지시문], {
+      묻기함수: async (이름, 단계) => (단계.length === 1 ? [계정] : [계정, 한도]), 샌드박스본자리,
+    });
+  };
+
+  const 깨진본자리 = path.join(뿌리, 'broken');
+  fs.mkdirSync(깨진본자리);
+  fs.symlinkSync(path.join(본자리, '.sandbox-secrets'), path.join(깨진본자리, '.sandbox-secrets'), 'junction');
+  assert.equal(await 돌리기(깨진본자리), 1, 줄들.join('\n'));
+  assert.match(줄들.join('\n'), /^\[GPT워커\] Windows 샌드박스 준비 실패: .*심볼릭 링크/m);
+  assert.equal(fs.existsSync(로그), false, 'codex exec를 부르지 않는다');
+  assert.deepEqual(폴더찍기(path.join(r.bake, 'bake2')), {});
+
+  assert.equal(await 돌리기(본자리), 0, 줄들.join('\n'));
+  assert.equal(fs.readFileSync(로그, 'utf8').trim().split('\n').length, 1);
+  assert.match(폴더찍기(path.join(r.bake, 'bake2'))[자격], /new-users/);
+});
+
+test('34) 샌드박스차단사유: 바이너리 폴더 잠금 · 프로세스 생성 실패 로그를 잡고 에코 프롬프트와 본문은 오탐하지 않는다', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  const 로그줄 = (글) => `2026-12-10T01:02:03.123456Z ERROR codex_core::tools::router: error=exec_command failed: ${글}`;
+  for (const [글, 기대] of [
+    ['helper_sandbox_lock_failed: SetNamedSecurityInfoW failed: 5', 'Codex Windows 샌드박스 바이너리 폴더 권한 잠금 실패(helper_sandbox_lock_failed — .sandbox-bin 소유자·ACL 확인)'],
+    ['CreateProcessAsUserW failed: 5 (액세스가 거부되었습니다.)', 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)'],
+    ['CreateProcessAsUserW failed: 1314', 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)'],
+    ['CreateProcessAsUserW failed: 1326', 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)'],
+    ['CreateProcessAsUserW failed: 1385', 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)'],
+    ['CreateProcessAsUserW failed: 2 (지정된 파일을 찾을 수 없습니다.)', 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)'],
+    ['CreateProcessAsUserW failed: 13140', 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)'],
+    ['CreateProcessAsUserW failed: 52', 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)'],
+  ]) {
+    const 사유 = (오류, p) => api.샌드박스차단사유({ 오류 }, p);
+    const 앞 = 배너('workspace-write');
+    const 프롬프트 = `이 로그를 봐줘\n${로그줄(글)}\n끝`;
+    assert.equal(사유(`${앞}${로그줄(글)}\n`), 기대);
+    assert.equal(사유(`${로그줄(글)}\n${앞}`), 기대, '프리앰블');
+    assert.equal(사유(`${앞}user\n${프롬프트}\ncodex\n`, 프롬프트), null, '에코 프롬프트');
+    assert.equal(사유(`${앞}user\n${프롬프트}\ncodex\n${로그줄(글)}\n`, 프롬프트), 기대, '에코 뒤 실제 오류');
+    assert.equal(사유(`${앞}codex\n원인은 ${글} 입니다\n${글}\n`), null, '모델 본문');
+
+    const 차단 = r.돌리기({ stderr: `${앞}${로그줄(글)}\n` });
+    assert.equal(차단.status, 1, 차단.stderr);
+    assert.ok(차단.stderr.includes(`실행 환경 샌드박스 차단 감지(${기대})`), 차단.stderr);
+    const 통과 = r.돌리기({ stderr: `${앞}user\n{{PROMPT}}\ncodex\n${글}\n`, stdout: `${글}\n` }, { input: 프롬프트 });
+    assert.equal(통과.status, 0, 통과.stderr);
+    assert.doesNotMatch(통과.stderr, /샌드박스 차단 감지/);
+  }
+  // router ERROR가 아닌 줄(셸 안 일반 명령 실패 · 다른 모듈 · WARN)은 오류 번호와 관계없이 샌드박스 고장으로 보지 않는다(r4 GA3).
+  const 글2 = 'CreateProcessAsUserW failed: 2 (지정된 파일을 찾을 수 없습니다.)';
+  for (const 줄 of [
+    `${글2}`,
+    `exec_command failed: ${글2}`,
+    `2026-12-10T01:02:03.123456Z WARN codex_core::tools::router: error=exec_command failed: ${글2}`,
+    `2026-12-10T01:02:03.123456Z ERROR codex_core::exec: error=${글2}`,
+    `설명: ${로그줄(글2)}`,
+  ]) {
+    assert.equal(api.샌드박스차단사유({ 오류: `${배너('workspace-write')}${줄}\n` }), null, 줄);
+  }
+  const 오탐없음 = r.돌리기({ stderr: `${배너('workspace-write')}exec_command failed: ${글2}\n` });
+  assert.equal(오탐없음.status, 0, 오탐없음.stderr);
+  assert.doesNotMatch(오탐없음.stderr, /샌드박스 차단 감지/);
+});
+
+/** 실행하기를 같은 프로세스에서 부르는 틀 — 가짜 codex · 가짜 계정 폴더를 쓰고, 집을 주면 그 폴더를 홈(~)으로 삼는다. */
+function 인프로세스틀(t, { 집 = null } = {}) {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), '{}');
+  const 지시문 = path.join(r.뿌리, '지시.md');
+  fs.writeFileSync(지시문, '고쳐줘');
+  const 로그 = path.join(r.뿌리, 'fake-log.jsonl');
+  const 키들 = ['CODEX_BIN', 'CODEX_BAKE_DIR', 'USERPROFILE', 'HOME'];
+  const 전환경 = Object.fromEntries(키들.map((k) => [k, process.env[k]]));
+  const 원오류 = console.error;
+  const 줄들 = [];
+  t.after(() => {
+    console.error = 원오류;
+    for (const [k, v] of Object.entries(전환경)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  });
+  process.env.CODEX_BIN = path.join(r.뿌리, 'fake-codex.cjs');
+  process.env.CODEX_BAKE_DIR = r.bake;
+  if (집) { process.env.USERPROFILE = 집; process.env.HOME = 집; }
+  console.error = (...a) => 줄들.push(a.join(' '));
+  const 계정 = { account: { email: 'sub2@example.com', planType: 'pro' } };
+  const 한도 = { rateLimits: { primary: { usedPercent: 10, windowDurationMins: 300 }, secondary: { usedPercent: 20, windowDurationMins: 10080 } } };
+  const 돌리기 = (덧 = {}) => {
+    줄들.length = 0;
+    return api.실행하기(['--작업폴더', r.repo, '--지시문', 지시문], {
+      묻기함수: async (이름, 단계) => (단계.length === 1 ? [계정] : [계정, 한도]), ...덧,
+    });
+  };
+  const exec수 = () => (fs.existsSync(로그) ? fs.readFileSync(로그, 'utf8').trim().split('\n').filter(Boolean).length : 0);
+  return { ...r, 줄들, 돌리기, exec수 };
+}
+
+function 표채우기(dir, 표) {
+  for (const [rel, body] of Object.entries(표)) {
+    const f = path.join(dir, ...rel.split('/'));
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, body);
+  }
+}
+
+const 임시남음 = (dir) => Object.keys(폴더찍기(dir)).some(부산물);
+const 아무acl = () => {};
+
+test('35) A1 · GA1: CODEX_BIN 시험에서 샌드박스본자리 null을 명시하면 실제 ~/.codex를 고르지 않고 동기화 0건', { skip: process.platform !== 'win32' && 'Windows 전용' }, async (t) => {
+  const 가짜홈 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-home-'));
+  t.after(() => fs.rmSync(가짜홈, { recursive: true, force: true, maxRetries: 5 }));
+  표채우기(path.join(가짜홈, '.codex'), 본자격표);
+  const r = 인프로세스틀(t, { 집: 가짜홈 });
+  assert.equal(await r.돌리기({ 샌드박스본자리: null }), 0, r.줄들.join('\n'));
+  assert.deepEqual(폴더찍기(path.join(r.bake, 'bake2')), {}, 'null이면 홈 자격을 복사하지 않는다');
+  assert.doesNotMatch(r.줄들.join('\n'), /샌드박스 자격 동기화/);
+  assert.equal(r.exec수(), 1);
+
+  assert.equal(await r.돌리기(), 0, r.줄들.join('\n'));
+  assert.deepEqual(폴더찍기(path.join(r.bake, 'bake2')), {}, 'CODEX_BIN 시험의 기본값도 동기화 0건');
+});
+
+test('36) GA2: 계정 폴더(home) 자체나 본 계정 폴더 자체가 정션 · 심볼릭 링크면 realpath로 풀지 않고 fail-closed 차단', async (t) => {
+  await t.test('단위: home 자체 링크', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 링크집 = path.join(틀.뿌리, 'linked-home');
+    fs.symlinkSync(틀.home, 링크집, 'junction');
+    const 전 = 폴더찍기(틀.뿌리);
+    assert.throws(() => api.윈도우샌드박스준비(링크집, { 본자리: 틀.본자리, 플랫폼: 'win32', acl적용함수: 아무acl }), /심볼릭 링크\/정션[^\n]*linked-home/);
+    assert.deepEqual(폴더찍기(틀.뿌리), 전, '쓰기 0건');
+  });
+  await t.test('단위: 본자리 자체 링크', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 링크본 = path.join(틀.뿌리, 'linked-main');
+    fs.symlinkSync(틀.본자리, 링크본, 'junction');
+    const 전 = 폴더찍기(틀.뿌리);
+    assert.throws(() => api.윈도우샌드박스준비(틀.home, { 본자리: 링크본, 플랫폼: 'win32', acl적용함수: 아무acl }), /심볼릭 링크\/정션[^\n]*linked-main/);
+    assert.deepEqual(폴더찍기(틀.뿌리), 전, '쓰기 0건');
+  });
+  await t.test('단위: home이 없으면 던지고, 같은 실제 폴더면 건너뛴다', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    assert.throws(() => api.윈도우샌드박스준비(path.join(틀.뿌리, 'nope'), { 본자리: 틀.본자리, 플랫폼: 'win32', acl적용함수: 아무acl }), /계정 폴더가 없음/);
+    assert.deepEqual(api.윈도우샌드박스준비(틀.home, { 본자리: path.join(틀.뿌리, 'nope'), 플랫폼: 'win32', acl적용함수: 아무acl }), { 상태: '원본없음', 동기화파일: [] });
+    assert.deepEqual(api.윈도우샌드박스준비(`${틀.본자리}${path.sep}.`, { 본자리: 틀.본자리, 플랫폼: 'win32', acl적용함수: 아무acl }), { 상태: '건너뜀', 동기화파일: [] });
+  });
+  if (process.platform !== 'win32') return;
+  await t.test('통합: 계정 폴더 bake2가 정션이면 codex exec 없이 종료 1', async (tt) => {
+    const r = 인프로세스틀(tt);
+    const { 본자리, 뿌리 } = 샌드박스틀(tt, 본자격표);
+    const 진짜집 = path.join(뿌리, 'real-bake2');
+    fs.mkdirSync(진짜집);
+    fs.rmSync(path.join(r.bake, 'bake2'), { recursive: true, force: true });
+    fs.symlinkSync(진짜집, path.join(r.bake, 'bake2'), 'junction');
+    assert.equal(await r.돌리기({ 샌드박스본자리: 본자리 }), 1, r.줄들.join('\n'));
+    assert.match(r.줄들.join('\n'), /Windows 샌드박스 준비 실패: [^\n]*심볼릭 링크\/정션[^\n]*bake2/);
+    assert.equal(r.exec수(), 0, 'codex exec를 부르지 않는다');
+    assert.deepEqual(폴더찍기(진짜집), {}, '정션 너머에 한 건도 쓰지 않는다');
+  });
+});
+
+/** 파일의 ACL을 SID와 상속 여부로 읽는다(로캘 무관). */
+function ACL읽기(파일) {
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    "$a = Get-Acl -LiteralPath $env:SYNK_ACL_P; 'protected=' + $a.AreAccessRulesProtected; $a.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value + '|' + $_.IsInherited + '|' + $_.AccessControlType }"],
+  { env: { ...process.env, SYNK_ACL_P: 파일 }, encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, r.stderr);
+  const 줄 = r.stdout.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  return { 보호: 줄[0] === 'protected=True', 항목: 줄.slice(1) };
+}
+
+test('37) GA3 · r2 GA6 · GA8: Windows 실제 icacls로 상속을 끊고 현재 사용자 SID 단독 권한만 남기며, ACL 적용이 실패하면 쓰기 0건 · 임시 파일 0건', async (t) => {
+  await t.test('acl적용함수 실패는 fail-closed', (tt) => {
+    for (const 실패파일 of ['sandbox_users.json', 'setup_marker.json']) {
+      const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+      const 전 = 폴더찍기(틀.home);
+      const 받은것 = [];
+      assert.throws(() => 틀.준비({
+        acl적용함수: (임시, { 파일, 종류 }) => {
+          받은것.push({ 크기: 종류 === '파일' ? fs.statSync(임시).size : null, 파일, 종류 });
+          if (파일 === 실패파일) throw new Error('ACL 실패 주입');
+        },
+      }), /ACL 실패 주입/);
+      assert.ok(받은것.filter((x) => x.종류 === '파일').every((x) => x.크기 === 0), 'ACL은 민감 바이트를 쓰기 전 빈 임시 파일에 건다');
+      assert.equal(받은것[0].종류, '폴더', '스테이징 폴더 ACL이 가장 먼저 걸린다');
+      assert.equal(임시남음(틀.home), false, '임시 파일이 남지 않는다');
+      const 후 = 폴더찍기(틀.home);
+      for (const f of Object.keys(전)) assert.equal(후[f].split(':').slice(1).join(':'), 전[f].split(':').slice(1).join(':'), `${f} 내용 그대로`);
+      assert.deepEqual(Object.keys(후).sort(), Object.keys(전).sort());
+    }
+  });
+  if (process.platform !== 'win32') return;
+  await t.test('실제 icacls', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 비밀폴더 = path.join(틀.home, '.sandbox-secrets');
+    fs.mkdirSync(비밀폴더, { recursive: true });
+    fs.mkdirSync(path.join(틀.home, '.sandbox'), { recursive: true });
+    // Users · Authenticated Users 읽기 상속을 일부러 넓게 걸어 둔다.
+    const 넓힘 = spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'),
+      [비밀폴더, '/grant', '*S-1-5-32-545:(OI)(CI)(R)', '*S-1-5-11:(OI)(CI)(R)'], { encoding: 'latin1', windowsHide: true });
+    assert.equal(넓힘.status, 0, 넓힘.stdout);
+    const 내SID = api.whoamiSID해석(spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'latin1', windowsHide: true }).stdout);
+    assert.ok(내SID, '전제: 현재 사용자 SID를 읽었다');
+    const 폴더ACL = ACL읽기(비밀폴더);
+    assert.ok(폴더ACL.항목.some((x) => x.startsWith('S-1-5-32-545|')), '전제: 폴더에 Users 권한이 있다');
+
+    assert.deepEqual(틀.준비(), { 상태: '동기화', 동기화파일: [자격, 표식] });
+    for (const rel of [자격, 표식]) {
+      const acl = ACL읽기(path.join(틀.home, ...rel.split('/')));
+      assert.equal(acl.보호, true, `${rel} 상속 차단`);
+      assert.ok(acl.항목.every((x) => x.endsWith('|False|Allow')), `${rel} 상속 항목 없음: ${acl.항목.join(', ')}`);
+      // 현재 사용자 단독(r2 GA8). LocalSystem(S-1-5-18)으로 돌아도 기대 집합이 중복 없이 한 SID가 되게 Set으로 만든다(r2 GA6).
+      assert.deepEqual([...new Set(acl.항목.map((x) => x.split('|')[0]))].sort(), [...new Set([내SID])].sort(), `${rel} ACL: ${acl.항목.join(', ')}`);
+      assert.ok(!acl.항목.some((x) => /^S-1-5-(?:32-545|11)\|/.test(x)), 'Users · Authenticated Users 제거');
+      if (내SID !== 'S-1-5-18') assert.ok(!acl.항목.some((x) => /^S-1-5-(?:18|32-544)\|/.test(x)), 'SYSTEM · Administrators도 넣지 않는다');
+    }
+    assert.equal(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), 새자격);
+    assert.equal(임시남음(틀.home), false);
+  });
+});
+
+test('38) GA4: 두 번째 파일 교체가 실패하면 첫 번째 파일을 원래 바이트로(없었으면 삭제로) 되돌리고 원래 오류를 던진다', async (t) => {
+  const 표식실패 = (임시, { 파일 }) => { if (파일 === 'setup_marker.json') throw new Error('표식 교체 실패 주입'); };
+  await t.test('원래 파일이 있던 경우', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    assert.throws(() => 틀.준비({ acl적용함수: 표식실패 }), (e) => /표식 교체 실패 주입/.test(e.message) && !/되돌리기 실패/.test(e.message));
+    assert.equal(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), 'old-users', '첫 파일 원래 바이트 복구');
+    assert.equal(fs.readFileSync(path.join(틀.home, ...표식.split('/')), 'utf8'), 'old-marker');
+    assert.equal(임시남음(틀.home), false);
+  });
+  await t.test('원래 파일이 없던 경우', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    assert.throws(() => 틀.준비({ acl적용함수: 표식실패 }), /표식 교체 실패 주입/);
+    assert.equal(fs.existsSync(path.join(틀.home, ...자격.split('/'))), false, '새로 만든 첫 파일 삭제');
+    assert.equal(fs.existsSync(path.join(틀.home, ...표식.split('/'))), false);
+    assert.equal(임시남음(틀.home), false);
+  });
+  await t.test('되돌리기까지 실패하면 두 오류를 함께 던진다', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    let 자격횟수 = 0;
+    assert.throws(() => 틀.준비({
+      acl적용함수: (임시, { 파일, 종류 }) => {
+        if (파일 === 'setup_marker.json') throw new Error('표식 교체 실패 주입');
+        if (종류 !== '파일') return;
+        자격횟수 += 1;
+        if (자격횟수 > 1) throw new Error('복구 ACL 실패 주입');
+      },
+    }), (e) => /표식 교체 실패 주입/.test(e.message) && /되돌리기 실패[^\n]*sandbox_users\.json[^\n]*복구 ACL 실패 주입/.test(e.message));
+    assert.equal(임시남음(틀.home), false);
+  });
+});
+
+test('39) GA5 · GA6: 하드 링크(nlink > 1)와 fd 검사 뒤 경로 바꿔치기는 원본 · 대상 · 임시 파일 모두 차단한다', async (t) => {
+  await t.test('원본 하드 링크', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    fs.linkSync(path.join(틀.본자리, ...자격.split('/')), path.join(틀.뿌리, 'src-link.json'));
+    const 전 = 폴더찍기(틀.home);
+    assert.throws(() => 틀.준비({ acl적용함수: 아무acl }), /하드 링크가 감지되어 차단/);
+    assert.deepEqual(폴더찍기(틀.home), 전);
+  });
+  await t.test('대상 하드 링크', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    const 바깥 = path.join(틀.뿌리, 'victim.json');
+    fs.linkSync(path.join(틀.home, ...자격.split('/')), 바깥);
+    assert.throws(() => 틀.준비({ acl적용함수: 아무acl }), /하드 링크가 감지되어 차단/);
+    assert.equal(fs.readFileSync(바깥, 'utf8'), 'old-users', '링크로 이어진 바깥 파일 무변경');
+  });
+  await t.test('세그먼트 단위', (tt) => {
+    const 틀 = 샌드박스틀(tt, { 'a.json': '{}' });
+    const a = path.join(틀.본자리, 'a.json');
+    assert.equal(api.샌드박스세그먼트확인(a, '파일'), true);
+    fs.linkSync(a, path.join(틀.본자리, 'b.json'));
+    assert.throws(() => api.샌드박스세그먼트확인(a, '파일'), /하드 링크/);
+    assert.equal(api.샌드박스세그먼트확인(틀.본자리, '폴더'), true, '폴더는 nlink를 보지 않는다');
+  });
+  await t.test('원본 lstat 뒤 열기 전에 다른 파일로 바꿔치기', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    const 원본파일 = path.join(틀.본자리, ...자격.split('/'));
+    const 전 = 폴더찍기(틀.home);
+    const 원열기 = fs.openSync;
+    let 바꿈 = false;
+    fs.openSync = (f, ...a) => {
+      if (!바꿈 && path.resolve(String(f)) === path.resolve(원본파일)) {
+        바꿈 = true;
+        const 다른 = path.join(틀.뿌리, 'swap.json');
+        fs.writeFileSync(다른, 새자격);
+        fs.renameSync(다른, 원본파일);
+      }
+      return 원열기(f, ...a);
+    };
+    try {
+      assert.throws(() => 틀.준비({ acl적용함수: 아무acl }), /검사 뒤 바뀌었거나/);
+    } finally { fs.openSync = 원열기; }
+    assert.equal(바꿈, true);
+    assert.deepEqual(폴더찍기(틀.home), 전);
+  });
+  await t.test('ACL 적용 뒤 임시 파일 바꿔치기', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    const 전 = 폴더찍기(틀.home);
+    let 바꿈 = null;
+    let 바꾼자리 = null;
+    assert.throws(() => 틀.준비({
+      acl적용함수: (임시, { 종류 }) => {
+        if (종류 !== '파일') return;
+        const 다른 = `${임시}.other`;
+        fs.writeFileSync(다른, 'swapped');
+        try {
+          fs.renameSync(다른, 임시);
+          바꿈 = true;
+          바꾼자리 = 임시;
+        } catch (e) {
+          // Windows NTFS는 열린 fd가 있는 파일 위 rename을 커널에서 막는다(리눅스만 덮어쓴다). 공격자 파일은 시험이 치운다.
+          바꿈 = false;
+          fs.unlinkSync(다른);
+          throw e;
+        }
+      },
+    }), (e) => /ACL 적용 뒤 바뀌어 차단/.test(e.message) || ['EPERM', 'EBUSY', 'EACCES'].includes(e.code));
+    assert.notEqual(바꿈, null, '바꿔치기를 시도했다');
+    if (process.platform === 'win32') assert.equal(바꿈, false, 'Windows는 열린 fd 위 바꿔치기를 커널이 차단한다');
+    if (바꿈) {
+      // 바뀐 파일은 남의 파일이므로 지우지 않고 남긴다(r3 GA4) — 스테이징 폴더도 비지 않아 그대로 남는다.
+      assert.equal(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), 'old-users', '대상 자격 무변경');
+      assert.equal(fs.readFileSync(path.join(틀.home, ...표식.split('/')), 'utf8'), 'old-marker', '대상 표식 무변경');
+      assert.equal(fs.readFileSync(바꾼자리, 'utf8'), 'swapped', '바꿔 넣은 파일을 지우지 않는다');
+    } else {
+      assert.deepEqual(폴더찍기(틀.home), 전, '대상 자격 무변경');
+      assert.equal(임시남음(틀.home), false);
+    }
+  });
+});
+
+test('40) GA7: 0바이트 · 깨진 JSON · 배열 · 필수 칸 누락 원본은 정상 대상 자격을 1바이트도 덮어쓰지 않고 fail-closed', async (t) => {
+  const 표식칸 = (덧) => JSON.stringify({ ...JSON.parse(새표식), ...덧 });
+  const 자격칸 = (덧) => JSON.stringify({ ...JSON.parse(새자격), ...덧 });
+  const 사용자 = (username, password) => ({ username, password });
+  const 경우들 = [
+    ['자격 0바이트', { [자격]: '' }, /비어 있어/],
+    ['표식 0바이트', { [표식]: '' }, /비어 있어/],
+    ['자격 깨진 JSON', { [자격]: '{"version":1,' }, /JSON이 깨져/],
+    ['자격 배열', { [자격]: '[]' }, /JSON 객체가 아니라/],
+    ['자격 null', { [자격]: 'null' }, /JSON 객체가 아니라/],
+    ['자격 version 문자열', { [자격]: 자격칸({ version: '1' }) }, /필수 칸/],
+    ['자격 online 누락', { [자격]: JSON.stringify({ version: 1, offline: {} }) }, /필수 칸/],
+    ['자격 offline 배열', { [자격]: 자격칸({ offline: [] }) }, /필수 칸/],
+    ['표식 offline_username 누락', { [표식]: JSON.stringify({ version: 1, online_username: 'b' }) }, /필수 칸/],
+    ['표식 online_username 공백', { [표식]: 표식칸({ online_username: '  ' }) }, /필수 칸/],
+    // r2 GA10: offline · online 안의 username · password 필수, 표식과 이름 교차 확인
+    ['자격 offline · online 빈 객체', { [자격]: '{"version":1,"offline":{},"online":{}}' }, /필수 칸/],
+    ['자격 offline password 빈 글', { [자격]: 자격칸({ offline: 사용자('CodexSandboxOffline', '') }) }, /필수 칸/],
+    ['자격 online password 공백', { [자격]: 자격칸({ online: 사용자('CodexSandboxOnline', '   ') }) }, /필수 칸/],
+    ['자격 online username 숫자', { [자격]: 자격칸({ online: 사용자(7, 'p') }) }, /필수 칸/],
+    ['표식 version 누락', { [표식]: JSON.stringify({ offline_username: 'CodexSandboxOffline', online_username: 'CodexSandboxOnline' }) }, /필수 칸/],
+    ['offline 이름 불일치', { [표식]: 표식칸({ offline_username: 'Other' }) }, /사용자 이름이 서로 달라/],
+    ['online 이름 불일치', { [자격]: 자격칸({ online: 사용자('Other', 'p') }) }, /사용자 이름이 서로 달라/],
+  ];
+  for (const [이름, 덮개, 기대] of 경우들) {
+    await t.test(이름, (tt) => {
+      const 틀 = 샌드박스틀(tt, { ...본자격표, ...덮개 }, { [자격]: 'good-users', [표식]: 'good-marker' });
+      const 전 = 폴더찍기(틀.home);
+      assert.throws(() => 틀.준비({ acl적용함수: 아무acl }), 기대);
+      assert.deepEqual(폴더찍기(틀.home), 전, '대상 무변경');
+    });
+  }
+  if (process.platform !== 'win32') return;
+  await t.test('통합: 깨진 원본이면 codex exec 없이 종료 1', async (tt) => {
+    const r = 인프로세스틀(tt);
+    const { 본자리 } = 샌드박스틀(tt, { ...본자격표, [자격]: '' });
+    assert.equal(await r.돌리기({ 샌드박스본자리: 본자리 }), 1, r.줄들.join('\n'));
+    assert.match(r.줄들.join('\n'), /Windows 샌드박스 준비 실패: 원본 샌드박스 파일이 비어 있어 동기화 차단/);
+    assert.equal(r.exec수(), 0);
+    assert.deepEqual(폴더찍기(path.join(r.bake, 'bake2')), {});
+  });
+});
+
+test('41) GA8: 모델 최종 응답(stdout · stderr 끝 codex 블록)에 인용한 오류 로그 줄은 오탐하지 않고, 도구 실행 구간의 실제 오류는 잡는다', (t) => {
+  const 로그줄 = '2026-12-10T01:02:03.123456Z ERROR codex_core::tools::router: error=exec_command failed: CryptUnprotectData failed: 2148073483';
+  const 복호화 = 'Codex Windows 샌드박스 자격 복호화 실패(CryptUnprotectData failed)';
+  const 답변 = `원인은 아래 로그입니다.\n${로그줄}\n샌드박스 자격을 다시 맞추면 됩니다.`;
+  const 앞 = `${배너('workspace-write')}user\n로그 설명해줘\n`;
+  const 사유 = (오류, 출력) => api.샌드박스차단사유({ 오류, 출력 });
+
+  assert.equal(사유(`${앞}codex\n${답변}\ntokens used\n1,234\n`, `${답변}\n`), null, 'tokens used 앞 최종 응답 인용');
+  assert.equal(사유(`${앞}codex\n${답변}\n`, `${답변}\n`), null, '끝의 최종 응답 인용');
+  assert.equal(사유(`${앞}codex\n${답변}\ntokens used\n1\n`.replace(/\n/g, '\r\n'), `${답변}\n`.replace(/\n/g, '\r\n')), null, 'CRLF');
+  assert.equal(사유(`${앞}codex\n${답변}\ntokens used\n1\n`, ''), 복호화, '최종 응답(stdout)이 없으면 제외하지 않는다');
+  assert.equal(사유(`${앞}exec\npowershell -c dir\n${로그줄}\ncodex\n${답변}\ntokens used\n1\n`, `${답변}\n`), 복호화, '도구 실행 구간의 실제 오류');
+  assert.equal(사유(`${앞}codex\n잠깐 확인합니다\n${로그줄}\ncodex\n${답변}\ntokens used\n1\n`, `${답변}\n`), 복호화, 'codex 한 줄 말 바로 뒤의 실제 도구 오류');
+  assert.equal(사유(`${앞}codex\n${답변}\n${로그줄}\ntokens used\n1\n`, `${답변}\n`), 복호화, '응답 블록 뒤에 이어 찍힌 실제 오류');
+  assert.equal(사유(`${앞}codex\n${답변}\n추가 문단\ntokens used\n1\n`, `${답변}\n`), 복호화, '최종 응답과 글자가 다르면 제외하지 않는다');
+
+  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
+  const 배너앞 = 배너('workspace-write');
+  const 통과 = r.돌리기({ stderr: `${배너앞}codex\n${답변}\nworker ok\ntokens used\n1,234\n`, stdout: `${답변}\n` });
+  assert.equal(통과.status, 0, 통과.stderr);
+  assert.doesNotMatch(통과.stderr, /샌드박스 차단 감지/);
+  const 차단 = r.돌리기({ stderr: `${배너앞}exec\npowershell -c dir\n${로그줄}\ncodex\n${답변}\nworker ok\ntokens used\n1,234\n`, stdout: `${답변}\n` });
+  assert.equal(차단.status, 1, 차단.stderr);
+  assert.ok(차단.stderr.includes(`실행 환경 샌드박스 차단 감지(${복호화})`), 차단.stderr);
+});
+
+test('42) core.autocrlf=true 저장소의 LF 추적 파일: 손대지 않았으면 정상 반입(종료 0), 실행 중 실제 수정은 동시 수정 충돌(종료 5)', async (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': 'a\nb\n', 'tools/other.js': 'x\ny\n', 'tools/third.js': 'p\nq\n' });
+  r.git('config', 'core.autocrlf', 'true');
+  const 상태 = spawnSync('git', ['status', '--porcelain'], { cwd: r.repo, encoding: 'utf8', windowsHide: true });
+  assert.equal(상태.stdout.trim(), '', '전제: 본 폴더 LF 파일은 git status에서 깨끗하다');
+  assert.equal(r.읽기('tools/svc.js'), 'a\nb\n');
+
+  await t.test('단위: 사본은 CRLF로 체크아웃되고 보강이 본 폴더 LF 기준을 찍는다', (tt) => {
+    const head = r.git('rev-parse', 'HEAD');
+    const 본기준 = api.본초기기준찍기(r.repo, head);
+    const 사본 = api.격리사본만들기(r.repo, head, null);
+    tt.after(() => {
+      spawnSync('git', ['worktree', 'remove', '--force', 사본.사본뿌리], { cwd: r.repo, windowsHide: true });
+      fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 });
+    });
+    assert.equal(fs.readFileSync(path.join(사본.사본뿌리, 'tools', 'svc.js'), 'utf8'), 'a\r\nb\r\n', '전제: 격리 사본은 CRLF');
+    assert.equal(본기준.맵.has('tools/svc.js'), false, '전제: 깨끗한 파일은 status 기준에 없다');
+    assert.ok(api.본초기기준보강(r.repo, 사본.사본뿌리, 본기준, 사본.초기사본맵) >= 3);
+    const 기준 = 본기준.맵.get('tools/svc.js');
+    assert.equal(기준.존재, true);
+    assert.equal(기준.sha, require('node:crypto').createHash('sha256').update('a\nb\n').digest('hex'), '본 폴더 실제 LF 해시');
+    assert.ok(typeof 사본.초기사본맵.get('tools/svc.js').size === 'number', '초기사본맵에 크기 기록');
+    assert.equal(api.본초기기준보강(r.repo, 사본.사본뿌리, { 맵: new Map() }, 사본.초기사본맵), 0, 'HEAD가 없는 기준은 보강하지 않는다');
+    const 두번째 = { 앞HEAD: head, 맵: new Map() };
+    assert.equal(api.본초기기준보강(r.bake, 사본.사본뿌리, 두번째, 사본.초기사본맵), 0, '본 폴더에 파일이 없으면 보강하지 않는다(fail-closed)');
+    assert.equal(두번째.맵.size, 0);
+  });
+
+  const 정상 = r.돌리기({ actions: [{ op: 'write', path: 'tools/svc.js', content: 'a\nb\nc\n' }] });
+  assert.equal(정상.status, 0, 정상.stderr);
+  assert.doesNotMatch(정상.stderr, /동시 수정 충돌/);
+  assert.equal(r.읽기('tools/svc.js'), 'a\nb\nc\n');
+
+  const 충돌 = r.돌리기({ actions: [
+    { op: 'write', inRealRepo: true, path: 'tools/other.js', content: 'someone else\n' },
+    { op: 'write', path: 'tools/other.js', content: 'mine\n' },
+  ] });
+  assert.equal(충돌.status, 5, 충돌.stderr);
+  assert.match(충돌.stderr, /동시 수정 충돌[^\n]*tools\/other\.js/);
+  assert.equal(r.읽기('tools/other.js'), 'someone else\n', '다른 작업자의 변경 보존');
+
+  // 같은 파일 · 같은 크기로 실행 중 바꿔도(LF 그대로) 해시로 잡는다.
+  const 같은크기 = r.돌리기({ actions: [
+    { op: 'write', inRealRepo: true, path: 'tools/third.js', content: 'P\nQ\n' },
+    { op: 'write', path: 'tools/third.js', content: 'mine\n' },
+  ] });
+  assert.equal(같은크기.status, 5, 같은크기.stderr);
+  assert.equal(r.읽기('tools/third.js'), 'P\nQ\n');
+});
+
+/**
+ * 「사본 생성 중 다른 작업자 수정」을 재현하는 훅 — 격리 사본에 본 폴더 미커밋 변경을 덮어씌운 뒤,
+ * 사본 초기 해시 맵을 훑기 시작하는 순간(사본 뿌리 첫 readdir)에 본 폴더 파일을 바꾼다.
+ */
+function 사본생성중(t, 할일) {
+  const 원임시 = fs.mkdtempSync;
+  const 원목록 = fs.readdirSync;
+  let 사본 = null;
+  let 한번 = false;
+  fs.mkdtempSync = (prefix, ...a) => {
+    const 결과 = 원임시(prefix, ...a);
+    if (!사본 && path.basename(String(prefix)) === 'synk-gpt-worker-sb-') 사본 = fs.realpathSync.native(결과);
+    return 결과;
+  };
+  fs.readdirSync = (d, ...a) => {
+    if (!한번 && 사본 && path.resolve(String(d)) === 사본) { 한번 = true; 할일(); }
+    return 원목록(d, ...a);
+  };
+  const 풀기 = () => { fs.mkdtempSync = 원임시; fs.readdirSync = 원목록; return 한번; };
+  t.after(풀기);
+  return 풀기;
+}
+
+test('43) r2 GA1: 사본 생성 중 본 폴더의 깨끗한 파일 내용이 바뀌면 보강하지 않아 종료 5로 막고, 줄끝(LF ↔ CRLF)만 다르면 보강해 종료 0', async (t) => {
+  const sha = (x) => require('node:crypto').createHash('sha256').update(x).digest('hex');
+  await t.test('통합: 내용 변경(크기 다름)은 동시 수정 충돌 종료 5 · 다른 작업자 변경 보존', async (tt) => {
+    const r = 인프로세스틀(tt);
+    fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({ actions: [{ op: 'write', path: 'tools/svc.js', content: 'mine\n' }] }));
+    const 끝 = 사본생성중(tt, () => r.쓰기('tools/svc.js', 'someone else changed this\n'));
+    const 코드 = await r.돌리기();
+    assert.equal(끝(), true, '전제: 사본 생성 중 본 파일을 바꿨다');
+    assert.equal(코드, 5, r.줄들.join('\n'));
+    assert.match(r.줄들.join('\n'), /동시 수정 충돌[^\n]*tools\/svc\.js/);
+    assert.equal(r.읽기('tools/svc.js'), 'someone else changed this\n', '다른 작업자의 변경 보존');
+  });
+  await t.test('통합: 줄끝만 CRLF로 바뀌면 정상 보강 뒤 종료 0 반입', async (tt) => {
+    const r = 인프로세스틀(tt);
+    r.쓰기('tools/svc.js', 'a\nb\n');
+    r.git('commit', '-q', '-am', 'lf');
+    fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({ actions: [{ op: 'write', path: 'tools/svc.js', content: 'a\nb\nc\n' }] }));
+    const 끝 = 사본생성중(tt, () => r.쓰기('tools/svc.js', 'a\r\nb\r\n'));
+    const 코드 = await r.돌리기();
+    assert.equal(끝(), true);
+    assert.equal(코드, 0, r.줄들.join('\n'));
+    assert.equal(r.읽기('tools/svc.js'), 'a\nb\nc\n');
+  });
+  await t.test('단위: 내용 변경 · 0x00 바이너리는 보강하지 않고, 줄끝만 다르면 본 폴더 해시로 보강한다', (tt) => {
+    const r = 임시저장소(tt, { 'tools/a.js': 'x\ny\n', 'tools/b.js': 'p\nq\n', 'bin/c.dat': Buffer.from([0x61, 0x00, 0x0a]) });
+    const head = r.git('rev-parse', 'HEAD');
+    const 본기준 = api.본초기기준찍기(r.repo, head);
+    const 사본 = api.격리사본만들기(r.repo, head, null);
+    // 사본이 만들어진 뒤 · 보강 전에 본 폴더가 바뀐다.
+    r.쓰기('tools/a.js', 'x\r\ny\r\n'); // 줄끝만
+    r.쓰기('tools/b.js', 'P\nQ\nR\n'); // 내용 변경
+    r.쓰기('bin/c.dat', Buffer.from([0x61, 0x00, 0x0d, 0x0a])); // 바이너리 CRLF
+    tt.after(() => {
+      spawnSync('git', ['worktree', 'remove', '--force', 사본.사본뿌리], { cwd: r.repo, windowsHide: true });
+      fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 });
+    });
+    assert.equal(api.본초기기준보강(r.repo, 사본.사본뿌리, 본기준, 사본.초기사본맵), 1);
+    assert.equal(본기준.맵.get('tools/a.js').sha, sha('x\r\ny\r\n'));
+    assert.equal(본기준.맵.has('tools/b.js'), false, '내용이 바뀐 파일은 보강하지 않는다');
+    assert.equal(본기준.맵.has('bin/c.dat'), false, '바이너리는 줄끝 정규화 대상이 아니다');
+    const 뒤 = new Map(사본.초기사본맵);
+    for (const rel of ['tools/b.js', 'bin/c.dat']) 뒤.set(rel, { ...뒤.get(rel), sha: 'changed' });
+    const 반입 = api.허용변경반입(r.repo, 사본.사본뿌리, ['tools/b.js', 'bin/c.dat'], 사본.초기사본맵, 뒤, 본기준);
+    assert.equal(반입.반영수, 0);
+    assert.equal(반입.충돌.length, 2, 반입.충돌.join('\n'));
+    assert.equal(fs.readFileSync(path.join(r.repo, 'tools', 'b.js'), 'utf8'), 'P\nQ\nR\n');
+  });
+});
+
+test('44) r2 GA2: 깨진 원본 JSON 오류에는 파일 내용 조각이 한 글자도 실리지 않는다', (t) => {
+  const 틀 = 샌드박스틀(t, { ...본자격표, [자격]: '{"password":DEMO_SECRET_TOKEN}' }, { [자격]: 'good-users', [표식]: 'good-marker' });
+  const 전 = 폴더찍기(틀.home);
+  let 잡힌 = null;
+  try { 틀.준비({ acl적용함수: 아무acl }); } catch (e) { 잡힌 = e; }
+  assert.ok(잡힌, '던져야 한다');
+  assert.match(잡힌.message, /JSON이 깨져 동기화 차단: sandbox_users\.json$/);
+  assert.doesNotMatch(`${잡힌.message}\n${잡힌.stack}`, /DEMO_SECRET_TOKEN|DEMO|password/);
+  assert.deepEqual(폴더찍기(틀.home), 전);
+});
+
+test('45) r2 GA3: CODEX_BIN 시험 환경에서 본자리 없이 직접 부르면 실제 ~/.codex를 읽지 않고 건너뛴다', (t) => {
+  const 가짜홈 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-home-'));
+  t.after(() => fs.rmSync(가짜홈, { recursive: true, force: true, maxRetries: 5 }));
+  표채우기(path.join(가짜홈, '.codex'), 본자격표);
+  const 시험집 = path.join(가짜홈, 'bake-test');
+  fs.mkdirSync(시험집);
+  const 전환경 = { CODEX_BIN: process.env.CODEX_BIN, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  t.after(() => { for (const [k, v] of Object.entries(전환경)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  process.env.HOME = 가짜홈;
+  process.env.USERPROFILE = 가짜홈;
+  assert.equal(path.resolve(os.homedir()), path.resolve(가짜홈), '전제: 홈이 가짜 홈이다');
+  process.env.CODEX_BIN = path.join(가짜홈, 'fake-codex.cjs');
+  const 열린것 = [];
+  const 원열기 = fs.openSync;
+  fs.openSync = (f, ...a) => { 열린것.push(String(f)); return 원열기(f, ...a); };
+  let 결과;
+  try { 결과 = api.윈도우샌드박스준비(시험집, { 플랫폼: 'win32', acl적용함수: 아무acl }); } finally { fs.openSync = 원열기; }
+  assert.deepEqual(결과, { 상태: '건너뜀', 동기화파일: [] });
+  assert.deepEqual(열린것, [], '파일을 하나도 열지 않는다');
+  assert.deepEqual(폴더찍기(시험집), {}, '복사 0건');
+
+  // CODEX_BIN이 없으면 기본 본자리(가짜 홈의 ~/.codex)로 동기화한다.
+  delete process.env.CODEX_BIN;
+  assert.equal(api.윈도우샌드박스준비(시험집, { 플랫폼: 'win32', acl적용함수: 아무acl }).상태, '동기화');
+  assert.equal(fs.readFileSync(path.join(시험집, ...자격.split('/')), 'utf8'), 새자격);
+});
+
+/** 다른 연결에서 BEGIN IMMEDIATE를 기다리지 않고 시도해, 잠금 DB가 지금 잡혀 있는지 본다. */
+function 잠금잡혀있나(home) {
+  if (!fs.existsSync(잠금DB(home))) return false;
+  const db = new DatabaseSync(잠금DB(home), { timeout: 0 });
+  try {
+    db.exec('PRAGMA busy_timeout = 0;');
+    try { db.exec('BEGIN IMMEDIATE;'); } catch (e) {
+      if (/locked|busy/i.test(e.message)) return true;
+      throw e;
+    }
+    db.exec('ROLLBACK;');
+    return false;
+  } finally { db.close(); }
+}
+
+/** 시험 연결 하나로 잠금 DB의 BEGIN IMMEDIATE를 쥔다 — 돌려준 함수를 부르면 놓는다. */
+function 잠금쥐기(home) {
+  const db = new DatabaseSync(잠금DB(home));
+  db.exec('PRAGMA journal_mode = DELETE;');
+  db.exec('BEGIN IMMEDIATE;');
+  return () => { try { db.exec('ROLLBACK;'); } catch { /* 이미 끝남 */ } db.close(); };
+}
+
+test('46) r2 GA4: 계정 잠금으로 직렬화하고, 되돌리기는 이번 실행이 쓴 바이트일 때만 한다', async (t) => {
+  await t.test('되돌리기 직전 다른 실행이 첫 파일을 갱신했으면 지우지도 덮지도 않는다(원래 파일 있음 · 없음)', (tt) => {
+    for (const 집표 of [{ [자격]: 'old-users', [표식]: 'old-marker' }, {}]) {
+      const 틀 = 샌드박스틀(tt, 본자격표, 집표);
+      const 남의자격 = JSON.stringify({ version: 2, offline: { username: 'X', password: 'other-run' }, online: { username: 'Y', password: 'other-run' } });
+      assert.throws(() => 틀.준비({
+        acl적용함수: (경로, { 파일 }) => {
+          if (파일 !== 'setup_marker.json') return;
+          fs.writeFileSync(path.join(틀.home, ...자격.split('/')), 남의자격);
+          throw new Error('표식 교체 실패 주입');
+        },
+      }), (e) => /표식 교체 실패 주입/.test(e.message) && /다른 실행이 갱신해 되돌리지 않음[^\n]*sandbox_users\.json/.test(e.message));
+      assert.equal(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), 남의자격, '남이 쓴 바이트 그대로');
+      assert.equal(잠금잡혀있나(틀.home), false, '잠금이 풀렸다');
+      assert.equal(임시남음(틀.home), false);
+    }
+  });
+  await t.test('r4 GA2 · GA5: 다른 실행이 같은 바이트를 담은 새 파일(다른 inode)로 바꿨으면 지우지도 덮지도 않는다(원래 파일 있음 · 없음)', (tt) => {
+    for (const 집표 of [{ [자격]: 'old-users', [표식]: 'old-marker' }, {}]) {
+      const 틀 = 샌드박스틀(tt, 본자격표, 집표);
+      const 자격경로 = path.join(틀.home, ...자격.split('/'));
+      let 새파일ino = null;
+      let 게시ino = null;
+      assert.throws(() => 틀.준비({
+        acl적용함수: (경로, { 파일 }) => {
+          if (파일 !== 'setup_marker.json') return;
+          게시ino = fs.lstatSync(자격경로, { bigint: true }).ino;
+          const 남의임시 = path.join(틀.home, '.sandbox-secrets', 'other-run.tmp');
+          fs.writeFileSync(남의임시, 새자격);
+          fs.renameSync(남의임시, 자격경로);
+          새파일ino = fs.lstatSync(자격경로, { bigint: true }).ino;
+          throw new Error('표식 교체 실패 주입');
+        },
+      }), (e) => /표식 교체 실패 주입/.test(e.message) && /다른 실행이 갱신해 되돌리지 않음[^\n]*sandbox_users\.json/.test(e.message));
+      assert.notEqual(새파일ino, null);
+      assert.notEqual(새파일ino, 게시ino, '교체해 넣은 새 파일은 다른 inode');
+      assert.equal(fs.lstatSync(자격경로, { bigint: true }).ino, 새파일ino, '새 파일이 지워지거나 바뀌지 않았다');
+      assert.equal(fs.readFileSync(자격경로, 'utf8'), 새자격, '내용 그대로(옛 값으로 덮지 않음)');
+      assert.equal(잠금잡혀있나(틀.home), false, '잠금이 풀렸다');
+      assert.equal(임시남음(틀.home), false);
+    }
+  });
+  await t.test('성공 · 실패 모두 끝나면 잠금이 바로 풀리고, 교체 중에는 다른 연결이 잡지 못한다', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    let 잠금보임 = false;
+    assert.deepEqual(틀.준비({ acl적용함수: () => { 잠금보임 = 잠금보임 || 잠금잡혀있나(틀.home); } }).상태, '동기화');
+    assert.equal(잠금보임, true, '교체 중에는 잠금이 잡혀 있다');
+    assert.equal(잠금잡혀있나(틀.home), false);
+    const 틀2 = 샌드박스틀(tt, { ...본자격표, [자격]: '' });
+    assert.throws(() => 틀2.준비(), /비어 있어/);
+    assert.equal(잠금잡혀있나(틀2.home), false);
+  });
+  await t.test('잠금 자리(.lock.sqlite · -journal)가 링크이거나 폴더면 차단', (tt) => {
+    for (const 덧 of ['', '-journal']) {
+      for (const 방식 of ['링크', '폴더']) {
+        const 틀 = 샌드박스틀(tt, 본자격표);
+        const 밖 = path.join(틀.뿌리, 'outside-lock');
+        fs.writeFileSync(밖, '');
+        const 자리 = `${잠금DB(틀.home)}${덧}`;
+        if (방식 === '링크') {
+          try { fs.symlinkSync(밖, 자리, 'file'); } catch (e) {
+            if (e.code === 'EPERM') continue;
+            throw e;
+          }
+        } else fs.mkdirSync(자리);
+        assert.throws(() => 틀.준비(), /잠금 자리가 링크이거나/);
+        assert.equal(fs.readFileSync(밖, 'utf8'), '', '링크 너머 파일 무변경');
+        assert.equal(fs.existsSync(path.join(틀.home, ...자격.split('/'))), false);
+      }
+    }
+  });
+});
+
+test('47) r2 GA5: whoami CSV의 SID 칸은 S-1-5-… · Entra ID S-1-12-…를 받고 형식이 아니면 거른다', () => {
+  assert.equal(api.whoamiSID해석('"desktop-1\\q1212","S-1-5-21-111-222-333-1001"\r\n'), 'S-1-5-21-111-222-333-1001');
+  assert.equal(api.whoamiSID해석('"azuread\\yuho","S-1-12-1-1234567890-1234567890-1234567890-1234567890"\r\n'), 'S-1-12-1-1234567890-1234567890-1234567890-1234567890');
+  assert.equal(api.whoamiSID해석('"nt authority\\system","S-1-5-18"'), 'S-1-5-18');
+  assert.equal(api.whoamiSID해석('"a ""quoted"" name","S-1-12-1-5"'), 'S-1-12-1-5');
+  for (const 나쁜 of ['', '"x"', '"x","S-1-"', '"x","S-1-5-21-abc"', '"x","S-1-5"', '"x","S-1-5-21-1 extra"', '"S-1-5-21-1","name"']) {
+    assert.equal(api.whoamiSID해석(나쁜), null, 나쁜);
+  }
+});
+
+test('48) r2 GA7: home · 본자리의 상위 경로 어디든 링크가 있거나 명시한 CODEX_BAKE_DIR가 링크면 차단', async (t) => {
+  const 링크 = (대상, 자리) => fs.symlinkSync(대상, 자리, 'junction');
+  await t.test('본자리 상위 폴더 정션', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 상위링크 = path.join(틀.뿌리, 'linked-parent');
+    링크(틀.뿌리, 상위링크);
+    const 전 = 폴더찍기(틀.home);
+    assert.throws(() => api.윈도우샌드박스준비(틀.home, { 본자리: path.join(상위링크, 'main'), 플랫폼: 'win32', acl적용함수: 아무acl }), /심볼릭 링크\/정션[^\n]*linked-parent/);
+    assert.deepEqual(폴더찍기(틀.home), 전);
+  });
+  await t.test('home 상위 폴더 정션(bake 뿌리 정션 아래 bake1)', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 상위링크 = path.join(틀.뿌리, 'linked-bake');
+    링크(틀.뿌리, 상위링크);
+    assert.throws(() => api.윈도우샌드박스준비(path.join(상위링크, 'bake1'), { 본자리: 틀.본자리, 플랫폼: 'win32', acl적용함수: 아무acl }), /심볼릭 링크\/정션[^\n]*linked-bake/);
+    assert.equal(fs.existsSync(path.join(틀.home, ...자격.split('/'))), false, '정션 너머에 쓰지 않는다');
+  });
+  await t.test('명시한 CODEX_BAKE_DIR 자체가 정션', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 굽기링크 = path.join(틀.뿌리, 'bake-junction');
+    링크(틀.뿌리, 굽기링크);
+    const 전 = process.env.CODEX_BAKE_DIR;
+    tt.after(() => { if (전 === undefined) delete process.env.CODEX_BAKE_DIR; else process.env.CODEX_BAKE_DIR = 전; });
+    process.env.CODEX_BAKE_DIR = 굽기링크;
+    assert.throws(() => 틀.준비(), /심볼릭 링크\/정션[^\n]*CODEX_BAKE_DIR[^\n]*bake-junction/);
+    assert.equal(fs.existsSync(path.join(틀.home, ...자격.split('/'))), false);
+    process.env.CODEX_BAKE_DIR = 틀.뿌리;
+    assert.equal(틀.준비().상태, '동기화', '실제 폴더 CODEX_BAKE_DIR는 통과');
+  });
+  await t.test('상위경로링크검사 단위: 허용 목록 · 없는 경로', (tt) => {
+    const 틀 = 샌드박스틀(tt, {});
+    const 상위링크 = path.join(틀.뿌리, 'allowed-junction');
+    링크(틀.뿌리, 상위링크);
+    assert.throws(() => api.상위경로링크검사(path.join(상위링크, 'bake1')), /allowed-junction/);
+    assert.doesNotThrow(() => api.상위경로링크검사(path.join(상위링크, 'bake1'), { 허용정션경로들: [상위링크] }));
+    assert.doesNotThrow(() => api.상위경로링크검사(path.join(틀.뿌리, 'nope', 'deeper')));
+    assert.doesNotThrow(() => api.상위경로링크검사(틀.home));
+  });
+});
+
+test('49) r2 GA8 · GA9: 잠긴 스테이징 폴더 ACL → 빈 임시 파일 ACL → 쓰기 → 교체 순서이며, 스테이징 폴더는 남지 않는다', (t) => {
+  const 틀 = 샌드박스틀(t, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+  const 기록 = [];
+  const 결과 = 틀.준비({
+    acl적용함수: (경로, { 폴더, 파일, 종류 }) => {
+      const st = fs.lstatSync(경로);
+      기록.push({ 경로, 폴더, 파일, 종류, 폴더임: st.isDirectory(), 크기: st.isFile() ? st.size : null, 안: 종류 === '폴더' ? fs.readdirSync(경로) : null });
+    },
+  });
+  assert.deepEqual(결과, { 상태: '동기화', 동기화파일: [자격, 표식] });
+  assert.deepEqual(기록.map((x) => `${x.파일}:${x.종류}`), ['sandbox_users.json:폴더', 'sandbox_users.json:파일', 'setup_marker.json:폴더', 'setup_marker.json:파일']);
+  for (let i = 0; i < 기록.length; i += 2) {
+    const [폴더ACL, 파일ACL] = [기록[i], 기록[i + 1]];
+    assert.equal(폴더ACL.폴더임, true);
+    assert.deepEqual(폴더ACL.안, [], '스테이징 폴더 ACL은 파일을 만들기 전에 건다');
+    assert.equal(path.dirname(폴더ACL.경로), path.join(틀.home, 폴더ACL.폴더), '스테이징 폴더는 대상 폴더 안에 있다');
+    assert.match(path.basename(폴더ACL.경로), /^\.synk-stage-\d+-[0-9a-f-]{36}$/);
+    assert.equal(path.dirname(파일ACL.경로), 폴더ACL.경로, '임시 파일은 잠긴 스테이징 폴더 안에서 만든다');
+    assert.equal(파일ACL.크기, 0, '파일 ACL도 바이트를 쓰기 전에 건다');
+    assert.equal(fs.existsSync(폴더ACL.경로), false, '스테이징 폴더 정리');
+  }
+  assert.equal(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), 새자격);
+  assert.equal(fs.readFileSync(path.join(틀.home, ...표식.split('/')), 'utf8'), 새표식);
+  assert.equal(임시남음(틀.home), false);
+
+  // 스테이징 폴더 ACL이 실패하면 임시 파일을 만들지 않는다.
+  const 틀2 = 샌드박스틀(t, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+  const 만든것 = [];
+  const 원열기 = fs.openSync;
+  fs.openSync = (f, ...a) => { if (String(f).includes('.synk-stage-')) 만든것.push(String(f)); return 원열기(f, ...a); };
+  try {
+    assert.throws(() => 틀2.준비({ acl적용함수: (경로, { 종류 }) => { if (종류 === '폴더') throw new Error('폴더 ACL 실패 주입'); } }), /폴더 ACL 실패 주입/);
+  } finally { fs.openSync = 원열기; }
+  assert.deepEqual(만든것, [], '폴더 ACL 실패면 임시 파일 생성 0건');
+  assert.equal(임시남음(틀2.home), false);
+  assert.equal(fs.readFileSync(path.join(틀2.home, ...자격.split('/')), 'utf8'), 'old-users');
+});
+
+test('50) r3 GA1 · GA5 · GA6: SQLite OS 잠금(BEGIN IMMEDIATE)은 잠금대기ms 뒤 무한 반복 없이 끝나고, 쥔 쪽이 놓거나 강제 종료되면 바로 잡힌다', async (t) => {
+  await t.test('같은 프로세스 두 연결: 쥔 동안 시간 초과 · 놓으면 즉시 획득', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users' });
+    const 놓기 = 잠금쥐기(틀.home);
+    const 전 = 폴더찍기(틀.home);
+    const 시작 = Date.now();
+    try {
+      assert.throws(() => 틀.준비({ 잠금대기ms: 300 }), /잠금을 잡지 못해 차단/);
+    } finally { 놓기(); }
+    const 걸림 = Date.now() - 시작;
+    assert.ok(걸림 >= 250, `잠금대기ms만큼 기다렸다(${걸림}ms)`);
+    assert.ok(걸림 < 3000, `무한 반복 없이 끝났다(${걸림}ms)`);
+    assert.deepEqual(폴더찍기(틀.home), 전, '쓰기 0건');
+    // 실제 icacls 시간을 빼고 잠금 획득만 재려고 ACL 단계는 빈 함수로 둔다.
+    const 다시 = Date.now();
+    assert.equal(틀.준비({ 잠금대기ms: 300, acl적용함수: 아무acl }).상태, '동기화');
+    assert.ok(Date.now() - 다시 < 2000, '놓은 뒤에는 기다리지 않고 잡는다');
+    assert.equal(잠금잡혀있나(틀.home), false);
+  });
+  await t.test('두 프로세스: 다른 프로세스가 쥐면 시간 초과, 그 프로세스를 강제 종료하면 낡은 잠금 회수 없이 바로 획득', async (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users' });
+    const 자식 = spawn(process.execPath, ['-e', `
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(process.argv[1]);
+      db.exec('PRAGMA journal_mode = DELETE;');
+      db.exec('BEGIN IMMEDIATE;');
+      process.stdout.write('held\\n');
+      setInterval(() => {}, 1000);
+    `, 잠금DB(틀.home)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    tt.after(() => { try { 자식.kill('SIGKILL'); } catch { /* 이미 끝남 */ } });
+    await new Promise((resolve, reject) => {
+      let 글 = '';
+      자식.stdout.on('data', (d) => { 글 += d; if (글.includes('held')) resolve(); });
+      자식.on('exit', (code) => reject(new Error(`잠금 자식이 먼저 끝남(${code})`)));
+    });
+    const 전 = 폴더찍기(틀.home);
+    const 시작 = Date.now();
+    assert.throws(() => 틀.준비({ 잠금대기ms: 300 }), /잠금을 잡지 못해 차단/);
+    const 걸림 = Date.now() - 시작;
+    assert.ok(걸림 >= 250 && 걸림 < 3000, `정해진 시간만 기다렸다(${걸림}ms)`);
+    assert.deepEqual(폴더찍기(틀.home), 전, '쓰기 0건');
+    자식.removeAllListeners('exit');
+    const 끝남 = new Promise((resolve) => 자식.once('exit', resolve));
+    자식.kill('SIGKILL');
+    await 끝남;
+    assert.equal(틀.준비({ 잠금대기ms: 300 }).상태, '동기화', '강제 종료된 프로세스의 잠금은 OS가 풀었다');
+    assert.match(fs.readFileSync(path.join(틀.home, ...자격.split('/')), 'utf8'), /new-users/);
+  });
+  await t.test('잠금 DB 자체가 심볼릭 링크면 fail-closed', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 밖 = path.join(틀.뿌리, 'outside.sqlite');
+    fs.writeFileSync(밖, '');
+    try { fs.symlinkSync(밖, 잠금DB(틀.home), 'file'); } catch (e) {
+      if (e.code === 'EPERM') { tt.skip('파일 심볼릭 링크 권한 없음'); return; }
+      throw e;
+    }
+    assert.throws(() => 틀.준비(), /잠금 자리가 링크이거나[^\n]*심볼릭 링크/);
+    assert.equal(fs.statSync(밖).size, 0, '링크 너머 파일에 SQLite가 쓰지 않았다');
+    assert.equal(fs.existsSync(path.join(틀.home, ...자격.split('/'))), false);
+  });
+  await t.test('잠금 DB가 하드 링크면 fail-closed', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 밖 = path.join(틀.뿌리, 'outside-hard.sqlite');
+    fs.writeFileSync(밖, '');
+    fs.linkSync(밖, 잠금DB(틀.home));
+    assert.throws(() => 틀.준비(), /잠금 자리가 링크이거나[^\n]*하드 링크/);
+    assert.equal(fs.statSync(밖).size, 0);
+  });
+});
+
+test('51) r3 GA2 · GA7: 정션 아래 일반 하위 폴더를 CODEX_BAKE_DIR로 명시하면 상위 정션까지 잡아 차단한다', async (t) => {
+  await t.test('단위: 윈도우샌드박스준비', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표);
+    const 정션뿌리 = path.join(틀.뿌리, 'junction-root');
+    fs.symlinkSync(틀.뿌리, 정션뿌리, 'junction');
+    const 전 = process.env.CODEX_BAKE_DIR;
+    tt.after(() => { if (전 === undefined) delete process.env.CODEX_BAKE_DIR; else process.env.CODEX_BAKE_DIR = 전; });
+    fs.mkdirSync(path.join(틀.뿌리, 'bake-sub'));
+    process.env.CODEX_BAKE_DIR = path.join(정션뿌리, 'bake-sub');
+    assert.throws(() => 틀.준비(), /심볼릭 링크\/정션[^\n]*CODEX_BAKE_DIR[^\n]*junction-root/);
+    assert.equal(fs.existsSync(path.join(틀.home, ...자격.split('/'))), false, '쓰기 0건');
+    assert.equal(fs.existsSync(잠금DB(틀.home)), false, '잠금 DB도 만들지 않는다');
+  });
+  if (process.platform !== 'win32') return;
+  await t.test('통합: 실행하기는 codex exec 없이 종료 1', async (tt) => {
+    const r = 인프로세스틀(tt);
+    const { 본자리 } = 샌드박스틀(tt, 본자격표);
+    const 정션뿌리 = path.join(r.뿌리, 'junction-root');
+    fs.symlinkSync(path.dirname(r.bake), 정션뿌리, 'junction');
+    process.env.CODEX_BAKE_DIR = path.join(정션뿌리, path.basename(r.bake));
+    assert.equal(await r.돌리기({ 샌드박스본자리: 본자리 }), 1, r.줄들.join('\n'));
+    assert.match(r.줄들.join('\n'), /Windows 샌드박스 준비 실패: [^\n]*CODEX_BAKE_DIR[^\n]*junction-root/);
+    assert.equal(r.exec수(), 0, 'codex exec를 부르지 않는다');
+    assert.deepEqual(폴더찍기(path.join(r.bake, 'bake2')), {}, '정션 너머 계정 폴더에 한 건도 쓰지 않는다');
+  });
+});
+
+test('52) r3 GA4: 스테이징 폴더 · 임시 파일이 바꿔치기되면 예외로 멈추고, 정리 단계는 남의 파일을 하나도 지우지 않는다', async (t) => {
+  /** 임시 파일 ACL이 걸린 뒤 처음 닫히는 fd(= 임시 파일 fd)를 닫은 직후, renameSync 전에 바꿔치기를 끼운다. */
+  const fd닫은뒤 = (tt, 바꾸기) => {
+    let 임시 = null;
+    const 원닫기 = fs.closeSync;
+    tt.after(() => { fs.closeSync = 원닫기; });
+    fs.closeSync = (fd, ...a) => {
+      const r = 원닫기(fd, ...a);
+      if (임시) { const 지금 = 임시; 임시 = null; fs.closeSync = 원닫기; 바꾸기(지금); }
+      return r;
+    };
+    return (경로, { 종류 }) => { if (종류 === '파일') 임시 = 경로; };
+  };
+  await t.test('스테이징 폴더를 keep.txt가 든 다른 일반 폴더로 교체', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    const 대상 = path.join(틀.home, ...자격.split('/'));
+    let 교체폴더 = null;
+    const acl = fd닫은뒤(tt, (임시) => {
+      교체폴더 = path.dirname(임시);
+      fs.renameSync(교체폴더, path.join(틀.뿌리, 'moved-stage'));
+      fs.mkdirSync(교체폴더);
+      fs.writeFileSync(path.join(교체폴더, 'keep.txt'), 'keep');
+      fs.writeFileSync(path.join(교체폴더, path.basename(임시)), 'other-work');
+    });
+    assert.throws(() => 틀.준비({ acl적용함수: acl }), /스테이징 폴더가 바뀌어 차단/);
+    assert.ok(교체폴더, '바꿔치기가 fd를 닫은 뒤 실제로 일어났다');
+    assert.equal(fs.readFileSync(path.join(교체폴더, 'keep.txt'), 'utf8'), 'keep', 'keep.txt가 살아 있다');
+    assert.equal(fs.readFileSync(path.join(교체폴더, 'sandbox_users.json'), 'utf8'), 'other-work', '교체된 폴더 안 같은 이름 파일도 그대로');
+    assert.equal(fs.readFileSync(대상, 'utf8'), 'old-users', '대상 자격 무변경');
+  });
+  await t.test('임시 파일을 다른 파일로 교체', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    const 대상 = path.join(틀.home, ...자격.split('/'));
+    let 바꾼자리 = null;
+    const acl = fd닫은뒤(tt, (임시) => {
+      const 다른 = path.join(틀.뿌리, 'other-temp.json');
+      fs.writeFileSync(다른, 'other-work');
+      fs.renameSync(다른, 임시);
+      바꾼자리 = 임시;
+    });
+    assert.throws(() => 틀.준비({ acl적용함수: acl }), /임시 파일이 쓰기 뒤 바뀌어 차단/);
+    assert.ok(바꾼자리);
+    assert.equal(fs.readFileSync(바꾼자리, 'utf8'), 'other-work', '바꿔 넣은 파일을 지우지 않는다');
+    assert.equal(fs.readFileSync(대상, 'utf8'), 'old-users', '대상 자격 무변경');
+  });
+  await t.test('정상 실패(교체 실패)는 이번에 만든 임시 파일과 빈 스테이징 폴더만 지운다', (tt) => {
+    const 틀 = 샌드박스틀(tt, 본자격표, { [자격]: 'old-users', [표식]: 'old-marker' });
+    const 원교체 = fs.renameSync;
+    const 원재귀 = fs.rmSync;
+    let 재귀삭제 = 0;
+    fs.renameSync = () => { throw new Error('교체 실패'); };
+    fs.rmSync = (p, o, ...a) => { if (o && o.recursive && String(p).includes('.synk-stage-')) 재귀삭제 += 1; return 원재귀(p, o, ...a); };
+    try { assert.throws(() => 틀.준비(), /교체 실패/); } finally { fs.renameSync = 원교체; fs.rmSync = 원재귀; }
+    assert.equal(재귀삭제, 0, '스테이징 폴더를 재귀 삭제하지 않는다');
+    assert.equal(임시남음(틀.home), false);
   });
 });

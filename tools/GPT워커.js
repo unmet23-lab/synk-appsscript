@@ -96,8 +96,13 @@ function 굽기뿌리() {
 }
 
 function 본계정자리() {
-  const p = path.join(os.homedir(), '.codex');
+  const p = 본계정원자리();
   try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
+}
+
+/** 본 계정(~/.codex)의 미해석 원경로 — 폴더 자체가 정션 · 심볼릭 링크인지 lstat로 보려면 realpath 전 경로가 필요하다(GA2). */
+function 본계정원자리() {
+  return path.join(os.homedir(), '.codex');
 }
 
 /**
@@ -292,6 +297,7 @@ function 폴더파일해시맵(뿌리) {
           경로: rel,
           종류: st.nlink > 1 ? 'hardlink' : 'file',
           nlink: st.nlink,
+          size: st.size,
           sha: 파일해시스트림(전체),
         });
       }
@@ -561,6 +567,75 @@ function 본초기기준찍기(본뿌리, 앞HEAD) {
     }
   }
   return { 앞HEAD, 맵 };
+}
+
+/** 보강 비교용으로 읽을 파일 크기 상한(이보다 크면 보강하지 않고 사본 초기 해시를 기준으로 둔다 — fail-closed). */
+const 최대줄끝보강바이트 = 64 * 1024 * 1024;
+
+/** 일반 파일 · nlink 1 · 크기 상한 안일 때만 fd로 읽는다. lstat와 연 fd의 (dev, ino)가 다르거나 못 읽으면 null. */
+function 보강용파일읽기(파일경로) {
+  let st;
+  try { st = fs.lstatSync(파일경로); } catch { return null; }
+  if (!st.isFile() || st.nlink !== 1 || st.size > 최대줄끝보강바이트) return null;
+  let fd;
+  try { fd = fs.openSync(파일경로, fs.constants.O_RDONLY); } catch { return null; }
+  try {
+    const fst = fs.fstatSync(fd);
+    if (!(fst.isFile() && fst.nlink === 1 && fst.dev === st.dev && fst.ino === st.ino && fst.size <= 최대줄끝보강바이트)) return null;
+    return fs.readFileSync(fd);
+  } catch {
+    return null;
+  } finally {
+    try { fs.closeSync(fd); } catch { /* ignore */ }
+  }
+}
+
+/** CRLF를 LF로만 바꾼 바이트열. 0x00이 든 바이너리는 git이 줄끝을 바꾸지 않으므로 그대로 돌려준다. */
+function 줄끝정규화(buf) {
+  if (buf.includes(0)) return buf;
+  if (!buf.includes(0x0d)) return buf;
+  const 결과 = Buffer.allocUnsafe(buf.length);
+  let n = 0;
+  for (let i = 0; i < buf.length; i += 1) {
+    if (buf[i] === 0x0d && buf[i + 1] === 0x0a) continue;
+    결과[n] = buf[i];
+    n += 1;
+  }
+  return 결과.subarray(0, n);
+}
+
+/**
+ * core.autocrlf=true 저장소에서 본 폴더 추적 파일이 LF로 저장돼 있으면 git status는 깨끗하지만 격리 워크트리는 CRLF로 체크아웃된다.
+ * 그러면 실행전본해시조회가 사본 초기 해시(CRLF)를 본 폴더 기준으로 잘못 써서 아무도 손대지 않은 파일을 동시 수정 충돌로 오탐한다.
+ * codex exec 전에 사본 초기 맵(sparse 사본이라 대용량 미디어는 이미 빠져 있다)을 훑어, 본 폴더 파일 크기가 사본 초기 크기와 다른
+ * 일반 파일만 골라 읽는다 — 줄끝 변환이 일어났다면 바이트 크기가 반드시 다르므로 크기가 같은 파일은 열지 않는다.
+ * 본 폴더 바이트와 사본 초기 바이트가 줄끝(LF · CRLF)만 다르고 내용은 같을 때만 본 폴더 해시를 본기준에 찍어 둔다(r2 GA1).
+ * 사본 생성 중 다른 작업자가 본 폴더 내용을 실제로 바꿨다면 보강하지 않는다 — 반입 때 사본 초기 해시와 달라 동시 수정 충돌(종료 5)로 막힌다.
+ * 두 파일 중 하나라도 일반 파일이 아니거나(링크 · 하드 링크 · 없음) 읽지 못하거나 너무 크거나 0x00이 든 바이너리면 보강하지 않는다(fail-closed).
+ * 대형 저장소에서 git ls-files --eol이 모든 미디어를 읽어 수 분씩 걸리던 병목을 없애려고 git을 부르지 않는다.
+ */
+function 본초기기준보강(본뿌리, 사본뿌리, 본기준, 초기사본맵) {
+  if (!본기준?.앞HEAD) return 0;
+  let 보강수 = 0;
+  for (const [k, 초기] of 초기사본맵.entries()) {
+    if (본기준.맵.has(k) || 초기.종류 !== 'file' || !(초기.size <= 최대줄끝보강바이트)) continue;
+    const 본경로 = path.join(본뿌리, ...초기.경로.split('/'));
+    let 본st;
+    try { 본st = fs.lstatSync(본경로); } catch { continue; }
+    if (본st.isSymbolicLink() || !본st.isFile() || 본st.nlink !== 1) continue;
+    if (본st.size === 초기.size || 본st.size > 최대줄끝보강바이트) continue;
+    if (안전경로검사(본뿌리, 초기.경로) || 안전경로검사(사본뿌리, 초기.경로)) continue;
+    const 사본경로 = path.join(사본뿌리, ...초기.경로.split('/'));
+    const 본버퍼 = 보강용파일읽기(본경로);
+    const 사본버퍼 = 보강용파일읽기(사본경로);
+    if (!본버퍼 || !사본버퍼) continue;
+    if (해시(사본버퍼) !== 초기.sha) continue; // 사본이 초기 상태가 아니면 기준으로 쓰지 않는다
+    if (본버퍼.includes(0) || 사본버퍼.includes(0)) continue; // 바이너리는 줄끝 변환 대상이 아니다
+    if (Buffer.compare(줄끝정규화(본버퍼), 줄끝정규화(사본버퍼)) !== 0) continue; // 실제 내용 변경 → 보강하지 않아 충돌로 막힌다
+    본기준.맵.set(k, { 존재: true, 종류: 'file', sha: 해시(본버퍼) });
+    보강수 += 1;
+  }
+  return 보강수;
 }
 
 function 실행전본해시조회(본기준, 초기사본맵, rel) {
@@ -870,20 +945,418 @@ async function 계정실행직전확인({ 선택, 묻기함수 = codex계정.묻
 // codex-cli 0.172.0에서 --full-auto가 빠졌다. 구버전과 신버전이 함께 받는 -s workspace-write와
 // approval_policy="never"로 격리 사본 안 쓰기만 허용하고 비대화형 승인 멈춤을 막는다.
 // 샌드박스를 푸는 --dangerously-bypass-approvals-and-sandbox는 쓰지 않는다.
-function codexExec인자({ 작업폴더, 모델, 수준 }) {
+// Windows에서는 별도 CODEX_HOME의 config.toml에 [windows] sandbox가 없으면 read-only로 강등되므로 elevated를 직접 넘긴다.
+function codexExec인자({ 작업폴더, 모델, 수준, 플랫폼 = process.platform }) {
   return [
     'exec', '--ephemeral', '--skip-git-repo-check',
     '-s', 'workspace-write',
     '-C', 작업폴더, '-m', 모델,
     '-c', 'approval_policy="never"',
     '-c', `model_reasoning_effort="${수준}"`,
+    ...(플랫폼 === 'win32' ? ['-c', 'windows.sandbox="elevated"'] : []),
     '-',
   ];
 }
 
+const 샌드박스동기화쌍 = Object.freeze([
+  ['.sandbox-secrets', 'sandbox_users.json'],
+  ['.sandbox', 'setup_marker.json'],
+]);
+
+/** 샌드박스 경로 한 세그먼트를 링크를 따라가지 않고 확인한다 → 있으면 true, 없으면 false. 링크 · 하드 링크이거나 종류가 다르면 throw. */
+function 샌드박스세그먼트확인(경로, 종류) {
+  let st;
+  try { st = fs.lstatSync(경로); } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw new Error(`샌드박스 경로 상태 확인 실패(${경로}): ${e.message}`);
+  }
+  if (st.isSymbolicLink()) throw new Error(`샌드박스 경로에 심볼릭 링크/정션이 있어 차단: ${경로}`);
+  if (종류 === '폴더' ? !st.isDirectory() : !st.isFile()) throw new Error(`샌드박스 경로 종류가 잘못됨(${종류}여야 함): ${경로}`);
+  if (종류 === '파일' && st.nlink > 1) throw new Error(`샌드박스 파일에 하드 링크가 감지되어 차단: ${경로}`);
+  return true;
+}
+
+/** 뿌리와 샌드박스 폴더 · 동기화 파일을 모두 검사하고, 동기화 파일별 존재 여부를 돌려준다. */
+function 샌드박스자리검사(뿌리, 폴더들) {
+  if (!샌드박스세그먼트확인(뿌리, '폴더')) return 샌드박스동기화쌍.map(() => false);
+  const 있는폴더 = new Set(폴더들.filter((d) => 샌드박스세그먼트확인(path.join(뿌리, d), '폴더')));
+  return 샌드박스동기화쌍.map(([d, f]) => 있는폴더.has(d) && 샌드박스세그먼트확인(path.join(뿌리, d, f), '파일'));
+}
+
+/** 샌드박스 폴더의 실제 경로가 뿌리 실제 경로 아래 그 이름 그대로인지 확인한다(검사 뒤 정션으로 바꿔치기 차단). */
+function 샌드박스폴더실제확인(뿌리, 뿌리실제, 폴더) {
+  const 실제 = fs.realpathSync.native(path.join(뿌리, 폴더));
+  if (비교키(실제) !== 비교키(path.join(뿌리실제, 폴더))) {
+    throw new Error(`샌드박스 폴더의 실제 경로가 바뀌어 차단: ${path.join(뿌리, 폴더)} → ${실제}`);
+  }
+}
+
+/**
+ * 샌드박스 파일 하나를 fd로 안전하게 읽는다(GA5 · GA6). lstat로 일반 파일 · nlink 1을 확인하고, 연 fd의 fstat가
+ * 같은 (dev, ino)인지 대조한 뒤 그 fd로만 읽는다. 읽기 앞뒤로 폴더 실제 경로를 다시 확인해 경로 바꿔치기를 막는다.
+ */
+function 안전원본읽기(본자리실제, 본자리, 폴더, 파일) {
+  return 안전원본읽기상태(본자리실제, 본자리, 폴더, 파일).버퍼;
+}
+
+/**
+ * 안전원본읽기와 같되 읽은 fd의 (dev, ino)를 함께 돌려준다. NTFS 파일 ID는 2^53을 넘으므로 bigint로 비교한다(r4 GA2 · GA5).
+ */
+function 안전원본읽기상태(본자리실제, 본자리, 폴더, 파일) {
+  if (!샌드박스세그먼트확인(path.join(본자리, 폴더), '폴더')) throw new Error(`샌드박스 폴더가 사라짐: ${path.join(본자리, 폴더)}`);
+  const 파일경로 = path.join(본자리, 폴더, 파일);
+  if (!샌드박스세그먼트확인(파일경로, '파일')) throw new Error(`샌드박스 파일이 사라짐: ${파일경로}`);
+  const st = fs.lstatSync(파일경로, { bigint: true });
+  샌드박스폴더실제확인(본자리, 본자리실제, 폴더);
+  const fd = fs.openSync(파일경로, fs.constants.O_RDONLY);
+  let 버퍼;
+  let fst;
+  try {
+    fst = fs.fstatSync(fd, { bigint: true });
+    if (!(fst.isFile() && fst.nlink === 1n && fst.dev === st.dev && fst.ino === st.ino)) {
+      throw new Error(`샌드박스 파일이 검사 뒤 바뀌었거나 하드 링크라 차단: ${파일경로}`);
+    }
+    버퍼 = fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  샌드박스폴더실제확인(본자리, 본자리실제, 폴더);
+  return { 버퍼, dev: fst.dev, ino: fst.ino };
+}
+
+/**
+ * 원본 샌드박스 파일 하나를 검증하고 해석한 객체를 돌려준다 — 비었거나 깨졌거나 필수 칸이 없으면 throw해 정상 대상 자격을 덮어쓰지 않는다(GA7 · r2 GA10).
+ * JSON 해석 오류 문구에는 깨진 자격 조각이 그대로 들어가므로 오류에 옮기지 않는다(r2 GA2).
+ */
+function 원본샌드박스검증(파일, 버퍼) {
+  if (!버퍼 || 버퍼.length === 0) throw new Error(`원본 샌드박스 파일이 비어 있어 동기화 차단: ${파일}`);
+  let v;
+  try { v = JSON.parse(버퍼.toString('utf8')); } catch {
+    throw new Error(`원본 샌드박스 파일 JSON이 깨져 동기화 차단: ${파일}`);
+  }
+  const 객체 = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+  if (!객체(v)) throw new Error(`원본 샌드박스 파일이 JSON 객체가 아니라 동기화 차단: ${파일}`);
+  const 글있음 = (x) => typeof x === 'string' && x.trim().length > 0;
+  const 사용자칸 = (x) => 객체(x) && 글있음(x.username) && 글있음(x.password);
+  if (파일 === 'sandbox_users.json') {
+    if (!(typeof v.version === 'number' && 사용자칸(v.offline) && 사용자칸(v.online))) {
+      throw new Error(`원본 샌드박스 파일의 필수 칸(version · offline/online의 username · password)이 빠져 동기화 차단: ${파일}`);
+    }
+  } else if (파일 === 'setup_marker.json') {
+    if (!(typeof v.version === 'number' && 글있음(v.offline_username) && 글있음(v.online_username))) {
+      throw new Error(`원본 샌드박스 파일의 필수 칸(version · offline_username · online_username)이 빠져 동기화 차단: ${파일}`);
+    }
+  } else {
+    throw new Error(`원본 샌드박스 파일 필수 칸을 알 수 없어 동기화 차단: ${파일}`);
+  }
+  return v;
+}
+
+/** 자격(sandbox_users.json)과 표식(setup_marker.json)의 사용자 이름이 서로 맞는지 본다 — 어긋나면 손상 · 불일치 원본으로 보고 throw(r2 GA10). */
+function 원본샌드박스쌍검증(자격, 표식) {
+  if (자격.offline.username !== 표식.offline_username || 자격.online.username !== 표식.online_username) {
+    throw new Error('원본 샌드박스 자격(sandbox_users.json)과 표식(setup_marker.json)의 사용자 이름이 서로 달라 동기화 차단');
+  }
+}
+
+/** whoami /user /fo csv /nh 출력의 둘째 CSV 칸에서 SID를 꺼낸다(S-1-5-… · Entra ID S-1-12-… 모두). 형식이 아니면 null(r2 GA5). */
+function whoamiSID해석(출력) {
+  const 줄 = String(출력 || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean);
+  if (!줄) return null;
+  const 칸들 = [];
+  const 칸식 = /"((?:[^"]|"")*)"|([^,]+)/g;
+  let m;
+  while ((m = 칸식.exec(줄))) 칸들.push(m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2].trim());
+  const sid = 칸들[1];
+  return typeof sid === 'string' && /^S-1-\d+(?:-\d+)+$/.test(sid) ? sid : null;
+}
+
+let 현재사용자SID캐시 = null;
+/** 현재 사용자 SID를 로캘과 무관하게 얻는다. 실패하면 throw. */
+function 현재사용자SID조회() {
+  if (현재사용자SID캐시) return 현재사용자SID캐시;
+  const 명령 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'whoami.exe');
+  const r = spawnSync(명령, ['/user', '/fo', 'csv', '/nh'], { encoding: 'latin1', windowsHide: true });
+  const sid = r.error || r.status !== 0 ? null : whoamiSID해석(r.stdout);
+  if (!sid) {
+    throw new Error(`현재 사용자 SID 조회 실패(whoami): ${String(r.stderr || r.error?.message || r.stdout || '').trim()}`);
+  }
+  현재사용자SID캐시 = sid;
+  return 현재사용자SID캐시;
+}
+
+/**
+ * Windows에서 ACL을 상속 없이 현재 사용자 SID 단독 전체 권한으로 바꾼다(GA3 · r2 GA8).
+ * SYSTEM · Administrators는 넣지 않는다 — 기존 소유자 전용 자격보다 권한이 넓어지지 않게 한다. codex.exe는 현재 사용자로 돌아 DPAPI CurrentUser로 읽는다.
+ * 폴더는 (OI)(CI)로 걸어 그 안에 새로 생기는 파일이 생성 순간부터 같은 단독 권한을 상속받게 한다. 실패하면 throw(fail-closed).
+ */
+function 윈도우제한ACL적용(경로, { 플랫폼 = process.platform, 종류 = '파일' } = {}) {
+  if (플랫폼 !== 'win32') return;
+  const sid = 현재사용자SID조회();
+  const 명령 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+  const 권한 = 종류 === '폴더' ? `*${sid}:(OI)(CI)(F)` : `*${sid}:(F)`;
+  const r = spawnSync(명령, [경로, '/inheritance:r', '/grant:r', 권한], { encoding: 'latin1', windowsHide: true });
+  if (r.error || r.status !== 0) {
+    throw new Error(`샌드박스 ${종류} ACL 제한 실패(icacls ${r.status}): ${String(r.stderr || r.error?.message || r.stdout || '').trim()}`);
+  }
+}
+
+/**
+ * 샌드박스 파일 하나를 안전하게 바꾼다(GA3 · GA5 · GA6 · r2 GA8 · GA9).
+ * 대상 폴더 안에 전용 스테이징 폴더를 0o700으로 만들고, 그 안에 파일을 만들기 전에 상속을 끊은 현재 사용자 단독 ACL부터 건다.
+ * 그래서 스테이징 폴더 안 임시 파일은 생성 순간부터 다른 계정이 열거나 이름을 바꿀 수 없다.
+ * 임시 파일을 O_EXCL로 만들고 열린 fd 그대로 파일 자체에도 단독 ACL을 건 뒤 같은 fd에 바이트를 쓴다(닫았다 다시 여는 틈 없음).
+ * 교체 직전에 스테이징 파일의 (dev, ino)가 방금 쓴 fd와 같은지, 대상 폴더 · 파일이 링크가 아닌지 확인하고 rename한다.
+ * 실패하든 성공하든 스테이징 폴더는 정리하되, 재귀 삭제 없이 이번에 만든 임시 파일과 빈 폴더만 지운다(r3 GA4).
+ * 스테이징 폴더 · 임시 파일의 바꿔치기를 감지한 경로는 정리 자체를 건너뛴다 — 남의 것을 지우지 않는다(r4 GA1 · GA4).
+ * 성공하면 게시한 파일의 (dev, ino)(bigint)를 돌려준다 — rename은 파일 ID를 바꾸지 않으므로 다시 조회할 틈이 없다(r4 GA2 · GA5).
+ */
+function 샌드박스파일교체({ home, home실제, 폴더, 파일, 버퍼, acl적용함수, 플랫폼 }) {
+  const 대상폴더 = path.join(home, 폴더);
+  const 대상파일 = path.join(대상폴더, 파일);
+  fs.mkdirSync(대상폴더, { recursive: true });
+  if (!샌드박스세그먼트확인(대상폴더, '폴더')) throw new Error(`샌드박스 폴더를 만들지 못함: ${대상폴더}`);
+  샌드박스폴더실제확인(home, home실제, 폴더);
+  샌드박스세그먼트확인(대상파일, '파일');
+  const ACL걸기 = (경로, 종류) => {
+    if (acl적용함수) acl적용함수(경로, { 폴더, 파일, 종류 });
+    else 윈도우제한ACL적용(경로, { 플랫폼, 종류 });
+  };
+  const 스테이지폴더 = path.join(대상폴더, `.synk-stage-${process.pid}-${crypto.randomUUID()}`);
+  fs.mkdirSync(스테이지폴더, { mode: 0o700 });
+  // 정리할 때 같은 폴더 · 같은 파일인지 대조하려고 만든 직후의 (dev, ino)를 적어 둔다(r3 GA4).
+  const 스테이지정보 = fs.lstatSync(스테이지폴더, { bigint: true });
+  const 임시 = path.join(스테이지폴더, 파일);
+  let 임시정보 = null;
+  let 옮김 = false;
+  let 바꿔치기감지 = false;
+  const 바꿔치기 = (글) => { 바꿔치기감지 = true; return new Error(글); };
+  let 처음;
+  try {
+    const 폴더상태 = 스테이지정보;
+    if (폴더상태.isSymbolicLink() || !폴더상태.isDirectory()) throw 바꿔치기(`샌드박스 스테이징 폴더가 일반 폴더가 아니라 차단: ${스테이지폴더}`);
+    // 파일을 만들기 전에 스테이징 폴더 ACL부터 잠근다 — 그 안에서 생기는 파일은 처음부터 현재 사용자 단독 권한을 상속받는다.
+    ACL걸기(스테이지폴더, '폴더');
+    const fd = fs.openSync(임시, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY, 0o600);
+    try {
+      처음 = fs.fstatSync(fd, { bigint: true });
+      임시정보 = { dev: 처음.dev, ino: 처음.ino };
+      if (!(처음.isFile() && 처음.nlink === 1n)) throw 바꿔치기(`샌드박스 임시 파일이 일반 파일이 아니라 차단: ${임시}`);
+      // 상위 폴더로 옮긴 뒤에도 상속받지 않도록 파일 자체에도 단독 ACL을 명시한다(아직 0바이트).
+      ACL걸기(임시, '파일');
+      const 뒤 = fs.lstatSync(임시, { bigint: true });
+      if (!(뒤.isFile() && 뒤.nlink === 1n && 뒤.dev === 처음.dev && 뒤.ino === 처음.ino)) {
+        throw 바꿔치기(`샌드박스 임시 파일이 ACL 적용 뒤 바뀌어 차단: ${임시}`);
+      }
+      fs.writeFileSync(fd, 버퍼);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const 폴더다시 = fs.lstatSync(스테이지폴더, { bigint: true });
+    if (폴더다시.isSymbolicLink() || !폴더다시.isDirectory() || 폴더다시.dev !== 폴더상태.dev || 폴더다시.ino !== 폴더상태.ino) {
+      throw 바꿔치기(`샌드박스 스테이징 폴더가 바뀌어 차단: ${스테이지폴더}`);
+    }
+    const 직전 = fs.lstatSync(임시, { bigint: true });
+    if (!(직전.isFile() && 직전.nlink === 1n && 직전.dev === 처음.dev && 직전.ino === 처음.ino && 직전.size === BigInt(버퍼.length))) {
+      throw 바꿔치기(`샌드박스 임시 파일이 쓰기 뒤 바뀌어 차단: ${임시}`);
+    }
+    if (!샌드박스세그먼트확인(대상폴더, '폴더')) throw new Error(`샌드박스 폴더가 사라짐: ${대상폴더}`);
+    샌드박스폴더실제확인(home, home실제, 폴더);
+    샌드박스세그먼트확인(대상파일, '파일');
+    fs.renameSync(임시, 대상파일);
+    옮김 = true;
+  } finally {
+    if (!바꿔치기감지) 스테이지정리({ 스테이지폴더, 스테이지정보, 임시: 옮김 ? null : 임시, 임시정보 });
+  }
+  return { dev: 처음.dev, ino: 처음.ino };
+}
+
+/**
+ * 스테이징 폴더를 재귀 삭제 없이 정리한다(r3 GA4). 폴더가 만든 직후와 같은 (dev, ino)의 일반 폴더일 때만 손대고,
+ * 임시 파일도 이번에 만든 (dev, ino)의 일반 파일일 때만 지운 뒤 빈 폴더만 rmdir한다.
+ * 폴더나 파일이 바꿔치기됐으면 아무것도 지우지 않는다 — 다른 파일이 남아 있으면 OS가 ENOTEMPTY로 rmdir을 거절한다.
+ */
+function 스테이지정리({ 스테이지폴더, 스테이지정보, 임시, 임시정보 }) {
+  try {
+    const 같은폴더 = (x) => !x.isSymbolicLink() && x.isDirectory() && x.dev === 스테이지정보.dev && x.ino === 스테이지정보.ino;
+    if (!같은폴더(fs.lstatSync(스테이지폴더, { bigint: true }))) return;
+    if (임시 && 임시정보) {
+      let ist = null;
+      try { ist = fs.lstatSync(임시, { bigint: true }); } catch { /* 이미 없음 */ }
+      if (ist && !ist.isSymbolicLink() && ist.isFile() && ist.dev === 임시정보.dev && ist.ino === 임시정보.ino) fs.unlinkSync(임시);
+    }
+    // rmdir 직전에 한 번 더 같은 폴더인지 본다. Node.js 표준 fs에는 핸들 기반 삭제 API가 없어 이 확인과 rmdir 사이는 renameSync와 같은 플랫폼 경계다.
+    if (!같은폴더(fs.lstatSync(스테이지폴더, { bigint: true }))) return;
+    fs.rmdirSync(스테이지폴더);
+  } catch { /* 원래 오류를 우선한다 — 남은 것은 지우지 않는다 */ }
+}
+
+/**
+ * 루트부터 말단까지 모든 경로 세그먼트를 lstat로 보고, 심볼릭 링크 · 정션이 있으면 throw한다(r2 GA7).
+ * 허용정션경로들에 적은 세그먼트만 예외로 둔다. 아직 없는 세그먼트를 만나면 그 아래는 볼 것이 없으므로 멈춘다.
+ */
+function 상위경로링크검사(대상경로, { 허용정션경로들 = [] } = {}) {
+  const 전체 = path.resolve(대상경로);
+  const 허용 = new Set(허용정션경로들.map((p) => 비교키(path.resolve(p))));
+  const { root } = path.parse(전체);
+  const 조각들 = 전체.slice(root.length).split(path.sep).filter(Boolean);
+  let 현재 = root;
+  for (const 조각 of 조각들) {
+    현재 = path.join(현재, 조각);
+    let st;
+    try { st = fs.lstatSync(현재); } catch (e) {
+      if (e.code === 'ENOENT') return;
+      throw new Error(`샌드박스 경로 상태 확인 실패(${현재}): ${e.message}`);
+    }
+    if (st.isSymbolicLink() && !허용.has(비교키(현재))) throw new Error(`샌드박스 경로에 심볼릭 링크/정션이 있어 차단: ${현재}`);
+  }
+}
+
+const 잠금이름 = '.synk-sandbox-sync.lock.sqlite';
+const 잠금딸린파일 = Object.freeze(['', '-wal', '-shm', '-journal']);
+
+/**
+ * 계정(home) 단위 동기화 잠금을 node:sqlite의 BEGIN IMMEDIATE로 잡는다(r3 GA1 · GA5 · GA6).
+ * 잠금은 SQLite가 OS 파일 잠금으로 거는 것이라 쥔 프로세스가 강제 종료돼도 OS가 바로 풀어 준다 — 낡은 잠금 회수 · PID 확인 · 잠금 파일 삭제가 없다.
+ * 다른 실행이 쥐고 있으면 busy_timeout(대기ms)까지만 기다린 뒤 SQLITE_BUSY로 끝나므로 무한 대기가 없다(fail-closed).
+ * 잠금 DB와 -wal · -shm · -journal 자리가 링크 · 하드 링크 · 폴더면 열기 전에 차단한다. 잠금 파일은 지우지 않고 다음 실행이 그대로 쓴다.
+ */
+function 샌드박스잠금잡기(home, { 대기ms = 5000 } = {}) {
+  const 잠금 = path.join(home, 잠금이름);
+  for (const 덧 of 잠금딸린파일) {
+    try { 샌드박스세그먼트확인(`${잠금}${덧}`, '파일'); } catch (e) {
+      throw new Error(`샌드박스 동기화 잠금 자리가 링크이거나 일반 파일이 아니라 차단: ${잠금}${덧} (${e.message})`);
+    }
+  }
+  const 대기 = Math.max(0, Math.floor(Number(대기ms) || 0));
+  let db = null;
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    db = new DatabaseSync(잠금, { timeout: 대기 });
+    db.exec(`PRAGMA busy_timeout = ${대기};`);
+    db.exec('PRAGMA journal_mode = DELETE;');
+    db.exec('BEGIN IMMEDIATE;');
+  } catch (e) {
+    if (db) { try { db.close(); } catch { /* 원래 오류를 우선한다 */ } }
+    throw new Error(`샌드박스 동기화 잠금을 잡지 못해 차단(다른 실행이 같은 계정을 동기화 중이거나 잠금 DB 오류): ${잠금} (${e.message})`);
+  }
+  return { 잠금, db };
+}
+
+/** 잡은 잠금 트랜잭션을 끝내고 연결을 닫는다 — 닫히는 순간 OS 파일 잠금이 풀린다. */
+function 샌드박스잠금풀기(잡은것) {
+  if (!잡은것 || !잡은것.db) return;
+  try { 잡은것.db.exec('COMMIT;'); } catch {
+    try { 잡은것.db.exec('ROLLBACK;'); } catch { /* 이미 끝난 트랜잭션 */ }
+  }
+  try { 잡은것.db.close(); } catch { /* 이미 닫힘 */ }
+}
+
+/**
+ * 별도 CODEX_HOME(bake1 · bake2)의 Windows 샌드박스 자격을 본 계정(~/.codex)의 최신 머신 공용 자격에 맞춘다(2026-12-10).
+ * Codex 앱이 본 계정 자격만 갱신하면 옛 시크릿이 남은 쪽에서 CryptUnprotectData가 실패하기 때문이다.
+ * 샌드박스 자격 두 파일만 다루고 auth.json · config.toml · sessions/는 읽지도 쓰지도 않는다.
+ * home과 본자리는 realpath 전 원경로로 받아 루트부터 말단까지 어느 세그먼트든 정션 · 심볼릭 링크면 막는다(GA2 · r2 GA7).
+ * CODEX_BAKE_DIR를 명시했으면 그 경로의 루트부터 말단까지 어느 세그먼트든 링크면 막는다. 기본 ~/.codex-bake 정션은 실행하기가 실제 경로로 풀어 넘긴다.
+ * 본자리를 주지 않으면 CODEX_BIN 시험 환경에서는 실제 ~/.codex를 고르지 않고 건너뛴다(r2 GA3).
+ * 링크 · 하드 링크 · 잘못된 종류 · 비었거나 깨진 원본 · 자격과 표식의 사용자 이름 불일치가 있으면 아무것도 쓰지 않고 throw한다(fail-closed).
+ * 같은 계정 동시 실행은 home 안 SQLite 잠금 DB(BEGIN IMMEDIATE · OS 파일 잠금)로 읽기부터 되돌리기까지 직렬화한다(r2 GA4 · r3 GA1).
+ * 두 파일 중 뒤 파일 교체가 실패하면, 앞서 바꾼 파일이 아직 이번 실행이 쓴 바이트 그대로일 때만 원래 바이트(없었으면 삭제)로 되돌린다.
+ */
+function 윈도우샌드박스준비(home, { 본자리 = undefined, 플랫폼 = process.platform, acl적용함수 = null, 잠금대기ms = 5000 } = {}) {
+  const 적용본자리 = 본자리 !== undefined ? 본자리 : (process.env.CODEX_BIN ? null : 본계정원자리());
+  const 건너뜀 = { 상태: '건너뜀', 동기화파일: [] };
+  if (플랫폼 !== 'win32' || !home || !적용본자리 || 비교키(path.resolve(home)) === 비교키(path.resolve(적용본자리))) return 건너뜀;
+  if (process.env.CODEX_BAKE_DIR) {
+    // 명시한 CODEX_BAKE_DIR는 말단뿐 아니라 루트부터 모든 상위 세그먼트를 본다 — 정션 아래 일반 폴더도 막는다(r3 GA2 · GA7).
+    const 굽기원 = path.resolve(process.env.CODEX_BAKE_DIR);
+    try { 상위경로링크검사(굽기원); } catch (e) {
+      throw new Error(`샌드박스 경로에 심볼릭 링크/정션이 있어 차단(CODEX_BAKE_DIR ${굽기원}): ${e.message}`);
+    }
+  }
+  // realpath로 풀기 전에 루트부터 원경로 말단까지 링크가 없는지 먼저 본다(GA2 · r2 GA7).
+  상위경로링크검사(home);
+  상위경로링크검사(적용본자리);
+  if (!샌드박스세그먼트확인(home, '폴더')) throw new Error(`계정 폴더가 없음: ${home}`);
+  if (!샌드박스세그먼트확인(적용본자리, '폴더')) return { 상태: '원본없음', 동기화파일: [] };
+  const home실제 = fs.realpathSync.native(home);
+  const 본자리실제 = fs.realpathSync.native(적용본자리);
+  if (비교키(home실제) === 비교키(본자리실제)) return 건너뜀;
+  // 잠금 DB를 만들기 전에 양쪽 자리를 먼저 검사해, 링크 · 잘못된 종류가 있는 계정 폴더에는 잠금 파일 한 개도 만들지 않는다.
+  샌드박스자리검사(home, ['.sandbox-secrets', '.sandbox', '.sandbox-bin']);
+  if (!샌드박스자리검사(적용본자리, ['.sandbox-secrets', '.sandbox']).every(Boolean)) return { 상태: '원본없음', 동기화파일: [] };
+
+  const 잡은잠금 = 샌드박스잠금잡기(home, { 대기ms: 잠금대기ms });
+  try {
+    const 대상있음 = 샌드박스자리검사(home, ['.sandbox-secrets', '.sandbox', '.sandbox-bin']);
+    const 원본있음 = 샌드박스자리검사(적용본자리, ['.sandbox-secrets', '.sandbox']);
+    if (!원본있음.every(Boolean)) return { 상태: '원본없음', 동기화파일: [] };
+
+    // 쓰기 전에 양쪽을 모두 읽고 원본을 검증해, 읽기 · 검증 실패가 한 파일만 바뀐 상태를 남기지 않게 한다.
+    const 읽은것 = 샌드박스동기화쌍.map(([폴더, 파일], i) => {
+      const 원본 = 안전원본읽기(본자리실제, 적용본자리, 폴더, 파일);
+      const 해석 = 원본샌드박스검증(파일, 원본);
+      return { 폴더, 파일, 원본, 해석, 대상: 대상있음[i] ? 안전원본읽기(home실제, home, 폴더, 파일) : null };
+    });
+    원본샌드박스쌍검증(읽은것[0].해석, 읽은것[1].해석);
+    const 바꿀것 = 읽은것.filter((x) => !x.대상 || Buffer.compare(x.원본, x.대상) !== 0);
+
+    const 교체기록 = [];
+    const 공통 = { home, home실제, acl적용함수, 플랫폼 };
+    for (const { 폴더, 파일, 원본, 대상 } of 바꿀것) {
+      let 게시;
+      try {
+        게시 = 샌드박스파일교체({ ...공통, 폴더, 파일, 버퍼: 원본 });
+      } catch (e) {
+        const 되돌리기실패 = [];
+        const 남의갱신 = [];
+        for (let i = 교체기록.length - 1; i >= 0; i -= 1) {
+          const 기록 = 교체기록[i];
+          const 이름 = `${기록.폴더}/${기록.파일}`;
+          try {
+            let 지금 = null;
+            try { 지금 = 안전원본읽기상태(home실제, home, 기록.폴더, 기록.파일); } catch (re) {
+              if (!/사라짐/.test(re.message)) throw re;
+            }
+            // 이번 실행이 게시한 그 파일((dev, ino))이고 바이트도 그대로일 때만 되돌린다 — 다른 실행이 같은 바이트의 새 파일로 바꾼 경우도 건드리지 않는다(r4 GA2 · GA5).
+            if (!지금 || 지금.dev !== 기록.게시dev || 지금.ino !== 기록.게시ino || 해시(지금.버퍼) !== 기록.게시해시) { 남의갱신.push(이름); continue; }
+            if (기록.이전대상버퍼) {
+              샌드박스파일교체({ ...공통, 폴더: 기록.폴더, 파일: 기록.파일, 버퍼: 기록.이전대상버퍼 });
+            } else {
+              const 대상파일 = path.join(home, 기록.폴더, 기록.파일);
+              const st = fs.lstatSync(대상파일, { bigint: true });
+              if (!(!st.isSymbolicLink() && st.isFile() && st.nlink === 1n && st.dev === 기록.게시dev && st.ino === 기록.게시ino)) {
+                남의갱신.push(이름);
+                continue;
+              }
+              fs.unlinkSync(대상파일);
+            }
+          } catch (re) {
+            되돌리기실패.push(`${이름}(${re.message})`);
+          }
+        }
+        const 덧 = [
+          ...(되돌리기실패.length ? [`앞서 바꾼 샌드박스 파일 되돌리기 실패: ${되돌리기실패.join(', ')}`] : []),
+          ...(남의갱신.length ? [`다른 실행이 갱신해 되돌리지 않음: ${남의갱신.join(', ')}`] : []),
+        ];
+        if (덧.length) {
+          const 묶음 = new Error(`${e.message} — ${덧.join(' · ')}`);
+          묶음.cause = e;
+          throw 묶음;
+        }
+        throw e;
+      }
+      교체기록.push({ 폴더, 파일, 이전대상버퍼: 대상, 게시버퍼: 원본, 게시해시: 해시(원본), 게시dev: 게시.dev, 게시ino: 게시.ino });
+    }
+    return { 상태: 교체기록.length ? '동기화' : '최신', 동기화파일: 교체기록.map((x) => `${x.폴더}/${x.파일}`) };
+  } finally {
+    샌드박스잠금풀기(잡은잠금);
+  }
+}
+
 function codexExec호출({ 작업폴더, 모델, 수준, home, 프롬프트, 제한ms }) {
   return new Promise((resolve) => {
-    const args = codexExec인자({ 작업폴더, 모델, 수준 });
+    const args = codexExec인자({ 작업폴더, 모델, 수준, 플랫폼: process.platform });
     const { command, argv, verbatim } = codex명령(args);
     const env = { ...process.env };
     codex계정.구독키지우기(env);
@@ -911,7 +1384,7 @@ function codexExec호출({ 작업폴더, 모델, 수준, home, 프롬프트, 제
 }
 
 /**
- * Windows codex-cli 0.172.0이 workspace-write를 read-only로 조용히 낮추거나 샌드박스 자격 복호화에 실패했는지 stderr로 판정한다.
+ * Windows codex-cli 0.172.0이 workspace-write를 read-only로 조용히 낮추거나 샌드박스 자격 복호화 · 바이너리 폴더 잠금 · 프로세스 생성에 실패했는지 stderr로 판정한다.
  * 모델 본문에 섞인 같은 문구를 오탐하지 않게 맨 앞 공식 시작 배너와 codex 오류 로그 줄만 본다. 걸리지 않으면 null.
  * codex는 배너 바로 뒤에 사용자 프롬프트를 그대로 되풀이하므로, 프롬프트에 붙여 넣은 과거 오류 로그는 건너뛴다.
  */
@@ -928,9 +1401,34 @@ function 샌드박스차단사유(r, 프롬프트 = '') {
   const 에코 = `user\n${정규프롬프트}`;
   if (정규프롬프트 && 뒤.startsWith(에코) && /^\s*?(?:\n|$)/.test(뒤.slice(에코.length))) 뒤 = 뒤.slice(에코.length);
   // 건너뛰는 것은 배너 뒤의 에코 프롬프트뿐이고, 배너 앞 프리앰블의 오류 로그는 그대로 검사한다.
-  const 검사대상 = 배너 ? `${배너[1]}${뒤}` : 뒤;
+  let 검사대상 = 배너 ? `${배너[1]}${뒤}` : 뒤;
+  // 모델 최종 답변(stdout)이 stderr 끝에 `codex\n<답변>` 꼴로 다시 찍힌 블록은 모델 본문이라 건너뛴다(GA8).
+  // 답변과 글자 그대로 같고 그 뒤가 `tokens used` 줄이나 끝인 블록만 빼므로, 도구 실행 구간의 실제 오류 줄은 그대로 검사한다.
+  const 정규출력 = String(r?.출력 || '').replace(/\r\n/g, '\n').trim();
+  if (정규출력) {
+    const 블록 = `codex\n${정규출력}`;
+    let 위치 = 검사대상.indexOf(블록);
+    while (위치 >= 0) {
+      const 끝 = 위치 + 블록.length;
+      const 줄머리 = 위치 === 0 || 검사대상[위치 - 1] === '\n';
+      const 나머지 = 검사대상.slice(끝);
+      const 꼬리맞음 = /^\s*$/.test(나머지) || /^[^\S\n]*\n(?:[^\S\n]*\n)*tokens used(?:[^\S\n]*\n|[^\S\n]*$)/.test(나머지);
+      if (줄머리 && 꼬리맞음) {
+        검사대상 = 검사대상.slice(0, 위치) + 검사대상.slice(끝);
+        위치 = 검사대상.indexOf(블록, 위치);
+      } else {
+        위치 = 검사대상.indexOf(블록, 위치 + 1);
+      }
+    }
+  }
   if (/(?:^|\n)\d{4}-\d{2}-\d{2}T[^\n]*ERROR codex_core::tools::router:[^\n]*CryptUnprotectData failed/i.test(검사대상)) {
     return 'Codex Windows 샌드박스 자격 복호화 실패(CryptUnprotectData failed)';
+  }
+  if (/(?:^|\n)\d{4}-\d{2}-\d{2}T[^\n]*ERROR codex_core::tools::router:[^\n]*helper_sandbox_lock_failed/i.test(검사대상)) {
+    return 'Codex Windows 샌드박스 바이너리 폴더 권한 잠금 실패(helper_sandbox_lock_failed — .sandbox-bin 소유자·ACL 확인)';
+  }
+  if (/(?:^|\n)\d{4}-\d{2}-\d{2}T[^\n]*ERROR codex_core::tools::router:[^\n]*CreateProcessAsUserW failed\b/i.test(검사대상)) {
+    return 'Codex Windows 샌드박스 프로세스 생성 실패(CreateProcessAsUserW failed)';
   }
   return null;
 }
@@ -945,7 +1443,7 @@ function 표준입력읽기() {
   });
 }
 
-async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = null } = {}) {
+async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = null, 샌드박스본자리 = undefined } = {}) {
   let 옵션;
   try { 옵션 = 인자읽기(argv); } catch (e) {
     console.error(`[GPT워커] ${e.message}`);
@@ -1003,6 +1501,16 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     console.error(`[GPT워커] ${e.message}`);
     return 1;
   }
+  if (앞HEAD) {
+    // codex exec 전에 본 폴더와 사본의 줄끝(LF · CRLF)이 다른 깨끗한 추적 파일의 실제 본 폴더 상태를 기준에 찍는다.
+    try {
+      본초기기준보강(본뿌리, 사본.사본뿌리, 본기준, 사본.초기사본맵);
+    } catch (e) {
+      console.error(`[GPT워커] ${e.message}`);
+      격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임);
+      return 1;
+    }
+  }
 
   const 사본작업폴더 = 상대작업폴더 && fs.existsSync(path.join(사본.사본뿌리, ...상대작업폴더.split('/')))
     ? path.join(사본.사본뿌리, ...상대작업폴더.split('/'))
@@ -1013,6 +1521,24 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     if (!직전확인.통과) {
       console.error(`[GPT워커] ${직전확인.까닭} — codex exec를 실행하지 않고 종료한다`);
       return 3;
+    }
+    // 시험(CODEX_BIN)에서는 본자리를 명시한 때만 동기화하고, null을 명시하면 건너뛴다 — 실제 PC의 샌드박스 자격을 가짜 계정 폴더로 복사하지 않는다(A1 · GA1).
+    const 적용본자리 = 샌드박스본자리 !== undefined
+      ? 샌드박스본자리
+      : (process.env.CODEX_BIN ? null : 본계정원자리());
+    if (적용본자리) {
+      // realpath 전 원경로를 넘겨 계정 폴더 자체가 정션 · 심볼릭 링크면 막는다(GA2).
+      // 명시한 CODEX_BAKE_DIR는 풀지 않은 원경로 그대로 넘겨 상위 정션까지 검사받게 하고(r3 GA2 · GA7),
+      // 미지정일 때만 이 PC의 정상 정션 ~/.codex-bake → D:\data\.codex-bake 호환을 위해 실제 경로로 푼 뿌리를 쓴다.
+      const 굽기원뿌리 = process.env.CODEX_BAKE_DIR ? path.resolve(process.env.CODEX_BAKE_DIR) : 굽기뿌리();
+      const 계정원자리 = 선택.원래이름 && 이름꼴.test(선택.이름) ? path.join(굽기원뿌리, 선택.이름) : 선택.home;
+      try {
+        const 준비 = 윈도우샌드박스준비(계정원자리, { 본자리: 적용본자리 });
+        if (준비.상태 === '동기화') console.error(`[GPT워커] Windows 샌드박스 자격 동기화(${선택.이름}): ${준비.동기화파일.join(', ')}`);
+      } catch (e) {
+        console.error(`[GPT워커] Windows 샌드박스 준비 실패: ${e.message}`);
+        return 1;
+      }
     }
     const 전git지문 = 본git지문(본뿌리);
     const 전체프롬프트 = `${기본금지안내(옵션.허용경로)}\n\n${원지시문}`;
@@ -1092,7 +1618,8 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
 module.exports = {
   인자읽기, 금지경로사유, 경로검사, 폴더파일해시맵, 안전경로검사,
   격리사본만들기, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
-  codexExec인자, 본초기기준찍기, 본git지문, 본git지문같음, 샌드박스차단사유,
+  codexExec인자, 본초기기준찍기, 본초기기준보강, 본git지문, 본git지문같음, 샌드박스차단사유, 윈도우샌드박스준비,
+  윈도우제한ACL적용, 샌드박스세그먼트확인, whoamiSID해석, 상위경로링크검사,
 };
 
 if (require.main === module) {
