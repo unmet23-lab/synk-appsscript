@@ -74,9 +74,8 @@ test('첫 화면 1쪽: 두 팀은 나란히, 그 아래 전속 솔로 모델 세
   const grid=door.slice(door.indexOf('<div class="sx-door-team-grid">'),door.indexOf('<div class="sx-door-solos"'));
   assert.equal((grid.match(/<div class="sx-door-team" role="group" aria-label="(RIVET|NOCTIN)">/g)||[]).length,2,'두 팀이 한 격자에 나란히');
   for(const name of ['RIVET','카린','레아','루이','보니','NOCTIN','태혁','카일','제이든','도하'])assert.ok(grid.includes(name),name);
-  for(const [team,url] of [['RIVET','https://www.youtube.com/shorts/4x502YWbNjs'],['NOCTIN','https://www.youtube.com/shorts/4u3pyr9jSwU']]){
-    assert.ok(grid.includes(`class="sx-team-teaser" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="데뷔 티저 보기: ${team} (새 탭)">데뷔 티저 보기 <span aria-hidden="true">↗</span></a>`),`door teaser ${team}`);
-  }
+  for(const team of ['RIVET','NOCTIN'])assert.equal(IDOL_TEAMS.find(item=>item.id===team).teaserUrl,'',`door teaser ${team}`);
+  assert.doesNotMatch(grid,/sx-team-teaser|데뷔 티저 보기|youtube\.com\/shorts/,'door: 티저 링크 없음');
   for(const id of ['f12','f13','f14','f15','m11','m12','m13','m14'])assert.ok(grid.includes(`./assets/casting/${id}.webp`),id);
   // 솔로 칸: 팀 격자 바로 아래, 캐릭터 칸 위. 제목 · 부제는 확정 문구, 세 장은 윤슬 · 노아 · 시우 차례.
   const solos=door.slice(door.indexOf('<div class="sx-door-solos"'),door.indexOf('<div class="sx-door-chars">'));
@@ -190,9 +189,8 @@ test('의뢰서 출연진 단계: 안내 문구, 브랜드 맞춤 전속 제작 
   for(const [id,label,on2] of [['idol','아이돌과 솔로 모델',true],['character','오리지널 캐릭터',false],['custom','브랜드 맞춤 제작',false]])assert.ok(idol.includes(`aria-selected="${on2}" tabindex="${on2?0:-1}" data-do="casttab" data-id="${id}">${label}</button>`),id);
   assert.ok(idol.includes('<p class="sx-cast-group sx-small">대표 팀</p>'));
   for(const [team,line] of [['RIVET','대표 걸그룹 4인'],['NOCTIN','대표 보이그룹 4인']])assert.ok(idol.includes(`<b>${team}</b><span class="sx-small">${line}</span>`),team);
-  for(const [team,url] of [['RIVET','https://www.youtube.com/shorts/4x502YWbNjs'],['NOCTIN','https://www.youtube.com/shorts/4u3pyr9jSwU']]){
-    assert.ok(idol.includes(`class="sx-team-teaser" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="데뷔 티저 보기: ${team} (새 탭)">데뷔 티저 보기 <span aria-hidden="true">↗</span></a>`),`request teaser ${team}`);
-  }
+  for(const team of ['RIVET','NOCTIN'])assert.equal(IDOL_TEAMS.find(item=>item.id===team).teaserUrl,'',`request teaser ${team}`);
+  assert.doesNotMatch(idol,/sx-team-teaser|데뷔 티저 보기|youtube\.com\/shorts/,'request: 티저 링크 없음');
   // 대표 팀 바로 아래 전속 솔로 모델 3인 묶음이 펼친 채 선다(접는 단추 없음). 이름 줄은 SOLO와 확정 쓰임 한 줄, 세 칸은 윤슬 · 노아 · 시우.
   const soloAt=idol.indexOf('<p class="sx-cast-group sx-small">전속 솔로 모델 3인</p><div class="sx-cast-team is-solos" role="group" aria-label="전속 솔로 모델 3인"><p class="sx-cast-team-head"><b>SOLO</b><span class="sx-small">음료, 카페, 뷰티, 라이프스타일 광고 모델</span></p><div class="sx-cast-row is-solos">');
   assert.ok(soloAt>idol.indexOf('<b>NOCTIN</b>'),'솔로 묶음은 두 팀 바로 아래');
@@ -363,7 +361,7 @@ test('정적 파일: 캐릭터 그림 다섯 장이 디스크에 있고, 서버�
   assert.ok(server.includes("for(const team of ['rivet','noctin'])files['/pulse-app/assets/casting/logo-'+team+'.svg']=['public/pulse-app/assets/casting/logo-'+team+'.svg','image/svg+xml'];"));
   assert.ok(sw.includes("for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
   assert.ok(sw.includes("for(const team of ['rivet','noctin'])FILES.push(BASE+'assets/casting/logo-'+team+'.svg');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v98-stock12-final-20261210';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v99-stock12-final-20261210';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){
