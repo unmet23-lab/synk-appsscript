@@ -12,6 +12,7 @@
  *     살아 있는(미만료) 선점은 force가 아니면 leaseId나 owner가 맞을 때만 푼다. 다른 살아 있는 주인의 선점은 절대 지우지 않는다.
  *     만료된 선점은 누가 불러도 정리한다. 선점해제(cardId, { dbPath, owner, leaseId, force })는 같은 일의 다른 꼴이다.
  *   선점목록({ dbPath, nowMs })  → 살아 있는 선점 [{ card_id, owner, track, lease_version, acquired_at, expires_at, checkpoint }]
+ *   원장전부읽기({ dbPath })  → { card_states, leases } 두 표의 모든 행(만료 포함). 읽기 전용으로 열고 파일 · 표를 만들지 않는다.
  *
  * 장의 마지막 상태 원장(card_states, 2026-12-07 Wave 2 r2 P1-3): 오래된 워크트리는 판 파일이 낡아 이미 검수중 · 반영됨으로 간 장을
  * 기획됨으로 알고 다시 집을 수 있다. 그래서 상태를 옮길 때마다 공유 원장에 마지막 상태와 늘어나는 version을 남기고, 선점하기에
@@ -280,4 +281,24 @@ function 선점목록({ dbPath, nowMs } = {}) {
   }
 }
 
-module.exports = { 선점하기, 카드상태기록, 카드상태전환, 카드상태되돌리기, 카드상태보기, 체크포인트, 해제하기, 선점해제, 선점보기, 풀수있나, 선점목록, 기본경로, 기본만료ms };
+/**
+ * 원장 전체를 읽기만 한다(2026-12-11 판 밖 자취 알림): card_states 모든 행과 leases 모든 행(만료된 것 포함) → { card_states, leases }.
+ * 파일을 만들지 않고(없으면 ENOENT로 던진다) 읽기 전용으로 열며, 표를 만들거나 칸을 더하지 않는다. 표가 아직 없는 빈 원장은 빈 목록이다.
+ * 깨진 파일은 sqlite 오류를 그대로 던진다. 보기 · 다음은 던지면 알림 없이 「원장을 읽지 못해 판 밖 자취를 보지 않았다」 한 줄만 더한다.
+ */
+function 원장전부읽기({ dbPath } = {}) {
+  const 자리 = path.resolve(dbPath || 기본경로());
+  if (!fs.statSync(자리).isFile()) throw new Error(`원장이 파일이 아니다: ${자리}`);
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(자리, { readOnly: true, timeout: 기다림ms });
+  try {
+    const 표들 = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
+    const card_states = 표들.has('card_states') ? db.prepare('SELECT * FROM card_states ORDER BY card_id').all().map(상태행) : [];
+    const leases = 표들.has('leases') ? db.prepare('SELECT * FROM leases ORDER BY card_id').all().map(행) : [];
+    return { card_states, leases };
+  } finally {
+    db.close();
+  }
+}
+
+module.exports = { 원장전부읽기, 선점하기, 카드상태기록, 카드상태전환, 카드상태되돌리기, 카드상태보기, 체크포인트, 해제하기, 선점해제, 선점보기, 풀수있나, 선점목록, 기본경로, 기본만료ms };

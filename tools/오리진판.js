@@ -10,7 +10,11 @@
  *   ③ 역할마다 재는 숫자를 낸다(숫자가 나빠진 역할의 지시문을 총괄이 고친다).
  *
  * 쓰는 법:
- *   node tools/오리진판.js 보기 [--부서 <부서>] [--상태 <상태>|전부] [--원격] [--json]
+ *   node tools/오리진판.js 보기 [--부서 <부서>] [--상태 <상태>|전부] [--선점원장 <경로>] [--원격] [--json]
+ *      보기와 다음은 열린 장(설계중 · 기획됨 · 만드는중 · 검수중 · 보류)마다 공유 원장의 마지막 상태가 판과 다르면 「원장 어긋남:」,
+ *      판이 설계중 · 기획됨 · 보류인데 마지막 기록 줄보다 늦은 검수 묶음(<공용 작업본>/.tmp/검수/origin-<id>-*, SYNK_REVIEW_DIR로 덮음)이 있으면
+ *      「검수 자취:」 줄을 덧붙인다(--json은 장마다 원장어긋남 · 검수자취 칸). 보이기만 하고 집을 장 · 차례 · 종료 코드는 바꾸지 않는다.
+ *      원장이나 폴더를 읽지 못하면(깨진 원장 · 열 수 없는 폴더. 아직 없는 것은 빈 것으로 본다) 알림 없이 맨 끝에 「원장을 읽지 못해 판 밖 자취를 보지 않았다」 한 줄만 더한다(--원격이어도 이 PC의 것을 본다).
  *   node tools/오리진판.js 다음 [--수 2] [--줄기 shift|enter] [--누가 "<회차>"] [--강제상한] [--선점원장 <경로>] [--원격] [--json]
  *     (--줄기 shift는 SHIFT · ALL 장만, enter는 ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING 장만 본다. 없으면 모두.
  *      살아 있는 공유 선점(tools/lib/오리진선점.cjs)을 다른 회차가 쥔 장은 후보에서 뺀다. --누가를 주면 그 회차가 쥔 장은 남긴다.
@@ -1068,6 +1072,94 @@ function 점검요청발행(장들, ids, 옵션, { 원격받음, 안내 }) {
 
 // ── 보기 · 다음 ─────────────────────────────────────────────────────────
 
+// ── 판 밖 자취(2026-12-11): 원장 어긋남 · 검수 자취를 읽기만 해서 알린다 ─────────────
+// 집을 장 · 차례 · 종료 코드는 바꾸지 않는다. 원장이나 검수 폴더를 읽지 못하면 알림 없이 맨 끝에 한 줄만 더한다.
+const 판밖열린상태 = new Set(['설계중', '기획됨', '만드는중', '검수중', '보류']);
+const 검수자취상태 = new Set(['설계중', '기획됨', '보류']);
+const 원장못읽음글 = '원장을 읽지 못해 판 밖 자취를 보지 않았다';
+
+/** 검수 묶음이 모이는 폴더: SYNK_REVIEW_DIR > (SYNK_ORIGIN_SHARED_ROOT > 공용 작업본)/.tmp/검수. 원격 판을 읽어도 이 PC의 것이다. */
+function 판밖검수자리() {
+  if (process.env.SYNK_REVIEW_DIR) return path.resolve(process.env.SYNK_REVIEW_DIR);
+  const 뿌리 = process.env.SYNK_ORIGIN_SHARED_ROOT
+    ? path.resolve(process.env.SYNK_ORIGIN_SHARED_ROOT)
+    : require('./lib/공용작업본.js').공용작업본(path.resolve(__dirname, '..'));
+  return path.join(뿌리, '.tmp', '검수');
+}
+
+/**
+ * 원장(card_states · leases 모든 행)과 검수 폴더의 origin-* 묶음을 한 번 읽는다 → { 원장, 묶음들, 못읽음 }.
+ * 선점안함이면 원장은 보지 않는다(원장 null, 못읽음 아님). 원장 파일이나 검수 폴더가 아직 없으면 빈 것으로 본다(볼 자취가 없다).
+ * 둘 가운데 하나라도 읽다 실패하면 { 못읽음: true }만 돌려 알림을 하나도 내지 않는다.
+ */
+function 판밖자취읽기(옵션 = {}) {
+  try {
+    let 원장 = null;
+    if (!옵션.선점안함) {
+      // 원장 파일이 아직 없으면(이 PC에서 아무도 상태를 옮긴 적이 없으면) 빈 원장으로 본다. 깨졌거나 열 수 없으면 못 읽음이다.
+      const 자리 = 선점원장(옵션);
+      // existsSync는 권한 오류(EACCES)도 false로 삼키므로 stat의 ENOENT만 없는 원장으로 본다(검수 GA5).
+      let 있음 = true;
+      try { fs.statSync(자리); } catch (e) { if (e?.code === 'ENOENT') 있음 = false; else throw e; }
+      const r = 있음 ? 선점.원장전부읽기({ dbPath: 자리 }) : { card_states: [], leases: [] };
+      원장 = { 상태: new Map(r.card_states.map((x) => [x.card_id, x])), 선점: new Map(r.leases.map((x) => [x.card_id, x])) };
+    }
+    let 이름들 = [];
+    const 자리 = 판밖검수자리();
+    try { 이름들 = fs.readdirSync(자리, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name.startsWith('origin-')).map((d) => d.name); }
+    catch (e) { if (e?.code !== 'ENOENT') throw e; }
+    const 묶음들 = 이름들.map((이름) => ({ 이름, ms: fs.statSync(path.join(자리, 이름)).mtimeMs }));
+    return { 원장, 묶음들, 못읽음: false };
+  } catch {
+    return { 원장: null, 묶음들: [], 못읽음: true };
+  }
+}
+
+const KST글 = (ms) => `${KST(ms).날} ${KST(ms).시각}`;
+
+/** 원장의 마지막 상태가 판 파일과 다르면 { 글, 상태, 판, 주인, 때, 선점, 선점만료 }, 아니면 null. */
+function 원장어긋남판정(장, 원장, 지금) {
+  const s = 장.머리.상태;
+  const 행 = 원장 && 판밖열린상태.has(s) ? 원장.상태.get(장.id) : null;
+  if (!행 || 행.status === s) return null;
+  const 때ms = Date.parse(행.updated_at);
+  const 때 = Number.isFinite(때ms) ? KST글(때ms) : String(행.updated_at || '때 모름');
+  const 쥔 = 원장.선점.get(장.id) || null;
+  const 선점 = !쥔 ? '없음' : 쥔.expires_at > 지금 ? '살아 있음' : '만료';
+  const 선점글 = 선점 === '만료' ? `만료 ${KST글(쥔.expires_at)}` : 선점;
+  const 주인 = 행.owner || '누군지 모름';
+  return {
+    글: `원장 어긋남: 공유 원장은 ${행.status}(${행.version}판, ${주인}, ${때}), 선점 ${선점글}. master에 올리지 않은 사본이 쥐고 있을 수 있다. 이 장은 집거나 고치지 않고 작업 장부에 적는다`,
+    상태: 행.status, 판: 행.version, 주인: 행.owner ?? null, 때, 선점, 선점주인: 쥔 ? 쥔.owner : null, 선점만료: 쥔 ? KST글(쥔.expires_at) : null,
+  };
+}
+
+/** 묶음 이름의 주인 장: origin-<id>-로 시작하는 장 id 가운데 가장 긴 것(trace와 trace-extra가 함께 있으면 trace-extra-a는 trace-extra의 것, 검수 GA3). */
+function 묶음주인(이름, 모든id) {
+  let 주인 = null;
+  for (const id of 모든id) if (이름.startsWith(`origin-${id}-`) && (!주인 || id.length > 주인.length)) 주인 = id;
+  return 주인;
+}
+
+/** 판이 설계중 · 기획됨 · 보류인데 마지막 기록 줄보다 늦은 origin-<id>- 검수 묶음이 있으면 가장 늦은 하나 → { 글, 이름, 때 }, 없으면 null. */
+function 검수자취판정(장, 묶음들, 모든id = [장.id]) {
+  if (!검수자취상태.has(장.머리.상태)) return null;
+  const 마지막 = 마지막기록ms(장) ?? -Infinity;
+  let 늦은 = null;
+  for (const x of 묶음들) if (묶음주인(x.이름, 모든id) === 장.id && x.ms > 마지막 && (!늦은 || x.ms > 늦은.ms)) 늦은 = x;
+  if (!늦은) return null;
+  const 때 = KST글(늦은.ms);
+  return { 글: `검수 자취: ${늦은.이름}(${때}). 판에 적지 않고 만드는 손이 있을 수 있다`, 이름: 늦은.이름, 때 };
+}
+
+/** 장 하나의 두 칸(못 읽었으면 둘 다 null). */
+function 판밖칸(장, 자취, 지금, 모든id) {
+  if (자취.못읽음) return { 원장어긋남: null, 검수자취: null };
+  return { 원장어긋남: 원장어긋남판정(장, 자취.원장, 지금), 검수자취: 검수자취판정(장, 자취.묶음들, 모든id) };
+}
+
+const 판밖줄들 = (x) => [x.원장어긋남?.글, x.검수자취?.글].filter(Boolean);
+
 function 보기순위(상태) {
   const i = 보기차례.indexOf(상태);
   return i === -1 ? 보기차례.length : i;
@@ -1087,7 +1179,11 @@ function 보기(옵션 = {}) {
     return true;
   });
   장들.sort((a, b) => (보기순위(a.머리.상태) - 보기순위(b.머리.상태)) || 장비교(a, b));
-  return { 장: 장들.map(요약), 출처, 안내 };
+  // 판 밖 자취: 원장과 검수 폴더는 --원격이어도 이 PC의 것을 본다. 읽지 못하면 두 칸은 null, 판밖자취못읽음 true.
+  const 자취 = 판밖자취읽기(옵션);
+  const 지금 = 지금ms(옵션);
+  const 모든id = 전체.map((장) => 장.id);
+  return { 장: 장들.map((장) => ({ ...요약(장), ...판밖칸(장, 자취, 지금, 모든id) })), 출처, 안내, 판밖자취못읽음: 자취.못읽음 };
 }
 
 /**
@@ -1165,6 +1261,20 @@ function 다음(옵션 = {}) {
   const 뺀ALL = new Set(배분결과.배분.뺀ALL || []);
   for (const x of 새) if (뺀ALL.has(x.장.id)) 뺀것.push({ ...x.항목, 까닭: [`ALL 25% 상한 초과(개편 뒤 최근 ALL ${배분결과.배분.최근ALL수} / ${배분결과.배분.최근총수}): 강제 상한으로 이번에 집지 않는다`] });
   const r = { 장: [...이어, ...배분결과.목록].slice(0, 수).map((x) => x.항목), 뺀것, 배분: 배분결과.배분, 줄기, 선점중, 출처, 안내 };
+  // 판 밖 자취(보이기만 한다): 목록 · 차례를 다 정한 뒤 칸만 붙인다. 열린 장 가운데 걸린 장은 판밖자취에 모은다(설계중 · 보류처럼 후보가 아닌 장도).
+  const 자취 = 판밖자취읽기(옵션);
+  const 모든id = 장들.map((장) => 장.id);
+  const 칸 = new Map();
+  r.판밖자취 = [];
+  for (const 장 of 장들) {
+    if (!판밖열린상태.has(장.머리.상태) || (줄기부서 && !줄기부서.includes(장.머리.부서))) continue;
+    const c = 판밖칸(장, 자취, 지금, 모든id);
+    칸.set(장.id, c);
+    if (c.원장어긋남 || c.검수자취) r.판밖자취.push({ id: 장.id, 상태: 장.머리.상태, ...c });
+  }
+  const 빈칸 = { 원장어긋남: null, 검수자취: null };
+  for (const x of [...r.장, ...r.뺀것]) Object.assign(x, 칸.get(x.id) || 빈칸);
+  r.판밖자취못읽음 = 자취.못읽음;
   if (옵션.원격) r.원격받음 = 원격받음;
   if (수집함오류?.length) r.수집함오류 = 수집함오류;
   return r;
@@ -1829,7 +1939,7 @@ function 상태옮기기(옵션 = {}) {
     if (새상태 === '만드는중' && !옵션.선점안함) {
       const r = 선점.선점하기({ dbPath: 선점원장(옵션), cardId: id, owner: 누가, track: 줄기이름(장.머리.부서), nowMs: 지금ms(옵션), 앞상태: 이전, 다시: 준값.다시 });
       if (!r.ok && r.reason === 'STALE_CARD_STATE') {
-        throw new 판오류(2, `STALE_CARD_STATE: ${r.까닭}. 이 워크트리의 판이 낡았다. 공용 작업본을 따라간 뒤 다음 --수 1을 다시 돌린다`);
+        throw new 판오류(2, `STALE_CARD_STATE: ${r.까닭}. 이 워크트리의 판이 낡았다. 공용 작업본을 따라간 뒤 다음 --수 1을 다시 돌린다. 따라간 뒤에도 같으면 master에 올리지 않은 사본이 쥔 것이다. \`보기\`의 원장 어긋남 줄을 본다`);
       }
       if (!r.ok) throw new 판오류(2, `다른 회차가 이 장을 공유 선점으로 쥐고 있다(${선점주인글(r.holder)}). 다음으로 다른 장을 집는다`);
       if (!r.갱신) 새선점 = r;
@@ -1841,7 +1951,7 @@ function 상태옮기기(옵션 = {}) {
     const 공유상태전환 = 새상태 !== '만드는중' && !옵션.선점안함;
     if (공유상태전환) {
       const r = 선점.카드상태전환({ dbPath: 선점원장(옵션), cardId: id, status: 새상태, owner: 누가, 앞상태: 이전, nowMs: 지금ms(옵션) });
-      if (!r.ok) throw new 판오류(2, `STALE_CARD_STATE: ${r.까닭}. 이 워크트리의 판이 낡았다. 공용 작업본을 따라간 뒤 다시 본다`);
+      if (!r.ok) throw new 판오류(2, `STALE_CARD_STATE: ${r.까닭}. 이 워크트리의 판이 낡았다. 공용 작업본을 따라간 뒤 다시 본다. 따라간 뒤에도 같으면 master에 올리지 않은 사본이 쥔 것이다. \`보기\`의 원장 어긋남 줄을 본다`);
       앞카드상태 = r.앞카드상태 || null;
       쓴카드버전 = r.카드상태?.version ?? null;
     }
@@ -1996,7 +2106,7 @@ function 적기(옵션 = {}) {
       // 이미 검수중 · 반영됨 · 닫음 · 보류 · 버림으로 간 장에 새 임대를 내지 않는다(종료 2, STALE_CARD_STATE).
       const r = 선점.선점하기({ dbPath: 원장, cardId: id, owner: 누가, track: 줄기이름(장.머리.부서), nowMs: 지금, 앞상태: '만드는중' });
       if (!r.ok && r.reason === 'STALE_CARD_STATE') {
-        throw new 판오류(2, `STALE_CARD_STATE: ${r.까닭}. 이 워크트리의 판이 낡았다. 공용 작업본을 따라간 뒤 다음 --수 1을 다시 돌린다`);
+        throw new 판오류(2, `STALE_CARD_STATE: ${r.까닭}. 이 워크트리의 판이 낡았다. 공용 작업본을 따라간 뒤 다음 --수 1을 다시 돌린다. 따라간 뒤에도 같으면 master에 올리지 않은 사본이 쥔 것이다. \`보기\`의 원장 어긋남 줄을 본다`);
       }
       if (!r.ok) throw new 판오류(3, `다른 회차가 이 장을 공유 선점으로 아직 쥐고 있다(${선점주인글(r.holder)})`);
       if (!r.갱신) 새선점 = r;
@@ -2004,7 +2114,7 @@ function 적기(옵션 = {}) {
       // 검수 r5 P1-2: 검수중 장은 선점이 풀려 있어 넘겨받을 임대가 없다. 공유 원장이 이미 보류 · 버림 등으로 간 오래된 검수중 사본은 이어받지 않는다.
       const 공유 = 선점.카드상태보기({ dbPath: 원장, cardId: id });
       if (공유 && 공유.status !== '검수중') {
-        throw new 판오류(2, `STALE_CARD_STATE: 이 워크트리는 이 장을 검수중으로 알지만 공유 원장의 마지막 상태는 ${공유.status}(${공유.version}판, ${공유.owner || '누군지 모름'})라 이어받지 않는다. 공용 작업본을 따라간 뒤 다시 본다`);
+        throw new 판오류(2, `STALE_CARD_STATE: 이 워크트리는 이 장을 검수중으로 알지만 공유 원장의 마지막 상태는 ${공유.status}(${공유.version}판, ${공유.owner || '누군지 모름'})라 이어받지 않는다. 공용 작업본을 따라간 뒤 다시 본다. 따라간 뒤에도 같으면 master에 올리지 않은 사본이 쥔 것이다. \`보기\`의 원장 어긋남 줄을 본다`);
       }
     }
     const 때 = KST(지금);
@@ -2169,7 +2279,7 @@ function 숫자(옵션 = {}) {
 
 const 사용법 = [
   '쓰는 법:',
-  '  node tools/오리진판.js 보기 [--부서 <부서>] [--상태 <상태>|전부] [--원격] [--json]',
+  '  node tools/오리진판.js 보기 [--부서 <부서>] [--상태 <상태>|전부] [--선점원장 <경로>] [--원격] [--json]',
   '  node tools/오리진판.js 다음 [--수 2] [--줄기 shift|enter] [--누가 "<회차>"] [--강제상한] [--선점원장 <경로>] [--선점안함] [--원격] [--json]',
   '    (부서: ARTIST, CONTENTS, ACADEMY, LIFE, MARKETING, SHIFT, ALL. 「전체」는 ALL로 받는다)',
   '  node tools/오리진판.js 새로 <부서> <slug> --제목 "<제목>" [--크기 작음|중간|큼] [--차례 N] [--상태 기획됨|설계중] [--누가 "<역할>"] [--기회ID op_… | --직접사유 "<까닭>"]',
@@ -2186,7 +2296,7 @@ const 사용법 = [
 
 // --판 <폴더>: 모든 명령이 기본 판 대신 그 판 폴더를 쓴다(검수 Astra P1 · Fable P2 — 시험 판 · 다른 작업본의 판).
 const 명령깃발 = {
-  보기: { 값: ['--부서', '--상태', '--판'], 켬: ['--json', '--원격'] },
+  보기: { 값: ['--부서', '--상태', '--선점원장', '--판'], 켬: ['--json', '--원격'] },
   다음: { 값: ['--수', '--줄기', '--누가', '--선점원장', '--판'], 켬: ['--json', '--원격', '--강제상한', '--선점안함'] },
   새로: { 값: ['--제목', '--크기', '--차례', '--상태', '--누가', '--기회ID', '--직접사유', '--판'], 켬: [] },
   상태: { 값: ['--누가', '--글', '--검수', '--검수자', '--검수묶음', '--결과', '--유호님', '--본설계', '--선점원장', '--기회ID', '--직접사유', '--판'], 켬: ['--미리', '--다시', '--선점안함'] },
@@ -2254,13 +2364,19 @@ function main(argv = process.argv.slice(2)) {
 
     if (명령 === '보기') {
       위치수(명령, 위치, 0);
-      const r = 보기({ 부서: 깃발.부서, 상태: 깃발.상태, 원격, 폴더: 깃발.판 });
+      const r = 보기({ 부서: 깃발.부서, 상태: 깃발.상태, 원격, 폴더: 깃발.판, 선점원장: 깃발.선점원장 });
       안내찍기(r, 깃발.json);
-      if (깃발.json) { console.log(JSON.stringify(r, null, 2)); return 0; }
-      if (!r.장.length) { console.log('[오리진 판] 보일 장 없음'); return 0; }
-      const 뺌 = 깃발.상태 ? '' : '(닫음과 버림은 --상태 전부로 봅니다)';
-      console.log(`[오리진 판] 장 ${r.장.length}개${뺌}`);
-      for (const x of r.장) console.log(`${(x.상태 || '?').padEnd(4, ' ')}  ${장한줄(x)}`);
+      if (깃발.json) { console.log(JSON.stringify(r, null, 2)); if (r.판밖자취못읽음) console.error(원장못읽음글); return 0; }
+      if (!r.장.length) console.log('[오리진 판] 보일 장 없음');
+      else {
+        const 뺌 = 깃발.상태 ? '' : '(닫음과 버림은 --상태 전부로 봅니다)';
+        console.log(`[오리진 판] 장 ${r.장.length}개${뺌}`);
+        for (const x of r.장) {
+          console.log(`${(x.상태 || '?').padEnd(4, ' ')}  ${장한줄(x)}`);
+          for (const 줄 of 판밖줄들(x)) console.log(`      ${줄}`);
+        }
+      }
+      if (r.판밖자취못읽음) console.log(원장못읽음글);
       return 0;
     }
 
@@ -2273,6 +2389,7 @@ function main(argv = process.argv.slice(2)) {
       if (깃발.json) {
         console.log(JSON.stringify(r, null, 2));
         if (못받음) console.error(원격못읽음글);
+        if (r.판밖자취못읽음) console.error(원장못읽음글);
         return 못받음 ? 4 : 0;
       }
       if (못받음) console.log(원격못읽음글);
@@ -2283,6 +2400,7 @@ function main(argv = process.argv.slice(2)) {
           const 이어 = x.이어받기 ? `이어받기(${x.끊긴상태}${x.놓임 ? ', 놓음' : ''}, 마지막 기록 ${x.마지막기록 || '없음'})  ` : '';
           console.log(`${i + 1}. ${이어}${장한줄(x)}`);
           for (const 줄 of x.알림 || []) console.log(`   알림: ${줄}`);
+          for (const 줄 of 판밖줄들(x)) console.log(`   ${줄}`);
         });
         if (r.배분.적용됨 && r.배분.순서바뀜) console.log(`배분: ${r.배분.사유}`);
       }
@@ -2295,6 +2413,17 @@ function main(argv = process.argv.slice(2)) {
         // 상태를 함께 보인다(구현 0단계는 뺀 장 가운데 만드는중 · 검수중인 장이 있으면 끝내지 않고 푼다).
         for (const x of r.뺀것) console.log(`  ${x.id}(${x.상태 || '?'}): ${x.까닭.join(' / ')}`);
       }
+      // 판 밖 자취: 집을 장은 위에 줄을 붙였으니 그 밖의 열린 장만 모아 보인다(목록 · 차례 · 종료 코드는 그대로).
+      const 집을 = new Set(r.장.map((x) => x.id));
+      const 밖 = r.판밖자취.filter((x) => !집을.has(x.id));
+      if (밖.length) {
+        console.log(`판 밖 자취가 보이는 장 ${밖.length}개(집을 장과 차례는 그대로)`);
+        for (const x of 밖) {
+          console.log(`  ${x.id}(${x.상태})`);
+          for (const 줄 of 판밖줄들(x)) console.log(`    ${줄}`);
+        }
+      }
+      if (r.판밖자취못읽음) console.log(원장못읽음글);
       return 못받음 ? 4 : 0;
     }
 
