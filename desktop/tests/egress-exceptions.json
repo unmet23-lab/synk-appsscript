@@ -380,6 +380,13 @@
     "fetch": 3
    }
   },
+  "solio-design-desktop.cjs": {
+   "kind": "local",
+   "what": "디자인 MCP 다리(이 PC의 이름 붙은 파이프)",
+   "places": {
+    "socket": 1
+   }
+  },
   "solio-design-llm.cjs": {
    "kind": "ai",
    "outlet": "E1",
@@ -416,6 +423,14 @@
    "what": "모티프 동기화",
    "places": {
     "fetch": 1
+   }
+  },
+  "solio-shortform-maclock.cjs": {
+   "kind": "local",
+   "what": "macOS 내보내기 파일 잠금 도우미",
+   "places": {
+    "child": 2,
+    "modules": 1
    }
   },
   "solio-shortform-render.cjs": {
@@ -482,13 +497,6 @@
    "what": "교사 미리보기",
    "places": {
     "child": 1
-   }
-  },
-  "solio-design-desktop.cjs": {
-   "kind": "local",
-   "what": "디자인 MCP 다리(이 PC의 이름 붙은 파이프)",
-   "places": {
-    "socket": 1
    }
   }
  },

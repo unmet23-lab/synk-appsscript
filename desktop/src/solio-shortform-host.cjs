@@ -16,6 +16,7 @@ const S = require('./solio-shortform-store.cjs');
 const P = require('./solio-shortform-planner.cjs');
 const R = require('./solio-shortform-render.cjs');
 const {createWinLock} = require('./solio-shortform-winlock.cjs');
+const {createMacLock} = require('./solio-shortform-maclock.cjs');
 
 const CHANNELS = Object.freeze(['snapshot', 'saveAsset', 'deleteAsset', 'plan', 'render', 'reviseText', 'confirmPlatformAiDisclosure', 'exportVideo', 'exportBenchmarkDraft', 'cancel', 'wipe']);
 const IPC_BY_CHANNEL = Object.freeze({
@@ -46,6 +47,10 @@ const REQUEST_ID = /^[A-Za-z0-9_-]{8,80}$/;
 const ID = S.ID;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const bad = () => ({ok: false, code: 'VALUE'});
+/* 완성본 잠금 기록에 남길 식별값(멱등 재생 때 지금 디스크와 다시 대조한다). dev · ino 가운데 하나라도 없으면 null(모르는 값을 글자로 만들지 않는다) */
+const lockIdOf = st => (st?.dev != null && st?.ino != null ? {dev: String(st.dev), ino: String(st.ino),
+  ...(st.parentDev != null && String(st.parentDev) !== '' ? {parentDev: String(st.parentDev)} : {}),
+  ...(st.parentIno != null && String(st.parentIno) !== '' ? {parentIno: String(st.parentIno)} : {})} : null);
 const fail = S.fail;
 
 /* 채널마다 받는 칸. 이 밖의 칸(경로 · 파일 이름 등)이 하나라도 있으면 VALUE */
@@ -113,11 +118,15 @@ const IMAGE_FILTERS = [{name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'w
 const AUDIO_FILTERS = [{name: '음원', extensions: ['wav', 'mp3', 'm4a']}];
 
 function createSolioShortformHost({userData, getAuthState, departments = async () => [], brandSnapshot = null, aiCopy = null, dialog = null, ffmpeg = null,
-  winlock = null, appRoot = null, repoRoot = null, now = Date.now, onProgress = () => {}, limits = {}, hooks = {}, io = undefined} = {}) {
+  winlock = null, maclock = null, appRoot = null, repoRoot = null, now = Date.now, onProgress = () => {}, limits = {}, hooks = {}, io = undefined} = {}) {
   if (typeof getAuthState !== 'function') throw new TypeError('getAuthState is required');
-  const store = S.createShortformStore({userData, getAuthState, now, appRoot, repoRoot, limits, hooks, ...(io ? {io} : {})});
+  // 내보내기 잠금: 주입한 잠금이 없으면 macOS는 동봉 도우미의 UF_IMMUTABLE 잠금(maclock: 도우미 경로 · 봉인 SHA-256),
+  // Windows는 커널 배타 핸들 잠금, 그 밖의 OS는 늘 EXPORT_LOCK_UNSUPPORTED다
+  const lock = winlock || (process.platform === 'darwin' ? createMacLock(maclock || {}) : process.platform === 'win32' ? createWinLock() : createWinLock({platform: process.platform}));
+  // 크래시로 남은 macOS 불변 플래그는 저널 복구가 (dev, ino, ctimeSec, ctimeNsec)가 모두 같은 고객 파일에서만 푼다(Windows 잠금은 핸들이 닫히면 끝나 필요 없다)
+  const clearImmutable = typeof lock.clearImmutableByIdentity === 'function' ? (p, st) => lock.clearImmutableByIdentity(p, st) : null;
+  const store = S.createShortformStore({userData, getAuthState, now, appRoot, repoRoot, limits, hooks, clearImmutable, ...(io ? {io} : {})});
   const ff = ffmpeg && typeof ffmpeg.ffmpeg === 'function' ? ffmpeg : R.createFfmpeg(ffmpeg || {});
-  const lock = winlock || createWinLock();
   const progress = p => { try { onProgress(p); } catch { /* 무시 */ } };
   const ops = R.createRenderOps({store, ff, winlock: lock, dialog, now, hooks, onProgress: progress});
   const inflight = new Map();
@@ -151,6 +160,33 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     return {id: login.id, generation: login.generation, account, hash: S.memberHashOf(login.id), stores: storesOf(depts)};
   }
   const sameLogin = held => store.login.same({id: held.id, generation: held.generation});
+  /* 지금 화면 앞의 사람이 그 회원(A)이라고 확인되면 그 로그인 상태를, 아니면 null을 돌려준다. null이면 A의 고객 폴더 경로(보존 목록)를
+     한 줄도 돌려주지 않는다: 다른 회원(B)의 로그인, 로그아웃(누가 답을 받는지 알 수 없다), 읽기 실패 · 불분명한 모양 모두 null이다(fail-closed).
+     같은 회원의 세션 세대 갱신은 확인된 것으로 본다 */
+  const sameMemberState = held => {
+    let st;
+    try { st = getAuthState(); if (!isObj(st) || st.signedIn !== true) return null; const uid = st.account?.synk_user_id; return uid !== undefined && uid !== null && String(uid) !== '' && String(uid) === String(held.id) ? st : null; } catch { return null; }
+  };
+  const memberUnconfirmed = held => sameMemberState(held) === null;
+  /* 로그인이 그대로일 때, 지금 다시 읽은 부서 권한에 그 가게가 있는지(읽기 실패 · 로그인 바뀜이면 false) */
+  async function storeAllowedNow(held, sid) {
+    if (!sameLogin(held)) return false;
+    let depts = null;
+    try { depts = await departments(held.account); } catch { return false; }
+    return sameLogin(held) && storesOf(depts).some(x => x.storeId === sid);
+  }
+  /* 고객 경로를 답에 싣기 바로 앞: 확인된 그 회원이 지금 권한을 가진 가게의 항목만 남긴다(세션 세대가 갱신됐으면 새 세션으로 읽는다) */
+  async function visibleRows(held, rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) return [];
+    const st = sameMemberState(held);
+    if (!st) return [];
+    let depts = null;
+    try { depts = await departments({...st.account, synk_user_id: held.id, sessionGeneration: st.sessionGeneration}); } catch { return []; }
+    if (memberUnconfirmed(held)) return [];
+    const ids = new Set(storesOf(depts).map(x => x.storeId));
+    return list.filter(r => ids.has(r.storeId));
+  }
   const storeOf = (held, storeId) => held.stores.find(s => s.storeId === storeId) || null;
   function errorOf(e) {
     const code = ERROR_CODES.includes(e?.code) ? e.code : e?.code === 'BROKEN' || e?.code === 'ENOSPC' ? 'STORAGE' : 'NOT_AVAILABLE';
@@ -159,7 +195,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
 
   /* 멱등 답: 다시 부른 쪽이 화면을 이어 그릴 핵심 칸을 남긴다(JSON으로 옮길 수 있는 값만) */
   const REPLAY_KEYS = ['code', 'runId', 'assetId', 'version', 'cancelled', 'run', 'aiCopyAdopted', 'kind', 'sourceHadC2pa', 'cancelledRuns', 'preserved', 'manualToggleState',
-    'c2paAiLabelCompliant', 'exportPath', 'manifestPath', 'draftPath', 'mp4Sha256', 'disclosure'];
+    'c2paAiLabelCompliant', 'exportPath', 'manifestPath', 'draftPath', 'mp4Sha256', 'disclosure', 'unlockPending'];
   function replayOf(r) {
     const out = {ok: r?.ok === true};
     if (!isObj(r)) return out;
@@ -181,6 +217,8 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     return {hash: held.hash, storeId, tok, account: held.account, reqKey,
       alive: () => !lost && sameLogin(held) && !!storeOf(held, storeId),
       loggedIn: () => sameLogin(held),
+      /* 같은 회원의 다른 가게(용량 정리 대상)의 부서 권한을 지금 다시 읽어 본다(실패 · 로그인 바뀜이면 false) */
+      canAccessStore: sid => storeAllowedNow(held, sid),
       async recheckStore() {
         if (lost || !sameLogin(held)) return false;
         let depts = null;
@@ -191,6 +229,8 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       },
       remember: reqKey ? (idx, r) => { if (recordable(r)) store.requestPut(idx, reqKey, replayOf(r)); } : null};
   }
+  /* 저널 복구 · 잠금 해제 직전: 호출을 시작한 때의 부서 목록(held.stores)이 아니라 지금 로그인과 부서 권한을 다시 읽어, 없으면 던진다 */
+  const authorizeOf = ctx => async () => { if (!(await ctx.recheckStore())) throw fail(ctx.loggedIn() ? 'NOT_ALLOWED' : 'AUTH_CHANGED'); };
   const guardOf = ctx => () => { if (!ctx.alive()) throw fail('AUTH_CHANGED'); store.checkEpoch(ctx.tok); };
 
   /* ── snapshot ── */
@@ -222,12 +262,13 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     const st = storeOf(held, storeId);
     if (!st) return {ok: false, code: 'NOT_ALLOWED'};
     const ctx = ctxOf(held, storeId, tok);
-    const guard = guardOf(ctx);
+    const guard = guardOf(ctx), authorize = authorizeOf(ctx);
     const release = store.beginMutation(held.hash, storeId, 'snapshot');
     let idx, targets;
     try {
       ({idx, targets} = await store.line(held.hash, async () => {
         guard();
+        await authorize();
         let cur = await store.readIndex(held.hash, storeId);
         const exists = !!(await store.existingDir(store.storeSegs(held.hash, storeId)));
         let dirty = false;
@@ -237,8 +278,13 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
           for (const runId of await store.listRunDirs(held.hash, storeId)) {
             if (ops.lockedRunsOf(ctx).has(runId)) continue;
             await softly(async () => {
-              try { const r = await store.recoverJournalLocked(held.hash, storeId, runId, {guard, skipLive: j => ops.liveJournal(ctx)(runId, j)}); if (r.state !== 'none' && r.state !== 'live') reread = true; }
+              try { const r = await store.recoverJournalLocked(held.hash, storeId, runId, {guard, authorize, skipLive: j => ops.liveJournal(ctx)(runId, j), clearImmutable}); if (r.state !== 'none' && r.state !== 'live') reread = true; }
               catch (e) { if (e?.code !== 'EXPORT_COMMITTED_METRICS_PENDING') throw e; }
+            }).then(ok => { if (!ok) reread = true; });
+            // 성능 측정 초안 저널(draft-export-journal.json)도 같은 방식으로 복구한다(남은 UF_IMMUTABLE 해제 · 미완성 초안 안내)
+            await softly(async () => {
+              const r = await store.recoverDraftJournalLocked(held.hash, storeId, runId, {guard, authorize, skipLive: j => ops.liveJournal(ctx)(runId, j), clearImmutable});
+              if (r.state !== 'none' && r.state !== 'live') reread = true;
             }).then(ok => { if (!ok) reread = true; });
             // 고아 스테이지 회수는 원장을 바꾸지 않는다
             await softly(() => store.reclaimOrphanStages(held.hash, storeId, runId, guard));
@@ -246,6 +292,10 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
           // 강제 종료로 남은 반입 임시 폴더(work-import-*)와 지우다 만 자산 파일을 쓸어 낸다
           if (typeof store.sweepOrphanAssets === 'function') {
             await softly(async () => { const r = await store.sweepOrphanAssets(held.hash, storeId, {guard, selfCount: 1}); if (r?.changed) reread = true; });
+          }
+          // 앞선 저장이 풀지 못하고 원장에 남긴 잠금(pendingUnlocks)은 드라이브가 다시 연결되거나 권한이 돌아왔으면 여기서 푼다
+          if (clearImmutable && typeof store.drainPendingUnlocks === 'function') {
+            await softly(async () => { const r = await store.drainPendingUnlocks(held.hash, storeId, {clearImmutable, guard, authorize}); if (r?.changed) reread = true; }).then(ok => { if (!ok) reread = true; });
           }
           if (reread) cur = await store.readIndex(held.hash, storeId);
           // 앱이 꺼져 멈춘 'rendering'은 다시 시도할 수 있게 되돌린다
@@ -280,6 +330,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     const notices = await store.classifyCandidates(idx.unfinishedExportNotices);
     // 기다리는 사이 지우기가 시작 · 완료됐으면 옛 자산 목록을 내려 주지 않는다
     if (!store.epochCurrent(tok)) return {ok: false, code: 'SHORTFORM_WIPED'};
+    if (!(await ctx.recheckStore())) return {ok: false, code: sameLogin(held) ? 'NOT_ALLOWED' : 'AUTH_CHANGED'};
     return {...base, rev, assets, runs, aggregates: store.rolling(idx), notices, wipeTokens,
       brand: brand ? {source: brand.source, brandName: brand.brandName, primary: brand.primary, secondary: brand.secondary} : null, busy: ops.isBusy()};
   }
@@ -312,7 +363,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
   async function saveAsset(held, value, tok, reqKey) {
     const declaration = S.checkDeclaration(value.kind, value.declaration, now());
     const ctx = ctxOf(held, value.storeId, tok, reqKey);
-    const guard = guardOf(ctx);
+    const guard = guardOf(ctx), authorize = authorizeOf(ctx);
     // 네이티브 열기 대화상자(대기 중에는 활성 변이로 등록하지 않는다)
     const picked = dialog ? await dialog.open({kind: value.kind, filters: value.kind === 'bgm' ? AUDIO_FILTERS : IMAGE_FILTERS}) : null;
     if (!store.epochCurrent(tok)) return {ok: false, code: 'SHORTFORM_WIPED'};
@@ -332,8 +383,9 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       // 개수 한도와 저장 공간(새 가게도 회원 전체 2GB를 본다)
       await store.line(held.hash, async () => {
         guard();
+        await authorize();
         checkCounts(await store.readIndex(held.hash, value.storeId), value.kind, declaration);
-        const lim = await store.enforceLimits(held.hash, value.storeId, {guard, lockedRuns: ops.lockedRunsOf(ctx), liveJournal: ops.liveJournal(ctx), neededBytes: bytes.length});
+        const lim = await store.enforceLimits(held.hash, value.storeId, {guard, lockedRuns: ops.lockedRunsOf(ctx), lockedRunsOf: sid => ops.lockedRunsOf(ctx, sid), liveJournal: ops.liveJournal(ctx), canAccessStore: sid => ctx.canAccessStore(sid), neededBytes: bytes.length});
         if (lim.full) throw fail('SHORTFORM_STORAGE_FULL');
         guard();
         work = await store.ensureDir(store.storeSegs(held.hash, value.storeId, 'work-import-' + S.newId()));
@@ -368,8 +420,9 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       const result = {ok: true, assetId, kind: value.kind, sourceHadC2pa: row.sourceHadC2pa};
       await store.line(held.hash, async () => {
         guard();
+        await authorize();
         checkCounts(await store.readIndex(held.hash, value.storeId), value.kind, declaration);
-        const lim = await store.enforceLimits(held.hash, value.storeId, {guard, lockedRuns: ops.lockedRunsOf(ctx), liveJournal: ops.liveJournal(ctx), neededBytes: outBytes.length});
+        const lim = await store.enforceLimits(held.hash, value.storeId, {guard, lockedRuns: ops.lockedRunsOf(ctx), lockedRunsOf: sid => ops.lockedRunsOf(ctx, sid), liveJournal: ops.liveJournal(ctx), canAccessStore: sid => ctx.canAccessStore(sid), neededBytes: outBytes.length});
         if (lim.full) throw fail('SHORTFORM_STORAGE_FULL');
         guard();
         // 정리가 원장을 바꿨을 수 있어 다시 읽고 다시 센다
@@ -496,7 +549,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
         if (!(await ctx.recheckStore())) throw fail(sameLogin(held) ? 'NOT_ALLOWED' : 'AUTH_CHANGED');
         guard();
         if (await store.existingDir(store.storeSegs(held.hash, value.storeId))) {
-          const lim = await store.enforceLimits(held.hash, value.storeId, {guard, lockedRuns: ops.lockedRunsOf(ctx), liveJournal: ops.liveJournal(ctx)});
+          const lim = await store.enforceLimits(held.hash, value.storeId, {guard, lockedRuns: ops.lockedRunsOf(ctx), lockedRunsOf: sid => ops.lockedRunsOf(ctx, sid), liveJournal: ops.liveJournal(ctx), canAccessStore: sid => ctx.canAccessStore(sid)});
           if (lim.full) throw fail('SHORTFORM_STORAGE_FULL');
         }
         const idx = await store.readIndex(held.hash, value.storeId);
@@ -526,12 +579,15 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
   }
 
   /* ── 통째 삭제 ── */
-  /* Windows의 일시 잠금(EBUSY · EPERM)은 한 번만 짧게 다시 해 본다 */
-  async function removeTreeRetry(segs) {
-    try { await store.removeTree(segs); return true; } catch (e) {
-      if (!['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(e?.code)) return false;
+  /* Windows의 일시 잠금(EBUSY · EPERM)은 한 번만 짧게 다시 해 본다. 지우기를 시도할 때마다 바로 앞에서 recheck()로 로그인 · 권한을 다시 보고,
+     기다리는 사이 사라졌으면 더 지우지 않는다. 'removed' · 'failed' · 'stopped'(재확인 실패)를 돌려준다 */
+  async function removeTreeRetry(segs, recheck) {
+    for (let attempt = 0; ; attempt += 1) {
+      if (!(await recheck())) return 'stopped';
+      try { await store.removeTree(segs); return 'removed'; } catch (e) {
+        if (attempt > 0 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(e?.code)) return 'failed';
+      }
       await new Promise(r => setTimeout(r, 150));
-      try { await store.removeTree(segs); return true; } catch { return false; }
     }
   }
   /* 지우기 대상 가게들의 원장 판본(세대 제외). 열쇠를 확인한 때와 실제로 지우기 직전이 같아야 한다 */
@@ -542,6 +598,53 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     return parts.join(',');
   }
   const RAW = Symbol('rawCandidates');
+  const LOCKS = Symbol('unresolvedLocks');
+  const DONE_LOCKS = Symbol('completedLocks');
+  /* 보존 목록: 미완성 후보를 지금 디스크로 대조하고, 풀지 못한 잠금(lockMayRemain)을 단다.
+     확정까지 끝난 완성본(committed 영상 · draftCommitted 초안 · committed pendingUnlocks)의 잠금을 풀지 못했으면
+     미완성(confirmed_incomplete_artifact)으로 오분류하지 않고 exported_completed_lock_pending으로 따로 알린다 */
+  /* 잠금을 풀지 못한 완성본이 지금도 그 파일인지 디스크로 다시 본다(기억한 { dev, ino, parentDev?, parentIno? }와 대조).
+     같은 파일이 그대로 있으면 true, 파일이 없는데 부모 폴더가 없거나 다른 볼륨 · 다른 폴더(볼륨 분리)면 true(아직 확인할 수 없다),
+     같은 볼륨 같은 폴더에서 사라졌거나, 같은 볼륨(dev 같음)에서 다른 ino의 새 파일로 바뀌었으면 false(더 알리지 않는다).
+     파일은 있는데 dev가 다르면 외장 디스크를 다시 연결해 번호만 바뀐 것일 수 있으니 true(안내 유지). 식별값이 없는 옛 기록 · 조회 오류는 true */
+  async function lockStillPending(c) {
+    const st = isObj(c.stat) && c.stat.dev != null && c.stat.ino != null ? c.stat : null;
+    if (!st) return true;
+    let l;
+    try { l = await fsp.lstat(c.path, {bigint: true}); } catch (e) {
+      if (e?.code !== 'ENOENT') return true;
+      let pst;
+      try { pst = await fsp.lstat(path.dirname(c.path), {bigint: true}); } catch (e2) { return true; }
+      const wantDev = st.parentDev ?? st.dev;
+      if (String(pst.dev) !== String(wantDev)) return true;
+      if (st.parentIno != null && String(pst.ino) !== String(st.parentIno)) return true;
+      return false;
+    }
+    if (st.parentIno != null) {
+      let pst;
+      try { pst = await fsp.lstat(path.dirname(c.path), {bigint: true}); } catch { return true; }
+      if (String(pst.dev) !== String(st.parentDev ?? st.dev) || String(pst.ino) !== String(st.parentIno)) return true;
+    }
+    if (S.devKey(l.dev) !== S.devKey(st.dev)) return true;
+    return S.devKey(l.ino) === S.devKey(st.ino);
+  }
+  async function preservedOf(held, rawOut, rawUnresolved, rawCompleted) {
+    // 한 번에 걸러 부서 목록을 한 번만 읽는다
+    const tagged = [['out', rawOut], ['locks', rawUnresolved], ['done', rawCompleted]].flatMap(([kind, rows]) => (Array.isArray(rows) ? rows : []).map(row => ({kind, row, storeId: row?.storeId})));
+    const shown = await visibleRows(held, tagged);
+    const sidOf = new Map(shown.map(x => [x.row?.path, x.storeId]));
+    const of = kind => shown.filter(x => x.kind === kind).map(x => x.row);
+    const out = of('out'), unresolvedPaths = of('locks'), lockedCompleted = of('done');
+    const rows = store.markLockMayRemain(await store.classifyCandidates(out), unresolvedPaths);
+    const key = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+    for (const c of lockedCompleted) {
+      if (!isObj(c) || typeof c.path !== 'string' || !path.isAbsolute(c.path)) continue;
+      if (rows.some(r => typeof r.path === 'string' && key(r.path) === key(c.path))) continue;
+      if (!(await lockStillPending(c))) continue;
+      rows.push({path: c.path, classification: 'exported_completed_lock_pending', lockMayRemain: true, ...(typeof c.code === 'string' && c.code ? {unlockPendingReason: c.code} : {})});
+    }
+    return (await visibleRows(held, rows.map(row => ({row, storeId: sidOf.get(row.path)})))).map(x => x.row);
+  }
   async function wipe(held, value) {
     const scope = value.scope;
     const storeId = scope === 'store' ? value.storeId : null;
@@ -564,58 +667,137 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       await store.drainMutations(held.hash, storeId);
       // 4. 같은 차례 안에서 모든 대상 가게의 원장 · 저널을 먼저 다 모은다 → 판본 · 권한 재확인 → 저널 처리 → 앱 자료 삭제
       const done = await store.line(held.hash, async () => {
-        const out = [];
+        // 가게마다 모은 것: cands(고객 폴더의 미완성 후보), unlocks(풀 잠금), committed(확정 저널). denied면 부서 권한이 없는 가게라
+        // 앱 자료만 지우고 고객 파일의 잠금 · 경로는 건드리지도 싣지도 않는다(회원 자신의 앱 자료를 지우는 권한은 외부 고객 파일까지 미치지 않는다)
         const plans = [];
-        // 4-1. 수집(일시 IO 오류면 아무것도 지우지 않은 채 멈춘다)
+        // 풀지 못했거나(또는 아직 시도하지 못한 채 멈춘) 잠금: 미완성 쪽(unresolved)과 완성본 쪽(completed)으로 나눠
+        // 조기 반환에서도 빠짐없이 돌려준다(같은 회원의 세션 갱신 · 일시 IO 오류면 보존 목록에 lockMayRemain으로 실린다)
+        const unresolved = new Map(), completed = new Map(), settled = new Set();
+        const note = (p, t, code) => {
+          const bucket = t.committed === true ? completed : unresolved;
+          const id = t.committed === true ? lockIdOf(t.stat) : null;
+          if (!bucket.has(t.file)) bucket.set(t.file, {path: t.file, code, storeId: p.s, ...(id ? {stat: id} : {})});
+        };
+        const deny = p => { p.denied = true; for (const m of [unresolved, completed]) for (const [k, v] of m) if (v.storeId === p.s) m.delete(k); };
+        const visible = () => plans.filter(p => !p.denied);
+        const leaveRest = code => { if (clearImmutable) for (const p of visible()) for (const t of p.unlocks) if (!settled.has(t)) { settled.add(t); note(p, t, code); } };
+        // 같은 파일이 미완성 쪽에도 있으면 미완성 안내를 따른다
+        // 저장 중에 지우기가 끼어들어 저널에 적지 못한 고객 파일 후보(메모리에 들고 있던 것)
+        const taken = [];
+        const found = () => ({out: [...visible().flatMap(p => p.cands), ...taken.filter(c => !plans.some(p => p.denied && p.s === c.storeId))], unresolvedPaths: [...unresolved.values()], lockedCompleted: [...completed.values()].filter(c => !unresolved.has(c.path))});
+        const stop = (extra, code = 'AUTH_CHANGED') => { leaveRest(code); return {...extra, ...found()}; };
+        /* 고객 파일에 손대기 직전마다 지금 로그인과 그 가게의 부서 권한을 다시 읽는다: 'ok' · 'auth'(로그인 바뀜) · 'revoked'(권한 회수) */
+        const gate = async p => {
+          const ok = ctx ? await ctx.recheckStore() : await storeAllowedNow(held, p.s);
+          return !sameLogin(held) ? 'auth' : ok ? 'ok' : 'revoked';
+        };
+        const halt = (why, extra = {}) => (why === 'auth' ? stop({...extra, auth: false}) : stop({...extra, notAllowed: true}, 'NOT_ALLOWED'));
+        // 4-1. 수집만 한다(읽기 전용: 여기서는 불변 플래그도 풀지 않는다). 일시 IO 오류면 아무것도 바꾸지 않은 채 멈추고, 그때까지 모은 것은 알린다
         try {
           const stores = scope === 'store' ? [storeId] : await store.listStores(held.hash);
           for (const s of stores) {
+            const p = {s, denied: false, cands: [], committed: [], unlocks: []};
+            plans.push(p);
+            const allowed = ctx || storesOf(await departments(held.account)).some(x => x.storeId === s);
+            const add = list => p.cands.push(...list.map(c => ({...c, storeId: s})));
             const idx = await store.readIndex(held.hash, s);
-            out.push(...idx.unfinishedExportNotices.map(n => ({path: n.path, created: n.created, stat: n.stat})));
-            const committed = [];
+            add(idx.unfinishedExportNotices.map(n => ({path: n.path, created: n.created, stat: n.stat, ...(n.lockMayRemain === true ? {lockMayRemain: true, lockCode: n.lockCode} : {}), ...(n.completed === true ? {completed: true} : {})})));
+            // 앞선 저장이 풀지 못하고 원장에 남긴 잠금(pendingUnlocks)도 보존 후보이자 해제 대상이다
+            // 완성본(committed: true)에서 옮긴 항목은 미완성 후보가 아니다(잠금만 푼다)
+            for (const it of idx.pendingUnlocks || []) {
+              const done = it.committed === true;
+              if (!done) add([{path: it.path, created: true, stat: {dev: it.stat.dev, ino: it.stat.ino}}]);
+              p.unlocks.push({file: it.path, stat: it.stat, key: 'pendingUnlock', committed: done});
+            }
             for (const runId of await store.listRunDirs(held.hash, s)) {
               const j = await store.readJournal(held.hash, s, runId);
               if (j?.broken) unreadable = true;
-              if (!j || j.broken) continue;
-              if (j.phase === 'committed') committed.push(runId); else out.push(...store.journalCandidates(j));
+              if (j && !j.broken) {
+                if (j.phase === 'committed') p.committed.push(runId);
+                else add(store.journalCandidates(j));
+                // 저널이 잠갔다고 적은 고객 파일(*Locked === true가 명시된 것)만 해제 대상으로 모은다
+                p.unlocks.push(...S.lockTargetsOf(j).map(t => ({...t, committed: j.phase === 'committed'})));
+              }
+              const d = await store.readDraftJournal(held.hash, s, runId);
+              if (d?.broken) unreadable = true;
+              if (d && !d.broken) {
+                // 닫기까지 끝난 초안(draftCommitted)은 정상 저장본이다: 미완성으로 안내하지 않고 잠금만 푼다
+                const done = d.draftCommitted === true;
+                if (!done) add(store.journalCandidates({draftPath: d.draftPath, draftCreated: d.draftCreated, draftStat: d.draftStat}));
+                p.unlocks.push(...S.lockTargetsOf(d).map(t => ({...t, committed: done})));
+              }
             }
-            plans.push({s, committed});
+            if (!allowed) p.denied = true;
           }
           // 잠금 때문에 저널에 적지 못한 식별값까지 더한다. 지우기가 끝날 때까지 메모리에서 놓지 않는다(거절되면 다음 지우기가 다시 알린다)
-          out.push(...ops.takeExports(held.hash, storeId, {keep: true}));
-        } catch { out.push(...ops.takeExports(held.hash, storeId, {keep: true})); return {out, failed: true}; }
+          taken.push(...ops.takeExports(held.hash, storeId, {keep: true}));
+        } catch { taken.push(...ops.takeExports(held.hash, storeId, {keep: true})); return stop({failed: true}, 'EIO'); }
         // 4-2. 진행 중이던 저장이 새 판본을 확정했으면 열쇠는 더 이상 이 자료를 가리키지 않는다
         let sig1;
-        try { sig1 = await revSigOf(held.hash, scope, storeId); } catch { return {out, failed: true}; }
-        if (sig1 !== sig0) return {out, invalid: true};
-        if (!sameLogin(held)) return {out, auth: false};
+        try { sig1 = await revSigOf(held.hash, scope, storeId); } catch { return stop({failed: true}, 'EIO'); }
+        if (sig1 !== sig0) return {out: [], invalid: true};
+        if (!sameLogin(held)) return stop({auth: false});
         // 4-3. 가게 범위는 그 부서 권한이 아직 있는지 다시 읽는다
-        if (ctx && !(await ctx.recheckStore())) return sameLogin(held) ? {out, notAllowed: true} : {out, auth: false};
-        let removed = 0;
-        for (const {s, committed} of plans) {
-          for (const runId of committed) {
-            try { await store.recoverJournalLocked(held.hash, s, runId, {}); } catch { /* 공간 부족이 이어져도 원장은 곧 지운다 */ }
+        if (ctx && !(await ctx.recheckStore())) return halt(sameLogin(held) ? 'revoked' : 'auth');
+        let removed = 0, kept = false;
+        // 4-4. 판본 · 로그인 · 권한을 모두 다시 확인한 뒤에만 남은 불변 플래그를 푼다(파일은 그대로 둔다).
+        // 풀었는지 확정하지 못한 파일(외장 볼륨 분리 · 권한 오류 등)이 있어도 앱 자료 삭제는 막지 않는다(회원 자료를 지울 수 있어야 한다).
+        // 그 경로는 응답 보존 목록에 lockMayRemain으로 알린다
+        // 파일 하나를 풀 때마다 직전에 로그인과 그 가게의 부서 권한을 다시 본다(도중 로그아웃이면 멈추고, 권한 회수면 가게 범위는 멈추고
+        // 회원 전체 범위는 그 가게의 남은 고객 파일 · 경로를 통째로 뺀다)
+        if (clearImmutable) {
+          for (const p of visible()) {
+            for (const t of p.unlocks) {
+              const why = await gate(p);
+              if (why === 'revoked' && !ctx) { deny(p); break; }
+              if (why !== 'ok') return halt(why, {removed});
+              settled.add(t);
+              const u = await S.tryUnlockFile(clearImmutable, t.file, t.stat);
+              if (u.resolved) { if (u.skippedMissingCtime) note(p, t, 'LOCK_CTIME_MISSING'); continue; }
+              note(p, t, u.code || 'EIO');
+            }
           }
+        }
+        const authGuard = () => { if (!sameLogin(held)) throw fail('AUTH_CHANGED'); };
+        for (const p of plans) {
+          const s = p.s;
+          for (const runId of p.denied ? [] : p.committed) {
+            // 확정 저널마다, 그리고 복구가 파일 하나를 풀기 직전마다 지금 로그인 · 부서 권한을 다시 읽는다
+            const authorize = async () => { const why = await gate(p); if (why !== 'ok') throw fail(why === 'auth' ? 'AUTH_CHANGED' : 'NOT_ALLOWED'); };
+            try { await authorize(); await store.recoverJournalLocked(held.hash, s, runId, {clearImmutable, guard: authGuard, authorize}); } catch (e) {
+              if (e?.code === 'AUTH_CHANGED' || !sameLogin(held)) return stop({auth: false, removed});
+              if (e?.code === 'NOT_ALLOWED') { if (ctx) return halt('revoked', {removed}); deny(p); break; }
+              /* 공간 부족이 이어져도 원장은 곧 지운다 */
+            }
+          }
+          if (p.denied && (p.committed.length || (clearImmutable && p.unlocks.length))) { kept = true; continue; }
           await hooks.wipeBeforeDelete?.({hash: held.hash, storeId: s});
-          // 기다리는 사이 로그아웃 · 계정 전환이 있었으면 지우지 않는다(이미 모은 보존 후보는 돌려준다)
-          if (!sameLogin(held)) return {out, auth: false, removed};
-          if (!(await removeTreeRetry(store.storeSegs(held.hash, s)))) return {out, failed: true, removed};
+          // 기다리는 사이 로그아웃 · 계정 전환 · 부서 권한 회수가 있었으면 지우지 않는다(이미 모은 보존 후보는 돌려준다)
+          if (!sameLogin(held)) return stop({auth: false, removed});
+          if (ctx && !(await ctx.recheckStore())) return halt(sameLogin(held) ? 'revoked' : 'auth', {removed});
+          const r = await removeTreeRetry(store.storeSegs(held.hash, s), async () => sameLogin(held) && (!ctx || await ctx.recheckStore()) && sameLogin(held));
+          if (r === 'stopped') return sameLogin(held) ? halt('revoked', {removed}) : stop({auth: false, bare: true, removed});
+          if (r !== 'removed') return stop({failed: true, removed}, 'EIO');
           removed += 1;
         }
-        if (scope === 'member') {
-          if (!sameLogin(held)) return {out, auth: false, removed};
-          if (!(await removeTreeRetry(store.memberSegs(held.hash)))) return {out, failed: true, removed};
+        if (scope === 'member' && !kept) {
+          const r = await removeTreeRetry(store.memberSegs(held.hash), async () => sameLogin(held));
+          if (r === 'stopped') return stop({auth: false, bare: true, removed});
+          if (r !== 'removed') return stop({failed: true, removed}, 'EIO');
         }
-        out.push(...ops.takeExports(held.hash, storeId));
-        return {out, removed};
+        taken.push(...ops.takeExports(held.hash, storeId));
+        return {removed, kept, ...found()};
       });
-      // 5. 응답 바로 앞에서 고객 폴더 후보를 다시 대조한다(일부를 못 지웠어도 모은 후보는 돌려준다)
-      const preserved = await store.classifyCandidates(done.out);
       if (done.invalid) return {ok: false, code: 'SHORTFORM_CONFIRM_TOKEN_INVALID'};
       if (done.notAllowed) return {ok: false, code: 'NOT_ALLOWED'};
-      if (done.auth === false) return {ok: false, code: 'AUTH_CHANGED', preserved};
+      // 다른 회원(B)으로 바뀌었거나 로그아웃했으면 회원 A의 고객 폴더 경로를 대조 · 반환하지 않는다(0건)
+      if (done.auth === false && (done.bare || memberUnconfirmed(held))) return {ok: false, code: 'AUTH_CHANGED'};
+      // 5. 응답 바로 앞에서 지금 권한을 가진 가게의 고객 폴더 후보만 다시 대조한다(일부를 못 지웠어도 모은 후보는 돌려준다)
+      const preserved = await preservedOf(held, done.out, done.unresolvedPaths, done.lockedCompleted);
+      if (done.auth === false) return memberUnconfirmed(held) ? {ok: false, code: 'AUTH_CHANGED'} : {ok: false, code: 'AUTH_CHANGED', preserved};
       if (done.failed) return {ok: false, code: 'STORAGE', preserved};
-      return {ok: true, scope, ...(storeId ? {storeId} : {}), preserved, exportedFilesKept: true, ...(unreadable ? {unreadable: true} : {}), [RAW]: done.out};
+      if (done.kept) return {ok: false, code: 'NOT_ALLOWED', preserved};
+      return {ok: true, scope, ...(storeId ? {storeId} : {}), preserved, exportedFilesKept: true, ...(unreadable ? {unreadable: true} : {}), [RAW]: done.out, [LOCKS]: done.unresolvedPaths || [], [DONE_LOCKS]: done.lockedCompleted || []};
     } finally { endWipe(); }
   }
 
@@ -663,7 +845,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     }
   }
   /* 보낼 답에서 안쪽 표식(지우기 원 후보)을 뗀다 */
-  const outward = r => { if (!isObj(r) || !(RAW in r)) return r; const {[RAW]: _raw, ...rest} = r; return rest; };
+  const outward = r => { if (!isObj(r) || !(RAW in r)) return r; const {[RAW]: _raw, [LOCKS]: _locks, [DONE_LOCKS]: _done, ...rest} = r; return rest; };
   async function call(channel, input) {
     if (disposed) return {ok: false, code: 'NOT_AVAILABLE'};
     let p;
@@ -698,8 +880,9 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       if (tok && !store.epochCurrent(tok)) return {ok: false, code: 'SHORTFORM_WIPED'};
       try { return await dispatch(channel, held, value, storeId, tok, reqKey); } catch (e) { return errorOf(e); }
     };
-    // 로그인이 바뀌었으면 AUTH_CHANGED. 지우기가 이미 모은 보존 후보는 함께 돌려준다
-    const final = r => (!sameLogin(held) ? {ok: false, code: 'AUTH_CHANGED', ...(channel === 'wipe' && Array.isArray(r?.preserved) ? {preserved: r.preserved} : {})} : r);
+    // 로그인이 바뀌었으면 AUTH_CHANGED. 같은 회원이면 지우기가 이미 모은 보존 후보는 함께 돌려주고, 다른 회원(B)이 로그인했거나 로그아웃했으면 경로를 한 건도 싣지 않는다
+    const final = r => (!sameLogin(held) ? {ok: false, code: 'AUTH_CHANGED',
+      ...(channel === 'wipe' && Array.isArray(r?.preserved) && !memberUnconfirmed(held) ? {preserved: r.preserved} : {})} : r);
     if (channel === 'snapshot' || channel === 'media' || !value.requestId) return final(await run());
     const epoch = channel === 'wipe' ? 'w' : tok.value;
     const key = [held.hash, held.generation, epoch, storeId || 'all', channel, value.scope || '', value.requestId].join('/');
@@ -709,7 +892,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       // 지우기 답은 옛 보존 판정을 그대로 내지 않고 지금 디스크로 다시 대조한다
       if (channel === 'wipe' && Array.isArray(cached[RAW])) {
         let preserved;
-        try { preserved = await store.classifyCandidates(cached[RAW]); } catch (e) { return errorOf(e); }
+        try { preserved = await preservedOf(held, cached[RAW], cached[LOCKS], cached[DONE_LOCKS]); } catch (e) { return errorOf(e); }
         return final({...outward(cached), preserved, replayed: true});
       }
       return {...outward(cached), replayed: true};
@@ -760,22 +943,44 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
      안내를 든 원장과 저널은 다음 차례에 지워진다. 막은 것은 저장된 것까지 지운 뒤 wipeStored가 푼다 */
   async function wipeVolatile(scope, {stopMs = 3500, readMs = 10_000} = {}) {
     if (!ours(scope)) return;
-    const hash = S.memberHashOf(scope.member), row = clearing.get(hash) || {ends: [], out: []};
+    const hash = S.memberHashOf(scope.member), row = clearing.get(hash) || {ends: [], out: [], locks: [], doneLocks: []};
     row.ends.push(store.bumpEpoch(hash, 'member'));
     clearing.set(hash, row);
     for (const k of [...answers.keys()]) if (k.startsWith(hash + '/')) answers.delete(k);
     await within(stopMs, async () => { await ops.killScope(hash); await store.drainMutations(hash); }).catch(() => {});
     // 깨져서 읽을 수 없는 기록은 다시 읽어도 같으므로 건너뛰고 그랬다고 알린다. 그 밖에 다 읽지 못하면 원장을 지우지 않게 알린다. 원장이 사라지면 고객 폴더에 남은 파일의 자리를 다시 알 길이 없다
     const broken = error => { if (error?.code === 'BROKEN') { row.unreadable = true; return null; } throw error; };
+    // macOS 잠금(UF_IMMUTABLE)이 남았을 수 있는 고객 파일. 앱 자료를 지우는 권한은 고객 파일까지 미치지 않으므로 여기서는 풀지 않고,
+    // 지운 뒤 돌려주는 보존 목록에 lockMayRemain으로 알린다(미완성 쪽은 locks, 확정까지 끝난 완성본 쪽은 doneLocks)
+    const lockRows = (targets, done) => { for (const t of targets) (done ? row.doneLocks : row.locks).push(done ? {path: t.file, ...(lockIdOf(t.stat) ? {stat: lockIdOf(t.stat)} : {})} : {path: t.file}); };
     let read = false;
     await within(readMs, async () => {
       for (const s of await store.listStores(hash)) {
         const idx = await store.readIndex(hash, s).catch(broken);
-        if (idx) row.out.push(...idx.unfinishedExportNotices.map(n => ({path: n.path, created: n.created, stat: n.stat})));
+        if (idx) {
+          row.out.push(...idx.unfinishedExportNotices.map(n => ({path: n.path, created: n.created, stat: n.stat, ...(n.lockMayRemain === true ? {lockMayRemain: true, lockCode: n.lockCode} : {})})));
+          // 앞선 저장이 풀지 못하고 원장에 남긴 잠금(pendingUnlocks)도 알린다. 완성본에서 옮긴 것은 미완성 후보가 아니다
+          for (const it of idx.pendingUnlocks || []) {
+            const done = it.committed === true;
+            if (!done) row.out.push({path: it.path, created: true, stat: {dev: it.stat?.dev, ino: it.stat?.ino}});
+            lockRows([{file: it.path, stat: it.stat}], done);
+          }
+        }
         for (const runId of await store.listRunDirs(hash, s)) {
           const j = await store.readJournal(hash, s, runId).catch(broken);
           if (j?.broken) row.unreadable = true;
-          else if (j && j.phase !== 'committed') row.out.push(...store.journalCandidates(j));
+          else if (j) {
+            if (j.phase !== 'committed') row.out.push(...store.journalCandidates(j));
+            lockRows(S.lockTargetsOf(j), j.phase === 'committed');
+          }
+          // 초안 저장의 저널(draft-export-journal.json)도 같은 자리에서 읽는다
+          const d = await store.readDraftJournal(hash, s, runId).catch(broken);
+          if (d?.broken) row.unreadable = true;
+          else if (d) {
+            const done = d.draftCommitted === true;
+            if (!done) row.out.push(...store.journalCandidates({draftPath: d.draftPath, draftCreated: d.draftCreated, draftStat: d.draftStat}));
+            lockRows(S.lockTargetsOf(d), done);
+          }
         }
       }
       read = true;
@@ -794,6 +999,16 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     let preserved = null;
     await within(checkMs, async () => { preserved = await store.classifyCandidates(left); }).catch(() => {});
     preserved ??= [...new Map(left.map(c => [c.path, {path: c.path, classification: 'ownership_unconfirmed'}])).values()];
+    if (row.locks.length || row.doneLocks.length) {
+      preserved = store.markLockMayRemain(preserved, row.locks);
+      const key = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+      for (const c of row.doneLocks) {
+        if (typeof c.path !== 'string' || !path.isAbsolute(c.path) || preserved.some(r => typeof r.path === 'string' && key(r.path) === key(c.path))) continue;
+        let pending = true;
+        await within(checkMs, async () => { pending = await lockStillPending(c); }).catch(() => {});
+        if (pending) preserved.push({path: c.path, classification: 'exported_completed_lock_pending', lockMayRemain: true});
+      }
+    }
     return {preserved, ...(row.unreadable ? {unreadable: true} : {})};
   }
 
@@ -830,6 +1045,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
         await Promise.allSettled(waits);
       };
       try { await Promise.race([settle(), limit]); } finally { clearTimeout(timer); }
+      // 풀리지 않았을 수 있는 잠금은 디스크의 저널이 영속 기록을 가지고 다음 시작의 복구가 이어받으므로, 여기서는 닫기 결과를 쓰지 않는다
       await lock.dispose?.();
     }};
 }

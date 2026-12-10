@@ -41,9 +41,14 @@ function pinDefaults(pins, version) {
   return { pins: pins || loaded.SHORTFORM_FFMPEG_ARCHIVE_PINS, version: version || loaded.SHORTFORM_FFMPEG_VERSION };
 }
 
+// macOS 2단계: win32-x64에 더해 darwin-arm64 · darwin-x64도 공식 LGPL FFmpeg를 동봉한다(그 밖의 대상 · 클라이언트는 동봉하지 않는다)
 function isShortformFfmpegTarget({ clientId = 'platform', platform, arch } = {}) {
-  return clientId === 'platform' && platform === 'win32' && arch === 'x64';
+  return clientId === 'platform' && ((platform === 'win32' && arch === 'x64') || (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')));
 }
+// macOS 서명(ad-hoc · 개발자 ID)이 동봉한 ffmpeg · ffprobe · shortform-maclock을 다시 서명하면 바이트가 바뀌어 봉인 SHA-256이 깨진다.
+// electron-builder mac.signIgnore에 넣어 재서명하지 않게 한다(동봉 바이너리는 각자 ad-hoc 서명된 채로 들어온다)
+const SHORTFORM_FFMPEG_MAC_SIGN_IGNORE = '/Contents/Resources/shortform-ffmpeg/(?:ffmpeg|ffprobe|[^/]+\\.dylib)$';
+const SHORTFORM_MACLOCK_MAC_SIGN_IGNORE = '/Contents/Resources/shortform-maclock/shortform-maclock$';
 
 const targetKey = (platform, arch) => `${platform}-${arch}`;
 const binaryNames = platform => (platform === 'win32' ? ['ffmpeg.exe', 'ffprobe.exe'] : ['ffmpeg', 'ffprobe']);
@@ -277,7 +282,7 @@ function readEntry(fd, entry, fileSize) {
  * TOCTOU 방지: 아카이브를 한 번만 열고, 같은 fd에서 전체 SHA-256 → 중앙 디렉터리 → 세 항목 추출까지 한다.
  * 꺼낸 ffmpeg · ffprobe · LICENSE의 SHA-256은 핀에 값이 있으면 반드시 같아야 한다.
  */
-function readPinnedFfmpegArchiveEntries(archivePath, pin) {
+function readPinnedFfmpegArchiveEntries(archivePath, pin, { platform = 'win32' } = {}) {
   assert(plainObject(pin) && typeof pin.file === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*\.zip$/i.test(pin.file) && (pin.format === undefined || pin.format === 'zip') && SHA256_RE.test(pin.sha256 || ''), 'Shortform FFmpeg archive pin is invalid');
   const licenseFile = pin.licenseFile || 'LICENSE.txt';
   assert(licenseName(licenseFile), 'Shortform FFmpeg archive pin has an unsafe license file name');
@@ -305,8 +310,10 @@ function readPinnedFfmpegArchiveEntries(archivePath, pin) {
       assert(entry.isFile, 'Shortform FFmpeg archive entry must be a regular file: ' + name);
       return readEntry(fd, entry, size);
     };
-    const ffmpeg = pick(`${root}/bin/ffmpeg.exe`);
-    const ffprobe = pick(`${root}/bin/ffprobe.exe`);
+    // 플랫폼별 실행 파일 이름(win32: ffmpeg.exe · ffprobe.exe, darwin: 확장자 없는 ffmpeg · ffprobe). 기본값 win32로 기존 2인자 호출과 같다
+    const [ffmpegName, ffprobeName] = binaryNames(platform);
+    const ffmpeg = pick(`${root}/bin/${ffmpegName}`);
+    const ffprobe = pick(`${root}/bin/${ffprobeName}`);
     const license = pick(`${root}/${licenseFile}`);
     const result = { archiveSha256, ffmpeg, ffprobe, license, licenseFile, ffmpegSha256: sha256Buffer(ffmpeg), ffprobeSha256: sha256Buffer(ffprobe), licenseSha256: sha256Buffer(license) };
     if (pin.ffmpegSha256 !== undefined) assert(result.ffmpegSha256 === pin.ffmpegSha256, 'Shortform FFmpeg ffmpeg digest differs from the signed pin');
@@ -324,7 +331,7 @@ function readPinnedFfmpegArchiveEntries(archivePath, pin) {
  */
 function stageBundledShortformFfmpeg({ platform, arch, archivePath, destDir, pins, version, base = null } = {}) {
   const target = pinDefaults(pins, version);
-  assert(platform === 'win32', 'Shortform FFmpeg bundling supports win32-x64 only in phase 1');
+  assert(isShortformFfmpegTarget({ clientId: 'platform', platform, arch }), 'Shortform FFmpeg bundling supports win32-x64, darwin-arm64 and darwin-x64 only');
   const pin = target.pins[targetKey(platform, arch)];
   assert(pin, 'No pinned shortform FFmpeg archive for this target');
   assert(validLicenses(pin.licenses), 'Shortform FFmpeg pin licenses must be a non-empty LGPL/GPL/OpenH264 list');
@@ -332,7 +339,7 @@ function stageBundledShortformFfmpeg({ platform, arch, archivePath, destDir, pin
   const dir = path.resolve(destDir);
   // GA7 · CA1: 만들거나 쓰기 전에 준비 폴더와 그 조상에 링크 · 정션이 없는지 본다
   assertNoLinkedAncestors(path.dirname(dir), { base });
-  const extracted = readPinnedFfmpegArchiveEntries(archivePath, pin);
+  const extracted = readPinnedFfmpegArchiveEntries(archivePath, pin, { platform });
   assertNoLinkedAncestors(path.dirname(dir), { base });
   const existing = lstatOrNull(dir);
   if (existing) {
@@ -352,7 +359,8 @@ function stageBundledShortformFfmpeg({ platform, arch, archivePath, destDir, pin
   fs.writeFileSync(path.join(dir, extracted.licenseFile), extracted.license, { mode: 0o644, flag: 'wx' });
   const manifest = {
     schemaVersion: 1,
-    version: target.version,
+    // 대상별 판(macOS 8.1.4 등)이 핀에 있으면 그것을, 없으면(win32-x64) 공통 판을 적는다
+    version: pin.version || target.version,
     platform,
     arch,
     archive: pin.file,
@@ -398,7 +406,8 @@ function resolveShortformFfmpegBundle({ root, platform, arch, dir = null, requir
   if (dir) base = path.resolve(dir);
   else {
     assert(typeof root === 'string' && root, 'Shortform FFmpeg root directory required');
-    base = [path.join(root, 'build', 'shortform-ffmpeg'), path.join(root, '.stage', 'shortform-ffmpeg', key)].map(candidate => path.resolve(candidate)).find(candidate => lstatOrNull(candidate)) || null;
+    // GF6: 대상별 준비 폴더를 공용 build/shortform-ffmpeg보다 먼저 본다(공용 폴더에 다른 대상의 준비본이 남아 있어도 올바른 준비본을 고른다)
+    base = [path.join(root, '.stage', 'shortform-ffmpeg', key), path.join(root, 'build', 'shortform-ffmpeg')].map(candidate => path.resolve(candidate)).find(candidate => lstatOrNull(candidate)) || null;
   }
   if (!base || !lstatOrNull(base)) {
     if (dir) throw Error('Shortform FFmpeg directory does not exist: ' + base);
@@ -411,7 +420,9 @@ function resolveShortformFfmpegBundle({ root, platform, arch, dir = null, requir
   try { manifest = JSON.parse(fs.readFileSync(path.join(base, MANIFEST), 'utf8')); } catch { throw Error('Shortform FFmpeg pin.json is not valid JSON'); }
   assert(plainObject(manifest), 'Shortform FFmpeg pin.json must be an object');
   assert(manifest.schemaVersion === undefined || manifest.schemaVersion === 1, 'Shortform FFmpeg pin.json schemaVersion is unsupported');
-  assert(manifest.version === undefined || manifest.version === target.version, 'Shortform FFmpeg pin.json version differs from the signed pin');
+  const pin = target.pins[key] || null;
+  const expectedVersion = (pin && pin.version) || target.version;
+  assert(manifest.version === undefined || manifest.version === expectedVersion, 'Shortform FFmpeg pin.json version differs from the signed pin');
   assert(typeof manifest.ffmpeg === 'string' && SHA256_RE.test(manifest.ffmpeg) && typeof manifest.ffprobe === 'string' && SHA256_RE.test(manifest.ffprobe), 'Shortform FFmpeg pin.json needs lowercase SHA-256 values for ffmpeg and ffprobe');
   assert(validLicenses(manifest.licenses), 'Shortform FFmpeg pin.json licenses must be a non-empty LGPL/GPL/OpenH264 list');
   // GE3 · CE2: 대상 플랫폼과 아키텍처는 빠뜨릴 수 없다
@@ -449,7 +460,6 @@ function resolveShortformFfmpegBundle({ root, platform, arch, dir = null, requir
   }
 
   // pin.json 밖의 기준(서명된 핀 · 호출자 기대값 · 공식 아카이브 재추출)과 대조한다
-  const pin = target.pins[key] || null;
   let trust = 'manifest';
   if (pin) {
     const archiveRecorded = manifest.archive !== undefined || manifest.archiveSha256 !== undefined;
@@ -469,7 +479,7 @@ function resolveShortformFfmpegBundle({ root, platform, arch, dir = null, requir
   }
   if (archivePath != null) {
     assert(pin, 'No pinned shortform FFmpeg archive for this target');
-    const extracted = readPinnedFfmpegArchiveEntries(archivePath, pin);
+    const extracted = readPinnedFfmpegArchiveEntries(archivePath, pin, { platform });
     assert(manifest.ffmpeg === extracted.ffmpegSha256, 'Shortform FFmpeg ffmpeg differs from the pinned official archive');
     assert(manifest.ffprobe === extracted.ffprobeSha256, 'Shortform FFmpeg ffprobe differs from the pinned official archive');
     assert(licenseFiles[extracted.licenseFile] === extracted.licenseSha256, 'Shortform FFmpeg license text differs from the pinned official archive');
@@ -527,16 +537,26 @@ function deliveredWants(platform, ffmpegSha256, ffprobeSha256, libs, licenseFile
  */
 function verifyDeliveredShortformFfmpeg({ resourcesDir, platform, ffmpegSha256, ffprobeSha256, licenseFiles = null, libs = null }) {
   const wants = deliveredWants(platform, ffmpegSha256, ffprobeSha256, libs, licenseFiles);
+  realDirectory(resourcesDir, 'Delivered resources directory must be a real directory (not a link)');
   const target = path.join(resourcesDir, 'shortform-ffmpeg');
   const st = lstatOrNull(target);
   assert(st, 'Delivered shortform FFmpeg directory is missing');
   assert(!st.isSymbolicLink() && st.isDirectory(), 'Delivered shortform FFmpeg directory must be a real directory');
+  // GB3: macOS 폴더도 정확히 0755(setuid · setgid · sticky · 그룹/타인 쓰기 없음)
+  if (platform === 'darwin' && process.platform !== 'win32') assert((st.mode & 0o7777) === 0o755, 'Delivered shortform FFmpeg directory must be mode 0755');
   const names = fs.readdirSync(target).sort();
   for (const name of names) assert(Object.hasOwn(wants, name) || (!licenseFiles && licenseName(name)), 'Delivered shortform FFmpeg directory contains an unexpected file: ' + name);
   assert(names.some(licenseName), 'Delivered shortform FFmpeg license text is missing');
-  for (const name of licenseFiles ? [] : names.filter(licenseName)) regularFile(path.join(target, name), 'delivered ' + name);
+  // 라이선스 글은 준비본과 같은 정확히 0644
+  const macMode = platform === 'darwin' && process.platform !== 'win32';
+  for (const name of licenseFiles ? [] : names.filter(licenseName)) {
+    const lst = regularFile(path.join(target, name), 'delivered ' + name);
+    if (macMode) assert((lst.mode & 0o7777) === 0o644, 'Delivered shortform ' + name + ' must be mode 0644');
+  }
   for (const [name, want] of Object.entries(wants)) {
-    regularFile(path.join(target, name), 'delivered ' + name);
+    const st = regularFile(path.join(target, name), 'delivered ' + name);
+    // macOS: 동봉 ffmpeg · ffprobe는 실행 권한이 정확히 0o755여야 한다(GB3: setuid 0o4755 · setgid 0o2755 · sticky 0o1755 거절)
+    if (macMode) assert((st.mode & 0o7777) === (licenseName(name) ? 0o644 : 0o755), 'Delivered shortform ' + name + ' must be mode ' + (licenseName(name) ? '0644' : '0755'));
     assert(sha256File(path.join(target, name)) === want, 'Delivered shortform ' + name + ' does not match runtime.json');
   }
   return { resourcesDir, target, ffmpegSha256, ffprobeSha256 };
@@ -558,12 +578,14 @@ function deliverShortformFfmpeg({ appOutDir, platform, productFilename = null, s
   const resourcesDir = shortformResourcesDir(appOutDir, platform, productFilename);
   const target = path.join(resourcesDir, 'shortform-ffmpeg');
   sfNoLinkedComponents(appOutDir, target);
+  // macOS 산출물의 ffmpeg · ffprobe는 0o755여야 한다(signIgnore로 재서명하지 않으므로 바이트 · 권한이 준비본 그대로다)
   const existing = lstatOrNull(target);
   if (existing) {
     assert(!existing.isSymbolicLink() && existing.isDirectory(), 'Delivered shortform FFmpeg directory must be a real directory');
     fs.rmSync(target, { recursive: true, force: true });
   }
   fs.mkdirSync(target, { recursive: true });
+  if (platform !== 'win32' && process.platform !== 'win32') fs.chmodSync(target, 0o755);
   sfNoLinkedComponents(appOutDir, target);
   for (const [name, bytes] of payload) {
     const file = path.join(target, name), binary = !licenseName(name);
@@ -571,6 +593,314 @@ function deliverShortformFfmpeg({ appOutDir, platform, productFilename = null, s
     if (platform !== 'win32' && process.platform !== 'win32') fs.chmodSync(file, binary ? 0o755 : 0o644);
   }
   return verifyDeliveredShortformFfmpeg({ resourcesDir, platform, ffmpegSha256: source.ffmpegSha256, ffprobeSha256: source.ffprobeSha256, licenseFiles: source.licenseFiles, libs: source.libs });
+}
+
+// ── macOS 내보내기 불변 잠금 도우미(shortform-maclock) 빌드 · 검증 · 전달 ──
+// src/native/shortform-maclock.c 한 파일을 clang으로 대상 아키텍처 하나만 빌드하고, 시스템 dylib 밖 의존 0건 ·
+// 서명(프리뷰는 ad-hoc, 정식 판은 Developer ID + Hardened Runtime + 보안 타임스탬프) ·
+// 실제 UF_IMMUTABLE 차단(EPERM)까지 확인한 바이트만 싣는다. 결과 SHA-256은 runtime.json shortformMaclockSha256으로 봉인한다
+const SHORTFORM_MACLOCK_DIR = 'shortform-maclock';
+const SHORTFORM_MACLOCK_BIN = 'shortform-maclock';
+const MACLOCK_WORK_PREFIX = '.maclock-build-';
+const MACLOCK_ARCHS = Object.freeze({ arm64: 'arm64', x64: 'x86_64' });
+function defaultMaclockCommand(exe, args, { withStderr = false } = {}) {
+  const result = cp.spawnSync(exe, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20, timeout: 600000 });
+  assert(result.status === 0, 'Command failed: ' + exe + ' ' + (result.error?.message || result.stderr || result.stdout));
+  // codesign -dvv는 서명 정보를 stderr로 낸다: 그 호출만 두 출력을 함께 돌려준다
+  return withStderr ? (result.stdout || '') + '\n' + (result.stderr || '') : result.stdout || '';
+}
+// Apple TN3127의 Developer ID 요구사항: Apple 뿌리까지 이어지고, 중간 인증서가 Developer ID CA(6.2.6)이고 서명 인증서가
+// Developer ID Application(6.1.13)이어야 한다. 이름만 같은 사내 자가 인증서는 통과하지 못한다
+const DEVELOPER_ID_REQUIREMENT = 'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists';
+// codesign -R의 값이 '='로 시작하면 요구사항 글 그대로, 아니면 파일 경로로 읽는다
+const developerIdVerifyArgs = file => ['--verify', '--strict', '--verbose=2', '-R=' + DEVELOPER_ID_REQUIREMENT, file];
+const developerIdDisplayArgs = (file, machoArch) => ['-dvv', '--architecture', machoArch, file];
+/* codesign -dvv --architecture <machoArch> 출력에서 정식 배포 서명인지 본다. { ok: true } 또는 { ok: false, reason } */
+function checkDeveloperIdDisplay(output, machoArch) {
+  const text = String(output || '');
+  if (/^Signature=adhoc\s*$/m.test(text)) return { ok: false, reason: 'ad-hoc signature' };
+  const chain = [...text.matchAll(/^Authority=(.*)$/gm)].map(match => match[1].trim());
+  if (!/^Developer ID Application: \S/.test(chain[0] || '')) return { ok: false, reason: 'not signed with a Developer ID Application certificate' };
+  if (!chain.includes('Developer ID Certification Authority') || !chain.includes('Apple Root CA')) return { ok: false, reason: 'incomplete Apple Developer ID certificate chain' };
+  const directory = /^CodeDirectory\b.*$/m.exec(text)?.[0] || '';
+  const flags = /\bflags=0x[0-9a-f]+\(([^)]*)\)/.exec(directory);
+  if (!flags || !flags[1].split(',').map(flag => flag.trim()).includes('runtime')) return { ok: false, reason: 'Hardened Runtime flag missing' };
+  if (!/^Timestamp=\S/m.test(text)) return { ok: false, reason: 'secure timestamp missing' };
+  // 서명이 Mach-O 안에 들어 있어야 한다(xattr에만 있는 서명은 복사하면 사라진다). 대상 아키텍처 단일 슬라이스여야 한다
+  const location = /\blocation=(\S+)/.exec(directory);
+  if (!new RegExp('^Format=Mach-O thin \\(' + machoArch + '\\)\\s*$', 'm').test(text) || (location && location[1] !== 'embedded')) return { ok: false, reason: 'not an embedded ' + machoArch + ' Mach-O signature' };
+  return { ok: true };
+}
+function loadShortformMaclockModule(file = null) {
+  const candidates = file ? [file] : [path.join(__dirname, '..', 'src', 'solio-shortform-maclock.cjs'), path.join(__dirname, '..', 'source', 'src', 'solio-shortform-maclock.cjs')];
+  const found = candidates.find(candidate => fs.existsSync(candidate));
+  assert(found, 'solio-shortform-maclock.cjs was not found next to the release tools');
+  // 상대 경로는 이 모듈 기준이 아니라 지금 작업 폴더 기준으로 풀어 불러온다(D6)
+  return require(path.resolve(found));
+}
+// otool -L 결과에서 시스템 라이브러리(/usr/lib/ · /System/Library/) 밖 의존을 찾는다(첫 줄은 파일 자신의 이름이다).
+// - /System/Volumes/Data/... 는 사용자 데이터 볼륨이므로 시스템으로 보지 않고, ..가 섞였거나 정규화하면 달라지는 경로도 외부 의존이다.
+// - libs: 함께 싣는(pin.json에 적힌) 동적 라이브러리 이름. @loader_path/<이름> · @rpath/<이름>만 허용한다.
+// - 실행 파일 · dylib은 적어도 libSystem을 링크하므로, 의존을 하나도 읽지 못했으면 정상으로 보지 않고 멈춘다
+function foreignDylibs(otoolOutput, { libs = [], rpaths } = {}) {
+  const deps = String(otoolOutput || '').split(/\r?\n/).slice(1).map(line => line.trim().split(/\s+\(/)[0].trim()).filter(Boolean);
+  assert(deps.length > 0, 'otool -L reported no linked libraries');
+  const bundled = new Set(libs);
+  const rpathOk = rpaths === undefined || (Array.isArray(rpaths) && rpaths.length > 0 && rpaths.every(r => /^@loader_path\/?$/.test(r)));
+  return deps.filter(dep => {
+    const own = /^@(?:loader_path|rpath)\/([^/]+)$/.exec(dep);
+    if (own) return !bundled.has(own[1]) || (dep.startsWith('@rpath/') && !rpathOk);
+    if (dep.split('/').includes('..') || path.posix.normalize(dep) !== dep) return true;
+    return !dep.startsWith('/usr/lib/') && !dep.startsWith('/System/Library/');
+  });
+}
+function parseMacRpaths(otoolLoadOutput) {
+  return [...String(otoolLoadOutput || '').matchAll(/cmd LC_RPATH\s+cmdsize \d+\s+path (.+?) \(offset \d+\)/g)].map(m => m[1]);
+}
+function verifyMacBinaryDependencies(file, { libs = [], run = defaultMaclockCommand } = {}) {
+  return foreignDylibs(run('otool', ['-L', file]), { libs, rpaths: parseMacRpaths(run('otool', ['-l', file])) });
+}
+/* 쓰기로 열어 본다(불변 플래그가 걸렸으면 EPERM). 모의 실증은 openForWriteImpl로 바꿔 끼운다 */
+const defaultOpenForWrite = file => fs.closeSync(fs.openSync(file, 'r+'));
+/**
+ * 실제 볼륨에서 잠금이 걸리는지 실증한다: 만들고 → 쓰고 → 다른 열기(r+)가 EPERM으로 막히는지 → 같은 핸들 해시 →
+ * 닫으면 다시 열리는지 → 잠근 파일을 밖에서 풀었다 다시 걸면(chflags nouchg → uchg, ctime이 바뀐다) verifyLocked · close가
+ * LOCK_BROKEN이고 close가 사용자의 새 잠금을 벗기지 않는지 → 도우미가 잠근 채 죽으면(SIGKILL) 남은 불변 플래그를
+ * (dev, ino, 잠근 직후 ctime)이 모두 같을 때만 푸는지(하나라도 다르거나 ctime이 없으면 그대로) →
+ * 조상 폴더가 심볼릭 링크면 openParent가 ELOOP인지.
+ * chflags는 commandImpl('/usr/bin/chflags', ...)로만 부른다(실제 macOS는 기본값, 모의 실증은 주입).
+ */
+async function smokeTestShortformMaclock(binaryPath, { sha256 = null, maclockModule = null, commandImpl = defaultMaclockCommand, openForWriteImpl = defaultOpenForWrite } = {}) {
+  const { createMacLock } = loadShortformMaclockModule(maclockModule);
+  const expectedSha256 = sha256 || sha256File(binaryPath);
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'shortform-maclock-smoke-'));
+  // 띄운 워커를 모아 크래시(SIGKILL)를 실제로 흉내 낸다
+  const workers = [];
+  const lock = createMacLock({ platform: 'darwin', binaryPath, expectedSha256, hooks: { afterSpawn: child => workers.push(child) } });
+  const file = path.join(tmp, 'smoke.bin');
+  const blockedForWrite = (target = file) => {
+    try { openForWriteImpl(target); return false; } catch (error) { assert(error?.code === 'EPERM', 'Shortform maclock smoke test: unexpected error ' + error?.code); return true; }
+  };
+  // GB5: 원본 파일의 (dev, ino, size)와 SHA-256을 기억해 두고, 식별값이 맞을 때 푼 뒤 같은 파일 · 같은 내용인지 끝까지 대조한다
+  const identityOf = (target = file) => { const st = fs.lstatSync(target, { bigint: true }); return { dev: st.dev, ino: st.ino, size: st.size }; };
+  const killWorker = child => new Promise(resolve => {
+    if (child.exitCode !== null || child.signalCode !== null) { resolve(); return; }
+    child.once('exit', () => resolve());
+    child.kill('SIGKILL');
+  });
+  try {
+    const parent = await lock.openParent(tmp);
+    assert(parent.ok && parent.reparse === false, 'Shortform maclock smoke test: openParent failed ' + (parent.code || 'reparse'));
+    const created = await lock.createRelative(parent.handle, 'smoke.bin');
+    assert(created.ok, 'Shortform maclock smoke test: create failed ' + created.code);
+    const again = await lock.createRelative(parent.handle, 'smoke.bin');
+    assert(!again.ok && again.code === 'EEXIST', 'Shortform maclock smoke test: create must not overwrite');
+    const st = await lock.fstat(created.handle);
+    assert(st.ok, 'Shortform maclock smoke test: fstat failed');
+    const bytes = crypto.randomBytes(200000);
+    const written = await lock.writeBytesAndSync(created.handle, bytes);
+    assert(written.ok, 'Shortform maclock smoke test: write/lock failed ' + written.code);
+    assert(blockedForWrite(), 'Shortform maclock smoke test: UF_IMMUTABLE did not block another writer');
+    const read = await lock.readSha256AndSize(created.handle);
+    assert(read.ok && read.sha256 === sha256Buffer(bytes) && read.size === bytes.length, 'Shortform maclock smoke test: digest differs');
+    // GF7: 닫기 답 자체가 성공이어야 한다(플래그는 풀렸는데 핸들 정리가 실패한 답을 놓치지 않는다)
+    const closed = await lock.close(created.handle);
+    assert(closed && closed.ok === true, 'Shortform maclock smoke test: close must succeed, got ' + JSON.stringify(closed));
+    assert(!blockedForWrite(), 'Shortform maclock smoke test: close did not clear UF_IMMUTABLE');
+    assert(sha256File(file) === sha256Buffer(bytes) && identityOf().size === BigInt(bytes.length), 'Shortform maclock smoke test: closed file differs from the written bytes');
+    // 외부 해제 · 재잠금: 잠근 파일을 밖에서 풀었다(nouchg) 다시 걸면(uchg) 플래그는 같아도 ctime이 바뀌므로 LOCK_BROKEN이어야 한다.
+    // 그 핸들을 닫아도(close가 LOCK_BROKEN) 사용자가 다시 건 잠금은 그대로 남아야 한다(GD4)
+    const relockFile = path.join(tmp, 'relock.bin');
+    const relock = await lock.createRelative(parent.handle, 'relock.bin');
+    assert(relock.ok, 'Shortform maclock smoke test: relock create failed ' + relock.code);
+    const relockWritten = await lock.writeBytesAndSync(relock.handle, crypto.randomBytes(4096));
+    assert(relockWritten.ok, 'Shortform maclock smoke test: relock write/lock failed ' + relockWritten.code);
+    const intact = await lock.verifyLocked(relock.handle);
+    assert(intact.ok === true, 'Shortform maclock smoke test: fresh lock must verify ' + intact.code);
+    let relockClosed = false, relockCleared = false;
+    try {
+      commandImpl('/usr/bin/chflags', ['nouchg', relockFile]);
+      commandImpl('/usr/bin/chflags', ['uchg', relockFile]);
+      assert(blockedForWrite(relockFile), 'Shortform maclock smoke test: chflags uchg did not re-lock');
+      const broken = await lock.verifyLocked(relock.handle);
+      assert(broken.ok === false && broken.code === 'LOCK_BROKEN', 'Shortform maclock smoke test: external unlock/relock must be LOCK_BROKEN, got ' + JSON.stringify(broken));
+      const closedBroken = await lock.close(relock.handle);
+      relockClosed = true;
+      assert(closedBroken.ok === false && closedBroken.code === 'LOCK_BROKEN', 'Shortform maclock smoke test: close on a broken lock must be LOCK_BROKEN, got ' + JSON.stringify(closedBroken));
+      assert(blockedForWrite(relockFile), 'Shortform maclock smoke test: close on LOCK_BROKEN must preserve user relock');
+      commandImpl('/usr/bin/chflags', ['nouchg', relockFile]);
+      relockCleared = true;
+    } finally {
+      if (!relockClosed) await lock.close(relock.handle);
+      if (!relockCleared) { try { commandImpl('/usr/bin/chflags', ['nouchg', relockFile]); } catch { /* 이미 풀림 */ } }
+    }
+    assert(!blockedForWrite(relockFile), 'Shortform maclock smoke test: relock file must be unlocked after cleanup');
+    // 크래시 복구: 도우미가 잠근 채 죽으면(SIGKILL) 불변 플래그가 남는다. 해제는 저널에 적는 그대로
+    // (dev, ino)와 writeBytesAndSync가 돌려준 잠근 직후 ctime이 모두 같을 때만 된다
+    const crashFile = path.join(tmp, 'crash.bin');
+    const crash = await lock.createRelative(parent.handle, 'crash.bin');
+    assert(crash.ok, 'Shortform maclock smoke test: crash create failed ' + crash.code);
+    const cst = await lock.fstat(crash.handle);
+    assert(cst.ok, 'Shortform maclock smoke test: crash fstat failed');
+    const crashWritten = await lock.writeBytesAndSync(crash.handle, crypto.randomBytes(65536));
+    assert(crashWritten.ok && typeof crashWritten.ctimeSec === 'string' && typeof crashWritten.ctimeNsec === 'string', 'Shortform maclock smoke test: write must return the locked ctime ' + JSON.stringify(crashWritten));
+    const id = { dev: cst.dev, ino: cst.ino, ctimeSec: crashWritten.ctimeSec, ctimeNsec: crashWritten.ctimeNsec };
+    const worker = workers[workers.length - 1];
+    assert(worker, 'Shortform maclock smoke test: helper process is not tracked');
+    await killWorker(worker);
+    assert(blockedForWrite(crashFile), 'Shortform maclock smoke test: a crashed helper must leave UF_IMMUTABLE');
+    const orig = identityOf(crashFile);
+    const origSha256 = sha256File(crashFile);
+    // dev만 · ino만 · ctime 초만 · 나노초만 다른 식별값과 ctime 없는 식별값으로는 풀지 않아야 한다
+    const devMismatch = await lock.clearImmutableByIdentity(crashFile, { ...id, dev: String(BigInt(cst.dev) + 1n) });
+    assert(devMismatch.ok && devMismatch.cleared === false && devMismatch.reason === 'IDENTITY_MISMATCH' && blockedForWrite(crashFile), 'Shortform maclock smoke test: dev mismatch must not clear');
+    const inoMismatch = await lock.clearImmutableByIdentity(crashFile, { ...id, ino: String(BigInt(cst.ino) + 1n) });
+    assert(inoMismatch.ok && inoMismatch.cleared === false && inoMismatch.reason === 'IDENTITY_MISMATCH' && blockedForWrite(crashFile), 'Shortform maclock smoke test: ino mismatch must not clear');
+    const ctimeMismatch = await lock.clearImmutableByIdentity(crashFile, { ...id, ctimeNsec: String((BigInt(id.ctimeNsec) + 1n) % 1000000000n) });
+    assert(ctimeMismatch.ok && ctimeMismatch.cleared === false && ctimeMismatch.reason === 'IDENTITY_MISMATCH' && blockedForWrite(crashFile), 'Shortform maclock smoke test: ctime mismatch must not clear');
+    const ctimeSecMismatch = await lock.clearImmutableByIdentity(crashFile, { ...id, ctimeSec: String(BigInt(id.ctimeSec) + 1n) });
+    assert(ctimeSecMismatch.ok && ctimeSecMismatch.cleared === false && ctimeSecMismatch.reason === 'IDENTITY_MISMATCH' && blockedForWrite(crashFile), 'Shortform maclock smoke test: ctimeSec mismatch must not clear');
+    const noCtime = await lock.clearImmutableByIdentity(crashFile, { dev: cst.dev, ino: cst.ino });
+    assert(noCtime.ok === false && noCtime.code === 'EINVAL' && blockedForWrite(crashFile), 'Shortform maclock smoke test: identity without ctime must be refused');
+    const cleared = await lock.clearImmutableByIdentity(crashFile, id);
+    assert(cleared.ok && cleared.cleared === true && !blockedForWrite(crashFile), 'Shortform maclock smoke test: identity match must clear');
+    const stale = await lock.close(crash.handle);
+    assert(stale.ok === false && stale.code === 'LOCK_STATE_UNKNOWN', 'Shortform maclock smoke test: a crashed handle must close as LOCK_STATE_UNKNOWN, got ' + JSON.stringify(stale));
+    assert(fs.existsSync(crashFile), 'Shortform maclock smoke test: file must not be removed');
+    const after = identityOf(crashFile);
+    assert(after.dev === orig.dev && after.ino === orig.ino && after.size === orig.size, 'Shortform maclock smoke test: clearing must keep the same file');
+    assert(sha256File(crashFile) === origSha256, 'Shortform maclock smoke test: clearing must not change the file contents');
+    // 조상 심볼릭 링크: linkDir -> realDir이면 linkDir/sub를 부모로 열 수 없다(ELOOP)
+    const realDir = path.join(tmp, 'realDir'), linkDir = path.join(tmp, 'linkDir');
+    fs.mkdirSync(path.join(realDir, 'sub'), { recursive: true });
+    fs.symlinkSync(realDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+    const looped = await lock.openParent(path.join(linkDir, 'sub'));
+    assert(looped.ok === false && looped.code === 'ELOOP', 'Shortform maclock smoke test: ancestor symlink must be ELOOP, got ' + JSON.stringify(looped));
+    await lock.close(parent.handle);
+    return { ok: true };
+  } finally {
+    await lock.dispose();
+    try { commandImpl('/usr/bin/chflags', ['-R', 'nouchg', tmp]); } catch { /* 이미 풀림 */ }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+/* B1: 빌드 호스트가 그 아키텍처의 도우미를 직접 실행할 수 있는지(arm64 호스트는 Rosetta로 x64도 실행한다) */
+function canExecuteMaclockArch(hostArch, arch) {
+  return hostArch === arch || (hostArch === 'arm64' && arch === 'x64');
+}
+/**
+ * shortform-maclock을 빌드 · 서명 · 실증한다.
+ * - releaseMode: false(프리뷰)면 ad-hoc(-) 서명, true(정식 판)면 signIdentity(Developer ID Application)로 Hardened Runtime + 보안 타임스탬프
+ *   서명하고 Apple Developer ID 요구사항까지 검증한 바이트만 봉인한다(signIgnore로 나중에 다시 서명하지 않으므로 여기서 끝나야 공증된다).
+ * - 컴파일 · 검사 · 서명은 outDir 안의 이 실행만의 임시 폴더에서 끝내고, 완성본만 하드 링크로 배타 게시한다(같은 폴더를 쓰는 동시 빌드는 한쪽만 성공).
+ * - base: 신뢰 기준 폴더(빌드가 배타적으로 만든 out 등). 주면 그 아래 성분만 링크 검사한다
+ */
+async function compileShortformMaclock({ sourceFile, outDir, arch, releaseMode = false, signIdentity = '-', base = null, commandImpl = defaultMaclockCommand, smokeImpl = smokeTestShortformMaclock, maclockModule = null, hostArch = process.arch } = {}) {
+  const archName = MACLOCK_ARCHS[arch];
+  assert(archName, 'Shortform maclock supports darwin arm64 and x64 only');
+  const identity = typeof signIdentity === 'string' ? signIdentity.trim() : '';
+  if (releaseMode === true) assert(identity && identity !== '-', 'Release shortform-maclock must be signed with a Developer ID Application identity (signIdentity)');
+  assert(typeof sourceFile === 'string' && path.isAbsolute(sourceFile), 'Shortform maclock source file required');
+  regularFile(sourceFile, 'maclock source');
+  assert(typeof outDir === 'string' && outDir, 'Shortform maclock output directory required');
+  const dir = path.resolve(outDir);
+  // GF3: 만들거나 권한을 바꾸기 전에 조상 링크 · 정션부터 본다(링크를 타고 빌드 트리 밖 폴더의 권한을 바꾸지 않는다)
+  assertNoLinkedAncestors(dir, { base });
+  const existing = lstatOrNull(dir);
+  if (existing) {
+    assert(!existing.isSymbolicLink() && existing.isDirectory() && fs.readdirSync(dir).length === 0, 'Shortform maclock output directory must be a new or empty real directory');
+  }
+  // D3 · F2: umask 0002(0775)로 만든 폴더면 도우미가 조상 권한 검사에서 거절된다. 새로 만드는 중간 폴더까지 모두 0755로 맞춘다(있던 조상은 건드리지 않는다)
+  const missing = [];
+  for (let cur = dir; !lstatOrNull(cur) && path.dirname(cur) !== cur; cur = path.dirname(cur)) missing.unshift(cur);
+  for (const made of missing) {
+    try { fs.mkdirSync(made); } catch (error) { if (error?.code !== 'EEXIST') throw error; continue; }
+    if (process.platform !== 'win32') fs.chmodSync(made, 0o755);
+  }
+  assertNoLinkedAncestors(dir, { base });
+  realDirectory(dir, 'Shortform maclock output directory must be a new or empty real directory');
+  if (existing && process.platform !== 'win32') fs.chmodSync(dir, existing.mode & 0o755);
+  const binaryPath = path.join(dir, SHORTFORM_MACLOCK_BIN);
+  // GF4: 이 실행만의 임시 폴더에서 컴파일 · 검사 · 서명을 끝낸다(동시에 도는 다른 아키텍처 빌드의 바이트가 끼어들지 못한다)
+  const work = fs.mkdtempSync(path.join(dir, MACLOCK_WORK_PREFIX));
+  try {
+    const built = path.join(work, SHORTFORM_MACLOCK_BIN);
+    commandImpl('clang', ['-O2', '-Wall', '-Wextra', '-Werror', '-mmacosx-version-min=12.0', '-arch', archName, '-o', built, sourceFile]);
+    regularFile(built, 'maclock binary');
+    if (process.platform !== 'win32') fs.chmodSync(built, 0o755);
+    assert(String(commandImpl('lipo', ['-archs', built])).trim() === archName, 'Shortform maclock CPU architecture differs from the build target');
+    const foreign = verifyMacBinaryDependencies(built, { run: commandImpl });
+    assert(foreign.length === 0, 'Shortform maclock must link only system libraries: ' + foreign.join(', '));
+    if (releaseMode === true) {
+      commandImpl('codesign', ['--force', '--sign', identity, '--options', 'runtime', '--timestamp', built]);
+      commandImpl('codesign', developerIdVerifyArgs(built));
+      const signed = checkDeveloperIdDisplay(commandImpl('codesign', developerIdDisplayArgs(built, archName), { withStderr: true }), archName);
+      assert(signed.ok, 'Release shortform-maclock must be Developer ID + Hardened Runtime signed (' + signed.reason + ')');
+    } else {
+      commandImpl('codesign', ['--force', '--sign', '-', built]);
+      commandImpl('codesign', ['--verify', '--strict', '--verbose=2', built]);
+    }
+    // 완성본만 배타적으로 게시한다. 이미 있으면(동시 빌드가 먼저 게시) 덮어쓰지 않고 멈춘다
+    assert(commitExclusiveFile(built, binaryPath), 'Shortform maclock was already published to this directory (concurrent build)');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+  regularFile(binaryPath, 'maclock binary');
+  // 게시가 끝난 최종 자리의 바이트 해시로 실증하고, 그 사이 바이트가 바뀌지 않았는지 다시 본다
+  const sha256 = sha256File(binaryPath);
+  // B1: 실제 실증(기본 smokeTestShortformMaclock)은 빌드한 도우미를 이 호스트에서 실행한다. 실행할 수 없는 교차 빌드면 돌리지 않고 멈춘다
+  if (smokeImpl === smokeTestShortformMaclock) {
+    assert(canExecuteMaclockArch(hostArch, arch), 'Cannot execute darwin-' + arch + ' shortform-maclock smoke test on ' + hostArch + ' host; build on a native ' + arch + ' macOS host');
+  }
+  await smokeImpl(binaryPath, { sha256, maclockModule, commandImpl });
+  regularFile(binaryPath, 'maclock binary');
+  assert(sha256File(binaryPath) === sha256, 'Shortform maclock binary changed during the smoke test');
+  // 같은 폴더에서 겨루다 진 동시 빌드의 임시 폴더는 그 빌드가 스스로 치운다(도우미는 파일 하나만 골라 싣는다)
+  assert(fs.readdirSync(dir).filter(name => !name.startsWith(MACLOCK_WORK_PREFIX)).length === 1, 'Shortform maclock output directory must contain only the helper');
+  return { dir, binaryPath, sha256 };
+}
+function verifyDeliveredShortformMaclock({ resourcesDir, platform, sha256 } = {}) {
+  assert(platform === 'darwin', 'Shortform maclock is delivered on macOS only');
+  assert(SHA256_RE.test(sha256 || ''), 'Delivered shortform maclock has no sealed digest');
+  // GF5: Contents/Resources 자체가 외부 폴더를 가리키는 링크면 그 너머의 파일을 배달본으로 보지 않는다
+  realDirectory(resourcesDir, 'Delivered resources directory must be a real directory (not a link)');
+  const target = path.join(resourcesDir, SHORTFORM_MACLOCK_DIR);
+  const st = lstatOrNull(target);
+  assert(st, 'Delivered shortform maclock directory is missing');
+  assert(!st.isSymbolicLink() && st.isDirectory(), 'Delivered shortform maclock directory must be a real directory');
+  const names = fs.readdirSync(target).sort();
+  assert(names.length === 1 && names[0] === SHORTFORM_MACLOCK_BIN, 'Delivered shortform maclock directory must contain only the helper');
+  const file = path.join(target, SHORTFORM_MACLOCK_BIN);
+  const fst = regularFile(file, 'delivered maclock helper');
+  // GB3: 정확히 0o755(setuid · setgid · sticky · 그룹/타인 쓰기 거절). 폴더도 같다
+  if (process.platform !== 'win32') {
+    assert((st.mode & 0o7777) === 0o755, 'Delivered shortform maclock directory must be mode 0755');
+    assert((fst.mode & 0o7777) === 0o755, 'Delivered shortform maclock must be mode 0755');
+  }
+  assert(sha256File(file) === sha256, 'Delivered shortform maclock does not match runtime.json');
+  return { resourcesDir, target, binaryPath: file, sha256 };
+}
+function deliverShortformMaclock({ appOutDir, platform, productFilename = null, source } = {}) {
+  assert(platform === 'darwin', 'Shortform maclock is delivered on macOS only');
+  assert(source && typeof source.binaryPath === 'string' && SHA256_RE.test(source.sha256 || ''), 'Verified shortform maclock source missing');
+  regularFile(source.binaryPath, 'maclock binary');
+  const bytes = fs.readFileSync(source.binaryPath);
+  assert(sha256Buffer(bytes) === source.sha256, 'Shortform maclock changed after it was built');
+  const resourcesDir = shortformResourcesDir(appOutDir, platform, productFilename);
+  const target = path.join(resourcesDir, SHORTFORM_MACLOCK_DIR);
+  sfNoLinkedComponents(appOutDir, target);
+  const existing = lstatOrNull(target);
+  if (existing) {
+    assert(!existing.isSymbolicLink() && existing.isDirectory(), 'Delivered shortform maclock directory must be a real directory');
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+  fs.mkdirSync(target, { recursive: true });
+  if (process.platform !== 'win32') fs.chmodSync(target, 0o755);
+  sfNoLinkedComponents(appOutDir, target);
+  const file = path.join(target, SHORTFORM_MACLOCK_BIN);
+  fs.writeFileSync(file, bytes, { mode: 0o755, flag: 'wx' });
+  if (process.platform !== 'win32') fs.chmodSync(file, 0o755);
+  return verifyDeliveredShortformMaclock({ resourcesDir, platform, sha256: source.sha256 });
 }
 
 // ── CLI ──
@@ -770,7 +1100,7 @@ async function runShortformFfmpegCli(argv = process.argv.slice(2), { downloader 
     assertStageDestinationReady(out);
     assert(pin, 'No pinned shortform FFmpeg archive for this target');
     // 임시 폴더를 만들기 전에 아카이브 해시 · ZIP 무결성부터 확인해 실패 시 폴더 생성 · 정리 자체를 없앤다
-    readPinnedFfmpegArchiveEntries(archivePath, pin);
+    readPinnedFfmpegArchiveEntries(archivePath, pin, { platform });
     const bundle = await stageInto(out, tempDir => {
       stageAndVerify(archivePath, tempDir);
       return finalDir => resolveShortformFfmpegBundle({ platform, arch, dir: finalDir, required: true, pins: target.pins, version: target.version, archivePath });
@@ -785,7 +1115,7 @@ async function runShortformFfmpegCli(argv = process.argv.slice(2), { downloader 
   const archiveDir = ownTemp ? fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'shortform-ffmpeg-archive-')) : path.resolve(options.archiveDir);
   // R4 GA2/GA4: --archive-dir 생략 시 만든 임시 아카이브 폴더도 삭제 시점 객체 동일성을 보장할 수 없어 경로 기반 삭제를 하지 않는다
   const { archivePath } = await obtainPinnedShortformFfmpegArchive({ pin, archiveDir, downloader });
-  readPinnedFfmpegArchiveEntries(archivePath, pin);
+  readPinnedFfmpegArchiveEntries(archivePath, pin, { platform });
   const bundle = await stageInto(out, tempDir => {
     stageAndVerify(archivePath, tempDir);
     return finalDir => resolveShortformFfmpegBundle({ platform, arch, dir: finalDir, required: true, pins: target.pins, version: target.version, archivePath });
@@ -798,8 +1128,24 @@ if (require.main === module) {
 }
 
 module.exports = {
+  SHORTFORM_FFMPEG_MAC_SIGN_IGNORE,
+  SHORTFORM_MACLOCK_MAC_SIGN_IGNORE,
   loadShortformFfmpegPins,
   isShortformFfmpegTarget,
+  compileShortformMaclock,
+  canExecuteMaclockArch,
+  loadShortformMaclockModule,
+  smokeTestShortformMaclock,
+  deliverShortformMaclock,
+  verifyDeliveredShortformMaclock,
+  foreignDylibs,
+  parseMacRpaths,
+  verifyMacBinaryDependencies,
+  DEVELOPER_ID_REQUIREMENT,
+  developerIdVerifyArgs,
+  developerIdDisplayArgs,
+  checkDeveloperIdDisplay,
+  shortformResourcesDir,
   readPinnedFfmpegArchiveEntries,
   stageBundledShortformFfmpeg,
   resolveShortformFfmpegBundle,

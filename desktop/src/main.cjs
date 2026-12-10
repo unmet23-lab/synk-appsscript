@@ -905,6 +905,10 @@ function solioShortformFfmpeg(){const base=app.isPackaged?path.join(process.reso
   if(app.isPackaged){let sealed=null;try{sealed=JSON.parse(fs.readFileSync(path.join(app.getAppPath(),'runtime.json'),'utf8'))?.shortformFfmpeg;}catch{sealed=null;}if(sealed&&typeof sealed==='object'){pins={ffmpeg:sealed.ffmpegSha256,ffprobe:sealed.ffprobeSha256};licenses=Array.isArray(sealed.licenses)?sealed.licenses:[];}}
   else{let pin=null;try{pin=JSON.parse(fs.readFileSync(path.join(base,'pin.json'),'utf8'));}catch{pin=null;}if(pin&&typeof pin==='object'){pins={ffmpeg:pin.ffmpeg,ffprobe:pin.ffprobe};licenses=Array.isArray(pin.licenses)?pin.licenses:[];}}
   return {ffmpegPath:path.join(base,'ffmpeg'+exe),ffprobePath:path.join(base,'ffprobe'+exe),pins,licenses:licenses.filter(x=>x==='LGPL'||x==='GPL'),systemRoot:process.env.SystemRoot||null};}
+// macOS 2단계: 내보내기 불변 잠금 도우미(resources/shortform-maclock/shortform-maclock)는 서명된 runtime.json의 shortformMaclockSha256 봉인값과 같을 때만 띄운다.
+// macOS가 아니거나 개발본 · 봉인값이 없으면 null(잠금 없음 → 내보내기는 EXPORT_LOCK_UNSUPPORTED로 멈춘다)
+function solioShortformMaclock(){if(process.platform!=='darwin'||!app.isPackaged)return null;let sealed=null;try{sealed=JSON.parse(fs.readFileSync(path.join(app.getAppPath(),'runtime.json'),'utf8'))?.shortformMaclockSha256;}catch{sealed=null;}
+  if(typeof sealed!=='string'||!/^[a-f0-9]{64}$/.test(sealed))return null;return {binaryPath:path.join(process.resourcesPath,'shortform-maclock','shortform-maclock'),expectedSha256:sealed};}
 const SOLIO_SHORTFORM_COPY_SCHEMA={type:'object',additionalProperties:false,required:['captions'],properties:{captions:{type:'array',maxItems:6,items:{type:'string'}}}};
 /* 선택형 AI 문구 다듬기: 가게 글(소개 · 가게명 · 사실)만 writer 차례로 보낸다. 그림은 보내지 않는다 */
 async function solioShortformAiCopy(account,{brief,brandName,facts,preset,count}){
@@ -920,6 +924,7 @@ function solioShortform(){return solioShortformService??=require('./solio-shortf
     open:async({filters})=>{if(!window||window.isDestroyed())return null;const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters});const f=r&&!r.canceled&&Array.isArray(r.filePaths)?r.filePaths[0]:null;return typeof f==='string'&&path.isAbsolute(f)?f:null;},
     save:async({defaultName,kind})=>{if(!window||window.isDestroyed())return null;const r=await dialog.showSaveDialog(window,{defaultPath:defaultName,filters:kind==='draft'?[{name:'JSON',extensions:['json']}]:[{name:'MP4',extensions:['mp4']}]});return r&&!r.canceled&&typeof r.filePath==='string'&&path.isAbsolute(r.filePath)?r.filePath:null;}},
   ffmpeg:solioShortformFfmpeg(),
+  maclock:solioShortformMaclock(),
   onProgress:p=>sendDesktop('synk:solio-shortform-progress',p,writeGuard.current()?.key??null)});}
 const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe'];
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}

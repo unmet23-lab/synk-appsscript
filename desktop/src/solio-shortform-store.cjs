@@ -156,10 +156,10 @@ function checkDeclaration(kind, d, at) {
 const aiYes = a => a?.declaration?.aiGenerated !== 'no';
 const realisticYes = a => a?.kind !== 'bgm' && aiYes(a) && (a.declaration?.realistic !== 'no' || a.declaration?.assetStyle === 'realistic_ai_synthetic' || a.declaration?.containsHumanFace === true);
 
-/* 경로 a가 b 안(또는 같은 곳)인지(Windows는 대소문자를 보지 않는다) */
+/* 경로 a가 b 안(또는 같은 곳)인지(Windows는 대소문자를 보지 않는다). 한글 이름은 NFD(macOS F_GETPATH · HFS+)와 NFC가 섞여 들어오므로 NFC로 맞춰 본다 */
 const insideOf = (parent, child) => {
   if (!parent || !child) return false;
-  const norm = p => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+  const norm = p => { const r = path.resolve(p).normalize('NFC'); return process.platform === 'win32' ? r.toLowerCase() : r; };
   const a = norm(parent), b = norm(child);
   return b === a || b.startsWith(a.endsWith(path.sep) ? a : a + path.sep);
 };
@@ -172,8 +172,88 @@ const segmentDigest = seg => sha256(String(seg).normalize('NFC').toLowerCase());
 /* 저장소 목록을 읽지 못해도 늘 막는 두 관리 폴더(위 지문 두 개와 같은 이름. 지문 대조는 대소문자 변형 · 추가 지문용) */
 const REPO_MANAGED = Object.freeze(['docs', 'tools'].filter(n => MANAGED_SEGMENT_DIGESTS.has(segmentDigest(n))));
 
+/* 내보내기 저널(영상 export-journal.json · 초안 draft-export-journal.json) 이름 */
+const JOURNAL_FILE = 'export-journal.json';
+const DRAFT_JOURNAL_FILE = 'draft-export-journal.json';
+const LOCK_KEYS = Object.freeze(['mp4Locked', 'manifestLocked', 'draftLocked']);
+/* 잠근 직후 ctime(도우미가 돌려준 초 · 나노초 십진 문자열) */
+const CTIME_SEC = /^-?(?:0|[1-9]\d{0,18})$/;
+const CTIME_NSEC = /^(?:0|[1-9]\d{0,8})$/;
+/* 부모 폴더 볼륨 번호(십진 문자열) */
+const PARENT_DEV = /^(?:0|[1-9]\d{0,19})$/;
+/* 잠금 해제 대조용 식별값: { dev, ino, ctimeSec, ctimeNsec } + (온전하면) { parentDev, parentIno }.
+   넷(dev · ino · 잠근 직후 ctime 초 · 나노초) 가운데 하나라도 없거나 꼴이 틀리면 null이다(dev · ino만으로는 풀지 않는다:
+   사용자가 Finder에서 같은 파일에 새로 건 잠금과 구별할 수 없다) */
+function lockStatOf(stat) {
+  const id = identityOf(stat);
+  if (!id || id.ctimeSec === undefined) return null;
+  return id;
+}
+/* 기록 보존용 식별값: dev · ino가 온전하면 { dev, ino } + 온전한 ctime · 부모 칸을 덧붙인다(해제 판단에는 lockStatOf만 쓴다) */
+function identityOf(stat) {
+  if (!isObj(stat) || stat.dev === undefined || stat.dev === null || stat.ino === undefined || stat.ino === null) return null;
+  const dev = String(stat.dev), ino = String(stat.ino);
+  if (!PARENT_DEV.test(dev) || !PARENT_DEV.test(ino)) return null;
+  const out = {dev, ino};
+  if (typeof stat.ctimeSec === 'string' && typeof stat.ctimeNsec === 'string' && CTIME_SEC.test(stat.ctimeSec) && CTIME_NSEC.test(stat.ctimeNsec)) {
+    out.ctimeSec = stat.ctimeSec; out.ctimeNsec = stat.ctimeNsec;
+  }
+  if (stat.parentDev !== undefined && stat.parentDev !== null && PARENT_DEV.test(String(stat.parentDev))) out.parentDev = String(stat.parentDev);
+  if (stat.parentIno !== undefined && stat.parentIno !== null && PARENT_DEV.test(String(stat.parentIno))) out.parentIno = String(stat.parentIno);
+  return out;
+}
+/* 잠금 쓰기 답(writeFromFileAndSync · writeBytesAndSync)의 ctime을 저널 식별값에 덧붙인다(없으면 그대로) */
+function withLockCtime(stat, reply) {
+  if (!isObj(stat) || !isObj(reply) || typeof reply.ctimeSec !== 'string' || typeof reply.ctimeNsec !== 'string' ||
+    !CTIME_SEC.test(reply.ctimeSec) || !CTIME_NSEC.test(reply.ctimeNsec)) return stat;
+  return {...stat, ctimeSec: reply.ctimeSec, ctimeNsec: reply.ctimeNsec};
+}
+/* 도우미가 파일을 찾은 그 부모 폴더가 원래 그 볼륨의 그 폴더인지: 도우미가 열린 부모 핸들에서 바로 읽어 답에 실은
+   parentDev · parentIno를 저널의 값과 대조한다(여기서 경로로 다시 조회하면 그 사이 폴더가 바뀌어 돌아온 것을 놓친다).
+   저널에 parentDev가 없으면 파일의 dev(같은 볼륨)를, parentIno가 없으면 폴더 번호 대조를 건너뛴다.
+   답에 두 칸이 없거나(부모 폴더가 없음) 다르면 true(확정하지 않고 보류) */
+function parentMismatch(reply, stat) {
+  if (reply.parentDev === undefined || reply.parentDev === null || reply.parentIno === undefined || reply.parentIno === null) return true;
+  const wantDev = stat.parentDev ?? stat.dev;
+  if (devKey(reply.parentDev) === '' || devKey(reply.parentDev) !== devKey(wantDev)) return true;
+  return stat.parentIno !== undefined && devKey(reply.parentIno) !== devKey(stat.parentIno);
+}
+/**
+ * 크래시 · 실패로 남았을 수 있는 macOS 불변 플래그를 (dev, ino)와 잠근 직후 ctime이 모두 같은 고객 파일에서만 풀고, 「확정 끝」인지 판정한다.
+ * 사용자가 Finder에서 다시 건 잠금(ctime이 바뀜)은 풀지 않는다(IDENTITY_MISMATCH).
+ * 식별값에 ctime이 없거나 손상됐으면(잠근 직후 저널을 적기 전에 멈춘 경우 등) 도우미를 부르지 않는다: 그 자리의 잠금이
+ *   우리 것인지 사용자 것인지 가릴 수 없으므로 건드리지 않고 { resolved: true, skippedMissingCtime: true, lockMayRemain: true }다.
+ * resolved: true  — 풀었음(cleared) · 이미 풀려 있음 · 같은 볼륨 같은 폴더 안의 다른 파일(IDENTITY_MISMATCH) · 같은 폴더에서 파일이 없음(지워짐)
+ * resolved: false — 권한 · 입출력 · 시간 초과 · 도우미 불가 등 실패, 또는 ENOENT · IDENTITY_MISMATCH인데 도우미 답에 부모 폴더 값이 없거나
+ *                   다른 볼륨 · 다른 폴더(같은 이름의 다른 외장 드라이브 · 같은 이름으로 새로 만든 폴더: VOLUME_MISSING):
+ *                   저널 · 재시도 기록을 지키고 나중에 다시 푼다
+ */
+async function tryUnlockFile(unlock, file, stat) {
+  const id = lockStatOf(stat);
+  if (!id) return {resolved: true, skippedMissingCtime: true, lockMayRemain: true};
+  let r;
+  try { r = await unlock(file, id); } catch (e) { return {resolved: false, code: e?.code || 'EIO'}; }
+  if (!r || r.ok !== true) return {resolved: false, code: (r && r.code) || 'EIO'};
+  if (r.reason === 'ENOENT' || r.reason === 'IDENTITY_MISMATCH') {
+    if (parentMismatch(r, id)) return {resolved: false, code: 'VOLUME_MISSING'};
+    return {resolved: true, reason: r.reason};
+  }
+  return {resolved: true, cleared: r.cleared === true, ...(typeof r.reason === 'string' ? {reason: r.reason} : {})};
+}
+/* 저널이 가리키는 잠금 해제 대상: *Locked === true가 명시된 항목뿐이다.
+   *Locked 불리언이 없는 옛 저널 · committed인데 true가 아닌 항목은 사용자가 직접 건 잠금일 수 있으니 절대 풀지 않는다 */
+function lockTargetsOf(j) {
+  if (!isObj(j)) return [];
+  const out = [];
+  for (const [file, stat, key] of [[j.mp4Path, j.mp4Stat, 'mp4Locked'], [j.manifestPath, j.manifestStat, 'manifestLocked'], [j.draftPath, j.draftStat, 'draftLocked']]) {
+    if (typeof file !== 'string' || !path.isAbsolute(file) || !isObj(stat)) continue;
+    if (j[key] === true) out.push({file, stat, key});
+  }
+  return out;
+}
+
 function createShortformStore({userData, getAuthState = null, io = fsp, syncIo = null, now = Date.now, appRoot = null, repoRoot = null,
-  limits = {}, hooks = {}, managedDigests = null} = {}) {
+  limits = {}, hooks = {}, managedDigests = null, clearImmutable: defaultClearImmutable = null} = {}) {
   if (typeof userData !== 'string' || !path.isAbsolute(userData)) throw new TypeError('userData must be absolute');
   const login = getAuthState ? createLogin(getAuthState) : null;
   const line = createLine();
@@ -351,6 +431,23 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   const emptyIndex = () => ({v: 1, rev: 0, assets: [], runs: [], openedEvents: [], exportedEvents: [], countedRunIds: [], requests: [], unfinishedExportNotices: [], orphanFiles: []});
   /* orphanFiles는 「<종류 폴더>/<자산 번호>.<확장자>」 꼴만 남기고 겹침을 없앤다 */
   const cleanOrphanFiles = list => [...new Set((Array.isArray(list) ? list : []).filter(n => typeof n === 'string' && ORPHAN_FILE.test(n)))];
+  /* 풀지 못한 잠금 기록(pendingUnlocks, 선택 필드): { path, stat: { dev, ino, ctimeSec?, ctimeNsec?, parentDev? }, since, committed }.
+     committed: 확정까지 끝난 내보내기(committed 영상 · draftCommitted 초안)에서 옮긴 완성본이면 true, 미완성 저장에서 옮긴 것이면 false.
+     같은 경로 · 같은 (dev, ino)는 하나로 줄이되(뒤 항목의 식별값, 앞 항목의 since, 어느 한쪽이라도 완성본이면 완성본), 개수로 잘라 버리지 않는다 */
+  const pendingKey = (p, st) => noticeKey(p) + '\u0000' + devKey(st.dev) + ':' + devKey(st.ino);
+  function cleanPendingUnlocks(list) {
+    const picked = new Map();
+    for (const it of Array.isArray(list) ? list : []) {
+      if (!isObj(it) || typeof it.path !== 'string' || !path.isAbsolute(it.path)) continue;
+      const st = identityOf(it.stat);
+      if (!st || devKey(st.dev) === '' || devKey(st.ino) === '') continue;
+      const key = pendingKey(it.path, st);
+      const had = picked.get(key);
+      const since = Number.isFinite(had?.since) ? had.since : Number.isFinite(it.since) ? it.since : now();
+      picked.set(key, {path: it.path, stat: st, since, committed: had?.committed === true || it.committed === true});
+    }
+    return [...picked.values()];
+  }
   /* 원장 파일이 없으면 null(빈 원장과 구별해야 하는 고아 회수용) */
   async function readIndexOrNull(hash, storeId) {
     const v = await readJson(storeSegs(hash, storeId), 'index.json', MAX_INDEX_BYTES);
@@ -375,11 +472,18 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     out.requests = out.requests.filter(r => isObj(r) && typeof r.key === 'string').slice(-100);
     // 보존 후보는 개수로 잘라 버리지 않는다(지우기 · 안내 확인 경로에서만 줄어든다)
     out.unfinishedExportNotices = out.unfinishedExportNotices.filter(n => isObj(n) && typeof n.path === 'string' && path.isAbsolute(n.path));
+    if (v.pendingUnlocks !== undefined && !Array.isArray(v.pendingUnlocks)) throw fail('BROKEN');
+    const pending = cleanPendingUnlocks(v.pendingUnlocks);
+    if (pending.length) out.pendingUnlocks = pending;
     return out;
   }
   async function writeIndex(hash, storeId, index, guard = () => {}) {
     if (typeof hooks.beforeIndexWrite === 'function') { const c = hooks.beforeIndexWrite({hash, storeId, index}); if (typeof c === 'string') throw fail(c); }
     index.orphanFiles = cleanOrphanFiles(index.orphanFiles);
+    if (index.pendingUnlocks !== undefined) {
+      index.pendingUnlocks = cleanPendingUnlocks(index.pendingUnlocks);
+      if (!index.pendingUnlocks.length) delete index.pendingUnlocks;
+    }
     let text = JSON.stringify(index);
     while (Buffer.byteLength(text, 'utf8') > MAX_INDEX_BYTES && index.requests.length) { index.requests.splice(0, Math.ceil(index.requests.length / 4)); text = JSON.stringify(index); }
     if (Buffer.byteLength(text, 'utf8') > MAX_INDEX_BYTES) throw fail('STORAGE');
@@ -598,25 +702,36 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   const lstatExternal = (p, o) => (typeof hooks.lstatExternal === 'function' ? hooks.lstatExternal(p, o) : io.lstat(p, o));
   const noticeKey = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
   const retryName = p => { const ext = path.extname(p), base = path.basename(p, ext); return base + '-다시저장' + ext; };
+  /* 공지 행 · 보존 후보에 실린 「잠금이 남았을 수 있음」 표시 */
+  const lockNoticeOf = c => (c?.lockMayRemain === true ? {lockMayRemain: true, unlockPendingReason: typeof c.lockCode === 'string' && c.lockCode ? c.lockCode : 'LOCK_CTIME_MISSING'} : {});
+  const withLockNotice = (c, from) => ({...c, lockMayRemain: true, ...(typeof from.lockCode === 'string' ? {lockCode: from.lockCode} : {})});
+  /* 앞 항목의 잠금 표시를 새 항목이 이어받아야 하는지: 같은 파일이거나 어느 쪽이 식별값을 모를 때(다른 파일로 바뀐 것이 확실할 때만 버린다) */
+  const keepsLockNotice = (had, next) => had?.lockMayRemain === true && next.lockMayRemain !== true && (!isObj(had.stat) || !isObj(next.stat) || sameDevIno(had.stat, next.stat));
   async function classifyCandidates(list) {
     // 같은 경로(정규화 · win32 대소문자 무시)는 나중 항목(최신 stat)이 이기되, 있던 created:true를 나중 created:false가 덮지 못한다
+    // 잠금이 남았을 수 있다는 표시(lockMayRemain)는 같은 파일의 항목끼리 합쳐 사라지지 않게 한다
     const picked = new Map(), out = [];
     for (const c of Array.isArray(list) ? list : []) {
       if (!isObj(c) || typeof c.path !== 'string' || !path.isAbsolute(c.path)) continue;
       const key = noticeKey(c.path);
       const had = picked.get(key);
-      if (had && had.created === true && c.created !== true) continue;
-      picked.set(key, c);
+      if (had && had.created === true && c.created !== true) { if (c.lockMayRemain === true && had.lockMayRemain !== true) picked.set(key, withLockNotice(had, c)); continue; }
+      picked.set(key, keepsLockNotice(had, c) ? withLockNotice(c, had) : c);
     }
     for (const c of picked.values()) {
       let st;
       try { st = await lstatExternal(c.path, {bigint: true}); } catch (e) {
         if (e?.code === 'ENOENT') continue;
-        out.push({path: c.path, classification: 'ownership_unconfirmed', suggestedName: retryName(c.path)});
+        out.push({path: c.path, classification: 'ownership_unconfirmed', suggestedName: retryName(c.path), ...lockNoticeOf(c)});
         continue;
       }
       const confirmed = c.created === true && isObj(c.stat) && st.isFile() && !st.isSymbolicLink() && sameDevIno({dev: String(st.dev), ino: String(st.ino)}, c.stat);
-      out.push({path: c.path, classification: confirmed ? 'confirmed_incomplete_artifact' : 'ownership_unconfirmed', suggestedName: retryName(c.path)});
+      // 확정까지 끝난 완성본(completed)은 잠금 안내만을 위한 항목이다: 같은 파일이면 완성본으로 알리고, 다른 파일로 바뀌었으면 안내하지 않는다
+      if (c.completed === true) {
+        if (confirmed) out.push({path: c.path, classification: 'exported_completed_lock_pending', ...lockNoticeOf({...c, lockMayRemain: true})});
+        continue;
+      }
+      out.push({path: c.path, classification: confirmed ? 'confirmed_incomplete_artifact' : 'ownership_unconfirmed', suggestedName: retryName(c.path), ...lockNoticeOf(c)});
     }
     return out;
   }
@@ -629,16 +744,29 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     if (typeof j.draftPath === 'string') out.push({path: j.draftPath, created: j.draftCreated === true, stat: isObj(j.draftStat) ? {dev: String(j.draftStat.dev), ino: String(j.draftStat.ino)} : null});
     return out;
   }
+  /* 잠금을 자동으로 풀지 못하고 넘어간 파일(lockMayRemain: [{ path, code }])의 표시를 후보에 단다 */
+  function flagLockNotices(cands, lockMayRemain) {
+    const codes = new Map(lockMayRemain.map(x => [noticeKey(x.path), x.code]));
+    return cands.map(c => (codes.has(noticeKey(c.path)) ? {...c, lockMayRemain: true, lockCode: codes.get(noticeKey(c.path))} : c));
+  }
+  /* 잠금 표시가 달린 안내 후보만. completed면 확정까지 끝난 완성본이라 미완성으로 안내하지 않는다 */
+  const lockNoticesOf = (cands, {completed = false} = {}) => cands.filter(c => c.lockMayRemain === true).map(c => ({...c, ...(completed ? {completed: true} : {})}));
   /* 같은 경로(win32는 대소문자 무시)는 최신 항목으로 바꾼다. 만들었는지 확인 못 한 항목(created: false)도 「소유 미확인」 안내로 남기되,
-     있던 created: true 항목은 덮지 않는다. 새 created: true는 있던 created: false를 바꾼다 */
+     있던 created: true 항목은 덮지 않는다. 새 created: true는 있던 created: false를 바꾼다.
+     잠금을 풀지 못하고 넘어간 표시(lockMayRemain)는 같은 파일인 동안 새 항목으로 바뀌어도 남긴다 */
   const mergeNotices = (index, list) => {
     for (const c of Array.isArray(list) ? list : []) {
       if (!isObj(c) || typeof c.path !== 'string' || !path.isAbsolute(c.path)) continue;
       const key = noticeKey(c.path);
       const created = c.created === true;
-      const row = {path: c.path, created, stat: created && isObj(c.stat) ? {dev: String(c.stat.dev), ino: String(c.stat.ino)} : null, at: now()};
+      const row = {path: c.path, created, stat: created && isObj(c.stat) ? {dev: String(c.stat.dev), ino: String(c.stat.ino)} : null, at: now(),
+        ...(c.lockMayRemain === true ? {lockMayRemain: true, ...(typeof c.lockCode === 'string' ? {lockCode: c.lockCode} : {})} : {}), ...(c.completed === true ? {completed: true} : {})};
       const i = index.unfinishedExportNotices.findIndex(n => noticeKey(n.path) === key);
-      if (i >= 0) { if (index.unfinishedExportNotices[i].created === true && !created) continue; index.unfinishedExportNotices[i] = row; }
+      if (i >= 0) {
+        const had = index.unfinishedExportNotices[i];
+        if (had.created === true && !created) { if (row.lockMayRemain === true && had.lockMayRemain !== true) index.unfinishedExportNotices[i] = withLockNotice(had, row); continue; }
+        index.unfinishedExportNotices[i] = keepsLockNotice(had, row) ? withLockNotice(row, had) : row;
+      }
       else index.unfinishedExportNotices.push(row);
     }
   };
@@ -648,57 +776,256 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   /* 없으면 null, 내용이 깨졌으면(JSON · 크기 · 모양) { broken: true }. 일시 IO 오류(EACCES · EBUSY · EPERM 등)는 그대로 던진다(정상 저널을 지우지 않게) */
   async function readJournal(hash, storeId, runId) {
     let j;
-    try { j = await readJson(runSegs(hash, storeId, runId), 'export-journal.json', MAX_JOURNAL_BYTES); } catch (e) {
+    try { j = await readJson(runSegs(hash, storeId, runId), JOURNAL_FILE, MAX_JOURNAL_BYTES); } catch (e) {
       if (e?.code === 'BROKEN') return {broken: true};
       throw e;
     }
     if (!j) return null;
-    if (!['staging', 'committed'].includes(j.phase)) return {broken: true};
+    // closing(macOS): 검증은 끝났고 닫는 중이다. 닫기가 성공했는지 모르므로 복구는 staging과 같게(미완성 안내 + 남은 잠금 해제) 다룬다
+    if (!['staging', 'closing', 'committed'].includes(j.phase)) return {broken: true};
     // committed는 원장에 내보냄 완료로 반영할 근거(두 해시 · 확정 시각)가 모두 있어야 한다
     if (j.phase === 'committed' && !(typeof j.mp4Sha256 === 'string' && SHA.test(j.mp4Sha256) && typeof j.manifestSha256 === 'string' && SHA.test(j.manifestSha256) &&
       Number.isFinite(j.committedAt))) return {broken: true};
     return j;
   }
+  /* 성능 측정 초안 저널(draft-export-journal.json). 모양은 readJournal과 같다(phase: 'draft') */
+  async function readDraftJournal(hash, storeId, runId) {
+    let j;
+    try { j = await readJson(runSegs(hash, storeId, runId), DRAFT_JOURNAL_FILE, MAX_JOURNAL_BYTES); } catch (e) {
+      if (e?.code === 'BROKEN') return {broken: true};
+      throw e;
+    }
+    if (!j) return null;
+    if (j.phase !== 'draft' || typeof j.draftPath !== 'string' || !path.isAbsolute(j.draftPath)) return {broken: true};
+    return j;
+  }
+  /* 저널의 잠금 대상(*Locked === true)을 풀어 본다. 확정된 것만 *Locked = false로 바꾸고, 하나라도 미확정이면 pending.
+     풀기 직전마다 authorize()(비동기 · 선택: 지금 로그인과 부서 권한을 다시 읽어 없으면 던진다)와 guard()로 로그인 · 지움 세대를
+     다시 본다(도중에 로그아웃 · 권한 회수 · 통째 삭제가 끼어들면 남은 파일은 건드리지 않고 멈춘다).
+     풀 수단(unlock)이 없는데 해제 대상이 있으면 지우지 않고 pending으로 저널을 지킨다(대상이 없는 Windows 저널은 영향 없음).
+     잠근 직후 ctime이 없어 건드리지 않은 대상(skippedMissingCtime)은 lockMayRemain 목록으로 알린다 */
+  async function unlockJournalFiles(j, unlock, guard = () => {}, authorize = null) {
+    let pending = false, changed = false;
+    const targets = lockTargetsOf(j);
+    const lockMayRemain = [];
+    if (typeof unlock !== 'function') return targets.length > 0 ? {pending: true, changed: false, lockMayRemain} : {pending, changed, lockMayRemain};
+    for (const t of targets) {
+      if (authorize) await authorize();
+      guard();
+      const r = await tryUnlockFile(unlock, t.file, t.stat);
+      if (r.resolved) {
+        if (j[t.key] !== false) { j[t.key] = false; changed = true; }
+        if (r.skippedMissingCtime) lockMayRemain.push({path: t.file, code: 'LOCK_CTIME_MISSING'});
+      } else pending = true;
+    }
+    return {pending, changed, lockMayRemain};
+  }
+  const stripBroken = j => { const {broken, ...rest} = j; return rest; };
   /* committed: index.json에만 exportedEvents(runId당 1회, 처음 committedAt)와 내보냄 완료 해시 쌍을 반영한 뒤 저널 · 스테이지를 지운다.
      원장 쓰기가 실패하면 저널을 그대로 두고 EXPORT_COMMITTED_METRICS_PENDING.
-     staging: 고객 파일은 지우지 않고 후보를 notices(또는 collect)로 옮긴 뒤 저널 · 스테이지를 지운다 */
-  async function recoverJournalLocked(hash, storeId, runId, {index, guard = () => {}, collect = null, skipLive = null} = {}) {
+     staging · closing: 고객 파일은 지우지 않고 후보를 notices(또는 collect)로 옮긴 뒤 저널 · 스테이지를 지운다.
+     clearImmutable(macOS): 저널을 정리하기 전에, 저널이 잠갔다고 적은 파일(*Locked === true)의 UF_IMMUTABLE을 (dev, ino, ctimeSec, ctimeNsec)
+     4항목이 정확히 같은 고객 파일에서만 푼다(지우지 않는다). ctime이 없어 건너뛴 파일은 안내 행에 lockMayRemain: true로 남긴다.
+     authorize(선택, 비동기): 살아 있지 않은 저널을 찾았을 때와 파일 하나를 풀기 직전마다 불러 권한이 없으면 던지게 한다. 하나라도 풀었는지 확정하지 못하면(권한 · 볼륨 분리 등) 원장 반영 · 안내 병합만 끝내고
+     그 사실(metricsRecorded · noticesMerged)과 남은 *Locked를 저널에 적어 보존한 채 { state: 'unlock_pending' }를 돌려준다.
+     주지 않으면(undefined) 가게 저장소를 만들 때 받은 기본값을 쓴다 */
+  async function recoverJournalLocked(hash, storeId, runId, {index, guard = () => {}, authorize = null, collect = null, skipLive = null, clearImmutable = undefined} = {}) {
     const j = await readJournal(hash, storeId, runId);
     if (!j) return {state: 'none'};
     if (skipLive && skipLive(j)) return {state: 'live'};
-    if (j.broken) { guard(); await removeFile(runSegs(hash, storeId, runId), 'export-journal.json'); await removeTree([...runSegs(hash, storeId, runId), 'export-stage']); return {state: 'broken'}; }
+    if (authorize) await authorize();
+    if (j.broken) { guard(); await removeFile(runSegs(hash, storeId, runId), JOURNAL_FILE); await removeTree([...runSegs(hash, storeId, runId), 'export-stage']); return {state: 'broken'}; }
+    const unlock = clearImmutable === undefined ? defaultClearImmutable : clearImmutable;
+    const {pending, lockMayRemain} = await unlockJournalFiles(j, unlock, guard, authorize);
+    const mayRemain = lockMayRemain.length ? {lockMayRemain} : {};
+    const keep = async () => {
+      guard();
+      await writeAtomic(runSegs(hash, storeId, runId), JOURNAL_FILE, JSON.stringify(stripBroken(j)), guard);
+    };
     if (j.phase === 'committed') {
-      const idx = index || await readIndex(hash, storeId);
-      recordExported(idx, {runId, at: Number.isFinite(j.committedAt) ? j.committedAt : now()});
-      const row = idx.runs.find(r => r.runId === runId);
-      if (row && SHA.test(j.mp4Sha256 || '') && SHA.test(j.manifestSha256 || '')) { row.exportedMp4Sha256 = j.mp4Sha256; row.exportedManifestSha256 = j.manifestSha256; }
-      try { await writeIndex(hash, storeId, idx, guard); } catch (e) {
-        if (['SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code)) throw e;
-        throw fail('EXPORT_COMMITTED_METRICS_PENDING');
+      let idx = index || null;
+      if (j.metricsRecorded !== true || lockMayRemain.length) {
+        idx = idx || await readIndex(hash, storeId);
+        if (j.metricsRecorded !== true) {
+          recordExported(idx, {runId, at: Number.isFinite(j.committedAt) ? j.committedAt : now()});
+          const row = idx.runs.find(r => r.runId === runId);
+          if (row && SHA.test(j.mp4Sha256 || '') && SHA.test(j.manifestSha256 || '')) { row.exportedMp4Sha256 = j.mp4Sha256; row.exportedManifestSha256 = j.manifestSha256; }
+        }
+        mergeNotices(idx, lockNoticesOf(flagLockNotices(journalCandidates(j), lockMayRemain), {completed: true}));
+        try { await writeIndex(hash, storeId, idx, guard); } catch (e) {
+          if (['SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code)) throw e;
+          throw fail('EXPORT_COMMITTED_METRICS_PENDING');
+        }
       }
       guard();
       await removeTree([...runSegs(hash, storeId, runId), 'export-stage']);
-      await removeFile(runSegs(hash, storeId, runId), 'export-journal.json');
-      return {state: 'committed', index: idx};
-    }
-    const cands = journalCandidates(j);
-    if (collect) collect.push(...cands);
-    else {
-      const idx = index || await readIndex(hash, storeId);
-      mergeNotices(idx, cands);
-      try { await writeIndex(hash, storeId, idx, guard); } catch (e) {
-        if (e?.code !== 'ENOSPC') throw e;
-        // 공간 부족: 저널은 그대로 두고 앱 안 사본(export-stage)부터 지워 자리를 만든 뒤 원장 쓰기를 한 번 더 한다
-        guard();
-        await removeTree([...runSegs(hash, storeId, runId), 'export-stage']);
-        await writeIndex(hash, storeId, idx, guard);
+      if (pending) {
+        j.metricsRecorded = true;
+        await keep();
+        return {state: 'unlock_pending', phase: 'committed', committed: true, ...(idx ? {index: idx} : {}), ...mayRemain};
       }
-      if (index && idx !== index) Object.assign(index, idx);
+      await removeFile(runSegs(hash, storeId, runId), JOURNAL_FILE);
+      return {state: 'committed', phase: 'committed', committed: true, ...(idx ? {index: idx} : {}), ...mayRemain};
+    }
+    const cands = flagLockNotices(journalCandidates(j), lockMayRemain);
+    let touched = null;
+    // 안내를 이미 병합했어도 이번에 새로 알게 된 「잠금이 남았을 수 있음」은 원장에 더한다
+    if (j.noticesMerged !== true || lockMayRemain.length) {
+      if (collect) collect.push(...cands);
+      else {
+        const idx = touched = index || await readIndex(hash, storeId);
+        mergeNotices(idx, j.noticesMerged !== true ? cands : lockNoticesOf(cands));
+        try { await writeIndex(hash, storeId, idx, guard); } catch (e) {
+          if (e?.code !== 'ENOSPC') throw e;
+          // 공간 부족: 저널은 그대로 두고 앱 안 사본(export-stage)부터 지워 자리를 만든 뒤 원장 쓰기를 한 번 더 한다
+          guard();
+          await removeTree([...runSegs(hash, storeId, runId), 'export-stage']);
+          await writeIndex(hash, storeId, idx, guard);
+        }
+        if (index && idx !== index) Object.assign(index, idx);
+      }
     }
     guard();
     await removeTree([...runSegs(hash, storeId, runId), 'export-stage']);
-    await removeFile(runSegs(hash, storeId, runId), 'export-journal.json');
-    return {state: 'staging', candidates: cands};
+    if (pending) {
+      // collect(통째 삭제의 수집)는 원장에 병합하지 않으므로 다음 복구가 다시 안내하게 둔다
+      if (!collect) j.noticesMerged = true;
+      await keep();
+      return {state: 'unlock_pending', phase: j.phase, candidates: cands, ...(touched ? {index: touched} : {}), ...mayRemain};
+    }
+    const dropJournal = () => removeFile(runSegs(hash, storeId, runId), JOURNAL_FILE);
+    if (collect) return {state: 'staging', phase: j.phase, candidates: cands, ...(touched ? {index: touched} : {}), ...mayRemain, dropJournal};
+    await dropJournal();
+    return {state: 'staging', phase: j.phase, candidates: cands, ...(touched ? {index: touched} : {}), ...mayRemain};
+  }
+  /* 초안 저널 복구: 잠갔다고 적은 초안 파일(draftLocked === true)의 불변 플래그를 풀고, 미완성 초안을 안내로 남긴 뒤 저널을 지운다.
+     해시 · 경로 식별값 · 잠금 확인 · 닫기까지 끝낸 초안(draftCommitted === true)은 정상 저장본이므로 미완성 안내 없이 잠금만 푼다.
+     닫는 중에 멈춘 초안(draftClosing)은 닫기 결과를 모르므로 미완성으로 안내한다.
+     풀었는지 확정하지 못하면 안내 병합만 끝내고(noticesMerged) 저널을 보존해 { state: 'unlock_pending' } */
+  async function recoverDraftJournalLocked(hash, storeId, runId, {index, guard = () => {}, authorize = null, collect = null, skipLive = null, clearImmutable = undefined} = {}) {
+    const j = await readDraftJournal(hash, storeId, runId);
+    if (!j) return {state: 'none'};
+    if (skipLive && skipLive(j)) return {state: 'live'};
+    if (authorize) await authorize();
+    if (j.broken) { guard(); await removeFile(runSegs(hash, storeId, runId), DRAFT_JOURNAL_FILE); return {state: 'broken'}; }
+    const unlock = clearImmutable === undefined ? defaultClearImmutable : clearImmutable;
+    const {pending, lockMayRemain} = await unlockJournalFiles(j, unlock, guard, authorize);
+    const mayRemain = lockMayRemain.length ? {lockMayRemain} : {};
+    const done = j.draftCommitted === true;
+    const all = flagLockNotices(journalCandidates({draftPath: j.draftPath, draftCreated: j.draftCreated, draftStat: j.draftStat}), lockMayRemain);
+    const cands = done ? [] : all;
+    // 완성된 초안도 잠금을 자동으로 풀지 못하고 넘어갔으면 그 사실만 완성본 안내로 남긴다
+    const merge = j.noticesMerged !== true && !done ? all : lockNoticesOf(all, {completed: done});
+    let touched = null;
+    if (merge.length) {
+      if (collect) collect.push(...merge);
+      else {
+        const idx = touched = index || await readIndex(hash, storeId);
+        mergeNotices(idx, merge);
+        await writeIndex(hash, storeId, idx, guard);
+        if (index && idx !== index) Object.assign(index, idx);
+      }
+    }
+    guard();
+    if (pending) {
+      if (!collect) j.noticesMerged = true;
+      await writeAtomic(runSegs(hash, storeId, runId), DRAFT_JOURNAL_FILE, JSON.stringify(stripBroken(j)), guard);
+      return {state: 'unlock_pending', phase: 'draft', candidates: cands, ...(done ? {committed: true} : {}), ...(touched ? {index: touched} : {}), ...mayRemain};
+    }
+    await removeFile(runSegs(hash, storeId, runId), DRAFT_JOURNAL_FILE);
+    return {state: 'draft', phase: 'draft', candidates: cands, ...(done ? {committed: true} : {}), ...(touched ? {index: touched} : {}), ...mayRemain};
+  }
+  /* 영상 · 초안 저널을 함께 복구한다. 어느 쪽이 있든 돌려주는 모양은 늘 같다:
+     { state, phase, candidates(영상 + 초안), committed, lockMayRemain(영상 + 초안), draft(초안 쪽 결과), index(마지막으로 갱신한 원장 또는 null) }.
+     state · phase · committed는 영상 저널이 있으면 영상, 없으면 초안을 따르고, 어느 한쪽이라도 잠금을 못 풀었으면 state는 'unlock_pending'이다.
+     영상 복구가 갱신한 원장을 초안 복구에 이어 넘겨, 돌려주는 index가 디스크보다 낡지 않게 한다 */
+  async function recoverAllJournalsLocked(hash, storeId, runId, opts = {}) {
+    const {skipLive = null, skipLiveDraft = skipLive, ...rest} = opts;
+    const video = await recoverJournalLocked(hash, storeId, runId, {...rest, skipLive});
+    const draft = await recoverDraftJournalLocked(hash, storeId, runId, {...rest, ...(video.index ? {index: video.index} : {}), skipLive: skipLiveDraft});
+    if (video.dropJournal) await video.dropJournal();
+    const lead = video.state !== 'none' ? video : draft;
+    return {
+      state: video.state === 'unlock_pending' || draft.state === 'unlock_pending' ? 'unlock_pending' : lead.state,
+      phase: lead.phase ?? null,
+      candidates: [...(video.candidates || []), ...(draft.candidates || [])],
+      committed: lead.committed === true,
+      lockMayRemain: [...(video.lockMayRemain || []), ...(draft.lockMayRemain || [])],
+      draft,
+      index: draft.index || video.index || rest.index || null,
+    };
+  }
+  /* ── 풀지 못한 잠금 기록(pendingUnlocks) ── */
+  /* items([{ path, stat }])를 원장의 pendingUnlocks에 더한다(같은 경로 · 같은 (dev, ino)는 하나). 바뀌었으면 true */
+  function mergePendingUnlocks(index, items) {
+    const before = JSON.stringify(index.pendingUnlocks || []);
+    const merged = cleanPendingUnlocks([...(index.pendingUnlocks || []), ...(Array.isArray(items) ? items : []).map(it => ({...it, since: Number.isFinite(it?.since) ? it.since : now()}))]);
+    if (merged.length) index.pendingUnlocks = merged; else delete index.pendingUnlocks;
+    return JSON.stringify(index.pendingUnlocks || []) !== before;
+  }
+  /* 차례 안에서 부른다. 원장의 pendingUnlocks마다 (dev, ino, ctimeSec, ctimeNsec)가 같은 파일의 잠금을 다시 풀어 보고, 확정된 것(resolved)만 뺀다.
+     드라이브가 다시 연결되거나 권한이 돌아오면 여기서 저절로 풀린다. ctime이 없어 자동으로 풀 수 없는 기록은 빼면서
+     안내 행(lockMayRemain: true)으로 옮겨 사라지지 않게 한다. 바뀌었으면 원장을 쓴다 */
+  async function drainPendingUnlocks(hash, storeId, {clearImmutable = undefined, guard = () => {}, authorize = null, index = null} = {}) {
+    const unlock = clearImmutable === undefined ? defaultClearImmutable : clearImmutable;
+    const idx = index || await readIndexOrNull(hash, storeId);
+    const list = idx?.pendingUnlocks || [];
+    if (!idx || !list.length || typeof unlock !== 'function') return {resolved: 0, left: list.length, changed: false};
+    const left = [];
+    let resolved = 0;
+    for (const it of list) {
+      if (authorize) await authorize();
+      guard();
+      const r = await tryUnlockFile(unlock, it.path, it.stat);
+      if (r.resolved) resolved += 1; else left.push(it);
+      if (r.skippedMissingCtime) mergeNotices(idx, [{path: it.path, created: true, stat: it.stat, lockMayRemain: true, lockCode: 'LOCK_CTIME_MISSING', ...(it.committed === true ? {completed: true} : {})}]);
+    }
+    if (!resolved) return {resolved, left: left.length, changed: false};
+    if (left.length) idx.pendingUnlocks = left; else delete idx.pendingUnlocks;
+    guard();
+    await writeIndex(hash, storeId, idx, guard);
+    return {resolved, left: left.length, changed: true, index: idx};
+  }
+  /* 차례 안에서 부른다. 잠금을 아직 못 푼 채(unlock_pending) 남은 저널(영상 또는 draft: true면 초안)을 새 저장의 길에서 치운다:
+     남은 *Locked 파일은 원장 pendingUnlocks로, staging · draft의 안내 후보는(아직 병합 전이면) unfinishedExportNotices로,
+     committed의 내보냄 기록은(아직이면) 원장에 함께 원자 기록한 뒤에만 저널을 지운다. 원장 쓰기가 실패하면 저널을 그대로 두고 던진다 */
+  async function deferPendingUnlockJournal(hash, storeId, runId, {guard = () => {}, draft = false, index = null} = {}) {
+    const j = draft ? await readDraftJournal(hash, storeId, runId) : await readJournal(hash, storeId, runId);
+    if (!j || j.broken) return {state: 'none', moved: 0};
+    const targets = lockTargetsOf(j);
+    const idx = index || await readIndex(hash, storeId);
+    // 확정까지 끝난 저장(committed 영상 · draftCommitted 초안)의 파일은 완성본이다(통째 삭제가 미완성으로 안내하지 않는다)
+    const committed = j.phase === 'committed' || j.draftCommitted === true;
+    mergePendingUnlocks(idx, targets.map(t => ({path: t.file, stat: t.stat, committed})));
+    if (j.phase === 'committed') {
+      if (j.metricsRecorded !== true) {
+        recordExported(idx, {runId, at: Number.isFinite(j.committedAt) ? j.committedAt : now()});
+        const row = idx.runs.find(r => r.runId === runId);
+        if (row && SHA.test(j.mp4Sha256 || '') && SHA.test(j.manifestSha256 || '')) { row.exportedMp4Sha256 = j.mp4Sha256; row.exportedManifestSha256 = j.manifestSha256; }
+      }
+    } else if (j.noticesMerged !== true && j.draftCommitted !== true) {
+      mergeNotices(idx, draft ? journalCandidates({draftPath: j.draftPath, draftCreated: j.draftCreated, draftStat: j.draftStat}) : journalCandidates(j));
+    }
+    guard();
+    await writeIndex(hash, storeId, idx, guard);
+    guard();
+    await removeFile(runSegs(hash, storeId, runId), draft ? DRAFT_JOURNAL_FILE : JOURNAL_FILE);
+    if (!draft) await removeTree([...runSegs(hash, storeId, runId), 'export-stage']);
+    return {state: 'deferred', moved: targets.length, index: idx};
+  }
+  /* 통째 삭제 응답: 잠금을 풀었는지 확정하지 못한 경로(unresolved: [{ path, code }])의 보존 항목에 lockMayRemain을 단다.
+     드라이브가 분리돼 보존 대조에서 빠진 경로도 「확인할 수 없는 파일」로 더해 알린다 */
+  function markLockMayRemain(preserved, unresolved) {
+    const out = (Array.isArray(preserved) ? preserved : []).map(p => ({...p}));
+    for (const u of Array.isArray(unresolved) ? unresolved : []) {
+      if (!isObj(u) || typeof u.path !== 'string' || !path.isAbsolute(u.path)) continue;
+      const key = noticeKey(u.path);
+      let row = out.find(p => typeof p.path === 'string' && noticeKey(p.path) === key);
+      if (!row) { row = {path: u.path, classification: 'ownership_unconfirmed', suggestedName: retryName(u.path)}; out.push(row); }
+      row.lockMayRemain = true;
+      if (typeof u.code === 'string' && u.code) row.unlockPendingReason = u.code;
+    }
+    return out;
   }
   async function listRunDirs(hash, storeId) {
     const dir = await existingDir(storeSegs(hash, storeId, 'runs'));
@@ -726,9 +1053,9 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     const removed = [];
     for (const runId of await listRunDirs(hash, storeId)) {
       if (known.has(runId) || lockedRuns.has(runId)) continue;
-      let j;
-      try { j = await readJournal(hash, storeId, runId); } catch { continue; } // 읽지 못한 저널은 지키고 다음에 다시 본다
-      if (j) continue;
+      let j, d;
+      try { j = await readJournal(hash, storeId, runId); d = await readDraftJournal(hash, storeId, runId); } catch { continue; } // 읽지 못한 저널은 지키고 다음에 다시 본다
+      if (j || d) continue;
       guard();
       try { await removeTree(runSegs(hash, storeId, runId)); removed.push(runId); } catch { state?.leftover.push(runId); }
     }
@@ -802,17 +1129,22 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   }
   /* 가게 하나의 저널 복구 · 고아 회수 · 정리. 원장을 먼저 저장한 뒤에만 실행 폴더를 지운다.
      recover: 저널 복구와 고아(스테이지 · 실행 폴더 · 자산) 회수를 할지, allowUnexported: 내보내지 않은 완성본도 지울 수 있는지(2패스) */
-  async function trimStore(hash, storeId, {guard, lockedRuns, liveJournal, needBytes, state, recover = true, allowUnexported = true}) {
+  async function trimStore(hash, storeId, {guard, authorize = null, lockedRuns, liveJournal, needBytes, state, recover = true, allowUnexported = true, clearImmutable = undefined}) {
     if (!(await existingDir(storeSegs(hash, storeId)))) return;
+    const other = async () => { if (authorize && state.countStore !== storeId) await authorize(); };
     if (recover) {
       // 1. 저널을 먼저 복구한다(중단된 staging은 안내로, committed는 원장으로). 지금 부팅에서 잠금을 쥔 실행은 건드리지 않는다
       for (const runId of await listRunDirs(hash, storeId)) {
         if (lockedRuns.has(runId)) continue;
-        try { await recoverJournalLocked(hash, storeId, runId, {guard, skipLive: liveJournal ? j => liveJournal(runId, j) : null}); } catch (e) { if (!['EXPORT_COMMITTED_METRICS_PENDING', 'STORAGE', 'ENOSPC'].includes(e?.code)) throw e; }
+        try { await recoverJournalLocked(hash, storeId, runId, {guard, authorize, clearImmutable, skipLive: liveJournal ? j => liveJournal(runId, j, storeId) : null}); } catch (e) { if (!['EXPORT_COMMITTED_METRICS_PENDING', 'STORAGE', 'ENOSPC'].includes(e?.code)) throw e; }
+        try { await recoverDraftJournalLocked(hash, storeId, runId, {guard, authorize, clearImmutable, skipLive: liveJournal ? j => liveJournal(runId, j, storeId) : null}); } catch (e) { if (!['STORAGE', 'ENOSPC', 'BROKEN'].includes(e?.code)) throw e; }
+        await other();
         await reclaimOrphanStages(hash, storeId, runId, guard);
       }
       // 원장에 없는 실행 폴더 · 남은 자산 파일 · 반입 임시 폴더
+      await other();
       await reclaimOrphanRuns(hash, storeId, {guard, lockedRuns, state});
+      await other();
       try { await sweepOrphanAssets(hash, storeId, {guard}); } catch (e) { if (!['STORAGE', 'BROKEN', 'ENOSPC'].includes(e?.code)) throw e; }
       // 1단계에서 거둔 만큼을 반영해 2단계 후보를 고른다
       state.bytes = await memberBytes(hash);
@@ -822,7 +1154,7 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     const idx = await readIndex(hash, storeId);
     const journalLeft = new Set();
     for (const r of idx.runs) {
-      try { if (await readJournal(hash, storeId, r.runId)) journalLeft.add(r.runId); } catch { journalLeft.add(r.runId); }
+      try { if ((await readJournal(hash, storeId, r.runId)) || (await readDraftJournal(hash, storeId, r.runId))) journalLeft.add(r.runId); } catch { journalLeft.add(r.runId); }
     }
     const onDisk = new Map();
     for (const r of idx.runs) if (r.status === 'completed') onDisk.set(r.runId, await exportedOnDisk(hash, storeId, r));
@@ -844,6 +1176,7 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     }
     if (!drop.length) return;
     idx.runs = idx.runs.filter(x => !drop.includes(x.runId));
+    if (authorize) await authorize();
     guard();
     await writeIndex(hash, storeId, idx, guard);
     for (const runId of drop) {
@@ -855,13 +1188,20 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   }
   /* 2GB(회원 전체) · 가게당 최신 20건. opts.neededBytes는 곧 더할 크기. 가게 폴더가 아직 없어도(새 가게) 회원 전체로 판정한다.
      1패스: 이 가게와 같은 회원의 다른 가게 모두에서 고아(스테이지 · 실행 폴더 · 자산)와 이미 내보낸 실행 · 실패 · 취소 실행만 거둔다.
-     2패스: 그래도 모자랄 때만(또는 이 가게가 20건을 넘을 때) 내보내지 않은 완성본을 이 가게부터 거둔다(가게마다 가장 최근 것은 지킨다) */
-  async function enforceLimits(hash, storeId, {guard = () => {}, lockedRuns = new Set(), liveJournal = null, neededBytes = 0} = {}) {
+     2패스: 그래도 모자랄 때만(또는 이 가게가 20건을 넘을 때) 내보내지 않은 완성본을 이 가게부터 거둔다(가게마다 가장 최근 것은 지킨다)
+     liveJournal(runId, j, storeId): 지금 저장 중인(살아 있는) 영상 · 초안 저널인지. 세 번째 인자로 가게를 받아 다른 가게를 정리할 때도
+     그 가게에서 진행 중인 저장의 저널을 복구(잠금 해제 · 삭제)하지 않는다. lockedRunsOf(storeId): 그 가게에서 잠긴 실행(없으면 lockedRuns)
+     canAccessStore(storeId): 지금 회원이 그 다른 가게의 부서 권한을 아직 가졌는지(동기 · 비동기). 권한이 없거나 확인이 실패한 가게는
+     원장 · 저널 · 실행 폴더 · 고객 파일 잠금 어느 것도 건드리지 않고 통째로 건너뛴다. 저널을 복구하기 직전 · 파일 잠금을 풀기 직전 ·
+     실행을 지우기 직전에도 다시 묻고, 그 사이 회수됐으면 그 가게의 남은 정리를 멈춘다 */
+  async function enforceLimits(hash, storeId, {guard = () => {}, lockedRuns = new Set(), lockedRunsOf = null, liveJournal = null, neededBytes = 0, canAccessStore = null} = {}) {
     const need = Number.isSafeInteger(neededBytes) && neededBytes > 0 ? neededBytes : 0;
     const state = {bytes: 0, dropped: [], leftover: [], countStore: storeId};
     state.bytes = await memberBytes(hash);
     const needBytes = () => state.bytes + need > lim.memberBytes;
-    const base = {guard, lockedRuns, liveJournal, needBytes, state};
+    const accessible = async sid => { if (typeof canAccessStore !== 'function') return true; try { return (await canAccessStore(sid)) === true; } catch { return false; } };
+    const authorizeFor = sid => (typeof canAccessStore === 'function' ? async () => { if (!(await accessible(sid))) { guard(); throw fail('NOT_ALLOWED'); } } : null);
+    const base = {guard, authorize: authorizeFor(storeId), lockedRuns, liveJournal, needBytes, state};
     /* 다른 가게 정리: 지우는 중인 가게는 건너뛰고, 그 가게만의 깨진 원장 · 저장 오류(BROKEN · STORAGE)도 그 가게만 건너뛴다 */
     const otherState = {...state, countStore: null, get bytes() { return state.bytes; }, set bytes(v) { state.bytes = v; }};
     async function trimOther(other, opts) {
@@ -870,14 +1210,19 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
       const release = beginMutation(hash, other, 'enforceLimits');
       try {
         const g = () => { guard(); checkEpoch(tok); };
-        await trimStore(hash, other, {guard: g, lockedRuns, liveJournal: null, needBytes, state: otherState, ...opts});
+        const otherLocked = typeof lockedRunsOf === 'function' ? lockedRunsOf(other) : lockedRuns;
+        const otherLive = typeof liveJournal === 'function' ? (runId, j) => liveJournal(runId, j, other) : null;
+        if (typeof canAccessStore !== 'function' || !(await accessible(other))) return;
+        g();
+        await trimStore(hash, other, {guard: g, authorize: authorizeFor(other), lockedRuns: otherLocked instanceof Set ? otherLocked : new Set(), liveJournal: otherLive, needBytes, state: otherState, ...opts});
       } catch (e) {
         // 이 작업 자체의 세대 · 로그인이 바뀌었으면 그대로 던진다
         let mine = true;
         try { guard(); } catch { mine = false; }
         if (!mine) throw e;
         if (e?.code === 'SHORTFORM_WIPED' && !epochCurrent(tok)) return;
-        if (['BROKEN', 'STORAGE'].includes(e?.code)) return;
+        // 정리하는 사이 그 가게의 권한이 회수됐으면(NOT_ALLOWED) 그 가게만 멈춘다. 지우기로 세어 둔 만큼 실제로는 줄지 않았을 수 있어 크기를 다시 잰다
+        if (['BROKEN', 'STORAGE', 'NOT_ALLOWED'].includes(e?.code)) { state.bytes = await memberBytes(hash).catch(() => state.bytes); return; }
         throw e;
       } finally { release(); }
       state.bytes = await memberBytes(hash);
@@ -906,9 +1251,9 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     removeFile, removeTree, treeBytes, memberBytes, listStores, emptyIndex, readIndex, writeIndex, rollIndex, recordOpened, recordExported, rolling, requestGet, requestPut,
     startWipeEpoch, checkEpoch, epochCurrent, bumpEpoch, epochValue, isWiping, beginMutation, drainMutations, drainAllMutations, activeCount,
     issueDeleteToken, verifyDeleteToken, issueWipeToken, verifyWipeToken, wipeTargetVersion, checkSourcePath, checkExportDir, managedRoots,
-    classifyCandidates, journalCandidates, mergeNotices, readJournal, recoverJournalLocked, listRunDirs, reclaimOrphanStages, reclaimOrphanRuns, sweepOrphanAssets, enforceLimits, exportedNow, hashRegular, readIndexOrNull};
+    classifyCandidates, journalCandidates, mergeNotices, mergePendingUnlocks, drainPendingUnlocks, deferPendingUnlockJournal, markLockMayRemain, readJournal, recoverJournalLocked, readDraftJournal, recoverDraftJournalLocked, recoverAllJournalsLocked, listRunDirs, reclaimOrphanStages, reclaimOrphanRuns, sweepOrphanAssets, enforceLimits, exportedNow, hashRegular, readIndexOrNull};
 }
 
 module.exports = {createShortformStore, memberHashOf, storeIdOf, newId, canonical, sha256, inspectImage, checkImage, inspectAudio, checkDeclaration, aiYes, realisticYes,
-  sameDevIno, devKey, insideOf, segmentDigest, MANAGED_SEGMENT_DIGESTS, ROOT_NAME, COMPARTMENT, ID, STORE_ID, SHA, KINDS, KIND_DIR, ASSET_EXTS, ORPHAN_FILE, WORK_IMPORT, LIMITS, TERMINAL, ROLLING_DAYS,
+  sameDevIno, devKey, insideOf, segmentDigest, tryUnlockFile, lockTargetsOf, lockStatOf, withLockCtime, JOURNAL_FILE, DRAFT_JOURNAL_FILE, MANAGED_SEGMENT_DIGESTS, ROOT_NAME, COMPARTMENT, ID, STORE_ID, SHA, KINDS, KIND_DIR, ASSET_EXTS, ORPHAN_FILE, WORK_IMPORT, LIMITS, TERMINAL, ROLLING_DAYS,
   SENSITIVITY_DEFAULT, CONFIRM_TTL, dateOf, shiftDays, fail};

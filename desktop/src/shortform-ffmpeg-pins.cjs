@@ -24,6 +24,34 @@ const SHORTFORM_FFMPEG_ARCHIVE_PINS = Object.freeze({
     licenseSha256: 'da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768',
     licenses: Object.freeze(['LGPL', 'OpenH264']),
   }),
+  // macOS 2단계: 공식 업스트림 FFmpeg 8.1.4 소스를 GitHub Actions에서 LGPL로 빌드 · 검증 · ad-hoc 서명해 공개한 릴리스
+  // (shortform-ffmpeg-macos-8.1.4, 2026-12-09 실측). 대상별로 판(version)을 따로 적어 win32-x64 판과 섞이지 않게 한다
+  'darwin-arm64': Object.freeze({
+    version: '8.1.4-20261209',
+    releaseTag: 'shortform-ffmpeg-macos-8.1.4',
+    file: 'shortform-ffmpeg-8.1.4-darwin-arm64.zip',
+    url: 'https://github.com/unmet23-lab/synk-appsscript/releases/download/shortform-ffmpeg-macos-8.1.4/shortform-ffmpeg-8.1.4-darwin-arm64.zip',
+    sha256: '377282202a34471fe6bf496ec080e4212f7029797d771d6f6914437c81946382',
+    format: 'zip',
+    ffmpegSha256: 'dd6573ef5afabc9f5ebdcad158246be766145d39ad33d544a91d0f9ea152904c',
+    ffprobeSha256: 'c3caddc296cc324b5faebf14510d9dd6b487d992f9724ed63445f73a4f5b8d39',
+    licenseFile: 'LICENSE.txt',
+    licenseSha256: 'ace464452a9be223a2fa633d5ac9474522c695705c47874fe5f71345032c062b',
+    licenses: Object.freeze(['LGPL', 'OpenH264']),
+  }),
+  'darwin-x64': Object.freeze({
+    version: '8.1.4-20261209',
+    releaseTag: 'shortform-ffmpeg-macos-8.1.4',
+    file: 'shortform-ffmpeg-8.1.4-darwin-x64.zip',
+    url: 'https://github.com/unmet23-lab/synk-appsscript/releases/download/shortform-ffmpeg-macos-8.1.4/shortform-ffmpeg-8.1.4-darwin-x64.zip',
+    sha256: '82fc149d4af97528ff8d52959c0f9eddda1e838deb9f0f67b3ff6fe29f270731',
+    format: 'zip',
+    ffmpegSha256: '706dfc03d9eb2ad3f5ef337c466843b7428b094ada266c90a9d744b1c5a44a44',
+    ffprobeSha256: '51e82a267f8b9064d34719e607ac4231726d4775eab7c341d0ff07292cbafde3',
+    licenseFile: 'LICENSE.txt',
+    licenseSha256: '688b02637ec9e20e9c31c09fe413fbd0cda11740a164bcc1200af3b136b0ddde',
+    licenses: Object.freeze(['LGPL', 'OpenH264']),
+  }),
 });
 
 function shortformFfmpegBinaryNames(platform = process.platform) {

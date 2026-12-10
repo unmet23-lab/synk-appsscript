@@ -76,14 +76,14 @@ test('enforceLimits: 새 가게(폴더 없음)도 회원 전체 + neededBytes로
   idx.runs = [runRow(mid, 1, done), runRow(mid2, 2, {mp4Sha256: 'e'.repeat(64), manifestSha256: sha(manifest)})];
   await st.writeIndex(HASH, OTHER, idx);
   // 새 가게 STORE는 폴더가 없다
-  const small = await st.enforceLimits(HASH, STORE, {neededBytes: 10});
+  const small = await st.enforceLimits(HASH, STORE, {canAccessStore: () => true, neededBytes: 10});
   assert.equal(small.full, false);
   assert.deepEqual(small.dropped, []);
-  const need = await st.enforceLimits(HASH, STORE, {neededBytes: 1200});
+  const need = await st.enforceLimits(HASH, STORE, {canAccessStore: () => true, neededBytes: 1200});
   assert.deepEqual(need.dropped, [mid], '다른 가게의 내보냄 완료 실행을 회수한다(마지막 미내보냄은 지킨다)');
   assert.equal(need.full, false);
   assert.ok(!fs.existsSync(path.join(userData, ...st.storeSegs(HASH, STORE))), '새 가게 폴더는 만들지 않는다');
-  const tooBig = await st.enforceLimits(HASH, STORE, {neededBytes: 10 * 4000});
+  const tooBig = await st.enforceLimits(HASH, STORE, {canAccessStore: () => true, neededBytes: 10 * 4000});
   assert.equal(tooBig.full, true);
 });
 
@@ -446,13 +446,13 @@ test('enforceLimits 2패스: 이 가게의 미내보냄 완성본보다 다른 �
   const i2 = st.emptyIndex();
   i2.runs = [runRow('othc0000001', 1, {mp4Sha256: sha(big), manifestSha256: sha(man), exportedMp4Sha256: sha(big), exportedManifestSha256: sha(man)})];
   await st.writeIndex(HASH, OTHER, i2);
-  const out = await st.enforceLimits(HASH, STORE, {neededBytes: 1800});
+  const out = await st.enforceLimits(HASH, STORE, {canAccessStore: () => true, neededBytes: 1800});
   assert.deepEqual(out.dropped, ['othc0000001'], '다른 가게의 내보낸 실행부터');
   assert.equal(out.full, false);
   assert.ok(fs.existsSync(path.join(userData, ...st.runSegs(HASH, STORE, 'cura0000001'))), '이 가게 미내보냄 완성본은 남는다');
   assert.ok(!fs.existsSync(path.join(userData, ...st.runSegs(HASH, OTHER, 'otho0000009'))), '다른 가게 고아 실행 폴더도 거둔다');
   // 그래도 모자라면 2패스에서 이 가게의 미내보냄(가장 최근 것 제외)을 거둔다
-  const more = await st.enforceLimits(HASH, STORE, {neededBytes: 3900});
+  const more = await st.enforceLimits(HASH, STORE, {canAccessStore: () => true, neededBytes: 3900});
   assert.deepEqual(more.dropped, ['cura0000001']);
   assert.ok(fs.existsSync(path.join(userData, ...st.runSegs(HASH, STORE, 'curb0000002'))));
 });
@@ -610,11 +610,29 @@ test('enforceLimits: 다른 가게의 깨진 원장(BROKEN) · 저장 오류(STO
   const i3 = st.emptyIndex();
   i3.runs = [runRow('thr00000001', 1, {mp4Sha256: sha(big), manifestSha256: sha(man), exportedMp4Sha256: sha(big), exportedManifestSha256: sha(man)})];
   await st.writeIndex(HASH, THIRD, i3);
-  const out = await st.enforceLimits(HASH, STORE, {neededBytes: 500});
+  const out = await st.enforceLimits(HASH, STORE, {canAccessStore: () => true, neededBytes: 500});
   assert.deepEqual(out.dropped, ['thr00000001'], '깨진 가게를 건너뛰고 다음 가게에서 회수한다');
   // 이 가게 자신의 깨진 원장은 그대로 던진다
   await st.writeAtomic(st.storeSegs(HASH, STORE), 'index.json', '{broken');
   await assert.rejects(st.enforceLimits(HASH, STORE), e => e.code === 'BROKEN');
+});
+
+test('r6 GB2 · GB3 · GB7: 다른 가게 정리 fail-closed, 수집 중 영상 저널 유지', async () => {
+  const userData = tmp();
+  const {st} = storeOf({userData, limits: {memberBytes: 1000}});
+  await st.writeIndex(HASH, OTHER, st.emptyIndex());
+  await seedRun(st, OTHER, 'orp00000001', {'output.mp4': Buffer.alloc(1500)});
+  const orphan = path.join(userData, ...st.runSegs(HASH, OTHER, 'orp00000001'));
+  await st.enforceLimits(HASH, STORE, {neededBytes: 500});
+  assert.ok(fs.existsSync(orphan));
+  let n = 0;
+  await st.enforceLimits(HASH, STORE, {neededBytes: 500, canAccessStore: async sid => sid !== OTHER || ++n === 1});
+  assert.ok(fs.existsSync(orphan));
+  const runId = 'v'.repeat(12), out = path.join(userData, 'out');
+  await seedRun(st, STORE, runId, {'export-journal.json': JSON.stringify({phase: 'staging', mp4Path: path.join(out, 'a.mp4'), mp4Created: true, mp4Stat: {dev: '1', ino: '2'}}), 'draft-export-journal.json': '{}'});
+  const io = {...fsp, open: async (p, ...a) => { if (String(p).endsWith('draft-export-journal.json')) throw Object.assign(new Error('busy'), {code: 'EBUSY'}); return fsp.open(p, ...a); }};
+  await assert.rejects(S.createShortformStore({userData, io}).recoverAllJournalsLocked(HASH, STORE, runId, {collect: [], clearImmutable: null}));
+  assert.ok(fs.existsSync(path.join(userData, ...st.runSegs(HASH, STORE, runId), 'export-journal.json')));
 });
 
 test('classifyCandidates: 정규화 경로로 겹침을 없애되 나중 항목(최신 stat)이 이기고, created:true를 나중 created:false가 덮지 못한다 (D3)', async () => {

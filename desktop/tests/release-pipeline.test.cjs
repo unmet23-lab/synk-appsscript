@@ -134,17 +134,20 @@ async function asDarwin(fn){const original=Object.getOwnPropertyDescriptor(proce
 function frozenBuildFixture(t){
   const f=fixture(t),version='v24.99.0',node=syntheticNodeArchive(version,'darwin',process.arch);
   fs.writeFileSync(path.join(f.source,'src','motif-node-pins.cjs'),"'use strict';\nmodule.exports={MOTIF_NODE_VERSION:"+JSON.stringify(version)+",MOTIF_NODE_ARCHIVE_PINS:"+JSON.stringify(node.pins)+"};\n");
+  // macOS 2단계: darwin 빌드도 동결본 숏폼 FFmpeg 핀을 읽는다(합성 darwin 아카이브 · 핀)
+  const ff=sfMacArchive(t,process.arch==='arm64'?'arm64':'x64');
+  fs.writeFileSync(path.join(f.source,'src','shortform-ffmpeg-pins.cjs'),"'use strict';\nmodule.exports={SHORTFORM_FFMPEG_VERSION:"+JSON.stringify(SF_VERSION)+",SHORTFORM_FFMPEG_ARCHIVE_PINS:"+JSON.stringify(ff.pins)+"};\n");
   f.definition.baselines=[{platform:'darwin',arch:process.arch,url:'https://example.invalid/baseline.dmg',bytes:1,sha256:'0'.repeat(64)}];
   freeze(f);
   const work=path.dirname(f.output),builder=path.join(work,'empty-builder');fs.mkdirSync(builder);
-  return {...f,version,node,builder,out:path.join(work,'builds','darwin-'+process.arch)};
+  return {...f,version,node,ff,builder,out:path.join(work,'builds','darwin-'+process.arch),shortformFfmpegDownloader:async(url,dest)=>fs.writeFileSync(dest,ff.archive)};
 }
 const signingVars=['CSC_LINK','CSC_KEY_PASSWORD','APPLE_ID','APPLE_API_KEY'];
 test('GG2 · G1: buildTarget은 동봉 Node 판 · 핀을 저장소 핀이 아니라 검증된 동결본 source/src/motif-node-pins.cjs에서 읽는다',{skip:signingVars.some(name=>process.env[name])},async t=>{
   const {buildTarget,readFrozenMotifNodePins}=require('../tools/build-platform-release.cjs');
   const f=frozenBuildFixture(t),urls=[];
   const live=require('../src/motif-node-pins.cjs');assert.notEqual(live.MOTIF_NODE_VERSION,f.version,'합성 동결 핀은 저장소 핀과 달라야 시험이 뜻이 있다');
-  const options={release:f.output,out:f.out,builder:f.builder,arch:process.arch,motifNodeDownloader:async(url,dest)=>{urls.push(url);fs.writeFileSync(dest,f.node.archive);}};
+  const options={release:f.output,out:f.out,builder:f.builder,arch:process.arch,shortformFfmpegDownloader:f.shortformFfmpegDownloader,motifNodeDownloader:async(url,dest)=>{urls.push(url);fs.writeFileSync(dest,f.node.archive);}};
   // 동봉 Node 준비는 통과하고, 그 뒤의 고정 builder 확인(빈 builder 폴더)에서 멈춘다
   const error=await asDarwin(()=>buildTarget(options).then(()=>null,error=>error));
   assert.ok(error,'빈 builder로는 끝까지 갈 수 없다');
@@ -156,7 +159,7 @@ test('GG2 · G1: buildTarget은 동봉 Node 판 · 핀을 저장소 핀이 아�
 });
 test('GG3: 같은 --out으로 동시에 들어온 빌드는 배타적 생성에서 멈추고, 남이 만든 out을 지우지 않는다',{skip:signingVars.some(name=>process.env[name])},async t=>{
   const {buildTarget}=require('../tools/build-platform-release.cjs');
-  const f=frozenBuildFixture(t),failing={release:f.output,out:f.out,builder:f.builder,arch:process.arch,motifNodeDownloader:async()=>{throw Error('synthetic download failure');}};
+  const f=frozenBuildFixture(t),failing={release:f.output,out:f.out,builder:f.builder,arch:process.arch,shortformFfmpegDownloader:f.shortformFfmpegDownloader,motifNodeDownloader:async()=>{throw Error('synthetic download failure');}};
   // 이 실행이 직접 만든 out은 실패 때 지운다(부모 폴더는 recursive로 만든다)
   await asDarwin(()=>assert.rejects(buildTarget(failing),/synthetic download failure/));
   assert.equal(fs.existsSync(f.out),false);assert.equal(fs.existsSync(path.dirname(f.out)),true);
@@ -769,11 +772,26 @@ function sfArchive(t,{entries=sfEntries(),zip64=false,override={}}={}){
 }
 const sfTmp=t=>{const dir=fs.mkdtempSync(path.join(realTmp(),'synk-shortform-stage-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;};
 const sfRuntime=()=>require('../tools/shortform-ffmpeg-runtime.cjs');
+// macOS 2단계: GitHub Actions 공식 빌드와 같은 꼴(shortform-ffmpeg-<판>-darwin-<arch>/bin/ffmpeg · bin/ffprobe · LICENSE.txt, 확장자 없음)의 합성 ZIP
+const SF_MAC_FFMPEG=Buffer.from('\xcf\xfa\xed\xfe synthetic mac ffmpeg '+'m'.repeat(3000),'latin1'),SF_MAC_FFPROBE=Buffer.from('\xcf\xfa\xed\xfe synthetic mac ffprobe '+'p'.repeat(1500),'latin1');
+const SF_MAC_LICENSE=Buffer.from('This package is free software; you can redistribute it under the terms of the GNU Lesser General Public\nLicense version 2.1 (synthetic)');
+// GC2: 두 아키텍처의 합성 바이너리는 실제 배포본처럼 바이트가 서로 다르다
+const sfMacBytes=arch=>arch==='arm64'?[SF_MAC_FFMPEG,SF_MAC_FFPROBE]:[Buffer.concat([SF_MAC_FFMPEG,Buffer.from(' '+arch)]),Buffer.concat([SF_MAC_FFPROBE,Buffer.from(' '+arch)])];
+function sfMacArchive(t,arch,{extra=[],override={},version='8.1.4-20261209'}={}){
+  const file='shortform-ffmpeg-8.1.4-darwin-'+arch+'.zip',top=file.replace(/\.zip$/,''),[ffmpegBytes,ffprobeBytes]=sfMacBytes(arch);
+  const entries=[{name:top+'/',dir:true},{name:top+'/bin/',dir:true},{name:top+'/bin/ffmpeg',data:ffmpegBytes,mode:0o100755},{name:top+'/bin/ffprobe',data:ffprobeBytes,mode:0o100755},{name:top+'/bin/ffplay',data:Buffer.from('not shipped'),mode:0o100755},{name:top+'/LICENSE.txt',data:SF_MAC_LICENSE},...extra.map(e=>({...e,name:top+'/'+e.name}))];
+  const dir=fs.mkdtempSync(path.join(realTmp(),'synk-shortform-mac-zip-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const archive=sfZip(entries),zip=path.join(dir,file);fs.writeFileSync(zip,archive);
+  const pin={version,releaseTag:'shortform-ffmpeg-macos-8.1.4',file,url:'https://example.invalid/releases/download/shortform-ffmpeg-macos-8.1.4/'+file,sha256:sha256Hex(archive),format:'zip',ffmpegSha256:sha256Hex(ffmpegBytes),ffprobeSha256:sha256Hex(ffprobeBytes),licenseFile:'LICENSE.txt',licenseSha256:sha256Hex(SF_MAC_LICENSE),licenses:['LGPL','OpenH264'],...override};
+  for(const key of Object.keys(pin))if(pin[key]===undefined)delete pin[key];
+  return {dir,file:zip,archive,pins:{['darwin-'+arch]:pin},version:SF_VERSION};
+}
 
 test('숏폼 FFmpeg: 서명된 핀과 같은 공식 아카이브(stored · deflate · ZIP64)에서 세 파일만 꺼내 pin.json과 함께 준비하고 trust=pin으로 검증한다',t=>{
   const rt=sfRuntime();
-  assert.equal(rt.isShortformFfmpegTarget({platform:'win32',arch:'x64'}),true);
-  for(const [platform,arch,clientId] of [['darwin','arm64','platform'],['win32','arm64','platform'],['win32','x64','world']])assert.equal(rt.isShortformFfmpegTarget({clientId,platform,arch}),false);
+  // macOS 2단계: win32-x64 · darwin-arm64 · darwin-x64만 대상이다
+  for(const [platform,arch] of [['win32','x64'],['darwin','arm64'],['darwin','x64']])assert.equal(rt.isShortformFfmpegTarget({platform,arch}),true,platform+'-'+arch);
+  for(const [platform,arch,clientId] of [['win32','arm64','platform'],['linux','x64','platform'],['win32','x64','world'],['darwin','arm64','world']])assert.equal(rt.isShortformFfmpegTarget({clientId,platform,arch}),false,clientId+' '+platform+'-'+arch);
   for(const [method,zip64] of [[0,false],[8,false],[8,true]]){
     const a=sfArchive(t,{entries:sfEntries({method}),zip64}),dest=path.join(sfTmp(t),'ff');
     const staged=rt.stageBundledShortformFfmpeg({platform:'win32',arch:'x64',archivePath:a.file,destDir:dest,pins:a.pins,version:a.version});
@@ -827,8 +845,9 @@ test('숏폼 FFmpeg: 아카이브 · 바이너리 · 라이선스 해시 불일�
   const busy=path.join(sfTmp(t),'busy');fs.mkdirSync(busy);fs.writeFileSync(path.join(busy,'leftover.exe'),'old');
   assert.throws(()=>stage(sfArchive(t),busy),/must be empty/);
   assert.equal(fs.readFileSync(path.join(busy,'leftover.exe'),'utf8'),'old');
-  // 1단계는 win32-x64만 준비한다
-  assert.throws(()=>rt.stageBundledShortformFfmpeg({platform:'darwin',arch:'arm64',archivePath:ok.file,destDir:path.join(sfTmp(t),'ff'),pins:ok.pins,version:ok.version}),/win32-x64 only/);
+  // win32-x64 · darwin-arm64 · darwin-x64만 준비하고, 대상이어도 그 대상의 핀이 없으면 멈춘다
+  assert.throws(()=>rt.stageBundledShortformFfmpeg({platform:'win32',arch:'arm64',archivePath:ok.file,destDir:path.join(sfTmp(t),'ff'),pins:ok.pins,version:ok.version}),/supports win32-x64, darwin-arm64 and darwin-x64 only/);
+  assert.throws(()=>rt.stageBundledShortformFfmpeg({platform:'darwin',arch:'arm64',archivePath:ok.file,destDir:path.join(sfTmp(t),'ff'),pins:ok.pins,version:ok.version}),/No pinned shortform FFmpeg archive for this target/);
 });
 
 test('숏폼 FFmpeg: 준비 뒤 폴더의 바이너리 · pin.json 바꿔치기 · 예상 외 파일은 resolve가 거절한다',t=>{
@@ -900,11 +919,11 @@ test('숏폼 FFmpeg: prepareReleaseShortformFfmpeg는 win32-x64에서 공식 핀
   assert.equal(fs.existsSync(path.join(bad,'shortform-ffmpeg')),false);
   // 우회 옵션은 값과 무관하게 거절한다(fail-closed)
   for(const value of ['true','false',''])await assert.rejects(prepareReleaseShortformFfmpeg({allowMissingShortformFfmpeg:value},{platform:'win32',arch:'x64',out:path.join(root,'skip'),root,pins:a.pins,version:a.version,downloader}),/no option to skip/);
-  // darwin 등은 싣지 않고(null), 숏폼 옵션을 주면 멈춘다
+  // 비대상(win32-arm64 등)은 싣지 않고(null), 숏폼 옵션을 주면 멈춘다(darwin-arm64 · darwin-x64는 macOS 2단계부터 대상이다)
   const before=calls.length;
-  assert.equal(await prepareReleaseShortformFfmpeg({},{platform:'darwin',arch:'arm64',out:path.join(root,'mac'),root,pins:a.pins,version:a.version,downloader}),null);
-  await assert.rejects(prepareReleaseShortformFfmpeg({shortformFfmpegDir:bundle.dir},{platform:'darwin',arch:'arm64',out:path.join(root,'mac'),root,pins:a.pins,version:a.version,downloader}),/win32-x64 only/);
-  await assert.rejects(prepareReleaseShortformFfmpeg({shortformFfmpegArchive:a.file},{platform:'darwin',arch:'x64',out:path.join(root,'mac'),root,pins:a.pins,version:a.version,downloader}),/win32-x64 only/);
+  assert.equal(await prepareReleaseShortformFfmpeg({},{platform:'win32',arch:'arm64',out:path.join(root,'arm'),root,pins:a.pins,version:a.version,downloader}),null);
+  await assert.rejects(prepareReleaseShortformFfmpeg({shortformFfmpegDir:bundle.dir},{platform:'win32',arch:'arm64',out:path.join(root,'arm'),root,pins:a.pins,version:a.version,downloader}),/supports win32-x64 only on Windows \(macOS: darwin-arm64 and darwin-x64\)$/);
+  await assert.rejects(prepareReleaseShortformFfmpeg({shortformFfmpegArchive:a.file},{platform:'linux',arch:'x64',out:path.join(root,'linux'),root,pins:a.pins,version:a.version,downloader}),/supports win32-x64 only on Windows \(macOS: darwin-arm64 and darwin-x64\)$/);
   // 이미 준비한 폴더(--shortform-ffmpeg-dir)나 기본 build/shortform-ffmpeg가 있으면 내려받지 않고 검증한다
   const reuse=await prepareReleaseShortformFfmpeg({shortformFfmpegDir:bundle.dir,shortformFfmpegArchive:path.join(out,'shortform-ffmpeg-archive',SF_FILE)},{platform:'win32',arch:'x64',out:path.join(root,'reuse'),root,pins:a.pins,version:a.version,downloader});
   assert.equal(reuse.ffmpegSha256,bundle.ffmpegSha256);assert.equal(reuse.trust,'pin');
@@ -1272,15 +1291,15 @@ test('GA8 · GA9: verifyDeliveredRuntime은 runtime.json의 licenses · libs까�
   assert.equal(verifyDeliveredRuntime({resources:bare,platform:'darwin',motifNode:null,runtimeFile}),null);
 });
 
-test('CA6: buildTarget · prepareReleaseShortformFfmpeg는 비대상(darwin · win32-arm64)에서 숏폼 준비 도구를 읽지 않는다',async t=>{
+test('CA6: buildTarget · prepareReleaseShortformFfmpeg는 비대상(win32-arm64 · linux)에서 숏폼 준비 도구를 읽지 않는다',async t=>{
   const {prepareReleaseShortformFfmpeg}=require('../tools/build-platform-release.cjs'),key=require.resolve('../tools/shortform-ffmpeg-runtime.cjs');
   const cached=require.cache[key];delete require.cache[key];
   try{
-    for(const [platform,arch] of [['darwin','arm64'],['darwin','x64'],['win32','arm64']])assert.equal(await prepareReleaseShortformFfmpeg({},{platform,arch,out:sfTmp(t)}),null);
+    for(const [platform,arch] of [['win32','arm64'],['linux','x64'],['linux','arm64']])assert.equal(await prepareReleaseShortformFfmpeg({},{platform,arch,out:sfTmp(t)}),null);
     assert.equal(require.cache[key],undefined,'비대상에서는 shortform-ffmpeg-runtime.cjs를 require하지 않는다');
   }finally{if(cached)require.cache[key]=cached;}
   const src=fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8');
-  assert.match(src,/const isShortformTarget=\(platform,arch\)=>platform==='win32'&&arch==='x64';/);
+  assert.match(src,/const isShortformTarget=\(platform,arch\)=>\(platform==='win32'&&arch==='x64'\)\|\|\(platform==='darwin'&&\(arch==='arm64'\|\|arch==='x64'\)\);/);
   assert.match(src,/const frozenShortformPins=isShortformTarget\(platform,arch\)\?readFrozenShortformFfmpegPins\(root\):null;/);
 });
 
@@ -1319,4 +1338,552 @@ test('GA4 · A3: 설치본 검증기는 서명된 핀 · runtime.json · resourc
   assert.equal(run(fresh({'avcodec-62.dll':LIB}),{signedPin:libPin,runtime:libRuntime}).ok,true);
   assert.match(run(fresh({'avcodec-62.dll':'swapped'}),{signedPin:libPin,runtime:libRuntime}).reason,/avcodec-62\.dll differs from the signed pin/);
   assert.match(run(fresh(),{signedPin:libPin,runtime:libRuntime}).reason,/folder listing differs/);
+});
+
+// ── macOS 2단계: 공식 LGPL FFmpeg 8.1.4(darwin-arm64 · darwin-x64) 동봉 · shortform-maclock 빌드 · 전달 · 검증 ──
+test('macOS 2단계: 서명된 darwin-arm64 · darwin-x64 핀은 GitHub 공식 릴리스 형식(64자 hex · https · LGPL+OpenH264 · 대상별 판)이고 win32-x64 핀은 그대로다',()=>{
+  const live=require('../src/shortform-ffmpeg-pins.cjs');
+  assert.equal(live.SHORTFORM_FFMPEG_VERSION,'8.1.3-20261130');assert.equal(live.SHORTFORM_FFMPEG_RELEASE_TAG,'autobuild-2026-11-30-12-45');
+  assert.deepEqual(Object.keys(live.SHORTFORM_FFMPEG_ARCHIVE_PINS).sort(),['darwin-arm64','darwin-x64','win32-x64']);
+  const win=live.SHORTFORM_FFMPEG_ARCHIVE_PINS['win32-x64'];
+  assert.equal(win.sha256,'a38f0e8a61686838186ac51e7b81afe3e23a5950b5e9346b38114689da8e02bc');assert.equal(win.version,undefined,'win32-x64는 공통 판을 쓴다');
+  for(const arch of ['arm64','x64']){
+    const pin=live.SHORTFORM_FFMPEG_ARCHIVE_PINS['darwin-'+arch];
+    assert.ok(Object.isFrozen(pin)&&Object.isFrozen(pin.licenses));
+    assert.equal(pin.version,'8.1.4-20261209');assert.equal(pin.releaseTag,'shortform-ffmpeg-macos-8.1.4');
+    assert.equal(pin.file,'shortform-ffmpeg-8.1.4-darwin-'+arch+'.zip');assert.equal(pin.format,'zip');
+    assert.equal(pin.url,'https://github.com/unmet23-lab/synk-appsscript/releases/download/shortform-ffmpeg-macos-8.1.4/'+pin.file);
+    for(const key of ['sha256','ffmpegSha256','ffprobeSha256','licenseSha256'])assert.match(pin[key],/^[a-f0-9]{64}$/,arch+' '+key);
+    assert.equal(pin.licenseFile,'LICENSE.txt');assert.deepEqual([...pin.licenses],['LGPL','OpenH264']);
+    // 내려받기 도구의 파일명 · 주소 규칙도 통과한다
+    assert.match(pin.file,/^(?:shortform-)?ffmpeg-[A-Za-z0-9._-]+\.zip$/);
+  }
+  assert.equal(live.SHORTFORM_FFMPEG_ARCHIVE_PINS['darwin-arm64'].sha256,'377282202a34471fe6bf496ec080e4212f7029797d771d6f6914437c81946382');
+  assert.equal(live.SHORTFORM_FFMPEG_ARCHIVE_PINS['darwin-x64'].sha256,'82fc149d4af97528ff8d52959c0f9eddda1e838deb9f0f67b3ff6fe29f270731');
+  const src=fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8');
+  assert.match(src,/\/\^\(\?:shortform-\)\?ffmpeg-\[A-Za-z0-9\._-\]\+\\\.zip\$\/\.test\(pin\.file\)/);
+});
+
+test('macOS 2단계: darwin 합성 ZIP(bin/ffmpeg · bin/ffprobe · LICENSE.txt)을 준비 · 대상별 판으로 검증 · .app/Contents/Resources로 전달(0755) · 대조하고, win32 이름 항목은 꺼내지 않는다',t=>{
+  const rt=sfRuntime();
+  for(const arch of ['arm64','x64']){
+    const a=sfMacArchive(t,arch),dest=path.join(sfTmp(t),'ff'),pin=a.pins['darwin-'+arch];
+    // 기존 2인자 호출은 win32 이름(bin/ffmpeg.exe)을 찾으므로 darwin 아카이브에서는 멈춘다(하위 호환 기본값)
+    assert.throws(()=>rt.readPinnedFfmpegArchiveEntries(a.file,pin),/exactly one .*bin\/ffmpeg\.exe/);
+    const entries=rt.readPinnedFfmpegArchiveEntries(a.file,pin,{platform:'darwin'});
+    assert.deepEqual([entries.ffmpeg,entries.ffprobe,entries.license],[...sfMacBytes(arch),SF_MAC_LICENSE]);
+    const staged=rt.stageBundledShortformFfmpeg({platform:'darwin',arch,archivePath:a.file,destDir:dest,pins:a.pins,version:a.version});
+    assert.deepEqual(fs.readdirSync(dest).sort(),['LICENSE.txt','ffmpeg','ffprobe','pin.json'],'ffplay는 꺼내지 않는다');
+    if(process.platform!=='win32')for(const name of ['ffmpeg','ffprobe'])assert.equal(fs.statSync(path.join(dest,name)).mode&0o777,0o755,name);
+    assert.equal(staged.manifest.version,'8.1.4-20261209','핀의 대상별 판을 적는다(공통 판 '+a.version+'이 아니다)');
+    assert.deepEqual({platform:staged.manifest.platform,arch:staged.manifest.arch,archive:staged.manifest.archive},{platform:'darwin',arch,archive:pin.file});
+    const bundle=rt.resolveShortformFfmpegBundle({platform:'darwin',arch,dir:dest,required:true,pins:a.pins,version:a.version,archivePath:a.file});
+    assert.equal(bundle.trust,'pin');assert.deepEqual(bundle.licenses,['LGPL','OpenH264']);
+    // pin.json 판이 공통 판이면(대상별 판과 다르면) 거절한다
+    const forged=path.join(sfTmp(t),'forged');fs.cpSync(dest,forged,{recursive:true});
+    const manifest=JSON.parse(fs.readFileSync(path.join(forged,'pin.json'),'utf8'));fs.writeFileSync(path.join(forged,'pin.json'),JSON.stringify({...manifest,version:a.version}));
+    assert.throws(()=>rt.resolveShortformFfmpegBundle({platform:'darwin',arch,dir:forged,required:true,pins:a.pins,version:a.version}),/version differs from the signed pin/);
+    // C2 · GC2: 실제 핀처럼 같은 판의 두 아키텍처 핀이 모두 있고 바이트는 서로 다르다. 다른 아키텍처로 넘긴 준비본은 판이 아니라 아키텍처 대조가 막는다
+    const otherArch=arch==='arm64'?'x64':'arm64',other=sfMacArchive(t,otherArch),both={...a.pins,...other.pins};
+    assert.equal(both['darwin-arm64'].version,both['darwin-x64'].version);
+    assert.notEqual(both['darwin-arm64'].ffmpegSha256,both['darwin-x64'].ffmpegSha256,'두 아키텍처의 바이트가 다르다');
+    assert.throws(()=>rt.resolveShortformFfmpegBundle({platform:'darwin',arch:otherArch,dir:dest,required:true,pins:both,version:a.version}),/pin\.json arch does not match the build target/);
+    // pin.json의 arch만 고쳐 쓴 준비본은 그 아키텍처의 서명된 핀과 바이트가 달라 막힌다
+    const relabeled=path.join(sfTmp(t),'relabeled');fs.cpSync(dest,relabeled,{recursive:true});
+    fs.writeFileSync(path.join(relabeled,'pin.json'),JSON.stringify({...manifest,arch:otherArch}));
+    assert.throws(()=>rt.resolveShortformFfmpegBundle({platform:'darwin',arch:otherArch,dir:relabeled,required:true,pins:both,version:a.version}),/signed pin|pinned official archive/);
+    // .app/Contents/Resources/shortform-ffmpeg 전달 · 대조
+    const appOutDir=path.join(sfTmp(t),'mac-'+arch),resources=path.join(appOutDir,'SYNKPlatformPreview.app','Contents','Resources');fs.mkdirSync(resources,{recursive:true});
+    const delivered=rt.deliverShortformFfmpeg({appOutDir,platform:'darwin',productFilename:'SYNKPlatformPreview',source:bundle});
+    assert.equal(delivered.target,path.join(resources,'shortform-ffmpeg'));
+    assert.deepEqual(fs.readdirSync(delivered.target).sort(),['LICENSE.txt','ffmpeg','ffprobe']);
+    const verify=()=>rt.verifyDeliveredShortformFfmpeg({resourcesDir:resources,platform:'darwin',ffmpegSha256:bundle.ffmpegSha256,ffprobeSha256:bundle.ffprobeSha256,licenseFiles:bundle.licenseFiles,libs:bundle.libs});
+    assert.equal(verify().target,delivered.target);
+    if(process.platform!=='win32'){fs.chmodSync(path.join(delivered.target,'ffprobe'),0o644);assert.throws(verify,/ffprobe must be mode 0755/);fs.chmodSync(path.join(delivered.target,'ffprobe'),0o755);}
+    fs.writeFileSync(path.join(delivered.target,'ffmpeg.exe'),'wrong name');assert.throws(verify,/unexpected file: ffmpeg\.exe/);fs.rmSync(path.join(delivered.target,'ffmpeg.exe'));
+    fs.appendFileSync(path.join(delivered.target,'ffmpeg'),'resigned');assert.throws(verify,/ffmpeg does not match runtime\.json/);
+  }
+  // win32 아카이브(ffmpeg.exe)를 darwin 핀 자리로 준비하면 darwin 이름이 없어 멈춘다
+  const win=sfArchive(t),dest=path.join(sfTmp(t),'ff');
+  assert.throws(()=>rt.stageBundledShortformFfmpeg({platform:'darwin',arch:'arm64',archivePath:win.file,destDir:dest,pins:{'darwin-arm64':win.pins['win32-x64']},version:win.version}),/exactly one .*bin\/ffmpeg$/);
+});
+
+test('macOS 2단계: prepareReleaseShortformFfmpeg는 darwin-arm64 · darwin-x64도 공식 핀 주소를 out 아래로 내려받아 검증하고(fail-closed), 우회 옵션은 거절한다',async t=>{
+  const {prepareReleaseShortformFfmpeg}=require('../tools/build-platform-release.cjs');
+  for(const arch of ['arm64','x64']){
+    const a=sfMacArchive(t,arch),root=sfTmp(t),urls=[];
+    const out=path.join(root,'out');fs.mkdirSync(out);
+    const bundle=await prepareReleaseShortformFfmpeg({},{platform:'darwin',arch,out,root,pins:a.pins,version:a.version,downloader:async(url,dest)=>{urls.push(url);fs.writeFileSync(dest,a.archive);}});
+    assert.deepEqual(urls,[a.pins['darwin-'+arch].url]);
+    assert.equal(bundle.trust,'pin');assert.equal(bundle.manifest.version,'8.1.4-20261209');
+    assert.deepEqual(fs.readdirSync(bundle.dir).sort(),['LICENSE.txt','ffmpeg','ffprobe','pin.json']);
+    await assert.rejects(prepareReleaseShortformFfmpeg({allowMissingShortformFfmpeg:'true'},{platform:'darwin',arch,out:path.join(root,'skip'),root,pins:a.pins,version:a.version}),/no option to skip/);
+    const bad=path.join(root,'bad');fs.mkdirSync(bad);
+    await assert.rejects(prepareReleaseShortformFfmpeg({},{platform:'darwin',arch,out:bad,root,pins:a.pins,version:a.version,downloader:async(url,dest)=>fs.writeFileSync(dest,Buffer.concat([a.archive,Buffer.from('x')]))}),/archive digest differs/);
+    assert.equal(fs.existsSync(path.join(bad,'shortform-ffmpeg')),false);
+  }
+});
+
+test('macOS 2단계: package.cjs · build-platform-release.cjs의 플랫폼 macOS signIgnore에 ffmpeg · ffprobe · shortform-maclock이 들어가고(재서명 차단), WORLD · Windows는 그대로다',()=>{
+  const pkg=require('../tools/package.cjs'),rt=sfRuntime();
+  assert.equal(rt.SHORTFORM_FFMPEG_MAC_SIGN_IGNORE,'/Contents/Resources/shortform-ffmpeg/(?:ffmpeg|ffprobe|[^/]+\\.dylib)$');
+  assert.equal(rt.SHORTFORM_MACLOCK_MAC_SIGN_IGNORE,'/Contents/Resources/shortform-maclock/shortform-maclock$');
+  const ff=new RegExp(rt.SHORTFORM_FFMPEG_MAC_SIGN_IGNORE),ml=new RegExp(rt.SHORTFORM_MACLOCK_MAC_SIGN_IGNORE),app='/x/SYNKPlatformPreview.app';
+  assert.ok(ff.test(app+'/Contents/Resources/shortform-ffmpeg/ffmpeg')&&ff.test(app+'/Contents/Resources/shortform-ffmpeg/ffprobe'));
+  assert.ok(!ff.test(app+'/Contents/Resources/shortform-ffmpeg/LICENSE.txt')&&!ff.test(app+'/Contents/Resources/shortform-ffmpeg/ffplay'));
+  // D4: 공유 빌드의 동적 라이브러리(.dylib)도 재서명하지 않는다(봉인 해시 유지). 하위 폴더 · 다른 폴더의 dylib는 아니다
+  assert.ok(ff.test(app+'/Contents/Resources/shortform-ffmpeg/libavcodec.61.dylib')&&ff.test(app+'/Contents/Resources/shortform-ffmpeg/libx264.dylib'));
+  assert.ok(!ff.test(app+'/Contents/Resources/shortform-ffmpeg/sub/libavcodec.dylib')&&!ff.test(app+'/Contents/Resources/other/libavcodec.dylib')&&!ff.test(app+'/Contents/Resources/shortform-ffmpeg/libavcodec.dylib.txt'));
+  assert.ok(ml.test(app+'/Contents/Resources/shortform-maclock/shortform-maclock')&&!ml.test(app+'/Contents/Resources/shortform-maclock/other'));
+  for(const mode of ['development','release'])for(const arch of ['arm64','x64']){
+    const ignore=pkg.configFor('platform',{mode,platform:'darwin',arch}).mac.signIgnore;
+    assert.ok(ignore.includes(rt.SHORTFORM_FFMPEG_MAC_SIGN_IGNORE)&&ignore.includes(rt.SHORTFORM_MACLOCK_MAC_SIGN_IGNORE),mode+' '+arch);
+  }
+  assert.equal(pkg.configFor('world',{mode:'release',platform:'darwin',arch:'arm64'}).mac.signIgnore,undefined);
+  const src=fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8');
+  assert.match(src,/config\.mac\.signIgnore\.push\(SHORTFORM_FFMPEG_MAC_SIGN_IGNORE,SHORTFORM_MACLOCK_MAC_SIGN_IGNORE\);/);
+  // 마운트한 DMG에서도 숏폼 FFmpeg · maclock을 대조한다
+  assert.match(src,/if\(shortformFfmpeg\)shortformRuntime\(\)\.verifyDeliveredShortformFfmpeg\(\{resourcesDir:path\.join\(delivered,'Contents\/Resources'\),platform,/);
+  // GB2: 마운트한 DMG의 maclock 대조는 if(shortformMaclock)로 건너뛸 수 없고 macOS 판이면 늘 실행한다
+  assert.match(src,/if\(platform==='darwin'\)verifyDeliveredMaclockRuntime\(\{resources:path\.join\(delivered,'Contents\/Resources'\),platform,shortformMaclock,runtimeFile:path\.join\(stage,'runtime\.json'\)\}\);/);
+  assert.doesNotMatch(src,/if\(shortformMaclock\)shortformRuntime\(\)\.verifyDeliveredShortformMaclock/);
+  // macOS만 도우미를 빌드 · 봉인 · 전달한다(Windows는 null)
+  assert.match(src,/const shortformMaclock=platform==='darwin'\?await /);
+  assert.match(src,/delete runtime\.shortformMaclockSha256;if\(shortformMaclock\)runtime\.shortformMaclockSha256=shortformMaclock\.sha256;/);
+  assert.match(src,/shortformRuntime\(\)\.deliverShortformMaclock\(\{appOutDir:context\.appOutDir,platform,productFilename:'SYNKPlatformPreview',source:shortformMaclock\}\)/);
+});
+
+test('macOS 2단계: compileShortformMaclock은 clang(-Werror · 12.0 · 단일 아키텍처) → lipo · otool(시스템 dylib만) → ad-hoc 서명 · 검증 → 실증 순서로만 통과한다',async t=>{
+  const rt=sfRuntime(),src=path.join(__dirname,'..','src','native','shortform-maclock.c');
+  const run=async({arch='arm64',lipo,otool,smoke}={})=>{
+    // GB2: 명령 · 실증을 한 공유 기록(log)에 순서대로 남겨 서명 → 검증 → 실증 순서와 전체 인자를 함께 본다
+    const outDir=path.join(sfTmp(t),'maclock'),calls=[],log=[];
+    const commandImpl=(exe,args)=>{
+      calls.push([exe,...args]);log.push([exe,...args]);
+      if(exe==='clang'){fs.writeFileSync(args[args.indexOf('-o')+1],Buffer.from('\xcf\xfa\xed\xfe synthetic maclock '+args[args.indexOf('-arch')+1],'latin1'));return '';}
+      if(exe==='lipo')return (lipo??(arch==='arm64'?'arm64':'x86_64'))+'\n';
+      if(exe==='otool')return otool??(args[1]+':\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.0.0)\n');
+      // GC3: 실제 codesign처럼 서명이 실행 파일 바이트를 바꾼다(서명 전에 잰 해시를 봉인하면 시험이 실패한다)
+      if(exe==='codesign'&&args[0]==='--force')fs.appendFileSync(args.at(-1),'\nsignature:'+args[2]);
+      return '';
+    };
+    const smokes=[];
+    const result=await rt.compileShortformMaclock({sourceFile:src,outDir,arch,commandImpl,smokeImpl:async(bin,opts)=>{smokes.push([bin,opts.sha256]);log.push(['smoke',bin,opts.sha256]);if(smoke)await smoke(bin);}});
+    return {result,calls,smokes,outDir,log};
+  };
+  for(const [arch,name] of [['arm64','arm64'],['x64','x86_64']]){
+    const {result,calls,smokes,outDir,log}=await run({arch});
+    assert.equal(result.binaryPath,path.join(outDir,'shortform-maclock'));assert.equal(result.sha256,sha256Hex(fs.readFileSync(result.binaryPath)));
+    // GF4: 컴파일 · 검사 · 서명은 outDir 안의 이 실행만의 임시 폴더에서 하고, 게시한 최종 자리로만 실증한다
+    const built=calls[0][calls[0].indexOf('-o')+1];
+    assert.equal(path.dirname(path.dirname(built)),outDir);assert.notEqual(path.dirname(built),outDir);assert.equal(path.basename(built),'shortform-maclock');
+    assert.deepEqual(calls[0],['clang','-O2','-Wall','-Wextra','-Werror','-mmacosx-version-min=12.0','-arch',name,'-o',built,src]);
+    assert.deepEqual(calls.slice(1).map(c=>c.slice(0,3).join(' ')),['lipo -archs '+built,'otool -L '+built,'otool -l '+built,'codesign --force --sign','codesign --verify --strict']);
+    assert.match(fs.readFileSync(result.binaryPath,'latin1'),/signature:-$/,'서명까지 끝난 바이트를 게시했다');
+    // 서명은 ad-hoc 서명자(-)로 대상 바이너리 전체 경로에, 검증도 같은 경로에, 실증은 그 뒤 같은 바이트(해시)로
+    assert.deepEqual(log.slice(-3),[
+      ['codesign','--force','--sign','-',built],
+      ['codesign','--verify','--strict','--verbose=2',built],
+      ['smoke',result.binaryPath,result.sha256]],'서명 → 검증 → 실증 순서');
+    assert.deepEqual(smokes,[[result.binaryPath,result.sha256]],'서명까지 끝난 바이트의 해시로 실증한다');
+    assert.deepEqual(fs.readdirSync(outDir),['shortform-maclock']);
+  }
+  await assert.rejects(run({lipo:'x86_64 arm64'}),/CPU architecture differs/);
+  await assert.rejects(run({otool:'bin:\n\t/usr/lib/libSystem.B.dylib (x)\n\t/opt/homebrew/lib/libcrypto.3.dylib (y)\n'}),/must link only system libraries: \/opt\/homebrew\/lib\/libcrypto\.3\.dylib/);
+  await assert.rejects(run({smoke:async()=>{throw Error('Shortform maclock smoke test: UF_IMMUTABLE did not block another writer');}}),/did not block/);
+  await assert.rejects(run({smoke:async bin=>fs.appendFileSync(bin,'x')}),/changed during the smoke test/);
+  await assert.rejects(rt.compileShortformMaclock({sourceFile:src,outDir:sfTmp(t),arch:'universal',commandImpl:()=>''}),/darwin arm64 and x64 only/);
+  const busy=sfTmp(t);fs.writeFileSync(path.join(busy,'leftover'),'x');
+  await assert.rejects(rt.compileShortformMaclock({sourceFile:src,outDir:busy,arch:'arm64',commandImpl:()=>''}),/new or empty real directory/);
+  assert.deepEqual(rt.foreignDylibs('x:\n\t/usr/lib/libSystem.B.dylib (a)\n\t/System/Library/Frameworks/Security.framework/Versions/A/Security (b)\n'),[]);
+  // GF2 · F3: 데이터 볼륨 경로 · .. 섞인 경로 · 정규화하면 달라지는 경로는 외부 의존이고, 의존을 하나도 못 읽으면 통과시키지 않는다
+  const only=dep=>rt.foreignDylibs('x:\n\t/usr/lib/libSystem.B.dylib (a)\n\t'+dep+' (b)\n',{libs:['libavcodec.61.dylib']});
+  for(const dep of ['/System/Volumes/Data/Users/build/libExample.dylib','/usr/lib/../../opt/homebrew/lib/libx264.dylib','/usr/lib//libz.1.dylib','/usr/lib/./libz.1.dylib','/System/Library/../Volumes/Data/x.dylib','@rpath/libother.dylib','@loader_path/../libavcodec.61.dylib','@executable_path/libavcodec.61.dylib'])assert.deepEqual(only(dep),[dep]);
+  for(const dep of ['@rpath/libavcodec.61.dylib','@loader_path/libavcodec.61.dylib','/usr/lib/libc++.1.dylib'])assert.deepEqual(only(dep),[]);
+  for(const empty of ['','x:\n',undefined])assert.throws(()=>rt.foreignDylibs(empty),/no linked libraries/);
+  await assert.rejects(run({otool:'bin:\n'}),/no linked libraries/);
+});
+
+test('F1 · GF1 · GF3 · GF4: 정식 판 도우미는 Developer ID(Hardened Runtime · 타임스탬프)로 서명 · 검증한 바이트만 봉인하고, 동시 빌드는 배타 게시하며, 링크를 타고 밖의 폴더 권한을 바꾸지 않는다',async t=>{
+  const rt=sfRuntime(),src=path.join(__dirname,'..','src','native','shortform-maclock.c'),ID='Developer ID Application: SYNK Inc. (ABCDE12345)';
+  const display=({arch='arm64',chain=[ID,'Developer ID Certification Authority','Apple Root CA'],flags='0x10000(runtime)',time='Timestamp=Dec 9, 2026 at 10:00:00 AM'}={})=>['Executable=/x','Format=Mach-O thin ('+arch+')','CodeDirectory v=20500 size=1 flags='+flags+' hashes=1+7 location=embedded','Signature size=9000',...chain.map(c=>'Authority='+c),time].join('\n');
+  const runner=(arch,show=display({arch}))=>{
+    const calls=[];
+    const commandImpl=(exe,args,opts)=>{
+      calls.push([exe,...args]);
+      if(exe==='clang'){fs.writeFileSync(args[args.indexOf('-o')+1],'mach-o '+args[args.indexOf('-arch')+1]);return '';}
+      if(exe==='lipo')return arch+'\n';
+      if(exe==='otool')return args[1]+':\n\t/usr/lib/libSystem.B.dylib (x)\n';
+      if(args[0]==='--force')fs.appendFileSync(args.at(-1),' signed-by '+args[2]);
+      if(args[0]==='-dvv'){assert.deepEqual(opts,{withStderr:true},'서명 정보는 stderr로 나온다');return show;}
+      return '';
+    };
+    return {calls,commandImpl};
+  };
+  const compile=(extra,r=runner('arm64'))=>rt.compileShortformMaclock({sourceFile:src,outDir:path.join(sfTmp(t),'m'),arch:'arm64',releaseMode:true,signIdentity:ID,commandImpl:r.commandImpl,smokeImpl:async()=>{},...extra});
+  const r=runner('arm64'),ok=await compile({},r);
+  assert.match(fs.readFileSync(ok.binaryPath,'utf8'),/signed-by Developer ID Application: SYNK/);assert.equal(ok.sha256,sha256Hex(fs.readFileSync(ok.binaryPath)));
+  const sign=r.calls.filter(c=>c[0]==='codesign'),built=sign[0].at(-1);
+  assert.deepEqual(sign,[['codesign','--force','--sign',ID,'--options','runtime','--timestamp',built],['codesign','--verify','--strict','--verbose=2','-R='+rt.DEVELOPER_ID_REQUIREMENT,built],['codesign','-dvv','--architecture','arm64',built]]);
+  assert.equal(rt.DEVELOPER_ID_REQUIREMENT,'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists');
+  // 서명자가 없거나 ad-hoc이면 컴파일도 하지 않는다
+  for(const signIdentity of ['-','',' - ',null,undefined]){const q=runner('arm64');await assert.rejects(compile({signIdentity},q),/must be signed with a Developer ID/,String(signIdentity));assert.deepEqual(q.calls,[]);}
+  for(const [show,re] of [[display({chain:[ID,'SYNK Internal CA','SYNK Root']}),/incomplete Apple Developer ID certificate chain/],[display({flags:'0x0(none)'}),/Hardened Runtime/],[display({time:'Signed Time=now'}),/timestamp/],[display({arch:'x86_64'}),/embedded arm64 Mach-O/]])await assert.rejects(compile({},runner('arm64',show)),re);
+  // 실패한 빌드는 임시 폴더도 결과도 남기지 않는다
+  const failed=path.join(sfTmp(t),'m');await assert.rejects(compile({outDir:failed},runner('arm64',display({flags:'0x0(none)'}))));assert.deepEqual(fs.readdirSync(failed),[]);
+  // GF4: 같은 outDir에서 겹친 두 아키텍처 빌드는 한쪽만 게시한다. 늦은 쪽이 앞선 바이트를 덮거나 봉인하지 못한다
+  const shared=path.join(sfTmp(t),'shared'),outer=runner('arm64');
+  const outerImpl=(exe,args,opts)=>{const out=outer.commandImpl(exe,args,opts);if(exe==='codesign'&&args[0]==='-dvv')fs.writeFileSync(path.join(shared,'shortform-maclock'),'other arch won the race');return out;};
+  await assert.rejects(compile({outDir:shared,commandImpl:outerImpl}),/already published to this directory/);
+  assert.equal(fs.readFileSync(path.join(shared,'shortform-maclock'),'utf8'),'other arch won the race','덮어쓰지 않았다');
+  assert.deepEqual(fs.readdirSync(shared),['shortform-maclock'],'진 쪽의 임시 폴더는 치웠다');
+  // GF3: 상위 경로가 링크면 만들거나 권한을 바꾸기 전에 멈춘다
+  const work=sfTmp(t),outside=path.join(work,'outside'),link=path.join(work,'link');fs.mkdirSync(path.join(outside,'out'),{recursive:true});
+  if(process.platform!=='win32')fs.chmodSync(path.join(outside,'out'),0o700);
+  fs.symlinkSync(outside,link,process.platform==='win32'?'junction':'dir');
+  const q=runner('arm64');await assert.rejects(compile({outDir:path.join(link,'out')},q),/contains a link or junction/);await assert.rejects(compile({outDir:path.join(link,'new','deep')},q),/contains a link or junction/);
+  assert.deepEqual(q.calls,[]);assert.deepEqual(fs.readdirSync(outside),['out']);assert.deepEqual(fs.readdirSync(path.join(outside,'out')),[]);
+  if(process.platform!=='win32'){
+    assert.equal(fs.statSync(path.join(outside,'out')).mode&0o7777,0o700,'밖의 폴더 권한은 그대로다');
+    // F2: umask 0002에서도 새로 만든 중간 폴더까지 0755다
+    const base=sfTmp(t),old=process.umask(0o002);let made;
+    try{made=await compile({outDir:path.join(base,'stage','maclock-arm64')});}finally{process.umask(old);}
+    for(const d of [path.dirname(made.dir),made.dir])assert.equal(fs.statSync(d).mode&0o7777,0o755,d);
+  }
+});
+
+test('r6 F1 · F2 · GF3 · GF10 · F6',{skip:process.platform==='win32'},async t=>{
+  const rt=sfRuntime(),work=sfTmp(t),res=path.join(work,'Resources'),dir=path.join(res,'shortform-ffmpeg');
+  fs.mkdirSync(dir,{recursive:true});fs.chmodSync(dir,0o755);
+  const files={ffmpeg:'a',ffprobe:'b','libavcodec.61.dylib':'l','LICENSE.txt':'c'},h=b=>sha256Hex(Buffer.from(b));
+  for(const [n,b] of Object.entries(files)){fs.writeFileSync(path.join(dir,n),b);fs.chmodSync(path.join(dir,n),n==='LICENSE.txt'?0o644:0o755);}
+  const args={resourcesDir:res,platform:'darwin',ffmpegSha256:h('a'),ffprobeSha256:h('b'),licenseFiles:{'LICENSE.txt':h('c')},libs:{'libavcodec.61.dylib':h('l')}};
+  assert.ok(rt.verifyDeliveredShortformFfmpeg(args));
+  fs.chmodSync(path.join(dir,'libavcodec.61.dylib'),0o775);
+  assert.throws(()=>rt.verifyDeliveredShortformFfmpeg(args),/libavcodec\.61\.dylib must be mode 0755/);
+  fs.chmodSync(path.join(dir,'libavcodec.61.dylib'),0o755);fs.chmodSync(path.join(dir,'LICENSE.txt'),0o666);
+  assert.throws(()=>rt.verifyDeliveredShortformFfmpeg(args),/LICENSE\.txt must be mode 0644/);
+  const lc=p=>'  cmd LC_RPATH\n  cmdsize 32\n  path '+p+' (offset 12)\n';
+  assert.deepEqual(rt.parseMacRpaths(lc('@loader_path/')+lc('/opt/x')),['@loader_path/','/opt/x']);
+  const L='x:\n\t/usr/lib/libSystem.B.dylib (a)\n\t@rpath/libavcodec.61.dylib (b)\n',libs=['libavcodec.61.dylib'];
+  assert.deepEqual(rt.foreignDylibs(L,{libs,rpaths:['@loader_path']}),[]);
+  for(const rpaths of [[],['@loader_path','/usr/local/lib']])assert.deepEqual(rt.foreignDylibs(L,{libs,rpaths}),['@rpath/libavcodec.61.dylib']);
+  assert.deepEqual(rt.verifyMacBinaryDependencies('/b',{libs,run:(exe,a)=>(a[0]==='-L'?L:lc('/opt/x'))}),['@rpath/libavcodec.61.dylib']);
+  const cmd=(exe,a)=>{if(exe==='clang'){fs.writeFileSync(a[a.indexOf('-o')+1],'bin');return'';}if(exe==='lipo')return'arm64\n';if(exe==='otool')return a[1]+':\n\t/usr/lib/libSystem.B.dylib (x)\n';return'';};
+  const own=path.join(work,'own');fs.mkdirSync(own);fs.chmodSync(own,0o700);
+  await rt.compileShortformMaclock({sourceFile:path.join(__dirname,'..','src','native','shortform-maclock.c'),outDir:own,arch:'arm64',commandImpl:cmd,smokeImpl:async()=>{}});
+  assert.equal(fs.statSync(own).mode&0o7777,0o700);
+  assert.match(fs.readFileSync(path.join(__dirname,'..','tools','shortform-ffmpeg-runtime.cjs'),'utf8'),/!lstatOrNull\(cur\) && path\.dirname\(cur\) !== cur/);
+});
+
+test('GF5: 배달본 검증은 Contents/Resources 자체가 링크면 거절한다(숏폼 FFmpeg · shortform-maclock)',t=>{
+  const rt=sfRuntime(),work=sfTmp(t),real=path.join(work,'real'),linked=path.join(work,'Resources');
+  fs.mkdirSync(path.join(real,'shortform-maclock'),{recursive:true});fs.mkdirSync(path.join(real,'shortform-ffmpeg'));
+  fs.writeFileSync(path.join(real,'shortform-maclock','shortform-maclock'),'helper');
+  for(const [name,body] of [['ffmpeg','a'],['ffprobe','b'],['LICENSE.txt','c']])fs.writeFileSync(path.join(real,'shortform-ffmpeg',name),body);
+  if(process.platform!=='win32')for(const d of ['shortform-maclock','shortform-ffmpeg']){fs.chmodSync(path.join(real,d),0o755);for(const n of fs.readdirSync(path.join(real,d)))fs.chmodSync(path.join(real,d,n),n==='LICENSE.txt'?0o644:0o755);}
+  fs.symlinkSync(real,linked,process.platform==='win32'?'junction':'dir');
+  const ml=resourcesDir=>rt.verifyDeliveredShortformMaclock({resourcesDir,platform:'darwin',sha256:sha256Hex(Buffer.from('helper'))});
+  const ffArgs=resourcesDir=>({resourcesDir,platform:'darwin',ffmpegSha256:sha256Hex(Buffer.from('a')),ffprobeSha256:sha256Hex(Buffer.from('b')),licenseFiles:{'LICENSE.txt':sha256Hex(Buffer.from('c'))},libs:{}});
+  assert.ok(ml(real));assert.ok(rt.verifyDeliveredShortformFfmpeg(ffArgs(real)));assert.ok(require('../tools/package.cjs').verifyDeliveredShortformFfmpeg(ffArgs(real)));
+  for(const run of [()=>ml(linked),()=>rt.verifyDeliveredShortformFfmpeg(ffArgs(linked)),()=>require('../tools/package.cjs').verifyDeliveredShortformFfmpeg(ffArgs(linked))])assert.throws(run,/resources directory must be a real directory/);
+});
+
+test('GF6 · E3 · GE9: 기본 탐색은 대상별 .stage를 공용 폴더보다 먼저 보고, 공용 pin.json이 손상 · 링크 · 필수 칸 누락이면 다운로드로 넘어가지 않고 멈추며, 보관본을 주면 두 준비 폴더를 모두 건너뛴다',async t=>{
+  const {prepareReleaseShortformFfmpeg}=require('../tools/build-platform-release.cjs'),rt=sfRuntime();
+  const root=sfTmp(t),win=sfArchive(t),mac=sfMacArchive(t,'arm64'),shared=path.join(root,'build','shortform-ffmpeg'),target=path.join(root,'.stage','shortform-ffmpeg','darwin-arm64');
+  rt.stageBundledShortformFfmpeg({platform:'win32',arch:'x64',archivePath:win.file,destDir:shared,pins:win.pins,version:win.version});
+  rt.stageBundledShortformFfmpeg({platform:'darwin',arch:'arm64',archivePath:mac.file,destDir:target,pins:mac.pins,version:mac.version});
+  assert.equal(rt.resolveShortformFfmpegBundle({root,platform:'darwin',arch:'arm64',required:true,pins:mac.pins,version:mac.version}).dir,target);
+  assert.equal(rt.resolveShortformFfmpegBundle({root,platform:'win32',arch:'x64',required:true,pins:win.pins,version:win.version}).dir,shared,'Windows는 공용 폴더 그대로');
+  // 보관본을 명시하면 대상별 준비 폴더가 이미 있어도(손상돼 있어도) 그 보관본에서 꺼낸다
+  fs.appendFileSync(path.join(target,'ffmpeg'),'stale');
+  let n=0;const prepare=(options,extra={})=>prepareReleaseShortformFfmpeg(options,{platform:'darwin',arch:'arm64',out:path.join(root,'out'+(++n)),root,pins:mac.pins,version:mac.version,downloader:async()=>{throw Error('must not download');},...extra});
+  const viaArchive=await prepare({shortformFfmpegArchive:mac.file});
+  assert.equal(viaArchive.dir,path.join(root,'out'+n,'shortform-ffmpeg'));assert.equal(viaArchive.trust,'pin');
+  await assert.rejects(prepare({}),/does not match pin\.json/,'보관본이 없으면 대상별 준비본을 그대로 검사한다');
+  fs.rmSync(target,{recursive:true});
+  // 공용 pin.json: 온전한 다른 대상이면 건너뛰고(다운로드), 손상됐으면 다운로드로 가리지 않고 멈춘다
+  const pinFile=path.join(shared,'pin.json'),good=JSON.parse(fs.readFileSync(pinFile,'utf8'));
+  await assert.rejects(prepare({}),/must not download/);
+  for(const [body,re] of [['{broken',/not valid JSON/],['[]',/must be an object/],['{}',/needs lowercase SHA-256/],[JSON.stringify({...good,arch:undefined}),/pin\.json/],[JSON.stringify({...good,platform:undefined}),/pin\.json/],[JSON.stringify({...good,platform:'plan9',arch:'mips'}),/pin\.json/]]){
+    fs.writeFileSync(pinFile,body);await assert.rejects(prepare({}),re,body.slice(0,60));
+  }
+  const elsewhere=path.join(root,'pin-elsewhere.json');fs.writeFileSync(elsewhere,JSON.stringify(good));fs.rmSync(pinFile);
+  let linked=false;try{fs.symlinkSync(elsewhere,pinFile,'file');linked=true;}catch{/* 파일 링크를 못 만드는 PC */}
+  if(linked)await assert.rejects(prepare({}),/must be a regular file \(not a link\)/);
+});
+
+test('macOS 2단계: deliverShortformMaclock · verifyDeliveredShortformMaclock은 Contents/Resources/shortform-maclock/shortform-maclock 하나(0755 · 일반 파일 · 봉인 해시)만 받고 나머지는 fail-closed로 거절한다',t=>{
+  const rt=sfRuntime(),work=sfTmp(t),bin=path.join(work,'built','shortform-maclock');
+  fs.mkdirSync(path.dirname(bin));fs.writeFileSync(bin,Buffer.from('\xcf\xfa\xed\xfe synthetic maclock','latin1'));
+  const source={dir:path.dirname(bin),binaryPath:bin,sha256:sha256Hex(fs.readFileSync(bin))};
+  const appOutDir=path.join(work,'mac-arm64'),resources=path.join(appOutDir,'SYNKPlatformPreview.app','Contents','Resources');fs.mkdirSync(resources,{recursive:true});
+  const target=path.join(resources,'shortform-maclock');fs.mkdirSync(target);fs.writeFileSync(path.join(target,'stale'),'old build');
+  const delivered=rt.deliverShortformMaclock({appOutDir,platform:'darwin',productFilename:'SYNKPlatformPreview',source});
+  assert.equal(delivered.binaryPath,path.join(target,'shortform-maclock'));
+  assert.deepEqual(fs.readdirSync(target),['shortform-maclock'],'남은 파일은 싣지 않는다');
+  const verify=(extra={})=>rt.verifyDeliveredShortformMaclock({resourcesDir:resources,platform:'darwin',sha256:source.sha256,...extra});
+  assert.equal(verify().sha256,source.sha256);
+  assert.throws(()=>verify({platform:'win32'}),/macOS only/);
+  assert.throws(()=>verify({sha256:'A'.repeat(64)}),/no sealed digest/);
+  assert.throws(()=>verify({sha256:'e'.repeat(64)}),/does not match runtime\.json/);
+  if(process.platform!=='win32'){fs.chmodSync(delivered.binaryPath,0o700);assert.throws(verify,/mode 0755/);fs.chmodSync(delivered.binaryPath,0o755);}
+  fs.writeFileSync(path.join(target,'extra'),'x');assert.throws(verify,/only the helper/);fs.rmSync(path.join(target,'extra'));
+  fs.appendFileSync(delivered.binaryPath,'resigned');assert.throws(verify,/does not match runtime\.json/);
+  fs.rmSync(target,{recursive:true});assert.throws(verify,/directory is missing/);
+  // 빌드 뒤 원본이 바뀌었거나 Windows 대상이면 전달하지 않는다
+  fs.appendFileSync(bin,'x');assert.throws(()=>rt.deliverShortformMaclock({appOutDir,platform:'darwin',productFilename:'SYNKPlatformPreview',source}),/changed after it was built/);
+  assert.throws(()=>rt.deliverShortformMaclock({appOutDir,platform:'win32',source}),/macOS only/);
+  // Resources가 링크면 링크 너머를 지우지 않고 멈춘다
+  const outside=path.join(work,'outside'),linked=path.join(work,'linked-app');fs.mkdirSync(path.join(outside,'shortform-maclock'),{recursive:true});fs.writeFileSync(path.join(outside,'shortform-maclock','keep'),'keep');
+  fs.mkdirSync(path.join(linked,'SYNKPlatformPreview.app','Contents'),{recursive:true});fs.symlinkSync(outside,path.join(linked,'SYNKPlatformPreview.app','Contents','Resources'),process.platform==='win32'?'junction':'dir');
+  fs.writeFileSync(bin,Buffer.from('fresh'));
+  assert.throws(()=>rt.deliverShortformMaclock({appOutDir:linked,platform:'darwin',productFilename:'SYNKPlatformPreview',source:{...source,sha256:sha256Hex(Buffer.from('fresh'))}}),/contains a link/);
+  assert.equal(fs.readFileSync(path.join(outside,'shortform-maclock','keep'),'utf8'),'keep');
+});
+
+test('macOS 2단계: verifyDeliveredMaclockRuntime은 runtime.json shortformMaclockSha256과 실린 도우미를 대조하고, 싣지 않은 판(Windows)에는 봉인값 · 폴더가 모두 없어야 한다',t=>{
+  const {verifyDeliveredMaclockRuntime:verify,verifyDeliveredRuntime}=require('../tools/build-platform-release.cjs'),rt=sfRuntime(),work=sfTmp(t);
+  const bin=path.join(work,'built','shortform-maclock');fs.mkdirSync(path.dirname(bin));fs.writeFileSync(bin,'synthetic maclock');
+  const shortformMaclock={dir:path.dirname(bin),binaryPath:bin,sha256:sha256Hex(fs.readFileSync(bin))};
+  const appOutDir=path.join(work,'mac'),resources=path.join(appOutDir,'SYNKPlatformPreview.app','Contents','Resources');fs.mkdirSync(resources,{recursive:true});
+  const runtimeFile=path.join(work,'runtime.json'),writeRuntime=value=>fs.writeFileSync(runtimeFile,JSON.stringify(value));
+  writeRuntime({});
+  // GB2: macOS 판은 도우미 없이 통과하지 못한다(봉인값 · 폴더가 모두 없어도 멈춘다). 싣지 않는 Windows 판만 null
+  assert.throws(()=>verify({resources,platform:'darwin',runtimeFile}),/macOS release build requires verified shortform-maclock/);
+  assert.throws(()=>verify({resources,platform:'darwin',runtimeFile,shortformMaclock:{binaryPath:bin}}),/macOS release build requires verified shortform-maclock/);
+  assert.equal(verify({resources,platform:'win32',runtimeFile}),null,'Windows 미동봉 판');
+  writeRuntime({shortformMaclockSha256:shortformMaclock.sha256});
+  assert.throws(()=>verify({resources,platform:'win32',runtimeFile}),/shortform maclock was not verified/);
+  rt.deliverShortformMaclock({appOutDir,platform:'darwin',productFilename:'SYNKPlatformPreview',source:shortformMaclock});
+  assert.equal(verify({resources,platform:'darwin',runtimeFile,shortformMaclock}),path.join(resources,'shortform-maclock','shortform-maclock'));
+  // 기존 motif · FFmpeg 대조 함수는 maclock 봉인값을 건드리지 않는다(기존 호출 모양 그대로)
+  assert.equal(verifyDeliveredRuntime({resources,platform:'darwin',motifNode:null,runtimeFile}),null);
+  const src=fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8');
+  assert.match(src,/verifyDeliveredMaclockRuntime\(\{resources,platform,shortformMaclock,runtimeFile:path\.join\(stage,'runtime\.json'\)\}\);/);
+  writeRuntime({shortformMaclockSha256:'e'.repeat(64)});
+  assert.throws(()=>verify({resources,platform:'darwin',runtimeFile,shortformMaclock}),/runtime\.json shortform maclock pin differs/);
+  writeRuntime({});
+  assert.throws(()=>verify({resources,platform:'win32',runtimeFile}),/shortform maclock was not verified/,'봉인값 없이 폴더만 남아도 멈춘다');
+  assert.throws(()=>verify({resources,platform:'darwin',runtimeFile,shortformMaclock}),/runtime\.json shortform maclock pin differs/,'macOS 판은 봉인값이 빠지면 멈춘다');
+});
+
+// ── 2단계 교차 검수 GB2 · GB3 · GB4 · GB5 · B1 ──
+test('GB2: macOS 릴리스 빌드는 shortform-maclock을 반드시 컴파일 · 검증하고(없으면 멈춤), 마운트한 DMG에서도 무조건 다시 대조한다',async t=>{
+  const src=fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8');
+  assert.match(src,/if\(platform==='darwin'\)assert\(shortformMaclock&&typeof shortformMaclock\.binaryPath==='string'&&\/\^\[a-f0-9\]\{64\}\$\/\.test\(shortformMaclock\.sha256\),'macOS release build requires verified shortform-maclock'\);/);
+  const iCompile=src.indexOf('compileShortformMaclock)({sourceFile'),iCheck=src.lastIndexOf("'macOS release build requires verified shortform-maclock');");
+  assert.ok(iCompile>=0,'컴파일 호출이 있다');assert.ok(iCheck>=0,'확인이 있다');
+  assert.ok(iCheck>iCompile,'컴파일 직후 확인');
+  // GC4: 자격 증명을 받지 않는 프리뷰 도구는 ad-hoc임을 명시하고, 정식 판(package.cjs)은 releaseMode · 서명자를 실제 컴파일 호출에 넘긴다
+  assert.match(src,/compileShortformMaclock\)\(\{sourceFile:[^;]*releaseMode:false,signIdentity:'-'/);
+  const pkg=require('../tools/package.cjs'),ID='Developer ID Application: SYNK Inc. (ABCDE12345)',asked=[];
+  const compileImpl=async options=>{asked.push(options);return {binaryPath:'/built/shortform-maclock',sha256:'a'.repeat(64)};};
+  const opts=pkg.parseOptions(['--mode=release','--platform=darwin','--arch=x64','--client=platform','--shortform-maclock-sign-identity='+ID]);
+  const built=await pkg.compileReleaseShortformMaclock(opts,{desktopRoot:path.join(__dirname,'..'),compileImpl});
+  assert.equal(built.binaryPath,'/built/shortform-maclock');
+  assert.deepEqual(asked.map(o=>[o.releaseMode,o.signIdentity,o.arch]),[[true,ID,'x64']]);
+  assert.ok(asked[0].sourceFile.endsWith(path.join('src','native','shortform-maclock.c'))&&fs.existsSync(asked[0].sourceFile));
+  for(const o of [{...opts,mode:'development'},{...opts,platform:'win32'},{...opts,shortformMaclockSignIdentity:undefined}])assert.equal(await pkg.compileReleaseShortformMaclock(o,{compileImpl}),null);
+  assert.equal(asked.length,1);
+  for(const bad of [['--mode=development'],['--mode=release','--shortform-maclock=/x']])assert.throws(()=>pkg.parseOptions(['--platform=darwin','--arch=arm64','--shortform-maclock-sign-identity='+ID,...bad]),/only with --platform=darwin --mode=release/);
+  const main=fs.readFileSync(path.join(__dirname,'..','tools','package.cjs'),'utf8').split('async function main(')[1];
+  assert.ok(main.indexOf('await compileReleaseShortformMaclock(options)')>=0&&main.indexOf('await compileReleaseShortformMaclock(options)')<main.indexOf('prepare(id,options)'),'준비 단계 전에 서명본을 만든다');
+  assert.match(src,/function verifyDeliveredMaclockRuntime\(\{resources,platform,shortformMaclock=null,runtimeFile\}\)\{\s*if\(platform==='darwin'\)assert\(shortformMaclock&&typeof shortformMaclock\.sha256==='string','macOS release build requires verified shortform-maclock'\);/);
+  const {verifyDeliveredMaclockRuntime}=require('../tools/build-platform-release.cjs');
+  assert.throws(()=>verifyDeliveredMaclockRuntime({resources:sfTmp(t),platform:'darwin',shortformMaclock:{binaryPath:'/x'},runtimeFile:'/none'}),/macOS release build requires verified shortform-maclock/);
+});
+
+test('GB4: prepareReleaseShortformFfmpeg는 대상별 준비 폴더(.stage/shortform-ffmpeg/<platform>-<arch>)를 공용 build/shortform-ffmpeg보다 먼저 쓴다(Windows 준비본이 남아 있어도 macOS 판이 멈추지 않는다)',async t=>{
+  const {prepareReleaseShortformFfmpeg}=require('../tools/build-platform-release.cjs'),rt=sfRuntime();
+  const root=sfTmp(t),win=sfArchive(t),mac=sfMacArchive(t,'arm64',{version:SF_VERSION});
+  rt.stageBundledShortformFfmpeg({platform:'win32',arch:'x64',archivePath:win.file,destDir:path.join(root,'build','shortform-ffmpeg'),pins:win.pins,version:win.version});
+  const noDownload=async()=>{throw Error('must not download');};
+  // D5: 대상별 준비본이 없고 공용 폴더가 다른 대상(win32)의 준비본이면 그 폴더를 고르지 않고 공식 다운로드로 내려간다
+  await assert.rejects(prepareReleaseShortformFfmpeg({},{platform:'darwin',arch:'arm64',out:path.join(root,'out0'),root,pins:mac.pins,version:mac.version,downloader:noDownload}),/must not download/);
+  const viaDownload=await prepareReleaseShortformFfmpeg({},{platform:'darwin',arch:'arm64',out:path.join(root,'out0b'),root,pins:mac.pins,version:mac.version,downloader:async(url,dest)=>fs.copyFileSync(mac.file,dest)});
+  assert.equal(viaDownload.dir,path.join(root,'out0b','shortform-ffmpeg'),'공식 다운로드 경로로 준비했다');
+  // D5: 보관본(--shortform-ffmpeg-archive)을 명시하면 공용 폴더가 같은 대상이어도 고르지 않고 그 보관본으로 준비한다
+  const viaArchive=await prepareReleaseShortformFfmpeg({shortformFfmpegArchive:win.file},{platform:'win32',arch:'x64',out:path.join(root,'out0c'),root,pins:win.pins,version:win.version,downloader:noDownload});
+  assert.equal(viaArchive.dir,path.join(root,'out0c','shortform-ffmpeg'),'공용 build/shortform-ffmpeg가 아니라 보관본에서 준비했다');
+  const target=path.join(root,'.stage','shortform-ffmpeg','darwin-arm64');
+  rt.stageBundledShortformFfmpeg({platform:'darwin',arch:'arm64',archivePath:mac.file,destDir:target,pins:mac.pins,version:mac.version});
+  const bundle=await prepareReleaseShortformFfmpeg({},{platform:'darwin',arch:'arm64',out:path.join(root,'out1'),root,pins:mac.pins,version:mac.version,downloader:noDownload});
+  assert.equal(bundle.dir,target);
+  assert.equal(bundle.trust,'pin');
+  // Windows 판은 여전히 공용 폴더를 쓴다
+  assert.equal((await prepareReleaseShortformFfmpeg({},{platform:'win32',arch:'x64',out:path.join(root,'out2'),root,pins:win.pins,version:win.version,downloader:noDownload})).dir,path.join(root,'build','shortform-ffmpeg'));
+  // --shortform-ffmpeg-dir이 있으면 자동 검색 자리(.stage/shortform-ffmpeg/darwin-arm64)보다 그것이 우선이다(따로 준비한 전용 폴더로 증명)
+  const custom=path.join(root,'custom-ffmpeg');
+  rt.stageBundledShortformFfmpeg({platform:'darwin',arch:'arm64',archivePath:mac.file,destDir:custom,pins:mac.pins,version:mac.version});
+  assert.notEqual(custom,target);
+  assert.equal((await prepareReleaseShortformFfmpeg({shortformFfmpegDir:custom},{platform:'darwin',arch:'arm64',out:path.join(root,'out3'),root,pins:mac.pins,version:mac.version,downloader:noDownload})).dir,custom);
+  const src=fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8');
+  assert.match(src,/const stagedDir=dir\|\|archive\?null:existsEntry\(targetStaged\)\?targetStaged:sharedFits\(\)\?sharedStaged:null;/);
+  assert.match(src,/if\(st\.isSymbolicLink\(\)\|\|!st\.isDirectory\(\)\)return true;\s*const pinFile=/,'깨진 링크는 지금처럼 골라 거절한다(GA2)');
+});
+
+test('GB3: 전달된 macOS ffmpeg · ffprobe · shortform-maclock과 그 폴더는 권한 0o7777 전체가 정확히 0755여야 한다(setuid · setgid · sticky · 그룹/타인 쓰기 거절)',{skip:process.platform==='win32'?'POSIX 권한 비트가 없는 Windows':false},t=>{
+  const rt=sfRuntime(),a=sfMacArchive(t,'arm64'),dest=path.join(sfTmp(t),'ff');
+  rt.stageBundledShortformFfmpeg({platform:'darwin',arch:'arm64',archivePath:a.file,destDir:dest,pins:a.pins,version:a.version});
+  // 준비본 권한은 전달 때 다시 0755로 쓰므로(복사 · chmod) 대조는 전달된 산출물에서 한다
+  const bundle=rt.resolveShortformFfmpegBundle({platform:'darwin',arch:'arm64',dir:dest,required:true,pins:a.pins,version:a.version});
+  const appOutDir=path.join(sfTmp(t),'mac'),resources=path.join(appOutDir,'SYNKPlatformPreview.app','Contents','Resources');fs.mkdirSync(resources,{recursive:true});
+  const delivered=rt.deliverShortformFfmpeg({appOutDir,platform:'darwin',productFilename:'SYNKPlatformPreview',source:bundle});
+  const verify=()=>rt.verifyDeliveredShortformFfmpeg({resourcesDir:resources,platform:'darwin',ffmpegSha256:bundle.ffmpegSha256,ffprobeSha256:bundle.ffprobeSha256,licenseFiles:bundle.licenseFiles,libs:bundle.libs});
+  assert.ok(verify());
+  // C1: macOS의 비-root는 일반 파일에 sticky(EFTYPE)를, 소속하지 않은 그룹 파일에 setgid(EPERM)를 걸 수 없다.
+  // 그룹 · 타인 쓰기는 어디서나 반드시 확인하고, 특수 비트는 커널이 실제로 걸어 준 경우에만 더 확인한다
+  const special=(file,mode,check)=>{try{fs.chmodSync(file,mode);}catch(error){assert.ok(['EFTYPE','EPERM','EINVAL'].includes(error.code)||error.errno===-79,String(error));return false;}
+    if((fs.statSync(file).mode&0o7777)!==mode){fs.chmodSync(file,0o755);return false;}check();fs.chmodSync(file,0o755);return true;};
+  const ffprobe=path.join(delivered.target,'ffprobe');
+  for(const mode of [0o775,0o777]){fs.chmodSync(ffprobe,mode);assert.throws(verify,/ffprobe must be mode 0755/,mode.toString(8));fs.chmodSync(ffprobe,0o755);}
+  assert.equal(special(ffprobe,0o4755,()=>assert.throws(verify,/ffprobe must be mode 0755/)),true,'setuid는 자기 파일이면 늘 걸린다');
+  for(const mode of [0o2755,0o1755])special(ffprobe,mode,()=>assert.throws(verify,/ffprobe must be mode 0755/,mode.toString(8)));
+  fs.chmodSync(delivered.target,0o775);assert.throws(verify,/directory must be mode 0755/);fs.chmodSync(delivered.target,0o755);
+  // maclock 전달본
+  const helper=path.join(sfTmp(t),'shortform-maclock');fs.writeFileSync(helper,'\xcf\xfa\xed\xfe synthetic maclock');
+  const source={binaryPath:helper,sha256:sha256Hex(fs.readFileSync(helper))};
+  const out=rt.deliverShortformMaclock({appOutDir,platform:'darwin',productFilename:'SYNKPlatformPreview',source});
+  const verifyMl=()=>rt.verifyDeliveredShortformMaclock({resourcesDir:resources,platform:'darwin',sha256:source.sha256});
+  assert.equal(out.binaryPath,verifyMl().binaryPath);
+  for(const mode of [0o775,0o757,0o777]){fs.chmodSync(out.binaryPath,mode);assert.throws(verifyMl,/shortform maclock must be mode 0755/,mode.toString(8));fs.chmodSync(out.binaryPath,0o755);}
+  for(const mode of [0o4755,0o2755,0o1755])special(out.binaryPath,mode,()=>assert.throws(verifyMl,/shortform maclock must be mode 0755/,mode.toString(8)));
+  fs.chmodSync(path.dirname(out.binaryPath),0o775);assert.throws(verifyMl,/directory must be mode 0755/);fs.chmodSync(path.dirname(out.binaryPath),0o755);
+  assert.ok(verifyMl());
+});
+
+test('B1: compileShortformMaclock은 이 호스트에서 실행할 수 없는 아키텍처면 기본 실증을 돌리지 않고 분명한 메시지로 멈춘다(arm64 호스트의 x64는 Rosetta로 허용)',async t=>{
+  const rt=sfRuntime(),src=path.join(__dirname,'..','src','native','shortform-maclock.c');
+  assert.deepEqual([['arm64','arm64'],['x64','x64'],['arm64','x64'],['x64','arm64']].map(([h,a])=>rt.canExecuteMaclockArch(h,a)),[true,true,true,false]);
+  const commandImpl=(exe,args)=>{
+    if(exe==='clang'){fs.writeFileSync(args[args.indexOf('-o')+1],Buffer.from('\xcf\xfa\xed\xfe synthetic maclock','latin1'));return '';}
+    if(exe==='lipo')return (args[1].includes('x64')?'x86_64':'arm64')+'\n';
+    if(exe==='otool')return args[1]+':\n\t/usr/lib/libSystem.B.dylib (x)\n';
+    return '';
+  };
+  const lipoFor=arch=>(exe,args)=>(exe==='lipo'?(arch==='x64'?'x86_64':'arm64')+'\n':commandImpl(exe,args));
+  await assert.rejects(rt.compileShortformMaclock({sourceFile:src,outDir:path.join(sfTmp(t),'m'),arch:'arm64',hostArch:'x64',commandImpl:lipoFor('arm64')}),
+    /Cannot execute darwin-arm64 shortform-maclock smoke test on x64 host; build on a native arm64 macOS host/);
+  // 주입한 실증(시험 · 사전 검증)은 호스트 아키텍처와 무관하게 돌릴 수 있다
+  const smokes=[];
+  const r=await rt.compileShortformMaclock({sourceFile:src,outDir:path.join(sfTmp(t),'m'),arch:'arm64',hostArch:'x64',commandImpl:lipoFor('arm64'),smokeImpl:async bin=>smokes.push(bin)});
+  assert.deepEqual(smokes,[r.binaryPath]);
+  const code=fs.readFileSync(path.join(__dirname,'..','tools','shortform-ffmpeg-runtime.cjs'),'utf8');
+  assert.ok(code.indexOf('canExecuteMaclockArch(hostArch, arch)')<code.indexOf('await smokeImpl(binaryPath'),'실증 바로 앞에서 확인');
+});
+
+test('GB5 · GD4: 도우미 실증은 실제 크래시(SIGKILL)로 남은 잠금을 dev만 · ino만 · ctime만 다르거나 ctime이 없는 식별값으로는 풀지 않고, 잠근 직후 ctime까지 맞는 식별값으로 푼 뒤 같은 (dev, ino, size) · 같은 SHA-256인지 대조한다',()=>{
+  const code=fs.readFileSync(path.join(__dirname,'..','tools','shortform-ffmpeg-runtime.cjs'),'utf8');
+  const start=code.indexOf('async function smokeTestShortformMaclock'),end=code.indexOf('function canExecuteMaclockArch');
+  assert.ok(start>=0&&end>start);
+  const fn=code.slice(start,end);
+  const order=['const crashWritten = await lock.writeBytesAndSync(crash.handle,','const id = { dev: cst.dev, ino: cst.ino, ctimeSec: crashWritten.ctimeSec, ctimeNsec: crashWritten.ctimeNsec };',
+    'await killWorker(worker);','const orig = identityOf(crashFile);','const origSha256 = sha256File(crashFile);',
+    '{ ...id, dev: String(BigInt(cst.dev) + 1n) }','{ ...id, ino: String(BigInt(cst.ino) + 1n) }','{ ...id, ctimeNsec: String((BigInt(id.ctimeNsec) + 1n) % 1000000000n) }','{ ...id, ctimeSec: String(BigInt(id.ctimeSec) + 1n) }',
+    '{ dev: cst.dev, ino: cst.ino }','const cleared = await lock.clearImmutableByIdentity(crashFile, id);',
+    'after.dev === orig.dev && after.ino === orig.ino && after.size === orig.size','sha256File(crashFile) === origSha256'];
+  order.reduce((at,part)=>{const i=fn.indexOf(part);assert.ok(i>=0&&i>at,part);return i;},-1);
+  for(const re of [/devMismatch\.ok && devMismatch\.cleared === false && devMismatch\.reason === 'IDENTITY_MISMATCH' && blockedForWrite\(crashFile\)/,
+    /inoMismatch\.ok && inoMismatch\.cleared === false && inoMismatch\.reason === 'IDENTITY_MISMATCH' && blockedForWrite\(crashFile\)/,
+    /ctimeMismatch\.ok && ctimeMismatch\.cleared === false && ctimeMismatch\.reason === 'IDENTITY_MISMATCH' && blockedForWrite\(crashFile\)/,
+    /ctimeSecMismatch\.ok && ctimeSecMismatch\.cleared === false && ctimeSecMismatch\.reason === 'IDENTITY_MISMATCH' && blockedForWrite\(crashFile\)/,
+    /const closed = await lock\.close\(created\.handle\);\s*assert\(closed && closed\.ok === true,/,
+    /noCtime\.ok === false && noCtime\.code === 'EINVAL' && blockedForWrite\(crashFile\)/])assert.match(fn,re);
+  // 옛 (dev, ino)만 넘기는 해제(clearImmutableByIdentity(file, st))는 남아 있지 않다
+  assert.doesNotMatch(fn,/clearImmutableByIdentity\(file, st\)/);
+  // GD4: LOCK_BROKEN 닫기 직후 · chflags nouchg 전에 사용자의 재잠금이 남아 있는지 본다
+  const g=['const closedBroken = await lock.close(relock.handle);',"closedBroken.ok === false && closedBroken.code === 'LOCK_BROKEN'","assert(blockedForWrite(relockFile), 'Shortform maclock smoke test: close on LOCK_BROKEN must preserve user relock');",/commandImpl\('\/usr\/bin\/chflags', \['nouchg', relockFile\]\);\r?\n\s*relockCleared = true;/];
+  // GC7: 줄바꿈이 CRLF로 체크아웃돼도 같은 순서를 확인한다
+  for(const body of [fn.replace(/\r\n/g,'\n'),fn.replace(/\r?\n/g,'\r\n')])g.reduce((at,part)=>{const i=typeof part==='string'?body.indexOf(part):body.search(part);assert.ok(i>=0&&i>at,String(part));return i;},body.indexOf("commandImpl('/usr/bin/chflags', ['uchg', relockFile]);"));
+});
+
+test('P2 #3: 도우미 실증은 외부 해제 · 재잠금(chflags nouchg → uchg, ctime 변경)을 LOCK_BROKEN으로, 조상 심볼릭 링크를 ELOOP로 실제로 확인한다(모의 도우미로 끝까지 실행)',async t=>{
+  const rt=sfRuntime(),dir=sfTmp(t),state=path.join(dir,'state');
+  fs.mkdirSync(state);
+  const MOCK=path.join(__dirname,'fixtures','shortform-maclock-mock.cjs');
+  const bin=path.join(dir,'shortform-maclock');
+  fs.copyFileSync(MOCK,bin);
+  if(process.platform!=='win32')fs.chmodSync(bin,0o644);
+  // 실제 모듈에 모의 워커 띄우기만 끼운다(잠금 약속 · 검증은 실제 solio-shortform-maclock.cjs 그대로)
+  const wrapper=path.join(dir,'maclock-wrapper.cjs');
+  fs.writeFileSync(wrapper,`const real=require(${JSON.stringify(path.join(__dirname,'..','src','solio-shortform-maclock.cjs'))});const {spawn}=require('node:child_process');
+module.exports={...real,createMacLock:o=>real.createMacLock({...o,spawnImpl:(f,a,opt)=>spawn(process.execPath,[f,${JSON.stringify(state)}],{...opt,env:process.env})})};`);
+  const flagsFile=path.join(state,'flags.json');
+  // GC8: 아직 없을 때(ENOENT)만 빈 표다. 손상 · 읽기 오류를 「걸린 플래그 없음」으로 읽지 않는다
+  const readFlags=()=>{let text;try{text=fs.readFileSync(flagsFile,'utf8');}catch(error){if(error.code==='ENOENT')return {};throw error;}return JSON.parse(text);};
+  fs.writeFileSync(flagsFile,'{"1:2":');assert.throws(readFlags,SyntaxError);fs.rmSync(flagsFile);assert.deepEqual(readFlags(),{});
+  const keyOf=f=>{const st=fs.statSync(f,{bigint:true});return String(st.dev)+':'+String(st.ino);};
+  const pause=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
+  const calls=[];
+  // chflags 흉내: 플래그를 상태 파일에 적고, APFS처럼 플래그를 바꿀 때마다 ctime이 바뀐다
+  const commandImpl=(exe,args)=>{
+    calls.push([exe,...args.map(a=>path.isAbsolute(a)?path.relative(dir,a)||'.':a)]);
+    assert.equal(exe,'/usr/bin/chflags');
+    const flags=readFlags();
+    if(args[0]==='-R'){for(const k of Object.keys(flags))delete flags[k];fs.writeFileSync(flagsFile,JSON.stringify(flags));return '';}
+    const [flag,file]=args;
+    pause(15);
+    // GB9: APFS chflags처럼 ctime만 바꾸고 mtime은 그대로 둔다(도우미가 ctime 단독 대조로 외부 재잠금을 잡는지 본다)
+    const m0=fs.statSync(file,{bigint:true}).mtimeNs;
+    if(process.platform==='win32'){
+      // NTFS는 같은 모드 chmod로 ctime이 안 바뀌고 utimes는 mtime도 바꾸므로, 모의 도우미의 ctime 늦춤 기록으로 ctime만 옮긴다
+      const bumpFile=path.join(state,'ctime-bump.json');let bump={};try{bump=JSON.parse(fs.readFileSync(bumpFile,'utf8'));}catch{}
+      const k=keyOf(file);bump[k]=String(BigInt(bump[k]||'0')+1000n);fs.writeFileSync(bumpFile,JSON.stringify(bump));
+    }
+    else{const st=fs.statSync(file);fs.chmodSync(file,st.mode&0o7777);}
+    assert.equal(fs.statSync(file,{bigint:true}).mtimeNs,m0,'mtime은 그대로');
+    if(flag==='uchg')flags[keyOf(file)]=1;else if(flag==='nouchg')delete flags[keyOf(file)];else throw new Error('flag '+flag);
+    fs.writeFileSync(flagsFile,JSON.stringify(flags));
+    return '';
+  };
+  const openForWriteImpl=file=>{if(readFlags()[keyOf(file)])throw Object.assign(new Error('EPERM'),{code:'EPERM'});fs.closeSync(fs.openSync(file,'r+'));};
+  assert.deepEqual(await rt.smokeTestShortformMaclock(bin,{maclockModule:wrapper,commandImpl,openForWriteImpl}),{ok:true});
+  // GF7: 플래그는 풀렸지만 정상 닫기가 {ok:false}로 답하는 도우미는 실증에서 떨어진다
+  const badClose=path.join(dir,'bad-close.cjs');
+  fs.writeFileSync(badClose,`const w=require(${JSON.stringify(wrapper)});module.exports={...w,createMacLock:o=>{const l=w.createMacLock(o);let n=0;return {...l,close:async h=>{const r=await l.close(h);return ++n===1&&r.ok?{ok:false,code:'EIO'}:r;}};}};`);
+  await assert.rejects(rt.smokeTestShortformMaclock(bin,{maclockModule:badClose,commandImpl,openForWriteImpl}),/close must succeed/);
+  // GF8: ctime의 초를 대조하지 않고 푸는 도우미도 떨어진다
+  const looseSec=path.join(dir,'loose-sec.cjs');
+  fs.writeFileSync(looseSec,`const w=require(${JSON.stringify(wrapper)}),fs=require('node:fs');module.exports={...w,createMacLock:o=>{const l=w.createMacLock(o);return {...l,clearImmutableByIdentity:async(f,id)=>{if(id.ctimeSec===undefined)return l.clearImmutableByIdentity(f,id);const now=fs.statSync(f,{bigint:true}).ctimeNs;return l.clearImmutableByIdentity(f,{...id,ctimeSec:String(now/1000000000n)});}};}};`);
+  await assert.rejects(rt.smokeTestShortformMaclock(bin,{maclockModule:looseSec,commandImpl,openForWriteImpl}),/ctimeSec mismatch must not clear/);
+  calls.length=0;assert.deepEqual(await rt.smokeTestShortformMaclock(bin,{maclockModule:wrapper,commandImpl,openForWriteImpl}),{ok:true});
+  const chflags=calls.map(c=>c.slice(1).join(' '));
+  const relock=chflags.filter(c=>c.endsWith('relock.bin')).map(c=>c.split(' ')[0]);
+  assert.deepEqual(relock,['nouchg','uchg','nouchg'],'밖에서 풀고 → 다시 걸고 → 확인 뒤 정리로 푼다');
+  assert.deepEqual(readFlags(),{},'실증이 끝나면 걸린 플래그가 없다');
+  // 재잠금이 LOCK_BROKEN이 아니면(=ctime을 보지 않는 도우미) 실증이 실패해야 한다: ctime을 되돌리는 chflags 흉내로 확인
+  const sameCtime=(exe,args)=>{
+    if(args[0]==='-R'||!String(args[1]||'').endsWith('relock.bin'))return commandImpl(exe,args);
+    const flags=readFlags();
+    if(args[0]==='uchg')flags[keyOf(args[1])]=1;else delete flags[keyOf(args[1])];
+    fs.writeFileSync(flagsFile,JSON.stringify(flags));
+    return '';
+  };
+  await assert.rejects(rt.smokeTestShortformMaclock(bin,{maclockModule:wrapper,commandImpl:sameCtime,openForWriteImpl}),/external unlock\/relock must be LOCK_BROKEN/);
+  const code=fs.readFileSync(path.join(__dirname,'..','tools','shortform-ffmpeg-runtime.cjs'),'utf8');
+  const fn=code.slice(code.indexOf('async function smokeTestShortformMaclock'),code.indexOf('function canExecuteMaclockArch'));
+  for(const part of ["commandImpl('/usr/bin/chflags', ['nouchg', relockFile]);","commandImpl('/usr/bin/chflags', ['uchg', relockFile]);","broken.ok === false && broken.code === 'LOCK_BROKEN'",
+    "fs.symlinkSync(realDir, linkDir,","lock.openParent(path.join(linkDir, 'sub'))","looped.ok === false && looped.code === 'ELOOP'"])assert.ok(fn.includes(part),part);
+});
+
+test('GB8: 마운트한 DMG 안 app.asar의 runtime.json이 빌드 준비본 runtime.json과 바이트까지 같아야 하고, 없거나 다르면 막는다(DMG 확인 블록에서 부른다)',()=>{
+  const {verifyMountedRuntimeJson}=require('../tools/build-platform-release.cjs');
+  const dir=fs.mkdtempSync(path.join(realTmp(),'sf-gb8-'));
+  try{
+    const runtimeFile=path.join(dir,'runtime.json'),resources=path.join(dir,'Resources'),text=JSON.stringify({shortformFfmpeg:{ffmpegSha256:'a'.repeat(64)},shortformMaclock:{sha256:'b'.repeat(64)}});
+    fs.writeFileSync(runtimeFile,text);
+    const asked=[];
+    const asarOf=reply=>({extractFile:(archive,name)=>{asked.push([archive,name]);if(reply instanceof Error)throw reply;return reply;}});
+    assert.deepEqual(verifyMountedRuntimeJson({resources,asar:asarOf(Buffer.from(text)),runtimeFile}),JSON.parse(text));
+    assert.deepEqual(asked,[[path.join(resources,'app.asar'),'runtime.json']]);
+    assert.throws(()=>verifyMountedRuntimeJson({resources,asar:asarOf(new Error('ENOENT runtime.json')),runtimeFile}),/runtime\.json is missing/);
+    assert.throws(()=>verifyMountedRuntimeJson({resources,asar:asarOf(Buffer.from(text.replace('a','c'))),runtimeFile}),/differs/);
+    assert.throws(()=>verifyMountedRuntimeJson({resources,asar:asarOf(Buffer.from(text+' ')),runtimeFile}),/differs/,'공백 한 칸도 다르면 막는다');
+    assert.throws(()=>verifyMountedRuntimeJson({resources,asar:asarOf(undefined),runtimeFile}),/differs/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  const src=fs.readFileSync(path.join(__dirname,'..','tools','build-platform-release.cjs'),'utf8');
+  const dmg=src.slice(src.indexOf("command('hdiutil',['attach'"),src.indexOf("command('hdiutil',['detach',mount])"));
+  assert.match(dmg,/verifyMountedRuntimeJson\(\{resources:path\.join\(delivered,'Contents\/Resources'\),asar,runtimeFile:path\.join\(stage,'runtime\.json'\)\}\)/,'마운트한 DMG 확인 블록 안에서 부른다');
 });

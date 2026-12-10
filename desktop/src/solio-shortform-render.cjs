@@ -292,6 +292,13 @@ function runProcess(file, args, {cwd, timeoutMs = RENDER_MS, signal = null, scop
     });
   });
 }
+/* ffmpeg -L 안내문의 라이선스 종류. nonfree가 하나라도 있으면 'NONFREE'(거절).
+   FFmpeg 8.1.4의 LGPL-2.1 안내는 72칸에서 줄을 바꿔 「GNU Lesser General Public\nLicense」로 나온다. 낱말 사이 공백 · 줄바꿈을 모두 받는다 */
+function ffmpegLicenseKind(text) {
+  const t = String(text || '');
+  if (/nonfree/i.test(t)) return 'NONFREE';
+  return /GNU\s+Lesser\s+General\s+Public\s+License/i.test(t) ? 'LGPL' : /GNU\s+General\s+Public\s+License/i.test(t) ? 'GPL' : null;
+}
 const inputArgs = (format, name, extra = []) => [...extra, '-f', format, '-protocol_whitelist', 'file', '-i', name];
 function createFfmpeg({ffmpegPath = null, ffprobePath = null, pins = null, licenses = ['LGPL'], systemRoot = null, killTimeoutMs = 5000, onRun = null} = {}) {
   let verified = null;
@@ -312,9 +319,8 @@ function createFfmpeg({ffmpegPath = null, ffprobePath = null, pins = null, licen
       }
       const lic = await run(ffmpegPath, ['-nostdin', '-hide_banner', '-L'], {cwd: path.dirname(ffmpegPath), timeoutMs: 20000}).catch(() => null);
       const text = (lic?.stdout || '') + (lic?.stderr || '');
-      if (/nonfree/i.test(text)) bad();
-      const kind = /GNU Lesser General Public License/i.test(text) ? 'LGPL' : /GNU General Public License/i.test(text) ? 'GPL' : null;
-      if (!kind || !licenses.includes(kind)) bad();
+      const kind = ffmpegLicenseKind(text);
+      if (!kind || kind === 'NONFREE' || !licenses.includes(kind)) bad();
       const enc = await run(ffmpegPath, ['-nostdin', '-hide_banner', '-encoders'], {cwd: path.dirname(ffmpegPath), timeoutMs: 20000}).catch(() => null);
       const encoders = enc?.stdout || '';
       const h264 = / libx264 /.test(encoders) ? 'libx264' : / libopenh264 /.test(encoders) ? 'libopenh264' : null;
@@ -596,16 +602,29 @@ async function recoverRunFiles(dir, run) {
   }
   return changed;
 }
-/* 핸들 닫기: 진행 중인 닫기가 있으면 끝날 때까지 기다린 뒤에야 돌아온다(재진입 안전) */
+/* 핸들 닫기: 진행 중인 닫기가 있으면 끝날 때까지 기다린 뒤에야 돌아온다(재진입 안전).
+   closeAll()은 이번에 닫은 핸들별 결과를 모아 { ok, results(Map: 핸들 → 결과), lockBroken, failedHandles }로 돌려준다.
+   답이 없는(undefined) 옛 잠금은 성공으로 본다. 닫는 중 던지면 그 핸들은 실패(EIO)로 적고 다음 핸들도 닫는다 */
 function handleCloser(winlock) {
   const handles = [];
   let closing = null;
   const closeAll = async () => {
     while (closing) await closing;
-    if (!handles.length) return;
-    const run = (async () => { while (handles.length) { const h = handles.pop(); try { await winlock.close(h); } catch { /* 다음 핸들도 닫는다 */ } } })();
-    closing = run;
-    try { await run; } finally { if (closing === run) closing = null; }
+    const results = new Map();
+    if (handles.length) {
+      const run = (async () => {
+        while (handles.length) {
+          const h = handles.pop();
+          let r;
+          try { r = await winlock.close(h); } catch (e) { r = {ok: false, code: e?.code || 'EIO'}; }
+          results.set(h, r === undefined || r === null ? {ok: true} : (typeof r === 'object' ? r : {ok: false, code: 'EIO'}));
+        }
+      })();
+      closing = run;
+      try { await run; } finally { if (closing === run) closing = null; }
+    }
+    const failedHandles = [...results].filter(([, r]) => r.ok !== true).map(([h]) => h);
+    return {ok: failedHandles.length === 0, results, lockBroken: [...results.values()].some(r => r.ok !== true && r.code === 'LOCK_BROKEN'), failedHandles};
   };
   return {handles, closeAll};
 }
@@ -617,13 +636,33 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
   const controllers = new Map(); // `${hash}/${storeId}/${runId}` -> {ac, assetIds, done, committed}
   // done: renderInto의 finally가 임시 폴더 삭제와 unclaim까지 끝낸 뒤 풀린다. committed: 새 판본을 원장에 확정했으면 true
   const exportLocks = new Set(); // 실행 단위 배타 잠금(runExportLock)
+  const draftLocks = new Set(); // 성능 측정 초안 저장 중인 실행(초안 저널이 살아 있다)
   const keyOf = (ctx, runId) => ctx.hash + '/' + ctx.storeId + '/' + runId;
   const guardLogin = ctx => () => { if (!ctx.alive()) throw fail('AUTH_CHANGED'); };
+  /* 고객 파일을 만든 뒤 앱 안 저널에 식별값 · 잠금 상태를 적을 때: 로그인만 본다(부서 권한이 도중에 회수돼도 권한 있는 복구가 이어받을 기록은 남긴다) */
+  const guardMember = ctx => () => { if (!(typeof ctx.loggedIn === 'function' ? ctx.loggedIn() : ctx.alive())) throw fail('AUTH_CHANGED'); };
+  /* 지금 고객 파일에 손대도 되는지: 로그인과 부서 권한을 다시 읽는다(경로로 다시 여는 잠금 해제 앞마다 부른다) */
+  const mayTouch = async ctx => ctx.alive() && (typeof ctx.recheckStore !== 'function' || await ctx.recheckStore()) && ctx.alive();
+  /* 고객 폴더에 쓰기 직전: 로그인 · 지움 세대 · 실시간 부서 권한을 함께 본다. 계속해도 되면 null, 아니면 멈출 까닭 코드 */
+  async function blockedReason(ctx) {
+    const lost = () => (typeof ctx.loggedIn === 'function' && ctx.loggedIn() ? 'NOT_ALLOWED' : 'AUTH_CHANGED');
+    const now = () => (!ctx.alive() ? lost() : store.epochCurrent(ctx.tok) ? null : 'SHORTFORM_WIPED');
+    const why = now();
+    if (why) return why;
+    if (typeof ctx.recheckStore === 'function' && !(await ctx.recheckStore())) return ctx.alive() ? 'NOT_ALLOWED' : lost();
+    return now();
+  }
   const guardAll = ctx => () => { if (!ctx.alive()) throw fail('AUTH_CHANGED'); store.checkEpoch(ctx.tok); };
   const live = ctx => ctx.alive() && store.epochCurrent(ctx.tok);
   const inLine = (ctx, work) => store.line(ctx.hash, work);
   const hook = async (name, arg) => { if (typeof hooks[name] === 'function') return hooks[name](arg); return undefined; };
   const remember = (ctx, idx, result) => { if (typeof ctx.remember === 'function') ctx.remember(idx, result); };
+  const lostAccess = why => why === 'AUTH_CHANGED' || why === 'NOT_ALLOWED';
+  const noteCtimeMissing = (ctx, list) => inLine(ctx, async () => {
+    const idx = await store.readIndex(ctx.hash, ctx.storeId);
+    store.mergeNotices(idx, list.map(x => ({...x, created: true, lockMayRemain: true, lockCode: 'LOCK_CTIME_MISSING'})));
+    await store.writeIndex(ctx.hash, ctx.storeId, idx, guardMember(ctx));
+  });
   /* 대화상자 뒤 · 디스크 확정 전: 로그인과 부서 권한을 다시 읽는다 */
   async function recheck(ctx) {
     if (!ctx.alive()) throw fail('AUTH_CHANGED');
@@ -699,7 +738,8 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
     if (busy === key) busy = null;
     c?.finish();
   }
-  const limitsOf = (ctx, runId) => ({guard: guardAll(ctx), lockedRuns: new Set([...lockedRunsOf(ctx), runId]), liveJournal: liveJournal(ctx)});
+  const limitsOf = (ctx, runId) => ({guard: guardAll(ctx), lockedRuns: new Set([...lockedRunsOf(ctx), runId]), lockedRunsOf: sid => lockedRunsOf(ctx, sid), liveJournal: liveJournal(ctx),
+    ...(typeof ctx.canAccessStore === 'function' ? {canAccessStore: sid => ctx.canAccessStore(sid)} : {})});
 
   /* 합성 한 번: 임시 폴더에서 굽고, 같은 차례 안에서 결과 셋(MP4 · 미리보기 · 표시 기록)을 .next로 세운 뒤 본 이름으로 바꾸고 원장을 한 판본으로 확정한다 */
   async function renderInto(ctx, runId, plan, {revise = null, ac}) {
@@ -943,14 +983,28 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       await new Promise(r => setTimeout(r, 20));
     }
   }
-  function lockedRunsOf(ctx) {
+  /* storeId를 주면 같은 회원의 그 가게(다른 가게 정리용), 없으면 ctx의 가게 */
+  function lockedRunsOf(ctx, storeId = ctx.storeId) {
     const out = new Set();
     // 저장 중인 실행과, 합성 · 글자 고치기 중인 실행(컨트롤러가 살아 있는 실행)은 정리 대상에서 뺀다
-    for (const k of [...exportLocks, ...controllers.keys()]) { const [h, s, r] = k.split('/'); if (h === ctx.hash && s === ctx.storeId) out.add(r); }
+    for (const k of [...exportLocks, ...draftLocks, ...controllers.keys()]) { const [h, s, r] = k.split('/'); if (h === ctx.hash && s === storeId) out.add(r); }
     return out;
   }
-  /* 지금 부팅에서 잠금을 쥔 실행의 staging 저널은 살아 있는 내보내기다 */
-  const liveJournal = ctx => (runId, j) => j?.bootId === store.bootId && exportLocks.has(keyOf(ctx, runId));
+  /* 지금 부팅에서 잠금을 쥔 실행의 staging 저널(초안 저널은 초안 저장 중)은 살아 있는 내보내기다.
+     세 번째 인자로 같은 회원의 다른 가게를 물을 수 있다(용량 정리가 다른 가게의 진행 중 저장 저널을 건드리지 않게) */
+  const liveJournal = ctx => (runId, j, storeId = ctx.storeId) => j?.bootId === store.bootId &&
+    (j?.phase === 'draft' ? draftLocks : exportLocks).has(ctx.hash + '/' + storeId + '/' + runId);
+
+  /* 잠금이 만든 파일의 실제 경로(finalPath, macOS F_GETPATH)가 예상 경로와 다르면 { path, inside }, 같거나 모르면 null.
+     HFS+ 외장 볼륨은 F_GETPATH가 한글 이름을 NFD로 돌려주므로 두 경로를 NFC로 맞춰 비교한다(같은 이름을 이동으로 오판하지 않는다).
+     inside: 실제 부모 폴더도 내보내기 허용 폴더인지. 허용 폴더 밖이면 그 경로를 안내하지 않는다 */
+  function createdElsewhere(created, expected) {
+    const actual = created?.finalPath;
+    if (typeof actual !== 'string' || !path.isAbsolute(actual) || path.resolve(actual).normalize('NFC') === path.resolve(expected).normalize('NFC')) return null;
+    let inside = false;
+    try { inside = store.checkExportDir(path.dirname(actual)) === true; } catch { inside = false; }
+    return {path: actual, inside};
+  }
 
   /* 지우기가 끼어든 저장이 고객 폴더에 남긴 파일. 지우는 동안에는 저널을 쓸 수 없으므로(쓰기 확인) 식별값을 메모리에 들고 있다가 지우기에 넘긴다 */
   const exporting = new Set(); // 진행 중인 저장 {hash, storeId, list()}
@@ -966,8 +1020,9 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
   function takeExports(hash, storeId = null, {keep = false} = {}) {
     const mine = row => row.hash === hash && (!storeId || row.storeId === storeId);
     const out = [];
-    for (let i = cutExports.length - 1; i >= 0; i--) if (mine(cutExports[i])) out.push(...(keep ? cutExports[i] : cutExports.splice(i, 1)[0]).list);
-    for (const row of exporting) if (mine(row)) for (const c of row.list()) { if (row.given.has(c.path)) continue; out.push(c); if (!keep && c.created === true) row.given.add(c.path); }
+    // 지우기가 지금 권한을 가진 가게의 후보만 돌려줄 수 있게 가게 번호를 붙인다
+    for (let i = cutExports.length - 1; i >= 0; i--) if (mine(cutExports[i])) { const row = keep ? cutExports[i] : cutExports.splice(i, 1)[0]; out.push(...row.list.map(c => ({...c, storeId: row.storeId}))); }
+    for (const row of exporting) if (mine(row)) for (const c of row.list()) { if (row.given.has(c.path)) continue; out.push({...c, storeId: row.storeId}); if (!keep && c.created === true) row.given.add(c.path); }
     return out.filter(c => c.created === true);
   }
 
@@ -991,17 +1046,32 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       });
       // ③ 같은 runId의 기존 저널 선복구와 고아 스테이지 회수(활성 디스크 변이로 등록)
       let release = store.beginMutation(ctx.hash, ctx.storeId, 'export-recover');
+      let pre = null;
       try {
-        await inLine(ctx, async () => {
+        pre = await inLine(ctx, async () => {
           guardAll(ctx)();
           await hook('beforeRecover', {ctx, runId});
-          await store.recoverJournalLocked(ctx.hash, ctx.storeId, runId, {guard: guardAll(ctx)});
+          // 선복구는 고객 파일의 잠금을 풀 수 있다: 지금 부서 권한을 다시 읽고(회수됐으면 아무것도 하지 않고 멈춘다), 파일마다 풀기 직전에도 다시 본다
+          await recheck(ctx);
+          const r = await store.recoverJournalLocked(ctx.hash, ctx.storeId, runId, {guard: guardAll(ctx), authorize: () => recheck(ctx)});
+          // 앞선 시도의 불변 플래그를 아직 풀지 못했으면(볼륨 분리 · 권한) 그 기록을 원장 pendingUnlocks로 옮기고 저널을 치운다.
+          // 새 저장은 막지 않는다(같은 폴더 같은 이름이면 EXPORT_TARGET_EXISTS). 남은 잠금은 방 열기 · 통째 삭제가 이어서 푼다
+          if (r?.state === 'unlock_pending') {
+            try { await store.deferPendingUnlockJournal(ctx.hash, ctx.storeId, runId, {guard: guardAll(ctx)}); } catch (e) {
+              if (['SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code)) throw e;
+              return {state: 'unlock_pending', deferFailed: true};
+            }
+          }
           await store.reclaimOrphanStages(ctx.hash, ctx.storeId, runId, guardAll(ctx));
+          return r;
         });
       } catch (e) {
         if (e?.code === 'EXPORT_COMMITTED_METRICS_PENDING') return {ok: false, code: 'EXPORT_COMMITTED_METRICS_PENDING', filesSaved: true};
         throw e;
       } finally { release(); }
+      // 미확정 잠금 기록을 원장으로 옮기지도 못했으면(원장 쓰기 실패) 그 저널을 새 저널로 덮지 않는다.
+      // 잠깐의 저장 오류이므로 STORAGE로 답해 멱등 기억에 남기지 않는다(같은 requestId로 다시 하면 새로 해 본다)
+      if (pre?.deferFailed) return {ok: false, code: 'STORAGE', reason: 'UNLOCK_PENDING'};
       // ③ 사이에 통째 삭제가 시작됐으면 대화상자를 열지 않는다
       if (!store.epochCurrent(ctx.tok)) throw fail('SHORTFORM_WIPED');
       // ④ 저장 대화상자(대기 중에는 변이 등록을 풀어 통째 삭제가 막히지 않는다)
@@ -1023,15 +1093,31 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
     const base = path.basename(chosen, ext.toLowerCase() === '.mp4' ? ext : '');
     const leafMp4 = base + '.mp4', leafManifest = base + '.shortform-manifest.json';
     if (!validLeaf(leafMp4) || !validLeaf(leafManifest)) throw fail('FORBIDDEN_EXPORT_DESTINATION');
-    const {handles, closeAll} = handleCloser(winlock);
+    const {handles, closeAll: closeHandles} = handleCloser(winlock);
+    // 닫힌 뒤에도 남는 잠금(macOS UF_IMMUTABLE)이면 파일별 잠금 상태를 저널에 적는다(Windows 핸들 잠금은 닫히면 끝난다)
+    const persistentLock = typeof winlock.clearImmutableByIdentity === 'function';
+    const closedOk = new Set();
+    const closeAll = async () => {
+      const closed = await closeHandles();
+      for (const [h, r] of closed.results) if (r.ok === true) closedOk.add(h);
+      return closed;
+    };
     const parent = await winlock.openParent(path.dirname(chosen));
     if (!parent.ok) {
       if (parent.code === 'EXPORT_LOCK_UNSUPPORTED') return {ok: false, code: 'EXPORT_LOCK_UNSUPPORTED'};
       return {ok: false, code: parent.code === 'ELOOP' ? 'FORBIDDEN_EXPORT_DESTINATION' : 'EXPORT_IO_ERROR'};
     }
     handles.push(parent.handle);
+    // 잠금이 남은 파일(lockMayRemain): 자동으로 풀 수 없어 넘어간 파일의 잠금 칸과, 아직 못 푼 까닭
+    const skippedKeys = new Set(), lockLeftCode = new Map();
     const finalDir = parent.finalPath;
-    const mp4Path = path.join(finalDir, leafMp4), manifestPath = path.join(finalDir, leafManifest);
+    let h1 = null, h2 = null;
+    // 만든 파일의 실제 경로가 예상과 다르면(부모 폴더 이름이 바뀜) 실제 경로로 바꿔 적는다(보존 안내 · 잠금 해제가 실제 파일을 가리키게)
+    let mp4Path = path.join(finalDir, leafMp4), manifestPath = path.join(finalDir, leafManifest);
+    // 잠금 해제 때 ENOENT를 「같은 볼륨에서 지워짐」으로 확정하려면 부모 폴더의 볼륨 번호가 필요하다(다른 외장 드라이브와 구별)
+    const parentDevOf = st => (parent.dev !== undefined && parent.dev !== null && String(parent.dev) !== '' ? String(parent.dev) : String(st.dev));
+    // 부모 폴더 번호(ino)도 남겨, 같은 볼륨에서 폴더 이름을 바꾸고 같은 이름의 빈 폴더를 새로 만든 경우도 「원래 폴더가 아님」으로 가린다
+    const parentIdOf = st => ({parentDev: parentDevOf(st), ...(parent.ino !== undefined && parent.ino !== null && String(parent.ino) !== '' ? {parentIno: String(parent.ino)} : {})});
     let stageSegs = null, journal = null, keepJournal = false;
     const runSegs = store.runSegs(ctx.hash, ctx.storeId, runId);
     const dropInternal = async () => {
@@ -1040,23 +1126,64 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
         if (journal) await store.removeFile(runSegs, 'export-journal.json').catch(() => {});
       });
     };
-    // staging · committed 저널 쓰기는 로그인과 지움 세대를 함께 본다(committed 기록 직전에 세대가 바뀌면 거절)
-    const writeJournal = () => inLine(ctx, () => store.writeAtomic(runSegs, 'export-journal.json', JSON.stringify(journal), guardAll(ctx)));
-    // 고객 파일을 이미 만든 뒤의 식별값(mp4Created · mp4Stat / manifestCreated · manifestStat) 기록은 로그인만 본다.
+    // staging · closing · committed 저널 쓰기는 로그인과 지움 세대를 함께 본다(committed 기록 직전에 세대가 바뀌면 거절)
+    const writeJournal = () => inLine(ctx, async () => { const why = await blockedReason(ctx); if (why) throw fail(why); return store.writeAtomic(runSegs, 'export-journal.json', JSON.stringify(journal), guardAll(ctx)); });
+    // 고객 파일을 이미 만든 뒤의 식별값(mp4Created · mp4Stat / manifestCreated · manifestStat) · 잠금 상태 기록은 로그인만 본다.
     // 지움 세대가 올라가도 (dev, ino)를 남겨야 통째 삭제가 그 파일을 confirmed_incomplete_artifact로 넘겨받는다
-    const writeCreatedJournal = () => inLine(ctx, () => store.writeAtomic(runSegs, 'export-journal.json', JSON.stringify(journal), guardLogin(ctx)));
+    const writeCreatedJournal = () => inLine(ctx, () => store.writeAtomic(runSegs, 'export-journal.json', JSON.stringify(journal), guardMember(ctx)));
+    /* 정상 닫힌 핸들의 파일은 잠금이 풀렸다 */
+    const settleLocks = () => {
+      if (!persistentLock || !journal) return;
+      if (h1 && closedOk.has(h1)) journal.mp4Locked = false;
+      if (h2 && closedOk.has(h2)) journal.manifestLocked = false;
+    };
+    /* 닫기로 풀었는지 모르는 파일은 (dev, ino, ctimeSec, ctimeNsec) 4항목이 같을 때만 새 요청으로 풀어 보고, 확정된 것만 false로 바꾼다.
+       경로로 다시 여는 해제는 파일마다 풀기 직전에 로그인 · 부서 권한을 다시 읽어 살아 있을 때만 한다(다른 계정으로 바뀌었거나 권한이
+       회수됐으면 고객 파일에 손대지 않고 저널을 남겨, 권한이 있는 복구가 이어받게 한다).
+       ctime이 없어 건드리지 않은 파일(skippedKeys)은 풀린 것이 아니므로 *Locked: true를 그대로 둔다(저널이 남으면 다음 복구가 안내한다) */
+    const unlockLeft = async () => {
+      if (!persistentLock || !journal) return;
+      const unlock = (p, st) => winlock.clearImmutableByIdentity(p, st);
+      for (const [key, file, stat] of [['mp4Locked', journal.mp4Path, journal.mp4Stat], ['manifestLocked', journal.manifestPath, journal.manifestStat]]) {
+        if (journal[key] !== true || skippedKeys.has(key)) continue;
+        if (!stat) { journal[key] = false; continue; } // 식별값을 얻기 전이면 아직 쓰지도(잠그지도) 않았다
+        if (!(await mayTouch(ctx))) { lockLeftCode.set(key, 'AUTH_CHANGED'); continue; }
+        const r = await S.tryUnlockFile(unlock, file, stat);
+        if (r.skippedMissingCtime) { skippedKeys.add(key); lockLeftCode.set(key, 'LOCK_CTIME_MISSING'); }
+        else if (r.resolved) { journal[key] = false; lockLeftCode.delete(key); }
+        else lockLeftCode.set(key, r.code || 'EIO');
+      }
+    };
+    /* 아직 풀어 볼 잠금이 남았는지(ctime이 없어 자동으로 풀 수 없는 파일은 빼고 본다) */
+    const locksLeft = () => persistentLock && !!journal && ['mp4Locked', 'manifestLocked'].some(k => journal[k] === true && !skippedKeys.has(k));
     /* 1번째 파일을 만든 뒤의 모든 실패: 통째 삭제가 끼어들었으면 무엇보다 먼저 저널을 남기기로 정한다 */
     const incomplete = async why => {
+      // 지금 권한 · 로그인을 잃었으면 고객 경로를 싣지 않는다
+      const lost = lostAccess(why) ? why : await blockedReason(ctx);
+      if (lostAccess(lost)) { keepJournal = true; await closeAll(); settleLocks(); if (journal) await writeCreatedJournal().catch(() => {}); if (wipedNow(ctx)) held.cut(); return {ok: false, code: lost}; }
       if (wipedNow(ctx)) keepJournal = true;
       await closeAll();
-      // 핸들을 닫는 동안 통째 삭제가 시작됐을 수 있으니 다시 본다
-      if (wipedNow(ctx)) keepJournal = true;
-      if (keepJournal) held.cut(); else await dropInternal();
+      settleLocks();
+      await unlockLeft();
+      // 잠금을 풀었다고 확정하지 못한 파일이 있거나, 핸들을 닫는 동안 통째 삭제가 시작됐으면 저널을 지우지 않는다
+      if (locksLeft() || wipedNow(ctx)) keepJournal = true;
+      if (!keepJournal && skippedKeys.size) {
+        const left = ['mp4', 'manifest'].filter(k => skippedKeys.has(k + 'Locked')).map(k => ({path: journal[k + 'Path'], stat: journal[k + 'Stat']}));
+        try { await noteCtimeMissing(ctx, left); } catch { keepJournal = true; }
+      }
+      if (keepJournal && wipedNow(ctx)) held.cut();
+      if (!keepJournal) await dropInternal();
+      // 남기는 저널에는 지금 잠금 상태를 적는다(이미 풀린 파일은 *Locked: false: 다음 복구가 볼륨 분리로 오인해 보류하지 않게)
+      else if (persistentLock && journal) await writeCreatedJournal().catch(() => {});
+      { const blk = await blockedReason(ctx); if (lostAccess(blk)) return {ok: false, code: blk}; }
       // 이번 시도가 실제로 만든 파일만 안내한다(같은 이름의 남의 파일은 건드리지도 안내하지도 않는다)
-      const preserved = await store.classifyCandidates(store.journalCandidates(journal).filter(c => c.created));
+      let preserved = await store.classifyCandidates(store.journalCandidates(journal).filter(c => c.created));
+      const stuck = [['mp4Locked', journal.mp4Path], ['manifestLocked', journal.manifestPath]].filter(([k]) => lockLeftCode.has(k)).map(([k, p]) => ({path: p, code: lockLeftCode.get(k)}));
+      if (stuck.length) preserved = store.markLockMayRemain(preserved, stuck);
+      { const blk2 = await blockedReason(ctx); if (lostAccess(blk2)) return {ok: false, code: blk2}; }
       return {ok: false, code: 'EXPORT_INCOMPLETE', reason: why, preserved, retryNames: {video: leafMp4.replace(/\.mp4$/, '-다시저장.mp4')}};
     };
-    const stillLive = () => (live(ctx) ? null : (ctx.alive() ? 'SHORTFORM_WIPED' : 'AUTH_CHANGED'));
+    const stillLive = () => blockedReason(ctx);
     const held = beginExport(ctx, () => (journal?.phase === 'committed' ? [] : store.journalCandidates(journal)));
     try {
       if (parent.reparse || !store.checkExportDir(finalDir)) { await closeAll(); return {ok: false, code: 'FORBIDDEN_EXPORT_DESTINATION'}; }
@@ -1091,51 +1218,109 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       await hook('afterStage', {ctx, runId, attemptId});
       // ⑤ staging 저널을 먼저 기록한다
       journal = {phase: 'staging', bootId: store.bootId, attemptId, version, mp4Path, manifestPath, mp4Created: false, mp4Stat: null, manifestCreated: false, manifestStat: null,
-        mp4Sha256: staged.mp4Sha256, manifestSha256: staged.manifestSha256, committedAt: null};
+        mp4Sha256: staged.mp4Sha256, manifestSha256: staged.manifestSha256, committedAt: null, mp4Locked: false, manifestLocked: false};
       try { await writeJournal(); }
-      catch (e) { await closeAll(); await dropInternal(); if (['SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code)) throw e; return {ok: false, code: 'EXPORT_IO_ERROR'}; }
-      if (!store.epochCurrent(ctx.tok)) { await closeAll(); await dropInternal(); return {ok: false, code: 'SHORTFORM_WIPED'}; }
+      catch (e) { await closeAll(); await dropInternal(); if (['SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code)) throw e; return {ok: false, code: lostAccess(e?.code) ? e.code : 'EXPORT_IO_ERROR'}; }
+      // 스테이지 · 저널을 쓰는 동안 로그아웃 · 부서 권한 회수 · 통째 삭제가 있었으면 고객 폴더에 0바이트도 만들지 않는다
+      { const why = await stillLive(); if (why) { await closeAll(); await dropInternal(); return {ok: false, code: why}; } }
       // 1번째 파일
       const c1 = await winlock.createRelative(parent.handle, leafMp4);
       if (!c1.ok) { await closeAll(); await dropInternal(); return {ok: false, code: c1.code === 'EEXIST' ? 'EXPORT_TARGET_EXISTS' : 'EXPORT_IO_ERROR'}; }
       handles.push(c1.handle);
+      h1 = c1.handle;
       journal.mp4Created = true; // 식별값을 읽기 전에 먼저 '만들었음'을 기억한다
       const st1 = await winlock.fstat(c1.handle);
-      if (!st1.ok) return incomplete('STAT');
-      journal.mp4Stat = {dev: st1.dev, ino: st1.ino};
-      try { await writeCreatedJournal(); } catch { return incomplete('JOURNAL'); }
+      if (!st1.ok) return await incomplete('STAT');
+      journal.mp4Stat = {dev: st1.dev, ino: st1.ino, ...parentIdOf(st1)};
+      // 도우미가 알려 준 실제 경로가 예상과 다르면 그 경로를 저널에 남기고 멈춘다(잘못된 폴더에 성공으로 알리지 않는다)
+      { const moved = createdElsewhere(c1, mp4Path); if (moved) { if (moved.inside) { mp4Path = moved.path; journal.mp4Path = moved.path; } try { await writeCreatedJournal(); } catch { /* 아래 incomplete가 다시 적는다 */ } return await incomplete('IDENTITY'); } }
+      try { await writeCreatedJournal(); } catch { return await incomplete('JOURNAL'); }
+      { const why = await stillLive(); if (why) return await incomplete(why); }
       await hook('afterFirstCreate', {ctx, runId, mp4Path});
-      { const why = stillLive(); if (why) return incomplete(why); }
+      { const why = await stillLive(); if (why) return await incomplete(why); }
+      // macOS 잠금은 쓰고 내린 뒤 UF_IMMUTABLE까지 걸려야 ok다. 못 걸면 EXPORT_LOCK_UNSUPPORTED로 멈춘다(fail-closed):
+      // 이미 만든 파일은 지우지 않고 incomplete가 핸들을 닫아(불변 플래그 해제) 미완성 파일로 안내한다.
+      // 잠금을 걸 수 있는 쓰기 직전에 「잠갔을 수 있음」을 먼저 저널에 남긴다(쓰는 도중 앱 · 워커가 죽어도 다음 복구가 푼다)
+      if (persistentLock) {
+        journal.mp4Locked = true;
+        try { await writeCreatedJournal(); } catch { return await incomplete('JOURNAL'); }
+      }
+      // 저널을 쓰는 동안 통째 삭제 · 로그아웃 · 부서 권한 회수가 끼어들었으면 본문을 쓰지(잠그지) 않는다
+      { const why = await stillLive(); if (why) return await incomplete(why); }
       const w1 = await winlock.writeFromFileAndSync(c1.handle, path.join(staged.dir, 'output.mp4'));
-      if (!w1.ok) return incomplete(w1.code);
-      { const why = stillLive(); if (why) return incomplete(why); }
+      if (!w1.ok) return await incomplete(w1.code);
+      // 잠근 직후 ctime을 식별값에 더해 둔다(크래시 복구가 사용자가 Finder에서 다시 건 잠금을 풀지 않게). 저장하지 못하면 여기서 멈춘다
+      if (persistentLock) {
+        journal.mp4Stat = S.withLockCtime(journal.mp4Stat, w1);
+        try { await writeCreatedJournal(); } catch { return await incomplete('JOURNAL'); }
+      }
+      { const why = await stillLive(); if (why) return await incomplete(why); }
       const c2 = await winlock.createRelative(parent.handle, leafManifest);
-      if (!c2.ok) return incomplete(c2.code);
+      if (!c2.ok) return await incomplete(c2.code);
       handles.push(c2.handle);
+      h2 = c2.handle;
       journal.manifestCreated = true;
       const st2 = await winlock.fstat(c2.handle);
-      if (!st2.ok) return incomplete('STAT');
-      journal.manifestStat = {dev: st2.dev, ino: st2.ino};
-      try { await writeCreatedJournal(); } catch { return incomplete('JOURNAL'); }
+      if (!st2.ok) return await incomplete('STAT');
+      journal.manifestStat = {dev: st2.dev, ino: st2.ino, ...parentIdOf(st2)};
+      // 두 번째 파일에서 부모 폴더가 옮겨진 것을 알았으면, 같은 폴더에 먼저 만든 MP4도 실제 폴더 경로로 함께 고쳐 적는다
+      { const moved = createdElsewhere(c2, manifestPath); if (moved) { if (moved.inside) { manifestPath = moved.path; journal.manifestPath = moved.path; mp4Path = path.join(path.dirname(moved.path), leafMp4); journal.mp4Path = mp4Path; } try { await writeCreatedJournal(); } catch { /* 아래 incomplete가 다시 적는다 */ } return await incomplete('IDENTITY'); } }
+      try { await writeCreatedJournal(); } catch { return await incomplete('JOURNAL'); }
+      if (persistentLock) {
+        journal.manifestLocked = true;
+        try { await writeCreatedJournal(); } catch { return await incomplete('JOURNAL'); }
+      }
+      { const why = await stillLive(); if (why) return await incomplete(why); }
       const w2 = await winlock.writeFromFileAndSync(c2.handle, path.join(staged.dir, 'shortform-manifest.json'));
-      if (!w2.ok) return incomplete(w2.code);
-      { const why = stillLive(); if (why) return incomplete(why); }
+      if (!w2.ok) return await incomplete(w2.code);
+      if (persistentLock) {
+        journal.manifestStat = S.withLockCtime(journal.manifestStat, w2);
+        try { await writeCreatedJournal(); } catch { return await incomplete('JOURNAL'); }
+      }
+      { const why = await stillLive(); if (why) return await incomplete(why); }
       // 열린 두 핸들에서 다시 읽어 3중 해시, 경로의 (dev, ino, size) 동일성
       const r1 = await winlock.readSha256AndSize(c1.handle), r2 = await winlock.readSha256AndSize(c2.handle);
-      if (!r1.ok || !r2.ok || r1.sha256 !== staged.mp4Sha256 || r2.sha256 !== staged.manifestSha256 || staged.manifest.mp4Sha256 !== staged.mp4Sha256) return incomplete('HASH');
-      try {
-        const l1 = await fsp.lstat(mp4Path, {bigint: true}), l2 = await fsp.lstat(manifestPath, {bigint: true});
-        const same = (l, st, r) => S.sameDevIno({dev: String(l.dev), ino: String(l.ino)}, st) && Number(l.size) === r.size && l.isFile() && !l.isSymbolicLink();
-        if (!same(l1, st1, r1) || !same(l2, st2, r2)) return incomplete('IDENTITY');
-      } catch { return incomplete('IDENTITY'); }
+      // 읽는 사이 잠금이 깨졌으면(누가 풀었다 다시 걸었거나 바꿨다) 해시 불일치보다 먼저 그 사유를 그대로 알린다
+      if (r1.code === 'LOCK_BROKEN' || r2.code === 'LOCK_BROKEN') return await incomplete('LOCK_BROKEN');
+      if (!r1.ok || !r2.ok || r1.sha256 !== staged.mp4Sha256 || r2.sha256 !== staged.manifestSha256 || staged.manifest.mp4Sha256 !== staged.mp4Sha256) return await incomplete('HASH');
+      const same = (l, st, r) => S.sameDevIno({dev: String(l.dev), ino: String(l.ino)}, st) && Number(l.size) === r.size && l.isFile() && !l.isSymbolicLink();
+      const sameOnDisk = async () => {
+        try {
+          const l1 = await fsp.lstat(mp4Path, {bigint: true}), l2 = await fsp.lstat(manifestPath, {bigint: true});
+          return same(l1, st1, r1) && same(l2, st2, r2);
+        } catch { return false; }
+      };
+      if (!(await sameOnDisk())) return await incomplete('IDENTITY');
       await hook('beforeCommit', {ctx, runId, mp4Path, manifestPath});
-      { const why = stillLive(); if (why) return incomplete(why); }
-      // 핸들을 닫기 전에 committed를 원자 기록한다
-      Object.assign(journal, {phase: 'committed', committedAt: now()});
-      try { await writeJournal(); } catch { journal.phase = 'staging'; journal.committedAt = null; return incomplete('JOURNAL'); }
-      await closeAll();
+      { const why = await stillLive(); if (why) return await incomplete(why); }
+      // committed 직전: 두 잠금이 건 그대로인지(누가 풀었다 다시 걸었거나 바꿨으면 LOCK_BROKEN)와 경로의 (dev, ino, size)를 다시 본다
+      if (typeof winlock.verifyLocked === 'function') {
+        const v1 = await winlock.verifyLocked(c1.handle), v2 = await winlock.verifyLocked(c2.handle);
+        if (!v1?.ok || !v2?.ok) return await incomplete('LOCK_BROKEN');
+        if (!(await sameOnDisk())) return await incomplete('IDENTITY');
+      }
+      if (persistentLock) {
+        // macOS 2단계 확정: 닫기 전에는 closing(아직 미확정, *Locked: true)까지만 적는다. 닫으며 잠금이 깨졌거나(LOCK_BROKEN) 풀지 못했거나
+        // 바로 그때 앱이 죽어도 디스크에 committed가 남지 않아, 다음 복구가 손상된 저장을 내보냄 완료로 적지 않는다
+        journal.phase = 'closing';
+        try { await writeJournal(); } catch (e) { journal.phase = 'staging'; return await incomplete(lostAccess(e?.code) ? e.code : 'JOURNAL'); }
+        const closed = await closeAll();
+        // 하나라도 정상으로 닫히지 않았으면 확정하지 않는다. incomplete가 정상 닫힌 파일만 *Locked: false로 내리고, 나머지는 다시 풀어 보거나 저널에 남긴다
+        if (!closed.ok) return await incomplete(closed.lockBroken ? 'LOCK_BROKEN' : (closed.results.get(closed.failedHandles[0])?.code || 'EIO'));
+        settleLocks();
+        Object.assign(journal, {phase: 'committed', committedAt: now()});
+        try { await writeJournal(); } catch {
+          journal.phase = 'closing'; journal.committedAt = null;
+          return await incomplete(await stillLive() || 'JOURNAL');
+        }
+      } else {
+        // Windows: 쓰기를 막는 배타 핸들을 쥔 채 committed를 원자 기록하고 나서 닫는다(핸들 잠금은 닫히면 끝나 남지 않는다)
+        Object.assign(journal, {phase: 'committed', committedAt: now()});
+        try { await writeJournal(); } catch { journal.phase = 'staging'; journal.committedAt = null; return await incomplete(await stillLive() || 'JOURNAL'); }
+        await closeAll();
+      }
       await hook('afterHandlesClosed', {ctx, runId});
-      // 원장 기록(공통 확정 복구). 실패하면 저널을 남기고 EXPORT_COMMITTED_METRICS_PENDING
+      // 원장 기록(공통 확정 복구). 실패하면 저널을 남기고 EXPORT_COMMITTED_METRICS_PENDING. 잠금은 위에서 모두 풀렸다(*Locked: false)
       try {
         await inLine(ctx, () => store.recoverJournalLocked(ctx.hash, ctx.storeId, runId, {guard: guardLogin(ctx)}));
       } catch (e) {
@@ -1166,10 +1351,35 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
     if (!store.epochCurrent(ctx.tok)) throw fail('SHORTFORM_WIPED');
     if (!chosen) return {ok: false, code: 'SHORTFORM_EXPORT_CANCELLED'};
     await recheck(ctx);
+    const lockKey = keyOf(ctx, runId);
+    if (draftLocks.has(lockKey)) return {ok: false, code: 'SHORTFORM_EXPORT_BUSY'};
+    draftLocks.add(lockKey);
     const release = store.beginMutation(ctx.hash, ctx.storeId, 'draft-write');
-    const {handles, closeAll} = handleCloser(winlock);
+    const {handles, closeAll: closeHandles} = handleCloser(winlock);
+    const persistentLock = typeof winlock.clearImmutableByIdentity === 'function';
+    const closedOk = new Set();
+    const closeAll = async () => {
+      const closed = await closeHandles();
+      for (const [h, r] of closed.results) if (r.ok === true) closedOk.add(h);
+      return closed;
+    };
+    const runSegs = store.runSegs(ctx.hash, ctx.storeId, runId);
     let held = null;
     try {
+      // 앞선 초안 저장이 남긴 저널부터 복구한다(아직 못 푼 잠금이 남았으면 그 저널을 덮지 않는다)
+      // 그래도 못 푼 잠금은 원장 pendingUnlocks로 옮기고 저널을 치운 뒤 새 저장을 이어 간다(옮기지 못했을 때만 멈춘다)
+      if (persistentLock) {
+        const prev = await inLine(ctx, async () => {
+          const r = await store.recoverDraftJournalLocked(ctx.hash, ctx.storeId, runId, {guard: guardAll(ctx), authorize: () => recheck(ctx)});
+          if (r?.state !== 'unlock_pending') return r;
+          try { await store.deferPendingUnlockJournal(ctx.hash, ctx.storeId, runId, {guard: guardAll(ctx), draft: true}); } catch (e) {
+            if (['SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code)) throw e;
+            return {state: 'unlock_pending', deferFailed: true};
+          }
+          return r;
+        });
+        if (prev?.deferFailed) return {ok: false, code: 'STORAGE', reason: 'UNLOCK_PENDING'};
+      }
       const leaf = path.basename(chosen);
       if (!validLeaf(leaf)) return {ok: false, code: 'FORBIDDEN_EXPORT_DESTINATION'};
       const parent = await winlock.openParent(path.dirname(chosen));
@@ -1179,47 +1389,127 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       }
       handles.push(parent.handle);
       if (parent.reparse || !store.checkExportDir(parent.finalPath)) return {ok: false, code: 'FORBIDDEN_EXPORT_DESTINATION'};
-      const draftPath = path.join(parent.finalPath, leaf);
+      let draftPath = path.join(parent.finalPath, leaf);
       try { await fsp.lstat(draftPath); return {ok: false, code: 'EXPORT_TARGET_EXISTS'}; } catch (e) { if (e?.code !== 'ENOENT') return {ok: false, code: 'EXPORT_IO_ERROR'}; }
+      // 앞선 저널 복구 · 폴더 열기 동안 부서 권한이 회수됐으면 고객 폴더에 아무것도 만들지 않는다
+      { const why = await blockedReason(ctx); if (why) throw fail(why); }
       // FILE_CREATE 직전 같은 차례 안에서 지움 세대와 판본(대화상자 동안 바뀌지 않았는지)을 다시 본다
       const created = await inLine(ctx, async () => {
         guardAll(ctx)();
         const cur = await verifiedRun(ctx, runId);
         if (cur.run.version !== snap.run.version || cur.run.mp4Sha256 !== snap.run.mp4Sha256 || cur.run.manifestSha256 !== snap.run.manifestSha256) throw fail('STALE_VERSION');
         // 해싱 동안 통째 삭제가 시작됐으면 고객 폴더에 0바이트도 만들지 않는다
-        guardAll(ctx)();
+        { const why = await blockedReason(ctx); if (why) throw fail(why); }
         return winlock.createRelative(parent.handle, leaf);
       });
       if (!created.ok) return {ok: false, code: created.code === 'EEXIST' ? 'EXPORT_TARGET_EXISTS' : 'EXPORT_IO_ERROR'};
       handles.push(created.handle);
-      // 만든 순간 자리부터 올린다. 식별값(dev, ino)을 읽는 사이 지우기가 끝나도 그 결과가 이 파일을 안다
+      // 만든 순간 자리부터 올린다. 식별값(dev, ino)과 부모 폴더의 볼륨 번호를 읽는 사이 지우기가 끝나도 그 결과가 이 파일을 안다
       let stat = null;
       held = beginExport(ctx, () => [{path: draftPath, created: true, stat}]);
       const st = await winlock.fstat(created.handle);
-      stat = st.ok ? {dev: st.dev, ino: st.ino} : null;
+      stat = st.ok ? {dev: st.dev, ino: st.ino, parentDev: parent.dev !== undefined && parent.dev !== null && String(parent.dev) !== '' ? String(parent.dev) : String(st.dev),
+        ...(parent.ino !== undefined && parent.ino !== null && String(parent.ino) !== '' ? {parentIno: String(parent.ino)} : {})} : null;
+      // 부모 폴더 이름이 바뀐 채 만들어졌으면 실제 경로를 안내 · 잠금 해제 기록에 쓰고 IDENTITY로 멈춘다
+      const moved = st.ok ? createdElsewhere(created, draftPath) : null;
+      if (moved?.inside) draftPath = moved.path;
+      // macOS: 잠금을 걸 쓰기 전에 초안 저널(draft-export-journal.json)을 원자 기록한다. 쓰는 도중 앱 · 시스템이 죽어도
+      // 다음 시작 · 복구 · 통째 삭제가 이 저널을 읽어 (dev, ino, ctimeSec, ctimeNsec)가 같은 초안의 UF_IMMUTABLE을 푼다
+      let draftJournal = null, draftLockCode = null;
+      const writeDraftJournal = () => inLine(ctx, () => store.writeAtomic(runSegs, S.DRAFT_JOURNAL_FILE, JSON.stringify(draftJournal), guardMember(ctx)));
+      const dropDraftJournal = () => inLine(ctx, () => store.removeFile(runSegs, S.DRAFT_JOURNAL_FILE));
+      /* 닫기 결과로 잠금 상태를 정하고, 모르는 것은 4항목이 같을 때만 새 요청으로 풀어 본다. 다 풀렸으면 저널을 지우고 true */
+      const settleDraft = async () => {
+        if (!draftJournal) return true;
+        if (closedOk.has(created.handle)) draftJournal.draftLocked = false;
+        let skipped = false;
+        if (draftJournal.draftLocked === true) {
+          // 경로로 다시 여는 해제는 로그인 · 부서 권한이 살아 있을 때만 한다(아니면 저널을 남겨 권한 있는 복구가 이어받는다)
+          if (!(await mayTouch(ctx))) draftLockCode = 'AUTH_CHANGED';
+          else {
+            const u = await S.tryUnlockFile((p, s2) => winlock.clearImmutableByIdentity(p, s2), draftPath, stat);
+            // ctime이 없어 건드리지 않았으면 풀린 것이 아니다: draftLocked: true를 그대로 둔다
+            if (u.skippedMissingCtime) { skipped = true; draftLockCode = 'LOCK_CTIME_MISSING'; }
+            else if (u.resolved) draftJournal.draftLocked = false;
+            else draftLockCode = u.code || 'EIO';
+          }
+        }
+        if (draftJournal.draftLocked === true && !skipped) { await writeDraftJournal().catch(() => {}); return false; }
+        // 통째 삭제가 끼어들었으면(영상 저장과 같게) 초안 저널을 지우지 않고 남겨 지우기가 보존 목록과 잠금 해제 · 잠금 안내(LOCK_CTIME_MISSING)를 이어받게 한다
+        if (!store.epochCurrent(ctx.tok)) { await writeDraftJournal().catch(() => {}); return true; }
+        if (skipped) { try { await noteCtimeMissing(ctx, [{path: draftPath, stat}]); } catch { await writeDraftJournal().catch(() => {}); return false; } }
+        await dropDraftJournal().catch(() => {});
+        return true;
+      };
       const incomplete = async why => {
         await closeAll();
         if (wipedNow(ctx)) held.cut();
-        const preserved = await store.classifyCandidates([{path: draftPath, created: true, stat}]);
+        if (!lostAccess(why)) { const now = await blockedReason(ctx); if (lostAccess(now)) why = now; }
+        if (lostAccess(why)) {
+          if (draftJournal) { if (closedOk.has(created.handle)) draftJournal.draftLocked = false; await writeDraftJournal().catch(() => {}); }
+          return {ok: false, code: why};
+        }
+        await settleDraft();
+        { const blk = await blockedReason(ctx); if (lostAccess(blk)) return {ok: false, code: blk}; }
+        let preserved = await store.classifyCandidates([{path: draftPath, created: true, stat}]);
+        if (draftLockCode) preserved = store.markLockMayRemain(preserved, [{path: draftPath, code: draftLockCode}]);
+        { const blk2 = await blockedReason(ctx); if (lostAccess(blk2)) return {ok: false, code: blk2}; }
         return {ok: false, code: 'EXPORT_INCOMPLETE', reason: why, preserved, retryNames: {draft: leaf.replace(/(\.json)?$/i, '-다시저장.json')}};
       };
-      if (!st.ok) return incomplete('STAT');
+      if (!st.ok) return await incomplete('STAT');
+      if (moved) return await incomplete('IDENTITY');
+      if (persistentLock) {
+        draftJournal = {phase: 'draft', bootId: store.bootId, draftPath, draftCreated: true, draftStat: stat, draftLocked: true};
+        try { await writeDraftJournal(); } catch { draftJournal = null; return await incomplete('JOURNAL'); }
+      }
+      // 저널을 쓰는 동안 통째 삭제 · 로그아웃 · 부서 권한 회수가 끼어들었으면 본문을 쓰지(잠그지) 않는다
+      { const why = await blockedReason(ctx); if (why) return await incomplete(why); }
       await hook('afterDraftCreate', {ctx, runId, draftPath});
-      if (!live(ctx)) return incomplete(ctx.alive() ? 'SHORTFORM_WIPED' : 'AUTH_CHANGED');
+      { const why = await blockedReason(ctx); if (why) return await incomplete(why); }
       const w = await winlock.writeBytesAndSync(created.handle, bytes);
-      if (!w.ok) return incomplete(w.code);
-      if (!live(ctx)) return incomplete(ctx.alive() ? 'SHORTFORM_WIPED' : 'AUTH_CHANGED');
+      if (!w.ok) return await incomplete(w.code);
+      // 잠근 직후 ctime을 초안 저널 식별값에 더한다(크래시 뒤 사용자가 다시 건 잠금을 복구가 풀지 않게). 저장하지 못하면 여기서 멈춘다
+      if (draftJournal) {
+        stat = S.withLockCtime(stat, w); draftJournal.draftStat = stat;
+        try { await writeDraftJournal(); } catch { return await incomplete('JOURNAL'); }
+      }
+      { const why = await blockedReason(ctx); if (why) return await incomplete(why); }
       const r = await winlock.readSha256AndSize(created.handle);
-      if (!r.ok || r.sha256 !== sha256(bytes)) return incomplete('HASH');
-      await closeAll();
+      if (!r.ok || r.sha256 !== sha256(bytes)) return await incomplete(r.code === 'LOCK_BROKEN' ? 'LOCK_BROKEN' : 'HASH');
+      // 경로의 (dev, ino, size)가 연 그 파일인지(대화상자 뒤 Finder 이름 바꾸기 · 바꿔치기 차단)
+      try {
+        const l = await fsp.lstat(draftPath, {bigint: true});
+        if (!(S.sameDevIno({dev: String(l.dev), ino: String(l.ino)}, stat) && Number(l.size) === r.size && l.isFile() && !l.isSymbolicLink())) return await incomplete('IDENTITY');
+      } catch { return await incomplete('IDENTITY'); }
+      if (typeof winlock.verifyLocked === 'function') {
+        const v = await winlock.verifyLocked(created.handle);
+        if (!v?.ok) return await incomplete('LOCK_BROKEN');
+      }
+      // 해시 · 경로 식별값 · 잠금 확인을 모두 통과했다. 그래도 닫기 전에는 「닫는 중」(draftClosing, 아직 미확정)까지만 적고,
+      // 정상으로 닫힌 뒤에만 draftCommitted: true로 확정한다(닫으며 잠금이 깨지거나 그때 앱이 죽어도 완성본으로 남지 않는다).
+      // 지움 세대 · 부서 권한까지 함께 본다: 확인 사이 통째 삭제가 시작됐으면 미확정으로 남고 미완성 보존 목록에 들어간다
+      const writeDraftPhase = () => inLine(ctx, async () => { const why = await blockedReason(ctx); if (why) throw fail(why); return store.writeAtomic(runSegs, S.DRAFT_JOURNAL_FILE, JSON.stringify(draftJournal), guardAll(ctx)); });
+      if (draftJournal) {
+        Object.assign(draftJournal, {draftCommitted: false, draftClosing: true});
+        try { await writeDraftPhase(); } catch { return await incomplete(await blockedReason(ctx) || 'JOURNAL'); }
+        const closed = await closeAll();
+        if (!closed.ok) return await incomplete(closed.lockBroken ? 'LOCK_BROKEN' : (closed.results.get(closed.failedHandles[0])?.code || 'EIO'));
+        Object.assign(draftJournal, {draftLocked: false, draftCommitted: true, draftClosing: false});
+        try { await writeDraftPhase(); } catch {
+          Object.assign(draftJournal, {draftCommitted: false, draftClosing: true});
+          return await incomplete(await blockedReason(ctx) || 'JOURNAL');
+        }
+      } else await closeAll();
+      // 정상 닫혀 확정까지 적었으니 초안 저널을 지운다(지우지 못해도 다음 복구가 완성본으로 보고 정리한다)
+      await settleDraft();
       return {ok: true, runId, draft, saved: {draft: leaf}};
-    } finally { await closeAll(); held?.end(); release(); }
+    } finally { await closeAll(); held?.end(); release(); draftLocks.delete(lockKey); }
   }
 
   return {render, reviseText, confirmPlatformAiDisclosure, cancel, cancelByAsset, killScope, exportVideo, exportBenchmarkDraft, draftOf, lockedRunsOf, liveJournal,
     recoverStaleRuns, isActive, exportLocks, takeExports, isBusy: () => !!busy, controllers};
 }
 
-module.exports = {createFfmpeg, runProcess, appendTail, composeVideo, reencodeImage, probeDuration, probeVideo, inspectC2pa, disclosureOf, isFaststart, topBoxes, parseLoudnorm, fileSha, dirBytes,
+module.exports = {createFfmpeg, ffmpegLicenseKind, runProcess, appendTail, composeVideo, reencodeImage, probeDuration, probeVideo, inspectC2pa, disclosureOf, isFaststart, topBoxes, parseLoudnorm, fileSha, dirBytes,
   createRenderOps, pickDisclosure, recoverRunFiles, handleCloser, killProcessTree, loudnormTwoPassOk, loudnormFilter, cutConcatArgs, cborDecode, jumbfBoxes, inputArgs, inkOn,
   W, H, TEMP_LIMIT, RENDER_MS, LOUD, C2PA_UUID, MANIFEST_SCHEMA, DEMUX, EXT, RUN_FILES, NEXT_OF, validLeaf};

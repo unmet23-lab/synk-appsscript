@@ -250,7 +250,7 @@ const SPECIFIERS = (code, ranges = []) => {
   return [...new Set(out)];
 };
 
-const SF_FILES = ['src/solio-shortform-winlock.cjs', 'src/solio-shortform-store.cjs', 'src/solio-shortform-planner.cjs', 'src/solio-shortform-render.cjs', 'src/solio-shortform-host.cjs',
+const SF_FILES = ['src/solio-shortform-winlock.cjs', 'src/solio-shortform-maclock.cjs', 'src/solio-shortform-store.cjs', 'src/solio-shortform-planner.cjs', 'src/solio-shortform-render.cjs', 'src/solio-shortform-host.cjs',
   'renderer/solio-shortform-model.mjs', 'renderer/solio-shortform-view.mjs'].map(f => path.join(DESKTOP, f));
 function closure() {
   const seen = new Map(), external = new Set();
@@ -279,7 +279,7 @@ test('정적 분리: 숏폼 7개 파일과 실제 require · import 전이 의�
   const {seen, external} = closure();
   const rel = [...seen.keys()].map(f => path.relative(DESKTOP, f).split(path.sep).join('/')).sort();
   for (const f of ['src/solio-shortform-store.cjs', 'src/solio-shortform-planner.cjs', 'src/solio-shortform-render.cjs', 'src/solio-shortform-host.cjs', 'src/solio-shortform-winlock.cjs',
-    'src/solio-member-file.cjs', 'renderer/solio-shortform-model.mjs', 'renderer/solio-shortform-view.mjs']) assert.ok(rel.includes(f), '닫힘에 ' + f);
+    'src/solio-shortform-maclock.cjs', 'src/solio-member-file.cjs', 'renderer/solio-shortform-model.mjs', 'renderer/solio-shortform-view.mjs']) assert.ok(rel.includes(f), '닫힘에 ' + f);
   assert.ok(rel.every(f => f.startsWith('src/') || f.startsWith('renderer/')), '닫힘이 desktop/src · renderer 밖으로 나가지 않는다: ' + rel.join(', '));
   assert.deepEqual([...external], [], '바깥 꾸러미를 부르지 않는다');
   for (const [file, {code, strings, ranges, bare}] of seen) {
@@ -1627,6 +1627,16 @@ test('GA5 · GA9 · GA10: 반입 대화상자 중 권한 회수는 NOT_ALLOWED, 
   assert.equal(d.code, 'STORAGE');
   assert.ok(fs.existsSync(path.join(h.storeDir(), 'photos', photo.assetId + '.jpg')), '원장 저장이 실패하면 파일은 그대로');
   assert.ok(h.index().assets.some(a => a.assetId === photo.assetId));
+  // r6 A2: 저장 차례에 들어간 직후 부서 권한이 회수되면 NOT_ALLOWED이고, 보관 한도 정리(enforceLimits)도 돌지 않는다
+  {
+    const h = harness(t);
+    const real = h.host.store.checkSourcePath, enf = h.host.store.enforceLimits;
+    let limits = 0;
+    h.host.store.checkSourcePath = p => { h.depts.splice(0); return real(p); };
+    h.host.store.enforceLimits = async (...a) => { limits += 1; return enf(...a); };
+    assert.equal((await save(h, 'mascot', F.mascot, MASCOT_DECL())).code, 'NOT_ALLOWED');
+    assert.equal(limits, 0);
+  }
 });
 
 test('A3 · A2 · CA6: 선택 칸 null은 본체와 preload가 똑같이 받고, 필수 칸 null은 거절한다', async t => {
@@ -1772,7 +1782,40 @@ test('GF10: 14일 달력 경계(23:59 → 14일 뒤 00:00, 312시간 경과)는 
   h.clock.t = new Date(2026, 11, 23, 0, 0, 0).getTime();
   assert.ok((h.clock.t - startAt) / 3600000 < 336, '경과는 336시간보다 짧다');
   const a14 = await agg();
-  assert.deepEqual([a14.visits14, a14.exported14], [0, 0], '14일 뒤 00:00에는 달력 창 밖');
+  // TZ=UTC Windows CI에서 [1, 1]이 나왔던 회차를 다시 만나면 원인을 바로 볼 수 있게 시간대 · 기록 날짜 · 창을 함께 남긴다
+  const why = JSON.stringify({a14: [a14.visits14, a14.exported14], tz: Intl.DateTimeFormat().resolvedOptions().timeZone, envTZ: process.env.TZ ?? null, offsetMin: new Date(h.clock.t).getTimezoneOffset(),
+    now: S.dateOf(h.clock.t), from: S.shiftDays(h.clock.t, -13), startDate: S.dateOf(startAt), opened: h.index().openedEvents.map(e => e.date), exported: h.index().exportedEvents.map(e => e.date)});
+  assert.deepEqual([a14.visits14, a14.exported14], [0, 0], '14일 뒤 00:00에는 달력 창 밖 ' + why);
+});
+
+test('macOS 2단계: FFmpeg 8.1.4 LGPL-2.1 안내의 72칸 줄바꿈(GNU Lesser General Public\\nLicense)을 LGPL로 읽고, GPL · nonfree는 계속 거절한다', async t => {
+  const LGPL_814 = 'ffmpeg version 8.1.4 Copyright (c) 2000-2026 the FFmpeg developers\nFFmpeg is free software; you can redistribute it and/or modify\nit under the terms of the GNU Lesser General Public\nLicense as published by the Free Software Foundation; either\nversion 2.1 of the License, or (at your option) any later version.\n';
+  const GPL = 'ffmpeg is free software; you can redistribute it and/or modify it under the terms of the GNU General\r\n  Public License as published by the Free Software Foundation; either version 3 of the License\n';
+  assert.equal(R.ffmpegLicenseKind(LGPL_814), 'LGPL');
+  assert.equal(R.ffmpegLicenseKind('GNU   Lesser\tGeneral\r\nPublic License'), 'LGPL');
+  assert.equal(R.ffmpegLicenseKind('GNU Lesser General Public License'), 'LGPL', '한 줄 표기(기존)도 그대로');
+  assert.equal(R.ffmpegLicenseKind(GPL), 'GPL');
+  assert.equal(R.ffmpegLicenseKind(LGPL_814 + '\nThis version of ffmpeg has nonfree parts compiled in.\n'), 'NONFREE');
+  assert.equal(R.ffmpegLicenseKind('MIT License'), null);
+  assert.equal(R.ffmpegLicenseKind(''), null);
+  // createFfmpeg 검증 경로 전체(해시 · -L · -encoders): 실행 파일 대역은 POSIX 셸 대본으로 만든다(Windows는 위 판정 단위 시험으로 같은 정규식을 본다)
+  if (process.platform !== 'win32') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-lic-'));
+    t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+    const fake = (name, license) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, '#!/bin/sh\nif [ "$3" = "-L" ]; then printf \'%s\' "$LIC_TEXT"; cat <<\'EOF\'\n' + license + 'EOF\nexit 0; fi\nif [ "$3" = "-encoders" ]; then echo " V....D libopenh264           OpenH264 H.264 / AVC / MPEG-4 AVC codec (codec h264)"; echo " A....D aac                  AAC (Advanced Audio Coding)"; exit 0; fi\nexit 1\n', {mode: 0o755});
+      return file;
+    };
+    const verify = async (license, licenses) => {
+      const ffmpegPath = fake('ffmpeg-' + crypto.randomBytes(4).toString('hex'), license), ffprobePath = fake('ffprobe-' + crypto.randomBytes(4).toString('hex'), '');
+      return R.createFfmpeg({ffmpegPath, ffprobePath, pins: {ffmpeg: sha(fs.readFileSync(ffmpegPath)), ffprobe: sha(fs.readFileSync(ffprobePath))}, licenses}).verify();
+    };
+    assert.deepEqual(await verify(LGPL_814, ['LGPL']), {license: 'LGPL', h264: 'libopenh264'});
+    await assert.rejects(verify(GPL, ['LGPL']), e => e.code === 'SHORTFORM_FFMPEG_MISSING', 'LGPL만 허용하면 GPL 빌드는 거절');
+    await assert.rejects(verify(LGPL_814 + 'nonfree\n', ['LGPL', 'GPL']), e => e.code === 'SHORTFORM_FFMPEG_MISSING', 'nonfree는 거절');
+    await assert.rejects(verify('no license text\n', ['LGPL', 'GPL']), e => e.code === 'SHORTFORM_FFMPEG_MISSING');
+  }
 });
 
 test('GC18: 엔드카드 제목 색은 plan.brand.primary 명도로 정한다(밝은 바탕 0x111111, 어두운 바탕 0xFFFFFF)', () => {
@@ -2243,4 +2286,593 @@ test('지우는 중이거나 지운 범위의 옛 일은 FFmpeg를 새로 띄우
   held.unlock();
   await assert.rejects(go(old), {code: 'SHORTFORM_WIPED'});
   await go(GUARD.capture({key: {generation: 1, member: 'member-a'}, product: 'shortform', compartment: 'company'}));
+});
+
+/* ── 2단계 교차 검수 A1 · GA1 · GA2: macOS 불변 플래그(UF_IMMUTABLE) 해제는 지우기 직전 재확인을 모두 통과한 뒤에만 ── */
+/* mode: 모든 파일의 답('ok' · 'enoent' · 'fail'). byName[파일 이름]이 있으면 그 파일만 따로 답한다(실제로 있는 파일에 거짓 ENOENT를 주지 않게).
+   'ok'는 실제 도우미처럼 지금 디스크를 본다: 없으면 ENOENT, (dev, ino, 잠근 직후 ctime) 넷이 모두 같을 때만 cleared: true,
+   하나라도 다르면 IDENTITY_MISMATCH, ctime이 빠진 요청은 EINVAL이다(GB6).
+   onClear(이름)는 풀기 직전에 불린다(도중 로그아웃 · 권한 회수 흉내). results에 [이름, 답]을 모은다 */
+const ctimeIdOf = st => ({ctimeSec: String(st.ctimeNs / 1000000000n), ctimeNsec: String(st.ctimeNs % 1000000000n)});
+/* 실제 파일의 해제 대조용 식별값(dev, ino, 잠근 직후 ctime) */
+/* 이미 푼 잠금(「dev:ino:ctime」). 실제 도우미처럼 처음 한 번만 cleared: true이고, 이미 풀린 파일을 다시 만나면 cleared: false(이미 해제됨)다(GC5) */
+const clearedLocks = new Set();
+const lockIdOfFile = f => { const st = fs.lstatSync(f, {bigint: true}); return {dev: String(st.dev), ino: String(st.ino), ...ctimeIdOf(st)}; };
+function realClear(p, st) {
+  if (!st || typeof st.ctimeSec !== 'string' || typeof st.ctimeNsec !== 'string') return {ok: false, code: 'EINVAL'};
+  let now;
+  // 도우미가 파일을 찾기 전에 연 부모 폴더의 (dev, ino). 부모 폴더가 없으면 두 칸이 빠진다
+  let parent = {};
+  try { const pst = fs.lstatSync(path.dirname(p), {bigint: true}); parent = {parentDev: String(pst.dev), parentIno: String(pst.ino)}; } catch { /* 부모 없음 */ }
+  try { now = fs.lstatSync(p, {bigint: true}); } catch (e) { return e.code === 'ENOENT' ? {ok: true, cleared: false, reason: 'ENOENT', ...parent} : {ok: false, code: e.code || 'EIO'}; }
+  const c = ctimeIdOf(now);
+  if (String(now.dev) !== String(st.dev) || String(now.ino) !== String(st.ino) || c.ctimeSec !== st.ctimeSec || c.ctimeNsec !== st.ctimeNsec) return {ok: true, cleared: false, reason: 'IDENTITY_MISMATCH', ...parent};
+  const key = [now.dev, now.ino, now.ctimeNs].join(':');
+  if (clearedLocks.has(key)) return {ok: true, cleared: false};
+  clearedLocks.add(key);
+  return {ok: true, cleared: true};
+}
+function immutableLock() {
+  const calls = [], results = [], byName = {}, seen = [];
+  const answer = (mode, p, st) => (mode === 'ok' ? realClear(p, st) : mode === 'enoent' ? {ok: true, cleared: false, reason: 'ENOENT'} : {ok: false, code: 'EACCES'});
+  const lock = {supported: true, platform: 'darwin', mode: 'ok', calls, results, byName, seen, onClear: null,
+    clearImmutableByIdentity: async (p, st) => {
+      const name = path.basename(p);
+      calls.push(name);
+      seen.push([name, {...st}]);
+      await lock.onClear?.(name);
+      const r = answer(byName[name] || lock.mode, p, st);
+      results.push([name, r]);
+      return r;
+    },
+    dispose: async () => {}};
+  return lock;
+}
+function seedLockedJournals(h) {
+  const half = path.join(h.out, 'half.mp4'), draft = path.join(h.out, 'draft.json');
+  fs.writeFileSync(half, 'x'); fs.writeFileSync(draft, '{}');
+  const idOf = lockIdOfFile;
+  const runA = 'a'.repeat(32), runB = 'b'.repeat(32);
+  for (const r of [runA, runB]) fs.mkdirSync(path.join(h.storeDir(), 'runs', r), {recursive: true});
+  fs.writeFileSync(path.join(h.storeDir(), 'runs', runA, 'export-journal.json'), JSON.stringify({phase: 'staging', bootId: 'previous-boot', attemptId: 'c'.repeat(32),
+    mp4Path: half, mp4Created: true, mp4Stat: idOf(half), mp4Locked: true, manifestPath: path.join(h.out, 'half.shortform-manifest.json'), manifestCreated: false, manifestStat: null, manifestLocked: false}));
+  fs.writeFileSync(path.join(h.storeDir(), 'runs', runB, 'draft-export-journal.json'), JSON.stringify({phase: 'draft', bootId: 'previous-boot', draftPath: draft, draftCreated: true,
+    draftStat: idOf(draft), draftLocked: true}));
+  return {half, draft, journalA: path.join(h.storeDir(), 'runs', runA, 'export-journal.json'), journalB: path.join(h.storeDir(), 'runs', runB, 'draft-export-journal.json')};
+}
+
+test('A1 · GA1 · GA2: wipe는 4-1 수집에서 불변 플래그를 풀지 않고, 권한 회수 · 로그아웃이면 해제 0회로 멈추며, 해제 실패여도 영구 교착 없이 앱 자료를 지우고 보존 목록에 lockMayRemain을 단다', async t => {
+  const lock = immutableLock();
+  const h = harness(t, {winlock: lock});
+  const seeded = seedLockedJournals(h);
+  // 방을 열 때 복구가 풀기를 시도하지만 실패(EACCES) → 저널(초안 저널 포함)을 지키고 미완성 안내만 병합한다
+  lock.mode = 'fail';
+  let s = await h.call('snapshot', {storeId: h.storeId});
+  assert.equal(s.ok, true, JSON.stringify(s).slice(0, 300));
+  assert.deepEqual(lock.calls.sort(), ['draft.json', 'half.mp4']);
+  assert.ok(fs.existsSync(seeded.journalA) && fs.existsSync(seeded.journalB), '해제 미확정 저널은 남는다');
+  assert.equal(JSON.parse(fs.readFileSync(seeded.journalA, 'utf8')).mp4Locked, true);
+  // 1) 지우기 대기 중 부서 권한 회수 → NOT_ALLOWED, 해제 0회.
+  //    GB1: 진입 권한 검사는 통과하도록, 회수는 wipe 안(진입 뒤 대기 중)에서 한다
+  lock.mode = 'ok'; lock.calls.length = 0;
+  let depts = null, hookRan = false;
+  h.hooks.wipeBeforeDrain = () => { hookRan = true; depts = h.depts.splice(0); };
+  const w1 = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+  assert.equal(hookRan, true, '진입 권한 검사를 통과해 대기 단계까지 왔다');
+  assert.equal(w1.code, 'NOT_ALLOWED');
+  assert.deepEqual(lock.calls, [], '재확인 전에는 하나도 풀지 않는다');
+  assert.ok(fs.existsSync(h.storeDir()), '아무것도 지우지 않았다');
+  h.depts.push(...depts);
+  delete h.hooks.wipeBeforeDrain;
+  // 2) 지우기 대기 중 로그아웃 → AUTH_CHANGED, 해제 0회
+  lock.mode = 'fail';
+  s = await h.call('snapshot', {storeId: h.storeId});
+  lock.mode = 'ok'; lock.calls.length = 0;
+  h.hooks.wipeBeforeDrain = () => { h.auth.signedIn = false; };
+  const w2 = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+  assert.equal(w2.code, 'AUTH_CHANGED');
+  assert.deepEqual(lock.calls, []);
+  h.auth.signedIn = true;
+  delete h.hooks.wipeBeforeDrain;
+  assert.ok(fs.existsSync(seeded.journalA) && fs.existsSync(seeded.journalB));
+  // 3) 재확인은 통과했지만 해제 실패(EACCES) → 영구 STORAGE로 막지 않는다: 모든 대상을 한 번씩 풀어 보고, 앱 자료는 지우며,
+  //    풀지 못한 고객 파일은 보존 목록에 lockMayRemain: true(까닭 코드)로 알린다
+  lock.mode = 'fail';
+  s = await h.call('snapshot', {storeId: h.storeId});
+  lock.calls.length = 0;
+  const w3 = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+  assert.equal(w3.ok, true, JSON.stringify(w3));
+  assert.deepEqual(lock.calls.sort(), ['draft.json', 'half.mp4'], '첫 실패에서 멈추지 않고 모든 대상을 풀어 본다');
+  assert.equal(fs.existsSync(h.storeDir()), false, '앱 자료는 지운다(회원 자료 삭제가 막히지 않는다)');
+  assert.ok(fs.existsSync(seeded.half) && fs.existsSync(seeded.draft), '고객 파일 보존');
+  for (const f of [seeded.half, seeded.draft]) {
+    const row = w3.preserved.find(p => p.path === f);
+    assert.ok(row, JSON.stringify(w3.preserved));
+    assert.equal(row.lockMayRemain, true);
+    assert.equal(row.unlockPendingReason, 'EACCES');
+  }
+});
+
+test('P1 교착 해소 · GB6: 분리된 USB(VOLUME_MISSING)의 pendingUnlocks도 wipe를 막지 않고 lockMayRemain으로 알리며, 방 열기는 드라이브가 돌아오면 실제 (dev, ino, ctime)이 같을 때만 남은 잠금을 푼다', async t => {
+  // 앞선 저장이 풀지 못하고 원장에 옮겨 둔 잠금 두 개: 외장 드라이브(usb 폴더)의 clip.mp4와 지금 있는 폴더의 kept.mp4.
+  // 둘 다 실제로 만든 파일의 lstat (dev, ino, ctime)을 적고, usb 폴더를 옮겨 「분리」를 흉내 낸다(다시 옮기면 「재연결」)
+  const seed = h => {
+    const usb = path.join(h.root, 'usb'), unplugged = path.join(h.root, 'usb-unplugged');
+    fs.mkdirSync(usb);
+    const gone = path.join(usb, 'clip.mp4');
+    fs.writeFileSync(gone, 'clip');
+    const here = path.join(h.out, 'kept.mp4');
+    fs.writeFileSync(here, 'x');
+    fs.mkdirSync(h.storeDir(), {recursive: true});
+    const pending = [{path: gone, stat: lockIdOfFile(gone), since: h.clock.t}, {path: here, stat: lockIdOfFile(here), since: h.clock.t}];
+    fs.writeFileSync(path.join(h.storeDir(), 'index.json'), JSON.stringify({v: 1, rev: 0, pendingUnlocks: [...pending, pending[0]]}));
+    fs.renameSync(usb, unplugged);
+    return {gone, here, pending, plug: () => fs.renameSync(unplugged, usb)};
+  };
+  const lock = immutableLock();
+  const h = harness(t, {winlock: lock});
+  const {gone, pending, plug} = seed(h);
+  let s = await h.call('snapshot', {storeId: h.storeId});
+  assert.equal(s.ok, true, JSON.stringify(s).slice(0, 300));
+  assert.deepEqual(lock.calls.sort(), ['clip.mp4', 'kept.mp4'], '겹친 항목은 한 번만 푼다');
+  assert.deepEqual(lock.results.find(([n]) => n === 'kept.mp4')[1], {ok: true, cleared: true}, '있는 파일은 실제 식별값 대조 뒤 풀었다');
+  assert.deepEqual(lock.results.find(([n]) => n === 'clip.mp4')[1], {ok: true, cleared: false, reason: 'ENOENT'}, '분리된 드라이브');
+  // 모의 잠금이 받은 식별값은 원장에 적은 실제 (dev, ino, ctime) 그대로다
+  assert.deepEqual(lock.seen.find(([n]) => n === 'kept.mp4')[1], {...pending[1].stat});
+  assert.deepEqual(h.index().pendingUnlocks.map(p => p.path), [gone], '풀지 못한 것만 남는다');
+  assert.deepEqual(h.index().pendingUnlocks[0].stat, pending[0].stat, 'ctime까지 그대로 지킨다');
+  // 드라이브가 다시 연결됐다: 같은 파일(dev, ino, ctime 일치)이므로 실제로 풀고(cleared: true) 원장에서 뺀다
+  plug();
+  lock.calls.length = 0; lock.results.length = 0;
+  s = await h.call('snapshot', {storeId: h.storeId});
+  assert.equal(s.ok, true);
+  assert.deepEqual(lock.results, [['clip.mp4', {ok: true, cleared: true}]]);
+  assert.equal(h.index().pendingUnlocks, undefined, '남은 잠금 기록이 없다');
+  // 같은 자리에 다른 파일(다른 ino)이면 IDENTITY_MISMATCH로 건드리지 않는다
+  { const r = realClear(gone, {...pending[0].stat, ino: String(BigInt(pending[0].stat.ino) + 1n)}); assert.deepEqual([r.ok, r.cleared, r.reason], [true, false, 'IDENTITY_MISMATCH']); assert.match(r.parentIno, /^\d+$/); }
+  assert.deepEqual(realClear(gone, {dev: pending[0].stat.dev, ino: pending[0].stat.ino}), {ok: false, code: 'EINVAL'}, 'ctime 없는 요청은 거절');
+  // 통째 삭제: 분리된 드라이브 때문에 영구 실패하지 않는다(새 하네스: 드라이브가 분리된 채)
+  const lock2 = immutableLock();
+  const h2 = harness(t, {winlock: lock2});
+  const seeded2 = seed(h2);
+  s = await h2.call('snapshot', {storeId: h2.storeId});
+  lock2.calls.length = 0;
+  const w = await h2.call('wipe', {scope: 'member', confirmToken: s.wipeTokens.member});
+  assert.equal(w.ok, true, JSON.stringify(w));
+  assert.deepEqual(lock2.calls, ['clip.mp4']);
+  assert.equal(fs.existsSync(path.join(h2.userData, 'SolioShortform', 'm-' + h2.hash)), false, '회원 자료를 지웠다');
+  const row = w.preserved.find(p => p.path === seeded2.gone);
+  assert.ok(row, '분리돼 보이지 않는 파일도 보존 목록에 남긴다: ' + JSON.stringify(w.preserved));
+  assert.deepEqual([row.lockMayRemain, row.unlockPendingReason, row.classification], [true, 'VOLUME_MISSING', 'ownership_unconfirmed']);
+});
+
+test('GA2: 방을 열 때 남은 초안 저널(draftLocked: true)을 풀고 지우며 미완성 초안 안내를 남긴다', async t => {
+  const lock = immutableLock();
+  const h = harness(t, {winlock: lock});
+  const seeded = seedLockedJournals(h);
+  const s = await h.call('snapshot', {storeId: h.storeId});
+  assert.equal(s.ok, true);
+  assert.deepEqual(lock.calls.sort(), ['draft.json', 'half.mp4']);
+  assert.equal(fs.existsSync(seeded.journalB), false);
+  assert.equal(fs.existsSync(seeded.journalA), false);
+  assert.ok(h.index().unfinishedExportNotices.some(n => n.path === seeded.draft && n.created === true));
+  assert.ok(fs.existsSync(seeded.draft));
+});
+
+/* ════════════ 2단계 2회차 교차 검수(GA6 · GA7 · GA12 · GA13) 회귀 ════════════ */
+test('GA6: wipe 4-4는 파일 하나를 풀기 직전마다 로그인 · 부서 권한을 다시 보고, 도중 로그아웃 · 권한 회수면 남은 파일을 건드리지 않는다', async t => {
+  for (const what of ['logout', 'revoke']) {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    const seeded = seedLockedJournals(h);
+    lock.mode = 'fail';
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    lock.mode = 'ok'; lock.calls.length = 0;
+    // 첫 파일을 푸는 동안 로그아웃 · 권한 회수
+    lock.onClear = () => { lock.onClear = null; if (what === 'logout') h.auth.signedIn = false; else h.depts.splice(0); };
+    const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+    assert.equal(w.code, what === 'logout' ? 'AUTH_CHANGED' : 'NOT_ALLOWED', what + JSON.stringify(w));
+    assert.equal(lock.calls.length, 1, what + ': 두 번째 파일은 풀지 않았다');
+    assert.ok(fs.existsSync(seeded.journalA) && fs.existsSync(seeded.journalB), '앱 자료 · 저널을 지우지 않았다');
+  }
+});
+
+test('GA7: wipe 도중 다른 회원(B)으로 바뀌면 회원 A의 고객 폴더 경로를 한 건도 돌려주지 않는다(같은 회원의 세션 갱신은 기존처럼 돌려준다)', async t => {
+  const run = async (switchAt, change) => {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    seedLockedJournals(h);
+    lock.mode = 'fail';
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    lock.mode = 'ok';
+    const flip = () => change(h);
+    if (switchAt === 'unlock') lock.onClear = () => { lock.onClear = null; flip(); };
+    else h.hooks.wipeBeforeDelete = () => { delete h.hooks.wipeBeforeDelete; flip(); };
+    return h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+  };
+  const toB = h => { h.auth.account = {synk_user_id: 'member-b'}; h.auth.sessionGeneration = 7; };
+  for (const at of ['unlock', 'delete']) {
+    const w = await run(at, toB);
+    assert.deepEqual(w, {ok: false, code: 'AUTH_CHANGED'}, at + ': 경로 0건');
+    assert.equal(JSON.stringify(w).includes('half.mp4'), false);
+  }
+  // 같은 회원의 세션 갱신(로그인 그대로)은 모은 보존 후보를 함께 돌려준다
+  const same = await run('delete', h => { h.auth.sessionGeneration += 1; });
+  assert.equal(same.code, 'AUTH_CHANGED');
+  assert.ok(Array.isArray(same.preserved) && same.preserved.some(p => p.path.endsWith('half.mp4')), JSON.stringify(same));
+});
+
+test('GA12 · GA13: 완성본(draftCommitted 초안 · committed pendingUnlocks)은 통째 삭제 · 방 열기가 미완성으로 오분류하지 않는다', async t => {
+  const lock = immutableLock();
+  const h = harness(t, {winlock: lock});
+  const done = path.join(h.out, 'done.mp4'), half = path.join(h.out, 'half.mp4'), draft = path.join(h.out, 'draft.json');
+  for (const f of [done, half, draft]) fs.writeFileSync(f, 'x');
+  const idOf = lockIdOfFile;
+  fs.mkdirSync(path.join(h.storeDir(), 'runs', 'b'.repeat(32)), {recursive: true});
+  fs.writeFileSync(path.join(h.storeDir(), 'index.json'), JSON.stringify({v: 1, rev: 0, pendingUnlocks: [
+    {path: done, stat: idOf(done), since: h.clock.t, committed: true}, {path: half, stat: idOf(half), since: h.clock.t, committed: false}]}));
+  fs.writeFileSync(path.join(h.storeDir(), 'runs', 'b'.repeat(32), 'draft-export-journal.json'), JSON.stringify({phase: 'draft', bootId: 'previous-boot', draftPath: draft,
+    draftCreated: true, draftStat: idOf(draft), draftLocked: true, draftCommitted: true}));
+  // 방 열기가 실패(EACCES)해도 완성 초안은 미완성 안내로 병합하지 않는다
+  lock.mode = 'fail';
+  const s = await h.call('snapshot', {storeId: h.storeId});
+  assert.equal(s.ok, true);
+  assert.equal(s.notices.some(n => n.path === draft), false, JSON.stringify(s.notices));
+  // 통째 삭제: 해제 실패 → 완성본은 exported_completed_lock_pending, 미완성만 confirmed_incomplete_artifact
+  const s2 = await h.call('snapshot', {storeId: h.storeId});
+  lock.calls.length = 0;
+  const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s2.wipeTokens.store});
+  assert.equal(w.ok, true, JSON.stringify(w));
+  const cls = Object.fromEntries(w.preserved.map(p => [path.basename(p.path), [p.classification, p.lockMayRemain === true]]));
+  assert.deepEqual(cls, {'done.mp4': ['exported_completed_lock_pending', true], 'draft.json': ['exported_completed_lock_pending', true], 'half.mp4': ['confirmed_incomplete_artifact', true]});
+  assert.deepEqual(lock.calls.sort(), ['done.mp4', 'draft.json', 'half.mp4'], '완성본도 잠금 해제는 시도한다');
+  // 해제에 성공하면 완성본은 보존 목록에 아예 오르지 않는다
+  const lock2 = immutableLock();
+  const h2 = harness(t, {winlock: lock2});
+  const d2 = path.join(h2.out, 'done.mp4'); fs.writeFileSync(d2, 'x');
+  fs.mkdirSync(h2.storeDir(), {recursive: true});
+  fs.writeFileSync(path.join(h2.storeDir(), 'index.json'), JSON.stringify({v: 1, rev: 0, pendingUnlocks: [{path: d2, stat: idOf(d2), since: h2.clock.t, committed: true}]}));
+  lock2.mode = 'fail';
+  const s3 = await h2.call('snapshot', {storeId: h2.storeId});
+  lock2.mode = 'ok';
+  const w2 = await h2.call('wipe', {storeId: h2.storeId, scope: 'store', confirmToken: s3.wipeTokens.store});
+  assert.deepEqual([w2.ok, w2.preserved], [true, []]);
+});
+
+/* ════════════ 2단계 3회차 교차 검수(GA1 · GA4 · GA9 · A2) 회귀 ════════════ */
+/* 완성본(committed) 영상 저널 한 개를 심는다(잠긴 채 남은 done.mp4) */
+function seedCommittedJournal(h, dir = h.out) {
+  const done = path.join(dir, 'done.mp4');
+  fs.writeFileSync(done, 'done');
+  const runId = 'd'.repeat(32), runDir = path.join(h.storeDir(), 'runs', runId);
+  fs.mkdirSync(runDir, {recursive: true});
+  const journal = path.join(runDir, 'export-journal.json');
+  fs.writeFileSync(journal, JSON.stringify({phase: 'committed', bootId: 'previous-boot', attemptId: 'e'.repeat(32), version: 1, committedAt: h.clock.t,
+    mp4Sha256: sha('done'), manifestSha256: 'f'.repeat(64), mp4Path: done, mp4Created: true, mp4Stat: lockIdOfFile(done), mp4Locked: true, manifestPath: path.join(dir, 'done.shortform-manifest.json'), manifestCreated: false, manifestStat: null, manifestLocked: false}));
+  return {done, journal};
+}
+
+test('GA1: wipe의 committed 저널 복구는 로그인 가드 아래에서 하고, 복구 직전 · 앱 자료 삭제 직전에 부서 권한을 다시 봐 회수면 아무것도 지우지 않는다', async t => {
+  // 1) 복구가 잠금을 푸는 사이 다른 회원으로 바뀌면 복구는 저널을 지우지 않고(가드) 경로 0건으로 멈춘다
+  {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    lock.mode = 'fail';
+    fs.mkdirSync(h.storeDir(), {recursive: true});
+    const {journal} = seedCommittedJournal(h);
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    assert.ok(fs.existsSync(journal), '방 열기에서 못 푼 완성본 저널은 남는다');
+    lock.mode = 'ok'; lock.calls.length = 0;
+    let n = 0;
+    lock.onClear = name => { if (name === 'done.mp4' && ++n === 2) { h.auth.account = {synk_user_id: 'member-b'}; h.auth.sessionGeneration = 9; } };
+    const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+    assert.deepEqual(w, {ok: false, code: 'AUTH_CHANGED'});
+    assert.equal(n, 2, '4-4 해제 뒤 committed 복구가 한 번 더 풀어 본다');
+    assert.deepEqual(lock.results.slice(-2).map(([name, r]) => [name, r.cleared]), [['done.mp4', true], ['done.mp4', false]], '두 번째에는 이미 풀린 파일을 만난다(GC5)');
+    assert.ok(fs.existsSync(journal), '바뀐 로그인으로는 committed 저널을 지우지 않는다(guard)');
+    assert.ok(fs.existsSync(h.storeDir()));
+  }
+  // 2) 4-4 마지막 해제 도중 권한 회수 → committed 복구 직전 재확인에서 멈춘다(복구 해제 0회)
+  {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    lock.mode = 'fail';
+    fs.mkdirSync(h.storeDir(), {recursive: true});
+    const {journal} = seedCommittedJournal(h);
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    lock.mode = 'ok'; lock.calls.length = 0;
+    let depts = null;
+    lock.onClear = () => { lock.onClear = null; depts = h.depts.splice(0); };
+    const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+    h.depts.push(...depts);
+    assert.equal(w.code, 'NOT_ALLOWED', JSON.stringify(w));
+    assert.deepEqual(lock.calls, ['done.mp4'], 'committed 복구는 풀지 않았다');
+    assert.ok(fs.existsSync(journal) && fs.existsSync(h.storeDir()), '아무것도 지우지 않았다');
+  }
+  // 3) 앱 자료 삭제 직전(wipeBeforeDelete) 권한 회수 → NOT_ALLOWED, 삭제 0건
+  {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    const seeded = seedLockedJournals(h);
+    lock.mode = 'fail';
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    lock.mode = 'ok';
+    let depts = null;
+    h.hooks.wipeBeforeDelete = () => { delete h.hooks.wipeBeforeDelete; depts = h.depts.splice(0); };
+    const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+    h.depts.push(...depts);
+    assert.deepEqual(w, {ok: false, code: 'NOT_ALLOWED'});
+    assert.ok(fs.existsSync(h.storeDir()) && fs.existsSync(path.join(h.storeDir(), 'index.json')), '앱 자료를 지우지 않았다');
+    assert.ok(fs.existsSync(seeded.half) && fs.existsSync(seeded.draft));
+  }
+  const src = fs.readFileSync(path.join(DESKTOP, 'src', 'solio-shortform-host.cjs'), 'utf8');
+  assert.match(src, /store\.recoverJournalLocked\(held\.hash, s, runId, \{clearImmutable, guard: authGuard, authorize\}\)/);
+});
+
+test('GA4: 로그인 상태를 읽다 예외가 나거나 모양이 불분명하면(누구인지 모르면) 다른 회원으로 보고 wipe 보존 경로를 한 건도 내주지 않는다', async t => {
+  const run = async change => {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    seedLockedJournals(h);
+    lock.mode = 'fail';
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    lock.mode = 'ok';
+    h.hooks.wipeBeforeDelete = () => { delete h.hooks.wipeBeforeDelete; change(h); };
+    return h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+  };
+  const throwing = h => { h.auth.account = Object.defineProperty({}, 'synk_user_id', {enumerable: true, get() { throw new Error('keychain locked'); }}); };
+  for (const [name, change] of [['예외', throwing], ['빈 회원 번호', h => { h.auth.account = {synk_user_id: ''}; }], ['회원 번호 없음', h => { h.auth.account = {}; }]]) {
+    const w = await run(change);
+    assert.deepEqual(w, {ok: false, code: 'AUTH_CHANGED'}, name + ': 경로 0건 ' + JSON.stringify(w));
+  }
+  // GC1 · GA4: 로그아웃 뒤에는 응답을 받는 사람이 그 회원인지 확인할 수 없다. 고객 경로(preserved)를 한 건도 싣지 않는다
+  const out = await run(h => { h.auth.signedIn = false; });
+  assert.deepEqual(out, {ok: false, code: 'AUTH_CHANGED'}, '로그아웃: 경로 0건');
+});
+
+test('A2: wipe가 해제 전에 멈춘 조기 AUTH_CHANGED(같은 회원)에도 아직 풀지 못한 잠금을 lockMayRemain으로 싣는다(미완성 · 완성본 모두)', async t => {
+  const lock = immutableLock();
+  const h = harness(t, {winlock: lock});
+  const seeded = seedLockedJournals(h);
+  const {done} = seedCommittedJournal(h);
+  lock.mode = 'fail';
+  const s = await h.call('snapshot', {storeId: h.storeId});
+  lock.mode = 'ok'; lock.calls.length = 0;
+  // 수집 직후 · 해제 전(대기 단계)에 같은 회원의 세션 세대가 바뀐다
+  h.hooks.wipeBeforeDrain = () => { h.auth.sessionGeneration += 1; };
+  const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+  assert.equal(w.code, 'AUTH_CHANGED');
+  assert.deepEqual(lock.calls, [], '하나도 풀지 않았다');
+  const row = p => w.preserved.find(r => r.path === p);
+  for (const f of [seeded.half, seeded.draft]) {
+    assert.ok(row(f), JSON.stringify(w.preserved));
+    assert.deepEqual([row(f).lockMayRemain, row(f).unlockPendingReason], [true, 'AUTH_CHANGED']);
+  }
+  assert.deepEqual([row(done)?.classification, row(done)?.lockMayRemain], ['exported_completed_lock_pending', true], '완성본도 잠금이 남았을 수 있다고 알린다');
+});
+
+test('GA9: 같은 requestId로 wipe를 다시 부르면 잠금 미해제 완성본을 지금 디스크로 다시 본다(그대로면 유지, 같은 폴더에서 지웠거나 바뀌었으면 뺌, 드라이브가 빠졌으면 유지)', async t => {
+  const lock = immutableLock();
+  const h = harness(t, {winlock: lock});
+  const usb = path.join(h.root, 'usb'), unplugged = path.join(h.root, 'usb-gone');
+  fs.mkdirSync(usb);
+  fs.mkdirSync(h.storeDir(), {recursive: true});
+  const done = path.join(usb, 'done.mp4');
+  fs.writeFileSync(done, 'done');
+  const pst = fs.lstatSync(usb, {bigint: true});
+  fs.writeFileSync(path.join(h.storeDir(), 'index.json'), JSON.stringify({v: 1, rev: 0, pendingUnlocks: [
+    {path: done, stat: {...lockIdOfFile(done), parentDev: String(pst.dev), parentIno: String(pst.ino)}, since: h.clock.t, committed: true}]}));
+  lock.mode = 'fail';
+  const s = await h.call('snapshot', {storeId: h.storeId});
+  const requestId = 'wipe-ga9-replay-0001';
+  const call = () => h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store, requestId});
+  const kinds = w => w.preserved.map(p => [path.basename(p.path), p.classification]);
+  const w0 = await call();
+  assert.equal(w0.ok, true, JSON.stringify(w0));
+  assert.deepEqual(kinds(w0), [['done.mp4', 'exported_completed_lock_pending']]);
+  // 그대로 있으면 계속 알린다
+  const r1 = await call();
+  assert.equal(r1.replayed, true);
+  assert.deepEqual(kinds(r1), [['done.mp4', 'exported_completed_lock_pending']]);
+  // 드라이브가 빠졌으면(부모 폴더 없음) 확인할 수 없으니 유지한다
+  fs.renameSync(usb, unplugged);
+  assert.deepEqual(kinds(await call()), [['done.mp4', 'exported_completed_lock_pending']]);
+  // 같은 이름의 다른 폴더(다른 볼륨 · 다른 폴더)여도 유지한다
+  fs.mkdirSync(usb);
+  assert.deepEqual(kinds(await call()), [['done.mp4', 'exported_completed_lock_pending']]);
+  fs.rmdirSync(usb);
+  fs.renameSync(unplugged, usb);
+  // 같은 폴더에서 다른 파일(다른 ino)로 바뀌었으면 뺀다
+  const tmpNew = path.join(usb, 'new.tmp');
+  fs.writeFileSync(tmpNew, 'other');
+  fs.renameSync(tmpNew, done);
+  assert.deepEqual(kinds(await call()), [], '바뀐 파일은 우리 완성본이 아니다');
+  // 같은 폴더에서 지워졌으면 뺀다
+  fs.rmSync(done);
+  assert.deepEqual(kinds(await call()), []);
+});
+
+/* ════════════ 2단계 4회차 교차 검수(GA1 · GA2 · GA3 · GA9 · A4 · A5) 회귀 ════════════ */
+test('GA1(r4): 지우기가 일시 잠금(EBUSY)으로 실패해 기다리는 사이 로그아웃 · 권한 회수가 있으면 두 번째 삭제를 하지 않고 AUTH_CHANGED다', async t => {
+  for (const what of ['logout', 'revoke', 'same']) {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    seedLockedJournals(h);
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    let tries = 0;
+    const real = h.host.store.removeTree;
+    const mine = path.basename(h.storeDir());
+    h.host.store.removeTree = async segs => {
+      if (segs.at(-1) !== mine) return real(segs);
+      tries += 1;
+      if (tries > 1) return real(segs);
+      if (what === 'logout') h.auth.signedIn = false;
+      if (what === 'revoke') h.depts.splice(0);
+      throw Object.assign(new Error('busy'), {code: 'EBUSY'});
+    };
+    const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken: s.wipeTokens.store});
+    if (what === 'same') {
+      assert.equal(w.ok, true, JSON.stringify(w));
+      assert.deepEqual([tries, fs.existsSync(h.storeDir())], [2, false], '권한이 그대로면 한 번 더 해 본다');
+      continue;
+    }
+    assert.equal(w.code, what === 'revoke' ? 'NOT_ALLOWED' : 'AUTH_CHANGED', what + JSON.stringify(w));
+    assert.equal(JSON.stringify(w).includes('half.mp4'), false, what + ': 고객 경로 0건');
+    assert.equal(tries, 1, what + ': 두 번째 삭제를 시도하지 않았다');
+    assert.ok(fs.existsSync(path.join(h.storeDir(), 'index.json')), what + ': 앱 자료가 남아 있다');
+  }
+});
+
+/* 두 번째 가게(storeId2)에 잠긴 채 남은 완성본 · 미완성 저널을 심는다 */
+function seedSecondStore(h) {
+  const first = h.storeId;
+  h.storeId = h.storeId2;
+  try {
+    const out = path.join(h.root, 'out-b');
+    fs.mkdirSync(out);
+    fs.mkdirSync(h.storeDir(), {recursive: true});
+    const done = seedCommittedJournal(h, out).done;
+    const half = path.join(out, 'b-half.mp4');
+    fs.writeFileSync(half, 'x');
+    const runDir = path.join(h.storeDir(), 'runs', 'e'.repeat(32));
+    fs.mkdirSync(runDir, {recursive: true});
+    fs.writeFileSync(path.join(runDir, 'export-journal.json'), JSON.stringify({phase: 'staging', bootId: 'previous-boot', attemptId: 'c'.repeat(32), mp4Path: half, mp4Created: true, mp4Stat: lockIdOfFile(half), mp4Locked: true,
+      manifestPath: path.join(out, 'b-half.json'), manifestCreated: false, manifestStat: null, manifestLocked: false}));
+    return {done, half};
+  } finally { h.storeId = first; }
+}
+test('GA2(r4): 회원 전체 삭제는 권한이 회수된 가게의 고객 파일 잠금을 풀지 않고 그 경로도 싣지 않는다(앱 자료는 지운다). 권한 있는 가게는 그대로 처리한다', async t => {
+  for (const when of ['before', 'during']) {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    const a = seedLockedJournals(h);
+    const b = seedSecondStore(h);
+    lock.mode = 'fail';
+    const revokeB = () => { const i = h.depts.findIndex(d => S.storeIdOf(d.id) === h.storeId2); if (i >= 0) h.depts.splice(i, 1); };
+    if (when === 'before') revokeB();
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    lock.calls.length = 0;
+    // 어느 가게든 첫 파일을 푸는 사이 B 권한이 회수된다
+    if (when === 'during') lock.onClear = () => { lock.onClear = null; revokeB(); };
+    const w = await h.call('wipe', {scope: 'member', confirmToken: s.wipeTokens.member});
+    assert.deepEqual([w.ok, w.code], [false, 'NOT_ALLOWED'], when + JSON.stringify(w));
+    const bCalls = lock.calls.filter(n => ['done.mp4', 'b-half.mp4'].includes(n));
+    assert.ok(bCalls.length <= (when === 'during' ? 1 : 0), when + ': 회수된 뒤 B 파일 해제 0회 ' + JSON.stringify(lock.calls));
+    const text = JSON.stringify(w.preserved);
+    assert.equal(text.includes('out-b'), false, when + ': B의 고객 경로 0건');
+    for (const f of [a.half, a.draft]) assert.equal(w.preserved.find(p => p.path === f)?.lockMayRemain, true, when + ': A는 그대로 안내한다');
+    assert.ok(fs.existsSync(b.done) && fs.existsSync(b.half), '고객 파일은 지우지 않는다');
+    assert.equal(fs.existsSync(h.storeDir()), false);
+    assert.equal(fs.readdirSync(path.join(h.storeDir(), '..')).length, 1);
+  }
+});
+test('r6 GA1: 부서 조회 일시 오류면 STORAGE', async t => {
+  const h = harness(t);
+  seedLockedJournals(h);
+  const s = await h.call('snapshot', {storeId: h.storeId});
+  const real = h.host.store.listStores;
+  h.host.store.listStores = async (...a) => { h.deptGate = async () => { throw new Error('x'); }; return real(...a); };
+  const w = await h.call('wipe', {scope: 'member', confirmToken: s.wipeTokens.member});
+  assert.equal(w.code, 'STORAGE', JSON.stringify(w));
+  assert.ok(fs.existsSync(path.join(h.storeDir(), 'index.json')));
+});
+test('r6 A1 · GA2 · GA8: 응답 직전 회수 · 부모 폴더 바뀜', async t => {
+  const h = harness(t, {winlock: immutableLock()});
+  const done = path.join(h.out, 'done.mp4');
+  fs.writeFileSync(done, 'done');
+  fs.mkdirSync(h.storeDir(), {recursive: true});
+  const id = lockIdOfFile(done);
+  fs.writeFileSync(path.join(h.storeDir(), 'index.json'), JSON.stringify({v: 1, rev: 0, pendingUnlocks: [{path: done, stat: {...id, ino: String(BigInt(id.ino) + 7n), parentDev: id.dev, parentIno: '1'}, since: h.clock.t, committed: true}]}));
+  const confirmToken = h.host.store.issueWipeToken(h.hash, 'store', h.storeId, await h.host.store.wipeTargetVersion(h.hash, 'store', h.storeId), h.clock.t);
+  const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken, requestId: 'wipe-r6-ga2-0001'});
+  assert.deepEqual(w.preserved?.map(p => p.path), [done], JSON.stringify(w));
+  const real = h.host.store.classifyCandidates, revoke = () => { h.host.store.classifyCandidates = async (...a) => { h.host.store.classifyCandidates = real; h.depts.splice(0); return real(...a); }; };
+  revoke();
+  const again = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken, requestId: 'wipe-r6-ga2-0001'});
+  assert.equal(JSON.stringify(again).includes('done.mp4'), false);
+  h.depts.push({id: 'dept-cafe-01', name: '동네 카페'});
+  revoke();
+  const s = await h.call('snapshot', {storeId: h.storeId});
+  assert.deepEqual(s, {ok: false, code: 'NOT_ALLOWED'});
+});
+
+test('GA3(r4): 방 열기가 차례를 기다리는 사이 부서 권한이 회수되면 저널 · pendingUnlocks의 고객 파일 잠금을 풀지 않는다(파일 사이 회수 포함)', async t => {
+  for (const when of ['waiting', 'between', 'pending']) {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    let seeded = null;
+    if (when === 'pending') {
+      const f = path.join(h.out, 'left.mp4');
+      fs.writeFileSync(f, 'x');
+      fs.mkdirSync(h.storeDir(), {recursive: true});
+      fs.writeFileSync(path.join(h.storeDir(), 'index.json'), JSON.stringify({v: 1, rev: 0, pendingUnlocks: [{path: f, stat: lockIdOfFile(f), since: h.clock.t}]}));
+    } else seeded = seedLockedJournals(h);
+    if (when === 'between') lock.onClear = () => { lock.onClear = null; h.depts.splice(0); };
+    else {
+      // 앞선 작업이 차례를 쥐고 있는 동안 권한이 회수된다
+      let go;
+      const held = new Promise(r => { go = r; });
+      const busy = h.host.store.line(h.hash, () => held);
+      setTimeout(() => { h.depts.splice(0); go(); }, 60);
+      void busy;
+    }
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    assert.equal(s.code, 'NOT_ALLOWED', when + JSON.stringify(s).slice(0, 200));
+    assert.equal(lock.calls.length, when === 'between' ? 1 : 0, when + JSON.stringify(lock.calls));
+    if (seeded) assert.ok(fs.existsSync(when === 'between' ? seeded.journalB : seeded.journalA), '풀지 않은 저널은 남는다');
+    else assert.equal(h.index().pendingUnlocks.length, 1);
+  }
+});
+
+test('GA9 · A5(r4): 외장 디스크를 다시 연결해 st_dev만 달라진 잠긴 완성본은 계속 안내하고, 식별값이 비어 있는 기록도 안내에서 빠지지 않는다', async t => {
+  const lock = immutableLock();
+  const h = harness(t, {winlock: lock});
+  const done = path.join(h.out, 'done.mp4');
+  fs.writeFileSync(done, 'done');
+  fs.mkdirSync(h.storeDir(), {recursive: true});
+  const id = lockIdOfFile(done);
+  fs.writeFileSync(path.join(h.storeDir(), 'index.json'), JSON.stringify({v: 1, rev: 0, pendingUnlocks: [{path: done, stat: {...id, dev: String(BigInt(id.dev) + 5n)}, since: h.clock.t, committed: true}]}));
+  // 확정된 초안 저널인데 식별값(dev · ino)이 비어 있다
+  const draft = path.join(h.out, 'done-draft.json');
+  fs.writeFileSync(draft, '{}');
+  const runDir = path.join(h.storeDir(), 'runs', 'b'.repeat(32));
+  fs.mkdirSync(runDir, {recursive: true});
+  fs.writeFileSync(path.join(runDir, 'draft-export-journal.json'), JSON.stringify({phase: 'draft', bootId: 'previous-boot', draftPath: draft, draftCreated: true, draftStat: {}, draftLocked: true, draftCommitted: true}));
+  const wipeToken = async () => h.host.store.issueWipeToken(h.hash, 'store', h.storeId, await h.host.store.wipeTargetVersion(h.hash, 'store', h.storeId), h.clock.t);
+  lock.mode = 'fail';
+  const requestId = 'wipe-r4-ga9-0001', confirmToken = await wipeToken();
+  const kinds = w => w.preserved.map(p => [path.basename(p.path), p.classification, p.lockMayRemain]).sort();
+  const want = [['done-draft.json', 'exported_completed_lock_pending', true], ['done.mp4', 'exported_completed_lock_pending', true]];
+  const w = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken, requestId});
+  assert.equal(w.ok, true, JSON.stringify(w));
+  assert.deepEqual(kinds(w), want);
+  assert.equal(JSON.stringify(w).includes('undefined'), false);
+  const again = await h.call('wipe', {storeId: h.storeId, scope: 'store', confirmToken, requestId});
+  assert.equal(again.replayed, true);
+  assert.deepEqual(kinds(again), want, '재생 응답도 같다');
+});
+
+test('A4(r4): 여러 가게를 모으다 뒤 가게 · 판본 재확인에서 일시 IO 오류가 나도 앞 가게의 잠금 안내를 잃지 않는다(STORAGE + lockMayRemain)', async t => {
+  for (const at of ['collect', 'resign']) {
+    const lock = immutableLock();
+    const h = harness(t, {winlock: lock});
+    [h.storeId, h.storeId2] = [h.storeId, h.storeId2].sort();
+    const seeded = seedLockedJournals(h);
+    const {done} = seedCommittedJournal(h);
+    fs.mkdirSync(h.storeDir(h.storeId2), {recursive: true});
+    lock.mode = 'fail';
+    const s = await h.call('snapshot', {storeId: h.storeId});
+    lock.calls.length = 0;
+    const real = h.host.store.readIndex;
+    let n = 0;
+    // 뒤 가게의 원장 읽기: 1번째는 시작 판본, 2번째는 수집, 3번째는 판본 재확인
+    h.host.store.readIndex = async (hash, sid) => { if (sid === h.storeId2 && ++n === (at === 'collect' ? 2 : 3)) throw Object.assign(new Error('io'), {code: 'STORAGE'}); return real(hash, sid); };
+    const w = await h.call('wipe', {scope: 'member', confirmToken: s.wipeTokens.member});
+    assert.equal(w.code, 'STORAGE', at + JSON.stringify(w));
+    assert.deepEqual(lock.calls, [], '아무것도 풀지 않았다');
+    assert.ok(fs.existsSync(h.storeDir()), '아무것도 지우지 않았다');
+    const row = p => w.preserved.find(r => r.path === p);
+    for (const f of [seeded.half, seeded.draft]) assert.deepEqual([row(f)?.lockMayRemain, row(f)?.unlockPendingReason], [true, 'EIO'], at);
+    assert.deepEqual([row(done)?.classification, row(done)?.lockMayRemain], ['exported_completed_lock_pending', true], at);
+  }
 });
