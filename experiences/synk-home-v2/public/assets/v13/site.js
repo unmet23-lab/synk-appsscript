@@ -61,6 +61,24 @@
     pick(start);
   });
 
+  // 스테이지 레일: [data-stage] 안의 [data-stage-btn]이 배경 사진, 팀 로고, 한 줄 설명과 aria-pressed를 바꾼다(누름, 좌우 화살표)
+  document.querySelectorAll('[data-stage]').forEach((stage) => {
+    const btns = [...stage.querySelectorAll('[data-stage-btn]')];
+    const img = stage.querySelector('.stage-img'), mark = stage.querySelector('[data-stage-logo]'), note = stage.querySelector('[data-stage-note]');
+    const pick = (i, focus) => {
+      const d = btns[i].dataset;
+      btns.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+      if (img && d.img) { img.src = d.img; img.alt = d.alt || ''; img.className = 'stage-img' + (d.fit ? ' ' + d.fit : ''); }
+      if (mark) { let m = mark.querySelector('img'); if (d.logo) { if (!m) { mark.textContent = ''; m = document.createElement('img'); mark.append(m); } m.src = d.logo; m.alt = d.logoAlt || ''; } else if (d.logoAlt) mark.textContent = d.logoAlt; }
+      if (note && d.note) note.textContent = d.note;
+      if (focus) btns[i].focus();
+    };
+    btns.forEach((b, i) => {
+      b.addEventListener('click', () => pick(i));
+      b.addEventListener('keydown', (e) => { const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (step) { e.preventDefault(); pick((i + step + btns.length) % btns.length, true); } });
+    });
+  });
+
   // 주소 복사: <button data-copy="hello@synk.im">
   document.querySelectorAll('button[data-copy]').forEach((b) => {
     const idle = b.textContent;

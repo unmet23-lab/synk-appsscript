@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>synk.im 다중 시안 비교</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="shared.css">
+<style>
+html,body{height:100%;overflow:hidden;background:#141414}
+.bar{position:fixed;left:0;right:0;top:0;height:52px;z-index:5;display:flex;align-items:center;gap:20px;padding:0 16px;background:#0a0a0a;color:#fff;border-bottom:1px solid var(--hl-d);overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.bar .brand{display:flex;align-items:center;gap:10px;flex:none;font-size:13px;font-weight:700;color:#fff}
+.bar .brand img{height:18px;width:auto}
+.grp{display:flex;flex:none;border:1px solid var(--hl-d);border-radius:7px;overflow:hidden}
+.grp button{height:32px;padding:0 12px;font-size:13px;font-weight:600;letter-spacing:-.01em;color:#cfcfcf;white-space:nowrap;border-left:1px solid var(--hl-d);transition:background .15s,color .15s}
+.grp button:first-child{border-left:0}
+.grp button:hover{color:#fff;background:#1c1c1c}
+.grp button[aria-pressed=true]{background:#fff;color:#0a0a0a;font-weight:800}
+.grp button:disabled{opacity:.35;cursor:default}
+.grp button:focus-visible{outline:2px solid var(--solio);outline-offset:-2px}
+.sp{flex:1 0 8px}
+.open{flex:none;height:32px;padding:0 14px;border-radius:7px;background:#fff;color:#0a0a0a;font-size:13px;font-weight:800;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.open:hover{background:var(--solio)}
+.stage{position:fixed;left:0;right:0;top:52px;bottom:0;display:flex;gap:1px;background:#2a2a2a}
+.pane{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;background:#141414}
+.pane .tag{flex:none;height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:12px;font-weight:700;color:#cfcfcf;border-bottom:1px solid var(--hl-d);background:#0b0b0b}
+.pane .tag a{color:#cfcfcf}
+.pane .tag a:hover{color:var(--solio)}
+.stage.single .pane .tag{display:none}
+.frame{flex:1;min-height:0;display:flex;justify-content:center;overflow:auto}
+.frame iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.mobile .frame{padding:16px 0}
+.mobile .frame iframe{width:390px;max-width:none;height:min(844px,100%);flex:none;border:1px solid var(--hl-d);border-radius:4px}
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="시안 비교 막대">
+  <span class="brand"><img src="/assets/v13/img/synk-master-white.svg" alt="SYNK" width="109" height="27">시안 비교</span>
+  <div class="grp" data-key="page" aria-label="페이지"><button type="button" data-v="artist">아티스트</button><button type="button" data-v="solio">솔리오</button></div>
+  <div class="grp" data-key="view" aria-label="보기"><button type="button" data-v="cur">현재 판</button><button type="button" data-v="a">시안 A</button><button type="button" data-v="b">시안 B</button><button type="button" data-v="cur-a">현재 vs 시안 A</button><button type="button" data-v="cur-b">현재 vs 시안 B</button></div>
+  <div class="grp" data-key="dev" aria-label="화면 폭"><button type="button" data-v="desk">데스크톱</button><button type="button" data-v="mob">모바일 390px</button></div>
+  <span class="sp"></span>
+  <a class="open" id="open" href="#" target="_blank" rel="noopener">새 탭으로 열기 <i aria-hidden="true">↗</i></a>
+</div>
+<div class="stage" id="stage"></div>
+<script>
+(() => {
+  const URLS = {
+    artist: { cur: '/current/artist/', a: '/artist-a.html', b: '/artist-b.html' },
+    solio: { cur: '/current/solio/', a: '/solio-a.html', b: '/solio-b.html' }
+  };
+  const NAMES = { cur: '현재 판', a: '시안 A', b: '시안 B' };
+  const LONG = { artist: { a: '극장 풀블리드 스테이지형', b: '매거진 스플릿 아카이브형' }, solio: { a: '라이트 제품 캔버스형', b: '스플릿 워크벤치 벤토형' } };
+  const state = { page: 'artist', view: 'a', dev: 'desk' };
+  const [p, v, d] = location.hash.slice(1).split('/');
+  if (URLS[p]) state.page = p;
+  if (['cur', 'a', 'b', 'cur-a', 'cur-b'].includes(v)) state.view = v;
+  if (d === 'mob' || d === 'desk') state.dev = d;
+
+  const stage = document.getElementById('stage');
+  const open = document.getElementById('open');
+  const frames = new Map(); // 같은 주소는 다시 읽지 않는다
+
+  function frameFor(url) {
+    if (!frames.has(url)) {
+      const f = document.createElement('iframe');
+      f.src = url; f.title = url; f.loading = 'eager';
+      frames.set(url, f);
+    }
+    return frames.get(url);
+  }
+
+  function render() {
+    const keys = state.view.split('-');
+    const compare = keys.length > 1;
+    stage.className = 'stage ' + (compare ? 'compare' : 'single') + (state.dev === 'mob' ? ' mobile' : '');
+    const panes = keys.map(k => {
+      const url = URLS[state.page][k];
+      const pane = document.createElement('div');
+      pane.className = 'pane';
+      const label = k === 'cur' ? NAMES.cur : `${NAMES[k]} ${LONG[state.page][k]}`;
+      pane.innerHTML = `<div class="tag"><span>${label}</span><a href="${url}" target="_blank" rel="noopener">열기 ↗</a></div><div class="frame"></div>`;
+      pane.querySelector('.frame').appendChild(frameFor(url));
+      return pane;
+    });
+    stage.replaceChildren(...panes);
+    open.href = URLS[state.page][keys[keys.length - 1]];
+    document.querySelectorAll('.grp').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(state[g.dataset.key] === b.dataset.v))));
+    history.replaceState(null, '', `#${state.page}/${state.view}/${state.dev}`);
+    document.title = `${state.page === 'artist' ? '아티스트' : '솔리오'} ${keys.map(k => NAMES[k]).join(' vs ')} | synk.im 시안 비교`;
+  }
+
+  document.querySelectorAll('.grp').forEach(g => g.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state[g.dataset.key] = b.dataset.v;
+    render();
+  }));
+  render();
+})();
+</script>
+</body>
+</html>

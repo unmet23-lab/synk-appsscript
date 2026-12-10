@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>솔리오 시안 A 라이트 제품 캔버스형 | SYNK SHIFT</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png"><link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared.css">
+<style>
+.wrap{max-width:1280px;margin:0 auto}
+.hero .top{padding-left:max(var(--pad),calc((100% - 1280px) / 2));padding-right:max(var(--pad),calc((100% - 1280px) / 2))}
+/* 구역 1: 순백 제품 첫 화면 */
+.hero{background:#fff;color:var(--ink);--hl:var(--hl-l);--mute:#555;padding:104px var(--pad) clamp(72px,8vw,120px)}
+.hero-head{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px 64px;align-items:end}
+.hero .label{margin-top:14px}
+.hero h1{font-size:clamp(36px,3.9vw,60px);line-height:1.12;letter-spacing:-.055em;margin-top:10px}
+.hero h1 span{display:block}
+.hero h1 .l1{font-weight:300}
+.hero h1 .l2{font-weight:800}
+.hero .sub{font-size:clamp(16px,1.25vw,19px);font-weight:500;line-height:1.6;letter-spacing:-.02em;color:#222}
+.hero .btns{margin-top:20px}
+.seg{display:flex;gap:4px;padding:4px;background:var(--off);border-radius:10px;margin-top:clamp(24px,2vw,32px);overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg [role=tab]{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;border-radius:7px;font-size:15px;font-weight:600;letter-spacing:-.02em;color:#555;white-space:nowrap;transition:background .2s,color .2s}
+.seg [role=tab] .n{font-family:var(--logo);font-size:12px;letter-spacing:.08em}
+.seg [role=tab]:hover{color:var(--ink)}
+.seg [role=tab][aria-selected=true]{background:#fff;color:var(--ink);font-weight:800;box-shadow:0 0 0 1px var(--hl-l)}
+.seg [role=tab]:focus-visible{outline-offset:-3px}
+/* 실제 앱 화면에 이미 창 조절 표시가 있으니 가짜 제목줄 없이 헤어라인 한 줄로만 감싼다 */
+.win{margin-top:10px;border:1px solid rgba(10,10,10,.14);border-radius:10px;overflow:hidden;background:#fff}
+.win [role=tabpanel] img{width:100%;height:auto;background:var(--off)}
+.spec{display:grid;grid-template-columns:7em minmax(0,.9fr) minmax(0,2.2fr);gap:8px 24px;align-items:baseline;padding:18px 20px;border-top:1px solid var(--hl)}
+.spec .n{font-family:var(--logo);font-size:13px;font-weight:600;letter-spacing:.12em;color:#555}
+.spec h3{font-size:clamp(18px,1.5vw,22px);font-weight:800;letter-spacing:-.035em}
+.spec p{font-size:16px;font-weight:500;line-height:1.6;letter-spacing:-.02em;color:#222}
+.hero .note{font-size:14px;font-weight:500;line-height:1.6;color:#555;margin-top:16px}
+
+/* 구역 2: 오프화이트 스토리 */
+.story{padding:clamp(88px,10vw,150px) var(--pad)}
+.story .wrap{display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);gap:clamp(40px,5vw,88px);align-items:start}
+.stack{display:grid;gap:16px;position:sticky;top:32px}
+.stack img{width:100%;border:1px solid var(--hl);background:#fff}
+.story h2{font-size:clamp(32px,3.6vw,56px);font-weight:800;letter-spacing:-.05em;line-height:1.14;margin-top:18px}
+.list{margin-top:clamp(32px,3.6vw,56px);border-top:1px solid var(--ink)}
+.list li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:4px 16px;padding:clamp(24px,2.6vw,36px) 0;border-bottom:1px solid var(--hl)}
+.list .n{font-family:var(--logo);font-size:13px;font-weight:600;letter-spacing:.12em;color:#555;padding-top:9px}
+.list h3{font-size:clamp(24px,2.3vw,34px);font-weight:800;letter-spacing:-.045em;line-height:1.2}
+.list h3 a{display:inline-flex;gap:10px;transition:box-shadow .2s}
+.list h3 a:hover{box-shadow:inset 0 -4px 0 var(--solio)}
+.list p{grid-column:2;font-size:clamp(16px,1.2vw,18px);font-weight:500;line-height:1.6;letter-spacing:-.02em;color:#222;margin-top:6px}
+
+/* 구역 3: 검정 다운로드 도크 */
+.dock{padding:clamp(88px,10vw,150px) var(--pad)}
+.dock-head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px 64px;align-items:end}
+.dock h2{font-family:var(--mix);font-weight:800;font-size:clamp(48px,7vw,116px);line-height:.94;letter-spacing:-.05em;margin-top:18px}
+.dock h2 .g{color:var(--solio)}
+.dock .lede{font-size:clamp(16px,1.3vw,20px);font-weight:500;line-height:1.6;letter-spacing:-.02em;color:#e4e4e4}
+.plats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:clamp(48px,5vw,80px);border-top:1px solid var(--hl);border-left:1px solid var(--hl)}
+.plats a{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:28px clamp(20px,2vw,32px);border-right:1px solid var(--hl);border-bottom:1px solid var(--hl);font-size:clamp(17px,1.4vw,21px);font-weight:700;letter-spacing:-.03em;transition:background .25s,color .25s}
+.plats .pl{display:flex;flex-direction:column;gap:4px}
+.plats small{font-family:var(--logo);font-size:13px;font-weight:600;letter-spacing:.06em;color:var(--mute)}
+.plats i{font-size:22px}
+.plats a:hover{background:var(--solio);color:#0b0b0b}
+.plats a:hover small{color:#0b0b0b}
+.pf-more{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:28px;font-size:15px;font-weight:700}
+.pf-more a{display:inline-flex;gap:8px;transition:color .2s}
+.pf-more a:hover{color:var(--solio)}
+.pf-help{margin-top:36px;border-top:1px solid var(--hl);border-bottom:1px solid var(--hl)}
+.pf-help summary{display:flex;justify-content:space-between;padding:20px 0;font-size:17px;font-weight:700}
+.pf-help summary::after{content:"+";font-family:var(--mix);font-weight:400;font-size:22px;line-height:1}
+.pf-help[open] summary::after{content:"−"}
+.pf-help ul{display:grid;grid-template-columns:1fr 1fr;gap:24px 48px;padding:0 0 28px}
+.pf-help li{display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.65;color:#e4e4e4}
+.pf-help li b{font-size:16px;color:#fff}
+
+/* 구역 4: FAQ */
+.faq{padding:clamp(88px,10vw,150px) var(--pad)}
+.faq .wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);gap:40px 64px}
+.faq h2{font-size:clamp(32px,3.6vw,56px);font-weight:800;letter-spacing:-.05em;margin-top:18px}
+.faq-list{border-top:1px solid var(--ink)}
+.faq-item{border-bottom:1px solid var(--hl)}
+.faq-item summary{display:flex;justify-content:space-between;gap:20px;padding:22px 0;font-size:clamp(17px,1.4vw,20px);font-weight:700;letter-spacing:-.03em}
+.faq-item summary::after{content:"+";font-family:var(--mix);font-weight:400;font-size:24px;line-height:1}
+.faq-item[open] summary::after{content:"−"}
+.faq-a p{font-size:16px;font-weight:500;line-height:1.7;letter-spacing:-.02em;color:#222;padding:0 0 24px;max-width:40em}
+.faq-a a,.tlink{box-shadow:inset 0 -2px 0 var(--solio);font-weight:700}
+.tlink{display:inline-flex;gap:8px;margin-top:28px;font-size:16px}
+
+@media (max-width:1180px){
+  .seg [role=tab]{flex:none}
+  .spec{grid-template-columns:5.4em minmax(0,1fr)}
+  .spec p{grid-column:1/-1}
+}
+@media (max-width:860px){
+  .hero{padding:104px 22px 64px}
+  .hero-head{grid-template-columns:1fr}
+  .hero h1{font-size:clamp(30px,8.6vw,44px)}
+  .seg{margin-left:-22px;margin-right:-22px;border-radius:0;padding:4px 22px}
+  .seg [role=tab]{height:40px;padding:0 12px;font-size:14px}
+  .spec{padding:16px}
+  .story .wrap{grid-template-columns:1fr}
+  .stack{position:static}
+  .dock-head{grid-template-columns:1fr}
+  .plats{grid-template-columns:1fr}
+  .pf-help ul{grid-template-columns:1fr}
+  .faq .wrap{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<main id="main" data-handoff-target="shift">
+<section class="hero" aria-label="01 솔리오">
+  <header class="top light">
+    <a class="logo" href="/"><img class="lg-white" width="109" height="27" src="/assets/v13/img/synk-master-white.svg" alt="SYNK" decoding="async"><img class="lg-dark" width="109" height="27" src="/assets/v13/img/synk-master-dark.svg" alt="SYNK" decoding="async"></a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="gnb">메뉴</button>
+    <nav id="gnb" aria-label="주 메뉴"><a href="/entertainment/">엔터테인먼트</a><a href="/shift/" aria-current="true">SHIFT</a><a href="/founder/">회사 소개</a><span class="lang"><b aria-current="true">한글</b><a href="/en/shift/" hreflang="en" lang="en">ENG</a><a href="/ub/?lang=mn" hreflang="mn" lang="mn">MN</a></span></nav>
+  </header>
+  <div class="wrap">
+    <div class="hero-head">
+      <div>
+        <nav class="crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/shift/">SHIFT</a> <span aria-hidden="true">/</span> <span aria-current="page">01 솔리오</span></nav>
+        <span class="label">01 SOLIO</span>
+        <h1><span class="l1">출근하면 오늘 할 일이</span> <span class="l2">초안까지 준비되어 있습니다.</span></h1>
+      </div>
+      <div>
+        <p class="sub">3,000시간과 5천만 원어치 시행착오를 솔리오 하나에 담았습니다. 복잡한 세팅 없이 목표만 정하면 실행까지 이어집니다.</p>
+        <div class="btns"><a class="btn" href="#platform">PC 앱 내려받기 <i aria-hidden="true">→</i></a><a class="btn ghost" href="/reserve/solio/?lang=ko&amp;from=solio">2027년 2월 출시 사전예약 <i aria-hidden="true">→</i></a><a class="btn ghost" href="/account/platform.html#home">웹에서 열기 <i aria-hidden="true">→</i></a></div>
+      </div>
+    </div>
+
+    <h2 class="sr">솔리오 실제 화면 6대 기능</h2>
+    <div class="seg" role="tablist" aria-label="솔리오 6대 기능">
+      <button type="button" role="tab" id="st-tab-1" aria-controls="st-panel-1" aria-selected="true" tabindex="0"><span class="n">01</span>한 번에 처리</button>
+      <button type="button" role="tab" id="st-tab-2" aria-controls="st-panel-2" aria-selected="false" tabindex="-1"><span class="n">02</span>사무실</button>
+      <button type="button" role="tab" id="st-tab-3" aria-controls="st-panel-3" aria-selected="false" tabindex="-1"><span class="n">03</span>사업계획서 심사</button>
+      <button type="button" role="tab" id="st-tab-4" aria-controls="st-panel-4" aria-selected="false" tabindex="-1"><span class="n">04</span>원클릭 백업</button>
+      <button type="button" role="tab" id="st-tab-5" aria-controls="st-panel-5" aria-selected="false" tabindex="-1"><span class="n">05</span>보안</button>
+      <button type="button" role="tab" id="st-tab-6" aria-controls="st-panel-6" aria-selected="false" tabindex="-1"><span class="n">06</span>구독 관리</button>
+    </div>
+    <div class="win">
+      <div id="st-panel-1" role="tabpanel" aria-labelledby="st-tab-1"><picture><source media="(max-width:860px)" srcset="/assets/v11/solio-tour-todo-m-20261127.webp" width="820" height="640"><img src="/assets/v11/solio-tour-todo-20261127.webp" alt="솔리오의 한 번에 처리 화면" width="1440" height="820" decoding="async" fetchpriority="high"></picture><div class="spec"><span class="n">01 / 06</span><h3>한 번에 처리</h3><p>흩어진 할 일을 급한 순서로 줄 세웁니다. 단추 하나로 1순위부터 한 장씩 끝냅니다.</p></div></div>
+      <div id="st-panel-2" role="tabpanel" aria-labelledby="st-tab-2" hidden><picture><source media="(max-width:860px)" srcset="/assets/v11/solio-tour-office-m-20261127.webp" width="820" height="640"><img src="/assets/v11/solio-tour-office-20261127.webp" alt="솔리오의 사무실 화면" width="1440" height="820" decoding="async" loading="lazy"></picture><div class="spec"><span class="n">02 / 06</span><h3>사무실</h3><p>부서마다 AI 직원이 무엇을 하고 있는지 한 화면에 모아 봅니다.</p></div></div>
+      <div id="st-panel-3" role="tabpanel" aria-labelledby="st-tab-3" hidden><img src="/assets/v13/img/solio-plan-real.webp" alt="솔리오의 사업계획서 심사 화면" width="1440" height="900" decoding="async" loading="lazy"><div class="spec"><span class="n">03 / 06</span><h3>사업계획서 심사</h3><p>계획서를 넣으면 심사위원 셋이 항목마다 점수를 매기고, 가장 약한 곳부터 고치게 돕습니다.</p></div></div>
+      <div id="st-panel-4" role="tabpanel" aria-labelledby="st-tab-4" hidden><picture><source media="(max-width:860px)" srcset="/assets/v11/solio-tour-backup-m-20261127.webp" width="580" height="455"><img src="/assets/v11/solio-tour-backup-20261127.webp" alt="솔리오의 원클릭 백업 화면" width="1440" height="820" decoding="async" loading="lazy"></picture><div class="spec"><span class="n">04 / 06</span><h3>원클릭 백업</h3><p>단추 한 번에 백업하고, 되살려 맞춰 보고, 비울 수 있는 공간을 찾고, 업데이트까지 확인합니다. 백업은 Windows에서 씁니다.</p></div></div>
+      <div id="st-panel-5" role="tabpanel" aria-labelledby="st-tab-5" hidden><picture><source media="(max-width:860px)" srcset="/assets/v11/solio-tour-safe-m-20261127.webp" width="640" height="383"><img src="/assets/v11/solio-tour-safe-20261127.webp" alt="솔리오의 보안 화면" width="1440" height="820" decoding="async" loading="lazy"></picture><div class="spec"><span class="n">05 / 06</span><h3>보안</h3><p>로그인이 풀린 계정을 바로 알려 줍니다. API 키는 이 PC에만 암호화해 두고 로그인 정보와 사용량은 밖으로 보내지 않습니다.</p></div></div>
+      <div id="st-panel-6" role="tabpanel" aria-labelledby="st-tab-6" hidden><picture><source media="(max-width:860px)" srcset="/assets/v11/solio-tour-subs-m-20261127.webp" width="640" height="453"><img src="/assets/v11/solio-tour-subs-20261127.webp" alt="솔리오의 구독 관리 화면" width="1440" height="820" decoding="async" loading="lazy"></picture><div class="spec"><span class="n">06 / 06</span><h3>구독 관리</h3><p>구독마다 남은 양과 다시 차는 때를 모아 지금 쓸 계정을 골라 줍니다.</p></div></div>
+    </div>
+    <p class="note">솔리오의 실제 화면과 개발 중인 화면을 함께 담았습니다. 카드 속 이름과 숫자는 예시 값이며 일부 사무실 기능은 단계적으로 열고 있습니다.</p>
+  </div>
+</section>
+
+<section class="story of" id="expand" aria-labelledby="ex-t">
+  <div class="wrap">
+    <div class="stack">
+      <img src="/assets/v13/img/shift-solio-studio.webp" alt="햇빛 드는 흰 방, 돌 받침대 위에 떠 있는 검은 구 모양의 AI 솔리오" width="960" height="600" loading="lazy" decoding="async">
+      <img src="/assets/v13/img/solio-plan-real.webp" alt="솔리오의 사업계획서 심사 화면" width="1440" height="900" loading="lazy" decoding="async">
+    </div>
+    <div>
+      <span class="label">EXPAND</span>
+      <h2 id="ex-t">솔리오 확장 기능</h2>
+      <ol class="list">
+        <li><span class="n">01</span><h3>솔리오 치프</h3><p>목표 한 줄을 남기면 여러 부서 기능을 묶어 끝까지 실행하고, 대외 발송과 중요한 정리는 사람 확인 뒤 진행합니다.</p></li>
+        <li><span class="n">02</span><h3>디자인실과 브랜드 팩</h3><p>가게 로고와 색을 한 번에 정리하고 18종 실전 형식으로 바로 내보냅니다.</p></li>
+        <li><span class="n">03</span><h3>커스텀 업무 메뉴</h3><p>자주 쓰는 기능만 골라 한 줄에 배치해 매일 누르는 횟수를 줄입니다.</p></li>
+        <li><span class="n">04</span><h3><a href="/ai/book/">솔리오 서재 연동 <i aria-hidden="true">→</i></a></h3><p>SYNK 1호 도서 실전 AI 매뉴얼을 같은 계정으로 PC 앱 서재에서 바로 읽고 실행합니다.</p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="dock dk" id="platform" data-platform-version="0.5.47" aria-labelledby="pf-t">
+  <div class="wrap">
+    <div class="dock-head">
+      <div><span class="label">SYNK PLATFORM</span><h2 id="pf-t"><span>SOLIO</span> <span class="g">PC APP</span></h2></div>
+      <p class="lede">회원은 무료이며 Windows 64비트와 macOS 13 이상에서 쓰는 미리보기판입니다.</p>
+    </div>
+    <div class="plats" data-platform-downloads><a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-win-x64.exe"><span class="pl"><b>Windows용 다운로드</b><small>Preview 0.5.47</small></span><i aria-hidden="true">↓</i></a><a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-mac-arm64.dmg"><span class="pl"><b>Mac용 Apple Silicon</b><small>Preview 0.5.47</small></span><i aria-hidden="true">↓</i></a><a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-mac-x64.dmg"><span class="pl"><b>Mac용 Intel</b><small>Preview 0.5.47</small></span><i aria-hidden="true">↓</i></a></div>
+    <p class="pf-more"><a href="/account/platform.html#home">웹에서 열기 <i aria-hidden="true">→</i></a><a href="https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.47" target="_blank" rel="noopener">파일 확인값(SHA-256) <i aria-hidden="true">↗</i></a><a href="/shift/ai-one-task/">내 업무 3분 웹 체험 해 보기 <i aria-hidden="true">→</i></a></p>
+    <details class="pf-help"><summary>설치 안내</summary><ul><li><b>Windows</b><span>받은 SYNK-Platform-Preview 파일을 엽니다. 「Windows의 PC 보호」가 나오면 「추가 정보」를 누르고 「실행」을 누릅니다. 미리보기판이라 아직 정식 코드 서명 전이어서 나오는 화면입니다.</span></li><li><b>Mac</b><span>왼쪽 위 Apple 메뉴에서 이 Mac에 관하여를 열어 칩을 확인합니다. 받은 DMG를 열고 SYNKPlatformPreview를 Applications 폴더로 끌어 놓은 뒤 응용 프로그램에서 엽니다. 처음 열 때 확인 창이 나오면 시스템 설정의 개인정보 보호 및 보안에서 「그래도 열기」를 누릅니다. 아직 Apple 공증 전이어서 나오는 화면입니다.</span></li></ul></details>
+  </div>
+</section>
+
+<section class="faq wh" id="faq" aria-labelledby="faq-t">
+  <div class="wrap">
+    <div><span class="label">FAQ</span><h2 id="faq-t">자주 묻는 질문</h2></div>
+    <div>
+      <div class="faq-list">
+        <details class="faq-item" open><summary>솔리오는 어떤 앱입니까?</summary><div class="faq-a"><p>흩어진 할 일을 급한 순서로 줄 세우고, 부서마다 AI 직원이 무엇을 하고 있는지 한 화면에 모아 보는 1인 사장님 AI 사무실 PC 앱입니다.</p></div></details>
+        <details class="faq-item"><summary>어떤 컴퓨터에서 쓸 수 있습니까?</summary><div class="faq-a"><p>Windows 64비트와 macOS 13 이상에서 쓰는 미리보기판이며 회원은 무료입니다. 정식 출시는 2027년 2월이며 사전예약을 받고 있습니다.</p></div></details>
+        <details class="faq-item"><summary>설치 전에 미리 체험해 볼 수 있습니까?</summary><div class="faq-a"><p>로그인 없이 실제 업무 1건을 AI로 줄여 보는 <a href="/shift/ai-one-task/">내 업무 3분 웹 체험</a>을 먼저 해 보실 수 있습니다.</p></div></details>
+      </div>
+      <a class="tlink" href="/guides/solo-ai-automation/">1인 사장님 AI 업무 자동화 가이드 읽기 <i aria-hidden="true">→</i></a>
+    </div>
+  </div>
+</section>
+
+<a class="next" href="/shift/shortform/">
+  <small>02 SHORTFORM</small>
+  <b>02 숏폼 자동 제작 <i aria-hidden="true">→</i></b>
+  <p>가게 마스코트 15초 홍보 영상</p>
+</a>
+</main>
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="/diagnosis/">60초 맞춤 진단</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">웹 문의 양식</a><a href="/reserve/">사전예약</a><a href="/account/platform.html#home">내 홈</a></div></div>
+  <div class="small"><a href="/entertainment/">엔터테인먼트</a><a href="/shift/">SHIFT</a><a href="/founder/">회사 소개</a><a href="/guides/">실무 가이드</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a><a href="/data-deletion/">데이터 삭제</a><span>© 2026 SYNK</span></div>
+  <div class="foot-bottom"><span>회사 및 사업 안내 기준일 <time datetime="2026-12-09">2026.12.09</time></span><a href="/privacy/#website-questions">문의할 때의 개인정보 처리</a></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+<script src="shared.js"></script>
+<script>
+synkTabs(document.querySelector('.seg'), (i, tab) => {
+  if (matchMedia('(max-width:1180px)').matches) tab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+});
+</script>
+</body>
+</html>
