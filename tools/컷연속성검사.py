@@ -58,8 +58,11 @@
 #                  "감정자리": "누가 — 무엇을 느끼나" — 감정이 보여야 하는 컷(사건 표의 「감정」 컷은 적지 않아도 감정 자리다). 얼굴이 아니라 손 · 숨으로 보이는 자리는 "감정부위": "손"(얼굴 · 눈 · 입은 얼굴 폭을 재고 손 · 숨 · 몸 · 어깨 · 발 · 등은 재지 않는다 — 풀이는 낱말 뒤에 「손 — 입가를 가린다」).
 #                  감정 자리의 시작 그림은 얼굴 폭 ÷ 그림 폭이 가로 그림 25% · 세로 그림 35%에 닿아야 한다(T28 · 항목 「얼굴」 — 컷의 시작그림 파일을 잰다(관문 판 도구와 같은 풀이 — 첫 장 · ~ · 편 폴더 기준). 칸이 비었을 때만 --그림 폴더의 <컷>.png를 잰다. --영상 · --받음과 함께는 --항목에 얼굴을 밝혔을 때만 잰다)
 #                  "이어찍기": true — 앞 컷과 장면 · 인물 · 구도가 같아도 되는 컷 · "시간건너뜀": true — 앞 컷과 시간대가 달라도 되는 컷
-#                  "건너뜀까닭": "<까닭>" — 「넘어옴」이 깸 · 일어남 · 놀람 같은 상태 바뀜을 건너뛰는데 그 순간을 앞 컷이 이미 보인 컷(T33 · 29 — 없으면 감정 자리 · 새 편은 걸림)
+#                  "건너뜀까닭": "<까닭>" — 「넘어옴」이 깸 · 일어남 · 놀람 같은 상태 바뀜을 건너뛰는데 그 순간을 앞 컷이 이미 보인 컷(T33 · 29 — 없으면 감정 자리 · 새 편은 걸림).
+#                  편 날짜 2026-12-10부터는 앞 컷에 없던 숨기 · 놀람으로 시작하는 컷에 원인(발자국 · 소리 · 불빛 · 언지)이 없어도 걸림(T33 · 69) · 빈 「넘어옴」도 걸림(T6 · 69)
 #                  "시작그림": "정지/C1.png" — 그 컷의 영상을 뽑을 시작 그림(편 폴더 기준). 서로 다른 두 컷이 같은 시작 그림 · 같은 「판」을 쓰면 걸림(50) —
+#                  (편 날짜 2026-12-10부터 장면 컷마다 실제 있는 파일이어야 한다 — T39 · 69. 전환 · 암전 · 끝카드 「종류」의 사람 없는 컷은 뺀다) ·
+#                  "재활용까닭": "<까닭>" — 검증을 마친 옛 시험본(시험굽기 · 시험판 · test_ · old_)을 시작 그림으로 일부러 쓰는 까닭(T39)
 #                  "같은판": "<까닭>" — 한 판을 일부러 이어 쓰는 컷(한 방을 둘로 자른 컷 · 한 판에 두 샷)
 #                  "시늉까닭": "<말 · 소품 없이도 뜻이 읽히는 까닭>" — 연기 박자가 시늉 · 흉내 · 손짓에 뜻을 맡겼는데 같은 컷에 대사 · 화면 소품이 없는 걸림(T30 · 29)을 주의로 낮춘다
 #                  "둘레": [{"t": 초, "누가": "<무리 이름>", "무엇": "<몸짓>"}, …] — 둘레에 무리가 있는 컷(무리 낱말이 있으면 비울 수 없다 · 둘 이상 · 누가 둘 이상 · 첫 t 1.0초 안),
@@ -76,7 +79,7 @@
 # 한계(11-08 실측): 공중의 점은 픽셀만으로 장면 사이를 가르지 못한다(알갱이 · 벽 질감이 장면마다 달라 옛 A5 419 · 고친 A5 50인데 다른 컷도 200~440) —
 #   그래서 점은 수와 확대 시트(「확인」)로 내고 판정은 눈 · 아르곤 맹검(점검표 37)이 한다. 같은 컷의 전 · 후 비교에는 수가 그대로 쓸모 있다.
 # 시험: node --test tests/컷연속성검사.test.js
-import json, os, re, subprocess, sys
+import json, os, re, struct, subprocess, sys, unicodedata, zlib
 from pathlib import Path
 
 # ───────── 지시문 낱말 규칙(물건 반응 · 큰 물건 자율 움직임 · 실내 눈) — 꾸러미점검.py도 이 함수를 쓴다 ─────────
@@ -2028,7 +2031,7 @@ def 얹었나(법, 엄격=False, 말=None):
 
 def 편날짜(seq, 폴더=None):
     """컷표의 편 날짜(YYYYMMDD) — tools/lib/컷표읽기.py의 편날짜(편 폴더 이름 끝 _YYYYMMDD, 없으면 「편.만든날」). 못 읽으면 None"""
-    return 컷표읽기().편날짜(seq, 폴더)
+    return 컷표읽기().편날짜(seq, Path(os.path.abspath(str(폴더))) if 폴더 is not None else None)   # 상대 경로(「.」 · 「」)도 실제 폴더 이름으로 읽는다(GA3) · 링크는 풀지 않는다(GA13)
 
 
 def 열기(seq, 폴더=None, 그림폴더=None):
@@ -3340,6 +3343,232 @@ def 둘레대조(seq, 컷들, 글, 폴더=None):
 _상태바뀜말 = ("일어나", "일어난", "일어서", "일어선", "몸을 일으", "벌떡", "깨어나", "깨어난", "잠에서 깨", "눈을 뜨", "눈을 뜬", "눈이 뜨", "눈을 크게",
              "고개를 번쩍", "놀라")
 _건너뜀말 = re.compile(r"건너뛰|건너뛴|건너뜀|건너 뛰")
+# 원인 없는 순간이동(69 · 12-10) — 앉아 대화하던 사람이 발자국 · 외침 · 횃불 같은 까닭 없이 다음 컷에서 지붕 뒤에 숨어 놀란 얼굴로 나왔다.
+#   「건너뛴다」고 적지 않아도 이 컷 첫머리가 숨기 · 놀람으로 바뀌었는데 앞 컷에는 그 상태가 없고, 앞 컷 끝 · 이 컷 첫머리에 원인 낱말도 없으면 걸림.
+#   「놀라」는 원인이 아니라 결과라 원인말에 넣지 않는다.
+개연성강화부터 = "20261210"   # T6 걸림 · T33 원인 없는 급변 · T39 굽기 전 전수 세팅 — 이날부터 시작한 편만(앞선 편은 예전 그대로)
+_급변상태말 = ("숨어", "숨은", "숨고", "숨는", "몸을 숨", "숙여", "숙인", "몸을 낮", "웅크", "쪼그", "엎드", "도망", "놀란", "놀라", "당황", "얼어붙", "굳어", "멈칫", "깜짝", "겁먹")
+# 자세 급변 — 이미 숨은 · 숙인 자세로 t=0부터 시작하는 컷은 컷 안 뒷박자(연기)의 외침으로 면죄되지 않는다(원인은 앞 컷 끝이나 이 컷 「넘어옴」 · 「소리」에 있어야 한다)
+_자세급변말 = ("숨어", "숨은", "숨고", "숨는", "몸을 숨", "숙여", "숙인", "몸을 낮", "웅크", "쪼그", "엎드", "도망")
+_전환원인말 = ("발자국", "소리", "외침", "부름", "고함", "불빛", "횃불", "조명", "언지", "인기척", "노크", "종소리", "초인종", "울림", "울려", "눈치", "발견", "시선", "등장",
+             "기척", "들려", "듣고", "보고", "비추", "다가", "경보", "알람", "알림", "지시", "속삭", "먼저", "직전", "이어서", "이어져", "반응해",
+             "신호", "손짓", "충격", "문 열", "문이", "창밖")
+# 글자만 겹치고 원인이 아닌 꼴은 걷고 센다 — 「대화하다가」(어미) · 「마주 보고 앉아」 · 제 숨소리 · 대화 목소리 · 「어울려」 · 「때문이」
+_원인아님 = re.compile(r"다가(?![오와온올왔옴가간갈갔서선섰])|(?:마주\s*)?바라\s*보고|마주\s*보고|숨\s*소리|목소리|어울[려림]|[때질]문이")
+_원인없음 = re.compile(r"(?:(?:" + "|".join(sorted(_전환원인말, key=len, reverse=True)) + r")\s*)+(?:도|이|가|은|는|조차)?\s*(?:하나\s*|전혀\s*)?없[가-힣]")   # 「발자국 소리도 없이」
+
+
+def _연기박자(d):
+    return [b for b in (d.get("연기") if isinstance(d.get("연기"), list) else []) if isinstance(b, dict)]
+
+
+def _첫박자(d):
+    """연기에서 1.5초 안 박자들 — 컷이 어떤 상태로 시작하나. 시각을 숫자로 적은 박자가 하나라도 있으면 1.5초 안 박자만(모두 뒤면 [] — 뒷박자를 당겨오지 않는다 · A4),
+    시각을 숫자로 적은 박자가 하나도 없을 때만 첫 항목"""
+    연기 = _연기박자(d)
+    if any(숫자(b.get("t")) is not None for b in 연기):
+        return [b for b in 연기 if 숫자(b.get("t")) is not None and 숫자(b.get("t")) <= 1.5]
+    return 연기[:1]
+
+
+def _첫박자글(d):
+    return [b.get("무엇") for b in _첫박자(d)]
+
+
+def _끝박자(p):
+    """앞 컷의 끝 상태 박자 — 숫자 t가 가장 큰 박자(같으면 뒤쪽), 숫자 t가 하나도 없으면 마지막 항목(GA7). 연기가 없으면 None"""
+    연기 = _연기박자(p)
+    if not 연기: return None
+    시각 = [(숫자(b.get("t")), i) for i, b in enumerate(연기) if 숫자(b.get("t")) is not None]
+    return 연기[max(시각)[1]] if 시각 else 연기[-1]
+
+
+_감정급변말 = ("놀란", "놀라", "당황", "얼어붙", "굳어", "멈칫", "깜짝", "겁먹")
+_다른자세말 = re.compile(r"앉|서서|선 채|일어서|일어선|일어나|걷|걸어|누워|누운|기대|기댄")
+
+
+# r4 GA5 — line이 그 상태를 컷 도중의 변화로 적었나(「갑자기 깜짝 놀란다」 — 시작 상태가 아니다), 첫 화면부터의 상태라고 밝혔나
+_줄변화말 = re.compile(r"갑자기|그때|그\s*순간|돌연|별안간|이내|곧이어|하다가|더니")
+_줄시작말 = re.compile(r"첫\s*화면|처음부터|시작부터|첫머리|이미|내내")
+
+
+def _급변시점(d, 말들, 시작글, 줄글=""):
+    """말들(자세 · 감정 급변)이 컷 d 어디서 처음 나오나 → (시점, 원인으로 볼 d의 박자들) | None(급변 없음).
+    시작글(구도 · 넘어옴)에 있으면 시점 0 — 원인 박자는 t <= 0인 동시 박자만(이미 그 상태로 시작 — 뒷박자는 원인이 못 된다 · GA3).
+    줄글(line)은 연기 박자 어디에도 그 말들이 없을 때만 본다 — 연기에 그 말이 있으면 line은 그 박자의 요약이다(A2).
+    연기가 비었거나 무관한 손동작뿐이면 line의 상태는 첫 화면부터다(r4 GA5). 단 line이 「갑자기」처럼 컷 도중의 변화로 적었으면 시작 상태가 아니다(「첫 화면부터」라고 밝히면 본다).
+    첫 박자에서 나오면 그 가운데 가장 이른 시각 t, 원인 박자는 d 연기 가운데 t 이하인 박자(반응보다 뒤 박자는 원인이 못 된다 — GA8 · GA9)."""
+    글 = lambda b: unicodedata.normalize("NFC", b.get("무엇")) if isinstance(b.get("무엇"), str) else ""
+    박자들 = _연기박자(d)
+    동시 = lambda: [b for b in 박자들 if 숫자(b.get("t")) is not None and 숫자(b.get("t")) <= 0.0]
+    if any(w in 시작글 for w in 말들): return 0.0, 동시()
+    if (not any(any(w in 글(b) for w in 말들) for b in 박자들) and any(w in 줄글 for w in 말들)
+            and (not 박자들 or _줄시작말.search(줄글) or not _줄변화말.search(줄글))):   # 연기가 아예 없으면 line이 곧 시작 상태(A3)
+        return 0.0, 동시()
+    반응 = [b for b in _첫박자(d) if any(w in 글(b) for w in 말들)]
+    if not 반응: return None
+    시각 = [숫자(b.get("t")) for b in 반응 if 숫자(b.get("t")) is not None]
+    if not 시각: return None, 반응[:1]   # 시각을 적지 않은 첫 항목 — 그 박자만 본다
+    tr = min(시각)
+    return tr, [b for b in _연기박자(d) if 숫자(b.get("t")) is not None and 숫자(b.get("t")) <= tr]
+
+
+_감정해소말 = re.compile(r"안심|안도|웃[는으었어]|미소|진정|평온|차분|긴장[이가을]?\s*풀|풀리|풀어|대화|말한|앉아|쉬[는었어]|한숨|편안|태연|평범")
+
+
+def _시간순박자(p):
+    """r4 GA6 — 연기 박자를 시간순으로. 숫자 시각을 적은 박자가 있으면 그 박자들만 (t, 차례) 오름차순, 하나도 없으면 적은 차례 그대로"""
+    연기 = _연기박자(p)
+    시각 = [(숫자(b.get("t")), i) for i, b in enumerate(연기) if 숫자(b.get("t")) is not None]
+    return [연기[i] for _, i in sorted(시각)] if 시각 else 연기
+
+
+def _끝상태글(p, 급변말들, 다른식, 없을때):
+    """r4 GA6 — 앞 컷 p의 마지막 상태 확정 박자 → 그 박자 글(급변이 마지막) | ""(다른 상태로 풀림) | 없을때(어느 박자에도 상태 말이 없다)"""
+    잇기 = lambda 글들: " / ".join(unicodedata.normalize("NFC", v) for v in 글들 if isinstance(v, str))
+    for b in reversed(_시간순박자(p)):
+        글 = 잇기([b.get("무엇")])
+        급변끝 = max((글.rfind(w) + len(w) for w in 급변말들 if w in 글), default=-1)
+        다른끝 = max((m.end() for m in 다른식.finditer(글)), default=-1)
+        if 급변끝 >= 0 or 다른끝 >= 0: return 글 if 급변끝 > 다른끝 else ""
+    return 없을때
+
+
+def _끝감정글(p):
+    """앞 컷 끝의 감정 — 뒤에서부터 감정 급변말 · 해소말이 나온 마지막 박자. 연기가 없거나 어느 박자에도 없으면 p.line(컷 내내 놀란 얼굴 · GA4)"""
+    줄 = " / ".join(unicodedata.normalize("NFC", v) for v in [p.get("line")] if isinstance(v, str))
+    return _끝상태글(p, _감정급변말, _감정해소말, 줄)
+
+
+def _끝자세글(p):
+    """앞 컷 끝의 자세 — 뒤에서부터 자세 급변말 · 다른 자세말이 나온 마지막 박자. 어느 박자에도 없으면 p.구도, 연기가 없으면 line(+ 다른 자세를 안 밝혔으면 구도)"""
+    잇기 = lambda 글들: " / ".join(unicodedata.normalize("NFC", v) for v in 글들 if isinstance(v, str))
+    if not _연기박자(p):
+        줄 = 잇기([p.get("line")])
+        return 줄 if _다른자세말.search(줄) else 잇기([줄, p.get("구도")])
+    return _끝상태글(p, _자세급변말, _다른자세말, 잇기([p.get("구도")]))
+
+
+def _원인없는급변(p, d, 소리원인=False, 단서=()):
+    """T33(69) — 앞 컷 p 끝에 없던 숨기 · 놀람 상태로 컷 d가 시작하는데 원인 낱말이 없으면 그 상태 낱말, 아니면 None.
+    자세 급변(숨은 · 숙인 …)과 감정 급변(놀란 · 굳어 …)을 따로 본다 — 하나라도 원인 없이 바뀌면 걸린다(A1).
+    앞 컷의 끝 상태는 숫자 t가 가장 큰 박자다(GA7). 앞 컷에 연기 박자가 있으면 그 끝 박자만, 없을 때만 line을 본다(A3 · GA10).
+    자세는 끝 박자(그리고 끝 박자가 다른 자세를 밝히지 않았으면 구도)로, 감정은 끝 박자로만 면제한다.
+    원인은 앞 컷 끝 박자 · 앞 컷 소리 · 이 컷 넘어옴 · 이 컷 소리, 그리고 급변이 컷 안 박자에서 나오면 그 시각까지의 이 컷 연기에서 찾는다.
+    면제 글은 앞 컷 연기를 시간순으로 뒤에서부터 보아 감정 · 자세 말이 나온 마지막 박자다 — 뒤의 무관한 손동작은 상태를 바꾸지 않는다(r4 GA6).
+    어느 박자에도 감정 말이 없을 때만 앞 컷 line을 잇는다(컷 내내 놀란 얼굴 · GA4 · GA13). 원인 글의 앞 컷 끝은 가장 늦은 박자 하나다(GA7).
+    이 컷 line은 연기 박자에 그 상태 말이 없을 때만 시작 상태로 본다(A2 · r4 GA5 — _급변시점).
+    소리원인: True(무조건 면제 — 옛 호출) 또는 반응 시각(컷 안 초) → bool 함수(_소리사건원인 — 사건 시각 <= 컷 시작 + 반응 시각이면 면제, A1 · GA1).
+    단서: 앞 컷과 이 컷 사이에 건너뛴 다른 컷의 소리 · 연기 글(GA10) — 원인 글에 보탠다."""
+    if 소리원인 is True: return None
+    소리면제 = 소리원인 if callable(소리원인) else (lambda t: False)
+    잇기 = lambda 글들: " / ".join(unicodedata.normalize("NFC", v) for v in 글들 if isinstance(v, str))
+    끝 = _끝박자(p)
+    끝박자글 = 잇기([끝.get("무엇")]) if 끝 is not None else 잇기([p.get("line")])
+    시작글 = 잇기([d.get("구도"), d.get("넘어옴")])
+    줄글 = 잇기([d.get("line")])
+    자세끝글 = _끝자세글(p)   # r4 GA6 — 마지막 자세 확정 박자(뒤의 무관한 손동작은 상태를 바꾸지 않는다)
+    감정끝글 = _끝감정글(p)
+
+    def 원인있나(박자들):
+        글 = 잇기([끝박자글, p.get("소리"), *단서, d.get("넘어옴"), d.get("소리"), *[b.get("무엇") for b in 박자들]])
+        글 = _원인없음.sub(" ", _원인아님.sub(" ", 글))
+        return any(w in 글 for w in _전환원인말)
+
+    for 말들, 면제글 in ((_자세급변말, 자세끝글), (_감정급변말, 감정끝글)):
+        시점 = _급변시점(d, 말들, 시작글, 줄글)
+        if 시점 is None or any(w in 면제글 for w in 말들): continue
+        if 소리면제(시점[0] if 시점[0] is not None else 0.0): continue
+        if not 원인있나(시점[1]):
+            이글 = 잇기([시작글, 줄글, *[b.get("무엇") for b in _첫박자(d)]])
+            return next(w for w in 말들 if w in 이글)
+    return None
+
+
+def _토막번호(det, i, k=None):
+    """det[i]가 같은 (cut, 판)의 몇 번째 줄인가(1부터)"""
+    k = k or 컷표읽기(); d = det[i]; 열쇠 = (d.get("cut"), k.판(d))
+    return sum(1 for x in det[:i + 1] if isinstance(x, dict) and (x.get("cut"), k.판(x)) == 열쇠)
+
+
+def _컷시작(seq, d, 토막=1):
+    """컷 줄의 시작 시각 — 줄의 「t」, 없으면 seq 목록에서 그 cut의 토막번째 줄의 둘째 칸(r4 GA4 — 둘째 토막은 둘째 줄). 못 읽으면 None"""
+    t = 숫자(d.get("t"))
+    if t is not None: return t
+    cut = d.get("cut")
+    줄들 = [row for row in seq.get("seq") or [] if isinstance(row, (list, tuple)) and len(row) > 1 and isinstance(row[0], str) and row[0].strip() == cut]
+    return 숫자(줄들[토막 - 1][1]) if isinstance(토막, int) and 1 <= 토막 <= len(줄들) else None
+
+
+def _소리사건원인(seq, d, 토막=1):
+    """A1 · A4 · GA1 · GA2 · GA14 — 소리 사건 표에서 이 토막을 반응으로 가리키는 사건 → 반응 시각(컷 안 초) → bool 함수.
+    「반응」이 cut이면 첫 토막만, 「cut#n」(또는 「반응번째」: n)이면 n번째 토막만 가리킨다(C2#2는 C2 첫 토막을 면제하지 않는다).
+    사건 시각 · 컷 시작 시각(줄의 t, 없으면 seq 목록)을 모두 숫자로 읽을 수 있고 사건 시각 <= 컷 시작 + 반응 시각일 때만 면제한다."""
+    사건들 = seq.get("소리사건") if isinstance(seq.get("소리사건"), list) else []
+    cut = d.get("cut"); 컷t = _컷시작(seq, d, 토막)
+    시각들 = []
+    if isinstance(cut, str) and 컷t is not None:
+        for ev in 사건들:
+            if not isinstance(ev, dict) or not isinstance(ev.get("반응"), str): continue
+            이름, 샵, 번 = ev["반응"].strip().partition("#")
+            if 이름.strip() != cut: continue
+            if 샵:
+                if not re.fullmatch(r"\s*\d+\s*", 번): continue
+                n = int(번)
+            else: n = 1
+            if ev.get("반응번째") is not None:
+                x = 유한수(ev.get("반응번째"))
+                if x is None or x < 1 or x != int(x) or (샵 and int(x) != n): continue
+                n = int(x)
+            evt = 숫자(ev.get("t"))
+            if evt is None or n != 토막: continue
+            시각들.append(evt)
+    return lambda 반응t: any(evt <= 컷t + (반응t or 0.0) + 1e-9 for evt in 시각들)
+
+
+def _사람들(d):
+    v = d.get("인물") if isinstance(d, dict) else None
+    return {n.strip() for n in v if isinstance(n, str) and n.strip()} if isinstance(v, list) else set()
+
+
+def _앞컷들찾기(det, i, k=None):
+    """A3 · GA5 · GA10 · r4 GA7 · GA8 — 견줄 앞 컷들과 그 사이 건너뛴 컷의 원인 단서 → [(앞 컷, [단서 글]), …](가까운 앞 컷부터).
+    이어찍기: true이고 바로 앞 줄이 같은 cut · 같은 판이면 그 토막 하나(다른 판이면 이어찍기로 보지 않는다 — GA5).
+    아니면 같은 cut의 줄(대안 판)을 건너뛰고, 이 컷의 인물마다 시간건너뜀 없이 이어진 범위에서 그 인물이 마지막으로 나온 앞 컷(인물마다 따로 — r4 GA7).
+    그 사이의 다른 컷(소품 인서트 · 다른 인물 교차)의 넘어옴 · 소리 · 연기는 원인 단서로 넘긴다(넘어옴 — r4 GA8).
+    어떤 인물도 앞에 없으면(첫 등장) 바로 앞의 다른 cut 하나(단서 없음). 앞에 다른 cut이 없으면 []."""
+    k = k or 컷표읽기(); d = det[i]; cut = d.get("cut")
+    if i >= 1 and d.get("이어찍기") is True and det[i - 1].get("cut") == cut and k.판(det[i - 1]) == k.판(d):
+        return [(det[i - 1], [])]
+    다른 = [j for j in range(i - 1, -1, -1) if det[j].get("cut") != cut]
+    if not 다른: return []
+
+    def _사이단서(찾음):
+        단서 = []
+        for j in range(찾음 + 1, i):
+            x = det[j]
+            if x.get("cut") in (cut, det[찾음].get("cut")): continue
+            단서 += [x.get("넘어옴"), x.get("소리"), *[b.get("무엇") for b in _연기박자(x)]]
+        return [v for v in 단서 if isinstance(v, str)]
+
+    찾은 = set()
+    for 누구 in _사람들(d):
+        for j in 다른:
+            if 누구 in _사람들(det[j]): 찾은.add(j); break
+            if det[j].get("시간건너뜀") is True: break   # 이 컷부터 다른 때 — 그 앞은 견주지 않는다
+    if not 찾은: return [(det[다른[0]], [])]
+    return [(det[j], _사이단서(j)) for j in sorted(찾은, reverse=True)]
+
+
+def _앞컷찾기(det, i, k=None):
+    """견줄 가장 가까운 앞 컷과 단서 → (앞 컷 | None, [단서 글]) — _앞컷들찾기의 첫 짝(옛 호출 호환)"""
+    짝 = _앞컷들찾기(det, i, k)
+    return 짝[0] if 짝 else (None, [])
+
+
+def _앞컷(det, i, k=None):
+    """견줄 앞 컷(_앞컷찾기의 앞 컷만). 없으면 None"""
+    return _앞컷찾기(det, i, k)[0]
 
 
 def 상태건너뜀검사(seq, 폴더=None):
@@ -3347,8 +3576,20 @@ def 상태건너뜀검사(seq, 폴더=None):
     out = []
     날짜 = 편날짜(seq, 폴더); 새편 = bool(날짜 and 날짜 >= 상태건너뜀부터); 자리 = 감정자리컷(seq)   # 「감정자리」를 적은 컷과 사건 표의 「감정」 컷
     det = [d for d in (seq.get("detail") or []) if isinstance(d, dict)]
+    개연성 = bool(날짜 and 날짜 >= 개연성강화부터)
+    k = 컷표읽기()
     for i, d in enumerate(det):
         넘 = d.get("넘어옴")
+        앞짝들 = _앞컷들찾기(det, i, k) if i >= 1 else []
+        if 개연성 and 앞짝들 and d.get("시간건너뜀") is not True and 빈칸(d.get("건너뜀까닭")) and isinstance(d.get("인물"), list) and d.get("인물"):
+            소리원인 = _소리사건원인(seq, d, _토막번호(det, i, k))
+            for 앞, 단서 in 앞짝들:   # r4 GA7 — 인물마다 마지막으로 나온 앞 컷과 견준다(한 사람이라도 원인 없이 바뀌면 걸림)
+                낱말 = _원인없는급변(앞, d, 소리원인=소리원인, 단서=단서)
+                if not 낱말: continue
+                out.append(("걸림", str(d.get("cut", f"#{i + 1}")), f"앞 컷 {앞.get('cut', '?')}에 없던 상태(「{낱말}」)로 원인 없이 순간이동한다(69 · T33) — "
+                            "앞 컷 끝이나 이 컷 첫머리에 물리적 · 청각적 원인(발자국 · 소리 · 불빛 · 언지 등)과 자세가 바뀌는 전환 동작을 먼저 둔다(「넘어옴」 · 「소리」 · 「연기」 첫 박자). "
+                            "그 순간을 앞에서 이미 보였으면 「건너뜀까닭」에 적는다"))
+                break
         if i == 0 or not (isinstance(d.get("인물"), list) and d.get("인물")) or not isinstance(넘, str) or 빈칸(넘) or not 빈칸(d.get("건너뜀까닭")): continue
         cut = str(d.get("cut", f"#{i + 1}"))
         마디들 = [m.strip() for m in re.split(r"—|[.;。]", 넘) if m.strip()]
@@ -4315,6 +4556,262 @@ def 시작그림검사(seq, 폴더=None, 그림폴더=None, 읽은=None):
     return out
 
 
+# ───────── T39 굽기 전 전수 세팅(69 · 12-10) — 전 컷 기준 이미지와 얼굴 일관성을 확정하기 전에 영상을 굽거나 옛 시험본을 되쓰지 않는다 ─────────
+_그림없는종류 = ("전환", "암전", "블랙", "끝카드", "엔드카드")
+_옛시험본 = re.compile(r"시험굽기|시험판|(?<![a-z0-9])(?:test_|old_)", re.I)   # latest_ · gold_ 같은 이름은 시험본이 아니다
+
+
+_판깨짐 = object()   # _판.json이 있는데 못 읽었다(GA6)
+
+
+def _판덮음표(폴더):
+    """<편>/영상지시문/_판.json → {판 id: 덮음 dict}. 없으면 {}, 있는데 못 읽거나 맨 위가 객체가 아니면 _판깨짐(GA6 — 빈 표로 삼키지 않는다)"""
+    f = Path(폴더) / "영상지시문" / "_판.json"
+    if not f.exists(): return {}
+    try: v = json.loads(f.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError): return _판깨짐
+    return {str(n): x for n, x in v.items() if isinstance(x, dict)} if isinstance(v, dict) else _판깨짐
+
+
+_그림머리 = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"BM")
+
+
+_PNG깊이 = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
+_PNG채널 = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+_Adam7 = ((0, 8, 0, 8), (4, 8, 0, 8), (0, 4, 4, 8), (2, 4, 0, 4), (0, 2, 2, 4), (1, 2, 0, 2), (0, 1, 1, 2))   # (x0, dx, y0, dy)
+
+
+def _png온전한가(속):
+    """r4 GA3 — PNG 바이트가 끝까지 온전한가: 청크 CRC · IHDR 값 · IEND · IDAT를 끝까지 풀어 나온 길이가 가로 · 세로 · 깊이로 센 길이와 꼭 같은가.
+    PIL load()는 픽셀 행이 모자라거나 IDAT 도중 잘린 PNG를 0으로 채워 통과시키기도 해서 따로 센다. IEND 뒤 꼬리 바이트는 보지 않는다."""
+    if not isinstance(속, (bytes, bytearray)) or not 속.startswith(b"\x89PNG\r\n\x1a\n"): return False
+    자리, 끝, 첫, 머리, idats, 닫힘 = 8, len(속), True, None, [], False
+    while 자리 + 8 <= 끝:
+        길이, 종류 = struct.unpack(">I", 속[자리:자리 + 4])[0], 속[자리 + 4:자리 + 8]
+        if 자리 + 12 + 길이 > 끝: return False
+        자료 = 속[자리 + 8:자리 + 8 + 길이]
+        if zlib.crc32(종류 + 자료) & 0xffffffff != struct.unpack(">I", 속[자리 + 8 + 길이:자리 + 12 + 길이])[0]: return False
+        자리 += 12 + 길이
+        if 첫:
+            if 종류 != b"IHDR" or 길이 != 13: return False
+            머리 = struct.unpack(">IIBBBBB", 자료); 첫 = False
+        elif 종류 == b"IDAT": idats.append(자료)
+        elif 종류 == b"IEND":
+            if 길이 != 0: return False
+            닫힘 = True; break
+    if 머리 is None or not 닫힘 or not idats: return False
+    w, h, 깊이, 색, 압축, 거름, 엮음 = 머리
+    if not (w > 0 and h > 0 and 압축 == 0 and 거름 == 0 and 엮음 in (0, 1) and 깊이 in _PNG깊이.get(색, ())): return False
+    try:
+        dz = zlib.decompressobj(); raw = dz.decompress(b"".join(idats)) + dz.flush()
+    except zlib.error:
+        return False
+    if not dz.eof: return False
+    spp = _PNG채널[색]
+    줄 = lambda pw: 1 + (pw * spp * 깊이 + 7) // 8
+    if 엮음 == 0: 기대 = h * 줄(w)
+    else: 기대 = sum(((h - y0 + dy - 1) // dy) * 줄((w - x0 + dx - 1) // dx) for x0, dx, y0, dy in _Adam7 if w > x0 and h > y0)
+    return len(raw) == 기대
+
+
+def 그림파일인가(q):
+    """GA5 · GA12 — 크기가 0보다 크고 PNG · JPEG · WEBP · GIF · BMP 머리 바이트로 시작하며, 실제로 끝까지 풀리고 가로 · 세로가 0보다 큰 그림인가.
+    머리 바이트만 맞고 본문이 잘린 파일(5바이트 JPEG · 8바이트 BMP · 깨진 PNG)은 그림이 아니다. PIL로 load()까지 풀고, PIL이 없으면 cv2로 푼다."""
+    try:
+        q = Path(q)
+        if not q.is_file() or q.stat().st_size <= 0: return False
+        with open(q, "rb") as fh: 머리 = fh.read(16)
+    except (OSError, TypeError, ValueError):
+        return False
+    if not (any(머리.startswith(m) for m in _그림머리) or (머리[:4] == b"RIFF" and 머리[8:12] == b"WEBP")): return False
+    if 머리.startswith(_그림머리[0]):
+        try:
+            if not _png온전한가(q.read_bytes()): return False   # r4 GA3 — 행이 모자라거나 IDAT 도중 잘린 PNG
+        except OSError:
+            return False
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+    if Image is not None:
+        try:
+            with Image.open(q) as im:
+                im.verify()
+            with Image.open(q) as im:
+                im.load()
+                return im.size[0] > 0 and im.size[1] > 0
+        except Exception:
+            return False
+    try:
+        import cv2, numpy as np
+    except ImportError:
+        return False   # 풀어 볼 도구가 없으면 그림으로 믿지 않는다
+    try:
+        im = cv2.imdecode(np.fromfile(str(q), dtype=np.uint8), cv2.IMREAD_UNCHANGED)   # cv2.imread는 한글 경로를 못 연다 — 바이트로 읽어 푼다
+    except Exception:
+        return False
+    return im is not None and im.shape[0] > 0 and im.shape[1] > 0
+
+
+def _같은바이트(f, 후보들):
+    """f가 후보 그림(있는 · 진짜 그림 파일) 가운데 하나와 바이트까지 같은가"""
+    try: 속 = Path(f).read_bytes()
+    except OSError: return False
+    for q in 후보들:
+        try:
+            if q is not None and q.is_file() and 그림파일인가(q) and q.read_bytes() == 속: return True
+        except OSError:
+            continue
+    return False
+
+
+def _꾸러미폴더들(지시문):
+    """--지시문 경로들 → _만든것.json이 든 꾸러미 폴더(경로 자체 · 판 폴더나 지시문.txt면 그 위)"""
+    out = []
+    for v in 지시문 or []:
+        if not isinstance(v, (str, os.PathLike)): continue
+        q = Path(os.path.abspath(str(v)))
+        for c in ((q, q.parent) if q.is_dir() else (q.parent, q.parent.parent)):
+            if (c / "_만든것.json").is_file() and c not in out: out.append(c); break
+    return out
+
+
+def 굽기전세팅검사(seq, 폴더=None, 읽은=None, 파일누락주의=False, 지시문=None):
+    """T39 — 새 편(개연성강화부터)의 모든 장면 컷에 실제 있는 시작 그림이 있나, 옛 시험본을 까닭 없이 되쓰나(69) → [(등급, 컷, 글)].
+    한 컷을 여러 토막으로 적었으면 같은 판인 토막 가운데 하나에만 적어도 된다(같은 컷이라도 판이 다르면 판마다 적는다 — GA5).
+    <편>/영상지시문/_판.json이 그 판의 「시작그림」을 덮어쓰면 그 그림도 같은 기준으로 본다(꾸러미가 실제로 굽는 그림 — GA4).
+    _판.json 항목은 판 주인 컷이 있거나 「컷」(글 · 목록)이 컷표의 컷을 가리키면 본다(GA2). _판.json이 있는데 깨졌으면 걸림(GA6).
+    지시문(--지시문 꾸러미 경로들)을 주면 꾸러미 _만든것.json이 적은 실제 시작 그림도 본다(GA1).
+    파일은 크기가 있고 그림 머리 바이트(PNG · JPEG · WEBP · GIF · BMP)로 시작해야 있는 것으로 본다(GA5).
+    폴더를 모르거나 폴더가 디스크에 없으면 파일이 있는지는 보지 않는다.
+    「재활용까닭」은 옛 시험본을 쓰는 까닭이지 없는 파일의 까닭이 아니다 — 파일이 없으면 까닭이 있어도 걸림.
+    컷표 줄의 「재활용까닭」은 그 줄의 그림과 같은 경로일 때만 덮어쓴 그림에 이어진다 — 다른 경로로 덮어쓰면 덮음 항목에 까닭을 따로 적는다(GA3).
+    사람 없는 전환 · 끝카드 예외는 인물 · 그림인물 · 끝그림인물이 모두 빈 컷만이다(GA4).
+    파일누락주의: 그림을 굽기 전 단계(CLI에서 표만 보거나 --그림지시문만 준 실행 — 콘티 · 이미지 지시문 단계)는 「파일이 없다」만 주의로 낮춘다(GA2).
+    칸 누락 · 옛 시험본은 그대로 걸림이고, 기본값(크레딧내기 · 드리미나내기의 굽기전, --그림 · --지시문 · --받음 · --영상 · 관문)은 파일 누락도 걸림이다."""
+    날짜 = 편날짜(seq, 폴더)
+    if not (날짜 and 날짜 >= 개연성강화부터): return []
+    k = 컷표읽기(); 편 = Path(os.path.abspath(str(폴더))) if 폴더 is not None and Path(폴더).is_dir() else None
+    편앞 = {f"{q.as_posix()}/" for q in ((편, 편.resolve()) if 편 is not None else ())}
+    det = [d for d in (seq.get("detail") or []) if isinstance(d, dict)]
+    판열쇠 = lambda d: (d.get("cut"), k.판(d))
+    있는판 = {판열쇠(d) for d in det if isinstance(d.get("cut"), str) and 시작그림들(d)}
+    컷들 = {d.get("cut") for d in det if isinstance(d.get("cut"), str)}
+
+    def 자리(v):
+        """그림 글 → 견줄 열쇠(같은 파일이면 같다)"""
+        글 = unicodedata.normalize("NFC", str(v)).strip().replace("\\", "/")
+        q = k.그림경로(글, 편) if 편 is not None else None
+        return os.path.normcase(os.path.abspath(str(q))) if q is not None else 글
+
+    def 그림탈(그림들, 까닭):
+        """까닭: bool 또는 그림 글 → bool"""
+        탈, 없음 = [], []
+        for v in 그림들:
+            글 = unicodedata.normalize("NFC", v).replace("\\", "/")
+            견줄글 = next((글[len(a):] for a in 편앞 if 글.startswith(a)), 글)   # 절대 경로면 편 폴더 안쪽 이름만 본다
+            있는까닭 = 까닭(v) if callable(까닭) else 까닭
+            if not 있는까닭 and _옛시험본.search(견줄글): 탈.append(f"「{v}」 옛 시험본인데 「재활용까닭」이 없다")
+            if 편 is not None:
+                후보 = [q for q in (k.그림경로(v, 편), k.그림경로(v.replace("\\", "/"), 편)) if q is not None]
+                if not any(q.is_file() for q in 후보):
+                    (없음 if 파일누락주의 else 탈).append(f"「{v}」 파일이 없다")
+                elif not any(그림파일인가(q) for q in 후보):
+                    탈.append(f"「{v}」 그림 파일이 아니다(빈 파일이거나 PNG · JPEG · WEBP · GIF · BMP가 아니다)")
+        return 탈, 없음
+
+    def 낼(cut, 탈, 없음, 어디=""):
+        if 탈:
+            out.append(("걸림", cut, f"시작그림 누락 또는 미검증 옛 시험본 임의 재활용(69 · T39){어디} — {' · '.join(탈)}. 이 편의 전 컷 기준 이미지를 새로 확정하고, "
+                        "검증을 마친 시험본을 일부러 쓰면 「재활용까닭」을 적는다"))
+        if 없음:
+            out.append(("주의", cut, f"시작그림 파일이 아직 없다(69 · T39){어디} — {' · '.join(없음)}. 콘티 · 이미지 지시문 단계라 주의로 두고, 굽고 나면 --그림으로 다시 본다(그때는 걸림)"))
+
+    까닭있음 = lambda d: isinstance(d.get("재활용까닭"), str) and not 빈칸(d.get("재활용까닭"))
+    사람있음 = lambda d: bool(d.get("인물") or d.get("그림인물") or d.get("끝그림인물"))
+    out, 본, 본그림 = [], set(), set()
+    for i, d in enumerate(det):
+        cut = str(d.get("cut", f"#{i + 1}")); 그림들 = 시작그림들(d)
+        if not 그림들:
+            카드 = not 사람있음(d) and isinstance(d.get("종류"), str) and any(w in d["종류"] for w in _그림없는종류)
+            열쇠 = 판열쇠(d)
+            if 열쇠 in 있는판 or 카드 or 열쇠 in 본: continue
+            본.add(열쇠)
+            out.append(("걸림", cut, "굽기 전 전수 시작그림 누락(69 · T39) — 영상 출력 전 전 컷 기준 이미지와 얼굴 일관성 대조를 먼저 마친다"
+                        + (f"(판 「{열쇠[1]}」)" if 열쇠[1] != d.get("cut") else "")))
+            continue
+        본그림.update((str(k.판(d)), 자리(v)) for v in 그림들)   # r4 GA1 · A1 — 판마다(C2가 본 그림을 C2b가 빌리지 않는다)
+        낼(cut, *그림탈(그림들, 까닭있음(d)))
+    if 편 is None: return out
+
+    def 판줄(판id):
+        """그 판의 컷표 줄 — k.판(d)가 판 id인 줄만(다른 판 C2의 까닭을 대안 판 C2b가 빌려 쓰지 않는다 · GA7)"""
+        return [d for d in det if k.판(d) == 판id]
+
+    def 표까닭(판id, 판컷=(), 덮음=None):
+        """GA3 · GA7 — 덮음 항목 자체의 까닭, 아니면 같은 판 · 같은 경로 그림을 적은 컷표 줄의 까닭만"""
+        줄들 = 판줄(판id)
+        def 까닭(v):
+            if 덮음 is not None and 까닭있음(덮음): return True
+            열쇠 = 자리(v)
+            return any(까닭있음(d) and any(자리(x) == 열쇠 for x in 시작그림들(d)) for d in 줄들)
+        return 까닭
+
+    def 컷목록(v):
+        v = [v] if isinstance(v, str) else v
+        return [x.strip() for x in v if isinstance(x, str) and x.strip()] if isinstance(v, list) else []
+
+    # GA4 · GA2 · GA6 — _판.json이 판의 시작 그림을 덮어쓰면 꾸러미는 그 그림을 굽는다. 컷표에 있는 판(주인 컷 · 「컷」이 가리키는 컷)만 본다
+    덮음표 = _판덮음표(편)
+    if 덮음표 is _판깨짐:
+        out.append(("걸림", "표", "영상지시문/_판.json이 깨져 시작그림 덮어쓰기를 확인할 수 없다(69 · T39) — JSON을 고친다"))
+        덮음표 = {}
+    읽은 = 읽은 or (열기(seq, 폴더) if 덮음표 or 지시문 else None)
+    for 판id, 덮음 in 덮음표.items():
+        판컷 = [c for c in 컷목록(덮음.get("컷")) if c in 컷들]
+        주인 = 읽은.판주인(판id) or (판컷[0] if 판컷 else None)
+        if 주인 is None or 덮음.get("소리만") is True: continue
+        그림들 = k.그림글들(덮음)
+        if not 그림들: continue
+        본그림.update((str(판id), 자리(v)) for v in 그림들)
+        낼(str(주인), *그림탈(그림들, 표까닭(판id, 판컷, 덮음)), 어디=f" · 영상지시문/_판.json 「{판id}」")
+    # GA1 — 꾸러미 _만든것.json이 적은 실제 시작 그림(꾸러미를 지은 때의 그림)
+    for 꾸러미 in _꾸러미폴더들(지시문):
+        try: 기록 = (json.loads((꾸러미 / "_만든것.json").read_text(encoding="utf-8-sig")).get("원천") or {}).get("시작") or {}
+        except (OSError, ValueError, AttributeError): 기록 = None
+        if not isinstance(기록, dict):
+            out.append(("걸림", "표", f"꾸러미 {꾸러미.name}/_만든것.json을 읽지 못해 실제 시작그림을 확인할 수 없다(69 · T39) — 꾸러미를 다시 짓는다")); continue
+        try: 순서 = {str(b.get("id")): b for b in json.loads((꾸러미 / "_순서.json").read_text(encoding="utf-8-sig")) if isinstance(b, dict)}
+        except (OSError, ValueError, TypeError, AttributeError): 순서 = {}
+        for 판id, 한 in 기록.items():
+            if not isinstance(한, dict): continue
+            줄 = 순서.get(str(판id)) or {}
+            덮음 = 덮음표.get(str(판id))
+            판폴더 = 꾸러미 / str(줄.get("폴더")) if isinstance(줄.get("폴더"), str) and 줄.get("폴더").strip() else None
+            꾸러미그림 = None
+            if 판폴더 is not None and 판폴더.is_dir():
+                꾸러미그림 = next((g for g in sorted(판폴더.iterdir()) if g.is_file() and "시작" in g.stem and g.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")), None)
+            글 = 한.get("글") if isinstance(한.get("글"), str) and 한["글"].strip() else None
+            # GA11 — 꾸러미에 시작 그림 파일이 있거나 _만든것.json에 시작 그림 원본이 적혀 있으면, 지금 _판.json · _순서.json이 소리만이어도 본다
+            #   (예전에는 소리만이면 건너뛰었다. 적힌 원본 글이 없으면 견줄 그림 경로가 없어 넘어간다 — 그림 없는 소리만 판이 여기 든다)
+            if 글 is None: continue
+            판컷 = [c for c in 컷목록(줄.get("컷")) + 컷목록((덮음 or {}).get("컷")) if c in 컷들]
+            주인 = 읽은.판주인(str(판id)) or (판컷[0] if 판컷 else None)
+            if 주인 is None: continue
+            if (str(판id), 자리(글)) in 본그림: continue   # 같은 판을 컷표 · _판.json으로 이미 본 그림(r4 GA1 — 판 열쇠)
+            # GA8 · r4 GA2 — 덮지 않은 그림이고 꾸러미에 복사된 시작 그림이 지금 컷표의 정상 시작 그림과 바이트까지 같으면 지나간다
+            #   (옛 경로에 무엇이 남아 있든 상관없다 — 실제로 구울 그림이 지금 정상 그림과 같다. 옛 시험본 이름은 편 폴더 안쪽 이름으로 본다)
+            글정규 = unicodedata.normalize("NFC", 글).replace("\\", "/")
+            견줄글 = next((글정규[len(a):] for a in 편앞 if 글정규.startswith(a)), 글정규)
+            if (한.get("덮음") is not True and 꾸러미그림 is not None and not _옛시험본.search(견줄글)
+                    and _같은바이트(꾸러미그림, [k.그림경로(v, 편) for d in (판줄(str(판id)) or [d for d in det if d.get("cut") in ([주인] + 판컷)]) for v in 시작그림들(d)])):
+                continue
+            본그림.add((str(판id), 자리(글)))
+            같은덮음 = 덮음 if isinstance(덮음, dict) and any(자리(x) == 자리(글) for x in k.그림글들(덮음)) else None
+            낼(str(주인), *그림탈([글], 표까닭(str(판id), 판컷, 같은덮음)), 어디=f" · 꾸러미 {꾸러미.name}/_만든것.json 「{판id}」")
+    return out
+
+
 def 꾸러미시작그림(seq, 판들):
     """--지시문 <꾸러미> — 판 폴더의 시작 그림 파일(1_시작.png처럼 이름에 「시작」이 든 그림)이 서로 다른 컷의 판 사이에 같은가(50) → [(등급, 판 id, 글)].
     같은 컷의 대안 판(C2 · C2b)끼리는 같은 시작 그림이 맞다. 컷표 그 컷에 같은판을 밝혔으면 지나간다. 소리만 쓰는 판 · 프리비즈 판 · 컷표에 없는 판은 보지 않는다."""
@@ -4377,7 +4874,7 @@ def 꾸러미그림대조(seq, 폴더, 판들):
     return out
 
 
-def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None, 읽은=None):
+def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None, 읽은=None, 파일누락주의=False, 지시문=None):
     """컷표 틀 2의 칸 검사(T1~T24) — 걸림은 끝 코드 1, 주의는 알리기만 한다(끝 코드를 바꾸지 않는다 — 기존 규약).
     폴더: 컷표가 있는 편 폴더(시작 그림 · 글자 시안 파일을 읽어 견줄 때) · 그림폴더: --그림 폴더 — 둘 다 없어도 돈다(폴더를 안 넘기면 편 날짜를 「편.만든날」로만 읽는다 — 내기 도구의 굽기전은 11-20부터 편 폴더를 넘긴다).
     영상: --영상(편집 · 마감 관문판) — 글자 시안(T19)이 없으면 주의가 아니라 걸림이다."""
@@ -4437,6 +4934,7 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None, 읽은=None):
         if 빠짐: 걸림(f"사건 {ev.get('이름', '?')}", f"사건 「{ev.get('이름', '?')}」의 {' · '.join(빠짐)} 칸이 비었다 — 왜 이걸 하는지(목적)와 겹친 감정마다 보이는 장치를 적는다(33 · 심사 4-3, 제작 규칙 순서 1-1)")
     if not det: 주의("표", "컷(detail)이 아직 없다 — 기획 단계 표다. 콘티 단계에서는 컷마다 장면 · 인물 · 구도 · 카메라 · 연기를 채운다(내기 도구는 컷표에 없는 판을 내지 않는다)")
     # 컷마다
+    날짜 = 편날짜(seq, 폴더); 개연성 = bool(날짜 and 날짜 >= 개연성강화부터)   # T6
     for i, d in enumerate(det):
         cut = d.get("cut", f"#{i + 1}"); 이름 = d.get("장면"); 인물 = d.get("인물"); 구도 = d.get("구도")
         if not isinstance(이름, str) or 빈칸(이름): 걸림(cut, "「장면」 칸이 비었다 — 장면 · 빛을 표에 한 번 적는다(51)"); 이름 = None
@@ -4465,8 +4963,14 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None, 읽은=None):
         b = (장면표.get(이름) or {}).get("시간대") if 이름 and isinstance(장면표.get(이름), dict) else None
         if not 빈칸(a) and not 빈칸(b) and 한칸(a) != 한칸(b) and d.get("시간건너뜀") is not True:
             걸림(cut, f"컷 사이 낮 · 밤이 바뀜(51) — 앞 컷 {p.get('cut')} 「{a}」 → 이 컷 「{b}」(날 · 때가 바뀌는 컷이면 시간건너뜀: true)")
-        # T6
-        if 빈칸(d.get("넘어옴")): 주의(cut, "「넘어옴」 칸이 비었다 — 앞 컷에서 넘어올 까닭(29)")
+        # T6 — 같은 cut · 같은 판을 이어 찍은 연속 토막(이어찍기: true)은 앞 토막에서 그대로 넘어온다(GA12 · GA5 · GA15).
+        #   앞에 다른 cut이 하나도 없으면(첫 컷의 대안 판 C1b) 넘어올 앞 장면이 없다(GA6)
+        판값 = 컷표읽기().판
+        앞장면 = any(isinstance(x, dict) and (x.get("cut") != d.get("cut") or 판값(x) == 판값(d)) for x in det[:i])   # r4 GA9 — 첫 컷 같은 판의 둘째 토막도 앞 장면이 있다
+        이어토막 = d.get("이어찍기") is True and p.get("cut") == d.get("cut") and 판값(p) == 판값(d)
+        if 빈칸(d.get("넘어옴")) and 앞장면 and not 이어토막:
+            if 개연성: 걸림(cut, "「넘어옴」 칸이 비었다 — 앞 컷에서 넘어올 까닭과 전환 동작을 적는다(69 · T6)")
+            else: 주의(cut, "「넘어옴」 칸이 비었다 — 앞 컷에서 넘어올 까닭(29)")
     # T17 같은 시작 그림 · 같은 받은 영상을 두 컷이 쓴다(50) / T18 되풀이해 나오는 탈것 · 소품 한 줄(51) / T20 사람과 탈것이 한 컷이면 인물 키(63) / T25 탈것 둘 이상이면 장면 차간격(63) / T26 말자막 크기(4)
     # T21 내레이션 · 대사 원고는 맥락 없는 눈이 줄마다 「바로」로 판정한 기록이 지금 글 그대로 있어야 한다(64)
     # T22 한 편에 색감 하나(51) · T23 같은 분야 최상급 실제 광고 둘(3) · T24 감정흐름 — 희노애락의 굴곡과 세기(14)
@@ -4482,7 +4986,7 @@ def 틀검사(seq, r, 폴더=None, 그림폴더=None, 영상=None, 읽은=None):
     # T31 둘레에 무리가 있는 컷은 「둘레」 칸 · 끝 그림의 둘레 자리를 본다(26 · 11-21)
     # T33 「넘어옴」이 깸 · 일어남 · 놀람 같은 상태 바뀜을 건너뛰지 않나(29 · 12-01) · T35 제품을 쓰는 동작이 실제 쓰는 법대로인가(65 · 12-02)
     for 등급, 어디, 글 in 감정자리검사(seq, 폴더, 읽은=읽은) + 앵글검사(seq, 폴더, 그림폴더, 읽은=읽은) + 시늉검사(seq, 폴더) + 둘레검사(seq, 폴더, 읽은=읽은) + 상태건너뜀검사(seq, 폴더) + 쓰임검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)
-    for 등급, 어디, 글 in 호흡인서트검사(seq, 폴더) + 립싱크결합검사(seq, 폴더) + 노래방자막검사(seq, 폴더): (걸림 if 등급 == "걸림" else 주의)(어디, 글)   # T36 · T37 · T38(12-08)
+    for 등급, 어디, 글 in 호흡인서트검사(seq, 폴더) + 립싱크결합검사(seq, 폴더) + 노래방자막검사(seq, 폴더) + 굽기전세팅검사(seq, 폴더, 읽은=읽은, 파일누락주의=파일누락주의, 지시문=지시문): (걸림 if 등급 == "걸림" else 주의)(어디, 글)   # T36 · T37 · T38(12-08) · T39(12-10)
     # T8 끝
     끝 = seq.get("끝")
     if not isinstance(끝, dict): 걸림("끝", "「끝」 표가 없다 — 끝 컷 · 가장 센 그림 · 제품(브랜드)이 보이는지 · 로고 멈춤 초를 적는다(2 · 45 · 53)")
@@ -4625,7 +5129,7 @@ def 표불변식(읽은, r):
         r.더함("틀", 어디, 등급, 글)
 
 
-def 표검사(seq, r, 항목=기본항목, 간격=(0.6, 1.0), 영상=None, 폴더=None, 그림폴더=None, 관문그림=None):
+def 표검사(seq, r, 항목=기본항목, 간격=(0.6, 1.0), 영상=None, 폴더=None, 그림폴더=None, 관문그림=None, 파일누락주의=False, 지시문=None):
     """표만으로 도는 검사(콘티 단계) — main과 내기 도구(크레딧내기.py의 굽기전)가 같은 함수를 쓴다.
     폴더(컷표가 있는 편 폴더)는 편 날짜를 읽고 시작 그림 · 글자 시안 파일을 견줄 때 쓴다 — 내기 도구도 넘긴다(안 넘기면 날짜 문이 달린 검사가 모두 주의가 된다).
     그림폴더(--그림)는 시작 그림 파일을 읽어 견줄 때만 쓴다(T17) — 없으면 칸에 적힌 이름으로만 견준다.
@@ -4652,7 +5156,7 @@ def 표검사(seq, r, 항목=기본항목, 간격=(0.6, 1.0), 영상=None, 폴�
     표빈칸(seq, r)
     if "틀" in 항목:
         if 틀둘(seq):
-            틀검사(seq, r, 폴더, 그림폴더, 영상, 읽은=읽은)
+            틀검사(seq, r, 폴더, 그림폴더, 영상, 읽은=읽은, 파일누락주의=파일누락주의, 지시문=지시문)
             if r.꼴탈 and r.항목들[-1]["항목"] == "틀" and r.항목들[-1]["등급"] == "통과": r.항목들.pop()   # 꼴이 틀린 칸이 있으면 「빈 칸 없음」 통과 줄을 내지 않는다
         # 알림은 끝 코드를 바꾸지 않는다. 항목 이름은 표빈칸과 같은 자리(소품 · 표)에 둔다 — 표가 빈 컷순서의 항목 묶음(소품 · 사건 · 소리)을 고정한 기존 시험을 깨지 않으려고
         else:
@@ -5608,18 +6112,21 @@ def main(argv, 관문입력=None):
         _검사이력(r, 코드, 시작=(o["_"][1:] or [None])[0], 단계="지시문", 판경로=o["_"][1:])
         return 코드
     seq_path = Path(o["_"][0])
+    편폴더 = Path(os.path.abspath(str(seq_path))).parent   # 「컷표.json」만 넘겨도 parent가 「.」이 되지 않게(GA3) — 링크된 편 폴더 이름 · 정지/ 기준은 그대로 둔다(GA13)
     seq = 장면실내채움(관문입력["표"] if 관문입력 is not None else json.loads(seq_path.read_text(encoding="utf-8")))
     관문그림 = 관문입력["그림"] if 관문입력 is not None else None
     출력 = Path(o.get("출력") or seq_path.parent / "검사_연속성"); 출력.mkdir(parents=True, exist_ok=True)
     항목 = set(o["항목"] or 기본항목)
     영상 = o.get("영상"); 받음 = o.get("받음"); 그림 = o.get("그림")
-    읽은 = 표검사(seq, r, 항목, o["간격"], 영상, 폴더=seq_path.parent, 그림폴더=그림, 관문그림=관문그림)
+    # 그림을 굽기 전 단계(표만 · --그림지시문만 — 콘티 · 이미지 지시문) — T39의 「파일이 없다」만 주의(GA2). 그림 · 지시문 꾸러미 · 받음 · 영상 · 관문이 하나라도 있으면 걸림
+    그림미생성단계 = not any([그림, o.get("지시문"), 받음, 영상, 관문입력 is not None])
+    읽은 = 표검사(seq, r, 항목, o["간격"], 영상, 폴더=편폴더, 그림폴더=그림, 관문그림=관문그림, 파일누락주의=그림미생성단계, 지시문=o.get("지시문"))
     if r.뼈대탈: 항목 = set()
-    if "지시문" in 항목 and o.get("지시문"): 지시문항목(seq, r, o["지시문"], o["실내"], 폴더=seq_path.parent, 검수=o.get("지시문검수", False))   # 편 폴더 — 날짜 문이 달린 지시문 검사(T31)가 편 날짜를 읽는다
+    if "지시문" in 항목 and o.get("지시문"): 지시문항목(seq, r, o["지시문"], o["실내"], 폴더=편폴더, 검수=o.get("지시문검수", False))   # 편 폴더 — 날짜 문이 달린 지시문 검사(T31)가 편 날짜를 읽는다
     elif "지시문" in 항목:
         for d in seq.get("detail", []):
             for 등급, 항, 말 in 남길것검사(" ".join(str(d.get(k, "")) for k in ("keep", "남길 것", "line"))): r.더함("지시문", d["cut"], 등급, f"({항}) {말}")
-    if "그림지시문" in 항목 and o.get("그림지시문"): 그림지시문항목(seq, r, o["그림지시문"], 폴더=seq_path.parent)
+    if "그림지시문" in 항목 and o.get("그림지시문"): 그림지시문항목(seq, r, o["그림지시문"], 폴더=편폴더)
     매체 = 영상 or 받음 or 그림
     if 매체:   # 컷 줄의 시각(t · dur · in · out)은 재는 자리마다 컷시각() · 컷구간()으로 읽는다 — 못 읽으면 그 컷만 「확인」으로 낸다(날것으로 셈하지 않는다)
         지도, 지도탈 = None, None
@@ -5628,25 +6135,25 @@ def main(argv, 관문입력=None):
             if 지도경로:
                 try:
                     p = Path(지도경로)
-                    if not p.is_absolute() and not p.exists(): p = seq_path.parent / p
+                    if not p.is_absolute() and not p.exists(): p = 편폴더 / p
                     지도 = json.loads(p.read_text(encoding="utf-8-sig"))
                     if not isinstance(지도, dict): raise ValueError("지도는 객체로 적는다")
                 except (OSError, TypeError, ValueError) as e:
                     지도 = None
                     지도탈 = f"소품 지도를 읽을 수 없다({지도경로}): {e}"
                     r.더함("지도" if "지도" in 항목 else "고요", "표", "확인", 지도탈)
-        if "점" in 항목: 점항목(seq, r, 출력, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
+        if "점" in 항목: 점항목(seq, r, 출력, 그림, 영상, 받음, o["앞"], 폴더=편폴더)
         if "지도" in 항목:
-            if 지도: 지도항목(seq, r, 지도, 출력, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
+            if 지도: 지도항목(seq, r, 지도, 출력, 그림, 영상, 받음, o["앞"], 폴더=편폴더)
             elif not 지도탈: r.더함("지도", "표", "확인", "소품 지도가 없다(--지도 · 컷순서 「지도」) — 쌓이는 소품이 있는 편이면 첫 콘티에서 지도를 만든다(점검표 39)")
         if "고요" in 항목 and (영상 or 받음): 고요항목(seq, r, 지도, 영상, 받음, o["앞"])
-        if "빛" in 항목: 빛항목(seq, r, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
-        if "색감" in 항목: 색감항목(seq, r, 그림, 영상, 받음, o["앞"], 폴더=seq_path.parent)
+        if "빛" in 항목: 빛항목(seq, r, 그림, 영상, 받음, o["앞"], 폴더=편폴더)
+        if "색감" in 항목: 색감항목(seq, r, 그림, 영상, 받음, o["앞"], 폴더=편폴더)
     # T28 — 표만 돌려도 시작 그림 파일이 있으면 잰다. --영상 · --받음과 함께는 --항목에 얼굴을 밝혔을 때만(기본 실행의 편집 단계에 시작 그림 판정을 끼우지 않는다 — GA7)
     얼굴명시 = "얼굴" in (o["항목"] or [])
     얼굴검사출처 = "미요청"
     if "얼굴" in 항목 and (얼굴명시 or not (영상 or 받음)):
-        얼굴검사출처 = 감정자리항목(seq, r, 그림, 폴더=seq_path.parent, 읽은=읽은, 얼굴명시=얼굴명시, 관문=관문입력 is not None)
+        얼굴검사출처 = 감정자리항목(seq, r, 그림, 폴더=편폴더, 읽은=읽은, 얼굴명시=얼굴명시, 관문=관문입력 is not None)
     if not o["json"]:
         # JSON은 미디어 검사기끼리 쓰는 계약이다. 사람이 콘티를 보는 명령은 현행 기준 로드도 판정한다.
         실패 = _영상기준(seq_path)

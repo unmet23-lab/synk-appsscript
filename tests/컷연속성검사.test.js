@@ -3257,6 +3257,636 @@ test('상태 바뀜 건너뜀(T33) — 넘어옴이 깸 · 일어남을 건너�
   assert.deepEqual(T33등급((s) => { 새(s); 컷(s, 'C1').넘어옴 = 옛넘어옴; }), [], '첫 컷은 앞 컷이 없다');
 });
 
+// ───────── T6 · T33 · T39 개연성 강화(69) — 12-10 유호님 지적 ─────────
+// 왜: 지붕 위에 앉아 대화하던 두 사람이 발자국 · 횃불 같은 까닭 없이 다음 컷에서 지붕 뒤에 숨어 놀란 얼굴로 나왔고, 전 컷 기준 이미지를 확정하기 전에
+//   영상을 굽거나 옛 시험본을 되썼다. 걸려야 할 새 편과 지나가야 할 새 편 · 앞선 편(2026-12-09까지)을 고정한다.
+const 새개연성 = (s) => { s.편.만든날 = '2026-12-10'; };
+// 예시 표의 시작 그림 자리를 채운 편 폴더 — 내용이 서로 달라야 T17(같은 그림)에 걸리지 않는다
+// 진짜 1x1 PNG 바이트 — T39는 그림 머리 바이트까지 본다(GA5). 뒤에 붙인 꼬리로 컷마다 내용을 달리한다
+const 한점PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+// r3 GA12 — 실제로 풀리는 1x1 그림(PIL load()가 끝까지 푼다). 머리 바이트만 맞춘 가짜는 그림이 아니다
+const 한점그림 = {
+  png: 한점PNG,
+  jpg: Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkKKKK8U/TD//Z', 'base64'),
+  bmp: Buffer.from('Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAADEDgAAxA4AAAAAAAAAAAAAHh7IAA==', 'base64'),
+  gif: Buffer.from('R0lGODdhAQABAIEAAMgeHgAAAAAAAAAAACwAAAAAAQABAAAIBAABBAQAOw==', 'base64'),
+  webp: Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAACwAQCdASoBAAEAAUAmJaACdLoABDAAAP7x3I/4DdfFtMv/vYL/3YL/3YL/WwAA', 'base64'),
+};
+const 그림쓰기 = (p, 꼬리 = '') => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, Buffer.concat([한점PNG, Buffer.from(String(꼬리))])); return p; };
+const 그림편 = () => {
+  const dir = 임시(); fs.mkdirSync(path.join(dir, '정지'));
+  for (const c of ['C1', 'C2', 'C3', 'C4']) 그림쓰기(path.join(dir, '정지', `${c}.png`), c);
+  return dir;
+};
+const 표줄 = (r, 식) => r.항목들.filter((x) => x.항목 === '틀' && 식.test(x.글)).map((x) => [x.컷, x.등급]);
+const 표만 = (고침, dir = 그림편()) => 틀돌리기(고침, ['--항목', '틀'], dir);
+
+test('개연성(T6) — 2026-12-10부터 둘째 컷 뒤 「넘어옴」이 비면 걸림, 앞선 편은 주의, 첫 컷은 보지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 식 = /「넘어옴」 칸이 비었다/;
+  const 새 = 표만((s) => { 새개연성(s); 컷(s, 'C2').넘어옴 = ' '; });
+  assert.deepEqual(표줄(새, 식), [['C2', '걸림']]);
+  assert.deepEqual(표줄(새, /69 · T6/), [['C2', '걸림']]);
+  for (const 날 of ['2026-12-01', '2026-12-09']) {
+    assert.deepEqual(표줄(표만((s) => { s.편.만든날 = 날; delete 컷(s, 'C2').넘어옴; }), 식), [['C2', '주의']], 날);
+  }
+  assert.deepEqual(표줄(표만((s) => { 새개연성(s); delete 컷(s, 'C1').넘어옴; }), 식), []);
+});
+
+test('개연성(T33) — 앉아 대화하다 원인 없이 지붕 뒤에 숨어 놀란 얼굴로 넘어가면 걸림, 앞 컷 끝 · 이 컷 첫머리에 원인이 있거나 밝힌 건너뜀 · 앞선 편이면 지나간다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 지붕 = (고침) => (s) => {
+    새개연성(s); s.소리사건 = [];
+    Object.assign(컷(s, 'C1'), { line: '지붕 위에 나란히 앉아 대화한다', 구도: '허리 위 · 옆 45도', 소리: '밤바람 · 두 사람의 낮은 목소리',
+      연기: [{ t: 0.4, 무엇: '마주 보고 앉아 웃는다' }, { t: 2.0, 무엇: '대화하다가 어깨를 기댄다' }] });
+    Object.assign(컷(s, 'C2'), { line: '지붕 뒤에 숨어 있다', 구도: '얼굴 클로즈 · 정면', 넘어옴: '갑자기 지붕 뒤에 숨어 놀란 표정', 소리: '거친 숨소리',
+      연기: [{ t: 0.4, 무엇: '놀란 눈으로 몸을 낮춘다' }, { t: 1.8, 무엇: '숨을 고른다' }] });
+    if (고침) 고침(컷(s, 'C1'), 컷(s, 'C2'), s);
+  };
+  const T33 = (고침) => 표줄(표만(지붕(고침)), /69 · T33/);
+  const r = 표만(지붕());
+  assert.deepEqual(표줄(r, /69 · T33/), [['C2', '걸림']], '유호님이 지적하신 꼴');
+  assert.match(r.항목들.find((x) => /69 · T33/.test(x.글)).글, /C1.*발자국 · 소리 · 불빛 · 언지.*전환 동작/);
+  // 걸려야 할 꼴
+  assert.deepEqual(T33((a, b) => { delete b.넘어옴; }), [['C2', '걸림']], '「넘어옴」이 비어도 본다');
+  assert.deepEqual(T33((a, b) => { b.넘어옴 = '발자국 소리도 없이 갑자기 숨어 있다'; }), [['C2', '걸림']], '없다고 적은 원인은 원인이 아니다');
+  assert.deepEqual(T33((a, b) => { b.연기[1].무엇 = '횃불이 지나간다'; }), [['C2', '걸림']], '첫 박자 뒤에 나오는 원인은 늦다');
+  assert.deepEqual(T33((a, b) => { a.연기.unshift({ t: 0.1, 무엇: '횃불이 지나간다' }); }), [['C2', '걸림']], '앞 컷의 원인은 마지막 박자에서 본다');
+  // 이미 숨은 자세로 t=0부터 시작한 컷은 컷 안 연기(뒷박자)의 외침으로 면죄되지 않는다 — 실전 negative에서 새던 꼴
+  const 숨은채 = (a, b) => {
+    Object.assign(a, { line: '지붕 위에 앉아 대화한다', 소리: '밤바람', 연기: [{ t: 0.4, 무엇: '웃는다' }, { t: 2.0, 무엇: '"그걸 꼭 지금 말해야겠냐?"' }] });
+    Object.assign(b, { line: '두 사람', 구도: '기와 난간 뒤 숨은 투샷', 넘어옴: '장면 전환', 소리: '정적', 연기: [{ t: 0.5, 무엇: '아래 마당 외침을 듣고 굳는다' }] });
+  };
+  assert.deepEqual(T33(숨은채), [['C2', '걸림']], '이미 숨은 채 시작하고 외침은 t=0.5 연기에야 나온다');
+  assert.deepEqual(T33((a, b) => { 숨은채(a, b); b.연기[0].무엇 = '아래 마당 외침을 듣고 몸을 낮춘다'; }), [['C2', '걸림']], '「몸을 낮」도 같다');
+  assert.deepEqual(T33((a, b) => { 숨은채(a, b); b.넘어옴 = '아래 마당 외침에 기와 난간 뒤로 몸을 숨긴다'; }), [], '원인이 「넘어옴」에 있으면 지나간다');
+  assert.deepEqual(T33((a, b) => { 숨은채(a, b); a.연기[1].무엇 = '아래에서 외침이 들려 말을 멈춘다'; }), [], '원인이 앞 컷 끝 박자에 있으면 지나간다');
+  // 지나가야 할 꼴
+  const 통과 = {
+    '앞 컷 끝 박자의 발자국': (a) => { a.연기[1].무엇 = '아래에서 발자국이 들리자 고개를 돌린다'; },
+    '앞 컷 소리': (a) => { a.소리 = '밤바람 · 끝에 발자국 소리'; },
+    '이 컷 넘어옴의 횃불': (a, b) => { b.넘어옴 = '담장 아래 횃불이 비치자 지붕 뒤로 몸을 숨긴다'; },
+    '이 컷 넘어옴의 언지': (a, b) => { b.넘어옴 = '동료의 언지를 받고 지붕 뒤에 숨어 놀란 표정'; },
+    '이 컷 소리': (a, b) => { b.소리 = '가까워지는 발자국 소리'; },
+    '이 컷 첫 박자의 다가오는 사람(아직 숨기 전 자세로 시작)': (a, b) => { Object.assign(b, { line: '지붕 위 두 사람', 넘어옴: '같은 자리' }); b.연기[0].무엇 = '경비가 다가오자 놀란 눈으로 몸을 낮춘다'; },
+    '앞 컷이 이미 숨어 놀란 상태(자세 · 감정 둘 다 — A1)': (a) => { a.연기[1].무엇 = '놀란 채 몸을 웅크린다'; },
+    '「건너뜀까닭」': (a, b) => { b.건너뜀까닭 = '앞 장면에서 숨는 순간을 보였다'; },
+    '시간건너뜀': (a, b) => { b.시간건너뜀 = true; },
+    '사람 없는 컷': (a, b) => { b.인물 = []; },
+    '앞선 편': (a, b, s) => { s.편.만든날 = '2026-12-09'; },
+    '급변이 첫 박자 뒤에 나온다': (a, b) => { Object.assign(b, { line: '지붕 위 두 사람', 넘어옴: '같은 자리', 연기: [{ t: 0.4, 무엇: '웃으며 별을 가리킨다' }, { t: 2.4, 무엇: '깜짝 돌아본다' }] }); },
+  };
+  for (const [이름, 고침] of Object.entries(통과)) assert.deepEqual(T33(고침), [], 이름);
+});
+
+test('굽기 전 전수 세팅(T39) — 2026-12-10부터 장면 컷의 시작 그림이 비거나 파일이 없거나 옛 시험본을 까닭 없이 쓰면 걸림, 앞선 편 · 정상 그림 · 사람 없는 끝카드는 지나간다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const T39 = (고침, dir) => 표줄(표만((s) => { 새개연성(s); if (고침) 고침(s); }, dir), /69 · T39/);
+  const 시험본편 = () => {
+    const dir = 그림편();
+    for (const f of ['시험굽기/C2.png', '정지/시험판/C2.png', '정지/old_C2.png', '정지/Test_C2.png', '정지/gold_C2.png', '정지/latest_C2.png']) {
+      그림쓰기(path.join(dir, f), f);
+    }
+    return dir;
+  };
+  const 온전 = 표만(새개연성);
+  assert.equal(온전.코드, 0, JSON.stringify(온전.항목들.filter((x) => x.등급 !== '통과')));
+  // 빈 칸
+  assert.deepEqual(T39((s) => { delete 컷(s, 'C2').시작그림; 컷(s, 'C4').시작그림 = ' '; }), [['C2', '걸림'], ['C4', '걸림']], '사람 없는 장면 컷도 본다');
+  assert.deepEqual(T39((s) => { delete 컷(s, 'C4').시작그림; 컷(s, 'C4').종류 = '끝카드'; }), [], '사람 없는 끝카드');
+  assert.deepEqual(T39((s) => { delete 컷(s, 'C2').시작그림; 컷(s, 'C2').종류 = '전환'; }), [['C2', '걸림']], '사람이 나오면 종류와 상관없이 본다');
+  assert.deepEqual(T39((s) => { const i = s.detail.indexOf(컷(s, 'C2')); const 둘째 = { ...컷(s, 'C2') }; delete 둘째.시작그림; s.detail.splice(i + 1, 0, 둘째); }), [], '한 컷의 둘째 토막');
+  // 옛 시험본
+  for (const f of ['시험굽기/C2.png', '시험굽기\\C2.png', '정지/시험판/C2.png', '정지/old_C2.png', '정지/Test_C2.png']) {
+    assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = f; }, 시험본편()), [['C2', '걸림']], f);
+    assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = f; 컷(s, 'C2').재활용까닭 = '얼굴 대조를 마친 판이다'; }, 시험본편()), [], `${f} · 재활용까닭`);
+  }
+  assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = '시험굽기/C2.png'; 컷(s, 'C2').재활용까닭 = true; }, 시험본편()), [['C2', '걸림']], '까닭은 글로 적는다');
+  for (const f of ['정지/gold_C2.png', '정지/latest_C2.png']) assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = f; }, 시험본편()), [], f);
+  // 없는 파일 · 절대 경로
+  // (표만 보면 그림을 굽기 전 콘티 단계라 주의 — 아래 GA2 시험. 그림을 함께 보면 걸림)
+  const 그림과 = (고침) => { const d = 그림편(); return 표줄(틀돌리기((s) => { 새개연성(s); 고침(s); }, ['--항목', '틀', '--그림', path.join(d, '정지')], d), /69 · T39/); };
+  assert.deepEqual(그림과((s) => { 컷(s, 'C2').시작그림 = '정지/없음.png'; }), [['C2', '걸림']]);
+  assert.deepEqual(그림과((s) => { 컷(s, 'C2').시작그림 = '정지/없음.png'; 컷(s, 'C2').재활용까닭 = '다시 쓴다'; }), [['C2', '걸림']], '까닭이 있어도 없는 파일로는 굽지 못한다');
+  // --그림지시문만 준 실행(그림을 굽기 전 이미지 지시문 단계)은 「파일이 없다」만 주의 — 칸 누락 · 옛 시험본은 그대로 걸림, --그림을 함께 주면 걸림
+  const 지시문만 = (고침, 더 = []) => {
+    const dir = 그림편(); const 글 = path.join(dir, '이미지지시문'); fs.mkdirSync(글); 쓰기(글, 'C1.txt', '빈 지시문');
+    return 표줄(틀돌리기((s) => { 새개연성(s); 고침(s); }, ['--항목', '틀', '--그림지시문', 글, ...더], dir), /69 · T39/);
+  };
+  assert.deepEqual(지시문만((s) => { 컷(s, 'C2').시작그림 = '정지/없음.png'; }), [['C2', '주의']], '--그림지시문 단독은 파일 없음이 주의');
+  assert.deepEqual(지시문만((s) => { delete 컷(s, 'C2').시작그림; }), [['C2', '걸림']], '--그림지시문 단독이어도 칸 누락은 걸림');
+  assert.deepEqual(지시문만((s) => { 컷(s, 'C2').시작그림 = '시험굽기/C2.png'; }), [['C2', '걸림'], ['C2', '주의']], '--그림지시문 단독이어도 옛 시험본은 걸림(없는 파일은 주의)');
+  {
+    const dir = 그림편(); const 글 = path.join(dir, '이미지지시문'); fs.mkdirSync(글); 쓰기(글, 'C1.txt', '빈 지시문');
+    assert.deepEqual(표줄(틀돌리기((s) => { 새개연성(s); 컷(s, 'C2').시작그림 = '정지/없음.png'; }, ['--항목', '틀', '--그림지시문', 글, '--그림', path.join(dir, '정지')], dir), /69 · T39/),
+      [['C2', '걸림']], '--그림과 함께면 파일 없음은 걸림');
+  }
+  const dir = 그림편();
+  assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = path.join(dir, '정지', 'C2.png'); }, dir), [], '절대 경로');
+  // 앞선 편
+  assert.deepEqual(표줄(표만((s) => { s.편.만든날 = '2026-12-09'; delete 컷(s, 'C2').시작그림; 컷(s, 'C3').시작그림 = '시험굽기/C3.png'; }), /T39/), []);
+  // 편 폴더를 모르거나 폴더가 디스크에 없으면 파일이 있는지만 보지 않는다
+  const 코드 = `import sys, json; sys.path.insert(0, sys.argv[1]); import 컷연속성검사 as k
+s = {"편": {"만든날": "2026-12-10"}, "detail": [{"cut": "A", "인물": ["수아"], "시작그림": "정지/A.png"}, {"cut": "B", "인물": ["수아"], "시작그림": "시험굽기/B.png"}, {"cut": "C", "인물": []}]}
+print(json.dumps([[c for _, c, _ in k.굽기전세팅검사(s, p)] for p in (None, sys.argv[2])]))`;
+  const p = spawnSync('python', ['-I', '-X', 'utf8', '-c', 코드, path.dirname(도구), path.join(임시(), '없는편')], { encoding: 'utf8' });
+  assert.equal(p.status, 0, p.stderr);
+  assert.deepEqual(JSON.parse(p.stdout), [['B', 'C'], ['B', 'C']]);
+});
+
+// ───────── 12-10 GPT 6.2 Sol 교차 검수(GA2 · GA3 · GA4 · GA5 · GA7 · GA8) — T39 · T33 개연성 강화의 빈틈 ─────────
+const 직접T39 = (s, dir, 인자 = '') => {
+  const 코드 = `import sys, json; sys.path.insert(0, sys.argv[1]); import 컷연속성검사 as k
+s = json.loads(sys.argv[3])
+print(json.dumps([[등급, c] for 등급, c, _ in k.굽기전세팅검사(s, sys.argv[2]${인자})]))`;
+  const p = spawnSync('python', ['-I', '-X', 'utf8', '-c', 코드, path.dirname(도구), dir, JSON.stringify(s)], { encoding: 'utf8' });
+  assert.equal(p.status, 0, p.stderr);
+  return JSON.parse(p.stdout);
+};
+
+test('GA2 — 표만 보는 콘티 단계(--그림지시문 단독 포함)는 아직 안 구운 시작그림 파일 누락만 주의, 칸 누락 · 옛 시험본 · 그림 · 지시문 · 직접 호출은 걸림', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const T39 = (고침, 더 = [], dir = 그림편()) => 표줄(틀돌리기((s) => { 새개연성(s); 고침(s, dir); }, ['--항목', '틀', ...더], dir), /69 · T39/);
+  assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = '정지/없음.png'; }), [['C2', '주의']], '표만 — 파일 누락은 주의');
+  assert.deepEqual(T39((s) => { delete 컷(s, 'C2').시작그림; }), [['C2', '걸림']], '표만이어도 칸 누락은 걸림');
+  assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = '시험굽기/C2.png'; }), [['C2', '걸림'], ['C2', '주의']], '표만이어도 옛 시험본은 걸림');
+  for (const [이름, 더] of Object.entries({
+    '--그림': (d) => ['--그림', path.join(d, '정지')],
+    '--지시문': (d) => { fs.mkdirSync(path.join(d, '꾸러미')); return ['--지시문', path.join(d, '꾸러미')]; },
+  })) {
+    const d = 그림편();
+    assert.deepEqual(T39((s) => { 컷(s, 'C2').시작그림 = '정지/없음.png'; }, 더(d), d), [['C2', '걸림']], `${이름}과 함께면 파일 누락은 걸림`);
+  }
+  // 코드에서 바로 부르면(크레딧내기 · 드리미나내기의 굽기전) 기본값이 걸림, 파일누락주의=True일 때만 주의
+  const dir = 그림편(); const s = 틀읽기(); 새개연성(s); 컷(s, 'C2').시작그림 = '정지/없음.png';
+  assert.deepEqual(직접T39(s, dir), [['걸림', 'C2']], '굽기전세팅검사 기본값');
+  assert.deepEqual(직접T39(s, dir, ', 파일누락주의=True'), [['주의', 'C2']]);
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', `import sys, json; sys.path.insert(0, sys.argv[1]); import 컷연속성검사 as k
+s = json.loads(sys.argv[3]); r = k.결과(); k.표검사(s, r, 폴더=sys.argv[2])
+print(json.dumps([[x["컷"], x["등급"]] for x in r.항목들 if "69 · T39" in x["글"]]))`, path.dirname(도구), dir, JSON.stringify(s)], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [['C2', '걸림']], '크레딧내기처럼 표검사(seq, r, 폴더=…)로 부르면 걸림');
+});
+
+test('GA3 — 편 폴더 안에서 「컷표.json」처럼 파일 이름만 넘겨도 폴더 이름의 날짜(_20261210)로 날짜 문을 연다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const dir = path.join(임시(), '작품_20261210'); fs.mkdirSync(dir);
+  const seq = 틀읽기(); delete seq.편.만든날; 컷(seq, 'C2').넘어옴 = ' ';
+  쓰기(dir, '컷표.json', JSON.stringify(seq));
+  const p = spawnSync('python', ['-I', '-X', 'utf8', 도구, '컷표.json', '--항목', '틀', '--출력', path.join(dir, '검사'), '--json'], { encoding: 'utf8', cwd: dir, maxBuffer: 1 << 26 });
+  const 항목들 = JSON.parse(p.stdout);
+  assert.deepEqual(항목들.filter((x) => x.항목 === '틀' && /「넘어옴」 칸이 비었다/.test(x.글)).map((x) => [x.컷, x.등급]), [['C2', '걸림']], '상대 경로여도 새 편(T6 걸림)');
+  // 편날짜도 상대 경로를 실제 폴더로 읽는다
+  const q = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import 컷연속성검사 as k; print(k.편날짜({}, "."), k.편날짜({}, ""))', path.dirname(도구)], { encoding: 'utf8', cwd: dir });
+  assert.equal(q.status, 0, q.stderr);
+  assert.equal(q.stdout.trim(), '20261210 20261210');
+});
+
+test('GA4 — 영상지시문/_판.json이 시작그림을 옛 시험본이나 없는 파일로 덮어쓰면 T39가 잡는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 판편 = (덮음) => {
+    const dir = 그림편(); 그림쓰기(path.join(dir, '시험굽기', 'C2.png'), '옛');
+    fs.mkdirSync(path.join(dir, '영상지시문')); 쓰기(path.join(dir, '영상지시문'), '_판.json', JSON.stringify(덮음));
+    return dir;
+  };
+  const T39 = (덮음, 더 = (d) => [], 고침 = () => {}) => { const d = 판편(덮음); return 표줄(틀돌리기((s) => { 새개연성(s); 고침(s); }, ['--항목', '틀', ...더(d)], d), /69 · T39/); };
+  const 그림 = (d) => ['--그림', path.join(d, '정지')];
+  assert.deepEqual(T39({ C2: { 시작그림: '시험굽기/C2.png' } }), [['C2', '걸림']], '_판.json의 시험굽기');
+  assert.deepEqual(T39({ C2: { 시작그림: '시험굽기/C2.png', 재활용까닭: '얼굴 대조를 마친 판이다' } }), [], '_판.json에 재활용까닭');
+  // GA3 — 컷표 줄의 재활용까닭은 그 줄의 그림(정지/C2.png)에만 붙는다. 다른 경로로 덮어쓴 옛 시험본은 덮음 항목에 까닭을 따로 적는다
+  assert.deepEqual(T39({ C2: { 시작그림: '시험굽기/C2.png' } }, undefined, (s) => { 컷(s, 'C2').재활용까닭 = '얼굴 대조를 마친 판이다'; }), [['C2', '걸림']], '다른 경로 덮음은 컷표 까닭을 잇지 않는다');
+  assert.deepEqual(T39({ C2: { 시작그림: '시험굽기/C2.png' } }, undefined, (s) => { Object.assign(컷(s, 'C2'), { 시작그림: '시험굽기/C2.png', 재활용까닭: '얼굴 대조를 마친 판이다' }); }), [], '같은 경로면 컷표 까닭을 잇는다');
+  assert.deepEqual(T39({ C2: { 시작그림: '정지/없음.png' } }, 그림), [['C2', '걸림']], '_판.json의 없는 파일(그림과 함께)');
+  assert.deepEqual(T39({ C2: { 시작그림: '정지/없음.png' } }), [['C2', '주의']], '_판.json의 없는 파일(표만)');
+  assert.deepEqual(T39({ C2: { 시작그림: '정지/C2.png' } }, 그림), [], '정상 덮음');
+  assert.deepEqual(T39({ Z9: { 시작그림: '시험굽기/C2.png' }, C3: { 소리만: true, 시작그림: '시험굽기/C2.png' } }, 그림), [], '컷표에 없는 판 · 소리만 판');
+  const 글 = 표만((s) => { 새개연성(s); }, 판편({ C2: { 시작그림: '시험굽기/C2.png' } })).항목들.find((x) => /69 · T39/.test(x.글)).글;
+  assert.match(글, /_판\.json 「C2」.*「시험굽기\/C2\.png」 옛 시험본/);
+});
+
+test('GA5 — 같은 cut 아래 다른 판(C2 · C2b)은 판마다 시작그림이 있어야 한다, 같은 판 토막끼리만 나눠 쓴다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 덧토막 = (판) => (s) => { 새개연성(s); const i = s.detail.indexOf(컷(s, 'C2')); const 둘째 = { ...컷(s, 'C2') }; delete 둘째.시작그림; if (판) 둘째.판 = 판; s.detail.splice(i + 1, 0, 둘째); };
+  assert.deepEqual(표줄(표만(덧토막('C2b')), /69 · T39/), [['C2', '걸림']], '다른 판 C2b는 C2의 그림으로 면제되지 않는다');
+  assert.match(표만(덧토막('C2b')).항목들.find((x) => /69 · T39/.test(x.글)).글, /판 「C2b」/);
+  assert.deepEqual(표줄(표만(덧토막(null)), /69 · T39/), [], '같은 판 토막');
+  assert.deepEqual(표줄(표만(덧토막('C2')), /69 · T39/), [], '판을 컷 이름과 같게 적은 토막');
+});
+
+test('GA7 · GA8 — T33은 앞 컷 끝 상태로만 면제하고, 반응보다 뒤 박자의 원인을 인정하지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 판 = (앞, 뒤) => (s) => {
+    새개연성(s); s.소리사건 = [];
+    Object.assign(컷(s, 'C1'), { line: '지붕 위에 나란히 앉아 대화한다', 구도: '허리 위 · 옆 45도', 소리: '밤바람', 연기: [{ t: 0.4, 무엇: '마주 보고 앉아 웃는다' }, { t: 2.0, 무엇: '어깨를 기댄다' }] }, 앞);
+    Object.assign(컷(s, 'C2'), { line: '지붕 위 두 사람', 구도: '얼굴 클로즈 · 정면', 넘어옴: '같은 자리', 소리: '거친 숨소리', 연기: [{ t: 0.4, 무엇: '숨을 고른다' }] }, 뒤);
+  };
+  const T33 = (앞, 뒤) => 표줄(표만(판(앞, 뒤)), /69 · T33/);
+  // GA7 — 앞 컷 초반의 놀람은 끝에 앉아 대화한 뒤 다음 컷의 숨은 자세를 면제하지 못한다
+  const 초반놀람 = { 연기: [{ t: 0.3, 무엇: '바람 소리에 깜짝 놀라 웃는다' }, { t: 2.0, 무엇: '다시 앉아 조용히 대화한다' }] };
+  const 숨은 = { line: '기와 난간 뒤에 숨은 두 사람', 구도: '기와 난간 뒤 숨은 투샷', 넘어옴: '장면 전환', 소리: '정적' };   // 연기 박자가 있으면 line은 시작 상태가 아니다(r3 A2)
+  assert.deepEqual(T33(초반놀람, 숨은), [['C2', '걸림']], '초반 감정어는 자세 급변을 면제하지 않는다');
+  assert.deepEqual(T33({ 연기: [{ t: 0.3, 무엇: '깜짝 놀라 웃는다' }, { t: 2.0, 무엇: '난간 뒤로 몸을 숙인다' }] }, 숨은), [], '앞 컷 끝 박자가 이미 숙인 자세');
+  assert.deepEqual(T33({ 구도: '난간 뒤 숨은 투샷', 연기: [{ t: 0.4, 무엇: '조용히 기다린다' }] }, 숨은), [], '앞 컷 구도가 숨은 자세(끝 박자가 다른 자세를 밝히지 않음)');
+  assert.deepEqual(T33({ 구도: '난간 뒤 숨은 투샷', 연기: [{ t: 2.0, 무엇: '다시 앉아 대화한다' }] }, 숨은), [['C2', '걸림']], '끝 박자가 앉은 자세를 밝히면 구도의 옛 상태로 면제하지 않는다');
+  // 감정 급변만으로 시작해도 앞 컷 끝에 같은 감정이 이어질 때만 면제
+  const 놀람 = { 연기: [{ t: 0.4, 무엇: '놀란 눈으로 굳는다' }] };
+  assert.deepEqual(T33({ 연기: [{ t: 0.3, 무엇: '깜짝 놀라 돌아본다' }, { t: 2.0, 무엇: '다시 웃으며 대화한다' }] }, 놀람), [['C2', '걸림']], '초반 놀람 뒤 웃으며 대화 — 다음 컷 놀람은 원인이 필요');
+  assert.deepEqual(T33({ 연기: [{ t: 0.3, 무엇: '웃는다' }, { t: 2.0, 무엇: '놀란 채 그대로 멈춘다' }] }, 놀람), [], '앞 컷 끝 박자의 놀람이 이어진다');
+  // GA8 — 같은 컷 안에서 반응(0.2초)이 원인(1.2초)보다 먼저면 걸림, 원인이 먼저면 지나간다
+  assert.deepEqual(T33({}, { 연기: [{ t: 0.2, 무엇: '깜짝 놀란다' }, { t: 1.2, 무엇: '발자국 소리가 들린다' }] }), [['C2', '걸림']], '반응 뒤 원인');
+  assert.deepEqual(T33({}, { 연기: [{ t: 0.2, 무엇: '발자국 소리가 들린다' }, { t: 0.8, 무엇: '깜짝 놀란다' }] }), [], '원인 뒤 반응');
+  assert.deepEqual(T33({}, { 연기: [{ t: 0.5, 무엇: '발자국 소리에 깜짝 놀란다' }] }), [], '같은 박자의 원인');
+  assert.deepEqual(T33({}, { 연기: [{ t: 1.2, 무엇: '발자국 소리가 들린다' }, { t: 0.2, 무엇: '깜짝 놀란다' }] }), [['C2', '걸림']], '박자를 시각 순서와 다르게 적어도 시각으로 견준다');
+});
+
+// ───────── 12-10 핵심 교차 검수(카본 A1~A4 · GPT 6.2 아스트라 GA1~GA14) — T33 · T6 · T39 개연성 강화의 남은 빈틈 ─────────
+// 파이썬 함수를 바로 부른다(값만 주고 받는다)
+const 파이함수 = (식, ...값) => {
+  const 코드 = `import sys, json; sys.path.insert(0, sys.argv[1]); import 컷연속성검사 as k
+v = json.loads(sys.argv[2])
+print(json.dumps(${식}, ensure_ascii=False))`;
+  const p = spawnSync('python', ['-I', '-X', 'utf8', '-c', 코드, path.dirname(도구), JSON.stringify(값)], { encoding: 'utf8' });
+  assert.equal(p.status, 0, p.stderr);
+  return JSON.parse(p.stdout);
+};
+const 급변 = (p, d, 소리원인 = false) => 파이함수('k._원인없는급변(v[0], v[1], 소리원인=v[2])', p, d, 소리원인);
+const 앉은앞 = { line: '지붕 위에 앉아 대화한다', 구도: '허리 위 · 옆 45도', 소리: '밤바람', 연기: [{ t: 0.4, 무엇: '마주 보고 앉아 웃는다' }, { t: 2.0, 무엇: '어깨를 기댄다' }] };
+const 같은자리 = (더) => ({ line: '지붕 위 두 사람', 구도: '허리 위 · 정면', 넘어옴: '같은 자리', 소리: '밤바람', 연기: [{ t: 0.4, 무엇: '숨을 고른다' }], ...더 });
+
+test('A4 — 첫 박자는 시각을 적은 박자가 모두 1.5초 뒤면 비고, 시각을 하나도 적지 않았을 때만 첫 항목을 쓴다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  assert.deepEqual(파이함수('k._첫박자(v[0])', { 연기: [{ t: 2.4, 무엇: '깜짝 놀라 숨는다' }] }), [], '뒷박자를 당겨오지 않는다');
+  assert.deepEqual(파이함수('k._첫박자(v[0])', { 연기: [{ 무엇: '시각 없음' }, { t: 2.4, 무엇: '뒤' }] }), [], '시각을 적은 박자가 있으면 시각 없는 첫 항목도 당기지 않는다');
+  assert.deepEqual(파이함수('k._첫박자(v[0])', { 연기: [{ 무엇: '가' }, { 무엇: '나' }] }), [{ 무엇: '가' }], '시각이 하나도 없으면 첫 항목');
+  assert.deepEqual(파이함수('k._첫박자(v[0])', { 연기: [{ t: 2.0, 무엇: '뒤' }, { t: 0.3, 무엇: '앞' }] }), [{ t: 0.3, 무엇: '앞' }]);
+  assert.equal(급변(앉은앞, 같은자리({ 연기: [{ t: 2.4, 무엇: '깜짝 놀라 지붕 뒤로 숨는다' }] })), null, '2.4초 급변은 컷 시작 상태가 아니다');
+});
+
+test('GA7 — 앞 컷의 끝 상태는 배열 마지막이 아니라 시각이 가장 늦은 박자다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 숨은 = 같은자리({ line: '기와 난간 뒤에 숨은 두 사람', 구도: '기와 난간 뒤 숨은 투샷', 넘어옴: '장면 전환', 소리: '정적' });
+  assert.deepEqual(파이함수('k._끝박자(v[0])', { 연기: [{ t: 2.0, 무엇: '끝' }, { t: 0.3, 무엇: '앞' }] }), { t: 2.0, 무엇: '끝' });
+  assert.deepEqual(파이함수('k._끝박자(v[0])', { 연기: [{ t: 1.0, 무엇: '가' }, { t: 1.0, 무엇: '나' }] }), { t: 1.0, 무엇: '나' }, '같은 시각이면 뒤쪽');
+  assert.deepEqual(파이함수('k._끝박자(v[0])', { 연기: [{ 무엇: '가' }, { 무엇: '나' }] }), { 무엇: '나' }, '시각이 없으면 마지막');
+  assert.equal(급변({ ...앉은앞, 연기: [{ t: 2.0, 무엇: '난간 뒤로 몸을 웅크린다' }, { t: 0.3, 무엇: '웃는다' }] }, 숨은), null, '2.0초 웅크림이 끝 상태');
+  assert.equal(급변({ ...앉은앞, 연기: [{ t: 2.0, 무엇: '앉아 웃는다' }, { t: 0.3, 무엇: '발자국 소리에 돌아본다' }] }, 숨은), '숨은', '0.3초 박자의 발자국은 끝 상태가 아니다');
+});
+
+test('A3 · GA10 — 앞 컷에 연기 박자가 있으면 line은 면제에도 원인에도 쓰지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 숨은 = 같은자리({ line: '기와 난간 뒤에 숨은 두 사람', 구도: '기와 난간 뒤 숨은 투샷', 넘어옴: '장면 전환', 소리: '정적' });
+  const 놀람 = 같은자리({ 연기: [{ t: 0.4, 무엇: '놀란 눈으로 굳는다' }] });
+  assert.equal(급변({ ...앉은앞, line: '발자국 소리에 놀라 숨는다' }, 숨은), '숨은', 'line의 발자국은 원인이 아니다');
+  // r3 GA4 · GA13 — 끝 박자에 감정이 풀리는 말(웃는다 · 대화 …)이 있을 때만 앞 컷 line의 놀람을 면제에서 뺀다
+  assert.equal(급변({ ...앉은앞, line: '놀란 채 대화한다', 연기: [{ t: 2.0, 무엇: '웃으며 대화한다' }] }, 놀람), '놀란', '끝 박자가 풀린 감정이면 line의 놀람은 면제가 아니다');
+  assert.equal(급변({ ...앉은앞, line: '놀란 채 대화한다', 연기: [{ t: 0.4, 무엇: '두리번거린다' }, { t: 2.0, 무엇: '어깨를 기댄다' }] }, 놀람), null, '어느 박자도 감정을 풀지 않으면 line의 놀람이 이어진다');
+  // r4 GA6 — 0.4초 「앉아 웃는다」로 풀린 뒤의 무관한 끝 박자(어깨를 기댄다)는 line의 놀람을 되살리지 않는다(예전 단언은 되살렸다)
+  assert.equal(급변({ ...앉은앞, line: '놀란 채 대화한다' }, 놀람), '놀란', '웃음으로 풀린 뒤 손동작 — line의 놀람이 이어지지 않는다');
+  const 연기없음 = { line: '발자국 소리에 놀라 고개를 든다', 구도: '허리 위', 소리: '밤바람' };
+  assert.equal(급변(연기없음, 숨은), null, '연기가 없을 때만 line을 본다(원인)');
+  assert.equal(급변({ line: '놀란 채 대화한다', 소리: '밤바람' }, 놀람), null, '연기가 없을 때만 line을 본다(면제)');
+});
+
+test('A1 · GA8 · GA9 — 자세 급변과 감정 급변을 따로 보고, 반응 시각보다 뒤의 원인을 인정하지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 웅크린앞 = { ...앉은앞, 연기: [{ t: 0.4, 무엇: '웃는다' }, { t: 2.0, 무엇: '난간 뒤로 몸을 웅크린다' }] };
+  // A1 — 자세는 앞 컷이 이미 웅크려 면제되지만, 새 놀람은 원인이 따로 필요하다
+  assert.equal(급변(웅크린앞, 같은자리({ 구도: '웅크린 채 놀란 얼굴' })), '놀란', '자세 면제가 감정 급변을 덮지 않는다');
+  assert.equal(급변({ ...웅크린앞, 연기: [{ t: 2.0, 무엇: '놀란 채 몸을 웅크린다' }] }, 같은자리({ 구도: '웅크린 채 놀란 얼굴' })), null, '앞 컷 끝이 놀람 · 웅크림 둘 다');
+  assert.equal(급변(웅크린앞, 같은자리({ 구도: '웅크린 채 놀란 얼굴', 소리: '가까워지는 발자국 소리' })), null, '원인이 있으면 지나간다');
+  // 감정은 앞 컷에 이어지는데 자세가 새로 숨은 꼴
+  assert.equal(급변({ ...앉은앞, 연기: [{ t: 2.0, 무엇: '앉은 채 놀란 눈' }] }, 같은자리({ 구도: '난간 뒤 숨은 투샷 · 놀란 얼굴' })), '숨은', '감정 면제가 자세 급변을 덮지 않는다');
+  // GA8 — 구도부터 놀란 얼굴이면 시점 0 — 0.8초 박자의 발자국은 원인이 못 된다
+  assert.equal(급변(앉은앞, 같은자리({ 구도: '놀란 얼굴 클로즈업', 연기: [{ t: 0.8, 무엇: '발자국 소리가 들린다' }] })), '놀란');
+  assert.equal(급변(앉은앞, 같은자리({ 넘어옴: '발자국 소리에 놀란 얼굴', 구도: '놀란 얼굴 클로즈업' })), null, '넘어옴의 원인은 시점 0이어도 된다');
+  // GA9 — 0.2초 놀람 → 0.6초 발자국 → 1.0초 숙임: 숙임은 발자국이 원인이지만 놀람은 원인 없이 먼저 나온다
+  const 차례 = 같은자리({ 연기: [{ t: 0.2, 무엇: '깜짝 놀란다' }, { t: 0.6, 무엇: '발자국 소리가 들린다' }, { t: 1.0, 무엇: '몸을 숙인다' }] });
+  assert.equal(급변(앉은앞, 차례), '놀란', '0.2초 「깜짝 놀란다」');
+  assert.equal(급변(앉은앞, 같은자리({ 연기: [{ t: 0.6, 무엇: '발자국 소리가 들린다' }, { t: 1.0, 무엇: '몸을 숙인다' }] })), null, '숙임만이면 0.6초 발자국이 원인');
+  // 이미 숨은 자세로 시작하면 컷 안 박자의 원인은 자세에도 못 쓴다
+  assert.equal(급변(앉은앞, 같은자리({ 구도: '난간 뒤 숨은 투샷', 연기: [{ t: 0.3, 무엇: '발자국 소리가 들린다' }] })), '숨은');
+  // CLI — 앞 컷이 이미 숨었어도(자세 면제) 넘어옴의 놀란 표정은 원인이 필요하다
+  const 판 = (고침) => (s) => {
+    새개연성(s); s.소리사건 = [];
+    Object.assign(컷(s, 'C1'), { ...앉은앞, 연기: [{ t: 0.4, 무엇: '웃는다' }, { t: 2.0, 무엇: '몸을 웅크린다' }] });
+    Object.assign(컷(s, 'C2'), { line: '지붕 뒤에 숨어 있다', 구도: '얼굴 클로즈 · 정면', 넘어옴: '갑자기 지붕 뒤에 숨어 놀란 표정', 소리: '거친 숨소리',
+      연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 1.8, 무엇: '숨을 고른다' }] });
+    if (고침) 고침(컷(s, 'C1'), 컷(s, 'C2'));
+  };
+  assert.deepEqual(표줄(표만(판()), /69 · T33/), [['C2', '걸림']]);
+  assert.deepEqual(표줄(표만(판((a) => { a.연기[1].무엇 = '놀란 채 몸을 웅크린다'; })), /69 · T33/), []);
+});
+
+test('GA11 — 소리 사건 표가 이 컷을 반응으로 가리키고 컷 시작보다 앞서면 청각 원인으로 본다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 판 = (사건, 고침) => (s) => {
+    새개연성(s); s.소리사건 = 사건;
+    Object.assign(컷(s, 'C1'), 앉은앞);
+    Object.assign(컷(s, 'C2'), { t: 3.5, line: '지붕 뒤에 숨어 있다', 구도: '얼굴 클로즈 · 정면', 넘어옴: '갑자기 지붕 뒤에 숨어 놀란 표정', 소리: '정적',
+      연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 1.8, 무엇: '숨을 고른다' }] });
+    if (고침) 고침(s);
+  };
+  const T33 = (사건, 고침) => 표줄(표만(판(사건, 고침)), /69 · T33/);
+  assert.deepEqual(T33([]), [['C2', '걸림']], '사건이 없다');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 2.8, 반응: 'C2' }]), [], '앞선 사건');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 3.5, 반응: 'C2' }]), [], '같은 시각');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 2.8, 반응: 'C2#2' }]), [['C2', '걸림']], 'r3 A1 — C2#2는 C2 첫 토막을 면제하지 못한다');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 2.8, 반응: 'C2#1' }]), [], 'C2#1은 첫 토막');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 4.2, 반응: 'C2' }]), [['C2', '걸림']], '컷 시작보다 뒤의 사건');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 2.8, 반응: 'C3' }]), [['C2', '걸림']], '다른 컷의 반응');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 2.8, 반응: 'C22' }]), [['C2', '걸림']], '이름이 C2로 시작할 뿐인 컷');
+  // r3 GA2 — 사건 시각이나 컷 시각을 못 읽으면 면제하지 않는다. 컷 줄의 t가 없으면 seq 목록의 시작 시각(C2 = 3.5)을 읽는다
+  assert.deepEqual(T33([{ 이름: '발자국', 반응: 'C2' }]), [['C2', '걸림']], '사건 시각이 없으면 면제하지 않는다');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 9, 반응: 'C2' }], (s) => { delete 컷(s, 'C2').t; }), [['C2', '걸림']], '컷 시각은 seq에서 3.5 — 9초 사건은 늦다');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 2.8, 반응: 'C2' }], (s) => { delete 컷(s, 'C2').t; }), [], 'seq의 3.5보다 앞선 사건');
+  assert.deepEqual(T33([{ 이름: '발자국', t: 2.8, 반응: 'C2' }], (s) => { delete 컷(s, 'C2').t; s.seq = s.seq.filter((row) => row[0] !== 'C2'); }), [['C2', '걸림']], '컷 시각을 어디서도 못 읽으면 면제하지 않는다');
+});
+
+test('A2 — 같은 cut의 대안 판은 바로 앞 줄(같은 cut)이 아니라 다른 cut인 가장 가까운 앞 컷과 견준다, 이어찍기 토막은 바로 앞 토막과 잇는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 판 = (대안) => (s) => {
+    새개연성(s); s.소리사건 = [];
+    Object.assign(컷(s, 'C1'), 앉은앞);
+    Object.assign(컷(s, 'C2'), { line: '지붕 뒤에 숨어 있다', 구도: '얼굴 클로즈 · 정면', 넘어옴: '발자국 소리에 놀라 지붕 뒤로 몸을 숨긴다', 소리: '정적',
+      연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 1.8, 무엇: '놀란 채 몸을 웅크린다' }] });
+    const i = s.detail.indexOf(컷(s, 'C2'));
+    s.detail.splice(i + 1, 0, { ...컷(s, 'C2'), 넘어옴: '갑자기 숨어 놀란 표정', 연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 1.8, 무엇: '숨을 고른다' }], ...대안 });
+  };
+  assert.deepEqual(표줄(표만(판({ 판: 'C2b' })), /69 · T33/), [['C2', '걸림']], '대안 판은 C1과 견준다');
+  assert.match(표만(판({ 판: 'C2b' })).항목들.find((x) => /69 · T33/.test(x.글)).글, /앞 컷 C1에/);
+  assert.deepEqual(표줄(표만(판({ 이어찍기: true })), /69 · T33/), [], '이어찍기 토막은 앞 토막의 끝(놀라 웅크림)에서 잇는다');
+});
+
+test('GA12 — 같은 cut을 이어 찍은 토막(이어찍기: true)은 「넘어옴」이 비어도 T6에 걸리지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 식 = /「넘어옴」 칸이 비었다/;
+  const 덧 = (더) => (s) => { 새개연성(s); const i = s.detail.indexOf(컷(s, 'C2')); const 둘째 = { ...컷(s, 'C2'), ...더 }; delete 둘째.넘어옴; s.detail.splice(i + 1, 0, 둘째); };
+  assert.deepEqual(표줄(표만(덧({ 이어찍기: true })), 식), [], '같은 cut 이어찍기 토막');
+  assert.deepEqual(표줄(표만(덧({})), 식), [['C2', '걸림']], '이어찍기를 밝히지 않은 토막');
+  assert.deepEqual(표줄(표만(덧({ 이어찍기: true, cut: 'C2x' })), 식), [['C2x', '걸림']], '다른 cut이면 이어찍기여도 본다');
+});
+
+test('GA13 — 링크된 편 폴더(작품_20261210 → 날짜 없는 실제 폴더)도 링크 이름의 날짜를 읽는다', { skip: !파이썬 && '파이썬 없음' }, (t) => {
+  const 뿌리 = 임시(); const 실제 = path.join(뿌리, '실제폴더'); fs.mkdirSync(실제);
+  const 링크 = path.join(뿌리, '작품_20261210');
+  try { fs.symlinkSync(실제, 링크, 'junction'); } catch (e) { t.skip(`링크를 만들 수 없다: ${e.code}`); return; }
+  const seq = 틀읽기(); delete seq.편.만든날; 컷(seq, 'C2').넘어옴 = ' ';
+  쓰기(실제, '컷표.json', JSON.stringify(seq));
+  const p = spawnSync('python', ['-I', '-X', 'utf8', 도구, path.join(링크, '컷표.json'), '--항목', '틀', '--출력', path.join(뿌리, '검사'), '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const 항목들 = JSON.parse(p.stdout);
+  assert.deepEqual(항목들.filter((x) => x.항목 === '틀' && /「넘어옴」 칸이 비었다/.test(x.글)).map((x) => [x.컷, x.등급]), [['C2', '걸림']], '링크 이름의 날짜로 새 편');
+  const q = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import 컷연속성검사 as k; print(k.편날짜({}, sys.argv[2]), k.편날짜({}, "."))', path.dirname(도구), 링크], { encoding: 'utf8', cwd: 링크 });
+  assert.equal(q.status, 0, q.stderr);
+  assert.equal(q.stdout.trim().split(' ')[0], '20261210');
+});
+
+test('GA4 · GA5 · GA6 — 사람 칸 셋을 모두 보고, 빈 · 글 파일은 그림이 아니며, 깨진 _판.json은 걸림', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const T39 = (고침, dir = 그림편()) => 표줄(틀돌리기((s) => { 새개연성(s); 고침(s, dir); }, ['--항목', '틀', '--그림', path.join(dir, '정지')], dir), /69 · T39/);
+  // GA4
+  for (const 칸 of ['그림인물', '끝그림인물']) {
+    assert.deepEqual(T39((s) => { const d = 컷(s, 'C4'); delete d.시작그림; d.종류 = '끝카드'; d.인물 = []; d[칸] = ['수아']; }), [['C4', '걸림']], `${칸}이 있으면 끝카드여도 본다`);
+  }
+  assert.deepEqual(T39((s) => { const d = 컷(s, 'C4'); delete d.시작그림; d.종류 = '끝카드'; d.인물 = []; }), [], '사람 칸이 모두 비면 끝카드 예외');
+  // GA5
+  assert.deepEqual(T39((s, d) => { fs.writeFileSync(path.join(d, '정지', 'C2.png'), ''); }), [['C2', '걸림']], '빈 파일');
+  assert.deepEqual(T39((s, d) => { fs.writeFileSync(path.join(d, '정지', 'C2.png'), '그림 아님'); }), [['C2', '걸림']], '글 파일');
+  assert.match(표만((s) => { 새개연성(s); }, (() => { const d = 그림편(); fs.writeFileSync(path.join(d, '정지', 'C2.png'), 'x'); return d; })()).항목들.find((x) => /69 · T39/.test(x.글)).글, /그림 파일이 아니다/);
+  for (const [끝, 바이트] of Object.entries(한점그림)) {
+    assert.deepEqual(T39((s, d) => { fs.writeFileSync(path.join(d, '정지', `C2.${끝}`), 바이트); 컷(s, 'C2').시작그림 = `정지/C2.${끝}`; }), [], `진짜 ${끝}`);
+  }
+  // r3 GA12 — 머리 바이트만 맞고 본문이 잘린 파일은 실제로 풀어 보면 그림이 아니다
+  const 잘린 = { '5바이트 JPEG': ['jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1])], '8바이트 BMP': ['bmp', Buffer.from('BM......')], '본문이 잘린 PNG': ['png', 한점PNG.subarray(0, 40)],
+    '머리만 있는 WEBP': ['webp', Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buffer.from('WEBPVP8 ')])], '머리만 있는 GIF': ['gif', Buffer.from('GIF89a..')],
+    '반만 남은 JPEG': ['jpg', 한점그림.jpg.subarray(0, 300)] };
+  for (const [이름, [끝, 바이트]] of Object.entries(잘린)) {
+    assert.deepEqual(T39((s, d) => { fs.writeFileSync(path.join(d, '정지', `C2.${끝}`), 바이트); 컷(s, 'C2').시작그림 = `정지/C2.${끝}`; }), [['C2', '걸림']], 이름);
+  }
+  assert.deepEqual(파이함수('[k.그림파일인가(p) for p in v]', path.join(임시(), '없음.png')), [false]);
+  // GA6
+  const 깨진 = (글) => T39((s, d) => { fs.mkdirSync(path.join(d, '영상지시문')); 쓰기(path.join(d, '영상지시문'), '_판.json', 글); });
+  assert.deepEqual(깨진('{"C2": '), [['표', '걸림']], '깨진 JSON');
+  assert.deepEqual(깨진('[1, 2]'), [['표', '걸림']], '맨 위가 객체가 아니다');
+  assert.deepEqual(깨진('{}'), [], '빈 표는 정상');
+  const 글 = 표만((s) => { 새개연성(s); }, (() => { const d = 그림편(); fs.mkdirSync(path.join(d, '영상지시문')); 쓰기(path.join(d, '영상지시문'), '_판.json', '{'); return d; })())
+    .항목들.find((x) => /69 · T39/.test(x.글)).글;
+  assert.match(글, /영상지시문\/_판\.json이 깨져 시작그림 덮어쓰기를 확인할 수 없다/);
+});
+
+test('GA2 · GA3 — _판.json의 「컷」이 가리키는 대안 판도 보고, 다른 경로 덮음은 그 항목의 재활용까닭만 인정한다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const T39 = (덮음, 고침 = () => {}) => {
+    const d = 그림편(); 그림쓰기(path.join(d, '시험굽기', 'C2.png'), '옛');
+    fs.mkdirSync(path.join(d, '영상지시문')); 쓰기(path.join(d, '영상지시문'), '_판.json', JSON.stringify(덮음));
+    return 표줄(틀돌리기((s) => { 새개연성(s); 고침(s); }, ['--항목', '틀', '--그림', path.join(d, '정지')], d), /69 · T39/);
+  };
+  assert.deepEqual(T39({ C2b: { 컷: ['C2'], 시작그림: '시험굽기/C2.png' } }), [['C2', '걸림']], '컷 목록으로 이은 대안 판');
+  assert.deepEqual(T39({ C2b: { 컷: 'C2', 시작그림: '시험굽기/C2.png' } }), [['C2', '걸림']], '컷 글로 이은 대안 판');
+  assert.deepEqual(T39({ C2b: { 컷: ['Z9'], 시작그림: '시험굽기/C2.png' } }), [], '컷표에 없는 컷');
+  assert.deepEqual(T39({ C2b: { 컷: ['C2'], 시작그림: '시험굽기/C2.png', 재활용까닭: '대조 마침' } }), [], '덮음 항목의 까닭');
+  assert.deepEqual(T39({ C2b: { 컷: ['C2'], 시작그림: '시험굽기/C2.png' } }, (s) => { 컷(s, 'C2').재활용까닭 = '대조 마침'; }), [['C2', '걸림']], 'GA3 — 다른 경로면 컷표 까닭을 잇지 않는다');
+  assert.deepEqual(T39({ C2: { 시작그림: '시험굽기/C2.png' } }, (s) => { Object.assign(컷(s, 'C2'), { 시작그림: '시험굽기\\C2.png', 재활용까닭: '대조 마침' }); }), [], 'GA3 — 같은 경로(빗금만 다름)면 잇는다');
+});
+
+test('GA1 — --지시문 꾸러미의 _만든것.json이 적은 실제 시작그림까지 T39로 본다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 꾸러미편 = (시작, 순서 = [{ id: 'C2', 폴더: '002_C2' }]) => {
+    const d = 그림편(); 그림쓰기(path.join(d, '시험굽기', 'C2.png'), '옛'); fs.writeFileSync(path.join(d, '정지', '빈.png'), '');
+    const 꾸 = path.join(d, '꾸러미'); fs.mkdirSync(path.join(꾸, '002_C2'), { recursive: true });
+    쓰기(꾸, '_만든것.json', JSON.stringify({ 도구: '꾸러미만들기', 원천: { 시작: 시작 }, 폴더: {} }));
+    쓰기(꾸, '_순서.json', JSON.stringify(순서));
+    return d;
+  };
+  const T39 = (d, 꾸 = path.join(d, '꾸러미'), 고침 = () => {}) => 표줄(틀돌리기((s) => { 새개연성(s); 고침(s); }, ['--항목', '틀', '--지시문', 꾸], d), /69 · T39/);
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '시험굽기/C2.png', 덮음: true } })), [['C2', '걸림']], '꾸러미가 구운 옛 시험본');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '정지/빈.png', 덮음: false } })), [['C2', '걸림']], '꾸러미가 구운 빈 파일');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '정지/C2.png', 덮음: false } })), [], '컷표와 같은 정상 그림');
+  { const d = 꾸러미편({ C2: { 글: '시험굽기/C2.png', 덮음: true } }); assert.deepEqual(T39(d, path.join(d, '꾸러미', '002_C2')), [['C2', '걸림']], '판 폴더를 넘겨도 꾸러미를 찾는다'); }
+  assert.deepEqual(T39(꾸러미편({ C2b: { 글: '시험굽기/C2.png', 덮음: true } }, [{ id: 'C2b', 폴더: '003_C2b', 컷: ['C2'] }])), [['C2', '걸림']], '_순서.json의 컷으로 이은 대안 판');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '시험굽기/C2.png', 덮음: true } }), undefined, (s) => { 컷(s, 'C2').재활용까닭 = '대조 마침'; }), [['C2', '걸림']], 'GA3 — 다른 경로면 컷표 까닭을 잇지 않는다');
+  // --지시문 없이 표만 보면 꾸러미를 읽지 않는다
+  assert.deepEqual(표줄(표만(새개연성, 꾸러미편({ C2: { 글: '시험굽기/C2.png', 덮음: true } })), /69 · T39/), []);
+});
+
+test('GA14 — 크레딧내기.py의 실제 굽기전 경로에서 T39 걸림이 내기를 멈춘다(네트워크 없이)', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 굽기폴더 = path.join(__dirname, '..', 'docs', '마케팅', 'PULSE_포트폴리오_제작준비_20261012', '시댄스무제한');
+  const 편 = (고침) => {
+    const d = 그림편(); const s = 틀읽기(); 새개연성(s); 고침(s, d); 쓰기(d, '컷표.json', JSON.stringify(s));
+    const 꾸 = path.join(d, '꾸러미'); fs.mkdirSync(path.join(꾸, '002_C2'), { recursive: true });
+    그림쓰기(path.join(꾸, '002_C2', '1_시작.png'), 'C2');
+    쓰기(path.join(꾸, '002_C2'), '지시문.txt', '[ACTION]\n0.0s 수아가 고개를 든다.\n1.5s 수아가 숨을 고른다.\n');
+    쓰기(꾸, '_순서.json', JSON.stringify([{ 순서: 1, id: 'C2', 폴더: '002_C2', 길이: 5, '판 수': 1, 비율: '16:9', 소리: '켬', 파일: ['1_시작.png'] }]));
+    return 꾸;
+  };
+  const py = `import json, sys, io, contextlib
+sys.path.insert(0, sys.argv[1])
+import 크레딧내기
+pack = sys.argv[2]
+b = 크레딧내기.boards(pack)[0]
+글 = io.StringIO(); 멈춤 = None
+with contextlib.redirect_stdout(글):
+    try: 크레딧내기.굽기전([(pack, b)], 무시까닭=sys.argv[3] or None)
+    except SystemExit as e: 멈춤 = str(e)
+print(json.dumps({"멈춤": 멈춤, "T39": [l for l in 글.getvalue().splitlines() if "69 · T39" in l], "걸림": [l for l in 글.getvalue().splitlines() if "✗" in l],
+    "요약": [l for l in 글.getvalue().splitlines() if "지시문 검사:" in l]}, ensure_ascii=False))`;
+  const 돌림 = (꾸, 무시 = '') => {
+    const 시험홈 = path.join(path.dirname(꾸), '시험홈');
+    const p = spawnSync('python', ['-I', '-X', 'utf8', '-c', py, 굽기폴더, 꾸, 무시], { encoding: 'utf8', env: { ...process.env, HOME: 시험홈, USERPROFILE: 시험홈, SYNK_검사이력: '끔' }, maxBuffer: 1 << 26 });
+    assert.equal(p.status, 0, p.stderr);
+    return JSON.parse(p.stdout.trim().split('\n').pop());
+  };
+  const 걸린 = 돌림(편((s) => { 컷(s, 'C2').시작그림 = '시험굽기/C2.png'; }));
+  assert.ok(걸린.T39.length >= 1 && 걸린.T39.every((l) => /✗ 컷표 C2:/.test(l)), JSON.stringify(걸린));
+  assert.match(걸린.멈춤 || '', /멈춤/, '굽기전이 SystemExit로 멈춘다');
+  // 판 걸림만 넘겨도(--걸림무시 "C2: …") 컷표의 T39 걸림은 남아 멈춘다
+  const 판만넘김 = 돌림(편((s) => { 컷(s, 'C2').시작그림 = '시험굽기/C2.png'; }), 'C2: 시험');
+  assert.match(판만넘김.멈춤 || '', /넘기지 않은 걸림이 남았다: .*컷표/, JSON.stringify(판만넘김));
+  // 깨진 시작그림(글 파일)도 같은 길로 멈춘다
+  const 글파일 = 돌림(편((s, d) => { fs.writeFileSync(path.join(d, '정지', 'C2.png'), '그림 아님'); }));
+  assert.ok(글파일.T39.some((l) => /그림 파일이 아니다/.test(l)) && 글파일.멈춤, JSON.stringify(글파일));
+  // r3 GA9 — 정상 대조군은 T39만 빈 것이 아니라 걸림이 하나도 없이 지나가야 한다(틀대로 쓴 지시문 · 타사 지시문 검수 「그대로」 · 컷표와 같은 시작 그림)
+  const 깨끗한편 = (만든것) => {
+    const 꾸 = 편((s) => { s.편.지시문작성자 = 'claude-opus'; });
+    const d = path.dirname(꾸); const 판 = path.join(꾸, '002_C2');
+    fs.copyFileSync(path.join(d, '정지', 'C2.png'), path.join(판, '1_시작.png'));
+    쓰기(판, '지시문.txt', 지시문글());
+    쓰기(꾸, '_순서.json', JSON.stringify([{ 순서: 1, id: 'C2', 폴더: '002_C2', 길이: 5, '판 수': 1, 비율: '16:9', 소리: '끔', 파일: ['1_시작.png'] }]));
+    if (만든것) 쓰기(꾸, '_만든것.json', JSON.stringify({ 도구: '꾸러미만들기', 원천: { 시작: 만든것 }, 폴더: {} }));
+    const 검수 = 파이함수(`(lambda s: {"판본": 2, "검수자": {"모델": "gpt-6.2"}, "판": {"C2": {"지문": k.지시문지문(open(v[1], encoding="utf-8").read()), "판정": "그대로",
+      "그림지문": k.판그림슬롯지문사전(v[0], s, ["C2"])}}})(json.load(open(v[0] + "/컷표.json", encoding="utf-8")))`, d, path.join(판, '지시문.txt'));
+    fs.mkdirSync(path.join(d, '검수', '지시문검수_1'), { recursive: true }); 쓰기(path.join(d, '검수', '지시문검수_1'), '결과.json', JSON.stringify(검수));
+    return 꾸;
+  };
+  for (const [이름, 만든것] of Object.entries({ '_만든것.json 없음': null, '_만든것.json(컷표 그림 그대로)': { C2: { 글: '정지/C2.png', 덮음: false } } })) {
+    const 정상 = 돌림(깨끗한편(만든것));
+    assert.equal(정상.멈춤, null, `${이름}: ${JSON.stringify(정상)}`);
+    assert.deepEqual(정상.걸림, [], 이름);
+    assert.deepEqual(정상.T39, [], 이름);
+    assert.match(정상.요약.join(' '), /지시문 검사: 걸림 0 /, 이름);
+  }
+  // 같은 꾸러미에 시작 그림만 잘린 그림으로 바꾸면 멈춘다(대조군이 무엇이든 통과시키는 꼴이 아님을 확인)
+  { const 꾸 = 깨끗한편({ C2: { 글: '정지/C2.png', 덮음: false } }); fs.writeFileSync(path.join(path.dirname(꾸), '정지', 'C2.png'), 한점PNG.subarray(0, 40));
+    const 깨짐 = 돌림(꾸); assert.ok(깨짐.멈춤 && 깨짐.T39.some((l) => /그림 파일이 아니다/.test(l)), JSON.stringify(깨짐)); }
+});
+
+// ───────── 12-10 핵심 2차 재검수 r3(카본 A1~A4 · GPT 6.2 아스트라 GA1~GA15) ─────────
+const 앉은C1 = (s) => { 새개연성(s); s.소리사건 = []; Object.assign(컷(s, 'C1'), 앉은앞); };
+const 무덤덤 = (더) => ({ line: '수아', 구도: '얼굴 클로즈 · 정면', 넘어옴: '같은 자리', 소리: '정적', 연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 1.8, 무엇: '숨을 고른다' }], ...더 });
+
+test('r3 A1 · A4 · GA1 · GA2 · GA14 — 소리 사건은 가리킨 토막만, 사건 시각 <= 컷 시작 + 그 급변의 반응 시각일 때만 면제한다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const T33 = (고침) => 표줄(표만((s) => { 앉은C1(s); 고침(s); }), /69 · T33/);
+  // C2(t=5.0)의 0.8초 감정 반응 — 5.4초 노크는 앞서고 6.0초 노크는 늦다
+  const 놀람C2 = (사건) => (s) => { Object.assign(컷(s, 'C2'), 무덤덤({ t: 5.0, 연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 0.8, 무엇: '깜짝 놀란다' }] })); s.소리사건 = 사건; };
+  assert.deepEqual(T33(놀람C2([])), [['C2', '걸림']], '사건 없음');
+  assert.deepEqual(T33(놀람C2([{ 이름: '노크', t: 5.4, 반응: 'C2' }])), [], '5.4초 노크 <= 5.0 + 0.8');
+  assert.deepEqual(T33(놀람C2([{ 이름: '노크', t: 5.8, 반응: 'C2' }])), [], '경계(같은 시각)');
+  assert.deepEqual(T33(놀람C2([{ 이름: '노크', t: 6.0, 반응: 'C2' }])), [['C2', '걸림']], '반응 뒤의 노크');
+  // C2(t=3.5)가 놀란 얼굴로 시작(반응 0초) — 4.2초 발자국은 늦다
+  const 시작놀람 = (t) => (s) => { Object.assign(컷(s, 'C2'), 무덤덤({ t: 3.5, 구도: '놀란 얼굴 클로즈업' })); s.소리사건 = [{ 이름: '발자국', t, 반응: 'C2' }]; };
+  assert.deepEqual(T33(시작놀람(4.2)), [['C2', '걸림']], '3.5초 시작 반응에 4.2초 발자국');
+  assert.deepEqual(T33(시작놀람(3.4)), [], '컷 시작 전 발자국');
+  // 자세와 감정은 따로 — 0.4초 숙임은 0.6초 노크로 면제되지 않는다, 0.8초 놀람은 면제된다
+  assert.deepEqual(T33((s) => { Object.assign(컷(s, 'C2'), 무덤덤({ t: 5.0, 연기: [{ t: 0.4, 무엇: '몸을 숙인다' }, { t: 0.8, 무엇: '깜짝 놀란다' }] })); s.소리사건 = [{ 이름: '노크', t: 5.6, 반응: 'C2' }]; }),
+    [['C2', '걸림']], '자세 급변(0.4초)이 노크(0.6초)보다 먼저');
+  // 토막 번호 — C2를 두 토막(같은 판)으로 적으면 C2#2는 둘째 토막만, C2는 첫 토막만 가리킨다
+  const 두토막 = (사건) => (s) => {
+    Object.assign(컷(s, 'C2'), 무덤덤({ t: 5.0, 연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 0.8, 무엇: '깜짝 놀란다' }] }));
+    const i = s.detail.indexOf(컷(s, 'C2'));
+    s.detail.splice(i + 1, 0, { ...컷(s, 'C2'), t: 7.0, 연기: [{ t: 0.3, 무엇: '숨을 고른다' }, { t: 0.6, 무엇: '깜짝 놀란다' }] });
+    s.소리사건 = 사건;
+  };
+  assert.deepEqual(T33(두토막([{ 이름: '노크', t: 7.5, 반응: 'C2#2' }])), [['C2', '걸림']], 'C2#2는 둘째 토막만 — 첫 토막은 그대로 걸린다');
+  assert.deepEqual(T33(두토막([{ 이름: '노크', t: 5.5, 반응: 'C2' }])), [['C2', '걸림']], 'C2는 첫 토막만 — 둘째 토막은 그대로 걸린다');
+  assert.deepEqual(T33(두토막([{ 이름: '노크', t: 5.5, 반응: 'C2' }, { 이름: '노크', t: 7.5, 반응: 'C2#2' }])), [], '두 토막을 각각 가리키면 둘 다 면제');
+  assert.deepEqual(T33(두토막([{ 이름: '노크', t: 5.5, 반응: 'C2#2' }])), [['C2', '걸림']], 'C2#2가 첫 토막 시각에 맞아도 첫 토막은 면제하지 않는다');
+  // 함수로 바로 — 시각을 못 읽으면 절대 면제하지 않는다
+  const 면제 = (seq, d, 토막, 반응t) => 파이함수(`k._소리사건원인(v[0], v[1], v[2])(v[3])`, seq, d, 토막, 반응t);
+  assert.equal(면제({ 소리사건: [{ 반응: 'C2', t: 1 }] }, { cut: 'C2', t: 3 }, 1, 0), true);
+  assert.equal(면제({ 소리사건: [{ 반응: 'C2' }] }, { cut: 'C2', t: 3 }, 1, 0), false, '사건 시각 없음');
+  assert.equal(면제({ 소리사건: [{ 반응: 'C2', t: 1 }] }, { cut: 'C2' }, 1, 0), false, '컷 시각 없음(seq도 없음)');
+  assert.equal(면제({ 소리사건: [{ 반응: 'C2', t: 1 }], seq: [['C2', '3.0', '승', '']] }, { cut: 'C2' }, 1, 0), true, 'seq의 시작 시각');
+  assert.equal(면제({ 소리사건: [{ 반응: 'C2#2', t: 1 }] }, { cut: 'C2', t: 3 }, 1, 0), false, 'C2#2는 첫 토막이 아니다');
+  assert.equal(면제({ 소리사건: [{ 반응: 'C2#x', t: 1 }] }, { cut: 'C2', t: 3 }, 1, 0), false, '읽을 수 없는 토막 번호');
+  assert.equal(면제({ 소리사건: [{ 반응: 'C2', 반응번째: 2, t: 1 }] }, { cut: 'C2', t: 3 }, 2, 0), true, '「반응번째」');
+});
+
+test('r3 A2 · GA3 — 연기 박자가 있으면 line을 시작 상태로 보지 않고, 시작부터 급변이어도 t <= 0 동시 박자의 원인은 인정한다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  assert.equal(급변(앉은앞, 같은자리({ line: '경비가 다가오자 깜짝 놀란다', 연기: [{ t: 0.2, 무엇: '경비가 다가온다' }, { t: 0.6, 무엇: '깜짝 놀란다' }] })), null, 'A2 정상 콘티');
+  assert.equal(급변(앉은앞, 같은자리({ line: '갑자기 깜짝 놀란다', 연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 2.0, 무엇: '고개를 든다' }] })), null, 'line만의 놀람은 시작 상태가 아니다');
+  assert.equal(급변(앉은앞, { line: '갑자기 깜짝 놀란다', 구도: '허리 위 · 정면', 넘어옴: '같은 자리', 소리: '밤바람' }), '놀란', '연기가 없으면 line을 본다');
+  assert.equal(급변(앉은앞, 같은자리({ 구도: '놀란 얼굴 클로즈업', 연기: [{ t: 0, 무엇: '발자국 소리에 깜짝 놀란다' }] })), null, 'GA3 — t=0 동시 박자의 원인');
+  assert.equal(급변(앉은앞, 같은자리({ 구도: '놀란 얼굴 클로즈업', 연기: [{ t: 0.1, 무엇: '발자국 소리가 들린다' }] })), '놀란', 'GA3 — 0.1초 뒷박자는 원인이 아니다');
+});
+
+test('r3 GA4 · GA13 — 앞 컷 끝 박자에 감정 해소말이 없을 때만 앞 컷 line의 감정이 이어진다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 놀람 = 같은자리({ 연기: [{ t: 0.4, 무엇: '놀란 눈으로 굳는다' }] });
+  assert.equal(급변({ ...앉은앞, line: '놀란 표정', 연기: [{ t: 0.4, 무엇: '두리번거린다' }, { t: 2.0, 무엇: '안심하고 웃는다' }] }, 놀람), '놀란', '안심하고 웃는다 — 해소');
+  assert.equal(급변({ ...앉은앞, line: '컷 내내 놀란 얼굴', 연기: [{ t: 0.4, 무엇: '두리번거린다' }, { t: 2.0, 무엇: '손을 무릎에 올린다' }] }, 놀람), null, '손을 무릎에 — 놀람이 이어진다');
+  for (const 끝 of ['긴장이 풀린다', '한숨을 쉰다', '미소 짓는다', '차분히 말한다']) {
+    assert.equal(급변({ ...앉은앞, line: '놀란 표정', 연기: [{ t: 2.0, 무엇: 끝 }] }, 놀람), '놀란', 끝);
+  }
+  assert.equal(급변({ ...앉은앞, line: '놀란 표정', 연기: [{ t: 2.0, 무엇: '손을 무릎에 올린다' }] }, 같은자리({ 구도: '난간 뒤 숨은 투샷' })), '숨은', 'line은 감정만 잇고 자세는 잇지 않는다');
+  assert.deepEqual(파이함수('[bool(k._감정해소말.search(x)) for x in v]', '안심한다', '웃는다', '웃었다', '태연하다', '손을 든다', '굳어 있다'), [true, true, true, true, false, false]);
+});
+
+test('r3 A3 · GA10 · GA5 — 같은 인물이 마지막으로 나온 앞 컷과 견주고, 건너뛴 인서트의 소리 · 연기를 원인으로 본다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 판 = (C1고침, C2고침, C3고침) => (s) => {
+    새개연성(s); s.소리사건 = [];
+    Object.assign(컷(s, 'C1'), 앉은앞, C1고침);
+    Object.assign(컷(s, 'C2'), { 인물: [], line: '탁자 위 찻잔', 구도: '찻잔 클로즈', 넘어옴: '같은 밤', 소리: '정적', 움직임: '찻잔의 김', 연기: [{ t: 0.3, 무엇: '찻잔의 김이 흔들린다' }] }, C2고침);
+    Object.assign(컷(s, 'C3'), { line: '두 사람', 구도: '기와 난간 뒤 숨은 투샷 · 놀란 얼굴', 넘어옴: '장면 전환', 소리: '정적', 연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 1.8, 무엇: '숨을 고른다' }] }, C3고침);
+  };
+  const T33 = (...a) => 표줄(표만(판(...a)), /69 · T33/);
+  const 숨은C1 = { 연기: [{ t: 0.4, 무엇: '두리번거린다' }, { t: 2.0, 무엇: '난간 뒤에 놀란 채 몸을 웅크린다' }] };
+  assert.deepEqual(T33(숨은C1), [], '소품 인서트 C2를 건너뛰어 C1의 숨은 상태가 이어진다');
+  assert.deepEqual(T33({}), [['C3', '걸림']], 'C1이 앉아 있었으면 C3의 숨음은 원인이 필요하다');
+  assert.match(표만(판({})).항목들.find((x) => /69 · T33/.test(x.글)).글, /앞 컷 C1에/, '견준 앞 컷은 C1');
+  assert.deepEqual(T33({}, { 소리: '담장 밖 발자국 소리' }), [], '건너뛴 인서트의 소리가 원인');
+  assert.deepEqual(T33({}, { 연기: [{ t: 0.3, 무엇: '경비의 횃불이 담장을 비춘다' }] }), [], '건너뛴 인서트의 연기가 원인');
+  assert.deepEqual(T33(숨은C1, { 시간건너뜀: true }), [['C3', '걸림']], '인서트에서 시간이 건너뛰면 그 앞 C1과 잇지 않는다');
+  assert.deepEqual(T33(숨은C1, { 인물: ['경비'] }), [], '다른 인물(C3에 없는 경비) 교차 컷도 건너뛴다');
+  assert.deepEqual(T33(숨은C1, {}, { 인물: ['경비'] }), [['C3', '걸림']], '첫 등장 인물은 바로 앞의 다른 컷(C2)과 견준다');
+  // 함수로 바로 — 이어찍기는 같은 cut · 같은 판일 때만
+  const 앞 = (det, i) => 파이함수('(lambda r: [r[0] and r[0].get("이름"), r[1]])(k._앞컷찾기(v[0], v[1]))', det, i);
+  const 줄 = (cut, 이름, 더) => ({ cut, 이름, 인물: ['수아'], ...더 });
+  assert.deepEqual(앞([줄('C1', 'a'), 줄('C2', 'b'), 줄('C2', 'c', { 이어찍기: true })], 2), ['b', []], '같은 판 이어찍기');
+  assert.deepEqual(앞([줄('C1', 'a'), 줄('C2', 'b'), 줄('C2', 'c', { 이어찍기: true, 판: 'C2b' })], 2), ['a', []], 'GA5 — 다른 판은 이어찍기가 아니다');
+  assert.deepEqual(앞([줄('C1', 'a'), 줄('C2', 'b', { 인물: [], 소리: '노크', 연기: [{ t: 0.2, 무엇: '문이 흔들린다' }] }), 줄('C3', 'c')], 2), ['a', ['노크', '문이 흔들린다']], '건너뛴 컷의 단서');
+  assert.deepEqual(앞([줄('C1', 'a', { 인물: ['옆집'] }), 줄('C2', 'b')], 1), ['a', []], '첫 등장 — 바로 앞의 다른 컷');
+  assert.deepEqual(앞([줄('C1', 'a'), 줄('C1', 'b', { 판: 'C1b' })], 1), [null, []], '첫 컷의 대안 판은 앞 컷이 없다');
+});
+
+test('r3 GA5 · GA6 · GA15 — T6 빈 「넘어옴」은 첫 컷의 대안 판에서 묻지 않고, 이어찍기 면제는 같은 cut · 같은 판만', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 식 = /「넘어옴」 칸이 비었다/;
+  const 덧 = (기준, 더) => (s) => { 새개연성(s); const i = s.detail.indexOf(컷(s, 기준)); const 둘째 = { ...컷(s, 기준), ...더 }; delete 둘째.넘어옴; s.detail.splice(i + 1, 0, 둘째); };
+  assert.deepEqual(표줄(표만(덧('C1', { 판: 'C1b' })), 식), [], 'GA6 — 첫 컷 C1의 대안 판 C1b');
+  assert.deepEqual(표줄(표만(덧('C2', { 판: 'C2b' })), 식), [['C2', '걸림']], '둘째 컷의 대안 판은 앞 장면이 있다');
+  assert.deepEqual(표줄(표만(덧('C2', { 판: 'C2b', 이어찍기: true })), 식), [['C2', '걸림']], 'GA5 · GA15 — 다른 판의 이어찍기는 면제가 아니다');
+  assert.deepEqual(표줄(표만(덧('C2', { 이어찍기: true })), 식), [], '같은 판 이어찍기');
+  assert.deepEqual(표줄(표만((s) => { 새개연성(s); s.detail.splice(1, 0, { ...컷(s, 'C1'), 판: 'C1b' }); s.detail.splice(2, 0, { ...컷(s, 'C1'), 판: 'C1c' }); }), 식), [], '첫 컷의 대안 판 둘');
+});
+
+test('r3 GA7 — _판.json 대안 판은 같은 판의 컷표 줄 까닭만 빌린다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const T39 = (덮음, 고침) => {
+    const d = 그림편(); 그림쓰기(path.join(d, '시험굽기', 'C2.png'), '옛');
+    fs.mkdirSync(path.join(d, '영상지시문')); 쓰기(path.join(d, '영상지시문'), '_판.json', JSON.stringify(덮음));
+    return 표줄(틀돌리기((s) => { 새개연성(s); 고침(s); }, ['--항목', '틀', '--그림', path.join(d, '정지')], d), /69 · T39/);
+  };
+  const 옛C2 = (s) => Object.assign(컷(s, 'C2'), { 시작그림: '시험굽기/C2.png', 재활용까닭: '얼굴 대조를 마친 판이다' });
+  assert.deepEqual(T39({ C2b: { 컷: ['C2'], 시작그림: '시험굽기/C2.png' } }, 옛C2), [['C2', '걸림']], '판 C2 줄의 까닭을 C2b가 빌리지 못한다');
+  assert.deepEqual(T39({ C2: { 시작그림: '시험굽기/C2.png' } }, 옛C2), [], '같은 판 C2');
+  assert.deepEqual(T39({ C2b: { 컷: ['C2'], 시작그림: '시험굽기/C2.png' } }, (s) => {
+    const i = s.detail.indexOf(컷(s, 'C2')); s.detail.splice(i + 1, 0, { ...컷(s, 'C2'), 판: 'C2b', 시작그림: '시험굽기/C2.png', 재활용까닭: 'C2b 대조 마침' });
+  }), [], '컷표에 판 C2b 줄이 같은 그림 · 까닭을 적었다');
+});
+
+test('r3 GA8 · GA11 — 꾸러미 _만든것.json: 지금 소리만이어도 꾸러미 그림은 보고, 이름만 바뀐 같은 바이트 그림은 지나간다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 꾸러미편 = (시작, { 판json, 복사 = 'C2', 순서 = [{ id: 'C2', 폴더: '002_C2' }] } = {}) => {
+    const d = 그림편(); 그림쓰기(path.join(d, '시험굽기', 'C2.png'), '옛');
+    const 꾸 = path.join(d, '꾸러미'); fs.mkdirSync(path.join(꾸, '002_C2'), { recursive: true });
+    if (복사 === 'C2') fs.copyFileSync(path.join(d, '정지', 'C2.png'), path.join(꾸, '002_C2', '1_시작.png'));
+    else if (복사) 그림쓰기(path.join(꾸, '002_C2', '1_시작.png'), 복사);
+    쓰기(꾸, '_만든것.json', JSON.stringify({ 도구: '꾸러미만들기', 원천: { 시작 }, 폴더: {} }));
+    쓰기(꾸, '_순서.json', JSON.stringify(순서));
+    if (판json) { fs.mkdirSync(path.join(d, '영상지시문')); 쓰기(path.join(d, '영상지시문'), '_판.json', JSON.stringify(판json)); }
+    return d;
+  };
+  const T39 = (d) => 표줄(틀돌리기(새개연성, ['--항목', '틀', '--지시문', path.join(d, '꾸러미')], d), /69 · T39/);
+  // GA11
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '시험굽기/C2.png', 덮음: true } }, { 판json: { C2: { 소리만: true } }, 복사: '옛' })), [['C2', '걸림']], '_판.json을 소리만으로 바꿔도 꾸러미가 구운 옛 시험본');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '시험굽기/C2.png', 덮음: true } }, { 순서: [{ id: 'C2', 폴더: '002_C2', 소리만: true }], 복사: '옛' })), [['C2', '걸림']], '_순서.json이 소리만이어도 그림이 적혀 있으면 본다');
+  assert.deepEqual(T39(꾸러미편({}, { 판json: { C2: { 소리만: true } }, 복사: null })), [], '꾸러미에 그림이 없는 소리만 판');
+  // GA8
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '정지/옛이름.png', 덮음: false } })), [], '이름만 바뀐 그림 — 꾸러미 그림이 지금 컷표 그림과 같은 바이트');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '정지/옛이름.png', 덮음: false } }, { 복사: '다른 그림' })), [['C2', '걸림']], '바이트가 다르면 없는 파일');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '시험굽기/없는것.png', 덮음: false } })), [['C2', '걸림']], '옛 시험본 경로는 바이트가 같아도 걸림');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '정지/old_C2.png', 덮음: false } })), [['C2', '걸림']], 'old_ 경로');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '정지/옛이름.png', 덮음: true } })), [['C2', '걸림']], '덮은 그림은 그대로 없는 파일');
+  assert.deepEqual(T39(꾸러미편({ C2: { 글: '정지/옛이름.png', 덮음: false } }, { 복사: null })), [['C2', '걸림']], '꾸러미에 복사된 그림이 없으면 없는 파일');
+});
+
 // 12-03 유호님이 코믹 · 감동 · 홍보 말자막 꼴을 고르셨다(「코믹 A 감동 B 홍보 A」). 실제 사전의 코믹은 이제 「고르심」이라,
 //   고르기 전 동작은 코믹을 고르기 전으로 되돌린 사전을 끼워 본다(SYNK_TEXT_CG_FILE). 끼우기 전 값은 그 시험이 끝나면 되돌린다.
 const 글자사전 = () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', '마케팅', '제작양식', '영상양식', '글자CG.json'), 'utf8'));
@@ -3983,4 +4613,181 @@ finally:
   assert.deepEqual(o.NOT줄무시, [], `GC18 NOT: 금지 줄 발성 오탐: ${JSON.stringify(o.NOT줄무시)}`);
   assert.equal(o.대사관비발성, false, 'GC23 대사관 오탐 차단');
   assert.equal(o.노래따라부름, true, 'C4 노래를 따라 부른다 누락 차단');
+});
+
+// ───────── r4 — 핵심 3차 교차 검수(continuity-gate-t6-t33-t39-core-20261210-r3) 잔여 A1 · A2 · GA1~GA9 ─────────
+// 왜: 판 열쇠 · 이름 바뀐 꾸러미 · 행이 모자란 PNG · 둘째 토막 시각 · line의 첫 화면 급변 · 앞 컷 끝 상태 · 인물마다 앞 컷 · 인서트 넘어옴 · 첫 컷 둘째 토막이
+//   검사를 빠져나갔다. 걸려야 할 꼴과 지나가야 할 꼴을 함께 고정한다.
+const r4zlib = require('node:zlib');
+const r4CRC표 = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const r4CRC = (b) => { let c = 0xffffffff; for (const x of b) c = r4CRC표[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const r4청크 = (종류, 자료) => {
+  const t = Buffer.from(종류, 'latin1'); const 길이 = Buffer.alloc(4); 길이.writeUInt32BE(자료.length);
+  const c = Buffer.alloc(4); c.writeUInt32BE(r4CRC(Buffer.concat([t, 자료]))); return Buffer.concat([길이, t, 자료, c]);
+};
+// RGB 8비트 PNG — 행들은 거름 바이트를 포함한 날 자료(풀린 IDAT)
+const r4PNG = (w, h, 행들, 엮음 = 0) => {
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2; ih[12] = 엮음;
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), r4청크('IHDR', ih), r4청크('IDAT', r4zlib.deflateSync(행들)), r4청크('IEND', Buffer.alloc(0))]);
+};
+const r4T39 = (d, 고침, 더 = []) => 표줄(틀돌리기((s) => { 새개연성(s); 고침(s); }, ['--항목', '틀', ...더], d), /69 · T39/);
+const r4꾸러미 = (d, 시작, 순서, 복사원) => {
+  const 꾸 = path.join(d, '꾸러미'); const 폴더 = path.join(꾸, 순서[0].폴더); fs.mkdirSync(폴더, { recursive: true });
+  if (복사원) fs.copyFileSync(복사원, path.join(폴더, '1_시작.png'));
+  쓰기(꾸, '_만든것.json', JSON.stringify({ 도구: '꾸러미만들기', 원천: { 시작 }, 폴더: {} }));
+  쓰기(꾸, '_순서.json', JSON.stringify(순서));
+  return 꾸;
+};
+
+test('r4 GA1 · A1 — T39 꾸러미 중복 열쇠는 판이다: C2가 승인한 옛 시험본을 대안 판 C2b가 까닭 없이 쓰면(소리만으로 바꿔도) 걸림', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 편 = ({ 판 = 'C2b', 판json } = {}) => {
+    const d = 그림편(); const A = 그림쓰기(path.join(d, '시험굽기', 'A.png'), '옛 A');
+    r4꾸러미(d, { [판]: { 글: '시험굽기/A.png', 덮음: true } }, [{ id: 판, 폴더: `002_${판}`, 컷: ['C2'] }], A);
+    if (판json) { fs.mkdirSync(path.join(d, '영상지시문')); 쓰기(path.join(d, '영상지시문'), '_판.json', JSON.stringify(판json)); }
+    return d;
+  };
+  const 승인 = (s) => Object.assign(컷(s, 'C2'), { 시작그림: '시험굽기/A.png', 재활용까닭: '얼굴 대조를 마친 판이다' });
+  const 돌림 = (d) => r4T39(d, 승인, ['--지시문', path.join(d, '꾸러미')]);
+  assert.deepEqual(돌림(편()), [['C2', '걸림']], 'C2b가 C2의 승인을 빌린다');
+  assert.deepEqual(돌림(편({ 판json: { C2b: { 컷: ['C2'], 소리만: true } } })), [['C2', '걸림']], 'C2b를 소리만으로 바꿔도 꾸러미에 남은 옛 시험본');
+  assert.deepEqual(돌림(편({ 판: 'C2' })), [], '승인한 판 C2 자신의 꾸러미');
+});
+
+test('r4 GA2 — 덮지 않은 꾸러미 그림이 지금 컷표 그림과 바이트까지 같으면 옛 경로에 깨진 파일이 남아 있어도 지나간다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 편 = (옛, 다른바이트 = false, 기준) => {
+    let d = 그림편();
+    if (기준) { d = path.join(임시(), 기준); for (const c of ['C1', 'C2', 'C3', 'C4']) 그림쓰기(path.join(d, '정지', `${c}.png`), c); } const B = 그림쓰기(path.join(d, '정지', 'B.png'), '새 B');
+    if (옛 !== null) { fs.mkdirSync(path.join(d, '정지'), { recursive: true }); fs.writeFileSync(path.join(d, '정지', 'A.png'), 옛); }
+    const 복사원 = 다른바이트 ? 그림쓰기(path.join(d, '딴', 'X.png'), '다른') : B;
+    r4꾸러미(d, { C2: { 글: '정지/A.png', 덮음: false } }, [{ id: 'C2', 폴더: '002_C2' }], 복사원);
+    return d;
+  };
+  const 돌림 = (d) => r4T39(d, (s) => { 컷(s, 'C2').시작그림 = '정지/B.png'; }, ['--지시문', path.join(d, '꾸러미')]);
+  const 깨짐 = 한점PNG.subarray(0, 40);
+  assert.deepEqual(돌림(편(깨짐)), [], '옛 A.png 자리에 반쯤 쓰다 만 PNG');
+  assert.deepEqual(돌림(편(Buffer.from('아직 굽는 중'))), [], '옛 A.png 자리에 글 파일');
+  assert.deepEqual(돌림(편(null)), [], '옛 A.png가 없다(r3 GA8 그대로)');
+  assert.deepEqual(돌림(편(깨짐, true)), [['C2', '걸림']], '꾸러미 그림이 B.png와 바이트가 다르면 옛 경로의 깨진 파일을 그대로 본다');
+  // 편 폴더 절대 경로로 적으면 옛 시험본 이름은 편 폴더 안쪽 이름으로 본다 — 편 폴더 이름에 「시험판」이 들어도 바이트가 같으면 지나간다
+  const d = 편(깨짐, false, '시험판_편'); const 절대 = path.join(d, '정지', 'A.png').split(path.sep).join('/');
+  쓰기(path.join(d, '꾸러미'), '_만든것.json', JSON.stringify({ 도구: '꾸러미만들기', 원천: { 시작: { C2: { 글: 절대, 덮음: false } } }, 폴더: {} }));
+  assert.deepEqual(돌림(d), [], '절대 경로 글');
+});
+
+test('r4 GA3 — 그림파일인가는 픽셀 행이 모자라거나 IDAT 도중 잘린 PNG를 그림으로 보지 않는다, 정상 · Adam7 PNG와 JPEG · WEBP · GIF · BMP는 그림이다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const d = 임시();
+  const 행 = Buffer.from([0, 200, 30, 30, 30, 200, 30]);   // 거름 0 + 2픽셀 RGB
+  const 파일 = {
+    '온전.png': r4PNG(2, 3, Buffer.concat([행, 행, 행])),
+    '행빠짐.png': r4PNG(2, 3, 행),
+    'adam7.png': r4PNG(2, 3, Buffer.alloc(23), 1),
+    'adam7빠짐.png': r4PNG(2, 3, Buffer.alloc(16), 1),
+    '잘림.png': 한점PNG.subarray(0, 50),
+    'IEND없음.png': 한점PNG.subarray(0, 한점PNG.length - 12),
+    'CRC틀림.png': Buffer.from(한점PNG.map((x, i) => (i === 20 ? x ^ 1 : x))),
+    '꼬리.png': Buffer.concat([한점PNG, Buffer.from('꼬리')]),
+    'a.jpg': 한점그림.jpg, 'a.webp': 한점그림.webp, 'a.gif': 한점그림.gif, 'a.bmp': 한점그림.bmp,
+  };
+  for (const [이름, 속] of Object.entries(파일)) fs.writeFileSync(path.join(d, 이름), 속);
+  const 판정 = 파이함수('{n: k.그림파일인가(k.Path(v[0]) / n) for n in v[1]}', d, Object.keys(파일));
+  assert.deepEqual(판정, {
+    '온전.png': true, '행빠짐.png': false, 'adam7.png': true, 'adam7빠짐.png': false, '잘림.png': false, 'IEND없음.png': false, 'CRC틀림.png': false,
+    '꼬리.png': true, 'a.jpg': true, 'a.webp': true, 'a.gif': true, 'a.bmp': true,
+  });
+  assert.equal(한점PNG.length >= 69 && 한점PNG.length <= 70, true, '69~70바이트 정상 PNG를 50바이트에서 잘랐다');
+  // T39 — 시작 그림이 행 빠진 · 잘린 PNG면 걸림, 온전한 2×3이면 지나간다
+  for (const [이름, 기대] of [['행빠짐.png', [['C2', '걸림']]], ['잘림.png', [['C2', '걸림']]], ['온전.png', []], ['adam7.png', []]]) {
+    const 편 = 그림편(); fs.copyFileSync(path.join(d, 이름), path.join(편, '정지', `r4_${이름}`));
+    assert.deepEqual(r4T39(편, (s) => { 컷(s, 'C2').시작그림 = `정지/r4_${이름}`; }), 기대, 이름);
+  }
+});
+
+test('r4 GA4 — 「t」 없는 둘째 토막은 seq의 둘째 줄 시각으로 소리 사건을 잰다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const T33 = (노크t) => 표줄(표만((s) => {
+    앉은C1(s);
+    const 첫 = 컷(s, 'C2'); Object.assign(첫, 무덤덤()); delete 첫.t;
+    const i = s.detail.indexOf(첫);
+    s.detail.splice(i + 1, 0, { ...첫, 연기: [{ t: 0.3, 무엇: '숨을 고른다' }, { t: 0.6, 무엇: '깜짝 놀란다' }] });
+    const j = s.seq.findIndex((row) => row[0] === 'C2'); s.seq[j][1] = '5.0';
+    s.seq.splice(j + 1, 0, ['C2', '7.0', '승', '둘째 토막 — 노크에 놀람']);
+    s.소리사건 = [{ 이름: '노크', t: 노크t, 반응: 'C2#2' }];
+  }), /69 · T33/);
+  assert.deepEqual(T33(7.5), [], '7.5초 노크 <= 7.0 + 0.6(둘째 토막 시작 7초)');
+  assert.deepEqual(T33(7.6), [], '경계(같은 시각)');
+  assert.deepEqual(T33(8.0), [['C2', '걸림']], '8.0초 노크는 0.6초 반응보다 늦다');
+  const 시작 = (seq, d, 토막) => 파이함수('k._컷시작(v[0], v[1], v[2])', seq, d, 토막);
+  const seq = { seq: [['C1', '0', '기', ''], ['C2', '5.0', '승', ''], ['C2', '7.0', '승', '']] };
+  assert.deepEqual([시작(seq, { cut: 'C2' }, 1), 시작(seq, { cut: 'C2' }, 2), 시작(seq, { cut: 'C2' }, 3), 시작(seq, { cut: 'C2', t: 9 }, 2)], [5, 7, null, 9]);
+});
+
+test('r4 GA5 — 연기에 그 상태 말이 하나도 없으면 line의 첫 화면 급변을 본다, 연기에 있으면 line은 그 박자의 요약이다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 손만 = (line) => 같은자리({ line, 연기: [{ t: 0.4, 무엇: '손을 무릎에 올린다' }, { t: 1.8, 무엇: '숨을 고른다' }] });
+  assert.equal(급변(앉은앞, 손만('첫 화면부터 난간 뒤에 숨은 수아')), '숨은', '무관한 손동작뿐 — line의 숨음');
+  assert.equal(급변(앉은앞, 손만('난간 뒤에 숨은 수아')), '숨은', '밝히지 않아도 컷 내내의 상태');
+  assert.equal(급변(앉은앞, 손만('갑자기 깜짝 놀란다')), null, '「갑자기」 — 컷 도중의 변화는 시작 상태가 아니다(r3 A2)');
+  assert.equal(급변(앉은앞, 손만('첫 화면부터 깜짝 놀란 얼굴')), '놀란', '「첫 화면부터」를 밝히면 본다');
+  assert.equal(급변(앉은앞, 같은자리({ line: '경비가 다가오자 깜짝 놀란다', 연기: [{ t: 0.2, 무엇: '발자국 소리가 들린다' }, { t: 0.8, 무엇: '깜짝 놀란다' }] })), null,
+    'r2 A2 — 연기 0.8초 놀람은 0.2초 발자국으로 지나간다');
+  assert.equal(급변(앉은앞, 같은자리({ line: '난간 뒤에 숨은 수아', 연기: [{ t: 0.2, 무엇: '발자국 소리가 들린다' }, { t: 0.8, 무엇: '난간 뒤로 몸을 숨긴다' }] })), null,
+    '연기에 숨는 박자가 있으면 line의 숨은은 그 박자의 요약');
+  assert.deepEqual(표줄(표만((s) => { 앉은C1(s); Object.assign(컷(s, 'C2'), 무덤덤({ line: '첫 화면부터 난간 뒤에 숨은 수아', 연기: [{ t: 0.4, 무엇: '손을 무릎에 올린다' }, { t: 1.8, 무엇: '숨을 고른다' }] })); }), /69 · T33/),
+    [['C2', '걸림']], '표로 돌려도 걸림');
+});
+
+test('r4 GA6 — 앞 컷의 끝 상태는 상태 말이 나온 마지막 박자다: 뒤의 무관한 손동작은 놀람을 지우지도 되살리지도 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 놀람 = 같은자리({ 연기: [{ t: 0.4, 무엇: '놀란 눈으로 굳는다' }] });
+  const 앞 = (line, 연기, 더) => ({ ...앉은앞, line, 연기, ...더 });
+  assert.equal(급변(앞('수아', [{ t: 0.4, 무엇: '놀란 얼굴 그대로 굳어 있다' }, { t: 2.0, 무엇: '손을 무릎에 올린다' }]), 놀람), null, '놀람 뒤 손동작 — 놀람이 이어진다');
+  assert.equal(급변(앞('놀란 표정', [{ t: 0.4, 무엇: '안심하고 웃는다' }, { t: 2.0, 무엇: '손을 무릎에 올린다' }]), 놀람), '놀란', '안심 뒤 손동작 — line의 옛 놀람을 되살리지 않는다');
+  assert.equal(급변(앞('수아', [{ t: 2.0, 무엇: '손을 무릎에 올린다' }, { t: 0.4, 무엇: '놀란 얼굴 그대로 굳어 있다' }]), 놀람), null, '적은 차례가 아니라 시각 차례');
+  assert.equal(급변(앞('수아', [{ t: 0.4, 무엇: '놀라 굳었다가 안심한다' }, { t: 2.0, 무엇: '손을 든다' }]), 놀람), '놀란', '한 박자 안에서도 마지막 말');
+  // 자세도 같은 원리 — 숨은 뒤 손동작은 숨은 채, 일어나 걸은 뒤 손동작은 구도의 숨은을 잇지 않는다
+  const 숨은C2 = 같은자리({ 구도: '난간 뒤 숨은 투샷' });
+  assert.equal(급변(앞('수아', [{ t: 0.4, 무엇: '난간 뒤에 몸을 웅크린다' }, { t: 2.0, 무엇: '손을 무릎에 올린다' }]), 숨은C2), null, '웅크린 뒤 손동작');
+  assert.equal(급변(앞('수아', [{ t: 0.4, 무엇: '일어나 걸어간다' }, { t: 2.0, 무엇: '손을 든다' }], { 구도: '난간 뒤 숨은 투샷' }), 숨은C2), '숨은', '일어나 걸은 뒤 — 앞 구도의 숨은을 잇지 않는다');
+  assert.equal(급변(앞('수아', [{ t: 0.4, 무엇: '손을 든다' }], { 구도: '난간 뒤 숨은 투샷' }), 숨은C2), null, '자세 말이 없으면 앞 구도');
+  // 원인 글의 앞 컷 끝은 가장 늦은 박자 하나(GA7) — 0.3초 발자국은 2.0초 앉아 웃기 뒤의 원인이 아니다
+  assert.equal(급변(앞('수아', [{ t: 0.3, 무엇: '발자국 소리가 들린다' }, { t: 2.0, 무엇: '앉아 웃는다' }]), 놀람), '놀란', 'GA7 그대로');
+  assert.deepEqual(표줄(표만((s) => {
+    앉은C1(s); Object.assign(컷(s, 'C1'), { 연기: [{ t: 0.4, 무엇: '놀란 얼굴 그대로 굳어 있다' }, { t: 2.0, 무엇: '손을 무릎에 올린다' }] });
+    Object.assign(컷(s, 'C2'), 무덤덤({ 연기: [{ t: 0.4, 무엇: '놀란 눈으로 굳는다' }] }));
+  }), /69 · T33/), [], '표로 돌려도 이어지는 놀람은 지나간다');
+});
+
+test('r4 GA7 · GA8 — 인물마다 마지막으로 나온 앞 컷과 견주고, 건너뛴 인서트의 「넘어옴」도 원인 단서다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 판 = (C2) => (s) => {
+    새개연성(s); s.소리사건 = [];
+    Object.assign(컷(s, 'C1'), 앉은앞, { 인물: ['수아'] });
+    Object.assign(컷(s, 'C2'), { 움직임: null, 감정자리: null }, C2);
+    Object.assign(컷(s, 'C3'), { 인물: ['수아', '경비'], line: '두 사람', 구도: '기와 난간 뒤 숨은 투샷', 넘어옴: '장면 전환', 소리: '정적',
+      연기: [{ t: 0.4, 무엇: '숨을 고른다' }, { t: 1.8, 무엇: '숨을 고른다' }] });
+  };
+  const T33 = (C2) => 표줄(표만(판(C2)), /69 · T33/);
+  const 경비 = (더) => ({ 인물: ['경비'], line: '경비', 구도: '난간 뒤 숨은 경비', 넘어옴: '같은 밤', 소리: '정적', 건너뜀까닭: '경비는 처음부터 숨어 지켜보던 사람이다',
+    연기: [{ t: 0.3, 무엇: '난간 뒤에 몸을 숨긴 채 숨을 고른다' }], ...더 });
+  // GA7
+  assert.deepEqual(T33(경비()), [['C3', '걸림']], '경비는 C2와, 수아는 C1과 — 수아가 원인 없이 숨는다');
+  assert.match(표만(판(경비())).항목들.find((x) => /69 · T33/.test(x.글)).글, /앞 컷 C1에/, '수아의 앞 컷 C1');
+  assert.deepEqual(T33(경비({ 소리: '담장 밖 발자국 소리' })), [], 'C2의 발자국 소리가 수아의 원인');
+  assert.deepEqual(T33(경비({ 넘어옴: '문밖 발자국 소리에 경비 쪽으로' })), [], 'C2의 넘어옴이 수아의 원인');
+  const 앞들 = (det, i) => 파이함수('[[p.get("이름"), q] for p, q in k._앞컷들찾기(v[0], v[1])]', det, i);
+  const 줄 = (cut, 이름, 인물, 더) => ({ cut, 이름, 인물, ...더 });
+  assert.deepEqual(앞들([줄('C1', 'a', ['수아']), 줄('C2', 'b', ['경비'], { 소리: '정적' }), 줄('C3', 'c', ['수아', '경비'])], 2), [['b', []], ['a', ['정적']]], '인물마다 · 가까운 앞 컷부터');
+  assert.deepEqual(앞들([줄('C1', 'a', ['수아']), 줄('C2', 'b', ['경비'], { 시간건너뜀: true }), 줄('C3', 'c', ['수아', '경비'])], 2), [['b', []]], '시간건너뜀 앞은 견주지 않는다');
+  assert.deepEqual(앞들([줄('C1', 'a', ['옆집']), 줄('C2', 'b', ['수아'])], 1), [['a', []]], '전원 첫 등장 — 바로 앞의 다른 컷');
+  assert.deepEqual(파이함수('(lambda r: [r[0].get("이름"), r[1]])(k._앞컷찾기(v[0], 2))', [줄('C1', 'a', ['수아']), 줄('C2', 'b', ['경비']), 줄('C3', 'c', ['수아', '경비'])]), ['b', []], '옛 _앞컷찾기는 첫 짝');
+  // GA8 — 찻잔 인서트의 넘어옴
+  const 찻잔 = (넘어옴) => ({ 인물: [], line: '탁자 위 찻잔', 구도: '찻잔 클로즈', 넘어옴, 소리: '정적', 움직임: '찻잔의 김', 연기: [{ t: 0.3, 무엇: '찻잔의 김이 흔들린다' }] });
+  const 수아만 = (C2) => (s) => { 판(C2)(s); 컷(s, 'C3').인물 = ['수아']; };
+  assert.deepEqual(표줄(표만(수아만(찻잔('문밖 발자국 소리에 찻잔으로 전환'))), /69 · T33/), [], '인서트 넘어옴의 발자국');
+  assert.deepEqual(표줄(표만(수아만(찻잔('같은 밤'))), /69 · T33/), [['C3', '걸림']], '인서트에 원인이 없으면 걸림');
+});
+
+test('r4 GA9 — 첫 컷 같은 판의 둘째 토막은 이어찍기가 아니면 「넘어옴」을 적어야 한다, 대안 판 C1b는 여전히 면제', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 식 = /「넘어옴」 칸이 비었다/;
+  const 덧 = (더) => (s) => { 새개연성(s); const i = s.detail.indexOf(컷(s, 'C1')); const 둘째 = { ...컷(s, 'C1'), t: 3.0 }; delete 둘째.넘어옴; Object.assign(둘째, 더); s.detail.splice(i + 1, 0, 둘째); };
+  assert.deepEqual(표줄(표만(덧({})), 식), [['C1', '걸림']], '첫 컷 같은 판 둘째 토막 — 이어찍기 · 넘어옴 없음');
+  assert.deepEqual(표줄(표만(덧({ 이어찍기: true })), 식), [], '이어찍기: true');
+  assert.deepEqual(표줄(표만(덧({ 넘어옴: '같은 자리 — 냄비를 올린 손을 이어 받는다' })), 식), [], '넘어옴을 적었다');
+  assert.deepEqual(표줄(표만(덧({ 판: 'C1b' })), 식), [], '첫 컷의 대안 판 C1b 첫 토막');
 });
