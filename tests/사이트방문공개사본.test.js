@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const 공개도구 = import('../tools/사이트방문/공개사본.mjs');
 
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/', 영문광고 = '/en/studio/fit/';
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/', 영문광고 = '/en/studio/fit/', 모의시험 = '/korean/topik-mock/';
 // 공개 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 행동을 보내는 허브 네 쪽
 const 허브들 = ['/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/'];
 const 맞춤진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'handoff-client.mjs', 'share-card.mjs', 'style.css'];
@@ -218,12 +218,12 @@ const 진단감사 = `export const AUDIT_URL = '${진단주소}';\nexport const 
 const 인계주소 = 'https://workspace.synk.im/api/public/handoff/redeem';
 const 진단인계 = `export const HANDOFF_REDEEM_URL = '${인계주소}';\nexport async function redeem({ fetchImpl } = {}) { return fetchImpl ? fetchImpl('x', {}) : null; }\n`;
 
-test('화면 등록표는 일곱 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
+test('화면 등록표는 여덟 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
-  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단, 영문광고]);
+  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단, 영문광고, 모의시험]);
   assert.deepEqual([...화면규칙.values()].map(r => [r.행동, r.방문필수]),
     [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false], ['path_study_check_copy', false],
-      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true], ['studio_fit_en_brief_copy', true]]);
+      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true], ['studio_fit_en_brief_copy', true], ['topik_mock_complete', false]]);
   assert.ok(화면규칙.get(관용구).필수파일.includes('share-card.mjs'));
   assert.ok(화면규칙.get(업무).필수파일.includes('share-card.mjs'));
   assert.deepEqual(화면규칙.get(맞춤진단).필수파일, 맞춤진단필수);
@@ -913,4 +913,227 @@ test('광고 진단 두 언어 화면은 서로의 hreflang 주소만 받고, �
     fs.writeFileSync(자리, 원문);
   }
   assert.equal(공개사본({ 원본, 기준, 출력, 경로: 영문광고 }), 출력);
+});
+
+// ── TOPIK 모의시험(/korean/topik-mock/): 앱 파일 이름 · ./ 없는 주소 · const 객체 fetch · CSP 연결 · 시험지와 그림 · 소리의 집합 ──
+const 송신줄 = "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});";
+const 방문줄 = '\n<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>';
+
+// 넓히기 전 도구가 하던 변환을 글자 바꾸기로 따로 적어, 사본 전체(파일 집합과 바이트)를 원본에서 다시 만들어 견준다.
+test('도구를 넓힌 뒤에도 기존 일곱 화면의 사본은 넓히기 전과 바이트까지 같다', async t => {
+  const { 공개사본, 화면규칙 } = await 공개도구;
+  await 유학동기화;
+  const { 폴더, 기준 } = 시험자리(t);
+  const 한번 = (글, 앞, 뒤) => { assert.equal(글.split(앞).length, 2, 앞); return 글.replace(앞, () => 뒤); };
+  const 복사 = (앞, 칸) => 글 => 한번(글, 앞, 앞 + '\n' + 칸 + 송신줄);
+  const 관용구변환 = 글 => {
+    let 새 = 한번(글, 'state = answer(state, today, index, opt.correct);', 'const __synkWasDone = isDone(state.days[today]);\n  state = answer(state, today, index, opt.correct);');
+    새 = 한번(새, 'const last = isDone(day);', 'const last = isDone(day);\n  if (!__synkWasDone && last) ' + 송신줄);
+    if (!/role: 'img',\s*class: 'steps'/.test(새)) 새 = 한번(새, "{ class: 'steps'", "{ role: 'img', class: 'steps'");
+    const 빈칸 = 새.indexOf("q.format === 'blank'"), 지시 = 새.indexOf("h('p', { class: 'ask'", 빈칸);
+    return 새.slice(0, 지시) + "h('h1', { class: 'ask'" + 새.slice(지시 + "h('p', { class: 'ask'".length);
+  };
+  const 차례 = [
+    [관용구, 'idiom-daily', 관용구변환], [업무, 'ai-one-task', 복사('const ok = await copyText(p.text);\n    if (ok) {', '      ')],
+    [진단, 'studio-fit', 복사('const ok = await copyText(memoText);\n  if (ok) {', '    ')],
+    [유학, 'study-cost-check', 복사('const ok = await copyText(summaryText, isStillCurrent);\n  if (ok) {', '    ')],
+    [맞춤진단, 'boss-diagnosis', 복사('const ok = await copyText(d.text);\n    if (ok) {', '      ')],
+    [영문진단, 'boss-diagnosis-en', 복사('const ok = await copyText(d.text);\n    if (ok) {', '      ')],
+    [영문광고, 'studio-fit-en', 복사('const ok = await copyText(memoText);\n  if (ok) {', '    ')],
+  ];
+  assert.deepEqual(차례.map(([쪽]) => 쪽), [...화면규칙.keys()].filter(쪽 => 쪽 !== 모의시험));
+  const 송신틀 = fs.readFileSync(path.resolve(__dirname, '../tools/사이트방문/행동송신.mjs'), 'utf8');
+  차례.forEach(([쪽, 이름, 앱변환], i) => {
+    const 원본 = path.resolve(__dirname, '../experiences', 이름), 출력 = path.join(폴더, '판' + i), 규칙 = 화면규칙.get(쪽);
+    for (const 칸 of ['앱파일', '문항파일', '맨상대주소', '객체fetch', 'CSP연결']) assert.equal(규칙[칸], undefined, 쪽 + 칸);
+    공개사본({ 원본, 기준, 출력, 경로: 쪽 });
+    const 화면 = path.join(출력, 쪽.slice(1));
+    const 소리 = 쪽 === 관용구 ? fs.readdirSync(path.join(원본, 'assets/say')).map(n => 'assets/say/' + n) : [];
+    assert.deepEqual(파일목록(화면), [...규칙.필수파일, ...소리, 'core-action.mjs'].sort(), 쪽);
+    for (const 파일 of 파일목록(화면)) {
+      let 기대 = 파일 === 'core-action.mjs' ? Buffer.from(송신틀.replace('__PAGE_PATH__', 쪽).replace('__ACTION_NAME__', 규칙.행동)) : fs.readFileSync(path.join(원본, 파일));
+      if (파일 === 'app.js') 기대 = Buffer.from(앱변환(기대.toString('utf8').replaceAll('\r\n', '\n')));
+      if (파일 === 'index.html' && !규칙.방문필수) 기대 = Buffer.from(기대.toString('utf8').replace(/<script type="module" src="\.\/app\.js[^"]*"><\/script>/, 앱 => 앱 + 방문줄));
+      if (파일 === 'style.css' && 규칙.스타일보강 && !기대.toString('utf8').includes(규칙.스타일보강)) 기대 = Buffer.from(기대.toString('utf8') + '\n' + 규칙.스타일보강 + '\n');
+      assert.ok(fs.readFileSync(path.join(화면, 파일)).equals(기대), 쪽 + 파일);
+    }
+  });
+});
+
+// 빌드(dist)는 저장소에 없으므로 실제 src의 화면 파일과 작은 시험지로 같은 짜임을 만든다.
+function 모의원본(폴더) {
+  const 원천 = path.resolve(__dirname, '../experiences/topik-mock/src'), 원본 = path.join(폴더, 'dist');
+  const 적기 = (이름, 값) => { const 자리 = path.join(원본, 이름); fs.mkdirSync(path.dirname(자리), { recursive: true }); fs.writeFileSync(자리, 값); };
+  for (const 이름 of ['index.html', 'app.css', 'fonts.css', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'card.mjs']) 적기(이름, fs.readFileSync(path.join(원천, 이름)));
+  적기('og.png', 'png'); // 그림은 CI 희소 체크아웃이 받지 않으니 자리 표시만 둔다
+  적기('writing.mjs', fs.readFileSync(path.join(원천, 'writing.mjs'), 'utf8').replace('../../synk-world-app/world-writing-check.mjs', './vendor/world-writing-check.mjs'));
+  적기('vendor/world-writing-check.mjs', 'export const checkWriting = () => [];\nexport const writingLength = () => 0;\n');
+  for (const 이름 of ['synk-master-white.svg', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']) 적기('brand/' + 이름, 'brand');
+  for (const 이름 of ['SUIT-Variable.woff2', 'InterTight-Variable.woff2', 'DMMono-Regular.woff2', 'DMMono-Medium.woff2', 'SUIT-OFL.txt', 'InterTight-OFL.txt', 'DMMono-OFL.txt']) 적기('fonts/' + 이름, 'font');
+  const 시험지 = (그림, 소리) => JSON.stringify({ items: [{ id: 'a', media: { choicePictures: [{ file: 그림 }] }, audio: { status: 'ready', file: 소리 } }, { id: 'b', media: null, audio: null }] });
+  적기('data/topik-i-m01.json', 시험지('img/i-1.svg', 'audio/i-1.mp3'));
+  적기('data/topik-ii-m01.json', 시험지('img/ii-1.svg', 'audio/ii-1.mp3'));
+  for (const 이름 of ['img/i-1.svg', 'img/ii-1.svg', 'audio/i-1.mp3', 'audio/ii-1.mp3']) 적기(이름, 이름);
+  적기('build.json', '{}');
+  return { 원본, 적기, 읽기: 이름 => fs.readFileSync(path.join(원본, 이름), 'utf8') };
+}
+
+// 파일 하나의 글을 바꿔 사본이 멈추는지(출력도 남지 않는지) 보고 되돌린다.
+function 모의판(t, 공개사본) {
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 판 = 모의원본(폴더);
+  let 차례 = 0;
+  const 만들기 = () => 공개사본({ 원본: 판.원본, 기준, 출력: path.join(폴더, '판' + (차례 += 1)), 경로: 모의시험 });
+  const 바꿔 = (파일, 앞, 뒤, 할일) => {
+    const 원문 = 판.읽기(파일);
+    assert.equal(원문.split(앞).length, 2, 파일 + ': ' + 앞);
+    판.적기(파일, 원문.replace(앞, () => 뒤));
+    try { 할일(); } finally { 판.적기(파일, 원문); }
+  };
+  const 거부 = (파일, 앞, 뒤, 이유) => 바꿔(파일, 앞, 뒤, () => {
+    assert.throws(만들기, 이유, 뒤);
+    assert.equal(fs.existsSync(path.join(폴더, '판' + 차례)), false);
+  });
+  return { ...판, 폴더, 기준, 출력, 만들기, 바꿔, 거부 };
+}
+
+test('모의시험 사본은 빌드와 송신 한 줄 · 방문 모듈 · connect-src 한 곳 · 빠진 build.json만 다르다', async t => {
+  const { 공개사본, 화면앱 } = await 공개도구;
+  const 판 = 모의판(t, 공개사본);
+  const 나온곳 = 판.만들기(), 화면 = path.join(나온곳, 'korean/topik-mock');
+  assert.deepEqual(파일목록(화면), [...파일목록(판.원본).filter(n => n !== 'build.json'), 'core-action.mjs'].sort());
+  const 받아 = 이름 => fs.readFileSync(path.join(화면, 이름), 'utf8');
+  for (const 파일 of 파일목록(화면)) {
+    if (['app.mjs', 'index.html', 'core-action.mjs'].includes(파일)) continue;
+    assert.ok(fs.readFileSync(path.join(화면, 파일)).equals(fs.readFileSync(path.join(판.원본, 파일))), 파일);
+  }
+  assert.equal(받아('app.mjs'), 판.읽기('app.mjs').replaceAll('\r\n', '\n').replace('function markComplete() {', 머리 => 머리 + '\n  ' + 송신줄));
+  assert.equal(받아('index.html'), 판.읽기('index.html').replace("connect-src 'self'", "connect-src 'self' https://docs.google.com")
+    .replace('<script type="module" src="app.mjs"></script>', 앱 => 앱 + 방문줄));
+  assert.match(받아('core-action.mjs'), /const page = "\/korean\/topik-mock\/";[\s\S]*행동: 'topik_mock_complete'/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(나온곳, 'site-visit-scope.json'))).measured, ['/', 모의시험]);
+  assert.throws(() => 화면앱(모의시험, 받아('app.mjs')), /이미/);
+  판.거부('app.mjs', "ui.state.mode === 'real') markComplete();", "ui.state.mode === 'practice') markComplete();", /처음 여는 자리/);
+  판.거부('app.mjs', 'function breakView() {', 'function again() { markComplete(); }\nfunction breakView() {', /처음 여는 자리/);
+  판.거부('app.mjs', 'function markComplete() {', 'const markComplete = () => {', /markComplete 한 곳/);
+});
+
+test('./ 없는 같은 폴더 주소는 모의시험의 HTML에서만 받고, 위 폴더 · 뿌리 · 바깥 · 빈 주소와 모듈 이름은 막는다', async t => {
+  const { 공개사본, 화면HTML } = await 공개도구;
+  const 파일들 = new Map([['app.mjs', ''], ['app.js', ''], ['app.css', ''], ['style.css', '']]);
+  const 문서 = (앱, 머리 = '') => `<!doctype html><head>${머리}<script type="module" src="${앱}"></script></head>`;
+  for (const 앱 of ['app.mjs', './app.mjs', 'app.mjs?v=1']) assert.ok(화면HTML(문서(앱, '<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="./app.css">'), 파일들, 모의시험).includes('visit-count.js'));
+  for (const 앱 of ['./app.js', 'app.js', '/app.mjs', '../app.mjs', '//app.mjs', 'https://synk.im/korean/topik-mock/app.mjs', 'app.mjs#x', 'x/app.mjs', 'appxmjs', '']) {
+    assert.throws(() => 화면HTML(문서(앱), 파일들, 모의시험), /화면 앱 한 곳/, 앱);
+  }
+  for (const 주소 of ['/app.css', '../app.css', './../app.css', '//evil.example/app.css', 'https://evil.example/app.css', 'data:text/css,x', '\\app.css', '?app.css', '#app.css', 'missing.css', 'x/../app.css', ' app.css']) {
+    assert.throws(() => 화면HTML(문서('app.mjs', `<link rel="stylesheet" href="${주소}">`), 파일들, 모의시험), /공개 사본에 없는 자산/, 주소);
+  }
+  // 기존 화면의 판정은 그대로다
+  assert.throws(() => 화면HTML(문서('app.js'), 파일들, 업무), /화면 앱 한 곳/);
+  assert.throws(() => 화면HTML(문서('./app.mjs'), 파일들, 업무), /화면 앱 한 곳/);
+  assert.throws(() => 화면HTML(문서('./app.js', '<link rel="stylesheet" href="style.css">'), 파일들, 업무), /공개 사본에 없는 자산/);
+  const 판 = 모의판(t, 공개사본);
+  판.거부('card.mjs', "from './copy.mjs'", "from 'copy.mjs'", /공개 사본에 없습니다: copy\.mjs/);
+  판.거부('fonts.css', "url('fonts/SUIT-Variable.woff2')", "url('fonts/none.woff2')", /none\.woff2/);
+  판.거부('fonts.css', "url('fonts/SUIT-Variable.woff2')", "url('https://evil.example/a.woff2')", /evil\.example/);
+});
+
+test('fetch(객체[키])는 맨 위 const 객체의 값이 모두 사본 안의 글자 그대로의 주소이고 그 이름이 다른 데 쓰이지 않을 때만 받는다', async t => {
+  const { 공개사본 } = await 공개도구;
+  const 판 = 모의판(t, 공개사본);
+  const 선언 = "const EXAM_FILES = { 'topik-i': 'data/topik-i-m01.json', 'topik-ii': 'data/topik-ii-m01.json' };";
+  const 부름 = 'fetch(EXAM_FILES[exam], ';
+  const 확정못함 = /EXAM_FILES\[…\]를 확정할 수 없습니다/;
+  for (const [새, 이유] of [
+    [선언.replace('const', 'let'), 확정못함],
+    [선언.replace("'data/topik-ii-m01.json'", "'data/private.json'"), /private\.json/],
+    [선언.replace("'data/topik-ii-m01.json'", "'https://evil.example/x.json'"), /evil\.example/],
+    [선언.replace("'data/topik-ii-m01.json'", "'//evil.example/x.json'"), /evil\.example/],
+    [선언.replace("'data/topik-ii-m01.json'", "''"), 확정못함],
+    [선언.replace("'data/topik-ii-m01.json'", '`data/${location.hash}.json`'), 확정못함],
+    [선언.replace("'data/topik-ii-m01.json'", 'location.hash'), 확정못함],
+    [선언.replace("'data/topik-ii-m01.json'", '2'), 확정못함],
+    [선언.replace("'topik-ii':", "['topik-ii']:"), 확정못함],
+    [선언.replace("'topik-ii': 'data/topik-ii-m01.json'", "get x() { return 'data/topik-ii-m01.json'; }"), 확정못함],
+    [선언.replace("'topik-ii': 'data/topik-ii-m01.json'", "...JSON.parse(location.hash)"), 확정못함],
+    ['const EXAM_FILES = {};', 확정못함],
+    ["const EXAM_FILES = ['data/topik-i-m01.json'];", 확정못함],
+    ['export ' + 선언, 확정못함],
+    [선언 + "\nEXAM_FILES['topik-i'] = 'https://evil.example/x.json';", 확정못함],
+    [선언 + "\nObject.assign(EXAM_FILES, { x: 'https://evil.example/x.json' });", 확정못함],
+    [선언 + '\nconst other = EXAM_FILES;', 확정못함],
+    [선언 + '\nconst put = () => { EXAM_FILES = {}; };', 확정못함],
+    [선언 + '\nconst inner = EXAM_FILES => EXAM_FILES;', 확정못함],
+    [선언 + '\nconst inner = () => { const EXAM_FILES = { x: location.hash }; return fetch(EXAM_FILES[0]); };', 확정못함],
+    [선언 + '\nexport { EXAM_FILES };', 확정못함],
+  ]) 판.거부('app.mjs', 선언, 새, 이유);
+  for (const [새, 이유] of [
+    ["fetch(EXAM_FILES['topik-i'].replace('data', exam), ", /확정/],
+    ['fetch(EXAM_FILES?.[exam], ', /확정/],
+    ['fetch(EXAM_FILES.exam, ', /확정/],
+    ['fetch(PLAN_ROWS[exam], ', /PLAN_ROWS\[…\]를 확정/],
+    ['fetch(ui.forms[exam], ', /확정/],
+    ['window.fetch(EXAM_FILES[exam], ', 확정못함],
+  ]) 판.거부('app.mjs', 부름, 새, 이유);
+  // 값이 템플릿 글자여도 안에 식이 없으면 같은 글자다
+  판.바꿔('app.mjs', 선언, 선언.replace("'data/topik-i-m01.json'", '`./data/topik-i-m01.json`'), () => assert.ok(판.만들기()));
+  // 이 칸이 없는 기존 화면에서는 같은 꼴도 지금처럼 멈춘다
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '소스');
+  fs.cpSync(path.resolve(__dirname, '../experiences/idiom-daily'), 원본, { recursive: true });
+  fs.appendFileSync(path.join(원본, 'app.js'), "\nconst FILES = { a: './data.json' };\nconst load = k => fetch(FILES[k]);\n");
+  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 관용구 }), /주소를 확정할 수 없습니다/);
+});
+
+test('CSP는 메타 하나의 connect-src가 글자 그대로 self 하나일 때만 설문 주소를 더하고 다른 지시어는 그대로 둔다', async () => {
+  const { 연결더하기 } = await 공개도구;
+  const 주소 = 'https://docs.google.com';
+  const 메타 = 값 => `<!doctype html><head><meta http-equiv="Content-Security-Policy" content="${값}"></head>`;
+  for (const [앞, 뒤] of [
+    ["default-src 'none'; connect-src 'self'; base-uri 'none'", `default-src 'none'; connect-src 'self' ${주소}; base-uri 'none'`],
+    ["default-src 'none'; connect-src 'self'", `default-src 'none'; connect-src 'self' ${주소}`],
+    ["connect-src 'self'; img-src 'self'", `connect-src 'self' ${주소}; img-src 'self'`],
+  ]) assert.equal(연결더하기(메타(앞), 주소), 메타(뒤));
+  // 주석에 적힌 같은 글은 CSP가 아니다
+  const 주석 = "<!-- connect-src 'self' -->";
+  assert.equal(연결더하기(메타("connect-src 'self'") + 주석, 주소), 메타(`connect-src 'self' ${주소}`) + 주석);
+  for (const 값 of ["default-src 'none'", '', "connect-src 'none'", "connect-src 'self' https://a.example", `connect-src 'self' ${주소}`, "connect-src 'self'; connect-src 'self'",
+    "connect-src 'self'; CONNECT-SRC 'none'", "x-connect-src 'self'"]) {
+    assert.throws(() => 연결더하기(메타(값), 주소), /한 곳/, 값);
+  }
+  assert.throws(() => 연결더하기('<!doctype html><head></head>', 주소), /CSP 메타 한 곳/);
+  assert.throws(() => 연결더하기(메타("connect-src 'self'") + 메타("connect-src 'self'"), 주소), /CSP 메타 한 곳/);
+  assert.throws(() => 연결더하기('<!doctype html><meta http-equiv="Content-Security-Policy">', 주소), /content가 없습니다/);
+});
+
+test('모의시험의 그림과 소리는 시험지가 가리키는 이름과 정확히 같은 집합일 때만 싣고, 목록 밖 파일이 있으면 멈춘다', async t => {
+  const { 공개사본 } = await 공개도구;
+  const 판 = 모의판(t, 공개사본);
+  for (const 이름 of ['img/extra.svg', 'audio/extra.mp3', 'audio/sub/i-1.mp3', 'notes.txt', 'data/parts/a.json', 'fonts/extra.woff2', 'app.js']) {
+    판.적기(이름, 'x');
+    assert.throws(판.만들기, e => /공개 목록에 없는 파일/.test(e.message) && e.message.includes(이름), 이름);
+    fs.rmSync(path.join(판.원본, 이름));
+  }
+  for (const 이름 of ['img/ii-1.svg', 'audio/i-1.mp3']) {
+    fs.rmSync(path.join(판.원본, 이름));
+    assert.throws(판.만들기, e => /가리킨 파일이 원본에 없습니다/.test(e.message) && e.message.includes(이름), 이름);
+    판.적기(이름, '');
+    assert.throws(판.만들기, /읽을 수 없습니다/, '빈 ' + 이름);
+    판.적기(이름, 이름);
+  }
+  for (const 값 of ['', '../secret.svg', 'img/../app.mjs', 'img/a/b.svg', '/img/i-1.svg', 'https://evil.example/a.svg', 'data/topik-i-m01.json', 'img/..', 'img\\\\i-1.svg']) {
+    판.거부('data/topik-i-m01.json', '"img/i-1.svg"', JSON.stringify(값), /바로 아래가 아닙니다/);
+  }
+  판.거부('data/topik-i-m01.json', ',"file":"audio/i-1.mp3"', '', /바로 아래가 아닙니다/);
+  // 준비되지 않은 소리는 가리키는 것으로 세지 않아, 그 파일이 남아 있으면 멈춘다
+  판.거부('data/topik-i-m01.json', '"ready"', '"pending"', /공개 목록에 없는 파일.*audio\/i-1\.mp3/);
+  const 원문 = 판.읽기('data/topik-ii-m01.json');
+  for (const 글 of ['{}', '{"items":[]}']) { 판.적기('data/topik-ii-m01.json', 글); assert.throws(판.만들기, /문항이 없습니다/); }
+  판.적기('data/topik-ii-m01.json', 원문);
+  fs.rmSync(path.join(판.원본, 'fonts/SUIT-OFL.txt'));
+  assert.throws(판.만들기, /SUIT-OFL\.txt/);
+  판.적기('fonts/SUIT-OFL.txt', 'x');
+  fs.rmSync(path.join(판.원본, 'build.json'));
+  assert.ok(판.만들기());
 });

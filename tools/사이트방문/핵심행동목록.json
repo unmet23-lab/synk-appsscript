@@ -10,5 +10,6 @@
   "/en/entertainment/artist/": ["artist_hub_en_outbound"],
   "/entertainment/contents/": ["contents_hub_outbound"],
   "/en/entertainment/contents/": ["contents_hub_en_outbound"],
-  "/world/": ["world_apply_submit"]
+  "/world/": ["world_apply_submit"],
+  "/korean/topik-mock/": ["topik_mock_complete"]
 }

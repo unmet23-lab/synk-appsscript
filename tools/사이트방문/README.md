@@ -10,6 +10,8 @@ node tools/사이트방문/모으기.js 보기
 node tools/사이트방문/모으기.js 행동보기 --경로 /korean/idioms/ [--날 YYYY-MM-DD]
 node tools/사이트방문/모으기.js 행동보기 --경로 /shift/ai-one-task/
 node tools/사이트방문/공개사본.mjs --경로 /korean/idioms/ --원본 experiences/idiom-daily --기준 .tmp/현재공개/site-visit-scope.json --출력 .tmp/관용구-공개후보
+node tools/사이트방문/공개사본.mjs --경로 /korean/topik-mock/ --원본 experiences/topik-mock/dist --기준 .tmp/현재공개/site-visit-scope.json --출력 .tmp/모의시험-공개후보
+node tools/사이트방문/행동브라우저검증.mjs --모의시험후보 .tmp/모의시험-공개후보 --방문자산 <공개 visit-count.js 사본>
 node tools/사이트방문/모으기.js 재집계 [--실행]
 node tools/사이트방문/모으기.js AI재기 [--질문 K01,B01] [--서비스 Claude,Gemini] [--시험]
 node tools/사이트방문/모으기.js 보는계정 [--받기 <번호> | --버리기]

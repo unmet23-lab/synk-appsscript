@@ -478,7 +478,7 @@ test('60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_copy만 세�
   // 다섯째 화면을 더해도 기존 네 화면의 차례는 그대로다(요약의 화면별 첫 줄이 관용구)
   assert.deepEqual(Object.keys(require('../tools/사이트방문/핵심행동목록.json')),
     [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단, '/en/diagnosis/', '/en/studio/fit/',
-      '/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/', '/world/']);
+      '/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/', '/world/', '/korean/topik-mock/']);
   const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
   const 진단방문 = { ...방문, 쪽: 맞춤진단 };
   const 진단복사 = { 판: 'action-v1', 쪽: 맞춤진단, 행동: 'boss_diagnosis_copy' };
@@ -518,7 +518,7 @@ test('영문 광고 견적과 Artist·Contents 허브 네 쪽은 측정 목록�
   const 쌍 = { '/en/studio/fit/': 'studio_fit_en_brief_copy', '/entertainment/artist/': 'artist_hub_outbound', '/en/entertainment/artist/': 'artist_hub_en_outbound',
     '/entertainment/contents/': 'contents_hub_outbound', '/en/entertainment/contents/': 'contents_hub_en_outbound' };
   const 쪽들 = Object.keys(쌍), 목록 = require('../tools/사이트방문/핵심행동목록.json');
-  assert.equal(Object.keys(목록).length, 12); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD
+  assert.equal(Object.keys(목록).length, 13); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험
   const 범위 = { version: 1, measured: ['/', 관용구, ...쪽들], excluded: [] };
   const 예 = 'private-value';
   const 행들 = [];
@@ -543,4 +543,28 @@ test('영문 광고 견적과 Artist·Contents 허브 네 쪽은 측정 목록�
   // 공개본 측정 목록에 다섯 쪽이 모두 들어 있어야 실제로 세어진다
   const 공개본 = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public/site-visit-scope.json'), 'utf8'));
   for (const 쪽 of 쪽들) assert.ok(공개본.measured.includes(쪽), 쪽);
+});
+
+test('TOPIK 모의시험은 측정 목록에 든 뒤 topik_mock_complete만 세고, 목록에 들기 전의 행과 섞은 행동은 버린다', async t => {
+  const 모의시험 = '/korean/topik-mock/';
+  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[모의시험], ['topik_mock_complete']);
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  const 시험방문 = { ...방문, 쪽: 모의시험 }, 시험완료 = { 판: 'action-v1', 쪽: 모의시험, 행동: 'topik_mock_complete' };
+  const 행들 = [줄(시험방문), 줄(시험방문, '2026-12-02T10:00:00+09:00'), 줄(시험완료),
+    줄({ ...시험완료, 행동: 'idiom_daily_complete' }), 줄({ ...시험완료, 쪽: 관용구 }), 줄({ ...시험완료, 점수: 80 })];
+  const s = await 모으기(폴더, 행들, { 범위: { version: 1, measured: ['/', 관용구, 모의시험], excluded: [] } });
+  요약쓰기(s, 자리);
+  const cli = 조회(자리, '--경로', 모의시험);
+  assert.equal(cli.status, 0);
+  assert.equal(cli.stdout.trim(), '2026-12-02 /korean/topik-mock/ 방문 2회, 핵심 행동 1건 (topik_mock_complete 1건), 전환율 50% (한국 시간 12:00:00 마감)');
+  const 전 = await 모으기(임시폴더(t), 행들);
+  assert.ok(!전.행동.화면별.some(x => x.쪽 === 모의시험 && x.날마다.some(d => d.핵심행동 > 0)));
+});
+
+test('공개 원천의 측정 목록과 사이트맵에 모의시험이 한 번씩 있고 공개사본이 내는 꼴과 같다', () => {
+  const 원천 = 이름 => fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public', 이름), 'utf8').replaceAll('\r\n', '\n');
+  const 범위 = 원천('site-visit-scope.json');
+  assert.equal(JSON.parse(범위).measured.filter(x => x === '/korean/topik-mock/').length, 1);
+  assert.equal(범위, JSON.stringify(JSON.parse(범위), null, 2) + '\n');
+  assert.equal((원천('sitemap.xml').match(/<url><loc>https:\/\/synk\.im\/korean\/topik-mock\/<\/loc><lastmod>\d{4}-\d{2}-\d{2}<\/lastmod><\/url>/g) || []).length, 1);
 });

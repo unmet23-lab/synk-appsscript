@@ -8,20 +8,21 @@ import { chromium } from 'playwright';
 import { 화면앱, 화면HTML, 행동모듈, 새출력자리, 화면규칙 } from './공개사본.mjs';
 
 const { values: 옵션 } = parseArgs({
-  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '진단후보', '유학후보', '유학원본', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
+  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '진단후보', '유학후보', '유학원본', '모의시험후보', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
 });
 const 기존시험 = Boolean(옵션.관용구후보 || 옵션.업무후보 || 옵션.업무원본);
 const 유학시험 = Boolean(옵션.유학후보 || 옵션.유학원본);
 if ((기존시험 && (!옵션.관용구후보 || Boolean(옵션.업무후보) === Boolean(옵션.업무원본))) ||
-    (옵션.유학후보 && 옵션.유학원본) || (!기존시험 && !옵션.진단후보 && !유학시험) || !옵션.방문자산) {
-  throw Error('[--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>)] [--진단후보 <광고 진단 후보 루트>] [--유학후보 <유학 확인 후보 루트> 또는 --유학원본 <experiences/study-cost-check>] --방문자산 <공개 visit-count.js 사본> [--행파일 <새 시험 JSON>]');
+    (옵션.유학후보 && 옵션.유학원본) || (!기존시험 && !옵션.진단후보 && !유학시험 && !옵션.모의시험후보) || !옵션.방문자산) {
+  throw Error('[--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>)] [--진단후보 <광고 진단 후보 루트>] [--유학후보 <유학 확인 후보 루트> 또는 --유학원본 <experiences/study-cost-check>] [--모의시험후보 <TOPIK 모의시험 후보 루트>] --방문자산 <공개 visit-count.js 사본> [--행파일 <새 시험 JSON>]');
 }
 if (기존시험) console.log(옵션.업무후보 ? 'SHIFT 공개 후보를 읽습니다.' : 'SHIFT 인계본의 행동을 임시로 시험합니다.');
 if (옵션.진단후보) console.log('광고 진단 공개 후보도 읽습니다.');
 if (유학시험) console.log(옵션.유학후보 ? '유학 확인 공개 후보를 읽습니다.' : '유학 확인 원본에 공개 사본 변환을 입혀 시험합니다.');
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 유학 = '/study-abroad/check/';
+if (옵션.모의시험후보) console.log('TOPIK 모의시험 공개 후보를 읽습니다.');
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 유학 = '/study-abroad/check/', 모의시험 = '/korean/topik-mock/';
 // 공개 후보 루트를 직접 받는 화면. 등록표(화면규칙)에 있는 화면만 받는다.
-const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보], [유학, 옵션.유학후보]]);
+const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보], [유학, 옵션.유학후보], [모의시험, 옵션.모의시험후보]]);
 const 원본루트 = new Map([[업무, 옵션.업무원본], [유학, 옵션.유학원본]]);
 for (const 쪽 of 후보루트.keys()) if (!화면규칙.has(쪽)) throw Error('등록되지 않은 화면입니다: ' + 쪽);
 const 방문js = fs.readFileSync(옵션.방문자산, 'utf8').replaceAll('\r\n', '\n');
@@ -30,7 +31,8 @@ if (!createHash('sha256').update(방문js).digest('hex').startsWith('37cff7e301e
 }
 const 행파일 = 옵션.행파일 ? 새출력자리(옵션.행파일) : null;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.json': 'application/json', '.css': 'text/css', '.woff2': 'font/woff2' };
+  '.json': 'application/json', '.css': 'text/css', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg' };
 
 // SHIFT 화면 자산이 미완성이어도 실제 복사 함수의 동작은 시험할 수 있다.
 // 누락 파일은 404로 응답한다. 이런 응답은 공개 후보 생성기의 필수 파일 검사를 대신하지 않는다.
@@ -53,13 +55,50 @@ function 화면응답(쪽, 이름) {
   return 내용;
 }
 
-async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
+// 모의시험: 영역 하나(TOPIK I 읽기 40문항)를 고르고 실전을 끝까지 풀어 결과를 연다. 결과가 열리기 전에는 행동이 0건이어야 한다.
+const 모의읽기고르기 = async page => {
+  await page.getByRole('button', { name: 'TOPIK I', exact: true }).click();
+  await page.locator('[data-key$="-reading"]').first().click();
+};
+async function 모의실전(page, 행동수) {
+  await 모의읽기고르기(page);
+  for (const 칸 of ['start', 'guide-go', 'ready-go']) await page.locator(`[data-key="${칸}"]`).click();
+  const 번호들 = (await page.locator('.desk .omr [data-key$="-0"]').evaluateAll(칸들 => 칸들.map(칸 => 칸.dataset.key))).filter(칸 => 칸.startsWith('omr-false-'));
+  assert.equal(번호들.length, 40);
+  for (const [i, 칸] of 번호들.entries()) await page.locator(`[data-key="${칸.replace(/-0$/, '-' + (i % 4))}"]`).click();
+  assert.equal(await page.locator('.desk .omr [aria-pressed="true"]').count(), 40);
+  await page.locator('[data-key="submit"]').click();
+  await page.locator('.dialog .go.small').click();
+  await page.locator('[data-key="closed-go"]').waitFor();
+  assert.equal(행동수(), 0);
+  assert.equal(await page.evaluate(() => window.행동시험완료수), 0);
+  await page.locator('[data-key="closed-go"]').click();
+  await page.locator('.result').waitFor();
+}
+// 연습 한 문제와 저장된 결과 다시 열기. 둘 다 행동을 더 보내지 않는다(부르는 쪽이 건수를 본다).
+async function 모의연습과재열람(page) {
+  await page.reload();
+  await 모의읽기고르기(page);
+  await page.locator('[data-key="last"]').click();
+  await page.locator('.result').waitFor();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await 모의읽기고르기(page);
+  await page.locator('[data-key="start-practice"]').click();
+  await page.locator('.practice .choices button').first().click();
+  while (await page.locator('[data-key="p-next"]:not([disabled])').count()) await page.locator('[data-key="p-next"]').click();
+  await page.locator('[data-key="p-again"]').waitFor();
+  await page.waitForTimeout(500);
+}
+
+// 대조: 사본의 connect-src를 원래 값('self')으로 되돌리면 같은 흐름에서 방문과 행동이 모두 0건이어야 한다.
+async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = false) {
   const context = await browser.newContext({
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
     serviceWorkers: 'block',
     ...(쪽 === 유학 ? { locale: 'ko-KR' } : {})
   });
-  const 기록들 = [], 오류들 = [];
+  const 기록들 = [], 오류들 = [], 막힌글 = [];
   try {
     await context.addInitScript(설정 => {
       Object.defineProperty(navigator, 'webdriver', { get: () => false });
@@ -86,7 +125,12 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       if (url.pathname === '/assets/v10/visit-count.js') return route.fulfill({ contentType: MIME['.js'], body: 방문js });
       const 이름 = url.pathname.slice(쪽.length) || 'index.html';
       if (!url.pathname.startsWith(쪽) || !/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/.test(이름) || 이름.includes('..')) return route.abort();
-      const body = 화면응답(쪽, 이름);
+      let body = 화면응답(쪽, 이름);
+      if (대조 && 이름 === 'index.html') {
+        const 글 = body.toString('utf8');
+        assert.equal(글.split(' https://docs.google.com;').length, 2);
+        body = 글.replace(' https://docs.google.com;', ';');
+      }
       if (body === null) {
         if (쪽 !== 업무 || 옵션.업무후보) 오류들.push('후보 파일 누락 ' + 이름);
         return route.fulfill({ status: 404, body: '' });
@@ -104,6 +148,10 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
 
     const page = await context.newPage();
     page.on('pageerror', e => 오류들.push(e.message));
+    page.on('console', m => {
+      if (/Content Security Policy/i.test(m.text())) 막힌글.push(m.text());
+      else if (쪽 === 모의시험 && m.type() === 'error' && !대조) 오류들.push(m.text());
+    });
     const 접미사 = { 정상: '', GPC: '', 내부점검: '?from=qa', 끄기: '?nocount=1' }[모드];
     await page.goto('https://synk.im' + 접속경로 + 접미사);
     const 행동수 = () => 기록들.filter(r => r.판 === 'action-v1').length;
@@ -116,7 +164,17 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       await 안정();
     };
     let 첫화면기록;
-    if (쪽 === 관용구) {
+    if (쪽 === 모의시험) {
+      await 모의실전(page, 행동수);
+      await page.waitForFunction(() => window.행동시험완료수 >= 1, null, { timeout: 10000 });
+      await 안정();
+      assert.equal(행동수(), 모드 === '정상' && !대조 ? 1 : 0);
+      첫화면기록 = [...기록들];
+      await 모의연습과재열람(page);
+      // 다시 연 쪽마다 완료 수는 0부터다. 행동 송신이 시작조차 되지 않았는지까지 본다.
+      assert.equal(await page.evaluate(() => window.행동시험완료수), 0);
+      assert.equal(행동수(), 모드 === '정상' && !대조 ? 1 : 0);
+    } else if (쪽 === 관용구) {
       for (let i = 0; i < 3; i++) {
         const 답누르기 = () => page.locator('button.pick').first().click();
         if (i === 2) await 성공확인(답누르기); else await 답누르기();
@@ -214,6 +272,13 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
     }
     await 안정();
     assert.deepEqual(오류들, []);
+    if (대조) {
+      assert.equal(기록들.length, 0);
+      assert.ok(막힌글.some(글 => 글.includes('connect-src')), '원래 connect-src가 송신을 막은 기록이 있어야 합니다');
+      console.log(접속경로, '대조(connect-src 원래 값)', '방문', 0, '핵심 행동', 0, 'CSP 위반', 막힌글.length);
+      return [];
+    }
+    assert.deepEqual(막힌글, []);
     // 오래 열린 새로고침 화면은 별도의 정상 방문이다. 행동은 두 화면 모두 확인한다.
     const 집계입력 = 첫화면기록 ?? 기록들;
     if (모드 === '정상') {
@@ -223,9 +288,11 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       const 다시들어옴 = 기록들.slice(집계입력.length).filter(r => r.기록 === '들어옴').map(r => r.쪽);
       // 새로고침한 화면(관용구)은 정상 방문 한 건을 반드시 보내야 한다. 0건이면 방문 송신이 빠진 것이다.
       // 새로고침하지 않은 화면은 첫 방문 뒤에 들어옴이 더 오면 안 된다.
-      assert.deepEqual(다시들어옴, 첫화면기록 ? [쪽] : []);
+      // 모의시험은 두 번(결과 다시 열기 · 연습) 새로 고치므로 정상 방문도 두 건이다.
+      assert.deepEqual(다시들어옴, 쪽 === 모의시험 ? [쪽, 쪽] : 첫화면기록 ? [쪽] : []);
     } else assert.equal(기록들.length, 0);
-    console.log(접속경로, 모드, '설문 요청', 기록들.length, '핵심 행동', 행동수());
+    console.log(접속경로, 모드, '설문 요청', 기록들.length, '핵심 행동', 행동수(),
+      ...(쪽 === 모의시험 ? ['첫 화면의 들어옴', 집계입력.filter(r => r.기록 === '들어옴').length, 'CSP 위반', 막힌글.length] : []));
     return [...집계입력];
   } finally { await context.close(); }
 }
@@ -234,10 +301,11 @@ const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM
   ? { executablePath: process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel: 'chrome' });
 try {
   const 기록들 = [];
-  for (const 쪽 of [...(기존시험 ? [관용구, 업무] : []), ...(옵션.진단후보 ? [진단] : []), ...(유학시험 ? [유학] : [])]) {
+  for (const 쪽 of [...(기존시험 ? [관용구, 업무] : []), ...(옵션.진단후보 ? [진단] : []), ...(유학시험 ? [유학] : []), ...(옵션.모의시험후보 ? [모의시험] : [])]) {
     for (const 모드 of ['정상', '끄기', '내부점검', 'GPC']) 기록들.push(...await 화면시험(browser, 쪽, 모드));
     // 이 재실행에서는 별칭을 대조한다. 예시 시트에는 위의 표준 주소 시험을 한 번씩만 넣는다.
     await 화면시험(browser, 쪽, '정상', 쪽 + 'index.html');
+    if (쪽 === 모의시험) await 화면시험(browser, 쪽, '정상', 쪽, true);
   }
   if (행파일) {
     const 행들 = 기록들.map((행, i) => [new Date(Date.parse('2026-12-02T10:00:00+09:00') + i * 1000).toISOString(), JSON.stringify(행)]);

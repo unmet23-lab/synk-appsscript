@@ -7,6 +7,7 @@
 - 몽글 앱의 길: Day 1~365로 한글 0에서 TOPIK 4급까지 가는 한 길이다. 튜터는 까몽과 마린이고, 손님이 튜터 성격을 골라 실력과 성향을 읽는 AI 튜터로 키운다([본질](../본질.md) ACADEMY 절, 결정 12-07 행).
 
 - [하루 세 문제 관용구](../../../experiences/idiom-daily/README.md): `synk.im/korean/idioms/`에 공개했다. 88문제이고 로그인 없이 1분 안에 끝난다. 틀린 말은 다음 날 한 번 다시 나오고, 다시 맞힌 말은 3일 뒤 다른 꼴로 한 번 더 확인한다(`recheck`, 2026-12-09 Wave 4B). 끝내면 최근 7일 도장과 브라우저 로컬 1080×1350 PNG 성취 카드 저장(서버 비전송)을 제공한다. 12월 6일부터는 문제마다 원어민 소리를 듣고 내 목소리를 녹음해 이어 들어 볼 수 있다(88문제 176개 음원).
+- [TOPIK 실전 모의시험](../../../experiences/topik-mock/README.md): 공개 자리는 `synk.im/korean/topik-mock/`다(장 `261210-ACADEMY-topik-mock-open`). 가입 없이 TOPIK I 70문항과 TOPIK II 104문항을 실제 순서와 시간으로 풀고, 틀린 문항마다 보기별 까닭을 한국어 · 영어 · 몽골어로 읽는다. 듣기 음원 62개와 성적표 카드 저장이 있다.
 - [TOPIK 문항 묶음](../../../experiences/topik-items/README.md): 직접 만든 문항과 검수 기록, 듣기 음원이 있다.
 - [TOPIK 3→4급 단원 원고](../../../experiences/topik-units/README.md): 지금은 U14 한 단원이다.
 - SYNK WORLD: 회화와 재미로 한국에 사는 유학생이 4급을 지키게 하는 자리다. [SYNK WORLD 3D 홈](../../../experiences/synk-world-home/README.md): 방 · 아바타 · 옷장 시제품의 코드와 검증 기록이다. 지금 공개된 WORLD의 첫 화면은 [앱](../../../experiences/synk-world-app/README.md)이다.
@@ -23,6 +24,7 @@
 ## 재는 길
 
 - 한국어 교육: `/korean/idioms/` · 핵심 행동 `idiom_daily_complete`(오늘 세 문제를 끝냄).
+- TOPIK 모의시험: `/korean/topik-mock/` · 핵심 행동 `topik_mock_complete`(실전을 끝까지 풀어 결과를 처음 엶).
 - AI 교육: `/shift/ai-one-task/` · 핵심 행동 `ai_one_task_copy`(요청문 복사), 실무 적용 · 출강 문의 · 솔리오 전환.
 
 ## 약점

@@ -22,6 +22,7 @@ const 유학 = '/study-abroad/check/';
 const 맞춤진단 = '/diagnosis/';
 const 영문진단 = '/en/diagnosis/';
 const 영문광고진단 = '/en/studio/fit/';
+const 모의시험 = '/korean/topik-mock/';
 // 60초 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소(rel="alternate" link의 href로만 받는다)
 const 진단대체주소 = ['https://synk.im/diagnosis/', 'https://synk.im/en/diagnosis/'];
 // 60초 광고 견적 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소
@@ -98,6 +99,18 @@ function 관용구주입(코드, 문장들) {
   return 사본;
 }
 
+// 모의시험: 실전 결과가 처음 열릴 때 한 번 불리는 markComplete() 몸의 첫머리에 송신 한 줄을 넣는다.
+// 부르는 곳이 늘거나 실전 첫 결과의 조건이 달라지면 행동을 잘못 세므로 멈춘다.
+const 모의시험완료부름 = "if (last && !ui.paused && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete();";
+function 모의시험주입(코드, 문장들) {
+  const 함수 = 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 'markComplete'), 'markComplete');
+  if (이름자리(문장들, 'markComplete').length !== 2 || 코드.split(모의시험완료부름).length !== 2) {
+    throw new Error('실전 결과를 처음 여는 자리(markComplete를 부르는 곳)가 달라졌습니다.');
+  }
+  const 자리 = 함수.body.start + 1;
+  return 코드.slice(0, 자리) + '\n  ' + 송신주입 + 코드.slice(자리);
+}
+
 // 유학 확인 화면: 공개할 generated/ 자료가 PATH 정본(experiences/path-app/)과 1바이트라도 다르면 낡은 사본이므로 막는다.
 function 유학자료검사(파일들) {
   for (const 이름 of 유학자료) {
@@ -115,6 +128,7 @@ export const 따로싣는화면 = new Set(['/world/']);
 
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // (Artist · Contents 허브 네 쪽은 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 보내므로 목록에만 있다.)
+// 앱파일(없으면 app.js) · 맨상대주소 · 객체fetch · CSP연결 · 문항파일은 그 칸을 적은 화면에만 걸린다. 칸이 없는 화면의 판정은 그대로다.
 // 필수파일의 차례가 누락 안내의 차례다. 방문필수가 참이면 원본이 visit-count.js를 직접 실어야 하고, 아니면 사본에 자동으로 넣는다.
 export const 화면규칙 = new Map([
   [관용구, {
@@ -190,6 +204,24 @@ export const 화면규칙 = new Map([
     대체주소: 광고진단대체주소,
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(memoText);', '    '),
   }],
+  // 원본은 node experiences/topik-mock/build.mjs가 지은 experiences/topik-mock/dist/다(src가 아니다).
+  [모의시험, {
+    이름: 'TOPIK 모의시험', 행동: 'topik_mock_complete', 방문필수: false,
+    앱파일: 'app.mjs',
+    필수파일: ['index.html', 'app.css', 'fonts.css', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'writing.mjs', 'card.mjs', 'og.png',
+      'brand/synk-master-white.svg', 'brand/favicon.svg', 'brand/favicon-32.png', 'brand/apple-touch-icon.png', 'vendor/world-writing-check.mjs',
+      'fonts/SUIT-Variable.woff2', 'fonts/InterTight-Variable.woff2', 'fonts/DMMono-Regular.woff2', 'fonts/DMMono-Medium.woff2',
+      'fonts/SUIT-OFL.txt', 'fonts/InterTight-OFL.txt', 'fonts/DMMono-OFL.txt', 'data/topik-i-m01.json', 'data/topik-ii-m01.json'],
+    // 그림과 소리는 시험지가 가리키는 이름과 정확히 같은 집합일 때만 싣는다. 안실음은 원본에 있어도 되지만 싣지 않는 내부 기록이다.
+    문항파일: { 자료: ['data/topik-i-m01.json', 'data/topik-ii-m01.json'], 폴더: ['img', 'audio'], 안실음: ['build.json'] },
+    // HTML이 fonts.css처럼 ./ 없이 같은 폴더를 부른다
+    맨상대주소: true,
+    // app.mjs가 시험지 주소를 const 객체에서 꺼내 부른다: fetch(EXAM_FILES[exam])
+    객체fetch: true,
+    // 방문과 행동은 설문 양식으로 보내므로 사본의 CSP connect-src 'self' 뒤에만 더한다(원본의 엄격한 값은 그대로)
+    CSP연결: 'https://docs.google.com',
+    앱주입: 모의시험주입,
+  }],
 ]);
 
 export function 규칙(쪽) {
@@ -259,6 +291,45 @@ function 묶음과쓰기(ast) {
   return { 묶음, 쓰기 };
 }
 
+// 그 이름의 식별자가 놓인 자리를 모두 모은다(선언 · 매개변수 · 속성 이름까지 글자만 같으면 센다. 덜 받는 쪽으로 틀린다).
+function 이름자리(나무, 이름, 모음 = []) {
+  if (Array.isArray(나무)) 나무.forEach(n => 이름자리(n, 이름, 모음));
+  else if (나무?.type) {
+    if (나무.type === 'Identifier' && 나무.name === 이름) 모음.push(나무);
+    for (const 자식 of Object.values(나무)) if (자식 && typeof 자식 === 'object') 이름자리(자식, 이름, 모음);
+  }
+  return 모음;
+}
+
+// fetch(이름[키])의 주소 후보. 이름이 같은 파일 맨 위에서 const로 한 번 선언된 객체 리터럴이고, 값이 모두 글자 그대로의 문자열이며,
+// 그 이름이 선언과 fetch 첫 인자 말고는 어디에도 나오지 않을 때만(다시 대입 · 가림 · 값 바꾸기 · 넘겨주기 · 내보내기가 없을 때만) 값 목록을 낸다.
+function 객체주소들(ast, 첫인자, 파일이름) {
+  if (첫인자?.type !== 'MemberExpression' || !첫인자.computed || 첫인자.optional || 첫인자.object.type !== 'Identifier') return null;
+  const 이름 = 첫인자.object.name;
+  const 거부 = 까닭 => { throw new Error(파일이름 + '의 fetch 주소 ' + 이름 + '[…]를 확정할 수 없습니다: ' + 까닭); };
+  const 선언 = ast.body.filter(n => n.type === 'VariableDeclaration').flatMap(n => n.declarations.map(항목 => ({ 종류: n.kind, 항목 })))
+    .filter(({ 항목 }) => 항목.id.type === 'Identifier' && 항목.id.name === 이름);
+  if (선언.length !== 1 || 선언[0].종류 !== 'const' || 선언[0].항목.init?.type !== 'ObjectExpression') 거부('파일 맨 위의 const 객체 하나여야 합니다.');
+  const 쓰는곳 = new Set([선언[0].항목.id]);
+  const fetch찾기 = 노드 => {
+    if (Array.isArray(노드)) { 노드.forEach(fetch찾기); return; }
+    if (!노드?.type) return;
+    const 인자 = 노드.type === 'CallExpression' && 노드.callee.type === 'Identifier' && 노드.callee.name === 'fetch' ? 노드.arguments[0] : null;
+    if (인자?.type === 'MemberExpression' && 인자.computed) 쓰는곳.add(인자.object);
+    for (const 자식 of Object.values(노드)) if (자식 && typeof 자식 === 'object') fetch찾기(자식);
+  };
+  fetch찾기(ast);
+  if (이름자리(ast, 이름).some(n => !쓰는곳.has(n))) 거부('다시 대입되거나 가려지거나 다른 곳에서도 쓰입니다.');
+  const 속성들 = 선언[0].항목.init.properties;
+  if (!속성들.length) 거부('주소가 하나도 없습니다.');
+  return 속성들.map(p => {
+    const 값 = p.type === 'Property' && p.kind === 'init' && !p.computed && !p.method && !p.shorthand &&
+      ['Literal', 'TemplateLiteral'].includes(p.value.type) ? 고정값(p.value) : undefined;
+    if (typeof 값 !== 'string' || !값) 거부('값이 모두 글자 그대로의 문자열이어야 합니다.');
+    return 값;
+  });
+}
+
 // 허용API의 모듈이 그 이름을 정확히 한 번, 주소 그대로의 문자열 const로 내보내는지 본다. 아니면 멈춘다.
 function 허용API모듈검사(파일들, 허용) {
   for (const [이름, { 모듈, 주소 }] of Object.entries(허용 || {})) {
@@ -313,7 +384,7 @@ function 허용API바인딩(ast, 파일이름, 쪽, 허용) {
   return 바인딩;
 }
 
-function 스크립트참조(노드, 이름, 확인, 부모 = null, 허용바인딩 = null) {
+function 스크립트참조(노드, 이름, 확인, 부모 = null, 허용바인딩 = null, 객체주소 = null) {
   const 전역속성 = 노드.type === 'MemberExpression' && 전역이름.has(노드.object.name);
   const 속성명 = 전역속성 && (노드.computed ? 고정값(노드.property) : 노드.property.name);
   const 속성이름자리 = !부모?.computed && (부모?.type === 'MemberExpression' && 부모.property === 노드 ||
@@ -332,14 +403,15 @@ function 스크립트참조(노드, 이름, 확인, 부모 = null, 허용바인�
   if (첫인자?.type === 'Identifier' && 허용바인딩?.has(첫인자.name)) {
     // 허용API 모듈에서 가져온, 가려지지 않은 바인딩: 그 모듈이 이 주소만 담는다는 것을 모아읽기에서 확인했다.
   } else if (노드.source || fetch참조) {
-    const 주소 = 고정값(노드.source || 첫인자);
-    if (typeof 주소 !== 'string') throw new Error(이름 + '의 import 또는 fetch 주소를 확정할 수 없습니다.');
-    확인(주소, 이름, Boolean(노드.source));
+    const 후보들 = 노드.source ? null : 객체주소?.(첫인자);
+    const 주소들 = 후보들 ?? [고정값(노드.source || 첫인자)];
+    if (주소들.some(주소 => typeof 주소 !== 'string')) throw new Error(이름 + '의 import 또는 fetch 주소를 확정할 수 없습니다.');
+    주소들.forEach(주소 => 확인(주소, 이름, Boolean(노드.source)));
   }
   for (const 자식 of Object.values(노드)) {
     if (Array.isArray(자식)) {
-      for (const 항목 of 자식) if (항목?.type) 스크립트참조(항목, 이름, 확인, 노드, 허용바인딩);
-    } else if (자식?.type) 스크립트참조(자식, 이름, 확인, 노드, 허용바인딩);
+      for (const 항목 of 자식) if (항목?.type) 스크립트참조(항목, 이름, 확인, 노드, 허용바인딩, 객체주소);
+    } else if (자식?.type) 스크립트참조(자식, 이름, 확인, 노드, 허용바인딩, 객체주소);
   }
 }
 
@@ -391,6 +463,47 @@ export function 소리폴더읽기(원본, 폴더, 파일들, 소리이름) {
   }
 }
 
+// 문항파일: 시험지(자료)의 문항이 가리키는 그림(item.media) · 준비된 소리(item.audio)와 폴더 안 파일이 정확히 같은 집합일 때만 싣는다.
+// 필수파일에도 이 집합에도 없는 파일이 원본에 있으면(안실음만 빼고) 멈춘다.
+function 문항파일읽기(원본, { 자료, 폴더, 안실음 }, 파일들) {
+  const 가리킴 = new Set();
+  const 모으기 = 값 => {
+    if (Array.isArray(값)) 값.forEach(모으기);
+    else if (값 && typeof 값 === 'object') for (const [키, v] of Object.entries(값)) { if (키 === 'file') 더하기(v); else 모으기(v); }
+  };
+  const 이름꼴 = new RegExp('^(?:' + 폴더.join('|') + ')/[A-Za-z0-9_-][A-Za-z0-9._-]*$');
+  const 더하기 = v => {
+    if (typeof v !== 'string' || !이름꼴.test(v)) throw new Error('시험지가 가리키는 파일 이름이 ' + 폴더.join(' · ') + ' 바로 아래가 아닙니다: ' + JSON.stringify(v));
+    가리킴.add(v);
+  };
+  for (const 이름 of 자료) {
+    const 문항들 = JSON.parse(파일들.get(이름).toString('utf8')).items;
+    if (!Array.isArray(문항들) || !문항들.length) throw new Error(이름 + '에 문항이 없습니다.');
+    for (const 문항 of 문항들) {
+      모으기(문항.media);
+      if (문항.audio?.status === 'ready') 더하기(문항.audio.file);
+    }
+  }
+  const 있음 = [];
+  const 훑기 = 앞 => {
+    for (const 항목 of fs.readdirSync(path.join(원본, 앞), { withFileTypes: true })) {
+      const 이름 = 앞 + 항목.name;
+      if (항목.isDirectory()) 훑기(이름 + '/'); else 있음.push(이름);
+    }
+  };
+  훑기('');
+  const 남음 = 있음.filter(n => !파일들.has(n) && !가리킴.has(n) && !안실음.includes(n));
+  if (남음.length) throw new Error('공개 목록에 없는 파일이 원본에 있습니다: ' + 남음.join(', '));
+  const 빠짐 = [...가리킴].filter(n => !있음.includes(n));
+  if (빠짐.length) throw new Error('시험지가 가리킨 파일이 원본에 없습니다: ' + 빠짐.join(', '));
+  for (const 이름 of [...가리킴].sort()) {
+    const 경로 = path.join(원본, 이름);
+    const 바이트 = fs.realpathSync(경로) === 경로 && fs.statSync(경로).isFile() ? fs.readFileSync(경로) : Buffer.alloc(0);
+    if (!바이트.length) throw new Error('공개에 필요한 파일을 읽을 수 없습니다: ' + 이름);
+    파일들.set(이름, 바이트);
+  }
+}
+
 function 모아읽기(원본, 쪽) {
   // 공개할 파일만 옮긴다. 원본의 기획, 점검 대본, 개인 파일은 사본에 섞이지 않는다.
   const 필수 = 규칙(쪽).필수파일;
@@ -406,6 +519,7 @@ function 모아읽기(원본, 쪽) {
   }
   if (없음.length) throw new Error('공개에 필요한 파일을 읽을 수 없습니다: ' + 없음.join(', '));
   for (const 폴더 of 규칙(쪽).필수폴더 || []) 소리폴더읽기(원본, 폴더, 파일들, 규칙(쪽).소리이름);
+  if (규칙(쪽).문항파일) 문항파일읽기(원본, 규칙(쪽).문항파일, 파일들);
   // 소스가 새 정적 자산을 참조하면 목록에도 함께 추가한 뒤에만 공개한다.
   const 기준주소 = new URL(쪽, 'https://synk.im');
   const 공용 = new Set(규칙(쪽).공용자산 || []);
@@ -426,7 +540,8 @@ function 모아읽기(원본, 쪽) {
   for (const [이름, 내용] of 파일들) {
     if (/\.m?js$/.test(이름)) {
       const ast = parse(내용.toString('utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
-      스크립트참조(ast, 이름, (url, 파일, 모듈) => 확인(url, 파일, 모듈, 모듈), null, 허용API바인딩(ast, 이름, 쪽, 허용));
+      스크립트참조(ast, 이름, (url, 파일, 모듈) => 확인(url, 파일, 모듈, 모듈), null, 허용API바인딩(ast, 이름, 쪽, 허용),
+        규칙(쪽).객체fetch ? 첫인자 => 객체주소들(ast, 첫인자, 이름) : null);
     }
     if (이름.endsWith('.css')) {
       // 모든 참조를 external로 남겨 @import와 url()의 경로만 읽고, 디스크나 외부에서 가져오지 않는다.
@@ -537,6 +652,24 @@ export function srcset주소들(값) {
   return 주소들;
 }
 
+// 사본의 CSP 메타에서 connect-src 'self' 한 곳에만 주소를 더한다. 메타나 지시어가 하나가 아니거나 값이 'self'가 아니면 멈춘다.
+export function 연결더하기(문서, 주소) {
+  const 메타들 = [];
+  const 모으기 = n => {
+    if (n.tagName === 'meta' && n.attrs.some(a => a.name === 'http-equiv' && a.value.trim().toLowerCase() === 'content-security-policy')) 메타들.push(n);
+    n.childNodes?.forEach(모으기);
+    if (n.content) 모으기(n.content);
+  };
+  모으기(parseHtml(문서, { sourceCodeLocationInfo: true }));
+  const 자리 = 하나(메타들, 'CSP 메타').sourceCodeLocation.attrs.content;
+  if (!자리) throw new Error('CSP 메타에 content가 없습니다.');
+  const 원문 = 문서.slice(자리.startOffset, 자리.endOffset);
+  하나([...원문.matchAll(/connect-src/gi)], 'CSP connect-src');
+  const 찾음 = 하나([...원문.matchAll(/(?<=["';]\s*)connect-src 'self'(?=\s*(?:;|"$))/g)], "CSP connect-src 'self'");
+  const 끝 = 자리.startOffset + 찾음.index + 찾음[0].length;
+  return 문서.slice(0, 끝) + ' ' + 주소 + 문서.slice(끝);
+}
+
 export function 화면HTML(문서, 파일들, 쪽) {
   const 노드들 = [], 활성노드들 = [];
   function 모으기(n, 템플릿안 = false) {
@@ -553,7 +686,11 @@ export function 화면HTML(문서, 파일들, 쪽) {
   if (스크립트.some(n => String(속성(n, 'type') || '').trim().toLowerCase() === 'importmap')) {
     throw new Error('공개 사본 HTML에는 importmap을 쓸 수 없습니다.');
   }
-  const 앱주소 = n => /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'));
+  const 화면 = 규칙(쪽);
+  // 맨상대주소 화면은 ./ 없는 같은 폴더 주소를 ./를 붙인 것과 같게 본다. /나 ..로 시작하는 주소와 프로토콜이 있는 주소는 그대로 남아 막힌다.
+  const 같은폴더 = url => 화면.맨상대주소 && !/^(?:\.{1,2}\/|[/\\?#]|[a-z][a-z0-9+.-]*:)/i.test(url) ? './' + url : url;
+  const 앱이름 = 화면.앱파일 ?? 'app.js';
+  const 앱주소 = n => /^[^?#]*(?:\?[^#]*)?$/.test(속성(n, 'src') ?? '#') && 같은폴더(속성(n, 'src')).split('?')[0] === './' + 앱이름;
   // WHATWG HTML: module 판별은 앞뒤 공백을 떼지 않는 ASCII 대소문자 무시 일치다(Chrome·Safari는 type=" module "을 건너뛴다).
   const 모듈꼴 = n => /^module$/i.test(String(속성(n,'type') ?? ''));
   const 활성앱 = 활성스크립트.filter(앱주소);
@@ -564,12 +701,12 @@ export function 화면HTML(문서, 파일들, 쪽) {
   const 방문 = 활성스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
   const 전체방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
   if (전체방문.length !== 방문.length || 방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
-  const 화면 = 규칙(쪽);
   if (화면.방문필수 && !방문.length) throw new Error(화면.이름 + ' 원본의 방문 송신 파일을 찾을 수 없습니다.');
   const 공용 = new Set(화면.공용자산 || []);
   // 공용자산은 글꼴과 그림 자리(link · img · source)에서만 받는다. script로는 싣지 못한다
-  const 자산확인 = (url, 태그 = '') => {
-    if (태그 !== 'script' && 공용.has(url)) return;
+  const 자산확인 = (적힌주소, 태그 = '') => {
+    if (태그 !== 'script' && 공용.has(적힌주소)) return;
+    const url = 같은폴더(적힌주소);
     if (!url.startsWith('./') || !파일들.has(url.slice(2).split(/[?#]/)[0])) throw new Error('공개 사본에 없는 자산: ' + url);
   };
   // rel이 canonical 하나뿐인 link의 href가 이 화면의 공식 주소와 글자 그대로 같을 때만 사본 밖 주소로 받는다
@@ -625,13 +762,15 @@ export function 공개사본({ 원본, 기준, 경로, 출력 }) {
   if (!원본거리.startsWith('..' + path.sep) && !path.isAbsolute(원본거리)) throw new Error('원본 안에는 출력할 수 없습니다.');
   const 파일들 = 모아읽기(원본폴더, 경로);
   규칙(경로).사전검사?.(파일들);
-  파일들.set('app.js', 화면앱(경로, 파일들.get('app.js').toString('utf8')));
+  const 앱이름 = 규칙(경로).앱파일 ?? 'app.js';
+  파일들.set(앱이름, 화면앱(경로, 파일들.get(앱이름).toString('utf8')));
   const 보강 = 규칙(경로).스타일보강;
   if (보강) {
     const 스타일 = 파일들.get('style.css').toString('utf8');
     if (!스타일.includes(보강)) 파일들.set('style.css', 스타일 + '\n' + 보강 + '\n');
   }
-  파일들.set('index.html', 화면HTML(파일들.get('index.html').toString('utf8'), 파일들, 경로));
+  const 원문HTML = 파일들.get('index.html').toString('utf8'), 연결 = 규칙(경로).CSP연결;
+  파일들.set('index.html', 화면HTML(연결 ? 연결더하기(원문HTML, 연결) : 원문HTML, 파일들, 경로));
   파일들.set('core-action.mjs', 행동모듈(경로));
   const 임시 = fs.mkdtempSync(path.join(부모, '.core-action-'));
   try {
