@@ -1,0 +1,85 @@
+{
+  "episode": "S2 EP.03",
+  "slug": "S2_EP03_배터리7퍼센트버티기",
+  "en_slug": "S2_EP03_Holding_Out_At_7_Percent",
+  "title_kr": "배터리 7% 버티기 대작전",
+  "title_en": "Holding Out at 7 Percent Battery",
+  "duration_sec": 26,
+  "bgm": {
+    "path": "따뜻_118.wav",
+    "start_sec": 12.0
+  },
+  "lines": [
+    {
+      "id": "L01_bito_1",
+      "char": "bito",
+      "start": 0.8,
+      "preset": "smart",
+      "tts": "잠깐만 유주야! 배터리 아직 7퍼센트 남았어! 실험 84호까지만 기록하고…",
+      "kr": "잠깐만 유주야! 배터리 아직 7% 남았어!\n실험 84호까지만 기록하고…",
+      "en": "Wait, Yuzu! I still have 7 percent!\nJust let me log Experiment 84..."
+    },
+    {
+      "id": "L02_yuzu_1",
+      "char": "yuzu",
+      "start": 7.0,
+      "preset": "normal",
+      "tts": "아이고 비토, 바이저 불빛이 벌써 반으로 줄었네요. 오늘은 여기까지예요.",
+      "kr": "아이고 비토, 바이저 불빛이 벌써\n반으로 줄었네요. 오늘은 여기까지예요.",
+      "en": "Oh Bito, your visor is already at\nhalf brightness. That's all for today."
+    },
+    {
+      "id": "L03_bito_2",
+      "char": "bito",
+      "start": 13.4,
+      "preset": "smart",
+      "tts": "어어?! 딱 3초만! 아직 6퍼센트 남았단 말이야!",
+      "kr": "어어?! 딱 3초만!\n아직 6% 남았단 말이야!",
+      "en": "Whoa! Just three more seconds!\nI still have 6 percent left!"
+    },
+    {
+      "id": "L04_bito_3",
+      "char": "bito",
+      "start": 18.4,
+      "preset": "tonedown",
+      "tts": "…유주야 담요가… 너무 따뜻해서… 반칙이야…",
+      "kr": "…유주야 담요가…\n너무 따뜻해서… 반칙이야…",
+      "en": "...Yuzu, this blanket is way too\nwarm... totally unfair..."
+    }
+  ],
+  "sfx": [
+    { "file": "bito_curious.mp3", "label": "비토 저전력 경고", "start": 0.2, "gain_db": -10.0 },
+    { "file": "yuzu_hello.mp3", "label": "유주 등장", "start": 6.4, "gain_db": -9.0 },
+    { "file": "yuzu_cozy.mp3", "label": "담요 덮기", "start": 17.0, "gain_db": -9.0 },
+    { "file": "yuzu_happy.mp3", "label": "포근 마무리", "start": 23.0, "gain_db": -10.0 }
+  ],
+  "cover": {
+    "frame_sec": 17.5,
+    "brand": "SYNK ORIGINAL 5",
+    "headline": "BATTERY AT 7%",
+    "subline": "ONE BLANKET ENDS THE DEBATE."
+  },
+  "happywan": {
+    "references": [
+      "bito_05_focused",
+      "bito_03_surprised",
+      "bito_04_sleepy",
+      "yuzu_05_boss11pm",
+      "yuzu_01_warm",
+      "yuzu_02_joy"
+    ],
+    "prompt": "Cozy evening wooden workshop desk lit by a warm desk lamp. Zero mouths on any character, pure eye and body acting. Bito (mini steel-blue astronaut with coral backpack) stands beside a tiny retro console while his ice-blue LCD eyes dim slightly with a subtle flickering low-battery glow. Yuzu (ribbed yuzu-yellow knit hooded spirit with glowing honey-gold crescent eyes and closed knit sleeves) glides calmly in from left holding a folded cream knit blanket, maintaining an unshakable warm smile. Bito takes half a step back in surprise, then Yuzu gently drapes the warm knit blanket over Bito's shoulders. After one quiet beat, Bito's LCD eyes soften into sleepy downward crescents as he plops onto the knit cushion, while Yuzu tilts happily beside a steaming cup of yuzu tea."
+  },
+  "platforms": {
+    "youtubeShorts": {
+      "title": "Fighting Bedtime at 7 Percent Battery | SYNK Original 5 #Shorts",
+      "description": "Bito insists 7 percent battery is plenty for one more experiment. Yuzu brings one warm knit blanket and wins in three seconds.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "We all have that 7 percent battery moment. Yuzu's warm blanket remains undefeated. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "tiktok": {
+      "caption": "Bito: I still have 7 percent! Yuzu: holds up one warm blanket. Instant defeat. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

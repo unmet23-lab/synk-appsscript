@@ -1,0 +1,81 @@
+{
+  "episode": "S2 EP.01",
+  "slug": "S2_EP01_원두세번조회",
+  "en_slug": "S2_EP01_Checked_Beans_Three_Times",
+  "title_kr": "솔리오 vs 노야: 원두 세 번 조회 사건",
+  "title_en": "Caught Checking the Beans Three Times",
+  "duration_sec": 28,
+  "bgm": {
+    "path": "시티팝_147.wav",
+    "start_sec": 30.0
+  },
+  "lines": [
+    {
+      "id": "L01_noya_1",
+      "char": "noya",
+      "start": 1.0,
+      "tts": "별로 관심은 없는데… 음, 패키지 마감은 나쁘지 않네.",
+      "kr": "별로 관심은 없는데…\n음, 패키지 마감은 나쁘지 않네.",
+      "en": "Not that I care, really...\nthough the matte finish is decent."
+    },
+    {
+      "id": "L02_solio_1",
+      "char": "solio",
+      "start": 6.0,
+      "tts": "노야 님, 관심 없다신 원두의 추출 데이터를 방금 세 번째 조회하셨습니다.",
+      "kr": "노야 님, 관심 없다신 원두의\n추출 데이터를 세 번째 조회하셨습니다.",
+      "en": "Noya, you just checked that coffee's\nbrew notes for the third time."
+    },
+    {
+      "id": "L03_noya_2",
+      "char": "noya",
+      "start": 12.8,
+      "tts": "어머, 솔리오 감시까지 하니? 네 계산이 내 미각을 따라오는지 채점한 거야.",
+      "kr": "어머, 솔리오 감시까지 하니?\n네 계산이 내 미각 따라오는지 채점한 거야.",
+      "en": "Oh, spying now, Solio? I'm just\ngrading your math against my taste."
+    },
+    {
+      "id": "L04_solio_2",
+      "char": "solio",
+      "start": 19.6,
+      "tts": "채점 통과 기념으로, 92도 물은 이미 내려 두었습니다.",
+      "kr": "채점 통과 기념으로,\n92도 물은 이미 내려 두었습니다.",
+      "en": "To celebrate passing inspection,\n92-degree water is already poured."
+    }
+  ],
+  "sfx": [
+    { "file": "noya_hello.mp3", "label": "노야 등장", "start": 0.2, "gain_db": -10.0 },
+    { "file": "solio_blink.mp3", "label": "솔리오 조회 알림", "start": 5.4, "gain_db": -9.0 },
+    { "file": "noya_tail.mp3", "label": "노야 꼬리 톡", "start": 12.2, "gain_db": -9.0 },
+    { "file": "solio_done.mp3", "label": "솔리오 추출 완료", "start": 19.0, "gain_db": -10.0 }
+  ],
+  "cover": {
+    "frame_sec": 6.5,
+    "brand": "SYNK ORIGINAL 5",
+    "headline": "CAUGHT CHECKING",
+    "subline": "THE BEANS THREE TIMES."
+  },
+  "happywan": {
+    "references": [
+      "noya_01_chic",
+      "noya_06_flustered",
+      "noya_02_joy",
+      "solio_01_calm",
+      "solio_06_flustered",
+      "solio_02_joy"
+    ],
+    "prompt": "Miniature handcrafted workshop shelf bathed in warm afternoon light. Zero mouths on any character, pure eye and body acting. A matte-black single-origin coffee bag sits center-left beside a brass pour-over kettle. Noya (velvet indigo cat with amber eyes and cream tail tip) sits casually looking away while flicking her tail twice, then Solio (floating satin-black sphere with 11-dot warm LED eyes) glides smoothly in from left, blinking once as a tiny warm holographic '3x' glow flickers. Noya's ears briefly dip, then she straightens the coffee bag with her tail tip; Solio tilts asymmetrically, floats 2cm higher with smiling LED arches as gentle steam curls from the kettle, and Noya closes her eyes in a slow satisfied blink."
+  },
+  "platforms": {
+    "youtubeShorts": {
+      "title": "When Your AI Catches You Checking the Coffee 3 Times | SYNK Original 5 #Shorts",
+      "description": "Noya swears she does not care about the new single-origin beans. Solio brings receipts, and 92-degree water.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Noya: Not that I care. Solio: You checked the brew notes three times. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "tiktok": {
+      "caption": "She swore she didn't care about the new coffee beans. Solio brought receipts. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

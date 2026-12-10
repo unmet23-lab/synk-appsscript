@@ -1,0 +1,82 @@
+{
+  "episode": "S2 EP.04",
+  "slug": "S2_EP04_노야선반새기기밤",
+  "en_slug": "S2_EP04_What_Noya_Plays_At_2AM",
+  "title_kr": "노야의 선반에 새 기기가 올라온 밤",
+  "title_en": "What the Coolest Cat Plays at 2 AM",
+  "duration_sec": 28,
+  "bgm": {
+    "path": "시티팝_147.wav",
+    "start_sec": 56.0
+  },
+  "lines": [
+    {
+      "id": "L01_bito_1",
+      "char": "bito",
+      "start": 0.8,
+      "preset": "smart",
+      "tts": "스캔 완료! 노야, 이 미니 턴테이블 반응 속도 0.2초라니까! 들어 봐!",
+      "kr": "스캔 완료! 노야, 이 미니 턴테이블\n반응 속도 0.2초라니까! 들어 봐!",
+      "en": "Scan complete! Noya, this mini\nturntable responds in 0.2 seconds!"
+    },
+    {
+      "id": "L02_noya_1",
+      "char": "noya",
+      "start": 6.8,
+      "tts": "어머, 꼬마 탐험가 대단하네. 그래서 내 낮잠을 깨운 보람은 있니? 충전 케이블은 두고 가.",
+      "kr": "어머, 꼬마 탐험가 대단하네.\n낮잠 깨운 보람은 있니? 케이블은 두고 가.",
+      "en": "Impressive, tiny explorer. Worth\nwaking my nap? Leave the cable though."
+    },
+    {
+      "id": "L03_noya_2",
+      "char": "noya",
+      "start": 20.8,
+      "tts": "…뭐, 밤에 잠깐 들어 봤는데 음질은 나쁘진 않더라.",
+      "kr": "…뭐, 밤에 잠깐 들어 봤는데\n음질은 나쁘진 않더라.",
+      "en": "...Well, I tested it last night.\nThe sound quality isn't terrible."
+    },
+    {
+      "id": "L04_bito_2",
+      "char": "bito",
+      "start": 24.4,
+      "preset": "smart",
+      "tts": "삐빅! 노야 합격 도장 획득! 탐험 노트 별표 다섯 개 기록 완료!",
+      "kr": "삐빅! 노야 합격 도장 획득!\n탐험 노트 별표 다섯 개 기록 완료!",
+      "en": "Beep! Noya approval unlocked!\nLogged as five stars in my notebook!"
+    }
+  ],
+  "sfx": [
+    { "file": "bito_curious.mp3", "label": "비토 턴테이블 스캔", "start": 0.2, "gain_db": -10.0 },
+    { "file": "noya_tail.mp3", "label": "노야 꼬리 탭", "start": 6.2, "gain_db": -9.0 },
+    { "file": "noya_ear.mp3", "label": "새벽 노야 귀 쫑긋", "start": 15.6, "gain_db": -8.0 },
+    { "file": "bito_jump.mp3", "label": "비토 환호 부유", "start": 24.0, "gain_db": -9.0 }
+  ],
+  "cover": {
+    "frame_sec": 16.0,
+    "brand": "SYNK ORIGINAL 5",
+    "headline": "DID NOT CARE AT 2 PM",
+    "subline": "OBSESSED BY 2 AM."
+  },
+  "happywan": {
+    "references": [
+      "bito_02_joy",
+      "bito_01_ready",
+      "noya_05_sassy",
+      "noya_01_chic",
+      "noya_02_joy"
+    ],
+    "prompt": "Wooden workshop shelf transitioning smoothly from warm afternoon sun to deep midnight moonlight and back to soft morning light without cutting the camera framing. Zero mouths on any character, pure eye and body acting. In bright daylight, Bito (mini steel-blue astronaut) proudly shows a miniature wooden turntable to Noya (midnight-indigo velvet cat with amber eyes and cream tail tip), who sits unbothered and flicks her tail twice as Bito sets down the tiny cable and leaves. Lighting smoothly deepens to quiet moonlight: Noya glances left and right, softly taps the play button with her cream tail tip, perks her pointed ears in bliss as the tiny record spins, and curls up beside it. Soft morning light rises as Bito peeks over the shelf edge; Noya opens one calm amber eye, and Bito floats 3cm upward in joyous ice-blue LCD celebration."
+  },
+  "platforms": {
+    "youtubeShorts": {
+      "title": "Unbothered at 2 PM, Obsessed at 2 AM | SYNK Original 5 #Shorts",
+      "description": "Noya acts completely uninterested in Bito's miniature turntable during the day. Then the workshop lights go out.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Classic cat energy: unbothered at 2 PM, secretly playing vinyl at 2 AM. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "tiktok": {
+      "caption": "Said she did not care at 2 PM. Caught vibing to it at 2 AM. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "episode": "S2 EP.05",
+  "slug": "S2_EP05_햇살창가딱5분만",
+  "en_slug": "S2_EP05_Five_Minutes_In_The_Sunbeam",
+  "title_kr": "햇살 창가 딱 5분만",
+  "title_en": "Just Five Minutes in the Sunbeam",
+  "duration_sec": 26,
+  "bgm": {
+    "path": "따뜻_118.wav",
+    "start_sec": 20.0
+  },
+  "lines": [
+    {
+      "id": "L01_mongle_1",
+      "char": "mongle",
+      "start": 0.8,
+      "preset": "normal",
+      "tts": "우와, 노야야! 네 꼬리 끝이 햇살 맞으니까 크림처럼 폭신해 보여! 같이 햇살 쬘래?",
+      "kr": "우와, 노야야! 꼬리 끝이 크림처럼\n폭신해 보여! 같이 햇살 쬘래?",
+      "en": "Whoa, Noya! Your tail looks like\nwarm cream in the sun! Can I join?"
+    },
+    {
+      "id": "L02_noya_1",
+      "char": "noya",
+      "start": 7.2,
+      "tts": "어머, 꼬마야 그렇게 붙으면 벨벳 결이 망가지잖아. 후후, 딱 5분만 옆자리 빌려줄게.",
+      "kr": "어머, 꼬마야 벨벳 결이 망가지잖아.\n후후, 딱 5분만 옆자리 빌려줄게.",
+      "en": "Careful, kid, you'll ruffle my\nvelvet. Fine, five minutes max."
+    },
+    {
+      "id": "L03_solio_1",
+      "char": "solio",
+      "start": 18.8,
+      "tts": "기록 확인. 노야 님의 딱 5분은 현재 42분째 갱신 중입니다.",
+      "kr": "기록 확인. 노야 님의 딱 5분은\n현재 42분째 갱신 중입니다.",
+      "en": "Log confirmed. Noya's five-minute\nlimit is now at forty-two minutes."
+    }
+  ],
+  "sfx": [
+    { "file": "mongle_hello.mp3", "label": "몽글 창가 도착", "start": 0.2, "gain_db": -10.0 },
+    { "file": "noya_tail.mp3", "label": "노야 선 긋기", "start": 6.6, "gain_db": -9.0 },
+    { "file": "mongle_happy.mp3", "label": "몽글 자리 잡기", "start": 13.0, "gain_db": -10.0 },
+    { "file": "solio_done.mp3", "label": "솔리오 42분 기록", "start": 18.2, "gain_db": -10.0 }
+  ],
+  "cover": {
+    "frame_sec": 19.2,
+    "brand": "SYNK ORIGINAL 5",
+    "headline": "FIVE MINUTES MAX",
+    "subline": "FORTY-TWO MINUTES LATER."
+  },
+  "happywan": {
+    "references": [
+      "mongle_01_curious",
+      "mongle_02_joy",
+      "mongle_04_sleepy",
+      "noya_05_sassy",
+      "noya_04_sleepy",
+      "solio_02_joy"
+    ],
+    "prompt": "Warm 3 PM golden rectangle of window sunlight resting on a handcrafted wooden sill. Zero mouths on any character, pure eye and body acting. Noya (midnight-indigo velvet cat with amber eyes and cream tail tip) sits gracefully centered in the sunbeam. Mongle (coral wool-felt spirit with matte black bead eyes) hops up from lower right carrying one tiny smooth pebble and tilts 14 degrees curiously. Noya squints coolly and gently taps a neat boundary beside her with her cream tail tip. Mongle happily scoots into the sunny edge and places the pebble beside Noya's paw. The sunbeam shadow angle slowly drifts across the wood grain to show time passing: both characters melt into peaceful sleep side by side with Noya's cream tail lightly curled around Mongle, while Solio (floating satin-black orb with smiling 11-dot LED arches) glides calmly overhead."
+  },
+  "platforms": {
+    "youtubeShorts": {
+      "title": "She Said Five Minutes Max in the Sunbeam | SYNK Original 5 #Shorts",
+      "description": "Noya agrees to share her favorite 3 PM sunbeam with Mongle for five minutes max. Forty-two minutes later, Solio checks the log.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Noya: Five minutes max. Solio: Currently at forty-two minutes and counting. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "tiktok": {
+      "caption": "Five minutes in the sunbeam turned into forty-two. Solio kept the receipt. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

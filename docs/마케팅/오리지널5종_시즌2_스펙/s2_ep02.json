@@ -1,0 +1,84 @@
+{
+  "episode": "S2 EP.02",
+  "slug": "S2_EP02_금지팻말빨간상자",
+  "en_slug": "S2_EP02_Do_Not_Press_Red_Box",
+  "title_kr": "금지 팻말 앞 3초: 빨간 상자 실험 99호",
+  "title_en": "Three Seconds Near a Do Not Press Sign",
+  "duration_sec": 28,
+  "bgm": {
+    "path": "퀴즈120_키즈파티_c10ef6f1.wav",
+    "start_sec": 4.0
+  },
+  "lines": [
+    {
+      "id": "L01_mongle_1",
+      "char": "mongle",
+      "start": 0.8,
+      "preset": "normal",
+      "tts": "우와! 비토야, 만지지 마세요가 제일 포근한 빨간색이야! 어떤 기분일까?",
+      "kr": "우와! 비토야, 만지지 마세요가\n제일 포근한 빨간색이야! 어떤 기분일까?",
+      "en": "Whoa, Bito! The Do Not Touch box\nis the coziest red! Let's peek!"
+    },
+    {
+      "id": "L02_bito_1",
+      "char": "bito",
+      "start": 6.6,
+      "preset": "smart",
+      "tts": "삐빅! 위험하니까 누르지 마? 그건 나한테 지금 실험 99호 시작하란 뜻이야!",
+      "kr": "삐빅! 위험하니까 누르지 마?\n그건 지금 실험 99호 시작하란 뜻이야!",
+      "en": "Beep! Do not press? To me, that\nmeans start Experiment 99 right now!"
+    },
+    {
+      "id": "L03_mongle_2",
+      "char": "mongle",
+      "start": 14.2,
+      "preset": "normal",
+      "tts": "우와!! 깜짝 폭신 폭탄이야! 우리 같이 다 모으자!",
+      "kr": "우와!! 깜짝 폭신 폭탄이야!\n우리 같이 다 모으자!",
+      "en": "Whoa!! It's a cozy pom-pom shower!\nLet's collect them all together!"
+    },
+    {
+      "id": "L04_solio_1",
+      "char": "solio",
+      "start": 19.8,
+      "tts": "함정이 아니라 몽글 님 생일 서프라이즈였습니다. 비토 님이 사흘 일찍 열어 주셨군요.",
+      "kr": "함정이 아니라 몽글 님 생일 선물이었습니다.\n비토 님이 사흘 일찍 열어 주셨군요.",
+      "en": "That was Mongle's birthday surprise.\nBito kindly opened it three days early."
+    }
+  ],
+  "sfx": [
+    { "file": "mongle_hello.mp3", "label": "몽글 발견", "start": 0.2, "gain_db": -10.0 },
+    { "file": "bito_curious.mp3", "label": "비토 스캔", "start": 6.0, "gain_db": -9.0 },
+    { "file": "mongle_happy.mp3", "label": "폼폼 폭신 팝", "start": 13.5, "gain_db": -9.0 },
+    { "file": "solio_done.mp3", "label": "솔리오 정리", "start": 19.2, "gain_db": -10.0 }
+  ],
+  "cover": {
+    "frame_sec": 13.8,
+    "brand": "SYNK ORIGINAL 5",
+    "headline": "DO NOT PRESS",
+    "subline": "BITO LASTED THREE SECONDS."
+  },
+  "happywan": {
+    "references": [
+      "mongle_01_curious",
+      "mongle_02_joy",
+      "bito_05_focused",
+      "bito_06_flustered",
+      "solio_05_focused",
+      "solio_02_joy"
+    ],
+    "prompt": "Warm sunlit miniature craft workbench. Zero mouths on any character, pure eye and body acting. A cozy crimson wool-felt box with a brass latch and a small handwritten 'DO NOT PRESS' sign sits center table. Mongle (coral wool-felt spirit with matte black bead eyes) bounces in from right tilting 14 degrees curiously. Hearing Mongle, Bito (mini steel-blue astronaut with coral backpack and ice-blue LCD eyes) walks in from left, visor narrowing in heroic focus, and gently taps the brass latch. The lid pops open softly, showering twenty warm coral and cream felt pom-poms gently onto both characters. Mongle bounces happily catching a pom-pom. Solio (floating satin-black sphere with 11-dot LED eyes) glides smoothly down from above while Bito freezes with asymmetrical flustered LCD eyes and one pom-pom perched on his helmet."
+  },
+  "platforms": {
+    "youtubeShorts": {
+      "title": "Never Put a Do Not Press Sign Near Bito | SYNK Original 5 #Shorts",
+      "description": "A red mystery box with a Do Not Press sign sits on the workshop table. Bito lasts exactly three seconds before launching Experiment 99.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "How long does Bito last in front of a Do Not Press sign? Three seconds flat. Good thing Solio packed pom-poms instead of alarms. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "tiktok": {
+      "caption": "Never leave a Do Not Press box anywhere near a tiny astronaut. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "episode": "S2 EP.06",
+  "slug": "S2_EP06_다섯이선반언박싱",
+  "en_slug": "S2_EP06_Five_Residents_One_Parcel",
+  "title_kr": "다섯이 한 선반에 서면 생기는 일: 공방 신제품 첫 언박싱",
+  "title_en": "Five Residents, One Mystery Parcel",
+  "duration_sec": 32,
+  "bgm": {
+    "path": "따뜻_118.wav",
+    "start_sec": 2.0
+  },
+  "lines": [
+    {
+      "id": "L01_mongle_1",
+      "char": "mongle",
+      "start": 0.8,
+      "preset": "normal",
+      "tts": "우와! 이 상자 질감 진짜 포근해! 다들 모여 봐, 우리 같이 열어 보자!",
+      "kr": "우와! 이 상자 질감 진짜 포근해!\n다들 모여 봐, 우리 같이 열어 보자!",
+      "en": "Whoa! This box feels so cozy!\nEveryone gather round, let's open it!"
+    },
+    {
+      "id": "L02_bito_1",
+      "char": "bito",
+      "start": 6.8,
+      "preset": "smart",
+      "tts": "삐빅! 360도 스캔 끝! 버튼은 딱 하나, 내가 먼저 눌러 보고 바로 중계할게!",
+      "kr": "삐빅! 360도 스캔 끝! 버튼은 딱 하나,\n내가 먼저 눌러 보고 바로 중계할게!",
+      "en": "Beep! 360 scan done! Just one\nbutton, watch me test it first!"
+    },
+    {
+      "id": "L03_noya_1",
+      "char": "noya",
+      "start": 13.6,
+      "tts": "어머, 요란한 포장엔 눈도 안 주는데… 이 빛이랑 마감은 반칙이네. 합격.",
+      "kr": "어머, 요란한 포장엔 눈도 안 주는데…\n이 빛이랑 마감은 반칙이네. 합격.",
+      "en": "I ignore flashy packaging, yet...\nthis glow and finish? Unfairly good."
+    },
+    {
+      "id": "L04_solio_1",
+      "char": "solio",
+      "start": 19.6,
+      "tts": "군더더기는 덜어내고 꼭 필요한 온기만 남겼군요. 공방 중앙 자리로 영구 배정하겠습니다.",
+      "kr": "군더더기는 빼고 꼭 필요한 온기만 남겼군요.\n공방 중앙 자리로 영구 배정하겠습니다.",
+      "en": "Zero clutter, only essential warmth.\nAssigned to our center shelf forever."
+    },
+    {
+      "id": "L05_yuzu_1",
+      "char": "yuzu",
+      "start": 25.6,
+      "preset": "normal",
+      "tts": "다섯이 같이 보니까 더 따뜻하네요. 오늘 하루도 여기서 천천히 쉬어 가요.",
+      "kr": "다섯이 같이 보니까 더 따뜻하네요.\n오늘 하루도 여기서 천천히 쉬어 가요.",
+      "en": "It feels even warmer with all five\nof us. Rest easy right here tonight."
+    }
+  ],
+  "sfx": [
+    { "file": "mongle_hello.mp3", "label": "몽글 상자 발견", "start": 0.2, "gain_db": -10.0 },
+    { "file": "bito_curious.mp3", "label": "비토 360 스캔", "start": 6.2, "gain_db": -9.0 },
+    { "file": "noya_tail.mp3", "label": "노야 합격 탭", "start": 13.0, "gain_db": -9.0 },
+    { "file": "solio_done.mp3", "label": "솔리오 영구 배정", "start": 19.0, "gain_db": -10.0 },
+    { "file": "yuzu_happy.mp3", "label": "유주 따뜻한 마감", "start": 25.0, "gain_db": -9.0 }
+  ],
+  "cover": {
+    "frame_sec": 26.5,
+    "brand": "SYNK ORIGINAL 5",
+    "headline": "FIVE RESIDENTS",
+    "subline": "ONE WARM UNBOXING."
+  },
+  "happywan": {
+    "references": [
+      "mongle_01_curious",
+      "bito_05_focused",
+      "noya_02_joy",
+      "solio_02_joy",
+      "yuzu_02_joy"
+    ],
+    "prompt": "Gallery-lit handcrafted wooden studio shelf. Zero mouths on any character, pure eye and body acting. A minimalist matte-cream ribboned box rests dead center as all five miniature workshop characters peek in from behind the wooden steps. Mongle (coral wool-felt spirit) bounces up first to touch the box with curious bead eyes. Mongle steps one pace aside as Bito (mini steel-blue astronaut) hops forward, scans the box, and presses the single subtle brass button on top: the lid lifts softly, revealing a warm minimalist amber tabletop lamp that bathes all five faces in cozy golden light. Noya (indigo velvet cat) leans closer, inspects the clean matte texture, and taps her cream tail twice in approval. Solio (floating satin-black sphere) glides smoothly above the lamp blinking smiling warm 11-dot LED arches. Yuzu (yuzu-yellow ribbed knit spirit) leans beside the warm lamp as all five gather harmoniously around the glow."
+  },
+  "platforms": {
+    "youtubeShorts": {
+      "title": "When All Five Unbox One Mystery Parcel | SYNK Original 5 #Shorts",
+      "description": "Discovery, experiment, verdict, summary, and warmth: all five workshop residents gather around one minimalist parcel for the Season 2 finale.\n\nMeet all five in the SYNK PULSE Casting Book: https://synk.im/en/pulse/casting/\nMore from SYNK PULSE: https://synk.im/en/pulse?from=youtube\n\nCrafted with AI.\n\n#SYNKOriginal5 #SYNK #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Shorts"
+    },
+    "instagramReels": {
+      "caption": "Mongle discovers, Bito tests, Noya grades, Solio summarizes, and Yuzu warms the room. Season 2 Finale. Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation #Reels"
+    },
+    "tiktok": {
+      "caption": "Five tiny personalities, one unboxing. Which one matches your style? Crafted with AI. #SYNKOriginal5 #OriginalCharacters #MiniatureAnimation #StopMotionStyle #CozyAnimation"
+    }
+  }
+}
