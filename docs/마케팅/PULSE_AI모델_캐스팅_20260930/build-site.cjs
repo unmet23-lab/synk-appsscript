@@ -60,12 +60,12 @@ const EN_NAME = {
 };
 const CLEAN_GROUPS = {
   RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
-    teaserUrl: 'https://www.youtube.com/shorts/4x502YWbNjs',
+    teaserUrl: '',
     line: '한눈에 시선을 고정하는 서울 록 스트리트 걸크러시 4인조',
     why: '아이스 백금발 냉미녀 카린, 혼혈 록 디바 레아, 칠흑 울프컷 무쌍 루이, 히피 컬리펌 주근깨 막내 보니로 구성한 걸그룹입니다. 생지 데님과 블랙 레더, 실버 메탈 리벳 포인트로 뚜렷한 네 가지 온도를 대비시킵니다.',
     look: '블랙 레더와 생지 데님, 실버 메탈 리벳, 네 가지 상반된 헤어와 무드' },
   NOCTIN: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 20%',
-    teaserUrl: 'https://www.youtube.com/shorts/4u3pyr9jSwU',
+    teaserUrl: '',
     line: '밤의 공기를 닮은 4인조 하이패션 보이그룹',
     why: '깊은 밤빛과 절제된 실루엣으로 선명한 어른미를 완성한 보이그룹입니다. 클래식한 리더 태혁부터 혼혈 비주얼 카일, 백금발 래퍼 제이든, 은테 안경 프로듀서 도하까지 하이엔드 화보와 럭셔리 캠페인에 맞춰 네 멤버의 인상을 서로 다르게 설계했습니다.',
     look: '딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더' },

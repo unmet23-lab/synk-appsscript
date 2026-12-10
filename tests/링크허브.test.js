@@ -81,9 +81,8 @@ test('확정 문구표 핵심 문구와 링크가 각 허브 HTML에 정확히 �
   assert.match(pulse, /Explore the SYNK PULSE Casting Book/);
   assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/\?from=go-pulse/);
   assert.match(pulse, /https:\/\/synk\.im\/en\/pulse\/casting\/proposal\/\?from=go-pulse/);
-  assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/4x502YWbNjs/);
-  assert.match(pulse, /https:\/\/www\.youtube\.com\/shorts\/4u3pyr9jSwU/);
-  assert.equal((pulse.match(/https:\/\/www\.youtube\.com\/shorts\/4u3pyr9jSwU/g) || []).length, 1);
+  assert.doesNotMatch(pulse, /https:\/\/www\.youtube\.com\/shorts\/4x502YWbNjs/);
+  assert.doesNotMatch(pulse, /https:\/\/www\.youtube\.com\/shorts\/4u3pyr9jSwU/);
   assert.match(pulse, /https:\/\/www\.youtube\.com\/playlist\?list=PLdG-QZFLYrW8/);
   assert.match(pulse, /Six 60fps 3D stop-motion shorts starring Mongle, Solio, Noya, Yuzu, and Bito\. Zero mouths, all eye and body acting\./);
   assert.doesNotMatch(pulse, /unbroken/);
