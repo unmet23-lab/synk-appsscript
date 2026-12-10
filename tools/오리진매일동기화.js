@@ -16,6 +16,8 @@
  *   자료 자리를 하나라도 따로 주고 --SHIFT상태를 주지 않으면 운영 SHIFT 원장을 건드리지 않고 건너뛴다(운영SHIFT보호).
  * 결과는 <공용 작업본>/.tmp/오리진/매일동기화_상태.json(git 밖)에 남긴다. 수집함 · 기각색인 · 판 · 요청.md는 고치지 않는다.
  * 자료 자리를 하나라도 따로 주면, --상태를 주지 않은 운영 상태 파일과 --장부를 주지 않은 운영 장부에 쓰지 않는다(운영상태보호 · 운영장부보호).
+ * 자료를 따로 주면서 --상태 · --장부 · --SHIFT상태를 운영 상태 파일 · 반응 장부 · SHIFT 원장(또는 그것을 가리키는 링크)으로 주면 쓰기 전에 멈춘다.
+ * SYNK_ORIGIN_SERVER_COLLECT_DIR가 운영 기본 원천 자리와 다른 자리면 자료를 따로 준 것으로 본다.
  * 쓰는 파일(상태 · 장부)과 그 잠금 파일이 읽는 자료나 서로와 겹치거나 판 · 원천 · 수집함 · docs · tools · tests 안이면 아무것도 쓰지 않고 멈춘다.
  * 따로 준 --상태 · --장부 자리에 다른 파일이 있으면 덮지 않는다.
  * 끝 코드: 0 모든 단계 정상(SHIFT 건너뜀 포함) · 1 오류 없이 하나 이상 잠김 · 2 오류나 틀린 인자.
@@ -36,7 +38,12 @@ const { 부서들 } = require('./lib/부서정의.cjs'); // 6영문 키 정본(2
 const 자료칸 = ['판', '요약', '하루', '급증', '행동목록', '걸주소', '원천', '수집함', '장부', 'SHIFT원천', 'SHIFT상태'];
 const 쓰임 = '쓰임: node tools/오리진매일동기화.js [--상태 <파일>] [--장부 <파일>] [--요약 <파일>] [--하루 <파일>] [--급증 <파일>] [--행동목록 <파일>] [--걸주소 <파일>] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--최소점수 <0..100>] [--장부미갱신] [--SHIFT원천 <폴더>] [--SHIFT상태 <폴더>] [--json]';
 
-const 기본상태 = () => path.join(공용작업본(저장소), '.tmp', '오리진', '매일동기화_상태.json');
+/** 운영 공용 작업본 뿌리. 시험은 SYNK_ORIGIN_SHARED_ROOT(SHIFT적재분류.js · 오리진판.js와 같은 환경 변수)로 모의 운영 뿌리를 준다. */
+const 공용뿌리 = () => (process.env.SYNK_ORIGIN_SHARED_ROOT?.trim() ? path.resolve(process.env.SYNK_ORIGIN_SHARED_ROOT.trim()) : 공용작업본(저장소));
+const 기본상태 = () => path.join(공용뿌리(), '.tmp', '오리진', '매일동기화_상태.json');
+const 기본장부 = () => path.join(공용뿌리(), '.tmp', '오리진', '반응장부.jsonl');
+const 기본원천 = () => path.join(공용뿌리(), '.tmp', '오리진', '수집서버');
+const 상태상대 = ['docs', '오리진', '수집함', 'shift_state'];
 
 function 인자읽기(argv) {
   const 켬 = ['장부미갱신', 'json'], 값칸 = ['상태', '최소점수', ...자료칸];
@@ -114,9 +121,55 @@ function 상태쓰기(상태, 값) {
   } finally { try { fs.unlinkSync(임시); } catch { /* 이미 옮겨졌다 */ } }
 }
 
+const 환경값 = (k) => String(process.env[k] || '').trim();
+/**
+ * 임시 판(SYNK_ORIGIN_BOARD_DIR) · 임시 수집함(SYNK_ORIGIN_INBOX_DIR)을 환경으로만 줘도 자료를 따로 받은 것으로 본다(검수 GB2).
+ * 서버 스냅샷 자리(SYNK_ORIGIN_SERVER_COLLECT_DIR)도 실제 경로가 운영 기본 원천 자리와 다르면 따로 받은 자료다(검수 GA3).
+ */
+const 환경자료줌 = () => Boolean(환경값('SYNK_ORIGIN_INBOX_DIR')) || Boolean(환경값('SYNK_ORIGIN_BOARD_DIR'))
+  || (Boolean(환경값('SYNK_ORIGIN_SERVER_COLLECT_DIR')) && RSI.정규경로(환경값('SYNK_ORIGIN_SERVER_COLLECT_DIR')) !== RSI.정규경로(기본원천()));
+/** SHIFT 단계 기준으로 SHIFT 원장 밖 자료(판 · 원천 · 수집함 등 · SHIFT원천)를 따로 받았는가. */
+const SHIFT밖자료줌 = (o) => Object.keys(o).some((k) => 자료칸.includes(k) && k !== 'SHIFT상태') || 환경자료줌();
+
+/**
+ * 보호할 운영 뿌리들: 공용뿌리()(SYNK_ORIGIN_SHARED_ROOT)와 실제 공용 작업본 둘 다(검수 GA1 · GA10).
+ * SYNK_ORIGIN_SHARED_ROOT를 모의 폴더로 줘도 실제 공용 작업본의 운영 상태 · 장부 · SHIFT 원장은 계속 막는다.
+ */
+const 중복없이 = (경로들) => [...new Map(경로들.map((p) => [RSI.정규경로(path.resolve(p)), path.resolve(p)])).values()];
+function 운영뿌리들() {
+  const 뿌리들 = [공용뿌리()];
+  try { 뿌리들.push(공용작업본(저장소)); } catch { /* 실제 공용 작업본을 못 정해도 공용뿌리는 본다 */ }
+  return 중복없이(뿌리들);
+}
+const 운영상태들 = () => 운영뿌리들().map((r) => path.join(r, '.tmp', '오리진', '매일동기화_상태.json'));
+const 운영장부들 = () => 운영뿌리들().map((r) => path.join(r, '.tmp', '오리진', '반응장부.jsonl'));
+
+/** 운영 SHIFT 원장 자리들: 운영 뿌리들 · 이 작업본의 shift_state, 뿌리마다 명시 없이 고른 기본 원장 자리(SYNK_SHIFT_STATE_DIR → 원장 있는 자리). */
+function 운영SHIFT폴더들() {
+  const 자리 = [...운영뿌리들().map((r) => path.join(r, ...상태상대)), path.join(저장소, ...상태상대)];
+  for (const r of 운영뿌리들()) {
+    try { 자리.push(require('./SHIFT적재분류.js').기본상태폴더(process.env, { 공용작업본: r })); } catch { /* 기본 자리를 못 정해도 위 자리는 본다 */ }
+  }
+  return 중복없이(자리);
+}
+
+/**
+ * 자료를 따로 받은 실행이 명시한 출력(--상태 · --장부 · --SHIFT상태)이 운영 파일 · 원장과 같거나 겹치면 쓰기 전에 멈춘다(검수 GA2).
+ * 임시 자료로 만든 결과가 운영 상태 · 반응 장부 · SHIFT 원장을 덮지 않게 한다.
+ */
+function 운영출력막기(o, 자료줌) {
+  const 장부밖자료줌 = 자료칸.some((k) => k !== '장부' && o[k]) || 환경자료줌();
+  if (자료줌 && o.상태 && 운영상태들().some((f) => 겹침(path.resolve(o.상태), f))) throw new RSI.RSI오류('자료를 따로 받았는데 --상태가 운영 상태 파일과 겹친다(운영 상태를 임시 자료로 덮지 않게 멈췄다)');
+  if (장부밖자료줌 && o.장부 && 운영장부들().some((f) => 겹침(path.resolve(o.장부), f))) throw new RSI.RSI오류('자료를 따로 받았는데 --장부가 운영 반응 장부와 겹친다(운영 장부를 임시 자료로 덮지 않게 멈췄다)');
+  if (SHIFT밖자료줌(o) && o.SHIFT상태) {
+    const 든 = 운영SHIFT폴더들().find((d) => 겹침(path.resolve(o.SHIFT상태), path.resolve(d)));
+    if (든) throw new RSI.RSI오류('자료를 따로 받았는데 --SHIFT상태가 운영 SHIFT 원장 자리와 겹친다(운영 SHIFT 원장을 임시 자료로 덮지 않게 멈췄다)');
+  }
+}
+
 /** 쓸 자리를 정하고, 읽는 자료를 덮을 자리면 멈춘다. */
 function 자리정하기(o) {
-  const 공용 = 공용작업본(저장소);
+  const 공용 = 공용뿌리();
   const 방문폴더 = process.env.SYNK_SITE_VISITS_LEDGER || path.join(공용, '.tmp', '사이트방문');
   const 파일들 = {
     요약: o.요약 || 요약도구.요약자리(), 하루: o.하루 || path.join(방문폴더, '하루.jsonl'), 급증: o.급증 || path.join(방문폴더, '급증.json'),
@@ -128,10 +181,11 @@ function 자리정하기(o) {
     ...[o.수집함, process.env.SYNK_ORIGIN_INBOX_DIR].filter(Boolean).map((d) => ['수집함', d]),
     ...[저장소, 공용].flatMap((뿌리) => [path.join('docs', '오리진', '판'), path.join('docs', '오리진', '수집함'), 'docs', 'tools', 'tests'].map((d) => [d, path.join(뿌리, d)])),
   ];
-  const 자료줌 = 자료칸.some((k) => o[k]) || Boolean(process.env.SYNK_ORIGIN_INBOX_DIR);
+  const 자료줌 = 자료칸.some((k) => o[k]) || 환경자료줌();
+  운영출력막기(o, 자료줌);
   const 운영상태보호 = 자료줌 && !o.상태;
   const 운영장부보호 = 자료줌 && !o.장부;
-  const 장부 = path.resolve(o.장부 || path.join(공용, '.tmp', '오리진', '반응장부.jsonl'));
+  const 장부 = path.resolve(o.장부 || 기본장부());
   const 상태 = 운영상태보호 ? null : path.resolve(o.상태 || 기본상태());
   const 쓸것 = (상태 ? [['상태', 상태], ['장부', 장부]] : [['장부', 장부]]).flatMap(([이름, f]) => [[이름, f], [`${이름} 잠금`, `${f}.lock`]]);
   for (const [이름, f] of 쓸것) {
@@ -149,7 +203,7 @@ function 자리정하기(o) {
   const 장부st = fs.statSync(장부, { throwIfNoEntry: false });
   if (장부st && o.장부 && !반응판정.줄읽기(장부).줄들.some(반응판정.장부줄인가)) throw new RSI.RSI오류(`반응 장부가 아닌 파일이라 덮지 않았다: ${path.basename(장부)}`);
   if (상태) 상태파일확인(상태);
-  return { 운영상태보호, 운영장부보호, 상태, 요약: path.resolve(파일들.요약) };
+  return { 운영상태보호, 운영장부보호, 상태, 장부, 요약: path.resolve(파일들.요약) };
 }
 
 const 고름 = (o, 칸들) => Object.fromEntries(칸들.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
@@ -159,7 +213,8 @@ function 반응단계(o, 지금ms, 자리) {
   try {
     // 파일이 아직 없는 것(첫 실행)은 정상이고, 있는데 손상되었거나 필수 칸이 빠진 것은 오류다. 한 번만 읽어 판정에 그대로 넘긴다.
     const 요약값 = 요약읽기확인(자리.요약, Boolean(o.요약));
-    const r = 반응판정.판정하기({ ...고름(o, ['판', '요약', '하루', '장부', '급증', '행동목록', '걸주소', '장부미갱신']), ...(자리.운영장부보호 ? { 장부미갱신: true } : {}), 요약값, 현재ms: 지금ms, 초안: true });
+    // 장부는 자리정하기가 검사한 바로 그 자리를 넘긴다(검사한 자리와 쓰는 자리가 갈라지지 않게).
+    const r = 반응판정.판정하기({ ...고름(o, ['판', '요약', '하루', '급증', '행동목록', '걸주소', '장부미갱신']), ...(자리.장부 ? { 장부: 자리.장부 } : {}), ...(자리.운영장부보호 ? { 장부미갱신: true } : {}), 요약값, 현재ms: 지금ms, 초안: true });
     const 판정별건수 = {};
     for (const x of r.결과) 판정별건수[x.판정] = (판정별건수[x.판정] || 0) + 1;
     return { 상태: '정상', 날: r.날, 요약읽음: r.요약읽음, 급증: r.급증, 장부줄: r.장부줄, 운영장부보호: 자리.운영장부보호, 깨진줄: r.깨진줄, 판정별건수, 장수: r.결과.length };
@@ -169,6 +224,8 @@ function 반응단계(o, 지금ms, 자리) {
 async function 수집단계(o, 지금ms) {
   try {
     for (const k of ['원천', '수집함']) if (o[k] && !fs.existsSync(path.resolve(o[k]))) throw new RSI.RSI오류(`--${k}의 자리가 없다`);
+    // 환경으로 준 수집함 자리가 없으면 빈 자료로 오판하지 않고 멈춘다(검수 GB8).
+    if (!o.수집함 && process.env.SYNK_ORIGIN_INBOX_DIR && !fs.existsSync(path.resolve(process.env.SYNK_ORIGIN_INBOX_DIR))) throw new RSI.RSI오류('SYNK_ORIGIN_INBOX_DIR의 자리가 없다');
     const 자리 = { ...(process.env.SYNK_ORIGIN_INBOX_DIR ? { 수집함: process.env.SYNK_ORIGIN_INBOX_DIR } : {}), ...고름(o, ['원천', '수집함']), 판: 판.판폴더({ 폴더: o.판 }) };
     let r, s;
     // 두 번 읽는 사이에 새 스냅샷이 들어오면 한 번 더 읽고, 그래도 다르면 다른 시점을 섞지 않는다.
@@ -197,14 +254,22 @@ async function 수집단계(o, 지금ms) {
 async function SHIFT단계(o, 지금ms) {
   const 날 = RSI.한국날(지금ms);
   try {
-    if ((Object.keys(o).some((k) => 자료칸.includes(k) && !k.startsWith('SHIFT')) || Boolean(process.env.SYNK_ORIGIN_INBOX_DIR)) && !o.SHIFT상태) {
-      return { 상태: '건너뜀', 까닭: '자료 자리를 따로 받았고 --SHIFT상태가 없어 운영 SHIFT 원장을 건드리지 않았다', 적재: 0, 점검: 0 };
-    }
     const 적재 = require('./SHIFT적재분류.js');
     const 만기 = require('./SHIFT만기추적.js');
-    // 원장 자리: --SHIFT상태 > SHIFT적재분류.js의 단일 정본 기본상태폴더(SYNK_SHIFT_STATE_DIR → 원장 있는 자리 → 공용 작업본)
+    // 최종 자리를 먼저 정한다. 원장 자리: --SHIFT상태 > SHIFT적재분류.js의 단일 정본 기본상태폴더(SYNK_SHIFT_STATE_DIR → 원장 있는 자리 → 공용 작업본)
     const 상태폴더 = 적재.기본상태폴더(process.env, { 상태폴더: o.SHIFT상태 || null });
-    const 원천뿌리 = o.SHIFT원천 ? path.resolve(o.SHIFT원천) : path.join(공용작업본(저장소), '.tmp', '수집', '오리진');
+    const 원천뿌리 = o.SHIFT원천 ? path.resolve(o.SHIFT원천) : path.join(공용뿌리(), '.tmp', '수집', '오리진');
+    // 운영과 다른 자료를 쓰는 실행인가(검수 Fable P1-1 · P1-2): 인자 유무가 아니라 최종 원천 자리로 판정한다.
+    // --SHIFT원천만 줬거나 SYNK_ORIGIN_SHARED_ROOT만 모의 뿌리로 줘도 원천이 실제 운영 원천 뿌리와 다르면 다른 자료다.
+    let 실제운영SHIFT원천뿌리 = null;
+    try { 실제운영SHIFT원천뿌리 = path.join(공용작업본(저장소), '.tmp', '수집', '오리진'); } catch { /* 못 정하면 다른 자료로 본다 */ }
+    // --SHIFT원천은 인자 유무가 아니라 바로 뒤의 실제 경로 비교로 판정한다(검수 GA1: 운영 원천을 명시해도 정상 적재).
+    const 다른자료 = 자료칸.some((k) => k !== 'SHIFT상태' && k !== 'SHIFT원천' && o[k]) || 환경자료줌() || !실제운영SHIFT원천뿌리 || !같은파일(원천뿌리, 실제운영SHIFT원천뿌리);
+    if (다른자료 && 운영SHIFT폴더들().some((d) => 겹침(상태폴더, path.resolve(d)))) {
+      // --SHIFT상태를 명시했으면 오류로 멈추고, 기본값으로 골라진 자리면 운영 원장을 열지도 쓰지도 않고 건너뛴다.
+      if (o.SHIFT상태) throw new RSI.RSI오류('자료를 따로 받았는데 --SHIFT상태가 운영 SHIFT 원장 자리와 겹친다(운영 SHIFT 원장을 임시 자료로 덮지 않게 멈췄다)');
+      return { 상태: '건너뜀', 까닭: '운영과 다른 자료를 쓰는 실행이라 운영 SHIFT 원장을 건드리지 않았다(--SHIFT상태로 임시 원장 자리를 주라)', 적재: 0, 점검: 0 };
+    }
     const 결과 = { 상태: '정상', 날, 적재: 0, 적재요약: null, 적재파일: [], 점검: 0, 관측대기: 0, 재개후보: 0, TTL만료: 0, 재심: 0, rsi: false, 까닭: [] };
     const 옛기록 = 적재.json읽기(path.join(상태폴더, '적재기록.json'), {}) || {};
     const 합 = (a, b) => Object.fromEntries(Object.keys(b).map((k) => [k, (a?.[k] || 0) + (b[k] || 0)]));

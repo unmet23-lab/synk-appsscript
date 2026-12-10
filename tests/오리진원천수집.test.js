@@ -830,6 +830,94 @@ test('저장소 안에 아무것도 쓰지 않는다: 기본 저장 자리는 �
   } finally { fs.rmSync(집, { recursive: true, force: true }); 가짜.치우기(); }
 });
 
+test('[검수 GB3] 시험 문서 뿌리만 주고 임시 저장 자리를 주지 않으면 운영 저장 자리에 쓰지 않고 멈춘다', async () => {
+  const 가짜 = 가짜문서({ 수집함: {} });
+  try {
+    const 환경 = { ...process.env, SYNK_ORIGIN_DOC_ROOT: 가짜.문서뿌리 };
+    delete 환경.SYNK_COLLECT_DIR;
+    const r = spawnSync(process.execPath, [path.join(뿌리, 'tools', '수집', '오리진원천수집.js'), 'LAB', '--마른'], { cwd: 뿌리, encoding: 'utf8', env: 환경, timeout: 60_000 });
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stderr, /운영 기본 자리라 멈췄다/);
+    assert.equal(JSON.parse(r.stdout.trim().split(/\r?\n/).pop()).결과, '오류');
+    // main을 직접 불러 운영 기본 자리를 저장 자리로 명시해도 거절한다
+    const 운영자리 = path.join(공용작업본(뿌리), '.tmp', '수집', '오리진');
+    await assert.rejects(수.main(['LAB', '--마른'], { 문서뿌리: 가짜.문서뿌리, 저장뿌리: 운영자리, 찍기: () => {} }), /운영 기본 자리라 멈췄다/);
+    // 저장소 뿌리를 문서 뿌리로 쓰는 운영 경로는 그대로 돈다
+    await assert.doesNotReject(수.main(['LAB', '--마른'], { 문서뿌리: 뿌리, 저장뿌리: 가짜.저장뿌리, 찍기: () => {} }));
+  } finally { 가짜.치우기(); }
+});
+
+test('[검수 GA1 · GA6] 외부 문서 뿌리 + 모의 운영 저장 자리(정션 · 겹침 포함)는 --마른 없이도 부르기 전에 거절하고 기존 파일을 보존한다', async () => {
+  const 가짜 = 가짜문서({ 수집함: {} });
+  try {
+    // 실제 운영 자리 대신 임시 폴더 안의 모의 운영 저장 자리를 주입한다(운영 경로는 읽지도 쓰지도 않는다).
+    const 모의운영 = path.join(가짜.집, '운영', '.tmp', '수집', '오리진');
+    fs.mkdirSync(path.join(모의운영, 날짜), { recursive: true });
+    fs.writeFileSync(path.join(모의운영, 날짜, 'LAB_줄.jsonl'), `${줄({ 제목: '운영 원본' })}
+`);
+    fs.writeFileSync(path.join(모의운영, 날짜, 'SHIFT_줄.jsonl'), `${줄({ 제목: '운영 SHIFT' })}
+`);
+    const 정션 = path.join(가짜.집, '운영가리킴');
+    fs.symlinkSync(모의운영, 정션, 'junction');
+    const 정션안 = path.join(가짜.집, '운영위가리킴');
+    fs.symlinkSync(path.dirname(모의운영), 정션안, 'junction');
+    const 앞 = 찍어두기(모의운영);
+    const 부름 = [];
+    const 가짜부르기 = (이름) => async () => { 부름.push(이름); return { 상태: '받음', 본문: 줄({ 제목: '시험 줄', 출처: 'https://example.com/a' }) }; };
+    const 열기 = async () => { 부름.push('열기'); return { 확인: '열림' }; };
+    for (const [이름, 저장뿌리] of [
+      ['운영 자리 그대로', 모의운영],
+      ['운영 자리를 가리키는 정션', 정션],
+      ['운영 자리 위를 가리키는 정션 아래', path.join(정션안, '오리진')],
+      ['운영 자리 안', path.join(모의운영, '하위')],
+      ['운영 자리를 품은 위 폴더', path.dirname(모의운영)],
+      ['정션 대소문자 바꿈', process.platform === 'win32' ? 정션.toUpperCase() : 정션],
+    ]) {
+      for (const argv of [['LAB'], ['LAB', '--다시'], ['SHIFT', '--다시']]) {
+        await assert.rejects(
+          수.main(argv, { 문서뿌리: 가짜.문서뿌리, 저장뿌리, 운영저장뿌리: 모의운영, 지금, 찍기: () => {}, 부르기: { SOL: 가짜부르기('SOL'), 카본: 가짜부르기('카본') }, 열기 }),
+          /운영 기본 자리라 멈췄다/, `${이름} ${argv.join(' ')}이 거절되지 않았다`,
+        );
+      }
+    }
+    assert.deepEqual(부름, [], '거절 전에 담당이나 주소 열기를 불렀다');
+    assert.deepEqual(찍어두기(모의운영), 앞, '모의 운영 자리의 기존 파일이 바뀌었다');
+    // 겹치지 않는 임시 저장 자리는 그대로 돈다(가짜 실행기로 실제 수집 경로까지)
+    const 코드 = await 수.main(['LAB'], { 문서뿌리: 가짜.문서뿌리, 저장뿌리: 가짜.저장뿌리, 운영저장뿌리: 모의운영, 지금, 찍기: () => {}, 부르기: { SOL: 가짜부르기('SOL'), 카본: 가짜부르기('카본') }, 열기 });
+    assert.equal(typeof 코드, 'number');
+    assert.ok(fs.existsSync(path.join(가짜.저장뿌리, 날짜, 'LAB_요청문.txt')), '임시 저장 자리에 쓰지 않았다');
+    assert.deepEqual(찍어두기(모의운영), 앞);
+  } finally { 가짜.치우기(); }
+});
+
+test('[검수 GA2] 독립 임시 저장 뿌리 안의 오늘 날짜 폴더만 운영 같은 날 폴더를 가리키는 정션이면 --마른 없이도 부르기 전에 거절하고 기존 회차를 보존한다', async () => {
+  const 가짜 = 가짜문서({ 수집함: {} });
+  try {
+    const 모의운영 = path.join(가짜.집, '운영', '.tmp', '수집', '오리진');
+    fs.mkdirSync(path.join(모의운영, 날짜), { recursive: true });
+    fs.writeFileSync(path.join(모의운영, 날짜, 'LAB_줄.jsonl'), `${줄({ 제목: '운영 원본' })}\n`);
+    fs.writeFileSync(path.join(모의운영, 날짜, 'LAB_버림.jsonl'), `${JSON.stringify({ 까닭: '운영 버림' })}\n`);
+    fs.writeFileSync(path.join(모의운영, 날짜, 'SHIFT_줄.jsonl'), `${줄({ 제목: '운영 SHIFT' })}\n`);
+    const 임시뿌리 = path.join(가짜.집, '독립저장');
+    fs.mkdirSync(임시뿌리, { recursive: true });
+    fs.symlinkSync(path.join(모의운영, 날짜), path.join(임시뿌리, 날짜), 'junction');
+    const 앞 = 찍어두기(모의운영);
+    const 부름 = [];
+    const 가짜부르기 = (이름) => async () => { 부름.push(이름); return { 상태: '받음', 본문: 줄({ 제목: '시험 줄', 출처: 'https://example.com/a' }) }; };
+    const 열기 = async () => { 부름.push('열기'); return { 확인: '열림' }; };
+    for (const 문서뿌리 of [가짜.문서뿌리, 뿌리]) {
+      for (const argv of [['LAB'], ['LAB', '--다시'], ['SHIFT', '--다시']]) {
+        await assert.rejects(
+          수.main(argv, { 문서뿌리, 저장뿌리: 임시뿌리, 운영저장뿌리: 모의운영, 지금, 찍기: () => {}, 부르기: { SOL: 가짜부르기('SOL'), 카본: 가짜부르기('카본') }, 열기 }),
+          /날짜 폴더.*운영 저장 자리/, `${argv.join(' ')}(${문서뿌리 === 뿌리 ? '저장소' : '외부'} 문서 뿌리)이 거절되지 않았다`,
+        );
+      }
+    }
+    assert.deepEqual(부름, [], '거절 전에 담당이나 주소 열기를 불렀다');
+    assert.deepEqual(찍어두기(모의운영), 앞, '모의 운영 회차 파일이 바뀌었다');
+  } finally { 가짜.치우기(); }
+});
+
 /* ── Wave 1 호환 브리지(2026-12-07): 본질이 6영문 키 절로 바뀐 뒤에도 옛 4키가 그대로 돈다 ── */
 
 const 새본질문서 = `# 2줄기 본질

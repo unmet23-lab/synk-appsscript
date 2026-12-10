@@ -158,6 +158,24 @@ test('운영 보호: 자료를 하나라도 따로 주면, 자리를 주지 않�
     assert.equal(지문(동기.기본상태()), 앞);
     assert.equal(지문(운영장부), 앞장부);
   }
+  // [검수 GB2] 환경 변수로 임시 판(SYNK_ORIGIN_BOARD_DIR)만 줘도 운영 상태 · 장부 · SHIFT 원장을 보호한다
+  {
+    const rBoard = s.부름에({ SYNK_ORIGIN_BOARD_DIR: s.p('판'), SYNK_ORIGIN_INBOX_DIR: '' }, '--json');
+    assert.notEqual(rBoard.stdout, '', rBoard.stderr);
+    const vBoard = JSON.parse(rBoard.stdout);
+    assert.deepEqual([vBoard.운영상태보호, vBoard.상태파일, vBoard.반응.운영장부보호, vBoard.shift.상태], [true, null, true, '건너뜀'], vBoard.반응.오류);
+    assert.equal(지문(동기.기본상태()), 앞);
+    assert.equal(지문(운영장부), 앞장부);
+  }
+  // [검수 GB8] 환경 변수로 준 수집함 자리가 없으면 빈 자료로 오판하지 않고 수집 단계를 오류로 멈춘다
+  {
+    const rMissing = s.부름에({ ...기본자리, SYNK_ORIGIN_INBOX_DIR: s.p('없는수집함') }, '--json');
+    assert.equal(rMissing.status, 2, rMissing.stderr);
+    const vMissing = JSON.parse(rMissing.stdout);
+    assert.equal(vMissing.수집.상태, '오류');
+    assert.match(vMissing.수집.오류, /SYNK_ORIGIN_INBOX_DIR의 자리가 없다/);
+    assert.equal(지문(동기.기본상태()), 앞);
+  }
   const r = s.부름(...s.자료);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /운영 상태 파일에 쓰지 않았다/);
@@ -166,6 +184,104 @@ test('운영 보호: 자료를 하나라도 따로 주면, 자리를 주지 않�
   assert.equal(s.부름(...s.자료, '--상태', s.p('출력', '상태.json')).status, 0);
   assert.deepEqual([s.상태().운영상태보호, s.상태().반응.운영장부보호, s.상태().반응.장부줄], [false, true, null]);
   assert.equal(지문(운영장부), 앞장부);
+});
+
+/** 모의 운영 뿌리(SYNK_ORIGIN_SHARED_ROOT) — 운영 상태 · 반응 장부 · SHIFT 원장 자리를 임시 폴더에 꾸민다(실제 운영 경로는 건드리지 않는다). */
+function 모의운영(s) {
+  const 뿌리 = s.p('운영뿌리');
+  const 오리진 = path.join(뿌리, '.tmp', '오리진');
+  const SHIFT = path.join(뿌리, 'docs', '오리진', '수집함', 'shift_state');
+  fs.mkdirSync(오리진, { recursive: true });
+  fs.mkdirSync(SHIFT, { recursive: true });
+  const 상태 = path.join(오리진, '매일동기화_상태.json'), 장부 = path.join(오리진, '반응장부.jsonl');
+  fs.writeFileSync(상태, `${JSON.stringify({ 판: 1, 실행때: '2026-12-01T00:00:00.000Z', 운영상태보호: false })}
+`);
+  fs.writeFileSync(장부, '');
+  fs.writeFileSync(path.join(SHIFT, 'shift_state.sqlite'), '운영 원장 자리');
+  const 정션 = s.p('운영가리킴');
+  fs.symlinkSync(오리진, 정션, 'junction');
+  const SHIFT정션 = s.p('SHIFT가리킴');
+  fs.symlinkSync(SHIFT, SHIFT정션, 'junction');
+  return { 뿌리, 오리진, SHIFT, 상태, 장부, 정션, SHIFT정션, 찍기: () => 폴더해시(뿌리) };
+}
+
+test('[검수 GA2] 임시 자료를 주면서 --상태 · --장부 · --SHIFT상태를 운영 파일 · 원장(또는 그것을 가리키는 정션)으로 주면 쓰기 전에 멈춘다', (t) => {
+  const s = 준비(t);
+  const 운 = 모의운영(s);
+  const 앞 = 운.찍기(), 앞실제 = 지문(동기.기본상태());
+  const 환경 = { SYNK_ORIGIN_SHARED_ROOT: 운.뿌리, SYNK_ORIGIN_BOARD_DIR: s.p('판'), SYNK_ORIGIN_INBOX_DIR: s.p('수집함') };
+  const 임시상태 = ['--상태', s.p('출력', '상태.json')], 임시장부 = ['--장부', s.p('출력', '장부.jsonl')];
+  const 경우 = [
+    ['환경 판 + --상태 운영', 환경, ['--상태', 운.상태], /운영 상태 파일과 겹친다/],
+    ['환경 판 + --상태 정션', 환경, ['--상태', path.join(운.정션, '매일동기화_상태.json')], /운영 상태 파일과 겹친다/],
+    ['--판 + --상태 운영 폴더', { SYNK_ORIGIN_SHARED_ROOT: 운.뿌리 }, ['--판', s.p('판'), '--수집함', s.p('수집함'), '--상태', 운.상태], /운영 상태 파일과 겹친다/],
+    ['환경 판 + --장부 운영', 환경, [...임시상태, '--장부', 운.장부], /운영 반응 장부와 겹친다/],
+    ['--판 + --장부 정션', { SYNK_ORIGIN_SHARED_ROOT: 운.뿌리 }, ['--판', s.p('판'), '--수집함', s.p('수집함'), ...임시상태, '--장부', path.join(운.정션, '반응장부.jsonl')], /운영 반응 장부와 겹친다/],
+    ['환경 판 + --SHIFT상태 운영', 환경, [...임시상태, ...임시장부, '--SHIFT상태', 운.SHIFT], /운영 SHIFT 원장 자리와 겹친다/],
+    ['--판 + --SHIFT상태 정션', { SYNK_ORIGIN_SHARED_ROOT: 운.뿌리 }, ['--판', s.p('판'), '--수집함', s.p('수집함'), ...임시상태, ...임시장부, '--SHIFT상태', 운.SHIFT정션], /운영 SHIFT 원장 자리와 겹친다/],
+    ['--SHIFT원천 + --SHIFT상태 운영 안', { SYNK_ORIGIN_SHARED_ROOT: 운.뿌리, SYNK_ORIGIN_BOARD_DIR: '', SYNK_ORIGIN_INBOX_DIR: '' }, [...임시상태, ...임시장부, '--SHIFT원천', s.p('shift원천'), '--SHIFT상태', path.join(운.SHIFT, '하위')], /운영 SHIFT 원장 자리와 겹친다/],
+  ];
+  for (const [이름, 더할환경, 인자, 글] of 경우) {
+    const r = s.부름에(더할환경, ...인자, '--json');
+    assert.equal(r.status, 2, `${이름}: ${r.stdout}`);
+    assert.equal(r.stdout, '', `${이름}: 쓰기 전에 멈추지 않았다`);
+    assert.match(r.stderr, 글, 이름);
+    assert.deepEqual(운.찍기(), 앞, `${이름}: 모의 운영 자리가 바뀌었다`);
+    assert.ok(!fs.existsSync(s.p('출력', '상태.json')) && !fs.existsSync(s.p('출력', '장부.jsonl')), `${이름}: 임시 출력을 썼다`);
+  }
+  assert.equal(지문(동기.기본상태()), 앞실제);
+  // SHIFT단계를 바로 불러도 운영 원장 자리면 원장을 열기 전에 오류다(이 부름 동안만 모의 운영 뿌리를 환경에 준다)
+  const 옛뿌리 = process.env.SYNK_ORIGIN_SHARED_ROOT;
+  process.env.SYNK_ORIGIN_SHARED_ROOT = 운.뿌리;
+  t.after(() => { if (옛뿌리 === undefined) delete process.env.SYNK_ORIGIN_SHARED_ROOT; else process.env.SYNK_ORIGIN_SHARED_ROOT = 옛뿌리; });
+  return 동기.SHIFT단계({ 판: s.p('판'), SHIFT원천: s.p('shift원천'), SHIFT상태: 운.SHIFT정션 }, 지금).then((x) => {
+    assert.equal(x.상태, '오류');
+    assert.match(x.오류, /운영 SHIFT 원장 자리와 겹친다/);
+    assert.deepEqual(운.찍기(), 앞);
+  });
+});
+
+test('[검수 GA3] SYNK_ORIGIN_SERVER_COLLECT_DIR만 임시 스냅샷 자리로 줘도 운영 상태 · 장부 · SHIFT를 보호한다', (t) => {
+  const s = 준비(t);
+  const 운 = 모의운영(s);
+  const 앞 = 운.찍기(), 앞실제 = 지문(동기.기본상태());
+  // 판 · 수집함 환경을 비우고(저장소 문서는 읽기만 한다) 인자 없이, 원천만 환경으로 준다
+  const r = s.부름에({ SYNK_ORIGIN_SHARED_ROOT: 운.뿌리, SYNK_ORIGIN_BOARD_DIR: '', SYNK_ORIGIN_INBOX_DIR: '', SYNK_ORIGIN_SERVER_COLLECT_DIR: s.p('원천') }, '--json');
+  assert.notEqual(r.stdout, '', r.stderr);
+  const v = JSON.parse(r.stdout);
+  assert.deepEqual([v.운영상태보호, v.상태파일, v.반응.운영장부보호, v.shift.상태], [true, null, true, '건너뜀'], r.stderr);
+  assert.deepEqual(운.찍기(), 앞, '모의 운영 상태 · 장부 · SHIFT 원장이 바뀌었다');
+  assert.equal(지문(동기.기본상태()), 앞실제);
+  // 공백만 준 환경 변수는 따로 준 자료가 아니다
+  const 공백 = s.부름에({ SYNK_ORIGIN_SHARED_ROOT: 운.뿌리, SYNK_ORIGIN_SERVER_COLLECT_DIR: '   ', SYNK_ORIGIN_BOARD_DIR: s.p('판'), SYNK_ORIGIN_INBOX_DIR: '' }, '--json');
+  assert.equal(JSON.parse(공백.stdout).운영상태보호, true, '판 환경이 있으면 여전히 보호한다');
+});
+
+test('[검수 GA1 · GA10] SYNK_ORIGIN_SHARED_ROOT를 모의 폴더로 줘도 실제 공용 작업본의 운영 상태 · 장부 · SHIFT 원장 출력은 쓰기 전에 멈춘다', (t) => {
+  const s = 준비(t);
+  const 운 = 모의운영(s);
+  const 실제뿌리 = require('../tools/lib/공용작업본.js').공용작업본(path.join(__dirname, '..'));
+  const 실제상태 = path.join(실제뿌리, '.tmp', '오리진', '매일동기화_상태.json');
+  const 실제장부 = path.join(실제뿌리, '.tmp', '오리진', '반응장부.jsonl');
+  const 실제SHIFT = path.join(실제뿌리, 'docs', '오리진', '수집함', 'shift_state');
+  // 실제 파일은 읽기 전용 비교(stat)만 한다 — 거절이 쓰기 전에 일어나는지 지문으로 확인한다.
+  const 앞 = [실제상태, 실제장부, 실제SHIFT].map(지문), 앞모의 = 운.찍기();
+  const 환경 = { SYNK_ORIGIN_SHARED_ROOT: 운.뿌리, SYNK_ORIGIN_BOARD_DIR: s.p('판'), SYNK_ORIGIN_INBOX_DIR: s.p('수집함') };
+  const 임시상태 = ['--상태', s.p('출력', '상태.json')], 임시장부 = ['--장부', s.p('출력', '장부.jsonl')];
+  const 경우 = [
+    ['임시 판 + --상태 실제 공용 작업본', ['--상태', 실제상태], /운영 상태 파일과 겹친다/],
+    ['임시 판 + --장부 실제 공용 작업본', [...임시상태, '--장부', 실제장부], /운영 반응 장부와 겹친다/],
+    ['임시 판 + --SHIFT상태 실제 공용 작업본', [...임시상태, ...임시장부, '--SHIFT상태', 실제SHIFT], /운영 SHIFT 원장 자리와 겹친다/],
+  ];
+  for (const [이름, 인자, 글] of 경우) {
+    const r = s.부름에(환경, ...인자, '--json');
+    assert.equal(r.status, 2, `${이름}: ${r.stdout}`);
+    assert.equal(r.stdout, '', `${이름}: 쓰기 전에 멈추지 않았다`);
+    assert.match(r.stderr, 글, 이름);
+    assert.deepEqual([실제상태, 실제장부, 실제SHIFT].map(지문), 앞, `${이름}: 실제 운영 자리가 바뀌었다`);
+    assert.deepEqual(운.찍기(), 앞모의, `${이름}: 모의 운영 자리가 바뀌었다`);
+    assert.ok(!fs.existsSync(s.p('출력', '상태.json')) && !fs.existsSync(s.p('출력', '장부.jsonl')), `${이름}: 임시 출력을 썼다`);
+  }
 });
 
 test('경로 충돌: 쓸 파일이 읽는 자료와 같거나 그 폴더 안이면 아무것도 쓰지 않고 끝 코드 2다', (t) => {
@@ -486,4 +602,93 @@ fs.readFileSync = function (p, ...a) { const r = 원래.call(fs, p, ...a); if (!
   } finally { db.close(); }
   const 적 = require('../tools/SHIFT적재분류.js');
   assert.deepEqual(적.줄읽기(path.join(SHIFT상태, 'signals.jsonl')).filter((e) => e.ev === 'registered').map((e) => e.신호.제목), ['버퍼 시험 도구 1']);
+});
+
+/** 이 시험 동안만 process.env를 바꾸고 끝나면 되돌린다(SHIFT단계를 바로 부르는 시험용). */
+function 환경바꿈(t, 값들) {
+  const 옛 = {};
+  for (const [k, v] of Object.entries(값들)) { 옛[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  t.after(() => { for (const [k, v] of Object.entries(옛)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+}
+const SHIFT환경비움 = { SYNK_ORIGIN_BOARD_DIR: undefined, SYNK_ORIGIN_INBOX_DIR: undefined, SYNK_ORIGIN_SERVER_COLLECT_DIR: undefined, SYNK_SHIFT_STATE_DIR: undefined, SYNK_ORIGIN_WORKTREE_ROOT: undefined, SYNK_ORIGIN_SHARED_ROOT: undefined };
+const SHIFT임시줄 = (폴더) => {
+  fs.mkdirSync(path.join(폴더, '2026-12-12'), { recursive: true });
+  fs.writeFileSync(path.join(폴더, '2026-12-12', 'SHIFT_줄.jsonl'), `${JSON.stringify({ 종류: '신호', 제목: '임시 신호', url: 'https://tmp.example.com/', discovered_at: '2026-12-12', first_published_at: '2026-12-12', 출처: '레딧', 본문: '임시' })}\n`);
+};
+
+test('[Fable P1-1] --SHIFT원천만 주고 --SHIFT상태가 없으면 기본으로 골라진 운영 SHIFT 원장에 임시 줄을 적재하지 않고 건너뛴다', async (t) => {
+  const s = 준비(t);
+  const 운영원장 = s.p('모의운영SHIFT');
+  fs.mkdirSync(운영원장, { recursive: true });
+  fs.writeFileSync(path.join(운영원장, 'shift_state.sqlite'), '운영 원장 자리');
+  SHIFT임시줄(s.p('shift원천'));
+  환경바꿈(t, { ...SHIFT환경비움, SYNK_SHIFT_STATE_DIR: 운영원장 });
+  const 앞 = 폴더해시(운영원장);
+  const x = await 동기.SHIFT단계({ SHIFT원천: s.p('shift원천') }, 지금);
+  assert.deepEqual([x.상태, x.적재, x.점검], ['건너뜀', 0, 0], JSON.stringify(x));
+  assert.deepEqual(폴더해시(운영원장), 앞, '운영 SHIFT 원장(모의)이 바뀌었다');
+  // 같은 자리를 --SHIFT상태로 명시하면 오류로 멈춘다
+  const y = await 동기.SHIFT단계({ SHIFT원천: s.p('shift원천'), SHIFT상태: 운영원장 }, 지금);
+  assert.equal(y.상태, '오류');
+  assert.match(y.오류, /운영 SHIFT 원장 자리와 겹친다/);
+  assert.deepEqual(폴더해시(운영원장), 앞);
+  // 임시 원장 자리를 명시하면 그대로 적재한다(보호가 정상 임시 실행을 막지 않는다)
+  const z = await 동기.SHIFT단계({ SHIFT원천: s.p('shift원천'), SHIFT상태: s.p('임시원장') }, 지금);
+  assert.deepEqual([z.상태, z.적재], ['정상', 1], JSON.stringify(z));
+});
+
+test('[검수 GA1] --SHIFT원천에 기본 운영 원천과 같은 경로를 명시하면 건너뛰지 않고 정상 실행하고, 다른 임시 원천을 명시하면 여전히 건너뛴다', async (t) => {
+  const s = 준비(t);
+  // 기본으로 골라지는 운영 원장은 모의 폴더(SYNK_SHIFT_STATE_DIR)로 격리한다 — 실제 운영 원장 · 원천에는 쓰지 않는다.
+  const 운영원장 = s.p('모의운영SHIFT');
+  fs.mkdirSync(운영원장, { recursive: true });
+  fs.writeFileSync(path.join(운영원장, 'opportunities.jsonl'), '');
+  환경바꿈(t, { ...SHIFT환경비움, SYNK_SHIFT_STATE_DIR: 운영원장 });
+  const 실제뿌리 = require('../tools/lib/공용작업본.js').공용작업본(path.join(__dirname, '..'));
+  const 운영원천 = path.join(실제뿌리, '.tmp', '수집', '오리진');
+  const 실제SHIFT = path.join(실제뿌리, 'docs', '오리진', '수집함', 'shift_state');
+  const 원천찍기 = () => (fs.existsSync(운영원천) ? 폴더해시(운영원천) : null);
+  const 앞원천 = 원천찍기(), 앞실제 = 지문(실제SHIFT);
+  // (가) 운영 원천과 같은 경로(끝 구분자 · 대소문자가 달라도 실제 경로로 판정)를 명시하면 정상 실행
+  for (const 원천 of [운영원천, `${운영원천}${path.sep}`, process.platform === 'win32' ? 운영원천.toUpperCase() : 운영원천]) {
+    const x = await 동기.SHIFT단계({ SHIFT원천: 원천 }, 지금);
+    assert.equal(x.상태, '정상', JSON.stringify(x));
+    assert.doesNotMatch(String(x.까닭 || ''), /운영과 다른 자료/);
+  }
+  // (나) 다른 임시 원천을 명시하면 여전히 운영 원장을 건드리지 않고 건너뛴다
+  SHIFT임시줄(s.p('shift원천'));
+  const 앞원장 = 폴더해시(운영원장);
+  const y = await 동기.SHIFT단계({ SHIFT원천: s.p('shift원천') }, 지금);
+  assert.deepEqual([y.상태, y.적재, y.점검], ['건너뜀', 0, 0], JSON.stringify(y));
+  assert.match(y.까닭, /운영과 다른 자료/);
+  assert.deepEqual(폴더해시(운영원장), 앞원장, '임시 원천이 모의 운영 원장에 적재되었다');
+  assert.deepEqual(원천찍기(), 앞원천, '실제 운영 원천이 바뀌었다');
+  assert.equal(지문(실제SHIFT), 앞실제, '실제 공용 작업본의 SHIFT 원장이 바뀌었다');
+});
+
+test('[Fable P1-2] SYNK_ORIGIN_SHARED_ROOT만 모의 뿌리로 주면 기본으로 골라진 원장 자리가 운영 원장과 겹칠 때 모의 원천을 적재하지 않고 건너뛴다', async (t) => {
+  const s = 준비(t);
+  const 운 = 모의운영(s);
+  SHIFT임시줄(path.join(운.뿌리, '.tmp', '수집', '오리진'));
+  const 실제뿌리 = require('../tools/lib/공용작업본.js').공용작업본(path.join(__dirname, '..'));
+  const 실제SHIFT = path.join(실제뿌리, 'docs', '오리진', '수집함', 'shift_state');
+  const 앞실제 = 지문(실제SHIFT), 앞모의 = 운.찍기();
+  // (가) 원장 있는 기본 후보가 모의 운영 원장일 때
+  환경바꿈(t, { ...SHIFT환경비움, SYNK_ORIGIN_SHARED_ROOT: 운.뿌리 });
+  const x = await 동기.SHIFT단계({}, 지금);
+  assert.deepEqual([x.상태, x.적재, x.점검], ['건너뜀', 0, 0], JSON.stringify(x));
+  assert.deepEqual(운.찍기(), 앞모의, '모의 운영 원장에 모의 원천을 적재했다');
+  // (나) 현재작업본이 원장 있는 공용 작업본(대역)일 때: 그 원장이 기본으로 골라져도 쓰지 않는다
+  const 작업본 = s.p('원장있는작업본');
+  const 작업본원장 = path.join(작업본, 'docs', '오리진', '수집함', 'shift_state');
+  fs.mkdirSync(작업본원장, { recursive: true });
+  fs.writeFileSync(path.join(작업본원장, 'opportunities.jsonl'), '');
+  process.env.SYNK_ORIGIN_WORKTREE_ROOT = 작업본;
+  assert.equal(path.resolve(require('../tools/SHIFT적재분류.js').기본상태폴더(process.env)), path.resolve(작업본원장), '기본 자리가 원장 있는 작업본으로 골라진다');
+  const 앞작업본 = 폴더해시(작업본원장);
+  const y = await 동기.SHIFT단계({}, 지금);
+  assert.deepEqual([y.상태, y.적재, y.점검], ['건너뜀', 0, 0], JSON.stringify(y));
+  assert.deepEqual(폴더해시(작업본원장), 앞작업본);
+  assert.deepEqual(운.찍기(), 앞모의);
+  assert.equal(지문(실제SHIFT), 앞실제, '실제 공용 작업본의 SHIFT 원장이 바뀌었다');
 });

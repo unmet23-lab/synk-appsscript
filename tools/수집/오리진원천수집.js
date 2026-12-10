@@ -708,6 +708,41 @@ function 앞회차옮기기(날폴더, 부서, 지금 = Date.now()) {
 
 const 시도로그 = (담당, 시도) => 시도.map((s, i) => `=== ${담당} 부름 ${i + 1}: ${s.상태}${s.까닭 ? ` — ${s.까닭}` : ''} · ${s.초 ?? '?'}초\n${s.로그 || ''}`).join('\n') || `=== ${담당}: 부르지 않음\n`;
 
+/** 정션 · 심볼릭 링크 · 대소문자(윈도)를 푼 실제 경로. 아직 없는 경로는 있는 가장 깊은 상위 폴더까지 풀고 나머지를 붙인다(RSI.정규경로와 같은 방식). */
+function 실제경로(p) {
+  let 앞 = path.resolve(p);
+  const 뒤 = [];
+  for (;;) {
+    try { 앞 = (fs.realpathSync.native || fs.realpathSync)(앞); break; } catch { /* 아직 없다 */ }
+    const 위 = path.dirname(앞);
+    if (위 === 앞) break;
+    뒤.unshift(path.basename(앞));
+    앞 = 위;
+  }
+  const 길 = path.join(앞, ...뒤);
+  return process.platform === 'win32' ? 길.toLowerCase() : 길;
+}
+/** 실제 경로가 같거나 한쪽이 다른 쪽 안인가. */
+function 자리겹침(a, b) {
+  const [x, y] = [실제경로(a), 실제경로(b)];
+  const 안 = (뿌, 것) => 것 === 뿌 || 것.startsWith(뿌.endsWith(path.sep) ? 뿌 : 뿌 + path.sep);
+  return 안(x, y) || 안(y, x);
+}
+
+/**
+ * 시험 문서 뿌리(옵션.문서뿌리 · SYNK_ORIGIN_DOC_ROOT)가 저장소 뿌리와 다른데 저장 자리가 운영 기본 자리면 멈춘다(검수 GB3 · GA1).
+ * 시험 문서로 만든 줄이 운영 SHIFT_줄.jsonl · <부서>_줄.jsonl을 덮지 않게, 외부 문서 뿌리에는 임시 저장 자리를 함께 줘야 한다.
+ * 정션 · 심볼릭 링크를 실제 경로로 풀어 견주고, 운영 자리와 같거나 한쪽이 다른 쪽 안(겹침)이면 거절한다.
+ * 운영자리들: 실제 운영 기본 저장 자리 + 시험이 주입한 모의 운영 자리(옵션.운영저장뿌리).
+ */
+function 문서뿌리격리확인(문서뿌리, 저장뿌리, 저장자리줌, 운영자리들 = [path.join(공용임시('수집'), '오리진')]) {
+  if ([뿌리, path.dirname(path.dirname(공용임시('x')))].some((r) => 실제경로(r) === 실제경로(문서뿌리))) return;
+  const 겹친 = 운영자리들.find((d) => 자리겹침(저장뿌리, d));
+  if (!저장자리줌 || 겹친) {
+    throw new Error(`문서 뿌리(${문서뿌리})를 저장소 밖으로 줬는데 저장 자리(${저장뿌리})가 운영 기본 자리라 멈췄다 — SYNK_COLLECT_DIR로 운영 자리와 겹치지 않는 임시 저장 자리를 함께 준다`);
+  }
+}
+
 async function main(argv, 옵션 = {}) {
   const 시작 = Date.now();
   const 찍기 = 옵션.찍기 || ((s) => console.log(s));
@@ -716,7 +751,13 @@ async function main(argv, 옵션 = {}) {
   const 날짜 = 서울날짜(지금);
   const 문서뿌리 = 옵션.문서뿌리 || process.env.SYNK_ORIGIN_DOC_ROOT || 뿌리;
   const 저장뿌리 = 옵션.저장뿌리 || 기본저장뿌리();
+  const 운영저장뿌리들 = [path.join(공용임시('수집'), '오리진'), ...(옵션.운영저장뿌리 ? [옵션.운영저장뿌리] : [])];
+  문서뿌리격리확인(문서뿌리, 저장뿌리, Boolean(옵션.저장뿌리 || process.env.SYNK_COLLECT_DIR), 운영저장뿌리들);
   const 날폴더 = path.join(저장뿌리, 날짜);
+  // 검수 GA2: 저장 뿌리는 독립 폴더여도 <날짜> 하위 폴더만 운영 같은 날 폴더를 가리키는 정션일 수 있다 — 날짜 폴더의 실제 경로도 쓰기 · 옮기기 전에 견준다.
+  // 저장 뿌리가 운영 자리와 겹치지 않는데 날짜 폴더만 운영 자리로 이어지면(문서 뿌리와 상관없이) 늘 멈춘다.
+  const 날겹친 = 운영저장뿌리들.find((d) => !자리겹침(저장뿌리, d) && 자리겹침(날폴더, d));
+  if (날겹친) throw new Error(`저장 자리(${저장뿌리})의 날짜 폴더(${날짜})가 실제로는 운영 저장 자리(${날겹친}) 안을 가리켜 멈췄다 — 정션 · 링크가 아닌 독립 날짜 폴더를 쓴다`);
   const 파일 = (끝) => path.join(날폴더, `${o.부서}_${끝}`);
   const 있는줄 = 줄수(파일('줄.jsonl'));
   const 머리 = { 때: new Date().toISOString(), 종류: '오리진원천', 부서: o.부서, 날짜 };
