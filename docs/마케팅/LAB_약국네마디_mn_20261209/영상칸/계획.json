@@ -32,7 +32,7 @@
       "한글": "열이 나요.",
       "읽기": "ёри наё.",
       "뜻": "Халуурч байна.",
-      "초": 2.5,
+      "초": 2.8,
       "칸": [
         "s5"
       ],
@@ -43,9 +43,9 @@
     {
       "말": "하루에 몇 번 먹어요?",
       "한글": "하루에 몇 번 먹어요?",
-      "읽기": "харуэ мёт ппөн могөё?",
+      "읽기": "харуэ мёт ппөн мөгөё?",
       "뜻": "Өдөрт хэдэн удаа уух вэ?",
-      "초": 4.8,
+      "초": 5,
       "칸": [
         "s6"
       ],
@@ -70,7 +70,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s2",
-    "key": "sets the small plain soft-orange felt pill box down"
+    "key": "places the small plain soft-orange felt pill box neatly"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -97,7 +97,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "subtly tilts his head slightly aside hiding a tiny sniffle"
+    "key": "turns his head slightly aside hiding a quiet sniffle"
   },
   "s6": {
     "model": "Omni 1.2 Flash",

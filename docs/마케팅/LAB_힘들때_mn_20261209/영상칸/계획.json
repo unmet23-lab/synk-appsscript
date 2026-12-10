@@ -30,7 +30,7 @@
     {
       "말": "네 잘못 아니야.",
       "한글": "네 잘못 아니야.",
-      "읽기": "нэ жалмөт ания.",
+      "읽기": "нэ жалмот ания.",
       "뜻": "Чиний буруу биш ээ.",
       "초": 3.6,
       "칸": [
@@ -43,7 +43,7 @@
     {
       "말": "따뜻한 거 먹으러 가자!",
       "한글": "따뜻한 거 먹으러 가자!",
-      "읽기": "ттаттытхан гө могырө гажа!",
+      "읽기": "ттаттытхан гө мөгырө гажа!",
       "뜻": "Халуун юм идэхээр явъя!",
       "초": 5,
       "칸": [
@@ -106,7 +106,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s6",
-    "key": "glances affectionately down at the small brown paper bag"
+    "key": "gazes warmly down at the small brown paper bag"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -115,7 +115,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7",
-    "key": "starts rising smoothly from the bench while gesturing cheerfully"
+    "key": "begins standing up smoothly from the bench while gesturing cheerfully"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -124,7 +124,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s8",
-    "key": "pulses brightly once with a sharp alert flash"
+    "key": "flashes brightly once with a sharp alert glow"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -151,6 +151,6 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s11",
-    "key": "sets the warm white felt bun half down right in front of Mongle"
+    "key": "sets the warm steamed bun half gently beside Mongle"
   }
 }

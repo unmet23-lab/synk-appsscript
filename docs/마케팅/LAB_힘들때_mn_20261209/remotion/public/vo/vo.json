@@ -15,7 +15,7 @@
   "seed": 2213,
   "lufs": -16
  },
- "made": "2026-12-09T10:18:16.118Z",
+ "made": "2026-12-10T00:16:09.037Z",
  "lines": [
   {
    "id": "m2",
@@ -38,19 +38,19 @@
   {
    "id": "m5",
    "text": "네 잘못 아니야.",
-   "dur": 1.982,
-   "syllablesPerSec": 3.03,
+   "dur": 1.291,
+   "syllablesPerSec": 4.65,
    "src": "m5.wav",
-   "key": "a72ade552342196243a34d8268185aef",
+   "key": "45ca5c3d624a2b7e40a3b48b0968116e",
    "words": 3
   },
   {
    "id": "m6",
-   "text": "따뜻한 거 먹으러 가자!",
-   "dur": 1.461,
-   "syllablesPerSec": 6.16,
+   "text": "따뜻한 거 먹으러 가자.",
+   "dur": 1.675,
+   "syllablesPerSec": 5.37,
    "src": "m6.wav",
-   "key": "541f2e92d2d02b38a6e06424d43873ec",
+   "key": "7c4b1f430ce36fbb95438e46dae3e1e5",
    "words": 4
   },
   {

@@ -66,7 +66,7 @@ const TopLine: React.FC = () => {
   if (!l) return null;
   const p = pop(frame, l.at);
   const o = interpolate(frame, [fr(l.to) - 5, fr(l.to)], [1, 0], clamp);
-  const top = t < 2.5 ? 470 : 300;
+  const top = t < 2.5 ? 470 : l.tone === 'clear' ? 1480 : 300;
   const border = l.tone === 'turn' ? '#FF9A8B' : '#A7C7E7';
   return (
     <div style={{ position: 'absolute', left: 65, width: 855, top, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `scale(${0.92 + 0.08 * p})` }}>
@@ -85,8 +85,8 @@ const PhoneNotice: React.FC = () => {
   const o = interpolate(frame, [fr(PHONE_NOTICE.to) - 4, fr(PHONE_NOTICE.to)], [1, 0], clamp);
   return (
     <div style={{ position: 'absolute', left: 65, width: 855, top: 640, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.6) * o, transform: `scale(${0.86 + 0.14 * p})` }}>
-      <div style={{ background: '#FFF9F7', border: '5px solid #D64545', borderRadius: 28, padding: '20px 36px', boxShadow: '0 16px 32px rgba(0,0,0,0.45)', textAlign: 'center', maxWidth: 780 }}>
-        <div style={{ fontFamily: EN, fontWeight: 900, fontSize: 46, color: '#C9342B', letterSpacing: '0.04em' }}>{PHONE_NOTICE.title}</div>
+      <div style={{ background: '#FFF9F7', border: '5px solid #D92D20', borderRadius: 28, padding: '20px 36px', boxShadow: '0 16px 32px rgba(0,0,0,0.45)', textAlign: 'center', maxWidth: 780 }}>
+        <div style={{ fontFamily: EN, fontWeight: 900, fontSize: 46, color: '#D92D20', letterSpacing: '0.04em' }}>{PHONE_NOTICE.title}</div>
         <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 44, color: '#2B1B12', marginTop: 6 }}>{PHONE_NOTICE.body}</div>
       </div>
     </div>

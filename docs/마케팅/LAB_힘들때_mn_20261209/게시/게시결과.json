@@ -13,6 +13,41 @@
         "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
       ],
       "편ID": "LAB_힘들때_mn_20261209"
+    },
+    {
+      "계정": "lab-instagram",
+      "상태": "예약됨",
+      "시각": "2026-12-13T21:00:00+09:00",
+      "방법": "ego Profile 5 · Meta Business Suite 릴스 작성기",
+      "파일": "docs/마케팅/LAB_힘들때_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "지문": "5ca35be4ee81e397bffd1ff0741e7d95943c3aa32fe10f5d82071509b51a9703",
+      "표지": "docs/마케팅/LAB_힘들때_mn_20261209/게시/01-ig-fb-mn/cover.png",
+      "확인": "scheduled_posts 예약 목록 확인(2026-12-13 오후 9:00 · synk.mn · 캡션 11/11줄)",
+      "편ID": "LAB_힘들때_mn_20261209"
+    },
+    {
+      "계정": "lab-facebook",
+      "상태": "예약됨",
+      "시각": "2026-12-13T21:00:00+09:00",
+      "방법": "ego Profile 5 · Meta Business Suite 릴스 작성기",
+      "파일": "docs/마케팅/LAB_힘들때_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "지문": "5ca35be4ee81e397bffd1ff0741e7d95943c3aa32fe10f5d82071509b51a9703",
+      "표지": "docs/마케팅/LAB_힘들때_mn_20261209/게시/01-ig-fb-mn/cover.png",
+      "확인": "scheduled_posts 예약 목록 확인(2026-12-13 오후 9:00 · SYNK · 캡션 11/11줄)",
+      "편ID": "LAB_힘들때_mn_20261209"
+    },
+    {
+      "계정": "lab-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-13T21:00:00+09:00",
+      "방법": "ego Profile 8 · TikTok Studio",
+      "주소": "https://www.tiktok.com/@synk.mn/video/7717480227412151560",
+      "파일": "docs/마케팅/LAB_힘들때_mn_20261209/게시/01-ig-fb-mn/video.mp4",
+      "지문": "5ca35be4ee81e397bffd1ff0741e7d95943c3aa32fe10f5d82071509b51a9703",
+      "표지": "docs/마케팅/LAB_힘들때_mn_20261209/게시/01-ig-fb-mn/cover.png",
+      "AI표시": true,
+      "확인": "TikTok Studio 예약 목록 확인(Dec 13, 9:00 PM GMT+9 Seoul · Content check lite No issues found · 표지 차이 0.3)",
+      "편ID": "LAB_힘들때_mn_20261209"
     }
   ]
 }

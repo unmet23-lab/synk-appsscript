@@ -64,9 +64,9 @@ const TopLine: React.FC = () => {
   const p = pop(frame, l.at);
   const o = interpolate(frame, [fr(l.to) - 5, fr(l.to)], [1, 0], clamp);
   return (
-    <div style={{ position: 'absolute', left: 65, width: 855, top: 300, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `scale(${0.92 + 0.08 * p})` }}>
-      <div style={{ background: 'rgba(23,89,74,0.92)', border: '3px solid #C6EFE3', borderRadius: 999, padding: '12px 32px', boxShadow: '0 8px 18px rgba(0,0,0,0.28)' }}>
-        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 40, color: '#FFFFFF', whiteSpace: 'nowrap' }}>{l.t}</span>
+    <div style={{ position: 'absolute', left: 65, width: 855, top: 290, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `scale(${0.92 + 0.08 * p})` }}>
+      <div style={{ background: 'rgba(18,72,59,0.96)', border: '3px solid #C6EFE3', borderRadius: 999, padding: '14px 36px', boxShadow: '0 8px 18px rgba(0,0,0,0.28)' }}>
+        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 42, color: '#FFFFFF', whiteSpace: 'nowrap' }}>{l.t}</span>
       </div>
     </div>
   );
@@ -112,7 +112,7 @@ export const Cover: React.FC = () => (
       <div style={{ background: '#F4FCF9', border: '6px solid #2A8B73', borderRadius: 26, padding: '22px 38px 24px', boxShadow: '0 14px 26px rgba(0,0,0,0.34)', textAlign: 'center', maxWidth: 830 }}>
         <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 82, color: '#17594A', lineHeight: 1.12, whiteSpace: 'nowrap' }}>감기약 주세요!</div>
         <div style={{ borderTop: '3px dashed rgba(42,139,115,0.45)', margin: '12px 10px' }} />
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 48, color: '#2B1B12', lineHeight: 1.2 }}>Эмийн санд ханиад хүрвэл?</div>
+        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 44, color: '#2B1B12', lineHeight: 1.24 }}>Ханиад хүрвэл<br />эмийн санд юу гэх вэ?</div>
       </div>
     </div>
   </AbsoluteFill>

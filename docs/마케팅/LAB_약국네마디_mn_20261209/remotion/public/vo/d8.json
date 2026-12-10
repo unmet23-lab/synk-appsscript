@@ -2,19 +2,19 @@
  "tool": "tools/나레이션굽기.mjs",
  "id": "d8",
  "text": "에취!",
- "dur": 1.065,
+ "dur": 0.844,
  "words": [
   {
    "text": "에취!",
    "start": 0.02,
-   "end": 1.065
+   "end": 0.844
   }
  ],
  "source": {
-  "key": "e80ba0eb0f7a18683f7af3b24f965a1b",
+  "key": "cc2dc03ad49038a213a4ab16875f822e",
   "voice": {
-   "id": "tc_6a3350f8e5a50a4abe948fa8",
-   "name": "도윤"
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
   },
   "settings": {
    "model": "ssfm-v30",
@@ -24,7 +24,7 @@
    "tempo": 1,
    "seed": 8214,
    "lufs": -16,
-   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
    "prev": "아까부터 감기를 참던 약사가 약 봉투를 건네자마자 참지 못하고 고개를 돌려 엄청나게 큰 재채기를 터뜨린다.",
    "next": ""
   },
@@ -37,6 +37,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 213
+  "topPitchHz": 246
  }
 }
