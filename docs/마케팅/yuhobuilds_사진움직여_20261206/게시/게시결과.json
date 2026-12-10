@@ -83,6 +83,14 @@
       "게시관측시각": "2026-12-10T12:01:02.000Z",
       "플랫폼": "youtube",
       "게시물ID": "f3ZyRo41kAo"
+    },
+    {
+      "계정": "yuhobuilds-threads",
+      "상태": "게시됨",
+      "시각": "2026-12-10T21:00+09:00",
+      "주소": "https://www.threads.com/@yuhobuilds/post/DgxGrx7Eca7",
+      "방법": "Windows 예약 작업 「SYNK 스레드 21시 게시」(tools/스레드예약/게시.js → ego 스레드 웹 바로 게시(AI 레이블) — ~/ego/threads-daily/th-post.mjs) · 21:38 회차(synk-daily-threads)가 예약결과.jsonl 끝 줄과 프로필 첫 글 주소 대조",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시)"
     }
   ]
 }
