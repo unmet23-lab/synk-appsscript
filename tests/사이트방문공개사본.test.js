@@ -1112,6 +1112,18 @@ test('CSP는 메타 하나의 connect-src가 글자 그대로 self 하나일 때
     `<!doctype html><head></head><body><template>${csp}</template></body>`,
     `<!doctype html><head></head><body><p>x</p>${csp}</body>`,
   ]) assert.throws(() => 연결더하기(문서, 주소), /적용하지 않습니다/, 문서);
+  // http-equiv 값에 군더더기가 있으면 브라우저가 무시하니 멈춘다
+  assert.throws(() => 연결더하기(`<!doctype html><head><meta http-equiv="Content-Security-Policy " content="connect-src 'self'"></head>`, 주소), /군더더기/);
+  // ;가 빠져 다른 지시어의 값으로 읽히는 connect-src는 지시어가 아니다
+  for (const 값 of ["default-src 'self' connect-src 'self'", "script-src 'self' connect-src 'self'; img-src 'self'"]) {
+    assert.throws(() => 연결더하기(메타(값), 주소), /한 곳/, 값);
+  }
+  // CSP 메타 앞의 스크립트 · 스타일 · 링크는 CSP를 받지 않으니 멈춘다(meta · title은 된다)
+  for (const 앞 of ['<script src="/early.js"></script>', '<link rel="stylesheet" href="a.css">', '<style>a{}</style>', '<base href="/">']) {
+    assert.throws(() => 연결더하기(`<!doctype html><head>${앞}<meta http-equiv="Content-Security-Policy" content="script-src 'none'; connect-src 'self'"></head>`, 주소), /앞에/, 앞);
+  }
+  assert.equal(연결더하기(`<!doctype html><head><meta charset="utf-8"><title>t</title><meta http-equiv="Content-Security-Policy" content="connect-src 'self'"></head>`, 주소),
+    `<!doctype html><head><meta charset="utf-8"><title>t</title><meta http-equiv="Content-Security-Policy" content="connect-src 'self' ${주소}"></head>`);
 });
 
 test('모의시험의 그림과 소리는 시험지가 가리키는 이름과 정확히 같은 집합일 때만 싣고, 목록 밖 파일이 있으면 멈춘다', async t => {

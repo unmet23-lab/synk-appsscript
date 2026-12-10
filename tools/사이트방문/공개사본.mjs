@@ -654,22 +654,42 @@ export function srcset주소들(값) {
 
 // 사본의 CSP 메타에서 connect-src 'self' 한 곳에만 주소를 더한다. 메타나 지시어가 하나가 아니거나 값이 'self'가 아니면 멈춘다.
 export function 연결더하기(문서, 주소) {
-  const 메타들 = [];
+  const 메타들 = [], 요소들 = [];
   // template 안이나 head 밖의 CSP 메타는 브라우저가 적용하지 않는다. 모두 세어 한 곳인지 본 뒤, 그 한 곳이 head에서 적용되는지 따로 본다.
+  // http-equiv는 공백을 자르고 세되(브라우저가 무시하는 꼴도 한 곳으로 센다), 바꿀 메타의 값은 글자 그대로여야 한다.
   const 모으기 = (n, 적용 = false) => {
     if (n.tagName === 'meta' && n.attrs.some(a => a.name === 'http-equiv' && a.value.trim().toLowerCase() === 'content-security-policy')) 메타들.push({ n, 적용 });
+    else if (n.tagName && n.sourceCodeLocation) 요소들.push(n);
     n.childNodes?.forEach(c => 모으기(c, 적용 || n.tagName === 'head'));
     if (n.content) 모으기(n.content, false);
   };
   모으기(parseHtml(문서, { sourceCodeLocationInfo: true }));
   const 메타 = 하나(메타들, 'CSP 메타');
   if (!메타.적용) throw new Error('CSP 메타가 head 밖이나 template 안에 있어 브라우저가 적용하지 않습니다.');
+  if (메타.n.attrs.find(a => a.name === 'http-equiv').value.toLowerCase() !== 'content-security-policy') {
+    throw new Error('CSP 메타의 http-equiv 값에 군더더기가 있어 브라우저가 적용하지 않습니다.');
+  }
+  // CSP 메타보다 먼저 나온 요소는 CSP를 받지 않는다 — 앞에는 meta와 title만 둔다
+  const 앞요소 = 요소들.find(e => e.sourceCodeLocation.startOffset < 메타.n.sourceCodeLocation.startOffset && !['html', 'head', 'meta', 'title'].includes(e.tagName));
+  if (앞요소) throw new Error('CSP 메타 앞에 ' + 앞요소.tagName + ' 요소가 있어 그 요소는 CSP를 받지 않습니다.');
   const 자리 = 메타.n.sourceCodeLocation.attrs.content;
   if (!자리) throw new Error('CSP 메타에 content가 없습니다.');
   const 원문 = 문서.slice(자리.startOffset, 자리.endOffset);
-  하나([...원문.matchAll(/connect-src/gi)], 'CSP connect-src');
-  const 찾음 = 하나([...원문.matchAll(/(?<=["';]\s*)connect-src 'self'(?=\s*(?:;|"$))/g)], "CSP connect-src 'self'");
-  const 끝 = 자리.startOffset + 찾음.index + 찾음[0].length;
+  const 값틀 = /^content\s*=\s*(["'])([^]*)\1$/i.exec(원문);
+  if (!값틀) throw new Error('CSP 메타의 content가 따옴표로 감싸여 있지 않습니다.');
+  const 값시작 = 자리.startOffset + 원문.length - 1 - 값틀[2].length;
+  하나([...값틀[2].matchAll(/connect-src/gi)], 'CSP connect-src');
+  // 지시어는 ;로만 나뉜다. 이름이 connect-src인 지시어가 꼭 하나이고 그 값이 'self' 하나일 때만 그 뒤에 주소를 더한다.
+  const 지시어들 = [];
+  let 위치 = 0;
+  for (const 조각 of 값틀[2].split(';')) {
+    const 낱 = 조각.trim().split(/\s+/);
+    if (낱[0].toLowerCase() === 'connect-src') 지시어들.push({ 낱, 끝: 위치 + 조각.indexOf("'self'") + "'self'".length });
+    위치 += 조각.length + 1;
+  }
+  const 찾음 = 하나(지시어들.filter(d => d.낱.length === 2 && d.낱[0] === 'connect-src' && d.낱[1] === "'self'"), "CSP connect-src 'self'");
+  if (지시어들.length !== 1) 하나(지시어들, "CSP connect-src 'self'");
+  const 끝 = 값시작 + 찾음.끝;
   return 문서.slice(0, 끝) + ' ' + 주소 + 문서.slice(끝);
 }
 
