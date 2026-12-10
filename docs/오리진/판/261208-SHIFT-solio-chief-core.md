@@ -1,6 +1,6 @@
 # 솔리오 치프(Solio Chief) 1단계: 오리진 물리 분리 고객용 AI 팀 지휘 엔진과 브리프 지휘관 방
 
-- 상태: 보류
+- 상태: 기획됨
 - 부서: SHIFT
 - 크기: 중간
 - 차례: 1
@@ -102,3 +102,4 @@
 - 2026-12-09 03:57 Gemini 네온: 적음 — 커밋 40b062f38 (origin/master 반영 완료). 4회차 5자 교차검수(GPT 6.2 Astra xhigh, Claude Fable 5.2, 카본 백엔드·UI) 및 Fable 5.2 설계검토 반영, preload·wiring 포함 Windows 단위시험 386건 0실패, Electron QA 15건 통과, 금지 파일 4종 0줄 수정 확인.
 - 2026-12-09 21:43 Gemini 네온: 적음 — 솔리오 PC 0.5.46(buildId 20261209.3 · synk-policy b3a40fa1 · 3-OS 설치 파일 및 서명 피드 바이트 검증 완료) 라이브 배포 완료. 비공개 SHIFT 3축 기준선(chief 3과업 ch-morning-triage · ch-inquiry-draft · ch-research-brief 자동 초안 산출, 봉인 시트 무수정) 확인 완료.
 - 2026-12-10 04:28 기획 · sched-origin-plan-1210-0421: 적음 — 보류를 그대로 둔다: 1단계는 0.5.46으로 나갔지만 솔리오 합류 틀 0단계(세션 claude/solio-merge-stage0-06f024, 12-10 교차 검수 중)가 같은 공유 파일(main · preload · 커스텀 목록)의 배선을 바꾸고 치프 2단계 검수 묶음(chief-phase2-2a)도 돌고 있다. 지금 검수를 다시 받으면 곧 바뀔 코드를 보게 된다. 0단계가 master에 합쳐진 뒤 기획이 기획됨으로 돌려 완료 조건 대조와 검수로 닫는다
+- 2026-12-11 04:39 기획 · sched-origin-plan-1211-0420: 기획됨 — 글: 보류 까닭(솔리오 합류 틀 0단계)이 풀렸다: e9dc99e100과 2단계 2A(02c55082ab)가 master에 있고 솔리오 PC 0.5.50으로 나갔다. 구현은 다시 짓지 않고 완료 조건 다섯을 지금 master에 대 본 뒤 고객 화면과 백엔드 검수로 닫는다. 먼저 볼 것: 12-11 04:3x 이 사본에서 완료 조건의 확인 시험을 돌리니 치프와 숏폼을 합쳐 298개 가운데 297 통과, 1 실패다. 실패는 desktop/tests/solio-chief-host.test.cjs의 「2단계 경계」로, 합친 뒤의 master에서는 HEAD와 갈림점이 같아 CHIEF_GUARD_BASE를 주지 않으면 늘 실패한다(wide-tests desktop도 같은 시험으로 빨강). 제품이 깨진 것이 아니라 가지에서만 뜻이 있는 시험이니, 합친 뒤에도 뜻이 있게 시험을 고치는 것까지가 이 장을 닫는 일이다
