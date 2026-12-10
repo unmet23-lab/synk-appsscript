@@ -222,11 +222,12 @@ test('㉛ 활성 조건: 출연 칸 · 인물권리 객체 · 브랜드 PULSE ·
   }
 });
 
-test('㉛ 현역 RIVET · F12 · 카린 · M03 정상 판정(비실존 현역은 미실측 유사도 · 미대조 목소리 이용권만 확인할 것, M03은 0건)', async () => {
+test('㉛ 현역 RIVET · F12 · 카린 · M03 정상 판정(비실존 현역은 미실측 유사도 · 목소리 이용권 확인할 것, 기반 모델은 대조 완료, M03은 0건)', async () => {
   const rivet = await A(편('PULSE_리벳_20261210', { 출연멤버: 'RIVET' }));
   assert.ok(rivet.length === 4 && rivet.every((f) => f.level === LOOK && f.code === 'artist-rights-pending'), codes(rivet));
   for (const f of rivet) {
     assert.match(f.message, /PENDING_SIMILARITY_AUDIT/);
+    // 2026-12-10 대조: 합성 실사의 목소리 이용권은 편별 음성 엔진 검증 관문 전까지 pending_verification이다
     assert.match(f.message, /PENDING_VOICE_LICENSE/);
     assert.doesNotMatch(f.message, /PENDING_BASE_MODEL_LICENSE/);
   }
@@ -242,6 +243,25 @@ test('㉛ 현역 RIVET · F12 · 카린 · M03 정상 판정(비실존 현역은
   assert.equal((await A(편('LAB_x', { 출연모델: ['F12', '카린'], 인물권리: { 출연: 'karin' } }))).length, 1);
   assert.deepEqual(await A(편('PULSE_유호_20261210', { 출연모델: 'M03' })), []);
   assert.deepEqual(await A(편('PULSE_유호_20261210', { 출연모델: '유호' })), []);
+});
+
+test('㉛ 목소리 이용권 미대조(pending_verification) 원장이면 PENDING_VOICE_LICENSE를 확인할 것으로 띄우고, verified면 띄우지 않는다(임시 원장)', async () => {
+  const ledger = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930', 'ip-rights-ledger.json'), 'utf8'));
+  const l = structuredClone(ledger);
+  for (const e of l.entries) {
+    if (['F12', 'F13'].includes(e.id)) assert.equal(e.voiceRights.licenseStatus, 'pending_verification', e.id);
+    if (['F14', 'F15'].includes(e.id)) Object.assign(e.voiceRights, { licenseStatus: 'verified', licenseRef: '시험용 유료 플랜 약관, 2026-12-10 대조' });
+  }
+  const f = path.join(TMP, '목소리미대조원장.json');
+  fs.writeFileSync(f, JSON.stringify(l));
+  const rivet = await A(편('PULSE_리벳_20261210', { 출연멤버: 'RIVET' }), { ledgerPath: f });
+  assert.ok(rivet.length === 4 && rivet.every((x) => x.level === LOOK && x.code === 'artist-rights-pending'), codes(rivet));
+  const byId = Object.fromEntries(rivet.map((x) => [x.message.split(' ')[0], x.message]));
+  for (const id of ['F12', 'F13']) assert.match(byId[id], /PENDING_VOICE_LICENSE/, id);
+  for (const id of ['F14', 'F15']) assert.doesNotMatch(byId[id], /PENDING_VOICE_LICENSE/, id);
+  // 엄격 모드에서는 고칠 것으로 막는다
+  const strict = await A(편('PULSE_x', { 출연모델: 'F12' }), { ledgerPath: f, strictArtistRights: true });
+  assert.ok(strict.some((x) => x.level === FIX && /PENDING_VOICE_LICENSE/.test(x.message)), codes(strict));
 });
 
 test('㉛ 퇴역 모델(F09 세린 · OPALIN 그룹)은 고칠 것 artist-rights-retired', async () => {
@@ -527,20 +547,555 @@ test('r2 GA7: 공백 · 따옴표가 든 개인 경로도 오류 글에 남지 �
   assert.equal(권리.관문오류요약(new Error('https://fal.ai/terms 대조 실패')), 'https://fal.ai/terms 대조 실패', '웹 주소는 드라이브 경로가 아니다');
 });
 
-test('r2 GA6 · GA8 · A3: 실원장에 제어문자가 없고, 목소리 이용권은 대조 전 상태로 적혀 있다', () => {
-  const ledger = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930', 'ip-rights-ledger.json'), 'utf8'));
-  const walk = (v, at) => {
-    if (typeof v === 'string') assert.doesNotMatch(v, /[\u0000-\u001f]/, at);
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
-  };
-  walk(ledger, '원장');
-  assert.ok(ledger.note.includes('C:\\SYNK-LoRA\\validation'));
-  // 다른 경로의 약관까지 대조하면 verified로 바뀔 수 있다 — 그때는 근거 문서와 함께 이 시험의 기대값도 고친다
-  for (const e of ledger.entries) {
-    const want = e.id === 'M03' ? 'self_consented' : 'pending_verification';
-    assert.equal(e.voiceRights.licenseStatus, want, e.id);
-    if (e.id !== 'M03') assert.equal(e.voiceRights.licenseRef, null, e.id);
+// ── 실원장 · 유사도 감사 근거 공개 안전 검사 도구(r2 GA6 · GA8 · A3 · Wave 4E r2 GA1~GA8) ──
+// 공개 저장소이므로 금지 이름 목록을 평문으로 두지 않는다. 구조 규칙(경로 · 이메일 · 결제액)과
+// 영문 토큰 허용 사전만으로 본다.
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+// GA8: 일반 문자열 · 키 안의 절대 경로(드라이브 · UNC · 유닉스 루트 아래 개인 · 시스템 폴더)
+const ABS_PATH_RE = /(?<![A-Za-z])[A-Za-z]:[\\/]|(?:^|[^A-Za-z0-9_.-])(?:\/(?:Users|home|mnt|var|tmp|etc|Volumes|opt|private|root)\/|\\\\[A-Za-z0-9_.-]+\\)/;
+// GA1 · GA7: 이메일 주소 · 통화 결제액은 어떤 칸에도 두지 않는다
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+const MONEY_RE = /\$\d+(?:\.\d+)?|₩\s?[\d,]+/;
+// Fable 조건 1: 엔진 계정 칸은 열린 정규식이 아니라 닫힌 집합만 받는다(한글 가상 인명 · 계정명을 끼워 넣지 못한다).
+const ALLOWED_ACCOUNTS = new Set([
+  '내부 유료 구독 계정(비공개 운영 장부 대조)',
+  '내부 선불 API 계정(비공개 운영 장부 대조)',
+  '내부 유료 API 구독 계정(비공개 운영 장부 대조)',
+  '내부 구독 계정(비공개 운영 장부 대조)',
+]);
+const ANON_ID_RE = /^ref-(?:kpop-face|zeroth-spk|zeroth-utt|aux-voice-spk|aux-voice-utt|char-row)-[0-9a-f]{8}$/;
+
+// Fable 조건 1 · 4: 활동 18종 원장 감사 note의 닫힌 정형 틀. 자유 서술(가상 인명 · 계정 · 낯선 낱말)이 끼어들 자리가 없다.
+const AUDIT_EVIDENCE = '(근거: docs/마케팅/PULSE_AI모델_캐스팅_20260930/similarity-audit-20261210.json)';
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const EV_RE = reEsc(AUDIT_EVIDENCE);
+const SCORE = '(0\\.\\d{1,4})';
+const SRC = '(centroid|utterance)';
+const FACE_NOTE_RE = new RegExp(`^2026-12-10 YuNet\\(MIT\\)\\+AuraFace\\(Apache-2\\.0\\) 실측 ${SCORE}\\(익명 (ref-kpop-face-[0-9a-f]{8})\\) · (상한 0\\.35 이하 · 정책 승인 전 pending 유지|교차 기저선 0\\.365 · 상한 0\\.35 초과 pending 유지) ${EV_RE}$`, 'u');
+const CHAR_NOTE_RE = new RegExp(`^2026-12-10 YuNet\\(MIT\\) 사람얼굴 0건\\(최대 ${SCORE}\\) · DINOv2\\(Apache-2\\.0\\) 1차 참고 ${SCORE}\\(익명 (ref-char-row-[0-9a-f]{8}) · 공개 이미지 833행 비상업 참고군\\) · pending 유지 ${EV_RE}$`, 'u');
+const VOICE_ANON = '(ref-(?:zeroth-spk|zeroth-utt|aux-voice-spk|aux-voice-utt)-[0-9a-f]{8})';
+const FIXED_VOICE_NOTE_RE = new RegExp(`^2026-12-10 WeSpeaker\\(CC-BY-4\\.0\\) 보수적 최고점 ${SCORE}\\(${SRC} · 익명 ${VOICE_ANON} · 대표 ${SCORE} · 개별 ${SCORE}\\) · (상한 0\\.35 이하 · CC-BY-4\\.0 승인 전 pending 유지|동일 화자 최소 0\\.5898 미만 · 상한 0\\.35 초과 pending 유지) ${EV_RE}$`, 'u');
+const PER_SCENE_VOICE_NOTE_RE = new RegExp(`^장면별 연기 보이스 출시 편별 --음성자산 대조 대상 · 2026-12-10 WeSpeaker\\(CC-BY-4\\.0\\) 참고 실측 elevenlabs_casting ${SCORE}\\(${SRC} · 익명 ${VOICE_ANON}\\) · legacy_voice1 ${SCORE}\\(${SRC} · 익명 ${VOICE_ANON}\\) · pending 유지 ${EV_RE}$`, 'u');
+
+/** 감사 행에서 정형 note를 그대로 만든다(원장 note와 글자 단위로 같아야 한다). */
+const expectedFaceNote = (r) => (r.passesCodeThreshold035 === true
+  ? `2026-12-10 YuNet(MIT)+AuraFace(Apache-2.0) 실측 ${r.maxRealPersonScore}(익명 ${r.topMatchAnonId}) · 상한 0.35 이하 · 정책 승인 전 pending 유지 ${AUDIT_EVIDENCE}`
+  : `2026-12-10 YuNet(MIT)+AuraFace(Apache-2.0) 실측 ${r.maxRealPersonScore}(익명 ${r.topMatchAnonId}) · 교차 기저선 0.365 · 상한 0.35 초과 pending 유지 ${AUDIT_EVIDENCE}`);
+const expectedCharNote = (r) => `2026-12-10 YuNet(MIT) 사람얼굴 0건(최대 ${r.maxDetectorScore}) · DINOv2(Apache-2.0) 1차 참고 ${r.dinov2MaxScore}(익명 ${r.topMatchAnonRowRef} · 공개 이미지 833행 비상업 참고군) · pending 유지 ${AUDIT_EVIDENCE}`;
+const expectedFixedVoiceNote = (r) => {
+  const head = `2026-12-10 WeSpeaker(CC-BY-4.0) 보수적 최고점 ${r.conservativeMaxScore}(${r.conservativeMaxSource} · 익명 ${r.conservativeMaxAnonId} · 대표 ${r.overallMaxCentroidScore} · 개별 ${r.overallMaxUtteranceScore})`;
+  return r.passes035Conservative === true
+    ? `${head} · 상한 0.35 이하 · CC-BY-4.0 승인 전 pending 유지 ${AUDIT_EVIDENCE}`
+    : `${head} · 동일 화자 최소 0.5898 미만 · 상한 0.35 초과 pending 유지 ${AUDIT_EVIDENCE}`;
+};
+const expectedPerSceneVoiceNote = (el, lg) => `장면별 연기 보이스 출시 편별 --음성자산 대조 대상 · 2026-12-10 WeSpeaker(CC-BY-4.0) 참고 실측 elevenlabs_casting ${el.conservativeMaxScore}(${el.conservativeMaxSource} · 익명 ${el.conservativeMaxAnonId}) · legacy_voice1 ${lg.conservativeMaxScore}(${lg.conservativeMaxSource} · 익명 ${lg.conservativeMaxAnonId}) · pending 유지 ${AUDIT_EVIDENCE}`;
+
+/** Fable 조건 2: NFKC 정규형이고 한글(가-힣) · ASCII 인쇄 문자 · 가운뎃점만 쓴다(전각 영문 · 악센트 · 키릴 닮은꼴 · 제어문자 거부). */
+function assertAllowedCharset(s, where) {
+  assert.equal(typeof s, 'string', `${where}: 문자열`);
+  assert.equal(s, s.normalize('NFKC'), `${where}: NFKC 정규형 아님`);
+  assert.match(s, /^[ -~가-힣·]+$/u, `${where}: 한글 · ASCII · 가운뎃점 밖 문자`);
+}
+
+// Fable 조건 2: 16자리 16진 해시는 이 경로의 값 칸에서만 받는다(일반 서술 칸의 16진 조각은 허용 사전으로 걸러진다).
+const HEX_HASH_PATH_RE = /(?:\.sha256_16|\.modelSha256_16\.(?:yunetDetector|auraFaceGlintr100))$/;
+
+/** Fable 조건 2: 키와 값을 JSON 경로와 함께 모은다. 키는 { isKey: true }로 표시한다. */
+function collectEntries(v, jsonPath, out) {
+  if (typeof v === 'string') out.push({ path: jsonPath, value: v, isKey: false });
+  else if (Array.isArray(v)) v.forEach((x, i) => collectEntries(x, `${jsonPath}[${i}]`, out));
+  else if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      out.push({ path: `${jsonPath}.${k}`, value: k, isKey: true });
+      collectEntries(x, `${jsonPath}.${k}`, out);
+    }
   }
+  return out;
+}
+
+/** GA8: 감사서의 relPath는 저장소 기준 상대경로만 받는다. */
+function assertSafeRelPath(p, where) {
+  assert.equal(typeof p, 'string', `${where}: relPath 문자열`);
+  assert.ok(p.length > 0, `${where}: relPath 비어 있음`);
+  assert.ok(!path.posix.isAbsolute(p), `${where}: posix 절대 경로`);
+  assert.ok(!path.win32.isAbsolute(p), `${where}: win32 절대 경로`);
+  assert.ok(!/^[A-Za-z]:|\\|(?:^|\/)\.\.(?:\/|$)|^(?:https?|file):/i.test(p), `${where}: 드라이브 · 역슬래시 · 상위 폴더 · URL`);
+}
+
+/** GA3: 객체의 키와 값을 모두 모은다. */
+function collectStrings(v, out) {
+  if (typeof v === 'string') out.push(v);
+  else if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      out.push(k);
+      collectStrings(x, out);
+    }
+  }
+  return out;
+}
+
+/** GA1 · GA3 · GA8: 모은 문자열에 제어문자 · 절대 경로 · 이메일 · 결제액이 없어야 한다. */
+function assertNoLeak(strings, where) {
+  for (const s of strings) {
+    const at = `${where}: ${s.slice(0, 60)}`;
+    assert.doesNotMatch(s, /[\u0000-\u001f]/, at);
+    assert.doesNotMatch(s, ABS_PATH_RE, at);
+    assert.doesNotMatch(s, EMAIL_RE, where);
+    assert.doesNotMatch(s, MONEY_RE, at);
+  }
+}
+
+// GA2: 현행 원장 · 감사서에 정당하게 있는 영문 토큰만 받는다(소문자). 스키마 키, 자사 모델 · 그룹 · 캐릭터 이름,
+// 허용 기술 · 라이선스 · 데이터셋 낱말뿐이며 제3자 실명 · 내부 계정 · 타사 캐릭터 · 제외 모델은 넣지 않는다.
+const ALLOWED_LATIN_TOKENS = new Set([
+  // 스키마 키 · 열거 값
+  'absence', 'account', 'active', 'ad_model', 'allowclearedinthisaudit', 'anonref', 'anonrowref', 'anonymizationrule', 'assetownership', 'assetref',
+  'auditedat', 'auxanonymizedspeakers', 'auxanonymizedutterances', 'auxiliaryanonymized', 'backupref', 'basemodellicense',
+  'calibration', 'calibrationnote', 'category', 'character_canon', 'character_voice', 'charactervisualscreening', 'checkedat',
+  'cleared', 'clearedcounts', 'client_asset', 'commercialallowed', 'commercialallowedbyterms', 'consentproof', 'consenttype',
+  'conservativemaxanonid', 'conservativemaxscore', 'conservativemaxsource', 'conservativescoringrule', 'corpus', 'coveredmodels',
+  'crossmodelmaxpair', 'crossmodelmean', 'crossowncharactersmax', 'crossowncharactersmean', 'detectedcount',
+  'diffspeakermaxcosine', 'diffspeakermeancosine', 'dinov2maxscore', 'durationsec', 'elevenlabs_casting', 'engine', 'engines',
+  'entries', 'ephemeral', 'evidence', 'excluded_from_commercial_release', 'expiresat', 'facesimilarityaudit', 'false', 'group',
+  'humanfacedetectedat055', 'id', 'imagerowcount', 'learning_mascot', 'ledgerdecisionreason', 'ledgerstatusapplied',
+  'ledgerstatusdecision', 'legacy_voice1', 'licenseconservatism', 'licensed_provider_or_original', 'licenseref', 'licensestatus',
+  'licensetype', 'livesubscriptioncheck', 'lorarights', 'lorarights.basemodellicense', 'lorarights.required', 'mascotcanon',
+  'mascotmodule', 'materialslicenseurl', 'maxdetectorscore', 'maxrealpersonscore', 'method', 'mode', 'modellicense',
+  'modelpageurl', 'modelsha256_16', 'nameen', 'nameko', 'not_applicable', 'note', 'null', 'original_character',
+  'original_character_design', 'origintype', 'overallmaxcentroidscore', 'overallmaxutterancescore', 'own_voice', 'pair',
+  'passes035conservative', 'passescodethreshold035', 'pending', 'pending_verification', 'per_scene_acting', 'plan_credits',
+  'policysummary', 'policythreshold', 'pricingurl', 'primarycommercialsafe', 'proof', 'real_person_consented_photos',
+  'real_person_self_consent', 'real_person_with_consent', 'realpersonconsent', 'referencesource', 'relpath', 'required',
+  'results', 'retired', 'retiredreason', 'samecharacterdifferentpose', 'samemodelherovsfullbodymean',
+  'samemodelherovsfullbodymin', 'samemodelperid', 'samespeakermeancosine', 'samespeakermincosine', 'scannedtotal',
+  'schemaversion', 'scope', 'score', 'scoringrule', 'self_consented', 'sha256_16', 'solo_model', 'source', 'sourcerefs',
+  'sources', 'status', 'subject', 'subjectid', 'synk_ip', 'synthetic_inhouse_only', 'synthetic_virtual', 'termsurl',
+  'threshold', 'title', 'top5', 'topcentroidanonid', 'topmatchanonid', 'topmatchanonrowref', 'toputteranceanonid',
+  'totaldistinctspeakers', 'totalrealutterances', 'trainingsource', 'typecast_moru_canon', 'typecast_woony_canon', 'updated',
+  'variant', 'verified', 'verifiedstaticfilehashes', 'virtual_idol', 'voicerights', 'voicerights.licensestatus',
+  'voicerightspendingverificationactive', 'voicerightsselfconsented', 'voicerightsverified', 'voicesimilarityaudit',
+  'voiceenginelicenseverification', 'zerothccby4maxcentroidscore', 'zerothccby4maxutterancescore', 'zerothccby4speakers',
+  'zerothccby4utterances', 'charactersheet', 'catalog', 'catalog.json', 'roster', 'roster-v2.json',
+  'similarity-audit-20261210.json', 'kkamong_base_vs_smile', 'marine_base_vs_smile', 'mongle_base_vs_smile',
+  // 자사 모델 · 그룹 · 캐릭터 · 브랜드 이름(영문 표기)
+  'synk', 'pulse', 'rivet', 'noctin', 'opalin', 'swell', 'karin', 'lea', 'rui', 'bonnie', 'taehyeok', 'kyle', 'jayden', 'doha',
+  'yunseul', 'noah', 'siwoo', 'serin', 'mia', 'soi', 'jaeyun', 'yuchan', 'yuho', 'mongle', 'solio', 'noya', 'yuzu', 'bito',
+  'kkamong', 'marine',
+  // 허용 기술 · 엔진 · 라이선스 · 데이터셋 낱말
+  'agreement', 'anonymized', 'apache-2.0', 'apache_2_0', 'api', 'attribution', 'auraface', 'auraface-v1', 'aurafaceglintr100', 'capcut', 'cc-by',
+  'cc-by-4.0', 'centroid', 'check', 'cls', 'cmvn', 'commercial', 'cosine', 'creator', 'd', 'detector', 'diffusers', 'dim', 'dinov2',
+  'dinov2-base', 'dreamina', 'elevenlabs', 'embedder', 'face', 'face_detection_yunet_2023mar.onnx', 'facebook', 'faces', 'fal',
+  'fal.ai', 'fbank', 'get', 'gitpull', 'glintr100', 'happywan', 'human-face', 'ip', 'json', 'k', 'k-pop', 'kaldi', 'kpop_faces',
+  'kresnik', 'l2-normalized', 'license', 'lite', 'lora', 'materials', 'max', 'mit', 'mp3', 'onnx-community', 'opencv', 'openslr',
+  'paid', 'plan', 'pokemon-gpt4-captions', 'prime', 'real', 'screening', 'seedance', 'sha-256', 'similarity', 'slice',
+  'typecast', 'user', 'utterance', 'v4', 'voice', 'vs', 'wespeaker', 'wespeaker-resnet34-lm', 'wespeaker-voxceleb-resnet34-lm',
+  'yunet', 'yunetdetector', 'z-image-turbo', 'zeroth_korean', 'zimage_turbo_training_adapter', 'zoo',
+]);
+
+/**
+ * GA2: 허용 구조 조각(웹 주소 · 상대경로 · 익명 ID · API 경로 · 모델 ID)을 지운 뒤 남은 영문 토큰이 모두 허용 사전에 있어야 한다.
+ * Fable 조건 2: 16자리 16진 해시는 여기서 지우지 않는다(HEX_HASH_PATH_RE 칸만 따로 받는다).
+ */
+function assertAllowedLatinTokens(text, where, verifiedRelPaths = []) {
+  let s = text;
+  for (const rel of [...verifiedRelPaths].sort((a, b) => b.length - a.length)) s = s.split(rel).join(' ');
+  s = s.replace(/https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:\/[^\s()"'`<>,]*)?/g, ' ');
+  s = s.replace(/(?:docs|typecast-cache|tools|experiences)\/[^\s()"'`<>,;]+/g, (m) => {
+    assertSafeRelPath(m, `${where} 상대경로`);
+    return ' ';
+  });
+  s = s.replace(/\bref-(?:kpop-face|zeroth-spk|zeroth-utt|aux-voice-spk|aux-voice-utt|char-row)-[0-9a-f]{8}\b/g, ' ');
+  s = s.split('/v1/users/me/subscription').join(' ');
+  s = s.replace(/\b(?:F(?:0[89]|1[0-5])|M(?:0[3-9]|1[0-4]))\b/g, ' ');
+  s = s.replace(/\b(?:CHAR|MASCOT)-[A-Z]+\b/g, ' ');
+  for (const m of s.matchAll(/[A-Za-z][A-Za-z0-9_.-]*/g)) {
+    assert.ok(ALLOWED_LATIN_TOKENS.has(m[0].toLowerCase()), `${where}: 허용 사전에 없는 영문 토큰 「${m[0]}」`);
+  }
+}
+
+test('Wave 4E r2 GA1 · GA2 · GA3 · GA8: 공개 안전 검사 도구가 키 속 경로 · /Volumes · 낯선 영문 이름 · 계정 꼴을 실제로 막는다', () => {
+  // GA3: 객체 키의 로컬 경로도 모아서 막는다
+  const keyLeak = collectStrings({ 'D:/studio/private/voice.mp3': 'ok' }, []);
+  assert.ok(keyLeak.includes('D:/studio/private/voice.mp3'));
+  assert.throws(() => assertNoLeak(keyLeak, '키'), assert.AssertionError);
+  assert.throws(() => assertNoLeak(collectStrings({ a: { '/home/x/y.wav': 1 } }, []), '중첩 키'), assert.AssertionError);
+  // GA8: /Volumes 아래 경로는 두 검사 모두 거부한다
+  const vol = '/Volumes/editor/private/voice.wav';
+  assert.match(vol, ABS_PATH_RE);
+  assert.throws(() => assertSafeRelPath(vol, 'vol'), assert.AssertionError);
+  for (const bad of ['C:\\x', 'D:/x', ' /Users/a/b', '"/home/a', ' /tmp/x', '\\\\srv\\share', ' /opt/a/b', '(/root/x', ' /private/var/x']) assert.match(bad, ABS_PATH_RE, bad);
+  for (const bad of ['', '/abs/x.wav', 'C:/x.wav', 'C:x.wav', 'a\\b.wav', '../x.wav', 'docs/../../x', 'docs/..', 'https://x.io/a.wav', 'file:///x.wav']) {
+    assert.throws(() => assertSafeRelPath(bad, bad), assert.AssertionError, bad);
+  }
+  for (const ok of ['docs/캐릭터/a.mp3', 'typecast-cache/tc_x/y.wav', 'F12_karin_hero_1.png', '..x/편.json']) assertSafeRelPath(ok, ok);
+  // 웹 주소 · API 경로는 경로 규칙에 걸리지 않는다
+  for (const ok of ['https://elevenlabs.io/terms-of-use', 'GET /v1/users/me/subscription -> plan']) assert.doesNotMatch(ok, ABS_PATH_RE, ok);
+  // GA1 · GA7: 이메일 · 결제액 · 계정 꼴
+  assert.throws(() => assertNoLeak(['담당 someone@example.com'], '이메일'), assert.AssertionError);
+  for (const m of ['월 $22', '$4.99 결제', '₩ 29,000', '₩9900']) assert.throws(() => assertNoLeak([m], m), assert.AssertionError, m);
+  assert.doesNotThrow(() => assertNoLeak(['월 200,000크레딧 실측', 'https://fal.ai/legal/terms-of-service'], '정상'));
+  for (const ok of ['내부 유료 구독 계정(비공개 운영 장부 대조)', '내부 선불 API 계정(비공개 운영 장부 대조)', '내부 유료 API 구독 계정(비공개 운영 장부 대조)', '내부 구독 계정(비공개 운영 장부 대조)']) assert.ok(ALLOWED_ACCOUNTS.has(ok), ok);
+  for (const bad of ['acct99demo', '내부 계정 acct99demo(비공개 운영 장부 대조)', '내부 유료 구독 계정', 'someone@example.com', '내부 김철수 계정(비공개 운영 장부 대조)', '내부 유료 구독 계정(비공개 운영 장부 대조) ']) assert.equal(ALLOWED_ACCOUNTS.has(bad), false, bad);
+  // GA2: 자유 서술란 끝에 가상 인명 · 가상 계정을 붙이면 실패한다
+  const note = '2026-12-10 WeSpeaker-ResNet34-LM(CC-BY-4.0) 보수적 최고점 0.2442(utterance · 익명 ref-aux-voice-utt-1b41f8b7, 근거: docs/마케팅/a.json) MASCOT-MARINE F12';
+  assert.doesNotThrow(() => assertAllowedLatinTokens(note, '정상 note'));
+  assert.throws(() => assertAllowedLatinTokens(`${note} SamplePerson`, '가상 인명'), assert.AssertionError);
+  assert.throws(() => assertAllowedLatinTokens(`${note} acct99demo`, '가상 계정'), assert.AssertionError);
+  assert.throws(() => assertAllowedLatinTokens(`${note} 참고 docs/../x.json`, '상위 경로'), assert.AssertionError);
+  // 허용 구조 조각이 아닌 낯선 16진 조각도 남는다
+  assert.throws(() => assertAllowedLatinTokens('해시 5a5b5c5d', '짧은 해시'), assert.AssertionError);
+
+  // Fable 조건 3: 정형 note 끝에 한글 가상 인명을 붙이면 닫힌 틀이 깨진다
+  const ev = AUDIT_EVIDENCE;
+  const faceOk = `2026-12-10 YuNet(MIT)+AuraFace(Apache-2.0) 실측 0.3151(익명 ref-kpop-face-0123abcd) · 상한 0.35 이하 · 정책 승인 전 pending 유지 ${ev}`;
+  const faceHigh = `2026-12-10 YuNet(MIT)+AuraFace(Apache-2.0) 실측 0.5646(익명 ref-kpop-face-0123abcd) · 교차 기저선 0.365 · 상한 0.35 초과 pending 유지 ${ev}`;
+  const charOk = `2026-12-10 YuNet(MIT) 사람얼굴 0건(최대 0.0783) · DINOv2(Apache-2.0) 1차 참고 0.4347(익명 ref-char-row-0123abcd · 공개 이미지 833행 비상업 참고군) · pending 유지 ${ev}`;
+  const fixedOk = `2026-12-10 WeSpeaker(CC-BY-4.0) 보수적 최고점 0.2442(utterance · 익명 ref-aux-voice-utt-0123abcd · 대표 0.22 · 개별 0.2442) · 상한 0.35 이하 · CC-BY-4.0 승인 전 pending 유지 ${ev}`;
+  const perSceneOk = `장면별 연기 보이스 출시 편별 --음성자산 대조 대상 · 2026-12-10 WeSpeaker(CC-BY-4.0) 참고 실측 elevenlabs_casting 0.2817(utterance · 익명 ref-zeroth-utt-0123abcd) · legacy_voice1 0.3451(centroid · 익명 ref-zeroth-spk-0123abcd) · pending 유지 ${ev}`;
+  for (const [s, re] of [[faceOk, FACE_NOTE_RE], [faceHigh, FACE_NOTE_RE], [charOk, CHAR_NOTE_RE], [fixedOk, FIXED_VOICE_NOTE_RE], [perSceneOk, PER_SCENE_VOICE_NOTE_RE]]) {
+    assert.match(s, re, s);
+    assert.doesNotMatch(`${s} 김철수`, re, '꼬리 가상 인명');
+    assert.doesNotMatch(s.replace('pending 유지', '김철수 pending 유지'), re, '가운데 가상 인명');
+  }
+  assert.doesNotMatch(`${faceOk} 김철수`, FACE_NOTE_RE);
+  assert.doesNotMatch(`${fixedOk} 김철수`, FIXED_VOICE_NOTE_RE);
+  // 정형 틀은 위험 문구(cleared · 승인)를 끼워 넣지 못한다
+  assert.doesNotMatch(faceOk.replace('pending 유지', 'cleared'), FACE_NOTE_RE);
+  assert.equal(ALLOWED_ACCOUNTS.has('내부 김철수 계정(비공개 운영 장부 대조)'), false);
+
+  // Fable 조건 2 · 3: 허용 문자 집합 — 전각 영문 · 악센트 · 키릴 닮은꼴 · 제어문자 · 비NFKC는 거부
+  for (const ok of [faceOk, charOk, fixedOk, perSceneOk, '내부 선불 API 계정(비공개 운영 장부 대조)', 'https://fal.ai/legal/terms-of-service']) assert.doesNotThrow(() => assertAllowedCharset(ok, ok));
+  for (const bad of ['Ｓample', 'café', 'аbc', 'a\u0007b', 'a​b', 'é', 'ㄱ', '「나도 넣자」', '', 'a\tb']) {
+    assert.throws(() => assertAllowedCharset(bad, JSON.stringify(bad)), assert.AssertionError, JSON.stringify(bad));
+  }
+  // Fable 조건 2 · 3: 일반 서술 칸의 16자리 16진 조각은 더 이상 지워 주지 않는다
+  assert.throws(() => assertAllowedLatinTokens('deadbeef01234567', '일반 칸 16진'), assert.AssertionError);
+  assert.throws(() => assertAllowedLatinTokens(`${note} deadbeef01234567`, '일반 칸 16진 꼬리'), assert.AssertionError);
+  // 해시 칸 경로 규칙: 전용 칸만 맞고, 비슷한 이름 · 키 자체는 아니다
+  const entries = collectEntries({ a: [{ sha256_16: 'deadbeef01234567' }], faceSimilarityAudit: { modelSha256_16: { yunetDetector: '0123456789abcdef', other: 'x' } }, note: 'deadbeef01234567' }, '$', []);
+  const hashPaths = entries.filter((x) => !x.isKey && HEX_HASH_PATH_RE.test(x.path)).map((x) => x.path);
+  assert.deepEqual(hashPaths, ['$.a[0].sha256_16', '$.faceSimilarityAudit.modelSha256_16.yunetDetector']);
+  assert.ok(entries.some((x) => x.isKey && x.value === 'sha256_16' && x.path === '$.a[0].sha256_16'));
+  assert.ok(entries.some((x) => !x.isKey && x.path === '$.note' && x.value === 'deadbeef01234567'));
+});
+
+test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장과 유사도 감사 근거에 제어문자 · 로컬 경로 · 내부 식별자 누출이 없고, 이용권 · 감사 상태 · 익명 ID · 정적 파일 해시가 근거와 1:1로 맞는다', () => {
+  const castDir = path.join(ROOT, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930');
+  const ledger = JSON.parse(fs.readFileSync(path.join(castDir, 'ip-rights-ledger.json'), 'utf8'));
+  const audit = JSON.parse(fs.readFileSync(path.join(castDir, 'similarity-audit-20261210.json'), 'utf8'));
+  // Fable 조건 4: v5 감사(schemaVersion 1.4)는 이번 실측에서 승격을 허용하지 않는다
+  assert.equal(audit.schemaVersion, '1.4');
+  assert.equal(audit.policySummary.allowClearedInThisAudit, false);
+  const byId = new Map(ledger.entries.map((e) => [e.id, e]));
+
+  // Fable 조건 5: 얼굴 모델 가중치 해시(검출기 · 임베더가 서로 다른 파일)와 양성 대조(같은 모델 정면 대 전신)가 실측 척도를 받친다
+  const msha = audit.faceSimilarityAudit.modelSha256_16;
+  assert.deepEqual(Object.keys(msha).sort(), ['auraFaceGlintr100', 'yunetDetector']);
+  assert.match(msha.yunetDetector, /^[0-9a-f]{16}$/);
+  assert.match(msha.auraFaceGlintr100, /^[0-9a-f]{16}$/);
+  assert.notEqual(msha.yunetDetector, msha.auraFaceGlintr100);
+  assert.equal(typeof audit.faceSimilarityAudit.calibration.sameModelHeroVsFullbodyMean, 'number');
+  assert.ok(audit.faceSimilarityAudit.calibration.sameModelHeroVsFullbodyMean >= 0.55, '양성 대조 평균');
+
+  // Fable 조건 4 · 6: 승격 가능 여부를 감사 정책 · 라이선스에서 다시 계산한다(감사서 판정을 그대로 믿지 않는다)
+  const canPromoteFace = audit.policySummary.allowClearedInThisAudit === true && /MIT/.test(audit.faceSimilarityAudit.modelLicense) && /Apache-2\.0/.test(audit.faceSimilarityAudit.modelLicense);
+  const canPromoteChar = false; // 조형 비교군은 비상업 참고군이라 어떤 점수로도 승격하지 않는다
+  const canPromoteVoice = audit.policySummary.allowClearedInThisAudit === true && /Apache-2\.0|MIT/.test(audit.voiceSimilarityAudit.modelLicense) && !/CC-BY/.test(audit.voiceSimilarityAudit.modelLicense);
+  assert.equal(canPromoteFace, false);
+  assert.equal(canPromoteVoice, false);
+
+  // GA8: 감사서의 모든 relPath는 엄격한 상대경로다
+  const verifiedRelPaths = new Set();
+  const relOk = (p, at) => {
+    assertSafeRelPath(p, at);
+    verifiedRelPaths.add(p);
+  };
+  for (const r of audit.faceSimilarityAudit.results) relOk(r.relPath, `얼굴 ${r.id}`);
+  for (const r of audit.characterVisualScreening.results) relOk(r.relPath, `조형 ${r.id}`);
+  for (const r of audit.voiceSimilarityAudit.results) relOk(r.relPath, `목소리 ${r.id} ${r.variant}`);
+
+  // GA1 · GA7: 엔진 계정 칸은 정해진 비공개 표기만 받는다
+  const engines = audit.voiceEngineLicenseVerification.engines;
+  for (const eng of engines) assert.ok(ALLOWED_ACCOUNTS.has(eng.account), `${eng.engine}: 닫힌 계정 표기 밖`);
+
+  // GA5: 정적 파일 해시 — 원장 · 엔진 범위 · 감사 행 · 실제 파일과 1:1
+  let staticCount = 0;
+  for (const eng of engines) {
+    for (const [modelId, info] of Object.entries(eng.verifiedStaticFileHashes || {})) {
+      const at = `${eng.engine} ${modelId}`;
+      staticCount++;
+      assert.ok(byId.has(modelId), `${at}: 원장에 없음`);
+      assert.ok(eng.coveredModels.includes(modelId), `${at}: coveredModels 밖`);
+      relOk(info.relPath, at);
+      assert.match(info.sha256_16, /^[0-9a-f]{16}$/, at);
+      const rows = audit.voiceSimilarityAudit.results.filter((r) => r.id === modelId);
+      assert.equal(rows.length, 1, `${at}: 감사 행`);
+      assert.equal(rows[0].relPath, info.relPath, `${at}: relPath`);
+      assert.equal(rows[0].sha256_16, info.sha256_16, `${at}: sha256_16`);
+      // Fable 조건 6: 작업본에 파일이 없으면(희소 체크아웃 · 미디어 제외 사본) HEAD의 바이트로 대조하고, 둘 다 못 읽으면 실패한다(조용히 건너뛰지 않는다)
+      const abs = path.join(ROOT, info.relPath);
+      let bytes;
+      if (fs.existsSync(abs)) bytes = fs.readFileSync(abs);
+      else {
+        try {
+          bytes = execFileSync('git', ['show', `HEAD:${info.relPath}`], { cwd: ROOT, maxBuffer: 10 * 1024 * 1024 });
+        } catch (err) {
+          assert.fail(`${at}: 작업본 · HEAD 어디서도 정적 파일을 읽지 못함(${err.message.split('\n')[0]})`);
+        }
+      }
+      assert.ok(Buffer.isBuffer(bytes) && bytes.length > 0, `${at}: 정적 파일 바이트 없음`);
+      assert.equal(crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16), info.sha256_16, `${at}: 실제 파일 해시`);
+    }
+  }
+  assert.equal(staticCount, 2);
+
+  // GA1 · GA2 · GA3 · GA8 · Fable 조건 2: 키와 값 모두 — 허용 문자 집합 · 누출 구조 0건, 영문 토큰은 허용 사전만,
+  // 16자리 16진 해시는 전용 해시 칸 값에서만 받는다
+  let hashCells = 0;
+  for (const [name, doc] of [['원장', ledger], ['감사', audit]]) {
+    const entries = collectEntries(doc, '$', []);
+    assertNoLeak(entries.map((x) => x.value), name);
+    for (const { path: p, value: s, isKey } of entries) {
+      const at = `${name} ${p}${isKey ? ' (키)' : ''}: ${s.slice(0, 60)}`;
+      assertAllowedCharset(s, at);
+      if (!isKey && HEX_HASH_PATH_RE.test(p)) {
+        assert.match(s, /^[0-9a-f]{16}$/, at);
+        hashCells++;
+        continue;
+      }
+      assertAllowedLatinTokens(s, at, verifiedRelPaths);
+    }
+  }
+  // 얼굴 11 · 조형 7 · 목소리 29 · 정적 파일 2 · 모델 가중치 2
+  assert.equal(hashCells, 11 + 7 + 29 + 2 + 2);
+
+  // GA6: 음성 임베딩 가중치 라이선스는 CC-BY-4.0(Apache-2.0 아님), MASCOT-MARINE은 정책 승인 전 pending
+  for (const [at, v] of [['감사 modelLicense', audit.voiceSimilarityAudit.modelLicense], ['감사 method', audit.voiceSimilarityAudit.method]]) {
+    assert.match(v, /CC-BY-4\.0/, at);
+    assert.doesNotMatch(v, /Apache-2\.0/, at);
+  }
+  const marine = byId.get('MASCOT-MARINE').voiceSimilarityAudit;
+  const marineRow = audit.voiceSimilarityAudit.results.find((r) => r.id === 'MASCOT-MARINE');
+  assert.equal(marine.status, 'pending');
+  assert.equal(marine.maxRealPersonScore, null);
+  for (const k of ['CC-BY-4.0', String(marineRow.conservativeMaxScore), marineRow.conservativeMaxAnonId]) assert.ok(marine.note.includes(k), `MASCOT-MARINE note ${k}`);
+
+  // GA4: 감사 근거의 익명 ID는 모두 정해진 꼴의 해시 ID다
+  const anon = (v, at) => assert.match(v, ANON_ID_RE, at);
+  for (const r of audit.faceSimilarityAudit.results) {
+    anon(r.topMatchAnonId, `얼굴 ${r.id}`);
+    for (const t of r.top5) anon(t.anonRef, `얼굴 top5 ${r.id}`);
+  }
+  for (const r of audit.characterVisualScreening.results) {
+    anon(r.topMatchAnonRowRef, `조형 ${r.id}`);
+    for (const t of r.top5) anon(t.anonRowRef, `조형 top5 ${r.id}`);
+  }
+  for (const r of audit.voiceSimilarityAudit.results) {
+    for (const k of ['topCentroidAnonId', 'topUtteranceAnonId', 'conservativeMaxAnonId']) anon(r[k], `목소리 ${r.id} ${r.variant} ${k}`);
+  }
+
+  // GA3 · GA6: 외부 음성 이용권은 감사서 엔진 판정에서 동적으로 계산한다
+  const expectedVerified = new Set();
+  for (const eng of engines) {
+    if (eng.ledgerStatusApplied !== 'verified') continue;
+    assert.equal(eng.commercialAllowedByTerms, true, eng.engine);
+    for (const id of eng.coveredModels) expectedVerified.add(id);
+  }
+  assert.deepEqual([...expectedVerified], []);
+  let pendingCount = 0;
+  for (const e of ledger.entries) {
+    const want = e.id === 'M03' ? 'self_consented' : expectedVerified.has(e.id) ? 'verified' : 'pending_verification';
+    assert.equal(e.voiceRights.licenseStatus, want, e.id);
+    if (want === 'verified') {
+      assert.match(e.voiceRights.licenseRef, /2026-12-10 대조/, e.id);
+      assert.match(e.voiceRights.licenseRef, /similarity-audit-20261210\.json/, e.id);
+    }
+    if (want === 'pending_verification') {
+      assert.equal(e.voiceRights.licenseRef, null, e.id);
+      pendingCount++;
+    }
+  }
+  assert.equal(pendingCount, 23);
+  // Fable 조건 6: 목소리 이용권 불변식 — 활동 18종 + 퇴역 5명 전원 pending_verification · licenseRef null, M03만 self_consented
+  for (const e of ledger.entries) {
+    if (e.id === 'M03') {
+      assert.equal(e.voiceRights.licenseStatus, 'self_consented');
+      continue;
+    }
+    assert.equal(e.voiceRights.licenseStatus, 'pending_verification', e.id);
+    assert.equal(e.voiceRights.licenseRef, null, e.id);
+  }
+  assert.equal(ledger.entries.filter((e) => e.id !== 'M03' && e.status === 'active').length, 18);
+  assert.equal(ledger.entries.filter((e) => e.status === 'retired').length, 5);
+  for (const id of ['CHAR-SOLIO', 'CHAR-NOYA']) assert.equal(byId.get(id).voiceRights.licenseStatus, 'pending_verification', id);
+  assert.equal(ledger.entries.filter((e) => e.status === 'retired' && e.voiceRights.licenseStatus === 'pending_verification').length, 5);
+
+  const T = 0.35;
+  const active = ledger.entries.filter((e) => e.status === 'active');
+  const sorted = (xs) => [...xs].sort();
+  const noDup = (ids, at) => assert.equal(new Set(ids).size, ids.length, `${at} 중복`);
+  const isChar = (e) => e.category === 'original_character' || e.category === 'learning_mascot';
+
+  // GA7 · A2: 실사 얼굴 — 원장 활동 합성 실사 11명과 1:1
+  const faceIds = audit.faceSimilarityAudit.results.map((r) => r.id);
+  noDup(faceIds, '얼굴');
+  assert.deepEqual(sorted(faceIds), sorted(active.filter((e) => e.originType === 'synthetic_virtual').map((e) => e.id)));
+  assert.equal(faceIds.length, 11);
+  for (const r of audit.faceSimilarityAudit.results) {
+    const fa = byId.get(r.id).faceSimilarityAudit;
+    assert.ok(r.top5.length > 0, `얼굴 ${r.id}`);
+    assert.equal(r.top5[0].score, r.maxRealPersonScore, `얼굴 ${r.id}`);
+    assert.equal(r.top5[0].anonRef, r.topMatchAnonId, `얼굴 ${r.id}`);
+    for (const t of r.top5) assert.ok(t.score <= r.maxRealPersonScore, `얼굴 ${r.id}`);
+    assert.equal(r.passesCodeThreshold035, r.maxRealPersonScore <= T, `얼굴 ${r.id} 상한 판정`);
+    // 판정 재계산 · 감사 판정 · 원장 상태 3자 일치
+    const expectedDecision = (canPromoteFace && r.maxRealPersonScore <= T && r.top5.every((t) => t.score <= T)) ? 'cleared' : 'pending';
+    assert.equal(r.ledgerStatusDecision, expectedDecision, `얼굴 ${r.id} 감사 판정`);
+    assert.equal(fa.status, expectedDecision, `얼굴 ${r.id} 원장`);
+    assert.deepEqual(fa, { status: 'pending', maxRealPersonScore: null, threshold: T, checkedAt: null, method: null, note: fa.note }, `얼굴 ${r.id} 칸`);
+    // 닫힌 정형 틀 + 감사 값과 글자 단위 일치
+    const m = fa.note.match(FACE_NOTE_RE);
+    assert.ok(m, `얼굴 ${r.id} note 정형 틀: ${fa.note}`);
+    assert.equal(fa.note, expectedFaceNote(r), `얼굴 ${r.id} note`);
+    assert.equal(Number(m[1]), r.maxRealPersonScore, `얼굴 ${r.id} 점수`);
+    assert.equal(m[2], r.topMatchAnonId, `얼굴 ${r.id} 익명 ID`);
+  }
+  assert.deepEqual(audit.faceSimilarityAudit.results.filter((r) => r.ledgerStatusDecision === 'cleared').map((r) => r.id), []);
+  // 상한 이하지만 승격하지 않은 얼굴은 M13 하나
+  assert.deepEqual(audit.faceSimilarityAudit.results.filter((r) => r.passesCodeThreshold035).map((r) => r.id), ['M13']);
+
+  // GA4 · GA7 · A2: 캐릭터 · 마스코트 조형 — 원장 활동 7종과 1:1, 비상업 참고 스크리닝이라 판정 · 원장 모두 pending
+  const charIds = audit.characterVisualScreening.results.map((r) => r.id);
+  noDup(charIds, '조형');
+  assert.deepEqual(sorted(charIds), sorted(active.filter(isChar).map((e) => e.id)));
+  assert.equal(charIds.length, 7);
+  for (const r of audit.characterVisualScreening.results) {
+    const fa = byId.get(r.id).faceSimilarityAudit;
+    assert.ok(r.top5.length > 0, `조형 ${r.id}`);
+    assert.equal(r.top5[0].score, r.dinov2MaxScore, `조형 ${r.id}`);
+    assert.equal(r.top5[0].anonRowRef, r.topMatchAnonRowRef, `조형 ${r.id}`);
+    for (const t of r.top5) assert.ok(t.score <= r.dinov2MaxScore, `조형 ${r.id}`);
+    assert.equal(r.humanFaceDetectedAt055, false, `조형 ${r.id} 사람 얼굴`);
+    const expectedDecision = (canPromoteChar && r.dinov2MaxScore <= T) ? 'cleared' : 'pending';
+    assert.equal(r.ledgerStatusDecision, expectedDecision, `조형 ${r.id} 판정`);
+    assert.equal(fa.status, expectedDecision, `조형 ${r.id}`);
+    assert.equal(fa.maxRealPersonScore, null, `조형 ${r.id}`);
+    const m = fa.note.match(CHAR_NOTE_RE);
+    assert.ok(m, `조형 ${r.id} note 정형 틀: ${fa.note}`);
+    assert.equal(fa.note, expectedCharNote(r), `조형 ${r.id} note`);
+    assert.equal(Number(m[1]), r.maxDetectorScore, `조형 ${r.id} 검출 최대`);
+    assert.equal(Number(m[2]), r.dinov2MaxScore, `조형 ${r.id} 점수`);
+    assert.equal(m[3], r.topMatchAnonRowRef, `조형 ${r.id} 익명 행`);
+  }
+
+  // GA9 · GA10: 목소리 29건 전수 — 보수적 최고점 · 출처 · 익명 ID가 규칙대로 계산되어 있다
+  const voiceResults = audit.voiceSimilarityAudit.results;
+  assert.equal(voiceResults.length, 29);
+  for (const r of voiceResults) {
+    const at = `목소리 ${r.id} ${r.variant}`;
+    const expectedMax = Math.max(r.overallMaxCentroidScore, r.overallMaxUtteranceScore);
+    assert.equal(r.conservativeMaxScore, expectedMax, at);
+    const expectedSrc = r.overallMaxCentroidScore >= r.overallMaxUtteranceScore ? 'centroid' : 'utterance';
+    assert.equal(r.conservativeMaxSource, expectedSrc, at);
+    assert.equal(r.conservativeMaxAnonId, expectedSrc === 'centroid' ? r.topCentroidAnonId : r.topUtteranceAnonId, at);
+    assert.equal(r.passes035Conservative, r.conservativeMaxScore <= T, at);
+  }
+  // GA4 · GA6: 고정 보이스 7종 — 원장 활동 고정 보이스와 1:1, CC-BY-4.0 정책 승인 전이라 판정 · 원장 모두 pending
+  const fixed = voiceResults.filter((r) => /^(CHAR|MASCOT)-/.test(r.id));
+  const fixedIds = fixed.map((r) => r.id);
+  noDup(fixedIds, '고정 보이스');
+  assert.deepEqual(sorted(fixedIds), sorted(active.filter((e) => e.voiceRights.mode === 'character_voice').map((e) => e.id)));
+  assert.equal(fixedIds.length, 7);
+  for (const r of fixed) {
+    const va = byId.get(r.id).voiceSimilarityAudit;
+    const expectedDecision = (canPromoteVoice && r.conservativeMaxScore <= T) ? 'cleared' : 'pending';
+    assert.equal(r.ledgerStatusDecision, expectedDecision, `목소리 ${r.id} 판정`);
+    assert.equal(va.status, expectedDecision, `목소리 ${r.id}`);
+    assert.equal(va.maxRealPersonScore, null, `목소리 ${r.id}`);
+    const m = va.note.match(FIXED_VOICE_NOTE_RE);
+    assert.ok(m, `목소리 ${r.id} note 정형 틀: ${va.note}`);
+    assert.equal(va.note, expectedFixedVoiceNote(r), `목소리 ${r.id} note`);
+    assert.equal(Number(m[1]), r.conservativeMaxScore, `목소리 ${r.id} 점수`);
+    assert.equal(m[2], r.conservativeMaxSource, `목소리 ${r.id} 출처`);
+    assert.equal(m[3], r.conservativeMaxAnonId, `목소리 ${r.id} 익명 ID`);
+  }
+  // 보수적 최고점은 상한 이하지만 CC-BY-4.0 가중치라 pending인 보이스는 MASCOT-MARINE 하나
+  assert.deepEqual(fixed.filter((r) => r.passes035Conservative).map((r) => r.id), ['MASCOT-MARINE']);
+  // 화자 대표 점수만 보면 통과지만 개별 발화 최고점이 상한을 넘는 보이스는 pending
+  for (const id of ['CHAR-YUZU', 'MASCOT-KKAMONG']) {
+    const r = fixed.find((x) => x.id === id);
+    assert.ok(r.overallMaxCentroidScore <= T && r.overallMaxUtteranceScore > T, id);
+    assert.equal(byId.get(id).voiceSimilarityAudit.status, 'pending', id);
+  }
+  // GA4: 장면별 연기 보이스 실사 11명 × 2변종 = 22건, 출시 편별 --음성자산 대조 전이라 판정 · 원장 모두 pending
+  const perScene = active.filter((e) => e.voiceRights.mode === 'per_scene_acting');
+  assert.equal(perScene.length, 11);
+  const perSceneResults = voiceResults.filter((r) => !/^(CHAR|MASCOT)-/.test(r.id));
+  assert.equal(perSceneResults.length, 22);
+  assert.equal(new Set(perSceneResults.map((r) => `${r.id}|${r.variant}`)).size, 22);
+  assert.deepEqual(sorted(new Set(perSceneResults.map((r) => r.id))), sorted(perScene.map((e) => e.id)));
+  for (const r of perSceneResults) {
+    const va = byId.get(r.id).voiceSimilarityAudit;
+    // 장면별 연기 보이스는 출시 편별 --음성자산 대조 전이라 캐스팅 참고 음원 점수로는 승격하지 않는다
+    const expectedDecision = 'pending';
+    assert.equal(r.ledgerStatusDecision, expectedDecision, `${r.id} ${r.variant} 판정`);
+    assert.equal(va.status, expectedDecision, `${r.id} ${r.variant}`);
+  }
+  for (const e of perScene) {
+    const rs = perSceneResults.filter((r) => r.id === e.id);
+    assert.deepEqual(sorted(rs.map((r) => r.variant)), ['elevenlabs_casting', 'legacy_voice1'], e.id);
+    const va = e.voiceSimilarityAudit;
+    assert.equal(va.maxRealPersonScore, null, e.id);
+    const el = rs.find((r) => r.variant === 'elevenlabs_casting');
+    const lg = rs.find((r) => r.variant === 'legacy_voice1');
+    const m = va.note.match(PER_SCENE_VOICE_NOTE_RE);
+    assert.ok(m, `${e.id} note 정형 틀: ${va.note}`);
+    assert.equal(va.note, expectedPerSceneVoiceNote(el, lg), `${e.id} note`);
+    assert.deepEqual([Number(m[1]), m[2], m[3], Number(m[4]), m[5], m[6]], [el.conservativeMaxScore, el.conservativeMaxSource, el.conservativeMaxAnonId, lg.conservativeMaxScore, lg.conservativeMaxSource, lg.conservativeMaxAnonId], e.id);
+  }
+  // 정형 틀이 적용된 활동 항목은 M03을 뺀 18종 전부다(얼굴 11 + 조형 7, 고정 보이스 7 + 장면별 11)
+  assert.equal(active.filter((e) => e.id !== 'M03').length, 18);
+  for (const e of active.filter((x) => x.id !== 'M03')) {
+    assert.ok(FACE_NOTE_RE.test(e.faceSimilarityAudit.note) || CHAR_NOTE_RE.test(e.faceSimilarityAudit.note), `${e.id} 얼굴 note`);
+    assert.ok(FIXED_VOICE_NOTE_RE.test(e.voiceSimilarityAudit.note) || PER_SCENE_VOICE_NOTE_RE.test(e.voiceSimilarityAudit.note), `${e.id} 목소리 note`);
+  }
+
+  // GA4 · Fable 조건 4: policySummary.clearedCounts가 감사 배열 · 원장 집계와 같다(승격 0건)
+  const want = { faceSimilarityAudit: 0, voiceSimilarityAudit: 0, voiceRightsVerified: 0, voiceRightsSelfConsented: 1, voiceRightsPendingVerificationActive: 18 };
+  assert.deepEqual(audit.policySummary.clearedCounts, want);
+  const fromLedger = {
+    faceSimilarityAudit: ledger.entries.filter((e) => e.faceSimilarityAudit.status === 'cleared').length,
+    voiceSimilarityAudit: ledger.entries.filter((e) => e.voiceSimilarityAudit.status === 'cleared').length,
+    voiceRightsVerified: ledger.entries.filter((e) => e.voiceRights.licenseStatus === 'verified').length,
+    voiceRightsSelfConsented: ledger.entries.filter((e) => e.voiceRights.licenseStatus === 'self_consented').length,
+    voiceRightsPendingVerificationActive: active.filter((e) => e.voiceRights.licenseStatus === 'pending_verification').length,
+  };
+  assert.deepEqual(fromLedger, want);
+  const fromAudit = {
+    faceSimilarityAudit: audit.faceSimilarityAudit.results.filter((r) => r.ledgerStatusDecision === 'cleared').length + audit.characterVisualScreening.results.filter((r) => r.ledgerStatusDecision === 'cleared').length,
+    voiceSimilarityAudit: voiceResults.filter((r) => r.ledgerStatusDecision === 'cleared').length,
+    voiceRightsVerified: expectedVerified.size,
+  };
+  assert.deepEqual(fromAudit, { faceSimilarityAudit: want.faceSimilarityAudit, voiceSimilarityAudit: want.voiceSimilarityAudit, voiceRightsVerified: want.voiceRightsVerified });
+});
+
+test('Wave 4E Fable 확인 3: 실측이 0.35 이하인데 pending으로 둔 M13 얼굴 · MASCOT-MARINE 목소리도 엄격 모드에서는 고칠 것으로 막는다', async () => {
+  const ledger = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930', 'ip-rights-ledger.json'), 'utf8'));
+  const byId = new Map(ledger.entries.map((e) => [e.id, e]));
+  assert.equal(byId.get('M13').faceSimilarityAudit.status, 'pending');
+  assert.equal(byId.get('MASCOT-MARINE').voiceSimilarityAudit.status, 'pending');
+  const m13 = await A(편('PULSE_x', { 출연모델: 'M13' }), { strictArtistRights: true });
+  assert.deepEqual(codes(m13), [`${FIX}:artist-rights-pending`]);
+  assert.match(m13[0].message, /^M13 /);
+  assert.match(m13[0].message, /PENDING_SIMILARITY_AUDIT/);
+  const marine = await A(편('ORIG5_x', { 출연모델: '마린' }), { strictArtistRights: true });
+  assert.deepEqual(codes(marine), [`${FIX}:artist-rights-pending`]);
+  assert.match(marine[0].message, /^MASCOT-MARINE /);
+  assert.match(marine[0].message, /PENDING_SIMILARITY_AUDIT/);
+  // 일반 모드에서는 확인할 것(경고)으로만 띄운다
+  assert.deepEqual(codes(await A(편('PULSE_x', { 출연모델: 'M13' }))), [`${LOOK}:artist-rights-pending`]);
+  assert.deepEqual(codes(await A(편('ORIG5_x', { 출연모델: '마린' }))), [`${LOOK}:artist-rights-pending`]);
 });
 
 test('r2 GA9 · A4: 점 두 개로 시작하는 편 안 파일은 받는다', async () => {
