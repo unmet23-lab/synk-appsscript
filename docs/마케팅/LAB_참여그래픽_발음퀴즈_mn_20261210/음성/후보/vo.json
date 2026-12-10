@@ -1,0 +1,129 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../후보계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 1018,
+  "lufs": -17
+ },
+ "made": "2026-12-10T06:41:36.950Z",
+ "lines": [
+  {
+   "id": "dal_0",
+   "text": "달.",
+   "dur": 0.379,
+   "syllablesPerSec": 2.64,
+   "src": "dal_0.wav",
+   "key": "69a2d185d44cd7cd237415a7c2087310",
+   "words": 1
+  },
+  {
+   "id": "dal_1",
+   "text": "달.",
+   "dur": 0.43,
+   "syllablesPerSec": 2.33,
+   "src": "dal_1.wav",
+   "key": "8370b19bc9c21e4d395d62503619db86",
+   "words": 1
+  },
+  {
+   "id": "ttal_0",
+   "text": "딸.",
+   "dur": 0.38,
+   "syllablesPerSec": 2.63,
+   "src": "ttal_0.wav",
+   "key": "f8d846f23463de78bf604f47a8623d78",
+   "words": 1
+  },
+  {
+   "id": "ttal_1",
+   "text": "딸.",
+   "dur": 0.394,
+   "syllablesPerSec": 2.54,
+   "src": "ttal_1.wav",
+   "key": "486be0559a683ba838ed2f93fe386f40",
+   "words": 1
+  },
+  {
+   "id": "tal_0",
+   "text": "탈.",
+   "dur": 0.421,
+   "syllablesPerSec": 2.38,
+   "src": "tal_0.wav",
+   "key": "81c4217d3c4dc61f364e1a2618d83c94",
+   "words": 1
+  },
+  {
+   "id": "tal_1",
+   "text": "탈.",
+   "dur": 0.447,
+   "syllablesPerSec": 2.24,
+   "src": "tal_1.wav",
+   "key": "926e0fc49feeb6b3cd0f64fe87e4fadc",
+   "words": 1
+  },
+  {
+   "id": "bul_0",
+   "text": "불.",
+   "dur": 0.494,
+   "syllablesPerSec": 2.02,
+   "src": "bul_0.wav",
+   "key": "2188620ad0a2d96e84c3c43a2de89268",
+   "words": 1
+  },
+  {
+   "id": "bul_1",
+   "text": "불.",
+   "dur": 0.444,
+   "syllablesPerSec": 2.25,
+   "src": "bul_1.wav",
+   "key": "36772dc85b335d3fc622ea04f5986a75",
+   "words": 1
+  },
+  {
+   "id": "ppul_0",
+   "text": "뿔.",
+   "dur": 0.36,
+   "syllablesPerSec": 2.78,
+   "src": "ppul_0.wav",
+   "key": "cbe00c586967691c7efff357adb93d7e",
+   "words": 1
+  },
+  {
+   "id": "ppul_1",
+   "text": "뿔.",
+   "dur": 0.394,
+   "syllablesPerSec": 2.54,
+   "src": "ppul_1.wav",
+   "key": "b90643b56a5ea387686a6c7ff7ab2372",
+   "words": 1
+  },
+  {
+   "id": "pul_0",
+   "text": "풀.",
+   "dur": 0.403,
+   "syllablesPerSec": 2.48,
+   "src": "pul_0.wav",
+   "key": "0fd1cd23266a8f04bb9b96ffa3114163",
+   "words": 1
+  },
+  {
+   "id": "pul_1",
+   "text": "풀.",
+   "dur": 0.441,
+   "syllablesPerSec": 2.27,
+   "src": "pul_1.wav",
+   "key": "3f019fe96efdce097e9f89fb57c39e31",
+   "words": 1
+  }
+ ]
+}

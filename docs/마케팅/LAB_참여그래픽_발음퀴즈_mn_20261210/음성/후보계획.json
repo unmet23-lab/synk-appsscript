@@ -1,0 +1,78 @@
+{
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 0.95,
+  "lufs": -17
+ },
+ "out": "후보",
+ "trim": "both",
+ "lines": [
+  {
+   "id": "dal_0",
+   "text": "달.",
+   "seed": 1018
+  },
+  {
+   "id": "dal_1",
+   "text": "달.",
+   "seed": 1041
+  },
+  {
+   "id": "ttal_0",
+   "text": "딸.",
+   "seed": 1018
+  },
+  {
+   "id": "ttal_1",
+   "text": "딸.",
+   "seed": 1041
+  },
+  {
+   "id": "tal_0",
+   "text": "탈.",
+   "seed": 1018
+  },
+  {
+   "id": "tal_1",
+   "text": "탈.",
+   "seed": 1041
+  },
+  {
+   "id": "bul_0",
+   "text": "불.",
+   "seed": 1018
+  },
+  {
+   "id": "bul_1",
+   "text": "불.",
+   "seed": 1041
+  },
+  {
+   "id": "ppul_0",
+   "text": "뿔.",
+   "seed": 1018
+  },
+  {
+   "id": "ppul_1",
+   "text": "뿔.",
+   "seed": 1041
+  },
+  {
+   "id": "pul_0",
+   "text": "풀.",
+   "seed": 1018
+  },
+  {
+   "id": "pul_1",
+   "text": "풀.",
+   "seed": 1041
+  }
+ ]
+}

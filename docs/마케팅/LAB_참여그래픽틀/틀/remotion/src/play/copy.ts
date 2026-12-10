@@ -22,7 +22,7 @@ export const INTERACTIVE_COPY: Record<PlayFormat, Record<Lang, PlayCopy>> = {
     en: { hook: 'How Koreans actually say your request', sub: 'Real everyday Korean, not textbook', cta: 'Comment a phrase for next time ↓' },
   },
   '3초발음퀴즈': {
-    mn: { hook: '3 секундын сонсголын тест', sub: 'Аль нь зөв солонгос дуудлага вэ?', cta: 'Хариултаа 1, 2, 3 гэж бичээрэй ↓' },
+    mn: { hook: '3 секундийн сонсголын тест', sub: 'Аль нь зөв солонгос дуудлага вэ?', cta: 'Хариултаа 1, 2, 3 гэж бичээрэй ↓' },
     vi: { hook: 'Thử tai nghe tiếng Hàn trong 3 giây', sub: 'Đâu là phát âm đúng nhất?', cta: 'Bình luận số 1, 2 hoặc 3 ↓' },
     ja: { hook: '3秒韓国語リスニングクイズ', sub: '正しい発音はどれでしょう？', cta: '答えを 1・2・3 でコメントしてね ↓' },
     uz: { hook: '3 soniyalik koreyscha talaffuz testi', sub: 'Qaysi biri toʻgʻri talaffuz?', cta: 'Javobni 1, 2 yoki 3 deb yozing ↓' },
