@@ -601,6 +601,36 @@ function pid상태확인(진행, deps = {}) {
   return '살아있음';
 }
 
+// 2026-12-10 ego Profile 7 라이브 DOM 실측. YouTube Studio 대시보드와 쇼츠 · 일반 영상 댓글 화면에서 실제로 확인한 고르개만 둔다.
+// 브라우저 함수가 이 표를 직접 참조하므로 ego스크립트생성이 같은 값을 스크립트 머리에 상수로 실어 보낸다. p.evaluate 안으로는 인자로 넘긴다.
+const 유튜브선택자 = Object.freeze({
+  스튜디오대시보드: 'ytcd-channel-dashboard',
+  스튜디오카드: 'ytcd-card-column',
+  스튜디오서랍: 'ytcp-navigation-drawer',
+  스튜디오오류: 'ytcp-error-page, ytcp-permission-denied, .permission-error',
+  // 쇼츠 댓글 패널은 릴스 밖(ytd-shorts > #shorts-panel-container > #anchored-panel)에 전역으로 하나 있다
+  쇼츠패널: 'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"]',
+  패널닫기: '#visibility-button button',
+  패널펼침: 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED',
+  // 현행 쇼츠 화면(reel-action-bar-view-model)의 댓글 단추. 비활성 릴스 안이나 화면 밖의 단추는 다른 영상의 것이다
+  쇼츠열기: 'reel-action-bar-view-model button[aria-label*="댓글"], reel-action-bar-view-model button[aria-label*="comment" i], #comments-button button',
+  비활성릴스: 'ytd-reel-video-renderer:not([is-active])',
+  일반댓글: 'ytd-comments',
+  초기화표식: 'ytd-engagement-panel-title-header-renderer, ytd-comments-header-renderer, #simplebox-placeholder',
+  // 댓글 수가 적힌 머리. 스레드가 0개일 때 「아직 안 불러옴」과 「정말 0개」를 가른다
+  댓글수: 'ytd-comments-header-renderer #count, ytd-engagement-panel-title-header-renderer #contextual-info',
+  댓글머리: 'ytd-comments-header-renderer, ytd-engagement-panel-title-header-renderer',
+  목록칸: '#contents, ytd-item-section-renderer',
+  스레드: 'ytd-comment-thread-renderer',
+  연속항목: 'ytd-continuation-item-renderer',
+  답글: 'ytd-comment-replies-renderer',
+  스피너: 'tp-yt-paper-spinner[active]',
+  퍼머링크: 'a[href]',
+  작성자: '#author-text',
+  본문: '#content-text',
+  고정표시: 'ytd-pinned-comment-badge-renderer, #pinned-comment-badge',
+});
+
 // ───────── ego 브라우저 안에서 도는 함수(toString으로 실어 보낸다) ─────────
 /* eslint-disable no-undef */
 async function 가기(p, url, 쉼 = 5000) {
@@ -662,17 +692,51 @@ function X본문정리(s) {
   return 캡션정규화(String(s || '').replace(/(?<![@/\w.])(https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(\/[^\s"'`<>「」.,!?;:)]*)?/gi,
     (m, 프로토콜, 호스트, 경로) => (!프로토콜 && 경로 === undefined ? m : 호스트.toLowerCase() + (경로 || '').replace(/\/+$/, ''))));
 }
-async function 유튜브전환(p, 핸들) {
+/**
+ * 브랜드 채널을 바꾼다. 합성 click()은 전환이 빠질 때가 있어 표시를 달고 실제로 누른 뒤, 유튜브 계정 화면에 닿았는지 본다(로그인 화면으로 튕긴 것은 전환이 아니다).
+ * 채널ID를 주면 Studio 루트를 먼저 열어 세션을 맞춘다. 곧바로 하위 주소로 가면 이전 채널 세션이 남아 권한 오류가 난다.
+ * 본문 글을 정규식으로 훑지 않는다(영상 제목이 「Access Denied」여도 정상 화면이고, 권한 오류 문구는 언어와 표현이 바뀐다).
+ * 대신 화면이 그려 낸 것을 양성 증거로 본다. 네 가지가 모두 참일 때만 전환된 것이다.
+ * ① 주소가 정확히 studio.youtube.com/channel/<id>(루트로 들어갔으니 대시보드 경로만 허용) ② 채널 대시보드(ytcd-channel-dashboard)가 보임
+ * ③ 대시보드 카드 열(ytcd-card-column)이 하나 이상 보이고, 그 안에 면적이 있고 글이 비지 않은 카드 자식(ytcd-card-column > *)이 하나 이상 있음
+ * ④ 왼쪽 탐색 서랍(ytcp-navigation-drawer)에 그 채널 하위 주소 링크가 하나 이상 있음.
+ * 오류 화면 요소가 보이면 실패다. 권한 오류나 빈 로딩 화면에는 대시보드 카드가 그려지지 않는다(빈 카드 열 틀만 있는 것도 통과시키지 않는다).
+ */
+async function 유튜브전환(p, 핸들, 채널ID = null) {
   await 가기(p, 'https://www.youtube.com/channel_switcher?next=%2Faccount', 4000);
   await 기다리기(p, (h) => {
+    document.querySelectorAll('[data-synk5-sw]').forEach((e) => e.removeAttribute('data-synk5-sw'));
     const r = [...document.querySelectorAll('ytd-account-item-renderer')].find((e) => (e.innerText || '').split(/\s+/).includes(h));
     if (!r) return false;
-    (r.querySelector('tp-yt-paper-icon-item, #contentIcon, a') || r).click(); return true;
+    const b = r.querySelector('tp-yt-paper-icon-item') || r;
+    b.setAttribute('data-synk5-sw', '1'); b.scrollIntoView({ block: 'center' }); return true;
   }, 핸들, 10, '채널 전환 ' + 핸들);
+  await p.click('[data-synk5-sw="1"]', { timeout: 15000 });
   await p.waitForTimeout(5000);
+  await 기다리기(p, () => { const u = new URL(location.href); return u.origin === 'https://www.youtube.com' && u.pathname.replace(/\/$/, '') === '/account'; }, null, 10, '채널 전환 뒤 계정 화면 도착 ' + 핸들);
+  if (!채널ID) return;
+  await 가기(p, 'https://studio.youtube.com/', 5000);
+  try {
+    await 기다리기(p, ({ id, 선 }) => {
+      const u = new URL(location.href), 길 = '/channel/' + id;
+      if (u.hostname !== 'studio.youtube.com' || u.pathname.replace(/\/$/, '') !== 길) return false;
+      const 보임 = (e) => {
+        if (!e || !e.getClientRects().length || typeof e.getBoundingClientRect !== 'function') return false;
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      if ([...document.querySelectorAll(선.스튜디오오류)].some(보임)) return false;
+      if (![...document.querySelectorAll(선.스튜디오대시보드)].some(보임)) return false;
+      const 카드있음 = (열) => [...(열.children || [])].some((c) => 보임(c) && String(c.innerText || c.textContent || '').replace(/\s+/g, '') !== '');
+      if (![...document.querySelectorAll(선.스튜디오카드)].some((열) => 보임(열) && 카드있음(열))) return false;
+      return [...document.querySelectorAll(선.스튜디오서랍)].some((nav) => [...nav.querySelectorAll('a[href]')].some((x) => {
+        try { const v = new URL(x.getAttribute('href'), 'https://studio.youtube.com'); return v.hostname === 'studio.youtube.com' && v.pathname.startsWith(길 + '/'); } catch { return false; }
+      }));
+    }, { id: 채널ID, 선: 유튜브선택자 }, 10, 'Studio 채널 ' + 핸들);
+  } catch { throw new Error('YouTube Studio 채널 전환을 확인하지 못함: ' + 핸들); }
 }
 async function 유튜브올리기(p, a, S) {
-  await 유튜브전환(p, a.핸들);
+  await 유튜브전환(p, a.핸들, a.채널ID);
   await 가기(p, 'https://studio.youtube.com/channel/' + a.채널ID + '/videos/upload?d=ud', 6000);
   if (!(await p.evaluate((id) => location.href.includes(id) && !!document.querySelector('input[type=file]'), a.채널ID))) throw new Error('업로드 화면의 채널이 다름');
   await p.setInputFiles('input[type="file"]', [a.영상]);
@@ -1076,7 +1140,7 @@ async function 틱톡올리기(p, a, S) {
 }
 async function 재생목록넣기(p, a, S) {
   if (!a.playlistId) throw new Error('시즌 설정에 playlistId가 없음');
-  await 유튜브전환(p, a.핸들);
+  await 유튜브전환(p, a.핸들, a.채널ID);
   // 제목이 아니라 playlistId로 연 목록을 읽는다. 화면 아래 추천 영상은 세지 않는다
   const 목록읽기 = async () => {
     await 가기(p, 'https://www.youtube.com/playlist?list=' + a.playlistId, 6000);
@@ -1201,58 +1265,267 @@ async function 재생목록넣기(p, a, S) {
   await 기다리기(p, () => { const b = document.querySelector('#save'); return !!b && (b.hasAttribute('disabled') || b.getAttribute('aria-disabled') === 'true'); }, null, 20, '재생목록 저장');
   await 실확인();
 }
+/**
+ * 고정 댓글을 쓰고 고정한다. 세 가지 불변식을 지킨다.
+ * ① 쇼츠 댓글 패널은 전역 하나다. 이미 열린 패널은 이전 영상의 것일 수 있어 재사용하지 않고 닫은 뒤(0개 확인), 화면 안의 댓글 단추 하나를 눌러 새로 연다.
+ *    새로 열린 패널 하나에만 이번 실행의 난수 토큰을 달고, 이후에는 다시 고르지 않고 그 토큰 패널이 그대로 열려 있는지만 검증한다.
+ * ② 댓글이 이 영상의 것인지는 스레드 안 퍼머링크(/watch?v=<게시물ID>&lc=<댓글ID>)의 v 값으로 데이터 수준에서 대조한다(쇼츠 · 일반 공통).
+ * ③ 목록 끝은 꼬리 요소를 scrollIntoView({ block: 'end' })로 내린 뒤, 초기화 · 최상위 연속 항목 0 · 활성 스피너 0 · 꼬리가 보이는 자리 · 스레드 수 그대로가
+ *    연속 두 번 관측될 때만 인정한다. 쇼츠와 일반 영상이 같은 알고리즘을 쓴다.
+ */
 async function 댓글고정하기(p, a, S) {
-  await 유튜브전환(p, a.핸들);
-  await 가기(p, 'https://www.youtube.com/watch?v=' + a.게시물ID, 6000);
+  const 선 = 유튜브선택자, id = a.게시물ID, 남의화면 = '댓글을 달 영상이 아닌 화면이 열림: ' + id;
+  await 유튜브전환(p, a.핸들, a.채널ID);
+  await 가기(p, 'https://www.youtube.com/watch?v=' + id, 6000);
+  /** 지금 주소가 이 영상의 쇼츠면 '쇼츠', 일반 영상 화면이면 '일반', 아니면 null. */
+  const 주소종류 = () => p.evaluate((vid) => {
+    const u = new URL(location.href);
+    if (u.hostname !== 'www.youtube.com') return null;
+    if (u.pathname === '/shorts/' + vid) return '쇼츠';
+    return u.pathname === '/watch' && u.searchParams.get('v') === vid ? '일반' : null;
+  }, id);
+  const 종류 = await 주소종류();
+  if (!종류) throw new Error(남의화면);
+  const 쇼츠 = 종류 === '쇼츠';
+  let 패널토큰 = null;
+  /** 절차 1회 증명: 열린 패널을 모두 닫고(0개 확인), 화면 안 단추 하나로 새로 열고, 새로 열린 패널 하나에 이번 실행의 난수 토큰을 단다. */
+  const 쇼츠패널열기 = async () => {
+    패널토큰 = null;
+    if ((await 주소종류()) !== '쇼츠') throw new Error(남의화면);
+    const 닫기 = await p.evaluate((선) => {
+      document.querySelectorAll('[data-synk5-panel]').forEach((e) => e.removeAttribute('data-synk5-panel'));
+      document.querySelectorAll('[data-synk5-close]').forEach((e) => e.removeAttribute('data-synk5-close'));
+      const 열린 = [...document.querySelectorAll(선.쇼츠패널)].filter((e) => e.getAttribute('visibility') === 선.패널펼침);
+      const 단추들 = 열린.map((e) => e.querySelector(선.패널닫기));
+      if (단추들.some((b) => !b)) return -1;
+      단추들.forEach((b, i) => b.setAttribute('data-synk5-close', String(i)));
+      return 단추들.length;
+    }, 선);
+    if (닫기 < 0) throw new Error('이미 열린 쇼츠 댓글 패널을 닫지 못함');
+    for (let i = 0; i < 닫기; i += 1) await p.click(`[data-synk5-close="${i}"]`, { timeout: 8000 });
+    if (닫기) {
+      try {
+        await 기다리기(p, (선) => ![...document.querySelectorAll(선.쇼츠패널)].some((e) => e.getAttribute('visibility') === 선.패널펼침), 선, 5, '쇼츠 댓글 패널 닫힘');
+      } catch { throw new Error('이미 열린 쇼츠 댓글 패널을 닫지 못함'); }
+    }
+    let 단추수 = 0;
+    for (let k = 0; k < 10; k += 1) {
+      단추수 = await p.evaluate((선) => {
+        document.querySelectorAll('[data-synk5-open]').forEach((e) => e.removeAttribute('data-synk5-open'));
+        const 화면안 = (e) => {
+          if (!e.getClientRects().length || typeof e.getBoundingClientRect !== 'function') return false;
+          const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
+        };
+        const 단추들 = [...new Set(document.querySelectorAll(선.쇼츠열기))].filter((e) => !e.closest(선.비활성릴스) && 화면안(e));
+        if (단추들.length === 1) 단추들[0].setAttribute('data-synk5-open', '1');
+        return 단추들.length;
+      }, 선);
+      if (단추수) break;
+      await p.waitForTimeout(2000);
+    }
+    if (!단추수) throw new Error('쇼츠 댓글 단추를 찾지 못함');
+    if (단추수 > 1) throw new Error('화면 안의 쇼츠 댓글 단추가 둘 이상이라 누를 단추를 확정하지 못함');
+    await p.click('[data-synk5-open="1"]', { timeout: 8000 }); // 한 번만 누른다. 다시 누르면 열리던 서랍이 닫힌다
+    const 토큰 = 'synk5-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+    for (let k = 0; k < 10; k += 1) {
+      await p.waitForTimeout(1500);
+      const v = await p.evaluate(({ 선, 토큰, vid }) => {
+        const u = new URL(location.href);
+        if (u.hostname !== 'www.youtube.com' || u.pathname !== '/shorts/' + vid) return '주소';
+        const 화면안 = (e) => {
+          if (!e.getClientRects().length || typeof e.getBoundingClientRect !== 'function') return false;
+          const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
+        };
+        const 열린 = [...document.querySelectorAll(선.쇼츠패널)].filter((e) => e.getAttribute('visibility') === 선.패널펼침);
+        if (열린.length > 1) return '모호';
+        if (열린.length !== 1 || !화면안(열린[0])) return '대기';
+        열린[0].setAttribute('data-synk5-panel', 토큰);
+        return '열림';
+      }, { 선, 토큰, vid: id });
+      if (v === '주소') throw new Error(남의화면);
+      if (v === '모호') throw new Error('열린 쇼츠 댓글 패널이 둘 이상이라 대상 영상을 확정하지 못함');
+      if (v === '열림') { 패널토큰 = 토큰; return; }
+    }
+    throw new Error('쇼츠 댓글 패널을 열지 못함');
+  };
+  /** 토큰 패널이 그대로인지 본다. '열림' · '닫힘' · '모호' · '주소' 가운데 하나. 다시 고르지 않는다. */
+  const 패널상태 = () => p.evaluate(({ 선, 토큰, vid }) => {
+    const u = new URL(location.href);
+    if (u.hostname !== 'www.youtube.com' || u.pathname !== '/shorts/' + vid) return '주소';
+    const 열린 = [...document.querySelectorAll(선.쇼츠패널)].filter((e) => e.getAttribute('visibility') === 선.패널펼침);
+    if (열린.length > 1) return '모호';
+    const e = 토큰 ? document.querySelector(`[data-synk5-panel="${토큰}"]`) : null;
+    if (!e || e.isConnected === false || e.getAttribute('visibility') !== 선.패널펼침 || !e.getClientRects().length) return '닫힘';
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight ? '열림' : '닫힘';
+  }, { 선, 토큰: 패널토큰, vid: id });
+  /** 이후 검증. 쇼츠면 토큰 패널이 그대로 열려 있어야 하고, 일반 영상이면 주소가 그대로여야 한다. */
+  const 쇼츠패널검증 = async () => {
+    if (!쇼츠) { if ((await 주소종류()) !== '일반') throw new Error(남의화면); return; }
+    const v = await 패널상태();
+    if (v === '주소') throw new Error(남의화면);
+    if (v === '모호') throw new Error('열린 쇼츠 댓글 패널이 둘 이상이라 대상 영상을 확정하지 못함');
+    if (v !== '열림') throw new Error('쇼츠 댓글 패널이 사라짐');
+  };
+  /** Escape(계정 메뉴 · 고급 창 닫기)로 서랍이 닫혔을 때만 명시적으로 한 번 다시 연다. */
+  const 패널되살리기 = async () => {
+    if (쇼츠 && (await 패널상태()) === '닫힘') await 쇼츠패널열기();
+    await 쇼츠패널검증();
+  };
+  if (쇼츠) await 쇼츠패널열기();
+  const 뿌리고르개 = () => (쇼츠 ? `[data-synk5-panel="${패널토큰}"]` : 선.일반댓글);
   const 고급 = () => p.evaluate(() => [...document.querySelectorAll('tp-yt-paper-dialog, yt-confirm-dialog-renderer, ytcp-dialog, [role=dialog]')].some((d) => d.getClientRects().length && /고급 기능 이용하기|고급 기능|Advanced features/i.test(d.innerText || '')));
   const 고급닫기 = async () => {
     await p.keyboard.press('Escape'); await p.waitForTimeout(2000);
     if (await 고급()) await 글누르기(p, 'tp-yt-paper-dialog, yt-confirm-dialog-renderer, ytcp-dialog, [role=dialog]', '^(닫기|취소|나중에|Close|Cancel|Not now)$', 2000);
   };
-  const 내댓글 = () => p.evaluate(({ 글, 핸들 }) => {
-    const 주소 = (u) => { try { return new URL(u).href; } catch { return u; } }, 주소들 = (s) => (String(s || '').match(/https?:\/\/\S+/g) || []).map(주소);
-    const 정리 = (s) => String(s || '').replace(/https?:\/\/\S+/g, 주소).replace(/[\u200b\ufeff\ufe0f]+/g, '').replace(/\s+/g, ' ').trim();
-    // 유튜브는 긴 주소를 줄여 보여 주고 redirect 링크로 감싼다. 링크에서 원래 주소를 되살린다
-    const 원래주소 = (x) => { try { const u = new URL(x.getAttribute('href'), location.href); return u.pathname === '/redirect' && u.searchParams.get('q') || (/^https?:/i.test((x.textContent || '').trim()) ? u.href : null); } catch { return null; } };
-    const 되살림 = (e) => [...(e?.childNodes || [])].map((c) => (c.nodeType === 3 ? c.data : c.nodeName === 'BR' ? '\n' : c.nodeName === 'IMG' ? c.alt || '' : (c.nodeName === 'A' && 원래주소(c)) || 되살림(c))).join('');
-    const 목표 = 정리(글), 목표주소 = 주소들(글).join('\n'), h = 핸들.toLowerCase();
-    const 내것 = (x) => {
-      const e = x.querySelector('#author-text'), t = (e?.innerText || '').trim().toLowerCase();
-      let href = (e?.getAttribute('href') || '').toLowerCase().replace(/[?#].*$/, '').replace(/\/$/, '');
-      try { href = decodeURIComponent(href); } catch { /* 그대로 쓴다 */ }
-      return t === h || href === '/' + h || href.endsWith('/' + h);
-    };
-    // 공백은 하나로만 맞추고, 주소는 목표의 주소 목록과 하나하나 같아야 한다(「ep 2」와 「ep2」는 다른 댓글)
-    const 본문같음 = (e) => !!e && 주소들(되살림(e)).join('\n') === 목표주소 && (정리(e.innerText) === 목표 || 정리(되살림(e)) === 목표);
-    document.querySelectorAll('[data-synk5m]').forEach((e) => e.removeAttribute('data-synk5m'));
-    const t = [...document.querySelectorAll('ytd-comment-thread-renderer')].find((x) => 내것(x) && 본문같음(x.querySelector('#content-text')));
-    if (!t) return null;
-    t.setAttribute('data-synk5m', '1');
-    return { 고정: [...t.querySelectorAll('ytd-pinned-comment-badge-renderer, #pinned-comment-badge')].some((x) => x.getClientRects().length && /고정|Pinned/i.test(x.innerText || '')) };
-  }, { 글: a.내용, 핸들: a.핸들 });
-  const 댓글읽기 = async () => { for (let k = 0; k < 8; k += 1) { await p.evaluate(() => window.scrollBy(0, 700)); await p.waitForTimeout(1500); const v = await 내댓글(); if (v) return v; } return null; };
-  let 내 = await 댓글읽기();
+  const 내댓글 = async () => {
+    await 쇼츠패널검증();
+    return p.evaluate(({ 글, 핸들, 뿌리고르개, 선, vid }) => {
+      const 뿌리 = document.querySelector(뿌리고르개);
+      if (!뿌리) return null;
+      const 주소 = (u) => { try { return new URL(u).href; } catch { return u; } }, 주소들 = (s) => (String(s || '').match(/https?:\/\/\S+/g) || []).map(주소);
+      const 정리 = (s) => String(s || '').replace(/https?:\/\/\S+/g, 주소).replace(/[​﻿️]+/g, '').replace(/\s+/g, ' ').trim();
+      // 유튜브는 긴 주소를 줄여 보여 주고 redirect 링크로 감싼다. 링크에서 원래 주소를 되살린다
+      const 원래주소 = (x) => { try { const u = new URL(x.getAttribute('href'), location.href); return u.pathname === '/redirect' && u.searchParams.get('q') || (/^https?:/i.test((x.textContent || '').trim()) ? u.href : null); } catch { return null; } };
+      const 되살림 = (e) => [...(e?.childNodes || [])].map((c) => (c.nodeType === 3 ? c.data : c.nodeName === 'BR' ? '\n' : c.nodeName === 'IMG' ? c.alt || '' : (c.nodeName === 'A' && 원래주소(c)) || 되살림(c))).join('');
+      const 목표 = 정리(글), 목표주소 = 주소들(글).join('\n'), h = 핸들.toLowerCase();
+      const 내것 = (x) => {
+        const e = x.querySelector(선.작성자), t = (e?.innerText || '').trim().toLowerCase();
+        let href = (e?.getAttribute('href') || '').toLowerCase().replace(/[?#].*$/, '').replace(/\/$/, '');
+        try { href = decodeURIComponent(href); } catch { /* 그대로 쓴다 */ }
+        return t === h || href === '/' + h || href.endsWith('/' + h);
+      };
+      // 공백은 하나로만 맞추고, 주소는 목표의 주소 목록과 하나하나 같아야 한다(「ep 2」와 「ep2」는 다른 댓글)
+      const 본문같음 = (e) => !!e && 주소들(되살림(e)).join('\n') === 목표주소 && (정리(e.innerText) === 목표 || 정리(되살림(e)) === 목표);
+      // 최상위 댓글 머리(게시 시각 · 작성자)의 퍼머링크(/watch?v=<게시물ID>&lc=<댓글ID>)가 하나 이상 있고, 그 v가 모두 이 영상이어야 이 영상의 댓글이다.
+      // 본문(#content-text)과 답글(ytd-comment-replies-renderer) 안의 링크는 남이 붙인 다른 영상 링크일 수 있어 보지 않는다
+      const 영상맞음 = (x) => {
+        const vs = [...x.querySelectorAll(선.퍼머링크)].filter((e) => !e.closest(선.본문) && !e.closest(선.답글)).map((e) => {
+          try { const u = new URL(e.getAttribute('href'), 'https://www.youtube.com'); return u.searchParams.get('lc') ? u.searchParams.get('v') : undefined; } catch { return undefined; }
+        }).filter((v) => v !== undefined);
+        return vs.length > 0 && vs.every((v) => v === vid);
+      };
+      document.querySelectorAll('[data-synk5m]').forEach((e) => e.removeAttribute('data-synk5m'));
+      const t = [...뿌리.querySelectorAll(선.스레드)].find((x) => 내것(x) && 본문같음(x.querySelector(선.본문)) && 영상맞음(x));
+      if (!t) return null;
+      t.setAttribute('data-synk5m', '1');
+      return { 고정: [...t.querySelectorAll(선.고정표시)].some((x) => x.getClientRects().length && /고정|Pinned/i.test(x.innerText || '')) };
+    }, { 글: a.내용, 핸들: a.핸들, 뿌리고르개: 뿌리고르개(), 선, vid: id });
+  };
+  /**
+   * 댓글 목록을 한 알고리즘으로 다룬다. 할것이 '내리기'면 꼬리를 scrollIntoView({ block: 'end' })로 끌어오고(일반 영상이 아직 안 그려졌으면 댓글 칸을 화면으로),
+   * '상태'면 끝 후보인지(초기화 · 최상위 연속 항목 0 · 활성 스피너 0 · 꼬리 하단이 화면과 패널 안)와 최상위 스레드 수를 돌려준다.
+   * 최상위 스레드가 0개이면 머리의 댓글 수가 0(또는 숫자 없는 빈 댓글 머리)이고 목록 칸(#contents · ytd-item-section-renderer)이 붙어 있을 때만 끝 후보다.
+   * 머리에 양수 댓글 수가 보이는데 스레드가 0개이면 아직 불러오는 중이므로 끝으로 보지 않는다.
+   * 꼬리는 답글 밖 최상위 연속 항목의 마지막, 없으면 마지막 스레드, 없으면 초기화 표식이다. 스크롤 칸을 추측하지 않고 브라우저가 실제 조상을 내리게 둔다.
+   */
+  const 목록보기 = async (할것) => {
+    await 쇼츠패널검증();
+    return p.evaluate(({ 할것, 뿌리고르개, 쇼츠, 선 }) => {
+      const 뿌리 = document.querySelector(뿌리고르개);
+      if (!뿌리) return { 끝후보: false, 스레드: -1 };
+      const 보임 = (e) => {
+        if (!e.getClientRects().length || typeof e.getBoundingClientRect !== 'function') return false;
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const 최상위 = (s) => [...뿌리.querySelectorAll(s)].filter((e) => !e.closest(선.답글));
+      const 초기화 = [...뿌리.querySelectorAll(선.초기화표식)].some(보임);
+      const 연속 = 최상위(선.연속항목), 스레드들 = 최상위(선.스레드);
+      const 꼬리 = 연속.at(-1) || 스레드들.at(-1) || 뿌리.querySelector(선.초기화표식);
+      if (할것 === '내리기') {
+        if (!쇼츠 && !초기화) 뿌리.scrollIntoView({ block: 'start' });
+        else if (꼬리) 꼬리.scrollIntoView({ block: 'end' });
+        return null;
+      }
+      // 꼬리는 하단이 화면(쇼츠면 패널) 안에 닿았는지만 본다. 패널보다 키가 큰 마지막 스레드는 윗부분이 잘려 있어도 된다
+      let 꼬리보임 = false;
+      if (꼬리 && typeof 꼬리.getBoundingClientRect === 'function') {
+        const r = 꼬리.getBoundingClientRect();
+        꼬리보임 = r.width > 0 && r.height > 0 && r.bottom > 0 && r.bottom <= window.innerHeight + 8;
+        if (꼬리보임 && 쇼츠) { const 판 = 뿌리.getBoundingClientRect(); 꼬리보임 = r.bottom >= 판.top && r.bottom <= 판.bottom + 8; }
+      }
+      // 머리의 댓글 수: 보이는 #count · #contextual-info의 첫 정수, 없으면 머리 글의 첫 정수, 머리는 있는데 숫자가 없으면 0, 머리가 없으면 null
+      const 첫수 = (e) => { const m = /\d[\d,]*/.exec(String(e.innerText || e.textContent || '')); return m ? Number(m[0].replace(/,/g, '')) : null; };
+      const 수들 = (s) => [...뿌리.querySelectorAll(s)].filter(보임).map(첫수).filter((n) => n !== null);
+      const 머리들 = [...뿌리.querySelectorAll(선.댓글머리)].filter(보임);
+      const 칸수 = 수들(선.댓글수), 머리수 = 수들(선.댓글머리);
+      const 헤더수 = 칸수.length ? Math.max(...칸수) : 머리수.length ? Math.max(...머리수) : 머리들.length ? 0 : null;
+      let 초기화완료 = 초기화;
+      if (스레드들.length === 0) {
+        const 목록칸있음 = [...뿌리.querySelectorAll(선.목록칸)].length > 0;
+        // 양수 댓글 수인데 스레드가 0개면 아직 불러오는 중. 머리 없이 입력칸만 먼저 뜬 화면도 끝으로 보지 않는다
+        if (!(헤더수 === 0 && 목록칸있음)) 초기화완료 = false;
+      }
+      const 끝후보 = 초기화완료 && 연속.length === 0 && 최상위(선.스피너).length === 0 && 꼬리보임;
+      return { 끝후보, 스레드: 스레드들.length, 로딩중: !초기화완료 };
+    }, { 할것, 뿌리고르개: 뿌리고르개(), 쇼츠, 선 });
+  };
+  const 내리기 = () => 목록보기('내리기');
+  const 스크롤상태 = () => 목록보기('상태');
+  /** 내 댓글을 찾는다. 못 찾았을 때 목록 끝까지 본 것(끝: true)과 탐색 한도에 걸린 것(끝: false)을 나눠 돌려준다. 끝은 연속 두 번의 관측으로만 인정한다. */
+  const 댓글읽기 = async () => {
+    let 안정 = 0;
+    for (let k = 0; k < 8; k += 1) {
+      let 내 = await 내댓글();
+      if (내) return { 찾음: 내, 끝: true };
+      const 앞 = await 스크롤상태();
+      await 내리기(); await p.waitForTimeout(1500);
+      내 = await 내댓글();
+      if (내) return { 찾음: 내, 끝: true };
+      const 뒤 = await 스크롤상태();
+      안정 = 뒤.끝후보 && !뒤.로딩중 && 뒤.스레드 >= 0 && 뒤.스레드 === 앞.스레드 ? 안정 + 1 : 0;
+      if (안정 >= 2) return { 찾음: null, 끝: true };
+    }
+    return { 찾음: null, 끝: false };
+  };
+  /** 영상 화면의 계정 메뉴를 열어 활성 계정 핸들이 목표와 정확히 같은지 본다. 메뉴는 결과와 상관없이 닫는다. */
+  const 계정확인 = async () => {
+    const 다름 = '영상 화면의 활성 계정이 목표 핸들과 다름: ' + a.핸들;
+    await 누르기(p, '#avatar-btn', 1200);
+    try {
+      let 본것 = '';
+      try {
+        본것 = await 기다리기(p, () => {
+          const e = document.querySelector('ytd-active-account-header-renderer #channel-handle');
+          return (e?.innerText || e?.textContent || '').trim().toLowerCase();
+        }, null, 5, '영상 화면 활성 계정');
+      } catch { throw new Error(다름); }
+      if (본것 !== a.핸들.toLowerCase()) throw new Error(다름);
+    } finally { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }
+  };
+  const 읽음 = await 댓글읽기();
+  let 내 = 읽음.찾음;
   if (!내) {
     if (a.이미씀 || a.불확실재확인) throw new Error('앞서 쓴 댓글을 화면에서 찾지 못함(두 번 쓰지 않으려고 멈춤)');
-    await 누르기(p, 'ytd-comments #simplebox-placeholder', 1500);
-    await 글넣기(p, 'ytd-comments ytd-commentbox #contenteditable-root', a.내용);
+    if (!읽음.끝) throw new Error('댓글 목록 끝까지 확인하지 못해 중복 방지를 위해 멈춤');
+    await 계정확인(); // Studio 확인과 별개로, 댓글이 실제로 올라갈 www.youtube.com 화면의 활성 계정을 본다
+    await 패널되살리기(); // 계정 메뉴를 닫은 Escape에 서랍이 닫혔으면 새 토큰으로 다시 연다
+    const 칸 = 뿌리고르개(), 상자 = 쇼츠 ? 칸 : 칸 + ' ytd-commentbox';
+    await 누르기(p, 칸 + ' #simplebox-placeholder', 1500);
+    await 글넣기(p, 상자 + ' #contenteditable-root', a.내용);
+    await 쇼츠패널검증(); // 올리기 직전에 같은 영상 · 같은 패널인지 다시 본다
     S.누름 = true;
-    await 누르기(p, 'ytd-comments ytd-commentbox #submit-button button', 5000);
+    await 누르기(p, 상자 + ' #submit-button button', 5000);
     if (await 고급()) { // 댓글이 올라간 뒤 뜬 창인지, 막혀서 안 올라간 것인지 화면에서 직접 가린다
       await 고급닫기();
-      S.댓글있음 = Boolean(await 댓글읽기());
+      await 패널되살리기();
+      S.댓글있음 = Boolean((await 댓글읽기()).찾음);
       S.고정댓글상태 = '고급기능인증대기'; return;
     }
-    내 = await 댓글읽기();
+    내 = (await 댓글읽기()).찾음;
     if (!내) throw new Error('쓴 댓글을 화면에서 찾지 못함');
   }
   S.댓글있음 = true;
   if (!내.고정) {
     await 누르기(p, '[data-synk5m] #action-menu button', 1500);
     if (!(await 글누르기(p, 'ytd-menu-popup-renderer', '^(고정|Pin)$'))) throw new Error('고정 메뉴 없음');
-    if (await 고급()) { S.고정댓글상태 = '고급기능인증대기'; return; }
+    if (await 고급()) { await 고급닫기(); S.고정댓글상태 = '고급기능인증대기'; return; }
     await 글누르기(p, 'yt-confirm-dialog-renderer, tp-yt-paper-dialog', '^(고정|Pin)$', 4000);
-    if (await 고급()) { S.고정댓글상태 = '고급기능인증대기'; return; }
+    if (await 고급()) { await 고급닫기(); S.고정댓글상태 = '고급기능인증대기'; return; }
     if (!(await 내댓글())?.고정) throw new Error('고정 표시를 확인하지 못함');
   }
   S.고정댓글상태 = '고정됨';
@@ -1265,7 +1538,7 @@ async function 에고시작(a, 할일, 내보내기) {
     p = 공간.page('p1');
     await 할일(p, a, S);
   } catch (e) { 오류 = String(e?.message || e).slice(0, 300); } finally {
-    if (p && a.원복) await 유튜브전환(p, a.원복).catch(() => { S.원복실패 = true; });
+    if (p && a.원복) await 유튜브전환(p, a.원복, a.원복채널ID).catch(() => { S.원복실패 = true; });
     if (공간) await 공간.finish({ keep: [] }).catch(() => {});
   }
   내보내기({ ok: !오류, ...(오류 ? { 오류, 불확실: S.누름 } : {}), ...S });
@@ -1278,19 +1551,33 @@ const 일감 = { 'yt-en': 유튜브올리기, 'yt-kr': 유튜브올리기, ig: �
 function ego스크립트생성(종류, 인자 = {}) {
   const 할일 = 일감[종류], c = 채널표[인자.채널 || 종류];
   if (!할일 || !c) throw new Error(`모르는 작업입니다: ${종류}`);
-  const a = { ...인자, 프로필: c.프로필, 핸들: c.핸들, 채널ID: c.채널ID, 원복: c.채널ID ? 채널표['yt-en'].핸들 : null, 공간: `orig5-${인자.게시물ID || 'post'}-${Date.now()}` };
+  const a = { ...인자, 프로필: c.프로필, 핸들: c.핸들, 채널ID: c.채널ID, 원복: c.채널ID ? 채널표['yt-en'].핸들 : null, 원복채널ID: c.채널ID ? 채널표['yt-en'].채널ID : null, 공간: `orig5-${인자.게시물ID || 'post'}-${Date.now()}` };
   const 값 = JSON.stringify(a);
-  return [가기, 글누르기, 누르기, 글넣기, 기다리기, 캡션정규화, 캡션맞음, X본문정리, 유튜브전환, 할일, 에고시작].map(String).concat(
+  return [`const 유튜브선택자 = ${JSON.stringify(유튜브선택자)};`].concat([가기, 글누르기, 누르기, 글넣기, 기다리기, 캡션정규화, 캡션맞음, X본문정리, 유튜브전환, 할일, 에고시작].map(String)).concat(
     `await 에고시작(${값}, ${할일.name}, (v) => console.log(${JSON.stringify(결과표식)} + JSON.stringify(v)));`,
     'await new Promise((r) => setTimeout(r, 100));', 'process.exit(0);', '').join('\n');
 }
 
-/** 기본 실행기. 결과 줄을 못 읽으면 눌렀는지 알 수 없으므로 불확실로 돌려준다. */
-function 기본ego실행(script) {
-  const r = spawnSync(process.platform === 'win32' ? 'ego-browser.exe' : 'ego-browser', ['nodejs'], { input: script, encoding: 'utf8', timeout: 12 * 60000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+/**
+ * 실행기 답에서 결과 줄을 읽는다. 결과 줄을 못 읽으면 눌렀는지 알 수 없으므로 불확실로 돌려준다.
+ * 결과 줄이 없을 때 출력은 까닭을 나누는 데만 쓰고, 출력의 글자는 한 자도 옮기지 않는다(이메일 · 경로 · 토큰이 영수증에 남지 않게).
+ */
+function ego결과읽기(r) {
   if (r.error?.code === 'ENOENT') return { ok: false, 오류: 'ego-browser를 찾지 못함', 불확실: false };
-  const 줄 = `${r.stdout || ''}\n${r.stderr || ''}`.split(/\r?\n/).filter((x) => x.includes(결과표식)).pop();
-  try { return JSON.parse(줄.slice(줄.indexOf(결과표식) + 결과표식.length)); } catch { return { ok: false, 오류: r.error?.code === 'ETIMEDOUT' ? 'ego 시간 초과' : 'ego 결과를 읽지 못함', 불확실: true }; }
+  const 출력 = `${r.stdout || ''}\n${r.stderr || ''}`, 줄 = 출력.split(/\r?\n/).filter((x) => x.includes(결과표식)).pop();
+  try { return JSON.parse(줄.slice(줄.indexOf(결과표식) + 결과표식.length)); } catch { /* 아래에서 까닭을 고른다 */ }
+  if (r.error?.code === 'ETIMEDOUT') return { ok: false, 오류: 'ego 시간 초과', 불확실: true };
+  const 까닭 = /task space is no longer assigned|claimTaskSpace/i.test(출력) ? 'ego 결과를 읽지 못함(작업 공간 종료됨)'
+    : /ECONNREFUSED|ECONNRESET|socket hang up|DevTools|CDP/i.test(출력) ? 'ego 결과를 읽지 못함(브라우저 연결 끊김)'
+      : /SyntaxError|ReferenceError|TypeError/i.test(출력) ? 'ego 결과를 읽지 못함(스크립트 실행 오류)'
+        : /profile.{0,20}lock|SingletonLock|already in use/i.test(출력) ? 'ego 결과를 읽지 못함(프로필 잠김)'
+          : Number.isInteger(r.status) && r.status !== 0 ? `ego 결과를 읽지 못함(종료 코드 ${r.status})`
+            : 'ego 결과를 읽지 못함';
+  return { ok: false, 오류: 까닭, 불확실: true };
+}
+/** 기본 실행기. */
+function 기본ego실행(script) {
+  return ego결과읽기(spawnSync(process.platform === 'win32' ? 'ego-browser.exe' : 'ego-browser', ['nodejs'], { input: script, encoding: 'utf8', timeout: 12 * 60000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }));
 }
 
 async function 기본oEmbed확인(주소, 핸들) {
@@ -1767,5 +2054,5 @@ if (require.main === module) {
 module.exports = {
   채널표, 인자읽기, 정규계정, 로컬경로포함, 경로가리기, 금지어검사, 문구검사, 시즌설정읽기, 에피소드목록, 미게시채널찾기, 대표행, 게시결과병합, 결과읽기, 원자적JSON저장,
   잠금경로, 파일잠금실행, 잠금잡혔나, 결과기록, 미반영저널저장, 저널목록, pid상태확인, 현재PID생성시각, 인스타릴스ID추출,
-  ego스크립트생성, 재생목록대상찾기, 고정댓글대상찾기, 성과등록계획, 성과등록대상찾기, 반응집계, 점검, 캡션정규화, 캡션맞음, X본문정리, 실행하기, 사람글,
+  유튜브선택자, ego스크립트생성, ego결과읽기, 재생목록대상찾기, 고정댓글대상찾기, 성과등록계획, 성과등록대상찾기, 반응집계, 점검, 캡션정규화, 캡션맞음, X본문정리, 실행하기, 사람글,
 };
