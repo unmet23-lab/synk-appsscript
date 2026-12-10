@@ -126,7 +126,11 @@ const HIGH_IMPACT_RULES = Object.freeze([
 // srv9 GD13: 삭제 요청 뒤 문장의 철회 · 취소 표현
 const WIPE_RETRACT_RE = /(?:(?:^|\s)아니(?:요|야)?(?=$|[\s,.!])|(?:지우|삭제하)지\s*(?:마|말)|취소|안\s*지울래|놔\s*둬|그냥\s*둬)/u;
 // srv9 GF5: 개인 칸과 함께 회사 칸까지 지우라는 명시적 연쇄 삭제
-const WIPE_COMPANY_CASCADE_RE = /(?:회사\s*(?:칸|기억)?\s*(?:까지|도)|(?:개인|내)\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*회사|회사\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*개인)/u;
+const WIPE_COMPANY_CASCADE_RE = /(?:회사\s*(?:칸|기억)?\s*(?:까지|도)(?![가-힣])|(?:개인|내)\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*회사|회사\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*개인)/u;
+// srv10 CD1 · D2: 회사 칸 제외 · 개인 칸만 · 회사 칸 의문문은 연쇄 삭제로 보지 않는다
+const WIPE_COMPANY_KEEP_RE = /(?:회사\s*(?:칸|기억|쪽)?\s*(?:까지|도|은|는)?\s*(?:지우지(?:는)?\s*말|삭제하지(?:는)?\s*말|빼고|제외|말고|놔두|남기|냅두)|개인\s*(?:칸|기억)?\s*만(?![가-힣]))/u;
+const WIPE_COMPANY_ASK_RE = /[?？]\s*$|(?:지워지|삭제되|없어지|날아가)(?:나|니|는지)/u;
+const wantsCompanyCascade = raw => !WIPE_COMPANY_KEEP_RE.test(normalizeText(raw)) && raw.split(/(?<=[.!?？])\s+|\r?\n+/u).some(s => !WIPE_COMPANY_ASK_RE.test(s.trim()) && WIPE_COMPANY_CASCADE_RE.test(normalizeText(s)));
 
 // GA12 · GA17 · GE1 · D2 · srv6 C2/C3/GC2: FAMILY_PRIVATE_SENSITIVE_RE · SECRET_OR_PII_RE는 gate.mjs 정본을 공유한다
 
@@ -255,7 +259,7 @@ export function evaluateVoiceUtterance({
       // 확신도가 고영향 하한(0.82)을 넘어도 1탭 확인 전에는 절대 실행하지 않는다(GA8)
       meets_high_impact_confidence: effectiveConfidence >= VOICE_THRESHOLDS.HIGH_IMPACT_CONFIDENCE,
       pending_action: { type: effectiveIntent, kind: effectiveIntent, intents: effectiveIntents, requires: 'confirm_voice_action',
-        ...(effectiveIntent === 'wipe_all' && WIPE_COMPANY_CASCADE_RE.test(clean) ? { cascade_company: true } : {}) },
+        ...(effectiveIntent === 'wipe_all' && wantsCompanyCascade(rawNorm) ? { cascade_company: true } : {}) },
       confirmation_prompt: effectivePrompt,
       prompt: effectivePrompt,
       choices: [
