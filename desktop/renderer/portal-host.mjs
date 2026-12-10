@@ -96,7 +96,15 @@ export function verifiedPortalAccountKey(snapshot) {
   return rawId;
 }
 
-export function normalizeDesktopPortalAuth(snapshot, { hasBridge = true, reducedMotion } = {}) {
+/* 화면 상태로 옮긴 계정 알림. 본체가 실은 계정 열쇠와 꺼진 제품은 그대로 곁들인다. 로그인 상태를 직접 읽은 답처럼 열쇠가 없는 것은 칸을 만들지 않아 앞의 값이 남는다 */
+export function normalizeDesktopPortalAuth(snapshot, options) {
+  return {
+    ...portalAuthState(snapshot, options),
+    ...(snapshot && Object.hasOwn(snapshot, 'authKey') ? { authKey: snapshot.authKey } : {}),
+    ...(Array.isArray(snapshot?.disabledProducts) ? { disabledProducts: snapshot.disabledProducts } : {}),
+  };
+}
+function portalAuthState(snapshot, { hasBridge = true, reducedMotion } = {}) {
   const generation = Number.isSafeInteger(snapshot?.sessionGeneration)
     ? snapshot.sessionGeneration
     : undefined;
@@ -1780,6 +1788,8 @@ export function mountDesktopPortalHost({
       ...(Object.hasOwn(initialNormalized, 'accountKey') ? { accountKey: initialNormalized.accountKey } : {}),
       errorMessage: initialNormalized.errorMessage,
       retryable: initialNormalized.retryable,
+      ...(Object.hasOwn(initialNormalized, 'authKey') ? { authKey: initialNormalized.authKey } : {}),
+      ...(initialNormalized.disabledProducts ? { disabledProducts: initialNormalized.disabledProducts } : {}),
     },
     getReducedMotion: () => Boolean(getReducedMotion()),
     signingInMessage: '열린 브라우저의 SYNK ID 화면에서 Google 또는 이메일로 로그인한 뒤 연결하기를 눌러 주세요.',

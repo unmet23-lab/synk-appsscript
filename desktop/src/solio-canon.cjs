@@ -8,7 +8,7 @@
  * - 통합: resolveMergedPlan이 정본 → 원클릭 → 부서 순으로 칸 단위 보충을 한다. planBrief · latestPlanSnapshot의 반환 꼴은 그대로다.
  */
 const {constants: FS_CONST} = require('node:fs');
-const fs = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const C = require('./solio-design-common.cjs');

@@ -540,3 +540,20 @@ test('r2 GA4: snapshot re-checks unpinned rules against the rolling window and s
   assert.deepEqual(snap.rules.map(r => r.key), ['copy_tone|copyTone|formal|avoid'], '고정한 규칙만 남는다');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'rubric.json'), 'utf8')).rules.map(r => r.key), ['copy_tone|copyTone|formal|avoid'], '정리 결과를 저장했다');
 });
+
+test('앱의 삭제 차례: 그 칸의 비교만 버리고, 그 전에 시작한 호출은 비교를 되살리지 못한다', async () => {
+  const ud = tmp(), a = auth();
+  const host = E.createSolioPickHost({ userData: ud, getAuthState: a.get, randomInt: seeded() });
+  const open = compartmentId => host.startSession({ compartmentId, scopeKind: 'self', domain: 'copy_tone', candidates: [cand('a', '하나'), cand('b', '둘')] });
+  const vote = (compartmentId, s) => host.recordVote({ compartmentId, scopeKind: 'self', sessionId: s.sessionId, matchId: s.match.matchId, outcome: 'left' });
+  const mine = await open('personal'), work = await open('company');
+  const late = vote('company', work); // 읽는 사이 지운다
+  host.wipeVolatile({ member: ACCOUNT, compartment: 'company', product: null });
+  host.wipeVolatile({ member: OTHER, compartment: null, product: null });
+  host.wipeVolatile({ member: ACCOUNT, compartment: 'personal', product: 'chief' });
+  assert.equal((await late).ok, false);
+  assert.equal(fs.existsSync(path.join(ud, 'Office', ACCOUNT, 'pick', 'company', 'self', 'matches.json')), false);
+  assert.equal((await vote('company', work)).code, 'SESSION_NOT_FOUND');
+  assert.equal((await vote('personal', mine)).ok, true, '다른 칸의 비교는 이어진다');
+  assert.equal((await open('company')).ok, true, '지운 뒤의 새 비교는 열린다');
+});

@@ -2342,3 +2342,38 @@ test('저장소 2차: 14일 창은 로컬 달력 날짜(서머타임 안전), �
   assert.equal((await viewOf(h, run2.runId)).status, 'completed');
   assert.ok(![...h.host.runtime._mem.keys()].some(k => k.endsWith('/' + run2.runId)));
 });
+
+test('앱의 삭제 차례: 그 칸에서 넘기던 실행은 CHIEF_WIPED로 멈추고, 다른 칸의 실행과 답은 이어진다', async t => {
+  const h = harness(t);
+  h.planner = [SEND()];
+  const own = await planOk(h, {goal: '확인한 답장 메일을 보내 줘'}, 'personal');
+  await approve(h, own, 'personal');
+  const kept = await gate(h, 'personal');
+  const g = await sendGate(h);
+  const entered = deferred(), open = deferred();
+  h.office.actImpl['auto-reply:draft-send'] = async () => { entered.resolve(); await open.promise; return {ok: true}; };
+  const pending = decide(h, g.run, g.step, 'approve');
+  await entered.promise;
+  const keys = comp => [...h.host.runtime._mem.keys()].filter(k => k.startsWith(h.hash('member-a') + '/' + comp + '/')).length;
+  assert.ok(keys('company') > 0);
+  const before = keys('personal');
+  h.host.wipeVolatile({member: 'member-a', compartment: 'company', product: null});
+  h.host.wipeVolatile({member: 'member-b', compartment: null, product: null});
+  h.host.wipeVolatile({member: 'member-a', compartment: 'personal', product: 'pick'});
+  assert.deepEqual([keys('company'), keys('personal')], [0, before]);
+  open.resolve();
+  assert.equal((await pending).code, 'CHIEF_WIPED');
+  await h.host.settle();
+  assert.notEqual(h.readRun(g.run.runId).steps[0].status, 'completed', '늦게 온 결과를 적지 않는다');
+  if (kept.step) { h.office.actImpl = {}; assert.equal((await decide(h, kept.run, kept.step, 'approve', 'personal')).ok, true, '다른 칸은 이어진다'); }
+  else assert.equal((await snap(h, 'personal')).ok, true);
+
+  // 회원 삭제: 저장까지 사라지면 메모리의 옛 지움 세대도 놓는다. 남으면 새 실행이 옛 세대로 적혀 앱을 다시 켠 뒤 CHIEF_WIPED가 된다
+  await h.host.store.bumpEpoch(h.hash('member-a'), ['personal', 'company']);
+  h.host.wipeVolatile({member: 'member-a', compartment: null, product: null});
+  fs.rmSync(path.dirname(h.compDir()), {recursive: true, force: true});
+  h.host.wipeStored({member: 'member-a', compartment: null, product: null});
+  const next = await planOk(h, {goal: '확인한 답장 메일을 보내 줘'});
+  assert.equal(h.readRun(next.runId).wipeEpoch, 0);
+  assert.equal((await approve(h, next)).ok, true);
+});

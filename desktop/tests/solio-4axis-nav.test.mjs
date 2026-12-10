@@ -1384,11 +1384,12 @@ test('방문자와 사이트: 사이트 생존 점검 다리가 있으면 방문
   const calls = [];
   const site = siteProbeFake(calls);
   const h = await enter(t, { siteProbe: site.api });
-  assert.deepEqual(SUB_KEYS(h.room()), ['office-oneclick', 'todo', 'bizplan', 'visits']);
-  assert.equal(h.room().officeSubnav.items.find(i => i.key === 'visits').label, '방문자와 사이트');
+  assert.deepEqual(SUB_KEYS(h.room()), ['office-oneclick', 'todo', 'bizplan', 'status']);
+  // 12-10부터 방문자와 사이트는 「현황」 안의 칸이다. 예전 열쇠(visits)로 열어도 같은 방이 선다
+  assert.deepEqual(h.room().officeSubnav.items.filter(i => i.cells).map(i => [i.label, i.cells]), [['현황', ['visits']]]);
   assert.equal(h.face.handle('subnav', 'visits'), true); await settle();
   let r = h.room();
-  assert.deepEqual([r.prog, r.seg.on, r.officeSubnav.on, r.visits.visible], ['visits', 'office', 'visits', false], '방문자 분석은 숨고 방만 열린다');
+  assert.deepEqual([r.prog, r.seg.on, r.officeSubnav.on, r.visits.visible], ['visits', 'office', 'status', false], '방문자 분석은 숨고 방만 열린다');
   assert.deepEqual(r.siteProbe, { account: ACCOUNT, visitsOn: false }, '화면이 그 계정의 생존 점검 패널을 세운다');
   assert.equal(h.face.handle('seg', 'office'), true, '마지막 하위 탭(방문자와 사이트)으로 간다'); await settle();
   assert.equal(h.room().prog, 'visits');
@@ -1400,7 +1401,7 @@ test('방문자와 사이트: 사이트 생존 점검 다리가 있으면 방문
   // 다리가 없으면 예전처럼 열리지 않는다
   const plain = await enter(t);
   assert.equal(plain.face.handle('room-go', 'visits'), false);
-  assert.ok(!SUB_KEYS(plain.room()).includes('visits'));
+  assert.ok(!SUB_KEYS(plain.room()).includes('status'));
 });
 
 test('두 회차의 격리: 점검실이 도는 동안 사무실 최신화는 받지 않고(반대도 같다), 사무실은 보이는 줄만 돌며 3분의 1씩 차오른다(설계 0절 P1-2)', async t => {

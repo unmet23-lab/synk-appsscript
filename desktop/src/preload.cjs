@@ -288,8 +288,10 @@ const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageAr
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
 const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
-// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 6방 · SYNK Calm · 솔리오 치프 추가): 손님이 고른 방과 도구의 차례. 정해진 36개 이름만, 겹침을 덜어 새 배열로 건너간다
+// 솔리오 커스텀 메뉴(12-07 · 12-08 디자인실 6방 · SYNK Calm · 솔리오 치프 추가): 손님이 고른 방과 도구의 차례. 정해진 이름만, 겹침을 덜어 새 배열로 건너간다. 목록은 화면 카탈로그(renderer/solio-custom-menu.mjs) 하나에서 만든다
+// <커스텀 키: 생성됨, 직접 고치지 않음. 고칠 때는 node desktop/tools/preload-build.cjs>
 const SOLIO_CUSTOM_MENU_KEYS=['oneclick','pc','backup','subs','workflows','office-oneclick','todo','office','bizplan','health','visits','rsi','chief','shortform','design-studio','design-canon','design-brand','design-refs','design-pack','design-mcp','contests','competitors','market-demand','idea','branding','homepage','auto-reply','harness-clean','oss','motif','export','books','community','calm','settings','account'];
+// </커스텀 키>
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
@@ -393,7 +395,28 @@ const officeLook=input=>{if(!input||typeof input!=='object'||Array.isArray(input
 const officeDesk=input=>{if(!input||typeof input!=='object'||Array.isArray(input)||!officeId(input.department))return null;const given=['size','count','finish'].filter(k=>input[k]!==undefined);if(given.length!==1)return null;const k=given[0],v=input[k];const ok=k==='size'?OFFICE_DESK_SIZES.includes(v):k==='count'?Number.isInteger(v)&&v>=1&&v<=6:v===null||OFFICE_DESK_FINISHES.includes(v);return ok?{department:input.department,[k]:v}:null;};
 const officeSettings=input=>{if(!input||typeof input!=='object')return null;const solo=['skin','look','desk'].filter(k=>input[k]!==undefined);if(solo.length){if(input.view!==undefined||input.manualCap!==undefined||solo.length!==1)return null;if(input.skin!==undefined)return OFFICE_SKINS.includes(input.skin)?{skin:input.skin}:null;if(input.desk!==undefined){const desk=officeDesk(input.desk);return desk?{desk}:null;}const look=officeLook(input.look);return look?{look}:null;}const value={};if(input.view!==undefined){if(!OFFICE_VIEWS.includes(input.view))return null;value.view=input.view;}if(input.manualCap!==undefined){if(input.manualCap!==null&&!Number.isInteger(input.manualCap))return null;value.manualCap=input.manualCap;}return 'view' in value||'manualCap' in value?value:null;};
 const pulseViewPlace=input=>input&&typeof input==='object'&&typeof input.visible==='boolean'&&typeof input.top==='number'&&Number.isFinite(input.top)&&input.top>=0&&input.top<=160?{visible:input.visible,top:input.top}:null;
+// 계정 열쇠(솔리오 통합 합류 설계 5-2절). 화면이 뜰 때 첫 열쇠를 받고, 계정 알림마다 화면에 알리기 전에 확인을 보낸다.
+// 이 듣기를 화면의 구독보다 먼저 걸어, 화면이 새 계정으로 부를 때 본체는 이미 이 창이 그 열쇠를 안다는 것을 안다
+let synkAuthKey=null;
+const synkKeyOf=value=>value&&typeof value==='object'&&value.authKey&&typeof value.authKey==='object'?{authKey:value.authKey,disabledProducts:Array.isArray(value.disabledProducts)?value.disabledProducts:[]}:null;
+const synkTell=async(...args)=>{try{return await ipcRenderer.invoke(...args);}catch{return null;}};
+ipcRenderer.on('synk:auth-changed',(_event,status)=>{const next=synkKeyOf(status);if(next){synkAuthKey=next;void synkTell('synk:auth-ack',next.authKey);}});
+const synkFirstKey=synkTell('synk:auth-key').then(value=>{synkAuthKey??=synkKeyOf(value);});
+// <등록부 조각: 생성됨, 직접 고치지 않음. 고칠 때는 node desktop/tools/preload-build.cjs>
+const SYNK_PRODUCT_BRIDGES=(()=>{
+  const bridges={};
+  return Object.freeze(bridges);
+})();
+// </등록부 조각>
 contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
+  ...SYNK_PRODUCT_BRIDGES,
+  // 지금 계정 열쇠와 꺼진 제품. 화면은 제품 묶음(bind)에 이 열쇠를 넘긴다. 본체가 알려 주지 않으면 null이다
+  authKey:async()=>{await synkFirstKey;return synkAuthKey;},
+  // 이 PC의 자료 지우기. 무엇을 지울지 묻는 창과 결과는 본체가 띄운다
+  dataWipe:Object.freeze({
+    member:()=>ipcRenderer.invoke('synk:data-wipe-member'),
+    compartment:id=>id==='personal'||id==='company'?ipcRenderer.invoke('synk:data-wipe-compartment',id):Promise.resolve({ok:false,code:'VALUE'}),
+  }),
   openEstimate:()=>ipcRenderer.invoke('synk:open-estimate'),
   openCalm:()=>ipcRenderer.invoke('synk:open-calm'),
   teacher:Object.freeze({

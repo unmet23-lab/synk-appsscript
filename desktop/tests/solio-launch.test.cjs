@@ -36,7 +36,7 @@ test('debug switches: remote debugging, with -- · - · / heads, before the -- s
 });
 
 test('main.cjs: the workbackup-ui and workflow-board-ui schemes before ready, the guard right after the runtime check, synk-solio only in the packaged Windows platform', () => {
-  assert.match(MAIN, /protocol\.registerSchemesAsPrivileged\(\[\{scheme:'synk-desktop',privileges:\{standard:true,secure:true,supportFetchAPI:true\}\},\{scheme:'workbackup-ui',privileges:\{standard:true,secure:true\}\},\{scheme:'workflow-board-ui',privileges:\{standard:true,secure:true\}\}\]\);/);
+  assert.match(MAIN, /protocol\.registerSchemesAsPrivileged\(\[\{scheme:'synk-desktop',privileges:\{standard:true,secure:true,supportFetchAPI:true\}\},\{scheme:'workbackup-ui',privileges:\{standard:true,secure:true\}\},\{scheme:'workflow-board-ui',privileges:\{standard:true,secure:true\}\},\{scheme:'synk-companion',privileges:\{standard:true,secure:true\}\}\]\);/);
   assert.equal((MAIN.match(/registerSchemesAsPrivileged\(/g) || []).length, 1, 'registered once');
   const guard = MAIN.indexOf("if(packaged&&runtime.clientId==='platform'&&debugSwitch(process.argv,app.commandLine?name=>app.commandLine.hasSwitch(name):undefined))process.exit(1);");
   assert.ok(guard > 0, 'the guard is there');
@@ -51,7 +51,7 @@ test('main.cjs: the workbackup-ui and workflow-board-ui schemes before ready, th
   // 로그인 없이 비상 창을 여는 길은 낱말을 받은 뒤 30분뿐이다
   assert.match(MAIN, /const SOLIO_ASK_FOR=30\*60000;/);
   assert.match(MAIN, /return asked\?solioBackup\(\)\.openWindow\(null,\{anyone:true\}\):\{ok:false,code:'SIGN_IN_REQUIRED'\};/);
-  assert.match(MAIN, /app\.on\('before-quit',\(\)=>\{try\{solioDoorService\?\.dispose\(\);\}catch\{\}\}\);/, 'bye on quit, never a kill');
+  assert.match(MAIN, /step\('backup-door',3,solioDoorService,service=>\{solioDoorService=null;return service\.dispose\(\);\}\)/, 'bye on quit, never a kill');
 });
 
 test('package.cjs: the platform package turns off RunAsNode and NODE_OPTIONS and turns on ASAR integrity fuses; other clients keep their builds', () => {

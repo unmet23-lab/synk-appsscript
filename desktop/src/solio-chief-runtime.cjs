@@ -173,7 +173,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   /* 세대 펜스: 로그인 회차 → 지움 세대 차례로 본다 */
   function fence(held) {
     if (!same(held)) throw fail('AUTH_CHANGED');
-    if (store.epochNow(held.memberHash, held.compartment) !== held.epoch) throw fail('CHIEF_WIPED');
+    if (!store.sameEpoch(held)) throw fail('CHIEF_WIPED');
   }
   const guard = held => () => fence(held);
   const progress = (held, run, stepId = null) => { try { onProgress({compartment: held.compartment, runId: run.runId, status: run.status, stepId, memberHash: held.memberHash}); } catch { /* 화면 알림 실패는 무시 */ } };
@@ -681,7 +681,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
             break;
           }
           await sleep(T.pollMs);
-          if (!same(held) || store.epochNow(held.memberHash, held.compartment) !== held.epoch) return;
+          if (!same(held) || !store.sameEpoch(held)) return;
           // 취소 · 다른 길로 결과가 적혔으면 바로 빠져나온다
           const cur = await load(held, runId).catch(() => null);
           const cs = cur && stepOf(cur, sub.stepId);
@@ -915,7 +915,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       if (approvalToken !== step.token.hash) throw fail((step.token.revoked || []).includes(approvalToken) ? 'APPROVAL_TOKEN_ALREADY_USED' : 'APPROVAL_STATE_STALE');
       if (now() > step.token.expiresAt) throw fail('APPROVAL_EXPIRED');
       if (!same(held) || step.token.sessionGeneration !== held.generation || run.session?.generation !== held.generation) throw fail('AUTH_CHANGED');
-      if (store.epochNow(held.memberHash, held.compartment) !== held.epoch || run.wipeEpoch !== held.epoch) throw fail('CHIEF_WIPED');
+      if (!store.sameEpoch(held) || run.wipeEpoch !== held.epoch) throw fail('CHIEF_WIPED');
       if (planVersion !== undefined && planVersion !== run.planVersion) throw fail('STALE_PLAN');
       if (step.token.planVersion !== run.planVersion) throw fail('STALE_PLAN');
       if (decision === 'skip') {
@@ -1188,6 +1188,11 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     });
   }
 
+  /* 확인 열쇠가 지금 맞는가. 읽기만 하고 지우지 않는다 */
+  async function wipeReady(held, {scope, confirmToken}) {
+    const revs = await revsOf(held.memberHash);
+    return store.verifyConfirmToken(confirmToken, {hash: held.memberHash, scope, comp: held.compartment, at: now(), rev: scope === 'member' ? revs : revs[held.compartment]});
+  }
   async function wipe(held, {scope, confirmToken, requestKey = null}) {
     if (!['compartment', 'member'].includes(scope)) throw fail('VALUE');
     // 지우기는 세대를 스스로 올리므로 로그인만 본다
@@ -1234,10 +1239,17 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   }
 
   function accountChanged() { mem.clear(); }
+  /* 앱의 삭제 차례가 부르는 RAM 비우기: 그 회원의 그 칸(null이면 모든 칸)에서 돌던 실행을 멈추고 들고 있던 원문을 놓는다. 다른 칸은 그대로 돈다 */
+  function wipeVolatile(memberHash, compartment = null) {
+    store.cut(memberHash, compartment);
+    const prefix = memberHash + '/' + (compartment ? compartment + '/' : '');
+    for (const held of [mem, dispatched]) for (const k of [...held.keys()]) if (k.startsWith(prefix)) held.delete(k);
+    for (const k of [...planTimes.keys()]) if ((k + '/').startsWith(prefix)) planTimes.delete(k);
+  }
   /* 시험 · 종료용: 지금 도는 실행이 멈출 때까지 기다린다 */
   async function settle() { for (let i = 0; i < 20 && tasks.size; i++) await Promise.allSettled([...tasks]); }
 
-  return {snapshot, plan, approvePlan, decideGate, acknowledgeOutcome, cancel, recordReviewMetrics, exportBenchmarkDraft, wipe, viewRun, accountChanged, settle, bootId,
+  return {snapshot, plan, approvePlan, decideGate, acknowledgeOutcome, cancel, recordReviewMetrics, exportBenchmarkDraft, wipe, wipeReady, viewRun, accountChanged, wipeVolatile, settle, bootId,
     _mem: mem, _drive: drive};
 }
 

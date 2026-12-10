@@ -1,0 +1,598 @@
+{
+ "about": "본체에서 바깥으로 나가거나 다른 프로그램을 띄우는 자리의 예외표(설계 4-2절). kind: ai는 게이트웨이로 옮길 AI 출구(줄어들기만 한다), service는 AI가 아닌 서버 호출, local은 이 PC의 프로그램. tests/merge-egress.test.mjs가 대조한다.",
+ "files": {
+  "agy-file-login.cjs": {
+   "kind": "local",
+   "what": "구독 CLI 로그인 확인",
+   "places": {
+    "modules": 1
+   }
+  },
+  "ai-subscriptions.cjs": {
+   "kind": "local",
+   "what": "구독 CLI 상태 확인과 단가표",
+   "places": {
+    "fetch": 1,
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "auth-service.cjs": {
+   "kind": "service",
+   "what": "SYNK ID 로그인",
+   "places": {
+    "fetch": 3,
+    "modules": 1
+   }
+  },
+  "card-reconciliation-service.cjs": {
+   "kind": "local",
+   "what": "카드 대조 일꾼",
+   "places": {
+    "child": 2,
+    "modules": 1
+   }
+  },
+  "chatgpt-connection.cjs": {
+   "kind": "ai",
+   "outlet": "E5",
+   "until": "7단계",
+   "what": "ChatGPT 연결",
+   "places": {
+    "fetch": 1,
+    "modules": 1
+   }
+  },
+  "chatgpt-identity.cjs": {
+   "kind": "ai",
+   "outlet": "E5",
+   "until": "7단계",
+   "what": "ChatGPT 연결의 신원 확인",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "company-entry-destinations.cjs": {
+   "kind": "service",
+   "what": "회사 입구 조회",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "estimate-auth.cjs": {
+   "kind": "service",
+   "what": "견적 메일함 로그인",
+   "places": {
+    "fetch": 1,
+    "modules": 1
+   }
+  },
+  "estimate-gmail.cjs": {
+   "kind": "service",
+   "what": "견적 Gmail 읽기",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "estimate-naver.cjs": {
+   "kind": "service",
+   "what": "견적 네이버 메일 읽기",
+   "places": {
+    "socket": 1,
+    "modules": 1
+   }
+  },
+  "estimate-outlook.cjs": {
+   "kind": "service",
+   "what": "견적 Outlook 읽기",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "harness-clean-git.cjs": {
+   "kind": "local",
+   "what": "책상 정리의 git",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "harness-clean-verify-command.cjs": {
+   "kind": "local",
+   "what": "책상 정리의 확인 명령",
+   "places": {
+    "child": 3,
+    "modules": 1
+   }
+  },
+  "idea-thinking-office-adapters.cjs": {
+   "kind": "ai",
+   "outlet": "E4",
+   "until": "7단계",
+   "what": "아이디어 띵킹 어댑터",
+   "places": {
+    "http": 1,
+    "modules": 1
+   }
+  },
+  "installations.cjs": {
+   "kind": "local",
+   "what": "설치한 앱 열기",
+   "places": {
+    "child": 1
+   }
+  },
+  "local-server-owner.cjs": {
+   "kind": "local",
+   "what": "개발 서버 주인 확인",
+   "places": {
+    "child": 5,
+    "modules": 1
+   }
+  },
+  "main.cjs": {
+   "kind": "service",
+   "what": "여러 서비스에 fetch를 넘기고 설치기와 하위 앱을 띄운다. AI 입구를 부르는 자리는 아래 entries가 센다",
+   "places": {
+    "fetch": 18,
+    "modules": 1
+   }
+  },
+  "office-auto-reply-mail-send.cjs": {
+   "kind": "service",
+   "what": "자동 답장 메일 보내기",
+   "places": {
+    "fetch": 6
+   }
+  },
+  "office-bizplan-pdf-worker.cjs": {
+   "kind": "local",
+   "what": "PDF 글꼴 읽기",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "office-mail-api.cjs": {
+   "kind": "service",
+   "what": "받은 메일 읽기",
+   "places": {
+    "fetch": 2
+   }
+  },
+  "office-mail-http.cjs": {
+   "kind": "service",
+   "what": "메일 서버 호출",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "office-mail-oauth.cjs": {
+   "kind": "service",
+   "what": "메일 로그인",
+   "places": {
+    "fetch": 2,
+    "modules": 1
+   }
+  },
+  "office-mail.cjs": {
+   "kind": "service",
+   "what": "메일 연결",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "office-market-demand-reader.cjs": {
+   "kind": "service",
+   "what": "시장 수요 공개 자료",
+   "places": {
+    "fetch": 2
+   }
+  },
+  "office-page-fetch.cjs": {
+   "kind": "service",
+   "what": "공개 쪽 읽기",
+   "places": {
+    "modules": 2
+   }
+  },
+  "office-schema-turn.cjs": {
+   "kind": "ai",
+   "outlet": "E3a",
+   "until": "4단계",
+   "what": "도구 없는 CLI 차례(사무실 기능, 치프, 숏폼 AI 문구)",
+   "places": {
+    "child": 3,
+    "modules": 1
+   }
+  },
+  "office-task-claude-hook.cjs": {
+   "kind": "local",
+   "what": "Claude 실행 확인",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "office-task-claude.cjs": {
+   "kind": "ai",
+   "outlet": "E3b",
+   "until": "4단계",
+   "what": "부서 폴더 일꾼 Claude",
+   "places": {
+    "modules": 1
+   }
+  },
+  "office-task-codex.cjs": {
+   "kind": "ai",
+   "outlet": "E3b",
+   "until": "4단계",
+   "what": "부서 폴더 일꾼 Codex",
+   "places": {
+    "child": 1
+   }
+  },
+  "office-task-console.cjs": {
+   "kind": "local",
+   "what": "콘솔에서 이어 하기",
+   "places": {
+    "socket": 1,
+    "child": 2,
+    "modules": 1
+   }
+  },
+  "office-task-runtime.cjs": {
+   "kind": "ai",
+   "outlet": "E3a",
+   "until": "4단계",
+   "what": "CLI 일꾼 띄우기(E3a, E3b, E3c의 공통 자리)",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "oneclick-inspector.cjs": {
+   "kind": "local",
+   "what": "AI 도구 연결 점검",
+   "places": {
+    "child": 6,
+    "modules": 1
+   }
+  },
+  "oss-collect.cjs": {
+   "kind": "service",
+   "what": "GitHub 공개 자료",
+   "places": {
+    "http": 1,
+    "modules": 1
+   }
+  },
+  "pc-audit-report.cjs": {
+   "kind": "local",
+   "what": "PC 점검",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "pc-profile.cjs": {
+   "kind": "local",
+   "what": "PC 사양 읽기",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "platform-update-handoff.cjs": {
+   "kind": "local",
+   "what": "설치기 띄우기",
+   "places": {
+    "child": 2
+   }
+  },
+  "platform-update.cjs": {
+   "kind": "service",
+   "what": "앱 업데이트 받기",
+   "places": {
+    "http": 1,
+    "modules": 1
+   }
+  },
+  "product-preview.cjs": {
+   "kind": "local",
+   "what": "제품 미리보기",
+   "places": {
+    "child": 1
+   }
+  },
+  "rsi-health.cjs": {
+   "kind": "local",
+   "what": "건강 점검",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "site-probe.cjs": {
+   "kind": "service",
+   "what": "회원 사이트 생존 점검",
+   "places": {
+    "modules": 2
+   }
+  },
+  "solio-backup-host.cjs": {
+   "kind": "local",
+   "what": "백업 호스트",
+   "places": {
+    "child": 3,
+    "modules": 1
+   }
+  },
+  "solio-backup.cjs": {
+   "kind": "service",
+   "what": "백업 프로그램 받기와 실행",
+   "places": {
+    "http": 1,
+    "child": 2,
+    "modules": 2
+   }
+  },
+  "solio-bizplan-server.cjs": {
+   "kind": "service",
+   "what": "사업계획서 서버",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-books.cjs": {
+   "kind": "service",
+   "what": "SYNK 서재",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-byok-providers.cjs": {
+   "kind": "ai",
+   "outlet": "E2",
+   "until": "7단계",
+   "what": "BYOK 공급자 어댑터",
+   "places": {
+    "fetch": 4
+   }
+  },
+  "solio-community.cjs": {
+   "kind": "service",
+   "what": "커뮤니티 서버",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-design-binder.cjs": {
+   "kind": "local",
+   "what": "디자인 MCP 연결",
+   "places": {
+    "modules": 1
+   }
+  },
+  "solio-design-catalog.cjs": {
+   "kind": "service",
+   "what": "디자인 카탈로그 받기",
+   "places": {
+    "fetch": 3
+   }
+  },
+  "solio-design-llm.cjs": {
+   "kind": "ai",
+   "outlet": "E1",
+   "until": "7단계",
+   "what": "디자인실",
+   "places": {
+    "modules": 1
+   }
+  },
+  "solio-export-instructions.cjs": {
+   "kind": "local",
+   "what": "지침 내보내기의 CLI 확인",
+   "places": {
+    "child": 4,
+    "modules": 1
+   }
+  },
+  "solio-feedback.cjs": {
+   "kind": "service",
+   "what": "의견 보내기",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-mentor.cjs": {
+   "kind": "service",
+   "what": "멘토 서버",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-motif-sync-client.cjs": {
+   "kind": "service",
+   "what": "모티프 동기화",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-shortform-render.cjs": {
+   "kind": "local",
+   "what": "FFmpeg",
+   "places": {
+    "child": 2,
+    "modules": 1
+   }
+  },
+  "solio-shortform-winlock.cjs": {
+   "kind": "local",
+   "what": "Windows 파일 잠금",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "solio-workflow-config.cjs": {
+   "kind": "local",
+   "what": "이 PC의 작업 지도 연결",
+   "places": {
+    "socket": 1
+   }
+  },
+  "subscription-adapters/gpt.cjs": {
+   "kind": "local",
+   "what": "구독 확인",
+   "places": {
+    "child": 1
+   }
+  },
+  "subscription-adapters/typecast.cjs": {
+   "kind": "service",
+   "what": "타입캐스트 사용량",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "subscription-login.cjs": {
+   "kind": "local",
+   "what": "구독 CLI 로그인",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
+  "subscription-providers.cjs": {
+   "kind": "service",
+   "what": "구독 사용량",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "subscription-runtime.cjs": {
+   "kind": "local",
+   "what": "구독 CLI 실행",
+   "places": {
+    "child": 4
+   }
+  },
+  "teacher-preview.cjs": {
+   "kind": "local",
+   "what": "교사 미리보기",
+   "places": {
+    "child": 1
+   }
+  },
+  "solio-design-desktop.cjs": {
+   "kind": "local",
+   "what": "디자인 MCP 다리(이 PC의 이름 붙은 파이프)",
+   "places": {
+    "socket": 1
+   }
+  }
+ },
+ "entries": {
+  "solioDesignAi": {
+   "outlet": "E1",
+   "until": "7단계",
+   "home": "",
+   "pattern": "(?<!function )\\bsolioDesignAi\\b",
+   "what": "디자인실 AI 입구(디자인실과 정본이 받아 쓴다)",
+   "callers": {
+    "main.cjs": 3
+   }
+  },
+  "createSolioByokProviders": {
+   "outlet": "E2",
+   "until": "7단계",
+   "home": "solio-byok-providers.cjs",
+   "pattern": "\\bcreateSolioByok(?:Design)?Providers\\s*\\(",
+   "what": "BYOK 공급자 어댑터 만들기",
+   "callers": {
+    "main.cjs": 4
+   }
+  },
+  "solioChiefSchemaTurn": {
+   "outlet": "E3a",
+   "until": "4단계",
+   "home": "",
+   "pattern": "(?<!function )\\bsolioChiefSchemaTurn\\s*\\(",
+   "what": "치프 계획과 검수 차례, 숏폼 AI 문구, 등록부 대체 제공자",
+   "callers": {
+    "main.cjs": 4
+   }
+  },
+  "featureRun": {
+   "outlet": "E3a",
+   "until": "4단계",
+   "home": "",
+   "pattern": "(?<!function )\\bfeatureRun\\s*\\(",
+   "what": "사무실 기능 차례와 치프 차례",
+   "callers": {
+    "main.cjs": 1,
+    "office-task-runtime.cjs": 1
+   }
+  },
+  "runClaude, runCodex": {
+   "outlet": "E3b",
+   "until": "4단계",
+   "home": "",
+   "pattern": "(?<!function )\\brun(?:Claude|Codex)\\s*\\(",
+   "what": "부서 폴더 일꾼",
+   "callers": {
+    "office-task-runtime.cjs": 2
+   }
+  },
+  "planMail": {
+   "outlet": "E3c",
+   "until": "4단계",
+   "home": "office-mail-plan.cjs",
+   "pattern": "\\bplanMail\\s*\\(",
+   "what": "받은 메일로 세우는 답장 계획",
+   "callers": {
+    "office-task-runtime.cjs": 1
+   }
+  },
+  "idea adapters": {
+   "outlet": "E4",
+   "until": "7단계",
+   "home": "idea-thinking-office-adapters.cjs",
+   "pattern": "require\\('\\./idea-thinking-office-adapters\\.cjs'\\)",
+   "what": "아이디어 띵킹 어댑터",
+   "callers": {
+    "main.cjs": 1
+   }
+  },
+  "createChatGPTConnection": {
+   "outlet": "E5",
+   "until": "7단계",
+   "home": "chatgpt-connection.cjs",
+   "pattern": "\\bcreateChatGPTConnection\\s*\\(",
+   "what": "ChatGPT 연결",
+   "callers": {
+    "main.cjs": 2
+   }
+  },
+  "createSolioCommunityDiagnose": {
+   "outlet": "E6",
+   "until": "7단계",
+   "home": "solio-community-diagnose.cjs",
+   "pattern": "\\bcreateSolioCommunityDiagnose\\s*\\(",
+   "what": "커뮤니티 진단의 AI",
+   "callers": {
+    "main.cjs": 2
+   }
+  },
+  "createSolioCanon": {
+   "outlet": "E7",
+   "until": "7단계",
+   "home": "solio-canon.cjs",
+   "pattern": "\\bcreateSolioCanon\\s*\\(",
+   "what": "사업계획서 정본의 AI(getLlm)",
+   "callers": {
+    "main.cjs": 1
+   }
+  }
+ }
+}

@@ -3,6 +3,7 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createHmac } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
+const { trackProcess } = require('./write-guard.cjs');
 const { goodId, MAX_ANSWER } = require('./office-task-store.cjs');
 
 const RPC_TIMEOUT = 25_000;
@@ -38,6 +39,7 @@ function connect(spec, hooks, tools, receive, args=['app-server','--stdio','-c',
   let child;
   try { child = tools.spawn(tools.file,args,{cwd:spec.cwd,env:tools.env,stdio:['pipe','pipe','pipe'],shell:false,windowsHide:true}); }
   catch { throw error('NATIVE'); }
+  trackProcess(child,null,()=>require('./office-schema-turn.cjs').stopTree(child,tools));
   const pending = new Map();
   let tail = '', next = 0, ended = false, fault = null, finishClose, activeTurn, retired = false;
   const closed = new Promise(resolve=>{ finishClose = resolve; });

@@ -44,7 +44,7 @@ const REST_MINUTES = Object.freeze({ 30: 30, 60: 60, 0: 0 });
 const hm = t => (d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'))(new Date(t));
 const TOK_RANGE_KEYS = Object.freeze(['today', 'week', 'month']);
 /* 내 계정 방의 줄 열쇠. 계정이 바뀌면 이 줄들의 진행 표시를 지운다 */
-const ACCOUNT_ROWS = Object.freeze(['name', 'login', 'places', 'data', 'del']);
+const ACCOUNT_ROWS = Object.freeze(['name', 'login', 'places', 'data', 'pcdata', 'del']);
 /* 다른 일이 도는 동안 누른 되돌릴 수 없는 단추에 쓰는 글(검수 B) */
 export const ROOM_BUSY_SAY = '다른 일을 마치는 중입니다. 잠시 뒤 다시 눌러 주세요.';
 // 공식 화면에서 연결 확인(12-03): 누르자마자 보이는 진행 글과, 로그인이 풀린 계정에서 누른 때의 까닭
@@ -68,7 +68,7 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
      backupUpdate()(자동 백업 엔진 업데이트, { ok, code, notice }를 돌려준다), backupRefresh()(백업 피드와 상태 다시 읽기), getBackup()(지금 계정의 최신 백업 스냅숏) }.
        없는 칸은 그 줄을 세우지 않는다 */
 // tour: 기능별 첫 진입 안내의 문지기(solio-feature-tour.mjs). accountKey(): 지금 보이는 회원의 계정 열쇠
-export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'night'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
+export function createOrbRooms({ subs = null, account = null, dataWipe = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'night'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
   const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tokLegacyAll: false, tipDone: new Map(), restChoice: '' };
   const dev = pc && typeof pc === 'object' ? pc : {};
   const prefsAccount = () => accountKey() || null;
@@ -1383,6 +1383,21 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       }
       // 연습 기록 내려받기와 마을 기록은 옛 내 계정 화면을 연다(설계 검토 D4). 돌아오면 이 방이다
       case 'export': case 'town': try { openOld?.(); } catch { /* 옛 런처의 일이다 */ } return true;
+      /* 이 PC의 자료 지우기. 묻는 창은 본체가 띄우므로 여기서는 한 번 누르면 바로 부른다. 지우면 본체가 이 창을 새로 띄운다 */
+      case 'wipe-member': case 'wipe-compartment': {
+        if (!dataWipe) return true;
+        if (st.busy) { note(key, ROOM_BUSY_SAY); changed(); return true; }
+        const my = accGen, tag = key + ':' + act;
+        st.busy = tag; st.notes.delete(key);
+        changed();
+        let res = null;
+        try { res = act === 'wipe-member' ? await dataWipe.member() : await dataWipe.compartment(arg); } catch { res = null; }
+        if (my !== accGen) return true;
+        if (st.busy === tag) st.busy = null;
+        const say = res?.ok === true ? '지웠습니다.' : res?.code === 'CANCELLED' || res?.code === 'CANCELED' ? '' : res?.code === 'ACCOUNT_SWITCHING' || res?.code === 'AUTH_CHANGED' ? '계정을 확인하고 있습니다. 잠시 뒤 다시 눌러 주세요.' : res?.code === 'DATA_DELETING' ? '이미 지우고 있습니다.' : res?.code === 'SIGN_IN_REQUIRED' ? '로그인한 뒤에 지울 수 있습니다.' : res?.code === 'LAUNCHER_ONLY' ? '솔리오 앱에서만 지울 수 있습니다.' : res?.code === 'WIPE_INCOMPLETE' ? '지우지 못한 자료가 있습니다. 잠시 뒤 다시 눌러 주세요.' : '지우지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
+        if (say) note(key, say);
+        changed(); return true;
+      }
       case 'delete-ask': {
         if (!acc.data || acc.data.account?.status === 'deletion-requested') return true;
         if (!acc.askDelete) { acc.askDelete = true; acc.askAt = now(); }
@@ -1623,7 +1638,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     scene({ aside = null, checking = false, name = '', accountKey = '', member = false, features = null, backup = null } = {}) {
       const req = { focus: focusReq, opening: openReq, closing: closeReq };
       if (aside === 'manage') return { manage: { ...manageRoom(snapshot(), view(), now(), { checking, sentence }), ...req } };
-      if (aside === 'account') return { account: { ...accountRoom(acc, view(), now(), { name, accountKey }), ...req } };
+      if (aside === 'account') return { account: { ...accountRoom(acc, view(), now(), { name, accountKey, dataWipe: !!dataWipe }), ...req } };
       if (aside === 'settings') {
         // 구독 팁 켜고 끄기는 회원의 구독 자료가 있을 때만 둔다(저장 자리가 구독 판의 settings.tipsOff다, 설계 검토 D7)
         const snap = snapshot(), tipsOff = member && snap && snap.ok !== false && snap.settings ? snap.settings.tipsOff === true : null;

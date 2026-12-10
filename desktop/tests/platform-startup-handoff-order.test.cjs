@@ -91,14 +91,15 @@ test('a failed quiet handoff restores the app to the state written in the handof
     ['hidden',false,['create:hidden','end'],true,false],['minimized',true,['end']],['minimized',false,['create:minimized','end'],true],
     ['front',true,['show','focus','end-when-shown']],['behind',false,['create:null','end-when-shown']],
   ]){
-    const events=[];const app=new EventEmitter();
-    const context={app,handoffVisibility:was,waitingForFirstWindow,arrivalShow:null,quittingRequested:true,curtain:null,startupGate:null,startupWindow:null,ideaOffice:null,ideaClosing:null,
+    let resets=0;const events=[];const app=new EventEmitter();
+    const context={app,handoffVisibility:was,waitingForFirstWindow,arrivalShow:null,quittingRequested:true,curtain:null,startupGate:null,startupWindow:null,quitSequence:{hold:()=>false,reset:()=>{resets+=1;}},
       window:hasWindow?{isDestroyed:()=>false,show:()=>events.push('show'),focus:()=>events.push('focus')}:null,
       platformTray:{cancelQuit(){},isActive:()=>trayActive},platformUpdate:{needsInstallHandoff:()=>true,isBusy:()=>false,completeInstall:async()=>({ok:false})},
       createWindow:()=>events.push('create:'+context.arrivalShow),endHandoff:()=>events.push('end'),endHandoffWhenShown:()=>events.push('end-when-shown'),showStartupWindow:()=>events.push('startup'),Promise};
     vm.createContext(context);vm.runInContext(source,context);app.emit('will-quit',{preventDefault(){}});
     await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(events,expected,was);assert.equal(context.quittingRequested,false,was);
+    assert.equal(resets,1,'돌아온 앱은 정리 전 상태라 새 일을 받고, 다음 종료에서 정리가 다시 돈다');
   }
 });
 // 0.4.96 검수 D5: 로그인 때의 숨은 시작은 첫 창에만 쓴다. 넘김 실패로 다시 만든 창이나 사람이 연 창은 숨기지 않는다
@@ -233,20 +234,23 @@ test('only an accessible hidden platform cold start initializes the tray without
       createTrayMemoryReclaimer(settings){services=settings;return memory;},
       createPlatformTray(settings){options=settings;return {isActive:()=>tray};},
       autostartHidden:autostart,arrivalShow:arrival,sendDesktop(){},requestPlatformWindow(){},
-      officeOff:()=>false,officeTaskSource:null,trayAppsTick:null,ticks:[],setInterval(fn,ms){const timer={fn,ms,unref(){}};context.ticks.push(timer);return timer;},syncTrayApps(){},launchFromTray(id){calls.push('launch '+id);}};
+      officeOff:()=>false,dataWipe:()=>({sweep:async()=>{calls.push('wipe leftovers');}}),officeTaskSource:null,trayAppsTick:null,ticks:[],setInterval(fn,ms){const timer={fn,ms,unref(){}};context.ticks.push(timer);return timer;},syncTrayApps(){},launchFromTray(id){calls.push('launch '+id);}};
     vm.createContext(context);vm.runInContext(source,context);
     context.initializeMain();context.initializeMain();
     assert.equal(options.onCloseToTray,memory.schedule);
     // 트레이의 앱 줄은 본체가 실행한다. 창을 열지 않고, 트레이가 있으면 10분마다 설치를 다시 본다(PC 0.5.0 설계 1.3)
     assert.equal(typeof options.onLaunchApp,'function');assert.equal(options.onAction,undefined);
     assert.deepEqual(context.ticks.map(timer=>timer.ms),tray?[600000]:[]);
-    assert.deepEqual(app.listeners('before-quit'),[memory.cancel]);
+    // 메모리 되돌리기 취소는 정리 목록(quitSteps)의 일이다. before-quit에서는 아무것도 닫지 않는다
+    assert.deepEqual(app.listeners('before-quit'),[]);
+    assert.ok(mainSource().includes("step('tray-memory',0,trayMemory,service=>service.cancel()),"));
     assert.equal(services.busy(),!tray);
     for(const state of ['downloading','opening']){
       context.platformUpdate.snapshot=()=>({state});
       assert.equal(services.busy(),true);
     }
-    assert.deepEqual(calls,['settings',expected],JSON.stringify([arrival,autostart,startHidden,closeToTray,tray]));
+    // 지난번에 다 지우지 못한 폴더는 창을 열기 전에 치우기 시작한다
+    assert.deepEqual(calls,['settings','wipe leftovers',expected],JSON.stringify([arrival,autostart,startHidden,closeToTray,tray]));
     assert.equal(context.waitingForFirstWindow,expected==='background');
     if(expected==='background'){assert.equal(context.arrivalShow,null);assert.equal(context.autostartHidden,false);}
   }

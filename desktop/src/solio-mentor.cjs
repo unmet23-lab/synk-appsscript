@@ -9,7 +9,7 @@
  * - 저장: userData/Solio/Mentor/<회원 번호 SHA-256>/state.json. 링크 · 정션 · 하드 링크를 따르지 않고, 같은 폴더의 임시 파일에 쓴 뒤 바꿔 넣는다.
  * - 받은 피드백은 이 PC에 영구 사본으로 둔다. 서버가 30일 뒤 파기해도 손님 사본은 손님 것이다.
  */
-const fs = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const crypto = require('node:crypto');
 const A = require('./solio-mentor-anonymizer.cjs');

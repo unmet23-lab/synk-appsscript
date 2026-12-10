@@ -60,7 +60,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
       fanRooms:[...document.querySelectorAll('#portal-entry .fan-room')].map(b=>(b.getAttribute('aria-current')==='page'?'*':'')+b.querySelector('.fan-rn').textContent)};})()`);
   const SUB = k => `#portal-entry [data-office-subnav] [data-orb-arg="${k}"]`, SEG = k => `#portal-entry [data-orb-seg] [data-orb-arg="${k}"]`;
   // 이 계정(사무실 · 방문자 · 계정 건강을 볼 계정)의 사무실 하위 탭 줄. 별표는 지금 탭(aria-current=page)이다
-  const SUB_TODO = '사무실 원클릭|*일감 확인|AI 직원|사업계획서|SNS 상태|방문자와 사이트', SUB_OF = on => SUB_TODO.replace('*', '').split('|').map(t => (t === on ? '*' : '') + t).join('|');
+  const SUB_TODO = '사무실 원클릭|*일감 확인|AI 직원|사업계획서|현황', SUB_OF = on => SUB_TODO.replace('*', '').split('|').map(t => (t === on ? '*' : '') + t).join('|');
   const sizeTo = async (W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const settle = async (ok, tries = 60, ms = 80) => { let s = await read(); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(); } return s; };
   try {

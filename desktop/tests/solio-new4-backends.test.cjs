@@ -173,6 +173,8 @@ test('preload: solioPrefs.update passes the custom menu only as a deduplicated l
   const ipcRenderer = {invoke: async (ch, v) => { sent.push([ch, v]); return {ok: true}; }, send() {}, on() {}, removeListener() {}};
   vm.runInNewContext(src, {require: () => ({contextBridge: {exposeInMainWorld: (_n, v) => { api = v; }}, ipcRenderer, webUtils: {getPathForFile: () => ''}}), process: {argv: []}});
   assert.ok(api && api.solioPrefs, 'preload exposes solioPrefs');
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(sent.splice(0).map(x => x[0]), ['synk:auth-key']);
   assert.deepEqual(plain(Object.keys(api.solioPrefs)), ['snapshot', 'update', 'completeTutorial', 'markFeatureSeen', 'resetTutorials', 'onChanged']);
   for (const bad of [{customMenu: 'todo'}, {customMenu: ['todo', 'nope']}, {customMenu: ['todo', 3]}, {customMenu: new Array(CUSTOM_MENU_KEYS.length + 1).fill('todo')}, {customMenu: Array(1)}, {customMenu: ['todo'], other: 1}]) {
     assert.deepEqual(plain(await api.solioPrefs.update(bad)), {ok: false, code: 'VALUE'});

@@ -1,6 +1,6 @@
 'use strict';
-const fs = require('node:fs/promises');
-const {renameSync} = require('node:fs');
+const fs = require('./write-guard.cjs').fsp;
+const {renameSync} = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const { randomUUID,createHash } = require('node:crypto');
 const { ID: MEMBER } = require('./site-visits.cjs');

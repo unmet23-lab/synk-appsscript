@@ -24,11 +24,11 @@ function actor({result=confirmed(),rmCode='EPERM',owner='synthetic-owner-a',reco
   const calls=[],removed=[],directory=path.join('synthetic-no-real-data','DraftRecovery'),configFingerprint='synthetic-binding';
   const secureStorage={isEncryptionAvailable(){assert.fail('must not query OS storage');},encryptString(){assert.fail('must not encrypt');},decryptString(){assert.fail('must not decrypt');},getSelectedStorageBackend(){assert.fail('must not query OS storage keys');}};
   const mockFS={async rm(file,options){calls.push('draft-rm');assert.equal(options.force,true);assert.deepEqual(Object.keys(options),['force']);removed.push(file);if(rmWait)await rmWait.promise;if(rmCode)throw Object.assign(Error('sensitive local filename and ciphertext must not cross IPC'),{code:rmCode,path:file});}};
-  const recoveryContext={module:{exports:{}},require:name=>name==='node:fs/promises'?mockFS:require(name.startsWith('./')?path.join(__dirname,'../src',name):name)};
+  const recoveryContext={module:{exports:{}},require:name=>name==='./write-guard.cjs'?{fsp:mockFS}:require(name.startsWith('./')?path.join(__dirname,'../src',name):name)};
   vm.runInNewContext(recoverySource,recoveryContext,{filename:'desktop/src/draft-recovery.cjs'});
   const recovery=recoveryContext.module.exports.createDraftRecovery({directory,safeStorage:secureStorage,getAccount:()=>state,configFingerprint,platform:'win32'});
   const context={accountStatus:()=>state,suitePublisher:{signOut(){calls.push('suite-signed-out');return suiteAllowed;}},
-    auth:{async signOut(){calls.push('auth-sign-out');if(authFailure)throw Object.assign(Error('synthetic auth failure'),{code:'AUTH_FAILED'});state=result.status;if(authWait)await authWait.promise;return result;}},draftRecovery:recoveryAbsent?undefined:recovery};
+    auth:{async signOut(){calls.push('auth-sign-out');if(authFailure)throw Object.assign(Error('synthetic auth failure'),{code:'AUTH_FAILED'});state=result.status;if(authWait)await authWait.promise;return result;}},draftRecovery:recoveryAbsent?undefined:recovery,lifecycle:{settled:async()=>{}},handWiredCall:(_channel,_args,work)=>work(),registry:{register(){}}};
   vm.createContext(context);vm.runInContext(signOutSource,context,{filename:'desktop/src/main.cjs'});
   let handler;
   Object.assign(context,{handlers:{'synk:auth-sign-out':context.signOutAccount},ipcMain:{removeHandler(){},handle(channel,value){assert.equal(channel,'synk:auth-sign-out');handler=value;}},

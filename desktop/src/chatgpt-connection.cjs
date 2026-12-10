@@ -1,5 +1,5 @@
 'use strict';
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const http = require('node:http');
 const path = require('node:path');
 const {createHash} = require('node:crypto');

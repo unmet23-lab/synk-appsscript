@@ -10,8 +10,8 @@
  * - requestId 멱등: 같은 채널 · 같은 requestId는 같은 답을 돌려준다(진행 중이면 같은 약속, 끝났으면 기억한 답).
  */
 const path = require('node:path');
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
 const S = require('./solio-shortform-store.cjs');
 const P = require('./solio-shortform-planner.cjs');
 const R = require('./solio-shortform-render.cjs');
@@ -553,6 +553,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     const ctx = storeId ? ctxOf(held, storeId, null) : null;
     // 1. 세대를 먼저 올려 새 진입을 막는다
     const endWipe = store.bumpEpoch(held.hash, scope, storeId);
+    let unreadable = false; // 깨진 저널이 있어 남긴 파일의 자리를 다 모르는가
     const ck = held.hash + '/' + (storeId || '*');
     wipeCounts.set(ck, (wipeCounts.get(ck) || 0) + 1);
     try {
@@ -574,12 +575,15 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
             const committed = [];
             for (const runId of await store.listRunDirs(held.hash, s)) {
               const j = await store.readJournal(held.hash, s, runId);
+              if (j?.broken) unreadable = true;
               if (!j || j.broken) continue;
               if (j.phase === 'committed') committed.push(runId); else out.push(...store.journalCandidates(j));
             }
             plans.push({s, committed});
           }
-        } catch { return {out, failed: true}; }
+          // 잠금 때문에 저널에 적지 못한 식별값까지 더한다. 지우기가 끝날 때까지 메모리에서 놓지 않는다(거절되면 다음 지우기가 다시 알린다)
+          out.push(...ops.takeExports(held.hash, storeId, {keep: true}));
+        } catch { out.push(...ops.takeExports(held.hash, storeId, {keep: true})); return {out, failed: true}; }
         // 4-2. 진행 중이던 저장이 새 판본을 확정했으면 열쇠는 더 이상 이 자료를 가리키지 않는다
         let sig1;
         try { sig1 = await revSigOf(held.hash, scope, storeId); } catch { return {out, failed: true}; }
@@ -602,6 +606,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
           if (!sameLogin(held)) return {out, auth: false, removed};
           if (!(await removeTreeRetry(store.memberSegs(held.hash)))) return {out, failed: true, removed};
         }
+        out.push(...ops.takeExports(held.hash, storeId));
         return {out, removed};
       });
       // 5. 응답 바로 앞에서 고객 폴더 후보를 다시 대조한다(일부를 못 지웠어도 모은 후보는 돌려준다)
@@ -610,7 +615,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       if (done.notAllowed) return {ok: false, code: 'NOT_ALLOWED'};
       if (done.auth === false) return {ok: false, code: 'AUTH_CHANGED', preserved};
       if (done.failed) return {ok: false, code: 'STORAGE', preserved};
-      return {ok: true, scope, ...(storeId ? {storeId} : {}), preserved, exportedFilesKept: true, [RAW]: done.out};
+      return {ok: true, scope, ...(storeId ? {storeId} : {}), preserved, exportedFilesKept: true, ...(unreadable ? {unreadable: true} : {}), [RAW]: done.out};
     } finally { endWipe(); }
   }
 
@@ -739,9 +744,62 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     try { return await p; } finally { inflight.delete(key); }
   }
 
+  /* 확인 열쇠가 지금 맞는가(회원 통째 지우기만). 읽기만 하고 지우지 않는다 */
+  async function wipeReady(input) {
+    const value = checkInput('wipe', input), held = value && await holdOf();
+    if (!held || value.scope !== 'member') return false;
+    return store.verifyWipeToken(value.confirmToken, {hash: held.hash, scope: 'member', storeId: null, targetVersion: await store.wipeTargetVersion(held.hash, 'member', null)}, now());
+  }
+  const within = (ms, work) => {
+    let timer = null;
+    return Promise.race([Promise.resolve().then(work), new Promise(resolve => { timer = setTimeout(resolve, ms); })]).finally(() => clearTimeout(timer));
+  };
+  const clearing = new Map(); // 회원 해시 → {ends, out}. 앱의 삭제 차례가 비우기와 저장 지우기 사이에 들고 있는 것
+  const ours = scope => typeof scope?.member === 'string' && !!scope.member && (scope.compartment == null || scope.compartment === 'company') && (scope.product == null || scope.product === 'shortform');
+  /* 앱의 삭제 차례 3번: 그 회원의 새 진입을 막고, 합성과 저장을 물러나게 한 뒤, 고객 폴더에 남긴 파일의 안내를 메모리로 옮긴다.
+     안내를 든 원장과 저널은 다음 차례에 지워진다. 막은 것은 저장된 것까지 지운 뒤 wipeStored가 푼다 */
+  async function wipeVolatile(scope, {stopMs = 3500, readMs = 10_000} = {}) {
+    if (!ours(scope)) return;
+    const hash = S.memberHashOf(scope.member), row = clearing.get(hash) || {ends: [], out: []};
+    row.ends.push(store.bumpEpoch(hash, 'member'));
+    clearing.set(hash, row);
+    for (const k of [...answers.keys()]) if (k.startsWith(hash + '/')) answers.delete(k);
+    await within(stopMs, async () => { await ops.killScope(hash); await store.drainMutations(hash); }).catch(() => {});
+    // 깨져서 읽을 수 없는 기록은 다시 읽어도 같으므로 건너뛰고 그랬다고 알린다. 그 밖에 다 읽지 못하면 원장을 지우지 않게 알린다. 원장이 사라지면 고객 폴더에 남은 파일의 자리를 다시 알 길이 없다
+    const broken = error => { if (error?.code === 'BROKEN') { row.unreadable = true; return null; } throw error; };
+    let read = false;
+    await within(readMs, async () => {
+      for (const s of await store.listStores(hash)) {
+        const idx = await store.readIndex(hash, s).catch(broken);
+        if (idx) row.out.push(...idx.unfinishedExportNotices.map(n => ({path: n.path, created: n.created, stat: n.stat})));
+        for (const runId of await store.listRunDirs(hash, s)) {
+          const j = await store.readJournal(hash, s, runId).catch(broken);
+          if (j?.broken) row.unreadable = true;
+          else if (j && j.phase !== 'committed') row.out.push(...store.journalCandidates(j));
+        }
+      }
+      read = true;
+    }).catch(() => {});
+    if (!read) throw Object.assign(Error('NOTICES_UNREAD'), {code: 'NOTICES_UNREAD'});
+  }
+  /* 삭제 차례 4번 뒤: 막은 것을 풀고, 남긴 파일을 지금 디스크와 다시 대조해 돌려준다 */
+  async function wipeStored(scope, {checkMs = 8000} = {}) {
+    if (!ours(scope)) return {preserved: []};
+    const hash = S.memberHashOf(scope.member), row = clearing.get(hash);
+    if (!row) return {preserved: []};
+    clearing.delete(hash);
+    for (const end of row.ends) end();
+    const left = [...row.out, ...ops.takeExports(hash)];
+    // 기록은 이미 지워졌으니, 느린 디스크라 제때 대조하지 못해도 자리만은 「확인하지 못함」으로 돌려준다
+    let preserved = null;
+    await within(checkMs, async () => { preserved = await store.classifyCandidates(left); }).catch(() => {});
+    preserved ??= [...new Map(left.map(c => [c.path, {path: c.path, classification: 'ownership_unconfirmed'}])).values()];
+    return {preserved, ...(row.unreadable ? {unreadable: true} : {})};
+  }
+
   const api = Object.fromEntries(CHANNELS.map(c => [c, input => call(c, input)]));
   return {...api, media: input => call('media', input), call, channels: IPC_CHANNELS, channelByMethod: IPC_BY_CHANNEL, progressChannel: PROGRESS_CHANNEL, mediaChannel: MEDIA_CHANNEL,
-    store, ops, ff, winlock: lock, replayOf,
+    store, ops, ff, winlock: lock, replayOf, wipeReady, wipeVolatile, wipeStored,
     /* 계정 알림. nextState를 주면 (로그인 · 회원 · 세션 세대)가 실제로 바뀌었을 때만 작업을 끊는다(같은 로그인 재발행은 {changed:false}).
        돌려주는 값은 약속이면서 changed 칸을 바로 읽을 수 있다(인자 없이 부르면 늘 바뀐 것으로 본다) */
     accountChanged(nextState) {

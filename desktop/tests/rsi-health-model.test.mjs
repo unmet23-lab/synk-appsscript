@@ -514,9 +514,9 @@ test('a viewer gets 시스템 건강 in the program list and the 「SOLIO ⌄」
   assert.equal(h.room().rsi.visible, true);
   h.face.handle('open-switch');
   await settle(4);
-  // 12-06부터 펼침은 4축이고, 시스템 건강은 사무실 축의 하위 탭 줄(officeSubnav)에 선다
+  // 12-06부터 펼침은 4축이고, 12-10부터 시스템 건강은 사무실 축의 「현황」 안에 든다(솔리오 통합 합류 설계 2-5절). 열린 칸이 이것뿐이면 현황이 바로 이 칸을 연다
   assert.ok(h.view.last().fan.rooms.some(r => r.key === 'office' && r.label === '사무실'));
-  assert.ok(h.view.last().room.officeSubnav.items.some(i => i.key === 'rsi' && i.label === '시스템 건강'));
+  assert.deepEqual(h.view.last().room.officeSubnav.items.filter(i => i.cells).map(i => [i.key, i.label, i.cells]), [['status', '현황', ['rsi']]]);
   h.face.handle('close-switch');
   const reads = rsi.calls.length;
   assert.equal(h.face.handle('prog', 'rsi'), true);

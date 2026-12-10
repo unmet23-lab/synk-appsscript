@@ -2,14 +2,17 @@
 // SYNK 모티프 교차 프로세스 파일 락, 심볼릭 링크 거부, 원자적 파일 쓰기(CA3 · CA8).
 // Electron 본체와 최대 4개 외부 MCP 서버 프로세스 간의 Read-Modify-Write 경합을 직렬화한다.
 
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+let fs = require('node:fs');
+let fsp = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomBytes } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const DEFAULT_STALE_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 3_000;
+
+/* 메인 프로세스는 여기에 쓰기 확인(write-guard.cjs)의 fs를 넣는다. 이 파일은 asar 밖에서 도는 MCP 서버도 읽으므로 그 모듈을 직접 부르지 않는다 */
+function useFs(guarded) { fs = guarded.fs; fsp = guarded.fsp; }
 
 function sha256Hex(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -253,6 +256,7 @@ async function withFileLock(lockPath, fn, { staleMs = DEFAULT_STALE_MS, timeoutM
 }
 
 module.exports = {
+  useFs,
   sha256Hex,
   assertNotSymlink,
   ensureDirSafe,

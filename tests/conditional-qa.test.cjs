@@ -17,14 +17,15 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 338);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 220, linux: 17, local: 101 });
+  assert.equal(check(root), 344);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 226, linux: 17, local: 101 });
 });
 test('the Windows-only shop shortform host and store tests run on hosted Windows with the pinned official FFmpeg', () => {
   // 12-09 the desktop wide-tests bundle stayed red: 19 host tests (NEED_WIN) and 5 store tests skip off Windows but were not registered,
   // and on the hosted Windows runner the host tests would also skip without ffmpeg · ffprobe on PATH.
+  // 12-10 six more host tests came with the Solio merge stage 0 wipe path (S339~S344).
   const cases = [
-    ['desktop/tests/solio-shortform-host.test.cjs', /^test\('([^']+)', NEED_WIN,/gm, 19],
+    ['desktop/tests/solio-shortform-host.test.cjs', /^test\('([^']+)', NEED_WIN,/gm, 25],
     ['desktop/tests/solio-shortform-store.test.cjs', /^test\('([^']+)', \{\s*skip:\s*process\.platform !== 'win32'/gm, 5],
   ];
   for (const [file, declaration, count] of cases) {
@@ -35,7 +36,7 @@ test('the Windows-only shop shortform host and store tests run on hosted Windows
     for (const row of registered) assert.deepEqual([row.route, row.profile, row.group], ['windows', 'default', 'Windows 전용'], `${row.id} ${file}`);
   }
   assert.deepEqual(manifest.cases.filter(row => /solio-shortform-(?:host|store)\.test\.cjs$/.test(row.file)).map(row => row.id),
-    Array.from({ length: 24 }, (_, i) => `S${305 + i}`));
+    [...Array.from({ length: 24 }, (_, i) => `S${305 + i}`), ...Array.from({ length: 6 }, (_, i) => `S${339 + i}`)]);
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/conditional-qa.yml'), 'utf8');
   const download = workflow.indexOf('node desktop/tools/shortform-ffmpeg-runtime.cjs --download --out="${{ runner.temp }}\\shortform-ffmpeg"');
   const verify = workflow.indexOf('node desktop/tools/shortform-ffmpeg-runtime.cjs --verify --dir="${{ runner.temp }}\\shortform-ffmpeg"');

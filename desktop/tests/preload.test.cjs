@@ -43,6 +43,34 @@ test('exactly one frozen synkDesktop bridge is exposed, with no Electron object 
   }
 });
 
+/* 계정 열쇠(솔리오 통합 합류 설계 5-2절): 창이 뜨며 한 번 받고, 알림마다 화면보다 먼저 확인을 보낸다 */
+test('the first account key is read once, and every auth change is acknowledged before the page hears it', async () => {
+  const {exposed, calls, listeners} = load();
+  const api = exposed[0][1], order = [];
+  assert.deepEqual(plain(calls), [['synk:auth-key']]);
+  assert.equal(await api.authKey(), null, '본체가 열쇠를 주지 않으면 null이다');
+  api.onAuthChanged(status => order.push([calls.at(-1)[0], plain(status)]));
+  const tell = status => { for (const [channel, fn] of [...listeners]) if (channel === 'synk:auth-changed') fn({}, status); };
+  const key = {generation: 2, member: 'm-1'}, status = {status: 'signed-in', authKey: key, disabledProducts: ['calm']};
+  tell(status);
+  assert.deepEqual(order, [['synk:auth-ack', status]]);
+  assert.deepEqual(plain(calls.at(-1)), ['synk:auth-ack', key]);
+  assert.deepEqual(plain(await api.authKey()), {authKey: key, disabledProducts: ['calm']});
+  const n = calls.length;
+  tell({status: 'signed-out'});
+  assert.equal(calls.length, n, '열쇠가 없는 알림에는 확인을 보내지 않는다');
+});
+
+test('the wipe doors take nothing but the two compartment names', async () => {
+  const {exposed, calls} = load();
+  const {dataWipe} = exposed[0][1];
+  assert.deepEqual(Object.keys(dataWipe), ['member', 'compartment']);
+  calls.length = 0;
+  await dataWipe.member('C:\secret'); await dataWipe.compartment('personal', 'extra'); await dataWipe.compartment('company');
+  for (const bad of [undefined, null, 'all', '../personal', {id: 'personal'}]) assert.deepEqual(plain(await dataWipe.compartment(bad)), {ok: false, code: 'VALUE'});
+  assert.deepEqual(plain(calls), [['synk:data-wipe-member'], ['synk:data-wipe-compartment', 'personal'], ['synk:data-wipe-compartment', 'company']]);
+});
+
 test('every channel the preload invokes or listens to is handled by the main process', () => {
   const main = fs.readdirSync(SRC).filter(n => n.endsWith('.cjs') && n !== 'preload.cjs').map(n => fs.readFileSync(path.join(SRC, n), 'utf8')).join('\n');
   const invoked = [...new Set([...preloadSource.matchAll(/ipcRenderer\.(?:invoke|send|sendSync)\('([^']+)'/g)].map(m => m[1]))];

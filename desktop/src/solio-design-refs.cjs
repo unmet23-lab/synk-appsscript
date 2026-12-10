@@ -6,8 +6,8 @@
  * - recommendReferencesForCanon: 정본의 업종 · 분위기 · 시각 낱말 · 피할 느낌 · 고객과 참고의 태그 · 바탕 · 배치를 견줘 점수와 까닭을 낸다.
  * - 저장: SolioDesign/<subjectHash>/refs/list.json(고른 참고 최대 4개, 직접 주소 최대 10개)
  */
-const fsSync = require('node:fs');
-const fs = require('node:fs/promises');
+const fsSync = require('./write-guard.cjs').fs;
+const fs = require('./write-guard.cjs').fsp;
 const os = require('node:os');
 const path = require('node:path');
 const {createHash} = require('node:crypto');

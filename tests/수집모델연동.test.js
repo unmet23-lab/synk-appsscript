@@ -479,7 +479,7 @@ test('R8 P2-1 오픈소스조사: --답은 조사관 한 명과만 쓸 수 있�
   assert.equal(fs.existsSync(path.join(날폴더, '답_claude.json')), false);
 });
 
-test('격리: 디자인 읽기단계는 process.env의 SYNK_DESIGN_REVIEWERS=none이 아니라 넘긴 설정env를 따르고, 회원 파일 도우미는 바뀌지 않았다', async () => {
+test('격리: 디자인 읽기단계는 process.env의 SYNK_DESIGN_REVIEWERS=none이 아니라 넘긴 설정env를 따르고, 회원 파일 도우미에 디스크 미러가 없다', async () => {
   const { 보관함, 날짜 } = 디자인보관함();
   const 서버 = await 시험서버(꺼짐);
   const 받음 = [];
@@ -491,11 +491,8 @@ test('격리: 디자인 읽기단계는 process.env의 SYNK_DESIGN_REVIEWERS=non
   }
   assert.deepEqual(받음.map((r) => r.누가).sort(), ['carbon', 'sol']);
   for (const r of 받음) assert.deepEqual(r.옵션, { 노드: 'collectDesign', 선택모델: { ...조사.조사관들[r.누가], 출처: '기본', 선택모델ID: null }, 엔드포인트: 서버.엔드포인트, 설정env: {} });
-  const 차이 = spawnSync('git', ['diff', '--stat', 'HEAD', '--', 'desktop/src/solio-member-file.cjs'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
-  assert.equal(차이.status, 0, 차이.stderr);
-  assert.equal(차이.stdout.trim(), '', 'solio-member-file.cjs는 HEAD 그대로다');
-  // 디스크 미러 흔적이 남지 않았다
-  const 원본 = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'src', 'solio-workflow-config.cjs'), 'utf8');
+  // 디스크 미러 흔적이 남지 않았다. 12-10까지 회원 파일 도우미는 HEAD와의 차이로 보았는데, 다른 작업이 그 파일을 고치면 올리기 전에는 늘 걸리고 올라간 뒤에는 아무것도 보지 못했다
+  const 원본 = ['solio-workflow-config.cjs', 'solio-member-file.cjs'].map((이름) => fs.readFileSync(path.join(__dirname, '..', 'desktop', 'src', 이름), 'utf8')).join('\n');
   for (const 옛것 of ['cli-state-', '.alive', 'cli-active.json', 'tombstone', 'purgeAllStatesSync', 'invalidationRetry']) assert.ok(!원본.includes(옛것), 옛것);
   assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'tools', '수집', '모델.js'), 'utf8').includes('cli-state-'));
 });

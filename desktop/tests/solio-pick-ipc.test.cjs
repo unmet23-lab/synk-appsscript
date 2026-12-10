@@ -18,6 +18,8 @@ function loadBridge() {
     webUtils: { getPathForFile: () => '' },
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/preload.cjs'), 'utf8'), { require(name) { assert.equal(name, 'electron'); return electron; } });
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0), [['synk:auth-key']]);
   return { pick: bridge.solioPick, calls };
 }
 const SELF = { compartmentId: 'personal', scopeKind: 'self' };

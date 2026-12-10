@@ -7,7 +7,7 @@
 //   tools/수집/모델.js가 접속하면 메모리의 지금 상태(자리 · 모델 번호와 세션 번호뿐, 회원 정보 · 비밀값 없음) 한 줄을 준다.
 //   로그아웃 · 계정 전환 · 초기화 · 종료는 같은 틱에서 비활성이 되고, 앱이 죽으면 OS가 소켓을 거두어 CLI는 기본값으로 돌아간다.
 const crypto = require('node:crypto');
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');

@@ -1,5 +1,6 @@
 'use strict';
 const {randomUUID,createHash}=require('node:crypto');
+const guard=require('./write-guard.cjs');
 const { ID: MEMBER } = require('./site-visits.cjs');
 const { createTaskStore, submission, publicTask, editMetadata, goodId, REASONS, MAX_ANSWER, MAX_TASKS, problem } = require('./office-task-store.cjs');
 const {createSnapshotCache}=require('./office-snapshot-cache.cjs');
@@ -414,7 +415,8 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
     });
   }
   // Access is rechecked after awaits and for every callback. Completion writes only to the captured member.
-  function schedule(a) { void safe(()=>pump(a)); }
+  // 앞 일의 끝에서 다음 일을 잇는다. 앞 일이 시작한 때의 삭제 세대를 물려받지 않게 한 번마다 새로 잡는다
+  function schedule(a) { void guard.tick({member:owner(a),product:'office',compartment:'company'},()=>safe(()=>pump(a))); }
   async function startDecision(a,member,t,prior) {
     const k=key(member,t.id),controller=new AbortController();
     const job={account:a,provider:t.provider,controller,sessionId:t.sessionId,open:null};

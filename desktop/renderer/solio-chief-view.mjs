@@ -279,6 +279,14 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     return res;
   }
 
+  /* 기록을 지우기 전에 예약해 둔 다시 읽기와 앞서 나간 읽기의 늦은 답부터 버려, 지운 뒤에 되살아나지 않게 한다(솔리오 통합 합류 설계 5-6절).
+     쓰던 목표와 편집 시간은 지운 뒤에 버린다. 거절되거나 실패하면 그대로 남는다 */
+  function dropPending() {
+    seq++;
+    if (poll) { clearTimeout(poll); poll = null; }
+    if (authRetry) { clearTimeout(authRetry); authRetry = null; }
+  }
+
   async function act(e) {
     const a = e.act, arg = e.arg;
     // 확인 카드를 처리하는 동안에는 닫기 · 취소 · 기록 지우기를 받지 않는다
@@ -346,10 +354,11 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
       case 'wipe': {
         const w = st.snapshot?.wipe;
         const token = arg === 'member' ? w?.memberToken : w?.compartmentToken;
-        if (!token) return;
+        if (!token || st.busy) return;
+        dropPending();
         const r = await call('wipe', { scope: arg === 'member' ? 'member' : 'compartment', confirmToken: token }, null);
         st.wipeOpen = false;
-        if (r?.ok) { st.run = null; st.notice = r.message ? CHIEF_TEXT.wiped + ' ' + r.message : CHIEF_TEXT.wiped; }
+        if (r?.ok) { activity = []; openedAt.clear(); st.fieldSeq = (st.fieldSeq || 0) + 1; st.run = null; st.notice = r.message ? CHIEF_TEXT.wiped + ' ' + r.message : CHIEF_TEXT.wiped; }
         paint();
         if (!st.auth) await load('refresh');
         return;

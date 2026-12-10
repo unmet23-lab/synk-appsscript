@@ -997,9 +997,11 @@ export function accountRoom(acc = {}, st = {}, now = Date.now(), ctx = {}) {
   const number = account?.synk_user_id || ctx.accountKey || '';
   // 계정 번호는 시안처럼 맨 아래 작은 줄에 늘 보인다(설계 검토 D12)
   const foot = number ? '문의할 때 쓰는 계정 번호 ' + number : '';
+  // 이 PC의 자료는 계정 서버가 답하지 않아도 지울 수 있어야 한다
+  const pcRow = ctx.dataWipe ? [pcDataRow(st)] : [];
   if (!data) {
-    if (acc.error) return { say: '계정 정보를 불러오지 못했습니다.', then: acc.error, rows: [], foot, act: ['다시 불러오기', 'retry', acc.loading ? 'off' : ''] };
-    return { say: '계정 정보를 불러오고 있습니다.', then: '', rows: [], foot, act: ['로그아웃', 'sign-out', ''] };
+    if (acc.error) return { say: '계정 정보를 불러오지 못했습니다.', then: acc.error, rows: pcRow, foot, act: ['다시 불러오기', 'retry', acc.loading ? 'off' : ''] };
+    return { say: '계정 정보를 불러오고 있습니다.', then: '', rows: pcRow, foot, act: ['로그아웃', 'sign-out', ''] };
   }
   const off = (key, act) => (st.busy === key + ':' + act ? 'off' : '');
   const name = String(account?.profile?.display_name || ctx.name || '').trim();
@@ -1015,6 +1017,7 @@ export function accountRoom(acc = {}, st = {}, now = Date.now(), ctx = {}) {
     loginRow(acc, st, off),
     placesRow(acc, st, now, sessions, off),
     dataRow(acc, st, deleting, off),
+    ...pcRow,
     deleteRow(acc, st, pending, deleting, Number.isFinite(due) ? due : null, off),
   ];
   return { say, then, rows, foot, act: ['로그아웃', 'sign-out', ''] };
@@ -1084,6 +1087,20 @@ function dataRow(acc, st, deleting, off) {
   ];
   const mid = '학습 기록 연결 ' + (on ? '켜짐' : '꺼짐') + ' · 연습 기록 · 마을 기록';
   return { key: 'data', nm: '내 데이터', mid, val: '', when: '', label: rowLabel(['내 데이터', mid]), more };
+}
+/* 이 PC에 저장된 자료 지우기(솔리오 통합 합류 설계 2-4절). 무엇을 지울지 한 번 더 묻는 창과 지운 결과는 본체가 띄운다. 이 줄은 요청만 보낸다 */
+function pcDataRow(st) {
+  const busy = typeof st.busy === 'string' && st.busy.startsWith('pcdata:') ? 'off' : '';
+  const more = [
+    ['say', '이 PC에 저장된 내 자료를 지웁니다. 계정과 다른 기기에 있는 자료는 그대로입니다.'],
+    ['row', '개인 칸', '개인 칸에서 만든 기록과 결과물', '', ['개인 칸 자료 지우기', 'wipe-compartment', 'personal', busy]],
+    ['row', '회사 칸', '회사 칸에서 만든 기록과 결과물', '', ['회사 칸 자료 지우기', 'wipe-compartment', 'company', busy]],
+    ['row', '두 칸 모두', '두 칸의 자료와 이 계정으로 저장한 앱 설정까지', '', ['이 PC의 자료 모두 지우기', 'wipe-member', '', busy]],
+    ['note', '누르면 지우기 전에 한 번 더 확인합니다. 지운 뒤에는 되돌릴 수 없습니다.'],
+    ['live', st.notes?.get?.('pcdata') || ''],
+  ];
+  const mid = '저장된 기록과 결과물을 칸마다 또는 한꺼번에 지웁니다';
+  return { key: 'pcdata', nm: '이 PC의 자료', mid, val: '', when: '', label: rowLabel(['이 PC의 자료', mid]), more };
 }
 /* 계정 지우기. 요청은 같은 단추를 두 번 누르지 않고 줄 안에서 펼치는 확인 묶음으로 보낸다(설계 8.3, 설계 검토 D1) */
 function deleteRow(acc, st, pending, deleting, due, off) {

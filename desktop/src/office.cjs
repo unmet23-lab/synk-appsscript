@@ -15,7 +15,7 @@
 //  · 고치기 결과가 기억(storeCache)에 들어간 뒤에 끝난 옛 읽기는 기억을 덮지 않는다(GB3).
 //  · 기록 살피기는 방이 열려 있는 동안만 15초마다 한다(3.4의 8). 바뀐 것이 있을 때만 onChange를 부른다(250ms 안의 바뀜은 한 번으로).
 //  · 시간에 따라 바뀌는 글(「N분 전」)은 만들지 않는다. 화면이 제 시계로 officeSessions를 부른다.
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');

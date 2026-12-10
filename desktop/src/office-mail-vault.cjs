@@ -1,6 +1,6 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path');
-const {renameSync}=require('node:fs');
+const fs=require('./write-guard.cjs').fsp,path=require('node:path');
+const {renameSync}=require('./write-guard.cjs').fs;
 const {randomUUID}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
 const {ID:MEMBER}=require('./site-visits.cjs');

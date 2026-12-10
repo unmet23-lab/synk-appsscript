@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 338,
+  "expectedCount": 344,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2708,6 +2708,54 @@
       "name": "회귀 r2 P1 5건(GA1·GA2·GA3·GA7·GA8): WorkingDirectory 기준 해석 · 디렉터리 거절 · 미존재 --노드 거절 · 동반 python.exe · 숨김실행.py Node 확인",
       "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S339",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "계정 화면의 지우기: 저장 중에 지워도 고객 폴더에 남은 파일을 확인한 식별값과 함께 알리고, 앱 자료는 남기지 않으며, 그 뒤의 새 일은 된다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S340",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "계정 화면의 지우기: 식별값을 적기 전에 잠겼어도, 저장이 상한 안에 물러나지 않아도 지금까지 만든 파일을 알린다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S341",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "계정 화면의 지우기: 앞선 회차가 남긴 안내는 이번에 방을 열지 않았어도 읽어 알린다. 개인 칸 지우기는 건드리지 않는다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S342",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "계정 화면의 지우기: 깨진 기록은 깨졌다고 알리며 지우고, 디스크 대조가 늦어도 모은 자리는 돌려주며, 한 번 알린 자리를 다음 지우기가 또 내지 않는다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S343",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "계정 화면의 지우기: 남긴 파일의 안내를 제때 다 읽지 못하면 원장을 지우지 않고 알리며, 다시 지우면 안내와 함께 지운다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S344",
+      "file": "desktop/tests/solio-shortform-host.test.cjs",
+      "name": "방의 통째 지우기: 지나간 확인 열쇠로 거절되면 잠그지 않고 돌던 저장이 끝까지 간다. 맞는 열쇠면 저장 중이던 파일을 알린다",
+      "group": "Windows 전용",
+      "route": "windows",
       "profile": "default"
     }
   ]

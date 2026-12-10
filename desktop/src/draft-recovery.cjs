@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('./write-guard.cjs').fsp,path=require('node:path'),crypto=require('node:crypto');
 const {TRAY_APPS}=require('./platform-tray.cjs');
 const MAX_AGE=7*24*60*60*1000,MAX_BYTES=65536,SLOTS=['platform-library','member-home'];
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);

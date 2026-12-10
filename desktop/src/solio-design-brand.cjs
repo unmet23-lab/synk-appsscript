@@ -5,7 +5,7 @@
  * - 저장: SolioDesign/<subjectHash>/brand/ (list.json, kits/<id>.json 최근 10묶음). 사무실 부서 저장소와 따로다.
  * - 입력 초깃값은 사업계획서 정본에서 채우고, 사무실 부서에 확정한 키트는 읽기 전용으로 한 번 가져온다(importOfficeBrand).
  */
-const fs = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const C = require('./solio-design-common.cjs');

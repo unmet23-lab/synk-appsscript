@@ -766,7 +766,7 @@ test('GPT r6 GA5: a sign-in change removes the pending request at that moment; m
   kept.accountChanged();
   assert.equal(requestsIn(env2).length, 1);
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
-  assert.match(main, /function publishAuthState\(state\)\{[^}]*solioBackupSweep\(\);/);
+  assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n  if\(accountData\)\{[^\n]*solioBackupSweep\(\);/);
   assert.match(main, /function solioBackupSweep\(\)\{if\(runtime\.clientId!=='platform'\|\|smoke\)return;try\{solioBackup\(\)\.accountChanged\(officeAccountOf\(accountStatus\(\)\)\?\.synk_user_id\|\|null\);\}catch\{\}\}/, 'the sweep runs even before the room is first opened, and closes the room screen of another account');
   assert.match(main, /auth=createAuthService\([^\n]*\n\s*solioBackupSweep\(\);/, 'and once at start-up');
 });

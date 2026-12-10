@@ -7,7 +7,7 @@
  * - 그림 슬롯은 [[SLOT:id]] 표시로 두고 그림 또는 맞춤 SVG로 바꿔 넣는다. 저장하는 HTML은 늘 무해화(allowEmbeddedImages)를 거친 판이다.
  * - 저장: SolioDesign/<subjectHash>/studio/ (list.json, runs/ 최대 10묶음, revisions/ 최대 20판 HTML, 총 40MB).
  */
-const fs = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const C = require('./solio-design-common.cjs');

@@ -188,6 +188,7 @@ function markup() {
       <button class="quiet band-close" type="button" data-orb-act="band-close" hidden>PULSE 닫기</button>
     </div>
     <nav class="office-subnav" aria-label="사무실의 방" data-office-subnav hidden></nav>
+    <nav class="status-cells" aria-label="현황" data-status-cells hidden></nav>
     <section data-runtime-bar="subs" hidden></section>
     <div class="todo-bar" data-todo-bar hidden><span class="todo-n" data-todo-n></span><button class="todo-go" type="button" data-orb-act="todo-start" data-todo-go>1순위부터 처리</button></div>
     <!-- 머리 오른쪽 단추는 보이는 차례(찾기, 커뮤니티, 알림, 설정)대로 적어 Tab 초점이 앞뒤로 뛰지 않게 한다. 자리는 CSS가 정한다(GPT 2차 검수 GA8) -->
@@ -622,7 +623,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const setBtn = $('[data-settings-btn]');
   let ocRoom = null, pkShown = false, pkWidth = '', setWidth = '';
   const pkView = createCommandPaletteView(pkEl, { doc,
-    model: () => ({ hub: pickHub(ocRoom?.oneclick || null, ocRoom?.pickOn === true), seg: ocRoom?.seg || null, checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null, designSubnav: ocRoom?.designSubnav || null, communityOn: cmShown, theme: lobbyTheme(), motifable: ocRoom?.motifable === true, calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true }),
+    model: () => ({ hub: productHub(pickHub(ocRoom?.oneclick || null, ocRoom?.pickOn === true), ocRoom?.productItems), seg: ocRoom?.seg || null, checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null, designSubnav: ocRoom?.designSubnav || null, communityOn: cmShown, theme: lobbyTheme(), motifable: ocRoom?.motifable === true, calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true }),
     run: r => onAction('oneclick-run', r) === true,
     // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
     onToggle: open => { if (!disposed) onAction('native-cover', open); } });
@@ -631,6 +632,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (!on) return hub;
     const it = SOLIO_PICK_MENU_ITEM;
     return { ...(hub || {}), groups: [...(Array.isArray(hub?.groups) ? hub.groups : []), { key: 'pick', items: [{ key: it.key, name: it.label, desc: it.desc, status: '', run: { ...it.run }, keywords: [...it.keywords] }] }] };
+  }
+  /* 명세로 붙은 제품도 Ctrl+K에 한 줄씩 선다(등록부가 지금 열 수 있다고 본 것만) */
+  function productHub(hub, list) {
+    if (!Array.isArray(list) || !list.length) return hub;
+    return { ...(hub || {}), groups: [...(Array.isArray(hub?.groups) ? hub.groups : []), { key: 'products', items: list.map(m => ({ key: m.key, name: m.label, desc: m.desc, status: '', run: { kind: 'product', key: m.product }, keywords: [...m.keywords] })) }] };
   }
   function openPalette() {
     if (disposed || !pkShown || cmRoom.isImportBusy()) return false;
@@ -654,7 +660,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     pkView.refresh?.();
   }
   /* 지금 축의 하위 탭 줄(2026-12-07 점검실 | 사무실). 점검실은 점검실 원클릭 · 내 PC 진단 · 업무 백업 · 구독과 정산 · 협업 흐름,
-     사무실은 사무실 원클릭 · 일감 확인 · AI 직원 · 사업계획서 · SNS 상태 · 방문자와 사이트 · 시스템 건강 가운데 열린 방이다. 그 축의 방이 보일 때만 머리 아래에 선다 */
+     사무실은 사무실 원클릭 · 일감 확인 · AI 직원 · 솔리오 치프 · 가게 숏폼 제작 · 사업계획서 · 현황 가운데 열린 방이다. 그 축의 방이 보일 때만 머리 아래에 선다 */
   let subnavKey = '', setOn = false;
   function renderSubnav(nav) {
     const on = !!nav && !!nav.on;
@@ -674,6 +680,31 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       return b;
     }));
     if (had) subnavEl.querySelector(`[data-orb-arg="${had}"]`)?.focus?.({ preventScroll: true });
+  }
+  /* 사무실 「현황」의 세 칸(SNS 상태 · 방문자와 사이트 · 시스템 건강). 방의 본문은 예전 세 방 그대로이고, 이 줄이 지금 칸의 방 맨 위로 옮겨 앉는다.
+     누른 칸의 방으로 줄이 옮겨 가도 초점은 누른 칸에 남는다 */
+  const statusEl = $('[data-status-cells]');
+  let statusKey = '';
+  function renderStatus(sc) {
+    const room = sc ? { health: app.health, visits: app.visits, rsi: app.rsi }[sc.on] : null;
+    statusEl.hidden = !room;
+    if (!room) return;
+    const fa = doc.activeElement, had = fa && statusEl.contains(fa) ? fa.dataset.orbArg : null, moved = statusEl.parentNode !== room;
+    if (moved) room.prepend(statusEl);
+    const key = JSON.stringify([sc.on, sc.cells.map(c => [c.key, c.label, c.word, c.tone])]);
+    if (key !== statusKey) {
+      statusKey = key;
+      statusEl.replaceChildren(...sc.cells.map(c => {
+        const b = button('status-cell', '', { 'data-orb-act': 'status-cell', 'data-orb-arg': c.key, 'data-tone': c.tone });
+        const name = doc.createElement('span'), word = doc.createElement('span');
+        name.className = 'status-name'; name.textContent = c.label;
+        word.className = 'status-word'; word.textContent = c.word;
+        b.append(name, word);
+        b.setAttribute('aria-current', c.key === sc.on ? 'true' : 'false');
+        return b;
+      }));
+    } else if (!moved) return;
+    if (had) statusEl.querySelector(`[data-orb-arg="${had}"]`)?.focus?.({ preventScroll: true });
   }
   function renderInbox(sc) {
     placeCommunity(sc);
@@ -1608,6 +1639,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 하위 탭 줄은 일감 확인(카드)이 선 동안에도 남는다. 내 PC 진단 곁방에서도 점검실 하위 탭이 남아 한 번에 다른 점검실 방으로 간다(설계 0절 P1-3).
     // 설정 · 내 계정 곁방에서는 숨긴다(Fable F4, 그 곁방의 subnav는 고른 칸이 없다)
     renderSubnav(solio && s.layer === 'app' && s.mode === 'app' && (!asideName || asideName === 'pc') ? room.subnav || null : null);
+    renderStatus(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.status || null : null);
     // 방문자 분석을 볼 수 없는 회원의 방문자와 사이트 방: 방문자 글자리를 접고 사이트 생존 점검 패널만 선다(설계 0절 P1-11)
     app.visits.classList.toggle('vis-off', solio && !room.visits?.visible);
     // 사업계획서 방은 열린 동안 그 한 방만 보인다. 곁방이나 카드가 서면 숨기고 닫는다(다시 보이면 연다)

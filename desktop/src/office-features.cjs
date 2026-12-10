@@ -6,8 +6,8 @@
  *   계정마다 한 줄 서기 안에서 읽고 쓰고, 쓰기는 같은 폴더의 임시 파일을 이름 바꿔 넣는다. 이름 바꾸기 바로 앞에 계정을 다시 본다.
  * - 진행: 도는 기능 업무의 진행(묶음 2/5)은 메모리에만 둔다.
  */
-const fs=require('node:fs/promises');
-const {renameSync}=require('node:fs');
+const fs=require('./write-guard.cjs').fsp;
+const {renameSync}=require('./write-guard.cjs').fs;
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {ID:MEMBER}=require('./site-visits.cjs');

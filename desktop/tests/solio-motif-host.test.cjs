@@ -660,3 +660,30 @@ test('R1 binder & token regressions: GA1/CA3 TOML [[skills.config]] & quoted key
     await env.cleanup();
   }
 });
+
+test('앱의 삭제 차례: 그 칸의 예약 파기와 표시만 놓고, 지운 뒤 새로 만든 칸은 파기되지 않는다', async () => {
+  const env = await makeTempEnv();
+  let motif = null;
+  try {
+    const auth = { signedIn: true, sessionGeneration: 1, account: { synk_user_id: 'user-A', is_adult_verified: true } };
+    motif = createDesktopSolioMotif({ userData: env.userData, homeDir: env.homeDir, appDataDir: env.appDataDir, platform: process.platform, getAuthState: () => auth, wipeGraceMs: 3000 });
+    const value = async (compartmentId, text) => { const r = await motif.declareCore({ compartmentId, slotKey: 'answer_length', value: text }); assert.equal(r.ok, true, JSON.stringify(r)); };
+    await motif.setCompartment({ compartmentId: 'company' });
+    await value('personal', '개인 기억'); await value('company', '회사 기억');
+    assert.equal((await motif.requestWipe({ compartmentId: 'company' })).ok, true);
+    motif.wipeVolatile({ member: 'user-B', compartment: null, product: null });
+    motif.wipeVolatile({ member: 'user-A', compartment: 'company', product: 'pick' });
+    assert.equal((await motif.snapshot()).compartment_id ?? 'company', 'company', '다른 회원과 다른 제품의 삭제는 건드리지 않는다');
+    motif.wipeVolatile({ member: 'user-A', compartment: 'company', product: null });
+    const dir = path.join(env.userData, 'motif', (await fsp.readdir(path.join(env.userData, 'motif'))).find(n => /^[0-9a-f]{32}$/.test(n)));
+    await fsp.rm(path.join(dir, 'company'), { recursive: true, force: true, maxRetries: 5 });
+    await value('company', '새 회사 기억');
+    await new Promise(resolve => setTimeout(resolve, 3600)); // 놓지 않았다면 옛 예약이 새 칸을 파기했을 때
+    const company = JSON.stringify(await motif.snapshot({ compartmentId: 'company' })), personal = JSON.stringify(await motif.snapshot({ compartmentId: 'personal' }));
+    assert.match(company, /새 회사 기억/);
+    assert.match(personal, /개인 기억/);
+  } finally {
+    motif?.dispose();
+    await env.cleanup();
+  }
+});

@@ -12,7 +12,7 @@ const GUEST_GEN='90000000-0000-4000-8000-000000000009';
 let auth={configured:true,status:'restoring',signedIn:false,sessionGeneration:0,accountGeneration:GUEST_GEN};
 let env={platform:'win32',arch:'x64',version:'0.4.95',mode:'development',publicAppsAvailable:[],qaGuestEntry:false};
 let assignmentHold=null,assignmentRelease=null;
-let assignment={status:'resolved',destinations:[],unavailable:[]},inviteMode='received',subs=null,subsFail=0,checkResult=null,tray=[],visits=null,health=null,backup=null,backupOneClick=null;
+let assignment={status:'resolved',destinations:[],unavailable:[]},inviteMode='received',subs=null,subsFail=0,checkResult=null,tray=[],visits=null,health=null,rsi=null,wipes=[],backup=null,backupOneClick=null;
 // 솔리오 「사업계획서 원클릭」 판(main.cjs synk:solio-bizplan-*). 정하지 않으면 아직 심사한 적 없는 빈 판이다. 바꾸면 본체처럼 바뀜을 알린다
 let bizplan=null;const bizplanListeners=new Set();
 const bizplanEmpty=()=>({ok:true,consent:null,free:{limit:3,used:0,left:3},ready:true,freeError:null,maxChars:50000,busy:null,pending:null,notice:null,saved:null,view:null});
@@ -276,6 +276,10 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   // 본체(main.cjs siteVisitsCall)처럼 로그인한 회원에게만 답한다. 정하지 않으면 볼 계정이 아닌 답(available:false)이다
   siteVisits:Object.freeze({snapshot:async()=>{calls.push('visits-snapshot');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return visits||{ok:true,available:false};}}),
   // 계정 건강(main.cjs snsHealthCall)도 같다. 정하지 않으면 볼 계정이 아닌 답이다
+  // 시스템 건강도 같다(main.cjs rsiHealthCall). 화면만 보므로 누르는 일은 모두 거절한다
+  rsiHealth:Object.freeze({snapshot:async()=>{calls.push('rsi-snapshot');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return rsi||{ok:true,available:false};},...Object.fromEntries(['refresh','setPaused','decide','revert'].map(k=>[k,async()=>({ok:false,code:'NOT_AVAILABLE'})]))}),
+  // 이 PC의 자료 지우기. 본체는 묻는 창을 띄우지만 여기서는 부른 것만 적고 취소로 답한다
+  dataWipe:Object.freeze({member:async()=>{wipes.push(['member']);return {ok:false,code:'CANCELLED'};},compartment:async id=>{wipes.push(['compartment',id]);return {ok:false,code:'CANCELLED'};}}),
   snsHealth:Object.freeze({snapshot:async()=>{calls.push('health-snapshot');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};return health||{ok:true,available:false};}}),
   // 솔리오 백업(main.cjs solioBackupCall)도 같다. 정하지 않으면 실제 입구가 없는 계정의 답이다. 단추는 부른 것만 적는다
   solioBackup:Object.freeze({
@@ -514,9 +518,10 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
 }));
 contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
+  wipes:()=>JSON.parse(JSON.stringify(wipes)),
   configure:value=>{
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
-    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;configured();},
+    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;configured();},
   // 피드백 · 문의의 다음 답들과 붙잡기. sends()는 보낸 값이다
   setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}},
   feedbackSends:()=>JSON.parse(JSON.stringify(feedbackSends)),

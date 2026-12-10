@@ -313,7 +313,9 @@ test('the window keeps the Electron user agent that the PULSE web app reads to r
   for(const file of ['pulse-app.cjs','main.cjs'])assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../src',file),'utf8'),/setUserAgent|userAgentFallback|userAgent\s*:|appendSwitch\(\s*['"`]user-agent/,file);
 });
 test('preload keeps the zero-argument PULSE opening and passes an invite only as a fresh exact {token,requestId,accountGeneration}, never a lone {token}',async()=>{
-  let bridge;const calls=[];vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  let bridge;const calls=[];vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{on(){},invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0),[['synk:auth-key']]);
   await bridge.openPulseApp('https://evil.invalid/',{token:'SYNTHETIC'});assert.deepEqual(calls,[['synk:pulse-app-open']]);
   assert.deepEqual(Object.keys(bridge).filter(key=>/pulse/i.test(key)),['openPulseApp','pulseView','openPulseAppInvite']);
   const requestId=randomUUID(),accountGeneration=randomUUID(),input={token:TOKEN,requestId,accountGeneration};

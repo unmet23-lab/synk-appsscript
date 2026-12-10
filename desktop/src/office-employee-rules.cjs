@@ -7,7 +7,7 @@
 // - 저장은 화면이 본 SHA-256(과 폴더 지문)이 지금과 같을 때만 한다(CONFLICT). 마지막 확인과 바꿔 넣기 사이에 기다림이 없어
 //   계정 전환이나 이 프로그램의 다른 일이 끼어들지 못한다. 바꿔 넣은 뒤에 되돌리는 일은 없다(남의 편집을 덮지 않는다).
 // - UTF-8이 아닌 파일은 보여 주지도 고치지도 않는다(ENCODING_UNSUPPORTED).
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {fail, CONTROL, hasSecret, createLogin, createLine, sha256, fsp,

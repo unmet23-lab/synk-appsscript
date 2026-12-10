@@ -9,8 +9,8 @@
  * - 경계 가드(assertCustomerBoundary): 경로 인자는 이미 있으면 그 자체를, 없으면 가장 가까운 있는 조상을 realpath로 푼 뒤
  *   지금 칸의 폴더와 손님이 허용한 작업 폴더만 받는다. 금지 자리는 경로 조각의 SHA-256 상수로만 대조한다(글자 그대로 두지 않는다).
  */
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {createLine, createLogin, hasSecret, readRegular, checkRegular, sameFile, sameKey, syncOf, CREATE_FLAGS, fail} = require('./solio-member-file.cjs');
@@ -379,6 +379,17 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
     return epochs.get(hash);
   }
   const epochNow = (hash, comp) => epochs.get(hash)?.[comp] ?? 0;
+  /* 앱의 삭제 차례(data-wipe.cjs)가 그 칸을 비운 횟수. 디스크의 지움 세대와 달리 이 프로세스에서만 쓴다.
+     wipe.json까지 함께 지우는 회원 삭제에서도, 그 전에 받은 요청과 돌던 실행이 멈추게 한다 */
+  const cuts = new Map();
+  const cutNow = (hash, comp) => cuts.get(hash + '/' + comp) ?? 0;
+  function cut(hash, comp = null) {
+    for (const c of comp ? [comp] : COMPARTMENTS) cuts.set(hash + '/' + c, cutNow(hash, c) + 1);
+    // 회원 삭제는 wipe.json도 지운다. 메모리에 옛 세대가 남으면 새 실행이 옛 세대로 적혀 앱을 다시 켠 뒤 열리지 않는다
+    if (!comp) epochs.delete(hash);
+  }
+  /* 요청을 받을 때 잡은 지움 세대와 비운 횟수가 그대로인가 */
+  const sameEpoch = held => epochNow(held.memberHash, held.compartment) === held.epoch && (held.cut === undefined || cutNow(held.memberHash, held.compartment) === held.cut);
   /* 다음 세대를 디스크에 먼저 확정하고, 성공한 뒤에만 메모리에 올린다(그 순간부터 모든 쓰기와 하위 실행이 막힌다).
      디스크 기록이 실패하면 메모리는 그대로 두고 예외를 올린다(지우기가 실패로 끝나 다시 시도할 수 있다) */
   /* wipe.json 한 장: 세대 · 지움 대기 · 최근 지우기 요청의 답(requestId 멱등, 최대 50건 · 24시간) */
@@ -487,10 +498,10 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
   function confirmBinding(hash, scope, comp, targetVersion, expiresAt) {
     return {memberHash: hash, op: 'wipe', scope, targetCompartment: scope === 'compartment' ? comp : 'all', targetVersion, expiresAt};
   }
-  /* 대상 판본: 지움 세대와 칸 원장의 판본(rev). rev는 칸이면 숫자, 회원이면 {personal, company}다 */
+  /* 대상 판본: 지움 세대와 칸 원장의 판본(rev), 이 프로세스에서 그 칸을 비운 횟수. 비운 뒤 새로 만든 원장은 세대와 판본이 처음부터 다시 세어져 옛 열쇠와 겹칠 수 있다. rev는 칸이면 숫자, 회원이면 {personal, company}다 */
   const versionOf = (hash, scope, comp, rev) => {
     const e = epochs.get(hash) || {personal: 0, company: 0};
-    const r = c => (rev == null ? '' : ':' + (scope === 'member' ? rev?.[c] ?? 0 : rev));
+    const r = c => (rev == null ? '' : ':' + (scope === 'member' ? rev?.[c] ?? 0 : rev)) + '#' + cutNow(hash, c);
     return scope === 'member' ? e.personal + r('personal') + ':' + e.company + r('company') : String(e[comp] ?? 0) + r(comp);
   };
   function issueConfirmToken(hash, scope, comp, at = now(), rev = null) {
@@ -579,7 +590,7 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
   }
 
   return {root, line, login, memberHashOf, readRun, writeRun, listRunIds, removeRun, readIndex, writeIndex, rollIndex, recordOpened, recordCompleted,
-    rolling, upsertRun, requestGet, requestPut, loadEpochs, epochNow, bumpEpoch, clearPending, getWipeRequest, wipeCompartment, ensureTempRunDir,
+    rolling, upsertRun, requestGet, requestPut, loadEpochs, epochNow, sameEpoch, cutNow, cut, bumpEpoch, clearPending, getWipeRequest, wipeCompartment, ensureTempRunDir,
     issueConfirmToken, verifyConfirmToken, assertCustomerBoundary, buildWhitelistedEnv, compDir, memberDir, existingDir};
 }
 

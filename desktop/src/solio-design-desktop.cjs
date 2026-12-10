@@ -10,8 +10,9 @@
  * - 외부 요청의 includeImages는 회원이 디자인실에서 allowMcpImages를 켠 때만 따른다(기본 꺼짐).
  * - 렌더러에는 절대 경로를 보내지 않는다. 기록(mcp-log.jsonl)에는 본문 · 토큰 없이 도구 이름 · 결과 코드만 200줄까지 남긴다.
  */
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
+const writeGuard = require('./write-guard.cjs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -947,7 +948,7 @@ function createDesktopSolioDesign({userData, getAuthState, getByokApp = () => nu
       const clientPub = rec.client_pubkey;
       const macKey = rec.server_mac_key;
       const activeId = callId;
-      (async () => {
+      void writeGuard.tick({member: login()?.id, product: 'design', compartment: 'company'}, async () => {
         let reply;
         try {
           reply = await executeCall(
@@ -960,7 +961,7 @@ function createDesktopSolioDesign({userData, getAuthState, getByokApp = () => nu
         const final = gen === localGen && alive ? reply : answer({code: 'AUTH_SESSION_MISMATCH'});
         const serverProof = hmacHex(macKey, 'result:' + serverNonce + ':' + clientNonce + ':' + activeId + ':' + C.sha256Hex(canonicalJson(final)));
         finish({v: 2, type: 'result', id: activeId, result: final, serverProof});
-      })();
+      });
     }
     socket.setTimeout?.(LIMITS.idleMs, () => { if (stage !== 'running') socket.destroy(); });
     socket.on('close', () => { conns.delete(socket); ctrl.abort(); });
@@ -1057,8 +1058,8 @@ function createDesktopSolioDesign({userData, getAuthState, getByokApp = () => nu
       await loadTokens().catch(() => {});
       if (!alive || !login() || startGen !== localGen) return {ok: false, code: !alive ? 'CLOSED' : 'SIGNED_OUT'};
       if (platform !== 'win32') { await prepareSocketDir(sock.dir); await clearStaleSocket(sock.path); }
-      const s = (deps.createServer || net.createServer)(onConnection);
-      await new Promise((resolve, reject) => { s.once('error', reject); s.listen(sock.path, () => { s.off('error', reject); resolve(); }); });
+      const s = writeGuard.outside(() => (deps.createServer || net.createServer)(onConnection));
+      await writeGuard.outside(() => new Promise((resolve, reject) => { s.once('error', reject); s.listen(sock.path, () => { s.off('error', reject); resolve(); }); }));
       s.on('error', () => { /* 듣기 중 오류는 다음 열기에서 다시 본다 */ });
       if (platform !== 'win32') { try { await fsp.chmod(sock.path, 0o600); serverInos.set(s, (await fsp.lstat(sock.path)).ino); } catch { /* ignore */ } }
       if (!alive || !login() || startGen !== localGen) { await closeServerInner(s); return {ok: false, code: !alive ? 'CLOSED' : 'SIGNED_OUT'}; }

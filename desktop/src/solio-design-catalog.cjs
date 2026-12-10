@@ -14,7 +14,7 @@
  * - 순서: 철회 세대(revokeEpoch)와 요청 순번(fetchSeq · appliedSeq)을 refresh · background · verify가 함께 쓴다. 요청 중에 철회 · 세션 전환이 있었던 성공 답이나
  *   더 늦게 시작한 요청이 이미 반영된 뒤의 늦은 성공 답은 버린다.
  */
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {CONTROL, SECRET} = require('./solio-member-file.cjs');

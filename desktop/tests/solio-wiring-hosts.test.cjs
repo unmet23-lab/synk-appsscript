@@ -1045,7 +1045,7 @@ test('main: the new channels are in handlers, go through the signed-in platform 
   assert.match(main, /createOneclickInspector\(\{getAuthState:accountStatus,[^\n]*isPackaged:packaged,/, 'the installed app passes isPackaged so only the operations copy runs');
   assert.match(main, /createSiteProbe\(\{userData:app\.getPath\('userData'\),getAuthState:accountStatus,/);
   for (const c of ['handoff-status', 'handoff-trigger']) assert.match(main, new RegExp(`^ {4}'synk:office-${c}':[^\\n]*=>officeCall\\(`, 'm'), c);
-  assert.match(main, /function publishAuthState\(state\)\{[^\n]*ideaOffice\?\.loginChanged\(\);solioHostsAccountChanged\(state\);/);
+  assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n[^\n]*ideaOffice\?\.loginChanged\(\);solioHostsAccountChanged\(state\);/);
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
   for (const c of channels) assert.match(preload, new RegExp(`'synk:${c}'`), 'preload uses ' + c);
   const ctx = {runtime: {clientId: 'platform'}, smoke: false, status: {signedIn: false, account: null}, accountStatus: () => ctx.status};
@@ -1088,7 +1088,7 @@ test('auto-reply mail send: the task runtime builds a separate send host from th
   assert.match(runtime, /inquiryChannels:\['mail'\],mailSend,/);
   assert.match(runtime, /accountChanged\(next\)\{mailSend\?\.accountChanged\(next\);accountChanged\(next\);\}/);
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
-  assert.match(main, /function publishAuthState\(state\)\{[^\n]*officeEmployeeTasks\?\.accountChanged\(officeLoginOf\(state\)\)/, 'a login change reaches the task runtime');
+  assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n[^\n]*officeEmployeeTasks\?\.accountChanged\(officeLoginOf\(state\)\)/, 'a login change reaches the task runtime');
   // The send host the feature sees is bound to the signed-in account and exposes only four calls.
   const {createOfficeFeatures} = require('../src/office-features.cjs');
   const seen = [], live = {synk_user_id: 'owner-1234567890', sessionGeneration: 1};
@@ -1145,6 +1145,7 @@ test('GC6: 실제 preload 다리가 remote_mcp:gemini_web 동의는 통과시키
   };
   vm.runInNewContext(preloadSource, { require: () => ({ contextBridge: { exposeInMainWorld: (name, value) => exposed.push([name, value]) }, ipcRenderer, webUtils: { getPathForFile: () => '' } }), process: { argv: [] } });
   const motif = exposed.find(([name]) => name === 'synkDesktop')[1].solioMotif;
+  assert.deepEqual(calls.splice(0).map(x => x[0]), ['synk:auth-key']);
   const ok = await motif.act('updateConsent', { destinationId: 'remote_mcp:gemini_web', destinationConsented: true });
   assert.equal(ok.ok, true);
   assert.equal(calls.length, 1);
@@ -1167,9 +1168,9 @@ test('GC6: 실제 preload 다리가 remote_mcp:gemini_web 동의는 통과시키
 
 test('main: 정본 · 디자인실은 플랫폼 창 로그인 회원에게 열리고, 로그인 변경과 종료가 소켓 호스트에 닿는다(12-08)', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
-  assert.match(main, /function publishAuthState\(state\)\{[^\n]*solioDesignAccountChanged\(state\);/);
+  assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n[^\n]*solioDesignAccountChanged\(state\);/);
   assert.match(main, /function solioDesignAccountChanged\(state\)\{if\(runtime\.clientId!=='platform'\|\|smoke\)return;[^\n]*\?\.accountChanged\(\);/);
-  assert.match(main, /app\.on\('will-quit',\(\)=>\{void solioDesignService\?\.close\(\)/);
+  assert.match(main, /step\('design',0,solioDesignService,service=>\{[^\n]*return service\.close\(\);\}\)/);
   assert.match(main, /designAdapters:createSolioByokDesignProviders\(\)/);
   for (const ch of ['synk:solio-canon-snapshot', 'synk:solio-canon-act', 'synk:solio-design-snapshot', 'synk:solio-design-act']) {
     assert.match(main, new RegExp(`'${ch}':[^\\n]*solioHostCall\\(solio(Canon|Design),`), ch);
@@ -1674,7 +1675,9 @@ test('r2 Wave 1 regressions (GA1~GA10, GB1~GB4, GC10, GG14): account_changed/met
   // GG14: solio-user-prefs.cjs 주석이 실제 CUSTOM_MENU_KEYS 길이(디자인실 6방 · SYNK Calm · 솔리오 치프 등)와 일치
   const prefsSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'solio-user-prefs.cjs'), 'utf8');
   const {CUSTOM_MENU_KEYS: prefKeys} = require('../src/solio-user-prefs.cjs');
-  assert.match(prefsSrc, new RegExp(prefKeys.length + '개 이하'));
+  // 상한은 손으로 적지 않고 카탈로그에서 만든 값이다(통합 합류 설계 5-6절)
+  assert.match(prefsSrc, /const \{CUSTOM_MENU_KEYS, CUSTOM_MENU_MAX\} = require\('\.\/solio-custom-menu-keys\.generated\.cjs'\)/);
+  assert.equal(require('../src/solio-custom-menu-keys.generated.cjs').CUSTOM_MENU_MAX, prefKeys.length);
 
   // r3 P1 (GA1, GB1~GB5): 결제 차단 회로, Gemini maxOutputTokens, 코드 울타리 제거 JSON 반환, request.out 누락 거절, 비지원 크기 거절, 빈 type 배열 거절
   assert.throws(() => prov.openai.text.prepare({prompt: 'x', schema: {type: []}}), /invalid_schema/, 'GB5: 빈 type 배열은 예약 전 거절');

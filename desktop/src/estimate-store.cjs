@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { EXCERPT_INDEX_VERSION, REPEAT_REPLIED, fault, emptyState, compactMessage, inspectThread, updateJob, publicView, textValue, choiceApplies, handoffEvidenceMatches } = require('./estimate-domain.cjs');

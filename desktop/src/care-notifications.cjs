@@ -1,5 +1,6 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('./write-guard.cjs').fsp,path=require('node:path'),crypto=require('node:crypto');
+const guard=require('./write-guard.cjs');
 const TITLE='SYNK 플레저',BODY='오늘 챙길 일이 있어요. 수첩을 열어 보세요.';
 const TEST_BODY='시험 알림이에요. 브라우저를 닫아도 SYNK가 이렇게 알려 드려요.';
 const WINDOW_MINUTES=90;
@@ -44,6 +45,8 @@ function createCareNotifications({directory,safeStorage,getAccount,loadCare,shou
       }catch(error){lastCode=error.code||'CARE_LOAD_FAILED';const result=failure(error);onChange(result);return result;}
     });
   }
+  // 되풀이 확인 한 번마다 그 순간의 로그인과 삭제 세대를 새로 잡는다
+  const round=()=>guard.tick({product:'care',compartment:guard.NO_COMPARTMENT},tick);
   const initial=identity();accountKey=initial?initial.owner+'\0'+initial.generation:null;
   return {
     available,
@@ -51,8 +54,8 @@ function createCareNotifications({directory,safeStorage,getAccount,loadCare,shou
     configure(patch){const expected=identity();return ordered(async()=>{try{authorize(expected);if(!validPatch(patch))throw fault('INVALID_REQUEST');const record=await read(expected),next={...record,...patch};if(next.enabled)await savedCare(expected);await write(expected,next);const result=view(next);onChange(result);return result;}catch(error){return failure(error);}});},
     test(){const expected=identity();return ordered(async()=>{try{authorize(expected);const record=await read(expected);if(!record.enabled)throw fault('NOTIFICATIONS_UNAVAILABLE');if(record.lastTestAt&&now()-record.lastTestAt<60000)throw fault('TEST_RATE_LIMITED');await savedCare(expected);record.lastTestAt=now();await write(expected,record);return await display(expected,true);}catch(error){return failure(error);}});},
     tick,
-    start(){if(timer||disposed)return;timer=setInterval(()=>void tick(),pollMs);timer.unref?.();void tick();},
-    syncAccount(){const owner=identity(),key=owner?owner.owner+'\0'+owner.generation:null;if(key===accountKey)return;accountKey=key;clear();lastCode=null;lastCheck=null;void tick();},
+    start(){if(timer||disposed)return;timer=guard.outside(()=>setInterval(()=>void round(),pollMs));timer.unref?.();void round();},
+    syncAccount(){const owner=identity(),key=owner?owner.owner+'\0'+owner.generation:null;if(key===accountKey)return;accountKey=key;clear();lastCode=null;lastCheck=null;void round();},
     dispose(){disposed=true;clearInterval(timer);timer=null;clear();},
   };
 }

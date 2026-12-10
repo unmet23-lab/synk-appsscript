@@ -26,7 +26,7 @@
 //    파일에는 읽은 그대로 둔다. 쓸 때는 이번에 바꾼 열쇠 하나와 뺀 부서의 열쇠만 고친다. 다음 판이 모자나 스킨을 더한 뒤 이 판이 써도 지워지지 않는다(설계 검토 1).
 //  · 부서의 책상(솔리오_사무실책상_20261125/README.md 5절): 부서 한 칸의 desk({ size?, count?, finish? }). 꾸미기와 같이 화면에 넘길 때만 거르고
 //    파일에는 읽은 그대로 둔다. 고칠 때는 이번에 바꾼 칸 하나만 고친다. 부서 하나의 모르는 칸을 남기므로 부서를 빼면 함께 사라진다.
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');

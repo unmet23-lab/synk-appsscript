@@ -341,7 +341,7 @@ test('앱 종료는 회사 관리자와 배정 조회를 PULSE보다 먼저 끝�
 test('공개 preload는 회사 진입 다섯 함수만 더하고, 정확한 키의 새 객체로만 넘기며 주소·partition·계정 ID를 받지 않는다',async()=>{
   let bridge;
   const calls=[];
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{on:()=>{},invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
   assert.deepEqual(Object.keys(bridge).filter(key=>/company/i.test(key)),['companyRequest','handoffCompanyInviteLink','inspectCompanyInviteCode','cancelCompanyEntry','resolveCompanyEntryDestinations','openAssignedCompanyDestination']);
   const requestId=randomUUID(),accountGeneration=randomUUID(),ids={requestId,accountGeneration};
   const cases=[

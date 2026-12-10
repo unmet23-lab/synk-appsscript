@@ -90,11 +90,11 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
     let auth = null;
     try { auth = getAuthState(); } catch { auth = null; }
     const account = {...(auth?.account || {}), synk_user_id: login.id, sessionGeneration: login.generation};
-    return {id: login.id, generation: login.generation, account, memberHash, compartment, epoch: store.epochNow(memberHash, compartment)};
+    return {id: login.id, generation: login.generation, account, memberHash, compartment, epoch: store.epochNow(memberHash, compartment), cut: store.cutNow(memberHash, compartment)};
   }
   const sameLogin = held => store.login.same({id: held.id, generation: held.generation});
   /* 로그인 회차와 지움 세대가 요청을 받을 때와 같은가 */
-  const current = held => sameLogin(held) && store.epochNow(held.memberHash, held.compartment) === held.epoch;
+  const current = held => sameLogin(held) && store.sameEpoch(held);
   const slim = r => ({ok: r?.ok === true, ...(typeof r?.code === 'string' ? {code: r.code} : {}), ...(r?.run?.runId ? {runId: r.run.runId} : {}),
     ...(Number.isSafeInteger(r?.handedOff) ? {handedOff: r.handedOff} : {}), ...(typeof r?.message === 'string' ? {message: r.message} : {}),
     ...(isObj(r?.draft) ? {draft: r.draft} : {}), ...(typeof r?.counted === 'boolean' ? {counted: r.counted} : {}),
@@ -131,7 +131,7 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
     };
     /* 돌려주기 직전: 다른 회원의 답은 넘기지 않고, 지우기로 세대가 바뀐 칸의 답은 CHIEF_WIPED로 바꾼다(지우기 채널은 세대를 스스로 올린다) */
     const final = r => (!sameLogin(held) ? {ok: false, code: 'AUTH_CHANGED'}
-      : channel !== 'wipe' && store.epochNow(held.memberHash, held.compartment) !== held.epoch ? {ok: false, code: 'CHIEF_WIPED'} : r);
+      : channel !== 'wipe' && !store.sameEpoch(held) ? {ok: false, code: 'CHIEF_WIPED'} : r);
     if (channel === 'snapshot' || !value.requestId) return final(await run());
     // 메모리 열쇠에 로그인 회차와 지움 세대를 넣어 세대가 바뀐 뒤 이전 답을 다시 돌려주지 않는다
     const key = channel === 'wipe' ? held.memberHash + '/' + held.generation + '/' + held.compartment + '/' + value.scope + '/wipe/' + value.requestId
@@ -185,7 +185,7 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
             store.requestPut(idx, channel + '/' + value.requestId, slim(r));
             await store.writeIndex(held.memberHash, held.compartment, idx, () => {
               if (!sameLogin(held)) throw Object.assign(new Error('AUTH_CHANGED'), {code: 'AUTH_CHANGED'});
-              if (store.epochNow(held.memberHash, held.compartment) !== held.epoch) throw Object.assign(new Error('CHIEF_WIPED'), {code: 'CHIEF_WIPED'});
+              if (!store.sameEpoch(held)) throw Object.assign(new Error('CHIEF_WIPED'), {code: 'CHIEF_WIPED'});
             });
           });
         } catch { /* 기억하지 못해도 답은 그대로다 */ }
@@ -193,12 +193,26 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
       return final(r);
     })();
     inflight.set(key, p);
-    try { return await p; } finally { inflight.delete(key); }
+    try { return await p; } finally { if (inflight.get(key) === p) inflight.delete(key); }
   }
 
   const api = Object.fromEntries(CHANNELS.map(c => [c, input => call(c, input)]));
   return {...api, channels: IPC_CHANNELS, channelByMethod: IPC_BY_CHANNEL, progressChannel: PROGRESS_CHANNEL,
     accountChanged() { runtime.accountChanged(); answers.clear(); },
+    /* 앱의 삭제 차례(data-wipe.cjs)가 부른다. 그 회원과 칸의 실행, 기억한 답, 기다리던 요청을 놓는다 */
+    async wipeReady(input) {
+      const value = checkInput('wipe', input), held = value && await holdOf(value.compartment, 'wipe');
+      return !!held && runtime.wipeReady(held, {scope: value.scope, confirmToken: value.confirmToken});
+    },
+    wipeVolatile(scope = {}) {
+      if (typeof scope.member !== 'string' || !scope.member || (scope.product != null && scope.product !== 'chief')) return;
+      const hash = memberHashOf(scope.member), comp = scope.compartment ?? null;
+      runtime.wipeVolatile(hash, comp);
+      // 열쇠의 칸 자리: 일반 채널은 넷째, 지우기는 셋째 마디다
+      for (const held of [answers, inflight]) for (const k of [...held.keys()]) { const seg = k.split('/'); if (seg[0] === hash && (!comp || seg[2] === comp || seg[3] === comp)) held.delete(k); }
+    },
+    /* 저장된 것을 지운 뒤: 회원 삭제와 겹쳐 다시 읽힌 옛 지움 세대를 놓는다 */
+    wipeStored(scope = {}) { if (scope.member && scope.compartment == null && (scope.product == null || scope.product === 'chief')) store.cut(memberHashOf(scope.member)); },
     settle: () => runtime.settle(), store, runtime,
     assertCustomerBoundary: (target, opts) => store.assertCustomerBoundary(target, opts), buildWhitelistedEnv: env => store.buildWhitelistedEnv(env)};
 }

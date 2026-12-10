@@ -1,0 +1,10 @@
+{
+  "about": "모티프 포트 밖에서 solioMotif()를 직접 부르는 자리(솔리오 통합 합류 설계 4-1절 C4). 줄이기만 한다. Pick은 2단계, 치프는 3단계에 포트로 옮겨 지운다.",
+  "calls": {
+    "main.cjs:snapshot": {"count": 1, "who": "Pick 기준표 다리", "until": "2단계"},
+    "main.cjs:upsertOverlay": {"count": 1, "who": "Pick 기준표 다리", "until": "2단계"},
+    "main.cjs:deleteOverlay": {"count": 1, "who": "Pick 기준표 다리", "until": "2단계"},
+    "main.cjs:feedbackTone": {"count": 1, "who": "Pick 기준표 다리", "until": "2단계"},
+    "main.cjs:previewBrief": {"count": 2, "who": "치프 노드 차례와 치프 계획 브리프", "until": "3단계"}
+  }
+}

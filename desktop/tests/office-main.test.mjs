@@ -99,7 +99,7 @@ test('every synk:office-* channel is in handlers, on one line, and goes through 
 function gate({ runtime = { clientId: 'platform' }, smoke = false, status, load, packaged = false, shipped = false } = {}) {
   const ctx = {
     runtime, smoke, status, packaged, officeShipped: shipped, created: [], sent: [], paths: [], told: [], renewing: null,
-    accountStatus: () => ctx.status, renewingAccount: () => ctx.renewing,
+    accountStatus: () => ctx.status, renewingAccount: () => ctx.renewing, handRefusal: () => ctx.refused ?? null, writeGuard: { outside: work => work() },
     app: { getPath: name => { ctx.paths.push(name); return 'C:\\synthetic\\userData'; } },
     sendDesktop: (...a) => { ctx.sent.push(a); },
     loadOfficeModel: () => (load ? load(ctx) : Promise.resolve(MODEL)),
@@ -313,38 +313,36 @@ test('an account change or sign-out reaches the office, a same-account renewal d
     renewing: null, renewingAccount: () => ctx.renewing, ideaOffice: null,
     estimateWindow: null, billingAssistant: null, officeService: null, officeEmployeeTasks:null, cardReconciliation:null, chatgptConnection: null, solioBackupService: null, solioBizplanService: null, solioHostsAccountChanged: () => {}, solioDesignAccountChanged: () => {}, solioBackupSweep: () => {}, pcProfileWarm: () => {}, workflowBoardSweep: () => {},
   };
-  vm.runInNewContext([source('const officeAccountOf='), source('const officeLoginOf='), source('function publishAuthState(state){')].join('\n'), ctx);
-  ctx.publishAuthState(signedIn(YUHO));
+  vm.runInNewContext([source('const officeAccountOf='), source('const officeLoginOf='), source('function applyHandWiredAuth(')].join('\n'), ctx);
+  ctx.applyHandWiredAuth(signedIn(YUHO), { accountData: true });
   assert.deepEqual(changed, [], 'nothing to tell before the office exists');
   ctx.officeService = { accountChanged: a => changed.push(a === null ? null : plain(a)) };
   ctx.cardReconciliation = { sync: () => { cardRefreshes++; } };
   ctx.ideaOffice = { loginChanged: () => { ideaRefreshes++; } };
   ctx.chatgptConnection = { accountChanged: () => { identityRefreshes++; } };
-  ctx.publishAuthState(signedIn(YUHO));
-  ctx.publishAuthState(signedIn(OTHER));
+  ctx.applyHandWiredAuth(signedIn(YUHO), { accountData: true });
+  ctx.applyHandWiredAuth(signedIn(OTHER), { accountData: true });
   ctx.renewing = OTHER.synk_user_id;
-  ctx.publishAuthState({ signedIn: false, status: 'restoring', sessionGeneration: 1, account: null });
+  ctx.applyHandWiredAuth({ signedIn: false, status: 'restoring', sessionGeneration: 1, account: null }, { accountData: true });
   ctx.renewing = null;
-  ctx.publishAuthState({ signedIn: false, status: 'signed-out', account: null });
-  ctx.publishAuthState({ signedIn: true, account: null });
+  ctx.applyHandWiredAuth({ signedIn: false, status: 'signed-out', account: null }, { accountData: true });
+  ctx.applyHandWiredAuth({ signedIn: true, account: null }, { accountData: true });
   // 다시 로그인하면 같은 계정이어도 회차가 바뀌어 다른 묶음이다(구현설계 11.1 「계정 묶기」)
-  ctx.publishAuthState({ signedIn: true, sessionGeneration: 2, account: YUHO });
+  ctx.applyHandWiredAuth({ signedIn: true, sessionGeneration: 2, account: YUHO }, { accountData: true });
   // 계정에 로그인 회차를 실어 알린다. 같은 계정의 토큰 갱신은 회차가 그대로다
   assert.deepEqual(changed, [{ ...YUHO, sessionGeneration: 1 }, { ...OTHER, sessionGeneration: 1 }, { synk_user_id: OTHER.synk_user_id, sessionGeneration: 1 }, null, null, { ...YUHO, sessionGeneration: 2 }]);
   assert.equal(cardRefreshes, changed.length, 'each published account transition reaches card reconciliation');
   assert.equal(identityRefreshes, changed.length, 'each published account transition reaches the identity connection');
   assert.equal(ideaRefreshes, changed.length, 'each published account transition reaches the idea session');
 
-  const quit = [];
-  const closed = [];
-  const app = { on: (event, fn) => quit.push([event, fn]) };
-  vm.runInNewContext(source("app.on('before-quit',()=>officeService?.close());"), { app, officeService: { close: () => closed.push(true) } });
-  assert.equal(quit.length, 1);
-  assert.equal(quit[0][0], 'before-quit');
-  quit[0][1]();
+  // 끝낼 때: 정리 목록(quitSteps)의 사무실 줄이 서비스를 닫고 비워 둔다. 만들지 않았으면 줄이 없다
+  const closed = [], quitCtx = { officeService: { close: () => closed.push(true) } };
+  const officeStep = lines.find(l => l.trim().startsWith("step('office',0,officeService,")).trim().replace(/,$/, '');
+  const quitStep = () => vm.runInNewContext(`(()=>{${lines.find(l => l.trim().startsWith('const step=(key,stage,service,run)=>'))}\nreturn ${officeStep}})()`, quitCtx);
+  quitStep().run();
   assert.deepEqual(closed, [true]);
-  vm.runInNewContext(source("app.on('before-quit',()=>officeService?.close());"), { app, officeService: null });
-  quit[1][1](); // 만들지 않았으면 할 일이 없다
+  assert.equal(quitCtx.officeService, null);
+  assert.equal(quitStep(), null, '만들지 않았으면 할 일이 없다');
 });
 
 function bridge() {
@@ -357,6 +355,9 @@ function bridge() {
     send() {},
   };
   vm.runInNewContext(preloadSource, { require: () => ({ contextBridge: { exposeInMainWorld: (_n, v) => { api = v; } }, ipcRenderer }), process: { argv: [] } });
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받고 계정 알림을 하나 듣는다. 여기서는 사무실 다리만 본다
+  assert.deepEqual(calls.splice(0), [['synk:auth-key']]);
+  assert.deepEqual(listeners.splice(0).map(x => x[0]), ['synk:auth-changed']);
   return { office: api.office, calls, listeners };
 }
 
@@ -603,7 +604,7 @@ function wired({ packaged, shipped }) {
     officeTaskSource: false,
     packaged, officeShipped: shipped, smoke: false, runtime: { clientId: 'platform', mode: 'release' }, status: signedIn(YUHO),
     paths: [], loads: 0, offices: [], calls: [],
-    accountStatus: () => ctx.status, renewingAccount: () => null,
+    accountStatus: () => ctx.status, renewingAccount: () => null, handRefusal: () => null, writeGuard: { outside: work => work() },
     app: { getPath: name => { ctx.paths.push(name); return 'C:\\synthetic\\' + name; } },
     sendDesktop() {},
     loadOfficeModel: async () => { ctx.loads += 1; return MODEL; },

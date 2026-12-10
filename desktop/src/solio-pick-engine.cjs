@@ -6,7 +6,7 @@
    - 완결 토너먼트(N=2 단판, N=3..4 전체 쌍대 + BTL 공동 1위 결승, N=5..16 단일 제거 + 동적 남은 비교 + 0승 부전승 차단)
    - 기준표: 롤링 창 안의 단일 점수 wins / appearances(>= 3)로 adopt(>= 0.70) · avoid(<= 0.30), 각 방향 8개, pinned 보호, dismissedKeys 차단
    출처 마스킹은 idea-thinking-blind.cjs의 createRedactor를 그대로 쓴다 */
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createRedactor } = require('./idea-thinking-blind.cjs');
@@ -483,6 +483,7 @@ function createSolioPickHost({ userData, getAuthState, motif = null, io = fs, ra
   if (typeof userData !== 'string' || !userData) throw fail('VALUE');
   const sessions = new Map();
   const chains = new Map();
+  const cuts = new Map(); // `${회원}/${칸}` -> 앱의 삭제 차례가 비운 횟수
   let bridge = null;
   const bridgeOf = () => {
     if (!motif) return null;
@@ -506,9 +507,11 @@ function createSolioPickHost({ userData, getAuthState, motif = null, io = fs, ra
       if (!only(input, [...SCOPE_KEYS, ...keys])) throw fail('VALUE');
       const scope = scopeOf(input);
       const dir = scopeDir(userData, who.id, scope);
-      const store = createStore({ userData, io, current });
+      // 삭제 차례가 이 칸을 비웠으면 그 전에 시작한 호출은 비교를 다시 올리거나 저장하지 못한다
+      const cutKey = who.id + '/' + scope.compartmentId, cut = cuts.get(cutKey) ?? 0, whole = () => (cuts.get(cutKey) ?? 0) === cut;
+      const store = createStore({ userData, io, current: () => current() && whole() });
       // 호출을 시작한 회원 · 세대가 그대로인지 본다. 모티프 브리지에도 같은 확인을 건넨다
-      const assertAuth = () => { if (!current()) throw fail('AUTH_CHANGED'); return true; };
+      const assertAuth = () => { if (!current()) throw fail('AUTH_CHANGED'); if (!whole()) throw fail('DATA_DELETING'); return true; };
       return await line(dir, async () => {
         assertAuth();
         const res = await work({ who, scope, dir, store, current, assertAuth });
@@ -765,6 +768,15 @@ function createSolioPickHost({ userData, getAuthState, motif = null, io = fs, ra
     },
     /* 계정이 바뀌면 메모리의 비교를 모두 버린다 */
     accountChanged() { sessions.clear(); },
+    /* 앱의 삭제 차례(data-wipe.cjs)가 부른다. 그 회원과 칸의 비교만 버리고 다른 칸의 비교는 이어진다 */
+    wipeVolatile(scope = {}) {
+      if (typeof scope.member !== 'string' || !scope.member || (scope.product != null && scope.product !== 'pick')) return;
+      for (const comp of scope.compartment ? [scope.compartment] : PICK_COMPARTMENTS) {
+        const key = scope.member + '/' + comp;
+        cuts.set(key, (cuts.get(key) ?? 0) + 1);
+        for (const [id, s] of sessions) if (s.owner === scope.member && s.scopeKey.startsWith(comp + '/')) sessions.delete(id);
+      }
+    },
   };
   return api;
 }

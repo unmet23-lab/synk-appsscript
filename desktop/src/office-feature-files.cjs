@@ -4,8 +4,8 @@
  * - 저장: 회원마다 한 줄 서기(store.line) 안에서 읽고 쓴다. 쓰기 바로 앞에 로그인과 링크를 다시 보고, 비밀값 꼴이 든 값은 쓰지 않는다.
  * - 내보내기: 저장 창이 준 자리에 새 임시 파일로 쓴 뒤 이름을 바꿔 넣는다. 경로는 돌려주지 않고 파일 이름만 돌려준다.
  */
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {hasSecret: baseHasSecret, CONTROL, sameKey, sameFile} = require('./solio-member-file.cjs');

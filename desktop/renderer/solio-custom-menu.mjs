@@ -4,9 +4,9 @@
    저장된 열쇠 배열은 손님의 원본이다. 지금 이 계정 · 이 PC에서 잠시 열리지 않는 항목(아직 읽는 중인 사무실 판, 다른 PC의 백업 방 따위)은
    화면(items)에서만 빼고 원본에서는 지우지 않는다. 편집 함수도 보이지 않는 열쇠를 그 자리에 그대로 둔다(모두 해제만 빈 배열이다).
    실행(run)은 원클릭 허브와 같은 꼴이다(solio-oneclick-hub.mjs 머리 주석). 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
+import { PRODUCT_MENU_ITEMS } from './products/menu.generated.mjs';
 import { bizplanStatus, BIZPLAN_JUDGES_FAILED, cleanText, normalizeQuery, ONECLICK_NEED_DEPT, COCKPIT_CTA, OFFICE_CTA } from './solio-oneclick-hub.mjs';
 
-export const CUSTOM_MENU_MAX = 36;
 export const CUSTOM_MENU_TITLE = '커스텀 목록';
 export const CUSTOM_MENU_LEAD_EMPTY = '자주 쓰는 방과 도구만 골라 한 줄로 모아 둡니다.';
 export const customMenuLead = n => (n > 0 ? `원하는 항목 ${n}개만 모아 바로 엽니다.` : CUSTOM_MENU_LEAD_EMPTY);
@@ -69,7 +69,12 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('rest', 'calm', 'SYNK Calm', '호흡 리듬과 소리로 과열된 머리를 식힙니다.', { kind: 'calm' }, 'calm', ['calm', '캄', '명상', '호흡', '휴식', '쉼', '소리', '두통', '피로', '집중', '수면']),
   item('app', 'settings', '설정', '화면 테마, 보고 스타일, 업데이트와 앱 환경을 설정합니다.', { kind: 'aside', key: 'settings' }, 'member', ['설정', 'settings', '테마']),
   item('app', 'account', '내 계정', '로그인 정보와 계정 설정을 확인합니다.', { kind: 'aside', key: 'account' }, 'account', ['계정', 'account', '로그인']),
+  // 합류한 제품의 항목은 명세에서 만들어 뒤에 붙인다(tools/preload-build.cjs). 손으로 적지 않는다
+  ...PRODUCT_MENU_ITEMS.map(m => item(m.group, m.key, m.label, m.desc, { kind: 'product', key: m.product }, 'product:' + m.product, m.keywords || [])),
 ]);
+/* 고를 수 있는 이름과 상한은 이 목록 하나에서 나온다. 본체의 허용 이름(src/solio-custom-menu-keys.generated.cjs)과 preload의 사본도 여기서 만든다.
+   목록을 고치면 node desktop/tools/preload-build.cjs로 다시 만든다 */
+export const CUSTOM_MENU_MAX = CUSTOM_MENU_CATALOG.length;
 /* 「Solio Pick」(2026-12-09, 실무 도구 묶음): 출처를 가린 1:1 비교와 내 취향 기준표 창(orb-face.mjs openTalk('pick')). 본체 다리(can.pick)가 있을 때만 연다.
    저장 목록의 허용 열쇠(solio-user-prefs.cjs · preload SOLIO_CUSTOM_MENU_KEYS)는 이 회차의 소유 범위 밖이라 아직 CUSTOM_MENU_CATALOG에 넣지 않고,
    같은 꼴의 항목 하나로 Ctrl+K 찾기에 선다. 저장 허용 목록을 함께 넓히는 회차에서 CATALOG로 옮긴다 */
@@ -81,7 +86,7 @@ export const customMenuItem = key => BY_KEY.get(key) || null;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const isDept = c => c.run.kind === 'office-feature' || c.run.kind === 'office-idea';
 
-/* 저장값을 읽을 꼴로: 배열이 아니면 null(아직 저장한 적 없음), 배열이면 아는 열쇠만 겹침 없이 32개까지 */
+/* 저장값을 읽을 꼴로: 배열이 아니면 null(아직 저장한 적 없음), 배열이면 아는 열쇠만 겹침 없이 카탈로그 개수까지 */
 export function normalizeCustomMenu(raw) {
   if (!Array.isArray(raw)) return null;
   return [...new Set(raw.filter(k => typeof k === 'string' && BY_KEY.has(k)))].slice(0, CUSTOM_MENU_MAX);

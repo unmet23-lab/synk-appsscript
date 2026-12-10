@@ -1,8 +1,9 @@
 'use strict';
-const fs = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fsp;
+const guard = require('./write-guard.cjs');
 const os = require('node:os');
 const path = require('node:path');
-const {randomUUID}=require('node:crypto');
+const {createHash,randomUUID}=require('node:crypto');
 const {spawn,execFile} = require('node:child_process');
 const exec=require('node:util').promisify(execFile);
 const {candidatePaths}=require('./subscription-common.cjs');
@@ -266,8 +267,10 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
       if(!supportsPromptGuard(stdout))throw fail('NO_CLI');
     }
     const nodeExe=await native('node',env);
-    const tools={file,nodeExe,base,env,spawn,
-      open:(file,args,cwd)=>openTaskConsole({file,args,cwd,env,base,nodeExe,signal:hooks.signal}),
+    // 실행 폴더 이름에 회원 지문을 넣어, 회원 삭제가 그 회원의 실행 기록만 골라 지운다
+    const member=guard.current()?.member, mark=member?createHash('sha256').update(member).digest('hex').slice(0,16)+'-':'';
+    const tools={file,nodeExe,base,env,spawn,mark,
+      open:(file,args,cwd)=>openTaskConsole({file,args,cwd,env,base,nodeExe,mark,signal:hooks.signal}),
       auth:(bin,signal,settings)=>readSubscriber(bin,spec.cwd,env,signal,settings),
     };
     return spec.provider==='claude'?runClaude(spec,hooks,tools):require('./office-task-codex.cjs').runCodex(spec,hooks,tools);
@@ -283,7 +286,7 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   }
   const mail=mailOptions?require('./office-mail.cjs').createOfficeMail({...mailOptions,userData,current,authorized,changed}):null;
   tasks=createOfficeTasks({userData,current,authorized,context,run,mail,changed,quota});
-  const clock=require('./office-features-due.cjs').createFeatureClock({account:current,available:authorized,tick:features.tick});
+  const clock=guard.outside(()=>require('./office-features-due.cjs').createFeatureClock({account:current,available:authorized,tick:a=>guard.tick({member:a?.synk_user_id,product:'office',compartment:'company'},()=>features.tick(a))}));
   const close=tasks.close,accountChanged=tasks.accountChanged;
   // 로그인이 바뀌면 진행 중인 발송 동의와 발송도 바로 멈춘다
   return Object.assign(tasks,{features,mailSend,accountChanged(next){mailSend?.accountChanged(next);accountChanged(next);},close(){mailSend?.close();clock.close();close();}});

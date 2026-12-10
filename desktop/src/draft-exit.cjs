@@ -8,9 +8,11 @@ const WORKSPACE_EXIT_TEXT=Object.freeze({title:'SYNK Workspace',message:'아직 
 // beforeunload normally cancels closing. Electron only proceeds when the native
 // will-prevent-unload event is prevented after an explicit leave decision.
 // Other windows (the PULSE customer window) pass their own wording as text.
-function installDraftExitGuard({contents,window,dialog,getRecoveryAvailable=()=>false,text=MEMO_TEXT}){
+// skip: the person already agreed to lose drafts in another dialog (the data wipe reloads the window)
+function installDraftExitGuard({contents,window,dialog,getRecoveryAvailable=()=>false,text=MEMO_TEXT,skip=()=>false}){
   const onBlocked=event=>{
     if(window.isDestroyed())return;
+    if(skip())return event.preventDefault();
     const choice=dialog.showMessageBoxSync(window,{
       type:'question',title:text.title,
       message:text.message,

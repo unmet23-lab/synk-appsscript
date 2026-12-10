@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { trackProcess } = require('./write-guard.cjs');
 const { fileURLToPath } = require('node:url');
 const { execFile, spawn } = require('node:child_process');
 
@@ -310,6 +311,7 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
     const child = spawn(command.file, command.args, {
       cwd, env, shell: false, windowsHide: true, detached: !WINDOWS, stdio: ['ignore', 'pipe', 'pipe'],
     });
+    trackProcess(child, null, () => stopTree(child));
     const stdout = capture(child.stdout);
     const stderr = capture(child.stderr);
     let timedOut = false;

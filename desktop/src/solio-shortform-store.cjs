@@ -9,8 +9,8 @@
  *   지우기는 세대를 먼저 올리고 대상 범위의 활성 변이가 모두 끝나기를 기다린 뒤에야 같은 차례 안에서 폴더를 지운다.
  * - 고객 폴더(내보낸 파일)는 어떤 경로에서도 지우지 않는다. 중단된 내보내기의 후보는 { path, created, stat }으로만 모아 안내한다.
  */
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {createLine, createLogin, hasSecret, readRegular, checkRegular, sameFile, sameKey, syncOf, CREATE_FLAGS, READ_FLAGS} = require('./solio-member-file.cjs');
@@ -200,7 +200,7 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
       cur = path.join(cur, seg);
       let st = null;
       try { st = await io.lstat(cur); } catch (e) { if (e.code !== 'ENOENT') throw fail('STORAGE'); }
-      if (!st) { try { await io.mkdir(cur, {mode: 0o700}); } catch (e) { if (e.code === 'ENOSPC') throw fail('ENOSPC'); if (e.code !== 'EEXIST') throw fail('STORAGE'); } st = await io.lstat(cur); }
+      if (!st) { try { await io.mkdir(cur, {mode: 0o700}); } catch (e) { if (e.code === 'ENOSPC') throw fail('ENOSPC'); if (e.code === 'DATA_DELETING') throw fail('SHORTFORM_WIPED'); if (e.code !== 'EEXIST') throw fail('STORAGE'); } st = await io.lstat(cur); }
       if (st.isSymbolicLink() || !st.isDirectory()) throw fail('STORAGE');
     }
     let real;
@@ -238,7 +238,7 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     target();
     const temp = path.join(dirReal, '.' + name + '.' + crypto.randomUUID() + '.tmp');
     let renamed = false, createdTemp = false, ours = null;
-    const disk = e => (e?.code === 'ENOSPC' ? fail('ENOSPC') : ['STORAGE', 'SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code) ? e : fail('STORAGE'));
+    const disk = e => (e?.code === 'ENOSPC' ? fail('ENOSPC') : e?.code === 'DATA_DELETING' ? fail('SHORTFORM_WIPED') : ['STORAGE', 'SHORTFORM_WIPED', 'AUTH_CHANGED'].includes(e?.code) ? e : fail('STORAGE'));
     try {
       let handle;
       try { handle = await io.open(temp, CREATE_FLAGS, 0o600); } catch (e) { throw disk(e); }

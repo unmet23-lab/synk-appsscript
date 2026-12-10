@@ -1,0 +1,10 @@
+{
+ "about": "버스 5번이 부르는 손 배선 본문(main.cjs applyHandWiredAuth)의 함수가 어느 쪽인지. accountData는 계정 자료를 여닫아 같은 열쇠의 빈 계정 상태에서 부르지 않는 것, always는 모든 상태에서 부르는 것이다. tests/merge-main.test.mjs가 본문과 대조한다.",
+ "accountData": ["cardReconciliation?.sync", "chatgptConnection?.accountChanged", "careNotifications?.syncAccount", "pulseApp?.syncContext", "followWorkspaceNow", "workspaceApp?.syncContext", "syncCompanyEntry", "estimateWindow?.sync", "billingAssistant?.accountChanged", "officeService?.accountChanged", "officeEmployeeTasks?.accountChanged", "ideaOffice?.loginChanged", "solioHostsAccountChanged", "solioBizplanService?.accountChanged", "solioDesignAccountChanged", "solioBackupSweep", "pcProfileWarm", "workflowBoardSweep"],
+ "always": ["scheduleHiddenAuthRetry", "syncTrayApps"],
+ "directSend": {
+  "deliverDesktop": "메인 창 송신의 하나뿐인 끝. 버스가 부른다",
+  "contents.send('synk:desktop-action'": "백업 프로그램이 청한 화면 열기. 청할 때 붙든 그 창에만 보내고 실패하면 오류로 돌려줘야 하며 계정에 묶이지 않는다",
+  "win.webContents.send('synk:draft-check'": "업데이트 넘김이 그 창에 쓰다 만 초안이 있는지 0.7초 안에 묻는다. 버스가 도는 동안 모아 두면 제때 답을 받지 못하고, 계정에 묶이지 않는다"
+ }
+}

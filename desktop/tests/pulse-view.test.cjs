@@ -152,6 +152,8 @@ test('preload passes only {visible, top} to main and listens on the two PULSE vi
   await v.place({visible:true,top:56,extra:'x'});assert.deepEqual(plain(calls.at(-1)),['synk:pulse-view-place',{visible:true,top:56}]);
   for(const bad of [null,{visible:1,top:56},{visible:true,top:'56'},{visible:true,top:999}]){const n=calls.length;assert.deepEqual(plain(await v.place(bad)),{ok:false,code:'INVALID_INPUT'});assert.equal(calls.length,n);}
   await v.state();await v.focus();assert.deepEqual(calls.slice(-2).map(c=>c[0]),['synk:pulse-view-state','synk:pulse-view-focus']);
+  // 계정 알림의 확인을 보낼 듣기 하나는 창이 뜰 때 이미 걸려 있다
+  assert.deepEqual(listened.splice(0),['synk:auth-changed']);
   v.onChanged(()=>{});v.onEvent(()=>{});assert.deepEqual(listened,['synk:pulse-view-changed','synk:pulse-view-event']);
   const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');
   for(const channel of ['synk:pulse-view-place','synk:pulse-view-state','synk:pulse-view-focus'])assert.match(main,new RegExp(`'${channel}':`),channel);

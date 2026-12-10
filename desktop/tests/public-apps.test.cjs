@@ -58,7 +58,9 @@ test('existing public benefit links allow exact routes only and never share the 
 
 test('preload forwards exactly the fixed public IDs and refuses URL or prototype input before IPC',async()=>{
   const calls=[];let bridge;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{on(){},invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0),[['synk:auth-key']]);
   for(const id of ['care','fortune','path'])assert.equal((await bridge.openPublicApp(id)).ok,true);
   assert.deepEqual(calls,[['synk:open-public-app','care'],['synk:open-public-app','fortune'],['synk:open-public-app','path']]);
   for(const id of ['__proto__','constructor','https://synk.im/care/','world','care?x=1',{},null])assert.equal((await bridge.openPublicApp(id)).code,'UNKNOWN_PUBLIC_APP');
@@ -90,7 +92,9 @@ async function mainFixture({clientId='platform',mode='development',authState={si
 
 test('signup preload and main open only the fixed registration URL without account operations',async()=>{
   let bridge;const calls=[];
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{on(){},invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0),[['synk:auth-key']]);
   await bridge.authSignUp('https://untrusted.invalid/',{token:'synthetic'});assert.deepEqual(calls,[['synk:auth-sign-up']]);
   for(const mode of ['development','release']){
     const f=await mainFixture({mode}),result=await f.handlers.get('synk:auth-sign-up')(f.event,'https://untrusted.invalid/');
@@ -111,7 +115,9 @@ test('signup IPC refuses connected and changing sessions, sibling clients and un
 // 10-27: 「비밀번호를 잊었어요」 opens only the fixed recover step; 「로그인과 보안」 opens only one of three named lines.
 test('recover and security IPC open only fixed SYNK ID addresses with an allow-listed line',async()=>{
   let bridge;const calls=[];
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{on(){},invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0),[['synk:auth-key']]);
   await bridge.authRecover('https://untrusted.invalid/');await bridge.authSecurity('password');await bridge.authSecurity('javascript:alert(1)');
   assert.deepEqual(calls,[['synk:auth-recover'],['synk:auth-security','password'],['synk:auth-security',null]]);
   const out=await mainFixture();assert.equal((await out.handlers.get('synk:auth-recover')(out.event,'https://untrusted.invalid/')).ok,true);assert.deepEqual(out.calls,['https://synk.im/id/?view=recover']);

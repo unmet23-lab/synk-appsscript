@@ -1,0 +1,601 @@
+{
+  "about": "솔리오 통합 합류 설계 5-1절 저장 뿌리 전수표의 고정본. userData 아래에 새 뿌리를 만들거나 회원 자료에 쓰는 모듈을 더하면 이 표와 src/storage-roots.cjs를 함께 고친다. 시험은 storage-roots.test.mjs.",
+  "roots": [
+    {
+      "root": "SolioChief",
+      "product": "chief",
+      "group": "compartment",
+      "member": "폴더 m-<SHA-256 앞 16자>(solio-chief-store.cjs memberHashOf)",
+      "compartment": "폴더로 나눈다",
+      "onMember": "회원 몫을 모두 지운다",
+      "onCompartment": "그 칸만 지운다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "SolioShortform",
+      "product": "shortform",
+      "group": "compartment",
+      "member": "폴더 m-<SHA-256 앞 16자>(solio-shortform-host.cjs)",
+      "compartment": "폴더로 나눈다",
+      "onMember": "회원 몫을 모두 지운다",
+      "onCompartment": "그 칸만 지운다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "Egress",
+      "product": "egress",
+      "group": "compartment",
+      "member": "폴더 m-<SHA-256 앞 16자>. 2단계 게이트웨이가 만든다",
+      "compartment": "폴더로 나눈다",
+      "onMember": "회원 몫을 모두 지운다",
+      "onCompartment": "그 칸만 지운다",
+      "unit": "folder",
+      "keyed": true,
+      "planned": true
+    },
+    {
+      "root": "motif",
+      "product": "motif",
+      "group": "compartment",
+      "member": "폴더 SHA-256(\"synk-solio-member:\"+회원) 앞 32자 아래 칸 폴더. tokens.json은 줄마다 subject_hash와 compartment_id(solio-motif-desktop.cjs subjectHashOf)",
+      "compartment": "폴더로 나눈다",
+      "onMember": "회원 몫을 모두 지운다",
+      "onCompartment": "그 칸만 지운다",
+      "unit": "folder",
+      "records": [
+        "tokens.json"
+      ],
+      "keyed": false,
+      "why": "지우기 유예가 끝난 칸은 로그아웃한 뒤에도 그 회원의 칸을 마저 파기한다. 토큰 폐기와 열쇠 돌리기도 여러 파일을 차례로 쓰므로 중간에 끊지 않는다."
+    },
+    {
+      "root": "Office",
+      "product": "office",
+      "group": "office",
+      "member": "폴더 <회원 번호>. pick/<칸>과 runs/<칸>만 칸을 나눈다(office-store, office-task-store, office-features, solio-pick-engine)",
+      "compartment": "pick/과 runs/ 안에서만 나누고 나머지는 company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "children",
+      "except": [
+        "pick",
+        "runs"
+      ],
+      "keyed": false,
+      "why": "tasks.json과 answers/: 로그인이 바뀐 뒤에 앞 계정의 하던 일을 「멈춤」으로 적어 마무리한다. 그 쓰기를 막으면 다음 로그인에 끝나지 않은 줄이 남는다."
+    },
+    {
+      "root": "OfficeWork",
+      "product": "office",
+      "group": "office",
+      "member": "폴더 <회원 번호>(office-task-runtime.cjs taskDirectory)",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "Solio/Office",
+      "product": "bizplan",
+      "group": "office",
+      "member": "폴더 <회원 번호>(solio-bizplan.cjs, solio-design-catalog.cjs)",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "keyed": false,
+      "why": "사업계획서 원클릭의 run.json과 finish.json: 서버에 맡긴 읽기를 로그인이 바뀐 뒤에도 되돌리거나 끝맺는다."
+    },
+    {
+      "root": "Solio/Mentor",
+      "product": "mentor",
+      "group": "member",
+      "member": "폴더 SHA-256(회원)(solio-mentor.cjs folderOf)",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "SolioCanon",
+      "product": "canon",
+      "group": "office",
+      "member": "폴더 SHA-256(\"synk-solio-member:\"+회원) 앞 32자(solio-design-common.cjs memberSubjectHash)",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "SolioDesign",
+      "product": "design",
+      "group": "office",
+      "member": "SolioCanon과 같은 식. tokens.json은 줄마다 subject_hash",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "records": [
+        "tokens.json"
+      ],
+      "keyed": true
+    },
+    {
+      "root": "OfficeMail",
+      "product": "mail",
+      "group": "office",
+      "member": "폴더 <회원 번호>(office-mail-vault.cjs)",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "OfficeAutoReplyMail",
+      "product": "mail",
+      "group": "office",
+      "member": "폴더 <회원 번호>(office-auto-reply-mail-send.cjs)",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "OfficeHandoff",
+      "product": "handoff",
+      "group": "office",
+      "member": "폴더 m-<SHA-256>(office-context-handoff-host.cjs)",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "keyed": false,
+      "why": "책상 정리 장부: 로그인이 바뀐 뒤에 앞 계정의 하던 일을 「멈춤」으로 적어 마무리한다. 그 쓰기를 막으면 다음 로그인에 끝나지 않은 줄이 남는다."
+    },
+    {
+      "root": "OfficeIdeaThinking",
+      "product": "idea",
+      "group": "office",
+      "member": "폴더 m-<SHA-256>(idea-thinking-store.cjs)",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
+      "unit": "folder",
+      "keyed": false,
+      "why": "아이디어 회의 기록: 로그인이 바뀐 뒤에 앞 계정의 하던 일을 「멈춤」으로 적어 마무리한다. 그 쓰기를 막으면 다음 로그인에 끝나지 않은 줄이 남는다."
+    },
+    {
+      "root": "OfficeTaskRuns",
+      "product": "office",
+      "group": "runs",
+      "member": "실행 폴더 이름에 SHA-256 앞 16자(claude-<지문>-, console-<지문>-)",
+      "compartment": "company로 본다",
+      "onMember": "그 회원의 실행 기록을 지운다",
+      "onCompartment": "company 칸을 지울 때 회원 삭제와 같다",
+      "unit": "records",
+      "keyed": false,
+      "why": "실행 폴더 이름에 회원 지문이 들어 있고, 실행이 끝나면 일감이 스스로 지운다."
+    },
+    {
+      "root": "OfficeFeatureRun",
+      "product": "office",
+      "group": "runs",
+      "member": "가르지 않는다",
+      "compartment": "company로 본다",
+      "onMember": "그 회원의 실행 기록을 지운다",
+      "onCompartment": "company 칸을 지울 때 회원 삭제와 같다",
+      "unit": "records",
+      "keyed": false,
+      "why": "기능 차례가 파일을 쓰지 않아 늘 비어 있다."
+    },
+    {
+      "root": "SolioPrefs",
+      "product": "prefs",
+      "group": "member",
+      "member": "파일 m-<SHA-256>.json(solio-member-file.cjs memberFile)",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "SolioWorkflowConfig",
+      "product": "workflow",
+      "group": "member",
+      "member": "파일 m-<SHA-256>.json",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "SolioSiteProbe",
+      "product": "site-probe",
+      "group": "member",
+      "member": "파일 m-<SHA-256>.json",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "BillingAssistant",
+      "product": "billing",
+      "group": "member",
+      "member": "폴더 SHA-256(회원)(billing-assistant-local.cjs)",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "ChatGPTConnection",
+      "product": "chatgpt",
+      "group": "member",
+      "member": "파일 SHA-256([회원, 발급처, clientId]).enc. 글 안의 owner로도 가린다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "Estimate",
+      "product": "estimate",
+      "group": "member",
+      "member": "폴더 SHA-256(회원)(estimate-store.cjs openVault)",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "DraftRecovery",
+      "product": "draft",
+      "group": "member",
+      "member": "파일 SHA-256(서버 설정 지문 + 회원).enc. 글 안의 owner로도 가린다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "CareNotifications",
+      "product": "care",
+      "group": "member",
+      "member": "파일 SHA-256(서버 설정 지문 + 회원).enc. 글 안의 owner로도 가린다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "solio",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "PlatformUpdates",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "WorkBackupSetup",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "AiSubscriptions",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "Session",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "StorageProbe",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "WorkspaceAuth",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "WorkspaceTeacher",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "Teacher",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "Installers",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "estimate",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "견적 비서가 읽기만 하는 메일 앱 설정(mail-clients.json)이다. 회원 자료는 Estimate/에 있다. Windows에서는 두 이름이 한 폴더라 위의 Estimate 줄이 먼저 맞고, 이 파일은 누구의 회원 폴더도 아니어서 남는다."
+    }
+  ],
+  "sites": {
+    "billing-assistant-desktop.cjs": [
+      "BillingAssistant"
+    ],
+    "chatgpt-connection.cjs": [
+      "ChatGPTConnection"
+    ],
+    "estimate-auth.cjs": [
+      "estimate"
+    ],
+    "estimate-window.cjs": [
+      "Estimate"
+    ],
+    "idea-thinking-office.cjs": [
+      "OfficeIdeaThinking"
+    ],
+    "main.cjs": [
+      "AiSubscriptions",
+      "CareNotifications",
+      "DraftRecovery",
+      "Installers",
+      "PlatformUpdates",
+      "Session",
+      "StorageProbe",
+      "Teacher",
+      "WorkBackupSetup",
+      "WorkspaceAuth",
+      "WorkspaceTeacher"
+    ],
+    "office-auto-reply-mail-send.cjs": [
+      "OfficeAutoReplyMail"
+    ],
+    "office-context-handoff-host.cjs": [
+      "OfficeHandoff"
+    ],
+    "office-features.cjs": [
+      "Office",
+      "solio"
+    ],
+    "office-mail-vault.cjs": [
+      "OfficeMail"
+    ],
+    "office-store.cjs": [
+      "AiSubscriptions",
+      "Office"
+    ],
+    "office-task-runtime.cjs": [
+      "Office",
+      "OfficeFeatureRun",
+      "OfficeTaskRuns",
+      "OfficeWork"
+    ],
+    "office-task-store.cjs": [
+      "Office"
+    ],
+    "oss-plan.cjs": [
+      "Solio/Office"
+    ],
+    "pc-profile.cjs": [
+      "solio"
+    ],
+    "product-main.cjs": [
+      "Session"
+    ],
+    "teacher-main.cjs": [
+      "Session"
+    ],
+    "site-probe.cjs": [
+      "SolioSiteProbe"
+    ],
+    "solio-bizplan.cjs": [
+      "Solio/Office"
+    ],
+    "solio-canon.cjs": [
+      "Office",
+      "Solio/Office",
+      "SolioCanon"
+    ],
+    "solio-chief-store.cjs": [
+      "SolioChief"
+    ],
+    "solio-design-brand.cjs": [
+      "Office"
+    ],
+    "solio-design-catalog.cjs": [
+      "Solio/Office"
+    ],
+    "solio-design-desktop.cjs": [
+      "SolioDesign"
+    ],
+    "solio-mentor.cjs": [
+      "Solio/Mentor"
+    ],
+    "solio-motif-desktop.cjs": [
+      "motif"
+    ],
+    "solio-pick-engine.cjs": [
+      "Office"
+    ],
+    "solio-shortform-store.cjs": [
+      "SolioShortform"
+    ],
+    "solio-user-prefs.cjs": [
+      "SolioPrefs"
+    ],
+    "solio-workflow-config.cjs": [
+      "SolioWorkflowConfig"
+    ]
+  },
+  "indirect": {
+    "solio-bizplan.cjs": "'Solio' 아래에 createFeatureStore가 Office/<회원>을 잇는다",
+    "solio-canon.cjs": "'Solio' 아래에서 같은 함수로 읽기만 한다",
+    "solio-chief-store.cjs": "ROOT_NAME",
+    "solio-shortform-store.cjs": "ROOT_NAME",
+    "solio-design-catalog.cjs": "...parts(cacheParts, markerParts)",
+    "solio-mentor.cjs": "...rel(['Solio', 'Mentor'])",
+    "solio-member-file.cjs": "subName(memberBase를 부르는 쪽의 이름)"
+  },
+  "files": {
+    "main.cjs": [
+      "auth-session.enc",
+      "tray-memory.log"
+    ]
+  },
+  "whole": {
+    "about": "userData 폴더 자신을 받는 자리. 바로 아래에 이 PC의 설정이나 로그인 파일을 둔다(auth-session.enc, desktop-preferences.json, window-state.json, solio-byok.sqlite 등). 회원 삭제가 지우지 않는다",
+    "main.cjs": [
+      "createDesktopPreferences",
+      "createSolioByokApp",
+      "createTokenStore",
+      "createWindowPlacement"
+    ],
+    "product-main.cjs": [
+      "createTokenStore"
+    ],
+    "teacher-main.cjs": [
+      "createTokenStore"
+    ]
+  },
+  "guarded": "회원 자료에 쓰는 모듈: write-guard.cjs의 fs를 쓴다",
+  "raw": {
+    "agy-file-login.cjs": "구독과 로그인 자료",
+    "ai-subscriptions.cjs": "구독과 로그인 자료",
+    "ai-tokens.cjs": "구독과 로그인 자료",
+    "auth-store.cjs": "구독과 로그인 자료",
+    "byok-fallback-subscription-text.cjs": "구독과 로그인 자료",
+    "classroom-main.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "client-lifecycle.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "data-wipe.cjs": "삭제 차례 자신",
+    "desktop-preferences.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "harness-clean-fs.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "harness-clean-git.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "harness-clean-verify.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "main.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "office-feature-harness-clean-host.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "office-mail-plan.cjs": "운영체제 임시 폴더에 실행 폴더를 만든다",
+    "office-task-claude-hook.cjs": "따로 뜨는 node 과정에서 돈다. 앱이 만든 실행 폴더에만 쓰고, 그 폴더가 지워졌으면 다시 만들지 않는다",
+    "office-task-console.cjs": "따로 뜨는 콘솔 과정도 읽는 모듈이다. 앱 안에서 도는 openTaskConsole만 write-guard의 fs를 쓴다",
+    "pc-profile.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "platform-update-handoff.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "platform-update-marker.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "platform-update-recovery.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "platform-update.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "rsi-health.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "site-visits.cjs": "이 PC의 볼 계정 목록(LOCALAPPDATA)에 쓴다",
+    "solio-backup.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "solio-books.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "solio-design-binder.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "solio-design-llm.cjs": "운영체제 임시 폴더에 실행 폴더를 만든다",
+    "solio-export-desktop.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "solio-export-instructions.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "solio-motif-binder.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
+    "solio-motif-lock.cjs": "모티프 MCP 서버(따로 뜨는 node)도 쓰는 모듈이라 write-guard를 부르지 않는다. 메인에서는 useFs로 write-guard의 fs를 받는다",
+    "solio-oneclick.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "subscription-credit-portal.cjs": "구독과 로그인 자료",
+    "subscription-login.cjs": "구독과 로그인 자료",
+    "subscription-runtime.cjs": "구독과 로그인 자료",
+    "subscription-store.cjs": "구독과 로그인 자료",
+    "suite-session.cjs": "구독과 로그인 자료",
+    "window-placement.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "write-guard.cjs": "쓰기 확인 자신"
+  }
+}

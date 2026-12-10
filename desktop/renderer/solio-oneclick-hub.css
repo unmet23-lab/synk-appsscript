@@ -248,6 +248,27 @@ html[data-motion="reduced"] #portal-entry .room-oneclick .oc-line-gauge .fill,ht
 }
 @media (prefers-reduced-motion:reduce){#portal-entry .subnav-tab,#portal-entry .subnav-tab::after{transition:none}}
 html[data-motion="reduced"] #portal-entry .subnav-tab,html[data-motion="reduced"] #portal-entry .subnav-tab::after{transition:none}
+/* ── 사무실 「현황」의 칸 줄: 방 맨 위의 세 칸. 이름과 상태 낱말만 있고, 지금 칸만 아래 선이 밝다 ── */
+#portal-entry .status-cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 0 clamp(26px,4.2vh,42px);border-bottom:1px solid rgba(243,241,236,.12)}
+#portal-entry .status-cells[hidden]{display:none}
+#portal-entry .status-cell{appearance:none;position:relative;display:flex;align-items:baseline;gap:4px 10px;min-width:0;margin:0;padding:0 14px 13px 0;border:0;background:none;text-align:left;color:rgba(243,241,236,.56);cursor:pointer;transition:color .3s cubic-bezier(.22,1,.36,1)}
+#portal-entry .status-cell + .status-cell{padding-left:14px}
+#portal-entry .status-name{font:500 14px/1.35 var(--orb-sans);word-break:keep-all}
+#portal-entry .status-word{flex:none;font:400 12px/1.35 var(--orb-sans);color:rgba(243,241,236,.56)}
+#portal-entry .status-cell[data-tone="warn"] .status-word{color:#FF9F43}
+#portal-entry .status-cell:hover,#portal-entry .status-cell[aria-current="true"]{color:#F3F1EC}
+#portal-entry .status-cell[aria-current="true"] .status-name{font-weight:600}
+#portal-entry .status-cell::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:#F3F1EC;opacity:0;transition:opacity .3s cubic-bezier(.22,1,.36,1)}
+#portal-entry .status-cell[aria-current="true"]::after{opacity:1}
+#portal-entry .status-cell:focus-visible{outline:1px solid #F3F1EC;outline-offset:2px}
+@media (max-width:640px){
+  #portal-entry .status-cells{margin-top:12px}
+  #portal-entry .status-cell{flex-direction:column;align-items:flex-start;padding-right:8px}
+  #portal-entry .status-cell + .status-cell{padding-left:8px}
+  #portal-entry .status-name{font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){#portal-entry .status-cell,#portal-entry .status-cell::after{transition:none}}
+html[data-motion="reduced"] #portal-entry .status-cell,html[data-motion="reduced"] #portal-entry .status-cell::after{transition:none}
 /* 하위 탭 줄이 선 동안 방은 그 줄 아래에서 시작한다(워크플로우 계기판은 workflowBoardBounds의 band가 같은 줄을 잰다) */
 #portal-entry .orb-stage[data-subnav] .room-top:not(.room-office):not(.room-todo){top:max(clamp(92px,21vh,196px),calc(clamp(12px,3.4vh,38px) + 88px))}
 #portal-entry .orb-stage[data-subnav] .room-office{top:max(clamp(84px,12vh,132px),calc(clamp(12px,3.4vh,38px) + 86px))}

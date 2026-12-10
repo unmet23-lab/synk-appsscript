@@ -442,6 +442,45 @@ test('DOM: 작업 영역을 바꾸면 그 공간 기준으로 다시 방 진입�
   clean(m.text(), 'wipe');
 });
 
+test('DOM: 지우기는 앞서 나간 읽기를 먼저 버려, 늦게 온 지우기 전 답이 지운 화면을 되살리지 않는다(통합 합류 설계 5-6절)', async t => {
+  let push, late, wiped, hold = false;
+  const api = fakeApi(null, {
+    snapshot: async input => { api.calls.push(['snapshot', input]); return hold ? new Promise(r => { late = r; }) : SNAP(null); },
+    wipe: async input => { api.calls.push(['wipe', input]); return new Promise(r => { wiped = r; }); },
+    onProgress: cb => { push = cb; return () => {}; },
+  });
+  const m = await mount(t, api), title = STATES.progress.run.steps[0].title;
+  m.byText('기록 지우기').click();
+  await flush();
+  hold = true;
+  push({ compartment: api.calls.at(-1)[1].compartment }); // 본체의 진행 알림이 부른 읽기가 아직 돌아오지 않았다
+  await flush();
+  assert.equal(typeof late, 'function');
+  m.byText('이 공간의 기록 지우기').click();
+  await flush();
+  assert.equal(api.count('wipe'), 1);
+  late(SNAP(STATES.progress.run));
+  await flush();
+  assert.ok(!m.text().includes(title), '지우기 전의 실행이 다시 서지 않는다');
+  hold = false;
+  wiped({ ok: true });
+  await flush();
+  assert.ok(m.text().includes(CHIEF_TEXT.wiped) && !m.text().includes(title));
+});
+
+test('DOM: 지우기가 거절되면 쓰던 목표가 남고, 지우면 비워진다', async t => {
+  let answer = { ok: false, code: 'DATA_DELETING' };
+  const api = fakeApi(null, { wipe: async input => { api.calls.push(['wipe', input]); return answer; } });
+  const m = await mount(t, api), goal = () => m.host.querySelector('textarea.sc-goal');
+  goal().value = '새 메뉴 소개 글 쓰기';
+  const press = async () => { m.byText('기록 지우기').click(); await flush(); m.byText('이 공간의 기록 지우기').click(); await flush(); };
+  await press();
+  assert.equal(goal().value, '새 메뉴 소개 글 쓰기'); assert.ok(!m.text().includes(CHIEF_TEXT.wiped));
+  answer = { ok: true };
+  await press();
+  assert.equal(goal().value, ''); assert.ok(m.text().includes(CHIEF_TEXT.wiped));
+});
+
 /* ════════════ 3-2. 1차 교차 검수 지적 회귀 ════════════ */
 
 test('문구: 수정 후 사용 단추 · 파일 정리 진행과 미확정 안내가 확정 문구로 갈리고 금지어가 0건이다', () => {

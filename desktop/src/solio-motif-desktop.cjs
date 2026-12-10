@@ -4,8 +4,10 @@
 // 2단계(설계서 2-3 · 3 · 4절): 칸별 AES-256-GCM 암호화 저장(2단계 키링 · 1차 평문 즉시 승격 · 토큰 래핑 DEK),
 // 서버 정본 동기화(pull → 병합/원격 파기/E2E 확인 → push, CAS 3회 재시도), 선택형 종단간 동기화, 웹 원격 MCP 열쇠 관리.
 
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
+const guard = require('./write-guard.cjs');
+require('./solio-motif-lock.cjs').useFs(guard); // 잠금과 원자 쓰기도 같은 쓰기 확인을 지난다
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomBytes, randomUUID } = require('node:crypto');
@@ -669,10 +671,10 @@ function createDesktopSolioMotif({
     }
     sessionSyncDirty = true;
     if (!retrySessionTimer) {
-      retrySessionTimer = setTimeout(() => {
+      retrySessionTimer = guard.outside(() => setTimeout(() => {
         retrySessionTimer = null;
         if (sessionSyncDirty) writeActiveSession(login());
-      }, 1500);
+      }, 1500));
       if (typeof retrySessionTimer.unref === 'function') retrySessionTimer.unref();
     }
     if (lastErr) return false;
@@ -740,10 +742,10 @@ function createDesktopSolioMotif({
   let bootSweepStarted = false;
   let resolveBootSweep = () => {};
   const bootSweepDone = new Promise(resolve => { resolveBootSweep = resolve; });
-  const bootSweepTimer = setTimeout(() => {
+  const bootSweepTimer = guard.outside(() => setTimeout(() => {
     bootSweepStarted = true;
-    scanExpiredWipesOnBoot().catch(() => {}).finally(() => resolveBootSweep());
-  }, 20);
+    guard.tick({ product: 'motif' }, scanExpiredWipesOnBoot).catch(() => {}).finally(() => resolveBootSweep());
+  }, 20));
   if (typeof bootSweepTimer.unref === 'function') bootSweepTimer.unref();
 
   async function flushSession() {
@@ -2746,10 +2748,11 @@ function createDesktopSolioMotif({
       if (wipeTimers.has(timerKey)) clearTimeout(wipeTimers.get(timerKey));
       if (grace > 0) {
         const heldWho = { ...who };
-        const t = setTimeout(() => {
+        // 유예가 끝나 도는 파기는 요청한 호출과 따로 선다. 그 순간의 삭제 세대를 새로 잡는다
+        const t = guard.outside(() => setTimeout(() => {
           wipeTimers.delete(timerKey);
-          void finalizeWipeForHeldAccount(heldWho, compartmentId).catch(() => {});
-        }, grace + 50);
+          void guard.tick({ member: heldWho.id, product: 'motif', compartment: compartmentId }, () => finalizeWipeForHeldAccount(heldWho, compartmentId)).catch(() => {});
+        }, grace + 50));
         if (typeof t.unref === 'function') t.unref();
         wipeTimers.set(timerKey, t);
       }
@@ -4648,6 +4651,26 @@ function createDesktopSolioMotif({
     }, { compartmentId: input?.compartmentId, mutate: action !== 'list' });
   }
 
+  /* 앱의 삭제 차례(data-wipe.cjs)가 부른다. 그 회원과 칸의 예약 파기와 기억만 놓고 다른 칸의 동기화는 이어진다.
+     기억의 원문과 칸 열쇠는 부를 때마다 파일에서 읽으므로 들고 있는 것은 아래의 표시들뿐이다 */
+  function wipeVolatile(scope = {}) {
+    if (typeof scope.member !== 'string' || !scope.member || (scope.product != null && scope.product !== 'motif')) return;
+    const sh = subjectHashOf(scope.member);
+    for (const comp of scope.compartment ? [scope.compartment] : VALID_COMPARTMENTS) {
+      const key = `${sh}:${comp}`;
+      // 예약된 파기는 그 자리가 통째로 사라지므로 할 일이 없다. 남겨 두면 새로 만든 칸을 파기한다
+      if (wipeTimers.has(key)) { clearTimeout(wipeTimers.get(key)); wipeTimers.delete(key); }
+      cryptoReady.delete(key); // 새 칸은 새 열쇠를 다시 준비한다
+      plainCompartmentsChecked.delete(key);
+      remoteWipeRetryAt.delete(key);
+      // 진행 중이던 동기화 전송과 원격 열쇠 발급은 지운 칸의 것이므로 결과를 쓰지 않게 순번을 올린다(순번은 줄이지 않는다)
+      syncGuardOf(sh, comp).mutationSeq += 1;
+      bumpRemoteRevokeSeq(sh, comp);
+      bumpRemoteTokenSeq(sh, comp);
+      if (activeCompartment === comp && login()?.id === scope.member) activeCompartment = 'personal';
+    }
+  }
+
   function dispose() {
     clearWipeTimers();
     clearTimeout(bootSweepTimer);
@@ -4660,6 +4683,7 @@ function createDesktopSolioMotif({
     whenBootSweepDone: () => bootSweepDone,
     accountChanged,
     flushSession,
+    wipeVolatile,
     dispose,
     snapshot,
     setCompartment,

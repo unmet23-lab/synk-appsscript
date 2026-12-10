@@ -537,9 +537,16 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
       case 'wipe-no': local.wiping = false; break;
       case 'wipe-yes': {
         const tok = snap?.wipeTokens?.store || '';
-        local.busy = true; draw();
-        const r = await api.wipe({ scope: 'store', storeId: sid, confirmToken: tok, requestId: rid() });
-        if (!stillHere()) return;
+        // 지우기 전에 예약해 둔 다시 읽기, 앞서 나간 읽기의 늦은 답, 쓰던 글과 편집, 열어 둔 그림부터 버린다(솔리오 통합 합류 설계 5-6절)
+        storeSeq++; mediaSeq++;
+        const mine = storeSeq;
+        if (poll) { clearInterval(poll); poll = null; }
+        const before = local;
+        revokeAllMedia(); clock.reset();
+        local = { ...fresh(), busy: true, wiping: true }; draw();
+        let r;
+        try { r = await api.wipe({ scope: 'store', storeId: sid, confirmToken: tok, requestId: rid() }); } catch { r = { ok: false, code: 'NOT_AVAILABLE' }; }
+        if (!openFlag || mine !== storeSeq) return;
         done(r);
         if (r?.ok) {
           revokeAllMedia(); clock.reset();
@@ -547,8 +554,8 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
           local.notice = SF_TEXT.wiped;
           local.kept = r.preserved || [];
         } else {
-          local.busy = false;
-          local.wiping = false;
+          // 지우지 못했으면 버렸던 글과 편집을 되돌려 놓는다. 그림은 방금 놓았으니 다시 읽는다
+          local = { ...before, media: fresh().media, busy: false, wiping: false, rendering: false, pendingRunId: '', error: local.error, kept: r?.preserved || before.kept };
         }
         await refresh(); return;
       }

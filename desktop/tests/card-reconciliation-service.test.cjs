@@ -232,9 +232,11 @@ test('renderer bridge exposes only fixed card operations and omits caller-provid
   let api;
   const requests = [];
   const electron = {contextBridge:{exposeInMainWorld:(_name, value) => { api=value; }},
-    ipcRenderer:{invoke:(...args) => { requests.push(args); return Promise.resolve({ok:true}); }}};
+    ipcRenderer:{on:() => {}, invoke:(...args) => { requests.push(args); return Promise.resolve({ok:true}); }}};
   const preload = await fs.readFile(path.join(__dirname,'../src/preload.cjs'),'utf8');
   vm.runInNewContext(preload, {require:name=>{ assert.equal(name,'electron'); return electron; }});
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(requests.splice(0), [['synk:auth-key']]);
   const card = api.cardReconciliation;
   assert.deepEqual(Object.keys(card).sort(), ['clear','compare','select','status']);
   await card.status(binding.owner, 'not-a-path');

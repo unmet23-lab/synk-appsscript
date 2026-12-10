@@ -19,6 +19,8 @@ test('sandbox preload passes the displayed owner, opaque billing session and cha
   vm.runInNewContext(fs.readFileSync(require.resolve('../src/preload.cjs'), 'utf8'), {
     require(name) { assert.equal(name, 'electron'); return electron; }
   });
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0), [['synk:auth-key']]);
   const billing = bridge.billingAssistant;
   assert.deepEqual(Object.keys(billing).sort(), ['checkChanges','importMail','onChanged','snapshot']);
   const spoof = {authenticated:true, approved:true, accountId:'another-member', filePath:'untrusted.eml'};

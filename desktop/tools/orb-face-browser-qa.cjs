@@ -123,6 +123,8 @@ if(!process.versions.electron){
     // 숨은 단추를 스크립트로 누르면 사람이 닿지 못하는 길로도 방이 열려 검사가 거저 통과한다. 그래서 누르기 전에 그 단추가 보이고 손 밑에 있는지 보고, 지나온 길(path)과 함께 돌려준다.
     // 콕핏의 구독 줄(ai)이 서지 않는 회원의 구독은 「SOLIO ⌄」 펼침의 「구독」으로 간다(toSubs)
     const SEG_TAB=k=>`#portal-entry [data-orb-seg] [data-orb-arg="${k}"]`,SUBNAV_TAB=k=>`#portal-entry [data-office-subnav] [data-orb-arg="${k}"]`;
+    // 2026-12-10 사무실 「현황」: SNS 상태, 방문자와 사이트, 시스템 건강은 하위 탭 하나(status) 안의 칸이다. 칸이 둘 이상이면 방 위에 칸 줄이 선다
+    const STATUS_CELL=k=>`#portal-entry [data-status-cells] [data-orb-arg="${k}"]`,STATUS_KEYS=['health','visits','rsi'];
     const CK_OPEN={backup:'backup',subs:'ai'},CK_LINK=['export'];
     const CK_SEL=k=>CK_OPEN[k]?`#portal-entry [data-room=solio-oneclick] [data-ck-open="${CK_OPEN[k]}"]`:`#portal-entry [data-room=solio-oneclick] [data-ck-link="${k}"]`;
     // 2026-12-07 점검실 | 사무실: 협업 흐름(workflows)과 내 PC 진단(pc)은 점검실의 하위 탭이고, 사무실 칸은 먼저 사무실 원클릭을 연다
@@ -145,10 +147,15 @@ if(!process.versions.electron){
         else if(room==='subs'&&await toSubs(w))path.push('fan:subs');
       }else if(OFFICE_AXIS.includes(room)||CHECKUP_AXIS.includes(room)){
         const axis=CHECKUP_AXIS.includes(room)?'oneclick':'office';
-        if(!(await reachable(w,SUBNAV_TAB(room)))&&await pressReachable(w,SEG_TAB(axis)))path.push('seg:'+axis);
+        if(!(await reachable(w,SUBNAV_TAB(STATUS_KEYS.includes(room)?'status':room)))&&await pressReachable(w,SEG_TAB(axis)))path.push('seg:'+axis);
         // 「사무실」 칸이 이미 그 방(직전에 본 하위 탭, 처음은 일감 확인)을 열었으면 하위 탭을 다시 누르지 않는다
         if(path.length&&(await progNow(w))===room){}
-        else if(await pressReachable(w,SUBNAV_TAB(room)))path.push('subnav:'+room);
+        else if(STATUS_KEYS.includes(room)){
+          if(!(await reachable(w,STATUS_CELL(room)))&&await pressReachable(w,SUBNAV_TAB('status')))path.push('subnav:status');
+          if((await progNow(w))!==room&&await pressReachable(w,STATUS_CELL(room)))path.push('cell:'+room);
+        }
+        // 칸을 막 옮긴 참이면 하위 탭 줄이 자리 잡는 중일 수 있다. 바쁜 PC에서 0.45초로 모자랐다(12-10)
+        else{for(let i=0;path.length&&i<30&&!(await reachable(w,SUBNAV_TAB(room)));i++)await wait(100);if(await pressReachable(w,SUBNAV_TAB(room)))path.push('subnav:'+room);}
       }
       await wait(250);
       const prog=await progNow(w);
@@ -485,7 +492,7 @@ if(!process.versions.electron){
           const asked=(await calls(w)).filter(c=>c==='visits-snapshot').length;check('16 the summary is read once on arriving at Solio',asked===1,{asked});
           // 「사무실」 칸: 처음에는 일감 확인을 열고, 하위 탭 줄은 일감 확인 · 사업계획서(모든 회원)와 이 계정에 열린 방문자로 선다. 방문자 탭으로 방문자 분석을 연다(구독은 원클릭 콕핏의 AI 구독 줄이다)
           const g1=await goRoom(w,'visits');const h1=await heads();
-          check('16 사무실 then the 방문자와 사이트 sub tab opens 방문자 분석 for an account without an office, and the sub tabs are 사무실 원클릭 · 일감 확인 · 사업계획서 · 방문자와 사이트 with 방문자와 사이트 current',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['seg:office','subnav:visits'])&&JSON.stringify(h1.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','visits:방문자와 사이트:page'])&&h1.seg.includes('office:true'),{g1,h1});
+          check('16 사무실 then the 현황 sub tab opens 방문자 분석 for an account without an office, and the sub tabs are 사무실 원클릭 · 일감 확인 · 사업계획서 · 현황 with 현황 current',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['seg:office','subnav:status'])&&JSON.stringify(h1.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:page'])&&h1.seg.includes('office:true'),{g1,h1});
           check('16 opening 방문자 분석 reads its summary again',(await calls(w)).filter(c=>c==='visits-snapshot').length>=asked+1);
           await capture(w,'visits-subnav');
           // 손을 올려 머물러도 열리지 않는다(12-02 유호님 「마우스오버 자동 열림 제거」). 옛 오브제 줄의 「머물면 0.18초 뒤 열림」은 하위 탭에 없다
@@ -518,23 +525,23 @@ if(!process.versions.electron){
           await w.js('window.__orbFixture.setVisits('+JSON.stringify({ok:true,available:true,summary:{...visitSummary(),방문:{...visitSummary().방문,사람:13,앞사람:10}}})+')');
           const reads=(await calls(w)).filter(c=>c==='visits-snapshot').length;
           // 마우스로 누르듯 초점은 옮기지 않고 누른다(눌러 다시 읽는 동안 줄의 자판 초점이 그대로인지 본다)
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=visits]').click()");await wait(700);
+          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=status]').click()");await wait(700);
           const kept=await w.js("(()=>{const rows="+rowsNow+";return {reads:window.__orbFixture.calls().filter(c=>c==='visits-snapshot').length,vals:rows.map(b=>b.querySelector('.val').textContent),pinned:rows.filter(b=>b.classList.contains('pin')&&b.classList.contains('opened')&&b.getAttribute('aria-expanded')==='true'&&!b.nextElementSibling.hasAttribute('aria-hidden')).length,open:document.querySelectorAll('#portal-entry [data-room=solio-visits] .more.open').length,focus:document.activeElement?.dataset?.vis||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog};})()");
           check('16 a fresh scene for the same account keeps the pinned lines open and the keyboard focus on its line',kept.reads===reads+1&&JSON.stringify(kept.vals)!==JSON.stringify(before.vals)&&kept.pinned===5&&kept.open===5&&before.focus!==null&&kept.focus===before.focus&&kept.prog==='visits',{before,...kept});
           // 자판: 하위 탭은 보통 단추다(data-orb-act=subnav). 자판으로 「일감 확인」 · 「사업계획서」를 누르면 그 방이 열리고 초점은 누른 탭에 남는다(젤리 탭과 같다, 0.4.97 최종 검수 F1의 뜻). 그 뒤 Tab은 연 방 안으로 내려간다
           const kbState="({sub:document.activeElement?.closest?.('[data-office-subnav]')?document.activeElement.dataset.orbArg:null,act:document.activeElement?.dataset?.orbAct||null,orb:document.activeElement===document.querySelector('#portal-entry .here-orb'),room:document.activeElement?.closest?.('[data-room]')?.dataset?.room||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog,todo:!document.querySelector('#portal-entry [data-room=solio-todo]').closest('[hidden]'),current:[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current'))})";
           await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=todo]').focus()");await key(w,'Return');await wait(500);
           const kbTodo=await w.js(kbState);
-          check('16 Enter on the 일감 확인 sub tab opens the card and keeps the focus on that tab',kbTodo.todo&&kbTodo.sub==='todo'&&kbTodo.act==='subnav'&&!kbTodo.orb&&JSON.stringify(kbTodo.current)===JSON.stringify(['office-oneclick:false','todo:page','bizplan:false','visits:false']),kbTodo);
+          check('16 Enter on the 일감 확인 sub tab opens the card and keeps the focus on that tab',kbTodo.todo&&kbTodo.sub==='todo'&&kbTodo.act==='subnav'&&!kbTodo.orb&&JSON.stringify(kbTodo.current)===JSON.stringify(['office-oneclick:false','todo:page','bizplan:false','status:false']),kbTodo);
           await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=bizplan]').focus()");await key(w,'Return');await wait(700);
           const kbBiz=await w.js(kbState);
-          check('16 Enter on the 사업계획서 sub tab opens the business plan room and keeps the focus on that tab',kbBiz.prog==='bizplan'&&!kbBiz.todo&&kbBiz.sub==='bizplan'&&!kbBiz.orb&&JSON.stringify(kbBiz.current)===JSON.stringify(['office-oneclick:false','todo:false','bizplan:page','visits:false']),kbBiz);
+          check('16 Enter on the 사업계획서 sub tab opens the business plan room and keeps the focus on that tab',kbBiz.prog==='bizplan'&&!kbBiz.todo&&kbBiz.sub==='bizplan'&&!kbBiz.orb&&JSON.stringify(kbBiz.current)===JSON.stringify(['office-oneclick:false','todo:false','bizplan:page','status:false']),kbBiz);
           let kbIn=null;for(let i=0;i<8;i++){await key(w,'Tab');await wait(120);kbIn=await w.js(kbState);if(kbIn.room)break;}
           check('16 Tab from the sub tabs goes into the open business plan room',kbIn?.room==='solio-bizplan'&&kbIn.prog==='bizplan',kbIn);
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=visits]').focus()");await key(w,'Return');await wait(500);
+          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=status]').focus()");await key(w,'Return');await wait(500);
           const kbVis=await w.js(kbState);
           let kbVisIn=null;for(let i=0;i<8;i++){await key(w,'Tab');await wait(120);kbVisIn=await w.js(kbState);if(kbVisIn.room)break;}
-          check('16 Enter on the 방문자 sub tab opens it with focus on the tab, and Tab then goes into the 방문자 분석 room',kbVis.prog==='visits'&&kbVis.sub==='visits'&&kbVisIn?.room==='solio-visits',{kbVis,kbVisIn});
+          check('16 Enter on the 현황 sub tab opens it with focus on the tab, and Tab then goes into the 방문자 분석 room',kbVis.prog==='visits'&&kbVis.sub==='status'&&kbVisIn?.room==='solio-visits',{kbVis,kbVisIn});
           // 하위 탭 뒤에 얼굴 안의 Tab 자리가 하나도 없으면(그 뒤의 자리를 잠깐 tabindex=-1로 빼서 흉내 낸다) Tab은 얼굴 밖으로 나가지 않고 처음으로 돈다(0.4.97 최종 다시 검수 v4 P3의 의심).
           // Electron은 문서 끝의 Tab을 문서 처음으로 돌리므로 얼굴의 첫 자리로 온다(이 동작을 지키는 검사). 실제 앱에서는 하위 탭 뒤에 방과 창 단추가 있어 Tab이 그리로 가는 것이 맞는 차례다
           await w.js("(()=>{const root=document.querySelector('#portal-entry'),last=[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].at(-1);window.__untab=[];for(const e of document.querySelectorAll('button,input,select,textarea,a[href],[tabindex]')){if(e!==last&&(last.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)){window.__untab.push([e,e.getAttribute('tabindex')]);e.setAttribute('tabindex','-1');}}last.focus();return true;})()");await key(w,'Tab');await wait(250);
@@ -560,7 +567,7 @@ if(!process.versions.electron){
           const gone=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]');return {hidden:room.hidden,rows:room.querySelectorAll('button.row').length,say:room.querySelector('[data-vis-say]').textContent,anyText:/사람이|검색|AI에게/.test(room.textContent),cockpit:!document.querySelector('#portal-entry [data-room=solio-oneclick]').closest('[hidden]')};})()");
           // 모든 회원에게 원클릭 · 사무실 두 칸이 선다. 볼 계정이 아니면 사무실의 하위 탭에 방문자가 없다(일감 확인 · 사업계획서만)
           const g3=await goRoom(w,'todo');const h3=await heads();
-          check('16 another account (not a viewer) lands on the cockpit, its 사무실 sub tabs keep 방문자와 사이트 only for the site check, and it never sees the previous answer',back.ok&&JSON.stringify(h2.seg)===JSON.stringify(['oneclick:true','office:false','design:false','custom:false'])&&h2.sub[0]==='oneclick:점검실 원클릭:page'&&!h2.sub.some(x=>/^visits:/.test(x))&&h2.objs===0&&gone.cockpit&&gone.hidden&&gone.rows===0&&!gone.say&&!gone.anyText&&g3.ok&&JSON.stringify(h3.sub.map(x=>x.split(':')[0]))===JSON.stringify(['office-oneclick','todo','bizplan','visits']),{h2,h3,g3,...gone});
+          check('16 another account (not a viewer) lands on the cockpit, its 사무실 sub tabs keep 현황 only for the site check, and it never sees the previous answer',back.ok&&JSON.stringify(h2.seg)===JSON.stringify(['oneclick:true','office:false','design:false','custom:false'])&&h2.sub[0]==='oneclick:점검실 원클릭:page'&&!h2.sub.some(x=>/^status:/.test(x))&&h2.objs===0&&gone.cockpit&&gone.hidden&&gone.rows===0&&!gone.say&&!gone.anyText&&g3.ok&&JSON.stringify(h3.sub.map(x=>x.split(':')[0]))===JSON.stringify(['office-oneclick','todo','bizplan','status']),{h2,h3,g3,...gone});
           w.win.destroy();
         }
         // 19. 솔리오 「계정 건강」(계정건강 PC앱_구현설계 10절 · 11절). 12-06부터 오브제 줄 대신 사무실 하위 탭(구독 · 방문자 · SNS 상태)이 입구다.
@@ -573,6 +580,8 @@ if(!process.versions.electron){
           const healthAnswer=summary=>({ok:true,available:true,summary});
           // 보이는 하위 탭(이름과 aria-current). 옛 오브제 줄이 다시 서지 않는지도 센다
           const subTabs=w=>w.js("(()=>{const vis=b=>!!b&&!b.hidden&&!b.closest('[hidden]')&&b.getClientRects().length>0;return {sub:[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent+':'+b.getAttribute('aria-current')),objs:[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(vis).length,seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg)};})()");
+          // 현황의 칸 줄(이름과 지금 칸). 칸이 하나뿐이면 줄이 서지 않는다
+          const cellsOf=w=>w.js("[...document.querySelectorAll('#portal-entry [data-status-cells]:not([hidden]) [data-orb-arg]')].map(b=>b.dataset.orbArg+':'+(b.querySelector('b,.nm,span')||b).textContent.trim()+':'+(b.getAttribute('aria-current')||'false'))");
           const pointer=async w=>{await w.js("(()=>{window.__ptr=null;window.__move=(x,y)=>{const t=document.elementFromPoint(x,y)||document.body,prev=window.__ptr,o={bubbles:true,cancelable:true,composed:true,pointerType:'mouse',pointerId:1,isPrimary:true,clientX:x,clientY:y};if(prev!==t){if(prev)prev.dispatchEvent(new PointerEvent('pointerout',{...o,relatedTarget:t}));t.dispatchEvent(new PointerEvent('pointerover',{...o,relatedTarget:prev}));window.__ptr=t;}t.dispatchEvent(new PointerEvent('pointermove',o));return true;};return true;})()");};
           const move=async(w,x,y)=>{await w.js('window.__move('+x+','+y+')');await wait(20);};
           const rect=(w,sel)=>w.js('(()=>{const r=document.querySelector('+JSON.stringify(sel)+').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()');
@@ -585,7 +594,7 @@ if(!process.versions.electron){
           const asked=(await calls(w)).filter(c=>c==='health-snapshot').length,askedVisits=(await calls(w)).filter(c=>c==='visits-snapshot').length;
           check('19 each summary is read once on arriving at Solio',asked===1&&askedVisits===1,{asked,askedVisits});
           const g1=await goRoom(w,'health'),o1=await subTabs(w);
-          check('19 a viewer of both reaches 계정 건강 through 사무실 and the sub tabs 사무실 원클릭 · 일감 확인 · 사업계획서 · SNS 상태 · 방문자와 사이트 in that order, and no object rail comes back',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['seg:office','subnav:health'])&&JSON.stringify(o1.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','health:SNS 상태:page','visits:방문자와 사이트:false'])&&o1.objs===0&&o1.seg.includes('office'),{g1,o1});
+          check('19 a viewer of both reaches 계정 건강 through 사무실 and the sub tabs 사무실 원클릭 · 일감 확인 · 사업계획서 · 현황 in that order, and no object rail comes back',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['seg:office','subnav:status'])&&JSON.stringify(await cellsOf(w))===JSON.stringify(['health:SNS 상태:true','visits:방문자와 사이트:false'])&&JSON.stringify(o1.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:page'])&&o1.objs===0&&o1.seg.includes('office'),{g1,o1});
           await capture(w,'health-subnav');
           // 「사무실」 칸은 처음에 일감 확인을 연다. 방문자 분석은 다시 읽지 않는다
           check('19 opening 계정 건강 reads its summary again, and the 사무실 tab (which opens 사무실 원클릭 first) reads 방문자 분석 at most once more for its 03 line',(await calls(w)).filter(c=>c==='health-snapshot').length>=2&&(await calls(w)).filter(c=>c==='visits-snapshot').length<=2,{calls:(await calls(w)).filter(c=>/-snapshot$/.test(c))});
@@ -601,10 +610,10 @@ if(!process.versions.electron){
           // 방문자에 갔다가 SNS 상태 탭 위에 손을 올려 머물러도 열리지 않는다(12-02 마우스오버 자동 열림 제거). 누르면 열린다
           await goRoom(w,'visits');
           await move(w,720,640);await wait(400);
-          const hp2=await rect(w,SUBNAV_TAB('health'));await move(w,hp2.x,hp2.y);await wait(1400);
+          const hp2=await rect(w,STATUS_CELL('health'));await move(w,hp2.x,hp2.y);await wait(1400);
           const restProg=await progNow(w);
           const g2=await goRoom(w,'health');
-          check('19 resting on the SNS 상태 sub tab does not open it, a press does',restProg==='visits'&&g2.ok&&JSON.stringify(g2.path)===JSON.stringify(['subnav:health']),{restProg,g2});
+          check('19 resting on the SNS 상태 cell of 현황 does not open it, a press does',restProg==='visits'&&g2.ok&&JSON.stringify(g2.path)===JSON.stringify(['cell:health']),{restProg,g2});
           // 요약의 글은 글자로만 들어가고, 줄 꼴 여섯이 그려진다
           await move(w,720,860);
           const room=await w.js("(()=>{const room="+ROOM+";return {hidden:room.hidden,imgs:room.querySelectorAll('img').length,asText:[...room.querySelectorAll('.more-text')].some(m=>m.textContent.startsWith('<img src=x')),ran:window.__heaXss===1,rows:room.querySelectorAll('button.row[data-vis]').length,say:room.querySelector('[data-hea-say]').textContent,then:room.querySelector('[data-hea-then]').textContent,when:room.querySelector('[data-hea-when]').textContent,scope:room.querySelector('[data-hea-scope]').textContent,label:room.querySelector('[data-hea-rows]').getAttribute('aria-label'),bright:[...room.querySelectorAll('button.row[data-vis]')].map(b=>b.classList.contains('now')),speech:room.querySelector('button.row[data-vis]').getAttribute('aria-label')};})()");
@@ -625,7 +634,7 @@ if(!process.versions.electron){
           const next=healthSummary();next.방.rows[0].when='팔로워 20,011 · 한 편 336번';
           await w.js('window.__orbFixture.setHealth('+JSON.stringify(healthAnswer(next))+')');
           // 마우스로 누르듯 초점은 옮기지 않고 SNS 상태 탭을 다시 누른다(다시 읽는 동안 줄의 자판 초점이 그대로인지 본다)
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=health]').click()");await wait(700);
+          await w.js("document.querySelector('#portal-entry [data-status-cells] [data-orb-arg=health]').click()");await wait(700);
           const kept=await w.js("(()=>{const rows="+rowsNow+";return {when:rows.map(b=>b.querySelector('.when').textContent),pinned:rows.filter(b=>b.classList.contains('pin')&&b.classList.contains('opened')&&b.getAttribute('aria-expanded')==='true').length,focus:document.activeElement?.dataset?.vis||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog};})()");
           check('19 a fresh summary for the same account keeps the pinned lines open and the keyboard focus on its line',kept.when[0]==='팔로워 20,011 · 한 편 336번'&&kept.pinned===sample.방.rows.length&&before.focus!==null&&kept.focus===before.focus&&kept.prog==='health',{before,...kept});
           // Esc는 보이는 방의 펼친 줄을 접는다
@@ -634,12 +643,12 @@ if(!process.versions.electron){
           // 자판: 방문자에서 Tab으로 SNS 상태 탭에 와 Enter를 누르면 열리고 초점은 그 탭에 남는다. 그다음 Tab은 그 방 안으로 내려간다
           const kbState="({sub:document.activeElement?.closest?.('[data-office-subnav]')?document.activeElement.dataset.orbArg:null,room:document.activeElement?.closest?.('[data-room]')?.dataset?.room||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog})";
           // 2026-12-07 사무실 하위 탭 차례: … 사업계획서 · SNS 상태 · 방문자와 사이트. 사업계획서에서 Tab 하면 SNS 상태다
-          await goRoom(w,'visits');
+          await goRoom(w,'health');await goRoom(w,'bizplan');
           await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=bizplan]').focus()");await key(w,'Tab');await wait(200);
           const kbTo=await w.js(kbState);
           await key(w,'Return');await wait(500);
           const kb=await w.js(kbState);
-          check('19 Tab from 사업계획서 lands on SNS 상태, and Enter opens 계정 건강 with the focus kept on that tab',kbTo.sub==='health'&&kb.sub==='health'&&kb.prog==='health',{kbTo,kb});
+          check('19 Tab from 사업계획서 lands on 현황, and Enter opens the cell seen last (계정 건강) with the focus kept on that tab',kbTo.sub==='status'&&kb.sub==='status'&&kb.prog==='health',{kbTo,kb});
           let kbIn=null;for(let i=0;i<8;i++){await key(w,'Tab');await wait(120);kbIn=await w.js(kbState);if(kbIn.room)break;}
           check('19 Tab from the sub tabs goes into the 계정 건강 room',kbIn?.room==='solio-health'&&kbIn.prog==='health',kbIn);
           // 가운데 폭(768 · 641)에서도 길의 단계는 둘씩 놓이고, 줄을 바꾼 단계 왼쪽에 빈 세로 선이 남지 않는다(카본 A)
@@ -671,15 +680,35 @@ if(!process.versions.electron){
           const gone=await w.js("(()=>{const room="+ROOM+";return {hidden:room.hidden,rows:room.querySelectorAll('button.row').length,say:room.querySelector('[data-hea-say]').textContent,rail:document.querySelector('#portal-entry [data-orb-rail]').hidden,cockpit:!document.querySelector('#portal-entry [data-room=solio-oneclick]').closest('[hidden]')};})()"),tabsGone=await subTabs(w);
           // 모든 회원에게 원클릭 · 사무실 두 칸이 선다. 볼 계정이 아니면 사무실의 하위 탭에 방문자 · SNS 상태가 없다(일감 확인 · 사업계획서만)
           const gt=await goRoom(w,'todo'),tabsOffice=await subTabs(w);
-          check('19 another account (not a viewer) lands on the cockpit, its 사무실 sub tabs have no SNS 상태 (방문자와 사이트 stays for the site check), and it never sees the previous 계정 건강 answer',back.ok&&gone.hidden&&gone.rows===0&&!gone.say&&gone.rail&&gone.cockpit&&tabsGone.sub[0]==='oneclick:점검실 원클릭:page'&&!tabsGone.sub.some(x=>/^(health|visits):/.test(x))&&JSON.stringify(tabsGone.seg)===JSON.stringify(['oneclick','office','custom'])&&tabsGone.objs===0&&gt.ok&&JSON.stringify(tabsOffice.sub.map(x=>x.split(':')[0]))===JSON.stringify(['office-oneclick','todo','bizplan','visits']),{...gone,tabsGone,gt,tabsOffice});
+          check('19 another account (not a viewer) lands on the cockpit, its 사무실 sub tabs keep 현황 for the site check only, and it never sees the previous 계정 건강 answer',back.ok&&gone.hidden&&gone.rows===0&&!gone.say&&gone.rail&&gone.cockpit&&tabsGone.sub[0]==='oneclick:점검실 원클릭:page'&&!tabsGone.sub.some(x=>/^status:/.test(x))&&JSON.stringify(tabsGone.seg)===JSON.stringify(['oneclick','office','design','custom'])&&tabsGone.objs===0&&gt.ok&&JSON.stringify(tabsOffice.sub.map(x=>x.split(':')[0]))===JSON.stringify(['office-oneclick','todo','bizplan','status']),{...gone,tabsGone,gt,tabsOffice});
           w.win.destroy();
+
+          // 다. 현황의 세 칸이 모두 열린 계정(솔리오 통합 합류 설계 2-5절): 칸 줄은 방 맨 위에 서고, 어느 크기에서도 글이 겹치거나 옆으로 넘치지 않는다
+          const t=await open();await boot(t,{subs:subsReady,visits:{ok:true,available:true,summary:visitSummary()},health:healthAnswer(healthSummary()),rsi:{ok:true,available:true,summary:{version:1,readAt:new Date().toISOString(),status:'ok',paused:false,off:false,offAt:null,pauseInfo:null,running:false,latest:null,snapshotProblem:null,trend:[],runs:[],lessons:[],proposals:[],decisions:{}}}},{restore:signedIn('none')});
+          await until(t,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
+          const g3=await goRoom(t,'rsi'),c3=await cellsOf(t);
+          check('19 an account with all three opens 시스템 건강 through 현황, and the cells stand in the order SNS 상태 · 방문자와 사이트 · 시스템 건강',g3.ok&&JSON.stringify(c3)===JSON.stringify(['health:SNS 상태:false','visits:방문자와 사이트:false','rsi:시스템 건강:true']),{g3,c3});
+          const cellFit=[];
+          for(const [W,Hh] of [[1440,900],[960,680],[390,844]]){t.win.setContentSize(W,Hh);await wait(380);for(let i=0;i<40&&(await t.js('innerWidth'))!==W;i++)await wait(50);await wait(200);
+            for(const k of ['visits','health','rsi']){await pressReachable(t,STATUS_CELL(k));await wait(300);await capture(t,'status-'+k+'-'+W);
+              cellFit.push(await t.js("(()=>{const n=document.querySelector('#portal-entry [data-status-cells]'),r=n.getBoundingClientRect(),cells=[...n.children].map(b=>{const t=e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect();},a=t(b.children[0]),w=t(b.children[1]),c=b.getBoundingClientRect();return {in:a.left>=c.left-1&&a.right<=c.right+1&&w.right<=c.right+1,apart:w.width===0||w.left-a.right>=4||w.top>=a.bottom-1};});return {W:innerWidth,on:n.querySelector('[aria-current=true]')?.dataset.orbArg,shown:!n.hidden&&r.width>0,spill:Math.max(0,document.documentElement.scrollWidth-innerWidth),cells};})()"));}}
+          check('19 the 현황 cells fit at 1440, 960 and 390 px: nothing overlaps, leaves its cell or spills sideways',cellFit.length===9&&cellFit.every(c=>c.shown&&c.spill===0&&c.cells.length===3&&c.cells.every(x=>x.in&&x.apart)),{cellFit});
+          t.win.setContentSize(1440,900);await wait(300);
+          // 내 계정의 「이 PC의 자료」 줄
+          await click(t,'.here-orb');await until(t,s=>s.fan);await wait(500);await click(t,'.fan [data-foot="account"]');await wait(900);
+          await t.js("[...document.querySelectorAll('#portal-entry [data-room=account] button.row[data-key]')].find(b=>b.dataset.key==='pcdata')?.click()");await wait(700);
+          for(const [W,Hh] of [[1440,900],[960,680],[390,844]]){t.win.setContentSize(W,Hh);await wait(600);await t.js("[...document.querySelectorAll('#portal-entry [data-room=account] button.row[data-key]')].find(b=>b.dataset.key==='pcdata')?.scrollIntoView({block:'center'})");await capture(t,'pcdata-'+W);}
+          const wipeText=await t.js("[...document.querySelectorAll('#portal-entry button')].filter(b=>b.getClientRects().length&&/지우기$/.test(b.textContent)).map(b=>b.textContent)");
+          await t.js("[...document.querySelectorAll('#portal-entry button')].find(b=>b.getClientRects().length&&b.textContent==='개인 칸 자료 지우기')?.click()");await wait(400);
+          check('19 내 계정 has the 이 PC의 자료 line with its three buttons, and one press asks the main process once',JSON.stringify(wipeText)===JSON.stringify(['개인 칸 자료 지우기','회사 칸 자료 지우기','이 PC의 자료 모두 지우기'])&&JSON.stringify(await t.js('window.__orbFixture.wipes()'))===JSON.stringify([['compartment','personal']]),{wipeText,wipes:await t.js('window.__orbFixture.wipes()')});
+          t.win.destroy();
 
           // 나. 계정 건강만 볼 계정(방문자 분석 답이 「볼 수 없음」인 경우): 「사무실」 칸의 하위 탭은 일감 확인 · 사업계획서 · SNS 상태 셋이고, SNS 상태 탭이 계정 건강을 연다
           const v=await open();await boot(v,{subs:subsReady,health:healthAnswer(healthSummary())},{restore:signedIn('none')});
           await until(v,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
           check('19 the 방문자 분석 read still happens on the way into Solio (the viewer waiting list depends on it)',(await calls(v)).filter(c=>c==='visits-snapshot').length===1);
           const gv=await goRoom(v,'health'),o2=await subTabs(v);
-          check('19 with only 계정 건강 shown, 사무실 then the SNS 상태 sub tab opens it and the sub tabs are 사무실 원클릭 · 일감 확인 · 사업계획서 · SNS 상태 · 방문자와 사이트',gv.ok&&JSON.stringify(gv.path)===JSON.stringify(['seg:office','subnav:health'])&&JSON.stringify(o2.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','health:SNS 상태:page','visits:방문자와 사이트:false'])&&o2.objs===0,{gv,o2});
+          check('19 with only 계정 건강 shown, 사무실 then the 현황 sub tab opens it and the sub tabs are 사무실 원클릭 · 일감 확인 · 사업계획서 · 현황',gv.ok&&JSON.stringify(gv.path)===JSON.stringify(['seg:office','subnav:status'])&&JSON.stringify(o2.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:page'])&&o2.objs===0,{gv,o2});
           await pointer(v);await move(v,12,660);await wait(400);
           await capture(v,'health-only-1440');
           v.win.destroy();
@@ -1195,7 +1224,7 @@ if(!process.versions.electron){
           await capture(w,'office-tab-alert');
           const go1=await goRoom(w,'office');await wait(750);
           // 「사무실」 칸은 처음에 사무실 원클릭을 연다. AI 직원 하위 탭이 사무실 방을 연다
-          check('22 사무실 then the AI 직원 sub tab opens the office room, and the sub tabs are 사무실 원클릭 · 일감 확인 · AI 직원 · 사업계획서 · 방문자와 사이트',go1.ok&&JSON.stringify(go1.path)===JSON.stringify(['seg:office','subnav:office'])&&JSON.stringify(await w.js("[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current'))"))===JSON.stringify(['office-oneclick:false','todo:false','office:page','bizplan:false','visits:false'])&&(await look(w)).subAlert,go1);
+          check('22 사무실 then the AI 직원 sub tab opens the office room, and the sub tabs are 사무실 원클릭 · 일감 확인 · AI 직원 · 사업계획서 · 현황',go1.ok&&JSON.stringify(go1.path)===JSON.stringify(['seg:office','subnav:office'])&&JSON.stringify(await w.js("[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current'))"))===JSON.stringify(['office-oneclick:false','todo:false','office:page','bizplan:false','status:false'])&&(await look(w)).subAlert,go1);
           const l1=await look(w);
           check('22 entering 사무실: 사무실 first, one contact per department, then 부서 없는 일; the department waiting on a question is picked first with its ! and the floor is drawn',
             !l1.hidden&&JSON.stringify(l1.chats)===JSON.stringify(['all|사무실|','d:qmkt|마케팅부|!','d:qdev|개발부|!','lobby|부서 없는 일|'])&&l1.sel==='d:qdev'&&l1.nm==='개발부'&&l1.slot&&l1.zones==='d:qmkt d:qdev lobby'&&JSON.stringify(l1.side)===JSON.stringify(['d:qdev']),l1);
@@ -1333,7 +1362,7 @@ if(!process.versions.electron){
           const o2=await v.js("({tabs:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(b=>!b.hidden&&b.getClientRects().length).map(b=>b.dataset.orbArg),sub:document.querySelectorAll('#portal-entry [data-office-subnav]:not([hidden]) [data-orb-arg]').length,objs:[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(o=>!o.hidden&&o.getClientRects().length).length})");
           const gv2=await goRoom(v,'office');
           const sub2=await v.js("[...document.querySelectorAll('#portal-entry [data-office-subnav]:not([hidden]) [data-orb-arg]')].map(b=>b.dataset.orbArg)");
-          check('22 an account that is not an office viewer has no AI 직원 sub tab, and the office cannot be reached',JSON.stringify(o2.tabs)===JSON.stringify(['oneclick','office','custom'])&&o2.sub>0&&o2.objs===0&&!gv2.ok&&JSON.stringify(gv2.path)===JSON.stringify(['seg:office'])&&JSON.stringify(sub2)===JSON.stringify(['office-oneclick','todo','bizplan','visits']),{o2,gv2,sub2});
+          check('22 an account that is not an office viewer has no AI 직원 sub tab, and the office cannot be reached',JSON.stringify(o2.tabs)===JSON.stringify(['oneclick','office','design','custom'])&&o2.sub>0&&o2.objs===0&&!gv2.ok&&JSON.stringify(gv2.path)===JSON.stringify(['seg:office'])&&JSON.stringify(sub2)===JSON.stringify(['office-oneclick','todo','bizplan','status']),{o2,gv2,sub2});
           v.win.destroy();
         }
         // 리디자인(12-06 최종 92b9cb56ef, docs/디자인/솔리오_로비리디자인_20261206/설계.md): ① 다크(솔리오 순흑) 기본과 원클릭 원형 게이지 콕핏 첫 화면
@@ -1885,7 +1914,7 @@ if(!process.versions.electron){
           const atype=(key,field,value)=>w.js('(()=>{const i=[...window.__aq('+JSON.stringify(key)+').nextElementSibling.querySelectorAll("input[data-f]")].find(x=>x.dataset.f==='+JSON.stringify(field)+');if(!i)return false;i.focus();i.value='+JSON.stringify(value)+';i.dispatchEvent(new Event("input",{bubbles:true}));return true;})()');
           const atext=sel=>text(w,A+sel);
           const a0=await w.js(`(()=>{const r=document.querySelector('#portal-entry [data-room=account]');return {shown:!r.hidden,solioHidden:document.querySelector('#portal-entry [data-room=solio]').hidden,say:r.querySelector('[data-aside-text]').textContent,then:r.querySelector('[data-aside-then]').textContent,foot:r.querySelector('[data-aside-foot]').textContent,heading:document.querySelector('#portal-entry [data-orb-heading]').textContent,onSay:document.activeElement===r.querySelector('[data-aside-say]'),rows:[...r.querySelectorAll('button.row[data-key]')].map(b=>b.dataset.key),email:(window.__aq('login').querySelector('.when')||{}).textContent};})()`);
-          check('18-10 「계정」 opens 내 계정 with the member name, the places, the whole e-mail and the account number',a0.shown&&a0.solioHidden&&a0.onSay&&a0.say==='합성 회원 님으로 로그인했습니다.'&&a0.then==='이 PC를 포함해 세 곳에서 쓰고 있습니다.'&&/^문의할 때 쓰는 계정 번호 20000000-/.test(a0.foot)&&a0.heading==='내 계정'&&JSON.stringify(a0.rows)==='["name","login","places","data","del"]'&&a0.email==='member@example.com',a0);
+          check('18-10 「계정」 opens 내 계정 with the member name, the places, the whole e-mail and the account number',a0.shown&&a0.solioHidden&&a0.onSay&&a0.say==='합성 회원 님으로 로그인했습니다.'&&a0.then==='이 PC를 포함해 세 곳에서 쓰고 있습니다.'&&/^문의할 때 쓰는 계정 번호 20000000-/.test(a0.foot)&&a0.heading==='내 계정'&&JSON.stringify(a0.rows)==='["name","login","places","data","pcdata","del"]'&&a0.email==='member@example.com',a0);
           await captureSizes(w,'account-room');
           // 이름: 빈 이름과 61자는 그 줄에서 거절하고, 새 이름은 저장해 맨 위 문장이 바뀐다
           await aopen('name');await wait(300);
@@ -2424,7 +2453,7 @@ if(!process.versions.electron){
           await pressReachable(w,SEG_TAB('office'));await wait(500);v=await look();
           check('checkup-2 the head 사무실 tab opens 사무실 원클릭 first (office-oneclick)',v.prog==='office-oneclick'&&v.cockpit&&v.ckLabel==='사무실 원클릭'&&v.cta==='사무실 한 번에 최신화',v);
           check('checkup-2 사무실 원클릭 rows: 일감, 내 사이트, 사업 조사 for a plain member (no SNS, no 시스템 건강)',JSON.stringify(v.ckRows.map(r=>r.no+' '+r.key+' '+r.title))===JSON.stringify(['01 todo 오늘 처리할 일감과 고객 문의','02 site 내 사이트와 공개 링크','03 biz 사업과 실무 조사 최신화']),{rows:v.ckRows});
-          check('checkup-2 the 사무실 sub tab row names its rooms exactly',v.subLabel==='사무실의 방'&&JSON.stringify(v.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:page','todo:일감 확인:false','bizplan:사업계획서:false','visits:방문자와 사이트:false']),{sub:v.sub});
+          check('checkup-2 the 사무실 sub tab row names its rooms exactly',v.subLabel==='사무실의 방'&&JSON.stringify(v.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:page','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:false']),{sub:v.sub});
           // 하위 탭으로 오간다
           await pressReachable(w,SUBNAV_TAB('todo'));await wait(450);const todoNow=await progNow(w);
           await pressReachable(w,SUBNAV_TAB('office-oneclick'));await wait(450);v=await look();

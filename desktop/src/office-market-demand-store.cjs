@@ -1,7 +1,7 @@
 'use strict';
 
-const fs = require('node:fs/promises');
-const native = require('node:fs');
+const fs = require('./write-guard.cjs').fsp;
+const native = require('./write-guard.cjs').fs;
 const { constants } = native;
 const { setTimeout: delay } = require('node:timers/promises');
 const path = require('node:path');

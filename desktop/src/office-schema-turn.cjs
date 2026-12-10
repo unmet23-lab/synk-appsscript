@@ -11,6 +11,7 @@ const {performance}=require('node:perf_hooks');
 const {randomUUID,createHash}=require('node:crypto');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
+const {trackProcess}=require('./write-guard.cjs');
 const {goodId}=require('./office-task-store.cjs');
 const {claudeSubscriber}=require('./office-task-claude-hook.cjs');
 
@@ -96,6 +97,7 @@ function claudeSchemaTurn({file,env,spawn,cwd,prompt,schema,model=null,signal,ti
     if(initRequest)args.push('--input-format','stream-json');
     try{child=spawn(file,args,{cwd,env,stdio:['pipe','pipe','pipe'],shell:false,windowsHide:true});}
     catch{finish(fail('NATIVE'));return;}
+    trackProcess(child,null,()=>stopTree(child,{spawn,platform}));
     function line(text){
       let m;try{m=JSON.parse(text);}catch{return;}
       if(initRequest&&m?.type==='rate_limit_event'&&m.rate_limit_info?.isUsingOverage===true){

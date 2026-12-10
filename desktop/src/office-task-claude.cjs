@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('node:fs/promises');
+const fs=require('./write-guard.cjs').fsp;
 const path=require('node:path');
 const {randomUUID,createHmac,createHash}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
@@ -13,7 +13,7 @@ async function runClaude(spec,hooks,tools) {
   const {file,nodeExe,base}=tools;
   if(!await hooks.checkpoint()) throw fail('CANCELLED');
   const sessionId=spec.sessionId || randomUUID();
-  const dir=await fs.mkdtemp(path.join(base,'claude-'));
+  const dir=await fs.mkdtemp(path.join(base,'claude-'+(tools.mark||'')));
   let terminal=null,closed=false;
   try {
     const dest=path.join(dir,'settings.json');

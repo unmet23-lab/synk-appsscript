@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const {DatabaseSync} = require('node:sqlite');
 const {storedEvent} = require('./billing-assistant-schema.cjs');

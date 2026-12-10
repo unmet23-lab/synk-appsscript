@@ -275,6 +275,51 @@ test('DOM: 방 진입은 enter_room과 roomSessionId로 한 번, 실제 단추 �
   room.close(); room2.close();
 });
 
+test('DOM: 지우기는 쓰던 글을 먼저 버린 뒤 부르고, 앞서 나간 읽기의 늦은 답을 쓰지 않는다(통합 합류 설계 5-6절)', async () => {
+  const { document } = createMiniWindow();
+  const host = document.createElement('div'); document.body.append(host);
+  let push, late, wiped, hold = false, draftAtWipe = null;
+  const api = fakeApi(STATES.ready.snapshot);
+  api.snapshot = async input => { api.calls.push(['snapshot', input]); return hold ? new Promise(r => { late = r; }) : STATES.ready.snapshot; };
+  api.onProgress = cb => { push = cb; return () => {}; };
+  const room = mountSolioShortform({ doc: document, api, host }), field = () => room.frame.querySelector('[data-field="fact:menuName"]');
+  api.wipe = async input => { api.calls.push(['wipe', input]); draftAtWipe = field()?.value || ''; return new Promise(r => { wiped = r; }); };
+  room.open(); await settle();
+  field().value = '딸기 라떼';
+  field().dispatchEvent(new (document.defaultView?.Event || class { constructor(t) { this.type = t; this.bubbles = true; } })('input', { bubbles: true }));
+  await settle();
+  room.frame.querySelector('button[data-act="wipe"]').click(); await settle();
+  hold = true; push(); await settle();
+  assert.equal(typeof late, 'function');
+  room.frame.querySelector('button[data-act="wipe-yes"]').click(); await settle();
+  assert.equal(api.calls.filter(c => c[0] === 'wipe').length, 1);
+  assert.equal(draftAtWipe, '', '부르기 전에 쓰던 글이 비었다');
+  late(STATES.editing.snapshot); await settle();
+  assert.notEqual(room.frame.dataset.state, 'editing', '지우기 전의 실행이 다시 서지 않는다');
+  hold = false; wiped({ ok: true, preserved: [] }); await settle();
+  assert.equal(room.frame.dataset.state, 'ready');
+  assert.ok(textOf(room.frame).includes(SF_TEXT.wiped));
+  room.close();
+});
+
+for (const [how, refuse] of [['거절되면', () => ({ ok: false, code: 'SHORTFORM_CONFIRM_TOKEN_INVALID' })], ['답 대신 오류를 던져도', () => { throw Error('다리가 끊김'); }]]) test(`DOM: 지우기가 ${how} 버렸던 글을 되돌려 놓고 까닭을 보인다`, async () => {
+  const { document } = createMiniWindow();
+  const host = document.createElement('div'); document.body.append(host);
+  const api = fakeApi(STATES.ready.snapshot);
+  api.wipe = async input => { api.calls.push(['wipe', input]); return refuse(); };
+  const room = mountSolioShortform({ doc: document, api, host }), field = () => room.frame.querySelector('[data-field="fact:menuName"]');
+  room.open(); await settle();
+  field().value = '딸기 라떼';
+  field().dispatchEvent(new (document.defaultView?.Event || class { constructor(t) { this.type = t; this.bubbles = true; } })('input', { bubbles: true }));
+  room.frame.querySelector('button[data-act="wipe"]').click(); await settle();
+  room.frame.querySelector('button[data-act="wipe-yes"]').click(); await settle();
+  assert.equal(api.calls.filter(c => c[0] === 'wipe').length, 1);
+  assert.equal(field().value, '딸기 라떼');
+  assert.equal(room.frame.querySelector('button[data-act="wipe-yes"]'), null, '확인 묶음은 닫힌다');
+  assert.ok(!textOf(room.frame).includes(SF_TEXT.wiped));
+  room.close();
+});
+
 test('DOM: 모달 dialog의 cancel 이벤트(Escape)가 openFlag와 정리 콜백을 정확히 닫는다(A2 · CA2)', async () => {
   const { document } = createMiniWindow();
   let closed = 0;

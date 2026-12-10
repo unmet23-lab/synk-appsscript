@@ -39,7 +39,9 @@ test('other IDs, sibling clients and smoke runs never reach the browser',async()
 
 test('preload passes only the purpose ID shift, never a URL or object',async()=>{
   const calls=[];let bridge;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,value)=>{bridge=value;}},ipcRenderer:{on(){},invoke:async(...args)=>{calls.push(args);return {ok:true};}}})});
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0),[['synk:auth-key']]);
   assert.equal((await bridge.openPortalPurpose('shift',SHIFT)).ok,true);assert.deepEqual(calls,[['synk:open-portal-purpose','shift']]);
   for(const id of ['solio',SHIFT,'SHIFT','shift?x=1','__proto__',{},['shift'],null,undefined])assert.equal((await bridge.openPortalPurpose(id)).code,'UNKNOWN_PORTAL_PURPOSE');
   assert.equal(calls.length,1);assert.deepEqual(Object.keys(bridge).filter(key=>/portal|purpose/i.test(key)),['openPortalPurpose']);

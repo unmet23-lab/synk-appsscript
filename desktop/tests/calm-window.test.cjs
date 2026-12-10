@@ -269,6 +269,6 @@ test('main answers synk:open-calm only on the platform client, preload exposes o
   assert.match(main, /require\('\.\/calm-window\.cjs'\)/);
   assert.match(main, /function openCalm\(\)\{\s*if\(runtime\.clientId!=='platform'\|\|smoke\)return \{ok:false,code:'CALM_UNAVAILABLE'\};/);
   assert.match(main, /'synk:open-calm':openCalm,/);
-  assert.match(main, /app\.on\('before-quit',\(\)=>calmWindow\?\.close\(\)\);/);
+  assert.match(main, /step\('calm',1,calmWindow,service=>service\.close\(\)\),/);
   assert.match(preload, /openCalm:\(\)=>ipcRenderer\.invoke\('synk:open-calm'\),/);
 });

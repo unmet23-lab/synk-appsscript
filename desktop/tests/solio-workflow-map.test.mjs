@@ -243,7 +243,7 @@ test('얼굴: Ctrl+K 팔레트나 커뮤니티 방이 서 있는 동안 계기�
   assert.match(v, /onToggle: open => \{ if \(!disposed\) onAction\('native-cover', open\); \}/, '팔레트가 열고 닫을 때 알린다');
   assert.match(v, /coversNative: \(\) => pkView\.isOpen\(\) \|\| cmRoom\.isOpen\(\)/);
   const ctl = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
-  assert.equal((ctl.match(/!talkAs && !nativeCovered\(\)/g) || []).length, 2, '백업 엔진 화면과 계기판 둘 다 내린다');
+  assert.equal((ctl.match(/!talkAs && !overlayAs && !nativeCovered\(\)/g) || []).length, 2, '백업 엔진 화면과 계기판 둘 다 내린다');
 });
 
 /* ── 12-04 1차 검수 회귀 ── */

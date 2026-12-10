@@ -34,12 +34,17 @@ export const AXIS_TABS = Object.freeze(['oneclick', 'office', 'design', 'custom'
    OFFICE_ROOM_PROGS는 사무실 축 가운데 그 방을 열 수 있는 계정에만 서는 운영 방이다. 화면의 하위 탭 줄과 팔레트가 같은 이름을 쓴다 */
 export const CHECKUP_AXIS_PROGS = Object.freeze(['oneclick', 'pc', 'backup', 'subs', 'workflows']);
 export const OFFICE_ROOM_PROGS = Object.freeze(['office', 'health', 'visits', 'rsi']);
-export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi', 'chief', 'shortform']);
+/* 「현황」은 SNS 상태, 방문자와 사이트, 시스템 건강을 한 방에 모은 사무실 방이다(솔리오 통합 합류 설계 2-5절). 세 칸의 열쇠 health, visits, rsi는 그대로 살아 있어
+   저장된 커스텀 목록과 알림함, 찾기가 그 칸을 바로 연다 */
+export const STATUS_ROOM = 'status';
+export const STATUS_CELLS = Object.freeze(['health', 'visits', 'rsi']);
+export const axisRoomOf = key => (STATUS_CELLS.includes(key) ? STATUS_ROOM : key);
+export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'office', 'chief', 'shortform', 'bizplan', STATUS_ROOM]);
 // 디자인실의 여섯 방(설계 2.2절). 모두 회원이면 열리고 부서나 개발판에 기대지 않는다
 export const DESIGN_AXIS_PROGS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
-  'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', chief: '솔리오 치프', shortform: '가게 숏폼 제작',
+  'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', status: '현황', chief: '솔리오 치프', shortform: '가게 숏폼 제작',
   'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
   custom: '커스텀 목록',
 });
@@ -58,6 +63,7 @@ const SUBNAV_KEYWORDS = Object.freeze({
   visits: ['방문자와사이트', '방문자', '사이트', '링크', '생존', 'visits', 'site', 'analytics'],
   health: ['sns', 'sns상태', '계정건강', 'health'],
   rsi: ['시스템건강', '시스템', 'system', 'rsi'],
+  status: ['현황', '운영현황', 'status'],
   chief: ['솔리오치프', '치프', 'chief', '목표', '요약', '실행'],
   shortform: ['가게숏폼제작', '숏폼', '영상', '마스코트', '가게', '홍보', 'shortform'],
   'design-studio': ['디자인스튜디오', '스튜디오', '시안', '화면시안', '랜딩페이지', '웹앱', '슬라이드', 'design', 'studio'],
@@ -263,11 +269,12 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, checku
   // 디자인실의 방은 회원이면 늘 다섯이다. 하위 탭 판을 넘겨받지 못해도 머리 젤리 탭에 디자인실이 서 있으면 다섯 방으로 가는 길을 둔다
   const designNav = designSubnav || (Array.isArray(seg?.tabs) && seg.tabs.includes('design') ? { items: DESIGN_AXIS_PROGS.map(key => ({ key })) } : null);
   for (const [nav, section] of [[checkupSubnav, '점검실'], [officeSubnav, '사무실'], [designNav, '디자인실']]) {
-    for (const s of Array.isArray(nav?.items) ? nav.items : []) {
+    // 현황은 방 이름과 세 칸의 이름으로 모두 찾힌다
+    for (const s of (Array.isArray(nav?.items) ? nav.items : []).flatMap(i => [i, ...(Array.isArray(i.cells) ? i.cells.map(key => ({ key, hint: SUBNAV_LABEL[i.key] })) : [])])) {
       if (!SUBNAV_LABEL[s.key] || items.some(it => it.id === 'sub:' + s.key)) continue;
       const run = subnavRun(s.key), same = items.find(it => runSig(it.run) === runSig(run));
       if (same) { same.keywords = [...(same.keywords || []), SUBNAV_LABEL[s.key], ...(SUBNAV_KEYWORDS[s.key] || [])]; continue; }
-      add({ id: 'sub:' + s.key, section, label: SUBNAV_LABEL[s.key], hint: section, run, keywords: SUBNAV_KEYWORDS[s.key] || [] }, order++);
+      add({ id: 'sub:' + s.key, section, label: SUBNAV_LABEL[s.key], hint: s.hint || section, run, keywords: SUBNAV_KEYWORDS[s.key] || [] }, order++);
     }
   }
   if (subsOn && !items.some(it => it.id === 'sub:subs')) add({ id: 'sub:subs', section: '점검실', label: SUBNAV_LABEL.subs, hint: '연결한 AI 구독과 결제', run: { kind: 'room', key: 'subs' }, keywords: SUBNAV_KEYWORDS.subs }, order++);

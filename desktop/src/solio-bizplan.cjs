@@ -9,7 +9,7 @@
  * - 저장: userData/Solio/Office/<계정>/features/bizplan/oneclick/ (list.json · reads · scores · state.json은 본체 꼴) + consent.json(동의한 때와 그때 보낸 회사 자료 목록 지문)
  * - 동의는 함께 보내는 회사 자료 목록에 묶인다(사람 멘토 설계 2.2 1번 구현 선행 조건). 목록이 지난 동의 때와 다르면 목록 전부를 다시 보이고 다시 묻는다
  */
-const fs=require('node:fs/promises');
+const fs=require('./write-guard.cjs').fsp;
 const path=require('node:path');
 const {randomUUID,createHash}=require('node:crypto');
 const {createFeatureStore}=require('./office-features.cjs');

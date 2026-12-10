@@ -349,11 +349,11 @@ test('정적 분리: 번들 글꼴은 desktop/assets/shortform의 OFL 두 파일
   const mBlock = main.slice(mStart, main.indexOf('\n', main.indexOf('const SOLIO_SHORTFORM_CHANNELS=', mStart)));
   for (const s of lex(mBlock).strings) assert.doesNotMatch(s, FORBIDDEN_TEXT, 'main 배선 글자 ' + s);
   assert.match(mBlock, /dialog\.showOpenDialog/); assert.match(mBlock, /dialog\.showSaveDialog/);
-  // 이 장은 브랜딩 · 홈페이지 기능과 워크플로 설정 · 점검 파일을 한 줄도 고치지 않는다
-  const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/master'], {cwd: REPO, encoding: 'utf8'}).trim();
-  assert.match(base, /^[0-9a-f]{40}$/, 'merge-base를 구했다');
-  const diff = execFileSync('git', ['diff', '--name-only', base, '--', 'desktop/src/office-feature-branding.cjs', 'desktop/src/office-feature-homepage.cjs', 'desktop/src/solio-workflow-config.cjs', 'desktop/src/oneclick-inspector.cjs'], {cwd: REPO, encoding: 'utf8'});
-  assert.equal(diff.trim(), '', '금지 파일 수정 0줄');
+  // 숏폼은 브랜딩 · 홈페이지 기능과 워크플로 설정 · 점검 파일에 섞이지 않는다.
+  // 12-10까지는 origin/master와의 차이가 0줄인지 보았다. 그러면 다른 작업이 그 파일을 고칠 때마다 걸리고, 올라간 뒤에는 아무것도 보지 못했다
+  for (const name of ['office-feature-branding', 'office-feature-homepage', 'solio-workflow-config', 'oneclick-inspector']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(DESKTOP, 'src', name + '.cjs'), 'utf8'), /shortform|숏폼/i, name + '에는 숏폼이 없다');
+  }
 });
 
 test('정적 분리: 제품 코드는 SHIFT 채점기를 부르지 않고, 채널 이름은 데스크톱 전역 계약(synk:[a-z0-9-]+)을 따른다', () => {
@@ -2088,4 +2088,159 @@ test('R2 A4: preload는 음원 선언의 containsHumanFace · realistic null을 
   assert.deepEqual(JSON.parse(JSON.stringify(r)), {ok: true});
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1)[1].declaration)), decl);
   assert.ok(checkInput('saveAsset', {storeId: 'a'.repeat(16), kind: 'bgm', declaration: decl, requestId: 'req-00000001'}));
+});
+
+/* ════════════ 앱의 삭제 차례와 만나는 자리(솔리오 통합 합류 설계 5-1절 「자기 세대를 가진 서비스」) ════════════ */
+const GUARD = require('../src/write-guard.cjs');
+function appWipe(t, h) {
+  const {classifyPath} = require('../src/storage-roots.cjs'), {createDesktopDataWipe} = require('../src/data-wipe-desktop.cjs');
+  const key = {generation: 1, member: 'member-a'}, boxes = [];
+  GUARD.configure({classifyPath: classifyPath(h.userData, {configFingerprint: 'f'}), currentKey: () => key});
+  t.after(() => GUARD.resetForTest());
+  const wipe = createDesktopDataWipe({userData: h.userData, getWindow: () => null, readKey: () => key, sameKey: () => true, seeds: {configFingerprint: 'f'}, invalidate() {}, block() {}, republish() {},
+    dialog: {showMessageBox: async options => { boxes.push(options); return {response: 1}; }},
+    services: () => [{product: 'shortform', compartments: ['company'], timeoutMs: 15_000, notices: true, wipeVolatile: scope => h.host.wipeVolatile(scope, h.wipeTimes), wipeStored: scope => h.host.wipeStored(scope)}]});
+  return {wipe, boxes, told: () => boxes.filter(b => b.buttons.length === 1).at(-1)};
+}
+
+test('계정 화면의 지우기: 저장 중에 지워도 고객 폴더에 남은 파일을 확인한 식별값과 함께 알리고, 앱 자료는 남기지 않으며, 그 뒤의 새 일은 된다', NEED_WIN, async t => {
+  for (const scope of ['company', 'member']) {
+    const h = harness(t), app = appWipe(t, h);
+    await ready(h);
+    const v = await makeVideo(h), half = path.join(h.out, 'half.mp4');
+    const hold = pause(h.hooks, 'afterFirstCreate');
+    h.dialogs.save.push(half);
+    const exp = h.call('exportVideo', {storeId: h.storeId, runId: v.runId, version: v.version});
+    await hold.started;
+    const wiping = scope === 'member' ? app.wipe.member() : app.wipe.compartment('company');
+    await new Promise(r => setTimeout(r, 200));
+    hold.off();
+    assert.equal((await exp).ok, false);
+    const r = await wiping;
+    assert.equal(r.ok, true, JSON.stringify(r.failed));
+    assert.deepEqual(r.preserved.map(p => [p.path, p.classification]), [[half, 'confirmed_incomplete_artifact']], scope);
+    assert.ok(fs.existsSync(half), '고객 파일은 지우지 않는다');
+    assert.equal(fs.existsSync(path.join(h.userData, 'SolioShortform', 'm-' + h.hash, 'company')), false, scope);
+    await tick();
+    assert.match(app.told().detail, /저장하다 멈춘 파일이 남아 있습니다/); assert.ok(app.told().detail.includes(half));
+    await ready(h);
+    assert.equal((await makeVideo(h)).version, 1, '지운 뒤의 새 일은 막히지 않는다');
+  }
+});
+
+test('계정 화면의 지우기: 식별값을 적기 전에 잠겼어도, 저장이 상한 안에 물러나지 않아도 지금까지 만든 파일을 알린다', NEED_WIN, async t => {
+  const h = harness(t), app = appWipe(t, h);
+  await ready(h);
+  const v = await makeVideo(h), half = path.join(h.out, 'stuck.mp4');
+  const hold = pause(h.hooks, 'afterFirstCreate');
+  h.dialogs.save.push(half);
+  const exp = h.call('exportVideo', {storeId: h.storeId, runId: v.runId, version: v.version});
+  await hold.started;
+  // 저널에는 「아직 만들지 않음」으로 남은 때를 흉내 낸다(잠금이 식별값 기록을 막은 자리)
+  const file = path.join(h.storeDir(), 'runs', v.runId, 'export-journal.json');
+  fs.writeFileSync(file, JSON.stringify({...JSON.parse(fs.readFileSync(file, 'utf8')), mp4Created: false, mp4Stat: null}));
+  const r = await app.wipe.compartment('company');
+  assert.ok(r.preserved.some(p => p.path === half && p.classification === 'confirmed_incomplete_artifact'), JSON.stringify(r.preserved));
+  assert.deepEqual(r.failed, [], '앱 자료를 다 지웠다(남았으면 다음 지우기가 그 기록을 읽어 다시 알리는 것이 맞다)');
+  assert.deepEqual((await app.wipe.compartment('company')).preserved, [], '그 저장이 아직 멈춰 있어도 알린 자리를 또 내지 않는다');
+  hold.off();
+  assert.equal((await exp).ok, false);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.ok(fs.existsSync(half));
+  assert.equal(fs.existsSync(path.join(h.storeDir(), 'runs', v.runId, 'export-journal.json')), false, '늦게 끝난 저장이 저널을 되살리지 않는다');
+  assert.deepEqual((await app.wipe.compartment('company')).preserved, [], '이미 알린 자리를 다음 지우기가 또 내지 않는다');
+});
+
+test('계정 화면의 지우기: 앞선 회차가 남긴 안내는 이번에 방을 열지 않았어도 읽어 알린다. 개인 칸 지우기는 건드리지 않는다', NEED_WIN, async t => {
+  const h = harness(t);
+  await ready(h);
+  const v = await makeVideo(h), half = path.join(h.out, 'old.mp4');
+  fs.writeFileSync(half, 'half');
+  const st = fs.lstatSync(half, {bigint: true});
+  const file = path.join(h.storeDir(), 'index.json'), idx = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({...idx, unfinishedExportNotices: [{path: half, created: true, stat: {dev: String(st.dev), ino: String(st.ino)}, at: 1}]}));
+  await h.restart();
+  const app = appWipe(t, h);
+  assert.deepEqual((await app.wipe.compartment('personal')).preserved, []);
+  assert.ok(runRow(h, v.runId));
+  const r = await app.wipe.compartment('company');
+  assert.deepEqual(r.preserved.map(p => [p.path, p.classification]), [[half, 'confirmed_incomplete_artifact']]);
+  assert.equal(fs.existsSync(h.storeDir()), false);
+});
+
+test('계정 화면의 지우기: 깨진 기록은 깨졌다고 알리며 지우고, 디스크 대조가 늦어도 모은 자리는 돌려주며, 한 번 알린 자리를 다음 지우기가 또 내지 않는다', NEED_WIN, async t => {
+  const h = harness(t), app = appWipe(t, h);
+  await ready(h);
+  const half = path.join(h.out, 'late.mp4'); fs.writeFileSync(half, 'half');
+  const file = path.join(h.storeDir(), 'index.json'), idx = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({...idx, unfinishedExportNotices: [{path: half, created: true, stat: null, at: 1}]}));
+  const scope = {member: 'member-a', compartment: 'company', product: null}, {classifyCandidates} = h.host.store;
+  await h.host.wipeVolatile(scope);
+  h.host.store.classifyCandidates = () => new Promise(() => {});
+  assert.deepEqual(await h.host.wipeStored(scope, {checkMs: 50}), {preserved: [{path: half, classification: 'ownership_unconfirmed'}]});
+  h.host.store.classifyCandidates = classifyCandidates;
+  fs.writeFileSync(file, '{깨짐');
+  const r = await app.wipe.compartment('company');
+  assert.equal(r.ok, true, JSON.stringify(r.failed)); assert.deepEqual(r.unreadable, ['shortform']); assert.equal(fs.existsSync(h.storeDir()), false);
+  assert.match(app.told().detail, /깨진 기록이 있어/);
+});
+
+test('계정 화면의 지우기: 남긴 파일의 안내를 제때 다 읽지 못하면 원장을 지우지 않고 알리며, 다시 지우면 안내와 함께 지운다', NEED_WIN, async t => {
+  const h = harness(t), app = appWipe(t, h);
+  await ready(h);
+  const half = path.join(h.out, 'slow.mp4'); fs.writeFileSync(half, 'half');
+  const file = path.join(h.storeDir(), 'index.json'), idx = JSON.parse(fs.readFileSync(file, 'utf8')), st = fs.lstatSync(half, {bigint: true});
+  fs.writeFileSync(file, JSON.stringify({...idx, unfinishedExportNotices: [{path: half, created: true, stat: {dev: String(st.dev), ino: String(st.ino)}, at: 1}]}));
+  const {listStores} = h.host.store; let slow = true; h.wipeTimes = {readMs: 300};
+  h.host.store.listStores = async hash => { if (slow) await new Promise(resolve => setTimeout(resolve, 1500)); return listStores(hash); };
+  const first = await app.wipe.compartment('company');
+  assert.deepEqual(first.failed, [{product: 'shortform', code: 'NOTICES_UNREAD'}]); assert.equal(fs.existsSync(file), true);
+  slow = false; h.wipeTimes = undefined;
+  const next = await app.wipe.compartment('company');
+  assert.equal(next.ok, true, JSON.stringify(next.failed)); assert.deepEqual(next.preserved.map(p => p.path), [half]); assert.equal(fs.existsSync(h.storeDir()), false);
+});
+
+test('방의 통째 지우기: 지나간 확인 열쇠로 거절되면 잠그지 않고 돌던 저장이 끝까지 간다. 맞는 열쇠면 저장 중이던 파일을 알린다', NEED_WIN, async t => {
+  const h = harness(t), app = appWipe(t, h);
+  await ready(h);
+  const v = await makeVideo(h), s = await h.call('snapshot', {storeId: h.storeId});
+  const room = confirmToken => { const input = {scope: 'member', confirmToken, requestId: 'req-wipe' + crypto.randomUUID().slice(0, 8)}; return app.wipe.product('shortform', 'company', () => h.host.wipe(input), () => h.host.wipeReady(input)); };
+  const hold = pause(h.hooks, 'afterFirstCreate');
+  h.dialogs.save.push(path.join(h.out, 'done.mp4'));
+  const exp = h.call('exportVideo', {storeId: h.storeId, runId: v.runId, version: v.version});
+  await hold.started;
+  const target = {member: 'member-a', compartment: 'company', product: 'shortform'};
+  const refused = room('old');
+  assert.equal(GUARD.deleting(target), false);
+  assert.equal((await refused).code, 'SHORTFORM_CONFIRM_TOKEN_INVALID');
+  assert.equal(GUARD.deleting(target), false);
+  hold.off();
+  assert.equal((await exp).ok, true, '거절된 지우기는 돌던 저장을 끊지 않는다');
+  assert.equal(app.boxes.length, 0);
+  const s2 = await h.call('snapshot', {storeId: h.storeId});
+  const hold2 = pause(h.hooks, 'afterFirstCreate'), cut = path.join(h.out, 'cut.mp4');
+  h.dialogs.save.push(cut);
+  const exp2 = h.call('exportVideo', {storeId: h.storeId, runId: v.runId, version: v.version});
+  await hold2.started;
+  const wiping = room(s2.wipeTokens.member);
+  await new Promise(r => setTimeout(r, 200));
+  hold2.off();
+  assert.equal((await exp2).ok, false);
+  const r = await wiping;
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.preserved.map(p => [p.path, p.classification]), [[cut, 'confirmed_incomplete_artifact']]);
+});
+
+test('지우는 중이거나 지운 범위의 옛 일은 FFmpeg를 새로 띄우지 않는다', async t => {
+  t.after(() => GUARD.resetForTest());
+  const target = {member: 'member-a', compartment: 'company', product: 'shortform'};
+  const old = GUARD.capture({key: {generation: 1, member: 'member-a'}, product: 'shortform', compartment: 'company'});
+  let ran = 0;
+  const go = context => GUARD.run(context, () => R.runProcess(process.execPath, ['-e', '0'], {}, {onRun: () => { ran++; }}));
+  const held = GUARD.beginWipe(target);
+  const inside = GUARD.capture({key: {generation: 1, member: 'member-a'}, product: 'shortform', compartment: 'company'});
+  await assert.rejects(go(old), {code: 'SHORTFORM_WIPED'}); await assert.rejects(go(inside), {code: 'SHORTFORM_WIPED'});
+  held.unlock();
+  await assert.rejects(go(old), {code: 'SHORTFORM_WIPED'});
+  await go(GUARD.capture({key: {generation: 1, member: 'member-a'}, product: 'shortform', compartment: 'company'}));
 });

@@ -188,7 +188,7 @@ test('main measures this PC only for a signed-in member: a guest first run start
   assert.ok(warm, 'pcProfileWarm is one line');
   assert.match(warm[1], /^if\(pcProfileWarmed\|\|!pcProfile\(\)\|\|!accountStatus\(\)\?\.signedIn\)return;/, 'no timer before sign-in');
   assert.match(warm[1], /setTimeout\(\(\)=>\{if\(accountStatus\(\)\?\.signedIn\)void pcProfile\(\)\?\.refresh\(\)/, 'signed out during the wait: no measurement');
-  assert.match(main, /function publishAuthState\(state\)\{[^\n]*solioBackupSweep\(\);pcProfileWarm\(\);/, 'signing in measures once');
+  assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n  if\(accountData\)\{[^\n]*solioBackupSweep\(\);pcProfileWarm\(\);/, 'signing in measures once');
 });
 
 test('a guest never measures this PC: the settings room, measure again and the one-click drives only read the saved values (0.5.11 Fable P1)', async () => {

@@ -8,7 +8,7 @@
  */
 const path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');
-const fsSync=require('node:fs');
+const fsSync=require('./write-guard.cjs').fs;
 // 확정(잇기 · 지우기)은 동기로 한다. 시험은 io에 같은 이름의 Sync 함수를 넣어 바꾼다
 const syncOf=(io,name)=>io[name+'Sync']||fsSync[name+'Sync'];
 const ox=require('./office-ooxml.cjs');

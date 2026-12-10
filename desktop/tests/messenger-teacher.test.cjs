@@ -56,9 +56,11 @@ test('preload provides frozen teacher-only adapter and keeps events separate fro
   let bridge;const calls=[],listeners=new Map();const ipcRenderer={invoke:async(...args)=>{calls.push(args);return {ok:true};},on:(k,v)=>listeners.set(k,v),removeListener:(k,v)=>{assert.equal(listeners.get(k),v);listeners.delete(k);}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:()=>({contextBridge:{exposeInMainWorld:(_name,v)=>{bridge=v;}},ipcRenderer})});
   assert.equal(Object.isFrozen(bridge.teacher),true);assert.deepEqual(Object.keys(bridge.teacher).sort(),['accountRequest','authCancelSignIn','authSignIn','authSignOut','authStatus','getEnvironment','onAuthChanged']);
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받고, 계정 알림의 확인을 보낼 듣기 하나를 늘 걸어 둔다
+  assert.deepEqual(calls.splice(0),[['synk:auth-key']]);assert.deepEqual([...listeners.keys()],['synk:auth-changed']);
   await bridge.teacher.getEnvironment();await bridge.teacher.accountRequest('classroom',{operation:'classes'});assert.deepEqual(calls.map(row=>row[0]),['synk:teacher-environment','synk:teacher-account-request']);
   const states=[],views=[],off=bridge.teacher.onAuthChanged(state=>states.push(state)),offView=bridge.onOpenView(view=>views.push(view));
-  listeners.get('synk:teacher-auth-changed')({},'teacher-state');listeners.get('synk:open-view')({},'teaching');assert.deepEqual(states,['teacher-state']);assert.deepEqual(views,['teaching']);off();offView();assert.equal(listeners.size,0);
+  listeners.get('synk:teacher-auth-changed')({},'teacher-state');listeners.get('synk:open-view')({},'teaching');assert.deepEqual(states,['teacher-state']);assert.deepEqual(views,['teaching']);off();offView();assert.deepEqual([...listeners.keys()],['synk:auth-changed']);
   assert.throws(()=>bridge.teacher.onAuthChanged(null),/callback is required/);
 });
 test('teacher follows Platform account selection with its own verification and never copies Messenger tokens',async()=>{

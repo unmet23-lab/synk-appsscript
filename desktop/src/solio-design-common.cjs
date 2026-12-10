@@ -6,8 +6,10 @@
  * - 저장과 AI 전송 전 글은 hasSecret으로 막고, 개인 식별자(주민번호 · 계좌 · 전화 · 사설 경로)는 가린다.
  */
 const path = require('node:path');
-const fsSync = require('node:fs');
-const fsp = require('node:fs/promises');
+const fsSync = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
+const guard = require('./write-guard.cjs');
+require('./solio-motif-lock.cjs').useFs(guard); // 잠금과 원자 쓰기도 같은 쓰기 확인을 지난다
 const {createHash, randomBytes} = require('node:crypto');
 const {atomicWriteFile, ensureDirSafe, readJsonSafe: rawReadJsonSafe, withFileLock, assertNotSymlink, sha256Hex} = require('./solio-motif-lock.cjs');
 const {hasSecret: baseHasSecret, CONTROL} = require('./solio-member-file.cjs');

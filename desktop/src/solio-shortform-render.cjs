@@ -10,8 +10,9 @@
  * - 저장(exportVideo · exportBenchmarkDraft)은 solio-shortform-winlock.cjs의 부모 폴더 핸들 기준 FILE_CREATE로만 만들고,
  *   고객 폴더의 파일은 어떤 실패 · 중단 · 재시작 · 통째 삭제에서도 지우지 않는다.
  */
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
+const {trackProcess, refusal, scopeTarget, current: guardContext} = require('./write-guard.cjs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {spawn} = require('node:child_process');
@@ -267,10 +268,13 @@ function runProcess(file, args, {cwd, timeoutMs = RENDER_MS, signal = null, scop
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(fail(signal.reason?.code || 'SHORTFORM_CANCELLED')); return; }
     if (typeof onRun === 'function') { try { onRun(file, [...args]); } catch { /* 관찰용 */ } } // 시험 · 진단: 실제로 실행하는 전체 인자(-nostdin 포함)
+    // 지운 범위의 옛 일이 다음 단계의 FFmpeg를 새로 띄우지 않게 띄우기 직전에 본다
+    if (refusal(scopeTarget(guardContext())) === 'DATA_DELETING') { reject(fail('SHORTFORM_WIPED')); return; }
     let child;
     try { child = spawn(file, args, {cwd, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32'}); }
     catch { reject(fail('SHORTFORM_FFMPEG_MISSING')); return; }
     procs.set(child, scope);
+    trackProcess(child, null, killTree);
     let out = Buffer.alloc(0), err = Buffer.alloc(0), done = false, why = null;
     child.stdout.on('data', d => { if (out.length < maxBytes) out = Buffer.concat([out, d.subarray(0, maxBytes - out.length)]); });
     child.stderr.on('data', d => { err = appendTail(err, d, maxBytes); });
@@ -948,6 +952,25 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
   /* 지금 부팅에서 잠금을 쥔 실행의 staging 저널은 살아 있는 내보내기다 */
   const liveJournal = ctx => (runId, j) => j?.bootId === store.bootId && exportLocks.has(keyOf(ctx, runId));
 
+  /* 지우기가 끼어든 저장이 고객 폴더에 남긴 파일. 지우는 동안에는 저널을 쓸 수 없으므로(쓰기 확인) 식별값을 메모리에 들고 있다가 지우기에 넘긴다 */
+  const exporting = new Set(); // 진행 중인 저장 {hash, storeId, list()}
+  const cutExports = []; // 지우기가 끼어들어 끝난 저장 {hash, storeId, list}
+  /* 지우기가 이 저장에 끼어들었는가. 공용 삭제는 숏폼의 지움 세대보다 잠금을 먼저 건다 */
+  const wipedNow = ctx => !store.epochCurrent(ctx.tok) || refusal(scopeTarget(guardContext())) === 'DATA_DELETING';
+  const beginExport = (ctx, list) => {
+    const row = {hash: ctx.hash, storeId: ctx.storeId, list, given: new Set()}; // given: 앞선 지우기가 이미 알린 자리
+    exporting.add(row);
+    return {cut: () => { if (!exporting.delete(row)) return; const left = list().filter(c => !row.given.has(c.path)); if (left.length) cutExports.push({...row, list: left}); }, end: () => exporting.delete(row)};
+  };
+  /* 그 범위에서 남긴 파일 후보. 끝난 것은 한 번 내주면 놓고(keep이면 들고 있고), 아직 도는 것은 지금까지 만든 것만 낸다 */
+  function takeExports(hash, storeId = null, {keep = false} = {}) {
+    const mine = row => row.hash === hash && (!storeId || row.storeId === storeId);
+    const out = [];
+    for (let i = cutExports.length - 1; i >= 0; i--) if (mine(cutExports[i])) out.push(...(keep ? cutExports[i] : cutExports.splice(i, 1)[0]).list);
+    for (const row of exporting) if (mine(row)) for (const c of row.list()) { if (row.given.has(c.path)) continue; out.push(c); if (!keep && c.created === true) row.given.add(c.path); }
+    return out.filter(c => c.created === true);
+  }
+
   /* ── 영상 저장(①→②→③→④→⑤) ── */
   async function exportVideo(ctx, {runId, version}) {
     // ① 권한 · 판본 · 표시 기록 해시 · 플랫폼 선검사(교체 도중 멈춘 판본 파일은 먼저 되살린다)
@@ -1024,16 +1047,17 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
     const writeCreatedJournal = () => inLine(ctx, () => store.writeAtomic(runSegs, 'export-journal.json', JSON.stringify(journal), guardLogin(ctx)));
     /* 1번째 파일을 만든 뒤의 모든 실패: 통째 삭제가 끼어들었으면 무엇보다 먼저 저널을 남기기로 정한다 */
     const incomplete = async why => {
-      if (!store.epochCurrent(ctx.tok)) keepJournal = true;
+      if (wipedNow(ctx)) keepJournal = true;
       await closeAll();
       // 핸들을 닫는 동안 통째 삭제가 시작됐을 수 있으니 다시 본다
-      if (!store.epochCurrent(ctx.tok)) keepJournal = true;
-      if (!keepJournal) await dropInternal();
+      if (wipedNow(ctx)) keepJournal = true;
+      if (keepJournal) held.cut(); else await dropInternal();
       // 이번 시도가 실제로 만든 파일만 안내한다(같은 이름의 남의 파일은 건드리지도 안내하지도 않는다)
       const preserved = await store.classifyCandidates(store.journalCandidates(journal).filter(c => c.created));
       return {ok: false, code: 'EXPORT_INCOMPLETE', reason: why, preserved, retryNames: {video: leafMp4.replace(/\.mp4$/, '-다시저장.mp4')}};
     };
     const stillLive = () => (live(ctx) ? null : (ctx.alive() ? 'SHORTFORM_WIPED' : 'AUTH_CHANGED'));
+    const held = beginExport(ctx, () => (journal?.phase === 'committed' ? [] : store.journalCandidates(journal)));
     try {
       if (parent.reparse || !store.checkExportDir(finalDir)) { await closeAll(); return {ok: false, code: 'FORBIDDEN_EXPORT_DESTINATION'}; }
       for (const p of [mp4Path, manifestPath]) {
@@ -1120,6 +1144,7 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       return {ok: true, runId, version, saved: {video: leafMp4, manifest: leafManifest, folder: path.basename(finalDir)}, mp4Sha256: staged.mp4Sha256, manifestSha256: staged.manifestSha256};
     } finally {
       await closeAll();
+      held.end();
     }
   }
 
@@ -1143,6 +1168,7 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
     await recheck(ctx);
     const release = store.beginMutation(ctx.hash, ctx.storeId, 'draft-write');
     const {handles, closeAll} = handleCloser(winlock);
+    let held = null;
     try {
       const leaf = path.basename(chosen);
       if (!validLeaf(leaf)) return {ok: false, code: 'FORBIDDEN_EXPORT_DESTINATION'};
@@ -1166,11 +1192,14 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       });
       if (!created.ok) return {ok: false, code: created.code === 'EEXIST' ? 'EXPORT_TARGET_EXISTS' : 'EXPORT_IO_ERROR'};
       handles.push(created.handle);
-      // 핸들이 열린 동안 식별값(dev, ino)을 바로 적어 둔다
+      // 만든 순간 자리부터 올린다. 식별값(dev, ino)을 읽는 사이 지우기가 끝나도 그 결과가 이 파일을 안다
+      let stat = null;
+      held = beginExport(ctx, () => [{path: draftPath, created: true, stat}]);
       const st = await winlock.fstat(created.handle);
-      const stat = st.ok ? {dev: st.dev, ino: st.ino} : null;
+      stat = st.ok ? {dev: st.dev, ino: st.ino} : null;
       const incomplete = async why => {
         await closeAll();
+        if (wipedNow(ctx)) held.cut();
         const preserved = await store.classifyCandidates([{path: draftPath, created: true, stat}]);
         return {ok: false, code: 'EXPORT_INCOMPLETE', reason: why, preserved, retryNames: {draft: leaf.replace(/(\.json)?$/i, '-다시저장.json')}};
       };
@@ -1184,11 +1213,11 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       if (!r.ok || r.sha256 !== sha256(bytes)) return incomplete('HASH');
       await closeAll();
       return {ok: true, runId, draft, saved: {draft: leaf}};
-    } finally { await closeAll(); release(); }
+    } finally { await closeAll(); held?.end(); release(); }
   }
 
   return {render, reviseText, confirmPlatformAiDisclosure, cancel, cancelByAsset, killScope, exportVideo, exportBenchmarkDraft, draftOf, lockedRunsOf, liveJournal,
-    recoverStaleRuns, isActive, exportLocks, isBusy: () => !!busy, controllers};
+    recoverStaleRuns, isActive, exportLocks, takeExports, isBusy: () => !!busy, controllers};
 }
 
 module.exports = {createFfmpeg, runProcess, appendTail, composeVideo, reencodeImage, probeDuration, probeVideo, inspectC2pa, disclosureOf, isFaststart, topBoxes, parseLoudnorm, fileSha, dirBytes,

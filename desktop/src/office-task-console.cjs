@@ -36,9 +36,11 @@ async function consoleHost(ticketPath) {
     } else if (received.includes('stop\n')) end();
   });
 }
-async function openTaskConsole({file,args,cwd,env,base,nodeExe,signal}) {
+async function openTaskConsole({file,args,cwd,env,base,nodeExe,mark='',signal}) {
   if (signal?.aborted) throw fail('CANCELLED');
-  const dir=await fs.mkdtemp(path.join(base,'console-'));
+  // 이 파일은 따로 뜨는 콘솔 과정도 읽는다. 쓰기 확인은 앱 안에서 도는 이 함수에서만 부른다
+  const {fsp:files,trackProcess}=require('./write-guard.cjs');
+  const dir=await files.mkdtemp(path.join(base,'console-'+mark));
   const ticket=path.join(dir,'start.json'), secret=randomBytes(32).toString('hex');
   const pipe='\\\\.\\pipe\\solio-office-'+randomUUID();
   let socket=null, native=null, settle, finished=false;
@@ -71,7 +73,7 @@ async function openTaskConsole({file,args,cwd,env,base,nodeExe,signal}) {
   }
   try {
     await new Promise((ok,no)=>{server.once('error',no);server.listen(pipe,ok);});
-    await fs.writeFile(ticket,JSON.stringify({file,args,cwd,pipe,secret}),{flag:'wx',mode:0o600});
+    await files.writeFile(ticket,JSON.stringify({file,args,cwd,pipe,secret}),{flag:'wx',mode:0o600});
     if(signal?.aborted) throw fail('CANCELLED');
     const runtime=createSubscriptionRuntime({platform:'win32',env,spawn,now:Date.now,home:require('node:os').homedir()});
     native=await runtime.openWindowsConsole(nodeExe,[__filename,ticket],{cwd,wait:true,extraEnv:env});
@@ -79,6 +81,7 @@ async function openTaskConsole({file,args,cwd,env,base,nodeExe,signal}) {
     signal?.addEventListener('abort',stop,{once:true});
     if(signal?.aborted) stop();
     native.child.once('close',cleanup);
+    trackProcess(native.child,null,stop);
     if(native.child.exitCode!==null || native.child.signalCode!==null) cleanup();
     function focus(){
       if(finished || !native || native.child.exitCode!==null) return Promise.resolve(false);

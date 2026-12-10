@@ -301,9 +301,11 @@ test('disposing aborts a pending transfer and prevents late UI writes or a ready
 test('updater preload exposes fixed no-argument IPC only and a removable status subscription',()=>{
   let api;const calls=[],listeners=new Map();const ipcRenderer={invoke:(...args)=>{calls.push(args);return Promise.resolve({ok:true});},on:(name,fn)=>listeners.set(name,fn),removeListener:(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name);}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{require:name=>{assert.equal(name,'electron');return {contextBridge:{exposeInMainWorld:(_name,value)=>{api=value;}},ipcRenderer};}});
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0),[['synk:auth-key']]);
   for(const method of ['updateStatus','checkForUpdate','downloadUpdate','installUpdate'])api[method]('https://evil.test/','C:\\arbitrary.exe');
   assert.deepEqual(calls,[['synk:update-status'],['synk:check-for-update'],['synk:download-update'],['synk:install-update']]);
-  let observed;const stop=api.onUpdateChanged(value=>{observed=value;});listeners.get('synk:update-changed')({}, {state:'ready'});assert.equal(observed.state,'ready');stop();assert.equal(listeners.size,0);
+  let observed;const stop=api.onUpdateChanged(value=>{observed=value;});listeners.get('synk:update-changed')({}, {state:'ready'});assert.equal(observed.state,'ready');stop();assert.deepEqual([...listeners.keys()],['synk:auth-changed']);
 });
 test('main updater is platform-packaged only, uses existing trusted sender checks, and installs only after will-quit',()=>{
   const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');
@@ -392,7 +394,7 @@ test('a curtain handle that throws while the last window closes still hands the 
   const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8').replace(/\r\n/g,'\n');
   const found=main.match(/app\.on\('will-quit',event=>\{\n[\s\S]*?\n\}\);\n/);assert.ok(found,'will-quit handler moved');
   const handlers={},calls=[];
-  const context={app:{on:(name,fn)=>{handlers[name]=fn;},quit:()=>calls.push('quit')},curtain:{closing(){throw Error('synthetic closing');}},ideaOffice:null,ideaClosing:null,
+  const context={app:{on:(name,fn)=>{handlers[name]=fn;},quit:()=>calls.push('quit')},curtain:{closing(){throw Error('synthetic closing');}},quitSequence:{hold:()=>false,reset(){}},
     platformUpdate:{needsInstallHandoff:()=>calls.filter(c=>c==='complete').length===0,isBusy:()=>false,waitForIdle:async()=>{},completeInstall:async()=>{calls.push('complete');return {ok:true};}},Promise};
   vm.createContext(context);vm.runInContext(found[0],context);
   let prevented=false;handlers['will-quit']({preventDefault(){prevented=true;}});
@@ -401,7 +403,7 @@ test('a curtain handle that throws while the last window closes still hands the 
   // 넘길 업데이트가 없으면 끝내기를 붙잡지 않고 설치기도 열지 않는다(정리만 하고 그대로 끝난다)
   const idle={};for(const name of ['startupGate','startupWindow','companyEntry','companyDestinations','pulseApp','workspaceApp','workspaceFollower','workspaceAuth','workspaceTeacher','careNotifications','desktopPreferences','unbindTeacher','teacherService','suiteFollower','suitePublisher','auth','installations','connectionRecovery','trayAppsTick','trayAppsTimer','hiddenAuthRetry'])idle[name]=null;
   const idleHandlers={},idleCalls=[];
-  Object.assign(idle,{app:{on:(name,fn)=>{idleHandlers[name]=fn;},quit:()=>idleCalls.push('quit')},curtain:null,ideaOffice:null,ideaClosing:null,
+  Object.assign(idle,{app:{on:(name,fn)=>{idleHandlers[name]=fn;},quit:()=>idleCalls.push('quit')},curtain:null,quitSequence:{hold:()=>false,reset(){}},
     platformUpdate:{needsInstallHandoff:()=>false,isBusy:()=>false,waitForIdle:async()=>{},completeInstall:async()=>{idleCalls.push('complete');return {ok:true};},dispose:()=>{}},Promise});
   vm.createContext(idle);vm.runInContext(found[0],idle);
   let idlePrevented=false;idleHandlers['will-quit']({preventDefault(){idlePrevented=true;}});

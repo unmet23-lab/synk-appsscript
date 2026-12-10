@@ -64,9 +64,12 @@ test('product IPC refuses sibling windows, child frames and cross-product docume
     frame.url='http://127.0.0.1:4293/';assert.throws(()=>assertProductSender(event,window,id),/UNTRUSTED_SENDER/);
   }
 });
-function preload(file){let bridge,name;const calls=[];vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../src',file),'utf8'),{require:module=>{assert.equal(module,'electron');return {contextBridge:{exposeInMainWorld:(n,v)=>{name=n;bridge=v;}},ipcRenderer:{invoke:async(...args)=>{calls.push(args);return {ok:true};}}};}});return {bridge,name,calls};}
+function preload(file){let bridge,name;const calls=[];vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../src',file),'utf8'),{require:module=>{assert.equal(module,'electron');return {contextBridge:{exposeInMainWorld:(n,v)=>{name=n;bridge=v;}},ipcRenderer:{on(){},invoke:async(...args)=>{calls.push(args);return {ok:true};}}};}});return {bridge,name,calls};}
 test('platform preload only forwards fixed products and rejects retired SHIFT',async()=>{
-  const p=preload('preload.cjs');assert.equal(p.name,'synkDesktop');await p.bridge.openProductPreview('path');await p.bridge.openProductPreview('care');await p.bridge.openProductPreview('fortune');
+  const p=preload('preload.cjs');assert.equal(p.name,'synkDesktop');
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(p.calls.splice(0),[['synk:auth-key']]);
+  await p.bridge.openProductPreview('path');await p.bridge.openProductPreview('care');await p.bridge.openProductPreview('fortune');
   for(const id of ['shift','studio','../main.cjs','teacher','https://evil.invalid/',{id:'path'}])assert.equal((await p.bridge.openProductPreview(id)).code,'UNKNOWN_PREVIEW');
   assert.deepEqual(p.calls,[['synk:product-preview','path'],['synk:product-preview','care'],['synk:product-preview','fortune']]);
 });

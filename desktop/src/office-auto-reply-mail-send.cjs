@@ -25,8 +25,8 @@
  * - 401(MAIL_RECONNECT)의 답에는 볼트가 실제로 그 연결을 다시 연결 필요로 적었는지(reconnectMarked)와 그 연결의 주소(fromAddress) · 연결 시각(connectedAt)을 함께 싣는다(3차 P2-1, 4차 P2-1).
  * - 로그인이 바뀌면 진행 중인 동의와 발송을 바로 멈춘다(AUTH_CHANGED).
  */
-const fs = require('node:fs/promises');
-const fsSync = require('node:fs');
+const fs = require('./write-guard.cjs').fsp;
+const fsSync = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const os = require('node:os');
 const {randomUUID} = require('node:crypto');

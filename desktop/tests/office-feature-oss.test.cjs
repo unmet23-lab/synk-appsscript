@@ -277,6 +277,8 @@ test('preload: 정한 동작과 칸만 건너간다. 꼴이 어긋난 id, 401자
   const sent = [];
   const electron = { contextBridge: { exposeInMainWorld: (name, value) => { if (name === 'synkDesktop') api = value; } }, ipcRenderer: { invoke: (...x) => { sent.push(x); return Promise.resolve({ ok: true }); }, on() {}, removeListener() {}, send() {} } };
   vm.runInNewContext(await fs.readFile(path.join(__dirname, '../src/preload.cjs'), 'utf8'), { require: name => { assert.equal(name, 'electron'); return electron; } });
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(sent.splice(0), [['synk:auth-key']]);
   const fa = api.office.featureAction;
   await fa('oss', 'dev001', 'scan', { provider: 'claude', confirm: true });
   await fa('oss', 'dev001', 'about-save', { work: 'a', make: 'b', tools: 'c' });

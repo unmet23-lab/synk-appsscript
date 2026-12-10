@@ -4,8 +4,8 @@
 // - 파일 자리는 회원 번호의 SHA-256이라 폴더 이름에 회원 번호가 드러나지 않고, 다른 회원의 파일과 섞이지 않는다.
 // - 쓰기는 같은 폴더의 임시 파일에 쓰고 rename으로 바꿔 넣는다. 로그인 묶음 확인과 이름 바꾸기 사이에 기다림이 없고, 실패하면 임시 파일을 지운다.
 // - 폴더와 파일이 심볼릭 링크 · 정션 · 하드 링크면 읽지도 쓰지도 않는다.
-const fs = require('node:fs');
-const fsp = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fs;
+const fsp = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const crypto = require('node:crypto');
 

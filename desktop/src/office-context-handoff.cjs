@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs/promises');
+const fs = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { threadId } = require('node:worker_threads');

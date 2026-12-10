@@ -1052,9 +1052,9 @@ test('main registers the scheme, makes the service lazily for the platform clien
   assert.match(main, /workflowBoardService=createWorkflowBoard\(\{packaged,/);
   assert.match(main, /'synk:workflow-board-status':\(\)=>workflowBoardCall\(/);
   assert.match(main, /'synk:workflow-board-place':input=>workflowBoardCall\(/);
-  assert.match(main, /function publishAuthState\(state\)\{[^\n]*pcProfileWarm\(\);workflowBoardSweep\(\);/);
+  assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n[^\n]*pcProfileWarm\(\);workflowBoardSweep\(\);/);
   assert.match(main, /function workflowBoardSweep\(\)\{try\{workflowBoardDoorService\?\.accountChanged\(officeAccountOf\(accountStatus\(\)\)\);\}catch\{\}\}/);
-  assert.match(main, /app\.on\('before-quit',\(\)=>\{try\{workflowBoardDoorService\?\.dispose\(\);\}catch\{\}\}\);/);
+  assert.match(main, /step\('workflow-board',3,workflowBoardDoorService,service=>\{workflowBoardDoorService=null;return service\.dispose\(\);\}\)/);
   assert.match(main, /if\(isPlatform\)workflowBoardDoorService\?\.windowChanged\(\);/);
   assert.match(main, /preload:path\.join\(__dirname,'workflow-board-preload\.cjs'\)/);
   const preloadSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');

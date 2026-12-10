@@ -1088,6 +1088,8 @@ test('the preload bridge is frozen, uses fixed channels, and lets only checked v
   let bridge;
   const calls = [];
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8'), { require: () => ({ contextBridge: { exposeInMainWorld: (_n, v) => { bridge = v; } }, ipcRenderer: { invoke: async (...a) => { calls.push(a); return { ok: true }; }, on() {}, removeListener() {}, send() {} } }), process: { argv: [] } });
+  // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
+  assert.deepEqual(calls.splice(0), [['synk:auth-key']]);
   const api = bridge.rsiHealth;
   assert.ok(Object.isFrozen(api));
   assert.deepEqual(Object.keys(api).sort(), ['decide', 'refresh', 'revert', 'setPaused', 'snapshot']);
