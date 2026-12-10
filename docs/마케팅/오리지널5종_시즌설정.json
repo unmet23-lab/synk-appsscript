@@ -1,0 +1,43 @@
+{
+  "schema": "synk-orig5-season-config/v1",
+  "workspaceOrigin": "https://workspace.synk.im",
+  "workspaceChannels": {
+    "pulse-youtube": "7e9743dc-9ee7-4886-8066-effc445e0987",
+    "lab-nz-youtube": "f249263e-eb6b-4bc3-8f29-486b24982444",
+    "pulse-instagram": "228c0efd-bdeb-4e6c-bab4-9a848a21db76",
+    "pulse-tiktok": "af25fbb8-4628-4a66-95c3-68fd1e784402"
+  },
+  "workspaceUnlinkedChannels": {
+    "pulse-x": "workspace.synk.im에 @synk_pulse X 채널이 아직 연동되지 않아 성과 자동 등록에서 제외"
+  },
+  "seasons": {
+    "1": {
+      "en": {
+        "account": "pulse-youtube",
+        "channelId": "UCvCOJtdC-JgotRgAsbdNFBg",
+        "handle": "@synkpulse",
+        "playlistTitle": "SYNK Original 5 | Season 1",
+        "playlistId": "PLdG-QZFLYrW8",
+        "playlistUrl": "https://www.youtube.com/playlist?list=PLdG-QZFLYrW8",
+        "pinnedComment": "Meet all five workshop characters and watch Season 1 in our official Casting Book: https://synk.im/en/pulse/casting/#character"
+      },
+      "kr": {
+        "account": "lab-nz-youtube",
+        "channelId": "UCN0hYfLSOCuaIc_f0QW2Iww",
+        "handle": "@synkoriginals",
+        "playlistTitle": "SYNK 오리지널 5종 시즌 1",
+        "playlistId": "PLVIEjHEO8twM",
+        "playlistUrl": "https://www.youtube.com/playlist?list=PLVIEjHEO8twM",
+        "pinnedComment": "다섯 공방 친구들의 이야기는 공식 캐스팅북에서 이어집니다: https://synk.im/pulse/casting/#character"
+      },
+      "episodes": [
+        { "code": "EP01", "folder": "ORIG5_에스프레소머신_EP01_20261210", "leads": ["비토"] },
+        { "code": "EP02", "folder": "ORIG5_비토매뉴얼패스_EP02_20261210", "leads": ["비토", "솔리오"] },
+        { "code": "EP03", "folder": "ORIG5_오후4시노야_EP03_20261210", "leads": ["노야", "유주"] },
+        { "code": "EP04", "folder": "ORIG5_솔리오비밀폴더_EP04_20261209", "leads": ["솔리오", "몽글"] },
+        { "code": "EP05", "folder": "ORIG5_몽글매운라면_EP05_20261210", "leads": ["몽글", "유주"] },
+        { "code": "EP06", "folder": "ORIG5_밤11시유주_파일럿_20261209", "leads": ["유주", "전원"] }
+      ]
+    }
+  }
+}
