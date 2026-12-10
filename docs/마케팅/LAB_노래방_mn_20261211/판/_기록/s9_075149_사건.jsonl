@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"01a26227-dea9-77f3-b2c0-a7f3f3723909"}
+{"type":"turn.started"}
+{"type":"error","message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:40 AM."}
+{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:40 AM."}}
+{"type":"thread.started","thread_id":"01a26227-ef67-7210-9aeb-d2edd293dfd7"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the imagegen skill to create one vertical karaoke panel, matching Ian and Harin’s references.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Ian and Harin kneel eagerly, offering tambourines toward the camera in the cozy felt karaoke room."}}
+{"type":"turn.completed","usage":{"input_tokens":96371,"cached_input_tokens":72448,"cache_write_input_tokens":0,"output_tokens":1474,"reasoning_output_tokens":142}}

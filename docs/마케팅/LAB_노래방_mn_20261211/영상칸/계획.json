@@ -1,0 +1,134 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "한 곡 더",
+      "한글": "한 곡 더!",
+      "읽기": "хан гог до!",
+      "뜻": "Дахиад нэг дуу!",
+      "초": 2.5,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "예약했어",
+      "한글": "예약했어?",
+      "읽기": "еяк хэссо?",
+      "뜻": "Дуугаа захиалсан уу?",
+      "초": 2.7,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "i3"
+      ]
+    },
+    {
+      "말": "서비스 들어왔다",
+      "한글": "서비스 들어왔다!",
+      "읽기": "сөбису дыроватта!",
+      "뜻": "Үнэгүй цаг нэмэгдлээ!",
+      "초": 3.7,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "h5"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "shaking her felt tambourine high above her head"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "Mongle bounces up and down on the cushion three times"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "he slides the chunky grey karaoke remote across the low table"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "presses down hard on the big round button of the grey remote"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "the smiling owner raises a big thumbs-up and nods"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "slowly stretches its whole dome taller and taller"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "the bottom of its dome bounces down on the grey remote at the table edge three times"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "plain coloured felt confetti squares tumble slowly down through the air"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "thrust their tambourines toward the camera together"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "both freeze, staring down at the remote panel with mouths falling open"
+  }
+}

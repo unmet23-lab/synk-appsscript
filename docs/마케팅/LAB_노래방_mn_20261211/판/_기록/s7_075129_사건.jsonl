@@ -1,0 +1,10 @@
+{"type":"thread.started","thread_id":"01a26227-906b-7fb1-ab3c-02aec0771c06"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 스킬을 적용해, 몽글이 입 없이 노래하며 밑단으로 리모컨을 누르는 장면을 한 장 만들겠습니다.\n"}}
+{"type":"error","message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:40 AM."}
+{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:40 AM."}}
+{"type":"thread.started","thread_id":"01a26227-ef77-7b53-a7dc-9b03a89c71a0"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’m using the imagegen skill to create one felt-diorama panel from your four references.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle secretly presses the karaoke remote with its hem while Ian and Harin freeze with their tambourines."}}
+{"type":"turn.completed","usage":{"input_tokens":226529,"cached_input_tokens":190208,"cache_write_input_tokens":0,"output_tokens":2065,"reasoning_output_tokens":322}}

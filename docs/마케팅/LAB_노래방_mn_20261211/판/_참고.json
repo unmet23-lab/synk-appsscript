@@ -1,0 +1,54 @@
+{
+ "s8": [
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_말로해_20261208/판/ian_root_074809.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_선물받을때_mn_20261208/판/harin_root_080927.png"
+ ],
+ "s1": [
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_말로해_20261208/판/ian_root_074809.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_선물받을때_mn_20261208/판/harin_root_080927.png",
+  "@s8"
+ ],
+ "s2": [
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "@s8"
+ ],
+ "s3": [
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_말로해_20261208/판/ian_root_074809.png",
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "@s8"
+ ],
+ "s4": [
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "@s8"
+ ],
+ "s5": [
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_말로해_20261208/판/ian_root_074809.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_선물받을때_mn_20261208/판/harin_root_080927.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_맛있을때_mn_20261207/판/owner_root_150931.png",
+  "@s8"
+ ],
+ "s6": [
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_선물받을때_mn_20261208/판/harin_root_080927.png",
+  "@s8"
+ ],
+ "s7": [
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_말로해_20261208/판/ian_root_074809.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_선물받을때_mn_20261208/판/harin_root_080927.png",
+  "@s8"
+ ],
+ "s9": [
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_말로해_20261208/판/ian_root_074809.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_선물받을때_mn_20261208/판/harin_root_080927.png",
+  "@s8"
+ ],
+ "s10": [
+  "docs/캐릭터/정본_4K/몽글_본체.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_말로해_20261208/판/ian_root_074809.png",
+  "C:/Users/q1212/Documents/SYNK-appsscript/docs/마케팅/LAB_선물받을때_mn_20261208/판/harin_root_080927.png",
+  "@s8"
+ ]
+}

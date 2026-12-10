@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "한 곡 더!",
+ "dur": 0.997,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.04,
+   "end": 0.202
+  },
+  {
+   "text": "곡",
+   "start": 0.263,
+   "end": 0.445
+  },
+  {
+   "text": "더!",
+   "start": 0.526,
+   "end": 0.997
+  }
+ ],
+ "source": {
+  "key": "7029d13e0304ff66881e47b0b4a87b35",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1211,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "노래방이 처음인 외국인 학생이 친구를 따라 신이 나서 통통 튀며 똑같이 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 470
+ }
+}

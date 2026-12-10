@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "i3",
+ "text": "예약했어?",
+ "dur": 0.75,
+ "words": [
+  {
+   "text": "예약했어?",
+   "start": 0.04,
+   "end": 0.75
+  }
+ ],
+ "source": {
+  "key": "295d1ea83989c006d397f0aa007457c2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 3211,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "노래방에서 친구가 리모컨을 밀어 주며 다음에 부를 노래를 넣었냐고 다정하게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 216
+ }
+}

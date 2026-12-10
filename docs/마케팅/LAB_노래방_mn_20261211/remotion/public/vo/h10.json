@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "h10",
+ "text": "…다 예약했어?!",
+ "dur": 0.846,
+ "words": [
+  {
+   "text": "…다",
+   "start": 0.02,
+   "end": 0.121
+  },
+  {
+   "text": "예약했어?!",
+   "start": 0.203,
+   "end": 0.846
+  }
+ ],
+ "source": {
+  "key": "426fd45e6ff13236c2907f9d50a96429",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 2315,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "자기 노래를 넣으려고 리모컨을 봤더니 예약 목록이 친구 노래 열두 곡으로 꽉 차 있어 어이없어 놀란다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

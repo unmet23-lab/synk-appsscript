@@ -1,0 +1,120 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_62e8f21e979b3860fe2f6a24",
+  "name": "혜리"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 2211,
+  "lufs": -16
+ },
+ "made": "2026-12-10T22:51:07.188Z",
+ "lines": [
+  {
+   "id": "h1",
+   "text": "한 곡 더!",
+   "dur": 0.725,
+   "syllablesPerSec": 4.14,
+   "src": "h1.wav",
+   "key": "63132c1d3f7837634c415bdde40134ed",
+   "words": 3
+  },
+  {
+   "id": "m2",
+   "text": "한 곡 더!",
+   "dur": 0.997,
+   "syllablesPerSec": 3.01,
+   "src": "m2.wav",
+   "key": "7029d13e0304ff66881e47b0b4a87b35",
+   "words": 3
+  },
+  {
+   "id": "i3",
+   "text": "예약했어?",
+   "dur": 0.75,
+   "syllablesPerSec": 5.33,
+   "src": "i3.wav",
+   "key": "295d1ea83989c006d397f0aa007457c2",
+   "words": 1
+  },
+  {
+   "id": "m4",
+   "text": "예약했어요!",
+   "dur": 0.986,
+   "syllablesPerSec": 5.07,
+   "src": "m4.wav",
+   "key": "0966a2a5c4fb8bd964cbe30ccce0c189",
+   "words": 1
+  },
+  {
+   "id": "h5",
+   "text": "서비스 들어왔다!",
+   "dur": 1.024,
+   "syllablesPerSec": 6.84,
+   "src": "h5.wav",
+   "key": "d3b65dcd7130145fd92929d060e9ade4",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "아아아아아아아~ 아아아아아아아아~",
+   "dur": 3.657,
+   "syllablesPerSec": 4.1,
+   "src": "m6.wav",
+   "key": "6799f1b63e415be18b70d06443690489",
+   "words": 2
+  },
+  {
+   "id": "i8",
+   "text": "백 점?!",
+   "dur": 0.626,
+   "syllablesPerSec": 3.19,
+   "src": "i8.wav",
+   "key": "07d88365759b989b42c1dc6c4dc6ad24",
+   "words": 2
+  },
+  {
+   "id": "h8",
+   "text": "백 점?!",
+   "dur": 0.508,
+   "syllablesPerSec": 3.94,
+   "src": "h8.wav",
+   "key": "d917c77e6bbe08ab481cae18279f5954",
+   "words": 2
+  },
+  {
+   "id": "i9",
+   "text": "한 곡 더!",
+   "dur": 0.862,
+   "syllablesPerSec": 3.48,
+   "src": "i9.wav",
+   "key": "0e0e8414e2910456b158fc6b0886982e",
+   "words": 3
+  },
+  {
+   "id": "h9",
+   "text": "한 곡 더!",
+   "dur": 0.636,
+   "syllablesPerSec": 4.72,
+   "src": "h9.wav",
+   "key": "799792a16482ea597988c7579a884588",
+   "words": 3
+  },
+  {
+   "id": "h10",
+   "text": "…다 예약했어?!",
+   "dur": 0.846,
+   "syllablesPerSec": 5.91,
+   "src": "h10.wav",
+   "key": "426fd45e6ff13236c2907f9d50a96429",
+   "words": 2
+  }
+ ]
+}

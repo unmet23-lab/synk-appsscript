@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "h9",
+ "text": "한 곡 더!",
+ "dur": 0.636,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.02,
+   "end": 0.082
+  },
+  {
+   "text": "곡",
+   "start": 0.184,
+   "end": 0.245
+  },
+  {
+   "text": "더!",
+   "start": 0.716,
+   "end": 0.636
+  }
+ ],
+ "source": {
+  "key": "799792a16482ea597988c7579a884588",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 2214,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "감동한 친구가 탬버린을 내밀며 이번에는 외국인 친구에게 한 곡 더 부르라고 간절하게 조른다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 483
+ }
+}

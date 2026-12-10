@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "h5",
+ "text": "서비스 들어왔다!",
+ "dur": 1.024,
+ "words": [
+  {
+   "text": "서비스",
+   "start": 0.03,
+   "end": 0.356
+  },
+  {
+   "text": "들어왔다!",
+   "start": 0.437,
+   "end": 1.024
+  }
+ ],
+ "source": {
+  "key": "d3b65dcd7130145fd92929d060e9ade4",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2312,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "노래방 남은 시간이 거의 끝나 갈 때 사장님이 덤으로 시간을 넣어 주자 친구가 신나서 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 485
+ }
+}

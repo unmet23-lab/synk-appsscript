@@ -1,0 +1,10 @@
+{"type":"thread.started","thread_id":"01a26227-4227-76e3-a822-c7b69a19bbff"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"몽글이 길게 늘어진 몸으로 노래에 몰입한 장면을, 참고 이미지의 펠트 질감과 노래방 분위기에 맞춰 한 장 만들겠습니다.\n"}}
+{"type":"error","message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:40 AM."}
+{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:40 AM."}}
+{"type":"thread.started","thread_id":"01a26229-0553-7a42-bca3-9206bf316c57"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama panel with Mongle’s calm singing pose and Harin’s hand gently nudging the mic stand.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle sways with eyes closed under a warm spotlight as Harin gently nudges the felt microphone stand closer."}}
+{"type":"turn.completed","usage":{"input_tokens":72694,"cached_input_tokens":52608,"cache_write_input_tokens":0,"output_tokens":1049,"reasoning_output_tokens":0}}

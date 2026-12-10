@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "i9",
+ "text": "한 곡 더!",
+ "dur": 0.862,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.03,
+   "end": 0.152
+  },
+  {
+   "text": "곡",
+   "start": 0.213,
+   "end": 0.356
+  },
+  {
+   "text": "더!",
+   "start": 0.417,
+   "end": 0.862
+  }
+ ],
+ "source": {
+  "key": "0e0e8414e2910456b158fc6b0886982e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3213,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "감동한 친구가 탬버린을 내밀며 이번에는 외국인 친구에게 한 곡 더 부르라고 간절하게 조른다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 198
+ }
+}

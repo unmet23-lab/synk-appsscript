@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "h1",
+ "text": "한 곡 더!",
+ "dur": 0.725,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.02,
+   "end": 0.142
+  },
+  {
+   "text": "곡",
+   "start": 0.203,
+   "end": 0.346
+  },
+  {
+   "text": "더!",
+   "start": 0.407,
+   "end": 0.725
+  }
+ ],
+ "source": {
+  "key": "63132c1d3f7837634c415bdde40134ed",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2211,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "송년회 뒤 노래방, 친구가 노래를 끝내자 대학생 여자가 탬버린을 흔들며 신나게 앙코르를 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 481
+ }
+}
