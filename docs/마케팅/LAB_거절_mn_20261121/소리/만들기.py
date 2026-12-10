@@ -1,5 +1,5 @@
 # LAB 몽골 M68 소리 — 호프집 웅성임 · 소주 따르기 · 꽁꽁 얼어붙음 · 얼음 금 · 녹는 물방울 · ✗ 도장 · ✓ 반짝 · 폰 톡 · 봉투 사각 · 꾸벅 · 마이크 휙을 모두 직접 만든다(남의 음원 없음).
-# 음악은 보유곡 「01_Joyful-Happy-Upbeat」 0~23.4초(영상 23.3초를 다 덮는다 — 21초로 자르니 음악층이 20.25초부터 「꺼짐」을 짚었다 · 곡 안 빈 마디 38.5초~ 밖 — 지난 몽골 편 M69 밝은_052 · M63 따뜻_118 · M64 시티팝_147과 다른 곡).
+# 음악은 보유곡 「01_Joyful-Happy-Upbeat」 0~24.1초(영상 24.0초를 다 덮는다 — 12-10 되짚기 띠를 늘리며 23.4에서 늘림 — 21초로 자르니 음악층이 20.25초부터 「꺼짐」을 짚었다 · 곡 안 빈 마디 38.5초~ 밖 — 지난 몽골 편 M69 밝은_052 · M63 따뜻_118 · M64 시티팝_147과 다른 곡).
 # 만들기(저장소 뿌리에서): python -X utf8 docs/마케팅/LAB_거절_mn_20261121/소리/만들기.py
 import os
 import subprocess
@@ -14,7 +14,7 @@ SR = 48000
 os.makedirs(밖, exist_ok=True)
 뿌리 = os.path.abspath(os.path.join(여기, '..', '..', '..', '..'))
 rng = np.random.default_rng(1121)
-길이 = 23.4
+길이 = 24.1
 
 
 def 쓰기(이름, x, peak=0.85):
@@ -54,7 +54,7 @@ for at in [3.1, 6.4, 9.0, 12.7, 17.9, 19.6]:
     c = 판(0.4)
     fq = 2400 + 900 * rng.random()
     얹기(버퍼, (np.sin(2 * np.pi * fq * c) + 0.5 * np.sin(2 * np.pi * fq * 1.51 * c)) * np.exp(-c * 14), at, 0.35)
-쓰기('air.wav', 버퍼, 0.5)
+쓰기('air24.wav', 버퍼, 0.5)
 
 # 소주 따르기 — 꼴꼴꼴(부장님이 잔을 채워 내민다)
 d = 판(0.9)
@@ -129,5 +129,5 @@ d = 판(0.4)
 
 # 음악
 곡 = os.path.join(뿌리, 'docs', '홍보물', 'BGM', '01_Joyful-Happy-Upbeat_alex-morgan.mp3')
-subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', '0', '-i', 곡, '-t', str(길이), '-ar', '48000', '-ac', '2', '-af', f'afade=t=out:st={길이 - 0.8}:d=0.8', os.path.join(밖, 'bgm.wav')], check=True)
+subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', '0', '-i', 곡, '-t', str(길이), '-ar', '48000', '-ac', '2', '-af', f'afade=t=out:st={길이 - 0.8}:d=0.8', os.path.join(밖, 'bgm24.wav')], check=True)
 print('소리 끝:', sorted(os.listdir(밖)))

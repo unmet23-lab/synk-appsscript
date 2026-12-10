@@ -8,7 +8,7 @@
 // 그 나라 글(머리 글 · 읽는 법 · 뜻 · ✗ 알약 · 끝 줄)은 판본 글 하나(./판본/<KEY>.json — ./판본.ts)가 원천이다.
 // 소리는 소진(몽글) · 범수(선배) · 효과음은 직접 합성(../../../소리/만들기.py) · 음악은 보유곡 01_Joyful-Happy-Upbeat 0~21초.
 export const FPS = 30;
-export const TOTAL = 23.3; // 원본 18.2초의 128% — 이해 시험 v1 셋(s · G · opus)이 칸마다 무엇을 권하는지 모르겠다고 짚어 권하는 말 한 줄씩을 넣었다(오마주.json 「다르게」)
+export const TOTAL = 24.0; // 원본 18.2초의 128% — 이해 시험 v1 셋(s · G · opus)이 칸마다 무엇을 권하는지 모르겠다고 짚어 권하는 말 한 줄씩을 넣었다(오마주.json 「다르게」)
 
 // 칸 — 원본 박자(0.9 · 1.8 · 3.3 · 3.9 · 4.4 · 5.2 · 11.8 · 13.2 · 13.9 · 16.2초) 둘레
 export const PUSH_AT = 0.9; // 부장님이 잔을 더 내민다(원본 0.9 「we don't say」)
@@ -26,8 +26,8 @@ export const ENV_AT = 14.0; // ④ 부장님 「택시비 해!」 → 마음만 
 export const MIC_AT = 16.9; // 선배 마이크 「노래방 가자!」(원본 16.2 반전 끝 둘레)
 export const NAE_AT = 18.3; // 몽글 「다음에요~」
 export const TTO_AT = 19.2; // 선배 「또 다음에?!」 — 등산에 이어 두 번째 「다음에요」(이해 시험 v1 둘(s · G): 공손히 말했는데 왜 또 어는지 모름 → 두 번째는 거절이라는 걸 선배가 말한다)
-export const FREEZE2_AT = 20.3; // 이번엔 선배만 꽁꽁
-export const END_AT = 20.7; // 끝 줄
+export const FREEZE2_AT = 21.0; // 이번엔 선배만 꽁꽁(12-10 원본 고칠 것 — 20.3이면 되짚기 띠가 1.05초라 나라 판본마다 둘~넷이 「못 읽음」을 짚음 → 띠 1.75초)
+export const END_AT = 21.4; // 끝 줄
 
 export type Who = 'm' | 's' | 'b' | 'd'; // 몽글 · 선배 · 부장님 · 동료
 export type Line = {
@@ -61,7 +61,8 @@ export const LINES: Line[] = [
   { k: 10, ko: '택시비 해!', who: 'b', at: ENV_AT + 0.05, until: ENV_AT + 1.15, vo: 'b2', voAt: ENV_AT + 0.1, koSize: 84, offer: true, box: TOP, h: 250 },
   { k: 4, ko: '마음만 받을게요', who: 'm', at: ENV_AT + 1.15, until: MIC_AT, vo: 'm4', voAt: ENV_AT + 1.25, koSize: 94, mark: 'ok', nodAt: ENV_AT + 2.5, box: TOP },
   { k: 5, ko: '노래방 가자!', who: 's', at: MIC_AT + 0.05, until: NAE_AT, vo: 's1', voAt: MIC_AT + 0.1, koSize: 92, box: { left: 340, top: 290, width: 580 } },
-  { k: 6, ko: '다음에요~', who: 'm', at: NAE_AT, until: TTO_AT + 0.2, vo: 'm5', voAt: NAE_AT + 0.1, koSize: 100, mark: 'ok', markAt: NAE_AT + 0.45, box: { left: 200, top: 1130, width: 600 } },
+  // 두 번째 「다음에요~」에는 ✓ 도장 · 초록 알약을 붙이지 않는다(12-10 원본 고칠 것 — 0.65초라 못 읽고, ✓로 가르친 말을 끝 반전이 뒤집는 것으로 읽힘)
+  { k: 6, ko: '다음에요~', who: 'm', at: NAE_AT, until: TTO_AT + 0.2, vo: 'm5', voAt: NAE_AT + 0.1, koSize: 100, box: { left: 200, top: 1130, width: 600 } },
   { k: 11, ko: '또 다음에?!', who: 's', at: TTO_AT, until: FREEZE2_AT + 0.35, vo: 's2', voAt: TTO_AT + 0.05, koSize: 96, box: { left: 340, top: 290, width: 580 } },
 ];
 
@@ -146,7 +147,7 @@ export const NOD: Record<string, { cx: number; cy: number; rx: number; ry: numbe
 export const LAUGH_BOSS = { cx: 195, cy: 1090, rx: 210, ry: 260 };
 export const LAUGH_MATE = { cx: 884, cy: 1040, rx: 190, ry: 230 };
 
-// 배경음 — public/sfx/bgm.wav는 보유곡 01_Joyful-Happy-Upbeat 0~21초. 얼어붙는 칸만 살짝 낮춘다(−5dB 안 · 밑에 얼음 소리)
+// 배경음 — public/sfx/bgm24.wav(git 밖 — 공용 작업본에 있음, 12-10)는 보유곡 01_Joyful-Happy-Upbeat 0~24.1초. 얼어붙는 칸만 살짝 낮춘다(−5dB 안 · 밑에 얼음 소리)
 export const BGM = 0.2;
 export const BGM_FROZEN = 0.12;
 
@@ -173,8 +174,7 @@ export const SFX: { file: string; at: number; vol: number }[] = [
   { file: 'bow.wav', at: ENV_AT + 1.35, vol: 0.5 },
   { file: 'ding.wav', at: ENV_AT + 2.0, vol: 0.4 },
   { file: 'whoosh.wav', at: MIC_AT, vol: 0.55 },
-  { file: 'ding.wav', at: NAE_AT + 0.45, vol: 0.35 },
   { file: 'freeze.wav', at: FREEZE2_AT - 0.03, vol: 0.85 },
-  { file: 'crack.wav', at: 21.6, vol: 0.45 },
-  { file: 'drip.wav', at: 22.3, vol: 0.4 },
+  { file: 'crack.wav', at: FREEZE2_AT + 1.3, vol: 0.45 },
+  { file: 'drip.wav', at: FREEZE2_AT + 2.0, vol: 0.4 },
 ];

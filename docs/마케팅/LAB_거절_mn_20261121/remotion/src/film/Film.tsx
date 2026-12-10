@@ -365,10 +365,10 @@ const EndLine: React.FC<{ pk: LocPack; t: number }> = ({ pk, t }) => {
 const Sounds: React.FC = () => (
   <>
     <Audio
-      src={staticFile('sfx/bgm.wav')}
+      src={staticFile('sfx/bgm24.wav')}
       volume={(f) => MASTER * interpolate(f / FPS, [0, FREEZE_AT - 0.05, FREEZE_AT + 0.1, FINE_AT - 0.2, FINE_AT + 0.2, FREEZE2_AT - 0.05, FREEZE2_AT + 0.1, FREEZE2_AT + 1.0, TOTAL - 0.5, TOTAL], [BGM, BGM, BGM_FROZEN, BGM_FROZEN, BGM, BGM, BGM_FROZEN, BGM, BGM, 0], clamp)}
     />
-    <Audio src={staticFile('sfx/air.wav')} volume={(f) => 0.3 * MASTER * interpolate(f / FPS, [0, TOTAL - 0.4, TOTAL], [1, 1, 0], clamp)} />
+    <Audio src={staticFile('sfx/air24.wav')} volume={(f) => 0.3 * MASTER * interpolate(f / FPS, [0, TOTAL - 0.4, TOTAL], [1, 1, 0], clamp)} />
     {SFX.map((s, k) => (
       <Sequence key={k} from={fr(s.at)} layout="none">
         <Audio src={staticFile(`sfx/${s.file}`)} volume={s.vol * MASTER} />
