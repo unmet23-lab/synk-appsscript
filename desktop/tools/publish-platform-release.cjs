@@ -7,6 +7,10 @@ const {validateManifest,compareVersion}=require(fs.existsSync(path.join(__dirnam
 const {signForPublication}=require('./update-signing.cjs');
 const REPO='unmet23-lab/synk-policy', FEED='desktop/releases/preview.json';
 const assert=(ok,message)=>{if(!ok)throw Error(message);};
+// 주석을 같은 길이의 빈칸으로 가린다. 가린 글에서 찾은 자리를 원문에 그대로 쓸 수 있어 주석 속 가짜 구역이나 태그를 건드리지 않는다.
+const maskComments=html=>html.replace(/<!--[\s\S]*?-->/g,m=>' '.repeat(m.length));
+// 홈 소식 구역(id="now")의 처음과 닫는 </section> 자리를 주석을 가린 글에서 찾는다. id 앞에 빈칸을 요구해 data-id="now"에는 걸리지 않는다.
+const nowOf=source=>{const masked=maskComments(source),at=masked.search(/\sid="now"/);if(at<0)return null;return [at+1,masked.indexOf('</section>',at)];};
 const json=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(value,null,2)+'\n');};
 // The public checkout holds site-repository content, and Windows looks for a bare program name in the working
 // folder before PATH. So no tool runs there: children start in this folder with that lookup off, git gets -C,
@@ -55,13 +59,13 @@ const dayLabel=day=>day.replace(/-/g,'.');
 // 펼친 줄 수와 「지난 소식 N」의 N은 그대로 둔다 — 빌드(site-v10/build.mjs)가 최신순으로 셋을 펼치고 나머지를 접는 모양을 지킨다.
 // 소식 구역이 없거나(90일 · 3개 규칙으로 숨음) PC 앱 줄이 없으면 그대로 두고, 구역 모양이 빌드와 다르면 멈춘다.
 function updateHomeNews(source,manifest){
-  const day=releaseDay(manifest),start=source.indexOf('id="now"');if(start<0)return source;
-  const end=source.indexOf('</section>',start);assert(end>start,'Home news section is not closed');
+  const day=releaseDay(manifest),now=nowOf(source);if(!now)return source;
+  const [start,end]=now;assert(end>start,'Home news section is not closed');
   const section=source.slice(start,end),lists=[...section.matchAll(/<ol class="news">([\s\S]*?)<\/ol>/g)];
   const groups=lists.map(m=>m[1].match(/<li>[\s\S]*?<\/li>/g)||[]);
   lists.forEach((m,i)=>assert(groups[i].join('')===m[1],'Unexpected home news markup'));
   const items=groups.flat(),dated=li=>li.match(/<time datetime="(\d{4}-\d{2}-\d{2})">/)?.[1]||'';
-  const index=items.findIndex(li=>li.startsWith('<li><a href="#platform-get"'));if(index<0)return source;
+  const index=items.findIndex(li=>/^<li><a href="(?:#platform-get|#platform|\/shift\/solio\/#platform|\/en\/shift\/#platform)"/.test(li));if(index<0)return source;
   assert(dated(items[index]),'Platform news item has no date');
   const platform=items[index].replace(/<time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time>/,`<time datetime="${day}">${dayLabel(day)}</time>`);
   const order=items.filter((_,i)=>i!==index);let at=order.findIndex(li=>dated(li)<=day);if(at<0)at=order.length;order.splice(at,0,platform);
@@ -85,21 +89,86 @@ function planSite({publicDir,manifest,clientFile}){
   put('desktop/releases/client.js',client);
   const knowledgeHashes={};
   for(const relative of ['knowledge.json','en/knowledge.json']){const before=read(relative);if(before===null)continue;const value=updateSiteText(before,manifest);knowledgeHashes[relative]=crypto.createHash('sha256').update(value).digest('hex').slice(0,12);put(relative,value);}
-  const pages=['index.html','en/index.html',...['lab','shift','pulse','path','atlas','founder'].flatMap(name=>[name+'/index.html','en/'+name+'/index.html']),'mn/index.html'];
+  const pages=['index.html','en/index.html',...['lab','shift','pulse','path','atlas','founder'].flatMap(name=>[name+'/index.html','en/'+name+'/index.html']),'shift/solio/index.html','mn/index.html'];
+  // 내려받기 구역은 국문 /shift/solio/, 영문 /en/shift/에 있다. 홈은 소식 줄만 고치고 client.js를 붙이지 않는다.
+  const downloadPages=new Set();
+  // 내려받기 쪽은 이 네 곳에서만 찾는다. 다른 쪽(예: /mn/)에 링크 하나가 있어도 세 OS를 요구하지 않고 링크 글만 고친다.
+  const downloadCandidates=new Set(['index.html','en/index.html','shift/solio/index.html','en/shift/index.html']);
+  // 큰따옴표든 작은따옴표든, = 앞뒤에 빈칸이 있든 옛 client.js 태그를 모두 지운다.
+  // https://synk.im을 붙인 절대 주소와, 여는 태그와 닫는 태그 사이에 빈칸이 있는 태그도 함께 지운다.
+  const clientTag=/<script\b[^>]*\ssrc\s*=\s*(?:"(?:https:\/\/synk\.im)?\/desktop\/releases\/client\.js[^"\s]*"|'(?:https:\/\/synk\.im)?\/desktop\/releases\/client\.js[^'\s]*')[^>]*>\s*<\/script>\s*/gi;
+  const clientRefs=html=>(html.match(/<script\b[^>]*\ssrc\s*=\s*["'][^"']*\/desktop\/releases\/client\.js/gi)||[]).length;
+  // id 앞에 빈칸을 요구해 data-id="platform" 같은 다른 속성에 걸리지 않게 한다.
+  const platformId=/\sid\s*=\s*(?:"platform"|'platform')/i,platformGetId=/\sid\s*=\s*(?:"platform-get"|'platform-get')/i;
+  const visible=html=>html.replace(/<!--[\s\S]*?-->/g,'');
+  // 링크는 <a> 태그의 href 속성 값이 정확히 같을 때만 센다(.sha256 같은 꼬리가 붙은 주소, <link> 같은 다른 태그, 그냥 글 조각, data-href는 세지 않는다).
+  const hasDownloadAnchor=(html,url)=>{for(const m of html.matchAll(/<a\b[^>]*>/gi)){const href=m[0].match(/\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/i);if((href?.[1]??href?.[2])===url)return true;}return false;};
+  // 소식 구역이 닫히지 않았으면 글 끝까지를 구역으로 본다.
+  const nowRange=source=>{const now=nowOf(source);return now&&[now[0],now[1]<0?source.length:now[1]];};
+  // 홈 소식 줄이 옛 #platform-get을 가리키는데 그 자리가 홈에 없으면, 옮겨 간 내려받기 쪽이나 홈의 #platform으로 고친다. 둘 다 없으면 끊긴 링크라 멈춘다.
+  // 구역 자리는 주석을 가린 글에서 찾고, 원문의 그 자리만 고친다(주석 속 줄은 그대로 둔다).
+  const OLD_LINE='<li><a href="#platform-get"';
+  const fixHomeNewsAnchor=(relative,source)=>{
+    const shown=visible(source),now=nowRange(source),masked=maskComments(source);
+    if(platformGetId.test(shown)||!now||!masked.slice(...now).includes(OLD_LINE))return source;
+    const english=relative==='en/index.html';
+    const href=read(english?'en/shift/index.html':'shift/solio/index.html')!==null?(english?'/en/shift/#platform':'/shift/solio/#platform'):platformId.test(shown)?'#platform':null;
+    assert(href,'Homepage news still links to removed #platform-get: '+relative);
+    let out='',from=0;
+    for(let i=masked.indexOf(OLD_LINE,now[0]);i>=0&&i<now[1];i=masked.indexOf(OLD_LINE,i+OLD_LINE.length)){out+=source.slice(from,i)+'<li><a href="'+href+'"';from=i+OLD_LINE.length;}
+    return out+source.slice(from);
+  };
   for(const relative of [...pages,'llms.txt','en/llms.txt','docs/platform.md','en/docs/platform.md']){
     const before=read(relative);if(before===null)continue;
     let value=updateSiteText(before,manifest);
     value=value.replace(/(data-knowledge="\/)((?:en\/)?knowledge\.json)\?v=[a-f0-9]+/g,(all,start,file)=>knowledgeHashes[file]?start+file+'?v='+knowledgeHashes[file]:all);
     if(pages.includes(relative))value=updateFooterDate(value,manifest);
-    if(relative==='index.html'||relative==='en/index.html'){
-      value=updateHomeNews(value,manifest);
-      value=value.replace(/(<section[^>]*\bid="platform")(?:\s+data-platform-version="[^"]*")?/,`$1 data-platform-version="${manifest.version}"`);
-      value=value.replace(/<script[^>]*src="\/desktop\/releases\/client\.js[^"\s]*"[^>]*><\/script>\s*/g,'');
-      assert(value.includes('</body>'),'Homepage body missing');
-      value=value.replace('</body>',`<script defer src="/desktop/releases/client.js?v=${hash}"></script>\n</body>`);
-      for(const artifact of manifest.artifacts)assert(value.includes(artifact.url),'Homepage is missing '+artifact.platform+' '+artifact.arch);
+    if(relative==='index.html'||relative==='en/index.html')value=updateHomeNews(fixHomeNewsAnchor(relative,value),manifest);
+    // 주석 속 구역이나 링크는 화면에 보이지 않으므로 판정과 검사에서 뺀다.
+    const visibleHtml=visible(value);
+    // #platform 구역이 있으면 내려받기 쪽이다(세 OS 중 하나라도 빠지면 아래에서 멈춘다). 구역이 없으면 세 OS 링크가 모두 있어야 내려받기 쪽으로 본다.
+    // 그래서 구역 없는 홈에 Windows 링크 하나만 남아도 내려받기 쪽으로 잘못 보고 멈추지 않는다.
+    const isDownloadPage=downloadCandidates.has(relative)&&(/<section[^>]*\sid\s*=\s*(?:"platform"|'platform')/i.test(visibleHtml)||manifest.artifacts.every(a=>hasDownloadAnchor(visibleHtml,a.url)));
+    if(isDownloadPage){
+      // 주석 속 구역이 아니라 실제 #platform 구역의 여는 태그에만 판 번호를 단다.
+      const section=/(<section[^>]*\sid\s*=\s*(?:"platform"|'platform'))(?:\s+data-platform-version="[^"]*")?/i.exec(maskComments(value));
+      if(section)value=value.slice(0,section.index)+value.slice(section.index,section.index+section[1].length)+' data-platform-version="'+manifest.version+'"'+value.slice(section.index+section[0].length);
+      value=value.replace(clientTag,'');
+      // 주석 속 </body>는 건너뛰고 실제로 닫는 </body> 바로 앞에만 붙인다.
+      const bodyEnd=maskComments(value).lastIndexOf('</body>');
+      assert(bodyEnd>=0,'Download page body missing: '+relative);
+      value=value.slice(0,bodyEnd)+'<script defer src="/desktop/releases/client.js?v='+hash+'"></script>\n'+value.slice(bodyEnd);
+      const shown=visible(value);
+      for(const artifact of manifest.artifacts)assert(hasDownloadAnchor(shown,artifact.url),relative+' is missing '+artifact.platform+' '+artifact.arch);
+      downloadPages.add(relative);
+    }else if(relative==='index.html'||relative==='en/index.html'){
+      // 내려받기 구역이 빠진 홈에 남은 옛 client.js는 지운다.
+      value=value.replace(clientTag,'');
     }
+    // 고친 뒤 모양을 다시 확인한다. 내려받기 쪽은 client.js를 꼭 한 번, 내려받기 쪽이 아닌 홈은 한 번도 싣지 않고,
+    // 홈에 #platform-get 자리가 없으면 소식 구역에 그 자리를 가리키는 링크가 남지 않아야 한다.
+    const afterMask=maskComments(value),isHome=relative==='index.html'||relative==='en/index.html';
+    if(isDownloadPage)assert(clientRefs(afterMask)===1,'Download page must load client.js exactly once: '+relative);
+    else if(isHome)assert(clientRefs(afterMask)===0,'Home without downloads still loads client.js: '+relative);
+    if(isHome&&!platformGetId.test(afterMask)){const now=nowRange(value);assert(!now||!afterMask.slice(...now).includes('href="#platform-get"'),'Homepage news still links to removed #platform-get: '+relative);}
     put(relative,value);
+  }
+  // 로케일마다 내려받기 쪽이 하나라도 남아 있어야 한다(실수로 구역이 통째로 빠지는 사고를 막는다).
+  // 그 로케일의 쪽이 하나라도 있으면 내려받기 쪽 두 후보가 모두 사라진 경우에도 멈춘다.
+  // pages 목록 밖의 쪽(예: en/help/index.html)도 세도록 공개본의 파일과, git 체크아웃이면 HEAD의 파일 목록까지 본다.
+  const siteHtml=[];
+  const walk=(dir,prefix)=>{for(const entry of fs.readdirSync(dir,{withFileTypes:true})){if(entry.name==='.git'||entry.name==='node_modules')continue;const relative=prefix+entry.name;if(entry.isDirectory())walk(path.join(dir,entry.name),relative+'/');else if(entry.isFile()&&relative.endsWith('.html'))siteHtml.push(relative);}};
+  walk(publicDir,'');
+  if(fs.existsSync(path.join(publicDir,'.git'))){try{siteHtml.push(...run('git',['ls-tree','-r','--name-only','HEAD'],publicDir).split('\n').filter(p=>p.endsWith('.html')));}catch{}}
+  // 국문 쪽은 pages 목록의 국문 자리이거나 <html lang="ko">인 쪽만 센다(ja/ 같은 다른 언어 폴더를 국문으로 세지 않는다).
+  const koPages=new Set(pages.filter(p=>!p.startsWith('en/')&&p!=='mn/index.html'));
+  const koLang=/<html\b[^>]*\blang\s*=\s*(?:"ko(?:-[^"]*)?"|'ko(?:-[^']*)?')/i;
+  const inLocaleOf={ko:p=>{if(koPages.has(p))return true;const html=read(p);return html!==null&&koLang.test(html);},en:p=>p.startsWith('en/')};
+  const hasLocaleHtml=locale=>siteHtml.some(inLocaleOf[locale]);
+  const present=pages.filter(relative=>read(relative)!==null);
+  for(const [locale,candidates] of [['ko',['shift/solio/index.html','index.html']],['en',['en/shift/index.html','en/index.html']]]){
+    if(!hasLocaleHtml(locale)&&!present.some(inLocaleOf[locale]))continue;
+    assert(candidates.some(relative=>downloadPages.has(relative)),'No '+locale+' download page carries all three platform downloads');
   }
   return writes;
 }

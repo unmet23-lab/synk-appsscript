@@ -498,7 +498,7 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
   const shift = page('/en/shift/');
   const at = shift.indexOf('aria-label="AI training"');
   const slim = shift.slice(at, shift.indexOf('</section>', at));
-  assert.deepEqual([...slim.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/', '/en/#platform', '/shift/ai-one-task/']);
+  assert.deepEqual([...slim.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/', '#platform', '/shift/ai-one-task/']);
   assert.ok(page('/community/').includes('<a class="btn ghost" href="/path/app/">PATH 앱 열기 <i aria-hidden="true">→</i></a><a class="btn ghost" href="/path/app/#arrival72">첫 72시간 체크리스트 <i aria-hidden="true">→</i></a>'));
 });
 

@@ -1,7 +1,7 @@
 // synk.im SYNK 2.0 전수 점검. node experiences/synk-home-v2/qa.mjs
 // 1단계(정적, 항상): 47쪽(한국어 25, 영어 22)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
-//   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.44 → 0.5.99 모의 매니페스트)
+//   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
 // 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 47쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
 //   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
@@ -155,6 +155,7 @@ if (fs.existsSync(path.join(HERE, 'assets'))) fail('옛 experiences/synk-home-v2
 // 1-3. 필수 머리 태그와 스크립트, 바닥 기준일
 const counterInstallation = loadCounterInstallation();
 const CLARITY = 'if(c.location.hostname!=="synk.im"||c.navigator.webdriver)return;';
+const taeoHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(PUBLIC, 'assets/v11/d/senior-taeo.webp'))).digest('hex').slice(0, 12);
 let tagBad = 0;
 const need = (r, cond, msg) => { if (!cond) { tagBad++; fail(`${r}: ${msg}`); } };
 const count = (s, re) => (s.match(re) || []).length;
@@ -177,38 +178,51 @@ for (const [r, s] of Object.entries(html)) {
   need(r, /<footer class="foot">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-09">2026\.12\.09<\/time><\/span>/.test(s), '바닥 foot-bottom 기준일 2026.12.09');
   need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-white\.svg" alt="SYNK"/.test(s), '상단 로고');
   need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) && s.includes('href="/ub/?lang=mn"'), '휴대폰 메뉴 단추와 MN');
+  const gnb = (s.match(/<nav id="gnb"[^>]*>[\s\S]*?<\/nav>/) || [''])[0];
+  need(r, gnb && !/href="\/(?:en\/)?diagnosis\/"/.test(gnb), '상단 메뉴(gnb)에는 60초 진단 링크가 없어야 함');
+  if (r === '/korean/' || r === '/en/korean/') need(r, s.includes(`src="/assets/v11/d/senior-taeo.webp?v=${taeoHash}"`), `권태오 사진 캐시 버전 ?v=${taeoHash}`);
   const isHome = r === '/' || r === '/en/';
   if (isHome) {
     need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/classroom/'") && s.includes("'#founder':a+'/founder/#who'"), '해시 넘김 스크립트');
-    need(r, /<script defer src="\/desktop\/releases\/client\.js\?v=b41a73f06e57"><\/script>\r?\n<\/body>/.test(s), '</body> 바로 앞 client.js');
+    need(r, s.includes("'#platform':a?'/en/shift/#platform':'/shift/solio/#platform'") && s.includes("'#platform-get':a?'/en/shift/#platform':'/shift/solio/#platform'"), "해시 넘김 '#platform', '#platform-get'");
+    need(r, !s.includes('/desktop/releases/client.js'), '홈에는 client.js가 없어야 함');
   }
+  if (r === '/shift/solio/' || r === '/en/shift/') need(r, /<script defer src="\/desktop\/releases\/client\.js\?v=b41a73f06e57"><\/script>\r?\n<\/body>/.test(s), '</body> 바로 앞 client.js');
   if (r === '/') {
     need(r, head.includes('name="google-site-verification" content="0BvUf-mqDD6w2BHWJ4mze6k56M66_DqZ9Yf35URKfP8"') && head.includes('name="msvalidate.01" content="B5727CE80B8FBF3097822DE56E930BEB"') && head.includes('name="naver-site-verification" content="38e5ac6390392115cfbb04aa9860a59f798a5294"'), '검색 인증 메타 3종');
   }
 }
-if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, client.js`);
+if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, 내려받기 쪽 client.js`);
 
-// 1-4. 홈 둘의 PC 앱 내려받기와 새 소식 계약
-const REL = 'https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.44/SYNK-Platform-Preview-0.5.44-Signal-';
-for (const r of ['/', '/en/']) {
+// 1-4. 홈 둘의 새 소식과 내려받기 쪽(/shift/solio/, /en/shift/) 계약
+const REL = 'https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-';
+for (const [r, href, title] of [['/', '/shift/solio/#platform', '<b>PC 앱 Preview 0.5.47</b>'], ['/en/', '/en/shift/#platform', '<b>Desktop app (Preview 0.5.47)</b>']]) {
   const s = html[r] || '';
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
-  chk(/<section [^>]*id="platform" data-platform-version="0\.5\.44"/.test(s), 'section#platform data-platform-version="0.5.44"');
-  chk(s.includes('<span id="platform-get" class="anchor" aria-hidden="true"></span>'), 'span#platform-get');
-  for (const f of ['win-x64.exe', 'mac-arm64.dmg', 'mac-x64.dmg']) chk(s.includes(REL + f), '0.5.44 ' + f);
-  chk(s.includes('https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.44'), 'releases/tag/platform-preview-0.5.44');
-  chk(/<details class="pf-help"><summary>/.test(s), 'details.pf-help');
+  chk(!/<section [^>]*id="platform"/.test(s), '홈에 section#platform이 남음');
   const start = s.indexOf('id="now"'), end = s.indexOf('</section>', start);
   chk(start > 0 && /<section class="band dk" id="news"/.test(s), 'section#news 안의 #now');
   const lists = [...s.slice(start, end).matchAll(/<ol class="news">([\s\S]*?)<\/ol>/g)];
   chk(lists.length === 2, `ol.news 둘(펼친 셋, 접힌 셋) 지금 ${lists.length}`);
   lists.forEach((m, i) => { const g = m[1].match(/<li>[\s\S]*?<\/li>/g) || []; chk(g.join('') === m[1] && g.length === 3, `ol.news ${i + 1}번째 안에 <li> 셋만 빈칸 없이`); });
-  chk(lists[0] && lists[0][1].startsWith('<li><a href="#platform-get"><time datetime="2026-12-09">2026.12.09</time>'), '첫 소식이 #platform-get, 2026.12.09');
-  if (!bad) ok(`${r}: #platform 0.5.44 세 주소와 SHA-256, 설치 안내, #now 소식 3+3 구조`);
+  const first = lists[0] ? (lists[0][1].match(/<li>[\s\S]*?<\/li>/) || [''])[0] : '';
+  chk(first.startsWith(`<li><a href="${href}"><time datetime="2026-12-09">2026.12.09</time>`) && first.includes(title), `첫 소식이 ${href}, 2026.12.09, Preview 0.5.47`);
+  if (!bad) ok(`${r}: #platform 없음, #now 소식 3+3 구조, 첫 소식 ${href} Preview 0.5.47`);
+}
+for (const r of ['/shift/solio/', '/en/shift/']) {
+  const s = html[r] || '';
+  let bad = 0;
+  const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
+  chk(/<section [^>]*id="platform" data-platform-version="0\.5\.47"/.test(s), 'section#platform data-platform-version="0.5.47"');
+  chk(s.includes('<span id="platform-get" class="anchor" aria-hidden="true"></span>'), 'span#platform-get');
+  for (const f of ['win-x64.exe', 'mac-arm64.dmg', 'mac-x64.dmg']) chk(s.includes(REL + f), '0.5.47 ' + f);
+  chk(s.includes('https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.47'), 'releases/tag/platform-preview-0.5.47');
+  chk(/<details class="pf-help"><summary>/.test(s), 'details.pf-help');
+  if (!bad) ok(`${r}: #platform 0.5.47 세 주소와 SHA-256, #platform-get, 설치 안내`);
 }
 
-// 1-5. planSite 실증(0.5.44 → 0.5.99)
+// 1-5. planSite 실증(0.5.47 → 0.5.99)
 {
   const pub = require(path.join(REPO, 'desktop/tools/publish-platform-release.cjs'));
   const v = '0.5.99', id = 'platform-preview-' + v;
@@ -221,7 +235,9 @@ for (const r of ['/', '/en/']) {
   const hash = crypto.createHash('sha256').update('// qa 모의 client.js\n').digest('hex').slice(0, 12);
   let writes = [];
   try { writes = pub.planSite({ publicDir: PUBLIC, manifest, clientFile }); } catch (e) { fail('planSite 실행 실패: ' + e.message); }
-  const pages = ['index.html', 'en/index.html', 'shift/index.html', 'en/shift/index.html', 'founder/index.html', 'en/founder/index.html'];
+  const pages = ['index.html', 'en/index.html', 'shift/index.html', 'en/shift/index.html', 'shift/solio/index.html', 'founder/index.html', 'en/founder/index.html'];
+  const homeNews = { 'index.html': ['/shift/solio/#platform', '<b>PC 앱 Preview 0.5.99</b>'], 'en/index.html': ['/en/shift/#platform', '<b>Desktop app (Preview 0.5.99)</b>'] };
+  const downloads = ['shift/solio/index.html', 'en/shift/index.html'];
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail('planSite ' + m); } };
   for (const rel of pages) {
@@ -229,18 +245,23 @@ for (const r of ['/', '/en/']) {
     chk(w, `${rel}: 치환 결과 없음`);
     if (!w) continue;
     const before = fs.readFileSync(path.join(PUBLIC, rel), 'utf8');
-    chk(!w.value.includes('0.5.44'), `${rel}: 0.5.44가 남음`);
+    chk(!w.value.includes('0.5.47') && !w.value.includes('0.5.44'), `${rel}: 구판 번호가 남음`);
     chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-20">2026\.12\.20<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-20으로 안 바뀜`);
     chk(counterInstallation(w.value) === 'installed', `${rel}: 치환 뒤 방문 측정 태그 ${counterInstallation(w.value)}`);
-    if (rel.endsWith('index.html') && (rel === 'index.html' || rel === 'en/index.html')) {
+    if (homeNews[rel]) {
+      const [href, title] = homeNews[rel];
+      chk(w.value.includes(`<ol class="news"><li><a href="${href}"><time datetime="2026-12-20">2026.12.20</time>`), `${rel}: 첫 소식 날짜가 판을 낸 날로 안 바뀜`);
+      chk(w.value.includes(title), `${rel}: 첫 소식이 Preview 0.5.99로 안 바뀜`);
+      chk(!w.value.includes('client.js'), `${rel}: 홈에 client.js가 붙음`);
+      chk(!/id="platform"/.test(w.value), `${rel}: 홈에 #platform이 생김`);
+      // 소식 둘째 판을 다시 돌려도 같은 모양(멱등)
+      chk(pub.updateHomeNews(w.value, manifest) === w.value, `${rel}: updateHomeNews 두 번째 적용이 결과를 바꿈`);
+    } else if (downloads.includes(rel)) {
       for (const a of manifest.artifacts) chk(w.value.includes(a.url), `${rel}: 새 ${a.platform}-${a.arch} 주소 없음`);
       chk(w.value.includes('releases/tag/' + id), `${rel}: 새 tag 주소 없음`);
       chk(/id="platform" data-platform-version="0\.5\.99"/.test(w.value), `${rel}: data-platform-version 0.5.99 아님`);
-      chk((w.value.match(/Preview 0\.5\.99/g) || []).length >= 4, `${rel}: Preview 0.5.99 글자 부족`);
-      chk(w.value.includes('<ol class="news"><li><a href="#platform-get"><time datetime="2026-12-20">2026.12.20</time>'), `${rel}: 첫 소식 날짜가 판을 낸 날로 안 바뀜`);
+      chk((w.value.match(/Preview 0\.5\.99/g) || []).length >= 3, `${rel}: Preview 0.5.99 글자 부족`);
       chk(count(w.value, /client\.js/g) === 1 && w.value.includes(`<script defer src="/desktop/releases/client.js?v=${hash}"></script>\n</body>`), `${rel}: client.js가 하나로 </body> 앞에 다시 붙지 않음`);
-      // 소식 둘째 판을 다시 돌려도 같은 모양(멱등)
-      chk(pub.updateHomeNews(w.value, manifest) === w.value, `${rel}: updateHomeNews 두 번째 적용이 결과를 바꿈`);
     } else chk(w.value.length - before.length < 200, `${rel}: 기준일 말고도 크게 바뀜`);
   }
   // llms.txt도 planSite 대상이다: 다음 데스크톱 판에서 Preview 판 번호와 세 내려받기 주소가 같이 바뀌어야 한다
@@ -257,8 +278,7 @@ for (const r of ['/', '/en/']) {
     }
   }
   fs.rmSync(clientDir, { recursive: true, force: true });
-  if (!bad && writes.length) ok(`planSite 실증: 6쪽(index, en/index, shift, en/shift, founder, en/founder) 0.5.44 → 0.5.99 치환 오류 0건, 소식 날짜, 기준일, client.js 다시 붙음, llms.txt 판 번호와 세 내려받기 주소 교체`);
-  if (!fs.readFileSync(fileOf('/shift/solio/'), 'utf8').includes('/desktop/releases/client.js')) fail('/shift/solio/: planSite 목록 밖이라 client.js로 내려받기 주소를 맞춰야 함');
+  if (!bad && writes.length) ok(`planSite 실증: 7쪽(index, en/index, shift, en/shift, shift/solio, founder, en/founder) 0.5.47 → 0.5.99 치환 오류 0건, 홈 소식 날짜와 판 번호, 기준일, 내려받기 쪽 client.js 다시 붙음, llms.txt 판 번호와 세 내려받기 주소 교체`);
 }
 
 // 1-6. 내부 링크와 앵커
