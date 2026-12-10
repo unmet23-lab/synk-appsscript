@@ -314,3 +314,205 @@ test('fable r3: data-href and data-id never count, commented #now is skipped, an
  write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(link).join('')}</section><script src="https://cdn.example/desktop/releases/client.js"></script></body></html>`);write('index.html','<html><body>HOME</body></html>');
  assert.throws(plan,/Download page must load client\.js exactly once: shift\/solio\/index\.html/);
 });
+// 2026-12-10 아스트라 r4(GA1~GA10): 정규식 대신 원문 자리를 지키는 토크나이저(scanHtml)로 판정한다.
+test('astra r4 GA1-GA10: tokenizer reads quoted >, unquoted client.js, verified news targets and document language',t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synk-release-astra4-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const release=sample(),urls=release.artifacts.map(a=>a.url),link=u=>`<a href="${u}">download</a>`;
+ const write=(file,value)=>{fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),value);};
+ const remove=file=>fs.rmSync(path.join(directory,file),{force:true});
+ const clientFile=path.join(directory,'input-client.js');fs.writeFileSync(clientFile,'// fixed client\n');
+ const hash=require('node:crypto').createHash('sha256').update('// fixed client\n').digest('hex').slice(0,12);
+ const tag=`<script defer src="/desktop/releases/client.js?v=${hash}"></script>\n`;
+ const plan=()=>Object.fromEntries(planSite({publicDir:directory,manifest:release,clientFile}).map(x=>[x.relative,x.value]));
+ const download=`<html><body><section id="platform">${urls.map(link).join('')}</section></body></html>`;
+ // GA3+GA5: 앞선 속성값에 >가 있어도 href를 읽고, <link>와 <template> 속 가짜 <a>는 세지 않는다.
+ write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(u=>`<a title="Mac > Intel" href="${u}">d</a>`).join('')}</section></body></html>`);
+ assert.doesNotThrow(plan);
+ write('shift/solio/index.html',`<html><head><link rel="prefetch" href="${urls[0]}"></head><body><section id="platform">${link(urls[1])}${link(urls[2])}</section></body></html>`);
+ assert.throws(plan,/shift\/solio\/index\.html is missing win32 x64/);
+ write('shift/solio/index.html',`<html><body><section id="platform"><template>${link(urls[0])}</template>${link(urls[1])}${link(urls[2])}</section></body></html>`);
+ assert.throws(plan,/shift\/solio\/index\.html is missing win32 x64/);
+ // script 속 '</body>'와 가짜 <a>도 태그로 보지 않는다.
+ write('shift/solio/index.html',`<html><body><section id="platform">${link(urls[1])}${link(urls[2])}</section><script>var x='<a href="${urls[0]}">';var y='</body>';</script></body></html>`);
+ assert.throws(plan,/shift\/solio\/index\.html is missing win32 x64/);
+ // GA2+GA6+GA9: 따옴표 없는 src의 옛 client.js 태그도 내려받기 쪽에서는 새 태그 하나로, 내려받기 쪽이 아닌 홈에서는 0개로 바뀐다.
+ const bare='<script defer src=/desktop/releases/client.js></script>\n',bareOld='<script defer src=/desktop/releases/client.js?v=old></script>\n';
+ write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(link).join('')}</section>${bare}${bareOld}</body></html>`);
+ write('index.html',`<html><body>HOME ${bare}${bareOld}</body></html>`);
+ let values=plan();
+ assert.equal(values['shift/solio/index.html'],`<html><body><section id="platform" data-platform-version="0.4.4">${urls.map(link).join('')}</section>${tag}</body></html>`);
+ assert.equal(values['index.html'],'<html><body>HOME </body></html>');
+ // GA1+GA7+GA10 (a): 홈에 #platform과 세 OS가 있고 /shift/solio/는 내려받기 없는 소개 쪽이면, 소식 줄은 /shift/solio/#platform이 아니라 #platform을 가리킨다.
+ const news=homeNews([li('/lab/#world','2026-11-05','LAB','WORLD'),pcLine('2026-10-01','0.4.3'),li('#drama','2026-09-01','LAB','drama')],[]);
+ write('shift/solio/index.html','<html><body><section id="intro">SOLIO 소개</section></body></html>');
+ write('index.html',`<html><body>${news}<section id="platform">${urls.map(link).join('')}</section></body></html>`);
+ values=plan();
+ assert(values['index.html'].includes('<li><a href="#platform"><time'),'the home keeps its own download section');
+ assert(!values['index.html'].includes('/shift/solio/#platform')&&!values['index.html'].includes('#platform-get'));
+ // (b) 홈은 내려받기 쪽이 아니고 /shift/solio/에 세 OS 링크는 있지만 id="platform"이 없으면 옮기지 않고 멈춘다.
+ write('shift/solio/index.html',`<html><body><section id="downloads">${urls.map(link).join('')}</section></body></html>`);
+ write('index.html',`<html><body>${news}</body></html>`);
+ assert.throws(plan,/Homepage news still links to removed #platform-get: index\.html/);
+ // GA4+GA8 (a): 목록 밖의 lang 없는 국문 쪽(help/)만 있고 국문 내려받기 쪽이 없으면 멈춘다.
+ remove('index.html');remove('shift/solio/index.html');
+ write('help/index.html','<html><body>한국어 도움말</body></html>');
+ assert.throws(plan,/No ko download page/);
+ // (b) en/shift/(세 OS 완비)와, 주석 속 <html lang="ko">만 있는 ja/는 국문으로 세지 않아 통과한다.
+ remove('help/index.html');
+ write('en/shift/index.html',download);write('ja/index.html','<!-- <html lang="ko"> --><html><body>JA</body></html>');
+ assert.doesNotThrow(plan);
+ assert(plan()['en/shift/index.html'].endsWith(tag+'</body></html>'));
+});
+// 2026-12-10 아스트라 r5(GA1~GA3): 소식 링크 목적지 전수 검증, URL 속성 정규화, 실제 언어 코드로 외국어 폴더 판정.
+test('astra r5 GA1-GA3: every news target is verified, URL attributes are normalized, and only real language folders are foreign',t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synk-release-astra5-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const release=sample(),urls=release.artifacts.map(a=>a.url),link=u=>`<a href="${u}">download</a>`;
+ const write=(file,value)=>{fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),value);};
+ const remove=file=>fs.rmSync(path.join(directory,file),{force:true});
+ const clientFile=path.join(directory,'input-client.js');fs.writeFileSync(clientFile,'// fixed client\n');
+ const hash=require('node:crypto').createHash('sha256').update('// fixed client\n').digest('hex').slice(0,12);
+ const tag=`<script defer src="/desktop/releases/client.js?v=${hash}"></script>\n`;
+ const plan=()=>Object.fromEntries(planSite({publicDir:directory,manifest:release,clientFile}).map(x=>[x.relative,x.value]));
+ const download=`<html><body><section id="platform">${urls.map(link).join('')}</section></body></html>`;
+ const intro='<html><body><section id="intro">SOLIO 소개</section></body></html>';
+ const news=href=>homeNews([li('/lab/#world','2026-11-05','LAB','WORLD'),li(href,'2026-10-01','플랫폼','PC 앱'),li('#drama','2026-09-01','LAB','drama')],[]);
+ const homeSection=`<section id="platform">${urls.map(link).join('')}</section>`;
+ // GA1 (a): 첫 실행에서 #platform-get이 홈의 #platform으로 고쳐진다.
+ write('index.html',`<html><body>${news('#platform-get')}${homeSection}</body></html>`);
+ stageSite({publicDir:directory,manifest:release,clientFile});
+ let home=fs.readFileSync(path.join(directory,'index.html'),'utf8');
+ assert(home.includes('<li><a href="#platform"><time datetime="2026-10-14">'),'first run: #platform-get becomes #platform');
+ // 그 뒤 홈에서 내려받기 구역을 빼고 /shift/solio/로 옮기면, 소식 줄의 #platform은 /shift/solio/#platform으로 고쳐진다.
+ home=home.replace(/<section id="platform"[^>]*>[\s\S]*?<\/section>/,'').replace(/<script defer src="\/desktop\/releases\/client\.js[^"]*"><\/script>\n/,'');
+ assert(!home.includes('id="platform"')&&home.includes('href="#platform"'));
+ write('index.html',home);write('shift/solio/index.html',download);
+ let values=plan();
+ assert(values['index.html'].includes('<li><a href="/shift/solio/#platform"><time datetime="2026-10-14">'),'the moved section is followed');
+ assert(!/href="#platform/.test(values['index.html']));
+ // 같은 상태에서 /shift/solio/에 내려받기가 없으면 멈춘다.
+ write('shift/solio/index.html',intro);
+ assert.throws(plan,/No ko download page|missing platform downloads/);
+ // (b) 소식 줄이 이미 /shift/solio/#platform인데 그 쪽이 소개만 남으면: 홈에 #platform과 세 OS가 있으면 #platform으로 고친다.
+ write('index.html',`<html><body>${news('/shift/solio/#platform')}${homeSection}</body></html>`);
+ values=plan();
+ assert(values['index.html'].includes('<li><a href="#platform"><time datetime="2026-10-14">'),'the stale moved link comes back home');
+ assert(!values['index.html'].includes('/shift/solio/#platform'));
+ // 홈에도 없으면 멈춘다.
+ write('index.html',`<html><body>${news('/shift/solio/#platform')}</body></html>`);
+ assert.throws(plan,/No ko download page|missing platform downloads/);
+ // 홈이 세 OS 링크로 국문 내려받기 쪽이어도 id="platform"이 없으면 고칠 자리가 없어 소식 링크 때문에 멈춘다.
+ write('index.html',`<html><body>${news('/shift/solio/#platform')}${urls.map(link).join('')}</body></html>`);
+ assert.throws(plan,/Homepage news links to missing platform downloads: index\.html/);
+ // 국문 홈의 영문 주소, 작은따옴표 · 빈칸 · 문자 참조 · 다른 속성이 붙은 href도 같은 규칙으로 고치고 날짜를 단다.
+ write('shift/solio/index.html',download);
+ write('index.html',`<html><body>${news('/en/shift/#platform')}</body></html>`);
+ assert(plan()['index.html'].includes('<li><a href="/shift/solio/#platform"><time datetime="2026-10-14">'),'a foreign-locale target is wrong on the Korean home');
+ write('index.html',`<html><body>${news('#platform').replace('<li><a href="#platform">',`<li><a class="x" href = ' #platform&#45;get\n'>`)}</body></html>`);
+ values=plan();
+ assert(values['index.html'].includes('<li><a class="x" href="/shift/solio/#platform"><time datetime="2026-10-14">'),'only the href attribute is replaced');
+ // GA2: 빈칸 · 줄바꿈 · 문자 참조가 섞인 자체 client.js는 지우고, 내려받기 쪽은 새 태그 하나만 남는다.
+ const own=['<script defer src="/desktop/releases/client.js "></script>\n','<script defer src=" /desktop/releases/client.js?v=old\n"></script>\n','<script defer src="&#47;desktop/releases/client.js "></script>\n'].join('');
+ write('index.html',`<html><body>HOME ${own}</body></html>`);write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(link).join('')}</section>${own}</body></html>`);
+ values=plan();
+ assert.equal(values['index.html'],'<html><body>HOME </body></html>');
+ assert.equal(values['shift/solio/index.html'],`<html><body><section id="platform" data-platform-version="0.4.4">${urls.map(link).join('')}</section>${tag}</body></html>`);
+ // 외부 호스트의 client.js는 지우지 않으니 사후 확인이 멈춘다(r6 GA4: 루트 홈의 상대 경로는 자체 주소로 풀려 지운다. 아래 r6 시험에서 본다).
+ for(const foreign of ['<script src="https://cdn.example/desktop/releases/client.js "></script>']){
+  write('shift/solio/index.html',download);write('index.html',`<html><body>HOME ${foreign}</body></html>`);
+  assert.throws(plan,/Home without downloads still loads client\.js: index\.html/);
+  write('index.html','<html><body>HOME</body></html>');write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(link).join('')}</section>${foreign}</body></html>`);
+  assert.throws(plan,/Download page must load client\.js exactly once: shift\/solio\/index\.html/);
+ }
+ // GA3: 언어가 아닌 두 글자 폴더(pc/)와 SYNK ID의 id/는 국문으로 센다(r6 GA2: 한글 유무는 보지 않으니 hr/ 같은 언어 코드 폴더는 lang이 없으면 외국어다).
+ for(const file of ['index.html','shift/solio/index.html'])remove(file);
+ for(const [file,html] of [['pc/index.html','<html><body>한국어 도움말</body></html>'],['pc/index.html','<html><body>PC</body></html>'],['id/index.html','<html><body>SYNK ID</body></html>']]){
+  write(file,html);assert.throws(plan,/No ko download page/,file+' '+html);remove(file);
+ }
+ // lang="id"인 id/와, 주석 속 한글 · <html lang="ko">만 있는 ja/는 국문으로 세지 않는다.
+ write('en/shift/index.html',download);
+ write('id/index.html','<html lang="id"><body>Halo</body></html>');assert.doesNotThrow(plan);remove('id/index.html');
+ write('ja/index.html','<!-- 한국어 --><!-- <html lang="ko"> --><html><body>JA</body></html>');assert.doesNotThrow(plan);
+ // script · template 속 한글도 보이는 글이 아니다.
+ write('ja/index.html','<html><body>JA<script>var a="한국어"</script><template><p>한국어</p></template></body></html>');assert.doesNotThrow(plan);
+ // r6 GA2: 외국어 폴더의 <title>한국어</title>도 국문 쪽으로 세지 않는다.
+ write('ja/index.html','<html><head><title>한국어</title></head><body>JA</body></html>');assert.doesNotThrow(plan);
+});
+// 2026-12-10 아스트라 r6 확인(r5 GA1~GA7): 읽지 못한 HEAD 쪽도 경로로 로케일을 세고, 한글 유무로 국문을 정하지 않으며,
+// 소식 링크 고침은 isValidPlatformHref와 같은 순서로 #platform-get까지 보고, client.js는 쪽 경로 기준 WHATWG URL로 판정한다.
+test('astra r6 GA1-GA4: path fallback for unreadable pages, no Hangul guessing, #platform-get repair, page-relative client.js',t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synk-release-astra6-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const release=sample(),urls=release.artifacts.map(a=>a.url),link=u=>`<a href="${u}">download</a>`;
+ const write=(file,value)=>{fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),value);};
+ const remove=file=>fs.rmSync(path.join(directory,file),{force:true});
+ const clientFile=path.join(os.tmpdir(),'synk-release-astra6-client-'+process.pid+'.js');fs.writeFileSync(clientFile,'// fixed client\n');t.after(()=>fs.rmSync(clientFile,{force:true}));
+ const hash=require('node:crypto').createHash('sha256').update('// fixed client\n').digest('hex').slice(0,12);
+ const tag=`<script defer src="/desktop/releases/client.js?v=${hash}"></script>\n`;
+ const plan=()=>Object.fromEntries(planSite({publicDir:directory,manifest:release,clientFile}).map(x=>[x.relative,x.value]));
+ const download=`<html><body><section id="platform">${urls.map(link).join('')}</section></body></html>`;
+ const intro='<html><body><section id="intro">SOLIO 소개</section></body></html>';
+ // GA2: 3OS를 갖춘 en/shift/와, lang 없는 ja/의 「한국어」 언어 전환 링크 · 제목은 국문 사이트가 아니다.
+ write('en/shift/index.html',download);
+ write('ja/index.html','<html><head><title>한국어 안내</title></head><body>JA <a href="/">한국어</a></body></html>');
+ assert.doesNotThrow(plan);
+ // 실제 언어 코드가 아닌 폴더(pc/ · ai/ · go/ · help/)와 id/는 한글 유무와 상관없이 국문이라 국문 내려받기 쪽이 없으면 멈춘다.
+ for(const [file,html] of [['pc/index.html','<html><body>한국어 도움말</body></html>'],['pc/index.html','<html><body>PC</body></html>'],['ai/index.html','<html><body>AI</body></html>'],['go/index.html','<html><body>GO</body></html>'],['help/index.html','<html><body>Help</body></html>'],['id/index.html','<html><body>SYNK ID</body></html>']]){
+  write(file,html);assert.throws(plan,/No ko download page/,file+' '+html);remove(file);
+ }
+ // lang이 최우선이다: lang="id"는 빠지고, lang="ko"는 ja/ 아래라도 국문이다.
+ write('id/index.html','<html lang="id"><body>Halo</body></html>');assert.doesNotThrow(plan);remove('id/index.html');
+ write('ja/index.html','<html lang="ko"><body>KO</body></html>');assert.throws(plan,/No ko download page/);
+ write('ko-extra/index.html','<html lang="ko"><body>KO</body></html>');remove('ja/index.html');assert.throws(plan,/No ko download page/);
+ remove('ko-extra/index.html');remove('en/shift/index.html');
+ // GA3: 홈이 3OS와 id="platform-get"(id="platform" 없음)을 가진 내려받기 쪽이고 /shift/solio/가 소개 쪽이면,
+ // 소식 링크가 옛 /shift/solio/#platform이든 #platform이든 #platform-get으로 고치고, 두 번째 실행은 아무것도 바꾸지 않는다.
+ const news=href=>homeNews([li('/lab/#world','2026-11-05','LAB','WORLD'),li(href,'2026-10-01','플랫폼','PC 앱'),li('#drama','2026-09-01','LAB','drama')],[]);
+ for(const href of ['/shift/solio/#platform','#platform']){
+  write('shift/solio/index.html',intro);
+  write('index.html',`<html><body>${news(href)}<div id="platform-get">${urls.map(link).join('')}</div></body></html>`);
+  stageSite({publicDir:directory,manifest:release,clientFile});
+  const home=fs.readFileSync(path.join(directory,'index.html'),'utf8');
+  assert(home.includes('<li><a href="#platform-get"><time datetime="2026-10-14">'),href+' becomes #platform-get');
+  assert(!home.includes('/shift/solio/#platform')&&!home.includes('href="#platform"'),href);
+  assert.equal((home.match(/client\.js/g)||[]).length,1,href);
+  const again=plan();
+  assert.equal(again['index.html'],home,href+': second run is a no-op');
+ }
+ remove('index.html');
+ // GA4: 쪽 경로 기준으로 같은 출처의 /desktop/releases/client.js로 풀리는 태그는 자체 태그로 지운다.
+ const rootOwn='<script defer src="desktop/releases/client.js "></script>\n<script defer src="./desktop/releases/client.js?v=old"></script>\n';
+ const subOwn='<script defer src="../../desktop/releases/client.js "></script>\n';
+ write('index.html',`<html><body>HOME ${rootOwn}</body></html>`);
+ write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(link).join('')}</section>${subOwn}</body></html>`);
+ let values=plan();
+ assert.equal(values['index.html'],'<html><body>HOME </body></html>');
+ assert.equal(values['shift/solio/index.html'],`<html><body><section id="platform" data-platform-version="0.4.4">${urls.map(link).join('')}</section>${tag}</body></html>`);
+ // 외부 출처 · 다른 포트 · 하위 쪽의 엉뚱한 상대 경로는 지우지 않으니 사후 확인이 멈춘다.
+ for(const foreign of ['<script src="https://cdn.example/desktop/releases/client.js "></script>','<script src="https://synk.im:8443/desktop/releases/client.js"></script>']){
+  write('shift/solio/index.html',download);write('index.html',`<html><body>HOME ${foreign}</body></html>`);
+  assert.throws(plan,/Home without downloads still loads client\.js: index\.html/,foreign);
+ }
+ write('index.html','<html><body>HOME</body></html>');
+ for(const foreign of ['<script src="https://cdn.example/desktop/releases/client.js "></script>','<script src="https://synk.im:8443/desktop/releases/client.js"></script>','<script src="desktop/releases/client.js "></script>']){
+  write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(link).join('')}</section>${foreign}</body></html>`);
+  assert.throws(plan,/Download page must load client\.js exactly once: shift\/solio\/index\.html/,foreign);
+ }
+});
+// r6 GA1: HEAD에 영문 쪽이 있고 작업 사본에서 영문 파일이 모두 빠졌으면, 국문 내려받기만으로는 통과하지 않는다.
+test('astra r6 GA1: English pages only in git HEAD still require an English download page',t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'synk-release-astra6-git-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const release=sample(),urls=release.artifacts.map(a=>a.url),link=u=>`<a href="${u}">download</a>`;
+ const write=(file,value)=>{fs.mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});fs.writeFileSync(path.join(directory,file),value);};
+ const clientFile=path.join(os.tmpdir(),'synk-release-astra6-git-client-'+process.pid+'.js');fs.writeFileSync(clientFile,'// fixed client\n');t.after(()=>fs.rmSync(clientFile,{force:true}));
+ const git=(...args)=>require('node:child_process').execFileSync('git',['-C',directory,'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false',...args],{stdio:'pipe'});
+ const plan=()=>planSite({publicDir:directory,manifest:release,clientFile});
+ write('shift/solio/index.html',`<html><body><section id="platform">${urls.map(link).join('')}</section></body></html>`);
+ write('en/help/index.html','<html><body>Help</body></html>');
+ git('init','-q');git('add','-A');git('commit','-q','-m','init');
+ assert.throws(plan,/No en download page/,'baseline: the English page is in the working copy');
+ fs.rmSync(path.join(directory,'en'),{recursive:true,force:true});
+ assert.throws(plan,/No en download page/,'the English page only in HEAD still counts');
+ // HEAD에만 있는 비ASCII 이름의 영문 쪽도 core.quotepath=false로 실제 경로를 읽어 센다.
+ write('en/도움말/index.html','<html><body>Help</body></html>');git('add','-A');git('commit','-q','-m','unicode');
+ fs.rmSync(path.join(directory,'en'),{recursive:true,force:true});
+ assert.throws(plan,/No en download page/,'a non-ASCII English path in HEAD is read correctly');
+});
