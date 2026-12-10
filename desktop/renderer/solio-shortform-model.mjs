@@ -53,7 +53,7 @@ export const SF_TEXT = Object.freeze({
   backToResult: '완성한 영상으로 돌아가기',
   backToRoom: '돌아가기',
   progressTitle: '영상을 만드는 중입니다',
-  progressLead: '보통 1분 안에 끝납니다. 이 PC 안에서만 만듭니다.',
+  progressLead: '보통 1분 안에 끝납니다. 이 컴퓨터 안에서만 만듭니다.',
   stop: '그만두기',
   resultTitle: '완성한 영상',
   stripLabel: '장면 미리보기',
@@ -81,6 +81,10 @@ export const SF_TEXT = Object.freeze({
   keptConfirmed: '이 앱이 만들다 멈춘 파일',
   keptUnknown: '이 앱이 만든 파일인지 확인할 수 없는 파일',
   noticeTitle: '끝까지 저장되지 못한 파일이 있습니다',
+  lockNoticeTitle: '저장한 파일에 잠금이 남아 있을 수 있습니다',
+  keptLockOnly: '이미 저장을 마친 파일은 그대로 두었습니다. 다시 저장할 필요는 없으며 수정이나 삭제가 안 될 때만 잠금을 해제해 주세요.',
+  keptCompletedLock: '저장을 마친 완성 파일',
+  keptLockHint: '잠금이 남아 있을 수 있습니다. Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.',
   newName: '새 이름 예시',
   wipeTitle: '이 가게 자료 모두 지우기',
   wipeLead: '마스코트, 사진, 만든 영상을 이 앱에서 모두 지웁니다. 이미 내 폴더에 저장한 영상은 지워지지 않습니다.',
@@ -103,7 +107,7 @@ export const SF_CODE_TEXT = Object.freeze({
   VALUE: '입력한 내용을 다시 확인해 주세요.',
   NOT_FOUND: '자료를 찾지 못했습니다. 최신 상태를 확인한 뒤 다시 눌러 주세요.',
   NOT_ALLOWED: '이 가게 자료를 열 권한이 없습니다.',
-  STORAGE: '이 PC에 저장하지 못했습니다. 남은 공간을 확인해 주세요.',
+  STORAGE: '이 컴퓨터에 저장하지 못했습니다. 남은 공간을 확인해 주세요.',
   SHORTFORM_WIPED: '가게 자료를 지우는 중이라 멈췄습니다. 아무것도 저장하지 않았습니다.',
   SHORTFORM_BUSY: '다른 영상을 만드는 중입니다. 끝난 뒤 다시 눌러 주세요.',
   SHORTFORM_STORAGE_FULL: '보관 공간 2GB를 다 썼습니다. 쓰지 않는 자료를 빼거나 이 가게 자료를 비운 뒤 다시 시도해 주세요.',
@@ -131,7 +135,7 @@ export const SF_CODE_TEXT = Object.freeze({
   SHORTFORM_PLAN_INVALID: '장면을 짜지 못했습니다. 사진을 하나 더 넣어 주세요.',
   SHORTFORM_PLAN_IMPOSSIBLE: '장면을 짜지 못했습니다. 자막을 조금 줄여 주세요.',
   SHORTFORM_COST_LIMIT: '이 영상의 비용 한도 2.5달러를 넘어 멈췄습니다.',
-  ADAPTER_DISABLED: '지금은 이 PC 안에서 만드는 방식만 쓸 수 있습니다.',
+  ADAPTER_DISABLED: '지금은 이 컴퓨터 안에서 만드는 방식만 쓸 수 있습니다.',
   SECRET_IN_BRIEF: '비밀번호나 열쇠처럼 보이는 글이 있습니다. 지우고 다시 적어 주세요.',
   SHORTFORM_FFMPEG_MISSING: '영상 도구가 설치되지 않았습니다. 앱을 다시 설치해 주세요.',
   RESOURCE_LIMIT: '임시 공간이 모자라 멈췄습니다.',
@@ -144,7 +148,7 @@ export const SF_CODE_TEXT = Object.freeze({
   SHORTFORM_NOT_CANCELLABLE: '이미 끝난 영상은 그만둘 수 없습니다.',
   STALE_VERSION: '그 사이 영상이 바뀌었습니다. 새 영상을 확인한 뒤 다시 저장해 주세요.',
   SHORTFORM_MANIFEST_STALE: '그 사이 표시 확인 내용이 바뀌었습니다. 최신 상태를 확인한 뒤 다시 저장해 주세요.',
-  EXPORT_LOCK_UNSUPPORTED: '이 PC에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 지금은 Windows PC에서만 저장할 수 있습니다.',
+  EXPORT_LOCK_UNSUPPORTED: '고른 위치에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 내 문서나 바탕 화면처럼 이 컴퓨터 안의 다른 폴더를 골라 다시 저장해 주세요. Windows와 Mac의 지원되는 저장 공간에서만 안전 저장을 쓸 수 있습니다.',
   SHORTFORM_EXPORT_BUSY: '같은 영상을 저장하는 중입니다. 끝난 뒤 다시 눌러 주세요.',
   FORBIDDEN_EXPORT_DESTINATION: '앱 폴더 안에는 저장할 수 없습니다. 내 문서나 바탕 화면 같은 다른 폴더를 골라 주세요.',
   EXPORT_TARGET_EXISTS: '같은 이름의 파일이 이미 있습니다. 기존 파일은 그대로 두었으니 새 이름으로 저장해 주세요.',
@@ -175,9 +179,15 @@ export function disclosureView(d) {
 }
 /* 보존 안내(고객 폴더의 파일은 지우지 않는다) */
 export function keptView(list) {
-  return (Array.isArray(list) ? list : []).filter(x => x && typeof x.path === 'string').map(x => ({
-    path: x.path, kind: x.classification === 'confirmed_incomplete_artifact' ? SF_TEXT.keptConfirmed : SF_TEXT.keptUnknown, newName: typeof x.suggestedName === 'string' ? x.suggestedName : '',
-  }));
+  // 내부 코드(unlockPendingReason, lockCode)는 화면 글에 섞지 않는다. 완성 파일에는 다시 저장 이름 예시를 붙이지 않는다
+  return (Array.isArray(list) ? list : []).filter(x => x && typeof x.path === 'string').map(x => {
+    const completed = x.classification === 'exported_completed_lock_pending';
+    const lockMayRemain = completed || x.lockMayRemain === true;
+    const kind = completed ? SF_TEXT.keptCompletedLock : x.classification === 'confirmed_incomplete_artifact' ? SF_TEXT.keptConfirmed : SF_TEXT.keptUnknown;
+    const newName = completed ? '' : (typeof x.suggestedName === 'string' ? x.suggestedName : '');
+    const lockHint = lockMayRemain ? SF_TEXT.keptLockHint : '';
+    return { path: x.path, kind, newName, completed, lockMayRemain, lockHint };
+  });
 }
 
 /* 활성 편집 시간: 60초가 넘는 쉼은 빼고 센다 */
@@ -230,6 +240,6 @@ export function buildShortformScene({ snapshot = null, local = {} } = {}) {
 export function sceneTexts(scene) {
   const out = [];
   const walk = v => { if (typeof v === 'string') out.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-  walk({ ...scene, assets: null, run: null, stores: null, wipeTokens: null, notices: (scene.notices || []).map(n => n.kind), kept: (scene.kept || []).map(n => n.kind) });
+  walk({ ...scene, assets: null, run: null, stores: null, wipeTokens: null, notices: (scene.notices || []).flatMap(n => [n.kind, n.lockHint]), kept: (scene.kept || []).flatMap(n => [n.kind, n.lockHint]) });
   return out;
 }

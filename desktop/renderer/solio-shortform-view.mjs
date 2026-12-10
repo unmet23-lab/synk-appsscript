@@ -253,18 +253,26 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     s.append(adv);
     return s;
   }
-  function keptBlock(list, title) {
+  function keptBlock(list, title, completedOnly = list.length > 0 && list.every(k => k.completed === true)) {
     const s = section(title, 'ssf-kept');
-    s.append(el('p', 'ssf-note', SF_TEXT.kept));
+    s.append(el('p', 'ssf-note', completedOnly ? SF_TEXT.keptLockOnly : SF_TEXT.kept));
     const ul = el('ul', 'ssf-kept-list');
     for (const k of list) {
       const li = el('li', 'ssf-kept-row');
       li.append(el('span', 'ssf-k', k.kind), el('span', 'ssf-path', k.path));
+      if (k.lockHint) li.append(el('span', 'ssf-note ssf-lock-hint', k.lockHint));
       if (k.newName) li.append(el('span', 'ssf-k', `${SF_TEXT.newName} ${k.newName}`));
       ul.append(li);
     }
     s.append(ul);
     return s;
+  }
+  // 미완성 파일과 잠금이 남은 완성 파일이 섞이면 두 블록으로 나눠 각자 맞는 제목과 안내를 보인다(카본 A1)
+  function appendKeptBlocks(parent, list, incompleteTitle, completedOnlyTitle) {
+    const incomplete = list.filter(k => k.completed !== true);
+    const completed = list.filter(k => k.completed === true);
+    if (incomplete.length) parent.append(keptBlock(incomplete, incompleteTitle, false));
+    if (completed.length) parent.append(keptBlock(completed, incomplete.length ? SF_TEXT.lockNoticeTitle : completedOnlyTitle, true));
   }
   function wipeBlock(sc) {
     const s = section(SF_TEXT.wipeTitle, 'ssf-wipe');
@@ -293,8 +301,8 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     body.append(head(sc));
     if (sc.state === 'loading') { body.append(el('p', 'ssf-note', sc.message)); shell.replaceChildren(body); return; }
     if (sc.stores.length > 1) body.append(el('span', 'ssf-k', SF_TEXT.storeLabel), jelly(SF_TEXT.storeLabel, sc.stores.map(s => [s.label, s.storeId]), sc.storeId, 'store'));
-    if (sc.notices.length) body.append(keptBlock(sc.notices, SF_TEXT.noticeTitle));
-    if (sc.kept.length && sc.state !== 'export_failed') body.append(keptBlock(sc.kept, SF_TEXT.keptTitle));
+    if (sc.notices.length) appendKeptBlocks(body, sc.notices, SF_TEXT.noticeTitle, SF_TEXT.lockNoticeTitle);
+    if (sc.kept.length && sc.state !== 'export_failed') appendKeptBlocks(body, sc.kept, SF_TEXT.keptTitle, SF_TEXT.keptTitle);
     if (sc.error) { const a = el('p', 'ssf-alert', sc.error); a.setAttribute('role', 'alert'); body.append(a); }
     if (sc.notice) { const n = el('p', 'ssf-notice', sc.notice); n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite'); body.append(n); }
     switch (sc.state) {
@@ -307,7 +315,7 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
         const a = el('p', 'ssf-alert', sc.exportError); a.setAttribute('role', 'alert');
         s.append(a);
         body.append(s);
-        if (sc.kept.length) body.append(keptBlock(sc.kept, SF_TEXT.keptTitle));
+        if (sc.kept.length) appendKeptBlocks(body, sc.kept, SF_TEXT.keptTitle, SF_TEXT.keptTitle);
         const row = el('div', 'ssf-row');
         const hasRun = !!(sc.run && sc.run.status === 'completed');
         row.append(ghost(hasRun ? SF_TEXT.backToResult : SF_TEXT.backToRoom, 'back-result'));

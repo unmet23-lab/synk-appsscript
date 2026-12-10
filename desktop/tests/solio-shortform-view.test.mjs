@@ -345,3 +345,116 @@ test('CSS: 순흑 옵시디언 · 1px 헤어라인 · 젤리 알약, 밑줄 · �
   const view = fs.readFileSync(new URL('../renderer/solio-shortform-view.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(view.replace(/\/\*[\s\S]*?\*\//g, ''), /autoplay|\.play\(\)|innerHTML|file:\/\//, '자동 재생 · innerHTML · file 주소 금지');
 });
+
+/* ── Mac 파일 잠금 안내 ── */
+const LOCK_INCOMPLETE = { path: '/Users/boss/Movies/우리 가게 영상.mp4', classification: 'confirmed_incomplete_artifact', lockMayRemain: true, unlockPendingReason: 'LOCK_CTIME_MISSING', suggestedName: '우리 가게 영상-다시저장.mp4' };
+const LOCK_COMPLETED = { path: '/Users/boss/Movies/완성 영상.mp4', classification: 'exported_completed_lock_pending', lockMayRemain: true, unlockPendingReason: 'VOLUME_MISSING', suggestedName: '완성 영상-다시저장.mp4' };
+const INTERNAL = ['LOCK_CTIME_MISSING', 'VOLUME_MISSING'];
+
+test('저장 안전 장치 오류: 저장 위치 변경과 Windows와 Mac 지원을 함께 안내하고 예전 Windows 전용 문구가 없다', () => {
+  const msg = SF_CODE_TEXT.EXPORT_LOCK_UNSUPPORTED;
+  assert.equal(msg, '고른 위치에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 내 문서나 바탕 화면처럼 이 컴퓨터 안의 다른 폴더를 골라 다시 저장해 주세요. Windows와 Mac의 지원되는 저장 공간에서만 안전 저장을 쓸 수 있습니다.');
+  assert.ok(!msg.includes('지금은 Windows PC에서만'));
+  assert.ok(msg.includes('내 문서나 바탕 화면처럼 이 컴퓨터 안의 다른 폴더'), '저장 위치 변경 안내');
+  assert.ok(msg.includes('Windows와 Mac'), 'Windows와 Mac 지원 안내');
+  for (const v of Object.values(SF_CODE_TEXT)) assert.ok(!v.includes('지금은 Windows PC에서만'));
+  clean(SF_CODE_TEXT.EXPORT_LOCK_UNSUPPORTED, 'EXPORT_LOCK_UNSUPPORTED');
+  for (const k of ['lockNoticeTitle', 'keptLockOnly', 'keptCompletedLock', 'keptLockHint']) { assert.equal(typeof SF_TEXT[k], 'string'); clean(SF_TEXT[k], 'SF_TEXT.' + k); }
+});
+
+test('컴퓨터 지칭 통일: SF_TEXT와 SF_CODE_TEXT 어디에도 \'이 PC\'가 남지 않는다', () => {
+  for (const v of values(SF_TEXT)) assert.ok(!v.includes('이 PC'), `SF_TEXT: ${v}`);
+  for (const v of values(SF_CODE_TEXT)) assert.ok(!v.includes('이 PC'), `SF_CODE_TEXT: ${v}`);
+  assert.equal(SF_TEXT.progressLead, '보통 1분 안에 끝납니다. 이 컴퓨터 안에서만 만듭니다.');
+  assert.equal(SF_CODE_TEXT.STORAGE, '이 컴퓨터에 저장하지 못했습니다. 남은 공간을 확인해 주세요.');
+  assert.equal(SF_CODE_TEXT.ADAPTER_DISABLED, '지금은 이 컴퓨터 안에서 만드는 방식만 쓸 수 있습니다.');
+});
+
+test('keptView: 잠금이 남을 수 있는 항목은 잠금 해제 안내를 붙이고, 완성 파일에는 새 이름 예시를 붙이지 않으며 내부 코드를 내보내지 않는다', () => {
+  const [inc, done, plain] = keptView([LOCK_INCOMPLETE, LOCK_COMPLETED, KEPT[1]]);
+  assert.deepEqual(inc, { path: LOCK_INCOMPLETE.path, kind: SF_TEXT.keptConfirmed, newName: '우리 가게 영상-다시저장.mp4', completed: false, lockMayRemain: true, lockHint: SF_TEXT.keptLockHint });
+  assert.deepEqual(done, { path: LOCK_COMPLETED.path, kind: SF_TEXT.keptCompletedLock, newName: '', completed: true, lockMayRemain: true, lockHint: SF_TEXT.keptLockHint });
+  assert.equal(plain.lockHint, ''); assert.equal(plain.lockMayRemain, false); assert.equal(plain.completed, false);
+  const all = values(keptView([LOCK_INCOMPLETE, LOCK_COMPLETED, KEPT[1]])).join('\n');
+  for (const code of INTERNAL) assert.ok(!all.includes(code), code + ' 미노출');
+  // 완성 분류가 아니어도 lockMayRemain이 참이면 안내를 붙인다
+  assert.equal(keptView([{ path: '/x.mp4', classification: 'ownership_unconfirmed', lockMayRemain: true }])[0].lockHint, SF_TEXT.keptLockHint);
+});
+
+test('sceneTexts: 보존 안내의 잠금 해제 안내까지 모으고 금지어가 0건이다', () => {
+  const sc = buildShortformScene({ snapshot: snap(FULL, [run('completed', NO_AI)], { notices: [LOCK_COMPLETED] }), local: { kept: [LOCK_INCOMPLETE] } });
+  const texts = sceneTexts(sc);
+  assert.ok(texts.filter(t => t === SF_TEXT.keptLockHint).length >= 2, '알림과 보존 양쪽의 잠금 안내를 모은다');
+  assert.ok(texts.includes(SF_TEXT.keptCompletedLock));
+  for (const t of texts) { clean(t, 'scene'); for (const code of INTERNAL) assert.ok(!t.includes(code)); }
+});
+
+async function mountWith(snapshot, api = fakeApi(snapshot)) {
+  const { document } = createMiniWindow({ width: 390, height: 844 });
+  const host = document.createElement('div'); document.body.append(host);
+  const room = mountSolioShortform({ doc: document, api, host });
+  room.open(); await settle();
+  return { room, api };
+}
+
+test('DOM: 완성 파일의 잠금 알림만 있으면 잠금 제목과 다시 저장이 필요 없다는 안내를 보인다', async () => {
+  const { room } = await mountWith(snap(FULL, [run('completed', NO_AI)], { notices: [LOCK_COMPLETED] }));
+  const t = textOf(room.frame);
+  for (const want of [SF_TEXT.lockNoticeTitle, SF_TEXT.keptLockOnly, SF_TEXT.keptCompletedLock, SF_TEXT.keptLockHint]) assert.ok(t.includes(want), want);
+  for (const not of [SF_TEXT.noticeTitle, SF_TEXT.kept, SF_TEXT.newName, ...INTERNAL]) assert.ok(!t.includes(not), not);
+  clean(t, '잠금 알림 DOM');
+  room.close();
+});
+
+test('DOM: 미완성 파일과 완성 파일 알림이 섞이면 두 블록으로 나눠 각자 맞는 제목과 안내를 두고 행마다 잠금 안내를 보인다', async () => {
+  const { room } = await mountWith(snap(FULL, [run('completed', NO_AI)], { notices: [LOCK_INCOMPLETE, LOCK_COMPLETED] }));
+  const blocks = [...room.frame.querySelectorAll('.ssf-kept')];
+  assert.equal(blocks.length, 2, '미완성 블록과 완성 잠금 블록으로 나뉜다');
+  const [inc, done] = blocks.map(textOf);
+  for (const want of [SF_TEXT.noticeTitle, SF_TEXT.kept, SF_TEXT.keptConfirmed, SF_TEXT.keptLockHint]) assert.ok(inc.includes(want), '미완성 블록: ' + want);
+  for (const not of [SF_TEXT.lockNoticeTitle, SF_TEXT.keptLockOnly, SF_TEXT.keptCompletedLock]) assert.ok(!inc.includes(not), '미완성 블록에 없음: ' + not);
+  for (const want of [SF_TEXT.lockNoticeTitle, SF_TEXT.keptLockOnly, SF_TEXT.keptCompletedLock, SF_TEXT.keptLockHint]) assert.ok(done.includes(want), '완성 블록: ' + want);
+  for (const not of [SF_TEXT.noticeTitle, SF_TEXT.kept, SF_TEXT.newName]) assert.ok(!done.includes(not), '완성 블록에 없음: ' + not);
+  const t = textOf(room.frame);
+  assert.equal(room.frame.querySelectorAll('.ssf-lock-hint').length, 2, '행마다 잠금 안내');
+  assert.equal(t.split(SF_TEXT.keptLockHint).length - 1, 2);
+  for (const code of INTERNAL) assert.ok(!t.includes(code));
+  clean(t, '섞인 알림 DOM');
+  room.close();
+});
+
+test('DOM: 지우기 뒤 보존 파일에 미완성과 완성이 섞이면 보존 안내 블록과 완성 잠금 블록으로 나뉜다', async () => {
+  const snapshot = snap(FULL, [run('completed', NO_AI)]);
+  const api = fakeApi(snapshot);
+  api.wipe = async input => { api.calls.push(['wipe', input]); return { ok: true, preserved: [LOCK_INCOMPLETE, LOCK_COMPLETED] }; };
+  const { room } = await mountWith(snapshot, api);
+  room.frame.querySelector('button[data-act="wipe"]').click(); await settle();
+  room.frame.querySelector('button[data-act="wipe-yes"]').click(); await settle();
+  const blocks = [...room.frame.querySelectorAll('.ssf-kept')];
+  assert.equal(blocks.length, 2, '보존 블록과 완성 잠금 블록으로 나뉜다');
+  const [inc, done] = blocks.map(textOf);
+  for (const want of [SF_TEXT.keptTitle, SF_TEXT.kept, SF_TEXT.keptConfirmed, SF_TEXT.keptLockHint]) assert.ok(inc.includes(want), '보존 블록: ' + want);
+  for (const not of [SF_TEXT.lockNoticeTitle, SF_TEXT.keptLockOnly, SF_TEXT.keptCompletedLock]) assert.ok(!inc.includes(not), '보존 블록에 없음: ' + not);
+  for (const want of [SF_TEXT.lockNoticeTitle, SF_TEXT.keptLockOnly, SF_TEXT.keptCompletedLock, SF_TEXT.keptLockHint]) assert.ok(done.includes(want), '완성 블록: ' + want);
+  for (const not of [SF_TEXT.keptTitle, SF_TEXT.kept, SF_TEXT.newName]) assert.ok(!done.includes(not), '완성 블록에 없음: ' + not);
+  const t = textOf(room.frame);
+  assert.equal(t.split(SF_TEXT.keptLockHint).length - 1, 2);
+  for (const code of INTERNAL) assert.ok(!t.includes(code));
+  clean(t, '섞인 보존 DOM');
+  room.close();
+});
+
+test('DOM: 지우기 뒤 보존된 완성 파일은 잠금 해제 안내와 함께 보인다', async () => {
+  const snapshot = snap(FULL, [run('completed', NO_AI)]);
+  const api = fakeApi(snapshot);
+  api.wipe = async input => { api.calls.push(['wipe', input]); return { ok: true, preserved: [LOCK_COMPLETED] }; };
+  const { room } = await mountWith(snapshot, api);
+  room.frame.querySelector('button[data-act="wipe"]').click(); await settle();
+  room.frame.querySelector('button[data-act="wipe-yes"]').click(); await settle();
+  const t = textOf(room.frame);
+  for (const want of [SF_TEXT.keptTitle, SF_TEXT.keptLockOnly, SF_TEXT.keptCompletedLock, SF_TEXT.keptLockHint]) assert.ok(t.includes(want), want);
+  assert.ok(!t.includes(SF_TEXT.kept));
+  for (const code of INTERNAL) assert.ok(!t.includes(code));
+  clean(t, '지우기 뒤 DOM');
+  room.close();
+});
