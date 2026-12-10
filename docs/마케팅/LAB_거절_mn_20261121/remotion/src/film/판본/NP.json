@@ -150,7 +150,7 @@
   "lang": "ne",
   "font": "'Inter Tight', 'Nirmala UI', 'SUIT', sans-serif",
   "lineH": 1.45,
-  "hook": "नम्र भएर इन्कार\nकोरियाली शैली",
+  "hook": "कोरियाली शैलीमा\nनम्र इन्कार",
   "hookSize": 70,
   "reads": [
     "si-reo-yo!",
@@ -181,21 +181,21 @@
     "फेरि अर्को पटक?!"
   ],
   "meanSize": 54,
-  "ngPill": "ठूलालाई यसो भन्नु\nअशिष्ट हो",
-  "pillSize": 58,
+  "ngPill": "ठूलालाई ‘मन छैन’\nनभन है",
+  "pillSize": 52,
   "okPill": "नम्र इन्कार",
   "okPillSize": 46,
   "recall": "अघि पनि:\n‘अर्को पटक’",
-  "end": "दोस्रो ‘अर्को पटक’\n= खासमा इन्कार नै हो",
+  "end": "दुई पटक ‘अर्को पटक’\n= खासमा जान मन छैन",
   "endSize": 76,
-  "coverAt": 4.4,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 5.65,
+  "hello": "Daeumeyo,",
+  "helloName": "네팔!",
+  "helloRead": "ne-pal",
+  "helloVo": "다음에요, 네팔!",
+  "helloSec": 1.25,
   "_원문": {
-    "hook": "공손하게 거절하기\n한국 스타일",
+    "hook": "한국 스타일로\n공손한 거절",
     "means.0": "마음 없어!(싫어)",
     "means.1": "괜찮아요(높임), 고맙습니다",
     "means.2": "다음에요(높임)",
@@ -208,9 +208,10 @@
     "means.9": "누구 소개해 줄까?",
     "means.10": "자, 택시비!",
     "means.11": "또 「다음에」?!",
-    "ngPill": "윗사람에게 이렇게 말하는 것은\n무례하다",
+    "ngPill": "윗사람에겐 「싫어」라고\n하지 마~",
     "okPill": "공손한 거절",
     "recall": "아까도:\n「다음에」",
-    "end": "두 번째 「다음에」\n= 사실은 거절이다"
+    "end": "두 번 「다음에」\n= 사실은 가기 싫다",
+    "hello": "다음에요 — 이 편의 낱말"
   }
 }
