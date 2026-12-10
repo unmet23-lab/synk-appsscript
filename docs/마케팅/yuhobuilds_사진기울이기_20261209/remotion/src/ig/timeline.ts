@@ -22,4 +22,5 @@ export const VO = [
 ];
 export const BGM = { file: 'bgm.wav', vol: 0.26, fadeOut: 0.6 };
 // 실제 놀이터 녹화(rec/pg.mp4 · 540×960 2배를 1080×1920으로): 첫 화면 0~1.5초, 사진 넣음 8.96초, 준비 9.42초, 기울임 9.96초부터
-export const PG = { first: 0.2, useFrom: 8.1, uploaded: 8.96, ready: 9.42 };
+// 12-10 고침: 한 문장 칸(2.0초)은 결과 칸이 자리 잡은 7.0초부터 꽃 사진만(0.95배로 8.9초까지), 쓰는 법 칸은 사진이 들어가기 직전 8.9초부터 — 배 사진은 한 번만 들어간다
+export const PG = { first: 0.2, toolFrom: 7.0, toolRate: 0.95, useFrom: 8.9, uploaded: 8.96, ready: 9.42 };

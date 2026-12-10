@@ -23,6 +23,8 @@ const WHITE = '#FFFFFF';
 const BUTTER = '#F5C445';
 const MASTER = 0.8;
 const LEFT = 84;
+// 검은 그늘 위 머리 글(웹 화면 두 칸) — 글자 인식 상자가 그늘 쪽으로 40px쯤 넓게 잡혀(12-10 검사 6.0초 44px) 120px에 둔다
+const WEB_LEFT = 120;
 
 const useT = () => useCurrentFrame() / FPS;
 const appear = (t: number, a: number, len = 0.2) => interpolate(t, [a, a + len], [0, 1], { ...clamp, easing: OUT });
@@ -36,15 +38,20 @@ const BottomShade: React.FC<{ h?: number }> = ({ h = 640 }) => (
   <div style={{ position: 'absolute', left: 0, bottom: 0, width: 1080, height: h, background: `linear-gradient(0deg, rgba(10,10,10,0.85) 0, rgba(10,10,10,0.55) ${h * 0.5}px, rgba(10,10,10,0) ${h}px)` }} />
 );
 
+/** 웹 화면 위 머리 글 그늘 — 뒤의 영어 글자가 비치지 않게 글 자리까지는 거의 불투명으로 덮는다. */
+const SolidShade: React.FC<{ h?: number }> = ({ h = 720 }) => (
+  <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: h, background: `linear-gradient(180deg, rgba(10,10,10,1) 0, rgba(10,10,10,1) ${h * 0.78}px, rgba(10,10,10,0) ${h}px)` }} />
+);
+
 /** 큰 머리 글 두 줄. 줄마다 들어올 때 한 번 튀어 오른다. */
-const Title: React.FC<{ t: number; at: number; lines: string[]; top?: number; size?: number; gap?: number; out?: number }> = ({ t, at, lines, top = 300, size = 104, gap = 0.12, out }) => (
+const Title: React.FC<{ t: number; at: number; lines: string[]; top?: number; size?: number; gap?: number; out?: number; left?: number }> = ({ t, at, lines, top = 300, size = 104, gap = 0.12, out, left = LEFT }) => (
   <>
     {lines.map((s, i) => {
       const a = appear(t, at + i * gap, 0.14) * (out ? interpolate(t, [out - 0.08, out], [1, 0], clamp) : 1);
       if (a <= 0) return null;
       const pop = interpolate(t, [at + i * gap, at + i * gap + 0.1, at + i * gap + 0.22], [0.88, 1.04, 1], clamp);
       return (
-        <div key={i} style={{ position: 'absolute', left: LEFT, top: top + i * size * 1.18, fontFamily: KO, fontWeight: 900, fontSize: size, lineHeight: 1.1, color: WHITE, letterSpacing: -3, opacity: a, transform: `scale(${pop})`, transformOrigin: '0% 60%', textShadow: '0 4px 18px rgba(10,10,10,0.55)', whiteSpace: 'nowrap' }}>
+        <div key={i} style={{ position: 'absolute', left, top: top + i * size * 1.18, fontFamily: KO, fontWeight: 900, fontSize: size, lineHeight: 1.1, color: WHITE, letterSpacing: -3, opacity: a, transform: `scale(${pop})`, transformOrigin: '0% 60%', textShadow: '0 4px 18px rgba(10,10,10,0.55)', whiteSpace: 'nowrap' }}>
           {s}
         </div>
       );
@@ -81,43 +88,34 @@ const Vid: React.FC<{ src: string; from?: number; rate?: number; style?: React.C
 
 // ───────── 칸 ─────────
 
-/** 1 결과 먼저(0~3.3초): 0.5초까지 멈춘 사진(「그냥 사진」) → 같은 자리에서 기울기 시작, 배와 산이 따로 움직인다. */
+/** 1 결과 먼저(0~3.3초): 0.35초까지 멈춘 사진(「그냥 사진」) → 같은 자리에서 바로 기울기 시작, 배와 산이 따로 움직인다.
+ *  12-10 최종 확인 고침: 깊이 지도 훑기는 8.4초 칸에만 두고(1초 안 이름표 세 번 · 번쩍임 없앰), 기울임 영상을 제 빠르기(1.0)로 틀어 칸 끝까지 멈추지 않게 했다. */
+const LIVE = 0.35;
 const Hook: React.FC<{ title?: boolean }> = ({ title = true }) => {
   const t = useT();
-  const live = t >= 0.9;
-  // 도구가 낸 깊이 지도가 앞 0.35~0.8초에 왼쪽부터 덮고, 0.8~1.25초에 다시 걷힌다(가까운 배 하얗게 · 먼 산 까맣게)
-  const inX = interpolate(t, [0.25, 0.55], [0, 1080], { ...clamp, easing: IN_OUT });
-  const outX = interpolate(t, [0.6, 0.9], [0, 1080], { ...clamp, easing: IN_OUT });
-  const showDepth = t >= 0.25 && t < 0.9;
+  const live = t >= LIVE;
   // 처음 자리 사진을 반투명으로 겹친다 — 기울이면 배만 두 겹으로 어긋나고 산은 거의 겹친다(멈춘 장면으로도 「따로 움직인다」가 보이게)
-  const ghost = interpolate(t, [0.9, 1.1, 2.9, 3.2], [0, 0.42, 0.42, 0], clamp);
-  const g = appear(t, 0.9, 0.15);
+  const ghost = interpolate(t, [LIVE, LIVE + 0.2, 2.9, 3.2], [0, 0.42, 0.42, 0], clamp);
+  const g = appear(t, LIVE + 0.15, 0.15);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       {live ? (
-        <Sequence from={F(0.9)}>
-          <Vid src="rec/hook.mp4" rate={1.8} />
+        <Sequence from={F(LIVE)}>
+          <Vid src="rec/hook.mp4" rate={1.0} />
         </Sequence>
       ) : (
         <Img src={staticFile('rec/mid_0.jpg')} style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, objectFit: 'cover' }} />
       )}
-      {showDepth && (
-        <div style={{ position: 'absolute', left: outX, top: 0, width: Math.max(0, inX - outX), height: 1920, overflow: 'hidden' }}>
-          <Img src={staticFile('rec/depth.jpg')} style={{ position: 'absolute', left: -outX, top: 0, width: 1080, height: 1920, objectFit: 'cover' }} />
-        </div>
-      )}
       {ghost > 0 && <Img src={staticFile('rec/mid_0.jpg')} style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, objectFit: 'cover', opacity: ghost }} />}
-      {showDepth && <div style={{ position: 'absolute', left: (t < 0.58 ? inX : outX) - 5, top: 0, width: 10, height: 1920, background: BUTTER }} />}
       {title && <TopShade h={700} />}
       {/* 처음 자리 기준선 — 기울이면 배는 선에서 크게, 산은 조금 벗어난다 */}
       <div style={{ position: 'absolute', left: 712, top: 600, width: 0, height: 420, borderLeft: '8px dashed rgba(255,255,255,0.95)', opacity: g }} />
       <div style={{ position: 'absolute', left: 555, top: 1180, width: 0, height: 520, borderLeft: '8px dashed rgba(255,255,255,0.95)', opacity: g }} />
-      <Tag t={t} at={0.9} text="산" top={1030} left={668} />
-      <Tag t={t} at={0.9} text="배" top={1620} left={600} />
+      <Tag t={t} at={LIVE + 0.15} text="산" top={1030} left={668} />
+      <Tag t={t} at={LIVE + 0.15} text="배" top={1620} left={600} />
       {title && <Title t={t} at={0.05} lines={['사진을 기울이면', '뒤가 따로 움직인다']} top={290} size={100} />}
-      <Tag t={t} at={0} text="그냥 사진" top={1290} out={0.25} />
-      <Tag t={t} at={0.25} text="AI가 거리를 재면" top={1290} out={0.88} />
-      <Tag t={t} at={0.9} text="기울이면 ↔" top={1290} />
+      <Tag t={t} at={0} text="그냥 사진" top={1290} left={WEB_LEFT} out={LIVE} />
+      <Tag t={t} at={LIVE} text="기울이면 ↔" top={1290} left={WEB_LEFT} />
     </AbsoluteFill>
   );
 };
@@ -132,10 +130,10 @@ const Tool: React.FC = () => {
   return (
     <AbsoluteFill style={{ backgroundColor: WHITE }}>
       <AbsoluteFill style={{ transform: `translate(${tx}px, ${ty}px) scale(${scale})`, transformOrigin: '524px 1594px' }}>
-        <Vid src="rec/pg.mp4" from={PG.useFrom - 0.6} />
+        <Vid src="rec/pg.mp4" from={PG.toolFrom} rate={PG.toolRate} />
       </AbsoluteFill>
-      <TopShade h={680} />
-      <Title t={t} at={0.05} lines={['설치 없이', '이 사이트에서']} top={290} size={100} />
+      <SolidShade h={720} />
+      <Title t={t} at={0.05} lines={['설치 없이', '이 사이트에서']} top={290} size={100} left={WEB_LEFT} />
       <Chip t={t} at={0.4} text="img-auto-parallax.vercel.app" top={1330} left={60} size={50} />
     </AbsoluteFill>
   );
@@ -144,8 +142,7 @@ const Tool: React.FC = () => {
 /** 3 쓰는 법(5.3~8.4초): 실제 놀이터에 사진을 넣는다 → 결과 칸으로 다가간다(0.4초 만에 준비, 마우스로 기울임). */
 const Use: React.FC = () => {
   const t = useT();
-  const pgT = PG.useFrom + t; // 녹화 시각
-  const k = 1 + 0 * pgT;
+  const k = 1;
   const scale = 1 + 0.95 * k;
   // 결과 칸 가운데(녹화 1080×1920 좌표): x 524 · y 1594 → 화면 가운데 아래쪽(y 1180)으로 옮긴다
   const tx = (540 - 524) * k;
@@ -155,9 +152,9 @@ const Use: React.FC = () => {
       <AbsoluteFill style={{ transform: `translate(${tx}px, ${ty}px) scale(${scale})`, transformOrigin: '524px 1594px' }}>
         <Vid src="rec/pg.mp4" from={PG.useFrom} />
       </AbsoluteFill>
-      <TopShade h={680} />
-      <Title t={t} at={0.05} lines={['사진을 넣으면']} top={300} size={100} />
-      <Chip t={t} at={PG.ready - PG.useFrom + 0.15} text="0.4초 만에 준비" top={445} size={72} />
+      <SolidShade h={720} />
+      <Title t={t} at={0.05} lines={['사진을 넣으면']} top={300} size={100} left={WEB_LEFT} />
+      <Chip t={t} at={PG.ready - PG.useFrom + 0.15} text="0.4초 만에 준비" top={445} size={72} left={WEB_LEFT} />
     </AbsoluteFill>
   );
 };
@@ -200,21 +197,18 @@ const Priv: React.FC = () => {
   );
 };
 
-/** 6 다만(13.0~16.2초): 세기를 끝까지 올려 기울이면 → 배 옆 물이 세로 줄무늬로 번진다(그 자리로 다가가 테를 두른다). */
+/** 6 다만(13.0~16.2초): 세기를 끝까지 올려 기울이면 → 배 앞머리 옆 물과 밧줄이 가로 줄무늬로 번진다.
+ *  12-10 최종 확인 고침: 번진 자리를 화면 오른쪽 끝(단추 자리)이 아니라 가운데로 — max45의 배 앞머리 왼쪽(밧줄 · 물, x 0~420 · y 1450~1880)을
+ *  왼쪽 아래 모서리를 축으로 2.4배 당겨 화면 x 40~500 · y 790~1440에 두고, 1.0초부터 2.2초 동안 보인다(사진 가장자리가 화면 안으로 들어오지 않는다). */
 const Limit: React.FC = () => {
   const t = useT();
   const still = t >= 1.5;
-  const k = interpolate(t, [1.5, 2.1], [0, 1], { ...clamp, easing: IN_OUT });
-  const scale = 1 + 1.8 * k + 0.12 * interpolate(t, [2.1, 3.2], [0, 1], clamp);
-  // 번지는 자리(max45 좌표 — 배 앞머리 오른쪽 물 x 1010~1080 · y 1470~1770)는 사진 오른쪽 끝이라,
-  // 오른쪽 끝(x 1080)을 축으로 키워 사진 가장자리가 화면 안으로 들어오지 않게 한다(옮기면 검은 빈 칸이 생겼다).
-  const ox = 1080, oy = 1920;
-  const tx = 0;
-  const ty = 0;
-  const ring = appear(t, 2.15, 0.18);
+  const k = interpolate(t, [1.0, 1.45], [0, 1], { ...clamp, easing: IN_OUT });
+  const scale = 1 + 1.4 * k + 0.12 * interpolate(t, [1.45, 3.2], [0, 1], clamp);
+  const ring = appear(t, 1.5, 0.18);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
-      <AbsoluteFill style={{ transform: `translate(${tx}px, ${ty}px) scale(${scale})`, transformOrigin: `${ox}px ${oy}px` }}>
+      <AbsoluteFill style={{ transform: `scale(${scale})`, transformOrigin: '0px 1920px' }}>
         {still ? (
           <Img src={staticFile('rec/max45.jpg')} style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920 }} />
         ) : (
@@ -222,12 +216,12 @@ const Limit: React.FC = () => {
         )}
       </AbsoluteFill>
       {ring > 0 && (
-        <div style={{ position: 'absolute', left: 880, top: 1000, width: 190, height: 440, border: `10px solid ${BUTTER}`, borderRadius: 40, opacity: ring, transform: `scale(${interpolate(ring, [0, 1], [1.2, 1])})` }} />
+        <div style={{ position: 'absolute', left: 40, top: 790, width: 460, height: 650, border: `12px solid ${BUTTER}`, borderRadius: 48, opacity: ring, transform: `scale(${interpolate(ring, [0, 1], [1.15, 1])})` }} />
       )}
-      <TopShade h={680} />
+      <TopShade h={700} />
       <Title t={t} at={0.05} lines={['다만 세게 기울이면']} top={300} size={96} />
-      <Title t={t} at={2.15} lines={['배 옆 물이 줄무늬로']} top={420} size={96} />
-      <Tag t={t} at={0.1} text="세게 기울이면" top={1300} out={1.5} />
+      <Title t={t} at={1.15} lines={['배 옆 물이 줄무늬로']} top={420} size={96} />
+      <Tag t={t} at={0.1} text="세게 기울이면" top={1300} out={1.0} />
     </AbsoluteFill>
   );
 };
