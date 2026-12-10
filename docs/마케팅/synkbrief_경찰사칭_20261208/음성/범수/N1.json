@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "새벽, 혼자 사는 집 문 앞에 경찰이라는 남자가 왔어요. 압수수색이래요.",
+ "dur": 3.946,
+ "words": [
+  {
+   "text": "새벽,",
+   "start": 0.05,
+   "end": 0.365
+  },
+  {
+   "text": "혼자",
+   "start": 0.545,
+   "end": 0.74
+  },
+  {
+   "text": "사는",
+   "start": 0.785,
+   "end": 0.994
+  },
+  {
+   "text": "집",
+   "start": 1.039,
+   "end": 1.144
+  },
+  {
+   "text": "문",
+   "start": 1.189,
+   "end": 1.294
+  },
+  {
+   "text": "앞에",
+   "start": 1.339,
+   "end": 1.504
+  },
+  {
+   "text": "경찰이라는",
+   "start": 1.564,
+   "end": 2.119
+  },
+  {
+   "text": "남자가",
+   "start": 2.164,
+   "end": 2.464
+  },
+  {
+   "text": "왔어요.",
+   "start": 2.509,
+   "end": 2.838
+  },
+  {
+   "text": "압수수색이래요.",
+   "start": 3.123,
+   "end": 3.946
+  }
+ ],
+ "source": {
+  "key": "d6a09595141ef72d29eb2880d8248c63",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 149
+ }
+}

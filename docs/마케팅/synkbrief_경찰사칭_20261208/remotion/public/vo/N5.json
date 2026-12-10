@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "올해 제주에서 실제로 있었던 일이에요. 혼자 사는 걸 미리 알고 왔대요.",
+ "dur": 3.432,
+ "words": [
+  {
+   "text": "올해",
+   "start": 0.02,
+   "end": 0.154
+  },
+  {
+   "text": "제주에서",
+   "start": 0.194,
+   "end": 0.556
+  },
+  {
+   "text": "실제로",
+   "start": 0.597,
+   "end": 0.892
+  },
+  {
+   "text": "있었던",
+   "start": 0.932,
+   "end": 1.227
+  },
+  {
+   "text": "일이에요.",
+   "start": 1.267,
+   "end": 1.549
+  },
+  {
+   "text": "혼자",
+   "start": 1.938,
+   "end": 2.139
+  },
+  {
+   "text": "사는",
+   "start": 2.179,
+   "end": 2.34
+  },
+  {
+   "text": "걸",
+   "start": 2.38,
+   "end": 2.474
+  },
+  {
+   "text": "미리",
+   "start": 2.514,
+   "end": 2.675
+  },
+  {
+   "text": "알고",
+   "start": 2.742,
+   "end": 2.903
+  },
+  {
+   "text": "왔대요.",
+   "start": 2.943,
+   "end": 3.432
+  }
+ ],
+ "source": {
+  "key": "e9f6dc06147fd73b50967893cd87d835",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 167
+ }
+}

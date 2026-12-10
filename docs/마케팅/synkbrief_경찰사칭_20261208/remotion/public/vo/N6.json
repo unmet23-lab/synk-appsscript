@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "경찰이라며 문을 열라고 하면, 문은 닫은 채 내가 직접 112에 걸어 확인하세요.",
+ "dur": 4.369,
+ "words": [
+  {
+   "text": "경찰이라며",
+   "start": 0.02,
+   "end": 0.596
+  },
+  {
+   "text": "문을",
+   "start": 0.666,
+   "end": 0.876
+  },
+  {
+   "text": "열라고",
+   "start": 0.919,
+   "end": 1.199
+  },
+  {
+   "text": "하면,",
+   "start": 1.241,
+   "end": 1.522
+  },
+  {
+   "text": "문은",
+   "start": 1.719,
+   "end": 1.901
+  },
+  {
+   "text": "닫은",
+   "start": 1.943,
+   "end": 2.168
+  },
+  {
+   "text": "채",
+   "start": 2.21,
+   "end": 2.322
+  },
+  {
+   "text": "내가",
+   "start": 2.687,
+   "end": 2.842
+  },
+  {
+   "text": "직접",
+   "start": 2.898,
+   "end": 3.123
+  },
+  {
+   "text": "112에",
+   "start": 3.165,
+   "end": 3.53
+  },
+  {
+   "text": "걸어",
+   "start": 3.586,
+   "end": 3.74
+  },
+  {
+   "text": "확인하세요.",
+   "start": 3.796,
+   "end": 4.369
+  }
+ ],
+ "source": {
+  "key": "7e901f51165de95866d3657f17f70be4",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 149
+ }
+}

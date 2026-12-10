@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "남자는 그녀를 화장실에서 못 나오게 하고, 현금과 귀금속 등 300만 원어치를 가져갔어요.",
+ "dur": 4.941,
+ "words": [
+  {
+   "text": "남자는",
+   "start": 0.02,
+   "end": 0.367
+  },
+  {
+   "text": "그녀를",
+   "start": 0.436,
+   "end": 0.7
+  },
+  {
+   "text": "화장실에서",
+   "start": 0.741,
+   "end": 1.198
+  },
+  {
+   "text": "못",
+   "start": 1.24,
+   "end": 1.365
+  },
+  {
+   "text": "나오게",
+   "start": 1.406,
+   "end": 1.642
+  },
+  {
+   "text": "하고,",
+   "start": 1.684,
+   "end": 1.864
+  },
+  {
+   "text": "현금과",
+   "start": 2.418,
+   "end": 2.82
+  },
+  {
+   "text": "귀금속",
+   "start": 2.889,
+   "end": 3.263
+  },
+  {
+   "text": "등",
+   "start": 3.333,
+   "end": 3.471
+  },
+  {
+   "text": "300만",
+   "start": 3.513,
+   "end": 3.846
+  },
+  {
+   "text": "원어치를",
+   "start": 3.887,
+   "end": 4.22
+  },
+  {
+   "text": "가져갔어요.",
+   "start": 4.261,
+   "end": 4.941
+  }
+ ],
+ "source": {
+  "key": "9b531028a44108eb97180d47e2037782",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 159
+ }
+}

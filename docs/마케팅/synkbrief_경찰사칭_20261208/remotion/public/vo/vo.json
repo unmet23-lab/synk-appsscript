@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1208,
+  "lufs": -17
+ },
+ "made": "2026-12-08T06:44:30.610Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "새벽, 혼자 사는 집 문 앞에 경찰이라는 남자가 왔어요. 압수수색이래요.",
+   "dur": 3.946,
+   "syllablesPerSec": 7.1,
+   "src": "N1.wav",
+   "key": "d6a09595141ef72d29eb2880d8248c63",
+   "words": 10
+  },
+  {
+   "id": "N2",
+   "text": "경찰 신분증 사진을 내밀자, 그녀는 문을 열었어요.",
+   "dur": 2.921,
+   "syllablesPerSec": 6.85,
+   "src": "N2.wav",
+   "key": "63370277da247f0d80fef95c2b4987ee",
+   "words": 7
+  },
+  {
+   "id": "N3",
+   "text": "남자는 그녀를 화장실에서 못 나오게 하고, 현금과 귀금속 등 300만 원어치를 가져갔어요.",
+   "dur": 4.941,
+   "syllablesPerSec": 6.88,
+   "src": "N3.wav",
+   "key": "9b531028a44108eb97180d47e2037782",
+   "words": 12
+  },
+  {
+   "id": "N4",
+   "text": "그 신분증 사진, AI로 만든 가짜였어요.",
+   "dur": 2.722,
+   "syllablesPerSec": 5.14,
+   "src": "N4.wav",
+   "key": "6b070b5f6348dcf9ea3a3b51ca28ee3c",
+   "words": 6
+  },
+  {
+   "id": "N5",
+   "text": "올해 제주에서 실제로 있었던 일이에요. 혼자 사는 걸 미리 알고 왔대요.",
+   "dur": 3.432,
+   "syllablesPerSec": 8.16,
+   "src": "N5.wav",
+   "key": "e9f6dc06147fd73b50967893cd87d835",
+   "words": 11
+  },
+  {
+   "id": "N6",
+   "text": "경찰이라며 문을 열라고 하면, 문은 닫은 채 내가 직접 112에 걸어 확인하세요.",
+   "dur": 4.369,
+   "syllablesPerSec": 6.64,
+   "src": "N6.wav",
+   "key": "7e901f51165de95866d3657f17f70be4",
+   "words": 12
+  },
+  {
+   "id": "N7",
+   "text": "신분증 사진만으로는, 진짜 경찰인지 알 수 없어요.",
+   "dur": 2.616,
+   "syllablesPerSec": 7.65,
+   "src": "N7.wav",
+   "key": "8297e7100c182b730b5693bc7e778dc8",
+   "words": 7
+  },
+  {
+   "id": "N8",
+   "text": "혼자 사는 동생에게 바로 보내 두세요.",
+   "dur": 1.781,
+   "syllablesPerSec": 8.42,
+   "src": "N8.wav",
+   "key": "79cb82033dfd09e5c5f5a267d02d8a70",
+   "words": 6
+  }
+ ]
+}

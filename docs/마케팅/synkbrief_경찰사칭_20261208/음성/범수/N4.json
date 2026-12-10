@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "그 신분증 사진, AI로 만든 가짜였어요.",
+ "dur": 2.722,
+ "words": [
+  {
+   "text": "그",
+   "start": 0.02,
+   "end": 0.101
+  },
+  {
+   "text": "신분증",
+   "start": 0.161,
+   "end": 0.563
+  },
+  {
+   "text": "사진,",
+   "start": 0.643,
+   "end": 0.864
+  },
+  {
+   "text": "AI로",
+   "start": 1.447,
+   "end": 1.768
+  },
+  {
+   "text": "만든",
+   "start": 1.828,
+   "end": 2.029
+  },
+  {
+   "text": "가짜였어요.",
+   "start": 2.089,
+   "end": 2.722
+  }
+ ],
+ "source": {
+  "key": "6b070b5f6348dcf9ea3a3b51ca28ee3c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

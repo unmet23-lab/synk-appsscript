@@ -1,0 +1,165 @@
+{
+ "_예산": 360,
+ "o_peep": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_peep",
+  "key": "from 0 s the gloved hand slowly pushes the ID card in its ho"
+ },
+ "o_peepb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_peep",
+  "key": "at 0.5 s the gloved hand taps the ID card holder twice again"
+ },
+ "o_eye": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_eye",
+  "key": "0 to 0.8 s she keeps her eye at the peephole; at 0.8 s she p"
+ },
+ "o_eyeb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_eye",
+  "key": "from 0 s she presses closer to the peephole and holds her br"
+ },
+ "o_open": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_open",
+  "key": "from 0 s the dark silhouette in the doorway raises the ID ca"
+ },
+ "o_openb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_open",
+  "key": "at 0.5 s the woman slowly lets go of the door handle; at 1.5"
+ },
+ "o_drawer": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_drawer",
+  "key": "from 0 s the gloved hand drops the velvet jewellery box with"
+ },
+ "o_drawerb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_drawer",
+  "key": "from 0 s the gloved hands quickly stuff the cash envelope de"
+ },
+ "o_fake": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_fake",
+  "key": "from 0 s the camera stays locked while the gloved hand turns"
+ },
+ "o_fakeb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_fake",
+  "key": "0 to 1 s still; at 1 s the gloved thumb slides across the bo"
+ },
+ "o_safe": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_safe",
+  "key": "from 0 s she listens, her eyes on the peephole; at 1.2 s she"
+ },
+ "o_safeb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_safe",
+  "key": "0 to 1 s she holds her breath, listening; at 1 s her eyes na"
+ },
+ "o_empty": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_empty",
+  "key": "from 0 s nothing moves in the corridor; at 1.5 s the ceiling"
+ },
+ "o_emptyb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_empty",
+  "key": "the corridor stays empty; at 1 s a faint draft moves a littl"
+ },
+ "o_bathdoor": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bathdoor",
+  "key": "from 0 s the soft blurred shape behind the small frosted gla"
+ },
+ "o_bathdoorb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bathdoor",
+  "key": "at 0.4 s the gloved hand grips the handle and the sleeve tig"
+ },
+ "o_street": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_street",
+  "key": "from 0 s the man seen from behind slowly lifts his head towa"
+ },
+ "o_streetb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_street",
+  "key": "from 0 s he starts walking slowly toward the building entran"
+ }
+}

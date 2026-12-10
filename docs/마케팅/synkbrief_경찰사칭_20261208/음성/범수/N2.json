@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "경찰 신분증 사진을 내밀자, 그녀는 문을 열었어요.",
+ "dur": 2.921,
+ "words": [
+  {
+   "text": "경찰",
+   "start": 0.02,
+   "end": 0.315
+  },
+  {
+   "text": "신분증",
+   "start": 0.357,
+   "end": 0.737
+  },
+  {
+   "text": "사진을",
+   "start": 0.779,
+   "end": 1.046
+  },
+  {
+   "text": "내밀자,",
+   "start": 1.088,
+   "end": 1.411
+  },
+  {
+   "text": "그녀는",
+   "start": 1.791,
+   "end": 2.086
+  },
+  {
+   "text": "문을",
+   "start": 2.156,
+   "end": 2.339
+  },
+  {
+   "text": "열었어요.",
+   "start": 2.381,
+   "end": 2.921
+  }
+ ],
+ "source": {
+  "key": "63370277da247f0d80fef95c2b4987ee",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 170
+ }
+}

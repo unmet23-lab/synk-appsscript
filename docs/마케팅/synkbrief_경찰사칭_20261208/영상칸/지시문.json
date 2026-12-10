@@ -1,0 +1,78 @@
+{
+ "모델": "B61 경찰 사칭 강도 — 실제 사건(제주 2026-05) 재연 · PULSE F03 서진 + 얼굴 없는 남자 · 사진 같은 실사",
+ "공통": "One continuous shot, no cuts, about 4 seconds. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact photorealistic cinematic look, light, colours and every object of the start frame to the last frame. Every person keeps exactly the same face, hair, age, skin and clothes as in the start frame from the first to the last frame; faces never change or morph. The man in the dark jacket never shows his face. Only small, natural, believable human movement, as written in ACTION. Nobody speaks aloud; no new people come in. No text, no letters, no numbers, no logos, no subtitles. No music.",
+ "클립": [
+  {
+   "id": "o_peep",
+   "prompt": "Peephole fish-eye view of the corridor. ACTION: from 0 s the gloved hand slowly pushes the ID card in its holder closer toward the peephole; at 2 s the card tilts slightly so the cold light glints across the plastic; the man's chest rises with a breath. His face never enters the frame."
+  },
+  {
+   "id": "o_peepb",
+   "prompt": "Peephole fish-eye view of the corridor. ACTION: at 0.5 s the gloved hand taps the ID card holder twice against the door lens area and holds it still; at 2.5 s the man shifts his weight; the ceiling light flickers once faintly. His face never enters the frame."
+  },
+  {
+   "id": "o_eye",
+   "prompt": "Medium close-up of the woman at her front door. ACTION: 0 to 0.8 s she keeps her eye at the peephole; at 0.8 s she pulls back a little, swallows, frowns in doubt; at 2 s her fingers slowly turn the round door lock knob; her eyes stay on the door."
+  },
+  {
+   "id": "o_eyeb",
+   "prompt": "Medium close-up of the woman at her front door. ACTION: from 0 s she presses closer to the peephole and holds her breath; at 1.5 s she blinks and glances down at her hand on the lock knob; at 2.5 s she begins to turn it slowly."
+  },
+  {
+   "id": "o_open",
+   "prompt": "The door stands half open. ACTION: from 0 s the dark silhouette in the doorway raises the ID card a little higher toward her; at 1 s the woman takes one small step back, still holding the door handle, her eyes moving from the card to the dark figure; at 2.5 s the silhouette steps one foot over the threshold. His face stays in shadow, hidden by the door frame."
+  },
+  {
+   "id": "o_openb",
+   "prompt": "The door stands half open. ACTION: at 0.5 s the woman slowly lets go of the door handle; at 1.5 s the dark silhouette steps forward across the threshold into the entrance; the woman leans back, uneasy. His face stays in full shadow the whole time."
+  },
+  {
+   "id": "o_drawer",
+   "prompt": "Close-up of the drawer and the backpack. ACTION: from 0 s the gloved hand drops the velvet jewellery box with the gold chain into the backpack; at 1.2 s the other gloved hand pushes the white cash envelope in after it; at 2.5 s one hand reaches back into the drawer. No face."
+  },
+  {
+   "id": "o_drawerb",
+   "prompt": "Close-up of the drawer and the backpack. ACTION: from 0 s the gloved hands quickly stuff the cash envelope deeper into the backpack; at 1.5 s the gold chain slides off the jewellery box and both fall into the bag; at 2.8 s a hand grabs the backpack zip. No face."
+  },
+  {
+   "id": "o_fake",
+   "prompt": "Extreme close-up of the ID card in its clear holder. ACTION: from 0 s the camera stays locked while the gloved hand turns the card very slowly a few degrees; at 1.5 s a cold glint of light slides across the plastic holder from left to right; the card stays fully readable as shapes only."
+  },
+  {
+   "id": "o_fakeb",
+   "prompt": "Extreme close-up of the ID card in its clear holder. ACTION: 0 to 1 s still; at 1 s the gloved thumb slides across the bottom edge of the holder; at 2 s the card dips slightly and comes back up; light glints on the plastic."
+  },
+  {
+   "id": "o_safe",
+   "prompt": "The woman stands behind the closed, locked and chained front door with her phone to her ear. ACTION: from 0 s she listens, her eyes on the peephole; at 1.2 s she nods once and speaks a few quiet words, lips moving slightly; at 2.5 s she presses her free hand flatter against the door. The door never opens."
+  },
+  {
+   "id": "o_safeb",
+   "prompt": "The woman stands behind the closed, locked and chained front door with her phone to her ear. ACTION: 0 to 1 s she holds her breath, listening; at 1 s her eyes narrow, alert; at 2 s she turns her face slightly toward the peephole, firm and calm, still on the call. The door never opens."
+  },
+  {
+   "id": "o_empty",
+   "prompt": "Peephole fish-eye view of the empty corridor. ACTION: from 0 s nothing moves in the corridor; at 1.5 s the ceiling light flickers once; at 2.5 s the motion-sensor light slowly dims a little. Nobody appears."
+  },
+  {
+   "id": "o_emptyb",
+   "prompt": "Peephole fish-eye view of the empty corridor. ACTION: the corridor stays empty; at 1 s a faint draft moves a little dust in the light; at 2.5 s the ceiling light slowly dims by half. Nobody appears."
+  },
+  {
+   "id": "o_bathdoor",
+   "prompt": "A closed bathroom door seen from the dark room outside. ACTION: from 0 s the soft blurred shape behind the small frosted glass slot moves slowly to the left and back; at 1 s the door handle turns down a little and the gloved hand on it holds it still; at 2.2 s the line of light under the door is crossed by a moving shadow of feet. The door stays closed the whole time. No face is ever visible."
+  },
+  {
+   "id": "o_bathdoorb",
+   "prompt": "A closed bathroom door seen from the dark room outside. ACTION: at 0.4 s the gloved hand grips the handle and the sleeve tightens as the arm leans its weight on the door; at 1.5 s the blurred shape behind the frosted glass comes closer and grows darker; at 2.8 s the light under the door flickers with a passing shadow. The door stays closed the whole time. No face is ever visible."
+  },
+  {
+   "id": "o_street",
+   "prompt": "A quiet residential back street before dawn. ACTION: from 0 s the man seen from behind slowly lifts his head toward the one lit window; at 1.2 s his breath shows as a small pale cloud in the cold air; at 2 s he takes one slow step forward on the wet asphalt. The lit window's curtain stirs slightly. His face is never visible."
+  },
+  {
+   "id": "o_streetb",
+   "prompt": "A quiet residential back street before dawn. ACTION: from 0 s he starts walking slowly toward the building entrance, seen from behind, hands in pockets; at 1.5 s a thin shadow passes behind the curtain of the one lit window; the street lamp buzzes faintly. His face is never visible."
+  }
+ ]
+}

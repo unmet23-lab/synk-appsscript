@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "신분증 사진만으로는, 진짜 경찰인지 알 수 없어요.",
+ "dur": 2.616,
+ "words": [
+  {
+   "text": "신분증",
+   "start": 0.02,
+   "end": 0.421
+  },
+  {
+   "text": "사진만으로는,",
+   "start": 0.463,
+   "end": 1.1
+  },
+  {
+   "text": "진짜",
+   "start": 1.224,
+   "end": 1.459
+  },
+  {
+   "text": "경찰인지",
+   "start": 1.501,
+   "end": 1.93
+  },
+  {
+   "text": "알",
+   "start": 1.971,
+   "end": 2.013
+  },
+  {
+   "text": "수",
+   "start": 2.054,
+   "end": 2.11
+  },
+  {
+   "text": "없어요.",
+   "start": 2.151,
+   "end": 2.616
+  }
+ ],
+ "source": {
+  "key": "8297e7100c182b730b5693bc7e778dc8",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1208,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 162
+ }
+}

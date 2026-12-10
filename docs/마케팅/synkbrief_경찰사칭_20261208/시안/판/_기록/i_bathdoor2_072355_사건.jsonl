@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a25ce8-0a01-77f1-9f4b-664de60285c1"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"참고 이미지의 회갈색 공간과 긴장감을 유지해 요청하신 욕실 문 장면을 만들겠습니다. 이미지 생성 스킬을 사용합니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":114311,"cached_input_tokens":88192,"cache_write_input_tokens":0,"output_tokens":1526,"reasoning_output_tokens":625}}

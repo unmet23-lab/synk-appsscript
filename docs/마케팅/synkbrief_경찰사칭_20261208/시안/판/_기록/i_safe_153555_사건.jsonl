@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2545d-cdc3-7c63-ab18-fbe7450b12cc"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"참고 이미지의 얼굴을 유지하고, 잠긴 문 앞에서 통화하는 장면으로 생성하겠습니다. 이미지 생성 스킬을 적용합니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":130204,"cached_input_tokens":107904,"cache_write_input_tokens":0,"output_tokens":1340,"reasoning_output_tokens":231}}
