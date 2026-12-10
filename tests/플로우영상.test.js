@@ -3265,3 +3265,779 @@ test('12-10 --두계정보호건너뜀 — 준비 · 굽기 · 4k · 넣기 밖�
   assert.equal(허용.status, 2);
   assert.match(허용.stderr, /편 폴더가 아님/);
 });
+
+/* ── 12-10 이미지 사용 권리 1회 동의(유호님 상시 확정 「동의 앞으로 니가 눌러」) ──
+ * consent.mjs 판정은 바로 부르고, up.mjs는 모의 taskSpace · page로 진짜 파일을 돌려 동의 한 번 · 다시 올리기 한 번 분기를 본다(브라우저 · 크레딧 없음). */
+const CONSENT_URL = pathToFileURL(path.join(__dirname, '..', 'tools', '플로우영상', 'consent.mjs')).href;
+const UP_URL = pathToFileURL(path.join(__dirname, '..', 'tools', '플로우영상', 'up.mjs')).href;
+const 동의한글 = '이 이미지를 사용할 권리 업로드하는 모든 콘텐츠에 대해 필요한 권리를 보유하고 있는지 확인하세요. Flow를 사용할 때는 Google의 금지된 사용 정책 을 준수해야 합니다. 취소 동의';
+const 동의영문 = "Rights to use this image Make sure you have the required rights to any content you upload. When using Flow, you must comply with Google's Prohibited Use Policy. Cancel Agree";
+const 단추 = (...xs) => xs.map((x, index) => (typeof x === 'string' ? { index, text: x } : { index, ...x }));
+
+test('12-10 consent — unmet29 한글 · 영문 이미지 권리 동의 창은 동의 단추 하나만 고른다', async () => {
+  const C = await import(CONSENT_URL);
+  assert.deepEqual(C.classifyFlowConsentDialog(동의한글), { matched: true, kind: 'image-rights', reason: 'matched' });
+  assert.deepEqual(C.classifyFlowConsentDialog(동의영문), { matched: true, kind: 'image-rights', reason: 'matched' });
+  assert.deepEqual(C.classifyFlowConsentDialog(''), { matched: false, kind: null, reason: 'empty' });
+  assert.deepEqual(C.classifyFlowConsentDialog('   '), { matched: false, kind: null, reason: 'empty' });
+  assert.deepEqual(C.classifyFlowConsentDialog(null), { matched: false, kind: null, reason: 'empty' });
+  const 한 = C.decideFlowConsentAction([{ index: 0, text: 동의한글, buttons: 단추('취소', '동의') }]);
+  assert.equal(한.action, 'click');
+  assert.equal(한.dialogIndex, 0);
+  assert.equal(한.buttonIndex, 1);
+  assert.equal(한.buttonText, '동의');
+  assert.equal(한.dialogText, 동의한글.slice(0, 200));
+  const 영 = C.decideFlowConsentAction([{ index: 3, text: 동의영문, buttons: 단추('Cancel', { text: '', ariaLabel: 'Agree' }) }]);
+  assert.deepEqual([영.action, 영.dialogIndex, 영.buttonIndex, 영.buttonText], ['click', 3, 1, 'Agree']);
+  // 줄바꿈 · 겹 공백이 섞인 단추 글도 정규화해 맞춘다
+  assert.equal(C.pickConsentAgreeButton(단추(' 동의하고\n 계속 ')).button.label, '동의하고 계속');
+  assert.equal(C.decideFlowConsentAction([]).action, 'none');
+});
+
+test('12-10 consent — 결제 · 크레딧 · 삭제 · 로그아웃 · 비정상 활동 글귀가 섞인 창은 반드시 멈춘다', async () => {
+  const C = await import(CONSENT_URL);
+  const 차단 = [
+    'AI 크레딧 추가 크레딧을 더 구매하세요 동의',
+    '결제 수단을 확인하세요 동의',
+    'Google AI Pro 구독 요금제 업그레이드 동의',
+    '계정을 영구 삭제하시겠습니까? 동의',
+    '로그아웃하시겠습니까? 동의',
+    '비정상적인 활동이 감지되었습니다 확인',
+    'Add credits to continue Agree',
+    'Update your billing information Accept',
+    'Sign out of Flow? Agree',
+    'We detected unusual activity Agree',
+    'Permanently delete this project? Accept',
+    `${동의한글} 크레딧 추가`,
+    `${동의영문} Buy credits`,
+  ];
+  for (const text of 차단) {
+    assert.equal(C.classifyFlowConsentDialog(text).reason, 'blocked-keyword', text);
+    const d = C.decideFlowConsentAction([{ index: 0, text, buttons: 단추('취소', '동의', 'Agree') }]);
+    assert.equal(d.action, 'stop', text);
+    assert.equal(d.reason, 'non-consent-dialog', text);
+    assert.equal(d.detail.reason, 'blocked-keyword', text);
+  }
+});
+
+test('12-10 consent — 모르는 창 · 동의 창과 모르는 창 동시 · 동의 단추 0개 · 2개 · 비활성은 멈춘다(fail-closed)', async () => {
+  const C = await import(CONSENT_URL);
+  const 오류창 = C.decideFlowConsentAction([{ index: 0, text: '문제가 발생했습니다. 다시 시도하세요. 확인', buttons: 단추('확인') }]);
+  assert.deepEqual([오류창.action, 오류창.reason, 오류창.detail.reason], ['stop', 'non-consent-dialog', 'unmatched']);
+  const 동시 = C.decideFlowConsentAction([
+    { index: 0, text: 동의한글, buttons: 단추('취소', '동의') },
+    { index: 1, text: '새로운 기능을 소개합니다 확인', buttons: 단추('확인') },
+  ]);
+  assert.deepEqual([동시.action, 동시.reason, 동시.dialogIndex], ['stop', 'non-consent-dialog', 1]);
+  const 둘다동의 = C.decideFlowConsentAction([
+    { index: 0, text: 동의한글, buttons: 단추('취소', '동의') },
+    { index: 1, text: 동의영문, buttons: 단추('Cancel', 'Agree') },
+  ]);
+  assert.deepEqual(둘다동의, { action: 'stop', reason: 'multiple-dialogs', count: 2 });
+  const 없음 = C.decideFlowConsentAction([{ index: 0, text: 동의한글, buttons: 단추('취소', '닫기') }]);
+  assert.deepEqual(없음, { action: 'stop', reason: 'no-agree-button', count: 0 });
+  const 둘 = C.decideFlowConsentAction([{ index: 0, text: 동의한글, buttons: 단추('동의', 'Agree', '취소') }]);
+  assert.deepEqual(둘, { action: 'stop', reason: 'ambiguous-agree-button', count: 2 });
+  const 비활성 = C.decideFlowConsentAction([{ index: 0, text: 동의한글, buttons: 단추('취소', { text: '동의', disabled: true }) }]);
+  assert.deepEqual(비활성, { action: 'stop', reason: 'no-agree-button', count: 0 });
+  // 부정 · 비슷한 글은 동의로 보지 않는다(정확 일치만)
+  assert.equal(C.pickConsentAgreeButton(단추('동의 안 함', '동의하지 않음 취소', 'Agree and buy', 'Close')).ok, false);
+  assert.equal(C.pickConsentAgreeButton(undefined).reason, 'no-agree-button');
+});
+
+/* 페이지 안에서 도는 진짜 함수(up.mjs 올리기 감시 · r01.mjs 덮개 닫기 · lib.mjs 동의 판정 · 재검사)를 그대로 돌릴 아주 작은 가짜 DOM.
+ * 자식 프로세스 안으로 toString()으로 옮겨 쓰므로 바깥 변수에 기대지 않는다. 선택자는 이 도구들이 쓰는 꼴(태그 · .클래스 · [속성=값] · 「A *」 · 쉼표)만 안다. */
+function 가짜DOM() {
+  const 눌림 = [];
+  const 풀기 = (part) => {
+    const p = part.trim();
+    const sp = p.split(/\s+/);
+    if (sp.length === 2 && sp[1] === '*') return { anc: 풀기(sp[0]) };
+    const m = p.match(/^([a-zA-Z]*)((?:\.[\w-]+)*)((?:\[[^\]]+\])*)$/);
+    if (!m) throw new Error('가짜 DOM이 모르는 선택자: ' + p);
+    const attrs = [...m[3].matchAll(/\[([\w-]+)((\*?)=("?)([^"\]]*)\4)?\]/g)].map((a) => ({ k: a[1], v: a[2] ? a[5] : null, 품: a[3] === '*' }));
+    return { tag: m[1].toUpperCase(), cls: m[2].split('.').filter(Boolean), attrs };
+  };
+  const 한맞음 = (e, s) => (!s.tag || e.tagName === s.tag) && s.cls.every((c) => e.cls.includes(c))
+    && s.attrs.every((a) => (a.v === null ? a.k in e.attrs : a.품 ? String(e.attrs[a.k] ?? '').includes(a.v) : e.attrs[a.k] === a.v));
+  const 맞음 = (e, sel) => sel.split(',').some((part) => {
+    const s = 풀기(part);
+    if (!s.anc) return 한맞음(e, s);
+    for (let x = e.parentElement; x; x = x.parentElement) if (한맞음(x, s.anc)) return true;
+    return false;
+  });
+  class El {
+    constructor(tag, o = {}, kids = []) {
+      this.tagName = tag.toUpperCase();
+      this.attrs = { ...(o.attrs || {}) };
+      this.cls = o.cls || [];
+      this.own = o.text || '';
+      this.css = { visibility: 'visible', display: 'block', position: 'static', ...(o.css || {}) };
+      this.rect = { left: 0, top: 300, width: 200, height: 40, ...(o.rect || {}) };
+      this.disabled = !!o.disabled;
+      this.onClick = o.onClick || null;
+      this.children = [];
+      this.parentElement = null;
+      for (const k of kids) this.append(k);
+    }
+    append(k) { k.parentElement = this; this.children.push(k); return k; }
+    get innerText() { return [this.own, ...this.children.map((c) => c.innerText)].filter(Boolean).join(' '); }
+    get textContent() { return this.innerText; }
+    getAttribute(k) { return k in this.attrs ? String(this.attrs[k]) : null; }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
+    contains(o) { for (let x = o; x; x = x.parentElement) if (x === this) return true; return false; }
+    closest(sel) { for (let x = this; x; x = x.parentElement) if (맞음(x, sel)) return x; return null; }
+    아래() { const out = []; const walk = (e) => { for (const c of e.children) { out.push(c); walk(c); } }; walk(this); return out; }
+    querySelectorAll(sel) { return this.아래().filter((e) => 맞음(e, sel)); }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    getBoundingClientRect() { const r = this.rect; return { ...r, right: r.left + r.width, bottom: r.top + r.height }; }
+    click() { 눌림.push(this.innerText || this.getAttribute('aria-label') || ''); if (this.onClick) this.onClick(this); }
+    scrollIntoView() {}
+  }
+  const h = (tag, o, kids) => new El(tag, o, kids);
+  const 놓기 = (body) => {
+    globalThis.document = {
+      body,
+      querySelectorAll: (sel) => [body, ...body.아래()].filter((e) => 맞음(e, sel)),
+      querySelector: (sel) => [body, ...body.아래()].find((e) => 맞음(e, sel)) || null,
+      getElementById: (id) => [body, ...body.아래()].find((e) => e.attrs.id === id) || null,
+    };
+    globalThis.getComputedStyle = (e) => e.css;
+    globalThis.innerHeight = 900;
+    globalThis.innerWidth = 1600;
+    globalThis.location = { href: 'https://labs.google/fx/ko/tools/flow' };
+    return body;
+  };
+  return { h, 놓기, 눌림 };
+}
+
+/* 진짜 tools/플로우영상/up.mjs를 모의 page로 돌린다. 장면:
+ *   { 동의때: 'chooser' | 'poll' | null, 창글, 창단추, 동의뒤비움, 다시도안됨, 다시도창, 안닫힘, 창폴링, 퍼센트까지, 퍼센트잔존 }
+ *   동의때 chooser = 「업로드」를 누르면 파일 고르기 창 대신 동의 창, poll = 파일을 넣은 뒤 올리는 중에 동의 창
+ *   창폴링 = n번째 올리기 감시 폴링 때 동의 창이 뜬다, 퍼센트까지 = n번째 폴링 전까지 마지막 행에 「50%」, 퍼센트잔존 = 첫 행 「50%」가 동의 뒤에도 남는다
+ *   동의 단추는 lib.mjs가 재검사와 같은 page.evaluate 안에서 누르므로, 모의는 그 evaluate를 「누름」으로 친다 */
+const up모의 = `
+import fs from 'node:fs';
+const sc = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const 기록 = { clicks: [], setFiles: 0, consentClicks: 0, unknown: [], recheck: [] };
+let rows = sc.처음행 || 0, 창 = null, 동의함 = false, 고르기 = null, 폴링 = 0;
+const 창열기 = () => { 창 = { text: sc.창글, buttons: sc.창단추 || ['취소', '동의'] }; };
+${가짜DOM.toString()}
+const D = 가짜DOM();
+// 지금 상태로 화면을 다시 짓는다 — 올리기 감시(up.mjs) · 덮개 닫기(r01.mjs)의 진짜 페이지 함수가 이 화면을 읽는다
+//   처음행 = 이전 묶음 행, 이전퍼센트 = 동의 전까지 첫 행에 남은 「50%」, 숨김창 = visibility:hidden 대화상자, 덮개 = { text, 단추 }
+const 화면 = () => {
+  const { h } = D;
+  const kids = [];
+  const 퍼센트 = (i) => (i === 0 && ((sc.이전퍼센트 && !동의함) || sc.퍼센트잔존)) || (i === rows - 1 && sc.퍼센트까지 && 폴링 < sc.퍼센트까지);
+  // 그리드 = 새 계정 기본 「그리드 보기」: batch-container 없이 /asb/ 그림 타일만(작은 /asb/ 아이콘은 세지 않아야 한다)
+  if (sc.그리드) {
+    kids.push(h('img', { attrs: { src: 'https://labs.google/fx/api/asb/icon', alt: '' }, rect: { width: 24, height: 24 } }));
+    for (let i = 0; i < rows; i++) kids.push(h('img', { attrs: { src: 'https://labs.google/fx/api/asb/m' + i, alt: '사용자 이미지를 표시하는 타일' }, rect: { width: 160, height: 160 } }));
+  } else for (let i = 0; i < rows; i++) kids.push(h('div', { cls: ['batch-container'] }, [h('span', { text: 퍼센트(i) ? '50%' : '그림 ' + (i + 1) })]));
+  if (창) kids.push(h('div', { attrs: { role: 'dialog' }, text: 창.text }));
+  if (sc.숨김창) kids.push(h('div', { attrs: { role: 'dialog', 'aria-modal': 'true' }, css: { visibility: 'hidden' }, text: '숨김 알림 확인' }));
+  if (sc.덮개) {
+    // 덮개 = { text, 단추, attrs(덮개 속성: aria-label · aria-labelledby), 라벨(id → 글, 화면 어딘가의 제목 요소), 조상({ text, attrs } 바깥 대화상자) }
+    for (const [id, t] of Object.entries(sc.덮개.라벨 || {})) kids.push(h('h2', { attrs: { id }, text: t }));
+    //   단추는 글 하나 또는 { text, attrs } — 조상.단추는 바깥 대화상자에 바로 딸린 단추
+    const 단추짓기 = (t) => (typeof t === 'string' ? h('button', { text: t }) : h('button', t));
+    let box = h('div', { attrs: { role: 'dialog', ...(sc.덮개.attrs || {}) } }, [h('p', { text: sc.덮개.text }), ...sc.덮개.단추.map(단추짓기)]);
+    if (sc.덮개.조상) box = h('div', { attrs: { role: 'dialog', ...(sc.덮개.조상.attrs || {}) } }, [h('p', { text: sc.덮개.조상.text || '' }), box, ...(sc.덮개.조상.단추 || []).map(단추짓기)]);
+    kids.push(box);
+  }
+  return D.놓기(h('body', {}, kids));
+};
+const 동의누름 = () => {
+  기록.consentClicks += 1;
+  동의함 = true;
+  if (!sc.안닫힘) {
+    창 = null;
+    // 동의 창이 닫히며 Flow가 직전 파일 고르기를 비우지 않은 경우에는 그 파일이 이어서 올라간다
+    if ((sc.동의때 === 'poll' || sc.창폴링) && !sc.동의뒤비움 && 기록.setFiles === 1) rows += 1;
+  }
+};
+const 넣기 = () => {
+  기록.setFiles += 1;
+  const n = 기록.setFiles;
+  if (sc.동의때 === 'poll' && !동의함) { 창열기(); return; }
+  if (n >= 2 && sc.다시도창) { 창열기(); return; }
+  if (n >= 2 && sc.다시도안됨) return;
+  // 첫넣기안됨 = 고르기 전에 동의한 뒤 첫 파일 넣기가 Flow에 닿지 않는다(행이 늘지 않음)
+  if (n === 1 && sc.첫넣기안됨) return;
+  rows += 1;
+};
+const page = {
+  label: 'p1',
+  async cdp(method) { if (method === 'Browser.getWindowForTarget') return { windowId: 1, bounds: { windowState: 'normal' } }; return {}; },
+  async goto() {},
+  async waitForLoadState() {},
+  async waitForTimeout() {},
+  keyboard: { async press() {} },
+  mouse: { async click() {}, async move() {} },
+  waitForFileChooser() { return new Promise((res, rej) => { 고르기 = { res, rej }; }); },
+  async click(sel) {
+    기록.clicks.push(sel);
+    if (sel.includes('업로드')) {
+      if (sc.동의때 === 'chooser' && !동의함) { 창열기(); 고르기.rej(new Error('TimeoutError: waitForFileChooser 15000ms')); return; }
+      고르기.res({ async setFiles() { 넣기(); } });
+    }
+  },
+  async evaluate(fn, arg) {
+    const s = String(fn);
+    const 한줄 = s.replace(/\\s+/g, '');
+    if (s.includes('window.__synkHits = []')) return undefined;
+    if (한줄 === '()=>innerHeight') return 900;
+    if (s.includes('__synkHits.length')) return false;
+    if (s.includes('설정 트리거')) return true;
+    if (s.includes('프레임 이미지 선택')) return false;
+    if (s.includes('data-synk-plus')) return { n: 1 };
+    if (s.includes('[role=menuitem]')) return ['업로드', '애셋에서 선택'];
+    if (s.includes('targetBtn.click()')) { 기록.recheck.push(arg); if (!창) return { ok: false, why: 'dialogs 0' }; 동의누름(); return { ok: true }; }
+    if (s.includes('outer.map')) return 창 ? [{ index: 0, text: 창.text, buttons: 창.buttons.map((t, i) => ({ index: i, text: t, ariaLabel: '', disabled: false })) }] : [];
+    if (s.includes('filter(vis).length')) return 창 ? 1 : 0;
+    if (s.includes('pl.length')) { 폴링 += 1; 기록.polls = 폴링; if (sc.창폴링 === 폴링) 창열기(); 화면(); return fn(arg); }
+    if (s.includes('data-synk-ov')) { 화면(); return fn(arg); }
+    if (s.includes('새 프로젝트') && s.includes('home:')) return { url: 'https://labs.google/fx/ko/tools/flow', home: false };
+    if (s.includes('/asb/')) { 화면(); return fn(arg); }
+    if (s.includes('div.batch-container')) return rows;
+    기록.unknown.push(s.slice(0, 80));
+    return undefined;
+  },
+};
+globalThis.taskSpace = async () => ({ spaceId: 'fake-space', pages: async () => [page], page: () => page, newPage: async () => page });
+globalThis.V4 = sc.v4;
+await import(sc.up);
+console.log('@@' + JSON.stringify({ ...기록, domClicks: D.눌림 }));
+`;
+
+function up판() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우up동의-'));
+  const 편폴더 = path.join(base, 'LAB_가_mn_20261210');
+  const flow = path.join(편폴더, '영상칸', 'flow');
+  fs.mkdirSync(flow, { recursive: true });
+  fs.writeFileSync(path.join(flow, 'results.json'), JSON.stringify({ _projects: { omni: 'https://labs.google/fx/ko/tools/flow/project/x' } }));
+  const 그림 = [1, 2].map((i) => { const f = path.join(base, `s${i}.jpg`); fs.writeFileSync(f, 'x'); return f.split(path.sep).join('/'); });
+  fs.mkdirSync(path.join(base, '상태'), { recursive: true });
+  fs.writeFileSync(path.join(base, '상태', 'flow_메일.json'), JSON.stringify({ unmet29: 'unmet29@example.com' }));
+  const 모의 = path.join(base, 'up모의.mjs');
+  fs.writeFileSync(모의, up모의, 'utf8');
+  let n = 0;
+  const 돌려 = (장면) => {
+    n += 1;
+    const v4 = { 편: 편폴더.split(path.sep).join('/'), round: `up-t${n}`, files: 그림, proj: 장면.proj || 'omni', account: 'unmet29' };
+    const 장면파일 = path.join(base, `장면${n}.json`);
+    fs.writeFileSync(장면파일, JSON.stringify({ 창글: 동의한글, up: UP_URL, ...장면, v4 }));
+    const r = spawnSync(process.execPath, [모의, 장면파일], { encoding: 'utf8', timeout: 60000, env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: path.join(base, '상태', 'flow_계정.json') } });
+    const 줄 = r.stdout.split(/\r?\n/).filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    const 기록줄 = r.stdout.split(/\r?\n/).find((l) => l.startsWith('@@'));
+    return { r, 줄, 단계: 줄.map((s) => s.step), 기록: 기록줄 ? JSON.parse(기록줄.slice(2)) : null, 오류: (줄.find((s) => s.step === '오류') || {}).e || '' };
+  };
+  return { 돌려, 치우기: () => fs.rmSync(base, { recursive: true, force: true }) };
+}
+
+test('12-10 up.mjs — 이미지 권리 동의는 한 번만 누르고, 동의 뒤 비워진 묶음은 딱 한 번만 다시 올린다', () => {
+  const 판 = up판();
+  try {
+    // ① 파일을 넣은 뒤 동의 창 → 동의 → Flow가 파일을 비움 → 같은 묶음 다시 한 번 → 올라감
+    const a = 판.돌려({ 동의때: 'poll', 동의뒤비움: true });
+    assert.equal(a.r.status, 0, a.r.stderr);
+    assert.equal(a.오류, '', JSON.stringify(a.줄));
+    assert.deepEqual(a.기록.unknown, []);
+    assert.equal(a.기록.consentClicks, 1);
+    assert.equal(a.기록.setFiles, 2);
+    assert.deepEqual([a.기록.recheck[0].buttonIndex, a.기록.recheck[0].buttonText, a.기록.recheck[0].expectedFullText], [1, '동의', 동의한글]);
+    assert.deepEqual(a.단계.filter((s) => /동의|올리기 끝|파일 넣음/.test(s)), ['파일 넣음', '이미지 권리 동의 누름', '올리기 끝', '동의 뒤 다시 올리기', '파일 넣음', '올리기 끝']);
+    // ② 동의 뒤 Flow가 이어서 올리면 다시 올리지 않는다
+    const b = 판.돌려({ 동의때: 'poll', 동의뒤비움: false });
+    assert.equal(b.오류, '');
+    assert.equal(b.기록.consentClicks, 1);
+    assert.equal(b.기록.setFiles, 1);
+    assert.ok(!b.단계.includes('동의 뒤 다시 올리기'));
+    // ③ 「업로드」를 누르자 파일 고르기 창 대신 동의 창 → 동의 → + · 업로드 · 파일 넣기를 한 번 더
+    const c = 판.돌려({ 동의때: 'chooser' });
+    assert.equal(c.오류, '', JSON.stringify(c.줄));
+    assert.equal(c.기록.consentClicks, 1);
+    assert.equal(c.기록.setFiles, 1);
+    assert.equal(c.기록.clicks.filter((x) => x.includes('업로드')).length, 2);
+    assert.equal(c.기록.clicks.filter((x) => x === '[data-synk-plus="1"]').length, 2);
+    // ④ 영문 창(Cancel · Agree)도 같은 길
+    const d = 판.돌려({ 동의때: 'poll', 동의뒤비움: true, 창글: 동의영문, 창단추: ['Cancel', 'Agree'] });
+    assert.equal(d.오류, '');
+    assert.equal(d.기록.recheck[0].buttonText, 'Agree');
+  } finally { 판.치우기(); }
+});
+
+test('12-10 up.mjs — 다시 올리기에서도 안 되거나 창이 또 뜨거나, 동의 창이 아니면 누르지 않고 멈춘다(fail-closed)', () => {
+  const 판 = up판();
+  try {
+    const a = 판.돌려({ 동의때: 'poll', 동의뒤비움: true, 다시도안됨: true });
+    assert.match(a.오류, /동의 뒤 다시 올려도 올라가지 않음/);
+    assert.equal(a.기록.consentClicks, 1);
+    assert.equal(a.기록.setFiles, 2);
+    const b = 판.돌려({ 동의때: 'poll', 동의뒤비움: true, 다시도창: true });
+    assert.match(b.오류, /올리는 중 창이 뜸/);
+    assert.equal(b.기록.consentClicks, 1);
+    assert.equal(b.기록.setFiles, 2);
+    // 결제 · 크레딧 글귀 창: 누르지 않고 멈춤
+    const c = 판.돌려({ 동의때: 'poll', 창글: 'AI 크레딧 추가 결제 수단을 확인하세요 취소 동의' });
+    assert.match(c.오류, /올리는 중 창이 뜸/);
+    assert.equal(c.기록.consentClicks, 0);
+    assert.ok(!c.기록.clicks.includes('[data-synk-consent-ok="1"]'));
+    // 고르기 창 대신 모르는 창: 원래 오류 그대로 던지고 누르지 않는다
+    const d = 판.돌려({ 동의때: 'chooser', 창글: '문제가 발생했습니다 확인', 창단추: ['확인'] });
+    assert.match(d.오류, /TimeoutError/);
+    assert.equal(d.기록.consentClicks, 0);
+    assert.equal(d.기록.setFiles, 0);
+    // 동의 단추가 두 개면 멈춤
+    const e = 판.돌려({ 동의때: 'poll', 창단추: ['동의', 'Agree'] });
+    assert.match(e.오류, /올리는 중 창이 뜸/);
+    assert.equal(e.기록.consentClicks, 0);
+    // 눌러도 창이 안 닫히면 동의로 치지 않는다
+    const f = 판.돌려({ 동의때: 'poll', 안닫힘: true });
+    assert.match(f.오류, /올리는 중 창이 뜸/);
+    assert.equal(f.기록.consentClicks, 1);
+    assert.ok(f.단계.includes('이미지 권리 동의 누름'));
+  } finally { 판.치우기(); }
+});
+
+test('12-10 consent 연결 — lib re-export · 실행기 문법 · 요약 로그 글귀', async () => {
+  const C = await import(CONSENT_URL);
+  const r = lib돌리기(os.tmpdir(), `console.log(JSON.stringify({ a: typeof L.acceptImageRightsConsent, b: typeof L.classifyFlowConsentDialog, c: typeof L.pickConsentAgreeButton, d: typeof L.decideFlowConsentAction, same: L.decideFlowConsentAction([]).action }));`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split(/\r?\n/).pop()), { a: 'function', b: 'function', c: 'function', d: 'function', same: C.decideFlowConsentAction([]).action });
+  for (const f of ['consent.mjs', 'lib.mjs', 'up.mjs', 'r01.mjs']) {
+    const k = spawnSync(process.execPath, ['--check', path.join(__dirname, '..', 'tools', '플로우영상', f)], { encoding: 'utf8' });
+    assert.equal(k.status, 0, `${f} ${k.stderr}`);
+  }
+  const 도구 = fs.readFileSync(TOOL, 'utf8');
+  assert.match(도구, /이미지 권리 동의 누름\|동의 뒤 다시 올리기\|덮개 닫음/);
+  const r01 = fs.readFileSync(path.join(__dirname, '..', 'tools', '플로우영상', 'r01.mjs'), 'utf8');
+  assert.match(r01, /Agree\|I agree/);
+  assert.match(r01, /if \(i === 2 \|\| i === 6\) await closeOverlays\(page\)/);
+});
+
+/* ── 12-10 GPT 6.2 Sol r1 교차 검수 반영(P0 3건 · P1 3건) ──
+ * 페이지 함수는 가짜 DOM 위에서 진짜로 돌린다(r01.mjs · up.mjs는 모의 page로 진짜 파일을, lib.mjs는 acceptImageRightsConsent를 바로). 브라우저 · 크레딧 없음. */
+const R01_URL = pathToFileURL(R01).href;
+const 긴동의 = "Rights to use this image Make sure you have the required rights to any content you upload. When using Flow, you must comply with Google's Prohibited Use Policy. Please review the policy carefully before uploading images to this project so everything stays within the rules.";
+
+/** 진짜 lib.mjs의 acceptImageRightsConsent를 가짜 DOM 위에서 부른다. 본문은 box를 짓고 D.놓기로 화면에 둔다(page.뒤(n)는 n번째 evaluate 직전에 불린다) */
+function lib동의(본문) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우lib동의-'));
+  try {
+    const r = lib돌리기(base, `${가짜DOM.toString()}
+const D = 가짜DOM();
+const { h } = D;
+const page = {
+  n: 0, 뒤: null, clicks: [],
+  async evaluate(fn, arg) { this.n += 1; if (this.뒤) this.뒤(this.n); return fn(arg); },
+  async click(sel) { this.clicks.push(sel); const e = document.querySelector(sel); if (e) e.click(); },
+  async waitForTimeout() {},
+};
+const 긴동의 = ${JSON.stringify(긴동의)};
+${본문}
+const r = await L.acceptImageRightsConsent(page, 'lib-t');
+console.log('@@' + JSON.stringify({ r, clicks: page.clicks, dom: D.눌림 }));`);
+    const 줄 = r.stdout.split(/\r?\n/).find((l) => l.startsWith('@@'));
+    assert.ok(줄, r.stderr + r.stdout);
+    return JSON.parse(줄.slice(2));
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+}
+
+test('12-10 r1 P0-2 consent — 「Delete this project? See the Prohibited Use Policy.」 + Accept은 막고, 이미지 사용 권리 글이 있어야 동의 창으로 본다', async () => {
+  const C = await import(CONSENT_URL);
+  const 삭제창 = 'Delete this project? See the Prohibited Use Policy.';
+  assert.equal(C.classifyFlowConsentDialog(삭제창).reason, 'blocked-keyword');
+  const d = C.decideFlowConsentAction([{ index: 0, text: `${삭제창} Accept`, buttons: 단추('Accept') }]);
+  assert.deepEqual([d.action, d.reason, d.detail.reason], ['stop', 'non-consent-dialog', 'blocked-keyword']);
+  for (const t of ['이 프로젝트를 삭제할까요? 이 이미지를 사용할 권리 동의', 'Remove this image? Rights to use this image Agree', 'Erase all files? Rights to use these files Agree', '이미지를 제거합니다 이 이미지를 사용할 권리 동의', `${동의영문} Delete`]) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'blocked-keyword', t);
+  }
+  // 정책 글만 있는 창은 동의 창이 아니다(「profile」 속 file처럼 낱말 안 글자도 근거로 치지 않는다)
+  for (const t of ['See the Prohibited Use Policy. Accept', 'Flow를 사용할 때는 Google의 금지된 사용 정책을 준수해야 합니다. 동의', 'Prohibited Use Policy profile Agree']) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'unmatched', t);
+  }
+  // 12-10 r2 P1-1: 정책 안내 창은 업로드 · 이미지 낱말이 섞여도 동의 창이 아니다(r2 시험에서 따로 본다)
+  for (const t of ['Make sure you have the required rights to any content you upload. Agree', 'Rights to use these files Agree', 긴동의]) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'matched', t);
+  }
+  // r01 덮개 닫기는 consent.mjs의 같은 상수를 쓴다(드리프트 없음)
+  assert.ok(C.CONSENT_BLOCK_RE instanceof RegExp);
+  const r01 = fs.readFileSync(R01, 'utf8');
+  assert.match(r01, /const OVERLAY_SKIP = CONSENT_BLOCK_RE\.source;/);
+  assert.match(r01, /import\(new URL\("\.\/consent\.mjs", import\.meta\.url\)\.href\)/);
+});
+
+test('12-10 r1 P0-1 r01 — closeOverlays는 「Delete this project?」 덮개의 Agree를 누르지 않고, 같은 꼴의 환영 덮개 Agree만 누른다(진짜 r01.mjs · 가짜 DOM)', () => {
+  const 판 = up판();
+  try {
+    const 삭제 = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개: { text: 'Delete this project? This cannot be undone.', 단추: ['Agree'] } });
+    assert.ok(삭제.단계.includes('첫 화면'), JSON.stringify(삭제.줄));
+    assert.match(삭제.오류, /Flow 첫 화면이 아님/);
+    assert.deepEqual(삭제.기록.domClicks, []);
+    assert.ok(!삭제.단계.includes('덮개 닫음'));
+    assert.deepEqual(삭제.기록.unknown, []);
+    // 대조: 같은 자리 · 같은 단추라도 막을 글이 없으면 누른다(가짜 DOM에서 진짜 closeOverlays가 돌았음을 보인다)
+    const 환영 = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개: { text: 'Welcome to Flow', 단추: ['Agree'] } });
+    assert.ok(환영.기록.domClicks.length > 0 && 환영.기록.domClicks.every((t) => t === 'Agree'), JSON.stringify(환영.기록));
+    assert.ok(환영.단계.includes('덮개 닫음'));
+  } finally { 판.치우기(); }
+});
+
+test('12-10 r1 P0-3 lib — 판정 뒤 200자 너머에 「Payment authorization」이 덧붙으면 consent-recheck-failed로 누르지 않는다', () => {
+  assert.ok(긴동의.length > 200);
+  const 짓기 = `
+const box = h('div', { attrs: { role: 'dialog' } }, [h('p', { text: 긴동의 }), h('button', { text: 'Cancel' }), h('button', { text: 'Agree', onClick: () => { box.css.display = 'none'; } })]);
+D.놓기(h('body', {}, [box]));`;
+  const 덧붙음 = lib동의(`${짓기}
+page.뒤 = (n) => { if (n === 2) box.append(h('p', { text: 'Payment authorization required before continuing' })); };`);
+  assert.equal(덧붙음.r.acted, false);
+  assert.equal(덧붙음.r.reason, 'consent-recheck-failed');
+  assert.equal(덧붙음.r.why, 'dialog text changed');
+  assert.deepEqual(덧붙음.clicks, []);
+  assert.deepEqual(덧붙음.dom, []);
+  // 대조: 글이 그대로면 그 동의 단추 하나만 누른다
+  const 그대로 = lib동의(짓기);
+  assert.equal(그대로.r.acted, true, JSON.stringify(그대로.r));
+  assert.deepEqual(그대로.clicks, []); // r2 P0-2: page.click 왕복 없이 재검사와 같은 evaluate 안에서 동기로 누른다
+  assert.deepEqual(그대로.dom, ['Agree']);
+});
+
+test('12-10 r1 P1-1 lib — 바깥 동의 role=dialog 안 모르는 role=alertdialog에만 Agree가 있으면 누르지 않고 nested-dialog로 멈춘다', async () => {
+  for (const 안쪽 of [{ role: 'alertdialog' }, { 'aria-modal': 'true' }]) {
+    const r = lib동의(`
+const box = h('div', { attrs: { role: 'dialog' } }, [h('p', { text: 긴동의 }), h('button', { text: 'Cancel' }),
+  h('div', { attrs: ${JSON.stringify(안쪽)} }, [h('p', { text: 'Notice' }), h('button', { text: 'Agree' })])]);
+D.놓기(h('body', {}, [box]));`);
+    assert.equal(r.r.acted, false, JSON.stringify(안쪽));
+    assert.equal(r.r.reason, 'nested-dialog', JSON.stringify(r.r));
+    assert.deepEqual(r.clicks, []);
+    assert.deepEqual(r.dom, []);
+  }
+  // 안쪽 창 단추는 바깥 창 단추 목록에도 들지 않는다(바깥 창엔 Cancel뿐) — 판정 함수도 nested가 있으면 멈춘다
+  const C = await import(CONSENT_URL);
+  assert.deepEqual(C.decideFlowConsentAction([{ index: 0, text: 긴동의, nested: 1, buttons: 단추('Cancel', 'Agree') }]), { action: 'stop', reason: 'nested-dialog', dialogIndex: 0, count: 1 });
+});
+
+test('12-10 r1 P1-2 up.mjs — visibility:hidden 숨김 대화상자가 있어도 올리는 중 창으로 보지 않아 정상 올리기가 멈추지 않는다', () => {
+  const 판 = up판();
+  try {
+    const a = 판.돌려({ 동의때: null, 숨김창: true });
+    assert.equal(a.r.status, 0, a.r.stderr);
+    assert.equal(a.오류, '', JSON.stringify(a.줄));
+    assert.deepEqual(a.기록.unknown, []);
+    assert.equal(a.기록.setFiles, 1);
+    assert.equal(a.기록.consentClicks, 0);
+    assert.ok(!a.단계.includes('올리는 중 창 — 동의 창 아님'));
+    const 끝 = a.줄.find((s) => s.step === '올리기 끝');
+    assert.deepEqual(끝.dialogs, []);
+    assert.equal(끝.rows, 1);
+  } finally { 판.치우기(); }
+});
+
+test('12-10 r1 P1-3 up.mjs — 동의 전 첫 폴링에 이전 묶음 50%가 보였어도 동의 뒤 행 수가 그대로면 같은 묶음을 한 번 다시 올린다', () => {
+  const 판 = up판();
+  try {
+    const a = 판.돌려({ 동의때: 'poll', 동의뒤비움: true, 처음행: 1, 이전퍼센트: true });
+    assert.equal(a.오류, '', JSON.stringify(a.줄));
+    assert.deepEqual(a.기록.unknown, []);
+    assert.equal(a.기록.consentClicks, 1);
+    assert.equal(a.기록.setFiles, 2);
+    const 첫끝 = a.줄.find((s) => s.step === '올리기 끝');
+    assert.equal(첫끝.rows, 1);
+    const 다시 = a.줄.find((s) => s.step === '동의 뒤 다시 올리기');
+    assert.ok(다시, JSON.stringify(a.단계));
+    assert.deepEqual([다시.rowsBefore, 다시.baseRows, 다시.rowsAfter], [1, 1, 1]);
+    const 끝 = a.줄.filter((s) => s.step === '올리기 끝').pop();
+    assert.deepEqual([끝.retry, 끝.rows], [true, 2]);
+    // 대조: 동의 창이 닫히며 Flow가 이어 올리면(행이 곧바로 늚) 다시 올리지 않는다
+    const b = 판.돌려({ 동의때: 'poll', 동의뒤비움: false, 처음행: 1, 이전퍼센트: true });
+    assert.equal(b.오류, '');
+    assert.equal(b.기록.setFiles, 1);
+    assert.ok(!b.단계.includes('동의 뒤 다시 올리기'));
+  } finally { 판.치우기(); }
+});
+
+/* ── 12-10 GPT 6.2 Sol r2 재검수 반영(P0 2건 · P1 4건) ── 진짜 r01.mjs · up.mjs · lib.mjs를 가짜 DOM · 모의 page로 돌린다(브라우저 · 크레딧 없음). */
+
+test('12-10 r2 P0-1 r01 — 덮개 aria-label · aria-labelledby · 조상 대화상자의 삭제 글귀가 있으면 OK를 누르지 않는다', () => {
+  const 판 = up판();
+  try {
+    const 장면들 = {
+      'aria-label': { text: 'Are you sure?', 단추: ['OK'], attrs: { 'aria-label': 'Delete this project?' } },
+      'aria-labelledby': { text: 'Are you sure?', 단추: ['OK'], attrs: { 'aria-labelledby': 'ttl' }, 라벨: { ttl: 'Delete this project?' } },
+      '조상 글': { text: 'Notice', 단추: ['OK'], 조상: { text: 'Delete this project? This cannot be undone.' } },
+      '조상 aria-label': { text: 'Notice', 단추: ['OK'], 조상: { attrs: { 'aria-label': 'Remove all files' } } },
+      '조상 aria-labelledby': { text: 'Notice', 단추: ['OK'], 조상: { attrs: { 'aria-labelledby': 'ttl2' } }, 라벨: { ttl2: '프로젝트를 삭제할까요?' } },
+    };
+    for (const [이름, 덮개] of Object.entries(장면들)) {
+      const r = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개 });
+      assert.ok(r.단계.includes('첫 화면'), 이름 + JSON.stringify(r.줄));
+      assert.deepEqual(r.기록.domClicks, [], 이름);
+      assert.ok(!r.단계.includes('덮개 닫음'), 이름);
+      assert.deepEqual(r.기록.unknown, [], 이름);
+    }
+    // 대조: 라벨 · 조상이 평범한 환영 글이면 같은 꼴의 OK는 누른다(가짜 DOM에서 새 검사 길이 실제로 돌았음을 보인다)
+    const 환영 = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개: { text: 'Notice', 단추: ['OK'], attrs: { 'aria-labelledby': 'w' }, 라벨: { w: 'Welcome' }, 조상: { text: 'Welcome to Flow', attrs: { 'aria-label': 'Welcome' } } } });
+    assert.ok(환영.기록.domClicks.length > 0 && 환영.기록.domClicks.every((t) => t === 'OK'), JSON.stringify(환영.기록));
+    assert.ok(환영.단계.includes('덮개 닫음'));
+  } finally { 판.치우기(); }
+});
+
+test('12-10 r2 P1-1 consent — 「Prohibited Use Policy ... upload images」 같은 일반 정책 안내 창은 동의 창으로 보지 않고 멈춘다', async () => {
+  const C = await import(CONSENT_URL);
+  const 정책창 = [
+    'Prohibited Use Policy. Do not upload images that violate our rules. Agree',
+    'When using Flow, comply with the Prohibited Use Policy for uploaded images. Agree',
+    'Google 금지된 사용 정책 안내: 이미지를 업로드할 때 규칙을 지키세요 동의',
+    '금지된 사용 정책을 지켜 업로드하세요 동의',
+  ];
+  for (const t of 정책창) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'unmatched', t);
+    const d = C.decideFlowConsentAction([{ index: 0, text: t, buttons: 단추('Agree') }]);
+    assert.deepEqual([d.action, d.reason, d.detail.reason], ['stop', 'non-consent-dialog', 'unmatched'], t);
+  }
+  // 실제 권리 동의 글은 그대로 통과(정책 문장이 함께 있어도)
+  assert.equal(C.classifyFlowConsentDialog(동의영문).reason, 'matched');
+  assert.equal(C.classifyFlowConsentDialog(동의한글).reason, 'matched');
+  assert.ok(C.AGREE_RE instanceof RegExp && C.NEGATIVE_RE instanceof RegExp);
+});
+
+test('12-10 r2 P0-2 · P1-2 lib — 재검사 때 두 번째 Agree가 활성화되거나 200자 뒤 결제 글이 붙으면 누르지 않고, 그대로면 같은 evaluate 안에서 btn.click()으로 누른다', () => {
+  const 짓기 = `
+const box = h('div', { attrs: { role: 'dialog' } }, [h('p', { text: 긴동의 }), h('button', { text: 'Cancel' }),
+  h('button', { text: 'Agree', onClick: () => { box.css.display = 'none'; } }), h('button', { text: 'Agree', disabled: true })]);
+const 둘째 = box.children[3];
+D.놓기(h('body', {}, [box]));`;
+  // 첫 판정 때는 둘째 Agree가 비활성이라 동의 단추 하나 — 재검사(두 번째 evaluate) 직전에 켜지면 멈춘다
+  const 켜짐 = lib동의(`${짓기}
+page.뒤 = (n) => { if (n === 2) 둘째.disabled = false; };`);
+  assert.equal(켜짐.r.acted, false);
+  assert.equal(켜짐.r.reason, 'consent-recheck-failed');
+  assert.equal(켜짐.r.why, 'agree buttons 2');
+  assert.deepEqual(켜짐.clicks, []);
+  assert.deepEqual(켜짐.dom, []);
+  // aria-disabled로 막혀 있던 둘째가 풀려도 같다
+  const 아리아 = lib동의(`
+const box = h('div', { attrs: { role: 'dialog' } }, [h('p', { text: 긴동의 }), h('button', { text: 'Cancel' }), h('button', { text: 'Agree' }), h('button', { text: 'Agree', attrs: { 'aria-disabled': 'true' } })]);
+D.놓기(h('body', {}, [box]));
+page.뒤 = (n) => { if (n === 2) box.children[3].removeAttribute('aria-disabled'); };`);
+  assert.deepEqual([아리아.r.acted, 아리아.r.reason, 아리아.r.why], [false, 'consent-recheck-failed', 'agree buttons 2']);
+  assert.deepEqual(아리아.dom, []);
+  // 200자 뒤에 결제 글이 붙으면 멈춘다
+  const 결제 = lib동의(`${짓기}
+page.뒤 = (n) => { if (n === 2) box.append(h('p', { text: 'Payment authorization required before continuing' })); };`);
+  assert.deepEqual([결제.r.acted, 결제.r.reason, 결제.r.why], [false, 'consent-recheck-failed', 'dialog text changed']);
+  assert.deepEqual(결제.dom, []);
+  // 단추 차례가 바뀌면(앞에 다른 단추가 끼면) 멈춘다
+  const 밀림 = lib동의(`${짓기}
+page.뒤 = (n) => { if (n === 2) { const x = h('button', { text: '' , attrs: { 'aria-label': 'Help' } }); x.parentElement = box; box.children.splice(1, 0, x); } };`);
+  assert.equal(밀림.r.acted, false);
+  assert.equal(밀림.r.reason, 'consent-recheck-failed');
+  assert.deepEqual(밀림.dom, []);
+  // 대조: 그대로면 page.click 없이(재검사~누르기 사이 비동기 틈 0) 그 동의 단추 하나만 DOM click으로 누른다
+  const 그대로 = lib동의(짓기);
+  assert.equal(그대로.r.acted, true, JSON.stringify(그대로.r));
+  assert.deepEqual(그대로.clicks, []);
+  assert.deepEqual(그대로.dom, ['Agree']);
+  // 실제 코드에도 page.click으로 누르는 길이 남아 있지 않다
+  const lib = fs.readFileSync(path.join(__dirname, '..', 'tools', '플로우영상', 'lib.mjs'), 'utf8');
+  assert.ok(!lib.includes('data-synk-consent-ok'));
+  assert.match(lib, /targetBtn\.scrollIntoView\(\{ block: "center" \}\); targetBtn\.click\(\);/);
+});
+
+test('12-10 r2 P1-3 up.mjs — 동의 뒤에도 이전 묶음 50%가 남아 있고 행 수가 그대로면 진행으로 치지 않고 같은 묶음을 딱 한 번 다시 올린다', () => {
+  const 판 = up판();
+  try {
+    const a = 판.돌려({ 동의때: 'poll', 동의뒤비움: true, 처음행: 1, 퍼센트잔존: true });
+    assert.equal(a.오류, '', JSON.stringify(a.줄));
+    assert.deepEqual(a.기록.unknown, []);
+    assert.equal(a.기록.consentClicks, 1);
+    assert.equal(a.기록.setFiles, 2);
+    const 첫끝 = a.줄.find((s) => s.step === '올리기 끝');
+    assert.deepEqual([첫끝.rows, 첫끝.pct], [1, 1]);
+    const 다시 = a.줄.filter((s) => s.step === '동의 뒤 다시 올리기');
+    assert.equal(다시.length, 1, JSON.stringify(a.단계));
+    assert.deepEqual([다시[0].baseRows, 다시[0].rowsAfter], [1, 1]);
+    const 끝 = a.줄.filter((s) => s.step === '올리기 끝').pop();
+    assert.deepEqual([끝.retry, 끝.rows], [true, 2]);
+    // 대조: 50%가 남아도 동의 직후 새 행이 늘면(Flow가 이어 올림) 다시 올리지 않는다
+    const b = 판.돌려({ 동의때: 'poll', 동의뒤비움: false, 처음행: 1, 퍼센트잔존: true });
+    assert.equal(b.오류, '', JSON.stringify(b.줄));
+    assert.equal(b.기록.setFiles, 1);
+    assert.ok(!b.단계.includes('동의 뒤 다시 올리기'));
+  } finally { 판.치우기(); }
+});
+
+test('12-10 r2 P1-4 up.mjs — 30번째 폴링에서 동의 창을 닫아도 닫힌 뒤 화면을 다시 읽고 정상으로 끝난다', () => {
+  const 판 = up판();
+  try {
+    const a = 판.돌려({ 동의때: null, 창폴링: 30, 퍼센트까지: 30 });
+    assert.equal(a.r.status, 0, a.r.stderr);
+    assert.equal(a.오류, '', JSON.stringify(a.줄));
+    assert.deepEqual(a.기록.unknown, []);
+    assert.equal(a.기록.consentClicks, 1);
+    assert.equal(a.기록.setFiles, 1);
+    assert.ok(a.기록.polls > 30, String(a.기록.polls));
+    assert.ok(a.기록.polls <= 40, String(a.기록.polls));
+    const 끝 = a.줄.find((s) => s.step === '올리기 끝');
+    assert.deepEqual(끝.dialogs, []);
+    assert.equal(끝.rows, 2);
+    assert.ok(!a.단계.includes('동의 뒤 다시 올리기'));
+  } finally { 판.치우기(); }
+});
+
+/* ── 12-10 GPT 6.2 Sol r3 재검수 반영(핵심 4건) ── 진짜 r01.mjs · lib.mjs · consent.mjs · up.mjs를 가짜 DOM · 모의 page로 돌린다(브라우저 · 크레딧 없음). */
+
+test('12-10 r3 r01 — 평범한 바깥 덮개 안에 든 삭제 aria-label 창의 OK와, 단추 자신에 삭제 글귀가 있는 OK는 누르지 않는다', () => {
+  const 판 = up판();
+  try {
+    const 장면들 = {
+      // 바깥 덮개는 막을 글이 없지만 그 안의 중첩 창이 「Delete this project?」 — 바깥 덮개 차례에서 안쪽 OK를 고르면 안 된다
+      '중첩 삭제 창': { text: 'Are you sure?', 단추: ['OK'], attrs: { 'aria-label': 'Delete this project?' }, 조상: { text: 'Welcome to Flow' } },
+      '단추 aria-label': { text: 'Welcome to Flow', 단추: [{ text: 'OK', attrs: { 'aria-label': 'Delete project' } }] },
+      '단추 글': { text: 'Welcome to Flow', 단추: [{ text: 'OK', attrs: { 'aria-label': 'Remove all files and continue' } }] },
+    };
+    for (const [이름, 덮개] of Object.entries(장면들)) {
+      const r = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개 });
+      assert.ok(r.단계.includes('첫 화면'), 이름 + JSON.stringify(r.줄));
+      assert.deepEqual(r.기록.domClicks, [], 이름);
+      assert.ok(!r.단계.includes('덮개 닫음'), 이름);
+      assert.deepEqual(r.기록.unknown, [], 이름);
+    }
+    // 대조: 바깥 덮개에 바로 딸린 「Got it」은 누르고, 안쪽 삭제 창의 OK는 끝내 누르지 않는다
+    const 바깥 = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개: { text: 'Are you sure?', 단추: ['OK'], attrs: { 'aria-label': 'Delete this project?' }, 조상: { text: 'Welcome to Flow', 단추: ['Got it'] } } });
+    assert.ok(바깥.기록.domClicks.length > 0 && 바깥.기록.domClicks.every((t) => t === 'Got it'), JSON.stringify(바깥.기록));
+    assert.ok(바깥.단계.includes('덮개 닫음'));
+  } finally { 판.치우기(); }
+});
+
+test('12-10 r3 lib — aria-label · aria-labelledby 제목에만 「Delete this project?」가 있으면 본문이 권리 동의 글이어도 누르지 않는다', () => {
+  const 본문 = 'Make sure you have the rights to use this image before uploading.';
+  const 라벨 = lib동의(`
+const box = h('div', { attrs: { role: 'dialog', 'aria-label': 'Delete this project?' } }, [h('p', { text: ${JSON.stringify(본문)} }), h('button', { text: 'Cancel' }), h('button', { text: 'Agree' })]);
+D.놓기(h('body', {}, [box]));`);
+  assert.deepEqual([라벨.r.acted, 라벨.r.reason, 라벨.r.detail && 라벨.r.detail.reason], [false, 'non-consent-dialog', 'blocked-keyword'], JSON.stringify(라벨.r));
+  assert.deepEqual(라벨.dom, []);
+  const 제목 = lib동의(`
+const box = h('div', { attrs: { role: 'dialog', 'aria-labelledby': 'ttl' } }, [h('p', { text: ${JSON.stringify(본문)} }), h('button', { text: 'Cancel' }), h('button', { text: 'Agree' })]);
+D.놓기(h('body', {}, [h('h2', { attrs: { id: 'ttl' }, text: 'Delete this project?' }), box]));`);
+  assert.deepEqual([제목.r.acted, 제목.r.reason, 제목.r.detail && 제목.r.detail.reason], [false, 'non-consent-dialog', 'blocked-keyword'], JSON.stringify(제목.r));
+  assert.deepEqual(제목.dom, []);
+  // 재검사도 같은 fullText를 본다: 판정 뒤 aria-label에만 삭제 글이 붙으면 멈춘다
+  const 붙음 = lib동의(`
+const box = h('div', { attrs: { role: 'dialog' } }, [h('p', { text: ${JSON.stringify(본문)} }), h('button', { text: 'Cancel' }), h('button', { text: 'Agree' })]);
+D.놓기(h('body', {}, [box]));
+page.뒤 = (n) => { if (n === 2) box.setAttribute('aria-label', 'Delete this project?'); };`);
+  assert.deepEqual([붙음.r.acted, 붙음.r.reason, 붙음.r.why], [false, 'consent-recheck-failed', 'dialog text changed']);
+  assert.deepEqual(붙음.dom, []);
+  // 대조: 제목이 「Rights to use this image」면 판정 · 재검사가 같은 fullText로 맞아 그 Agree 하나만 누른다
+  const 정상 = lib동의(`
+const box = h('div', { attrs: { role: 'dialog', 'aria-labelledby': 'ttl' } }, [h('p', { text: 'Make sure you have the required rights to any content you upload.' }), h('button', { text: 'Cancel' }), h('button', { text: 'Agree', onClick: () => { box.css.display = 'none'; } })]);
+D.놓기(h('body', {}, [h('h2', { attrs: { id: 'ttl' }, text: 'Rights to use this image' }), box]));`);
+  assert.equal(정상.r.acted, true, JSON.stringify(정상.r));
+  assert.deepEqual(정상.dom, ['Agree']);
+});
+
+test('12-10 r3 consent — 「If you do not have the required rights, do not upload images.」 정책 안내문은 동의 창으로 보지 않는다', async () => {
+  const C = await import(CONSENT_URL);
+  for (const t of [
+    'If you do not have the required rights, do not upload images. Agree',
+    'Users without the required rights to these files must not upload them. Accept',
+    'You need the necessary rights for any content you upload. Agree',
+  ]) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'unmatched', t);
+    const d = C.decideFlowConsentAction([{ index: 0, text: t, buttons: 단추('Agree') }]);
+    assert.deepEqual([d.action, d.reason], ['stop', 'non-consent-dialog'], t);
+  }
+  // 실제 확인 요청 문구는 그대로 받는다
+  for (const t of ['Make sure you have the required rights to any content you upload. Agree', 'Make sure you have necessary rights to these images. Agree', 동의영문, 동의한글]) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'matched', t);
+  }
+});
+
+test('12-10 r3 up.mjs — 고르기 전 동의 · 다시 올리기에서 이전 묶음 50%가 남아도 행이 늘지 않으면 진행으로 치지 않는다', () => {
+  const 판 = up판();
+  try {
+    // 고르기 전에 동의 → 첫 넣기가 닿지 않음(행 그대로, 이전 묶음 50% 잔존) → 4회 무응답 뒤 같은 묶음을 한 번 다시 올려 성공
+    const a = 판.돌려({ 동의때: 'chooser', 첫넣기안됨: true, 처음행: 1, 퍼센트잔존: true });
+    assert.equal(a.r.status, 0, a.r.stderr);
+    assert.equal(a.오류, '', JSON.stringify(a.줄));
+    assert.deepEqual(a.기록.unknown, []);
+    assert.equal(a.기록.consentClicks, 1);
+    assert.equal(a.기록.setFiles, 2);
+    const 다시 = a.줄.filter((s) => s.step === '동의 뒤 다시 올리기');
+    assert.equal(다시.length, 1, JSON.stringify(a.단계));
+    assert.deepEqual([다시[0].baseRows, 다시[0].rowsAfter], [1, 1]);
+    const 첫끝 = a.줄.find((s) => s.step === '올리기 끝');
+    assert.deepEqual([첫끝.rows, 첫끝.pct], [1, 1]);
+    const 끝 = a.줄.filter((s) => s.step === '올리기 끝').pop();
+    assert.deepEqual([끝.retry, 끝.rows], [true, 2]);
+    // 다시 올려도 행이 늘지 않으면 50%가 남아 있어도 성공으로 치지 않고 멈춘다 — 두 감시 모두 폴링 2회 + 무응답 4회(6회)씩만 본다
+    const b = 판.돌려({ 동의때: 'chooser', 첫넣기안됨: true, 다시도안됨: true, 처음행: 1, 퍼센트잔존: true });
+    assert.match(b.오류, /동의 뒤 다시 올려도 올라가지 않음/);
+    assert.equal(b.기록.consentClicks, 1);
+    assert.equal(b.기록.setFiles, 2);
+    assert.equal(b.기록.polls, 12);
+    // 대조: 고르기 전 동의 뒤 첫 넣기가 닿으면(행이 늚) 다시 올리지 않는다
+    const c = 판.돌려({ 동의때: 'chooser', 처음행: 1, 퍼센트잔존: true });
+    assert.equal(c.오류, '', JSON.stringify(c.줄));
+    assert.equal(c.기록.setFiles, 1);
+    assert.ok(!c.단계.includes('동의 뒤 다시 올리기'));
+  } finally { 판.치우기(); }
+});
+
+/* ── 12-10 unmet29 실측(그리드 보기) · GPT 6.2 Sol r4 남은 2건 ── 진짜 up.mjs · r01.mjs · consent.mjs를 모의 page · 가짜 DOM으로 돌린다(브라우저 · 크레딧 없음). */
+
+test('12-10 r4 up.mjs — 그리드 보기(batch-container 0개)에서 동의 뒤 /asb/ 타일이 하나 늘면 다시 올리지 않고 성공한다', () => {
+  const 판 = up판();
+  try {
+    for (const 장면 of [{ 동의때: 'poll', 동의뒤비움: false }, { 동의때: 'chooser' }, { 동의때: null }]) {
+      const r = 판.돌려({ 그리드: true, ...장면 });
+      const 이름 = JSON.stringify(장면);
+      assert.equal(r.r.status, 0, r.r.stderr);
+      assert.equal(r.오류, '', 이름 + JSON.stringify(r.줄));
+      assert.deepEqual(r.기록.unknown, [], 이름);
+      assert.equal(r.기록.setFiles, 1, 이름);
+      assert.ok(!r.단계.includes('동의 뒤 다시 올리기'), 이름);
+      const 끝 = r.줄.find((s) => s.step === '올리기 끝');
+      assert.deepEqual([끝.rows, 끝.tiles], [1, 1], 이름);
+    }
+    // 대조: 그리드 보기에서 동의 뒤 타일이 늘지 않으면 같은 묶음을 한 번만 다시 올려 성공한다
+    const b = 판.돌려({ 그리드: true, 동의때: 'poll', 동의뒤비움: true });
+    assert.equal(b.오류, '', JSON.stringify(b.줄));
+    assert.equal(b.기록.setFiles, 2);
+    assert.equal(b.줄.filter((s) => s.step === '동의 뒤 다시 올리기').length, 1);
+    assert.equal(b.줄.filter((s) => s.step === '올리기 끝').pop().tiles, 1);
+  } finally { 판.치우기(); }
+});
+
+test('12-10 r4 r01 — 단추의 aria-labelledby가 바깥 삭제 문구를 가리키면 OK를 누르지 않는다', () => {
+  const 판 = up판();
+  try {
+    const r = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개: { text: 'Welcome to Flow', 단추: [{ text: 'OK', attrs: { 'aria-labelledby': 'del' } }], 라벨: { del: 'Delete this project?' } } });
+    assert.ok(r.단계.includes('첫 화면'), JSON.stringify(r.줄));
+    assert.deepEqual(r.기록.domClicks, []);
+    assert.ok(!r.단계.includes('덮개 닫음'));
+    // 대조: 같은 단추가 평범한 라벨을 가리키면 누른다
+    const ok = 판.돌려({ up: R01_URL, proj: 'r01새', 덮개: { text: 'Welcome to Flow', 단추: [{ text: 'OK', attrs: { 'aria-labelledby': 'w' } }], 라벨: { w: 'Welcome' } } });
+    assert.ok(ok.기록.domClicks.includes('OK'), JSON.stringify(ok.기록));
+  } finally { 판.치우기(); }
+});
+
+test('12-10 r4 consent — 「If you do not have the right to use these images, do not upload them.」는 동의 창으로 보지 않는다', async () => {
+  const C = await import(CONSENT_URL);
+  for (const t of [
+    'If you do not have the right to use these images, do not upload them. Agree',
+    "If you don't have the rights to use this image, do not upload it. Accept",
+  ]) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'unmatched', t);
+    const d = C.decideFlowConsentAction([{ index: 0, text: t, buttons: 단추('Agree') }]);
+    assert.deepEqual([d.action, d.reason], ['stop', 'non-consent-dialog'], t);
+  }
+  for (const t of ['Make sure you have the rights to use these images. Agree', 동의영문, 동의한글]) {
+    assert.equal(C.classifyFlowConsentDialog(t).reason, 'matched', t);
+  }
+});

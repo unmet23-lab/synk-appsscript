@@ -316,7 +316,7 @@ function 돌리기(파일, v4) {
   const r = ego(['nodejs', '-e', `await import('${pathToFileURL(라운드).href}')`], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 20 * 60 * 1000 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const 줄 = out.split(/\r?\n/).filter((l) => /^\{/.test(l)).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  for (const s of 줄) if (/오류|멈춤|끝|받음|옮김|생성 시작 누름|4K (메뉴|누름|받음|이미 있음)|크레딧 (시작 전|접수 뒤|업스케일 전|업스케일 끝|끝)|새 프로젝트|올리기 끝|예산/.test(s.step || '')) console.log(`  ${s.local || ''} ${s.step}${s.e ? ` — ${String(s.e).slice(0, 200)}` : ''}${s.stop ? ` — ${String(s.stop).slice(0, 200)}` : ''}${Array.isArray(s.menu) ? ` [${s.menu.join(' | ').slice(0, 200)}]` : ''}${s.text ? ` 「${String(s.text).slice(0, 80)}」` : ''}${s.width ? ` ${s.width}x${s.height}` : ''}${s.dest ? ` → ${s.dest}` : ''}${s.credits != null ? ` (크레딧 ${s.credits})` : ''}`);
+  for (const s of 줄) if (/오류|멈춤|끝|받음|옮김|생성 시작 누름|4K (메뉴|누름|받음|이미 있음)|크레딧 (시작 전|접수 뒤|업스케일 전|업스케일 끝|끝)|새 프로젝트|올리기 끝|예산|이미지 권리 동의 누름|동의 뒤 다시 올리기|덮개 닫음/.test(s.step || '')) console.log(`  ${s.local || ''} ${s.step}${s.e ? ` — ${String(s.e).slice(0, 200)}` : ''}${s.stop ? ` — ${String(s.stop).slice(0, 200)}` : ''}${Array.isArray(s.menu) ? ` [${s.menu.join(' | ').slice(0, 200)}]` : ''}${s.text ? ` 「${String(s.text).slice(0, 80)}」` : ''}${s.width ? ` ${s.width}x${s.height}` : ''}${s.dest ? ` → ${s.dest}` : ''}${s.credits != null ? ` (크레딧 ${s.credits})` : ''}`);
   if (r.status !== 0) console.log(`  ego-browser 종료 ${r.status}: ${out.split(/\r?\n/).filter((l) => /Error/.test(l)).slice(0, 3).join(' | ').slice(0, 300)}`);
   return { status: r.status, 줄 };
 }

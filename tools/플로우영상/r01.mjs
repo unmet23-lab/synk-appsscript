@@ -4,6 +4,7 @@
 const fs = await import("node:fs");
 const { pathToFileURL } = await import("node:url");
 const L = await import(new URL("./lib.mjs", import.meta.url).href);
+const { CONSENT_BLOCK_RE } = await import(new URL("./consent.mjs", import.meta.url).href);
 const R = (globalThis.V4 && globalThis.V4.round) || "r01";
 const PJ = (globalThis.V4 && globalThis.V4.proj) || "omni";
 const t0 = Date.now();
@@ -19,15 +20,18 @@ const findNp = () => {
 };
 // 환영 · 온보딩 창 · 쿠키 동의 띠 닫기(최대 3번) — 보이는 대화상자 · 오버레이 · 화면 위아래 끝 고정 띠 안의
 //   닫기 · 동의 · 건너뛰기 · 시작하기 단추만 누른다(계정 · 결제 · 로그아웃 쪽 단추는 이 글귀에 걸리지 않는다).
-const OVERLAY_BTN = "^(확인|동의|모두 수락|건너뛰기|닫기|계속|시작하기|동의하고 계속|Got it|Accept all|Close|Continue|Get started|Skip|OK)$";
+// 12-10: 첫 진입 약관 창의 Agree · I agree · Accept도 받되, 결제 · 크레딧 · 구독 · 삭제 · 로그아웃 · 비정상 활동 글귀가 든 덮개는 건너뛴다(consent.mjs 차단 글귀를 그대로 쓴다).
+const OVERLAY_BTN = "^(확인|동의|모두 수락|건너뛰기|닫기|계속|시작하기|동의하고 계속|Got it|Accept all|Accept|Agree|I agree|Close|Continue|Get started|Skip|OK)$";
+const OVERLAY_SKIP = CONSENT_BLOCK_RE.source; // consent.mjs 차단 글귀 그대로(삭제 · 제거 · delete · remove · erase 포함 — GPT 6.2 Sol r1 P0-1)
 async function closeOverlays(page) {
   let closed = 0;
   for (let i = 0; i < 3; i++) {
     let hit = null;
     try {
-      hit = await page.evaluate((pat) => {
+      hit = await page.evaluate(({ pat, skip }) => {
         if (!document.body) return null;
         const re = new RegExp(pat, "i");
+        const bad = new RegExp(skip, "i");
         const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
         const boxes = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [role="alertdialog"]')].filter(vis);
         // 화면 최상위 배너(쿠키 동의 띠 등): 고정 · 끈끈이 자리로 화면 위나 아래 끝에 붙은 것
@@ -39,8 +43,30 @@ async function closeOverlays(page) {
           if ((r.top <= 2 || r.bottom >= innerHeight - 2) && r.width >= innerWidth * 0.5 && r.height < innerHeight * 0.5) boxes.push(e);
         }
         document.querySelectorAll("[data-synk-ov]").forEach((e) => e.removeAttribute("data-synk-ov"));
+        // 12-10 GPT 6.2 Sol r2 P0-1: 덮개 글만 보지 않고 aria-label · aria-labelledby가 가리키는 글, 그리고 덮개를 감싼 모든 조상 대화상자의
+        //   글 · aria-label · aria-labelledby까지 합쳐 막을 글귀를 본다(「Delete this project?」가 제목 라벨이나 바깥 창에만 있어도 건너뛴다)
+        const DSEL = '[role="dialog"], [aria-modal="true"], [role="alertdialog"]';
+        const labelsOf = (e) => {
+          const out = [e.getAttribute("aria-label") || ""];
+          for (const id of (e.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)) {
+            const t = document.getElementById ? document.getElementById(id) : null;
+            if (t) out.push(t.innerText || t.textContent || "");
+          }
+          return out;
+        };
+        const guardText = (box) => {
+          const parts = [box.innerText || "", ...labelsOf(box)];
+          for (let a = box.parentElement ? box.parentElement.closest(DSEL) : null; a; a = a.parentElement ? a.parentElement.closest(DSEL) : null) {
+            parts.push(a.innerText || "", ...labelsOf(a));
+          }
+          return parts.join(" ").replace(/\s+/g, " ");
+        };
         for (const box of boxes) {
+          if (bad.test(guardText(box))) continue;
+          // 12-10 GPT 6.2 Sol r3: 덮개 안에 든 다른 대화상자의 단추는 그 창 몫이라 고르지 않고, 단추 자신의 글 · aria-label에 막을 글귀가 있어도 뺀다
           const btns = [...box.querySelectorAll("button, [role=button], a[role=button]")].filter(vis)
+            .filter((b) => { const closestDlg = b.closest(DSEL); return !(closestDlg && closestDlg !== box); })
+            .filter((b) => !bad.test(`${labelsOf(b).join(" ")} ${b.innerText || ""}`))
             .filter((b) => re.test((b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim()));
           if (btns.length) {
             const b = btns[0];
@@ -50,7 +76,7 @@ async function closeOverlays(page) {
           }
         }
         return null;
-      }, OVERLAY_BTN);
+      }, { pat: OVERLAY_BTN, skip: OVERLAY_SKIP });
     } catch { hit = null; }
     if (!hit) break;
     closed += 1;
@@ -80,6 +106,8 @@ try {
     for (let i = 0; i < 25; i++) {
       home = await page.evaluate(() => ({ url: location.href, home: /새 프로젝트/.test(document.body && document.body.innerText || "") }));
       if (home.home) break;
+      // 12-10: 새 계정 첫 진입 약관 · 환영 창이 첫 화면을 가리면 두 번만 덮개를 닫아 본다
+      if (i === 2 || i === 6) await closeOverlays(page);
       await page.waitForTimeout(1500);
     }
     L.step(R, "첫 화면", home);

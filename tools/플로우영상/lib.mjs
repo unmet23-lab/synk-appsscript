@@ -6,6 +6,8 @@
 // 편 폴더는 라운드 파일이 globalThis.V4.편(절대 경로)으로 준다. 편 아래 「영상칸/」이 이 실행기의 자리다:
 //   영상칸/계획.json  칸(샷)마다 { model, n, cost, dur, proj, start, end?, key } + 「_누적상한」(이 편에서 다시 굽기까지 낼 크레딧 상한 — 적은 편만, 없으면 계정 바닥만 본다)
 //   영상칸/지시문.json { 공통, 클립: [{ id, prompt }] }   영상칸/시작/<start>.jpg   영상칸/받음/<id>_a.mp4(git 밖)   영상칸/flow/(기록 · 캡처, git 밖)
+import { classifyFlowConsentDialog, pickConsentAgreeButton, decideFlowConsentAction, AGREE_RE, NEGATIVE_RE } from "./consent.mjs";
+export { classifyFlowConsentDialog, pickConsentAgreeButton, decideFlowConsentAction };
 const fs = await import("node:fs");
 const os = await import("node:os");
 const path = await import("node:path");
@@ -600,6 +602,95 @@ export async function ensureClassicComposer(page) {
     return true;
   }).catch(() => false);
   if (agentOn) { try { await page.click('[data-synk-agent-off="1"]', { label: "turn off flow agent mode" }); await page.waitForTimeout(1500); } catch {} }
+}
+// 12-10: 새 Flow 계정(unmet29 등)은 첫 이미지 올리기 때 「이 이미지를 사용할 권리」 1회 동의 창을 띄운다 — 유호님 상시 확정(「동의 앞으로 니가 눌러」)으로 이 창만 누른다.
+//   판정은 consent.mjs(순수 함수). 모르는 창 · 결제 · 크레딧 · 삭제 · 로그아웃 · 비정상 활동 글귀가 보이거나 동의 단추가 하나가 아니면 누르지 않고 돌려준다.
+//   보이는 최외곽 대화상자만 읽는다(보이는 다른 대화상자 안에 든 것은 뺀다). 단추 번호는 그 대화상자에 바로 딸린 보이는 단추 차례다.
+//   12-10 GPT 6.2 Sol r1 P1-1: 안쪽에 보이는 대화상자가 따로 떠 있으면 그 수를 nested로 올려 판정이 멈추게 하고, 안쪽 창의 단추는 바깥 창 단추에서 뺀다.
+const readConsentDialogs = (page) => page.evaluate(() => {
+  const SEL = '[role="dialog"], [aria-modal="true"], [role="alertdialog"]';
+  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+  const all = [...document.querySelectorAll(SEL)].filter(vis);
+  const outer = all.filter((d) => !all.some((o) => o !== d && o.contains(d)));
+  // 12-10 GPT 6.2 Sol r3: 판정 글은 본문 innerText에 aria-label · aria-labelledby가 가리키는 글까지 합친 fullText다(접근성 제목에만 「Delete this project?」가 있어도 막는다)
+  const fullText = (d) => {
+    const parts = [d.innerText || "", d.getAttribute("aria-label") || ""];
+    for (const id of (d.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)) {
+      const t = document.getElementById(id);
+      if (t) parts.push(t.innerText || t.textContent || "");
+    }
+    return parts.join(" ").replace(/\s+/g, " ").trim();
+  };
+  return outer.map((d, index) => ({
+    index,
+    text: fullText(d),
+    nested: all.filter((o) => o !== d && d.contains(o)).length,
+    buttons: [...d.querySelectorAll("button, [role=button]")].filter(vis).filter((b) => b.closest(SEL) === d).map((b, bi) => ({
+      index: bi,
+      text: (b.innerText || "").replace(/\s+/g, " ").trim(),
+      ariaLabel: b.getAttribute("aria-label") || "",
+      disabled: !!b.disabled || b.getAttribute("aria-disabled") === "true",
+    })),
+  }));
+});
+export async function acceptImageRightsConsent(page, round) {
+  let dialogs = [];
+  try { dialogs = (await readConsentDialogs(page)) || []; } catch (e) { return { acted: false, action: "stop", reason: "read-failed", e: String(e).slice(0, 160), dialogs: [] }; }
+  const decision = decideFlowConsentAction(dialogs);
+  if (decision.action !== "click") return { acted: false, ...decision, dialogs: dialogs.map((d) => String(d.text || "").slice(0, 200)) };
+  // 12-10 GPT 6.2 Sol r1 P0-3: 판정에 쓴 전체 글(정규화)이 누르기 직전과 한 글자도 다르지 않을 때만 누른다(앞 200자만 비교하면 뒤에 붙은 결제 · 삭제 글을 놓친다)
+  const picked = dialogs.find((d) => d && d.index === decision.dialogIndex);
+  const expectedFullText = String((picked && picked.text) || "").replace(/\s+/g, " ").trim();
+  if (!expectedFullText) return { acted: false, action: "stop", reason: "consent-recheck-failed", why: "no full text", button: decision.buttonText };
+  // 12-10 GPT 6.2 Sol r2 P0-2 · P1-2: 재검사와 누르기 사이의 비동기 틈(page.click 왕복)을 없앴다 — 한 번의 page.evaluate 안에서 동기로
+  //   (a) 보이는 최외곽 대화상자 정확히 하나 · 보이는 중첩 대화상자 0, (b) 전체 정규화 글이 판정 때와 같음,
+  //   (c) 직속 보이는 단추 전체를 다시 읽어 활성 동의 단추가 여전히 정확히 하나이고 그 차례 · 라벨이 판정 때와 같음을 확인한 뒤 바로 그 단추를 누른다.
+  const clicked = await page.evaluate(({ buttonIndex, buttonText, expectedFullText, agreeSrc, agreeFlags, negSrc, negFlags }) => {
+    const SEL = '[role="dialog"], [aria-modal="true"], [role="alertdialog"]';
+    const AGREE_RE = new RegExp(agreeSrc, agreeFlags);
+    const NEGATIVE_RE = new RegExp(negSrc, negFlags);
+    const norm = (s) => String(s || "").replace(/\s+/g, " ").trim();
+    const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+    const all = [...document.querySelectorAll(SEL)].filter(vis);
+    const outer = all.filter((d) => !all.some((o) => o !== d && o.contains(d)));
+    if (outer.length !== 1) return { ok: false, why: "dialogs " + outer.length };
+    const d = outer[0];
+    if (all.some((o) => o !== d && d.contains(o))) return { ok: false, why: "nested dialog" };
+    // 판정 때와 같은 fullText(본문 + aria-label + aria-labelledby 글)로 다시 본다
+    const parts = [d.innerText || "", d.getAttribute("aria-label") || ""];
+    for (const id of (d.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)) {
+      const t = document.getElementById(id);
+      if (t) parts.push(t.innerText || t.textContent || "");
+    }
+    if (norm(parts.join(" ")) !== expectedFullText) return { ok: false, why: "dialog text changed" };
+    const btns = [...d.querySelectorAll("button, [role=button]")].filter(vis).filter((x) => x.closest(SEL) === d);
+    const agrees = [];
+    btns.forEach((b, bi) => {
+      const label = norm(b.innerText) || norm(b.getAttribute("aria-label"));
+      if (!label) return;
+      if (b.disabled || b.getAttribute("aria-disabled") === "true") return;
+      if (NEGATIVE_RE.test(label) || !AGREE_RE.test(label)) return;
+      agrees.push({ b, bi, label });
+    });
+    if (agrees.length !== 1) return { ok: false, why: "agree buttons " + agrees.length };
+    const hit = agrees[0];
+    if (hit.bi !== buttonIndex) return { ok: false, why: "button moved" };
+    if (hit.label !== buttonText) return { ok: false, why: "button text changed" };
+    const targetBtn = hit.b;
+    targetBtn.scrollIntoView({ block: "center" }); targetBtn.click();
+    return { ok: true };
+  }, { buttonIndex: decision.buttonIndex, buttonText: decision.buttonText, expectedFullText, agreeSrc: AGREE_RE.source, agreeFlags: AGREE_RE.flags, negSrc: NEGATIVE_RE.source, negFlags: NEGATIVE_RE.flags });
+  if (!clicked || !clicked.ok) return { acted: false, action: "stop", reason: "consent-recheck-failed", why: clicked && clicked.why, button: decision.buttonText };
+  step(round, "이미지 권리 동의 누름", { button: decision.buttonText, dialog: decision.dialogText.slice(0, 160) });
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(500);
+    const left = await page.evaluate(() => {
+      const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+      return [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [role="alertdialog"]')].filter(vis).length;
+    }).catch(() => -1);
+    if (left === 0) return { acted: true, button: decision.buttonText, dialog: decision.dialogText.slice(0, 160) };
+  }
+  return { acted: false, reason: "dialog-remained-open", button: decision.buttonText };
 }
 export async function openSettings(page) {
   if (await panelOpen(page)) return;
