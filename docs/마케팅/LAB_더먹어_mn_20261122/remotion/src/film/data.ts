@@ -4,7 +4,7 @@
 // M72 「계세요」의 Film 틀(칸마다 같은 인형들의 자세만 바뀜 · 흰 말풍선)을 옮겼고, 다른 것은 칸마다 카메라 크기 · 축이 바뀌는 것(가까운 칸 · 넓은 칸)과 위 머리 글 · 끝 제목이다.
 // 판본 틀(11-10): 나라마다 다른 글(뜻 · 읽는 법 · 꼬리 · 알약 · 머리 글 · 끝 제목 · 끝 질문)은 판본/<KEY>.json(판본.ts) — 여기에는 그림 · 한국어 · 목소리 · 박자만 둔다.
 export const FPS = 30;
-export const TOTAL = 17.7; // 원본 46.9초의 37% — 원본은 말하는 얼굴 칸이 길다. LAB 몽골 15~25초에 맞춰 이야기 칸만(오마주.json 「다르게」)
+export const TOTAL = 18.5; // 12-10 원본 고침(더먹어 pills.0) — 셋째 말풍선을 2.55초로 늘려 0.8초 밀었다(17.7 → 18.5). // 원본 46.9초의 37% — 원본은 말하는 얼굴 칸이 길다. LAB 몽골 15~25초에 맞춰 이야기 칸만(오마주.json 「다르게」)
 
 export type Cam = { z: number; x: number }; // 카메라 — 배율과 축 x(px). 축 y는 늘 CAM_Y(인형들 아래)라 다가가도 인형이 위로 밀려 말풍선 자리를 비운다
 
@@ -34,48 +34,48 @@ export const CELLS: Cell[] = [
   { at: 0.0, img: 'g1.jpg', b: 0, vo: 't0', voAt: 0.15, ko: '더 먹어~', koSize: 92, who: 'm', cam: { z: 1.06, x: 540 } },
   // 조금 동그래진 몽글 · 빈 그릇 — 몽글 쪽으로 다가감
   { at: 1.7, img: 'g2.jpg', b: 1, vo: 's1', voAt: 1.75, ko: '배불러요~', koSize: 92, hot: '배불러요', cam: { z: 1.3, x: 700 } },
-  // 어머니가 웃으며 또 퍼 준다 — 밥이 그릇 두 배로. 「배불러요」가 안 통했다(빨강 ✗ 알약)
-  { at: 3.2, img: 'g3.jpg', b: 2, vo: 't2', voAt: 3.25, ko: '에이~ 더 먹어!', koSize: 78, who: 'm', mark: 'ng', pill: 0, cam: { z: 1.16, x: 430 } },
-  // 더 동그래진 몽글 — 가장 가까운 칸
-  { at: 5.05, img: 'g4.jpg', b: 3, vo: 's3', voAt: 5.1, ko: '진짜 배불러요!', koSize: 86, hot: '배불러요', cam: { z: 1.45, x: 690 } },
+  // 어머니가 웃으며 또 퍼 준다 — 밥이 그릇 두 배로(빨강 ✗ 알약은 12-10 원본 고침으로 다음 몽글 칸으로 옮김)
+  { at: 3.2, img: 'g3.jpg', b: 2, vo: 't2', voAt: 3.25, ko: '에이~ 더 먹어!', koSize: 78, who: 'm', cam: { z: 1.16, x: 430 } },
+  // 더 동그래진 몽글 — 가장 가까운 칸. 12-10 원본 고침: 빨강 ✗ 알약(pills.0)을 몽글의 「배불러요」 말풍선에 붙이고 2.55초 둔다(나라 판본 BR · JP · MX가 어머니 말풍선의 ✗를 「어머니 말이 틀렸다」로 읽고 1.85초가 짧다고 짚음 — 원본고칠것.md)
+  { at: 5.05, img: 'g4.jpg', b: 3, vo: 's3', voAt: 5.1, ko: '진짜 배불러요!', koSize: 86, hot: '배불러요', mark: 'ng', pill: 0, cam: { z: 1.45, x: 690 } },
   // 산처럼 쌓인 밥 — 그릇 쪽
-  { at: 6.8, img: 'g5.jpg', b: 4, vo: 't4', voAt: 6.85, ko: '조금만 더~', koSize: 90, who: 'm', cam: { z: 1.22, x: 520 } },
+  { at: 7.6, img: 'g5.jpg', b: 4, vo: 't4', voAt: 7.65, ko: '조금만 더~', koSize: 90, who: 'm', cam: { z: 1.22, x: 520 } },
   // 가장 동그래진 몽글에게 친구가 귓속말 — 오른쪽으로
-  { at: 8.3, img: 'g6.jpg', b: 5, vo: 'f5', voAt: 8.35, ko: '「잘 먹었습니다」 해!', koSize: 80, who: 'f', hot: '잘 먹었습니다', cam: { z: 1.2, x: 760 } }, // 장면 심사 v2 「귓속말하는 청년 얼굴이 반쯤 잘림」 — 덜 다가감
+  { at: 9.1, img: 'g6.jpg', b: 5, vo: 'f5', voAt: 9.15, ko: '「잘 먹었습니다」 해!', koSize: 80, who: 'f', hot: '잘 먹었습니다', cam: { z: 1.2, x: 760 } }, // 장면 심사 v2 「귓속말하는 청년 얼굴이 반쯤 잘림」 — 덜 다가감
   // 젓가락을 그릇에 걸치고 고개 숙이는 몽글 — 「잘 먹었습니다!」(초록 ✓)
-  { at: 10.4, img: 'g7c.jpg', b: 6, vo: 's6', voAt: 10.45, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cam: { z: 1.5, x: 690 } }, // 장면 심사 v1 「모두 넓게 잡혀 얼굴이 작다」 — 고개 숙이는 몽글 가까이
+  { at: 11.2, img: 'g7c.jpg', b: 6, vo: 's6', voAt: 11.25, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cam: { z: 1.5, x: 690 } }, // 장면 심사 v1 「모두 넓게 잡혀 얼굴이 작다」 — 고개 숙이는 몽글 가까이
   // 핵심 장면 ①: 밥을 얹던 주걱이 공중에서 멈춘다 — 주걱으로 확 다가감(말풍선은 앞 칸 그대로)
-  { at: 11.6, img: 'g8a.jpg', b: 6, vo: '', voAt: 11.6, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, freeze: true, cam: { z: 1.75, x: 400 } }, // 어머니 얼굴과 멈춘 주걱을 크게
+  { at: 12.4, img: 'g8a.jpg', b: 6, vo: '', voAt: 12.4, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, freeze: true, cam: { z: 1.75, x: 400 } }, // 어머니 얼굴과 멈춘 주걱을 크게
   // 핵심 장면 ②: 주걱이 그릇에서 물러나 밥솥 쪽으로 내려간다(중간 칸)
-  { at: 12.0, img: 'g8m.jpg', b: 6, vo: '', voAt: 12.0, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, fade: true, cam: { z: 1.45, x: 430 } },
+  { at: 12.8, img: 'g8m.jpg', b: 6, vo: '', voAt: 12.8, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, fade: true, cam: { z: 1.45, x: 430 } },
   // 핵심 장면 ③: 주걱이 밥솥으로 내려가고 어머니가 흐뭇하게 웃는다
-  { at: 12.35, img: 'g8b.jpg', b: 7, vo: 't8', voAt: 12.4, ko: '그래~ 알았어~', koSize: 88, who: 'm', fade: true, cam: { z: 1.25, x: 420 } },
+  { at: 13.15, img: 'g8b.jpg', b: 7, vo: 't8', voAt: 13.2, ko: '그래~ 알았어~', koSize: 88, who: 'm', fade: true, cam: { z: 1.25, x: 420 } },
   // 바람 빠지기 직전 — 아직 동그란 몽글로 확 다가감(장면 심사 v1 「홀쭉해지는 변화가 휴대폰 크기에서 안 보임」 — 같은 크기 같은 자리에서 둥근 몽글 → 날씬한 몽글)
-  { at: 13.95, img: 'g8b.jpg', b: 7, vo: '', voAt: 13.95, ko: '그래~ 알았어~', koSize: 88, who: 'm', cont: true, cam: { z: 1.6, x: 720 } },
+  { at: 14.75, img: 'g8b.jpg', b: 7, vo: '', voAt: 14.75, ko: '그래~ 알았어~', koSize: 88, who: 'm', cont: true, cam: { z: 1.6, x: 720 } },
   // 바람이 빠지는 중간 칸 — 몸이 반쯤 꺼지고 양옆으로 바람 뭉치(장면 심사 v2 「생김새가 바뀐 것으로 읽힘」)
-  { at: 14.15, img: 'g8c.jpg', b: 8, vo: 's9', voAt: 14.2, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
+  { at: 14.95, img: 'g8c.jpg', b: 8, vo: 's9', voAt: 15.0, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
   // 끝: 원래 크기로 돌아온 몽글(같은 가까운 칸)
-  { at: 14.5, img: 'g9.jpg', b: 8, vo: '', voAt: 14.5, cont: true, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
+  { at: 15.3, img: 'g9.jpg', b: 8, vo: '', voAt: 15.3, cont: true, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
   // 끝 사건: 밥은 멈췄는데 어머니가 깎은 과일을 큰 접시 가득 들고 온다 — 몽글이 다시 굳는다(장면 심사 v1 · v3 답 3 「밥이 또 오는 반전」, 핵심 장면의 「내미는 주걱 · 굳는 몽글」을 되부른다)
-  { at: 15.0, img: 'g10.jpg', b: 9, vo: 't10', voAt: 15.05, fade: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.1, x: 560 } },
+  { at: 15.8, img: 'g10.jpg', b: 9, vo: 't10', voAt: 15.85, fade: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.1, x: 560 } },
   // 끝 3초: 과일 접시 앞에서 다시 굳은 몽글로 확 다가감(끝 요점 카드 대신 사건으로 닫는다 — 이해 시험 v3 haiku · GPT 「끝 카드가 지난 편과 같다」)
-  { at: 16.4, img: 'g10.jpg', b: 9, vo: '', voAt: 16.4, cont: true, freeze: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.55, x: 640 } },
+  { at: 17.2, img: 'g10.jpg', b: 9, vo: '', voAt: 17.2, cont: true, freeze: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.55, x: 640 } },
 ];
 // 끝 제목(판본 endCard · ask)이 떠오르는 초 — 「휴~」 뒤
-export const END_AT = 16.45;
+export const END_AT = 17.25;
 // 효과음(초 · 파일 · 크기) — 밥 얹기 · 동그래짐 · 귓속말 · 인사 · 멈춤 · 바람 빠짐
 export const SFX: [number, string, number][] = [
   [0.1, 'pop.wav', 0.14],
   [1.7, 'boing.wav', 0.14],
   [3.25, 'splash.wav', 0.12],
   [5.05, 'boing.wav', 0.16],
-  [6.8, 'splash.wav', 0.14],
-  [8.3, 'whoosh_up.wav', 0.1],
-  [10.4, 'sparkle.wav', 0.16],
-  [11.6, 'freeze.wav', 0.2],
-  [12.35, 'tok.wav', 0.16],
-  [14.15, 'puff.wav', 0.26],
-  [15.0, 'pop.wav', 0.16],
-  [16.4, 'freeze.wav', 0.2],
-  [17.25, 'ding.wav', 0.14],
+  [7.6, 'splash.wav', 0.14],
+  [9.1, 'whoosh_up.wav', 0.1],
+  [11.2, 'sparkle.wav', 0.16],
+  [12.4, 'freeze.wav', 0.2],
+  [13.15, 'tok.wav', 0.16],
+  [14.95, 'puff.wav', 0.26],
+  [15.8, 'pop.wav', 0.16],
+  [17.2, 'freeze.wav', 0.2],
+  [18.05, 'ding.wav', 0.14],
 ];

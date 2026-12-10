@@ -21,6 +21,7 @@ const MEAN = '#B23A26'; // 뜻 줄 — 흰 말풍선 위 진한 산호
 const OK = '#0A9A66'; // 통하는 말 — 초록 + ✓(제작 절차 「맞는 말 · 틀린 말」 11-19)
 const NG = '#D92D20'; // 안 통하는 말 — 빨강 + ✗
 const HL = 'linear-gradient(transparent 58%, #FFE36A 58%, #FFE36A 92%, transparent 92%)'; // 짚는 낱말 — 형광 밑줄(맞음 · 틀림이 아닌 강조)
+const PILL_LIFT = 60; // 12-10 원본 고침 — 빨강 알약(pills.0) 칸만 말풍선을 이만큼 올린다
 const BUBBLE_TOP = 1056; // 올리기 전 검사 1 · 2차 — 3.5~4초 알약 칸 말풍선 아래 끝 1474 → 1451px(안전선 1428) → 44px 올리고 그 칸 글을 줄임 // 말풍선 위 끝(px) — 밥상 윗면(약 1080px) 바로 아래, 밥상 앞판 위
 // 말하는 인형의 꼬리 끝(카메라 변환 전 화면 판 좌표) — 몽글은 몸 아래쪽 가운데, 어머니는 앞치마, 친구는 후드티 가슴
 const TIP: Record<'s' | 'm' | 'f', [number, number]> = { s: [720, 1010], m: [300, 1000], f: [985, 1000] };
@@ -56,7 +57,8 @@ const Bubble: React.FC<{ i: number; L: LocPack; cam: Cam }> = ({ i, L, cam }) =>
   const who = c.who ?? 's';
   let [tx, ty] = mapPt(TIP[who], cam);
   tx = Math.max(90, Math.min(990, tx));
-  ty = Math.min(ty, BUBBLE_TOP - 34); // 꼬리가 늘 말풍선 위로 나가게
+  const top = BUBBLE_TOP - (c.pill === 0 ? PILL_LIFT : 0); // 12-10 원본 고침 — 빨강 알약 칸은 두 줄까지 감겨도 아래 안전선 안에 들게 말풍선을 올린다
+  ty = Math.min(ty, top - 34); // 꼬리가 늘 말풍선 위로 나가게
   // 칸이 바뀔 때 말풍선만 4프레임 살짝 튀어나온다(그림은 바로 바뀜) — 앞 칸을 잇는 칸은 그대로
   const p = c.cont ? 1 : interpolate(frame, [fr(c.at), fr(c.at) + 4], [0.9, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   const enFont = L.font;
@@ -77,7 +79,7 @@ const Bubble: React.FC<{ i: number; L: LocPack; cam: Cam }> = ({ i, L, cam }) =>
   const justify = who === 'm' ? 'flex-start' : who === 'f' ? 'flex-end' : 'center';
   return (
     <>
-      <div style={{ position: 'absolute', top: BUBBLE_TOP, left, width: 780, display: 'flex', justifyContent: justify }}>
+      <div style={{ position: 'absolute', top, left, width: 780, display: 'flex', justifyContent: justify }}>
         <div
           style={{
             display: 'inline-block',
@@ -108,8 +110,8 @@ const Bubble: React.FC<{ i: number; L: LocPack; cam: Cam }> = ({ i, L, cam }) =>
       </div>
       {/* 꼬리 — 말풍선 위 끝에서 말하는 인형으로 */}
       <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0, opacity: p }}>
-        <path d={`M ${tx - 30} ${BUBBLE_TOP + 8} L ${tx + 26} ${BUBBLE_TOP + 8} L ${tx} ${ty} Z`} fill="#FFFDF7" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-        <rect x={tx - 27} y={BUBBLE_TOP + 5} width={50} height={9} fill="#FFFDF7" />
+        <path d={`M ${tx - 30} ${top + 8} L ${tx + 26} ${top + 8} L ${tx} ${ty} Z`} fill="#FFFDF7" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+        <rect x={tx - 27} y={top + 5} width={50} height={9} fill="#FFFDF7" />
       </svg>
     </>
   );
@@ -117,7 +119,7 @@ const Bubble: React.FC<{ i: number; L: LocPack; cam: Cam }> = ({ i, L, cam }) =>
 
 const Sound: React.FC = () => (
   <>
-    <Audio src={staticFile('bgm.wav')} volume={(i) => 0.24 * MASTER * interpolate(i, [fr(TOTAL) - 20, fr(TOTAL)], [1, 0], clamp)} />
+    <Audio src={staticFile('bgm19.wav')} volume={(i) => 0.24 * MASTER * interpolate(i, [fr(TOTAL) - 20, fr(TOTAL)], [1, 0], clamp)} />
     {CELLS.filter((c) => c.vo).map((c) => (
       <Sequence key={c.vo} from={fr(c.voAt)} layout="none">
         <Audio src={staticFile(`vo/${c.vo}.wav`)} volume={MASTER} />
