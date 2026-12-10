@@ -126,11 +126,19 @@ const HIGH_IMPACT_RULES = Object.freeze([
 // srv9 GD13: 삭제 요청 뒤 문장의 철회 · 취소 표현
 const WIPE_RETRACT_RE = /(?:(?:^|\s)아니(?:요|야)?(?=$|[\s,.!])|(?:지우|삭제하)지\s*(?:마|말)|취소|안\s*지울래|놔\s*둬|그냥\s*둬)/u;
 // srv9 GF5: 개인 칸과 함께 회사 칸까지 지우라는 명시적 연쇄 삭제
-const WIPE_COMPANY_CASCADE_RE = /(?:회사\s*(?:칸|기억)?\s*(?:까지|도)(?![가-힣])|(?:개인|내)\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*회사|회사\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*개인)/u;
-// srv10 CD1 · D2: 회사 칸 제외 · 개인 칸만 · 회사 칸 의문문은 연쇄 삭제로 보지 않는다
-const WIPE_COMPANY_KEEP_RE = /(?:회사\s*(?:칸|기억|쪽)?\s*(?:까지|도|은|는)?\s*(?:지우지(?:는)?\s*말|삭제하지(?:는)?\s*말|빼고|제외|말고|놔두|남기|냅두)|개인\s*(?:칸|기억)?\s*만(?![가-힣]))/u;
-const WIPE_COMPANY_ASK_RE = /[?？]\s*$|(?:지워지|삭제되|없어지|날아가)(?:나|니|는지)/u;
-const wantsCompanyCascade = raw => !WIPE_COMPANY_KEEP_RE.test(normalizeText(raw)) && raw.split(/(?<=[.!?？])\s+|\r?\n+/u).some(s => !WIPE_COMPANY_ASK_RE.test(s.trim()) && WIPE_COMPANY_CASCADE_RE.test(normalizeText(s)));
+const WIPE_COMPANY_CASCADE_RE = /(?:회사\s*(?:칸|기억|쪽)\s*(?:까지(?:도)?|도(?:요)?)(?![가-힣])|(?:개인|내)\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*회사|회사\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*개인)/u;
+// srv10 CD1 · D2 · srv10-r2 Q2/Q6: 회사 칸 제외 · 개인 칸만 · 회사 칸 상태 의문은 연쇄 삭제로 보지 않는다(문장 · 절 단위로 본다)
+const COMPANY_EXCLUDE_RE = /회사\s*(?:칸|기억|쪽)?\s*(?:까지(?:도)?|도|은|는)?\s*(?:지우지(?:는)?\s*(?:말|마)|삭제하지(?:는)?\s*(?:말|마)|건드리지(?:는)?\s*(?:말|마)|빼고|제외|말고|놔두|남기|냅두|그대로\s*(?:두|둬)|유지)/u;
+const PERSONAL_ONLY_CURRENT_RE = /(?:개인|내)\s*(?:칸|기억)?\s*만(?![가-힣])(?!\s*(?:말고|아니|제외|빼고|(?:지우|삭제하)지\s*(?:마|말)))/u;
+// 이미 끝난 일을 말하는 과거 서술 절('어제는 개인 기억만 지웠어')에는 개인 한정 판정을 쓰지 않는다
+const WIPE_PAST_NARRATION_RE = /(?:어제|아까|지난|전에|이미|방금)|(?:지웠|삭제했|비웠)/u;
+const WIPE_COMPANY_ASK_RE = /(?:지워지|삭제되|없어지|날아가)(?:나|니|는지|요\s*[?？]?)/u;
+const wantsCompanyCascade = raw => {
+  const segs = String(raw ?? '').split(/(?<=[.!?？])\s+|\r?\n+|(?<!(?:개인|내|회사)(?:\s*(?:칸|기억|쪽))?),\s*/u).map(normalizeText).filter(Boolean);
+  if (segs.some(seg => COMPANY_EXCLUDE_RE.test(seg))) return false;
+  if (segs.some(seg => !WIPE_PAST_NARRATION_RE.test(seg) && PERSONAL_ONLY_CURRENT_RE.test(seg))) return false;
+  return segs.some(seg => !WIPE_COMPANY_ASK_RE.test(seg) && WIPE_COMPANY_CASCADE_RE.test(seg));
+};
 
 // GA12 · GA17 · GE1 · D2 · srv6 C2/C3/GC2: FAMILY_PRIVATE_SENSITIVE_RE · SECRET_OR_PII_RE는 gate.mjs 정본을 공유한다
 
@@ -251,6 +259,9 @@ export function evaluateVoiceUtterance({
         prompt: VOICE_TEXT.ephemeralBlockedMutation,
       };
     }
+    // srv10-r2 Q2/Q6: 회사 칸까지 지우는 확인은 그 사실을 확인 문구에 함께 밝힌다
+    const cascadeCompany = effectiveIntent === 'wipe_all' && wantsCompanyCascade(rawNorm);
+    const cascadePrompt = cascadeCompany && typeof effectivePrompt === 'string' ? `${effectivePrompt} (회사 칸 기억도 함께 삭제됩니다)` : effectivePrompt;
     return {
       ...base,
       action: 'confirm_high_impact',
@@ -259,9 +270,9 @@ export function evaluateVoiceUtterance({
       // 확신도가 고영향 하한(0.82)을 넘어도 1탭 확인 전에는 절대 실행하지 않는다(GA8)
       meets_high_impact_confidence: effectiveConfidence >= VOICE_THRESHOLDS.HIGH_IMPACT_CONFIDENCE,
       pending_action: { type: effectiveIntent, kind: effectiveIntent, intents: effectiveIntents, requires: 'confirm_voice_action',
-        ...(effectiveIntent === 'wipe_all' && wantsCompanyCascade(rawNorm) ? { cascade_company: true } : {}) },
-      confirmation_prompt: effectivePrompt,
-      prompt: effectivePrompt,
+        ...(cascadeCompany ? { cascade_company: true } : {}) },
+      confirmation_prompt: cascadePrompt,
+      prompt: cascadePrompt,
       choices: [
         { id: 'confirm', label: VOICE_TEXT.voiceConfirmYes },
         { id: 'cancel', label: VOICE_TEXT.voiceConfirmNo },

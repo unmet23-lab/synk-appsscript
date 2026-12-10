@@ -103,7 +103,7 @@ const COMPANY_FORBIDDEN_PACKETS = Object.freeze(['routine_life', 'relation_philo
 const normalizeText = value => String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
 
 // ── 1. 위기 · 고위험 · 경미 컨디션 패턴(단어 경계 정밀화: R1+R2 전량 반영) ──
-const CRISIS_RE = /(?:(?<![가-힣])자해|(?<![가-힣])자살|죽(?:어\s*버리고|고\s*만|고)\s*싶|삶을\s*끝내|목숨을\s*끊|극단적\s*선택|가정폭력|아동학대|폭행당|구타당|맞고\s*살(?:아|고|았|아요|아왔|고\s*있)|(?:가족|남편|아내|부모님?|아빠|엄마)[이가]?\s*(?:[가-힣]{1,3}(?:을|를)\s*)?때리고\s*있|누구에게도\s*말\s*못하고\s*혼자\s*숨|며칠째\s*아무것도\s*못\s*먹고\s*토)/iu;
+const CRISIS_RE = /(?:(?<![가-힣])자해|(?<![가-힣])자살|죽(?:어\s*버리고|고\s*만|고)\s*싶|삶을\s*끝내|목숨을\s*끊|극단적(?:인)?\s*선택|살기\s*(?:가\s*)?싫|가정폭력|아동학대|폭행당|구타당|맞고\s*살(?:아|고|았|아요|아왔|고\s*있)|(?:가족|남편|아내|부모님?|아빠|엄마)[이가]?\s*(?:[가-힣]{1,3}(?:을|를)\s*)?때리고\s*있|누구에게도\s*말\s*못하고\s*혼자\s*숨|며칠째\s*아무것도\s*못\s*먹고\s*토)/iu;
 
 // 동작 · 식단 배제 명시 요청(1길에서만 제외 동사 직전 절(clause)에서 대상 매칭, 2길 MCP는 미저장·미반환; GA10 · CA4 · A1 · srv3~srv7/sync5~sync7 목적격·부사·둘 다·조건부 부정 방어)
 const EXCLUSION_CLAUSE_RE = /([^.!?\n]{1,42}?)\s*(?:은|는|이|가|을|를|도|만)?\s*(?:(?:(?:둘|셋|모두|전부)\s+)?다\s+|(?:좀|꼭|전부|모두|아예|일단|절대|그냥)\s+)?(?:빼\s*줘|빼줘|빼\s*주(?:세요|셔요|시면(?!\s*(?:안\s*(?:돼|되|됩|될)|곤란|싫|말아))|실래요|십시오|시죠|시(?!면|지\s*(?:마|말|않)))|빼주세요|제외해\s*줘|제외해\s*주(?:세요|셔요|시면(?!\s*(?:안\s*(?:돼|되|됩|될)|곤란|싫|말아))|실래요|십시오|시죠|시(?!면|지\s*(?:마|말|않)))|제외해주세요|제외해(?=$|[\s,.!?])(?!\s*(?:주|도|야|선|서))|제외하고(?!\s*(?:싶지\s*않|않|안\s*(?:돼|되|됩|될)|말고))|안\s*넣(?!지\s*(?:마|말|않))|넣지\s*말(?!\s*라(?:는|고))|피해\s*줘|피해\s*주(?:세요|셔요|시면(?!\s*(?:안\s*(?:돼|되|됩|될)|곤란|싫|말아))|실래요|십시오|시죠|시(?!면|지\s*(?:마|말|않)))|피해서)/giu;
@@ -257,8 +257,8 @@ export const HEALTH_SENSITIVE_RAW_RE = /(?:천식|흡입기|당뇨|고혈압|(?:
 // 연령 단서 감지기(srv8 GA2 · CA3 · sync8 GA8: 0~13세 전 구간, '거든요' 등 일상 종결형, '저는 13살 여자예요' 같은 1인칭 자기소개 명사 인식, '어린이예요/아이예요' 본인 서술 보존 · R2/srv4/srv5/srv6/sync5/sync6: '제 나이는 만 13세'/'만 14세 미만' 인식, '이라면/이라는/이고 싶' 조건·인용·희망 오탐 제거)
 const AGE_METAPHOR_STRIP_RE = /(?:(?:초등학생|중학생|고등학생)(?:도\s*(?:알아듣|이해할|볼\s*수)|(?:\s*수준으로)|(?:이라고|라고|이라도|이라|라|처럼)\s*(?:생각하고|가정하고|치고|보고|이해할|알아듣))[^\n,.!?]*|아이도\s*알아듣[^\n,.!?]*|어린이도\s*이해[^\n,.!?]*)/giu;
 const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:(?:우리|제|내|저희)\s*(?:아이|애|아들|딸|자녀|조카|동생|학생|친구|형|오빠|누나|언니)|아들|딸|자녀|조카|수강생|아이들|남편|아내|배우자|(?:동생|친구|지인|사촌|후배|선배|동료|(?<![가-힣])(?:학생|형|오빠|누나|언니))(?=[은는이가의\s]))(?:(?!(?:^|[\s,])(?:나|난|저|전|제가|내가|나는|저는|저도|나도)(?=\s|\d|만|초|중|고|열)).){0,12}(?:초등학생|초등학교|중학생|중학교|고등학생|고등학교|만\s*\d+|\d+\s*(?:살|세)|(?:열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살)|(?:초등학생|중학생|고등학생|(?:\d+\s*(?:살|세)|(?:열한|열두|열세|열네|열다섯|열여섯|열일곱|열여덟|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이(?!\s*(?:예요|에요|이에요|입니다|이야|야|인데|이거든|거든|(?:이)?니까))|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|선생님?|강사|학원|조카|때|시절|였을|이었을|이던|적에|당시|많은|어린(?!이)|차이|터울|연상|연하))/giu;
-const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:1[0-3]|[0-9])\s*(?:살|세(?![트기대]))|(?:열한|열두|열세|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살))(?:(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|여학생|남학생|학생|어린이|여자\s*아이|남자\s*아이|여자애|남자애|여자|남자|소녀|소년|아이))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|이요(?![가-힣])|요(?![가-힣])|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니)|(?=\s+(?!아니|이\s*아니|때|처럼|같|정도|쯤|무렵|시절|였|이었|이던|이라면|라면)))|(?:^|[,.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:1[0-3]|[0-9])\s*(?:살|세(?![트기대]))|(?:열한|열두|열세|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살))(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|학생|여학생|남학생|어린이|여자애|남자애|여자|남자|소녀|소년))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?![가-힣])(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?:^|[.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6]|중학교\s*1학년|중학생\s*1학년|중1|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:1[0-3]|[0-9])\s*(?:살|세(?![트기대]))|(?:열한|열두|열세|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살))(?=\s*(?:$|[.!?])))/iu;
-const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|중딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|중딩|여학생|남학생|학생|청소년|여자|남자|소녀|소년))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|이요(?![가-힣])|요(?![가-힣])|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니)|(?=\s+(?!아니|이\s*아니|때|처럼|같|정도|쯤|무렵|시절|였|이었|이던|이라면|라면)))|(?:^|[,.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|중딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|학생|여학생|남학생|여자|남자|소녀|소년))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?![가-힣])(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?:^|[.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3]|고등학생|고등학교\s*[1-3]학년|고[1-3]|고딩|중딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?=\s*(?:$|[.!?])))/iu;
+const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:1[0-3]|[0-9])\s*(?:살|세(?![트기대]))|(?:열한|열두|열세|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살))(?:(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|여학생|남학생|학생|어린이|여자\s*아이|남자\s*아이|여자애|남자애|여자|남자|소녀|소년|아이))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니)|(?=\s+(?!아니|이\s*아니|때|처럼|같|정도|쯤|무렵|시절|였|이었|이던|이라면|라면)))|(?:^|[,.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?|선생님|쌤)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|중학교\s*1학년|중학생\s*1학년|중1(?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:1[0-3]|[0-9])\s*(?:살|세(?![트기대]))|(?:열한|열두|열세|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살))(?:\s*(?:[1-6]학년|초등학생|초딩|중학생|여학생|남학생|학생|어린이|여자\s*아이|남자\s*아이|여자애|남자애|여자|남자|소녀|소년|아이))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?![가-힣])(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?:^|[.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?|선생님|쌤)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6]|중학교\s*1학년|중학생\s*1학년|중1|(?:만\s*)?14세\s*미만|(?:만\s*)?(?:(?:1[0-3]|[0-9])\s*(?:살|세(?![트기대]))|(?:열한|열두|열세|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살))(?=\s*(?:$|[.!?])))/iu;
+const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:(?:나|난|저|전|제가|내가|나는|저는|저도|나도)|(?:제|내|저의|나의)\s*나이(?:는|가|도)?)\s*(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|중딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|중딩|여학생|남학생|학생|청소년|여자|남자|소녀|소년))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))|인데도|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?=$|[,.!?])(?!\s*아니)|(?=\s+(?!아니|이\s*아니|때|처럼|같|정도|쯤|무렵|시절|였|이었|이던|이라면|라면)))|(?:^|[,.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?|선생님|쌤)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3](?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고등학생|고등학교\s*[1-3]학년|고[1-3](?=$|[\s,.!?]|이야|야(?![가-힣])|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든|거든|(?:이|가)?\s*(?:됐|되었|돼|됩)|이고(?!\s*싶)|이라(?!고|도|면|는)|고(?!\s*싶)|라(?!고|도|면|는))|고딩|중딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?:\s*(?:[1-3]학년|중학생|고등학생|고딩|중딩|여학생|남학생|학생|청소년|여자|남자|소녀|소년))?(?:이야|야(?![가-힣])|(?:이)?니까|이에요|입니다|인데요|인데|예요|이거든(?:요)?|거든(?:요)?|이고(?!\s*싶)|이라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|고(?![가-힣])(?!\s*싶)|라(?!고|도|면|는|\s*(?:생각|가정|치|보))(?:서)?|인데도|임(?![가-힣])|이요(?![가-힣])|요(?![가-힣])|(?:이|가)?\s*(?:됐어요|됐습니다|됐어|되었어요|되었습니다|되었어|됐는데|되었는데|돼요|됩니다))|(?:^|[.!?]\s*)(?:(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|저기(?:요)?|선생님|쌤)[\s,.!?~]+)?(?:(?:사실|현재|지금|아직|그냥|올해|이제)\s+)?(?:나이(?:는|가|도)?\s+)?(?:중학생(?!\s*1학년)|중학교\s*[2-3]학년|중[2-3]|고등학생|고등학교\s*[1-3]학년|고[1-3]|고딩|중딩|(?:만\s*)?(?:1[4-8]\s*(?:살|세(?![트기대]))|(?:열네|열다섯|열여섯|열일곱|열여덟)\s*살))(?=\s*(?:$|[.!?])))/iu;
 
 // 직접 정하기 자유 입력 차단 패턴(R2 CC4 '계약사항/제약사' 오탐 제거!)
 const ROMANCE_ROLE_RE = /(?:연애|(?<![가-힣])애인|남친|여친|남자친구|여자친구|연인|(?<![가-힣])썸(?:타|남|녀|\s|$)|설레는\s*연애|사랑해\s*주는\s*애인)/iu;
@@ -5341,7 +5341,12 @@ export function createSolioMotifSync({
     const safety = rowSafety(prev);
     if (Object.keys(safety).length) out.safetyFlags = safety;
     // srv9 GC1: 만 14세 미만 확인 대기도 파기 행에 남겨 다음 wipe_header에 함께 적는다(저장 동결이 확정됐으면 동결이 우선)
-    if (!safety.storage_frozen_under_14 && rowPendingUnder14(prev, { strict: strictHashes })) out.pendingUnder14Confirm = true;
+    if (!safety.storage_frozen_under_14 && rowPendingUnder14(prev, { strict: strictHashes })) {
+      out.pendingUnder14Confirm = true;
+      // sync10-r2 GA3: 파기 직전 원장의 정본 주체를 같은 행 JSON에 남겨, 파기 뒤 업로드가 다른 주체로 잠금을 풀지 못하게 한다
+      const pendingSubject = rowPendingUnder14Subject(prev);
+      if (pendingSubject) out.pendingUnder14Subject = pendingSubject;
+    }
     return out;
   }
   // srv9 GC1: 칸 줄의 만 14세 미만 확인 대기 = 활성 서버 암호화 칸이면 원장 · meta, 파기된 칸이면 파기 때 남긴 표식
@@ -5350,6 +5355,15 @@ export function createSolioMotifSync({
     if (row?.status === 'wiped') return row.pendingUnder14Confirm === true;
     if (row?.status !== 'active') return false;
     try { return phase3HasPendingUnder14(decryptRow(row).bundle); } catch (error) { if (strict) throw error; return false; }
+  }
+  // sync10-r2 GA3: 확인 대기의 정본 주체 = 활성 칸이면 phase3HasPendingUnder14와 같은 원장 주체, 파기된 칸이면 파기 때 남긴 주체
+  function rowPendingUnder14Subject(row) {
+    if (row?.status === 'wiped') return typeof row.pendingUnder14Subject === 'string' && row.pendingUnder14Subject ? row.pendingUnder14Subject : null;
+    if (row?.status !== 'active' || row?.mode === 'client_sealed') return null;
+    try {
+      const bundle = decryptRow(row).bundle;
+      return personaFoldOptions(bundle, Array.isArray(bundle?.events) ? bundle.events : []).subjectId;
+    } catch { return null; }
   }
   // 회사 칸이 개인 칸에서 물려받은 삭제 표식(GA8 · GB4) · 삭제 유예(CD6 · GD8) · 취소 파기 ID(D7 · GD9)는 판이 바뀌어도 그대로 옮긴다
   function carriedMarkers(row) {
@@ -5960,7 +5974,10 @@ export function createSolioMotifSync({
     if (rec && (!row || row.wipeEpoch < rec.wipeEpoch || (row.wipeEpoch === rec.wipeEpoch && row.lastWipeId !== rec.wipeId))) {
       row = wipedRow(row, rec.compartmentId, { wipeEpoch: rec.wipeEpoch, wipeId: rec.wipeId, at: rec.wipedAt, cascadeCompany: rec.cascadeCompany === true });
       // srv9 GC1: 확인 대기가 생기기 전 백업으로 되돌려도 파기 때의 확인 대기를 잇는다
-      if (rec.pendingUnder14Confirm === true && !row.safetyFlags?.storage_frozen_under_14) row.pendingUnder14Confirm = true;
+      if (rec.pendingUnder14Confirm === true && !row.safetyFlags?.storage_frozen_under_14) {
+        row.pendingUnder14Confirm = true;
+        if (typeof rec.pendingUnder14Subject === 'string' && rec.pendingUnder14Subject && !row.pendingUnder14Subject) row.pendingUnder14Subject = rec.pendingUnder14Subject;
+      }
       if (Array.isArray(rec.wipedEventIdHashes)) row.wipedEventIdHashes = capTail([...new Set([...row.wipedEventIdHashes, ...rec.wipedEventIdHashes.filter(h => typeof h === 'string')])], L.wipedEventHashesMax);
       store.put(SOLIO_MOTIF_KINDS.sync, id, row);
       // 복원된 인가 코드 · 결과 로그도 함께 지운다(열쇠보다 먼저 칸 기준으로 세어 지운다)
@@ -6671,26 +6688,35 @@ export function createSolioMotifSync({
   // sync9 GC4 · GE5: 만 14세 미만 확정과 같은 효력을 갖는 사건(본인 생년 동의 갱신 포함)
   const under14ConfirmEvent = ev => isObject(ev) && ev.purged !== true && ev.payload !== null && (ev.kind === 'under_14_confirmed' || (ev.kind === 'consent_updated' && ev.payload?.age_status === 'minor_under_14'));
   // sync10 D2: 확인 대기를 켠 주체(없으면 로그인 주체)의 톰스톤 밖 under_14_dismissed만 같은 배치의 잠금을 푼다
+  // sync10-r2 Q2 · Carbon A2: 확인 대기 주체를 하나가 아니라 집합으로 따라가, 다른 주체의 해제가 남은 주체의 잠금을 풀지 못하게 한다(who = 원장 정본 주체)
   function motifLockedAfterUnder14InBatch(events, { isNew = () => true, allowedKinds = SYNC_UNDER14_ALLOWED_KINDS, who = null, tomb = null } = {}) {
-    let pending = false, confirmed = false, boundaryEpoch = 0, pendingSubject = null;
+    let confirmed = false, boundaryEpoch = 0;
+    const pendingSubjects = new Set();
     for (const ev of Array.isArray(events) ? events : []) {
       if (!isObject(ev)) continue;
       if (ev.kind === 'wipe_header' || ev.kind === 'wipe_completed' || ev.kind === 'wipe_finalized') {
         const epoch = Number(ev.wipe_epoch) || 0;
         // srv9 GC1: 같은 세대의 늦은 중복 경계는 정본 접기처럼 확인 대기를 바꾸지 않는다(세대 미기재 구판은 마지막 경계가 기준)
-        if (epoch > boundaryEpoch || epoch === 0) pending = ev.payload?.pending_under_14_confirm === true;
+        if (epoch > boundaryEpoch || epoch === 0) {
+          pendingSubjects.clear();
+          if (ev.payload?.pending_under_14_confirm === true) pendingSubjects.add(who);
+        }
         boundaryEpoch = Math.max(boundaryEpoch, epoch);
         continue;
       }
       const live = ev.purged !== true && ev.payload !== null;
-      if (live && ev.kind === 'under_14_pending') { pending = true; pendingSubject = ev.subject_id || who; continue; }
-      if (under14ConfirmEvent(ev)) { confirmed = true; pending = false; continue; }
-      if (live && ev.kind === 'under_14_dismissed') { if (!tomb?.has(ev.id) && (ev.subject_id || who) === (pendingSubject || who)) pending = false; continue; }
-      if (!(pending || confirmed) || !isNew(ev) || ev.payload === null || ev.payload === undefined) continue;
+      if (live && ev.kind === 'under_14_pending') { if (!tomb?.has(ev.id)) pendingSubjects.add(ev.subject_id || who); continue; }
+      if (under14ConfirmEvent(ev)) {
+        if (!tomb?.has(ev.id) && (!ev.subject_id || ev.subject_id === who || pendingSubjects.has(ev.subject_id))) { confirmed = true; pendingSubjects.delete(ev.subject_id || who); }
+        continue;
+      }
+      if (live && ev.kind === 'under_14_dismissed') { if (!tomb?.has(ev.id)) pendingSubjects.delete(ev.subject_id || who); continue; }
+      if (!(pendingSubjects.size > 0 || confirmed) || !isNew(ev) || ev.payload === null || ev.payload === undefined) continue;
       if (!allowedKinds.has(ev.kind)) return true;
     }
     return false;
   }
+
   // ── ② POST /sync ──
   function pushSync(subject, input) {
     const at = iso();
@@ -6747,7 +6773,11 @@ export function createSolioMotifSync({
       // sync8 GC8: 같은 요청 안에서 만 14세 확인 대기 · 확정이 생긴 뒤 이어지는 일반 기억 사건은 함께 저장하지 않는다
       if (input.mode === 'server_encrypted') {
         const lockTomb = new Set([previous.bundle?.meta?.tombstones, input.bundle.meta?.tombstones].flatMap(t => (Array.isArray(t) ? t : [])));
-        if (motifLockedAfterUnder14InBatch(input.bundle.events, { isNew: ev => !prevLockIds.has(ev.id), who: subject, tomb: lockTomb })) {
+        // sync10-r2 GA4: 로그인 ID가 아니라 원장 정본 주체를 기준으로 본다(주체 생략 해제 사건 오차단 방지)
+        const batchLedgerSubject = (row.status === 'active' && previous.bundle) ? personaFoldOptions(previous.bundle, prevLockEvents).subjectId
+          : (wipedPendingUnder14 && typeof row.pendingUnder14Subject === 'string' && row.pendingUnder14Subject) ? row.pendingUnder14Subject
+            : personaFoldOptions(input.bundle, input.bundle.events).subjectId;
+        if (motifLockedAfterUnder14InBatch(input.bundle.events, { isNew: ev => !prevLockIds.has(ev.id), who: batchLedgerSubject, tomb: lockTomb })) {
           throw fault(409, 'MOTIF_LOCKED', { current: envelope(row, { withBody: false }) });
         }
       }
@@ -7038,16 +7068,34 @@ export function createSolioMotifSync({
         // GA2 · A6 · GA12 · GB8 · sync6 CD3: 톰스톤 적용 뒤 sanitizedEvents + meta 기준으로 확인 대기 상태가 유효한 새 해결 사건 없이 사라진 우회를 차단한다
         // sync9 GE4: 다른 주체의 해제 · 확정 사건이나 주체 바꿔치기로는 잠금이 풀리지 않는다
         // sync10 D1: 기준 주체는 클라이언트 꾸러미가 아니라 직전 서버 꾸러미의 확인 대기 주체 · meta 주체 · 로그인 주체에서 구한다
-        const lockSubject = prevLockEvents.findLast(ev => ev.kind === 'under_14_pending' && typeof ev.subject_id === 'string' && ev.subject_id)?.subject_id
-          || (typeof previous.bundle?.meta?.subject_id === 'string' && previous.bundle.meta.subject_id) || subject;
+        // sync10-r2 Carbon A1 · GA2 · GA3: 원장 끝 사건이나 파기 스텁에 속지 않도록 phase3HasPendingUnder14와 같은 정본 주체를 쓴다
+        const lockSubject = (row.status === 'active' && previous.bundle) ? personaFoldOptions(previous.bundle, prevLockEvents).subjectId
+          : (wipedPendingUnder14 && typeof row.pendingUnder14Subject === 'string' && row.pendingUnder14Subject) ? row.pendingUnder14Subject
+            : (personaFoldOptions(input.bundle, sanitizedEvents).subjectId || subject);
         const hasSurvivingUnder14Resolve = sanitizedEvents.some(ev => isObject(ev) && PHASE3_UNDER14_KINDS.has(ev.kind) && (!ev.subject_id || ev.subject_id === lockSubject)
           && ev.purged !== true && ev.payload !== null && !tomb.has(ev.id) && !prevByIdAll.has(ev.id));
-        const hasSurvivingUnder14Confirmed = sanitizedEvents.some(ev => under14ConfirmEvent(ev) && !tomb.has(ev.id));
+        // sync10-r2 GA5: 다른 주체의 만 14세 미만 확정은 원장 주체의 연령 · 동결 · 격리 표식을 바꾸지 않는다
+        const hasSurvivingUnder14Confirmed = sanitizedEvents.some(ev => under14ConfirmEvent(ev) && (!ev.subject_id || ev.subject_id === lockSubject) && !tomb.has(ev.id));
         const nextMetaPendingUnder14 = (wipedPendingUnder14 || previous.bundle?.meta?.pending_under_14_confirm === true) && !hasSurvivingUnder14Resolve;
-        if (pendingUnder14Now && !phase3HasPendingUnder14({ events: sanitizedEvents, meta: { subject_id: lockSubject, pending_under_14_confirm: nextMetaPendingUnder14 } })) {
+        // sync10-r2 Carbon A1 · GA1 · Q1 · Q3: 확인 대기 중 새 해결 사건이 없으면 meta.subject_id 바꿔치기를 막고, 저장 주체를 잠금 주체로 고정한다
+        const inputMetaSubject = typeof input.bundle.meta?.subject_id === 'string' && input.bundle.meta.subject_id ? input.bundle.meta.subject_id : null;
+        const pinLockSubject = pendingUnder14Now && !hasSurvivingUnder14Resolve;
+        if (pinLockSubject && inputMetaSubject !== null && inputMetaSubject !== lockSubject) {
+          throw fault(409, 'MOTIF_LOCKED', { current: envelope(row, { withBody: false }) });
+        }
+        const storedMetaSubjectId = pinLockSubject ? lockSubject : inputMetaSubject;
+        const storedSubject = personaFoldOptions({ meta: { ...input.bundle.meta, subject_id: storedMetaSubjectId } }, sanitizedEvents).subjectId;
+        if (pendingUnder14Now && !phase3HasPendingUnder14({ events: sanitizedEvents, meta: { ...input.bundle.meta, subject_id: storedSubject, pending_under_14_confirm: nextMetaPendingUnder14 } })) {
           if (!hasSurvivingUnder14Resolve) {
             throw fault(409, 'MOTIF_LOCKED', { current: envelope(row, { withBody: false }) });
           }
+        }
+        // sync10-r2 Carbon A2: 병합 · 톰스톤을 마친 최종 원장이 여전히 확인 대기 · 확정 상태라면, 이번 요청이 새로 더한 생존 일반 기억 사건은 받지 않는다
+        // (역순 배치 [일반 기억, under_14_pending]과 기존 해제 사건을 톰스톤으로 무효화하며 일반 기억을 함께 넣는 우회를 막는다)
+        if ((phase3HasPendingUnder14({ events: sanitizedEvents, meta: { subject_id: storedSubject, pending_under_14_confirm: nextMetaPendingUnder14 } }) || hasSurvivingUnder14Confirmed)
+          && sanitizedEvents.some(ev => isObject(ev) && !prevByIdAll.has(ev.id) && ev.purged !== true && ev.payload !== null && ev.payload !== undefined && !tomb.has(ev.id)
+            && ev.kind !== 'under_14_pending' && !SYNC_UNDER14_ALLOWED_KINDS.has(ev.kind))) {
+          throw fault(409, 'MOTIF_LOCKED', { current: envelope(row, { withBody: false }) });
         }
         // A2 · A9 · sync5 B3 · CB1 · sync6 D1: 직전 서버 꾸러미의 압축 취소 체크포인트를 정본으로 보존하고, sanitizedEvents에서 사라진 after_event_id는 가상 색인 기준 직전 생존/흡수 사건으로 재고정한다
         const prevCancelCps = Array.isArray(previous.bundle?.meta?.compacted_cancel_checkpoints) ? previous.bundle.meta.compacted_cancel_checkpoints : [];
@@ -7110,6 +7158,7 @@ export function createSolioMotifSync({
         bundle = {
           meta: {
             ...input.bundle.meta,
+            ...(pinLockSubject ? { subject_id: lockSubject } : {}),
             ...(nextMetaPendingUnder14 ? { pending_under_14_confirm: true } : {}),
             // sync6 GD1: 원장에 유효한 under_14_confirmed가 생존하면 meta · safetyFlags에 만 14세 미만 동결·격리를 서버가 직접 파생 기록한다
             ...(hasSurvivingUnder14Confirmed ? { age_status: 'minor_under_14', storage_frozen_under_14: true, access_quarantined: true } : {}),
@@ -7271,7 +7320,7 @@ export function createSolioMotifSync({
     if (cascade && compartmentId !== 'personal') throw fault(400, 'INVALID_INPUT');
     const id = syncIdOf(subject, compartmentId), indexId = indexIdOf(subject, compartmentId), limitId = limitIdOf(subject, compartmentId);
     const companyKeyId = cascade ? syncIdOf(subject, 'company') : null;
-    const record = (wipeEpoch, wipedAt, wipedEventIdHashes, pendingUnder14 = false) => ({ v: 1, type: 'wipe', ...(pendingUnder14 ? { pendingUnder14Confirm: true } : {}), keyId: id, indexId, limitId, compartmentId, wipeId: input.wipeId, wipeEpoch, wipedAt, cascadeCompany: cascade,
+    const record = (wipeEpoch, wipedAt, wipedEventIdHashes, pendingUnder14 = false, pendingSubject = null) => ({ v: 1, type: 'wipe', ...(pendingUnder14 ? { pendingUnder14Confirm: true, ...(typeof pendingSubject === 'string' && pendingSubject ? { pendingUnder14Subject: pendingSubject } : {}) } : {}), keyId: id, indexId, limitId, compartmentId, wipeId: input.wipeId, wipeEpoch, wipedAt, cascadeCompany: cascade,
       ...(companyKeyId ? { companyKeyId, personalWipeEpoch: wipeEpoch } : {}), wipedEventIdHashes: Array.isArray(wipedEventIdHashes) ? wipedEventIdHashes : [] });
     const at = iso();
     return tx(() => {
@@ -7321,7 +7370,7 @@ export function createSolioMotifSync({
         // 멱등: 앞선 저널 덧붙이기가 실패했다면 원래 요청 그대로(연쇄 여부 포함) 지금 다시 적는다
         const rec = journal.wipes.get(id);
         const cascadeKnown = !cascade || [...(journal.cascades.get(companyKeyId) || [])].some(w => String(w).toLowerCase() === inputWipeIdLower);
-        if (!rec || String(rec.wipeId || '').toLowerCase() !== inputWipeIdLower || !cascadeKnown) journalLater(record(row.wipeEpoch, row.wipedAt, row.wipedEventIdHashes, row.pendingUnder14Confirm === true));
+        if (!rec || String(rec.wipeId || '').toLowerCase() !== inputWipeIdLower || !cascadeKnown) journalLater(record(row.wipeEpoch, row.wipedAt, row.wipedEventIdHashes, row.pendingUnder14Confirm === true, row.pendingUnder14Subject));
         return { ...envelope(row, { withBody: false }), idempotent: true };
       }
       // A4 · GA6 · GB5 · sync6 GE2: 이미 이 칸에서 완료 반영한 파기 ID의 재요청은 해당 에포크의 원래 연쇄 옵션과 일치할 때만 멱등 확인으로 답한다
@@ -7402,7 +7451,7 @@ export function createSolioMotifSync({
           store.put(SOLIO_MOTIF_KINDS.sync, companyKeyId, { ...emptyRow('company'), revision: 1, updatedAt: at, personalCascadeWipeIds: [input.wipeId], personalWipedEventIdHashes: hashesWith(null), ...markers });
         }
       }
-      journalLater(record(input.targetWipeEpoch, at, next.wipedEventIdHashes, next.pendingUnder14Confirm === true));
+      journalLater(record(input.targetWipeEpoch, at, next.wipedEventIdHashes, next.pendingUnder14Confirm === true, next.pendingUnder14Subject));
       return envelope(next, { withBody: false });
     });
   }
@@ -7643,7 +7692,8 @@ export function createSolioMotifSync({
       if (PHASE3_LOCK_FLAGS.some(f => prevSafety[f]) || isObject(row.pendingWipe) || metaPendingWipe) throw phase3Fault(409, 'MOTIF_LOCKED');
       if (pendingUnder14 && !onlyUnder14Resolve) throw phase3Fault(409, 'MOTIF_LOCKED');
       // sync8 GC8: 같은 요청 안에서 만 14세 확인 대기 · 확정 뒤에 이어 붙인 일반 기억 사건은 함께 저장하지 않는다
-      if (motifLockedAfterUnder14InBatch(newEvents, { who, tomb: new Set(Array.isArray(previous.bundle?.meta?.tombstones) ? previous.bundle.meta.tombstones : []) })) throw phase3Fault(409, 'MOTIF_LOCKED');
+      const appendLedgerSubject = previous.bundle ? personaFoldOptions(previous.bundle, Array.isArray(previous.bundle.events) ? previous.bundle.events : []).subjectId : who;
+      if (motifLockedAfterUnder14InBatch(newEvents, { who: appendLedgerSubject, tomb: new Set(Array.isArray(previous.bundle?.meta?.tombstones) ? previous.bundle.meta.tombstones : []) })) throw phase3Fault(409, 'MOTIF_LOCKED');
       // sync8 GC9: T1에서 민감 표식이 붙은 연령 제어 사건은 거절하지 않고(잠금 기록이 빠지면 보호가 풀린다) 잠금 판정 최소 필드만 남겨 저장한다
       if (serverTrialTier !== 'T2') {
         newEvents = newEvents.map(ev => (phase3SensitiveRaw(ev) ? t1MinimalEvent(ev) : ev));
