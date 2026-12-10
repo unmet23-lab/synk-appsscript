@@ -6,7 +6,7 @@
 
 - PATH 앱 `synk.im/path/app/`: 유학 준비와 정착 동행이다. [「내 날짜」](../../디자인/PATH_정착동행_20261130/설계.md), 도착 첫 72시간 4대 체크리스트·1클릭 일괄 등록(`/path/app/#arrival72`, 2026-12-09 Wave 4B), [「주간 안부」](../../디자인/PATH_정착동행_20261130/안부_설계.md)가 공개돼 있고, 안부를 받는 Synk Core `synk-classroom`을 12월 2일에 켰다. `synk.im/entertainment/life/#first-72h`와 `/community/`에서도 첫 72시간 입구로 직결된다.
 - [서울 하루 여행](../../../experiences/path-travel/README.md): 하고 싶은 것을 고르면 하루를 짜 주는 체험이다.
-- 한국 유학 자격 · 첫 해 총비용 60초 확인 `synk.im/study-abroad/check/`: 로그인 없이 희망 과정, 한국어 급수, 준비 금액을 고르면 대학 공개 요강·비자 재정 기준과 월 생활비 4항목(주거·식비·교통·기타)·초기 1회 정착비(지방/수도권 1클릭 참고값 포함)를 합친 총비용을 셈하고, 브라우저 로컬 1080×1350 PNG 결과 카드 저장과 내 유학 조건표 복사로 PATH 앱까지 이어 준다. 한국어 · 영어 · 몽골어(몽골어 원문 대조·맞춤법 검증 완료)로 열리고 `synk.im/study-abroad/` · `synk.im/en/entertainment/life/`에서도 들어온다(2026-12-05 공개 · 2026-12-10 Wave 4C 생활비+정착비·PNG 카드·JSON-LD 확장, [261204-LIFE-study-cost-check](../판/261204-LIFE-study-cost-check.md)).
+- 한국 유학 자격 · 첫 해 총비용 60초 확인 `synk.im/study-abroad/check/`: 로그인 없이 희망 과정, 한국어 급수, 준비 금액을 고르면 대학 공개 요강·비자 재정 기준과 월 생활비 4항목(주거·식비·교통·기타)·초기 1회 정착비(지방/수도권 1클릭 참고값 포함)를 합친 총비용을 셈하고, 브라우저 로컬 1080×1350 PNG 결과 카드 저장과 내 유학 조건표 복사로 PATH 앱까지 이어 준다. 한국어 · 영어 · 몽골어(몽골어 원문 대조·맞춤법 검증 완료)로 열리고 `synk.im/study-abroad/` · `synk.im/en/entertainment/life/`(2026-12-10 Wave 4D 보이는 FAQ 3문항·`FAQPage` JSON-LD 라이브)에서도 들어온다(2026-12-05 공개 · 2026-12-10 Wave 4C 생활비+정착비·PNG 카드·JSON-LD 확장, [261204-LIFE-study-cost-check](../판/261204-LIFE-study-cost-check.md)).
 - 면접 연습 `synk.im/path/interview/film/rehearsal.html`: 로그인 없이 열린다.
 - 유학 앱 [설계 묶음](../../디자인/PATH_유학앱_20261120/README.md)과 서류 점검 엔진, 일자리 · 입학 · 비자 자료를 하루 두 번 공식 원문과 대조하는 [자료 갱신](../../디자인/PATH_유학앱_20261120/자료갱신_설계.md).
 
