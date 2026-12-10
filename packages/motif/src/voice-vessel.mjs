@@ -130,14 +130,19 @@ const WIPE_COMPANY_CASCADE_RE = /(?:회사\s*(?:칸|기억|쪽)\s*(?:까지(?:�
 // srv10 CD1 · D2 · srv10-r2 Q2/Q6: 회사 칸 제외 · 개인 칸만 · 회사 칸 상태 의문은 연쇄 삭제로 보지 않는다(문장 · 절 단위로 본다)
 const COMPANY_EXCLUDE_RE = /회사\s*(?:칸|기억|쪽)?\s*(?:까지(?:도)?|도|은|는)?\s*(?:지우지(?:는)?\s*(?:말|마)|삭제하지(?:는)?\s*(?:말|마)|건드리지(?:는)?\s*(?:말|마)|빼고|제외|말고|놔두|남기|냅두|그대로\s*(?:두|둬)|유지)/u;
 const PERSONAL_ONLY_CURRENT_RE = /(?:개인|내)\s*(?:칸|기억)?\s*만(?![가-힣])(?!\s*(?:말고|아니|제외|빼고|(?:지우|삭제하)지\s*(?:마|말)))/u;
-// 이미 끝난 일을 말하는 과거 서술 절('어제는 개인 기억만 지웠어')에는 개인 한정 판정을 쓰지 않는다
-const WIPE_PAST_NARRATION_RE = /(?:어제|아까|지난|전에|이미|방금)|(?:지웠|삭제했|비웠)/u;
-const WIPE_COMPANY_ASK_RE = /(?:지워지|삭제되|없어지|날아가)(?:나|니|는지|요\s*[?？]?)/u;
+// srv10-r3 Claude #3 · GA2/GA3: 지금 삭제 명령 동사가 없는 순수 과거 완료 절('어제는 개인 기억만 지웠어')만 개인 한정 · 회사 제외 · 연쇄 판정에서 건너뛴다
+const CURRENT_DELETE_CMD_RE = /(?:지워|삭제해|비워|없애|날려|다\s*지우|전부\s*지우|모두\s*삭제)/u;
+const PAST_ONLY_VERB_RE = /(?:지웠|삭제했|비웠|정리했|두기로\s*했|놔뒀|남겼)/u;
+const isPastOnlySeg = seg => PAST_ONLY_VERB_RE.test(seg) && !CURRENT_DELETE_CMD_RE.test(seg);
+// srv10-r3 Claude #2 · GA1: 회사 칸 상태 의문('회사 기억도 지워져요?')은 연쇄 삭제 요청이 아니다. 공손한 부탁 의문('같이 지워 줄래?')은 요청으로 본다
+const WIPE_COMPANY_ASK_RE = /(?:지워지|지워져|지워질|지워집|삭제되|삭제돼|삭제될|삭제됩|없어지|없어져|없어질|날아가|날아갈)(?:나|니|는지|요|까|니까|\s*거(?:야|예요|에요|인가)|(?=\s*[?？]|$))/u;
+const WIPE_POLITE_REQUEST_RE = /(?:지워|삭제해|비워|없애|날려)\s*(?:줄래|주실래|주세요|줘|주겠|줄\s*수\s*있)/u;
+const isStatusQuestion = seg => WIPE_COMPANY_ASK_RE.test(seg) || (/[?？]\s*$/.test(seg) && !WIPE_POLITE_REQUEST_RE.test(seg));
 const wantsCompanyCascade = raw => {
   const segs = String(raw ?? '').split(/(?<=[.!?？])\s+|\r?\n+|(?<!(?:개인|내|회사)(?:\s*(?:칸|기억|쪽))?),\s*/u).map(normalizeText).filter(Boolean);
-  if (segs.some(seg => COMPANY_EXCLUDE_RE.test(seg))) return false;
-  if (segs.some(seg => !WIPE_PAST_NARRATION_RE.test(seg) && PERSONAL_ONLY_CURRENT_RE.test(seg))) return false;
-  return segs.some(seg => !WIPE_COMPANY_ASK_RE.test(seg) && WIPE_COMPANY_CASCADE_RE.test(seg));
+  if (segs.some(seg => !isPastOnlySeg(seg) && COMPANY_EXCLUDE_RE.test(seg))) return false;
+  if (segs.some(seg => !isPastOnlySeg(seg) && PERSONAL_ONLY_CURRENT_RE.test(seg))) return false;
+  return segs.some(seg => !isStatusQuestion(seg) && !isPastOnlySeg(seg) && WIPE_COMPANY_CASCADE_RE.test(seg));
 };
 
 // GA12 · GA17 · GE1 · D2 · srv6 C2/C3/GC2: FAMILY_PRIVATE_SENSITIVE_RE · SECRET_OR_PII_RE는 gate.mjs 정본을 공유한다
