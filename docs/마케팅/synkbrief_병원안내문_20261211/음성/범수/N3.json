@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "맨 윗줄은, 의사가 AI에게 쓴 걸로 보이는 지시문이었어요.",
+ "dur": 3.434,
+ "words": [
+  {
+   "text": "맨",
+   "start": 0.02,
+   "end": 0.162
+  },
+  {
+   "text": "윗줄은,",
+   "start": 0.209,
+   "end": 0.603
+  },
+  {
+   "text": "의사가",
+   "start": 1.075,
+   "end": 1.343
+  },
+  {
+   "text": "AI에게",
+   "start": 1.422,
+   "end": 1.878
+  },
+  {
+   "text": "쓴",
+   "start": 1.925,
+   "end": 2.051
+  },
+  {
+   "text": "걸로",
+   "start": 2.099,
+   "end": 2.256
+  },
+  {
+   "text": "보이는",
+   "start": 2.319,
+   "end": 2.539
+  },
+  {
+   "text": "지시문이었어요.",
+   "start": 2.587,
+   "end": 3.434
+  }
+ ],
+ "source": {
+  "key": "a04678e9f3709506e7c034ec8370c68c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

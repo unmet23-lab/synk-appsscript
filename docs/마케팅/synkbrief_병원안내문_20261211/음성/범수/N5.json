@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "올해 6월, 국내에서 실제로 있었던 일이에요. 가족이 올린 사진은 30만 번 넘게 조회됐어요.",
+ "dur": 5.191,
+ "words": [
+  {
+   "text": "올해",
+   "start": 0.02,
+   "end": 0.141
+  },
+  {
+   "text": "6월,",
+   "start": 0.201,
+   "end": 0.487
+  },
+  {
+   "text": "국내에서",
+   "start": 0.713,
+   "end": 1.074
+  },
+  {
+   "text": "실제로",
+   "start": 1.119,
+   "end": 1.42
+  },
+  {
+   "text": "있었던",
+   "start": 1.465,
+   "end": 1.751
+  },
+  {
+   "text": "일이에요.",
+   "start": 1.796,
+   "end": 2.067
+  },
+  {
+   "text": "가족이",
+   "start": 2.759,
+   "end": 3.045
+  },
+  {
+   "text": "올린",
+   "start": 3.12,
+   "end": 3.316
+  },
+  {
+   "text": "사진은",
+   "start": 3.361,
+   "end": 3.632
+  },
+  {
+   "text": "30만",
+   "start": 3.677,
+   "end": 4.083
+  },
+  {
+   "text": "번",
+   "start": 4.128,
+   "end": 4.234
+  },
+  {
+   "text": "넘게",
+   "start": 4.279,
+   "end": 4.49
+  },
+  {
+   "text": "조회됐어요.",
+   "start": 4.535,
+   "end": 5.191
+  }
+ ],
+ "source": {
+  "key": "9582e8ec8fa91410a0e16d8c2ae89fdf",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 172
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1211,
+  "lufs": -17
+ },
+ "made": "2026-12-10T22:22:38.159Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "엄마가 병원에서 받아 온 안내문, 맨 윗줄이 이상했어요.",
+   "dur": 3.019,
+   "syllablesPerSec": 7.29,
+   "src": "N1.wav",
+   "key": "45507e07b7936ddfdad7b0ef09a0e4d9",
+   "words": 8
+  },
+  {
+   "id": "N2",
+   "text": "손이랑 팔이 굳는 증상과 피 검사를, 쉽게 풀어 쓴 종이였는데요.",
+   "dur": 3.493,
+   "syllablesPerSec": 7.16,
+   "src": "N2.wav",
+   "key": "1ae6f01e661103e7cb7dc6fadfbb4b76",
+   "words": 10
+  },
+  {
+   "id": "N3",
+   "text": "맨 윗줄은, 의사가 AI에게 쓴 걸로 보이는 지시문이었어요.",
+   "dur": 3.434,
+   "syllablesPerSec": 6.41,
+   "src": "N3.wav",
+   "key": "a04678e9f3709506e7c034ec8370c68c",
+   "words": 8
+  },
+  {
+   "id": "N4",
+   "text": "환자를 낮춰 부르는 말까지, 그대로 찍혀 있었죠.",
+   "dur": 2.492,
+   "syllablesPerSec": 7.62,
+   "src": "N4.wav",
+   "key": "3b84a7de46551dfcd9f6b4d7bc5bf058",
+   "words": 7
+  },
+  {
+   "id": "N5",
+   "text": "올해 6월, 국내에서 실제로 있었던 일이에요. 가족이 올린 사진은 30만 번 넘게 조회됐어요.",
+   "dur": 5.191,
+   "syllablesPerSec": 6.55,
+   "src": "N5.wav",
+   "key": "9582e8ec8fa91410a0e16d8c2ae89fdf",
+   "words": 13
+  },
+  {
+   "id": "N6",
+   "text": "AI로 만든 글은 내보내기 전에, 맨 윗줄부터 읽으세요. 내가 시킨 말이 그대로 남아 있을 수 있어요.",
+   "dur": 5.489,
+   "syllablesPerSec": 6.74,
+   "src": "N6.wav",
+   "key": "8f37b13fcf874d43d607da7d0030c135",
+   "words": 16
+  },
+  {
+   "id": "N7",
+   "text": "안내문을 AI로 만드는 동료에게, 바로 보내 두세요.",
+   "dur": 2.936,
+   "syllablesPerSec": 6.47,
+   "src": "N7.wav",
+   "key": "a3c9e4c2e7ed6e894d2faad3782d8990",
+   "words": 7
+  }
+ ]
+}

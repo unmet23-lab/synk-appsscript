@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "안내문을 AI로 만드는 동료에게, 바로 보내 두세요.",
+ "dur": 2.936,
+ "words": [
+  {
+   "text": "안내문을",
+   "start": 0.02,
+   "end": 0.478
+  },
+  {
+   "text": "AI로",
+   "start": 0.527,
+   "end": 0.87
+  },
+  {
+   "text": "만드는",
+   "start": 0.919,
+   "end": 1.279
+  },
+  {
+   "text": "동료에게,",
+   "start": 1.345,
+   "end": 1.77
+  },
+  {
+   "text": "바로",
+   "start": 2.065,
+   "end": 2.261
+  },
+  {
+   "text": "보내",
+   "start": 2.31,
+   "end": 2.49
+  },
+  {
+   "text": "두세요.",
+   "start": 2.539,
+   "end": 2.936
+  }
+ ],
+ "source": {
+  "key": "a3c9e4c2e7ed6e894d2faad3782d8990",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 170
+ }
+}

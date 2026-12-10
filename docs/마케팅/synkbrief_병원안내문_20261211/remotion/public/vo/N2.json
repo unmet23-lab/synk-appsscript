@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "손이랑 팔이 굳는 증상과 피 검사를, 쉽게 풀어 쓴 종이였는데요.",
+ "dur": 3.493,
+ "words": [
+  {
+   "text": "손이랑",
+   "start": 0.03,
+   "end": 0.368
+  },
+  {
+   "text": "팔이",
+   "start": 0.408,
+   "end": 0.57
+  },
+  {
+   "text": "굳는",
+   "start": 0.624,
+   "end": 0.854
+  },
+  {
+   "text": "증상과",
+   "start": 0.894,
+   "end": 1.272
+  },
+  {
+   "text": "피",
+   "start": 1.326,
+   "end": 1.407
+  },
+  {
+   "text": "검사를,",
+   "start": 1.447,
+   "end": 1.825
+  },
+  {
+   "text": "쉽게",
+   "start": 2.135,
+   "end": 2.338
+  },
+  {
+   "text": "풀어",
+   "start": 2.405,
+   "end": 2.54
+  },
+  {
+   "text": "쓴",
+   "start": 2.581,
+   "end": 2.675
+  },
+  {
+   "text": "종이였는데요.",
+   "start": 2.716,
+   "end": 3.493
+  }
+ ],
+ "source": {
+  "key": "1ae6f01e661103e7cb7dc6fadfbb4b76",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 167
+ }
+}

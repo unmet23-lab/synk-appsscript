@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "환자를 낮춰 부르는 말까지, 그대로 찍혀 있었죠.",
+ "dur": 2.492,
+ "words": [
+  {
+   "text": "환자를",
+   "start": 0.02,
+   "end": 0.319
+  },
+  {
+   "text": "낮춰",
+   "start": 0.357,
+   "end": 0.568
+  },
+  {
+   "text": "부르는",
+   "start": 0.618,
+   "end": 0.867
+  },
+  {
+   "text": "말까지,",
+   "start": 0.904,
+   "end": 1.265
+  },
+  {
+   "text": "그대로",
+   "start": 1.489,
+   "end": 1.713
+  },
+  {
+   "text": "찍혀",
+   "start": 1.763,
+   "end": 1.975
+  },
+  {
+   "text": "있었죠.",
+   "start": 2.012,
+   "end": 2.492
+  }
+ ],
+ "source": {
+  "key": "3b84a7de46551dfcd9f6b4d7bc5bf058",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 160
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "_예산": 360,
+ "o_finger": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_finger",
+  "key": "from 0 s the index finger slowly slides up the page along th"
+ },
+ "o_hand": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_hand",
+  "key": "from 0 s the older woman's hands slowly push the folded hand"
+ },
+ "o_freeze": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_freeze",
+  "key": "from 0 s the young woman's hands hold the handout still; at "
+ },
+ "o_photo": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_photo",
+  "key": "from 0 s the hands hold the phone steady above the handout; "
+ },
+ "o_photob": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_photo",
+  "key": "from 0 s the camera slowly pushes in toward the phone screen"
+ },
+ "o_print": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_print",
+  "key": "from 0 s the printed sheet keeps sliding out of the printer "
+ },
+ "o_check": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_print",
+  "key": "from 0 s the hand in the navy cardigan sleeve brings the pen"
+ },
+ "o_fingerb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_finger",
+  "key": "from 0 s the index finger glides steadily upward over the gr"
+ }
+}

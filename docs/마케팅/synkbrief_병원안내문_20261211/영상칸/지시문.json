@@ -1,0 +1,38 @@
+{
+ "모델": "B64 병원 안내문 맨 윗줄의 AI 지시문 — 실제 사건(국내 2026-06) 재연 · 얼굴 없이 손 · 종이 · 물건만 · 사진 같은 실사",
+ "공통": "One continuous shot, no cuts, about 4 seconds. The camera is locked off exactly as in the start frame unless the ACTION says it pushes in: no pan, no tilt, no shake. Keep the exact photorealistic cinematic look, light, colours and every object of the start frame to the last frame. Hands keep exactly the same skin, age, rings and sleeves from the first to the last frame. No faces ever appear; no new people come in. The paper shows only soft grey bars, never readable words. Only small, natural, believable movement, as written in ACTION. Nobody speaks. No text, no letters, no numbers, no logos, no subtitles. No music.",
+ "클립": [
+  {
+   "id": "o_finger",
+   "prompt": "ACTION: from 0 s the index finger slowly slides up the page along the grey lines; at 1.6 s it reaches the very top line and stops there; at 2.2 s the fingertip presses down and the hand tenses, the other fingers curling slightly. The paper does not move."
+  },
+  {
+   "id": "o_hand",
+   "prompt": "ACTION: from 0 s the older woman's hands slowly push the folded handout a little further across the table toward the camera; at 1.5 s she lets go and her fingers gently smooth the fold of the paper; at 2.5 s her right hand rests on the medicine envelope."
+  },
+  {
+   "id": "o_freeze",
+   "prompt": "ACTION: from 0 s the young woman's hands hold the handout still; at 0.8 s the paper trembles very slightly and her thumbs tighten on its edges; at 2 s she slowly lowers the paper a little. Across the table the older woman's hands stay still, then at 2.5 s her fingers fold together."
+  },
+  {
+   "id": "o_photo",
+   "prompt": "ACTION: from 0 s the hands hold the phone steady above the handout; at 1 s the right thumb taps the screen once to take the photo and the phone screen briefly flashes white; at 2 s the hands lift the phone slightly closer."
+  },
+  {
+   "id": "o_photob",
+   "prompt": "ACTION: from 0 s the camera slowly pushes in toward the phone screen held above the handout; at 1.2 s the left thumb slides across the screen; the photo of the white paper with grey bars stays on the screen; the hands stay steady."
+  },
+  {
+   "id": "o_print",
+   "prompt": "ACTION: from 0 s the printed sheet keeps sliding out of the printer into the tray; at 1.5 s the hand in the navy cardigan sleeve picks the sheet up and lifts it a little toward the camera, holding the pen in the same hand."
+  },
+  {
+   "id": "o_check",
+   "prompt": "ACTION: from 0 s the hand in the navy cardigan sleeve brings the pen to the long grey bar at the very top of the printed sheet; at 1 s it draws one firm straight line through that top bar from left to right; at 2.5 s the pen lifts. The rest of the sheet is untouched."
+  },
+  {
+   "id": "o_fingerb",
+   "prompt": "ACTION: from 0 s the index finger glides steadily upward over the grey lines, all the way to the very top edge of the paper; by 1.5 s the fingertip rests directly ON the single long grey bar at the very top of the sheet, the highest line on the page, and stops there; from 1.8 s the fingertip presses down on that top bar and the hand stiffens. The paper does not move."
+  }
+ ]
+}

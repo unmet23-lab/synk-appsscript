@@ -1,0 +1,115 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "AI로 만든 글은 내보내기 전에, 맨 윗줄부터 읽으세요. 내가 시킨 말이 그대로 남아 있을 수 있어요.",
+ "dur": 5.489,
+ "words": [
+  {
+   "text": "AI로",
+   "start": 0.02,
+   "end": 0.372
+  },
+  {
+   "text": "만든",
+   "start": 0.416,
+   "end": 0.666
+  },
+  {
+   "text": "글은",
+   "start": 0.71,
+   "end": 0.901
+  },
+  {
+   "text": "내보내기",
+   "start": 0.945,
+   "end": 1.283
+  },
+  {
+   "text": "전에,",
+   "start": 1.327,
+   "end": 1.547
+  },
+  {
+   "text": "맨",
+   "start": 1.914,
+   "end": 2.061
+  },
+  {
+   "text": "윗줄부터",
+   "start": 2.105,
+   "end": 2.516
+  },
+  {
+   "text": "읽으세요.",
+   "start": 2.56,
+   "end": 2.913
+  },
+  {
+   "text": "내가",
+   "start": 3.441,
+   "end": 3.588
+  },
+  {
+   "text": "시킨",
+   "start": 3.632,
+   "end": 3.823
+  },
+  {
+   "text": "말이",
+   "start": 3.867,
+   "end": 4.043
+  },
+  {
+   "text": "그대로",
+   "start": 4.22,
+   "end": 4.44
+  },
+  {
+   "text": "남아",
+   "start": 4.484,
+   "end": 4.66
+  },
+  {
+   "text": "있을",
+   "start": 4.719,
+   "end": 4.851
+  },
+  {
+   "text": "수",
+   "start": 4.895,
+   "end": 4.954
+  },
+  {
+   "text": "있어요.",
+   "start": 4.998,
+   "end": 5.489
+  }
+ ],
+ "source": {
+  "key": "8f37b13fcf874d43d607da7d0030c135",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 166
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "엄마가 병원에서 받아 온 안내문, 맨 윗줄이 이상했어요.",
+ "dur": 3.019,
+ "words": [
+  {
+   "text": "엄마가",
+   "start": 0.02,
+   "end": 0.302
+  },
+  {
+   "text": "병원에서",
+   "start": 0.347,
+   "end": 0.779
+  },
+  {
+   "text": "받아",
+   "start": 0.823,
+   "end": 1.002
+  },
+  {
+   "text": "온",
+   "start": 1.061,
+   "end": 1.121
+  },
+  {
+   "text": "안내문,",
+   "start": 1.165,
+   "end": 1.508
+  },
+  {
+   "text": "맨",
+   "start": 1.91,
+   "end": 2.043
+  },
+  {
+   "text": "윗줄이",
+   "start": 2.088,
+   "end": 2.371
+  },
+  {
+   "text": "이상했어요.",
+   "start": 2.416,
+   "end": 3.019
+  }
+ ],
+ "source": {
+  "key": "45507e07b7936ddfdad7b0ef09a0e4d9",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 135
+ }
+}
