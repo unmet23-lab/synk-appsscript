@@ -8,6 +8,7 @@ const {EventEmitter}=require('node:events');
 const _rmSync=fs.rmSync.bind(fs),_tmpDirs=new Set();
 const makeTmp=(prefix)=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),prefix));_tmpDirs.add(d);return d;};
 test.after(()=>{for(const d of _tmpDirs){try{_rmSync(d,{recursive:true,force:true});}catch{}}});
+const {createSubscriptionLogin}=require('../src/subscription-login.cjs');
 const {createAiSubscriptions,parseClaudeUsage,parseResetText,codexWindows,codexResets,parseAgyUsage,loginUrl,claudeNeedsLogin,commandFor,candidatePaths,HELP_LINKS}=require('../src/ai-subscriptions.cjs');
 
 const USAGE=`You are currently using your subscription to power your Claude Code usage
@@ -121,10 +122,16 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
       // 런처: 창의 PID를 한 줄 찍고, WaitForExit면 창이 닫힐 때까지(시험이 닫을 때까지) 살아 있다.
       const script=Buffer.from(argv[argv.indexOf('-EncodedCommand')+1],'base64').toString('utf16le');
       const windowPid=++pidSeq;child.pid=++pidSeq;state.consoles.push({script,env:options.env,windowPid,launcher:child,close:()=>child.emit('close',0)});
-      setImmediate(()=>{child.stdout.emit('data',windowPid+'\r\n');if(!/WaitForExit/.test(script))child.emit('close',0);});
+      // failConsole: 창을 띄우지 못한 런처(번호 없이 끝남). holdConsole: 다음 창 하나의 번호를 시험이 releaseConsole()을 부를 때까지 붙든다
+      if(state.failConsole){setImmediate(()=>child.emit('close',1));return child;}
+      const show=()=>{child.stdout.emit('data',windowPid+'\r\n');if(!/WaitForExit/.test(script))child.emit('close',0);};
+      if(state.holdConsole){state.holdConsole=false;state.releaseConsole=show;return child;}
+      setImmediate(show);
     }
     else if(command==='powershell.exe')reply(argv.some(a=>/GetEnvironmentVariable/.test(a))?state.freshPath:'');
     else if(command==='taskkill'){state.killed.push(argv.join(' '));reply('');}
+    // holdVersion: 다음 --version 하나의 답을 시험이 releaseVersion()을 부를 때까지 붙든다(프로그램을 찾는 사이를 시험한다)
+    else if(joined.includes('--version')&&state.holdVersion){state.holdVersion=false;state.releaseVersion=()=>{child.stdout.emit('data','1.0.0\n');child.emit('close',0);};}
     else if(joined.includes('--version'))reply(command.endsWith('claude.exe')?'2.1.301 (Claude Code)\n':'1.0.0\n');
     else if(command.endsWith('agy.exe')){
       // 실제 agy 1.4.4·1.4.5처럼 `--log-file` 자리에 CLI 기록을 남긴다 — 로그인돼 있으면 인증 줄(10-22 실측 모양)이 들어간다.
@@ -178,7 +185,7 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
   // 「로그인 필요」 뒤 인터넷이 닿는지 보는 고정 주소는 여기서 답한다(시험은 실제 망에 나가지 않는다). 나머지는 넘겨받은 가짜로.
   const reach=new Set(['https://api.anthropic.com/','https://auth.openai.com/','https://higgsfield.ai/','https://oauth2.googleapis.com/']);
   const fakeFetch=async(url,options)=>{if(reach.has(url)){state.reachCalls.push(url);if(!state.online)throw new TypeError('fetch failed');return {ok:true,status:200};}return fetch?fetch(url,options):{ok:false,status:404,json:async()=>({})};};
-  const service=createAiSubscriptions({root:path.join(root,'data'),platform:'win32',env:{PATH:npm,APPDATA:path.join(root,'appdata'),LOCALAPPDATA:path.join(root,'local'),ComSpec:'cmd.exe',CLAUDECODE:'1',CLAUDE_CONFIG_DIR:'X'},home,spawn,fetch:fakeFetch,retryDelay:0,...(secrets?{secrets}:{}),now:()=>NOW,openExternal:async url=>opened.push(url),onChange:s=>changes.push(s)});
+  const service=createAiSubscriptions({root:path.join(root,'data'),platform:'win32',env:{PATH:npm,APPDATA:path.join(root,'appdata'),LOCALAPPDATA:path.join(root,'local'),ComSpec:'cmd.exe',CLAUDECODE:'1',CLAUDE_CONFIG_DIR:'X'},home,spawn,fetch:fakeFetch,retryDelay:0,...(secrets?{secrets}:{}),now:()=>state.clock??NOW,openExternal:async url=>opened.push(url),onChange:s=>changes.push(s)});
   return {root,service,calls,stdinWrites,changes,opened,state,get loginChild(){return loginChild;}};
 }
 
@@ -314,6 +321,74 @@ test('cancelled logins leave no empty account folder behind',async()=>{
   assert.deepEqual(f.state.killed,[`/PID ${f.loginChild.pid} /T /F`]);
 });
 
+// 코드를 기다리는 Claude 로그인까지 간다.
+async function codeWaiting(email='member@example.com'){
+  const f=fakeSystem({claudeLoggedIn:false});
+  const started=await f.service.startLogin('claude',{email});
+  for(let i=0;i<20&&!f.changes.at(-1)?.login?.needsCode;i++)await new Promise(r=>setImmediate(r));
+  assert.equal(f.changes.at(-1).login.needsCode,true);
+  return {f,started,child:f.loginChild,folder:f.calls.find(c=>c.argv.includes('login')).options.env.CLAUDE_CONFIG_DIR};
+}
+const stillWaiting=async({f,started,folder})=>{
+  const {login}=await f.service.snapshot();
+  assert.deepEqual([login.id,login.stage,login.needsCode,login.console],[started.id,'browser',true,false]);
+  assert.equal(fs.existsSync(folder),true);assert.deepEqual(f.state.killed,[]);assert.equal(f.state.consoles.length,0);
+};
+
+test('the black window replaces a Claude login waiting for its code, without a cancelled step in between',async()=>{
+  const w=await codeWaiting(),{f}=w,before=f.changes.length;
+  const next=await f.service.startLogin('claude',{email:'Member@Example.com',console:true});
+  assert.equal(next.ok,true);assert.notEqual(next.id,w.started.id);
+  for(let i=0;i<20&&!f.state.killed.length;i++)await new Promise(r=>setImmediate(r));
+  assert.deepEqual(f.state.killed,[`/PID ${w.child.pid} /T /F`]);
+  assert.equal(fs.existsSync(w.folder),false);assert.equal(f.state.consoles.length,1);
+  // 바뀐 프로그램이 늦게 낸 출력 · 오류 · 종료는 새 로그인을 건드리지 않는다.
+  w.child.stdout.emit('data','EADDRINUSE https://claude.com/cai/oauth/authorize?code=late');w.child.emit('error',new Error('late'));w.child.emit('close',1);
+  await new Promise(r=>setImmediate(r));
+  const after=f.changes.slice(before).map(s=>s.login);
+  assert.ok(after.length>0);assert.ok(after.every(l=>l.id===next.id&&l.stage==='console'),JSON.stringify(after));
+  const {login}=await f.service.snapshot();assert.deepEqual([login.id,login.stage,login.console,login.url],[next.id,'console',true,null]);
+  // 이미 검은 창이면 다시 바꾸지 않는다.
+  assert.deepEqual(await f.service.startLogin('claude',{email:'member@example.com',console:true}),{ok:false,code:'LOGIN_BUSY'});
+  assert.deepEqual(f.service.cancelLogin(next.id),{ok:true});
+});
+
+test('a login waiting for its code stays busy for another e-mail, another service, and a second browser login',async()=>{
+  const w=await codeWaiting(),{f}=w,busy={ok:false,code:'LOGIN_BUSY'};
+  assert.deepEqual(await f.service.startLogin('claude',{email:'other@example.com',console:true}),busy);
+  assert.deepEqual(await f.service.startLogin('claude',{console:true}),busy);
+  assert.deepEqual(await f.service.startLogin('gpt',{console:true}),busy);
+  assert.deepEqual(await f.service.startLogin('gemini'),busy);
+  assert.deepEqual(await f.service.startLogin('claude',{email:'member@example.com'}),busy);
+  await stillWaiting(w);
+  assert.deepEqual(f.service.cancelLogin(w.started.id),{ok:true});
+});
+
+test('a code sent before or during the request keeps its login',async()=>{
+  const sent=await codeWaiting();sent.child.onInput=null;
+  const again=()=>sent.f.service.startLogin('claude',{email:'member@example.com',console:true});
+  // 검은 창을 누른 뒤 프로그램을 찾는 사이에 코드가 들어갔다.
+  const racing=again();
+  assert.deepEqual(sent.f.service.submitCode(sent.started.id,'abcDEF123456#state'),{ok:true});
+  assert.deepEqual(await racing,{ok:false,code:'LOGIN_BUSY'});
+  assert.deepEqual(await again(),{ok:false,code:'LOGIN_BUSY'});
+  const {login}=await sent.f.service.snapshot();assert.deepEqual([login.id,login.stage],[sent.started.id,'verifying']);
+  assert.deepEqual(sent.f.state.killed,[]);assert.equal(sent.f.state.consoles.length,0);
+  sent.f.service.cancelLogin(sent.started.id);
+});
+
+test('a black window request that fails its checks leaves the waiting login alive',async()=>{
+  // 같은 메일이라야 바꿀 수 있으므로, 메일 확인만 떨어지는 요청은 앞뒤 공백이 붙은 같은 메일이다.
+  const bad=await codeWaiting();
+  assert.deepEqual(await bad.f.service.startLogin('claude',{email:' member@example.com',console:true}),{ok:false,code:'INVALID_EMAIL'});
+  await stillWaiting(bad);bad.f.service.cancelLogin(bad.started.id);
+  const gone=await codeWaiting();
+  fs.rmSync(path.join(gone.f.root,'home','.local','bin','claude.exe'));
+  await gone.f.service.snapshot({refreshTools:true});
+  assert.deepEqual(await gone.f.service.startLogin('claude',{email:'member@example.com',console:true}),{ok:false,code:'TOOL_MISSING'});
+  await stillWaiting(gone);gone.f.service.cancelLogin(gone.started.id);
+});
+
 test('cancelling while the sign-in is being verified adds no row',async()=>{
   const f=fakeSystem({claudeLoggedIn:false});
   const started=await f.service.startLogin('claude');
@@ -383,8 +458,8 @@ test('a Claude login keeps its official time limit, says plainly when it ends, a
   const f=fakeSystem({claudeLoggedIn:false});
   const first='2026-11-29T15:56:43.000Z',second='2026-12-27T03:00:00.000Z';
   const auth=until=>JSON.stringify({loggedIn:true,email:f.state.claudeEmail,subscriptionType:'max',loginExpiresAt:until});
-  const login=async email=>{
-    const started=await f.service.startLogin('claude',{email});assert.equal(started.ok,true);
+  const login=async(email,replace)=>{
+    const started=await f.service.startLogin('claude',{email,replace});assert.equal(started.ok,true);
     const folder=f.calls.filter(c=>c.argv.includes('login')).at(-1).options.env.CLAUDE_CONFIG_DIR;
     await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
     f.service.submitCode(started.id,'abcDEF123456#state');
@@ -399,9 +474,9 @@ test('a Claude login keeps its official time limit, says plainly when it ends, a
   f.state.claudeAuthOverride='garbled';
   row=(await f.service.check()).rows.find(r=>r.service==='claude');
   assert.equal(row.state,'ok');assert.equal(row.loginUntil,Date.parse(first));
-  // 기한 전에 그 계정 메일로 다시 로그인하면 「이미 연결된 계정」으로 막지 않고 그 줄을 새 폴더로 옮겨 새 기한을 받는다.
+  // 기한 전에 그 줄의 「다시 로그인」으로 같은 계정에 로그인하면 「이미 연결된 계정」으로 막지 않고 그 줄을 새 폴더로 옮겨 새 기한을 받는다.
   f.state.claudeAuthOverride=auth(second);
-  const two=await login('member@example.com');
+  const two=await login('member@example.com',row.id);
   assert.equal(two.last.stage,'done');assert.notEqual(two.folder,one.folder);
   let rows=(await f.service.check()).rows.filter(r=>r.service==='claude');
   assert.equal(rows.length,1);assert.equal(rows[0].loginUntil,Date.parse(second));
@@ -428,8 +503,8 @@ test('a renewal that lands while a full check is reading the old folder keeps th
   const f=fakeSystem({claudeLoggedIn:false});
   const first='2026-11-29T15:56:43.000Z',second='2026-12-27T03:00:00.000Z',third='2027-01-05T00:00:00.000Z';
   const auth=until=>JSON.stringify({loggedIn:true,email:f.state.claudeEmail,subscriptionType:'max',loginExpiresAt:until});
-  const login=async email=>{
-    const started=await f.service.startLogin('claude',{email});assert.equal(started.ok,true);
+  const login=async(email,replace)=>{
+    const started=await f.service.startLogin('claude',{email,replace});assert.equal(started.ok,true);
     const folder=f.calls.filter(c=>c.argv.includes('login')).at(-1).options.env.CLAUDE_CONFIG_DIR;
     await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
     f.service.submitCode(started.id,'abcDEF123456#state');
@@ -438,7 +513,7 @@ test('a renewal that lands while a full check is reading the old folder keeps th
   };
   f.state.claudeAuthOverride=auth(first);
   const one=await login('member@example.com');assert.equal(one.last.stage,'done');
-  await f.service.check();
+  const renewId=(await f.service.check()).rows.find(r=>r.service==='claude').id;
   // 전체 확인이 옛 폴더를 읽는 동안(사용량 답을 늦춘다) 같은 계정으로 다시 로그인한다. 다시 로그인이 옛 폴더를 지우므로 옛 읽기는 실패로 끝난다
   // (여기서는 사용량 화면을 못 읽은 답으로 흉내 낸다 — 「로그인 필요」와 달리 다시 읽지 않는 실패다). 새 폴더는 새 기한을 답한다.
   f.state.claudeUsageByDir={[one.folder]:'Error: ENOENT: no such file or directory\n'};
@@ -447,7 +522,7 @@ test('a renewal that lands while a full check is reading the old folder keeps th
   // 전체 확인이 옛 폴더의 사용량을 실제로 읽기 시작한 뒤에 다시 로그인한다(경합을 확실히 만든다).
   for(let i=0;i<100&&!f.calls.slice(before).some(c=>c.argv.includes('/usage')&&c.options.env.CLAUDE_CONFIG_DIR===one.folder);i++)await new Promise(r=>setTimeout(r,2));
   assert.ok(f.calls.slice(before).some(c=>c.argv.includes('/usage')&&c.options.env.CLAUDE_CONFIG_DIR===one.folder));
-  const two=await login('member@example.com');assert.equal(two.last.stage,'done');
+  const two=await login('member@example.com',renewId);assert.equal(two.last.stage,'done');
   await running;
   let row;
   for(let i=0;i<80;i++){const snap=await f.service.snapshot();row=snap.rows.find(r=>r.service==='claude');if(!snap.checking&&row.loginUntil===Date.parse(second))break;await new Promise(r=>setTimeout(r,10));}
@@ -1751,4 +1826,399 @@ test('a check with no connected account returns at once without writing a board 
     const snap=await service.check();
     assert.equal(snap.checking,false);assert.equal(fs.existsSync(path.join(root,'board.json')),false);
   }finally{service.dispose();fs.rmSync(base,{recursive:true,force:true});}
+});
+
+/* ---------- 코드 대기 로그인을 검은 창으로 바꾸는 사이의 경합(교차 검수 r1 BE GA1 · A1 · GA2 · GA3 · GA4) ---------- */
+const waitFor=async(until,n=60)=>{for(let i=0;i<n&&!until();i++)await new Promise(r=>setTimeout(r,2));};
+const newFolders=(f,known)=>fs.readdirSync(path.join(f.root,'data','accounts')).filter(n=>!known.includes(n));
+const accountFolders=f=>{try{return fs.readdirSync(path.join(f.root,'data','accounts'));}catch{return [];}};
+
+test('a code login cancelled or finished while the black window request looks for the program opens no window (BE GA1 · A1)',async()=>{
+  for(const how of ['cancel','done']){
+    const w=await codeWaiting(),{f}=w,known=accountFolders(f);
+    // 프로그램 목록을 새로 찾게 하고, 그 답을 붙들어 그 사이에 앞 로그인을 끝낸다.
+    f.state.clock=NOW+6*60*1000;f.state.holdVersion=true;
+    const racing=f.service.startLogin('claude',{email:'member@example.com',console:true});
+    await waitFor(()=>f.state.releaseVersion);assert.ok(f.state.releaseVersion,how);
+    if(how==='cancel')assert.deepEqual(f.service.cancelLogin(w.started.id),{ok:true});
+    else{assert.deepEqual(f.service.submitCode(w.started.id,'abcDEF123456#state'),{ok:true});await waitFor(()=>f.changes.at(-1)?.login?.stage==='done');}
+    const ended=f.changes.at(-1).login;assert.equal(ended.id,w.started.id);assert.equal(ended.stage,how==='cancel'?'cancelled':'done');
+    f.state.releaseVersion();
+    assert.deepEqual(await racing,{ok:false,code:'CANCELLED'},how);
+    assert.equal(f.state.consoles.length,0,how);assert.deepEqual(newFolders(f,known),[],how);
+    const {login}=await f.service.snapshot();assert.deepEqual([login.id,login.stage],[w.started.id,ended.stage],how);
+  }
+});
+
+test('a black window that opens after its code login was cancelled or moved on is closed with its new folder (BE GA1 · A1)',async()=>{
+  for(const how of ['cancel','verifying','done']){
+    const w=await codeWaiting(),{f}=w,known=accountFolders(f);
+    f.state.holdConsole=true;
+    const racing=f.service.startLogin('claude',{email:'member@example.com',console:true});
+    await waitFor(()=>f.state.releaseConsole);assert.ok(f.state.releaseConsole,how);
+    const win=f.state.consoles.at(-1),fresh=newFolders(f,known);assert.equal(fresh.length,1,how);
+    // 창이 뜨는 사이에는 앞 로그인이 그대로 코드를 기다린다.
+    assert.deepEqual(f.changes.at(-1).login.id,w.started.id);
+    if(how==='cancel')assert.deepEqual(f.service.cancelLogin(w.started.id),{ok:true});
+    else{
+      if(how==='verifying')w.child.onInput=null;
+      assert.deepEqual(f.service.submitCode(w.started.id,'abcDEF123456#state'),{ok:true});
+      if(how==='done')await waitFor(()=>f.changes.at(-1)?.login?.stage==='done');
+    }
+    const stage=f.changes.at(-1).login.stage;
+    assert.equal(stage,{cancel:'cancelled',verifying:'verifying',done:'done'}[how],how);
+    const killedBefore=f.state.killed.length;
+    f.state.releaseConsole();
+    assert.deepEqual(await racing,{ok:false,code:how==='verifying'?'LOGIN_BUSY':'CANCELLED'},how);
+    await waitFor(()=>f.state.killed.length>killedBefore);
+    assert.ok(f.state.killed.slice(killedBefore).includes(`/PID ${win.windowPid} /T /F`),how+' '+JSON.stringify(f.state.killed));
+    assert.equal(fs.existsSync(path.join(f.root,'data','accounts',fresh[0])),false,how);
+    const {login}=await f.service.snapshot();assert.deepEqual([login.id,login.stage],[w.started.id,stage],how);
+    if(how==='verifying')f.service.cancelLogin(w.started.id);
+  }
+});
+
+test('a black window that fails to open leaves the code login and its folder alive, and the code still finishes it (BE GA3)',async()=>{
+  const w=await codeWaiting(),{f}=w,known=accountFolders(f);
+  f.state.failConsole=true;
+  assert.deepEqual(await f.service.startLogin('claude',{email:'member@example.com',console:true}),{ok:false,code:'SPAWN_FAILED'});
+  f.state.failConsole=false;
+  const {login}=await f.service.snapshot();
+  assert.deepEqual([login.id,login.stage,login.needsCode,login.console],[w.started.id,'browser',true,false]);
+  assert.equal(fs.existsSync(w.folder),true);assert.deepEqual(newFolders(f,known),[]);assert.deepEqual(f.state.killed,[]);
+  assert.deepEqual(f.service.submitCode(w.started.id,'abcDEF123456#state'),{ok:true});
+  await waitFor(()=>f.changes.at(-1)?.login?.stage==='done');
+  assert.equal(f.changes.at(-1).login.stage,'done');assert.equal(f.changes.at(-1).login.id,w.started.id);
+  const rows=(await f.service.snapshot()).rows.filter(r=>r.service==='claude');
+  assert.deepEqual(rows.map(r=>r.email),['member@example.com']);
+});
+
+test('a Claude code login started without a mail keeps GPT and Gemini black window requests busy (BE GA4)',async()=>{
+  const f=fakeSystem({claudeLoggedIn:false});
+  const started=await f.service.startLogin('claude');assert.equal(started.ok,true);
+  await waitFor(()=>f.changes.at(-1)?.login?.needsCode);
+  const folder=f.calls.find(c=>c.argv.includes('login')).options.env.CLAUDE_CONFIG_DIR;
+  assert.deepEqual(await f.service.startLogin('gpt',{console:true}),{ok:false,code:'LOGIN_BUSY'});
+  assert.deepEqual(await f.service.startLogin('gemini',{console:true}),{ok:false,code:'LOGIN_BUSY'});
+  await stillWaiting({f,started,folder});
+  f.service.cancelLogin(started.id);
+});
+
+test('re-logging an account row that the browser approves as another account saves nothing and keeps both rows (BE GA2 · r2 GA1)',async()=>{
+  const other='a@example.com 대신 브라우저에 로그인되어 있던 b@example.com 계정으로 로그인돼 연결하지 않았습니다. a@example.com 계정을 연결하려면 브라우저에서 그 계정으로 바꾼 뒤 다시 시도해 주세요.';
+  const unknown='a@example.com 계정으로 로그인됐는지 확인하지 못해 연결하지 않았습니다. 브라우저에서 a@example.com 계정으로 로그인한 뒤 다시 시도해 주세요.';
+  for(const how of ['b-new','b-board','no-email']){
+    const f=fakeSystem({claudeLoggedIn:false});
+    const board=[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'needs-login'}];
+    if(how==='b-board')board.push({id:'r-bbbbbbbb',service:'claude',source:'auto',folder:'claude-bbbbbbbb',email:'b@example.com',plan:'max',state:'needs-login'});
+    writeBoard(f,board);
+    const before=JSON.parse(fs.readFileSync(path.join(f.root,'data','board.json'),'utf8')).rows;
+    f.state.claudeEmail=how==='no-email'?'':'b@example.com';
+    const started=await f.service.startLogin('claude',{email:'a@example.com',replace:'r-aaaaaaaa'});assert.equal(started.ok,true,how);
+    const folder=f.calls.find(c=>c.argv.includes('login')).options.env.CLAUDE_CONFIG_DIR;
+    await waitFor(()=>f.changes.at(-1)?.login?.needsCode);
+    assert.deepEqual(f.service.submitCode(started.id,'abcDEF123456#state'),{ok:true});
+    await waitFor(()=>['done','error'].includes(f.changes.at(-1)?.login?.stage));
+    const last=f.changes.at(-1).login;
+    assert.equal(last.stage,'error',how);
+    assert.equal(last.message,how==='no-email'?unknown:other,how);
+    await waitFor(()=>!fs.existsSync(folder));assert.equal(fs.existsSync(folder),false,how);
+    const after=JSON.parse(fs.readFileSync(path.join(f.root,'data','board.json'),'utf8')).rows;
+    assert.deepEqual(after.map(r=>[r.id,r.email,r.folder,r.state]),before.map(r=>[r.id,r.email,r.folder,r.state]),how);
+  }
+});
+
+test('「계정 더하기」 with a mail already on the board still adds the other account the browser approved (BE r2 GA1)',async()=>{
+  const f=fakeSystem({claudeLoggedIn:false});
+  writeBoard(f,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'ok'}]);
+  f.state.claudeEmail='b@example.com';
+  const started=await f.service.startLogin('claude',{email:'a@example.com'});assert.equal(started.ok,true);
+  await waitFor(()=>f.changes.at(-1)?.login?.needsCode);
+  assert.deepEqual(f.service.submitCode(started.id,'abcDEF123456#state'),{ok:true});
+  await waitFor(()=>['done','error'].includes(f.changes.at(-1)?.login?.stage));
+  const last=f.changes.at(-1).login;
+  assert.equal(last.stage,'error');
+  assert.equal(last.message,'a@example.com 대신 브라우저에 로그인되어 있던 b@example.com 계정으로 연결됐습니다. a@example.com 계정을 연결하려면 브라우저에서 그 계정으로 바꾼 뒤 다시 시도해 주세요.');
+  const rows=JSON.parse(fs.readFileSync(path.join(f.root,'data','board.json'),'utf8')).rows.filter(r=>r.service==='claude');
+  assert.deepEqual(rows.map(r=>r.email).sort(),['a@example.com','b@example.com']);
+  assert.ok(rows.some(r=>r.id==='r-aaaaaaaa'&&r.folder==='claude-aaaaaaaa'),'the A row stays as it was');
+});
+
+test('a code-waiting re-login of a row is replaced by the black window only for the same row (BE r2 GA1)',async()=>{
+  const f=fakeSystem({claudeLoggedIn:false});
+  writeBoard(f,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'needs-login'}]);
+  f.state.claudeEmail='a@example.com';
+  const started=await f.service.startLogin('claude',{email:'a@example.com',replace:'r-aaaaaaaa'});assert.equal(started.ok,true);
+  await waitFor(()=>f.changes.at(-1)?.login?.needsCode);
+  assert.deepEqual(await f.service.startLogin('claude',{email:'a@example.com',console:true}),{ok:false,code:'LOGIN_BUSY'});
+  assert.deepEqual(await f.service.startLogin('claude',{email:'a@example.com',console:true,replace:'r-bbbbbbbb'}),{ok:false,code:'LOGIN_BUSY'});
+  const next=await f.service.startLogin('claude',{email:'a@example.com',console:true,replace:'r-aaaaaaaa'});
+  assert.equal(next.ok,true);assert.notEqual(next.id,started.id);
+  const {login}=await f.service.snapshot();assert.deepEqual([login.id,login.stage,login.console],[next.id,'console',true]);
+  assert.deepEqual(f.service.cancelLogin(next.id),{ok:true});
+});
+
+/* ---------- 백엔드 최종 교차 검수(6.2 아스트라 GA1~GA6 · 카본 A1) ---------- */
+const boardRows=f=>JSON.parse(fs.readFileSync(path.join(f.root,'data','board.json'),'utf8')).rows;
+const rowShape=rows=>rows.map(r=>[r.id,r.email,r.folder,r.state]);
+// 코드 대기까지 간 Claude 로그인에 코드를 넣고 끝날 때까지 기다린다
+async function finishClaude(f,options){
+  const started=await f.service.startLogin('claude',options);assert.equal(started.ok,true);
+  const folder=f.calls.filter(c=>c.argv.includes('login')).at(-1).options.env.CLAUDE_CONFIG_DIR;
+  await waitFor(()=>f.changes.at(-1)?.login?.needsCode);
+  assert.deepEqual(f.service.submitCode(started.id,'abcDEF123456#state'),{ok:true});
+  await waitFor(()=>['done','error'].includes(f.changes.at(-1)?.login?.stage));
+  return {started,folder,last:f.changes.at(-1).login};
+}
+const mismatch=(want,got)=>`${want} 대신 브라우저에 로그인되어 있던 ${got} 계정으로 로그인돼 연결하지 않았습니다. ${want} 계정을 연결하려면 브라우저에서 그 계정으로 바꾼 뒤 다시 시도해 주세요.`;
+
+// macOS 로그인 조정자만 떼어 시험한다(osascript의 끝남 코드와 Terminal 안 CLI의 모습을 시험이 정한다).
+// osascriptCode: 'hold'면 Terminal 제어 허용 창이 떠 있는 것처럼 끝나지 않는다.
+// cli: 'alive'(stamp · pid를 쓰고 살아 있음) · 'dead'(pid를 썼지만 이미 끝남) · 'none'(아무것도 쓰지 않고 30초가 지남)
+const MAC_CLI_PID=424242,MAC_CLI_STAMP='Thu Dec 10 10:00:00 2026';
+function macCoordinator({osascriptCode,cli='alive'}){
+  const root=makeTmp('synk-maclogin-'),accountsDir=path.join(root,'accounts');fs.mkdirSync(accountsDir);
+  const board=[],spawned=[],stopped=[],signals=[],clock={t:NOW};let loginChild=null;
+  const child=()=>{const c=new EventEmitter();c.stdout=new EventEmitter();c.stderr=new EventEmitter();c.exitCode=null;c.unref=()=>{};c.stdin={write(){c.onInput?.();return true;}};return c;};
+  const policy={domains:['claude.com'],args:e=>['auth','login',...(e?['--email',String(e)]:[])],acceptsEmail:true,needsCode:true};
+  const gptPolicy={domains:['openai.com'],args:()=>['login'],acceptsEmail:false,needsCode:false};
+  const providers={get:s=>s==='claude'?{spec:{folders:true,label:'Claude'},policy:{login:policy}}:s==='gpt'?{spec:{folders:true,label:'GPT'},policy:{login:gptPolicy}}:null,verifyLogin:async()=>({ok:true,email:'member@example.com'})};
+  const runtime={tools:{claude:{path:'/usr/local/bin/claude'},gpt:{path:'/usr/local/bin/codex'}},detectTools:async()=>{},childEnv:e=>({...e}),
+    stopProcess:c=>{stopped.push(c);},openWindowsConsole:async()=>({ok:false}),
+    spawnMacTerminal:(file,args,env,cwd,runDir)=>{const c=child();spawned.push({c,runDir,env});
+      if(osascriptCode!=='hold')setImmediate(()=>{
+        c.exitCode=osascriptCode;
+        if(osascriptCode===0&&cli!=='none'){fs.writeFileSync(path.join(runDir,'stamp'),MAC_CLI_STAMP+'\n');fs.writeFileSync(path.join(runDir,'pid'),String(MAC_CLI_PID)+'\n');}
+        c.emit('close',osascriptCode);
+        if(osascriptCode===0&&cli==='none')setTimeout(()=>{clock.t+=31000;},10);
+      });
+      return c;}};
+  const alivePid=pid=>cli==='alive'&&Math.abs(pid)===MAC_CLI_PID;
+  const system={platform:'darwin',env:{},processStamp:pid=>alivePid(pid)?MAC_CLI_STAMP:null,
+    kill:(pid,signal)=>{if(!alivePid(pid))throw Object.assign(new Error('gone'),{code:'ESRCH'});if(signal)signals.push([pid,signal]);},
+    spawn:()=>{const c=child();loginChild=c;setImmediate(()=>c.stdout.emit('data','If the browser didn\'t open, visit: https://claude.com/cai/oauth/authorize?code=true&state=abc\n'));c.onInput=()=>setImmediate(()=>c.emit('close',0));return c;}};
+  const accounts={accountsDir,agyCwd:()=>undefined,homeEnv:(s,folder)=>folder?{CLAUDE_CONFIG_DIR:path.join(accountsDir,folder)}:{},rows:()=>board,
+    add:(service,folder,v)=>{const row={id:'r-'+String(board.length).padStart(8,'0'),service,folder,email:v.email,source:'auto',state:'ok'};board.push(row);return row;},
+    refresh:async()=>{},removeFolder:folder=>fs.rmSync(path.join(accountsDir,folder),{recursive:true,force:true})};
+  const coord=createSubscriptionLogin({runtime,providers,accounts,system,now:()=>clock.t,onChange:()=>{},openExternal:async()=>{}});
+  return {coord,accountsDir,board,spawned,stopped,signals,clock,get loginChild(){return loginChild;}};
+}
+// 끝나지 않는 약속을 시험이 멈추지 않고 실패로 보게 한다
+const within=(promise,ms=1000)=>Promise.race([promise,new Promise(resolve=>{const t=setTimeout(()=>resolve('TIMED_OUT'),ms);t.unref?.();})]);
+// 코드 대기까지 간 macOS 조정자
+async function macWaiting(options){
+  const m=macCoordinator(options);
+  const started=await m.coord.startLogin('claude',{email:'member@example.com'});assert.equal(started.ok,true);
+  await waitFor(()=>m.coord.state?.needsCode);
+  const folder=m.coord.state.folder;assert.ok(fs.existsSync(path.join(m.accountsDir,folder)));
+  return {m,started,folder};
+}
+// 바꾸기가 실패한 뒤에도 코드 대기 로그인과 그 폴더가 그대로이고 코드로 마칠 수 있다
+async function codeLoginSurvives({m,started,folder},label){
+  assert.deepEqual(fs.readdirSync(m.accountsDir),[folder],label);
+  assert.deepEqual([m.coord.state.id,m.coord.state.stage,m.coord.state.needsCode,m.coord.state.console],[started.id,'browser',true,false],label);
+  assert.ok(!m.stopped.includes(m.loginChild),label+': the code login process is left running');
+  assert.deepEqual(m.coord.submitCode(started.id,'abcDEF123456#state'),{ok:true},label);
+  await waitFor(()=>m.coord.state.stage==='done');
+  assert.equal(m.coord.state.stage,'done',label);assert.deepEqual(m.board.map(r=>[r.email,r.folder]),[['member@example.com',folder]],label);
+}
+
+test('a macOS black window that Terminal refuses keeps the code login and its folder, and only an opened window ends it (아스트라 GA1)',async()=>{
+  // (a) 권한 거부: osascript가 1로 끝나면 새 회차 폴더와 계정 폴더만 치우고 코드 대기 로그인은 그대로 둔다.
+  const w=await macWaiting({osascriptCode:1});
+  assert.deepEqual(await w.m.coord.startLogin('claude',{email:'member@example.com',console:true}),{ok:false,code:'SPAWN_FAILED'});
+  assert.equal(w.m.spawned.length,1);assert.equal(fs.existsSync(w.m.spawned[0].runDir),false);
+  await codeLoginSurvives(w,'refused');
+  // (d) 열린 창: osascript가 0으로 끝나고 창 안의 CLI가 번호를 쓰고 살아 있을 때에야 앞 로그인을 조용히 끝내고 검은 창으로 넘어간다.
+  const o=macCoordinator({osascriptCode:0,cli:'alive'});
+  const first=await o.coord.startLogin('claude',{email:'member@example.com'});
+  await waitFor(()=>o.coord.state?.needsCode);
+  const stale=o.coord.state,staleFolder=stale.folder;
+  const next=await o.coord.startLogin('claude',{email:'member@example.com',console:true});
+  assert.equal(next.ok,true);assert.notEqual(next.id,first.id);
+  assert.deepEqual([o.coord.state.id,o.coord.state.stage,o.coord.state.console,o.coord.state.openedAt,o.coord.state.macPid],[next.id,'console',true,NOW,MAC_CLI_PID]);
+  assert.equal(stale.stage,'cancelled');assert.ok(o.stopped.includes(o.loginChild));
+  assert.equal(fs.existsSync(path.join(o.accountsDir,staleFolder)),false);
+  assert.ok(fs.existsSync(path.join(o.accountsDir,o.coord.state.folder)));
+  o.coord.dispose();
+});
+
+test('a macOS black window whose Terminal never starts the login program keeps the code login and its folder (아스트라 r2 GA2)',async()=>{
+  // (c) osascript는 0으로 끝났지만 창 안의 CLI가 번호를 쓰지 않고 30초가 지났거나, 번호를 썼지만 이미 끝났다
+  for(const cli of ['none','dead']){
+    const w=await macWaiting({osascriptCode:0,cli});
+    assert.deepEqual(await within(w.m.coord.startLogin('claude',{email:'member@example.com',console:true})),{ok:false,code:'SPAWN_FAILED'},cli);
+    assert.equal(w.m.spawned.length,1,cli);assert.equal(fs.existsSync(w.m.spawned[0].runDir),false,cli);
+    assert.deepEqual(w.m.signals,[],cli+': no signal goes to a pid that is not ours');
+    await codeLoginSurvives(w,cli);
+  }
+});
+
+test('ending the code login while Terminal asks for permission frees the lock at once (아스트라 r2 GA1)',async()=>{
+  // (b) 제어 허용 창이 떠 있어 osascript가 끝나지 않는 동안 앞 로그인을 취소 · 코드 제출하거나 앱을 닫는다
+  for(const how of ['cancel','code','dispose']){
+    const {m,started,folder}=await macWaiting({osascriptCode:'hold'});
+    const racing=m.coord.startLogin('claude',{email:'member@example.com',console:true});
+    await waitFor(()=>m.spawned.length===1);
+    const {c:osascript,runDir}=m.spawned[0];
+    const fresh=fs.readdirSync(m.accountsDir).filter(n=>n!==folder);assert.equal(fresh.length,1,how);
+    if(how==='cancel')assert.deepEqual(m.coord.cancelLogin(started.id),{ok:true});
+    if(how==='code')assert.deepEqual(m.coord.submitCode(started.id,'abcDEF123456#state'),{ok:true});
+    if(how==='dispose')m.coord.dispose();
+    assert.deepEqual(await within(racing),{ok:false,code:how==='code'?'LOGIN_BUSY':'CANCELLED'},how);
+    assert.ok(m.stopped.includes(osascript),how+': the waiting osascript is stopped');
+    assert.equal(fs.existsSync(runDir),false,how);
+    assert.equal(fs.existsSync(path.join(m.accountsDir,fresh[0])),false,how);
+    assert.equal(osascript.listenerCount('error')>=1,true,how+': a late osascript error is caught');
+    osascript.emit('error',new Error('late'));
+    if(how==='cancel'){
+      const gpt=await m.coord.startLogin('gpt');
+      assert.equal(gpt.ok,true,JSON.stringify(gpt));assert.equal(m.coord.state.service,'gpt');
+      m.coord.cancelLogin(gpt.id);
+    }
+    if(how==='code'){
+      await waitFor(()=>m.coord.state.stage==='done');
+      assert.deepEqual([m.coord.state.id,m.coord.state.stage],[started.id,'done']);
+      assert.deepEqual(m.board.map(r=>[r.email,r.folder]),[['member@example.com',folder]]);
+    }
+  }
+});
+
+test('a re-login whose row was removed meanwhile, or whose row has no mail, saves nothing (아스트라 GA2)',async()=>{
+  const f=fakeSystem({claudeLoggedIn:false});
+  writeBoard(f,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'needs-login'}]);
+  f.state.claudeEmail='a@example.com';
+  const started=await f.service.startLogin('claude',{email:'a@example.com',replace:'r-aaaaaaaa'});assert.equal(started.ok,true);
+  const folder=f.calls.filter(c=>c.argv.includes('login')).at(-1).options.env.CLAUDE_CONFIG_DIR;
+  await waitFor(()=>f.changes.at(-1)?.login?.needsCode);
+  await f.service.save({remove:'r-aaaaaaaa'});
+  assert.deepEqual(f.service.submitCode(started.id,'abcDEF123456#state'),{ok:true});
+  await waitFor(()=>['done','error'].includes(f.changes.at(-1)?.login?.stage));
+  const last=f.changes.at(-1).login;
+  assert.deepEqual([last.stage,last.message],['error','다시 로그인하던 계정이 목록에서 지워져 연결하지 않았습니다.']);
+  await waitFor(()=>!fs.existsSync(folder));assert.equal(fs.existsSync(folder),false);
+  assert.deepEqual(boardRows(f).filter(r=>r.service==='claude'),[]);
+  // 메일이 없는 줄은 비교할 수 없으니 저장하지 않는다.
+  const g=fakeSystem({claudeLoggedIn:false});
+  writeBoard(g,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',plan:'max',state:'needs-login'}]);
+  const before=rowShape(boardRows(g));
+  g.state.claudeEmail='a@example.com';
+  const two=await finishClaude(g,{replace:'r-aaaaaaaa'});
+  assert.deepEqual([two.last.stage,two.last.message],['error','다시 로그인할 계정의 이메일을 확인하지 못해 연결하지 않았습니다.']);
+  await waitFor(()=>!fs.existsSync(two.folder));assert.equal(fs.existsSync(two.folder),false);
+  assert.deepEqual(rowShape(boardRows(g)),before);
+});
+
+test('a Gemini shared-login re-login approved as another account saves nothing (아스트라 GA3)',async()=>{
+  const f=fakeSystem();
+  writeBoard(f,[{id:'r-gem0000a',service:'gemini',source:'auto',label:'Gemini',kind:'weekly',state:'needs-login',email:'a@example.com'}]);
+  const before=rowShape(boardRows(f));
+  f.state.geminiEmail='b@example.com';
+  const started=await f.service.startLogin('gemini',{replace:'r-gem0000a'});assert.equal(started.ok,true);
+  await waitFor(()=>f.state.consoles.length>0&&f.changes.at(-1)?.login?.stage==='console');
+  assert.equal(f.changes.at(-1).login.folder??null,null);
+  f.state.consoles.at(-1).close();
+  await waitFor(()=>['done','error'].includes(f.changes.at(-1)?.login?.stage));
+  const last=f.changes.at(-1).login;
+  assert.deepEqual([last.stage,last.message],['error',mismatch('a@example.com','b@example.com')]);
+  await settleChecks(f.service);
+  assert.deepEqual(rowShape(boardRows(f)),before);
+  f.service.dispose();
+});
+
+test('「계정 더하기」 that lands on an account already connected keeps that account\'s folder (아스트라 GA4)',async()=>{
+  const f=fakeSystem({claudeLoggedIn:false});
+  writeBoard(f,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'ok'}]);
+  const kept=path.join(f.root,'data','accounts','claude-aaaaaaaa');fs.mkdirSync(kept,{recursive:true});fs.writeFileSync(path.join(kept,'.credentials.json'),'{}');
+  const before=rowShape(boardRows(f));
+  f.state.claudeEmail='a@example.com';
+  const {folder,last}=await finishClaude(f,{email:'a@example.com'});
+  assert.equal(last.stage,'error');assert.match(last.message,/^이미 연결된 a@example\.com 계정으로 다시 로그인됐습니다\./);
+  await waitFor(()=>!fs.existsSync(folder));assert.equal(fs.existsSync(folder),false);
+  assert.ok(fs.existsSync(path.join(kept,'.credentials.json')));
+  assert.deepEqual(rowShape(boardRows(f)),before);
+});
+
+test('「계정 더하기」 that lands on an account listed as needing login keeps that row and its folder (아스트라 r2 GA3)',async()=>{
+  const f=fakeSystem({claudeLoggedIn:false});
+  writeBoard(f,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'needs-login'}]);
+  const kept=path.join(f.root,'data','accounts','claude-aaaaaaaa');fs.mkdirSync(kept,{recursive:true});fs.writeFileSync(path.join(kept,'.credentials.json'),'{}');
+  const before=rowShape(boardRows(f));
+  f.state.claudeEmail='a@example.com';
+  const {folder,last}=await finishClaude(f,{email:'a@example.com'});
+  assert.deepEqual([last.stage,last.message],['error','이미 목록에 있는 a@example.com 계정으로 로그인됐습니다. 이 계정을 다시 연결하려면 목록에서 a@example.com 줄의 「다시 로그인」을 눌러 주세요.']);
+  await waitFor(()=>!fs.existsSync(folder));assert.equal(fs.existsSync(folder),false);
+  assert.ok(fs.existsSync(path.join(kept,'.credentials.json')));
+  assert.deepEqual(rowShape(boardRows(f)),before);
+  // 그 줄의 「다시 로그인」(replace)은 새 폴더로 옮긴다
+  const again=await finishClaude(f,{email:'a@example.com',replace:'r-aaaaaaaa'});
+  assert.equal(again.last.stage,'done',again.last.message);
+  assert.deepEqual(boardRows(f).filter(r=>r.service==='claude').map(r=>[r.id,r.email,r.folder]),[['r-aaaaaaaa','a@example.com',path.basename(again.folder)]]);
+  assert.ok(fs.existsSync(again.folder));
+  await settleChecks(f.service);
+});
+
+test('closing the app while a black window is opening closes that window and its new folder (아스트라 GA5)',async()=>{
+  // 코드 대기 로그인을 검은 창으로 바꾸는 중
+  const w=await codeWaiting(),{f}=w,known=accountFolders(f);
+  f.state.holdConsole=true;
+  const racing=f.service.startLogin('claude',{email:'member@example.com',console:true});
+  await waitFor(()=>f.state.releaseConsole);
+  const win=f.state.consoles.at(-1),fresh=newFolders(f,known);assert.equal(fresh.length,1);
+  f.service.dispose();
+  const killedBefore=f.state.killed.length;
+  f.state.releaseConsole();
+  assert.deepEqual(await racing,{ok:false,code:'CANCELLED'});
+  await waitFor(()=>f.state.killed.slice(killedBefore).includes(`/PID ${win.windowPid} /T /F`));
+  assert.ok(f.state.killed.slice(killedBefore).includes(`/PID ${win.windowPid} /T /F`),JSON.stringify(f.state.killed));
+  assert.equal(fs.existsSync(path.join(f.root,'data','accounts',fresh[0])),false);
+  assert.equal(f.service.state?.id??(await f.service.snapshot()).login.id,w.started.id);
+  assert.deepEqual(await f.service.startLogin('claude',{email:'member@example.com'}),{ok:false,code:'CANCELLED'});
+  // 처음 여는 검은 창
+  const g=fakeSystem({claudeLoggedIn:false}),gKnown=accountFolders(g);
+  g.state.holdConsole=true;
+  const opening=g.service.startLogin('gpt',{console:true});
+  await waitFor(()=>g.state.releaseConsole);
+  const gWin=g.state.consoles.at(-1),gFresh=newFolders(g,gKnown);assert.equal(gFresh.length,1);
+  g.service.dispose();
+  const gBefore=g.state.killed.length;
+  g.state.releaseConsole();
+  assert.deepEqual(await opening,{ok:false,code:'CANCELLED'});
+  await waitFor(()=>g.state.killed.slice(gBefore).includes(`/PID ${gWin.windowPid} /T /F`));
+  assert.ok(g.state.killed.slice(gBefore).includes(`/PID ${gWin.windowPid} /T /F`),JSON.stringify(g.state.killed));
+  assert.equal(fs.existsSync(path.join(g.root,'data','accounts',gFresh[0])),false);
+  assert.notEqual((await g.service.snapshot()).login?.stage,'console');
+});
+
+test('a re-login of an expired row approved as another connected account is refused as a re-login, and a mail-less re-login of a connected row renews only its own account (카본 A1 · 아스트라 GA6)',async()=>{
+  // (1) 만료된 A를 다시 로그인하다 이미 연결된 B로 승인됐다
+  const f=fakeSystem({claudeLoggedIn:false});
+  writeBoard(f,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'needs-login'},
+    {id:'r-bbbbbbbb',service:'claude',source:'auto',folder:'claude-bbbbbbbb',email:'b@example.com',plan:'max',state:'ok'}]);
+  const before=rowShape(boardRows(f));
+  f.state.claudeEmail='b@example.com';
+  const one=await finishClaude(f,{email:'a@example.com',replace:'r-aaaaaaaa'});
+  assert.deepEqual([one.last.stage,one.last.message],['error',mismatch('a@example.com','b@example.com')]);
+  assert.deepEqual(rowShape(boardRows(f)),before);
+  // (2) 메일 없이 줄 ID만 넘긴 연결된 줄의 다시 로그인
+  for(const how of ['same','other']){
+    const g=fakeSystem({claudeLoggedIn:false});
+    writeBoard(g,[{id:'r-aaaaaaaa',service:'claude',source:'auto',folder:'claude-aaaaaaaa',email:'a@example.com',plan:'max',state:'ok'}]);
+    const old=path.join(g.root,'data','accounts','claude-aaaaaaaa');fs.mkdirSync(old,{recursive:true});fs.writeFileSync(path.join(old,'.credentials.json'),'{}');
+    const prior=rowShape(boardRows(g));
+    g.state.claudeEmail=how==='same'?'a@example.com':'b@example.com';
+    const {folder,last}=await finishClaude(g,{replace:'r-aaaaaaaa'});
+    if(how==='same'){
+      assert.equal(last.stage,'done',last.message);
+      const rows=boardRows(g).filter(r=>r.service==='claude');
+      assert.deepEqual(rows.map(r=>[r.id,r.email,r.folder]),[['r-aaaaaaaa','a@example.com',path.basename(folder)]]);
+      assert.ok(fs.existsSync(folder));
+    }
+    else{
+      assert.deepEqual([last.stage,last.message],['error',mismatch('a@example.com','b@example.com')]);
+      await waitFor(()=>!fs.existsSync(folder));assert.equal(fs.existsSync(folder),false);
+      assert.deepEqual(rowShape(boardRows(g)),prior);assert.ok(fs.existsSync(path.join(old,'.credentials.json')));
+    }
+    await settleChecks(g.service);
+  }
 });

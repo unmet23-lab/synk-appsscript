@@ -12,6 +12,14 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
   const kill=system.kill||((pid,signal)=>process.kill(pid,signal));
   const ended=current=>['done','error','cancelled'].includes(current.stage);
   let login=null;
+  // 코드 대기 로그인을 검은 창으로 바꾸는 중(새 창을 여는 동안)에는 다른 로그인 요청을 받지 않는다(BE GA1 · A1)
+  let upgradingConsole=false;
+  // 앱을 닫는 중(dispose 뒤)에 늦게 끝난 창 열기는 버린다(아스트라 GA5)
+  let disposed=false;
+  // 검은 창으로 바꾸기를 기다리는 요청들을 깨운다. 앞 로그인이 끝나거나 코드를 받거나 앱을 닫으면 Terminal 제어 허용 창이
+  // 떠 있어도 osascript를 더 기다리지 않고 바로 그만둔다. 그래야 잠금이 풀려 다른 로그인이 막히지 않는다(아스트라 r2 GA1)
+  const abortUpgrades=new Set();
+  const notifyUpgradeAbort=()=>{for(const fn of [...abortUpgrades])fn();};
   // 프로세스의 시작 시각(ps lstart). 같은 번호가 다른 프로그램에 다시 쓰였는지 가르는 데 쓴다. exec 뒤에도 바뀌지 않는다.
   // 스크립트와 같이 C 로캘 · UTC로 읽어 Terminal과 앱의 로캘 · 시간대가 달라도 같은 글이 된다. 공백은 하나로 맞춘다.
   // 읽지 못하면 null(모름)이다(GPT -n GA1 · -r GA1 · -t GA1)
@@ -57,39 +65,43 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
   function stopMacCli(pid){
     for(const signal of ['SIGTERM','SIGHUP'])for(const target of [-pid,pid]){try{kill(target,signal);}catch{}}
   }
-  async function startLogin(service,{email,console:useConsole=false}={}){
+  async function startLogin(service,{email,console:useConsole=false,replace=null}={}){
+    // 판의 어느 줄을 「다시 로그인」하는지. 화면이 그 줄 ID를 직접 넘길 때만 저장 전 메일 일치를 본다(BE r2 GA1)
+    if(disposed)return {ok:false,code:'CANCELLED'};
+    const replaceId=typeof replace==='string'&&replace.trim()?replace.trim().slice(0,40):null;
     const adapter=providers.get(service),spec=adapter?.spec,behavior=adapter?.policy.login;if(!spec||!behavior)return {ok:false,code:'UNKNOWN_SERVICE'};
+    if(upgradingConsole)return {ok:false,code:'LOGIN_BUSY'};
     if(spec.consoleLogin)useConsole=true;
     // 진행 중인 로그인이 있으면 막는다. macOS Terminal 로그인은 창 안의 CLI가 살아 있을 때만 막고, 번호를 모르거나 이미 끝났으면
     // 새 로그인이 바꾼다(회원이 창을 닫은 뒤 10분 동안 다음 연결이 막히지 않게, GPT solio-subs-agy-be-20261126 A8).
     // 바꾸기는 새 요청이 CLI 확인과 메일 확인을 통과한 뒤에 한다. 먼저 끝내면 새 요청이 TOOL_MISSING으로 끝날 때 앞 로그인만 잃었다(-b GA1)
     const busy=()=>login&&!ended(login);
-    const replaceable=current=>platform==='darwin'&&current.stage==='console'&&!current.pid&&[null,'gone'].includes(owner(current));
+    // 코드를 기다리는 숨은 로그인은 같은 서비스 · 같은 메일을 검은 창으로 다시 열 때만 바꾼다(「코드가 들어가지 않으면 검은 창으로 로그인」).
+    const normEmail=value=>String(value||'').trim().toLowerCase();
+    const canUpgradeToConsole=current=>useConsole&&!current.console&&current.service===service&&current.stage==='browser'&&current.needsCode===true&&normEmail(current.email)===normEmail(email)&&(current.replace||null)===(replaceId||null);
+    const isDeadMacConsole=current=>platform==='darwin'&&current.stage==='console'&&!current.pid&&[null,'gone'].includes(owner(current));
+    const replaceable=current=>isDeadMacConsole(current)||canUpgradeToConsole(current);
     let stale=null;
     if(busy()){if(replaceable(login))stale=login;else return {ok:false,code:'LOGIN_BUSY'};}
-    await detectTools();if(!runtime.tools[service].path)return {ok:false,code:'TOOL_MISSING'};
+    // 코드 대기 로그인을 검은 창으로 바꾸는 중인지. 바꾸는 요청은 새 창이 실제로 열린 뒤에만 앞 로그인을 끝낸다(BE GA3)
+    const upgrading=Boolean(stale&&canUpgradeToConsole(stale));
+    await detectTools();if(disposed)return {ok:false,code:'CANCELLED'};if(!runtime.tools[service].path)return {ok:false,code:'TOOL_MISSING'};
     if(email!==undefined&&email!==null&&email!==''&&!(behavior.acceptsEmail&&EMAIL.test(String(email))))return {ok:false,code:'INVALID_EMAIL'};
+    // 기다리는 사이 앞 로그인이 취소되거나 코드로 끝났으면 새 검은 창을 열지 않는다(BE GA1 · A1)
+    if(upgrading&&(login!==stale||ended(stale)||!canUpgradeToConsole(stale)))return {ok:false,code:busy()?'LOGIN_BUSY':'CANCELLED'};
     if(busy()&&(login!==stale||!replaceable(login)))return {ok:false,code:'LOGIN_BUSY'};
-    if(stale&&!ended(stale)){stopLogin(stale);finishLogin(stale,'cancelled','로그인을 새로 시작했습니다.');}
+    if(upgradingConsole)return {ok:false,code:'LOGIN_BUSY'};
     const folder=spec.folders?service+'-'+randomId():null;
-    if(folder)fs.mkdirSync(path.join(accountsDir,folder),{recursive:true});
     // agy는 로그인 명령이 따로 없고, 처음 켜면 로그인 화면이 나온다.
     const args=behavior.args(email);
-    const current={id:'l-'+randomId(),service,folder,email:email?String(email):null,stage:'starting',url:null,needsCode:false,message:'',console:useConsole,child:null,startedAt:now(),output:''};
-    login=current;
-    // Gemini 계정 바꾸기: 창이 뜨는 동안 지금 로그인된 계정을 먼저 읽어 두고, 기다리는 동안에는 다른 계정이 로그인됐을 때만 연결로 본다
-    // (이미 로그인된 채 창을 열면 바꾸기 전 계정이 곧바로 읽힌다). 창에서 /logout → /login을 하는 데는 이 읽기(몇 초)보다 오래 걸린다.
-    // 창을 닫으면 그때 로그인된 계정으로 마친다.
-    if(behavior.trackPrevious)current.before=verifyLogin(service,null).catch(()=>({ok:false}));
+    const current={id:'l-'+randomId(),service,folder,email:email?String(email):null,replace:replaceId,stage:'starting',url:null,needsCode:false,message:'',console:useConsole,child:null,startedAt:now(),output:''};
     const cwd=behavior.dataCwd?agyCwd():undefined;
-    try{
+    async function openProcess(){
       if(useConsole&&platform==='darwin'){current.runDir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-login-'));fs.writeFileSync(path.join(current.runDir,'go'),'');current.child=spawnMacTerminal(runtime.tools[service].path,args,homeEnv(service,folder),cwd,current.runDir);}
       else if(useConsole&&platform==='win32'){
         const opened=await openWindowsConsole(runtime.tools[service].path,args,{extraEnv:homeEnv(service,folder),cwd,wait:true});
         if(!opened.ok)throw new Error('console');
         current.child=opened.child;current.pid=opened.pid;
-        // 창이 뜨는 사이에 취소했으면 방금 연 창도 닫는다.
-        if(current.stage!=='starting'){stopProcess(current.child,current.pid);return {ok:false,code:'CANCELLED'};}
       }
       else{
         const {command,argv,verbatim}=commandFor(runtime.tools[service].path,args,{platform,env});
@@ -97,8 +109,85 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
           ?{env:childEnv(homeEnv(service,folder)),shell:false,detached:true,stdio:'ignore',windowsHide:false,windowsVerbatimArguments:verbatim,...(cwd?{cwd}:{})}
           :{env:childEnv(homeEnv(service,folder)),shell:false,windowsHide:true,windowsVerbatimArguments:verbatim});
       }
-    }catch{finishLogin(current,'error','로그인 프로그램을 열지 못했습니다.');return {ok:false,code:'SPAWN_FAILED'};}
-    current.child.on('error',()=>finishLogin(current,'error','로그인 프로그램을 열지 못했습니다.'));
+    }
+    // 바꾸기를 그만둘 때 방금 연 창과 새 폴더만 치운다. 앞 로그인과 그 폴더는 건드리지 않는다
+    const discard=()=>{
+      stopLogin(current);
+      if(current.runDir){try{fs.rmSync(current.runDir,{recursive:true,force:true});}catch{}}
+      if(folder)removeFolder(folder);
+    };
+    // Gemini 계정 바꾸기: 창이 뜨는 동안 지금 로그인된 계정을 먼저 읽어 두고, 기다리는 동안에는 다른 계정이 로그인됐을 때만 연결로 본다
+    // (이미 로그인된 채 창을 열면 바꾸기 전 계정이 곧바로 읽힌다). 창에서 /logout → /login을 하는 데는 이 읽기(몇 초)보다 오래 걸린다.
+    // 창을 닫으면 그때 로그인된 계정으로 마친다.
+    const readBefore=()=>{if(behavior.trackPrevious)current.before=verifyLogin(service,null).catch(()=>({ok:false}));};
+    if(upgrading){
+      upgradingConsole=true;
+      try{
+        try{if(folder)fs.mkdirSync(path.join(accountsDir,folder),{recursive:true});await openProcess();}
+        catch{discard();return {ok:false,code:'SPAWN_FAILED'};}
+        const stillValid=()=>!disposed&&login===stale&&!ended(stale)&&canUpgradeToConsole(stale);
+        // macOS: osascript가 Terminal을 실제로 열었고(0으로 끝남) 그 창 안의 로그인 CLI가 시작된 것(번호)을 본 뒤에만 앞 로그인을 끝낸다.
+        // 제어 허용을 거절하거나 창 안의 CLI가 시작되지 않으면 새 회차 폴더와 계정 폴더만 치우고 코드 대기 로그인은 그대로 둔다(아스트라 GA1 · r2 GA2).
+        // 기다리는 사이 앞 로그인이 끝나거나 앱을 닫으면 osascript를 기다리지 않고 바로 그만둔다(아스트라 r2 GA1)
+        if(useConsole&&platform==='darwin'){
+          // cleanup 뒤 늦게 오는 error가 처리되지 않은 오류로 앱을 죽이지 않게 한다
+          current.child?.on?.('error',()=>{});
+          const waitMacReady=()=>new Promise(resolve=>{
+            const child=current.child;
+            let settled=false,timer=null;
+            const cleanup=()=>{abortUpgrades.delete(onInvalid);clearTimeout(timer);child?.removeListener?.('error',onError);child?.removeListener?.('close',onClose);};
+            const finish=result=>{if(settled)return;settled=true;cleanup();resolve(result);};
+            function onInvalid(){if(!stillValid())finish({ok:false,aborted:true});}
+            function checkCliStarted(){
+              if(settled)return;
+              if(!stillValid()){finish({ok:false,aborted:true});return;}
+              if(macPid(current)){finish({ok:owner(current)!=='gone',aborted:false});return;}
+              if(now()-current.openedAt>30000){finish({ok:false,aborted:false});return;}
+              timer=setTimeout(checkCliStarted,50);timer.unref?.();
+            }
+            const opened=()=>{current.macOpened=true;current.openedAt=now();checkCliStarted();};
+            function onError(){finish({ok:false,aborted:false});}
+            function onClose(code){if(code===0)opened();else finish({ok:false,aborted:false});}
+            if(!child){finish({ok:false,aborted:false});return;}
+            abortUpgrades.add(onInvalid);
+            if(!stillValid()){finish({ok:false,aborted:true});return;}
+            if(child.exitCode!==null&&child.exitCode!==undefined){onClose(child.exitCode);return;}
+            child.on('error',onError);
+            child.once('close',onClose);
+          });
+          const ready=await waitMacReady();
+          if(!ready.ok){discard();return {ok:false,code:ready.aborted?(!disposed&&busy()?'LOGIN_BUSY':'CANCELLED'):'SPAWN_FAILED'};}
+        }
+        // 창이 뜨는 사이 앞 로그인이 취소되거나 코드로 넘어갔거나 앱을 닫는 중이면 방금 연 창을 닫는다(BE GA1 · A1, 아스트라 GA5)
+        if(!stillValid()){discard();return {ok:false,code:!disposed&&busy()?'LOGIN_BUSY':'CANCELLED'};}
+        // 바꾸는 중간의 「취소」는 알리지 않는다. 알리면 화면이 회원이 취소한 것으로 보고 「다시 로그인」 표시를 지운다
+        stopLogin(stale);finishLogin(stale,'cancelled','로그인을 새로 시작했습니다.',{silent:true});
+        login=current;
+        readBefore();
+      }finally{upgradingConsole=false;}
+    }
+    else{
+      if(folder)fs.mkdirSync(path.join(accountsDir,folder),{recursive:true});
+      // 새 폴더를 만든 뒤에 바꾼다. 바꾸는 중간의 「취소」는 알리지 않는다
+      if(stale&&!ended(stale)){stopLogin(stale);finishLogin(stale,'cancelled','로그인을 새로 시작했습니다.',{silent:true});}
+      login=current;
+      readBefore();
+      try{
+        await openProcess();
+        // 창이 뜨는 사이에 취소했으면 방금 연 창도 닫는다.
+        // 앱을 닫는 중이었으면 방금 연 창과 새 폴더를 치우고 이 로그인을 끝난 것으로 둔다(아스트라 GA5)
+        if(useConsole&&platform==='win32'&&(disposed||current.stage!=='starting')){
+          stopProcess(current.child,current.pid);
+          if(folder)removeFolder(folder);
+          if(!ended(current))current.stage='cancelled';
+          return {ok:false,code:'CANCELLED'};
+        }
+      }catch{finishLogin(current,'error','로그인 프로그램을 열지 못했습니다.');return {ok:false,code:'SPAWN_FAILED'};}
+    }
+    current.child.on('error',()=>{
+      if(login!==current||ended(current))return;
+      finishLogin(current,'error','로그인 프로그램을 열지 못했습니다.');
+    });
     if(useConsole){
       current.stage='console';
       current.message=behavior.consoleMessage||'검은 창이 열렸습니다. 브라우저에서 승인하고, 코드가 나오면 검은 창에 붙여 넣어 주세요.';
@@ -110,8 +199,10 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
       });
       else{
         current.child.unref?.();
+        // 검은 창으로 바꾸는 macOS 창은 osascript가 0으로 끝난 것을 이미 확인했다. 지금부터 「번호 없이 30초」를 센다(아스트라 GA1)
+        if(current.macOpened)current.openedAt=current.openedAt||now();
         // macOS: osascript가 실패로 끝나면(Terminal 제어 허용을 거절함 등) 창이 열리지 않은 것이다. 10분을 기다리지 않고 알린다(설계 검토 P2-3)
-        if(current.runDir)current.child.on('close',code=>{
+        else if(current.runDir)current.child.on('close',code=>{
           // 0으로 끝난 때부터 「번호 없이 30초」를 센다. 처음 쓸 때 macOS가 Terminal 제어 허용을 묻는 동안은 osascript가 끝나지 않는다(GPT -n GA2)
           if(!code){current.openedAt=now();return;}
           if(login!==current||ended(current)||macPid(current))return;
@@ -122,6 +213,8 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
     }
     else{
       const onData=data=>{
+        // 바뀌었거나 끝난 로그인의 늦은 출력은 버린다
+        if(login!==current||ended(current))return;
         current.output=(current.output+data).slice(-OUTPUT_LIMIT);
         const url=!current.url&&loginUrl(current.output,behavior.domains);
         if(url){current.url=url;current.stage='browser';current.needsCode=!!behavior.needsCode;current.message=behavior.browserMessage||'브라우저에서 로그인을 마치면 자동으로 넘어갑니다.';emit();}
@@ -193,14 +286,43 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
     // 그때는 그 줄을 새 폴더로 옮긴다(addRow가 옛 폴더를 지운다).
     const signedIn=v.email?String(v.email).toLowerCase():null;
     const wanted=current.email?current.email.toLowerCase():null,got=signedIn;
-    const dup=signedIn&&current.folder&&wanted!==signedIn&&rows().find(row=>row.source==='auto'&&row.service===current.service&&row.state==='ok'&&row.folder!==current.folder&&String(row.email||'').toLowerCase()===signedIn);
-    if(dup){finishLogin(current,'error',`이미 연결된 ${v.email} 계정으로 다시 로그인됐습니다. 다른 계정을 더하려면 「주소 복사」로 로그인 주소를 시크릿 창에 붙여 넣고 그 계정으로 로그인해 주세요.`);return;}
+    // 판에 이미 있는 줄의 「다시 로그인」은 그 줄의 메일과 승인된 계정이 같을 때만 저장한다. 계정 폴더가 없는 Gemini 공유 로그인도 같다.
+    // 그 줄이 그사이 지워졌거나 비교할 메일이 없으면 저장하지 않는다. 두 줄 모두 그대로 둔다(BE GA2 · r2 GA1, 아스트라 GA2 · GA3, 카본 A1)
+    if(current.replace){
+      const target=rows().find(row=>row.id===current.replace&&row.source==='auto'&&row.service===current.service);
+      if(!target){
+        finishLogin(current,'error','다시 로그인하던 계정이 목록에서 지워져 연결하지 않았습니다.');
+        return;
+      }
+      const expected=target.email?String(target.email).toLowerCase():null;
+      if(!expected||!got||got!==expected){
+        const msg=expected&&got
+          ?`${target.email} 대신 브라우저에 로그인되어 있던 ${v.email} 계정으로 로그인돼 연결하지 않았습니다. ${target.email} 계정을 연결하려면 브라우저에서 그 계정으로 바꾼 뒤 다시 시도해 주세요.`
+          :expected
+            ?`${target.email} 계정으로 로그인됐는지 확인하지 못해 연결하지 않았습니다. 브라우저에서 ${target.email} 계정으로 로그인한 뒤 다시 시도해 주세요.`
+            :'다시 로그인할 계정의 이메일을 확인하지 못해 연결하지 않았습니다.';
+        finishLogin(current,'error',msg);
+        return;
+      }
+    }
+    // 새 폴더로 로그인했는데 이미 잘 읽히던 다른 줄의 계정이 또 붙었다면, 브라우저에 남은 로그인으로 승인된 것이다. 겹쳐 넣지 않고 알린다.
+    // 「다시 로그인」하는 그 줄 자신만 빼고 본다(그 줄은 새 폴더로 옮겨 새 기한을 받는다, addRow가 옛 폴더를 지운다). 「계정 더하기」는 같은 메일이어도 막는다(아스트라 GA4)
+    const dup=signedIn&&current.folder&&rows().find(row=>
+      row.source==='auto'&&row.service===current.service
+      &&row.folder!==current.folder
+      &&(!current.replace||row.id!==current.replace)
+      &&String(row.email||'').toLowerCase()===signedIn
+    );
+    // 목록에 있지만 지금 로그인이 필요한 줄(needs-login 등)도 막는다. 막지 않으면 그 줄의 폴더를 덮어쓰고 지운다(아스트라 r2 GA3)
+    if(dup){finishLogin(current,'error',dup.state==='ok'
+      ?`이미 연결된 ${v.email} 계정으로 다시 로그인됐습니다. 다른 계정을 더하려면 「주소 복사」로 로그인 주소를 시크릿 창에 붙여 넣고 그 계정으로 로그인해 주세요.`
+      :`이미 목록에 있는 ${v.email} 계정으로 로그인됐습니다. 이 계정을 다시 연결하려면 목록에서 ${v.email} 줄의 「다시 로그인」을 눌러 주세요.`);return;}
     const row=addRow(current.service,current.folder,v);
     if(wanted&&got&&wanted!==got)finishLogin(current,'error',`${current.email} 대신 브라우저에 로그인되어 있던 ${v.email} 계정으로 연결됐습니다. ${current.email} 계정을 연결하려면 브라우저에서 그 계정으로 바꾼 뒤 다시 시도해 주세요.`);
     else finishLogin(current,'done',`${v.email||providers.get(current.service).spec.label} 계정을 연결했습니다.`);
     check({ids:[row.id],fresh:true}).catch(()=>{});
   }
-  function finishLogin(current,stage,message){
+  function finishLogin(current,stage,message,{silent=false}={}){
     if(!current||['done','error','cancelled'].includes(current.stage))return;
     current.stage=stage;current.message=message;current.needsCode=false;
     clearTimeout(current.timer);clearTimeout(current.poll);
@@ -208,7 +330,8 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
     // 판을 못 읽으면 그 폴더를 쓰는 줄이 있는지 모르므로 지우지 않는다.
     let used=true;try{used=rows().some(row=>row.folder===current.folder);}catch{}
     if(stage!=='done'&&current.folder&&!used)removeFolder(current.folder);
-    emit();
+    if(!silent)emit();
+    notifyUpgradeAbort();
   }
   function submitCode(id,code){
     if(!login||login.id!==id||!login.needsCode||!login.child?.stdin)return {ok:false,code:'NO_LOGIN'};
@@ -216,6 +339,7 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
     if(value.length<8||value.length>2048||/[\r\n\s]/.test(value))return {ok:false,code:'INVALID_CODE'};
     try{login.child.stdin.write(value+'\n');}catch{return {ok:false,code:'WRITE_FAILED'};}
     login.needsCode=false;login.stage='verifying';login.message='코드를 보냈습니다. 연결을 확인하고 있습니다.';emit();
+    notifyUpgradeAbort();
     return {ok:true};
   }
   function cancelLogin(id){
@@ -231,6 +355,6 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
   }
 
 
-  return {get state(){return login;},startLogin,submitCode,cancelLogin,openLoginUrl,dispose(){if(login){if(!['done','error','cancelled'].includes(login.stage))stopLogin(login);clearTimeout(login.timer);clearTimeout(login.poll);if(login.runDir)try{fs.rmSync(login.runDir,{recursive:true,force:true});}catch{}}}};
+  return {get state(){return login;},startLogin,submitCode,cancelLogin,openLoginUrl,dispose(){disposed=true;notifyUpgradeAbort();if(login){if(!['done','error','cancelled'].includes(login.stage))stopLogin(login);clearTimeout(login.timer);clearTimeout(login.poll);if(login.runDir)try{fs.rmSync(login.runDir,{recursive:true,force:true});}catch{}}}};
 }
 module.exports={createSubscriptionLogin};

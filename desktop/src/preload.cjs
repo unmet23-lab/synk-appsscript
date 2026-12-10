@@ -520,7 +520,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     snapshot:(options={})=>ipcRenderer.invoke('synk:subscriptions-snapshot',{refreshTools:options?.refreshTools===true}),
     check:(ids)=>ipcRenderer.invoke('synk:subscriptions-check',Array.isArray(ids)?ids.filter(id=>typeof id==='string').slice(0,200).map(id=>id.slice(0,80)):null),
     useExisting:service=>SUBSCRIPTION_SERVICES.includes(service)?ipcRenderer.invoke('synk:subscriptions-use-existing',service):unknownSubscription('UNKNOWN_SERVICE'),
-    login:(service,options={})=>SUBSCRIPTION_SERVICES.includes(service)?ipcRenderer.invoke('synk:subscriptions-login',service,{email:typeof options?.email==='string'?options.email.trim().slice(0,254):undefined,console:options?.console===true}):unknownSubscription('UNKNOWN_SERVICE'),
+    login:(service,options={})=>SUBSCRIPTION_SERVICES.includes(service)?ipcRenderer.invoke('synk:subscriptions-login',service,{email:typeof options?.email==='string'?options.email.trim().slice(0,254):undefined,console:options?.console===true,replace:typeof options?.replace==='string'?options.replace.slice(0,40):null}):unknownSubscription('UNKNOWN_SERVICE'),
     submitCode:(id,code)=>typeof id==='string'&&typeof code==='string'?ipcRenderer.invoke('synk:subscriptions-code',id,code.slice(0,2048)):unknownSubscription('INVALID_CODE'),
     cancel:id=>typeof id==='string'?ipcRenderer.invoke('synk:subscriptions-cancel',id):unknownSubscription('NO_LOGIN'),
     openLoginUrl:id=>typeof id==='string'?ipcRenderer.invoke('synk:subscriptions-open-url',id):unknownSubscription('NO_URL'),

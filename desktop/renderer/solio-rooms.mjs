@@ -834,9 +834,14 @@ function loginSteps(snapshot, svc, st, key, ctx, { relogin = null } = {}) {
     if (login.stage === 'verifying') { out.push(['row', step, '연결을 확인하고 있습니다.', '', '확인 중', true]); return out; }
     if (login.needsCode) {
       out.push(['row', step, '브라우저에 코드가 보입니다. 아래에 붙여 넣으면 연결됩니다.', '', '코드를 기다리는 중', true]);
+      if (login.url) out.push(['note', '브라우저에 다른 계정이 로그인되어 있으면 브라우저 화면 아래에서 계정을 전환하거나, 아래 「주소 복사」로 시크릿 창에서 열어 주세요.']);
       out.push(['fld', '브라우저에 보이는 코드', '', '붙여 넣기는 Ctrl+V', 'code', 'text']);
-      const acts = [['연결', 'code', '', flags('enter', off('code'))], ['취소', 'cancel-login', '', off('cancel-login')]];
-      if (s.code && !login.console) acts.push(['코드가 들어가지 않으면 검은 창으로 로그인', 'console-login', svc, off('console-login')]);
+      const acts = [
+        ['연결', 'code', '', flags('enter', off('code'))],
+        ...(login.url ? [['로그인 화면 다시 열기', 'open-url', ''], ['주소 복사', 'copy-url', '']] : []),
+        ...(s.code && !login.console ? [['코드가 들어가지 않으면 검은 창으로 로그인', 'console-login', svc, off('console-login')]] : []),
+        ['취소', 'cancel-login', '', off('cancel-login')],
+      ];
       out.push(['acts', acts]);
       return out;
     }

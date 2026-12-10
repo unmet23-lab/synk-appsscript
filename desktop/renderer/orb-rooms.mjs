@@ -476,6 +476,27 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     changed();
   }
   const loginNow = () => { const l = snapshot()?.login; return l && !ENDED.includes(l.stage) ? l : null; };
+  // 로그인 시작(계정 더하기 · 검은 창 · 다시 로그인). 본체가 거절하면 진행 중이던 로그인의 줄 표시(st.relogin)와 메일을 그대로 둔다(화면 검수 A1).
+  // 진행 중인 로그인이 있으면 받아들여진 뒤에만 바꾼다. 그사이 앞 로그인이 끝나면 observe가 원래 줄에 알린다.
+  // 없으면 미리 바꿔 둔다(새 로그인이 곧바로 「열지 못함」으로 끝나도 그 줄에 알리게). 새 로그인이 생기지 않고 거절됐으면 되돌린다
+  async function startLogin(key, act, service, emailValue, want, extra = {}) {
+    const hadActive = Boolean(loginNow()), my = gen;
+    const prev = { relogin: st.relogin, ended: st.ended, email: loginEmail, loginId: lastLogin?.id, loginStage: lastLogin?.stage };
+    const apply = () => { st.relogin = want; st.ended = null; loginEmail = emailValue; };
+    const restore = () => { st.relogin = prev.relogin; st.ended = prev.ended; loginEmail = prev.email; };
+    if (!hadActive) apply();
+    const res = await run(key, act, () => subs.login(service, { email: emailValue, ...(want ? { replace: want } : {}), ...extra }));
+    const moved = !(lastLogin?.id === prev.loginId && lastLogin?.stage === prev.loginStage);
+    if (res === null) { if (!hadActive && my === gen) restore(); return true; }
+    if (res.ok === false) {
+      if (hadActive) {
+        if (failCode(res) === 'CANCELLED' && ENDED.includes(lastLogin?.stage)) { changed(); return true; }
+      } else if (!moved) restore();
+      return failed(key, res), true;
+    }
+    if (hadActive) apply();
+    changed(); return true;
+  }
 
   /* ── 모델별 토큰 ── */
   function takeTokens(value) {
@@ -949,15 +970,12 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
         changed(); return true;
       }
       case 'login': case 'console-login': {
-        const email = arg === 'claude' ? (act === 'login' ? checkEmail(fields.email) : { ok: true, value: loginEmail }) : { ok: true, value: undefined };
+        // 계정 줄에서 검은 창으로 바꿀 때는 그 줄의 메일을 쓴다. 본체는 같은 메일의 로그인만 바꿔 준다
+        const again = key !== 'add' && row?.email ? row.email : loginEmail;
+        const email = arg === 'claude' ? (act === 'login' ? checkEmail(fields.email) : { ok: true, value: again }) : { ok: true, value: undefined };
         if (!email.ok) { note(key, email.say); changed(); return true; }
-        if (key === 'add') st.relogin = null;
-        st.ended = null;
-        loginEmail = email.value;
-        const res = await run(key, act, () => subs.login(arg, { email: email.value, ...(act === 'console-login' ? { console: true } : {}) }));
-        if (res === null) return true;
-        if (res.ok === false) return failed(key, res), true;
-        changed(); return true;
+        const want = key === 'add' ? null : row ? row.id : st.relogin;
+        return startLogin(key, act, arg, email.value, want, act === 'console-login' ? { console: true } : {});
       }
       case 'open-url': { const l = loginNow(); if (l) { try { await subs?.openLoginUrl?.(l.id); } catch { /* 본체가 알린다 */ } } return true; }
       case 'copy-url': await copy(key, loginNow()?.url, '로그인 주소를 복사했습니다. 시크릿 창(Ctrl+Shift+N) 주소창에 붙여 넣어 주세요.', '복사하지 못했습니다. 「로그인 화면 다시 열기」를 써 주세요.'); return true;
@@ -1007,13 +1025,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       }
       case 'relogin': {
         if (!row) return true;
-        st.relogin = row.id; st.ended = null;
-        if (row.service === 'typecast') { focusReq = ask({ key, field: 'key' }); changed(); return true; }
-        loginEmail = row.service === 'claude' ? row.email || undefined : undefined;
-        const res = await run(key, act, () => subs.login(row.service, { email: loginEmail }));
-        if (res === null) return true;
-        if (res.ok === false) { st.relogin = null; return failed(key, res), true; }
-        changed(); return true;
+        if (row.service === 'typecast') { st.relogin = row.id; st.ended = null; focusReq = ask({ key, field: 'key' }); changed(); return true; }
+        return startLogin(key, act, row.service, row.service === 'claude' ? row.email || undefined : undefined, row.id);
       }
       case 'byok-open': {
         if (row?.source !== 'auto' || !['claude', 'gpt', 'gemini'].includes(row.service)) return true;

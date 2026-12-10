@@ -209,7 +209,7 @@ test('adding Claude: the e-mail is checked, the login starts, and a finished log
   await h.press('add', 'login', 'claude', { email: 'qa@' });
   assert.equal(h.live('add'), '이메일 형식을 확인해 주세요.');
   await h.press('add', 'login', 'claude', { email: 'qa@example.com' });
-  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'qa@example.com' }]);
+  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'qa@example.com' }], '「계정 더하기」 names no row to replace');
   h.rooms.observe({ ...h.snap, login: { id: 'l1', service: 'claude', stage: 'browser', needsCode: true, url: 'https://example.com/a' } });
   h.setSnap(s => ({ ...s, login: { id: 'l1', service: 'claude', stage: 'browser', needsCode: true, url: 'https://example.com/a' } }));
   await h.press('add', 'code', '', { code: 'short' });
@@ -217,7 +217,7 @@ test('adding Claude: the e-mail is checked, the login starts, and a finished log
   await h.press('add', 'code', '', { code: 'QACODE1234' });
   assert.deepEqual(h.calls.at(-1), ['submitCode', 'l1', 'QACODE1234']);
   await h.press('add', 'console-login', 'claude');
-  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'qa@example.com', console: true }], 'the black window keeps the e-mail');
+  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'qa@example.com', console: true }], 'the black window keeps the e-mail and names no row to replace');
   await h.press('add', 'copy-url');
   assert.deepEqual(h.copied, ['https://example.com/a']);
   h.setSnap(s => ({ ...s, login: { id: 'l1', service: 'claude', stage: 'done' } }));
@@ -249,7 +249,7 @@ test('a cancelled login says so in the line that started it; a login that ended 
 test('「다시 로그인」 runs the login inside that account line with its own e-mail; Typecast asks for a new key there', async () => {
   const h = harness();
   await h.press('a:c', 'relogin');
-  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'c@example.com' }]);
+  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'c@example.com', replace: 'c' }]);
   h.setSnap(s => ({ ...s, login: { id: 'l1', service: 'claude', stage: 'browser', url: 'https://example.com/a' } }));
   h.rooms.observe(h.snap);
   assert.ok(h.line('a:c').more.some(x => x[0] === 'row' && x[1] === '로그인' && /브라우저에서 로그인을 마쳐 주세요/.test(x[2])));
@@ -261,6 +261,36 @@ test('「다시 로그인」 runs the login inside that account line with its ow
   assert.deepEqual([h.room().focus.key, h.room().focus.field], ['a:t', 'key']);
   await h.press('a:t', 'key', 'typecast', { key: 'tc-key' });
   assert.deepEqual(h.calls.at(-1), ['connectKey', 'typecast', 'tc-key', { replace: 't' }]);
+});
+
+test('the black window asked from an account line keeps that line and its e-mail, even after the room was closed', async () => {
+  const h = harness({ rows: [weekly('c', 'claude'), weekly('d', 'claude')] });
+  await h.press('a:c', 'relogin');
+  h.setSnap(s => ({ ...s, login: { id: 'l1', service: 'claude', stage: 'browser', needsCode: true, url: 'https://example.com/a' } }));
+  h.rooms.observe(h.snap);
+  h.rooms.close();
+  h.rooms.open('manage');
+  await h.press('a:c', 'console-login', 'claude');
+  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'c@example.com', replace: 'c', console: true }]);
+  h.setSnap(s => ({ ...s, login: { id: 'l2', service: 'claude', stage: 'console', needsCode: false, url: null, console: true } }));
+  h.rooms.observe(h.snap);
+  const black = key => h.line(key).more.some(x => x[0] === 'row' && /검은 창이 열렸습니다/.test(x[2]));
+  assert.deepEqual([black('a:c'), black('a:d'), black('add')], [true, false, false]);
+  assert.equal(h.live('a:c'), '', 'nothing says the login was cancelled');
+  h.setSnap(s => ({ ...s, login: { ...s.login, stage: 'done' } }));
+  h.rooms.observe(h.snap);
+  assert.equal(h.live('a:c'), '다시 연결했습니다. 바로 한 번 읽습니다.');
+});
+
+test('the line’s own e-mail and mark are used even when another e-mail was typed last', async () => {
+  const h = harness();
+  await h.press('add', 'add-pick', 'claude');
+  await h.press('add', 'login', 'claude', { email: 'other@example.com' });
+  await h.press('a:c', 'console-login', 'claude');
+  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'c@example.com', replace: 'c', console: true }]);
+  h.setSnap(s => ({ ...s, login: { id: 'l2', service: 'claude', stage: 'console', console: true } }));
+  h.rooms.observe(h.snap);
+  assert.ok(h.line('a:c').more.some(x => x[0] === 'row' && /검은 창이 열렸습니다/.test(x[2])), 'the line is marked again');
 });
 
 test('install, recheck, copy and help', async () => {
@@ -1110,7 +1140,7 @@ test('「공식 화면에서 연결 확인」 says at once that it is reading, s
   assert.equal(h2.calls.filter(c => c[0] === 'save').length, 0, 'no browser is opened for a logged-out account');
   assert.equal(h2.live(k2), CREDIT_LOGIN_FIRST_SAY);
   await h2.press(k2, 'relogin');
-  assert.deepEqual(h2.calls.find(c => c[0] === 'login'), ['login', 'claude', { email: out.email }], '「다시 로그인」 starts the Claude login with that account');
+  assert.deepEqual(h2.calls.find(c => c[0] === 'login'), ['login', 'claude', { email: out.email, replace: 'gone' }], '「다시 로그인」 starts the Claude login with that account');
 });
 
 /* 원클릭 콕핏 04 단계의 업데이트 다시 확인(GPT 검수 GA2): 확인이 「확인 중」으로 먼저 답하면 바뀜 알림의 끝을 기다린다 */
@@ -2095,4 +2125,83 @@ test('P2-2: accountChanged or reset before the read limit clears it, so a late f
     if (how === 'reset') { h.rooms.open('settings'); await settle(); }
     assert.equal(h.live(), '', how + ': no timeout notice');
   }
+});
+
+/* ── 거절된 로그인 요청이 진행 중인 로그인의 줄 표시와 메일을 바꾸지 않는다(화면 검수 r1 A1) ── */
+const busyLogin = { ok: false, code: 'LOGIN_BUSY' };
+const waitingCode = (h, id = 'l1') => { h.setSnap(s => ({ ...s, login: { id, service: 'claude', stage: 'browser', needsCode: true, url: 'https://example.com/a' } })); h.rooms.observe(h.snap); };
+const finish = (h, stage) => { h.setSnap(s => ({ ...s, login: { ...s.login, stage } })); h.rooms.observe(h.snap); };
+
+test('a busy refusal from 「계정 더하기」 keeps the account line that is logging in again, and the other way round (화면 검수 r1 A1)', async () => {
+  // 계정 줄 a:c의 다시 로그인이 도는 중에 「계정 더하기」의 로그인이 거절된다.
+  let refuse = false;
+  const h = harness({ rows: [weekly('c', 'claude'), weekly('d', 'claude')], answers: { login: () => (refuse ? busyLogin : { ok: true, id: 'l1' }) } });
+  await h.press('a:c', 'relogin');
+  waitingCode(h);
+  refuse = true;
+  await h.press('add', 'add-pick', 'claude');
+  await h.press('add', 'login', 'claude', { email: 'qa@example.com' });
+  assert.equal(h.live('add'), CODE_SAY.LOGIN_BUSY);
+  // 계정 더하기의 검은 창은 계정 줄에서 넣은 메일을 그대로 쓴다(거절된 qa@example.com이 끼어들지 않았다)
+  await h.press('add', 'console-login', 'claude');
+  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'c@example.com', console: true }]);
+  finish(h, 'done');
+  assert.equal(h.live('a:c'), '다시 연결했습니다. 바로 한 번 읽습니다.', 'the finished login still belongs to a:c');
+  assert.notEqual(h.room().foot, 'Claude 새 계정 줄을 더했습니다. 요금과 결제일은 그 줄을 열어 고칩니다.');
+
+  // 반대로 「계정 더하기」 로그인이 도는 중에 계정 줄의 다시 로그인 · 검은 창이 거절된다.
+  refuse = false;
+  const g = harness({ rows: [weekly('c', 'claude'), weekly('d', 'claude')], answers: { login: () => (refuse ? busyLogin : { ok: true, id: 'l1' }) } });
+  await g.press('add', 'add-pick', 'claude');
+  await g.press('add', 'login', 'claude', { email: 'qa@example.com' });
+  waitingCode(g);
+  refuse = true;
+  await g.press('a:d', 'relogin');
+  assert.equal(g.live('a:d'), CODE_SAY.LOGIN_BUSY);
+  await g.press('a:c', 'console-login', 'claude');
+  assert.equal(g.live('a:c'), CODE_SAY.LOGIN_BUSY);
+  const waiting = key => g.line(key).more.some(x => x[0] === 'row' && x[1] === '로그인');
+  assert.deepEqual([waiting('a:c'), waiting('a:d')], [false, false], 'no account line took over the add login');
+  await g.press('add', 'console-login', 'claude');
+  assert.deepEqual(g.calls.at(-1), ['login', 'claude', { email: 'qa@example.com', console: true }]);
+  finish(g, 'done');
+  assert.equal(g.room().foot, 'Claude 새 계정 줄을 더했습니다. 요금과 결제일은 그 줄을 열어 고칩니다.');
+});
+
+test('refusals for other lines and services leave the add login\'s e-mail for its black window (화면 검수 r1 A1)', async () => {
+  const replies = [];
+  const h = harness({ rows: [weekly('c', 'claude'), weekly('g', 'gpt')], answers: { login: () => replies.shift() ?? { ok: true, id: 'l1' } } });
+  await h.press('add', 'add-pick', 'claude');
+  await h.press('add', 'login', 'claude', { email: 'qa@example.com' });
+  waitingCode(h);
+  replies.push(busyLogin, { ok: false, code: 'TOOL_MISSING' }, busyLogin);
+  await h.press('a:c', 'relogin');
+  await h.press('add', 'login', 'gpt');
+  assert.equal(h.live('add'), CODE_SAY.TOOL_MISSING);
+  await h.press('a:g', 'relogin');
+  await h.press('add', 'console-login', 'claude');
+  assert.deepEqual(h.calls.at(-1), ['login', 'claude', { email: 'qa@example.com', console: true }]);
+  // 진행 중인 로그인이 없을 때 거절되면 그 전 표시와 메일로 돌아간다
+  const g = harness({ answers: { login: () => replies.shift() ?? { ok: true, id: 'l1' } } });
+  await g.press('add', 'add-pick', 'claude');
+  await g.press('add', 'login', 'claude', { email: 'qa@example.com' });
+  replies.push(busyLogin);
+  await g.press('a:c', 'relogin');
+  assert.equal(g.live('a:c'), CODE_SAY.LOGIN_BUSY);
+  await g.press('add', 'console-login', 'claude');
+  assert.deepEqual(g.calls.at(-1), ['login', 'claude', { email: 'qa@example.com', console: true }]);
+});
+
+test('a black window request answered CANCELLED after the login it replaces finished keeps 「다시 연결했습니다」 (화면 검수 r1 A1)', async () => {
+  let h;
+  h = harness({ answers: { login: (svc, opts) => {
+    if (!opts?.console) return { ok: true, id: 'l1' };
+    // 검은 창을 여는 사이 코드 로그인이 끝났고, 본체는 새 창을 열지 않았다
+    finish(h, 'done');
+    return { ok: false, code: 'CANCELLED' };
+  } } });
+  await h.press('a:c', 'relogin');
+  waitingCode(h);
+  await h.press('a:c', 'console-login', 'claude');
+  assert.equal(h.live('a:c'), '다시 연결했습니다. 바로 한 번 읽습니다.');
 });

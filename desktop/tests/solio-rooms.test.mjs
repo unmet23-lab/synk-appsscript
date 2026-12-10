@@ -359,7 +359,12 @@ test('add: browser, code, black window, checking, failure', () => {
   assert.deepEqual(actsOf(browser).map(a => a[1]), ['open-url', 'copy-url', 'cancel-login']);
   const code = at('claude', { stage: 'browser', url: 'https://example.com/login', needsCode: true });
   assert.ok(kinds(code, 'fld').some(f => f[4] === 'code'));
-  assert.ok(actsOf(code).some(a => a[1] === 'console-login'), 'Claude can fall back to the black window');
+  const SWITCH = '브라우저에 다른 계정이 로그인되어 있으면 브라우저 화면 아래에서 계정을 전환하거나, 아래 「주소 복사」로 시크릿 창에서 열어 주세요.';
+  assert.deepEqual(actsOf(code).map(a => [a[0], a[1]]), [['연결', 'code'], ['로그인 화면 다시 열기', 'open-url'], ['주소 복사', 'copy-url'], ['코드가 들어가지 않으면 검은 창으로 로그인', 'console-login'], ['취소', 'cancel-login']], 'Claude can reopen or copy the address, and fall back to the black window');
+  assert.deepEqual(kinds(code, 'note').map(n => n[1]), [SWITCH]);
+  const noUrl = at('claude', { stage: 'browser', url: null, needsCode: true });
+  assert.deepEqual(actsOf(noUrl).map(a => a[1]), ['code', 'console-login', 'cancel-login']);
+  assert.equal(kinds(noUrl, 'note').length, 0, 'without an address there is nothing to copy');
   const consoleNow = at('gemini', { stage: 'console' });
   assert.equal(kinds(consoleNow, 'note').length, 2);
   assert.deepEqual(actsOf(consoleNow).map(a => a[1]), ['cancel-login']);

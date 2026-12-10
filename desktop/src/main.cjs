@@ -1812,7 +1812,7 @@ function createWindow(){
     'synk:subscriptions-snapshot':options=>subscriptionCall(s=>s.snapshot({refreshTools:options?.refreshTools===true})),
     'synk:subscriptions-check':ids=>subscriptionCall(s=>s.check(Array.isArray(ids)?{ids:ids.filter(id=>typeof id==='string')}:{})),
     'synk:subscriptions-use-existing':service=>subscriptionCall(s=>s.useExisting(service)),
-    'synk:subscriptions-login':(service,options)=>subscriptionCall(s=>s.startLogin(service,{email:options?.email,console:options?.console===true})),
+    'synk:subscriptions-login':(service,options)=>subscriptionCall(s=>s.startLogin(service,{email:options?.email,console:options?.console===true,replace:typeof options?.replace==='string'?options.replace.slice(0,40):null})),
     'synk:subscriptions-code':(id,code)=>subscriptionCall(s=>s.submitCode(id,code)),
     'synk:subscriptions-cancel':id=>subscriptionCall(s=>s.cancelLogin(id)),
     'synk:subscriptions-open-url':id=>subscriptionCall(s=>s.openLoginUrl(id)),
