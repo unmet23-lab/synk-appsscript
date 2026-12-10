@@ -655,13 +655,16 @@ export function srcset주소들(값) {
 // 사본의 CSP 메타에서 connect-src 'self' 한 곳에만 주소를 더한다. 메타나 지시어가 하나가 아니거나 값이 'self'가 아니면 멈춘다.
 export function 연결더하기(문서, 주소) {
   const 메타들 = [];
-  const 모으기 = n => {
-    if (n.tagName === 'meta' && n.attrs.some(a => a.name === 'http-equiv' && a.value.trim().toLowerCase() === 'content-security-policy')) 메타들.push(n);
-    n.childNodes?.forEach(모으기);
-    if (n.content) 모으기(n.content);
+  // template 안이나 head 밖의 CSP 메타는 브라우저가 적용하지 않는다. 모두 세어 한 곳인지 본 뒤, 그 한 곳이 head에서 적용되는지 따로 본다.
+  const 모으기 = (n, 적용 = false) => {
+    if (n.tagName === 'meta' && n.attrs.some(a => a.name === 'http-equiv' && a.value.trim().toLowerCase() === 'content-security-policy')) 메타들.push({ n, 적용 });
+    n.childNodes?.forEach(c => 모으기(c, 적용 || n.tagName === 'head'));
+    if (n.content) 모으기(n.content, false);
   };
   모으기(parseHtml(문서, { sourceCodeLocationInfo: true }));
-  const 자리 = 하나(메타들, 'CSP 메타').sourceCodeLocation.attrs.content;
+  const 메타 = 하나(메타들, 'CSP 메타');
+  if (!메타.적용) throw new Error('CSP 메타가 head 밖이나 template 안에 있어 브라우저가 적용하지 않습니다.');
+  const 자리 = 메타.n.sourceCodeLocation.attrs.content;
   if (!자리) throw new Error('CSP 메타에 content가 없습니다.');
   const 원문 = 문서.slice(자리.startOffset, 자리.endOffset);
   하나([...원문.matchAll(/connect-src/gi)], 'CSP connect-src');

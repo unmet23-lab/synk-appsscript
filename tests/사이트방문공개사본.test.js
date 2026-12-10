@@ -1105,6 +1105,13 @@ test('CSP는 메타 하나의 connect-src가 글자 그대로 self 하나일 때
   assert.throws(() => 연결더하기('<!doctype html><head></head>', 주소), /CSP 메타 한 곳/);
   assert.throws(() => 연결더하기(메타("connect-src 'self'") + 메타("connect-src 'self'"), 주소), /CSP 메타 한 곳/);
   assert.throws(() => 연결더하기('<!doctype html><meta http-equiv="Content-Security-Policy">', 주소), /content가 없습니다/);
+  // 브라우저가 적용하지 않는 자리(template 안 · body)의 CSP 메타는 바꿔도 지켜지지 않으니 멈춘다
+  const csp = `<meta http-equiv="Content-Security-Policy" content="connect-src 'self'">`;
+  for (const 문서 of [
+    `<!doctype html><head><template>${csp}</template></head>`,
+    `<!doctype html><head></head><body><template>${csp}</template></body>`,
+    `<!doctype html><head></head><body><p>x</p>${csp}</body>`,
+  ]) assert.throws(() => 연결더하기(문서, 주소), /적용하지 않습니다/, 문서);
 });
 
 test('모의시험의 그림과 소리는 시험지가 가리키는 이름과 정확히 같은 집합일 때만 싣고, 목록 밖 파일이 있으면 멈춘다', async t => {
