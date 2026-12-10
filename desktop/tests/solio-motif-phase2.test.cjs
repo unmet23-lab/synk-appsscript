@@ -1712,7 +1712,8 @@ test('CA15 · GA17: 동봉 motif-node 심볼릭 링크 · 변조 해시 거부, 
       const M4 = makeMotif(env, { userId, now: () => '2099-01-01T00:00:00.000Z' });
       try {
         assert.equal(await waitFor(() => !fs.existsSync(path.join(dir, 'dek.enc'))), true, '만료 파기가 옛 키를 지운다');
-        assert.equal(fs.existsSync(path.join(dir, 'e2e-sync.key.enc')), false);
+        // 앱은 두 키 파일을 차례로 지운다. 첫 파일이 사라진 순간 둘째를 보면 그 사이에 걸린다(12-10 CI)
+        assert.equal(await waitFor(() => !fs.existsSync(path.join(dir, 'e2e-sync.key.enc'))), true, '만료 파기가 옛 동기화 키도 지운다');
         await waitFor(() => !JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')).wipe_in_progress);
         const ledgerAfter = fs.readFileSync(path.join(dir, 'ledger.jsonl'), 'utf8');
         assert.equal(motifCrypto.looksLikeEnvelope(ledgerAfter), false);
