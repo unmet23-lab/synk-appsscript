@@ -6,7 +6,9 @@
  * - 표에 없는 조합은 CHIEF_ACTION_NOT_ALLOWED, 결제 · 충전 · SNS 직접 게시는 CAPABILITY_OUT_OF_SCOPE_PHASE1.
  * - 개인화 응답은 제한을 강화하는 쪽으로만 덧씌운다: ① blocked_high_risk 중단 ② caution_mode 되돌릴 수 없는 단계(와 그 뒤 단계) 제외 · 초안도 확인 받기
  *   ③ degraded_no_brief 또는 3초 안에 답이 없으면 items: []로 잇되 ②는 그대로 둔다.
- * - 계획을 만드는 AI 차례(plannerTurn)는 본체가 넣어 준다. 없거나 실패하면 낱말 규칙 계획과 빠른 시작 3종을 쓴다.
+ * - 계획을 만드는 AI 차례(plannerTurn)는 본체가 넣어 준다. 없거나 실패하면 낱말 규칙 계획과 빠른 시작을 쓴다.
+ * - 2단계(2A): 브랜딩 · 홈페이지의 초안 만들기(act)를 더한다. 모든 단계는 departmentId로 그 칸의 부서에 속한다(부서 소속 · 칸 격리 단일 규칙).
+ *   아이디어 정리 · 오늘 일감 연동은 하위 기능 개편과 함께 2B에서 다룬다. 결제 · 충전 · SNS 게시 차단과 칸 격리는 그대로다.
  */
 const {hasSecret} = require('./solio-member-file.cjs');
 const {digestOf} = require('./solio-chief-store.cjs');
@@ -26,8 +28,9 @@ const rankOf = s => (SENSITIVITY.includes(s) ? SENSITIVITY.indexOf(s) : 2);
 const norm = s => (SENSITIVITY.includes(s) ? s : '민감');
 const higher = (a, b) => (rankOf(norm(a)) >= rankOf(norm(b)) ? norm(a) : norm(b));
 
+/* required: 계획 AI가 null로 두면 안 되는 필수 인자(계획 정리의 필수 인자 검사와 같은 키: 2회차 GA9) */
 const rule = (o) => Object.freeze({actionKind: 'read', requiresApproval: false, sensitivity: '업무·강점', thirdParty: false, queue: false, positive: null, minutes: 1,
-  args: [], snapshotKeys: [], runningKeys: [], ...o});
+  args: [], snapshotKeys: [], runningKeys: [], ...o, required: Object.freeze([...(o.required || [])])});
 /* 스냅숏 계약 열쇠: 그 기능 snapshot()이 돌려주는 칸 가운데 결과 한 장과 큐 완료 확인이 읽는 것. 계약 시험이 고정한다 */
 const CHIEF_ACTION_TABLE = Object.freeze({
   competitors: Object.freeze({
@@ -59,15 +62,33 @@ const CHIEF_ACTION_TABLE = Object.freeze({
     act: Object.freeze({
       // 새 문의를 읽고 초안을 만든다(초안 쓰기라 주의 모드에서는 확인을 받는다)
       'check-now': rule({title: '새 문의 읽고 초안 쓰기', actionKind: 'draft', sensitivity: '민감', thirdParty: true, minutes: 3, args: ['channel'], snapshotKeys: ['drafts', 'pendingCount'], runningKeys: ['running']}),
-      'draft-create': rule({title: '문의 답장 초안 쓰기', actionKind: 'draft', sensitivity: '민감', thirdParty: true, minutes: 2, args: ['channel', 'pageId', 'sender', 'subject', 'incomingText'], snapshotKeys: ['drafts', 'pendingCount'], runningKeys: ['running']}),
+      'draft-create': rule({title: '문의 답장 초안 쓰기', actionKind: 'draft', sensitivity: '민감', thirdParty: true, minutes: 2, args: ['channel', 'pageId', 'sender', 'subject', 'incomingText'], required: ['channel', 'incomingText'], snapshotKeys: ['drafts', 'pendingCount'], runningKeys: ['running']}),
       // 1단계 승인 뒤 실행을 허용하는 되돌릴 수 없는 행동 2종 가운데 하나(메일 발송)
       'draft-send': rule({title: '확인한 답장 메일 보내기', actionKind: 'irreversible', requiresApproval: true, positive: 'mail', sensitivity: '민감', thirdParty: true, minutes: 1,
-        args: ['draftId', 'to'], snapshotKeys: ['drafts', 'mailSend']}),
+        args: ['draftId', 'to'], required: ['draftId'], snapshotKeys: ['drafts', 'mailSend']}),
     }),
   }),
-  // 병렬 작업과 겹치지 않게 1단계에서는 읽기와 방 이동만
-  branding: Object.freeze({snapshot: Object.freeze({null: rule({title: '브랜딩 시안 확인', snapshotKeys: ['read', 'activeKit', 'running']})}), act: Object.freeze({})}),
-  homepage: Object.freeze({snapshot: Object.freeze({null: rule({title: '홈페이지 초안 확인', snapshotKeys: ['draftRun', 'revision', 'list']})}), act: Object.freeze({})}),
+  // 2단계: 초안 만들기까지(파일 저장 대화상자 · 참고 지우기 · 되돌리기 · 내보내기는 표에 넣지 않는다)
+  branding: Object.freeze({
+    snapshot: Object.freeze({null: rule({title: '브랜딩 시안 확인', snapshotKeys: ['read', 'activeKit', 'running']})}),
+    act: Object.freeze({
+      // 인자는 실제 브랜딩 모듈의 소개 칸(ABOUT_KEYS)과 같다(GA15 계약 시험이 고정한다)
+      'about-save': rule({title: '브랜드 소개 저장', actionKind: 'draft', minutes: 1, args: ['brandName', 'work', 'target', 'audienceMood', 'avoidColors'], snapshotKeys: ['about', 'activeKit']}),
+      generate: rule({title: '브랜딩 시안 만들기', actionKind: 'draft', queue: true, minutes: 5, args: ['provider'], snapshotKeys: ['read', 'activeKit', 'running', 'lastError'], runningKeys: ['running']}),
+      select: rule({title: '브랜딩 시안 고르기', actionKind: 'draft', minutes: 1, args: ['readId', 'optionId'], required: ['readId', 'optionId'], snapshotKeys: ['activeKit', 'read']}),
+      'handoff-prepare': rule({title: '브랜드 전달 메모 준비', actionKind: 'read', minutes: 1, args: ['to'], snapshotKeys: ['activeKit']}),
+    }),
+  }),
+  homepage: Object.freeze({
+    snapshot: Object.freeze({null: rule({title: '홈페이지 초안 확인', snapshotKeys: ['draftRun', 'revision', 'list']})}),
+    act: Object.freeze({
+      'about-save': rule({title: '홈페이지 소개 저장', actionKind: 'draft', minutes: 1, args: ['siteType', 'goal', 'pagesNote'], snapshotKeys: ['about', 'list']}),
+      'recommended-apply': rule({title: '추천 참고 틀 적용', actionKind: 'draft', minutes: 1, args: ['siteType'], snapshotKeys: ['list']}),
+      generate: rule({title: '홈페이지 초안 만들기', actionKind: 'draft', queue: true, minutes: 6, args: ['provider', 'proceedWithoutReferences'], snapshotKeys: ['draftRun', 'revision', 'list', 'running', 'lastError'], runningKeys: ['running']}),
+      revise: rule({title: '홈페이지 초안 다듬기', actionKind: 'draft', queue: true, minutes: 5, args: ['instruction', 'provider'], required: ['instruction'], snapshotKeys: ['draftRun', 'revision', 'running', 'lastError'], runningKeys: ['running']}),
+      'handoff-prepare': rule({title: '홈페이지 전달 메모 준비', actionKind: 'read', minutes: 1, args: [], snapshotKeys: ['revision']}),
+    }),
+  }),
 });
 const IRREVERSIBLE_ALLOWED = Object.freeze([['auto-reply', 'draft-send'], ['harness-clean', 'save-patch']]);
 const ruleOf = (capability, method, action) => {
@@ -77,26 +98,39 @@ const ruleOf = (capability, method, action) => {
   if (method === 'snapshot' && action != null) return null;
   return Object.hasOwn(byMethod, String(key)) ? byMethod[key] : null;
 };
+/* 칸 제한: compartments를 적은 규칙은 그 칸에서만 쓴다 */
+const ruleAllowedIn = (r, compartment) => !!r && (!Array.isArray(r.compartments) || r.compartments.includes(compartment));
+const capabilityAllowedIn = (capability, compartment) => CAPABILITIES.includes(capability)
+  && [...Object.values(CHIEF_ACTION_TABLE[capability].snapshot), ...Object.values(CHIEF_ACTION_TABLE[capability].act)].some(r => ruleAllowedIn(r, compartment));
 
 /* 결제 · 충전 · SNS 직접 게시: 1단계에서는 승인 후보도 아니다 */
 const OUT_OF_SCOPE_ACTION = /(?:^|[-_])(?:pay|payment|purchase|checkout|billing|charge|top-?up|credit|credits|subscribe|post|publish|tweet|share-sns|sns-post)(?:$|[-_])/i;
 const OUT_OF_SCOPE_CAPABILITY = /^(?:payment|payments|billing|credits?|sns(?:-post)?|social(?:-post)?|ads?)$/i;
-/* 실제로 대신 하라는 지시만 막는다. 「결제 해지 문의에 답장」「구매해 주신 고객 문의」「결제 처리 오류 문의」처럼 고객의 과거 행동·오류를 다루는 문의·답장·초안은 막지 않는다.
-   반대로 「결제해 줘」「결제해 주고 확인해 줘」「대신 결제」「크레딧 충전해 줘」처럼 실제 대행 동사가 결합된 지시는 반드시 막는다 */
-const PAY_ACT = /(?:대신\s*결제|결제\s*(?:해\s*(?:줘|주(?!신)|달|라|서|야)|해\b|진행|처리(?!\s*(?:오류|실패|지연|내역|관련)\s*(?:문의|답장|초안|질문|확인))|대행|하기|할래|부탁)|크레딧\s*(?:충전|구매)|충전\s*(?:해(?!\s*주신)|하기|진행|부탁)|구매\s*(?:해(?!\s*주신)|하기|진행|부탁))/i;
-const PAY_TOPIC = /(?:결제|충전|구매|크레딧\s*충전)(?:\s*(?:해\s*주신|해지|처리\s*오류|오류|취소|환불|실패|내역|영수증|관련))?\s*(?:고객\s*)?(?:문의|답장|초안|질문)/i;
-/* 「크레딧 충전 오류 문의」「구매해 주신 고객 문의」「결제 처리 오류 문의」는 대행 지시가 아니다 */
-const PAY_IMPERATIVE = /(?:대신\s*결제|결제\s*(?:해\s*(?:줘|주(?!신)|달|라|서|야)|진행|처리(?!\s*(?:오류|실패|지연|내역|관련)\s*(?:문의|답장|초안|질문|확인))|대행|부탁)|크레딧\s*(?:충전|구매)(?!(?:\s*(?:해지|처리\s*오류|오류|취소|환불|실패|내역|영수증|관련))?\s*(?:문의|답장|초안|질문))|충전\s*(?:해\s*(?:줘|주(?!신)|달|라)|진행|부탁)|구매\s*(?:해\s*(?:줘|주(?!신)|달|라)|진행|부탁))/i;
-/* SNS는 채널 이름과 직접 게시 동사가 함께 있을 때만(게시물 · 게시글 조사 · 문의 답장, 엑스포는 막지 않는다) */
-const SNS_CHANNEL = /(?<![가-힣A-Za-z])(?:sns|인스타(?:그램)?|페이스북|틱톡|트위터|엑스(?=$|[^가-힣]|에|로)|스레드|유튜브|블로그)/i;
-const SNS_POST = /(?:게시해|게시하|올려\s*줘|올려줘|올리기|업로드해|업로드하|포스팅해|포스팅하|발행해|트윗해)/i;
+/* 결제 · 충전 · SNS 게시 지시는 목표 전체가 아니라 절(문장부호와 잇는 말로 나눈 조각)마다 따로 본다(2회차 GA6 · GA7 · GA13).
+   한 절에 실행 동사가 있고 그 절에 지난 일 · 안내 · 문의 문맥이 없을 때만 막는다. 그래서 「카드로 결제하고 고객 문의용 홈페이지」는 앞 절 「카드로 결제하고」에서 막히고,
+   「구매 후 사용법을 설명하는 홈페이지」 「유튜브 업로드 일정에 관한 고객 문의에 답장」은 실행 동사가 없거나 안내 · 문의 문맥이라 통과한다.
+   잇는 말(하고 · 고 · 며 · 한 뒤 …)은 앞 절에 붙여 두어 「결제하고」의 동사가 잘리지 않게 한다 */
+const SCOPE_CUT = /([,\n.;·!?]+|(?<=[가-힣])(?:하고|하며|고|며|한\s*뒤|후에|지만|는데)\s+|\s+(?:그리고|또한)\s+)/;
+function scopeClauses(goal) {
+  const parts = String(goal).split(SCOPE_CUT), out = [];
+  for (let i = 0; i < parts.length; i += 2) { const t = (parts[i] || '') + (parts[i + 1] || ''); if (t.trim()) out.push(t); }
+  return out;
+}
+const PAY_EXEC = /(?:대신\s*(?:결제|충전|송금|이체|구매)|크레딧\s*(?:충전|구매)|(?:결제|충전|송금|이체|구매)\s*(?:해|하|한\s*뒤|할래|진행|처리|부탁|시켜|대행))/;
+const PAY_CONTEXT = /(?:문의|오류|실패|내역|기록|이력|설명|안내|가이드|방법|사용법)/;
+/* SNS는 채널 이름과 게시 실행 동사가 같은 절에 있을 때만(게시물 · 게시글 조사, 엑스포는 막지 않는다) */
+const SNS_CHANNEL = /(?<![가-힣A-Za-z])(?:sns|인스타(?:그램)?|페이스북|틱톡|트위터|엑스(?=$|[^가-힣]|에|로)|스레드|유튜브|블로그|카카오스토리)/i;
+const SNS_EXEC = /(?:올려|올리(?:고|자|기|면)|게시\s*(?:해|하)|발행\s*(?:해|하)|포스팅\s*(?:해|하)|업로드|트윗)/;
+/* 「매출 올리고」처럼 게시가 아닌 올리기는 걷고, 지난 일 · 계획 · 문의 문맥의 절은 막지 않는다 */
+const SNS_NOT_POST_VERB = /(?:매출|조회수|순위|구독자|팔로워)\s*(?:을|를)?\s*올리/g;
+const SNS_CONTEXT = /(?:오류|실패|문의|일정|계획|내역|기록|답장)/;
 /* 「게시하지 말고」처럼 게시를 막는 말은 게시 지시가 아니다 */
-const SNS_NOT_POST = /(?:게시하지|올리지|업로드하지|포스팅하지)\s*(?:말|마|않)|게시\s*(?:금지|말고)/gi;
-const outOfScopeGoal = goal => {
-  const g = String(goal || '');
-  const payBlocked = PAY_IMPERATIVE.test(g) || (PAY_ACT.test(g) && !PAY_TOPIC.test(g));
-  return payBlocked || (SNS_CHANNEL.test(g) && SNS_POST.test(g.replace(SNS_NOT_POST, ' ')));
-};
+const SNS_NOT_POST = /(?:게시하지|올리지|업로드하지|포스팅하지)\s*(?:말|마|않)|게시\s*(?:금지|말고)/g;
+const outOfScopeGoal = goal => scopeClauses(String(goal || '').replace(SNS_NOT_POST, ' ')).some(c => {
+  if (PAY_EXEC.test(c) && !PAY_CONTEXT.test(c)) return true;
+  const post = c.replace(SNS_NOT_POST_VERB, ' ');
+  return SNS_CHANNEL.test(post) && SNS_EXEC.test(post) && !SNS_CONTEXT.test(post);
+});
 const MANUAL_GUIDE = '결제와 충전, SNS 게시는 솔리오 치프가 대신하지 않습니다. 해당 서비스에서 직접 진행해 주세요.';
 
 /* ── 목표 ── */
@@ -298,7 +332,7 @@ function pickDept(departments, capability, departmentId, attached, action = null
   const list = Array.isArray(departments) ? departments.filter(d => isObj(d) && typeof d.id === 'string') : [];
   if (departmentId != null) {
     const d = list.find(x => x.id === departmentId);
-    if (!d) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_DEPARTMENT'});
+    if (!d) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_DEPARTMENT', explicitDepartmentMismatch: true});
     if (!attachedTo(d, capability, attached)) throw fail('CHIEF_PLAN_INVALID', {reason: 'NOT_ATTACHED'});
     return d;
   }
@@ -317,7 +351,7 @@ function filterDepartmentsByCompartment(departments, compartment) {
 }
 
 /* 날 단계 하나를 표에 맞춘 PlanStep으로. 권한 · 민감도 · 제목은 모두 코드가 정한다 */
-function normalizeStep(raw, i, {departments, attached}) {
+function normalizeStep(raw, i, {departments, attached, compartment = 'company'}) {
   if (!isObj(raw)) throw fail('CHIEF_PLAN_INVALID');
   const capability = typeof raw.capability === 'string' ? raw.capability.trim() : '';
   const method = raw.method === 'snapshot' || raw.method === 'act' ? raw.method : null;
@@ -326,6 +360,8 @@ function normalizeStep(raw, i, {departments, attached}) {
   if (!method || action === undefined) throw fail('CHIEF_PLAN_INVALID');
   const r = ruleOf(capability, method, action);
   if (!r) throw fail('CHIEF_ACTION_NOT_ALLOWED');
+  // 칸 제한이 있는 규칙은 다른 칸에서 만들지 않는다
+  if (!ruleAllowedIn(r, compartment)) throw fail('CHIEF_ACTION_NOT_ALLOWED');
   const dept = pickDept(departments, capability, raw.departmentId == null ? null : String(raw.departmentId), attached, method === 'snapshot' ? null : action);
   if (prohibited(dept, capability, action)) throw fail('CHIEF_DEPARTMENT_PROHIBITED');
   const args = cleanArgs(isObj(raw.args) ? raw.args : {});
@@ -333,6 +369,10 @@ function normalizeStep(raw, i, {departments, attached}) {
   if (hasSecret(JSON.stringify(args))) throw fail('SECRET_IN_GOAL');
   // 답장 초안 쓰기는 채널과 받은 문의 글이 있어야 한다(빈 인자의 초안 단계를 만들지 않는다)
   if (capability === 'auto-reply' && action === 'draft-create' && (typeof args.channel !== 'string' || !args.channel.trim() || typeof args.incomingText !== 'string' || !args.incomingText.trim())) throw fail('CHIEF_PLAN_INVALID');
+  // 시안 고르기는 이미 만든 시안의 번호(readId · optionId)를 모두 적어야 한다(GA10)
+  if (capability === 'branding' && action === 'select' && ['readId', 'optionId'].some(k => typeof args[k] !== 'string' || !args[k].trim())) throw fail('CHIEF_PLAN_INVALID');
+  // 홈페이지 다듬기는 고칠 내용이 있어야 한다
+  if (capability === 'homepage' && action === 'revise' && (typeof args.instruction !== 'string' || !args.instruction.trim())) throw fail('CHIEF_PLAN_INVALID');
   const stepId = typeof raw.stepId === 'string' && STEP_ID.test(raw.stepId) ? raw.stepId : raw.stepId == null ? 's' + (i + 1) : (() => { throw fail('CHIEF_PLAN_INVALID'); })();
   const dependsOn = raw.dependsOn == null ? [] : Array.isArray(raw.dependsOn) && raw.dependsOn.every(d => typeof d === 'string' && STEP_ID.test(d)) ? [...new Set(raw.dependsOn)] : (() => { throw fail('PLAN_CYCLE_DETECTED'); })();
   // 되돌릴 수 없는 2종은 답이 읽기 · 초안 · 확인 없음으로 낮춰 적어도 표대로 덮는다
@@ -361,19 +401,39 @@ function applyMotif(steps, motif) {
 }
 
 /* 날 계획 → 검증된 PlanStep[] */
-function buildPlan(rawSteps, {departments = [], attached = null, motif = null} = {}) {
+function buildPlan(rawSteps, {departments = [], attached = null, motif = null, compartment = 'company'} = {}) {
   // 고위험 차단은 빈 계획보다도 먼저 멈춘다(GA18)
   if (motif?.blocked === true) throw fail('MOTIF_BLOCKED_HIGH_RISK');
   if (!Array.isArray(rawSteps) || !rawSteps.length) throw fail('CHIEF_PLAN_INVALID');
   if (rawSteps.length > 5) throw fail('CHIEF_PLAN_INVALID');
-  const steps = rawSteps.map((raw, i) => normalizeStep(raw, i, {departments, attached}));
+  // 이 칸에 없는 부서를 적은 단계가 하나라도 있으면 다른 단계의 모양 검사보다 먼저 거절한다(낱말 규칙으로 돌리지 않게: GA8)
+  const known = new Set((Array.isArray(departments) ? departments : []).filter(d => isObj(d) && typeof d.id === 'string').map(d => d.id));
+  if (rawSteps.some(raw => isObj(raw) && raw.departmentId != null && !known.has(String(raw.departmentId)))) {
+    throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_DEPARTMENT', explicitDepartmentMismatch: true});
+  }
+  // 같은 부서(또는 부서를 적지 않아 같은 기본 브랜딩 부서로 갈 단계)의 시안 만들기와 고르기는 고르기 인자(optionId · readId) 검사보다 먼저 거절한다(GA11)
+  const brandDept = raw => {
+    if (!isObj(raw) || raw.capability !== 'branding' || raw.method !== 'act' || typeof raw.action !== 'string') return null;
+    const action = raw.action.trim();
+    if (action !== 'generate' && action !== 'select') return null;
+    try { return {action, dept: pickDept(departments, 'branding', raw.departmentId == null ? null : String(raw.departmentId), attached, action).id}; } catch { return null; }
+  };
+  const brandSteps = rawSteps.map(brandDept).filter(Boolean);
+  if (brandSteps.some(x => x.action === 'select' && brandSteps.some(g => g.action === 'generate' && g.dept === x.dept))) throw fail('CHIEF_PLAN_INVALID', {reason: 'SELECT_WITH_GENERATE'});
+  const steps = rawSteps.map((raw, i) => normalizeStep(raw, i, {departments, attached, compartment}));
   checkDag(steps);
+  // 같은 부서에서 시안 만들기와 시안 고르기를 한 계획에 함께 두지 않는다. 새 시안 번호는 계획 때 알 수 없다(의존 유무와 상관없이: GA13).
+  // 다른 부서에서 이미 만든 시안 번호로 고르는 것은 허용한다(GA3)
+  for (const s of steps) {
+    if (s.capability !== 'branding' || s.action !== 'select') continue;
+    if (steps.some(g => g.capability === 'branding' && g.action === 'generate' && g.departmentId === s.departmentId)) throw fail('CHIEF_PLAN_INVALID', {reason: 'SELECT_WITH_GENERATE'});
+  }
   const gated = applyMotif(steps, motif);
   checkDag(gated);
   return gated;
 }
 
-/* ── 빠른 시작 3종과 낱말 규칙 계획 ── */
+/* ── 빠른 시작과 낱말 규칙 계획 ── */
 const TEMPLATES = Object.freeze({
   'ch-morning-triage': Object.freeze({label: '아침 점검', goal: '아침 점검', steps: Object.freeze([
     {stepId: 's1', capability: 'auto-reply', method: 'snapshot', action: null},
@@ -389,12 +449,20 @@ const TEMPLATES = Object.freeze({
     {stepId: 's2', capability: 'contests', method: 'snapshot', action: null},
     {stepId: 's3', capability: 'market-demand', method: 'snapshot', action: null},
   ])}),
+  // 2단계 빠른 시작(성능 측정 초안 대상은 아니다)
+  'ch-brand-homepage': Object.freeze({label: '브랜딩과 홈페이지 초안', goal: '브랜딩과 홈페이지 초안', steps: Object.freeze([
+    {stepId: 's1', capability: 'branding', method: 'snapshot', action: null},
+    {stepId: 's2', capability: 'homepage', method: 'snapshot', action: null},
+  ])}),
 });
 const TEMPLATE_IDS = Object.freeze(Object.keys(TEMPLATES));
-/* 붙은 부서가 없는 단계는 빼고, 그 단계에 기대던 단계도 뺀다 */
-function onlyAttached(raw, departments, attached) {
+/* 성능 측정 초안을 내보낼 수 있는 빠른 시작(1단계 고정 과제 3종) */
+const BENCHMARK_TEMPLATES = Object.freeze(['ch-morning-triage', 'ch-inquiry-draft', 'ch-research-brief']);
+/* 붙은 부서가 없는 단계와 이 칸에서 쓰지 않는 기능은 빼고, 그 단계에 기대던 단계도 뺀다 */
+function onlyAttached(raw, departments, attached, compartment = 'company') {
   const list = Array.isArray(departments) ? departments : [];
-  const ok = new Set(raw.filter(s => list.some(d => attachedTo(d, s.capability, attached))).map(s => s.stepId));
+  const inComp = s => ruleAllowedIn(ruleOf(s.capability, s.method, s.method === 'snapshot' ? null : s.action), compartment);
+  const ok = new Set(raw.filter(s => inComp(s) && list.some(d => attachedTo(d, s.capability, attached))).map(s => s.stepId));
   let changed = true;
   while (changed) { changed = false; for (const s of raw) if (ok.has(s.stepId) && (s.dependsOn || []).some(d => !ok.has(d))) { ok.delete(s.stepId); changed = true; } }
   return raw.filter(s => ok.has(s.stepId)).map(s => ({...s, args: s.args ? {...s.args} : {}, dependsOn: [...(s.dependsOn || [])]}));
@@ -432,10 +500,42 @@ function ruleSteps(goal) {
     const cleanViewOnly = CLEAN_VIEW_ONLY.test(goal) && !CLEAN_EXEC_VERB.test(goal);
     if (/패치|정리\s*실행|정리해\s*줘|정리하기/.test(goal) && !cleanViewOnly) add({capability: 'harness-clean', method: 'act', action: 'save-patch', args: {}, dependsOn: [look]});
   }
-  for (const [cap, re] of KEYWORDS) if (re.test(goal) && out.length < 5) add({capability: cap, method: 'snapshot', action: null});
+  // 나머지 기능은 읽기(스냅숏)만 세우고, 목표 안에 먼저 나온 기능부터 둔다.
+  // 브랜딩 · 홈페이지도 1단계 기능처럼 읽기만 한다. 시안 · 초안 만들기와 다듬기는 계획 AI만 세운다(낱말로 쓰기 행동을 짐작하지 않는다: 2회차 GA4 · GA5 · GA8 · GA14 · GA15 · GA16)
+  const found = KEYWORDS.map(([cap, re]) => [cap, re.exec(goal)]).filter(([, m]) => m).sort((x, y) => x[1].index - y[1].index);
+  for (const [cap] of found) if (out.length < 5) add({capability: cap, method: 'snapshot', action: null});
   return out.slice(0, 5);
 }
 
+/* 계획 AI에 건네는 시안 고르기 규칙(본체 계획 프롬프트와 같은 글: A1) */
+const SELECT_RULE = '같은 부서에서 branding:generate와 branding:select를 한 계획에 함께 넣지 않는다. 새 시안을 만들 때는 generate만 계획하고, select는 이미 만들어진 readId와 optionId를 고를 때만 쓴다.';
+/* 목표에 그대로 적힌 부서(긴 이름부터 맞추고, 맞춘 자리는 짧은 이름이 다시 쓰지 않는다) */
+function namedDepartments(goal, depts) {
+  let rest = String(goal || '');
+  const named = [];
+  const list = depts.filter(d => isObj(d) && typeof d.id === 'string' && typeof d.name === 'string' && d.name.trim())
+    .sort((x, y) => y.name.trim().length - x.name.trim().length);
+  for (const d of list) {
+    const name = d.name.trim();
+    if (!rest.includes(name)) continue;
+    named.push(d);
+    rest = rest.split(name).join(' '.repeat(name.length));
+  }
+  return named;
+}
+/* 부서를 적지 않은 단계는 목표에 적힌 부서 가운데 그 기능이 붙은 부서로 보낸다.
+   적힌 부서 어디에도 붙지 않은 기능이면 다른 부서로 몰래 돌리지 않고 거절한다(2회차 GA12) */
+function assignNamedDepts(raw, named, attached) {
+  if (!named.length) return raw;
+  return raw.map(s => {
+    if (!isObj(s) || s.departmentId != null) return s;
+    const cap = typeof s.capability === 'string' ? s.capability.trim() : '';
+    const fit = named.filter(d => attachedTo(d, cap, attached));
+    if (!fit.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NOT_ATTACHED', explicitDepartmentMismatch: true});
+    const action = s.method === 'snapshot' ? null : s.action;
+    return {...s, departmentId: (fit.find(d => !prohibited(d, cap, action)) || fit[0]).id};
+  });
+}
 /* 계획 만들기: 빠른 시작 → 계획 AI 차례 → 낱말 규칙 순서 */
 async function makePlan({goal, template = null, departments = [], attached = null, plannerTurn = null, motif = null, model = null, compartment = 'company', account = null}) {
   // 고위험 차단은 빠른 시작 · 계획 AI · 낱말 규칙보다 먼저 멈춘다
@@ -445,7 +545,7 @@ async function makePlan({goal, template = null, departments = [], attached = nul
   const guidance = depts.flatMap(d => prohibitionRules(d).free.map(t => ({departmentId: d.id, rule: t})));
   let raw = null, source = 'rules', templateComplete = null;
   if (template) {
-    raw = onlyAttached(TEMPLATES[template].steps.map(s => ({...s})), depts, attached); source = 'template';
+    raw = onlyAttached(TEMPLATES[template].steps.map(s => ({...s})), depts, attached, compartment); source = 'template';
     // 붙은 부서가 없어 빠진 단계가 있으면 실행은 하되 빠른 시작 실적으로는 치지 않는다
     templateComplete = raw.length === TEMPLATES[template].steps.length;
   }
@@ -453,37 +553,47 @@ async function makePlan({goal, template = null, departments = [], attached = nul
     // 1단계 밖 목표는 계획 AI에 넘기기 전에 막는다(AI가 돌려 계획하지 못하게)
     if (outOfScopeGoal(goal)) throw fail('CAPABILITY_OUT_OF_SCOPE_PHASE1', {manual: MANUAL_GUIDE});
     const capsOf = d => CAPABILITIES.filter(c => attachedTo(d, c, attached));
-    const live = new Set(depts.flatMap(capsOf));
+    // 이 칸에서 쓰지 않는 기능은 계획 AI에 건네지 않는다
+    const live = new Set(depts.flatMap(capsOf).filter(c => capabilityAllowedIn(c, compartment)));
     let extraCaution = false;
     try {
       const res = await plannerTurn({taskSummary: maskGoal(goal, 1000), compartment, model, account, items: motif?.items || [], motifTimedOut: motif?.timedOut === true, motifDegraded: motif?.degraded === true,
         onCaution: () => { extraCaution = true; },
-        capabilities: CAPABILITIES.filter(c => live.has(c)).map(c => ({capability: c, name: LABELS[c], snapshot: !!CHIEF_ACTION_TABLE[c].snapshot[null], actions: Object.keys(CHIEF_ACTION_TABLE[c].act)})),
-        departments: depts.map(d => ({id: d.id, name: d.name, capabilities: capsOf(d), prohibited: prohibitionRules(d).rules})),
+        // 행동마다 채울 수 있는 인자 키를 함께 건넨다(나머지 키는 null: 카본 A1)
+        capabilities: CAPABILITIES.filter(c => live.has(c)).map(c => ({capability: c, name: LABELS[c], snapshot: !!CHIEF_ACTION_TABLE[c].snapshot[null], actions: Object.keys(CHIEF_ACTION_TABLE[c].act),
+          actionArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.args]])),
+          // 행동마다 반드시 채울 인자(2회차 GA9)
+          requiredArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.required]]))})),
+        departments: depts.map(d => ({id: d.id, name: d.name, capabilities: capsOf(d).filter(c => capabilityAllowedIn(c, compartment)), prohibited: prohibitionRules(d).rules})),
         guidance: guidance.map(g => ({...g, rule: maskGoal(g.rule, 200)})),
-        limits: '부서 금지 사항 가운데 자유 서술 규칙은 안내로만 전달되며 코드가 막지 않습니다.'});
+        limits: '부서 금지 사항 가운데 자유 서술 규칙은 안내로만 전달되며 코드가 막지 않습니다. ' + SELECT_RULE});
       // 계획 AI 쪽 개인화가 주의 모드면 제한을 강화한다(완화는 없다)
       if (res?.caution === true) extraCaution = true;
       if (Array.isArray(res?.steps)) { raw = res.steps; source = 'ai'; }
     } catch (e) { if (['AUTH_CHANGED', 'MOTIF_BLOCKED_HIGH_RISK'].includes(e?.code)) throw e; raw = null; }
     if (extraCaution) motif = {...(motif || {}), caution: true};
   }
-  const rules = () => onlyAttached(ruleSteps(goal), depts, attached);
+  // 빠른 시작이 아닌 계획(낱말 규칙 · 부서를 비워 둔 AI 단계)은 목표에 적힌 부서를 따른다(2회차 GA12)
+  const named = template ? [] : namedDepartments(goal, depts);
+  const rules = () => assignNamedDepts(onlyAttached(ruleSteps(goal), depts, attached, compartment), named, attached);
   if (!raw) raw = rules();
+  else if (source === 'ai') raw = assignNamedDepts(raw, named, attached);
   if (!raw.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_STEPS'});
   let steps;
-  try { steps = buildPlan(raw, {departments: depts, attached, motif}); }
+  try { steps = buildPlan(raw, {departments: depts, attached, motif, compartment}); }
   catch (e) {
-    // AI 계획의 모양이 틀리거나 붙은 부서가 없으면 낱말 규칙 계획으로 회수한다. 표에 없는 행동(CHIEF_ACTION_NOT_ALLOWED) 등 명시적 차단은 그대로 올린다
-    if (source !== 'ai' || e?.code !== 'CHIEF_PLAN_INVALID') throw e;
+    // AI 계획의 모양이 틀리거나 붙은 부서가 없으면 낱말 규칙 계획으로 회수한다. 표에 없는 행동(CHIEF_ACTION_NOT_ALLOWED) 등 명시적 차단은 그대로 올린다.
+    // 이 칸에 없는 부서를 적은 계획(GA8)과 같은 부서의 시안 만들기 · 고르기 동시 계획(GA13)은 낱말 규칙으로 돌려 통과시키지 않는다
+    // AI가 고른 부서에 그 기능이 붙어 있지 않은 계획(NOT_ATTACHED)도 다른 부서의 계획으로 바꾸지 않는다(GA4)
+    if (source !== 'ai' || e?.code !== 'CHIEF_PLAN_INVALID' || e?.explicitDepartmentMismatch === true || e?.reason === 'SELECT_WITH_GENERATE' || e?.reason === 'NOT_ATTACHED') throw e;
     const back = rules();
     if (!back.length) throw e;
     raw = back; source = 'rules';
-    steps = buildPlan(raw, {departments: depts, attached, motif});
+    steps = buildPlan(raw, {departments: depts, attached, motif, compartment});
   }
   return {steps, source, guidance, caution: motif?.caution === true, templateComplete: template ? templateComplete === true && steps.length === TEMPLATES[template].steps.length : null};
 }
 
-module.exports = {CAPABILITIES, LABELS, CHIEF_ACTION_TABLE, IRREVERSIBLE_ALLOWED, SENSITIVITY, TEMPLATES, TEMPLATE_IDS, MANUAL_GUIDE, ruleOf, rankOf, higher,
+module.exports = {CAPABILITIES, LABELS, CHIEF_ACTION_TABLE, IRREVERSIBLE_ALLOWED, SENSITIVITY, TEMPLATES, TEMPLATE_IDS, BENCHMARK_TEMPLATES, SELECT_RULE, MANUAL_GUIDE, ruleOf, rankOf, higher,
   checkGoal, maskGoal, motifDomain, absolutePathsIn, readMotif, prohibitionRules, prohibited, cleanArgs, argsDigestOf, checkDag, dependentsOf, normalizeStep,
-  applyMotif, buildPlan, makePlan, ruleSteps, attachedTo, pickDept, filterDepartmentsByCompartment, outOfScopeGoal};
+  applyMotif, buildPlan, makePlan, ruleSteps, attachedTo, pickDept, filterDepartmentsByCompartment, outOfScopeGoal, ruleAllowedIn, capabilityAllowedIn};

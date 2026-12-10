@@ -216,8 +216,11 @@ test('장면: 작업 영역 개인 공간 · 회사 공간, 빠른 시작 3종(�
   const sc = buildChiefScene({ compartment: 'personal', snapshot: SNAP() });
   assert.deepEqual(sc.compartments.map(c => [c.id, c.label, c.on]), [['personal', '개인 공간', true], ['company', '회사 공간', false]]);
   assert.equal(buildChiefScene({ compartment: 'shared', snapshot: SNAP() }).compartment, 'company');
-  assert.deepEqual(sc.quick.map(q => [q.id, q.label]), [['ch-morning-triage', '아침 점검'], ['ch-inquiry-draft', '문의 답장 초안'], ['ch-research-brief', '경쟁사와 공모전 조사']]);
-  assert.deepEqual(P.TEMPLATE_IDS.map(id => P.TEMPLATES[id].label), sc.quick.map(q => q.label), '본체 빠른 시작 이름과 같다');
+  assert.deepEqual(sc.quick.map(q => [q.id, q.label]), [['ch-morning-triage', '아침 점검'], ['ch-inquiry-draft', '문의 답장 초안'], ['ch-research-brief', '경쟁사와 공모전 조사'],
+    ['ch-brand-homepage', '브랜딩과 홈페이지 초안']]);
+  const company = buildChiefScene({ compartment: 'company', snapshot: SNAP() });
+  assert.deepEqual(company.quick, sc.quick, '두 공간의 빠른 시작은 같다');
+  assert.deepEqual(P.TEMPLATE_IDS.map(id => P.TEMPLATES[id].label), company.quick.map(q => q.label), '본체 빠른 시작 이름과 같다');
   assert.deepEqual(['일상·취향', '업무·강점', '민감', undefined, '다른 값'].map(sensitivityLabel), ['일상과 취향', '업무와 강점', '민감 자료', '민감 자료', '민감 자료']);
   assert.equal(sc.aggregates, '최근 14일 방문 4회, 완료 2건');
   assert.deepEqual([CHIEF_TEXT.acknowledge, CHIEF_TEXT.exportLabel, CHIEF_TEXT.waiting, CHIEF_TEXT.interrupted], ['결과 확인 완료', '성능 측정 초안 저장', '결과 기다리는 중', '중단됨']);
@@ -254,7 +257,8 @@ function fakeApi(active, extra = {}) {
   api.count = name => calls.filter(c => c[0] === name).length;
   return api;
 }
-async function mount(t, api) {
+/* navResult: 본체 화면이 방을 실제로 열었는지(orb-face의 chief-navigate 답). 기본은 열었다(true) */
+async function mount(t, api, { navResult = true } = {}) {
   const { window, document } = createMiniWindow();
   const opener = document.createElement('button');
   opener.textContent = '솔리오 치프 열기';
@@ -263,7 +267,7 @@ async function mount(t, api) {
   opener.focus();
   const navs = [];
   let closed = 0;
-  const room = mountSolioChief({ doc: document, api, host, onClose: () => { closed++; }, onNavigateFeature: x => navs.push(x) });
+  const room = mountSolioChief({ doc: document, api, host, onClose: () => { closed++; }, onNavigateFeature: x => { navs.push(x); return navResult; } });
   assert.equal(room.open(), true);
   await flush();
   t.after(() => room.dispose());
@@ -280,7 +284,7 @@ test('DOM: 열 때 방 진입(enter_room)으로 부르고, 빈 상태에 목표 
   assert.ok(m.host.querySelector('.sc.sc-room'));
   assert.ok(m.host.querySelector('textarea.sc-goal'));
   for (const label of ['솔리오 치프', '개인 공간', '회사 공간', '아침 점검', '문의 답장 초안', '경쟁사와 공모전 조사', '계획 만들기', '최근 14일 방문 4회, 완료 2건', '기록 지우기']) assert.ok(m.text().includes(label), label);
-  assert.deepEqual([...m.host.querySelectorAll('.sc-quick .sc-jelly')].map(b => b.textContent), ['아침 점검', '문의 답장 초안', '경쟁사와 공모전 조사']);
+  assert.deepEqual([...m.host.querySelectorAll('.sc-quick .sc-jelly')].map(b => b.textContent), ['아침 점검', '문의 답장 초안', '경쟁사와 공모전 조사', '브랜딩과 홈페이지 초안']);
   clean(m.text(), 'empty DOM');
   // 빠른 시작은 그 빠른 시작 하나로 계획한다
   m.byText('아침 점검').click();
@@ -788,4 +792,223 @@ test('DOM: 개인 공간으로 바꾸면 그 공간의 확인 열쇠로 기록�
   await flush();
   const w = api.calls.find(c => c[0] === 'wipe')[1];
   assert.deepEqual([w.compartment, w.confirmToken], ['personal', 'ct-personal']);
+});
+
+/* ════════════ 2단계(2A): 빠른 시작 · 방 이동 · 새 오류 문구 ════════════ */
+
+test('2단계 문구: 빠른 시작 4종(앞 3종은 그대로), 새 단계 오류 문구가 확정 문구이고 금지어가 0건이다', () => {
+  assert.deepEqual(CHIEF_QUICK_STARTS.map(q => q.id), [...P.TEMPLATE_IDS], '본체 빠른 시작과 같은 차례');
+  assert.deepEqual(CHIEF_QUICK_STARTS.map(q => [q.id, q.label]), [['ch-morning-triage', '아침 점검'], ['ch-inquiry-draft', '문의 답장 초안'], ['ch-research-brief', '경쟁사와 공모전 조사'],
+    ['ch-brand-homepage', '브랜딩과 홈페이지 초안']]);
+  for (const q of CHIEF_QUICK_STARTS) assert.equal(q.label, P.TEMPLATES[q.id].label, q.id);
+  assert.deepEqual(Object.keys(CHIEF_FEATURE_LABEL).sort(), [...P.CAPABILITIES].sort(), '아이디어 정리 · 오늘 일감은 2B로 미뤘다');
+  for (const cap of P.CAPABILITIES) assert.equal(CHIEF_FEATURE_LABEL[cap], P.LABELS[cap], cap);
+  const NEW = {
+    ABOUT_EMPTY: '소개 내용이 비어 있습니다. 해당 방에서 기본 소개를 먼저 적어 주세요.',
+    NO_REFERENCES: '고른 참고 자료가 없습니다. 홈페이지 제작 방에서 참고 자료를 먼저 골라 주세요.',
+    NO_DRAFT: '다듬을 초안이 없습니다. 홈페이지 초안을 먼저 만들어 주세요.',
+    CATALOG_OFFLINE: '참고 템플릿 목록을 아직 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+    NOT_ALLOWED: '권한이 없거나 맡을 부서가 없어 진행하지 않았습니다.',
+  };
+  for (const [code, text] of Object.entries(NEW)) { assert.equal(CHIEF_STEP_ERROR[code], text, code); assert.equal(stepErrorSay(code, 'homepage', 'draft'), text); clean(text, code); }
+  for (const code of ['SESSION_BUSY', 'SESSION_REPLACED']) assert.ok(!Object.hasOwn(CHIEF_STEP_ERROR, code), code);
+  for (const text of CHIEF_QUICK_STARTS.map(q => q.label)) { clean(text, 'label'); assert.doesNotMatch(text, CHIEF_BANNED); }
+  // 본체가 2단계 단계에서 만드는 글(단계 이름 · 요약 · 다음 할 일)도 0건이다
+  for (const [cap, byMethod] of Object.entries(P.CHIEF_ACTION_TABLE)) for (const [method, byAction] of Object.entries(byMethod)) for (const [action, r] of Object.entries(byAction)) {
+    clean(r.title, cap + ':' + action);
+    clean(R.summarize({capability: cap, action: method === 'snapshot' ? null : action}, {read: {options: [1, 2]}}), cap + ':' + action + ' 요약');
+  }
+  clean(R.briefOf({steps: [{capability: 'branding', departmentId: 'dmkt01', status: 'completed', result: {summary: '브랜딩 시안 2건을 만들었습니다'}},
+    {capability: 'homepage', departmentId: 'dplan01', status: 'completed', result: {summary: '홈페이지 초안을 만들었습니다'}}]}).checklist.join(' '), '다음 할 일');
+});
+
+test('2단계 장면 · DOM: 브랜딩 · 홈페이지 결과물은 부서와 함께 방 이동을 부른다', async t => {
+  const brief = { conclusion: '2단계를 모두 마쳤습니다.', artifacts: [{ capability: 'branding', departmentId: 'dmkt01', label: '브랜딩 시안' }, { capability: 'homepage', departmentId: 'dplan01', label: '홈페이지 제작' }], checklist: [] };
+  const done = run('completed', [step({ capability: 'branding', departmentId: 'dmkt01', title: '브랜딩 시안 확인', status: 'completed', summary: '브랜딩 시안 2건을 만들었습니다' })],
+    { brief, template: 'ch-brand-homepage', canExport: false, completedArtifacts: brief.artifacts });
+  const sc = buildChiefScene({ snapshot: SNAP(), run: done });
+  assert.deepEqual(sc.brief.artifacts.map(a => [a.capability, a.departmentId, a.label]), [['branding', 'dmkt01', '브랜딩 시안 방 열기'], ['homepage', 'dplan01', '홈페이지 제작 방 열기']]);
+  assert.equal(sc.canExport, false, '2단계 빠른 시작은 성능 측정 초안 대상이 아니다');
+  for (const text of sceneTexts(sc)) clean(text, 'scene');
+  const m = await mount(t, fakeApi(done));
+  assert.equal(m.byText('성능 측정 초안 저장'), null);
+  m.byText('브랜딩 시안 방 열기').click();
+  await flush();
+  assert.deepEqual(m.navs, [{ capability: 'branding', departmentId: 'dmkt01' }]);
+  const m2 = await mount(t, fakeApi(done));
+  m2.byText('홈페이지 제작 방 열기').click();
+  await flush();
+  assert.deepEqual(m2.navs, [{ capability: 'homepage', departmentId: 'dplan01' }]);
+});
+
+test('2단계 방 이동 실패: 본체 화면이 방을 열지 못했다고 답하면 열람으로 세지 않고 창도 닫지 않는다(참일 때만 센다)', async t => {
+  const brief = { conclusion: '1단계를 모두 마쳤습니다.', artifacts: [{ capability: 'homepage', departmentId: 'dplan01', label: '홈페이지 제작' }], checklist: [] };
+  const done = run('completed', [step({ capability: 'homepage', departmentId: 'dplan01', title: '홈페이지 초안 확인', status: 'completed', summary: '홈페이지 초안을 만들었습니다' })],
+    { brief, template: null, canExport: false, completedArtifacts: brief.artifacts });
+  for (const navResult of [false, null, 1, 'yes']) {
+    const a = fakeApi(done);
+    const m = await mount(t, a, { navResult });
+    m.byText('홈페이지 제작 방 열기').click();
+    await flush();
+    assert.equal(m.navs.length, 1, String(navResult));
+    assert.equal(a.calls.some(c => c[0] === 'recordReviewMetrics' && c[1].event === 'opened_artifact'), false, '열지 못한 방은 열람으로 세지 않는다: ' + navResult);
+    assert.equal(m.room.isOpen(), true, '창을 닫지 않는다: ' + navResult);
+  }
+  const ok = fakeApi(done);
+  const m = await mount(t, ok, { navResult: true });
+  m.byText('홈페이지 제작 방 열기').click();
+  await flush();
+  assert.equal(ok.calls.filter(c => c[0] === 'recordReviewMetrics' && c[1].event === 'opened_artifact').length, 1, '실제로 열었을 때만 센다');
+  assert.equal(m.room.isOpen(), false);
+});
+
+test('2단계 방 이동: orb-face의 chief-navigate는 전용 도우미(openChiefFeature)로 가고, 공용 허브 office-feature 분기는 원래 코드 그대로다', () => {
+  const src = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
+  const at = src.indexOf("case 'chief-navigate'");
+  assert.ok(at > 0);
+  const body = src.slice(at, src.indexOf("case 'todo-act'", at));
+  assert.match(body, /if \(!\/\^\[a-z\]\[a-z0-9-\]\{1,31\}\$\/\.test\(cap\) \|\| !dept\) return false;/);
+  assert.doesNotMatch(body, /idea-thinking|'todo'|openIdea|compartment/, '회원 단위 기능 분기는 2B로 미뤘다');
+  assert.match(body, /return openChiefFeature\(cap, dept\);/);
+  assert.doesNotMatch(body, /oneclickRun|talkShut|closeChief/, '공용 허브 경로를 타지 않고 창 닫기는 도우미가 방을 연 뒤에만 한다');
+  // 도우미: 사전 확인 → 사무실 방(strict) → 그 부서 그대로(strictDept) 연 뒤에만 창 닫기
+  const fn = src.slice(src.indexOf('function openChiefFeature(cap, dept) {'), src.indexOf('async function communityOpenOffice'));
+  const order = ['if (!office.canOpenFeature(cap, dept)) return false;', "if (!roomGo('office', { keepFocus: true, strict: true })) return false;",
+    'if (office.openFeature(cap, dept, { strictDept: true }) !== true) { render(); return false; }', 'talkShut();', 'view.closeChief?.();', 'return true;'].map(x => fn.indexOf(x));
+  assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), '순서: ' + order.join(','));
+  assert.doesNotMatch(fn, /openAdd|oneclickRun/);
+  // 공용 허브 분기는 strict를 모르고 원래대로 참을 돌려준다(기존 허브 호출 무회귀)
+  const oc = src.slice(src.indexOf("case 'office-feature': case 'office-idea': {"), src.indexOf('default: return false;', src.indexOf("case 'office-feature': case 'office-idea': {")));
+  assert.doesNotMatch(oc, /strict/);
+  assert.match(oc, /if \(!roomGo\('office', \{ keepFocus: true \}\)\) return false;/);
+  assert.match(oc, /if \(!ok\) render\(\);\s*return true;\s*\}/);
+});
+
+/* ── 치프 창 + 실제 본체 화면 컨트롤러(orb-face) 통합: chief-navigate의 성공 · 실패 경로 ── */
+const CHIEF_ACCOUNT = '30000000-0000-4000-8000-000000000009';
+const settleFace = async (n = 24) => { for (let i = 0; i < n; i++) { await new Promise(r => setImmediate(r)); if (i % 3 === 2) await new Promise(r => setTimeout(r, 2)); } };
+function faceView() {
+  const view = {
+    root: { dataset: {} }, scenes: [], log: [], chief: null,
+    render(scene) { view.scenes.push(scene); },
+    intro: () => Promise.resolve(), hurryIntro() {}, move: () => Promise.resolve(), dive: () => Promise.resolve(), arrive: () => Promise.resolve(),
+    getInviteValue: () => '', setInviteValue() {}, isHidden: () => false, prefersReducedMotion: () => false, emitState() {}, dispose() {},
+    openPalette: () => true, toggleTheme: () => true, openCommunity: () => true, closeCommunity: () => false, communityOpen: () => false,
+    openMotif: () => true, closeMotif() {}, openBooks: () => true, closeBooks() {}, openExport: () => true, closeExport() {}, closeFeedback() {},
+    openChief() { view.log.push('chief'); return true; },
+    closeChief() { view.log.push('chief-close'); view.chief?.close(); },
+    last: () => view.scenes.at(-1),
+  };
+  return view;
+}
+async function chiefFace(t, departments) {
+  const { officeState } = await import('../renderer/office-model.mjs');
+  const { createOrbFaceController } = await import('../renderer/orb-face.mjs');
+  const board = () => ({ ok: true, available: true, state: officeState(), departments, assignments: {}, settings: { view: 'tilted', manualCap: null },
+    roots: { claude: [], codex: [], added: [] }, pc: { cores: 8, totalMemGb: 16, freeMemGb: 8, cpuPercent: 10 }, hooks: { on: false, available: false }, readAt: Date.now(), tasking: { tasks: [] } });
+  const prefs = { reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: 1, featureTutorialsSeen: ['office', 'contests', 'workflows', 'export', 'chief'], customMenu: null, updatedAt: 5 };
+  const view = faceView();
+  const storage = (() => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
+  const options = {
+    initialState: { status: 'restoring' },
+    onSignIn() {}, onSignUp() {}, onCancelSignIn() {}, onRetry() {}, onSwitchAccount() {}, onEnterDefault() {}, onSelectWorkspace() {}, onRetryWorkspace() {},
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onInvite() {}, onCancelInvite() {}, onOpenSpace: dest => ({ ok: true, destination: dest }), onOpenLegacy() {}, onSignOut() {},
+    office: { snapshot: async () => board(), watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {},
+      ideaSnapshot: async () => ({ ok: true, phase: 'idle', active: false }), ideaStart: async () => ({ ok: true }), ideaCancel: async () => ({ ok: true }), ideaResume: async () => ({ ok: true }) },
+    solioPrefs: { snapshot: async () => ({ ok: true, preferences: structuredClone(prefs) }), update: async () => ({ ok: true, preferences: structuredClone(prefs) }),
+      completeTutorial: async () => ({ ok: true, preferences: structuredClone(prefs) }), markFeatureSeen: async () => ({ ok: true, preferences: structuredClone(prefs) }),
+      resetTutorials: async () => ({ ok: true, preferences: structuredClone(prefs) }), onChanged: () => () => {} },
+    solioChief: { snapshot: async () => ({ ok: true }) },
+  };
+  const env = { storage, setTimeout: fn => setTimeout(fn, 0), clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} };
+  const face = createOrbFaceController({ view, options, env });
+  t.after(() => face.dispose());
+  await settleFace();
+  face.setState({ status: 'signed-in', accountKey: CHIEF_ACCOUNT, generation: 1 });
+  await settleFace();
+  const room = () => view.last().room;
+  // 치프 창은 허브(점검실)에서 연다. 뒤 화면은 점검실이다
+  assert.equal(room().prog, 'oneclick');
+  assert.equal(face.handle('room-go', 'chief'), true);
+  await settleFace();
+  return { face, view, room };
+}
+/* 완료된 결과 한 장(부서 · 기능 방 열기 단추)을 치프 창에 띄우고, 단추를 실제 컨트롤러의 chief-navigate에 잇는다 */
+async function chiefWithFace(t, departments, artifact) {
+  const f = await chiefFace(t, departments);
+  const brief = { conclusion: '1단계를 모두 마쳤습니다.', artifacts: [artifact], checklist: [] };
+  const done = run('completed', [step({ capability: artifact.capability, departmentId: artifact.departmentId, title: '결과 확인', status: 'completed', summary: '결과를 만들었습니다' })],
+    { brief, template: null, canExport: false, completedArtifacts: brief.artifacts });
+  const api = fakeApi(done);
+  const { document } = createMiniWindow();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const navs = [];
+  let closed = 0;
+  const chief = mountSolioChief({ doc: document, api, host, onClose: () => { closed++; }, onNavigateFeature: x => { const r = f.face.handle('chief-navigate', x); navs.push([x, r]); return r; } });
+  f.view.chief = chief;
+  assert.equal(chief.open(), true);
+  await flush();
+  t.after(() => chief.dispose());
+  const opened = () => api.calls.filter(c => c[0] === 'recordReviewMetrics' && c[1].event === 'opened_artifact').length;
+  const click = async label => { [...host.querySelectorAll('button')].find(b => b.textContent === label).click(); await flush(); await settleFace(6); };
+  return { ...f, chief, api, navs, opened, click, closed: () => closed, text: () => host.textContent };
+}
+const TWO_DEPTS = [{ id: 'ddev', name: '개발부', folder: 'C:\\qa\\dev' }, { id: 'dplan', name: '기획부', folder: 'C:\\qa\\plan' }];
+
+test('방 이동 회귀 1: 없는 부서 id면 거짓이고, 뒤 화면 · 방 전환 없이 치프 창을 그대로 두며 열람 0건 · 실패 안내를 보인다(다른 부서로 돌려 열지 않는다)', async t => {
+  const m = await chiefWithFace(t, TWO_DEPTS, { capability: 'contests', departmentId: 'dgone', label: '공모전 조사관' });
+  const before = m.room();
+  await m.click('공모전 조사관 방 열기');
+  assert.deepEqual(m.navs.map(([x, r]) => [x.departmentId, r]), [['dgone', false]]);
+  const after = m.room();
+  assert.deepEqual([after.prog, after.office?.feature ?? null], [before.prog, before.office?.feature ?? null], '뒤 화면은 점검실 그대로이고 기능 방도 열리지 않는다');
+  assert.equal(after.prog, 'oneclick');
+  assert.equal(m.view.log.includes('chief-close'), false, '치프 창을 닫으라고 하지 않는다');
+  assert.equal(m.chief.isOpen(), true, '치프 창이 그대로다');
+  assert.equal(m.closed(), 0);
+  assert.equal(m.opened(), 0, '열지 못한 방은 열람으로 세지 않는다');
+  assert.ok(m.text().includes('방을 열지 못했습니다.'), '단추가 반응 없이 끝나지 않고 실패 안내 한 줄을 보인다');
+  assert.ok(m.text().includes('공모전 조사관 방 열기'), '결과 한 장은 그대로라 다시 누를 수 있다');
+});
+
+test('방 이동 회귀 2: 부서가 하나도 없으면 부서 더하기 칸을 열지 않고 방 전환 없이 거짓이다', async t => {
+  const m = await chiefWithFace(t, [], { capability: 'contests', departmentId: 'dplan', label: '공모전 조사관' });
+  await m.click('공모전 조사관 방 열기');
+  assert.deepEqual(m.navs.map(([, r]) => r), [false]);
+  assert.equal(m.room().prog, 'oneclick', '사무실로 옮기지 않는다');
+  // 사무실로 직접 가 보아도 부서 더하기 칸은 열려 있지 않다(openAdd를 부르지 않았다)
+  assert.equal(m.face.handle('room-go', 'office'), true);
+  await settleFace();
+  assert.equal(m.room().prog, 'office');
+  assert.equal(m.room().office?.chat?.addOpen, false, '부서 더하기 칸이 열리지 않았다');
+  assert.equal(m.view.log.includes('chief-close'), false);
+  assert.equal(m.opened(), 0);
+  assert.ok(m.text().includes('방을 열지 못했습니다.'));
+});
+
+test('방 이동 회귀 3: 있는 부서 · 기능이면 그 부서의 기능 방을 열고 치프 창을 한 번 닫으며 열람을 1건 센다', async t => {
+  const m = await chiefWithFace(t, TWO_DEPTS, { capability: 'contests', departmentId: 'dplan', label: '공모전 조사관' });
+  await m.click('공모전 조사관 방 열기');
+  assert.deepEqual(m.navs.map(([x, r]) => [x.capability, x.departmentId, r]), [['contests', 'dplan', true]]);
+  const r = m.room();
+  assert.deepEqual([r.prog, r.office?.feature?.kind], ['office', 'contests']);
+  assert.equal(r.office?.feature?.departmentId, 'dplan', '요청한 부서 그대로 연다');
+  assert.equal(m.view.log.filter(x => x === 'chief-close').length, 1, '치프 창 닫기는 한 번');
+  assert.equal(m.chief.isOpen(), false);
+  assert.equal(m.closed(), 1, '창 닫힘(onClose)도 한 번이다(뷰의 안전망 close는 무해하게 통과)');
+  assert.equal(m.opened(), 1);
+});
+
+test('방 이동 회귀 4: strict 없는 공용 허브 office-feature는 원래대로 없는 부서면 첫 부서로, 부서가 없으면 부서 더하기 칸을 열고 참이다', async t => {
+  const a = await chiefFace(t, TWO_DEPTS);
+  assert.equal(a.face.handle('oneclick-run', { kind: 'office-feature', feature: 'contests', deptId: 'dgone' }), true);
+  await settleFace();
+  assert.deepEqual([a.room().prog, a.room().office?.feature?.kind, a.room().office?.feature?.departmentId], ['office', 'contests', 'ddev'], '없는 부서면 첫 부서로 연다(기존 동작)');
+  const b = await chiefFace(t, []);
+  assert.equal(b.face.handle('oneclick-run', { kind: 'office-feature', feature: 'contests', deptId: 'dplan' }), true, '부서가 없어도 참(기존 동작)');
+  await settleFace();
+  assert.equal(b.room().prog, 'office');
+  assert.equal(b.room().office?.chat?.addOpen, true, '부서 더하기 칸을 연다(기존 동작)');
 });

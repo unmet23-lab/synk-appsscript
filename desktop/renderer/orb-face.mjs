@@ -1854,6 +1854,17 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       default: return false;
     }
   }
+  /* 솔리오 치프의 결과물 방 이동 전용 경로(공용 oneclickRun 'office-feature'는 건드리지 않는다):
+     1) 요청한 바로 그 부서에 그 기능 방을 열 수 있는지 먼저 본다. 못 열면 방 전환 · 부서 더하기 칸 · 창 닫기 없이 거짓이다
+     2) 사무실 방으로 다른 방에 돌리지 않고(strict) 옮긴 뒤, 그 부서(strictDept)의 기능 방이 실제로 열렸을 때만 치프 창을 닫고 참이다 */
+  function openChiefFeature(cap, dept) {
+    if (!office.canOpenFeature(cap, dept)) return false;
+    if (!roomGo('office', { keepFocus: true, strict: true })) return false;
+    if (office.openFeature(cap, dept, { strictDept: true }) !== true) { render(); return false; }
+    talkShut();
+    view.closeChief?.();
+    return true;
+  }
   /* 커뮤니티에서 사무실(규칙 확인 · 부서 만들기)로 넘어가는 전용 비동기 경로:
      1) stillValid 함수를 필수로 받고 위치 서명 + navSeq + 계정을 앞뒤로 대조한다.
      2) 사무실 판이 준비되지 않았거나 정기 읽기가 진행 중이면 공용 syncRead('office', { again: true, force: true })로 앞선 읽기를 끊고 최신 판을 받아 반영한다.
@@ -4691,9 +4702,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         const cap = payload && typeof payload.capability === 'string' ? payload.capability : '';
         const dept = payload && typeof payload.departmentId === 'string' ? payload.departmentId : '';
         if (!/^[a-z][a-z0-9-]{1,31}$/.test(cap) || !dept) return false;
-        talkShut();
-        view.closeChief?.();
-        return oneclickRun({ kind: 'office-feature', feature: cap, deptId: dept });
+        // 방을 실제로 연 뒤에만 치프 창을 닫는다. 못 열었으면 뒤 화면과 창을 그대로 두고 거짓을 돌려준다(치프 화면은 열었을 때만 열람으로 센다: GA6 · 카본 A2)
+        return openChiefFeature(cap, dept);
       }
       case 'todo-act': return todoAct(typeof payload === 'string' ? payload : '');
       case 'todo-skip': return todoSkip();

@@ -331,12 +331,22 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
       case 'ack': if (st.run) await call('acknowledgeOutcome', { runId: st.run.runId }); return;
       case 'nav': {
         const [capability, departmentId] = String(arg).split('|');
-        if (st.run && st.run.status === 'completed') {
-          if (!openedAt.has(st.run.runId)) openedAt.set(st.run.runId, Date.now());
-          void safeCall(api, 'recordReviewMetrics', { compartment: st.compartment, requestId: rid(), runId: st.run.runId, event: 'opened_artifact' });
+        // 창을 닫으면 지금 상태를 비우므로 실행 번호와 칸을 먼저 잡아 둔다
+        const doneRun = st.run && st.run.status === 'completed' ? st.run.runId : null;
+        const comp = st.compartment;
+        let ok = false;
+        try { ok = onNavigateFeature({ capability, departmentId }) === true; } catch { ok = false; }
+        // 방을 실제로 열었을 때만 열람으로 세고 창을 닫는다. 못 열었으면 창을 그대로 두고 한 줄로 알린다(단추가 반응 없이 끝나지 않게)
+        if (!ok) {
+          if (openFlag) { st.notice = ''; st.error = '방을 열지 못했습니다. 사무실에서 부서가 그대로 있는지 확인해 주세요.'; paint(); }
+          return;
         }
+        if (doneRun) {
+          if (!openedAt.has(doneRun)) openedAt.set(doneRun, Date.now());
+          void safeCall(api, 'recordReviewMetrics', { compartment: comp, requestId: rid(), runId: doneRun, event: 'opened_artifact' });
+        }
+        // 호스트(onNavigateFeature)가 창을 닫지 않는 경우를 위한 안전망(이미 닫혔으면 openFlag로 무해하게 통과)
         close();
-        onNavigateFeature({ capability, departmentId });
         return;
       }
       // 그대로 쓰기는 고치지 않고 쓴 것이라 사람 수정 시간은 0분이다(읽은 시간이나 누른 시각은 세지 않는다)

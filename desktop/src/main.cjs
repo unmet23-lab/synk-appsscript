@@ -797,7 +797,9 @@ const solioChiefFail=code=>Object.assign(new Error(code),{code});
 const SOLIO_CHIEF_NA={ok:false,code:'NOT_AVAILABLE'};
 // 칸에 속한 부서만. 사무실 부서는 회사 공간 것이고, 개인 공간에는 개인 공간으로 표시한 부서만 준다
 async function solioChiefDepts(a,compartment){const s=await (await office()).snapshot(a);const list=s?.available&&Array.isArray(s.departments)?s.departments:[];if(compartment==='personal')return list.filter(d=>d?.compartment==='personal');if(compartment==='company')return list.filter(d=>d?.compartment!=='personal');return [];}
-const solioChiefDeptOk=async(a,departmentId,compartment)=>{try{return (await solioChiefDepts(a,compartment)).some(d=>d?.id===departmentId);}catch{return false;}};
+// 그 칸의 최신 부서 객체(없거나 조회 실패면 null). act 직전 금지 사항도 이 최신 객체로 다시 본다
+const solioChiefDept=async(a,departmentId,compartment)=>{try{return (await solioChiefDepts(a,compartment)).find(d=>d?.id===departmentId)??null;}catch{return null;}};
+const solioChiefDeptOk=async(a,departmentId,compartment)=>!!await solioChiefDept(a,departmentId,compartment);
 // 계획 · 초안 검수 차례: 손님 PC의 로컬 CLI로 도구 없는 구조화 답 한 번. 회원 · 칸별 일회용 빈 폴더에서, 허용 목록의 환경변수만 건넨다.
 // prompt는 글자이거나 고른 CLI(provider)를 받아 글자를 돌려주는 함수다(그 CLI에 동의한 개인화만 넣을 때)
 async function solioChiefSchemaTurn({account,nodeId,prompt,schema,compartment,timeoutMs=45000}){
@@ -837,9 +839,10 @@ async function solioChiefSchemaTurn({account,nodeId,prompt,schema,compartment,ti
   }finally{clearTimeout(timer);await fs.promises.rm(cwd,{recursive:true,force:true}).catch(()=>{});}
 }
 // strict 구조화 답(OpenAI strict · Claude --json-schema)이 함께 받도록 args의 열쇠를 모두 적고 모두 필수로 두되 null을 허용한다(null 열쇠는 계획기에 넘기기 전에 뺀다)
-const SOLIO_CHIEF_ARG_KEYS=['channel','source','provider','requestId','draftId','to','rootId','paths','checks','pageId','sender','subject','incomingText'];
+const SOLIO_CHIEF_ARG_KEYS=['channel','source','provider','requestId','draftId','to','rootId','paths','checks','pageId','sender','subject','incomingText',
+  'brandName','work','target','audienceMood','avoidColors','readId','optionId','siteType','goal','pagesNote','instruction','proceedWithoutReferences'];
 const SOLIO_CHIEF_ARGS_SCHEMA={type:'object',additionalProperties:false,required:SOLIO_CHIEF_ARG_KEYS,
-  properties:Object.fromEntries(SOLIO_CHIEF_ARG_KEYS.map(k=>[k,['paths','checks'].includes(k)?{type:['array','null'],items:{type:'string'}}:{type:['string','null']}]))};
+  properties:Object.fromEntries(SOLIO_CHIEF_ARG_KEYS.map(k=>[k,['paths','checks'].includes(k)?{type:['array','null'],items:{type:'string'}}:k==='proceedWithoutReferences'?{type:['boolean','null']}:{type:['string','null']}]))};
 const SOLIO_CHIEF_PLAN_SCHEMA={type:'object',additionalProperties:false,required:['steps'],properties:{steps:{type:'array',minItems:1,maxItems:5,items:{type:'object',additionalProperties:false,
   required:['stepId','capability','method','action','dependsOn','departmentId','args'],properties:{stepId:{type:'string'},capability:{type:'string'},method:{type:'string',enum:['snapshot','act']},
   action:{type:['string','null']},dependsOn:{type:'array',items:{type:'string'}},departmentId:{type:['string','null']},args:SOLIO_CHIEF_ARGS_SCHEMA}}}}};
@@ -870,6 +873,9 @@ async function solioChiefPlannerTurn(input){
     const userGuidance=typeof policy?.guidance==='string'&&policy.guidance.trim()?require('./solio-chief-planner.cjs').maskGoal(policy.guidance.trim(),1000):'';
     return ['솔리오 치프의 실행 계획을 만듭니다. 아래 기능 표에 있는 조합만 최대 5단계로 고르고, 결제와 충전과 SNS 게시는 넣지 않습니다.',
       '부서 금지 사항(guidance)과 사용자 보고 지침(userGuidance)에 걸리는 일은 넣지 않습니다. 부서를 고를 수 없으면 departmentId는 null로 둡니다. 답장 초안 쓰기(draft-create)는 args에 channel과 incomingText를 꼭 넣습니다.',
+      '같은 부서에서 branding:generate와 branding:select를 한 계획에 함께 넣지 않는다. 새 시안을 만들 때는 generate만 계획하고, select는 이미 만들어진 readId와 optionId를 고를 때만 쓴다.',
+      '각 단계의 args는 capabilities의 actionArgs에 그 행동으로 적힌 키만 채우고, 나머지 키는 모두 null로 둡니다.',
+      '각 행동의 requiredArgs에 적힌 필수 키는 null로 두지 말고 반드시 채웁니다.',
       'JSON만 답합니다.',JSON.stringify({goal:input.taskSummary,compartment:input.compartment,personalization:consent.items,capabilities:input.capabilities,departments:input.departments,guidance:input.guidance,userGuidance,limits:input.limits})].join('\n');
   };
   const r=await solioChiefSchemaTurn({account:input.account,nodeId:'writer',prompt,schema:SOLIO_CHIEF_PLAN_SCHEMA,compartment:input.compartment});
@@ -887,7 +893,9 @@ function solioChief(){return solioChiefService??=require('./solio-chief-host.cjs
   office:{
     snapshot:async(a,input,scope)=>{const f=officeTasks()?.features;if(!f)return SOLIO_CHIEF_NA;if(!await solioChiefDeptOk(a,input?.departmentId,scope?.compartment))return {ok:false,code:'NOT_ALLOWED'};return (await f.snapshot(a,input))??SOLIO_CHIEF_NA;},
     // 하위 act()의 빈 답은 그대로 돌려준다(되돌릴 수 없는 행동의 빈 답은 결과 미확정으로 보존한다)
-    act:async(a,input,current,scope)=>{const f=officeTasks()?.features;if(!f||typeof f.act!=='function')return SOLIO_CHIEF_NA;if(!await solioChiefDeptOk(a,input?.departmentId,scope?.compartment))return {ok:false,code:'NOT_ALLOWED'};
+    act:async(a,input,current,scope)=>{const f=officeTasks()?.features;if(!f||typeof f.act!=='function')return SOLIO_CHIEF_NA;const dept=await solioChiefDept(a,input?.departmentId,scope?.compartment);if(!dept)return {ok:false,code:'NOT_ALLOWED'};
+      // 계획 뒤에 부서 금지 사항이 더해졌으면 방금 읽은 최신 부서로 다시 막는다
+      if(require('./solio-chief-planner.cjs').prohibited(dept,input?.feature??input?.capability,input?.action))return {ok:false,code:'CHIEF_DEPARTMENT_PROHIBITED'};
       // 부서 조회를 기다리는 동안 로그아웃 · 계정 전환 · 지우기가 있었으면 act()에 들어가지 않는다
       if(typeof current==='function'&&!current())return {ok:false,code:'AUTH_CHANGED'};return await f.act(a,input,current);}},
   departments:(a,compartment)=>solioChiefDepts(a,compartment),

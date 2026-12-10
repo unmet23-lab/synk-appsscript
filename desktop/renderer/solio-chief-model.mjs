@@ -88,6 +88,7 @@ export const CHIEF_QUICK_STARTS = Object.freeze([
   Object.freeze({ id: 'ch-morning-triage', label: '아침 점검' }),
   Object.freeze({ id: 'ch-inquiry-draft', label: '문의 답장 초안' }),
   Object.freeze({ id: 'ch-research-brief', label: '경쟁사와 공모전 조사' }),
+  Object.freeze({ id: 'ch-brand-homepage', label: '브랜딩과 홈페이지 초안' }),
 ]);
 export const CHIEF_SENSITIVITY_LABEL = Object.freeze({ '일상·취향': CHIEF_TEXT.sensitivityDaily, '업무·강점': CHIEF_TEXT.sensitivityWork, '민감': CHIEF_TEXT.sensitivityPrivate });
 export const sensitivityLabel = s => CHIEF_SENSITIVITY_LABEL[s] || CHIEF_TEXT.sensitivityPrivate;
@@ -149,6 +150,11 @@ export const CHIEF_STEP_ERROR = Object.freeze({
   ORIGIN_BOUNDARY_VIOLATION: CHIEF_CODE_TEXT.ORIGIN_BOUNDARY_VIOLATION,
   CHIEF_WIPED: CHIEF_CODE_TEXT.CHIEF_WIPED,
   MOTIF_BLOCKED_HIGH_RISK: CHIEF_CODE_TEXT.MOTIF_BLOCKED_HIGH_RISK,
+  ABOUT_EMPTY: '소개 내용이 비어 있습니다. 해당 방에서 기본 소개를 먼저 적어 주세요.',
+  NO_REFERENCES: '고른 참고 자료가 없습니다. 홈페이지 제작 방에서 참고 자료를 먼저 골라 주세요.',
+  NO_DRAFT: '다듬을 초안이 없습니다. 홈페이지 초안을 먼저 만들어 주세요.',
+  CATALOG_OFFLINE: '참고 템플릿 목록을 아직 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  NOT_ALLOWED: '권한이 없거나 맡을 부서가 없어 진행하지 않았습니다.',
 });
 export function chiefCodeSay(res) {
   if (!res || res.ok === true) return '';
