@@ -13,7 +13,7 @@ import type { SceneKind } from './plan';
 export const SAFE = { left: 72, right: 908, top: 150, bottom: 1580 };
 export const CX = (SAFE.left + SAFE.right) / 2;
 export const COL = SAFE.right - SAFE.left;
-// 색 — 순수 흑 ↔ 에디토리얼 종이, 글은 순백 · 순흑 단색, 포인트 #E11D48는 시간(진행 줄 · 3초 막대) 한 역할만
+// 색 — 순수 흑 ↔ 에디토리얼 종이, 글은 순백 · 순흑 단색, 포인트 #E11D48는 시간(진행 줄 · 3초 막대)과 생일한국이름 예시 칸 표시에만
 export const INK = '#0A0A0A';
 export const PAPER = '#FAF8F4';
 export const WHITE = '#FFFFFF';
@@ -42,12 +42,45 @@ export const TOTAL = Math.round(cursor * 100) / 100;
 export const TOTAL_FRAMES = fr(TOTAL);
 export const sceneOf = (kind: SceneKind) => SCENES.find((s) => s.kind === kind) ?? null;
 
-// 생일한국이름 — 슬롯 날짜의 달 · 날로 예시 이름(달 글자 + 날 글자)
+// 생일한국이름 표 — monthPairs(두 달 묶음 성 6칸) · dayDigits(끝자리 이름 10칸)가 있으면 그것을, 없으면 옛 months 12칸 · days 31칸을 쓴다
+const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
 const slotMD = (() => {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(CONFIG.slotDate);
   return m ? { month: Number(m[1]), day: Number(m[2]) } : { month: 1, day: 1 };
 })();
-export const EXAMPLE = { ...slotMD, name: `${CONFIG.months[slotMD.month - 1] ?? ''}${CONFIG.days[slotMD.day - 1] ?? ''}` };
+export const MONTH_PAIRS = CONFIG.monthPairs && CONFIG.monthPairs.length ? CONFIG.monthPairs : null;
+export const DAY_DIGITS = CONFIG.dayDigits && CONFIG.dayDigits.length ? CONFIG.dayDigits : null;
+/** 그 달이 든 성 칸 번호 — 칸 이름(01 · 07)의 숫자로 찾고, 못 찾으면 두 달 묶음 차례((월 - 1) % 칸 수) */
+const monthPick = (month: number) => {
+  if (!MONTH_PAIRS) return month - 1;
+  const k = MONTH_PAIRS.findIndex((c) => (c.label.match(/\d+/g) || []).map(Number).indexOf(month) >= 0);
+  return k >= 0 ? k : (month - 1) % MONTH_PAIRS.length;
+};
+/** 그 날의 끝자리 이름 칸 번호 — digit로 찾고, 못 찾으면 (날 - 1) % 칸 수(1 · 2 … 9 · 0 차례) */
+const dayPick = (day: number) => {
+  if (!DAY_DIGITS) return day - 1;
+  const k = DAY_DIGITS.findIndex((c) => c.digit === String(day % 10));
+  return k >= 0 ? k : (day - 1) % DAY_DIGITS.length;
+};
+// 예시 생일 — config.example이 있으면 그 값(읽기 · 뜻까지), 없으면 슬롯 날짜의 달 · 날로 표에서 고른다
+export type ExampleView = { month: number; day: number; family: string; given: string; name: string; familyReading: string; givenReading: string; reading: string; meaning: string; monthPick: number; dayPick: number };
+export const EXAMPLE: ExampleView = (() => {
+  const ex = CONFIG.example;
+  const month = ex ? ex.month : slotMD.month;
+  const day = ex ? ex.day : slotMD.day;
+  const mp = monthPick(month);
+  const dp = dayPick(day);
+  const mc = MONTH_PAIRS ? MONTH_PAIRS[mp] : null;
+  const dc = DAY_DIGITS ? DAY_DIGITS[dp] : null;
+  const family = ex ? ex.surnameKo : mc ? mc.ko : CONFIG.months[month - 1] ?? '';
+  const given = ex ? ex.givenKo : dc ? dc.ko : CONFIG.days[day - 1] ?? '';
+  const familyReading = mc && mc.ko === family ? mc.reading : '';
+  const givenReading = dc && dc.ko === given ? dc.reading : '';
+  const reading = ex ? ex.reading : familyReading && givenReading ? `${familyReading} ${givenReading}` : '';
+  const meaning = ex ? ex.meaning : dc ? dc.meaning : '';
+  return { month, day, family, given, name: `${family}${given}`, familyReading, givenReading, reading, meaning, monthPick: mp, dayPick: dp };
+})();
+export const EXAMPLE_DATE = `${pad(EXAMPLE.month)} · ${pad(EXAMPLE.day)}`;
 
 // 한글 글귀 획 — 한 줄에 다 들어가면 한 줄(낱말 사이 칸 넓힘), 아니면 낱말마다 한 줄.
 // 어절은 자르지 않는다 — 획순과 완성 문구(KOREAN_TEXT)가 어절 전체로 같다(2026-12-09 GB11). 총 음절 수만 MAX_SYL로 막는다.
@@ -112,4 +145,13 @@ export const phrase = (text: string, cy: number, start: number, budget: number, 
 export const KOREAN_TEXT = CONFIG.korean.trim();
 const writeScene = sceneOf('write') ?? sceneOf('example');
 const writeText = CONFIG.format === '생일한국이름' ? EXAMPLE.name : CONFIG.korean;
-export const WRITE = writeScene ? phrase(writeText, CONFIG.format === '생일한국이름' ? 900 : 860, writeScene.from + 0.45, Math.max(1, writeScene.to - writeScene.from - 1.6)) : null;
+const BIRTH = CONFIG.format === '생일한국이름';
+export const WRITE = writeScene ? phrase(writeText, BIRTH ? 900 : 860, writeScene.from + (BIRTH ? 1.0 : 0.45), Math.max(1, writeScene.to - writeScene.from - (BIRTH ? 2.6 : 1.6)), BIRTH ? 250 : 180) : null;
+// 이름(글귀)을 다 쓴 때 — 읽기 · 뜻이 뜨고 소리가 붙는 기준
+export const WRITE_DONE = WRITE ? WRITE.end + 0.05 : 0;
+// 정지 0% 미세 흐름 — 글 층은 장면 가운데 때에 제 자리를 지나도록 일정한 빠르기(초당 px)로 위로 흐른다.
+// 가장 긴 장면(7.2초 × 15px/s)에서도 ±54px 안이라 안전선 y 150~1580을 넘지 않는다(머리글 270 → 216 이상). 0.5초 평균 움직임이 정지 구간 검사 문턱(0.15)을 넘는 크기다.
+// 글이 적은 인용 · 획순 장면은 머리글(훅 문구)과 자리 잡기(Film.tsx Settle)를 더해 짧은 댓글 원문에서도 0%를 지킨다(2026-12-10 실측 최저 칸 0.18).
+export const DRIFT: Record<SceneKind, number> = { hook: 10, months: 11, days: 10, example: 14, quote: 15, write: 15, options: 13, countdown: 12, note: 13, cta: 12 };
+// 예시 칸 표시(포인트 색 막대)가 켜지는 때 — 장면 끝 0.9초 전(첫 편 5.55 · 10.15초와 같은 자리)
+export const markAt = (s: Scene) => Math.max(s.from + 0.6, s.to - 0.9);

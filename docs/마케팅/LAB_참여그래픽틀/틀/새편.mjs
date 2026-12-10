@@ -15,6 +15,8 @@
 //   remotion/        — 틀 원천(이 폴더의 remotion/) 사본 + 한글 획순 엔진(docs/마케팅/LAB_손글씨이름틀/틀/remotion/src/film/ — 한 벌만 둔다),
 //                      src/play/config.ts(이번 편), .gitignore(node_modules · out), public/fonts(docs/브랜드_폰트에서 — 틀에는 글꼴을 두지 않는다)
 //   기획.md · 검문/대본_<언어>.txt(확정 문구표로만 짠 초안) · 게시/준비.json
+//   생일한국이름은 config.ts에 2달 묶음 성 6칸(monthPairs) · 끝자리 이름 10칸(dayDigits, 읽기 + 현지어 뜻) · 예시(example)를 함께 찍는다(mn은 첫 편 카본 검수 정본).
+//   영상 play-<언어> · v13 표지 cover-<언어>(src/play/Cover.tsx — npx remotion still src/index.ts cover-<언어> ../게시/<판 폴더>/cover.png)
 // 안전: --실행은 마케팅 폴더 참여 순번과 편 폴더를 OS잠금으로 잡고, 모든 쓰기 자리를 먼저 검증한 뒤 임시 파일 → 바꿔 끼우기로 쓴다(손글씨이름 틀과 같은 원자쓰기).
 //   이미 있는 게시/준비.json · 다른 파일은 --덮어쓰기 없이 덮지 않는다(미리 보기는 준비.json이 있으면 멈추고, 다른 파일은 덮어쓸것으로 알린다).
 import fs from 'node:fs';
@@ -48,7 +50,7 @@ export const 형식포맷 = (형식) => 포맷들.filter((f) => 포맷표[f] ===
 // 틀 원천에서 그대로 찍는 파일 · 손글씨이름 틀에서 가져오는 한글 획순 엔진(.gitignore · 글꼴 · config.ts는 따로 만든다)
 export const 틀파일들 = Object.freeze([
   'package.json', 'remotion.config.ts', 'tsconfig.json', 'src/index.ts', 'src/Root.tsx', 'src/lib/fonts.ts',
-  'src/play/copy.ts', 'src/play/plan.ts', 'src/play/timeline.ts', 'src/play/Film.tsx',
+  'src/play/copy.ts', 'src/play/plan.ts', 'src/play/timeline.ts', 'src/play/Film.tsx', 'src/play/Cover.tsx',
 ]);
 export const 엔진파일들 = Object.freeze(['src/film/geo.ts', 'src/film/hangul.ts', 'src/film/timeline.ts']);
 export const 글꼴표 = Object.freeze({
@@ -65,8 +67,53 @@ export const 성표 = Object.freeze(['김', '이', '박', '최', '정', '강']);
 export const 이름표 = Object.freeze(['서준', '서연', '민준', '지우', '도윤', '하윤', '시우', '지민', '유준', '수아']);
 export const 달표 = Object.freeze(Array.from({ length: 12 }, (_, i) => 성표[i % 성표.length]));
 export const 날표 = Object.freeze(Array.from({ length: 31 }, (_, i) => 이름표[i % 이름표.length]));
-/** 생일(월 · 일) → 화면 이름 — Film.tsx는 config.ts months[월 - 1] + days[일 - 1]로 같은 값을 낸다 */
+/** 생일(월 · 일) → 옛 화면 이름(months 12칸 · days 31칸, 하위 호환) — monthPairs · dayDigits가 없는 옛 config.ts가 이 값을 낸다 */
 export const 생일이름 = (월, 일) => `${달표[월 - 1]}${날표[일 - 1]}`;
+
+// 생일한국이름 2달 묶음 성 6칸(2 × 3) · 날짜 끝자리 이름 10칸(2 × 5) — 첫 편(LAB_참여그래픽_생일한국이름_mn_20261210) 카본 검수 정본(2026-12-10).
+// 성은 두 달이(01 · 07월 한 … 06 · 12월 서), 이름은 날의 끝자리가(1 지우 … 9 민재 · 0 수아) 나눠 써서 이름 하나에 생일이 5~8일 겹친다(GB3 그대로).
+// 화면 칸 차례는 끝자리 1 · 2 … 9 · 0이라 칸 번호 = (날 - 1) % 10 이다.
+export const 짝성표 = Object.freeze(['한', '김', '이', '박', '최', '서']);
+export const 짝라벨 = Object.freeze(짝성표.map((_, i) => `${String(i + 1).padStart(2, '0')} · ${String(i + 7).padStart(2, '0')}`));
+export const 끝자리표 = Object.freeze(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+export const 끝자리이름표 = Object.freeze(['지우', '서윤', '지안', '도현', '시우', '유나', '지호', '유진', '민재', '수아']);
+/**
+ * 언어별 읽기(현지 글자 음차) · 현지어 뜻 — mn은 카본 검수를 마친 정본, 나머지 다섯 언어는 초안(원어민 대본 검문 때 함께 본다).
+ * 성: 짝성표 차례 6개 · 이름: 끝자리이름표 차례 10개의 [읽기, 뜻]
+ */
+export const 생일읽기표 = Object.freeze({
+  mn: { 검수: '카본 검수 정본(2026-12-10 첫 편)', 성: ['Хан', 'Ким', 'И', 'Пак', 'Чой', 'Сө'],
+    이름: [['Жиү', 'Ухаантай'], ['Сөюн', 'Гэрэлт'], ['Жиан', 'Амар'], ['Дохён', 'Цэцэн'], ['Шиү', 'Ивээлт'], ['Юна', 'Энх'], ['Жихо', 'Уужим'], ['Южин', 'Үнэт'], ['Минжэ', 'Авьяаслаг'], ['Сүа', 'Үзэсгэлэнт']] },
+  vi: { 검수: '초안', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
+    이름: [['Jiwoo', 'Thông minh'], ['Seoyun', 'Tỏa sáng'], ['Jian', 'Bình yên'], ['Dohyun', 'Khôn ngoan'], ['Siwoo', 'Phúc lành'], ['Yuna', 'Hòa bình'], ['Jiho', 'Bao dung'], ['Yujin', 'Quý giá'], ['Minjae', 'Tài năng'], ['Sua', 'Xinh đẹp']] },
+  ja: { 검수: '초안', 성: ['ハン', 'キム', 'イ', 'パク', 'チェ', 'ソ'],
+    이름: [['ジウ', '知恵'], ['ソユン', '光'], ['ジアン', '安らぎ'], ['ドヒョン', '聡明'], ['シウ', '祝福'], ['ユナ', '平和'], ['ジホ', '寛大'], ['ユジン', '宝物'], ['ミンジェ', '才能'], ['スア', '美しさ']] },
+  uz: { 검수: '초안', 성: ['Han', 'Kim', 'Li', 'Pak', 'Choy', 'So'],
+    이름: [['Jiu', 'Donolik'], ['Soyun', 'Nur'], ['Jian', 'Osoyishtalik'], ['Dohyon', 'Zakovat'], ['Shiu', 'Baraka'], ['Yuna', 'Tinchlik'], ['Jiho', 'Bagʻrikenglik'], ['Yujin', 'Qadr'], ['Minje', 'Isteʼdod'], ['Sua', 'Goʻzallik']] },
+  'pt-BR': { 검수: '초안', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
+    이름: [['Jiwoo', 'Sabedoria'], ['Seoyun', 'Luz'], ['Jian', 'Calma'], ['Dohyun', 'Inteligência'], ['Siwoo', 'Bênção'], ['Yuna', 'Paz'], ['Jiho', 'Generosidade'], ['Yujin', 'Tesouro'], ['Minjae', 'Talento'], ['Sua', 'Beleza']] },
+  en: { 검수: '초안', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
+    이름: [['Jiwoo', 'Wisdom'], ['Seoyun', 'Light'], ['Jian', 'Calm'], ['Dohyun', 'Brilliance'], ['Siwoo', 'Blessing'], ['Yuna', 'Peace'], ['Jiho', 'Generosity'], ['Yujin', 'Treasure'], ['Minjae', 'Talent'], ['Sua', 'Beauty']] },
+});
+/** 생일(월 · 일) → 2달 묶음 · 끝자리 화면 이름(monthPairs · dayDigits) */
+export const 생일짝이름 = (월, 일) => `${짝성표[(월 - 1) % 짝성표.length]}${끝자리이름표[(일 + 9) % 10]}`;
+/** 언어별 생일 표 → { monthPairs(6), dayDigits(10) } — config.ts에 그대로 적는다 */
+export function 생일표(언어) {
+  const 읽 = 생일읽기표[언어];
+  if (!읽) throw new 편틀오류(`생일한국이름 읽기 표에 없는 언어: ${언어}`);
+  return {
+    monthPairs: 짝성표.map((ko, i) => ({ label: 짝라벨[i], ko, reading: 읽.성[i] })),
+    dayDigits: 끝자리이름표.map((ko, i) => ({ digit: 끝자리표[i], ko, reading: 읽.이름[i][0], meaning: 읽.이름[i][1] })),
+  };
+}
+/** 예시 생일(슬롯 날짜의 월 · 일) → config.ts example — 읽기는 「성 이름」, 뜻은 이름 칸의 뜻 */
+export function 생일예시(언어, 월, 일) {
+  const 읽 = 생일읽기표[언어];
+  if (!읽) throw new 편틀오류(`생일한국이름 읽기 표에 없는 언어: ${언어}`);
+  const 성칸 = (월 - 1) % 짝성표.length;
+  const 이름칸 = (일 + 9) % 10;
+  return { month: 월, day: 일, surnameKo: 짝성표[성칸], givenKo: 끝자리이름표[이름칸], reading: `${읽.성[성칸]} ${읽.이름[이름칸][0]}`, meaning: 읽.이름[이름칸][1] };
+}
 // 3초발음퀴즈 기본 보기(예사소리 · 된소리 · 거센소리 세 짝 — 한글만). 슬롯 날짜로 고르고 정답 번호도 날짜로 돌린다(--보기 · --정답으로 바꾼다)
 export const 발음은행 = Object.freeze([['달', '딸', '탈'], ['불', '뿔', '풀'], ['방', '빵', '팡'], ['굴', '꿀', '쿨'], ['자다', '짜다', '차다']].map((x) => Object.freeze(x)));
 // 포맷마다 받는 내용 옵션 · 렌더 전에 채워야 하는 칸
@@ -250,12 +297,11 @@ export function 내용정하기(포맷, 입력 = {}, 슬롯 = null) {
   return { 한글, 발음: 한줄('발음', 40), 원문: 한줄('원문', 120), 풀이: 한줄('풀이', 120), 보기, 정답 };
 }
 
-export function 설정글({ 언어, 형식, 포맷, 슬롯, 내용 }) {
-  // 제어문자 · 줄 구분자는 \uXXXX로 적는다 — 검증을 지난 값이어도 TS 글자가 깨지지 않는다(GB9)
-  const q = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\u0000-\u001F\u007F\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}'`;
-  const 줄 = (a) => `[${a.map(q).join(', ')}]`;
-  return `// 이 편의 내용 — docs/마케팅/LAB_참여그래픽틀/틀/새편.mjs가 찍었다(틀 원천: docs/마케팅/LAB_참여그래픽틀/틀/remotion/src/play/config.ts).
-// korean · romaji · local · note · options는 렌더 전에 채우고(빈 칸은 화면에 내지 않는다), vo는 소리 파일을 public/에 놓은 뒤 그 경로를 적는다.
+// config.ts 타입 — 틀 원천 remotion/src/play/config.ts의 타입과 글자까지 같다(시험이 맞대 본다)
+export const 설정형 = `export type PlayCue = { file: string; at: number; vol?: number };
+export type MonthPair = { label: string; ko: string; reading: string };
+export type DayDigit = { digit: string; ko: string; reading: string; meaning: string };
+export type PlayExample = { month: number; day: number; surnameKo: string; givenKo: string; reading: string; meaning: string };
 export type PlayConfig = {
   lang: string;
   kind: string;
@@ -269,10 +315,47 @@ export type PlayConfig = {
   answer: number | null;
   months: string[];
   days: string[];
-  vo: { hook: string; ko: string; cta: string; bgm: string };
+  monthPairs?: MonthPair[];
+  dayDigits?: DayDigit[];
+  example?: PlayExample;
+  vo: {
+    hook: string;
+    ko: string;
+    cta: string;
+    bgm: string;
+    months?: string;
+    days?: string;
+    example?: string;
+    koClips?: PlayCue[];
+    sfx?: PlayCue[];
+    duckWindows?: [number, number][];
+  };
   theme?: number;
 };
+`;
 
+export function 설정글({ 언어, 형식, 포맷, 슬롯, 내용 }) {
+  // 제어문자 · 줄 구분자는 \uXXXX로 적는다 — 검증을 지난 값이어도 TS 글자가 깨지지 않는다(GB9)
+  const q = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\u0000-\u001F\u007F\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}'`;
+  const 줄 = (a) => `[${a.map(q).join(', ')}]`;
+  const 객체 = (o) => `{ ${Object.entries(o).map(([k, v]) => `${k}: ${typeof v === 'number' ? v : q(v)}`).join(', ')} }`;
+  let 생일 = '';
+  let vo = "  vo: { hook: '', ko: '', cta: '', bgm: '' },";
+  if (포맷 === '생일한국이름') {
+    const 표 = 생일표(언어);
+    const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(슬롯 ?? ''));
+    const 예 = 생일예시(언어, m ? Number(m[1]) : 1, m ? Number(m[2]) : 1);
+    생일 = `  monthPairs: [\n${표.monthPairs.map((x) => `    ${객체(x)},`).join('\n')}\n  ],
+  dayDigits: [\n${표.dayDigits.map((x) => `    ${객체(x)},`).join('\n')}\n  ],
+  example: ${객체(예)},
+`;
+    vo = "  vo: { hook: '', ko: '', cta: '', bgm: '', months: '', days: '', example: '', koClips: [], sfx: [], duckWindows: [] },";
+  }
+  return `// 이 편의 내용 — docs/마케팅/LAB_참여그래픽틀/틀/새편.mjs가 찍었다(틀 원천: docs/마케팅/LAB_참여그래픽틀/틀/remotion/src/play/config.ts).
+// korean · romaji · local · note · options는 렌더 전에 채우고(빈 칸은 화면에 내지 않는다), vo는 소리 파일을 public/에 놓은 뒤 그 경로를 적는다.
+// 생일한국이름: monthPairs(성 6칸) · dayDigits(끝자리 이름 10칸) · example이 화면에 나온다(months · days는 옛 편 하위 호환용 표).
+// vo 확장: months · days · example(장면별 해설) · koClips · sfx({ file, at(초), vol }) · duckWindows([시작, 끝] 말 없는 읽기 구간 — 배경음 0.48, 나머지 0.30).
+${설정형}
 export const CONFIG: PlayConfig = {
   lang: ${q(언어)},
   kind: ${q(형식)},
@@ -286,7 +369,7 @@ export const CONFIG: PlayConfig = {
   answer: ${내용.정답 === null ? 'null' : 내용.정답},
   months: ${줄(달표)},
   days: ${줄(날표)},
-  vo: { hook: '', ko: '', cta: '', bgm: '' },
+${생일}${vo}
 };
 `;
 }
@@ -322,22 +405,49 @@ ${줄.join('\n')}
 
 - 한글: ${내용.한글 || '(없음)'} · 발음: ${내용.발음 || '(없음)'} · 댓글 원문: ${내용.원문 || '(없음)'} · 풀이: ${내용.풀이 || '(없음)'}
 - 보기: ${내용.보기.length ? 내용.보기.map((x, i) => `${i + 1}) ${x}`).join(' · ') : '(없음)'} · 정답: ${내용.정답 ?? '(없음)'} — 정답은 화면에 내지 않는다(고정 댓글 · 다음 편에서 밝힌다)
-${빈칸.length ? `- 렌더 전에 채울 칸: ${빈칸.map((k) => `--${k}`).join(' · ')}(댓글에서 고른 내용 — 개인정보 · 작성자 정보는 적지 않는다)\n` : ''}
+${빈칸.length ? `- 렌더 전에 채울 칸: ${빈칸.map((k) => `--${k}`).join(' · ')}(댓글에서 고른 내용 — 개인정보 · 작성자 정보는 적지 않는다)\n` : ''}${포맷 === '생일한국이름' ? 생일표글(언어, 슬롯) : ''}
 ## 체크리스트
 
 - [ ] 원어민 대본 검문(검문/대본_${언어}.txt)
 ${포맷 === '3초발음퀴즈' ? '- [ ] [필수] 정답 발음 소리 remotion/public/vo/ko.wav + src/play/config.ts 「vo.ko」 — 비어 있으면 렌더가 멈춘다(소리 없이는 맞힐 수 없다)\n- [ ] 소리(선택): hook · cta · bgm' : '- [ ] 소리(선택): public/에 놓고 src/play/config.ts 「vo」(hook · ko · cta · bgm)에 경로 — 비워 두면 소리 없이 렌더된다'}
 - [ ] 렌더(npx remotion render play-${언어} out/video.mp4) 뒤 -14.5 LUFS 음량 마감(소리를 넣었을 때)
+- [ ] 표지(remotion/에서): npx remotion still src/index.ts cover-${언어} ../게시/${언어 === 'mn' ? '01-ig-fb-mn' : `01-${언어}`}/cover.png
+- [ ] 정지 구간 0% 확인(node tools/정지구간.js — 글 층이 초당 10~14px로 흐른다)
 - [ ] 게시 전 \`node tools/올리기전검사.js ${편길}\`
 ${획.모르는자모.length || 획.없는꼴.length ? `\n## 엔진 확장 필요\n\n- 획이 없는 자모: ${획.모르는자모.join(' · ') || '없음'} · 아래 모음 + 받침 꼴: ${획.없는꼴.join(' · ') || '없음'}\n` : ''}`;
 }
 
-function 대본글({ 언어, 형식, 포맷, 문구, 내용 }) {
+/** 기획.md 생일 표 절 — 성 6칸 · 끝자리 이름 10칸 · 예시(원어민 검문에서 읽기 · 뜻을 본다) */
+function 생일표글(언어, 슬롯) {
+  const 표 = 생일표(언어);
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(슬롯 ?? ''));
+  const 예 = 생일예시(언어, m ? Number(m[1]) : 1, m ? Number(m[2]) : 1);
+  return `
+## 생일 표(config.ts monthPairs · dayDigits — ${생일읽기표[언어].검수})
+
+| 태어난 달 | 성 | 읽기 |
+|---|---|---|
+${표.monthPairs.map((x) => `| ${x.label} | ${x.ko} | ${x.reading} |`).join('\n')}
+
+| 날짜 끝자리 | 이름 | 읽기 | 뜻 |
+|---|---|---|---|
+${표.dayDigits.map((x) => `| ${x.digit} | ${x.ko} | ${x.reading} | ${x.meaning} |`).join('\n')}
+
+- 예시(슬롯 날짜): ${String(예.month).padStart(2, '0')} · ${String(예.day).padStart(2, '0')} → ${예.surnameKo}${예.givenKo}(${예.reading} · ${예.meaning})
+`;
+}
+
+function 대본글({ 언어, 형식, 포맷, 문구, 내용, 슬롯 = null }) {
   const 줄 = [`# ${형식} 대본 초안(${나라이름[언어]} · ${언어} · ${포맷}) — 원어민 검문 전 · 문구는 확정 문구표 그대로`, '', `[훅] ${문구.hook}`, `[보조] ${문구.sub}`];
   if (내용.원문) 줄.push(`[댓글] ${내용.원문}`);
   if (내용.한글) 줄.push(`[한국어] ${내용.한글}${내용.발음 ? ` (${내용.발음})` : ''}`);
   if (내용.풀이) 줄.push(`[풀이] ${내용.풀이}`);
   if (내용.보기.length) 줄.push(`[보기] ${내용.보기.map((x, i) => `${i + 1}) ${x}`).join(' / ')}`);
+  if (포맷 === '생일한국이름') {
+    const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(슬롯 ?? ''));
+    const 예 = 생일예시(언어, m ? Number(m[1]) : 1, m ? Number(m[2]) : 1);
+    줄.push(`[예시] ${String(예.month).padStart(2, '0')} · ${String(예.day).padStart(2, '0')} → ${예.surnameKo}${예.givenKo} (${예.reading} · ${예.meaning})`);
+  }
   줄.push(`[끝] ${문구.cta.replace(/\s*↓$/, '')}`);
   return `${줄.join('\n')}\n`;
 }
@@ -467,7 +577,7 @@ function 편세우기안(opts) {
   const 문구 = 표들.문구[포맷]?.[언어];
   if (!문구) throw new 편틀오류(`copy.ts에 ${포맷} · ${언어} 문구가 없다`);
   const 장면 = 표들.장면[포맷];
-  const 쓰는한글 = 포맷 === '생일한국이름' ? [...달표, ...날표].join('') : [내용.한글, ...(포맷 === '3초발음퀴즈' ? 내용.보기 : [])].join('');
+  const 쓰는한글 = 포맷 === '생일한국이름' ? [...달표, ...날표, ...짝성표, ...끝자리이름표].join('') :  [내용.한글, ...(포맷 === '3초발음퀴즈' ? 내용.보기 : [])].join('');
   const 획 = 획점검([...쓰는한글].filter((c) => /[가-힣]/.test(c)), { 엔진글: fs.readFileSync(path.join(엔진원천, 'src', 'film', 'hangul.ts'), 'utf8') });
   const 준비 = 준비글({ 편폴더, 언어, 형식, 포맷, 날짜, 슬롯, 칸, 문구 });
 
@@ -483,7 +593,7 @@ function 편세우기안(opts) {
     넣기(`remotion/${안}`, fs.readFileSync(원파일));
   }
   넣기('기획.md', 기획글({ 편이름, 언어, 형식, 포맷, 슬롯, 칸, 장면, 문구, 내용, 직전, 다음, 획, 편폴더, 빈칸 }));
-  넣기(`검문/대본_${언어}.txt`, 대본글({ 언어, 형식, 포맷, 문구, 내용 }));
+  넣기(`검문/대본_${언어}.txt`, 대본글({ 언어, 형식, 포맷, 문구, 내용, 슬롯 }));
   넣기('게시/준비.json', JSON.stringify(준비, null, 2) + '\n');
 
   const 덮어쓸것 = 계획.map(([안]) => 안).filter((안) => fs.existsSync(path.join(편폴더, ...안.split('/'))));
@@ -500,7 +610,8 @@ function 편세우기안(opts) {
   if (획.모르는자모.length || 획.없는꼴.length) 남은일.push(`렌더 전 엔진 확장 — 획이 없는 자모 ${획.모르는자모.join(' · ') || '없음'} · 아래 모음 + 받침 꼴 ${획.없는꼴.join(' · ') || '없음'}`);
   if (언어 === 'ja') 남은일.push('일본어 문구 — 틀 글꼴(SUIT · Inter Tight)에 가나 · 한자 글리프가 없으면 렌더 PC의 시스템 글꼴로 대체된다 — 렌더 전 화면 확인');
   남은일.push(`node_modules: node tools/새편.js 부품 --실행 뒤 이 편 remotion/에 잇는다(npx remotion render play-${언어})`);
-  남은일.push('원어민 대본 검문 → (선택) 소리 파일 · config.ts 「vo」 → 렌더 → 올리기전검사');
+  if (포맷 === '생일한국이름' && 언어 !== 'mn') 남은일.push(`생일 표 읽기 · 뜻은 초안 — 원어민 대본 검문에서 기획.md 「생일 표」를 함께 보고 고친다`);
+  남은일.push(`원어민 대본 검문 → (선택) 소리 파일 · config.ts 「vo」 → 렌더 → 표지(npx remotion still src/index.ts cover-${언어}) → 올리기전검사`);
   if (실행 && !기준건너뜀) {
     const 기준 = 기준impl || ((dir) => require(path.join(뿌리, 'tools', '영상기준.js')).main([dir]));
     if (기준(편폴더) !== 0) 남은일.push('영상 기준 읽기가 실패했다 — node tools/영상기준.js <편 폴더> 로 다시 읽는다');

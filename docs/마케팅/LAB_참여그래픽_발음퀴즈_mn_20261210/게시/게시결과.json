@@ -1,0 +1,48 @@
+{
+  "판": [
+    {
+      "확인": "Meta Business Suite scheduled_posts 2026년 12월 12일 토요일 오전 9:00 synk.mn 확인(표지 cover.png · 영상 지문 fe44cbd1)",
+      "게시글지문": "bcfcc1ca8b5776c3bd4add2f3246c0f7d399128cf3ed06e6ccbca0a82a8c139f",
+      "계정": "lab-instagram",
+      "기록시각": "2026-12-10T11:49:41.392Z",
+      "시각": "2026-12-12T09:00:00+09:00",
+      "지문": "fe44cbd149d949fc45eddc2ba263bedf7b5577037920ef117bcfefbf36c70b7c",
+      "상태": "예약됨"
+    },
+    {
+      "확인": "Meta Business Suite scheduled_posts 2026년 12월 12일 토요일 오전 9:00 SYNK(story:false) 확인(표지 cover.png · 영상 지문 fe44cbd1)",
+      "게시글지문": "bcfcc1ca8b5776c3bd4add2f3246c0f7d399128cf3ed06e6ccbca0a82a8c139f",
+      "계정": "lab-facebook",
+      "기록시각": "2026-12-10T11:49:41.392Z",
+      "시각": "2026-12-12T09:00:00+09:00",
+      "지문": "fe44cbd149d949fc45eddc2ba263bedf7b5577037920ef117bcfefbf36c70b7c",
+      "상태": "예약됨"
+    },
+    {
+      "계정": "lab-youtube",
+      "상태": "예약됨",
+      "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
+      "시각": "2026-12-12T09:00:00+09:00",
+      "방법": "작업실",
+      "작업": "502a47b7d1e0885582eee98ebad1955399bc56cc5052cf5f4580c7b5f581f5f8",
+      "지문": "fe44cbd149d949fc45eddc2ba263bedf7b5577037920ef117bcfefbf36c70b7c",
+      "후속": [
+        "고정 댓글은 게시 뒤 손으로(API에 고정 기능 없음)",
+        "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
+      ],
+      "편ID": "LAB_참여그래픽_발음퀴즈_mn_20261210"
+    },
+    {
+      "계정": "lab-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-12T09:00:00+09:00",
+      "지문": "fe44cbd149d949fc45eddc2ba263bedf7b5577037920ef117bcfefbf36c70b7c",
+      "게시글지문": "bcfcc1ca8b5776c3bd4add2f3246c0f7d399128cf3ed06e6ccbca0a82a8c139f",
+      "방법": "ego",
+      "게시물ID": "7717643779955543303",
+      "주소": "https://www.tiktok.com/@synk.mn/video/7717643779955543303",
+      "확인": "TikTok Studio(@synk.mn) Dec 12, 9:00 AM (GMT+9) Seoul 단독 예약 확인(표지 cover.png · AI 표시 켜짐 · No issues found · 영상 지문 fe44cbd1)",
+      "기록시각": "2026-12-10T12:00:29.248Z"
+    }
+  ]
+}

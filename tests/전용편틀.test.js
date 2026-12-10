@@ -2195,3 +2195,123 @@ test('2026-12-09 r3 A5~A8 · GA11~GA14 — 구조적 개인정보 꼴(NFKC · �
   fs.writeFileSync(준비파일, JSON.stringify({ ...준비, 손글씨이름: { ...준비.손글씨이름, 뜻: 'flower (name@example.test)' } }));
   assert.throws(() => 손.편세우기({ ...기본, 덮어쓰기: true }), 손오류(/개인정보/));
 });
+
+// ─────────────────────────────── 2026-12-10 공용 틀 승격 — v13 표지 · 6성 · 10이름 + 읽기 · 뜻 · 다중 소리 · 정지 0% ───────────────────────────────
+test('참여그래픽틀 승격 ① — 새편.mjs가 Cover.tsx를 찍고 Root.tsx에 cover-<언어> 표지(1프레임 1080×1920)를 등록한다 · 기획에 표지 명령', async () => {
+  const { 편세우기, 틀파일들 } = await 들이기(참여틀);
+  assert.ok(틀파일들.includes('src/play/Cover.tsx'));
+  const 뿌리글 = fs.readFileSync(path.join(참여원천, 'src', 'Root.tsx'), 'utf8');
+  assert.match(뿌리글, /^import \{ Cover \} from '\.\/play\/Cover';$/m);
+  assert.ok(뿌리글.includes('<Composition id={`cover-${CONFIG.lang}`} component={Cover} durationInFrames={1} fps={30} width={1080} height={1920} />'));
+  assert.ok(뿌리글.includes('<Composition id={`play-${CONFIG.lang}`} component={Film}'), '영상 구성은 그대로');
+  const 표지 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'Cover.tsx'), 'utf8');
+  assert.match(표지, /^export const Cover: React\.FC = /m);
+  // 안전선 — 글 자리는 모두 SAFE.left(72) · 폭 COL(836), 위 170 · 아래 줄 1492(+ 32px 한 줄 < 1580)
+  for (const m of 표지.matchAll(/top=\{(\d+)\}/g)) assert.ok(Number(m[1]) >= 150 && Number(m[1]) <= 1500, `top ${m[1]}`);
+  assert.doesNotMatch(표지, /left: (?!SAFE\.left)\d/, '왼쪽 자리는 안전선 72에서만');
+  const 마케팅 = 임시('참표지');
+  for (const [언어, 판] of [['mn', '01-ig-fb-mn'], ['ja', '01-ja']]) {
+    const 편 = path.join(마케팅, `LAB_참여그래픽_${언어}_20261215`);
+    const r = 편세우기({ 편폴더: 편, 언어, ...참기본(마케팅), 포맷: '생일한국이름', 실행: true });
+    assert.ok(r.쓸것.includes('remotion/src/play/Cover.tsx'));
+    for (const 안 of ['src/play/Cover.tsx', 'src/Root.tsx']) assert.ok(fs.readFileSync(path.join(편, 'remotion', ...안.split('/'))).equals(fs.readFileSync(path.join(참여원천, ...안.split('/')))), `${언어} ${안}`);
+    assert.ok(fs.readFileSync(path.join(편, '기획.md'), 'utf8').includes(`npx remotion still src/index.ts cover-${언어} ../게시/${판}/cover.png`));
+    assert.equal(r.준비.판[0].표지, `docs/마케팅/LAB_참여그래픽_${언어}_20261215/게시/${판}/cover.png`);
+  }
+});
+
+test('참여그래픽틀 승격 ② — 생일한국이름은 config.ts에 monthPairs 6 · dayDigits 10 · example을 찍고(mn은 첫 편 카본 정본), 이름 하나에 생일이 5일 이상 겹친다(GB3 유지)', async () => {
+  const { 편세우기, 생일표, 생일예시, 생일짝이름, 생일읽기표, 짝성표, 끝자리이름표, 달표, 날표, 생일이름 } = await 들이기(참여틀);
+  // mn 정본 = 첫 편 copy.ts의 MONTHS · DAYS(카본 검수)와 글자까지 같다
+  const 첫편 = fs.readFileSync(path.join(REPO, 'docs', '마케팅', 'LAB_참여그래픽_생일한국이름_mn_20261210', 'remotion', 'src', 'play', 'copy.ts'), 'utf8');
+  const 첫달 = [...첫편.matchAll(/\{ label: '([^']+)', ko: '([^']+)', cyrl: '([^']+)' \}/g)].map((m) => ({ label: m[1], ko: m[2], reading: m[3] }));
+  const 첫날 = [...첫편.matchAll(/\{ digit: '([^']+)', ko: '([^']+)', cyrl: '([^']+)', meaning: '([^']+)' \}/g)].map((m) => ({ digit: m[1], ko: m[2], reading: m[3], meaning: m[4] }));
+  assert.equal(첫달.length, 6);
+  assert.equal(첫날.length, 10);
+  assert.deepEqual(생일표('mn'), { monthPairs: 첫달, dayDigits: 첫날 });
+  assert.deepEqual(생일예시('mn', 7, 15), { month: 7, day: 15, surnameKo: '한', givenKo: '시우', reading: 'Хан Шиү', meaning: 'Ивээлт' }, '첫 편 예시 07 · 15 = 한시우');
+  // 6개국 모두 6 · 10칸, 빈 읽기 · 뜻 없음, 한국어 칸은 언어와 상관없이 같다
+  for (const 언어 of ['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']) {
+    const 표 = 생일표(언어);
+    assert.equal(표.monthPairs.length, 6, 언어);
+    assert.equal(표.dayDigits.length, 10, 언어);
+    assert.deepEqual(표.monthPairs.map((x) => x.ko), [...짝성표]);
+    assert.deepEqual(표.dayDigits.map((x) => x.ko), [...끝자리이름표]);
+    assert.deepEqual(표.monthPairs.map((x) => x.label), ['01 · 07', '02 · 08', '03 · 09', '04 · 10', '05 · 11', '06 · 12']);
+    assert.deepEqual(표.dayDigits.map((x) => x.digit), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+    for (const x of [...표.monthPairs, ...표.dayDigits]) for (const v of Object.values(x)) assert.ok(typeof v === 'string' && v.trim() && !/[\r\n']/.test(v), `${언어} ${JSON.stringify(x)}`);
+    assert.ok(생일읽기표[언어].검수);
+  }
+  // GB3 — 2달 묶음 · 끝자리 표도 이름 하나가 한 생일로 풀리지 않는다(60이름 · 2월 29일 해 기준 최소 5일)
+  const 날수 = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const 모음 = new Map();
+  for (let m = 1; m <= 12; m++) for (let d = 1; d <= 날수[m - 1]; d++) {
+    const n = 생일짝이름(m, d);
+    const 예 = 생일예시('en', m, d);
+    assert.equal(`${예.surnameKo}${예.givenKo}`, n, `${m}-${d}`);
+    assert.equal(예.givenKo, 끝자리이름표[(d - 1) % 10], `끝자리 ${d}`);
+    모음.set(n, [...(모음.get(n) || []), `${m}-${d}`]);
+  }
+  assert.equal(모음.size, 60);
+  for (const [n, 날들] of 모음) assert.ok(날들.length >= 5, `${n}: ${날들.length}일`);
+  // 옛 표 · 생일이름은 하위 호환으로 그대로
+  assert.equal(생일이름(12, 20), '강수아');
+  assert.equal(달표.length, 12);
+  assert.equal(날표.length, 31);
+  // 편 config.ts — monthPairs · dayDigits · example(슬롯 날짜) + 옛 months · days, 대본 · 기획에 예시 · 생일 표
+  const 마케팅 = 임시('참생일짝');
+  for (const 언어 of ['mn', 'uz']) {
+    const 편 = path.join(마케팅, `LAB_참여그래픽_${언어}_20261215`);
+    const r = 편세우기({ 편폴더: 편, 언어, ...참기본(마케팅), 포맷: '생일한국이름', 실행: true });
+    const 글 = fs.readFileSync(path.join(편, 'remotion', 'src', 'play', 'config.ts'), 'utf8');
+    const 표 = 생일표(언어);
+    for (const x of 표.monthPairs) assert.ok(글.includes(`{ label: '${x.label}', ko: '${x.ko}', reading: '${x.reading}' },`), `${언어} ${x.label}`);
+    for (const x of 표.dayDigits) assert.ok(글.includes(`{ digit: '${x.digit}', ko: '${x.ko}', reading: '${x.reading}', meaning: '${x.meaning}' },`), `${언어} ${x.digit}`);
+    const [, 월, 일] = /^\d{4}-(\d{2})-(\d{2})$/.exec(r.슬롯).map(Number);
+    const 예 = 생일예시(언어, 월, 일);
+    assert.ok(글.includes(`example: { month: ${월}, day: ${일}, surnameKo: '${예.surnameKo}', givenKo: '${예.givenKo}', reading: '${예.reading}', meaning: '${예.meaning}' },`), `${언어} example`);
+    assert.match(글, /vo: \{ hook: '', ko: '', cta: '', bgm: '', months: '', days: '', example: '', koClips: \[\], sfx: \[\], duckWindows: \[\] \},/);
+    const 줄 = (열쇠) => [...new RegExp(`${열쇠}: \\[([^\\]]*)\\]`).exec(글)[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
+    assert.deepEqual(줄('months'), [...달표]);
+    assert.deepEqual(줄('days'), [...날표]);
+    assert.ok(fs.readFileSync(path.join(편, '검문', `대본_${언어}.txt`), 'utf8').includes('[예시] '));
+    assert.ok(fs.readFileSync(path.join(편, '기획.md'), 'utf8').includes('## 생일 표'));
+    assert.equal(r.남은일.some((x) => x.startsWith('생일 표 읽기 · 뜻은 초안')), 언어 !== 'mn');
+  }
+  // 다른 포맷은 생일 표를 찍지 않고 vo도 예전 네 칸
+  const 편2 = path.join(마케팅, 'LAB_참여그래픽_mn_20261217');
+  편세우기({ 편폴더: 편2, ...참기본(마케팅), 포맷: '3초발음퀴즈', 실행: true });
+  const 글2 = fs.readFileSync(path.join(편2, 'remotion', 'src', 'play', 'config.ts'), 'utf8');
+  assert.doesNotMatch(글2, /monthPairs: \[|dayDigits: \[|example: \{/);
+  assert.match(글2, /vo: \{ hook: '', ko: '', cta: '', bgm: '' \},/);
+});
+
+test('참여그래픽틀 승격 ③ — config.ts 타입은 설정글과 같고, 화면은 표 폴백 · 다중 소리 · 덕킹 · 정지 0% 흐름 · 예시 칸 막대를 갖는다', async () => {
+  const { 설정형, 설정글, 원천표읽기 } = await 들이기(참여틀);
+  const 틀설정 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'config.ts'), 'utf8');
+  assert.ok(틀설정.replace(/\r\n/g, '\n').includes(설정형), '틀 config.ts 타입 = 설정글 타입');
+  assert.ok(설정글({ 언어: 'mn', 형식: '참여그래픽', 포맷: '댓글한줄한글', 슬롯: '2026-12-16', 내용: { 한글: '', 발음: '', 원문: '', 풀이: '', 보기: [], 정답: null } }).includes(설정형));
+  for (const 칸 of ['monthPairs?: MonthPair[];', 'dayDigits?: DayDigit[];', 'example?: PlayExample;', 'months?: string;', 'days?: string;', 'example?: string;', 'koClips?: PlayCue[];', 'sfx?: PlayCue[];', 'duckWindows?: [number, number][];', 'hook: string;', 'bgm: string;']) assert.ok(설정형.includes(칸), 칸);
+  const 시간표 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'timeline.ts'), 'utf8');
+  assert.match(시간표, /export const MONTH_PAIRS = CONFIG\.monthPairs && CONFIG\.monthPairs\.length \? CONFIG\.monthPairs : null;/);
+  assert.match(시간표, /export const DAY_DIGITS = CONFIG\.dayDigits && CONFIG\.dayDigits\.length \? CONFIG\.dayDigits : null;/);
+  assert.match(시간표, /CONFIG\.months\[month - 1\]/, '표가 없으면 옛 months 폴백');
+  assert.match(시간표, /const ex = CONFIG\.example;/);
+  // 흐름 빠르기 — 모든 장면 10~15px/s, 장면 반 길이 × 빠르기 < 60px(안전선 · 위 1px 선 196 여유)
+  const 흐름 = /export const DRIFT: Record<SceneKind, number> = \{([^}]*)\};/.exec(시간표);
+  assert.ok(흐름);
+  const 빠르기 = Object.fromEntries([...흐름[1].matchAll(/(\w+): (\d+)/g)].map((m) => [m[1], Number(m[2])]));
+  assert.deepEqual(Object.keys(빠르기).sort(), ['countdown', 'cta', 'days', 'example', 'hook', 'months', 'note', 'options', 'quote', 'write']);
+  for (const [k, v] of Object.entries(빠르기)) assert.ok(v >= 10 && v <= 15, `${k} ${v}`);
+  for (const [포맷, 장면] of Object.entries(원천표읽기().장면)) for (const x of 장면) assert.ok((x.sec / 2) * 빠르기[x.kind] < 60, `${포맷} ${x.kind}`);
+  assert.equal(원천표읽기().장면.생일한국이름.reduce((n, x) => n + x.sec, 0).toFixed(1), '22.0', '첫 편 22초 장면표');
+  const 필름 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'Film.tsx'), 'utf8');
+  assert.match(필름, /default: return <Drift s=\{s\} t=\{t\}><Body s=\{s\} t=\{t\} \/><\/Drift>;/, '격자 · 예시 밖 장면은 몸 전체가 흐른다');
+  assert.match(필름, /rotate\(0\.01deg\)/);
+  assert.match(필름, /width: COL \* Math\.min\(1, t \/ TOTAL\), height: 2, background: ACCENT/, '위 진행 줄');
+  assert.match(필름, /width: 4, height: rowH, background: ACCENT/, '예시 칸 막대');
+  assert.match(필름, /export const BGM_LOW = 0\.3;/);
+  assert.match(필름, /export const BGM_HIGH = 0\.48;/);
+  assert.match(필름, /export const BGM_FADE = 0\.8;/);
+  for (const 칸 of ['CONFIG.vo.duckWindows', 'CONFIG.vo.koClips', 'CONFIG.vo.sfx', 'CONFIG.vo.months', 'CONFIG.vo.days', 'CONFIG.vo.example']) assert.ok(필름.includes(칸), 칸);
+});

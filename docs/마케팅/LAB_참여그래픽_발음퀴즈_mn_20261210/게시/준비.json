@@ -68,7 +68,7 @@
     "lab-telegram": "2026-12-03 발행 중단"
   },
   "음성필수": true,
-  "작업실등록": false,
+  "작업실등록": true,
   "목소리": [
     "docs/마케팅/LAB_참여그래픽_발음퀴즈_mn_20261210/remotion/public/vo_mn",
     "docs/마케팅/LAB_참여그래픽_발음퀴즈_mn_20261210/remotion/public/vo_ko"
