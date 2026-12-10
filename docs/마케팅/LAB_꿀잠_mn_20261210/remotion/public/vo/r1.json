@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r1",
+ "text": "시험 끝! 오늘은 꿀잠 자야지~",
+ "dur": 2.633,
+ "words": [
+  {
+   "text": "시험",
+   "start": 0.04,
+   "end": 0.262
+  },
+  {
+   "text": "끝!",
+   "start": 0.342,
+   "end": 0.644
+  },
+  {
+   "text": "오늘은",
+   "start": 1.067,
+   "end": 1.349
+  },
+  {
+   "text": "꿀잠",
+   "start": 1.41,
+   "end": 1.752
+  },
+  {
+   "text": "자야지~",
+   "start": 1.812,
+   "end": 2.633
+  }
+ ],
+ "source": {
+  "key": "f717735104f47afed3e10973b14a56df",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 2210,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "기말시험이 드디어 다 끝난 밤, 대학생이 시험지를 공중에 던지며 침대에 털썩 누워 신나고 후련하게 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 223
+ }
+}

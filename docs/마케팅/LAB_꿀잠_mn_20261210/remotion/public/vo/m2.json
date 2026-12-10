@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "꿀… 잠?",
+ "dur": 1.049,
+ "words": [
+  {
+   "text": "꿀…",
+   "start": 0.22,
+   "end": 0.504
+  },
+  {
+   "text": "잠?",
+   "start": 0.646,
+   "end": 1.049
+  }
+ ],
+ "source": {
+  "key": "279c155aa50417e0470b98af72830e66",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1210,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "한국어를 배우는 외국인 학생이 친구의 말에서 모르는 낱말을 듣고, 꿀과 잠을 떠올리며 고개를 갸웃하고 궁금하게 되묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 448
+ }
+}

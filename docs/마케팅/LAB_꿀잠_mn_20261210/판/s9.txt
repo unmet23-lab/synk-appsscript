@@ -1,0 +1,22 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean). Everything — people, furniture, bedding, props — is needle-felt and wool craft.
+
+MONGLE (the Mongolian student, keep 100% identical to the attached Mongle reference): the coral-pink needle-felted wool dome-shaped mascot — coral wool colour, fine felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, two glossy black bead eyes with NO whites. Mongle has NO nose and NO mouth, ever, in every emotion. Its feelings show ONLY through its bead eyes (they may grow bigger and rounder, shrink into tiny dots, curve into happy arcs or squeeze into short curved stitched lines), pink felt blush, light-blue felt sweat drops or a felt teardrop, and the tilt, squash and stretch of its whole soft dome body. Mongle has NO arms, NO legs, NO hands, NO feet, NO fins, NO tail and NO neck, ever — its sides are always smooth and round, it NEVER holds anything; it moves things only by pushing with its whole body. Mongle is about knee-high to the adult doll-people.
+
+ROOMIE (Mongle's Korean dorm roommate, keep 100% identical to the attached ROOMIE reference): the needle-felt wool doll of a Korean young man about twenty — same face, same messy dark-brown felt hair, felted skin with rosy felt cheeks, small glossy black bead eyes, small felt nose, stitched felt mouth — wearing the same plain grey felt hoodie.
+
+HONEY JAR (one prop, always the same): a big round amber-gold glass-look felt honey jar with a plain natural-wood felt lid, about as tall as Mongle, filled with clear golden honey (smooth and glossy, no dark lumps, no bubbles, no bees inside). No label.
+
+BEE (only where named): ONE small round chubby felt honeybee, soft yellow-and-brown felt stripes, two tiny white felt wings, two bead eyes, NO stinger — cute, not scary.
+
+LAYOUT: keep the TOP 20% of the image calm and uncluttered (plain felt wall or soft dark background) — titles and speech bubbles will be added later. Keep faces away from the bottom 15%.
+
+WORLD: the same cozy Korean dorm room for two in the early morning, all needle-felt: soft sage-green felt wall, the two wooden felt beds, bright warm morning sunlight pouring through the window from the left, a plain round felt alarm clock with NO numbers on the desk.
+
+Attached images in order: (1) Mongle reference, (2) ROOMIE reference, (3) previous panel of the dorm room.
+
+SCENE:
+WIDE SHOT at bed height. On the RIGHT bed, ROOMIE is sleeping face-down, his face buried right in the honey-covered pillow (the white pillow with the glossy golden honey patch), messy hair, one arm hanging off the bed; the small chubby felt BEE sits on top of his head. On the plain round felt alarm clock on the desk, two little felt bells are shaking (no numbers). On the LEFT bed, MONGLE is already awake and sitting up, bead eyes round, blinking at him. Keep the room identical to the third reference image.
+
+Only the characters named in this panel, nobody else. Absolutely no text, letters, numbers, symbols, signs, labels, clock digits, screens with writing, speech bubbles, emoji, letter Z or watermarks anywhere. No real brands, no logos, no flags. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no grids). No steam, no smoke, no fire, no cartoon motion lines. Keep Mongle's open bead eyes plain glossy black with no whites; Mongle has NO nose, NO mouth, NO arms, NO hands, NO legs and NO feet.

@@ -1,0 +1,51 @@
+// M103 「꿀잠」 시작 그림 지시문 — 저장소 뿌리에서 node docs/마케팅/LAB_꿀잠_mn_20261210/판/_지시문만들기.js → 판/<칸>.txt · 판/_참고.json
+// M80 판/_지시문만들기.js 꼴. 몽글 = 정본_4K/몽글_본체.png(12-09 표정 정본 — 코 · 입 없음). 사람 배역은 12-07 펠트 한국인 규칙:
+//   roomie = 펠트 한국 청년(LAB_키읔_20261126/판/k_friendroot_080218.png, 회색 후드)
+//   (꿀단지 · 방은 s3 그림을 뒤 칸 참고로, 아침 칸은 s9 그림을 s10 참고로 넣어 같은 얼굴 · 같은 물건을 잇는다 — 참고 순서는 아래 shots)
+const fs = require('fs');
+const path = require('path');
+const here = __dirname;
+const HEAD = `Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean). Everything — people, furniture, bedding, props — is needle-felt and wool craft.
+
+MONGLE (the Mongolian student, keep 100% identical to the attached Mongle reference): the coral-pink needle-felted wool dome-shaped mascot — coral wool colour, fine felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, two glossy black bead eyes with NO whites. Mongle has NO nose and NO mouth, ever, in every emotion. Its feelings show ONLY through its bead eyes (they may grow bigger and rounder, shrink into tiny dots, curve into happy arcs or squeeze into short curved stitched lines), pink felt blush, light-blue felt sweat drops or a felt teardrop, and the tilt, squash and stretch of its whole soft dome body. Mongle has NO arms, NO legs, NO hands, NO feet, NO fins, NO tail and NO neck, ever — its sides are always smooth and round, it NEVER holds anything; it moves things only by pushing with its whole body. Mongle is about knee-high to the adult doll-people.
+
+ROOMIE (Mongle's Korean dorm roommate, keep 100% identical to the attached ROOMIE reference): the needle-felt wool doll of a Korean young man about twenty — same face, same messy dark-brown felt hair, felted skin with rosy felt cheeks, small glossy black bead eyes, small felt nose, stitched felt mouth — wearing the same plain grey felt hoodie.
+
+HONEY JAR (one prop, always the same): a big round amber-gold glass-look felt honey jar with a plain natural-wood felt lid, about as tall as Mongle, filled with clear golden honey (smooth and glossy, no dark lumps, no bubbles, no bees inside). No label.
+
+BEE (only where named): ONE small round chubby felt honeybee, soft yellow-and-brown felt stripes, two tiny white felt wings, two bead eyes, NO stinger — cute, not scary.
+
+LAYOUT: keep the TOP 20% of the image calm and uncluttered (plain felt wall or soft dark background) — titles and speech bubbles will be added later. Keep faces away from the bottom 15%.
+`;
+const TAIL = `
+Only the characters named in this panel, nobody else. Absolutely no text, letters, numbers, symbols, signs, labels, clock digits, screens with writing, speech bubbles, emoji, letter Z or watermarks anywhere. No real brands, no logos, no flags. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no grids). No steam, no smoke, no fire, no cartoon motion lines. Keep Mongle's open bead eyes plain glossy black with no whites; Mongle has NO nose, NO mouth, NO arms, NO hands, NO legs and NO feet.
+`;
+const ROOM_NIGHT = 'WORLD: a cozy small Korean university dorm room for two at night, all needle-felt: soft sage-green felt wall, two single wooden felt beds side by side along the wall (LEFT bed = Mongle\'s with a plain cream felt blanket and a plain white felt pillow; RIGHT bed = Roomie\'s with a plain navy felt blanket and a plain white felt pillow), a small wooden felt desk between them with a plain felt desk lamp giving warm golden light, a dark navy felt window with a plain night sky. No posters with writing.';
+const ROOM_MORNING = 'WORLD: the same cozy Korean dorm room for two in the early morning, all needle-felt: soft sage-green felt wall, the two wooden felt beds, bright warm morning sunlight pouring through the window from the left, a plain round felt alarm clock with NO numbers on the desk.';
+const R = {
+  m: 'docs/캐릭터/정본_4K/몽글_본체.png',
+  roomie: 'docs/마케팅/LAB_키읔_20261126/판/k_friendroot_080218.png',
+};
+const shots = {
+  s1: [['m', 'roomie'], ROOM_NIGHT, 'WIDE SHOT at bed height showing both beds. On the RIGHT, ROOMIE flops backward onto his navy bed with a huge relieved grin, eyes happy arcs, a bundle of plain white felt exam papers (blank, no writing) flying up into the air above him. On the LEFT on top of the desk, MONGLE watches him with bead eyes wide and round, dome tilted in curiosity. Happy end-of-exams mood.'],
+  s2: [['m'], ROOM_NIGHT, 'EXTREME CLOSE-UP of MONGLE alone on the desk, face filling the lower-middle of the frame: bead eyes big, round and sparkling with an idea, light pink blush, dome tilted slightly. Above Mongle\'s head floats a soft white felt thought cloud containing two small felt objects side by side: the amber HONEY JAR on the left and a small white felt pillow on the right (no symbols between them). Clear calm sage-green wall around the cloud.'],
+  s3: [['m'], ROOM_NIGHT, 'MEDIUM CLOSE SHOT at floor level next to Mongle\'s LEFT bed. MONGLE leans its whole dome forward, squashed with effort, pushing the big amber HONEY JAR out from under the wooden felt desk (the dark space under the desk is visible behind it) across the felt floor toward the head of the bed with its body (Mongle touches the jar only with the front of its dome). One light-blue sweat drop, bead eyes squeezed into determined short stitched lines. The white pillow is visible on the bed edge above.'],
+  s4: [['s3'], ROOM_NIGHT, 'EXTREME CLOSE-UP of the plain white felt pillow on Mongle\'s bed, filling the frame: the big amber HONEY JAR from the reference image is tipped over at the top edge of the frame and thick glossy golden honey is pouring out in a smooth ribbon onto the middle of the pillow, spreading into a shiny golden puddle. Only Mongle\'s coral dome top is just peeking in at the bottom-left corner, bead eyes happy. Keep the HONEY JAR identical to the reference image.'],
+  s5: [['m', 'roomie', 's3'], ROOM_NIGHT, 'WIDE SHOT at bed height. KEY MOMENT. On the LEFT bed, MONGLE has flopped flat onto the honey-covered white pillow and is STUCK: its dome squashed down, glossy golden honey sticking to its coral wool, bead eyes wide in surprise, sweat drop. The tipped HONEY JAR stands on the floor beside the bed. Through the open window on the LEFT one small chubby felt BEE flies in toward Mongle. On the RIGHT bed, ROOMIE lies on his side and has turned his head to stare at Mongle, eyebrows raised, puzzled. Keep the HONEY JAR identical to the third reference image.'],
+  s6: [['m', 's5'], ROOM_NIGHT, 'MEDIUM CLOSE SHOT of MONGLE on the honey pillow on the LEFT bed. Mongle tries to lift its dome up off the pillow — long glossy golden honey strings stretch between its coral wool and the pillow. The small chubby felt BEE circles just above Mongle\'s head. Mongle\'s bead eyes are tiny worried dots, two light-blue sweat drops, embarrassed pink blush. Keep everything identical to the second reference image.'],
+  s7: [['roomie', 's5'], ROOM_NIGHT, 'MEDIUM CLOSE SHOT of ROOMIE sitting up on his navy bed on the RIGHT, bursting into big laughter: eyes squeezed into happy arcs, mouth wide open laughing, one hand on his stomach and the other hand pointing gently toward the left (toward Mongle, who is out of frame). Warm lamp light. MONGLE is not in this shot. Keep ROOMIE identical to the first reference image and the room identical to the second.'],
+  s8: [['m', 'roomie', 's5'], 'WORLD: the same cozy Korean dorm room for two late at night, lights off except the small desk lamp turned very low, everything bathed in a soft warm honey-golden glow, all needle-felt.', 'WIDE SHOT at bed height showing both beds. On the LEFT bed, MONGLE sleeps deeply and blissfully on a fresh clean white pillow under the cream blanket: bead eyes curved into peaceful sleeping arcs, soft pink blush, dome relaxed and round, utterly content. On the RIGHT bed, ROOMIE lies half-asleep with eyes closed, one arm reaching out blindly and dragging the honey-covered pillow (white pillow with a glossy golden honey patch) from the foot end of his navy bed up toward his head — he does not notice the honey. The HONEY JAR stands closed on the floor between the beds. Keep the room and jar identical to the third reference image.'],
+  s9: [['m', 'roomie', 's5'], ROOM_MORNING, 'WIDE SHOT at bed height. On the RIGHT bed, ROOMIE is sleeping face-down, his face buried right in the honey-covered pillow (the white pillow with the glossy golden honey patch), messy hair, one arm hanging off the bed; the small chubby felt BEE sits on top of his head. On the plain round felt alarm clock on the desk, two little felt bells are shaking (no numbers). On the LEFT bed, MONGLE is already awake and sitting up, bead eyes round, blinking at him. Keep the room identical to the third reference image.'],
+  s10: [['roomie', 's9'], ROOM_MORNING, 'EXTREME CLOSE-UP of ROOMIE\'s face as he slowly lifts his head from the honey pillow: long glossy golden honey strings stretch from his cheek and hair down to the pillow, his eyes half-open and dazed, a sleepy flat stitched mouth, the small felt BEE still sitting on his messy hair. Bright morning sunlight. Mongle is not in this shot. Keep ROOMIE identical to the first reference image.'],
+};
+const label = (r) => (r === 'm' ? 'Mongle reference' : r === 'roomie' ? 'ROOMIE reference' : r === 's3' ? 'previous panel with the HONEY JAR' : r === 's5' ? 'previous panel of the dorm room' : r === 's9' ? 'previous morning panel' : r);
+const out = {};
+for (const [k, [refs, world, scene]] of Object.entries(shots)) {
+  const names = refs.map((r, i) => `(${i + 1}) ${label(r)}`);
+  fs.writeFileSync(path.join(here, `${k}.txt`), `${HEAD}\n${world}\n\nAttached images in order: ${names.join(', ')}.\n\nSCENE:\n${scene}\n${TAIL}`);
+  out[k] = refs.map((r) => R[r] || `@${r}`);
+}
+fs.writeFileSync(path.join(here, '_참고.json'), JSON.stringify(out, null, 1) + '\n');
+console.log(Object.keys(shots).join(' '));

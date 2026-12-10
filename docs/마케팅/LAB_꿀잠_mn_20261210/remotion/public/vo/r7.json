@@ -1,0 +1,67 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r7",
+ "text": "아니~ 꿀처럼 달게 푹 자는 거야!",
+ "dur": 3.245,
+ "words": [
+  {
+   "text": "아니~",
+   "start": 0.04,
+   "end": 0.765
+  },
+  {
+   "text": "꿀처럼",
+   "start": 1.027,
+   "end": 1.61
+  },
+  {
+   "text": "달게",
+   "start": 1.691,
+   "end": 2.033
+  },
+  {
+   "text": "푹",
+   "start": 2.133,
+   "end": 2.294
+  },
+  {
+   "text": "자는",
+   "start": 2.355,
+   "end": 2.636
+  },
+  {
+   "text": "거야!",
+   "start": 2.697,
+   "end": 3.22
+  }
+ ],
+ "source": {
+  "key": "7cd97a0c124c9e3c15477c089c29919b",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 5210,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "룸메이트의 엉뚱한 행동에 배를 잡고 웃음이 터진 대학생이, 웃으면서 다정하게 알려 준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 212
+ }
+}

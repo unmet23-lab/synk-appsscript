@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r5",
+ "text": "…뭐 해?",
+ "dur": 0.783,
+ "words": [
+  {
+   "text": "…뭐",
+   "start": 0.09,
+   "end": 0.274
+  },
+  {
+   "text": "해?",
+   "start": 0.335,
+   "end": 0.783
+  }
+ ],
+ "source": {
+  "key": "7755af4e4914b48f7df80f4bb450e506",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3210,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "룸메이트가 베개에 꿀을 잔뜩 붓고 그 위에 누운 것을 보고, 어이가 없어 멍하게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 180
+ }
+}

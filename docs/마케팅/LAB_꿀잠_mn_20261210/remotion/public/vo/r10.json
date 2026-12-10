@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r10",
+ "text": "…진짜 꿀잠이네.",
+ "dur": 1.405,
+ "words": [
+  {
+   "text": "…진짜",
+   "start": 0.03,
+   "end": 0.334
+  },
+  {
+   "text": "꿀잠이네.",
+   "start": 0.394,
+   "end": 1.405
+  }
+ ],
+ "source": {
+  "key": "ea69d183d8b379817f34a25760dacad3",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7210,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "아침에 꿀 묻은 베개에서 얼굴을 떼며 막 깬 대학생이, 볼에 늘어진 꿀을 느끼고 멍하고 졸린 목소리로 중얼거린다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 138
+ }
+}

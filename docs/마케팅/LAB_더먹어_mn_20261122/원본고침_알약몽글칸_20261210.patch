@@ -1,0 +1,853 @@
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/Film.tsx b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/Film.tsx
+index ecc8de2cb4..19b2fd37ef 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/Film.tsx
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/Film.tsx
+@@ -21,6 +21,7 @@ const MEAN = '#B23A26'; // 뜻 줄 — 흰 말풍선 위 진한 산호
+ const OK = '#0A9A66'; // 통하는 말 — 초록 + ✓(제작 절차 「맞는 말 · 틀린 말」 11-19)
+ const NG = '#D92D20'; // 안 통하는 말 — 빨강 + ✗
+ const HL = 'linear-gradient(transparent 58%, #FFE36A 58%, #FFE36A 92%, transparent 92%)'; // 짚는 낱말 — 형광 밑줄(맞음 · 틀림이 아닌 강조)
++const PILL_LIFT = 60; // 12-10 원본 고침 — 빨강 알약(pills.0) 칸만 말풍선을 이만큼 올린다
+ const BUBBLE_TOP = 1056; // 올리기 전 검사 1 · 2차 — 3.5~4초 알약 칸 말풍선 아래 끝 1474 → 1451px(안전선 1428) → 44px 올리고 그 칸 글을 줄임 // 말풍선 위 끝(px) — 밥상 윗면(약 1080px) 바로 아래, 밥상 앞판 위
+ // 말하는 인형의 꼬리 끝(카메라 변환 전 화면 판 좌표) — 몽글은 몸 아래쪽 가운데, 어머니는 앞치마, 친구는 후드티 가슴
+ const TIP: Record<'s' | 'm' | 'f', [number, number]> = { s: [720, 1010], m: [300, 1000], f: [985, 1000] };
+@@ -56,7 +57,8 @@ const Bubble: React.FC<{ i: number; L: LocPack; cam: Cam }> = ({ i, L, cam }) =>
+   const who = c.who ?? 's';
+   let [tx, ty] = mapPt(TIP[who], cam);
+   tx = Math.max(90, Math.min(990, tx));
+-  ty = Math.min(ty, BUBBLE_TOP - 34); // 꼬리가 늘 말풍선 위로 나가게
++  const top = BUBBLE_TOP - (c.pill === 0 ? PILL_LIFT : 0); // 12-10 원본 고침 — 빨강 알약 칸은 두 줄까지 감겨도 아래 안전선 안에 들게 말풍선을 올린다
++  ty = Math.min(ty, top - 34); // 꼬리가 늘 말풍선 위로 나가게
+   // 칸이 바뀔 때 말풍선만 4프레임 살짝 튀어나온다(그림은 바로 바뀜) — 앞 칸을 잇는 칸은 그대로
+   const p = c.cont ? 1 : interpolate(frame, [fr(c.at), fr(c.at) + 4], [0.9, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+   const enFont = L.font;
+@@ -77,7 +79,7 @@ const Bubble: React.FC<{ i: number; L: LocPack; cam: Cam }> = ({ i, L, cam }) =>
+   const justify = who === 'm' ? 'flex-start' : who === 'f' ? 'flex-end' : 'center';
+   return (
+     <>
+-      <div style={{ position: 'absolute', top: BUBBLE_TOP, left, width: 780, display: 'flex', justifyContent: justify }}>
++      <div style={{ position: 'absolute', top, left, width: 780, display: 'flex', justifyContent: justify }}>
+         <div
+           style={{
+             display: 'inline-block',
+@@ -108,8 +110,8 @@ const Bubble: React.FC<{ i: number; L: LocPack; cam: Cam }> = ({ i, L, cam }) =>
+       </div>
+       {/* 꼬리 — 말풍선 위 끝에서 말하는 인형으로 */}
+       <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0, opacity: p }}>
+-        <path d={`M ${tx - 30} ${BUBBLE_TOP + 8} L ${tx + 26} ${BUBBLE_TOP + 8} L ${tx} ${ty} Z`} fill="#FFFDF7" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+-        <rect x={tx - 27} y={BUBBLE_TOP + 5} width={50} height={9} fill="#FFFDF7" />
++        <path d={`M ${tx - 30} ${top + 8} L ${tx + 26} ${top + 8} L ${tx} ${ty} Z`} fill="#FFFDF7" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
++        <rect x={tx - 27} y={top + 5} width={50} height={9} fill="#FFFDF7" />
+       </svg>
+     </>
+   );
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/data.ts b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/data.ts
+index 850694a282..8969034cfc 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/data.ts
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/data.ts
+@@ -4,7 +4,7 @@
+ // M72 「계세요」의 Film 틀(칸마다 같은 인형들의 자세만 바뀜 · 흰 말풍선)을 옮겼고, 다른 것은 칸마다 카메라 크기 · 축이 바뀌는 것(가까운 칸 · 넓은 칸)과 위 머리 글 · 끝 제목이다.
+ // 판본 틀(11-10): 나라마다 다른 글(뜻 · 읽는 법 · 꼬리 · 알약 · 머리 글 · 끝 제목 · 끝 질문)은 판본/<KEY>.json(판본.ts) — 여기에는 그림 · 한국어 · 목소리 · 박자만 둔다.
+ export const FPS = 30;
+-export const TOTAL = 17.7; // 원본 46.9초의 37% — 원본은 말하는 얼굴 칸이 길다. LAB 몽골 15~25초에 맞춰 이야기 칸만(오마주.json 「다르게」)
++export const TOTAL = 18.5; // 12-10 원본 고침(더먹어 pills.0) — 셋째 말풍선을 2.55초로 늘려 0.8초 밀었다(17.7 → 18.5). // 원본 46.9초의 37% — 원본은 말하는 얼굴 칸이 길다. LAB 몽골 15~25초에 맞춰 이야기 칸만(오마주.json 「다르게」)
+ 
+ export type Cam = { z: number; x: number }; // 카메라 — 배율과 축 x(px). 축 y는 늘 CAM_Y(인형들 아래)라 다가가도 인형이 위로 밀려 말풍선 자리를 비운다
+ 
+@@ -34,48 +34,48 @@ export const CELLS: Cell[] = [
+   { at: 0.0, img: 'g1.jpg', b: 0, vo: 't0', voAt: 0.15, ko: '더 먹어~', koSize: 92, who: 'm', cam: { z: 1.06, x: 540 } },
+   // 조금 동그래진 몽글 · 빈 그릇 — 몽글 쪽으로 다가감
+   { at: 1.7, img: 'g2.jpg', b: 1, vo: 's1', voAt: 1.75, ko: '배불러요~', koSize: 92, hot: '배불러요', cam: { z: 1.3, x: 700 } },
+-  // 어머니가 웃으며 또 퍼 준다 — 밥이 그릇 두 배로. 「배불러요」가 안 통했다(빨강 ✗ 알약)
+-  { at: 3.2, img: 'g3.jpg', b: 2, vo: 't2', voAt: 3.25, ko: '에이~ 더 먹어!', koSize: 78, who: 'm', mark: 'ng', pill: 0, cam: { z: 1.16, x: 430 } },
+-  // 더 동그래진 몽글 — 가장 가까운 칸
+-  { at: 5.05, img: 'g4.jpg', b: 3, vo: 's3', voAt: 5.1, ko: '진짜 배불러요!', koSize: 86, hot: '배불러요', cam: { z: 1.45, x: 690 } },
++  // 어머니가 웃으며 또 퍼 준다 — 밥이 그릇 두 배로(빨강 ✗ 알약은 12-10 원본 고침으로 다음 몽글 칸으로 옮김)
++  { at: 3.2, img: 'g3.jpg', b: 2, vo: 't2', voAt: 3.25, ko: '에이~ 더 먹어!', koSize: 78, who: 'm', cam: { z: 1.16, x: 430 } },
++  // 더 동그래진 몽글 — 가장 가까운 칸. 12-10 원본 고침: 빨강 ✗ 알약(pills.0)을 몽글의 「배불러요」 말풍선에 붙이고 2.55초 둔다(나라 판본 BR · JP · MX가 어머니 말풍선의 ✗를 「어머니 말이 틀렸다」로 읽고 1.85초가 짧다고 짚음 — 원본고칠것.md)
++  { at: 5.05, img: 'g4.jpg', b: 3, vo: 's3', voAt: 5.1, ko: '진짜 배불러요!', koSize: 86, hot: '배불러요', mark: 'ng', pill: 0, cam: { z: 1.45, x: 690 } },
+   // 산처럼 쌓인 밥 — 그릇 쪽
+-  { at: 6.8, img: 'g5.jpg', b: 4, vo: 't4', voAt: 6.85, ko: '조금만 더~', koSize: 90, who: 'm', cam: { z: 1.22, x: 520 } },
++  { at: 7.6, img: 'g5.jpg', b: 4, vo: 't4', voAt: 7.65, ko: '조금만 더~', koSize: 90, who: 'm', cam: { z: 1.22, x: 520 } },
+   // 가장 동그래진 몽글에게 친구가 귓속말 — 오른쪽으로
+-  { at: 8.3, img: 'g6.jpg', b: 5, vo: 'f5', voAt: 8.35, ko: '「잘 먹었습니다」 해!', koSize: 80, who: 'f', hot: '잘 먹었습니다', cam: { z: 1.2, x: 760 } }, // 장면 심사 v2 「귓속말하는 청년 얼굴이 반쯤 잘림」 — 덜 다가감
++  { at: 9.1, img: 'g6.jpg', b: 5, vo: 'f5', voAt: 9.15, ko: '「잘 먹었습니다」 해!', koSize: 80, who: 'f', hot: '잘 먹었습니다', cam: { z: 1.2, x: 760 } }, // 장면 심사 v2 「귓속말하는 청년 얼굴이 반쯤 잘림」 — 덜 다가감
+   // 젓가락을 그릇에 걸치고 고개 숙이는 몽글 — 「잘 먹었습니다!」(초록 ✓)
+-  { at: 10.4, img: 'g7c.jpg', b: 6, vo: 's6', voAt: 10.45, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cam: { z: 1.5, x: 690 } }, // 장면 심사 v1 「모두 넓게 잡혀 얼굴이 작다」 — 고개 숙이는 몽글 가까이
++  { at: 11.2, img: 'g7c.jpg', b: 6, vo: 's6', voAt: 11.25, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cam: { z: 1.5, x: 690 } }, // 장면 심사 v1 「모두 넓게 잡혀 얼굴이 작다」 — 고개 숙이는 몽글 가까이
+   // 핵심 장면 ①: 밥을 얹던 주걱이 공중에서 멈춘다 — 주걱으로 확 다가감(말풍선은 앞 칸 그대로)
+-  { at: 11.6, img: 'g8a.jpg', b: 6, vo: '', voAt: 11.6, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, freeze: true, cam: { z: 1.75, x: 400 } }, // 어머니 얼굴과 멈춘 주걱을 크게
++  { at: 12.4, img: 'g8a.jpg', b: 6, vo: '', voAt: 12.4, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, freeze: true, cam: { z: 1.75, x: 400 } }, // 어머니 얼굴과 멈춘 주걱을 크게
+   // 핵심 장면 ②: 주걱이 그릇에서 물러나 밥솥 쪽으로 내려간다(중간 칸)
+-  { at: 12.0, img: 'g8m.jpg', b: 6, vo: '', voAt: 12.0, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, fade: true, cam: { z: 1.45, x: 430 } },
++  { at: 12.8, img: 'g8m.jpg', b: 6, vo: '', voAt: 12.8, ko: '잘 먹었습니다!', koSize: 90, hot: '잘 먹었습니다', mark: 'ok', pill: 1, cont: true, fade: true, cam: { z: 1.45, x: 430 } },
+   // 핵심 장면 ③: 주걱이 밥솥으로 내려가고 어머니가 흐뭇하게 웃는다
+-  { at: 12.35, img: 'g8b.jpg', b: 7, vo: 't8', voAt: 12.4, ko: '그래~ 알았어~', koSize: 88, who: 'm', fade: true, cam: { z: 1.25, x: 420 } },
++  { at: 13.15, img: 'g8b.jpg', b: 7, vo: 't8', voAt: 13.2, ko: '그래~ 알았어~', koSize: 88, who: 'm', fade: true, cam: { z: 1.25, x: 420 } },
+   // 바람 빠지기 직전 — 아직 동그란 몽글로 확 다가감(장면 심사 v1 「홀쭉해지는 변화가 휴대폰 크기에서 안 보임」 — 같은 크기 같은 자리에서 둥근 몽글 → 날씬한 몽글)
+-  { at: 13.95, img: 'g8b.jpg', b: 7, vo: '', voAt: 13.95, ko: '그래~ 알았어~', koSize: 88, who: 'm', cont: true, cam: { z: 1.6, x: 720 } },
++  { at: 14.75, img: 'g8b.jpg', b: 7, vo: '', voAt: 14.75, ko: '그래~ 알았어~', koSize: 88, who: 'm', cont: true, cam: { z: 1.6, x: 720 } },
+   // 바람이 빠지는 중간 칸 — 몸이 반쯤 꺼지고 양옆으로 바람 뭉치(장면 심사 v2 「생김새가 바뀐 것으로 읽힘」)
+-  { at: 14.15, img: 'g8c.jpg', b: 8, vo: 's9', voAt: 14.2, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
++  { at: 14.95, img: 'g8c.jpg', b: 8, vo: 's9', voAt: 15.0, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
+   // 끝: 원래 크기로 돌아온 몽글(같은 가까운 칸)
+-  { at: 14.5, img: 'g9.jpg', b: 8, vo: '', voAt: 14.5, cont: true, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
++  { at: 15.3, img: 'g9.jpg', b: 8, vo: '', voAt: 15.3, cont: true, fade: true, ko: '휴~', koSize: 96, cam: { z: 1.6, x: 720 } },
+   // 끝 사건: 밥은 멈췄는데 어머니가 깎은 과일을 큰 접시 가득 들고 온다 — 몽글이 다시 굳는다(장면 심사 v1 · v3 답 3 「밥이 또 오는 반전」, 핵심 장면의 「내미는 주걱 · 굳는 몽글」을 되부른다)
+-  { at: 15.0, img: 'g10.jpg', b: 9, vo: 't10', voAt: 15.05, fade: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.1, x: 560 } },
++  { at: 15.8, img: 'g10.jpg', b: 9, vo: 't10', voAt: 15.85, fade: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.1, x: 560 } },
+   // 끝 3초: 과일 접시 앞에서 다시 굳은 몽글로 확 다가감(끝 요점 카드 대신 사건으로 닫는다 — 이해 시험 v3 haiku · GPT 「끝 카드가 지난 편과 같다」)
+-  { at: 16.4, img: 'g10.jpg', b: 9, vo: '', voAt: 16.4, cont: true, freeze: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.55, x: 640 } },
++  { at: 17.2, img: 'g10.jpg', b: 9, vo: '', voAt: 17.2, cont: true, freeze: true, ko: '그럼 과일 먹어~', koSize: 86, who: 'm', hot: '과일', cam: { z: 1.55, x: 640 } },
+ ];
+ // 끝 제목(판본 endCard · ask)이 떠오르는 초 — 「휴~」 뒤
+-export const END_AT = 16.45;
++export const END_AT = 17.25;
+ // 효과음(초 · 파일 · 크기) — 밥 얹기 · 동그래짐 · 귓속말 · 인사 · 멈춤 · 바람 빠짐
+ export const SFX: [number, string, number][] = [
+   [0.1, 'pop.wav', 0.14],
+   [1.7, 'boing.wav', 0.14],
+   [3.25, 'splash.wav', 0.12],
+   [5.05, 'boing.wav', 0.16],
+-  [6.8, 'splash.wav', 0.14],
+-  [8.3, 'whoosh_up.wav', 0.1],
+-  [10.4, 'sparkle.wav', 0.16],
+-  [11.6, 'freeze.wav', 0.2],
+-  [12.35, 'tok.wav', 0.16],
+-  [14.15, 'puff.wav', 0.26],
+-  [15.0, 'pop.wav', 0.16],
+-  [16.4, 'freeze.wav', 0.2],
+-  [17.25, 'ding.wav', 0.14],
++  [7.6, 'splash.wav', 0.14],
++  [9.1, 'whoosh_up.wav', 0.1],
++  [11.2, 'sparkle.wav', 0.16],
++  [12.4, 'freeze.wav', 0.2],
++  [13.15, 'tok.wav', 0.16],
++  [14.95, 'puff.wav', 0.26],
++  [15.8, 'pop.wav', 0.16],
++  [17.2, 'freeze.wav', 0.2],
++  [18.05, 'ding.wav', 0.14],
+ ];
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/AU.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/AU.json
+index beee56a340..7c0c6c7e43 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/AU.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/AU.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 8.75,
++  "coverAt": 9.55,
+   "hello": "Deomeogeo,",
+   "helloName": "호주!",
+   "helloRead": "ho-ju",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/BR.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/BR.json
+index 0440d64263..cb94bcc2ef 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/BR.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/BR.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CA.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CA.json
+index fbf34a9450..f18142a619 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CA.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CA.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 8.95,
++  "coverAt": 9.75,
+   "hello": "Deomeogeo,",
+   "helloName": "캐나다!",
+   "helloRead": "kae-na-da",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CN.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CN.json
+index c2cab6ae4e..efbf54f654 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CN.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/CN.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/EN.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/EN.json
+index 1191163732..4ee9b67c0f 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/EN.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/EN.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/ID.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/ID.json
+index 4df9a4e05a..13a0cc461b 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/ID.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/ID.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/IN.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/IN.json
+index 92db4fa6fd..0b00f56e29 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/IN.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/IN.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/JP.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/JP.json
+index e272b86b6a..bd9720c921 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/JP.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/JP.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KG.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KG.json
+index fab9787bb0..b064d5e06e 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KG.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KG.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KH.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KH.json
+index 1b1d1b05a2..a3151d6bc7 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KH.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KH.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KZ.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KZ.json
+index 62d1c754f7..ef03cbe15c 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KZ.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/KZ.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/LK.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/LK.json
+index 669dcfa577..aa07dc0652 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/LK.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/LK.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MM.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MM.json
+index 707a2668e4..12856297db 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MM.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MM.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MN.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MN.json
+index e7b911db8f..3f2e345f13 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MN.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MN.json
+@@ -68,7 +68,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MX.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MX.json
+index 7de52a6f12..37abd696c1 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MX.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MX.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 8.9,
++  "coverAt": 9.7,
+   "hello": "¡Deomeogeo,",
+   "helloName": "멕시코!",
+   "helloRead": "mek-si-ko",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MY.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MY.json
+index e45856fb84..89db46aebd 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MY.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/MY.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NP.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NP.json
+index 9ad66f8200..c4196c4685 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NP.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NP.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 8.8,
++  "coverAt": 9.6,
+   "hello": "Deomeogeo,",
+   "helloName": "네팔!",
+   "helloRead": "ne-pal",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NZ.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NZ.json
+index 432a46df68..07ebcf1f8b 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NZ.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/NZ.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 9.05,
++  "coverAt": 9.85,
+   "hello": "Deomeogeo,",
+   "helloName": "뉴질랜드!",
+   "helloRead": "nyu-jil-laen-deu",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PH.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PH.json
+index 15fc095993..328b432808 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PH.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PH.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PY.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PY.json
+index 2c54c88d19..9460295e44 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PY.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/PY.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 8.9,
++  "coverAt": 9.7,
+   "hello": "¡Deomeogeo,",
+   "helloName": "파라과이!",
+   "helloRead": "pa-ra-gwa-i",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/RU.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/RU.json
+index d39fd24077..123c5739f2 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/RU.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/RU.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TH.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TH.json
+index e6225fafd4..d4805c437c 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TH.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TH.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TW.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TW.json
+index 1801b0eae4..06629f6c7d 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TW.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/TW.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 7.6,
++  "coverAt": 8.4,
+   "hello": "",
+   "helloName": "",
+   "helloRead": "",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/US.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/US.json
+index 066cf1ee14..eb197ea491 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/US.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/US.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 8.75,
++  "coverAt": 9.55,
+   "hello": "Deomeogeo,",
+   "helloName": "미국!",
+   "helloRead": "mi-guk",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/UZ.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/UZ.json
+index 0c4ff8e8fd..6f5591cc46 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/UZ.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/UZ.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 9.15,
++  "coverAt": 9.95,
+   "hello": "Deomeogeo,",
+   "helloName": "우즈베키스탄!",
+   "helloRead": "u-jeu-be-ki-seu-tan",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/VN.json b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/VN.json
+index ae318edcf0..0f5b27f51a 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/VN.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/VN.json
+@@ -211,7 +211,7 @@
+   "endSize": 54,
+   "ask": "",
+   "askSize": 44,
+-  "coverAt": 8.8,
++  "coverAt": 9.6,
+   "hello": "Deomeogeo,",
+   "helloName": "베트남!",
+   "helloRead": "be-teu-nam",
+diff --git a/docs/마케팅/LAB_더먹어_mn_20261122/판본지도.json b/docs/마케팅/LAB_더먹어_mn_20261122/판본지도.json
+index b54b79140d..d4bd054147 100644
+--- a/docs/마케팅/LAB_더먹어_mn_20261122/판본지도.json
++++ b/docs/마케팅/LAB_더먹어_mn_20261122/판본지도.json
+@@ -1,6 +1,6 @@
+ {
+   "꼴": "판본지도/1",
+-  "_설명": "판본 글(remotion/src/film/판본/<KEY>.json)을 검수 도구의 판본글/1(게시/판본/<KEY>/글.json)로 잇는 지도 — tools/lib/판본잇기.js 머리말. 자리 값은 remotion/src/film/Film.tsx · data.ts에서 옮기고 11-30 옮기기 전 렌더(deomeogeo-MN)의 프레임으로 맞췄다(1080×1920). 말은 모두 말한 사람에게서 꼬리가 나오는 흰 말풍선(검은 테)이다 — 어머니 말은 왼쪽(x 70부터), 친구 말은 오른쪽(오른쪽 끝 920), 몽글 말은 가운데(x 540 가운데 · 가장 넓으면 150~930)에 붙고, 위 끝 1056px에서 아래로 자란다. 말풍선 안은 위에서부터 알약(③ · ⑦ 칸만) · 진한 산호색 굵은 뜻 줄(판본 글 means · meanSizes) · 큰 검은 한글(정본, 목소리가 한국어로 읽는다) · 읽는 법(판본 글 reads — 글자 크기는 틀이 정한다: 22자까지 56px, 넘으면 46px · 줄 바꿈 없음)이 가운데 정렬이다. 말풍선 바깥 폭은 글에 따라 520~780px이라 줄은 x · y를 적지 않고 안 폭 696px만 둔다. 뜻 줄은 그 폭에서 저절로 줄이 바뀌지만, 두 줄이면 말풍선이 아래로 자라 아래 안전선(1428px)을 넘기 쉽다 — 최대줄 1(넘치면 meanSizes를 줄인다). 몽골판도 ③ 칸(3.2~5.05초)은 빨간 알약이 두 줄로 감겨 말풍선 아래 끝이 약 1452px다(원본 그대로). 머리 글(0~3.2초)은 화면 위 흰 이름표(검은 테) 안 큰 글자로 위 끝 300px에서 아래로 자라고 가운데 x 495 · 안 폭 780px이다. 끝 카드(16.45초~끝)는 endCard나 ask가 찬 판본만 뜬다 — 화면 위 흰 이름표에 초록 큰 한글 「잘 먹었습니다! ✓」(틀이 그린다) 아래로 산호색 뜻 줄과 끝 질문이 붙는다. 몽골판은 둘 다 비워 끝 카드 없이 과일 사건으로 닫는다. 맞는 말 · 틀린 말 색: 안 통하는 말 「배불러요」는 어머니 말풍선 위 빨간 알약(✗)으로 짚고 낱말 자체에는 줄을 긋지 않는다(틀린 한국어가 아니라 이 자리에서 사양으로 들리는 말). 통하는 말 「잘 먹었습니다」는 초록 글자와 초록 알약(✓)이다. 「배불러요」 · 「과일」 · 귓속말의 「잘 먹었습니다」에 걸린 노란 형광 밑줄은 맞음 · 틀림이 아닌 짚기다 — 뜻 줄은 맞음 · 틀림과 상관없이 진한 산호색이다. 장면 설명은 11-30 옮기기 전 렌더의 프레임과 기획.md를 보고 썼다. 최종 판정은 렌더 뒤 글자 검사.",
++  "_설명": "판본 글(remotion/src/film/판본/<KEY>.json)을 검수 도구의 판본글/1(게시/판본/<KEY>/글.json)로 잇는 지도 — tools/lib/판본잇기.js 머리말. 자리 값은 remotion/src/film/Film.tsx · data.ts에서 옮기고 11-30 옮기기 전 렌더(deomeogeo-MN)의 프레임으로 맞췄다(1080×1920). 말은 모두 말한 사람에게서 꼬리가 나오는 흰 말풍선(검은 테)이다 — 어머니 말은 왼쪽(x 70부터), 친구 말은 오른쪽(오른쪽 끝 920), 몽글 말은 가운데(x 540 가운데 · 가장 넓으면 150~930)에 붙고, 위 끝 1056px에서 아래로 자란다. 말풍선 안은 위에서부터 알약(③ · ⑦ 칸만) · 진한 산호색 굵은 뜻 줄(판본 글 means · meanSizes) · 큰 검은 한글(정본, 목소리가 한국어로 읽는다) · 읽는 법(판본 글 reads — 글자 크기는 틀이 정한다: 22자까지 56px, 넘으면 46px · 줄 바꿈 없음)이 가운데 정렬이다. 말풍선 바깥 폭은 글에 따라 520~780px이라 줄은 x · y를 적지 않고 안 폭 696px만 둔다. 뜻 줄은 그 폭에서 저절로 줄이 바뀌지만, 두 줄이면 말풍선이 아래로 자라 아래 안전선(1428px)을 넘기 쉽다 — 최대줄 1(넘치면 meanSizes를 줄인다). 12-10 원본 고침: 빨간 알약은 ④ 칸(5.05~7.6초 몽글 「진짜 배불러요!」)으로 옮겼고 그 칸만 말풍선이 60px 위에서 시작해 두 줄 알약도 아래 안전선 안에 든다(이미 나간 몽골판 영상은 옛 판 — ③ 칸 어머니 말풍선 알약). 머리 글(0~3.2초)은 화면 위 흰 이름표(검은 테) 안 큰 글자로 위 끝 300px에서 아래로 자라고 가운데 x 495 · 안 폭 780px이다. 끝 카드(17.25초~끝)는 endCard나 ask가 찬 판본만 뜬다 — 화면 위 흰 이름표에 초록 큰 한글 「잘 먹었습니다! ✓」(틀이 그린다) 아래로 산호색 뜻 줄과 끝 질문이 붙는다. 몽골판은 둘 다 비워 끝 카드 없이 과일 사건으로 닫는다. 맞는 말 · 틀린 말 색: 안 통하는 말 「배불러요」는 몽글의 두 번째 「배불러요」 말풍선 위 빨간 알약(✗)으로 짚고 낱말 자체에는 줄을 긋지 않는다(틀린 한국어가 아니라 이 자리에서 사양으로 들리는 말). 통하는 말 「잘 먹었습니다」는 초록 글자와 초록 알약(✓)이다. 「배불러요」 · 「과일」 · 귓속말의 「잘 먹었습니다」에 걸린 노란 형광 밑줄은 맞음 · 틀림이 아닌 짚기다 — 뜻 줄은 맞음 · 틀림과 상관없이 진한 산호색이다. 장면 설명은 11-30 옮기기 전 렌더의 프레임과 기획.md를 보고 썼다. 최종 판정은 렌더 뒤 글자 검사.",
+   "틀": "이야기",
+   "판본폴더": "remotion/src/film/판본",
+   "낼곳": "게시/판본",
+@@ -282,10 +282,10 @@
+       "값": "pills.0",
+       "원문": "✗ 「배불러요」라고 하면 → 밥을 더 준다",
+       "초": [
+-        3.2,
+-        5.05
++        5.05,
++        7.6
+       ],
+-      "장면": "「에이~ 더 먹어!」 어머니 말풍선 맨 위의 빨간 알약(흰 굵은 글자 47px · 줄 높이 1.05 · 판본 글에 ✗를 함께 적는다) — 「배불러요」라고 하면 밥을 더 준다는, 이 자리에서 안 통하는 말 표시. 몽골판은 두 줄로 감겨 말풍선 아래 끝이 약 1452px로 아래 안전선(1428)을 넘은 채 나갔다 — 한 줄이면 약 1403px",
++      "장면": "「진짜 배불러요!」 몽글 말풍선 맨 위의 빨간 알약(흰 굵은 글자 47px · 줄 높이 1.05 · 판본 글에 ✗를 함께 적는다) — 「배불러요」라고 하면 밥을 더 준다는, 이 자리에서 안 통하는 말 표시. 몽글이 두 번째로 「배불러요」를 말하는 칸(5.05~7.6초, 2.55초)에 몽글 말풍선에 붙어 뜬다 — 어머니 말풍선에는 붙지 않는다(12-10 원본 고침). 두 줄까지 감겨도 되게 이 칸만 말풍선이 60px 위(위 끝 996px)에서 시작한다",
+       "상자": {
+         "폭": 648,
+         "글자크기": 47,
+@@ -303,7 +303,7 @@
+         3.2,
+         5.05
+       ],
+-      "장면": "어머니가 눈을 감고 활짝 웃으며 몽글 그릇에 밥을 또 퍼 담는다 — 그릇 위로 밥이 두 배로 솟는다(첨벙 소리). 몽글은 점 눈을 동그랗게 뜨고 땀 한 방울. 어머니 말풍선(어머니 목소리) 맨 위에 빨간 알약(흰 글자)이 뜬다 — 「배불러요」가 이 자리에서는 안 통한다는 표시다(틀린 한국어가 아니라 사양으로 들리는 말이라 낱말에 줄은 긋지 않는다). 머리 글은 3.2초에 사라진다"
++      "장면": "어머니가 눈을 감고 활짝 웃으며 몽글 그릇에 밥을 또 퍼 담는다 — 그릇 위로 밥이 두 배로 솟는다(첨벙 소리). 몽글은 점 눈을 동그랗게 뜨고 땀 한 방울. 어머니 말풍선(어머니 목소리) — 알약은 없다. 머리 글은 3.2초에 사라진다"
+     },
+     {
+       "id": "means.2",
+@@ -367,9 +367,9 @@
+       "글": "진짜 배불러요!",
+       "초": [
+         5.05,
+-        6.8
++        7.6
+       ],
+-      "장면": "가장 가까운 칸 — 더 동그래진 몽글이 눈썹을 내리고 눈물이 맺힌 채 진땀을 흘리며 말한다(몽글 목소리, 「배불러요」에 노란 형광 밑줄). 앞에 밥이 든 그릇"
++      "장면": "가장 가까운 칸 — 더 동그래진 몽글이 눈썹을 내리고 눈물이 맺힌 채 진땀을 흘리며 말한다(몽글 목소리, 「배불러요」에 노란 형광 밑줄). 앞에 밥이 든 그릇. 몽글 말풍선 맨 위에 빨간 알약(흰 글자)이 뜬다 — 「배불러요」가 이 자리에서는 안 통한다는 표시다(틀린 한국어가 아니라 사양으로 들리는 말이라 낱말에 줄은 긋지 않는다). 이 칸은 7.6초까지 2.55초다"
+     },
+     {
+       "id": "means.3",
+@@ -379,7 +379,7 @@
+       "원문": "진짜 배불러요!",
+       "초": [
+         5.05,
+-        6.8
++        7.6
+       ],
+       "상자": {
+         "폭": 696,
+@@ -396,7 +396,7 @@
+       "값": "reads.3",
+       "초": [
+         5.05,
+-        6.8
++        7.6
+       ],
+       "상자": {
+         "폭": 696,
+@@ -415,7 +415,7 @@
+       "선택": true,
+       "초": [
+         5.05,
+-        6.8
++        7.6
+       ],
+       "상자": {
+         "폭": 650,
+@@ -432,8 +432,8 @@
+       "칸": "한국어",
+       "글": "조금만 더~",
+       "초": [
+-        6.8,
+-        8.3
++        7.6,
++        9.1
+       ],
+       "장면": "어머니가 웃으며 몽글 그릇 위에 밥을 탑처럼 높이 쌓아 올린다(첨벙 소리). 그 곁에서 동그래진 몽글이 진땀을 흘린다. 어머니 말풍선(어머니 목소리)"
+     },
+@@ -444,8 +444,8 @@
+       "크기": "meanSizes.4",
+       "원문": "조금만 더~",
+       "초": [
+-        6.8,
+-        8.3
++        7.6,
++        9.1
+       ],
+       "상자": {
+         "폭": 696,
+@@ -461,8 +461,8 @@
+       "칸": "읽기",
+       "값": "reads.4",
+       "초": [
+-        6.8,
+-        8.3
++        7.6,
++        9.1
+       ],
+       "상자": {
+         "폭": 696,
+@@ -480,8 +480,8 @@
+       "값": "tags.4",
+       "선택": true,
+       "초": [
+-        6.8,
+-        8.3
++        7.6,
++        9.1
+       ],
+       "상자": {
+         "폭": 650,
+@@ -498,8 +498,8 @@
+       "칸": "한국어",
+       "글": "「잘 먹었습니다」 해!",
+       "초": [
+-        8.3,
+-        10.4
++        9.1,
++        11.2
+       ],
+       "장면": "카메라가 오른쪽으로 옮겨 간다(휙 소리) — 가장 동그래진 몽글 곁에서 오른쪽 친구가 손을 입가에 대고 몽글에게 귓속말한다(친구 목소리, 남자). 왼쪽에 어머니가 웃고 있다. 말풍선이 오른쪽에 붙고 꼬리가 친구를 가리키며, 한국어 줄의 「잘 먹었습니다」에 노란 형광 밑줄"
+     },
+@@ -510,8 +510,8 @@
+       "크기": "meanSizes.5",
+       "원문": "「잘 먹었습니다」라고 해!",
+       "초": [
+-        8.3,
+-        10.4
++        9.1,
++        11.2
+       ],
+       "상자": {
+         "폭": 696,
+@@ -527,8 +527,8 @@
+       "칸": "읽기",
+       "값": "reads.5",
+       "초": [
+-        8.3,
+-        10.4
++        9.1,
++        11.2
+       ],
+       "상자": {
+         "폭": 696,
+@@ -546,8 +546,8 @@
+       "값": "tags.5",
+       "선택": true,
+       "초": [
+-        8.3,
+-        10.4
++        9.1,
++        11.2
+       ],
+       "상자": {
+         "폭": 650,
+@@ -565,10 +565,10 @@
+       "값": "pills.1",
+       "원문": "✓ 「다 먹었다(식사를 마쳤다)」라는 뜻",
+       "초": [
+-        10.4,
+-        12.35
++        11.2,
++        13.15
+       ],
+-      "장면": "「잘 먹었습니다!」 몽글 말풍선 맨 위의 초록 알약(흰 굵은 글자 47px · 줄 높이 1.05 · 판본 글에 ✓를 함께 적는다) — 「잘 먹었습니다」가 무슨 뜻인지(식사를 마쳤다) 푸는 한 줄. 11.6초 주걱이 멈추는 핵심 장면 동안 그대로 있다. 두 줄이면 말풍선이 아래 안전선을 넘는다",
++      "장면": "「잘 먹었습니다!」 몽글 말풍선 맨 위의 초록 알약(흰 굵은 글자 47px · 줄 높이 1.05 · 판본 글에 ✓를 함께 적는다) — 「잘 먹었습니다」가 무슨 뜻인지(식사를 마쳤다) 푸는 한 줄. 12.4초 주걱이 멈추는 핵심 장면 동안 그대로 있다. 두 줄이면 말풍선이 아래 안전선을 넘는다",
+       "상자": {
+         "폭": 648,
+         "글자크기": 47,
+@@ -583,10 +583,10 @@
+       "칸": "한국어",
+       "글": "잘 먹었습니다!",
+       "초": [
+-        10.4,
+-        12.35
++        11.2,
++        13.15
+       ],
+-      "장면": "몽글 가까이 — 가장 빵빵한 몽글이 눈을 질끈 감고 진땀을 흘리며 고개를 숙여 말한다(몽글 목소리, 반짝 소리). 앞 그릇에 젓가락이 걸쳐 있고, 왼쪽에서 어머니가 밥을 뜬 주걱을 그릇 쪽으로 내민다. 한국어 줄의 「잘 먹었습니다」는 초록 글자(통하는 말)이고, 말풍선 맨 위에 초록 알약(흰 글자)이 뜬다. 11.6초 핵심 장면 — 화면이 어머니 쪽으로 확 다가가 떨리고(얼음 소리), 놀라 눈을 크게 뜨고 입을 동그랗게 벌린 어머니의 주걱이 그릇 위 공중에서 멈춘다. 12.0초 주걱이 그릇에서 물러난다. 이 말풍선은 12.35초까지 그대로 있다"
++      "장면": "몽글 가까이 — 가장 빵빵한 몽글이 눈을 질끈 감고 진땀을 흘리며 고개를 숙여 말한다(몽글 목소리, 반짝 소리). 앞 그릇에 젓가락이 걸쳐 있고, 왼쪽에서 어머니가 밥을 뜬 주걱을 그릇 쪽으로 내민다. 한국어 줄의 「잘 먹었습니다」는 초록 글자(통하는 말)이고, 말풍선 맨 위에 초록 알약(흰 글자)이 뜬다. 12.4초 핵심 장면 — 화면이 어머니 쪽으로 확 다가가 떨리고(얼음 소리), 놀라 눈을 크게 뜨고 입을 동그랗게 벌린 어머니의 주걱이 그릇 위 공중에서 멈춘다. 12.8초 주걱이 그릇에서 물러난다. 이 말풍선은 13.15초까지 그대로 있다"
+     },
+     {
+       "id": "means.6",
+@@ -595,8 +595,8 @@
+       "크기": "meanSizes.6",
+       "원문": "잘 먹었습니다!(식사를 마치며 하는 인사)",
+       "초": [
+-        10.4,
+-        12.35
++        11.2,
++        13.15
+       ],
+       "상자": {
+         "폭": 696,
+@@ -612,8 +612,8 @@
+       "칸": "읽기",
+       "값": "reads.6",
+       "초": [
+-        10.4,
+-        12.35
++        11.2,
++        13.15
+       ],
+       "상자": {
+         "폭": 696,
+@@ -631,8 +631,8 @@
+       "값": "tags.6",
+       "선택": true,
+       "초": [
+-        10.4,
+-        12.35
++        11.2,
++        13.15
+       ],
+       "상자": {
+         "폭": 650,
+@@ -649,10 +649,10 @@
+       "칸": "한국어",
+       "글": "그래~ 알았어~",
+       "초": [
+-        12.35,
+-        14.15
++        13.15,
++        14.95
+       ],
+-      "장면": "주걱을 내려놓은(톡 소리) 어머니가 한 손을 뺨에 대고 눈을 감고 흐뭇하게 웃으며 말한다(어머니 목소리). 몽글도 눈을 감고 웃는다. 13.95초 카메라가 아직 동그란 몽글로 확 다가간다"
++      "장면": "주걱을 내려놓은(톡 소리) 어머니가 한 손을 뺨에 대고 눈을 감고 흐뭇하게 웃으며 말한다(어머니 목소리). 몽글도 눈을 감고 웃는다. 14.75초 카메라가 아직 동그란 몽글로 확 다가간다"
+     },
+     {
+       "id": "means.7",
+@@ -661,8 +661,8 @@
+       "크기": "meanSizes.7",
+       "원문": "그래그래, 알았어~",
+       "초": [
+-        12.35,
+-        14.15
++        13.15,
++        14.95
+       ],
+       "상자": {
+         "폭": 696,
+@@ -678,8 +678,8 @@
+       "칸": "읽기",
+       "값": "reads.7",
+       "초": [
+-        12.35,
+-        14.15
++        13.15,
++        14.95
+       ],
+       "상자": {
+         "폭": 696,
+@@ -697,8 +697,8 @@
+       "값": "tags.7",
+       "선택": true,
+       "초": [
+-        12.35,
+-        14.15
++        13.15,
++        14.95
+       ],
+       "상자": {
+         "폭": 650,
+@@ -715,10 +715,10 @@
+       "칸": "한국어",
+       "글": "휴~",
+       "초": [
+-        14.15,
+-        15
++        14.95,
++        15.8
+       ],
+-      "장면": "몽글 가까이 — 몽글 몸 양옆으로 하얀 바람 뭉치가 새어 나가며(푸슉 소리) 몸이 반쯤 꺼지고, 14.5초 원래 크기로 돌아온 몽글이 눈을 감고 웃는다. 오른쪽 끝에서 친구가 엄지를 든다. 몽글 목소리, 말풍선은 가운데"
++      "장면": "몽글 가까이 — 몽글 몸 양옆으로 하얀 바람 뭉치가 새어 나가며(푸슉 소리) 몸이 반쯤 꺼지고, 15.3초 원래 크기로 돌아온 몽글이 눈을 감고 웃는다. 오른쪽 끝에서 친구가 엄지를 든다. 몽글 목소리, 말풍선은 가운데"
+     },
+     {
+       "id": "means.8",
+@@ -727,8 +727,8 @@
+       "크기": "meanSizes.8",
+       "원문": "휴~ 살았다(마음이 놓였다)",
+       "초": [
+-        14.15,
+-        15
++        14.95,
++        15.8
+       ],
+       "상자": {
+         "폭": 696,
+@@ -744,8 +744,8 @@
+       "칸": "읽기",
+       "값": "reads.8",
+       "초": [
+-        14.15,
+-        15
++        14.95,
++        15.8
+       ],
+       "상자": {
+         "폭": 696,
+@@ -763,8 +763,8 @@
+       "값": "tags.8",
+       "선택": true,
+       "초": [
+-        14.15,
+-        15
++        14.95,
++        15.8
+       ],
+       "상자": {
+         "폭": 650,
+@@ -781,10 +781,10 @@
+       "칸": "한국어",
+       "글": "그럼 과일 먹어~",
+       "초": [
+-        15,
+-        17.7
++        15.8,
++        18.5
+       ],
+-      "장면": "끝 사건 — 어머니가 깎은 사과 조각을 담은 큰 나무 접시를 몽글 앞으로 내민다(톡 소리). 몽글은 점 눈을 뜨고 진땀 한 방울로 다시 굳고, 오른쪽 친구는 손으로 입을 가리고 웃는다. 한국어 줄의 「과일」에 노란 형광 밑줄. 16.4초 카메라가 접시와 몽글로 확 다가가 떨리고(얼음 소리) 17.25초 딩 소리로 끝난다 — 몽골판은 끝 카드 없이 이 장면으로 닫는다"
++      "장면": "끝 사건 — 어머니가 깎은 사과 조각을 담은 큰 나무 접시를 몽글 앞으로 내민다(톡 소리). 몽글은 점 눈을 뜨고 진땀 한 방울로 다시 굳고, 오른쪽 친구는 손으로 입을 가리고 웃는다. 한국어 줄의 「과일」에 노란 형광 밑줄. 17.2초 카메라가 접시와 몽글로 확 다가가 떨리고(얼음 소리) 18.05초 딩 소리로 끝난다 — 몽골판은 끝 카드 없이 이 장면으로 닫는다"
+     },
+     {
+       "id": "means.9",
+@@ -793,8 +793,8 @@
+       "크기": "meanSizes.9",
+       "원문": "그럼 과일 먹어~",
+       "초": [
+-        15,
+-        17.7
++        15.8,
++        18.5
+       ],
+       "상자": {
+         "폭": 696,
+@@ -810,8 +810,8 @@
+       "칸": "읽기",
+       "값": "reads.9",
+       "초": [
+-        15,
+-        17.7
++        15.8,
++        18.5
+       ],
+       "상자": {
+         "폭": 696,
+@@ -829,8 +829,8 @@
+       "값": "tags.9",
+       "선택": true,
+       "초": [
+-        15,
+-        17.7
++        15.8,
++        18.5
+       ],
+       "상자": {
+         "폭": 650,
+@@ -849,8 +849,8 @@
+       "선택": true,
+       "크기": "endSize",
+       "초": [
+-        16.45,
+-        17.7
++        17.25,
++        18.5
+       ],
+       "장면": "끝 사건 칸(사과 접시 앞에서 다시 굳은 몽글로 다가가 떨리는 칸) 16.45초부터 끝까지, 화면 위 흰 이름표(검은 테)가 뜬다 — 윗줄은 초록 큰 한글 「잘 먹었습니다! ✓」(틀이 그린다), 그 아래 산호색 줄이 이 칸이다. 몽골판은 비워 끝 카드 없이 닫는다",
+       "상자": {
+@@ -871,8 +871,8 @@
+       "선택": true,
+       "크기": "askSize",
+       "초": [
+-        16.45,
+-        17.7
++        17.25,
++        18.5
+       ],
+       "장면": "같은 끝 이름표의 맨 아래 짙은 갈색 줄(끝 질문) — 몽골판은 비움",
+       "상자": {

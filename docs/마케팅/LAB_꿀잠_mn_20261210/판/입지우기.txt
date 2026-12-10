@@ -1,0 +1,5 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+EDIT the attached image (Image 1). Keep EVERYTHING exactly the same — same composition, same framing, same room, same honey, same bee, same lighting, same colours, same 9:16 portrait size.
+Change ONLY ONE thing: on the coral-pink felt mascot (Mongle), remove the tiny stitched mouth line below its eyes. Mongle must have NO mouth and NO nose at all — the wool below its two glossy black bead eyes is plain smooth coral felt. Keep its two bead eyes, pink blush and light-blue sweat drops exactly as they are.
+No text, letters or watermarks anywhere.

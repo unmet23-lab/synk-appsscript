@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "꿀잠… 자려고…",
+ "dur": 1.885,
+ "words": [
+  {
+   "text": "꿀잠…",
+   "start": 0.17,
+   "end": 1.017
+  },
+  {
+   "text": "자려고…",
+   "start": 1.097,
+   "end": 1.885
+  }
+ ],
+ "source": {
+  "key": "db21ab529339d5ae187f244d4d35b973",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 4210,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "꿀 바른 베개에 몸이 붙어 버린 외국인 학생이 진땀을 흘리며 작고 억울하게 대답한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 446
+ }
+}

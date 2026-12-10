@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_6a3350f8e5a50a4abe948fa8",
+  "name": "도윤"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 2210,
+  "lufs": -16
+ },
+ "made": "2026-12-09T22:46:18.529Z",
+ "lines": [
+  {
+   "id": "r1",
+   "text": "시험 끝! 오늘은 꿀잠 자야지~",
+   "dur": 2.633,
+   "syllablesPerSec": 4.18,
+   "src": "r1.wav",
+   "key": "f717735104f47afed3e10973b14a56df",
+   "words": 5
+  },
+  {
+   "id": "m2",
+   "text": "꿀… 잠?",
+   "dur": 1.049,
+   "syllablesPerSec": 1.91,
+   "src": "m2.wav",
+   "key": "279c155aa50417e0470b98af72830e66",
+   "words": 2
+  },
+  {
+   "id": "r5",
+   "text": "…뭐 해?",
+   "dur": 0.783,
+   "syllablesPerSec": 2.55,
+   "src": "r5.wav",
+   "key": "7755af4e4914b48f7df80f4bb450e506",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "꿀잠… 자려고…",
+   "dur": 1.885,
+   "syllablesPerSec": 2.65,
+   "src": "m6.wav",
+   "key": "db21ab529339d5ae187f244d4d35b973",
+   "words": 2
+  },
+  {
+   "id": "r7",
+   "text": "아니~ 꿀처럼 달게 푹 자는 거야!",
+   "dur": 3.245,
+   "syllablesPerSec": 3.7,
+   "src": "r7.wav",
+   "key": "7cd97a0c124c9e3c15477c089c29919b",
+   "words": 6
+  },
+  {
+   "id": "m8",
+   "text": "꿀잠~",
+   "dur": 0.923,
+   "syllablesPerSec": 2.17,
+   "src": "m8.wav",
+   "key": "056a492c1f2559fb7a71650aea8a82a0",
+   "words": 1
+  },
+  {
+   "id": "r10",
+   "text": "…진짜 꿀잠이네.",
+   "dur": 1.405,
+   "syllablesPerSec": 4.27,
+   "src": "r10.wav",
+   "key": "ea69d183d8b379817f34a25760dacad3",
+   "words": 2
+  }
+ ]
+}
