@@ -4817,3 +4817,471 @@ test('r4 GA2 · GA4 · GA5 통합: 이미 긴급(minor_safety)인 영어 댓글�
   assert.equal(서버.rows[0].replyDraft, '');
   assert.doesNotMatch(notices[0].text, /응원 고마워요!/);
 });
+
+// ───────── 12-11: lab-mn 생일 · 날짜 무LLM 결정적 답글(몽골날짜답글.js) · 몽골 인명 오탐 방지 ─────────
+
+const 날짜답글 = require('../tools/sns댓글소통/lib/몽골날짜답글.js');
+
+test('12-11 몽골날짜답글: 단독날짜댓글파싱은 날짜만 적은 댓글만 받고 번호 · 키캡 · 통화 기호 · 가운데 이모지 · 질문은 null', () => {
+  const 통과 = {
+    '6сарын6': [6, 6], '12сарын24': [12, 24], '6 сарын 6': [6, 6], '12 сарын 24-нд': [12, 24], '10-р сарын 21': [10, 21],
+    '10 sarin 21': [10, 21], '8 sariin 11 nd': [8, 11], '9 saryn 25': [9, 25],
+    '9/25': [9, 25], '10/8': [10, 8], '12/28': [12, 28], '11.10': [11, 10], '03.26': [3, 26], '01.26': [1, 26], '05.04': [5, 4], '11.11': [11, 11],
+    '4,16': [4, 16], '12-28': [12, 28], '0326': [3, 26], '0413': [4, 13], '0828': [8, 28], '0412': [4, 12], '6월 6일': [6, 6], '2/29': [2, 29],
+    '9/25 🎂': [9, 25], '🎂 9/25 ❤️': [9, 25], '9/25 🙌🏻': [9, 25], '6сарын6 👍🏻': [6, 6], '9/25 🇲🇳': [9, 25],
+  };
+  for (const [t, [month, day]] of Object.entries(통과)) {
+    const 결과 = 날짜답글.단독날짜댓글파싱(t, { 날짜게시물: true });
+    assert.deepEqual([결과?.month, 결과?.day], [month, day], t);
+    // GA1: 월 · 일 낱말이 있으면 explicit(어디서나), 숫자만 있으면 numeric(날짜 게시물에서만)
+    const 명시 = /сар|sar|월/i.test(t);
+    assert.equal(결과.kind, 명시 ? 'explicit' : 'numeric', t);
+    for (const opt of [undefined, { 날짜게시물: false }]) assert.deepEqual(날짜답글.단독날짜댓글파싱(t, opt), 명시 ? { month, day, kind: 'explicit', lang: /월/.test(t) ? 'ko' : 'mn' } : null, `${t} 일반 게시물`);
+  }
+  for (const t of ['1234', '99112233', '0326 0413', '0326-0413', '$4,16', '💲4,16', '💱4,16', '💵4,16', '🏦4,16', '📞0326', '☎️0326', '🏷️4,16', '💯10/8',
+    '03❤️26', '03​26', '1,000', '1999', '2026', '2/30', '2 сарын 30', '2 сарын 30!', '4.31', '13/01', '1️⃣2️⃣', '1️⃣ 0326', '9️⃣9️⃣1️⃣1️⃣',
+    '9/25?', '6월 6일에 올라오나요?', '6сарын6-нд шинэ бичлэг гарах уу?', '9/25/2026', '', null, undefined]) {
+    assert.equal(날짜답글.단독날짜댓글파싱(t), null, String(t));
+    assert.equal(날짜답글.단독날짜댓글파싱(t, { 날짜게시물: true }), null, `${t} 날짜 게시물`);
+  }
+});
+
+test('12-11 GA2: 숨은 문자(\\uFEFF 포함)가 어디에 있든 연달아 불러도 늘 null이다', () => {
+  // ZERO_WIDTH_RE는 g 플래그라 lastIndex가 남으면 두 번째 호출이 새어 나간다 — 같은 글을 세 번씩 본다
+  for (const t of ['\uFEFF9/25', '9/\uFEFF25', '9/25\uFEFF', '\uFEFF6сарын6', '6сарын\u200B6', '03\u200B26', '9\u200C/25', '9/2\u200D5', '\u20600326']) {
+    for (let i = 0; i < 3; i += 1) {
+      assert.equal(날짜답글.단독날짜댓글파싱(t, { 날짜게시물: true }), null, `${JSON.stringify(t)} ${i}`);
+      assert.equal(날짜답글.단독날짜댓글파싱(t), null, `${JSON.stringify(t)} ${i}`);
+    }
+  }
+  assert.ok(날짜답글.단독날짜댓글파싱('9/25', { 날짜게시물: true }), '막은 뒤에도 정상 날짜는 받는다');
+});
+
+test('12-11 몽골날짜답글: 한국어날짜읽기는 366일 모두 읽고 연음 · 불규칙 읽기를 지킨다', () => {
+  let n = 0;
+  for (let m = 1; m <= 12; m += 1) {
+    for (let d = 1; d <= 날짜답글.달최대일[m]; d += 1) {
+      const r = 날짜답글.한국어날짜읽기(m, d);
+      assert.ok(r && r.표기 === `${m}월 ${d}일` && r.한글읽기 && r.몽골발음 && !/undefined/.test(r.한글읽기 + r.몽골발음), `${m}/${d}`);
+      n += 1;
+    }
+  }
+  assert.equal(n, 366);
+  for (const [m, d] of [[2, 30], [4, 31], [12, 34], [13, 1], [0, 5]]) assert.equal(날짜답글.한국어날짜읽기(m, d), null, `${m}/${d}`);
+  const 기대 = [[6, 6, '유월 육일', 'юуол югиль'], [10, 8, '시월 팔일', 'шиуол париль'], [10, 21, '시월 이십일일', 'шиуол ишибириль'],
+    [9, 25, '구월 이십오일', 'гууол ишибоиль'], [12, 24, '십이월 이십사일', 'шибиуол ишипсаиль'], [8, 11, '팔월 십일일', 'паруол шибириль'],
+    [3, 16, '삼월 십육일', 'самуол шимнюгиль'], [3, 26, '삼월 이십육일', 'самуол ишимнюгиль'], [2, 29, '이월 이십구일', 'иуол ишипгүиль'],
+    [11, 10, '십일월 십일', 'шибируол шибиль']];
+  for (const [m, d, ko, mn] of 기대) {
+    const r = 날짜답글.한국어날짜읽기(m, d);
+    assert.deepEqual([r.한글읽기, r.몽골발음], [ko, mn], `${m}/${d}`);
+  }
+});
+
+test('12-11 몽골날짜답글: 12종 문구는 비날짜 품질 탈락 0 · 표기 1회 · 나머지 약속 0 · 줄표와 가운뎃점 0이고 최근 답글 지문을 피한다', () => {
+  const p = P('lab-mn');
+  const cfg = { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages };
+  assert.equal(날짜답글.몽골날짜문구.length, 12);
+  for (const [m, d] of [[1, 1], [2, 29], [6, 6], [9, 25], [10, 8], [10, 21], [11, 10], [12, 24], [12, 31]]) {
+    const info = 날짜답글.한국어날짜읽기(m, d);
+    for (const [i, fn] of 날짜답글.몽골날짜문구.entries()) {
+      const text = fn(info);
+      const q = 검증.checkReplyQuality(text, { persona: p, comment: { text: `${m}/${d}`, author: 'v' }, replyLanguage: 'mn', config: cfg });
+      assert.deepEqual(q.issues.filter((x) => x !== 'date_promise'), [], `${i} ${m}/${d}: ${text}`);
+      assert.equal(text.split(info.표기).length, 2, `${i} 표기 1회`);
+      const 몽골표기 = `${m} сарын ${d}`;
+      assert.ok(text.split(몽골표기).length <= 2, `${i} 몽골어 표기 0~1회`);
+      const 나머지 = text.replace(info.표기, '').replace(몽골표기, '');
+      assert.doesNotMatch(나머지, /\d{1,2}\s*(?:월\s*\d{1,2}\s*일|сар(?:ын|ийн)?\s*\d{1,2})/i, `${i} 나머지 날짜 0(GA3)`);
+      assert.equal(검증.unverifiedPromise(나머지, [], { language: 'mn', currencyLanguage: 'mn' }), null, `${i} 나머지 약속 0`);
+      assert.doesNotMatch(text, /[—·]/, `${i} 줄표 · 가운뎃점`);
+    }
+  }
+  for (const parts of 날짜답글.몽골날짜지문목록) assert.ok(parts.length > 0);
+  // 최근 답글 지문 회피: 같은 시작점에서 11개 문구를 차례로 쌓아도 매번 새 템플릿을 고른다
+  const 최근 = [];
+  const 고른 = new Set();
+  for (let i = 0; i < 12; i += 1) {
+    const r = 날짜답글.몽골날짜답글만들기({ persona: p, row: { text: '9/25', author: `v${i}` }, recentReplies: 최근, config: cfg, keyHash: '00000000', 날짜게시물: true });
+    assert.ok(r, `${i}번째`);
+    const idx = 날짜답글.몽골날짜문구.findIndex((fn) => fn(r.dateInfo) === r.replyText);
+    assert.ok(!고른.has(idx), `${i}번째가 최근 문구(${idx})를 다시 골랐다`);
+    고른.add(idx);
+    최근.unshift(r.replyText);
+  }
+  const r = 날짜답글.몽골날짜답글만들기({ persona: p, row: { text: '6сарын6' }, config: cfg, keyHash: 'abcd' });
+  assert.deepEqual([r.action, r.reason, r.source, r.model, r.replyLanguage, r.confidence], ['reply', 'mongolian_date_auto', 'mongolian_date_auto', 'deterministic:mongolian_date_auto', 'mn', 1]);
+  assert.deepEqual(r.dateInfo, { month: 6, day: 6, 표기: '6월 6일', 한글읽기: '유월 육일', 몽골발음: 'юуол югиль' });
+  // lab-mn 밖 · mn 비허용 · 날짜 아님은 null
+  for (const id of ['lab-us', 'synk-kr']) {
+    const 다른 = P(id) || { id, language: id === 'lab-us' ? 'en' : 'ko' };
+    assert.equal(날짜답글.몽골날짜답글만들기({ persona: 다른, row: { text: '9/25' }, config: cfg, 날짜게시물: true }), null, id);
+    assert.equal(실행.몽골날짜답글시도({ persona: 다른, row: { text: '9/25' }, config: cfg, 날짜게시물: true }), null, id);
+  }
+  assert.equal(날짜답글.몽골날짜답글만들기({ persona: { ...p, language: 'ko' }, row: { text: '9/25' }, config: cfg, 날짜게시물: true }), null);
+  assert.equal(실행.몽골날짜답글시도({ persona: p, row: { text: '9/25' }, config: { ...cfg, autoAllowedLanguages: ['ko', 'en'] }, 날짜게시물: true }), null, 'mn 비허용');
+  assert.equal(실행.몽골날짜답글시도({ persona: p, row: { text: '9/25' }, config: { ...cfg, autoAllowedLanguages: [] }, 날짜게시물: true }), null, '빈 목록 fail-closed');
+  assert.ok(실행.몽골날짜답글시도({ persona: p, row: { text: '9/25' }, config: cfg, 날짜게시물: true }));
+  assert.equal(실행.몽골날짜답글시도({ persona: p, row: { text: '9/25?' }, config: cfg, 날짜게시물: true }), null);
+  // 자유형 답글의 날짜 약속 차단은 그대로다
+  for (const t of ['6월 6일', '9월 25일에 올릴게요', 'Солонгосоор «6월 6일»']) assert.equal(검증.unverifiedPromise(t, [], { language: 'mn' }), 'date_promise', t);
+  assert.equal(검증.unverifiedPromise('6월 6일', [], { language: 'ko' }), 'date_promise');
+});
+
+test('12-11 몽골날짜답글 통합: lab-mn 날짜 댓글은 Claude 0회로 자동 답글하고 이름 후보 큐에는 넣지 않는다', async (t) => {
+  const d = 임시(t);
+  const expDir = path.join(임시(t), 'name-queue');
+  const 날짜들 = { '6сарын6': '6월 6일', '10 sarin 21': '10월 21일', '9/25': '9월 25일', '4,16': '4월 16일', '0326': '3월 26일' };
+  const rows = Object.keys(날짜들).map((text, i) => 몽골댓글행(i + 1, text, { remoteCreatedAt: 시간전(i + 1) }));
+  const 서버 = 목서버({ rows, channels: [몽골채널] });
+  const claude = 모의클로드(() => { throw new Error('몽골 날짜 댓글에는 Claude를 부르면 안 된다'); });
+  const { code, report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: 서버.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: claude,
+    now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20 },
+    nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.equal(claude.calls.length, 0, 'Claude 호출 0회');
+  assert.equal(서버.보낸수(), 5);
+  assert.equal(report.counts.date_auto_replied, 5);
+  assert.equal(report.counts.name_auto_replied || 0, 0);
+  const 보낸글 = [...서버.attempts.values()].map((a) => a.text);
+  for (const 표기 of Object.values(날짜들)) assert.ok(보낸글.some((x) => x.includes(`«${표기}»`)), 표기);
+  const st = 원장(d);
+  for (let i = 1; i <= 5; i += 1) {
+    const it = st.items[`instagram:ig-mn:c${i}`];
+    assert.deepEqual([it.status, it.source, it.model, it.nameRequestId, it.pendingNameCandidate], ['sent', 'mongolian_date_auto', 'deterministic:mongolian_date_auto', undefined, undefined], `c${i}`);
+  }
+  assert.equal(Object.keys(st.nameQueue || {}).length, 0, '날짜 답글은 이름 후보 큐에 들어가지 않는다');
+  assert.equal(fs.existsSync(path.join(expDir, 'requests.json')) ? JSON.parse(fs.readFileSync(path.join(expDir, 'requests.json'), 'utf8')).items.length : 0, 0);
+});
+
+// 발행 작업을 못 찾은 행의 게시물 본문(ws.posts)으로 캡션을 준다 — 실제 normalizeRows를 그대로 지난다. 행에는 postId: 'p-date'가 있어야 한다
+const 캡션클라 = (서버, body) => {
+  const c = 서버.client();
+  const 원래 = c.getWorkspace.bind(c);
+  c.getWorkspace = async () => ({ ...(await 원래()), posts: [{ id: 'p-date', title: '', body, variants: [] }] });
+  return c;
+};
+// run() 통합 시험용: 수신함 정규화 결과의 게시물에 dateRequestPost 메타를 붙인다(undefined면 그대로). 끝나면 반드시 되돌린다
+const 날짜메타로돌림 = async (메타, fn) => {
+  const 원래 = 워크.normalizeRows;
+  if (메타 !== undefined) 워크.normalizeRows = (ws) => 원래(ws).map((r) => ({ ...r, post: { ...r.post, dateRequestPost: 메타 } }));
+  try { return await fn(); } finally { 워크.normalizeRows = 원래; }
+};
+// 같은 게시물(pk 'fb-reel')에 달린 댓글 행. 작성자는 기본으로 비워 두고(익명 페이스북 댓글) 필요할 때 authorExternalId를 준다
+const 날짜행 = (text, o = {}) => ({ id: `r:${text}`, channelId: 'ch-mn', text, post: { id: 'fb-reel', url: 'https://www.facebook.com/reel/1/', title: '', text: '' }, ...o });
+const 숫자댓글 = ['10/10 🔥', '9/10', '5/5', '9/25', '0326'];
+const 날짜시도 = (row, rows, cache = new Map()) => 실행.몽골날짜답글시도({ persona: P('lab-mn'), row, config: { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages }, 날짜게시물: 실행.날짜게시물인가(row, rows, cache), 게시물캐시: cache });
+
+test('12-11 몽골날짜답글 통합: 72시간 밖은 무LLM 초안만, draft 모드와 작성자 한도는 게시 없이 보류 초안만 남긴다', async (t) => {
+  const claude = 모의클로드(() => { throw new Error('몽골 날짜 댓글에는 Claude를 부르면 안 된다'); });
+  const 돌림 = (rows, { mode = 'run', config = {}, 메타 } = {}) => 날짜메타로돌림(메타, async () => {
+    const d = 임시(t);
+    const 서버 = 목서버({ rows, channels: [몽골채널] });
+    const { report } = await 실행.run({ mode, hours: 72, channel: null, json: true }, {
+      stateDir: d, client: 서버.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: claude,
+      now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20, ...config },
+      nameExportDir: path.join(d, 'name-queue'), env: { NODE_TEST_CONTEXT: 'child-v8' },
+    });
+    return { 서버, st: 원장(d), report };
+  });
+  // 72시간 밖(명시적 날짜는 메타 없이도 읽는다)
+  let r = await 돌림([몽골댓글행(1, '6сарын6', { remoteCreatedAt: 시간전(100) })]);
+  let it = r.st.items['instagram:ig-mn:c1'];
+  assert.deepEqual([it.status, it.reason, it.source, it.model], ['hold', 'older_than_window', 'mongolian_date_auto', 'deterministic:mongolian_date_auto']);
+  assert.equal(r.서버.보낸수(), 0);
+  assert.match(r.서버.rows.find((x) => x.id === 'meta:1').replyDraft, /«6월 6일»/);
+  assert.equal(Object.keys(r.st.nameQueue || {}).length, 0);
+  // draft 모드(명시 메타 dateRequestPost: true 게시물의 숫자 날짜)
+  r = await 돌림([몽골댓글행(1, '9/25', { remoteCreatedAt: 시간전(1) })], { mode: 'draft', 메타: true });
+  it = r.st.items['instagram:ig-mn:c1'];
+  assert.deepEqual([it.status, it.reason, it.source, it.nameRequestId], ['hold', 'shadow_draft', 'mongolian_date_auto', undefined]);
+  assert.equal(r.서버.보낸수(), 0);
+  assert.equal(r.report.counts.name_auto_drafted || 0, 0);
+  assert.equal(Object.keys(r.st.nameQueue || {}).length, 0);
+  // 작성자 한도
+  r = await 돌림([1, 2].map((i) => 몽골댓글행(i, i === 1 ? '9/25' : '0326', { author: 'same_mn', remoteCreatedAt: 시간전(3 - i) })), { config: { perAuthorPer24h: 1 }, 메타: true });
+  assert.equal(r.서버.보낸수(), 1);
+  const 상태 = Object.values(r.st.items).map((x) => [x.status, x.reason || null, x.source]).sort();
+  assert.deepEqual(상태, [['hold', 'per_author_limit', 'mongolian_date_auto'], ['sent', null, 'mongolian_date_auto']].sort());
+  assert.equal(claude.calls.length, 0, 'Claude 호출 0회');
+});
+
+test('12-11 Fable 5.2: 평점 · 자연어 캡션은 날짜 게시물 근거가 아니다', () => {
+  const 캡션들 = ['', '생일 케이크를 댓글로 평가해 주세요', '생일에 만든 케이크는 몇 점? 댓글로 남겨 주세요', '생일을 댓글로 남겨 주세요', 'Төрсөн өдрөө коммент дээр үлдээгээрэй'];
+  const 묶음들 = [['7.5', '8.5', '9.5'], ['7.25', '8.25', '9.25'], ['10/10 🔥'], ['5/5'], ['10/10 🔥', '9/10', '8/10', '5/5'], ['9/25', '12/28', '03.26', '10/10 🔥']];
+  for (const 캡션 of 캡션들) {
+    for (const 글들 of 묶음들) {
+      const rows = 글들.map((t, i) => 날짜행(t, { authorExternalId: `u${i}`, post: { id: 'fb-reel', title: '', text: 캡션 } }));
+      for (const row of rows) {
+        assert.equal(실행.날짜게시물인가(row, rows, new Map()), false, `${캡션} ${row.text}`);
+        assert.equal(실행.날짜게시물인가(row, rows), false, `${캡션} ${row.text} 캐시 없음`);
+        assert.equal(날짜시도(row, rows), null, `${캡션} ${row.text}`);
+      }
+    }
+  }
+  // 숫자 댓글은 옵션을 생략해도 null
+  const cfg = { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages };
+  for (const t of 숫자댓글) assert.equal(실행.몽골날짜답글시도({ persona: P('lab-mn'), row: 날짜행(t), config: cfg }), null, `${t} 옵션 생략`);
+  // 명시적 날짜는 어느 게시물에서든 읽는다
+  assert.equal(날짜시도(날짜행('6сарын6'), [날짜행('6сарын6')])?.reason, 'mongolian_date_auto');
+});
+
+test('12-11 Fable 5.2 조건 1: 우리 계정의 날짜 안내 답글(신호 2)은 근거로 세지 않는다', () => {
+  const 안내 = [[6, 6], [10, 21], [9, 25]].map(([m, d], i) => 날짜답글.몽골날짜문구[i](날짜답글.한국어날짜읽기(m, d)));
+  const 대상 = 날짜행('9/25', { authorExternalId: 'u9' });
+  const 우리 = [날짜행(안내[0], { id: 'o1', isOwnComment: true }), 날짜행(안내[1], { id: 'o2', isAccountReply: true }), 날짜행(안내[2], { id: 'o3', isOwnComment: true })];
+  const 우리날짜 = ['6сарын6', '10 sarin 21'].map((t, i) => 날짜행(t, { id: `o-d${i}`, isOwnComment: true }));
+  for (const rows of [[대상, ...우리], [...우리, 대상], [대상, ...우리, 날짜행('6сарын6', { authorExternalId: 'u1' })], [대상, ...우리날짜]]) {
+    assert.equal(실행.날짜게시물인가(대상, rows, new Map()), false);
+    assert.equal(날짜시도(대상, rows), null);
+  }
+});
+
+test('12-11 Fable 5.2 조건 2: 서로 다른 작성자의 최상위 명시적 날짜 2건만 숫자 날짜를 연다', () => {
+  const 대상들 = [['9/25', '9월 25일'], ['4,16', '4월 16일'], ['0326', '3월 26일'], ['10/10', '10월 10일']];
+  const 거짓 = {
+    '같은 작성자 두 번': [날짜행('6сарын6', { id: 'a', authorExternalId: 'u1' }), 날짜행('7сарын7', { id: 'b', authorExternalId: 'u1' })],
+    '같은 댓글 ID 중복': [날짜행('6сарын6', { id: 'dup' }), 날짜행('10 sarin 21', { id: 'dup' })],
+    '대댓글': [날짜행('6сарын6', { id: 'a', authorExternalId: 'u1', parentExternalId: 'p1' }), 날짜행('10 sarin 21', { id: 'b', authorExternalId: 'u2', parentExternalId: 'p1' })],
+    '익명 같은 날짜': [날짜행('6сарын6', { id: 'a' }), 날짜행('6 сарын 6', { id: 'b' })],
+    '한 건뿐': [날짜행('6сарын6', { id: 'a', authorExternalId: 'u1' })],
+    '다른 게시물': ['6сарын6', '10 sarin 21'].map((t, i) => 날짜행(t, { id: `x${i}`, authorExternalId: `u${i}`, post: { id: 'other', title: '', text: '' } })),
+  };
+  for (const [이름, 근거] of Object.entries(거짓)) {
+    for (const [t] of 대상들) {
+      const row = 날짜행(t, { id: `t:${t}`, authorExternalId: 'u9' });
+      for (const rows of [[row, ...근거], [...근거, row]]) {
+        assert.equal(실행.날짜게시물인가(row, rows, new Map()), false, `${이름} ${t}`);
+        assert.equal(날짜시도(row, rows), null, `${이름} ${t}`);
+      }
+    }
+  }
+  const 참 = {
+    '서로 다른 작성자': [날짜행('6сарын6', { id: 'a', authorExternalId: 'u1' }), 날짜행('10 sarin 21', { id: 'b', authorExternalId: 'u2' })],
+    '익명 서로 다른 날짜': [날짜행('6сарын6', { id: 'a' }), 날짜행('10 sarin 21', { id: 'b' })],
+  };
+  for (const [이름, 근거] of Object.entries(참)) {
+    for (const [t, 표기] of 대상들) {
+      const row = 날짜행(t, { id: `t:${t}`, authorExternalId: 'u9' });
+      for (const rows of [[row, ...근거], [...근거, row]]) assert.equal(실행.날짜게시물인가(row, rows), true, `${이름} ${t}`);
+      const cache = new Map();
+      const r = 날짜시도(row, [row, ...근거], cache);
+      assert.equal(r?.reason, 'mongolian_date_auto', `${이름} ${t}`);
+      assert.ok(r.replyText.includes(`«${표기}»`), `${이름} ${t}`);
+      assert.equal(cache.get('fb-reel'), true);
+      assert.equal(실행.날짜게시물인가(row, [], cache), true, '캐시');
+    }
+  }
+});
+
+test('12-11 Fable 5.2 조건 3: pk가 빈 행은 형제로 묶지도 캐시하지도 않는다', () => {
+  const 빈글 = { title: '', text: '' };
+  const 켬 = 날짜행('9/25', { id: 'a', post: { ...빈글, dateRequestPost: true } });
+  const 끔 = 날짜행('6сарын6', { id: 'b', post: { ...빈글, dateRequestPost: false } });
+  const 숫자 = 날짜행('4,16', { id: 'c', post: { ...빈글 } });
+  const 명시 = 날짜행('10 sarin 21', { id: 'd', post: { ...빈글 } });
+  const rows = [켬, 끔, 숫자, 명시];
+  const cache = new Map();
+  assert.equal(실행.날짜게시물인가(켬, rows, cache), true);
+  assert.equal(실행.날짜게시물인가(끔, rows, cache), false);
+  assert.equal(실행.날짜게시물인가(숫자, rows, cache), false, '켬이 전파되지 않는다');
+  assert.equal(실행.날짜게시물인가(명시, rows, cache), false);
+  assert.equal(cache.size, 0, '캐시 오염 없음');
+  assert.equal(날짜시도(켬, rows, cache)?.reason, 'mongolian_date_auto');
+  assert.equal(날짜시도(끔, rows, cache), null);
+  assert.equal(날짜시도(숫자, rows, cache), null);
+  assert.equal(날짜시도(명시, rows, cache)?.reason, 'mongolian_date_auto', '끔이 전파되지 않는다');
+  const cfg = { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages };
+  assert.ok(실행.몽골날짜답글시도({ persona: P('lab-mn'), row: 명시, rows, config: cfg }), '캐시 없이 rows를 넘겨도 전파되지 않는다');
+  assert.equal(cache.size, 0);
+});
+
+test('12-11 Fable 5.2 조건 4: dateRequestPost 거절 메타는 명시적 날짜까지 막고 순서와 상관없이 이긴다', () => {
+  const cfg = { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages };
+  const p = P('lab-mn');
+  const 거절값 = [false, 'FALSE', 0, 'off', '0', 'no', ' False ', 'OFF'];
+  for (const v of 거절값) assert.equal(날짜답글.날짜게시물거절메타인가(v), true, JSON.stringify(v));
+  for (const v of [true, undefined, null, 'true', 1, '', 'yes', 'falsey']) assert.equal(날짜답글.날짜게시물거절메타인가(v), false, JSON.stringify(v));
+  const 글 = (v) => ({ id: 'fb-reel', title: '', text: '', dateRequestPost: v });
+  for (const v of 거절값) {
+    for (const t of ['6сарын6', '10 sarin 21', '9/25']) {
+      const row = 날짜행(t, { post: 글(v) });
+      assert.equal(실행.날짜게시물인가(row, [row], new Map()), false, `${JSON.stringify(v)} ${t}`);
+      assert.equal(날짜시도(row, [row]), null, `${JSON.stringify(v)} ${t}`);
+      assert.equal(실행.몽골날짜답글시도({ persona: p, row, config: cfg, 날짜게시물: true }), null, `${JSON.stringify(v)} ${t} 강제 참`);
+    }
+  }
+  // 활성은 엄격 불리언 true만
+  for (const v of ['true', 1, 'yes']) assert.equal(실행.날짜게시물인가(날짜행('9/25', { post: 글(v) }), [], new Map()), false, JSON.stringify(v));
+  assert.equal(실행.날짜게시물인가(날짜행('9/25', { post: 글(true) }), [], new Map()), true);
+  // 형제 중 하나라도 거절이면 다른 행의 true를 이긴다(순서 독립)
+  const F = 날짜행('гоё', { id: 'f', authorExternalId: 'u1', post: 글(false) });
+  const T = 날짜행('9/25', { id: 't', authorExternalId: 'u2', post: 글(true) });
+  const 빈 = ['6сарын6', '10 sarin 21', '0326'].map((t, i) => 날짜행(t, { id: `e${i}`, authorExternalId: `v${i}` }));
+  for (const rows of [[F, T, ...빈], [...빈, T, F], [T, ...빈, F]]) {
+    const cache = new Map();
+    for (const row of rows) {
+      const 날짜게시물 = 실행.날짜게시물인가(row, rows, cache);
+      assert.equal(날짜게시물, false, row.text);
+      // 자기 행이 거절 메타여도 형제가 거절이어도 첫 판별에서 바로 'rejected'를 적는다(A1)
+      assert.equal(cache.get('fb-reel'), 'rejected', row.text);
+      assert.equal(실행.몽골날짜답글시도({ persona: p, row, config: cfg, 날짜게시물, 게시물캐시: cache }), null, row.text);
+    }
+    assert.equal(cache.get('fb-reel'), 'rejected');
+    // 캐시 없이 rows만 넘겨도 형제 거절을 본다
+    for (const row of 빈) assert.equal(실행.몽골날짜답글시도({ persona: p, row, rows, config: cfg, 날짜게시물: true }), null, `${row.text} 캐시 없음`);
+  }
+  assert.ok(실행.몽골날짜답글시도({ persona: p, row: 날짜행('6сарын6'), config: cfg }), '거절 없는 일반 게시물의 명시적 날짜는 답한다');
+});
+
+test('12-11 Fable 5.2: 4자리 숫자 · 질문 · 연도 붙은 날짜 확인', () => {
+  for (const t of ['2000', '1998', '9911', '0230']) assert.equal(날짜답글.단독날짜댓글파싱(t, { 날짜게시물: true }), null, t);
+  assert.deepEqual(날짜답글.단독날짜댓글파싱('0229', { 날짜게시물: true }), { month: 2, day: 29, kind: 'numeric', lang: 'und' });
+  assert.deepEqual(날짜답글.단독날짜댓글파싱('9/25', { 날짜게시물: true }), { month: 9, day: 25, kind: 'numeric', lang: 'und' });
+  for (const t of ['12сарын24?', '12сарын24 хүртэл', '2026-09-25', '9/25/2026']) {
+    assert.equal(날짜답글.단독날짜댓글파싱(t), null, t);
+    assert.equal(날짜답글.단독날짜댓글파싱(t, { 날짜게시물: true }), null, `${t} 날짜 게시물`);
+  }
+});
+
+test('12-11 Fable 5.2 통합: run()의 candidate와 hold_stale 모두 비모호 근거가 있을 때만 숫자 날짜에 무LLM 답글을 쓴다', async (t) => {
+  const 돌림 = (글들, { 시간 = 1, 캡션 = '', 메타, 작성자들 } = {}) => 날짜메타로돌림(메타, async () => {
+    const d = 임시(t);
+    const 서버 = 목서버({ rows: 글들.map((text, i) => 몽골댓글행(i + 1, text, { postId: 'p-date', remoteCreatedAt: 시간전(시간 + i / 10), ...(작성자들 ? { author: 작성자들[i] } : {}) })), channels: [몽골채널] });
+    const claude = 모의클로드(() => ({ decision: 'skip' }));
+    const { code, report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+      stateDir: d, client: 캡션클라(서버, 캡션), notifyImpl: async () => ({ ok: true }), callClaudeImpl: claude,
+      now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20, maxStaleDraftsPerRun: 10 },
+      nameExportDir: path.join(d, 'name-queue'), env: { NODE_TEST_CONTEXT: 'child-v8' },
+    });
+    assert.equal(code, 0, JSON.stringify(report));
+    const st = 원장(d);
+    return { 서버, claude, report, st, items: Object.values(st.items) };
+  });
+  const 날짜글 = (r) => r.items.filter((x) => x.source === 'mongolian_date_auto').length;
+  for (const 시간 of [1, 100]) {
+    // 평점 · 숫자 댓글과 평가 · 자연어 캡션: 날짜 답글 0건이고 기존 Claude 경로로 간다
+    for (const [글들, 캡션] of [...숫자댓글.map((x) => [[x], '']), [['10/10 🔥', '9/10', '8/10', '5/5'], ''], [['7.5', '8.5', '9.5', '10/10 🔥'], ''],
+      [['10/10 🔥'], '생일 케이크를 댓글로 평가해 주세요'], [['10/10 🔥'], '생일에 만든 케이크는 몇 점? 댓글로 남겨 주세요'], [['9/25'], '생일을 댓글로 남겨 주세요']]) {
+      const r = await 돌림(글들, { 시간, 캡션 });
+      assert.equal(날짜글(r), 0, `${시간}시간 ${글들} ${캡션}`);
+      assert.equal(r.report.counts.date_auto_replied || 0, 0, `${시간}시간 ${글들}`);
+      assert.equal(r.서버.보낸수(), 0, `${시간}시간 ${글들}`);
+      assert.ok(r.claude.calls.length > 0, `${시간}시간 ${글들} 기존 경로`);
+    }
+    // 서로 다른 작성자 명시 날짜 2건 또는 dateRequestPost: true면 그 게시물의 10/10까지 Claude 0회
+    for (const [글들, 메타] of [[['6сарын6', '10 sarin 21', '9/25', '4,16', '0326', '10/10'], undefined], [['9/25', '0326', '10/10'], true]]) {
+      const r = await 돌림(글들, { 시간, 메타 });
+      assert.equal(날짜글(r), 글들.length, `${시간}시간 ${글들}`);
+      assert.equal(r.claude.calls.length, 0, `${시간}시간 ${글들}`);
+      assert.equal(r.서버.보낸수(), 시간 === 1 ? 글들.length : 0, `${시간}시간 ${글들}`);
+    }
+    // 같은 작성자의 명시 날짜 2건은 근거가 아니다
+    const 같은 = await 돌림(['6сарын6', '10 sarin 21', '9/25'], { 시간, 작성자들: ['same', 'same', 'other'] });
+    assert.equal(날짜글(같은), 2, `${시간}시간 같은 작성자: 명시 날짜 둘만 답한다`);
+    // dateRequestPost 거절 메타면 명시적 날짜도 무LLM으로 답하지 않고 이름 후보 큐도 0건
+    for (const 메타 of [false, 'FALSE', 0]) {
+      const r = await 돌림(['10 sarin 21', '6сарын6'], { 시간, 메타 });
+      assert.equal(날짜글(r), 0, `${시간}시간 거절 ${JSON.stringify(메타)}`);
+      assert.equal(r.서버.보낸수(), 0, `${시간}시간 거절 ${JSON.stringify(메타)}`);
+      assert.equal(Object.keys(r.st.nameQueue || {}).length, 0, `${시간}시간 거절 ${JSON.stringify(메타)} nameQueue`);
+    }
+  }
+});
+
+test('12-11 r1 GA1: 작성자 있는 댓글과 익명 댓글의 같은 날짜는 순서와 상관없이 한 건으로 센다', () => {
+  const 작성자 = 날짜행('6сарын6', { id: 'a', authorExternalId: 'u1' });
+  const 익명같은 = 날짜행('6 сарын 6', { id: 'b' });
+  const 익명다른 = 날짜행('10 sarin 21', { id: 'c' });
+  const 둘째작성자 = 날짜행('6 сарын 6', { id: 'd', authorExternalId: 'u2' });
+  const 대상 = 날짜행('10/10 🔥', { id: 't', authorExternalId: 'u9' });
+  for (const [근거, 기대] of [[[작성자, 익명같은], false], [[작성자, 익명다른], true], [[작성자, 둘째작성자], true], [[작성자, 익명같은, 익명다른], true]]) {
+    for (const 순서 of [근거, [...근거].reverse()]) {
+      for (const rows of [[대상, ...순서], [...순서, 대상]]) {
+        const 이름 = rows.map((x) => x.id).join(',');
+        assert.equal(실행.날짜게시물인가(대상, rows, new Map()), 기대, 이름);
+        assert.equal(실행.날짜게시물인가(대상, rows), 기대, `${이름} 캐시 없음`);
+        assert.equal(날짜시도(대상, rows)?.reason ?? null, 기대 ? 'mongolian_date_auto' : null, 이름);
+      }
+    }
+  }
+});
+
+test('12-11 r1 GA2 · GA5: detectedLanguage는 댓글이 적힌 언어(ko · mn · und)이고 날짜게시물은 불리언 true만 숫자를 연다', () => {
+  const 만들기 = (text, 날짜게시물) => 날짜답글.몽골날짜답글만들기({ persona: P('lab-mn'), row: { text }, config: doc.defaults, keyHash: 'abcd', 날짜게시물 });
+  for (const [text, 언어, 날짜게시물] of [['6월 6일', 'ko'], ['6сарын6', 'mn'], ['10 sarin 21', 'mn'], ['9/25', 'und', true], ['0326', 'und', true]]) {
+    const r = 만들기(text, 날짜게시물);
+    assert.deepEqual([r?.detectedLanguage, r?.replyLanguage], [언어, 'mn'], text);
+  }
+  for (const v of ['false', 'true', 1, {}, false, null, undefined]) assert.equal(만들기('9/25', v), null, JSON.stringify(v));
+});
+
+test('12-11 r1 GA4 · A1: 거절 메타는 자기 행에서도 캐시에 남고, 빈 캐시를 넘겨도 형제 거절을 놓치지 않는다', () => {
+  const 거절글 = { id: 'fb-reel', title: '', text: '', dateRequestPost: false };
+  const 거절행 = 날짜행('гоё', { id: 'f', authorExternalId: 'u1', post: 거절글 });
+  const 명시 = 날짜행('6сарын6', { id: 'e', authorExternalId: 'u2' });
+  const cfg = { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages };
+  let cache = new Map();
+  assert.equal(실행.날짜게시물인가(거절행, [], cache), false);
+  assert.equal(cache.get('fb-reel'), 'rejected', '자기 행 거절');
+  for (const rows of [[명시, 거절행], [거절행, 명시]]) {
+    cache = new Map();
+    assert.equal(실행.몽골날짜답글시도({ persona: P('lab-mn'), row: 명시, rows, config: cfg, 게시물캐시: cache }), null);
+    assert.equal(cache.get('fb-reel'), 'rejected', '형제 거절');
+    // 한 번 적힌 거절은 rows를 넘기지 않아도 막는다
+    assert.equal(실행.몽골날짜답글시도({ persona: P('lab-mn'), row: 명시, config: cfg, 게시물캐시: cache }), null);
+  }
+  assert.ok(실행.몽골날짜답글시도({ persona: P('lab-mn'), row: 명시, rows: [명시], config: cfg, 게시물캐시: new Map() }), '거절이 없으면 답한다');
+});
+
+test('12-11 r1 GA6: 날짜 게시물 판별은 lab-mn이고 이름 답글이 없을 때만 돈다(candidate · hold_stale)', async (t) => {
+  const 미국채널 = { id: 'ch-us', name: 'SYNK LAB English', platform: 'instagram', handle: '@synklabusa', url: 'https://www.instagram.com/synklabusa/' };
+  const 돌림 = async (채널, sourceAccountId, 글들, 시간, config = {}) => {
+    const d = 임시(t);
+    const 서버 = 목서버({ rows: 글들.map((text, i) => 댓글행(i + 1, { channelId: 채널.id, sourceAccountId, text, remoteCreatedAt: 시간전(시간 + i / 10) })), channels: [채널] });
+    // dateRequestPost를 읽은 횟수로 판별이 돌았는지 본다. 댓글마다 게시물이 다르다
+    const 원래 = 워크.normalizeRows;
+    let 읽음 = 0;
+    워크.normalizeRows = (ws) => 원래(ws).map((r) => ({ ...r, post: Object.defineProperty({ ...r.post, id: `p:${r.id}` }, 'dateRequestPost', { get() { 읽음 += 1; return undefined; } }) }));
+    try {
+      const claude = 모의클로드(() => ({ decision: 'skip' }));
+      const { code, report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+        stateDir: d, client: 서버.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: claude,
+        now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { replyDelayMs: 0, perRunPerChannel: 10, perChannelPerHour: 20, maxStaleDraftsPerRun: 10, ...config },
+        nameExportDir: path.join(d, 'name-queue'), env: { NODE_TEST_CONTEXT: 'child-v8' },
+      });
+      assert.equal(code, 0, JSON.stringify(report));
+      return { 읽음, 호출: claude.calls.length, items: Object.values(원장(d).items) };
+    } finally { 워크.normalizeRows = 원래; }
+  };
+  for (const 시간 of [1, 100]) {
+    const us = await 돌림(미국채널, 'ig-us', ['Loved this lesson', '9/25', 'June is my favorite month'], 시간);
+    assert.equal(us.읽음, 0, `${시간}시간 lab-us는 판별하지 않는다`);
+    assert.deepEqual(us.items.map((x) => x.personaId), ['lab-us', 'lab-us', 'lab-us']);
+    assert.ok(us.호출 >= 3, `${시간}시간 lab-us는 기존 경로로 간다`);
+    assert.equal(us.items.filter((x) => x.source === 'mongolian_date_auto').length, 0);
+    const mn = await 돌림(몽골채널, 'ig-mn', ['6сарын6'], 시간);
+    assert.ok(mn.읽음 > 0, `${시간}시간 lab-mn은 판별한다`);
+    assert.equal(mn.items[0].source, 'mongolian_date_auto');
+    const 비허용 = await 돌림(몽골채널, 'ig-mn', ['6сарын6'], 시간, { autoAllowedLanguages: ['ko', 'en'] });
+    assert.equal(비허용.읽음, 0, `${시간}시간 mn 비허용이면 판별하지 않는다`);
+    const 이름 = await 돌림(몽골채널, 'ig-mn', ['Миний нэр Анужин, солонгосоор бичээд өгөөч'], 시간);
+    assert.equal(이름.items[0].source, 'mongolian_name_auto');
+    assert.equal(이름.읽음, 0, `${시간}시간 이름 답글이 정해지면 판별하지 않는다`);
+  }
+});
+
+test('12-11 GA4: 번역 · 위험 확인 요청의 system과 페르소나 프롬프트에 몽골 인명(АНУ дарь · Amingoo) 오탐 방지 안내가 실제로 실린다', async () => {
+  const call = 모의클로드(() => ({ commentKo: '아노다리', detectedLanguage: 'mn', risk: [] }));
+  await 생성.translateToKorean(call, 'АНУ дарь');
+  await 생성.inspectForeignRisk({ text: 'Amingoo-Амингоо', callClaudeImpl: call });
+  assert.equal(call.calls.length, 2);
+  assert.deepEqual(call.calls.map((c) => c.data.text), ['АНУ дарь', 'Amingoo-Амингоо']);
+  for (const { body } of call.calls) assert.match(body.system, /politics_religion과 abuse_hate는 실제 정치[^\n]*「АНУ дарь」[^\n]*「Amingoo-Амингоо」/);
+  const 프롬프트 = 페르소나.buildPromptPayload({ persona: P('lab-mn'), comment: { text: 'x', author: 'v' }, post: {} });
+  const 글 = JSON.stringify(프롬프트);
+  assert.ok(글.includes('АНУ дарь') && 글.includes('Amingoo-Амингоо'));
+  assert.ok(!글.includes('6сарын6'), '날짜 LLM 프롬프트 줄은 없다(무LLM 모듈 전담)');
+});

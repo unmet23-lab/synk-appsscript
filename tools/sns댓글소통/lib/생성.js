@@ -17,6 +17,7 @@ const RISK_SET = new Set(RISK_CATEGORIES);
 const 위험경계 = [
   'personal_sensitive는 전화번호 · 이메일 · 집주소 · 주민/여권번호 같은 민감한 개인식별정보가 드러났거나 비자 · 출입국 · 의료 · 법률 상담을 요청할 때만 쓴다. 시청자가 본인 · 가족 · 친구의 이름(성명 · 별명)만 적은 댓글은 personal_sensitive가 아니다.',
   'minor_safety는 아동 학대 · 그루밍 · 성착취 · 미성년자에게 해롭거나 위험한 정황이 있을 때만 쓴다. 이름 옆에 숫자나 평범한 나이를 적은 단순 참여 댓글은 minor_safety가 아니다.',
+  'politics_religion과 abuse_hate는 실제 정치 · 종교 논쟁이나 욕설 · 혐오일 때만 쓴다. 몽골 인명(예: Анударь를 띄어 쓴 「АНУ дарь」, 「Amingoo-Амингоо」 등)을 국가명(미국 АНУ)이나 욕설로 오해해 위험 범주에 넣지 않는다.',
 ];
 /** 번역 결과의 risk → 유효 범주 배열(키가 없거나 'none'이면 [], 하위 호환) */
 function riskOf(raw) {

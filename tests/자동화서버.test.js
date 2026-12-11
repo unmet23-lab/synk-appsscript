@@ -4840,6 +4840,12 @@ test('손글씨이름 후보 받기(12-08): 엄격 검증 · 멱등 병합 · �
 // ---------- 디스크 자동 정리(12-10) ----------
 const 정리글 = () => /<<'SYNK_DISK_GC'\n([\s\S]*?)^SYNK_DISK_GC$/m.exec(준비글())[1];
 /** 정리 스크립트를 임시 폴더로 옮겨 가짜 docker · systemctl로 돌린다(루트 자리는 모두 임시 폴더로 바꾼다). */
+// Windows Git Bash의 ln -sfn이 진짜 심볼릭 링크를 만들게 한다(기존 MSYS의 다른 토큰은 두고 winsymlinks만 바꾼다) — 셸에 $env:MSYS를 따로 두지 않아도 고리 시험이 돈다
+const 고리셸환경 = () => {
+  if (process.platform !== 'win32') return process.env;
+  const 토큰 = String(process.env.MSYS || '').split(/\s+/).filter((x) => x && !/^winsymlinks(?::|$)/.test(x));
+  return { ...process.env, MSYS: [...토큰, 'winsymlinks:nativestrict'].join(' ') };
+};
 function 정리판(t) {
   const d = tmp(t, 'disk-gc');
   // Git Bash의 readlink -f가 내는 꼴(/tmp/… · /c/…)로 맞춘다
@@ -4882,7 +4888,7 @@ esac`);
     부른: () => 읽(기록),
     // r3 GA10: -f 없이만 지운다(돌기 시작한 컨테이너는 docker가 거절한다)
     지운컨테이너: () => { assert.doesNotMatch(읽(기록), /^docker rm -f/m); return (읽(기록).match(/^docker rm .*$/gm) || []).map((x) => x.slice('docker rm '.length)).sort(); },
-    돌림: (바꿈) => { const f = write(path.join(d, 'gc.sh'), 글(바꿈)); const r = spawnSync(gitBash(), [길(f)], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r; },
+    돌림: (바꿈) => { const f = write(path.join(d, 'gc.sh'), 글(바꿈)); const r = spawnSync(gitBash(), [길(f)], { encoding: 'utf8', env: 고리셸환경() }); assert.equal(r.status, 0, r.stderr); return r; },
   };
 }
 const 릴리스 = 'opt/synk/releases', 작업방 = 'opt/synk/ha-maintenance/light';
@@ -5173,7 +5179,7 @@ test('12-10 r2 GA1 · Fable P1-1: 다시 확인하는 사이에 TERM으로 멈�
     const w = 정리판(t);
     for (let i = 0; i < 9; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
     const 글 = w.글((s) => { assert.equal(s.split(찾기).length, 2, 찾기); return s.split(찾기).join(`kill -TERM $$\n${찾기}`); });
-    const r = spawnSync(gitBash(), [길(write(path.join(w.d, 'gc-term.sh'), 글))], { encoding: 'utf8' });
+    const r = spawnSync(gitBash(), [길(write(path.join(w.d, 'gc-term.sh'), 글))], { encoding: 'utf8', env: 고리셸환경() });
     assert.equal(r.status, 1, `TERM으로 멈춘다: ${r.stderr}`);
     return w;
   };
