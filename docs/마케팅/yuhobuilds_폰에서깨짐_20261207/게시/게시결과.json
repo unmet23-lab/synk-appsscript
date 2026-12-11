@@ -61,6 +61,14 @@
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과 · 최종 확인 「작은 흠 — 등록 가능」",
       "편ID": "yuhobuilds_폰에서깨짐_20261207",
       "기록시각": "2026-12-10T05:33:28.258Z"
+    },
+    {
+      "계정": "yuhobuilds-threads",
+      "상태": "게시됨",
+      "시각": "2026-12-11T21:00+09:00",
+      "주소": "https://www.threads.com/@yuhobuilds/post/DgzreiQEfqU",
+      "방법": "Windows 예약 「SYNK 스레드 21시 게시」(tools/스레드예약/게시.js → ego 스레드 웹 바로 게시(AI 레이블) — ~/ego/threads-daily/th-post.mjs), 예약 작업 synk-daily-threads 21:40 받침 회차가 already 확인",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시)"
     }
   ]
 }
