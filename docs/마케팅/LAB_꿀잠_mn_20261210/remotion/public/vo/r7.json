@@ -1,45 +1,45 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "r7",
- "text": "아니~ 꿀처럼 달게 푹 자는 거야!",
- "dur": 3.245,
+ "text": "아니! 꿀처럼 달게 푹 자는 거야!",
+ "dur": 2.749,
  "words": [
   {
-   "text": "아니~",
-   "start": 0.04,
-   "end": 0.765
+   "text": "아니!",
+   "start": 0.02,
+   "end": 0.24
   },
   {
    "text": "꿀처럼",
-   "start": 1.027,
-   "end": 1.61
+   "start": 0.681,
+   "end": 1.082
   },
   {
    "text": "달게",
-   "start": 1.691,
-   "end": 2.033
+   "start": 1.142,
+   "end": 1.403
   },
   {
    "text": "푹",
-   "start": 2.133,
-   "end": 2.294
+   "start": 1.483,
+   "end": 1.624
   },
   {
    "text": "자는",
-   "start": 2.355,
-   "end": 2.636
+   "start": 1.724,
+   "end": 1.904
   },
   {
    "text": "거야!",
-   "start": 2.697,
-   "end": 3.22
+   "start": 1.964,
+   "end": 2.726
   }
  ],
  "source": {
-  "key": "7cd97a0c124c9e3c15477c089c29919b",
+  "key": "6dbed1de9bf71498f8d0ff7e327a927e",
   "voice": {
-   "id": "tc_6a3350f8e5a50a4abe948fa8",
-   "name": "도윤"
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
   },
   "settings": {
    "model": "ssfm-v30",
@@ -47,10 +47,10 @@
    "emotion": "smart",
    "intensity": 1,
    "tempo": 0.95,
-   "seed": 5210,
+   "seed": 5251,
    "lufs": -16,
-   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
-   "prev": "룸메이트의 엉뚱한 행동에 배를 잡고 웃음이 터진 대학생이, 웃으면서 다정하게 알려 준다.",
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "친구가 말뜻을 오해한 게 너무 귀엽고 재밌어서 환하고 힘찬 목소리로 알려 준다.",
    "next": ""
   },
   "speed": 1,
@@ -62,6 +62,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 212
+  "topPitchHz": 235
  }
 }

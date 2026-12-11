@@ -2263,7 +2263,7 @@ const up4k모의 = `
 import fs from 'node:fs';
 import path from 'node:path';
 const sc = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const 기록 = { clicks: [], keys: [], detailPolls: 0, unknown: [], accountOpens: 0, 잠금중크레딧: [], 크레딧잠금중: [], 상세본문: 0 };
+const 기록 = { clicks: [], keys: [], detailPolls: 0, unknown: [], accountOpens: 0, 잠금중크레딧: [], 크레딧잠금중: [], 상세본문: 0, 순서: [] };
 const 크레딧잠금 = path.join(path.dirname(process.env.SYNK_FLOW_DL_LOCK), 'flow_credit_77yuhbs.lock');
 const 진짜때 = Date.now.bind(Date);
 let 가상 = 0;
@@ -2297,6 +2297,7 @@ const page = {
   async waitForLoadState() {},
   async screenshot() {},
   async waitForTimeout(ms) {
+    기록.순서.push('wait:' + ms + ':' + 국면);
     if (sc.가상시계) { 가상 += ms; 자라기(); await new Promise((r) => setImmediate(r)); }
     else await new Promise((r) => setTimeout(r, Math.min(ms, 2)));
   },
@@ -2305,6 +2306,7 @@ const page = {
   waitForEvent() { return 사건; },
   async click(sel) {
     기록.clicks.push(sel);
+    기록.순서.push('click:' + sel);
     if (sel === '[data-synk-open-edit="1"]') 국면 = 'detail';
     if (sel === '[data-synk-dlmenu="1"]') 국면 = 'menu';
     if (sel === '[data-synk-up4k="1"]') 누름();
@@ -2339,7 +2341,7 @@ const page = {
     }
     if (s.includes('data-synk-dlmenu')) return sc.메뉴단추 == null ? 1 : sc.메뉴단추;
     if (s.includes('data-synk-up4k')) return { ok: true };
-    if (s.includes('[role=menuitem]')) return sc.메뉴 || [];
+    if (s.includes('[role=menuitem]')) { 기록.순서.push('menuRead'); return sc.메뉴 || []; }
     기록.unknown.push(s.slice(0, 80));
     return undefined;
   },
@@ -2461,9 +2463,31 @@ test('GA8 — 진짜 up4k.mjs: 상세 화면에 다운로드 단추 없이 「�
     assert.equal(x.기록.clicks.includes('[data-synk-up4k="1"]'), false);
     assert.equal(fs.existsSync(판.lock), false);
     // 상세는 열렸는데 메뉴 단추가 가려져(0개) 그때 경고가 뜨면 「단추가 0개」 대신 경고로 멈춘다
+    // 상세 하이드레이션 2500ms 대기 뒤 「상세 안정화」 점검이 메뉴 열기보다 먼저 경고를 읽으므로, 그 단계에서 멈추는 것도 정상이다
     const y = 판.돌려({ 메뉴단추: 0, 본문늦게: 1, 본문: { detail: '비정상적인 활동이 감지되었습니다' } });
-    assert.match(y.오류, /멈춤 — 「비정상적인 활동」\(메뉴 열기\)/, 모의출력(y));
+    assert.match(y.오류, /멈춤 — 「비정상적인 활동」\((상세 안정화|메뉴 열기)\)/, 모의출력(y));
     assert.doesNotMatch(y.오류, /단추가 0개/);
+  } finally { 판.치우기(); }
+});
+
+test('진짜 up4k.mjs: 상세가 열린 뒤 하이드레이션 2500ms를 기다린 다음 메뉴를 열고, 메뉴가 읽힌 뒤 500ms 안정화를 거쳐 4K를 눌러 정상으로 받는다', () => {
+  const 판 = up4k판();
+  try {
+    const x = 판.돌려({ 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+    assert.equal(x.r.status, 0, 모의출력(x));
+    assert.equal(x.오류, '', 모의출력(x));
+    const 순 = x.기록.순서;
+    const 상세대기 = 순.indexOf('wait:2500:detail');
+    const 메뉴열기 = 순.indexOf('click:[data-synk-dlmenu="1"]');
+    const 첫읽기 = 순.indexOf('menuRead');
+    const 누름 = 순.indexOf('click:[data-synk-up4k="1"]');
+    assert.ok(상세대기 >= 0, `상세 하이드레이션 2500ms 대기가 없음: ${순.join(' ')}`);
+    assert.ok(상세대기 < 메뉴열기, '2500ms 대기는 메뉴 단추를 누르기 전');
+    assert.ok(첫읽기 > 메뉴열기 && 누름 > 첫읽기, 순.join(' '));
+    assert.deepEqual(순.slice(첫읽기 + 1, 누름).filter((e) => e.startsWith('wait:')), ['wait:500:menu'], '메뉴가 읽힌 뒤 4K를 누르기 전에 500ms 안정화 한 번');
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), '4K 파일을 받는다');
+    assert.equal(판.장부().S1.upscale4k.width, 2160);
+    assert.equal(fs.existsSync(판.lock), false);
   } finally { 판.치우기(); }
 });
 

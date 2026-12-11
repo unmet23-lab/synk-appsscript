@@ -114,7 +114,7 @@ const Score: React.FC = () => {
   );
 };
 
-// 장소 이름 알약 — 위 가운데(오른쪽 앱 단추 자리를 피해 -48px), 에스프레소 바탕 + 흰 글씨
+// 장소 이름 알약 — 위 가운데(Head와 같은 안전선 안 x 68~908), 에스프레소 바탕 + 흰 글씨
 const TopLine: React.FC = () => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
@@ -123,9 +123,9 @@ const TopLine: React.FC = () => {
   const p = pop(frame, l.at);
   const o = interpolate(frame, [fr(l.to) - 5, fr(l.to)], [1, 0], clamp);
   return (
-    <div style={{ position: 'absolute', left: 0, right: 0, top: 274, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `translateX(-48px) scale(${0.9 + 0.1 * p})` }}>
-      <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(16,26,74,0.9)', border: `4px solid ${GLOW}`, borderRadius: 999, padding: '14px 40px', boxShadow: '0 10px 20px rgba(0,0,0,0.3)' }}>
-        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: l.t.length > 20 ? 50 : 56, color: PAPER, whiteSpace: 'nowrap' }}>{l.t}</span>
+    <div style={{ position: 'absolute', left: 68, width: 840, top: 274, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `scale(${0.9 + 0.1 * p})` }}>
+      <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(16,26,74,0.9)', border: `4px solid ${GLOW}`, borderRadius: 999, padding: '12px 28px', maxWidth: 840, boxSizing: 'border-box', boxShadow: '0 10px 20px rgba(0,0,0,0.3)' }}>
+        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: l.t.length > 26 ? 40 : l.t.length > 20 ? 44 : 52, color: PAPER, whiteSpace: 'nowrap' }}>{l.t}</span>
       </div>
     </div>
   );

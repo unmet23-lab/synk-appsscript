@@ -1,0 +1,45 @@
+{
+  "도구": "tools/최종확인.js",
+  "결과": "통과",
+  "시각": "2026-12-11T14:27:54.275Z",
+  "메모": "v2 최종본(23.6초 · 1080x1920 · BT.709 tv · 10.6Mbps · -14.5 LUFS / -2 dBFS · 10컷 전량 4K · 7개 음성 엉킴 0) 48프레임 시트 및 MP4 통시청 · 올리기전검사 고칠 것 0 · 전 프레임 말풍선 y<=1415 확인",
+  "검수": "Gemini 네온 + Opus 5.5",
+  "독립검수": "맥락 없는 Opus 5.5(77yuhbs, session 570d9408) — P0 0 · P1 0 통과",
+  "파일": [
+    {
+      "경로": "docs/마케팅/LAB_꿀잠_mn_20261210/게시/01-ig-fb-mn/video.mp4",
+      "바이트": 31294637,
+      "sha256": "9811e416d4d08015a827afc7579c7dd2c124f36fc0b52911cbfaced95edaffb8"
+    }
+  ],
+  "보조자산": [
+    {
+      "종류": "표지",
+      "판": "lab-instagram",
+      "경로": "docs/마케팅/LAB_꿀잠_mn_20261210/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2202546,
+      "sha256": "f37f296d4f296e08abc2cdc7c951a4ac07bf63a32302c931b77fba75a6c72bcf"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-facebook",
+      "경로": "docs/마케팅/LAB_꿀잠_mn_20261210/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2202546,
+      "sha256": "f37f296d4f296e08abc2cdc7c951a4ac07bf63a32302c931b77fba75a6c72bcf"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-tiktok",
+      "경로": "docs/마케팅/LAB_꿀잠_mn_20261210/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2202546,
+      "sha256": "f37f296d4f296e08abc2cdc7c951a4ac07bf63a32302c931b77fba75a6c72bcf"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-youtube",
+      "경로": "docs/마케팅/LAB_꿀잠_mn_20261210/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2202546,
+      "sha256": "f37f296d4f296e08abc2cdc7c951a4ac07bf63a32302c931b77fba75a6c72bcf"
+    }
+  ]
+}

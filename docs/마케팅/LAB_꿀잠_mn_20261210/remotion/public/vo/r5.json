@@ -1,25 +1,25 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "r5",
- "text": "…뭐 해?",
- "dur": 0.783,
+ "text": "뭐 해?!",
+ "dur": 0.778,
  "words": [
   {
-   "text": "…뭐",
-   "start": 0.09,
-   "end": 0.274
+   "text": "뭐",
+   "start": 0.02,
+   "end": 0.123
   },
   {
-   "text": "해?",
-   "start": 0.335,
-   "end": 0.783
+   "text": "해?!",
+   "start": 0.225,
+   "end": 0.778
   }
  ],
  "source": {
-  "key": "7755af4e4914b48f7df80f4bb450e506",
+  "key": "9882e217638d6e6249e0cc14646e1751",
   "voice": {
-   "id": "tc_6a3350f8e5a50a4abe948fa8",
-   "name": "도윤"
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
   },
   "settings": {
    "model": "ssfm-v30",
@@ -27,10 +27,10 @@
    "emotion": "smart",
    "intensity": 1,
    "tempo": 1,
-   "seed": 3210,
+   "seed": 3251,
    "lufs": -16,
-   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
-   "prev": "룸메이트가 베개에 꿀을 잔뜩 붓고 그 위에 누운 것을 보고, 어이가 없어 멍하게 묻는다.",
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "친구가 베개에 꿀을 바르고 누운 것을 보고 깜짝 놀라며 밝고 높은 톤으로 묻는다.",
    "next": ""
   },
   "speed": 1,
@@ -42,6 +42,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 180
+  "topPitchHz": 200
  }
 }

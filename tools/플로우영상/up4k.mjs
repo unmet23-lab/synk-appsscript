@@ -150,7 +150,12 @@ async function openDlMenu(page) {
     await page.waitForTimeout(500);
     menu = await page.evaluate(() => [...document.querySelectorAll("[role=menuitem]")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || "").replace(/\s+/g, " ").trim()));
     await menuGuard(page);
-    if (menu.length) break;
+    if (menu.length) {
+      // Angular Material 메뉴 패널 등장 애니메이션이 끝난 뒤 돌려준다
+      await page.waitForTimeout(500);
+      await menuGuard(page);
+      break;
+    }
   }
   return menu;
 }
@@ -305,6 +310,10 @@ if (!R || !L.takeLock(R)) {
           throw new Error("멈춤 — 20초 안에 상세(/edit/)와 「미디어 다운로드」가 안 보임");
         }
         throwIfSignal(await bodyText(page), ["abnormal", "creditBand"], "상세");
+        // 단추는 1초 안에 보여도 Flow 미디어 자산 메타데이터(as29s/nzlxg) 하이드레이션은 2~2.5초 뒤 끝난다.
+        // 그 전에 4K를 누르면 클릭이 무과금으로 버려져 360초 시간 넘김이 된다(2026-12-11 실측)
+        await page.waitForTimeout(2500);
+        throwIfSignal(await bodyText(page), ["abnormal", "creditBand"], "상세 안정화");
         // 접수 잠금은 Flow 카드(/edit/<카드 id>) 기준 — 같은 카드를 다른 판 이름(S1_a · S1_b)으로 다시 내는 중복 과금을 막는다(GA3).
         // 주소의 첫 uuid는 프로젝트 id라 쓰지 않는다(그러면 한 프로젝트의 모든 카드가 한 잠금을 나눠 씀)
         editId = M.editIdFromUrl(editUrl);

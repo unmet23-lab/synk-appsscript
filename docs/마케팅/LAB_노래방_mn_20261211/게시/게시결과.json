@@ -1,0 +1,28 @@
+{
+  "판": [
+    {
+      "계정": "lab-instagram",
+      "상태": "예약됨",
+      "시각": "2026-12-16T21:00:00+09:00",
+      "방법": "ego Profile 5 · Meta Business Suite 릴스 작성기",
+      "파일": "docs/마케팅/LAB_노래방_mn_20261211/게시/01-ig-fb-mn/video.mp4",
+      "지문": "ce3484fca087159f1b3a9556ee616824dcf43ea49a1832656ee19165bdd1d655",
+      "표지": "docs/마케팅/LAB_노래방_mn_20261211/게시/01-ig-fb-mn/cover.png",
+      "AI표시": false,
+      "확인": "scheduled_posts 예약 목록 확인(2026-12-16 오후 9:00 · synk.mn · 캡션 10/10줄)",
+      "편ID": "LAB_노래방_mn_20261211"
+    },
+    {
+      "계정": "lab-facebook",
+      "상태": "예약됨",
+      "시각": "2026-12-16T21:00:00+09:00",
+      "방법": "ego Profile 5 · Meta Business Suite 릴스 작성기",
+      "파일": "docs/마케팅/LAB_노래방_mn_20261211/게시/01-ig-fb-mn/video.mp4",
+      "지문": "ce3484fca087159f1b3a9556ee616824dcf43ea49a1832656ee19165bdd1d655",
+      "표지": "docs/마케팅/LAB_노래방_mn_20261211/게시/01-ig-fb-mn/cover.png",
+      "AI표시": false,
+      "확인": "scheduled_posts 예약 목록 확인(2026-12-16 오후 9:00 · SYNK · 캡션 10/10줄 · 스토리 공유 false)",
+      "편ID": "LAB_노래방_mn_20261211"
+    }
+  ]
+}
