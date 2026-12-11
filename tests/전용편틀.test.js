@@ -2117,7 +2117,7 @@ test('GD11 — copy.ts 확정 문구표는 바뀌지 않았고(지문) 6개국 �
   const { 원천표읽기, 포맷들 } = await 들이기(참여틀);
   const 파일 = path.join(참여원천, 'src', 'play', 'copy.ts');
   const 글 = fs.readFileSync(파일, 'utf8');
-  assert.equal(require('node:crypto').createHash('sha256').update(글.replace(/\r\n/g, '\n')).digest('hex'), '223cc55331f46cd56838e26ad903931f7ce88a01b98c09b6f5cb58bc004f5384', 'copy.ts는 한 글자도 바꾸지 않는다(윈도 체크아웃의 CRLF 줄끝만 무시)');
+  assert.equal(require('node:crypto').createHash('sha256').update(글.replace(/\r\n/g, '\n')).digest('hex'), '380641541a341e8646ce666bb02a996b8e9dca64669c8b06ea40e8a04ddf696f', 'copy.ts는 한 글자도 바꾸지 않는다(윈도 체크아웃의 CRLF 줄끝만 무시, 지문은 aaea8f8dab(секундийн 오타 수정) 기준)');
   const 표 = 원천표읽기().문구;
   assert.deepEqual(Object.keys(표), [...포맷들]);
   for (const 포맷 of 포맷들) {
