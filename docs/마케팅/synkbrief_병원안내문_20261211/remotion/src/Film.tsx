@@ -120,9 +120,9 @@ export const Doc: React.FC<{ t0?: number; still?: boolean }> = ({ t0 = DOC_FROM,
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${k})`, transformOrigin: `${ox}px ${TOPLINE_Y}px` }}>
         <div style={{ position: 'absolute', left: PAPER.left, top: PAPER.top, width: PAPER.w, height: PAPER.w * 1.414, background: '#F7F5F0', borderRadius: 6, boxShadow: '0 30px 80px rgba(0,0,0,0.55)', transform: 'rotate(-1.2deg)', padding: '44px 56px', boxSizing: 'border-box', fontFamily: KO, color: '#1A1A1A' }}>
           {/* 맨 윗줄 — 앞 낱말만 읽히고 낮춰 부른 말 자리는 흐린 막대 */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 24, fontWeight: 600, color: '#3A3A3A', whiteSpace: 'nowrap', letterSpacing: '-0.02em' }}>
-            <span style={{ display: 'inline-block', width: 92, height: 17, borderRadius: 3, background: 'rgba(40,40,40,0.6)', filter: 'blur(4px)' }} />
-            <span style={{ display: 'inline-block', width: 70, height: 17, borderRadius: 3, background: 'rgba(40,40,40,0.6)', filter: 'blur(4px)' }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 28, fontWeight: 700, color: '#2A2A2A', whiteSpace: 'nowrap', letterSpacing: '-0.02em' }}>
+            <span style={{ display: 'inline-block', width: 74, height: 19, borderRadius: 3, background: 'rgba(40,40,40,0.6)', filter: 'blur(4px)' }} />
+            <span style={{ display: 'inline-block', width: 56, height: 19, borderRadius: 3, background: 'rgba(40,40,40,0.6)', filter: 'blur(4px)' }} />
             <span>{DOC.prompt}</span>
           </div>
           <div>
@@ -142,6 +142,13 @@ export const Doc: React.FC<{ t0?: number; still?: boolean }> = ({ t0 = DOC_FROM,
       <TopShade h={720} />
     </AbsoluteFill>
   );
+};
+
+// 13.55~16.3 「올해 6월, 국내에서 실제로」 — 맨 윗줄만 남은 안내문을 다시, 천천히 다가가며(멈춘 화면이 되지 않게)
+const Revisit: React.FC = () => {
+  const f = useCurrentFrame();
+  const p = interpolate(f, [0, sec(2.75)], [0, 1], clamp);
+  return <AbsoluteFill style={{ transform: `scale(${1 + 0.06 * p}) translateY(${-24 * p}px)`, transformOrigin: '8% 40%' }}><Doc still /></AbsoluteFill>;
 };
 
 const TagLine: React.FC<{ b: string; i: string; top?: number }> = ({ b, i, top = TAG_TOP }) => (
@@ -208,6 +215,7 @@ export const Film: React.FC = () => (
       </Seq>
     ))}
     <Seq a={DOC_FROM} b={DOC_TO}><Jolt at={BEAT.twist} from={DOC_FROM}><Doc /></Jolt></Seq>
+    <Seq a={13.55} b={16.3}><Revisit /></Seq>
     <Big />
     <Seq a={0} b={CARD_FROM}><TagLine b={TAG.b} i={TAG.i} /></Seq>
     <Seq a={CARD_FROM} b={END_FROM}><Card /></Seq>

@@ -27,13 +27,13 @@ export const BEAT = { zoom: 7.1, twist: 7.1 + 2.59 }; // 「맨 윗줄은」에�
 // 칸 — vid: public/vid/<vid>.mp4, from: 판에서 쓰기 시작할 초, k · y: 판 크기와 내려 놓는 자리, push: 칸 안에서 다가가는 정도
 export type Cut = { a: number; b: number; vid: string; from: number; k: number; y: number; x?: number; push?: number; img?: string; zoom?: { at: number; k: number; y: number; x: number; push: number; d?: number } };
 export const CUTS: Cut[] = [
-  { a: 0, b: 3.4, vid: 'o_finger', from: 0.2, k: 1, y: 120, push: 0.07 }, // 훅 — 안내문 위를 올라가던 손가락이 맨 윗줄에서 멈춘다
+  { a: 0, b: 3.4, vid: 'o_fingerb', from: 0.3, k: 1, y: 120, push: 0.07 }, // 훅 — 안내문 위를 올라가던 손가락이 맨 윗줄에서 멈춘다
   { a: 3.4, b: 5.5, vid: 'o_hand', from: 0.2, k: 1, y: 160, push: 0.06 }, // 엄마 손이 안내문과 약 봉투를 내민다
   { a: 10.8, b: 13.55, vid: 'o_freeze', from: 0.3, k: 1, y: 140, push: 0.06 }, // 종이를 든 채 멈춘 손 · 건너편 엄마 손
-  { a: 13.55, b: 16.3, vid: 'o_photo', from: 0.2, k: 1, y: 140, push: 0.06 }, // 안내문을 휴대폰으로 찍는다
-  { a: 16.3, b: 19.0, vid: 'o_photob', from: 0.2, k: 1, y: 140, push: 0.06 }, // 30만 번 — 휴대폰 화면 속 그 사진
-  { a: 19.0, b: 21.4, vid: 'o_print', from: 0.2, k: 1, y: 140, push: 0.06 }, // AI로 만든 글은 내보내기 전에 — 프린터에서 나오는 종이
-  { a: 21.4, b: 24.7, vid: 'o_check', from: 0.2, k: 1, y: 140, push: 0.05 }, // 맨 윗줄부터 — 펜이 맨 윗줄에 줄을 긋는다
+  // 13.55~16.3은 안내문 카드(맨 윗줄만 남은 판)를 다시 깐다(Film.tsx) — 이해 시험 r1 「휴대폰 장면이 말보다 먼저 나와 왜 찍는지 모름」
+  { a: 16.3, b: 19.0, vid: 'o_photo', from: 0.6, k: 1, y: 140, push: 0.07 }, // 가족이 올린 사진 · 30만 번 — 안내문을 휴대폰으로 찍는다(말과 같은 박)
+  { a: 19.0, b: 21.4, vid: 'o_check', from: 0.3, k: 1.12, y: 40, push: 0.06 }, // AI로 만든 글은 내보내기 전에 — 펜을 든 손이 갓 뽑은 종이로 간다
+  { a: 21.4, b: 24.7, vid: 'o_print', from: 0.6, k: 1, y: 140, push: 0.05 }, // 맨 윗줄부터 읽으세요 — 갓 뽑은 종이를 들어 올려 읽는다
 ];
 
 // 위 작은 줄 — 재연임을 늘 밝힌다
@@ -58,8 +58,8 @@ export const LINES: Line[] = [
 
 // 안내문 카드에 적는 글(우리가 다시 짠 것) — 맨 윗줄은 앞 몇 낱말만 읽히고 나머지는 흐린 막대로 가린다(낮춰 부른 말은 옮기지 않는다)
 export const DOC = {
-  prompt: '쉽게 설명하는 안내 용지로 만들어 줘.',
-  title: '[환자 안내용] 손 · 팔 굳어짐 및 혈액 검사 안내',
+  prompt: '이해하기 쉽게 설명 용지를 만들어 줘.',
+  title: '[환자 안내용] 손 · 팔 굳어짐 및 혈액 검사 안내문',
   heads: ['1. 이런 증상이 있으면', '2. 혈액 검사는 이렇게', '3. 큰 병원에 가실 때'],
 };
 
