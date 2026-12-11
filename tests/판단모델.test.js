@@ -447,9 +447,14 @@ test('Gemini 기본 차단과 명시 활성화 시 헤더·응답 변환을 확�
     assert.equal(init.headers['x-goog-api-key'], 'test-key-local');
     assert.equal(init.redirect, 'error');
     assert.equal(JSON.parse(init.body).generationConfig.responseMimeType, 'application/json');
-    return response({ candidates: [{ content: { parts: [{ text: JSON.stringify(yes()) }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4 } });
+    assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
+    assert.deepEqual(JSON.parse(init.body).generationConfig.thinkingConfig, { thinkingLevel: 'MINIMAL' });
+    return response({ candidates: [{ content: { parts: [{ text: JSON.stringify(yes()) }] } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 400, thoughtsTokenCount: 600 } });
   } });
   assert.equal(r.answers.topic.noul, 0.9);
+  // 공식 표준 유료 단가 0.3/2.5 USD per 1M, 사고 토큰은 출력 요율로 합산한다.
+  assert.equal(s.inspectDecisionBudget({ ...s.opts, nowMs: NOW }).sumBilledThisMonthUsd, (1000 * 0.3 + (400 + 600) * 2.5) / 1_000_000);
+  assert.equal(s.inspectDecisionBudget({ ...s.opts, nowMs: NOW }).sumBilledThisMonthUsd, 0.0028);
 });
 
 test('프로모션은 KST 만료 자정 직전까지 가능하며 손상된 날짜와 만료 이후는 차단한다', async (t) => {
