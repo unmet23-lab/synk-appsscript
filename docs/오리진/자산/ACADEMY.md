@@ -11,8 +11,8 @@
 - [TOPIK 문항 묶음](../../../experiences/topik-items/README.md): 직접 만든 문항과 검수 기록, 듣기 음원이 있다.
 - [TOPIK 3→4급 단원 원고](../../../experiences/topik-units/README.md): 지금은 U14 한 단원이다.
 - SYNK WORLD: 회화와 재미로 한국에 사는 유학생이 4급을 지키게 하는 자리다. [SYNK WORLD 3D 홈](../../../experiences/synk-world-home/README.md): 방 · 아바타 · 옷장 시제품의 코드와 검증 기록이다. 지금 공개된 WORLD의 첫 화면은 [앱](../../../experiences/synk-world-app/README.md)이다.
-- 영어와 몽골어 손님에게 가는 LAB 숏폼 게시 줄(계정 분류 키는 옛 LAB 그대로)에 관용구 화면 주소가 걸려 있다. 몽골어 텔레그램만은 한국 유학 확인 화면(`synk.im/study-abroad/check/`) 주소가 걸려 있다([지금걸주소](../지금걸주소.json)).
-- `synk.im/korean/`과 `synk.im/en/korean/` 첫 화면에 관용구 화면으로 들어가는 링크가 있고, 관용구 화면은 사이트맵에도 올라 있다(2026-12-06).
+- LAB 숏폼 게시 줄(계정 분류 키는 옛 LAB 그대로)은 영어 네 채널(유튜브 · 인스타그램 · 페이스북 · 틱톡)과 영어 텔레그램에 관용구 화면(`synk.im/korean/idioms/`), 몽골어 네 채널에 TOPIK 실전 모의시험(`synk.im/korean/topik-mock/`, 2026-12-11 `261210-ACADEMY-topik-mock-doors`), 몽골어 텔레그램에 한국 유학 확인 화면(`synk.im/study-abroad/check/`) 주소가 걸려 있다([지금걸주소](../지금걸주소.json)).
+- `synk.im/korean/`과 `synk.im/en/korean/` 첫 화면에 관용구 화면(2026-12-06)과 TOPIK 실전 모의시험(2026-12-11)으로 들어가는 단추가 있고, 두 화면 모두 사이트맵에 올라 있다.
 
 ## AI 교육 · 출강 · 강사 채널 가동 자산 (2026-12-07 구 SHIFT 이관)
 

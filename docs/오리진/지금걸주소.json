@@ -4,8 +4,17 @@
     {
       "brand": "lab",
       "channels": ["youtube", "instagram", "facebook", "tiktok"],
-      "languages": ["en", "mn"],
+      "languages": ["en"],
       "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": ["youtube", "instagram", "facebook", "tiktok"],
+      "languages": ["mn"],
+      "url": "https://synk.im/korean/topik-mock/",
       "active": true,
       "expiresOn": null,
       "messageKey": "try_here"
