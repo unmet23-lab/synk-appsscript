@@ -561,10 +561,122 @@ test('TOPIK 모의시험은 측정 목록에 든 뒤 topik_mock_complete만 세�
   assert.ok(!전.행동.화면별.some(x => x.쪽 === 모의시험 && x.날마다.some(d => d.핵심행동 > 0)));
 });
 
+// 같은 장부 폴더에서 등록 전 수집 → 등록 후 수집을 잇는다. 등록 전 회차가 버린 모의시험 행은 등록 뒤 회차가 같은 시트를 다시 읽어도
+// 소급해 세지 않고, 등록 뒤(첫 회차의 받은때 뒤)에 들어온 방문과 완료만 센다.
+test('TOPIK 모의시험은 같은 장부에서 등록 전에 버린 과거 행을 등록 뒤 수집에서도 소급 집계하지 않는다', async t => {
+  const 모의시험 = '/korean/topik-mock/';
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  const 등록전때 = '2026-12-02T10:30:00+09:00', 뒤 = '2026-12-02T11:00:00+09:00';
+  const 시험방문 = { ...방문, 쪽: 모의시험 }, 시험완료 = { 판: 'action-v1', 쪽: 모의시험, 행동: 'topik_mock_complete' };
+  const 과거행 = [줄(방문), 줄(시험방문), 줄(시험방문, '2026-12-02T10:00:00+09:00'), 줄(시험완료), 줄(시험완료, '2026-12-02T10:00:00+09:00')];
+  const 등록전 = await 모으기(폴더, 과거행, { 범위: { version: 1, measured: ['/', 관용구], excluded: [] }, 지금: 등록전때 });
+  assert.ok(!등록전.행동수집범위.measured.includes(모의시험));
+  assert.ok(!등록전.행동.화면별.some(x => x.쪽 === 모의시험 && x.날마다.some(d => d.핵심행동 > 0)));
+  const 등록후 = await 모으기(폴더, [...과거행, 줄(시험방문, 뒤), 줄(시험완료, 뒤)],
+    { 범위: { version: 1, measured: ['/', 관용구, 모의시험], excluded: [] }, 앞요약: 등록전, 지금: 마감 });
+  assert.ok(등록후.행동수집범위.measured.includes(모의시험));
+  assert.equal(Date.parse(등록후.행동수집범위.하한[모의시험]), Date.parse(등록전때));
+  요약쓰기(등록후, 자리);
+  const cli = 조회(자리, '--경로', 모의시험);
+  assert.equal(cli.status, 0);
+  // 과거 방문 둘과 완료 둘은 빠지고 등록 뒤 방문 하나와 완료 하나만 센다
+  assert.equal(cli.stdout.trim(), '2026-12-02 /korean/topik-mock/ 방문 1회, 핵심 행동 1건 (topik_mock_complete 1건), 전환율 100% (한국 시간 12:00:00 마감)');
+});
+
+// 사이트맵을 <urlset> → <url> → 직계 자식 요소 구조로 끝까지 읽어, 주소가 독립된 <url> 항목 하나에만 있고
+// 그 항목의 직계 자식 <loc>가 그 주소 하나뿐이며 날짜 꼴 <lastmod>YYYY-MM-DD</lastmod>도 정확히 하나인지 본다.
+// 주석, CDATA, 중첩 태그, 속성 붙은 자식, 항목 밖 글처럼 구조를 벗어난 꼴은 글자가 맞아 보여도 모두 던진다.
+// 맞으면 그 <url> 항목의 안쪽 문자열을 돌려준다.
+function 사이트맵항목확인(xml, 주소) {
+  for (const 금지 of ['<!--', '-->', '<![CDATA[']) {
+    if (xml.includes(금지)) throw new Error('사이트맵에 ' + 금지 + '가 있습니다(주석과 CDATA는 받지 않습니다).');
+  }
+  // 앞쪽 선택적 <?xml ...?> 선언 하나와 공백을 빼면 전체가 <urlset ...>본문</urlset> 한 덩어리여야 한다.
+  // 선언 안에는 <, >, ?가 들어갈 수 없으므로 두 번째 선언이나 다른 처리 지시(<?...?>)는 겉 꼴에서 바로 걸린다.
+  const 겉 = /^\s*(?:<\?xml(?:\s[^<>?]*)?\?>)?\s*<urlset(?:\s[^<>]*[^<>/])?>([\s\S]*)<\/urlset>\s*$/.exec(xml);
+  if (!겉) throw new Error('사이트맵이 선택적 <?xml?> 선언 뒤 <urlset> 한 덩어리로만 되어 있지 않습니다.');
+  const 본문 = 겉[1];
+  // <urlset> 본문은 공백과 <url>...</url> 항목의 연속뿐이어야 한다.
+  const 항목들 = [];
+  const 항목꼴 = /\s*<url>([\s\S]*?)<\/url>/y;
+  for (let 자리 = 0; !/^\s*$/.test(본문.slice(자리));) {
+    항목꼴.lastIndex = 자리;
+    const 맞음 = 항목꼴.exec(본문);
+    if (!맞음) throw new Error(JSON.stringify(본문.slice(자리, 자리 + 60).trim()) + ' 부분이 <url> 항목 안에 있지 않습니다.');
+    if (/<\/?url[\s>/]/.test(맞음[1])) throw new Error('<url> 항목이 다른 <url>과 겹쳐 있습니다: ' + JSON.stringify(맞음[0].trim().slice(0, 80)));
+    항목들.push(맞음[1]);
+    자리 = 항목꼴.lastIndex;
+  }
+  // 각 <url> 본문은 공백과 속성·중첩 없는 <이름>글</이름> 직계 자식의 연속뿐이어야 한다.
+  const 읽은항목 = 항목들.map(안 => {
+    const 자식들 = [];
+    const 자식꼴 = /\s*<([a-zA-Z0-9:_-]+)>([^<>]*)<\/\1>/y;
+    for (let 곳 = 0; !/^\s*$/.test(안.slice(곳));) {
+      자식꼴.lastIndex = 곳;
+      const 맞음 = 자식꼴.exec(안);
+      if (!맞음) throw new Error('<url> 항목에 단순 직계 자식 요소가 아닌 내용이 있습니다: ' + JSON.stringify(안.slice(곳, 곳 + 60).trim()));
+      자식들.push({ 이름: 맞음[1], 값: 맞음[2] });
+      곳 = 자식꼴.lastIndex;
+    }
+    const loc = 자식들.filter(자식 => 자식.이름 === 'loc');
+    if (loc.length !== 1) {
+      throw new Error('<url> 항목에 직계 자식 <loc>가 ' + loc.length + '개 있습니다' + (loc.length > 1 ? '(다른 <loc>가 함께 있습니다).' : '.'));
+    }
+    return { 안, 자식들, loc: loc[0].값 };
+  });
+  const 찾음 = 읽은항목.filter(항목 => 항목.loc === 주소);
+  if (찾음.length !== 1) throw new Error('사이트맵에 ' + 주소 + '가 ' + 찾음.length + '번 있습니다(정확히 한 번이어야 합니다).');
+  const lastmod = 찾음[0].자식들.filter(자식 => 자식.이름 === 'lastmod');
+  if (lastmod.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(lastmod[0].값)) {
+    throw new Error(주소 + '의 <url> 항목에 날짜 꼴 <lastmod>가 정확히 하나 있어야 합니다.');
+  }
+  return 찾음[0].안;
+}
+
 test('공개 원천의 측정 목록과 사이트맵에 모의시험이 한 번씩 있고 공개사본이 내는 꼴과 같다', () => {
   const 원천 = 이름 => fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public', 이름), 'utf8').replaceAll('\r\n', '\n');
+  const 모의시험 = '/korean/topik-mock/';
+  // 작업본은 Windows에서 CRLF로 풀리므로 저장소에 든 LF 바이트로 견준다.
   const 범위 = 원천('site-visit-scope.json');
-  assert.equal(JSON.parse(범위).measured.filter(x => x === '/korean/topik-mock/').length, 1);
-  assert.equal(범위, JSON.stringify(JSON.parse(범위), null, 2) + '\n');
-  assert.equal((원천('sitemap.xml').match(/<url><loc>https:\/\/synk\.im\/korean\/topik-mock\/<\/loc><lastmod>\d{4}-\d{2}-\d{2}<\/lastmod><\/url>/g) || []).length, 1);
+  const 읽은 = JSON.parse(범위);
+  assert.equal(범위, JSON.stringify(읽은, null, 2) + '\n', '측정 범위는 두 칸 들여쓰기 JSON에 끝 줄바꿈 하나여야 한다');
+  assert.equal(읽은.measured.filter(x => x === 모의시험).length, 1);
+  // 모의시험 직전까지의 앞부분에 공개사본이 쓰는 공개사본범위를 입히면 원천의 모의시험까지와 같아야 한다.
+  // 나중에 다른 화면이 모의시험 뒤에 붙어도 뒷부분은 그대로 이어 붙여 견주므로 이 시험은 깨지지 않는다.
+  const { 공개사본범위 } = require('../tools/사이트방문/측정범위.js');
+  const 자리 = 읽은.measured.indexOf(모의시험);
+  const 앞까지 = 공개사본범위({ ...읽은, measured: 읽은.measured.slice(0, 자리) }, 모의시험);
+  assert.deepEqual(앞까지.measured, 읽은.measured.slice(0, 자리 + 1));
+  const 기대 = JSON.stringify({ ...앞까지, measured: [...앞까지.measured, ...읽은.measured.slice(자리 + 1)] }, null, 2) + '\n';
+  assert.ok(Buffer.from(범위).equals(Buffer.from(기대)), '공개 원천의 측정 범위가 공개사본범위 결과와 바이트까지 같아야 한다');
+  // 사이트맵: 모의시험 주소는 독립된 <url> 항목 하나에 정확히 한 번 있고, 그 항목의 <loc>와 날짜 <lastmod>가 하나씩이어야 한다.
+  const 주소 = 'https://synk.im/korean/topik-mock/';
+  assert.doesNotThrow(() => 사이트맵항목확인(원천('sitemap.xml'), 주소));
+  // 반례: 앞 주소의 <url>에 모의시험 <loc>를 덧붙여 남의 lastmod를 빌리는 꼴, lastmod 빠짐, 두 번 나옴은 모두 걸린다.
+  const 감싸기 = 몸 => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + 몸 + '\n</urlset>\n';
+  const 바른항목 = `<url><loc>${주소}</loc><lastmod>2026-12-10</lastmod></url>`;
+  assert.doesNotThrow(() => 사이트맵항목확인(감싸기(바른항목), 주소));
+  for (const [몸, 이유] of [
+    [`<url><loc>https://synk.im/</loc><lastmod>2026-12-01</lastmod><loc>${주소}</loc></url>`, /다른 <loc>/],
+    [`<url><loc>${주소}</loc></url>`, /lastmod/],
+    [바른항목 + '\n' + 바른항목, /2번/],
+    [`<url><loc>${주소}</loc><lastmod>2026-12-10</lastmod><lastmod>2026-12-01</lastmod></url>`, /lastmod/],
+    [`<url><loc>${주소}</loc><lastmod>12/10/2026</lastmod></url>`, /lastmod/],
+    [`<url><loc>https://synk.im/</loc><url><loc>${주소}</loc><lastmod>2026-12-10</lastmod></url></url>`, /다른 <url>과 겹쳐/],
+    [`<loc>${주소}</loc><url><loc>https://synk.im/</loc><lastmod>2026-12-01</lastmod></url>`, /<url> 항목 안에 있지 않습니다/],
+    // 주석, CDATA, 중첩 태그 속에 숨은 <loc>와 <lastmod>는 글자가 맞아 보여도 직계 자식이 아니므로 걸린다.
+    [`<url><!--<loc>${주소}</loc>--><lastmod>2026-12-10</lastmod></url>`, /주석과 CDATA/],
+    [`<url><loc>${주소}</loc><!--<lastmod>2026-12-10</lastmod>--></url>`, /주석과 CDATA/],
+    [`<url><wrap><loc>${주소}</loc></wrap><lastmod>2026-12-10</lastmod></url>`, /단순 직계 자식 요소가 아닌/],
+    [`<url><loc>https://synk.im/</loc><lastmod>2026-12-01</lastmod></url>\n<!-- comment -->\n` + 바른항목, /주석과 CDATA/],
+    [`<url><loc><![CDATA[${주소}]]></loc><lastmod>2026-12-10</lastmod></url>`, /주석과 CDATA/],
+    [`<url><loc kind="x">${주소}</loc><lastmod>2026-12-10</lastmod></url>`, /단순 직계 자식 요소가 아닌/],
+    [바른항목 + '\n<other/>', /<url> 항목 안에 있지 않습니다/],
+  ]) assert.throws(() => 사이트맵항목확인(감싸기(몸), 주소), 이유, 몸);
+  // <urlset> 바깥의 여분 글, 두 번째 선언, 다른 처리 지시도 걸린다.
+  for (const 전체 of [
+    감싸기(바른항목) + '덧붙인 글',
+    '<?xml version="1.0"?>\n' + 감싸기(바른항목),
+    감싸기(바른항목).replace('<urlset', '<?xml-stylesheet href="x"?>\n<urlset'),
+  ]) assert.throws(() => 사이트맵항목확인(전체, 주소), /<urlset> 한 덩어리/, 전체);
 });

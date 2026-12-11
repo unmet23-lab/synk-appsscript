@@ -61,6 +61,17 @@ const 모의읽기고르기 = async page => {
   await page.locator('[data-key$="-reading"]').first().click();
 };
 async function 모의실전(page, 행동수) {
+  // 결과 버튼을 누르기 전에는 송신 모듈(core-action.mjs)을 부르기조차 하지 않아야 한다. 동적 import가 진행 중인 송신도 잡도록 요청을 센다.
+  const 행동모듈요청 = [];
+  const 요청보기 = 요청 => { if (new URL(요청.url()).pathname.endsWith('/core-action.mjs')) 행동모듈요청.push(요청.url()); };
+  page.on('request', 요청보기);
+  try {
+    await 모의실전흐름(page, 행동수, 행동모듈요청);
+  } finally {
+    page.off('request', 요청보기);
+  }
+}
+async function 모의실전흐름(page, 행동수, 행동모듈요청) {
   await 모의읽기고르기(page);
   for (const 칸 of ['start', 'guide-go', 'ready-go']) await page.locator(`[data-key="${칸}"]`).click();
   const 번호들 = (await page.locator('.desk .omr [data-key$="-0"]').evaluateAll(칸들 => 칸들.map(칸 => 칸.dataset.key))).filter(칸 => 칸.startsWith('omr-false-'));
@@ -70,12 +81,18 @@ async function 모의실전(page, 행동수) {
   await page.locator('[data-key="submit"]').click();
   await page.locator('.dialog .go.small').click();
   await page.locator('[data-key="closed-go"]').waitFor();
+  // 제출 확인 직후 일찍 시작한 송신(진행 중인 동적 import · 설문 요청)이 끝날 틈을 준 뒤에 0건을 본다.
+  await page.evaluate(() => new Promise(r => setTimeout(r, 250)));
+  await page.waitForLoadState('networkidle');
+  assert.deepEqual(행동모듈요청, [], '결과를 열기 전에 송신 모듈을 불렀습니다.');
   assert.equal(행동수(), 0);
   assert.equal(await page.evaluate(() => window.행동시험완료수), 0);
   await page.locator('[data-key="closed-go"]').click();
   await page.locator('.result').waitFor();
 }
-// 연습 한 문제와 저장된 결과 다시 열기. 둘 다 행동을 더 보내지 않는다(부르는 쪽이 건수를 본다).
+// 연습 끝까지 풀기와 저장된 결과 다시 열기. 둘 다 행동을 더 보내지 않는다(부르는 쪽이 설문 건수를 본다).
+// 연습은 첫 문항부터 마지막 문항(p-next가 없어지고 p-again이 나오는 끝)까지 모두 답을 누르고, 끝 문항 답을 누른 뒤에도
+// 송신 모듈을 부르지 않고 완료 행동이 0건인지 본다(마지막 문항 클릭이 실전 완료처럼 행동을 보내는 회귀를 잡는다).
 async function 모의연습과재열람(page) {
   await page.reload();
   await 모의읽기고르기(page);
@@ -84,11 +101,30 @@ async function 모의연습과재열람(page) {
   await page.waitForTimeout(500);
   await page.reload();
   await 모의읽기고르기(page);
-  await page.locator('[data-key="start-practice"]').click();
-  await page.locator('.practice .choices button').first().click();
-  while (await page.locator('[data-key="p-next"]:not([disabled])').count()) await page.locator('[data-key="p-next"]').click();
-  await page.locator('[data-key="p-again"]').waitFor();
-  await page.waitForTimeout(500);
+  const 행동모듈요청 = [];
+  const 요청보기 = 요청 => { if (new URL(요청.url()).pathname.endsWith('/core-action.mjs')) 행동모듈요청.push(요청.url()); };
+  page.on('request', 요청보기);
+  try {
+    await page.locator('[data-key="start-practice"]').click();
+    // 연습 문항마다 고를 답이 나타날 때까지 기다렸다 누른다(없으면 Playwright 시간 초과로 멈춘다).
+    const 답누르기 = () => page.locator('.practice .choices button').first().click({ timeout: 10000 });
+    await 답누르기();
+    // 다음 버튼이 비활성화되지 않는 깨진 후보에서 멈추지 않도록 상한을 둔다(읽기 영역 한 벌은 40문항).
+    const 최대연습 = 120;
+    for (let 횟수 = 0; await page.locator('[data-key="p-next"]:not([disabled])').count(); 횟수++) {
+      if (횟수 >= 최대연습) throw new Error('연습 다음 버튼이 최대 횟수 안에 끝나지 않았습니다.');
+      await page.locator('[data-key="p-next"]').click();
+      await 답누르기();
+    }
+    // 끝 문항(p-again)에 닿았고 그 문항의 답까지 눌렀다. 진행 중인 송신이 끝날 틈을 준 뒤 0건을 본다.
+    await page.locator('[data-key="p-again"]').waitFor();
+    await page.waitForTimeout(500);
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual(행동모듈요청, [], '연습 마지막 문항에서 송신 모듈을 불렀습니다.');
+    assert.equal(await page.evaluate(() => window.행동시험완료수), 0, '연습 마지막 문항에서 완료 행동을 보냈습니다.');
+  } finally {
+    page.off('request', 요청보기);
+  }
 }
 
 // 대조: 사본의 connect-src를 원래 값('self')으로 되돌리면 같은 흐름에서 방문과 행동이 모두 0건이어야 한다.

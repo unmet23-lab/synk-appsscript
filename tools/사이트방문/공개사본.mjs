@@ -100,15 +100,36 @@ function 관용구주입(코드, 문장들) {
 }
 
 // 모의시험: 실전 결과가 처음 열릴 때 한 번 불리는 markComplete() 몸의 첫머리에 송신 한 줄을 넣는다.
-// 부르는 곳이 늘거나 실전 첫 결과의 조건이 달라지면 행동을 잘못 세므로 멈춘다.
+// 부르는 곳은 closedView의 closed-go 버튼 onclick 블록의 셋째(마지막) 최상위 문장 하나뿐이어야 한다. 블록의 세 문장(맨 위로 · 다음 단계 ·
+// 실전 첫 결과에서만 markComplete)이 모두 원문 그대로가 아니면(앞 문장을 return;으로 바꿔 부름을 건너뛰는 경우 포함), 다른 if나 블록에
+// 감싸이거나, 블록의 문장 수가 달라지거나, 실전 첫 결과의 조건이 달라지면 행동을 잘못 세므로 멈춘다.
+// 줄끝유지 화면이라 코드는 원문 그대로다(CRLF 포함). 넣는 줄의 줄끝도 원문의 그 자리 줄끝을 따른다.
 const 모의시험완료부름 = "if (last && !ui.paused && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete();";
+const 모의시험결과몸 = ['window.scrollTo({ top: 0 });', 'update(advance(ui.state));', 모의시험완료부름];
 function 모의시험주입(코드, 문장들) {
+  const 거부 = () => { throw new Error('실전 결과를 처음 여는 자리(markComplete를 부르는 곳)가 달라졌습니다.'); };
   const 함수 = 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 'markComplete'), 'markComplete');
-  if (이름자리(문장들, 'markComplete').length !== 2 || 코드.split(모의시험완료부름).length !== 2) {
-    throw new Error('실전 결과를 처음 여는 자리(markComplete를 부르는 곳)가 달라졌습니다.');
-  }
+  if (이름자리(문장들, 'markComplete').length !== 2 || 코드.split(모의시험완료부름).length !== 2) 거부();
+  const 닫힘 = 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 'closedView'), 'closedView');
+  const 버튼들 = [];
+  const 찾기 = 노드 => {
+    if (Array.isArray(노드)) { 노드.forEach(찾기); return; }
+    if (!노드?.type) return;
+    if (노드.type === 'ObjectExpression' && 노드.properties.some(p => p.type === 'Property' && !p.computed &&
+      (p.key?.name ?? p.key?.value) === 'data-key' && p.value?.type === 'Literal' && p.value.value === 'closed-go')) 버튼들.push(노드);
+    for (const 자식 of Object.values(노드)) if (자식 && typeof 자식 === 'object') 찾기(자식);
+  };
+  찾기(닫힘.body);
+  const 버튼 = 하나(버튼들, 'closed-go 버튼');
+  const 누름 = 하나(버튼.properties.filter(p => p.type === 'Property' && !p.computed && (p.key?.name ?? p.key?.value) === 'onclick'), 'closed-go onclick');
+  if (누름.value?.type !== 'ArrowFunctionExpression' || 누름.value.body?.type !== 'BlockStatement') 거부();
+  const 몸 = 누름.value.body.body;
+  if (몸.length !== 모의시험결과몸.length || 몸.some((문장, i) => 코드.slice(문장.start, 문장.end).trim() !== 모의시험결과몸[i])) 거부();
+  const 셋째 = 몸[2];
+  if (셋째.type !== 'IfStatement' || 이름자리(셋째, 'markComplete').length !== 1) 거부();
   const 자리 = 함수.body.start + 1;
-  return 코드.slice(0, 자리) + '\n  ' + 송신주입 + 코드.slice(자리);
+  const 줄끝 = 코드.startsWith('\r\n', 자리) ? '\r\n' : '\n';
+  return 코드.slice(0, 자리) + 줄끝 + '  ' + 송신주입 + 코드.slice(자리);
 }
 
 // 유학 확인 화면: 공개할 generated/ 자료가 PATH 정본(experiences/path-app/)과 1바이트라도 다르면 낡은 사본이므로 막는다.
@@ -213,13 +234,15 @@ export const 화면규칙 = new Map([
       'fonts/SUIT-Variable.woff2', 'fonts/InterTight-Variable.woff2', 'fonts/DMMono-Regular.woff2', 'fonts/DMMono-Medium.woff2',
       'fonts/SUIT-OFL.txt', 'fonts/InterTight-OFL.txt', 'fonts/DMMono-OFL.txt', 'data/topik-i-m01.json', 'data/topik-ii-m01.json'],
     // 그림과 소리는 시험지가 가리키는 이름과 정확히 같은 집합일 때만 싣는다. 안실음은 원본에 있어도 되지만 싣지 않는 내부 기록이다.
-    문항파일: { 자료: ['data/topik-i-m01.json', 'data/topik-ii-m01.json'], 폴더: ['img', 'audio'], 안실음: ['build.json'] },
+    문항파일: { 자료: ['data/topik-i-m01.json', 'data/topik-ii-m01.json'], 폴더: { 그림: 'img', 소리: 'audio' }, 안실음: ['build.json'] },
     // HTML이 fonts.css처럼 ./ 없이 같은 폴더를 부른다
     맨상대주소: true,
-    // app.mjs가 시험지 주소를 const 객체에서 꺼내 부른다: fetch(EXAM_FILES[exam])
-    객체fetch: true,
+    // app.mjs가 시험지 주소를 const 객체에서 꺼내 부른다: fetch(EXAM_FILES[exam]). 객체 이름과 키-값 표가 이것과 정확히 같아야 한다.
+    객체fetch: { EXAM_FILES: { 'topik-i': 'data/topik-i-m01.json', 'topik-ii': 'data/topik-ii-m01.json' } },
     // 방문과 행동은 설문 양식으로 보내므로 사본의 CSP connect-src 'self' 뒤에만 더한다(원본의 엄격한 값은 그대로)
     CSP연결: 'https://docs.google.com',
+    // 앱 원문의 줄끝(CRLF 포함)을 바꾸지 않고 송신 한 줄만 더한다. 칸이 없는 기존 화면은 예전처럼 LF로 맞춘 뒤 주입한다.
+    줄끝유지: true,
     앱주입: 모의시험주입,
   }],
 ]);
@@ -232,7 +255,7 @@ export function 규칙(쪽) {
 
 // 기존 함수 안의 실제 JS 문장만 고른다. 주석이나 다른 함수에 같은 문자열이 있어도 주입하지 않는다.
 export function 화면앱(쪽, 원문) {
-  const 코드 = 원문.replaceAll('\r\n', '\n');
+  const 코드 = 규칙(쪽).줄끝유지 ? 원문 : 원문.replaceAll('\r\n', '\n');
   if (코드.includes('./core-action.mjs')) throw new Error('이미 행동 송신이 들어간 사본입니다.');
   const 문장들 = parse(코드, { ecmaVersion: 'latest', sourceType: 'module' }).body;
   const 사본 = 규칙(쪽).앱주입(코드, 문장들);
@@ -303,10 +326,15 @@ function 이름자리(나무, 이름, 모음 = []) {
 
 // fetch(이름[키])의 주소 후보. 이름이 같은 파일 맨 위에서 const로 한 번 선언된 객체 리터럴이고, 값이 모두 글자 그대로의 문자열이며,
 // 그 이름이 선언과 fetch 첫 인자 말고는 어디에도 나오지 않을 때만(다시 대입 · 가림 · 값 바꾸기 · 넘겨주기 · 내보내기가 없을 때만) 값 목록을 낸다.
-function 객체주소들(ast, 첫인자, 파일이름) {
+// 허용객체(객체 이름 → 기대 { 키: 값 } 표)에 있는 이름이어야 하고, 선언의 키 집합과 값이 그 표와 정확히 같아야 한다.
+function 객체주소들(ast, 첫인자, 파일이름, 허용객체) {
   if (첫인자?.type !== 'MemberExpression' || !첫인자.computed || 첫인자.optional || 첫인자.object.type !== 'Identifier') return null;
   const 이름 = 첫인자.object.name;
   const 거부 = 까닭 => { throw new Error(파일이름 + '의 fetch 주소 ' + 이름 + '[…]를 확정할 수 없습니다: ' + 까닭); };
+  if (!허용객체 || typeof 허용객체 !== 'object' || !Object.hasOwn(허용객체, 이름)) 거부('규칙에 등록된 객체 이름이 아닙니다.');
+  const 기대 = 허용객체[이름];
+  // 키는 app.mjs의 fetch(EXAM_FILES[exam])처럼 변수 이름 하나여야 한다. exam + '-m01' 같은 계산식은 표에 없는 키를 만들 수 있다.
+  if (첫인자.property.type !== 'Identifier') 거부('키는 변수 이름 하나여야 합니다(계산식 불가).');
   const 선언 = ast.body.filter(n => n.type === 'VariableDeclaration').flatMap(n => n.declarations.map(항목 => ({ 종류: n.kind, 항목 })))
     .filter(({ 항목 }) => 항목.id.type === 'Identifier' && 항목.id.name === 이름);
   if (선언.length !== 1 || 선언[0].종류 !== 'const' || 선언[0].항목.init?.type !== 'ObjectExpression') 거부('파일 맨 위의 const 객체 하나여야 합니다.');
@@ -322,12 +350,22 @@ function 객체주소들(ast, 첫인자, 파일이름) {
   if (이름자리(ast, 이름).some(n => !쓰는곳.has(n))) 거부('다시 대입되거나 가려지거나 다른 곳에서도 쓰입니다.');
   const 속성들 = 선언[0].항목.init.properties;
   if (!속성들.length) 거부('주소가 하나도 없습니다.');
-  return 속성들.map(p => {
-    const 값 = p.type === 'Property' && p.kind === 'init' && !p.computed && !p.method && !p.shorthand &&
+  const 모음 = new Map();
+  for (const p of 속성들) {
+    const 키맞음 = p.key?.type === 'Identifier' || (p.key?.type === 'Literal' && typeof p.key.value === 'string');
+    const 값 = p.type === 'Property' && p.kind === 'init' && !p.computed && !p.method && !p.shorthand && 키맞음 &&
       ['Literal', 'TemplateLiteral'].includes(p.value.type) ? 고정값(p.value) : undefined;
-    if (typeof 값 !== 'string' || !값) 거부('값이 모두 글자 그대로의 문자열이어야 합니다.');
-    return 값;
-  });
+    if (typeof 값 !== 'string' || !값) 거부('키는 글자나 이름, 값은 모두 글자 그대로의 문자열이어야 합니다.');
+    const 키 = p.key.type === 'Identifier' ? p.key.name : p.key.value;
+    if (모음.has(키)) 거부('같은 키 ' + JSON.stringify(키) + '가 두 번 있습니다.');
+    모음.set(키, 값);
+  }
+  // 키 집합과 값이 규칙의 표와 하나도 어긋나지 않아야 한다(키 이름 바꿈 · 빠짐 · 더함 · 값 바뀜 모두 거부).
+  const 기대쌍 = Object.entries(기대 || {});
+  if (모음.size !== 기대쌍.length || 기대쌍.some(([키, 값]) => !모음.has(키) || 모음.get(키) !== 값)) {
+    거부('키와 주소 ' + JSON.stringify(Object.fromEntries(모음)) + '가 규칙의 표 ' + JSON.stringify(기대) + '와 다릅니다.');
+  }
+  return [...모음.values()];
 }
 
 // 허용API의 모듈이 그 이름을 정확히 한 번, 주소 그대로의 문자열 const로 내보내는지 본다. 아니면 멈춘다.
@@ -463,27 +501,32 @@ export function 소리폴더읽기(원본, 폴더, 파일들, 소리이름) {
   }
 }
 
-// 문항파일: 시험지(자료)의 문항이 가리키는 그림(item.media) · 준비된 소리(item.audio)와 폴더 안 파일이 정확히 같은 집합일 때만 싣는다.
+// 문항파일: 시험지(자료)의 문항이 가리키는 그림(item.media → 그림 폴더) · 준비된 소리(item.audio.file → 소리 폴더)와 각 폴더 안 파일이
+// 정확히 같은 집합일 때만 싣는다. 두 칸은 따로 본다: media가 소리 폴더를, audio.file이 그림 폴더를 가리키면(서로 바꿔 넣어도) 멈춘다.
 // 필수파일에도 이 집합에도 없는 파일이 원본에 있으면(안실음만 빼고) 멈춘다.
-function 문항파일읽기(원본, { 자료, 폴더, 안실음 }, 파일들) {
-  const 가리킴 = new Set();
+function 문항파일읽기(원본, { 자료, 폴더: { 그림, 소리 }, 안실음 }, 파일들) {
+  const 그림들 = new Set(), 소리들 = new Set();
+  const 더하기 = (모음, 폴더, 칸) => v => {
+    if (typeof v !== 'string' || !new RegExp('^' + 폴더 + '/[A-Za-z0-9_-][A-Za-z0-9._-]*$').test(v)) {
+      throw new Error('시험지의 ' + 칸 + '가 가리키는 파일 이름이 ' + 폴더 + ' 바로 아래가 아닙니다: ' + JSON.stringify(v));
+    }
+    모음.add(v);
+  };
+  const 그림더하기 = 더하기(그림들, 그림, 'media'), 소리더하기 = 더하기(소리들, 소리, 'audio.file');
   const 모으기 = 값 => {
     if (Array.isArray(값)) 값.forEach(모으기);
-    else if (값 && typeof 값 === 'object') for (const [키, v] of Object.entries(값)) { if (키 === 'file') 더하기(v); else 모으기(v); }
-  };
-  const 이름꼴 = new RegExp('^(?:' + 폴더.join('|') + ')/[A-Za-z0-9_-][A-Za-z0-9._-]*$');
-  const 더하기 = v => {
-    if (typeof v !== 'string' || !이름꼴.test(v)) throw new Error('시험지가 가리키는 파일 이름이 ' + 폴더.join(' · ') + ' 바로 아래가 아닙니다: ' + JSON.stringify(v));
-    가리킴.add(v);
+    else if (값 && typeof 값 === 'object') for (const [키, v] of Object.entries(값)) { if (키 === 'file') 그림더하기(v); else 모으기(v); }
   };
   for (const 이름 of 자료) {
     const 문항들 = JSON.parse(파일들.get(이름).toString('utf8')).items;
     if (!Array.isArray(문항들) || !문항들.length) throw new Error(이름 + '에 문항이 없습니다.');
     for (const 문항 of 문항들) {
       모으기(문항.media);
-      if (문항.audio?.status === 'ready') 더하기(문항.audio.file);
+      if (문항.audio?.status === 'ready') 소리더하기(문항.audio.file);
     }
   }
+  // 그림 폴더의 이름은 media만, 소리 폴더의 이름은 audio.file만 담았으니 합친 집합과의 대조가 곧 폴더마다의 1:1 대조다.
+  const 가리킴 = new Set([...그림들, ...소리들]);
   const 있음 = [];
   const 훑기 = 앞 => {
     for (const 항목 of fs.readdirSync(path.join(원본, 앞), { withFileTypes: true })) {
@@ -541,7 +584,7 @@ function 모아읽기(원본, 쪽) {
     if (/\.m?js$/.test(이름)) {
       const ast = parse(내용.toString('utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
       스크립트참조(ast, 이름, (url, 파일, 모듈) => 확인(url, 파일, 모듈, 모듈), null, 허용API바인딩(ast, 이름, 쪽, 허용),
-        규칙(쪽).객체fetch ? 첫인자 => 객체주소들(ast, 첫인자, 이름) : null);
+        규칙(쪽).객체fetch ? 첫인자 => 객체주소들(ast, 첫인자, 이름, 규칙(쪽).객체fetch) : null);
     }
     if (이름.endsWith('.css')) {
       // 모든 참조를 external로 남겨 @import와 url()의 경로만 읽고, 디스크나 외부에서 가져오지 않는다.
@@ -652,44 +695,42 @@ export function srcset주소들(값) {
   return 주소들;
 }
 
-// 사본의 CSP 메타에서 connect-src 'self' 한 곳에만 주소를 더한다. 메타나 지시어가 하나가 아니거나 값이 'self'가 아니면 멈춘다.
+// 모의시험 정본 CSP. experiences/topik-mock/build.mjs의 CSP와 바이트까지 같아야 한다(시험이 대조한다).
+// build.mjs를 import하면 다른 화면 사본 빌드에도 문항 도구 의존이 실리니 값만 옮겨 둔다.
+export const 모의시험CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
+// CSP연결을 받는 화면의 index.html은 이 여섯 줄로 정확히 시작해야 한다. 브라우저가 이 메타를 head 첫머리에서 적용함이 글자로 확정된다.
+const 정본머리 = [
+  '<!doctype html>',
+  '<html lang="ko">',
+  '<head>',
+  '<meta charset="utf-8">',
+  '<meta name="viewport" content="width=device-width, initial-scale=1">',
+  `<meta http-equiv="Content-Security-Policy" content="${모의시험CSP}">`,
+];
+
+// 정본 머리 여섯 줄 안의 connect-src 'self' 한 곳에만 주소를 더한다. 일반 HTML · CSP 해석을 하지 않고 글자 그대로 대조하며,
+// 어긋나면 멈추고 나머지 원문 바이트(줄바꿈 포함)는 그대로 둔다.
 export function 연결더하기(문서, 주소) {
-  const 메타들 = [], 요소들 = [];
-  // template 안이나 head 밖의 CSP 메타는 브라우저가 적용하지 않는다. 모두 세어 한 곳인지 본 뒤, 그 한 곳이 head에서 적용되는지 따로 본다.
-  // http-equiv는 공백을 자르고 세되(브라우저가 무시하는 꼴도 한 곳으로 센다), 바꿀 메타의 값은 글자 그대로여야 한다.
-  const 모으기 = (n, 적용 = false) => {
-    if (n.tagName === 'meta' && n.attrs.some(a => a.name === 'http-equiv' && a.value.trim().toLowerCase() === 'content-security-policy')) 메타들.push({ n, 적용 });
-    else if (n.tagName && n.sourceCodeLocation) 요소들.push(n);
-    n.childNodes?.forEach(c => 모으기(c, 적용 || n.tagName === 'head'));
-    if (n.content) 모으기(n.content, false);
-  };
-  모으기(parseHtml(문서, { sourceCodeLocationInfo: true }));
-  const 메타 = 하나(메타들, 'CSP 메타');
-  if (!메타.적용) throw new Error('CSP 메타가 head 밖이나 template 안에 있어 브라우저가 적용하지 않습니다.');
-  if (메타.n.attrs.find(a => a.name === 'http-equiv').value.toLowerCase() !== 'content-security-policy') {
-    throw new Error('CSP 메타의 http-equiv 값에 군더더기가 있어 브라우저가 적용하지 않습니다.');
+  if (typeof 문서 !== 'string') throw new Error('CSP를 더할 문서가 글자가 아닙니다.');
+  if (typeof 주소 !== 'string' || !/^https:\/\/[\x21-\x7e]+$/.test(주소) || /[;'"`]/.test(주소)) {
+    throw new Error('CSP에 더할 주소는 공백 · 세미콜론 · 따옴표 · 제어문자 · 비ASCII 없는 https:// 주소 하나여야 합니다: ' + JSON.stringify(주소));
   }
-  // CSP 메타보다 먼저 나온 요소는 CSP를 받지 않는다 — 앞에는 meta와 title만 둔다
-  const 앞요소 = 요소들.find(e => e.sourceCodeLocation.startOffset < 메타.n.sourceCodeLocation.startOffset && !['html', 'head', 'meta', 'title'].includes(e.tagName));
-  if (앞요소) throw new Error('CSP 메타 앞에 ' + 앞요소.tagName + ' 요소가 있어 그 요소는 CSP를 받지 않습니다.');
-  const 자리 = 메타.n.sourceCodeLocation.attrs.content;
-  if (!자리) throw new Error('CSP 메타에 content가 없습니다.');
-  const 원문 = 문서.slice(자리.startOffset, 자리.endOffset);
-  const 값틀 = /^content\s*=\s*(["'])([^]*)\1$/i.exec(원문);
-  if (!값틀) throw new Error('CSP 메타의 content가 따옴표로 감싸여 있지 않습니다.');
-  const 값시작 = 자리.startOffset + 원문.length - 1 - 값틀[2].length;
-  하나([...값틀[2].matchAll(/connect-src/gi)], 'CSP connect-src');
-  // 지시어는 ;로만 나뉜다. 이름이 connect-src인 지시어가 꼭 하나이고 그 값이 'self' 하나일 때만 그 뒤에 주소를 더한다.
-  const 지시어들 = [];
   let 위치 = 0;
-  for (const 조각 of 값틀[2].split(';')) {
-    const 낱 = 조각.trim().split(/\s+/);
-    if (낱[0].toLowerCase() === 'connect-src') 지시어들.push({ 낱, 끝: 위치 + 조각.indexOf("'self'") + "'self'".length });
-    위치 += 조각.length + 1;
+  for (const [i, 줄] of 정본머리.entries()) {
+    if (!문서.startsWith(줄, 위치)) throw new Error('index.html이 정본 머리 ' + (i + 1) + '번째 줄로 시작하지 않습니다: ' + 줄);
+    위치 += 줄.length;
+    if (문서.startsWith('\r\n', 위치)) 위치 += 2;
+    else if (문서.startsWith('\n', 위치)) 위치 += 1;
+    else if (!(i === 정본머리.length - 1 && 위치 === 문서.length)) {
+      throw new Error('index.html 정본 머리 ' + (i + 1) + '번째 줄 뒤에 \\n이나 \\r\\n 줄바꿈이 와야 합니다.');
+    }
   }
-  const 찾음 = 하나(지시어들.filter(d => d.낱.length === 2 && d.낱[0] === 'connect-src' && d.낱[1] === "'self'"), "CSP connect-src 'self'");
-  if (지시어들.length !== 1) 하나(지시어들, "CSP connect-src 'self'");
-  const 끝 = 값시작 + 찾음.끝;
+  if (/http-equiv/i.test(문서.slice(위치))) throw new Error('index.html의 정본 머리 뒤에 http-equiv가 또 있습니다. CSP 메타는 머리의 한 곳만 둡니다.');
+  const 머리 = 문서.slice(0, 위치);
+  const 표 = "connect-src 'self'";
+  const 자리 = 머리.indexOf(표);
+  if (자리 < 0 || 머리.indexOf(표, 자리 + 1) >= 0) throw new Error("정본 머리에서 connect-src 'self' 한 곳을 찾지 못했습니다.");
+  const 끝 = 자리 + 표.length;
   return 문서.slice(0, 끝) + ' ' + 주소 + 문서.slice(끝);
 }
 

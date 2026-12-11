@@ -1007,7 +1007,8 @@ test('모의시험 사본은 빌드와 송신 한 줄 · 방문 모듈 · connec
     if (['app.mjs', 'index.html', 'core-action.mjs'].includes(파일)) continue;
     assert.ok(fs.readFileSync(path.join(화면, 파일)).equals(fs.readFileSync(path.join(판.원본, 파일))), 파일);
   }
-  assert.equal(받아('app.mjs'), 판.읽기('app.mjs').replaceAll('\r\n', '\n').replace('function markComplete() {', 머리 => 머리 + '\n  ' + 송신줄));
+  const 앱줄끝 = 판.읽기('app.mjs').includes('\r\n') ? '\r\n' : '\n';
+  assert.equal(받아('app.mjs'), 판.읽기('app.mjs').replace('function markComplete() {', 머리 => 머리 + 앱줄끝 + '  ' + 송신줄));
   assert.equal(받아('index.html'), 판.읽기('index.html').replace("connect-src 'self'", "connect-src 'self' https://docs.google.com")
     .replace('<script type="module" src="app.mjs"></script>', 앱 => 앱 + 방문줄));
   assert.match(받아('core-action.mjs'), /const page = "\/korean\/topik-mock\/";[\s\S]*행동: 'topik_mock_complete'/);
@@ -1016,6 +1017,55 @@ test('모의시험 사본은 빌드와 송신 한 줄 · 방문 모듈 · connec
   판.거부('app.mjs', "ui.state.mode === 'real') markComplete();", "ui.state.mode === 'practice') markComplete();", /처음 여는 자리/);
   판.거부('app.mjs', 'function breakView() {', 'function again() { markComplete(); }\nfunction breakView() {', /처음 여는 자리/);
   판.거부('app.mjs', 'function markComplete() {', 'const markComplete = () => {', /markComplete 한 곳/);
+});
+
+// Windows 체크아웃의 CRLF app.mjs든 LF든 원문 바이트는 그대로 두고 markComplete 몸 첫머리에 송신 한 줄(원문과 같은 줄끝)만 더한다.
+test('모의시험 app.mjs는 CRLF · LF 원문의 줄끝을 1바이트도 바꾸지 않고 송신 한 줄만 더한다', async t => {
+  const { 공개사본, 화면앱 } = await 공개도구;
+  const 판 = 모의판(t, 공개사본);
+  const 원천 = fs.readFileSync(path.resolve(__dirname, '../experiences/topik-mock/src/app.mjs'), 'utf8');
+  const LF = 원천.replaceAll('\r\n', '\n'), CRLF = LF.replaceAll('\n', '\r\n');
+  for (const [원문, 줄끝] of [[CRLF, '\r\n'], [LF, '\n']]) {
+    const 기대 = 원문.replace('function markComplete() {', 머리 => 머리 + 줄끝 + '  ' + 송신줄);
+    assert.ok(Buffer.from(화면앱(모의시험, 원문)).equals(Buffer.from(기대)), JSON.stringify(줄끝));
+    판.적기('app.mjs', 원문);
+    const 나온 = fs.readFileSync(path.join(판.만들기(), 'korean/topik-mock/app.mjs'));
+    assert.ok(나온.equals(Buffer.from(기대)), '사본 ' + JSON.stringify(줄끝));
+    assert.equal(나온.length, Buffer.byteLength(원문) + Buffer.byteLength(줄끝 + '  ' + 송신줄));
+  }
+  // CRLF 원문의 사본에서 송신 한 줄을 빼면 원문과 바이트까지 같다(다른 줄의 CRLF가 하나도 LF로 바뀌지 않았다)
+  assert.equal(화면앱(모의시험, CRLF).replace('\r\n  ' + 송신줄, ''), CRLF);
+});
+
+// closed-go onclick 블록의 셋째 최상위 문장이 아니면(다른 if · 블록에 감싸이거나 문장 수가 바뀌면) 멈춘다.
+test('모의시험은 closed-go 안의 markComplete 부름이 다른 조건에 감싸이거나 자리가 바뀌면 거절한다', async t => {
+  const { 화면앱 } = await 공개도구;
+  const 원문 = fs.readFileSync(path.resolve(__dirname, '../experiences/topik-mock/src/app.mjs'), 'utf8').replaceAll('\r\n', '\n');
+  const 부름 = "if (last && !ui.paused && ui.state?.stage === 'result' && ui.state.mode === 'real') markComplete();";
+  assert.equal(원문.split(부름).length, 2);
+  assert.match(화면앱(모의시험, 원문), /function markComplete\(\) \{\n  import\('\.\/core-action\.mjs'\)/);
+  for (const [이름, 뒤] of [
+    ['reading 조건으로 감쌈', "if (id === 'reading') { " + 부름 + ' }'],
+    ['section 조건으로 감쌈', "if (section === 'reading') {\n          " + 부름 + '\n        }'],
+    ['맨 블록으로 감쌈', '{ ' + 부름 + ' }'],
+    ['조건 없는 if로 감쌈', 'if (true) ' + 부름],
+  ]) assert.throws(() => 화면앱(모의시험, 원문.replace(부름, () => 뒤)), /처음 여는 자리/, 이름);
+  // 앞 두 문장도 원문 그대로여야 한다: 둘째 문장을 return;으로 바꿔 부름을 건너뛰거나 첫째 · 둘째를 바꾸면 멈춘다
+  const 블록 = "'data-key': 'closed-go', onclick: () => {\n        window.scrollTo({ top: 0 });\n        update(advance(ui.state));\n        " + 부름;
+  assert.equal(원문.split(블록).length, 2);
+  for (const [이름, 앞, 뒤] of [
+    ['둘째를 return;으로', 'update(advance(ui.state));', 'return;'],
+    ['첫째를 return;으로', 'window.scrollTo({ top: 0 });', 'return;'],
+    ['둘째를 다른 부름으로', 'update(advance(ui.state));', 'update(ui.state);'],
+    ['첫째를 다른 부름으로', 'window.scrollTo({ top: 0 });', 'render();'],
+    ['둘째를 조건 return으로', 'update(advance(ui.state));', 'if (ui.paused) return;'],
+  ]) assert.throws(() => 화면앱(모의시험, 원문.replace(블록, () => 블록.replace(앞, 뒤))), /처음 여는 자리/, 이름);
+  // 블록의 문장 수가 달라지면(앞에 한 줄 더함 · 뒤에 한 줄 더함) 멈춘다
+  assert.throws(() => 화면앱(모의시험, 원문.replace(부름, () => 'render(); ' + 부름)), /처음 여는 자리/);
+  assert.throws(() => 화면앱(모의시험, 원문.replace(부름, () => 부름 + ' render();')), /처음 여는 자리/);
+  // 다른 버튼으로 옮기거나 closed-go 버튼이 둘이면 멈춘다
+  assert.throws(() => 화면앱(모의시험, 원문.replace("'data-key': 'closed-go'", "'data-key': 'closed-next'")), /closed-go 버튼 한 곳|처음 여는 자리/);
+  assert.throws(() => 화면앱(모의시험, 원문.replace("'data-key': 'closed-go', onclick", "'data-key': 'closed-go', x: h('i', { 'data-key': 'closed-go' }), onclick")), /closed-go 버튼 한 곳/);
 });
 
 test('./ 없는 같은 폴더 주소는 모의시험의 HTML에서만 받고, 위 폴더 · 뿌리 · 바깥 · 빈 주소와 모듈 이름은 막는다', async t => {
@@ -1067,17 +1117,33 @@ test('fetch(객체[키])는 맨 위 const 객체의 값이 모두 사본 안의 
     [선언 + '\nconst inner = EXAM_FILES => EXAM_FILES;', 확정못함],
     [선언 + '\nconst inner = () => { const EXAM_FILES = { x: location.hash }; return fetch(EXAM_FILES[0]); };', 확정못함],
     [선언 + '\nexport { EXAM_FILES };', 확정못함],
+    // 주소 값은 그대로 두고 키만 바꾸거나 빼거나 겹치면 실행 때 EXAM_FILES['topik-ii']가 undefined가 되므로 거부한다
+    [선언.replace("'topik-ii':", "'topik-iii':"), /topik-iii.*규칙의 표/],
+    [선언.replace("'topik-ii':", 'topikII:'), /topikII.*규칙의 표/],
+    [선언.replace(", 'topik-ii': 'data/topik-ii-m01.json'", ''), /규칙의 표/],
+    [선언.replace(' };', ", 'topik-iii': 'data/topik-ii-m01.json' };"), /규칙의 표/],
+    [선언.replace(' };', ", 'topik-ii': 'data/topik-ii-m01.json' };"), /같은 키 "topik-ii"가 두 번/],
+    [선언.replace("'data/topik-i-m01.json', 'topik-ii': 'data/topik-ii-m01.json'", "'data/topik-ii-m01.json', 'topik-ii': 'data/topik-i-m01.json'"), /규칙의 표/],
   ]) 판.거부('app.mjs', 선언, 새, 이유);
+  // 규칙 표에 없는 다른 객체 이름은 선언이 같은 꼴이어도 받지 않는다
+  판.바꿔('app.mjs', 선언, 선언 + "\nconst OTHER = { 'topik-i': 'data/topik-i-m01.json', 'topik-ii': 'data/topik-ii-m01.json' };",
+    () => 판.거부('app.mjs', 부름, 'fetch(OTHER[exam], ', /OTHER\[…\]를 확정할 수 없습니다: 규칙에 등록된 객체 이름이 아닙니다/));
   for (const [새, 이유] of [
     ["fetch(EXAM_FILES['topik-i'].replace('data', exam), ", /확정/],
     ['fetch(EXAM_FILES?.[exam], ', /확정/],
     ['fetch(EXAM_FILES.exam, ', /확정/],
+    // 키는 변수 이름 하나만: 계산식 · 글자 키 · 템플릿 키는 표에 없는 키를 만들 수 있다
+    ["fetch(EXAM_FILES[exam + '-m01'], ", 확정못함],
+    ["fetch(EXAM_FILES['topik-i'], ", 확정못함],
+    ['fetch(EXAM_FILES[`${exam}`], ', 확정못함],
+    ['fetch(EXAM_FILES[ui.exam], ', 확정못함],
     ['fetch(PLAN_ROWS[exam], ', /PLAN_ROWS\[…\]를 확정/],
     ['fetch(ui.forms[exam], ', /확정/],
     ['window.fetch(EXAM_FILES[exam], ', 확정못함],
   ]) 판.거부('app.mjs', 부름, 새, 이유);
-  // 값이 템플릿 글자여도 안에 식이 없으면 같은 글자다
-  판.바꿔('app.mjs', 선언, 선언.replace("'data/topik-i-m01.json'", '`./data/topik-i-m01.json`'), () => assert.ok(판.만들기()));
+  // 값이 템플릿 글자여도 안에 식이 없으면 같은 글자다. 규칙의 표와 글자까지 같아야 하므로 ./를 붙인 주소는 받지 않는다.
+  판.바꿔('app.mjs', 선언, 선언.replace("'data/topik-i-m01.json'", '`data/topik-i-m01.json`'), () => assert.ok(판.만들기()));
+  판.거부('app.mjs', 선언, 선언.replace("'data/topik-i-m01.json'", '`./data/topik-i-m01.json`'), /규칙의 표/);
   // 이 칸이 없는 기존 화면에서는 같은 꼴도 지금처럼 멈춘다
   const { 폴더, 기준, 출력 } = 시험자리(t);
   const 원본 = path.join(폴더, '소스');
@@ -1086,44 +1152,68 @@ test('fetch(객체[키])는 맨 위 const 객체의 값이 모두 사본 안의 
   assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 관용구 }), /주소를 확정할 수 없습니다/);
 });
 
-test('CSP는 메타 하나의 connect-src가 글자 그대로 self 하나일 때만 설문 주소를 더하고 다른 지시어는 그대로 둔다', async () => {
-  const { 연결더하기 } = await 공개도구;
+test('CSP 설문 주소는 정본 머리 여섯 줄이 글자 그대로일 때만 connect-src에 더하고 원문 줄바꿈 바이트는 그대로 둔다', async () => {
+  const { 연결더하기, 모의시험CSP } = await 공개도구;
+  const { CSP: 정본CSP } = await import(pathToFileURL(path.resolve(__dirname, '../experiences/topik-mock/build.mjs')).href);
+  assert.equal(Buffer.from(모의시험CSP).equals(Buffer.from(정본CSP)), true, '모의시험CSP가 build.mjs CSP와 바이트까지 같아야 한다');
   const 주소 = 'https://docs.google.com';
-  const 메타 = 값 => `<!doctype html><head><meta http-equiv="Content-Security-Policy" content="${값}"></head>`;
-  for (const [앞, 뒤] of [
-    ["default-src 'none'; connect-src 'self'; base-uri 'none'", `default-src 'none'; connect-src 'self' ${주소}; base-uri 'none'`],
-    ["default-src 'none'; connect-src 'self'", `default-src 'none'; connect-src 'self' ${주소}`],
-    ["connect-src 'self'; img-src 'self'", `connect-src 'self' ${주소}; img-src 'self'`],
-  ]) assert.equal(연결더하기(메타(앞), 주소), 메타(뒤));
-  // 주석에 적힌 같은 글은 CSP가 아니다
-  const 주석 = "<!-- connect-src 'self' -->";
-  assert.equal(연결더하기(메타("connect-src 'self'") + 주석, 주소), 메타(`connect-src 'self' ${주소}`) + 주석);
-  for (const 값 of ["default-src 'none'", '', "connect-src 'none'", "connect-src 'self' https://a.example", `connect-src 'self' ${주소}`, "connect-src 'self'; connect-src 'self'",
-    "connect-src 'self'; CONNECT-SRC 'none'", "x-connect-src 'self'"]) {
-    assert.throws(() => 연결더하기(메타(값), 주소), /한 곳/, 값);
+  const 줄들 = ['<!doctype html>', '<html lang="ko">', '<head>', '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">', `<meta http-equiv="Content-Security-Policy" content="${모의시험CSP}">`];
+  const 몸 = '<meta name="referrer" content="no-referrer">\n<title>t</title>\n</head>\n<body><p>x</p></body>\n</html>\n';
+  const 문서 = (줄바꿈, 머리 = 줄들, 뒤 = 몸) => 머리.join(줄바꿈) + 줄바꿈 + 뒤;
+  const 더한 = 모의시험CSP.replace("connect-src 'self'", `connect-src 'self' ${주소}`);
+  for (const 줄바꿈 of ['\n', '\r\n']) {
+    const 원문 = 문서(줄바꿈, 줄들, 몸.replaceAll('\n', 줄바꿈));
+    const 결과 = 연결더하기(원문, 주소);
+    assert.equal(결과, 원문.replace(모의시험CSP, 더한), JSON.stringify(줄바꿈));
+    assert.equal(결과.split('\r\n').length, 원문.split('\r\n').length, '줄바꿈 바이트가 그대로여야 한다');
+    assert.ok(Buffer.from(결과).equals(Buffer.concat([Buffer.from(원문.slice(0, 원문.indexOf("connect-src 'self'") + 18)), Buffer.from(' ' + 주소),
+      Buffer.from(원문.slice(원문.indexOf("connect-src 'self'") + 18))])));
   }
-  assert.throws(() => 연결더하기('<!doctype html><head></head>', 주소), /CSP 메타 한 곳/);
-  assert.throws(() => 연결더하기(메타("connect-src 'self'") + 메타("connect-src 'self'"), 주소), /CSP 메타 한 곳/);
-  assert.throws(() => 연결더하기('<!doctype html><meta http-equiv="Content-Security-Policy">', 주소), /content가 없습니다/);
-  // 브라우저가 적용하지 않는 자리(template 안 · body)의 CSP 메타는 바꿔도 지켜지지 않으니 멈춘다
-  const csp = `<meta http-equiv="Content-Security-Policy" content="connect-src 'self'">`;
-  for (const 문서 of [
-    `<!doctype html><head><template>${csp}</template></head>`,
-    `<!doctype html><head></head><body><template>${csp}</template></body>`,
-    `<!doctype html><head></head><body><p>x</p>${csp}</body>`,
-  ]) assert.throws(() => 연결더하기(문서, 주소), /적용하지 않습니다/, 문서);
-  // http-equiv 값에 군더더기가 있으면 브라우저가 무시하니 멈춘다
-  assert.throws(() => 연결더하기(`<!doctype html><head><meta http-equiv="Content-Security-Policy " content="connect-src 'self'"></head>`, 주소), /군더더기/);
-  // ;가 빠져 다른 지시어의 값으로 읽히는 connect-src는 지시어가 아니다
-  for (const 값 of ["default-src 'self' connect-src 'self'", "script-src 'self' connect-src 'self'; img-src 'self'"]) {
-    assert.throws(() => 연결더하기(메타(값), 주소), /한 곳/, 값);
+  // 줄바꿈이 섞여도 각 자리의 바이트는 그대로다
+  const 섞음 = 줄들.slice(0, 3).join('\r\n') + '\n' + 줄들.slice(3).join('\r\n') + '\r\n' + 몸;
+  assert.equal(연결더하기(섞음, 주소), 섞음.replace(모의시험CSP, 더한));
+  // 여섯 줄 뒤가 바로 문서 끝이어도 된다
+  assert.equal(연결더하기(줄들.join('\n'), 주소), 줄들.join('\n').replace(모의시험CSP, 더한));
+  // 실제 정본 index.html도 통과하고 CRLF가 그대로 남는다
+  const 정본 = fs.readFileSync(path.resolve(__dirname, '../experiences/topik-mock/src/index.html'), 'utf8');
+  assert.equal(연결더하기(정본, 주소), 정본.replace(모의시험CSP, 더한));
+
+  const 거절 = (원문, 무엇) => assert.throws(() => 연결더하기(원문, 주소), e => e instanceof Error && /[가-힣]/.test(e.message), 무엇);
+  const 바꾼머리 = (i, 새줄) => 줄들.map((줄, j) => j === i ? 새줄 : 줄);
+  // 1. NBSP
+  거절(문서('\n', 바꾼머리(1, '<html lang="ko">')), 'NBSP');
+  거절(문서('\n', 바꾼머리(5, 줄들[5].replace('connect-src', 'connect-src ').replace("connect-src  'self'", "connect-src 'self'"))), 'CSP 안 NBSP');
+  // 2. 문자 참조
+  거절(문서('\n', 바꾼머리(5, 줄들[5].replace("connect-src 'self'", "connect-src&#32;'self'"))), '&#32;');
+  // 3. html에 다른 속성
+  거절(문서('\n', 바꾼머리(1, '<html style="color:red">')), 'html style');
+  // 4. template 안 CSP 메타
+  거절(문서('\n', [...줄들.slice(0, 5), `<template>${줄들[5]}</template>`]), 'template 안');
+  // 5. head 밖(body) 메타
+  거절(문서('\n', 줄들.slice(0, 5), `</head>\n<body>\n${줄들[5]}\n</body>\n`), 'body 안');
+  // 6. http-equiv 끝 공백
+  거절(문서('\n', 바꾼머리(5, 줄들[5].replace('"Content-Security-Policy"', '"Content-Security-Policy "'))), 'http-equiv 끝 공백');
+  // 7. CSP 상수 일부 변형
+  for (const 값 of ["connect-src 'self'", 모의시험CSP.replace("'none'; script", "'none';  script"), 모의시험CSP + ';', 모의시험CSP.replace('connect-src', 'CONNECT-SRC'),
+    모의시험CSP.replace("connect-src 'self'", `connect-src 'self' ${주소}`)]) {
+    거절(문서('\n', 바꾼머리(5, `<meta http-equiv="Content-Security-Policy" content="${값}">`)), 값);
   }
-  // CSP 메타 앞의 스크립트 · 스타일 · 링크는 CSP를 받지 않으니 멈춘다(meta · title은 된다)
-  for (const 앞 of ['<script src="/early.js"></script>', '<link rel="stylesheet" href="a.css">', '<style>a{}</style>', '<base href="/">']) {
-    assert.throws(() => 연결더하기(`<!doctype html><head>${앞}<meta http-equiv="Content-Security-Policy" content="script-src 'none'; connect-src 'self'"></head>`, 주소), /앞에/, 앞);
+  // 8. 뒤쪽에 http-equiv가 또 나옴(주석 · template · 대소문자 포함)
+  for (const 뒤 of [`<!-- http-equiv -->\n${몸}`, `<template><meta http-equiv="Content-Security-Policy" content="default-src *"></template>\n${몸}`,
+    `<meta HTTP-EQUIV="refresh" content="0">\n${몸}`, 몸.replace('<p>x</p>', '<p>Http-Equiv</p>')]) {
+    거절(문서('\n', 줄들, 뒤), 뒤);
   }
-  assert.equal(연결더하기(`<!doctype html><head><meta charset="utf-8"><title>t</title><meta http-equiv="Content-Security-Policy" content="connect-src 'self'"></head>`, 주소),
-    `<!doctype html><head><meta charset="utf-8"><title>t</title><meta http-equiv="Content-Security-Policy" content="connect-src 'self' ${주소}"></head>`);
+  // 9. doctype 앞에 공백 · BOM · 주석
+  for (const 앞 of [' ', '\n', '﻿', '<!-- x -->']) 거절(앞 + 문서('\n'), JSON.stringify(앞));
+  // 줄바꿈은 \n과 \r\n만, 여섯 줄 뒤에도 줄바꿈이나 끝이 와야 한다
+  for (const 줄바꿈 of ['\r', ' ', '\n\n', '\t\n']) 거절(줄들.join(줄바꿈) + '\n' + 몸, JSON.stringify(줄바꿈));
+  거절(줄들.join('\n') + '<title>t</title>', '여섯 줄 뒤 바로 다른 글');
+  // 주소는 https:// 단일 토큰만
+  for (const 나쁜 of ['', 'https://', 'http://docs.google.com', "https://a.example 'unsafe-inline'", 'https://a.example;script-src *', 'https://a.example"',
+    "https://a.example'", 'https://a.example\n', 'https://a.example\u0000', 'https://한글.example', 'https://a.example ', undefined]) {
+    assert.throws(() => 연결더하기(문서('\n'), 나쁜), /https:\/\//, JSON.stringify(나쁜));
+  }
 });
 
 test('모의시험의 그림과 소리는 시험지가 가리키는 이름과 정확히 같은 집합일 때만 싣고, 목록 밖 파일이 있으면 멈춘다', async t => {
@@ -1145,6 +1235,17 @@ test('모의시험의 그림과 소리는 시험지가 가리키는 이름과 �
     판.거부('data/topik-i-m01.json', '"img/i-1.svg"', JSON.stringify(값), /바로 아래가 아닙니다/);
   }
   판.거부('data/topik-i-m01.json', ',"file":"audio/i-1.mp3"', '', /바로 아래가 아닙니다/);
+  // media는 img/만, audio.file은 audio/만 가리킨다. 두 칸을 서로 바꿔 넣거나 한쪽만 다른 폴더를 가리켜도 멈춘다.
+  const 첫시험지 = 판.읽기('data/topik-i-m01.json');
+  for (const [이름, 그림, 소리, 이유] of [
+    ['서로 바꿈', 'audio/i-1.mp3', 'img/i-1.svg', /media가 가리키는 파일 이름이 img 바로 아래가 아닙니다: "audio\/i-1\.mp3"/],
+    ['media만 소리 폴더', 'audio/i-1.mp3', 'audio/i-1.mp3', /media가 가리키는 파일 이름이 img 바로 아래가 아닙니다/],
+    ['audio.file만 그림 폴더', 'img/i-1.svg', 'img/i-1.svg', /audio\.file가 가리키는 파일 이름이 audio 바로 아래가 아닙니다: "img\/i-1\.svg"/],
+  ]) {
+    판.적기('data/topik-i-m01.json', 첫시험지.replace('"img/i-1.svg"', '"@그림@"').replace('"audio/i-1.mp3"', '"@소리@"')
+      .replace('"@그림@"', () => JSON.stringify(그림)).replace('"@소리@"', () => JSON.stringify(소리)));
+    try { assert.throws(판.만들기, 이유, 이름); } finally { 판.적기('data/topik-i-m01.json', 첫시험지); }
+  }
   // 준비되지 않은 소리는 가리키는 것으로 세지 않아, 그 파일이 남아 있으면 멈춘다
   판.거부('data/topik-i-m01.json', '"ready"', '"pending"', /공개 목록에 없는 파일.*audio\/i-1\.mp3/);
   const 원문 = 판.읽기('data/topik-ii-m01.json');
