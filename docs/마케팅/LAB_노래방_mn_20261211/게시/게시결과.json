@@ -23,6 +23,33 @@
       "AI표시": false,
       "확인": "scheduled_posts 예약 목록 확인(2026-12-16 오후 9:00 · SYNK · 캡션 10/10줄 · 스토리 공유 false)",
       "편ID": "LAB_노래방_mn_20261211"
+    },
+    {
+      "계정": "lab-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-16T21:00:00+09:00",
+      "방법": "ego Profile 8 · TikTok Studio",
+      "주소": "https://www.tiktok.com/@synk.mn/video/7718059635978079495",
+      "파일": "docs/마케팅/LAB_노래방_mn_20261211/게시/01-ig-fb-mn/video.mp4",
+      "지문": "ce3484fca087159f1b3a9556ee616824dcf43ea49a1832656ee19165bdd1d655",
+      "표지": "docs/마케팅/LAB_노래방_mn_20261211/게시/01-ig-fb-mn/cover.png",
+      "AI표시": false,
+      "확인": "TikTok Studio 예약 목록 확인(Dec 16, 9:00 PM GMT+9 Seoul · Content check lite No issues found · 표지 차이 0.5 · 캡션 7/7줄)",
+      "편ID": "LAB_노래방_mn_20261211"
+    },
+    {
+      "계정": "lab-youtube",
+      "상태": "예약됨",
+      "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
+      "시각": "2026-12-16T21:00:00+09:00",
+      "방법": "작업실",
+      "작업": "e7c0080f01d80f1141c974c767d3d2da37a5e09ff4f89480157c03723bedd79a",
+      "지문": "ce3484fca087159f1b3a9556ee616824dcf43ea49a1832656ee19165bdd1d655",
+      "후속": [
+        "고정 댓글은 게시 뒤 손으로(API에 고정 기능 없음)",
+        "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
+      ],
+      "편ID": "LAB_노래방_mn_20261211"
     }
   ]
 }
