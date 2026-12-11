@@ -2869,7 +2869,8 @@ function 자기교착확인(임대, 후보목록) {
   if (!임대.env?.SYNK_OPUS_PARENT_LEASE_KEY || !후보목록.length) return;
   let 점유;
   try { 점유 = 후보점유조회(임대.db, 후보목록); } catch (e) { throw 장부오류(e); }
-  if (!자기부모교착(점유, 임대.env)) return;
+  // 원격은 늘 단독으로 빌리므로 부모 임대가 섞인 계정은 다른 로컬 회차가 끝나도 풀리지 않는다(GA3).
+  if (!자기부모교착(점유, 임대.env, { 단독: true })) return;
   throw Object.assign(new Error(`SELF_PARENT_LEASE_DEADLOCK · 남은 계정(${후보목록.map(a => a.이름).join(', ')})을 이 워커를 부른 부모 작업이 쥐고 있어 기다려도 풀리지 않는다 · `
     + '기다리지 않고 끝낸다(부모 세션 안에서 직접 진행한다)'), { 자기교착: true, 로컬대체불가: true });
 }

@@ -191,7 +191,8 @@ test('로컬 워커 · 모든 후보가 임대 중이면 기다림(시험 0초) 
   assert.equal(다시.code, 0, 다시.stderr);
   assert.ok(다시.건너뜀봄);
   assert.deepEqual(다시.부름.map(c => c.누구), ['claude-bbb']);
-  assert.match(다시.stderr, /빌려 쓰는 중이던 계정을 다시 본다/);
+  // 첫 차례 직후 풀린 bbb는 기다림 없이 같은 회차의 공유 차례가 단독으로 잡는다(GA1 · 남은 후보 전체를 한 트랜잭션에 넘긴다) — 같이 쓰지 않는다.
+  assert.ok(!/같이 씀/.test(다시.stderr), 다시.stderr);
   // r2 P1-4 · SYNK_CLAUDE_NO_ROTATE=1은 고정만 끄고, 구독 폴더(공용 장부)가 있으면 임대를 존중한다 — 기본 계정을 원격이 쥐었으니 지시문을 보내지 않는다.
   const 끔 = 판.돌리기({ 환경: { SYNK_CLAUDE_NO_ROTATE: '1' } });
   assert.equal(끔.code, 1, 끔.stderr);

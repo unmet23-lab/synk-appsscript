@@ -1688,3 +1688,152 @@ test('라우팅 · --로컬 · SYNK_OPUS_LOCAL=1 · SYNK_OPUS_REMOTE=0 · 시험
     assert.equal(판값.기록.로컬.length, 1);
   }
 });
+
+// ── 공유 임대 회차(2026-12-10 핵심 검수 GA1 · GA6 · A1) — 구독차례돌리기를 이 프로세스 안에서 돌려 장부 조회와 트랜잭션 사이에 끼어든다 ──
+function 안환경(판값, 환경 = {}) {
+  const 바탕 = { ...process.env };
+  for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE', 'SYNK_OPUS_LOCAL', 'SYNK_OPUS_REMOTE', 'SYNK_OPUS_NO_LEASE',
+    'SYNK_OPUS_PARENT_LEASE_KEY', 'SYNK_OPUS_PARENT_LEASE_ID', 'SYNK_OPUS_SHARE_MAX', 'SYNK_OPUS_SHARE_UNDER', 'SYNK_OPUS_LEASE_POLL_MS']) delete 바탕[k];
+  return { ...바탕, SYNK_CLAUDE_BIN: 판값.bin, SYNK_CLAUDE_SUBS_DIR: 판값.subs, FAKE_CLAUDE_PLAN: '{}', FAKE_CLAUDE_AUTH: '{}', FAKE_CLAUDE_INIT: '{}', FAKE_CLAUDE_USAGE: '{}',
+    FAKE_CLAUDE_LOG: 판값.log, FAKE_CLAUDE_EMAIL: 'base@example.com', SYNK_OPUS_LEASE_WAIT_SEC: '0', ...환경 };
+}
+async function 안에서돌리기(env, { 임대감싸기 = x => x } = {}) {
+  const 모듈 = require(워커);
+  const 옵션 = 모듈.인자읽기(['--model', 'claude-haiku-test']);
+  fs.rmSync(env.FAKE_CLAUDE_LOG, { force: true });
+  const 글 = [];
+  const 원래err = process.stderr.write, 원래out = process.stdout.write;
+  process.stderr.write = (s, ..._rest) => { 글.push(String(s)); return true; };
+  process.stdout.write = function (s, ...rest) { if (typeof s === 'string' && s.startsWith('답:')) { 글.push(`[stdout] ${s}`); return true; } return 원래out.call(this, s, ...rest); };
+  let code;
+  const 시작 = Date.now();
+  try {
+    code = await 모듈.구독차례돌리기(옵션, '원래 지시: 일을 해라', env, [], { 일했음: false, 앞글: '' }, {}, new Set(),
+      { 임대준비: (db, e) => 임대감싸기(모듈.로컬임대준비(db, e), db) });
+  } finally { process.stderr.write = 원래err; process.stdout.write = 원래out; }
+  const 모두 = fs.existsSync(env.FAKE_CLAUDE_LOG) ? fs.readFileSync(env.FAKE_CLAUDE_LOG, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  return { code, stderr: 글.join(''), 걸림: Date.now() - 시작, 부름: 모두.filter(c => !c.auth && c.지시문 != null) };
+}
+const 폴더계정 = (판값, 폴더, 사용률 = null) => ({ 이름: 폴더.replace(/^claude-/, ''), configDir: path.join(판값.subs, 'accounts', 폴더), 사용률 });
+
+test('GA1 · 공유 차례는 남은 후보 전체를 한 트랜잭션에 넘겨, 같이쓸차례 조회 직후 풀린 빈 bbb를 aaa 공유 대신 단독으로 빌려 돈다', async t => {
+  const 임대 = require('../tools/lib/계정임대.cjs');
+  const 판값 = 판(t, 두계정());
+  const env = 안환경(판값);
+  const db = require(워커).임대DB경로결정(env);
+  assert.ok(db);
+  const a쥔 = 임대.계정임대잡기(db, { 후보목록: [폴더계정(판값, 'claude-aaa')], 작업ID: 'local-other-a' });
+  const b쥔 = 임대.계정임대잡기(db, { 후보목록: [폴더계정(판값, 'claude-bbb')], 작업ID: 'local-other-b' });
+  // 기본 로그인은 원격이 쥐어 같이 쓸 수도 없다.
+  const d쥔 = 임대.계정임대잡기(db, { 후보목록: [{ 이름: '기본', configDir: null }], 작업ID: 'c-other-d', 슬롯: 1 });
+  assert.ok(a쥔.계정 && b쥔.계정 && d쥔.계정);
+  let 본차례 = null;
+  const r = await 안에서돌리기(env, { 임대감싸기: 임대값 => {
+    const 원래 = 임대값.같이쓸차례;
+    임대값.같이쓸차례 = 계정들 => {
+      const 차례 = 원래(계정들);
+      본차례 = 차례.map(a => a.이름);
+      // 조회 직후 · 트랜잭션 직전에 bbb가 반납된다.
+      임대.계정임대풀기(db, b쥔.열쇠, b쥔.leaseId);
+      return 차례;
+    };
+    return 임대값;
+  } });
+  try {
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(본차례, ['aaa', 'bbb'], '조회 시점에는 둘 다 쥐어 aaa가 맨 앞이었다');
+    assert.deepEqual(r.부름.map(c => c.누구), ['claude-bbb'], r.stderr);
+    assert.ok(!/같이 씀/.test(r.stderr), `빈 bbb를 두고 aaa에 끼어들었다: ${r.stderr}`);
+    assert.equal(임대.임대행읽기(db).filter(x => x.account_key === a쥔.열쇠).length, 1, 'aaa에 공유 임대를 찍었다');
+  } finally {
+    임대.계정임대풀기(db, a쥔.열쇠, a쥔.leaseId);
+    임대.계정임대풀기(db, d쥔.열쇠, d쥔.leaseId);
+  }
+});
+
+test('GA6 · 모두 쥐어 건너뛴 뒤 같이쓸차례의 장부 조회가 SQLite 오류면 기다리지 않고 장부 오류로 종료 1', async t => {
+  const 임대 = require('../tools/lib/계정임대.cjs');
+  const 판값 = 판(t, 두계정());
+  const env = 안환경(판값, { SYNK_OPUS_LEASE_WAIT_SEC: '30', SYNK_OPUS_LEASE_POLL_MS: '60000' });
+  const db = require(워커).임대DB경로결정(env);
+  임대.계정임대잡기(db, { 후보목록: [폴더계정(판값, 'claude-aaa')], 작업ID: 'local-other-a' });
+  임대.계정임대잡기(db, { 후보목록: [폴더계정(판값, 'claude-bbb')], 작업ID: 'local-other-b' });
+  임대.계정임대잡기(db, { 후보목록: [{ 이름: '기본', configDir: null }], 작업ID: 'c-other-d', 슬롯: 1 });
+  let 불림 = 0;
+  const r = await 안에서돌리기(env, { 임대감싸기: 임대값 => {
+    const 원래 = 임대값.같이쓸차례;
+    임대값.같이쓸차례 = 계정들 => { 불림++; fs.writeFileSync(db, 'not a database '.repeat(512)); return 원래(계정들); };
+    return 임대값;
+  } });
+  assert.equal(불림, 1);
+  assert.equal(r.code, 1, r.stderr);
+  assert.deepEqual(r.부름, []);
+  assert.match(r.stderr, /계정 임대 장부를 읽지 못해 .* 임대 없이 돌지 않는다/);
+  assert.ok(!/빌려 쓰는 중이라 쓰지 못했다|다시 본다/.test(r.stderr), `장부 오류를 점유로 오인했다: ${r.stderr}`);
+  assert.ok(r.걸림 < 20000, `기다렸다(${r.걸림}ms)`);
+});
+
+test('A1 · 단독 설정(SYNK_OPUS_SHARE_MAX=1) 자식은 부모가 다른 로컬 회차와 같이 쓰는 유일 계정을 기다리지 않고 SELF_PARENT_LEASE_DEADLOCK으로 곧바로 끝난다', async t => {
+  const 임대 = require('../tools/lib/계정임대.cjs');
+  const 판값 = 판(t, 두계정());
+  const aaa = path.join(판값.subs, 'accounts', 'claude-aaa');
+  const 바탕 = 안환경(판값, { CLAUDE_CONFIG_DIR: aaa, SYNK_CLAUDE_NO_ROTATE: '1' });
+  const db = require(워커).임대DB경로결정(바탕);
+  assert.ok(db);
+  const 부모 = 임대.계정임대잡기(db, { 후보목록: [폴더계정(판값, 'claude-aaa', 10)], 작업ID: 'local-parent' });
+  const 남 = 임대.계정임대잡기(db, { 후보목록: [폴더계정(판값, 'claude-aaa', 10)], 작업ID: 'local-other', 공유: true });
+  assert.ok(남.공유, '다른 로컬 회차가 부모 계정을 같이 쓰지 못했다');
+  const env = { ...바탕, SYNK_OPUS_SHARE_MAX: '1', SYNK_OPUS_LEASE_WAIT_SEC: '30', SYNK_OPUS_LEASE_POLL_MS: '60000',
+    SYNK_OPUS_PARENT_LEASE_KEY: 부모.열쇠, SYNK_OPUS_PARENT_LEASE_ID: 부모.leaseId };
+  const r = await 안에서돌리기(env);
+  assert.equal(r.code, 1, r.stderr);
+  assert.deepEqual(r.부름, []);
+  assert.match(r.stderr, /SELF_PARENT_LEASE_DEADLOCK/);
+  assert.ok(r.걸림 < 20000, `교착인데 기다렸다(${r.걸림}ms)`);
+});
+
+test('GA3 · GA6 · 놓기확인에서 임대격리표시가 보류실패(장부 · 보류 파일 이중 실패)로 던지면 임대를 놓지 않고 종료 1 오류로 멈춘다', async t => {
+  const 임대 = require('../tools/lib/계정임대.cjs');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-dblfail-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const db = path.join(뿌리, 'opus-worker-active.sqlite');
+  const 준비 = require(워커).로컬임대준비(db, { NODE_TEST_CONTEXT: '1' });
+  t.after(() => 준비.끝());
+  const 원래 = 임대.임대격리표시;
+  임대.임대격리표시 = () => { const e = new Error('database is locked · 보류 격리 파일 기록도 실패(EACCES)'); e.code = 'ERR_SQLITE_ERROR'; e.보류실패 = true; throw e; };
+  t.after(() => { 임대.임대격리표시 = 원래; });
+  assert.equal(준비.빌리기({ 이름: 'aaa', configDir: path.join(뿌리, 'claude-aaa'), 사용률: 10 }), true);
+  await assert.rejects(준비.놓기확인({ 남은: () => [{}], 끄기: async () => false, 남은PID: () => [4194301] }),
+    e => e.종료코드 === 1 && e.code === 'QUARANTINE_RECORD_FAILED' && e.cause?.보류실패 === true);
+  assert.equal(임대.임대행읽기(db).length, 1, '격리 기록을 못 남겼는데 임대를 놓았다');
+  // 보류 파일만 남긴 보통 실패(보류실패 없음)는 예전처럼 격리로 넘긴다.
+  임대.임대격리표시 = () => { throw new Error('database is locked'); };
+  assert.equal(준비.빌리기({ 이름: 'bbb', configDir: path.join(뿌리, 'claude-bbb'), 사용률: 10 }), true);
+  assert.equal(await 준비.놓기확인({ 남은: () => [{}], 끄기: async () => false, 남은PID: () => [4194302] }), '격리');
+});
+
+test('GA3 · GA6 · 첫 계정이 한도로 끝난 뒤 격리 기록이 이중 실패하면 구독차례돌리기는 다음 계정으로 넘어가지 않고 종료 1로 멈춘다', async t => {
+  const 임대 = require('../tools/lib/계정임대.cjs');
+  const 판값 = 판(t, 두계정());
+  const env = 안환경(판값, { FAKE_CLAUDE_PLAN: JSON.stringify({ 'claude-aaa': 'limit', 'claude-bbb': 'ok' }) });
+  const 원래 = 임대.임대격리표시;
+  임대.임대격리표시 = () => { const e = new Error('database is locked · 보류 격리 파일 기록도 실패(EACCES)'); e.보류실패 = true; throw e; };
+  t.after(() => { 임대.임대격리표시 = 원래; });
+  let 오류 = null, r = null;
+  try {
+    r = await 안에서돌리기(env, { 임대감싸기: 임대값 => {
+      // 본 실행 뒤 자식 종료를 확인하지 못한 경우를 만든다 — 실제 놓기확인의 격리 경로를 그대로 탄다.
+      const 놓기확인 = 임대값.놓기확인;
+      임대값.놓기확인 = () => 놓기확인({ 남은: () => [{}], 끄기: async () => false, 남은PID: () => [4194301] });
+      return 임대값;
+    } });
+  } catch (e) { 오류 = e; }
+  assert.ok(오류, `다음 계정으로 넘어갔다: ${r && r.stderr}`);
+  assert.equal(오류.종료코드, 1);
+  const 부름 = fs.readFileSync(env.FAKE_CLAUDE_LOG, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(c => !c.auth && c.지시문 != null);
+  assert.deepEqual(부름.map(c => c.누구), ['claude-aaa'], '격리 기록 이중 실패 뒤 bbb를 돌렸다');
+  const db = require(워커).임대DB경로결정(env);
+  const 남은 = 임대.임대행읽기(db);
+  t.after(() => { for (const x of 남은) 임대.계정임대풀기(db, x.account_key, x.lease_id); });
+  assert.equal(남은.length, 1, 'aaa 임대를 놓았거나 bbb를 빌렸다');
+});
