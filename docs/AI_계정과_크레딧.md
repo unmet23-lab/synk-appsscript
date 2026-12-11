@@ -34,8 +34,8 @@
 
 | 서비스 | 계정 | 쓰는 곳 | 바닥나거나 막히면 | 자세히 |
 |---|---|---|---|---|
-| Claude 구독(앱 · Code 탭 · CLI) | 열 계정 — `77yuhbs · unmet23 · unmet25 · unmet27 · unmet29 · founder · 77unmet · unmet22 · yuhobuilds · hoyoointernational`. 5시간 한도는 `77yuhbs`만 풀렸다 | Code 탭 세션, 무인 예약, CLI 검수, 오푸스 워커(무료 API 소진 뒤) | 앱에서 다른 계정으로 바꿔 잇는다(세션 공유 미러 유지). CLI·지시문 검수는 `tools/lib/클로드구독계정.js`가 남은 몫이 많은 구독 계정부터 Fable 5.2 → Opus 5.5 순으로 돌고, 모두 한도면 무료 Claude API(Opus 5.5)로 이어 간다 | [Claude 구독 계정](#claude-subscriptions) · [Fable 한도 대체](#fable-quota-fallback) |
-| Claude API 크레딧(Console 조직 키) | 결제 수단 없는 계정은 `founder, unmet25, unmet27, unmet29`(12-09 실측 $199.99 · 12-21 만료 · 운영 안전망 `워커제외`), `77unmet, unmet22, yuhobuilds, hoyoointernational`(12-22 만료). 카드가 붙은 `unmet23`(자동충전 OFF · 구매잔액 $0 · 12-22 만료)과 `77yuhbs`(자동충전 OFF · 구매잔액 $0 · 12-22 만료)는 `클로드_키목록.json` `프로모소진키`(상한 $170 · $195)와 `클로드_키목록_검수.json` `한도키`로 일수 제한 없이 1순위 우선 소진한다 | 서비스 속 AI, 서버와 봇, 일괄 처리, 오푸스 워커 1순위, Managed Agents | 크레딧이 소진되면 다음 무료 API 키로 넘어가고, 모두 소진되면 Claude 구독 계정으로 이어 간다 | [Claude API 크레딧](#claude-api-크레딧) |
+| Claude 구독(앱 · Code 탭 · CLI) | 아홉 계정 — `77yuhbs · unmet23 · unmet25 · unmet27 · unmet29 · founder · 77unmet · unmet22 · hoyoointernational`(`yuhobuilds` 12-11 만료 삭제). 5시간 한도는 `77yuhbs`만 풀렸다 | Code 탭 세션, 무인 예약, CLI 검수, 오푸스 워커(무료 API 소진 뒤) | 앱에서 다른 계정으로 바꿔 잇는다(세션 공유 미러 유지). CLI·지시문 검수는 `tools/lib/클로드구독계정.js`가 남은 몫이 많은 구독 계정부터 Fable 5.2 → Opus 5.5 순으로 돌고, 모두 한도면 무료 Claude API(Opus 5.5)로 이어 간다 | [Claude 구독 계정](#claude-subscriptions) · [Fable 한도 대체](#fable-quota-fallback) |
+| Claude API 크레딧(Console 조직 키) | 결제 수단 없는 계정은 `founder, unmet25, unmet27, unmet29`(12-09 실측 $199.99 · 12-21 만료 · 운영 안전망 `워커제외`), `77unmet, unmet22, hoyoointernational`(12-22 만료 · `yuhobuilds` 소진·만료로 12-11 로컬 목록 제외). 카드가 붙은 `unmet23`(자동충전 OFF · 구매잔액 $0 · 12-22 만료)과 `77yuhbs`(자동충전 OFF · 구매잔액 $0 · 12-22 만료)는 `클로드_키목록.json` `프로모소진키`(상한 $170 · $195)와 `클로드_키목록_검수.json` `한도키`로 일수 제한 없이 1순위 우선 소진한다 | 서비스 속 AI, 서버와 봇, 일괄 처리, 오푸스 워커 1순위, Managed Agents | 크레딧이 소진되면 다음 무료 API 키로 넘어가고, 모두 소진되면 Claude 구독 계정으로 이어 간다 | [Claude API 크레딧](#claude-api-크레딧) |
 | GPT(Codex) 구독 | 세 계정 — `bake3(synk.yuh, Plus · 굽기우선)`, `bake2(q121235, Pro)`, `bake1(lalamerrose, Pro)`. 검수는 `~/.codex` 포함 Pro 계정 | 굽기(`tools/codex계정.js`), 백엔드 워커(`tools/GPT워커.js`), 수집, 검수(일상 `sol max`, 핵심·설계·T2 `--아스트라` `astra xhigh`) | 굽기는 `synk.yuh` 1순위 고정 → 한도 시 `q121235`·`lalamerrose` 전환. 워커(`sol`·`astra` 모두)는 `q121235`·`lalamerrose` 중 한도 남은 Pro 계정을 잔여 많은 순으로 0%까지 사용(40% 하한·성역 격리 없음). 오푸스·GPT 전 계정 0%일 때만 네온이 이어 감 | [GPT](#gpt) |
 | OpenAI API | synk.yuh, q121235, lalamerrose(12-03 연동, $146 · 12-25 만료, 12-25 $200 예정)의 Personal 조직. 세 조직 모두 결제 수단이 없다. | WORLD 말하기와 수업 녹음 받아쓰기에 사용한다. 사진 아바타 시범은 synk.yuh의 별도 키로 상한 $30 안에서 진행한다. GPT 구독 몫이 다 찬 날의 GPT 검수는 허용 목록에 적은 조직만 쓴다(12-02, 허용 목록이 없으면 닫혀 있다. 조직별 상한은 12-04에 사실상 풀었다). | 받아쓰기 키 목록은 synk.yuh → q121235 → lalamerrose다. 검수는 크레딧 바닥을 본 조직을 그 주기 동안 닫는다. | [GPT](#gpt) |
 | Gemini Ultra 구독 | Ultra 20x 여섯 계정 — 77yuhbs(가족 둘: synk.yuh · unmet22, 자리 셋 남음), unmet23(11-26 결제), yuhobuilds(12-04 결제, 가족 없음), unmet25(12-05 결제, 가족 없음), 77unmet(12-09 결제, 30TB, 가족 없음), unmet29(12-10 결제, 30TB) | 카본 웹 검수 · 그림 · 딥리서치(여섯 줄), agy(여섯 계정 순환), Flow 영상(여섯 계정 자동 순환) | 웹 몫은 계정마다 따로라 공용 차례가 빈 줄을 쓴다. agy는 가족이 몫을 공유하므로 77yuhbs 뒤에 따로 결제한 unmet23(12-01)·yuhobuilds(12-04)·unmet25(12-05)·77unmet(12-09)·unmet29(12-10)이 자동 순환한다. 유료 API로는 넘어가지 않는다 | [제미나이(카본) 계정](#아르곤-계정) |
@@ -143,8 +143,8 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 
 | 쓰는 곳 | 키 차례 | 바닥날 때 |
 |---|---|---|
-| 무인 작업 · 팁 적용안 · SNS 댓글 소통 · 오푸스 워커(`클로드_키목록.json`) | `프로모소진키`(`unmet23` 상한 $170 → `77yuhbs` 상한 $195 · 12-20 만료 · 일수 제한 없이 1순위 우선) + 결제수단 없는 `키` 8계정(`unmet29`[`워커제외: true` · $199.99 · 12-21 만료] + 7계정 `unmet27 · unmet25 · hoyoointernational · 77unmet · founder · unmet22 · yuhobuilds`) | 잔액 부족 · 안전상한 도달 시 다음 키 → 구독 |
-| GPT 중계 · 검수 · 일괄(`클로드_키목록_검수.json`) | `unmet23 · 77yuhbs`(한도키 · 상한 $170/$195 · 12-20 만료) + 위 7계정 | 같은 순환 규칙 |
+| 무인 작업 · 팁 적용안 · SNS 댓글 소통 · 오푸스 워커(`클로드_키목록.json`) | `프로모소진키`(`unmet23` 상한 $170 → `77yuhbs` 상한 $195 · 12-20 만료 · 일수 제한 없이 1순위 우선) + 결제수단 없는 `키` 7계정(`unmet29`[`워커제외: true` · $199.99 · 12-21 만료] + 6계정 `unmet27 · unmet25 · hoyoointernational · 77unmet · founder · unmet22`) | 잔액 부족 · 안전상한 도달 시 다음 키 → 구독 |
+| GPT 중계 · 검수 · 일괄(`클로드_키목록_검수.json`) | `unmet23 · 77yuhbs`(한도키 · 상한 $170/$195 · 12-20 만료) + 위 6계정 | 같은 순환 규칙 |
 | 헤르메스 DM | 기본 `unmet25` → `founder · unmet27 · 77unmet · yuhobuilds · unmet22` | 오류 시 다음 키(이전 키 1시간 쉼) |
 | talk 강사 도우미 · WORLD 쓰기·말하기 · 인스타 DM | 강사·WORLD: `synk.yuh → unmet29 → founder → unmet25 → unmet27 → 77unmet → yuhobuilds → unmet22 → hoyoointernational`(강사 목록 `COMPANION_…_KEYS`는 첫 키 synk.yuh를 뺀 같은 차례), DM은 `founder`부터 같은 8계정 뒤 `hoyoointernational`. PATH 번역은 `yuhobuilds → unmet27 → unmet25 → hoyoointernational`. hoyoointernational은 12-04 운영 비밀값에 더했다(유호님 「학생 앱 서버 목록에 hoyoo랑 lalamerrose 둘 다 더하자」) | 거절 시 다음 키 |
 | 솔리오 사업계획서 심사(회사 서버 `SOLIO_BIZPLAN_ANTHROPIC_API_KEY`와 `_2` ~ `_9`, 12-04) | `unmet29 → founder → 77unmet → unmet22 → synk.yuh → yuhobuilds → unmet27 → unmet25 → hoyoointernational`, 그 뒤 `PATH_CASES_ANTHROPIC_API_KEY` | 크레딧 · 인증 · 결제 · 권한 거절이면 그 키는 6시간 쉬고 같은 차례를 다음 키로 보낸다(429 · 5xx는 그대로). 모두 쉬면 심사가 서버 쪽 실패로 닫히고 그 표는 되돌려진다 |
@@ -155,7 +155,7 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 <a id="claude-subscriptions"></a>
 ## Claude 구독 계정
 
-- **활성 구독 계정(열 계정):** `77yuhbs · unmet23 · unmet25 · unmet27 · unmet29 · founder` · `77unmet · unmet22 · yuhobuilds · hoyoointernational`. 앱·세션 공유 미러·PC 계정판에 들어 있다. Code 탭 활성 계정은 `CLAUDE_CODE_USER_EMAIL`로 본다(`.claude.json`은 앱 전환 뒤에도 옛 계정을 가리킬 수 있음).
+- **활성 구독 계정(아홉 계정):** `77yuhbs · unmet23 · unmet25 · unmet27 · unmet29 · founder` · `77unmet · unmet22 · hoyoointernational`(`yuhobuilds` 12-11 만료 삭제). 앱·세션 공유 미러·PC 계정판에 들어 있다. Code 탭 활성 계정은 `CLAUDE_CODE_USER_EMAIL`로 본다(`.claude.json`은 앱 전환 뒤에도 옛 계정을 가리킬 수 있음).
 - **5시간 한도와 검수 계정:** 5시간 한도는 인증된 Ultra(`77yuhbs`)에서만 풀렸으며 주간 한도가 실제 상한이다(`/이어서`로 세션을 한꺼번에 깨우면 주간 몫이 급감). 검수 계정은 고정하지 않고 그때 한도가 남은 계정으로 돌린다. 구독 시작일·메일함 순번 이력은 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#claude-구독-계정)에 있다.
 
 ## Gemini 구독 대체
