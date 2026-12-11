@@ -1,0 +1,11 @@
+Make ONE photorealistic smartphone front-camera selfie, portrait 2:3 (1024 x 1536). It must look like a real, slightly imperfect phone selfie a young man took at home in the evening — not a studio portrait, not a movie still, no text, no watermark, no border, no phone visible.
+
+Person (Image 1 is the ONLY reference — use it for face, hair, age and his glasses; keep the face exactly as in the reference, do not beautify, do not add moles or marks that are not in the reference): a Korean man in his early 20s with an ash-brown textured cut whose light fringe falls onto the glasses. He wears HIS OWN glasses exactly like the reference: grey translucent horn-rim (acetate) frames, slightly rounded square shape, small silver rivets at the hinges, clear lenses.
+
+Framing: straight-on, eye level, face centred and large — head and shoulders only, the face fills about 45% of the frame width, both eyes fully visible through the lenses (no glare covering the eyes, fringe does not cover the eyes), mouth closed with a small relaxed smile, looking into the camera. Arm holding the phone is out of frame.
+
+Clothes: a plain heather-grey crew-neck sweatshirt (no logo, no headphones).
+
+Background: a plain off-white wall of a small Korean apartment room, a little out of focus, a warm ceiling light from above-left plus soft cool light from a window on the right. Nothing else in the background.
+
+Look: real phone selfie — natural skin texture, slight wide-angle feel, true-to-life colours, no orange/teal grading, no lens flare, no extra people.

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a263ba-36ed-7a81-9092-53eee7797e37"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the imagegen skill to make one natural-looking selfie, keeping the reference face, hair, and glasses.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":158632,"cached_input_tokens":133760,"cache_write_input_tokens":0,"output_tokens":966,"reasoning_output_tokens":159}}
