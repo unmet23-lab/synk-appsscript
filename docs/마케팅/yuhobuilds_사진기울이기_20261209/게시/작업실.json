@@ -1,0 +1,30 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-11T14:24:27.449Z",
+  "자산": {
+    "docs/마케팅/yuhobuilds_사진기울이기_20261209/최종.mp4": "106bd4bc-9268-469a-a708-36b4bbc5c539",
+    "docs/마케팅/yuhobuilds_사진기울이기_20261209/최종_게시글판.mp4": "4f53876c-3b3b-4b92-84a4-f72bcd8a91ab"
+  },
+  "판": [
+    {
+      "계정": "yuhobuilds-instagram",
+      "채널": "8d6d4d37-5a44-47ce-a757-9411ed15523c",
+      "작업": "f8b6e69ecb7a7837b5a3237456872115be059052d86c0d0e0736abb688c811fa",
+      "시각": "2026-12-13T21:00+09:00",
+      "영상": "docs/마케팅/yuhobuilds_사진기울이기_20261209/최종.mp4",
+      "지문": "c757be04453e35e04395eae7b9c3df49401b342fb69c667f42b52ac85d6a8203"
+    },
+    {
+      "계정": "yuhobuilds-youtube",
+      "채널": "452a3e17-7ec1-4f1e-8dbb-fe5d34380a9f",
+      "작업": "6d9d4f8d68bf7cc7aeb8c801d21acbfdc74370293557c9a5e0d5ffa0dc1f56f2",
+      "시각": "2026-12-13T21:00+09:00",
+      "영상": "docs/마케팅/yuhobuilds_사진기울이기_20261209/최종_게시글판.mp4",
+      "지문": "b2568557dca597f08e70dc99d3c064c6bd8c58aba7a2a3be39d270c3cca4f152"
+    }
+  ],
+  "postId": "f045c701-188a-4e48-bf8c-9893add99dc1",
+  "자동게시": true,
+  "끝": "2026-12-11T14:24:36.077Z"
+}
