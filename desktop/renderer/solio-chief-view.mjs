@@ -241,7 +241,8 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (!res) return;
     if (res.code === 'AUTH_CHANGED') { authChanged(); return; }
     if (res.run) { st.run = res.run; if (!ACTIVE_RUN.includes(st.run.status)) st.approved = false; }
-    if (!res.ok) st.error = res.manual || chiefCodeSay(res);
+    // 동작 실패 알림은 이 동작의 것이다: 뒤이은 다시 읽기가 성공해도 걷지 않는다(카본 A1)
+    if (!res.ok) { st.error = res.manual || chiefCodeSay(res); st.loadFailed = false; }
     else if (!keepRun) st.error = '';
   }
   async function load(reason = 'refresh') {
@@ -250,7 +251,8 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (g !== gen || my !== seq || !openFlag) return;
     st.loading = false;
     if (res?.code === 'AUTH_CHANGED') { authChanged(); paint(); return; }
-    if (!res?.ok) { st.error = chiefCodeSay(res); st.loadFailed = true; paint(); return; }
+    // 새 계정으로 다시 열다 다른 까닭으로 실패하면 더 다시 열지 않으니 「잠시 뒤 다시 엽니다」를 걷는다(카본 A2)
+    if (!res?.ok) { st.error = chiefCodeSay(res); st.loadFailed = true; st.auth = false; paint(); return; }
     // 앞선 화면 읽기 실패 알림은 성공하면 걷는다(동작 실패 알림은 그대로 둔다)
     if (st.loadFailed) { st.error = ''; st.loadFailed = false; }
     st.auth = false;

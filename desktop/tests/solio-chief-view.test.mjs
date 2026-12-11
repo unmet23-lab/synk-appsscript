@@ -1012,3 +1012,43 @@ test('방 이동 회귀 4: strict 없는 공용 허브 office-feature는 원래�
   assert.equal(b.room().prog, 'office');
   assert.equal(b.room().office?.chat?.addOpen, true, '부서 더하기 칸을 연다(기존 동작)');
 });
+
+/* ════════════ 261208-SHIFT-solio-chief-core 카본 화면 검수(A1 · A2 · A3) 회귀 ════════════ */
+test('카본 A1: 화면 읽기 실패 뒤 동작이 실패하면, 이어진 다시 읽기가 성공해도 동작 실패 알림을 걷지 않는다', async t => {
+  let failRead = true;
+  const api = fakeApi(null, {
+    snapshot: async input => { api.calls.push(['snapshot', input]); return failRead ? { ok: false, code: 'STORAGE' } : SNAP(api.active); },
+    plan: async input => { api.calls.push(['plan', input]); return { ok: false, code: 'CHIEF_RECIPIENT_MISMATCH' }; },
+  });
+  const m = await mount(t, api);
+  assert.ok(m.text().includes(chiefCodeSay({ ok: false, code: 'STORAGE' })), '읽기 실패 알림');
+  failRead = false;
+  m.byText('아침 점검').click();
+  await flush();
+  const say = chiefCodeSay({ ok: false, code: 'CHIEF_RECIPIENT_MISMATCH' });
+  assert.ok(api.count('snapshot') >= 2, '동작 뒤 다시 읽었다');
+  assert.ok(m.text().includes(say), '동작 실패 알림이 남는다');
+  assert.notEqual(say, chiefCodeSay({ ok: false, code: 'STORAGE' }));
+  assert.ok(!m.text().includes(chiefCodeSay({ ok: false, code: 'STORAGE' })), '읽기 실패 알림은 걷혔다');
+});
+
+test('카본 A2: 로그인이 바뀐 뒤 다시 열기가 다른 까닭으로 실패하면 「잠시 뒤 다시 엽니다」를 걷고 그 까닭만 보인다', async t => {
+  let n = 0;
+  const api = fakeApi(null, { snapshot: async input => { api.calls.push(['snapshot', input]); return ++n === 1 ? { ok: false, code: 'AUTH_CHANGED' } : { ok: false, code: 'SIGN_IN_REQUIRED' }; } });
+  const m = await mount(t, api);
+  assert.ok(m.text().includes(CHIEF_TEXT.authLead));
+  await new Promise(r => setTimeout(r, 1300));
+  await flush();
+  assert.equal(api.count('snapshot'), 2, '한 번 다시 열었다');
+  assert.ok(m.text().includes(chiefCodeSay({ ok: false, code: 'SIGN_IN_REQUIRED' })), '실패 까닭');
+  assert.ok(!m.text().includes(CHIEF_TEXT.authLead), '더 다시 열지 않으니 다시 연다는 약속을 걷는다');
+});
+
+test('카본 A3: 제품 안내의 「칸」은 뒤에 어떤 조사 · 접미사가 붙어도 걸러지고, 낱말 속 칸(빈칸 · 아메리칸)은 그대로다', () => {
+  for (const [input, want] of [['회사 칸에는 기록이 없습니다', '회사 영역에는 기록이 없습니다'], ['개인 칸까지 지웠습니다', '개인 영역까지 지웠습니다'],
+    ['칸마다 따로 저장합니다', '영역마다 따로 저장합니다'], ['칸별 기록', '영역별 기록'], ['칸', '영역'], ['아메리칸 빈칸', '아메리칸 빈칸']]) {
+    const got = safeText(input, '대체');
+    assert.equal(got, want, input);
+    assert.ok(!/(?<![가-힣])칸/u.test(got), input);
+  }
+});
