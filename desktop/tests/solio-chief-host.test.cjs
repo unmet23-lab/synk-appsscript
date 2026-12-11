@@ -2638,8 +2638,36 @@ function verifyForbiddenFilesBoundary({repoDir, desktopDir, env = process.env, d
     + 'origin/master가 오래됐으면 git fetch origin 뒤 다시 돌리거나 CHIEF_GUARD_BASE=<가지를 딴 master 커밋>으로 기준을 준다');
   return {base, commits};
 }
+/* 합친 뒤의 경계(261208-SHIFT-solio-chief-core 12-11): master에 합친 뒤에는 갈림점이 HEAD와 같아 가지 범위를 증명할 수 없다.
+   그때(CHIEF_GUARD_BASE 없이 갈림점 === HEAD로만 실패했을 때)는 작업 사본 · 얕은 저장소 검사를 이미 지난 것이니,
+   2A가 master에 들어간 고정 커밋 범위(합치기 전 부모..합친 커밋)가 HEAD의 조상이고 그 범위에서 금지 파일이 0줄 바뀌었는지를 본다.
+   뒤에 다른 일이 금지 파일을 고쳐도 2A의 약속은 그 고정 범위로만 재므로 거짓 빨강이 나지 않는다. */
+const CHIEF_2A_MERGED = Object.freeze({base: 'f1610f9d33dd3c2f1ad62c2c92846284bda25b5d', tip: '02c55082ab7fb351cf5f3a1e09dbff33fba27285'});
+function verifyChiefBoundaryAfterMerge({repoDir, desktopDir, env = process.env, merged = CHIEF_2A_MERGED, diag = () => {}}) {
+  try {
+    return {mode: 'branch', ...verifyForbiddenFilesBoundary({repoDir, desktopDir, env, diag})};
+  } catch (e) {
+    if (env.CHIEF_GUARD_BASE || !/갈림점이 HEAD와 같아/.test(String(e && e.message))) throw e;
+  }
+  const git = args => require('node:child_process').execFileSync('git', args, {cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const ok = args => { try { git(args); return true; } catch { return false; } };
+  const tryRev = r => { try { return git(['rev-parse', '--verify', '--quiet', r + '^{commit}']).trim() || null; } catch { return null; } };
+  const base = tryRev(merged.base), tip = tryRev(merged.tip);
+  if (!base || !tip) assert.fail('2A를 합친 고정 커밋을 찾지 못했다(' + merged.base.slice(0, 10) + '..' + merged.tip.slice(0, 10) + '). git fetch origin 뒤 다시 돌리거나 CHIEF_GUARD_BASE로 기준을 준다');
+  if (!ok(['merge-base', '--is-ancestor', tip, 'HEAD'])) assert.fail('갈림점이 HEAD와 같은데 2A를 합친 커밋이 HEAD의 조상이 아니다. 가지 범위를 CHIEF_GUARD_BASE로 준다');
+  if (!ok(['merge-base', '--is-ancestor', base, tip]) || base === tip) assert.fail('2A 고정 범위의 기준이 합친 커밋의 조상이 아니다');
+  const shortformAt = rev => git(['ls-tree', '-r', '--name-only', rev, '--', 'desktop/src', 'desktop/renderer']).split('\n').map(x => x.trim()).filter(isShortform);
+  const frozen = [...new Set([...FROZEN_FIXED, ...shortformAt(base), ...shortformAt(tip)])].sort();
+  assert.ok(frozen.some(isShortform), '2A 범위의 solio-shortform-* 파일을 찾았다');
+  const commits = Number(git(['rev-list', '--count', base + '..' + tip]).trim());
+  assert.ok(commits >= 1, '2A 고정 범위의 비교 커밋이 1건 이상이어야 한다');
+  diag('합친 뒤: 2A 고정 범위 ' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ' (' + commits + '커밋)');
+  assert.equal(git(['diff', '--name-only', base + '..' + tip, '--', ...frozen]).trim(), '', '2A를 합친 커밋도 금지 파일 0줄(' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ')');
+  return {mode: 'merged', base, commits};
+}
 test('2단계 경계(GA5 · GA17 · 2회차 GA17 · 카본 A1 · 3회차 GA1 · GA12 · GA23): 고치지 말아야 할 기능 파일은 작업 사본과 이 가지의 커밋 모두에서 0줄 수정이다(지우거나 이름을 바꾼 solio-shortform-* 포함)', t => {
-  verifyForbiddenFilesBoundary({repoDir: REPO, desktopDir: DESKTOP, env: process.env, diag: m => t.diagnostic(m)});
+  const r = verifyChiefBoundaryAfterMerge({repoDir: REPO, desktopDir: DESKTOP, env: process.env, diag: m => t.diagnostic(m)});
+  assert.ok(r.commits >= 1, r.mode);
 });
 
 test('2단계 경계: 회원 단위 어댑터는 본체에 남지 않고, 계획 AI 인자 스키마에는 브랜딩 · 홈페이지 인자 키만 더했으며 시안 고르기 규칙을 프롬프트에 적는다', () => {
@@ -3374,7 +3402,11 @@ test('2회차 GA17 · 카본 A1 · 3회차 GA1 · GA12 · GA23 · 4회차 GA1: �
   assert.ok(i("assert.ok(commits >= 1,") < i("'diff', '--name-only', base + '..HEAD'"), '커밋 수 단언이 diff 검사보다 먼저');
   // 실제 경계 시험은 같은 함수를 부른다
   const real = src.slice(src.indexOf("test('2단계 경계(GA5"), src.indexOf("test('2단계 경계: 회원 단위"));
-  assert.ok(real.includes('verifyForbiddenFilesBoundary({repoDir: REPO, desktopDir: DESKTOP'), '실제 경계 시험이 같은 함수를 쓴다');
+  assert.ok(real.includes('verifyChiefBoundaryAfterMerge({repoDir: REPO, desktopDir: DESKTOP'), '실제 경계 시험이 합친 뒤 감싸개를 쓴다');
+  // 감싸개는 같은 함수를 먼저 부르고, CHIEF_GUARD_BASE 없이 갈림점 === HEAD로 실패했을 때만 고정 범위로 넘어간다
+  const wrap = src.slice(src.indexOf('function verifyChiefBoundaryAfterMerge('), src.indexOf("test('2단계 경계(GA5"));
+  assert.ok(wrap.indexOf('verifyForbiddenFilesBoundary({repoDir, desktopDir, env, diag})') > 0, '감싸개가 같은 함수를 먼저 부른다');
+  assert.ok(wrap.includes('if (env.CHIEF_GUARD_BASE || !/갈림점이 HEAD와 같아/.test('), '그 밖의 실패는 그대로 던진다');
 });
 
 /* ════════════ 2A 3회차 검수 회귀(GA1 · GA5 · GA6 · GA11 · GA12 · GA13 · GA19 · GA23 · A3 · A5) ════════════ */
@@ -3539,6 +3571,51 @@ test('3회차 GA1 · GA12 · GA23 · A3 · A5 · 4회차 GA1: 금지 파일 경�
   assert.equal(verify(cleanMerged, {CHIEF_GUARD_BASE: cleanPre}).commits, 1, '합병 전 기준을 주면 통과');
 });
 
+/* ════════════ 합친 뒤 경계(261208-SHIFT-solio-chief-core 12-11) ════════════ */
+test('합친 뒤 경계: 갈림점이 HEAD와 같은 master 체크아웃은 2A 고정 범위로 재고, 작업 사본 수정 · 고정 범위의 금지 파일 수정 · 고정 끝이 조상이 아닌 가지를 가린다', t => {
+  const cp = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-merged-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const gitIn = (cwd, ...args) => cp.execFileSync('git', ['-c', 'user.name=chief-test', '-c', 'user.email=chief-test@example.invalid', '-c', 'commit.gpgsign=false',
+    '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=master', ...args], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const write = (dir, rel, text) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, text); };
+  const commit = (dir, msg, files) => { for (const [rel, text] of Object.entries(files)) write(dir, rel, text); gitIn(dir, 'add', '-A'); gitIn(dir, 'commit', '-q', '-m', msg); return gitIn(dir, 'rev-parse', 'HEAD').trim(); };
+  const url = p => 'file://' + p.replace(/\\/g, '/');
+  const dev = path.join(root, 'dev');
+  fs.mkdirSync(dev);
+  gitIn(dev, 'init', '-q');
+  const goodBase = commit(dev, 'c1', {'desktop/src/office-feature-branding.cjs': 'v1\n', 'desktop/src/solio-shortform-host.cjs': 'v1\n', 'desktop/tests/a.test.cjs': 'v1\n'});
+  const goodTip = commit(dev, '2A', {'desktop/src/solio-chief-runtime.cjs': 'v2\n'});
+  const badTip = commit(dev, 'bad', {'desktop/src/solio-shortform-host.cjs': 'changed\n'});
+  commit(dev, 'later', {'desktop/src/office-feature-branding.cjs': 'later\n'});
+  const remote = path.join(root, 'remote');
+  gitIn(root, 'clone', '-q', '--bare', url(dev), remote);
+  const merged = path.join(root, 'merged');
+  gitIn(root, 'clone', '-q', url(remote), merged);
+  const run = (fixed, env = {}) => verifyChiefBoundaryAfterMerge({repoDir: merged, desktopDir: path.join(merged, 'desktop'), env, merged: fixed});
+  // ① 갈림점 === HEAD이고 고정 범위가 금지 파일을 안 건드렸으면 통과한다. 뒤에 붙은 다른 커밋(later)이 금지 파일을 고쳐도 2A의 약속은 고정 범위로만 잰다
+  const r = run({base: goodBase, tip: goodTip});
+  assert.deepEqual([r.mode, r.commits], ['merged', 1]);
+  // ② 고정 범위가 금지 파일(shortform)을 고쳤으면 잡는다
+  assert.throws(() => run({base: goodTip, tip: badTip}), e => /2A를 합친 커밋도 금지 파일 0줄/.test(e.message) && /solio-shortform-host\.cjs/.test(String(e.actual)));
+  // ③ 고정 커밋이 없으면 · 기준과 끝이 같으면 실패한다
+  assert.throws(() => run({base: '0'.repeat(40), tip: goodTip}), /고정 커밋을 찾지 못했다/);
+  assert.throws(() => run({base: goodTip, tip: goodTip}), /조상이 아니다/);
+  // ④ CHIEF_GUARD_BASE를 주면 고정 범위로 물러나지 않는다(HEAD와 같으면 원래 함수대로 실패)
+  assert.throws(() => run({base: goodBase, tip: goodTip}, {CHIEF_GUARD_BASE: 'HEAD'}), /CHIEF_GUARD_BASE가 HEAD와 같아/);
+  // ⑤ 작업 사본의 금지 파일 수정은 고정 범위로 넘어가기 전에 잡힌다
+  write(merged, 'desktop/src/office-feature-branding.cjs', 'dirty\n');
+  assert.throws(() => run({base: goodBase, tip: goodTip}), /작업 사본의 금지 파일은 0줄 수정/);
+  gitIn(merged, 'checkout', '-q', '--', 'desktop/src/office-feature-branding.cjs');
+  // ⑥ 고정 끝 커밋이 HEAD의 조상이 아닌데 갈림점 === HEAD인 체크아웃은 실패한다
+  gitIn(merged, 'checkout', '-q', '-b', 'old', goodBase);
+  gitIn(merged, 'update-ref', 'refs/remotes/origin/master', goodBase);
+  assert.throws(() => run({base: goodBase, tip: goodTip}), /HEAD의 조상이 아니다/);
+  // ⑦ 가지에 자기 커밋이 있으면 원래 함수대로 가지 범위를 잰다
+  gitIn(merged, 'checkout', '-q', '-b', 'work', goodTip);
+  commit(merged, 'w1', {'desktop/tests/a.test.cjs': 'w\n'});
+  assert.equal(run({base: goodBase, tip: goodTip}).mode, 'branch');
+});
 /* ════════════ 2A 4회차 검수 회귀(GA2) ════════════ */
 test('4회차 GA2: actAt · baseLastErrorDigest가 없는 구판 저장 큐를 재개하면 접수 전 · 시각 없는 무태그 실패가 state만 바뀌어 와도 내 실패로 보지 않는다', async t => {
   // 시각은 기준 조회 시작(baseAt)을 100으로 둔 상대값이다: 이전 실패 105 · 접수 111 · 새 실패 112(실제 시계에 맞춰 옮겨 단계 시간 초과를 피한다)
