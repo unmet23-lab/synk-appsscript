@@ -1,7 +1,7 @@
 'use strict';
 // SHIFT 3축 고정 벤치마크 하네스(tools/lib/SHIFT벤치마크.cjs · tools/SHIFT벤치마크.js) 단위 · 경계 · 호환 회귀 시험.
 // 모든 쓰기는 fs.mkdtempSync(os.tmpdir()/shift-bench-*) 임시 폴더에서만 하고, 원장 연동도 그 임시 폴더를 --상태폴더로 준다.
-// 시험 전후 공용 docs/오리진/수집함/shift_state/ 파일 목록과 git 변경 줄이 그대로인지 단언한다(기록 파일 내용은 열지 않는다). 주소 · 조직 · 값은 지어낸 것이다.
+// 시험 전후 공용 docs/오리진/수집함/shift_state/ 파일 목록과 각 파일의 실제 SHA-256이 그대로인지 단언한다(읽기만 한다). 주소 · 조직 · 값은 지어낸 것이다.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,18 +20,25 @@ const 공용상태 = path.join(뿌리, 'docs', '오리진', '수집함', 'shift_
 
 /* ── 공용 원장 불변 단언 ───────────────────────────────────── */
 
-// 폴더 나열(새 파일 생성 · 삭제)과 경로 인자 없는 git status(추적 파일 내용 변경 · 삭제)로 잰다 — 기록 경로의 파일은 열지 않는다.
-function 공용모습() {
+// GB4 · GB5: git status(인덱스 잠금 · 내용 변경 미감지 위험) 대신 폴더 전체(하위 포함) 파일 목록과 각 파일 실제 내용의 SHA-256 스냅샷을 비교한다.
+function 공용모습(dir = 공용상태, 앞 = '') {
+  const 표 = {};
   let 목록 = [];
-  try { 목록 = fs.readdirSync(공용상태).sort(); } catch { /* 폴더가 없으면 빈 목록 */ }
-  const st = spawnSync('git', ['-c', 'core.quotepath=false', 'status', '--porcelain'], { cwd: 뿌리, encoding: 'utf8', maxBuffer: 64 << 20 });
-  assert.equal(st.status, 0, `git status 실패: ${st.stderr}`);
-  const 변경 = st.stdout.split('\n').filter((l) => l.includes('docs/오리진/수집함/shift_state/'));
-  return { 목록, 변경 };
+  // GA13: 폴더가 없을 때(ENOENT)만 빈 스냅샷이다. 권한 오류(EACCES · EPERM) 등은 삼키지 않고 던진다(불변 단언이 빈 스냅샷끼리 비교해 통과하는 일 차단).
+  try { 목록 = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return 표; throw e; }
+  for (const e of 목록.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    const 상대 = `${앞}${e.name}`; const 전체 = path.join(dir, e.name);
+    if (e.isDirectory()) Object.assign(표, 공용모습(전체, `${상대}/`));
+    else if (e.isFile()) 표[상대] = crypto.createHash('sha256').update(fs.readFileSync(전체)).digest('hex');
+    else 표[상대] = `(${e.isSymbolicLink() ? '링크' : '기타'})`;
+  }
+  return 표;
 }
 let 공용전 = null;
 before(() => { 공용전 = 공용모습(); });
-after(() => { assert.deepEqual(공용모습(), 공용전, '공용 shift_state/ 파일 목록과 git 변경 줄이 시험 전후로 같아야 한다'); });
+after(() => { assert.deepEqual(공용모습(), 공용전, '공용 shift_state/ 파일 목록과 각 파일 SHA-256이 시험 전후로 같아야 한다'); });
+/** GB2: 시험 안 git init은 Git 훅 환경 변수를 지운 깨끗한 env로 돌려 공용 .git/config를 오염시키지 않는다. */
+const git깨끗env = () => { const e = { ...process.env }; for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY']) delete e[k]; return e; };
 
 /* ── 도우미 ────────────────────────────────────────────────── */
 
@@ -61,12 +68,20 @@ const 무효코드 = (fn, 코드) => assert.throws(fn, (e) => {
   return true;
 });
 const hex = (n = 64) => crypto.randomBytes(n / 2).toString('hex');
+/** Windows 현재 계정 { 계정(도메인\사용자), sid } — PATH의 다른 whoami(Git coreutils 등)가 아니라 System32 whoami.exe로 얻는다. */
+function 현재계정() {
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'whoami.exe');
+  const r = spawnSync(exe, ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
+  const m = /^"([^"]+)","(S-1-[0-9-]+)"/m.exec(r.stdout || '');
+  assert.ok(m, `whoami /user 결과를 읽지 못했다: ${r.stdout} ${r.stderr}`);
+  return { 계정: m[1], sid: m[2] };
+}
 
 /** 초기화를 임시 폴더에서 돌리고 산출물을 읽어 돌려준다. */
 function 준비(t, 축, 옵션 = {}) {
   const 폴더 = 옵션.폴더 || 임시(t);
   const 출력 = path.join(폴더, 옵션.이름 || `평가-${축}`);
-  const r = 벤.초기화({ 축, 출력, 시드: 옵션.시드 ?? 'seed-1', 참가자수: 옵션.참가자수 ?? null, 과업수: 옵션.과업수 ?? null, 키출력: 옵션.키출력 ?? null });
+  const r = 벤.초기화({ 축, 출력, 시드: 옵션.시드 ?? 'seed-1', 참가자수: 옵션.참가자수 ?? null, 과업수: 옵션.과업수 ?? null, 키출력: 옵션.키출력 ?? null, 기회: 옵션.기회 ?? null, 카테고리배분: 옵션.카테고리배분 ?? null });
   return {
     폴더, 출력, 키경로: r.키출력, r,
     시트: 읽(path.join(출력, 'eval-sheet.json')), 사전등록: 읽(path.join(출력, '사전등록.json')), manifest: 읽(path.join(출력, 'manifest.json')), 키: 읽(r.키출력),
@@ -106,7 +121,13 @@ const 판정양쪽 = (판정자 = null) => ({
   '1길_내장창': { 판정자: 판정자 || [{ id: 'J01', 종류: '사람', 오염건수: 0 }, { id: 'J02', 종류: '분류기', 오염건수: 0 }] },
   '2길_외부패킷': { 판정자: 판정자 || [{ id: 'J03', 종류: '사람', 오염건수: 0 }, { id: 'J04', 종류: '사람', 오염건수: 0 }] },
 });
-const 결과로 = (a, b, o) => (o === 'W' ? a : o === 'L' ? b : '무');
+const 결과로 = (a, b, o) => (o === 'W' ? a : o === 'L' ? b : o === 'X' ? '미완료' : '무');
+/**
+ * 모티프 0단계 풀린 입력.
+ *   규격 · 블라인드봉인과 같은 실제 배정 꼴만 만든다 — 모든 슬롯(N명 × K슬롯)에 필수 4쌍 비교와 반바넘이 하나씩 있다
+ *   (예: 10명 × 8슬롯 = 주 비교 ④-b vs ② 80건 · 반바넘 80건). 결과 함수(b2 · a2 · ba · c32 · 반)의 목록은 슬롯 순번으로 순환하고,
+ *   빈 목록이면 그 쌍의 비교 항목을 두지 않는다(판정기는 배정 분모를 슬롯 수로 세므로 미완료로 남는다).
+ */
 function 모티프입력({ N = 10, K = 10, 행순환 = true, b2 = null, a2 = null, ba = null, c32 = null, 반 = null, 과업수 = null } = {}) {
   const 조건 = 벤.조건목록;
   const 참가자 = [];
@@ -126,13 +147,14 @@ function 모티프입력({ N = 10, K = 10, 행순환 = true, b2 = null, a2 = nul
     ];
     const r = 행순환 ? i % 5 : 0;
     const 과업 = 슬롯.map((s, j) => ({ ...s, 수정조건: 조건[(j + r) % 5], 실제초안수정량: 2 + (j % 3), 쌍대: [] }));
-    const 넣기 = (목록, a, b) => 목록.forEach((o, j) => 과업[j % Ki].쌍대.push({ 짝: [a, b], 승: 결과로(a, b, o) }));
-    넣기(b2 ? b2(i) : ['W', 'W'], 'c4b_motif', 'c2_self3');
-    넣기(a2 ? a2(i) : ['W'], 'c4a_core', 'c2_self3');
-    넣기(ba ? ba(i) : ['W'], 'c4b_motif', 'c4a_core');
-    넣기(c32 ? c32(i) : ['W'], 'c3_day1', 'c2_self3');
-    const ro = 반 ? 반(i) : 'W';
-    과업[0].반바넘 = ro === 'W' ? '당사자A' : ro === 'L' ? '합성대조' : '무';
+    const 반값 = (ro) => (ro === 'W' ? '당사자A' : ro === 'L' ? '합성대조' : '무');
+    // 실제 배정 꼴: 슬롯마다 필수 4쌍 비교 하나씩 + 반바넘 하나(봉인 시트 · blind-key 대응과 같은 구조)
+    const 목록들 = [[b2 ? b2(i) : ['W'], 'c4b_motif', 'c2_self3'], [a2 ? a2(i) : ['W'], 'c4a_core', 'c2_self3'], [ba ? ba(i) : ['W'], 'c4b_motif', 'c4a_core'], [c32 ? c32(i) : ['W'], 'c3_day1', 'c2_self3']];
+    const 반목록 = [반 ? 반(i) : 'W'].flat();
+    과업.forEach((v, j) => {
+      for (const [목록, a, b] of 목록들) if (목록.length) v.쌍대.push({ 짝: [a, b], 승: 결과로(a, b, 목록[j % 목록.length]) });
+      v.반바넘 = 반값(반목록[j % 반목록.length]);
+    });
     참가자.push({ 참가자ID: id, 카테고리, 외부: i < 외부수, 표본유형: i < 외부수 ? 벤.표본유형목록[i % 3] : '내부', 과업 });
   }
   return { 통제: { 모델ID: 'model-x-2026-12', 동일허용이력여부: true, 동일지침여부: true, 분리세션여부: true, 조건순서무작위화여부: true }, 참가자 };
@@ -261,7 +283,7 @@ test('배정 시드 재현성 vs 블라인드 비공개성: 같은 --시드는 �
 
 test('블라인드 키 물리 분리 · 해시 불일치 거절: 키 누락 · 다른 실행 키 · 키 변조 · assignmentId · preregHash · 사전등록 sha256 · manifest', (t) => {
   const 폴더 = 임시(t);
-  무효코드(() => 벤.초기화({ 축: 'chief', 출력: path.join(폴더, 'in'), 키출력: path.join(폴더, 'in', 'k.json') }), 'INVALID_BENCHMARK');
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력: path.join(폴더, 'in'), 키출력: path.join(폴더, 'in', 'k.blind-key.json') }), 'INVALID_BENCHMARK');
   const a = 준비(t, 'chief', { 폴더, 이름: 'a' });
   const b = 준비(t, 'chief', { 폴더, 이름: 'b', 시드: 'seed-2' });
   const 채움 = 실험채우기(a.시트, a.키, 기본실험표.chief);
@@ -281,8 +303,19 @@ test('블라인드 키 물리 분리 · 해시 불일치 거절: 키 누락 · �
   const { sha256: _, ...본 } = 고친;
   무효코드(() => 벤.실험판정({ 시트: 채움, 사전등록: { ...본, sha256: 벤.정규해시(본) }, 키: a.키 }), 'PREREG_MISMATCH');
   무효코드(() => 벤.실험판정({ 시트: 채움, 사전등록: a.사전등록, 키: a.키, manifest: { ...a.manifest, keyHash: hex() } }), 'KEY_MISMATCH');
+  // GB6: 해시 3종은 그대로 두고 manifest.축 · 판 · 종류만 바꾼 변조도 거절
+  무효코드(() => 벤.실험판정({ 시트: 채움, 사전등록: a.사전등록, 키: a.키, manifest: { ...a.manifest, 축: 'shortform' } }), 'KEY_MISMATCH');
+  무효코드(() => 벤.실험판정({ 시트: 채움, 사전등록: a.사전등록, 키: a.키, manifest: { ...a.manifest, 판: 'shift-bench/v0' } }), 'KEY_MISMATCH');
+  무효코드(() => 벤.실험판정({ 시트: 채움, 사전등록: a.사전등록, 키: a.키, manifest: { ...a.manifest, 종류: 'eval-sheet' } }), 'INVALID_BENCHMARK');
   // CLI: 폴더 입력 · 형제 키 기본, --키로 다른 실행 키, 형제 키 없음
   쓰(path.join(a.출력, 'eval-sheet.json'), 채움);
+  assert.equal(돌려(['채점', '--종류', '실험', '--입력', a.출력]).status, 0);
+  // GB6 CLI: 인접 manifest.json의 축만 바꾸면 종료 2(KEY_MISMATCH), 되돌리면 다시 통과
+  const 원manifest = fs.readFileSync(path.join(a.출력, 'manifest.json'));
+  쓰(path.join(a.출력, 'manifest.json'), { ...a.manifest, 축: 'shortform' });
+  const 축변조 = 돌려(['채점', '--종류', '실험', '--입력', a.출력]);
+  assert.equal(축변조.status, 2, 축변조.stderr); assert.match(축변조.stderr, /KEY_MISMATCH/);
+  fs.writeFileSync(path.join(a.출력, 'manifest.json'), 원manifest);
   assert.equal(돌려(['채점', '--종류', '실험', '--입력', a.출력]).status, 0);
   const p = 돌려(['채점', '--종류', '실험', '--입력', a.출력, '--키', b.키경로]);
   assert.equal(p.status, 2); assert.match(p.stderr, /PREREG_MISMATCH|KEY_MISMATCH/);
@@ -362,7 +395,7 @@ test('--덮어쓰기 중간 실패(3번째 · 4번째 교체 주입)는 기존 4
 
 test('동시 --덮어쓰기: 다른 --출력이 같은 --키출력을 쥐면 종료 2, 부분 락(첫 락)은 즉시 해제 · 락 경로 중복 제거', async (t) => {
   const 폴더 = 임시(t);
-  const 키 = path.join(폴더, 'k-key.json');
+  const 키 = path.join(폴더, 'k-key.blind-key.json');
   const A = path.join(폴더, 'a-out'); const B = path.join(폴더, 'b-out');
   // ① 이미 잡힌 키 락: 첫 락(a-out.write.lock)을 잡은 뒤 둘째에서 실패 → 첫 락 해제
   fs.writeFileSync(`${키}.write.lock`, 'held');
@@ -396,14 +429,14 @@ test('git 추적 경로 출력 · 키출력 거절(종료 2) — 임시 git 저�
   // GB2: 실제 저장소를 건드리지 않고 mkdtemp 임시 저장소에서만 본다(정리 대상도 시험이 만든 임시 폴더뿐).
   const 폴더 = 임시(t);
   const 저장소 = path.join(폴더, 'repo'); fs.mkdirSync(저장소);
-  const g = spawnSync('git', ['-C', 저장소, 'init', '-q'], { encoding: 'utf8' });
+  const g = spawnSync('git', ['-C', 저장소, 'init', '-q'], { encoding: 'utf8', env: git깨끗env() });
   if (g.error || g.status !== 0) { t.skip(`git init 불가(${g.error?.code || g.stderr})`); return; }
   fs.writeFileSync(path.join(저장소, '.gitignore'), 'ignored/\n');
   const 추적 = path.join(저장소, 'tracked'); const 무시 = path.join(저장소, 'ignored');
   const p = 돌려(['초기화', '--축', 'chief', '--출력', path.join(추적, 'out')]);
   assert.equal(p.status, 2); assert.match(p.stderr, /GIT_TRACKED_PATH/);
   assert.equal(fs.existsSync(추적), false);
-  const q = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, 'ok'), '--키출력', path.join(추적, 'k.json')]);
+  const q = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, 'ok'), '--키출력', path.join(추적, 'k.blind-key.json')]);
   assert.equal(q.status, 2); assert.match(q.stderr, /GIT_TRACKED_PATH/);
   assert.equal(fs.existsSync(path.join(폴더, 'ok')), false);
   무효코드(() => 벤.git추적검사(path.join(저장소, 'tools', 'x.json')), 'GIT_TRACKED_PATH');
@@ -427,7 +460,7 @@ test('구간별 lstat: 상위 폴더 접합점 · 심볼릭 링크 출력/키/�
   const p = 돌려(['초기화', '--축', 'chief', '--출력', path.join(링크, 'out')]);
   assert.equal(p.status, 2); assert.match(p.stderr, /SYMLINK_REJECTED/);
   assert.deepEqual(fs.readdirSync(진짜), []);
-  const q = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, 'out2'), '--키출력', path.join(링크, 'k.json')]);
+  const q = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, 'out2'), '--키출력', path.join(링크, 'k.blind-key.json')]);
   assert.equal(q.status, 2); assert.match(q.stderr, /SYMLINK_REJECTED/);
   // 입력 읽기도 상위 접합점 거절
   const 재현 = 쓰(path.join(진짜, '재현.json'), { 하네스: 'shortform@v1#1a2b3c4d', 신호발견시각: '2026-12-01T00:00:00Z', 재현완료시각: '2026-12-02T00:00:00Z', 시간: { 전: 100, 후: 50 }, 실패율: { 전: 10, 후: 5 }, 기준대안판본: { ...벤.판본.heygen } });
@@ -626,7 +659,10 @@ test('실험판정 무효(종료 2): 과업 누락 · 중복 · 미등록 혼입
   무효코드(판(미완(39.5, 40)), 'INVALID_BENCHMARK');
   const 미완정상 = 벤.실험판정({ 시트: 미완(40, 40), 사전등록: x.사전등록, 키: x.키 });
   assert.equal(미완정상.요약.미완료, 1); assert.equal(미완정상.실험.패, 1, '미완료는 패에 합산');
-  const 대안0 = 채(); 대안0.항목[0].사람수정분_대안 = 0; 무효코드(판(대안0), 'INVALID_BENCHMARK');
+  // GD12: 과업 하나의 대안 0분(첫 편을 수정 없이 완성)은 받는다. 음수 · 전체 합 0은 거절.
+  const 대안0 = 채(); 대안0.항목[0].사람수정분_대안 = 0; assert.equal(벤.실험판정({ 시트: 대안0, 사전등록: x.사전등록, 키: x.키 }).실험.사람수정분_대안, 95 - 기본실험표.chief[대안0.항목[0].과업ID].대안);
+  const 대안음수 = 채(); 대안음수.항목[0].사람수정분_대안 = -1; 무효코드(판(대안음수), 'INVALID_BENCHMARK');
+  const 대안모두0 = 채(); for (const h of 대안모두0.항목) { h.사람수정분_대안 = 0; h.사람수정분_실험 = 0; } 무효코드(판(대안모두0), 'INVALID_BENCHMARK');
   const 음수 = 채(); 음수.항목[0].사람수정분_실험 = -1; 무효코드(판(음수), 'INVALID_BENCHMARK');
   // GA1 · GB6: 봉인 시트의 기준대안 변조(60자 · 61자 · 다른 축 대안 · 같은 축 다른 대안)는 길이와 무관하게 PREREG_MISMATCH
   for (const 바꾼 of ['가'.repeat(60), '가'.repeat(61), `Lindy Starter · 2026-12-08 $49.99/월`, 벤.축기준대안.shortform]) 무효코드(판({ ...채(), 기준대안: 바꾼 }), 'PREREG_MISMATCH');
@@ -654,17 +690,51 @@ test('실험판정 무효(종료 2): 과업 누락 · 중복 · 미등록 혼입
 /* ══ 6. 전이내보내기 · SHIFT만기추적.js 연동 ═════════════ */
 
 const 잣대 = () => ({ '단계와 수정 시간 감소': true, '최선 대비 동등 이상 품질': true, '겉포장만 바꾼 것 아님': true, '다음 제품 자산 축적': true });
-function 통과결과(t) {
-  const x = 준비(t, 'shortform');
-  return { x, r: 벤.실험판정({ 시트: 실험채우기(x.시트, x.키, 기본실험표.shortform), 사전등록: x.사전등록, 키: x.키 }) };
+/** 기회(기본 op_0123456789ab)에 바인딩해 초기화한 shortform 통과 결과. 전이내보내기는 결과 · --기회 · 원본 manifest의 기회가 모두 같아야 한다. */
+function 통과결과(t, 기회 = 'op_0123456789ab') {
+  const x = 준비(t, 'shortform', { 기회 });
+  return { x, r: 벤.실험판정({ 시트: 실험채우기(x.시트, x.키, 기본실험표.shortform), 사전등록: x.사전등록, 키: x.키, manifest: x.manifest }) };
 }
-test('전이내보내기 거절(종료 2): 재현 · 모티프0 · 통과 false · 변조 · 실험결과 별칭 · 본질잣대 4키 누락/false/모르는 키 · 바깥근거 부실 · 기회 형식', (t) => {
+/** 원본 manifest.json 사본을 평가자 폴더 밖 별도 자리에 보관한다(전이내보내기 --매니페스트 닻). */
+const 매니페스트보관 = (x, 자리 = x.폴더) => 쓰(path.join(자리, `보관-${path.basename(x.출력)}-manifest.json`), x.manifest);
+test('전이내보내기 거절(종료 2): 재현 · 모티프0 · 통과 false · 변조 · 실험결과 별칭 · 본질잣대 4키 누락/false/모르는 키 · 바깥근거 부실 · 기회 형식 · 기회 없는 첫 판 결과(구판 해시 식 · 요약 꼴만 호환)', (t) => {
   const { x, r } = 통과결과(t);
-  const 기본 = { 결과: r, 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'contents', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키 };
+  const 기본 = { 결과: r, 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'contents', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키, 매니페스트: x.manifest };
+  // GA2: 결과증명은 shift-bench/v1 첫 판 식(숏폼실측요약 제외)이고, 전이내보내기가 서명된 과업결과로 요약을 다시 계산해 정확히 대조한다.
+  assert.ok(r.숏폼실측요약 && r.숏폼실측요약.완성품총비용_실험 != null);
+  assert.equal(벤.결과증명계산({ ...r, 숏폼실측요약: null }), r.결과증명, '숏폼실측요약은 결과증명 해시 입력이 아니다');
+  const { 기회: _기회, ...기회뺌 } = r;
+  assert.equal(벤.결과증명계산({ ...기회뺌, 숏폼실측요약: undefined }), 벤.정규해시({ 판: r.판, 축: r.축, assignmentId: r.assignmentId, keyHash: r.keyHash, preregHash: r.preregHash, 기준대안판본: r.기준대안판본, 실험: r.실험, 통과: r.통과, 과업결과: r.과업결과 }), '기회가 없으면 첫 판 결과증명 식과 같다');
+  // 요약만 1바이트라도 고치면(결과증명 · 결과서명은 그대로 맞아도) 재계산 요약과 달라 종료 2 — 숫자 · 완료편수 · 칸 추가 · 삭제 모두
+  for (const 바꿈 of [
+    (s) => { s.완성품총비용_실험 = 0.01; }, (s) => { s.총소요분_대안 += 1e-9; }, (s) => { s.완료편수 = { ...s.완료편수, 실험: s.완료편수.실험 + 1 }; },
+    (s) => { s.덤 = 1; }, (s) => { delete s.단위; }, (s) => { s.기록누락 = { ...s.기록누락, 총소요분_실험: 1 }; },
+  ]) {
+    const 변 = 복제(r); 바꿈(변.숏폼실측요약);
+    assert.equal(벤.결과증명계산(변), r.결과증명);
+    assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 변 }), (e) => e.종료 === 2 && /숏폼실측요약/.test(e.message) && /요약 변조/.test(e.message));
+  }
+  const 요약삭제 = { ...r }; delete 요약삭제.숏폼실측요약;
+  assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 요약삭제 }), (e) => e.종료 === 2 && /숏폼실측요약/.test(e.message));
+  // 구판 호환(해시 식 · 요약 대조만): 결과증명 해시 식과 요약 재계산 대조는 shift-bench/v1 첫 판 꼴(4칸 합계 꼴 요약, 완료편수 없음)과 하위 호환이다.
+  // 다만 기회 바인딩 정책상 기회 ID가 없는 첫 판 결과는 전이내보내기의 기회 대조에서 거절되고, 기회가 묶인 결과에 구판 합계 꼴 요약이 든 경우에만 통과한다.
+  {
+    const 첫판 = { ...기회뺌 }; 첫판.결과증명 = 벤.결과증명계산(첫판); 첫판.결과서명 = 벤.결과서명계산(x.키.nonce, 첫판.결과증명);
+    assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 첫판 }), (e) => e.종료 === 2 && e.코드 === 'KEY_MISMATCH' && /바인딩된 기회가 없다/.test(e.message), '기회 ID 없는 첫 판 결과는 기회 대조에서 거절');
+  }
+  const 합 =(k) => r.과업결과.reduce((a, h) => a + h[k], 0);
+  const 구판 = { ...r, 숏폼실측요약: { 완성품총비용_실험: 합('완성품총비용_실험'), 완성품총비용_대안: 합('완성품총비용_대안'), 총소요분_실험: 합('총소요분_실험'), 총소요분_대안: 합('총소요분_대안'), 기록누락: { ...r.숏폼실측요약.기록누락 }, 단위: { ...벤.숏폼실측단위 } } };
+  assert.equal(구판.결과증명, r.결과증명); assert.equal(구판.결과서명, r.결과서명);
+  assert.deepEqual(벤.전이내보내기({ ...기본, 결과: 구판 }), 벤.전이내보내기(기본));
+  const 구판변조 = 복제(구판); 구판변조.숏폼실측요약.완성품총비용_실험 += 1;
+  assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 구판변조 }), (e) => e.종료 === 2 && /요약 변조/.test(e.message));
   const 근 = 벤.전이내보내기(기본);
   무효코드(() => 벤.전이내보내기({ ...기본, 키: null }), 'KEY_MISSING');
   무효코드(() => 벤.전이내보내기({ ...기본, 키: undefined }), 'KEY_MISSING');
-  assert.deepEqual(Object.keys(근), ['실험', '본질잣대', '엔터첫손님부서', '바깥손님근거']);
+  // GA3 · GB3 · GD6: --매니페스트는 필수 닻이다(생략 → MANIFEST_MISSING 종료 2)
+  무효코드(() => 벤.전이내보내기({ ...기본, 매니페스트: null }), 'MANIFEST_MISSING');
+  무효코드(() => 벤.전이내보내기({ ...기본, 매니페스트: undefined }), 'MANIFEST_MISSING');
+  assert.deepEqual(Object.keys(근), ['기회', '실험', '본질잣대', '엔터첫손님부서', '바깥손님근거']);
   assert.equal(근.엔터첫손님부서, 'CONTENTS');
   const 재현결과 = 벤.재현판정(재현기본());
   무효코드(() => 벤.전이내보내기({ ...기본, 결과: 재현결과 }), 'INVALID_BENCHMARK');
@@ -709,26 +779,51 @@ async function 원장준비(t) {
   return { 상태, oid };
 }
 test('전이내보내기 → SHIFT만기추적.js 전이(임시 --상태폴더 · --오늘 실험 다음 날): url 단독 · { 출처유형, 조직해시, 날짜 } 모두 실험 통과, 본질잣대 1개 false는 종료 3', async (t) => {
-  const { x, r } = 통과결과(t);
-  const 결과파일 = 쓰(path.join(x.폴더, '채점.json'), r);
   for (const 바깥 of [[{ url: 'https://bakery.example.com/review' }], [{ 출처유형: '비공개 인터뷰', 조직해시: `org_${hex(16)}`, 날짜: '2026-11-02' }]]) {
+    // GA2 · GD7: 원장의 실제 기회 ID를 먼저 받고, 그 기회에 바인딩해 초기화 → 채점 → 전이내보내기(--기회 · 원본 manifest 일치)
     const { 상태, oid } = await 원장준비(t);
+    const { x, r } = 통과결과(t, oid);
+    assert.equal(r.기회, oid, '결과에 초기화 --기회가 바인딩된다');
+    const 결과파일 = 쓰(path.join(x.폴더, '채점.json'), r);
+    const 보관 = 매니페스트보관(x, 상태);
     const 바깥파일 = 쓰(path.join(상태, '바깥.json'), 바깥);
     const 잣대파일 = 쓰(path.join(상태, '잣대.json'), 잣대());
     const 근거파일 = path.join(상태, '근거.json');
-    const e = 돌려(['전이내보내기', '--결과', 결과파일, '--기회', oid, '--본질잣대', 잣대파일, '--엔터부서', 'CONTENTS', '--바깥근거', 바깥파일, '--키', x.키경로, '--출력', 근거파일, '--json'], { 상태 });
+    const e = 돌려(['전이내보내기', '--결과', 결과파일, '--기회', oid, '--본질잣대', 잣대파일, '--엔터부서', 'CONTENTS', '--바깥근거', 바깥파일, '--키', x.키경로, '--매니페스트', 보관, '--출력', 근거파일, '--json'], { 상태 });
     assert.equal(e.status, 0, e.stderr);
     // 안내 명령은 --근거 뒤에 실제로 쓴 근거 파일 경로까지 정확히 담아야 한다(이어지는 원장 연동이 그 경로를 그대로 쓴다)
     const 안내 = JSON.parse(e.stdout).안내명령;
     assert.deepEqual(안내, ['node', 'tools/SHIFT만기추적.js', '전이', '--기회', oid, '--상태', '제품 기획', '--근거', path.resolve(근거파일)]);
     assert.equal(JSON.parse(e.stdout).출력, path.resolve(근거파일));
     const 근 = 읽(근거파일);
-    assert.deepEqual(Object.keys(근), ['실험', '본질잣대', '엔터첫손님부서', '바깥손님근거']);
+    assert.deepEqual(Object.keys(근), ['기회', '실험', '본질잣대', '엔터첫손님부서', '바깥손님근거']);
     assert.ok(!('실험결과' in 근));
     // 본질잣대 1개만 false로 고친 근거는 SHIFT만기추적.js가 종료 3으로 거절
     const 나쁜 = 쓰(path.join(상태, '나쁜근거.json'), { ...근, 본질잣대: { ...근.본질잣대, '겉포장만 바꾼 것 아님': false } });
     const 거절 = 만기돌려(['전이', '--기회', oid, '--상태', '제품 기획', '--근거', 나쁜, '--오늘', '2026-11-02', '--json'], 상태);
     assert.equal(거절.status, 3, 거절.stderr); assert.match(거절.stderr, /본질 기각 잣대/);
+    assert.equal(근.기회, oid, '근거 파일 최상위에 바인딩 기회가 실린다');
+    // GA1 종단 바인딩: 다른 기회(A)에 바인딩해 정상 내보낸 근거 파일을 이 기회(B) 전이에 넘기면 SHIFT만기추적.js가 거절(종료 3)하고 원장을 바꾸지 않는다
+    {
+      const 기회A = 'op_aaaaaaaaaaaa';
+      assert.notEqual(기회A, oid);
+      const a = 통과결과(t, 기회A);
+      const a결과 = 쓰(path.join(a.x.폴더, '채점A.json'), a.r);
+      const a보관 = 매니페스트보관(a.x, 상태);
+      const a근거 = path.join(상태, '근거A.json');
+      const ae = 돌려(['전이내보내기', '--결과', a결과, '--기회', 기회A, '--본질잣대', 잣대파일, '--엔터부서', 'CONTENTS', '--바깥근거', 바깥파일, '--키', a.x.키경로, '--매니페스트', a보관, '--출력', a근거, '--json'], { 상태 });
+      assert.equal(ae.status, 0, ae.stderr);
+      assert.equal(읽(a근거).기회, 기회A);
+      const 원장전 = 파일해시(path.join(상태, 'opportunities.jsonl'));
+      const 남의 = 만기돌려(['전이', '--기회', oid, '--상태', '제품 기획', '--근거', a근거, '--오늘', '2026-11-02', '--json'], 상태);
+      assert.equal(남의.status, 3, 남의.stderr);
+      assert.match(남의.stderr + 남의.stdout, /전이 근거의 기회 ID\(op_aaaaaaaaaaaa\)가 대상 기회\(op_[0-9a-f]{12}\)와 다르다/);
+      assert.equal(파일해시(path.join(상태, 'opportunities.jsonl')), 원장전, '거절된 전이는 원장을 바꾸지 않는다');
+      // 기회 칸이 글이 아닌 근거(숫자)도 거절
+      const 꼴틀림 = 쓰(path.join(상태, '근거꼴.json'), { ...근, 기회: 12345 });
+      const 꼴 = 만기돌려(['전이', '--기회', oid, '--상태', '제품 기획', '--근거', 꼴틀림, '--오늘', '2026-11-02', '--json'], 상태);
+      assert.equal(꼴.status, 3, 꼴.stderr); assert.match(꼴.stderr + 꼴.stdout, /전이 근거의 기회 ID/);
+    }
     const ok = 만기돌려(['전이', '--기회', oid, '--상태', '제품 기획', '--근거', 안내[8], '--오늘', '2026-11-02', '--json'], 상태);
     assert.equal(ok.status, 0, ok.stderr);
     const o = JSON.parse(ok.stdout);
@@ -738,19 +833,25 @@ test('전이내보내기 → SHIFT만기추적.js 전이(임시 --상태폴더 �
     assert.equal(ev.근거.바깥손님근거.length, 1);
   }
   // CLI 거절 경로: 재현 결과 · 본질잣대 false · 미달 결과
+  const { x, r } = 통과결과(t);
   const 폴더 = x.폴더;
+  const 결과파일 = 쓰(path.join(폴더, '채점.json'), r);
   const 재현파일 = 쓰(path.join(폴더, '재현결과.json'), 벤.재현판정(재현기본()));
-  const 공통 = ['--기회', 'op_0123456789ab', '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--키', x.키경로];
+  const 보관 = 매니페스트보관(x);
+  const 공통 = ['--기회', 'op_0123456789ab', '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--매니페스트', 보관, '--키', x.키경로];
   assert.equal(돌려(['전이내보내기', '--결과', 재현파일, '--본질잣대', JSON.stringify(잣대()), ...공통]).status, 2);
   assert.equal(돌려(['전이내보내기', '--결과', 결과파일, '--본질잣대', JSON.stringify({ ...잣대(), '다음 제품 자산 축적': false }), ...공통]).status, 2);
   const 미달파일 = 쓰(path.join(폴더, '미달.json'), { ...r, 통과: false });
   assert.equal(돌려(['전이내보내기', '--결과', 미달파일, '--본질잣대', JSON.stringify(잣대()), ...공통]).status, 2);
   const 표준 = 돌려(['전이내보내기', '--결과', 결과파일, '--본질잣대', JSON.stringify(잣대()), ...공통]);
   assert.equal(표준.status, 0, 표준.stderr);
-  assert.deepEqual(Object.keys(JSON.parse(표준.stdout)), ['실험', '본질잣대', '엔터첫손님부서', '바깥손님근거']);
+  assert.deepEqual(Object.keys(JSON.parse(표준.stdout)), ['기회', '실험', '본질잣대', '엔터첫손님부서', '바깥손님근거']);
   // --키 생략은 KEY_MISSING(종료 2)
   const 키없음 = 돌려(['전이내보내기', '--결과', 결과파일, '--본질잣대', JSON.stringify(잣대()), ...공통.slice(0, -2)]);
   assert.equal(키없음.status, 2, 키없음.stderr); assert.match(키없음.stderr, /KEY_MISSING/);
+  // --매니페스트 생략은 MANIFEST_MISSING(종료 2)
+  const 닻없음 = 돌려(['전이내보내기', '--결과', 결과파일, '--본질잣대', JSON.stringify(잣대()), ...공통.slice(0, -4), '--키', x.키경로]);
+  assert.equal(닻없음.status, 2, 닻없음.stderr); assert.match(닻없음.stderr, /MANIFEST_MISSING/);
 });
 
 /* ══ 7. 모티프0단계판정 ════════════════════════════════════ */
@@ -1084,7 +1185,9 @@ test('GB5 · GA5 라틴 방진 참가자 간 행 순환: 인당 10과업 전원 
 });
 
 test('GA4 풀링 경계: 참가자별 완료 쌍 수가 다를 때 개인 승률 평균(80%)이 아니라 전체 완료 쌍 합산(8/14 < 60%)으로 판정', () => {
-  const r = 미달(모티프입력({ b2: (i) => (i < 8 ? ['W'] : ['L', 'L', 'L']) }), /풀링 ④-b vs ② 승률/);
+  // 슬롯마다 주 비교가 배정되므로 나머지 슬롯은 미완료(X)로 둬 참가자별 완료 쌍 수만 1 · 3으로 다르게 한다
+  const 채움 = (목록) => [...목록, ...Array(10 - 목록.length).fill('X')];
+  const r = 미달(모티프입력({ b2: (i) => (i < 8 ? 채움(['W']) : 채움(['L', 'L', 'L'])) }), /풀링 ④-b vs ② 승률/);
   assert.equal(r.지표.쌍대['④-b vs ②'].승률, 8 / 14);
   assert.equal(r.지표.쌍대['④-b vs ②'].완료, 14);
   assert.equal(r.지표.개인과반.인원, 8); assert.equal(r.지표.개인과반.비율, 0.8);
@@ -1118,7 +1221,7 @@ test('GB7 수정 시간 50% 관문은 반올림 전 원시 합계: 0.5 + 0.5 + 0
     assert.deepEqual(시간까닭(r.실험), []);
   }
   // 통과로 바꿔 적은 결과도 전이 재계산은 원시 관문으로 본다
-  무효코드(() => 벤.전이내보내기({ 결과: { ...넘음, 통과: true }, 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'LIFE', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키 }), 'INVALID_BENCHMARK');
+  무효코드(() => 벤.전이내보내기({ 결과: { ...넘음, 통과: true }, 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'LIFE', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키, 매니페스트: x.manifest }), 'INVALID_BENCHMARK');
   // GA1 · GA6: 실험 0.1 · 0.10000000000000002 · 0.4 / 대안 0.3 · 0.4 · 0.5 — 정확 두 배 1.20000000000000004 > 1.2 라 미달(Number 합은 0.6으로 반올림되지만 관문은 정확 BigInt 분수로 본다)
   assert.equal(0.1 + 0.10000000000000002 + 0.4, 0.6000000000000001);
   for (const 순서 of [[0, 1, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
@@ -1151,7 +1254,7 @@ test('GB9 전이내보내기 출처 · 봉인 무결성: 채점 출력에 판 ·
   assert.equal(r.판, 'shift-bench/v1'); assert.equal(r.축, 'shortform');
   for (const k of ['assignmentId', 'keyHash', 'preregHash']) assert.match(r[k], /^[0-9a-f]{64}$/);
   assert.deepEqual(r.기준대안판본, 벤.축판본표('shortform'));
-  const 기본 = { 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'CONTENTS', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키 };
+  const 기본 = { 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'CONTENTS', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키, 매니페스트: x.manifest };
   assert.doesNotThrow(() => 벤.전이내보내기({ ...기본, 결과: r }));
   const 조립 = { 종류: '실험', 통과: true, 까닭: [], 실험: { 시작과업수: 1, 승: 1, 무: 0, 패: 0, 사람수정분_실험: 1, 사람수정분_대안: 10, 수정0회율: 100, 기준대안: 'Creatify', 실험ID: 'e1' } };
   무효코드(() => 벤.전이내보내기({ ...기본, 결과: 조립 }), 'INVALID_BENCHMARK');
@@ -1169,17 +1272,17 @@ test('GB9 전이내보내기 출처 · 봉인 무결성: 채점 출력에 판 ·
 test('GB10 경로 세그먼트 판정: <출력폴더>/..key.json은 평가자 폴더 안이므로 거절, 진짜 상위(../k.json)는 허용', (t) => {
   const 폴더 = 임시(t);
   const 출력 = path.join(폴더, 'out');
-  assert.equal(벤.아래인가(출력, path.join(출력, '..key.json')), true);
-  assert.equal(벤.아래인가(출력, path.join(출력, '..', 'k.json')), false);
-  assert.equal(벤.아래인가(출력, path.join(폴더, 'out2', 'k.json')), false);
+  assert.equal(벤.아래인가(출력, path.join(출력, '..blind-key.json')), true);
+  assert.equal(벤.아래인가(출력, path.join(출력, '..', 'k.blind-key.json')), false);
+  assert.equal(벤.아래인가(출력, path.join(폴더, 'out2', 'k.blind-key.json')), false);
   assert.equal(벤.아래인가(출력, 출력), true);
-  const p = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--키출력', path.join(출력, '..key.json')]);
+  const p = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--키출력', path.join(출력, '..blind-key.json')]);
   assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /물리 분리/);
   assert.equal(fs.existsSync(출력), false);
-  무효코드(() => 벤.초기화({ 축: 'chief', 출력, 키출력: path.join(출력, '...json') }), 'INVALID_BENCHMARK');
-  const ok = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--키출력', path.join(출력, '..', 'sibling.key.json')]);
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력, 키출력: path.join(출력, '...blind-key.json') }), 'INVALID_BENCHMARK');
+  const ok = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--키출력', path.join(출력, '..', 'sibling.blind-key.json')]);
   assert.equal(ok.status, 0, ok.stderr);
-  assert.ok(fs.existsSync(path.join(폴더, 'sibling.key.json')));
+  assert.ok(fs.existsSync(path.join(폴더, 'sibling.blind-key.json')));
 });
 
 test('GB11 git Fail-Closed: .git 조상이 있는데 rev-parse가 실패(깨진 .git 파일 · 빈 .git 폴더)하면 종료 2, .git 조상이 없는 경로만 허용', (t) => {
@@ -1199,22 +1302,63 @@ test('GB11 git Fail-Closed: .git 조상이 있는데 rev-parse가 실패(깨진 
 test('GB12 --덮어쓰기 임시본(.tmp) · 백업본(.bak)도 git 추적 검사: 키 · 락만 무시하는 저장소에서는 생성 전에 종료 2, 원본 보존', (t) => {
   const 폴더 = 임시(t);
   const 저장소 = path.join(폴더, 'repo'); fs.mkdirSync(저장소);
-  const g = spawnSync('git', ['-C', 저장소, 'init', '-q'], { encoding: 'utf8' });
+  const g = spawnSync('git', ['-C', 저장소, 'init', '-q'], { encoding: 'utf8', env: git깨끗env() });
   if (g.error || g.status !== 0) { t.skip(`git init 불가(${g.error?.code || g.stderr})`); return; }
-  fs.writeFileSync(path.join(저장소, '.gitignore'), 'out/\nout.blind-key.json\n*.write.lock\n');
+  const 기본무시 = 'out/\nout.blind-key.json\n*.write.lock\n';
+  fs.writeFileSync(path.join(저장소, '.gitignore'), 기본무시);
   const 출력 = path.join(저장소, 'out');
   const 처음 = 돌려(['초기화', '--축', 'chief', '--출력', 출력]);
   assert.equal(처음.status, 0, 처음.stderr);
   const 파일들 = ['사전등록.json', 'manifest.json', 'eval-sheet.json'].map((f) => path.join(출력, f)).concat(`${출력}.blind-key.json`);
   const 전 = 파일들.map(파일해시);
+  const 남음없음 = () => assert.ok(!fs.readdirSync(저장소).some((f) => /\.(tmp|bak|write\.lock)$/.test(f)), '임시 · 백업 · 락이 하나도 생기지 않았다');
   const p = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--덮어쓰기']);
   assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /GIT_TRACKED_PATH/); assert.match(p.stderr, /임시본|백업본/);
-  assert.deepEqual(파일들.map(파일해시), 전);
-  assert.ok(!fs.readdirSync(저장소).some((f) => /\.(tmp|bak|write\.lock)$/.test(f)), '임시 · 백업 · 락이 하나도 생기지 않았다');
+  assert.deepEqual(파일들.map(파일해시), 전); 남음없음();
+  // GB6: 임시본만 추적 가능(백업 꼴은 무시) — 임시본 검사가 따로 걸린다
+  fs.writeFileSync(path.join(저장소, '.gitignore'), `${기본무시}*.bak\n`);
+  const 임시만 = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--덮어쓰기']);
+  assert.equal(임시만.status, 2, 임시만.stderr); assert.match(임시만.stderr, /GIT_TRACKED_PATH/); assert.match(임시만.stderr, /임시본/); assert.doesNotMatch(임시만.stderr, /백업본/);
+  assert.deepEqual(파일들.map(파일해시), 전); 남음없음();
+  // GB6: 백업본만 추적 가능(임시 꼴은 무시) — 임시본 검사를 지나도 백업본 검사가 따로 걸린다(백업본 검사 회귀 감지)
+  fs.writeFileSync(path.join(저장소, '.gitignore'), `${기본무시}*.tmp\n`);
+  const 백업만 = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--덮어쓰기']);
+  assert.equal(백업만.status, 2, 백업만.stderr); assert.match(백업만.stderr, /GIT_TRACKED_PATH/); assert.match(백업만.stderr, /백업본/); assert.doesNotMatch(백업만.stderr, /임시본/);
+  assert.deepEqual(파일들.map(파일해시), 전); 남음없음();
   // 임시 · 백업 꼴까지 무시하면 덮어쓰기 허용
-  fs.appendFileSync(path.join(저장소, '.gitignore'), '*.tmp\n*.bak\n');
+  fs.writeFileSync(path.join(저장소, '.gitignore'), `${기본무시}*.tmp\n*.bak\n`);
   const ok = 돌려(['초기화', '--축', 'chief', '--출력', 출력, '--덮어쓰기']);
   assert.equal(ok.status, 0, ok.stderr);
+});
+
+test('GA1 Windows 비밀 파일 격리 폴더 경로도 git 추적 검사: /run* 만 무시하는 저장소에서는 .synk-key-stage-*/run.blind-key.json이 추적 가능이라 아무것도 만들지 않고 종료 2', { skip: process.platform !== 'win32' && 'Windows 전용(격리 폴더 경유 쓰기)' }, (t) => {
+  const 폴더 = 임시(t);
+  const 저장소 = path.join(폴더, 'repo'); fs.mkdirSync(저장소);
+  const g = spawnSync('git', ['-C', 저장소, 'init', '-q'], { encoding: 'utf8', env: git깨끗env() });
+  if (g.error || g.status !== 0) { t.skip(`git init 불가(${g.error?.code || g.stderr})`); return; }
+  const 출력 = path.join(저장소, 'run');
+  const 키 = `${출력}.blind-key.json`;
+  const 빈저장소 = () => assert.deepEqual(fs.readdirSync(저장소).filter((f) => f !== '.git' && f !== '.gitignore'), [], '평가자 폴더 · 키 · 락 · 격리 폴더가 하나도 남지 않는다');
+  // ① /run* 만 무시: 출력 run · 키 run.blind-key.json · 락은 무시 대상이지만 격리 폴더 안 경로는 추적 가능 → 쓰기 전에 GIT_TRACKED_PATH
+  fs.writeFileSync(path.join(저장소, '.gitignore'), '/run*\n');
+  assert.equal(spawnSync('git', ['-C', 저장소, 'check-ignore', '-q', '--', 키], { env: git깨끗env() }).status, 0, '최종 키 경로 자체는 무시 대상');
+  const p = 돌려(['초기화', '--축', 'chief', '--출력', 출력]);
+  assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /GIT_TRACKED_PATH/); assert.match(p.stderr, /격리 폴더/);
+  빈저장소();
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력 }), 'GIT_TRACKED_PATH');
+  빈저장소();
+  // ② 대표 이름(.synk-key-stage-XXXXXX)만 무시하고 실제 무작위 격리 폴더는 추적 가능 → 사전 검사는 지나도 격리 폴더를 만든 직후 · 파일 쓰기 전에 거절하고 모두 되돌린다
+  fs.writeFileSync(path.join(저장소, '.gitignore'), '/run*\n.synk-key-stage-XXXXXX/\n');
+  const q = 돌려(['초기화', '--축', 'chief', '--출력', 출력]);
+  assert.equal(q.status, 2, q.stderr); assert.match(q.stderr, /GIT_TRACKED_PATH/); assert.match(q.stderr, /격리 폴더/);
+  빈저장소();
+  // ③ 격리 폴더까지 무시하면 허용되고(첫 생성 · --덮어쓰기 임시본 · 백업본 모두) 격리 폴더는 남지 않는다
+  fs.writeFileSync(path.join(저장소, '.gitignore'), '/run*\n.synk-key-stage-*/\n');
+  const ok = 돌려(['초기화', '--축', 'chief', '--출력', 출력]);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(돌려(['초기화', '--축', 'chief', '--출력', 출력, '--덮어쓰기']).status, 0);
+  assert.ok(fs.existsSync(키));
+  assert.ok(!fs.readdirSync(저장소).some((f) => f.startsWith('.synk-key-stage-')), '격리 폴더가 남지 않는다');
 });
 
 test('GB13 blind-key.json · 임시본 · 백업본 POSIX 0o600 권한(평가 폴더 파일은 기본 권한)', async (t) => {
@@ -1254,14 +1398,15 @@ test('GB14 CLI 경로 인자 PII 차단: 경로에 이메일 · 전화번호가 
   assert.equal(fs.existsSync(path.join(폴더, 'ok')), false);
   for (const args of [
     ['채점', '--종류', '재현', '--입력', path.join(메일폴더, 'r.json')],
-    ['채점', '--종류', '실험', '--입력', path.join(폴더, 'x'), '--키', path.join(메일폴더, 'k.json')],
+    ['채점', '--종류', '실험', '--입력', path.join(폴더, 'x'), '--키', path.join(메일폴더, 'k.blind-key.json')],
     ['채점', '--종류', '재현', '--입력', path.join(폴더, 'x.json'), '--출력', path.join(메일폴더, 'o.json')],
     ['전이내보내기', '--결과', path.join(메일폴더, 'r.json'), '--기회', 'op_0123456789ab', '--본질잣대', '{}', '--엔터부서', 'LIFE', '--바깥근거', '[]'],
     ['전이내보내기', '--결과', path.join(폴더, 'r.json'), '--기회', 'op_0123456789ab', '--본질잣대', path.join(메일폴더, 'e.json'), '--엔터부서', 'LIFE', '--바깥근거', '[]'],
     ['전이내보내기', '--결과', path.join(폴더, 'r.json'), '--기회', 'op_0123456789ab', '--본질잣대', '{}', '--엔터부서', 'LIFE', '--바깥근거', path.join(메일폴더, 'b.json')],
   ]) {
     const r = 돌려(args);
-    assert.equal(r.status, 2, `${args[0]} ${r.stderr}`); assert.match(r.stderr, /PII_DETECTED/); assert.ok(!r.stderr.includes(메일));
+    // GB7: stderr뿐 아니라 stdout에도 이메일 원문이 전혀 없어야 한다
+    assert.equal(r.status, 2, `${args[0]} ${r.stderr}`); assert.match(r.stderr, /PII_DETECTED/); assert.ok(!r.stderr.includes(메일)); assert.ok(!r.stdout.includes(메일), `${args[0]} stdout에 원문`);
   }
 });
 
@@ -1269,11 +1414,15 @@ test('GB14 최종 stdout도 개인정보검사: 출력 값에 이메일이 섞�
   const 원래 = 벤.목록;
   t.after(() => { 벤.목록 = 원래; });
   벤.목록 = () => ({ ...원래(), 측정일: 'owner@example.com' });
+  // GB7: console.log뿐 아니라 process.stdout.write로 나가는 것도 함께 감시한다
   const 찍힘 = []; const 원로그 = console.log; console.log = (...a) => 찍힘.push(a.join(' '));
+  const 원쓰기 = process.stdout.write; const 써짐 = [];
+  process.stdout.write = function (조각, ...나머지) { 써짐.push(String(조각)); return 원쓰기.call(this, 조각, ...나머지); };
   try {
     for (const args of [['목록', '--json'], ['목록']]) await assert.rejects(벤CLI.주(args), (e) => e.코드 === 'PII_DETECTED' && !e.message.includes('owner@example.com'));
-  } finally { console.log = 원로그; }
+  } finally { console.log = 원로그; process.stdout.write = 원쓰기; }
   assert.deepEqual(찍힘, [], '아무것도 찍히지 않았다');
+  assert.ok(!써짐.some((s) => s.includes('owner@example.com')), 'process.stdout.write로도 원문이 나가지 않았다');
 });
 
 test('GB15 · GA11 shortform 완성품총비용(USD) · 총소요분(분) 기록 칸: 시트 → 블라인드풀기 → 숏폼실측요약(정규 9칸 바깥), 완료 과업 누락은 종료 2', (t) => {
@@ -1290,7 +1439,8 @@ test('GB15 · GA11 shortform 완성품총비용(USD) · 총소요분(분) 기록
   assert.equal(풀린.항목.find((h) => h.과업ID === 'sf-cafe-15s').완성품총비용_대안, 2);
   const r = 벤.실험판정({ 시트, 사전등록: x.사전등록, 키: x.키 });
   assert.deepEqual(Object.keys(r.실험), 벤.실험정규칸, '정규 9칸은 그대로');
-  assert.deepEqual(r.숏폼실측요약, { 완성품총비용_실험: 6, 완성품총비용_대안: 6, 총소요분_실험: 60, 총소요분_대안: 90, 기록누락: { 완성품총비용_실험: 0, 완성품총비용_대안: 0, 총소요분_실험: 0, 총소요분_대안: 0 }, 단위: { ...벤.숏폼실측단위 } });
+  // GD15: 단위가 USD/완성품 1편이므로 비용 칸은 합계(6)가 아니라 편당 평균(6 / 3편 = 2)이다. 총소요분은 합계(분).
+  assert.deepEqual(r.숏폼실측요약, { 완성품총비용_실험: 2, 완성품총비용_대안: 2, 총소요분_실험: 60, 총소요분_대안: 90, 완료편수: { 실험: 3, 대안: 3 }, 기록누락: { 완성품총비용_실험: 0, 완성품총비용_대안: 0, 총소요분_실험: 0, 총소요분_대안: 0 }, 단위: { ...벤.숏폼실측단위 } });
   for (const k of 벤.숏폼실측칸) {
     const 빠짐 = 복제(시트); 빠짐.항목[0][k] = null; 무효코드(() => 벤.실험판정({ 시트: 빠짐, 사전등록: x.사전등록, 키: x.키 }), 'INVALID_BENCHMARK');
     const 음수 = 복제(시트); 음수.항목[0][k] = -1; 무효코드(() => 벤.실험판정({ 시트: 음수, 사전등록: x.사전등록, 키: x.키 }), 'INVALID_BENCHMARK');
@@ -1316,7 +1466,7 @@ test('GB16 --키출력 · --출력이 락 · 임시 · 백업 파일명과 겹�
     assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /USAGE/);
     assert.equal(fs.existsSync(A), false); assert.equal(fs.existsSync(`${A}.write.lock`), false);
   }
-  const K = path.join(폴더, 'k.json');
+  const K = path.join(폴더, 'k.blind-key.json');
   const q = 돌려(['초기화', '--축', 'chief', '--출력', `${K}.write.lock`, '--키출력', K]);
   assert.equal(q.status, 2, q.stderr); assert.equal(fs.existsSync(K), false);
   for (const 꼬리 of ['.tmp', '.bak']) assert.equal(돌려(['초기화', '--축', 'chief', '--출력', A, '--키출력', path.join(폴더, `k${꼬리}`)]).status, 2);
@@ -1361,7 +1511,7 @@ test('GB18 기존 일반 파일 아래 경로를 --출력으로 주면 종료 1�
     const p = 돌려(['초기화', '--축', 'chief', '--출력', path.join(파일, 'sub', 'out'), ...덮]);
     assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /INVALID_PATH/);
   }
-  const q = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, 'ok'), '--키출력', path.join(파일, 'k.json')]);
+  const q = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, 'ok'), '--키출력', path.join(파일, 'k.blind-key.json')]);
   assert.equal(q.status, 2, q.stderr);
   assert.equal(fs.existsSync(path.join(폴더, 'ok')), false);
   assert.equal(fs.readFileSync(파일, 'utf8'), 'x');
@@ -1401,7 +1551,7 @@ test('GB19 · GA9 안내 명령 셸 인용: 공백 · & | < > ^ ( ) % ! ; " \' �
   const { x, r } = 통과결과(t);
   const 결과파일 = 쓰(path.join(x.폴더, '채점.json'), r);
   const 근거파일 = path.join(x.폴더, 'shift&v2.json');
-  const e = 돌려(['전이내보내기', '--결과', 결과파일, '--기회', 'op_0123456789ab', '--본질잣대', JSON.stringify(잣대()), '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--키', x.키경로, '--출력', 근거파일]);
+  const e = 돌려(['전이내보내기', '--결과', 결과파일, '--기회', 'op_0123456789ab', '--본질잣대', JSON.stringify(잣대()), '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--키', x.키경로, '--매니페스트', 매니페스트보관(x), '--출력', 근거파일]);
   assert.equal(e.status, 0, e.stderr);
   assert.ok(fs.existsSync(근거파일));
   const 명령줄 = 벤.전이안내명령('op_0123456789ab', path.resolve(근거파일));
@@ -1413,7 +1563,7 @@ test('GB19 · GA9 안내 명령 셸 인용: 공백 · & | < > ^ ( ) % ! ; " \' �
 test('GA6 동시 --덮어쓰기: 같은 --출력을 서로 다른 --키출력으로 덮어쓰면 출력 폴더 락으로 종료 2, 둘째 키 · 락은 남지 않는다', async (t) => {
   const 폴더 = 임시(t);
   const 출력 = path.join(폴더, 'same-out');
-  const k1 = path.join(폴더, 'k1.json'); const k2 = path.join(폴더, 'k2.json');
+  const k1 = path.join(폴더, 'k1.blind-key.json'); const k2 = path.join(폴더, 'k2.blind-key.json');
   const 신호 = path.join(폴더, 'go.signal');
   const 앞 = 비동기돌려(['초기화', '--축', 'chief', '--출력', 출력, '--키출력', k1, '--덮어쓰기'], { SHIFT_BENCH_TEST_HOOK: `신호파일대기:${신호}` });
   let a;
@@ -1439,7 +1589,9 @@ test('GC1 JSON 인자 파일 경로는 앞뒤 공백을 자르지 않는다: \' 
   const 결과파일 = 쓰(path.join(폴더, '채점.json'), r);
   쓰(path.join(폴더, ' 잣대.json'), { ...잣대(), '겉포장만 바꾼 것 아님': false });
   쓰(path.join(폴더, '잣대.json'), 잣대());
-  const 인자 = (잣) => ['전이내보내기', '--결과', 결과파일, '--기회', 'op_0123456789ab', '--본질잣대', 잣, '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--키', x.키경로];
+  const 보관 = 매니페스트보관(x);
+  const 인자 = (잣) => ['전이내보내기', '--결과', 결과파일, '--기회', 'op_0123456789ab', '--본질잣대', 잣, '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--키', x.키경로, '--매니페스트', 보관];
+
   const 상대 = (잣) => spawnSync(process.execPath, [도구, ...인자(잣)], { encoding: 'utf8', cwd: 폴더, env: 기본env() });
   const p = 상대(' 잣대.json');
   assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /본질잣대/);
@@ -1449,14 +1601,14 @@ test('GC1 JSON 인자 파일 경로는 앞뒤 공백을 자르지 않는다: \' 
 });
 
 test('GD1 · GA1 전이내보내기 결과 변조 차단: 결과증명 · 과업결과 재집계 · (--키) 결과서명 HMAC — 해시 그대로 승 1·패 2 → 승 2·패 1은 종료 2', (t) => {
-  const x = 준비(t, 'chief');
+  const x = 준비(t, 'chief', { 기회: 'op_0123456789ab' });
   const 표 = { 'ch-morning-triage': { 결과: '승' }, 'ch-inquiry-draft': { 결과: '패' }, 'ch-research-brief': { 결과: '패' } };
   const 미달 = 벤.실험판정({ 시트: 실험채우기(x.시트, x.키, 표고침('chief', 표)), 사전등록: x.사전등록, 키: x.키 });
   assert.equal(미달.통과, false); assert.equal(미달.요약.수정시간비율 <= 0.5, true, '수정 시간은 통과 · 승률만 미달');
   assert.match(미달.결과증명, /^[0-9a-f]{64}$/); assert.match(미달.결과서명, /^[0-9a-f]{64}$/);
   assert.equal(미달.과업결과.length, 3);
   assert.equal(미달.결과증명, 벤.결과증명계산(미달));
-  const 기본 = { 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'LIFE', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키 };
+  const 기본 = { 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'LIFE', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키, 매니페스트: x.manifest };
   // ① 해시 · 결과증명 그대로 두고 집계만 승 2 · 패 1, 통과 true로 바꿈
   const 변조 = { ...미달, 통과: true, 까닭: [], 실험: { ...미달.실험, 승: 2, 패: 1 } };
   assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 변조 }), (e) => e.종료 === 2 && /결과증명/.test(e.message));
@@ -1472,38 +1624,53 @@ test('GD1 · GA1 전이내보내기 결과 변조 차단: 결과증명 · 과업
   assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 통째, 키: x.키 }), (e) => e.코드 === 'KEY_MISMATCH' && e.종료 === 2 && /결과서명/.test(e.message));
   // 키를 바꿔 끼우는 우회: keyHash · preregHash · assignmentId가 결과와 하나라도 다르면 KEY_MISMATCH
   무효코드(() => 벤.전이내보내기({ ...기본, 결과: { ...통째, preregHash: hex() }, 키: x.키 }), 'KEY_MISMATCH');
-  // 정상 결과는 키와 함께 통과, 다른 실행 키는 거절
+  // 정상 결과는 키 · 원본 manifest와 함께 통과, 다른 실행 키는 거절
   const 정상 = 벤.실험판정({ 시트: 실험채우기(x.시트, x.키, 기본실험표.chief), 사전등록: x.사전등록, 키: x.키 });
   assert.doesNotThrow(() => 벤.전이내보내기({ ...기본, 결과: 정상, 키: x.키 }));
-  const y = 준비(t, 'chief', { 이름: 'other', 시드: 'seed-9' });
+  const y = 준비(t, 'chief', { 이름: 'other', 시드: 'seed-9', 기회: 'op_0123456789ab' });
   무효코드(() => 벤.전이내보내기({ ...기본, 결과: 정상, 키: y.키 }), 'KEY_MISMATCH');
   const 서명없음 = { ...정상 }; delete 서명없음.결과서명;
   무효코드(() => 벤.전이내보내기({ ...기본, 결과: 서명없음, 키: x.키 }), 'KEY_MISMATCH');
-  // CLI: 변조 JSON 종료 2, 정상 + --키 종료 0
+  // CLI: 변조 JSON 종료 2, 정상 + --키 + --매니페스트 종료 0
+  const 보관 = 매니페스트보관(x);
   const 공통 = ['--기회', 'op_0123456789ab', '--본질잣대', JSON.stringify(잣대()), '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }])];
-  assert.equal(돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '변조.json'), 변조), ...공통]).status, 2);
-  assert.equal(돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '통째.json'), 통째), '--키', x.키경로, ...공통]).status, 2);
-  const 키생략 = 돌려(['전이내보내기', '--결과', path.join(x.폴더, '통째.json'), ...공통]);
+  const 공통닻 = [...공통, '--매니페스트', 보관];
+  // GB8: 정상 --키 · --매니페스트를 함께 줘도 KEY_MISSING이 아니라 실제 결과 변조(결과증명 불일치)로 종료 2
+  const 변조CLI = 돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '변조.json'), 변조), '--키', x.키경로, ...공통닻]);
+  assert.equal(변조CLI.status, 2, 변조CLI.stderr); assert.doesNotMatch(변조CLI.stderr, /KEY_MISSING|MANIFEST_MISSING/); assert.match(변조CLI.stderr, /결과증명/);
+  const 통째CLI = 돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '통째.json'), 통째), '--키', x.키경로, ...공통닻]);
+  assert.equal(통째CLI.status, 2, 통째CLI.stderr); assert.match(통째CLI.stderr, /KEY_MISMATCH/); assert.match(통째CLI.stderr, /결과서명/);
+  const 키생략 = 돌려(['전이내보내기', '--결과', path.join(x.폴더, '통째.json'), ...공통닻]);
   assert.equal(키생략.status, 2, 키생략.stderr); assert.match(키생략.stderr, /KEY_MISSING/);
-  const 정상키생략 = 돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '정상0.json'), 벤.실험판정({ 시트: 실험채우기(x.시트, x.키, 기본실험표.chief), 사전등록: x.사전등록, 키: x.키 })), ...공통]);
+  const 정상키생략 = 돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '정상0.json'), 벤.실험판정({ 시트: 실험채우기(x.시트, x.키, 기본실험표.chief), 사전등록: x.사전등록, 키: x.키 })), ...공통닻]);
   assert.equal(정상키생략.status, 2, '정상 결과도 --키 없이는 내보내지 않는다'); assert.match(정상키생략.stderr, /KEY_MISSING/);
-  const ok = 돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '정상.json'), 정상), '--키', x.키경로, ...공통]);
+  const ok = 돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '정상.json'), 정상), '--키', x.키경로, ...공통닻]);
   assert.equal(ok.status, 0, ok.stderr);
   const 규격 = fs.readFileSync(path.join(뿌리, 'docs', '오리진', 'SHIFT_벤치마크_규격.md'), 'utf8');
   assert.match(규격, /결과증명/); assert.match(규격, /과업결과/); assert.match(규격, /HMAC-SHA256/);
-  // GA6: 키 + 결과 통째 교체 — 다른 실행(y)의 키로 채점 · 서명한 결과는 그 키와 서로 맞아 --키만으로는 통과하지만(오프라인 대칭 서명의 경계),
-  //      실험 전 보관한 원본 manifest(x)를 --매니페스트로 대조하면 KEY_MISMATCH(종료 2)
+  // GA6 · GA3 · GD6: 키 + 결과 통째 교체 — 다른 실행(y)의 키로 채점 · 서명한 결과는 그 키와 서로 맞지만,
+  //      --매니페스트는 필수라 생략하면 MANIFEST_MISSING, 실험 전 보관한 원본 manifest(x)와 대조하면 KEY_MISMATCH(종료 2)
   const 교체 = 벤.실험판정({ 시트: 실험채우기(y.시트, y.키, 기본실험표.chief), 사전등록: y.사전등록, 키: y.키 });
-  assert.doesNotThrow(() => 벤.전이내보내기({ ...기본, 결과: 교체, 키: y.키 }), '--매니페스트 없이는 신뢰 경계 밖');
+  무효코드(() => 벤.전이내보내기({ ...기본, 결과: 교체, 키: y.키, 매니페스트: null }), 'MANIFEST_MISSING');
   assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 교체, 키: y.키, 매니페스트: x.manifest }), (e) => e.코드 === 'KEY_MISMATCH' && e.종료 === 2 && /--매니페스트/.test(e.message));
+  // 같은 시드 재실험: 이전(z)에 통과한 결과 + 그 키는 서로 맞고 assignmentId까지 같지만, 이번 실험(x) 원본 manifest의 keyHash · preregHash와 달라 거절
+  const z = 준비(t, 'chief', { 이름: 'same-seed-earlier', 시드: 'seed-1', 기회: 'op_0123456789ab' });
+  assert.equal(z.r.assignmentId, x.r.assignmentId, '같은 시드면 assignmentId가 같다(바꿔치기 위험 조건)');
+  const 이전통과 = 벤.실험판정({ 시트: 실험채우기(z.시트, z.키, 기본실험표.chief), 사전등록: z.사전등록, 키: z.키 });
+  assert.equal(이전통과.통과, true);
+  assert.doesNotThrow(() => 벤.전이내보내기({ ...기본, 결과: 이전통과, 키: z.키, 매니페스트: z.manifest }), '이전 실험 자신의 manifest와는 맞는다');
+  assert.throws(() => 벤.전이내보내기({ ...기본, 결과: 이전통과, 키: z.키, 매니페스트: x.manifest }), (e) => e.코드 === 'KEY_MISMATCH' && /--매니페스트 (keyHash|preregHash)/.test(e.message));
   assert.doesNotThrow(() => 벤.전이내보내기({ ...기본, 결과: 정상, 키: x.키, 매니페스트: x.manifest }), '원본 manifest와 맞는 정상 결과');
   for (const k of ['keyHash', 'preregHash', 'assignmentId']) 무효코드(() => 벤.전이내보내기({ ...기본, 결과: 정상, 키: x.키, 매니페스트: { ...x.manifest, [k]: hex() } }), 'KEY_MISMATCH');
   무효코드(() => 벤.전이내보내기({ ...기본, 결과: 정상, 키: x.키, 매니페스트: { ...x.manifest, 종류: '사전등록' } }), 'KEY_MISMATCH');
-  const 보관 = 쓰(path.join(x.폴더, 'manifest-보관.json'), x.manifest);
   const 교체경로 = 쓰(path.join(x.폴더, '교체.json'), 교체);
-  const 교체CLI = 돌려(['전이내보내기', '--결과', 교체경로, '--키', y.키경로, '--매니페스트', 보관, ...공통]);
+  const 교체CLI = 돌려(['전이내보내기', '--결과', 교체경로, '--키', y.키경로, ...공통닻]);
   assert.equal(교체CLI.status, 2, 교체CLI.stderr); assert.match(교체CLI.stderr, /KEY_MISMATCH/);
-  const 닻ok = 돌려(['전이내보내기', '--결과', path.join(x.폴더, '정상.json'), '--키', x.키경로, '--매니페스트', 보관, ...공통]);
+  const 이전CLI = 돌려(['전이내보내기', '--결과', 쓰(path.join(x.폴더, '이전통과.json'), 이전통과), '--키', z.키경로, ...공통닻]);
+  assert.equal(이전CLI.status, 2, 이전CLI.stderr); assert.match(이전CLI.stderr, /KEY_MISMATCH/);
+  const 닻없음CLI = 돌려(['전이내보내기', '--결과', 교체경로, '--키', y.키경로, ...공통]);
+  assert.equal(닻없음CLI.status, 2, 닻없음CLI.stderr); assert.match(닻없음CLI.stderr, /MANIFEST_MISSING/);
+  const 닻ok = 돌려(['전이내보내기', '--결과', path.join(x.폴더, '정상.json'), '--키', x.키경로, ...공통닻]);
   assert.equal(닻ok.status, 0, 닻ok.stderr);
   assert.match(규격, /--매니페스트 <manifest\.json>/); assert.match(규격, /오프라인 신뢰 경계/);
 });
@@ -1513,9 +1680,14 @@ test('GD2 물리 분리는 실경로로 비교: 별칭(심볼릭 링크 · 접�
   const 진짜 = path.join(폴더, 'real'); fs.mkdirSync(path.join(진짜, 'out'), { recursive: true });
   const 별칭 = path.join(폴더, 'alias');
   try { fs.symlinkSync(진짜, 별칭, 'junction'); } catch (e) { t.skip(`별칭을 만들 수 없다(${e.code})`); return; }
-  assert.equal(벤.실경로정규화(path.join(별칭, 'out', 'none', 'k.json')), 벤.실경로정규화(path.join(진짜, 'out', 'none', 'k.json')), '없는 꼬리는 실경로 조상에 이어 붙인다');
-  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(진짜, 'out'), 키출력: path.join(별칭, 'out', 'k.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && /물리 분리/.test(e.message));
-  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(별칭, 'out'), 키출력: path.join(진짜, 'k.json') }), (e) => e.종료 === 2);
+  assert.equal(벤.실경로정규화(path.join(별칭, 'out', 'none', 'k.blind-key.json')), 벤.실경로정규화(path.join(진짜, 'out', 'none', 'k.blind-key.json')), '없는 꼬리는 실경로 조상에 이어 붙인다');
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(진짜, 'out'), 키출력: path.join(별칭, 'out', 'k.blind-key.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && /물리 분리/.test(e.message));
+  // GC7: 출력이 별칭(접합점) 아래일 때 두 경우를 나눠 코드를 본다.
+  //   ① 키가 실경로로는 출력 폴더 「안」(진짜/out/k.json) → 물리 분리 위반(INVALID_BENCHMARK)
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(별칭, 'out'), 키출력: path.join(진짜, 'out', 'k.blind-key.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /물리 분리/.test(e.message));
+  //   ② 키가 출력 폴더의 형제(진짜/k.json)면 물리 분리는 지키지만 출력 경로 구간에 접합점이 있어 SYMLINK_REJECTED
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(별칭, 'out'), 키출력: path.join(진짜, 'k.blind-key.json') }), (e) => e.코드 === 'SYMLINK_REJECTED' && e.종료 === 2);
+  assert.equal(fs.existsSync(path.join(진짜, 'k.blind-key.json')), false);
   assert.deepEqual(fs.readdirSync(path.join(진짜, 'out')), []);
   if (process.platform === 'win32') assert.equal(벤.실경로정규화(폴더.toUpperCase()), 벤.실경로정규화(폴더), 'Windows는 대소문자 무시');
 });
@@ -1550,12 +1722,29 @@ test('GD2 물리 분리(Windows 실제 8.3 단축 경로): 8.3 별칭과 긴 실
   }
   t.diagnostic(`실제 8.3 단축 경로: ${짧은} ← ${긴}`);
   assert.match(짧은, /~\d/, '경로에 실제 8.3 단축 성분이 포함된다');
-  assert.equal(벤.실경로정규화(path.join(짧은, 'out', 'none', 'k.json')), 벤.실경로정규화(path.join(긴, 'out', 'none', 'k.json')), '8.3 경로도 긴 실경로로 풀린다');
-  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(긴, 'out'), 키출력: path.join(짧은, 'out', 'k.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && /물리 분리/.test(e.message));
+  assert.equal(벤.실경로정규화(path.join(짧은, 'out', 'none', 'k.blind-key.json')), 벤.실경로정규화(path.join(긴, 'out', 'none', 'k.blind-key.json')), '8.3 경로도 긴 실경로로 풀린다');
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(긴, 'out'), 키출력: path.join(짧은, 'out', 'k.blind-key.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && /물리 분리/.test(e.message));
   // GA3: 역방향 — 출력은 8.3 별칭, 키출력은 긴 경로의 같은 out 폴더 안(형제 경로가 아니다)
-  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(짧은, 'out'), 키출력: path.join(긴, 'out', 'k.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /물리 분리/.test(e.message));
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: path.join(짧은, 'out'), 키출력: path.join(긴, 'out', 'k.blind-key.json') }), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /물리 분리/.test(e.message));
   if (실폴더생성) assert.deepEqual(fs.readdirSync(path.join(긴, 'out')), []);
   else assert.equal(fs.existsSync(긴), false, '물리 분리 거절 전에 디스크에 아무 폴더도 만들지 않는다');
+  // GA12: 출력 폴더 자체의 이름이 8.3 별칭인 경우 — --출력 <긴 이름 폴더> · --키출력 <그 폴더의 8.3 이름>/k.json(과 역방향)도 물리 분리 위반
+  let 긴출력 = null, 짧은출력 = null;
+  if (실폴더생성) {
+    긴출력 = path.join(path.dirname(긴), 'shift-bench-long-output-folder');
+    fs.mkdirSync(긴출력);
+    const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${긴출력}") do @echo %~sI"`], { encoding: 'utf8', windowsVerbatimArguments: true });
+    const s = (r.stdout || '').trim();
+    if (!r.error && r.status === 0 && path.basename(s).includes('~') && path.basename(s).toLowerCase() !== path.basename(긴출력).toLowerCase()) 짧은출력 = s;
+  } else { 긴출력 = 'C:\\Program Files'; 짧은출력 = 'C:\\PROGRA~1'; }
+  assert.ok(짧은출력, '출력 폴더 자체의 8.3 별칭을 얻는다');
+  t.diagnostic(`출력 폴더 자체 8.3: ${짧은출력} ← ${긴출력}`);
+  assert.match(path.basename(짧은출력), /~\d/,'출력 폴더의 마지막 성분 자체가 8.3 단축 이름이다');
+  for (const [출력, 키출력] of [[긴출력, path.join(짧은출력, '__shift_bench_k.blind-key.json')], [짧은출력, path.join(긴출력, '__shift_bench_k.blind-key.json')], [짧은출력, path.join(긴출력, 'sub', '__shift_bench_k.blind-key.json')]]) {
+    assert.throws(() => 벤.초기화({ 축: 'chief', 출력, 키출력 }), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /물리 분리/.test(e.message), `${출력} ↔ ${키출력}`);
+  }
+  if (실폴더생성) assert.deepEqual(fs.readdirSync(긴출력), [], '거절 전에 출력 폴더에 아무것도 만들지 않는다');
+  else assert.equal(fs.existsSync(path.join(긴출력, '__shift_bench_k.blind-key.json')), false);
 });
 
 test('GD3 · GA2 조건순열: 시드는 추상 라틴 기호만 정하고 기호 ↔ 조건 대응은 봉인 시점 crypto 셔플(blind-key에만) — 같은 시드라도 슬롯 조건을 역산할 수 없다', (t) => {
@@ -1614,7 +1803,8 @@ test('GD7 · GD8 · GA5 모티프0단계판정: 같은 (참가자, 과업)의 �
   const 복 = 모티프입력(); const q = 복.참가자[0].과업[0].쌍대.find((v) => v.짝[0] === 'c4b_motif' && v.짝[1] === 'c2_self3');
   복.참가자[0].과업[0].쌍대.push({ 짝: [q.짝[1], q.짝[0]], 승: q.승 });
   assert.throws(() => 벤.모티프0단계판정(복), (e) => e.코드 === 'INVALID_BENCHMARK' && /중복/.test(e.message));
-  const 다른과업 = 모티프입력(); 다른과업.참가자[0].과업[5].쌍대.push({ 짝: ['c4b_motif', 'c2_self3'], 승: 'c4b_motif' });
+  const 다른과업 = 모티프입력();
+  assert.ok(다른과업.참가자[0].과업.every((v) => v.쌍대.some((x) => x.짝[0] === 'c4b_motif' && x.짝[1] === 'c2_self3')), '슬롯마다 같은 쌍이 하나씩 있다');
   assert.equal(벤.모티프0단계판정(다른과업).통과, true, '다른 과업의 같은 쌍은 중복이 아니다');
   // GD8: 첫 5명(또는 전원)의 1번 · 7번 슬롯 수정 조건 맞바꿈 — 인당 합계 · 위치별 빈도는 그대로지만 0..4 블록에 같은 조건이 두 번
   for (const 몇명 of [5, 10]) {
@@ -1757,7 +1947,7 @@ test('GF-E1 전이내보내기 전체 입력 PII: 결과 · 키 · 매니페스�
   const { x, r } = 통과결과(t);
   const 목록 = [{ url: 'https://bakery.example.com/review' }];
   const 기본 = { 결과: r, 기회: 'op_0123456789ab', 본질잣대: 잣대(), 엔터부서: 'contents', 바깥근거: { 바깥손님근거: 목록 }, 키: x.키, 매니페스트: x.manifest };
-  assert.deepEqual(Object.keys(벤.전이내보내기(기본)), ['실험', '본질잣대', '엔터첫손님부서', '바깥손님근거'], '래퍼 객체 정상 통과');
+  assert.deepEqual(Object.keys(벤.전이내보내기(기본)), ['기회', '실험', '본질잣대', '엔터첫손님부서', '바깥손님근거'], '래퍼 객체 정상 통과');
   assert.throws(() => 벤.전이내보내기({ ...기본, 바깥근거: { 바깥손님근거: 목록, 담당자: '김담당' } }), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /허용하지 않은 칸/.test(e.message));
   무효코드(() => 벤.전이내보내기({ ...기본, 바깥근거: { 바깥손님근거: 목록, 메모: '연락 owner@example.com' } }), 'PII_DETECTED');
   무효코드(() => 벤.전이내보내기({ ...기본, 바깥근거: { 바깥손님근거: 목록, 담당자: '010-1234-5678' } }), 'PII_DETECTED');
@@ -1853,11 +2043,630 @@ test('GF-C2 빈 문자열 깃발값(--키 "" · --매니페스트 "" · --출력
     ['채점', '--종류', '실험', '--입력', x.출력, '--키', ''],
     ['채점', '--종류', '실험', '--입력', x.출력, '--출력', ''],
     ['초기화', '--축', 'chief', '--출력', path.join(x.폴더, 'new'), '--키출력', ''],
-    ['전이내보내기', '--결과', 'r.json', '--기회', 'op_0123456789ab', '--본질잣대', '{}', '--엔터부서', 'CONTENTS', '--바깥근거', '[]', '--키', 'k.json', '--매니페스트', ''],
+    ['전이내보내기', '--결과', 'r.json', '--기회', 'op_0123456789ab', '--본질잣대', '{}', '--엔터부서', 'CONTENTS', '--바깥근거', '[]', '--키', 'k.blind-key.json', '--매니페스트', ''],
   ]) {
     const p = 돌려(args);
     assert.equal(p.status, 2, `${args.join(' ')} → ${p.stderr}`); assert.match(p.stderr, /USAGE/); assert.match(p.stderr, /빈 값/);
   }
   assert.equal(fs.existsSync(path.join(x.폴더, 'new')), false);
   assert.throws(() => 벤CLI.깃발풀기(['--키', ''], ['--키'], []), (e) => e.코드 === 'USAGE');
+});
+
+/* ══ 11. GPT Sol 지적 32건(golden-task-benchmark-a) 회귀 ═══ */
+
+const 기회A = 'op_0123456789ab';
+const 기회B = 'op_ba9876543210';
+const 전이기본 = (x, r, 덧 = {}) => ({ 결과: r, 기회: 기회A, 본질잣대: 잣대(), 엔터부서: 'LIFE', 바깥근거: [{ url: 'https://bakery.example.com/review' }], 키: x.키, 매니페스트: x.manifest, ...덧 });
+
+test('GA2 · GD7 기회 바인딩: 초기화 --기회가 사전등록 · manifest · 시트 · 결과(결과증명 · 결과서명)에 실리고, 기회 A의 결과 · 키 · 매니페스트로 기회 B 전이 근거를 낼 수 없다', (t) => {
+  const 폴더 = 임시(t);
+  // CLI 초기화 --기회: 형식 검사 · motif0 거절
+  for (const 나쁜 of ['op_xyz', 'op_0123456789AB', 'op_0123456789abc', '0123456789ab']) {
+    const p = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, `bad-${나쁜}`), '--기회', 나쁜]);
+    assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /USAGE/); assert.equal(fs.existsSync(path.join(폴더, `bad-${나쁜}`)), false);
+  }
+  const m0 = 돌려(['초기화', '--축', 'motif0', '--출력', path.join(폴더, 'm0'), '--기회', 기회A]);
+  assert.equal(m0.status, 2, m0.stderr); assert.match(m0.stderr, /USAGE/);
+  const ok = 돌려(['초기화', '--축', 'shortform', '--출력', path.join(폴더, 'sf'), '--기회', 기회A, '--json']);
+  assert.equal(ok.status, 0, ok.stderr); assert.equal(JSON.parse(ok.stdout).기회, 기회A);
+  const 출력 = path.join(폴더, 'sf');
+  assert.equal(읽(path.join(출력, '사전등록.json')).기회, 기회A);
+  assert.equal(읽(path.join(출력, 'manifest.json')).기회, 기회A);
+  assert.equal(읽(path.join(출력, 'eval-sheet.json')).기회, 기회A);
+  // 결과에 기회가 실리고 결과증명 · 결과서명이 기회를 덮는다
+  const { x, r } = 통과결과(t, 기회A);
+  assert.equal(r.기회, 기회A);
+  assert.notEqual(벤.결과증명계산({ ...r, 기회: 기회B }), r.결과증명, '기회를 바꾸면 결과증명이 달라진다');
+  assert.doesNotThrow(() => 벤.전이내보내기(전이기본(x, r)));
+  // 기회 A 결과 · 키 · 매니페스트를 그대로 두고 --기회 B로 내보내기 → KEY_MISMATCH
+  assert.throws(() => 벤.전이내보내기(전이기본(x, r, { 기회: 기회B })), (e) => e.코드 === 'KEY_MISMATCH' && /바인딩된 기회와 다르다/.test(e.message));
+  // 결과의 기회만 B로 고치면 결과증명이 깨지고, 결과증명까지 다시 계산하면 결과서명(HMAC)이 깨진다
+  assert.throws(() => 벤.전이내보내기(전이기본(x, { ...r, 기회: 기회B }, { 기회: 기회B })), (e) => e.종료 === 2 && /결과증명/.test(e.message));
+  const 재증명 = { ...r, 기회: 기회B }; 재증명.결과증명 = 벤.결과증명계산(재증명);
+  assert.throws(() => 벤.전이내보내기(전이기본(x, 재증명, { 기회: 기회B, 매니페스트: { ...x.manifest, 기회: 기회B } })), (e) => e.코드 === 'KEY_MISMATCH' && /결과서명/.test(e.message));
+  // 매니페스트 기회만 다르면 거절
+  무효코드(() => 벤.전이내보내기(전이기본(x, r, { 매니페스트: { ...x.manifest, 기회: 기회B } })), 'KEY_MISMATCH');
+  // 기회 없이 초기화한 실험 결과는 전이 근거로 내보내지 않는다
+  const 무기회 = 준비(t, 'shortform', { 이름: 'no-op' });
+  const 무결과 = 벤.실험판정({ 시트: 실험채우기(무기회.시트, 무기회.키, 기본실험표.shortform), 사전등록: 무기회.사전등록, 키: 무기회.키 });
+  assert.equal(무결과.기회, null);
+  assert.throws(() => 벤.전이내보내기(전이기본(무기회, 무결과)), (e) => e.코드 === 'KEY_MISMATCH' && /바인딩된 기회가 없다/.test(e.message));
+  // 봉인검증: 시트 · manifest의 기회 칸 변조는 거절
+  const 채움 = 실험채우기(x.시트, x.키, 기본실험표.shortform);
+  무효코드(() => 벤.실험판정({ 시트: { ...채움, 기회: 기회B }, 사전등록: x.사전등록, 키: x.키 }), 'PREREG_MISMATCH');
+  const 기회뺌 = { ...채움 }; delete 기회뺌.기회;
+  무효코드(() => 벤.실험판정({ 시트: 기회뺌, 사전등록: x.사전등록, 키: x.키 }), 'PREREG_MISMATCH');
+  무효코드(() => 벤.실험판정({ 시트: 채움, 사전등록: x.사전등록, 키: x.키, manifest: { ...x.manifest, 기회: 기회B } }), 'KEY_MISMATCH');
+  // CLI 끝까지: 기회 A 실험을 --기회 B로 내보내면 종료 2
+  const 결과파일 = 쓰(path.join(x.폴더, 'r.json'), r); const 보관 = 매니페스트보관(x);
+  const 인자 = (기회) => ['전이내보내기', '--결과', 결과파일, '--기회', 기회, '--본질잣대', JSON.stringify(잣대()), '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--키', x.키경로, '--매니페스트', 보관];
+  assert.equal(돌려(인자(기회A)).status, 0);
+  const 다른 = 돌려(인자(기회B));
+  assert.equal(다른.status, 2, 다른.stderr); assert.match(다른.stderr, /KEY_MISMATCH/);
+  const 규격 = fs.readFileSync(path.join(뿌리, 'docs', '오리진', 'SHIFT_벤치마크_규격.md'), 'utf8');
+  assert.match(규격, /초기화 --축 shortform --출력 "\$W\/sf" --기회 op_0123456789ab/);
+});
+
+test('GC2 · GC3 매니페스트: --매니페스트 · 폴더 manifest.json 내용이 null · 비객체면 생략이 아니라 종료 2, 파일 직접 채점도 인접 manifest.json을 대조한다', (t) => {
+  const { x, r } = 통과결과(t);
+  const 결과파일 = 쓰(path.join(x.폴더, 'r.json'), r);
+  const 인자 = (닻) => ['전이내보내기', '--결과', 결과파일, '--기회', 기회A, '--본질잣대', JSON.stringify(잣대()), '--엔터부서', 'LIFE', '--바깥근거', JSON.stringify([{ url: 'https://bakery.example.com/review' }]), '--키', x.키경로, '--매니페스트', 닻];
+  for (const [이름, 글] of [['null', 'null'], ['arr', '[]'], ['str', '"manifest"'], ['num', '0']]) {
+    const 닻 = path.join(x.폴더, `닻-${이름}.json`); fs.writeFileSync(닻, 글);
+    const p = 돌려(인자(닻));
+    assert.equal(p.status, 2, `${이름}: ${p.stderr}`); assert.match(p.stderr, /INVALID_BENCHMARK/); assert.match(p.stderr, /객체가 아니다/);
+  }
+  // 폴더 채점: manifest.json이 있는데 null이면 생략으로 보지 않는다
+  쓰(path.join(x.출력, 'eval-sheet.json'), 실험채우기(x.시트, x.키, 기본실험표.shortform));
+  assert.equal(돌려(['채점', '--종류', '실험', '--입력', x.출력]).status, 0);
+  const 원 = fs.readFileSync(path.join(x.출력, 'manifest.json'));
+  for (const 글 of ['null', '[]', 'false']) {
+    fs.writeFileSync(path.join(x.출력, 'manifest.json'), 글);
+    const p = 돌려(['채점', '--종류', '실험', '--입력', x.출력]);
+    assert.equal(p.status, 2, `${글}: ${p.stderr}`); assert.match(p.stderr, /manifest\.json 내용이 객체가 아니다/);
+  }
+  fs.writeFileSync(path.join(x.출력, 'manifest.json'), 원);
+  // GC3: 파일 직접 지정 — 같은 폴더의 manifest.json도 봉인 대조(assignmentId · keyHash · preregHash · 기회)
+  const 시트파일 = 쓰(path.join(x.출력, '시트사본.json'), 실험채우기(x.시트, x.키, 기본실험표.shortform));
+  assert.equal(돌려(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로]).status, 0);
+  for (const k of ['keyHash', 'preregHash', 'assignmentId']) {
+    쓰(path.join(x.출력, 'manifest.json'), { ...x.manifest, [k]: hex() });
+    const p = 돌려(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로]);
+    assert.equal(p.status, 2, `${k}: ${p.stderr}`); assert.match(p.stderr, /KEY_MISMATCH/);
+  }
+  쓰(path.join(x.출력, 'manifest.json'), { ...x.manifest, 기회: 기회B });
+  assert.equal(돌려(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로]).status, 2);
+  fs.writeFileSync(path.join(x.출력, 'manifest.json'), 'null');
+  assert.equal(돌려(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로]).status, 2, '인접 manifest.json null도 거절');
+  fs.writeFileSync(path.join(x.출력, 'manifest.json'), 원);
+});
+
+test('GC4 인접 사전등록.json이 있으면 값이 false · null · 배열이어도 건너뛰지 않고 PREREG_MISMATCH(종료 2)', (t) => {
+  const x = 준비(t, 'chief');
+  const 따로 = fs.mkdtempSync(path.join(x.폴더, 'gc4-'));
+  const 시트파일 = 쓰(path.join(따로, 'sheet.json'), 실험채우기(x.시트, x.키, 기본실험표.chief));
+  // 인접이 없으면 사전등록 없음 → PREREG_MISMATCH, 정상 인접이면 통과
+  assert.match(돌려(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로]).stderr, /PREREG_MISMATCH/);
+  쓰(path.join(따로, '사전등록.json'), x.사전등록);
+  assert.equal(돌려(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로]).status, 0);
+  for (const 글 of ['false', 'null', '0', '""', '[]']) {
+    fs.writeFileSync(path.join(따로, '사전등록.json'), 글);
+    const p = 돌려(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로]);
+    assert.equal(p.status, 2, `${글}: ${p.stderr}`); assert.match(p.stderr, /PREREG_MISMATCH/); assert.match(p.stderr, /인접 사전등록\.json 내용이 객체가 아니다/);
+    // 내장 사전등록이 정상이어도 인접 파일이 falsy면 대조를 건너뛰지 않는다
+    const 내장 = 쓰(path.join(따로, 'embedded.json'), { ...실험채우기(x.시트, x.키, 기본실험표.chief), 사전등록: x.사전등록 });
+    const q = 돌려(['채점', '--종류', '실험', '--입력', 내장, '--키', x.키경로]);
+    assert.equal(q.status, 2, `${글} 내장: ${q.stderr}`); assert.match(q.stderr, /PREREG_MISMATCH/);
+  }
+});
+
+test('GC5 --출력이 입력 파일(--입력 · 폴더 안 eval-sheet · 사전등록 · manifest · --키 · --결과 · --매니페스트 · --본질잣대 · --바깥근거)과 같거나 겹치면 쓰기 전에 종료 2', (t) => {
+  const { x, r } = 통과결과(t);
+  쓰(path.join(x.출력, 'eval-sheet.json'), 실험채우기(x.시트, x.키, 기본실험표.shortform));
+  const 감시 = ['eval-sheet.json', '사전등록.json', 'manifest.json'].map((f) => path.join(x.출력, f)).concat(x.키경로);
+  const 전 = 감시.map(파일해시);
+  const 겹침 = (args, 이름) => { const p = 돌려(args); assert.equal(p.status, 2, `${이름}: ${p.stderr}`); assert.match(p.stderr, /USAGE/); assert.match(p.stderr, /겹친다/); };
+  for (const 대상 of [...감시, x.출력]) 겹침(['채점', '--종류', '실험', '--입력', x.출력, '--출력', 대상, '--덮어쓰기'], `폴더 채점 → ${path.basename(대상)}`);
+  // 대소문자 · 상대 경로가 달라도 실경로로 같은 파일이면 겹침
+  if (process.platform === 'win32') 겹침(['채점', '--종류', '실험', '--입력', x.출력, '--출력', x.키경로.toUpperCase(), '--덮어쓰기'], '대소문자 다른 키 경로');
+  // 파일 채점: --입력 자체 · 인접 사전등록 · 인접 manifest · --키
+  const 시트파일 = path.join(x.출력, 'eval-sheet.json');
+  for (const 대상 of [시트파일, path.join(x.출력, '사전등록.json'), path.join(x.출력, 'manifest.json'), x.키경로]) 겹침(['채점', '--종류', '실험', '--입력', 시트파일, '--키', x.키경로, '--출력', 대상, '--덮어쓰기'], `파일 채점 → ${path.basename(대상)}`);
+  // 재현 채점: --출력 = --입력
+  const 재현 = 쓰(path.join(x.폴더, '재현.json'), 재현기본());
+  겹침(['채점', '--종류', '재현', '--입력', 재현, '--출력', 재현, '--덮어쓰기'], '재현 --입력');
+  assert.deepEqual(감시.map(파일해시), 전, '입력 파일은 그대로다');
+  // 전이내보내기: --결과 · --키 · --매니페스트 · --본질잣대 · --바깥근거 파일
+  const 결과파일 = 쓰(path.join(x.폴더, 'r.json'), r); const 보관 = 매니페스트보관(x);
+  const 잣대파일 = 쓰(path.join(x.폴더, 'e.json'), 잣대()); const 바깥파일 = 쓰(path.join(x.폴더, 'b.json'), [{ url: 'https://bakery.example.com/review' }]);
+  const 전이 = (출력) => ['전이내보내기', '--결과', 결과파일, '--기회', 기회A, '--본질잣대', 잣대파일, '--엔터부서', 'LIFE', '--바깥근거', 바깥파일, '--키', x.키경로, '--매니페스트', 보관, '--출력', 출력, '--덮어쓰기'];
+  const 전이전 = [결과파일, x.키경로, 보관, 잣대파일, 바깥파일].map(파일해시);
+  for (const 대상 of [결과파일, x.키경로, 보관, 잣대파일, 바깥파일]) 겹침(전이(대상), `전이 → ${path.basename(대상)}`);
+  assert.deepEqual([결과파일, x.키경로, 보관, 잣대파일, 바깥파일].map(파일해시), 전이전);
+  // 겹치지 않는 출력은 정상
+  assert.equal(돌려(['채점', '--종류', '실험', '--입력', x.출력, '--출력', path.join(x.출력, '결과.json')]).status, 0, '폴더 안 새 결과 파일은 입력과 겹치지 않는다');
+  assert.equal(돌려(전이(path.join(x.폴더, 'transition.json'))).status, 0);
+  // GB5: --결과 · --키 · --매니페스트는 언제나 파일 경로다 — 상대 파일 이름이 {} · [] 처럼 JSON 글로 보여도 겹침 검사에서 빠지지 않는다
+  const 괄호폴더 = path.join(x.폴더, 'brace'); fs.mkdirSync(괄호폴더);
+  for (const [이름, 칸] of [['{}', '--결과'], ['[]', '--키'], ['{m}', '--매니페스트']]) {
+    const 대상 = path.join(괄호폴더, 이름);
+    fs.copyFileSync(칸 === '--결과' ? 결과파일 : 칸 === '--키' ? x.키경로 : 보관, 대상);
+    const 전해시 = 파일해시(대상);
+    const 인자 = { '--결과': 결과파일, '--키': x.키경로, '--매니페스트': 보관, [칸]: 이름 };
+    const p = spawnSync(process.execPath, [도구, '전이내보내기', '--결과', 인자['--결과'], '--기회', 기회A, '--본질잣대', 잣대파일, '--엔터부서', 'LIFE', '--바깥근거', 바깥파일, '--키', 인자['--키'], '--매니페스트', 인자['--매니페스트'], '--출력', 이름, '--덮어쓰기'], { encoding: 'utf8', cwd: 괄호폴더, env: 기본env() });
+    assert.equal(p.status, 2, `${칸} ${이름}: ${p.stderr}`); assert.match(p.stderr, /USAGE/); assert.match(p.stderr, /겹친다/);
+    assert.equal(파일해시(대상), 전해시, `${칸} 파일 ${이름}을 덮지 않는다`);
+  }
+});
+
+test('GC6 --출력 res-<64자 hex>.json: 최종 출력 검사를 쓰기 전에 끝내고 출력 경로 칸은 경로 전용 검사 — 오탐 없이 쓰고, PII가 섞인 결과는 파일을 만들지 않는다', async (t) => {
+  const x = 준비(t, 'chief');
+  쓰(path.join(x.출력, 'eval-sheet.json'), 실험채우기(x.시트, x.키, 기본실험표.chief));
+  for (const json of [true, false]) {
+    const 결과 = path.join(x.폴더, `res-${hex()}.json`);
+    const p = 돌려(['채점', '--종류', '실험', '--입력', x.출력, '--출력', 결과, ...(json ? ['--json'] : [])]);
+    assert.equal(p.status, 0, p.stderr);
+    assert.ok(fs.existsSync(결과)); assert.equal(읽(결과).통과, true);
+    assert.ok(p.stdout.includes(path.basename(결과)), '출력 경로를 그대로 보인다');
+  }
+  // 경로에 비밀 꼴 32자 혼합 토큰이 있으면 여전히 거절(경로 전용 검사)
+  const 나쁜 = path.join(x.폴더, `res-${'A1'.repeat(20)}.json`);
+  const q = 돌려(['채점', '--종류', '실험', '--입력', x.출력, '--출력', 나쁜]);
+  assert.equal(q.status, 2); assert.match(q.stderr, /SECRET_DETECTED/); assert.equal(fs.existsSync(나쁜), false);
+  // 결과 값에 PII가 섞이면 파일을 쓰기 전에 거절한다(부분 쓰기 없음)
+  const 원래 = 벤.실험판정;
+  t.after(() => { 벤.실험판정 = 원래; });
+  벤.실험판정 = (입) => ({ ...원래(입), 메모: '담당 owner@example.com' });
+  const 결과2 = path.join(x.폴더, `res-${hex()}.json`);
+  const 원로그 = console.log; const 찍힘 = []; console.log = (...a) => 찍힘.push(a.join(' '));
+  try { await assert.rejects(벤CLI.주(['채점', '--종류', '실험', '--입력', x.출력, '--출력', 결과2, '--json']), (e) => e.코드 === 'PII_DETECTED'); } finally { console.log = 원로그; }
+  assert.equal(fs.existsSync(결과2), false, '검사 실패면 파일을 만들지 않는다');
+  assert.deepEqual(찍힘, []);
+  assert.ok(!fs.readdirSync(x.폴더).some((f) => /\.write\.lock$/.test(f)));
+});
+
+test('GD2 Windows 비밀 파일 ACL: blind-key(본 파일 · 덮어쓰기 임시 · 백업 경유)는 상속을 끊고 현재 사용자만 전체 제어, icacls 실패면 파일을 지우고 종료 2', { skip: process.platform !== 'win32' && 'Windows 전용(ACL)' }, (t) => {
+  const 폴더 = 임시(t);
+  const acl = (p) => spawnSync('icacls', [p], { encoding: 'utf8' }).stdout;
+  const x = 준비(t, 'chief', { 폴더, 이름: 'acl' });
+  const 나 = 현재계정();
+  const 볼 = (p) => {
+    const 글 = acl(p);
+    const 줄 = 글.split(/\r?\n/).map((l) => l.replace(p, '').trim()).filter((l) => /:\(/.test(l));
+    assert.ok(줄.length >= 1, 글);
+    assert.ok(!줄.some((l) => /\(I\)/.test(l)), `상속 ACE가 남았다: ${글}`);
+    assert.equal(줄.length, 1, `현재 사용자 한 줄만 있어야 한다: ${글}`);
+    assert.match(줄[0], /\(F\)/);
+    // GA10: USERNAME 부분 문자열이 아니라 System32 whoami /user가 준 정확한 계정(도메인\사용자) 또는 SID와 ACE 주체가 같아야 한다
+    const 주체 = 줄[0].slice(0, 줄[0].lastIndexOf(':(')).toLowerCase();
+    assert.ok([나.계정, 나.sid, `*${나.sid}`].map((v) => v.toLowerCase()).includes(주체), `ACE 주체(${주체})가 현재 계정(${나.계정}) · SID(${나.sid})가 아니다: ${글}`);
+  };
+  const 격리없음 = (dir) => assert.ok(!fs.readdirSync(dir).some((f) => f.startsWith('.synk-key-stage-')), `빈 격리 폴더가 남았다: ${fs.readdirSync(dir).join(', ')}`);
+  볼(x.키경로);
+  격리없음(폴더);
+  // 평가자 폴더 파일은 기본 상속 권한 그대로
+  assert.match(acl(path.join(x.출력, 'eval-sheet.json')), /\(I\)/);
+  // --덮어쓰기(격리 폴더 임시본 · 백업본 → rename)도 잠긴 ACL을 유지한다
+  벤.초기화({ 축: 'chief', 출력: x.출력, 시드: 'seed-2', 덮어쓰기: true });
+  볼(x.키경로);
+  격리없음(폴더);
+  // icacls 실패 주입: 키를 지우고 WRITE_FAILED, 평가자 폴더 · 락 · 빈 격리 폴더도 남기지 않는다
+  const 전 = 벤.시험용권한명령바꾸기('shift-bench-no-such-icacls');
+  try {
+    const 출력 = path.join(폴더, 'acl-fail');
+    assert.throws(() => 벤.초기화({ 축: 'chief', 출력 }), (e) => e.코드 === 'WRITE_FAILED' && e.종료 === 2 && /권한/.test(e.message));
+    assert.equal(fs.existsSync(`${출력}.blind-key.json`), false);
+    assert.equal(fs.existsSync(출력), false);
+    assert.ok(!fs.readdirSync(폴더).some((f) => /\.(write\.lock|tmp|bak)$/.test(f)));
+    격리없음(폴더);
+    // GA10: --덮어쓰기 중 icacls 실패 — 기존 본 파일(키 · 평가자 폴더 3파일)은 한 바이트도 바뀌지 않고 임시 · 백업 · 락 · 격리 폴더가 남지 않는다
+    const 덮을것 = [x.키경로, ...['사전등록.json', 'manifest.json', 'eval-sheet.json'].map((f) => path.join(x.출력, f))];
+    const 전해시 = 덮을것.map(파일해시);
+    assert.throws(() => 벤.초기화({ 축: 'chief', 출력: x.출력, 시드: 'seed-3', 덮어쓰기: true }), (e) => e.코드 === 'WRITE_FAILED' && e.종료 === 2 && /권한/.test(e.message));
+    assert.deepEqual(덮을것.map(파일해시), 전해시, '덮어쓰기 icacls 실패 뒤 기존 4파일 SHA-256 불변');
+    assert.deepEqual(fs.readdirSync(x.출력).sort(), ['eval-sheet.json', 'manifest.json', '사전등록.json'].sort(), '평가자 폴더에 임시본 · 백업본이 남지 않는다');
+    assert.ok(!fs.readdirSync(폴더).some((f) => /\.(write\.lock|tmp|bak)$/.test(f)));
+    격리없음(폴더);
+  } finally { 벤.시험용권한명령바꾸기(전); }
+  볼(x.키경로);
+  // GB4: whoami가 실패하면 USERNAME으로 물러서지 않고 WRITE_FAILED — 키 · 평가자 폴더를 만들지 않는다
+  const 전사용자 = 벤.시험용사용자명령바꾸기('shift-bench-no-such-whoami');
+  try {
+    const 출력 = path.join(폴더, 'sid-fail');
+    assert.throws(() => 벤.초기화({ 축: 'chief', 출력 }), (e) => e.코드 === 'WRITE_FAILED' && e.종료 === 2 && /SID/.test(e.message) && /물러서지 않는다/.test(e.message));
+    assert.equal(fs.existsSync(`${출력}.blind-key.json`), false);
+    assert.equal(fs.existsSync(출력), false);
+    격리없음(폴더);
+  } finally { 벤.시험용사용자명령바꾸기(전사용자); }
+});
+
+test('GD3 출력 폴더(와 하위)에 이미 *.blind-key.json이 있으면 초기화를 거절한다(평가/1차 → 상위 평가 지정)', (t) => {
+  const 폴더 = 임시(t);
+  const 평가 = path.join(폴더, '평가');
+  const 일차 = 벤.초기화({ 축: 'chief', 출력: path.join(평가, '1차') });
+  assert.equal(일차.키출력, path.join(벤.실경로(평가), '1차.blind-key.json'));
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력: 평가 }), 'USAGE');
+  assert.equal(fs.existsSync(path.join(평가, 'eval-sheet.json')), false);
+  assert.equal(fs.existsSync(`${평가}.blind-key.json`), false);
+  const p = 돌려(['초기화', '--축', 'chief', '--출력', 평가, '--덮어쓰기']);
+  assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /blind-key/);
+  // 더 깊은 하위 · 이름이 blind-key.json인 키도 잡는다
+  const 깊은 = path.join(폴더, 'deep'); fs.mkdirSync(path.join(깊은, 'a', 'b'), { recursive: true });
+  fs.writeFileSync(path.join(깊은, 'a', 'b', 'blind-key.json'), '{}');
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력: 깊은 }), 'USAGE');
+  // 키가 없는 기존 폴더는 그대로 허용
+  const 빈 = path.join(폴더, 'empty'); fs.mkdirSync(빈);
+  assert.doesNotThrow(() => 벤.초기화({ 축: 'chief', 출력: 빈 }));
+});
+
+test('GA2 · GB1 · GB2 키 혼입: 이름과 무관한 내용 탐지(평가/채점키.json) · 깊이 제한 없음 · 상위 평가자 폴더 안 기본 키(평가 → 평가/2차) 거절 · 읽기 오류 fail-closed', (t) => {
+  const 폴더 = 임시(t);
+  // ① GA3: --키출력 이름은 blind-key.json · *.blind-key.json만 받는다 — 채점키.json · 확장자 없음 · 임의 확장자 · manifest.json은 아무것도 만들기 전에 INVALID_KEY_PATH
+  const 평가 = path.join(폴더, '평가');
+  for (const 이름 of ['채점키.json', '채점키', '채점키.dat', 'manifest.json', 'blind-key.json.txt', 'xblind-key.json']) {
+    const 키 = path.join(폴더, '키보관', 이름);
+    무효코드(() => 벤.초기화({ 축: 'chief', 출력: path.join(평가, '1차'), 키출력: 키 }), 'INVALID_KEY_PATH');
+    assert.equal(fs.existsSync(path.join(폴더, '키보관')), false, `${이름}: 키 자리를 만들지 않는다`);
+    assert.equal(fs.existsSync(평가), false, `${이름}: 평가자 폴더를 만들지 않는다`);
+  }
+  // P2-3: Windows 예약 문자 · NTFS 대체 스트림(콜론)이 든 이름은 이름식(*.blind-key.json)을 통과해도 아무것도 만들기 전에 INVALID_KEY_PATH
+  // (keys/manifest.json:x.blind-key.json이 0바이트 manifest.json을 남기지 않는다)
+  for (const 이름 of ['manifest.json:x.blind-key.json', 'a<b.blind-key.json', 'a>b.blind-key.json', 'a"b.blind-key.json', 'a|b.blind-key.json', 'a?b.blind-key.json', 'a*b.blind-key.json', 'a\x01b.blind-key.json', 'a\tb.blind-key.json']) {
+    const 키 = path.join(폴더, 'keys', 이름);
+    무효코드(() => 벤.초기화({ 축: 'chief', 출력: path.join(평가, '1차'), 키출력: 키 }), 'INVALID_KEY_PATH');
+    assert.equal(fs.existsSync(path.join(폴더, 'keys')), false, `${JSON.stringify(이름)}: 키 자리(keys · keys/manifest.json)를 만들지 않는다`);
+    assert.equal(fs.existsSync(평가), false, `${JSON.stringify(이름)}: 평가자 폴더를 만들지 않는다`);
+  }
+  const 콜론 = 돌려(['초기화', '--축', 'chief', '--출력', path.join(평가, '1차'), '--키출력', path.join(폴더, 'keys', 'manifest.json:x.blind-key.json')]);
+  assert.equal(콜론.status, 2, 콜론.stderr); assert.match(콜론.stderr, /INVALID_KEY_PATH/);
+  assert.equal(fs.existsSync(path.join(폴더, 'keys', 'manifest.json')), false, '0바이트 manifest.json을 남기지 않는다');
+  assert.equal(fs.existsSync(path.join(폴더, 'keys')), false);
+  const 거절 = 돌려(['초기화', '--축', 'chief', '--출력', path.join(평가, '1차'), '--키출력', path.join(폴더, '키보관', '채점키')]);
+  assert.equal(거절.status, 2, 거절.stderr); assert.match(거절.stderr, /INVALID_KEY_PATH/);
+  // 대소문자 무시: BLIND-KEY.JSON · 1차.Blind-Key.Json은 받는다
+  for (const [i, 이름] of ['BLIND-KEY.JSON', '1차.Blind-Key.Json'].entries()) {
+    const r = 벤.초기화({ 축: 'chief', 출력: path.join(폴더, `대소문자출력${i}`), 키출력: path.join(폴더, `대소문자키${i}`, 이름) });
+    assert.equal(읽(r.키출력).종류, 'blind-key');
+  }
+  // 손으로 이름을 바꾼 기존 키: 규격 이름(평가밖/1차.blind-key.json)으로 만든 키를 평가/채점키.json으로 옮겨 두면, 이름이 blind-key가 아니어도 내용으로 잡는다
+  const 일차 = 벤.초기화({ 축: 'chief', 출력: path.join(평가, '1차'), 키출력: path.join(폴더, '평가밖', '1차.blind-key.json') });
+  assert.equal(읽(일차.키출력).종류, 'blind-key');
+  fs.renameSync(일차.키출력, path.join(평가, '채점키.json'));
+  일차.키출력 = path.join(평가, '채점키.json');
+  assert.throws(() => 벤.초기화({ 축: 'chief', 출력: 평가 }), (e) => e.코드 === 'USAGE' && e.종료 === 2 && /채점키\.json/.test(e.message));
+  assert.equal(fs.existsSync(path.join(평가, 'eval-sheet.json')), false);
+  const p = 돌려(['초기화', '--축', 'chief', '--출력', 평가]);
+  assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /blind-key/);
+  // 커스텀 이름의 임시본 · 백업본 조각(깨진 JSON)도 내용으로 잡는다
+  const 조각 = path.join(폴더, '조각'); fs.mkdirSync(조각);
+  fs.writeFileSync(path.join(조각, '채점키.json.1234-abcd.bak'), '{"판":"shift-bench/v1","종류":"blind-key","nonce":"');
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력: 조각 }), 'USAGE');
+  // P2-4: 이름 규칙 도입 전 첫 판이 임의 이름(확장자 없는 평가/채점키 · 평가/채점키.dat · 채점키.txt)으로 만든 키도 내용으로 잡는다
+  for (const 이름 of ['채점키', '채점키.dat', '채점키.txt']) {
+    const 첫판 = path.join(폴더, `첫판-${이름}`); fs.mkdirSync(path.join(첫판, '평가'), { recursive: true });
+    fs.copyFileSync(일차.키출력, path.join(첫판, '평가', 이름));
+    assert.throws(() => 벤.초기화({ 축: 'chief', 출력: 첫판 }), (e) => e.코드 === 'USAGE' && e.종료 === 2 && e.message.includes(path.join('평가', 이름)), 이름);
+    assert.equal(fs.existsSync(path.join(첫판, 'eval-sheet.json')), false, `${이름}: 거절 전에 평가자 파일을 쓰지 않는다`);
+  }
+  {
+    const 첫판CLI = path.join(폴더, '첫판-cli'); fs.mkdirSync(path.join(첫판CLI, '평가'), { recursive: true });
+    fs.copyFileSync(일차.키출력, path.join(첫판CLI, '평가', '채점키'));
+    const c = 돌려(['초기화', '--축', 'chief', '--출력', 첫판CLI]);
+    assert.equal(c.status, 2, c.stderr); assert.match(c.stderr, /blind-key/);
+  }
+  // 종류 표식만 있고 키 본문 표식이 없는 비-JSON 글(예: 규격 설명 메모) · 미디어 같은 이진 파일은 오탐하지 않는다
+  const 메모 = path.join(폴더, '메모'); fs.mkdirSync(메모);
+  fs.writeFileSync(path.join(메모, '설명.txt'), '키 파일은 "종류": "blind-key" 꼴이다.\n');
+  fs.writeFileSync(path.join(메모, '그림.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+  assert.doesNotThrow(() => 벤.초기화({ 축: 'chief', 출력: 메모 }));
+  // ② 깊이 제한 없음: 12단 아래 커스텀 이름 키도 잡는다
+  const 깊은 = path.join(폴더, 'deep'); const 끝 = path.join(깊은, ...Array.from({ length: 12 }, (_, i) => `d${i}`));
+  fs.mkdirSync(끝, { recursive: true });
+  fs.copyFileSync(일차.키출력, path.join(끝, 'notes.json'));
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력: 깊은 }), 'USAGE');
+  // 키가 아닌 JSON(평가자 폴더 3파일 · 아무 JSON)은 오탐하지 않는다
+  const 남 = path.join(폴더, 'plain'); fs.mkdirSync(path.join(남, 'x'), { recursive: true });
+  쓰(path.join(남, 'x', 'memo.json'), { 종류: 'memo' }); fs.writeFileSync(path.join(남, 'broken.json'), '{ not json');
+  assert.doesNotThrow(() => 벤.초기화({ 축: 'chief', 출력: 남 }));
+  // ③ GB1 상위 평가자 폴더: 평가B를 먼저 초기화한 뒤 평가B/2차를 초기화하면 기본 키 평가B/2차.blind-key.json이 평가자 폴더 평가B 안에 생기므로 KEY_IN_OUTPUT_DIR
+  const 평가B = path.join(폴더, '평가B');
+  벤.초기화({ 축: 'chief', 출력: 평가B });
+  const 이차 = path.join(평가B, '2차');
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력: 이차 }), 'KEY_IN_OUTPUT_DIR');
+  assert.equal(fs.existsSync(이차), false, '거절 전에 아무 폴더도 만들지 않는다');
+  assert.equal(fs.existsSync(path.join(평가B, '2차.blind-key.json')), false);
+  const q = 돌려(['초기화', '--축', 'chief', '--출력', 이차]);
+  assert.equal(q.status, 2, q.stderr); assert.match(q.stderr, /KEY_IN_OUTPUT_DIR/);
+  // 더 깊은 하위(평가B/a/b/3차)도 조상 평가B가 평가자 폴더라 거절, 키를 평가자 폴더 바깥에 따로 주면 허용
+  무효코드(() => 벤.초기화({ 축: 'chief', 출력: path.join(평가B, 'a', 'b', '3차') }), 'KEY_IN_OUTPUT_DIR');
+  const 키자리 = path.join(폴더, 'keys', '2차.blind-key.json');
+  assert.doesNotThrow(() => 벤.초기화({ 축: 'chief', 출력: 이차, 키출력: 키자리 }));
+  assert.ok(fs.existsSync(키자리));
+  // ④ GB2 fail-closed: 하위 폴더를 읽을 수 없으면(권한 거부) 건너뛰지 않고 INVALID_PATH로 초기화를 멈춘다
+  const 잠김부모 = path.join(폴더, 'locked-parent'); const 잠김 = path.join(잠김부모, 'secret'); fs.mkdirSync(잠김, { recursive: true });
+  let 잠금됨 = false; let 풀기 = () => {};
+  if (process.platform === 'win32') {
+    const { sid } = 현재계정();
+    const icacls = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+    잠금됨 = spawnSync(icacls, [잠김, '/deny', `*${sid}:(OI)(CI)(RD)`], { encoding: 'utf8' }).status === 0;
+    풀기 = () => spawnSync(icacls, [잠김, '/remove:d', `*${sid}`], { encoding: 'utf8' });
+  } else if (typeof process.getuid === 'function' && process.getuid() !== 0) {
+    fs.chmodSync(잠김, 0o000); 잠금됨 = true;
+    풀기 = () => fs.chmodSync(잠김, 0o755);
+  }
+  try {
+  if (잠금됨) {
+    let 읽힘 = true; try { fs.readdirSync(잠김); } catch { 읽힘 = false; }
+    if (!읽힘) {
+      무효코드(() => 벤.초기화({ 축: 'chief', 출력: 잠김부모 }), 'INVALID_PATH');
+      assert.equal(fs.existsSync(path.join(잠김부모, 'eval-sheet.json')), false);
+      assert.equal(fs.existsSync(`${잠김부모}.blind-key.json`), false);
+    } else t.diagnostic('권한 거부가 적용되지 않아(관리자 등) fail-closed 하위 시험을 건너뛴다');
+  } else t.diagnostic('권한 거부 폴더를 만들 수 없어 fail-closed 하위 시험을 건너뛴다');
+  } finally { 풀기(); } // 임시 폴더 정리(rmSync) 전에 권한 거부를 푼다
+});
+
+test('GD4 락 · 기본 키 경로는 기존 최하위 조상까지 realpath.native로 풀어 별칭(8.3 · 접합점)과 긴 이름이 같은 락 · 같은 키를 쓴다', (t) => {
+  const 폴더 = 임시(t);
+  const 진짜 = path.join(폴더, 'shift-bench-long-folder-name'); fs.mkdirSync(진짜);
+  const 별칭들 = [];
+  try { fs.symlinkSync(진짜, path.join(폴더, 'jn'), 'junction'); 별칭들.push(path.join(폴더, 'jn')); } catch { /* 권한 없음 */ }
+  if (process.platform === 'win32') {
+    const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${진짜}") do @echo %~sI"`], { encoding: 'utf8', windowsVerbatimArguments: true });
+    const 짧은 = (r.stdout || '').trim();
+    if (!r.error && r.status === 0 && path.basename(짧은).includes('~') && fs.existsSync(짧은)) 별칭들.push(짧은);
+  }
+  if (!별칭들.length) { t.skip('접합점 · 8.3 별칭을 만들 수 없다'); return; }
+  for (const 별칭 of 별칭들) {
+    t.diagnostic(`별칭: ${별칭}`);
+    assert.equal(벤.실경로(path.join(별칭, 'none', 'x')), path.join(fs.realpathSync.native(진짜), 'none', 'x'));
+    const 긴락 = 벤.락잡기([path.join(진짜, 'out')]);
+    try {
+      assert.throws(() => 벤.락잡기([path.join(별칭, 'out')]), (e) => e.코드 === 'LOCKED', '별칭 경로도 같은 락 파일');
+    } finally { 벤.락풀기(긴락); }
+    const 짧은락 = 벤.락잡기([path.join(별칭, 'out')]);
+    try { assert.equal(벤.경로키(짧은락[0]), 벤.경로키(`${path.join(fs.realpathSync.native(진짜), 'out')}.write.lock`)); } finally { 벤.락풀기(짧은락); }
+  }
+  // 기본 키 경로: 8.3 별칭으로 초기화해도 긴 실경로 옆에 키를 둔다(접합점은 구간 검사로 거절되므로 8.3만)
+  const 짧은 = 별칭들.find((p) => path.basename(p).includes('~'));
+  if (짧은) {
+    const r = 벤.초기화({ 축: 'chief', 출력: path.join(짧은, 'out') });
+    assert.equal(r.키출력, `${path.join(fs.realpathSync.native(진짜), 'out')}.blind-key.json`);
+    assert.ok(fs.existsSync(path.join(진짜, 'out.blind-key.json')));
+    쓰(path.join(진짜, 'out', 'eval-sheet.json'), 실험채우기(읽(path.join(진짜, 'out', 'eval-sheet.json')), 읽(r.키출력), 기본실험표.chief));
+    assert.equal(돌려(['채점', '--종류', '실험', '--입력', path.join(짧은, 'out')]).status, 0, '채점 기본 키도 실경로 형제 파일');
+  }
+});
+
+test('GD5 유니코드 이메일(담당@상점.한국)도 입력 · 출력 · 가림 · 경로에서 PII로 잡고, 식별자 · URL은 오탐하지 않는다', (t) => {
+  for (const 메일 of ['담당@상점.한국', '사장님@가게.example.com', 'owner@example.com', 'тест@пример.рф']) {
+    무효코드(() => 벤.개인정보검사({ 요약: `연락 ${메일}` }), 'PII_DETECTED');
+    assert.ok(!벤.가림(`연락 ${메일} 끝`).includes(메일), `${메일} 가림`);
+    무효코드(() => 벤.경로검사(path.join(os.tmpdir(), 메일, 'x.json')), 'PII_DETECTED');
+    무효코드(() => 벤.재현판정(재현기본({ 요약: `문의 ${메일}` })), 'PII_DETECTED');
+  }
+  // GB8: RFC 5322 인용 로컬파트("QA 팀"@example.org · "john..doe"@example.com)도 PII로 잡고 가린다
+  for (const 메일 of ['"QA 팀"@example.org', '"john..doe"@example.com', '"a b"@상점.한국']) {
+    무효코드(() => 벤.개인정보검사({ 요약: `연락 ${메일}` }), 'PII_DETECTED');
+    무효코드(() => 벤.개인정보검사([`문의는 ${메일}로`]), 'PII_DETECTED');
+    const 가린 = 벤.가림(`연락 ${메일} 끝`);
+    assert.ok(!가린.includes('example') && !가린.includes('상점.한국'), `${메일} 가림: ${가린}`);
+  }
+  // GA15: 인용부 안에 @ · 이스케이프 따옴표가 있는 로컬파트("a@b"@example.org · "x\"y"@example.org)도 통째로 잡고 가린다
+  for (const 메일 of ['"a@b"@example.org', '"x\\"y"@example.org', '"팀@본사 담당"@상점.한국']) {
+    무효코드(() => 벤.개인정보검사({ 요약: `연락 ${메일}` }), 'PII_DETECTED');
+    무효코드(() => 벤.경로검사(path.join(os.tmpdir(), 메일.replace(/"/g, ''), 'x.json')), 'PII_DETECTED');
+    const 가린 = 벤.가림(`연락 ${메일} 끝`);
+    assert.ok(!가린.includes('example') && !가린.includes('상점.한국') && !가린.includes('a@b') && !가린.includes('본사'), `${메일} 가림: ${가린}`);
+  }
+  for (const 정상 of ['shortform@v1#1a2b3c4d','https://cafe.example.com/@가게', 'model@v2', '팀@회의 메모', 'c4b_motif@P01-S01', 'https://example.com/a@b', '"인용" @ 메모']) {
+    assert.doesNotThrow(() => 벤.개인정보검사({ 하네스: 정상 }), 정상);
+  }
+  const 폴더 = 임시(t);
+  const p = 돌려(['초기화', '--축', 'chief', '--출력', path.join(폴더, '담당@상점.한국', 'out')]);
+  assert.equal(p.status, 2, p.stderr); assert.match(p.stderr, /PII_DETECTED/); assert.ok(!p.stderr.includes('담당@상점.한국') && !p.stdout.includes('담당@상점.한국'));
+});
+
+test('GD8 동결칸: 기준대안판본.모델 · 도구명 · 요금제 · 비용단위에 장기 하드웨어가 들어가면 FROZEN_CATEGORY(종료 2)', () => {
+  assert.equal(벤.재현판정(재현기본()).통과, true);
+  for (const k of ['모델', '도구명', '요금제', '비용단위']) {
+    무효코드(() => 벤.재현판정(재현기본({ 기준대안판본: { ...벤.판본.creatify, [k]: 'AI 집사 기기 전용 모델' } })), 'FROZEN_CATEGORY');
+  }
+  // 고정 판본 13건 자체는 동결어가 없다(사전등록 동결 검사 통과)
+  for (const 축 of 벤.축목록) assert.doesNotThrow(() => 벤.배정만들기({ 축, 시드: 's' }));
+});
+
+test('GD10 재현판정: 기준대안판본.재생성포함여부 false면 비용 개선만으로 「재현 통과」가 나오지 않는다', () => {
+  const 비용만 = (재생성포함여부) => 벤.재현판정(재현기본({ 비용: { 전: 12, 후: 6, 통화: 'USD', 단위: '완성품 1편' }, 시간: { 전: 10, 후: 10 }, 실패율: { 전: 10, 후: 10 }, 기준대안판본: { ...벤.판본.creatify, 재생성포함여부 } }));
+  const 참 = 비용만(true);
+  assert.equal(참.기술돌파, '재현 통과'); assert.deepEqual(참.개선지표, ['비용']);
+  const 거짓 = 비용만(false);
+  assert.equal(거짓.기술돌파, '주장'); assert.equal(거짓.통과, false); assert.deepEqual(거짓.개선지표, []);
+  assert.ok(거짓.까닭.some((c) => /재생성포함여부/.test(c)), 거짓.까닭.join(' / '));
+  // 다른 지표(시간) 개선이 있으면 재생성포함여부 false여도 그 지표로 통과하고 비용은 근거에서 빠진다
+  const 시간도 = 벤.재현판정(재현기본({ 비용: { 전: 12, 후: 6 }, 시간: { 전: 10, 후: 5 }, 실패율: { 전: 10, 후: 10 }, 기준대안판본: { ...벤.판본.creatify, 재생성포함여부: false } }));
+  assert.equal(시간도.통과, true); assert.deepEqual(시간도.개선지표, ['시간']);
+  const 규격 = fs.readFileSync(path.join(뿌리, 'docs', '오리진', 'SHIFT_벤치마크_규격.md'), 'utf8');
+  assert.match(규격, /재생성포함여부[^\n]*false[^\n]*비용/);
+});
+
+test('GD11 정확히 50%(2/60 · 1/60 · 1/60 대 4/60 · 2/60 · 2/60)인 정상 서명 결과는 실험관문 · 전이내보내기에서 50% 초과로 오판되지 않는다', (t) => {
+  const x = 준비(t, 'chief', { 기회: 기회A });
+  const ids = ['ch-morning-triage', 'ch-inquiry-draft', 'ch-research-brief'];
+  const 표 = Object.fromEntries(ids.map((id, i) => [id, { 실험: [2 / 60, 1 / 60, 1 / 60][i], 대안: [4 / 60, 2 / 60, 2 / 60][i], 결과: '승' }]));
+  const r = 벤.실험판정({ 시트: 실험채우기(x.시트, x.키, 표고침('chief', 표)), 사전등록: x.사전등록, 키: x.키 });
+  assert.equal(r.통과, true, r.까닭.join(' / '));
+  assert.equal(r.요약.수정시간비율, 0.5);
+  assert.deepEqual(벤.실험관문(r.실험).까닭, [], '9칸 Number 재검도 같은 허용 오차');
+  assert.doesNotThrow(() => 벤.전이내보내기(전이기본(x, r)));
+  // 실제 초과는 9칸 재검과 과업결과 정확 재집계가 여전히 잡는다
+  assert.ok(벤.실험관문({ ...r.실험, 사람수정분_실험: r.실험.사람수정분_실험 * 1.001 }).까닭.length > 0);
+});
+
+test('GD13 motif0 카테고리 임의 배분(10명 = 3 · 4 · 3): 초기화(--카테고리배분)와 채점 모두 지원, 3명 미만 · 합 불일치 · 다른 축은 USAGE', (t) => {
+  const 배분 = { work_chief: 3, routine_coach: 4, warm_companion: 3 };
+  const x = 준비(t, 'motif0', { 참가자수: 10, 과업수: 10, 카테고리배분: 배분 });
+  const 셈 = (목록) => 목록.reduce((a, p) => ({ ...a, [p.카테고리]: (a[p.카테고리] || 0) + 1 }), {});
+  assert.deepEqual(셈(x.시트.참가자), 배분);
+  assert.deepEqual(x.사전등록.카테고리배분, 배분);
+  assert.doesNotThrow(() => 벤.봉인검증({ 시트: x.시트, 사전등록: x.사전등록, 키: x.키, manifest: x.manifest }));
+  const r = 벤.모티프0채점({ 시트: 모티프시트채우기(x), 사전등록: x.사전등록, 키: x.키, manifest: x.manifest });
+  assert.equal(r.통과, true, r.까닭.join(' / ')); assert.deepEqual(r.지표.카테고리별, 배분);
+  // 기본(배분 없음)은 기존 균등 순환 그대로 · 사전등록에 칸이 없다
+  const 기본 = 준비(t, 'motif0', { 참가자수: 10, 과업수: 10, 이름: 'default' });
+  assert.deepEqual(셈(기본.시트.참가자), { work_chief: 4, routine_coach: 3, warm_companion: 3 });
+  assert.ok(!('카테고리배분' in 기본.사전등록));
+  // 사전등록 배분 변조(재배정 불일치)와 시트 카테고리 변조는 거절
+  const 고친 = 복제(x.사전등록); 고친.카테고리배분 = { work_chief: 4, routine_coach: 3, warm_companion: 3 }; const { sha256: _, ...본 } = 고친;
+  assert.throws(() => 벤.봉인검증({ 시트: x.시트, 사전등록: { ...본, sha256: 벤.정규해시(본) }, 키: x.키 }), (e) => e.종료 === 2);
+  // GA11: 키의 preregHash · assignmentId와 시트의 keyHash · assignmentId까지 바뀐 사전등록에 모두 맞춰도(해시 사슬 정합)
+  //        시드 · 사전등록으로 다시 계산한 배정이 키 배정(3 · 4 · 3)과 달라 KEY_MISMATCH(배정 변조)로 거절된다
+  {
+    const 새등록 = { ...본, sha256: 벤.정규해시(본) };
+    const 지문 = (() => { const v = 복제(새등록); delete v.sha256; delete v.등록ID; return 벤.정규해시(v); })();
+    const 새키 = 복제(x.키);
+    새키.preregHash = 벤.정규해시(새등록);
+    새키.assignmentId = 벤.정규해시({ 판: 벤.판, 축: 'motif0', 계획지문: 지문, 시드: 새키.시드, 배정: 새키.배정 });
+    const 새시트 = { ...복제(x.시트), assignmentId: 새키.assignmentId, keyHash: 벤.정규해시(새키) };
+    assert.throws(() => 벤.봉인검증({ 시트: 새시트, 사전등록: 새등록, 키: 새키 }), (e) => e.코드 === 'KEY_MISMATCH' && e.종료 === 2 && /다시 계산한 배정과 다르다/.test(e.message), '해시 사슬을 모두 맞춰도 배정 재계산 불일치로 거절');
+  }
+  const 시트변조 =모티프시트채우기(x); const 바꿀 = 시트변조.참가자.find((p) => p.카테고리 === 'routine_coach'); 바꿀.카테고리 = 'work_chief';
+  무효코드(모채점(x, 시트변조), 'INVALID_BENCHMARK');
+  // CLI --카테고리배분
+  const 폴더 = 임시(t);
+  const ok = 돌려(['초기화', '--축', 'motif0', '--출력', path.join(폴더, 'm'), '--참가자수', '10', '--카테고리배분', 'work_chief:3,routine_coach:4,warm_companion:3', '--json']);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(셈(읽(path.join(폴더, 'm', 'eval-sheet.json')).참가자), 배분);
+  for (const [args, 이름] of [
+    [['--축', 'motif0', '--참가자수', '10', '--카테고리배분', 'work_chief:2,routine_coach:5,warm_companion:3'], '3명 미만'],
+    [['--축', 'motif0', '--참가자수', '10', '--카테고리배분', 'work_chief:3,routine_coach:3,warm_companion:3'], '합 불일치'],
+    [['--축', 'motif0', '--참가자수', '10', '--카테고리배분', 'work_chief:3,routine_coach:4,ghost:3'], '모르는 카테고리'],
+    [['--축', 'motif0', '--카테고리배분', 'work_chief=3;routine_coach=3'], '꼴 오류'],
+    // GB10: 프로토타입 오염 키(__proto__ · constructor)는 화이트리스트 밖이라 USAGE(코어에 닿기 전에 거절)
+    [['--축', 'motif0', '--참가자수', '10', '--카테고리배분', '__proto__:3,work_chief:3,routine_coach:4,warm_companion:3'], '__proto__'],
+    [['--축', 'motif0', '--참가자수', '10', '--카테고리배분', 'constructor:3,work_chief:3,routine_coach:4'], 'constructor'],
+    [['--축', 'chief', '--카테고리배분', 'work_chief:3,routine_coach:3,warm_companion:3'], 'motif0 전용'],
+  ]) {
+    const 출력 = path.join(폴더, `bad-${이름}`);
+    const p = 돌려(['초기화', ...args, '--출력', 출력]);
+    assert.equal(p.status, 2, `${이름}: ${p.stderr}`); assert.match(p.stderr, /USAGE/); assert.equal(fs.existsSync(출력), false);
+  }
+});
+
+test('GD14 쌍대 비교 제시 순서: 집합이 같아도 blind-key 비교순서와 배열 순서가 다르면 종료 2', (t) => {
+  const x = 준비(t, 'motif0', { 참가자수: 9, 과업수: 8 });
+  const s = 모티프시트채우기(x);
+  assert.equal(벤.모티프0채점({ 시트: s, 사전등록: x.사전등록, 키: x.키 }).통과, true);
+  const 슬 = s.참가자[0].슬롯[0];
+  assert.deepEqual(슬.쌍대.map((q) => q.비교ID), x.키.대응[슬.슬롯ID].비교순서, '시트는 봉인 제시 순서 그대로 나간다');
+  const 뒤집 = 복제(s); 뒤집.참가자[0].슬롯[0].쌍대.reverse();
+  assert.throws(모채점(x, 뒤집), (e) => e.코드 === 'INVALID_BENCHMARK' && e.종료 === 2 && /제시 순서/.test(e.message));
+  const 맞바꿈 = 복제(s); const q = 맞바꿈.참가자[3].슬롯[2].쌍대; [q[0], q[1]] = [q[1], q[0]];
+  assert.throws(모채점(x, 맞바꿈), (e) => e.코드 === 'INVALID_BENCHMARK' && /제시 순서/.test(e.message));
+});
+
+test('GA6 · GD9 · GA5 · GB7 모티프0 완료율(실제 배정 꼴 10명 × 8슬롯): 미완료 · null 반바넘도 분모에 넣고, 미완료가 대부분인 시트는 몇 건 승리로 통과하지 못하고(필수 4쌍 · 반바넘 >= 80%, 참가자별 주 비교 >= 50%), 실제 과업만으로도 4쌍 · 반바넘 완료가 있어야 한다', (t) => {
+  // GA5: 규격상 실제 배정 꼴(10명 × 8슬롯 — 슬롯마다 필수 4쌍 · 반바넘 하나 = 주 비교 80건 · 반바넘 80건)로 본다.
+  const 봉인 = () => 모티프입력({ N: 10, K: 8 });
+  const 기본 = 벤.모티프0단계판정(봉인());
+  assert.equal(기본.통과, true, 기본.까닭.join(' / '));
+  assert.equal(기본.지표.완료율['④-b vs ②'].배정, 80); assert.equal(기본.지표.반바넘.배정, 80); assert.equal(기본.지표.반바넘.완료, 80);
+  const 주미완 = (p, js) => { for (const j of js) p.과업[j].쌍대.find((q) => q.짝[0] === 'c4b_motif' && q.짝[1] === 'c2_self3').승 = '미완료'; };
+  // ① 전원: 슬롯 8개 중 5개의 ④-b vs ② 미완료(완료 3 / 배정 8) → 풀링 30/80 · 참가자별 주 비교 모두 미달
+  const 미완많음 = 봉인();
+  for (const p of 미완많음.참가자) 주미완(p, [1, 2, 3, 4, 5]);
+  미달(미완많음, /④-b vs ② 완료율 30\/80 < 80%/);
+  미달(미완많음, /주 비교 완료율 50% 미달/);
+  // ② 한 사람만 3 / 8: 풀링(75 / 80 = 94%)은 넘지만 그 참가자 주 비교 완료율 미달
+  const 한사람 = 봉인();
+  주미완(한사람.참가자[0], [1, 2, 3, 4, 5]);
+  const r2 = 미달(한사람, /P01=3\/8/);
+  assert.ok(!r2.까닭.some((c) => /④-b vs ② 완료율/.test(c)), r2.까닭.join(' / '));
+  // ③ GB7: 배정된 반바넘 응답이 null(미기입)이어도 분모에 들어간다 — 80건 중 24건(30%) null이면 완료 56 / 배정 80 = 70% < 80%
+  const 반null = 봉인();
+  반null.참가자.slice(0, 8).forEach((p) => { for (const j of [1, 2, 3]) p.과업[j].반바넘 = null; });
+  const r3 = 미달(반null, /반바넘 완료율 56\/80 < 80%/);
+  assert.equal(r3.지표.반바넘.배정, 80, 'null 반바넘도 배정(분모)에 남는다');
+  assert.equal(r3.지표.반바넘.완료, 56);
+  // 미완료 문자열도 같은 분모 규칙
+  const 반미완 = 봉인();
+  반미완.참가자.slice(0, 8).forEach((p) => { for (const j of [1, 2, 3]) p.과업[j].반바넘 = '미완료'; });
+  미달(반미완, /반바넘 완료율 56\/80 < 80%/);
+  // GA10: 반바넘 칸을 아예 지워도(키 없음) 슬롯마다 배정된 반바넘이라 분모 80이 그대로다 — 24건 키 삭제면 56/80 = 70% 미달
+  const 반없음 = 봉인();
+  반없음.참가자.slice(0, 8).forEach((p) => { for (const j of [1, 2, 3]) delete p.과업[j].반바넘; });
+  const r반없음 = 미달(반없음, /반바넘 완료율 56\/80 < 80%/);
+  assert.equal(r반없음.지표.반바넘.배정, 80, '키를 지운 반바넘도 배정(분모)에 남는다');
+  assert.equal(r반없음.지표.반바넘.완료, 56);
+  // GA10: 주 비교 항목을 쌍대에서 지워도 분모는 인당 슬롯 수(8)다 — 한 사람이 5슬롯의 ④-b vs ②를 지우면 그 참가자 3/8로 미달
+  const 주없음 = 봉인();
+  for (const j of [1, 2, 3, 4, 5]) { const v = 주없음.참가자[0].과업[j]; v.쌍대 = v.쌍대.filter((q) => !(q.짝[0] === 'c4b_motif' && q.짝[1] === 'c2_self3')); }
+  const r주없음 = 미달(주없음, /P01=3\/8/);
+  assert.equal(r주없음.지표.완료율['④-b vs ②'].배정, 80, '지운 주 비교도 배정(분모)에 남는다');
+  assert.equal(r주없음.지표.완료율['④-b vs ②'].완료, 75);
+  // ④ 실제 과업 근거 0: 실제 과업(실제과업여부 true) 슬롯의 쌍대 · 반바넘이 모두 미완료면 실제 과업 완료 비교가 없어 미달
+  const 합성만 = 봉인();
+  for (const p of 합성만.참가자) for (const v of p.과업.filter((x) => x.실제과업여부)) { for (const q of v.쌍대) q.승 = '미완료'; v.반바넘 = '미완료'; }
+  const r4 = 미달(합성만, /④-b vs ② 실제 과업\(실제과업여부 true\) 완료 비교가 없다/);
+  assert.ok(r4.까닭.some((c) => /반바넘 실제 과업/.test(c)));
+  assert.ok(r4.지표.완료율['④-b vs ②'].실제과업완료 === 0);
+  // GA14: 주 비교가 인당 2건뿐인 축약 입력(10슬롯 중 8슬롯에 ④-b vs ② 항목 없음)은 분모가 인당 10 · 전체 100이라 통과하지 못한다
+  const 축약 = 모티프입력();
+  for (const p of 축약.참가자) p.과업.slice(2).forEach((v) => { v.쌍대 = v.쌍대.filter((q) => !(q.짝[0] === 'c4b_motif' && q.짝[1] === 'c2_self3')); });
+  const r축약 = 미달(축약, /④-b vs ② 완료율 20\/100 < 80%/);
+  assert.ok(r축약.까닭.some((c) => /주 비교 완료율 50% 미달/.test(c)), r축약.까닭.join(' / '));
+  // 규격 209행 갈래에 같은 규칙이 있다
+  const 규격 = fs.readFileSync(path.join(뿌리, 'docs', '오리진', 'SHIFT_벤치마크_규격.md'), 'utf8');
+  assert.match(규격, /완료율[^\n]*0\.80/); assert.match(규격, /실제과업여부 === true/);
+});
+
+test('A4 · GA5 봉인 시트 경로(모티프0채점): 미기입 반바넘 선택: null 30%(24/80)면 완료율 70%로 80% 관문 미달, 주 비교 미기입도 같은 분모', (t) => {
+  const x = 준비(t, 'motif0', { 참가자수: 10, 과업수: 8 });
+  const 슬롯수 = x.시트.참가자.reduce((a, p) => a + p.슬롯.length, 0);
+  assert.equal(슬롯수, 80, '10명 × 8슬롯');
+  const 채움 = 모티프시트채우기(x);
+  const ok = 벤.모티프0채점({ 시트: 채움, 사전등록: x.사전등록, 키: x.키, manifest: x.manifest });
+  assert.equal(ok.통과, true, ok.까닭.join(' / '));
+  assert.equal(ok.지표.반바넘.배정, 80); assert.equal(ok.지표.반바넘.완료, 80);
+  // 평가자가 반바넘 24칸(30%)을 비워 둠(봉인 시트 기본값 선택: null 그대로)
+  const 빈칸 = 복제(채움); let 비움 = 0;
+  for (const p of 빈칸.참가자.slice(0, 8)) for (const 슬 of p.슬롯.slice(0, 3)) { 슬.반바넘.선택 = null; 비움 += 1; }
+  assert.equal(비움, 24);
+  const r = 벤.모티프0채점({ 시트: 빈칸, 사전등록: x.사전등록, 키: x.키, manifest: x.manifest });
+  assert.equal(r.통과, false);
+  assert.ok(r.까닭.some((c) => /반바넘 완료율 56\/80 < 80%/.test(c)), r.까닭.join(' / '));
+  assert.equal(r.지표.반바넘.배정, 80); assert.equal(r.지표.반바넘.완료, 56);
+  // 주 비교(④-b vs ②) 선택을 슬롯 8개 중 5개 비운 참가자 1명: 풀링 75/80은 넘고 그 참가자만 3/8 미달
+  const 주빈칸 = 복제(채움);
+  const p0 = 주빈칸.참가자[0];
+  for (const 슬 of p0.슬롯.slice(0, 5)) {
+    const d = x.키.대응[슬.슬롯ID];
+    const q = 슬.쌍대.find((v) => d.비교[v.비교ID].앞조건 === 'c4b_motif' && d.비교[v.비교ID].뒤조건 === 'c2_self3');
+    q.선택 = null;
+  }
+  const r2 = 벤.모티프0채점({ 시트: 주빈칸, 사전등록: x.사전등록, 키: x.키 });
+  assert.equal(r2.통과, false);
+  assert.ok(r2.까닭.some((c) => new RegExp(`${p0.참가자ID}=3/8`).test(c)), r2.까닭.join(' / '));
+  assert.ok(!r2.까닭.some((c) => /④-b vs ② 완료율/.test(c)), r2.까닭.join(' / '));
+});
+
+test('GA4 · GA5 규격: 덮어쓰기 중단 뒤 3종 정합 복구 안내 · 라벨 격리 범위와 공통 초안 반복 노출 한계를 적는다', () => {
+  const 규격 = fs.readFileSync(path.join(뿌리, 'docs', '오리진', 'SHIFT_벤치마크_규격.md'), 'utf8');
+  assert.match(규격, /라벨 격리 범위와 공통 초안 반복 노출 한계/);
+  assert.match(규격, /3종/); assert.match(규격, /복구 불가/);
+  assert.match(규격, /MANIFEST_MISSING/);
+  // GA8: 락 정리는 프로세스 부재 확인(0번) 바로 다음 · 재초기화 앞, GA4: 응답이 든 시트 · .bak은 지우거나 덮기 전에 별도 보존
+  const 절차 = 규격.slice(규격.indexOf('  0. 락 파일의 `pid`'), 규격.indexOf('- **락 · 기본 키 경로 실경로화:**'));
+  assert.ok(절차.indexOf('**락 정리(재초기화 전):**') > 0 && 절차.indexOf('**락 정리(재초기화 전):**') < 절차.indexOf('초기화 --덮어쓰기'), '락 정리가 어떤 재초기화보다 앞선다');
+  assert.ok(!/맨 마지막에/.test(절차), '락을 맨 마지막에 지우라는 옛 순서가 없다');
+  assert.match(절차, /평가자 응답 보존\(먼저\)/); assert.match(절차, /별도 보존 폴더/);
+  // A2 · GA7: manifest 수동 복원은 필수 키 전부, 사본 없을 때 「보관 사본과 견준다」 같은 모순 문구 없음
+  for (const k of ['`판`', '`종류`', '`축`', '`assignmentId`', '`keyHash`', '`preregHash`', '`기회`']) assert.ok(절차.includes(k), `복원 필수 키 ${k}`);
+  assert.ok(!/없으면[^\n]*보관 사본과 반드시 견준다/.test(절차));
+  // GA1 · GB1 · GA3 · A1: 출력 꼴 · 상위 평가자 폴더 · 격리 폴더 ACL · 허용 오차 문구
+  assert.match(규격, /\{ 기회\?\(바인딩 시\), 실험, 본질잣대, 엔터첫손님부서, 바깥손님근거 \}/);
+  assert.match(규격, /KEY_IN_OUTPUT_DIR/);
+  assert.match(규격, /빈 격리 폴더 선 ACL 고정 → 생성 → 쓰기 → rename/);
+  assert.match(규격, /\(OI\)\(CI\)F/);
+  assert.ok(!/실험판정과 같은 허용 오차/.test(규격), '실험판정은 BigInt 정확 비교라 허용 오차가 없다');
 });

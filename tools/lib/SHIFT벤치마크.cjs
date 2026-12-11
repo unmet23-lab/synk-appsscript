@@ -30,7 +30,9 @@ const 적재 = () => (적재모듈 ||= require('../SHIFT적재분류.js'));
 
 /* ── 오류 · 가림 ───────────────────────────────────────────── */
 
-const 이메일식 = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+// 비-ASCII 유니코드 이메일(예: 담당@상점.한국)도 잡는다. 도메인은 점으로 이은 글자 · 숫자 덩어리 + 글자 2자 이상 끝(「shortform@v1#…」 같은 식별자는 점 도메인이 없어 잡지 않는다).
+// RFC 5322 인용 로컬파트(예: "QA 팀"@example.org, "a@b"@example.org)도 잡는다(따옴표 안 공백 · 기호 · @ · \" 이스케이프 허용, 줄바꿈 제외 1..64자).
+const 이메일식 = /(?:"(?:[^"\\\r\n]|\\.){1,64}"|[\p{L}\p{N}\p{M}._%+-]+)@[\p{L}\p{N}\p{M}-]+(?:\.[\p{L}\p{N}\p{M}-]+)*\.\p{L}[\p{L}\p{M}]+/u;
 const 전화식 = /(?<![\dA-Za-z])(?:01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}|\(?(?:0(?:2|[3-6][1-5]|70))\)?[-.\s]?\d{3,4}[-.\s]?\d{4}|\+\d{1,3}[-.\s]?\(?\d{1,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{4})(?![\dA-Za-z])/;
 const 주민번호식 = /(?<![\dA-Za-z])\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-?[1-8]\d{6}(?![\dA-Za-z])/;
 const 여권번호식 = /(?<![A-Za-z0-9])(?:[MSRGDT]\d{8}|[MSRGD]\d{3}[A-Z]\d{4})(?![A-Za-z0-9])|(?:여권|passport)\s*(?:번호|no\.?|number|#)?\s*[:：#]?\s*[A-Z0-9]{6,12}/i;
@@ -101,7 +103,7 @@ const 시드식 = /^[A-Za-z0-9._-]{1,31}$/;
 
 const 문턱 = Object.freeze({
   재현경과분: 2880, 개선비: 0.9, 실패율감소: 5, 실험승률: 0.5, 수정시간비율: 0.5,
-  모티프: Object.freeze({ 참가자: [9, 12], 인당과업: [8, 10], 카테고리최소: 3, 풀링: 0.6, 개인과반비율: 0.8, 단조: 0.5, 첫날: 0.5, 반바넘: 0.7, 교차인당: 2, 교차전체: 18, 라틴편차: 1, 라틴전체편차: 2 }),
+  모티프: Object.freeze({ 참가자: [9, 12], 인당과업: [8, 10], 카테고리최소: 3, 풀링: 0.6, 개인과반비율: 0.8, 단조: 0.5, 첫날: 0.5, 반바넘: 0.7, 교차인당: 2, 교차전체: 18, 라틴편차: 1, 라틴전체편차: 2, 완료율: 0.8, 개인주완료율: 0.5 }),
 });
 
 /** shortform 실측 기록 칸(과업별 · 실험/대안 양쪽): 완성품총비용(USD/완성품 1편, 재생성 포함) · 총소요분(분, 재생성 · 대기 포함 전체). */
@@ -252,7 +254,8 @@ function 허용키검사(값, 허용, 이름 = '입력') {
   return 값;
 }
 
-const 동결칸 = new Set(['축', '제목', '과제ID', '과업ID', '과업설명', '설명', '하네스', '요약', '실험ID', '기준대안']);
+// 기준대안판본의 글 칸(모델 · 도구명 · 요금제 · 비용단위)도 본다 — 「기준대안판본.모델」에 장기 하드웨어를 넣어 동결 검사를 비켜 가는 길을 막는다.
+const 동결칸 = new Set(['축', '제목', '과제ID', '과업ID', '과업설명', '설명', '하네스', '요약', '실험ID', '기준대안', '모델', '도구명', '요금제', '비용단위']);
 function 동결글모으기(v, 담, 깊이 = 0, 칸안 = false) {
   if (깊이 > 40) return 담;
   if (Array.isArray(v)) v.forEach((x) => 동결글모으기(x, 담, 깊이 + 1, 칸안));
@@ -284,15 +287,23 @@ function 아래인가(부모, 자식) {
  * 아직 없는 나머지 세그먼트를 이어 붙인다(Windows는 소문자). 경로 문자열이 달라도 같은 디렉터리면 같은 값이 된다.
  */
 function 실경로정규화(p) {
+  const r = 실경로(p);
+  return 윈도 ? r.toLowerCase() : r;
+}
+/**
+ * 대소문자를 보존하는 실경로: 디스크에 있는 가장 깊은 조상에 realpath.native(Windows 8.3 단축 이름 → 긴 이름)를 적용하고
+ * 아직 없는 나머지 세그먼트를 이어 붙인다. 락 파일 · 기본 키 경로처럼 실제로 만들 파일 이름에 쓴다(8.3 · 긴 이름이 같은 파일이 된다).
+ */
+function 실경로(p) {
   const abs = path.resolve(p);
   const 꼬리 = [];
   let d = abs;
   for (;;) {
     let 실 = null;
     try { 실 = (fs.realpathSync.native || fs.realpathSync)(d); } catch { try { 실 = fs.realpathSync(d); } catch { /* 없음 */ } }
-    if (실 != null) { const r = path.join(실, ...꼬리.reverse()); return 윈도 ? r.toLowerCase() : r; }
+    if (실 != null) return path.join(실, ...꼬리.reverse());
     const 위 = path.dirname(d);
-    if (위 === d) return 윈도 ? abs.toLowerCase() : abs;
+    if (위 === d) return abs;
     꼬리.push(path.basename(d)); d = 위;
   }
 }
@@ -328,7 +339,8 @@ function 심링크검사(대상, 이름 = '경로') {
 }
 
 const 작업트리캐시 = new Map(); // 폴더 → rev-parse 결과(한 실행 안에서만)
-const git환경 = () => { const e = { ...process.env }; for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_CEILING_DIRECTORIES']) delete e[k]; return e; };
+const git환경 = () => { const e = { ...process.env }; for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_CEILING_DIRECTORIES']) delete e[k]; return e; };
+
 function 있는조상(abs) {
   let d = abs;
   for (;;) {
@@ -400,14 +412,76 @@ const 예약꼬리식 = /\.(write\.lock|tmp|bak)$/i;
  * 비밀(blind-key 계열)은 mode 0o600 으로 만들고 POSIX에서는 fchmod로 umask와 무관하게 0o600을 보장한다.
  */
 function 배타생성쓰기(p, 글, { 비밀 = false, 만듦, 훅 = null, 단계 = '생성후', 순번 = 0, 이름 = null }) {
+  if (비밀 && 윈도) { 윈도비밀생성쓰기(p, 글, { 만듦, 훅, 단계, 순번, 이름 }); return; }
   const fd = fs.openSync(p, 'wx', 비밀 ? 비밀모드 : 보통모드);
   만듦.push(p);
   try {
-    if (비밀 && !윈도) fs.fchmodSync(fd, 비밀모드);
+    if (비밀) fs.fchmodSync(fd, 비밀모드);
     if (훅) 훅(단계, 순번, 이름);
     fs.writeFileSync(fd, 글);
   } finally { fs.closeSync(fd); }
 }
+
+/*
+ * Windows 비밀 파일(본 파일 · 임시본 · 백업본): 파일이 처음 생기는 순간부터 현재 사용자 SID 단독 ACL이어야 한다(타 계정 읽기 핸들 창 0).
+ *   ① 최종 경로의 부모 아래 빈 격리 폴더(.synk-key-stage-XXXXXX)를 mkdtemp로 만든다.
+ *   ② 파일을 만들기 전에 그 빈 폴더에 icacls /inheritance:r /grant:r *<SID>:(OI)(CI)F — 상속 ACE가 SID 단독 F뿐이다(실패하면 폴더를 지우고 WRITE_FAILED).
+ *   ③ 격리 폴더 안에 파일을 wx로 만들고(생성 순간 상속 ACL = SID 단독) 내용을 쓰고 fsync · close한다.
+ *   ④ 그 파일 자체에도 icacls /inheritance:r /grant:r *<SID>:F로 명시 ACL을 고정한다(보호 DACL — 옮긴 뒤 새 부모 상속을 받지 않는다).
+ *   ⑤ 최종 경로에 빈 자리표를 wx로 먼저 잡아(배타성 · 롤백 등록) 그 위로 같은 볼륨 renameSync — Windows rename은 파일의 명시 DACL을 그대로 둔다.
+ *   ⑥ 빈 격리 폴더를 지운다. 어느 단계든 실패하면 격리 폴더 안 파일 · 폴더와 자리표를 지우고 던진다.
+ */
+// PATH 앞쪽의 다른 whoami · icacls(예: Git for Windows의 coreutils whoami)가 잡히지 않게 시스템 폴더의 실행 파일을 절대 경로로 부른다.
+const 시스템실행 = (이름) => (윈도 ? path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', `${이름}.exe`) : 이름);
+let icacls명령 = 시스템실행('icacls');
+let whoami명령 = 시스템실행('whoami');
+let 현재SID캐시 = null;
+/** 현재 사용자 SID(S-1-…). whoami가 실패하거나 SID를 못 얻으면 USERNAME으로 물러서지 않고 WRITE_FAILED(종료 2)로 멈춘다. */
+function 현재SID() {
+  if (현재SID캐시) return 현재SID캐시;
+  const r = spawnSync(whoami명령, ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+  const m = !r.error && r.status === 0 ? /S-1-\d+(?:-\d+)+/.exec(r.stdout || '') : null;
+  if (!m) 무효(`Windows 현재 사용자 SID를 알 수 없어(whoami ${r.error ? r.error.code || r.error.message : `종료 ${r.status}`}) 비밀 파일 권한을 잠글 수 없다 — 사용자 이름으로 물러서지 않는다`, 'WRITE_FAILED');
+  현재SID캐시 = m[0];
+  return 현재SID캐시;
+}
+function icacls실행(대상, 부여, 이름) {
+  const r = spawnSync(icacls명령, [대상, '/inheritance:r', '/grant:r', 부여], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+  if (r.error || r.status !== 0) 무효(`비밀 파일(${이름}) 권한을 현재 사용자 전용으로 잠그지 못해 만든 것을 지웠다(icacls ${r.error ? r.error.code || r.error.message : `종료 ${r.status}`}) — 공유 폴더 ACL 상속으로 평가자가 키를 읽는 사고 차단`, 'WRITE_FAILED');
+}
+const 격리접두어 = '.synk-key-stage-';
+function 윈도비밀생성쓰기(p, 글, { 만듦, 훅, 단계, 순번, 이름 }) {
+  const sid = 현재SID();
+  const 부모 = path.dirname(p);
+  const 격리 = fs.mkdtempSync(path.join(부모, 격리접두어));
+  const 안 = path.join(격리, path.basename(p));
+  let 옮김 = false;
+  try {
+    // 격리 폴더 안 실제 경로도 파일을 만들기 전에 git 추적 검사를 따로 거친다. 최종 경로가 무시 대상이어도(예: .gitignore가 /run* 만 무시)
+    // .synk-key-stage-XXXXXX/run.blind-key.json은 추적 가능 경로라 쓰는 사이 git add로 스테이징될 수 있다 → 안전 측 GIT_TRACKED_PATH.
+    git추적검사(안, `비밀 파일(${path.basename(p)})의 격리 폴더 경로`);
+    icacls실행(격리, `*${sid}:(OI)(CI)F`, path.basename(p));
+    const fd = fs.openSync(안, 'wx', 비밀모드);
+    try {
+      if (훅) 훅(단계, 순번, 이름);
+      fs.writeFileSync(fd, 글);
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    icacls실행(안, `*${sid}:F`, path.basename(p));
+    // 최종 자리 배타 확보(빈 자리표, 내용 없음) → 롤백 목록 등록 → 잠긴 파일을 그 위로 rename(같은 볼륨, DACL 유지).
+    fs.closeSync(fs.openSync(p, 'wx', 비밀모드));
+    만듦.push(p);
+    fs.renameSync(안, p);
+    옮김 = true;
+  } finally {
+    if (!옮김) 없는것만지우기(안);
+    try { fs.rmdirSync(격리); } catch (e) { if (e.code !== 'ENOENT') { /* 비지 않음 — 아래에서 강제 정리 */ fs.rmSync(격리, { recursive: true, force: true }); } }
+  }
+}
+/** 시험 전용: icacls 명령 이름을 바꿔 실패를 주입한다(돌려주는 값은 이전 이름). */
+function 시험용권한명령바꾸기(이름) { const 전 = icacls명령; icacls명령 = 이름; return 전; }
+/** 시험 전용: whoami 명령 이름을 바꿔 SID 조회 실패를 주입한다(캐시를 비운다. 돌려주는 값은 이전 이름). */
+function 시험용사용자명령바꾸기(이름) { const 전 = whoami명령; whoami명령 = 이름; 현재SID캐시 = null; return 전; }
 
 /**
  * 락 경로들(<기준>.write.lock)을 정규화 → (Windows 대소문자 무시) 중복 제거 → 사전순 정렬 → 하나씩 wx 배타 생성.
@@ -415,7 +489,8 @@ function 배타생성쓰기(p, 글, { 비밀 = false, 만듦, 훅 = null, 단계
  */
 function 락경로들(기준들) {
   const 표 = new Map();
-  for (const b of 기준들) { const p = path.resolve(`${path.resolve(b)}.write.lock`); 표.set(경로키(p), p); }
+  // 기존 최하위 조상까지 realpath.native로 풀어 Windows 8.3 단축 경로와 긴 이름 경로가 항상 같은 락 파일을 쓴다.
+  for (const b of 기준들) { const p = path.resolve(`${실경로(b)}.write.lock`); 표.set(경로키(p), p); }
   return [...표.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, p]) => p);
 }
 function 락잡기(기준들, 훅 = null) {
@@ -472,20 +547,20 @@ function 경로충돌검사(목록, 락들, 기준) {
   ];
   const 본 = new Map();
   for (const [p, 이름] of 전부) {
-    const k = 경로키(p);
+    const k = 실경로정규화(p);
     if (본.has(k)) 무효(`${이름} 경로가 ${본.get(k)} 경로와 겹친다(출력 · 키 · 락 · 임시 · 백업 경로는 서로 달라야 한다)`, 'USAGE');
     본.set(k, 이름);
   }
-  const 키목 = 전부.map(([p, 이름]) => [경로키(p), 이름]);
+  const 키목 = 전부.map(([p, 이름]) => [실경로정규화(p), 이름]);
   for (const [a, an] of 키목) for (const [b, bn] of 키목) if (a !== b && 아래인가(a, b)) 무효(`${bn} 경로가 ${an} 경로 아래에 놓인다(파일 경로끼리 겹침)`, 'USAGE');
   const 부속 = [...락들.map((p) => [p, '쓰기 락']), ...목록.flatMap((t) => (t.임시 ? [[t.임시, '임시본'], [t.백업, '백업본']] : []))];
-  for (const b of 기준) for (const [p, 이름] of 부속) if (아래인가(경로키(p), 경로키(b))) 무효(`${이름} 경로가 락 기준 경로(출력 폴더 · 키 파일)와 겹친다`, 'USAGE');
+  for (const b of 기준) for (const [p, 이름] of 부속) if (아래인가(실경로정규화(p), 실경로정규화(b))) 무효(`${이름} 경로가 락 기준 경로(출력 폴더 · 키 파일)와 겹친다`, 'USAGE');
 }
 
 /**
  * 여러 파일을 한 묶음으로 안전하게 쓴다.
  *   대상들: [{ 경로, 값(JSON으로 씀), 이름, 비밀? }]   락기준들: 락을 걸 기준 경로(<기준>.write.lock)
- *   비밀: true 인 대상(blind-key.json)은 본 파일 · 임시본 · 백업본 모두 mode 0o600(POSIX는 fchmod 병행).
+ *   비밀: true 인 대상(blind-key.json)은 본 파일 · 임시본 · 백업본 모두 mode 0o600(POSIX는 fchmod 병행), Windows는 빈 격리 폴더 선 ACL 고정 → 생성 → 쓰기 → rename(윈도비밀생성쓰기).
  *   기본(덮어쓰기 false): 하나라도 있으면 ALREADY_EXISTS(종료 2). 차례로 wx 배타 생성, 중간 실패 시 이번에 만든 파일 · 폴더를 지운다.
  *   덮어쓰기: 임시 파일(wx)을 모두 먼저 준비 → 기존 파일 백업(wx 배타 생성) → 차례로 rename 교체.
  *             임시본 · 백업본 경로도 생성 전에 심볼릭 링크 · git 추적 검사를 모두 통과해야 한다.
@@ -506,6 +581,9 @@ function 묶음쓰기(대상들, { 덮어쓰기 = false, 락기준들 = null, �
   for (const t of 목록) {
     심링크검사(t.경로, t.이름); git추적검사(t.경로, t.이름);
     if (t.임시) { 심링크검사(t.임시, `${t.이름} 임시본`); git추적검사(t.임시, `${t.이름} 임시본`); 심링크검사(t.백업, `${t.이름} 백업본`); git추적검사(t.백업, `${t.이름} 백업본`); }
+    // Windows 비밀 파일은 부모 아래 격리 폴더(.synk-key-stage-XXXXXX)를 거쳐 쓰므로 그 안 경로도 무엇이든 만들기 전에 검사한다
+    // (실제 격리 폴더 이름으로 윈도비밀생성쓰기가 한 번 더 본다).
+    if (t.비밀 && 윈도) for (const p of [t.경로, t.임시, t.백업].filter(Boolean)) git추적검사(path.join(path.dirname(p), `${격리접두어}XXXXXX`, path.basename(p)), `${t.이름} 격리 폴더 경로`);
   }
   // 락 파일이 놓일 부모 폴더만 락 전에 만든다. 대상 폴더(출력 폴더 등)는 락을 쥔 뒤에만 만들고, 실패하면 락을 쥔 채로 치운다
   // (락에서 진 실행이 이긴 실행의 빈 출력 폴더를 지우는 경합 차단). 락 부모는 락 파일이 남아 있으면 비지 않아 rmdir되지 않는다.
@@ -615,10 +693,41 @@ const 등록ID식 = /^reg_[0-9a-f]{12}$/;
  * 재현용 배정(시드 결정론) + 사전등록. 블라인드 좌우 · 라벨은 여기서 만들지 않는다(블라인드봉인이 실행 시점 crypto로 만든다).
  * → { 축, 시드, 사전등록, 배정, assignmentId }
  */
-function 배정만들기({ 축, 참가자수 = null, 과업수 = null, 시드 = null, 등록ID = null } = {}) {
+/**
+ * motif0 카테고리 배분 { work_chief, routine_coach, warm_companion } 검사: 세 카테고리 모두 3명 이상 정수 · 합 = 참가자 수.
+ * null이면 기본 균등 순환(i mod 3)이다. 정본 칸 순서로 돌려준다.
+ */
+function 카테고리배분정규화(v, N) {
+  if (v == null) return null;
+  if (!객체인가(v)) 무효('--카테고리배분은 { work_chief, routine_coach, warm_companion } 정수 배분이다(예: work_chief:3,routine_coach:4,warm_companion:3)', 'USAGE');
+  for (const k of Object.keys(v)) if (!카테고리목록.includes(k)) 무효(`--카테고리배분에 모르는 카테고리: ${k}`, 'USAGE');
+  const r = {};
+  for (const c of 카테고리목록) {
+    if (!Number.isInteger(v[c]) || v[c] < 문턱.모티프.카테고리최소) 무효(`--카테고리배분 ${c}는 ${문턱.모티프.카테고리최소} 이상 정수다(받은 값: ${v[c]})`, 'USAGE');
+    r[c] = v[c];
+  }
+  const 합 = 카테고리목록.reduce((a, c) => a + r[c], 0);
+  if (합 !== N) 무효(`--카테고리배분 합(${합})이 참가자 수(${N})와 다르다`, 'USAGE');
+  return r;
+}
+/** 참가자 순번별 카테고리: 배분이 없으면 i mod 3 순환, 있으면 남은 인원이 있는 카테고리만 차례로 도는 결정론 순환(3 · 4 · 3 → wc rc wa wc rc wa wc rc wa rc). */
+function 카테고리열(N, 배분) {
+  if (!배분) return Array.from({ length: N }, (_, i) => 카테고리목록[i % 3]);
+  const 열 = []; const 남 = { ...배분 };
+  while (열.length < N) for (const c of 카테고리목록) if (남[c] > 0 && 열.length < N) { 열.push(c); 남[c] -= 1; }
+  return 열;
+}
+
+function 배정만들기({ 축, 참가자수 = null, 과업수 = null, 시드 = null, 등록ID = null, 기회 = null, 카테고리배분 = null } = {}) {
   const 등록 = 등록ID || `reg_${crypto.randomBytes(6).toString('hex')}`;
   if (!등록ID식.test(등록)) 무효('등록ID는 reg_ + 12자 hex다', 'USAGE');
   if (!축목록.includes(축)) 무효(`--축은 ${축목록.join(' | ')} 가운데 하나다`, 'USAGE');
+  // 기회 바인딩(shortform · chief 전용): 사전등록 · manifest · 시트 · 결과증명에 실려 다른 기회의 전이 근거로 쓰지 못하게 한다.
+  if (기회 != null) {
+    if (축 === 'motif0') 무효('--기회는 shortform · chief 축 전용이다(motif0은 전이 근거를 내지 않는다)', 'USAGE');
+    if (typeof 기회 !== 'string' || !기회ID식.test(기회)) 무효('--기회는 op_ + 12자 hex다', 'USAGE');
+  }
+  if (카테고리배분 != null && 축 !== 'motif0') 무효('--카테고리배분은 --축 motif0 전용이다', 'USAGE');
   동결검사([축], '등록 축');
   const s = 시드 == null ? crypto.randomBytes(8).toString('hex') : String(시드);
   if (!시드식.test(s)) 무효('--시드는 영문 · 숫자 · . _ - 1~31자다', 'USAGE');
@@ -630,7 +739,7 @@ function 배정만들기({ 축, 참가자수 = null, 과업수 = null, 시드 = 
     if (참가자수 != null || 과업수 != null) 무효('--참가자수 · --과업수는 --축 motif0 전용이다', 'USAGE');
     const 순서 = 결정섞기(과업들.map((t) => t.과제ID), s, `${축}/항목`);
     배정 = { 항목: 순서.map((id, i) => ({ 항목ID: `E${두자리(i + 1)}`, 과업ID: id })) };
-    사전등록 = 사전등록봉인({ 판, 종류: '사전등록', 축, 등록ID: 등록, 과업: 등록과업, 기준대안: 축기준대안[축], 관문 });
+    사전등록 = 사전등록봉인({ 판, 종류: '사전등록', 축, 등록ID: 등록, ...(기회 ? { 기회 } : {}), 과업: 등록과업, 기준대안: 축기준대안[축], 관문 });
   } else {
     const N = 참가자수 == null ? 9 : Number(참가자수);
     const K = 과업수 == null ? 10 : Number(과업수);
@@ -638,11 +747,13 @@ function 배정만들기({ 축, 참가자수 = null, 과업수 = null, 시드 = 
     if (!Number.isInteger(N) || N < nl || N > nh) 무효(`--참가자수는 ${nl}..${nh} 정수다(받은 값: ${참가자수})`);
     if (!Number.isInteger(K) || K < kl || K > kh) 무효(`--과업수는 ${kl}..${kh} 정수다(받은 값: ${과업수})`);
     const 산술 = 슬롯산술(K);
+    const 배분 = 카테고리배분정규화(카테고리배분, N);
+    const 카테고리들 = 카테고리열(N, 배분);
     const 대표들 = 과업들.filter((t) => t.유형 === '대표');
     const 참가자 = [];
     for (let i = 0; i < N; i++) {
       const 참가자ID = `P${두자리(i + 1)}`;
-      const 카테고리 = 카테고리목록[i % 3];
+      const 카테고리 = 카테고리들[i];
       const 교차들 = 과업들.filter((t) => t.유형 === '교차' && t.대상카테고리.includes(카테고리)).slice(0, 산술.교차);
       const 본인대표 = 대표들.find((t) => t.카테고리 === 카테고리);
       const 나머지대표 = 결정섞기(대표들.filter((t) => t !== 본인대표).map((t) => t.과제ID), s, `${참가자ID}/대표`);
@@ -660,7 +771,7 @@ function 배정만들기({ 축, 참가자수 = null, 과업수 = null, 시드 = 
     }
     배정 = { 참가자수: N, 과업수: K, 슬롯산술: 산술, 참가자 };
     사전등록 = 사전등록봉인({
-      판, 종류: '사전등록', 축, 등록ID: 등록, 과업: 등록과업, 기준대안: 축기준대안[축], 관문, 참가자수: N, 과업수: K, 슬롯산술: 산술,
+      판, 종류: '사전등록', 축, 등록ID: 등록, 과업: 등록과업, 기준대안: 축기준대안[축], 관문, 참가자수: N, 과업수: K, 슬롯산술: 산술, ...(배분 ? { 카테고리배분: 배분 } : {}),
       슬롯: 참가자.flatMap((p) => p.슬롯.map((x) => ({ 슬롯ID: x.슬롯ID, 참가자ID: p.참가자ID, 과업ID: x.과업ID }))),
     });
   }
@@ -709,7 +820,7 @@ function 블라인드봉인({ 축, 시드, 사전등록, 배정, assignmentId })
   }
   const 키 = { 판, 종류: 'blind-key', 축, assignmentId, preregHash, nonce, 시드, 배정, ...(조건순열 ? { 조건순열 } : {}), 대응 };
   const keyHash = 정규해시(키);
-  const 공통 = { 판, 종류: 'eval-sheet', 축, assignmentId, keyHash, 실험ID: `${축}-${assignmentId.slice(0, 8)}`, 기준대안: 사전등록.기준대안 };
+  const 공통 = { 판, 종류: 'eval-sheet', 축, assignmentId, keyHash, 실험ID: `${축}-${assignmentId.slice(0, 8)}`, ...(사전등록.기회 ? { 기회: 사전등록.기회 } : {}), 기준대안: 사전등록.기준대안 };
   let 시트;
   if (축 !== 'motif0') {
     시트 = {
@@ -771,11 +882,15 @@ function 봉인검증({ 시트, 사전등록, 키, manifest = null }) {
   if (typeof 사전등록.등록ID !== 'string' || !등록ID식.test(사전등록.등록ID)) 무효('사전등록 등록ID(reg_ + 12자 hex)가 없다', 'PREREG_MISMATCH');
   if (키.축 === 'motif0' ? !Array.isArray(키.조건순열) || 키.조건순열.length !== 조건목록.length || [...키.조건순열].sort().join('|') !== [...조건목록].sort().join('|') : 키.조건순열 !== undefined) 무효('blind-key 조건순열(추상 라틴 기호 → 조건)이 5조건 순열이 아니다', 'KEY_MISMATCH');
   if (사전등록.기준대안 !== 축기준대안[키.축]) 무효(`사전등록 기준대안이 ${키.축} 축 고정 기준대안과 다르다(기준 대안 바꿔치기)`, 'PREREG_MISMATCH');
+  // 기회 바인딩: 사전등록(봉인 해시 안)이 정본이고 시트 · manifest의 기회 칸은 그와 같아야 한다(없으면 셋 다 없어야 한다).
+  const 기회값 = 사전등록.기회 ?? null;
+  if (기회값 !== null && (키.축 === 'motif0' || typeof 기회값 !== 'string' || !기회ID식.test(기회값))) 무효('사전등록 기회는 shortform · chief 축의 op_ + 12자 hex다', 'PREREG_MISMATCH');
+  if ((시트.기회 ?? null) !== 기회값) 무효('평가 시트 기회가 사전등록 기회와 다르다(다른 기회의 시트)', 'PREREG_MISMATCH');
   if (assignmentId계산({ 축: 키.축, 사전등록, 시드: 키.시드, 배정: 키.배정 }) !== 키.assignmentId) 무효('assignmentId 재계산 값이 다르다(배정 변조)', 'KEY_MISMATCH');
   // 배정은 시드 · 사전등록으로 결정된다: 다시 계산한 배정과 정규 해시가 같아야 한다(배정 · 슬롯 구조 변조 차단).
   let 재배정;
   try {
-    재배정 = 배정만들기({ 축: 키.축, 시드: 키.시드, 등록ID: 사전등록.등록ID, ...(키.축 === 'motif0' ? { 참가자수: 사전등록.참가자수, 과업수: 사전등록.과업수 } : {}) }).배정;
+    재배정 = 배정만들기({ 축: 키.축, 시드: 키.시드, 등록ID: 사전등록.등록ID, 기회: 기회값, ...(키.축 === 'motif0' ? { 참가자수: 사전등록.참가자수, 과업수: 사전등록.과업수, 카테고리배분: 사전등록.카테고리배분 ?? null } : {}) }).배정;
   } catch (e) {
     if (e instanceof 벤치오류) 무효(`blind-key 배정을 시드 · 사전등록으로 다시 만들 수 없다(${e.code})`, 'KEY_MISMATCH');
     throw e;
@@ -784,7 +899,9 @@ function 봉인검증({ 시트, 사전등록, 키, manifest = null }) {
   대응검사(키);
   if (manifest != null) {
     if (!객체인가(manifest) || manifest.종류 !== 'manifest') 무효('manifest.json 꼴이 틀렸다');
+    if (manifest.판 !== 판 || manifest.축 !== 키.축) 무효(`manifest.json 판 · 축(${String(manifest.판)} · ${String(manifest.축)})이 시트 · 키(${판} · ${키.축})와 다르다`, 'KEY_MISMATCH');
     if (manifest.assignmentId !== 키.assignmentId || manifest.keyHash !== 시트.keyHash || manifest.preregHash !== preregHash) 무효('manifest.json 해시가 시트 · 키 · 사전등록과 다르다', 'KEY_MISMATCH');
+    if ((manifest.기회 ?? null) !== 기회값) 무효('manifest.json 기회가 사전등록 기회와 다르다', 'KEY_MISMATCH');
   }
   // 고정 과제 판본 대조(사전등록 안의 과업 · 판본이 고정 묶음과 같아야 한다)
   const 고정 = 배정만들기고정과업(키.축);
@@ -914,6 +1031,9 @@ function 블라인드풀기({ 시트, 사전등록, 키 }) {
       if (!Array.isArray(x.쌍대)) 무효(`슬롯 ${x.슬롯ID} 쌍대가 배열이 아니다`);
       // 쌍대 비교ID 집합은 봉인 비교ID 집합과 정확히 1:1(중복 복제 · 누락 · 미등록 즉시 거절).
       집합일치(x.쌍대.map((q) => q?.비교ID), Object.keys(d.비교), `슬롯 ${x.슬롯ID} 쌍대 비교ID`);
+      // 제시 순서도 봉인 그대로여야 한다: blind-key에 기록된 제시 순서(비교순서)와 배열 순서까지 같지 않으면 거절(순서 바꿔 끼운 시트 차단).
+      if (x.쌍대.map((q) => q.비교ID).join('|') !== d.비교순서.join('|')) 무효(`슬롯 ${x.슬롯ID} 쌍대 비교 제시 순서가 봉인(blind-key 비교순서)과 다르다`);
+
       const 쌍대 = x.쌍대.map((q) => {
         const 봉인 = d.비교[q.비교ID];
         if (!객체인가(봉인) || q.좌 !== 봉인.좌라벨 || q.우 !== 봉인.우라벨 || q.좌 === q.우) 무효(`슬롯 ${x.슬롯ID} 비교 ${q.비교ID}의 좌 · 우 라벨이 봉인과 다르다`);
@@ -946,7 +1066,108 @@ function 블라인드풀기({ 시트, 사전등록, 키 }) {
  * 고정 과제 픽스처 + 사전등록 + 배정 + 블라인드 봉인을 만들어 평가자 폴더(사전등록 · manifest · eval-sheet)와
  * 바깥 키 파일(blind-key.json, 기본 <출력폴더>.blind-key.json)에 쓴다.
  */
-function 초기화({ 축, 출력, 키출력 = null, 참가자수 = null, 과업수 = null, 시드 = null, 덮어쓰기 = false, 지금 = new Date(), 훅 = null } = {}) {
+/**
+ * 폴더(와 모든 하위, 깊이 제한 없음) 안의 blind-key 파일을 하나 찾는다. 심볼릭 링크 · 접합점은 따라가지 않는다.
+ *   ① 이름: blind-key.json · *.blind-key.json(그 임시 · 백업 · 락 꼬리 포함)
+ *   ② 내용: 이름과 무관하게 모든 *.json · *.json.tmp* · *.json.bak* 파일을 읽어 종류가 blind-key 키 파일이면 혼입이다
+ *      (--키출력은 blind-key.json · *.blind-key.json 이름만 받지만, 손으로 이름을 바꾼 키(예: 평가/채점키.json)도 잡는다).
+ *      JSON이 깨진 조각(쓰다 만 임시본)은 글에서 "종류": "blind-key"를 찾는다.
+ *   ③ 그 밖의 모든 일반 파일(확장자 없는 평가/채점키 · 채점키.dat · 채점키.txt 등 이름 규칙 도입 전 첫 판의 임의 이름 키)은
+ *      앞 512KB까지 읽어 종류 blind-key JSON이거나, 종류 표식과 키 본문 표식(nonce · preregHash · hmac · key)이 함께 있으면 키다.
+ *   읽기 실패(ENOENT 제외 — 권한 오류 등)는 건너뛰지 않고 INVALID_PATH(종료 2)로 멈춘다(fail-closed).
+ */
+const 키파일이름식 = /(?:^|\.)blind-key\.json(?:\.|$)/i;
+/** --키출력 파일 이름 규격: blind-key.json 또는 <이름>.blind-key.json(대소문자 무시). */
+const 키출력이름식 = /^(?:[^\\/]+\.)?blind-key\.json$/i;
+/** --키출력 파일 이름의 Windows 예약 문자(NTFS 대체 스트림 콜론 포함) · 제어문자. */
+// eslint-disable-next-line no-control-regex
+const 키출력예약문자식 = /[:<>"|?*\x00-\x1f]/;
+const 키후보이름식 = /\.json(?:\.(?:tmp|bak)[^\\/]*|\.[^\\/]*\.(?:tmp|bak))?$/i;
+const 키종류들 = new Set(['blind-key', 'synk-shift-blind-key/v1']);
+const 키종류글식 = /"종류"\s*:\s*"(?:blind-key|synk-shift-blind-key\/v1)"/;
+function 키내용인가(파일) {
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    무효(`평가자 폴더 안 파일(${path.basename(파일)})을 읽을 수 없어 blind-key 혼입 여부를 확인하지 못했다(${e.code || e.message}) — 확인할 수 없으면 초기화하지 않는다`, 'INVALID_PATH');
+  }
+  try { const v = JSON.parse(글.replace(/^﻿/, '')); return 객체인가(v) && 키종류들.has(v.종류); } catch { return 키종류글식.test(글); }
+}
+/** 키 본문 표식(nonce · preregHash · hmac · key 칸 이름) — 확장자가 json 계열이 아닌 파일에서 종류 표식과 함께 본다. */
+const 키본문표식식 = /"(?:nonce|preregHash|hmac|key)"\s*:/;
+const 앞머리한도 = 512 * 1024;
+/**
+ * 확장자가 json 계열이 아닌 일반 파일(이름 규칙 도입 전 첫 판의 채점키 · 채점키.dat · 채점키.txt 등)은 확장자 · 크기와 무관하게
+ * 앞 512KB까지만 읽어 판정한다: 통째로 읽힌 JSON이 종류 blind-key 꼴이면 키, 아니면(깨진 조각 · 512KB 넘는 파일의 앞머리)
+ * "종류": "blind-key" | "synk-shift-blind-key/v1" 표식과 키 본문 표식(nonce · preregHash · hmac · key)이 함께 있으면 키로 본다.
+ */
+function 키앞머리인가(파일) {
+  let fd = null;
+  try {
+    fd = fs.openSync(파일, 'r');
+    const 버퍼 = Buffer.alloc(앞머리한도 + 1);
+    let n = 0;
+    for (let r; n < 버퍼.length && (r = fs.readSync(fd, 버퍼, n, 버퍼.length - n, n)) > 0;) n += r;
+    const 글 = 버퍼.subarray(0, Math.min(n, 앞머리한도)).toString('utf8');
+    if (n <= 앞머리한도) {
+      try { const v = JSON.parse(글.replace(/^﻿/, '')); if (객체인가(v) && 키종류들.has(v.종류)) return true; } catch { /* JSON이 아니면 표식으로 본다 */ }
+    }
+    return 키종류글식.test(글) && 키본문표식식.test(글);
+  } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    무효(`평가자 폴더 안 파일(${path.basename(파일)})을 읽을 수 없어 blind-key 혼입 여부를 확인하지 못했다(${e.code || e.message}) — 확인할 수 없으면 초기화하지 않는다`, 'INVALID_PATH');
+  } finally {
+    if (fd != null) try { fs.closeSync(fd); } catch { /* 닫기 실패는 판정과 무관 */ }
+  }
+  return false;
+}
+function 키파일찾기(뿌리) {
+  const 쌓음 = [뿌리];
+  while (쌓음.length) {
+    const dir = 쌓음.pop();
+    let 목록;
+    try { 목록 = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      무효(`평가자 폴더 하위(${path.relative(뿌리, dir) || '.'})를 읽을 수 없어 blind-key 혼입 여부를 확인하지 못했다(${e.code || e.message}) — 확인할 수 없으면 초기화하지 않는다`, 'INVALID_PATH');
+    }
+    for (const e of 목록) {
+      if (e.isSymbolicLink()) continue;
+      const p = path.join(dir, e.name);
+      if (키파일이름식.test(e.name)) return p;
+      if (e.isDirectory()) { 쌓음.push(p); continue; }
+      if (!e.isFile()) continue;
+      if (키후보이름식.test(e.name) ? 키내용인가(p) : 키앞머리인가(p)) return p;
+    }
+  }
+  return null;
+}
+/** 평가자 폴더 표식: 이 가운데 하나라도 있는 폴더는 평가자에게 넘기는(또는 넘길) 폴더다. */
+const 평가자표식 = Object.freeze(['eval-sheet.json', 'manifest.json', 'preregistration.json', '사전등록.json']);
+/**
+ * 키 경로의 조상 폴더(부모부터 뿌리 방향) 가운데 이미 평가자 폴더 표식이 있는 폴더가 있으면 그 폴더를 돌려준다.
+ * 드라이브 · 파일시스템 뿌리, 작업본 뿌리, OS 임시 루트 · 홈 폴더와 그 위는 보지 않는다(남의 manifest.json 오탐 방지).
+ * 표식 확인 중 ENOENT 외 오류는 INVALID_PATH(fail-closed).
+ */
+function 평가자조상찾기(키abs) {
+  const 멈춤 = new Set([path.resolve(__dirname, '..', '..'), os.homedir(), ...신뢰루트들()].flatMap((p) => { try { return [경로키(p), 경로키(실경로(p))]; } catch { return [경로키(p)]; } }));
+  const 위쪽멈춤 = [...멈춤];
+  for (const 시작 of new Set([path.resolve(키abs), 실경로(키abs)])) {
+    for (let d = path.dirname(시작); ; d = path.dirname(d)) {
+      if (path.dirname(d) === d) break; // 드라이브 · 파일시스템 뿌리
+      const k = 경로키(d);
+      if (멈춤.has(k) || 위쪽멈춤.some((m) => 아래인가(k, m))) break; // 작업본 뿌리 · 임시 루트 · 홈 또는 그 위
+      for (const 표 of 평가자표식) {
+        try { fs.lstatSync(path.join(d, 표)); return d; } catch (e) {
+          if (e.code === 'ENOENT' || e.code === 'ENOTDIR') continue;
+          무효(`--키출력 상위 폴더(${path.basename(d)})의 평가자 폴더 표식을 확인할 수 없다(${e.code || e.message})`, 'INVALID_PATH');
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function 초기화({ 축, 출력, 키출력 = null, 참가자수 = null, 과업수 = null, 시드 = null, 기회 = null, 카테고리배분 = null, 덮어쓰기 = false, 지금 = new Date(), 훅 = null } = {}) {
   if (!축목록.includes(축)) 무효(`--축은 ${축목록.join(' | ')} 가운데 하나다`, 'USAGE');
   동결검사([축], '등록 축');
   if (typeof 출력 !== 'string' || !출력.trim()) 무효('--출력 <폴더>가 필요하다', 'USAGE');
@@ -954,8 +1175,12 @@ function 초기화({ 축, 출력, 키출력 = null, 참가자수 = null, 과업�
   // 코어 직접 호출도 경로 자체의 개인정보 · 비밀값을 막는다(폴더명 생성 · 결과 반환 전에).
   경로검사(출력, '--출력'); if (키출력) 경로검사(키출력, '--키출력');
   const 출력abs = path.resolve(출력);
-  const 키abs = path.resolve(키출력 || `${출력abs}.blind-key.json`);
+  // 기본 키 경로는 기존 최하위 조상까지 realpath.native로 푼 실경로 옆에 둔다(8.3 단축 경로 · 긴 이름 경로가 같은 키 파일을 쓴다).
+  const 키abs = path.resolve(키출력 || `${실경로(출력abs)}.blind-key.json`);
   경로검사(키abs, '--키출력');
+  // Windows 예약 문자 · NTFS ADS 차단(아무것도 만들기 전에): keys/manifest.json:x.blind-key.json은 이름식은 통과하지만
+  // NTFS에서 manifest.json의 대체 스트림 x.blind-key.json으로 쓰여 0바이트 manifest.json(평가자 폴더 표식)을 남긴다.
+  if (키출력예약문자식.test(path.basename(키abs))) 무효(`--키출력 파일 이름(${JSON.stringify(path.basename(키abs))})에 Windows 예약 문자(: < > " | ? * 또는 제어문자)가 있다(NTFS 대체 스트림 · 예약 이름 차단)`, 'INVALID_KEY_PATH');
   // 물리 분리는 문자열과 실경로(realpath · Windows 8.3 별칭 · 대소문자) 둘 다로 본다.
   const 출력실 = 실경로정규화(출력abs); const 키실 = 실경로정규화(키abs);
   if (아래인가(출력abs, 키abs) || 아래인가(출력실, 키실)) 무효('blind-key.json은 평가자 폴더(--출력) 바깥에 둬야 한다(물리 분리)');
@@ -963,13 +1188,25 @@ function 초기화({ 축, 출력, 키출력 = null, 참가자수 = null, 과업�
   // 락 · 임시 · 백업 예약 꼬리(.write.lock · .tmp · .bak)를 키 · 출력 이름으로 쓰면 그 실행이나 다른 실행의 락 · 임시본과 겹친다.
   if (예약꼬리식.test(키abs)) 무효('--키출력은 .write.lock · .tmp · .bak 으로 끝날 수 없다(락 · 임시 · 백업 파일명과 겹침)', 'USAGE');
   if (예약꼬리식.test(출력abs)) 무효('--출력은 .write.lock · .tmp · .bak 으로 끝날 수 없다(락 · 임시 · 백업 파일명과 겹침)', 'USAGE');
+  // 키 파일 이름 규격: blind-key.json 또는 *.blind-key.json(대소문자 무시)만 받는다. 채점키 · 채점키.dat · manifest.json 같은 이름의 키가
+  // 생기지 않아야 이름 탐지 · 평가자 폴더 표식(manifest.json 등)과 키가 섞이지 않는다.
+  if (!키출력이름식.test(path.basename(키abs))) 무효(`--키출력 파일 이름(${path.basename(키abs)})은 blind-key.json 또는 <이름>.blind-key.json이어야 한다`, 'INVALID_KEY_PATH');
   심링크검사(출력abs, '--출력'); 심링크검사(키abs, '--키출력');
   if (fs.existsSync(출력abs) && !fs.lstatSync(출력abs).isDirectory()) 무효('--출력은 폴더여야 한다', 'USAGE');
-  const 배 = 배정만들기({ 축, 참가자수, 과업수, 시드 });
+  // 평가자 폴더(와 하위)에 이미 blind-key 파일이 있으면(예: 평가/1차를 먼저 초기화해 평가/1차.blind-key.json이 생긴 뒤 평가를 출력으로 지정) 타 실험 키가 평가자에게 섞인다.
+  if (fs.existsSync(출력abs)) {
+    const 섞인키 = 키파일찾기(출력abs);
+    if (섞인키) 무효(`--출력 폴더 안에 이미 blind-key 파일(${path.relative(출력abs, 섞인키)})이 있다 — 평가자 폴더에 다른 실험 키가 섞이지 않게 키가 없는 폴더를 쓴다`, 'USAGE');
+  }
+  // 상위 평가자 폴더 보호: 키가 놓일 자리의 조상이 이미 평가자 폴더(eval-sheet · manifest · 사전등록 표식)면, 그 폴더를 받은 평가자가 이 키를 본다
+  // (예: 평가를 먼저 초기화한 뒤 평가/2차를 초기화하면 기본 키 평가/2차.blind-key.json이 기존 평가자 폴더 평가 안에 생긴다).
+  const 평가자조상 = 평가자조상찾기(키abs);
+  if (평가자조상) 무효(`--키출력(${path.basename(키abs)})이 이미 평가자 폴더인 상위 폴더(${path.basename(평가자조상)}) 안에 놓인다 — 평가자 폴더 바깥의 키 전용 자리를 --키출력으로 준다`, 'KEY_IN_OUTPUT_DIR');
+  const 배 = 배정만들기({ 축, 참가자수, 과업수, 시드, 기회, 카테고리배분 });
   동결검사(배.사전등록, '사전등록');
   const { 키, keyHash, 시트, preregHash } = 블라인드봉인(배);
   const manifest = {
-    판, 종류: 'manifest', 축, assignmentId: 배.assignmentId, keyHash, preregHash, 만든시각: 지금.toISOString(),
+    판, 종류: 'manifest', 축, assignmentId: 배.assignmentId, keyHash, preregHash, ...(기회 ? { 기회 } : {}), 만든시각: 지금.toISOString(),
     파일: ['사전등록.json', 'manifest.json', 'eval-sheet.json'],
     키분리: 'blind-key.json은 이 폴더에 없다. 채점 때만 --키로 따로 건넨다(평가자에게 주지 않는다).',
     과업수: 축 === 'motif0' ? 배.배정.과업수 : 배.배정.항목.length, ...(축 === 'motif0' ? { 참가자수: 배.배정.참가자수, 슬롯산술: 배.배정.슬롯산술 } : {}),
@@ -982,7 +1219,8 @@ function 초기화({ 축, 출력, 키출력 = null, 참가자수 = null, 과업�
     { 경로: 키abs, 값: 키, 이름: 'blind-key.json', 비밀: true },
   ], { 덮어쓰기, 락기준들: [출력abs, 키abs], 훅 });
   return {
-    축, 출력: 출력abs, 키출력: 키abs, assignmentId: 배.assignmentId, keyHash, preregHash, 덮어씀: !!덮어쓰기,
+    축, 출력: 출력abs, 키출력: 키abs, assignmentId: 배.assignmentId, keyHash, preregHash, ...(기회 ? { 기회 } : {}), 덮어씀: !!덮어쓰기,
+
     과업수: manifest.과업수, ...(축 === 'motif0' ? { 참가자수: manifest.참가자수, 슬롯산술: manifest.슬롯산술 } : {}),
   };
 }
@@ -1091,8 +1329,15 @@ function 재현판정(입력) {
   }
   if (입력.실패율 == null) 까닭.push('실패율 { 전, 후 } 실측이 없다');
   if (쌍.실패율 && 쌍.실패율.후 > 쌍.실패율.전) 까닭.push(`실패율 악화(${쌍.실패율.전}% → ${쌍.실패율.후}%)`);
-  const 개선 = Object.entries(쌍).filter(([k, v]) => (v.전 > 0 && v.후 < v.전 && v.후 <= v.전 * (문턱.개선비 + 1e-12)) || (k === '실패율' && v.전 - v.후 >= 문턱.실패율감소 - 1e-12)).map(([k]) => k);
-  if (!개선.length) 까닭.push('4대 지표(비용 · 시간 · 수정량 · 실패율) 가운데 10% 이상 개선이나 실패율 5%p 이상 감소가 없다');
+  const 개선됨 = ([k, v]) => (v.전 > 0 && v.후 < v.전 && v.후 <= v.전 * (문턱.개선비 + 1e-12)) || (k === '실패율' && v.전 - v.후 >= 문턱.실패율감소 - 1e-12);
+  // 비용 개선은 기준대안판본.재생성포함여부 === true일 때만 근거로 인정한다(재생성 · 재실행 비용을 뺀 단가 비교로 「재현 통과」를 만드는 길 차단).
+  const 비용제외 = 기준대안판본.재생성포함여부 !== true;
+  const 개선 = Object.entries(쌍).filter(([k, v]) => !(k === '비용' && 비용제외) && 개선됨([k, v])).map(([k]) => k);
+  if (!개선.length) {
+    까닭.push('4대 지표(비용 · 시간 · 수정량 · 실패율) 가운데 10% 이상 개선이나 실패율 5%p 이상 감소가 없다');
+    if (비용제외 && 쌍.비용 && 개선됨(['비용', 쌍.비용])) 까닭.push('비용 개선은 기준대안판본.재생성포함여부가 false라 재현 근거로 인정하지 않는다(재생성 포함 완성품 총비용만 인정)');
+  }
+
   // ③ 근거 칸
   let url = null;
   if (입력.url != null) {
@@ -1187,7 +1432,11 @@ function 실험관문(실험, 정확 = null) {
     const { 실험합, 대안합 } = 정확;
     if (!정확분수인가(실험합) || !정확분수인가(대안합)) 무효('실험관문: 정확 합은 { 정수: BigInt, 자리 }다');
     넘음 = 2n * 실험합.정수 * 10n ** BigInt(대안합.자리) > 대안합.정수 * 10n ** BigInt(실험합.자리);
-  } else 넘음 = 두배초과(실험.사람수정분_실험, 실험.사람수정분_대안);
+  } else {
+    // 9칸 Number 재검(전이내보내기 전용): 정확 합이 없는 반올림된 Number 9칸만 보므로 반올림 차이만 흡수하는 상대 허용 오차
+    // (대안 × (0.5 + 1e-12))를 쓴다(실험판정은 위 BigInt 정확 비교라 허용 오차가 없다). 실제 초과는 과업결과를 정확 10진 합으로 다시 집계하는 단계가 잡는다.
+    넘음 = !(실험.사람수정분_실험 <= 실험.사람수정분_대안 * (문턱.수정시간비율 + 1e-12));
+  }
   if (넘음 || 비율 > 문턱.수정시간비율) 까닭.push(`사람 수정 시간 비율 ${비율}(> 0.50, 원시 합계 ${실험.사람수정분_실험} / ${실험.사람수정분_대안}${정확 != null ? ` · 정확 10진 합 ${십진글(정확.실험합)} / ${십진글(정확.대안합)}으로 판정` : ''})`);
   return { 승률, 비율, 까닭 };
 }
@@ -1204,7 +1453,7 @@ function 실험집계(입력, { 등록과업 = null } = {}) {
   if (!['shortform', 'chief'].includes(축)) 무효('실험 축은 shortform | chief다');
   if (!Array.isArray(입력.항목) || !입력.항목.length) 무효('항목(과업 결과)이 없다');
   if (등록과업) 집합일치(입력.항목.map((h) => h?.과업ID), 등록과업, '실험 과업ID');
-  const 셈 = { 승: 0, 무: 0, 패: 0, 미완료: 0, c2pa미준수: 0, 수정0회수: 0 };
+  const 셈 = { 승: 0, 무: 0, 패: 0, 미완료: 0, c2pa미준수: 0, 수정0회수: 0, 완료: 0 };
   const 실험분들 = []; const 대안분들 = [];
   const 실측합 = Object.fromEntries(숏폼실측칸.map((k) => [k, 0])); const 실측누락 = Object.fromEntries(숏폼실측칸.map((k) => [k, 0]));
   for (const h of 입력.항목) {
@@ -1212,7 +1461,8 @@ function 실험집계(입력, { 등록과업 = null } = {}) {
     const id = h.과업ID;
     if (!결과값.includes(h.결과)) 무효(`${id}: 결과는 승 | 무 | 패 | 미완료 가운데 하나다(필수)`);
     if (!유한수(h.사람수정분_실험) || h.사람수정분_실험 < 0) 무효(`${id}: 사람수정분_실험은 0 이상의 유한수(분, 소수 허용)다`);
-    if (!유한수(h.사람수정분_대안) || h.사람수정분_대안 <= 0) 무효(`${id}: 사람수정분_대안은 0보다 큰 유한수(분)다`);
+    // 과업 하나의 대안 수정 분은 0분(첫 편을 수정 없이 완성)도 받는다. 전체 합 > 0은 아래에서 따로 본다.
+    if (!유한수(h.사람수정분_대안) || h.사람수정분_대안 < 0) 무효(`${id}: 사람수정분_대안은 0 이상의 유한수(분)다`);
     if (h.결과 === '미완료') {
       if (h.사람수정분_실험 <= 0) 무효(`${id}: 미완료 과업의 사람수정분_실험 0분은 받지 않는다(실제 수습 분 필수 · 역진 착시 차단)`);
       if (h.사람수정분_실험 < h.사람수정분_대안) 무효(`${id}: 미완료 과업의 수습 분(${h.사람수정분_실험})은 그 과업 사람수정분_대안(${h.사람수정분_대안}) 이상이어야 한다`);
@@ -1235,6 +1485,7 @@ function 실험집계(입력, { 등록과업 = null } = {}) {
       if (h.c2paAiLabelCompliant !== undefined) 무효(`${id}: c2paAiLabelCompliant는 shortform 전용 칸이다`);
       for (const k of 숏폼실측칸) if (h[k] !== undefined) 무효(`${id}: ${k}는 shortform 전용 칸이다`);
     }
+    if (h.결과 !== '미완료') 셈.완료 += 1;
     if (h.결과 === '미완료') { 셈.미완료 += 1; 셈.패 += 1; } else if (!준수) { 셈.c2pa미준수 += 1; 셈.패 += 1; } else 셈[h.결과] += 1;
     if (h.결과 !== '미완료' && 준수 && h.수정0회 === true) 셈.수정0회수 += 1;
     실험분들.push(h.사람수정분_실험); 대안분들.push(h.사람수정분_대안);
@@ -1268,10 +1519,20 @@ function 실험집계(입력, { 등록과업 = null } = {}) {
     요약: { 승률: 관.승률, 수정시간비율: 관.비율, 미완료: 셈.미완료, c2pa미준수: 셈.c2pa미준수, 수정0회수: 셈.수정0회수 },
   };
   if (축 === 'shortform') {
+    // 완성품총비용은 단위(USD/완성품 1편)와 값이 맞게 편당 평균이다: 실험 쪽 = 쓴 비용 합 / 실험이 완성한 편수(미완료 제외, 0편이면 null),
+    // 대안 쪽 = 비용 합 / 대안이 만든 편수(대안 칸은 모든 과업 필수 = 시작과업수). 총소요분은 합계(분)다.
+    const 편수 = { 실험: 셈.완료, 대안: 시작과업수 };
+    const 편당 = (k, n) => (실측누락[k] || !n ? null : 실측합[k] / n);
     결과.숏폼실측요약 = {
-      ...Object.fromEntries(숏폼실측칸.map((k) => [k, 실측누락[k] ? null : 실측합[k]])),
-      기록누락: 실측누락, 단위: { ...숏폼실측단위 },
+      완성품총비용_실험: 편당('완성품총비용_실험', 편수.실험), 완성품총비용_대안: 편당('완성품총비용_대안', 편수.대안),
+      총소요분_실험: 실측누락.총소요분_실험 ? null : 실측합.총소요분_실험, 총소요분_대안: 실측누락.총소요분_대안 ? null : 실측합.총소요분_대안,
+      완료편수: 편수, 기록누락: 실측누락, 단위: { ...숏폼실측단위 },
     };
+    // shift-bench/v1 첫 판의 요약 꼴(4칸 모두 합계 · 완료편수 없음). 출력 JSON에는 나가지 않고(열거 안 됨) 전이내보내기의 구판 결과 대조에만 쓴다.
+    Object.defineProperty(결과, '구판숏폼실측요약', {
+      enumerable: false,
+      value: { ...Object.fromEntries(숏폼실측칸.map((k) => [k, 실측누락[k] ? null : 실측합[k]])), 기록누락: { ...실측누락 }, 단위: { ...숏폼실측단위 } },
+    });
   }
   return 결과;
 }
@@ -1280,8 +1541,15 @@ function 과업결과정규화(축, 항목) {
   const 칸 = ['과업ID', '결과', '사람수정분_실험', '사람수정분_대안', '수정0회', ...(축 === 'shortform' ? ['c2paAiLabelCompliant', ...숏폼실측칸] : [])];
   return 항목.map((h) => Object.fromEntries(칸.map((k) => [k, h[k] ?? null])));
 }
-/** 결과증명 = 정규해시({ 판, 축, assignmentId, keyHash, preregHash, 기준대안판본, 실험, 통과, 과업결과 }). */
-const 결과증명계산 = (r) => 정규해시({ 판: r.판, 축: r.축, assignmentId: r.assignmentId, keyHash: r.keyHash, preregHash: r.preregHash, 기준대안판본: r.기준대안판본, 실험: r.실험, 통과: r.통과, 과업결과: r.과업결과 });
+/**
+ * 결과증명 = 정규해시({ 판, 축, assignmentId, keyHash, preregHash, 기준대안판본, 실험, 통과, 과업결과 }) — shift-bench/v1 첫 판과 같은 식이다.
+ * 초기화 --기회로 묶인 결과만 해시 입력에 기회 칸을 더한다(기회가 없던 구판 결과의 결과증명이 그대로 맞는다).
+ * 숏폼실측요약은 해시 입력이 아니다: 서명된 과업결과(원시 실측)에서 결정적으로 나오므로 전이내보내기가 다시 계산해 정확히 대조한다.
+ */
+const 결과증명계산 = (r) => 정규해시({
+  판: r.판, 축: r.축, assignmentId: r.assignmentId, keyHash: r.keyHash, preregHash: r.preregHash, ...(r.기회 != null ? { 기회: r.기회 } : {}),
+  기준대안판본: r.기준대안판본, 실험: r.실험, 통과: r.통과, 과업결과: r.과업결과,
+});
 /** 결과서명 = HMAC-SHA256(blind-key nonce, 결과증명). */
 const 결과서명계산 = (nonce, 증명) => crypto.createHmac('sha256', String(nonce)).update(String(증명)).digest('hex');
 /** 실험판정({ 시트, 사전등록, 키, manifest? }): 봉인검증 → 블라인드풀기 → 실험집계. */
@@ -1295,7 +1563,9 @@ function 실험판정({ 시트, 사전등록, 키, manifest = null } = {}) {
   // 채점 출처: 판 · 축 · 봉인 해시 3종 · 사전등록 정본 기준대안판본(과업ID → 6칸). 전이내보내기가 이 출처를 다시 검증한다.
   const 기준대안판본 = Object.fromEntries(사전등록.과업.map((t) => [t.과업ID, { ...t.기준대안판본 }]));
   const 과업결과 = 과업결과정규화(키.축, 풀린.항목);
-  const 결과 = { 판, ...r, assignmentId: 봉.assignmentId, preregHash: 봉.preregHash, keyHash: 봉.keyHash, 기준대안판본, 과업결과 };
+  // 기회 바인딩: 사전등록(봉인 해시 안) 값만 쓴다(초기화 --기회가 없으면 null — 전이내보내기가 거절한다).
+  const 결과 = { 판, ...r, assignmentId: 봉.assignmentId, preregHash: 봉.preregHash, keyHash: 봉.keyHash, 기회: 사전등록.기회 ?? null, 기준대안판본, 과업결과 };
+
   결과.결과증명 = 결과증명계산(결과);
   결과.결과서명 = 결과서명계산(키.nonce, 결과.결과증명);
   개인정보검사(결과, '실험 출력');
@@ -1369,7 +1639,10 @@ function 모티프0단계판정(입력) {
   // ③ 과업 · 라틴 방진 · 수정량
   const 전체조건 = Object.fromEntries(조건목록.map((c) => [c, 0]));
   const 수정량합 = Object.fromEntries(조건목록.map((c) => [c, { 합: 0, 수: 0 }]));
-  const 풀링 = new Map(); const 개인 = new Map(); const 반 = { 승: 0, 무: 0, 수: 0 };
+  const 풀링 = new Map(); const 개인 = new Map(); const 반 = { 승: 0, 무: 0, 수: 0, 배정: 0, 실제: 0 };
+  // 완료율 · 실제 과업 근거: 배정된 비교(미완료 포함) 수, 실제 과업(실제과업여부 true) 완료 비교 수, 참가자별 주 비교(④-b vs ②) 배정 · 완료 수.
+  const 주키 = 짝키('c4b_motif', 'c2_self3');
+  const 배정쌍 = new Map(); const 실제완료 = new Map(); const 개인주 = new Map(참.map((p) => [p?.참가자ID, { 배정: 0, 완료: 0 }]));
   const 교차후보 = [];
   for (const p of 참) {
     const 과업 = p.과업;
@@ -1400,8 +1673,10 @@ function 모티프0단계판정(입력) {
         if (본쌍.has(쌍)) 무효(`${p.참가자ID}/${t.과업ID}: 같은 조건 쌍(${쌍}) 쌍대 비교 중복(복제 부풀리기 차단)`);
         본쌍.add(쌍);
         if (![a, b, '무', '미완료'].includes(q.승)) 무효(`${p.참가자ID}/${t.과업ID}: 쌍대 승은 짝의 조건 · 무 · 미완료 가운데 하나다`);
-        if (q.승 === '미완료') continue;
         const k = 짝키(a, b);
+        if (q.승 === '미완료') continue;
+        if (k === 주키) 개인주.get(p.참가자ID).완료 += 1;
+        if (t.실제과업여부 === true) 실제완료.set(k, (실제완료.get(k) || 0) + 1);
         for (const 표 of [풀링, 개인]) {
           const 키 = 표 === 풀링 ? k : `${p.참가자ID}#${k}`;
           if (!표.has(키)) 표.set(키, { 승: {}, 무: 0, 수: 0 });
@@ -1410,10 +1685,13 @@ function 모티프0단계판정(입력) {
           if (q.승 === '무') s.무 += 1; else s.승[q.승] = (s.승[q.승] || 0) + 1;
         }
       }
-      if (t.반바넘 != null) {
-        if (!['당사자A', '합성대조', '무', '미완료'].includes(t.반바넘)) 무효(`${p.참가자ID}/${t.과업ID}: 반바넘은 당사자A | 합성대조 | 무 | 미완료다`);
-        if (t.반바넘 !== '미완료') { 반.수 += 1; if (t.반바넘 === '당사자A') 반.승 += 1; else if (t.반바넘 === '무') 반.무 += 1; }
-      }
+      // 배정 분모는 응답 · 칸 유무가 아니라 슬롯 수로 센다(규격: 슬롯마다 필수 4쌍 비교 하나씩 + 반바넘 하나).
+      // 쌍대 항목이나 반바넘 칸을 지우거나 null로 둬도 분모는 줄지 않고 미완료로 남는다(빼서 완료율을 부풀리는 일 차단).
+      for (const [a, b] of 필수쌍) { const k = 짝키(a, b); 배정쌍.set(k, (배정쌍.get(k) || 0) + 1); }
+      개인주.get(p.참가자ID).배정 += 1;
+      반.배정 += 1;
+      if (t.반바넘 != null && !['당사자A', '합성대조', '무', '미완료'].includes(t.반바넘)) 무효(`${p.참가자ID}/${t.과업ID}: 반바넘은 당사자A | 합성대조 | 무 | 미완료 | null이다`);
+      if (t.반바넘 != null && t.반바넘 !== '미완료') { 반.수 += 1; if (t.반바넘 === '당사자A') 반.승 += 1; else if (t.반바넘 === '무') 반.무 += 1; if (t.실제과업여부 === true) 반.실제 += 1; }
       if (Object.prototype.hasOwnProperty.call(교차유형, t.과업유형)) 교차후보.push({ 참가자: p, 과업: t });
       else if (t.교차평가 !== undefined) 무효(`${p.참가자ID}/${t.과업ID}: 교차평가는 교차 과업(실생활격식문서 · 비업무일상글)에만 둔다`);
     }
@@ -1463,6 +1741,18 @@ function 모티프0단계판정(입력) {
     쌍율[이름] = r;
   }
   if (!반.수) 무효('합성 대조 반바넘 완료 비교가 없다(판정 불가)');
+  // 완료율 관문: 미완료(null)가 대부분인 시트가 몇 건의 승리만으로 통과하지 못하게 배정 비교 대비 완료 비율을 정수 산술로 본다.
+  //   필수 4쌍 · 반바넘 각각 완료 / 배정 >= 0.80, 참가자별 주 비교(④-b vs ②) 완료 / 배정 >= 0.50,
+  //   실제 과업(실제과업여부 true)만 모아도 필수 4쌍 · 반바넘 완료 비교가 각각 1건 이상.
+  for (const [a, b, 이름] of 필수쌍) {
+    const k = 짝키(a, b); const 배 = 배정쌍.get(k) || 0; const 완 = 쌍율[이름].수;
+    if (5 * 완 < 4 * 배) 까닭.push(`${이름} 완료율 ${완}/${배} < 80%(미완료 비교가 많아 판정을 믿을 수 없다)`);
+    if (!(실제완료.get(k) > 0)) 까닭.push(`${이름} 실제 과업(실제과업여부 true) 완료 비교가 없다(합성 과업만으로는 판정하지 않는다)`);
+  }
+  if (5 * 반.수 < 4 * 반.배정) 까닭.push(`합성 반바넘 완료율 ${반.수}/${반.배정} < 80%`);
+  if (!반.실제) 까닭.push('합성 반바넘 실제 과업(실제과업여부 true) 완료 비교가 없다');
+  const 주모자람 = 참.filter((p) => { const s = 개인주.get(p.참가자ID); return !s.배정 || 2 * s.완료 < s.배정; });
+  if (주모자람.length) 까닭.push(`참가자별 ④-b vs ② 주 비교 완료율 50% 미달: ${주모자람.map((p) => { const s = 개인주.get(p.참가자ID); return `${p.참가자ID}=${s.완료}/${s.배정}`; }).join(', ')}`);
   const 주 = 쌍율['④-b vs ②'];
   if (5 * 주.두배 < 6 * 주.수) 까닭.push(`풀링 ④-b vs ② 승률 ${주.값} < 0.60`);
   let 과반 = 0;
@@ -1507,7 +1797,9 @@ function 모티프0단계판정(입력) {
     지표: {
       참가자수: N, 외부표본수: 외부수, 카테고리별: 카테고리수, 조건별수정수: 전체조건, 수정량평균,
       쌍대: Object.fromEntries(Object.entries(쌍율).map(([k, r]) => [k, { 승: r.승, 무: r.무, 완료: r.수, 승률: r.값 }])),
-      개인과반: { 인원: 과반, 비율: 과반 / N }, 반바넘: { 승: 반.승, 무: 반.무, 완료: 반.수, 승률: 반값 },
+      개인과반: { 인원: 과반, 비율: 과반 / N }, 반바넘: { 승: 반.승, 무: 반.무, 완료: 반.수, 배정: 반.배정, 승률: 반값 },
+      완료율: Object.fromEntries(필수쌍.map(([a, b, 이름]) => [이름, { 완료: 쌍율[이름].수, 배정: 배정쌍.get(짝키(a, b)) || 0, 실제과업완료: 실제완료.get(짝키(a, b)) || 0 }])),
+
       교차: { 유효건수: 유효.length, 인당, 제외, 경로누락, 오염건수: 오염합 },
     },
   };
@@ -1526,13 +1818,15 @@ function 모티프0채점({ 시트, 사전등록, 키, manifest = null } = {}) {
 /* ── 전이내보내기 ──────────────────────────────────────────── */
 
 /**
- * 실험 통과 결과 → SHIFT만기추적.js 전이(→ 제품 기획) 근거 { 실험, 본질잣대, 엔터첫손님부서, 바깥손님근거 }.
+ * 실험 통과 결과 → SHIFT만기추적.js 전이(→ 제품 기획) 근거 { 기회?(바인딩 시), 실험, 본질잣대, 엔터첫손님부서, 바깥손님근거 }.
  * 재현 · 모티프0 · 통과 false · 변조(관문 재계산 불일치) · 본질잣대 4키 미명시/false · 바깥근거 부실은 무효(종료 2).
  */
 function 전이내보내기({ 결과, 기회, 본질잣대, 엔터부서, 바깥근거, 키 = null, 매니페스트 = null } = {}) {
   if (!객체인가(결과)) 무효('--결과는 채점 결과 JSON 객체다');
   // 키는 항상 필수다: 결과서명 HMAC은 blind-key nonce 없이 만들 수 없으므로, 키 없이 과업결과 · 실험 · 결과증명을 통째로 다시 계산한 변조를 막는 유일한 잠금이다.
   if (키 == null) 무효('--키 <blind-key.json>이 없다. 전이내보내기는 채점에 쓴 blind-key로 결과서명(HMAC)을 확인한 결과만 내보낸다', 'KEY_MISSING');
+  // 매니페스트도 항상 필수다(독립 닻): 같은 시드 재실험의 이전 통과 결과 + 그 키(서로 맞는 짝)로 바꿔 끼우는 교체는 실험 전 보관한 원본 manifest 대조로만 막힌다.
+  if (매니페스트 == null) 무효('--매니페스트 <manifest.json>이 없다. 전이내보내기는 실험 전 따로 보관한 원본 manifest.json과 봉인 해시 · 기회를 대조한 결과만 내보낸다', 'MANIFEST_MISSING');
   // 전달된 입력 전체(원본 바깥근거 객체 포함)를 먼저 개인정보 · 비밀값 검사한다 — 걸러 쓰는 하위 목록만 보면 형제 칸의 PII가 지나간다.
   for (const [이름, v] of [['--결과', 결과], ['--키', 키], ['--매니페스트', 매니페스트], ['--본질잣대', 본질잣대], ['--바깥근거', 바깥근거]]) if (v != null) 개인정보검사(v, 이름);
   if (객체인가(바깥근거)) 허용키검사(바깥근거, ['바깥손님근거'], '--바깥근거');
@@ -1569,17 +1863,28 @@ function 전이내보내기({ 결과, 기회, 본질잣대, 엔터부서, 바깥
     if (e instanceof 벤치오류) 무효(`과업결과를 다시 집계할 수 없다(${e.message})`); throw e;
   }
   if (정규화JSON(재.실험) !== 정규화JSON(실험) || 재.통과 !== true) 무효('과업결과를 다시 집계한 값이 결과 실험 9칸 · 통과와 다르다(집계 변조)');
+  // 숏폼실측요약은 결과증명 해시 입력이 아니므로, 서명된 과업결과로 다시 계산한 요약과 JSON 동등(정규화 글 1바이트까지)해야 한다.
+  // shortform은 요약이 반드시 있고(현재 꼴, 또는 shift-bench/v1 첫 판 결과면 그 판의 합계 꼴), chief에는 없어야 한다.
+  if (결과.축 === 'shortform') {
+    if (!객체인가(결과.숏폼실측요약)) 무효('shortform 결과에 숏폼실측요약이 없다(요약 삭제 · 변조)');
+    const 받은요약 = 정규화JSON(결과.숏폼실측요약);
+    if (받은요약 !== 정규화JSON(재.숏폼실측요약) && 받은요약 !== 정규화JSON(재.구판숏폼실측요약)) 무효('서명된 과업결과로 다시 계산한 숏폼실측요약이 결과 숏폼실측요약과 다르다(요약 변조)');
+  } else if (결과.숏폼실측요약 != null) 무효('chief 결과에는 숏폼실측요약이 없어야 한다(요약 변조)');
   {
     const 기대 = Buffer.from(결과서명계산(키.nonce, 결과.결과증명), 'hex');
     const 받은 = typeof 결과.결과서명 === 'string' && hex64.test(결과.결과서명) ? Buffer.from(결과.결과서명, 'hex') : null;
     if (!받은 || !crypto.timingSafeEqual(기대, 받은)) 무효('결과서명(HMAC-SHA256(키.nonce, 결과증명))이 맞지 않다(키 없이 다시 계산한 결과)', 'KEY_MISMATCH');
   }
-  // 선택 독립 닻(--매니페스트): 실험 전 별도 보관한 원본 manifest.json과 결과의 봉인 해시 3종을 대조해, 새 키 + 새 결과를 통째로 만들어 끼운 교체를 막는다.
-  if (매니페스트 != null) {
-    if (!객체인가(매니페스트) || 매니페스트.종류 !== 'manifest') 무효('--매니페스트가 manifest.json 꼴이 아니다', 'KEY_MISMATCH');
-    for (const k of ['판', '축', 'keyHash', 'preregHash', 'assignmentId']) if (매니페스트[k] !== 결과[k]) 무효(`--매니페스트 ${k}가 결과 ${k}와 다르다(실험 전 보관한 원본 manifest와 다른 키 · 결과)`, 'KEY_MISMATCH');
-  }
+  // 필수 독립 닻(--매니페스트): 실험 전 별도 보관한 원본 manifest.json과 결과의 봉인 해시 3종 · 기회를 대조해, 새 키 + 새 결과(같은 시드 재실험의 이전 통과 결과 포함)를 통째로 끼운 교체를 막는다.
+  if (!객체인가(매니페스트) || 매니페스트.종류 !== 'manifest') 무효('--매니페스트가 manifest.json 꼴이 아니다', 'KEY_MISMATCH');
+  for (const k of ['판', '축', 'keyHash', 'preregHash', 'assignmentId']) if (매니페스트[k] !== 결과[k]) 무효(`--매니페스트 ${k}가 결과 ${k}와 다르다(실험 전 보관한 원본 manifest와 다른 키 · 결과)`, 'KEY_MISMATCH');
   if (typeof 기회 !== 'string' || !기회ID식.test(기회)) 무효('--기회는 op_ + 12자 hex다', 'USAGE');
+  // 기회 바인딩: 결과(결과증명 · 결과서명 대상)에 초기화 --기회로 묶인 기회가 있어야 하고 --기회 · 원본 manifest 기회와 정확히 같아야 한다
+  // (기회 A의 결과 · 키 · 매니페스트로 기회 B의 전이 근거를 내지 못한다).
+  if (typeof 결과.기회 !== 'string' || !기회ID식.test(결과.기회)) 무효('결과에 바인딩된 기회가 없다(초기화 --기회 <op_...>로 만든 실험만 전이 근거로 내보낸다)', 'KEY_MISMATCH');
+  if (결과.기회 !== 기회) 무효('--기회가 결과에 바인딩된 기회와 다르다(다른 기회의 실험 결과)', 'KEY_MISMATCH');
+  if (매니페스트.기회 !== 결과.기회) 무효('--매니페스트 기회가 결과 기회와 다르다', 'KEY_MISMATCH');
+
   if (!객체인가(본질잣대)) 무효('--본질잣대는 정본 4키 객체 JSON이다');
   const 정본잣대 = 만기().본질잣대;
   for (const k of Object.keys(본질잣대)) if (!정본잣대.includes(k)) 무효(`--본질잣대에 모르는 키: ${k}`);
@@ -1592,7 +1897,8 @@ function 전이내보내기({ 결과, 기회, 본질잣대, 엔터부서, 바깥
   개인정보검사(원목록, '--바깥근거');
   const 바깥 = 만기().유효바깥손님근거(원목록);
   if (!바깥.length) 무효('--바깥근거에 정본 유효 항목이 없다(안전URL을 지난 url 단독, 또는 url 없는 { 출처유형, 조직|조직해시, 날짜 })');
-  const 근거 = { 실험, 본질잣대: Object.fromEntries(정본잣대.map((k) => [k, true])), 엔터첫손님부서: 부서, 바깥손님근거: 바깥 };
+  // 기회 ID 종단 바인딩: 근거 파일에도 기회를 실어 SHIFT만기추적.js 전이가 --기회 대상과 대조한다(기회 A 근거를 기회 B 전이에 쓰는 일 차단).
+  const 근거 = { ...(결과.기회 != null ? { 기회: 결과.기회 } : {}), 실험, 본질잣대: Object.fromEntries(정본잣대.map((k) => [k, true])), 엔터첫손님부서: 부서, 바깥손님근거: 바깥 };
   개인정보검사(근거, '전이 근거');
   return 근거;
 }
@@ -1602,6 +1908,7 @@ module.exports = {
   판, 측정일, 축목록, 조건목록, 조건이름, 필수쌍, 카테고리목록, 표본유형목록, 교차유형, 평가경로, 문턱, 판본, 판본칸, 과제묶음, 축기준대안, 실험정규칸,
   숏폼실측칸, 숏폼실측단위, 참가자ID식, 판정자ID식, 벤치오류, 가림, sha256, 정규해시, 슬롯산술, 시드난수, 결정섞기,
   목록, 배정만들기, 블라인드봉인, 봉인검증, 블라인드풀기, 초기화,
-  재현판정, 판본검사, 시각풀기, 실험집계, 십진합, 결과증명계산, 결과서명계산, 실경로정규화, 실험판정, 모티프0단계판정, 모티프0채점, 전이내보내기, 전이안내명령, 실험관문, 십진글, 축판본표,
+  재현판정, 판본검사, 시각풀기, 실험집계, 십진합, 결과증명계산, 결과서명계산, 실경로정규화, 실경로, 카테고리배분정규화, 시험용권한명령바꾸기, 시험용사용자명령바꾸기, 평가자조상찾기, 실험판정,
+ 모티프0단계판정, 모티프0채점, 전이내보내기, 전이안내명령, 실험관문, 십진글, 축판본표,
   개인정보검사, 경로검사, 허용키검사, 동결검사, 심링크검사, git추적검사, 안전읽기JSON, 묶음쓰기, 락잡기, 락풀기, 신뢰루트들, 경로키, 아래인가, 잠깐,
 };
