@@ -1,26 +1,14 @@
 // LAB 몽골 M48 「더워 · 뜨거워」 편(11-23 15시 회차 — 07시 회차의 장면 v2를 가운데 두고 키움). 원본 우리편 M29 「춥다 · 차갑다」 19.6초 뼈대(기획.md 「원본 1:1」).
 // 칸: 훅(헉헉대는 몽글) → 친구 「더워!」 + 상자 더워 → 계란 저글링 → 몽글 「계란이 더워!」 ✗ → 상상 칸(땀 흘리는 계란) → 친구들 웃음 → 「계란이 뜨거워!」 ✓ + 상자 뜨거워
 //   → 핵심 장면(다가감 → 치맛자락이 계란에 닿음 → 펄쩍 「뜨거워!」 → 착지) → 둘러앉아 「아, 더워~」 → 계란을 내밂 → 「계란이… 뜨거워!」 ✓ → 끝: 등 뒤 그릇에 닿아 더 크게 펄쩍 「뜨거워!!」 + 위 두 줄.
-// 판본 틀: 몽골어 글은 판본/MN.json(L)에서 받는다(그림 · 한국어 · 목소리 · 박자는 이 파일 하나). 글 원천은 게시/검문/mn_화면.txt(세 겹 검수판).
+// 판본 틀(12-11 밤 옮김): 나라마다 다른 글(머리 글 · 훅 말풍선 · 뜻 줄 · 상자 뜻 · 읽는 법 · 위 띠 · 끝 상자 뜻)과 그 글자 크기 · 줄 높이는 판본/<KEY>.json(판본.ts)에서
+//   꾸러미 p로 받는다 — 그림 · 한국어 · 목소리 · 소리 · 박자 · 카메라는 이 파일 하나. 몽골판 글 원천은 게시/검문/mn_화면.txt(세 겹 검수판).
 // 맞음틀림: 맞는 말 초록 #0A9A66 + ✓, 틀린 말 빨강 #D92D20 + ✗(「더워」에 줄). 낱말 상자 강조는 호박색, 몽골 뜻 줄은 남색 — 초록 · 빨강은 맞음 · 틀림에만.
 // 글자 안전선: 가로 65~920 · 세로 269~1428. 큰 움직임은 펄쩍 두 번뿐(유호님 11-20 「큰 움직임과 멀미」).
 import React from 'react';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, random, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { KO } from '../lib/fonts';
-
-export type LocPack = {
-  lang: string;
-  font: string;
-  head: string;
-  hook: string;
-  means: string[];
-  boxSubs: string[];
-  reads: string[];
-  wrong: string;
-  endA: string;
-  endB: string;
-  coverAt: number;
-};
+import { LocPack } from './판본';
 
 export const FPS = 30;
 export const TOTAL = 19.6;
@@ -312,8 +300,8 @@ const fade = (t: number, at: number, d = 0.18) => interpolate(t, [at, at + d], [
 // 말풍선 — 한국어 줄(짚는 낱말 hot) + 몽골 뜻 줄. mark ok/ng는 짚는 낱말 색 · 귀퉁이 도장(✓/✗) · ng는 낱말에 줄. 꼬리는 말한 사람 쪽(tx, ty)
 const Bubble: React.FC<{
   t: number; from: number; until: number; x: number; y: number; ko: string; hot?: string; mean?: string; font: string;
-  koSize?: number; meanSize?: number; mark?: 'ok' | 'ng'; markAt?: number; tail?: [number, number]; mnOnly?: boolean;
-}> = ({ t, from, until, x, y, ko, hot, mean, font, koSize = 84, meanSize = 50, mark, markAt = from, tail, mnOnly = false }) => {
+  koSize?: number; meanSize?: number; mark?: 'ok' | 'ng'; markAt?: number; tail?: [number, number]; mnOnly?: boolean; lh?: number;
+}> = ({ t, from, until, x, y, ko, hot, mean, font, koSize = 84, meanSize = 50, mark, markAt = from, tail, mnOnly = false, lh = 1.15 }) => {
   if (t < from || t >= until) return null;
   const a = pop(t, from);
   const mo = mark && t >= markAt ? interpolate(t, [markAt, markAt + 0.14], [0, 1], clamp) : 0;
@@ -351,7 +339,7 @@ const Bubble: React.FC<{
               ) : ko}
             </div>
           )}
-          {mean ? <div style={{ fontFamily: font, fontWeight: 800, fontSize: mnOnly ? 66 : meanSize, lineHeight: 1.15, color: mnOnly ? C.ink : C.navy, marginTop: mnOnly ? 0 : 4 }}>{mean}</div> : null}
+          {mean ? <div style={{ fontFamily: font, fontWeight: 800, fontSize: meanSize, lineHeight: Math.max(1.15, lh), color: mnOnly ? C.ink : C.navy, marginTop: mnOnly ? 0 : 4 }}>{mean}</div> : null}
           {mark ? (
             <div style={{ position: 'absolute', right: -44, top: -46, width: 96, height: 96, borderRadius: 48, background: col, color: '#FFFFFF', fontFamily: KO, fontWeight: 900, fontSize: 64, lineHeight: '96px', textAlign: 'center', opacity: mo, transform: `scale(${ms})`, boxShadow: '0 6px 14px rgba(0,0,0,0.3)' }}>
               {mark === 'ok' ? '✓' : '✗'}
@@ -364,12 +352,12 @@ const Bubble: React.FC<{
 };
 
 // 위 띠 — 몽골어 한 줄(상상 칸 06 — 흰 구름 띠)
-const TopBand: React.FC<{ t: number; from: number; until: number; text: string; font: string; size?: number }> = ({ t, from, until, text, font, size = 64 }) => {
+const TopBand: React.FC<{ t: number; from: number; until: number; text: string; font: string; size?: number; lh?: number }> = ({ t, from, until, text, font, size = 64, lh = 1.15 }) => {
   if (t < from || t >= until) return null;
   const a = fade(t, from);
   return (
     <div style={{ position: 'absolute', left: 65, width: 855, top: 290, display: 'flex', justifyContent: 'center', opacity: a, transform: `translateY(${(1 - a) * 16}px)` }}>
-      <div style={{ background: 'rgba(255,249,240,0.97)', borderRadius: 80, padding: '22px 48px 26px', boxShadow: '0 10px 28px rgba(60,20,0,0.28)', fontFamily: font, fontWeight: 800, fontSize: size, lineHeight: 1.15, color: C.ink, textAlign: 'center' }}>{text}</div>
+      <div style={{ background: 'rgba(255,249,240,0.97)', borderRadius: 80, padding: '22px 48px 26px', boxShadow: '0 10px 28px rgba(60,20,0,0.28)', fontFamily: font, fontWeight: 800, fontSize: size, lineHeight: Math.max(1.15, lh), color: C.ink, textAlign: 'center', whiteSpace: 'pre-line' }}>{text}</div>
     </div>
   );
 };
@@ -401,7 +389,7 @@ const Thought: React.FC<{ t: number; from: number; until: number; x: number; y: 
 };
 
 // 낱말 상자 — 한국어(호박색) · 🔊 키릴 읽기 · 몽골 뜻(위 자리 — 말풍선이 뜬 0.85초 뒤에 떠 2.5초 머문다, 제작 절차 「화면 글은 읽을 만큼」)
-const WordBox: React.FC<{ t: number; from: number; until: number; ko: string; read: string; sub: string; font: string; top?: number }> = ({ t, from, until, ko, read, sub, font, top = 285 }) => {
+const WordBox: React.FC<{ t: number; from: number; until: number; ko: string; read: string; sub: string; font: string; top?: number; readSize?: number; subSize?: number; lh?: number }> = ({ t, from, until, ko, read, sub, font, top = 285, readSize = 60, subSize = 54, lh = 1.15 }) => {
   if (t < from || t >= until) return null;
   const a = fade(t, from, 0.15);
   return (
@@ -409,9 +397,9 @@ const WordBox: React.FC<{ t: number; from: number; until: number; ko: string; re
       <div style={{ background: 'rgba(255,249,240,0.97)', borderRadius: 40, padding: '16px 40px 24px', boxShadow: '0 10px 28px rgba(60,20,0,0.3)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 26 }}>
           <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 118, lineHeight: 1.0, color: C.amber }}>{ko}</div>
-          <div style={{ fontFamily: font, fontWeight: 700, fontSize: 60, color: C.amber }}>🔊 {read}</div>
+          <div style={{ fontFamily: font, fontWeight: 700, fontSize: readSize, color: C.amber }}>🔊 {read}</div>
         </div>
-        <div style={{ fontFamily: font, fontWeight: 800, fontSize: 54, lineHeight: 1.15, color: C.navy, marginTop: 8 }}>{sub}</div>
+        <div style={{ fontFamily: font, fontWeight: 800, fontSize: subSize, lineHeight: Math.max(1.15, lh), color: C.navy, marginTop: 8, whiteSpace: 'pre-line' }}>{sub}</div>
       </div>
     </div>
   );
@@ -425,7 +413,7 @@ const EndBoxes: React.FC<{ t: number; L: LocPack }> = ({ t, L }) => {
     return (
       <div style={{ opacity: a, transform: `translateY(${(1 - a) * 16}px)`, background: 'rgba(255,249,240,0.97)', borderRadius: 36, padding: '14px 18px 20px', boxShadow: '0 10px 26px rgba(60,20,0,0.3)', display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 360 }}>
         <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 112, lineHeight: 1.0, color: C.amber }}>{ko}</div>
-        <div style={{ fontFamily: L.font, fontWeight: 800, fontSize: 50, lineHeight: 1.15, color: C.navy, marginTop: 8 }}>{mn}</div>
+        <div style={{ fontFamily: L.font, fontWeight: 800, fontSize: L.endSize, lineHeight: Math.max(1.15, L.lineH), color: C.navy, marginTop: 8, whiteSpace: 'pre-line' }}>{mn}</div>
       </div>
     );
   };
@@ -442,24 +430,24 @@ const Texts: React.FC<{ t: number; L: LocPack }> = ({ t, L }) => {
   return (
     <>
       <Thought t={t} from={0} until={3.55} x={500} y={372} w={800} h={190} base={0.03} tail={t < T.b1 ? [430, 1000] : null}>
-        <div style={{ fontFamily: f, fontWeight: 800, fontSize: 52, lineHeight: 1.16, color: C.ink, textAlign: 'center', padding: '0 40px' }}>{L.head}</div>
+        <div style={{ fontFamily: f, fontWeight: 800, fontSize: L.headSize, lineHeight: Math.max(1.16, L.lineH), color: C.ink, textAlign: 'center', padding: '0 40px', whiteSpace: 'pre-line' }}>{L.head}</div>
       </Thought>
-      <Bubble t={t} from={0} until={T.b1} x={660} y={1010} ko="" mean={L.hook} font={f} mnOnly tail={[520, 1140]} />
-      <Bubble t={t} from={T.b1 + 0.03} until={T.jug} x={300} y={1200} ko="더워!" mean={L.means[0]} font={f} koSize={96} tail={[520, 1330]} />
-      <WordBox t={t} from={T.b1 + 0.03} until={T.say - 0.02} ko="더워" read={L.reads[0]} sub={L.boxSubs[0]} font={f} top={505} />
-      <Bubble t={t} from={T.say} until={T.fix} x={682} y={1300} ko="계란이 더워!" hot="더워" mean={L.means[1]} font={f} koSize={66} meanSize={40} mark="ng" markAt={T.wrong} tail={[520, 1262]} />
-      <TopBand t={t} from={T.say + 0.85} until={T.laugh} text={L.wrong} font={f} />
+      <Bubble t={t} from={0} until={T.b1} x={660} y={1010} ko="" mean={L.hook} font={f} meanSize={L.hookSize} lh={L.lineH} mnOnly tail={[520, 1140]} />
+      <Bubble t={t} from={T.b1 + 0.03} until={T.jug} x={300} y={1200} ko="더워!" mean={L.means[0]} font={f} meanSize={L.meanSizes[0]} lh={L.lineH} koSize={96} tail={[520, 1330]} />
+      <WordBox t={t} from={T.b1 + 0.03} until={T.say - 0.02} ko="더워" read={L.reads[0]} sub={L.boxSubs[0]} font={f} top={505} readSize={L.readSize} subSize={L.subSize} lh={L.lineH} />
+      <Bubble t={t} from={T.say} until={T.fix} x={682} y={1300} ko="계란이 더워!" hot="더워" mean={L.means[1]} font={f} koSize={66} meanSize={L.meanSizes[1]} lh={L.lineH} mark="ng" markAt={T.wrong} tail={[520, 1262]} />
+      <TopBand t={t} from={T.say + 0.85} until={T.laugh} text={L.wrong} font={f} size={L.wrongSize} lh={L.lineH} />
       <Thought t={t} from={T.wrong} until={T.laugh} x={500} y={760} w={840} h={640} tail={[250, 1120]}>
         <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
           <Img src={staticFile('img/p_e1.jpg')} style={{ position: 'absolute', width: 1280 * 0.85, height: 1920 * 0.85, left: -146 * 0.85, top: -860 * 0.85 }} />
         </div>
       </Thought>
-      <Bubble t={t} from={T.fix} until={T.a} x={470} y={1240} ko="계란이 뜨거워!" hot="뜨거워" mean={L.means[2]} font={f} mark="ok" markAt={T.fix + 0.35} tail={[880, 960]} />
-      <WordBox t={t} from={T.fix} until={T.touch} ko="뜨거워" read={L.reads[1]} sub={L.boxSubs[1]} font={f} />
-      <Bubble t={t} from={T.touch + 0.48} until={T.rest + 0.05} x={540} y={430} ko="뜨거워!" hot="뜨거워" mean={L.means[3]} font={f} koSize={96} mark="ok" markAt={T.touch + 0.5} />
-      <Bubble t={t} from={T.rest + 0.08} until={T.offer + 0.1} x={600} y={620} ko="아, 더워~" hot="더워" mean={L.means[4]} font={f} tail={[880, 800]} />
-      <Bubble t={t} from={T.no} until={T.end} x={470} y={940} ko="계란이… 뜨거워!" hot="뜨거워" mean={L.means[5]} font={f} koSize={80} mark="ok" markAt={T.no + 0.6} tail={[400, 1150]} />
-      <Bubble t={t} from={T.end + 0.05} until={16.98} x={620} y={1300} ko="뜨거워!!" hot="뜨거워" mean={L.means[6]} font={f} koSize={100} />
+      <Bubble t={t} from={T.fix} until={T.a} x={470} y={1240} ko="계란이 뜨거워!" hot="뜨거워" mean={L.means[2]} font={f} meanSize={L.meanSizes[2]} lh={L.lineH} mark="ok" markAt={T.fix + 0.35} tail={[880, 960]} />
+      <WordBox t={t} from={T.fix} until={T.touch} ko="뜨거워" read={L.reads[1]} sub={L.boxSubs[1]} font={f} readSize={L.readSize} subSize={L.subSize} lh={L.lineH} />
+      <Bubble t={t} from={T.touch + 0.48} until={T.rest + 0.05} x={540} y={430} ko="뜨거워!" hot="뜨거워" mean={L.means[3]} font={f} meanSize={L.meanSizes[3]} lh={L.lineH} koSize={96} mark="ok" markAt={T.touch + 0.5} />
+      <Bubble t={t} from={T.rest + 0.08} until={T.offer + 0.1} x={600} y={620} ko="아, 더워~" hot="더워" mean={L.means[4]} font={f} meanSize={L.meanSizes[4]} lh={L.lineH} tail={[880, 800]} />
+      <Bubble t={t} from={T.no} until={T.end} x={470} y={940} ko="계란이… 뜨거워!" hot="뜨거워" mean={L.means[5]} font={f} meanSize={L.meanSizes[5]} lh={L.lineH} koSize={80} mark="ok" markAt={T.no + 0.6} tail={[400, 1150]} />
+      <Bubble t={t} from={T.end + 0.05} until={16.98} x={620} y={1300} ko="뜨거워!!" hot="뜨거워" mean={L.means[6]} font={f} meanSize={L.meanSizes[6]} lh={L.lineH} koSize={100} />
       <EndBoxes t={t} L={L} />
     </>
   );
@@ -532,12 +520,13 @@ const Sound: React.FC = () => (
   </>
 );
 
-export const Film: React.FC<{ L: LocPack }> = ({ L }) => {
+// p = 판본 글(판본/<KEY>.json) — Root가 판본마다 컴포지션 m48-<KEY>로 넘긴다
+export const Film: React.FC<{ p: LocPack }> = ({ p }) => {
   const t = useCurrentFrame() / FPS;
   return (
     <AbsoluteFill style={{ backgroundColor: '#3a2412', overflow: 'hidden' }}>
       <Shots t={t} />
-      <Texts t={t} L={L} />
+      <Texts t={t} L={p} />
       <Sound />
     </AbsoluteFill>
   );
