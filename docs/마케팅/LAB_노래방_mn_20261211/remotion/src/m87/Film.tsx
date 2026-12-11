@@ -133,7 +133,7 @@ const TopLine: React.FC = () => {
 
 const Sound: React.FC<{ from: number; to: number; music: boolean }> = ({ from, to, music }) => (
   <>
-    {music ? <Audio src={staticFile('bgm.wav')} volume={(i) => MASTER * 0.2 * (i >= fr(13.2) && i < fr(17.1) ? 0.45 : 1) * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(to - from)} /> : null}
+    {music ? <Audio src={staticFile('bgm.wav')} volume={(i) => MASTER * 0.2 * (i >= fr(14.9) && i < fr(18.6) ? 0.45 : 1) * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(to - from)} /> : null}
     {VO.filter(([t]) => t >= from - 0.01 && t < to).map(([t, v, vol]) => (
       <Sequence key={`${t}-${v}`} from={fr(t - from)} layout="none">
         <Audio src={staticFile(`vo/${v}.wav`)} volume={MASTER * (vol ?? 1)} />

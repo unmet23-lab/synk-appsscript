@@ -6,7 +6,7 @@
       "한글": "한 곡 더!",
       "읽기": "хан гог до!",
       "뜻": "Дахиад нэг дуу!",
-      "초": 2.5,
+      "초": 2.6,
       "칸": [
         "s2"
       ],
@@ -19,7 +19,7 @@
       "한글": "예약했어?",
       "읽기": "еяк хэссо?",
       "뜻": "Дуугаа захиалсан уу?",
-      "초": 2.7,
+      "초": 3,
       "칸": [
         "s3"
       ],
@@ -30,9 +30,9 @@
     {
       "말": "서비스 들어왔다",
       "한글": "서비스 들어왔다!",
-      "읽기": "сөбису дыроватта!",
+      "읽기": "собисы дыроватта!",
       "뜻": "Үнэгүй цаг нэмэгдлээ!",
-      "초": 3.7,
+      "초": 4,
       "칸": [
         "s5"
       ],
@@ -75,7 +75,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s4",
-    "key": "presses down hard on the big round button of the grey remote"
+    "key": "squashes its whole round armless dome down on the big round button of the grey remote (its scalloped bottom hem stays flat on the table — no legs, feet, arms or stubs ever appear underneath or at the sides)"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -84,7 +84,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s5",
-    "key": "the smiling owner raises a big thumbs-up and nods"
+    "key": "the smiling owner lifts a big thumbs-up and nods"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -102,7 +102,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7",
-    "key": "the bottom of its dome bounces down on the grey remote at the table edge three times"
+    "key": "the whole smooth round armless dome leans sideways and its scalloped bottom hem squashes down on the grey remote lying right against it three times (the hem stays a plain scalloped edge — no arm, hand or tentacle ever reaches out)"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -111,7 +111,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s8",
-    "key": "plain coloured felt confetti squares tumble slowly down through the air"
+    "key": "plain coloured felt confetti squares drift slowly down through the air, while Mongle only bobs its smooth round armless dome gently up and down in place (it never raises, waves or spreads anything — no arms, no hands, no limbs appear at any moment)"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
