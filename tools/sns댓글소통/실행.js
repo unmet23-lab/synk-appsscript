@@ -98,10 +98,17 @@ function 원장읽기(stateDir) {
   try {
     const v = JSON.parse(fs.readFileSync(path.join(stateDir, 'state.json'), 'utf8').replace(/^﻿/, ''));
     if (v?.schema !== STATE_SCHEMA) throw new Error('schema');
+    // r3 GA8: 큐가 객체가 아니면(42 · 배열) 빈 큐로 조용히 바꾸지 않는다 — 원래 값을 nameQueueCorrupt에 남겨
+    // 내보내기가 사람이 고칠 때까지 NAME_QUEUE_CORRUPT로 멈추게 한다(빈 목록으로 requests.json을 덮지 않는다)
+    // GA13: 이미 내보낸 적이 있는 원장(nameExport.sha)에서 큐가 null이거나 없어졌으면 그것도 손상이다 — 새 원장만 빈 큐로 시작한다
+    const 큐손상 = v.nameQueue == null
+      ? typeof v.nameExport?.sha === 'string' && v.nameExport.sha.trim() !== ''
+      : typeof v.nameQueue !== 'object' || Array.isArray(v.nameQueue);
     return {
       ...빈원장(),
       ...v,
-      nameQueue: v.nameQueue && typeof v.nameQueue === 'object' && !Array.isArray(v.nameQueue) ? v.nameQueue : {},
+      ...(큐손상 ? { nameQueueCorrupt: { raw: v.nameQueue ?? null } } : {}),
+      nameQueue: !큐손상 && v.nameQueue ? v.nameQueue : {},
       nameExport: v.nameExport && typeof v.nameExport === 'object' && !Array.isArray(v.nameExport) ? v.nameExport : { sha: null, updatedAt: null },
     };
   } catch (e) {
@@ -182,21 +189,50 @@ const 이름안내답글인가 = (text) => {
   return 몽골이름지문목록.some((parts) => 지문일치(norm, parts));
 };
 const 게시물열쇠 = (row) => row?.post?.id || row?.post?.url || null;
+// 같은 게시물(pk)의 다른 행 가운데 캡션이 판정(금지 · 마감)에 걸리는 행이 있나. 캐시가 있으면 게시물마다 한 번만 훑는다(걸리면 캐시의 'forbidden' · 'rejected'가 막는다).
+const 형제훑기 = (판정) => {
+  const 확인함 = new WeakMap();
+  return (pk, row, rows = [], cache = null) => {
+    let 본 = null;
+    if (cache) {
+      본 = 확인함.get(cache);
+      if (!본) { 본 = new Set(); 확인함.set(cache, 본); }
+      if (본.has(pk)) return false;
+    }
+    const hit = (Array.isArray(rows) ? rows : []).some((r) => r !== row && 게시물열쇠(r) === pk && 판정(r));
+    if (본 && !hit) 본.add(pk);
+    return hit;
+  };
+};
+const 형제금지인가 = 형제훑기((r) => 캡션금지인가(r));
+const 형제거절인가 = 형제훑기((r) => 캡션거절인가(r));
 function 이름게시물인가(row, rows = [], cache = null) {
   // GE14: 캡션이 「이름을 남기지 말라」는 명시 금지(모집 꼴은 맞지만 부정 · 금지 문맥)면 예전 이름 안내 답글이 몇 건이든 이름 게시물이 아니다
   // r3 GA16: 캐시는 3상태(true · 'forbidden' · false) — 금지 게시물은 캡션을 뺀 같은 게시물 행에서도 금지로 읽힌다
   // r6 GA3: 금지는 명시 메타(nameRequestPost)보다 먼저 보고 적는다
+  // r3 GA4 · GA5: 캐시는 금지('forbidden' — 명시 메타보다 우선)와 단순 마감('rejected' — nameRequestPost: true가 우선)을 나눈다.
+  // 금지는 같은 게시물의 형제 행에서도 먼저 찾아, 행을 어느 순서로 처리해도 같은 답이 나오게 한다.
   const pk = 게시물열쇠(row);
   if (캡션금지인가(row)) {
     if (cache && pk) cache.set(pk, 'forbidden');
     return false;
   }
   if (cache && pk && cache.get(pk) === 'forbidden') return false;
+  if (pk && 형제금지인가(pk, row, rows, cache)) {
+    if (cache) cache.set(pk, 'forbidden');
+    return false;
+  }
   // 명시적 메타(nameRequestPost)가 있으면 그다음으로 따른다(12-09). 미지정일 때만 레거시 캡션·답글 추측으로 물러난다.
   if (row?.post?.nameRequestPost === true) return true;
   // B1 · GB2 · CB1: 명시적 거절 · 마감 문구가 캡션에 있으면 과거 답글 2건 추론으로 넘어가지 않는다(명시 이름 게시물 표시만 예외 — GB9)
   if (캡션거절인가(row)) {
-    if (cache && pk) cache.set(pk, 'forbidden');
+    if (cache && pk) cache.set(pk, 'rejected');
+    return false;
+  }
+  if (cache && pk && cache.get(pk) === 'rejected') return false;
+  // GA11 · A1: 캡션이 빈 행이 마감 캡션 행보다 먼저 와도 같은 답이 나오게 마감도 형제 행에서 먼저 찾는다
+  if (pk && 형제거절인가(pk, row, rows, cache)) {
+    if (cache) cache.set(pk, 'rejected');
     return false;
   }
   if (row?.post?.nameRequestPost === false) return false;
@@ -239,7 +275,12 @@ function 캡션금지인가(row) {
 }
 // 이름 요청을 받지 않는다 · 마감했다는 캡션(B1 · GB9) — 명시 이름 게시물 표시(nameRequestPost: true)가 있으면 거절로 보지 않는다
 const 캡션거절인가 = (row) => row?.post?.nameRequestPost !== true && 이름게시물거절인가(`${row?.post?.title || ''}\n${row?.post?.text || ''}`);
-const 금지모집글인가 = (row, cache = null) => 캡션금지인가(row) || 캡션거절인가(row) || Boolean(cache && 게시물열쇠(row) && cache.get(게시물열쇠(row)) === 'forbidden');
+// 단순 마감('rejected')은 명시 이름 게시물 표시(nameRequestPost: true)가 이긴다 — 금지('forbidden')만 무조건 막는다(r3 GA5)
+const 금지모집글인가 = (row, cache = null) => {
+  if (캡션금지인가(row) || 캡션거절인가(row)) return true;
+  const 캐시 = cache && 게시물열쇠(row) ? cache.get(게시물열쇠(row)) : undefined;
+  return 캐시 === 'forbidden' || (캐시 === 'rejected' && row?.post?.nameRequestPost !== true);
+};
 function 이름답글시도(opts = {}) {
   const { persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false, 게시물캐시 = null } = opts;
   const 언어 = 이름답글.이름페르소나언어[persona?.id];
@@ -277,6 +318,10 @@ const 이름모델 = (g) => g?.model || 'deterministic:mongolian_name_auto';
 
 /** 익명 몽골어 이름 후보 내보내기 목록 생성 + 내용 지문(PII 0건 — 작성자 · 핸들 · 원댓글 · 원댓글 ID 절대 미포함). */
 function 이름후보목록(nameQueue) {
+  // r3 GA8: 큐 자체가 객체가 아니면(42 · "x" · 배열) 통째로 손상이다 — 빈 목록으로 보고 기존 requests.json을 덮지 않게 한다
+  if (nameQueue != null && (typeof nameQueue !== 'object' || Array.isArray(nameQueue))) {
+    return { items: [], sha: crypto.createHash('sha256').update('[]').digest('hex'), 손상: 1 };
+  }
   const 원본 = Object.values(nameQueue || {})
     .filter((x) => x && /^[0-9a-f]{16}$/.test(String(x.keyHash || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) && typeof x.이름 === 'string' && x.이름);
   // GE5: 언어 칸은 지원 6개 언어 문자열만(손상된 비문자열 · 미허용 값 항목은 내보내지 않는다 — fail-closed)
@@ -397,13 +442,17 @@ async function run(opts, deps = {}) {
     const 이름내보내기실행 = () => {
       const nameExportDir = deps.nameExportDir || env.SYNK_HANDWRITING_EXPORT_DIR || null;
       if (dry || !nameExportDir) return;
-      const { items, sha, 손상 } = 이름후보목록(state.nameQueue);
+      // 원장에서 손상된 큐를 읽었으면 그 원래 값으로 판정한다(사람이 nameQueueCorrupt를 지울 때까지 멈춤)
+      // 원래 값이 null(GA13)이면 「아직 큐가 없음」으로 읽히지 않게 손상 표식으로 바꿔 넘긴다
+      const 큐 = state.nameQueueCorrupt && typeof state.nameQueueCorrupt === 'object' && 'raw' in state.nameQueueCorrupt ? state.nameQueueCorrupt.raw ?? '큐 없음' : state.nameQueue;
+      const { items, sha, 손상 } = 이름후보목록(큐);
       const target = path.join(nameExportDir, 'requests.json');
       const 파일없음 = !fs.existsSync(target);
       if (!items.length && !손상 && !state.nameExport?.sha) return;
-      if (sha === state.nameExport?.sha && !파일없음) return;
+      // r3 GA9: 손상이 있으면 지문이 같아도 건너뛰지 않는다 — 이름후보내보내기가 NAME_QUEUE_CORRUPT를 남긴다
+      if (손상 === 0 && sha === state.nameExport?.sha && !파일없음) return;
       try {
-        const exp = 이름후보내보내기(nameExportDir, state.nameQueue, nowFn());
+        const exp = 이름후보내보내기(nameExportDir, 큐, nowFn());
         state.nameExport = { sha: exp.sha, updatedAt: new Date(nowFn()).toISOString() };
         저장();
         report.nameExport = { ok: true, count: exp.count };
@@ -675,9 +724,23 @@ async function run(opts, deps = {}) {
       if (!d.suggestedReply && !키소진 && 생성수 < cfg.maxGenerationsPerRun) {
         const g = await 생성하기(persona, row, channel);
         if (g.keysExhausted) 키소진 = true;
-        d = { ...d, commentKo: g.commentKo || d.commentKo, suggestedReply: g.action === 'error' ? '' : (g.suggestedReply || g.replyText || ''), reasonKo: g.reasonKo || d.reasonKo };
-        // 후속 분류가 더 높은 위험(긴급)이면 격상한다(GC7)
-        if (g.action !== 'error' && d.urgent !== true && (g.urgent === true || 검증.URGENT_CATEGORIES.has(g.category))) d = { ...d, urgent: true, category: g.category || d.category };
+        d = { ...d, commentKo: g.commentKo || d.commentKo, suggestedReply: g.action === 'error' ? '' : (g.suggestedReply || g.replyText || '') };
+        // 추천 답장만 얻으려 부른 것이다 — 정상 답글의 까닭이 원래 에스컬레이션 사유를 덮지 않는다(12-10).
+        // translated_*는 모델이 정상 답글이라 했는데 우리 낱말 규칙이 올린 것이라 모델의 까닭을 쓰지 않는다.
+        const 모델사유 = g.action === 'escalate' && !String(g.reason || '').startsWith('translated_') ? g.reasonKo : '';
+        // 낱말 검사로 범주가 합쳐져 올라갔을 뿐 모델이 다른 범주(business_inquiry)를 설명한 사유는 어느 쪽 카드에도 쓰지 않는다
+        const 범주맞는사유 = g.modelCategory === undefined || g.modelCategory === g.category ? 모델사유 : '';
+        const 격상 = g.action !== 'error' && d.urgent !== true && (g.urgent === true || 검증.URGENT_CATEGORIES.has(g.category));
+        // 모델이 최종 범주와 다른 범주(minor_safety 건에 business_inquiry)를 판단하고 쓴 추천 답장은 그 상황에 맞지 않는다 — 저장하지 않는다(r3 GA6 · GA13)
+        const 최종범주 = 격상 ? (g.category || d.category) : d.category;
+        const 모델범주 = g.modelCategory && g.modelCategory !== 'none' ? g.modelCategory : (g.category || '');
+        // 긴급이든 아니든 에스컬레이션 행은 모델이 최종 범주와 같은 위험으로 직접 escalate한 추천만 남긴다 — reply/none의 일반 답글 초안을 카드에 싣지 않는다(r4 GA2 · GA4 · GA5, r5 GA1 · GA2)
+        const 같은범주추천 = g.action === 'escalate' && (모델범주 === 최종범주 || ((!모델범주 || 모델범주 === 'none') && g.reason === 'model_escalate' && 최종범주 === 'uncertain'));
+        if (!같은범주추천) d = { ...d, suggestedReply: '' };
+        // 후속 분류가 더 높은 위험(긴급)이면 격상하고, 카드의 사유도 격상된 위험에 맞춘다(GC7 · 12-10 GA11)
+        if (격상) d = { ...d, urgent: true, category: g.category || d.category, reasonKo: 범주맞는사유 || g.reason || d.reasonKo };
+        // 격상하지 않았으면 원래 사유를 지킨다 — 같은 범주이고 원래 사유가 비었을 때만 모델 사유로 채운다(r3 GA6: minor_safety 카드에 business_inquiry 사유 금지)
+        else d = { ...d, reasonKo: d.reasonKo || (g.category === d.category ? 범주맞는사유 : '') || d.reason };
       }
       const triage = 분류('needs_human', persona, d);
       const draft = await 초안저장(row, d.suggestedReply, triage);

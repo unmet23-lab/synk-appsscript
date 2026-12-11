@@ -141,6 +141,535 @@ EOF
   if [ -L "$ROOT/node_modules" ] || [ ! -e "$ROOT/node_modules" ]; then ln -sfn "$OPT/cli/node_modules" "$ROOT/node_modules"; fi
 }
 
+# 매일 도는 디스크 정리 스크립트(/usr/local/sbin/synk-auto-disk-gc, synk-disk-gc.timer가 부른다)의 글. 확인하지 못한 것은 지우지 않는다(fail-safe).
+disk_gc_script() {
+  cat <<'SYNK_DISK_GC'
+#!/bin/bash
+# SYNK 자동화 서버 디스크 정리(tools/자동화서버/서버준비.sh가 쓴다). 고치지 말고 설치.mjs --실행으로 다시 쓴다.
+# 확인하지 못한 것은 지우지 않고 다음 날로 넘긴다. 이미지 · 볼륨과 다른 컨테이너는 건드리지 않는다.
+set -uo pipefail
+umask 022
+export LANG=C.UTF-8
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+RELEASES=/opt/synk/releases
+CURRENT=/opt/synk/current
+LIGHT=/opt/synk/ha-maintenance/light
+AUTO=/srv/synk-auto
+DAY=86400
+TEST_MOUNT='^bind false /(candidate|parent) '"$RELEASES"'/[A-Za-z0-9]'
+REPO_LOCKED=0
+# 숨은 이름으로 옮겨 두고 아직 지우기 시작하지 않은 폴더(원래 자리 · 옮긴 자리). 이때 멈추면 cleanup_on_exit가 되돌린다.
+STAGED_SRC=""
+STAGED_DST=""
+# 옮긴 폴더의 상태 원장(root 전용). 줄마다 「상태(checking|deleting) 바탕 이름 옮긴 자리」를 탭으로 적는다.
+# 지난 실행이 남긴 임시 폴더는 디스크를 훑지 않고 여기 적힌 것만 다룬다(운영자가 만든 .gc-* 폴더는 건드리지 않는다).
+GC_STATE_FILE="${SYNK_DISK_GC_STATE_FILE:-/var/lib/synk-auto-gc/staged.tsv}"
+
+log() { logger -t synk-auto-disk-gc -- "$*" 2>/dev/null || true; }
+
+# 설치(서버준비.sh)가 도는 중이거나 끝나지 않았으면 0. 설치 잠금은 물어보기만 하고 쥐고 있지 않는다.
+install_busy() {
+  [ ! -e /etc/synk-auto/off.install ] || return 0
+  ! ( exec 8>/run/synk-auto-install.lock && flock -n 8 ) 2>/dev/null
+}
+
+# 배포 · 백업 · 복구가 돌면 0. 목록을 읽지 못해도 도는 것으로 본다.
+ha_busy() {
+  local units
+  units=$(timeout 30 systemctl list-units --no-legend --plain --all --state=active,activating,deactivating,reloading 'synk-*.service' 2>/dev/null) || return 0
+  grep -Eq '^[^ ]*(backup|restore|-dr(-|\.)|rearm|release|deploy|maintenance|disarm|light-swap|light-test)' <<< "$units"
+}
+
+# RFC3339 시각이 24시간 이상 지났나. 읽지 못하면 아니라고 본다.
+day_old() {
+  local ts
+  [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]] || return 1
+  ts=$(date -d "$1" +%s 2>/dev/null) || return 1
+  [[ "$ts" =~ ^-?[0-9]+$ ]] || return 1
+  [ $(( $(date +%s) - ts )) -ge "$DAY" ]
+}
+
+inspect() { timeout 60 docker inspect --type container --format "$@" 2>/dev/null; }
+
+# 하루 넘게 남은 고아 시험 컨테이너인가. 무네트워크 · 포트 없음 · --test · 릴리스를 읽기 전용으로 /candidate · /parent에만 물린 것만 맞다고 본다.
+# 0 이미 끝난 지 하루 넘은 것(지워도 됨) · 3 하루 넘게 도는 것(지우지 않고 알리기만) · 1 그 밖.
+orphan_test() {
+  local id=$1 info args mounts line candidate=0 image running created started finished network ports publish status
+  info=$(inspect '{{.Config.Image}}|{{.State.Running}}|{{.Created}}|{{.State.StartedAt}}|{{.State.FinishedAt}}|{{.HostConfig.NetworkMode}}|{{len .HostConfig.PortBindings}}|{{.HostConfig.PublishAllPorts}}|{{.State.Status}}' "$id") || return 1
+  IFS='|' read -r image running created started finished network ports publish status <<< "$info"
+  case "$image" in synk-company-pulse:*) ;; *) return 1 ;; esac
+  [ "$network" = none ] && [ "$ports" = 0 ] && [ "$publish" = false ] || return 1
+  args=$(inspect '{{range .Args}}{{println .}}{{end}}{{range .Config.Cmd}}{{println .}}{{end}}' "$id") || return 1
+  grep -qxF -e '--test' <<< "$args" || return 1
+  mounts=$(inspect '{{range .Mounts}}{{println .Type .RW .Destination .Source}}{{end}}' "$id") || return 1
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    [[ "$line" =~ $TEST_MOUNT ]] && [[ "$line" != *..* ]] || return 1
+    case "$line" in 'bind false /candidate '*) candidate=1 ;; esac
+  done <<< "$mounts"
+  [ "$candidate" = 1 ] || return 1
+  day_old "$created" || return 1
+  # 도는 컨테이너는 절대 지우지 않는다. 하루 넘게 돌면 알리기만 한다.
+  if [ "$running" = true ]; then day_old "$started" && return 3; return 1; fi
+  [ "$running" = false ] || return 1
+  case "$status" in exited|dead|created) ;; *) return 1 ;; esac
+  # 끝난 시각이 0001년(한 번도 끝나지 않음)이거나 읽지 못하면 두고, 끝난 지 하루 넘은 것만 맞다고 본다.
+  [[ "$finished" != 0001-* ]] && day_old "$finished"
+}
+
+clean_test_containers() {
+  local ids id rc
+  ids=$(timeout 60 docker ps -aq --no-trunc 2>/dev/null) || return 0
+  for id in $ids; do
+    rc=0
+    orphan_test "$id" || rc=$?
+    case "$rc" in
+      0) ;;
+      3) log "하루 넘게 도는 시험 컨테이너가 있어 지우지 않고 둠: ${id:0:12}"; continue ;;
+      *) continue ;;
+    esac
+    if install_busy || ha_busy; then return 0; fi
+    # -f 없이 지운다: 그 사이에 다시 돌기 시작했으면 docker가 거절한다.
+    if timeout 120 docker rm "$id" >/dev/null 2>&1; then log "고아 시험 컨테이너 지움: ${id:0:12}"; fi
+  done
+}
+
+# used_names <바탕 폴더> — 그 아래에서 쓰는 폴더 이름을 낸다: 컨테이너(멈춘 것도)가 물린 것과 /opt/synk의 고리(current 등)가 가리키는 것.
+# 확인하지 못했거나, 바탕 폴더나 그 조상을 통째로 물렸거나, (릴리스를 볼 때) current 고리를 물린 컨테이너가 있으면 1.
+used_names() {
+  local base=$1 ids sources='' src real p l
+  ids=$(timeout 60 docker ps -aq --no-trunc 2>/dev/null) || return 1
+  if [ -n "$ids" ]; then
+    # shellcheck disable=SC2086
+    sources=$(inspect '{{range .Mounts}}{{println .Source}}{{end}}' $ids) || return 1
+  fi
+  # 컨테이너가 current(나 previous 같은 /opt/synk의 다른 고리)를 물렸으면 만들 때 가리키던 옛 릴리스를 계속 붙들고 있을 수 있는데,
+  # 지금 고리로는 그것이 무엇인지 알 수 없다.
+  if [ "$base" = "$RELEASES" ]; then
+    while IFS= read -r src; do
+      while [[ "$src" == */ ]]; do src=${src%/}; done
+      [ -n "$src" ] || continue
+      case "$src" in "$CURRENT"|"$CURRENT"/*) return 1 ;; esac
+      for l in /opt/synk/*; do
+        [ -L "$l" ] || continue
+        case "$src" in "$l"|"$l"/*) return 1 ;; esac
+      done
+    done <<< "$sources"
+  fi
+  for l in /opt/synk/*; do
+    [ -L "$l" ] || continue
+    real=$(readlink -f -- "$l" 2>/dev/null) && [ -n "$real" ] || return 1
+    sources+=$'\n'"$real"
+  done
+  while IFS= read -r src; do
+    [ -n "$src" ] || continue
+    real=$(readlink -f -- "$src" 2>/dev/null || true)
+    for p in "$src" "${real:-$src}"; do
+      while [[ "$p" == */ ]]; do p=${p%/}; done
+      case "$base/" in "$p"/*) return 1 ;; esac
+      case "$p" in "$base"/*) p=${p#"$base"/}; printf '%s\n' "${p%%/*}" ;; esac
+    done
+  done <<< "$sources"
+  return 0
+}
+
+# 폴더 자체나 그 아래가 마운트 지점(5번째 칸)이거나, 폴더 · 그 아래 · 그 조상이 다른 곳으로 바인드 마운트된 원본이면 0.
+# 4번째 칸은 그 파일시스템 안의 경로라, 폴더가 속한 마운트(가장 긴 접두어)로 장치 번호와 안쪽 경로를 먼저 구해 견준다(/opt가 별도 파티션이어도 맞게).
+# 두 칸은 커널이 공백 · 탭 · 줄바꿈 · 역슬래시를 8진수(\040 · \011 · \012 · \134)로 적으므로 풀어서 견준다.
+# 조상 바인드는 속한 마운트 자신(일반 / · /opt)을 빼고 본다. 읽지 못하거나 속한 마운트를 찾지 못해도 마운트로 본다(chmod · rm이 물린 원본을 건드리지 않게).
+is_mountpoint() {
+  local rc=0
+  D="$1" awk '
+    function unesc(s,   r, i, c, ch) {
+      r = ""
+      while ((i = index(s, "\\")) > 0) {
+        c = substr(s, i + 1, 3)
+        if (c == "040") ch = " "; else if (c == "011") ch = "\t"; else if (c == "012") ch = "\n"; else if (c == "134") ch = "\\"
+        else { r = r substr(s, 1, i); s = substr(s, i + 1); continue }
+        r = r substr(s, 1, i - 1) ch; s = substr(s, i + 4)
+      }
+      return r s
+    }
+    BEGIN { d = ENVIRON["D"] }
+    {
+      dev[NR] = $3; root[NR] = unesc($4); at[NR] = unesc($5)
+      if (at[NR] == "/" || at[NR] == d || index(d, at[NR] "/") == 1) { if (length(at[NR]) >= len) { len = length(at[NR]); own = NR } }
+    }
+    END {
+      if (!own) exit 0
+      rel = (root[own] == "/" ? "" : root[own]) (at[own] == "/" ? d : substr(d, len + 1))
+      if (rel == "") rel = "/"
+      sub_rel = (rel == "/" ? "/" : rel "/")
+      for (i = 1; i <= NR; i++) {
+        if (at[i] == d || index(at[i], d "/") == 1) exit 0
+        if (dev[i] != dev[own]) continue
+        if (root[i] == rel || index(root[i], sub_rel) == 1) exit 0
+        if (i != own && (root[i] == "/" || index(rel, root[i] "/") == 1)) exit 0
+      }
+      exit 1
+    }' /proc/self/mountinfo 2>/dev/null || rc=$?
+  [ "$rc" != 1 ]
+}
+
+# linked_to <폴더> — /opt/synk의 고리(current 등)가 그 폴더나 그 아래를 가리키면 0.
+linked_to() {
+  local l real
+  for l in /opt/synk/*; do
+    [ -L "$l" ] || continue
+    real=$(readlink -f -- "$l" 2>/dev/null) || continue
+    case "$real/" in "$1"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+# can_remove <바탕 폴더> <후보> — 지우기 바로 전에 모두 다시 본다. 0 지워도 됨 · 1 이 폴더만 건너뜀 · 2 여기서 멈춤.
+can_remove() {
+  local base=$1 d=$2 names
+  if install_busy || ha_busy || [ -L "$base" ]; then return 2; fi
+  names=$(used_names "$base") || return 2
+  if grep -qxF -- "${d##*/}" <<< "$names"; then return 1; fi
+  [ -d "$d" ] && [ ! -L "$d" ] || return 1
+  if is_mountpoint "$d"; then return 1; fi
+  return 0
+}
+
+# still_free <바탕 폴더> <원래 자리> <옮긴 자리> — 이름을 바꾼 직후 한 번 더 본다. 0 지워도 됨 · 1 건너뜀 · 2 멈춤.
+still_free() {
+  local base=$1 d=$2 staged=$3 names
+  if install_busy || ha_busy; then return 2; fi
+  names=$(used_names "$base") || return 2
+  if grep -qxF -e "${d##*/}" -e "${staged##*/}" <<< "$names"; then return 1; fi
+  if is_mountpoint "$staged" || is_mountpoint "$d"; then return 1; fi
+  return 0
+}
+
+# staged_in_use <옮긴 자리> — 옮긴 자리 자체를 고리 · 마운트 · 컨테이너가 쓰면 0, 아무도 안 쓰면 1, 확인하지 못하면 2.
+# 쓰는 곳이 있으면 되돌리지 않는다(되돌리면 current가 끊기고 컨테이너의 바인드 원본이 사라진다).
+staged_in_use() {
+  local staged=$1 ids srcs=''
+  if linked_to "$staged" || is_mountpoint "$staged"; then return 0; fi
+  ids=$(timeout 60 docker ps -aq --no-trunc 2>/dev/null) || return 2
+  if [ -n "$ids" ]; then
+    # shellcheck disable=SC2086
+    srcs=$(inspect '{{range .Mounts}}{{println .Source}}{{end}}' $ids) || return 2
+  fi
+  if grep -qF -- "${staged##*/}" <<< "$srcs"; then return 0; fi
+  return 1
+}
+
+# state_set <옮긴 자리> [<상태> <바탕> <이름>] — 원장에서 그 자리의 줄을 바꾸거나(상태를 주면) 지운다. 임시 파일에 쓴 뒤 mv로 바꿔 끼운다.
+state_set() {
+  local staged=$1 parent=${GC_STATE_FILE%/*} tmp
+  if [ -L "$parent" ] || [ -L "$GC_STATE_FILE" ]; then return 1; fi
+  (umask 077; mkdir -p -- "$parent") 2>/dev/null && chmod 0700 -- "$parent" 2>/dev/null || return 1
+  tmp=$(mktemp "$GC_STATE_FILE.XXXXXXXX" 2>/dev/null) || return 1
+  if { [ ! -e "$GC_STATE_FILE" ] || awk -F '\t' -v s="$staged" '$4 != s' "$GC_STATE_FILE"; } > "$tmp" \
+    && { [ $# -lt 4 ] || printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$staged" >> "$tmp"; } \
+    && mv -f -- "$tmp" "$GC_STATE_FILE" 2>/dev/null; then return 0; fi
+  rm -f -- "$tmp"
+  return 1
+}
+
+# unstage <원래 자리> <옮긴 자리> — 다시 확인에서 걸린 폴더를 정리한다. 0 끝남 · 1 확인 · 되돌리기를 못 해 원장에 남김.
+# 옮긴 자리를 쓰는 곳이 있으면 그대로 두고, 아니면 원래 자리가 비어 있을 때만 되돌린다(새로 생긴 원래 자리를 덮지 않는다).
+# 원장 줄은 원래 자리로 되돌렸을 때만 뺀다 — 제자리에 남긴 옮긴 폴더는 다음 회차의 prune_leftovers가 쓰는 곳이 없어진 뒤 회수한다(GA10).
+unstage() {
+  local d=$1 staged=$2 rc=0
+  staged_in_use "$staged" || rc=$?
+  case "$rc" in
+    0) log "쓰는 곳이 옮긴 자리를 가리켜 그대로 두고 원장에 남김: $staged" ;;
+    1)
+      if [ -e "$d" ] || [ -L "$d" ]; then log "원래 자리가 다시 생겨 덮지 않고 원장에 남김: $staged"
+      elif mv -T -- "$staged" "$d" 2>/dev/null; then log "다시 확인에서 걸려 되돌림: $d"; state_set "$staged" || true
+      else log "옮긴 폴더를 되돌리지 못함: $staged"; return 1; fi ;;
+    *) log "옮긴 자리를 쓰는지 확인하지 못해 그대로 둠: $staged"; return 1 ;;
+  esac
+}
+
+# remove_staged <옮긴 자리> <원래 자리> — 원장을 deleting으로 바꾼 뒤에만 지우고, 다 지웠으면 원장에서 뺀다.
+remove_staged() {
+  chmod -R u+w -- "$1" 2>/dev/null || true
+  if rm -rf --one-file-system -- "$1" 2>/dev/null; then state_set "$1" || true; log "옛 폴더 지움: $2"; fi
+}
+
+# prune_leftovers <바탕 폴더> — 지난 실행이 강제로 끊겨(SIGKILL 등) 원장에 남은 폴더를 되돌리거나 마저 지운다. 0 이어 감 · 2 여기서 멈춤.
+# 옮긴 이름뿐 아니라 원래 이름도 쓰는 곳이 없어야 지운다(옮기기 전에 물린 컨테이너와 고리는 원래 이름을 가리킨다).
+prune_leftovers() {
+  local dir=$1 entries kind base name left rc
+  if [ -L "$dir" ]; then return 2; fi
+  [ -e "$GC_STATE_FILE" ] || return 0
+  entries=$(awk -F '\t' -v d="$dir" 'NF == 4 && $2 == d' "$GC_STATE_FILE" 2>/dev/null) || return 2
+  while IFS=$'\t' read -r kind base name left; do
+    [ -n "$left" ] || continue
+    # 원장 꼴이 아니거나 폴더가 이미 없으면 디스크는 건드리지 않고 줄만 뺀다
+    if ! [[ "$kind" =~ ^(checking|deleting)$ && "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$left" == "$dir/.gc-removing-${name}-"* && "${left#"$dir/.gc-removing-${name}-"}" =~ ^[0-9]+$ ]] || [ ! -d "$left" ] || [ -L "$left" ]; then
+      state_set "$left" || return 2
+      continue
+    fi
+    rc=0
+    still_free "$dir" "$dir/$name" "$left" || rc=$?
+    if [ "$rc" != 0 ]; then
+      if [ "$kind" = checking ]; then unstage "$dir/$name" "$left" || true
+      elif staged_in_use "$left"; then log "쓰는 곳이 지우던 폴더를 가리켜 그대로 두고 원장에 남김: $left"; fi
+      if [ "$rc" = 1 ]; then continue; fi
+      return 2
+    fi
+    if [ "$kind" = checking ] && ! state_set "$left" deleting "$dir" "$name"; then return 2; fi
+    remove_staged "$left" "$dir/$name"
+  done <<< "$entries"
+  return 0
+}
+
+# prune_dirs <폴더> <남길 수> — 지난번에 남은 임시 폴더를 먼저 치우고, 최신 것부터 남기고 나머지 폴더만 지운다(고리 · 숨은 폴더는 세지 않는다).
+# 지울 폴더는 원장에 적은 뒤 숨은 이름(.gc-removing-<이름>-<pid>)으로 한 번만 옮겨 새 작업이 원래 자리를 찾지 못하게 하고,
+# 다시 확인하고 나서 원장을 deleting으로 바꾼 뒤에야 chmod · rm 한다.
+prune_dirs() {
+  local dir=$1 keep=$2 list n=0 d name rc staged
+  if ! prune_leftovers "$dir"; then log "작업이 돌거나 쓰는 폴더를 확인하지 못해 멈춤: $dir"; return 0; fi
+  list=$(find "$dir" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%T@\t%f\n' 2>/dev/null | sort -t $'\t' -k1,1nr | cut -f2-) || return 0
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    n=$((n + 1))
+    [ "$n" -gt "$keep" ] || continue
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || continue
+    d="$dir/$name"
+    rc=0
+    can_remove "$dir" "$d" || rc=$?
+    case "$rc" in
+      0) ;;
+      1) continue ;;
+      *) log "작업이 돌거나 쓰는 폴더를 확인하지 못해 멈춤: $dir"; return 0 ;;
+    esac
+    staged="$dir/.gc-removing-${name}-$$"
+    if [ -e "$staged" ] || [ -L "$staged" ]; then continue; fi
+    if ! state_set "$staged" checking "$dir" "$name"; then log "상태 원장을 쓰지 못해 멈춤: $GC_STATE_FILE"; return 0; fi
+    STAGED_SRC="$d" STAGED_DST="$staged"
+    if ! mv -T -- "$d" "$staged" 2>/dev/null; then STAGED_SRC="" STAGED_DST=""; state_set "$staged" || true; continue; fi
+    rc=0
+    still_free "$dir" "$d" "$staged" || rc=$?
+    if [ "$rc" = 0 ] && ! state_set "$staged" deleting "$dir" "$name"; then rc=2; fi
+    if [ "$rc" != 0 ]; then
+      unstage "$d" "$staged" || rc=2
+      STAGED_SRC="" STAGED_DST=""
+      if [ "$rc" = 1 ]; then continue; fi
+      log "작업이 돌거나 쓰는 폴더를 확인하지 못해 멈춤: $dir"; return 0
+    fi
+    # 여기부터는 되돌리지 않는다(반쯤 지운 폴더를 원래 이름으로 되살리지 않게). 끊기면 다음 실행의 prune_leftovers가 원장을 보고 마저 지운다.
+    STAGED_SRC="" STAGED_DST=""
+    remove_staged "$staged" "$d"
+  done <<< "$list"
+}
+
+clean_releases() {
+  if ha_busy; then log "배포 · 백업 작업이 돌아 릴리스 정리를 건너뜀"; return 0; fi
+  if [ -L /opt/synk ]; then return 0; fi
+  clean_test_containers
+  if [ ! -L /opt/synk/releases ] && [ -d "$RELEASES" ]; then prune_dirs "$RELEASES" 5; fi
+}
+
+clean_light() {
+  if ha_busy; then log "배포 · 백업 작업이 돌아 작업 폴더 정리를 건너뜀"; return 0; fi
+  if [ -L /opt/synk ] || [ -L /opt/synk/ha-maintenance ]; then return 0; fi
+  if [ ! -L /opt/synk/ha-maintenance/light ] && [ -d "$LIGHT" ]; then prune_dirs "$LIGHT" 10; fi
+}
+
+# cache_mounted <캐시> <마운트 원본들> — 컨테이너가 캐시 자체 · 그 조상(/ · /root …) · 그 아래를 물렸으면 0.
+cache_mounted() {
+  local p=$1 src q
+  while IFS= read -r src; do
+    [ -n "$src" ] || continue
+    for q in "$src" "$(readlink -f -- "$src" 2>/dev/null)"; do
+      [ -n "$q" ] || continue
+      while [[ "$q" == */ ]]; do q=${q%/}; done
+      [ -n "$q" ] || return 0
+      case "$p/" in "$q"/*) return 0 ;; esac
+      case "$q" in "$p"/*) return 0 ;; esac
+    done
+  done <<< "$2"
+  return 1
+}
+
+clean_caches() {
+  journalctl --vacuum-size=150M >/dev/null 2>&1 || true
+  apt-get clean -qq >/dev/null 2>&1 || true
+  local p ids srcs=''
+  # 컨테이너가 캐시나 그 조상 · 아래를 물렸으면 지우지 않는다. 확인하지 못하면 캐시 정리를 통째로 건너뛴다(fail-closed).
+  command -v docker >/dev/null 2>&1 || { log "docker를 찾지 못해 캐시 정리를 건너뜀"; return 0; }
+  ids=$(timeout 60 docker ps -aq --no-trunc 2>/dev/null) || { log "컨테이너를 확인하지 못해 캐시 정리를 건너뜀"; return 0; }
+  if [ -n "$ids" ]; then
+    # shellcheck disable=SC2086
+    srcs=$(inspect '{{range .Mounts}}{{println .Source}}{{end}}' $ids) || { log "컨테이너를 확인하지 못해 캐시 정리를 건너뜀"; return 0; }
+  fi
+  for p in /root/.npm/_cacache /root/.cache/pip; do
+    # /root · 윗 폴더 · 캐시 자체가 고리이거나, 다른 곳과 바인드로 이어져 있으면 그 너머를 지우게 되므로 둔다.
+    [ ! -L "${p%/*/*}" ] && [ ! -L "${p%/*}" ] && [ ! -L "$p" ] && [ -d "$p" ] && ! is_mountpoint "$p" || continue
+    if cache_mounted "$p" "$srcs"; then log "컨테이너가 물린 캐시라 그대로 둠: $p"; continue; fi
+    rm -rf --one-file-system -- "$p"
+  done
+}
+
+as_auto() { runuser -u synk-auto -g synk-auto-shared -- env HOME=/var/lib/synk-auto GIT_TERMINAL_PROMPT=0 "$@"; }
+
+# 단위들이 쓰는 repo.lock(lib/공통.mjs 잠그기)과 같은 잠금을 잡는다. 정리하는 동안 시작한 단위는 fetch하지 않고 지금 사본을 쓴다.
+# 상태 폴더는 서비스 사용자가 쓰는 곳이라 root가 아니라 synk-auto로 만들고 지운다.
+repo_lock() {
+  as_auto sh -c 'umask 027; t=$(mktemp "$1/.repo.lock.XXXXXXXX") || exit 1
+    printf "{\"pid\":%s,\"at\":\"%s\",\"token\":\"disk-gc:%s\"}" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" > "$t" && chmod 0640 "$t" && ln "$t" "$1/repo.lock"; r=$?
+    rm -f -- "$t"; exit "$r"' sh "$AUTO/state" "$$" 2>/dev/null || return 1
+  REPO_LOCKED=1
+}
+repo_unlock() {
+  [ "$REPO_LOCKED" = 1 ] || return 0
+  REPO_LOCKED=0
+  as_auto sh -c 'if grep -qF "\"disk-gc:$2\"" "$1/repo.lock"; then rm -f -- "$1/repo.lock"; fi' sh "$AUTO/state" "$$" 2>/dev/null || true
+}
+
+# 끝날 때(멈춤 신호 포함) 확인을 마치지 못한 폴더를 원래 이름으로 되돌리고(쓰는 곳이 없고 원래 자리가 비었을 때만) 리포 잠금을 푼다.
+# 되돌리지 못한 것은 원장에 남아 다음 실행이 다룬다.
+cleanup_on_exit() {
+  if [ -n "$STAGED_DST" ] && [ -d "$STAGED_DST" ] && [ ! -L "$STAGED_DST" ]; then unstage "$STAGED_SRC" "$STAGED_DST" || true; fi
+  repo_unlock
+}
+
+# 설치도 단위도 돌지 않고 작업 사본도 없을 때만 0(작업 사본은 리포의 object를 빌려 쓴다).
+repo_idle() {
+  local units left
+  if install_busy; then return 1; fi
+  units=$(timeout 30 systemctl list-units --no-legend --plain --all --state=active,activating,deactivating,reloading 'synk-auto-*.service' 2>/dev/null) || return 1
+  [ -z "$units" ] || return 1
+  [ -d "$AUTO/work" ] && [ ! -L "$AUTO/work" ] || return 1
+  left=$(ls -A "$AUTO/work" 2>/dev/null) || return 1
+  [ -z "$left" ]
+}
+
+clean_repo() {
+  local repo="$AUTO/repo" kb packs
+  [ ! -L "$repo" ] && [ -d "$repo/.git/objects" ] && [ ! -L "$repo/.git" ] || return 0
+  kb=$(du -sk "$repo/.git/objects" 2>/dev/null | cut -f1)
+  packs=$(find "$repo/.git/objects/pack" -maxdepth 1 -name '*.pack' 2>/dev/null | wc -l)
+  [[ "$kb" =~ ^[0-9]+$ ]] || return 0
+  [ "$kb" -gt 2097152 ] || [ "$packs" -gt 30 ] || return 0
+  repo_idle || { log "자동화 작업이 돌거나 작업 사본이 있어 git 정리를 건너뜀"; return 0; }
+  repo_lock || { log "리포를 다른 실행이 써서 git 정리를 건너뜀"; return 0; }
+  # 잠그는 사이에 시작한 작업이 없는지 다시 본다. 이 뒤에 시작하는 설치는 먼저 이 정리를 멈춘다(서버준비.sh stop_disk_gc).
+  if repo_idle; then
+    if as_auto git -c "safe.directory=$repo" -C "$repo" reflog expire --expire=now --all \
+      && as_auto timeout 5400 git -c "safe.directory=$repo" -C "$repo" gc --prune=now -q; then log "git 정리 끝(앞 크기 ${kb}KiB · pack ${packs}개)"
+    else log "git 정리 실패"; fi
+    as_auto chmod -R g-w,g+rX,o-rwx "$repo/.git" || true
+  fi
+  repo_unlock
+}
+
+main() {
+  local step
+  exec 9>/run/synk-auto-disk-gc.lock || return 0
+  flock -n 9 || { log "다른 디스크 정리가 돌고 있어 건너뜀"; return 0; }
+  trap cleanup_on_exit EXIT
+  trap 'exit 1' HUP INT TERM
+  for step in clean_releases clean_light clean_caches clean_repo; do
+    if install_busy; then log "설치가 돌고 있어 건너뜀: $step"; continue; fi
+    "$step"
+  done
+  return 0
+}
+
+main
+SYNK_DISK_GC
+}
+
+# 단위 이름에 synk-auto- 접두어를 쓰지 않는다: 목록.json · remove_stale_units · 타이머 켜기/끄기가 다루는 단위가 아니다.
+disk_gc_service() {
+  cat <<'EOF'
+# SYNK 자동화 서버 디스크 정리(tools/자동화서버/서버준비.sh가 쓴다).
+[Unit]
+Description=SYNK disk cleanup
+ConditionPathExists=!/etc/synk-auto/off.install
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/synk-auto-disk-gc
+TimeoutStartSec=3h
+TimeoutStopSec=30s
+KillMode=control-group
+Nice=10
+IOSchedulingClass=idle
+EOF
+}
+
+disk_gc_timer() {
+  cat <<'EOF'
+# SYNK 자동화 서버 디스크 정리(tools/자동화서버/서버준비.sh가 쓴다).
+[Unit]
+Description=SYNK disk cleanup (daily)
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 Asia/Seoul
+Persistent=true
+Unit=synk-disk-gc.service
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+
+# put_root_file <자리> <권한> — 표준 입력을 원자적으로 쓴다. 바뀌었으면 0, 같으면 10(권한은 늘 맞춘다), 실패하면 1.
+put_root_file() {
+  local dest=$1 mode=$2 t
+  t=$(mktemp "$(dirname "$dest")/.$(basename "$dest").XXXXXXXX") || die "임시 파일을 만들지 못했다: $dest"
+  cat > "$t" && chown root:root "$t" && chmod "$mode" "$t" || { rm -f -- "$t"; die "쓰지 못했다: $dest"; }
+  if [ -f "$dest" ] && [ ! -L "$dest" ] && cmp -s "$t" "$dest"; then
+    rm -f -- "$t"
+    chown root:root "$dest" && chmod "$mode" "$dest" || die "권한을 맞추지 못했다: $dest"
+    return 10
+  fi
+  mv -fT "$t" "$dest" || { rm -f -- "$t"; die "쓰지 못했다: $dest"; }
+}
+
+# 디스크가 다시 차지 않게 한다: 저널 상한과 매일 도는 정리 타이머.
+ensure_disk_gc() {
+  local rc=0 conf=/etc/systemd/journald.conf.d/synk-auto.conf bak=''
+  install -d -o root -g root -m 0755 /etc/systemd/journald.conf.d /usr/local/sbin
+  [ ! -L "$conf" ] || die "고리가 끼어 있다: $conf"
+  # 적용에 실패하면 되돌릴 수 있게 기존 설정(일반 파일만)을 먼저 떠 둔다.
+  if [ -f "$conf" ]; then
+    bak=$(mktemp "$(dirname "$conf")/.synk-auto.conf.bak.XXXXXXXX") || die "저널 설정을 백업하지 못했다"
+    cp -p -- "$conf" "$bak" || { rm -f -- "$bak"; die "저널 설정을 백업하지 못했다"; }
+  fi
+  printf '[Journal]\nSystemMaxUse=150M\nMaxRetentionSec=14day\n' | put_root_file "$conf" 0644 || rc=$?
+  case "$rc" in
+    # 적용하지 못하면 원래 설정으로 되돌리고(없었으면 새 파일만 걷고) 멈춘다.
+    0) if ! systemctl reload-or-restart systemd-journald; then
+         if [ -n "$bak" ]; then
+           mv -fT -- "$bak" "$conf" || { rm -f -- "$conf"; die "저널 상한을 적용하지 못했고 원래 설정도 되돌리지 못했다(원래 설정은 $bak 에 남겼다)"; }
+         else
+           rm -f -- "$conf"
+         fi
+         die "저널 상한을 적용하지 못했다(systemd-journald)"
+       fi ;;
+    # 내용이 같아도 다시 적용한다: 앞 설치가 파일만 쓰고 적용하기 전에 끊겼을 수 있다.
+    10) if ! systemctl reload-or-restart systemd-journald; then
+          [ -z "$bak" ] || rm -f -- "$bak"
+          die "저널 상한을 적용하지 못했다(systemd-journald)"
+        fi ;;
+    *) [ -z "$bak" ] || rm -f -- "$bak"; die "저널 상한을 쓰지 못했다" ;;
+  esac
+  [ -z "$bak" ] || rm -f -- "$bak"
+  disk_gc_script | put_root_file /usr/local/sbin/synk-auto-disk-gc 0755 || [ $? = 10 ] || die "디스크 정리 스크립트를 쓰지 못했다"
+  disk_gc_service | put_root_file /etc/systemd/system/synk-disk-gc.service 0644 || [ $? = 10 ] || die "디스크 정리 단위를 쓰지 못했다"
+  disk_gc_timer | put_root_file /etc/systemd/system/synk-disk-gc.timer 0644 || [ $? = 10 ] || die "디스크 정리 타이머를 쓰지 못했다"
+  systemctl daemon-reload && systemctl enable --now synk-disk-gc.timer || die "디스크 정리 타이머를 켜지 못했다"
+  rm -f -- /etc/cron.daily/synk-auto-disk-gc
+  say "디스크 정리 준비(저널 150M · 매일 04:15)"
+}
+
+# 도는 디스크 정리를 멈춘다. 설치 잠금을 쥔 뒤에 부르므로 새로 시작하는 정리는 스스로 건너뛴다 — git gc와 설치의 fetch가 겹치지 않는다.
+stop_disk_gc() {
+  systemctl stop synk-disk-gc.service 2>/dev/null || true
+  ( exec 8>/run/synk-auto-disk-gc.lock && flock -w 30 8 ) || die "DISK_GC_RUNNING: 디스크 정리가 멈추지 않았다(아무것도 바꾸지 않았다)"
+}
+
 mark_off() {
   getent group "$SHARED" >/dev/null || groupadd --system "$SHARED"
   install -d -o root -g "$SHARED" -m 0750 "$ETC"
@@ -331,6 +860,21 @@ verify_remote_commit() {
   say "origin/master는 PC 커밋 ${commit:0:12}을 품는다"
 }
 
+# 설치로 멈춰 있고 작업 사본이 없을 때, 불어난 리포를 줄인다(gc.auto 0과 --deepen이 pack을 쌓는다). 실패해도 설치는 잇는다.
+gc_repo_if_big() {
+  local repo=$1 kb packs left
+  shift
+  [ -e "$ETC/off.install" ] && [ -d "$ROOT/work" ] && [ ! -L "$ROOT/work" ] || return 0
+  left=$(ls -A "$ROOT/work" 2>/dev/null) || return 0
+  [ -z "$left" ] || return 0
+  kb=$(du -sk "$repo/.git/objects" 2>/dev/null | cut -f1) || return 0
+  packs=$(find "$repo/.git/objects/pack" -maxdepth 1 -name '*.pack' 2>/dev/null | wc -l) || return 0
+  [[ "$kb" =~ ^[0-9]+$ ]] || return 0
+  [ "$kb" -gt 2097152 ] || [ "$packs" -gt 20 ] || return 0
+  say "리포 정리(objects ${kb}KiB · pack ${packs}개)"
+  { "$@" reflog expire --expire=now --all && "$@" gc --prune=now -q; } || say "주의: 리포 정리가 실패했다(설치는 잇는다)"
+}
+
 # 얇은 리포: 공개 HTTPS 주소에서 synk-auto로만 받는다(깃허브 열쇠를 올리지 않는다). 무늬는 app의 공통.mjs(SPARSE) 한 곳에서 읽는다.
 init_repo() {
   local repo="$ROOT/repo" patterns commit=${1:-} ignore=${2:-}
@@ -355,6 +899,7 @@ init_repo() {
   "${G[@]}" -c advice.detachedHead=false checkout -q -B master origin/master
   "${G[@]}" reset -q --hard origin/master
   [ -z "$commit" ] || check_commit "$commit" "$ignore" "${G[@]}"
+  gc_repo_if_big "$repo" "${G[@]}"
   # 쓰기는 synk-auto만: Claude가 도는 사용자가 이 코드를 고쳐 다른 사용자로 실행되게 하지 못한다.
   chmod -R g-w,g+rX,o-rwx "$repo"
   chmod 2750 "$repo"
@@ -651,8 +1196,10 @@ deploy_all() {
   # 여기서 멈추면 타이머도 코드도 그대로다.
   if [ -n "${SYNK_PULL_PUBKEY_B64:-}" ]; then pull_key_text "$SYNK_PULL_PUBKEY_B64" >/dev/null || die "받기 공개키의 꼴이 틀리다"; fi
   verify_remote_commit "$commit" "$ignore"
+  stop_disk_gc
   pause_install
   ensure_users; ensure_dirs; ensure_swap; ensure_packages; ensure_node; ensure_tools; ensure_dirs; say "준비 끝"
+  ensure_disk_gc
   if [ -n "${SYNK_PULL_PUBKEY_B64:-}" ]; then install_pull_key; fi
   install_app "$bundle" "$sha" "$commit"
   install_units

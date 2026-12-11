@@ -488,7 +488,8 @@ test('통합: 에스컬레이션 카드는 개인정보를 가린 원댓글 · �
   const d = 임시(t);
   const 서버 = 목서버({ rows: [댓글행(1, { text: '저작권 침해로 신고하겠습니다 010-1111-2222' }), 댓글행(2, { text: '가격이 얼마예요?', remoteCreatedAt: 시간전(2) })], channels: [유호채널] });
   const notices = [];
-  await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(() => ({ ...답글(''), decision: 'escalate', escalationCategory: 'none', suggestedReply: '확인해 보고 연락드릴게요.' })) });
+  // 12-10 r3 GA7: 추천 답장은 모델이 그 범주로 직접 올렸을 때만 붙는다 — 각 건의 범주를 밝혀 돌려준다
+  await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(({ user }) => ({ ...답글(''), decision: 'escalate', escalationCategory: /저작권/.test(user) ? 'legal_copyright' : 'business_inquiry', suggestedReply: '확인해 보고 연락드릴게요.' })) });
   assert.equal(notices.length, 2);
   const 법 = notices.find((n) => /저작권/.test(n.text));
   assert.equal(법.opts.silent, false);
@@ -2065,7 +2066,7 @@ test('GB3 출력 검증: 글자 없는 댓글 · 허용 주소만 단 댓글은 
   assert.equal(검증.validateReplyOutput(out, ctx('코인 리딩방 https://synk.im/mn/')).action, 'delete_spam', '허용 주소 + 다른 글은 보호 대상이 아니다');
 });
 
-test('GB6 출력 검증: lab-mn 언어 예외는 이름 게시물의 짧은 1~2어절 댓글에만, 양쪽이 같은 비허용 문장 언어로 보면 hold', () => {
+test('GB6 출력 검증: lab-mn 언어 예외는 이름 게시물의 짧은 1~3어절 댓글에만, 양쪽이 같은 비허용 문장 언어로 보면 hold', () => {
   const o = { decision: 'reply', replyText: 'Хонгорзул → 홍고르줄 гэж үү? Гоё нэр байна ✨', replyLanguage: 'mn', detectedLanguage: 'fr', commentKo: '어떻게 하셨어요?', reasonKo: '질문', escalationCategory: 'none', confidence: 0.9 };
   const ctx = (text, extra = {}) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'fr', config: doc.defaults, isNamePost: true, ...extra });
   assert.equal(검증.validateReplyOutput(o, ctx('Comment avez-vous fait ça ?')).reason, 'unverified_comment_language', '프랑스어 질문은 이름 게시물에서도 hold');
@@ -2074,7 +2075,7 @@ test('GB6 출력 검증: lab-mn 언어 예외는 이름 게시물의 짧은 1~2�
   assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul ❤️', { commentLanguage: 'und' })).action, 'reply', '이름 게시물의 라틴 몽골 이름(und)은 예외');
   assert.equal(검증.validateReplyOutput({ ...o, replyText: 'Нандин-Эрдэнэ → 난딘에르데네 гэж үү? Гоё нэр байна ✨', detectedLanguage: 'de' }, ctx('Nandin-Erdene', { commentLanguage: 'tl' })).action, 'reply', '한쪽만 오판한 짧은 이름은 예외');
   assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul', { commentLanguage: 'und', isNamePost: false })).reason, 'unverified_comment_language', '이름 게시물이 아니면 예외 없음');
-  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul Amarbat Tsetseg', { commentLanguage: 'und' })).reason, 'unverified_comment_language', '3어절 이상은 예외 없음');
+  assert.equal(검증.validateReplyOutput({ ...o, detectedLanguage: 'tl' }, ctx('Hongorzul Amarbat Tsetseg Bolor', { commentLanguage: 'und' })).reason, 'unverified_comment_language', '4어절 이상은 예외 없음');
 });
 
 test('GB4 통합: 삭제 직전에 한도에 넣고 deleting을 원자 저장 — 응답이 끊겨도 한도에 남아 31번째 삭제를 막고, 보호 거절만 되돌린다', async (t) => {
@@ -2175,14 +2176,20 @@ test('GC4 통합: 1시간 전 deleting으로 멈춘 항목도 지금 시간창 �
   assert.equal(원장(d2).channels['ch-yuho'].deletedAt.length, 1, '정리된 옛 산입 대신 새로 한 번 센다');
 });
 
-test('GC5 출력 검증: 숫자 키캡 이모지만 단 댓글은 모델이 delete_spam 0.95를 줘도 지우지 않는다(일반 숫자는 글자로 본다)', () => {
+test('GC5 출력 검증: 숫자 키캡 이모지만 단 댓글은 모델이 delete_spam 0.95를 줘도 지우지 않고, 숫자만 단 댓글은 사람에게 남긴다', () => {
   const out = { decision: 'delete_spam', replyText: '', replyLanguage: 'ko', detectedLanguage: 'und', commentKo: '', reasonKo: '봇', escalationCategory: 'none', spamType: 'bot_spam', confidence: 0.95 };
   const ctx = (text) => ({ persona: P('yuhobuilds'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, config: doc.defaults });
   for (const t of ['1️⃣', '1️⃣2️⃣3️⃣ 🔥', '#️⃣', '*️⃣ 👍🏽']) {
     assert.deepEqual(검증.validateReplyOutput(out, ctx(t)), { action: 'skip', reason: 'spam_protected_not_spam' }, t);
     assert.equal(검증.classifySpam(t).isSpam, false, t);
   }
-  assert.equal(검증.validateReplyOutput(out, ctx('100')).action, 'delete_spam', '「100」은 글자 있는 댓글');
+  // 2026-12-10 GA7 · GA16: 글자 없는 숫자 · 키캡 4개 이상은 전화번호일 수 있어 삭제도 답글도 하지 않는다
+  for (const t of ['100', '#️⃣#️⃣#️⃣#️⃣', '9️⃣9️⃣1️⃣1️⃣2️⃣2️⃣3️⃣3️⃣']) {
+    assert.deepEqual(검증.validateReplyOutput(out, ctx(t)), { action: 'hold', reason: 'unverified_comment_language' }, t);
+  }
+  // 12-10 r2 GA14: 몽골 8자리 번호는 개인정보라 원문 강제 에스컬레이션(personal_sensitive)이 먼저 잡는다 — 역시 지우지 않는다
+  for (const t of ['99112233', '👏 99112233']) assert.deepEqual([검증.validateReplyOutput(out, ctx(t)).action, 검증.validateReplyOutput(out, ctx(t)).category], ['escalate', 'personal_sensitive'], t);
+  assert.equal(검증.validateReplyOutput({ ...out, escalationCategory: 'personal_sensitive' }, ctx('99112233')).action, 'escalate', '위험 분류가 먼저다');
 });
 
 test('GC7 통합: deferred_safe로 미룬 댓글의 본문 · revision이 바뀌면 채널 한도 중에도 다시 분류해 사람에게 올린다', async (t) => {
@@ -2230,7 +2237,7 @@ test('GC8 이름 게시물 판정: 이름 낱말 없는 「хангылаар б
   assert.equal(실행.이름게시물인가({ post: 보통 }, 이름답글), true);
 });
 
-test('GC12 출력 검증: lab-mn 이름 게시물 언어 예외는 물음표 없는 1어절 고유명사형 댓글에만', () => {
+test('GC12 출력 검증: lab-mn 이름 게시물 언어 예외는 물음표 없는 1~3어절 고유명사형 댓글에만', () => {
   const o = { decision: 'reply', replyText: 'Хонгорзул → 홍고르줄 ✨ Гоё нэр байна, ингэж дуудагдана шүү.', replyLanguage: 'mn', detectedLanguage: 'und', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 };
   const ctx = (text, extra = {}) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'fr', config: doc.defaults, isNamePost: true, ...extra });
   assert.deepEqual([검증.validateReplyOutput(o, ctx('Comment ça ?')).action, 검증.validateReplyOutput(o, ctx('Comment ça ?')).reason], ['hold', 'unverified_comment_language']);
@@ -3940,6 +3947,298 @@ test('core2 GB3 · CB6: Threads 채널은 기본값이 20 · 150이어도 10건/
   assert.equal(r2.items.filter((x) => x.action === 'defer' && x.reason === 'per_hour_limit').length, 2);
 });
 
+// ───────── 12-10 몽골 이름 · 이모지 댓글 오탐 ─────────
+
+test('12-10 출력 검증: 글자 없는 이모지 댓글은 모델이 und · emoji · zxx · 빈 값을 돌려줘도 reply, 비문자열 언어 코드는 그대로 hold', async () => {
+  const o = { decision: 'reply', replyText: 'Баярлалаа, цуг сураарай ✨', replyLanguage: 'mn', commentKo: '', reasonKo: '호감', escalationCategory: 'none', confidence: 0.88 };
+  const v = (text, detectedLanguage, commentLanguage = 'ko') => 검증.validateReplyOutput({ ...o, detectedLanguage }, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage, config: doc.defaults });
+  for (const text of ['👏', '😍😍😍', '🙌😍']) {
+    for (const code of ['und', 'emoji', 'zxx', 'none', 'unknown', 'mul', '']) assert.deepEqual([v(text, code).action, v(text, code, '').action], ['reply', 'reply'], `${text} ${code}`);
+    for (const bad of [{ code: 'en' }, ['und'], 1]) {
+      assert.deepEqual([v(text, bad).action, v(text, bad).reason], ['hold', 'unverified_comment_language']);
+      assert.equal(v(text, 'und', bad).reason, 'unverified_comment_language');
+    }
+    assert.equal(v(text, 'und', '__invalid__').reason, 'unverified_comment_language');
+  }
+  assert.equal(v('👏 bravo', 'und').reason, 'unverified_comment_language', '글자가 있으면 예외가 아니다');
+  assert.deepEqual([v('❤️', 'und').action, v('👏👏', 'und').action], ['reply', 'reply']);
+  // GA7: 숫자가 있거나 이모지가 없으면 예외가 아니다(8자리 전화번호일 수 있다)
+  for (const text of ['99112233', '1234', '👏 99112233', '!!!', '...']) assert.deepEqual([v(text, 'und').action, v(text, 'und').reason], ['hold', 'unverified_comment_language'], text);
+  // r3 GA2: 국기 · 숫자 키캡도 그림 이모지다
+  for (const text of ['🇲🇳', '1️⃣', '🇲🇳❤️', '1️⃣2️⃣3️⃣ 🔥']) assert.deepEqual([v(text, 'und').action, v(text, 'und', '').action], ['reply', 'reply'], text);
+  const call = 모의클로드(({ 용도 }) => (용도 === 'sns-reply-backtranslate' ? 안전역번역 : { ...o, detectedLanguage: 'und' }));
+  const r = await 생성.generateReply({ persona: P('lab-mn'), comment: { text: '👏👏', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: call });
+  assert.equal(r.action, 'reply', JSON.stringify(r));
+});
+
+test('12-10 출력 검증: lab-mn 이름 게시물의 2~3어절 이름은 통과, 4어절 · 물음표 · 같은 비허용 언어 · 다른 문자는 hold', () => {
+  const o = { decision: 'reply', replyText: 'Гоё нэр байна, ингэж дуудагдана шүү ✨', replyLanguage: 'mn', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 };
+  const v = (text, 모델, 번역, 더 = {}, replyText = o.replyText) => 검증.validateReplyOutput({ ...o, replyText, detectedLanguage: 모델 }, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 번역, config: doc.defaults, isNamePost: true, ...더 });
+  for (const text of ['Anu vjin', 'Tormagnai ahah', 'Guijiin serchmaa', 'Seil kazak', 'Bolor Tungalag Enkhzaya', 'Гандөл намуун-эрдэнэ']) {
+    for (const [모델, 번역] of [['und', 'mn'], ['mn', 'und'], ['mn', 'mn'], ['kk', 'mn'], ['', 'mn']]) assert.equal(v(text, 모델, 번역).action, 'reply', `${text} ${모델}/${번역}`);
+  }
+  const 막힘 = (r, 이름) => assert.deepEqual([r.action, r.reason], ['hold', 'unverified_comment_language'], 이름);
+  막힘(v('Anu Bold Saraa Tuya', 'mn', 'und'), '4어절');
+  막힘(v('Anu vjin?', 'mn', 'und'), '물음표');
+  // GA10: 2~3어절은 번역기와 모델 가운데 한쪽이 허용 언어를 밝혀야 한다
+  for (const text of ['Merci beaucoup', 'Anu vjin']) for (const [모델, 번역] of [['und', 'und'], ['', ''], ['und', '']]) 막힘(v(text, 모델, 번역), `${text} ${모델}/${번역}`);
+  // r3 GA3: 한쪽이 허용 언어(mn)를 밝히면 다어절 이름 예외를 되살린다 — fr/mn 조합은 이름(Bolor Tungalag Enkhzaya)과 구별할 수 없어 아래 시험에서 통과로 본다
+  for (const [모델, 번역] of [['fr', 'fr'], ['fr', 'und'], ['und', 'fr']]) 막힘(v('Merci beaucoup', 모델, 번역), `fr ${모델}/${번역}`);
+  for (const [모델, 번역] of [['de', 'und'], ['und', 'de'], ['de', 'de']]) 막힘(v('Wie gehts', 모델, 번역), `de ${모델}/${번역}`);
+  막힘(v('Anu vjin', 'fi', 'tr'), '2어절은 서로 다른 비허용 언어도 hold');
+  assert.equal(v('Hongorzul', 'en', 'fr').action, 'reply', '1어절 이름은 한쪽 오판을 그대로 허용(12-10 r2 GA6: 한글 없는 일반 몽골어 반응)');
+  // GA8 · A1: 비문자열 언어 코드의 표식은 이름 예외로도 지나가지 못한다
+  for (const text of ['Hongorzul', 'Anu vjin', '👏']) for (const [모델, 번역] of [['und', '__invalid__'], ['mn', '__invalid__'], ['__invalid__', 'mn']]) 막힘(v(text, 모델, 번역), `${text} ${모델}/${번역}`);
+  // GA10: 다른 문자체계 글자가 한 자라도 섞이면 이름이 아니다
+  for (const text of ['Guijiin شكرا', 'Hongorzul न', 'Номин ก', 'Hongorzulת']) 막힘(v(text, 'mn', 'und'), text);
+  막힘(v('Dankie!', 'af', 'af'), 'af');
+  for (const text of ['नमस्ते', 'मेरो नाम', 'नमस्ते मेरो नाम', 'شكرا جزيلا']) 막힘(v(text, 'und', 'und'), text);
+  막힘(v('Anu vjin', 'mn', 'und', { isNamePost: false }), '이름 게시물 아님');
+});
+
+test('r3 GA2 · GA12: 국기 · 키캡 이모지 댓글은 und여도 reply, 글자 없는 숫자 댓글은 모델이 허용 언어를 줘도 hold', () => {
+  const o = { decision: 'reply', replyText: 'Баярлалаа, цуг сураарай ✨', replyLanguage: 'mn', commentKo: '', reasonKo: '호감', escalationCategory: 'none', confidence: 0.9 };
+  const v = (text, 모델, 번역, 더 = {}) => 검증.validateReplyOutput({ ...o, detectedLanguage: 모델 }, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 번역, config: doc.defaults, ...더 });
+  for (const text of ['👏', '😍😍😍', '🇲🇳', '1️⃣', '1️⃣2️⃣', '1️⃣2️⃣3️⃣', '🇲🇳❤️', '#️⃣']) {
+    for (const [모델, 번역] of [['und', 'und'], ['und', ''], ['mn', 'mn']]) assert.equal(v(text, 모델, 번역).action, 'reply', `${text} ${모델}/${번역}`);
+  }
+  for (const text of ['99112233', '1234', '👏 99112233', '🇲🇳 99112233', '1️⃣ 99', '9️⃣9️⃣1️⃣1️⃣2️⃣2️⃣3️⃣3️⃣', '9️⃣ 9️⃣ 1️⃣ 1️⃣', '📞 9️⃣9️⃣1️⃣1️⃣2️⃣2️⃣3️⃣3️⃣']) {
+    for (const [모델, 번역] of [['und', 'und'], ['mn', 'mn'], ['ko', 'ko'], ['mn', 'und'], ['', '']]) {
+      for (const 이름 of [false, true]) {
+        const r = v(text, 모델, 번역, { isNamePost: 이름 });
+        assert.deepEqual([r.action, r.reason], ['hold', 'unverified_comment_language'], `${text} ${모델}/${번역} 이름게시물=${이름}`);
+        assert.equal(r.replyText, o.replyText, '보류 초안은 남긴다');
+      }
+    }
+  }
+  // 글자가 있는 이름 + 숫자(전화번호)는 이 규칙이 아니라 기존 품질 · 위험 경로가 맡는다
+  assert.notEqual(v('Bat 99112233', 'mn', 'mn').reason, 'unverified_comment_language');
+});
+
+test('r3 GA3: 한쪽이라도 허용 언어를 밝힌 2~3어절 이름은 통과하고, 비허용 언어만 밝힌 문장은 그대로 hold', () => {
+  const o = { decision: 'reply', replyText: 'Гоё нэр байна, ингэж дуудагдана шүү ✨', replyLanguage: 'mn', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 };
+  const v = (text, 모델, 번역) => 검증.validateReplyOutput({ ...o, detectedLanguage: 모델 }, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 번역, config: doc.defaults, isNamePost: true });
+  assert.equal(v('Bolor Tungalag Enkhzaya', 'mn', 'fr').action, 'reply', 'Bolor Tungalag Enkhzaya 모델 mn · 번역 fr');
+  assert.equal(v('Bolor Tungalag Enkhzaya', 'fr', 'mn').action, 'reply', 'Bolor Tungalag Enkhzaya 모델 fr · 번역 mn');
+  for (const text of ['Anu vjin', 'Tormagnai ahah', 'Seil kazak', 'Guijiin serchmaa']) for (const [모델, 번역] of [['mn', 'und'], ['und', 'mn']]) assert.equal(v(text, 모델, 번역).action, 'reply', `${text} ${모델}/${번역}`);
+  const 막힘 = (r, 이름) => assert.deepEqual([r.action, r.reason], ['hold', 'unverified_comment_language'], 이름);
+  막힘(v('Wie gehts', 'de', 'und'), 'Wie gehts de/und');
+  막힘(v('Wie gehts', 'und', 'de'), 'Wie gehts und/de');
+  for (const [모델, 번역] of [['fr', 'fr'], ['fr', 'und'], ['und', 'fr']]) 막힘(v('Merci beaucoup', 모델, 번역), `Merci beaucoup ${모델}/${번역}`);
+  막힘(v('Anu vjin', 'fi', 'tr'), '서로 다른 비허용 언어만 밝히면 hold');
+});
+
+test('r3 GA4 · GA5: 이름 게시물 캐시는 금지와 마감을 나누고, 행 순서와 무관하게 같은 답을 낸다', () => {
+  const 금지글 = 'Нэрээ бүү бичээрэй. Do not comment your name.';
+  const 금지판정 = 실행.이름게시물인가({ post: { id: 'x', title: '', text: 금지글 } }, []);
+  assert.equal(금지판정, false, '시험 문구는 금지 캡션이어야 한다');
+  const 금지행 = { id: 'a', post: { id: 'P1', title: '', text: 금지글 } };
+  const 명시행 = { id: 'b', post: { id: 'P1', title: '', text: '', nameRequestPost: true } };
+  const 빈행 = { id: 'c', post: { id: 'P1', title: '', text: '' } };
+  for (const 순서 of [[금지행, 명시행, 빈행], [명시행, 빈행, 금지행], [빈행, 명시행, 금지행]]) {
+    const cache = new Map();
+    const 답 = 순서.map((r) => [r.id, 실행.이름게시물인가(r, 순서, cache)]).sort();
+    assert.deepEqual(답, [['a', false], ['b', false], ['c', false]], `금지 우선: ${순서.map((r) => r.id).join('')}`);
+    assert.equal(cache.get('P1'), 'forbidden');
+    assert.equal(실행.이름답글시도({ persona: P('lab-mn'), row: { ...명시행, text: 'Hongorzul' }, config: doc.defaults, 이름게시물: true, 게시물캐시: cache }), null, '금지 게시물에는 무LLM 이름 답글도 없다');
+  }
+  const 마감글 = '이름 요청은 마감했어요.';
+  const 마감행 = { id: 'd', post: { id: 'P2', title: '', text: 마감글 } };
+  assert.equal(실행.이름게시물인가(마감행, []), false, '시험 문구는 마감 캡션이어야 한다');
+  const 마감명시 = { id: 'e', post: { id: 'P2', title: '', text: '', nameRequestPost: true } };
+  for (const 순서 of [[마감행, 마감명시], [마감명시, 마감행]]) {
+    const cache = new Map();
+    const 답 = Object.fromEntries(순서.map((r) => [r.id, 실행.이름게시물인가(r, 순서, cache)]));
+    assert.deepEqual(답, { d: false, e: true }, `마감보다 명시 표시 우선: ${순서.map((r) => r.id).join('')}`);
+    assert.equal(cache.get('P2'), 'rejected');
+    // 마감 뒤 표시 없는 형제 행은 마감을 따른다
+    assert.equal(실행.이름게시물인가({ id: 'f', post: { id: 'P2', title: '', text: '' } }, 순서, cache), false);
+  }
+});
+
+test('r3 GA8 · GA9: 이름 큐가 통째로 깨졌거나 lang: null이면 지문이 같아도 NAME_QUEUE_CORRUPT로 멈추고 기존 파일을 지킨다', (t) => {
+  const d = 임시(t);
+  const 정상 = { k1: { keyHash: 'a'.repeat(16), date: '2026-12-10', 이름: 'Anu', 한글: '아누' } };
+  const 첫 = 실행.이름후보내보내기(d, 정상, NOW);
+  const 원래 = fs.readFileSync(첫.file, 'utf8');
+  for (const q of [42, 'x', ['a'], true]) {
+    const r = 실행.이름후보목록(q);
+    assert.deepEqual([r.items, r.손상], [[], 1], `큐 ${JSON.stringify(q)}`);
+    assert.throws(() => 실행.이름후보내보내기(d, q, NOW), (e) => e.code === 'NAME_QUEUE_CORRUPT');
+  }
+  for (const q of [{ ...정상, bad: 42 }, { ...정상, k2: { keyHash: 'b'.repeat(16), date: '2026-12-10', 이름: 'Bat', lang: null } }]) {
+    assert.equal(실행.이름후보목록(q).손상, 1);
+    assert.throws(() => 실행.이름후보내보내기(d, q, NOW), (e) => e.code === 'NAME_QUEUE_CORRUPT');
+  }
+  assert.equal(fs.readFileSync(첫.file, 'utf8'), 원래, '기존 requests.json은 그대로다');
+  assert.deepEqual([실행.이름후보목록(null).손상, 실행.이름후보목록(undefined).손상], [0, 0], '큐가 아직 없으면 손상이 아니다');
+});
+
+test('r3 GA9 통합: 손상된 큐의 지문이 지난 내보내기 지문과 같아도 건너뛰지 않고 NAME_QUEUE_CORRUPT를 남긴다', async (t) => {
+  for (const q of [42, { k1: { keyHash: 'a'.repeat(16), date: '2026-12-10', 이름: 'Anu', 한글: '아누', lang: null } }]) {
+    const d = 임시(t), expDir = path.join(임시(t), 'exp');
+    fs.mkdirSync(expDir, { recursive: true });
+    const 원래 = '{"schema":"keep","items":[{"이름":"Bold"}]}\n';
+    fs.writeFileSync(path.join(expDir, 'requests.json'), 원래);
+    const { sha } = 실행.이름후보목록(q);
+    실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: {}, channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {}, nameQueue: q, nameExport: { sha, updatedAt: new Date(NOW).toISOString() } });
+    const s = 목서버({ rows: [], channels: [몽골채널] });
+    const r = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+      stateDir: d, client: s.client(), notifyImpl: async () => ({ ok: true }),
+      callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: NOW, personasDoc: doc, dmIndex: 빈DM,
+      nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+    });
+    assert.deepEqual(r.report.nameExport, { ok: false, error: 'NAME_QUEUE_CORRUPT' }, JSON.stringify(q));
+    assert.equal(fs.readFileSync(path.join(expDir, 'requests.json'), 'utf8'), 원래, '기존 파일을 덮지 않는다');
+    if (q === 42) {
+      // 원장을 다시 써도 손상 표시가 남아 다음 회차도 멈춘다(빈 큐로 조용히 바뀌어 빈 목록을 내보내지 않는다)
+      assert.deepEqual(실행.원장읽기(d).nameQueueCorrupt, { raw: 42 });
+      const r2 = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+        stateDir: d, client: s.client(), notifyImpl: async () => ({ ok: true }),
+        callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }), now: NOW + 60_000, personasDoc: doc, dmIndex: 빈DM,
+        nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+      });
+      assert.deepEqual(r2.report.nameExport, { ok: false, error: 'NAME_QUEUE_CORRUPT' });
+      assert.equal(fs.readFileSync(path.join(expDir, 'requests.json'), 'utf8'), 원래);
+    }
+  }
+});
+
+test('12-10 프롬프트: 번역 · 위험 확인 · 답글 생성 모두 이름과 단순 참여 댓글의 경계를 적고, 실제 위험 판정은 그대로다', async () => {
+  const call = 모의클로드(() => ({ commentKo: '구이진 세르치마', detectedLanguage: 'mn', risk: [] }));
+  await 생성.translateToKorean(call, 'Guijiin serchmaa');
+  await 생성.inspectForeignRisk({ text: 'Byambadorj 14 yu', callClaudeImpl: call });
+  assert.equal(call.calls.length, 2);
+  for (const { body } of call.calls) {
+    assert.match(body.system, /이름\(성명 · 별명\)만 적은 댓글은 personal_sensitive가 아니다/);
+    assert.match(body.system, /나이를 적은 단순 참여 댓글은 minor_safety가 아니다/);
+    assert.match(body.system, /전화번호 · 이메일 · 집주소[^\n]*비자 · 출입국 · 의료 · 법률/);
+    assert.match(body.system, /아동 학대 · 그루밍 · 성착취/);
+  }
+  const { system } = 페르소나.buildPromptPayload({ persona: P('lab-mn'), comment: { text: '👏', author: 'v' }, post: {} });
+  assert.match(system, /👏[^\n]*МӨНӨӨӨ[^\n]*0\.85 이상/);
+  assert.match(system, /이름 옆 숫자[^\n]*personal_sensitive나 minor_safety로 escalate하지 않는다[^\n]*그대로 escalate한다/);
+  // 번역기가 risk를 달면 예전 그대로 사람에게 넘긴다
+  for (const [risk, urgent] of [['personal_sensitive', false], ['minor_safety', true]]) {
+    const r = await 생성.generateReply({ persona: P('lab-mn'), comment: { text: 'Bat 99112233', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, isNamePost: true, callClaudeImpl: 모의클로드(() => ({ commentKo: '바트', detectedLanguage: 'mn', risk: [risk] })) });
+    assert.deepEqual([r.action, r.category, r.urgent], ['escalate', risk, urgent]);
+  }
+});
+
+test('12-10 통합: 추천 답장을 얻으려 다시 부른 생성이 정상 답글이면 원래 에스컬레이션 사유를 덮지 않고, escalate면 그 사유를 쓴다', async (t) => {
+  const 돌 = async (답) => {
+    const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: '가격이 얼마예요?' })], channels: [유호채널] }), notices = [];
+    await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(() => 답) });
+    assert.equal(원장(d).items['instagram:ig-yuho:c1'].status, 'escalated');
+    assert.equal(서버.보낸수(), 0);
+    return { triage: 서버.rows[0].autoTriage, 초안: 서버.rows[0].replyDraft, 카드: notices[0].text, 까닭: 원장(d).items['instagram:ig-yuho:c1'].reason };
+  };
+  const 정상 = await 돌(답글('댓글 고마워요, 천천히 살펴봐 주세요.', { reasonKo: '일반 응원이라 답글 가능' }));
+  // 12-10 r2 GA16: 모델은 reply로 봤는데 규칙이 올린 건이면 그 답글은 다른 상황을 보고 쓴 것이라 추천 답장으로 붙이지 않는다
+  assert.ok(!정상.초안, '규칙이 올린 건에는 모델의 reply 답글을 추천 답장으로 붙이지 않는다');
+  assert.equal(정상.triage.reasonKo, 정상.까닭);
+  assert.doesNotMatch(정상.triage.reasonKo + 정상.카드, /일반 응원이라/);
+  // 번역기가 첫 호출에서만 위험을 단 댓글: 두 번째 생성은 진짜 reply로 끝난다
+  const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: 'Love this part so much' })], channels: [유호채널] }), notices = [];
+  let 번역 = 0;
+  await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate'
+    ? { commentKo: '이 부분 정말 좋아요', detectedLanguage: 'en', risk: (번역 += 1) === 1 ? ['personal_sensitive'] : [] }
+    : 답글('고마워요, 저도 그 부분을 제일 좋아해요.', { detectedLanguage: 'en', reasonKo: '일반 응원이라 답글 가능' }))) });
+  assert.equal(번역, 2);
+  assert.equal(원장(d).items['instagram:ig-yuho:c1'].status, 'escalated');
+  assert.equal(서버.보낸수(), 0);
+  // r5 GA1 · GA2: 비긴급 에스컬레이션에도 후속 reply/none의 일반 답글은 추천 답장으로 붙이지 않는다
+  assert.deepEqual([서버.rows[0].replyDraft || '', 서버.rows[0].autoTriage.reasonKo, 서버.rows[0].autoTriage.category], ['', 'translated_risk_personal_sensitive', 'personal_sensitive']);
+  assert.doesNotMatch(notices[0].text, /고마워요, 저도 그 부분을/);
+  assert.doesNotMatch(notices[0].text, /일반 응원이라/);
+  const 위험 = await 돌({ ...답글(''), decision: 'escalate', escalationCategory: 'business_inquiry', suggestedReply: 'DM 주세요.', reasonKo: '외주 단가를 묻는 댓글' });
+  assert.equal(위험.triage.reasonKo, '외주 단가를 묻는 댓글');
+});
+
+test('r5 GA1 · GA2 통합: 비긴급 business_inquiry 건에 후속 모델이 reply/none을 주면 추천 답장을 비우고, 같은 범주 escalate면 남긴다', async (t) => {
+  const 돌 = async (후속) => {
+    const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: 'Hi! Could we discuss a paid collaboration with your channel?' })], channels: [유호채널] }), notices = [];
+    // 원문 낱말 규칙이 먼저 business_inquiry로 올리고, 추천 답장을 얻으려 다시 부른 생성에서 후속 모델 판정을 받는다
+    await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate'
+      ? { commentKo: '채널과 유료 협업을 이야기할 수 있을까요?', detectedLanguage: 'en', risk: [] }
+      : 후속)) });
+    const it = 원장(d).items['instagram:ig-yuho:c1'];
+    assert.deepEqual([it.status, it.category, it.urgent, 서버.보낸수()], ['escalated', 'business_inquiry', false, 0]);
+    assert.equal(notices.length, 1);
+    return { 초안: 서버.rows[0].replyDraft || '', 카드: notices[0].text };
+  };
+  const 일반 = await 돌(답글('응원 고마워요!', { detectedLanguage: 'en', reasonKo: '일반 응원' }));
+  assert.equal(일반.초안, '', 'reply/none의 일반 답글은 비긴급 에스컬레이션에도 저장하지 않는다');
+  assert.doesNotMatch(일반.카드, /응원 고마워요!/);
+  const 같은범주 = await 돌({ ...답글(''), decision: 'escalate', escalationCategory: 'business_inquiry', suggestedReply: 'DM 주세요.', reasonKo: '협업 문의' });
+  assert.equal(같은범주.초안, 'DM 주세요.', '같은 범주로 escalate한 추천 답장은 남긴다');
+});
+
+test('12-10 GA8 통합: 번역기가 {"code":"fr"}를 돌려준 이름 댓글은 이름 게시물에서도 hold', async () => {
+  const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '홍고르줄', detectedLanguage: { code: 'fr' }, risk: [] }
+    : 용도 === 'sns-reply-backtranslate' ? 안전역번역 : 답글('Гоё нэр байна, ингэж дуудагдана шүү ✨', { replyLanguage: 'mn', detectedLanguage: 'mn' })));
+  const r = await 생성.generateReply({ persona: P('lab-mn'), comment: { text: 'Hongorzul', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, isNamePost: true, callClaudeImpl: call });
+  assert.deepEqual([r.action, r.reason], ['hold', 'unverified_comment_language'], JSON.stringify(r));
+});
+
+test('12-10 GA11 통합: 환불 댓글이 번역에서 긴급 미성년 위험으로 격상되면 카드 사유도 그 위험으로 바뀐다', async (t) => {
+  const 돌 = async (claude) => {
+    const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: 'I want a refund please' })], channels: [유호채널] }), notices = [];
+    await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(claude) });
+    assert.equal(서버.보낸수(), 0);
+    const it = 원장(d).items['instagram:ig-yuho:c1'];
+    return { it, 분류: 서버.rows[0].autoTriage, 알림: notices[0] };
+  };
+  const 번역위험 = await 돌(() => ({ commentKo: '돈을 돌려받고 싶어요', detectedLanguage: 'en', risk: ['minor_safety'] }));
+  assert.deepEqual([번역위험.it.category, 번역위험.it.urgent, 번역위험.분류.category, 번역위험.분류.reasonKo], ['minor_safety', true, 'minor_safety', 'translated_risk_minor_safety']);
+  assert.equal(번역위험.알림.opts.silent, false);
+  assert.match(번역위험.알림.text, /곤란한 이유: 미성년 안전 \(translated_risk_minor_safety\)/);
+  assert.doesNotMatch(번역위험.알림.text, /강제 에스컬레이션\(refund_billing\)/);
+  const 모델위험 = await 돌(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '고마워요', detectedLanguage: 'en', risk: [] } : { ...답글(''), decision: 'escalate', escalationCategory: 'minor_safety', reasonKo: '아동 위험 정황이 보인다' }));
+  assert.deepEqual([모델위험.분류.category, 모델위험.분류.reasonKo], ['minor_safety', '아동 위험 정황이 보인다']);
+  // 격상이 없으면 원래 환불 사유를 지킨다
+  const 그대로 = await 돌(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '고마워요', detectedLanguage: 'en', risk: [] } : 답글('고마워요, 천천히 봐 주세요.', { detectedLanguage: 'en', reasonKo: '일반 응원' })));
+  assert.deepEqual([그대로.it.category, 그대로.it.urgent, 그대로.분류.reasonKo], ['refund_billing', false, 그대로.it.reason]);
+});
+
+test('r3 GA6 통합: 이미 긴급(minor_safety)인 건에 후속 모델이 business_inquiry 사유를 돌려줘도 원래 사유를 지킨다', async (t) => {
+  // 한국어 원문(번역 생략 · 낱말 검사로 범주가 minor_safety로 합쳐짐)과 영어 원문(번역 후 범주가 business_inquiry로 남음) 둘 다
+  for (const [원문, 번역] of [['아동 학대 영상이에요', null], ['This is child abuse', '영상 잘 봤어요']]) {
+    const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: 원문 })], channels: [유호채널] }), notices = [];
+    await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate'
+      ? { commentKo: 번역, detectedLanguage: 'en', risk: [] }
+      : { ...답글(''), decision: 'escalate', escalationCategory: 'business_inquiry', suggestedReply: 'DM으로 문의 주세요.', reasonKo: '협업 단가를 묻는 댓글' })) });
+    assert.equal(서버.보낸수(), 0, 원문);
+    const it = 원장(d).items['instagram:ig-yuho:c1'], 분류 = 서버.rows[0].autoTriage;
+    assert.deepEqual([it.status, it.category, it.urgent, 분류.category], ['escalated', 'minor_safety', true, 'minor_safety'], 원문);
+    assert.match(분류.reasonKo, /minor_safety/, 원문);
+    assert.doesNotMatch(분류.reasonKo + notices[0].text, /협업 단가/, `${원문}: 낮은 범주의 사유가 긴급 사유를 덮지 않는다`);
+    // 12-10 r2 GA9 · r3 GA6 · GA13: 최종 범주(minor_safety)와 모델이 판단한 범주(business_inquiry)가 다르면 한국어 · 영어 원문 모두
+    // 낮은 범주에 맞춘 추천 답장을 붙이지 않는다
+    assert.equal(서버.rows[0].replyDraft || '', '', 원문);
+    assert.equal(notices[0].opts.silent, false);
+  }
+});
+
+test('Fable P1-2 통합: 비긴급 건이 낱말 규칙으로 minor_safety 긴급이 될 때 모델이 쓴 business_inquiry 사유를 붙이지 않는다', async (t) => {
+  const 돌 = async (모델범주, 사유) => {
+    const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: 'I want a refund please' })], channels: [유호채널] }), notices = [];
+    // 번역기는 위험을 놓치고, 답글 모델의 한국어본에만 위험 낱말이 있어 낱말 규칙이 범주를 올린다
+    await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate'
+      ? { commentKo: '돈을 돌려받고 싶어요', detectedLanguage: 'en', risk: [] }
+      : { ...답글(''), decision: 'escalate', escalationCategory: 모델범주, commentKo: '아동 학대 영상이에요', detectedLanguage: 'en', suggestedReply: 'DM으로 문의 주세요.', reasonKo: 사유 })) });
+    assert.equal(서버.보낸수(), 0);
+    const it = 원장(d).items['instagram:ig-yuho:c1'], 분류 = 서버.rows[0].autoTriage;
+    assert.deepEqual([it.status, it.category, it.urgent, 분류.category, notices[0].opts.silent], ['escalated', 'minor_safety', true, 'minor_safety', false]);
+    return { 분류, 카드: notices[0].text };
+  };
+  const 다름 = await 돌('business_inquiry', '협업 단가를 묻는 댓글');
+  assert.doesNotMatch(다름.분류.reasonKo + 다름.카드, /협업 단가/);
+  assert.equal(다름.분류.reasonKo, 'model_escalate');
+  const 같음 = await 돌('minor_safety', '아동 위험 정황이 보인다');
+  assert.equal(같음.분류.reasonKo, '아동 위험 정황이 보인다', '모델이 같은 범주를 설명했으면 그 사유를 쓴다');
+});
+
 // 12-09 Track A — 다섯 나라 이름 요청 무LLM 답글(확정 문구표) · 익명 내보내기 lang · 이름 짧은 댓글 언어 예외
 test('다국어 이름 답글: 확정 문구 50개가 모두 품질 검사를 통과하고, 다섯 페르소나가 무LLM으로 답한다', () => {
   const 이름답글 = require('../tools/sns댓글소통/lib/이름답글.js');
@@ -4277,9 +4576,244 @@ test('병합 회귀 — 거절 · 마감 캡션은 5개국 이름 답글에도 �
   const 뒤행 = { text: 'Emma', author: 'u', post: { id: 'p-closed-us' } };
   const cache = new Map();
   assert.equal(실행.이름게시물인가(행, [행, 뒤행], cache), false);
-  assert.equal(cache.get('p-closed-us'), 'forbidden');
+  // r3 GA4 · GA5: 단순 마감은 'rejected'로 따로 적는다(명시 금지만 'forbidden') — 캡션 없는 뒤행까지 막는 동작은 같다
+  assert.equal(cache.get('p-closed-us'), 'rejected');
   for (const row of [행, 뒤행]) assert.equal(실행.이름답글시도({ persona: us, row, config: doc.defaults, 게시물캐시: cache }), null);
   const 명시 = { ...행, post: { ...마감, id: 'p-open-us', nameRequestPost: true } };
   assert.equal(실행.이름게시물인가(명시, [명시], new Map()), true, 'GB9: 명시 이름 게시물 표시는 거절 문구보다 먼저');
   assert.equal(실행.이름답글시도({ persona: us, row: 명시, 이름게시물: true, config: doc.defaults })?.action, 'reply');
+});
+
+// ───────── 12-10 최종 핵심 검수(GA7~GA17) ─────────
+
+test('최종 GA8 · GA9 · GA15 · GA16: 이름 예외는 번호 낀 댓글 · 남의 이름 답글 · null 언어 코드를 통과시키지 않는다', async () => {
+  const 대화 = 'Гоё нэр байна, ингэж дуудагдана шүү ✨';
+  const v = (text, replyText = 대화, 모델 = 'und', 번역 = 'und', 이름 = true) => {
+    const r = 검증.validateReplyOutput({ decision: 'reply', replyText, replyLanguage: 'mn', commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9, ...(모델 === undefined ? {} : { detectedLanguage: 모델 }) },
+      { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 번역, config: doc.defaults, isNamePost: 이름 });
+    return r.action === 'reply' ? 'reply' : `${r.action}:${r.reason}`;
+  };
+  const 막힘 = 'hold:unverified_comment_language';
+  // GA8: 나눠 적거나 키캡 · 전각으로 적은 번호도 같다. 나이 같은 두 자리 숫자는 그대로 둔다
+  for (const text of ['Bat 99112233', 'Bat 9911-2233', 'Bat 99 11 22 33', 'Bat 99112233 ❤️', 'Bat ９９１１２２３３', 'Bat 9️⃣9️⃣1️⃣1️⃣']) assert.equal(v(text), 막힘, text);
+  assert.equal(v('Byambadorj 14 yu', 대화, 'mn', 'und'), 'reply');
+  // 번호는 허용 언어 하나(mn)와 비허용 하나(de)가 섞여도 예외를 못 탄다
+  assert.equal(v('Bat 99112233', 대화, 'mn', 'de'), 막힘);
+  // GA9
+  for (const 답 of ['Хонгорзул 홍고르줄 гэж бичнэ. Гоё нэр байна ✨', 'Түмэннаст 투멘나스트라 гэж бичнэ ✨']) assert.equal(v('Tvmennast', 답), 막힘, 답);
+  // 12-10 r2 GA6: 화살표도 한글도 없는 몽골어 반응은 이름 표기를 주장하지 않으니 통과한다
+  assert.equal(v('Tvmennast', 'Хонгорзул гоё нэр байна ✨'), 'reply');
+  for (const 답 of ['Таны нэрийг 투멘나스트 гэж бичнэ, гоё нэр байна ✨', 'Сайн уу, 투멘나스트님! Гоё нэр байна ✨']) assert.equal(v('Tvmennast', 답), 'reply', 답);
+  assert.equal(v('Bat', 'Таны нэрийг 바트볼드 гэж бичнэ ✨'), 막힘, '다른 이름의 일부는 근거가 아니다');
+  // GA15
+  for (const text of ['Anu vjin', 'Hongorzul', '👏']) for (const [모델, 번역] of [[null, 'und'], [null, 'mn'], ['mn', null]]) assert.equal(v(text, 대화, 모델, 번역), 막힘, `${text} ${모델}/${번역}`);
+  const call = 모의클로드(() => ({ commentKo: '아누 브진', detectedLanguage: null, risk: [] }));
+  assert.equal((await 생성.translateToKorean(call, 'Anu vjin')).detectedLanguage, '__invalid__');
+  assert.equal((await 생성.inspectForeignRisk({ text: 'Anu vjin', callClaudeImpl: call })).detectedLanguage, '__invalid__');
+  assert.equal((await 생성.translateToKorean(모의클로드(() => ({ commentKo: '아누', risk: [] })), 'Anu')).detectedLanguage, '', '칸이 없으면 판정 없음');
+  // GA16
+  for (const 이름 of [true, false]) assert.equal(v('#️⃣#️⃣#️⃣#️⃣', 대화, 'mn', 'mn', 이름), 막힘);
+  assert.equal(v('#️⃣#️⃣#️⃣', 대화, 'mn', 'mn'), 'reply');
+});
+
+test('최종 GA11 · A1: 캡션이 빈 행과 마감 캡션 행이 어느 순서로 와도 이름 게시물이 아니고, 명시 표시는 마감보다 먼저다', () => {
+  const 마감 = { id: 'a', post: { id: 'P9', title: '', text: '이름 요청은 마감했어요.' } };
+  const 빈 = { id: 'b', post: { id: 'P9', title: '', text: '' } };
+  const 명시 = { id: 'c', post: { id: 'P9', title: '', text: '', nameRequestPost: true } };
+  // 예전 이름 안내 답글 2건 — 마감을 못 보면 이름 게시물로 추론된다
+  const 답들 = [1, 2].map((i) => ({ id: `r${i}`, isOwnComment: true, text: 'Анужин → 아누진 ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!', post: 빈.post }));
+  assert.equal(실행.이름게시물인가(빈, [빈, ...답들], new Map()), true, '시험 전제');
+  for (const 순서 of [[빈, 마감, 명시], [마감, 빈, 명시], [명시, 빈, 마감]]) {
+    const rows = [...순서, ...답들], cache = new Map(), 이름 = 순서.map((r) => r.id).join('');
+    assert.deepEqual(Object.fromEntries(순서.map((r) => [r.id, 실행.이름게시물인가(r, rows, cache)])), { a: false, b: false, c: true }, 이름);
+    assert.equal(cache.get('P9'), 'rejected', 이름);
+    assert.equal(실행.이름게시물인가(빈, rows), false, '캐시가 없어도 같다');
+    assert.equal(실행.이름답글시도({ persona: P('lab-mn'), row: { ...빈, text: 'Hongorzul' }, config: doc.defaults, 이름게시물: false, 게시물캐시: cache }), null);
+  }
+});
+
+test('최종 GA12: 첫 생성에서 낱말 규칙이 범주를 올렸으면 모델이 다른 범주를 설명한 사유를 카드에 쓰지 않는다', async (t) => {
+  const 만듦 = (escalationCategory, commentKo) => 생성.generateReply({ persona: P('yuhobuilds'), comment: { text: '이거 좀 봐 주세요', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults,
+    callClaudeImpl: 모의클로드(() => ({ ...답글(''), decision: 'escalate', escalationCategory, commentKo, suggestedReply: 'DM으로 문의 주세요.', reasonKo: '협업 단가를 묻는 댓글' })) });
+  const 위험 = '죽고 싶어요';
+  const 범주 = 검증.detectHardEscalation(위험).category;
+  const 다름 = await 만듦('business_inquiry', 위험);
+  assert.deepEqual([다름.action, 다름.category, 다름.urgent, 다름.modelCategory, 다름.reasonKo], ['escalate', 범주, true, 'business_inquiry', '']);
+  const 같음 = await 만듦('business_inquiry', '협업하고 싶어요');
+  assert.deepEqual([같음.category, 같음.reasonKo], ['business_inquiry', '협업 단가를 묻는 댓글']);
+  // 카드까지
+  const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: '이거 좀 봐 주세요' })], channels: [유호채널] }), notices = [];
+  await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(() => ({ ...답글(''), decision: 'escalate', escalationCategory: 'business_inquiry', commentKo: 위험, suggestedReply: 'DM으로 문의 주세요.', reasonKo: '협업 단가를 묻는 댓글' })) });
+  assert.equal(notices.length, 1);
+  assert.equal(서버.rows[0].autoTriage.category, 범주);
+  assert.ok(서버.rows[0].autoTriage.reasonKo, '사유 칸은 비지 않는다');
+  assert.doesNotMatch(서버.rows[0].autoTriage.reasonKo + notices[0].text, /협업 단가/);
+});
+
+test('최종 GA13: 이미 내보낸 원장에서 이름 큐가 null이거나 없어졌으면 손상으로 보고 requests.json을 지킨다', async (t) => {
+  const 원장꼴 = (더) => ({ schema: 실행.STATE_SCHEMA, items: {}, channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {}, ...더 });
+  const 내보낸 = { sha: 'a'.repeat(64), updatedAt: new Date(NOW).toISOString() };
+  for (const 큐 of [{ nameQueue: null }, {}]) {
+    const d = 임시(t), expDir = path.join(임시(t), 'exp'), 파일 = path.join(expDir, 'requests.json'), 원래 = '{"schema":"keep"}\n';
+    fs.mkdirSync(expDir, { recursive: true });
+    fs.writeFileSync(파일, 원래);
+    실행.원장쓰기(d, 원장꼴({ ...큐, nameExport: 내보낸 }));
+    assert.deepEqual(실행.원장읽기(d).nameQueueCorrupt, { raw: null });
+    const s = 목서버({ rows: [], channels: [몽골채널] });
+    // 원장을 다시 쓴 다음 회차도 멈춘다
+    for (const 뒤 of [0, 60_000]) {
+      const { report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+        stateDir: d, client: s.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: 모의클로드(() => { throw new Error('무LLM'); }),
+        now: NOW + 뒤, personasDoc: doc, dmIndex: 빈DM, nameExportDir: expDir, env: { NODE_TEST_CONTEXT: 'child-v8' },
+      });
+      assert.deepEqual(report.nameExport, { ok: false, error: 'NAME_QUEUE_CORRUPT' }, JSON.stringify(큐));
+      assert.equal(fs.readFileSync(파일, 'utf8'), 원래);
+    }
+  }
+  // 새 원장과 정상 원장은 손상이 아니다
+  for (const 더 of [{}, { nameQueue: null }, { nameQueue: null, nameExport: { sha: null, updatedAt: null } }, { nameQueue: {}, nameExport: 내보낸 }]) {
+    const d = 임시(t);
+    실행.원장쓰기(d, 원장꼴(더));
+    const v = 실행.원장읽기(d);
+    assert.deepEqual([v.nameQueue, v.nameQueueCorrupt], [{}, undefined], JSON.stringify(더));
+  }
+});
+
+// ───────── 12-10 r2 아스트라 재검수(GA6 · GA7 · GA8 · GA9 · GA14 · GA15 · GA16) ─────────
+
+test('12-10 r2 GA6 · GA15: 화살표 · 한글 없는 몽골어 반응은 통과하고, 한글이 있으면 답글 속 한글 낱말이 모두 그 이름 표기여야 한다', () => {
+  const v = (text, replyText, 모델 = 'mn', 번역 = 'und') => {
+    const r = 검증.validateReplyOutput({ decision: 'reply', replyText, replyLanguage: 'mn', detectedLanguage: 모델, commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 },
+      { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 번역, config: doc.defaults, isNamePost: true });
+    return r.action === 'reply' ? 'reply' : `${r.action}:${r.reason}`;
+  };
+  const 막힘 = 'hold:unverified_comment_language';
+  // GA6: 변환되는 이름(Hongorzul)에도 한글 없는 일반 반응은 통과(en/fr 오판 포함)
+  assert.equal(v('Hongorzul', 'Гоё нэр байна, ингэж дуудагдана шүү ✨', 'en', 'fr'), 'reply');
+  assert.equal(v('Hongorzul', 'Гоё нэр байна, 홍고르줄 гэж дуудагдана шүү ✨', 'en', 'fr'), 'reply', '맞는 한글 표기도 통과');
+  // GA15 후반: 변환 결과가 없는 이름(Anu vjin)에 엉뚱한 한글을 넣으면 차단
+  assert.equal(v('Anu vjin', 'Хонгорзул 홍고르줄 гэж бичнэ. Гоё нэр байна ✨', 'mn', 'und'), 막힘);
+  assert.equal(v('Anu vjin', 'Гоё нэр байна ✨', 'mn', 'und'), 'reply', '한글 없는 반응은 그대로');
+  // GA15 전반: 한글 낱말이 하나라도 후보 밖이면 차단, 음절을 하이픈으로 나눈 표기는 붙여서 본다
+  assert.equal(v('Tvmennast', 'Таны нэр 투멘나스트 эсвэл 홍고르줄 гэж бичнэ ✨'), 막힘);
+  assert.equal(v('Tvmennast', 'Таны нэр 투멘나스트 гэж бичнэ ✨'), 'reply');
+  assert.equal(v('Tvmennast', 'Таны нэр 투-멘-나-스-트 гэж бичнэ ✨'), 'reply');
+  assert.equal(v('Tvmennast', 'Таны нэр 투-멘-나-스 гэж бичнэ ✨'), 막힘, '나눈 표기도 후보와 같아야 한다');
+  assert.equal(v('Tvmennast', 'Хонгорзул → 홍고르줄 ✨'), 막힘, '화살표가 있으면 근거가 있어야 한다');
+});
+
+test('12-10 r2 GA7 · GA8: 글자 섞인 키캡 번호와 비문자열 · __invalid__ 언어 코드는 delete_spam도 reply도 하지 않고 hold', () => {
+  const 스팸 = { decision: 'delete_spam', replyText: '', replyLanguage: 'mn', detectedLanguage: 'mn', commentKo: '', reasonKo: '봇', escalationCategory: 'none', spamType: 'bot_spam', confidence: 0.95 };
+  const 답 = { decision: 'reply', replyText: 'Баярлалаа ✨', replyLanguage: 'mn', detectedLanguage: 'mn', commentKo: '', reasonKo: '호감', escalationCategory: 'none', confidence: 0.9 };
+  const ctx = (text, 더 = {}) => ({ persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'mn', config: doc.defaults, ...더 });
+  const hold = { action: 'hold', reason: 'unverified_comment_language' };
+  // GA7
+  assert.deepEqual(검증.validateReplyOutput(스팸, ctx('Bat 9️⃣9️⃣1️⃣1️⃣')), hold);
+  for (const 이름 of [false, true]) assert.deepEqual(검증.validateReplyOutput(답, ctx('Bat 9️⃣9️⃣1️⃣1️⃣', { isNamePost: 이름 })), { ...hold, replyText: 답.replyText });
+  assert.equal(검증.validateReplyOutput(답, ctx('Bat 1️⃣2️⃣3️⃣')).action, 'reply', '키캡 셋은 그림으로 본다');
+  // GA8: 스팸 텍스트(지울 만한 글)라도 언어 판정을 믿을 수 없으면 지우지 않는다
+  const 광고 = 'Earn money fast, buy followers cheap';
+  assert.equal(검증.validateReplyOutput(스팸, ctx(광고)).action, 'delete_spam', '시험 전제');
+  for (const [모델, 번역] of [[{ code: 'fr' }, 'mn'], ['mn', { code: 'fr' }], [null, 'mn'], ['__invalid__', 'mn'], ['mn', '__invalid__']]) {
+    assert.deepEqual(검증.validateReplyOutput({ ...스팸, detectedLanguage: 모델 }, ctx(광고, { commentLanguage: 번역 })), hold, `${JSON.stringify(모델)}/${JSON.stringify(번역)}`);
+  }
+});
+
+test('12-10 r2 GA14: 몽골 8자리 번호를 가리되 날짜 · 연도 구간은 남기고, 번역 단독 호출도 원문 번호를 보내지 않으며, 번호 댓글은 자동 답글하지 않는다', async () => {
+  const M = 검증.PII_MASK;
+  for (const t of ['99112233', '99-11-22-33', '99 11 22 33', '9911 2233', '9911-2233', '９９１１２２３３', '၉၉၁၁၂၂၃၃']) assert.equal(검증.maskPii(`Bat ${t}`), `Bat ${M}`, t);
+  for (const t of ['20261207', '19991231', '2020-2024', '촬영 20261207 저녁', '1999-2023 사이']) assert.equal(검증.maskPii(t), t, t);
+  assert.equal(검증.maskPii('20261332'), M, '달력에 없는 날짜는 날짜가 아니다');
+  assert.equal(검증.maskPii('주문번호 12345678901234567890'), '주문번호 12345678901234567890', '20자리 ID는 그대로');
+  assert.equal(검증.maskPii('연락 010-0000-0000 2026-12-07'), `연락 ${M} 2026-12-07`);
+  assert.equal(검증.maskPii(검증.maskPii('Bat 99112233')), `Bat ${M}`, '두 번 가려도 같다');
+  // 번역 단독 호출
+  const call = 모의클로드(() => ({ commentKo: '바트', detectedLanguage: 'mn', risk: [] }));
+  await 생성.translateToKorean(call, 'Bat 99112233');
+  assert.equal(call.calls.length, 1);
+  assert.doesNotMatch(JSON.stringify(call.calls[0].body), /99112233/);
+  assert.equal(call.calls[0].data.text, `Bat ${M}`);
+  // 일반 reply 경로: 허용 언어(mn/mn)라도 번호가 든 원댓글(원문 · 가린 글)은 보류
+  const 답 = { decision: 'reply', replyText: 'Баярлалаа ✨', replyLanguage: 'mn', detectedLanguage: 'mn', commentKo: '', reasonKo: '호감', escalationCategory: 'none', confidence: 0.9 };
+  for (const text of ['Bat 99112233', `Bat ${M}`, 'Bat 99-11-22-33']) {
+    assert.deepEqual(검증.validateReplyOutput(답, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 'mn', config: doc.defaults }),
+      { action: 'hold', reason: 'pii_in_comment', replyText: 답.replyText }, text);
+  }
+  assert.equal(검증.validateReplyOutput(답, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'Bat 2026', author: 'v' }, commentLanguage: 'mn', config: doc.defaults }).action, 'reply');
+});
+
+test('12-10 r3 GA5 · GA16: 콜론 바로 뒤 몽골 8자리 번호도 가리고 번역에 보내지 않으며 mn/mn 자동 답글을 보류한다(시간 · 날짜는 그대로)', async () => {
+  const M = 검증.PII_MASK;
+  for (const t of ['Bat:99112233', 'tel:99112233', '번호:99112233', 'Bat: 99112233']) assert.equal(검증.maskPii(t), t.replace('99112233', M), t);
+  for (const t of ['12:30', '촬영 20261207 저녁', '2026-12-07', '10:20261207']) assert.equal(검증.maskPii(t), t, t);
+  // r4 GA1 · GA3 · GA6: 뒤 콜론 예외(:\d)를 뺐으므로 「번호:숫자」도 번호를 가린다
+  assert.equal(검증.maskPii('99112233:5'), `${M}:5`);
+  const call = 모의클로드(() => ({ commentKo: '바트', detectedLanguage: 'mn', risk: [] }));
+  await 생성.translateToKorean(call, 'Bat:99112233');
+  assert.doesNotMatch(JSON.stringify(call.calls[0].body), /99112233/);
+  assert.equal(call.calls[0].data.text, `Bat:${M}`);
+  const 답 = { decision: 'reply', replyText: 'Баярлалаа ✨', replyLanguage: 'mn', detectedLanguage: 'mn', commentKo: '', reasonKo: '호감', escalationCategory: 'none', confidence: 0.9 };
+  assert.deepEqual(검증.validateReplyOutput(답, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'Bat:99112233', author: 'v' }, commentLanguage: 'mn', config: doc.defaults }),
+    { action: 'hold', reason: 'pii_in_comment', replyText: 답.replyText });
+});
+
+test('12-10 r3 GA8 · GA17: lab-mn 이름 게시물의 확정 이름에 남의 한글 표기를 단 답글은 mn/mn 허용 언어 경로에서도 보류한다', () => {
+  const v = (text, replyText, 모델 = 'mn', 번역 = 'mn') => {
+    const r = 검증.validateReplyOutput({ decision: 'reply', replyText, replyLanguage: 'mn', detectedLanguage: 모델, commentKo: '', reasonKo: '이름', escalationCategory: 'none', confidence: 0.9 },
+      { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text, author: 'v' }, commentLanguage: 번역, config: doc.defaults, isNamePost: true });
+    return r.action === 'reply' ? 'reply' : `${r.action}:${r.reason}`;
+  };
+  const 막힘 = ['hold:name_transliteration_mismatch', 'hold:unverified_comment_language'];
+  for (const 답 of ['Таны нэр 투멘나스트 эсвэл 홍고르줄 гэж бичнэ ✨', 'Хонгорзул → 홍고르줄 ✨', 'Хонгорзул 홍고르줄 гэж бичнэ ✨']) {
+    for (const [모델, 번역] of [['mn', 'mn'], ['mn', 'und']]) assert.ok(막힘.includes(v('Tvmennast', 답, 모델, 번역)), `${답} ${모델}/${번역}`);
+  }
+  // 맞는 표기 · 한글 없는 반응은 그대로 통과
+  assert.equal(v('Tvmennast', 'Таны нэр 투멘나스트 гэж бичнэ ✨'), 'reply');
+  assert.equal(v('Tvmennast', 'Түмэннаст → 투멘나스트 гэж үү? Гоё нэр байна ✨'), 'reply');
+  assert.equal(v('Tvmennast', 'Гоё нэр байна ✨'), 'reply');
+});
+
+test('12-10 r2 GA9 · GA16: 모델이 그 범주로 직접 올린 판정이 아니면 낱말 규칙이 올린 에스컬레이션의 사유와 추천 답장을 비운다', async () => {
+  const 만듦 = (out) => 생성.generateReply({ persona: P('yuhobuilds'), comment: { text: '이거 좀 봐 주세요', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: 모의클로드(() => out) });
+  const 범주 = 검증.detectHardEscalation('죽고 싶어요').category;
+  assert.equal(범주, 'self_harm');
+  const 모양 = (r) => [r.action, r.category, r.reasonKo, r.suggestedReply];
+  // GA16: 모델은 reply · none으로 봤다
+  assert.deepEqual(모양(await 만듦({ ...답글('응원 고마워요!'), escalationCategory: 'none', reasonKo: '일반 응원', commentKo: '죽고 싶어요', suggestedReply: '응원 고마워요!' })), ['escalate', 범주, '', '']);
+  // GA9: 모델은 business_inquiry로 escalate했다
+  assert.deepEqual(모양(await 만듦({ ...답글(''), decision: 'escalate', escalationCategory: 'business_inquiry', reasonKo: '협업 단가 문의', commentKo: '죽고 싶어요', suggestedReply: '협업 단가표를 DM으로 보내 주세요.' })), ['escalate', 범주, '', '']);
+  // 모델이 같은 범주로 직접 올렸거나, 범주 없이 escalate만 밝힌 판정은 모델 것을 그대로 둔다
+  assert.deepEqual(모양(await 만듦({ ...답글(''), decision: 'escalate', escalationCategory: 'self_harm', reasonKo: '자해 암시', commentKo: '죽고 싶어요', suggestedReply: '곁에 있어요.' })), ['escalate', 범주, '자해 암시', '곁에 있어요.']);
+  // 12-10 r3 GA7 · GA18: 범주 없이 escalate만 밝혔는데 번역본 낱말 규칙이 self_harm으로 합쳤으면 모델은 그 위험을 설명한 게 아니다 — 둘 다 비운다
+  for (const 빈범주 of ['', 'none']) {
+    assert.deepEqual(모양(await 만듦({ ...답글(''), decision: 'escalate', escalationCategory: 빈범주, reasonKo: '사람이 봐야 함', commentKo: '죽고 싶어요', suggestedReply: 'DM으로 문의 주세요.' })), ['escalate', 범주, '', ''], 빈범주);
+  }
+  // 범주 없이 escalate만 밝혔고 낱말 규칙도 걸리지 않으면(uncertain) 모델 것 그대로다
+  assert.deepEqual(모양(await 만듦({ ...답글(''), decision: 'escalate', escalationCategory: '', reasonKo: '사람이 봐야 함', commentKo: '이거 좀 봐 주세요', suggestedReply: '확인해 볼게요.' })), ['escalate', 'uncertain', '사람이 봐야 함', '확인해 볼게요.']);
+  assert.deepEqual(모양(await 만듦({ ...답글(''), decision: 'escalate', escalationCategory: 'business_inquiry', reasonKo: '협업 문의', commentKo: '협업하고 싶어요', suggestedReply: 'DM 주세요.' })), ['escalate', 'business_inquiry', '협업 문의', 'DM 주세요.']);
+});
+
+test('r4 GA1 · GA3 · GA6: 콜론 앞에 숫자가 붙은 라벨(tel1:)의 몽골 8자리 번호도 가리고 번역에 보내지 않으며 mn/mn 자동 답글을 보류한다', async () => {
+  const M = 검증.PII_MASK;
+  assert.equal(검증.maskPii('tel1:99112233'), `tel1:${M}`);
+  for (const t of ['12:30', '10:20261207']) assert.equal(검증.maskPii(t), t, t);
+  const call = 모의클로드(() => ({ commentKo: '전화', detectedLanguage: 'mn', risk: [] }));
+  await 생성.translateToKorean(call, 'tel1:99112233');
+  assert.doesNotMatch(JSON.stringify(call.calls[0].body), /99112233/);
+  assert.equal(call.calls[0].data.text, `tel1:${M}`);
+  const 답 = { decision: 'reply', replyText: 'Баярлалаа ✨', replyLanguage: 'mn', detectedLanguage: 'mn', commentKo: '', reasonKo: '호감', escalationCategory: 'none', confidence: 0.9 };
+  assert.deepEqual(검증.validateReplyOutput(답, { persona: P('lab-mn'), allowedLanguages: doc.autoAllowedLanguages, comment: { text: 'tel1:99112233', author: 'v' }, commentLanguage: 'mn', config: doc.defaults }),
+    { action: 'hold', reason: 'pii_in_comment', replyText: 답.replyText });
+});
+
+test('r4 GA2 · GA4 · GA5 통합: 이미 긴급(minor_safety)인 영어 댓글에 후속 모델이 reply/none 답글을 돌려줘도 추천 답장을 저장하지 않는다', async (t) => {
+  const d = 임시(t), 서버 = 목서버({ rows: [댓글행(1, { text: 'This is child abuse' })], channels: [유호채널] }), notices = [];
+  await 돌리기(서버, 'run', { stateDir: d, notices, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate'
+    ? { commentKo: '영상 잘 봤어요', detectedLanguage: 'en', risk: [] }
+    : 답글('응원 고마워요!', { detectedLanguage: 'en', reasonKo: '일반 응원' }))) });
+  assert.equal(서버.보낸수(), 0);
+  const it = 원장(d).items['instagram:ig-yuho:c1'], 분류 = 서버.rows[0].autoTriage;
+  assert.deepEqual([it.status, it.category, it.urgent, 분류.category], ['escalated', 'minor_safety', true, 'minor_safety']);
+  assert.equal(서버.rows[0].replyDraft, '');
+  assert.doesNotMatch(notices[0].text, /응원 고마워요!/);
 });

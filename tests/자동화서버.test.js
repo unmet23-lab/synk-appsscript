@@ -4837,6 +4837,583 @@ test('손글씨이름 후보 받기(12-08): 엄격 검증 · 멱등 병합 · �
   assert.ok(rPermFail.요약.실패.some((x) => x.includes('PUSH_FAILED')));
 });
 
+// ---------- 디스크 자동 정리(12-10) ----------
+const 정리글 = () => /<<'SYNK_DISK_GC'\n([\s\S]*?)^SYNK_DISK_GC$/m.exec(준비글())[1];
+/** 정리 스크립트를 임시 폴더로 옮겨 가짜 docker · systemctl로 돌린다(루트 자리는 모두 임시 폴더로 바꾼다). */
+function 정리판(t) {
+  const d = tmp(t, 'disk-gc');
+  // Git Bash의 readlink -f가 내는 꼴(/tmp/… · /c/…)로 맞춘다
+  const R = process.platform === 'win32' ? spawnSync(gitBash(), ['-c', 'cygpath -u "$1"', 'sh', d], { encoding: 'utf8' }).stdout.trim() : d;
+  const bin = path.join(d, 'bin'), 기록 = path.join(d, 'calls.log');
+  const 가짜 = (n, 글) => { const f = write(path.join(bin, n), `#!/bin/bash\n${글}\n`); fs.chmodSync(f, 0o755); };
+  for (const x of ['run', 'root', 'etc/synk-auto', 'opt/synk/releases', 'opt/synk/ha-maintenance/light', 'srv/synk-auto/state', 'srv/synk-auto/work', 'c']) fs.mkdirSync(path.join(d, x), { recursive: true });
+  fs.writeFileSync(기록, '');
+  write(path.join(d, 'proc/self/mountinfo'), '22 1 8:1 / / rw - ext4 /dev/sda1 rw\n');
+  // on-log가 있으면 기록 한 줄마다 부른다(정리하는 사이에 세상이 바뀌는 것을 흉내 낸다)
+  가짜('logger', `echo "logger $*" >> '${R}/calls.log'\n[ ! -e '${R}/on-log' ] || . '${R}/on-log'`);
+  for (const n of ['journalctl', 'apt-get']) 가짜(n, `echo "${n} $*" >> '${R}/calls.log'`);
+  // 8 = 설치 잠금 묻기 · 9 = 정리 자신의 잠금
+  가짜('flock', `case "$*" in *8) [ ! -e '${R}/install-locked' ] ;; *) [ ! -e '${R}/gc-locked' ] ;; esac`);
+  가짜('systemctl', `[ ! -e '${R}/systemctl-fail' ] || exit 1\ncase "$*" in *synk-auto-*) cat '${R}/auto-units' 2>/dev/null ;; *) cat '${R}/units' 2>/dev/null ;; esac\nexit 0`);
+  가짜('runuser', 'while [ "$1" != -- ]; do shift; done\nshift\nexec "$@"');
+  // 컨테이너 하나 = c/<id>.info 한 줄 + c/<id>.args + c/<id>.mounts(「종류 쓰기 목적지 원본」 줄들)
+  가짜('docker', `[ ! -e '${R}/docker-fail' ] || exit 1
+cd '${R}/c' || exit 1
+case "$1" in
+  ps) for f in *.info; do [ -e "$f" ] && echo "\${f%.info}"; done; exit 0 ;;
+  inspect) fmt=$5; shift 5; for id in "$@"; do case "$fmt" in *Config.Image*) cat "$id.info" ;; *Config.Cmd*) cat "$id.args" ;; *Destination*) cat "$id.mounts" ;; *) cut -d' ' -f4- "$id.mounts" ;; esac || exit 1; done ;;
+  rm) echo "docker $*" >> '${R}/calls.log'; id=\${@: -1}; rm -f "$id.info" "$id.args" "$id.mounts" ;;
+  *) echo "docker $*" >> '${R}/calls.log'; exit 1 ;;
+esac`);
+  const 글 = (바꿈 = (s) => s) => 바꿈(정리글()).replace(/^export PATH=.*$/m, `export PATH='${R}/bin':/usr/bin:/bin:"$PATH"`).replace(/(?<![\w'/])\/(opt\/synk|srv\/synk-auto|run\/|root\/|etc\/synk-auto|proc\/self|var\/lib\/synk-auto)/g, `${R}/$1`);
+  const 전 = (시간) => (typeof 시간 === 'string' ? 시간 : 시간 === null ? '0001-01-01T00:00:00Z' : new Date(Date.now() - 시간 * 3600e3).toISOString());
+  return {
+    d, R, 글,
+    폴더: (rel, 일전) => { const p = path.join(d, rel); write(path.join(p, 'sub', 'f.txt'), 'x'); const w = new Date(Date.now() - 일전 * 86400e3); fs.utimesSync(p, w, w); },
+    /** 기본값은 하루 넘게 멈춘 고아 시험 컨테이너. mounts: [목적지, 원본, 종류 = bind, 쓰기 = false]. 원본이 「!」로 시작하면 있는 그대로 쓴다. */
+    컨테이너: (id, { image = 'synk-company-pulse:abc', running = false, created = 48, started = 48, finished = running ? null : 47, network = 'none', ports = 0, publish = false, args = ['node', '--test', 'a.test.js'], mounts = [], status = running ? 'running' : started === null ? 'created' : 'exited' }) => {
+      write(path.join(d, 'c', `${id}.info`), `${image}|${running}|${전(created)}|${전(started)}|${전(finished)}|${network}|${ports}|${publish}|${status}\n`);
+      write(path.join(d, 'c', `${id}.args`), `${args.join('\n')}\n\n`);
+      write(path.join(d, 'c', `${id}.mounts`), `${mounts.map(([dst, src, type = 'bind', rw = false]) => `${type} ${rw} ${dst} ${src.startsWith('!') ? src.slice(1) : R + src}`).join('\n')}\n\n`);
+    },
+    둠: (rel, v = '') => write(path.join(d, rel), v),
+    치움: (rel) => fs.rmSync(path.join(d, rel), { recursive: true }),
+    남은: (rel) => fs.readdirSync(path.join(d, rel)).sort(),
+    부른: () => 읽(기록),
+    // r3 GA10: -f 없이만 지운다(돌기 시작한 컨테이너는 docker가 거절한다)
+    지운컨테이너: () => { assert.doesNotMatch(읽(기록), /^docker rm -f/m); return (읽(기록).match(/^docker rm .*$/gm) || []).map((x) => x.slice('docker rm '.length)).sort(); },
+    돌림: (바꿈) => { const f = write(path.join(d, 'gc.sh'), 글(바꿈)); const r = spawnSync(gitBash(), [길(f)], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r; },
+  };
+}
+const 릴리스 = 'opt/synk/releases', 작업방 = 'opt/synk/ha-maintenance/light';
+const 시험물림 = (n) => [['/candidate', `/opt/synk/releases/${n}`], ['/parent', '/opt/synk/releases/r0']];
+
+test('디스크 정리 설치: 저널 상한 · 스크립트 · systemd 타이머를 원자적으로 쓰고, 실패는 숨기지 않는다(GA12 · GA13 · GA14)', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const s = 준비글(), d = tmp(t, 'ensure-gc');
+  assert.ok(!s.includes('\r'));
+  const 배포 = 셸함수('deploy_all');
+  assert.ok(배포.indexOf('ensure_dirs') < 배포.indexOf('ensure_disk_gc') && 배포.indexOf('ensure_disk_gc') < 배포.indexOf('resume_install'));
+  for (const x of ['etc/systemd/journald.conf.d', 'etc/systemd/system', 'etc/cron.daily', 'usr/local/sbin']) fs.mkdirSync(path.join(d, x), { recursive: true });
+  const 스크립트 = /^disk_gc_script\(\) \{\n[\s\S]*?^SYNK_DISK_GC\n\}$/m.exec(s)[0];
+  const 함수 = 셸함수('ensure_disk_gc').replace(/\/(etc|usr\/local)\//g, `${길(d)}/$1/`);
+  const 해 = (더 = '') => 셸(d, `systemctl() { echo "systemctl $*"; }\ninstall() { :; }\nchown() { echo "chown $1 \${2##*/}"; }\nchmod() { echo "chmod $1 \${2##*/}"; }\n${스크립트}\n${셸함수('disk_gc_service')}\n${셸함수('disk_gc_timer')}\n${셸함수('put_root_file')}\n${함수}\n${더}\nensure_disk_gc\necho DONE`);
+  const conf = path.join(d, 'etc/systemd/journald.conf.d/synk-auto.conf'), 옛크론 = write(path.join(d, 'etc/cron.daily/synk-auto-disk-gc'), 'x');
+  // journald 재적용이 실패하면 설치가 멈추고, 설정을 걷어 다음 설치가 다시 적용한다
+  const 저널실패 = 해('systemctl() { [ "$1" != reload-or-restart ]; }');
+  assert.deepEqual([저널실패.status, fs.existsSync(conf)], [1, false]);
+  assert.match(저널실패.stderr, /저널 상한을 적용하지 못했다/);
+  // r3 GA7: 기존 설정이 있었으면 걷지 않고 원래 내용으로 되돌린다(백업 임시 파일도 남지 않는다)
+  write(conf, '[Journal]\nSystemMaxUse=300M\n');
+  const 되돌림 = 해('systemctl() { [ "$1" != reload-or-restart ]; }');
+  assert.equal(되돌림.status, 1);
+  assert.match(되돌림.stderr, /저널 상한을 적용하지 못했다/);
+  assert.equal(읽(conf), '[Journal]\nSystemMaxUse=300M\n', '기존 설정을 그대로 되살린다');
+  assert.deepEqual(fs.readdirSync(path.dirname(conf)), ['synk-auto.conf'], '백업 · 임시 파일이 남지 않는다');
+  fs.rmSync(conf);
+  const 첫 = 해();
+  assert.equal(첫.status, 0, 첫.stderr);
+  assert.match(첫.stdout, /systemctl reload-or-restart systemd-journald\n[\s\S]*systemctl daemon-reload\nsystemctl enable --now synk-disk-gc\.timer\n[\s\S]*DONE/);
+  assert.equal(읽(conf), '[Journal]\nSystemMaxUse=150M\nMaxRetentionSec=14day\n');
+  assert.equal(읽(path.join(d, 'usr/local/sbin/synk-auto-disk-gc')), 정리글());
+  assert.match(첫.stdout, /chown root:root \.synk-auto-disk-gc\.\w+\nchmod 0755/);
+  for (const n of ['synk-auto.conf', 'synk-disk-gc.service', 'synk-disk-gc.timer']) assert.match(첫.stdout, new RegExp(`chown root:root \\.${n.replaceAll('.', '\\.')}\\.\\w+\\nchmod 0644`), n);
+  const 타이머 = 읽(path.join(d, 'etc/systemd/system/synk-disk-gc.timer')), 단위 = 읽(path.join(d, 'etc/systemd/system/synk-disk-gc.service'));
+  assert.match(타이머, /^OnCalendar=\*-\*-\* 04:15:00 Asia\/Seoul\nPersistent=true$/m);
+  assert.match(타이머, /^WantedBy=timers\.target$/m);
+  assert.match(단위, /^ExecStart=\/usr\/local\/sbin\/synk-auto-disk-gc$/m);
+  assert.equal(fs.existsSync(옛크론), false, '옛 cron.daily 파일은 치운다');
+  assert.doesNotMatch(함수, /command -v (cron|anacron)/);
+  const 둘 = 해();
+  assert.equal(둘.status, 0, 둘.stderr);
+  assert.match(둘.stdout, /systemctl reload-or-restart systemd-journald\n/, 'GA17: 내용이 같아도 다시 적용한다(앞 설치가 적용 전에 끊겼을 수 있다)');
+  const 같은실패 = 해('systemctl() { [ "$1" != reload-or-restart ]; }');
+  assert.equal(같은실패.status, 1);
+  assert.match(같은실패.stderr, /저널 상한을 적용하지 못했다/);
+  assert.equal(읽(conf), '[Journal]\nSystemMaxUse=150M\nMaxRetentionSec=14day\n', '같은 내용의 재적용 실패는 설정을 걷지 않는다');
+  for (const [x, n] of [['etc/systemd/journald.conf.d', 1], ['etc/systemd/system', 2], ['usr/local/sbin', 1]]) assert.equal(fs.readdirSync(path.join(d, x)).length, n, '임시 파일이 남지 않는다');
+  for (const f of ['chown', 'chmod']) {
+    const r = 해(`${f}() { case "$2" in */.*) ;; *) return 1 ;; esac; }`);
+    assert.equal(r.status, 1, f);
+    assert.match(r.stderr, /권한을 맞추지 못했다/, `내용이 같아도 ${f} 실패는 실패다`);
+  }
+  assert.equal(해('cmp() { return 1; }\nmv() { return 1; }').status, 1, '쓰지 못하면 조용히 넘어가지 않는다');
+  // GA14: 설정 자리에 고리가 있으면(끊긴 고리도) 덮거나 지우지 않고 멈춘다
+  const 너머 = path.join(d, 'elsewhere.conf');
+  for (const 있음 of [true, false]) {
+    fs.rmSync(conf, { force: true });
+    if (있음) write(너머, '남의 설정\n'); else fs.rmSync(너머);
+    fs.symlinkSync(너머, conf);
+    const r = 해();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /고리가 끼어 있다: \S*synk-auto\.conf/);
+    assert.doesNotMatch(r.stdout, /journald/);
+    assert.equal(fs.readlinkSync(conf), 너머);
+    if (있음) assert.equal(읽(너머), '남의 설정\n');
+  }
+  fs.rmSync(conf);
+  for (const x of ['daemon-reload', 'enable']) assert.match(해(`systemctl() { [ "$1" != ${x} ]; }`).stderr, /타이머를 켜지 못했다/, x);
+  const n = spawnSync(gitBash(), ['-n', 길(write(path.join(d, 'gc.sh'), 정리글()))], { encoding: 'utf8' });
+  assert.equal(n.status, 0, n.stderr);
+  assert.doesNotMatch(정리글(), /container prune|image prune|volume|system prune|docker rmi/);
+});
+
+test('디스크 정리: 최신 5개 · 최신 10개와 쓰는 폴더는 남기고 나머지만 지운다(GA1 · A2)', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const w = 정리판(t);
+  for (let i = 0; i < 12; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+  for (let i = 0; i < 14; i += 1) w.폴더(`${작업방}/j${i}`, i + 1);
+  w.폴더(`${릴리스}/.r99-light-tmp`, 40);
+  w.컨테이너('prod', { running: true, network: 'host', args: ['node', 'server.js'], mounts: [['/app', '/opt/synk/releases/r9/server'], ['/job', '/opt/synk/ha-maintenance/light/j12/', 'bind', true]] });
+  w.컨테이너('stopped', { image: 'postgres:16', mounts: [['/x', '/opt/synk/releases/r10/'], ['/vol', '!/var/lib/docker/volumes/a/_data', 'volume', true], ['/j', '/opt/synk/ha-maintenance/light/j13']] });
+  fs.symlinkSync(path.join(w.d, 릴리스, 'r11'), path.join(w.d, 'opt/synk/current'), 'junction');
+  w.돌림();
+  assert.deepEqual(w.지운컨테이너(), []);
+  assert.deepEqual(w.남은(릴리스), ['.r99-light-tmp', 'r0', 'r1', 'r10', 'r11', 'r2', 'r3', 'r4', 'r9'], '최신 5개 + 물린 것 + current');
+  assert.deepEqual(w.남은(작업방), [...Array.from({ length: 10 }, (_, i) => `j${i}`), 'j12', 'j13'].sort(), '최신 10개 + 물린 것');
+  assert.match(w.부른(), /journalctl --vacuum-size=150M\n/);
+  assert.match(w.부른(), /apt-get clean -qq\n/);
+});
+
+test('디스크 정리: 하루 넘은 고아 시험 컨테이너만 치우고, 조건이 하나라도 어긋나면 둔다(GA2)', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const w = 정리판(t), m = 시험물림('r1');
+  w.컨테이너('old-exited', { mounts: m });
+  w.컨테이너('old-dead', { status: 'dead', mounts: m });
+  const 둘것 = {
+    // r3 GA10: 도는 컨테이너는 하루가 넘어도 지우지 않고 알리기만 한다. 끝난 시각이 없거나(0001년) 상태가 끝남이 아니면 둔다.
+    'old-running': { running: true, mounts: m },
+    'never-started': { started: null, finished: null, mounts: m },
+    'restarting': { status: 'restarting', mounts: m },
+    'paused-false': { status: 'paused', mounts: m },
+    'odd-running': { running: 'maybe', mounts: m },
+    'just-created': { created: 1, started: null, finished: null, mounts: m },
+    'just-finished': { finished: 2, mounts: m },
+    'just-started': { running: true, started: 3, mounts: m },
+    'bad-time': { finished: '?', mounts: m },
+    'other-image': { image: 'postgres:16', mounts: m },
+    'net-bridge': { network: 'bridge', mounts: m },
+    'net-host': { network: 'host', mounts: m },
+    'has-port': { ports: 1, mounts: m },
+    'publish-all': { publish: true, mounts: m },
+    'not-test': { args: ['node', 'server.js', '--test-like'], mounts: m },
+    'has-app': { mounts: [...m, ['/app', '/opt/synk/releases/r1']] },
+    'has-data': { mounts: [...m, ['/data', '!/srv/data', 'bind', true]] },
+    'has-volume': { mounts: [...m, ['/parent', '!/var/lib/docker/volumes/a', 'volume']] },
+    writable: { mounts: [['/candidate', '/opt/synk/releases/r1', 'bind', true]] },
+    'outside-src': { mounts: [['/candidate', '!/srv/other']] },
+    'dotdot-src': { mounts: [['/candidate', '/opt/synk/releases/r1/../../x']] },
+    'parent-only': { mounts: [['/parent', '/opt/synk/releases/r1']] },
+    'no-mount': { mounts: [] },
+  };
+  for (const [id, o] of Object.entries(둘것)) w.컨테이너(id, o);
+  w.돌림();
+  assert.deepEqual(w.지운컨테이너(), ['old-dead', 'old-exited']);
+  assert.match(w.부른(), /logger -t synk-auto-disk-gc -- 하루 넘게 도는 시험 컨테이너가 있어 지우지 않고 둠: old-running/);
+  assert.doesNotMatch(w.부른(), /지우지 않고 둠: (just-started|never-started)/, '하루가 안 됐거나 돌지 않는 것은 알리지 않는다');
+  assert.ok(fs.existsSync(path.join(w.d, 'c/old-running.info')));
+});
+
+test('디스크 정리: 배포 · 백업 · 설치 중이거나 확인하지 못하면 릴리스 · 작업 폴더 · 컨테이너를 건드리지 않는다(GA1 · GA4 · GA6)', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const w = 정리판(t);
+  for (let i = 0; i < 7; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+  for (let i = 0; i < 12; i += 1) w.폴더(`${작업방}/j${i}`, i + 1);
+  const 그대로 = (까닭, 컨 = 1) => { w.돌림(); assert.deepEqual([w.남은(릴리스).length, w.남은(작업방).length, w.지운컨테이너().length], [7, 12, 0], 까닭); assert.equal(fs.existsSync(path.join(w.d, 'c/old.info')), Boolean(컨), 까닭); };
+  w.컨테이너('old', { mounts: 시험물림('r6') });
+  for (const u of ['synk-company-backup.service', 'synk-ha-dr-sync.service', 'synk-light-swap-abc.service', 'synk-light-test-abc.service', 'synk-ha-rearm.service']) {
+    w.둠('units', `synk-company.service loaded active running 회사\n${u} loaded activating start 일\n`);
+    그대로(u);
+  }
+  w.치움('units');
+  for (const f of ['systemctl-fail', 'docker-fail', 'gc-locked', 'install-locked', 'etc/synk-auto/off.install']) {
+    w.둠(f);
+    const 앞 = w.부른().length;
+    그대로(f);
+    if (['gc-locked', 'install-locked', 'etc/synk-auto/off.install'].includes(f)) assert.doesNotMatch(w.부른().slice(앞), /journalctl|apt-get/, `${f}: 모든 단계를 건너뛴다`);
+    w.치움(f);
+  }
+  // 바탕 폴더나 그 조상을 통째로 물린 컨테이너가 있으면 그 정리 전체를 멈춘다
+  w.컨테이너('old', { image: 'other:1', mounts: [] });
+  for (const src of ['!/', '/opt', '/opt/', '/opt/synk', '/opt/synk/']) {
+    w.컨테이너('agent', { image: 'monitor:1', running: true, mounts: [['/host', src, 'bind', false]] });
+    그대로(src);
+  }
+  for (const [src, 남음] of [['/opt/synk/releases/', [7, 10]], ['/opt/synk/ha-maintenance', [5, 12]]]) {
+    const v = 정리판(t);
+    for (let i = 0; i < 7; i += 1) v.폴더(`${릴리스}/r${i}`, i + 1);
+    for (let i = 0; i < 12; i += 1) v.폴더(`${작업방}/j${i}`, i + 1);
+    v.컨테이너('agent', { image: 'monitor:1', running: true, mounts: [['/host', src]] });
+    v.돌림();
+    assert.deepEqual([v.남은(릴리스).length, v.남은(작업방).length], 남음, `${src}: 다른 바탕은 정리한다`);
+  }
+  // 서비스 설명에 든 낱말은 보지 않는다
+  w.치움('c');
+  fs.mkdirSync(path.join(w.d, 'c'));
+  w.둠('units', 'synk-company.service loaded active running backup 설명\n');
+  w.돌림();
+  assert.deepEqual([w.남은(릴리스).length, w.남은(작업방).length], [5, 10]);
+});
+
+test('디스크 정리: 마운트 지점과 고리는 chmod · rm 없이 건너뛰고, 폴더마다 지우기 직전에 다시 확인한다(GA3 · GA5)', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const 판 = () => { const w = 정리판(t); for (let i = 0; i < 9; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1); return w; };
+  // r5 자체와 r6 아래가 마운트 지점. r7은 이름 앞부분만 같은 r7x가 마운트 지점이라 지운다
+  const 물림 = 판();
+  물림.둠('proc/self/mountinfo', [`22 1 8:1 / / rw - ext4 /dev/sda1 rw`, ...['r5', 'r6/sub', 'r7x'].map((x, i) => `${30 + i} 22 8:1 /src ${물림.R}/${릴리스}/${x} rw shared:1 - ext4 /dev/sda1 rw`)].join('\n') + '\n');
+  fs.writeFileSync(path.join(물림.d, 'bin/chmod'), `#!/bin/bash\necho "chmod $*" >> '${물림.R}/calls.log'\n`, { mode: 0o755 });
+  물림.돌림();
+  assert.deepEqual(물림.남은(릴리스), ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6']);
+  // r3 GA11: chmod는 원래 자리가 아니라 숨은 이름으로 옮긴 자리에만 한다
+  assert.deepEqual(물림.부른().match(/^chmod -R .*$/gm).map((x) => /\/\.gc-removing-(r\d)-\d+$/.exec(x)[1]), ['r7', 'r8'], '마운트 지점에는 chmod도 하지 않는다');
+  // r3 GA1: 호스트가 r7을 /srv/review로 바인드 마운트했으면(4번째 칸이 r7) 원본 r7도 남긴다. 아래만 물린 r8/sub도 같다
+  const 원본물림 = 판();
+  원본물림.둠('proc/self/mountinfo', [`22 1 8:1 / / rw - ext4 /dev/sda1 rw`, `40 22 8:1 ${원본물림.R}/${릴리스}/r7 /srv/review rw shared:1 - ext4 /dev/sda1 rw`, `41 22 8:1 ${원본물림.R}/${릴리스}/r8/sub /srv/sub rw - ext4 /dev/sda1 rw`, `42 22 8:1 ${원본물림.R}/${릴리스}/r6x /srv/x rw - ext4 /dev/sda1 rw`].join('\n') + '\n');
+  fs.writeFileSync(path.join(원본물림.d, 'bin/chmod'), `#!/bin/bash\necho "chmod $*" >> '${원본물림.R}/calls.log'\n`, { mode: 0o755 });
+  원본물림.돌림();
+  assert.deepEqual(원본물림.남은(릴리스), ['r0', 'r1', 'r2', 'r3', 'r4', 'r7', 'r8'], '바인드 원본은 지우지 않고, 이름 앞부분만 같은 r6은 지운다');
+  assert.doesNotMatch(원본물림.부른(), /^chmod .*-(r7|r8)-\d+$/m, '바인드 원본에는 chmod도 하지 않는다');
+  assert.ok(fs.existsSync(path.join(원본물림.d, 릴리스, 'r7/sub/f.txt')));
+  const 못읽음 = 판();
+  못읽음.치움('proc/self/mountinfo');
+  못읽음.돌림();
+  assert.equal(못읽음.남은(릴리스).length, 9, '마운트 표를 읽지 못하면 지우지 않는다');
+  // 첫 폴더(r5)를 지운 뒤 상황이 바뀐다
+  const 사이 = (글) => { const w = 판(); w.둠('on-log', `case "$*" in *옛*r5) ${글(w)} ;; esac\n`); w.돌림(); return w.남은(릴리스).filter((x) => x > 'r4'); };
+  assert.deepEqual(사이((w) => `echo 'synk-light-swap-a.service loaded active running x' > '${w.R}/units'`), ['r6', 'r7', 'r8'], '배포가 시작되면 멈춘다');
+  assert.deepEqual(사이((w) => `: > '${w.R}/install-locked'`), ['r6', 'r7', 'r8'], '설치가 시작되면 멈춘다');
+  assert.deepEqual(사이((w) => `echo 'x:1|true' > '${w.R}/c/new.info'; echo 'bind false /app ${w.R}/${릴리스}/r7' > '${w.R}/c/new.mounts'`), ['r7'], '새로 물린 폴더는 남긴다');
+  assert.deepEqual(사이((w) => `echo 'x:1|true' > '${w.R}/c/new.info'; echo 'bind false /app ${w.R}/opt' > '${w.R}/c/new.mounts'`), ['r6', 'r7', 'r8'], '조상을 물리면 멈춘다');
+  // 릴리스 폴더가 고리면 그 너머를 지우지 않는다
+  const 고리 = 판();
+  fs.renameSync(path.join(고리.d, 릴리스), path.join(고리.d, 'real'));
+  fs.symlinkSync(path.join(고리.d, 'real'), path.join(고리.d, 릴리스), 'junction');
+  고리.돌림();
+  assert.equal(고리.남은('real').length, 9);
+});
+
+/** 디스크 정리 상태 원장(root 전용, 시험에서는 임시 폴더 아래) */
+const 원장자리 = (w) => path.join(w.d, 'var/lib/synk-auto-gc/staged.tsv');
+const 원장줄 = (w) => (fs.existsSync(원장자리(w)) ? 읽(원장자리(w)).split('\n').filter(Boolean).map((l) => l.split('\t')) : []);
+/** 지난 실행이 남긴 원장 줄과 옮긴 폴더를 만든다. 자리 = 바탕 상대 경로, 이름 = 원래 이름, pid = 꼬리 수 */
+const 남긴것 = (w, 자리, 상태, 이름, pid, { 폴더 = true } = {}) => {
+  const 옮긴 = `.gc-removing-${이름}-${pid}`;
+  if (폴더) w.폴더(`${자리}/${옮긴}`, 9);
+  fs.mkdirSync(path.dirname(원장자리(w)), { recursive: true });
+  fs.appendFileSync(원장자리(w), `${상태}\t${w.R}/${자리}\t${이름}\t${w.R}/${자리}/${옮긴}\n`);
+  return 옮긴;
+};
+
+test('12-10 r2 GA1 · GA2 · GA5 · GA12: 지울 폴더는 원장에 적고 한 번만 옮기며, 옮긴 자리를 쓰면 되돌리지 않고, 다시 생긴 원래 자리는 덮지 않는다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  /** 바꿈: 「r5를 옮긴 직후」 셸 글. 원래 자리는 $3, 옮긴 자리는 $4로 받는다 */
+  const 판 = (바꿈) => {
+    const w = 정리판(t);
+    for (let i = 0; i < 9; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+    fs.writeFileSync(path.join(w.d, 'bin/chmod'), `#!/bin/bash\necho "chmod $*" >> '${w.R}/calls.log'\nexec /usr/bin/chmod "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(w.d, 'bin/mv'), `#!/bin/bash\necho "mv $*" >> '${w.R}/calls.log'\n/usr/bin/mv "$@"\nrc=$?\n[ ! -e '${w.R}/on-mv' ] || . '${w.R}/on-mv'\nexit $rc\n`, { mode: 0o755 });
+    if (바꿈) w.둠('on-mv', `case "$4" in */.gc-removing-r5-*) ${바꿈(w)} ;; esac\n`);
+    w.돌림();
+    return w;
+  };
+  const 폴더이동 = (w) => w.부른().match(/^mv -T .*$/gm).map((x) => x.replace(/^mv -T -- \S*\/(\S+) \S*\/(\S+)$/, '$1>$2').replace(/-\d+(?=>|$)/g, ''));
+  // GA1: 평소에는 폴더마다 한 번만 옮기고(두 번째 디렉터리 mv 없음) 옮긴 자리에서만 chmod · rm, 원장은 비고 root 전용 폴더에 있다
+  const 평소 = 판();
+  assert.deepEqual(평소.남은(릴리스), ['r0', 'r1', 'r2', 'r3', 'r4']);
+  assert.deepEqual(폴더이동(평소), ['r5', 'r6', 'r7', 'r8'].map((x) => `${x}>.gc-removing-${x}`));
+  assert.deepEqual(평소.부른().match(/^chmod -R .*$/gm).map((x) => /\/\.gc-removing-(r\d)-\d+$/.exec(x)[1]), ['r5', 'r6', 'r7', 'r8']);
+  assert.deepEqual(원장줄(평소), []);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.dirname(원장자리(평소))).mode & 0o777, 0o700, '원장 폴더는 root 전용');
+  // 옮긴 직후 원래 이름만 걸리면 원래 이름으로 되돌리고 내용은 그대로다
+  const 되돌림 = (w) => {
+    assert.ok(w.남은(릴리스).includes('r5'));
+    assert.equal(읽(path.join(w.d, 릴리스, 'r5/sub/f.txt')), 'x');
+    assert.ok(!w.남은(릴리스).some((x) => x.startsWith('.gc-')), '숨은 임시 폴더가 남지 않는다');
+    assert.doesNotMatch(w.부른(), /^chmod .*-r5-\d+$/m, '되돌린 폴더에는 chmod하지 않는다');
+    assert.match(w.부른(), /^mv -T -- \S*\/\.gc-removing-r5-\d+ \S*\/r5$/m);
+    assert.deepEqual(원장줄(w), []);
+  };
+  const 옛물림 = 판((w) => `echo 'x:1|true' > '${w.R}/c/new.info'; echo 'bind false /app ${w.R}/${릴리스}/r5' > '${w.R}/c/new.mounts'`);
+  되돌림(옛물림);
+  assert.deepEqual(옛물림.남은(릴리스), ['r0', 'r1', 'r2', 'r3', 'r4', 'r5'], '그 폴더만 건너뛰고 나머지는 지운다');
+  for (const [까닭, 글] of [['배포 시작', (w) => `echo 'synk-light-swap-a.service loaded active running x' > '${w.R}/units'`], ['설치 시작', (w) => `: > '${w.R}/install-locked'`]]) {
+    const w = 판(글);
+    되돌림(w);
+    assert.deepEqual(w.남은(릴리스), ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8'], `${까닭}: 되돌리고 멈춘다`);
+  }
+  // GA2 · GA12 · 12-10 r3 GA10: 옮긴 자리 자체를 컨테이너 · 마운트 · current가 쓰게 됐으면 되돌리지도 지우지도 않고 원장에 남긴다
+  // (바인드 원본 · current가 끊기지 않고, 쓰는 곳이 없어진 뒤 다음 회차가 회수한다)
+  const 남은원장 = (w) => 원장줄(w).map((x) => [x[0], x[2]]);
+  const 그대로 = (w, 까닭) => {
+    const 남은 = w.남은(릴리스);
+    assert.ok(!남은.includes('r5') && 남은.some((x) => /^\.gc-removing-r5-\d+$/.test(x)), `${까닭}: ${남은}`);
+    assert.doesNotMatch(w.부른(), /^mv -T -- \S*\/\.gc-removing-r5-\d+ /m, `${까닭}: 되돌리지 않는다`);
+    assert.doesNotMatch(w.부른(), /^chmod .*-r5-\d+$/m, `${까닭}: chmod하지 않는다`);
+    assert.deepEqual(남은원장(w), [['checking', 'r5']], `${까닭}: 원장에 남긴다`);
+    assert.equal(읽(path.join(w.d, 릴리스, 남은.find((x) => x.startsWith('.gc-removing-r5-')), 'sub/f.txt')), 'x');
+  };
+  그대로(판((w) => `echo 'x:1|true' > '${w.R}/c/new.info'; echo "bind false /app $4" > '${w.R}/c/new.mounts'`), '컨테이너');
+  그대로(판((w) => `echo "99 22 8:1 /src $4 rw - ext4 /dev/sda1 rw" >> '${w.R}/proc/self/mountinfo'`), '마운트');
+  const 현재 = 판((w) => `ln -sfn "$4" '${w.R}/opt/synk/current'`);
+  그대로(현재, 'current');
+  assert.equal(읽(path.join(현재.d, 'opt/synk/current/sub/f.txt')), 'x', 'current가 살아 있다');
+  assert.deepEqual(현재.남은(릴리스).filter((x) => !x.startsWith('.')), ['r0', 'r1', 'r2', 'r3', 'r4'], '나머지는 이어서 정리한다');
+  fs.rmSync(path.join(현재.d, 'on-mv'));
+  현재.돌림();
+  그대로(현재, '다음 실행도 쓰는 곳이 있으면 그대로 두고 원장에 남긴다');
+  // GA10: current가 다른 곳을 가리키게 되면 다음 회차가 원장을 보고 옮긴 폴더를 회수한다
+  fs.rmSync(path.join(현재.d, 'opt/synk/current'));
+  현재.돌림();
+  assert.deepEqual([현재.남은(릴리스), 원장줄(현재)], [['r0', 'r1', 'r2', 'r3', 'r4'], []], '쓰는 곳이 없어지면 회수한다');
+  그대로(판((w) => `ln -sfn "$4" '${w.R}/opt/synk/current'; echo 'synk-light-swap-a.service loaded active running x' > '${w.R}/units'`), '배포 중 전환');
+  // GA5: 원래 자리에 새 폴더가 생겼으면 mv -T로 덮지 않는다
+  const 새자리 = 판((w) => `mkdir -p "$3"; echo 'synk-light-swap-a.service loaded active running x' > '${w.R}/units'`);
+  assert.ok(새자리.남은(릴리스).includes('r5') && !fs.existsSync(path.join(새자리.d, 릴리스, 'r5/sub')), '새로 생긴 빈 r5가 그대로다');
+  assert.equal(읽(path.join(새자리.d, 릴리스, 새자리.남은(릴리스).find((x) => x.startsWith('.gc-removing-r5-')), 'sub/f.txt')), 'x', '옮긴 내용은 지우지 않는다');
+  assert.deepEqual(남은원장(새자리), [['checking', 'r5']], 'GA10: 제자리에 남긴 옮긴 폴더는 원장에 남긴다');
+  assert.deepEqual(새자리.남은(릴리스).filter((x) => /^r[5-8]$/.test(x)), ['r5', 'r6', 'r7', 'r8'], '멈춘다');
+});
+
+test('12-10 r2 GA1 · Fable P1-1: 다시 확인하는 사이에 TERM으로 멈추면 되돌리고, 원장이 deleting이 된 뒤면 되살리지 않고 다음 실행이 원장을 보고 마저 지운다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const 판 = (찾기) => {
+    const w = 정리판(t);
+    for (let i = 0; i < 9; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+    const 글 = w.글((s) => { assert.equal(s.split(찾기).length, 2, 찾기); return s.split(찾기).join(`kill -TERM $$\n${찾기}`); });
+    const r = spawnSync(gitBash(), [길(write(path.join(w.d, 'gc-term.sh'), 글))], { encoding: 'utf8' });
+    assert.equal(r.status, 1, `TERM으로 멈춘다: ${r.stderr}`);
+    return w;
+  };
+  const 확인중 = 판('  if grep -qxF -e "${d##*/}" -e "${staged##*/}" <<< "$names"; then return 1; fi');
+  assert.deepEqual(확인중.남은(릴리스), ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8']);
+  assert.equal(읽(path.join(확인중.d, 릴리스, 'r5/sub/f.txt')), 'x');
+  assert.deepEqual(원장줄(확인중), []);
+  const 지우는중 = 판('  chmod -R u+w -- "$1" 2>/dev/null || true');
+  const 남은 = 지우는중.남은(릴리스);
+  assert.ok(!남은.includes('r5') && 남은.some((x) => /^\.gc-removing-r5-\d+$/.test(x)), String(남은));
+  assert.deepEqual(원장줄(지우는중).map((x) => [x[0], x[2]]), [['deleting', 'r5']]);
+  지우는중.돌림();
+  assert.deepEqual(지우는중.남은(릴리스), ['r0', 'r1', 'r2', 'r3', 'r4'], '다음 실행이 마저 치운다');
+  assert.deepEqual(원장줄(지우는중), []);
+});
+
+test('12-10 r2 GA12 · GA13: 지난 실행의 남은 폴더는 원장에 적힌 것만 다루고, 옮긴 자리를 쓰면 그대로 두며, 운영자가 만든 .gc-* 폴더는 건드리지 않는다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  // deleting 기록
+  const 남김 = (준비 = () => {}) => {
+    const w = 정리판(t);
+    for (let i = 0; i < 3; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+    남긴것(w, 릴리스, 'deleting', 'r7', 11);
+    남긴것(w, 릴리스, 'deleting', 'r8', 12);
+    남긴것(w, 작업방, 'deleting', 'j1', 13);
+    준비(w);
+    w.돌림();
+    assert.deepEqual(w.남은(릴리스).filter((x) => !x.startsWith('.')), ['r0', 'r1', 'r2']);
+    const 남은 = [...w.남은(릴리스), ...w.남은(작업방)].filter((x) => x.startsWith('.gc-removing-')).map((x) => x.slice('.gc-removing-'.length));
+    return [남은, 원장줄(w).map((x) => x[3].replace(/^.*\/\.gc-removing-/, ''))];
+  };
+  const 물린 = (이름) => (w) => w.컨테이너('app', { image: 'app:1', running: true, mounts: [['/app', `/${릴리스}/${이름}`]] });
+  assert.deepEqual(남김(), [[], []]);
+  assert.deepEqual(남김((w) => w.둠('proc/self/mountinfo', `22 1 8:1 / / rw - ext4 /dev/sda1 rw\n30 22 8:1 /src ${w.R}/${릴리스}/.gc-removing-r7-11 rw - ext4 /dev/sda1 rw\n`)), [['r7-11'], ['r7-11']], '마운트된 것은 남기고 원장에도 남긴다(GA10)');
+  assert.deepEqual(남김(물린('.gc-removing-r8-12')), [['r8-12'], ['r8-12']], '컨테이너가 옮긴 이름을 물렸다');
+  assert.deepEqual(남김(물린('r8')), [['r8-12'], ['r8-12']], '원래 이름만 물렸으면 원장에 남겨 다음에 다시 본다');
+  assert.deepEqual(남김((w) => fs.symlinkSync(path.join(w.d, 릴리스, '.gc-removing-r7-11'), path.join(w.d, 'opt/synk/current'), 'junction')), [['r7-11'], ['r7-11']], 'current가 가리킨다');
+  for (const 막음 of [(w) => w.둠('units', 'synk-light-swap-a.service loaded active running x\n'), (w) => w.둠('install-locked'), (w) => w.둠('docker-fail')]) {
+    assert.deepEqual(남김(막음), [['r7-11', 'r8-12', 'j1-13'], ['r7-11', 'r8-12', 'j1-13']], '배포 · 설치가 돌거나 확인하지 못하면 남긴다');
+  }
+  // checking 기록
+  const 판 = (준비 = () => {}) => {
+    const w = 정리판(t);
+    for (let i = 0; i < 3; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+    남긴것(w, 릴리스, 'checking', 'r-7', 11);
+    준비(w);
+    w.돌림();
+    return w;
+  };
+  const 고리 = (w, 이름) => fs.symlinkSync(path.join(w.d, 릴리스, 이름), path.join(w.d, 'opt/synk/current'), 'junction');
+  const 기본 = ['r0', 'r1', 'r2'];
+  const 쓰는곳없음 = 판();
+  assert.deepEqual([쓰는곳없음.남은(릴리스), 원장줄(쓰는곳없음)], [기본, []], '쓰는 곳이 없으면 마저 지운다');
+  assert.doesNotMatch(쓰는곳없음.부른(), /^mv -T/m, '지울 때 두 번째 이름 바꾸기를 하지 않는다');
+  const 복원 = 판((w) => 고리(w, 'r-7'));
+  assert.deepEqual(복원.남은(릴리스), ['r-7', ...기본]);
+  assert.equal(읽(path.join(복원.d, 'opt/synk/current/sub/f.txt')), 'x');
+  const 물림 = (원본) => (w) => w.컨테이너('app', { image: 'app:1', running: true, mounts: [['/app', 원본]] });
+  assert.deepEqual(판(물림(`/${릴리스}/r-7`)).남은(릴리스), ['r-7', ...기본], '컨테이너가 원래 이름을 물렸다');
+  assert.deepEqual(판((w) => { 고리(w, 'r-7'); 물림('/opt/synk/current')(w); }).남은(릴리스), ['r-7', ...기본], '쓰는 폴더를 알 수 없어도 되돌리기는 한다');
+  const 임시고리 = 판((w) => 고리(w, '.gc-removing-r-7-11'));
+  assert.deepEqual([임시고리.남은(릴리스), 원장줄(임시고리).map((x) => [x[0], x[2]])], [['.gc-removing-r-7-11', ...기본], [['checking', 'r-7']]], 'current가 임시 이름을 가리키면 그대로 두고 원장에 남긴다(GA10)');
+  fs.rmSync(path.join(임시고리.d, 'opt/synk/current'));
+  임시고리.돌림();
+  assert.deepEqual([임시고리.남은(릴리스), 원장줄(임시고리)], [기본, []], 'GA10: 쓰는 곳이 없어진 다음 회차에 회수한다');
+  const 겹침 = 판((w) => { w.폴더(`${릴리스}/r-7`, 1); 고리(w, 'r-7'); });
+  assert.deepEqual([겹침.남은(릴리스), 원장줄(겹침).map((x) => [x[0], x[2]])], [['.gc-removing-r-7-11', 'r-7', ...기본], [['checking', 'r-7']]], '원래 이름이 다시 생겼으면 덮지 않고 원장에 남긴다(GA10)');
+  // GA13: 원장에 없는 .gc-* 폴더와, 꼴이 틀린 원장 줄이 가리키는 폴더는 건드리지 않는다
+  const 운영자 = ['.gc-removing-investigation', '.gc-checking-notes', '.gc-deleting-r9-1', '.gc-deleting-r1-12', '.gc-checking-r-7-11', '.gc-removing-r3-5', '.gc-removing-rx3-5', '.gc-removing-r3-5x'];
+  const 밖 = 판((w) => {
+    for (const x of 운영자) w.폴더(`${릴리스}/${x}`, 30);
+    w.폴더('outside/.gc-removing-r1-5', 1);
+    fs.appendFileSync(원장자리(w), [
+      `deleting\t${w.R}/${릴리스}\tinvestigation\t${w.R}/${릴리스}/.gc-removing-investigation`,
+      `deleting\t${w.R}/${릴리스}\tr1\t${w.R}/outside/.gc-removing-r1-5`,
+      `deleting\t${w.R}/${릴리스}\tr9\t${w.R}/${릴리스}/.gc-removing-r3-5`,
+      `wiping\t${w.R}/${릴리스}\tr3\t${w.R}/${릴리스}/.gc-removing-r3-5`,
+      // GA9: 이름의 「.」이 정규식으로 아무 글자에나 맞으면 안 된다(r.3 줄이 .gc-removing-r3-5와 다른 폴더를 지우지 않는다)
+      `deleting\t${w.R}/${릴리스}\tr.3\t${w.R}/${릴리스}/.gc-removing-rx3-5`,
+      `deleting\t${w.R}/${릴리스}\tr3\t${w.R}/${릴리스}/.gc-removing-r3-5x`,
+    ].join('\n') + '\n');
+  });
+  assert.deepEqual(밖.남은(릴리스), [...운영자, ...기본].sort());
+  assert.ok(fs.existsSync(path.join(밖.d, 'outside/.gc-removing-r1-5/sub/f.txt')));
+  assert.deepEqual(원장줄(밖), [], '꼴이 틀린 줄은 디스크를 건드리지 않고 원장에서만 뺀다');
+});
+
+test('12-10 r2 GA3: current 말고 /opt/synk의 다른 고리(previous)를 물린 컨테이너가 있어도 릴리스 정리를 멈춘다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  for (const [src, 남음] of [['/opt/synk/previous', 7], ['/opt/synk/previous/app', 7], ['/opt/synk/previous-notes', 6]]) {
+    const w = 정리판(t);
+    for (let i = 0; i < 7; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+    for (let i = 0; i < 12; i += 1) w.폴더(`${작업방}/j${i}`, i + 1);
+    fs.symlinkSync(path.join(w.d, 릴리스, 'r6'), path.join(w.d, 'opt/synk/previous'), 'junction');
+    w.컨테이너('app', { image: 'app:1', running: false, mounts: [['/app', src]] });
+    w.돌림();
+    assert.deepEqual([w.남은(릴리스).length, w.남은(작업방).length], [남음, 10], src);
+    assert.ok(w.남은(릴리스).includes('r6'), 'previous가 가리키는 r6은 늘 남는다');
+  }
+});
+
+test('12-10 r2 GA4 · GA10: 마운트 표의 8진수 이스케이프를 풀어 보고, 후보의 조상 폴더를 통째로 바인드한 것도 알아본다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const d = tmp(t, 'mountinfo');
+  const 표 = path.join(d, 'mountinfo');
+  const 함수 = /^is_mountpoint\(\) \{[\s\S]*?^\}$/m.exec(정리글())[0].replace('/proc/self/mountinfo', 길(표));
+  const f = write(path.join(d, 'm.sh'), `${함수}\nfor p in "$@"; do if is_mountpoint "$p"; then echo "쓰는중"; else echo "빔"; fi; done\n`);
+  const 봄 = (줄들, ...후보) => { fs.writeFileSync(표, `${줄들.join('\n')}\n`); const r = spawnSync(gitBash(), [길(f), ...후보], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim().split('\n'); };
+  const 뿌리 = '22 1 8:1 / / rw - ext4 /dev/sda1 rw', 옵트 = '30 22 8:2 / /opt rw - ext4 /dev/sdb1 rw';
+  // GA4: 공백 · 탭 · 역슬래시가 든 경로
+  assert.deepEqual(봄([뿌리, '40 22 8:1 /data/r7\\040hotfix /srv/review rw - ext4 /dev/sda1 rw'], '/data/r7 hotfix', '/data/r7'), ['쓰는중', '빔']);
+  assert.deepEqual(봄([뿌리, '41 22 8:3 / /mnt/a\\040b rw - ext4 /dev/sdc1 rw'], '/mnt/a b', '/mnt/a b/c', '/mnt/a'), ['쓰는중', '빔', '빔'], '마운트 안쪽 경로는 마운트 지점이 아니다');
+  assert.deepEqual(봄([뿌리, '42 22 8:1 /data/t\\011x/sub /srv/t rw - ext4 /dev/sda1 rw'], '/data/t\tx'), ['쓰는중']);
+  assert.deepEqual(봄([뿌리, '43 22 8:1 /data/a\\134b /srv/b rw - ext4 /dev/sda1 rw'], '/data/a\\b', '/data/a\\134b'), ['쓰는중', '빔']);
+  // GA10: 조상 바인드(/synk/releases 통째로 · 파티션 전체 /), 자기 마운트(/ · /opt)는 조상으로 보지 않는다
+  assert.deepEqual(봄([뿌리, 옵트], '/opt/synk/releases/r7', '/home/x'), ['빔', '빔']);
+  assert.deepEqual(봄([뿌리, 옵트, '50 22 8:2 /synk/releases /srv/review rw - ext4 /dev/sdb1 rw'], '/opt/synk/releases/r7', '/opt/synk/other'), ['쓰는중', '빔']);
+  assert.deepEqual(봄([뿌리, 옵트, '51 22 8:2 / /mnt/optcopy rw - ext4 /dev/sdb1 rw'], '/opt/synk/releases/r7', '/home/x'), ['쓰는중', '빔']);
+  assert.deepEqual(봄([뿌리, 옵트, '52 22 8:1 /synk/releases /srv/review rw - ext4 /dev/sda1 rw'], '/opt/synk/releases/r7'), ['빔'], '장치가 다르면 남의 경로');
+  // 실제 정리에서도: 릴리스 폴더 전체를 바인드했으면 아무것도 지우지 않는다
+  const w = 정리판(t);
+  for (let i = 0; i < 9; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+  w.둠('proc/self/mountinfo', `${뿌리}\n30 22 8:2 / ${w.R}/opt rw shared:2 - ext4 /dev/sdb1 rw\n50 22 8:2 /synk/releases /srv/review rw - ext4 /dev/sdb1 rw\n`);
+  w.돌림();
+  assert.equal(w.남은(릴리스).length, 9);
+});
+
+test('12-10 r2 GA11: 컨테이너가 캐시 · 그 조상 · 그 아래를 물렸거나 컨테이너를 확인하지 못하면 npm · pip 캐시를 지우지 않는다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const 판 = (준비 = () => {}) => { const w = 정리판(t); for (const x of ['npm/_cacache', 'cache/pip']) w.폴더(`root/.${x}`, 1); 준비(w); w.돌림(); return ['root/.npm/_cacache', 'root/.cache/pip'].map((x) => fs.existsSync(path.join(w.d, x, 'sub/f.txt'))); };
+  const 물림 = (...srcs) => (w) => w.컨테이너('app', { image: 'app:1', running: true, mounts: srcs.map((s, i) => [`/m${i}`, s]) });
+  assert.deepEqual(판(), [false, false]);
+  assert.deepEqual(판(물림('/srv/data')), [false, false], '상관없는 마운트');
+  assert.deepEqual(판(물림('/root/.npm/_cacache')), [true, false], '캐시 자체');
+  assert.deepEqual(판(물림('/root/.cache/pip/sub')), [false, true], '캐시 아래');
+  assert.deepEqual(판(물림('/root/.cache/')), [false, true], '캐시 조상');
+  assert.deepEqual(판(물림('/root')), [true, true], '/root');
+  assert.deepEqual(판(물림('!/')), [true, true], '루트 전체');
+  assert.deepEqual(판(물림('/root/.npm-other')), [false, false], '이름 앞부분만 같다');
+  assert.deepEqual(판((w) => { fs.symlinkSync(path.join(w.d, 'root/.cache'), path.join(w.d, 'cache-link'), 'junction'); 물림('/cache-link')(w); }), [false, true], '고리를 거친 원본');
+  assert.deepEqual(판((w) => w.둠('docker-fail')), [true, true], '확인하지 못하면 건너뛴다');
+  assert.deepEqual(판((w) => { fs.renameSync(path.join(w.d, 'root'), path.join(w.d, 'root-real')); fs.symlinkSync(path.join(w.d, 'root-real'), path.join(w.d, 'root'), 'junction'); }), [true, true], '/root가 고리');
+});
+
+test('GA1: 릴리스가 별도 /opt 파티션에 있어도 바인드 마운트된 원본을 알아보고, 다른 파일시스템의 같은 경로는 헷갈리지 않는다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const 판 = (줄들) => { const w = 정리판(t); for (let i = 0; i < 9; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1); w.둠('proc/self/mountinfo', `${줄들(w).join('\n')}\n`); w.돌림(); return w.남은(릴리스).filter((x) => x > 'r4'); };
+  const 뿌리 = '22 1 8:1 / / rw - ext4 /dev/sda1 rw', 파티션 = (w, root = '/') => `30 22 8:2 ${root} ${w.R}/opt rw shared:2 - ext4 /dev/sdb1 rw`;
+  const 물림 = (dev, src) => `40 22 ${dev} ${src} /srv/review rw shared:3 - ext4 /dev/x rw`;
+  assert.deepEqual(판((w) => [뿌리, 파티션(w)]), []);
+  assert.deepEqual(판((w) => [뿌리, 파티션(w), 물림('8:2', '/synk/releases/r7')]), ['r7']);
+  assert.deepEqual(판((w) => [물림('8:2', '/synk/releases/r7/sub'), 파티션(w), 뿌리]), ['r7'], '아래 폴더 · 줄 순서');
+  assert.deepEqual(판((w) => [뿌리, 파티션(w, '/@opt'), 물림('8:2', '/@opt/synk/releases/r7')]), ['r7'], '마운트 루트가 / 가 아닌 파티션');
+  assert.deepEqual(판((w) => [뿌리, 파티션(w), 물림('8:1', '/synk/releases/r7'), 물림('8:2', '/synk/releases/r7x')]), [], '장치가 다르거나 이름 앞부분만 같다');
+  assert.deepEqual(판((w) => [파티션(w).replace('/opt rw', '/other rw')]), ['r5', 'r6', 'r7', 'r8'], '속한 마운트를 못 찾으면 지우지 않는다');
+});
+
+test('GA2: current 고리를 물린 컨테이너가 있으면(멈춘 것도) 릴리스 정리를 건너뛰고, 작업 폴더는 정리한다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  for (const [src, running, 남음] of [['/opt/synk/current', true, 7], ['/opt/synk/current/', false, 7], ['/opt/synk/current/app', true, 7], ['/opt/synk/current-notes', true, 5]]) {
+    const w = 정리판(t);
+    for (let i = 0; i < 7; i += 1) w.폴더(`${릴리스}/r${i}`, i + 1);
+    for (let i = 0; i < 12; i += 1) w.폴더(`${작업방}/j${i}`, i + 1);
+    fs.symlinkSync(path.join(w.d, 릴리스, 'r0'), path.join(w.d, 'opt/synk/current'), 'junction');
+    w.컨테이너('app', { image: 'app:1', running, mounts: [['/app', src]] });
+    w.돌림();
+    assert.deepEqual([w.남은(릴리스).length, w.남은(작업방).length], [남음, 10], src);
+  }
+});
+
+test('12-10 r3 GA3: Docker CLI가 없으면 컨테이너를 확인할 수 없으므로 npm · pip 캐시를 지우지 않는다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const w = 정리판(t);
+  for (const x of ['npm/_cacache', 'cache/pip']) w.폴더(`root/.${x}`, 1);
+  // 실제 PATH의 docker까지 감추려고 command -v docker만 실패시킨다
+  const 감춤 = 'command() { if [ "$1" = -v ] && [ "$2" = docker ]; then return 1; fi; builtin command "$@"; }\n';
+  w.돌림((s) => s.replace(/^(#!.*\n)/, (첫줄) => 첫줄 + 감춤));
+  assert.deepEqual(['root/.npm/_cacache', 'root/.cache/pip'].map((x) => fs.existsSync(path.join(w.d, x, 'sub/f.txt'))), [true, true]);
+  assert.match(w.부른(), /docker를 찾지 못해 캐시 정리를 건너뜀/);
+  // 모의 docker가 PATH에 있으면 평소대로 지운다
+  const 평소 = 정리판(t);
+  assert.ok(fs.existsSync(path.join(평소.d, 'bin/docker')));
+  for (const x of ['npm/_cacache', 'cache/pip']) 평소.폴더(`root/.${x}`, 1);
+  평소.돌림();
+  assert.deepEqual(['root/.npm/_cacache', 'root/.cache/pip'].map((x) => fs.existsSync(path.join(평소.d, x, 'sub/f.txt'))), [false, false]);
+});
+
+test('GA3: npm · pip 캐시가 마운트 지점 · 바인드 원본 · 고리면 지우지 않는다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const 뿌리 = '22 1 8:1 / / rw - ext4 /dev/sda1 rw';
+  const 판 = (준비 = () => {}) => { const w = 정리판(t); for (const x of ['npm/_cacache', 'cache/pip']) w.폴더(`root/.${x}`, 1); 준비(w); w.돌림(); return ['root/.npm/_cacache', 'root/.cache/pip'].map((x) => fs.existsSync(path.join(w.d, x, 'sub/f.txt'))); };
+  assert.deepEqual(판(), [false, false]);
+  assert.deepEqual(판((w) => w.둠('proc/self/mountinfo', `${뿌리}\n40 22 8:3 /npm ${w.R}/root/.npm/_cacache rw - ext4 /dev/sdc1 rw\n`)), [true, false]);
+  assert.deepEqual(판((w) => w.둠('proc/self/mountinfo', `${뿌리}\n40 22 8:1 ${w.R}/root/.cache/pip /srv/pip rw - ext4 /dev/sda1 rw\n`)), [false, true]);
+  assert.deepEqual(판((w) => { const p = path.join(w.d, 'root/.cache/pip'); fs.renameSync(p, path.join(w.d, 'pip-real')); fs.symlinkSync(path.join(w.d, 'pip-real'), p, 'junction'); }), [false, true]);
+});
+
+test('디스크 정리: 설치 잠금을 쥐지 않고, 설치는 도는 정리를 먼저 멈춘다(GA6)', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const g = 정리글();
+  assert.match(g, /exec 9>\/run\/synk-auto-disk-gc\.lock/);
+  assert.deepEqual(g.match(/^.*synk-auto-install\.lock.*$/gm).map((x) => x.trim()), ['! ( exec 8>/run/synk-auto-install.lock && flock -n 8 ) 2>/dev/null'], '설치 잠금은 하위 셸에서 묻기만 한다');
+  assert.match(셸함수('deploy_all'), /verify_remote_commit "\$commit" "\$ignore"\n  stop_disk_gc\n  pause_install\n/);
+  assert.match(준비글(), /^  deploy\)\s+install_lock; deploy_all/m, '설치 잠금을 쥔 뒤에 멈춘다');
+  const d = tmp(t, 'stop-gc');
+  const 해 = (잠금) => 셸(d, `systemctl() { echo "systemctl $*"; return 5; }\nflock() { echo "flock $*"; return ${잠금}; }\n${셸함수('stop_disk_gc').replace('/run/', `${길(d)}/`)}\nstop_disk_gc\necho DONE`);
+  assert.equal(해(0).stdout, 'systemctl stop synk-disk-gc.service\nflock -w 30 8\nDONE\n', '단위가 아직 없어도 잇는다');
+  const 막 = 해(1);
+  assert.equal(막.status, 1);
+  assert.match(막.stderr, /DISK_GC_RUNNING/);
+});
+
+test('디스크 정리: git gc는 크거나 pack이 많고, 도는 단위 · 작업 사본 · 리포 잠금이 모두 없을 때만 돈다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  assert.match(정리글(), /\[ "\$kb" -gt 2097152 \] \|\| \[ "\$packs" -gt 30 \] \|\| return 0/);
+  const w = 정리판(t), repo = path.join(w.d, 'srv/synk-auto/repo'), 잠금 = path.join(w.d, 'srv/synk-auto/state/repo.lock');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q');
+  git(repo, 'config', 'gc.auto', '0');
+  git(repo, 'config', 'maintenance.auto', 'false');
+  for (let i = 0; i < 3; i += 1) { write(path.join(repo, 'a.txt'), `${i}\n`); git(repo, 'add', '.'); git(repo, 'commit', '-q', '-m', `c${i}`); git(repo, 'repack', '-q'); }
+  const 수 = () => fs.readdirSync(path.join(repo, '.git/objects/pack')).filter((x) => x.endsWith('.pack')).length;
+  const 낮춤 = (s) => s.replace('-gt 30', '-gt 1');
+  assert.equal(수(), 3);
+  w.돌림();
+  assert.equal(수(), 3, '문턱 아래면 그대로');
+  const 막음 = [['auto-units', 'synk-auto-sns-comment.service loaded activating start x\n'], ['srv/synk-auto/work/job-1', 'x'], ['srv/synk-auto/state/repo.lock', '{"pid":1}'], ['systemctl-fail', ''], ['install-locked', ''], ['etc/synk-auto/off.install', '']];
+  for (const [f, v] of 막음) {
+    write(path.join(w.d, f), v);
+    w.돌림(낮춤);
+    assert.equal(수(), 3, f);
+    if (f.endsWith('repo.lock')) assert.equal(읽(잠금), '{"pid":1}', '남의 잠금은 지우지 않는다');
+    fs.rmSync(path.join(w.d, f));
+  }
+  w.돌림(낮춤);
+  assert.equal(수(), 1, w.부른());
+  assert.deepEqual(w.남은('srv/synk-auto/state'), [], '잠금과 임시 파일을 치운다');
+  assert.equal(git(repo, 'fsck', '--no-progress'), '');
+  // 설치 끝(init_repo)의 정리: 멈춰 있고 작업 사본이 없을 때만
+  assert.match(셸함수('init_repo'), /check_commit "\$commit" "\$ignore" "\$\{G\[@\]\}"\n  gc_repo_if_big "\$repo" "\$\{G\[@\]\}"\n[\s\S]*chmod -R g-w,g\+rX,o-rwx "\$repo"/);
+  const 함수 = 셸함수('gc_repo_if_big');
+  assert.match(함수, /-gt 2097152 \] \|\| \[ "\$packs" -gt 20 \]/);
+  const 설치 = (끝 = 0) => 셸(w.d, `ETC='${길(w.d)}'\nROOT='${길(w.d)}/srv/synk-auto'\nG() { echo "git $*"; return ${끝}; }\n${함수.replace('-gt 20 ]', '-gt 0 ]')}\ngc_repo_if_big '${길(repo)}' G\necho DONE`).stdout;
+  assert.doesNotMatch(설치(), /^git /m, '멈춘 설치가 아니면 돌지 않는다');
+  write(path.join(w.d, 'off.install'), '');
+  assert.match(설치(), /git reflog expire --expire=now --all\ngit gc --prune=now -q\nDONE/);
+  assert.match(설치(1), /주의: 리포 정리가 실패했다[^\n]*\nDONE/, '정리가 실패해도 설치는 잇는다');
+  write(path.join(w.d, 'srv/synk-auto/work/job-1'), 'x');
+  assert.doesNotMatch(설치(), /^git /m);
+});
 
 test('손글씨이름 후보 받기(12-09 다국어): lang 검증 · 언어별 장부로 나눠 합치기 · 원격 반영이력 멱등 · 장부 없으면 미룸', async (t) => {
   const { 이름내보내기검증, 설정, 받기 } = 받기모듈();

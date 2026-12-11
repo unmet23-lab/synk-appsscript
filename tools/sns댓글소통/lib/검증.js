@@ -68,14 +68,26 @@ const 전화가림 = (m) => {
   return m;
 };
 
-/** 전화번호 · 이메일 · 주민번호 · 여권번호를 가린다(LLM 호출 전 · 텔레그램 전 모두). */
+// 몽골 8자리 번호(99112233 · 9911-2233 · 99 11 22 33, GA14). 유효한 YYYYMMDD 날짜와 「2020-2024」 같은 연도 구간은 남긴다
+const MN_PHONE_RE = /(?<![\d.,/-])(?:\d{8}|\d{4}[ .-]\d{4}|\d{2}[ .-]\d{2}[ .-]\d{2}[ .-]\d{2})(?!\d|[.,/-]\d)/g;
+const 연도 = (x) => /^(?:19|20)\d{2}$/.test(x);
+const 몽골번호가림 = (m) => {
+  const d = m.replace(/\D/g, '');
+  const [y, mo, da] = [d.slice(0, 4), +d.slice(4, 6), +d.slice(6)];
+  const 날짜 = new Date(Date.UTC(+y, mo - 1, da));
+  if (연도(y) && 날짜.getUTCMonth() === mo - 1 && 날짜.getUTCDate() === da) return m;
+  if (/^\d{4}\D\d{4}$/.test(m) && 연도(y) && 연도(d.slice(4))) return m;
+  return PII_MASK;
+};
+
+/** 전화번호(몽골 8자리 포함) · 이메일 · 주민번호 · 여권번호를 가린다(LLM 호출 전 · 텔레그램 전 모두). */
 function maskPii(text) {
   let s = 전각정규(text);
   s = s.replace(EMAIL_RE, PII_MASK).replace(RRN_RE, PII_MASK).replace(PASSPORT_RE, PII_MASK);
   // 날짜는 자리표로 감싸 두고 전화번호만 가린 뒤 되돌린다(「연락 010-0000-0000 2026-12-07」, GB1)
   const 날짜들 = [];
   s = s.replace(DATE_RE, (m) => (날짜들.length < 0xE00 ? (날짜들.push(m), 자리표(날짜들.length - 1)) : m));
-  s = s.replace(PHONE_CANDIDATE_RE, 전화가림);
+  s = s.replace(PHONE_CANDIDATE_RE, 전화가림).replace(MN_PHONE_RE, 몽골번호가림);
   return s.replace(자리표_RE, (m, c) => 날짜들[c.charCodeAt(0) - 0xE100] ?? m);
 }
 // 전각 숫자만 반각으로 바뀐 것은 개인정보가 아니다 — 같은 정규화를 거친 원문과 비교한다
@@ -1190,13 +1202,16 @@ function 더높은위험(cat, hard) {
  */
 // 확정 이름 문구에서 이름 바로 앞에 문장부호 없이 붙는 머리말(이름답글.js 다국어이름문구 · 실행.js 몽골이름문구)
 const 확정문구머리 = /^(?:viết sang hangul là|ハングルだと|hangulda|em hangul se escreve|in hangul it's|солонгос үсгээр бол|энэ нэрийг хангылаар бичвэл)\s+/u;
-/** GE4: 이름 짧은 댓글 예외의 근거 — 답글이 무LLM 이름 안내 지문(몽골어 안내 문구 · 다섯 언어 확정 문구)이거나, 원댓글이 그 언어 이름 변환기를 통과하고 답글이 그 한글 표기를 담는다 */
-function 이름안내근거있음(답글, 원댓글, 이름언어) {
+/** 원댓글이 그 언어 이름 하나로 확정 변환되면 그 결과, 아니면 null */
+function 이름변환(원댓글, 이름언어) {
   // 순환 require를 피해 호출 때 읽는다
   const 다국어이름 = require('../../lib/다국어이름한글.js');
-  let 변환 = null;
-  try { 변환 = 다국어이름.변환하기(원댓글, { 언어: 이름언어, 이름게시물: true }); } catch { 변환 = null; }
-  if (!변환?.허용) return false;
+  try { const r = 다국어이름.변환하기(원댓글, { 언어: 이름언어, 이름게시물: true }); return r?.허용 ? r : null; } catch { return null; }
+}
+/** GE4: 이름 짧은 댓글 예외의 근거 — 답글이 무LLM 이름 안내 지문(몽골어 안내 문구 · 다섯 언어 확정 문구)이거나, 원댓글이 그 언어 이름 변환기를 통과하고 답글이 그 한글 표기를 담는다 */
+function 이름안내근거있음(답글, 원댓글, 이름언어) {
+  const 변환 = 이름변환(원댓글, 이름언어);
+  if (!변환) return false;
   // GF4 · r3 A9 · GA19: 원댓글이 이름 변환기를 통과하고, 답글의 「A → B」마다 A가 그 이름(원래이름 · 이름)이고 B의 「/」 조각이 모두 그 한글 후보여야 한다
   // (원댓글 Linh에 「Mai → 린」 · An에 「Anna → 안나」 · Ana에 「Ana → 아나스타샤」 차단)
   const 열쇠 = (x) => String(x ?? '').normalize('NFC').toLowerCase().replace(/[’`´ʻʼ‘]/g, "'");
@@ -1205,10 +1220,26 @@ function 이름안내근거있음(답글, 원댓글, 이름언어) {
   // r5 GA7: 왼쪽은 줄 시작 · 문장부호 · 이모지 뒤 덩어리 전체(확정 문구 머리만 뺀다)가 이름이어야 하고(Mai Linh → 린 차단), 오른쪽에 「/ Lynn」이 이어지면 안 된다
   // r6 GA5: 한글 바로 뒤에 글자 · 숫자가 붙거나(린Lynn), 한글로 이어지지 않는 화살표(Mai → Lynn)가 하나라도 있으면 안 된다
   const 화살표수 = (String(답글).match(/→/g) || []).length;
+  // GA9: 화살표 없는 대화체 답글은 그 한글 표기가 온전한 낱말로 들어 있어야 한다(Bat에 「바트볼드」는 남의 이름)
+  // GA15: 답글 속 한글 낱말이 모두 그 후보여야 한다(「투멘나스트 эсвэл 홍고르줄」 차단). 「세-르-치-마」처럼 음절을 나눈 표기는 붙여 본다
+  if (화살표수 === 0) {
+    const 낱말들 = (String(답글).normalize('NFC').match(/[가-힣]+(?:-[가-힣]+)*/g) || []).map((w) => w.replace(/-/g, '').replace(/(?:님|씨)$/, ''));
+    return 낱말들.length > 0 && 낱말들.every((w) => 후보.has(w));
+  }
   const 화살표 = [...String(답글).replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, ',').matchAll(/([^\n.,!?:;，。！？、：；()"“”→]*)→\s*([가-힣]+(?:\s*\/\s*[가-힣]+)*)(\s*\/|[\p{L}\p{N}])?/gu)];
   const 왼쪽 = (x) => 열쇠(x).trim().replace(확정문구머리, '').replace(/^[^\p{L}]+/u, '');
   return 화살표수 > 0 && 화살표.length === 화살표수 && 화살표.every((m) => !m[3] && 이름들.has(왼쪽(m[1])) && m[2].split('/').every((h) => 후보.has(h.trim())));
 }
+
+// 숫자 키캡 이모지(1️⃣ · #️⃣)는 숫자가 아니라 그림이다. 단, 4개 이상이면(9️⃣9️⃣1️⃣1️⃣… · #️⃣#️⃣#️⃣#️⃣) 번호를 그림으로 적은 것일 수 있다
+const 키캡_RE = /[0-9#*]\uFE0E?\uFE0F?\u20E3/gu;
+/** 키캡이 4개 이상이거나(글자가 섞여도 — 「Bat 9️⃣9️⃣1️⃣1️⃣」, 12-10 r2 GA7) 글자 없이 숫자가 있는 댓글(「99112233」 · 「👏 99112233」) — 전화번호일 수 있어 답글도 삭제도 사람이 정한다(GA7 · GA16) */
+function 글자없는번호인가(text) {
+  const s = String(text ?? '');
+  return (s.match(키캡_RE) || []).length >= 4 || (!/\p{L}/u.test(s) && /\p{N}/u.test(s.replace(키캡_RE, '')));
+}
+/** 4자리 이상 이어진 숫자가 있나 — 몽골 8자리 번호(99112233). 나눠 적은 번호(99-11-22-33 · 키캡)도 이어 붙여 본다. 「14 yu」는 아니다(GA8) */
+const 긴숫자있음 = (text) => /\d{4,}/.test(전각정규(text).replace(/[\uFE0E\uFE0F\u20E3]/g, '').replace(/(?<=\d)[ .()-]+(?=\d)/g, ''));
 
 function validateReplyOutput(output, ctx = {}) {
   if (!output || typeof output !== 'object' || Array.isArray(output)) return { action: 'hold', reason: 'invalid_output' };
@@ -1230,6 +1261,11 @@ function validateReplyOutput(output, ctx = {}) {
     const hardRaw = detectHardEscalation(ctx.comment?.text);
     if (hasCat || hardKo) return 사람판단(hardKo && !hasCat ? `translated_${hardKo.reason}` : 'model_spam_flagged');
     if (hardRaw) return { action: 'escalate', reason: hardRaw.reason, category: hardRaw.category, urgent: hardRaw.urgent };
+    // 언어 코드가 문자열이 아니거나 번역기의 비문자열 표식이면 판정을 믿을 수 없다 — 지우지 않는다(12-10 r2 GA8)
+    if ((output.detectedLanguage !== undefined && typeof output.detectedLanguage !== 'string') || (ctx.commentLanguage !== undefined && typeof ctx.commentLanguage !== 'string')
+      || output.detectedLanguage === '__invalid__' || ctx.commentLanguage === '__invalid__') return { action: 'hold', reason: 'unverified_comment_language' };
+    // 글자 없이 숫자만 있는 댓글은 스팸이라고 볼 근거가 없다 — 지우지 않고 사람이 본다(GA7 · GA16)
+    if (글자없는번호인가(ctx.comment?.text)) return { action: 'hold', reason: 'unverified_comment_language' };
     // 글자 없는 댓글(이모지 · 문장부호만)과 우리 주소 · 허용 주소만 단 댓글은 모델이 확신해도 절대 지우지 않는다(GB3)
     const 원문 = ctx.comment?.text;
     const 허용목록 = [...(ctx.allowedLinks || []), ...(ctx.persona?.allowedLinks || [])];
@@ -1261,14 +1297,19 @@ function validateReplyOutput(output, ctx = {}) {
   const persona = ctx.persona;
   if (!persona?.autoEnabled || !allowedKeys.has(languageKey(persona?.language))) return { action: 'hold', reason: 'unverified_language', replyText };
   // 원댓글이 자동 허용 22개 언어 밖(아랍어 · 프랑스어 · 독일어 …)이거나 10개 문자체계 밖 글이면 모델이 한국어 · 영어로 답했어도 자동 게시하지 않는다(GB6)
-  // 언어 코드가 문자열이 아니면({"code":"fr"} 등) 확인할 수 없다 — 빈 값으로 흘려보내지 않고 fail-closed(GA2)
-  if ((output.detectedLanguage != null && typeof output.detectedLanguage !== 'string') || (ctx.commentLanguage != null && typeof ctx.commentLanguage !== 'string')) {
+  // 언어 코드가 문자열이 아니면({"code":"fr"} · null 등) 확인할 수 없다 — 빈 값으로 흘려보내지 않고 fail-closed(GA2 · GA15). 칸이 아예 없을 때만 「판정 없음」이다
+  if ((output.detectedLanguage !== undefined && typeof output.detectedLanguage !== 'string') || (ctx.commentLanguage !== undefined && typeof ctx.commentLanguage !== 'string')) {
     return { action: 'hold', reason: 'unverified_comment_language', replyText };
   }
   const commentLangs = [output.detectedLanguage, ctx.commentLanguage].filter((x) => x && String(x).trim());
+  // 번역기가 비문자열 언어 코드를 돌려준 표식 — 아래 이름 · 이모지 예외보다 먼저 막는다(12-10 GA8)
+  if (commentLangs.includes('__invalid__')) return { action: 'hold', reason: 'unverified_comment_language', replyText };
+  // 글자 없이 숫자만 있거나 이모지와 숫자만 섞인 댓글(「99112233」 · 「👏 99112233」)은 전화번호일 수 있다 —
+  // 모델 · 번역기가 mn · ko 같은 허용 언어를 줘도 언어를 판정할 근거가 없으니 무조건 보류한다(12-10 GA12)
+  if (글자없는번호인가(ctx.comment?.text)) return { action: 'hold', reason: 'unverified_comment_language', replyText };
   // lab-mn 이름 릴스: 라틴 몽골어 · 한글로 적은 짧은 이름(「Hongorzul」)을 번역기 · 모델이 und · 빈 값 · 다른 라틴 언어로 오판해도,
-  // 몽골어 답글이 품질 검사를 통과하면 언어 미확인으로 떨어뜨리지 않는다(12-08). 데바나가리 · 태국 · 아랍 등 'other' 문자는 그대로 hold.
-  // GB6 · GC12 — 이 예외는 이름 요청 게시물(ctx.isNamePost)의 단일 고유명사형 짧은 댓글(40자 이하, 물음표 없는 1어절: Hongorzul · Nandin-Erdene ❤️)에만 쓴다. 독립 번역과 모델이 둘 다 같은
+  // 몽골어 답글이 품질 검사를 통과하면 언어 미확인으로 떨어뜨리지 않는다(12-08). 예외는 라틴 · 키릴 · 한글 이름뿐이고, 데바나가리 · 태국 · 아랍 등 나머지 문자는 그대로 hold.
+  // GB6 · GC12 — 이 예외는 이름 요청 게시물(ctx.isNamePost)의 단일 고유명사형 짧은 댓글(40자 이하, 물음표 없는 1~3어절: Hongorzul · Nandin-Erdene ❤️ · Guijiin serchmaa)에만 쓴다. 독립 번역과 모델이 둘 다 같은
   // 비허용 문장 언어(fr · de · ru …)로 본 댓글(「Comment avez-vous fait ça ?」)은 이름이 아니라 그 언어 문장이므로 예외가 아니다.
   const 댓글문자 = guessLanguage(ctx.comment?.text);
   const 원문 = String(ctx.comment?.text ?? '');
@@ -1278,19 +1319,42 @@ function validateReplyOutput(output, ctx = {}) {
   // (고정 목록 대신 allowed와 직접 비교 — 목록에 없던 af 「Dankie!」도 막는다). und · 불일치는 이름 예외를 그대로 둔다.
   const 모델언어 = languageKey(output.detectedLanguage), 번역언어 = languageKey(ctx.commentLanguage);
   const 같은비허용문장언어 = Boolean(모델언어) && !['und', 'unknown'].includes(모델언어) && 모델언어 === 번역언어 && !commentLanguageAllowed(모델언어, allowed);
-  // 12-09 — 이름 답글 페르소나 6개(lab-mn · lab-vn · lab-jp · lab-uz · lab-br · lab-us)로 넓힌다. 각 페르소나는 자기 language로 쓴 답글만 이 예외를 탄다.
+  // 2~3어절은 문장일 수 있다 — 번역기와 모델 가운데 한쪽은 허용 언어(mn 등)를 밝혀야 이름으로 본다
+  // (「Wie gehts」 de/und · 「Merci beaucoup」 und/und는 hold, 「Bolor Tungalag Enkhzaya」 fr/mn은 통과 — 12-10 GA3 · GA9 · GA10)
+  const 허용언어감지 = commentLangs.some((x) => commentLanguageAllowed(x, allowed));
+  // 다수 문자만 보지 않고 글자 하나하나를 본다 — 「Guijiin شكرا」처럼 다른 문자가 한 자라도 섞이면 이름으로 보지 않는다(12-10 GA10)
+  // 글자가 하나도 없는 문장부호 · 이모지도 이름이 아니다
+  const 이름문자만 = /\p{L}/u.test(원댓글) && !/(?![\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Hangul}])\p{L}/u.test(원댓글);
+  // 12-09 — 이름 답글 페르소나 6개(lab-mn · lab-vn · lab-jp · lab-uz · lab-br · lab-us). 각 페르소나는 자기 language로 쓴 답글만 이 예외를 탄다.
   const 이름언어 = 이름답글페르소나언어[persona?.id];
-  const 이름짧은댓글 = Boolean(이름언어) && languageKey(persona?.language) === languageKey(이름언어) && ctx.isNamePost === true && 댓글문자 && 댓글문자 !== 'other' && 글자수(원댓글) <= 40 && 어절수 === 1 && !/[?？]/.test(원댓글) && !같은비허용문장언어
-    && languageKey(output.replyLanguage || persona?.language) === languageKey(이름언어)
-    // GD4 · GE4: 답글이 실제 이름 안내 꼴(「이름 → 한글」)이면서, 무LLM 이름 안내 지문(다국어 확정 문구)이거나 원댓글 자체가
-    // 그 페르소나 언어의 이름 변환기를 통과하고 답글이 그 한글 표기를 담을 때만 — 「Merci!」에 단 「Merci → 감사합니다」 같은 일반 낱말 번역은 못 탄다
-    && /\S+\s*→\s*[가-힣]/.test(String(output.replyText ?? '')) && 이름안내근거있음(String(output.replyText ?? ''), 원댓글, 이름언어)
-    && checkReplyQuality(output.replyText, { ...ctx, replyLanguage: 이름언어 }).ok;
+  const 이름페르소나 = Boolean(이름언어) && languageKey(persona?.language) === languageKey(이름언어) && ctx.isNamePost === true && 글자수(원댓글) <= 40 && !긴숫자있음(원댓글) && !/[?？]/.test(원댓글) && !같은비허용문장언어
+    && languageKey(output.replyLanguage || persona?.language) === languageKey(이름언어);
+  // lab-mn: 라틴 · 키릴 · 한글 1~3어절 이름에 화살표 없는 대화체 몽골어 이름 답글도 허용한다(12-10 GA3 · GA9 · GA10)
+  // 단, 답글에 「→」가 있거나 원댓글이 이름 하나로 확정 변환되면 답글의 한글은 그 이름의 표기여야 한다
+  // (GF4 · GA9 — Tvmennast에 「Хонгорзул → 홍고르줄」도, 화살표를 뺀 「Хонгорзул 홍고르줄」도 차단)
+  const 답글글 = String(output.replyText ?? '');
+  const 몽골이름짧은댓글 = 이름페르소나 && persona?.id === 'lab-mn' && 이름문자만 && 어절수 >= 1 && 어절수 <= 3 && (어절수 === 1 || 허용언어감지)
+    && ((!답글글.includes('→') && !/[가-힣]/.test(답글글)) || 이름안내근거있음(답글글, 원댓글, 이름언어));
+  // 해외 5개국: 각 언어 고유 문자(가나 · 한자 · 베트남 라틴 확장)를 막지 않도록 'other'만 막고, 1어절 이름만 받는다.
+  // GD4 · GE4: 답글이 실제 이름 안내 꼴(「이름 → 한글」)이면서, 무LLM 이름 안내 지문(다국어 확정 문구)이거나 원댓글 자체가
+  // 그 페르소나 언어의 이름 변환기를 통과하고 답글이 그 한글 표기를 담을 때만 — 「Merci!」에 단 「Merci → 감사합니다」 같은 일반 낱말 번역은 못 탄다
+  const 해외이름짧은댓글 = 이름페르소나 && persona?.id !== 'lab-mn' && 댓글문자 && 댓글문자 !== 'other' && 어절수 === 1
+    && /\S+\s*→\s*[가-힣]/.test(답글글) && 이름안내근거있음(답글글, 원댓글, 이름언어);
+  const 이름짧은댓글 = (몽골이름짧은댓글 || 해외이름짧은댓글) && checkReplyQuality(output.replyText, { ...ctx, replyLanguage: 이름언어 }).ok;
   // 한글 밖 글자가 있는 댓글인데 번역기와 답글 모델이 둘 다 언어 코드를 비웠으면 언어를 확인할 수 없다 — fail-closed
   if (!이름짧은댓글 && commentLangs.length === 0 && /\p{L}/u.test(원문) && hasNonHangulLetters(원문)) return { action: 'hold', reason: 'unverified_comment_language', replyText };
-  if (!이름짧은댓글 && (commentLangs.some((x) => !commentLanguageAllowed(x, allowed)) || 댓글문자 === 'other')) {
+  // 글자가 하나도 없는 이모지 댓글(👏 · 😍😍😍)은 판정할 언어가 없다 — 모델이 und · emoji · zxx 등 무엇을 돌려줘도 언어 미확인으로 막지 않는다(12-10).
+  // 숫자만 있거나 섞인 댓글(「99112233」)은 위에서 이미 보류했다(12-10 GA7 · GA12). 국기(🇲🇳)와 숫자 키캡(1️⃣)도 이모지로 본다(12-10 GA2).
+  const 글자없는댓글 = 원댓글 !== '' && !/\p{L}/u.test(원문) && /(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3)/u.test(원문) && 댓글문자 !== 'other' && !commentLangs.includes('__invalid__');
+  if (!이름짧은댓글 && !글자없는댓글 && (commentLangs.some((x) => !commentLanguageAllowed(x, allowed)) || 댓글문자 === 'other')) {
     return { action: 'hold', reason: 'unverified_comment_language', replyText };
   }
+  // lab-mn 이름 게시물: 원댓글이 확정 이름(Tvmennast)인데 답글의 「→」 · 한글이 그 이름의 표기가 아니면 허용 언어(mn/mn)여도 게시하지 않는다(12-10 r3 GA8 · GA17)
+  if (이름페르소나 && persona?.id === 'lab-mn' && (답글글.includes('→') || /[가-힣]/.test(답글글)) && 이름변환(원댓글, 이름언어) && !이름안내근거있음(답글글, 원댓글, 이름언어)) {
+    return { action: 'hold', reason: 'name_transliteration_mismatch', replyText };
+  }
+  // 원댓글에 전화번호가 있으면(가린 뒤 넘어온 것 포함) 허용 언어여도 자동 답글하지 않고 초안으로만 둔다(12-10 r2 GA14)
+  if (hasPii(원문) || 원문.includes(PII_MASK)) return { action: 'hold', reason: 'pii_in_comment', replyText };
   const lang = output.replyLanguage || persona?.language;
   if (lang && !allowedKeys.has(languageKey(lang))) return { action: 'hold', reason: 'unverified_language', replyText };
   // 답글 언어는 이 페르소나가 쓰는 언어여야 한다(yuhobuilds에 es, lab-mx에 pt-BR 금지, CB5)
