@@ -218,6 +218,25 @@ function parentMismatch(reply, stat) {
   if (devKey(reply.parentDev) === '' || devKey(reply.parentDev) !== devKey(wantDev)) return true;
   return stat.parentIno !== undefined && devKey(reply.parentIno) !== devKey(stat.parentIno);
 }
+/* 안내 행의 바깥 번호(16자 소문자 16진수). 화면은 경로 대신 이 번호로만 안내를 닫는다(IPC로 경로를 받지 않는다).
+   - 경로 문자열: 정규화한 경로(win32는 대소문자 무시)의 SHA-256 앞 16자(옛 호환).
+   - 안내 행(객체): 원장에 실린 noticeId가 온전하면 그것, 없으면 경로와 그 행의 인스턴스 칸(created · completed · lockMayRemain · dev · ino · at)을 합친 SHA-256 앞 16자.
+     같은 경로에 새 파일의 안내가 들어오면 번호가 달라져, 옛 화면이 옛 번호로 닫아도 새 안내는 지워지지 않는다 */
+const NOTICE_ID = /^[a-f0-9]{16}$/;
+const noticeKeyOf = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+function noticeIdOf(target) {
+  if (typeof target === 'string') return sha256('shortform-notice:' + noticeKeyOf(target)).slice(0, 16);
+  if (!isObj(target) || typeof target.path !== 'string') return '';
+  if (typeof target.noticeId === 'string' && NOTICE_ID.test(target.noticeId)) return target.noticeId;
+  const st = isObj(target.stat) ? target.stat : {};
+  const parts = [noticeKeyOf(target.path), target.created === true, target.completed === true, target.lockMayRemain === true,
+    st.dev == null ? null : String(st.dev), st.ino == null ? null : String(st.ino), Number.isFinite(target.at) ? target.at : null];
+  return sha256('shortform-notice-row:' + JSON.stringify(parts)).slice(0, 16);
+}
+/* 새 안내 행의 번호: 무작위 16자 소문자 16진수(avoid와 같으면 다시 뽑는다) */
+function freshNoticeId(avoid = null) {
+  for (;;) { const id = crypto.randomBytes(8).toString('hex'); if (id !== avoid) return id; }
+}
 /**
  * 크래시 · 실패로 남았을 수 있는 macOS 불변 플래그를 (dev, ino)와 잠근 직후 ctime이 모두 같은 고객 파일에서만 풀고, 「확정 끝」인지 판정한다.
  * 사용자가 Finder에서 다시 건 잠금(ctime이 바뀜)은 풀지 않는다(IDENTITY_MISMATCH).
@@ -253,7 +272,7 @@ function lockTargetsOf(j) {
 }
 
 function createShortformStore({userData, getAuthState = null, io = fsp, syncIo = null, now = Date.now, appRoot = null, repoRoot = null,
-  limits = {}, hooks = {}, managedDigests = null, clearImmutable: defaultClearImmutable = null} = {}) {
+  limits = {}, hooks = {}, managedDigests = null, clearImmutable: defaultClearImmutable = null, isImmutable: defaultIsImmutable = null} = {}) {
   if (typeof userData !== 'string' || !path.isAbsolute(userData)) throw new TypeError('userData must be absolute');
   const login = getAuthState ? createLogin(getAuthState) : null;
   const line = createLine();
@@ -471,7 +490,8 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     out.orphanFiles = cleanOrphanFiles(out.orphanFiles);
     out.requests = out.requests.filter(r => isObj(r) && typeof r.key === 'string').slice(-100);
     // 보존 후보는 개수로 잘라 버리지 않는다(지우기 · 안내 확인 경로에서만 줄어든다)
-    out.unfinishedExportNotices = out.unfinishedExportNotices.filter(n => isObj(n) && typeof n.path === 'string' && path.isAbsolute(n.path));
+    out.unfinishedExportNotices = out.unfinishedExportNotices.filter(n => isObj(n) && typeof n.path === 'string' && path.isAbsolute(n.path))
+      .map(n => (n.noticeId === undefined || (typeof n.noticeId === 'string' && NOTICE_ID.test(n.noticeId)) ? n : (({noticeId, ...rest}) => rest)(n)));
     if (v.pendingUnlocks !== undefined && !Array.isArray(v.pendingUnlocks)) throw fail('BROKEN');
     const pending = cleanPendingUnlocks(v.pendingUnlocks);
     if (pending.length) out.pendingUnlocks = pending;
@@ -519,7 +539,7 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   const requestGet = (index, key) => index.requests.find(r => r.key === key) || null;
   const REQUEST_MAX = 16 * 1024;
   const REQUEST_CORE = ['ok', 'code', 'runId', 'assetId', 'version', 'aiCopyAdopted', 'kind', 'sourceHadC2pa', 'cancelledRuns', 'preserved', 'manualToggleState',
-    'c2paAiLabelCompliant', 'exportPath', 'manifestPath', 'draftPath'];
+    'c2paAiLabelCompliant', 'exportPath', 'manifestPath', 'draftPath', 'dismissed', 'reason'];
   const sizeOf = v => Buffer.byteLength(JSON.stringify(v), 'utf8');
   /* 멱등 응답을 원장에 남긴다. 16KB를 넘으면 큰 객체(run 등)를 빼고 핵심 필드만 지킨다 */
   function requestPut(index, key, result, at = now()) {
@@ -700,40 +720,153 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
 
   /* ── 외부 후보 재대조(앱 자료를 지운 뒤 · 답을 돌려주기 바로 앞) ── */
   const lstatExternal = (p, o) => (typeof hooks.lstatExternal === 'function' ? hooks.lstatExternal(p, o) : io.lstat(p, o));
-  const noticeKey = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const noticeKey = noticeKeyOf;
   const retryName = p => { const ext = path.extname(p), base = path.basename(p, ext); return base + '-다시저장' + ext; };
   /* 공지 행 · 보존 후보에 실린 「잠금이 남았을 수 있음」 표시 */
   const lockNoticeOf = c => (c?.lockMayRemain === true ? {lockMayRemain: true, unlockPendingReason: typeof c.lockCode === 'string' && c.lockCode ? c.lockCode : 'LOCK_CTIME_MISSING'} : {});
   const withLockNotice = (c, from) => ({...c, lockMayRemain: true, ...(typeof from.lockCode === 'string' ? {lockCode: from.lockCode} : {})});
   /* 앞 항목의 잠금 표시를 새 항목이 이어받아야 하는지: 같은 파일이거나 어느 쪽이 식별값을 모를 때(다른 파일로 바뀐 것이 확실할 때만 버린다) */
   const keepsLockNotice = (had, next) => had?.lockMayRemain === true && next.lockMayRemain !== true && (!isObj(had.stat) || !isObj(next.stat) || sameDevIno(had.stat, next.stat));
-  async function classifyCandidates(list) {
-    // 같은 경로(정규화 · win32 대소문자 무시)는 나중 항목(최신 stat)이 이기되, 있던 created:true를 나중 created:false가 덮지 못한다
-    // 잠금이 남았을 수 있다는 표시(lockMayRemain)는 같은 파일의 항목끼리 합쳐 사라지지 않게 한다
-    const picked = new Map(), out = [];
+  /* rowStats(WeakMap)를 주면 돌려주는 행마다 그 행을 만든 원본 후보의 stat을, rowSources(WeakMap)를 주면 원본 후보 자체를 1:1로 묶어 둔다(행 객체에는 칸을 달지 않는다) */
+  /* 부모 폴더 확인: 후보가 parentDev · parentIno를 둘 다 온전히 기억할 때만, 지금 그 자리의 부모가 링크가 아닌 폴더이고 (dev, ino)가 같으면 참(하나라도 모르면 거짓: fail-closed) */
+  const fullParentOf = c => isObj(c?.stat) && c.stat.parentDev != null && c.stat.parentIno != null && devKey(c.stat.parentDev) !== '' && devKey(c.stat.parentIno) !== '';
+  const sameExactParent = async c => {
+    if (!fullParentOf(c)) return false;
+    try {
+      const p = await lstatExternal(path.dirname(c.path), {bigint: true});
+      return !p.isSymbolicLink() && p.isDirectory() && devKey(p.dev) === devKey(c.stat.parentDev) && devKey(p.ino) === devKey(c.stat.parentIno);
+    } catch { return false; }
+  };
+  /* 부모 확인 → 파일 재조회 → 부모 재확인 샌드위치. judge(st2 | null, code)가 참이고 앞뒤 부모가 모두 원래 폴더일 때만 참 */
+  const sandwich = async (c, judge) => {
+    if (!(await sameExactParent(c))) return false;
+    let st2 = null, code = null;
+    try { st2 = await lstatExternal(c.path, {bigint: true}); } catch (e) { code = e?.code ?? 'EIO'; }
+    if (!judge(st2, code)) return false;
+    return sameExactParent(c);
+  };
+  /* 유효 식별값: dev · ino를 둘 다 온전히 안다 */
+  const validIdentity = st => isObj(st) && devKey(st.dev) !== '' && devKey(st.ino) !== '';
+  /* 후보 한 건의 식별 열쇠: 정규화한 경로 + (dev:ino | no-stat) */
+  const identityKeyOf = (p, st) => noticeKey(p) + '\u0000' + (validIdentity(st) ? devKey(st.dev) + ':' + devKey(st.ino) : 'no-stat');
+  /* 같은 (경로, dev:ino)(또는 둘 다 식별값 없음)인 두 후보를 합친다. 만든 표시 · 완성 표시 · 잠금 표시는 어느 한쪽이라도 있으면 남기고,
+     식별값 · 안내 번호 · 시각은 최신 유효 값을 따른다. classifyCandidates와 호스트의 대체 목록이 같은 이 함수 하나를 쓴다 */
+  function mergeCandidatePair(had, next) {
+    if (!isObj(had)) return next;
+    if (!isObj(next)) return had;
+    const lock = had.lockMayRemain === true || next.lockMayRemain === true;
+    const lockCode = next.lockMayRemain === true && typeof next.lockCode === 'string' && next.lockCode ? next.lockCode : had.lockCode;
+    const merged = {...had, ...next, path: next.path, created: had.created === true || next.created === true, stat: validIdentity(next.stat) ? next.stat : had.stat};
+    if (had.completed === true || next.completed === true) merged.completed = true; else delete merged.completed;
+    delete merged.lockMayRemain; delete merged.lockCode;
+    if (lock) { merged.lockMayRemain = true; if (typeof lockCode === 'string' && lockCode) merged.lockCode = lockCode; }
+    const nid = next.noticeId || had.noticeId;
+    if (nid) merged.noticeId = nid; else delete merged.noticeId;
+    const at = next.at ?? had.at;
+    if (at !== undefined) merged.at = at; else delete merged.at;
+    return merged;
+  }
+  /* 후보 목록을 식별값 단위로 묶는다(순서 무관 2단계). 서로 다른 (dev, ino) 둘은 절대 합치지 않는다.
+     1단계: 식별값이 있는 항목은 (경로, dev:ino)끼리, 없는 항목은 경로끼리 합친다.
+     2단계: 같은 경로에 식별값 있는 항목이 하나라도 있으면 식별값 없는 미완성 항목은 따로 남기지 않고 접어 넣는다.
+     식별값 없는 완성본(completed) 안내는 다른 볼륨일 수 있으니 접지 않고 늘 따로 남기며, 그 잠금 표시도 식별 항목에 옮기지 않는다
+     (잠금 표시는 아직 잠금 표시가 없는 식별 항목 모두에 보강하고, created: false가 created: true를 덮지 않는다).
+     결과는 처음 나온 순서를 지킨다 */
+  function groupCandidates(list) {
+    const order = [], byId = new Map(), noStatInc = new Map(), noStatDone = new Map();
     for (const c of Array.isArray(list) ? list : []) {
       if (!isObj(c) || typeof c.path !== 'string' || !path.isAbsolute(c.path)) continue;
-      const key = noticeKey(c.path);
-      const had = picked.get(key);
-      if (had && had.created === true && c.created !== true) { if (c.lockMayRemain === true && had.lockMayRemain !== true) picked.set(key, withLockNotice(had, c)); continue; }
-      picked.set(key, keepsLockNotice(had, c) ? withLockNotice(c, had) : c);
+      const pk = noticeKey(c.path);
+      if (validIdentity(c.stat)) {
+        let m = byId.get(pk);
+        if (!m) { m = new Map(); byId.set(pk, m); }
+        const ik = identityKeyOf(c.path, c.stat);
+        if (!m.has(ik)) order.push({pk, ik});
+        m.set(ik, mergeCandidatePair(m.get(ik), c));
+      } else if (c.completed === true) {
+        // 식별값 없는 완성본 안내는 같은 경로의 식별 항목(다른 볼륨일 수 있다)에 접지 않고 따로 남긴다
+        if (!noStatDone.has(pk)) order.push({pk, ik: 'no-stat-done'});
+        noStatDone.set(pk, mergeCandidatePair(noStatDone.get(pk), c));
+      } else {
+        if (!noStatInc.has(pk)) order.push({pk, ik: null});
+        noStatInc.set(pk, mergeCandidatePair(noStatInc.get(pk), c));
+      }
     }
-    for (const c of picked.values()) {
+    const out = [];
+    for (const {pk, ik} of order) {
+      if (ik === 'no-stat-done') { out.push(noStatDone.get(pk)); continue; }
+      const ids = byId.get(pk);
+      if (ik === null) { if (!ids || !ids.size) out.push(noStatInc.get(pk)); continue; }
+      let c = ids.get(ik);
+      const ns = noStatInc.get(pk);
+      if (ns && ns.lockMayRemain === true && c.lockMayRemain !== true) c = {...c, lockMayRemain: true, ...(typeof ns.lockCode === 'string' && ns.lockCode ? {lockCode: ns.lockCode} : {})};
+      out.push(c);
+    }
+    return out;
+  }
+  async function classifyCandidates(list, {rowStats = null, rowSources = null} = {}) {
+    // 식별값 단위로 묶는다(같은 경로라도 서로 다른 (dev, ino)는 따로 대조한다). 식별값 없는 항목은 같은 경로의 식별 항목에 접힌다
+    const picked = groupCandidates(list), out = [];
+    const srcOf = new WeakMap();
+    const push = (c, row) => {
+      srcOf.set(row, c);
+      if (rowStats instanceof WeakMap && isObj(c.stat)) rowStats.set(row, c.stat);
+      if (rowSources instanceof WeakMap) rowSources.set(row, c);
+      out.push(row);
+    };
+    const completedRow = c => ({path: c.path, classification: 'exported_completed_lock_pending', ...lockNoticeOf({...c, lockMayRemain: true}), noticeId: noticeIdOf(c)});
+    const knownId = c => isObj(c.stat) && c.stat.dev != null && c.stat.ino != null && devKey(c.stat.dev) !== '' && devKey(c.stat.ino) !== '';
+    for (const c of picked) {
       let st;
       try { st = await lstatExternal(c.path, {bigint: true}); } catch (e) {
+        if (c.completed === true) {
+          // 완성본의 잠금 안내는 조회 오류(EACCES · EIO 등)로 잃지 않는다
+          if (e?.code !== 'ENOENT') { push(c, completedRow(c)); continue; }
+          // 원래 그 폴더(parentDev · parentIno)에서 사라진 것이 부모 → 파일(ENOENT) → 부모 샌드위치로 확인될 때만 숨긴다.
+          // 부모 식별값이 없거나 · 드라이브 분리 · 다른 폴더 · 조회 사이 재연결이면 안내를 남긴다(fail-closed)
+          if (!(await sandwich(c, (st2, code) => !st2 && code === 'ENOENT'))) push(c, completedRow(c));
+          continue;
+        }
         if (e?.code === 'ENOENT') continue;
-        out.push({path: c.path, classification: 'ownership_unconfirmed', suggestedName: retryName(c.path), ...lockNoticeOf(c)});
+        push(c, {path: c.path, classification: 'ownership_unconfirmed', suggestedName: retryName(c.path), ...lockNoticeOf(c), noticeId: noticeIdOf(c)});
         continue;
       }
       const confirmed = c.created === true && isObj(c.stat) && st.isFile() && !st.isSymbolicLink() && sameDevIno({dev: String(st.dev), ino: String(st.ino)}, c.stat);
-      // 확정까지 끝난 완성본(completed)은 잠금 안내만을 위한 항목이다: 같은 파일이면 완성본으로 알리고, 다른 파일로 바뀌었으면 안내하지 않는다
+      // 확정까지 끝난 완성본(completed)은 잠금 안내만을 위한 항목이다: 같은 파일이면 완성본으로 알리고,
+      // 원래 볼륨 · 원래 폴더에서 다른 파일로 바뀐 것이 샌드위치로 확인될 때만 더 알리지 않는다(다른 볼륨 · 부모 모름 · 폴더 바뀜이면 남긴다)
       if (c.completed === true) {
-        if (confirmed) out.push({path: c.path, classification: 'exported_completed_lock_pending', ...lockNoticeOf({...c, lockMayRemain: true})});
+        if (confirmed) { push(c, completedRow(c)); continue; }
+        const replaced = knownId(c) && fullParentOf(c) && await sandwich(c, st2 => !!st2 && !st2.isSymbolicLink() && st2.isFile() &&
+          devKey(st2.dev) === devKey(c.stat.dev) && devKey(st2.ino) !== devKey(c.stat.ino));
+        if (!replaced) push(c, completedRow(c));
         continue;
       }
-      out.push({path: c.path, classification: confirmed ? 'confirmed_incomplete_artifact' : 'ownership_unconfirmed', suggestedName: retryName(c.path), ...lockNoticeOf(c)});
+      // 우리 파일의 (dev, ino)를 아는데 원래 폴더(parentDev · parentIno) 그 자리에 같은 볼륨의 다른 파일 · 링크 · 폴더가 놓인 것이
+      // 샌드위치로 확인될 때만 그 다른 파일에 건 잠금을 풀라고 안내하지 않는다(폴더 이름 변경 뒤 새로 만든 같은 이름 폴더면 원본 잠금이 남아 안내 유지)
+      let replacedOther = false;
+      if (!confirmed && c.created === true && isObj(c.stat)) {
+        replacedOther = await sandwich(c, st2 => !!st2 &&
+          !(st2.isFile() && !st2.isSymbolicLink() && sameDevIno({dev: String(st2.dev), ino: String(st2.ino)}, c.stat)) &&
+          (!st2.isFile() || st2.isSymbolicLink() || devKey(st2.dev) === devKey(c.stat.dev)));
+      }
+      push(c, {path: c.path, classification: confirmed ? 'confirmed_incomplete_artifact' : 'ownership_unconfirmed', suggestedName: retryName(c.path), ...(replacedOther ? {} : lockNoticeOf(c)), noticeId: noticeIdOf(c)});
     }
-    return out;
+    // 조회 뒤 정리: 같은 경로에 지금 디스크를 차지한 우리 파일(confirmed_incomplete_artifact)이 확정됐으면, 같은 경로의 다른 식별값 가운데
+    // 잠금 표시도 완성본 안내도 아닌 군더더기 「소유 미확인」 행은 버린다(잠금 표시 · 완성본 안내는 다른 식별값이어도 남긴다)
+    const src = row => (rowSources instanceof WeakMap ? rowSources.get(row) : null) || srcOf.get(row);
+    const confirmedIds = new Map();
+    for (const row of out) {
+      if (row.classification !== 'confirmed_incomplete_artifact') continue;
+      const pk = noticeKey(row.path);
+      if (!confirmedIds.has(pk)) confirmedIds.set(pk, new Set());
+      confirmedIds.get(pk).add(identityKeyOf(row.path, src(row)?.stat));
+    }
+    if (!confirmedIds.size) return out;
+    return out.filter(row => {
+      const ids = confirmedIds.get(noticeKey(row.path));
+      if (!ids || row.classification !== 'ownership_unconfirmed' || row.lockMayRemain === true) return true;
+      return ids.has(identityKeyOf(row.path, src(row)?.stat));
+    });
   }
   /* 저널 하나에서 고객 폴더 후보를 모은다(지우지 않는다) */
   function journalCandidates(j) {
@@ -754,17 +887,27 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   /* 같은 경로(win32는 대소문자 무시)는 최신 항목으로 바꾼다. 만들었는지 확인 못 한 항목(created: false)도 「소유 미확인」 안내로 남기되,
      있던 created: true 항목은 덮지 않는다. 새 created: true는 있던 created: false를 바꾼다.
      잠금을 풀지 못하고 넘어간 표시(lockMayRemain)는 같은 파일인 동안 새 항목으로 바뀌어도 남긴다 */
+  /* 안내 행의 식별값: { dev, ino } + 온전한 부모 폴더 칸(parentDev · parentIno). 자동 해제가 같은 볼륨 같은 폴더에서 사라졌는지 가를 때 쓴다 */
+  /* 부모 칸은 둘이 모두 온전할 때만 쌍으로 싣는다(하나만 있으면 폴더 확인을 할 수 없으니 둘 다 버린다) */
+  const hasParent = st => st.parentDev != null && st.parentIno != null && PARENT_DEV.test(String(st.parentDev)) && PARENT_DEV.test(String(st.parentIno));
+  const noticeStatOf = st => ({dev: String(st.dev), ino: String(st.ino), ...(hasParent(st) ? {parentDev: String(st.parentDev), parentIno: String(st.parentIno)} : {})});
   const mergeNotices = (index, list) => {
     for (const c of Array.isArray(list) ? list : []) {
       if (!isObj(c) || typeof c.path !== 'string' || !path.isAbsolute(c.path)) continue;
       const key = noticeKey(c.path);
       const created = c.created === true;
-      const row = {path: c.path, created, stat: created && isObj(c.stat) ? {dev: String(c.stat.dev), ino: String(c.stat.ino)} : null, at: now(),
+      const row = {path: c.path, created, stat: created && isObj(c.stat) ? noticeStatOf(c.stat) : null, at: now(),
         ...(c.lockMayRemain === true ? {lockMayRemain: true, ...(typeof c.lockCode === 'string' ? {lockCode: c.lockCode} : {})} : {}), ...(c.completed === true ? {completed: true} : {})};
       const i = index.unfinishedExportNotices.findIndex(n => noticeKey(n.path) === key);
-      if (i >= 0) {
-        const had = index.unfinishedExportNotices[i];
-        if (had.created === true && !created) { if (row.lockMayRemain === true && had.lockMayRemain !== true) index.unfinishedExportNotices[i] = withLockNotice(had, row); continue; }
+      const had = i >= 0 ? index.unfinishedExportNotices[i] : null;
+      // 새 행은 늘 새 번호를 받는다(옛 화면이 옛 번호로 닫아도 새 파일의 안내는 남는다)
+      row.noticeId = freshNoticeId(had ? noticeIdOf(had) : null);
+      if (had) {
+        if (had.created === true && !created) {
+          // 잠금 경고가 새로 붙으면 번호를 바꾼다(잠금 경고가 없던 옛 화면의 닫기가 새 경고를 지우지 못하게)
+          if (row.lockMayRemain === true && had.lockMayRemain !== true) index.unfinishedExportNotices[i] = {...withLockNotice(had, row), noticeId: row.noticeId};
+          continue;
+        }
         index.unfinishedExportNotices[i] = keepsLockNotice(had, row) ? withLockNotice(row, had) : row;
       }
       else index.unfinishedExportNotices.push(row);
@@ -986,6 +1129,74 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     await writeIndex(hash, storeId, idx, guard);
     return {resolved, left: left.length, changed: true, index: idx};
   }
+  /* 차례 안에서 부른다. 잠금이 남았을 수 있다는 안내(lockMayRemain) 행마다 macOS 불변 플래그를 읽기 전용으로 다시 본다(isImmutable).
+     - 같은 파일에서 잠금이 풀렸으면(unlocked): 완성본 행은 안내를 지우고, 미완성 행은 잠금 표시만 떼고 미완성 안내는 남긴다.
+     - 완성본 행의 파일이 같은 볼륨 같은 부모 폴더에서 사라졌거나 다른 파일로 바뀌었으면(missing · mismatch) 안내를 지운다.
+     - 그 밖(아직 잠김 · 조회 오류 · 링크 · 부모 폴더 식별값 없음 · 다른 볼륨이나 폴더)은 그대로 둔다(fail-closed).
+     바뀌었으면 원장을 쓴다. 판본(rev)은 올리지 않는다 */
+  async function reconcileLockNotices(hash, storeId, {isImmutable = undefined, guard = () => {}, authorize = null, index = null} = {}) {
+    const check = isImmutable === undefined ? defaultIsImmutable : isImmutable;
+    if (typeof check !== 'function') return {changed: false, cleared: 0};
+    const idx = index || await readIndexOrNull(hash, storeId);
+    if (!idx || !Array.isArray(idx.unfinishedExportNotices) || !idx.unfinishedExportNotices.length) return {changed: false, cleared: 0};
+    let changed = false, cleared = 0;
+    const keep = [];
+    for (const n of idx.unfinishedExportNotices) {
+      if (!(n.lockMayRemain === true && isObj(n.stat) && devKey(n.stat.dev) !== '' && devKey(n.stat.ino) !== '')) { keep.push(n); continue; }
+      if (authorize) await authorize();
+      guard();
+      let r;
+      try { r = await check(n.path, n.stat); } catch { r = null; }
+      if (r?.ok === true && r.state === 'unlocked') {
+        changed = true; cleared += 1;
+        if (n.completed === true) continue;
+        delete n.lockMayRemain; delete n.lockCode;
+        keep.push(n);
+        continue;
+      }
+      // 부모 칸 둘(parentDev · parentIno)이 모두 있고 둘 다 맞을 때만 같은 볼륨 같은 폴더로 확정한다
+      const sameFolder = r?.ok === true && n.stat.parentDev != null && n.stat.parentIno != null && !parentMismatch(r, n.stat);
+      if (sameFolder && (r.state === 'missing' || r.state === 'mismatch') && n.completed === true) {
+        changed = true; cleared += 1;
+        continue;
+      }
+      // 미완성 행인데 같은 폴더에서 다른 파일로 바뀌었으면 잠금 표시만 뗀다(다른 파일의 잠금을 풀라고 안내하지 않는다)
+      if (sameFolder && r.state === 'mismatch' && n.completed !== true) {
+        changed = true; cleared += 1;
+        delete n.lockMayRemain; delete n.lockCode;
+        keep.push(n);
+        continue;
+      }
+      keep.push(n);
+    }
+    if (!changed) return {changed: false, cleared: 0};
+    idx.unfinishedExportNotices = keep;
+    if (authorize) await authorize();
+    guard();
+    await writeIndex(hash, storeId, idx, guard);
+    return {changed: true, cleared, index: idx};
+  }
+  /* 차례 안에서 부른다. 사용자가 닫은 안내 한 줄(noticeId)을 원장에서 뺀다. 가게 폴더가 없으면 만들지 않는다.
+     잠금 해제 대기(pendingUnlocks)는 건드리지 않고(드라이브가 다시 연결되면 저절로 푼다), 판본(rev)도 올리지 않는다(지우기 확인 열쇠를 무효로 하지 않는다).
+     remember(idx, res)를 주면 같은 원장 쓰기에 멱등 답을 함께 남긴다 */
+  async function dismissNoticeLocked(hash, storeId, noticeId, {guard = () => {}, authorize = null, remember = null} = {}) {
+    guard();
+    if (authorize) await authorize();
+    guard();
+    if (!(await existingDir(storeSegs(hash, storeId)))) return {ok: true, dismissed: false};
+    const idx = rollIndex(await readIndex(hash, storeId));
+    const before = idx.unfinishedExportNotices.length;
+    idx.unfinishedExportNotices = idx.unfinishedExportNotices.filter(n => noticeIdOf(n) !== noticeId);
+    const removed = before - idx.unfinishedExportNotices.length;
+    const res = {ok: true, dismissed: removed > 0};
+    if (typeof remember === 'function') remember(idx, res);
+    if (removed > 0 || typeof remember === 'function') {
+      if (authorize) await authorize();
+      guard();
+      await writeIndex(hash, storeId, idx, guard);
+    }
+    return res;
+  }
   /* 차례 안에서 부른다. 잠금을 아직 못 푼 채(unlock_pending) 남은 저널(영상 또는 draft: true면 초안)을 새 저장의 길에서 치운다:
      남은 *Locked 파일은 원장 pendingUnlocks로, staging · draft의 안내 후보는(아직 병합 전이면) unfinishedExportNotices로,
      committed의 내보냄 기록은(아직이면) 원장에 함께 원자 기록한 뒤에만 저널을 지운다. 원장 쓰기가 실패하면 저널을 그대로 두고 던진다 */
@@ -1015,15 +1226,35 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
   }
   /* 통째 삭제 응답: 잠금을 풀었는지 확정하지 못한 경로(unresolved: [{ path, code }])의 보존 항목에 lockMayRemain을 단다.
      드라이브가 분리돼 보존 대조에서 빠진 경로도 「확인할 수 없는 파일」로 더해 알린다 */
-  function markLockMayRemain(preserved, unresolved) {
-    const out = (Array.isArray(preserved) ? preserved : []).map(p => ({...p}));
+  /* rowSources(행 → 원본 후보, WeakMap)를 주면 식별값을 아는 잠금(u.stat)은 같은 경로 · 같은 (dev, ino)이거나 원본 식별값을 모르는 행에만 단다.
+     맞는 행이 없으면(같은 경로에 다른 볼륨의 행만 있으면) 그 행에 잘못 달지 않고 새 「소유 미확인」 행으로 더한다.
+     식별값 없는 잠금({ path, code })은 같은 경로의 행 중 isUnlocked(행, 원본)가 참이 아닌(방금 풀림을 확인하지 않은) 행 모두에 단다(없으면 새 행). outSources(WeakMap)를 주면 복제 행 · 새 행의 원본을 이어 적는다 */
+  function markLockMayRemain(preserved, unresolved, {rowSources = null, outSources = null, isUnlocked = null} = {}) {
+    const linked = rowSources instanceof WeakMap, record = outSources instanceof WeakMap;
+    const origin = new Map();
+    const out = (Array.isArray(preserved) ? preserved : []).map(p => {
+      const copy = {...p};
+      if (linked && rowSources.has(p)) { origin.set(copy, rowSources.get(p)); if (record) outSources.set(copy, rowSources.get(p)); }
+      return copy;
+    });
     for (const u of Array.isArray(unresolved) ? unresolved : []) {
       if (!isObj(u) || typeof u.path !== 'string' || !path.isAbsolute(u.path)) continue;
       const key = noticeKey(u.path);
-      let row = out.find(p => typeof p.path === 'string' && noticeKey(p.path) === key);
-      if (!row) { row = {path: u.path, classification: 'ownership_unconfirmed', suggestedName: retryName(u.path)}; out.push(row); }
-      row.lockMayRemain = true;
-      if (typeof u.code === 'string' && u.code) row.unlockPendingReason = u.code;
+      const samePath = out.filter(p => typeof p.path === 'string' && noticeKey(p.path) === key);
+      const rows = validIdentity(u.stat)
+        ? samePath.filter(p => { const st = origin.get(p)?.stat; return !validIdentity(st) || sameDevIno(st, u.stat); })
+        : samePath.filter(p => !(typeof isUnlocked === 'function' && isUnlocked(p, origin.get(p))));
+      if (!rows.length) {
+        const row = {path: u.path, classification: 'ownership_unconfirmed', suggestedName: retryName(u.path)};
+        out.push(row);
+        origin.set(row, u);
+        if (record) outSources.set(row, u);
+        rows.push(row);
+      }
+      for (const row of rows) {
+        row.lockMayRemain = true;
+        if (typeof u.code === 'string' && u.code) row.unlockPendingReason = u.code;
+      }
     }
     return out;
   }
@@ -1251,9 +1482,9 @@ function createShortformStore({userData, getAuthState = null, io = fsp, syncIo =
     removeFile, removeTree, treeBytes, memberBytes, listStores, emptyIndex, readIndex, writeIndex, rollIndex, recordOpened, recordExported, rolling, requestGet, requestPut,
     startWipeEpoch, checkEpoch, epochCurrent, bumpEpoch, epochValue, isWiping, beginMutation, drainMutations, drainAllMutations, activeCount,
     issueDeleteToken, verifyDeleteToken, issueWipeToken, verifyWipeToken, wipeTargetVersion, checkSourcePath, checkExportDir, managedRoots,
-    classifyCandidates, journalCandidates, mergeNotices, mergePendingUnlocks, drainPendingUnlocks, deferPendingUnlockJournal, markLockMayRemain, readJournal, recoverJournalLocked, readDraftJournal, recoverDraftJournalLocked, recoverAllJournalsLocked, listRunDirs, reclaimOrphanStages, reclaimOrphanRuns, sweepOrphanAssets, enforceLimits, exportedNow, hashRegular, readIndexOrNull};
+    classifyCandidates, groupCandidates, mergeCandidatePair, journalCandidates, mergeNotices, mergePendingUnlocks, drainPendingUnlocks, reconcileLockNotices, dismissNoticeLocked, noticeIdOf, deferPendingUnlockJournal, markLockMayRemain, readJournal, recoverJournalLocked, readDraftJournal, recoverDraftJournalLocked, recoverAllJournalsLocked, listRunDirs, reclaimOrphanStages, reclaimOrphanRuns, sweepOrphanAssets, enforceLimits, exportedNow, hashRegular, readIndexOrNull};
 }
 
 module.exports = {createShortformStore, memberHashOf, storeIdOf, newId, canonical, sha256, inspectImage, checkImage, inspectAudio, checkDeclaration, aiYes, realisticYes,
-  sameDevIno, devKey, insideOf, segmentDigest, tryUnlockFile, lockTargetsOf, lockStatOf, withLockCtime, JOURNAL_FILE, DRAFT_JOURNAL_FILE, MANAGED_SEGMENT_DIGESTS, ROOT_NAME, COMPARTMENT, ID, STORE_ID, SHA, KINDS, KIND_DIR, ASSET_EXTS, ORPHAN_FILE, WORK_IMPORT, LIMITS, TERMINAL, ROLLING_DAYS,
+  sameDevIno, devKey, noticeIdOf, insideOf, segmentDigest, tryUnlockFile, lockTargetsOf, lockStatOf, withLockCtime, JOURNAL_FILE, DRAFT_JOURNAL_FILE, MANAGED_SEGMENT_DIGESTS, ROOT_NAME, COMPARTMENT, ID, STORE_ID, SHA, KINDS, KIND_DIR, ASSET_EXTS, ORPHAN_FILE, WORK_IMPORT, LIMITS, TERMINAL, ROLLING_DAYS,
   SENSITIVITY_DEFAULT, CONFIRM_TTL, dateOf, shiftDays, fail};

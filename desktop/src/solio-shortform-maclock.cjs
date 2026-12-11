@@ -11,7 +11,9 @@
  *   LOCK_STATE_UNKNOWN이고(풀렸다고 거짓말하지 않는다), 살아 있는 워커의 닫기 실패(LOCK_BROKEN · EIO 등)도 그대로 돌려준다.
  * - 도우미는 부모 폴더를 O_DIRECTORY | O_NOFOLLOW로 열어 두고, 그 핸들 기준 openat(O_CREAT | O_EXCL | O_NOFOLLOW)으로만 만들며,
  *   다 쓰고 F_FULLFSYNC로 내린 뒤 fchflags(UF_IMMUTABLE)로 커널 불변 플래그를 건다(닫을 때 원래대로 푼다).
- *   볼륨이 불변 플래그를 지원하지 않거나 실제로 걸리지 않으면 EXPORT_LOCK_UNSUPPORTED로 멈춘다(fail-closed).
+ *   볼륨이 불변 플래그를 지원하지 않거나 실제로 걸리지 않으면 도우미가 EXPORT_VOLUME_UNSUPPORTED로 멈춘다(fail-closed).
+ *   비 macOS · 도우미 누락 · 변조 · 비정상 조상 폴더 · 실행 실패 · dispose 뒤 호출은 EXPORT_LOCK_UNSUPPORTED로 따로 알린다.
+ * - isImmutableByIdentity는 읽기 전용 재조회다. (dev, ino)가 같은 일반 파일에 불변 플래그가 남았는지만 보고 아무것도 바꾸지 않는다.
  * - 바깥 핸들은 「워커 세대:번호」다. 워커가 죽거나 바뀌면 옛 세대 핸들은 새 워커로 보내지 않고 EBADF(close는 조용히 무시)다.
  * - 크래시로 남은 불변 플래그는 clearImmutableByIdentity가 (dev, ino)와 잠근 직후 ctime(초 · 나노초)이 모두 정확히 같은
  *   일반 파일에서만 푼다. 넷 가운데 하나라도 없으면 EINVAL로 거절한다(사용자가 Finder에서 건 잠금을 풀지 않는다). 고객 파일은 지우지 않는다.
@@ -355,7 +357,7 @@ function createMacLock({platform = process.platform, binaryPath = null, expected
       const r = await sendHandle('fstat', handle);
       return r.ok ? {ok: true, dev: r.dev, ino: r.ino, size: Number(r.size)} : r;
     },
-    /* 다 쓰고 F_FULLFSYNC 뒤 UF_IMMUTABLE까지 걸려야 ok. 볼륨이 불변 플래그를 못 걸면 EXPORT_LOCK_UNSUPPORTED.
+    /* 다 쓰고 F_FULLFSYNC 뒤 UF_IMMUTABLE까지 걸려야 ok. 볼륨이 불변 플래그를 못 걸면 EXPORT_VOLUME_UNSUPPORTED.
        보내기 직전에 그 핸들을 「잠겼을 수 있음」으로 기억한다(걸린 직후 워커가 죽거나 시간 초과여도 추적한다) */
     async writeFromFileAndSync(handle, stageFilePath) {
       if (typeof hooks.beforeWrite === 'function') { const c = await hooks.beforeWrite({handle, kind: 'file'}); if (typeof c === 'string') return {ok: false, code: c}; }
@@ -390,6 +392,18 @@ function createMacLock({platform = process.platform, binaryPath = null, expected
       const r = await send('clearImmutable', b64(path.resolve(filePath)), id.dev, id.ino, ct.ctimeSec, ct.ctimeNsec);
       if (!r.ok) return r.code ? {ok: false, code: r.code} : {ok: false, code: 'EIO'};
       return {ok: true, cleared: r.cleared === true, ...(typeof r.reason === 'string' ? {reason: r.reason} : {}),
+        ...(U64.test(String(r.parentDev ?? '')) && U64.test(String(r.parentIno ?? '')) ? {parentDev: String(r.parentDev), parentIno: String(r.parentIno)} : {})};
+    },
+    /* 읽기 전용 재조회: (dev, ino)가 같은 일반 파일에 UF_IMMUTABLE이 아직 걸려 있는지 본다(ctime은 받지 않는다. 아무것도 바꾸지 않는다).
+       답: { ok: true, state: 'locked' | 'unlocked' | 'missing' | 'mismatch', parentDev?, parentIno? }. 그 밖의 답 · 링크(ELOOP) · 오류는 { ok: false, code }다(fail-closed).
+       parentDev · parentIno는 missing · mismatch 때 도우미가 그 부모 폴더 핸들에서 읽은 값이다(부모 폴더가 없으면 빠진다) */
+    async isImmutableByIdentity(filePath, expectedStat) {
+      if (!supported) return UNSUPPORTED;
+      const id = devInoOf(expectedStat);
+      if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || /\u0000/.test(filePath) || !id || !U64.test(id.dev) || !U64.test(id.ino)) return EINVAL;
+      const r = await send('isImmutable', b64(path.resolve(filePath)), id.dev, id.ino);
+      if (!r || r.ok !== true || !['locked', 'unlocked', 'missing', 'mismatch'].includes(r.state)) return {ok: false, code: (r && typeof r.code === 'string' && r.code) || 'EIO'};
+      return {ok: true, state: r.state,
         ...(U64.test(String(r.parentDev ?? '')) && U64.test(String(r.parentIno ?? '')) ? {parentDev: String(r.parentDev), parentIno: String(r.parentIno)} : {})};
     },
     /* 닫기(불변 플래그를 풀고 닫는다). 이미 정상 닫힌 핸들은 조용히 끝낸다.

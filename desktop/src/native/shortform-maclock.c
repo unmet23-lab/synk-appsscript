@@ -10,7 +10,9 @@
  *  - 잠근 직후의 (dev, ino, size, mtime, ctime)을 기억해 두고, 다시 읽기 앞뒤 · verifyLocked · 닫기 직전에 대조한다.
  *    누가 chflags(0)로 잠금을 풀었다가 되걸면 ctime이 되돌릴 수 없게 바뀌므로 LOCK_BROKEN으로 알린다.
  *  - 부모 폴더는 / 부터 한 성분씩 openat(O_DIRECTORY | O_NOFOLLOW)으로 내려가 연다(중간 링크 거절 · 경로 바꿔치기 차단).
- *  - 불변 플래그를 볼륨이 지원하지 않거나 실제로 걸리지 않으면 EXPORT_LOCK_UNSUPPORTED로 멈춘다(fail-closed).
+ *  - 불변 플래그를 볼륨이 지원하지 않거나 실제로 걸리지 않으면 EXPORT_VOLUME_UNSUPPORTED로 멈춘다(fail-closed).
+ *    도우미 자체를 쓸 수 없는 환경(비 macOS · 도우미 누락 · 변조)은 부르는 쪽이 EXPORT_LOCK_UNSUPPORTED로 따로 알린다.
+ *  - isImmutable은 읽기 전용 재조회다. 부모 폴더 핸들 기준 fstatat(AT_SYMLINK_NOFOLLOW)으로만 보고 파일을 열거나 바꾸지 않는다.
  *  - 파일을 지우는 호출은 이 도우미에 하나도 없다. 크래시로 남은 불변 플래그는 clearImmutable이
  *    (dev, ino, ctimeSec, ctimeNsec) 네 항목이 모두 있고 정확히 같은 일반 파일에서만 푼다(하나라도 없으면 EINVAL).
  *
@@ -445,8 +447,8 @@ static void finish_write(handle_t *h) {
   int e = full_sync(h->fd);
   if (e) { reply_err(errno_code(e)); return; }
   e = lock_immutable(h);
-  /* 볼륨 미지원(LOCK_UNSUPPORTED = -1)과 실제 errno(EPERM = 1 포함)를 섞지 않는다 */
-  if (e == LOCK_UNSUPPORTED) { reply_err("EXPORT_LOCK_UNSUPPORTED"); return; }
+  /* 볼륨 미지원(LOCK_UNSUPPORTED = -1 → EXPORT_VOLUME_UNSUPPORTED)과 실제 errno(EPERM = 1 포함)를 섞지 않는다 */
+  if (e == LOCK_UNSUPPORTED) { reply_err("EXPORT_VOLUME_UNSUPPORTED"); return; }
   else if (e > 0) { reply_err(errno_code(e)); return; }
   else if (e != 0) { reply_err("EIO"); return; }
   /* 잠근 직후의 ctime을 함께 돌려준다(저널에 적어 두면 크래시 복구가 사용자가 다시 건 잠금을 풀지 않는다) */
@@ -514,7 +516,8 @@ static void op_open_parent(char **a, int n) {
   fin[MAXPATHLEN - 1] = 0;
   /* 이중 방어: 입력한 경로와 커널이 확정한 경로 둘 다의 모든 조상을 다시 본다(시스템 뿌리 링크만 허용) */
   bool reparse = any_link(norm) || any_link(fin);
-  if (volume_refuses_immutable(fd)) { close(fd); reply_err("EXPORT_LOCK_UNSUPPORTED"); return; }
+  /* 고른 폴더의 볼륨이 불변 플래그를 지원하지 않는다고 밝히면 파일을 만들기 전에 멈춘다(EXPORT_VOLUME_UNSUPPORTED) */
+  if (volume_refuses_immutable(fd)) { close(fd); reply_err("EXPORT_VOLUME_UNSUPPORTED"); return; }
   struct stat st;
   if (fstat(fd, &st) != 0) { int e = errno; close(fd); reply_err(errno_code(e)); return; }
   if (!S_ISDIR(st.st_mode)) { close(fd); reply_err("ENOTDIR"); return; }
@@ -733,6 +736,62 @@ static void op_clear_immutable(char **a, int n) {
   close(fd);
   reply("{\"ok\":true,\"cleared\":true}");
 }
+/* 읽기 전용 재조회: (dev, ino)가 정확히 같은 일반 파일에 UF_IMMUTABLE이 아직 걸려 있는지 본다. 인자 4개(op, file, dev, ino).
+   부모 폴더를 먼저 열어(중간 링크 거절) 그 핸들 기준 fstatat(AT_SYMLINK_NOFOLLOW)으로만 본다. 파일을 열지 않으므로
+   FIFO에서 멈추거나 읽기 권한에 걸리지 않고, 플래그를 바꾸지 않는다. 마지막 성분이 심볼릭 링크면 ELOOP(링크 바꿔치기로 안내를 지우지 않는다).
+   답 state: locked · unlocked · missing(파일 또는 부모 폴더 없음) · mismatch(다른 파일).
+   파일이 없거나 다른 파일이면 그 부모 폴더의 (dev, ino)를 parentDev · parentIno로 함께 싣는다(부모 폴더 자체가 없으면 두 칸이 없다) */
+static void reply_probe(int parent_fd, const char *state) {
+  struct stat pst;
+  char out[192];
+  if (parent_fd >= 0 && fstat(parent_fd, &pst) == 0) {
+    snprintf(out, sizeof out, "{\"ok\":true,\"state\":\"%s\",\"parentDev\":\"%llu\",\"parentIno\":\"%llu\"}", state,
+             (unsigned long long)(uint64_t)pst.st_dev, (unsigned long long)(uint64_t)pst.st_ino);
+  } else {
+    snprintf(out, sizeof out, "{\"ok\":true,\"state\":\"%s\"}", state);
+  }
+  reply(out);
+}
+static void op_is_immutable(char **a, int n) {
+  if (n != 4) { reply_err("EINVAL"); return; }
+  uint64_t want_dev = 0, want_ino = 0;
+  if (!parse_u64(a[2], &want_dev) || !parse_u64(a[3], &want_ino)) { reply_err("EINVAL"); return; }
+  char *file = decode_abs_path(a[1], NULL);
+  if (!file) { reply_err("EINVAL"); return; }
+  char norm[MAXPATHLEN * 2];
+  normalize_root_link(file, norm, sizeof norm);
+  free(file);
+  if (strlen(norm) >= MAXPATHLEN) { reply_err("ENAMETOOLONG"); return; }
+  char *slash = strrchr(norm, '/');
+  if (!slash) { reply_err("EINVAL"); return; }
+  const char *leaf = slash + 1;
+  if (!valid_leaf((const unsigned char *)leaf, strlen(leaf))) { reply_err("EINVAL"); return; }
+  *slash = 0;
+  int e = 0;
+  int parent_fd = open_dir_nofollow(norm, &e);
+  if (parent_fd < 0) {
+    if (e == ENOENT) { reply("{\"ok\":true,\"state\":\"missing\"}"); return; }
+    reply_err(errno_code(e));
+    return;
+  }
+  struct stat st;
+  if (fstatat(parent_fd, leaf, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+    e = errno;
+    if (e == ENOENT) reply_probe(parent_fd, "missing");
+    else reply_err(errno_code(e));
+    close(parent_fd);
+    return;
+  }
+  if (S_ISLNK(st.st_mode)) { close(parent_fd); reply_err("ELOOP"); return; }
+  if (!S_ISREG(st.st_mode) || (uint64_t)st.st_dev != want_dev || (uint64_t)st.st_ino != want_ino) {
+    reply_probe(parent_fd, "mismatch");
+    close(parent_fd);
+    return;
+  }
+  close(parent_fd);
+  bool locked = (st.st_flags & UF_IMMUTABLE) != 0;
+  reply(locked ? "{\"ok\":true,\"state\":\"locked\"}" : "{\"ok\":true,\"state\":\"unlocked\"}");
+}
 /* 닫기: 잠근 핸들은 풀기 전에 잠금이 그대로였는지 본다.
    깨진 잠금(누가 풀었거나 풀었다 다시 걸었다)은 fchflags를 부르지 않고(사용자가 Finder에서 다시 건 잠금을 벗기지 않는다) 닫기만 하고
    무엇보다 먼저 LOCK_BROKEN을 알린다. 풀기 실패 · 닫기 실패도 ok로 숨기지 않는다 */
@@ -776,6 +835,7 @@ static void dispatch(char *line) {
   else if (strcmp(op, "readSha") == 0) op_read_sha(a, n);
   else if (strcmp(op, "verifyLocked") == 0) op_verify_locked(a, n);
   else if (strcmp(op, "clearImmutable") == 0) op_clear_immutable(a, n);
+  else if (strcmp(op, "isImmutable") == 0) op_is_immutable(a, n);
   else if (strcmp(op, "close") == 0) op_close(a, n);
   else if (strcmp(op, "closeAll") == 0) {
     int failed = release_all();

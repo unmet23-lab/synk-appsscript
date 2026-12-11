@@ -91,6 +91,7 @@ section.ssf.ssf-room{display:flex;width:100%;min-height:100%;border:0}
 /* 보존 안내 */
 .ssf .ssf-kept-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair)}
 .ssf .ssf-kept-row{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--hair);min-width:0}
+.ssf .ssf-kept-row .ssf-kept-dismiss{align-self:flex-start;min-height:32px;margin-top:6px;padding:6px 14px;border:1px solid var(--hair-strong);background:none;color:#F3F1EC;font-size:12.5px}
 .ssf .ssf-path{font-size:12.5px;color:var(--paper);overflow-wrap:anywhere;word-break:break-all;user-select:text}
 
 .ssf .ssf-bar{height:2px;border-radius:2px;background:linear-gradient(90deg,var(--paper) 0 40%,var(--hair-strong) 40%);background-size:250% 100%;animation:ssf-move 1.6s linear infinite}

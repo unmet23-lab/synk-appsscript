@@ -1,8 +1,8 @@
 'use strict';
 /*
- * 가게 숏폼 1단계 본체 호스트(main.cjs 전용). IPC 11개와 진행 알림, 범위를 좁힌 로컬 미디어 읽기 통로만 공개한다.
+ * 가게 숏폼 1단계 본체 호스트(main.cjs 전용). IPC 12개와 진행 알림, 범위를 좁힌 로컬 미디어 읽기 통로만 공개한다.
  *   synk:solio-shortform-{snapshot, save-asset, delete-asset, plan, render, revise-text, confirm-platform-ai-disclosure,
- *                         export-video, export-benchmark-draft, cancel, wipe}
+ *                         export-video, export-benchmark-draft, cancel, wipe, dismiss-notice}
  *   synk:solio-shortform-progress(알림) · synk:solio-shortform-media(읽기)
  * - 화면이 넘긴 파일 경로는 어떤 채널에서도 받지 않는다. 원장에 등록된 assetId · runId(^[a-z0-9]{8,32}$)와 가게 번호(storeId)만 받는다.
  *   반입은 본체의 네이티브 열기 대화상자, 저장은 네이티브 저장 대화상자에서만 경로를 얻는다.
@@ -18,7 +18,7 @@ const R = require('./solio-shortform-render.cjs');
 const {createWinLock} = require('./solio-shortform-winlock.cjs');
 const {createMacLock} = require('./solio-shortform-maclock.cjs');
 
-const CHANNELS = Object.freeze(['snapshot', 'saveAsset', 'deleteAsset', 'plan', 'render', 'reviseText', 'confirmPlatformAiDisclosure', 'exportVideo', 'exportBenchmarkDraft', 'cancel', 'wipe']);
+const CHANNELS = Object.freeze(['snapshot', 'saveAsset', 'deleteAsset', 'plan', 'render', 'reviseText', 'confirmPlatformAiDisclosure', 'exportVideo', 'exportBenchmarkDraft', 'cancel', 'wipe', 'dismissNotice']);
 const IPC_BY_CHANNEL = Object.freeze({
   snapshot: 'synk:solio-shortform-snapshot',
   saveAsset: 'synk:solio-shortform-save-asset',
@@ -31,6 +31,7 @@ const IPC_BY_CHANNEL = Object.freeze({
   exportBenchmarkDraft: 'synk:solio-shortform-export-benchmark-draft',
   cancel: 'synk:solio-shortform-cancel',
   wipe: 'synk:solio-shortform-wipe',
+  dismissNotice: 'synk:solio-shortform-dismiss-notice',
 });
 const IPC_CHANNELS = Object.freeze(CHANNELS.map(c => IPC_BY_CHANNEL[c]));
 const PROGRESS_CHANNEL = 'synk:solio-shortform-progress';
@@ -41,9 +42,11 @@ const ERROR_CODES = Object.freeze(['AUTH_CHANGED', 'VALUE', 'NOT_FOUND', 'NOT_AL
   'SHORTFORM_ASSET_CHANGED', 'INSUFFICIENT_STORE_ASSETS', 'SHORTFORM_MASCOT_REQUIRED', 'SHORTFORM_BRAND_REQUIRED', 'SHORTFORM_DUPLICATE_STORYBOARD', 'SHORTFORM_UNVERIFIED_FACT',
   'SHORTFORM_SUBTITLE_OVERFLOW', 'SHORTFORM_STATIC_FREEZE', 'SHORTFORM_PLAN_INVALID', 'SHORTFORM_PLAN_IMPOSSIBLE', 'SHORTFORM_COST_LIMIT', 'ADAPTER_DISABLED', 'SECRET_IN_BRIEF',
   'SHORTFORM_FFMPEG_MISSING', 'RESOURCE_LIMIT', 'RENDER_TIMEOUT', 'RENDER_FAILED', 'RENDER_VERIFY_FAILED', 'RENDER_LOUDNESS', 'SHORTFORM_CANCELLED', 'SHORTFORM_NOT_READY',
-  'SHORTFORM_NOT_CANCELLABLE', 'STALE_VERSION', 'SHORTFORM_MANIFEST_STALE', 'EXPORT_LOCK_UNSUPPORTED', 'SHORTFORM_EXPORT_BUSY', 'FORBIDDEN_EXPORT_DESTINATION', 'EXPORT_TARGET_EXISTS',
+  'SHORTFORM_NOT_CANCELLABLE', 'STALE_VERSION', 'SHORTFORM_MANIFEST_STALE', 'EXPORT_LOCK_UNSUPPORTED', 'EXPORT_VOLUME_UNSUPPORTED', 'SHORTFORM_EXPORT_BUSY', 'FORBIDDEN_EXPORT_DESTINATION', 'EXPORT_TARGET_EXISTS',
   'EXPORT_IO_ERROR', 'EXPORT_INCOMPLETE', 'EXPORT_COMMITTED_METRICS_PENDING', 'SHORTFORM_EXPORT_CANCELLED', 'SHORTFORM_FONT_MISSING']);
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,80}$/;
+/* 안내 한 줄의 바깥 번호(경로가 아니다): 16자 소문자 16진수 */
+const NOTICE_ID = /^[a-f0-9]{16}$/;
 const ID = S.ID;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const bad = () => ({ok: false, code: 'VALUE'});
@@ -66,6 +69,7 @@ const SHAPES = Object.freeze({
   exportBenchmarkDraft: ['storeId', 'runId', 'requestId'],
   cancel: ['storeId', 'runId', 'requestId'],
   wipe: ['storeId', 'scope', 'confirmToken', 'requestId'],
+  dismissNotice: ['storeId', 'noticeId', 'requestId'],
   media: ['storeId', 'runId', 'kind', 'assetId'],
 });
 const str = (v, max) => typeof v === 'string' && v.length <= max;
@@ -106,6 +110,7 @@ function checkInput(channel, input) {
       if (!['store', 'member'].includes(input.scope) || !str(input.confirmToken, 2000)) return null;
       if (input.scope === 'store' && !S.STORE_ID.test(input.storeId || '')) return null;
       break;
+    case 'dismissNotice': if (typeof input.noticeId !== 'string' || !NOTICE_ID.test(input.noticeId)) return null; break;
     case 'media':
       if (!S.STORE_ID.test(input.storeId || '') || !['video', 'strip', 'asset'].includes(input.kind)) return null;
       if (input.kind === 'asset' ? !ID.test(input.assetId || '') : !ID.test(input.runId || '')) return null;
@@ -125,7 +130,9 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
   const lock = winlock || (process.platform === 'darwin' ? createMacLock(maclock || {}) : process.platform === 'win32' ? createWinLock() : createWinLock({platform: process.platform}));
   // 크래시로 남은 macOS 불변 플래그는 저널 복구가 (dev, ino, ctimeSec, ctimeNsec)가 모두 같은 고객 파일에서만 푼다(Windows 잠금은 핸들이 닫히면 끝나 필요 없다)
   const clearImmutable = typeof lock.clearImmutableByIdentity === 'function' ? (p, st) => lock.clearImmutableByIdentity(p, st) : null;
-  const store = S.createShortformStore({userData, getAuthState, now, appRoot, repoRoot, limits, hooks, clearImmutable, ...(io ? {io} : {})});
+  // 잠금 안내 배너의 자동 해제: (dev, ino)가 같은 고객 파일에 불변 플래그가 아직 남았는지 읽기 전용으로만 다시 본다(macOS 도우미가 있을 때만)
+  const isImmutable = typeof lock.isImmutableByIdentity === 'function' ? (p, st) => lock.isImmutableByIdentity(p, st) : null;
+  const store = S.createShortformStore({userData, getAuthState, now, appRoot, repoRoot, limits, hooks, clearImmutable, isImmutable, ...(io ? {io} : {})});
   const ff = ffmpeg && typeof ffmpeg.ffmpeg === 'function' ? ffmpeg : R.createFfmpeg(ffmpeg || {});
   const progress = p => { try { onProgress(p); } catch { /* 무시 */ } };
   const ops = R.createRenderOps({store, ff, winlock: lock, dialog, now, hooks, onProgress: progress});
@@ -179,13 +186,17 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
   async function visibleRows(held, rows) {
     const list = Array.isArray(rows) ? rows : [];
     if (!list.length) return [];
+    const ids = await allowedStoreIds(held);
+    return ids ? list.filter(r => ids.has(r.storeId)) : [];
+  }
+  /* 확인된 그 회원이 지금 권한을 가진 가게 번호 집합. 로그인이 바뀌었거나 부서를 읽지 못하면 null(아무것도 싣지 않는다) */
+  async function allowedStoreIds(held) {
     const st = sameMemberState(held);
-    if (!st) return [];
+    if (!st) return null;
     let depts = null;
-    try { depts = await departments({...st.account, synk_user_id: held.id, sessionGeneration: st.sessionGeneration}); } catch { return []; }
-    if (memberUnconfirmed(held)) return [];
-    const ids = new Set(storesOf(depts).map(x => x.storeId));
-    return list.filter(r => ids.has(r.storeId));
+    try { depts = await departments({...st.account, synk_user_id: held.id, sessionGeneration: st.sessionGeneration}); } catch { return null; }
+    if (memberUnconfirmed(held)) return null;
+    return new Set(storesOf(depts).map(x => x.storeId));
   }
   const storeOf = (held, storeId) => held.stores.find(s => s.storeId === storeId) || null;
   function errorOf(e) {
@@ -195,7 +206,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
 
   /* 멱등 답: 다시 부른 쪽이 화면을 이어 그릴 핵심 칸을 남긴다(JSON으로 옮길 수 있는 값만) */
   const REPLAY_KEYS = ['code', 'runId', 'assetId', 'version', 'cancelled', 'run', 'aiCopyAdopted', 'kind', 'sourceHadC2pa', 'cancelledRuns', 'preserved', 'manualToggleState',
-    'c2paAiLabelCompliant', 'exportPath', 'manifestPath', 'draftPath', 'mp4Sha256', 'disclosure', 'unlockPending'];
+    'c2paAiLabelCompliant', 'exportPath', 'manifestPath', 'draftPath', 'mp4Sha256', 'disclosure', 'unlockPending', 'dismissed', 'reason'];
   function replayOf(r) {
     const out = {ok: r?.ok === true};
     if (!isObj(r)) return out;
@@ -296,6 +307,10 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
           // 앞선 저장이 풀지 못하고 원장에 남긴 잠금(pendingUnlocks)은 드라이브가 다시 연결되거나 권한이 돌아왔으면 여기서 푼다
           if (clearImmutable && typeof store.drainPendingUnlocks === 'function') {
             await softly(async () => { const r = await store.drainPendingUnlocks(held.hash, storeId, {clearImmutable, guard, authorize}); if (r?.changed) reread = true; }).then(ok => { if (!ok) reread = true; });
+          }
+          // 잠금이 남았을 수 있다는 안내는 사용자가 Finder에서 풀었거나 파일을 치웠으면 여기서 내린다(읽기 전용 재조회, 모르면 그대로 둔다)
+          if (isImmutable && typeof store.reconcileLockNotices === 'function') {
+            await softly(async () => { const r = await store.reconcileLockNotices(held.hash, storeId, {isImmutable, guard, authorize}); if (r?.changed) reread = true; }).then(ok => { if (!ok) reread = true; });
           }
           if (reread) cur = await store.readIndex(held.hash, storeId);
           // 앱이 꺼져 멈춘 'rendering'은 다시 시도할 수 있게 되돌린다
@@ -603,11 +618,12 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
   /* 보존 목록: 미완성 후보를 지금 디스크로 대조하고, 풀지 못한 잠금(lockMayRemain)을 단다.
      확정까지 끝난 완성본(committed 영상 · draftCommitted 초안 · committed pendingUnlocks)의 잠금을 풀지 못했으면
      미완성(confirmed_incomplete_artifact)으로 오분류하지 않고 exported_completed_lock_pending으로 따로 알린다 */
-  /* 잠금을 풀지 못한 완성본이 지금도 그 파일인지 디스크로 다시 본다(기억한 { dev, ino, parentDev?, parentIno? }와 대조).
+  /* 잠금을 풀지 못한 완성본이 지금도 그 파일인지 디스크로만 다시 본다(기억한 { dev, ino, parentDev?, parentIno? }와 대조. 잠금 상태 재조회는 하지 않는다:
+     그것은 응답 한 번에 하나뿐인 판정표가 맡는다).
      같은 파일이 그대로 있으면 true, 파일이 없는데 부모 폴더가 없거나 다른 볼륨 · 다른 폴더(볼륨 분리)면 true(아직 확인할 수 없다),
      같은 볼륨 같은 폴더에서 사라졌거나, 같은 볼륨(dev 같음)에서 다른 ino의 새 파일로 바뀌었으면 false(더 알리지 않는다).
      파일은 있는데 dev가 다르면 외장 디스크를 다시 연결해 번호만 바뀐 것일 수 있으니 true(안내 유지). 식별값이 없는 옛 기록 · 조회 오류는 true */
-  async function lockStillPending(c) {
+  async function lockStillPendingDisk(c) {
     const st = isObj(c.stat) && c.stat.dev != null && c.stat.ino != null ? c.stat : null;
     if (!st) return true;
     let l;
@@ -628,22 +644,174 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     if (S.devKey(l.dev) !== S.devKey(st.dev)) return true;
     return S.devKey(l.ino) === S.devKey(st.ino);
   }
+  const lockPathKey = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const absPath = p => typeof p === 'string' && path.isAbsolute(p);
+  const validId = st => isObj(st) && S.devKey(st.dev) !== '' && S.devKey(st.ino) !== '';
+  /* 잠금 대상 한 건의 열쇠: 정규화한 경로 + (dev:ino | no-stat) */
+  const lockEntryKey = (file, st) => lockPathKey(file) + '\u0000' + (validId(st) ? S.devKey(st.dev) + ':' + S.devKey(st.ino) : 'no-stat');
+  /* 응답 한 번의 잠금 상태 판정표. 같은 (경로, dev, ino)는 isImmutable을 한 번만 부르고 그 약속을 나눠 쓴다(시간 초과로 버려진 호출도 같은 약속).
+     unlocked가 확정된 것만 'unlocked', 예외 · 오류 · locked · mismatch · missing은 모두 'keep'으로 정착한다 */
+  function createProbeCollector(probeFn) {
+    const promises = new Map(), settled = new Map();
+    const probe = (filePath, st) => {
+      if (typeof probeFn !== 'function' || !absPath(filePath) || !validId(st)) return Promise.resolve('keep');
+      const k = lockEntryKey(filePath, st);
+      if (promises.has(k)) return promises.get(k);
+      const pr = Promise.resolve().then(() => probeFn(filePath, st))
+        .then(r => (r?.ok === true && r.state === 'unlocked' ? 'unlocked' : 'keep'), () => 'keep')
+        .then(v => { settled.set(k, v); return v; });
+      promises.set(k, pr);
+      return pr;
+    };
+    return {probe, settled};
+  }
+  const isPendingRow = row => isObj(row) && (row.lockMayRemain === true || row.classification === 'exported_completed_lock_pending');
+  /* 디스크 대조가 시간 안에 끝나지 않았을 때의 보존 목록: 식별값 단위로 묶되(store.groupCandidates: 서로 다른 (dev, ino)는 합치지 않는다)
+     created · lockMayRemain · completed 표시는 잃지 않는다. 완성본은 exported_completed_lock_pending, 그 밖은 ownership_unconfirmed(잠금 표시가 있으면 lockMayRemain)로 알린다.
+     행마다 원본 후보를 rowSources에 묶는다 */
+  function fallbackPreserved(list, rowSources) {
+    const reason = c => (typeof c.lockCode === 'string' && c.lockCode ? {unlockPendingReason: c.lockCode} : {});
+    const out = [];
+    for (const c of store.groupCandidates(list)) {
+      const r = c.completed === true
+        ? {path: c.path, classification: 'exported_completed_lock_pending', lockMayRemain: true, ...reason(c)}
+        : {path: c.path, classification: 'ownership_unconfirmed', ...(c.lockMayRemain === true ? {lockMayRemain: true, ...reason(c)} : {})};
+      if (rowSources instanceof WeakMap) rowSources.set(r, c);
+      out.push(r);
+    }
+    return out;
+  }
+  /* 보존 목록 공용 파이프라인(지우기 응답 · 멱등 재생 · 앱 전체 지우기).
+     1. 보존 후보(out) · 방금 풀지 못한 미완성 잠금(unresolved) · 풀지 못한 완성본 잠금(done)을 가게별로 나눠, 가게마다 따로 디스크와 대조한다
+        (가게끼리 분류 · 병합 단계에서 섞이지 않는다: 한 가게의 잠금 표시 · 안내 번호가 다른 가게 행에 묻지 않는다).
+     2. 잠금 상태 재조회는 응답 한 번에 하나의 판정표로 모아 (경로, dev, ino)마다 한 번만 하고, 끝난 순간(또는 checkMs) 판정표를 고정해
+        세 목록에 동기로 한꺼번에 적용한다(같은 파일은 세 목록이 늘 같은 판정을 받는다).
+     3. 돌려주는 값: 가게별 결과 행(groups)과 행 → 원본 후보(outSources), 처음 나온 경로 순서(pathOrder).
+     checkMs를 주면(앱 전체 지우기) 대조 · 재조회 · 디스크 확인을 그 시간 안에서만 하고, 넘으면 대체 목록 · 「아직 잠김」으로 둔다 */
+  async function resolvePreservedPerStore(out, unresolved, done, {checkMs = null} = {}) {
+    const groups = new Map(), pathOrder = new Map();
+    const take = (kind, list) => {
+      for (const x of Array.isArray(list) ? list : []) {
+        if (!isObj(x)) continue;
+        const sid = typeof x.storeId === 'string' && x.storeId ? x.storeId : '__none__';
+        if (!groups.has(sid)) groups.set(sid, {storeId: x.storeId, out: [], unresolved: [], done: []});
+        groups.get(sid)[kind].push(x);
+        if (absPath(x.path) && !pathOrder.has(lockPathKey(x.path))) pathOrder.set(lockPathKey(x.path), pathOrder.size);
+      }
+    };
+    take('out', out); take('unresolved', unresolved); take('done', done);
+    const bounded = checkMs != null;
+    // 1. 가게마다 따로 분류한다(앱 전체 지우기는 상한 시간 안에서만. 넘으면 식별값 단위 대체 목록)
+    const rowSources = new WeakMap();
+    const classifyAll = async () => {
+      const m = new Map();
+      for (const [sid, g] of groups) m.set(sid, await store.classifyCandidates(g.out, {rowSources}));
+      return m;
+    };
+    let classified;
+    if (!bounded) classified = await classifyAll();
+    else {
+      const r = await within(checkMs, classifyAll).catch(() => TIMED_OUT);
+      if (r === TIMED_OUT || !(r instanceof Map)) {
+        classified = new Map();
+        for (const [sid, g] of groups) classified.set(sid, fallbackPreserved(g.out, rowSources));
+      } else classified = r;
+    }
+    // 2. 관찰: 조회가 필요한 고유 (경로, dev, ino)를 모두 모아 한 번씩만 묻는다
+    const collector = createProbeCollector(isImmutable);
+    const targets = [];
+    for (const [sid, g] of groups) {
+      for (const row of classified.get(sid) || []) if (isPendingRow(row) && absPath(row.path)) targets.push([row.path, rowSources.get(row)?.stat]);
+      for (const u of g.unresolved) targets.push([u.path, u.stat]);
+      for (const c of g.done) targets.push([c.path, c.stat]);
+    }
+    const observe = () => Promise.all(targets.map(([p, st]) => collector.probe(p, st)));
+    if (isImmutable && targets.length) {
+      if (bounded) await within(checkMs, observe).catch(() => TIMED_OUT);
+      else await observe();
+    }
+    // 3. 판정표 고정: 이 뒤에 늦게 끝나는 조회는 결과를 바꾸지 못한다
+    const frozen = new Map(collector.settled);
+    const unlocked = (p, st) => absPath(p) && validId(st) && frozen.get(lockEntryKey(p, st)) === 'unlocked';
+    // 4. 세 목록에 같은 판정표를 동기로 적용한다. 완성본 잠금은 풀림 판정이 디스크 확인보다 먼저다
+    const staged = [];
+    for (const [sid, g] of groups) {
+      const checked = [];
+      for (const row of classified.get(sid) || []) {
+        const src = rowSources.get(row);
+        if (isPendingRow(row) && unlocked(row.path, src?.stat)) {
+          if (row.classification === 'exported_completed_lock_pending') continue;
+          const {lockMayRemain, unlockPendingReason, ...rest} = row;
+          rowSources.set(rest, src);
+          checked.push(rest);
+          continue;
+        }
+        checked.push(row);
+      }
+      const pendingLocks = g.unresolved.filter(u => !unlocked(u.path, u.stat));
+      const doneLeft = g.done.filter(c => absPath(c.path) && !unlocked(c.path, c.stat));
+      staged.push({sid, storeId: g.storeId, checked, pendingLocks, doneLeft});
+    }
+    // 5. 남은 완성본 잠금만 디스크로 존재 · 볼륨을 다시 본다(잠금 상태는 다시 묻지 않는다)
+    const diskOf = c => (bounded ? within(checkMs, () => lockStillPendingDisk(c)).then(r => (r === TIMED_OUT ? true : r), () => true) : lockStillPendingDisk(c));
+    const outSources = new WeakMap(), result = [];
+    for (const st of staged) {
+      const keepDone = [];
+      for (const c of st.doneLeft) if (await diskOf(c)) keepDone.push(c);
+      const rows = store.markLockMayRemain(st.checked, st.pendingLocks, {
+        rowSources, outSources,
+        isUnlocked: (_row, src) => !!src && unlocked(src.path, src.stat),
+      });
+      for (const c of keepDone) {
+        const k = lockEntryKey(c.path, c.stat);
+        const dup = validId(c.stat)
+          ? rows.some(r => absPath(r.path) && lockEntryKey(r.path, outSources.get(r)?.stat) === k)
+          : rows.some(r => absPath(r.path) && lockPathKey(r.path) === lockPathKey(c.path));
+        if (dup) continue;
+        const doneRow = {path: c.path, classification: 'exported_completed_lock_pending', lockMayRemain: true, ...(typeof c.code === 'string' && c.code ? {unlockPendingReason: c.code} : {})};
+        outSources.set(doneRow, c);
+        rows.push(doneRow);
+      }
+      result.push({sid: st.sid, storeId: st.storeId, rows});
+    }
+    return {groups: result, outSources, pathOrder};
+  }
+  /* 허용된 가게의 결과 행만 모아 처음 나온 경로 순서로 놓는다. 서로 다른 두 가게가 같은 경로 · 같은 유효 (dev, ino) · 같은 분류를 가리킬 때만
+     한 줄로 합치고(잠금 표시는 어느 쪽이든 남긴다), 식별값이 다르거나 모르면 합치지 않는다 */
+  function finishPreserved({groups, outSources, pathOrder}, allow) {
+    const all = [];
+    for (const g of groups) if (allow(g.storeId)) for (const r of g.rows) all.push({sid: g.sid, r});
+    const rank = x => (absPath(x.r.path) ? pathOrder.get(lockPathKey(x.r.path)) ?? Infinity : Infinity);
+    all.sort((a, b) => rank(a) - rank(b));
+    const out = [], seen = new Map();
+    for (const {sid, r} of all) {
+      const st = outSources.get(r)?.stat;
+      if (absPath(r.path) && validId(st)) {
+        const k = lockEntryKey(r.path, st) + '\u0000' + r.classification;
+        const had = seen.get(k);
+        if (had && had.sid !== sid) {
+          if (r.lockMayRemain === true) {
+            had.row.lockMayRemain = true;
+            if (!had.row.unlockPendingReason && typeof r.unlockPendingReason === 'string') had.row.unlockPendingReason = r.unlockPendingReason;
+          }
+          continue;
+        }
+        if (!had) seen.set(k, {sid, row: r});
+      }
+      out.push(r);
+    }
+    return out;
+  }
   async function preservedOf(held, rawOut, rawUnresolved, rawCompleted) {
-    // 한 번에 걸러 부서 목록을 한 번만 읽는다
+    // 처음에 한 번 걸러 권한 없는 가게의 고객 경로는 디스크 조회조차 하지 않는다(부서 목록을 한 번만 읽는다)
     const tagged = [['out', rawOut], ['locks', rawUnresolved], ['done', rawCompleted]].flatMap(([kind, rows]) => (Array.isArray(rows) ? rows : []).map(row => ({kind, row, storeId: row?.storeId})));
     const shown = await visibleRows(held, tagged);
-    const sidOf = new Map(shown.map(x => [x.row?.path, x.storeId]));
     const of = kind => shown.filter(x => x.kind === kind).map(x => x.row);
-    const out = of('out'), unresolvedPaths = of('locks'), lockedCompleted = of('done');
-    const rows = store.markLockMayRemain(await store.classifyCandidates(out), unresolvedPaths);
-    const key = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-    for (const c of lockedCompleted) {
-      if (!isObj(c) || typeof c.path !== 'string' || !path.isAbsolute(c.path)) continue;
-      if (rows.some(r => typeof r.path === 'string' && key(r.path) === key(c.path))) continue;
-      if (!(await lockStillPending(c))) continue;
-      rows.push({path: c.path, classification: 'exported_completed_lock_pending', lockMayRemain: true, ...(typeof c.code === 'string' && c.code ? {unlockPendingReason: c.code} : {})});
-    }
-    return (await visibleRows(held, rows.map(row => ({row, storeId: sidOf.get(row.path)})))).map(x => x.row);
+    const res = await resolvePreservedPerStore(of('out'), of('locks'), of('done'));
+    // 마지막 권한 확인: 모든 디스크 · 잠금 조회가 끝난 뒤 지금 허용된 가게를 한 번 읽고, 회수된 가게의 묶음은 통째로 버린다
+    const ids = await allowedStoreIds(held);
+    if (!ids) return [];
+    return finishPreserved(res, sid => ids.has(sid));
   }
   async function wipe(held, value) {
     const scope = value.scope;
@@ -673,10 +841,12 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
         // 풀지 못했거나(또는 아직 시도하지 못한 채 멈춘) 잠금: 미완성 쪽(unresolved)과 완성본 쪽(completed)으로 나눠
         // 조기 반환에서도 빠짐없이 돌려준다(같은 회원의 세션 갱신 · 일시 IO 오류면 보존 목록에 lockMayRemain으로 실린다)
         const unresolved = new Map(), completed = new Map(), settled = new Set();
+        // 열쇠는 가게 + (경로, dev:ino): 같은 경로에 서로 다른 가게 · 볼륨의 잠금 대상이 있어도 서로 덮지 않는다
         const note = (p, t, code) => {
           const bucket = t.committed === true ? completed : unresolved;
-          const id = t.committed === true ? lockIdOf(t.stat) : null;
-          if (!bucket.has(t.file)) bucket.set(t.file, {path: t.file, code, storeId: p.s, ...(id ? {stat: id} : {})});
+          const id = lockIdOf(t.stat);
+          const k = p.s + '\u0000' + lockEntryKey(t.file, t.stat);
+          if (!bucket.has(k)) bucket.set(k, {path: t.file, code, storeId: p.s, ...(id ? {stat: id} : {})});
         };
         const deny = p => { p.denied = true; for (const m of [unresolved, completed]) for (const [k, v] of m) if (v.storeId === p.s) m.delete(k); };
         const visible = () => plans.filter(p => !p.denied);
@@ -684,7 +854,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
         // 같은 파일이 미완성 쪽에도 있으면 미완성 안내를 따른다
         // 저장 중에 지우기가 끼어들어 저널에 적지 못한 고객 파일 후보(메모리에 들고 있던 것)
         const taken = [];
-        const found = () => ({out: [...visible().flatMap(p => p.cands), ...taken.filter(c => !plans.some(p => p.denied && p.s === c.storeId))], unresolvedPaths: [...unresolved.values()], lockedCompleted: [...completed.values()].filter(c => !unresolved.has(c.path))});
+        const found = () => ({out: [...visible().flatMap(p => p.cands), ...taken.filter(c => !plans.some(p => p.denied && p.s === c.storeId))], unresolvedPaths: [...unresolved.values()], lockedCompleted: [...completed.values()].filter(c => !unresolved.has(c.storeId + '\u0000' + lockEntryKey(c.path, c.stat)))});
         const stop = (extra, code = 'AUTH_CHANGED') => { leaveRest(code); return {...extra, ...found()}; };
         /* 고객 파일에 손대기 직전마다 지금 로그인과 그 가게의 부서 권한을 다시 읽는다: 'ok' · 'auth'(로그인 바뀜) · 'revoked'(권한 회수) */
         const gate = async p => {
@@ -826,6 +996,18 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     return {ok: true, mime, bytes: new Uint8Array(bytes)};
   }
 
+  /* ── 안내 닫기 ── */
+  /* 사용자가 배너의 안내 한 줄을 닫는다. 경로가 아니라 바깥 번호(noticeId)로만 고른다.
+     잠금 해제 대기(pendingUnlocks)와 판본(rev)은 건드리지 않는다. 가게 폴더가 없으면 만들지 않는다 */
+  async function dismissNotice(held, value, tok, reqKey) {
+    const ctx = ctxOf(held, value.storeId, tok, reqKey);
+    const guard = guardOf(ctx), authorize = authorizeOf(ctx);
+    const release = store.beginMutation(held.hash, value.storeId, 'dismissNotice');
+    try {
+      return await store.line(held.hash, () => store.dismissNoticeLocked(held.hash, value.storeId, value.noticeId, {guard, authorize, remember: ctx.remember}));
+    } finally { release(); }
+  }
+
   /* ── 채널 공통 ── */
   async function dispatch(channel, held, value, storeId, tok, reqKey) {
     switch (channel) {
@@ -840,6 +1022,7 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
       case 'exportVideo': return withRun(held, value, tok, reqKey, ctx => ops.exportVideo(ctx, {runId: value.runId, version: value.version}), {register: false});
       case 'exportBenchmarkDraft': return withRun(held, value, tok, reqKey, ctx => ops.exportBenchmarkDraft(ctx, {runId: value.runId}), {register: false});
       case 'wipe': return wipe(held, value);
+      case 'dismissNotice': return dismissNotice(held, value, tok, reqKey);
       case 'media': return media(held, value, tok);
       default: return bad();
     }
@@ -933,9 +1116,12 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     if (!held || value.scope !== 'member') return false;
     return store.verifyWipeToken(value.confirmToken, {hash: held.hash, scope: 'member', storeId: null, targetVersion: await store.wipeTargetVersion(held.hash, 'member', null)}, now());
   }
+  /* 상한 시간 안의 결과만 받는다: 시간이 넘으면 TIMED_OUT을 돌려준다. 콜백 안에서 바깥 변수를 바꾸지 않고, 부른 쪽이 반환값으로만 채택한다
+     (늦게 끝난 작업이 뒤 단계의 결과를 덮어쓰지 못하게) */
+  const TIMED_OUT = Symbol('timedOut');
   const within = (ms, work) => {
     let timer = null;
-    return Promise.race([Promise.resolve().then(work), new Promise(resolve => { timer = setTimeout(resolve, ms); })]).finally(() => clearTimeout(timer));
+    return Promise.race([Promise.resolve().then(work), new Promise(resolve => { timer = setTimeout(() => resolve(TIMED_OUT), ms); })]).finally(() => clearTimeout(timer));
   };
   const clearing = new Map(); // 회원 해시 → {ends, out}. 앱의 삭제 차례가 비우기와 저장 지우기 사이에 들고 있는 것
   const ours = scope => typeof scope?.member === 'string' && !!scope.member && (scope.compartment == null || scope.compartment === 'company') && (scope.product == null || scope.product === 'shortform');
@@ -949,45 +1135,50 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     for (const k of [...answers.keys()]) if (k.startsWith(hash + '/')) answers.delete(k);
     await within(stopMs, async () => { await ops.killScope(hash); await store.drainMutations(hash); }).catch(() => {});
     // 깨져서 읽을 수 없는 기록은 다시 읽어도 같으므로 건너뛰고 그랬다고 알린다. 그 밖에 다 읽지 못하면 원장을 지우지 않게 알린다. 원장이 사라지면 고객 폴더에 남은 파일의 자리를 다시 알 길이 없다
-    const broken = error => { if (error?.code === 'BROKEN') { row.unreadable = true; return null; } throw error; };
-    // macOS 잠금(UF_IMMUTABLE)이 남았을 수 있는 고객 파일. 앱 자료를 지우는 권한은 고객 파일까지 미치지 않으므로 여기서는 풀지 않고,
-    // 지운 뒤 돌려주는 보존 목록에 lockMayRemain으로 알린다(미완성 쪽은 locks, 확정까지 끝난 완성본 쪽은 doneLocks)
-    const lockRows = (targets, done) => { for (const t of targets) (done ? row.doneLocks : row.locks).push(done ? {path: t.file, ...(lockIdOf(t.stat) ? {stat: lockIdOf(t.stat)} : {})} : {path: t.file}); };
-    let read = false;
-    await within(readMs, async () => {
+    // 읽은 것은 콜백 안의 지역 모음(got)에만 담고, 시간 안에 다 읽었을 때만 row에 옮긴다(늦게 끝난 읽기가 row를 바꾸지 못하게)
+    const read = await within(readMs, async () => {
+      const got = {out: [], locks: [], doneLocks: [], unreadable: false};
+      const broken = error => { if (error?.code === 'BROKEN') { got.unreadable = true; return null; } throw error; };
+      // macOS 잠금(UF_IMMUTABLE)이 남았을 수 있는 고객 파일. 앱 자료를 지우는 권한은 고객 파일까지 미치지 않으므로 여기서는 풀지 않고,
+      // 지운 뒤 돌려주는 보존 목록에 lockMayRemain으로 알린다(미완성 쪽은 locks, 확정까지 끝난 완성본 쪽은 doneLocks)
+      const lockRows = (targets, done, s) => { for (const t of targets) (done ? got.doneLocks : got.locks).push({path: t.file, storeId: s, ...(lockIdOf(t.stat) ? {stat: lockIdOf(t.stat)} : {})}); };
       for (const s of await store.listStores(hash)) {
         const idx = await store.readIndex(hash, s).catch(broken);
         if (idx) {
-          row.out.push(...idx.unfinishedExportNotices.map(n => ({path: n.path, created: n.created, stat: n.stat, ...(n.lockMayRemain === true ? {lockMayRemain: true, lockCode: n.lockCode} : {})})));
+          got.out.push(...idx.unfinishedExportNotices.map(n => ({path: n.path, created: n.created, stat: n.stat, storeId: s, ...(n.lockMayRemain === true ? {lockMayRemain: true, lockCode: n.lockCode} : {}), ...(n.completed === true ? {completed: true} : {})})));
           // 앞선 저장이 풀지 못하고 원장에 남긴 잠금(pendingUnlocks)도 알린다. 완성본에서 옮긴 것은 미완성 후보가 아니다
           for (const it of idx.pendingUnlocks || []) {
             const done = it.committed === true;
-            if (!done) row.out.push({path: it.path, created: true, stat: {dev: it.stat?.dev, ino: it.stat?.ino}});
-            lockRows([{file: it.path, stat: it.stat}], done);
+            if (!done) got.out.push({path: it.path, created: true, stat: {dev: it.stat?.dev, ino: it.stat?.ino}, storeId: s});
+            lockRows([{file: it.path, stat: it.stat}], done, s);
           }
         }
         for (const runId of await store.listRunDirs(hash, s)) {
           const j = await store.readJournal(hash, s, runId).catch(broken);
-          if (j?.broken) row.unreadable = true;
+          if (j?.broken) got.unreadable = true;
           else if (j) {
-            if (j.phase !== 'committed') row.out.push(...store.journalCandidates(j));
-            lockRows(S.lockTargetsOf(j), j.phase === 'committed');
+            if (j.phase !== 'committed') got.out.push(...store.journalCandidates(j).map(c => ({...c, storeId: s})));
+            lockRows(S.lockTargetsOf(j), j.phase === 'committed', s);
           }
           // 초안 저장의 저널(draft-export-journal.json)도 같은 자리에서 읽는다
           const d = await store.readDraftJournal(hash, s, runId).catch(broken);
-          if (d?.broken) row.unreadable = true;
+          if (d?.broken) got.unreadable = true;
           else if (d) {
             const done = d.draftCommitted === true;
-            if (!done) row.out.push(...store.journalCandidates({draftPath: d.draftPath, draftCreated: d.draftCreated, draftStat: d.draftStat}));
-            lockRows(S.lockTargetsOf(d), done);
+            if (!done) got.out.push(...store.journalCandidates({draftPath: d.draftPath, draftCreated: d.draftCreated, draftStat: d.draftStat}).map(c => ({...c, storeId: s})));
+            lockRows(S.lockTargetsOf(d), done, s);
           }
         }
       }
-      read = true;
-    }).catch(() => {});
-    if (!read) throw Object.assign(Error('NOTICES_UNREAD'), {code: 'NOTICES_UNREAD'});
+      return got;
+    }).catch(() => TIMED_OUT);
+    if (read === TIMED_OUT || !isObj(read)) throw Object.assign(Error('NOTICES_UNREAD'), {code: 'NOTICES_UNREAD'});
+    row.out.push(...read.out);
+    row.locks.push(...read.locks);
+    row.doneLocks.push(...read.doneLocks);
+    if (read.unreadable) row.unreadable = true;
   }
-  /* 삭제 차례 4번 뒤: 막은 것을 풀고, 남긴 파일을 지금 디스크와 다시 대조해 돌려준다 */
+  /* 삭제 차례 4번 뒤: 막은 것을 풀고, 남긴 파일을 지금 디스크와 다시 대조해 돌려준다(지우기 응답과 같은 공용 파이프라인을 checkMs 안에서) */
   async function wipeStored(scope, {checkMs = 8000} = {}) {
     if (!ours(scope)) return {preserved: []};
     const hash = S.memberHashOf(scope.member), row = clearing.get(hash);
@@ -995,20 +1186,9 @@ function createSolioShortformHost({userData, getAuthState, departments = async (
     clearing.delete(hash);
     for (const end of row.ends) end();
     const left = [...row.out, ...ops.takeExports(hash)];
-    // 기록은 이미 지워졌으니, 느린 디스크라 제때 대조하지 못해도 자리만은 「확인하지 못함」으로 돌려준다
-    let preserved = null;
-    await within(checkMs, async () => { preserved = await store.classifyCandidates(left); }).catch(() => {});
-    preserved ??= [...new Map(left.map(c => [c.path, {path: c.path, classification: 'ownership_unconfirmed'}])).values()];
-    if (row.locks.length || row.doneLocks.length) {
-      preserved = store.markLockMayRemain(preserved, row.locks);
-      const key = p => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-      for (const c of row.doneLocks) {
-        if (typeof c.path !== 'string' || !path.isAbsolute(c.path) || preserved.some(r => typeof r.path === 'string' && key(r.path) === key(c.path))) continue;
-        let pending = true;
-        await within(checkMs, async () => { pending = await lockStillPending(c); }).catch(() => {});
-        if (pending) preserved.push({path: c.path, classification: 'exported_completed_lock_pending', lockMayRemain: true});
-      }
-    }
+    // 기록은 이미 지워졌으니, 느린 디스크라 제때 대조하지 못해도 자리만은 「확인하지 못함」으로 돌려준다(완성본 · 잠금 표시는 잃지 않는다)
+    const res = await resolvePreservedPerStore(left, row.locks, row.doneLocks, {checkMs});
+    const preserved = finishPreserved(res, () => true);
     return {preserved, ...(row.unreadable ? {unreadable: true} : {})};
   }
 

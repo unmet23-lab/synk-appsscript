@@ -46,9 +46,17 @@ function resultText(result) {
   if (kept.length) parts.push(`앱 밖에 남긴 파일의 자리를 다 읽지 못해 지우지 않은 기능입니다. 잠시 뒤 다시 지워 주세요. 그때는 읽지 못해도 지우기를 고를 수 있습니다.\n${kept.map(f => nameOf(f.product)).join(', ')}`);
   // 고객 폴더에 만들다 만 파일은 앱이 지우지 않는다. 그 안내를 든 기록은 함께 지워지므로 지금 자리를 알린다
   const left = (Array.isArray(result.preserved) ? result.preserved : []).filter(p => typeof p?.path === 'string');
-  const made = left.filter(p => p.classification === 'confirmed_incomplete_artifact'), unsure = left.filter(p => p.classification !== 'confirmed_incomplete_artifact');
-  if (made.length) parts.push(`저장하다 멈춘 파일이 남아 있습니다. 앱 밖의 파일이라 지우지 않았으니, 필요 없으면 직접 지워 주세요.\n${lines(made.map(p => p.path))}`);
-  if (unsure.length) parts.push(`저장하다 멈춘 자리에 있지만 이 앱이 만든 파일인지 확인하지 못했습니다. 열어 보고 정해 주세요.\n${lines(unsure.map(p => p.path))}`);
+  // 저장을 마쳤지만 Mac 잠금을 풀지 못한 완성 파일은 따로 알린다. 미완성 파일에 잠금이 남았을 수 있으면 푸는 길을 덧붙인다
+  const doneLocked = left.filter(p => p.classification === 'exported_completed_lock_pending');
+  const made = left.filter(p => p.classification === 'confirmed_incomplete_artifact');
+  const unsure = left.filter(p => p.classification !== 'confirmed_incomplete_artifact' && p.classification !== 'exported_completed_lock_pending');
+  if (made.length > 0) parts.push(made.some(p => p.lockMayRemain === true)
+    ? `저장하다 멈춘 파일이 남아 있습니다. 앱 밖의 파일이라 지우지 않았으니, 필요 없으면 직접 지워 주세요. 지워지지 않으면 Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.\n${lines(made.map(p => p.path))}`
+    : `저장하다 멈춘 파일이 남아 있습니다. 앱 밖의 파일이라 지우지 않았으니, 필요 없으면 직접 지워 주세요.\n${lines(made.map(p => p.path))}`);
+  if (unsure.length > 0) parts.push(unsure.some(p => p.lockMayRemain === true)
+    ? `저장하다 멈춘 자리에 있지만 이 앱이 만든 파일인지 확인하지 못했습니다. 열어 보고 정해 주세요. 수정이나 삭제가 안 될 때는 Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.\n${lines(unsure.map(p => p.path))}`
+    : `저장하다 멈춘 자리에 있지만 이 앱이 만든 파일인지 확인하지 못했습니다. 열어 보고 정해 주세요.\n${lines(unsure.map(p => p.path))}`);
+  if (doneLocked.length > 0) parts.push(`저장을 마친 완성 파일에 잠금이 남아 있을 수 있습니다. 이미 저장이 끝난 파일이라 다시 저장할 필요는 없으며, 수정이나 삭제가 안 될 때만 Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.\n${lines(doneLocked.map(p => p.path))}`);
   if (result.unreadable?.length) parts.push(`깨진 기록이 있어, 저장하다 멈춘 파일이 앱 밖에 남았는지 다 확인하지 못했습니다. 영상을 저장하던 폴더를 한번 살펴봐 주세요.\n${result.unreadable.map(nameOf).join(', ')}`);
   if (result.later) parts.push('지운 자료 가운데 다른 프로그램이 쓰고 있던 것은 앱을 다시 켜면 마저 지웁니다.');
   if (failed.some(f => f.step === 'reload')) parts.push('창을 새로 띄우지 못해, 지운 자리를 잠가 두었습니다. 앱을 껐다가 다시 켜 주세요.');

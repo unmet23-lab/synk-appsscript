@@ -934,7 +934,7 @@ function solioShortform(){return solioShortformService??=require('./solio-shortf
   ffmpeg:solioShortformFfmpeg(),
   maclock:solioShortformMaclock(),
   onProgress:p=>sendDesktop('synk:solio-shortform-progress',p,writeGuard.current()?.key??null)});}
-const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe'];
+const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe','dismissNotice'];
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
 let oneclickInspectorService=null,siteProbeService=null;
@@ -2004,6 +2004,7 @@ function createWindow(){
     'synk:solio-shortform-cancel':input=>solioHostCall(solioShortform,service=>service.cancel(input)),
     // 가게 하나만 지울 때는 숏폼이 가게마다 드는 자기 세대로 충분하다. 제품 세대를 올리면 다른 가게의 렌더까지 멈춘다
     'synk:solio-shortform-wipe':input=>solioHostCall(solioShortform,service=>input?.scope==='member'?dataWipe().product('shortform','company',()=>service.wipe(input),()=>service.wipeReady(input)):service.wipe(input)),
+    'synk:solio-shortform-dismiss-notice':input=>solioHostCall(solioShortform,service=>service.dismissNotice(input)),
     'synk:data-wipe-member':()=>dataWipeCall(service=>service.member()),'synk:data-wipe-compartment':id=>dataWipeCall(service=>service.compartment(id)),
     'synk:solio-shortform-media':input=>solioHostCall(solioShortform,service=>service.media(input)),
     'synk:pc-audit-snapshot':()=>solioHostCall(pcAudit,service=>service.snapshot()),

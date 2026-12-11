@@ -183,6 +183,42 @@ test('남은 파일이 많아 줄여 보이면 모든 자리를 복사할 수 �
   assert.deepEqual(b.boxes[1].buttons, ['확인']);
 });
 
+const UNSURE_RE = /이 앱이 만든 파일인지 확인하지 못했습니다/, DONE_RE = /저장을 마친 완성 파일에 잠금이 남아 있을 수 있습니다\. 이미 저장이 끝난 파일이라 다시 저장할 필요는 없으며, 수정이나 삭제가 안 될 때만 Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요\./;
+const MADE_LOCK = '저장하다 멈춘 파일이 남아 있습니다. 앱 밖의 파일이라 지우지 않았으니, 필요 없으면 직접 지워 주세요. 지워지지 않으면 Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.';
+const MADE_PLAIN = '저장하다 멈춘 파일이 남아 있습니다. 앱 밖의 파일이라 지우지 않았으니, 필요 없으면 직접 지워 주세요.';
+const UNSURE_LOCK = '저장하다 멈춘 자리에 있지만 이 앱이 만든 파일인지 확인하지 못했습니다. 열어 보고 정해 주세요. 수정이나 삭제가 안 될 때는 Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.';
+const UNSURE_PLAIN = '저장하다 멈춘 자리에 있지만 이 앱이 만든 파일인지 확인하지 못했습니다. 열어 보고 정해 주세요.';
+const blocks = text => text.detail.split('\n\n');
+
+test('저장을 마친 완성 파일의 잠금은 확인 못 한 파일로 묶지 않고 따로 잠금 해제 길을 알린다', async t => {
+  const one = resultText({kind: 'product', scope: {product: 'shortform'}, failed: [], preserved: [{path: '/Users/a/영상.mp4', classification: 'exported_completed_lock_pending', lockMayRemain: true}]});
+  assert.doesNotMatch(one.detail, UNSURE_RE); assert.match(one.detail, DONE_RE); assert.match(one.detail, /\/Users\/a\/영상\.mp4/); assert.equal(one.all, null);
+  const b = bench(t), preserved = Array.from({length: 9}, (_x, i) => ({path: `/Users/a/${i}.mp4`, classification: 'exported_completed_lock_pending', lockMayRemain: true}));
+  await b.wipe.product('shortform', 'company', async () => ({ok: true, preserved})); await tick();
+  assert.doesNotMatch(b.boxes[0].detail, UNSURE_RE); assert.match(b.boxes[0].detail, DONE_RE); assert.match(b.boxes[0].detail, /그 밖에 1개/);
+  assert.deepEqual(b.boxes[0].buttons, ['확인', '모든 경로 복사']); assert.equal(b.log.at(-1), 'copy:9');
+});
+
+test('미완성, 확인 못 한 파일, 잠금이 남은 완성 파일이 섞이면 세 안내로 나눠 알린다', () => {
+  const text = resultText({kind: 'product', scope: {product: 'shortform'}, failed: [], preserved: [
+    {path: '/m/made.mp4', classification: 'confirmed_incomplete_artifact'}, {path: '/m/unsure.mp4', classification: 'ownership_unconfirmed'}, {path: '/m/done.mp4', classification: 'exported_completed_lock_pending', lockMayRemain: true}]});
+  const parts = blocks(text);
+  assert.equal(parts.length, 3);
+  assert.equal(parts[0], `${MADE_PLAIN}\n/m/made.mp4`);
+  assert.equal(parts[1], `${UNSURE_PLAIN}\n/m/unsure.mp4`);
+  assert.match(parts[2], DONE_RE); assert.ok(parts[2].endsWith('\n/m/done.mp4'));
+  assert.doesNotMatch(parts[2], UNSURE_RE); assert.doesNotMatch(parts[1], /done\.mp4|made\.mp4/);
+});
+
+test('미완성 파일과 확인 못 한 파일에 잠금이 남았을 수 있을 때만 Mac 잠금 해제 길을 덧붙인다', () => {
+  const at = preserved => blocks(resultText({kind: 'product', scope: {product: 'shortform'}, failed: [], preserved}));
+  assert.deepEqual(at([{path: '/m/a.mp4', classification: 'confirmed_incomplete_artifact', lockMayRemain: true}, {path: '/m/b.mp4', classification: 'confirmed_incomplete_artifact'}]), [`${MADE_LOCK}\n/m/a.mp4\n/m/b.mp4`]);
+  assert.deepEqual(at([{path: '/m/a.mp4', classification: 'confirmed_incomplete_artifact'}]), [`${MADE_PLAIN}\n/m/a.mp4`]);
+  assert.deepEqual(at([{path: '/m/c.mp4', classification: 'ownership_unconfirmed', lockMayRemain: true}]), [`${UNSURE_LOCK}\n/m/c.mp4`]);
+  assert.deepEqual(at([{path: '/m/c.mp4', classification: 'ownership_unconfirmed'}, {path: '/m/d.mp4'}]), [`${UNSURE_PLAIN}\n/m/c.mp4\n/m/d.mp4`]);
+  assert.deepEqual(at([{path: '/m/c.mp4', classification: 'ownership_unconfirmed', lockMayRemain: 'yes'}]), [`${UNSURE_PLAIN}\n/m/c.mp4`], '참인 표시만 받는다');
+});
+
 /* 실제 치프 호스트를 실제 감싸개와 삭제 차례에 잇는다 */
 async function chiefBench(t) {
   const vm = require('node:vm'), {createLifecycle} = require('../src/lifecycle.cjs'), {handWiredScope} = require('../src/hand-wired-scopes.cjs'), {createSolioChiefHost} = require('../src/solio-chief-host.cjs');

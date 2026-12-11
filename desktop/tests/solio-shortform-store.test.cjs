@@ -666,3 +666,507 @@ test('drainAllMutations: 모든 회원 · 가게의 활성 변이를 기다리�
   await p;
   assert.equal(done, true);
 });
+
+/* ── 잠금 안내 자동 해제 · 사용자 닫기 ── */
+const NOTICE_HEX = /^[a-f0-9]{16}$/;
+async function seedNotices(st, rows, extra = {}) {
+  const idx = st.emptyIndex();
+  idx.rev = 7;
+  idx.unfinishedExportNotices = rows;
+  Object.assign(idx, extra);
+  await st.writeIndex(HASH, STORE, idx);
+}
+
+test('noticeIdOf · classifyCandidates: 경로 번호는 정규화한 경로의 16자 소문자 16진수이고, 보존 항목에는 그 행의 인스턴스 번호가 실린다', async () => {
+  const {st} = storeOf();
+  const dir = tmp(), file = path.join(dir, 'a.mp4');
+  fs.writeFileSync(file, 'x');
+  const l = fs.lstatSync(file, {bigint: true});
+  const id = S.noticeIdOf(file);
+  assert.match(id, NOTICE_HEX);
+  assert.equal(st.noticeIdOf(file), id);
+  const raw = dir + path.sep + '.' + path.sep + 'a.mp4';
+  assert.notEqual(raw, file, '정규화하지 않은 문자열 그대로 넘긴다');
+  assert.equal(S.noticeIdOf(raw), id, '같은 자리는 같은 번호');
+  const expectedKey = process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
+  assert.equal(id, sha('shortform-notice:' + expectedKey).slice(0, 16));
+  if (process.platform === 'win32') assert.equal(S.noticeIdOf(file.toUpperCase()), id);
+  assert.notEqual(S.noticeIdOf(path.join(dir, 'b.mp4')), id);
+  const inc = {path: file, created: true, stat: {dev: String(l.dev), ino: String(l.ino)}};
+  const out = await st.classifyCandidates([inc, {path: path.join(dir, 'other.mp4'), created: true, stat: {dev: '1', ino: '2'}}]);
+  assert.deepEqual(out.map(x => [x.classification, x.noticeId]), [['confirmed_incomplete_artifact', S.noticeIdOf(inc)]], '없는 파일은 안내하지 않는다');
+  assert.match(S.noticeIdOf(inc), NOTICE_HEX);
+  const doneRow = {path: file, created: true, completed: true, lockMayRemain: true, stat: {dev: String(l.dev), ino: String(l.ino)}};
+  const done = await st.classifyCandidates([doneRow]);
+  assert.deepEqual(done.map(x => [x.classification, x.noticeId]), [['exported_completed_lock_pending', S.noticeIdOf(doneRow)]]);
+  assert.notEqual(S.noticeIdOf(doneRow), S.noticeIdOf(inc), '같은 경로라도 다른 기록이면 번호가 다르다');
+  // 원장에 실린 온전한 번호는 그대로 쓴다
+  const kept = await st.classifyCandidates([{...doneRow, noticeId: 'a1b2c3d4e5f60718'}]);
+  assert.equal(kept[0].noticeId, 'a1b2c3d4e5f60718');
+});
+
+test('mergeNotices: 부모 폴더 칸(parentDev · parentIno)이 온전하면 안내 행에 함께 남기고, 옛 { dev, ino } 행도 그대로 읽는다', () => {
+  const {st} = storeOf();
+  const idx = st.emptyIndex();
+  st.mergeNotices(idx, [{path: '/m/a.mp4', created: true, stat: {dev: '5', ino: '6', parentDev: '5', parentIno: '9'}, lockMayRemain: true, completed: true},
+    {path: '/m/b.mp4', created: true, stat: {dev: '5', ino: '7', parentDev: 'x', parentIno: -1}}, {path: '/m/c.mp4', created: true, stat: {dev: '5', ino: '8'}}]);
+  assert.deepEqual(idx.unfinishedExportNotices.map(n => n.stat), [{dev: '5', ino: '6', parentDev: '5', parentIno: '9'}, {dev: '5', ino: '7'}, {dev: '5', ino: '8'}]);
+});
+
+test('reconcileLockNotices: 잠금이 풀린 완성본 안내는 지우고, 미완성 안내는 잠금 표시만 떼며, 같은 폴더에서 사라진 완성본만 지우고 나머지는 남긴다(rev 불변)', async () => {
+  const {st} = storeOf();
+  const row = (name, extra = {}) => ({path: '/m/' + name, created: true, stat: {dev: '5', ino: String(name.length), parentDev: '5', parentIno: '9'}, at: 1, lockMayRemain: true, lockCode: 'VOLUME_MISSING', ...extra});
+  await seedNotices(st, [
+    row('done-unlocked.mp4', {completed: true}),
+    row('inc-unlocked.mp4'),
+    row('done-locked.mp4', {completed: true}),
+    row('done-missing.mp4', {completed: true}),
+    row('done-mismatch.mp4', {completed: true}),
+    row('done-other-dir.mp4', {completed: true}),
+    row('done-no-parent.mp4', {completed: true, stat: {dev: '5', ino: '1'}}),
+    row('inc-missing.mp4'),
+    row('done-error.mp4', {completed: true}),
+    row('done-throw.mp4', {completed: true}),
+    row('done-eloop.mp4', {completed: true}),
+    {path: '/m/plain.mp4', created: true, stat: {dev: '5', ino: '2'}, at: 1},
+  ], {pendingUnlocks: [{path: '/m/p.mp4', stat: {dev: '5', ino: '3', ctimeSec: '1', ctimeNsec: '2'}}]});
+  const asked = [];
+  const answers = {
+    'done-unlocked.mp4': {ok: true, state: 'unlocked'}, 'inc-unlocked.mp4': {ok: true, state: 'unlocked'}, 'done-locked.mp4': {ok: true, state: 'locked'},
+    'done-missing.mp4': {ok: true, state: 'missing', parentDev: '5', parentIno: '9'}, 'done-mismatch.mp4': {ok: true, state: 'mismatch', parentDev: '5', parentIno: '9'},
+    'done-other-dir.mp4': {ok: true, state: 'missing', parentDev: '5', parentIno: '10'}, 'done-no-parent.mp4': {ok: true, state: 'missing', parentDev: '5', parentIno: '9'},
+    'inc-missing.mp4': {ok: true, state: 'missing', parentDev: '5', parentIno: '9'}, 'done-error.mp4': {ok: false, code: 'EACCES'}, 'done-eloop.mp4': {ok: false, code: 'ELOOP'},
+  };
+  const isImmutable = async (p, stat) => { asked.push([path.basename(p), stat]); if (p.endsWith('done-throw.mp4')) throw new Error('boom'); return answers[path.basename(p)]; };
+  let authorized = 0;
+  const r = await st.line(HASH, () => st.reconcileLockNotices(HASH, STORE, {isImmutable, authorize: async () => { authorized += 1; }}));
+  assert.equal(r.changed, true);
+  assert.equal(r.cleared, 4);
+  assert.equal(asked.length, 11, '잠금 표시가 없는 행은 묻지 않는다');
+  assert.equal(authorized, 12, '조회마다, 그리고 원장을 쓰기 직전에 권한을 다시 본다');
+  assert.deepEqual(asked[0][1], {dev: '5', ino: String('done-unlocked.mp4'.length), parentDev: '5', parentIno: '9'});
+  const idx = await st.readIndex(HASH, STORE);
+  assert.equal(idx.rev, 7, '판본을 올리지 않는다');
+  assert.deepEqual(idx.pendingUnlocks.map(u => u.path), ['/m/p.mp4'], '잠금 해제 대기는 건드리지 않는다');
+  const left = Object.fromEntries(idx.unfinishedExportNotices.map(n => [path.basename(n.path), n]));
+  assert.deepEqual(Object.keys(left).sort(), ['done-eloop.mp4', 'done-error.mp4', 'done-locked.mp4', 'done-no-parent.mp4', 'done-other-dir.mp4', 'done-throw.mp4', 'inc-missing.mp4', 'inc-unlocked.mp4', 'plain.mp4']);
+  assert.equal(left['inc-unlocked.mp4'].lockMayRemain, undefined, '미완성 행은 잠금 표시만 뗀다');
+  assert.equal(left['inc-unlocked.mp4'].lockCode, undefined);
+  assert.equal(left['inc-unlocked.mp4'].created, true, '미완성 안내는 남긴다');
+  for (const k of ['done-locked.mp4', 'done-other-dir.mp4', 'done-no-parent.mp4', 'inc-missing.mp4', 'done-error.mp4', 'done-throw.mp4', 'done-eloop.mp4']) assert.equal(left[k].lockMayRemain, true, k + ': 확인하지 못하면 그대로 둔다');
+  // 바뀐 것이 없으면 원장을 쓰지 않는다
+  const again = await st.line(HASH, () => st.reconcileLockNotices(HASH, STORE, {isImmutable: async () => ({ok: true, state: 'locked'})}));
+  assert.deepEqual(again, {changed: false, cleared: 0});
+  // 조회 함수가 없으면 아무것도 하지 않는다
+  assert.deepEqual(await st.reconcileLockNotices(HASH, STORE, {}), {changed: false, cleared: 0});
+});
+
+test('reconcileLockNotices: 기본 조회 함수(isImmutable 옵션)를 쓰고, guard가 던지면 원장을 쓰지 않는다', async () => {
+  let calls = 0;
+  const {st} = storeOf({isImmutable: async () => { calls += 1; return {ok: true, state: 'unlocked'}; }});
+  await seedNotices(st, [{path: '/m/a.mp4', created: true, completed: true, lockMayRemain: true, stat: {dev: '1', ino: '2'}, at: 1}]);
+  await assert.rejects(st.reconcileLockNotices(HASH, STORE, {guard: () => { throw Object.assign(new Error('x'), {code: 'AUTH_CHANGED'}); }}), e => e.code === 'AUTH_CHANGED');
+  assert.equal((await st.readIndex(HASH, STORE)).unfinishedExportNotices.length, 1);
+  const r = await st.reconcileLockNotices(HASH, STORE);
+  assert.equal(r.cleared, 1); assert.equal(calls, 1);
+  assert.equal((await st.readIndex(HASH, STORE)).unfinishedExportNotices.length, 0);
+});
+
+test('dismissNoticeLocked: 안내 번호가 같은 행만 빼고, 잠금 해제 대기 · 판본은 그대로이며, 가게 폴더가 없으면 만들지 않는다', async () => {
+  const {st, userData} = storeOf();
+  const fresh = await st.dismissNoticeLocked(HASH, STORE, '0123456789abcdef');
+  assert.deepEqual(fresh, {ok: true, dismissed: false});
+  assert.equal(fs.existsSync(path.join(userData, ...st.storeSegs(HASH, STORE))), false, '폴더를 새로 만들지 않는다');
+  await seedNotices(st, [{path: '/m/a.mp4', created: true, at: 1}, {path: '/m/b.mp4', created: true, at: 1, lockMayRemain: true, completed: true, stat: {dev: '1', ino: '2'}}],
+    {pendingUnlocks: [{path: '/m/b.mp4', stat: {dev: '1', ino: '2', ctimeSec: '1', ctimeNsec: '2'}}]});
+  const remembered = [];
+  const bId = S.noticeIdOf((await st.readIndex(HASH, STORE)).unfinishedExportNotices[1]);
+  const r = await st.line(HASH, () => st.dismissNoticeLocked(HASH, STORE, bId, {remember: (idx, res) => { remembered.push(res); st.requestPut(idx, 'dismissNotice/req-00000001', res); }}));
+  assert.deepEqual(r, {ok: true, dismissed: true});
+  const idx = await st.readIndex(HASH, STORE);
+  assert.deepEqual(idx.unfinishedExportNotices.map(n => n.path), ['/m/a.mp4']);
+  assert.deepEqual(idx.pendingUnlocks.map(u => u.path), ['/m/b.mp4'], '드라이브가 다시 연결되면 저절로 풀 기록은 남긴다');
+  assert.equal(idx.rev, 7, '지우기 확인 열쇠를 무효로 하지 않는다');
+  assert.deepEqual(remembered, [{ok: true, dismissed: true}]);
+  assert.deepEqual(st.requestGet(idx, 'dismissNotice/req-00000001').result, {ok: true, dismissed: true}, '같은 원장 쓰기에 멱등 답을 남긴다');
+  assert.deepEqual(await st.dismissNoticeLocked(HASH, STORE, bId), {ok: true, dismissed: false}, '이미 닫았으면 false');
+});
+
+test('requestPut: 16KB를 넘어 핵심만 남겨도 dismissed · reason은 지킨다', () => {
+  const {st} = storeOf();
+  const idx = st.emptyIndex();
+  st.requestPut(idx, 'k', {ok: false, code: 'EXPORT_INCOMPLETE', reason: 'EXPORT_VOLUME_UNSUPPORTED', dismissed: false, run: {big: 'x'.repeat(20000)}});
+  assert.deepEqual(st.requestGet(idx, 'k').result, {ok: false, code: 'EXPORT_INCOMPLETE', reason: 'EXPORT_VOLUME_UNSUPPORTED', dismissed: false});
+});
+
+/* ── 1차 교차 검수 회귀(GA1 · GA2 · GA3 · GA5 · GA6 · GA7) ── */
+const fakeStat = (dev, ino, {file = true, link = false, dir = !file && !link} = {}) => ({dev: BigInt(dev), ino: BigInt(ino), isFile: () => file, isSymbolicLink: () => link, isDirectory: () => dir});
+const errOf = code => Object.assign(new Error(code), {code});
+/* 경로별 답: 오류 코드 글자(던짐) · stat 객체 · 함수(부를 때마다 그 답: 조회 사이 바뀜 흉내). 없으면 ENOENT */
+function lstatMap(map) {
+  return async p => {
+    let v = map.get(p);
+    if (typeof v === 'function') v = v();
+    if (v === undefined) throw errOf('ENOENT');
+    if (typeof v === 'string') throw errOf(v);
+    return v;
+  };
+}
+
+test('GA1 · GA2: 완성본 안내는 같은 볼륨 같은 폴더에서 없어졌을 때만 숨기고, 드라이브 분리 · 다른 폴더 · 조회 오류면 exported_completed_lock_pending으로 남긴다', async () => {
+  const dir = path.join(os.tmpdir(), 'sf-ga1-vol'), file = path.join(dir, 'done.mp4');
+  const full = {dev: '5', ino: '6', parentDev: '5', parentIno: '9'};
+  const row = stat => ({path: file, created: true, completed: true, lockMayRemain: true, lockCode: 'VOLUME_MISSING', ...(stat === undefined ? {} : {stat})});
+  const run = async (answers, stat) => {
+    const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map(answers))}});
+    return st.classifyCandidates([row(stat)]);
+  };
+  const kept = out => out.length === 1 && out[0].classification === 'exported_completed_lock_pending' && out[0].lockMayRemain === true && out[0].suggestedName === undefined;
+  // 외장 드라이브 분리: 부모 폴더도 없다
+  assert.ok(kept(await run([], full)), '부모 폴더가 없으면 남긴다');
+  // 같은 이름 자리에 다른 볼륨 · 다른 폴더
+  assert.ok(kept(await run([[dir, fakeStat(7, 9, {file: false})]], full)), '다른 볼륨');
+  assert.ok(kept(await run([[dir, fakeStat(5, 10, {file: false})]], full)), '다른 폴더');
+  // 부모 조회 오류도 남긴다
+  assert.ok(kept(await run([[dir, 'EACCES']], full)), '부모 조회 오류');
+  // 같은 볼륨 같은 폴더에서 없어졌으면 숨긴다
+  assert.deepEqual(await run([[dir, fakeStat(5, 9, {file: false})]], full), []);
+  // parentDev만 있고 parentIno가 없으면 폴더를 확인할 수 없으니 남긴다
+  assert.ok(kept(await run([[dir, fakeStat(5, 9, {file: false})]], {dev: '5', ino: '6', parentDev: '5'})), 'parentIno 없음');
+  // GA9: 부모 칸이 없는 옛 기록 · 식별값 없는 기록은 원래 폴더를 확인할 수 없으니 부모가 살아 있어도 남긴다(fail-closed)
+  assert.ok(kept(await run([[dir, fakeStat(5, 1, {file: false})]], {dev: '5', ino: '6'})), '옛 기록 · 같은 볼륨');
+  assert.ok(kept(await run([[dir, fakeStat(8, 1, {file: false})]], {dev: '5', ino: '6'})), '옛 기록 · 다른 볼륨');
+  assert.ok(kept(await run([[dir, fakeStat(5, 9, {file: false})]], null)), '식별값 없음 · 부모 있음');
+  assert.ok(kept(await run([], null)), '식별값 없음 · 부모 없음');
+  // 부모 자리가 링크면 원래 폴더라고 보지 않는다
+  assert.ok(kept(await run([[dir, fakeStat(5, 9, {file: false, link: true})]], full)), '부모가 링크');
+  // 파일 조회 자체가 권한 · 입출력 오류면 소유 미확인으로 바꾸지 않고 완성본 잠금 안내로 남긴다
+  for (const code of ['EACCES', 'EIO', 'EPERM']) {
+    const out = await run([[file, code], [dir, fakeStat(5, 9, {file: false})]], full);
+    assert.ok(kept(out), code + JSON.stringify(out));
+    assert.equal(out[0].unlockPendingReason, 'VOLUME_MISSING');
+  }
+  // 미완성 행은 그대로: ENOENT면 숨기고, 조회 오류면 소유 미확인 + 다시 저장 이름
+  const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[file, 'EIO']]))}});
+  const inc = await st.classifyCandidates([{path: file, created: true, lockMayRemain: true, stat: full}]);
+  assert.deepEqual(inc.map(x => [x.classification, x.suggestedName, x.lockMayRemain]), [['ownership_unconfirmed', 'done-다시저장.mp4', true]]);
+});
+
+test('GA4 · A3: classifyCandidates의 rowStats는 돌려준 행마다 그 행을 만든 원본 후보의 stat을 1:1로 묶고, 행 객체에는 칸을 달지 않는다', async () => {
+  const dir = path.join(os.tmpdir(), 'sf-rowstats'), a = path.join(dir, 'a.mp4'), b = path.join(dir, 'b.mp4');
+  const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[a, fakeStat(5, 6)], [b, 'EIO']]))}});
+  const sa = {dev: '5', ino: '6'}, sb = {dev: '7', ino: '8', parentDev: '7', parentIno: '1'};
+  const rowStats = new WeakMap();
+  const out = await st.classifyCandidates([{path: a, created: true, stat: sa}, {path: b, created: true, completed: true, lockMayRemain: true, stat: sb}], {rowStats});
+  assert.equal(out.length, 2);
+  assert.equal(rowStats.get(out[0]), sa);
+  assert.equal(rowStats.get(out[1]), sb);
+  for (const r of out) assert.equal(Object.keys(r).includes('stat'), false);
+  // 옵션 없이 불러도 같은 행을 돌려준다
+  assert.deepEqual(await st.classifyCandidates([{path: a, created: true, stat: sa}]), [out[0]]);
+});
+
+test('GA7: 미완성 파일 자리가 같은 볼륨의 다른 파일 · 링크 · 폴더로 바뀌었으면 잠금 안내를 달지 않고, 다른 볼륨(재연결)이면 안내를 남긴다', async () => {
+  const dir = path.join(os.tmpdir(), 'sf-ga7'), file = path.join(dir, 'half.mp4');
+  const cand = {path: file, created: true, lockMayRemain: true, lockCode: 'EIO', stat: {dev: '5', ino: '6', parentDev: '5', parentIno: '9'}};
+  const one = async stat => { const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[file, stat], [dir, fakeStat(5, 9, {file: false})]]))}}); return (await st.classifyCandidates([cand]))[0]; };
+  for (const [name, s] of [['다른 파일', fakeStat(5, 7)], ['링크', fakeStat(5, 6, {link: true})], ['폴더', fakeStat(5, 6, {file: false})]]) {
+    const r = await one(s);
+    assert.deepEqual([r.classification, r.lockMayRemain, r.unlockPendingReason], ['ownership_unconfirmed', undefined, undefined], name);
+  }
+  const same = await one(fakeStat(5, 6));
+  assert.deepEqual([same.classification, same.lockMayRemain, same.unlockPendingReason], ['confirmed_incomplete_artifact', true, 'EIO']);
+  const remounted = await one(fakeStat(9, 7));
+  assert.deepEqual([remounted.classification, remounted.lockMayRemain], ['ownership_unconfirmed', true], '다른 볼륨이면 확인할 수 없으니 남긴다');
+  // 식별값을 모르는 후보도 그대로 남긴다
+  const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[file, fakeStat(5, 7)], [dir, fakeStat(5, 9, {file: false})]]))}});
+  assert.equal((await st.classifyCandidates([{...cand, stat: null}]))[0].lockMayRemain, true);
+  // GA2: 부모 칸이 없는 후보는 원래 폴더를 확인할 수 없으니 같은 볼륨의 다른 파일이어도 안내를 남긴다
+  assert.equal((await st.classifyCandidates([{...cand, stat: {dev: '5', ino: '6'}}]))[0].lockMayRemain, true);
+});
+
+/* ── 2차 재검수 회귀(GA1 · GA2 · GA9 · GA10) ── */
+test('GA1 · GA10: 분리된 볼륨 A의 완성본 안내는 같은 경로에 볼륨 B의 실제 파일이 놓여 있어도 버리지 않는다', async () => {
+  const dir = path.join(os.tmpdir(), 'sf-r2-ga1'), file = path.join(dir, 'done.mp4');
+  const cand = {path: file, created: true, completed: true, lockMayRemain: true, lockCode: 'VOLUME_MISSING', stat: {dev: '100', ino: '6', parentDev: '100', parentIno: '2'}};
+  const run = async answers => { const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map(answers))}}); return st.classifyCandidates([cand]); };
+  const kept = out => out.length === 1 && out[0].classification === 'exported_completed_lock_pending' && out[0].lockMayRemain === true && out[0].unlockPendingReason === 'VOLUME_MISSING';
+  // 볼륨 B(dev=200)가 같은 마운트 자리에 연결돼 같은 이름 폴더 · 파일이 있다
+  assert.ok(kept(await run([[file, fakeStat(200, 7)], [dir, fakeStat(200, 2, {file: false})]])), '다른 볼륨의 파일 · 폴더');
+  assert.ok(kept(await run([[file, fakeStat(200, 7)], [dir, fakeStat(100, 2, {file: false})]])), '다른 볼륨의 파일 · 원래 폴더');
+  // 같은 볼륨이어도 부모 폴더가 바뀌었거나(다른 ino) 부모 칸을 모르면 남긴다
+  assert.ok(kept(await run([[file, fakeStat(100, 7)], [dir, fakeStat(100, 3, {file: false})]])), '다른 폴더');
+  const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[file, fakeStat(100, 7)], [dir, fakeStat(100, 2, {file: false})]]))}});
+  assert.equal((await st.classifyCandidates([{...cand, stat: {dev: '100', ino: '6', parentDev: '100'}}])).length, 1, 'parentIno 없음');
+  assert.equal((await st.classifyCandidates([{...cand, stat: {dev: '100', ino: '6'}}])).length, 1, '부모 칸 없음');
+  assert.equal((await st.classifyCandidates([{...cand, stat: null}])).length, 1, '식별값 없음');
+  // 같은 자리가 폴더 · 링크면 「다른 파일로 교체」가 아니니 남긴다
+  assert.ok(kept(await run([[file, fakeStat(100, 7, {file: false})], [dir, fakeStat(100, 2, {file: false})]])), '폴더');
+  assert.ok(kept(await run([[file, fakeStat(100, 7, {link: true})], [dir, fakeStat(100, 2, {file: false})]])), '링크');
+  // 두 번째 조회 사이 부모 폴더가 바뀌면(드라이브 교체) 남긴다
+  let n = 0;
+  assert.ok(kept(await run([[file, fakeStat(100, 7)], [dir, () => (n++ === 0 ? fakeStat(100, 2, {file: false}) : fakeStat(200, 2, {file: false}))]])), '샌드위치 뒤 부모 바뀜');
+  // 원래 볼륨 · 원래 폴더에서 다른 파일로 바뀐 것만 숨긴다
+  assert.deepEqual(await run([[file, fakeStat(100, 7)], [dir, fakeStat(100, 2, {file: false})]]), []);
+});
+
+test('GA9: 완성본 ENOENT는 부모 → 파일 → 부모 샌드위치가 모두 원래 폴더일 때만 숨기고, 부모 칸 누락 · stat 없음 · 조회 사이 재연결이면 남긴다', async () => {
+  const dir = path.join(os.tmpdir(), 'sf-r2-ga9'), file = path.join(dir, 'done.mp4');
+  const full = {dev: '5', ino: '6', parentDev: '5', parentIno: '9'};
+  const cand = stat => ({path: file, created: true, completed: true, lockMayRemain: true, lockCode: 'VOLUME_MISSING', ...(stat === undefined ? {} : {stat})});
+  const run = async (answers, stat) => { const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map(answers))}}); return st.classifyCandidates([cand(stat)]); };
+  const parent = [dir, fakeStat(5, 9, {file: false})];
+  assert.equal((await run([parent], {dev: '5', ino: '6', parentDev: '5'})).length, 1, 'parentIno 없음');
+  assert.equal((await run([parent], {dev: '5', ino: '6', parentIno: '9'})).length, 1, 'parentDev 없음');
+  assert.equal((await run([parent], null)).length, 1, 'stat null');
+  assert.equal((await run([parent], undefined)).length, 1, 'stat 없음');
+  // 첫 조회는 ENOENT였는데 부모 조회 사이 드라이브가 다시 연결돼 두 번째 파일 조회가 성공하면 남긴다
+  let k = 0;
+  const reattached = await run([[file, () => (k++ === 0 ? 'ENOENT' : fakeStat(5, 6))], parent], full);
+  assert.deepEqual(reattached.map(r => r.classification), ['exported_completed_lock_pending']);
+  // 두 번째 파일 조회가 다른 오류(EIO)여도 남긴다
+  let m = 0;
+  assert.equal((await run([[file, () => (m++ === 0 ? 'ENOENT' : 'EIO')], parent], full)).length, 1, '재조회 EIO');
+  // 두 번째 부모 조회가 실패하면(드라이브 분리) 남긴다
+  let q = 0;
+  assert.equal((await run([[dir, () => (q++ === 0 ? fakeStat(5, 9, {file: false}) : 'ENOENT')]], full)).length, 1, '부모 재조회 실패');
+  // 셋 모두 원래 폴더 · ENOENT면 숨긴다
+  assert.deepEqual(await run([parent], full), []);
+});
+
+test('GA2: 잠긴 미완성 파일의 폴더 이름이 바뀌고 같은 볼륨에 같은 이름 새 폴더 · 새 파일이 생겨도 lockMayRemain을 떼지 않는다', async () => {
+  const dir = path.join(os.tmpdir(), 'sf-r2-ga2'), file = path.join(dir, 'half.mp4');
+  const cand = {path: file, created: true, lockMayRemain: true, lockCode: 'EIO', stat: {dev: '5', ino: '6', parentDev: '5', parentIno: '9'}};
+  const one = async answers => { const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map(answers))}}); return (await st.classifyCandidates([cand]))[0]; };
+  // 원래 폴더(ino 9)는 이름이 바뀌어 다른 자리로 갔고, 같은 이름의 새 폴더(ino 10)에 새 파일(ino 7)이 있다
+  const renamed = await one([[file, fakeStat(5, 7)], [dir, fakeStat(5, 10, {file: false})]]);
+  assert.deepEqual([renamed.classification, renamed.lockMayRemain, renamed.unlockPendingReason], ['ownership_unconfirmed', true, 'EIO']);
+  // 부모 조회 오류 · 두 번째 부모 조회에서 폴더가 바뀜이어도 남긴다
+  assert.equal((await one([[file, fakeStat(5, 7)], [dir, 'EACCES']])).lockMayRemain, true, '부모 조회 오류');
+  let n = 0;
+  assert.equal((await one([[file, fakeStat(5, 7)], [dir, () => (n++ === 0 ? fakeStat(5, 9, {file: false}) : fakeStat(5, 10, {file: false}))]])).lockMayRemain, true, '샌드위치 뒤 폴더 바뀜');
+  // 재조회 때 원래 파일로 돌아왔으면(되돌림) 교체가 아니니 남긴다
+  let k = 0;
+  assert.equal((await one([[file, () => (k++ === 0 ? fakeStat(5, 7) : fakeStat(5, 6))], [dir, fakeStat(5, 9, {file: false})]])).lockMayRemain, true, '재조회 때 원래 파일');
+  // 원래 폴더(parentDev + parentIno 같음) 안에서 교체된 것만 잠금 표시를 뗀다
+  const replaced = await one([[file, fakeStat(5, 7)], [dir, fakeStat(5, 9, {file: false})]]);
+  assert.deepEqual([replaced.classification, replaced.lockMayRemain, replaced.unlockPendingReason], ['ownership_unconfirmed', undefined, undefined]);
+});
+
+test('GA3: classifyCandidates의 rowSources는 돌려준 행마다 그 행을 만든 원본 후보를 1:1로 묶고, rowStats와 함께 줄 수 있다', async () => {
+  const dir = path.join(os.tmpdir(), 'sf-rowsources'), a = path.join(dir, 'a.mp4'), b = path.join(dir, 'b.mp4');
+  const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[a, fakeStat(5, 6)], [b, 'EIO']]))}});
+  const ca = {path: a, created: true, stat: {dev: '5', ino: '6'}, storeId: 's1'}, cb = {path: b, created: true, completed: true, lockMayRemain: true, stat: {dev: '7', ino: '8'}, storeId: 's2'};
+  const rowSources = new WeakMap(), rowStats = new WeakMap();
+  const out = await st.classifyCandidates([ca, cb], {rowSources, rowStats});
+  assert.equal(rowSources.get(out[0]), ca);
+  assert.equal(rowSources.get(out[1]), cb);
+  assert.equal(rowStats.get(out[1]), cb.stat);
+  for (const r of out) assert.equal(Object.keys(r).includes('storeId'), false);
+});
+
+test('GA3 · A2 · CA1: 안내 행은 부모 칸을 쌍으로만 남기고, parentIno 없는 행은 missing · mismatch로 지우지 않는다', async () => {
+  const {st} = storeOf();
+  const idx = st.emptyIndex();
+  st.mergeNotices(idx, [{path: '/m/one.mp4', created: true, stat: {dev: '5', ino: '6', parentDev: '5'}}, {path: '/m/two.mp4', created: true, stat: {dev: '5', ino: '7', parentIno: '9'}},
+    {path: '/m/three.mp4', created: true, stat: {dev: '5', ino: '8', parentDev: '5', parentIno: '9'}}]);
+  assert.deepEqual(idx.unfinishedExportNotices.map(n => n.stat), [{dev: '5', ino: '6'}, {dev: '5', ino: '7'}, {dev: '5', ino: '8', parentDev: '5', parentIno: '9'}]);
+  // 옛 원장에 parentDev만 남은 행
+  await seedNotices(st, [
+    {path: '/m/done-missing.mp4', created: true, completed: true, lockMayRemain: true, stat: {dev: '5', ino: '1', parentDev: '5'}, at: 1},
+    {path: '/m/done-mismatch.mp4', created: true, completed: true, lockMayRemain: true, stat: {dev: '5', ino: '2', parentDev: '5'}, at: 1},
+    {path: '/m/inc-mismatch.mp4', created: true, lockMayRemain: true, stat: {dev: '5', ino: '3', parentDev: '5'}, at: 1}]);
+  const r = await st.line(HASH, () => st.reconcileLockNotices(HASH, STORE, {isImmutable: async p => ({ok: true, state: p.includes('missing') ? 'missing' : 'mismatch', parentDev: '5', parentIno: '9'})}));
+  assert.deepEqual(r, {changed: false, cleared: 0});
+  const left = (await st.readIndex(HASH, STORE)).unfinishedExportNotices;
+  assert.deepEqual(left.map(n => [path.basename(n.path), n.lockMayRemain]), [['done-missing.mp4', true], ['done-mismatch.mp4', true], ['inc-mismatch.mp4', true]]);
+});
+
+test('GA7: reconcileLockNotices는 같은 폴더에서 다른 파일로 바뀐(mismatch) 미완성 행의 잠금 표시만 떼고 행은 남긴다', async () => {
+  const {st} = storeOf();
+  const parent = {parentDev: '5', parentIno: '9'};
+  await seedNotices(st, [
+    {path: '/m/inc-mismatch.mp4', created: true, lockMayRemain: true, lockCode: 'EIO', stat: {dev: '5', ino: '3', ...parent}, at: 1},
+    {path: '/m/inc-other-dir.mp4', created: true, lockMayRemain: true, lockCode: 'EIO', stat: {dev: '5', ino: '4', ...parent}, at: 1},
+    {path: '/m/inc-missing.mp4', created: true, lockMayRemain: true, lockCode: 'EIO', stat: {dev: '5', ino: '5', ...parent}, at: 1}]);
+  const answers = {'inc-mismatch.mp4': {ok: true, state: 'mismatch', ...parent}, 'inc-other-dir.mp4': {ok: true, state: 'mismatch', parentDev: '5', parentIno: '10'}, 'inc-missing.mp4': {ok: true, state: 'missing', ...parent}};
+  const r = await st.line(HASH, () => st.reconcileLockNotices(HASH, STORE, {isImmutable: async p => answers[path.basename(p)]}));
+  assert.deepEqual([r.changed, r.cleared], [true, 1]);
+  const left = Object.fromEntries((await st.readIndex(HASH, STORE)).unfinishedExportNotices.map(n => [path.basename(n.path), n]));
+  assert.deepEqual(Object.keys(left).sort(), ['inc-mismatch.mp4', 'inc-missing.mp4', 'inc-other-dir.mp4'], '미완성 안내 행은 남긴다');
+  assert.deepEqual([left['inc-mismatch.mp4'].lockMayRemain, left['inc-mismatch.mp4'].lockCode, left['inc-mismatch.mp4'].created], [undefined, undefined, true]);
+  assert.equal(left['inc-other-dir.mp4'].lockMayRemain, true, '다른 폴더면 확인할 수 없으니 그대로');
+  assert.equal(left['inc-missing.mp4'].lockMayRemain, true, '미완성의 missing은 그대로');
+});
+
+test('GA5: 같은 경로에 새 파일 B의 안내가 들어오면 번호가 바뀌어, 옛 번호(A)로 닫아도 B는 남는다', async () => {
+  const {st} = storeOf();
+  const idx = st.emptyIndex();
+  st.mergeNotices(idx, [{path: '/m/a.mp4', created: true, stat: {dev: '5', ino: '6'}}]);
+  const idA = S.noticeIdOf(idx.unfinishedExportNotices[0]);
+  assert.match(idA, NOTICE_HEX);
+  assert.equal(idx.unfinishedExportNotices[0].noticeId, idA, '새 행은 원장에 번호를 싣는다');
+  // 같은 파일이 다시 들어와도(새 실패 행) 새 번호
+  st.mergeNotices(idx, [{path: '/m/a.mp4', created: true, stat: {dev: '5', ino: '7'}}]);
+  const idB = S.noticeIdOf(idx.unfinishedExportNotices[0]);
+  assert.notEqual(idB, idA);
+  // 만들었는지 모르는 항목은 무시하되, 잠금 경고가 새로 붙으면 번호를 바꾼다
+  st.mergeNotices(idx, [{path: '/m/a.mp4', created: false, stat: null}]);
+  assert.equal(S.noticeIdOf(idx.unfinishedExportNotices[0]), idB, '무시하면 번호도 그대로');
+  st.mergeNotices(idx, [{path: '/m/a.mp4', created: false, stat: null, lockMayRemain: true, lockCode: 'EIO'}]);
+  const idB2 = S.noticeIdOf(idx.unfinishedExportNotices[0]);
+  assert.notEqual(idB2, idB, '잠금 경고가 새로 붙으면 번호가 바뀐다');
+  assert.equal(idx.unfinishedExportNotices[0].lockMayRemain, true);
+  // 같은 파일의 잠금 표시를 이어받아 바뀔 때도 새 번호
+  st.mergeNotices(idx, [{path: '/m/a.mp4', created: true, stat: {dev: '5', ino: '7'}}]);
+  const idB3 = S.noticeIdOf(idx.unfinishedExportNotices[0]);
+  assert.notEqual(idB3, idB2);
+  assert.equal(idx.unfinishedExportNotices[0].lockMayRemain, true, '같은 파일이면 잠금 표시를 이어받는다');
+  idx.rev = 3;
+  await st.writeIndex(HASH, STORE, idx);
+  for (const old of [idA, idB, idB2]) assert.deepEqual(await st.line(HASH, () => st.dismissNoticeLocked(HASH, STORE, old)), {ok: true, dismissed: false});
+  assert.deepEqual((await st.readIndex(HASH, STORE)).unfinishedExportNotices.map(n => n.noticeId), [idB3], '새 안내는 남는다');
+  assert.deepEqual(await st.line(HASH, () => st.dismissNoticeLocked(HASH, STORE, idB3)), {ok: true, dismissed: true});
+  assert.deepEqual((await st.readIndex(HASH, STORE)).unfinishedExportNotices, []);
+});
+
+test('GA5: 원장의 번호는 온전할 때만 남기고, 깨진 번호는 버려 인스턴스 번호로 대신한다', async () => {
+  const {st} = storeOf();
+  await seedNotices(st, [{path: '/m/a.mp4', created: true, at: 1, noticeId: 'a1b2c3d4e5f60718'}, {path: '/m/b.mp4', created: true, at: 1, noticeId: 'NOT-HEX'}]);
+  const rows = (await st.readIndex(HASH, STORE)).unfinishedExportNotices;
+  assert.equal(rows[0].noticeId, 'a1b2c3d4e5f60718');
+  assert.equal(rows[1].noticeId, undefined);
+  assert.equal(S.noticeIdOf(rows[1]), S.noticeIdOf({path: '/m/b.mp4', created: true, at: 1}));
+  assert.notEqual(S.noticeIdOf(rows[1]), S.noticeIdOf('/m/b.mp4'), '경로만의 번호와는 다르다');
+});
+
+test('GA6: reconcileLockNotices · dismissNoticeLocked는 비동기 작업 뒤 원장 쓰기 직전에 권한을 다시 보고, NOT_ALLOWED면 쓰지 않는다', async () => {
+  let writes = 0;
+  const {st} = storeOf({hooks: {beforeIndexWrite: () => { writes += 1; }}});
+  await seedNotices(st, [{path: '/m/a.mp4', created: true, completed: true, lockMayRemain: true, stat: {dev: '1', ino: '2'}, at: 1, noticeId: 'a1b2c3d4e5f60718'}]);
+  writes = 0;
+  const denyAt = n => { let k = 0; return async () => { k += 1; if (k >= n) throw errOf('NOT_ALLOWED'); }; };
+  // 행 조회 앞의 권한 확인(1번째)은 통과하고, 쓰기 직전(2번째)에 권한이 사라졌다
+  await assert.rejects(st.line(HASH, () => st.reconcileLockNotices(HASH, STORE, {isImmutable: async () => ({ok: true, state: 'unlocked'}), authorize: denyAt(2)})), e => e.code === 'NOT_ALLOWED');
+  assert.equal(writes, 0, '원장을 쓰지 않았다');
+  assert.equal((await st.readIndex(HASH, STORE)).unfinishedExportNotices.length, 1);
+  await assert.rejects(st.line(HASH, () => st.dismissNoticeLocked(HASH, STORE, 'a1b2c3d4e5f60718', {authorize: denyAt(2)})), e => e.code === 'NOT_ALLOWED');
+  assert.equal(writes, 0, '원장을 쓰지 않았다');
+  assert.equal((await st.readIndex(HASH, STORE)).unfinishedExportNotices.length, 1, '원장 그대로');
+  // 권한이 계속 있으면 쓴다
+  assert.deepEqual(await st.line(HASH, () => st.dismissNoticeLocked(HASH, STORE, 'a1b2c3d4e5f60718', {authorize: async () => {}})), {ok: true, dismissed: true});
+  assert.equal(writes, 1);
+});
+
+/* ── R4 아키텍처 정리: 식별값 단위 공통 병합(groupCandidates · mergeCandidatePair) · 군더더기 정리 · markLockMayRemain 원본 연결 ── */
+test('R4 groupCandidates: 식별값 없는 항목은 앞에 오든 뒤에 오든 같은 경로의 식별 항목에 접히고, 서로 다른 (dev, ino)는 절대 합치지 않는다', () => {
+  const {st} = storeOf();
+  const p = path.join(os.tmpdir(), 'Out', 'g.mp4');
+  const idA = {dev: '100', ino: '1'}, idB = {dev: '200', ino: '1'};
+  const noStatLock = {path: p, created: false, stat: null, lockMayRemain: true, lockCode: 'EACCES'};
+  const withId = {path: p, created: true, stat: idA};
+  const view = list => list.map(c => [c.stat ? c.stat.dev : null, c.created, c.lockMayRemain === true, c.lockCode ?? null]);
+  // 순서 비대칭이 없다: no-stat 먼저 · stat 먼저 모두 식별 항목 한 줄에 잠금 표시가 보강되고 created: true는 그대로다
+  const first = st.groupCandidates([noStatLock, withId]), last = st.groupCandidates([withId, noStatLock]);
+  assert.deepEqual(view(first), [['100', true, true, 'EACCES']]);
+  assert.deepEqual(view(last), view(first));
+  // created: false만 있는 no-stat 항목은 created: true를 덮지 않는다
+  assert.deepEqual(view(st.groupCandidates([withId, {path: p, created: false, stat: null}])), [['100', true, false, null]]);
+  // 서로 다른 (dev, ino)는 두 줄로 남고, no-stat 잠금은 두 식별 항목 모두에 보강된다
+  assert.deepEqual(view(st.groupCandidates([withId, {path: p, created: true, completed: true, stat: idB}, noStatLock])), [['100', true, true, 'EACCES'], ['200', true, true, 'EACCES']]);
+  // 식별 항목이 없는 경로는 no-stat 한 줄을 그대로 낸다
+  assert.deepEqual(view(st.groupCandidates([noStatLock, {path: p, created: true, stat: null}])), [[null, true, true, 'EACCES']]);
+  // 결과는 처음 나온 순서를 지킨다
+  const q = path.join(os.tmpdir(), 'Out', 'h.mp4');
+  assert.deepEqual(st.groupCandidates([{path: q, created: true, stat: idB}, withId, {path: q, created: false, stat: null}]).map(c => path.basename(c.path)), ['h.mp4', 'g.mp4']);
+});
+
+test('R4 mergeCandidatePair: 같은 (dev, ino)는 created · completed · lockMayRemain을 OR로 합치고, 잠금 코드 · 식별값 · 안내 번호는 최신 유효 값을 따른다', () => {
+  const {st} = storeOf();
+  const p = path.join(os.tmpdir(), 'Out', 'm.mp4');
+  const a = {path: p, created: true, completed: true, lockMayRemain: true, lockCode: 'VOLUME_MISSING', stat: {dev: '7', ino: '8', parentDev: '7', parentIno: '9'}, noticeId: 'a1b2c3d4e5f60718', at: 1};
+  const b = {path: p, created: false, stat: {dev: '7', ino: '8'}, at: 2};
+  const m = st.mergeCandidatePair(a, b);
+  assert.deepEqual([m.created, m.completed, m.lockMayRemain, m.lockCode, m.noticeId, m.at, m.stat], [true, true, true, 'VOLUME_MISSING', 'a1b2c3d4e5f60718', 2, b.stat]);
+  const m2 = st.mergeCandidatePair(b, {...a, lockCode: 'EACCES', stat: null});
+  assert.deepEqual([m2.created, m2.completed, m2.lockCode, m2.stat], [true, true, 'EACCES', b.stat], '식별값 없는 새 항목은 있던 식별값을 지우지 않는다');
+  const grouped = st.groupCandidates([a, b]);
+  assert.equal(grouped.length, 1);
+  assert.deepEqual([grouped[0].created, grouped[0].completed, grouped[0].lockMayRemain], [true, true, true]);
+});
+
+test('R4 classifyCandidates: 같은 경로에 지금 디스크를 차지한 우리 파일이 확정되면 다른 식별값의 군더더기 「소유 미확인」 행만 버리고, 잠금 표시 · 완성본 행은 남긴다', async () => {
+  const dir = path.join(os.tmpdir(), 'Out-r4'), file = path.join(dir, 'c.mp4');
+  const {st} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[file, fakeStat(11, 22)]]))}});
+  const rows = await st.classifyCandidates([
+    {path: file, created: true, stat: {dev: '11', ino: '99'}},
+    {path: file, created: true, stat: {dev: '11', ino: '22'}},
+    {path: file, created: true, lockMayRemain: true, lockCode: 'EACCES', stat: {dev: '33', ino: '1'}},
+    {path: file, created: true, completed: true, lockMayRemain: true, lockCode: 'VOLUME_MISSING', stat: {dev: '44', ino: '1'}}]);
+  assert.deepEqual(rows.map(r => [r.classification, r.lockMayRemain === true, r.unlockPendingReason ?? null]), [
+    ['confirmed_incomplete_artifact', false, null],
+    ['ownership_unconfirmed', true, 'EACCES'],
+    ['exported_completed_lock_pending', true, 'VOLUME_MISSING']]);
+  // 점유 확정이 없으면 다른 식별값의 소유 미확인 행은 그대로 둔다
+  const {st: st2} = storeOf({hooks: {lstatExternal: lstatMap(new Map([[file, fakeStat(11, 5)]]))}});
+  assert.equal((await st2.classifyCandidates([{path: file, created: true, stat: {dev: '11', ino: '99'}}, {path: file, created: true, stat: {dev: '11', ino: '22'}}])).length, 2);
+});
+
+test('R4 markLockMayRemain: rowSources가 있으면 다른 볼륨 행에 잘못 달지 않고 새 행으로 더하며 원본을 outSources에 잇고, 식별값 없는 옛 호출({ path, code })은 같은 경로 행에 단다', () => {
+  const {st} = storeOf();
+  const p = path.join(os.tmpdir(), 'Out', 'k.mp4');
+  const rowB = {path: p, classification: 'ownership_unconfirmed', suggestedName: 'k-다시저장.mp4'};
+  const srcB = {path: p, created: true, stat: {dev: '200', ino: '1'}};
+  const rowSources = new WeakMap([[rowB, srcB]]), outSources = new WeakMap();
+  const uA = {path: p, code: 'EACCES', stat: {dev: '100', ino: '1'}};
+  const out = st.markLockMayRemain([rowB], [uA], {rowSources, outSources});
+  assert.equal(out.length, 2);
+  assert.deepEqual([out[0].lockMayRemain, out[0].unlockPendingReason], [undefined, undefined], '볼륨 B 행에는 달지 않는다');
+  assert.deepEqual([out[1].classification, out[1].lockMayRemain, out[1].unlockPendingReason], ['ownership_unconfirmed', true, 'EACCES']);
+  assert.equal(outSources.get(out[0]), srcB, '복제 행의 원본을 잇는다');
+  assert.equal(outSources.get(out[1]), uA, '새 행의 원본은 그 잠금 항목이다');
+  assert.equal(rowB.lockMayRemain, undefined, '입력 행은 바꾸지 않는다');
+  // 같은 (dev, ino)의 행에는 단다
+  const same = st.markLockMayRemain([rowB], [{...uA, stat: {dev: '200', ino: '1'}}], {rowSources});
+  assert.deepEqual(same.map(r => [r.lockMayRemain, r.unlockPendingReason]), [[true, 'EACCES']]);
+  // 옛 호출(식별값 · rowSources 없음): 같은 경로의 행에 달고, 없으면 새 행
+  assert.deepEqual(st.markLockMayRemain([rowB], [{path: p, code: 'LOCK_CTIME_MISSING'}]).map(r => [r.lockMayRemain, r.unlockPendingReason]), [[true, 'LOCK_CTIME_MISSING']]);
+  assert.deepEqual(st.markLockMayRemain([], [{path: p, code: 'EIO'}]).map(r => [r.path, r.classification, r.lockMayRemain, r.unlockPendingReason]), [[p, 'ownership_unconfirmed', true, 'EIO']]);
+  // rowSources 없이 식별값 있는 잠금이 오면(원본을 모르면) 같은 경로 행에 단다
+  assert.equal(st.markLockMayRemain([rowB], [uA]).length, 1);
+});
+
+test('GA1 · GA3 groupCandidates: 식별값 없는 완성본 옛 안내는 같은 경로의 식별 미완성 후보(다른 볼륨)에 접히지 않고 독립 행으로 남으며, 그 잠금 표시도 옮기지 않는다', () => {
+  const {st} = storeOf();
+  const p = path.join(os.tmpdir(), 'Out', 'ga1.mp4');
+  const oldDone = {path: p, completed: true, stat: null, lockMayRemain: true};
+  const half = {path: p, created: true, stat: {dev: '200', ino: '20'}};
+  const view = list => list.map(c => [c.stat ? c.stat.dev : null, c.completed === true, c.lockMayRemain === true]);
+  assert.deepEqual(view(st.groupCandidates([oldDone, half])), [[null, true, true], ['200', false, false]]);
+  assert.deepEqual(view(st.groupCandidates([half, oldDone])), [['200', false, false], [null, true, true]]);
+  // 식별값 없는 미완성 후보는 예전처럼 식별 항목에 접힌다(created: false + created: true 호환)
+  assert.deepEqual(view(st.groupCandidates([{path: p, created: false, stat: null}, half, oldDone])), [['200', false, false], [null, true, true]]);
+});
+
+test('GA2 · GA4 markLockMayRemain: isUnlocked가 참인 행(방금 풀림 확인)에는 식별값 없는 잠금 실패가 다시 붙지 않고, 남은 미확인 행이나 새 소유 미확인 행에만 붙는다', () => {
+  const {st} = storeOf();
+  const p = path.join(os.tmpdir(), 'Out', 'ga2.mp4');
+  const freed = {path: p, classification: 'confirmed_incomplete_artifact'};
+  const srcFreed = {path: p, created: true, stat: {dev: '200', ino: '20'}};
+  const rowSources = new WeakMap([[freed, srcFreed]]), outSources = new WeakMap();
+  const u = {path: p, code: 'EACCES'};
+  const isUnlocked = (_row, src) => !!src && src.stat?.dev === '200';
+  const out = st.markLockMayRemain([freed], [u], {rowSources, outSources, isUnlocked});
+  assert.deepEqual(out.map(r => [r.classification, r.lockMayRemain, r.unlockPendingReason]), [
+    ['confirmed_incomplete_artifact', undefined, undefined],
+    ['ownership_unconfirmed', true, 'EACCES']]);
+  assert.equal(outSources.get(out[1]), u);
+  // 같은 경로에 아직 풀림을 확인하지 않은 행이 있으면 그 행에만 붙는다
+  const other = {path: p, classification: 'ownership_unconfirmed', suggestedName: 'x.mp4'};
+  rowSources.set(other, {path: p, created: true, stat: {dev: '300', ino: '30'}});
+  const out2 = st.markLockMayRemain([freed, other], [u], {rowSources, isUnlocked});
+  assert.deepEqual(out2.map(r => [r.classification, r.lockMayRemain, r.unlockPendingReason]), [
+    ['confirmed_incomplete_artifact', undefined, undefined],
+    ['ownership_unconfirmed', true, 'EACCES']]);
+  assert.equal(out2.length, 2);
+});

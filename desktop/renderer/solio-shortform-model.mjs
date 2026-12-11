@@ -78,10 +78,12 @@ export const SF_TEXT = Object.freeze({
   keptTitle: '보존된 파일 안내',
   retry: '다시 저장하기',
   kept: '이미 만든 파일은 지우지 않고 그대로 두었습니다. 새 이름으로 다시 저장해 주세요.',
+  keptVolumeUnsupported: '이미 만든 파일은 지우지 않고 그대로 두었습니다. 이 컴퓨터 안의 다른 폴더를 골라 다시 저장해 주세요.',
   keptConfirmed: '이 앱이 만들다 멈춘 파일',
   keptUnknown: '이 앱이 만든 파일인지 확인할 수 없는 파일',
   noticeTitle: '끝까지 저장되지 못한 파일이 있습니다',
   lockNoticeTitle: '저장한 파일에 잠금이 남아 있을 수 있습니다',
+  dismissNotice: '안내 닫기',
   keptLockOnly: '이미 저장을 마친 파일은 그대로 두었습니다. 다시 저장할 필요는 없으며 수정이나 삭제가 안 될 때만 잠금을 해제해 주세요.',
   keptCompletedLock: '저장을 마친 완성 파일',
   keptLockHint: '잠금이 남아 있을 수 있습니다. Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.',
@@ -148,7 +150,9 @@ export const SF_CODE_TEXT = Object.freeze({
   SHORTFORM_NOT_CANCELLABLE: '이미 끝난 영상은 그만둘 수 없습니다.',
   STALE_VERSION: '그 사이 영상이 바뀌었습니다. 새 영상을 확인한 뒤 다시 저장해 주세요.',
   SHORTFORM_MANIFEST_STALE: '그 사이 표시 확인 내용이 바뀌었습니다. 최신 상태를 확인한 뒤 다시 저장해 주세요.',
-  EXPORT_LOCK_UNSUPPORTED: '고른 위치에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 내 문서나 바탕 화면처럼 이 컴퓨터 안의 다른 폴더를 골라 다시 저장해 주세요. Windows와 Mac의 지원되는 저장 공간에서만 안전 저장을 쓸 수 있습니다.',
+  EXPORT_LOCK_UNSUPPORTED: '지금 사용하는 컴퓨터나 앱 환경에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 지원되는 Windows나 Mac 정식 앱에서 다시 시도해 주세요.',
+  EXPORT_VOLUME_UNSUPPORTED: '고른 드라이브나 폴더에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.',
+  EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE: '고른 드라이브나 폴더에서는 안전 저장을 끝까지 마칠 수 없어 중단했습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.',
   SHORTFORM_EXPORT_BUSY: '같은 영상을 저장하는 중입니다. 끝난 뒤 다시 눌러 주세요.',
   FORBIDDEN_EXPORT_DESTINATION: '앱 폴더 안에는 저장할 수 없습니다. 내 문서나 바탕 화면 같은 다른 폴더를 골라 주세요.',
   EXPORT_TARGET_EXISTS: '같은 이름의 파일이 이미 있습니다. 기존 파일은 그대로 두었으니 새 이름으로 저장해 주세요.',
@@ -186,7 +190,8 @@ export function keptView(list) {
     const kind = completed ? SF_TEXT.keptCompletedLock : x.classification === 'confirmed_incomplete_artifact' ? SF_TEXT.keptConfirmed : SF_TEXT.keptUnknown;
     const newName = completed ? '' : (typeof x.suggestedName === 'string' ? x.suggestedName : '');
     const lockHint = lockMayRemain ? SF_TEXT.keptLockHint : '';
-    return { path: x.path, kind, newName, completed, lockMayRemain, lockHint };
+    const noticeId = typeof x.noticeId === 'string' && /^[a-f0-9]{16}$/.test(x.noticeId) ? x.noticeId : '';
+    return { path: x.path, kind, newName, completed, lockMayRemain, lockHint, noticeId };
   });
 }
 
@@ -224,7 +229,11 @@ export function buildShortformScene({ snapshot = null, local = {} } = {}) {
     aggregates: snapshot.aggregates || { visits14: 0, exported14: 0 }, canExport: snapshot.canExport === true,
     error: local.error ? sfCodeSay(local.error) : '', notice: local.notice || '', kept: keptView(local.kept), wipeTokens: snapshot.wipeTokens || null,
   };
-  if (local.exportError) return { ...common, state: 'export_failed', run, exportError: sfCodeSay(local.exportError), exportKind: local.exportKind || 'video', kept: keptView(local.kept) };
+  if (local.exportError) {
+    // 파일을 만든 뒤 볼륨이 안전 저장을 끝까지 못 한 경우는 「새 이름으로」 대신 다른 폴더를 고르라고 안내한다
+    const keptNote = local.exportError === 'EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE' ? SF_TEXT.keptVolumeUnsupported : SF_TEXT.kept;
+    return { ...common, state: 'export_failed', run, exportError: sfCodeSay(local.exportError), exportKind: local.exportKind || 'video', kept: keptView(local.kept), keptNote };
+  }
   if (rendering || local.rendering) return { ...common, state: 'progress', run: rendering || run, activeRunId: local.pendingRunId || rendering?.runId || '', step: local.step || '' };
   if (!mascots.length && !photos.length && !runs.length) return { ...common, state: 'first_setup', needs: [SF_TEXT.needMascot, SF_TEXT.needPhoto] };
   if (run && run.status === 'completed' && !local.newDraft) {

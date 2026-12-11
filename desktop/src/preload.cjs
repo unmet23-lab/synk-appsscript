@@ -1241,6 +1241,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       exportBenchmarkDraft:input=>go(input,['storeId','runId','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-shortform-export-benchmark-draft',v)),
       cancel:input=>go(input,['storeId','runId','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-shortform-cancel',v)),
       wipe:input=>go(input,['storeId','scope','confirmToken','requestId'],v=>['store','member'].includes(v.scope)&&typeof v.confirmToken==='string',v=>ipcRenderer.invoke('synk:solio-shortform-wipe',v)),
+      dismissNotice:input=>go(input,['storeId','noticeId','requestId'],v=>typeof v.noticeId==='string'&&/^[a-f0-9]{16}$/.test(v.noticeId),v=>ipcRenderer.invoke('synk:solio-shortform-dismiss-notice',v)),
       media:input=>go(input,['storeId','runId','kind','assetId'],v=>['video','strip','asset'].includes(v.kind),v=>ipcRenderer.invoke('synk:solio-shortform-media',v)),
       onProgress:callback=>subscribe('synk:solio-shortform-progress',callback),
     });

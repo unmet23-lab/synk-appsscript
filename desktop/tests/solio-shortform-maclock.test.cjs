@@ -19,6 +19,7 @@ const C_SOURCE = path.join(__dirname, '..', 'src', 'native', 'shortform-maclock.
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const MOCK_SHA = sha(fs.readFileSync(MOCK));
 const UNSUPPORTED = {ok: false, code: 'EXPORT_LOCK_UNSUPPORTED'};
+const VOLUME_UNSUPPORTED = {ok: false, code: 'EXPORT_VOLUME_UNSUPPORTED'};
 const WIN = process.platform === 'win32';
 const realTmp = () => { try { return fs.realpathSync(os.tmpdir()); } catch { return os.tmpdir(); } };
 /* 시험별 정리: t.after를 한 번만 걸어, 부른 순서와 상관없이 모든 lock.dispose()를 먼저 끝낸 뒤 임시 폴더를 지운다
@@ -199,14 +200,14 @@ test('세대: dispose · 크래시 · 시간 초과 뒤 옛 세대 핸들은 EBA
   assert.deepEqual(await silent.lock.probe(), UNSUPPORTED);
 });
 
-test('UF_IMMUTABLE 미지원 볼륨 · 잠금이 실제로 걸리지 않는 볼륨은 EXPORT_LOCK_UNSUPPORTED로 멈추고 만든 파일은 지우지 않는다', async t => {
+test('UF_IMMUTABLE 미지원 볼륨 · 잠금이 실제로 걸리지 않는 볼륨은 EXPORT_VOLUME_UNSUPPORTED로 멈추고 만든 파일은 지우지 않는다', async t => {
   const dir = tmp(t);
   const novolume = mockLock(t, {mode: 'novolume'});
-  assert.deepEqual(await novolume.lock.openParent(dir), UNSUPPORTED);
+  assert.deepEqual(await novolume.lock.openParent(dir), VOLUME_UNSUPPORTED);
   const noflag = mockLock(t, {mode: 'noflag'});
   const parent = await noflag.lock.openParent(dir);
   const file = await noflag.lock.createRelative(parent.handle, 'clip.mp4');
-  assert.deepEqual(await noflag.lock.writeBytesAndSync(file.handle, Buffer.from('bytes')), UNSUPPORTED);
+  assert.deepEqual(await noflag.lock.writeBytesAndSync(file.handle, Buffer.from('bytes')), VOLUME_UNSUPPORTED);
   await noflag.lock.dispose();
   assert.deepEqual(fs.readdirSync(dir), ['clip.mp4'], '고객 폴더의 파일은 지우지 않는다');
 });
@@ -350,7 +351,7 @@ test('C 원문 정적 검사: 지우는 호출 0건, 커널 불변 잠금 · 전
   const src = fs.readFileSync(C_SOURCE, 'utf8');
   const code = stripC(src);
   for (const banned of BANNED_C) assert.doesNotMatch(code, banned, String(banned));
-  for (const needed of ['UF_IMMUTABLE', 'F_FULLFSYNC', 'F_GETPATH', 'O_CREAT', 'O_EXCL', 'O_NOFOLLOW', 'O_DIRECTORY', 'VOL_CAP_FMT_NO_IMMUTABLE_FILES', 'fchflags', 'fgetattrlist', 'openat', 'CC_SHA256_Init', 'SIGTERM', 'SIGINT', 'EXPORT_LOCK_UNSUPPORTED', 'IDENTITY_MISMATCH']) assert.ok(src.includes(needed), needed);
+  for (const needed of ['UF_IMMUTABLE', 'F_FULLFSYNC', 'F_GETPATH', 'O_CREAT', 'O_EXCL', 'O_NOFOLLOW', 'O_DIRECTORY', 'VOL_CAP_FMT_NO_IMMUTABLE_FILES', 'fchflags', 'fgetattrlist', 'openat', 'CC_SHA256_Init', 'SIGTERM', 'SIGINT', 'EXPORT_VOLUME_UNSUPPORTED', 'IDENTITY_MISMATCH']) assert.ok(src.includes(needed), needed);
   for (const header of ['<stdio.h>', '<stdlib.h>', '<stdint.h>', '<stdbool.h>', '<string.h>', '<errno.h>', '<fcntl.h>', '<unistd.h>', '<signal.h>', '<sys/stat.h>', '<sys/param.h>', '<sys/attr.h>', '<CommonCrypto/CommonDigest.h>']) assert.ok(src.includes('#include ' + header), header);
   // 시스템 헤더만 쓴다(외부 라이브러리 0건)
   for (const m of src.matchAll(/#include\s+([<"][^>"]+[>"])/g)) assert.match(m[1], /^<(?:std\w+|string|errno|fcntl|unistd|signal|sys\/\w+|CommonCrypto\/CommonDigest)\.h>$/, m[1]);
@@ -1147,8 +1148,11 @@ test('GA18: 볼륨 미지원은 LOCK_UNSUPPORTED(-1)로, 실제 EPERM(1)은 EPER
   assert.doesNotMatch(masked, /return 1;/, '1(EPERM과 같은 값)로 미지원을 알리지 않는다');
   assert.equal((masked.match(/return LOCK_UNSUPPORTED;/g) || []).length, 2);
   const fin = cFn('static void finish_write');
-  assert.match(fin, /if \(e == LOCK_UNSUPPORTED\) \{ reply_err\("EXPORT_LOCK_UNSUPPORTED"\); return; \}\s*else if \(e > 0\) \{ reply_err\(errno_code\(e\)\); return; \}/);
-  // 목 워커: 잠금(fchflags)이 EPERM이면 EPERM 그대로, 볼륨 미지원(noflag)이면 EXPORT_LOCK_UNSUPPORTED
+  assert.match(fin, /if \(e == LOCK_UNSUPPORTED\) \{ reply_err\("EXPORT_VOLUME_UNSUPPORTED"\); return; \}\s*else if \(e > 0\) \{ reply_err\(errno_code\(e\)\); return; \}/);
+  // openParent의 볼륨 능력 확인도 같은 코드다. 도우미 자체를 못 쓰는 환경(EXPORT_LOCK_UNSUPPORTED)은 C 도우미가 내지 않는다
+  assert.match(cFn('static void op_open_parent'), /if \(volume_refuses_immutable\(fd\)\) \{ close\(fd\); reply_err\("EXPORT_VOLUME_UNSUPPORTED"\); return; \}/);
+  assert.doesNotMatch(stripC(src, {keepStrings: true}), /"EXPORT_LOCK_UNSUPPORTED"/);
+  // 목 워커: 잠금(fchflags)이 EPERM이면 EPERM 그대로, 볼륨 미지원(noflag)이면 EXPORT_VOLUME_UNSUPPORTED
   const dir = tmp(t), {lock, state} = mockLock(t);
   writeState(state, 'control.json', {lockFail: 'EPERM'});
   const p = await lock.openParent(dir);
@@ -1158,8 +1162,145 @@ test('GA18: 볼륨 미지원은 LOCK_UNSUPPORTED(-1)로, 실제 EPERM(1)은 EPER
   const nf = mockLock(t, {mode: 'noflag'});
   const p2 = await nf.lock.openParent(tmp(t));
   const b = await nf.lock.createRelative(p2.handle, 'b.mp4');
-  assert.deepEqual(await nf.lock.writeBytesAndSync(b.handle, Buffer.from('b')), UNSUPPORTED);
+  assert.deepEqual(await nf.lock.writeBytesAndSync(b.handle, Buffer.from('b')), VOLUME_UNSUPPORTED);
 });
+
+test('볼륨 미지원 회귀(실제 exportVideo · exportBenchmarkDraft): 고른 폴더가 안전 저장을 못 하면 EXPORT_VOLUME_UNSUPPORTED로 알리고 EXPORT_IO_ERROR로 덮지 않는다', async t => {
+  for (const kind of ['video', 'draft']) {
+    const {lock, state} = mockLock(t, {mode: 'novolume'});
+    const rig = await exportRig(t, {lock, state});
+    const r = kind === 'video' ? await rig.ops.exportVideo(rig.ctx, {runId: rig.runId, version: 1}) : await rig.ops.exportBenchmarkDraft(rig.ctx, {runId: rig.runId});
+    assert.deepEqual(r, VOLUME_UNSUPPORTED, kind);
+    assert.deepEqual(fs.readdirSync(rig.out), [], kind + ': 파일을 만들기 전에 멈춘다');
+  }
+  // 도우미를 쓸 수 없는 환경은 그대로 EXPORT_LOCK_UNSUPPORTED다(사전 검사)
+  const rig = await exportRig(t, {lock: createMacLock({platform: 'linux'}), state: null});
+  assert.deepEqual(await rig.ops.exportVideo(rig.ctx, {runId: rig.runId, version: 1}), UNSUPPORTED);
+  assert.deepEqual(await rig.ops.exportBenchmarkDraft(rig.ctx, {runId: rig.runId}), UNSUPPORTED);
+});
+
+test('볼륨 미지원 회귀(실제 exportVideo · exportBenchmarkDraft): 파일을 만든 뒤 잠금이 걸리지 않으면 고객 파일을 지우지 않고 EXPORT_INCOMPLETE에 reason EXPORT_VOLUME_UNSUPPORTED와 보존 목록을 싣는다', async t => {
+  for (const kind of ['video', 'draft']) {
+    const {lock, state} = mockLock(t, {mode: 'noflag'});
+    const rig = await exportRig(t, {lock, state});
+    const r = kind === 'video' ? await rig.ops.exportVideo(rig.ctx, {runId: rig.runId, version: 1}) : await rig.ops.exportBenchmarkDraft(rig.ctx, {runId: rig.runId});
+    assert.equal(r.ok, false, kind);
+    assert.equal(r.code, 'EXPORT_INCOMPLETE', kind + JSON.stringify(r));
+    assert.equal(r.reason, 'EXPORT_VOLUME_UNSUPPORTED', kind);
+    const file = kind === 'video' ? rig.mp4 : rig.draftFile;
+    assert.ok(fs.existsSync(file), kind + ': 고객 파일은 지우지 않는다');
+    assert.deepEqual(r.preserved.map(x => [x.path, x.classification]), [[file, 'confirmed_incomplete_artifact']], kind);
+    assert.match(r.preserved[0].noticeId, /^[a-f0-9]{16}$/, '보존 항목은 경로 대신 닫을 번호를 함께 싣는다');
+    assert.ok(r.retryNames && typeof r.retryNames === 'object', kind);
+  }
+});
+
+test('isImmutableByIdentity: 읽기 전용으로 (dev, ino)가 같은 일반 파일의 잠금 상태만 답하고, 다른 파일 · 없는 파일은 부모 폴더 칸과 함께, 링크 · 오류는 실패로 답한다', async t => {
+  const dir = tmp(t), {lock, state, flags} = mockLock(t);
+  const p = await lock.openParent(dir);
+  const a = await lock.createRelative(p.handle, 'a.mp4');
+  const st = await lock.fstat(a.handle);
+  await lock.writeBytesAndSync(a.handle, Buffer.from('aaaa'));
+  const file = path.join(dir, 'a.mp4'), id = {dev: st.dev, ino: st.ino};
+  const pst = fs.lstatSync(dir, {bigint: true}), parent = {parentDev: String(pst.dev), parentIno: String(pst.ino)};
+  assert.deepEqual(await lock.isImmutableByIdentity(file, id), {ok: true, state: 'locked'});
+  assert.equal(flags()[keyOf(st)], 1, '조회는 플래그를 바꾸지 않는다');
+  assert.deepEqual(await lock.close(a.handle), {ok: true});
+  assert.deepEqual(await lock.isImmutableByIdentity(file, id), {ok: true, state: 'unlocked'});
+  assert.deepEqual(await lock.isImmutableByIdentity(file, {...id, ino: String(BigInt(st.ino) + 1n)}), {ok: true, state: 'mismatch', ...parent});
+  assert.deepEqual(await lock.isImmutableByIdentity(path.join(dir, 'gone.mp4'), id), {ok: true, state: 'missing', ...parent});
+  assert.deepEqual(await lock.isImmutableByIdentity(path.join(dir, 'no-dir', 'gone.mp4'), id), {ok: true, state: 'missing'});
+  if (!WIN) {
+    fs.symlinkSync(file, path.join(dir, 'link.mp4'));
+    assert.deepEqual(await lock.isImmutableByIdentity(path.join(dir, 'link.mp4'), id), {ok: false, code: 'ELOOP'}, '링크는 따라가지 않고 실패로 답한다');
+  }
+  writeState(state, 'control.json', {probeFail: 'EACCES'});
+  assert.deepEqual(await lock.isImmutableByIdentity(file, id), {ok: false, code: 'EACCES'});
+  writeState(state, 'control.json', {});
+  // ctime은 받지 않는다. dev · ino가 없거나 꼴이 틀리거나 경로가 상대 경로면 도우미를 부르지 않고 EINVAL이다
+  for (const bad of [null, {}, {dev: 'x', ino: '1'}, {dev: '1', ino: '-1'}, {ino: st.ino}]) assert.deepEqual(await lock.isImmutableByIdentity(file, bad), {ok: false, code: 'EINVAL'}, JSON.stringify(bad));
+  assert.deepEqual(await lock.isImmutableByIdentity('a.mp4', id), {ok: false, code: 'EINVAL'});
+  assert.deepEqual(await createMacLock({platform: 'linux'}).isImmutableByIdentity(file, id), UNSUPPORTED);
+  await lock.dispose();
+  assert.equal((await lock.isImmutableByIdentity(file, id)).code, 'EXPORT_LOCK_UNSUPPORTED', 'dispose 뒤에는 도우미 미지원이다');
+});
+
+test('C 원문: isImmutable은 부모 폴더 핸들 기준 fstatat(AT_SYMLINK_NOFOLLOW)으로만 보고, 파일을 열거나 플래그를 바꾸지 않으며 모든 길에서 부모 핸들을 닫는다', () => {
+  const src = fs.readFileSync(C_SOURCE, 'utf8');
+  assert.match(src, /else if \(strcmp\(op, "isImmutable"\) == 0\) op_is_immutable\(a, n\);/);
+  const fn = cFn('static void op_is_immutable');
+  assert.match(fn, /if \(n != 4\) \{ reply_err\("EINVAL"\); return; \}/);
+  assert.match(fn, /parse_u64\(a\[2\], &want_dev\)/);
+  assert.match(fn, /normalize_root_link\(file, norm, sizeof norm\)/);
+  assert.match(fn, /valid_leaf\(\(const unsigned char \*\)leaf, strlen\(leaf\)\)/);
+  assert.match(fn, /open_dir_nofollow\(norm, &e\)/);
+  assert.match(fn, /fstatat\(parent_fd, leaf, &st, AT_SYMLINK_NOFOLLOW\)/);
+  assert.match(fn, /if \(S_ISLNK\(st\.st_mode\)\) \{ close\(parent_fd\); reply_err\("ELOOP"\); return; \}/);
+  assert.match(fn, /\(st\.st_flags & UF_IMMUTABLE\) != 0/);
+  assert.doesNotMatch(stripC(fn), /\bopenat\(|fchflags|chflags|\bopen\(/, '파일을 열거나 플래그를 바꾸지 않는다');
+  // 부모 핸들을 연 뒤(if (parent_fd < 0) 블록 다음) 돌아가는 길(return · 함수 끝)마다, 그 블록 안에서 반환 직전에 close(parent_fd)를 불렀는지
+  // 블록 · 문장 단위로 따라가며 본다(개수 비교가 아니다). 닫은 뒤에는 parent_fd를 다시 쓰지 않는다
+  const afterOpen = isImmutableTail(stripC(fn));
+  assert.deepEqual(closeBeforeEveryReturn(afterOpen), [], '모든 반환 길에서 부모 핸들을 닫는다');
+  assert.match(afterOpen, /close\(parent_fd\);\s*bool locked/);
+  // 검사기 자체 확인: 어느 반환 길이든 close 하나를 빼면 잡는다
+  const closeAt = [...afterOpen.matchAll(/close\(parent_fd\);/g)].map(m => m.index);
+  assert.ok(closeAt.length >= 4, String(closeAt.length));
+  for (const at of closeAt) {
+    const broken = afterOpen.slice(0, at) + afterOpen.slice(at + 'close(parent_fd);'.length);
+    assert.notDeepEqual(closeBeforeEveryReturn(broken), [], '빠진 close를 잡는다: ' + at);
+  }
+  // 닫은 뒤 부모 핸들을 쓰면 잡는다
+  assert.notDeepEqual(closeBeforeEveryReturn('{ close(parent_fd); reply_probe(parent_fd, "x"); return; }'.slice(1, -1)), []);
+  // 조건부 닫기(return 없는 if (...) close(parent_fd);)는 무조건 닫기로 세지 않는다: 마지막 무조건 닫기를 조건부로 바꾸면 잡는다
+  const lastClose = afterOpen.search(/close\(parent_fd\);\s*bool locked/);
+  const condClose = afterOpen.slice(0, lastClose) + 'if (st.st_size > 0) close(parent_fd);' + afterOpen.slice(lastClose + 'close(parent_fd);'.length);
+  assert.notDeepEqual(closeBeforeEveryReturn(condClose), [], '조건부 닫기를 잡는다');
+  assert.notDeepEqual(closeBeforeEveryReturn('if (st.st_size > 0) close(parent_fd); return;'), [], '조건부 닫기 뒤 반환');
+  assert.notDeepEqual(closeBeforeEveryReturn('if (st.st_size > 0) close(parent_fd);'), [], '조건부 닫기로 함수 끝');
+  assert.notDeepEqual(closeBeforeEveryReturn('if (x) return; close(parent_fd);'), [], '닫기 전 조건부 반환');
+  assert.deepEqual(closeBeforeEveryReturn('if (x) { close(parent_fd); return; } close(parent_fd);'), [], '블록 조건부 반환 뒤 무조건 닫기는 통과');
+  assert.deepEqual(closeBeforeEveryReturn('close(parent_fd); if (x) return;'), [], '닫은 뒤 조건부 반환은 통과');
+});
+/* op_is_immutable 본문에서 if (parent_fd < 0) { ... } 블록 바로 뒤부터 함수 끝 앞까지 */
+function isImmutableTail(fnSrc) {
+  const at = fnSrc.indexOf('if (parent_fd < 0)');
+  assert.ok(at >= 0);
+  const open = fnSrc.indexOf('{', at);
+  let d = 0, j = open;
+  for (; j < fnSrc.length; j++) { if (fnSrc[j] === '{') d++; else if (fnSrc[j] === '}' && --d === 0) break; }
+  return fnSrc.slice(j + 1, fnSrc.lastIndexOf('}'));
+}
+/* 블록마다 「이미 닫았는가」를 들고 문장을 차례로 본다. 안쪽 블록은 바깥의 상태를 물려받고, 안쪽에서 닫은 것은 바깥으로 올리지 않는다(보수적).
+   돌려주는 값: 닫지 않은 채 반환하는 길 · 닫은 뒤 parent_fd를 쓰는 문장의 목록(없으면 []) */
+function closeBeforeEveryReturn(src) {
+  const bad = [], stack = [{closed: false}];
+  let stmt = '', paren = 0;
+  const top = () => stack[stack.length - 1];
+  const statement = text => {
+    const t = text.trim();
+    if (!t) return;
+    // 「if (...) a; else b;」처럼 중괄호 없는 문장은 조건 · else 머리를 떼고 본다.
+    // 머리를 뗀 조건부 문장은 그 길에서만 실행되므로: 조건부 반환은 닫았는지 검사하되, 조건부 close(parent_fd)는 닫힘으로 세지 않는다
+    const body = t.replace(/^(?:else\s+)?(?:if\s*\((?:[^()]|\([^()]*\))*\)\s*)?/, '').replace(/^else\s+/, '');
+    const conditional = body !== t;
+    if (/^close\(parent_fd\)$/.test(body)) { if (top().closed) bad.push('두 번 닫음: ' + t); if (!conditional) top().closed = true; return; }
+    if (/^return\b/.test(body)) { if (!top().closed) bad.push('닫지 않고 반환: ' + t); return; }
+    if (top().closed && /\bparent_fd\b/.test(body)) bad.push('닫은 뒤 사용: ' + t);
+  };
+  for (const ch of src) {
+    if (ch === '(') paren++;
+    else if (ch === ')') paren--;
+    if (paren === 0 && ch === '{') { stack.push({closed: top().closed}); stmt = ''; continue; }
+    if (paren === 0 && ch === '}') { statement(stmt); stmt = ''; stack.pop(); continue; }
+    if (paren === 0 && ch === ';') { statement(stmt); stmt = ''; continue; }
+    stmt += ch;
+  }
+  statement(stmt);
+  // 함수 끝(암묵 반환)에서도 닫혀 있어야 한다
+  if (!stack[0].closed) bad.push('함수 끝까지 닫지 않음');
+  return bad;
+}
 
 test('GA19: 잠근 직후 링크 수(locked_nlink)를 기억해 정확히 같은지 본다(하드 링크가 더해지면 LOCK_BROKEN)', async t => {
   const fnIntact = cFn('static bool verify_immutable_intact');
@@ -1538,7 +1679,7 @@ test('GA15 · GB5 · B1: 닫기 해제가 실패한 저장은 확정하지 않�
   assert.deepEqual((await rig.index()).exportedEvents, []);
   // 멱등 재생 키에는 옛 답의 unlockPending도 그대로 들어 있다
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'solio-shortform-host.cjs'), 'utf8');
-  assert.match(src, /const REPLAY_KEYS = \[[^\]]*'unlockPending'\]/);
+  assert.match(src, /const REPLAY_KEYS = \[[^\]]*'unlockPending'[^\]]*\]/);
 });
 
 test('GA16: 못 푼 잠금 기록을 원장으로 옮기지 못하면(저장 오류) 재시도할 수 있는 STORAGE로 답한다(영상 · 초안)', async t => {

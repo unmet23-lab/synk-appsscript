@@ -1104,7 +1104,8 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
     };
     const parent = await winlock.openParent(path.dirname(chosen));
     if (!parent.ok) {
-      if (parent.code === 'EXPORT_LOCK_UNSUPPORTED') return {ok: false, code: 'EXPORT_LOCK_UNSUPPORTED'};
+      // 환경 · 도우미 미지원(EXPORT_LOCK_UNSUPPORTED)과 고른 폴더의 볼륨 미지원(EXPORT_VOLUME_UNSUPPORTED)은 그대로 알린다
+      if (parent.code === 'EXPORT_LOCK_UNSUPPORTED' || parent.code === 'EXPORT_VOLUME_UNSUPPORTED') return {ok: false, code: parent.code};
       return {ok: false, code: parent.code === 'ELOOP' ? 'FORBIDDEN_EXPORT_DESTINATION' : 'EXPORT_IO_ERROR'};
     }
     handles.push(parent.handle);
@@ -1238,7 +1239,7 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       { const why = await stillLive(); if (why) return await incomplete(why); }
       await hook('afterFirstCreate', {ctx, runId, mp4Path});
       { const why = await stillLive(); if (why) return await incomplete(why); }
-      // macOS 잠금은 쓰고 내린 뒤 UF_IMMUTABLE까지 걸려야 ok다. 못 걸면 EXPORT_LOCK_UNSUPPORTED로 멈춘다(fail-closed):
+      // macOS 잠금은 쓰고 내린 뒤 UF_IMMUTABLE까지 걸려야 ok다. 볼륨이 못 걸면 EXPORT_VOLUME_UNSUPPORTED로 멈춘다(fail-closed, reason에 싣는다):
       // 이미 만든 파일은 지우지 않고 incomplete가 핸들을 닫아(불변 플래그 해제) 미완성 파일로 안내한다.
       // 잠금을 걸 수 있는 쓰기 직전에 「잠갔을 수 있음」을 먼저 저널에 남긴다(쓰는 도중 앱 · 워커가 죽어도 다음 복구가 푼다)
       if (persistentLock) {
@@ -1384,7 +1385,8 @@ function createRenderOps({store, ff, winlock, dialog = null, now = Date.now, hoo
       if (!validLeaf(leaf)) return {ok: false, code: 'FORBIDDEN_EXPORT_DESTINATION'};
       const parent = await winlock.openParent(path.dirname(chosen));
       if (!parent.ok) {
-        if (parent.code === 'EXPORT_LOCK_UNSUPPORTED') return {ok: false, code: 'EXPORT_LOCK_UNSUPPORTED'};
+        // 환경 · 도우미 미지원(EXPORT_LOCK_UNSUPPORTED)과 고른 폴더의 볼륨 미지원(EXPORT_VOLUME_UNSUPPORTED)은 그대로 알린다
+        if (parent.code === 'EXPORT_LOCK_UNSUPPORTED' || parent.code === 'EXPORT_VOLUME_UNSUPPORTED') return {ok: false, code: parent.code};
         return {ok: false, code: parent.code === 'ELOOP' ? 'FORBIDDEN_EXPORT_DESTINATION' : 'EXPORT_IO_ERROR'};
       }
       handles.push(parent.handle);

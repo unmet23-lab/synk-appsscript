@@ -1,7 +1,7 @@
 'use strict';
 // 시험 전용: shortform-maclock(순수 C 도우미)와 같은 줄 약속을 흉내 내는 Node 워커.
 // 실제 macOS UF_IMMUTABLE은 없으므로, 불변 플래그를 상태 파일(argv[2]/flags.json, 「dev:ino」 → 1)에 적어 워커가 죽어도 남게 한다.
-// argv[3]의 모드: 'normal' · 'novolume'(openParent가 EXPORT_LOCK_UNSUPPORTED) · 'noflag'(잠금이 실제로 걸리지 않음) · 'silent'(준비 신호 없음)
+// argv[3]의 모드: 'normal' · 'novolume'(openParent가 EXPORT_VOLUME_UNSUPPORTED) · 'noflag'(잠금이 실제로 걸리지 않아 EXPORT_VOLUME_UNSUPPORTED) · 'silent'(준비 신호 없음)
 // C 도우미와 같게:
 //  - openParent는 시스템 뿌리 링크(/tmp · /var · /etc → /private/..., 그 자리가 실제로 있는 macOS에서만)를 먼저 정규화하고,
 //    뿌리부터 한 성분씩 lstat으로 내려가 중간 · 마지막 성분이 링크면 ELOOP, . · ..면 EINVAL이다.
@@ -22,7 +22,11 @@
 //    그리고 실제로 만든 경로를 finalPath(base64)로 돌려준다. control.json {"maxHandles": N}이면 핸들 표가 찼을 때 만들기 전에 EMFILE이다.
 //  - close · closeAll · 입력 끝 · 신호는 잠근 그대로인(intact) 핸들의 플래그만 푼다. 밖에서 풀었다 다시 건 잠금은 건드리지 않고
 //    close는 LOCK_BROKEN, closeAll은 failed에 센다. {"closeFdFail": "EIO"}면 플래그를 푼 뒤 닫기 자체가 그 코드로 실패한다.
-//  - {"lockFail": "EPERM"}이면 쓰기 뒤 잠금(fchflags)이 그 errno로 실패한다(볼륨 미지원 EXPORT_LOCK_UNSUPPORTED와 구별).
+//  - {"lockFail": "EPERM"}이면 쓰기 뒤 잠금(fchflags)이 그 errno로 실패한다(볼륨 미지원 EXPORT_VOLUME_UNSUPPORTED와 구별).
+//  - isImmutable은 C와 같게 인자 셋(경로, dev, ino)만 받는 읽기 전용 재조회다. 부모 폴더가 없으면 missing(부모 칸 없음),
+//    파일이 없으면 missing, 다른 파일이면 mismatch(둘 다 부모 폴더의 parentDev · parentIno를 싣는다), 링크면 ELOOP,
+//    같은 일반 파일이면 상태 파일의 플래그로 locked · unlocked다. control.json {"probeFail": "EACCES"}면 그 코드로 실패한다.
+//    파일 조회 전후로 부모 폴더 (dev, ino)를 다시 대조해(1회 재시도) 그래도 바뀌었으면 EAGAIN이다(옛 부모 식별값과 새 폴더의 파일 상태를 섞지 않는다).
 //  - argv[2]/ctime-bump.json({"dev:ino": "나노초"})은 그 파일의 ctime만 그만큼 늦춰 보이게 한다(mtime은 그대로: ctime 단독 대조 시험용).
 //  - 잠근 직후 링크 수(nlink)도 스냅샷에 넣어 정확히 같은지 본다.
 // 이 워커도 파일을 지우는 호출이 없다.
@@ -157,7 +161,7 @@ function intact(h) {
   return JSON.stringify(snapOf(st)) === JSON.stringify(h.snap);
 }
 function lockHandle(h) {
-  if (mode === 'noflag') return err('EXPORT_LOCK_UNSUPPORTED');
+  if (mode === 'noflag') return err('EXPORT_VOLUME_UNSUPPORTED');
   const lockFail = readControl().lockFail;
   if (typeof lockFail === 'string' && lockFail) return err(lockFail);
   if (!updateFlags(flags => { if (flags[h.key]) return false; flags[h.key] = 1; return true; })) return err('EPERM');
@@ -174,7 +178,7 @@ const handlers = {
     const dir = normalizeRootLink(raw);
     const walked = walkNoFollow(dir);
     if (walked) return err(walked);
-    if (mode === 'novolume') return err('EXPORT_LOCK_UNSUPPORTED');
+    if (mode === 'novolume') return err('EXPORT_VOLUME_UNSUPPORTED');
     let st;
     try { st = fs.lstatSync(dir, {bigint: true}); } catch (e) { return err(e.code || 'EIO'); }
     if (st.isSymbolicLink()) return err('ELOOP');
@@ -266,6 +270,39 @@ const handlers = {
       delete flags[keyOf(st)];
       return {ok: true, cleared: true};
     });
+  },
+  isImmutable(args) {
+    if (args.length !== 3) return err('EINVAL');
+    const [b, dev, ino] = args;
+    if (![dev, ino].every(v => typeof v === 'string' && /^(?:0|[1-9]\d{0,19})$/.test(v))) return err('EINVAL');
+    const raw = unb64(b).toString('utf8');
+    if (!raw.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(raw)) return err('EINVAL');
+    const file = normalizeRootLink(raw);
+    const leaf = path.basename(file);
+    if (!leaf || leaf === '.' || leaf === '..' || LEAF_BAD.test(leaf)) return err('EINVAL');
+    const probeFail = readControl().probeFail;
+    if (typeof probeFail === 'string' && probeFail) return err(probeFail);
+    // C는 연 부모 핸들 하나에서 fstatat으로 보므로 부모 식별값과 파일 상태가 같은 폴더의 것이다. 목은 경로로 보므로
+    // 파일 조회 전후로 부모 폴더 (dev, ino)를 다시 대조해, 그 사이 폴더가 바뀌었으면 한 번 다시 보고 그래도 다르면 EAGAIN이다.
+    // 다시 볼 때마다 뿌리부터 링크를 새로 가린다(두 번째 시도 직전 부모가 링크로 바뀌었어도 반드시 ELOOP)
+    let pst, st, stErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const walked = walkNoFollow(path.dirname(file));
+      if (walked === 'ENOENT') return {ok: true, state: 'missing'};
+      if (walked) return err(walked);
+      try { pst = fs.lstatSync(path.dirname(file), {bigint: true}); } catch (e) { if (e.code === 'ENOENT') return {ok: true, state: 'missing'}; return err(e.code || 'EIO'); }
+      st = null; stErr = null;
+      try { st = fs.lstatSync(file, {bigint: true}); } catch (e) { stErr = e; }
+      let again;
+      try { again = fs.lstatSync(path.dirname(file), {bigint: true}); } catch (e) { again = null; }
+      if (again && again.dev === pst.dev && again.ino === pst.ino) break;
+      if (attempt >= 1) return err('EAGAIN');
+    }
+    const withParent = state => ({ok: true, state, parentDev: String(pst.dev), parentIno: String(pst.ino)});
+    if (stErr) { if (stErr.code === 'ENOENT') return withParent('missing'); return err(stErr.code || 'EIO'); }
+    if (st.isSymbolicLink()) return err('ELOOP');
+    if (!st.isFile() || String(st.dev) !== dev || String(st.ino) !== ino) return withParent('mismatch');
+    return {ok: true, state: readFlags()[keyOf(st)] ? 'locked' : 'unlocked'};
   },
   close([id]) {
     const h = handles.get(Number(id));

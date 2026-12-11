@@ -351,14 +351,20 @@ const LOCK_INCOMPLETE = { path: '/Users/boss/Movies/우리 가게 영상.mp4', c
 const LOCK_COMPLETED = { path: '/Users/boss/Movies/완성 영상.mp4', classification: 'exported_completed_lock_pending', lockMayRemain: true, unlockPendingReason: 'VOLUME_MISSING', suggestedName: '완성 영상-다시저장.mp4' };
 const INTERNAL = ['LOCK_CTIME_MISSING', 'VOLUME_MISSING'];
 
-test('저장 안전 장치 오류: 저장 위치 변경과 Windows와 Mac 지원을 함께 안내하고 예전 Windows 전용 문구가 없다', () => {
-  const msg = SF_CODE_TEXT.EXPORT_LOCK_UNSUPPORTED;
-  assert.equal(msg, '고른 위치에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 내 문서나 바탕 화면처럼 이 컴퓨터 안의 다른 폴더를 골라 다시 저장해 주세요. Windows와 Mac의 지원되는 저장 공간에서만 안전 저장을 쓸 수 있습니다.');
-  assert.ok(!msg.includes('지금은 Windows PC에서만'));
-  assert.ok(msg.includes('내 문서나 바탕 화면처럼 이 컴퓨터 안의 다른 폴더'), '저장 위치 변경 안내');
-  assert.ok(msg.includes('Windows와 Mac'), 'Windows와 Mac 지원 안내');
+test('저장 안전 장치 오류: 환경 미지원과 고른 드라이브 미지원을 서로 다른 문구로 안내하고 예전 Windows 전용 문구가 없다', () => {
+  const env = SF_CODE_TEXT.EXPORT_LOCK_UNSUPPORTED, vol = SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED;
+  assert.equal(env, '지금 사용하는 컴퓨터나 앱 환경에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 지원되는 Windows나 Mac 정식 앱에서 다시 시도해 주세요.');
+  assert.equal(vol, '고른 드라이브나 폴더에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.');
+  assert.notEqual(env, vol);
+  assert.ok(!env.includes('폴더를 골라'), '환경 미지원은 폴더를 바꾸라고 하지 않는다');
+  assert.ok(vol.includes('내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더'), '드라이브 미지원은 저장 위치 변경 안내');
+  assert.ok(env.includes('Windows나 Mac 정식 앱'), '환경 미지원은 지원 환경 안내');
   for (const v of Object.values(SF_CODE_TEXT)) assert.ok(!v.includes('지금은 Windows PC에서만'));
-  clean(SF_CODE_TEXT.EXPORT_LOCK_UNSUPPORTED, 'EXPORT_LOCK_UNSUPPORTED');
+  for (const [k, v] of [['EXPORT_LOCK_UNSUPPORTED', env], ['EXPORT_VOLUME_UNSUPPORTED', vol]]) {
+    clean(v, k); assert.doesNotMatch(v, SF_BANNED, k); assert.ok(!v.includes('이 PC'), k);
+    assert.equal(sfCodeSay(k), v); assert.ok(ERROR_CODES.includes(k), '본체 오류 목록에 있다: ' + k);
+  }
+  assert.equal(SF_TEXT.dismissNotice, '안내 닫기'); clean(SF_TEXT.dismissNotice, 'SF_TEXT.dismissNotice');
   for (const k of ['lockNoticeTitle', 'keptLockOnly', 'keptCompletedLock', 'keptLockHint']) { assert.equal(typeof SF_TEXT[k], 'string'); clean(SF_TEXT[k], 'SF_TEXT.' + k); }
 });
 
@@ -372,8 +378,8 @@ test('컴퓨터 지칭 통일: SF_TEXT와 SF_CODE_TEXT 어디에도 \'이 PC\'�
 
 test('keptView: 잠금이 남을 수 있는 항목은 잠금 해제 안내를 붙이고, 완성 파일에는 새 이름 예시를 붙이지 않으며 내부 코드를 내보내지 않는다', () => {
   const [inc, done, plain] = keptView([LOCK_INCOMPLETE, LOCK_COMPLETED, KEPT[1]]);
-  assert.deepEqual(inc, { path: LOCK_INCOMPLETE.path, kind: SF_TEXT.keptConfirmed, newName: '우리 가게 영상-다시저장.mp4', completed: false, lockMayRemain: true, lockHint: SF_TEXT.keptLockHint });
-  assert.deepEqual(done, { path: LOCK_COMPLETED.path, kind: SF_TEXT.keptCompletedLock, newName: '', completed: true, lockMayRemain: true, lockHint: SF_TEXT.keptLockHint });
+  assert.deepEqual(inc, { path: LOCK_INCOMPLETE.path, kind: SF_TEXT.keptConfirmed, newName: '우리 가게 영상-다시저장.mp4', completed: false, lockMayRemain: true, lockHint: SF_TEXT.keptLockHint, noticeId: '' });
+  assert.deepEqual(done, { path: LOCK_COMPLETED.path, kind: SF_TEXT.keptCompletedLock, newName: '', completed: true, lockMayRemain: true, lockHint: SF_TEXT.keptLockHint, noticeId: '' });
   assert.equal(plain.lockHint, ''); assert.equal(plain.lockMayRemain, false); assert.equal(plain.completed, false);
   const all = values(keptView([LOCK_INCOMPLETE, LOCK_COMPLETED, KEPT[1]])).join('\n');
   for (const code of INTERNAL) assert.ok(!all.includes(code), code + ' 미노출');
@@ -457,4 +463,130 @@ test('DOM: 지우기 뒤 보존된 완성 파일은 잠금 해제 안내와 함�
   for (const code of INTERNAL) assert.ok(!t.includes(code));
   clean(t, '지우기 뒤 DOM');
   room.close();
+});
+
+/* ── 볼륨 미지원 · 안내 닫기 ── */
+test('볼륨 미지원 문구표(네온 확정): 파일을 만든 뒤 중단한 경우의 경고와 보존 안내는 확정 원문 그대로다', () => {
+  assert.equal(SF_TEXT.keptVolumeUnsupported, '이미 만든 파일은 지우지 않고 그대로 두었습니다. 이 컴퓨터 안의 다른 폴더를 골라 다시 저장해 주세요.');
+  assert.equal(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE, '고른 드라이브나 폴더에서는 안전 저장을 끝까지 마칠 수 없어 중단했습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.');
+  assert.equal(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED, '고른 드라이브나 폴더에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.');
+  for (const v of [SF_TEXT.keptVolumeUnsupported, SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE]) { clean(v, 'volume'); assert.doesNotMatch(v, SF_BANNED); assert.ok(!v.includes('저장하지 않았습니다') && !v.includes('새 이름으로') && !v.includes('이 PC'), v); }
+  // 장면: 파일을 만든 뒤 중단이면 보존 안내도 다른 폴더를 고르라고 하고, 금지어 검사에 그 안내가 들어간다
+  const sc = buildShortformScene({ snapshot: snap(FULL, [run('completed', NO_AI)]), local: { exportError: 'EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE', exportKind: 'video', kept: [LOCK_INCOMPLETE] } });
+  assert.equal(sc.state, 'export_failed');
+  assert.equal(sc.exportError, SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE);
+  assert.equal(sc.keptNote, SF_TEXT.keptVolumeUnsupported);
+  assert.ok(sceneTexts(sc).includes(SF_TEXT.keptVolumeUnsupported), '금지어 검사 대상');
+  for (const t of sceneTexts(sc)) clean(t, 'scene');
+  const plain = buildShortformScene({ snapshot: snap(FULL, [run('completed', NO_AI)]), local: { exportError: 'EXPORT_INCOMPLETE', kept: [LOCK_INCOMPLETE] } });
+  assert.equal(plain.keptNote, SF_TEXT.kept, '다른 실패는 기존 보존 안내');
+});
+
+test('DOM: 파일을 만든 뒤 드라이브가 안전 저장을 못 한다고 확인되면(EXPORT_INCOMPLETE + reason) 「중단했습니다」 경고와 다른 폴더를 고르라는 보존 안내를 함께 보인다', async () => {
+  for (const kind of ['video', 'draft']) {
+    const snapshot = snap(FULL, [run('completed', NO_AI)]);
+    const api = fakeApi(snapshot);
+    const fail = { ok: false, code: 'EXPORT_INCOMPLETE', reason: 'EXPORT_VOLUME_UNSUPPORTED', preserved: [{ ...LOCK_INCOMPLETE, noticeId: 'a1b2c3d4e5f60718' }] };
+    api.dismissNotice = async input => { api.calls.push(['dismissNotice', input]); return { ok: true, dismissed: true }; };
+    api.exportVideo = async input => { api.calls.push(['exportVideo', input]); return fail; };
+    api.exportBenchmarkDraft = async input => { api.calls.push(['exportBenchmarkDraft', input]); return fail; };
+    const { room } = await mountWith(snapshot, api);
+    room.frame.querySelector(`button[data-act="${kind === 'video' ? 'save-video' : 'save-draft'}"]`).click(); await settle();
+    const t = textOf(room.frame);
+    assert.ok(t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE), kind + ': 중단 경고');
+    assert.ok(!t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED), kind + ': 사전 차단 문구(저장하지 않았습니다)와 구분');
+    const block = textOf(room.frame.querySelector('.ssf-kept'));
+    assert.ok(block.includes(SF_TEXT.keptVolumeUnsupported), kind + ': 보존 블록은 다른 폴더를 고르라고 안내');
+    assert.ok(!t.includes('저장하지 않았습니다') && !t.includes('새 이름으로'), kind + ': 이미 만든 파일이 있는데 저장하지 않았다거나 새 이름을 권하지 않는다');
+    assert.doesNotMatch(t, SF_BANNED, kind);
+    assert.ok(!t.includes(SF_CODE_TEXT.EXPORT_INCOMPLETE), kind + ': 일반 미완성 안내로 덮지 않는다');
+    assert.ok(!t.includes(SF_CODE_TEXT.EXPORT_LOCK_UNSUPPORTED), kind + ': 환경 안내와 섞지 않는다');
+    assert.ok(t.includes(LOCK_INCOMPLETE.path) && t.includes(SF_TEXT.keptConfirmed), kind + ': 남은 파일 목록');
+    assert.equal(room.frame.querySelectorAll('button[data-act="dismiss-notice"]').length, 0, kind + ': 번호가 온전하고 닫기 통로가 있어도 저장 실패 보존 목록(dismissible: false)은 닫는 버튼이 없다');
+    assert.ok(!t.includes('이 PC')); clean(t, kind + ' 드라이브 미지원 DOM');
+    room.close();
+  }
+  // 보존 목록이 비었으면 파일을 만들기 전과 같게 「저장하지 않았습니다」 문구다
+  {
+    const snapshot = snap(FULL, [run('completed', NO_AI)]);
+    const api = fakeApi(snapshot);
+    api.exportVideo = async input => { api.calls.push(['exportVideo', input]); return { ok: false, code: 'EXPORT_INCOMPLETE', reason: 'EXPORT_VOLUME_UNSUPPORTED', preserved: [] }; };
+    const { room } = await mountWith(snapshot, api);
+    room.frame.querySelector('button[data-act="save-video"]').click(); await settle();
+    const t = textOf(room.frame);
+    assert.ok(t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED) && !t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE), '빈 보존 목록');
+    room.close();
+  }
+  // 파일을 만들기 전에 멈춘 경우와 환경 미지원은 각자 코드대로 보인다
+  for (const code of ['EXPORT_VOLUME_UNSUPPORTED', 'EXPORT_LOCK_UNSUPPORTED']) {
+    const snapshot = snap(FULL, [run('completed', NO_AI)]);
+    const api = fakeApi(snapshot);
+    api.exportVideo = async input => { api.calls.push(['exportVideo', input]); return { ok: false, code }; };
+    const { room } = await mountWith(snapshot, api);
+    room.frame.querySelector('button[data-act="save-video"]').click(); await settle();
+    const t = textOf(room.frame);
+    assert.ok(t.includes(SF_CODE_TEXT[code]), code);
+    assert.ok(!t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE), code + ': 중단 경고와 섞지 않는다');
+    assert.ok(!t.includes(SF_CODE_TEXT[code === 'EXPORT_LOCK_UNSUPPORTED' ? 'EXPORT_VOLUME_UNSUPPORTED' : 'EXPORT_LOCK_UNSUPPORTED']), code + ': 다른 안내와 섞지 않는다');
+    room.close();
+  }
+});
+
+test('keptView: 안내 번호는 16자 소문자 16진수일 때만 싣고, 그 밖의 값(경로 · 대문자 · 길이 틀림)은 빈 글자다', () => {
+  const ok = 'a1b2c3d4e5f60718';
+  assert.equal(keptView([{ ...LOCK_COMPLETED, noticeId: ok }])[0].noticeId, ok);
+  for (const bad of ['/Users/boss/a.mp4', 'A1B2C3D4E5F60718', 'a1b2c3d4e5f6071', 'a1b2c3d4e5f607189', 'g1b2c3d4e5f60718', 12, null]) assert.equal(keptView([{ ...LOCK_COMPLETED, noticeId: bad }])[0].noticeId, '', String(bad));
+});
+
+test('DOM: 방에 남은 안내 행마다 안내 닫기 버튼이 있고, 누르면 경로 없이 가게 번호와 안내 번호만 보내 닫은 뒤 다시 읽는다', async () => {
+  const idA = '0123456789abcdef', idB = 'fedcba9876543210';
+  const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: [{ ...LOCK_INCOMPLETE, noticeId: idA }, { ...LOCK_COMPLETED, noticeId: idB }, { ...KEPT[1], noticeId: 'NOT-AN-ID' }] });
+  const api = fakeApi(snapshot);
+  api.dismissNotice = async input => { api.calls.push(['dismissNotice', input]); return { ok: true, dismissed: true }; };
+  const { room } = await mountWith(snapshot, api);
+  const buttons = [...room.frame.querySelectorAll('button[data-act="dismiss-notice"]')];
+  assert.deepEqual(buttons.map(b => b.dataset.arg).sort(), [idA, idB].sort(), '번호가 온전한 행만 닫을 수 있다');
+  for (const b of buttons) { assert.equal(b.textContent, SF_TEXT.dismissNotice); assert.ok(b.className.includes('ssf-kept-dismiss')); assert.ok(b.className.includes('ssf-ghost')); }
+  const before = api.calls.filter(c => c[0] === 'snapshot').length;
+  buttons.find(b => b.dataset.arg === idB).click(); await settle();
+  const sent = api.calls.filter(c => c[0] === 'dismissNotice');
+  assert.equal(sent.length, 1);
+  assert.deepEqual(Object.keys(sent[0][1]).sort(), ['noticeId', 'requestId', 'storeId']);
+  assert.equal(sent[0][1].noticeId, idB);
+  assert.equal(sent[0][1].storeId, snapshot.storeId);
+  for (const v of Object.values(sent[0][1])) assert.ok(!String(v).includes('/') && !String(v).includes('\\'), '경로 글자를 보내지 않는다');
+  assert.ok(api.calls.filter(c => c[0] === 'snapshot').length > before, '닫은 뒤 다시 읽는다');
+  room.close();
+});
+
+test('DOM: 안내 닫기가 실패하면 오류 안내를 보이고, 닫기 통로가 없으면 아무것도 보내지 않는다', async () => {
+  const id = '0123456789abcdef';
+  const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: [{ ...LOCK_COMPLETED, noticeId: id }] });
+  const api = fakeApi(snapshot);
+  api.dismissNotice = async input => { api.calls.push(['dismissNotice', input]); return { ok: false, code: 'STORAGE' }; };
+  const { room } = await mountWith(snapshot, api);
+  room.frame.querySelector('button[data-act="dismiss-notice"]').click(); await settle();
+  assert.ok(textOf(room.frame).includes(SF_CODE_TEXT.STORAGE));
+  room.close();
+  // 닫기 통로(api.dismissNotice)가 없으면 누를 수 없는 버튼을 그리지 않고, 직접 불러도 아무것도 보내지 않는다
+  const api2 = fakeApi(snapshot);
+  delete api2.dismissNotice;
+  const { room: room2 } = await mountWith(snapshot, api2);
+  assert.equal(room2.frame.querySelectorAll('button[data-act="dismiss-notice"]').length, 0, '버튼 없음');
+  assert.ok(textOf(room2.frame).includes(LOCK_COMPLETED.path), '안내 자체는 보인다');
+  const before = api2.calls.length;
+  await room2.act('dismiss-notice', id); await settle();
+  assert.equal(api2.calls.filter(c => c[0] === 'dismissNotice').length, 0);
+  assert.equal(api2.calls.filter(c => c[0] !== 'snapshot').length, api2.calls.slice(0, before).filter(c => c[0] !== 'snapshot').length, '다른 호출도 보내지 않는다');
+  room2.close();
+});
+
+test('CSS: 안내 닫기 버튼은 1px 헤어라인 고스트 알약이고 행 안에서 넘치지 않는다', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-shortform.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = /\.ssf \.ssf-kept-row \.ssf-kept-dismiss\{([^}]*)\}/.exec(css);
+  assert.ok(rule, '안내 닫기 규칙');
+  assert.match(rule[1], /border:1px solid var\(--hair-strong\)/);
+  assert.match(rule[1], /background:none/);
+  assert.match(rule[1], /align-self:flex-start/);
+  assert.doesNotMatch(rule[1], /width:\d|min-width:\d|white-space:nowrap/, '가로로 넘치게 하지 않는다');
 });

@@ -253,26 +253,28 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     s.append(adv);
     return s;
   }
-  function keptBlock(list, title, completedOnly = list.length > 0 && list.every(k => k.completed === true)) {
+  function keptBlock(list, title, completedOnly = list.length > 0 && list.every(k => k.completed === true), { dismissible = false, incompleteNote = SF_TEXT.kept } = {}) {
     const s = section(title, 'ssf-kept');
-    s.append(el('p', 'ssf-note', completedOnly ? SF_TEXT.keptLockOnly : SF_TEXT.kept));
+    s.append(el('p', 'ssf-note', completedOnly ? SF_TEXT.keptLockOnly : incompleteNote));
     const ul = el('ul', 'ssf-kept-list');
     for (const k of list) {
       const li = el('li', 'ssf-kept-row');
       li.append(el('span', 'ssf-k', k.kind), el('span', 'ssf-path', k.path));
       if (k.lockHint) li.append(el('span', 'ssf-note ssf-lock-hint', k.lockHint));
       if (k.newName) li.append(el('span', 'ssf-k', `${SF_TEXT.newName} ${k.newName}`));
+      // 방에 남은 안내만 닫을 수 있다. 경로 대신 안내 번호만 본체로 보낸다(닫기 통로가 없으면 누를 수 없는 단추를 그리지 않는다)
+      if (dismissible && k.noticeId && typeof api?.dismissNotice === 'function') li.append(btn(SF_TEXT.dismissNotice, 'dismiss-notice', k.noticeId, 'ssf-ghost ssf-kept-dismiss', local.busy));
       ul.append(li);
     }
     s.append(ul);
     return s;
   }
   // 미완성 파일과 잠금이 남은 완성 파일이 섞이면 두 블록으로 나눠 각자 맞는 제목과 안내를 보인다(카본 A1)
-  function appendKeptBlocks(parent, list, incompleteTitle, completedOnlyTitle) {
+  function appendKeptBlocks(parent, list, incompleteTitle, completedOnlyTitle, { dismissible = false, incompleteNote = SF_TEXT.kept } = {}) {
     const incomplete = list.filter(k => k.completed !== true);
     const completed = list.filter(k => k.completed === true);
-    if (incomplete.length) parent.append(keptBlock(incomplete, incompleteTitle, false));
-    if (completed.length) parent.append(keptBlock(completed, incomplete.length ? SF_TEXT.lockNoticeTitle : completedOnlyTitle, true));
+    if (incomplete.length) parent.append(keptBlock(incomplete, incompleteTitle, false, { dismissible, incompleteNote }));
+    if (completed.length) parent.append(keptBlock(completed, incomplete.length ? SF_TEXT.lockNoticeTitle : completedOnlyTitle, true, { dismissible }));
   }
   function wipeBlock(sc) {
     const s = section(SF_TEXT.wipeTitle, 'ssf-wipe');
@@ -301,8 +303,8 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     body.append(head(sc));
     if (sc.state === 'loading') { body.append(el('p', 'ssf-note', sc.message)); shell.replaceChildren(body); return; }
     if (sc.stores.length > 1) body.append(el('span', 'ssf-k', SF_TEXT.storeLabel), jelly(SF_TEXT.storeLabel, sc.stores.map(s => [s.label, s.storeId]), sc.storeId, 'store'));
-    if (sc.notices.length) appendKeptBlocks(body, sc.notices, SF_TEXT.noticeTitle, SF_TEXT.lockNoticeTitle);
-    if (sc.kept.length && sc.state !== 'export_failed') appendKeptBlocks(body, sc.kept, SF_TEXT.keptTitle, SF_TEXT.keptTitle);
+    if (sc.notices.length) appendKeptBlocks(body, sc.notices, SF_TEXT.noticeTitle, SF_TEXT.lockNoticeTitle, { dismissible: true });
+    if (sc.kept.length && sc.state !== 'export_failed') appendKeptBlocks(body, sc.kept, SF_TEXT.keptTitle, SF_TEXT.keptTitle, { dismissible: false });
     if (sc.error) { const a = el('p', 'ssf-alert', sc.error); a.setAttribute('role', 'alert'); body.append(a); }
     if (sc.notice) { const n = el('p', 'ssf-notice', sc.notice); n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite'); body.append(n); }
     switch (sc.state) {
@@ -315,7 +317,7 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
         const a = el('p', 'ssf-alert', sc.exportError); a.setAttribute('role', 'alert');
         s.append(a);
         body.append(s);
-        if (sc.kept.length) appendKeptBlocks(body, sc.kept, SF_TEXT.keptTitle, SF_TEXT.keptTitle);
+        if (sc.kept.length) appendKeptBlocks(body, sc.kept, SF_TEXT.keptTitle, SF_TEXT.keptTitle, { dismissible: false, incompleteNote: sc.keptNote || SF_TEXT.kept });
         const row = el('div', 'ssf-row');
         const hasRun = !!(sc.run && sc.run.status === 'completed');
         row.append(ghost(hasRun ? SF_TEXT.backToResult : SF_TEXT.backToRoom, 'back-result'));
@@ -526,6 +528,14 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
         if (r?.ok) local.notice = SF_TEXT.saved;
         else if (r?.code === 'EXPORT_COMMITTED_METRICS_PENDING') local.notice = sfCodeSay(r.code);
         else if (r?.code === 'SHORTFORM_EXPORT_CANCELLED') local.notice = sfCodeSay(r.code);
+        // 파일을 만든 뒤에야 볼륨이 안전 저장을 못 한다고 확인되면, 그 원인을 알리면서 남은 파일 목록도 함께 보인다
+        else if (r?.code === 'EXPORT_INCOMPLETE' && r?.reason === 'EXPORT_VOLUME_UNSUPPORTED') {
+          // 파일을 만든 뒤 멈췄으면(보존 목록 있음) 「저장하지 않았습니다」 대신 「중단했습니다」로 알린다
+          const kept = r?.preserved || [];
+          local.exportError = kept.length ? 'EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE' : 'EXPORT_VOLUME_UNSUPPORTED';
+          local.exportKind = 'video';
+          local.kept = kept;
+        }
         else { local.exportError = r?.code || 'NOT_AVAILABLE'; local.exportKind = 'video'; local.kept = r?.preserved || []; }
         await refresh(); return;
       }
@@ -538,7 +548,23 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
         local.busy = false;
         if (r?.ok) local.notice = SF_TEXT.savedDraft;
         else if (r?.code === 'SHORTFORM_EXPORT_CANCELLED') local.notice = sfCodeSay(r.code);
+        else if (r?.code === 'EXPORT_INCOMPLETE' && r?.reason === 'EXPORT_VOLUME_UNSUPPORTED') {
+          // 파일을 만든 뒤 멈췄으면(보존 목록 있음) 「저장하지 않았습니다」 대신 「중단했습니다」로 알린다
+          const kept = r?.preserved || [];
+          local.exportError = kept.length ? 'EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE' : 'EXPORT_VOLUME_UNSUPPORTED';
+          local.exportKind = 'draft';
+          local.kept = kept;
+        }
         else { local.exportError = r?.code || 'NOT_AVAILABLE'; local.exportKind = 'draft'; local.kept = r?.preserved || []; }
+        await refresh(); return;
+      }
+      case 'dismiss-notice': {
+        if (!arg || !sid || typeof api?.dismissNotice !== 'function') break;
+        local.busy = true; draw();
+        const r = await api.dismissNotice({ storeId: sid, noticeId: arg, requestId: rid() });
+        if (!stillHere()) return;
+        local.busy = false;
+        if (!r?.ok) done(r); else local.error = '';
         await refresh(); return;
       }
       case 'wipe': local.wiping = true; break;
