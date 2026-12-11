@@ -111,3 +111,4 @@ TOPIK을 준비하는 영어 · 몽골어권 학습자가 가입 없이 실제 �
 - 2026-12-10 18:20 구현 · 네온·yuhobuilds집중: 만드는중 — 설계 「d28d4d94eb8c」 근거 「통과 2026-12-10」
 - 2026-12-11 20:16 구현 · 네온: 검수중
 - 2026-12-11 20:16 구현 · 네온: 반영됨 — 검수 「고쳐서 통과(5회)」 검수자 「카본 · Fable 5.2 · GPT 6.2 아스트라」 검수묶음 「origin-261210-ACADEMY-topik-mock-open-ui, origin-261210-ACADEMY-topik-mock-open-c5」 결과 「https://synk.im/korean/topik-mock/ (HTTP 200 · 390/1440 ko/en/mn 0오류 · sitemap.xml · site-visit-scope.json 반영, 커밋 bdb118ed2, 시험 171/171)」 경로 「/korean/topik-mock/」
+- 2026-12-11 20:41 구현 · 네온: 적음 — 2026-12-11 /korean/·/en/korean/ 첫 화면 모의시험 단추와 LAB 몽골어 네 채널 끝줄 문이 열림(장 261210-ACADEMY-topik-mock-doors)

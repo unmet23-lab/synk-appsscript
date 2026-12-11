@@ -110,3 +110,4 @@ TOPIK 3~4급을 준비하는 학생이 하루 세 문제에서 방금 배운 관
 - 2026-12-06 10:22 Gemini 네온: 만드는중 — 설계 「fc5a7fd4c6b4」 근거 「통과 2026-12-06」 글: 반영 마감
 - 2026-12-06 10:22 Gemini 네온: 검수중 — 글: GPT+Claude 교차 검수 r3 P0·P1 0건
 - 2026-12-06 12:05 Gemini 네온: 반영됨 — 검수 「고쳐서 통과(5회)」 검수자 「GPT 6.2 · Claude Fable 5.2」 검수묶음 「origin-261205-LAB-idiom-hear-and-say-ui3-r2, idiom-hear-and-say-20261206-r5」 결과 「https://synk.im/korean/idioms/ (커밋 fd245e131 · 2ce0834c8 + 마감)」 글: 완료 조건 6개 충족, 화면(ui3-r2)+백엔드(r5) 교차 검수 통과 및 라이브 공개 검증 완료
+- 2026-12-11 20:41 구현 · 네온: 적음 — 2026-12-11 LAB 몽골어 네 채널(youtube·instagram·facebook·tiktok) 끝줄이 TOPIK 모의시험(https://synk.im/korean/topik-mock/)으로 옮겨 감(장 261210-ACADEMY-topik-mock-doors)
