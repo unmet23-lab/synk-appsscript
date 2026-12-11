@@ -1,0 +1,138 @@
+{
+ "note": "LAB 영어 손글씨이름 Alexander → 알렉산더(12-12 07시 회차) — 몽글 정본 목소리 소진(ssfm-v30 · 세기 1.0). 한국어 음절 · 이름 전체는 ko, 훅 · 규칙 · 끝 안내는 LAB 영어 해설과 같은 소진 en(E41 「누가제가」와 같은 셈). seed 둘 가운데 엉킴(tools/목소리엉킴.py)이 낮은 판을 remotion/public/vo/pick · vo_en으로 고른다. 굽기: node tools/나레이션굽기.mjs docs/마케팅/LAB_손글씨이름_알렉산더_en_20261212/음성/계획.json --굽기",
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1212,
+  "lufs": -17
+ },
+ "out": "../remotion/public/vo_raw",
+ "trim": "both",
+ "versions": {
+  "s1212": {
+   "defaults": {
+    "seed": 1212
+   },
+   "lines": [
+    {
+     "id": "s1",
+     "text": "알.",
+     "tempo": 0.9
+    },
+    {
+     "id": "s2",
+     "text": "렉.",
+     "tempo": 0.9
+    },
+    {
+     "id": "s3",
+     "text": "산.",
+     "tempo": 0.9
+    },
+    {
+     "id": "s4",
+     "text": "더.",
+     "tempo": 0.9
+    },
+    {
+     "id": "full",
+     "text": "알렉산더!",
+     "tempo": 0.95
+    },
+    {
+     "id": "en_hook",
+     "lang": "en",
+     "text": "How is your name written in Korean?",
+     "emotion": "smart",
+     "next": "Alexander."
+    },
+    {
+     "id": "en_cta",
+     "lang": "en",
+     "text": "Whose name should we write in Korean next? Drop your name below!",
+     "emotion": "smart"
+    }
+   ]
+  },
+  "s1213": {
+   "defaults": {
+    "seed": 1213
+   },
+   "lines": [
+    {
+     "id": "s1",
+     "text": "알.",
+     "tempo": 0.9
+    },
+    {
+     "id": "s2",
+     "text": "렉.",
+     "tempo": 0.9
+    },
+    {
+     "id": "s3",
+     "text": "산.",
+     "tempo": 0.9
+    },
+    {
+     "id": "s4",
+     "text": "더.",
+     "tempo": 0.9
+    },
+    {
+     "id": "full",
+     "text": "알렉산더!",
+     "tempo": 0.95
+    },
+    {
+     "id": "en_hook",
+     "lang": "en",
+     "text": "How is your name written in Korean?",
+     "emotion": "smart",
+     "next": "Alexander."
+    },
+    {
+     "id": "en_cta",
+     "lang": "en",
+     "text": "Whose name should we write in Korean next? Drop your name below!",
+     "emotion": "smart"
+    }
+   ]
+  },
+  "r2": {
+   "defaults": {
+    "seed": 1214
+   },
+   "lines": [
+    {
+     "id": "en_rule2",
+     "lang": "en",
+     "text": "Four syllables, four blocks. One Korean block is one syllable!",
+     "emotion": "smart",
+     "prev": "Al, lek, san, deo. Alexander!"
+    }
+   ]
+  },
+  "r3": {
+   "defaults": {
+    "seed": 1215
+   },
+   "lines": [
+    {
+     "id": "en_rule2",
+     "lang": "en",
+     "text": "Four syllables, four blocks. One Korean block is one syllable!",
+     "emotion": "smart",
+     "prev": "Al, lek, san, deo. Alexander!"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "02-youtube-en",
+  "brand": "LAB",
+  "platform": "youtube",
+  "account": "@synklabusa",
+  "format": "shorts",
+  "language": "en",
+  "audioLanguage": "en",
+  "title": "How to write Alexander in Korean (알렉산더) ✨ #learnkorean",
+  "caption": "Here's how the name Alexander stacks into four neat Hangul blocks!\n알렉산더 (al-lek-san-deo): 알 (al) · 렉 (lek) · 산 (san) · 더 (deo)\nNotice how the \"x\" splits in two: ㄱ (k) closes 렉 and ㅅ (s) opens 산.\nDrop your first name (first name only!) below and we'll write it in Hangul—yours could be next!\n\nSYNK LAB\n#learnkorean #hangul #koreanname #shorts",
+  "pinnedComment": "Drop your first name below (first name only!) and we'll write it in Korean next 👇",
+  "alt": [
+    "In this 16.5-second video, a marker writes the name \"Alexander\" in Korean on a \"HELLO my name is\" sticker one Hangul block at a time—알 (al), 렉 (lek), 산 (san), and 더 (deo)—as each syllable block is read aloud in Korean, followed by the full name 알렉산더 (al-lek-san-deo). Small on-screen captions show \"In English: 4 syllables: Al · ex · an · der\" changing to \"In Hangul: 4 blocks!\" alongside \"Each sound stacks into one neat block!\". The video ends on an empty sticker marked with a question mark and the text \"Whose name should we write in Korean next? Drop your name below ↓\"."
+  ],
+  "madeForKids": false,
+  "alteredContent": false,
+  "category": "Education",
+  "_비고": "video.mp4 = 01-en/video.mp4(음량마감 −14.7 LUFS). 표지 cover.png = 9.0초 알렉산더 네 칸이 다 써진 이름표. 게시글은 카본(gemini-4-carbon-high, agy 구독) 초안 그대로(운영 원칙 대외 글쓰기 — 오푸스 초안 금지). 합성 표시 끔 — 손글씨 타이포 모션 그래픽이고 사람 · 사건을 흉내 내지 않으며, 목소리는 특정인이 아닌 TTS(Typecast 소진). 12-12 최종 확인(Fable 5.2) 지적으로 설명의 「the x sound (k+s)」에서 (k+s)를 뺐다 — Alexander의 x는 /gz/로 난다.",
+  "version": "alexander-en-v1"
+}

@@ -1,0 +1,8 @@
+# 손글씨이름 대본 초안(미국 · en · 변주 단독) — 원어민 검문 전
+# 이름: Alexander → 알렉산더
+
+[훅] How is your name written in Korean?
+[음절] 알 / 렉 / 산 / 더
+[전체] 알렉산더
+[규칙] In English: 4 syllables → In Hangul: 4 blocks! Each sound stacks into one neat block!
+[끝] Whose name should we write in Korean next? Drop your name below
