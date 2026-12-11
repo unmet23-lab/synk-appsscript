@@ -1,12 +1,12 @@
 # TOPIK 실전 모의시험을 synk.im에 열고 세는 길을 잇는다
 
-- 상태: 설계중
+- 상태: 반영됨
 - 부서: ACADEMY
 - 크기: 중간
 - 차례: 1
 - 만든날: 2026-12-10
-- 결과:
-- 검수: 통과 못 함
+- 결과: https://synk.im/korean/topik-mock/ (HTTP 200 · 390/1440 ko/en/mn 0오류 · sitemap.xml · site-visit-scope.json 반영, 커밋 bdb118ed2, 시험 171/171)
+- 검수: 고쳐서 통과(5회)
 - 유호님: 차례: 조회가 가장 큰 인스타그램 @synk.mn의 프로필 링크는 지금 synk.im/mn/을 거쳐 사전예약 쪽으로 간다. 게시 줄에서 눌리는 길이 이것뿐이라, 이 장이 공개된 직후에 이 링크를 모의시험으로 돌릴지, 사전예약 쪽에 모의시험으로 가는 문 한 줄을 낼지 여쭌다. 이 장은 둘 다 하지 않는다.
 
 ## 한 문장
@@ -55,7 +55,7 @@ TOPIK을 준비하는 영어 · 몽골어권 학습자가 가입 없이 실제 �
    - fetch 주소: `스크립트참조`는 `fetch`의 첫 인자가 글자 그대로의 문자열이거나 `허용API` 모듈 바인딩일 때만 받는다. `src/app.mjs` 146줄은 `fetch(EXAM_FILES[exam], …)`이고 `EXAM_FILES`는 16줄의 `const` 객체 리터럴이다. 좁은 규칙 하나를 더한다: 첫 인자가 `이름[키]` 꼴이고, 그 이름이 같은 파일 맨 위에서 `const`로 한 번만 선언된 객체 리터럴이며 다시 대입되거나 가려지지 않고, 값이 모두 글자 그대로의 문자열이고 모두 사본 안에 있는 파일일 때만 받는다. 하나라도 어긋나면 지금처럼 멈춘다.
    - 실을 파일: `dist/`의 짜임은 `build.mjs`의 `fill()`이 정한다. 뿌리의 화면 파일(`SRC_FILES`와 `og.png`), `brand/`, `vendor/world-writing-check.mjs`, `fonts/`(글꼴과 `SUIT-OFL.txt` · `InterTight-OFL.txt` · `DMMono-OFL.txt` 라이선스 글 셋), `data/<시험>-<회차>.json`은 이름을 적은 목록대로 싣는다. 라이선스 글은 글꼴과 함께 실어야 하므로 싣는다. `build.json`은 빌드 시각과 지문만 담은 내부 기록이라 싣지 않는다. `img/`와 `audio/`는 `data/*.json`의 문항이 가리키는 이름(`item.media`, 준비된 `item.audio`)과 정확히 같은 집합일 때만 싣는다. 목록에도 집합에도 없는 파일이 `dist/`에 있으면(`build.json`은 빼고) 멈춘다.
    - 원본이 방문 모듈을 싣지 않으므로 `방문필수: false`로 두어 사본에 넣는다.
-3. 세는 길이 CSP에 막히지 않게 한다. `src/index.html`의 CSP는 `connect-src 'self'`인데 방문 모듈과 `tools/사이트방문/행동송신.mjs`는 `docs.google.com`의 양식으로 `fetch`한다. 실패는 조용히 삼켜져서 그대로 공개하면 방문도 핵심 행동도 0으로 보인다. 원본의 엄격한 값(`build.mjs`의 `CSP` 상수, `cspCheck`, 두 시험 파일이 글자 그대로 본다)은 두고, 공개 사본을 지을 때만 `index.html`의 CSP 메타에서 `connect-src 'self'`를 `connect-src 'self' https://docs.google.com`으로 바꾼다. 바꿀 자리가 꼭 한 곳이 아니면 멈춘다. 다른 지시어는 손대지 않는다.
+3. 세는 길이 CSP에 막히지 않게 한다. `src/index.html`의 CSP는 `connect-src 'self'`인데 방문 모듈과 `tools/사이트방문/행동송신.mjs`는 `docs.google.com`의 양식으로 `fetch`한다. 실패는 조용히 삼켜져서 그대로 공개하면 방문도 핵심 행동도 0으로 보인다. 원본의 엄격한 값(`build.mjs`의 `CSP` 상수, `cspCheck`, 두 시험 파일이 글자 그대로 본다)은 두고, 공개 사본을 지을 때만 일반 HTML·CSP 파싱 대신 고정 머리말·정본 CSP 원문 대조를 쓴다: 문서 맨 앞이 원본 1~5줄(`<!doctype html>`, `<html lang="ko">`, `<head>`, `<meta charset="utf-8">`, `<meta name="viewport" content="width=device-width, initial-scale=1">`) + 6줄 `<meta http-equiv="Content-Security-Policy" content="<CSP>">`으로 정확히 시작하고(줄 사이 줄바꿈만 `\n` 또는 `\r\n` 허용, 원문 줄바꿈 바이트는 그대로 보존), 6줄 뒤 나머지 문서에 대소문자 무시 `http-equiv`가 0번일 때만(문자 참조 `&`·비ASCII 공백·template 안 메타·둘째 메타 일체 불가) 그 한 곳의 `connect-src 'self'` 바로 뒤에 `https://docs.google.com`을 끼워 넣는다. `공개사본.mjs`는 다른 화면 사본 빌드에 `build.mjs` 의존을 끌어오지 않도록 `CSP` 문자열을 상수로 두고, 시험에서 `build.mjs`의 `CSP`와 바이트 일치를 단언한다. 하나라도 어긋나면 멈춘다. 다른 지시어는 손대지 않는다. 3줄 한계 잣대: ① 막을 위협 — 원본 `build.mjs`의 CSP 상수나 `src/index.html` 머리 6줄이 바뀌었는데 모르고 공개하거나 방문·행동 송신이 막힌 채 공개되는 일, ② 출시 전 제외 — 우리 `build.mjs`가 만들지 않는 적대적 HTML·비표준 변형(고정 머리 6줄 + 나머지 `http-equiv` 0번 검사가 이미 거절한다), ③ 실패 동작 — 고정 머리 6줄 또는 나머지 `http-equiv` 0번 조건과 한 글자라도 어긋나면 공개 사본 생성을 즉시 멈춘다.
 4. 공개 전에 `src/copy.mjs`의 `card.save`와 `card.failed` 두 줄을 본다. 12-09에 새로 넣은 줄이라 영어와 몽골어 검수를 거치지 않았다. 몽골어는 `node tools/현지어대조.js --언어 "몽골어" --맥락 "<시험 앱 화면 글>" --파일 <두 줄 파일>`로 대조하고, 영어는 검수 때 함께 읽는다. 걸리면 이 두 줄의 영어와 몽골어 글만 고치고 빌드와 시험을 다시 돌린다.
 5. 측정 범위와 사이트맵은 공개본의 원천에서 고친다. 공개 도구가 보는 것은 공개본의 `site-visit-scope.json`과 `sitemap.xml`이고 저장소 원천은 `experiences/synk-home-v2/public/` 아래다. 그 `site-visit-scope.json`의 `measured`에 `/korean/topik-mock/`를, `sitemap.xml`에 `https://synk.im/korean/topik-mock/`를 다른 줄처럼 `lastmod`와 함께 더한다. 올리는 측정 목록은 `공개사본()`이 낸 것이고, 원천 파일은 그것과 바이트가 같게 맞춘다. `tools/사이트방문/site-visit-scope.json`은 오프라인일 때 쓰는 동봉본이라(`측정범위.js`의 `동봉범위`) 손대지 않는다.
 6. 곁 도구: `tools/사이트방문/행동브라우저검증.mjs`에 이 화면의 흐름(영역 하나 실전을 끝까지)을 더한다. 완료 조건 2를 이 도구로 본다. `tools/체험스모크.mjs`와 `tools/seo/seo-audit.mjs`는 이 장에서 고치지 않는다. 화면 흐름은 `experiences/topik-mock/tools/화면흐름.cjs`가 이미 보고, 검색 점검 목록에 넣는 일은 공개 주소가 선 뒤의 일이다.
@@ -68,7 +68,7 @@ TOPIK을 준비하는 영어 · 몽골어권 학습자가 가입 없이 실제 �
 - `data/parts/*.json`에는 `"stage": "argon"` 같은 내부 도구 이름이 있다. `tools/합치기.mjs`가 시험지를 지을 때 떼는 것으로 보이나 `dist/`를 지어 확인하지는 못했다. 사본의 글 파일(`data/*.json`, `*.mjs`, `index.html`)을 공개 검사 낱말로 미리 훑는다.
 - `tools/공개.js`의 토큰 단계는 이미 `?v=`가 붙은 참조의 값만 새로 바꾼다(머리 주석 3번, `토큰찾기`). 모의시험의 `index.html`과 정적 import에는 `?v=`가 없으니 이 단계가 꼬리표를 새로 붙이지 않는 것으로 읽힌다. `공개사본.mjs`가 사본에 꼬리표를 붙이는지와 공개 도구의 import 이름 검사가 `./` 없는 주소와 정적 import 여섯을 어떻게 다루는지는 사본을 지어 `tools/공개.js`의 미리 보기로 확인한다.
 
-**시험 계획.** `node --test tests/topik-mock.test.mjs tests/topik-mock-tools.test.mjs tests/사이트방문공개사본.test.js tests/사이트방문행동.test.js tests/사이트방문공개범위.test.js`를 돌린다. `tests/사이트방문공개사본.test.js`에는 앱 파일 이름 칸, `./` 없는 상대 주소, `const` 객체에서 꺼낸 fetch 주소(받는 꼴 하나와 멈추는 꼴: 다시 대입, 가림, 사본 밖 값, 바깥 주소), CSP 한 곳 바꾸기, `img/` · `audio/` 집합 대조, 그리고 도구를 넓힌 뒤에도 기존 다섯 화면의 사본이 넓히기 전과 바이트까지 같다는 시험을 더한다. 사본을 로컬에서 띄워 `experiences/topik-mock/tools/화면흐름.cjs`와 같은 흐름(1440 · 390, 세 언어)을 지나간다. 공개 뒤에는 라이브 주소 200과 `node tools/사이트방문/모으기.js 행동보기 --경로 /korean/topik-mock/`가 줄을 내는지 본다.
+**시험 계획.** `node --test tests/topik-mock.test.mjs tests/topik-mock-tools.test.mjs tests/사이트방문공개사본.test.js tests/사이트방문행동.test.js tests/사이트방문공개범위.test.js`를 돌린다. `tests/사이트방문공개사본.test.js`에는 앱 파일 이름 칸, `./` 없는 상대 주소, `const` 객체에서 꺼낸 fetch 주소(받는 꼴 하나와 멈추는 꼴: 다시 대입, 가림, 사본 밖 값, 바깥 주소), 고정 머리 6줄·정본 CSP 원문 대조(LF·CRLF 양쪽 정상 통과와 원문 줄끝 보존, `공개사본.mjs` 상수와 `build.mjs` `CSP` 일치 단언, 거절: `NBSP`, `&#32;` 문자 참조, `<html style="...">`, template/head 밖 메타, `http-equiv` 공백, CSP 상수 변형, 뒤쪽 `http-equiv` 1건 추가; 기존 일반 꼴 시험은 새 판정으로 교체), `img/` · `audio/` 집합 대조, 그리고 도구를 넓힌 뒤에도 기존 화면들의 사본이 넓히기 전과 바이트까지 같다는 시험을 더한다. 사본을 로컬에서 띄워 `experiences/topik-mock/tools/화면흐름.cjs`와 같은 흐름(1440 · 390, 세 언어)을 지나간다. 공개 뒤에는 라이브 주소 200과 `node tools/사이트방문/모으기.js 행동보기 --경로 /korean/topik-mock/`가 줄을 내는지 본다.
 
 **벤치마킹 근거.** 위 「근거」와 「참고할 최고 사례」의 세 곳이다. 화면 자체의 벤치마킹과 시안은 `experiences/topik-mock/설계.md`와 `시안/`에 있다.
 
@@ -78,11 +78,11 @@ TOPIK을 준비하는 영어 · 몽골어권 학습자가 가입 없이 실제 �
 
 ## 완료 조건
 
-- [ ] 라이브 `https://synk.im/korean/topik-mock/`가 200으로 열리고, 390과 1440 너비에서 한국어 · 영어 · 몽골어로 첫 화면부터 결과와 오답 노트까지 갔을 때 콘솔 오류, 실패한 요청, 잘리거나 넘치는 글이 0이다(운영 양식에 시험 기록이 남지 않게 자동 브라우저로 보거나 주소에 `?nocount=1`을 붙여 연다).
+- [x] 라이브 `https://synk.im/korean/topik-mock/`가 200으로 열리고, 390과 1440 너비에서 한국어 · 영어 · 몽골어로 첫 화면부터 결과와 오답 노트까지 갔을 때 콘솔 오류, 실패한 요청, 잘리거나 넘치는 글이 0이다(운영 양식에 시험 기록이 남지 않게 자동 브라우저로 보거나 주소에 `?nocount=1`을 붙여 연다).
 - [x] `tools/사이트방문/행동브라우저검증.mjs`의 방식대로 사본을 synk.im 주소로 열고 양식 요청을 route로 받아 세었을 때(운영 양식으로는 보내지 않는다), 쪽을 열면 방문 1건, 실전(영역 하나)을 끝까지 풀어 결과가 처음 열리면 `topik_mock_complete` 1건이 잡히고 콘솔의 CSP 위반이 0이다. 연습 모드와 저장된 결과를 다시 열 때는 행동이 0건이다. `connect-src`를 원래 값으로 둔 대조 실행에서는 방문과 행동이 모두 0건이다.
 - [x] 공개 도구가 꼬리표(`?v=`)를 손대기 전의 사본을 그 빌드(`dist/`)와 견주면 다른 것은 이것뿐이다: `app.mjs`의 송신 한 줄, `index.html`에 더한 방문 모듈 스크립트와 CSP `connect-src`의 `https://docs.google.com` 한 곳, 더해진 `core-action.mjs`와 뿌리의 `site-visit-scope.json`, 빠진 `build.json`.
 - [x] `experiences/topik-mock/src/`는 `9d2b830004`와 견주어 `copy.mjs`의 `card.save` · `card.failed` 두 줄의 영어 · 몽골어 글 말고는 바뀌지 않았고, 그 두 줄의 몽골어 대조 결과와 영어 확인이 이 장의 기록에 적혀 있다.
-- [ ] 라이브 `sitemap.xml`에 `https://synk.im/korean/topik-mock/`가 한 번 있고, 라이브 `site-visit-scope.json`의 `measured`에 `/korean/topik-mock/`가 있으며, 공개는 `tools/공개.js`의 방문 측정 범위 검사를 통과해 올라갔다.
+- [x] 라이브 `sitemap.xml`에 `https://synk.im/korean/topik-mock/`가 한 번 있고, 라이브 `site-visit-scope.json`의 `measured`에 `/korean/topik-mock/`가 있으며, 공개는 `tools/공개.js`의 방문 측정 범위 검사를 통과해 올라갔다.
 - [x] 위 「시험 계획」의 `node --test` 묶음이 새로 더한 시험까지 모두 통과한다(기존 다섯 화면의 사본이 도구를 넓히기 전과 같다는 시험 포함).
 
 검수 행: 고객 화면 + 백엔드
@@ -106,3 +106,8 @@ TOPIK을 준비하는 영어 · 몽골어권 학습자가 가입 없이 실제 �
 - 2026-12-10 15:06 구현 · wsched-origin-build-enter-20261210-1430-63936: 적음 — 원격 Opus(슬롯 3 · unmet27)가 공개사본.mjs 넓히기 · 시험 · 측정 원천 · 행동브라우저검증을 만들었다. 이 PC에서 빌드와 시험 묶음 168/168 통과. card.save · card.failed 몽골어 대조(현지어대조 카본 high · 하이드로젠 직역): 첫 판 둘 다 어색(Онооны хуудас는 경기 득점표 투, Дахин дарна уу는 사진 찍기로 읽힘) → Дүнгийн хуудсыг зураг болгон хадгалах · Зураг үүсгэж чадсангүй. Дахин оролдоно уу.로 고쳐 두 줄 다 거름망 통과(직역: 성적표를 이미지로 만들어 저장하기 · 다시 시도해 주세요). 영어는 Save score card as image · Couldn’t create the image. Please try again.로 다듬었고 검수 때 함께 읽힌다. src/는 9d2b830004와 견주어 copy.mjs 두 줄만 다르다
 - 2026-12-10 15:12 구현 · wsched-origin-build-enter-20261210-1430-63936: 검수중
 - 2026-12-10 16:01 구현 · wsched-origin-build-enter-20261210-1430-63936: 설계중 — 검수 「통과 못 함」 검수자 「GPT 6.2 Sol(백엔드 r1~r3) · 카본(화면 13묶음 0건)」 글: 원인 분류: 설계 미비. 공개사본.mjs의 연결더하기가 CSP를 일반 문법으로 읽어 connect-src에 주소를 더하는 설계라, GPT가 r1(template 안 메타) → r2(http-equiv 끝 공백, ; 없는 지시어 경계, 메타 앞 스크립트) → r3(NBSP 구분, &#32; 문자 참조, html style 속성)으로 매 회차 새 꼴의 P1을 낸다. 두 번 고쳐도 P1이 남아 구현 문서대로 멈춘다. 제안: 일반 CSP 편집 대신 원본 index.html의 CSP 메타 원문이 build.mjs의 CSP 상수와 글자 그대로 같고(문자 참조 · 비ASCII 없음) 그 앞 head 원문도 정해진 꼴일 때만 connect-src 'self' 바로 뒤에 주소를 넣도록 좁히고, 3줄 한계 잣대(막을 위협: 원본이 바뀌었는데 모르고 공개 · 출시 전 제외: 우리 빌드가 만들지 않는 적대적 HTML 꼴 · 실패 동작: 멈춤)를 검수 묶음에 넣는다. 끝난 것: 도구 넓히기 · 시험 272 통과 · 측정 원천 · 행동브라우저검증(원격 확인) · card 두 줄 몽골어 대조 통과(커밋 499909653 · 6483157dc · 0ed01ce33). 공개 미리 보기는 계획 61ede7f5f382로 통과했고 화면 카본 검수는 지적 0건이다(묶음 origin-261210-ACADEMY-topik-mock-open-a, Fable 최종은 아직). 공개는 하지 않았다
+- 2026-12-10 18:20 기획 · Fable 5.2(yuhobuilds): 설계검토 — 설계 「d28d4d94eb8c」 글: Fable 5.2 독립 설계 검토 r1(P2 3건+P3 1건 반영)→r2 통과(P0·P1 0건): 고정 머리 6줄+정본 CSP 원문 대조, LF/CRLF 보존, 뒤쪽 http-equiv 0번
+- 2026-12-10 18:20 기획 · Fable 5.2(yuhobuilds): 기획됨 — 글: 좁힌 설계(d28d4d94eb8c) Fable 5.2 통과
+- 2026-12-10 18:20 구현 · 네온·yuhobuilds집중: 만드는중 — 설계 「d28d4d94eb8c」 근거 「통과 2026-12-10」
+- 2026-12-11 20:16 구현 · 네온: 검수중
+- 2026-12-11 20:16 구현 · 네온: 반영됨 — 검수 「고쳐서 통과(5회)」 검수자 「카본 · Fable 5.2 · GPT 6.2 아스트라」 검수묶음 「origin-261210-ACADEMY-topik-mock-open-ui, origin-261210-ACADEMY-topik-mock-open-c5」 결과 「https://synk.im/korean/topik-mock/ (HTTP 200 · 390/1440 ko/en/mn 0오류 · sitemap.xml · site-visit-scope.json 반영, 커밋 bdb118ed2, 시험 171/171)」 경로 「/korean/topik-mock/」
