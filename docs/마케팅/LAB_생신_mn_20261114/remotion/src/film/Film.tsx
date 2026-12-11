@@ -132,11 +132,24 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
             </div>
           ) : null}
           {c.level ? (
-            <div style={{ marginBottom: 4 }}>
+            <div style={{ marginBottom: 4, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: '6px 14px' }}>
               <span style={{ display: 'inline-block', background: OK, color: '#fff', fontFamily: enFont, fontWeight: 800, fontSize: 44, lineHeight: 1, padding: '10px 24px 12px', borderRadius: 999 }}>
                 {/* 12-01: 큰절 「MAX」는 판본 levelMax가 있으면 그 나라 낱말로(원본 고칠 것 — 비라틴 판본에 로마자가 섞임) */}
                 {levelText(L, c.level === 'MAX' && L.levelMax && L.levelMax.trim() ? L.levelMax : c.level)}
               </span>
+              {/* 12-12: 바뀌기 전 낱말(취소선 · 회색)과 바뀐 낱말(초록)을 한 화면에 나란히 — 판본 글이 아니라 한국어 그대로라 모든 판본에 같다 */}
+              {c.swap ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, background: '#FFF4D6', border: `4px solid ${INK}`, borderRadius: 999, padding: '4px 20px 6px', fontFamily: KO, fontWeight: 800, fontSize: 44, lineHeight: 1 }}>
+                  <span style={{ position: 'relative', color: '#8A7B70' }}>
+                    {c.swap[0]}
+                    <span style={{ position: 'absolute', left: -4, right: -4, top: '52%', height: 6, marginTop: -3, borderRadius: 3, background: INK }} />
+                  </span>
+                  <svg width={40} height={28} viewBox="0 0 40 28" style={{ display: 'block' }}>
+                    <path d="M3 14 H31 M22 5 L33 14 L22 23" stroke={INK} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                  </svg>
+                  <span style={{ color: OK }}>{c.swap[1]}</span>
+                </span>
+              ) : null}
             </div>
           ) : null}
           <div style={{ fontFamily: enFont, fontWeight: 800, fontSize: meanSize, color: MEAN, lineHeight: Math.max(1.16, L.lineH), marginBottom: 8, whiteSpace: 'pre-line' }}>

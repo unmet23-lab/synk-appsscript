@@ -24,12 +24,15 @@ export type Cell = {
   // cam = 판(1080×1920)에서 화면에 담을 창의 왼쪽 위 [x, y]와 배율 z — 창은 1080/z × 1920/z. tail = 그 칸의 말풍선 꼬리 끝(화면 px).
   cam?: { x: number; y: number; z: number };
   tail?: [number, number];
+  // 12-12 07시 회차(원본 고칠 것 — 판본 TW · BR · CN · RU · MX · JP · UZ에서 「생일 → 생신으로 바뀐 글자를 견줄 수 없음」): 바뀌기 전 낱말과 바뀐 낱말을
+  // 단계 알약 옆에 「생일(취소선) → 생신」으로 나란히 둔다. 생신 칸(2.7초)부터 큰절 세 칸 끝(7.4초)까지 4.7초 보인다 — 박자 · 판본 글 칸은 그대로.
+  swap?: [string, string];
 };
 
 // 큰절: 배운 말 「생신 축하드려요!」를 두 번 — 원본 v8 「죄송합니다!」 세 번 자리.
 // v5: 세 번 → 두 번(m4의 0~2.2초만), 「정말」을 뺐다 — 이해 시험 v4에서 셋(sonnet · haiku · GPT)과 볼 이유 심사가 이 구간이 늘어지고 「정말」 · 99단계가 왜인지 모른다고 짚었다.
 const BOW: Omit<Cell, 'at' | 'img'> = {
-  b: 3, vo: 'm4', voAt: 4.65, voTo: 2.2, ko: '생신 축하드려요!\n생신 축하드려요!', koSize: 60, level: 'MAX',
+  b: 3, vo: 'm4', voAt: 4.65, voTo: 2.2, ko: '생신 축하드려요!\n생신 축하드려요!', koSize: 60, level: 'MAX', swap: ['생일', '생신'],
   words: [['생신', 0.02, true], ['축하드려요!', 0.38], ['\n', 0], ['생신', 1.19, true], ['축하드려요!', 1.55]],
 };
 // v5 박자: 배울 세 칸을 조금 길게(1.0 · 1.3 · 2.1초 → 1.3 · 1.4 · 1.9초 — 시험관 셋이 「작은 읽기 · 꼬리 줄을 읽기 전에 넘어감」), 큰절 2.8초, 반전 7.4초
@@ -41,7 +44,7 @@ const BOW_CAM = { x: 540, y: 420, z: 2 };
 export const CELLS: Cell[] = [
   { at: 0.0, img: 'g1.jpg', b: 0, vo: 's1', voAt: 0.12, ko: '생일 축하해!', koSize: 92, level: 1 },
   { at: 1.3, img: 'g2.jpg', b: 1, vo: 's2', voAt: 1.32, ko: '생일 축하해요!', koSize: 86, level: 2 },
-  { at: 2.7, img: 'g3.jpg', b: 2, vo: 's3', voAt: 2.75, ko: '생신 축하드려요!', koSize: 80, level: 3, hot: '생신' },
+  { at: 2.7, img: 'g3.jpg', b: 2, vo: 's3', voAt: 2.75, ko: '생신 축하드려요!', koSize: 80, level: 3, hot: '생신', swap: ['생일', '생신'] },
   { at: 4.6, img: 'g4.jpg', ...BOW, cam: BOW_CAM, tail: [470, 962] },
   // 몽글이 더 납작하게 엎드려 머문다(12-03부터 할머니의 감동 얼굴은 화면 밖 — 넓은 판의 원래 뜻은 원본 사장님 「괜찮아」 자리)
   { at: 5.75, img: 'g5.jpg', ...BOW, vo: '', cont: true, cam: BOW_CAM, tail: [484, 966] },
