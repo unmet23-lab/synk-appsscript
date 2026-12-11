@@ -261,7 +261,7 @@ async function run() {
       await step('강사 구역', async () => {
         await page.evaluate(() => document.querySelectorAll('#teachers [data-reveal]').forEach((e) => e.classList.add('in')));
         const t = await page.locator('#teachers').innerText();
-        const ok = ['60+', '20+', '양유호', '김재헌', '@synk.mn', '페이스북 SYNK', '특강 경력', 'SYNK 강사진 최근 수상 및 공식 선정', '2026년 기준', '서울시 용산 AI 스마트도시 수상작', '실제 가동 중인 자동화'].every((s) => t.includes(s));
+        const ok = ['60+', '20+', '양유호', '김재헌', '@synk.mn', '페이스북 SYNK', '특강 경력', 'SYNK 강사진 최근 수상 및 공식 선정', '2026년 기준', '한국지속가능발전학회 SDGs 공모전 대상', 'CTS 국제 AI 단편영화 제작지원 최종 선정', '서울시 용산 AI 스마트도시 수상작', '실제 가동 중인 자동화'].every((s) => t.includes(s));
         const counts = [await page.locator('.stat').count(), await page.locator('[data-qa=plaque]').count(), await page.locator('[data-qa=honor-tile]').count(), await page.locator('#ops li').count(), await page.locator('.person img').count()];
         // 대형 숫자 3열은 넓은 화면에서 한 줄, 좁은 화면에서 세로로 쌓인다.
         const statTops = await page.locator('.stat').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));

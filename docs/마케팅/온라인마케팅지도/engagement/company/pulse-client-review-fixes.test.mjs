@@ -53,6 +53,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
     '카메라 앞에 서 본 사람이 AI 모델의 연기를 연출해요',
     'AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트·광고 업계에서 10년 일한 대표 유호가 연출해요.',
     // 11-07 서울로 당선 줄(synk.im/pulse 「만드는 사람」 맨 앞과 같은 말 — 11-10 앱에도).
+    '2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」','2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」',
     '2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」(2026년 12월~2027년 2월 서울로미디어캔버스 전시)',
     '넷플릭스 공개 「보라! 데보라」 1화 오프닝 시퀀스 출연','tvN 「코미디빅리그」 코너 출연','웹드라마 「알바왕 98과 99사이」 주연(페이스북 조회수 1,000만 회)','부활 「너의 모습」 뮤직비디오 주연',
     // 고지
@@ -61,8 +62,8 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
     // 11-17 메인 네 편: 작품 쪽 머리는 자체 광고와 공모전 당선작(「다리가 기억하는 것」)을 함께 말한다. 12-05 깨노니 CM송 출품작을 더했다.
     '공모전 당선작과 CM송 출품작, AI 아이돌 뮤직비디오, 가상 브랜드로 만든 자체 광고예요.',
   ])assert.ok(text.includes(line),line);
-  // 이력 차례도 synk.im/pulse와 같다 — 서울로 당선이 맨 앞 줄.
-  assert.match(html,/<ul class="sx-maker-credits"><li class="sx-small" data-in>2026 서울로미디어캔버스 단편 애니메이션 공모 당선/);
+  // 이력 차례: 12-11 한국지속가능발전학회 대상과 CTS 최종 선정이 맨 앞, 그다음 서울로 당선.
+  assert.match(html,/<ul class="sx-maker-credits"><li class="sx-small" data-in>2026 한국지속가능발전학회 제1회 유스업\(Youth UP!\) SDGs 공모전 숏츠 부문 대상/);
   assert.equal(CASTING_MODELS.length,17,'카탈로그는 예전 방을 읽으려고 M03 유호와 아이돌 · 솔로(퇴역 포함) 16명, 17명을 둔다(12-09 옛 스톡모델 12명 삭제 — 화면에는 활성 16종만 내놓는다)');
   // 12-08 3축 개편 · 12-09 2팀 + 솔로 3인: 소개글은 인원수 대신 버추얼 아이돌 2팀 · 전속 솔로 모델 3인 · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작을 말한다. 옛 「AI 모델 29명」 · 「4팀」 줄과 더보기 단추는 어디에도 없다.
   assert.doesNotMatch(text,/AI 모델 29명|광고에 나올 모델|아이돌 4팀|다른 팀 더보기|추가 팀 접기/);

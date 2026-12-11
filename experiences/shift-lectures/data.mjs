@@ -411,10 +411,11 @@ export const INSTRUCTORS = Object.freeze([
     awardsTitle: 'SYNK 강사진 최근 수상 및 공식 선정',
     awardsAsOf: '2026년 기준',
     awards: Object.freeze([
-      { month: '12월', result: '우수상', text: '용산국제업무지구 AI 스마트도시 아이디어 공모전 「첫 100일 동행」', org: '서울특별시', title: '서울시 용산 AI 스마트도시 수상작', sub: '용산국제업무지구 아이디어 공모 우수상, 「첫 100일 동행」' },
+      { month: '12월', result: '대상', text: '제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 「잠깐」', org: '한국지속가능발전학회', title: '한국지속가능발전학회 SDGs 공모전 대상', sub: '제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상, 「잠깐」' },
+      { month: '12월', result: '최종 선정', text: 'CTS 국제 AI 단편영화 제작지원사업 「문 밖에 서서」', org: 'CTS기독교TV', title: 'CTS 국제 AI 단편영화 제작지원 최종 선정', sub: '2026 CTS 국제 AI 단편영화 제작지원사업, 「문 밖에 서서」' },
+      { month: '12월', result: '우수상', text: '용산국제업무지구 AI 스마트도시 아이디어 공모 「첫 100일 동행」', org: '서울특별시', title: '서울시 용산 AI 스마트도시 수상작', sub: '용산국제업무지구 AI 스마트도시 아이디어 공모 우수상, 「첫 100일 동행」' },
       { month: '11월', result: '당선', text: '서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」(전시 중)', org: '서울특별시', title: '서울로미디어캔버스 공식 전시작', sub: '단편 애니메이션 공모 당선작 「다리가 기억하는 것」, 공공 미디어 상영 중' },
       { month: '11월', result: '본선', text: '의왕시 청년 e-Room 창업아이디어 공모전 본선 진출', org: '의왕시', title: '의왕시 창업아이디어 파이널리스트', sub: '청년 e-Room 최종 본선' },
-      { month: '10월', result: '진출', text: '중소벤처기업부 모두의 창업 프로젝트 1라운드 진출(AI 한국어 교육)', org: '중소벤처기업부', title: '중소벤처기업부 모두의 창업 선정', sub: 'AI 한국어 교육 부문 1라운드' },
       { month: '9월', result: '선정', text: '소셜벤처 프렙스쿨 14기 선정', org: '유원대 충남 앵커사업단', title: '소셜벤처 프렙스쿨 공식 선발', sub: '14기 창업 육성 과정' },
     ].map(Object.freeze)),
     channels: Object.freeze([

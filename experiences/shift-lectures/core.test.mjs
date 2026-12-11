@@ -65,10 +65,11 @@ test('강사 소개는 AI와 직접 관련된 이력만 싣고, 수상 명판과
   assert.ok(yuho.facts.some(([k, v]) => k === '자동화 규모' && /60건 이상/.test(v)));
   assert.deepEqual(yuho.facts.map(([k]) => k), ['법인 운영', '한국어 SNS', '자동화 규모', '특강 경력']);
   assert.ok(text.includes('@synk.mn') && text.includes('페이스북 SYNK'));
-  assert.deepEqual(yuho.awards.map((a) => a.month), ['12월', '11월', '11월', '10월', '9월']);
+  assert.deepEqual(yuho.awards.map((a) => a.month), ['12월', '12월', '12월', '11월', '11월', '9월']);
   // 명판(org, title, sub)과 출강 운영 도구의 증거 카드(month, result, text)가 같은 줄을 쓴다.
   for (const a of yuho.awards) for (const k of ['month', 'result', 'text', 'org', 'title', 'sub']) assert.ok(a[k], `${a.title} ${k}`);
-  assert.deepEqual(yuho.awards.slice(0, 2).map((a) => a.title), ['서울시 용산 AI 스마트도시 수상작', '서울로미디어캔버스 공식 전시작']);
+  assert.deepEqual(yuho.awards.slice(0, 2).map((a) => a.title), ['한국지속가능발전학회 SDGs 공모전 대상', 'CTS 국제 AI 단편영화 제작지원 최종 선정']);
+  assert.deepEqual([yuho.awards[1].result, yuho.awards[1].text], ['최종 선정', 'CTS 국제 AI 단편영화 제작지원사업 「문 밖에 서서」']);
   assert.equal(yuho.awardsTitle, 'SYNK 강사진 최근 수상 및 공식 선정');
   assert.equal(yuho.awardsAsOf, '2026년 기준');
   assert.ok(!/학력|대학교|졸업|배우|무대|연기|몽골|학원|뮤지컬/.test(text), '과거 이력');

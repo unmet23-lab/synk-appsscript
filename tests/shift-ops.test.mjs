@@ -60,7 +60,9 @@ test('강사 증거 카드에는 정본 사실만 있고 수강생 수 · 절감
   assert.equal(INSTRUCTOR_CARD.safety.length, 4);
   assert.equal(INSTRUCTOR_CARD.fitsWell.length, 3);
   assert.equal(INSTRUCTOR_CARD.fitsPoorly.length, 3);
-  assert.match(all, /다리가 기억하는 것/);
+  assert.match(all, /한국지속가능발전학회|잠깐/);
+  assert.match(all, /문 밖에 서서/);
+  assert.ok(INSTRUCTOR_CARD.evidence.includes('2026년 12월 최종 선정, CTS 국제 AI 단편영화 제작지원사업 「문 밖에 서서」'), 'CTS 줄은 선정과 연도를 겹쳐 말하지 않는다');
   assert.ok(!/\d+\s?%/.test(all), '퍼센트 주장 없음');
   assert.ok(!/수강생\s?\d|\d+\s?명이?\s?(수강|들은)|누적/.test(all), '수강생 수 주장 없음');
 });

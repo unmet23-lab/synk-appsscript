@@ -895,6 +895,8 @@ export default {
   "목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 제품 · 로고 · 글자는 실제 파일을 그대로 얹어요.":"Voice and music come first, then we cut to their rhythm. Your product, logo and text go in straight from the real files.",
   "파일을 받아요":"Get your files",
   "올릴 곳에 맞는 파일로 받아요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.":"You get a file for every place it will run. Your next ad continues with the same model and the same subtitle style.",
+  "2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」":"2026 1st Youth UP! SDGs Contest Shorts Grand Prize “Just a Moment”, Korean Association for Sustainable Development",
+  "2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」":"2026 CTS International AI Short Film Production Support Program Final Selection “At the Door”",
   "2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」(2026년 12월~2027년 2월 서울로미디어캔버스 전시)":"“What the Bridge Remembers” selected in the 2026 Seoullo Media Canvas short animation open call (on show Dec 2026 – Feb 2027)",
   "넷플릭스 공개 「보라! 데보라」 1화 오프닝 시퀀스 출연":"Appeared in the opening sequence of episode 1 of “Bo-ra! Deborah”, released on Netflix",
   "tvN 「코미디빅리그」 코너 출연":"Appeared in a tvN “Comedy Big League” segment",

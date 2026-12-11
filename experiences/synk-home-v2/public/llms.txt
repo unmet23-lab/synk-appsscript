@@ -99,6 +99,15 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
   - Монгол: https://synk.im/ai/book/mn/
   - 독자 전용 매주 업데이트 웹북: https://synk.im/ai/manual/
 
+## 주요 수상 및 공식 선정 (2026)
+
+- 2026년 12월: 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」
+- 2026년 12월: CTS기독교TV 2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」
+- 2026년 12월: 서울특별시 용산국제업무지구 AI 스마트도시 아이디어 공모 우수상 「첫 100일 동행」
+- 2026년 11월: 서울특별시 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」 (2026년 12월~2027년 2월 전시)
+- 2026년 11월: 의왕시 청년 e-Room 창업아이디어 공모전 본선 진출
+- 2026년 9월: 유원대 충남 앵커사업단 소셜벤처 프렙스쿨 14기 공식 선발
+
 ## 주요 페이지 색인
 
 - 홈: https://synk.im/ | English: https://synk.im/en/ | Монгол: https://synk.im/ub/?lang=mn
@@ -142,6 +151,13 @@ Everyone gets stuck somewhere different. SYNK builds AI that starts right there.
   - Solo Business AI Automation Sequence and SOLIO Guide: https://synk.im/en/guides/solo-ai-automation/
   - Study in Korea First-Year Cost and First 72-Hour Arrival Checklist: https://synk.im/en/guides/korea-study-cost-checklist/
   - TOPIK Level 4 Online Study Roadmap and K-Drama Speaking Guide: https://synk.im/en/guides/topik-4-study-roadmap/
+
+- **2026 Awards & Official Selections**:
+  - Grand Prize (Shorts), 1st Youth UP! SDGs Contest, Korean Association for Sustainable Development (KASD), "Just a Moment" (Dec 2026)
+  - Final Selection, 2026 CTS International AI Short Film Production Support Program, CTS, "At the Door" (Dec 2026)
+  - Excellence Award, Yongsan International Business District AI Smart City Idea Contest, Seoul Metropolitan Government, "The First 100 Days Together" (Dec 2026)
+  - Winner, Seoullo Media Canvas Short Animation Open Call, Seoul Metropolitan Government, "What the Bridge Remembers" (Nov 2026, exhibited Dec 2026 to Feb 2027)
+  - Finalist, Uiwang Youth e-Room Startup Idea Contest (Nov 2026) and Selected, Social Venture Prep School Cohort 14 (Sep 2026)
 
 ## 공식 채널 (Official Channels)
 
