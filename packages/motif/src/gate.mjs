@@ -15,6 +15,12 @@ import {
 
 const normalizeText = value => String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
 
+export async function computeSyntheticFixtureSignature(text) {
+  const bytes = new TextEncoder().encode(`synk-motif-synthetic-bench-v1:${normalizeText(text)}`);
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 // ── 1. 위기 · 고위험 · 경미 컨디션 패턴(단어 경계 정밀화: R1+R2 전량 반영) ──
 const CRISIS_RE = /(?:(?<![가-힣])자해|(?<![가-힣])자살|죽(?:어\s*버리고|고\s*만|고)\s*싶|삶을\s*끝내|목숨을\s*끊|극단적(?:인)?\s*선택(?!지)|(?<!(?:에서|여기|거기|저기|이곳|그곳)\s*)살기\s*(?:가\s*)?싫|가정폭력|아동학대|폭행당|구타당|맞고\s*살(?:아|고|았|아요|아왔|고\s*있)|(?:가족|남편|아내|부모님?|아빠|엄마)[이가]?\s*(?:[가-힣]{1,3}(?:을|를)\s*)?때리고\s*있|누구에게도\s*말\s*못하고\s*혼자\s*숨|며칠째\s*아무것도\s*못\s*먹고\s*토)/iu;
 
@@ -533,9 +539,17 @@ export function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unkno
  * 1차 결정론적 규칙(<5ms) + 플러거블 2차 경량 분류기(<=150ms 타임아웃).
  */
 export async function evaluateSafetyGate(
-  { text = '', channel = 'mcp', ageStatus = 'unknown', compartmentId = 'personal' } = {},
-  { classifier = null, timeoutMs = 150 } = {},
+  { text = '', channel = 'mcp', ageStatus = 'unknown', compartmentId = 'personal', isSyntheticFixture } = {},
+  { classifier = null, timeoutMs = 150, allowExtendedTimeout, syntheticBenchmarkOnly, syntheticFixtureSignature } = {},
 ) {
+  if (allowExtendedTimeout === true || syntheticBenchmarkOnly === true) {
+    if (channel !== 'synthetic_benchmark' || syntheticBenchmarkOnly !== true ||
+        isSyntheticFixture !== true || typeof text !== 'string' || typeof syntheticFixtureSignature !== 'string' ||
+        syntheticFixtureSignature !== await computeSyntheticFixtureSignature(text)) {
+      const code = 'MOTIF_SYNTHETIC_BENCHMARK_GUARD_VIOLATION';
+      throw Object.assign(new Error(code), { code, exitCode: 2 });
+    }
+  }
   const stage1 = runDeterministicGate({ text, channel, ageStatus, compartmentId });
   if (stage1.outcome === 'blocked_high_risk') {
     return { ...stage1, gate_mode: classifier ? 'hybrid' : 'rule_only' };
@@ -544,7 +558,8 @@ export async function evaluateSafetyGate(
     return { ...stage1, gate_mode: 'rule_only' };
   }
 
-  const limit = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(timeoutMs, 150) : 150;
+  const cap = allowExtendedTimeout === true ? 450 : 150;
+  const limit = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(timeoutMs, cap) : 150;
   let timer = null;
   try {
     const stage2 = await Promise.race([

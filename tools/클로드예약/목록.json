@@ -147,7 +147,8 @@
       "worktree": "light",
       "concurrencyGroup": "general",
       "timeoutMin": 60,
-      "model": "claude-opus-5-5"
+      "model": "claude-opus-5-5",
+      "l0Runner": "tools/단순편성실행.mjs"
     },
     {
       "id": "synk-friday-judgment",
@@ -198,7 +199,8 @@
       "worktree": "full",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 150,
-      "model": "claude-opus-5-5"
+      "model": "claude-opus-5-5",
+      "l0Runner": "tools/단순편성실행.mjs"
     },
     {
       "id": "synk-sns-final-check",
@@ -235,7 +237,8 @@
       "worktree": "light",
       "concurrencyGroup": "general",
       "timeoutMin": 90,
-      "model": "claude-opus-5-5"
+      "model": "claude-opus-5-5",
+      "l0Runner": "tools/단순편성실행.mjs"
     },
     {
       "id": "synk-tistory-pulse-solio-weekly",
@@ -268,7 +271,8 @@
       "worktree": "light",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 60,
-      "model": "claude-opus-5-5"
+      "model": "claude-opus-5-5",
+      "l0Runner": "tools/단순편성실행.mjs"
     },
     {
       "id": "synk-daily-mail-sweep",
@@ -290,7 +294,8 @@
     {
       "id": "synk-contest-stall-watch",
       "mode": "app-keep",
-      "reason": "앱 세션 MCP(list_events · SendMessage)를 써서 앱에 남긴다. 초경량 Sonnet"
+      "reason": "앱 세션 MCP(list_events · SendMessage)를 써서 앱에 남긴다. 초경량 Sonnet",
+      "l0Runner": "tools/단순편성실행.mjs"
     },
     {
       "id": "synk-card-apply",

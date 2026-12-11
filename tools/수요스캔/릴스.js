@@ -12,6 +12,9 @@
  * 세션이 본다. 결과: <출력>/릴스.json · 릴스.md(git 밖). 계정 보호 확인 · 로그인 화면이 뜨면 그 자리에서 멈추고 「막힘」으로 적는다(유호님 손).
  * 12-06: 로그아웃(로그인 화면) 막힘이면 <공용임시/수요스캔>/릴스_로그아웃_일시정지.json을 남기고, 24시간 안의 다음 회차는 ego를 띄우지 않고
  * 바로 건너뛴다(매 회차 헛도는 실행을 끊는다). 건너뛴 회차도 요청 브랜드를 일시정지 막힘으로 릴스.json · 릴스.md에 적는다(같은 날 다른 브랜드 기록은 보존). --강제는 일시정지를 풀고 읽으며, 읽기가 막힘 없이 끝나면 일시정지 파일을 지운다.
+ * 12-10 좀비 지혈(마스터 설계 2-3절 3번): 브랜드마다 ego 연결 끊김 · 타임아웃(돌리기가 던짐)을 <공용임시/수요스캔>/릴스_재시도상태.json에 센다.
+ * 첫 실패부터 6시간(RETRY_TTL_MS) 창 안에 같은 브랜드가 MAX_RETRIES(2)번 연달아 죽으면 expired_dead_letter로 격리하고, 창이 끝날 때까지
+ * 그 브랜드는 ego를 띄우지 않고 바로 건너뛴다(30~40분 블로킹 재실행을 끊는다). 읽히면 그 브랜드 기록을 지운다. --강제는 격리도 푼다.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,6 +28,57 @@ const 저장소 = path.resolve(__dirname, '..', '..');
 const 일시정지이름 = '릴스_로그아웃_일시정지.json';
 const 일시정지창 = 24 * 3600_000;
 const 로그아웃꼴 = /로그아웃 화면|로그인 화면/;
+const 재시도이름 = '릴스_재시도상태.json';
+const RETRY_TTL_MS = 6 * 3600_000;
+const MAX_RETRIES = 2;
+const 만료상태 = 'expired_dead_letter';
+
+// 재시도 상태 { 브랜드: { 실패수, 첫실패때, 마지막실패때, 까닭, 상태? } } — 없거나 깨지면 빈 표
+// GA11 — 엄격(고쳐 쓰기 전)이면 파일이 없을 때만 빈 표다
+function 재시도읽기(파일, 엄격 = false) {
+  try {
+    const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    if (j && typeof j === 'object' && !Array.isArray(j)) return j;
+    throw new Error('객체가 아니다');
+  } catch (e) {
+    if (!엄격 || e.code === 'ENOENT') return {};
+    throw new Error(`재시도 장부를 못 읽어 덮어쓰지 않는다: ${파일} · ${e.message}`);
+  }
+}
+function 재시도쓰기(파일, 표) {
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 임시 = `${파일}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(임시, JSON.stringify(표, null, 1) + '\n');
+  fs.renameSync(임시, 파일);
+}
+/** GD18 — 전용 잠금 아래에서 최신 재시도 장부를 다시 읽어 준 브랜드 줄만 고친다(고침(앞) → 새 기록 · undefined면 지움). 돌려줌: 병합된 표. */
+function 재시도고치기(파일, 브랜드들, 고침) {
+  const 잠금 = OS잠금(`${파일}.lock.sqlite`, { 기다림ms: 5000 });
+  if (잠금.busy) throw new Error('릴스 재시도 장부를 다른 회차가 쓰고 있다(5초 기다려도 잠금을 못 얻음)');
+  try {
+    const 표 = 재시도읽기(파일, true);
+    const 앞글 = JSON.stringify(표);
+    for (const b of 브랜드들) { const 새 = 고침(표[b]); if (새 === undefined) delete 표[b]; else 표[b] = 새; }
+    if (JSON.stringify(표) !== 앞글) { if (Object.keys(표).length) 재시도쓰기(파일, 표); else fs.rmSync(파일, { force: true }); }
+    return 표;
+  } finally { 잠금.풀기(); }
+}
+/** 이 브랜드가 지금 격리 중인가 — 격리면 그 기록, 아니면 null. 첫 실패부터 6시간이 지나면 격리가 풀린다. */
+function 격리판정(기록, 지금 = Date.now()) {
+  if (!기록 || 기록.상태 !== 만료상태) return null;
+  const 첫 = Date.parse(기록.첫실패때);
+  if (!Number.isFinite(첫) || 지금 - 첫 < 0 || 지금 - 첫 >= RETRY_TTL_MS) return null;
+  return 기록;
+}
+/** ego 실패 한 번을 더한다. 6시간 창 밖이면 새로 센다. 돌려줌: 새 기록(MAX_RETRIES에 닿으면 상태 expired_dead_letter). */
+function 실패더하기(앞, 까닭, 지금 = Date.now()) {
+  const 첫 = 앞 ? Date.parse(앞.첫실패때) : NaN;
+  const 창안 = Number.isFinite(첫) && 지금 - 첫 >= 0 && 지금 - 첫 < RETRY_TTL_MS;
+  const 실패수 = (창안 ? Number(앞.실패수 || 0) : 0) + 1;
+  const 기록 = { 실패수, 첫실패때: 창안 ? 앞.첫실패때 : new Date(지금).toISOString(), 마지막실패때: new Date(지금).toISOString(), 까닭: String(까닭 || '').slice(0, 300) };
+  if (실패수 >= MAX_RETRIES) 기록.상태 = 만료상태;
+  return 기록;
+}
 
 // 로그아웃 일시정지 — 24시간 안에 로그아웃으로 막힌 기록이면 그 기록을, 아니면 null(파일이 없거나 깨지면 null)
 function 일시정지읽기(파일, 지금 = Date.now()) {
@@ -144,8 +198,14 @@ function 읽기(브랜드들, o = {}) {
   const 출력 = o.출력 || path.join(공용작업본(저장소), '.tmp', '수요스캔', 오늘);
   // 일시정지 파일은 회차 폴더 바로 위(<공용임시/수요스캔>) — --출력을 준 시험 · 수동 실행은 그 폴더 위에 둔다
   const 일시정지파일 = o.일시정지파일 || path.join(path.dirname(출력), 일시정지이름);
-  const 지금 = Number.isFinite(o.지금) ? o.지금 : Date.now();
-  if (o.강제) fs.rmSync(일시정지파일, { force: true });
+  const 시각 = () => (typeof o.지금 === 'function' ? o.지금() : Number.isFinite(o.지금) ? o.지금 : Date.now());
+  const 지금 = 시각();
+  const 재시도파일 = o.재시도파일 || path.join(path.dirname(일시정지파일), 재시도이름);
+  if (o.강제) {
+    // --강제는 로그인 일시정지를 풀고, 재시도 장부에서는 이번에 요청한 브랜드 줄만 지운다(다른 브랜드의 6시간 격리는 그대로)
+    fs.rmSync(일시정지파일, { force: true });
+    if (브랜드들.some((b) => Object.hasOwn(재시도읽기(재시도파일), b))) 재시도고치기(재시도파일, 브랜드들, () => undefined);
+  }
   else {
     const 쉼 = 일시정지읽기(일시정지파일, 지금);
     if (쉼) {
@@ -162,13 +222,36 @@ function 읽기(브랜드들, o = {}) {
   fs.mkdirSync(출력, { recursive: true });
   const 결과 = {};
   let 막힘 = null;
+  const 격리된 = [];
+  const 실패들 = [];
   for (const b of 브랜드들) {
     const { 설정, 오류 } = 스캔.설정읽기(b);
     if (오류.length) throw new Error(`${b} 설정: ${오류.join(' · ')}`);
     const 계정 = (설정.인스타 || []).map((x) => x.핸들);
     if (!계정.length) continue;
     if (막힘) { 결과[b] = { 막힘, 계정: [] }; continue; }
-    const raw = (o.돌리기 || 돌리기)({ 일: '계정', 계정, 내림: o.내림 || 8, out: path.join(출력, `릴스원자료_${b}.json`).replace(/\\/g, '/') });
+    const 격리 = 격리판정(재시도읽기(재시도파일)[b], 시각());
+    if (격리) {
+      // 6시간 창 안에 ego가 두 번 연달아 죽은 브랜드 — ego를 띄우지 않고 이번 회차는 건너뛴다
+      결과[b] = { 막힘: `${만료상태}(${격리.첫실패때}부터 6시간 — ego 실패 ${격리.실패수}번: ${격리.까닭})`, 상태: 만료상태, 계정: [] };
+      격리된.push(b);
+      continue;
+    }
+    let raw;
+    try {
+      raw = (o.돌리기 || 돌리기)({ 일: '계정', 계정, 내림: o.내림 || 8, out: path.join(출력, `릴스원자료_${b}.json`).replace(/\\/g, '/') });
+    } catch (e) {
+      // 한 브랜드의 ego 실패로 회차 전체를 멈추지 않는다 — 실패를 적고, 상한에 닿았으면 이번 회차부터 격리로 남기고, 나머지 브랜드는 끝까지 읽는다
+      const 실패때 = 시각();
+      let 막;
+      try { 막 = 격리판정(재시도고치기(재시도파일, [b], (앞) => 실패더하기(앞, e && e.message, 실패때))[b], 실패때); } catch (x) { 실패들.push({ 브랜드: b, 오류: new Error(`${e.message} · ${x.message}`) }); continue; }
+      if (막) {
+        결과[b] = { 막힘: `${만료상태}(${막.첫실패때}부터 6시간 — ego 실패 ${막.실패수}번: ${막.까닭})`, 상태: 만료상태, 계정: [] };
+        격리된.push(b);
+      } else 실패들.push({ 브랜드: b, 오류: e });
+      continue;
+    }
+    if (재시도읽기(재시도파일)[b]) 재시도고치기(재시도파일, [b], () => undefined);
     const 계정판정들 = raw.결과.map((rec) => 계정판정(rec, { 오늘, 기준값: 설정.릴스판정 || 설정.틱톡판정 }));
     const 막 = raw.결과.find((r) => r.상태 === '막힘');
     if (막) 막힘 = 막.까닭;
@@ -191,7 +274,15 @@ function 읽기(브랜드들, o = {}) {
     fs.mkdirSync(path.dirname(일시정지파일), { recursive: true });
     fs.writeFileSync(일시정지파일, JSON.stringify({ 막힌때: new Date(감지때).toISOString(), 까닭: 막힘, 알림보냄 }, null, 1) + '\n');
   } else if (막힘 === null) fs.rmSync(일시정지파일, { force: true }); // 로그인이 돌아왔다
-  return { 출력, 결과, 막힘 };
+  // 아직 격리 상한 전인 ego 실패는 다른 브랜드를 모두 읽고 기록을 남긴 뒤 한꺼번에 알린다(재시도 대상)
+  if (실패들.length) {
+    const err = new Error(실패들.map((x) => `${x.브랜드}: ${(x.오류 && x.오류.message) || x.오류}`).join(' · '));
+    err.실패브랜드 = 실패들.map((x) => x.브랜드);
+    err.격리 = 격리된;
+    err.결과 = 결과;
+    throw err;
+  }
+  return { 출력, 결과, 막힘, ...(격리된.length ? { 격리: 격리된 } : {}) };
 }
 
 function 받기(arg) {
@@ -224,7 +315,7 @@ function main(argv) {
     if (r.일시정지건너뜀) { console.log(`건너뜀 — ${r.막힘}`); return 3; }
     for (const [b, s] of Object.entries(r.결과)) console.log(`[${b}] ${s.막힘 ? `막힘 — ${s.막힘}` : `계정 ${s.계정.length} · 튄 편 ${s.계정.reduce((n, a) => n + a.후보.length, 0)}`}`);
     console.log(`→ ${path.join(r.출력, '릴스.md')}`);
-    return r.막힘 ? 3 : 0;
+    return r.막힘 || r.격리 ? 3 : 0;
   }
   if (cmd === '받기' && 대상[0]) {
     const r = 받기(대상[0]);
@@ -240,4 +331,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(`❌ ${error.message}`); process.exitCode = 1; }
 }
 
-module.exports = { 계정판정, 읽기, 글, 코드올린때, 일시정지읽기, 일시정지이름, main };
+module.exports = { 계정판정, 읽기, 글, 코드올린때, 일시정지읽기, 일시정지이름, main, 재시도이름, RETRY_TTL_MS, MAX_RETRIES, 만료상태, 재시도읽기, 격리판정, 실패더하기 };

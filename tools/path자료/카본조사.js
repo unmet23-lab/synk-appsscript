@@ -8,6 +8,8 @@
  *   node tools/path자료/카본조사.js 보내기 --갈래 <대학|일자리|비자|소식> --회차 <05|17|시험> [--꼴 05|17] [--날짜 YYYY-MM-DD] [--차례기다림 <분>]
  *   node tools/path자료/카본조사.js 보내기 --갈래 전부 --회차 <05|17> [--사이 <분, 기본 30>] [--날짜] [--차례기다림 <분>]
  *   node tools/path자료/카본조사.js 읽기 (--갈래 <…> --회차 <…> | --밀린) [--날짜] [--기다림 <분>] [--간격 <분>]
+ *   node tools/path자료/카본조사.js 청소 [--지금 <ISO 시각>]
+ *        PATH 보낸목록에서 보낸 지 6시간이 넘었거나 회차를 건너 읽기를 두 번 헛친 미완결 대화를 expired_dead_letter로 마감한다(12-10).
  *
  * 회차 키는 「<갈래>-<회차>」(예: 대학-05), 결과는 <공용 작업본>/.tmp/path자료/<날짜>/카본조사_<갈래>-<회차>.md, 보낸목록은 같은 뿌리의
  * 카본조사_보낸목록.jsonl. 지시문은 tools/path자료/지시문/<갈래>.md에 지금 앱 값(현재자료.mjs)을 넣어 채운다.
@@ -38,10 +40,15 @@ const 사이기본분 = 30;
 const 계획간격분 = 4;
 const 용량부족꼴 = /서버 용량이 부족|용량이 부족|at capacity|over capacity/i;
 const 연속오류한도 = 2;
+// 12-10 좀비 지혈(마스터 설계 2-3절 3번) — 카본조사.js와 같은 값. 6시간을 넘긴 · 읽기를 두 번 헛친 미완결 대화는 expired_dead_letter로 끝난다.
+const HARD_TTL_MS = 6 * 60 * 60_000;
+const MAX_READ_RETRIES = 2;
+const 만료상태 = 'expired_dead_letter';
+const 끝난상태 = new Set(['받음', '버림', '보내기 전 실패', 'Gemini오류', 만료상태]);
 // 이 상태가 보낸목록에 새로 생기면 Gemini에 대화를 하나 만든 것이다 — 다음 갈래는 사이를 둔다
 const 만든상태 = new Set(['보냄', '계획기다림', '보냄모름', 'Gemini오류', '불완전', '받음', '버림']);
 // 카본조사.js 보내도되나의 다시못보냄과 같다 — 이 상태가 적힌 갈래는 다시 보내지 않고 건너뜀(코드 0)으로 끝난다.
-const 다시못보냄 = new Set(['보냄', '계획기다림', '받음', '불완전', '보냄모름', '거절', '한도']);
+const 다시못보냄 = new Set(['보냄', '계획기다림', '받음', '불완전', '보냄모름', '거절', '한도', 만료상태]);
 // 계획기다림 재읽기가 성공으로 끝났다고 볼 상태(연구가 시작되어 돌거나 이미 받음)
 const 회복상태 = new Set(['보냄', '받음']);
 const 뿌리 = () => process.env.SYNK_PATH_REFRESH_ROOT || path.join(공용작업본(저장소), '.tmp', 'path자료');
@@ -76,16 +83,24 @@ function 인자바꾸기(argv) {
   return { argv: out, 갈래 };
 }
 
+/** PATH 보낸목록 글 — 파일이 없을 때(ENOENT)만 null. 권한 · 잠김 같은 그 밖의 읽기 실패는 던진다(빈 장부로 보고 끝 코드 0을 내지 않는다). */
+function 장부글읽기() {
+  const 파일 = path.join(뿌리(), '카본조사_보낸목록.jsonl');
+  try { return fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e && e.code === 'ENOENT') return null;
+    throw Object.assign(new Error(`PATH 보낸목록을 읽지 못했다(${e.code || e.message}): ${파일}`), { code: e.code || 'LEDGER_READ_FAILED' });
+  }
+}
+
 function 행읽기(카본, 날짜, 회차키) {
-  try {
-    const 표 = 카본.보낸목록읽기(fs.readFileSync(path.join(뿌리(), '카본조사_보낸목록.jsonl'), 'utf8'));
-    return 표.get(`${날짜}|${회차키}`) || null;
-  } catch { return null; }
+  const 글 = 장부글읽기();
+  if (글 === null) return null;
+  return 카본.보낸목록읽기(글).get(`${날짜}|${회차키}`) || null;
 }
 /** 보낸목록에 그 회차 줄이 몇 번 적혔나 — 이번 부름이 새 줄을 남겼는지(앞 Gemini오류 갈래를 다시 보냈는지) 가린다. */
 function 행수(날짜, 회차키) {
-  let 글 = '';
-  try { 글 = fs.readFileSync(path.join(뿌리(), '카본조사_보낸목록.jsonl'), 'utf8'); } catch { return 0; }
+  const 글 = 장부글읽기();
+  if (글 === null) return 0;
   let n = 0;
   for (const l of 글.split(/\r?\n/)) {
     if (!l.trim()) continue;
@@ -165,6 +180,15 @@ async function 전부보내기(argv, 카본, 덮개) {
   return 결과.every((r) => r.코드 === 0) ? 0 : 3;
 }
 
+/**
+ * PATH 보낸목록 청소 — 카본조사.js의 보낸목록청소를 PATH 뿌리에 대고 부른다(같은 잠금 · 최신 장부 재판정 · ENOENT 밖 읽기 실패는 던짐).
+ * --밀린 읽기의 읽기 시도 집계(실제로 열어 본 대화만)도 같은 카본조사.js 읽기를 그대로 쓴다.
+ */
+function 보낸목록청소({ 목록경로 = null, 지금 = Date.now(), 카본 = null } = {}) {
+  const k = 카본 || require('../수요스캔/카본조사.js');
+  return k.보낸목록청소({ 목록경로: 목록경로 || path.join(뿌리(), '카본조사_보낸목록.jsonl'), 지금 });
+}
+
 function 갈래값(argv) {
   const i = argv.indexOf('--갈래');
   return i >= 0 ? argv[i + 1] : null;
@@ -182,7 +206,7 @@ async function main(argv, 덮개 = {}) {
   try { 바꿈 = 인자바꾸기(argv); } catch (e) { console.error(e.message); return 2; }
   const 명령 = 바꿈.argv[0];
   if (!명령 || ['--도움', '-h', '--help'].includes(명령)) {
-    console.log('사용: node tools/path자료/카본조사.js 보내기 --갈래 <대학|일자리|비자|소식|전부> --회차 <05|17|시험> [--사이 <분>] · 읽기 (--갈래 … --회차 … | --밀린) [--기다림 <분>]');
+    console.log('사용: node tools/path자료/카본조사.js 보내기 --갈래 <대학|일자리|비자|소식|전부> --회차 <05|17|시험> [--사이 <분>] · 읽기 (--갈래 … --회차 … | --밀린) [--기다림 <분>] · 청소 [--지금 <ISO>]');
     return 명령 ? 0 : 2;
   }
   let 현재자료 = '';
@@ -199,4 +223,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 }
 
-module.exports = { PATH설정, 인자바꾸기, 갈래들, 보내는차례, 회차시, 사이기본분, 용량부족꼴, main };
+module.exports = { PATH설정, 인자바꾸기, 갈래들, 보내는차례, 회차시, 사이기본분, 용량부족꼴, main, HARD_TTL_MS, MAX_READ_RETRIES, 만료상태, 끝난상태, 다시못보냄, 보낸목록청소 };

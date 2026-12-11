@@ -1,0 +1,17 @@
+{
+  "name": "@synk/origin-kernel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ORIGIN v3 법인 자율 경영 커널 — 6축 파레토-조화 관문, 멀티벤더 밸런서, 오리진 판 브리지. 고객용 번들(desktop/, 공개 experiences/, packages/synk-core · motif · atlas)에 넣지 않는다.",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./six-axis": "./src/six-axis.mjs",
+    "./vendor-balancer": "./src/vendor-balancer.mjs",
+    "./board-bridge": "./src/board-bridge.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -14,6 +14,9 @@
  *   워크트리 생성 잠금(worktree-create.lock.sqlite, 생성 구간만) → 전용 워크트리(origin/master, wsched-<id>-<YYYYMMDD>-<HHmm>-<pid>,
  *   light는 --no-checkout + sparse-checkout으로 미디어를 풀지 않음, 실패하면 반쪽 폴더 · 가지 정리) + 가볍게 · 예약사본 들기 → 워커 직전 정지 파일 재확인 →
  *   오푸스워커(남은 몫이 1분 미만이면 띄우지 않음) → 예약사본 끝 → 깨끗할 때만 워크트리 지우기(fail-closed, --force 없음) → 상태 · 알림 · 로그 정리.
+ * L0 편성(2026-12-10, 마스터 설계 2-2절 13~14번): 목록에 l0Runner(예: tools/단순편성실행.mjs)가 있는 작업은 드라이런 뒤 · 사전 점검과 슬롯 앞에서
+ *   그 실행기를 공용 작업본에 대고 먼저 부른다(--작업 <id> --저장소 <공용 작업본> --json). 끝 코드 0 · 「완결: true」이면 워크트리도 워커도 없이
+ *   l0_completed(0)로 끝낸다. 에스컬레이션(4) · 실행기 없음 · 깨진 출력은 그대로 워커 경로로 간다(Fail-Open, --건너뜀L0로 끌 수 있음).
  * 종료 코드: 성공 · 건너뜀 · 정지 0, 워커 실패는 그 코드, 전부 한도 3, 시간 초과 124, 인자 · 지시문 · 앱 미정지 문제 2.
  */
 const fs = require('node:fs');
@@ -38,6 +41,83 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function defaultNotify(text, { silent = true } = {}) {
   const 텔레그램 = require('../lib/텔레그램보내기.js');
   return 텔레그램.보내기(텔레그램.기본대상, text, { silent });
+}
+
+/**
+ * L0 실행기 stdout에서 판정 JSON을 찾는다(GF11) — 앞선 로그 줄이나 배열 원소는 집지 않는다.
+ * 전체 stdout이 단일 JSON 객체이거나, 마지막 비어 있지 않은 줄 또는 끝에 닫힌 최상위 {...} 블록이 「판정」 칸을 가진 plain object일 때만 인정한다.
+ */
+function parseL0Verdict(stdout) {
+  const text = String(stdout || '').trim();
+  const asVerdict = (s) => {
+    try {
+      const j = JSON.parse(s);
+      return j && typeof j === 'object' && !Array.isArray(j) && Object.getPrototypeOf(j) === Object.prototype && Object.prototype.hasOwnProperty.call(j, '판정') ? j : null;
+    } catch { return null; }
+  };
+  if (!text) return null;
+  const whole = asVerdict(text);
+  if (whole) return whole;
+  // GA8 — 끝이 '}'면 줄 머리(앞 공백 허용)의 '{'부터 끝까지가 판정 객체인 가장 바깥 블록을 찾는다(마지막 줄이 `"완결": true}`여도 된다)
+  if (!text.endsWith('}')) return null;
+  let startIdx = -1;
+  let found = null;
+  const re = /(^|\n)[ \t]*\{/g;
+  for (let m; (m = re.exec(text));) {
+    const at = m.index + m[0].length - 1;
+    const j = asVerdict(text.slice(at));
+    if (j) { startIdx = at; found = j; break; }
+  }
+  if (!found) return null;
+  // GA74 — 앞선 로그 영역에 닫히지 않은 '[' · '{'가 남아 있으면 잘린 배열 · 객체의 원소이므로 최상위 판정이 아니다
+  return unclosedContainer(text.slice(0, startIdx)) ? null : found;
+}
+
+/** 문자열(큰따옴표) 바깥 기준으로 닫히지 않은 [ · {가 남았는가. `[INFO] …` 같은 줄 안 태그는 닫히므로 걸리지 않는다. 남는 닫는 괄호는 무시한다. */
+function unclosedContainer(prefix) {
+  let brackets = 0;
+  let braces = 0;
+  for (const line of String(prefix).split(/\r?\n/)) {
+    let inStr = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (inStr) {
+        if (ch === '\\') i += 1;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === '[') brackets += 1;
+      else if (ch === ']') brackets = Math.max(0, brackets - 1);
+      else if (ch === '{') braces += 1;
+      else if (ch === '}') braces = Math.max(0, braces - 1);
+    }
+  }
+  return brackets > 0 || braces > 0;
+}
+
+/**
+ * L0 편성 판정 — 목록의 l0Runner를 부른다. 돌려줌: { ran, completed, verdict?, reason, diag?, base }. 실행기가 없거나(옛 작업본 · 시험) 실패하면 ran/completed 거짓.
+ * workDir(--작업폴더)가 있으면 그 폴더를 기준으로 판정하고, 없으면 공용 작업본(mainRepo)이다.
+ */
+function runL0Gate({ task, repoRoot, mainRepo, workDir = null, nodeBin, env, spawnSyncImpl }) {
+  if (!task || typeof task.l0Runner !== 'string' || !task.l0Runner) return { ran: false, completed: false, reason: 'no_l0_runner' };
+  if (path.isAbsolute(task.l0Runner) || task.l0Runner.split(/[\\/]/).includes('..')) return { ran: false, completed: false, reason: 'bad_l0_runner_path' };
+  const runner = path.join(repoRoot, task.l0Runner);
+  if (!fs.existsSync(runner)) return { ran: false, completed: false, reason: 'l0_runner_missing' };
+  const base = workDir ? path.resolve(workDir) : mainRepo;
+  const r = runSync(spawnSyncImpl, nodeBin, [runner, '--작업', task.id, '--저장소', base, '--json'], { cwd: base, env, timeout: 120_000 });
+  const verdict = parseL0Verdict(r.stdout);
+  if (r.status === 0 && verdict && verdict.완결 === true && verdict.판정 === 'l0_completed') return { ran: true, completed: true, verdict, reason: verdict.까닭 || 'l0_completed', base };
+  // 완결이 아니면 까닭과 진단 요약을 남긴다(타임아웃 · 예외 · 깨진 출력 · 에스컬레이션)
+  const errText = r.error ? String(r.error.code || r.error.message || r.error) : '';
+  const diag = [
+    `종료 ${r.status === null ? (/ETIMEDOUT|timed out/i.test(errText) ? '타임아웃' : '없음') : r.status}`,
+    errText ? `오류 ${errText.slice(0, 160)}` : null,
+    !verdict ? '판정 JSON 없음' : null,
+    String(r.stderr || '').trim() ? `stderr ${String(r.stderr).trim().split(/\r?\n/).slice(-3).join(' / ').slice(0, 300)}` : null,
+  ].filter(Boolean).join(' · ');
+  return { ran: true, completed: false, verdict, reason: verdict && verdict.까닭 ? verdict.까닭 : `l0 종료 ${r.status}`, diag, base };
 }
 
 function runSync(spawnSyncImpl, cmd, args, { cwd, env, timeout = 60_000, input } = {}) {
@@ -402,7 +482,7 @@ function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preserv
       if (t.lastAlertAt && !t.lastFailAlertAt) t.lastFailAlertAt = t.lastAlertAt;
       delete t.lastAlertAt;
     }
-    if (status === 'ok') {
+    if (status === 'ok' || status === 'l0_completed') {
       t.lastSuccessAt = nowIso;
       t.consecutiveFailures = 0;
     } else if (FAIL_STATUSES.has(status)) {
@@ -663,7 +743,7 @@ async function runScheduledTask(o = {}) {
         id, status: 'dry_run', exitCode: 0,
         plan: {
           id, model: task.model, worktree: task.worktree, concurrencyGroup: group, groupSlots: slots,
-          timeoutMin: task.timeoutMin, precheck: task.precheck || null,
+          timeoutMin: task.timeoutMin, precheck: task.precheck || null, l0Runner: task.l0Runner || null,
           track: task.track || null, remoteSlotRange: task.remoteSlotRange || null, remoteTimeoutSec: task.remoteTimeoutSec || null, skillId: C.skillIdOf(task),
           skillSource: skill.source, skillBytes: Buffer.byteLength(skill.text), promptBytes: Buffer.byteLength(preview),
           taskLock: taskLock ? 'acquired' : 'not_checked', stateDir, workDir: o.workDir ? path.resolve(o.workDir) : null,
@@ -679,6 +759,15 @@ async function runScheduledTask(o = {}) {
     }
 
     const precheckNotes = [];
+    // L0 편성 — 결정론 판정만으로 끝나는 회차는 슬롯 · 워크트리 · 워커를 건너뛴다(exit 124 근절). 판정이 워커를 원하면 그대로 이어 간다.
+    // --작업폴더가 있으면 그 폴더 기준으로 판정한다. 워커로 넘어가면 까닭 · 진단을 실행 기록에 남긴다.
+    if (task.l0Runner && !o.skipL0) {
+      const l0 = runL0Gate({ task, repoRoot, mainRepo, workDir: o.workDir || null, nodeBin, env: baseEnv, spawnSyncImpl });
+      if (l0.completed) return finish('l0_completed', 0, { l0: { 판정: l0.verdict.판정, 까닭: l0.reason } });
+      if (l0.ran) precheckNotes.push(`L0 편성 워커로 넘김 · ${l0.verdict && l0.verdict.판정 ? `판정 ${l0.verdict.판정} · ` : ''}까닭 ${l0.reason}${l0.diag ? ` · 진단 ${l0.diag}` : ''}`);
+      else if (l0.reason && l0.reason !== 'no_l0_runner') precheckNotes.push(`L0 편성 건너뜀 · ${l0.reason}`);
+    }
+
     let ledger = null;
     if (task.precheck === 'origin-board-next' && !o.skipPrecheck) {
       // 뺀 장 가운데 만드는중 · 검수중이 있으면 이어서 끝낼 일이 있어 건너뛰지 않는다. JSON이 깨졌거나 비0 종료면 그냥 돈다(GB6).
@@ -1022,6 +1111,7 @@ function parseArgs(argv) {
     else if (a === '--무알림') o.noNotify = true;
     else if (a === '--건너뜀사전점검') o.skipPrecheck = true;
     else if (a === '--json') o.json = true;
+    else if (a === '--건너뜀L0') o.skipL0 = true;
     else if (a.startsWith('--')) throw new Error(`모르는 인자: ${a}`);
     else if (o.id === null) o.id = a;
     else throw new Error(`인자가 너무 많다: ${a}`);
@@ -1055,5 +1145,5 @@ module.exports = {
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
   OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS, checkResourceBackpressure, readResourceLedger, countActiveSiblings, decideAccountHeadroom,
   WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,
-  warmWorktreeOf, refreshWarmWorktree,
+  warmWorktreeOf, refreshWarmWorktree, runL0Gate, parseL0Verdict,
 };

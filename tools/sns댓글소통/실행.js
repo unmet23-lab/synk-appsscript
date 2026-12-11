@@ -769,13 +769,27 @@ async function run(opts, deps = {}) {
       for (const id of [channel.accountId, ...(persona?.match?.accountIds || [])].filter(Boolean)) for (const k of dmIndex.keywordsByAccount?.get(id) || []) s.add(k);
       return [...s];
     };
-    const 생성하기 = async (persona, row, channel) => {
+    // extra: 에스컬레이션 후속 추천 답장은 { skipSystem1Triage: true }로 같은 댓글의 선트리아지를 다시 부르지 않는다.
+    const 생성인자 = (persona, row, channel, extra = {}) => ({
+      persona, comment: { text: row.text, author: row.author, createdAt: row.createdAt }, post: { url: row.post?.url || '', title: row.post?.title || '', text: row.post?.text || '' },
+      recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), allowedLanguages: doc.autoAllowedLanguages, config: cfg,
+      callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions, isNamePost: 이름게시물인가(row, rows, 이름게시물캐시),
+      system1TriageImpl: typeof deps.system1TriageImpl === 'function' ? deps.system1TriageImpl : null, ...extra,
+    });
+    const 생성하기 = async (persona, row, channel, extra = {}) => {
       생성수 += 1;
-      return 생성.generateReply({
-        persona, comment: { text: row.text, author: row.author, createdAt: row.createdAt }, post: { url: row.post?.url || '', title: row.post?.title || '', text: row.post?.text || '' },
-        recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), allowedLanguages: doc.autoAllowedLanguages, config: cfg,
-        callClaudeImpl: deps.callClaudeImpl, keyOptions: deps.keyOptions, isNamePost: 이름게시물인가(row, rows, 이름게시물캐시),
-      });
+      return 생성.generateReply(생성인자(persona, row, channel, extra));
+    };
+    // 키 소진 회차의 System 1 위험 선트리아지(설정 enableSystem1Triage 또는 deps.system1TriageImpl일 때만).
+    // Claude는 부르지 않는다(소진 오류를 바로 던지는 호출을 넘긴다) — 생성 예산도 쓰지 않고, 위험으로 판정된 댓글만 사람에게 올린다.
+    const 선트리아지켜짐 = cfg.enableSystem1Triage === true || typeof deps.system1TriageImpl === 'function';
+    const 소진호출 = () => { throw Object.assign(new Error('클로드 키 모두 소진(이번 회차)'), { code: '클로드키_모두소진' }); };
+    const 키소진선트리아지 = async (persona, row, channel) => {
+      if (!선트리아지켜짐) return null;
+      try {
+        const g = await 생성.generateReply(생성인자(persona, row, channel, { callClaudeImpl: 소진호출 }));
+        return g?.action === 'escalate' ? g : null;
+      } catch { return null; }
     };
     // 분류 메타(autoTriage)는 초안이 없거나 사람이 쓴 초안이 있어도 남긴다 — 사람이 수신함에서 왜 넘어왔는지 바로 본다.
     const 분류 = (state, persona, d = {}) => ({ state, reasonKo: d.reasonKo || d.reason || '', commentKo: d.commentKo || '', category: d.category || '', personaId: persona?.id || '' });
@@ -798,8 +812,8 @@ async function run(opts, deps = {}) {
       let d = decision;
       // 사전 분류에서 잡힌 건은 번역 · 추천 답장을 한 번 받아 붙인다(실패해도 사람에게는 넘긴다). 결과로 게시하지는 않는다.
       if (!d.suggestedReply && !키소진 && 생성수 < cfg.maxGenerationsPerRun) {
-        const g = await 생성하기(persona, row, channel);
-        if (g.keysExhausted) 키소진 = true;
+        const g = await 생성하기(persona, row, channel, { skipSystem1Triage: true });
+        if (g && g.keysExhausted) 키소진 = true;
         d = { ...d, commentKo: g.commentKo || d.commentKo, suggestedReply: g.action === 'error' ? '' : (g.suggestedReply || g.replyText || '') };
         // 추천 답장만 얻으려 부른 것이다 — 정상 답글의 까닭이 원래 에스컬레이션 사유를 덮지 않는다(12-10).
         // translated_*는 모델이 정상 답글이라 했는데 우리 낱말 규칙이 올린 것이라 모델의 까닭을 쓰지 않는다.
@@ -1018,10 +1032,17 @@ async function run(opts, deps = {}) {
           보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: 규칙초안.replyText, category: null, source: 규칙초안.source, model: 이름모델(규칙초안) });
           continue;
         }
-        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 'stale_budget'); continue; }
+        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) {
+          // GC21 — 72시간 지난 댓글도 키 소진이면 미루기 전에 선트리아지로 고위험 댓글을 사람에게 올린다
+          const 구제 = 키소진 ? await 키소진선트리아지(persona, row, channel) : null;
+          if (구제) { await 에스컬레이션(key, row, persona, channel, 구제); 보고('escalate', 구제.reason); continue; }
+          보고('defer', 'stale_budget'); continue;
+        }
         묵은초안수 += 1;
         const g = await 생성하기(persona, row, channel);
-        if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); continue; }
+        // 소진 표시는 행동(error · escalate …)과 상관없이 먼저 반영한다 — 에스컬레이션 안에서 생성을 다시 부르지 않게(GA18)
+        if (g && g.keysExhausted) 키소진 = true;
+        if (g.action === 'error' && g.keysExhausted) { 보고('defer', 'keys_exhausted'); continue; }
         if (g.action === 'error') { 기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 }); 보고('error', g.reason); continue; }
         // 오래된 댓글이라도 후속 분류가 위험이면 사람에게 넘긴다
         if (g.action === 'escalate') { await 에스컬레이션(key, row, persona, channel, g); 보고('escalate', g.reason); continue; }
@@ -1079,11 +1100,19 @@ async function run(opts, deps = {}) {
       if (채널한도 && (규칙결정 || 안전미룸유효)) { 보고('defer', 채널한도); continue; }
       let g = 규칙결정;
       if (!g) {
-        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) { 보고('defer', 채널한도 || (작성자한도 ? 'per_author_limit' : 키소진 ? 'keys_exhausted' : 'generation_budget')); continue; }
+        if (키소진 || 생성수 >= cfg.maxGenerationsPerRun) {
+          // 키 소진으로 미루기 전에 System 1 선트리아지로 고위험 댓글만 바로 사람에게 올린다(기본 설정에서는 꺼짐).
+          const 구제 = 키소진 ? await 키소진선트리아지(persona, row, channel) : null;
+          if (구제) { await 에스컬레이션(key, row, persona, channel, 구제); 보고('escalate', 구제.reason); continue; }
+          보고('defer', 채널한도 || (작성자한도 ? 'per_author_limit' : 키소진 ? 'keys_exhausted' : 'generation_budget')); continue;
+        }
         g = await 생성하기(persona, row, channel);
+        // 소진 표시는 행동(error · escalate …)과 상관없이 먼저 반영한다 — { action: 'escalate', keysExhausted: true }가 와도
+        // 에스컬레이션 안에서 번역 · 추천 답장을 받으려고 생성을 다시 부르지 않게 한다(GA18)
+        if (g && g.keysExhausted) 키소진 = true;
       }
       // 키 소진은 이 댓글 탓이 아니다 — 실패 횟수를 올리지 않고 미룬다(GC9)
-      if (g.action === 'error' && g.keysExhausted) { 키소진 = true; 보고('defer', 'keys_exhausted'); continue; }
+      if (g.action === 'error' && g.keysExhausted) { 보고('defer', 'keys_exhausted'); continue; }
       if (g.action === 'error') {
         기록(key, row, persona, { status: 'failed', reason: g.reason, failures: (entry?.failures || 0) + 1 });
         보고('error', g.reason); continue;

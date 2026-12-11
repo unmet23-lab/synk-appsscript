@@ -11,6 +11,9 @@
  *   node tools/수요스캔/카본조사.js 읽기 --회차 <..> [--날짜 YYYY-MM-DD] [--기다림 <분>] [--간격 <분>] [--밀린]
  *        보낸 대화를 열어 보고서를 받는다. --기다림을 주면 --간격(기본 8분)마다 다시 보며 그 시간까지만 기다린다.
  *        못 받으면 끝 코드 4(아직) — 보낸목록에 남으니 다음 회차가 같은 명령(그 날짜 · 회차)으로 마저 읽는다. --밀린은 받지 못한 모든 회차를 함께 읽는다.
+ *   node tools/수요스캔/카본조사.js 청소 [--지금 <ISO 시각>]
+ *        보낸목록에서 보낸 지 6시간(HARD_TTL_MS)을 넘겼거나 회차를 건너 읽기를 MAX_READ_RETRIES(2)번 넘게 헛친 미완결 대화를
+ *        expired_dead_letter로 한꺼번에 마감한다(12-10 좀비 수집기 지혈 — 마스터 설계 2-3절 3번).
  *   node tools/수요스캔/카본조사.js --도움
  *
  * 결과(모두 git 밖): <공용 작업본>/.tmp/수요스캔/<날짜>/카본조사_<회차>.md(보고서) · 같은 폴더 기록.jsonl(한 실행 한 줄, 곳 「카본조사」) ·
@@ -25,9 +28,11 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const 아르곤웹 = require('../아르곤웹.js');
 const { 공용작업본 } = require('../lib/공용작업본.js');
+const { OS잠금 } = require('../lib/OS잠금.js');
 
 const 저장소 = path.resolve(__dirname, '..', '..');
 const 틀경로 = path.join(__dirname, '설정', '카본조사_지시문.md');
@@ -58,6 +63,11 @@ const 지시문상한 = 4000;
 const 버림시간 = (Number(process.env.SYNK_CARBON_ABANDON_MIN) || 20) * 60_000;
 const 도는창 = 6 * 60 * 60_000; // 답 없이 도는 대화로 셀 보낸 때 — 이보다 오래된 「보냄」은 끝났거나 버려진 것으로 본다
 const 도는한도 = 4;
+// 12-10 좀비 지혈(마스터 설계 2-3절 3번): 연구를 시작한 지 6시간이 넘었거나, 회차를 건너 읽기를 두 번 헛친(아직 · 끝 코드 4) 미완결 대화는
+// ego를 띄우지 않고 expired_dead_letter로 영구 종결한다. 읽기 한 번 안의 폴링 바퀴는 세지 않는다 — 읽기 부름이 「아직」으로 끝날 때만 1을 더한다.
+const HARD_TTL_MS = 6 * 60 * 60_000;
+const MAX_READ_RETRIES = 2;
+const 만료상태 = 'expired_dead_letter';
 
 const 뿌리 = () => 설정.뿌리();
 const 날짜폴더 = (날짜) => path.join(뿌리(), 날짜);
@@ -178,18 +188,42 @@ function 보낸목록읽기(글) {
     try { r = JSON.parse(l); } catch { continue; }
     if (!r || !r.날짜 || !r.회차) continue;
     const k = 키(r.날짜, r.회차);
-    표.set(k, { ...(표.get(k) || {}), ...r, 키: k });
+    const 옛 = 표.get(k) || {};
+    // GA3 · A4 — 새 발송(보낸때가 있거나 종료 → 도는 상태 전이)은 앞 시도의 시각 · 읽기 시도 · 결과 칸을 물려받지 않는다
+    const 새발송 = '보낸때' in r || (끝난상태.has(옛.상태) && 도는상태.has(r.상태));
+    const { 시작때: _a, 보낸때: _b, 읽기시도: _c, 까닭: _d, 앞상태: _e, 파일: _f, 글자: _g, 표: _h, ...바탕 } = 옛;
+    const 앞 = 새발송 ? 바탕 : 옛;
+    // GA8 — 때만 있는 발송 행은 그 때가 시작때다(이번 줄이 새 발송이면 되살리지 않는다)
+    const 지킴 = !새발송 && 도는상태.has(앞.상태) && !앞.시작때 && !앞.보낸때 && 앞.때 && !('시작때' in r) && !('보낸때' in r) ? { 시작때: 앞.때 } : {};
+    표.set(k, { ...앞, ...r, ...지킴, 키: k });
   }
   return 표;
 }
 
-const 끝난상태 = new Set(['받음', '버림', '보내기 전 실패', 'Gemini오류']);
-const 다시못보냄 = new Set(['보냄', '계획기다림', '받음', '불완전', '보냄모름', '거절', '한도']);
+const 끝난상태 = new Set(['받음', '버림', '보내기 전 실패', 'Gemini오류', 만료상태]);
+const 다시못보냄 = new Set(['보냄', '계획기다림', '받음', '불완전', '보냄모름', '거절', '한도', 만료상태]);
 const 도는상태 = new Set(['보냄', '계획기다림', '보냄모름', '불완전']);
 
-// 그 계정에서 답 없이 도는 대화 수(보낸 지 6시간 안)
+/**
+ * 미완결 대화가 하드 만료됐나 — { 만료: true, 까닭 } 또는 { 만료: false }.
+ * 기준 시각은 연구를 시작한 때(시작때) → 보낸때 → 적은 때 순이다. 이미 끝난 상태 · 도는 상태가 아닌 줄은 만료시키지 않는다.
+ */
+function 만료판정(r, 지금 = Date.now()) {
+  if (!r || 끝난상태.has(r.상태) || !도는상태.has(r.상태)) return { 만료: false };
+  const 시도 = Number(r.읽기시도 || 0);
+  if (Number.isFinite(시도) && 시도 >= MAX_READ_RETRIES) return { 만료: true, 까닭: `회차를 건너 읽기를 ${시도}번 헛침(max_retries = ${MAX_READ_RETRIES})` };
+  const 기준 = Date.parse(r.시작때 || r.보낸때 || r.때 || '');
+  if (Number.isFinite(기준) && Number.isFinite(지금) && 지금 - 기준 > HARD_TTL_MS) {
+    return { 만료: true, 까닭: `보낸 지 ${Math.round((지금 - 기준) / 60_000)}분 — 하드 TTL ${HARD_TTL_MS / 3600_000}시간 초과` };
+  }
+  return { 만료: false };
+}
+
+// 그 계정에서 답 없이 도는 대화 수(보낸 지 6시간 안). GA9 · GA10 — 로컬 읽기 포기(읽기시도 한도 · 만료)는 원격 종료가 아니라
+// 대화 주소 유무와 무관하게 6시간 창 동안 계정 자리를 차지한다
 function 도는대화수(표, 계정, 지금) {
-  return [...표.values()].filter((r) => r.계정 === 계정 && 도는상태.has(r.상태) && 지금 - Date.parse(r.보낸때 || r.때 || 0) < 도는창).length;
+  return [...표.values()].filter((r) => r.계정 === 계정 && (도는상태.has(r.상태) || r.상태 === 만료상태)
+    && 지금 - Date.parse(r.시작때 || r.보낸때 || r.때 || '') <= 도는창).length;
 }
 
 function 보내도되나(표, 날짜, 회차, 계정, 지금, 남의표들 = []) {
@@ -200,8 +234,139 @@ function 보내도되나(표, 날짜, 회차, 계정, 지금, 남의표들 = [])
   return { 된다: true };
 }
 
-// 읽을 대상 — 대화 주소가 있고 아직 못 받은 것
-const 읽을만한가 = (r) => !!(r && r.대화 && 도는상태.has(r.상태));
+// 읽을 대상 — 대화 주소가 있고 아직 못 받은 것. 지금을 주면 하드 만료된 줄도 뺀다(지금 없이 부르는 옛 순수 시험은 그대로).
+const 읽을만한가 = (r, 지금) => !!(r && r.대화 && 도는상태.has(r.상태) && (지금 === undefined || !만료판정(r, 지금).만료));
+
+/** 잠금 원문 풀기 — 첫 줄 시각(옛 꼴 `String(Date.now())`도 읽힌다), 둘째 줄 보유자 토큰. */
+function 잠금풀기(원문) {
+  const [첫 = '', 둘 = ''] = String(원문).split(/\r?\n/);
+  const t = Number(첫.trim());
+  return { 시각: Number.isFinite(t) && t > 0 ? t : null, 토큰: 둘.trim() || null };
+}
+/**
+ * GA16 — 잠금 시각. 돌려줌 { 시각, 원문 } · 사라졌으면 { 없음: true } · 읽기 실패(EACCES · EPERM · EBUSY …)나 막 만들어진 빈 잠금이면 null(기다린다).
+ */
+function 잠금시각(f, 낡음ms) {
+  let st, 원문;
+  try { st = fs.statSync(f); 원문 = fs.readFileSync(f, 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? { 없음: true } : null; }
+  const { 시각 } = 잠금풀기(원문);
+  if (시각 !== null) return { 시각, 원문 };
+  if (Date.now() - st.mtimeMs <= Math.min(낡음ms, 5000)) return null;
+  return { 시각: st.mtimeMs, 원문 };
+}
+/** GA7 — 잠금 회수와 장부 바꾸기가 함께 쥐는 OS 잠금. */
+const 장부구간 = (잠금, 기다림ms = 0) => OS잠금(`${잠금}.sqlite`, { 기다림ms });
+/**
+ * GE23 · GA70 — 낡은 잠금 회수. 남의 잠금을 잠깐이라도 옮기지 않는다: 장부구간(OS 잠금)을 쥔 한 회수자만
+ * 잠금을 다시 읽어 여전히 낡았고 앞서 읽은 원문과 같을 때만 지운다. 돌려줌: 곧바로 다시 시도할지.
+ */
+function 낡은잠금회수(잠금, 낡음ms) {
+  const 본것 = 잠금시각(잠금, 낡음ms);
+  if (!본것) return false;
+  if (본것.없음) return true;
+  if (Date.now() - 본것.시각 <= 낡음ms) return false;
+  const 구간 = 장부구간(잠금);
+  if (구간.busy) return false;
+  try {
+    let 원문;
+    try { 원문 = fs.readFileSync(잠금, 'utf8'); } catch (e) { return !!(e && e.code === 'ENOENT'); }
+    if (원문 !== 본것.원문) return false;
+    const 다시 = 잠금시각(잠금, 낡음ms);
+    if (!다시 || 다시.없음) return !!(다시 && 다시.없음);
+    if (Date.now() - 다시.시각 <= 낡음ms) return false;
+    // GD19 — 지우지 않고 고유 이름으로 옮긴 뒤 여전히 그 만료 잠금인지 확인한다. 새 보유자 것이면 되돌리고 물러난다
+    const 격리 = `${잠금}.reap.${process.pid}.${Date.now()}`;
+    try { fs.renameSync(잠금, 격리); } catch (e) { return !!(e && e.code === 'ENOENT'); }
+    let 옮긴것 = null;
+    try { 옮긴것 = fs.readFileSync(격리, 'utf8'); } catch { /* 못 읽으면 남의 것으로 본다 */ }
+    // 되돌릴 자리를 또 다른 보유자가 이미 쥐었으면, 옮겨진 잠금의 주인은 쓰기 직전 잠금확인에서 멈춘다
+    if (옮긴것 !== 본것.원문) { try { fs.linkSync(격리, 잠금); } catch { /* 이미 새 보유자 */ } }
+    fs.rmSync(격리, { force: true });
+    return 옮긴것 === 본것.원문;
+  } finally {
+    구간.풀기();
+  }
+}
+const 잠금토큰 = (잠금) => { try { return 잠금풀기(fs.readFileSync(잠금, 'utf8')).토큰; } catch { return null; } };
+// 이 프로세스가 쥔 잠금 → 토큰(쓰기 직전 확인용)
+const 쥔잠금 = new Map();
+/** GA70 — 장부를 쓰기 직전 이 잠금이 아직 내 것인지 본다(회수 · 재획득된 남의 잠금 아래서 쓰지 않는다). */
+function 잠금확인(파일) {
+  const 잠금 = `${파일}.lock`;
+  const 내것 = 쥔잠금.get(잠금);
+  if (!내것 || 잠금토큰(잠금) !== 내것) throw Object.assign(new Error(`보낸목록 잠금을 잃었다: ${잠금}`), { code: 'LEDGER_LOCK_LOST' });
+}
+
+/** GD19 — 덧붙일 글을 임시 파일에 합쳐 쓰고, 잠금이 아직 내 것일 때만 renameSync로 바꾼다. 앞 줄이 줄바꿈 없이 끝났으면 줄부터 바꾼다(GE26). */
+function 장부덧붙이기(파일, 글) {
+  const 앞 = 장부글(파일) || '';
+  const 임시 = `${파일}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(임시, `${앞}${앞 && !앞.endsWith('\n') ? '\n' : ''}${글}\n`);
+    const 구간 = 장부구간(`${파일}.lock`, 5000);
+    if (구간.busy) throw Object.assign(new Error(`보낸목록 쓰기 잠금이 바쁘다: ${파일}`), { code: 'LEDGER_LOCK_BUSY' });
+    try { 잠금확인(파일); fs.renameSync(임시, 파일); } finally { 구간.풀기(); }
+  } catch (e) { fs.rmSync(임시, { force: true }); throw e; }
+}
+
+/**
+ * 보낸목록 잠금 — <목록>.lock을 'wx'로 만들어 쥔 동안만 읽고 덧붙인다(청소 · 읽기 · 보내기가 같은 장부를 동시에 쓰는 경쟁 방지).
+ * 낡은 잠금(1분 넘게 남은 것)은 회수한다. 10초 안에 못 얻으면 던진다.
+ */
+function 장부잠금(파일, fn, { 기다림ms = 10_000, 낡음ms = 60_000 } = {}) {
+  const 잠금 = `${파일}.lock`;
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 끝 = Date.now() + 기다림ms;
+  // GA70 — 고유 토큰을 시각 다음 줄에 적는다(첫 줄은 시각이라 옛 꼴과 호환)
+  const 토큰 = `${process.pid}-${crypto.randomUUID()}`;
+  for (;;) {
+    try { const fd = fs.openSync(잠금, 'wx'); try { fs.writeSync(fd, `${Date.now()}\n${토큰}`); } finally { fs.closeSync(fd); } break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      if (낡은잠금회수(잠금, 낡음ms)) continue;
+      if (Date.now() > 끝) throw Object.assign(new Error(`보낸목록 잠금을 ${기다림ms / 1000}초 동안 얻지 못했다: ${잠금}`), { code: 'LEDGER_LOCK_BUSY' });
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  const 앞선것 = 쥔잠금.get(잠금);
+  쥔잠금.set(잠금, 토큰);
+  try { 잠금확인(파일); return fn(); } finally {
+    if (앞선것 === undefined) 쥔잠금.delete(잠금); else 쥔잠금.set(잠금, 앞선것);
+    // 내 토큰일 때만 지운다 — 그사이 회수 · 재획득된 남의 잠금은 건드리지 않는다
+    if (잠금토큰(잠금) === 토큰) fs.rmSync(잠금, { force: true });
+  }
+}
+
+/** 장부 글 읽기 — 파일이 없을 때(ENOENT)만 빈 글이다. 권한 · 잠김 같은 그 밖의 읽기 실패는 던진다(빈 결과로 끝 코드 0을 내지 않는다). */
+function 장부글(파일) {
+  try { return fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e && e.code === 'ENOENT') return null;
+    throw Object.assign(new Error(`보낸목록을 읽지 못했다(${e.code || e.message}): ${파일}`), { code: e.code || 'LEDGER_READ_FAILED' });
+  }
+}
+
+/**
+ * 보낸목록 청소 — 하드 만료된 미완결 줄마다 expired_dead_letter 한 줄을 덧붙인다(같은 키는 뒤 줄이 앞 줄을 덮는다).
+ * 잠금 안에서 최신 장부를 다시 읽고 판정하므로, 그사이 「받음」이 된 줄 뒤에 만료를 덧붙이지 않는다.
+ * 돌려줌: { 목록경로, 마감: [{ 키, 날짜, 회차, 앞상태, 까닭 }] }. 파일이 없으면 빈 마감. 그 밖의 읽기 실패는 던진다.
+ */
+function 보낸목록청소({ 목록경로 = null, 지금 = Date.now() } = {}) {
+  const 파일 = 목록경로 || 보낸목록경로();
+  if (장부글(파일) === null) return { 목록경로: 파일, 마감: [] };
+  return 장부잠금(파일, () => {
+    const 글 = 장부글(파일);
+    if (글 === null) return { 목록경로: 파일, 마감: [] };
+    const 마감 = [];
+    const 줄들 = [];
+    for (const r of 보낸목록읽기(글).values()) {
+      const 판 = 만료판정(r, 지금);
+      if (!판.만료) continue;
+      마감.push({ 키: r.키, 날짜: r.날짜, 회차: r.회차, 앞상태: r.상태, 까닭: 판.까닭 });
+      줄들.push(JSON.stringify({ 날짜: r.날짜, 회차: r.회차, 상태: 만료상태, 앞상태: r.상태, 까닭: 판.까닭, 때: new Date(지금).toISOString() }));
+    }
+    if (줄들.length) 장부덧붙이기(파일, 줄들.join('\n'));
+    return { 목록경로: 파일, 마감 };
+  });
+}
 
 // 실행기 출력의 단계 줄들({"step": …})
 function 단계들(출력) {
@@ -321,9 +486,63 @@ function ego한번(script, 원문경로, 상한ms, 서버 = '') {
   });
 }
 
-function 목록더하기(줄) {
+/**
+ * r5 GA1 · GA10 · GA12 — 한 (날짜, 회차)의 발송 세대들. 보낸때 칸이 있는 줄마다 새 세대(같은 보낸때를 다시 적은 줄은 같은 세대)이고,
+ * 세대마다 그 세대 동안 적힌 대화 값을 모은다. 돌려줌: [{ 보낸때, 대화들: Set }].
+ */
+function 발송세대들(글, k) {
+  const 세대 = [];
+  for (const l of String(글 || '').split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    let r;
+    try { r = JSON.parse(l); } catch { continue; }
+    if (!r || !r.날짜 || !r.회차 || 키(r.날짜, r.회차) !== k) continue;
+    const 끝 = 세대[세대.length - 1];
+    if ('보낸때' in r && !(끝 && r.보낸때 && 끝.보낸때 === r.보낸때)) 세대.push({ 보낸때: r.보낸때 ?? null, 대화들: new Set() });
+    const 지금 = 세대[세대.length - 1];
+    if (지금 && r.대화) 지금.대화들.add(r.대화);
+  }
+  return 세대;
+}
+/**
+ * r5 GA1 · GA10 · GA12 — 늦게 온 받음 줄이 지금 장부의 발송과 같은 시도인가.
+ * ① 읽은보낸때(읽기를 시작할 때의 보낸때)를 적었으면 지금 보낸때와 같아야 한다.
+ * ② 대화가 어느 한쪽이라도 있으면 양쪽 모두 같은 대화여야 하고, 재발송 뒤에는 앞 세대가 같은 대화를 썼다면 읽은보낸때로 이번 발송임을 밝혀야 한다.
+ * ③ 양쪽 모두 대화가 없으면 단일 발송이거나 읽은보낸때가 지금 보낸때와 정확히 같을 때만 같은 시도다.
+ */
+function 같은발송인가(줄, 지금기록, 세대들) {
+  if ('읽은보낸때' in 줄 && (줄.읽은보낸때 ?? null) !== (지금기록.보낸때 ?? null)) return false;
+  const 명시 = Boolean(줄.읽은보낸때 && 지금기록.보낸때 && 줄.읽은보낸때 === 지금기록.보낸때);
+  const 재발송 = 세대들.length >= 2;
+  if (줄.대화 || 지금기록.대화) {
+    if (!(줄.대화 && 지금기록.대화 && 줄.대화 === 지금기록.대화)) return false;
+    return !재발송 || 명시 || !세대들.slice(0, -1).some((g) => g.대화들.has(줄.대화));
+  }
+  return !재발송 || 명시;
+}
+
+/**
+ * 보낸목록에 한 줄 덧붙인다(잠금 안). 조건(최신 기록) → 거짓이면 덧붙이지 않는다 — 만료 · 읽기 시도 같은 줄이 그사이 끝난 기록을 덮지 않게.
+ * 돌려줌: 덧붙였으면 true.
+ */
+function 목록더하기(줄, { 조건 = null } = {}) {
   fs.mkdirSync(뿌리(), { recursive: true });
-  fs.appendFileSync(보낸목록경로(), JSON.stringify({ ...줄, 때: new Date().toISOString() }) + '\n');
+  const 파일 = 보낸목록경로();
+  return 장부잠금(파일, () => {
+    const 글 = 장부글(파일);
+    const 지금기록 = 글 === null ? null : 보낸목록읽기(글).get(키(줄.날짜, 줄.회차)) || null;
+    if (조건 && !조건(지금기록)) return false;
+    // r5 GA1 — 읽기를 시작한 뒤 재발송이 일어났으면(읽은보낸때 ≠ 지금 보낸때) 그 읽기 결과는 지금 발송의 것이 아니다
+    if (지금기록 && !('보낸때' in 줄) && '읽은보낸때' in 줄 && (줄.읽은보낸때 ?? null) !== (지금기록.보낸때 ?? null)) return false;
+    // GA10 · GA11 · A1 · A5 — 받음 · expired_dead_letter는 영구 종결이라 어떤 늦은 쓰기도 받지 않고,
+    // 버림 · 오류 같은 재발송 가능 종결도 명시적 새 발송(보낸때) 밖의 늦은 상태 · 메타 쓰기는 받지 않는다
+    // GA7 — 단, 재발송 가능 오류(Gemini오류 등) 뒤에 같은 발송 시도의 정상 수신이 오면 받음으로 끝낸다.
+    // r5 GA1 · GA10 · GA12 — 같은 시도는 발송 세대(읽은보낸때 = 읽기를 시작할 때의 보낸때)와 대화로 함께 증명한다
+    const 같은시도받음 = !!지금기록 && !다시못보냄.has(지금기록.상태) && 줄.상태 === '받음' && !('보낸때' in 줄) && 같은발송인가(줄, 지금기록, 발송세대들(글, 키(줄.날짜, 줄.회차)));
+    if (지금기록 && 끝난상태.has(지금기록.상태) && !같은시도받음 && (다시못보냄.has(지금기록.상태) || !('보낸때' in 줄))) return false;
+    장부덧붙이기(파일, JSON.stringify({ ...줄, 때: new Date().toISOString() }));
+    return true;
+  });
 }
 function 목록() { try { return 보낸목록읽기(fs.readFileSync(보낸목록경로(), 'utf8')); } catch { return new Map(); } }
 // 같은 Gemini 계정을 쓰는 다른 갈래의 보낸목록(도는 대화 넷 한도를 함께 센다)
@@ -425,10 +644,21 @@ function 읽기일감(r, { 계정, u }, id) {
 // 한 대화 읽기(차례 안) — 결과 { 상태, 글자?, 표?, 파일?, 까닭? }
 async function 한건읽기(r, 줄정보) {
   const { 계정, u, 서버 } = 줄정보;
+  // r5 GA1 · GA12 — 읽기를 시작할 때의 발송 스냅샷. 결과를 적을 때 함께 넘겨 그사이 재발송된 발송에 섞이지 않게 한다
+  const 시도 = { 대화: r.대화 || null, 읽은보낸때: r.보낸때 ?? null };
+  const 거절됨 = () => { const 최신 = 목록().get(키(r.날짜, r.회차)); return { 상태: (최신 && 최신.상태) || r.상태, 까닭: '장부 반영 거절(다른 회차 선행 종결 또는 재발송)' }; };
   // 다른 계정으로 보낸 대화(손 시험 등)는 이 줄로 열 수 없다. 이름을 대고 읽으면 막힘, --밀린이면 건너뛴다(아래 읽기).
   if (r.계정 && r.계정 !== 계정) return { 상태: r.상태, 까닭: `보낸 계정(${r.계정})과 ${설정.줄} 줄 계정(${계정})이 다르다 — 읽지 않음`, 막힘: true, 다른계정: true };
   const id = (/\/app\/([0-9a-f]+)/.exec(r.대화 || '') || [])[1];
   if (!id) return { 상태: r.상태, 까닭: '대화 주소가 없다', 막힘: true };
+  // 하드 만료(6시간 · 읽기 두 번 헛침)면 ego를 띄우지 않고 영구 종결한다
+  const 만료 = 만료판정(r, Date.now());
+  if (만료.만료) {
+    // 잠금 안에서 최신 기록이 아직 만료 대상일 때만 마감한다(그사이 다른 읽기가 받음을 적었으면 그대로 둔다)
+    const 적음 = 목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태: 만료상태, 앞상태: r.상태, 까닭: 만료.까닭 }, { 조건: (최신) => 만료판정(최신, Date.now()).만료 });
+    if (!적음) return { 상태: r.상태, 까닭: '다른 회차가 먼저 이 대화를 끝냈다 — 만료로 덮지 않음' };
+    return { 상태: 만료상태, 까닭: 만료.까닭 };
+  }
   const 폴더 = 날짜폴더(r.날짜);
   const 받을곳 = 받을곳경로(r);
   try { fs.rmSync(받을곳, { force: true }); } catch { /* 없음 */ }
@@ -442,11 +672,11 @@ async function 한건읽기(r, 줄정보) {
     return { 상태: r.상태, 까닭: 끝.why, 막힘: ['sorry', '멈춤'].includes(끝.kind) };
   }
   if (끝.step === '연구시작') {
-    목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태: '보냄', 제목: 끝.제목 || r.제목 || null, 시작때: new Date().toISOString(), 까닭: '읽기에서 「연구 시작」을 누름' });
+    if (!목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태: '보냄', 제목: 끝.제목 || r.제목 || null, 시작때: new Date().toISOString(), 까닭: '읽기에서 「연구 시작」을 누름', 읽은보낸때: 시도.읽은보낸때 })) return 거절됨();
     return { 상태: '보냄', 까닭: '계획만 뜬 대화 — 읽기에서 「연구 시작」을 눌렀다' };
   }
   const 상태 = 끝.상태;
-  if (끝.제목 && !r.제목) { 목록더하기({ 날짜: r.날짜, 회차: r.회차, 제목: 끝.제목 }); r.제목 = 끝.제목; } // 카드를 여는 다음 읽기가 쓴다
+  if (끝.제목 && !r.제목) { 목록더하기({ 날짜: r.날짜, 회차: r.회차, 제목: 끝.제목, 읽은보낸때: 시도.읽은보낸때 }); r.제목 = 끝.제목; } // 카드를 여는 다음 읽기가 쓴다
   if (상태 === '받음' || 상태 === '불완전') {
     let 본문 = '';
     try { 본문 = fs.readFileSync(받을곳, 'utf8'); } catch { /* 없음 */ }
@@ -454,12 +684,17 @@ async function 한건읽기(r, 줄정보) {
       const 파일 = path.join(폴더, 상태 === '받음' ? `카본조사_${r.회차}.md` : `_불완전_카본조사_${r.회차}.md`);
       fs.writeFileSync(파일, 보고서글({ ...r, 대화: JOB.url }, 본문, 끝.링크들 || []), 'utf8');
       fs.rmSync(받을곳, { force: true });
-      목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태, 파일: 슬래시(파일), 글자: 끝.글자, 표: 끝.표, ...(끝.까닭 ? { 까닭: 끝.까닭 } : {}) });
+      // r4 GA6 · r5 GA1 · GA12 — 읽은 대화와 발송 세대를 함께 적어야 Gemini오류 뒤 같은 시도의 받음으로 증명되고, 거절되면 받음이라 답하지 않는다
+      const 적음 = 목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태, ...시도, 파일: 슬래시(파일), 글자: 끝.글자, 표: 끝.표, ...(끝.까닭 ? { 까닭: 끝.까닭 } : {}) });
+      if (!적음) return { ...거절됨(), 파일 };
       return { 상태, 글자: 끝.글자, 표: 끝.표, 파일, 까닭: 끝.까닭 };
     }
     return { 상태: r.상태, 까닭: '판정은 됐는데 본문 파일이 없다' };
   }
-  if (상태 === '버림' || 상태 === 'Gemini오류') { 목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태, 까닭: 끝.까닭 }); return { 상태, 까닭: 끝.까닭, 막힘: true }; }
+  if (상태 === '버림' || 상태 === 'Gemini오류') {
+    if (!목록더하기({ 날짜: r.날짜, 회차: r.회차, 상태, ...시도, 까닭: 끝.까닭 })) return 거절됨();
+    return { 상태, 까닭: 끝.까닭, 막힘: true };
+  }
   return { 상태: r.상태, 까닭: 끝.까닭 || '아직 도는 중' };
 }
 
@@ -484,6 +719,7 @@ async function 읽기(o) {
   const 처음 = 대상키();
   if (회차 && !(처음.find((r) => r.키 === 키(날짜, 회차)) || {}).상태) { console.log(`보낸 기록 없음 · ${날짜} ${회차}`); 기록더하기(날짜, { 명령: '읽기', 회차, 결과: '보낸 기록 없음' }); return 2; }
   let 바퀴 = 0;
+  const 열어본 = new Set(); // 이번 부름에서 실제로 열어 본(한건읽기를 시도한) 대화 — 읽기 시도는 이것만 센다
   for (;;) {
     바퀴 += 1;
     const 남은 = 대상키().filter(볼것).slice(0, 6); // 한 차례 읽기 여섯 번까지(공용 차례 README)
@@ -491,7 +727,8 @@ async function 읽기(o) {
     if (!남은.length) {
       for (const r of 받은) console.log(`${r.상태} · ${r.날짜} ${r.회차}${r.파일 ? ` · ${r.파일}` : ''}${r.까닭 ? ` · ${r.까닭}` : ''}`);
       for (const [k, 까닭] of 건너뜀) console.log(`건너뜀 · ${k.replace('|', ' ')} · ${까닭}`);
-      const 다 = 대상키().filter((r) => !건너뜀.has(r.키)).every((r) => r.상태 === '받음');
+      // --밀린이 함께 마감한 좀비(expired_dead_letter)는 이번 부름의 실패로 세지 않는다 — 이름을 댄 회차만 받음이어야 한다
+      const 다 = 대상키().filter((r) => !건너뜀.has(r.키) && !(r.상태 === 만료상태 && r.키 !== 키(날짜, 회차))).every((r) => r.상태 === '받음');
       기록더하기(날짜, { 명령: '읽기', 회차: 회차 || '밀린', 결과: 다 ? '받음' : '끝(받음 아님)', ...(건너뜀.size ? { 건너뜀: [...건너뜀.keys()] } : {}), 초: Math.round((Date.now() - 시작) / 1000) });
       return 다 ? 0 : 3;
     }
@@ -500,6 +737,7 @@ async function 읽기(o) {
     const 차 = await 차례안에서(이름, `${설정.이름} 딥리서치 읽기 ${남은.map((r) => `${r.날짜} ${r.회차}`).join(' · ')}`, 마감, async (줄정보) => {
       for (const r of 남은) {
         console.log(`  ${서울().slice(11)} 읽기 · ${r.날짜} ${r.회차} · ${r.대화}`);
+        열어본.add(r.키);
         const x = await 한건읽기(r, 줄정보);
         if (x.다른계정 && r.키 !== 키(날짜, 회차)) { console.log(`  → 건너뜀 · ${x.까닭}`); 건너뜀.set(r.키, x.까닭); continue; }
         console.log(`  → ${x.상태}${x.글자 ? ` · ${x.글자}자 · 표 ${x.표}` : ''}${x.파일 ? ` · ${x.파일}` : ''}${x.까닭 ? ` · ${x.까닭}` : ''}`);
@@ -519,6 +757,13 @@ async function 읽기(o) {
     if (!아직.length) continue; // 위에서 끝을 알린다
     if (!기다림 || Date.now() + 간격 > 마감) {
       const 셈 = Math.round((Date.now() - 시작) / 1000);
+      // 이번 읽기 부름이 「아직」으로 끝났다 — 회차를 건넌 재시도 횟수를 하나 올린다(폴링 바퀴는 세지 않음, max_retries = 2).
+      // 차례(Gemini 줄)를 못 잡았거나 슬롯(한 차례 여섯)에 들지 못해 이번에 열어 보지 못한 대화는 세지 않는다.
+      // 잠금 안에서 최신 기록이 아직 도는 상태일 때만 올린다(그사이 받음이 됐으면 건드리지 않는다).
+      for (const r of 아직) {
+        if (!열어본.has(r.키)) continue;
+        목록더하기({ 날짜: r.날짜, 회차: r.회차, 읽기시도: Number(r.읽기시도 || 0) + 1 }, { 조건: (최신) => !!최신 && 도는상태.has(최신.상태) && Number(최신.읽기시도 || 0) === Number(r.읽기시도 || 0) });
+      }
       console.log(`아직 · ${아직.map((r) => `${r.날짜} ${r.회차}(${r.상태})`).join(' · ')}${차.바쁨 ? ' · 차례 바쁨' : ''} — 보낸목록에 남김, 다음 회차가 같은 명령으로 마저 읽는다 · ${셈}초 · ${바퀴}바퀴`);
       기록더하기(날짜, { 명령: '읽기', 회차: 회차 || '밀린', 결과: 차.바쁨 ? '아직(차례 바쁨)' : '아직', 초: 셈 });
       return 4;
@@ -532,6 +777,7 @@ function 도움() {
   console.log([
     '사용: node tools/수요스캔/카본조사.js 보내기 --회차 <08|14|20|시험> [--날짜 YYYY-MM-DD] [--꼴 08] [--차례기다림 <분, 기본 15>]',
     '      node tools/수요스캔/카본조사.js 읽기 --회차 <..> [--날짜 YYYY-MM-DD] [--기다림 <분>] [--간격 <분, 기본 8>] [--밀린]',
+    '      node tools/수요스캔/카본조사.js 청소 [--지금 <ISO 시각>]   (6시간 넘은 · 읽기 두 번 헛친 미완결 대화를 expired_dead_letter로 마감)',
     '끝 코드: 0 됨 · 1 오류 · 2 쓰는 법/기록 없음 · 3 막힘 · 4 아직 · 5 차례 바쁨',
     `보고서: ${슬래시(뿌리())}/<날짜>/카본조사_<회차>.md · 보낸목록: ${슬래시(보낸목록경로())}`,
   ].join('\n'));
@@ -543,6 +789,16 @@ async function main(argv, 덮개 = null) {
   if (o.도움 || !o._.length) { 도움(); return o.도움 ? 0 : 2; }
   if (o._[0] === '보내기') return 보내기(o);
   if (o._[0] === '읽기') return 읽기(o);
+  if (o._[0] === '청소') {
+    const 지금 = o.지금 ? Date.parse(o.지금) : Date.now();
+    if (!Number.isFinite(지금)) { console.error(`--지금 시각을 못 읽음: ${o.지금}`); return 2; }
+    // GD20 — 미래 시각은 방금 보낸 대화까지 만료로 마감하므로 받지 않는다(과거 기준은 된다)
+    if (지금 > Date.now() + 60_000) { console.error(`--지금이 실제 시각보다 미래다: ${o.지금}`); return 2; }
+    const r = 보낸목록청소({ 지금 });
+    for (const m of r.마감) console.log(`${만료상태} · ${m.날짜} ${m.회차}(${m.앞상태}) · ${m.까닭}`);
+    console.log(JSON.stringify({ 청소: 슬래시(r.목록경로), 마감수: r.마감.length }));
+    return 0;
+  }
   도움();
   return 2;
 }
@@ -554,4 +810,5 @@ if (require.main === module) {
 module.exports = {
   main, 기본설정, 설정쓰기, parseArgs, 회차꼴, 회차기간, 틀본문, 지시문채우기, 보고서인가, 끝남판정, 보낸목록읽기, 도는대화수, 보내도되나, 읽을만한가, 단계들, 보내기결과, 판단머리, 페이지글, 보고서글,
   진행꼴, 버림시간, 틀경로, 보내기글, 읽기글, 보내기일감, 읽기일감, 받을곳경로,
+  HARD_TTL_MS, MAX_READ_RETRIES, 만료상태, 만료판정, 보낸목록청소, 끝난상태, 다시못보냄, 도는상태, 장부잠금, 장부글, 목록더하기,
 };

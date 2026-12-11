@@ -7,6 +7,7 @@
  * 키 값은 tools/lib/클로드키.js가 고르고 출력하지 않는다. 무료 크레딧 키 차례 그대로.
  */
 const crypto = require('node:crypto');
+const { decideYesNoBatch, containsSensitiveOrPii, decisionModelEnabled } = require('../lib/판단모델.js');
 
 const 모델 = 'claude-opus-5-5';
 const 묶음크기 = 100;
@@ -147,13 +148,41 @@ async function 쪼개며나누기(묶음, 공통인자, 알림, 셈) {
  * 항목들([{키, 글}])을 나눈다 → {표: {키: [주제]}, 낱말로: [키], 부름: n, 주제: [이름]}
  * 캐시: {지문: [주제]} — 넘겨받아 고쳐 쓴다(같은 글은 다시 부르지 않는다). Claude로 끝내 안 된 글은 낱말 규칙으로(캐시에 넣지 않는다).
  */
-async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알림 = () => {} }) {
+async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알림 = () => {}, 판단기 = null }) {
   const 주제들 = 주제목록(종류, 설정);
   const 표 = {};
   const 남은 = [];
+  const 판정 = decisionModelEnabled() ? (판단기 ?? (설정?.판단모델사용 === true ? decideYesNoBatch : null)) : null;
+  const 호출 = typeof 판정 === 'function' ? 판정 : 판정?.decideYesNoBatch?.bind(판정);
+  const 질문 = 호출 && Object.fromEntries(주제들.map((t, i) => [
+    'topic_' + i, '글에 다음 주제가 해당하는가? ' + t.이름 + ': ' + t.설명,
+  ]));
   for (const h of 항목) {
     const k = 지문(종류, 주제들, h.글);
-    if (캐시[k]) 표[h.키] = 캐시[k]; else 남은.push({ ...h, 지문: k });
+    if (캐시[k]) { 표[h.키] = 캐시[k]; continue; }
+    if (호출) {
+      const 판단키 = 's1_' + k;
+      let 고른 = 캐시[판단키];
+      if (!고른) {
+        try {
+          const 글 = String(h.글).toWellFormed();
+          const 공개 = 종류 === '광고' && !containsSensitiveOrPii(글);
+          const r = await 호출({ state: { text: 글, industry: 설정?.업종 ?? '', kind: 종류 },
+            questions: 질문, role: '공개마케팅분류', dataClass: 공개 ? 'public_non_pii' : 'user_or_sensitive', provider: 'snap' });
+          if (r?.ok === true && !r.skipped) {
+            const 점수 = Object.keys(질문).map((id) => r.answers?.[id]?.noul ?? r.answers?.[id]?.score);
+            if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (s < 0.30 || s >= 0.65))) {
+              const 채택 = 주제들.filter((t, i) => 점수[i] >= 0.65 && t.이름 !== '기타').map((t) => t.이름);
+              고른 = 캐시[판단키] = 채택.length ? 채택 : ['기타'];
+            }
+          }
+        } catch {
+          // System 1이 멈추거나 실패하면 기존 Opus 분류를 사용한다.
+        }
+      }
+      if (고른) { 표[h.키] = 고른; continue; }
+    }
+    남은.push({ ...h, 지문: k });
   }
   const 셈 = { 부름: 0 };
   const 낱말로 = [];

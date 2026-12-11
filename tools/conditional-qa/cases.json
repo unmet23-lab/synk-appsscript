@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 352,
+  "expectedCount": 360,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2818,6 +2818,70 @@
       "id": "S352",
       "file": "tests/예약사본_남겨둔사본.test.js",
       "name": "-e3 GA4 · GA6 — Plan.mp4 · PLAN.mp4 → Plan.mp4 · plan.mp4는 1:1 이름 바꿈이 아니므로 sparse 제외 무시 경로의 plan.mp4를 빼지 않고 거절한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S353",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "WAL: 외부 쓰기 핸들이 열려 있으면 재시도 뒤 무변형 종료 5 (읽기 핸들은 허용)",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S354",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "[GA22·GC27·GC28] WAL 반입은 원본의 상속 상태·명시 ACE를 그대로 승계하고, 신규 파일은 목적지 폴더 상속을 받는다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S355",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "[GA57] Windows 상속 DACL 재계산은 파일 ID가 기대와 같을 때만 손댄다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S356",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "[GB4 · GB5] 브리지 캐시 파일 변조는 해시 대조로 교체하고, 다른 SID의 명시 ACE가 남은 폴더는 단독 DACL 실패",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S357",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "[r3] 기본 설정 CLI: 단일 node 워커 · 검수는 반입되고, 셸 워커와 node 안 셸 자식은 원본을 못 바꾼다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S358",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "[A3 · GA8] 2회차 Red 사본의 .synk-tmp에는 저무결성 셸 자식이 쓸 수 있고, 사본의 코드 트리에는 못 쓴다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S359",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "[GA4] 브리지 DLL은 PowerShell 7에서 디스크 없이 메모리로 컴파일하고, 반사 구조가 BRIDGE_CS와 다르면 거부한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S360",
+      "file": "tests/워커기억_검수루프.test.mjs",
+      "name": "[r7 GA3 · GA7] 감시는 Windows에서 대소문자를 가리지 않는다 — GONE.MJS의 잠깐 출현도 gone.mjs 적중",
       "group": "Windows 전용",
       "route": "windows",
       "profile": "default"

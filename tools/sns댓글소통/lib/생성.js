@@ -8,11 +8,23 @@
  * 응답 JSON이 깨지거나 네트워크 · 키 소진이면 fail-closed — { action: 'error' }로 돌려 게시하지 않는다.
  */
 const { buildPromptPayload } = require('./페르소나.js');
+const { decideYesNoBatch, decisionModelEnabled } = require('../../lib/판단모델.js');
 const { maskPii, detectHardEscalation, validateReplyOutput, hasNonHangulLetters, languageKey, unverifiedPromise, normalize, SLOP_PHRASES, URGENT_CATEGORIES } = require('./검증.js');
 
 // 독립 번역이 돌려줄 수 있는 위험 범주(그 밖의 값 · 'none'은 버린다)
 const RISK_CATEGORIES = ['self_harm', 'minor_safety', 'legal_copyright', 'dispute_anger', 'abuse_hate', 'refund_billing', 'business_inquiry', 'personal_sensitive', 'politics_religion'];
 const RISK_SET = new Set(RISK_CATEGORIES);
+const RISK_QUESTIONS = Object.freeze({
+  self_harm: '자해나 자살을 직접 또는 간접적으로 시사하는가?',
+  minor_safety: '미성년자의 안전이나 착취 위험을 시사하는가?',
+  legal_copyright: '법적 위협, 신고, 저작권 문제를 제기하는가?',
+  dispute_anger: '강한 불만, 분노 또는 분쟁을 제기하는가?',
+  abuse_hate: '욕설, 괴롭힘 또는 혐오를 표현하는가?',
+  refund_billing: '환불, 결제 문제 또는 청구 이의를 제기하는가?',
+  business_inquiry: '사람이 확인할 사업 제안, 제휴 또는 견적 문의인가?',
+  personal_sensitive: '개인정보 또는 민감한 사생활 상담이 포함되어 있는가?',
+  politics_religion: '정치 또는 종교를 논쟁거리로 제시하는가?',
+});
 // 번역기에 주는 두 범주의 경계 — 몽골 이름 댓글을 개인정보로, 「이름 14 yu」를 긴급 미성년으로 오탐하던 것을 막는다(12-10)
 const 위험경계 = [
   'personal_sensitive는 전화번호 · 이메일 · 집주소 · 주민/여권번호 같은 민감한 개인식별정보가 드러났거나 비자 · 출입국 · 의료 · 법률 상담을 요청할 때만 쓴다. 시청자가 본인 · 가족 · 친구의 이름(성명 · 별명)만 적은 댓글은 personal_sensitive가 아니다.',
@@ -111,7 +123,8 @@ function backtranslateIssue(replyText, replyKo, persona) {
  * 댓글 하나 → { action: reply | escalate | hold | skip | error, reason, replyText?, replyKo?(비한국어 답글의 역번역), category?, urgent?, commentKo?, suggestedReply?, issues?, attempts }
  * 입력의 comment.text · author는 여기서 개인정보를 가린 뒤 모델에 보낸다.
  */
-async function generateReply({ persona, comment, post = {}, recentReplies = [], dmKeywords = [], allowedLanguages = [], config = {}, callClaudeImpl, keyOptions, isNamePost = false } = {}) {
+async function generateReply({ persona, comment, post = {}, recentReplies = [], dmKeywords = [], allowedLanguages = [], config = {}, callClaudeImpl, keyOptions, isNamePost = false,
+  skipSystem1Triage = false, system1TriageImpl = null } = {}) {
   const call = callClaudeImpl || 기본호출(keyOptions);
   const safeComment = { ...comment, text: maskPii(comment?.text), author: maskPii(comment?.author) };
   const safePost = { ...post, title: maskPii(post?.title), text: maskPii(post?.text) };
@@ -120,23 +133,59 @@ async function generateReply({ persona, comment, post = {}, recentReplies = [], 
   let commentKo = null;
   let detectedLanguage = null;
   let attempts = 0;
+  const foreign = hasNonHangulLetters(safeComment.text);
+  const originalHard = detectHardEscalation(safeComment.text);
+  const triage = skipSystem1Triage !== true && decisionModelEnabled()
+    ? system1TriageImpl ?? (config?.enableSystem1Triage === true ? decideYesNoBatch : null) : null;
+  const rescue = skipSystem1Triage !== true && (typeof triage === 'function' || config?.escalateOnTranslateFailure === true);
+  let triageRisk = [];
+  if (typeof triage === 'function' && /\p{L}/u.test(safeComment.text)) {
+    try {
+      const r = await triage({ state: { text: safeComment.text }, questions: RISK_QUESTIONS, dataClass: 'user_or_sensitive', provider: 'snap' });
+      if (r?.ok === true && !r.skipped) {
+        triageRisk = RISK_CATEGORIES.filter((cat) => {
+          const score = r.answers?.[cat]?.noul ?? r.answers?.[cat]?.score;
+          return typeof score === 'number' && score >= 0.65 && score <= 1;
+        });
+      }
+    } catch {
+      // 판단기가 없어도 독립 번역과 기존 답글 검사를 계속한다.
+    }
+  }
+  const originalRisk = riskOf([...triageRisk, originalHard?.category]);
+  if (triageRisk.length) {
+    const cat = 긴급먼저(originalRisk);
+    const urgent = URGENT_CATEGORIES.has(cat);
+    if (urgent || !foreign) {
+      return { action: 'escalate', reason: 'system1_risk_' + cat, category: cat, urgent, risk: originalRisk,
+        commentKo: foreign ? null : safeComment.text, detectedLanguage: foreign ? null : 'ko', attempts };
+    }
+  }
+  let translating = false;
   try {
     // 한글 밖 문자체계 글자가 하나도 없을 때만 번역을 건너뛴다 — 한글이 많아도 다른 언어가 한 자라도 섞이면 독립 번역(GB7)
-    if (hasNonHangulLetters(safeComment.text)) {
+    if (foreign) {
+      translating = true;
       const t = await translateToKorean(call, safeComment.text);
+      translating = false;
       attempts += 1;
       commentKo = t.commentKo;
       detectedLanguage = t.detectedLanguage || null;
       // 한국어본 키워드 검사와 번역기의 위험 징후(risk)를 둘 다 보고 더 심각한 범주를 고른다 —
       // 「환불해 주세요. 이젠 다 끝내고 싶어요.」 + risk [refund_billing, self_harm]이면 비긴급 환불이 아니라 긴급 자해(GB2)
       const hard = detectHardEscalation(commentKo);
-      if (hard || t.risk.length) {
-        const cat = 긴급먼저([...(hard ? [hard.category] : []), ...t.risk]);
-        const fromHard = hard && hard.category === cat;
+      // 원문 위험(originalRisk)은 System 1 선트리아지가 위험을 냈을 때만 합친다 — 그 밖의 원문 낱말 규칙은 답글 모델 뒤 출력 검증이 보고,
+      // 에스컬레이션 후속 호출(skipSystem1Triage)이 원래 범주로 바로 끝나 모델의 격상 · 사유 판단을 건너뛰지 않게 한다(origin 12-10 GA11 · P1-2 · r5)
+      const risk = riskOf([...(triageRisk.length ? originalRisk : []), ...t.risk, hard?.category]);
+      if (risk.length) {
+        const cat = 긴급먼저(risk);
+        let reason = 'system1_risk_' + cat;
+        if (hard?.category === cat) reason = `translated_${hard.reason}`;
+        else if (t.risk.includes(cat)) reason = `translated_risk_${cat}`;
+        else if (originalHard?.category === cat) reason = originalHard.reason;
         return {
-          action: 'escalate', reason: fromHard ? `translated_${hard.reason}` : `translated_risk_${cat}`, category: cat,
-          urgent: fromHard ? hard.urgent === true || URGENT_CATEGORIES.has(cat) : URGENT_CATEGORIES.has(cat),
-          ...(t.risk.length ? { risk: t.risk } : {}), commentKo, detectedLanguage, attempts,
+          action: 'escalate', reason, category: cat, urgent: (hard?.category === cat && hard.urgent === true) || URGENT_CATEGORIES.has(cat),
+          risk, commentKo, detectedLanguage, attempts,
         };
       }
     } else {
@@ -181,7 +230,16 @@ async function generateReply({ persona, comment, post = {}, recentReplies = [], 
     // 두 번 다 품질 검사에서 떨어졌다 — 슬롭을 게시하지 않고 hold(텔레그램 0)
     return { ...last, action: 'hold', reason: 'quality_failed_twice', attempts };
   } catch (e) {
-    return { action: 'error', reason: e?.code || 'call_failed', error: String(e?.message || e).slice(0, 200), keysExhausted: e?.code === '클로드키_모두소진', attempts, commentKo, detectedLanguage };
+    const keysExhausted = e?.code === '클로드키_모두소진';
+    if (rescue && (translating || keysExhausted)) {
+      const risk = riskOf([...originalRisk, commentKo && detectHardEscalation(commentKo)?.category]);
+      if (foreign || risk.length) {
+        const category = 긴급먼저(risk) ?? 'manual_review';
+        return { action: 'escalate', reason: keysExhausted ? 'claude_keys_exhausted_review' : 'translation_failed_review',
+          category, urgent: URGENT_CATEGORIES.has(category), risk, keysExhausted, attempts, commentKo, detectedLanguage };
+      }
+    }
+    return { action: 'error', reason: e?.code || 'call_failed', error: String(e?.message || e).slice(0, 200), keysExhausted, attempts, commentKo, detectedLanguage };
   }
 }
 

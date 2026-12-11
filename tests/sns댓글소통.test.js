@@ -1404,6 +1404,74 @@ test('통합 회귀 GC8 · GC9: 초안 저장 일시 실패는 failed로 다시 
   assert.equal(r2.report.items.find((x) => x.key === 'instagram:ig-yuho:c1').action, 'sent', '키가 풀리면 정상 처리');
 });
 
+test('키 소진 회차: System 1 선트리아지를 켜면 고위험 새 댓글은 미루지 않고 바로 사람에게 올린다(Claude 추가 호출 0)', async (t) => {
+  const d = 임시(t);
+  const 위험글 = '이 영상 제가 만든 거랑 똑같네요';
+  const 서버 = 목서버({ rows: [댓글행(1), 댓글행(2, { text: 위험글, remoteCreatedAt: 시간전(0.5) })], channels: [유호채널] });
+  let claude = 0;
+  const 소진 = async () => { claude += 1; throw Object.assign(new Error('소진'), { code: '클로드키_모두소진' }); };
+  const triaged = [];
+  const 알림 = [];
+  const { report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: 서버.client(), notifyImpl: async (text, o) => { 알림.push({ text: String(text), silent: o?.silent }); return { ok: true }; }, callClaudeImpl: 소진, now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    env: { NODE_TEST_CONTEXT: 'child-v8' }, sleepImpl: async () => {},
+    system1TriageImpl: async ({ state }) => { triaged.push(state.text); return { ok: true, answers: state.text === 위험글 ? { legal_copyright: { noul: 0.9 } } : {} }; },
+  });
+  assert.equal(claude, 1, '소진 뒤에는 Claude를 다시 부르지 않는다');
+  assert.equal(triaged.length, 2);
+  assert.equal(report.items.find((x) => x.key === 'instagram:ig-yuho:c1')?.reason, 'keys_exhausted');
+  const 구제 = report.items.find((x) => x.key === 'instagram:ig-yuho:c2');
+  assert.deepEqual([구제?.action, 구제?.reason], ['escalate', 'system1_risk_legal_copyright']);
+  const st = 원장(d);
+  assert.equal(st.items['instagram:ig-yuho:c1'], undefined);
+  assert.deepEqual([st.items['instagram:ig-yuho:c2'].status, st.items['instagram:ig-yuho:c2'].category], ['escalated', 'legal_copyright']);
+  // 실제 사람 확인 카드가 나갔는가 — 원장(card_sent)과 알림 호출(댓글 본문이 든 카드) 양쪽으로 본다(GA18)
+  assert.equal(st.items['instagram:ig-yuho:c2'].cardState, 'card_sent');
+  assert.ok(st.items['instagram:ig-yuho:c2'].cardSentAt);
+  const 카드 = 알림.filter((n) => /\[SNS 댓글 사람 확인\]/.test(n.text));
+  assert.equal(카드.length, 1, '위험 댓글 카드는 한 장');
+  assert.match(카드[0].text, /제가 만든 거랑 똑같네요/);
+  assert.equal(카드[0].silent, false, '저작권 위험은 긴급 카드(소리 켬)');
+});
+
+test('GC21 키 소진 회차: 72시간 지난 고위험 댓글도 미루지 않고 선트리아지로 사람에게 올린다', async (t) => {
+  const d = 임시(t);
+  const 위험글 = '이 영상 제가 만든 거랑 똑같네요';
+  const 서버 = 목서버({ rows: [댓글행(1, { remoteCreatedAt: 시간전(80) }), 댓글행(2, { text: 위험글, remoteCreatedAt: 시간전(90) })], channels: [유호채널] });
+  const 소진 = async () => { throw Object.assign(new Error('소진'), { code: '클로드키_모두소진' }); };
+  const { report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: 서버.client(), notifyImpl: async () => ({ ok: true }), callClaudeImpl: 소진, now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    env: { NODE_TEST_CONTEXT: 'child-v8' }, sleepImpl: async () => {},
+    system1TriageImpl: async ({ state }) => ({ ok: true, answers: state.text === 위험글 ? { legal_copyright: { noul: 0.9 } } : {} }),
+  });
+  assert.equal(report.items.find((x) => x.key === 'instagram:ig-yuho:c1')?.reason, 'keys_exhausted', '먼저 처리한 묵은 댓글에서 키가 소진된다');
+  const 구제 = report.items.find((x) => x.key === 'instagram:ig-yuho:c2');
+  assert.deepEqual([구제?.action, 구제?.reason], ['escalate', 'system1_risk_legal_copyright']);
+});
+
+test('GA18 키 소진: 생성이 { action: escalate, keysExhausted: true }를 돌려줘도 소진을 먼저 반영해 에스컬레이션 안에서 Claude를 다시 부르지 않고 카드를 보낸다', async (t) => {
+  const d = 임시(t);
+  const 외국글 = 'Nice video, where was this filmed?';
+  const 서버 = 목서버({ rows: [댓글행(1, { text: 외국글, remoteCreatedAt: 시간전(0.5) })], channels: [유호채널] });
+  let claude = 0;
+  const 소진 = async () => { claude += 1; throw Object.assign(new Error('소진'), { code: '클로드키_모두소진' }); };
+  const 알림 = [];
+  const { report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client: 서버.client(), notifyImpl: async (text, o) => { 알림.push({ text: String(text), silent: o?.silent }); return { ok: true }; }, callClaudeImpl: 소진, now: NOW, personasDoc: doc, dmIndex: 빈DM,
+    env: { NODE_TEST_CONTEXT: 'child-v8' }, sleepImpl: async () => {},
+    system1TriageImpl: async () => ({ ok: true, answers: {} }),
+  });
+  assert.equal(claude, 1, '소진 escalate 뒤 에스컬레이션이 번역 · 추천 답장을 받으려고 Claude를 다시 부르지 않는다');
+  const it = report.items.find((x) => x.key === 'instagram:ig-yuho:c1');
+  assert.deepEqual([it?.action, it?.reason], ['escalate', 'claude_keys_exhausted_review']);
+  const st = 원장(d);
+  assert.deepEqual([st.items['instagram:ig-yuho:c1'].status, st.items['instagram:ig-yuho:c1'].cardState], ['escalated', 'card_sent']);
+  const 카드 = 알림.filter((n) => /\[SNS 댓글 사람 확인\]/.test(n.text));
+  assert.equal(카드.length, 1);
+  assert.match(카드[0].text, /where was this filmed/);
+  assert.equal(알림.filter((n) => /소진/.test(n.text)).length, 1, '키 소진 운영 알림도 한 번 나간다');
+});
+
 // ───────── 3차 막판 교차 검수(GA1 ~ GA20) 회귀 ─────────
 
 test('3차 회귀 GA1 · GA10: 날짜는 실제 연 · 월 · 일만 보호하고, 공백으로 이어진 전화번호 둘도 각각 가리며 20자리 숫자 ID는 남긴다', () => {
@@ -4582,6 +4650,240 @@ test('병합 회귀 — 거절 · 마감 캡션은 5개국 이름 답글에도 �
   const 명시 = { ...행, post: { ...마감, id: 'p-open-us', nameRequestPost: true } };
   assert.equal(실행.이름게시물인가(명시, [명시], new Map()), true, 'GB9: 명시 이름 게시물 표시는 거절 문구보다 먼저');
   assert.equal(실행.이름답글시도({ persona: us, row: 명시, 이름게시물: true, config: doc.defaults })?.action, 'reply');
+});
+
+test('[B3 GA1 ~ GA6 · A1] 이해도검문', async () => {
+  const 검문 = await import('../tools/이해도검문.mjs');
+  const 명령 = (cmd, expect = 'exit 0') => ({ verificationCommands: [{ cmd, expect }] });
+  const 좋음 = (o) => ({ targetFiles: ['tools/수요스캔/카본조사.js'], ...명령('node --test tests/sns댓글소통.test.js'), summary: '카본조사.js의 만료판정으로 좀비 대화를 마감한다', ...o });
+  const 코드 = async (o) => (await 검문.preflight(좋음(o))).code;
+  const 뒤 = (글) => 검문.specFromMarkdown(`\`\`\`json\n${JSON.stringify(좋음())}\n\`\`\`\n\`\`\`json\n${글}\n\`\`\`\n`);
+  for (const o of [뒤('{ // 주석\n}'), 뒤('{"newFiles":3}'), { summary: '카본조사.js 읽기/쓰기와 tools/수요스캔을 다듬는다' }]) assert.equal(await 코드(o), null);
+  for (const o of [뒤('["docs/오리진/본질.md"]'), { summary: '카본조사.js와 `docs/오리진/새 지침.md`를 고친다' }]) assert.equal(await 코드(o), 'APPROVAL_REQUIRED');
+  for (const o of [명령('pytest --version'), { rawText: 'x', rawBodyText: 'Lyria로 만든다' }]) assert.notEqual(await 코드(o), null);
+  const 지문 = (o) => 검문.specSha256(좋음(o));
+  for (const [x, y] of [[명령('a', 'b\nc'), 명령('a\nb', 'c')], [{ rawText: 'x', rawBodyText: 'y' }, { rawText: 'z', rawBodyText: 'y' }]]) assert.notEqual(지문(x), 지문(y));
+  assert.ok(!검문.symbolDefined('exports.a === 1', 'a'));
+});
+
+test('[B3 GA8 ~ GA12] 장부 · 완료 표시', async (t) => {
+  const 카 = require('../tools/수요스캔/카본조사.js');
+  const l0 = await import('../tools/단순편성실행.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-b3-'));
+  t.after(() => { 카.설정쓰기(null); fs.rmSync(d, { recursive: true, force: true }); });
+  카.설정쓰기({ 뿌리: () => d });
+  const 키 = { 날짜: '2026-12-10', 회차: '08' };
+  const 표 = 카.보낸목록읽기([{ 상태: '보냄', 계정: 'g', 대화: 'u', 때: '2026-12-10T00:00:00Z' }, { 읽기시도: 2, 때: '2026-12-10T05:00:00Z' }].map((x) => JSON.stringify({ ...키, ...x })).join('\n'));
+  assert.deepEqual([5, 7].map((h) => 카.도는대화수(표, 'g', Date.UTC(2026, 11, 10, h))), [1, 0]);
+  카.목록더하기({ ...키, 상태: '받음' });
+  assert.equal(카.목록더하기({ ...키, 상태: '불완전' }), false);
+  const 밤 = Date.parse('2026-12-10T23:59:00+09:00');
+  const 돌림 = (ms, ...a) => l0.run(['--작업', 'synk-daily-publish', '--저장소', d, ...a], { nowMs: ms, log: () => {} });
+  const 끝 = ['--완료표시', '--실행토큰', 돌림(밤).result.실행토큰];
+  assert.equal(돌림(밤 + 120_000, ...끝).result.날짜, '2026-12-10');
+});
+
+test('[B3 r3 A1 · GA1 ~ GA3 · GA5 · GA6 · GA8 ~ GA10] 이해도검문 — 예약 칸 · 값 옵션 · || 갈래 · 로컬 실행기 · 금지 목록', async (t) => {
+  const 검문 = await import('../tools/이해도검문.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-b3r3-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(d, 'tests'));
+  fs.writeFileSync(path.join(d, 'tests', 'a.test.js'), '');
+  fs.writeFileSync(path.join(d, 'a.js'), 'export const x = 1;\n');
+  const 스펙 = (cmd, o = {}) => ({ targetFiles: ['a.js'], verificationCommands: [{ cmd, expect: 'exit 0' }], summary: 'a.js의 동작을 시험으로 확인한다', ...o });
+  const 통과 = async (s) => (await 검문.preflight(s, { repo: d, isSanctuaryPath: (p) => p.startsWith('docs/오리진/') })).pass;
+  const 스크립트 = async (test) => { fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ scripts: { test } })); return 통과(스펙('npm test')); };
+  // A1 · GA5 — npx 없는 로컬 실행기와 pytest -v는 시험이다
+  for (const s of ['jest', 'vitest run', 'pytest -v', 'cross-env CI=1 mocha', 'node --version && jest']) assert.equal(await 스크립트(s), true, s);
+  // GA3 · GA10 — 시험 없이 성공하는 || 갈래는 실적이 아니다. 버전만 찍는 node -v도 아니다
+  for (const s of ['node --version || node --test', 'node -v', 'jest --help']) assert.equal(await 스크립트(s), false, s);
+  assert.equal(await 스크립트('node --test || node --test tests/a.test.js'), true);
+  // GA2 · GA9 — 값을 받는 옵션 뒤의 --test는 시험, 인라인 평가 뒤는 아니다
+  assert.equal(await 통과(스펙('node -r assert --test')), true);
+  assert.equal(await 통과(스펙('node --import tsx --test')), true);
+  assert.equal(await 통과(스펙('node -e 1 --test')), false);
+  // GA6 — 금지 목록에만 적은 성역 경로는 변경 대상이 아니지만 지문에는 남는다
+  const 금지 = 스펙('node --test tests/a.test.js', { forbiddenPatterns: ['docs/오리진/본질.md'] });
+  assert.equal(await 통과(금지), true);
+  assert.notEqual(검문.specSha256(금지), 검문.specSha256(스펙('node --test tests/a.test.js')));
+  // GA1 · GA8 — 펜스 json의 rawText · rawBodyText 주입은 예약 칸으로 거절
+  for (const k of ['rawText', 'rawBodyText']) {
+    const md = '```json\n' + JSON.stringify({ ...스펙('node --test tests/a.test.js'), [k]: 'docs/오리진/본질.md를 수정한다' }) + '\n```\n';
+    const r = await 검문.preflight(검문.specFromMarkdown(md, { repo: d }), { repo: d, isSanctuaryPath: () => false });
+    assert.deepEqual([r.pass, r.code], [false, 'INVALID_SPEC_JSON'], k);
+  }
+});
+
+test('[B3 r3 GA4 · GA11 · GA7] 완료 재시도 날짜 결속 · Gemini오류 뒤 받음', async (t) => {
+  const 카 = require('../tools/수요스캔/카본조사.js');
+  const l0 = await import('../tools/단순편성실행.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-b3r3-'));
+  t.after(() => { 카.설정쓰기(null); fs.rmSync(d, { recursive: true, force: true }); });
+  // GA4 · GA11 — 23:59 시작 · 00:01 완료 뒤 12시간 넘어 토큰 · 날짜 없이 다시 완료해도 어제에 묶는다
+  const 밤 = Date.parse('2026-12-10T23:59:00+09:00');
+  const 돌림 = (ms, ...a) => l0.run(['--작업', 'synk-daily-publish', '--저장소', d, ...a], { nowMs: ms, log: () => {} });
+  assert.equal(돌림(밤).code, 4);
+  assert.equal(돌림(밤 + 120_000, '--완료표시').result.날짜, '2026-12-10');
+  const 낮 = Date.parse('2026-12-11T12:00:00+09:00');
+  const 재시도 = 돌림(낮, '--완료표시');
+  assert.deepEqual([재시도.code, 재시도.result.날짜], [0, '2026-12-10']);
+  assert.equal(fs.existsSync(l0.doneMarkerPath(d, 'synk-daily-publish', '2026-12-11')), false, '오늘 게시를 미리 끝내지 않는다');
+  assert.equal(돌림(낮).code, 4, '오늘 게시는 아직이다');
+  assert.equal(돌림(낮 + 60_000, '--완료표시').result.날짜, '2026-12-11', '오늘 시작했으면 오늘에 묶는다');
+  // 시작 기록이 있는데 맞는 대상이 없으면 가짜 완료 표시를 만들지 않는다
+  const 고아 = 돌림(Date.parse('2026-12-12T09:00:00+09:00'), '--완료표시', '--인계해시', 'a'.repeat(64));
+  assert.deepEqual([고아.code, 고아.result.거절], [2, 'NO_ACTIVE_EXECUTION_TO_COMPLETE']);
+  assert.equal(fs.existsSync(l0.doneMarkerPath(d, 'synk-daily-publish', '2026-12-12')), false);
+  // GA7 — 같은 발송의 Gemini오류 뒤 정상 수신은 받음으로 끝나고, 받음은 다시 덮이지 않는다
+  카.설정쓰기({ 뿌리: () => d });
+  const 키 = { 날짜: '2026-12-10', 회차: '14' };
+  assert.equal(카.목록더하기({ ...키, 상태: '보냄', 계정: 'g', 대화: 'u', 보낸때: '2026-12-10T05:00:00Z' }), true);
+  assert.equal(카.목록더하기({ ...키, 상태: 'Gemini오류' }), true);
+  assert.equal(카.목록더하기({ ...키, 상태: '받음', 대화: 'other' }), false, '다른 대화의 받음은 아니다');
+  assert.equal(카.목록더하기({ ...키, 상태: '받음', 대화: 'u' }), true);
+  assert.equal(카.목록더하기({ ...키, 상태: 'Gemini오류' }), false);
+});
+
+test('[B3 r4 GA1 ~ GA13 · CA1 · CA2] 이해도검문 셸 결합 · 비실행 플래그 · 값 옵션 · 완료 재시도 고정 · 대화 없는 받음', async (t) => {
+  const 검문 = await import('../tools/이해도검문.mjs');
+  const l0 = await import('../tools/단순편성실행.mjs');
+  const 카 = require('../tools/수요스캔/카본조사.js');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-b3r4-'));
+  t.after(() => { 카.설정쓰기(null); fs.rmSync(d, { recursive: true, force: true }); });
+  fs.mkdirSync(path.join(d, 'tests'));
+  fs.writeFileSync(path.join(d, 'tests', 'a.test.js'), '');
+  fs.writeFileSync(path.join(d, 'a.js'), 'export const x = 1;\n');
+  const 스펙 = (cmd) => ({ targetFiles: ['a.js'], verificationCommands: [{ cmd, expect: 'exit 0' }], summary: 'a.js의 동작을 시험으로 확인한다' });
+  const 통과 = async (s) => (await 검문.preflight(s, { repo: d, isSanctuaryPath: () => false })).pass;
+  const 스크립트 = async (test) => { fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ scripts: { test } })); return 통과(스펙('npm test')); };
+  // GA1 · GA8
+  assert.equal(await 스크립트('node -e "process.exit(1)" && node --test && echo ok || node --version'), false);
+  assert.equal(await 스크립트('node --test || exit 1'), true);
+  assert.equal(await 스크립트('node --test; echo ok'), false);
+  // GA2 · GA12 · CA1 · CA2
+  for (const s of ['pytest -V', 'mocha -V', 'jest -v', 'vitest -v', 'playwright test --list']) assert.equal(await 스크립트(s), false, s);
+  assert.equal(await 스크립트('pytest -v'), true);
+  // GA3 · GA7 · GA11
+  assert.equal(await 통과(스펙('node --test-reporter spec --test')), true);
+  assert.equal(await 통과(스펙('node --test --test-reporter spec')), true);
+  // GA4 · GA9 · GA13 — 어제 오전 실행이 열려 있어도 재시도는 밤 실행에만 묶인다
+  const 돌림 = (ms, ...a) => l0.run(['--작업', 'synk-daily-publish', '--저장소', d, ...a], { nowMs: ms, log: () => {} });
+  const 밤 = Date.parse('2026-12-10T23:59:00+09:00');
+  돌림(Date.parse('2026-12-10T09:00:00+09:00')); 돌림(밤);
+  for (const ms of [밤 + 120_000, 밤 + 300_000]) assert.equal(돌림(ms, '--완료표시').result.날짜, '2026-12-10');
+  assert.equal(fs.existsSync(l0.doneMarkerPath(d, 'synk-daily-publish', '2026-12-11')), false);
+  // GA5 — 시작 기록 없는 작업의 다음 날 재시도는 오늘 것을 미리 찍지 않는다
+  const 무 = (ms, ...a) => l0.run(['--작업', 'synk-daily-threads', '--저장소', d, ...a], { nowMs: ms, log: () => {} });
+  assert.equal(무(Date.parse('2026-12-10T15:00:00+09:00'), '--완료표시').result.날짜, '2026-12-10');
+  assert.equal(무(Date.parse('2026-12-11T09:00:00+09:00'), '--완료표시').code, 2);
+  assert.equal(fs.existsSync(l0.doneMarkerPath(d, 'synk-daily-threads', '2026-12-11')), false);
+  // GA6 · GA10 — 재발송(대화 없음)의 Gemini오류를 대화 없는 늦은 받음이 끝내지 않는다
+  카.설정쓰기({ 뿌리: () => d });
+  const 키 = { 날짜: '2026-12-10', 회차: '14' };
+  카.목록더하기({ ...키, 상태: '보냄', 계정: 'g', 대화: 'u1', 보낸때: '2026-12-10T05:00:00Z' });
+  카.목록더하기({ ...키, 상태: 'Gemini오류' });
+  assert.equal(카.목록더하기({ ...키, 상태: '보냄', 계정: 'g', 대화: null, 보낸때: '2026-12-10T06:00:00Z' }), true);
+  assert.equal(카.목록더하기({ ...키, 상태: 'Gemini오류' }), true);
+  assert.equal(카.목록더하기({ ...키, 상태: '받음' }), false);
+  assert.equal(카.목록더하기({ ...키, 상태: '받음', 대화: 'u1' }), false);
+});
+
+test('[B3 r5 GA1 ~ GA15] 이해도검문 따옴표 플래그 · 실행 파일 뒤 인자 · 전달 인자 · 8비트 종료 · 인자 없는 exit · 끝 세미콜론 · 발송 세대 결속', async (t) => {
+  const 검문 = await import('../tools/이해도검문.mjs');
+  const 카 = require('../tools/수요스캔/카본조사.js');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-b3r5-'));
+  t.after(() => { 카.설정쓰기(null); fs.rmSync(d, { recursive: true, force: true }); });
+  fs.mkdirSync(path.join(d, 'tests'));
+  fs.writeFileSync(path.join(d, 'tests', 'a.test.js'), '');
+  fs.writeFileSync(path.join(d, 'tests', 'check.js'), '');
+  fs.writeFileSync(path.join(d, 'a.js'), 'export const x = 1;\n');
+  const 스펙 = (cmd) => ({ targetFiles: ['a.js'], verificationCommands: [{ cmd, expect: 'exit 0' }], summary: 'a.js의 동작을 시험으로 확인한다' });
+  const 통과 = async (cmd, scripts) => {
+    if (scripts) fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ scripts }));
+    return (await 검문.preflight(스펙(cmd), { repo: d, isSanctuaryPath: () => false })).pass;
+  };
+  const 스크립트 = (test, 더 = {}) => 통과('npm test', { test, ...더 });
+  // GA2 · GA13 · GA14 — 따옴표로 감싼 비실행 플래그도 실행기에는 같은 인자다
+  for (const s of ['pytest "-V"', "jest '-v'", 'jest "-v"', "vitest '-v'", 'npx jest "-v"', 'python -m pytest "-V"', 'node "-v"', 'node "--version"', 'node --test "--help"', 'playwright test "--list"']) assert.equal(await 스크립트(s), false, s);
+  for (const s of ['pytest "-v"', 'python -m pytest -v', 'node --test -- --help']) assert.equal(await 스크립트(s), true, s);
+  // GA7 — 실행 파일 뒤의 -v는 그 파일의 인자다(앞이면 런타임 버전)
+  assert.equal(await 스크립트('node tests/check.js -v'), true);
+  assert.equal(await 통과('node tests/check.js -v'), true);
+  assert.equal(await 통과('node "-v"'), false);
+  // GA3 · GA9 · GA15 — 안쪽 스크립트로 전달한 인자도 본문 끝에 붙여 본다
+  for (const [sc, 기대] of [
+    [{ test: 'npm run suite -- --list', suite: 'playwright test' }, false],
+    [{ test: 'pnpm run suite --list', suite: 'playwright test' }, false],
+    [{ test: 'yarn run suite -V', suite: 'jest' }, false],
+    [{ test: 'yarn suite --list', suite: 'playwright test' }, false],
+    [{ test: 'npm run suite -- -v', suite: 'jest' }, false],
+    [{ test: 'npm run suite', suite: 'playwright test' }, true],
+    [{ test: 'yarn suite', suite: 'playwright test' }, true],
+    [{ test: 'npm run suite -- -v', suite: 'pytest' }, true],
+    [{ test: 'npm run suite -- tests/a.test.js', suite: 'node --test' }, true],
+  ]) assert.equal(await 통과('npm test', sc), 기대, JSON.stringify(sc));
+  assert.equal(await 통과('npm run suite -- --list', { suite: 'playwright test' }), false);
+  assert.equal(await 통과('npm run suite', { suite: 'playwright test' }), true);
+  // GA4 · GA8 · GA11 — 종료 상태는 code & 0xff. 256의 배수는 성공이고, 인라인 코드는 실패로 단정하지 않는다
+  for (const s of ['node -e "process.exit(256)" || node --test', 'exit 256 || node --test', 'node -e "process.exit(1)" || node --test', 'node --test || exit 256', 'node --test || exit 512']) assert.equal(await 스크립트(s), false, s);
+  for (const s of ['false || node --test', 'node --test || exit 2', 'node --test || exit 1']) assert.equal(await 스크립트(s), true, s);
+  // GA5 — 인자 없는 exit는 직전 상태를 보존한다
+  for (const s of ['node --test || exit', 'node --test; exit', 'node --test && exit']) assert.equal(await 스크립트(s), true, s);
+  assert.equal(await 스크립트('echo hi; exit'), false);
+  // GA6 — 끝의 ; 하나는 유효, 빈 명령은 여전히 문법 오류
+  assert.equal(await 스크립트('node --test;'), true);
+  for (const s of ['node --test; ;', '; node --test', 'node --test &&', 'node --test ||']) assert.equal(await 스크립트(s), false, s);
+
+  // GA1 · GA10 · GA12 — 발송 세대(보낸때)와 대화를 함께 결속한다
+  카.설정쓰기({ 뿌리: () => d });
+  const 회 = (회차) => ({ 날짜: '2026-12-10', 회차 });
+  const 상태 = (k) => (카.보낸목록읽기(fs.readFileSync(path.join(d, '카본조사_보낸목록.jsonl'), 'utf8')).get(`${k.날짜}|${k.회차}`) || {}).상태;
+  // ① 같은 대화를 쓴 두 발송 — 앞 발송의 늦은 받음은 두 번째 발송의 Gemini오류를 끝내지 못한다
+  const A = 회('20');
+  카.목록더하기({ ...A, 상태: '보냄', 계정: 'g', 대화: 'u', 보낸때: '2026-12-10T05:00:00Z' });
+  카.목록더하기({ ...A, 상태: 'Gemini오류', 대화: 'u', 읽은보낸때: '2026-12-10T05:00:00Z' });
+  assert.equal(카.목록더하기({ ...A, 상태: '보냄', 계정: 'g', 대화: 'u', 보낸때: '2026-12-10T06:00:00Z' }), true);
+  assert.equal(카.목록더하기({ ...A, 상태: 'Gemini오류', 대화: 'u', 읽은보낸때: '2026-12-10T06:00:00Z' }), true);
+  assert.equal(카.목록더하기({ ...A, 상태: '받음', 대화: 'u', 읽은보낸때: '2026-12-10T05:00:00Z' }), false, '앞 세대의 늦은 받음');
+  assert.equal(카.목록더하기({ ...A, 상태: '받음', 대화: 'u' }), false, '세대를 밝히지 않은 받음은 앞 세대 것일 수 있다');
+  assert.equal(카.목록더하기({ ...A, 상태: '받음', 대화: 'u', 읽은보낸때: '2026-12-10T06:00:00Z' }), true, '이번 세대의 받음');
+  assert.equal(카.목록더하기({ ...A, 상태: 'Gemini오류', 대화: 'u', 읽은보낸때: '2026-12-10T06:00:00Z' }), false);
+  // ② 대화 값이 없는 단일 발송 — 그 발송의 정상 수신은 Gemini오류를 해제한다(세대를 밝혀도, 생략해도)
+  for (const [회차, 줄] of [['21', { 읽은보낸때: '2026-12-10T05:00:00Z' }], ['22', {}]]) {
+    const B = 회(회차);
+    카.목록더하기({ ...B, 상태: '보냄', 계정: 'g', 대화: null, 보낸때: '2026-12-10T05:00:00Z' });
+    카.목록더하기({ ...B, 상태: 'Gemini오류' });
+    assert.equal(카.목록더하기({ ...B, 상태: '받음', 대화: null, ...줄 }), true, 회차);
+    assert.equal(상태(B), '받음');
+  }
+  // ③ 재발송 뒤 대화도 세대도 없는 받음은 거절, 세대를 정확히 밝히면 허용
+  const C = 회('23');
+  카.목록더하기({ ...C, 상태: '보냄', 계정: 'g', 대화: null, 보낸때: '2026-12-10T05:00:00Z' });
+  카.목록더하기({ ...C, 상태: 'Gemini오류' });
+  카.목록더하기({ ...C, 상태: '보냄', 계정: 'g', 대화: null, 보낸때: '2026-12-10T06:00:00Z' });
+  카.목록더하기({ ...C, 상태: 'Gemini오류' });
+  assert.equal(카.목록더하기({ ...C, 상태: '받음' }), false);
+  assert.equal(카.목록더하기({ ...C, 상태: '받음', 읽은보낸때: '2026-12-10T05:00:00Z' }), false);
+  assert.equal(카.목록더하기({ ...C, 상태: '받음', 읽은보낸때: '2026-12-10T06:00:00Z' }), true);
+  // ④ 서로 다른 대화의 재발송 — 이번 대화의 받음은 세대를 생략해도 허용, 앞 대화의 받음은 거절
+  const D = 회('24');
+  카.목록더하기({ ...D, 상태: '보냄', 계정: 'g', 대화: 'u1', 보낸때: '2026-12-10T05:00:00Z' });
+  카.목록더하기({ ...D, 상태: 'Gemini오류' });
+  카.목록더하기({ ...D, 상태: '보냄', 계정: 'g', 대화: 'u2', 보낸때: '2026-12-10T06:00:00Z' });
+  카.목록더하기({ ...D, 상태: 'Gemini오류' });
+  assert.equal(카.목록더하기({ ...D, 상태: '받음', 대화: 'u1' }), false);
+  assert.equal(카.목록더하기({ ...D, 상태: '받음', 대화: 'u2' }), true);
+  // ⑤ 읽기 중 재발송되면 앞 세대 읽기의 상태 쓰기(버림 · 오류)도 새 발송을 덮지 않는다
+  const E = 회('25');
+  카.목록더하기({ ...E, 상태: '보냄', 계정: 'g', 대화: 'u', 보낸때: '2026-12-10T05:00:00Z' });
+  카.목록더하기({ ...E, 상태: 'Gemini오류' });
+  카.목록더하기({ ...E, 상태: '보냄', 계정: 'g', 대화: 'u', 보낸때: '2026-12-10T06:00:00Z' });
+  assert.equal(카.목록더하기({ ...E, 상태: '버림', 대화: 'u', 읽은보낸때: '2026-12-10T05:00:00Z' }), false);
+  assert.equal(상태(E), '보냄');
+  // 한건읽기가 장부 거절 때 받음을 돌려주지 않는지(원문 계약)
+  const 원문 = fs.readFileSync(path.join(__dirname, '..', 'tools', '수요스캔', '카본조사.js'), 'utf8');
+  assert.match(원문, /if \(!적음\) return \{ \.\.\.거절됨\(\), 파일 \};/);
+  assert.match(원문, /장부 반영 거절\(다른 회차 선행 종결 또는 재발송\)/);
 });
 
 // ───────── 12-10 최종 핵심 검수(GA7~GA17) ─────────

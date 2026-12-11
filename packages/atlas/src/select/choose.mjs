@@ -356,6 +356,50 @@ function breathe(rows, ctx) {
   });
 }
 
+function exploreTop(rows, ctx, seed, exploreRand) {
+  const top = rows[0];
+  if (!top) return;
+  const eligible = rows.filter(row => row.tier >= 1 && row.tier <= 4 && !row.none);
+  if (eligible[0] !== top || top.breather || eligible.length <= 1) {
+    top.cortexTrace = { isExploration: false, propensityScore: 1, candidateActions: [] };
+    return;
+  }
+
+  const pool = eligible.slice(0, 4);
+  const uniform = 0.2 / pool.length;
+  const candidateActions = pool.map((row, index) => ({
+    itemKey: row.item.itemKey,
+    tier: row.tier,
+    propensity: Number((index === 0 ? 0.8 + uniform : uniform).toFixed(6)),
+  }));
+  const random =
+    typeof exploreRand === 'function'
+      ? exploreRand()
+      : hash(`cortex-explore|${seed}|${ctx.learner.shown.length}|${ctx.now}`);
+  if (!Number.isFinite(random) || random < 0 || random >= 1)
+    throw new RangeError('INVALID_EXPLORATION_RANDOM');
+  let picked = 0;
+  // Compare in integer-percent units to keep exact decimal boundaries such as 0.95.
+  for (let i = 1; i < pool.length; i++) {
+    if (random >= (80 * pool.length + 20 * i) / (100 * pool.length)) picked = i;
+  }
+  if (picked > 0) {
+    const index = rows.indexOf(pool[picked]);
+    if (top.idle) top.why = idleReason(ctx.backlog);
+    delete top.idle;
+    delete top.none;
+    delete top.capped;
+    delete top.backlog;
+    rows.unshift(...rows.splice(index, 1));
+    markTop(rows, ctx);
+  }
+  rows[0].cortexTrace = {
+    isExploration: picked > 0,
+    propensityScore: candidateActions[picked].propensity,
+    candidateActions,
+  };
+}
+
 // 하루 복습 상한에 걸려 미룬 것이 있다 — 고르기의 맨 앞 줄(top.capped)과 plan() 머리(dayCapped)가 이 한 셈을 쓴다(단계4 §20-14).
 const heldBack = ctx => ctx.capped && ctx.backlog > 0;
 
@@ -370,7 +414,13 @@ export function choose(
   learner,
   memory,
   now,
-  { params = PARAMS, seed = 'seed', formats = null } = {},
+  {
+    params = PARAMS,
+    seed = 'seed',
+    formats = null,
+    exploreSupport = false,
+    exploreRand = null,
+  } = {},
 ) {
   if (!learner.session) startSession(learner, now, params);
   const ctx = { ...contextOf(learner, memory, now, params), prefs: formatPrefs(formats) };
@@ -379,5 +429,10 @@ export function choose(
   interleave(rows, ctx);
   markTop(rows, ctx);
   breathe(rows, ctx);
+  if (exploreSupport === true) exploreTop(rows, ctx, seed, exploreRand);
   return rows;
+}
+
+export function chooseWithPropensity(candidates, learner, memory, now, opts = {}) {
+  return choose(candidates, learner, memory, now, { ...opts, exploreSupport: true });
 }
