@@ -861,6 +861,7 @@ div.news details summary::after{margin-left:auto}
 .say.stage .stage-img.dock{width:64%;margin-left:auto;-webkit-mask-image:linear-gradient(to right,transparent 0%,#000 22%);mask-image:linear-gradient(to right,transparent 0%,#000 22%)}
 .say.stage .stage-bg::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(10,10,10,.76) 0%,rgba(10,10,10,.34) 16%,rgba(10,10,10,0) 30%)}
 .say.stage .stage-bg::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to top,rgba(10,10,10,.96) 0%,rgba(10,10,10,.82) 34%,rgba(10,10,10,.5) 58%,rgba(10,10,10,.12) 76%,rgba(10,10,10,0) 88%),linear-gradient(to right,rgba(10,10,10,.52) 0%,rgba(10,10,10,.24) 44%,rgba(10,10,10,0) 68%)}
+.say.stage .stage-bg:has(.stage-img.tall)::after{background:linear-gradient(to top,rgba(10,10,10,.82) 0%,rgba(10,10,10,.28) 14%,rgba(10,10,10,0) 28%),linear-gradient(to right,rgba(10,10,10,.92) 0%,rgba(10,10,10,.7) 48%,rgba(10,10,10,0) 64%)}
 .say.stage .stage-body{position:relative;z-index:2;max-width:1344px;width:100%;margin:0 auto;padding-bottom:44px}
 .say.stage .crumb{justify-content:flex-start;color:rgba(255,255,255,.86)}
 .say.stage .kick{color:rgba(255,255,255,.92);margin-bottom:16px}
@@ -1029,7 +1030,7 @@ div.news details summary::after{margin-left:auto}
 @media (max-width:860px){
   .say.stage,.say.stage.has-rail{min-height:0;padding:0;background:#0a0a0a;justify-content:flex-start}
   .say.stage .stage-bg{position:relative;inset:auto;height:44vh;min-height:280px}
-  .say.stage .stage-bg::after{background:linear-gradient(to top,#0a0a0a 0%,rgba(10,10,10,.6) 22%,rgba(10,10,10,0) 48%)}
+  .say.stage .stage-bg::after,.say.stage .stage-bg:has(.stage-img.tall)::after{background:linear-gradient(to top,#0a0a0a 0%,rgba(10,10,10,.6) 22%,rgba(10,10,10,0) 48%)}
   .say.stage .stage-img.tall{object-fit:cover;object-position:50% 88%}
   .say.stage .stage-img.dock{width:100%;margin-left:0;-webkit-mask-image:none;mask-image:none}
   .say.stage .stage-body{padding:24px 22px 28px}
