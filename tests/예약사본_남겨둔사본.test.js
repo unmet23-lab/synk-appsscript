@@ -1005,7 +1005,7 @@ test('GA13 — 데우기는 체크아웃 직후 HEAD가 받은 커밋인지 대�
   try {
     const g = 깃(t.메인);
     const 받은 = t.원격머리();
-    쓰기(t.메인, '.git/hooks/post-checkout', '#!/bin/sh\ngit commit -q --allow-empty -m hook-commit\n');
+    fs.chmodSync(쓰기(t.메인, '.git/hooks/post-checkout', '#!/bin/sh\ngit commit -q --allow-empty -m hook-commit\n'), 0o755);
     const r = 도구.데우기({ 저장소: t.메인, 대상: 'origin-chief', 실행: true });
     assert.equal(r.결과, '만들지 못함', JSON.stringify(r));
     assert.match(r.까닭, /체크아웃 뒤 HEAD\([0-9a-f]+\)가 받은 커밋\([0-9a-f]+\)과 다르다/);
@@ -1443,7 +1443,7 @@ test('GA9 — merge가 실패하면 앞뒤 HEAD · 가지 연결 · 작업 파�
     const 앞 = t.머리(t.사본);
     t.새커밋('tools/a.js', '2\n');
     // 이 사본의 가지를 옮기는 참조 갱신만 막는다(fetch의 원격 추적 가지 갱신은 통과)
-    쓰기(t.메인, '.git/hooks/reference-transaction', '#!/bin/sh\nif [ "$1" = prepared ] && grep -q refs/heads/worktree-sched; then exit 1; fi\nexit 0\n');
+    fs.chmodSync(쓰기(t.메인, '.git/hooks/reference-transaction', '#!/bin/sh\nif [ "$1" = prepared ] && grep -q refs/heads/worktree-sched; then exit 1; fi\nexit 0\n'), 0o755);
     const r = 세션으로('세션-가', () => 도구.들기({ 저장소: t.사본, 실행: true }));
     assert.equal(r.결과, '다시 쓰지 못함', JSON.stringify(r));
     const 까닭 = r.까닭.join('\n');

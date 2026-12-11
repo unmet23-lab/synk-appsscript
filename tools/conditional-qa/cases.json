@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 344,
+  "expectedCount": 352,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2754,6 +2754,70 @@
       "id": "S344",
       "file": "desktop/tests/solio-shortform-host.test.cjs",
       "name": "방의 통째 지우기: 지나간 확인 열쇠로 거절되면 잠그지 않고 돌던 저장이 끝까지 간다. 맞는 열쇠면 저장 중이던 파일을 알린다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S345",
+      "file": "tests/GPT워커.test.js",
+      "name": "32) 실행하기 연동: CODEX_BIN 시험은 실제 홈 자격을 복사하지 않고, 운영 실행은 본 계정 자격을 자동으로 맞춘다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S346",
+      "file": "tests/GPT워커.test.js",
+      "name": "33) 실행하기 연동: 명시한 샌드박스본자리가 깨져 있으면 codex exec 없이 종료 1, 정상이면 동기화 뒤 실행한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S347",
+      "file": "tests/GPT워커.test.js",
+      "name": "35) A1 · GA1: CODEX_BIN 시험에서 샌드박스본자리 null을 명시하면 실제 ~/.codex를 고르지 않고 동기화 0건",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S348",
+      "file": "tests/SHIFT_벤치마크.test.js",
+      "name": "GA1 Windows 비밀 파일 격리 폴더 경로도 git 추적 검사: /run* 만 무시하는 저장소에서는 .synk-key-stage-*/run.blind-key.json이 추적 가능이라 아무것도 만들지 않고 종료 2",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S349",
+      "file": "tests/SHIFT_벤치마크.test.js",
+      "name": "GD2 Windows 비밀 파일 ACL: blind-key(본 파일 · 덮어쓰기 임시 · 백업 경유)는 상속을 끊고 현재 사용자만 전체 제어, icacls 실패면 파일을 지우고 종료 2",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S350",
+      "file": "tests/예약사본_남겨둔사본.test.js",
+      "name": "-e GB9 — 대소문자를 가리지 않는 파일시스템에서 origin이 추적 파일의 대소문자만 바꾸면 미추적 충돌로 보지 않고 맞춘다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S351",
+      "file": "tests/예약사본_남겨둔사본.test.js",
+      "name": "GA5 — 대소문자 무시 파일시스템에서 Plan.mp4가 받은 판에 그대로 있고 plan.mp4가 새로 생기면 1:1 이름 바꿈이 아니므로 새 자리(무시된 자리) 검사를 유지한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S352",
+      "file": "tests/예약사본_남겨둔사본.test.js",
+      "name": "-e3 GA4 · GA6 — Plan.mp4 · PLAN.mp4 → Plan.mp4 · plan.mp4는 1:1 이름 바꿈이 아니므로 sparse 제외 무시 경로의 plan.mp4를 빼지 않고 거절한다",
       "group": "Windows 전용",
       "route": "windows",
       "profile": "default"
