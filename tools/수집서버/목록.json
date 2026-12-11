@@ -18,10 +18,11 @@
       "section": "contest",
       "who": "gemini",
       "lane": "docs",
+      "runner": "agy",
       "schedule": { "times": ["09:00"], "weekdays": null },
       "deadlineMin": 120,
-      "timeoutMin": 2,
-      "prompt": "요청문/gemini-contest-gemini.md",
+      "timeoutMin": 35,
+      "prompt": "요청문/contest-gemini.md",
       "export": "contest-report",
       "readers": "워크스페이스 공모전 칸, PC 공모 지도 갱신"
     },

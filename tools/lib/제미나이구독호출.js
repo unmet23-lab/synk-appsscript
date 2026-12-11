@@ -30,10 +30,11 @@ const 제미나이역할 = require('./제미나이역할.js');
  * 시험이 계정 폴더를 따로 주지 않는 한 기본 계정만 쓴다 — 이 PC의 실제 계정 폴더를 시험이 읽지 않게. */
 function 계정고르기(고르기 = () => agy계정.고르기()) {
   // 리눅스 서버(tools/서버자동화 · synk-argon-ultra)는 다중 계정 장부 없이 지금 HOME의 agy 로그인 하나만 쓴다.
-  if (process.env.SYNK_AGY_SINGLE_ACCOUNT === '1') return agy계정.단일계정();
+  // 단, 로그인된 서버 홈(SYNK_AGY_HOMES)이 있으면 그 홈들을 역할 차례로 돌린다(12-11).
+  if (process.env.SYNK_AGY_SINGLE_ACCOUNT === '1' && !agy계정.서버홈있나()) return agy계정.단일계정();
   // 계정을 지정했으면 늘 고르기를 거친다 — 없는 계정이면 멈추고, 기본 계정으로 조용히 넘어가지 않는다(GPT GA3).
   // 시험 길은 가짜 agy(.js)일 때뿐이다 — 실제 agy 경로를 SYNK_AGY_BIN에 줘도 고르기를 거친다(GPT agy-unmet23-e GA1)
-  if (agy계정.가짜agy() && !process.env.SYNK_AGY_ACCOUNTS_DIR && !process.env.SYNK_AGY_ACCOUNT) return { 이름: '기본', 집: null, 몫: null, 까닭: '시험' };
+  if (agy계정.가짜agy() && !process.env.SYNK_AGY_ACCOUNTS_DIR && !process.env.SYNK_AGY_ACCOUNT && !agy계정.서버홈있나()) return { 이름: '기본', 집: null, 몫: null, 까닭: '시험' };
   return 고르기();
 }
 
@@ -360,6 +361,9 @@ function 넘길까닭(e) {
 }
 
 const 넘김최대 = 3; // 한 요청이 거치는 계정 수(첫 계정 포함)
+/* 서버 홈(SYNK_AGY_HOMES)은 셋보다 많을 수 있어 그 수만큼(최대 6) 돈다(12-11) */
+const 서버넘김상한 = 6;
+const 이번넘김최대 = () => Math.min(서버넘김상한, Math.max(넘김최대, agy계정.서버홈목록().length));
 /* 이보다 오래 돈 끝에 끊긴 호출(서버 오류 꼴)은 넘기지 않는다 — 20분 넘게 돌다 「The stream was interrupted」로 끊기는 것은 큰 묶음 탓이었다
  * (현장 노트 AI_CLI 10-29 · 10-30 · 11-11, 몫은 줄지 않았다). 다른 계정으로 다시 보내면 같은 시간을 한 번 더 쓰고 또 끊긴다. */
 const 긴호출Ms = 10 * 60_000;
@@ -372,6 +376,8 @@ async function 넘기며부르기({ 역할 = '기본', 고르기 = (제외) => a
   const 해본 = [];
   let 계정 = 계정고르기(() => 고르기([]));
   for (;;) {
+    // 서버 홈이 모두 몫 바닥으로 확인되었으면 모델을 한 번도 부르지 않고 한도 오류로 끝낸다(GPT GA1 — 바닥난 홈을 차례로 띄우지 않는다)
+    if (계정?.모두바닥) throw new Error('RESOURCE_EXHAUSTED: 모든 서버 agy 계정의 몫이 바닥이다 — 몫이 풀린 뒤 다시 부른다');
     해본.push(agy계정.칸이름(계정));
     const 시험길 = 계정.까닭 === '시험' || 계정.까닭 === '단일계정';
     const 놓기 = 시험길 ? () => {} : agy계정.부르기시작(계정);
@@ -394,7 +400,7 @@ async function 넘기며부르기({ 역할 = '기본', 고르기 = (제외) => a
     }
     if (!꼴) throw 오류;
     if (!시험길) agy계정.쉬게(계정, 꼴, 오류.message);
-    if (고정까닭.has(계정.까닭) || 해본.length >= 넘김최대) throw 오류;
+    if (고정까닭.has(계정.까닭) || 해본.length >= (계정.서버홈 ? 이번넘김최대() : 넘김최대)) throw 오류;
     let 다음;
     try { 다음 = 고르기(해본); } catch { throw 오류; }
     if (!다음 || 해본.includes(agy계정.칸이름(다음))) throw 오류;
@@ -404,8 +410,9 @@ async function 넘기며부르기({ 역할 = '기본', 고르기 = (제외) => a
 }
 
 async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, prompt, out, 다시확인 = (a) => agy계정.읽어보기(a) }) {
-  구독설정확인(계정.집 ? agy계정.설정파일(계정) : 설정파일());
-  if (계정.집 || !['시험', '단일계정'].includes(계정.까닭)) console.error(`참고: agy 계정 ${계정.이름}(${계정.까닭}${계정.몫?.주간 != null ? ` · 주간 ${(계정.몫.주간 * 100).toFixed(1)}% 남음` : ''})`);
+  // 서버 홈 · 계정 폴더는 실제로 도는 그 홈의 settings.json을 본다 — useG1Credits · modelProvider 우회를 홈마다 막는다
+  구독설정확인(계정.서버홈 || 계정.집 ? agy계정.설정파일(계정) : 설정파일());
+  if (계정.집 || 계정.서버홈 || !['시험', '단일계정'].includes(계정.까닭)) console.error(`참고: agy 계정 ${계정.이름}(${계정.까닭}${계정.몫?.주간 != null ? ` · 주간 ${(계정.몫.주간 * 100).toFixed(1)}% 남음` : ''})`);
   const { 올림 } = 카본올림(model, thinking);
   const { 올림: 은퇴올림 } = 하이드로젠올림(model, thinking);
   const selectedModel = 구독모델(model, thinking);
@@ -457,7 +464,7 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
         const 실제 = 기록파일 ? agy계정.로그계정(기록파일) : null;
         if (!agy계정.계정맞음(계정, 실제)) throw new Error(`agy 계정 폴더 ${계정.이름}의 실제 로그인(${실제})이 이름표(${계정.메일})와 다르다 — 그 폴더에 다시 로그인하거나 이름표를 고친다`);
       } catch (e) { agy계정.기억지우기(계정); throw e; }
-      if (계정.집) 기록.account = 계정.이름; // 기본 계정의 기록 모양은 그대로 둔다
+      if (계정.집 || 계정.서버홈) 기록.account = 계정.이름; // 기본 계정의 기록 모양은 그대로 둔다
       const 절대출력 = path.resolve(out);
       fs.mkdirSync(path.dirname(절대출력), { recursive: true });
       fs.writeFileSync(절대출력, JSON.stringify(기록), 'utf8');

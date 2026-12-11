@@ -24,6 +24,8 @@ export function 목록읽기(file = path.join(코드자리, '목록.json')) {
     if (!Number.isInteger(job.timeoutMin) || job.timeoutMin < 1) 틀림('timeoutMin');
     if (typeof job.prompt !== 'string' || !/^요청문\/[^/\\]+\.md$/.test(job.prompt)) 틀림('prompt');
     if (!내보내기꼴.includes(job.export)) 틀림('export');
+    // 선택 칸 runner: docs 줄 안에서 문서 태스크 대신 서버가 agy(Ultra 구독)로 직접 부르는 일(12-11 contest-gemini)
+    if (!(job.runner === undefined || (job.lane === 'docs' && job.runner === 'agy'))) 틀림('runner');
     return Object.freeze({ ...job, schedule: Object.freeze({ times: [...s.times].sort(), weekdays: s.weekdays ? [...s.weekdays] : null }) });
   });
 }

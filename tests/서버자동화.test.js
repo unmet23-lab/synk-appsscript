@@ -3982,3 +3982,65 @@ test('실행 contest-map · contest-map-upload(12-08 r2 GA4): HTML 생성은 자
   assert.doesNotMatch(fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-contest-map.service'), 'utf8'), /^LoadCredential=/m);
   assert.match(fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-contest-map-upload.service'), 'utf8'), /^LoadCredential=workspace\.json:\/etc\/synk-ops\/secrets\/workspace\.json$/m);
 });
+
+test('agy 다중 계정(12-11): 서버AGY홈은 SYNK_OPS_AGY_HOMES를 그대로 쓰고, 없으면 /var/lib/synk-argon-<이름>이 둘 이상 있을 때만 SYNK_AGY_HOMES를 만든다', async () => {
+  const { 서버AGY홈, 기본AGY홈목록 } = await imp('tools/서버자동화/lib/작업.mjs');
+  assert.deepEqual([...기본AGY홈목록], ['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet23', 'unmet29', '77unmet']);
+  const 있음 = (이름들) => (p) => 이름들.some((n) => p === `/var/lib/synk-argon-${n}`);
+  assert.equal(서버AGY홈({ SYNK_OPS_AGY_HOMES: ' a=/x/y ' }, () => { throw new Error('준 값이 있으면 보지 않는다'); }), 'a=/x/y');
+  assert.equal(서버AGY홈({}, 있음([])), '');
+  assert.equal(서버AGY홈({}, 있음(['77yuhbs'])), '', '하나뿐이면 지금처럼 단일 계정');
+  assert.equal(서버AGY홈({}, 있음(['unmet25', '77yuhbs', 'unmet29'])), '77yuhbs=/var/lib/synk-argon-77yuhbs,unmet25=/var/lib/synk-argon-unmet25,unmet29=/var/lib/synk-argon-unmet29');
+  assert.equal(서버AGY홈({}, () => { throw new Error('EACCES'); }), '', '볼 수 없으면 없는 것으로');
+});
+
+test('agy 다중 계정(12-11): contest-elig · opensource-collect · site-visits-ai는 홈이 있으면 SYNK_AGY_HOMES를 더하고(단일 계정 폴백 유지), 없으면 지금 그대로 부른다 — 홈 조회를 주입해 호스트 /var/lib와 상관없다', async (t) => {
+  const { 실행 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const { 경로 } = await imp('tools/서버자동화/lib/공통.mjs');
+  const 홈들 = '77yuhbs=/var/lib/synk-argon-77yuhbs,unmet25=/var/lib/synk-argon-unmet25';
+  const 본 = [];
+  const run = async (cmd, args, opts) => {
+    const 이름 = path.basename(args[0]);
+    if (opts.env.SYNK_AGY_BIN) 본.push({ 이름, 단일: opts.env.SYNK_AGY_SINGLE_ACCOUNT, 홈들: opts.env.SYNK_AGY_HOMES, 키: Object.keys(opts.env).filter((k) => /API_KEY/.test(k)) });
+    return { code: 1, out: '', err: '시험' };
+  };
+  // (준 값, 있는 홈, 기대) — 준 값이 없으면 주입한 홈 조회만 본다(실제 호스트 /var/lib를 보지 않는다)
+  const 있음 = (이름들) => (p) => 이름들.some((n) => p === `/var/lib/synk-argon-${n}`);
+  const 경우들 = [
+    [홈들, [], 홈들],
+    ['', [], undefined],
+    ['', ['77yuhbs'], undefined],
+    ['', ['unmet25', '77yuhbs'], 홈들],
+  ];
+  for (const [i, [줄, 있는홈, 기대]] of 경우들.entries()) {
+    const { env, deps } = await 환경(t, `agyh${i}`);
+    const env2 = { ...env, ...(줄 ? { SYNK_OPS_AGY_HOMES: 줄 } : {}), GEMINI_API_KEY: 'AIza-가짜' };
+    const p = 경로(env2);
+    write(path.join(p.cred, 'google-site-visits.json'), '{}');
+    write(path.join(p.cred, 'claude-keys.json'), JSON.stringify(키묶음()));
+    본.length = 0;
+    const 덧 = { ...deps, env: env2, p, agy홈있나: 있음(있는홈) };
+    await 실행('contest-elig', {}, { ...덧, run });
+    await 실행('opensource-collect', { force: true }, { ...덧, run: async (c, a, o) => (path.basename(a[0]) === '오픈소스조사.js' && a[1] === '모으기' ? { code: 0, out: '', err: '' } : run(c, a, o)) });
+    await 실행('site-visits-ai', {}, { ...덧, run });
+    assert.deepEqual(본.map((x) => x.이름), ['공모자격.js', '오픈소스조사.js', '모으기.js'], JSON.stringify(본));
+    for (const x of 본) {
+      assert.equal(x.단일, '1', `${x.이름}: 단일 계정 폴백은 남긴다`);
+      assert.equal(x.홈들, 기대, `${x.이름}: SYNK_AGY_HOMES (경우 ${i})`);
+      assert.deepEqual(x.키, [], `${x.이름}: API 키를 넘기지 않는다`);
+    }
+  }
+});
+
+test('agy 다중 계정(12-11): argon 단위는 agy 계정 홈 여섯의 .gemini만 `-`로 쓰기 열고(홈 전체는 열지 않는다), 단위만들기 --검사가 지금 systemd 파일과 같다', () => {
+  const r = spawnSync(process.execPath, [path.join(OPS, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const 기대 = 'ReadWritePaths=-/home/synk-argon-ultra -/var/lib/synk-argon-77yuhbs/.gemini -/var/lib/synk-argon-unmet25/.gemini -/var/lib/synk-argon-yuhobuilds/.gemini -/var/lib/synk-argon-unmet23/.gemini -/var/lib/synk-argon-unmet29/.gemini -/var/lib/synk-argon-77unmet/.gemini';
+  for (const id of ['contest-elig', 'opensource-collect', 'site-visits-ai']) {
+    const 글 = fs.readFileSync(path.join(OPS, 'systemd', `synk-ops-${id}.service`), 'utf8');
+    assert.ok(글.split('\n').includes(기대), id);
+    assert.match(글, /^User=synk-argon-ultra$/m);
+    assert.doesNotMatch(글, /-\/var\/lib\/synk-argon-[a-z0-9]+(?:\s|$)/m, `${id}: 홈 전체를 쓰기로 열지 않는다`);
+  }
+  assert.ok(!fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-analytics.service'), 'utf8').includes('synk-argon-unmet25'), 'synk-ops 단위에는 열지 않는다');
+});

@@ -2159,6 +2159,46 @@ test('서버 준비 스크립트: GPT 로그인은 줄 사용자 권한으로만
   assert.ok(!/cat\s+"\$GPT_STAGE\/auth\.json"\s*$|echo\s+"\$b64"/m.test(fn), '토큰 원문을 찍지 않는다');
 });
 
+// agy 설정의 틀린 꼴(서버준비.sh CONFIG_CHECK_JS와 부르기agy.설정풀기가 함께 거절해야 한다)
+const 에이지틀림 = [
+  ['계정 없음', { accounts: [] }], ['계정 11개', { accounts: Array.from({ length: 11 }, (_, i) => `ultra${i + 1}`) }],
+  ['격리 밖 계정 extra01', { accounts: ['77yuhbs', 'extra01'] }], ['격리 밖 계정 ultra1', { accounts: ['ultra1'] }],
+  ['계정 7개', { accounts: ['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet23', 'unmet29', '77unmet', '77yuhbs'] }],
+  ['계정 대문자', { accounts: ['Unmet25'] }], ['계정 경로', { accounts: ['../x'] }], ['계정 한 글자', { accounts: ['u'] }], ['계정 글 아님', { accounts: 'unmet25' }],
+  ['모델 다른 갈래', { model: 'gemini-4-argon-high' }], ['모델 수준 없음', { model: 'gemini-4-hydrogen' }], ['모델 max', { model: 'gemini-4-carbon-max' }], ['모델 숫자', { model: 4 }],
+  ['bin 상대', { bin: 'agy' }], ['bin 이탈', { bin: '/opt/../tmp/agy' }], ['bin 빈칸', { bin: '/opt/my agy' }], ['bin 글 아님', { bin: 7 }],
+  ['bin 서비스 홈', { bin: '/var/lib/synk-argon-unmet25/bin/agy' }], ['bin 수집 상태', { bin: '/srv/synk-collect/state/agy' }],
+  ['bin 다른 이름', { bin: '/usr/bin/agy2' }], ['bin 다른 /opt', { bin: '/opt/other/bin/agy' }],
+  ['stopPct 49', { stopPct: 49 }], ['stopPct 101', { stopPct: 101 }], ['stopPct 소수', { stopPct: 90.5 }], ['stopPct 글', { stopPct: '95' }],
+];
+
+test('agy 설정 검사: 서버준비.sh CONFIG_CHECK_JS와 줄 코드(부르기agy.설정풀기)가 같은 꼴을 받고 같은 꼴을 거절한다', async () => {
+  const m = /^CONFIG_CHECK_JS='\n([\s\S]*?)\n'$/m.exec(준비글());
+  const { 설정풀기 } = await import(pathToFileURL(path.join(__dirname, '../tools/수집서버/lib/부르기agy.mjs')).href);
+  const tmp = 임시('config-agy');
+  const 서버 = (body) => {
+    const f = path.join(tmp, `c-${crypto.randomBytes(4).toString('hex')}.json`);
+    fs.writeFileSync(f, JSON.stringify(body));
+    return spawnSync(process.execPath, ['-e', m[1], f], { encoding: 'utf8', windowsHide: true }).status;
+  };
+  try {
+    const 바탕 = { accounts: ['77yuhbs', 'unmet25'], model: 'gemini-4-hydrogen-high', bin: '/opt/synk-argon-77yuhbs/bin/agy', stopPct: 95 };
+    const 받을 = [바탕, {}, { model: 'gemini-4-neon-low' }, { accounts: ['77unmet'], stopPct: 100 },
+      { accounts: ['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet23', 'unmet29', '77unmet'] }, { bin: '/usr/bin/agy' }, { bin: '/usr/local/bin/agy' }, { bin: '/opt/synk-argon-unmet25/bin/agy' }];
+    for (const 값 of 받을) {
+      assert.equal(서버({ agy: 값 }), 0, JSON.stringify(값));
+      assert.equal(설정풀기({ agy: 값 }).됨, true, JSON.stringify(값));
+    }
+    for (const [이름, 값] of 에이지틀림) {
+      assert.notEqual(서버({ agy: { ...바탕, ...값 } }), 0, 이름);
+      assert.deepEqual(설정풀기({ agy: { ...바탕, ...값 } }), { 됨: false, 칸: `agy.${Object.keys(값)[0]}` }, 이름);
+    }
+    assert.deepEqual(설정풀기({ agy: { ...바탕, modelProvider: 'x' } }), { 됨: false, 칸: 'agy.modelProvider' });
+    assert.deepEqual(설정풀기({}).값, { accounts: ['77yuhbs', 'unmet25'], model: 'gemini-4-hydrogen-high', bin: '/opt/synk-argon-77yuhbs/bin/agy', stopPct: 95 }, '칸이 없으면 기본값');
+    assert.deepEqual(설정풀기({ agy: { accounts: ['unmet25', 'unmet25', '77yuhbs'] } }).값.accounts, ['unmet25', '77yuhbs'], '같은 계정은 한 번만');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test('서버 준비 스크립트: 설정은 허용한 키와 값 꼴만 받는다(검사 원문을 그대로 꺼내 돌린다)', () => {
   const m = /^CONFIG_CHECK_JS='\n([\s\S]*?)\n'$/m.exec(준비글());
   assert.ok(m, 'CONFIG_CHECK_JS가 없다');
@@ -2193,6 +2233,14 @@ test('서버 준비 스크립트: 설정은 허용한 키와 값 꼴만 받는�
     ]) assert.deepEqual(검사({ muse: { ...뮤즈, ...값 } }), { code: 6, err: `KEY=muse.${Object.keys(값)[0]}\n` }, 이름);
     assert.equal(검사({ muse: ['muse1'] }).code, 6, 'muse는 객체');
     assert.deepEqual(검사({ muse: { ...뮤즈, bin: '/tmp/muse' } }), { code: 5, err: 'KEY=muse.bin\n' }, '모르는 muse 키');
+    // agy(12-11 contest-gemini 직접 수집): 약속의 꼴 그대로 받고, 모두 생략할 수 있다. 줄 코드(부르기agy.설정풀기)와 같은 규칙이다(아래 시험이 견준다).
+    const 에이지 = { accounts: ['77yuhbs', 'unmet25'], model: 'gemini-4-hydrogen-high', bin: '/opt/synk-argon-77yuhbs/bin/agy', stopPct: 95 };
+    assert.equal(검사({ ...보기, agy: 에이지 }).code, 0, 'agy 약속의 예는 받는다');
+    assert.equal(검사({ agy: {} }).code, 0);
+    assert.equal(검사({ agy: { accounts: ['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet23', 'unmet29', '77unmet'], model: 'gemini-4-carbon-xhigh', stopPct: 50 } }).code, 0);
+    for (const [이름, 값] of 에이지틀림) assert.deepEqual(검사({ agy: { ...에이지, ...값 } }), { code: 6, err: `KEY=agy.${Object.keys(값)[0]}\n` }, `agy ${이름}`);
+    assert.equal(검사({ agy: ['77yuhbs'] }).code, 6, 'agy는 객체');
+    assert.deepEqual(검사({ agy: { ...에이지, useG1Credits: true } }), { code: 5, err: 'KEY=agy.useG1Credits\n' }, '모르는 agy 키(유료 크레딧 켜기)는 받지 않는다');
     const 갱신토큰 = 'rt_' + 'A1b2C3d4'.repeat(6);
     assert.deepEqual(검사({ ...보기, tokens: { refresh_token: 갱신토큰 } }), { code: 5, err: 'KEY=tokens\n' }, 'codex 로그인 꼴(tokens.refresh_token)은 모르는 키');
     assert.equal(검사({ ...보기, gpt: { accounts: ['bake1'], refresh_token: 갱신토큰 } }).code, 5);
@@ -2517,4 +2565,118 @@ test('address(): 토큰 실패 · GCE 조회 실패는 비밀값이나 응답 �
   }
   await assert.rejects(address({ 노드: 가짜노드({ 주소: async () => { throw new Error(`서버 조회 실패 403: ${비밀}`); } }) }), (e) => e.message === 'GCE_READ_FAILED');
   await assert.rejects(address({ 노드: 가짜노드({ 주소: async () => { throw new Error('NODE_NOT_RUNNING'); } }) }), (e) => e.message === 'NODE_NOT_RUNNING');
+});
+
+test('docs 줄 단위(12-11 contest-gemini agy): AGY_BIN · 45분 · 1G를 두고 허용계정들(부르기agy.mjs 정본) 홈의 .gemini만 쓰기 열며, 다른 줄 · 선별 · 올리기에서는 그 홈들이 보이지 않는다', async () => {
+  const { 허용계정들 } = await import(pathToFileURL(path.join(__dirname, '../tools/수집서버/lib/부르기agy.mjs')).href);
+  assert.equal(허용계정들.length, 6);
+  const 유효 = 단위읽개(UNITS);
+  const docs = 유효('synk-collect-lane@docs.service');
+  const 서 = docs.칸.Service;
+  assert.equal(docs.환경.get('AGY_BIN'), '/opt/synk-argon-77yuhbs/bin/agy');
+  assert.equal(서.MemoryMax.at(-1), '1G');
+  assert.equal(서.TimeoutStartSec.at(-1), '45min');
+  const 쓰기 = 경로들(서.ReadWritePaths);
+  // ① 허용 계정마다 그 홈의 .gemini만 쓰기 연다(홈 전체는 열지 않는다)
+  for (const n of 허용계정들) {
+    assert.ok(쓰기.includes(`/var/lib/synk-argon-${n}/.gemini`), `docs 줄이 ${n} 홈의 .gemini를 쓴다`);
+    assert.ok(!쓰기.includes(`/var/lib/synk-argon-${n}`), `${n} 홈 전체는 열지 않는다`);
+  }
+  // 쓰기 연 agy 홈은 허용 계정 밖에 없다
+  const 연홈 = [...new Set(쓰기.map((x) => /^\/var\/lib\/synk-argon-([a-z0-9-]+)\//.exec(x)?.[1]).filter(Boolean))].sort();
+  assert.deepEqual(연홈, [...허용계정들].sort());
+  // 다른 다섯 단위는 허용 계정 홈을 빠짐없이 막는다
+  for (const s of ['synk-collect-lane@gpt.service', 'synk-collect-lane@grok.service', 'synk-collect-lane@muse.service', 'synk-collect-screen.service', 'synk-collect-push.service']) {
+    const 막음 = 경로들(유효(s).칸.Service.InaccessiblePaths);
+    for (const n of 허용계정들) assert.ok(막음.includes(`/var/lib/synk-argon-${n}`), `${s}: synk-argon-${n}이 막혀 있지 않다`);
+  }
+});
+
+test('agy 허용 계정(GB4 · B4 · GA10): 허용계정들 밖의 이름(extra01 · ultra1)과 일곱 개 이상은 서버준비.sh CONFIG_CHECK_JS와 설정풀기 둘 다 거절한다', async () => {
+  const m = /^CONFIG_CHECK_JS='\n([\s\S]*?)\n'$/m.exec(준비글());
+  const { 설정풀기, 허용계정들 } = await import(pathToFileURL(path.join(__dirname, '../tools/수집서버/lib/부르기agy.mjs')).href);
+  const tmp = 임시('config-agy-accounts');
+  const 서버 = (body) => {
+    const f = path.join(tmp, `c-${crypto.randomBytes(4).toString('hex')}.json`);
+    fs.writeFileSync(f, JSON.stringify(body));
+    return spawnSync(process.execPath, ['-e', m[1], f], { encoding: 'utf8', windowsHide: true }).status;
+  };
+  try {
+    for (const n of 허용계정들) { assert.equal(서버({ agy: { accounts: [n] } }), 0, n); assert.equal(설정풀기({ agy: { accounts: [n] } }).됨, true, n); }
+    assert.equal(서버({ agy: { accounts: [...허용계정들] } }), 0);
+    for (const accounts of [['extra01'], ['77yuhbs', 'ultra1'], [...허용계정들, 'extra01']]) {
+      assert.notEqual(서버({ agy: { accounts } }), 0, accounts.join(','));
+      assert.deepEqual(설정풀기({ agy: { accounts } }), { 됨: false, 칸: 'agy.accounts' }, accounts.join(','));
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+
+test('agy.bin 파일시스템 검사(r3 GA1~GA5 · Fable 5.2 대안 A): 서버준비.sh CONFIG_CHECK_JS와 부르기agy.실행파일안전은 같은 가짜 lstat 표에서 1:1로 같다 — 링크는 어디서든 거절, 미설치는 부모가 모두 안전할 때만 받고 realpath는 쓰지 않는다', async () => {
+  const m = /^CONFIG_CHECK_JS='\n([\s\S]*?)\n'$/m.exec(준비글());
+  assert.ok(m, 'CONFIG_CHECK_JS가 없다');
+  assert.doesNotMatch(m[1], /realpathSync/, '설치 검사에 realpath가 남아 있다');
+  const agy = await import(pathToFileURL(path.join(__dirname, '../tools/수집서버/lib/부르기agy.mjs')).href);
+  const tmp = 임시('config-agy-fs');
+  // 가짜 파일시스템: POSIX 서버처럼 보이게 process.platform을 linux로 두고 fs.lstatSync를 표로 바꾼다(realpath · stat을 부르면 바로 깨진다)
+  const 앞실행 = path.join(tmp, 'fakefs.cjs');
+  fs.writeFileSync(앞실행, `
+const fs = require('fs');
+const 표 = JSON.parse(process.env.FAKE_FS);
+Object.defineProperty(process, 'platform', { value: 'linux' });
+const 오류 = (code, p) => Object.assign(new Error(code + ' ' + p), { code });
+const 꼴 = (e) => ({ uid: e.uid, mode: e.mode, isSymbolicLink: () => !!e.link, isFile: () => !e.link && (e.mode & 0o170000) === 0o100000, isDirectory: () => !e.link && (e.mode & 0o170000) === 0o040000 });
+fs.lstatSync = (p) => { const e = 표[p]; if (!e) throw 오류('ENOENT', p); if (e.오류) throw 오류(e.오류, p); return 꼴(e); };
+const 금지 = () => { throw new Error('realpath/stat 금지'); };
+fs.realpathSync = 금지; fs.realpathSync.native = 금지; fs.statSync = 금지;
+`);
+  // 같은 표를 프로세스 안에서 읽는 가짜 lstat(부르기agy.실행파일안전에 준다)
+  const 가짜lstat = (표) => (p) => {
+    const e = 표[p];
+    if (!e) throw Object.assign(new Error('ENOENT ' + p), { code: 'ENOENT' });
+    if (e.오류) throw Object.assign(new Error(e.오류 + ' ' + p), { code: e.오류 });
+    return { uid: e.uid, mode: e.mode, isSymbolicLink: () => !!e.link, isFile: () => !e.link && (e.mode & 0o170000) === 0o100000, isDirectory: () => !e.link && (e.mode & 0o170000) === 0o040000 };
+  };
+  const 검사 = (bin, 표) => {
+    const f = path.join(tmp, `c-${crypto.randomBytes(4).toString('hex')}.json`);
+    fs.writeFileSync(f, JSON.stringify({ agy: { bin } }));
+    const r = spawnSync(process.execPath, ['-r', 앞실행, '-e', m[1], f], { encoding: 'utf8', windowsHide: true, env: { ...process.env, FAKE_FS: JSON.stringify(표) } });
+    return { code: r.status, err: r.stderr };
+  };
+  const 폴더 = (mode = 0o755, uid = 0) => ({ uid, mode: 0o040000 | mode });
+  const 파일 = (mode = 0o755, uid = 0) => ({ uid, mode: 0o100000 | mode });
+  const 링크 = (link, uid = 0) => ({ uid, mode: 0o120777, link });
+  const bin = '/opt/synk-argon-77yuhbs/bin/agy';
+  const 바탕 = { '/': 폴더(), '/opt': 폴더(), '/usr': 폴더(), '/usr/lib': 폴더(), '/usr/lib/agy': 폴더(), '/usr/lib/agy/agy': 파일() };
+  const 집 = { '/opt/synk-argon-77yuhbs': 폴더(), '/opt/synk-argon-77yuhbs/bin': 폴더() };
+  const 표들 = [
+    ['설치 전 · 상위 폴더부터 없음', bin, { ...바탕 }, '없음'],
+    ['설치 전 · 대상만 없음', bin, { ...바탕, ...집 }, '없음'],
+    ['보호된 자리의 root 파일', bin, { ...바탕, ...집, [bin]: 파일() }, '안전'],
+    ['/usr/local/bin의 root 파일', '/usr/local/bin/agy', { ...바탕, '/usr/local': 폴더(), '/usr/local/bin': 폴더(), '/usr/local/bin/agy': 파일() }, '안전'],
+    ['최종 파일이 root 링크(대상 안전)', bin, { ...바탕, ...집, [bin]: 링크('/usr/lib/agy/agy') }, '불안전'],
+    ['끊긴 최종 링크', bin, { ...바탕, ...집, [bin]: 링크('/usr/lib/agy/없음') }, '불안전'],
+    ['미설치 · bin 폴더가 root 링크(GA3)', bin, { ...바탕, '/opt/synk-argon-77yuhbs': 폴더(), '/opt/synk-argon-77yuhbs/bin': 링크('/usr/lib/agy') }, '불안전'],
+    ['설치 · 홈 폴더가 root 링크', bin, { ...바탕, '/opt/synk-argon-77yuhbs': 링크('/usr/lib'), '/opt/synk-argon-77yuhbs/bin': 폴더(), [bin]: 파일() }, '불안전'],
+    ['/usr/local이 링크', '/usr/local/bin/agy', { ...바탕, '/usr/local': 링크('/usr/lib') }, '불안전'],
+    ['설치 전 · /opt를 누구나 쓸 수 있다', bin, { ...바탕, '/opt': 폴더(0o777) }, '불안전'],
+    ['설치 전 · 상위 폴더가 서비스 사용자 것', bin, { ...바탕, '/opt/synk-argon-77yuhbs': 폴더(0o755, 1000) }, '불안전'],
+    ['중간 폴더 그룹 쓰기(0775)', bin, { ...바탕, ...집, '/opt/synk-argon-77yuhbs/bin': 폴더(0o775), [bin]: 파일() }, '불안전'],
+    ['중간 폴더 다른 사용자 쓰기(0757) · 미설치', bin, { ...바탕, ...집, '/opt/synk-argon-77yuhbs/bin': 폴더(0o757) }, '불안전'],
+    ['중간이 파일', bin, { ...바탕, '/opt/synk-argon-77yuhbs': 파일() }, '불안전'],
+    ['파일을 그룹이 쓸 수 있다', bin, { ...바탕, ...집, [bin]: 파일(0o775) }, '불안전'],
+    ['파일이 서비스 사용자 것', bin, { ...바탕, ...집, [bin]: 파일(0o755, 1000) }, '불안전'],
+    ['대상이 폴더', bin, { ...바탕, ...집, [bin]: 폴더() }, '불안전'],
+    ['중간 lstat EACCES', bin, { ...바탕, '/opt/synk-argon-77yuhbs': { 오류: 'EACCES' } }, '불안전'],
+    ['/ 를 누구나 쓸 수 있다', bin, { ...바탕, '/': 폴더(0o777), ...집, [bin]: 파일() }, '불안전'],
+  ];
+  try {
+    for (const [이름, b, 표, 기대] of 표들) {
+      const 앱 = agy.실행파일안전(b, { 플랫폼: 'linux', lstat: 가짜lstat(표) });
+      assert.equal(앱.상태, 기대, `부르기agy: ${이름}`);
+      const 서버 = 검사(b, 표);
+      assert.equal(서버.code, 기대 === '불안전' ? 6 : 0, `서버준비.sh: ${이름} ${서버.err}`);
+      if (기대 === '불안전') assert.match(서버.err, /KEY=agy\.bin/, 이름);
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

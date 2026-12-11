@@ -43,6 +43,6 @@ RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-ops/state /srv/synk-ops/data/opensource
-ReadWritePaths=-/home/synk-argon-ultra -/var/lib/synk-argon-77yuhbs
+ReadWritePaths=-/home/synk-argon-ultra -/var/lib/synk-argon-77yuhbs/.gemini -/var/lib/synk-argon-unmet25/.gemini -/var/lib/synk-argon-yuhobuilds/.gemini -/var/lib/synk-argon-unmet23/.gemini -/var/lib/synk-argon-unmet29/.gemini -/var/lib/synk-argon-77unmet/.gemini
 InaccessiblePaths=-/etc/synk-collect -/srv/synk-collect/raw -/srv/synk-collect/cards -/srv/synk-collect/cases -/srv/synk-collect/outbox -/srv/synk-collect/inbox -/srv/synk-collect/judge
 InaccessiblePaths=-/etc/synk-ops/secrets

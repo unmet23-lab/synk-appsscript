@@ -279,7 +279,8 @@ if (기록 >= 0) fs.writeFileSync(인자[기록 + 1], 'OAuth: authenticated succ
 const 남기 = (값) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(값) + '\\n');
 if (인자[0] === '-p') {
   남기({ 몫읽기: 이름 });
-  process.stdout.write(JSON.stringify({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [{ id: 'gemini-weekly', remaining_fraction: 0.9 }, { id: 'gemini-5h', remaining_fraction: 0.9 }] }] } } }));
+  const 몫 = JSON.parse(process.env.FAKE_AGY_USAGE || '{}')[이름] || { weekly: 0.9, h5: 0.9 };
+  process.stdout.write(JSON.stringify({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [{ id: 'gemini-weekly', remaining_fraction: 몫.weekly }, { id: 'gemini-5h', remaining_fraction: 몫.h5 }] }] } } }));
   process.exit(0);
 }
 let 입력 = '';
@@ -498,4 +499,115 @@ test('부르기는 역할을 자식에 --역할로 넘기고, 모르는 역할�
   const 기록 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '질문', 역할: '현지어대조' });
   assert.equal(기록.account, 'unmet23');
   await assert.rejects(구독.부르기({ model: 'gemini-4-carbon', prompt: '질문', 역할: '없는역할' }), /모르는 Gemini 역할/);
+});
+
+/* ── 서버 홈 순환(SYNK_AGY_HOMES, 12-11) ─────────────────────────────────────
+ * synk-argon-ultra 작업(contest-elig 등)이 77yuhbs 한 계정 한도로 연쇄로 멈췄다. 서버 홈을 돌며, 홈마다 settings.json의 유료 크레딧을 막는다. */
+function 서버홈무대(이름들 = ['77yuhbs', 'unmet25', 'yuhobuilds']) {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-homes-'));
+  const 홈 = (이름) => path.join(뿌리, `synk-argon-${이름}`);
+  for (const n of 이름들) {
+    fs.mkdirSync(path.join(홈(n), '.gemini', 'antigravity-cli'), { recursive: true });
+    fs.writeFileSync(path.join(홈(n), '.gemini', 'antigravity-cli', 'antigravity-oauth-token'), 'x');
+  }
+  const bin = path.join(뿌리, 'fake-agy.js');
+  fs.writeFileSync(bin, 계정가짜);
+  const 로그 = path.join(뿌리, 'fake.log');
+  const env = {
+    ...process.env, SYNK_AGY_BIN: bin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_HOMES: 이름들.map((n) => `${n}=${홈(n)}`).join(','),
+    SYNK_AGY_ACCOUNTS_CACHE: path.join(뿌리, 'cache.json'), SYNK_AGY_INFLIGHT_DIR: path.join(뿌리, 'inflight'), FAKE_AGY_LOG: 로그,
+    HOME: 뿌리, USERPROFILE: 뿌리, SYNK_AGY_SETTINGS: path.join(뿌리, 'no-settings.json'),
+  };
+  for (const k of ['SYNK_AGY_ACCOUNT', 'SYNK_AGY_ACCOUNTS_DIR', 'SYNK_AGY_ROLE', 'FAKE_AGY_FAIL', 'SYNK_AGY_ACCOUNT_CAP']) delete env[k];
+  return {
+    뿌리, 홈, env, 출력: path.join(뿌리, 'out.json'),
+    부름: () => (fs.existsSync(로그) ? fs.readFileSync(로그, 'utf8').split('\n').filter(Boolean).map((s) => JSON.parse(s)) : []).filter((x) => x.부름).map((x) => x.부름),
+    몫읽음: () => (fs.existsSync(로그) ? fs.readFileSync(로그, 'utf8').split('\n').filter(Boolean).map((s) => JSON.parse(s)) : []).filter((x) => x.몫읽기).map((x) => x.몫읽기),
+    기억: () => JSON.parse(fs.readFileSync(path.join(뿌리, 'cache.json'), 'utf8')),
+    치우기() { fs.rmSync(뿌리, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); },
+  };
+}
+
+test('손잡이(서버 홈): SYNK_AGY_SINGLE_ACCOUNT=1 + SYNK_AGY_HOMES면 역할 차례의 첫 홈이 한도로 막힐 때 같은 요청을 다음 서버 홈으로 보내고, 기록에 계정 이름만 남긴다(12-11)', { timeout: 120_000 }, async (t) => {
+  const 무대 = 서버홈무대();
+  t.after(() => 무대.치우기());
+  const env = { ...무대.env, FAKE_AGY_FAIL: JSON.stringify({ 'synk-argon-yuhobuilds': 'RESOURCE_EXHAUSTED: Gemini 5-hour quota exceeded' }) };
+  const r = await CLI({ env }, 카본(무대), '공모 자격 확인');
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /참고: agy 계정 yuhobuilds\(역할 기본 차례 · 주간 90\.0% 남음\)/);
+  assert.match(r.stderr, /참고: agy 계정 yuhobuilds 막힘\(한도\) — 같은 요청을 다음 계정 unmet25로 보낸다/);
+  assert.doesNotMatch(r.stderr, /@example\.com/, '메일을 찍지 않는다');
+  assert.deepEqual(무대.부름(), ['synk-argon-yuhobuilds', 'synk-argon-unmet25']);
+  const 기록 = JSON.parse(fs.readFileSync(무대.출력, 'utf8'));
+  assert.deepEqual([기록.account, 기록.text], ['unmet25', '답 synk-argon-unmet25']);
+  assert.equal(무대.기억().쉼[무대.홈('yuhobuilds')].꼴, '한도');
+  // SYNK_AGY_HOMES가 없으면 지금처럼 단일 계정(넘기지 않는다)
+  const 단일 = { ...무대.env }; delete 단일.SYNK_AGY_HOMES;
+  const r2 = await CLI({ env: 단일 }, 카본(무대));
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(무대.출력, 'utf8')).account, undefined, '단일 계정 기록 모양은 그대로');
+});
+
+test('손잡이(서버 홈, D07 · GPT GA4): settings.json에 useG1Credits: true · modelProvider가 있는 홈은 /usage도 띄우지 않고 건너뛰며 — 모든 홈이 불안전하면 /usage · 모델 호출 0회로 유료로 가지 않고 실패한다(12-11)', { timeout: 120_000 }, async (t) => {
+  const 무대 = 서버홈무대();
+  t.after(() => 무대.치우기());
+  const 설정 = (n, j) => fs.writeFileSync(path.join(무대.홈(n), '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify(j));
+  설정('yuhobuilds', { useG1Credits: true });
+  const r = await CLI({ env: 무대.env }, 카본(무대));
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stderr, /참고: agy 계정 unmet25\([^)]*설정 불안전 홈 건너뜀/);
+  assert.deepEqual(무대.부름(), ['synk-argon-unmet25'], '유료 크레딧이 켜진 홈으로는 agy를 띄우지 않았다');
+  assert.ok(!무대.몫읽음().includes('synk-argon-yuhobuilds'), '유료 크레딧이 켜진 홈은 /usage로도 띄우지 않았다');
+  // 모든 홈이 막히면 실패(종료 2)로 끝난다
+  fs.rmSync(path.join(무대.뿌리, 'cache.json'), { force: true });
+  설정('unmet25', { modelProvider: 'gemini-api-key' });
+  설정('77yuhbs', { useG1Credits: true });
+  const 앞 = 무대.부름().length, 앞몫 = 무대.몫읽음().length;
+  const r2 = await CLI({ env: 무대.env }, 카본(무대));
+  assert.equal(r2.code, 2);
+  assert.match(r2.stderr, /Use G1 Credits가 켜져|modelProvider=/);
+  assert.equal(무대.부름().length, 앞, '모델 호출 0회');
+  assert.equal(무대.몫읽음().length, 앞몫, '/usage 호출 0회');
+});
+
+test('넘기며부르기(서버 홈): 홈이 셋보다 많으면 그 수만큼(최대 6) 돌고, 고정 넘김 상한 3은 Windows 계정에 그대로다(12-11)', async (t) => {
+  const 이름들 = ['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet23', 'unmet29', '77unmet', 'extra1'];
+  const 무대 = 서버홈무대(이름들);
+  t.after(() => 무대.치우기());
+  const agy계정 = require('../tools/lib/agy계정.js');
+  const 옛 = {};
+  for (const k of ['SYNK_AGY_BIN', 'SYNK_AGY_SINGLE_ACCOUNT', 'SYNK_AGY_HOMES', 'SYNK_AGY_ACCOUNTS_CACHE', 'SYNK_AGY_INFLIGHT_DIR', 'SYNK_AGY_ACCOUNTS_DIR', 'SYNK_AGY_ACCOUNT', 'SYNK_AGY_ROLE']) { 옛[k] = process.env[k]; if (무대.env[k] === undefined) delete process.env[k]; else process.env[k] = 무대.env[k]; }
+  t.after(() => { for (const [k, v] of Object.entries(옛)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  const 부른 = [];
+  await assert.rejects(구독.넘기며부르기({
+    고르기: (제외) => agy계정.고르기({ 제외, 확인하기: () => ({ 확인: true, 몫: { 주간: 0.9, 다섯시간: 0.9 } }), 부르는중: () => 0 }),
+    부름: async ({ 계정 }) => { 부른.push(계정.이름); throw new Error('RESOURCE_EXHAUSTED: quota'); },
+    알림: () => {},
+  }), /RESOURCE_EXHAUSTED/);
+  assert.equal(부른.length, 6, `홈 일곱 가운데 여섯까지: ${부른.join(',')}`);
+  assert.equal(new Set(부른).size, 6, '같은 홈을 두 번 부르지 않는다');
+  assert.equal(구독.넘김최대, 3);
+});
+
+test('손잡이(서버 홈, GPT GA1): 모든 서버 홈의 몫이 바닥으로 확인되면 모델을 한 번도 부르지 않고 RESOURCE_EXHAUSTED로 끝나며, 바닥을 확인하지 못한 홈이 있으면 지금처럼 시도한다(12-11)', { timeout: 120_000 }, async (t) => {
+  const 무대 = 서버홈무대();
+  t.after(() => 무대.치우기());
+  const 바닥 = { weekly: 0.5, h5: 0 };
+  const env = { ...무대.env, FAKE_AGY_USAGE: JSON.stringify({ 'synk-argon-77yuhbs': 바닥, 'synk-argon-unmet25': { weekly: 0, h5: 0.5 }, 'synk-argon-yuhobuilds': 바닥 }) };
+  const r = await CLI({ env }, 카본(무대));
+  assert.equal(r.code, 2, r.stderr);
+  assert.match(r.stderr, /RESOURCE_EXHAUSTED: 모든 서버 agy 계정의 몫이 바닥이다/);
+  assert.deepEqual(무대.부름(), [], '모델 호출 0회');
+  assert.equal(무대.몫읽음().length, 3, '/usage로 세 홈의 바닥을 확인했다');
+  // 한 홈의 몫을 못 읽으면(꼴이 다름 → null) 바닥을 확인하지 못했으니 첫 서버 홈으로 시도한다
+  fs.rmSync(path.join(무대.뿌리, 'cache.json'), { force: true });
+  const env2 = { ...무대.env, FAKE_AGY_USAGE: JSON.stringify({ 'synk-argon-77yuhbs': 바닥, 'synk-argon-unmet25': { weekly: '?', h5: '?' }, 'synk-argon-yuhobuilds': 바닥 }) };
+  const r2 = await CLI({ env: env2 }, 카본(무대));
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.equal(무대.부름().length, 1, '모를 때는 지금처럼 부른다');
+  // 넘기며부르기: 고른 계정에 모두바닥이 붙어 있으면 부름을 0회로 막는다
+  let 부른 = 0;
+  await assert.rejects(구독.넘기며부르기({ 고르기: () => ({ 이름: '77yuhbs', 집: null, 서버홈: 무대.홈('77yuhbs'), 몫: null, 까닭: '모든 서버 계정의 몫이 바닥으로 확인됨', 모두바닥: true }),
+    부름: async () => { 부른 += 1; return {}; }, 알림: () => {} }), /RESOURCE_EXHAUSTED/);
+  assert.equal(부른, 0);
 });

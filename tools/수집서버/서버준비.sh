@@ -528,7 +528,7 @@ const obj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const only = (o, keys, at) => { for (const k of Object.keys(o)) if (!keys.includes(k)) bad(5, at + k); };
 if (!obj(j)) bad(3);
 if (/sk-[A-Za-z0-9]{10}|xai-[A-Za-z0-9]{10}|AIza[0-9A-Za-z_-]{20}|"(token|secret|password|apiKey)"\s*:/i.test(JSON.stringify(j))) bad(4);
-only(j, ["workspaceUrl", "sections", "gpt", "grok", "gws", "docs", "muse"], "");
+only(j, ["workspaceUrl", "sections", "gpt", "grok", "gws", "docs", "muse", "agy"], "");
 const want = (ok, key) => { if (!ok) bad(6, key); };
 if ("workspaceUrl" in j) want(typeof j.workspaceUrl === "string" && /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~\/-]*)?$/.test(j.workspaceUrl), "workspaceUrl");
 if ("sections" in j) want(Array.isArray(j.sections) && j.sections.length <= 4 && j.sections.every((s) => ["contest", "content", "info", "benchmark"].includes(s)), "sections");
@@ -545,6 +545,31 @@ if ("muse" in j) {
   if ("effort" in j.muse) want(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"].includes(j.muse.effort), "muse.effort");
   if ("maxSteps" in j.muse) want(Number.isInteger(j.muse.maxSteps) && j.muse.maxSteps >= 1 && j.muse.maxSteps <= 200, "muse.maxSteps");
   if ("stopPct" in j.muse) want(Number.isInteger(j.muse.stopPct) && j.muse.stopPct >= 50 && j.muse.stopPct <= 100, "muse.stopPct");
+}
+if ("agy" in j) {
+  want(obj(j.agy), "agy"); only(j.agy, ["accounts", "model", "bin", "stopPct"], "agy.");
+  // 계정은 docs 줄 단위가 .gemini를 쓰기 열고 다른 단위가 막는 여섯 홈만 받는다(부르기agy.mjs 허용계정들과 같다).
+  if ("accounts" in j.agy) want(Array.isArray(j.agy.accounts) && j.agy.accounts.length >= 1 && j.agy.accounts.length <= 6 && j.agy.accounts.every((a) => typeof a === "string" && ["77yuhbs", "unmet25", "yuhobuilds", "unmet23", "unmet29", "77unmet"].includes(a)), "agy.accounts");
+  if ("model" in j.agy) want(typeof j.agy.model === "string" && /^gemini-4-(?:hydrogen|carbon|neon)-(?:low|medium|high|xhigh)$/.test(j.agy.model), "agy.model");
+  // 실행 파일은 관리자가 설치하는 자리(/opt/synk-argon-<이름>/bin · /usr/bin · /usr/local/bin)의 agy만 받는다 — 서비스가 쓸 수 있는 /var/lib · /srv는 거절한다.
+  if ("bin" in j.agy) want(typeof j.agy.bin === "string" && /^\/(?:opt\/synk-argon-[a-z0-9-]{2,24}\/bin|usr\/(?:local\/)?bin)\/agy$/.test(j.agy.bin) && !j.agy.bin.split("/").includes(".."), "agy.bin");
+  // 파일시스템 검사(POSIX): 부르기agy.경로사슬안전과 같은 한 단계씩 lstat 루프다(Fable 5.2 설계 검토 대안 A). / 부터 agy.bin까지 심볼릭 링크는 어느 단계든 거절하고(realpath 없음),
+  // 모든 단계가 root 것이며 그룹 · 다른 사용자가 쓸 수 없어야 하고, 중간은 폴더 · 끝은 일반 파일이어야 한다. 어느 단계가 ENOENT면 그 위가 모두 안전했으므로 미설치로 받는다.
+  if ("bin" in j.agy && process.platform !== "win32") {
+    const fs = require("fs");
+    const bin = typeof j.agy.bin === "string" ? j.agy.bin : "";
+    const parts = bin.split("/").filter(Boolean);
+    const steps = ["/"].concat(parts.map((_, i) => "/" + parts.slice(0, i + 1).join("/")));
+    let ok = bin.startsWith("/") && !bin.split("/").includes("..");
+    for (let i = 0; ok && i < steps.length; i += 1) {
+      let st;
+      try { st = fs.lstatSync(steps[i]); } catch (e) { ok = !!e && e.code === "ENOENT"; break; }
+      const last = i === steps.length - 1;
+      ok = !st.isSymbolicLink() && (last ? st.isFile() : st.isDirectory()) && st.uid === 0 && (st.mode & 0o022) === 0;
+    }
+    want(ok, "agy.bin");
+  }
+  if ("stopPct" in j.agy) want(Number.isInteger(j.agy.stopPct) && j.agy.stopPct >= 50 && j.agy.stopPct <= 100, "agy.stopPct");
 }
 if ("grok" in j) {
   want(obj(j.grok), "grok"); only(j.grok, ["maxTurns"], "grok.");

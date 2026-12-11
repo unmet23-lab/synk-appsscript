@@ -51,4 +51,4 @@ RestrictNamespaces=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-collect/state /srv/synk-collect/outbox /var/lib/synk-collect
-InaccessiblePaths=-/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-collect-muse -/var/lib/synk-argon-77yuhbs -/srv/synk-collect/raw -/srv/synk-collect/inbox
+InaccessiblePaths=-/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-collect-muse -/var/lib/synk-argon-77yuhbs -/var/lib/synk-argon-unmet25 -/var/lib/synk-argon-yuhobuilds -/var/lib/synk-argon-unmet23 -/var/lib/synk-argon-unmet29 -/var/lib/synk-argon-77unmet -/srv/synk-collect/raw -/srv/synk-collect/inbox

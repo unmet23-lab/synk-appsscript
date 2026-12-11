@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'systemd');
 const ARGON = 'synk-argon-ultra';
+const AGY홈들 = ['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet23', 'unmet29', '77unmet'];
 const NODE = '/opt/synk-ops/bin/node';
 const RUN = '/opt/synk-ops/app/tools/서버자동화/bin/실행.mjs';
 const R = '/srv/synk-ops';
@@ -93,7 +94,8 @@ export function 서비스글(u, title) {
     'LockPersonality=yes',
     'CapabilityBoundingSet=',
     `ReadWritePaths=${rw.join(' ')}`,
-    argon ? `ReadWritePaths=-/home/${ARGON} -/var/lib/synk-argon-77yuhbs` : 'ReadWritePaths=-/var/lib/synk-ops',
+    // agy 계정 홈들(12-11 다중 계정 순환 — lib/작업.mjs 기본AGY홈목록)은 agy가 쓰는 .gemini만 연다(홈 전체를 열지 않는다). `-`라 아직 없는 홈은 systemd가 건너뛴다.
+    argon ? `ReadWritePaths=-/home/${ARGON} ${AGY홈들.map((n) => `-/var/lib/synk-argon-${n}/.gemini`).join(' ')}` : 'ReadWritePaths=-/var/lib/synk-ops',
     // 수집 서버 내보내기(공모 보고서)는 읽기만 한다. 수집 서버의 비밀값과 다른 칸은 보이지 않게 막는다.
     'InaccessiblePaths=-/etc/synk-collect -/srv/synk-collect/raw -/srv/synk-collect/cards -/srv/synk-collect/cases -/srv/synk-collect/outbox -/srv/synk-collect/inbox -/srv/synk-collect/judge',
     // off · off.install은 읽어야 하므로 /etc/synk-ops 자체가 아니라 비밀 칸만 막는다(GPT GA2).

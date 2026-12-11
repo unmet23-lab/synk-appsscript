@@ -68,7 +68,8 @@ node 내장 모듈만 쓴다(서버에 npm 꾸러미가 없다). 시험은 `node
 - `workspaceUrl`은 올리기에만 필요하다(https). `sections`를 빼면 넷 모두다. 워크스페이스 쪽 토큰 설정과 칸이 같아야 한다. 그 설정은 판에 실린 `COLLECTED_PUSH_BUNDLED`(`collected.mjs`, 토큰 해시와 칸 넷)이고, 주 노드 `/data/collected-push.json`이 있으면 그것이 앞선다(company.env가 아니다, [COLLECTED.md](../../docs/마케팅/온라인마케팅지도/engagement/company/COLLECTED.md) 「토큰 길 설정」). 맡지 않은 칸은 403, 설정이 없으면 404로 돌아오고, 그 칸은 판단 읽기가 200이 될 때까지 판을 다시 보내지 않는다.
 - `gpt.accounts`는 줄 사용자 HOME의 `.codex-<이름>` 로그인을 차례로 쓴다(비었거나 없으면 묵시 폴백 없이 `CONFIG_INVALID`로 멈춘다). `gpt.protectedAccounts`는 핵심 검수·아스트라 전용 성역(`bake1` 등)을 수집 후보에서 원천 격리하는 보호 목록이며 `accounts`와 겹치면 설치기가 거절한다. 계정을 더하려면 PC 장부(`~/.codex-bake/계정.json`)에 그 계정의 메일이 있어야 하고, `설치.mjs --로그인 gpt <이름>` 한 번과 이 목록 한 줄이다.
 - `muse`는 Muse 줄 설정이다. `accounts`는 계정 라벨 목록(기본 `["muse1"]`)이고 차례로 쓴다. 결제한 계정을 바꾸려면 같은 라벨로 `설치.mjs --로그인 muse <라벨>`을 다시 하면 로그인 파일만 바뀌고 코드 · 설정은 그대로 돈다. 계정을 더하려면 새 라벨로 로그인하고 이 목록에 넣는다. `model`(기본 `muse-spark-1.3`, 다른 모델이 열리면 이것만 바꾼다) · `effort`(기본 `low`) · `maxSteps`(기본 40) · `stopPct`(기본 95)도 고를 수 있다. 계정 메일은 어디에도 적지 않는다.
-- `docs`는 Gemini 일 id → 결과 구글 문서 id다. 없는 일은 읽지 않는다. `pauseWindows`(한국 시각, 기본 04:55~06:00)에는 05:00 조사와 겹치지 않게 읽지 않는다.
+- `docs`는 Gemini 일 id → 결과 구글 문서 id다. 없는 일은 읽지 않는다. `pauseWindows`(한국 시각, 기본 04:55~06:00)에는 05:00 조사와 겹치지 않게 읽지 않는다. `runner: "agy"` 일(contest-gemini)은 문서를 읽지 않으므로 여기에 문서 id가 남아 있어도 두 번 받지 않는다.
+- `agy`는 docs 줄이 `runner: "agy"` 일(2026-12-11부터 contest-gemini — 구글 예약 실행의 Drive · Docs 장애로 문서 태스크 대신 서버가 직접 부른다)을 부르는 설정이다. `accounts`는 `/var/lib/synk-argon-<이름>` 홈 이름 목록(기본 `["77yuhbs", "unmet25"]`)이고 차례로 쓴다. 홈에 agy로 로그인한 뒤 이름만 더하면 된다. `model`(기본 `gemini-4-hydrogen-high`, hydrogen · carbon · neon과 수준이 붙은 이름만) · `bin`(기본 `/opt/synk-argon-77yuhbs/bin/agy`) · `stopPct`(기본 95)도 고를 수 있다. 홈의 `settings.json`에 `useG1Credits: true`나 `modelProvider`가 있으면 그 홈으로는 부르지 않는다. 모든 계정이 몫 바닥이면 `QUOTA`(가장 이른 풀림에 저절로 다시 돈다), 로그인된 홈이 없으면 `LOGIN_EXPIRED`로 contest-gemini만 쉬고 다른 문서 읽기는 그대로 한다.
 
 ## 오리진으로 나가는 벤치마킹
 

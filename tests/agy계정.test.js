@@ -460,3 +460,197 @@ test('실제 agy 경로를 SYNK_AGY_BIN에 줘도 시험 길(기본 고정)로 �
   process.env.SYNK_AGY_BIN = 'C:/x/fake-agy.js';
   assert.equal(호출.계정고르기(() => ({ 이름: '고름', 집: null, 까닭: '고르기' })).까닭, '시험');
 });
+
+/* ── 서버 홈(SYNK_AGY_HOMES, 12-11) ─────────────────────────────────────────
+ * synk-argon-ultra 작업이 77yuhbs 한 계정의 한도로 연쇄로 멈췄다. 로그인된 /var/lib/synk-argon-* 홈을 역할 차례로 돌린다. */
+function 서버무대(t, 홈들 = {}) {
+  const 뿌리 = 무대(t);
+  const 옛 = { SYNK_AGY_HOMES: process.env.SYNK_AGY_HOMES, SYNK_AGY_BIN: process.env.SYNK_AGY_BIN };
+  t.after(() => { for (const [k, v] of Object.entries(옛)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  delete process.env.SYNK_AGY_BIN; // 실제 agy 경로처럼 — 로그인 확인을 건너뛰지 않는다
+  const 홈 = (이름) => path.join(뿌리, `synk-argon-${이름}`);
+  for (const [이름, 로그인] of Object.entries(홈들)) {
+    fs.mkdirSync(path.join(홈(이름), '.gemini', 'antigravity-cli'), { recursive: true });
+    if (로그인) fs.writeFileSync(path.join(홈(이름), '.gemini', 'antigravity-cli', 'antigravity-oauth-token'), 'x');
+  }
+  return { 뿌리, 홈 };
+}
+
+test('서버홈목록: 이름=경로 · 경로 꼴을 받고, 이름 꼴 · 절대 경로 · .. · 실제 디렉터리를 보며 같은 경로는 처음 것만 둔다', (t) => {
+  const { 뿌리, 홈 } = 서버무대(t, { '77yuhbs': true, unmet25: true });
+  fs.writeFileSync(path.join(뿌리, 'synk-argon-file'), 'x');
+  const spec = [`77yuhbs=${홈('77yuhbs')}`, 홈('unmet25'), `dup=${홈('77yuhbs')}`, `bad_name!=${홈('unmet25')}`, 'rel=synk-argon-unmet25',
+    `dots=${뿌리}/../${path.basename(뿌리)}/synk-argon-unmet25`, `none=${홈('unmet29')}`, `file=${path.join(뿌리, 'synk-argon-file')}`, ' ', ''].join(',');
+  assert.deepEqual(계정.서버홈목록(spec), [
+    { 이름: '77yuhbs', 집: null, 서버홈: 홈('77yuhbs'), 메일: null },
+    { 이름: 'unmet25', 집: null, 서버홈: 홈('unmet25'), 메일: null },
+  ]);
+  assert.deepEqual(계정.서버홈목록(''), []);
+  assert.deepEqual(계정.서버홈목록(undefined), []);
+  const a = 계정.서버홈목록(홈('unmet25'))[0];
+  assert.equal(계정.칸이름(a), 홈('unmet25'));
+  assert.deepEqual(계정.환경(a), { HOME: 홈('unmet25') }, '서버 홈은 HOME만 바꾼다(Windows 파일 로그인 변수 없음)');
+  assert.equal(계정.설정파일(a), path.join(홈('unmet25'), '.gemini', 'antigravity-cli', 'settings.json'));
+  assert.equal(계정.계정맞음(a, null), true, '서버 홈은 이름표를 대조하지 않는다');
+});
+
+test('고르기(서버 홈): SYNK_AGY_SINGLE_ACCOUNT=1이어도 로그인된 서버 홈을 역할 차례로 돌고, 몫 바닥이면 다음 홈, 모두 바닥이면 키링이 아니라 첫 서버 홈을 돌려준다', (t) => {
+  const { 홈 } = 서버무대(t, { '77yuhbs': true, unmet25: true, yuhobuilds: true, unmet29: false });
+  process.env.SYNK_AGY_SINGLE_ACCOUNT = '1';
+  process.env.SYNK_AGY_HOMES = ['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet29'].map((n) => `${n}=${홈(n)}`).join(',');
+  assert.equal(계정.서버홈있나(), true);
+  const 몫 = new Map([['77yuhbs', { 주간: 0.9, 다섯시간: 0.9 }], ['unmet25', { 주간: 0.9, 다섯시간: 0.9 }], ['yuhobuilds', { 주간: 0.9, 다섯시간: 0.9 }]]);
+  const 확인한 = [];
+  const 확인하기 = (a) => { 확인한.push(a.이름); assert.ok(a.서버홈 && !a.집); return { 확인: true, 몫: 몫.get(a.이름) }; };
+  const 지금 = 1_800_000_000_000;
+  const 고름 = (더 = {}) => 계정.고르기({ 지금, 확인하기, 기본있음: () => { throw new Error('키링 기본 로그인을 보면 안 된다'); }, 부르는중: 안붐빔, ...더 });
+  // 기본 역할 차례: yuhobuilds → unmet25 → 77yuhbs(로그인 없는 unmet29는 목록에 없다)
+  const 첫 = 고름();
+  assert.deepEqual([첫.이름, 첫.서버홈, 첫.집, 첫.까닭], ['yuhobuilds', 홈('yuhobuilds'), null, '역할 기본 차례']);
+  // 몫 바닥 → 다음 홈
+  몫.set('yuhobuilds', { 주간: 0.01, 다섯시간: 0.9 });
+  const 둘 = 고름({ 지금: 지금 + 11 * 60_000 });
+  assert.equal(둘.이름, 'unmet25'); assert.match(둘.까닭, /앞 계정 몫 바닥/);
+  // 카본검수 역할은 unmet25부터
+  assert.equal(고름({ 지금: 지금 + 11 * 60_000, 역할: '카본검수' }).이름, 'unmet25');
+  // 모두 바닥으로 확인됨 → 첫 서버 홈(목록 첫 줄)에 모두바닥을 붙인다(GPT GA1 — 부르는 쪽이 모델을 부르지 않는다)
+  for (const n of ['77yuhbs', 'unmet25', 'yuhobuilds']) 몫.set(n, { 주간: 0.01, 다섯시간: 0 });
+  const 끝 = 고름({ 지금: 지금 + 30 * 60_000 });
+  assert.deepEqual([끝.이름, 끝.몫, 끝.까닭, 끝.모두바닥], ['77yuhbs', null, '모든 서버 계정의 몫이 바닥으로 확인됨', true]);
+  // 한 홈이라도 몫을 못 읽었으면(일시 실패) 바닥을 확인하지 못했으니 지금처럼 첫 서버 홈으로 시도한다
+  몫.set('unmet25', null);
+  const 모름 = 고름({ 지금: 지금 + 45 * 60_000 });
+  // 폴백은 목록 첫 줄이 아니라 차례에서 바닥이 확인되지 않은 홈(unmet25)이다(GPT r2 GA3)
+  assert.deepEqual([모름.이름, 모름.까닭, 모름.모두바닥], ['unmet25', '모든 계정의 몫이 바닥이거나 확인되지 않음 — 바닥이 확인되지 않은 서버 계정', undefined]);
+  // 남은 비율이 0보다 크면(문턱 아래일 뿐) 바닥 확인이 아니다
+  for (const n of ['77yuhbs', 'unmet25', 'yuhobuilds']) 몫.set(n, { 주간: 0.01, 다섯시간: 0.01 });
+  assert.equal(고름({ 지금: 지금 + 60 * 60_000 }).모두바닥, undefined);
+  assert.ok(!확인한.includes('unmet29'), '로그인 없는 홈은 확인하지 않는다');
+  // 이 요청에서 막힌 홈은 뺀다(넘김)
+  for (const n of ['77yuhbs', 'unmet25', 'yuhobuilds']) 몫.set(n, { 주간: 0.9, 다섯시간: 0.9 });
+  assert.equal(고름({ 지금: 지금 + 75 * 60_000, 제외: [홈('yuhobuilds')] }).이름, 'unmet25');
+  // 홈 하나뿐이면 그 홈을 그대로(넘기지 않는 까닭)
+  process.env.SYNK_AGY_HOMES = `unmet25=${홈('unmet25')}`;
+  assert.deepEqual([고름().이름, 고름().까닭], ['unmet25', '계정 하나']);
+});
+
+test('고르기(서버 홈): SYNK_AGY_HOMES가 비었거나 · 쓸 홈이 없거나 · 로그인된 홈이 없으면 SYNK_AGY_SINGLE_ACCOUNT=1은 지금처럼 단일계정이다', (t) => {
+  const { 홈 } = 서버무대(t, { unmet29: false });
+  process.env.SYNK_AGY_SINGLE_ACCOUNT = '1';
+  const 단일 = { 이름: '기본', 집: null, 몫: null, 까닭: '단일계정' };
+  const 막기 = { 확인하기: () => { throw new Error('확인하면 안 된다'); }, 기본있음: () => false };
+  for (const spec of [undefined, '', 'bad!=/x', `rel=synk-argon-unmet29`, `unmet29=${홈('unmet29')}`, `none=${홈('nothere')}`]) {
+    if (spec === undefined) delete process.env.SYNK_AGY_HOMES; else process.env.SYNK_AGY_HOMES = spec;
+    assert.equal(계정.서버홈있나(), false, String(spec));
+    assert.deepEqual(계정.고르기(막기), 단일, String(spec));
+  }
+  // 받은 목록(시험 · 부르는 쪽 목록)이 있으면 서버 홈을 보지 않는다
+  delete process.env.SYNK_AGY_SINGLE_ACCOUNT;
+  process.env.SYNK_AGY_HOMES = `unmet29=${홈('unmet29')}`;
+  assert.equal(계정.고르기({ 목록: [{ 이름: '기본', 집: null }], 기본있음: () => true }).까닭, '계정 하나');
+});
+
+test('읽어보기(서버 홈): HOME을 그 홈으로 주고 /usage를 읽으며 이름표는 쓰지 않고, 로그인 없는 홈은 띄우지 않으며, --log-file을 모르는 옛 agy는 인자 없이 다시 읽는다', (t) => {
+  const { 홈 } = 서버무대(t, { unmet25: true, unmet29: false });
+  const 부른 = [];
+  const 실행 = (bin, args, opts) => {
+    부른.push({ args, HOME: opts.env.HOME, 비밀: Object.keys(opts.env).filter((k) => /API_KEY|CREDENTIALS/.test(k)) });
+    if (args.includes('--log-file') && 부른.length === 1) return { status: 1, stdout: '', stderr: 'Error: unknown flag: --log-file' };
+    return { status: 0, stdout: 몫답(0.6, 0.8), stderr: '' };
+  };
+  const 옛키 = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = 'AIza-가짜';
+  t.after(() => { if (옛키 === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = 옛키; });
+  const a = { 이름: 'unmet25', 집: null, 서버홈: 홈('unmet25'), 메일: null };
+  assert.deepEqual(계정.읽어보기(a, { bin: '/opt/agy', 실행 }), { 확인: true, 몫: { 주간: 0.6, 다섯시간: 0.8 } });
+  assert.deepEqual(부른.map((x) => [x.args.includes('--log-file'), x.HOME, x.비밀.length]), [[true, 홈('unmet25'), 0], [false, 홈('unmet25'), 0]]);
+  assert.equal(fs.existsSync(path.join(홈('unmet25'), 'synk-account.json')), false, '이름표를 쓰지 않는다');
+  const 앞 = 부른.length;
+  assert.deepEqual(계정.읽어보기({ 이름: 'unmet29', 집: null, 서버홈: 홈('unmet29'), 메일: null }, { bin: '/opt/agy', 실행 }), { 확인: false, 몫: null });
+  assert.equal(부른.length, 앞, '로그인 없는 홈으로는 agy를 띄우지 않는다');
+});
+
+test('고르기(서버 홈, GPT GA4): settings.json이 useG1Credits: true · modelProvider · 깨짐이면 /usage도 띄우지 않고 건너뛰며, 모두 불안전하면 확인 없이 바로 설정 오류다(ENOENT만 안전)', (t) => {
+  const { 홈 } = 서버무대(t, { '77yuhbs': true, unmet25: true, yuhobuilds: true });
+  process.env.SYNK_AGY_SINGLE_ACCOUNT = '1';
+  process.env.SYNK_AGY_HOMES = ['77yuhbs', 'unmet25', 'yuhobuilds'].map((n) => `${n}=${홈(n)}`).join(',');
+  const 설정 = (n, 글) => fs.writeFileSync(path.join(홈(n), '.gemini', 'antigravity-cli', 'settings.json'), 글);
+  const 확인한 = [];
+  const 확인하기 = (a) => { 확인한.push(a.이름); return { 확인: true, 몫: { 주간: 0.9, 다섯시간: 0.9 } }; };
+  const 고름 = (지금) => 계정.고르기({ 지금, 확인하기, 기본있음: () => false, 부르는중: 안붐빔 });
+  설정('yuhobuilds', JSON.stringify({ useG1Credits: true }));
+  const r = 고름(1_900_000_000_000);
+  assert.equal(r.이름, 'unmet25');
+  assert.match(r.까닭, /설정 불안전 홈 건너뜀/);
+  assert.deepEqual(확인한, ['unmet25'], '불안전한 홈은 /usage로도 띄우지 않는다');
+  // 읽어보기도 띄우기 전에 막는다
+  let 띄움 = 0;
+  assert.deepEqual(계정.읽어보기({ 이름: 'yuhobuilds', 집: null, 서버홈: 홈('yuhobuilds'), 메일: null }, { bin: '/opt/agy', 실행: () => { 띄움 += 1; return { status: 0, stdout: '', stderr: '' }; } }),
+    { 확인: false, 몫: null, 설정불안전: true });
+  assert.equal(띄움, 0);
+  for (const [n, 글] of [['unmet25', JSON.stringify({ modelProvider: 'gemini-api-key' })], ['77yuhbs', '{ 깨짐']]) 설정(n, 글);
+  확인한.length = 0;
+  assert.throws(() => 고름(1_900_001_000_000), /Use G1 Credits가 켜져|modelProvider=|설정 JSON을 못 읽었다/);
+  assert.deepEqual(확인한, [], '모두 불안전하면 /usage를 한 번도 띄우지 않는다');
+  assert.deepEqual(계정.서버홈설정안전({ 이름: 'x', 서버홈: path.join(홈('77yuhbs'), '없음') }), { 안전: true, 까닭: null }, '파일이 없으면 안전');
+});
+
+test('고르기(서버 홈, GPT r2 GA2): 소진으로 기억한 몫은 풀림 시각이 지나면 10분 안이어도 /usage를 새로 읽어 풀린 홈을 쓴다', (t) => {
+  const { 홈 } = 서버무대(t, { '77yuhbs': true, unmet25: true });
+  process.env.SYNK_AGY_HOMES = ['77yuhbs', 'unmet25'].map((n) => `${n}=${홈(n)}`).join(',');
+  const 열시 = Date.parse('2026-12-11T10:00:00+09:00');
+  const 답 = (다섯, 풀림) => 계정.몫풀기(JSON.stringify({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [
+    { id: 'gemini-weekly', remaining_fraction: 0.9, reset_time: '2026-12-15T00:00:00+09:00' },
+    { id: 'gemini-5h', remaining_fraction: 다섯, ...(풀림 ? { reset_time: 풀림 } : {}) }] }] } } }));
+  let 풀렸나 = false;
+  const 확인한 = [];
+  const 확인하기 = (a) => { 확인한.push(a.이름); return { 확인: true, 몫: 풀렸나 ? 답(1, '2026-12-11T15:00:00+09:00') : 답(0, '2026-12-11T10:00:00+09:00') }; };
+  const 고름 = (지금) => 계정.고르기({ 지금, 확인하기, 기본있음: () => false, 부르는중: 안붐빔 });
+  const 앞 = 고름(열시 - 60_000); // 09:59 — 모두 0, 10:00 풀림
+  assert.equal(앞.모두바닥, true);
+  assert.equal(확인한.length, 2);
+  풀렸나 = true;
+  const 뒤 = 고름(열시 + 60_000); // 10:01 — 기억은 2분 전이지만 풀림 시각이 지났다
+  assert.equal(뒤.모두바닥, undefined);
+  assert.ok(뒤.몫 && 뒤.몫.다섯시간 === 1, '새로 읽은 몫으로 고른다');
+  assert.equal(확인한.length, 3, '첫 홈을 새로 읽고 바로 고른다');
+  assert.equal(뒤.몫.다섯풀림, Date.parse('2026-12-11T15:00:00+09:00'));
+});
+
+test('고르기(서버 홈, GPT r2 GA2): 풀림 시각을 모르는 소진 기억만으로는 모두바닥을 확정하지 않고 그 홈을 한 번 새로 읽는다', (t) => {
+  const { 홈 } = 서버무대(t, { '77yuhbs': true, unmet25: true });
+  process.env.SYNK_AGY_HOMES = ['77yuhbs', 'unmet25'].map((n) => `${n}=${홈(n)}`).join(',');
+  const 지금 = 1_800_000_000_000;
+  const 몫 = new Map([['77yuhbs', { 주간: 0.9, 다섯시간: 0 }], ['unmet25', { 주간: 0.9, 다섯시간: 0 }]]); // 풀림 시각 없음
+  const 확인한 = [];
+  const 확인하기 = (a) => { 확인한.push(a.이름); return { 확인: true, 몫: 몫.get(a.이름) }; };
+  const 고름 = (때) => 계정.고르기({ 지금: 때, 확인하기, 기본있음: () => false, 부르는중: 안붐빔 });
+  assert.equal(고름(지금).모두바닥, true, '새로 읽은 바닥은 그대로 모두바닥');
+  assert.equal(확인한.length, 2);
+  // 2분 뒤: 기억(풀림 모름)만으로는 모두바닥을 확정하지 않는다 — 새로 읽어 보니 unmet25가 풀렸다
+  몫.set('unmet25', { 주간: 0.9, 다섯시간: 0.8 });
+  const 둘 = 고름(지금 + 2 * 60_000);
+  assert.equal(둘.모두바닥, undefined);
+  assert.equal(둘.이름, 'unmet25');
+  assert.equal(확인한.length, 3, '풀림 모르는 홈을 차례대로 새로 읽다가 풀린 첫 홈(unmet25)에서 멈춘다');
+  // 그래도 모두 바닥이면 새로 읽은 뒤 모두바닥이다
+  몫.set('unmet25', { 주간: 0.9, 다섯시간: 0 });
+  const 셋 = 고름(지금 + 30 * 60_000); // 기억 만료 → 새로 읽음
+  assert.equal(셋.모두바닥, true);
+  const 넷 = 고름(지금 + 31 * 60_000); // 기억(풀림 모름) → 다시 새로 읽고서 모두바닥
+  assert.equal(넷.모두바닥, true);
+  assert.equal(확인한.length, 7, '셋에서 둘 · 넷에서 다시 둘');
+});
+
+test('고르기(서버 홈, GPT r2 GA3): 첫 홈 몫 바닥이 확인되고 둘째 홈 /usage가 실패하면, 제외 · 폴백 모두 둘째 홈을 돌려준다', (t) => {
+  const { 홈 } = 서버무대(t, { '77yuhbs': true, unmet25: true });
+  process.env.SYNK_AGY_HOMES = ['77yuhbs', 'unmet25'].map((n) => `${n}=${홈(n)}`).join(',');
+  const 지금 = 1_800_000_000_000;
+  const 확인하기 = (a) => (a.이름 === '77yuhbs' ? { 확인: true, 몫: { 주간: 0, 다섯시간: 1 } } : { 확인: true, 몫: null });
+  const 고름 = (더 = {}) => 계정.고르기({ 지금, 확인하기, 기본있음: () => false, 부르는중: 안붐빔, 역할: '카본검수', ...더 });
+  const 폴백 = 고름({ 역할: undefined });
+  assert.equal(폴백.이름, 'unmet25');
+  assert.equal(폴백.모두바닥, undefined);
+  const 넘김 = 고름({ 제외: [홈('77yuhbs')] });
+  assert.equal(넘김.이름, 'unmet25');
+  assert.notEqual(넘김.서버홈, 홈('77yuhbs'));
+});

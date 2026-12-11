@@ -14,6 +14,10 @@
 //    gpt 줄과 같고, 설정의 muse 칸이 틀리면 CONFIG_INVALID, 설정의 모델을 쓸 계정이 없으면 MODEL_UNAVAILABLE로 멈춘다(둘 다 --다시켜기로 풀림).
 //    다만 로그인 풀림 · 몫 · 모델 막힘으로 멈춘 뒤 어느 계정이든 로그인 파일이 바뀌면(같은 라벨로 다시 로그인, 12-04 「로그인 파일만 바꾸면 바로 돈다」)
 //    사람이 다시 켜지 않아도 다시 돌고, 로그인을 바꾼 때가 부르기와 겹쳐 놓쳤어도 1시간마다 다시 본다(muse다시보기 · 계정고르기).
+//  - docs 줄의 runner: "agy" 일(12-11 contest-gemini)은 문서를 읽지 않고 agy(Ultra 구독)로 직접 돈다. 멈춤은 줄 전체가 아니라 s.agy에만 적어
+//    agy가 몫 · 로그인 · 설정으로 멈춰도 다른 문서 읽기(content-gemini-* · info-gemini-*)는 그대로 돈다. 몫 멈춤은 풀리는 시각에 저절로 다시 돈다.
+//    거꾸로 문서 읽기의 쉬는 때(pauseWindows) · gws 멈춤(s.state stopped)은 문서 읽기에만 걸고 agy는 막지 않는다(agy는 구글 문서를 쓰지 않는다).
+//    agy 한 번(35분)이 도는 동안에도 같은 프로세스 안에서 문서를 10분마다 읽어(곁읽기 — s.state · job · slot은 건드리지 않는다) 문서 주기를 놓치지 않는다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +31,7 @@ import { 답검사 } from './카드검사.mjs';
 import * as gpt from './부르기gpt.mjs';
 import * as grok from './부르기grok.mjs';
 import * as muse from './부르기muse.mjs';
+import * as agy from './부르기agy.mjs';
 import * as 문서 from './문서읽기.mjs';
 import * as 판정 from './판정.mjs';
 
@@ -43,6 +48,8 @@ const 판정먼저한도 = 20 * 분;
 // 쓰기는 몫 읽기도 끝내야 하는 때부터 한도까지의 몫이다(원문 · 상태 파일 쓰기).
 // muse 줄도 같은 틀(TimeoutStartSec=85min, muse drop-in도 바꾸지 않는다)이라 같은 값으로 센다. muse 수집 한 번은 목록의 timeoutMin(30분)이다.
 export const gpt줄시간 = Object.freeze({ 한도: 85 * 분, 뒷정리: 5 * 분, 판정: 20 * 분, 쓰기: 분 / 2 });
+// docs 줄 한 번 깸의 시간: 한도는 synk-collect-lane@docs.service.d/10-lane.conf의 TimeoutStartSec=45min과 같아야 한다. agy 수집 한 번은 목록의 timeoutMin(35분)이다.
+export const docs줄시간 = Object.freeze({ 한도: 45 * 분, 뒷정리: 5 * 분, 쓰기: 분 / 2 });
 const 몫읽기한도 = 20e3; // 부르기gpt.몫읽기의 기본 한도와 같다
 const 기본쉬는때 = [['04:55', '06:00']];
 // 줄을 멈추는 코드(QUOTA만 풀리는 시각에 저절로 다시 돌고, 나머지는 사람이 --다시켜기로 켠다). 이 코드로 실패한 회차는 다시 켠 뒤 다시 돈다.
@@ -58,15 +65,22 @@ export function 새상태(줄) {
     quota: { weeklyUsedPct: null, at: null, billedUsd: null, accounts: {} },
     judge: { answered: [], failedAt: null, history: [] },
     docs: { lastReadAt: null, received: {} },
+    agy: 새agy상태(),
   };
 }
+const 새agy상태 = () => ({ state: 'idle', stopReason: null, resumeAt: null, since: null, accounts: {} });
 
 export function 상태읽기(뿌리, 줄) {
   const 기본 = 새상태(줄);
   const s = 너그럽게읽기(줄상태파일(뿌리, 줄), null);
   if (!s || s.lane !== 줄) return 기본;
-  return { ...기본, ...s, quota: { ...기본.quota, ...s.quota }, judge: { ...기본.judge, ...s.judge }, docs: { ...기본.docs, ...s.docs } };
+  const a = 객체인가(s.agy) ? s.agy : {};
+  // 계정 칸이 객체가 아니면(손상된 파일의 null · 글 · 배열) 빈 칸으로 고친다 — 막힘 풀기 · 다시 켜기가 TypeError로 멈추지 않게
+  const 계정칸들 = 객체인가(a.accounts) ? Object.fromEntries(Object.entries(a.accounts).map(([k, v]) => [k, 객체인가(v) ? v : {}])) : {};
+  return { ...기본, ...s, quota: { ...기본.quota, ...s.quota }, judge: { ...기본.judge, ...s.judge }, docs: { ...기본.docs, ...s.docs },
+    agy: { ...기본.agy, ...a, accounts: 계정칸들 } };
 }
+function 객체인가(v) { return Boolean(v) && typeof v === 'object' && !Array.isArray(v); }
 const 상태쓰기 = (뿌리, 줄, s) => { 폴더(path.join(뿌리, 'state')); 원자쓰기(줄상태파일(뿌리, 줄), s, { 표: 줄 }); };
 
 /** 회차 기록(줄마다 50개) — 상태 문서가 오늘 · 어제 회차를 여기서 읽는다. */
@@ -116,17 +130,19 @@ export function 이미수집줄들(known) {
 }
 
 /** 요청문: 요청문/<일>.md에 카드 규칙을 붙이고 자리 글을 채운다.
- *  뿌리를 주면 공모전(contest) 일에는 선별이 적어 둔 state/known-contest.json의 이미 수집한 공고(제목 · 주최 · 회차 · 공고번호 · 마감 · 공식 주소)를 끝에 붙인다(제미나이 제외). */
+ *  뿌리를 주면 공모전(contest) 일에는 선별이 적어 둔 state/known-contest.json의 이미 수집한 공고(제목 · 주최 · 회차 · 공고번호 · 마감 · 공식 주소)를 끝에 붙인다
+ *  (구글 문서 태스크 제외 — 서버가 직접 부르는 docs 줄의 agy 일에는 붙인다). */
 export function 요청문만들기(job, slot, { 뿌리 = null } = {}) {
   let text = fs.readFileSync(path.join(코드자리, job.prompt), 'utf8');
-  if (job.who !== 'gemini') text += '\n\n' + fs.readFileSync(path.join(코드자리, '요청문', '_카드규칙.md'), 'utf8');
+  const 서버가부름 = job.lane !== 'docs' || job.runner === 'agy';
+  if (서버가부름) text += '\n\n' + fs.readFileSync(path.join(코드자리, '요청문', '_카드규칙.md'), 'utf8');
   text = text
     .replaceAll('{{칸}}', job.section)
     .replaceAll('{{오늘}}', 서울날(slot))
     .replaceAll('{{회차}}', `${서울날(slot)} ${서울때(slot)}`)
     .replaceAll('{{기간시작}}', `${서울날(slot - 3 * 하루)} ${서울때(slot)}`)
     .replaceAll('{{기간끝}}', `${서울날(slot)} ${서울때(slot)}`);
-  if (job.section === 'contest' && job.who !== 'gemini' && 뿌리) {
+  if (job.section === 'contest' && 서버가부름 && 뿌리) {
     const known = 너그럽게읽기(path.join(뿌리, 'state', 'known-contest.json'), null);
     const 줄들 = 이미수집줄들(known);
     if (줄들.length) {
@@ -680,11 +696,36 @@ export function 쉬는때인가(now, windows = 기본쉬는때) {
   });
 }
 
-/** 설정의 docs({<일 id>: <문서 id>, pauseWindows})를 문서별로 묶는다. */
-function 문서목록(ctx) {
+/**
+ * 지금 든 쉬는 때가 끝날 때까지 남은 ms(쉬는 때가 아니면 0, 끝을 셀 수 없으면 null). 서울 시각(UTC+9, 서머타임 없음)의 분 단위 창 [a, b)를 보고,
+ * 자정을 넘는 창(23:30~00:30)과 겹치거나 이어지는 창은 끝난 때에 다시 쉬는 때인지 보며 이어 센다. 쉬는 때면 적어도 1ms다(GPT r2 GA1).
+ */
+export function 휴지끝까지ms(now, windows = 기본쉬는때) {
+  if (!쉬는때인가(now, windows)) return 0;
+  const 창들 = (Array.isArray(windows) ? windows : [])
+    .filter((w) => Array.isArray(w) && w.length === 2 && w.every((x) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x)))
+    .map(([a, b]) => [Number(a.slice(0, 2)) * 60 + Number(a.slice(3)), Number(b.slice(0, 2)) * 60 + Number(b.slice(3))]);
+  let t = now;
+  for (let i = 0; i < 48 && 쉬는때인가(t, windows); i += 1) {
+    const 하루중 = (((t + 9 * 시간) % 하루) + 하루) % 하루;
+    const 분값 = Math.floor(하루중 / 분);
+    let 남분 = 0;
+    for (const [a, b] of 창들) {
+      const 안 = a <= b ? 분값 >= a && 분값 < b : 분값 >= a || 분값 < b;
+      if (안) 남분 = Math.max(남분, (b - 분값 + 1440) % 1440 || 1440);
+    }
+    if (!남분) return null;
+    t = t - (하루중 % 분) + 남분 * 분;
+  }
+  if (쉬는때인가(t, windows)) return null;
+  return Math.max(1, t - now);
+}
+
+/** 설정의 docs({<일 id>: <문서 id>, pauseWindows})를 문서별로 묶는다. 일들은 문서를 읽는 일(runner가 agy가 아닌 일)만이다. */
+function 문서목록(ctx, 일들 = ctx.목록) {
   const docs = ctx.설정?.docs && typeof ctx.설정.docs === 'object' ? ctx.설정.docs : {};
   const 묶음 = new Map();
-  for (const job of ctx.목록) {
+  for (const job of 일들) {
     const id = docs[job.id];
     if (typeof id !== 'string' || !id) continue;
     if (!묶음.has(id)) 묶음.set(id, []);
@@ -758,14 +799,51 @@ async function 문서정리(ctx, s, { 문서id, jobs, doc, 차례, 오래전, gw
 async function docs줄(ctx, s) {
   const now = ctx.지금();
   const windows = Array.isArray(ctx.설정?.docs?.pauseWindows) ? ctx.설정.docs.pauseWindows : 기본쉬는때;
-  if (쉬는때인가(now, windows)) return { 한일: 'paused' };
-  if (s.state === 'stopped') return { 한일: 'stopped', code: s.stopReason };
-  const 문서들 = 문서목록(ctx);
-  if (!문서들.length) return { 한일: 'no-docs' };
+  // 쉬는 때 · gws 멈춤은 문서 읽기에만 건다 — agy 일은 구글 문서를 쓰지 않아 그대로 돈다(B1)
+  const 읽기막힘 = 쉬는때인가(now, windows) ? { 한일: 'paused' } : s.state === 'stopped' ? { 한일: 'stopped', code: s.stopReason } : null;
+  const agy일들 = ctx.목록.filter((j) => j.runner === 'agy');
+  const 문서일들 = ctx.목록.filter((j) => j.runner !== 'agy');
+  if (!agy일들.length) return 읽기막힘 || 문서읽기차례(ctx, s, 문서일들);
+  // 문서를 읽을 때가 되었으면 agy보다 먼저 읽는다 — agy가 35분 돌아도 문서 주기를 놓치지 않게(GB1)
+  let 먼저 = null;
+  if (!읽기막힘 && 문서읽기때(ctx, s, 문서일들, now)) 먼저 = await 문서읽기실행(ctx, s, 문서일들, { 병행: false });
+  // agy가 도는 동안의 곁읽기. 시작 때 쉬는 때여도 켜 둔다 — 쉬는 때가 끝나면 곧바로 읽는다(GPT r2 GA1). gws가 멈춰 있으면 켜지 않는다.
+  // 쉬는 때 · 남은 읽기 간격은 곁읽으며가 깰 때마다 본다.
+  ctx.곁읽기 = s.state !== 'stopped' && 문서목록(ctx, 문서일들).length
+    ? { 읽기: () => 문서읽기실행(ctx, s, 문서일들, { 병행: true }), windows }
+    : null;
+  const 돈 = await agy차례(ctx, s, agy일들);
+  if (돈) return 돈;
+  if (읽기막힘) return 읽기막힘;
+  return 먼저 ?? 문서읽기차례(ctx, s, 문서일들);
+}
+
+/** 문서를 읽을 때인가(읽을 문서가 있고 마지막으로 읽은 지 10분이 지났다). */
+function 문서읽기때(ctx, s, 문서일들, now) {
+  if (!문서목록(ctx, 문서일들).length) return false;
+  return !s.docs.lastReadAt || now - Date.parse(s.docs.lastReadAt) >= 문서간격;
+}
+
+/** docs 줄의 문서 읽기(10분마다). agy 일은 문서목록에 넣지 않는다 — 설정 docs에 contest-gemini 문서가 남아 있어도 두 번 받지 않는다. */
+async function 문서읽기차례(ctx, s, 문서일들) {
+  const now = ctx.지금();
+  if (!문서목록(ctx, 문서일들).length) return { 한일: 'no-docs' };
   if (s.docs.lastReadAt && now - Date.parse(s.docs.lastReadAt) < 문서간격) return { 한일: 'wait' };
-  if (!s.startedAt) s.startedAt = iso(now);
-  s.state = 'running'; s.job = null; s.slot = null; s.since = iso(now); s.pid = process.pid;
-  상태쓰기(ctx.뿌리, ctx.줄, s);
+  return 문서읽기실행(ctx, s, 문서일들, { 병행: false });
+}
+
+/**
+ * 문서를 한 바퀴 읽는다 → { 한일: 'read', 받음 }. 병행(agy가 도는 동안의 곁읽기)이면 줄 상태(s.state · job · slot · pid)는 agy 것이라
+ * 건드리지 않고 받은 편지 · 받은 표 · lastReadAt · 상태 파일 · 표시만 고친다. 한 프로세스 안에서 차례로만 부른다(agy수집의 곁읽기가 겹치지 않게 묶는다).
+ */
+async function 문서읽기실행(ctx, s, 문서일들, { 병행 = false } = {}) {
+  const now = ctx.지금();
+  const 문서들 = 문서목록(ctx, 문서일들);
+  if (!병행) {
+    if (!s.startedAt) s.startedAt = iso(now);
+    s.state = 'running'; s.job = null; s.slot = null; s.since = iso(now); s.pid = process.pid;
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+  }
   const 받음 = [];
   const 오래전 = 서울날(now - 3 * 하루);
   const gws = ctx.설정?.gws?.bin || ctx.옵션.gwsBin;
@@ -799,10 +877,276 @@ async function docs줄(ctx, s) {
   for (const [k, v] of Object.entries(s.docs.received)) { const 칸 = 받은칸(v); if (!칸 || now - 칸.at > 60 * 하루) delete s.docs.received[k]; }
   const 끝 = ctx.지금();
   s.docs.lastReadAt = iso(끝);
-  쉬기(s, 끝);
+  if (!병행) 쉬기(s, 끝);
   상태쓰기(ctx.뿌리, ctx.줄, s);
   if (받음.length) 표시하기(ctx.뿌리, 끝);
   return { 한일: 'read', 받음: 받음.length };
+}
+
+/* ── docs 줄의 agy 일 ─────────────────────────────────────── */
+// 회차 결과: 한도 → 그 계정 until(몫을 다시 읽은 풀림, 모르면 1시간 뒤) · 다음 계정, 로그인 오류 → 그 계정 login:false · 다음 계정,
+// 설정 불안전(useG1Credits · modelProvider) → 다음 계정, 모델 막힘 → 그 계정을 그 모델로만 1시간 막고(modelBlocked) 다음 계정이며 더 부를 계정이 없으면
+// MODEL_UNAVAILABLE로 s.agy만 멈춘다. 앞 계정이 막혀 다음 계정을 부를 시간이 모자라면 「이번에는 돌지 않음」(NO_TIME)으로 회차를 두어 다음 깸이 다시 돈다.
+// 쓸 계정이 하나도 없으면 s.agy를 QUOTA(가장 이른 풀림에 저절로 다시 돈다) · LOGIN_EXPIRED · CONFIG_INVALID로 멈추고, 문서 읽기는 그대로 한다.
+// 유료 API나 다른 모델로 넘어가지 않는다. 계정은 이름으로만 적는다.
+
+const agy계정막힘 = new Set(['QUOTA', 'LOGIN_EXPIRED', 'MODEL_UNAVAILABLE', 'CONFIG_INVALID']);
+const agy다시볼멈춤 = new Set(['LOGIN_EXPIRED', 'QUOTA', 'MODEL_UNAVAILABLE']);
+
+function agy멈추기(a, code, now, { resumeAt = null } = {}) { a.state = 'stopped'; a.stopReason = code; a.resumeAt = resumeAt ? iso(resumeAt) : null; a.since = iso(now); }
+function agy풀기(a, now) { a.state = 'idle'; a.stopReason = null; a.resumeAt = null; a.since = iso(now); }
+function agy막힘지우기(a, 이름) { const x = a.accounts[이름]; if (객체인가(x)) { delete x.login; delete x.until; delete x.blockedAt; delete x.modelUnavailable; delete x.modelBlocked; } }
+function agy몫적기(a, 이름, 몫, now) {
+  a.accounts[이름] = { ...a.accounts[이름], windowUsedPct: 몫.windowUsedPct, weeklyUsedPct: 몫.weeklyUsedPct,
+    windowResetsAt: iso또는(몫.windowResetsAt), weeklyResetsAt: iso또는(몫.weeklyResetsAt), at: iso(now) };
+}
+/** 설정에 bin을 적었으면 그것, 아니면 환경 AGY_BIN · 기본 자리(부르기agy.agy경로). 시험은 옵션 agyBin으로 바꾼다. */
+const agy실행파일 = (ctx, 값) => ctx.옵션.agyBin || (ctx.설정?.agy && Object.hasOwn(ctx.설정.agy, 'bin') ? 값.bin : undefined);
+const agy홈뿌리 = (ctx) => ctx.옵션.agy홈뿌리 || agy.기본홈뿌리;
+/** 실행 파일 검사(부르기agy.실행파일안전)를 건너뛰는 것은 시험이 옵션 agyBin으로 가짜 CLI를 줄 때뿐이다 — 설정 agy.bin · 환경 AGY_BIN으로는 끌 수 없다. */
+const agy검사안함 = (ctx) => (ctx.옵션.agyBin ? { 실행파일검사안함: true } : {});
+
+/** agy 몫 읽기도 이번 깸 안에서만 한다(muse몫묻기와 같다). 1초도 남지 않았으면 읽지 않는다(null = 모름). */
+function agy몫묻기(ctx, 인자들) {
+  const ms = 남은시간(ctx, 25e3, ctx.agy끝마감);
+  if (ms < 1000) return null;
+  return (ctx.옵션.agy몫읽기 || agy.몫읽기)({ ...인자들, ...agy검사안함(ctx), 시간ms: ms });
+}
+
+async function agy계정찾기(ctx, s, 값, 뺄계정 = []) {
+  const a = s.agy;
+  const 고름 = await agy.계정고르기({ 계정들: 값.accounts, stopPct: 값.stopPct, 홈뿌리: agy홈뿌리(ctx), bin: agy실행파일(ctx, 값), 지금: ctx.지금(),
+    막힌계정: a.accounts, 뺄계정, 모델: 값.model, 몫읽기함수: (x) => agy몫묻기(ctx, x) });
+  const now = ctx.지금();
+  const 없던 = new Set(고름.다시볼.filter((이름) => a.accounts[이름]?.login === false));
+  for (const 이름 of 고름.다시볼) agy막힘지우기(a, 이름);
+  for (const b of 고름.본) {
+    if (b.몫) agy몫적기(a, b.이름, b.몫, now);
+    if (b.until && (!b.막힘 || b.새로한도)) a.accounts[b.이름] = { ...a.accounts[b.이름], until: b.until, blockedAt: now, at: iso(now) };
+    if (b.새로) {
+      a.accounts[b.이름] = { ...a.accounts[b.이름], login: false, blockedAt: now, at: iso(now) };
+      if (!없던.has(b.이름)) 알림(s, 'LOGIN_EXPIRED', `agy ${b.이름} 계정 로그인이 없다(그 홈에 다시 로그인하면 저절로 다시 쓴다)`, now);
+    }
+  }
+  return 고름;
+}
+
+/** 쓸 계정이 없을 때 s.agy를 어떻게 둘지 → 멈춤 코드. */
+function agy계정없음(s, 고름, now) {
+  const a = s.agy;
+  if (!고름.로그인수) {
+    const code = 고름.설정불안전수 ? 'CONFIG_INVALID' : 'LOGIN_EXPIRED';
+    agy멈추기(a, code, now);
+    알림(s, code, code === 'CONFIG_INVALID'
+      ? (고름.본.some((b) => b.실행파일불안전)
+        ? 'agy 실행 파일이 관리자 설치 자리(root 소유 /opt · /usr)가 아니어서 contest-gemini를 부르지 않았다(고친 뒤 다시 켠다)'
+        : 'agy 계정 settings.json이 유료 크레딧(useG1Credits)이나 API 제공자(modelProvider)를 켜 두어 contest-gemini를 부르지 않았다(고친 뒤 다시 켠다)')
+      : '로그인된 agy 계정이 없어 contest-gemini를 쉰다(문서 읽기는 그대로 한다)', now);
+    return code;
+  }
+  // 막힌 계정이 모두 모델 막힘(modelBlocked)이면 몫이 아니라 모델 탓이다(1시간 뒤 agy다시보기가 다시 본다)
+  const 막힌 = 고름.본.filter((b) => b.until);
+  if (막힌.length && 막힌.every((b) => b.막힘 === 'MODEL_UNAVAILABLE')) {
+    agy멈추기(a, 'MODEL_UNAVAILABLE', now);
+    알림(s, 'MODEL_UNAVAILABLE', `설정의 agy.model을 쓸 수 있는 agy 계정이 없어 contest-gemini를 쉰다(문서 읽기는 그대로 한다)`, now);
+    return 'MODEL_UNAVAILABLE';
+  }
+  const 풀림 = 고름.풀림 && 고름.풀림 > now ? 고름.풀림 : now + agy.모름쉼;
+  agy멈추기(a, 'QUOTA', now, { resumeAt: 풀림 });
+  알림(s, 'QUOTA', `agy 계정 몫이 모두 문턱을 넘어 ${iso(풀림)}까지 contest-gemini를 쉰다(문서 읽기는 그대로 한다)`, now);
+  return 'QUOTA';
+}
+
+/** 로그인 · 몫 · 모델로 멈춘 s.agy를 다시 볼지(muse다시보기와 같다): 멈춘 뒤 어느 계정이든 로그인 파일이 바뀌었거나, 때가 된 일이 있고 1시간이 지났으면 푼다. */
+function agy다시보기(ctx, s, now, 일있음) {
+  const a = s.agy;
+  if (a.state !== 'stopped' || !agy다시볼멈춤.has(a.stopReason)) return;
+  const 설정 = agy.설정풀기(ctx.설정);
+  const 멈춘때 = Date.parse(a.since);
+  if (!설정.됨 || !Number.isFinite(멈춘때)) return;
+  const 바뀐 = 설정.값.accounts.filter((x) => (agy.로그인때(agy.계정자리(agy홈뿌리(ctx), x)) ?? -Infinity) > 멈춘때);
+  if (!바뀐.length && !(일있음 && now - 멈춘때 >= agy.다시보기)) return;
+  agy풀기(a, now);
+  for (const x of 바뀐) agy막힘지우기(a, x);
+  if (바뀐.length) 알림(s, 'RESUMED', `agy 로그인 파일이 바뀌어 contest-gemini를 다시 돈다(${바뀐.join(', ')})`, now);
+}
+
+/** agy를 부르되 계정 탓인 막힘이면 다음 계정으로 한 번씩 넘어간다(muse돌리기와 같은 시간 예산 — 이번 깸의 agy마감 안에서만). */
+async function agy돌리기(ctx, s, { 고름, 프롬프트, 값, 시간ms }) {
+  const a = s.agy;
+  const 부르기 = ctx.옵션.agy부르기 || agy.agy부르기;
+  const bin = agy실행파일(ctx, 값);
+  let 계정 = 고름.계정, 자리 = 고름.자리, 결과 = null, 모델막힘 = false;
+  const 쓴계정 = [];
+  for (let i = 0; i < 20 && 계정; i += 1) {
+    const 이번ms = 남은시간(ctx, 시간ms, ctx.agy마감);
+    // 시간이 모자라면 앞 계정의 실패로 회차를 적지 않는다 — 「이번에는 돌지 않음」으로 두어 다음 깸이 살아 있는 계정으로 온전한 시간에 다시 돈다(GB2)
+    if (이번ms < 시간ms / 2) { 결과 = { 됨: false, code: 'NO_TIME', 한도ms: null, 시간모자람: true }; break; }
+    쓴계정.push(계정);
+    결과 = await 부르기({ bin, 계정자리: 자리, 프롬프트, 스키마파일: 카드스키마파일, 모델: 값.model, 시간ms: 이번ms, 지금: ctx.지금, ...agy검사안함(ctx) });
+    결과.한도ms = 이번ms;
+    let now = ctx.지금();
+    if (결과.code === 'QUOTA') {
+      // 몫을 다시 읽어 풀림 시각으로 막는다(못 읽으면 1시간 뒤 다시 본다)
+      const 몫 = await agy몫묻기(ctx, { bin, 계정자리: 자리 });
+      now = ctx.지금();
+      const 몫됨 = Boolean(몫) && 몫.로그인 !== false;
+      if (몫됨) agy몫적기(a, 계정, 몫, now);
+      const until = (몫됨 ? agy.막힘풀림(몫, 값.stopPct, now) : null) ?? now + agy.모름쉼;
+      a.accounts[계정] = { ...a.accounts[계정], until, blockedAt: now, at: iso(now) };
+    } else if (결과.code === 'LOGIN_EXPIRED') {
+      a.accounts[계정] = { ...a.accounts[계정], login: false, blockedAt: now, at: iso(now) };
+      알림(s, 'LOGIN_EXPIRED', `agy ${계정} 계정 로그인이 풀렸다(그 홈에 다시 로그인하면 저절로 다시 쓴다)`, now);
+    } else if (결과.code === 'CONFIG_INVALID') {
+      알림(s, 'CONFIG_INVALID', `agy ${계정} 계정 settings.json이 유료 크레딧이나 API 제공자를 켜 두어 그 계정으로 부르지 않았다`, now);
+    } else if (결과.code === 'MODEL_UNAVAILABLE') {
+      모델막힘 = true;
+      // 다음 깸이 같은 계정을 같은 모델로 되풀이해 부르지 않게 1시간 막는다. 몫 막힘(until)과 섞지 않고 모델 이름을 함께 둔다 —
+      // 설정의 agy.model을 바꾸면 이 막힘은 지키지 않는다(GPT r2 GA4)
+      // 옛 꼴(modelUnavailable: true)의 until · blockedAt은 모델 막힘이었으니 함께 걷는다
+      const { modelUnavailable: 옛모델막힘, ...남김 } = 객체인가(a.accounts[계정]) ? a.accounts[계정] : {};
+      if (옛모델막힘) { delete 남김.until; delete 남김.blockedAt; }
+      a.accounts[계정] = { ...남김, modelBlocked: { model: 값.model, until: now + agy.모름쉼, blockedAt: now }, at: iso(now) };
+      알림(s, 'MODEL_UNAVAILABLE', `agy ${계정} 계정으로 설정의 모델(${값.model})을 쓰지 못했다`, now);
+    } else break;
+    상태쓰기(ctx.뿌리, ctx.줄, s); // 다음 계정을 부르다 systemd가 끊어도 막은 계정은 남는다
+    const 다음 = await agy계정찾기(ctx, s, 값, 쓴계정);
+    if (!다음.계정) { 결과.남은계정 = 다음; break; }
+    계정 = 다음.계정; 자리 = 다음.자리;
+  }
+  return { 결과, 계정: 쓴계정.at(-1) ?? null, 모델막힘 };
+}
+
+async function agy수집(ctx, s, { job, slot }, 값) {
+  const a = s.agy;
+  const 고름 = await agy계정찾기(ctx, s, 값);
+  let now = ctx.지금();
+  if (!고름.계정) {
+    agy계정없음(s, 고름, now);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return null; // 문서 읽기로 넘어간다
+  }
+  const 시작 = now;
+  // gws 멈춤(문서 읽기의 멈춤)은 agy가 덮지 않는다 — 돌기 앞의 멈춤을 paused에 두었다가 끝에 되돌린다(도중에 끊겨도 끊긴것마무리가 되돌린다)
+  const 원래멈춤 = s.state === 'stopped' ? { stopReason: s.stopReason, resumeAt: s.resumeAt, since: s.since } : null;
+  s.paused = 원래멈춤; s.state = 'running'; s.job = job.id; s.slot = iso(slot); s.since = iso(시작); s.pid = process.pid;
+  a.state = 'running';
+  상태쓰기(ctx.뿌리, ctx.줄, s);
+  const 마무리 = (t) => {
+    if (원래멈춤) { s.state = 'stopped'; s.stopReason = 원래멈춤.stopReason; s.resumeAt = 원래멈춤.resumeAt; s.since = 원래멈춤.since; s.job = null; s.slot = null; s.pid = null; s.paused = null; }
+    else 쉬기(s, t);
+  };
+  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리 });
+  const { 결과, 계정, 모델막힘 } = await 곁읽으며(ctx, s, () => agy돌리기(ctx, s, { 고름, 프롬프트: prompt, 값, 시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분 }));
+  now = ctx.지금();
+  if (a.state === 'running') a.state = 'idle';
+  if (결과.code === 'NO_TIME') {
+    마무리(now);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return { 한일: 'not-run', job: job.id, slot: iso(slot), code: 'NO_TIME' };
+  }
+  const 풀린 = 결과.됨 ? 답풀기(결과.답, job) : { status: 'failed', code: 결과.code, text: null, cards: [] };
+  const 몫 = 계정 ? a.accounts[계정] : null;
+  const usage = { runner: 'agy', account: 계정, tokens: 결과.토큰 ?? null, weeklyUsedPct: 몫?.weeklyUsedPct ?? null, ms: 결과.걸린ms ?? null, limitMs: 결과.한도ms ?? null };
+  원문쓰기(ctx, { job, slot, who: 'gemini', model: 값.model, startedAt: iso(시작), finishedAt: iso(now), prompt, status: 풀린.status, code: 풀린.code, text: 풀린.text, cards: 풀린.cards, usage });
+  기록(s, { job: job.id, slot: iso(slot), startedAt: iso(시작), finishedAt: iso(now), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length, account: 계정 });
+  if (agy계정막힘.has(결과.code) && !결과.시간모자람) {
+    const 남은 = 결과.남은계정 || await agy계정찾기(ctx, s, 값);
+    // 남은 계정이 모두 모델 막힘(modelBlocked)뿐이면 몫이 아니라 모델 탓이다
+    const 몫막힘있음 = 남은.본.some((b) => b.막힘 === 'QUOTA' || (b.until && !b.막힘));
+    if (남은.계정) agy풀기(a, now);
+    else if (모델막힘 && !몫막힘있음) {
+      agy멈추기(a, 'MODEL_UNAVAILABLE', now);
+      알림(s, 'MODEL_UNAVAILABLE', `설정의 agy.model(${값.model})을 쓸 수 있는 agy 계정이 없어 contest-gemini를 멈췄다(문서 읽기는 그대로 한다)`, now);
+    } else agy계정없음(s, 남은, now);
+  }
+  마무리(now);
+  상태쓰기(ctx.뿌리, ctx.줄, s);
+  표시하기(ctx.뿌리, now);
+  return { 한일: 'ran', job: job.id, result: 풀린.status, code: 풀린.code };
+}
+
+/**
+ * agy를 기다리는 동안 문서를 곁읽기한다(GB1 · GPT r2 GA1 · GA8): 고정 주기 대신 깰 때마다 다음 깰 때를 센다.
+ * 쉬는 때면 그 창이 끝나는 때에, 마지막 읽기에서 문서간격(시험은 옵션 문서간격ms)이 지났으면 곧바로 읽고 문서간격 뒤에,
+ * 아직이면 남은 간격(08:56에 읽고 09:05에 시작했으면 1분 뒤 09:06)에 다시 깬다. 읽기는 한 번에 하나씩만 한다.
+ * 끝나면 걸어 둔 타이머를 치우고 읽던 것을 기다린 뒤, 쉬는 때가 아니고 문서간격이 지났으며 이번 깸에 한 바퀴 읽을 시간이 남았으면 한 번 더 읽는다.
+ * 곁읽기의 실패는 알림만 남기고 agy 결과에는 손대지 않는다. 타이머는 시험이 옵션 곁타이머({ 걸기, 끄기 })로 갈아 끼운다.
+ */
+async function 곁읽으며(ctx, s, 일) {
+  const 곁읽기 = ctx.곁읽기;
+  if (!곁읽기) return 일();
+  const { 읽기, windows } = 곁읽기;
+  const 간격 = ctx.옵션.문서간격ms ?? 문서간격;
+  const 타이머 = ctx.옵션.곁타이머 || { 걸기: (fn, ms) => setTimeout(fn, ms), 끄기: (h) => clearTimeout(h) };
+  let 읽는중 = null, 걸린 = null, 깨는중 = null, 끝남 = false;
+  const 한번 = () => {
+    if (!읽는중) {
+      읽는중 = Promise.resolve().then(읽기)
+        .catch(() => 알림(s, 'DOC_READ_FAILED', 'agy가 도는 동안 문서를 읽지 못했다(다음 바퀴에 다시 읽는다)', ctx.지금()))
+        .finally(() => { 읽는중 = null; });
+    }
+    return 읽는중;
+  };
+  const 지난ms = (now) => { const 마지막 = Date.parse(s.docs.lastReadAt || ''); return Number.isFinite(마지막) ? now - 마지막 : Infinity; };
+  const 걸기 = (ms) => { if (!끝남) 걸린 = 타이머.걸기(() => { 걸린 = null; 깨는중 = 깨기(); }, Math.max(1, ms)); };
+  const 깨기 = async () => {
+    if (끝남) return;
+    const now = ctx.지금();
+    if (쉬는때인가(now, windows)) { 걸기(휴지끝까지ms(now, windows) || Math.min(간격, 60_000)); return; }
+    const 지난 = 지난ms(now);
+    if (지난 >= 간격) { await 한번(); 걸기(간격); return; }
+    걸기(간격 - 지난);
+  };
+  깨는중 = 깨기();
+  try {
+    return await 일();
+  } finally {
+    끝남 = true;
+    if (걸린 != null) { 타이머.끄기(걸린); 걸린 = null; }
+    await 깨는중;
+    if (읽는중) await 읽는중;
+    const now = ctx.지금();
+    if (!쉬는때인가(now, windows) && 지난ms(now) >= 간격 && ctx.docs마감 - now >= 문서예산) await 한번();
+  }
+}
+
+/**
+ * docs 줄 들머리의 agy 차례 → 돌았으면 결과, 아니면 null(문서 읽기로 간다). 몫 멈춤은 풀릴 때가 지나면 저절로 풀고,
+ * 로그인 파일이 바뀌었거나 1시간이 지났으면 다시 본다. 설정의 agy 칸이 틀리면 s.agy만 CONFIG_INVALID로 멈춘다(--다시켜기로 푼다).
+ */
+async function agy차례(ctx, s, agy일들) {
+  const a = s.agy;
+  const now = ctx.지금();
+  // 이번 깸의 시간은 깬 때부터 센다 — 앞에서 문서를 읽은 시간도 systemd 한도(45분) 안이다
+  const 깸 = ctx.깸 ?? now;
+  ctx.agy마감 = 깸 + docs줄시간.한도 - docs줄시간.뒷정리;
+  ctx.agy끝마감 = 깸 + docs줄시간.한도 - docs줄시간.쓰기;
+  ctx.docs마감 = ctx.agy마감;
+  const 앞 = JSON.stringify([s.agy, s.alerts, s.runs]);
+  // 일이 없거나 멈춰 있어 돌지 않아도, 여기서 고친 것(running 되돌림 · 몫 멈춤 풀림 · 다시 보기 · 첫 회차 기준)은 디스크에 남긴다(B2)
+  const 그대로 = () => { if (JSON.stringify([s.agy, s.alerts, s.runs]) !== 앞) 상태쓰기(ctx.뿌리, ctx.줄, s); return null; };
+  if (a.state === 'running') a.state = 'idle'; // 앞 깸이 도중에 끊겼다(회차는 끊긴것마무리가 적었다)
+  if (a.state === 'stopped' && a.stopReason === 'QUOTA' && a.resumeAt && Date.parse(a.resumeAt) <= now) agy풀기(a, now);
+  const 일 = 때된일({ ...ctx, 목록: agy일들 }, s, now);
+  agy다시보기(ctx, s, now, Boolean(일));
+  if (a.state === 'stopped' || !일) return 그대로();
+  const 설정 = agy.설정풀기(ctx.설정);
+  if (!설정.됨) {
+    agy멈추기(a, 'CONFIG_INVALID', now);
+    알림(s, 'CONFIG_INVALID', `설정의 ${설정.칸} 꼴이 틀려 contest-gemini(agy)를 멈췄다(설정을 고친 뒤 다시 켜야 한다 · 문서 읽기는 그대로 한다)`, now);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return null;
+  }
+  // 띄울 실행 파일이 관리자 설치 자리가 아니면(불안전) 몫도 읽지 않고 멈춘다(미설치 '없음'은 부를 때 NOT_INSTALLED로 적는다)
+  const 실행파일 = agy.agy경로(agy실행파일(ctx, 설정.값));
+  if (!ctx.옵션.agyBin && agy.실행파일안전(실행파일).상태 === '불안전') {
+    agy멈추기(a, 'CONFIG_INVALID', now);
+    알림(s, 'CONFIG_INVALID', 'agy 실행 파일이 관리자 설치 자리(root 소유 /opt · /usr)가 아니어서 contest-gemini(agy)를 멈췄다(고친 뒤 다시 켜야 한다 · 문서 읽기는 그대로 한다)', now);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return null;
+  }
+  return agy수집(ctx, s, 일, 설정.값);
 }
 
 /* ── 입구 ─────────────────────────────────────────────────── */
@@ -828,6 +1172,7 @@ export async function 줄돌리기(줄, 옵션 = {}) {
   };
   const s = 상태읽기(뿌리, 줄);
   const now = ctx.지금();
+  ctx.깸 = now;
   ctx.마감 = now + gpt줄시간.한도 - gpt줄시간.뒷정리; // gpt 줄이 이번 깸에 GPT를 부를 수 있는 마지막 때
   ctx.끝마감 = now + gpt줄시간.한도 - gpt줄시간.쓰기; // 몫 읽기까지 끝내야 하는 때(그 뒤는 원문 · 상태 쓰기 몫)
   let 바뀜 = false;
@@ -839,7 +1184,14 @@ export async function 줄돌리기(줄, 옵션 = {}) {
   // 다시 켜기는 상태만 되돌리고 끝낸다 — 다음 타이머(2분 안)가 줄 사용자의 단위 안에서 돈다.
   if (옵션.다시켜기) {
     쉬기(s, now); s.stopReason = null; s.resumeAt = null; s.paused = null;
-    for (const a of Object.values(s.quota.accounts)) { delete a.until; delete a.login; delete a.blockedAt; }
+    for (const a of Object.values(s.quota.accounts || {})) if (객체인가(a)) { delete a.until; delete a.login; delete a.blockedAt; }
+    if (줄 === 'docs') {
+      s.agy.state = 'idle'; s.agy.stopReason = null; s.agy.resumeAt = null; s.agy.since = iso(now);
+      for (const [이름, a] of Object.entries(s.agy.accounts)) {
+        if (!객체인가(a)) { s.agy.accounts[이름] = {}; continue; }
+        delete a.until; delete a.login; delete a.blockedAt; delete a.modelUnavailable; delete a.modelBlocked;
+      }
+    }
     s.judge.failedAt = null;
     알림(s, 'RESUMED', '사람이 줄을 다시 켰다', now);
     상태쓰기(뿌리, 줄, s);

@@ -17,6 +17,23 @@ const { 시간순병합 } = createRequire(import.meta.url)('./장부병합.cjs')
 
 const 시간 = 3600_000;
 export const 기본AGY = '/opt/synk-argon-77yuhbs/bin/agy';
+/* 서버에 로그인해 둘 수 있는 agy 계정 홈(/var/lib/synk-argon-<이름>, 12-11). 한 계정의 한도가 바닥나도 다음 홈으로 넘어간다. */
+export const 기본AGY홈목록 = Object.freeze(['77yuhbs', 'unmet25', 'yuhobuilds', 'unmet23', 'unmet29', '77unmet']);
+/**
+ * 자식에게 줄 SYNK_AGY_HOMES 값. SYNK_OPS_AGY_HOMES를 주면 그대로 쓰고, 없으면 기본 홈 가운데 실제로 있는 것이 둘 이상일 때만 만든다.
+ * 하나 이하면 ''를 돌려 지금처럼 SYNK_AGY_SINGLE_ACCOUNT=1(지금 HOME의 로그인 하나)로 돈다. 로그인 여부는 tools/lib/agy계정.js가 본다.
+ */
+export function 서버AGY홈(env = process.env, exists = fs.existsSync) {
+  const 준것 = String(env?.SYNK_OPS_AGY_HOMES || '').trim();
+  if (준것) return 준것;
+  const 있는 = 기본AGY홈목록.filter((n) => { try { return exists(`/var/lib/synk-argon-${n}`); } catch { return false; } });
+  return 있는.length >= 2 ? 있는.map((n) => `${n}=/var/lib/synk-argon-${n}`).join(',') : '';
+}
+/* agy를 부르는 자식 환경 — 서버 홈이 있으면 SYNK_AGY_HOMES를 더한다(SYNK_AGY_SINGLE_ACCOUNT=1은 홈이 하나도 안 될 때의 폴백으로 둔다) */
+function agy환경(c) {
+  const homes = 서버AGY홈(c.env, c.agy홈있나);
+  return { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', ...(homes && { SYNK_AGY_HOMES: homes }), SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() };
+}
 export const 미디어설정기본 = Object.freeze({
   projectNumber: '931078180935',
   // 서버 자동화가 준비한 Node만 쓴다(수집 서버 /opt/synk-collect와 의존을 끊는다, GPT GA11).
@@ -48,6 +65,8 @@ export function 맥락(deps = {}) {
     childEnv: (더할 = {}) => 자식환경({ LANG: 'C.UTF-8', ...더할 }, env),
     agyBin: env.SYNK_OPS_AGY_BIN || 기본AGY,
     agySettings: env.SYNK_OPS_AGY_SETTINGS || path.join(env.HOME || os.homedir(), '.gemini', 'antigravity-cli', 'settings.json'),
+    // agy 계정 홈이 있는가(서버AGY홈) — 시험은 호스트 /var/lib와 상관없이 바꿔 끼운다
+    agy홈있나: deps.agy홈있나 || fs.existsSync,
   };
   c.send = deps.send || ((text) => 텔레그램보내기(c, text));
   return c;
@@ -573,7 +592,7 @@ async function contestElig(c) {
   // 리포는 읽기만 한다(synk-argon-ultra는 /srv/synk-ops/repo에 쓰지 못한다, GPT GB5). 최신화는 synk-ops 작업들이 한다.
   const m = 보고서합침(c);
   const r = await 노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '35'], {
-    env: { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() }, timeoutMs: 42 * 60_000,
+    env: agy환경(c), timeoutMs: 42 * 60_000,
   });
   // 공모자격.js는 로그인 · 한도로 일찍 그쳐도 끝 코드 0이다. 마지막 요약 JSON 줄의 stopped를 보고 실패로 남겨 health 경보에 걸리게 한다(12-08 GA6).
   const elig = 자격요약(r.out);
@@ -677,7 +696,7 @@ async function opensourceCollect(c) {
   const 날폴더 = path.join(보관함, 오늘);
   // 같은 날 다시 모을 때 지난 보고가 남아 있어도 「새로 쓰였는지」를 가릴 수 있게, 돌기 전 상태를 적어 둔다(GPT GA7).
   const 전 = Object.fromEntries(['보고.md', '합침.json'].map((f) => [f, 바뀐때(path.join(날폴더, f))]));
-  const agy = { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() };
+  const agy = agy환경(c);
   const r1 = await 노드(c, 'tools/수집/오픈소스조사.js', ['모으기', '--보관함', 보관함, '--날짜', 오늘], { timeoutMs: 10 * 60_000 });
   if (r1.code !== 0) return 결과로(r1, { step: '모으기' });
   const r2 = await 노드(c, 'tools/수집/오픈소스조사.js', ['조사', 'carbon', '--보관함', 보관함, '--날짜', 오늘, '--시간분', '40'], { env: agy, timeoutMs: 45 * 60_000 });
@@ -926,7 +945,7 @@ async function siteVisitsAi(c) {
         SYNK_SITE_VISITS_SUMMARY: path.join(칸, 'summary.json'),
         SYNK_AI_QUESTIONS: path.join(칸, '질문세트_v1.json'),
         SYNK_VAULT: path.join(칸, 'vault'),
-        SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir(),
+        ...agy환경(c),
       }, timeoutMs: 55 * 60_000,
     });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

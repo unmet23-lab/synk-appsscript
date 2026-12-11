@@ -71,7 +71,9 @@ function 격리(뿌리, 줄, name, text, now) {
  * Gemini 문서 줄은 끝난 때 칸에 서버가 문서를 읽은 때를 적으므로 회차 시각을 쓴다. 지금보다 늦을 수는 없다.
  */
 function 관측때(rec, now) {
-  const 끝 = rec.who === 'gemini' ? NaN : Date.parse(rec.finishedAt || '');
+  // 문서 태스크(gemini-app-task)는 서버가 읽은 때라 회차 시각을 쓰고, docs 줄이 직접 부른 agy(usage.runner: 'agy', 12-11)는 실제 끝난 때(finishedAt)를 쓴다
+  const 문서태스크 = rec.who === 'gemini' && rec.usage?.runner !== 'agy';
+  const 끝 = 문서태스크 ? NaN : Date.parse(rec.finishedAt || '');
   const t = Number.isFinite(끝) ? 끝 : Date.parse(rec.slot);
   return new Date(Math.min(Number.isFinite(t) ? t : now, now)).toISOString();
 }

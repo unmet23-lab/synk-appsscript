@@ -135,7 +135,9 @@ function 가짜gws() {
 
 /* ── 시험 판 ─────────────────────────────────────────────── */
 
-async function 판(t, { 줄 = 'gpt', 일들 = [], 설정 = { gpt: { accounts: ['bake1'] } } } = {}) {
+// 문서로: docs 줄 문서 읽기 시험은 contest-gemini를 옛 문서 태스크 꼴(runner 없음)로 쓴다 — 12-11에 contest-gemini가 runner: agy로 바뀌어도
+// 문서 읽기 틀(블록 · 회차 · 정리)은 같은 블록으로 시험한다. agy 직접 수집 시험은 문서로: false로 목록.json 그대로 쓴다.
+async function 판(t, { 줄 = 'gpt', 일들 = [], 설정 = { gpt: { accounts: ['bake1'] } }, 문서로 = true } = {}) {
   const b = await 부르기('lib/바탕.mjs');
   const { 목록읽기 } = await 부르기('lib/목록.mjs');
   const { 줄돌리기, 줄상태파일 } = await 부르기('lib/줄.mjs');
@@ -146,7 +148,7 @@ async function 판(t, { 줄 = 'gpt', 일들 = [], 설정 = { gpt: { accounts: ['
   fs.writeFileSync(path.join(도구, 'codex.cjs'), `'use strict';\n(${가짜codex.toString()})();\n`);
   fs.writeFileSync(path.join(도구, 'grok.cjs'), `'use strict';\n(${가짜grok.toString()})();\n`);
   fs.writeFileSync(path.join(도구, 'gws.cjs'), `'use strict';\n(${가짜gws.toString()})();\n`);
-  const 목록 = 목록읽기().filter((j) => 일들.includes(j.id));
+  const 목록 = 목록읽기().filter((j) => 일들.includes(j.id)).map((j) => (문서로 && j.runner === 'agy' ? Object.freeze({ ...j, runner: undefined }) : j));
   let now = 0;
   const 판 = {
     b, 바닥, 뿌리, 홈, 도구, 목록, 설정,
@@ -1423,8 +1425,10 @@ test('요청문: 공모전 일은 뿌리의 state/known-contest.json 제목(문�
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-known-'));
   t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
   const slot = 서울에서('2026-12-07', '10:30');
-  const 공모 = 일들.get('contest-gpt'), 정보 = 일들.get('info-gpt'), 제미나이 = [...일들.values()].find((j) => j.section === 'contest' && j.who === 'gemini');
-  assert.ok(공모 && 정보 && 제미나이);
+  // 제미나이 문서 태스크(runner 없음)에는 붙이지 않고, docs 줄이 agy로 직접 부르는 일(runner: agy, 12-11 contest-gemini)에는 붙인다
+  const agy일 = [...일들.values()].find((j) => j.section === 'contest' && j.who === 'gemini' && j.runner === 'agy');
+  const 공모 = 일들.get('contest-gpt'), 정보 = 일들.get('info-gpt'), 제미나이 = agy일 && { ...agy일, runner: undefined, prompt: '요청문/gemini-contest-gemini.md' };
+  assert.ok(공모 && 정보 && 제미나이 && agy일);
   const 그냥 = 요청문만들기(공모, slot);
 
   // 파일이 없으면 2-인자 호출과 같다
@@ -1442,6 +1446,8 @@ test('요청문: 공모전 일은 뿌리의 state/known-contest.json 제목(문�
   assert.equal(줄들.length, 120, '최대 120개');
   assert.equal(줄들.at(-1), '- 공모 119');
   assert.ok(!꼬리.includes('- 7') && !꼬리.includes('- null'), '문자열만');
+  assert.match(요청문만들기(agy일, slot, { 뿌리 }), /## 이미 수집한 공고 \(중복 제외 · 정정 공지는 예외\)\n\n[^\n]+\n\n- 2026 AI 영상 공모전/, 'agy 직접 수집에도 붙인다');
+  assert.ok(요청문만들기(agy일, slot).includes('## 답 꼴'), 'agy 직접 수집에는 카드 규칙도 붙는다');
   for (const id of ['contest-grok', 'contest-muse']) if (일들.has(id)) assert.match(요청문만들기(일들.get(id), slot, { 뿌리 }), /## 이미 수집한 공고 \(중복 제외 · 정정 공지는 예외\)\n\n[^\n]+\n\n- 2026 AI 영상 공모전/, id);
 
   // 공모전이 아닌 일 · 제미나이 · 2-인자 호출은 붙이지 않는다
@@ -1621,4 +1627,419 @@ test('gpt 줄(2026-12-09 Pro 1번 성역 격리): gpt.accounts 비어 있으면 
   fs.writeFileSync(tmpCfg, JSON.stringify({ gpt: { accounts: ['bake1', 'bake2'], protectedAccounts: ['bake1'] } }));
   const overlapCfg = spawnSync(process.execPath, ['-e', m[1], tmpCfg], { encoding: 'utf8', windowsHide: true });
   assert.equal(overlapCfg.status, 6, 'accounts와 protectedAccounts가 겹치면 설치기가 6으로 거절한다');
+});
+
+/* ── docs 줄의 agy 일(12-11 contest-gemini 직접 수집) ──────────────────────── */
+
+const 정보문서id = 'DOC_info_gemini_univ_0000001';
+/** docs 줄 + agy 판: contest-gemini(runner agy)와 info-gemini-univ(문서 태스크). agy 홈뿌리 · 가짜 agy를 시험 폴더에 둔다. */
+async function agy판(t, { 계정들 = {}, agy설정 = { accounts: ['77yuhbs', 'unmet25'] } } = {}) {
+  const 설정 = { docs: { 'contest-gemini': 문서id, 'info-gemini-univ': 정보문서id }, agy: agy설정 };
+  const p = await 판(t, { 줄: 'docs', 일들: ['contest-gemini', 'info-gemini-univ'], 설정, 문서로: false });
+  const 홈뿌리 = path.join(p.바닥, 'var-lib');
+  const agyBin = path.join(p.도구, 'agy.cjs');
+  fs.copyFileSync(path.join(__dirname, '수집서버_가짜agy.cjs'), agyBin);
+  const 홈 = (이름) => path.join(홈뿌리, `synk-argon-${이름}`);
+  // 로그인 파일은 처음에 가짜 시계보다 앞의 때로 둔다(그 뒤에 바뀌면 막은 뒤 다시 로그인한 것으로 본다). 옛: false면 지금 바뀐 것이다.
+  const 로그인 = (이름, { 옛 = true } = {}) => {
+    const d = path.join(홈(이름), '.gemini', 'antigravity-cli'); fs.mkdirSync(d, { recursive: true });
+    const f = path.join(d, 'antigravity-oauth-token'); fs.writeFileSync(f, '{}');
+    if (옛) { const t = new Date('2026-11-01T00:00:00Z'); fs.utimesSync(f, t, t); }
+  };
+  for (const [이름, v] of Object.entries(계정들)) if (v.로그인 !== false) 로그인(이름); else fs.mkdirSync(홈(이름), { recursive: true });
+  const 할일 = (j) => fs.writeFileSync(path.join(p.도구, 'agy.json'), JSON.stringify(j));
+  할일(Object.fromEntries(Object.entries(계정들).map(([k, v]) => [k, v.할일 || {}])));
+  // contest-gemini 문서에 블록이 있어도 runner: agy라 읽지 않아야 한다. 정보 문서는 그대로 읽는다.
+  p.도구설정('gws', { docs: {
+    [문서id]: 블록('contest-gemini@2026-12-02T09:00', { report: '문서 태스크', unavailable: [], cards: [카드(99)] }),
+    [정보문서id]: 블록('info-gemini-univ@2026-12-02T01:00', { report: '정보 조사', unavailable: [], cards: [] }),
+  } });
+  return {
+    ...p, 홈뿌리, agyBin, 홈, 로그인, 할일,
+    agy기록: () => { try { return fs.readFileSync(path.join(p.도구, 'agy.log.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } },
+    agy돌리기: (옵션 = {}) => p.돌리기({ agyBin, agy홈뿌리: 홈뿌리, ...옵션 }),
+    읽은문서: () => p.기록('gws').map((x) => JSON.parse(x.argv[x.argv.indexOf('--params') + 1]).documentId),
+  };
+}
+
+test('docs 줄 agy: contest-gemini는 문서를 읽지 않고 agy로 직접 돌며(카드 규칙 · 이미 수집한 공고 부착), 첫 계정이 한도면 다음 계정으로 넘기고, 때가 된 문서 읽기는 agy 앞에 먼저 한다', async (t) => {
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const 일 = 목록읽기().find((j) => j.id === 'contest-gemini');
+  assert.deepEqual([일.lane, 일.who, 일.runner, 일.timeoutMin, 일.prompt, 일.export], ['docs', 'gemini', 'agy', 35, '요청문/contest-gemini.md', 'contest-report']);
+  const p = await agy판(t, { 계정들: {
+    '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 }, run: 'quota' } },
+    unmet25: { 할일: { usage: { weekly: 0.7, h5: 0.9 }, run: 'ok', answer: { report: 'agy 조사', unavailable: [], cards: [카드(1)] } } },
+  } });
+  fs.mkdirSync(path.join(p.뿌리, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(p.뿌리, 'state', 'known-contest.json'), JSON.stringify({ version: 1, titles: ['이미 본 AI 영상 공모'] }));
+  // 처음 보는 일은 소급하지 않는다 — 첫 깸은 기준만 적고 정보 문서만 읽는다
+  p.때('2026-12-02', '10:00');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'read', 받음: 1 });
+  assert.deepEqual(p.읽은문서(), [정보문서id], 'contest-gemini 문서는 설정에 남아 있어도 읽지 않는다');
+  assert.equal(p.agy기록().length, 0);
+  // 다음 날 09:00 회차: agy로 직접 돈다(77yuhbs 한도 → unmet25)
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'ok', code: null });
+  const 부름 = p.agy기록().filter((x) => x.mode === 'run');
+  assert.deepEqual(부름.map((x) => x.name), ['77yuhbs', 'unmet25']);
+  for (const x of p.agy기록()) {
+    assert.deepEqual(x.envKeys.filter((k) => 비밀꼴.test(k)), [], 'API 키 꼴 변수를 넘기지 않는다');
+    assert.equal(x.home, p.홈(x.name));
+  }
+  assert.equal(부름[1].args[부름[1].args.indexOf('--model') + 1], 'gemini-4-hydrogen-high');
+  const 지시 = JSON.parse(부름[1].input).message.content;
+  assert.ok(지시.startsWith('# 공모전과 지원사업 찾기 · Gemini (2026-12-03 09:00)\n\n이 실행에서는 웹 검색과 웹 페이지 읽기 도구만 쓸 수 있다.'), 지시.slice(0, 120));
+  assert.ok(지시.includes('## 답 꼴'), '카드 규칙을 붙인다');
+  assert.match(지시, /## 이미 수집한 공고 \(중복 제외 · 정정 공지는 예외\)\n\n[^\n]+\n\n- 이미 본 AI 영상 공모\n/, '이미 수집한 공고를 붙인다');
+  assert.deepEqual(p.읽은문서(), [정보문서id, 정보문서id], '때가 된 문서 읽기는 agy 앞에 먼저 한다(GB1) — contest-gemini 문서는 읽지 않는다');
+  const [name] = p.받은편지('docs').filter((n) => n.startsWith('contest-gemini-'));
+  assert.match(name, /^contest-gemini-20261203T0900-[0-9a-f]{8}\.json$/);
+  const 편지 = p.편지(name, 'docs');
+  assert.deepEqual([편지.who, 편지.model, 편지.status, 편지.cards.length, 편지.usage.runner, 편지.usage.account], ['gemini', 'gemini-4-hydrogen-high', 'ok', 1, 'agy', 'unmet25']);
+  assert.ok(!JSON.stringify(편지).includes('@'), '계정 메일을 적지 않는다');
+  const s = p.상태();
+  assert.equal(s.state, 'idle');
+  assert.equal(s.agy.state, 'idle');
+  assert.ok(s.agy.accounts['77yuhbs'].until > p.지금(), '한도에 걸린 계정은 막아 둔다');
+  assert.equal(s.agy.accounts.unmet25.weeklyUsedPct, 30);
+  assert.equal(s.runs['contest-gemini'].result, 'ok');
+  // 다음 깸: agy 회차는 끝났고 문서는 09:05에 읽었으니 10분을 기다린다
+  p.때('2026-12-03', '09:08');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'wait' });
+  p.때('2026-12-03', '09:16');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'read', 받음: 0 });
+  assert.equal(p.agy기록().filter((x) => x.mode === 'run').length, 2);
+});
+
+test('docs 줄 agy: 모든 계정 몫이 바닥이면 유료 길 없이 s.agy만 QUOTA로 멈추고 같은 깸에 문서 읽기는 그대로 하며, 가장 이른 풀림 뒤에 저절로 다시 돈다', async (t) => {
+  const p = await agy판(t, { 계정들: {
+    '77yuhbs': { 할일: { usage: { weekly: 0.01, h5: 0.5, weeklyReset: '2026-12-03T06:00:00Z' } } },
+    unmet25: { 할일: { usage: { weekly: 0.5, h5: 0, h5Reset: '2026-12-03T03:00:00Z' } } },
+  } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'read', 받음: 0 }, 'agy가 멈춰도 문서 읽기는 막지 않는다');
+  assert.equal(p.기록('gws').length, 2);
+  assert.equal(p.agy기록().filter((x) => x.mode === 'run').length, 0, '몫이 바닥이면 부르지 않는다');
+  let s = p.상태();
+  assert.equal(s.state, 'idle', '줄 전체는 멈추지 않는다');
+  assert.deepEqual([s.agy.state, s.agy.stopReason, s.agy.resumeAt], ['stopped', 'QUOTA', '2026-12-03T03:00:00.000Z']);
+  assert.ok(s.alerts.some((a) => a.code === 'QUOTA'));
+  // 풀리기 전: 부르지 않는다
+  p.때('2026-12-03', '11:30');
+  await p.agy돌리기();
+  assert.equal(p.agy기록().filter((x) => x.mode === 'run').length, 0);
+  // 풀린 뒤(12:00 KST = 03:00Z): 저절로 다시 돈다
+  p.할일({ '77yuhbs': { usage: { weekly: 0.01, h5: 0.5, weeklyReset: '2026-12-03T06:00:00Z' } }, unmet25: { usage: { weekly: 0.5, h5: 1 }, run: 'ok' } });
+  p.때('2026-12-03', '12:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.deepEqual(p.agy기록().filter((x) => x.mode === 'run').map((x) => x.name), ['unmet25']);
+  s = p.상태();
+  assert.deepEqual([s.agy.state, s.agy.stopReason, s.agy.resumeAt], ['idle', null, null]);
+});
+
+test('docs 줄 agy: 로그인된 계정이 없으면 LOGIN_EXPIRED로 s.agy만 멈추고, 홈에 다시 로그인하면 사람이 켜지 않아도 다음 깸에 돈다', async (t) => {
+  const p = await agy판(t, { 계정들: { '77yuhbs': { 로그인: false, 할일: { usage: { weekly: 0.9, h5: 0.9 }, run: 'ok' } }, unmet25: { 로그인: false } } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'read', 받음: 0 });
+  assert.deepEqual([p.상태().agy.state, p.상태().agy.stopReason], ['stopped', 'LOGIN_EXPIRED']);
+  assert.equal(p.agy기록().length, 0, '로그인이 없는 홈으로는 agy를 띄우지 않는다');
+  p.로그인('77yuhbs', { 옛: false });
+  p.때('2026-12-03', '09:20');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.ok(p.상태().alerts.some((a) => a.code === 'RESUMED'));
+});
+
+test('docs 줄 agy: 홈 settings.json의 useG1Credits · modelProvider와 틀린 설정 agy 칸은 CONFIG_INVALID로 s.agy만 멈추고(문서 읽기는 그대로), --다시켜기가 s.agy와 계정 막힘을 함께 푼다', async (t) => {
+  const p = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.9, h5: 0.9 }, run: 'ok' } } }, agy설정: { accounts: ['77yuhbs'] } });
+  fs.writeFileSync(path.join(p.홈('77yuhbs'), '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ useG1Credits: true }));
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'read', 받음: 0 });
+  assert.deepEqual([p.상태().agy.state, p.상태().agy.stopReason], ['stopped', 'CONFIG_INVALID']);
+  assert.equal(p.agy기록().length, 0, '유료 크레딧이 켜진 홈은 몫도 읽지 않는다');
+  // 고친 뒤에도 사람이 다시 켤 때까지 멈춰 있다
+  fs.writeFileSync(path.join(p.홈('77yuhbs'), '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({}));
+  const s0 = p.상태(); s0.agy.accounts['77yuhbs'] = { until: p.지금() + 3600e3, blockedAt: p.지금() }; p.상태쓰기(s0);
+  p.때('2026-12-03', '09:20');
+  await p.agy돌리기();
+  assert.equal(p.agy기록().length, 0);
+  assert.deepEqual(await p.agy돌리기({ 다시켜기: true }), { 한일: 'resumed' });
+  const s = p.상태();
+  assert.deepEqual([s.agy.state, s.agy.stopReason, s.agy.resumeAt, s.agy.accounts['77yuhbs'].until], ['idle', null, null, undefined]);
+  p.때('2026-12-03', '09:24');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  // 설정의 agy 칸이 틀리면 부르지 않고 멈춘다
+  const q = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.9, h5: 0.9 }, run: 'ok' } } }, agy설정: { accounts: ['77yuhbs'], model: 'gemini-4-argon-high' } });
+  q.때('2026-12-02', '10:00');
+  await q.agy돌리기();
+  q.때('2026-12-03', '09:05');
+  assert.deepEqual(await q.agy돌리기(), { 한일: 'read', 받음: 0 });
+  assert.deepEqual([q.상태().agy.stopReason, q.agy기록().length], ['CONFIG_INVALID', 0]);
+  assert.ok(q.상태().alerts.some((a) => a.code === 'CONFIG_INVALID' && a.detail.includes('agy.model')));
+});
+
+test('docs 줄 상태: 옛 상태 파일(agy 칸 없음)도 읽고 agy 칸을 기본값으로 채운다', async () => {
+  const { 상태읽기, 새상태 } = await 부르기('lib/줄.mjs');
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-agy-state-'));
+  try {
+    fs.mkdirSync(path.join(뿌리, 'state'));
+    fs.writeFileSync(path.join(뿌리, 'state', 'lane-docs.json'), JSON.stringify({ ...새상태('docs'), agy: undefined, docs: { lastReadAt: '2026-12-01T00:00:00.000Z', received: {} } }));
+    const s = 상태읽기(뿌리, 'docs');
+    assert.deepEqual(s.agy, { state: 'idle', stopReason: null, resumeAt: null, since: null, accounts: {} });
+    assert.equal(s.docs.lastReadAt, '2026-12-01T00:00:00.000Z');
+  } finally { fs.rmSync(뿌리, { recursive: true, force: true }); }
+});
+
+/* ── docs 줄 agy 교차 검수 반영(12-11 contest-agy-multi 보완) ─────────────── */
+
+const 쉼 = (ms) => new Promise((r) => setTimeout(r, ms));
+const 빈답 = { report: 'agy 조사', unavailable: [], cards: [] };
+
+test('docs 줄 agy(GB1): 09:00 agy가 35분 도는 동안에도 같은 프로세스에서 문서를 문서간격마다 곁읽기하고(줄 상태는 agy 것 그대로), 끝나면 줄은 쉼으로 돌아간다', async (t) => {
+  const p = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 } } } }, agy설정: { accounts: ['77yuhbs'] } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  const 앞 = p.기록('gws').length;
+  p.때('2026-12-03', '09:05');
+  const 도중상태 = [];
+  const 부르기 = async () => {
+    for (let i = 0; i < 4; i += 1) { await 쉼(80); p.더하기(9 * 60e3); 도중상태.push(p.상태().state); }
+    return { 됨: true, code: null, 답: 빈답, 원문: JSON.stringify(빈답), 토큰: null, 걸린ms: 36 * 60e3 };
+  };
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기, 문서간격ms: 30 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  const 읽음 = p.기록('gws').length - 앞;
+  assert.ok(읽음 >= 3, `agy 앞 한 번 + 도는 동안 곁읽기(${읽음}번)`);
+  assert.ok(도중상태.every((x) => x === 'running'), '곁읽기는 줄 상태(running)를 덮지 않는다');
+  const s = p.상태();
+  assert.deepEqual([s.state, s.job, s.slot, s.agy.state], ['idle', null, null, 'idle']);
+  assert.ok(Date.parse(s.docs.lastReadAt) > p.b.서울에서('2026-12-03', '09:05'), '곁읽기가 lastReadAt을 고쳤다');
+  assert.equal(s.runs['contest-gemini'].result, 'empty');
+  assert.equal(p.받은편지('docs').filter((n) => n.startsWith('info-gemini-univ-')).length, 1, '같은 블록은 곁읽기에서도 한 번만 받는다');
+});
+
+test('docs 줄 agy(B1): 문서 읽기의 쉬는 때 · gws 멈춤은 agy를 막지 않고, gws 멈춤 상태는 agy가 덮지 않으며, agy 일이 없으면 지금처럼 paused · stopped를 돌려준다', async (t) => {
+  const p = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 }, run: 'ok' } } }, agy설정: { accounts: ['77yuhbs'] } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  const 앞 = p.기록('gws').length;
+  // 쉬는 때(09:00~09:30)에도 agy는 돈다 — 문서는 읽지 않는다
+  p.설정.docs.pauseWindows = [['09:00', '09:30']];
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.equal(p.기록('gws').length, 앞, '쉬는 때에는 문서를 읽지 않는다');
+  p.때('2026-12-03', '09:10');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'paused' }, 'agy 일이 없으면 지금처럼 paused');
+  // gws 멈춤 중에도 agy는 돌고, 끝난 뒤 gws 멈춤을 그대로 되돌린다
+  delete p.설정.docs.pauseWindows;
+  const 멈춘때 = '2026-12-03T00:00:00.000Z';
+  p.상태쓰기({ ...p.상태(), state: 'stopped', stopReason: 'LOGIN_EXPIRED', resumeAt: null, since: 멈춘때 });
+  p.때('2026-12-04', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.equal(p.기록('gws').length, 앞, 'gws가 멈춰 있으면 문서는 읽지 않는다');
+  let s = p.상태();
+  assert.deepEqual([s.state, s.stopReason, s.since, s.job, s.slot, s.paused], ['stopped', 'LOGIN_EXPIRED', 멈춘때, null, null, null]);
+  assert.equal(s.runs['contest-gemini'].lastSlot, p.b.iso(p.b.서울에서('2026-12-04', '09:00')));
+  p.때('2026-12-04', '09:20');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'stopped', code: 'LOGIN_EXPIRED' }, 'agy 일이 없으면 지금처럼 stopped');
+  // agy가 도중에 끊겨도(running 그대로) 다음 깸이 gws 멈춤으로 되돌린다
+  s = p.상태(); p.상태쓰기({ ...s, state: 'running', job: 'contest-gemini', slot: s.runs['contest-gemini'].lastSlot, pid: 999999999, paused: { stopReason: 'LOGIN_EXPIRED', resumeAt: null, since: 멈춘때 } });
+  p.때('2026-12-04', '09:30');
+  await p.agy돌리기();
+  s = p.상태();
+  assert.deepEqual([s.state, s.stopReason], ['stopped', 'LOGIN_EXPIRED']);
+});
+
+test('docs 줄 agy(B2): 돌 일이 없어 일찍 돌아가도 running 되돌림 · 다시 로그인으로 푼 멈춤(RESUMED)을 상태 파일에 남긴다', async (t) => {
+  const p = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 } } } }, agy설정: { accounts: ['77yuhbs'] } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  let s = p.상태();
+  s.agy.state = 'running';
+  p.상태쓰기(s);
+  p.때('2026-12-02', '10:03');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'wait' });
+  assert.equal(p.상태().agy.state, 'idle', '끊긴 agy running을 되돌린 것을 남긴다');
+  s = p.상태();
+  s.agy = { ...s.agy, state: 'stopped', stopReason: 'LOGIN_EXPIRED', resumeAt: null, since: p.b.iso(p.지금()) };
+  p.상태쓰기(s);
+  p.로그인('77yuhbs', { 옛: false });
+  p.때('2026-12-02', '10:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'wait' });
+  s = p.상태();
+  assert.deepEqual([s.agy.state, s.agy.stopReason], ['idle', null], '다시 로그인으로 푼 멈춤을 남긴다');
+  assert.ok(s.alerts.some((a) => a.code === 'RESUMED'));
+});
+
+test('docs 줄 agy(GB2): 첫 계정이 25분 뒤 한도로 막히고 다음 계정을 부를 시간이 절반에 못 미치면 NO_TIME — 원문 · 회차를 적지 않고 첫 계정 막힘만 남겨 다음 깸이 다음 계정으로 다시 돈다', async (t) => {
+  const p = await agy판(t, { 계정들: {
+    '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 } } },
+    unmet25: { 할일: { usage: { weekly: 0.5, h5: 0.5 } } },
+  } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  const 기준 = p.상태().runs['contest-gemini'];
+  p.때('2026-12-03', '09:05');
+  const 부른 = [];
+  const 부르기 = async ({ 계정자리, 시간ms }) => {
+    const 이름 = path.basename(계정자리).replace(/^synk-argon-/, '');
+    부른.push([이름, 시간ms]);
+    if (이름 === '77yuhbs') { p.더하기(25 * 60e3); return { 됨: false, code: 'QUOTA', 걸린ms: 25 * 60e3 }; }
+    return { 됨: true, code: null, 답: 빈답, 원문: '{}', 토큰: null, 걸린ms: 60e3 };
+  };
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기 }), { 한일: 'not-run', job: 'contest-gemini', slot: p.b.iso(p.b.서울에서('2026-12-03', '09:00')), code: 'NO_TIME' });
+  assert.deepEqual(부른.map((x) => x[0]), ['77yuhbs'], '남은 시간(15분)이 절반(17.5분)에 못 미쳐 unmet25를 부르지 않는다');
+  let s = p.상태();
+  assert.deepEqual(s.runs['contest-gemini'], 기준, '회차를 적지 않는다');
+  assert.equal(p.받은편지('docs').filter((n) => n.startsWith('contest-gemini-')).length, 0, '실패 원문을 쓰지 않는다');
+  assert.ok(s.agy.accounts['77yuhbs'].until > p.지금(), '첫 계정 막힘은 남긴다');
+  assert.equal(s.agy.accounts.unmet25?.until, undefined);
+  assert.deepEqual([s.state, s.agy.state], ['idle', 'idle']);
+  // 2분 뒤 다음 깸: 막힌 첫 계정은 건너뛰고 unmet25로 온전한 시간에 같은 회차를 돈다
+  p.더하기(2 * 60e3);
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.deepEqual(부른.slice(1), [['unmet25', 35 * 60e3]]);
+});
+
+test('docs 줄 agy(GB2 · B3 · GPT r2 GA4): MODEL_UNAVAILABLE 계정은 그 모델로만 1시간 막아(modelBlocked) 다시 도는 회차에서 건너뛰고, 모든 계정이 모델로 막히면 MODEL_UNAVAILABLE로 멈춘다', async (t) => {
+  const p = await agy판(t, { 계정들: {
+    '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 }, run: 'model' } },
+    unmet25: { 할일: { usage: { weekly: 0.5, h5: 0.5 }, run: 'bad' } },
+  } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'failed', code: 'BAD_OUTPUT' });
+  const 막음 = p.상태().agy.accounts['77yuhbs'];
+  assert.deepEqual(막음.modelBlocked, { model: 'gemini-4-hydrogen-high', until: p.지금() + 60 * 60e3, blockedAt: p.지금() });
+  assert.deepEqual([막음.modelUnavailable, 막음.until, 막음.blockedAt], [undefined, undefined, undefined], '몫 막힘(until)과 섞지 않는다');
+  // 30분 뒤 다시 부르는 회차: 77yuhbs는 막혀 있어 부르지 않는다
+  p.때('2026-12-03', '09:40');
+  await p.agy돌리기();
+  assert.deepEqual(p.agy기록().filter((x) => x.mode === 'run').map((x) => x.name), ['77yuhbs', 'unmet25', 'unmet25']);
+  // 모든 계정이 모델로 막히면 몫(QUOTA)이 아니라 MODEL_UNAVAILABLE로 멈춘다
+  const q = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 }, run: 'model' } } }, agy설정: { accounts: ['77yuhbs'] } });
+  q.때('2026-12-02', '10:00');
+  await q.agy돌리기();
+  q.때('2026-12-03', '09:05');
+  assert.deepEqual(await q.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'failed', code: 'MODEL_UNAVAILABLE' });
+  assert.deepEqual([q.상태().agy.state, q.상태().agy.stopReason], ['stopped', 'MODEL_UNAVAILABLE']);
+});
+
+test('docs 줄 상태(GB6): 손상된 agy.accounts 항목(null · 글 · 배열)은 빈 칸으로 읽고, --다시켜기와 다음 깸이 TypeError 없이 돈다', async (t) => {
+  const { 상태읽기 } = await 부르기('lib/줄.mjs');
+  const p = await agy판(t, { 계정들: { unmet25: { 할일: { usage: { weekly: 0.5, h5: 0.5 }, run: 'ok' } } }, agy설정: { accounts: ['unmet25'] } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  const s0 = p.상태();
+  p.상태쓰기({ ...s0, agy: { ...s0.agy, accounts: { unmet25: null, '77yuhbs': 'x', yuhobuilds: [1] } } });
+  assert.deepEqual(상태읽기(p.뿌리, 'docs').agy.accounts, { unmet25: {}, '77yuhbs': {}, yuhobuilds: {} });
+  assert.deepEqual(await p.agy돌리기({ 다시켜기: true }), { 한일: 'resumed' });
+  assert.deepEqual(p.상태().agy.accounts.unmet25, {});
+  p.상태쓰기({ ...p.상태(), agy: { ...p.상태().agy, accounts: { unmet25: null } } });
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기(), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+});
+
+/* ── GPT r2 재검수 반영(12-11 contest-agy-multi-20261211-r2) ─────────────── */
+
+test('docs 줄 agy(GPT r2 GA4): 첫 계정이 hydrogen에서 MODEL_UNAVAILABLE로 막힌 뒤 같은 회차 재시도에서 설정을 carbon으로 바꾸면 첫 계정을 건너뛰지 않고 바로 부르며, --다시켜기는 modelBlocked도 지운다', async (t) => {
+  const p = await agy판(t, { 계정들: {
+    '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 } } },
+    unmet25: { 할일: { usage: { weekly: 0.5, h5: 0.5 } } },
+  } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  const 부른 = [];
+  const 가짜부르기 = async ({ 계정자리, 모델 }) => {
+    const 이름 = path.basename(계정자리).replace(/^synk-argon-/, '');
+    부른.push([이름, 모델]);
+    if (모델 === 'gemini-4-hydrogen-high') return 이름 === '77yuhbs' ? { 됨: false, code: 'MODEL_UNAVAILABLE', 걸린ms: 1000 } : { 됨: false, code: 'BAD_OUTPUT', 걸린ms: 1000 };
+    return { 됨: true, code: null, 답: 빈답, 원문: '{}', 토큰: null, 걸린ms: 1000 };
+  };
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 가짜부르기 }), { 한일: 'ran', job: 'contest-gemini', result: 'failed', code: 'BAD_OUTPUT' });
+  assert.deepEqual(부른, [['77yuhbs', 'gemini-4-hydrogen-high'], ['unmet25', 'gemini-4-hydrogen-high']]);
+  assert.equal(p.상태().agy.accounts['77yuhbs'].modelBlocked.model, 'gemini-4-hydrogen-high');
+  // 같은 회차 재시도(30분 뒤) — 설정의 모델을 carbon으로 바꾸면 77yuhbs의 hydrogen 막힘은 지키지 않는다
+  p.설정.agy = { ...p.설정.agy, model: 'gemini-4-carbon-high' };
+  p.때('2026-12-03', '09:35');
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 가짜부르기 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.deepEqual(부른.slice(2), [['77yuhbs', 'gemini-4-carbon-high']], '첫 계정을 건너뛰지 않고 바로 부른다');
+  // 같은 모델로 되돌리면 아직 1시간 안이라 건너뛴다
+  const { 계정고르기 } = await 부르기('lib/부르기agy.mjs');
+  const 막힌계정 = p.상태().agy.accounts;
+  const 고름 = (모델) => 계정고르기({ 계정들: ['77yuhbs', 'unmet25'], stopPct: 95, 홈뿌리: p.홈뿌리, bin: p.agyBin, 실행파일검사안함: true, 지금: p.지금(), 막힌계정, 모델,
+    몫읽기함수: async () => ({ windowUsedPct: 10, windowResetsAt: null, weeklyUsedPct: 10, weeklyResetsAt: null }) });
+  assert.deepEqual((await 고름('gemini-4-hydrogen-high')).본[0], { 이름: '77yuhbs', 막힘: 'MODEL_UNAVAILABLE', until: 막힌계정['77yuhbs'].modelBlocked.until });
+  assert.equal((await 고름('gemini-4-carbon-high')).계정, '77yuhbs');
+  assert.deepEqual(await p.agy돌리기({ 다시켜기: true }), { 한일: 'resumed' });
+  assert.equal(p.상태().agy.accounts['77yuhbs'].modelBlocked, undefined, '--다시켜기가 modelBlocked도 지운다');
+});
+
+/** 곁읽기 타이머를 손으로 울리는 가짜(옵션 곁타이머). 걸림에 { fn, ms, 꺼짐 }이 쌓인다. */
+function 가짜곁타이머() {
+  const 걸림 = [];
+  return { 걸림, 걸기: (fn, ms) => { const h = { fn, ms, 꺼짐: false }; 걸림.push(h); return h; }, 끄기: (h) => { h.꺼짐 = true; } };
+}
+const 기다리기 = async (조건, 말) => { for (let i = 0; i < 400 && !조건(); i += 1) await 쉼(5); assert.ok(조건(), 말); };
+
+test('docs 줄 agy(GPT r2 GA8): 08:56에 문서를 읽고 09:05에 agy가 시작하면 첫 곁읽기는 10분 뒤(09:15)가 아니라 남은 1분 뒤(09:06)에 한다', async (t) => {
+  const p = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 } } } }, agy설정: { accounts: ['77yuhbs'] } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  p.상태쓰기({ ...p.상태(), docs: { ...p.상태().docs, lastReadAt: p.b.iso(p.b.서울에서('2026-12-03', '08:56')) } });
+  const 타이머 = 가짜곁타이머();
+  const 부르기 = async () => {
+    await 기다리기(() => 타이머.걸림.length === 1, '곁읽기 타이머가 걸렸다');
+    assert.equal(타이머.걸림[0].ms, 60e3, '남은 간격 1분');
+    p.더하기(60e3); // 09:06
+    타이머.걸림[0].fn();
+    await 기다리기(() => p.상태().docs.lastReadAt === p.b.iso(p.b.서울에서('2026-12-03', '09:06')), '09:06에 곁읽기를 했다');
+    await 기다리기(() => 타이머.걸림.length === 2, '다음 곁읽기 타이머');
+    assert.equal(타이머.걸림[1].ms, 10 * 60e3, '읽은 뒤에는 문서간격 뒤');
+    return { 됨: true, code: null, 답: 빈답, 원문: '{}', 토큰: null, 걸린ms: 60e3 };
+  };
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기, 곁타이머: 타이머 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.equal(타이머.걸림[1].꺼짐, true, '끝나면 걸어 둔 타이머를 끈다');
+  assert.equal(p.상태().docs.lastReadAt, p.b.iso(p.b.서울에서('2026-12-03', '09:06')), '09:05에는 앞선 읽기를 건너뛰었고 09:06에 읽었다');
+});
+
+test('docs 줄 agy(GPT r2 GA1): 쉬는 때(09:00~09:10)인 09:05에 agy가 시작해도 곁읽기를 켜 두고 09:10에 쉬는 때가 끝나자마자 문서를 읽는다', async (t) => {
+  const p = await agy판(t, { 계정들: { '77yuhbs': { 할일: { usage: { weekly: 0.5, h5: 0.5 } } } }, agy설정: { accounts: ['77yuhbs'] } });
+  p.때('2026-12-02', '10:00');
+  await p.agy돌리기();
+  const 앞 = p.기록('gws').length;
+  p.설정.docs.pauseWindows = [['09:00', '09:10']];
+  const 타이머 = 가짜곁타이머();
+  const 부르기 = async () => {
+    await 기다리기(() => 타이머.걸림.length === 1, '곁읽기 타이머가 걸렸다');
+    assert.equal(타이머.걸림[0].ms, 5 * 60e3, '쉬는 때가 끝나는 09:10까지');
+    assert.equal(p.기록('gws').length, 앞, '쉬는 때에는 읽지 않는다');
+    p.더하기(5 * 60e3); // 09:10
+    타이머.걸림[0].fn();
+    await 기다리기(() => p.상태().docs.lastReadAt === p.b.iso(p.b.서울에서('2026-12-03', '09:10')), '09:10에 곁읽기를 했다');
+    return { 됨: true, code: null, 답: 빈답, 원문: '{}', 토큰: null, 걸린ms: 5 * 60e3 };
+  };
+  p.때('2026-12-03', '09:05');
+  assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기, 곁타이머: 타이머 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });
+  assert.ok(p.기록('gws').length > 앞, '쉬는 때가 끝난 뒤 문서를 읽었다');
+});
+
+test('휴지끝까지ms(GPT r2 GA1): 지금 든 쉬는 때의 끝까지 남은 ms — 자정을 넘는 창 · 이어지는 창 · 분 안의 초를 센다', async () => {
+  const { 휴지끝까지ms } = await 부르기('lib/줄.mjs');
+  const b = await 부르기('lib/바탕.mjs');
+  const 때 = (날, 시) => b.서울에서(날, 시);
+  assert.equal(휴지끝까지ms(때('2026-12-03', '09:05'), [['09:00', '09:10']]), 5 * 60e3);
+  assert.equal(휴지끝까지ms(때('2026-12-03', '09:05') + 30e3, [['09:00', '09:10']]), 4 * 60e3 + 30e3);
+  assert.equal(휴지끝까지ms(때('2026-12-03', '09:10'), [['09:00', '09:10']]), 0, '쉬는 때가 아니면 0');
+  assert.equal(휴지끝까지ms(때('2026-12-03', '23:50'), [['23:30', '00:30']]), 40 * 60e3, '자정을 넘는 창');
+  assert.equal(휴지끝까지ms(때('2026-12-04', '00:10'), [['23:30', '00:30']]), 20 * 60e3);
+  assert.equal(휴지끝까지ms(때('2026-12-03', '09:05'), [['09:00', '09:10'], ['09:10', '09:20'], ['09:15', '09:30']]), 25 * 60e3, '이어지고 겹치는 창');
+  assert.equal(휴지끝까지ms(때('2026-12-03', '09:05'), [['00:00', '12:00'], ['12:00', '00:00']]), null, '끝이 없으면 null');
 });

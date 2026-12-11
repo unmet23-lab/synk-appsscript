@@ -37,8 +37,56 @@ const 남김하한 = 0.02;
  * 시간 넘김과 빈 답은 계정 탓이 아니라 묶음 크기 · 출력 한도 탓이라(현장 노트 AI_CLI 11-04 · 11-18) 쉬게 하지 않는다 */
 const 쉼분 = Object.freeze({ 한도: 180, 서버오류: 30, 로그인: 60, 설정: 60 });
 const 동시상한 = () => Math.max(1, Math.floor(Number(process.env.SYNK_AGY_ACCOUNT_CAP)) || 3);
-/* 기억 · 동시 호출 표시의 칸 이름 — 계정 폴더는 그 경로, 기본 로그인은 「기본」 */
-const 칸이름 = (계정) => 계정?.집 || '기본';
+/* 기억 · 동시 호출 표시의 칸 이름 — 서버 홈 · 계정 폴더는 그 경로, 기본 로그인은 「기본」 */
+const 칸이름 = (계정) => 계정?.서버홈 || 계정?.집 || '기본';
+
+/* 리눅스 서버의 agy 계정 홈들(12-11 — synk-argon-ultra 작업이 77yuhbs 한 계정의 한도 소진으로 연쇄로 멈췄다).
+ * SYNK_AGY_HOMES=「이름=경로,이름=경로」 또는 「경로,경로」(이름 = 폴더 이름에서 synk-argon- 접두를 뗀 값).
+ * 서버 홈은 HOME 자체에 agy 파일 로그인을 둔다(서버 10-18 실측) — Windows 계정 폴더의 이름표(synk-account.json)는 쓰지 않는다.
+ * 이름 꼴이 맞고 절대 경로이며 ..가 없는 실제 디렉터리만 남기고, 같은 경로는 처음 것만 둔다. 로그인 여부는 여기서 거르지 않는다(서버홈쓸수있나). */
+const 서버홈이름꼴 = /^[a-z0-9-]{2,24}$/i;
+function 서버홈목록(spec = process.env.SYNK_AGY_HOMES) {
+  const 목록 = [];
+  const 본 = new Set();
+  for (const 조각 of String(spec || '').split(',')) {
+    const 항목 = 조각.trim();
+    if (!항목) continue;
+    const i = 항목.indexOf('=');
+    const 경로 = (i >= 0 ? 항목.slice(i + 1) : 항목).trim();
+    const 이름 = i >= 0 ? 항목.slice(0, i).trim() : path.basename(경로).replace(/^synk-argon-/, '');
+    if (!서버홈이름꼴.test(이름) || !경로 || !path.isAbsolute(경로) || 경로.split(/[\\/]/).includes('..')) continue;
+    const 서버홈 = path.resolve(경로);
+    if (본.has(서버홈)) continue;
+    try { if (!fs.existsSync(서버홈) || !fs.statSync(서버홈).isDirectory()) continue; } catch { continue; }
+    본.add(서버홈);
+    목록.push({ 이름, 집: null, 서버홈, 메일: null });
+  }
+  return 목록;
+}
+/* 그 서버 홈에 agy 로그인 파일이 있는가(값은 읽지 않는다). 가짜 agy(.js, 시험)는 확인하지 않는다 */
+const 서버홈로그인됨 = (계정) => 폴더규칙.defaultSignedIn({ platform: 'linux', home: 계정.서버홈 });
+const 서버홈쓸수있나 = (계정) => 가짜agy() || 서버홈로그인됨(계정);
+/* 쓸 수 있는(로그인된, 시험이면 모든) 서버 홈이 하나라도 있는가 */
+const 서버홈있나 = () => 서버홈목록().some(서버홈쓸수있나);
+
+/* 서버 홈의 settings.json이 구독 몫만 쓰는가 → { 안전, 까닭 }(GPT GA4 — /usage로 agy를 띄우기 전에 본다).
+ * 파일이 없을 때(ENOENT)만 안전이다(agy는 false 기본값을 적지 않는다). 읽지 못하거나 깨졌거나 useG1Credits: true · modelProvider면 불안전.
+ * 까닭 글은 제미나이구독호출.js 구독설정확인 · 넘길까닭('설정')과 같은 꼴이다. */
+function 서버홈설정안전(계정) {
+  const 파일 = path.join(계정.서버홈, '.gemini', 'antigravity-cli', 'settings.json');
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) {
+    return e?.code === 'ENOENT' ? { 안전: true, 까닭: null } : { 안전: false, 까닭: `Antigravity 설정 JSON을 못 읽었다: 서버 홈 ${계정.이름}` };
+  }
+  let j;
+  try { j = JSON.parse(글); } catch { return { 안전: false, 까닭: `Antigravity 설정 JSON을 못 읽었다: 서버 홈 ${계정.이름}의 settings.json이 JSON이 아니다` }; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { 안전: false, 까닭: `Antigravity 설정 JSON을 못 읽었다: 서버 홈 ${계정.이름}의 settings.json 꼴이 틀렸다` };
+  if (j.useG1Credits === true) return { 안전: false, 까닭: `Antigravity의 Use G1 Credits가 켜져 있다(서버 홈 ${계정.이름}). 구독 기본 몫 소진 뒤 크레딧을 쓰지 않도록 먼저 꺼야 한다.` };
+  if (j.modelProvider) return { 안전: false, 까닭: `Antigravity modelProvider=${String(j.modelProvider).slice(0, 40)}는 계정 구독 통로가 아니다(서버 홈 ${계정.이름}).` };
+  return { 안전: true, 까닭: null };
+}
+/* /usage에서 몫 바닥이 실제로 확인되었는가(주간이나 5시간 남은 비율이 0 이하). 못 읽은 몫(null)은 바닥이 아니다(GPT GA1). */
+const 바닥확인 = (m) => Boolean(m) && ((typeof m.주간 === 'number' && m.주간 <= 0) || (typeof m.다섯시간 === 'number' && m.다섯시간 <= 0));
 
 function 앱폴더(env = process.env) {
   const appData = env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
@@ -70,12 +118,14 @@ function 계정들({ 폴더 = process.env.SYNK_AGY_ACCOUNTS_DIR || path.join(앱
 
 /* 그 계정으로 agy를 띄울 때 더할 환경. 기본 계정은 아무것도 더하지 않는다. */
 function 환경(계정) {
+  if (계정?.서버홈) return { HOME: 계정.서버홈 };
   return 계정?.집 ? 폴더규칙.fileEnv(계정.집) : {};
 }
 
 /* agy 설정 파일(settings.json). 계정 폴더면 늘 그 폴더 안의 것이다 — 실제로 도는 홈의 설정을 검사한다(GPT GA2).
  * SYNK_AGY_SETTINGS(시험용)는 기본 계정에만 쓴다. */
 function 설정파일(계정) {
+  if (계정?.서버홈) return path.join(계정.서버홈, '.gemini', 'antigravity-cli', 'settings.json');
   if (계정?.집) return path.join(계정.집, '.gemini', 'antigravity-cli', 'settings.json');
   if (process.env.SYNK_AGY_SETTINGS) return process.env.SYNK_AGY_SETTINGS;
   return path.join(os.homedir(), '.gemini', 'antigravity-cli', 'settings.json');
@@ -111,7 +161,12 @@ function 몫풀기(stdout) {
     const 주간 = b('gemini-weekly')?.remaining_fraction;
     const 다섯시간 = b('gemini-5h')?.remaining_fraction;
     if (typeof 주간 !== 'number' && typeof 다섯시간 !== 'number') return null;
-    return { 주간: typeof 주간 === 'number' ? 주간 : null, 다섯시간: typeof 다섯시간 === 'number' ? 다섯시간 : null };
+    // 풀림 시각(ms)도 함께 둔다 — 소진으로 기억한 몫이 풀린 뒤에는 기억을 버리고 다시 읽는다(GPT r2 GA2). 모르면 null.
+    const 풀림 = (id) => { const t = Date.parse(String(b(id)?.reset_time ?? '')); return Number.isFinite(t) ? t : null; };
+    const 몫 = { 주간: typeof 주간 === 'number' ? 주간 : null, 다섯시간: typeof 다섯시간 === 'number' ? 다섯시간 : null };
+    if (풀림('gemini-weekly') != null) 몫.주간풀림 = 풀림('gemini-weekly');
+    if (풀림('gemini-5h') != null) 몫.다섯풀림 = 풀림('gemini-5h');
+    return 몫;
   } catch { return null; }
 }
 
@@ -138,6 +193,7 @@ const 가짜agy = (bin = process.env.SYNK_AGY_BIN || '') => /\.[cm]?js$/i.test(b
 function 읽어보기(계정, { bin = process.env.SYNK_AGY_BIN || 'agy', 실행 = spawnSync, 키링 = 기본로그인있음 } = {}) {
   const 없음 = { 확인: false, 몫: null };
   const js = 가짜agy(bin);
+  if (계정?.서버홈) return 서버홈읽어보기(계정, { bin, 실행, js });
   // 로그인이 없는 계정으로는 agy를 띄우지 않는다(GPT GA9). 계정 폴더는 계정들()이 로그인 파일을 이미 봤다.
   // 확인을 건너뛰는 것은 가짜 agy(.js, 시험)뿐이다(GPT 다시 GA7).
   if (계정?.집 ? !로그인됨(계정.집) : (!js && !키링())) return 없음;
@@ -170,6 +226,28 @@ function 읽어보기(계정, { bin = process.env.SYNK_AGY_BIN || 'agy', 실행 
   }
 }
 
+/* 서버 홈은 HOME을 그 홈으로 주고 읽는다. 로그인이 HOME 자체에 있어 이름표 대조 · 쓰기는 하지 않는다(Windows 계정 폴더 전용).
+ * --log-file을 모르는 옛 agy면 그 인자 없이 다시 읽는다 — 로그인 메일을 대조하지 않으니 기록이 없어도 된다. */
+function 서버홈읽어보기(계정, { bin, 실행, js }) {
+  const 없음 = { 확인: false, 몫: null };
+  if (!js && !서버홈로그인됨(계정)) return 없음;
+  // settings.json이 유료 크레딧 · API 제공자를 켰거나 읽을 수 없으면 /usage로도 띄우지 않는다(GPT GA4)
+  if (!서버홈설정안전(계정).안전) return { ...없음, 설정불안전: true };
+  const 기록 = path.join(os.tmpdir(), `synk-agy-usage-${process.pid}-${Date.now()}.log`);
+  const 부르기 = (덧) => 실행(js ? process.execPath : bin, [...(js ? [bin] : []), '-p', '/usage', '--output-format', 'json', ...덧], {
+    encoding: 'utf8', timeout: 60_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: os.tmpdir(), env: { ...안전환경(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true', ...환경(계정) },
+  });
+  try {
+    let r = 부르기(['--log-file', 기록]);
+    if (r.status !== 0 && 폴더규칙.oldCli(`${r.stderr}\n${r.stdout}`)) r = 부르기([]);
+    if (r.status !== 0) return 없음;
+    return { 확인: true, 몫: 몫풀기(r.stdout) };
+  } finally {
+    try { fs.unlinkSync(기록); } catch { /* 없음 */ }
+  }
+}
+
 function 몫읽기(계정, 옵션 = {}) {
   const r = 읽어보기(계정, 옵션);
   return r.확인 ? r.몫 : null;
@@ -188,6 +266,17 @@ function 기억쓰기(j) {
 }
 
 const 쓸만함 = (m) => Boolean(m) && (m.주간 ?? 1) > 남김하한 && (m.다섯시간 ?? 1) > 남김하한;
+/* 기억한 몫의 못 쓰는 창(남김하한 이하)마다 풀림 시각 → '지남'(하나라도 지금 이전 — 기억을 버리고 다시 읽는다) · '모름'(풀림 시각이 없는 창이 있다) · '앞'(모두 앞으로).
+ * 못 쓰는 창이 없으면 null(GPT r2 GA2). */
+function 소진풀림(m, 지금) {
+  if (!m) return null;
+  const 때들 = [];
+  if (typeof m.주간 === 'number' && m.주간 <= 남김하한) 때들.push(m.주간풀림);
+  if (typeof m.다섯시간 === 'number' && m.다섯시간 <= 남김하한) 때들.push(m.다섯풀림);
+  if (!때들.length) return null;
+  if (때들.some((t) => Number.isFinite(t) && t <= 지금)) return '지남';
+  return 때들.some((t) => !Number.isFinite(t)) ? '모름' : '앞';
+}
 const 기본없음말 = '이 PC의 agy 기본 로그인이 없다 — 터미널에서 인자 없는 agy로 로그인한 뒤 다시 부른다(로그인되지 않은 agy는 브라우저 로그인 창을 연다)';
 
 /* 쓸 계정 하나를 고른다. 돌려주는 값: { 이름, 집, 메일, 몫, 까닭 }.
@@ -266,11 +355,18 @@ const 쉬는중 = (계정, 지금 = Date.now(), 기억 = 기억읽기()) => {
  * 몫 바닥 · 로그인 확인 실패 기억은 두 바퀴 모두 지킨다. 부르는중은 시험이 바꿔 끼운다. */
 function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽기, 확인하기 = (a) => 읽어보기(a), 기본있음 = () => 가짜agy() || 기본로그인있음(),
   역할: 받은역할, 제외 = [], 부르는중 = (a) => 부르는중수(a) } = {}) {
-  // 단일 계정 모드를 먼저 본다 — 계정 폴더 목록(계정들())은 그 밖일 때만 읽는다(GPT GA13).
-  if (process.env.SYNK_AGY_SINGLE_ACCOUNT === '1') return 단일계정();
+  // 서버 홈(SYNK_AGY_HOMES)이 있으면 그 홈들끼리만 돈다 — Windows 계정 폴더 · 키링 기본 로그인으로 넘어가지 않는다(12-11).
+  const 로그인된서버홈 = 받은목록 ? [] : 서버홈목록().filter(서버홈쓸수있나);
+  // 단일 계정 모드는 쓸 서버 홈이 없을 때만 그대로다 — 계정 폴더 목록(계정들())은 그 밖일 때만 읽는다(GPT GA13).
+  if (process.env.SYNK_AGY_SINGLE_ACCOUNT === '1' && !로그인된서버홈.length) return 단일계정();
+  // settings.json이 불안전한 서버 홈은 /usage도 띄우지 않고 뺀다. 모두 불안전하면 몫 읽기 · 모델 호출 없이 바로 설정 오류다(GPT GA4).
+  const 불안전 = new Map(로그인된서버홈.map((a) => [칸이름(a), 서버홈설정안전(a)]).filter(([, r]) => !r.안전));
+  const 서버홈들 = 로그인된서버홈.filter((a) => !불안전.has(칸이름(a)));
+  if (로그인된서버홈.length && !서버홈들.length) throw new Error([...불안전.values()][0].까닭);
   // 역할 이름을 먼저 확인한다 — 오타가 조용히 기본 차례로 가지 않게 멈춘다
   const 역할 = 제미나이역할.역할정하기(받은역할 ?? process.env.SYNK_AGY_ROLE);
-  const 목록 = 받은목록 ?? 계정들();
+  const 서버길 = 서버홈들.length > 0;
+  const 목록 = 서버길 ? 서버홈들 : (받은목록 ?? 계정들());
   const 기본칸 = 목록.find((a) => !a.집) || { 이름: '기본', 집: null };
   // 기본 계정을 돌려주는 모든 길은 기본 로그인이 있을 때만 돌려준다(Fable 3)
   const 기본으로 = (까닭, 몫 = null) => {
@@ -282,28 +378,38 @@ function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽�
     // 전체 메일이 맞는 계정이 먼저다. 앞부분 · 폴더 이름만 맞는 계정이 둘 이상이면 고르지 않고 멈춘다(GPT GA6).
     const 메일로 = 목록.filter((a) => (a.메일 || '').toLowerCase() === 지정);
     const 찾은것 = 메일로.length ? 메일로 : 목록.filter((a) => a.이름.toLowerCase() === 지정 || (a.폴더이름 || '') === 지정);
+    const 불안전지정 = 로그인된서버홈.find((a) => 불안전.has(칸이름(a)) && a.이름.toLowerCase() === 지정);
+    if (!찾은것.length && 불안전지정) throw new Error(불안전.get(칸이름(불안전지정)).까닭);
     if (!찾은것.length) throw new Error(`SYNK_AGY_ACCOUNT=${지정}인 agy 계정이 없다 — 있는 계정: ${목록.map((a) => a.메일 || a.이름).join(' · ')}`);
     if (찾은것.length > 1) throw new Error(`SYNK_AGY_ACCOUNT=${지정}에 맞는 agy 계정이 ${찾은것.length}개다 — 전체 메일로 지정한다: ${찾은것.map((a) => a.메일 || a.이름).join(' · ')}`);
     const 고른 = 찾은것[0];
-    if (!고른.집) return 기본으로('지정');
+    if (!고른.집 && !고른.서버홈) return 기본으로('지정');
     const 토큰 = 토큰표(고른);
     // 계정 폴더는 요청을 보내기 전에 실제 로그인이 이름표와 같은지 확인한다(GPT 다시 GA5). 몫 꼴을 못 읽어도 로그인이 맞으면 쓴다(3차 GA3).
     const 확인 = 확인하기(고른);
+    if (!확인?.확인 && 고른.서버홈) throw new Error(`agy 서버 홈 ${고른.이름}의 로그인을 확인하지 못했다 — 그 홈에 agy로 다시 로그인한다`);
     if (!확인?.확인) throw new Error(`agy 계정 폴더 ${고른.메일 || 고른.이름}의 로그인을 확인하지 못했다 — 실제 로그인이 이름표와 다르거나 로그인이 풀렸다. node tools/agy폴더로그인.js ${고른.폴더이름 || ''}로 다시 로그인한다`);
     return { ...고른, 몫: 확인.몫 || null, 까닭: '지정', 확인토큰: 토큰 };
   }
+  if (서버길 && 목록.length === 1) return { ...목록[0], 몫: null, 까닭: '계정 하나' };
   if (목록.length === 1) return 기본으로('계정 하나');
   // 역할 차례: 표의 계정 폴더(표 차례) → 표에 없는 폴더 → 기본 로그인(사람이 쓰는 agy 창과 같은 로그인이라 맨 뒤). 이 요청에서 막힌 계정은 뺀다
   const 뺄 = new Set((제외 || []).map((a) => (typeof a === 'string' ? a : 칸이름(a))));
-  const 차례 = [...제미나이역할.역할차례로(목록.filter((a) => a.집), 역할, (a) => a.이름), ...목록.filter((a) => !a.집)]
+  const 폴더계정 = (a) => Boolean(a.집 || a.서버홈);
+  const 차례 = [...제미나이역할.역할차례로(목록.filter(폴더계정), 역할, (a) => a.이름), ...목록.filter((a) => !폴더계정(a))]
     .filter((a) => !뺄.has(칸이름(a)));
   const 기억 = 기억읽기();
   const 바뀐 = new Set();
+  // 서버 홈마다 본 결과: '바닥'(몫 바닥이 확인됨) · '모름'(몫을 못 읽음 · 로그인 확인 실패 · 바닥 아닌 문턱 아래) — 모두 '바닥'이면 모델을 부르지 않는다(GPT GA1)
+  const 서버본 = new Map();
   const 적기 = (a, 값) => { 기억.몫[칸이름(a)] = { 때: 지금, 값 }; 바뀐.add(칸이름(a)); };
-  const 기억값 = (a) => { const 옛 = 기억.몫[칸이름(a)]; return 옛 && 지금 - 옛.때 < 기억Ms ? 옛 : null; };
+  // 소진으로 기억한 창의 풀림 시각이 지났으면 10분 안이어도 기억을 버리고 /usage를 다시 읽는다(GPT r2 GA2 — 09:59 소진 · 10:00 풀림 · 10:01 호출)
+  const 기억값 = (a) => { const 옛 = 기억.몫[칸이름(a)]; return 옛 && 지금 - 옛.때 < 기억Ms && 소진풀림(옛.값, 지금) !== '지남' ? 옛 : null; };
+  // 기억만으로 바닥 판정한 서버 홈 가운데 풀림 시각을 모르는 홈 — 이 기억만으로는 모두바닥을 확정하지 않고 한 번 새로 읽는다(GPT r2 GA2)
+  const 기억바닥모름 = new Set();
   /* 한 계정을 살핀다 → 쓸 수 있으면 { 몫, 확인토큰?, 몫모름? }, 못 쓰면 null */
-  const 살피기 = (a) => {
-    if (!a.집) {
+  const 살피기 = (a, { 새로 = false } = {}) => {
+    if (!폴더계정(a)) {
       // 기본 계정: 로그인이 없으면 건너뛴다. 몫을 잠깐 못 읽은 것은 바닥이 아니라 그대로 쓴다(Fable 7 — 「다 쓰면 교체」).
       if (!기본있음()) return null;
       // 바닥으로 읽은 기억이 있는 10분 동안만 읽지 않고 건너뛴다. 쓸 만한 몫은 고를 때마다 다시 읽는다 —
@@ -315,14 +421,22 @@ function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽�
       if (!값) return { 몫: null, 몫모름: true };
       return 쓸만함(값) ? { 몫: 값 } : null;
     }
-    // 계정 폴더: 바닥으로 기억한 동안은 건너뛴다. 실패(로그인 확인 실패)도 기억해 같은 10분 안에 되풀이해 띄우지 않는다(Fable 8).
-    const 옛 = 기억값(a);
-    if (옛 && (옛.실패 || !쓸만함(옛.값))) return null;
+    // 계정 폴더 · 서버 홈: 바닥으로 기억한 동안은 건너뛴다. 실패(로그인 확인 실패)도 기억해 같은 10분 안에 되풀이해 띄우지 않는다(Fable 8).
+    const 옛 = 새로 ? null : 기억값(a);
+    const 서버표 = (값) => { if (a.서버홈) 서버본.set(칸이름(a), 값); };
+    if (옛 && (옛.실패 || !쓸만함(옛.값))) {
+      const 바닥 = !옛.실패 && 바닥확인(옛.값);
+      if (바닥 && a.서버홈 && 소진풀림(옛.값, 지금) === '모름') 기억바닥모름.add(칸이름(a));
+      서버표(바닥 ? '바닥' : '모름');
+      return null;
+    }
+    기억바닥모름.delete(칸이름(a));
     // 고를 때마다 실제 로그인이 이름표와 같은지 다시 본다 — 기억한 10분 사이에 폴더 로그인이 바뀌었을 수 있다(Fable 4)
     const 토큰 = 토큰표(a);
     const 확인 = 확인하기(a);
-    if (!확인?.확인) { 기억.몫[a.집] = { 때: 지금, 값: null, 실패: true }; 바뀐.add(a.집); return null; }
+    if (!확인?.확인) { 서버표('모름'); 기억.몫[칸이름(a)] = { 때: 지금, 값: null, 실패: true }; 바뀐.add(칸이름(a)); return null; }
     if (확인.몫) 적기(a, 확인.몫);
+    서버표(바닥확인(확인.몫) ? '바닥' : '모름');
     return 쓸만함(확인.몫) ? { 몫: 확인.몫, 확인토큰: 토큰 } : null;
   };
   const 담기 = (a, r, 까닭) => {
@@ -341,7 +455,7 @@ function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽�
       if (쉼 || 붐빔) { 밀린.push({ a, 쉼, 붐빔 }); continue; }
       const r = 살피기(a);
       if (!r) { 넘김 += 1; continue; }
-      const 앞 = [넘김 && '앞 계정 몫 바닥', 밀린.length && '앞 계정 쉼 · 붐빔'].filter(Boolean);
+      const 앞 = [넘김 && '앞 계정 몫 바닥', 밀린.length && '앞 계정 쉼 · 붐빔', 불안전.size && '설정 불안전 홈 건너뜀'].filter(Boolean);
       고름 = 담기(a, r, 앞.length ? `역할 ${역할} — ${앞.join(' · ')} — 다음 계정` : `역할 ${역할} 차례`);
       break;
     }
@@ -355,6 +469,15 @@ function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽�
         break;
       }
     }
+    // 서버 홈이 모두 바닥인데 그 가운데 풀림 시각을 모르는 기억만으로 바닥이라 본 홈이 있으면, 그 홈을 한 번 새로 읽고서 판정한다(GPT r2 GA2)
+    if (!고름 && 서버길 && 차례.length && 차례.every((a) => 서버본.get(칸이름(a)) === '바닥')) {
+      for (const a of 차례.filter((x) => 기억바닥모름.has(칸이름(x)))) {
+        const r = 살피기(a, { 새로: true });
+        if (!r) continue;
+        고름 = 담기(a, r, `역할 ${역할} — 풀림 시각을 모르는 바닥 기억을 다시 읽어 보니 쓸 수 있음`);
+        break;
+      }
+    }
   } finally {
     // 읽는 사이 다른 프로세스가 적은 기록(한도 바닥 등)을 덮지 않게, 쓰기 직전에 다시 읽고 이 고르기가 바꾼 칸만 더 늦은 것으로 합친다(GPT agy-unmet23-e GA11)
     if (바뀐.size) {
@@ -362,6 +485,15 @@ function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽�
       for (const 칸 of 바뀐) { const 옛 = 지금기억.몫[칸]; if (!옛 || !(옛.때 > 기억.몫[칸].때)) 지금기억.몫[칸] = 기억.몫[칸]; }
       기억쓰기(지금기억);
     }
+  }
+  if (!고름 && 서버길) {
+    // 살핀 서버 홈이 모두 몫 바닥으로 확인되었으면 모두바닥을 붙인다 — 부르는 쪽이 모델을 부르지 않고 바로 한도 오류로 끝낸다(GPT GA1).
+    // 몫을 못 읽어 바닥인지 모르는 홈이 하나라도 있으면 지금처럼 첫 서버 홈으로 시도한다.
+    const 모두바닥 = 차례.length > 0 && 차례.every((a) => 서버본.get(칸이름(a)) === '바닥');
+    if (모두바닥) return { ...목록[0], 몫: null, 까닭: '모든 서버 계정의 몫이 바닥으로 확인됨', 모두바닥: true };
+    // 바닥이 확인되지 않은(몫을 못 읽은 · 문턱 아래일 뿐인) 홈을 차례에서 먼저 고른다 — 제외로 넘긴 뒤에도 목록 첫 줄로 되돌아가지 않게(GPT r2 GA3)
+    const 폴백 = 차례.find((a) => 서버본.get(칸이름(a)) !== '바닥') || 차례[0] || 목록[0];
+    return { ...폴백, 몫: null, 까닭: '모든 계정의 몫이 바닥이거나 확인되지 않음 — 바닥이 확인되지 않은 서버 계정' };
   }
   return 고름 || 기본으로('모든 계정의 몫이 바닥이거나 확인되지 않음 — 기본 계정');
 }
@@ -376,4 +508,5 @@ function 기억지우기(계정) {
 module.exports = {
   단일계정, 가짜agy, 토큰표, 쓸만함, 계정들, 환경, 설정파일, 안전환경, 로그계정, 계정맞음, 키링로그인있음, 기본로그인있음, 몫풀기, 읽어보기, 몫읽기,
   고르기, 기억지우기, 로그인됨, 앱폴더, 칸이름, 쉼분, 동시상한, 쉬게, 쉼풀기, 쉬는중, 부르는중수, 부르기시작,
+  서버홈목록, 서버홈있나, 서버홈설정안전, 바닥확인,
 };
