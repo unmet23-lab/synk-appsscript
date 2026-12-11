@@ -1,0 +1,29 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-11T14:23:05.855Z",
+  "자산": {
+    "docs/마케팅/synkbrief_병원안내문_20261211/최종.mp4": "93f1e131-59cd-491b-994b-18af2a40c278"
+  },
+  "판": [
+    {
+      "계정": "synkbrief-instagram",
+      "채널": "620ff779-b81c-4c04-81d4-e9e842cab6a8",
+      "작업": "6742622b233a7ec96c6d771f34d001ddd7a038dcf2e6693984570a6af7a229c0",
+      "시각": "2026-12-14T21:00:00+09:00",
+      "영상": "docs/마케팅/synkbrief_병원안내문_20261211/최종.mp4",
+      "지문": "9d3ece121a13bff6e58ac5b65cff0e626f59eec2580ba8fcb7a7a34250b66d66"
+    },
+    {
+      "계정": "synkbrief-youtube",
+      "채널": "cffc89eb-dcc4-472e-9b29-7b2013d25602",
+      "작업": "9dce010da3bdfc6f063d1b967077b2eb3116041fd2088df6335ce118cc43abaa",
+      "시각": "2026-12-14T21:00:00+09:00",
+      "영상": "docs/마케팅/synkbrief_병원안내문_20261211/최종.mp4",
+      "지문": "9d3ece121a13bff6e58ac5b65cff0e626f59eec2580ba8fcb7a7a34250b66d66"
+    }
+  ],
+  "postId": "3328fab8-1354-40f4-8e0f-68c0e39eeb95",
+  "자동게시": true,
+  "끝": "2026-12-11T14:23:15.432Z"
+}
