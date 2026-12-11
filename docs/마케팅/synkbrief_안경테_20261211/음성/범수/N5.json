@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "그래서 제일 마음에 드는 걸 골랐더니,",
+ "dur": 1.687,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.248
+  },
+  {
+   "text": "제일",
+   "start": 0.296,
+   "end": 0.475
+  },
+  {
+   "text": "마음에",
+   "start": 0.523,
+   "end": 0.751
+  },
+  {
+   "text": "드는",
+   "start": 0.787,
+   "end": 0.955
+  },
+  {
+   "text": "걸",
+   "start": 0.991,
+   "end": 1.063
+  },
+  {
+   "text": "골랐더니,",
+   "start": 1.099,
+   "end": 1.687
+  }
+ ],
+ "source": {
+  "key": "45a7f7ffb80b6d9cc0dc09c2f8bbfb30",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 127
+ }
+}

@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1211,
+  "lufs": -17
+ },
+ "made": "2026-12-11T06:35:50.751Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "안경 벗으면 안 보이는 내 얼굴, 셀카 한 장으로 써 봤어요.",
+   "dur": 3.203,
+   "syllablesPerSec": 6.87,
+   "src": "N1.wav",
+   "key": "afbc1d7622dfc854cace92fdc939047c",
+   "words": 11
+  },
+  {
+   "id": "N2",
+   "text": "셀카를 올리고, 얼굴은 그대로, 안경테만 바꿔 달랬더니,",
+   "dur": 3.356,
+   "syllablesPerSec": 6.56,
+   "src": "N2.wav",
+   "key": "77b227074b2ae6de3a3df9d11a3fcbbc",
+   "words": 7
+  },
+  {
+   "id": "N3",
+   "text": "둥근 금속, 검은 뿔테, 투명, 얇은 은테. 네 개가 한 장에 왔어요.",
+   "dur": 4.492,
+   "syllablesPerSec": 5.12,
+   "src": "N3.wav",
+   "key": "91ca61fc4338206abf7b51b597eb2d6a",
+   "words": 12
+  },
+  {
+   "id": "N4",
+   "text": "네 번을 해 봐도, 얼굴은 그대로였고요.",
+   "dur": 2.071,
+   "syllablesPerSec": 7.24,
+   "src": "N4.wav",
+   "key": "20ce4a7dc9bbb9f4fa8366911dce1d08",
+   "words": 6
+  },
+  {
+   "id": "N5",
+   "text": "그래서 누나한테 보여 줬더니,",
+   "dur": 1.388,
+   "syllablesPerSec": 8.65,
+   "src": "N5.wav",
+   "key": "20aaad24845910e57bfd84316c3ab9d0",
+   "words": 4
+  },
+  {
+   "id": "N6",
+   "text": "지금 거랑 뭐가 달라? 투명테가 지금 안경이랑 똑같았어요.",
+   "dur": 2.925,
+   "syllablesPerSec": 7.86,
+   "src": "N6.wav",
+   "key": "fe844c6ccd42150fa215b8272ad86282",
+   "words": 8
+  },
+  {
+   "id": "N7",
+   "text": "안경점 가기 전에, 셀카 한 장으로 먼저 써 보세요.",
+   "dur": 2.733,
+   "syllablesPerSec": 6.95,
+   "src": "N7.wav",
+   "key": "4cfeec122fd6991b71fa722406a58dfa",
+   "words": 9
+  },
+  {
+   "id": "N8",
+   "text": "붙이는 한 줄이랑 테 이름, 영상 아래 글에 적어 뒀어요.",
+   "dur": 2.995,
+   "syllablesPerSec": 7.01,
+   "src": "N8.wav",
+   "key": "2c617a201d8aff92c3a5a0314af26160",
+   "words": 10
+  }
+ ]
+}

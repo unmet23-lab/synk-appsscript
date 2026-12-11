@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "네 번을 해 봐도, 얼굴은 그대로였고요.",
+ "dur": 2.071,
+ "words": [
+  {
+   "text": "네",
+   "start": 0.02,
+   "end": 0.093
+  },
+  {
+   "text": "번을",
+   "start": 0.165,
+   "end": 0.383
+  },
+  {
+   "text": "해",
+   "start": 0.426,
+   "end": 0.47
+  },
+  {
+   "text": "봐도,",
+   "start": 0.513,
+   "end": 0.701
+  },
+  {
+   "text": "얼굴은",
+   "start": 0.89,
+   "end": 1.208
+  },
+  {
+   "text": "그대로였고요.",
+   "start": 1.252,
+   "end": 2.071
+  }
+ ],
+ "source": {
+  "key": "20ce4a7dc9bbb9f4fa8366911dce1d08",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "안경 벗으면 안 보이는 내 얼굴, 셀카 한 장으로 써 봤어요.",
+ "dur": 3.203,
+ "words": [
+  {
+   "text": "안경",
+   "start": 0.02,
+   "end": 0.249
+  },
+  {
+   "text": "벗으면",
+   "start": 0.289,
+   "end": 0.585
+  },
+  {
+   "text": "안",
+   "start": 0.639,
+   "end": 0.707
+  },
+  {
+   "text": "보이는",
+   "start": 0.747,
+   "end": 1.016
+  },
+  {
+   "text": "내",
+   "start": 1.057,
+   "end": 1.111
+  },
+  {
+   "text": "얼굴,",
+   "start": 1.165,
+   "end": 1.42
+  },
+  {
+   "text": "셀카",
+   "start": 1.959,
+   "end": 2.188
+  },
+  {
+   "text": "한",
+   "start": 2.228,
+   "end": 2.282
+  },
+  {
+   "text": "장으로",
+   "start": 2.323,
+   "end": 2.538
+  },
+  {
+   "text": "써",
+   "start": 2.579,
+   "end": 2.659
+  },
+  {
+   "text": "봤어요.",
+   "start": 2.7,
+   "end": 3.203
+  }
+ ],
+ "source": {
+  "key": "afbc1d7622dfc854cace92fdc939047c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 151
+ }
+}

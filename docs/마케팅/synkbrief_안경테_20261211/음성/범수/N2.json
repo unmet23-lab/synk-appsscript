@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "셀카를 올리고, 얼굴은 그대로, 안경테만 바꿔 달랬더니,",
+ "dur": 3.356,
+ "words": [
+  {
+   "text": "셀카를",
+   "start": 0.02,
+   "end": 0.423
+  },
+  {
+   "text": "올리고,",
+   "start": 0.469,
+   "end": 0.702
+  },
+  {
+   "text": "얼굴은",
+   "start": 1.182,
+   "end": 1.491
+  },
+  {
+   "text": "그대로,",
+   "start": 1.553,
+   "end": 1.832
+  },
+  {
+   "text": "안경테만",
+   "start": 2.111,
+   "end": 2.575
+  },
+  {
+   "text": "바꿔",
+   "start": 2.637,
+   "end": 2.808
+  },
+  {
+   "text": "달랬더니,",
+   "start": 2.87,
+   "end": 3.356
+  }
+ ],
+ "source": {
+  "key": "77b227074b2ae6de3a3df9d11a3fcbbc",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 152
+ }
+}

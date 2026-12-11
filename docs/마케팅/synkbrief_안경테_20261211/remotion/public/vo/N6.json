@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "누나가 그러더라고요. 지금 거랑 뭐가 달라? 거의 같은 테였어요.",
+ "dur": 3.566,
+ "words": [
+  {
+   "text": "누나가",
+   "start": 0.01,
+   "end": 0.289
+  },
+  {
+   "text": "그러더라고요.",
+   "start": 0.335,
+   "end": 0.862
+  },
+  {
+   "text": "지금",
+   "start": 1.265,
+   "end": 1.482
+  },
+  {
+   "text": "거랑",
+   "start": 1.529,
+   "end": 1.715
+  },
+  {
+   "text": "뭐가",
+   "start": 1.761,
+   "end": 1.901
+  },
+  {
+   "text": "달라?",
+   "start": 1.947,
+   "end": 2.18
+  },
+  {
+   "text": "거의",
+   "start": 2.506,
+   "end": 2.661
+  },
+  {
+   "text": "같은",
+   "start": 2.723,
+   "end": 2.94
+  },
+  {
+   "text": "테였어요.",
+   "start": 2.986,
+   "end": 3.566
+  }
+ ],
+ "source": {
+  "key": "8bc9ba45044737934ad863e2ff728fe2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 150
+ }
+}

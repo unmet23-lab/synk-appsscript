@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N8",
+ "text": "붙이는 한 줄이랑 테 이름, 영상 아래 글에 적어 뒀어요.",
+ "dur": 2.995,
+ "words": [
+  {
+   "text": "붙이는",
+   "start": 0.02,
+   "end": 0.372
+  },
+  {
+   "text": "한",
+   "start": 0.428,
+   "end": 0.54
+  },
+  {
+   "text": "줄이랑",
+   "start": 0.583,
+   "end": 0.892
+  },
+  {
+   "text": "테",
+   "start": 0.948,
+   "end": 1.061
+  },
+  {
+   "text": "이름,",
+   "start": 1.145,
+   "end": 1.328
+  },
+  {
+   "text": "영상",
+   "start": 1.595,
+   "end": 1.891
+  },
+  {
+   "text": "아래",
+   "start": 1.947,
+   "end": 2.06
+  },
+  {
+   "text": "글에",
+   "start": 2.158,
+   "end": 2.313
+  },
+  {
+   "text": "적어",
+   "start": 2.355,
+   "end": 2.524
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.566,
+   "end": 2.995
+  }
+ ],
+ "source": {
+  "key": "2c617a201d8aff92c3a5a0314af26160",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

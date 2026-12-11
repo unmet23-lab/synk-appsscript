@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "둥근 금속, 검은 뿔테, 투명, 얇은 은테. 네 개가 한 장에 왔어요.",
+ "dur": 4.492,
+ "words": [
+  {
+   "text": "둥근",
+   "start": 0.03,
+   "end": 0.331
+  },
+  {
+   "text": "금속,",
+   "start": 0.411,
+   "end": 0.772
+  },
+  {
+   "text": "검은",
+   "start": 0.972,
+   "end": 1.252
+  },
+  {
+   "text": "뿔테,",
+   "start": 1.313,
+   "end": 1.593
+  },
+  {
+   "text": "투명,",
+   "start": 1.834,
+   "end": 2.154
+  },
+  {
+   "text": "얇은",
+   "start": 2.355,
+   "end": 2.635
+  },
+  {
+   "text": "은테.",
+   "start": 2.695,
+   "end": 2.916
+  },
+  {
+   "text": "네",
+   "start": 3.256,
+   "end": 3.337
+  },
+  {
+   "text": "개가",
+   "start": 3.417,
+   "end": 3.577
+  },
+  {
+   "text": "한",
+   "start": 3.637,
+   "end": 3.717
+  },
+  {
+   "text": "장에",
+   "start": 3.777,
+   "end": 3.918
+  },
+  {
+   "text": "왔어요.",
+   "start": 3.978,
+   "end": 4.492
+  }
+ ],
+ "source": {
+  "key": "91ca61fc4338206abf7b51b597eb2d6a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 174
+ }
+}
