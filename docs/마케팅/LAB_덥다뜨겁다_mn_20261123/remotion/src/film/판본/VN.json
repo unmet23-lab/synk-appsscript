@@ -133,23 +133,37 @@
     }
   },
   "_원문": {
-    "hello": "뜨거워 — 이 편의 낱말"
+    "hello": "뜨거워 — 이 편의 낱말",
+    "head": "「nóng(덥다 · 뜨겁다)」을 한국어로는\n뭐라고 하지?",
+    "hook": "더워서 쓰러지겠어!",
+    "means.0": "더워!",
+    "means.1": "계란이 더위를 느껴!",
+    "means.2": "계란이 뜨거워!",
+    "means.3": "앗! 뜨거, 뜨거!",
+    "means.4": "하아, 덥다",
+    "means.5": "계란이… 뜨거워!",
+    "means.6": "앗! 뜨거!!",
+    "boxSubs.0": "방이 더워, 날씨가 더워",
+    "boxSubs.1": "닿으면 뜨거워",
+    "wrong": "계란은 더운 걸 못 느껴!",
+    "endA": "방이 더워,\n날씨가 더워",
+    "endB": "닿으면\n뜨거워"
   },
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "“Nóng” trong tiếng Hàn\nnói thế nào nhỉ?",
   "headSize": 52,
-  "hook": "",
+  "hook": "Nóng muốn xỉu!",
   "hookSize": 66,
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Nóng quá!",
+    "Trứng thấy nóng quá!",
+    "Trứng nóng lắm!",
+    "Á! Nóng, nóng!",
+    "Haizz, nóng ghê",
+    "Trứng… nóng lắm!",
+    "Á! Nóng!!"
   ],
   "meanSizes": [
     50,
@@ -161,8 +175,8 @@
     50
   ],
   "boxSubs": [
-    "",
-    ""
+    "Phòng nóng, trời nóng",
+    "Chạm vào thì nóng"
   ],
   "subSize": 54,
   "reads": [
@@ -170,10 +184,10 @@
     "tteu-geo-wo"
   ],
   "readSize": 60,
-  "wrong": "",
+  "wrong": "Trứng đâu biết nóng!",
   "wrongSize": 64,
-  "endA": "",
-  "endB": "",
+  "endA": "Phòng nóng,\ntrời nóng",
+  "endB": "Chạm vào\nthì nóng",
   "endSize": 50,
   "coverAt": 12.75,
   "hello": "Tteugeowo,",

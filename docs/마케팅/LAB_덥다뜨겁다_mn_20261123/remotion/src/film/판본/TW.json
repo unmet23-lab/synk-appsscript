@@ -132,22 +132,37 @@
       "메모": "두 상자가 나란히(사이 24px) — 한 상자 글 폭 약 380px"
     }
   },
-  "_원문": {},
+  "_원문": {
+    "head": "「덥다」와 「뜨겁다」\n한국어로 뭐라고 해?",
+    "hook": "너무 더워!",
+    "means.0": "덥다!",
+    "means.1": "계란이 덥다고 느낀다!",
+    "means.2": "계란이 뜨겁다!",
+    "means.3": "앗, 뜨거!",
+    "means.4": "후, 덥다~",
+    "means.5": "계란이 진짜 뜨거워!",
+    "means.6": "앗, 뜨거!!",
+    "boxSubs.0": "방이 덥다",
+    "boxSubs.1": "만지면 뜨겁다",
+    "wrong": "계란은 더위를 느끼지 않거든!",
+    "endA": "방이 덥다",
+    "endB": "만지면 뜨겁다"
+  },
   "lang": "zh-Hant",
   "font": "'Inter Tight', 'Microsoft JhengHei', 'SUIT', sans-serif",
   "lineH": 1.2,
-  "head": "",
+  "head": "「好熱」跟「好燙」\n韓文怎麼說？",
   "headSize": 52,
-  "hook": "",
+  "hook": "好熱喔！",
   "hookSize": 66,
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "好熱！",
+    "雞蛋覺得好熱！",
+    "雞蛋好燙！",
+    "啊，好燙！",
+    "呼，好熱喔～",
+    "雞蛋真的好燙！",
+    "啊，好燙！！"
   ],
   "meanSizes": [
     50,
@@ -159,19 +174,19 @@
     50
   ],
   "boxSubs": [
-    "",
-    ""
+    "房間好熱",
+    "摸起來好燙"
   ],
   "subSize": 54,
   "reads": [
     "deo-wo",
     "tteu-geo-wo"
   ],
-  "readSize": 60,
-  "wrong": "",
+  "readSize": 48,
+  "wrong": "雞蛋才不會覺得熱！",
   "wrongSize": 64,
-  "endA": "",
-  "endB": "",
+  "endA": "房間好熱",
+  "endB": "摸起來好燙",
   "endSize": 50,
   "coverAt": 11.55,
   "hello": "",
