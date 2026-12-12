@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 362,
+  "expectedCount": 364,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2900,6 +2900,22 @@
       "name": "코텍스원장예약설치.ps1: Windows PowerShell 5.1 파서 오류 0건",
       "group": "Windows 전용",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S363",
+      "file": "tests/판단모델_배치3B_교체.test.mjs",
+      "name": "#11 노래검수.py: decompose_jamo는 드라마판정.mjs jamo와 같고, jamo_similarity는 0~1, 기본 귀는 scribe 하나",
+      "group": "노래검수.py 과학 계산 의존(numpy · scipy가 있는 PC 파이썬)",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S364",
+      "file": "tests/판단모델_배치3B_교체.test.mjs",
+      "name": "#11 노래검수.py: measure 결과에 jamo_pronunciation_score를 낸다(Scribe 귀만, Gemini 호출 0회)",
+      "group": "노래검수.py 과학 계산 의존(numpy · scipy가 있는 PC 파이썬)",
+      "route": "local",
       "profile": "default"
     }
   ]
