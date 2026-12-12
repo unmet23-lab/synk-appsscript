@@ -1,37 +1,37 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "V1",
- "text": "영수증 세 장을 찍어 올렸더니,",
- "dur": 1.466,
+ "text": "영수증 세 장을 에이아이에 올렸더니,",
+ "dur": 1.693,
  "words": [
   {
    "text": "영수증",
-   "start": 0.02,
-   "end": 0.344
+   "start": 0.03,
+   "end": 0.362
   },
   {
    "text": "세",
-   "start": 0.378,
-   "end": 0.448
+   "start": 0.401,
+   "end": 0.465
   },
   {
    "text": "장을",
-   "start": 0.494,
-   "end": 0.678
+   "start": 0.516,
+   "end": 0.747
   },
   {
-   "text": "찍어",
-   "start": 0.714,
-   "end": 0.864
+   "text": "에이아이에",
+   "start": 0.785,
+   "end": 1.079
   },
   {
    "text": "올렸더니,",
-   "start": 0.91,
-   "end": 1.466
+   "start": 1.143,
+   "end": 1.693
   }
  ],
  "source": {
-  "key": "86b501f329ee77012e0d2da505ed5b57",
+  "key": "e3edc8f7f1451ae096129d017df01aeb",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -55,6 +55,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 147
+  "topPitchHz": 136
  }
 }

@@ -89,5 +89,59 @@
   "proj": "omni",
   "start": "i_leave",
   "key": "KKAMONG faces the doorway and shuffles quickly straight out into the dark street with its back to the camera, disappearing to the right by 3 seconds"
+ },
+ "s1e": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_party3",
+  "key": "From the very first frame MONGLE's whole dome is already sinking: it slowly squashes lower and wider in disbelief until the last frame"
+ },
+ "s1f": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_party3",
+  "key": "From the very first frame MONGLE's whole dome is already drooping: it sags down and flattens, stunned, and leans a little toward its cider"
+ },
+ "s2c": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_receipts2",
+  "key": "From the very first frame the receipt curls are already sliding and unrolling, piling higher in front of MONGLE, while MONGLE keeps sinking lower behind the pile until only its eyes and the top of its dome show"
+ },
+ "s2d": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_receipts2",
+  "key": "From the very first frame more receipt paper keeps unrolling and curling up in front of MONGLE, who keeps shrinking down and squashing behind it"
+ },
+ "s1g": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_party3",
+  "key": "From the very first frame MONGLE's whole soft dome is already sinking: it slowly squashes lower and wider in disbelief until the last frame"
+ },
+ "s2e": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_receipts2",
+  "key": "From the very first frame the long receipt curls are already sliding and unrolling, piling higher in front of MONGLE, while MONGLE keeps sinking lower behind the pile until only its eyes and the top of its dome show"
  }
 }

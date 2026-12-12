@@ -23,6 +23,8 @@ const won = (n: number) => n.toLocaleString('ko-KR');
 
 /** Flow Omni 판을 받은 칸만 true(public/vid/<칸>.mp4). false면 같은 시작 그림을 움직여 쓴다. */
 const VID: Record<'s1' | 's2' | 's3', boolean> = { s1: true, s2: true, s3: true };
+/** 칸마다 넣은 판 파일(public/vid/<파일>.mp4) — 12-10 고침: s1 · s2는 입 없는 몽글 새 판 s1e · s2c */
+const VID_FILE: Record<'s1' | 's2' | 's3', string> = { s1: 's1e', s2: 's2c', s3: 's3' };
 
 type Ending_ = 'dm' | 'post';
 
@@ -32,7 +34,7 @@ const useT = () => useCurrentFrame() / FPS + React.useContext(TimeCtx);
 // ───────────── 공통 부품 ─────────────
 
 /** 흐린 펠트 바탕 + 위 그늘 */
-const Bg: React.FC<{ src?: string; dim?: number }> = ({ src = 'i_party', dim = 0.4 }) => (
+const Bg: React.FC<{ src?: string; dim?: number }> = ({ src = 'i_party3', dim = 0.4 }) => (
   <AbsoluteFill>
     <Img src={staticFile(`still/${src}.jpg`)} style={{ width: 1080, height: 1920, objectFit: 'cover', filter: `blur(28px) brightness(${dim})`, transform: 'scale(1.12)' }} />
     <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(10,10,10,0.78) 0%, rgba(10,10,10,0.35) 26%, rgba(10,10,10,0) 40%)' }} />
@@ -52,22 +54,22 @@ const Head: React.FC<{ t: number; at: number; to?: number; text: string; butter?
 };
 
 /** 화면 아래(릴스 글 · 단추 자리, y 1428 밑)의 앱 글자를 덮는 그늘 */
-const LowShade: React.FC<{ o?: number }> = ({ o = 1 }) => (
-  <AbsoluteFill style={{ opacity: o, background: `linear-gradient(180deg, rgba(10,10,10,0) 0px, rgba(10,10,10,0) 1330px, rgba(10,10,10,0.97) 1420px, ${INK} 1920px)` }} />
+const LowShade: React.FC<{ o?: number; from?: number }> = ({ o = 1, from = 1330 }) => (
+  <AbsoluteFill style={{ opacity: o, background: `linear-gradient(180deg, rgba(10,10,10,0) 0px, rgba(10,10,10,0) ${from}px, rgba(10,10,10,0.97) 1420px, ${INK} 1920px)` }} />
 );
 
 /** 위쪽 글 자리 그늘(펠트 칸) */
 const TopShade: React.FC = () => <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(10,10,10,0.62) 0%, rgba(10,10,10,0.2) 24%, rgba(10,10,10,0) 34%)' }} />;
 
 /** 펠트 칸 — Omni 판이 있으면 영상, 없으면 시작 그림을 천천히 다가가며 박에 맞춰 통통 */
-const Felt: React.FC<{ id: 's1' | 's2' | 's3'; src: string; from: number; to: number; hits?: number[]; origin?: string; push?: [number, number] }> = ({ id, src, from, to, hits = [], origin = '50% 55%', push = [1.04, 1.12] }) => {
+const Felt: React.FC<{ id: 's1' | 's2' | 's3'; src: string; from: number; to: number; hits?: number[]; origin?: string; push?: [number, number]; skip?: number }> = ({ id, src, from, to, hits = [], origin = '50% 55%', push = [1.04, 1.12], skip = 0 }) => {
   const t = useT();
   const s = interpolate(t, [from, to], push, clamp);
   const bump = hits.reduce((a, h) => a + interpolate(t, [h, h + 0.07, h + 0.24], [0, 1, 0], clamp), 0);
   return (
     <AbsoluteFill style={{ background: INK }}>
       {VID[id] ? (
-        <OffthreadVideo src={staticFile(`vid/${id}.mp4`)} muted style={{ width: 1080, height: 1920, objectFit: 'cover', transform: `scale(${1 + (s - 1) * 0.5 + bump * 0.012})`, transformOrigin: origin }} />
+        <OffthreadVideo src={staticFile(`vid/${VID_FILE[id]}.mp4`)} startFrom={Math.round(skip * FPS)} muted style={{ width: 1080, height: 1920, objectFit: 'cover', transform: `scale(${1 + (s - 1) * 0.5 + bump * 0.012})`, transformOrigin: origin }} />
       ) : (
         <Img src={staticFile(`still/${src}.jpg`)} style={{ width: 1080, height: 1920, objectFit: 'cover', transform: `scale(${s + bump * 0.015}) translateY(${-bump * 10}px)`, transformOrigin: origin }} />
       )}
@@ -121,14 +123,15 @@ const HookTable: React.FC = () => {
   const push = interpolate(t, [T.fold, T.party], [1, 1.09], clamp);
   const evenMark = interpolate(t, [T.even - 0.05, T.even + 0.2], [0, 1], clamp);
   const items: { i: 1 | 2 | 3; x: number; y: number; r: number; at: number }[] = [
-    { i: 1, x: 84, y: 500, r: -6, at: 0 },
-    { i: 3, x: 440, y: 520, r: 5, at: 0.2 },
-    { i: 2, x: 262, y: 450, r: -1.5, at: 0.1 },
+    // 12-10: 훅 글이 두 줄(「AI에 올렸더니」)이 되어 세 장을 70px 내렸다
+    { i: 1, x: 84, y: 570, r: -6, at: 0 },
+    { i: 3, x: 440, y: 590, r: 5, at: 0.2 },
+    { i: 2, x: 262, y: 520, r: -1.5, at: 0.1 },
   ];
   const mini = (i: number) => ({ x: MINI.x + (i - 1) * MINI.gap, y: MINI.y + (i === 2 ? -4 : 0), r: (i - 2) * 6 });
   return (
     <AbsoluteFill>
-      <Bg src="i_receipts" dim={0.42} />
+      <Bg src="i_receipts2" dim={0.42} />
       {/* 표 카드 */}
       <div style={{ position: 'absolute', left: CARD.left, top: CARD.top, width: CARD.width, borderRadius: 28, background: '#141414', border: '2px solid #2a2a2a', boxShadow: '0 30px 80px rgba(0,0,0,0.55)', padding: '34px 44px 30px', boxSizing: 'border-box', opacity: grow, transform: `scale(${(0.62 + 0.38 * grow) * push})`, transformOrigin: '50% 0%' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: 70, fontFamily: KO, fontSize: 34, fontWeight: 700, color: GREY, letterSpacing: '-0.02em', paddingBottom: 18, borderBottom: '2px solid #2e2e2e' }}>
@@ -176,7 +179,9 @@ const HookTable: React.FC = () => {
           />
         );
       })}
-      <Head t={t} at={-0.3} to={T.table + 0.05} text="영수증 세 장 올렸더니" />
+      {/* 12-10 고침(최종 확인 P1): 영수증을 AI에 올렸다는 단서를 0초부터 — 두 줄 */}
+      <Head t={t} at={-0.3} to={T.table + 0.05} text="영수증 세 장," top={250} />
+      <Head t={t} at={-0.3} to={T.table + 0.05} text="AI에 올렸더니" top={366} />
       <Head t={t} at={T.table + 0.05} to={T.flip - 0.05} text="사이다만 마신 몽글" />
       {t >= T.flip && <NumArrow size={96} style={{ position: 'absolute', left: 92, top: 286, opacity: interpolate(t, [T.flip, T.flip + 0.3], [0, 1], clamp) }} />}
       <LowShade />
@@ -189,7 +194,7 @@ const Party: React.FC = () => {
   const t = useT();
   return (
     <AbsoluteFill>
-      <Felt id="s1" src="i_party2" from={T.party} to={T.pile} hits={[T.zero, T.drop]} origin="32% 62%" push={[1.02, 1.12]} />
+      <Felt id="s1" src="i_party3" from={T.party} to={T.pile} hits={[T.zero, T.drop]} origin="32% 62%" push={[1.02, 1.12]} skip={0.3} />
       <Head t={t} at={T.same} to={T.zero - 0.05} text="똑같이 나누자는데" />
       <Head t={t} at={T.zero} text="몽글은 술 한 방울도 안 마심" butter size={76} />
       <LowShade o={0.85} />
@@ -202,16 +207,16 @@ const Pile: React.FC = () => {
   const t = useT();
   return (
     <AbsoluteFill>
-      <Felt id="s2" src="i_receipts" from={T.pile} to={T.ask} hits={[T.lines13, T.hand]} origin="50% 40%" push={[1.03, 1.12]} />
+      <Felt id="s2" src="i_receipts2" from={T.pile} to={T.ask} hits={[T.lines13, T.hand]} origin="50% 40%" push={[1.03, 1.12]} />
       <Head t={t} at={T.pile + 0.02} to={T.hand - 0.05} text="영수증 세 장, 품목 13줄" size={96} />
       <Head t={t} at={T.hand} text="손으로는 엄두가 안 남" butter size={96} />
-      <LowShade o={0.85} />
+      <LowShade o={0.85} from={1100} />
     </AbsoluteFill>
   );
 };
 
 /** ⑤ 11.9~16.25 — 사진 세 장에 붙인 한 줄 */
-const ASK_LINES = ['안주는 있던 사람끼리,', '술은 마신 사람끼리'];
+const ASK_LINES = ['안주는 있던 사람끼리,', '술은 마신 사람끼리 나눠서', '각자 얼마인지 표로 줘'];
 const Ask: React.FC = () => {
   const t = useT();
   const a = interpolate(t, [T.ask + 0.15, T.ask + 0.5], [0, 1], { ...clamp, easing: OUT });
@@ -220,9 +225,9 @@ const Ask: React.FC = () => {
   const drift = interpolate(t, [T.ask, T.check], [1, 1.09], clamp);
   return (
     <AbsoluteFill>
-      <Bg src="i_receipts" dim={0.46} />
+      <Bg src="i_receipts2" dim={0.46} />
       <AbsoluteFill style={{ opacity: interpolate(t, [T.booze - 0.08, T.booze + 0.08], [0, 1], clamp) }}>
-        <Img src={staticFile('still/i_party2.jpg')} style={{ width: 1080, height: 1920, objectFit: 'cover', filter: 'blur(14px) brightness(0.5)', transform: `scale(${interpolate(t, [T.booze, T.check], [1.3, 1.4], clamp)})`, transformOrigin: '30% 62%' }} />
+        <Img src={staticFile('still/i_party3.jpg')} style={{ width: 1080, height: 1920, objectFit: 'cover', filter: 'blur(14px) brightness(0.5)', transform: `scale(${interpolate(t, [T.booze, T.check], [1.3, 1.4], clamp)})`, transformOrigin: '30% 62%' }} />
         <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(10,10,10,0.78) 0%, rgba(10,10,10,0.35) 26%, rgba(10,10,10,0) 40%)' }} />
       </AbsoluteFill>
       <p style={{ position: 'absolute', left: 92, top: 500, margin: 0, fontFamily: KO, fontSize: 46, fontWeight: 700, color: '#d8d8d8', letterSpacing: '-0.02em', opacity: a }}>영수증 사진 3장 +</p>
@@ -231,7 +236,7 @@ const Ask: React.FC = () => {
           const on = k === hot;
           const pulse = on ? interpolate(t, [k === 0 ? T.food : T.booze, (k === 0 ? T.food : T.booze) + 0.1, (k === 0 ? T.food : T.booze) + 0.32], [0, 1, 0], clamp) : 0;
           return (
-            <p key={k} style={{ margin: 0, fontFamily: KO, fontSize: 80, fontWeight: 800, lineHeight: 1.26, letterSpacing: '-0.04em', color: on ? BUTTER : k < 2 ? '#fff' : '#d8d8d8', transform: `scale(${1 + pulse * 0.05})`, transformOrigin: '0% 50%', textShadow: '0 4px 20px rgba(0,0,0,0.5)' }}>
+            <p key={k} style={{ margin: 0, fontFamily: KO, fontSize: 66, fontWeight: 800, lineHeight: 1.26, letterSpacing: '-0.04em', color: on ? BUTTER : '#fff', transform: `scale(${1 + pulse * 0.05})`, transformOrigin: '0% 50%', textShadow: '0 4px 20px rgba(0,0,0,0.5)' }}>
               {k === 0 ? '「' : ''}
               {l}
               {k === ASK_LINES.length - 1 ? '」' : ''}
@@ -252,10 +257,10 @@ const Verify: React.FC = () => {
   const at = [T.three, T.three + 0.3, T.three + 0.6];
   const ok = interpolate(t, [T.match, T.match + 0.25], [0, 1], { ...clamp, easing: OUT });
   const okK = (k: number) => interpolate(t, [T.match + k * 0.14, T.match + k * 0.14 + 0.22], [0, 1], { ...clamp, easing: OUT });
-  const zoom = interpolate(t, [T.check, T.leave], [1, 1.1], clamp);
+  const zoom = interpolate(t, [T.check, T.leave], [1, 1.05], clamp); // 12-10: 1.1이면 19초 왼쪽 글이 안전선(65px) 밖
   return (
     <AbsoluteFill>
-      <Bg src="i_receipts" dim={0.3} />
+      <Bg src="i_receipts2" dim={0.3} />
       <AbsoluteFill style={{ transform: `scale(${zoom})`, transformOrigin: '50% 30%' }}>
       {at.map((s, k) => {
         const p = interpolate(t, [s, s + 0.3], [0, 1], { ...clamp, easing: OUT });
@@ -304,19 +309,17 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   return (
     <AbsoluteFill>
       <AbsoluteFill>
-        <Img src={staticFile('still/i_party2.jpg')} style={{ width: 1080, height: 1920, objectFit: 'cover', filter: 'blur(9px) brightness(0.42)', transform: `scale(${1.18 * drift})`, transformOrigin: '30% 62%' }} />
+        <Img src={staticFile('still/i_party3.jpg')} style={{ width: 1080, height: 1920, objectFit: 'cover', filter: 'blur(9px) brightness(0.42)', transform: `scale(${1.18 * drift})`, transformOrigin: '30% 62%' }} />
         <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(10,10,10,0.82) 0%, rgba(10,10,10,0.55) 30%, rgba(10,10,10,0.2) 52%, rgba(10,10,10,0.55) 70%)' }} />
       </AbsoluteFill>
       <NumArrow size={92} style={{ position: 'absolute', left: 92, top: 300, opacity: a, transform: `translateY(${(1 - a) * 30}px) scale(${drift + kick * 0.03})`, transformOrigin: '0% 50%' }} />
-      <p style={{ position: 'absolute', left: 96, top: 440, margin: 0, fontFamily: KO, fontSize: 40, fontWeight: 700, color: GREY, opacity: a }}>사이다만 마신 몽글 몫</p>
-      <p style={{ position: 'absolute', left: 92, top: 560, width: 828, margin: 0, fontFamily: KO, fontSize: 62, fontWeight: 800, lineHeight: 1.26, letterSpacing: '-0.04em', color: '#fff', opacity: q, transform: `translateY(${(1 - q) * 24 - (drift - 1) * 160}px)`, textShadow: '0 4px 24px rgba(0,0,0,0.55)' }}>
+      <p style={{ position: 'absolute', left: 92, top: 480, width: 828, margin: 0, fontFamily: KO, fontSize: 66, fontWeight: 800, lineHeight: 1.26, letterSpacing: '-0.04em', color: '#fff', opacity: q, transform: `translateY(${(1 - q) * 24 - (drift - 1) * 160}px)`, textShadow: '0 4px 24px rgba(0,0,0,0.55)' }}>
         「안주는 있던 사람끼리,
         <br />
         술은 마신 사람끼리 나눠서
         <br />
         각자 얼마인지 표로 줘」
       </p>
-      <p style={{ position: 'absolute', left: 92, top: 840, margin: 0, fontFamily: KO, fontSize: 38, fontWeight: 700, color: GREY, opacity: q, transform: `translateY(${-(drift - 1) * 160}px)` }}>+ 누가 술을 안 마셨고, 누가 몇 차부터 왔는지</p>
       <Head t={t} at={T.cta + 0.1} text="한 줄 + 조건 예시 PDF" top={1196} size={84} />
       <Head t={t} at={post ? TG.word - 0.1 : T.word - 0.1} text={post ? '게시글 주소에서' : '댓글에 「정산」'} butter top={1312} size={96} />
     </AbsoluteFill>

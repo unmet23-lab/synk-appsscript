@@ -15,15 +15,15 @@
   "seed": 1208,
   "lufs": -17
  },
- "made": "2026-12-08T07:00:17.909Z",
+ "made": "2026-12-09T22:47:26.291Z",
  "lines": [
   {
    "id": "V1",
-   "text": "영수증 세 장을 찍어 올렸더니,",
-   "dur": 1.466,
-   "syllablesPerSec": 8.19,
+   "text": "영수증 세 장을 에이아이에 올렸더니,",
+   "dur": 1.693,
+   "syllablesPerSec": 8.86,
    "src": "V1.wav",
-   "key": "86b501f329ee77012e0d2da505ed5b57",
+   "key": "e3edc8f7f1451ae096129d017df01aeb",
    "words": 5
   },
   {
