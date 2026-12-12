@@ -52,7 +52,7 @@ function verified({ platform, stage }) {
 test('한국 시각을 두 플랫폼의 표기로 변환한다', () => {
   assert.deepEqual(book.parseSlot(iso), {
     dateIso: '2026-12-13', koDayStr: '13일', ampm: '오후', hour12: '02', minute: '00',
-    dateLabel: 'Dec 13, 2026', dayNum: '13', hour24: '14',
+    dateLabel: 'Dec 13, 2026', dayNum: '13', hour24: '14', ytDateStr: '2026. 12. 13.', ytTimeStr: '오후 2:00',
   });
 });
 
@@ -456,14 +456,34 @@ test('Facebook 게시 위치는 각 옵션의 글자와 선택 상태로 좌표�
 });
 
 test('Facebook은 표지 탭을 누르고 1.5초 뒤부터 별도 업로드 버튼을 찾아 마지막 버튼을 마우스로 누른다', async t => {
-  for (const [ready, label, blocked] of [
+  await checkFacebookCover(t, [
     ['100%', '이미지 업로드'], ['이미지 업로드', '사진 업로드'],
-    ['100%', '이미지 업로드', true], ['100%', null], [null],
-  ]) {
+    ['100%', '이미지 업로드', false, 'radio'], ['100%', '사진 업로드', false, 'label'],
+    ['100%', '이미지 업로드', '가려진 단추 이미지 업로드'],
+    ['100%', '이미지 업로드', '파일 선택 시간 초과'], ['100%', '이미지 업로드', '표지 파일 설정 실패'], [null],
+  ]);
+});
+
+for (const layout of ['중첩', '리렌더']) {
+  test('Facebook 표지 탭 ' + layout + ' 후 120px 아래에 별도 버튼이 생길 때까지 클릭을 보류한다', async t => {
+    await checkFacebookCover(t, [['100%', '이미지 업로드']], layout);
+  });
+}
+
+test('Facebook 표지 탭이나 별도 업로드 버튼이 없으면 첫 프레임으로 캡션 입력부터 예약 확인까지 마친다', async t => {
+  await checkFacebookCover(t, [['100%', null]]);
+  await checkFacebookCover(t, [['100%', null]], '탭 없음');
+});
+
+async function checkFacebookCover(t, cases, layout) {
+  const tabDelay = 8000, buttonDelay = 10000;
+  for (const [ready, label, failure, radio] of cases) {
+    const blocked = failure === '가려진 단추 이미지 업로드';
     const f = fixture(t);
-    const actions = [];
+    const actions = [], warnings = [];
     let now = 0, started, tabAt, waiting = false;
     const report = await book.runCli(f.args('facebook', f.dir), { runner: async ({ script, stage }) => {
+      if (!stage) return '';
       const page = listing([]);
       const evaluate = page.evaluate;
       let composer = false, marked;
@@ -472,43 +492,70 @@ test('Facebook은 표지 탭을 누르고 1.5초 뒤부터 별도 업로드 버�
         if (tabAt === now) assert.equal(ms, 1500);
         now += ms;
       };
-      page.waitForFileChooser = () => {
+      page.waitForFileChooser = ({ timeout }) => {
+        assert.equal(timeout, 30000);
         assert.equal(marked, started == null ? video : button, '업로드 버튼을 찾은 뒤에만 선택기를 기다린다');
         waiting = true;
+        if (started != null && failure === '파일 선택 시간 초과') return Promise.reject(new Error(failure));
         return { setFiles(file) {
           assert.equal(waiting, false, '파일 선택 창을 먼저 기다린 뒤 한 번만 클릭해야 한다');
+          if (file === stage.cover && failure === '표지 파일 설정 실패') throw new Error(failure);
           actions.push(path.basename(file));
           if (file === stage.video) started = now;
         } };
       };
       page.mouse.click = (x, y) => {
         if (x === 1 || (x === 280 && y === 120)) return; // 게시 위치와 바깥 여백
+        if (layout && tabAt == null && started != null) {
+          assert.deepEqual([x, y], [20, 20]);
+          actions.push('탭');
+          tabAt = now;
+          if (layout === '리렌더') marked = null;
+          return;
+        }
         if (x !== 40) {
-          assert.equal(x, 120);
+          assert.deepEqual([x, y], layout ? [20, 140] : [120, 20]);
+          assert.ok(now - tabAt >= buttonDelay);
           actions.push('버튼');
         }
         assert.ok(waiting);
         waiting = false;
       };
-      const upload = (x, innerText = '이미지 업로드', children = 0, width = 40) => ({
+      const upload = (x, innerText = '이미지 업로드', children = 0, width = 40, y = 0) => ({
         innerText, children: Array(children), getClientRects: () => [{}], getAttribute: () => null,
         closest: () => null, querySelector: () => null, matches: () => true, contains(node) { return node === this; },
         setAttribute() { marked = this; }, removeAttribute() {}, scrollIntoView() {},
-        getBoundingClientRect: () => ({ x, y: 0, width, height: 40 }),
+        getBoundingClientRect: () => ({ x, y, width, height: 40 }),
         click() {
-          assert.equal(this, tab, '파일 선택 버튼은 DOM 클릭 금지');
+          assert.equal(this, radio ? span : tab, '파일 선택 버튼은 DOM 클릭 금지');
           actions.push('탭');
           tabAt = now;
         },
       });
       const video = upload(29, '동영상 추가', 2, 22);
-      const tab = upload(0, '이미지 업로드', 2), button = upload(100, label, 2);
+      const tab = upload(0, '이미지 업로드', 2), button = upload(layout ? 0 : 100, label, 2, 40, layout ? 120 : 0);
       const wrapper = upload(250, label, 3);
       if (label === '사진 업로드') button.closest = selector => selector.includes('[role=button]') ? wrapper : null;
       const decoys = text => [upload(300, text, 3), upload(400, text, 0, 20)];
       const newTab = { ...upload(0), getAttribute: name => name === 'role' ? 'tab' : null };
-      const span = { ...upload(5), closest: () => tab };
+      const span = { ...upload(5), closest: selector => !radio || selector.includes(radio === 'radio' ? '[role=radio]' : 'label') ? tab : null };
+      if (radio) {
+        tab.children = Array(3);
+        tab.getAttribute = name => name === 'role' && radio === 'radio' ? 'radio' : null;
+        button.closest = selector => selector.includes('[role=button]') ? button : null;
+      }
       const hidden = { ...upload(200), checkVisibility: () => false };
+      const nested = [tab, upload(4), upload(8), upload(55)];
+      if (layout) {
+        nested.forEach((el, i) => {
+          el.children = nested.slice(i + 1, i + 2);
+          el.contains = node => nested.includes(node, i);
+        });
+        button.getAttribute = key => key === 'role' ? 'button' : null;
+        button.closest = selector => selector.includes('[role=button]') ? button : null;
+      }
+      const replacement = upload(23);
+      replacement.closest = selector => selector.includes('[role=button]') ? replacement : null;
       const document = {
         body: { get innerText() {
           const elapsed = now - started;
@@ -522,10 +569,27 @@ test('Facebook은 표지 탭을 누르고 1.5초 뒤부터 별도 업로드 버�
           if (started == null) return [video, ...decoys('동영상 추가')];
           if (tabAt == null) {
             assert.ok(now - started >= 122600, '완료 표시와 3초 대기를 모두 확인해야 한다');
-            return now - started < 162600 ? [] : [...decoys(), tab];
+            if (layout === '탭 없음' || now - started < 122600 + tabDelay) return [];
+            if (layout) return nested;
+            return radio ? [hidden, tab, span] : [...decoys(), tab];
           }
           assert.ok(now - tabAt >= 1500);
-          if (!label || now - tabAt < 40000) return [tab, span, upload(0), hidden, ...decoys()];
+          if (layout) {
+            // 표시가 사라진 직후에는 탭 하나만, 이어서 같은 탭의 중간 좌표에 자식이 붙는다.
+            if (layout === '리렌더' && now - tabAt < 3000) return [replacement];
+            const first = layout === '리렌더' ? [replacement, upload(56), upload(40)] : [...nested, upload(12)];
+            if (now - tabAt < buttonDelay) return first;
+            return [button, upload(6, label, 0, 40, 120), ...first];
+          }
+          if (radio) {
+            if (now - tabAt < buttonDelay) return [tab, span];
+            if (radio === 'label') {
+              marked = null;
+              return [button];
+            }
+            return [tab, span, upload(50), button];
+          }
+          if (!label || now - tabAt < buttonDelay) return [tab, span, upload(0), hidden, ...decoys()];
           if (label === '사진 업로드') {
             marked = null;
             return [wrapper, button, newTab, ...decoys(label)];
@@ -533,7 +597,10 @@ test('Facebook은 표지 탭을 누르고 1.5초 뒤부터 별도 업로드 버�
           return [upload(50), button, tab, span, hidden, ...decoys(label)];
         },
         querySelector: () => marked,
-        elementFromPoint: x => x === 40 ? video : x === 120 && !blocked ? button : { closest: () => null, contains: () => false },
+        elementFromPoint(x, y) {
+          if (layout && x === 20) return y === 140 ? button : tab;
+          return x === 40 ? video : x === 120 && !blocked ? button : { closest: () => null, contains: () => false };
+        },
       };
       page.evaluate = (fn, arg) => {
         if (!composer) return evaluate(fn, arg);
@@ -542,17 +609,33 @@ test('Facebook은 표지 탭을 누르고 1.5초 뒤부터 별도 업로드 버�
         if (arg?.selector) return { x: 1, y: 1 };
         return arg ? true : '[data-synk-placement]';
       };
-      page.waitForSelector = () => { throw new Error('본문 입력 진입'); };
+      page.waitForSelector = selector => {
+        if (label) throw new Error('본문 입력 진입');
+        assert.equal(selector, '[contenteditable=true][role=textbox]');
+        if (tabAt == null) assert.equal(now - started - 122600, 10000);
+        else assert.equal(now - tabAt - 1500, 12000);
+        mockFacebookSubmission(page, stage, actions, selector);
+      };
+      let output;
       await runInNewContext('(async () => {\n' + script + '\n})()', {
         Date: { now: () => now }, taskSpace: () => ({ page: () => page }),
+        console: { warn: message => warnings.push(message), log: message => { output = message; } },
       });
+      return output;
     } });
-    if (label && !blocked) {
+    if (label && !failure) {
       assert.equal(report.error, '본문 입력 진입');
       assert.deepEqual(actions, ['video.mp4', '탭', '버튼', 'cover.png']);
+    } else if (failure) {
+      assert.ok(report.error?.startsWith(failure), report.error);
+      assert.deepEqual(actions, ['video.mp4', '탭', ...(blocked ? [] : ['버튼'])]);
+      assert.deepEqual(warnings, []);
+      assert.equal(waiting, false);
     } else if (ready) {
-      assert.match(report.error, blocked ? /가려진 단추 이미지 업로드/ : /대기 시간 초과 이미지 업로드/);
-      assert.deepEqual(actions, ['video.mp4', '탭']);
+      assert.equal(report.ok, true, report.error);
+      assert.deepEqual(actions, ['video.mp4', ...(layout === '탭 없음' ? [] : ['탭']), '캡션', '다음', '다음', '예약', '예약']);
+      assert.deepEqual(warnings, ['Facebook 표지 2단계 버튼 미출현 — 기본 첫 프레임으로 계속 진행']);
+      assert.equal(json(receipt(f.dir)).판[0].coverSkipped, true);
       assert.equal(waiting, false);
     } else {
       assert.match(report.error, /대기 시간 초과 Facebook 영상 업로드/);
@@ -560,7 +643,44 @@ test('Facebook은 표지 탭을 누르고 1.5초 뒤부터 별도 업로드 버�
       assert.deepEqual(actions, ['video.mp4']);
     }
   }
-});
+}
+
+function mockFacebookSubmission(page, stage, actions, captionSelector) {
+  let caption, button, focus;
+  const fields = new Map();
+  page.waitForSelector = () => {};
+  page.click = selector => { focus = selector; };
+  page.keyboard.type = value => fields.set(focus, value);
+  page.evaluate = (fn, arg) => {
+    if (arg?.caption) {
+      assert.equal(focus, captionSelector);
+      assert.equal(arg.caption, stage.caption);
+      caption = arg.caption;
+      actions.push('캡션');
+      return;
+    }
+    if (arg === captionSelector) return caption;
+    if (arg?.label) {
+      button = arg.label;
+      return 'retry' in arg ? { x: 10, y: 10 } : true;
+    }
+    if (arg?.selectors) {
+      assert.deepEqual(arg.selectors.map(s => fields.get(s)), arg.expected);
+      return 1;
+    }
+    if (arg?.includes('오전')) {
+      fields.set(arg, stage.slot.ampm);
+      return stage.slot.ampm;
+    }
+    if (arg?.includes('placeholder')) return 1;
+    return runInNewContext('(' + fn + ')()', { document: { body: { innerText: '릴스 예약됨' } } });
+  };
+  page.mouse.click = () => actions.push(button);
+  page.goto = url => {
+    assert.match(url, /scheduled_posts/);
+    Object.assign(page, listing([stage.caption + ' ' + stage.slot.dateIso]));
+  };
+}
 
 test('Facebook 검색어를 교체하고 숨거나 작은 로딩 표시가 남아도 두 가지 예약 없음 문구를 인식한다', async () => {
   const job = { keyword: first, caption: first, slot: book.parseSlot(iso) };
@@ -893,3 +1013,649 @@ for (const kind of ['제어 중단', '실행 예외', '검증 실패', '출력 �
     if (kind === '제어 중단') assert.match(report.error, /no longer assigned/);
   });
 }
+
+const ytIso = '2026-12-21T21:00:00-05:00';
+const videoId = 'Z_3-56789aB';
+const ytTitle = 'How do you introduce yourself in Korean? #shorts';
+const ytCaption = 'Start here!\n\n안녕하세요 🌍';
+const ytChannel = { handle: '@synklabusa', channelId: 'UCWpKsFuvNi0LfUeYirNrRww', restoreHandle: '@synkkorean' };
+
+function youtubeFixture(t, data = {}, plate = {}) {
+  const f = fixture(t);
+  const us = f.make('미국 편');
+  const source = path.join(us.folder, '원고.json');
+  const prep = path.join(us.folder, '준비.json');
+  write(source, { title: ytTitle, caption: ytCaption, alteredContent: true, ...data });
+  write(prep, { 판: [{ 계정: 'lab-us-youtube', 시각: ytIso, 파일: '영상.mp4', 원고: '원고.json',
+    게시글: '본문.txt', AI표시: true, ...plate }] });
+  return { ...f, us, source, prep, inspect: () => book.inspectEpisode(us.dir, 'youtube', f) };
+}
+
+test('YouTube 미국 동부 저녁을 한국의 다음 날 오전으로 표시한다', () => {
+  const slot = book.parseSlot(ytIso);
+  assert.equal(slot.ytDateStr, '2026. 12. 22.');
+  assert.equal(slot.ytTimeStr, '오전 11:00');
+  assert.equal(book.parseSlot('2027-01-02T13:05:00+09:00').ytTimeStr, '오후 1:05');
+});
+
+for (const [hour, labels] of [
+  ['00', ['오전 12:05', '12:05 AM']],
+  ['01', ['오전 01:05', '오전 1:05', '1:05 am']],
+  ['11', ['오전 11:05', '11:05 AM']],
+  ['12', ['오후 12:05', '12:05 PM']],
+  ['13', ['오후 1:05', '오후 01:05', '01:05 PM']],
+]) {
+  test('YouTube 날짜와 오전 오후 표기를 정규화한다 ' + hour + '시', () => {
+    const slot = book.parseSlot('2027-01-02T' + hour + ':05:00+09:00');
+    for (const dateVal of ['2027. 1. 2.', '2027. 01. 02.', '2027.1.2'])
+      for (const timeVal of labels) book.validateYouTubeSlot(slot, { dateVal, timeVal, browserZone: 'Asia/Seoul' });
+  });
+}
+
+test('YouTube 날짜의 일부만 일치하거나 시각이 모호하면 차단한다', () => {
+  const slot = book.parseSlot(ytIso);
+  for (const dateVal of ['2025. 12. 22.', '2026. 11. 22.', '2026. 12. 21.', '12. 22.', '', null])
+    assert.throws(() => book.validateYouTubeSlot(slot, { dateVal, timeVal: slot.ytTimeStr, zone: 'KST' }), /일시 불일치/);
+  for (const timeVal of ['오후 11:00', '오전 10:00', '11:01 AM', '11:00', '오전 11:00 PM', '오전 23:00', '오전 11:000', ''])
+    assert.throws(() => book.validateYouTubeSlot(slot, { dateVal: slot.ytDateStr, timeVal, zone: 'KST' }), /일시 불일치/);
+});
+
+test('YouTube 화면 시간대를 우선하며 표시가 없으면 브라우저의 한국 표준시를 확인한다', () => {
+  const slot = book.parseSlot(ytIso);
+  const snap = { dateVal: slot.ytDateStr, timeVal: slot.ytTimeStr };
+  for (const zone of ['GMT+09:00', 'UTC+9', 'GMT+9:00', 'GMT+0900', 'UTC+0900', 'UTC + 0900', 'KST', '한국 표준시', 'Asia/Seoul']) {
+    book.validateYouTubeSlot(slot, { ...snap, zone, browserZone: 'UTC' });
+    book.validateYouTubeSlot(slot, { ...snap, zone: ' ', browserZone: zone });
+  }
+  for (const zone of ['GMT-05:00', 'UTC-05:00', 'EST', 'UTC+09:30', 'Asia/Tokyo'])
+    assert.throws(() => book.validateYouTubeSlot(slot, { ...snap, zone, browserZone: 'Asia/Seoul' }), /YouTube 예약 시간대 불일치/);
+  for (const browserZone of [undefined, '', 'UTC', 'America/New_York'])
+    assert.throws(() => book.validateYouTubeSlot(slot, { ...snap, browserZone }), /YouTube 예약 시간대 불일치/);
+});
+
+test('YouTube 확인은 정확한 11자 영상 ID와 게시 확인을 모두 요구한다', () => {
+  const valid = { hasPost: true, videoId };
+  assert.equal(book.validateVerification('youtube', valid), valid);
+  for (const bad of [null, {}, { hasPost: false, videoId }, { hasPost: 'true', videoId },
+    ...['', 'short', videoId + 'x', '0123456789!', 12345678901].map(videoId => ({ hasPost: true, videoId }))])
+    assert.throws(() => book.validateVerification('youtube', bad), /확인 실패/);
+});
+
+test('미국 원고를 게시글보다 먼저 읽고 표지 없이 제목으로 검색한다', t => {
+  const f = youtubeFixture(t, { alteredContent: undefined });
+  const job = f.inspect();
+  assert.deepEqual(job.errors, []);
+  assert.deepEqual(job.channel, ytChannel);
+  assert.equal(job.keyword, book.extractKeyword(ytTitle));
+  assert.equal(job.caption, ytCaption);
+  assert.equal(job.madeForKids, false);
+  assert.equal(job.ai, true);
+  assert.equal(job.alteredContent, true);
+});
+
+test('YouTube 원고의 AI 표시와 준비 판의 표시가 다르면 양방향 모두 차단한다', t => {
+  for (const ai of [false, true]) {
+    const f = youtubeFixture(t, { alteredContent: !ai }, { AI표시: ai });
+    assert.match(f.inspect().errors.join(), /AI표시.*alteredContent.*불일치/);
+  }
+});
+
+test('YouTube 원고만 AI 표시를 지정할 수 있고 잘못된 불리언은 차단한다', t => {
+  const f = youtubeFixture(t, { madeForKids: true }, { AI표시: undefined });
+  assert.equal(f.inspect().ai, true);
+  assert.equal(f.inspect().madeForKids, true);
+  write(f.source, { title: ytTitle, caption: ytCaption, madeForKids: 'false', alteredContent: 1 });
+  assert.match(f.inspect().errors.join(), /madeForKids.*alteredContent/);
+  fs.writeFileSync(f.source, '{');
+  assert.match(f.inspect().errors.join(), /JSON/);
+});
+
+test('YouTube 제목 100자와 설명 5000자를 유니코드 문자 단위로 제한한다', t => {
+  const title = 'a'.repeat(99) + '🎬', caption = '🌏'.repeat(5000);
+  const f = youtubeFixture(t, { title, caption });
+  assert.deepEqual(f.inspect().errors, []);
+  for (const [badTitle, badCaption] of [[title + 'a', caption + 'b'], [' ', '\n']]) {
+    write(f.source, { title: badTitle, caption: badCaption });
+    assert.match(f.inspect().errors.join(), /제목.*100.*설명.*5000/);
+  }
+});
+
+test('YouTube 제목 검색어는 문자 포함 12자 이상이어야 한다', t => {
+  const f = youtubeFixture(t, { title: 'a'.repeat(12) });
+  assert.deepEqual(f.inspect().errors, []);
+  for (const title of ['a'.repeat(11), '123456789012', '🎬'.repeat(12)]) {
+    write(f.source, { title, caption: ytCaption });
+    assert.match(f.inspect().errors.join(), /검색어/);
+  }
+});
+
+test('YouTube 원고가 없으면 게시글의 제목과 설명을 읽고 원본 바이트를 지문에 쓴다', async t => {
+  const f = youtubeFixture(t, {}, { 원고: undefined });
+  const raw = '\uFEFF[제목]\r\n' + ytTitle + '\r\n[설명]\r\n' + ytCaption;
+  fs.writeFileSync(path.join(f.us.folder, '본문.txt'), raw);
+  const job = f.inspect();
+  assert.equal(job.title, ytTitle);
+  assert.equal(job.caption, ytCaption);
+  const result = await book.runCli(f.args('youtube', f.us.dir), { runner: () => 'YT_VERIFY:' +
+    JSON.stringify({ hasPost: true, videoId, restored: true }) });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(json(receipt(f.us.dir)).판[0].게시글지문, digest(raw));
+});
+
+test('all은 몽골과 미국 편별로 존재하는 판만 고른다', async t => {
+  const f = youtubeFixture(t);
+  const report = await book.runCli([f.dir, f.us.dir, '--플랫폼', 'all', '--ops', f.opsRoot]);
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.jobs.map(j => [j.dir, j.platform]), [
+    [f.dir, 'facebook'], [f.dir, 'tiktok'], [f.us.dir, 'youtube'],
+  ]);
+});
+
+test('all은 브라우저 대상과 함께 적힌 등록 계정을 건너뛴다', async t => {
+  const f = youtubeFixture(t);
+  const prep = json(f.prep);
+  prep.판.push(...['lab-instagram', 'lab-youtube', 'lab-vn-youtube', 'lab-telegram', 'synkbrief-instagram',
+    'yuhobuilds-threads', 'pulse-tiktok'].map(계정 => ({ 계정, platform: 계정.split('-').at(-1) })));
+  write(f.prep, prep);
+  const report = await book.runCli([f.us.dir, '--플랫폼', 'all', '--ops', f.opsRoot]);
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.jobs.map(j => j.account), ['lab-us-youtube']);
+});
+
+test('all은 편의 빈 계정 목록을 도구 저장소에서 보충하고 등록된 이름만 허용한다', async t => {
+  const f = youtubeFixture(t);
+  const root = path.dirname(f.opsRoot);
+  fs.mkdirSync(path.join(root, 'tools'));
+  write(path.join(root, 'docs', '마케팅', 'sns-계정.json'), { accounts: {} });
+  const registry = path.resolve(__dirname, '../docs/마케팅/sns-계정.json');
+  const { existsSync, readFileSync } = fs;
+  let accounts = { 'lab-us-youtube': { platform: 'youtube' }, 'custom-ig': { platform: 'instagram' } };
+  t.mock.method(fs, 'existsSync', file => file === registry || existsSync(file));
+  t.mock.method(fs, 'readFileSync', (file, ...args) => file === registry
+    ? JSON.stringify({ accounts })
+    : readFileSync(file, ...args));
+  const prep = json(f.prep);
+  prep.판.push({ 계정: 'custom-ig' });
+  write(f.prep, prep);
+  const args = [f.us.dir, '--플랫폼', 'all', '--ops', f.opsRoot];
+  assert.equal((await book.runCli(args)).ok, true);
+  prep.판.push({ 계정: 'lab-instagram' });
+  write(f.prep, prep);
+  assert.deepEqual((await book.runCli(args)).jobs[0].errors, ['알 수 없는 계정 lab-instagram']);
+  accounts = {};
+  assert.deepEqual((await book.runCli(args)).jobs[0].errors, ['알 수 없는 계정 lab-us-youtube, custom-ig, lab-instagram']);
+});
+
+test('all은 계정 파일이 전혀 없어도 브라우저 판과 표준 등록 계정을 구별하고 오타만 차단한다', async t => {
+  const f = youtubeFixture(t);
+  const { existsSync } = fs;
+  t.mock.method(fs, 'existsSync', file => path.basename(file) !== 'sns-계정.json' && existsSync(file));
+  const prep = json(f.prep);
+  prep.판.push(...['lab-instagram', 'lab-youtube', 'lab-telegram', 'lab-vn-instagram', 'lab-vn-youtube',
+    'lab-jp-instagram', 'lab-jp-youtube', 'lab-uz-instagram', 'lab-uz-youtube', 'lab-br-youtube',
+    'synkbrief-instagram', 'yuhobuilds-threads', 'pulse-tiktok'].map(account => ({ account })));
+  write(f.prep, prep);
+  const args = [f.dir, f.us.dir, '--플랫폼', 'all', '--ops', f.opsRoot];
+  const report = await book.runCli(args);
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.jobs.map(job => job.account), ['lab-facebook', 'lab-tiktok', 'lab-us-youtube']);
+  prep.판.push(...['lab-tiktk', 'lab-facebok', 'unknown-yt', 'lab-zz-youtube'].map(계정 => ({ 계정, platform: 'youtube' })));
+  write(f.prep, prep);
+  const bad = await book.runCli(args);
+  assert.deepEqual(bad.jobs.at(-1).errors, ['알 수 없는 계정 lab-tiktk, lab-facebok, unknown-yt, lab-zz-youtube']);
+});
+
+test('all은 다른 정상 판이 있어도 오타 계정으로 빠진 판을 보고하고 실행을 막는다', async t => {
+  const f = fixture(t);
+  const file = path.join(f.folder, '준비.json');
+  const { 판 } = json(file);
+  for (const typo of [{ 계정: 'lab-tiktk' }, { account: 'lab-facebok', platform: 'facebook' }, { 계정: 'lab-vn-youtub' }, { platform: 'tiktk' }]) {
+    write(file, { 판: [판[0], typo] });
+    let called = false;
+    const report = await book.runCli(f.args('all', f.dir), { runner: () => { called = true; } });
+    assert.equal(report.ok, false);
+    assert.ok(report.jobs[0].errors.includes('알 수 없는 계정 ' + (typo.계정 || typo.account || typo.platform)));
+    assert.equal(called, false);
+  }
+});
+
+test('미등록 YouTube 계정만 있거나 선택한 판이 없으면 실행하지 않는다', async t => {
+  const f = youtubeFixture(t, {}, { 계정: 'lab-youtube', platform: 'youtube' });
+  for (const args of [f.args('all', f.us.dir), f.args('youtube', f.dir), f.args('youtube', f.us.dir)]) {
+    const report = await book.runCli(args, { runner: () => assert.fail() });
+    assert.equal(report.ok, false);
+    assert.match(report.jobs[0].errors.join(), /판/);
+  }
+});
+
+test('YouTube 스크립트와 임시 원고를 만들고 두 영수증에 같은 확인을 남긴다', async t => {
+  const f = youtubeFixture(t);
+  const calls = [];
+  const report = await book.runCli(f.args('all', f.us.dir), { runner: call => {
+    const { stage, script } = call;
+    calls.push(call);
+    if (!stage) return '';
+    assert.equal(call.platform, 'youtube');
+    const AsyncFunction = (async function () {}).constructor;
+    assert.doesNotThrow(() => new AsyncFunction(script));
+    assert.doesNotMatch(script, /^\s*\(async\s*\(\)\s*=>/);
+    assert.match(script, /^const task = await taskSpace\(/m);
+    assert.doesNotMatch(script, /\bimport\b|node:fs|file:\/\//);
+    assert.match(script, /Profile 7/);
+    assert.match(script, /finally\s*\{[\s\S]*switchChannel\(job.channel.restoreHandle\)[\s\S]*@synkkorean/);
+    assert.equal(script.match(/PUBLIC/g)?.length, 1);
+    assert.match(script, /return Boolean\(get\('\[name="PUBLIC"\]'\)\)/);
+    assert.match(stage.video, /youtube-\d+\/video\.mp4$/);
+    assert.match(stage.manuscript, /\/manuscript\.json$/);
+    assert.match(stage.cap, /\/caption\.txt$/);
+    assert.deepEqual(json(stage.manuscript), { title: ytTitle, caption: ytCaption, madeForKids: false, alteredContent: true });
+    assert.equal(fs.readFileSync(stage.cap, 'utf8'), ytCaption);
+    return 'log\nYT_VERIFY:' + JSON.stringify({ hasPost: true, videoId, restored: true, spaceId: 71 }) + '\nend';
+  } });
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(calls.map(c => c.space), [null, 71]);
+  assert.equal(fs.existsSync(calls[0].root), false);
+  const local = json(receipt(f.us.dir));
+  assert.deepEqual(local, json(receipt(f.us.ops)));
+  const [row] = local.판;
+  assert.equal(row.게시물ID, videoId);
+  assert.equal(row.주소, 'https://youtube.com/shorts/' + videoId);
+  assert.equal(row.게시글지문, digest(fs.readFileSync(f.source)));
+  assert.equal(row.지문, digest('video-미국 편'));
+  assert.match(row.확인, /KST 2026-12-22 11:00.*AI 표시 켬.*@synkkorean 원복 완료/);
+});
+
+test('YT_VERIFY 손상 시 공용과 ops에 모두 기록하지 않는다', async t => {
+  const f = youtubeFixture(t);
+  const report = await book.runCli(f.args('youtube', f.us.dir), {
+    runner: () => 'YT_VERIFY:{"hasPost":true,"videoId":"' + videoId + '",',
+  });
+  assert.equal(report.ok, false);
+  for (const dir of [f.us.dir, f.us.ops]) assert.equal(fs.existsSync(receipt(dir)), false);
+});
+
+// 생성된 ego 스크립트를 그대로 실행한다. Studio 안쪽 요소는 열린 shadow root에서만 찾을 수 있다.
+function youtubePage(opts = {}) {
+  let location, active, uploaded = false, submitted = false, steps = 0;
+  const clicks = [], visits = [], shortPolls = [];
+  function element(text, props = {}) {
+    return {
+      innerText: text, getClientRects: () => [{}], hasAttribute: () => false, getAttribute: () => null,
+      scrollIntoView() {}, focus() { active = this; }, matches() { return active === this; },
+      click() { clicks.push(text); }, ...props,
+    };
+  }
+  let secondPage = false, now = 0;
+  function tree(selectors) {
+    return { querySelectorAll: s => s.includes('timezone') && selectors.zone ? selectors.zone :
+      s.includes('ytcp-table-footer') && opts.second && !secondPage
+      ? [element('다음 페이지', { click() { clicks.push('다음 페이지'); secondPage = true; } })]
+      : selectors[s] || [] };
+  }
+  const accounts = ['@synklabusa-extra', '@synkkorean2', '@synklabusa', '@synkkorean'].map(handle =>
+    element('Account\n' + handle + '\nProfile', { click() { clicks.push(handle); location = new URL('https://www.youtube.com/account'); } }));
+  const date = element('', { value: '2026. 12. 19.' });
+  const time = element('', { value: '오전 12:00' });
+  const trigger = element('날짜', { ...tree({}), click() { clicks.push('날짜'); } });
+  const scheduler = element(opts.schedulerText || '', tree({
+    input: [time], '#datepicker-trigger': [trigger],
+    'button,[role="button"],label,ytcp-button': opts.buttonLabel
+      ? [element('', { getAttribute: key => key === 'aria-label' ? opts.buttonLabel : null })] : [],
+  }));
+  const zone = element(opts.zone || '', { getAttribute: key => key === 'aria-label' ? opts.zoneLabel : null });
+  const editors = [element('video'), element('')];
+  function row(status, id, name = ytTitle, dateText = '') {
+    const title = name.toUpperCase().replace(' ', '   ');
+    return element('', tree({ '#video-title': [element(title, { href: 'https://studio.youtube.com/video/' + id + '/edit' })],
+      '.tablecell-visibility': [element(status)], '.tablecell-date': [element(dateText)] }));
+  }
+  function dom() {
+    const controls = {
+      'a[href*="youtu.be/"], a[href*="/shorts/"]': [element('', { href: 'https://youtu.be/' + videoId + '?v=1' })],
+      '#textbox[contenteditable="true"]': editors,
+      '[name="VIDEO_MADE_FOR_KIDS_NOT_MFK"]': [element('일반')],
+      '[name="VIDEO_MADE_FOR_KIDS_MFK"]': [element('아동용')],
+      '#toggle-button,button,ytcp-button': [element('자세히 보기')],
+      '[name="VIDEO_HAS_ALTERED_CONTENT_YES"]': [element('AI')],
+      '#next-button': [element('다음', { click() { steps++; clicks.push('다음'); } })],
+      '[name="PUBLIC"]': steps === 3 ? [element('즉시 공개')] : [],
+      '#second-container-expand-button': [element('예약 펼치기')],
+      '#datepicker-trigger': [trigger],
+      'ytcp-visibility-scheduler': [scheduler],
+      zone: opts.zone != null || opts.zoneLabel ? [zone] : [],
+      '#done-button': [element(opts.done || '예약', { click() { clicks.push('제출'); submitted = true; } })],
+    };
+    const dialog = element('', tree({ '*': [{ shadowRoot: tree(controls) }] }));
+    const uploadTab = location.pathname.endsWith('/videos/upload');
+    const empty = uploadTab && opts.emptyUpload;
+    const rows = empty ? [] : [row('공개', '01234567890')];
+    if ((opts.existing && (!opts.existingUploadOnly || uploadTab)) || secondPage)
+      rows.push(row(opts.status || 'Scheduled', opts.existingId || videoId, opts.existingTitle, opts.date));
+    if (submitted && !empty && (uploadTab || (!opts.uploadOnly && now >= (opts.delay || 0)))) {
+      const status = now < opts.draftUntil ? '초안' : opts.postStatus ?? '예약됨';
+      rows.push(row(status, opts.id || videoId, opts.postTitle ?? editors[0].innerText));
+    }
+    const document = tree({
+      'ytd-account-item-renderer': accounts, 'ytcp-video-row': rows,
+      'ytcp-video-list-cell-empty,.empty-state': empty?.container ? [element('')] : [],
+      '#select-files-button': [element('', { getBoundingClientRect: () => ({ x: 10, y: 5, width: 60, height: 20 }) })],
+      'ytcp-uploads-dialog': uploaded && !submitted ? [dialog] : [], input: [date, time],
+    });
+    document.body = { innerText: empty?.text ?? '' };
+    return document;
+  }
+  const page = {
+    async goto(url) {
+      visits.push(url);
+      location = new URL(url);
+      if (opts.restoreFails && visits.length > 1 && location.pathname === '/channel_switcher') throw new Error('복귀 실패');
+      if (opts.interrupt && url.includes('/videos/short')) throw new Error('This task space is no longer assigned');
+    },
+    evaluate(fn, args) {
+      if (submitted && args.action === 'rows' && location.pathname.endsWith('/videos/short')) {
+        shortPolls.push(now);
+        if (opts.shortLoading) return null;
+      }
+      if (opts.changed && args.action === 'submit') time.value = '오후 11:00';
+      if (opts.changedZone && args.action === 'submit') zone.innerText = opts.changedZone;
+      const timeZone = args.action === 'submit' && opts.changedBrowserZone
+        ? opts.changedBrowserZone : opts.browserZone ?? 'Asia/Seoul';
+      const Intl = { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone }) }) };
+      return runInNewContext('(' + fn.toString() + ')(args)', { document: dom(), location, args, Intl });
+    },
+    async waitForTimeout(ms) { if (ms === 400) now += ms; },
+    async waitForFileChooser() {
+      return { setFiles(file) { assert.match(file, /\/video\.mp4$/); uploaded = true; } };
+    },
+    mouse: { click(x, y) { assert.deepEqual([x, y], [40, 15]); clicks.push('파일'); } },
+    keyboard: {
+      press(key) {
+        if (key === 'Enter' && active === date) trigger.innerText = date.value;
+        else assert.ok(['Control+a', 'Enter'].includes(key));
+      },
+      insertText(text) {
+        if (active === time) time.value = opts.badTime || text;
+        else if (active === date) date.value = text;
+        else active.innerText = opts.truncate ? text.slice(1) : text;
+      },
+    },
+  };
+  async function runner({ script }) {
+    const output = [];
+    await runInNewContext('(async () => {\n' + script + '\n})()', {
+      Date: { now: () => now },
+      taskSpace: (name, profile) => {
+        assert.equal(profile.profileId, 'Profile 7');
+        return { page: id => { assert.equal(id, 'p1'); return page; } };
+      },
+      console: { log: text => output.push(text), error: () => {} },
+    });
+    return output.join('\n');
+  }
+  return { runner, clicks, visits, shortPolls };
+}
+
+test('YouTube 같은 제목의 공개 영상은 건너뛰고 새 예약의 ID를 목록에서 대조한 뒤 복귀한다', async t => {
+  const f = youtubeFixture(t), page = youtubePage();
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(page.clicks, ['@synklabusa', '파일', '일반', '자세히 보기', 'AI', '다음', '다음', '다음',
+    '예약 펼치기', '날짜', '제출', '@synkkorean']);
+  const studio = 'https://studio.youtube.com/channel/' + ytChannel.channelId;
+  const switcher = 'https://www.youtube.com/channel_switcher?next=%2Faccount';
+  assert.deepEqual(page.visits, [switcher, studio + '/videos/short', studio + '/videos/upload', studio + '/videos/upload?d=ud',
+    studio + '/videos/short', switcher]);
+  assert.match(report.jobs[0].receipt.확인, /예약 후 확인.*원복 완료/);
+});
+
+test('YouTube 공개 쇼츠만 있고 일반 동영상 탭이 비면 대기 없이 업로드한다', async t => {
+  for (const emptyUpload of [{ text: '업로드한 동영상이 없습니다' }, { text: 'Upload videos' }, { container: true }]) {
+    const f = youtubeFixture(t), page = youtubePage({ emptyUpload });
+    const report = await book.runCli(f.args('youtube', f.us.dir), page);
+    assert.equal(report.ok, true, report.error);
+    assert.ok(page.visits.some(url => url.endsWith('/videos/upload')));
+    assert.ok(page.clicks.includes('파일') && page.clicks.includes('제출'));
+    assert.deepEqual(page.shortPolls, [0], '빈 탭은 폴링하지 않는다');
+    assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+  }
+});
+
+test('YouTube 기존 예약 제목 중간에 새 제목이 있어도 새 영상을 올린다', async t => {
+  const f = youtubeFixture(t, { title: 'Hi in Korean #shorts' });
+  const page = youtubePage({ existing: true, existingTitle: 'Say Hi in Korean #shorts', existingId: '01234567890',
+    status: '예약됨 2026. 12. 22.', zone: '(GMT+09:00) 서울' });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.ok(page.clicks.includes('파일') && page.clicks.includes('제출'));
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+});
+
+test('YouTube 여러 편을 함께 점검할 때도 제목 중간 일치를 중복으로 처리하지 않는다', async t => {
+  const f = youtubeFixture(t, { title: 'Hi in Korean #shorts' });
+  const other = f.make('둘째 미국 편');
+  write(path.join(other.folder, '준비.json'), json(f.prep));
+  const args = [f.us.dir, other.dir, '--플랫폼', 'all', '--ops', f.opsRoot];
+  for (const [title, ok] of [['Say Hi in Korean #shorts', true], ['HI  IN KOREAN #shorts', false]]) {
+    write(path.join(other.folder, '원고.json'), { ...json(f.source), title });
+    const report = await book.runCli(args);
+    assert.equal(report.ok, ok);
+    if (!ok) assert.match(report.jobs[0].errors.join(), /중복/);
+  }
+});
+
+test('YouTube 짧은 제목과 36자 접두어가 같아도 다른 편이면 업로드한다', async t => {
+  const prefix = '가'.repeat(36);
+  for (const [title, existingTitle] of [
+    ['Learn Korean Ep1', 'Learn Korean Ep10'],
+    [prefix + '원래 편', prefix + '다른 편'],
+    [prefix + '원래 편', prefix],
+    [prefix + '원래 편', prefix + '원래 편 후속 영상입니다'],
+  ]) {
+    const f = youtubeFixture(t, { title });
+    const page = youtubePage({ existing: true, existingId: '01234567890', existingTitle, date: '2026-12-22 11:00' });
+    const report = await book.runCli(f.args('youtube', f.us.dir), page);
+    assert.equal(report.ok, true, report.error);
+    assert.ok(page.clicks.includes('파일'));
+    assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+  }
+});
+
+test('YouTube 20자 이상 말줄임 제목은 한 자리 월일과 영문 날짜도 시각까지 맞아야 중복이다', async t => {
+  const stem = '가'.repeat(20), title = stem + '원래 편';
+  for (const [existingTitle, date, existing] of [
+    [stem + '…', '2027. 1. 2. 오후 1:05', true],
+    [stem + '...', '2027. 01. 02. 13:05', true],
+    [stem + '…', '2027-01-02 13:05', true],
+    [stem + '...', 'Jan 2, 2027 1:05 PM', true],
+    [stem + '…', 'Jan 2 1:05 PM', true],
+    [stem.slice(1) + '…', '2027-01-02 13:05', false],
+    ['나' + stem + '…', '2027-01-02 13:05', false],
+    [stem + '…', '2027. 1. 2.', false],
+    [stem + '…', '13:05', false],
+    [stem + '…', 'Jan 2, 2028 1:05 PM', false],
+    [stem + '…', 'Jan 20 1:05 PM', false],
+    [stem + '…', '2027. 11. 2. 오후 1:05', false],
+    [stem + '…', '2027-01-02 1:05 AM', false],
+    [stem + '…', 'Jan 2 1:06 PM', false],
+  ]) {
+    const f = youtubeFixture(t, { title }, { 시각: '2027-01-02T13:05:00+09:00' });
+    const page = youtubePage({ existing: true, existingId: '01234567890', existingTitle, date });
+    const report = await book.runCli(f.args('youtube', f.us.dir), page);
+    assert.equal(report.ok, true, report.error);
+    assert.equal(page.clicks.includes('파일'), !existing, existingTitle + ' ' + date);
+    assert.equal(report.jobs[0].receipt.게시물ID, existing ? '01234567890' : videoId);
+  }
+});
+
+for (const status of ['예약됨 2026. 12. 22.', 'Scheduled · Dec 22']) {
+  test('YouTube 날짜가 붙은 예약 상태도 인식한다 ' + status, async t => {
+    const f = youtubeFixture(t), page = youtubePage({ existing: true, status });
+    const report = await book.runCli(f.args('youtube', f.us.dir), page);
+    assert.equal(report.ok, true, report.error);
+    assert.deepEqual(page.clicks, ['@synklabusa', '@synkkorean']);
+  });
+}
+
+test('YouTube 재실행 시 전체 동영상에만 뜬 예약도 파일을 열기 전에 찾는다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ existing: true, existingUploadOnly: true });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(page.clicks, ['@synklabusa', '@synkkorean']);
+  assert.equal(page.visits.filter(url => url.endsWith('/videos/upload')).length, 1);
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+});
+
+test('YouTube 기존 쇼츠 사이에 뒤늦게 나타난 제출 ID는 제목이 잘려도 즉시 확인한다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ delay: 14400, postTitle: 'How do you…', zone: 'GMT+0900', browserZone: 'UTC' });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.equal(page.shortPolls.at(-1), 14400);
+  assert.equal(page.visits.filter(url => url.endsWith('/videos/upload')).length, 1);
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+});
+
+test('YouTube 제출한 쇼츠가 전체 동영상 탭에만 있어도 같은 ID로 확인한다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ uploadOnly: true, postStatus: 'Scheduled · Dec 22, 2026' });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+  assert.equal(page.visits.filter(url => url.endsWith('/videos/upload')).length, 2);
+  assert.ok(page.shortPolls.at(-1) >= 15000 && page.shortPolls.at(-1) < 15400);
+  assert.equal(page.clicks.filter(click => click === '제출').length, 1);
+  assert.equal(page.clicks.at(-1), '@synkkorean');
+});
+
+test('YouTube 제출 후 쇼츠 목록이 계속 로딩 중이면 전체 동영상 탭을 한 번 확인한다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ shortLoading: true });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+  assert.equal(page.visits.filter(url => url.endsWith('/videos/upload')).length, 2);
+  assert.ok(page.shortPolls.at(-1) >= 15000 && page.shortPolls.at(-1) < 15400);
+});
+
+test('YouTube 기존 예약은 파일을 열지 않고 채널을 원복한다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ existing: true });
+  const report = await book.runCli(f.args('all', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(page.clicks, ['@synklabusa', '@synkkorean']);
+  assert.match(report.jobs[0].receipt.확인, /기존 항목 확인.*원복 완료/);
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+});
+
+for (const [name, opts, error] of [
+  ['시간 불일치', { badTime: '11:00 PM' }, /예약 일시 불일치/],
+  ['GMT-05:00', { zone: 'GMT-05:00' }, /예약 시간대 불일치/],
+  ['UTC-05:00', { zoneLabel: 'Time zone (UTC-05:00)' }, /예약 시간대 불일치/],
+  ['EST', { zone: 'EST' }, /예약 시간대 불일치/],
+  ['버튼의 시간대 불일치', { buttonLabel: 'GMT-05:00' }, /예약 시간대 불일치/],
+  ['패널의 시간대 불일치', { schedulerText: '예약 시간 (GMT-05:00)' }, /예약 시간대 불일치/],
+  ['읽을 수 없는 시간대 버튼', { zone: '' }, /예약 시간대 불일치/],
+  ['화면과 브라우저 시간대 누락', { browserZone: '' }, /예약 시간대 불일치/],
+  ['브라우저 시간대 불일치', { browserZone: 'America/New_York' }, /예약 시간대 불일치/],
+  ['검증 이후 브라우저 시간대 변경', { changedBrowserZone: 'UTC' }, /예약 시간대 불일치/],
+  ['검증 이후 시간대 변경', { zone: 'KST', changedZone: 'UTC-05:00' }, /예약 시간대 불일치/],
+  ['검증 이후 값 변경', { changed: true }, /제출 직전/],
+  ['예약 대신 게시 버튼', { done: '게시' }, /예약 단추/],
+  ['원고 잘림', { truncate: true }, /입력 불일치/],
+  ['작업 공간 중단', { interrupt: true }, /no longer assigned/],
+]) {
+  test('YouTube ' + name + ' 시 제출하지 않고 복귀한다', async t => {
+    const f = youtubeFixture(t), page = youtubePage(opts);
+    const report = await book.runCli(f.args('youtube', f.us.dir), page);
+    assert.equal(report.ok, false);
+    assert.match(report.error, error);
+    assert.equal(page.clicks.at(-1), '@synkkorean');
+    assert.ok(!page.clicks.includes('제출') && !page.clicks.includes('즉시 공개'));
+    for (const dir of [f.us.dir, f.us.ops]) assert.equal(fs.existsSync(receipt(dir)), false);
+  });
+}
+
+test('YouTube 작업 공간 중단과 채널 원복 실패가 겹치면 두 오류를 함께 보고한다', async t => {
+  for (const asText of [false, true]) {
+    const f = youtubeFixture(t), page = youtubePage({ interrupt: true, restoreFails: true });
+    const runner = call => asText ? page.runner(call).catch(error => error.stack) : page.runner(call);
+    const report = await book.runCli(f.args('youtube', f.us.dir), { runner });
+    assert.equal(report.ok, false);
+    assert.match(report.error, /This task space is no longer assigned \[채널 원복 실패\(@synkkorean\): 복귀 실패 — @synklabusa 상태 잔류 가능\]/);
+    assert.deepEqual(page.clicks, ['@synklabusa']);
+    assert.ok(page.visits.at(-1).includes('channel_switcher'));
+    for (const dir of [f.us.dir, f.us.ops]) assert.equal(fs.existsSync(receipt(dir)), false);
+  }
+});
+
+test('YouTube 여러 줄로 출력된 작업 공간 중단과 채널 원복 경고를 한 줄로 보존한다', async t => {
+  const f = youtubeFixture(t);
+  const runner = () => '로그\nThis task space is no longer assigned\r\n  \x1b[31m[채널 원복 실패(@synkkorean):\n' +
+    '[ERR] 복귀 실패 — @synklabusa 상태 잔류 가능]\x1b[0m\n다음 로그';
+  const report = await book.runCli(f.args('youtube', f.us.dir), { runner });
+  assert.equal(report.error, 'This task space is no longer assigned [채널 원복 실패(@synkkorean): [ERR] 복귀 실패 — @synklabusa 상태 잔류 가능]');
+  assert.equal(fs.existsSync(receipt(f.us.dir)), false);
+});
+
+test('YouTube 제출 ID가 초안에서 예약됨으로 바뀔 때까지 기다린다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ draftUntil: 800 });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(page.shortPolls, [0, 400, 800]);
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+});
+
+test('YouTube 제출 ID만 맞고 예약 상태나 제목이 확인되지 않으면 양쪽 영수증을 쓰지 않는다', async t => {
+  for (const opts of [
+    ...['초안', 'Draft', '공개', 'Public', '비공개', 'Private', ''].map(postStatus => ({ postStatus })),
+    { postTitle: '' }, { postTitle: '다른 영상' }, { postTitle: 'Different…' },
+  ]) {
+    const f = youtubeFixture(t), page = youtubePage(opts);
+    const report = await book.runCli(f.args('youtube', f.us.dir), page);
+    assert.equal(report.ok, false, JSON.stringify(opts));
+    assert.match(report.error, /대기 시간 초과 YouTube 예약 목록 upload/);
+    assert.deepEqual(page.clicks.slice(-2), ['제출', '@synkkorean']);
+    for (const dir of [f.us.dir, f.us.ops]) assert.equal(fs.existsSync(receipt(dir)), false);
+  }
+});
+
+test('YouTube 예약 목록의 ID가 다르면 제출 뒤에도 영수증을 만들지 않는다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ id: '01234567890' });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.match(report.error, /ID 불일치/);
+  assert.deepEqual(page.clicks.slice(-2), ['제출', '@synkkorean']);
+  assert.equal(fs.existsSync(receipt(f.us.dir)), false);
+});
+
+test('YouTube 채널 복귀 실패 시 확인된 예약은 기록하고 실행을 중단한다', async t => {
+  const f = youtubeFixture(t, { madeForKids: true, alteredContent: false }, { AI표시: false });
+  const page = youtubePage({ restoreFails: true });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, false);
+  assert.match(report.error, /원복 실패/);
+  assert.ok(page.clicks.includes('아동용') && !page.clicks.includes('AI'));
+  assert.match(json(receipt(f.us.dir)).판[0].확인, /AI 표시 끔.*원복 미확인/);
+  assert.deepEqual(json(receipt(f.us.dir)), json(receipt(f.us.ops)));
+});
+
+test('YouTube 둘째 페이지에 이미 예약된 제목이 있으면 업로드하지 않는다', async t => {
+  const f = youtubeFixture(t), page = youtubePage({ second: true });
+  const report = await book.runCli(f.args('youtube', f.us.dir), page);
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(page.clicks, ['@synklabusa', '다음 페이지', '@synkkorean']);
+  assert.equal(report.jobs[0].receipt.게시물ID, videoId);
+});
+
+test('YouTube ops 영수증 교체가 실패하면 공용 영수증을 원래대로 복원한다', async t => {
+  const f = youtubeFixture(t);
+  const raw = '{"판":[],"메모":"기존 내용"}';
+  fs.writeFileSync(receipt(f.us.dir), raw);
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === receipt(f.us.ops)) throw new Error('ops 잠김');
+    rename(from, to);
+  });
+  const report = await book.runCli(f.args('all', f.us.dir), youtubePage({ existing: true }));
+  assert.equal(report.ok, false);
+  assert.match(report.error, /ops 잠김/);
+  assert.equal(fs.readFileSync(receipt(f.us.dir), 'utf8'), raw);
+  assert.equal(fs.existsSync(receipt(f.us.ops)), false);
+  for (const dir of [f.us.dir, f.us.ops])
+    assert.ok(!fs.readdirSync(path.dirname(receipt(dir))).some(name => name.endsWith('.tmp')));
+});

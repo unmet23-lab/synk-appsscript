@@ -1,16 +1,19 @@
-// node tools/브라우저예약.mjs <편 폴더…> --플랫폼 facebook|tiktok|all [--실행] [--json] [--ops <경로>]
+// node tools/브라우저예약.mjs <편 폴더…> --플랫폼 facebook|tiktok|youtube|all [--실행] [--json] [--ops <경로>]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import bundles from './lib/게시묶음.js';
 
 const DEFAULT_OPS = 'C:/Users/q1212/AppData/Local/synk/ops/SYNK-appsscript';
-const profiles = { facebook: 'Profile 5', tiktok: 'Profile 8' };
-const markers = { facebook: 'META_FB_VERIFY:', tiktok: 'TT_VERIFY:' };
+const profiles = { facebook: 'Profile 5', tiktok: 'Profile 8', youtube: 'Profile 7' };
+const markers = { facebook: 'META_FB_VERIFY:', tiktok: 'TT_VERIFY:', youtube: 'YT_VERIFY:' };
+const YOUTUBE_CHANNELS = {
+  'lab-us-youtube': { handle: '@synklabusa', channelId: 'UCWpKsFuvNi0LfUeYirNrRww', restoreHandle: '@synkkorean' },
+};
 const stopped = 'This task space is no longer assigned';
 const slash = file => file.split(path.sep).join('/');
 const normalize = text => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
@@ -28,9 +31,11 @@ export function parseSlot(isoTime) {
   });
   const { year, month, day, hour, minute } = Object.fromEntries(format.formatToParts(date).map(p => [p.type, p.value]));
   const dayNum = String(Number(day));
+  const ampm = +hour < 12 ? '오전' : '오후';
+  const hour12 = String(+hour % 12 || 12).padStart(2, '0');
   return {
-    dateIso: [year, month, day].join('-'), koDayStr: dayNum + '일', ampm: +hour < 12 ? '오전' : '오후',
-    hour12: String(+hour % 12 || 12).padStart(2, '0'), minute,
+    dateIso: [year, month, day].join('-'), koDayStr: dayNum + '일', ampm, hour12, minute,
+    ytDateStr: [year, month, day].join('. ') + '.', ytTimeStr: ampm + ' ' + Number(hour12) + ':' + minute,
     dateLabel: date.toLocaleDateString('en-US', { timeZone: 'Asia/Seoul', dateStyle: 'medium' }),
     dayNum, hour24: hour,
   };
@@ -90,9 +95,25 @@ export function assertFacebookRows(count) {
 }
 
 export function validateVerification(platform, result) {
+  if (platform === 'youtube' && result?.hasPost === true && typeof result.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(result.videoId)) return result;
   if (platform === 'facebook' && result?.count === 1 && result.facebook === true) return result;
   if (platform === 'tiktok' && result?.hasPost === true && typeof result.postId === 'string' && /^[1-9]\d*$/.test(result.postId)) return result;
   throw new Error(platform + ' 예약 목록 확인 실패 ' + JSON.stringify(result));
+}
+
+export function validateYouTubeSlot(slot, snap) {
+  const zone = String(snap?.zone ?? '').trim() || String(snap?.browserZone ?? '').trim();
+  if (!/^(?:GMT|UTC)\s*\+\s*0?9(?::?00)?$|\bKST\b|한국\s*표준시|\bAsia\/Seoul\b/i.test(zone))
+    throw new Error('YouTube 예약 시간대 불일치 ' + (zone || '시간대 미확인'));
+  const date = /^(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\.?$/.exec(String(snap?.dateVal).trim());
+  const time = /^(?:(오전|오후|AM|PM)\s*)?(\d{1,2}):([0-5]\d)(?:\s*(AM|PM))?$/i.exec(String(snap?.timeVal).trim());
+  const period = time && (time[1] || time[4]);
+  if (date && time && period && !(time[1] && time[4]) && +time[2] >= 1 && +time[2] <= 12) {
+    const iso = [date[1], date[2].padStart(2, '0'), date[3].padStart(2, '0')].join('-');
+    const hour = +time[2] % 12 + (/오후|PM/i.test(period) ? 12 : 0);
+    if (iso === slot.dateIso && hour === +slot.hour24 && time[3] === slot.minute) return;
+  }
+  throw new Error('YouTube 예약 일시 불일치 ' + JSON.stringify(snap));
 }
 
 export function validateTikTokSlot(slot, pre) {
@@ -185,13 +206,97 @@ export function upsertReceipt(epDir, entry, { opsRoot = DEFAULT_OPS } = {}) {
   return row;
 }
 
-export function inspectEpisode(epDir, platform, { opsRoot = DEFAULT_OPS } = {}) {
-  const bundle = bundles.load(epDir);
+function matchesPlate(p, platform) {
+  const account = p.계정 || p.account;
+  if (platform === 'youtube') return Object.hasOwn(YOUTUBE_CHANNELS, account);
+  return account ? account === 'lab-' + platform : p.platform === platform;
+}
+
+// 계정 파일이 빠진 희소 사본에서만 사용한다. 이름의 접미사만으로 등록 여부를 추측하지 않는다.
+const standardAccounts = {
+  facebook: 'lab-facebook lab-np-facebook lab-kh-facebook lab-lk-facebook pulse-facebook yuhokorean-facebook politics-facebook',
+  instagram: 'lab-instagram lab-jp-instagram lab-uz-instagram lab-vn-instagram yuhobuilds-instagram synkbrief-instagram synk-instagram pulse-instagram yuhokorean-instagram',
+  youtube: 'lab-youtube lab-mx-youtube lab-br-youtube lab-ca-youtube lab-my-youtube lab-nz-youtube lab-py-youtube ' +
+    'lab-au-youtube lab-lk-youtube lab-ph-youtube lab-kg-youtube lab-in-youtube lab-id-youtube lab-th-youtube ' +
+    'lab-mm-youtube lab-tw-youtube lab-jp-youtube lab-vn-youtube lab-np-youtube lab-uz-youtube ' +
+    'yuhobuilds-youtube synkbrief-youtube pulse-youtube yuhokorean-youtube politics-youtube',
+  tiktok: 'lab-tiktok lab-mm-tiktok lab-vn-tiktok lab-kh-tiktok yuhobuilds-tiktok synkbrief-tiktok lab-mx-tiktok lab-kz-tiktok lab-th-tiktok lab-id-tiktok pulse-tiktok yuhokorean-tiktok',
+  telegram: 'lab-telegram lab-uz-telegram yuhobuilds-telegram',
+  threads: 'yuhobuilds-threads synkbrief-threads yuhokorean-threads',
+  linkedin: 'yuhobuilds-linkedin yuho-linkedin-primary synk-linkedin-company',
+  tistory: 'shift-tistory pulse-tistory solio-tistory',
+  vk: 'lab-ru-vk', douyin: 'lab-cn-douyin', xiaohongshu: 'lab-cn-xiaohongshu', rutube: 'lab-ru-rutube',
+  substack: 'synklab-substack', 'naver-blog': 'shift-naverblog', 'kakao-channel': 'shift-kakao',
+  pinterest: 'shift-pinterest', x: 'yuhobuilds-x shift-x', behance: 'yuhobuilds-behance', 'naver-clip': 'yuhobuilds-naver-clip',
+};
+const standardNames = new Set(Object.values(standardAccounts).flatMap(ids => ids.split(' ')));
+
+function unknownAccounts(bundle) {
+  let accounts = bundle.accounts;
+  let sparse = false;
+  if (!Object.keys(accounts).length) {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const file = path.join(root, 'docs', '마케팅', 'sns-계정.json');
+    sparse = !fs.existsSync(file);
+    if (!sparse) accounts = bundles.readJson(file).accounts || {};
+  }
+  const platforms = new Set(sparse ? Object.keys(standardAccounts) : Object.values(accounts).map(a => a.platform));
+  const names = sparse ? standardNames : new Set(Object.keys(accounts));
+  return bundle.prep.판.flatMap(p => {
+    if (sparse && Object.keys(profiles).some(platform => matchesPlate(p, platform))) return [];
+    const account = p.계정 || p.account;
+    if (account) return names.has(account) ? [] : [account];
+    return platforms.has(p.platform) ? [] : [p.platform || '(누락)'];
+  });
+}
+
+function youtubeText(raw, p, aiFlag, file) {
+  const errors = [];
+  let data = {};
+  const text = normalize(raw);
+  if (p.원고 || /\.json$/i.test(file)) {
+    try {
+      data = JSON.parse(text);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
+    } catch {
+      data = {};
+      errors.push('YouTube 원고 JSON 형식 오류');
+    }
+  } else {
+    data = bundles.parseBracketText(text);
+    data.title ??= p.제목 ?? p.title;
+    if (!data.title && text.includes('\n')) {
+      const [title, ...body] = text.trim().split('\n');
+      data = { title, caption: body.join('\n').trim() };
+    }
+  }
+  const title = typeof data.title === 'string' ? normalize(data.title) : '';
+  const caption = typeof data.caption === 'string' ? normalize(data.caption) : '';
+  const length = [...caption].length;
+  if (!title.trim() || [...title].length > 100) errors.push('YouTube 제목은 1~100자여야 합니다.');
+  if (!caption.trim() || length > 5000) errors.push('YouTube 설명은 1~5000자여야 합니다.');
+  for (const key of ['madeForKids', 'alteredContent']) {
+    if (key in data && typeof data[key] !== 'boolean') errors.push(key + ' 값은 boolean이어야 합니다.');
+  }
+  if (typeof aiFlag === 'boolean' && typeof data.alteredContent === 'boolean' && aiFlag !== data.alteredContent)
+    errors.push('AI표시와 원고 alteredContent 불일치');
+  const keyword = extractKeyword(title);
+  if ([...keyword].length < 12 || !/\p{L}/u.test(keyword)) errors.push('YouTube 제목 검색어가 12자 미만이거나 글자가 없습니다.');
+  const ai = data.alteredContent ?? (aiFlag === true);
+  return { title, caption, length, keyword, ai, madeForKids: data.madeForKids ?? false, alteredContent: ai, errors };
+}
+
+export function inspectEpisode(epDir, platform, opts = {}) {
+  return inspectBundle(bundles.load(epDir), platform, opts);
+}
+
+function inspectBundle(bundle, platform, { opsRoot = DEFAULT_OPS }) {
   const { prep, dir } = bundle;
-  const plates = prep.판.filter(p => p.계정 === 'lab-' + platform || p.platform === platform);
+  const youtube = platform === 'youtube';
+  const plates = prep.판.filter(p => matchesPlate(p, platform));
   if (plates.length !== 1) throw new Error(platform + ' 대상 판 ' + plates.length + '개');
   const p = plates[0], account = p.계정 || p.account || 'lab-' + platform;
-  if ((p.platform && p.platform !== platform) || (bundle.accounts[account] && account !== 'lab-' + platform))
+  if (p.platform && p.platform !== platform)
     throw new Error('고정 프로필과 계정 불일치 ' + account);
   const errors = [];
   const time = p.시각 ?? p.time;
@@ -199,45 +304,60 @@ export function inspectEpisode(epDir, platform, { opsRoot = DEFAULT_OPS } = {}) 
   try { slot = parseSlot(time); } catch (e) { errors.push(e.message); }
   const files = {
     video: bundles.resolve(bundle, p.원본 || p.파일 || p.video),
-    cover: bundles.resolve(bundle, p.표지 || p.cover),
-    cap: bundles.resolve(bundle, p.게시글 || p.caption),
+    cap: bundles.resolve(bundle, (youtube && p.원고) || p.게시글 || p.caption),
   };
+  if (!youtube) files.cover = bundles.resolve(bundle, p.표지 || p.cover);
   for (const [key, file] of Object.entries(files)) {
     if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) errors.push(key + ' 파일 없음 ' + file);
   }
-  const raw = files.cap && fs.statSync(files.cap, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(files.cap, 'utf8') : '';
-  const info = checkCaption(raw, platform);
+  const source = files.cap && fs.statSync(files.cap, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(files.cap) : Buffer.alloc(0);
+  const raw = source.toString('utf8');
+  const aiFlag = p.AI표시 ?? prep.AI표시;
+  const info = youtube
+    ? { ...youtubeText(raw, p, aiFlag, files.cap), channel: YOUTUBE_CHANNELS[account], sourceHash: sha256(source) }
+    : checkCaption(raw, platform);
   const receipts = receiptFiles(dir, opsRoot).map(file => ({
     file, states: readReceipt(file).data.판.filter(r => r?.계정 === account).map(r => r.상태),
   }));
   const skip = receipts.some(r => r.states.some(s => ['예약됨', '게시됨'].includes(s)));
-  return { dir, platform, account, time, slot, files, ai: (p.AI표시 ?? prep.AI표시) === true, receipts, skip,
+  return { dir, platform, account, time, slot, files, ai: aiFlag === true, receipts, skip,
     ...info, errors: errors.concat(info.errors) };
 }
 
 export function stageEpisode(job, root, tag) {
   const dir = path.join(root, tag);
   fs.mkdirSync(dir);
-  const video = slash(path.join(dir, 'video.mp4')), cover = slash(path.join(dir, 'cover.png')), cap = slash(path.join(dir, 'cap.txt'));
+  const video = slash(path.join(dir, 'video.mp4'));
   fs.copyFileSync(job.files.video, video);
+  if (job.platform === 'youtube') {
+    const manuscript = slash(path.join(dir, 'manuscript.json'));
+    const cap = slash(path.join(dir, 'caption.txt'));
+    const { title, caption, madeForKids, alteredContent, channel, keyword, slot, ai } = job;
+    const content = { title, caption, madeForKids, alteredContent };
+    fs.writeFileSync(manuscript, JSON.stringify(content), 'utf8');
+    fs.writeFileSync(cap, caption, 'utf8');
+    return { video, manuscript, cap, ...content, channel, keyword, slot, ai };
+  }
+  const cover = slash(path.join(dir, 'cover.png')), cap = slash(path.join(dir, 'cap.txt'));
   fs.copyFileSync(job.files.cover, cover);
   fs.writeFileSync(cap, job.caption, 'utf8');
   return { video, cover, cap, caption: job.caption, keyword: job.keyword, slot: job.slot, ai: job.ai };
 }
 
 // 모든 브라우저 조작은 ego-browser의 p1에서 한다. 실패한 조작은 자동 재시도하지 않는다.
-async function waitFor(page, read, what, timeout = 30000) {
+async function waitFor(page, read, what, timeout = 30000, { optional = false } = {}) {
   const end = Date.now() + timeout;
   do {
     const result = await read();
     if (result) return result;
     await page.waitForTimeout(400);
   } while (Date.now() < end);
+  if (optional) return null;
   throw new Error('대기 시간 초과 ' + what);
 }
 
 const controls = 'button,[role=button],[role=tab],a,label,[role=radio],[role=option]';
-const leaves = 'div,span,label,[role=radio],button,[role=button]';
+const leaves = 'label,[role=radio],span,div,button,[role=button]';
 
 // ego는 CSS 목록을 받지 못한다. 숨은 파일 입력은 열려 있는 창 안에서 찾는다.
 async function markTarget(page, selector, id, { attached = false, timeout } = {}) {
@@ -254,45 +374,52 @@ async function markTarget(page, selector, id, { attached = false, timeout } = {}
 }
 
 async function point(page, selector, label, {
-  last = false, distinctFromPrevious = false, leafOnly = false, delay = 450, allowDomClick = false, timeout,
+  last = false, distinctFromPrevious = false, excludePoint, leafOnly = false,
+  delay = 450, allowDomClick = false, timeout, optional = false,
 } = {}) {
   // Schedule 선택지와 같은 글자를 쓰는 최종 제출 단추와 그 래퍼는 보조 조작에서 제외한다.
   const post = allowDomClick ? '[data-e2e="post_video_button"]' : null;
   const labels = Array.isArray(label) ? label : [label];
-  const query = { selector, label, labels, last, post, distinctFromPrevious, leafOnly };
-  await waitFor(page, () => page.evaluate(({ selector, label, labels, last, post, distinctFromPrevious, leafOnly }) => {
+  const query = { selector, label, labels, last, post, excludePoint: distinctFromPrevious ? excludePoint : null, leafOnly };
+  const found = await waitFor(page, () => page.evaluate(({ selector, label, labels, last, post, excludePoint, leafOnly }) => {
     const isLeaf = e => e.children.length <= 2 && e.getBoundingClientRect().width > 20;
     let candidates = [...document.querySelectorAll(selector)].filter(e => e.getClientRects().length &&
       !e.disabled && e.getAttribute('aria-disabled') !== 'true' &&
       (!label || labels.includes((e.innerText || '').trim()) || labels.includes(e.getAttribute('aria-label'))) &&
-      (!leafOnly || isLeaf(e)) &&
+      (!leafOnly || (isLeaf(e) && e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false)) &&
       (!post || (!e.closest(post) && !e.querySelector(post))));
     const previous = document.querySelector('[data-synk-book-target]');
-    if (distinctFromPrevious) {
-      // 탭과 그 안의 span이 동시에 잡혀도 파일 선택 버튼이 생긴 것으로 세지 않는다.
-      const control = e => e.closest('button,[role=button],[role=tab],label') || e;
-      const byControl = new Map(candidates.map(e => [control(e), e]));
-      candidates = [...byControl.keys()].filter(e => {
-        const box = e.getBoundingClientRect();
-        return box.width && box.height && !e.disabled && e.getAttribute('aria-disabled') !== 'true' &&
-          e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false;
-      });
-      if (candidates.length < 2) return false;
-      // 탭이 다시 렌더링되어 표시가 사라지면 역할과 처음 누른 문구로 다시 찾는다.
-      const marked = previous && control(previous);
-      const tab = candidates.includes(marked) ? marked :
-        candidates.find(e => e.getAttribute('role') === 'tab') ||
-        candidates.find(e => e.innerText.trim() === labels[0] || e.getAttribute('aria-label') === labels[0]);
-      if (!tab) return false;
-      const box = tab.getBoundingClientRect();
-      candidates = candidates.filter(e => {
-        if (e === tab || tab.contains(e) || e.contains(tab)) return false;
-        const rect = e.getBoundingClientRect();
-        return rect.x + rect.width / 2 !== box.x + box.width / 2 ||
-          rect.y + rect.height / 2 !== box.y + box.height / 2;
-      });
-      // 같은 버튼의 자식은 하나로 세되, 큰 래퍼 대신 필터를 통과한 자식을 누른다.
-      if (leafOnly) candidates = candidates.map(e => isLeaf(e) ? e : byControl.get(e));
+    if (excludePoint) {
+      // Meta는 같은 버튼의 여러 겹에 같은 글자를 넣고, 탭 클릭 뒤 표시한 노드를 교체하기도 한다.
+      const control = e => e.closest('button,[role=button],[role=tab],label,[role=radio]') || e;
+      const prevControl = previous && control(previous);
+      const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const groups = [];
+      for (const el of candidates) {
+        const owner = control(el);
+        const box = owner.getBoundingClientRect();
+        if (!box.width || !box.height || owner.disabled || owner.getAttribute('aria-disabled') === 'true' ||
+            owner.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) continue;
+        const rect = el.getBoundingClientRect();
+        const item = { el, owner, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        const adjacent = groups.filter(g => g.some(other => other.owner === owner || distance(other, item) <= 30));
+        if (!adjacent.length) {
+          groups.push([item]);
+          continue;
+        }
+        // 뒤에 나온 자식이 앞선 두 묶음 사이에 있으면 양쪽 모두 같은 버튼이다.
+        const [group, ...others] = adjacent;
+        for (const other of others) {
+          group.push(...other);
+          groups.splice(groups.indexOf(other), 1);
+        }
+        group.push(item);
+      }
+      const isTab = item => item.owner === prevControl || ['tab', 'radio'].includes(item.owner.getAttribute('role')) ||
+        (previous && (previous.contains(item.el) || item.el.contains(previous))) || distance(item, excludePoint) < 30;
+      // 한 겹이라도 첫 탭이면 묶음 전체를 빼고, 버튼 자체 또는 DOM 순서상 가장 안쪽 자식을 누른다.
+      candidates = groups.filter(group => !group.some(isTab)).map(group =>
+        (group.findLast(({ el }) => el.getAttribute('role') === 'button' || el.tagName === 'BUTTON') || group.at(-1)).el);
     }
     const el = last ? candidates.at(-1) : candidates[0];
     if (!el) return false;
@@ -300,7 +427,8 @@ async function point(page, selector, label, {
     el.setAttribute('data-synk-book-target', '');
     el.scrollIntoView({ block: 'center', inline: 'nearest' });
     return true;
-  }, query), label || selector, timeout);
+  }, query), label || selector, timeout, { optional });
+  if (!found) return null;
   await page.waitForTimeout(delay);
   const locate = retry => page.evaluate(({ selector, label, labels, post, leafOnly, allowDomClick, retry }) => {
     const el = document.querySelector('[data-synk-book-target]');
@@ -328,7 +456,7 @@ async function point(page, selector, label, {
     }
     if (!hit || !allowDomClick) throw new Error(blocked);
     el.click();
-    return { domClicked: true };
+    return { x, y, domClicked: true };
   }, { ...query, allowDomClick, retry });
   let retry = false, modalRetries = 0;
   for (;;) {
@@ -346,18 +474,22 @@ async function point(page, selector, label, {
 
 async function click(page, selector, label, opts) {
   const pos = await point(page, selector, label, opts);
+  if (!pos) return null;
   if (!pos.domClicked) await page.mouse.click(pos.x, pos.y);
   await page.waitForTimeout(opts?.afterClick ?? 500);
+  return pos;
 }
 
 async function chooseFile(page, label, file, selector = controls, opts = {}) {
   // 파일 선택 창은 실제 마우스 클릭으로만 연다.
   const pos = await point(page, selector, label, { ...opts, last: true, allowDomClick: false });
+  if (!pos) return false;
   const [chooser] = await Promise.all([
-    page.waitForFileChooser({ timeout: 15000 }),
+    page.waitForFileChooser({ timeout: 30000 }),
     page.mouse.click(pos.x, pos.y),
   ]);
   await chooser.setFiles(file);
+  return true;
 }
 
 export async function safePaste(page, selector, caption) {
@@ -546,17 +678,21 @@ export async function bookFacebook(page, job) {
     return (body.includes('100%') || body.includes('이미지 업로드')) && !/업로드 중|Uploading/i.test(body);
   }), 'Facebook 영상 업로드', 120000);
   await page.waitForTimeout(3000);
-  await click(page, leaves, '이미지 업로드', { leafOnly: true, allowDomClick: true, timeout: 60000, afterClick: 1500 });
-  await chooseFile(page, ['이미지 업로드', '사진 업로드'], job.cover, leaves, {
-    leafOnly: true, distinctFromPrevious: true, timeout: 60000,
+  const firstPos = await click(page, leaves, '이미지 업로드', {
+    leafOnly: true, allowDomClick: true, optional: true, timeout: 10000, afterClick: 1500,
   });
+  const coverUploaded = firstPos && await chooseFile(page, ['이미지 업로드', '사진 업로드'], job.cover, leaves, {
+    leafOnly: true, distinctFromPrevious: true, excludePoint: firstPos, optional: true, timeout: 12000,
+  });
+  if (!coverUploaded) console.warn('Facebook 표지 2단계 버튼 미출현 — 기본 첫 프레임으로 계속 진행');
   await safePaste(page, '[contenteditable=true][role=textbox]', job.caption);
   await click(page, controls, '다음');
   await click(page, controls, '다음');
   await click(page, controls, '예약');
   await setFacebookSlot(page, job.slot);
   await waitFor(page, () => page.evaluate(() => /릴스 예약됨|예약되었습니다|예약됐습니다/.test(document.body.innerText)), '릴스 예약 완료', 90000);
-  return validateVerification('facebook', await searchFacebook(page, job));
+  const verified = validateVerification('facebook', await searchFacebook(page, job));
+  return coverUploaded ? verified : { ...verified, coverSkipped: true };
 }
 
 const ttRoot = 'https://www.tiktok.com/tiktokstudio/';
@@ -743,6 +879,282 @@ export async function bookTikTok(page, job) {
   return validateVerification('tiktok', await scanTikTok(page, job));
 }
 
+// evaluate가 독립 실행되므로 열린 shadow root도 이 함수 안에서 찾는다.
+function youtubeDom({ action, selector, channelId, handle, index, expected }) {
+  function find(root, query) {
+    const matches = [...root.querySelectorAll(query)];
+    for (const element of root.querySelectorAll('*')) {
+      if (element.shadowRoot) matches.push(...find(element.shadowRoot, query));
+    }
+    return matches;
+  }
+  const visible = el => el.getClientRects().length && el.checkVisibility?.({ visibilityProperty: true }) !== false;
+  const shown = (root, query) => find(root, query).filter(visible);
+  const label = el => (el?.innerText || el?.textContent || el?.getAttribute('aria-label') || '').trim();
+  const enabled = el => el && !el.disabled && !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true';
+  function clickOne(el) {
+    if (!enabled(el)) return false;
+    el.scrollIntoView({ block: 'center' });
+    el.click();
+    return true;
+  }
+  function focus(el) {
+    if (!el) return false;
+    el.scrollIntoView({ block: 'center' });
+    el.focus();
+    return el.matches(':focus');
+  }
+  if (action === 'switch') {
+    const rows = shown(document, 'ytd-account-item-renderer').filter(el => el.innerText.split(/\s+/).includes(handle));
+    return rows.length === 1 && clickOne(rows[0]);
+  }
+  if (action === 'account') return location.hostname === 'www.youtube.com' && location.pathname === '/account';
+  if (location.hostname !== 'studio.youtube.com' || !location.pathname.startsWith('/channel/' + channelId + '/'))
+    throw new Error('YouTube Studio 채널 불일치 ' + location.pathname);
+  if (action === 'rows' || action === 'nextPage') {
+    const next = shown(document, 'ytcp-table-footer #navigate-after,ytcp-table-footer #next-page,ytcp-table-footer [aria-label="다음 페이지"],ytcp-table-footer [aria-label="Next page"]')[0];
+    if (action === 'nextPage') {
+      if (!clickOne(next)) throw new Error('YouTube 쇼츠 목록 다음 페이지 이동 실패');
+      return true;
+    }
+    const rows = shown(document, 'ytcp-video-row');
+    if (!rows.length) {
+      const empty = /콘텐츠가 없습니다|동영상이 없습니다|No content available|No videos found|^\s*Upload videos\s*$/im.test(document.body.innerText) ||
+        shown(document, 'ytcp-video-list-cell-empty,.empty-state').length > 0;
+      return empty ? { items: [], empty: true } : null;
+    }
+    const items = rows.map(row => {
+      const title = find(row, '#video-title')[0];
+      const href = title?.href || find(row, 'a[href*="/video/"]')[0]?.href || '';
+      return { title: label(title), status: label(find(row, '.tablecell-visibility')[0]),
+        date: label(find(row, '.tablecell-date')[0]),
+        videoId: href.match(/\/(?:video|shorts)\/([A-Za-z0-9_-]{11})(?=[/?#]|$)/)?.[1] };
+    });
+    return { items, hasNext: Boolean(enabled(next)) };
+  }
+  if (action === 'choose') {
+    const button = shown(document, '#select-files-button')[0];
+    if (!enabled(button)) return null;
+    button.scrollIntoView({ block: 'center' });
+    const box = button.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+  const dialog = shown(document, 'ytcp-uploads-dialog')[0];
+  if (action === 'closed') return !dialog;
+  if (!dialog) return null;
+  const get = query => shown(dialog, query)[0];
+  if (action === 'videoId') {
+    for (const link of find(dialog, 'a[href*="youtu.be/"], a[href*="/shorts/"]')) {
+      const id = link.href.match(/(?:youtu\.be\/|\/shorts\/)([A-Za-z0-9_-]{11})(?=[/?#]|$)/)?.[1];
+      if (id) return id;
+    }
+    return null;
+  }
+  if (action === 'editor' || action === 'readEditors') {
+    const editors = shown(dialog, '#textbox[contenteditable="true"]');
+    if (editors.length !== 2) return null;
+    return action === 'editor' ? focus(editors[index]) : editors.map(el => el.innerText);
+  }
+  if (action === 'more') {
+    const more = shown(dialog, '#toggle-button,button,ytcp-button').find(el => /^(자세히 보기|Show more)$/i.test(label(el)));
+    return clickOne(more);
+  }
+  if (action === 'visibility') return Boolean(get('[name="PUBLIC"]'));
+  if (action === 'schedule') return clickOne(get('#second-container-expand-button') || get('[name="SCHEDULE"]'));
+  if (action === 'click') return clickOne(get(selector));
+  if (action === 'date') {
+    const field = shown(document, 'input').find(el => /^\d{4}\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\.?$/.test(el.value.trim()));
+    return focus(field);
+  }
+  const scheduler = get('ytcp-visibility-scheduler');
+  if (!scheduler) return null;
+  const time = shown(scheduler, 'input').find(el => /^(?:(?:오전|오후|AM|PM)\s*)?\d{1,2}:\d{2}/i.test(el.value.trim()));
+  if (action === 'time') return focus(time);
+  const trigger = shown(scheduler, '#datepicker-trigger')[0];
+  const dateVal = trigger?.value || (trigger && find(trigger, 'input')[0]?.value) || label(trigger);
+  const timeVal = time?.value;
+  // 시간대 선택기는 스케줄러의 형제 요소이거나 열린 shadow root 안에 있을 수 있다.
+  const zones = shown(dialog, [
+    'ytcp-timezone-picker', '[id*="timezone" i]', '[id*="time-zone" i]', '[class*="timezone" i]',
+    '[class*="time-zone" i]', '[name*="timezone" i]', '[aria-label*="time zone" i]', '[aria-label*="timezone" i]',
+    '[aria-label*="시간대"]', '[title*="time zone" i]', '[title*="시간대"]',
+  ].join(','));
+  const zoneLabels = elements => elements.flatMap(el =>
+    [el.value, label(el), el.getAttribute('aria-label'), el.getAttribute('title')]).filter(Boolean).join(' ').trim();
+  const zoneText = zoneLabels(zones);
+  const display = zoneText || zoneLabels([scheduler, ...shown(scheduler, 'button,[role="button"],label,ytcp-button')]);
+  const offset = display.match(/(?:GMT|UTC)\s*[+\-−]\s*\d{1,2}(?::?\d{2})?/i)?.[0];
+  const zone = offset?.replace(/\s+/g, '') || zoneText ||
+    display.match(/\b(?:KST|[ECMP][SD]T|GMT|UTC|JST|CET|CEST|BST|IST)\b|한국\s*표준시|(?:Asia|Europe|America|Pacific|Australia|Africa)\/[A-Za-z_]+/i)?.[0] ||
+    (zones.length ? '시간대 미확인' : '');
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (action === 'snapshot') return { dateVal, timeVal, zone, browserZone };
+  if (action === 'submit') {
+    if (zone !== expected.zone || (!zone && browserZone !== expected.browserZone))
+      throw new Error('YouTube 예약 시간대 불일치 ' + (zone || browserZone));
+    if (dateVal !== expected.dateVal || timeVal !== expected.timeVal) throw new Error('YouTube 제출 직전 예약 일시 변경');
+    const done = get('#done-button');
+    if (!enabled(done)) return false;
+    if (!/^(예약|Schedule)$/i.test(label(done))) throw new Error('YouTube 예약 단추가 아닙니다.');
+    return clickOne(done);
+  }
+  throw new Error('알 수 없는 YouTube 조작 ' + action);
+}
+
+function matchesYouTubeTitle(job, row, idMatched = false) {
+  const clean = title => title.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const title = clean(job.title), candidate = clean(row.title);
+  if (candidate === title) return true;
+  // NFKC는 말줄임표(…)를 점 세 개로 바꾼다. 제출 ID까지 맞으면 표시된 앞부분을 대조한다.
+  if (!candidate.endsWith('...')) return false;
+  const stem = candidate.slice(0, -3).trimEnd();
+  if (!stem || !title.startsWith(stem)) return false;
+  if (idMatched) return true;
+  if ([...stem].length < 20) return false;
+  const { slot } = job;
+  if (!slot) return false;
+  if (row.slot) return row.slot.dateIso === slot.dateIso && row.slot.hour24 === slot.hour24 && row.slot.minute === slot.minute;
+  const text = [row.date, row.status].join(' ').replace(/\s+/g, ' ');
+  const [year, month, day] = slot.dateIso.split('-').map(Number);
+  const numeric = /\b(\d{4})\s*([.-])\s*(\d{1,2})\s*\2\s*(\d{1,2})\b/.exec(text);
+  if (numeric) {
+    if (+numeric[1] !== year || +numeric[3] !== month || +numeric[4] !== day) return false;
+  } else {
+    const en = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\b(?:,?\s+(\d{4})\b)?/i.exec(text);
+    const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    if (!en || (en[3] && +en[3] !== year) || months.indexOf(en[1].toLowerCase()) + 1 !== month || +en[2] !== day)
+      return false;
+  }
+  const time = /(?:^|[^\d:])(?:(오전|오후|AM|PM)\s*)?(\d{1,2}):([0-5]\d)(?!\d)(?:\s*(AM|PM)\b)?/i.exec(text);
+  if (!time || (time[1] && time[4])) return false;
+  const period = time[1] || time[4];
+  if (period && (+time[2] < 1 || +time[2] > 12)) return false;
+  const hour = period ? +time[2] % 12 + (/오후|PM/i.test(period) ? 12 : 0) : +time[2];
+  return hour === +slot.hour24 && time[3] === slot.minute;
+}
+
+export async function scanYouTube(page, job, expectedId) {
+  const channelId = job.channel.channelId;
+  const scheduled = row => /^(?:예약됨|예약|예정|Scheduled)(?:\s|$|[·,:])/i.test(row.status);
+  // 쇼츠로 분류되기 전의 예약도 재실행 때 찾도록 두 탭을 독립적으로 조회한다.
+  for (const tab of ['short', 'upload']) {
+    const seen = new Set();
+    await page.goto('https://studio.youtube.com/channel/' + channelId + '/videos/' + tab,
+      { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const shortDeadline = Date.now() + 15000;
+    const result = await waitFor(page, async () => {
+      const list = await page.evaluate(youtubeDom, { action: 'rows', channelId });
+      if (list?.empty === true) return { hasPost: false };
+      if (expectedId) {
+        if (list) {
+          const row = list.items.find(item => item.videoId === expectedId);
+          if (row && scheduled(row) && row.title && matchesYouTubeTitle(job, row, true))
+            return validateVerification('youtube', { hasPost: true, videoId: expectedId });
+        }
+        if (tab === 'short') return Date.now() < shortDeadline ? null : { hasPost: false };
+        if (list?.items.some(item => item.title && scheduled(item) && matchesYouTubeTitle(job, item)))
+          throw new Error('YouTube 예약 영상 ID 불일치');
+        return null;
+      }
+      if (!list || list.items.some(row => !row.title || !row.status)) return null;
+      const key = JSON.stringify(list.items.map(row => [row.videoId, row.title]));
+      if (seen.has(key)) return null;
+      const matches = list.items.filter(row => scheduled(row) && matchesYouTubeTitle(job, row));
+      if (matches.length > 1) throw new Error('YouTube 예약 제목 중복');
+      if (matches.length) return validateVerification('youtube', { hasPost: true, videoId: matches[0].videoId });
+      if (!list.hasNext) return { hasPost: false };
+      seen.add(key);
+      await page.evaluate(youtubeDom, { action: 'nextPage', channelId });
+      return null;
+    }, 'YouTube 예약 목록 ' + tab, 60000);
+    if (result.hasPost) return result;
+  }
+  return { hasPost: false };
+}
+
+export async function bookYouTube(page, job) {
+  const { channel, slot } = job;
+  const read = (action, args) => page.evaluate(youtubeDom, { action, channelId: channel.channelId, ...args });
+  const until = (action, args, timeout) => waitFor(page, () => read(action, args), 'YouTube ' + (args?.selector || action), timeout);
+  async function switchChannel(handle) {
+    await page.goto('https://www.youtube.com/channel_switcher?next=%2Faccount',
+      { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await until('switch', { handle });
+    await until('account', {}, 60000);
+  }
+  async function press(selector) {
+    await until('click', { selector });
+    await page.waitForTimeout(600);
+  }
+  async function replace(text, enter = false) {
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText(text);
+    if (enter) await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+  }
+  let result, mainError;
+  try {
+    await switchChannel(channel.handle);
+    const before = await scanYouTube(page, job);
+    if (before.hasPost) {
+      result = { ...before, existing: true };
+      return result;
+    }
+
+    await page.goto('https://studio.youtube.com/channel/' + channel.channelId + '/videos/upload?d=ud',
+      { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const pos = await until('choose');
+    const [chooser] = await Promise.all([
+      page.waitForFileChooser({ timeout: 15000 }),
+      page.mouse.click(pos.x, pos.y),
+    ]);
+    await chooser.setFiles(job.video);
+    const videoId = await until('videoId', {}, 120000);
+    const texts = [job.title, job.caption];
+    for (const [index, text] of texts.entries()) {
+      await until('editor', { index });
+      await replace(text);
+    }
+    const actual = await until('readEditors');
+    if (texts.some((text, i) => actual[i].replace(/\r\n?/g, '\n') !== text))
+      throw new Error('YouTube 제목 또는 설명 입력 불일치 ' + actual.map(s => [...s].length).join('/'));
+
+    await press(job.madeForKids ? '[name="VIDEO_MADE_FOR_KIDS_MFK"]' : '[name="VIDEO_MADE_FOR_KIDS_NOT_MFK"]');
+    await until('more');
+    if (job.ai) await press('[name="VIDEO_HAS_ALTERED_CONTENT_YES"]');
+    for (let step = 0; step < 4 && !await read('visibility'); step++) await press('#next-button');
+    await until('visibility');
+    await until('schedule');
+    await press('#datepicker-trigger');
+    await until('date');
+    await replace(slot.ytDateStr, true);
+    await until('time');
+    await replace(slot.ytTimeStr, true);
+    const snap = await until('snapshot');
+    validateYouTubeSlot(slot, snap);
+    await until('submit', { expected: snap }, 120000);
+    await until('closed', {}, 120000);
+    result = await scanYouTube(page, job, videoId);
+    return result;
+  } catch (error) {
+    mainError = error;
+    throw error;
+  } finally {
+    // 기존 예약을 찾거나 업로드 도중 실패해도 같은 프로필의 기본 채널로 돌아간다.
+    let restored = false;
+    try {
+      await switchChannel(job.channel.restoreHandle);
+      restored = true;
+    } catch (restoreError) {
+      const warning = '[채널 원복 실패(' + channel.restoreHandle + '): ' + restoreError.message +
+        ' — ' + channel.handle + ' 상태 잔류 가능]';
+      if (mainError) throw new Error(mainError.message + ' ' + warning, { cause: mainError });
+      console.error(warning);
+    }
+    if (result) result.restored = restored;
+  }
+}
+
 export function parseArgs(args) {
   const opts = { dirs: [], execute: false, json: false, opsRoot: DEFAULT_OPS };
   for (let i = 0; i < args.length; i++) {
@@ -757,9 +1169,22 @@ export function parseArgs(args) {
     } else if (arg.startsWith('-')) throw new Error('알 수 없는 인수 ' + arg);
     else opts.dirs.push(path.resolve(arg));
   }
-  if (!opts.dirs.length || !['all', 'facebook', 'tiktok'].includes(opts.platform))
-    throw new Error('node tools/브라우저예약.mjs <편 폴더…> --플랫폼 facebook|tiktok|all [--실행] [--json] [--ops <경로>]');
+  if (!opts.dirs.length || !['all', ...Object.keys(profiles)].includes(opts.platform))
+    throw new Error('node tools/브라우저예약.mjs <편 폴더…> --플랫폼 facebook|tiktok|youtube|all [--실행] [--json] [--ops <경로>]');
   return opts;
+}
+
+function checkTaskSpace(output) {
+  const text = stripVTControlCharacters(output);
+  const start = text.indexOf(stopped);
+  if (start < 0) return;
+  // ego가 예외를 문자열로 돌려줄 때도 원래 오류와 채널 원복 경고를 함께 보존한다.
+  const warning = text.indexOf('[채널 원복 실패(');
+  if (warning < 0) throw new Error(stopped);
+  const suffix = '상태 잔류 가능]';
+  const end = text.indexOf(suffix, warning);
+  const block = text.slice(Math.min(start, warning), end < 0 ? undefined : Math.max(end + suffix.length, start + stopped.length));
+  throw new Error(block.replace(/\s*[\r\n]+\s*/g, ' ').trim());
 }
 
 export function egoRunner({ root, script }) {
@@ -772,7 +1197,7 @@ export function egoRunner({ root, script }) {
     { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
   if (result.error) throw result.error;
   const output = result.stdout + result.stderr;
-  if (output.includes(stopped)) throw new Error(stopped);
+  checkTaskSpace(output);
   if (result.status !== 0) throw new Error('ego-browser 오류 ' + output.slice(-1500));
   return output;
 }
@@ -781,6 +1206,15 @@ function jobScript(platform, space, staged) {
   const open = space === null
     ? 'taskSpace(' + JSON.stringify('synk-book-' + platform + '-' + Date.now()) + ', { profileId: ' + JSON.stringify(profiles[platform]) + ' })'
     : 'taskSpace(' + space + ')';
+  if (platform === 'youtube') {
+    const helpers = [waitFor, validateVerification, validateYouTubeSlot, youtubeDom, matchesYouTubeTitle, scanYouTube, bookYouTube];
+    return [
+      ...helpers.map(helper => helper.toString()),
+      'const task = await ' + open + ';',
+      'const verified = await bookYouTube(task.page("p1"), ' + JSON.stringify(staged) + ');',
+      'console.log("' + markers.youtube + '" + JSON.stringify({ ...verified, spaceId: task.spaceId }));',
+    ].join('\n');
+  }
   const facebook = platform === 'facebook';
   const fn = facebook ? bookFacebook : bookTikTok;
   const constants = facebook ? { controls, leaves, fbDate, fbPeriod, fbHour, fbMinute } : { controls, leaves, ttRoot };
@@ -807,10 +1241,17 @@ export function buildReceipt(job, staged, verified) {
   validateVerification(job.platform, verified);
   const row = {
     계정: job.account, 상태: '예약됨', 시각: job.time,
-    지문: sha256(fs.readFileSync(staged.video)), 게시글지문: sha256(fs.readFileSync(staged.cap)),
+    지문: sha256(fs.readFileSync(staged.video)), 게시글지문: job.platform === 'youtube' ? job.sourceHash : sha256(fs.readFileSync(staged.cap)),
     방법: 'ego', 기록시각: new Date().toISOString(),
     확인: (verified.existing ? '기존 항목 확인 ' : '예약 후 확인 ') + job.platform + ' 「' + job.keyword + '」',
   };
+  if (job.platform === 'facebook' && verified.coverSkipped === true) row.coverSkipped = true;
+  if (job.platform === 'youtube') {
+    row.게시물ID = verified.videoId;
+    row.주소 = 'https://youtube.com/shorts/' + verified.videoId;
+    row.확인 += ' KST ' + job.slot.dateIso + ' ' + job.slot.hour24 + ':' + job.slot.minute +
+      ' AI 표시 ' + (job.ai ? '켬' : '끔') + ' ' + job.channel.restoreHandle + ' 원복 ' + (verified.restored === true ? '완료' : '미확인');
+  }
   if (job.platform === 'tiktok') {
     row.게시물ID = verified.postId;
     row.주소 = 'https://www.tiktok.com/@synk.mn/video/' + verified.postId;
@@ -826,7 +1267,7 @@ async function executeJobs(jobs, opts, runner) {
       let space = null;
       const run = async (script, stage) => {
         const output = await runner({ platform, root, script, stage, space });
-        if (output.includes(stopped)) throw new Error(stopped);
+        checkTaskSpace(output);
         return output;
       };
       for (const [index, job] of jobs.entries()) {
@@ -840,6 +1281,8 @@ async function executeJobs(jobs, opts, runner) {
           space = result.spaceId;
         }
         job.receipt = upsertReceipt(job.dir, buildReceipt(job, staged, result), opts);
+        if (platform === 'youtube' && result.restored === false)
+          throw new Error('YouTube 예약 확인 후 채널 원복 실패 ' + job.channel.restoreHandle);
       }
       // 중단, 검증 실패, 장부 쓰기 실패 때는 절대 여기까지 오지 않는다.
       if (space !== null) await run('const task = await taskSpace(' + space + ');\nawait task.finish({ keep: [] });');
@@ -851,17 +1294,36 @@ async function executeJobs(jobs, opts, runner) {
 
 export async function runCli(args, { runner = egoRunner } = {}) {
   const opts = parseArgs(args);
-  const platforms = opts.platform === 'all' ? Object.keys(profiles) : [opts.platform];
   const jobs = [];
-  for (const platform of platforms) {
-    for (const dir of opts.dirs) {
-      try { jobs.push(inspectEpisode(dir, platform, opts)); }
+  for (const dir of opts.dirs) {
+    let bundle;
+    let platforms = [opts.platform];
+    try {
+      bundle = bundles.load(dir);
+      if (opts.platform === 'all') {
+        const unknown = unknownAccounts(bundle);
+        if (unknown.length) throw new Error('알 수 없는 계정 ' + [...new Set(unknown)].join(', '));
+        platforms = Object.keys(profiles).filter(platform => bundle.prep.판.some(p => matchesPlate(p, platform)));
+        if (!platforms.length) throw new Error('지원하는 플랫폼 판이 없습니다.');
+      }
+    } catch (err) {
+      jobs.push({ dir, platform: opts.platform, errors: [err.message] });
+      continue;
+    }
+    for (const platform of platforms) {
+      try { jobs.push(inspectBundle(bundle, platform, opts)); }
       catch (err) { jobs.push({ dir, platform, errors: [err.message] }); }
     }
   }
   for (const job of jobs) {
-    if (!job.skip && job.keyword && jobs.some(other => other !== job && other.platform === job.platform &&
-      other.caption?.toLowerCase().includes(job.keyword.toLowerCase()))) job.errors.push('편 사이 검색어 중복');
+    if (job.skip || !job.keyword) continue;
+    const duplicate = jobs.some(other => {
+      if (other === job || other.platform !== job.platform) return false;
+      if (job.platform === 'youtube')
+        return other.title && job.slot && other.slot && matchesYouTubeTitle(job, other);
+      return other.caption?.toLowerCase().includes(job.keyword.toLowerCase());
+    });
+    if (duplicate) job.errors.push('편 사이 검색어 중복');
   }
   const report = { dryRun: !opts.execute, ok: jobs.every(j => j.skip || !j.errors.length), jobs };
   if (opts.execute && report.ok) {
