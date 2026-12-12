@@ -25,7 +25,8 @@ Add-Type -Namespace SynkTm -Name Dpi -MemberDefinition @'
 [void][SynkTm.Dpi]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms
 $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$width = 720; $height = 600; $margin = 24
+# Task Manager will not go narrower than about 774 px; a smaller width pushes its right edge off screen.
+$width = 780; $height = 600; $margin = 24
 $pos = New-Object psobject -Property ([ordered]@{ Left = $area.Right - $width - $margin; Top = $area.Top + $margin; Right = $area.Right - $margin; Bottom = $area.Top + $margin + $height })
 foreach ($pair in @(@('AlwaysOnTop', $true), @('DefaultStartPage', 1), @('IsNavigationMenuOpened', $false), @('FullPosition', $pos))) {
     $json | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] -Force
