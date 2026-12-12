@@ -1,0 +1,10 @@
+{
+  "voice": {"id": "tc_666a9871abcf27a5169850d0", "name": "소진"},
+  "defaults": {"model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 1, "tempo": 0.95, "seed": 1212, "lufs": -16},
+  "out": "../remotion/public/vo_ko",
+  "trim": "both",
+  "lines": [
+    {"id": "bg_nat", "text": "배고파요."},
+    {"id": "bg_casual", "text": "아, 배고파!", "tempo": 1.0}
+  ]
+}
