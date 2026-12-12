@@ -2,16 +2,20 @@
   "판": [
     {
       "계정": "lab-us-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-08T21:00:00-05:00",
       "지문": "1c5a7d52b7a6de730e8190ec807af75ac5cc38b6fac8b0f3c209ef81e42a6ed5",
       "게시글지문": "5d1cc133e3ae1239136c4abe531ad4d782346ec8c12f2d5976422f93dcf72005",
       "방법": "ego",
       "게시물ID": "X2OTNxFD2n8",
-      "주소": "https://youtube.com/shorts/X2OTNxFD2n8",
+      "주소": "https://www.youtube.com/watch?v=X2OTNxFD2n8",
       "확인": "예약 한국 시각 2026-12-09 11:00 = 현지 21:00 · 닭 has TWO bottom letters 🐔 but you say only ONE #learnkorean · 쇼츠 목록(SYNK LAB USA | Korean Made Fun): 「닭 has TWO bottom letters 🐔 but you say only ONE #learnkorean」 · 예약됨 · 2026. 12. 9. 예약 날짜 · 예약 창 2026. 12. 9. 오전 11:00 현지 시간대(GMT+0900)로 기본 설정됨 · 제목 및 설명 언어: 영어로 저장됨 · 동영상 언어: 영어 · 로그인 없이 oEmbed 403(공개 전) · 고정 댓글은 지금 달지 않음(공개 뒤 따로)",
       "승인": "유호님 11-02 묻지 말고 걸어(상시) · 자체검수 통과",
-      "기록시각": "2026-12-07T05:47:33.168Z"
+      "기록시각": "2026-12-07T05:47:33.168Z",
+      "공개확인": "2026-12-12 15시 14시 회차가 로그인 없이 읽음: oEmbed 200 닭 has TWO bottom letters 🐔 but you say only ONE #learnkorean",
+      "후속": [
+        "고정 댓글 달림(12-12 14시 게시 회차) · 고정은 나라 채널 전화 인증이 있어야 함(유호님 차례 — 트랙 §1)"
+      ]
     }
   ]
 }

@@ -47,14 +47,15 @@
     },
     {
       "계정": "lab-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-10T21:00:00+09:00",
       "지문": "0ff3d43e1af80b49ada6bdeec66a2362a18da19afad355564e2bc4549e7efcf5",
       "게시글지문": "84d1a26517b7d5ea82cd2ff80457c9c1f6cb662b45a93378c30fcdd1a9f28659",
       "게시물ID": "7717366223259979026",
       "주소": "https://www.tiktok.com/@synk.mn/video/7717366223259979026",
       "확인": "TikTok Studio(@synk.mn, Profile 8) Dec 10, 9:00 PM (GMT+9) Seoul 예약 확인 · AI표시 false · No issues found · cover.png(dFile 0.5) · 캡션 8/8줄 일치 · ID 7717366223259979026 (tk-m80-found.png)",
-      "기록시각": "2026-12-09T18:03:44.820Z"
+      "기록시각": "2026-12-09T18:03:44.820Z",
+      "공개확인": "2026-12-12 15시 14시 회차가 로그인 없이 읽음: 틱톡 영상 쪽 statusCode 0 · 공개 · 올라간 시각이 예약 시각과 같음"
     }
   ]
 }

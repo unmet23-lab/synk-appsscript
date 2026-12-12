@@ -28,13 +28,14 @@
     },
     {
       "계정": "synkbrief-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-10T21:00:00+09:00",
       "주소": "https://www.tiktok.com/@synkbrief/video/7716066352942910738",
       "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1206-1402 tiktok synkbrief」 · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_아이그림_20261206/최종.mp4, 판 영상) · 표지 그림 올림 · 캡션 03-synkbrief-tiktok/원고.json caption 그대로(insertText) · AI 표시 켬(판 true) · Content check lite 「No issues found」 뒤 한 번 누름 · 스크립트 C:/Users/q1212/ego/publish-20261206-1402/tiktok/run-sb-1210-21.mjs(기록 sb-1210-21.txt)",
       "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Dec 10, 9:00 PM」 · 글 첫 줄 「냉장고에 붙여 둔 아이 크레용 그림을 찍어 제미나이에 보냈더니 동화책 그림이 왔어요. …」 · 누르기 전 칸 Dec 10, 2026 21:00 (GMT+9) Local Time · 캡션 863/863 일치 · AI 표시 켬 · 2026-12-06 14:58 KST 읽음",
       "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(12-06 14시 회차 — 최종 확인 「작은 흠 — 등록 가능」 · 모아보기 24장 · 음량 −14.5~−14.6 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200)",
-      "게시물ID": "7716066352942910738"
+      "게시물ID": "7716066352942910738",
+      "공개확인": "2026-12-12 15시 14시 회차가 로그인 없이 읽음: 틱톡 영상 쪽 statusCode 0 · 공개 · 올라간 시각이 예약 시각과 같음"
     },
     {
       "계정": "shift-naverblog",
