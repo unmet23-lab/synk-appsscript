@@ -52,6 +52,14 @@
     "fetch": 1
    }
   },
+  "claude-auth-lock.cjs": {
+   "kind": "local",
+   "what": "Claude 인증 락 OS 프로세스 시작 시각 조회",
+   "places": {
+    "child": 2,
+    "modules": 1
+   }
+  },
   "company-entry-destinations.cjs": {
    "kind": "service",
    "what": "회사 입구 조회",

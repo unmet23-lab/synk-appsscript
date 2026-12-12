@@ -397,6 +397,7 @@ test('격리 사본에는 갱신 토큰과 설정이 없고 원본은 그대로�
   const fresh = path.join(ephemeral, 'claude-read-fresh');
   const unrelated = path.join(ephemeral, 'other');
   const link = path.join(ephemeral, 'claude-read-link');
+  fs.mkdirSync(ephemeral, { recursive: true, mode: 0o700 });
   for (const dir of [stale, fresh, unrelated]) fs.mkdirSync(dir, { recursive: true });
   const old = new Date(now - 601_000);
   for (const dir of [stale, unrelated]) fs.utimesSync(dir, old, old);
@@ -413,6 +414,16 @@ test('격리 사본에는 갱신 토큰과 설정이 없고 원본은 그대로�
   const source = Buffer.from(JSON.stringify({ claudeAiOauth: rawOauth, other: 'private' }, null, 2));
   fs.writeFileSync(file, source);
   fs.writeFileSync(path.join(folder, '.claude.json'), JSON.stringify({ oauthAccount, primaryApiKey: 'private' }));
+  const freshRoot = path.join(root, 'fresh-root');
+  assert.equal(fs.existsSync(freshRoot), false);
+  const freshCopy = createEphemeralClaudeDir(folder, { ...options, ephemeralRoot: freshRoot });
+  assert.ok(freshCopy.ok);
+  try {
+    assert.equal(path.dirname(freshCopy.dir), freshRoot);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(freshRoot).mode & 0o777, 0o700);
+  } finally {
+    freshCopy.cleanup();
+  }
   const copy = createEphemeralClaudeDir(folder, options);
   assert.ok(copy.ok);
   assert.equal(normalizeAccountDir(path.dirname(copy.dir)), normalizeAccountDir(ephemeral));
