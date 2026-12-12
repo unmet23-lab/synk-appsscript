@@ -25,10 +25,11 @@ const 페르소나 = require('./lib/페르소나.js');
 const 검증 = require('./lib/검증.js');
 const 생성 = require('./lib/생성.js');
 const 워크 = require('./lib/워크스페이스.js');
-const { 몽골이름문구, 몽골이름지문목록, 지문일치, 이름게시물거절인가, 몽골이름답글만들기 } = require('./lib/몽골이름답글.js');
+const { 한국이름인가 } = require('../lib/몽골이름한글.js');
+const { 한국이름캡션인가, 몽골이름문구, 몽골이름지문목록, 과거몽골이름지문목록, 지문일치, 이름게시물거절인가, 몽골이름답글만들기 } = require('./lib/몽골이름답글.js');
 const 다국어이름 = require('../lib/다국어이름한글.js');
 const 이름답글 = require('./lib/이름답글.js');
-const { 단독날짜댓글파싱, 날짜게시물거절메타인가, 몽골날짜답글만들기 } = require('./lib/몽골날짜답글.js');
+const { 단독날짜댓글파싱, 날짜게시물거절메타인가, 몽골날짜답글만들기, 생일한국이름답글만들기 } = require('./lib/몽골날짜답글.js');
 
 const STATE_SCHEMA = 'synk-sns-comment-state/v1';
 const NAME_EXPORT_SCHEMA = 'synk-handwriting-export/v1';
@@ -59,7 +60,7 @@ const 초안일시실패 = (saved) => saved?.saved !== true && !초안저장_종
 const 카테고리글 = {
   refund_billing: '환불, 결제', business_inquiry: '가격, 견적, 협업 문의', legal_copyright: '저작권, 신고, 법적 문제', dispute_anger: '강한 불만',
   abuse_hate: '욕설, 혐오', personal_sensitive: '개인정보, 비자, 의료, 법률', politics_religion: '정치, 종교', self_harm: '자해 위험', minor_safety: '미성년 안전',
-  content_error: '내용 오류 지적', needs_video_visual: '영상을 직접 봐야 함', uncertain: '판단이 애매함',
+  content_error: '내용 오류 지적', content_request: '콘텐츠 제작 요청', needs_video_visual: '영상을 직접 봐야 함', uncertain: '판단이 애매함',
 };
 
 // ───────── 인자 ─────────
@@ -187,9 +188,51 @@ const 이름안내답글인가 = (text) => {
   if (이름안내답글_RE.test(s)) return true;
   if (!/\S+\s*→\s*[가-힣]/.test(s)) return false;
   const norm = 검증.normalize(s);
-  return 몽골이름지문목록.some((parts) => 지문일치(norm, parts));
+  const 일치 = (parts) => 지문일치(norm, parts);
+  return 몽골이름지문목록.some(일치) || 과거몽골이름지문목록.some(일치);
 };
 const 게시물열쇠 = (row) => row?.post?.id || row?.post?.url || null;
+// 같은 결과를 여러 번 쓰는 익명 댓글은 한 번만 센다. 작성자가 확인된 결과와도 중복하지 않는다.
+function 한국이름결과여럿인가(행들) {
+  const 댓글 = new Set(), 작성자 = new Set(), 기명결과 = new Set(), 익명결과 = new Set();
+  for (const r of 행들) {
+    if (r.parentExternalId || r.isOwnComment || r.isAccountReply) continue;
+    const id = r.id || r.externalId;
+    if (id && 댓글.has(id)) continue;
+    if (id) 댓글.add(id);
+    if (!한국이름인가(r.text)) continue;
+    const 결과 = r.text.toLowerCase().replace(/[^\p{L}]/gu, '');
+    const key = authorKeyOf(r);
+    if (key) {
+      작성자.add(key);
+      기명결과.add(결과);
+      if (작성자.size >= 2) return true;
+    } else 익명결과.add(결과);
+  }
+  for (const 결과 of 기명결과) 익명결과.delete(결과);
+  return 작성자.size + 익명결과.size >= 2;
+}
+
+function 한국이름게시물정보(row, rows = [], cache = null) {
+  const pk = 게시물열쇠(row);
+  // 같은 수신함 배열에서 이미 검사한 행만 캐시를 쓴다.
+  const 이전 = pk && cache?.get(pk);
+  if (이전 && 이전.rows === rows && 이전.검사한행.has(row)) return 이전;
+  const 행들 = pk && Array.isArray(rows) ? rows.filter((r) => 게시물열쇠(r) === pk) : [];
+  if (row && !행들.includes(row)) 행들.push(row);
+  const 활성 = !행들.some((r) => r.post?.koreanNamePost === false) && (
+    행들.some((r) => r.post?.koreanNamePost === true || 한국이름캡션인가(r)) ||
+    Boolean(pk && 한국이름결과여럿인가(행들))
+  );
+  const 표들 = 활성 ? new Set(행들.map((r) => r.post?.birthdayKoreanNameTable).filter(Boolean)) : new Set();
+  const info = { 활성, 표들, rows, 검사한행: new Set(행들) };
+  if (pk && cache) cache.set(pk, info);
+  return info;
+}
+function 한국이름게시물인가(row, rows = [], cache = null) {
+  return 한국이름게시물정보(row, rows, cache).활성;
+}
+
 // 같은 게시물(pk)의 다른 행 가운데 캡션이 판정(금지 · 마감)에 걸리는 행이 있나. 캐시가 있으면 게시물마다 한 번만 훑는다(걸리면 캐시의 'forbidden' · 'rejected'가 막는다).
 const 형제훑기 = (판정) => {
   const 확인함 = new WeakMap();
@@ -340,6 +383,7 @@ function 이름답글시도(opts = {}) {
   const 언어 = 이름답글.이름페르소나언어[persona?.id];
   if (!언어) return null;
   if (금지모집글인가(row, 게시물캐시)) return null;
+  if (한국이름게시물인가(row, opts.rows, opts.한국이름캐시)) return null;
   // GE3: 문서 허용 언어(doc.autoAllowedLanguages → config.autoAllowedLanguages) 밖이면 무LLM 이름 답글을 쓰지 않는다
   if (!이름답글.자동허용언어인가(config, 언어)) return null;
   if (언어 === 'mn') return 몽골이름답글시도본(opts);
@@ -388,6 +432,8 @@ function 몽골날짜답글시도(opts = {}) {
       return null;
     }
   }
+  const { 활성, 표들 } = 한국이름게시물정보(row, rows, opts.한국이름캐시);
+  if (활성) return 생일한국이름답글만들기({ ...opts, 표들 });
   return 몽골날짜답글만들기({ ...opts, 날짜게시물: opts.날짜게시물 === true });
 }
 
@@ -679,6 +725,7 @@ async function run(opts, deps = {}) {
     let 생성수 = 0, 묵은초안수 = 0, 키소진 = false, 쓰기수 = 0;
     const 이름게시물캐시 = new Map();
     const 날짜게시물캐시 = new Map();
+    const 한국이름캐시 = new Map();
     // 이번 회차에 삭제 · 공용 속도 제한 · 답글 전용 로컬 예산(150/시간)이 걸린 채널(GC13 · GB1 · GC4)
     const 삭제일시중지채널 = new Set();
     const 공용속도제한채널 = new Set();
@@ -1022,9 +1069,9 @@ async function run(opts, deps = {}) {
         // 72시간 넘은 댓글은 자동 게시하지 않고 초안만(텔레그램 0). 무LLM 이름 초안도 회차당 묵은 초안 한도를 지킨다.
         if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); continue; }
         // 무LLM 결정적 초안: 이름 요청이 먼저, 아니면 lab-mn 생일 · 날짜 읽기(12-11)
-        const 규칙초안 = 이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 })
+        const 규칙초안 = 이름답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 })
           || (persona?.id === 'lab-mn' && 이름답글.자동허용언어인가(cfg, 'mn')
-            ? 몽골날짜답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
+            ? 몽골날짜답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
             : null);
         if (규칙초안) {
           묵은초안수 += 1;
@@ -1084,11 +1131,11 @@ async function run(opts, deps = {}) {
         작성자한도 = Boolean(authorKey) && (state.authors[authorKey] || []).length >= cfg.perAuthorPer24h;
       }
       // lab-mn 몽골어 이름 요청은 Claude 호출 없이 결정적으로 변환한다(키 소진 · 생성 예산 무관, 품질 검사 통과 시만)
-      const 이름결정 = 이름답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
+      const 이름결정 = 이름답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
       // lab-mn 생일 · 날짜만 적은 댓글도 Claude 없이 결정적으로 답한다(12-11). 이름 후보 큐에는 넣지 않는다.
       // 게시물 판별은 행 전체를 훑으므로 lab-mn이고 이름 답글이 없을 때만 부른다(GA6)
       const 날짜결정 = !이름결정 && persona?.id === 'lab-mn' && 이름답글.자동허용언어인가(cfg, 'mn')
-        ? 몽골날짜답글시도({ persona, row, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
+        ? 몽골날짜답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
         : null;
       const 규칙결정 = 이름결정 || 날짜결정;
       // GB5 — 채널 한도(회차 · 시간)에 걸린 댓글:
@@ -1288,4 +1335,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 날짜게시물인가 };
+module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };

@@ -245,6 +245,9 @@ function postIndex(ws) {
   }
   return { posts, byUrl, jobByUrl, jobByNativeId, jobByPostChannel };
 }
+function 일반객체인가(value) {
+  return value != null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+}
 /** 발행 완료 작업의 공개 스냅샷(서버 jobView의 handoff = 발행 당시 제목, 본문과 요청 게시물 표시) */
 function 공개스냅샷(job) {
   const h = job && job.status === 'published' && job.handoff && typeof job.handoff === 'object' ? job.handoff : null;
@@ -252,8 +255,10 @@ function 공개스냅샷(job) {
   const title = String(h.title || ''), text = String(h.text || '');
   const nameRequestPost = typeof h.nameRequestPost === 'boolean' ? h.nameRequestPost : null;
   const dateRequestPost = typeof h.dateRequestPost === 'boolean' ? h.dateRequestPost : null;
-  return title.trim() || text.trim() || nameRequestPost !== null || dateRequestPost !== null
-    ? { title, text, nameRequestPost, dateRequestPost } : null;
+  const koreanNamePost = typeof h.koreanNamePost === 'boolean' ? h.koreanNamePost : null;
+  const birthdayKoreanNameTable = 일반객체인가(h.birthdayKoreanNameTable) ? h.birthdayKoreanNameTable : null;
+  return title.trim() || text.trim() || nameRequestPost !== null || dateRequestPost !== null || koreanNamePost !== null || birthdayKoreanNameTable
+    ? { title, text, nameRequestPost, dateRequestPost, koreanNamePost, birthdayKoreanNameTable } : null;
 }
 function publicPost(r, idx) {
   let post = r.postId ? idx.posts.get(r.postId) : null;
@@ -298,10 +303,12 @@ function publicPost(r, idx) {
   // GB4 · Fable 5.2 P1-2: 발행 완료 작업(job)을 찾았을 때만 그 발행 스냅샷/contentSummary의 고정 플래그를 쓴다.
   // 발행 작업이 없는 행에는 나중에 바뀔 수 있는 초안의 표시를 소급 적용하지 않는다.
   const flags = {};
-  for (const key of ['nameRequestPost', 'dateRequestPost']) {
+  for (const key of ['nameRequestPost', 'dateRequestPost', 'koreanNamePost']) {
     const value = snap?.[key] ?? job?.contentSummary?.[key];
     if (typeof value === 'boolean') flags[key] = value;
   }
+  const table = snap?.birthdayKoreanNameTable ?? job?.contentSummary?.birthdayKoreanNameTable;
+  if (일반객체인가(table)) flags.birthdayKoreanNameTable = table;
   return { id: r.nativePostId || null, postId: r.postId || '', url: r.url || '', title, text, ...flags };
 }
 

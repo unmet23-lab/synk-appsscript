@@ -110,6 +110,10 @@ function resolvePersona(channel, doc) {
 }
 
 const SLOP_RULES = [
+  '하지 않았거나 할 수 없는 일(적어 뒀다, 목록에 넣었다, 저장했다, 확인했다, 아이디어에 추가했다, 다음 영상에 반영하겠다 등)을 했다고 말하거나 약속하지 않는다.',
+  '영상 제작 요청이나 속도·발음·글자에 대한 의견·지적이 오면 약속하지 않는다. 고맙다고만 짧게 답할 수 있으면 약속 없이 답하고, 사람이 확인해야 할 제작 요청·피드백이면 escalationCategory를 content_request(영상·콘텐츠 제작 요청) 또는 content_error(내용·글자 오류 지적)로 두고 escalate한다.',
+  '몽골어 이름의 한글 표기를 안내할 때 데이터 JSON에 nameHint가 있으면 그 한글 표기를 그대로 따르고(특히 몽골어 лх는 「르ㅎ/르함」으로 통일, 예: Бүжинлхам → 부진르함), 시청자가 자기 이름의 한글 표기를 이미 직접 적었으면 틀렸다고 고쳐 주지 말고 자연스럽게 받아 준다.',
+  '비한국어 채널(예: lab-mn)에서 한국어 사용자끼리 @멘션으로 친구를 태그해 나누는 잡담 댓글에는 끼어들지 말고 decision을 skip으로 둔다.',
   '마크다운(**, __, ##, 줄머리 -) 금지. 한두 문장, 240자 이내(짧은 댓글에는 더 짧게).',
   '이모지는 많아야 2개, 느낌표는 많아야 2개.',
   '「궁금한 점 있으시면 언제든」, 「좋은 의견 감사합니다 앞으로도」, 「정말 훌륭한 질문」, "Thank you so much for your wonderful", "Feel free to reach out" 같은 상투어 금지(모든 언어의 같은 뜻 포함).',
@@ -129,7 +133,7 @@ const OUTPUT_SCHEMA = {
   detectedLanguage: '원댓글 언어 코드',
   commentKo: '원댓글의 한국어 번역(한국어 댓글이면 그대로)',
   reasonKo: '판단 까닭 한 줄(한국어)',
-  escalationCategory: 'none | self_harm | minor_safety | abuse_hate | refund_billing | legal_copyright | dispute_anger | business_inquiry | personal_sensitive | politics_religion | content_error | needs_video_visual | uncertain',
+  escalationCategory: 'none | self_harm | minor_safety | abuse_hate | refund_billing | legal_copyright | dispute_anger | business_inquiry | personal_sensitive | politics_religion | content_error | content_request | needs_video_visual | uncertain',
   suggestedReply: 'escalate일 때 사람에게 추천할 답장 초안(없으면 빈 문자열)',
   spamType: 'none | ad_promo | scam_crypto | gambling_adult | bot_spam',
   confidence: '0~1 사이 숫자',
@@ -139,7 +143,7 @@ const OUTPUT_SCHEMA = {
  * 모델 호출 꾸러미 → { system, user }. 비신뢰 입력은 모두 JSON 데이터 블록 하나에만 담는다.
  * retryIssues: 품질 검사 탈락 사유(재생성 때만).
  */
-function buildPromptPayload({ persona, comment, post, recentReplies = [], dmKeywords = [], retryIssues = null, commentKo = null, config = null }) {
+function buildPromptPayload({ persona, comment, post, recentReplies = [], dmKeywords = [], retryIssues = null, commentKo = null, config = null, nameHint = null }) {
   if (!persona) throw new Error('페르소나가 없다');
   const system = [
     `당신은 SNS 계정 「${persona.personaName}」의 댓글 담당자다. 이 계정의 말투로 시청자 댓글에 사람처럼 짧게 답한다.`,
@@ -165,6 +169,7 @@ function buildPromptPayload({ persona, comment, post, recentReplies = [], dmKeyw
   ].join('\n');
   const recentWindow = Number.isFinite(Number(config?.recentRepliesWindow)) && Number(config.recentRepliesWindow) > 0 ? Number(config.recentRepliesWindow) : 20;
   const data = {
+    ...(nameHint ? { nameHint } : {}),
     comment: { author: String(comment?.author || ''), text: String(comment?.text || ''), createdAt: comment?.createdAt || null, commentKo: commentKo || null },
     post: { title: String(post?.title || ''), text: String(post?.text || '').slice(0, 2000), url: String(post?.url || '') },
     recentReplies: (recentReplies || []).slice(0, recentWindow).map((r) => String(r || '')),

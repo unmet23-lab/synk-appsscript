@@ -27,7 +27,7 @@ const 생성 = require('./lib/생성.js');
 const 워크 = require('./lib/워크스페이스.js');
 const 틱톡 = require('./lib/틱톡.js');
 const { ego실행감싸기 } = require('../lib/ego차례.js');
-const { 몽골이름답글만들기, 이름게시물거절인가 } = require('./lib/몽골이름답글.js');
+const { 한국이름캡션인가, 몽골이름답글만들기, 이름게시물거절인가 } = require('./lib/몽골이름답글.js');
 const 다국어이름 = require('../lib/다국어이름한글.js');
 const 이름답글 = require('./lib/이름답글.js');
 
@@ -46,11 +46,11 @@ const 한도보수 = { perRunPerChannel: 3, perChannelPerHour: 6, perAuthorPer24
 const 카테고리글 = {
   refund_billing: '환불, 결제', business_inquiry: '가격, 견적, 협업 문의', legal_copyright: '저작권, 신고, 법적 문제', dispute_anger: '강한 불만',
   abuse_hate: '욕설, 혐오', personal_sensitive: '개인정보, 비자, 의료, 법률', politics_religion: '정치, 종교', self_harm: '자해 위험', minor_safety: '미성년 안전',
-  content_error: '내용 오류 지적', needs_video_visual: '영상을 직접 봐야 함', uncertain: '판단이 애매함', unknown_reply: '답글 게시 결과 미확인',
+  content_error: '내용 오류 지적', content_request: '콘텐츠 제작 요청', needs_video_visual: '영상을 직접 봐야 함', uncertain: '판단이 애매함', unknown_reply: '답글 게시 결과 미확인',
 };
 const 카테고리우선순위 = {
   self_harm: 0, minor_safety: 0, legal_copyright: 1, refund_billing: 1, personal_sensitive: 1,
-  dispute_anger: 2, business_inquiry: 2, content_error: 3, unknown_reply: 3, needs_video_visual: 4, politics_religion: 4, abuse_hate: 5, uncertain: 5,
+  dispute_anger: 2, business_inquiry: 2, content_error: 3, content_request: 4, unknown_reply: 3, needs_video_visual: 4, politics_religion: 4, abuse_hate: 5, uncertain: 5,
 };
 const 보류이유글 = {
   time_unknown: '댓글 작성 시각을 확인하지 못해 자동 답글을 보류함',
@@ -184,7 +184,7 @@ function 몽골이름틱톡답글본({ persona, row, recentReplies = [], dmKeywo
   });
 }
 
-// 몽골어는 30종 공용 문구 가운데 「목록 · 메모 · 손글씨 아이디어에 적었다」는 네 문구(0 · 6 · 13 · 24번)를 가른다
+// 다국어 목록 약속과 과거 몽골어 문구가 들어오면 계속 걸러 낸다.
 const 목록약속_RE = /danh sách|リスト|候補|ro'yxatiga|g'oyalariga|nossa lista|fila de ideias|handwriting list|idea queue|жагсаалт|санаанд\s*орууллаа|санаандаа\s*нэмлээ|тэмдэглэлдээ\s*авлаа/i;
 /**
  * 틱톡 이름 모집 영상인가 — 명시 nameRequestPost가 먼저, 없으면 수집기가 넣는 row.post.text(영상 설명)를 맨 앞에 두고
@@ -218,6 +218,7 @@ function 이름틱톡답글(opts = {}) {
   const { persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = opts;
   const 언어 = 이름답글.이름페르소나언어[persona?.id];
   if (!언어) return null;
+  if (row?.post?.koreanNamePost === true || 한국이름캡션인가(row)) return null;
   // GE3: 문서 허용 언어(doc.autoAllowedLanguages → config.autoAllowedLanguages) 밖이면 무LLM 이름 답글을 쓰지 않는다
   if (!이름답글.자동허용언어인가(config, 언어)) return null;
   // GG7: 금지 캡션 영상이면 사전 이름에도 무LLM 이름 답글을 쓰지 않는다

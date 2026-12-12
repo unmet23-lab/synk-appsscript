@@ -7,9 +7,27 @@
  * 품질 검사 탈락은 사유를 붙여 한 번만 다시 만들고, 또 떨어지면 hold로 강등한다(게시 · 텔레그램 0).
  * 응답 JSON이 깨지거나 네트워크 · 키 소진이면 fail-closed — { action: 'error' }로 돌려 게시하지 않는다.
  */
+const { 변환하기, 한국이름인가, 정규화 } = require('../../lib/몽골이름한글.js');
 const { buildPromptPayload } = require('./페르소나.js');
 const { decideYesNoBatch, decisionModelEnabled } = require('../../lib/판단모델.js');
 const { maskPii, detectHardEscalation, validateReplyOutput, hasNonHangulLetters, languageKey, unverifiedPromise, normalize, SLOP_PHRASES, URGENT_CATEGORIES } = require('./검증.js');
+
+function 몽골이름힌트찾기(text, isNamePost = false) {
+  const viewerWroteHangul = /[가-힣]/.test(text);
+  if (viewerWroteHangul || 한국이름인가(text)) return { viewerWroteHangul };
+  const 표기 = (r) => ({ original: r.원래이름, name: r.이름, hangul: r.한글, candidates: r.후보 });
+  const 결과 = 변환하기(text, { 이름게시물: isNamePost === true });
+  if (결과.허용) return 표기(결과);
+  const 토큰들 = 정규화(text).split(' ');
+  if (토큰들.length < 2) return null;
+  const hints = [];
+  for (const tok of new Set(토큰들)) {
+    const r = 변환하기(tok, { 이름게시물: true });
+    if (r.허용 && (r.출처 === '사전' || /лх|lkh|дарь/iu.test(tok))) hints.push(표기(r));
+    if (hints.length === 2) break;
+  }
+  return hints.length ? { hints } : null;
+}
 
 // 독립 번역이 돌려줄 수 있는 위험 범주(그 밖의 값 · 'none'은 버린다)
 const RISK_CATEGORIES = ['self_harm', 'minor_safety', 'legal_copyright', 'dispute_anger', 'abuse_hate', 'refund_billing', 'business_inquiry', 'personal_sensitive', 'politics_religion'];
@@ -123,7 +141,7 @@ function backtranslateIssue(replyText, replyKo, persona) {
  * 댓글 하나 → { action: reply | escalate | hold | skip | error, reason, replyText?, replyKo?(비한국어 답글의 역번역), category?, urgent?, commentKo?, suggestedReply?, issues?, attempts }
  * 입력의 comment.text · author는 여기서 개인정보를 가린 뒤 모델에 보낸다.
  */
-async function generateReply({ persona, comment, post = {}, recentReplies = [], dmKeywords = [], allowedLanguages = [], config = {}, callClaudeImpl, keyOptions, isNamePost = false,
+async function generateReply({ persona, comment, post = {}, recentReplies = [], dmKeywords = [], allowedLanguages = [], config = {}, callClaudeImpl, keyOptions, isNamePost = false, nameHint = null,
   skipSystem1Triage = false, system1TriageImpl = null } = {}) {
   const call = callClaudeImpl || 기본호출(keyOptions);
   const safeComment = { ...comment, text: maskPii(comment?.text), author: maskPii(comment?.author) };
@@ -192,10 +210,11 @@ async function generateReply({ persona, comment, post = {}, recentReplies = [], 
       commentKo = safeComment.text;
       detectedLanguage = 'ko';
     }
+    if (nameHint == null && persona?.id === 'lab-mn') nameHint = 몽골이름힌트찾기(safeComment.text, isNamePost);
     let retryIssues = null;
     let last = null;
     for (let round = 0; round < 2; round += 1) {
-      const { system, user } = buildPromptPayload({ persona, comment: safeComment, post: safePost, recentReplies: safeRecent, dmKeywords, retryIssues, commentKo });
+      const { system, user } = buildPromptPayload({ persona, comment: safeComment, post: safePost, recentReplies: safeRecent, dmKeywords, retryIssues, commentKo, nameHint });
       const out = await 부르기(call, system, user, 'sns-comment-reply');
       attempts += 1;
       if (!out.commentKo && commentKo) out.commentKo = commentKo;
@@ -267,4 +286,4 @@ async function inspectForeignRisk({ text, callClaudeImpl, keyOptions } = {}) {
   return { commentKo, detectedLanguage, risk, hard: detectHardEscalation(commentKo) };
 }
 
-module.exports = { MODEL, inspectForeignRisk, 요청틀, textOf, parseJsonObject, translateToKorean, translateReplyToKorean, backtranslateIssue, RISK_CATEGORIES, generateReply };
+module.exports = { MODEL, inspectForeignRisk, 요청틀, textOf, parseJsonObject, translateToKorean, translateReplyToKorean, backtranslateIssue, RISK_CATEGORIES, 몽골이름힌트찾기, generateReply };

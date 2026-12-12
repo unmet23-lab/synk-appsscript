@@ -131,6 +131,7 @@ const 기본사전 = Object.freeze({
 const 확장사전 = Object.freeze({
   'Нандин-Эрдэнэ': '난딘에르데네',
   'Халиун': '할리운',
+  'Дөлгөөн': '둘군',
   'Анир': '아니르',
   'Нарангэрэл': '나란게렐',
   'Одзаяа': '오드자야',
@@ -244,9 +245,11 @@ const 라틴중복축약 = (s) => String(s).toLowerCase().replace(/([a-z])\1+/g,
 const 유명인정규화 = Object.freeze([...new Set(유명인.flatMap((x) => { const n = x.replace(/-/g, ''); return [x, n, 라틴중복축약(x), 라틴중복축약(n)]; }))]);
 const 유명인앞머리정규화 = Object.freeze(유명인정규화.filter((x) => x.length >= 5));
 function 유명인금지(낱말들) {
-  // CC3 — 하이픈을 뺀 붙임 꼴(Пу-тин → путин, Оюунэрдэнэ) · GC7 — 라틴 중복 글자 축약(Truump → trump, Jiisoo → jiso)까지 본다
+  // CC3 — 하이픈을 뺀 붙임 꼴(Пу-тин → путин) · GC7 — 라틴 중복 글자 축약(Truump → trump, Jiisoo → jiso)까지 본다
   const 낮춤들 = 낱말들.flatMap((w) => {
     const l = String(w).toLowerCase();
+    // 붙여 쓰는 일반 합성 이름만 허용하고 하이픈 표기와 그 변형은 계속 검사한다.
+    if (l === 'оюунэрдэнэ') return [];
     const 붙임 = l.replace(/-/g, '');
     return [l, 붙임, ...l.split('-'), 라틴중복축약(l), 라틴중복축약(붙임), ...l.split('-').map(라틴중복축약)];
   }).filter(Boolean);
@@ -310,6 +313,8 @@ const 영어비이름 = new Set(['hello', 'hi', 'hey', 'nice', 'good', 'great', 
   'salute', 'approved', 'verified', 'confirmed', 'official', 'update', 'updated', 'upload', 'uploaded', 'creator', 'artist', 'author', 'editor', 'admin', 'owner', 'brand', 'studio', 'team',
   'crew', 'group', 'family', 'friends', 'everyone', 'everybody', 'someone', 'nobody', 'nothing', 'something', 'everything', 'forever', 'together', 'better', 'worse', 'worst', 'young',
   'excited', 'impressed', 'inspired', 'motivated',
+  'app', 'taiwan', 'japan', 'china', 'russia', 'america', 'usa', 'mongol', 'batman', 'superman', 'spiderman', 'ironman',
+  'hvselt', 'huselt', 'khuselt', 'ecy', 'chekist', 'tiimee', 'yaaj', 'yaj', 'hezee', 'haana', 'ovs',
   // GD2 — 라틴 자판 몽골어 감상어(「Taalagdlaa!」 · 「Gaihaltai!」 · 「Bayrlalaa!」) · GE8 감탄어(「Aww」 · 「Cooll」)
   'taalagdlaa', 'taalagdla', 'bayrllaa', 'bayrlalaa', 'gaihaltai', 'gaikhaltai', 'unheer', 'uneheer', 'mash', 'ih', 'ikh', 'durtai', 'bolloo',
   'aww', 'aw', 'ooh', 'ooo', 'yey', 'uwu', 'owo', 'nah', 'meh', 'hmm', 'hm', 'aha', 'uhh', 'huh', 'eww', 'ew', 'oof']);
@@ -328,6 +333,7 @@ function 판정(원문, { 이름게시물 = false } = {}) {
   const 원 = 원문검사(원문);
   if (!원.허용) return 원;
   const 뽑은 = 이름뽑기(원문);
+  if (한국이름인가(원문) || 한국이름인가(뽑은)) return { 허용: false, 사유: '한국 이름(몽골 이름 변환 제외)' };
   if (!뽑은) return { 허용: false, 사유: 감상댓글인가(원문) ? '일반 감상 댓글' : '이름을 찾지 못함' };
   const 검사 = 이름검사(뽑은);
   if (!검사.허용) return 검사;
@@ -344,6 +350,10 @@ function 판정(원문, { 이름게시물 = false } = {}) {
   // GD2 — 신호어 없는 라틴 이름은 키릴로 옮긴 꼴(Taalagdlaa → Таалагдлаа)이 몽골어 감상말 · 채움말이면 이름이 아니다
   if (라틴이름 && !라틴신호 && 키릴비이름인가(키릴이름)) return { 허용: false, 사유: '일반 감상 댓글' };
   const 사전이름 = 사전찾기(키릴이름, { 이름게시물, 라틴: 라틴이름 });
+  if (!사전이름) {
+    if (일반어축약.has(비이름열쇠(키릴이름)) || (키릴이름.length >= 5 && 동사어미.test(키릴이름))) return { 허용: false, 사유: '일반 감상 댓글' };
+    if (라틴이름 && (/^[A-Z]{2,3}$/.test(뽑은) || /[бвгджзклмнпрстфхцчшщ]{4}/iu.test(키릴이름))) return { 허용: false, 사유: '이름 꼴 아님(약어 또는 자음 연속)' };
+  }
   // GC9 — 사전에 없는 신호어 없는 라틴 1어절이 영어 꼴(Bravo · Brilliant · Fighting)이면 이름이 아니다
   if (이름게시물 && 라틴이름 && !사전이름 && !라틴신호 && 라틴낱말들.some(영어꼴인가)) return { 허용: false, 사유: '영어 일반 낱말(이름 아님)' };
   // GB8 — 이름게시물 모드의 신호어 없는 라틴 이름은 정규화한 원문 자체가 1어절일 때만(「Hongorzul ❤️」 · 「Nandin-Erdene」).
@@ -393,7 +403,7 @@ const 감상말 = new Set([
 // CC1 · GC4 — 일반 화제어(korean · solongos · hangul)는 신호어가 아니다(「I love Korean food」는 이름 요청이 아니다)
 const 라틴요청신호어 = new Set(['name', 'ner', 'neriig', 'nereer', 'bichij', 'bicheech', 'write', 'call']);
 // CE1 · GE16 — 일반 화제어(солонгос)는 이름 요청 신호에서 뺀다(「Солонгос явмаар байна」 · 「Солонгос хоол」 차단)
-const 키릴요청신호어 = new Set(['нэр', 'нэрийг', 'нэрээ', 'намайг', 'гэдэг', 'бичиж', 'бичээрэй', 'бичээч', 'өгөөч', 'үсгээр', 'хангыл', 'хангуль', 'имя', 'зовут']);
+const 키릴요청신호어 = new Set(['нэр', 'нэрийг', 'нэрээ', 'намайг', 'гэдэг', 'бичиж', 'бичээрэй', 'бичээч', 'бичээд', 'үсгээр', 'хангыл', 'хангуль', 'имя', 'зовут']);
 // GC5 — 자기소개 · 이름 요청 구문이 있으면 형용사로도 쓰이는 실명(Төгс · Сайхан · Баяр)을 감상말로 지우지 않는다
 const 실명겸감상 = new Set(['төгс', 'сайхан', 'баяр', 'saikhan', 'saihan', 'bayar', 'tugs']);
 const 원문낱말 = (글) => 정규화(글).toLowerCase().split(/[\s-]+/).filter(Boolean);
@@ -411,10 +421,26 @@ const 감상댓글인가 = (글) => 원문낱말(글).some((w) => 감상말.has(
 // GD2 — 라틴→키릴로 옮긴 이름이 감상말 · 채움말(장모음 축약 꼴 포함)인지
 // 라틴 자판은 й를 i로 치므로(Gaihaltai → Гаихалтаи) 비교 열쇠에서 й도 и로 맞춘다
 const 비이름열쇠 = (w) => 장모음축약(w).replace(/й/g, 'и');
+const 일반어축약 = new Set([
+  'тийм', 'тиймээ', 'үгүй', 'яаж', 'яагаад', 'яах', 'ямар', 'юу', 'юун', 'хэзээ', 'хаана', 'хаашаа', 'хаанаас', 'хэд', 'хэдэн', 'хэн', 'хэний',
+  'өвс', 'ус', 'хоол', 'ном', 'гэр', 'цаг', 'өдөр', 'шөнө', 'өглөө', 'орой', 'мөнгө', 'ажил', 'сургууль', 'оюутан', 'хүн', 'хүмүүс', 'дуу',
+  'кино', 'зураг', 'үг', 'орон', 'улс', 'хот', 'газар', 'зам', 'машин', 'утас', 'чат', 'хүсэлт', 'санал', 'хариу', 'асуулт', 'тусламж',
+  'ойлголоо', 'мэдлээ', 'мэдэхгүй', 'чадахгүй', 'болно', 'болохгүй', 'байхгүй', 'биш', 'мөн', 'харин', 'гэхдээ', 'учир', 'тул', 'чекист',
+].map(비이름열쇠));
+const 동사어미 = /(?:аад|ээд|оод|өөд|аач|ээч|ооч|өөч|маар|мээр|моор|мөөр|аарай|ээрэй|оорой|өөрэй|хгүй)$/iu;
 const 키릴비이름축약 = new Set([...감상말, ...채움말].filter((w) => /[а-яёөү]/i.test(w)).map(비이름열쇠));
 function 키릴비이름인가(키릴이름) {
   const l = String(키릴이름).toLowerCase();
   return [l, ...l.split('-')].filter(Boolean).some((w) => 감상말.has(w) || 채움말.has(w) || 키릴비이름축약.has(비이름열쇠(w)));
+}
+
+// 성만 같으면 몽골 이름도 많아, 성과 뒤 이름이 모두 맞는 경우에만 구분한다.
+const 한국성명키릴 = /^(?:ким|пак|чой|и|хан|сө|со|жо|кан|юн|жон|чон|им|шин|сон|квон)\s*(?:жиан|суа|сүа|юна|сөюн|сөюүн|союн|минжэ|жиү|жиу|жихо|южин|дохён|шиү|шиу|соён|сөён|хаюн|хаён|жуй|жуи|минсу|жун|жимин|соа|сөа|харин|хаын|даын|ерин|ежин|хён|соо|сужин|минжи|жиён)$/iu;
+const 한국성명라틴 = /^(?:hayeoni?|(?:kim|park|choi|lee|han|seo|jo|kang|yoon|jung|jeon|im|shin|song|kwon)\s*(?:jian|sua|yuna|seoyoon|seoyun|minjae|jiwoo|jiu|jiho|yujin|dohyeon|siwoo|seoyeon|hayun|hayeon|minsu|jun|jimin|soa|harin|haeun|daeun|yerin|yejin|sujin|minji|jiyeon))$/i;
+const 한국성명한글 = /^(?:김|이|박|최|정|강|조|윤|장|임|한|오|서|신|권|황|안|송|류|전|홍)\s*[가-힣]{2}$/u;
+function 한국이름인가(글) {
+  const s = String(글 ?? '').normalize('NFC').replace(이모지, ' ').trim().replace(/[.!?]+$/, '').trim();
+  return 한국성명한글.test(s) || 한국성명키릴.test(s) || 한국성명라틴.test(s);
 }
 
 function 정규화(원문) {
@@ -445,7 +471,7 @@ function 이름뽑기(댓글글) {
 // ─────────────────────────────── 규칙 변환기 ───────────────────────────────
 // 라틴 → 키릴(몽골 라틴 표기 관례). 두 글자 묶음을 먼저 본다.
 const 라틴묶음 = [['kh', 'х'], ['ts', 'ц'], ['ch', 'ч'], ['sh', 'ш'], ['zh', 'ж'], ['ya', 'я'], ['yu', 'ю'], ['yo', 'ё'], ['ye', 'е'], ['ue', 'ү'], ['oe', 'ө']];
-const 라틴낱 = { a: 'а', b: 'б', c: 'ц', d: 'д', e: 'э', f: 'ф', g: 'г', h: 'х', i: 'и', j: 'ж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'к', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', x: 'кс', y: 'й', z: 'з', ö: 'ө', ü: 'ү' };
+const 라틴낱 = { a: 'а', b: 'б', c: 'ц', d: 'д', e: 'э', f: 'ф', g: 'г', h: 'х', i: 'и', j: 'ж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'к', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', x: 'х', y: 'й', z: 'з', ö: 'ө', ü: 'ү' };
 // SNS 라틴 표기 관례 — 「vv」는 үү(Bilgvvn), 자음 뒤 · 자음 앞의 v는 ү(Tvmen), 모음 곁 v는 в(Suvd · Davaa · Tuvshin), w는 в, ii는 ий
 const 라틴자음 = new Set('bcdfghjklmnpqrstvwxz');
 function 라틴을키릴로(w) {
@@ -458,6 +484,7 @@ function 라틴을키릴로(w) {
     if (s[i] === 'v' && i > 0 && 라틴자음.has(s[i - 1]) && 라틴자음.has(s[i + 1] || '')) { out += 'ү'; i += 1; continue; }
     const 묶음 = 라틴묶음.find(([k]) => k === 둘);
     if (묶음) { out += 묶음[1]; i += 2; continue; }
+    if (s[i] === 'y' && (i === 0 || 라틴자음.has(s[i - 1])) && 라틴자음.has(s[i + 1])) { out += 'я'; i += 1; continue; }
     out += 라틴낱[s[i]] ?? s[i];
     i += 1;
   }
@@ -478,7 +505,7 @@ const 홀로모음 = (c) => (c === 'ж' || c === 'ч' || c === 'ш' || c === 'щ
 
 /** 키릴 낱말 하나(하이픈 없음)를 소리 단위 [{ t:'V', v } | { t:'C', c }]로 */
 function 소리로(낱말) {
-  let s = 낱말.toLowerCase().replace(/[ьъ]/g, '');
+  let s = 낱말.toLowerCase().replace(/дарь$/, 'дари').replace(/[ьъ]/g, '');
   // 장모음 · 긴 이 줄이기
   s = s.replace(/аа/g, 'а').replace(/ээ/g, 'э').replace(/оо/g, 'о').replace(/уу/g, 'у').replace(/өө/g, 'ө').replace(/үү/g, 'ү').replace(/ий/g, 'и').replace(/ый/g, 'и').replace(/ии/g, 'и')
     .replace(/юу/g, 'ю').replace(/юү/g, 'ю').replace(/яа/g, 'я').replace(/ёо/g, 'ё').replace(/еэ/g, 'е');
@@ -529,6 +556,7 @@ function 음절로(소리) {
       continue;
     }
     if (c === 'м' && 받침가능) { 받침달기('ㅁ'); continue; }
+    if (c === 'л' && 뒤자음 === 'х') { 음절.push({ 초: 'ㄹ', 중: 'ㅡ', 종: '', 삽입: true }); continue; }
     if (c === 'л' && 받침가능) { 받침달기('ㄹ'); continue; }
     if (c === 'л' && 앞음절 && 앞음절.삽입 && !앞음절.종) { 앞음절.종 = 'ㄹ'; continue; } // 스+л 끝 → 슬
     음절.push({ 초: 자음표[c], 중: 홀로모음(c), 종: '', 삽입: true });
@@ -562,6 +590,32 @@ const 느슨키 = (s) => 장모음축약(붙임키(s).replace(/[ьъ]/g, ''))
   .replace(/[үөо]/g, 'у').replace(/е/g, 'э').replace(/й/g, 'и')
   .replace(/([а-яөү])\1+/g, '$1');
 const 느슨색인 = 유일색인(느슨키);
+
+// 경계 양쪽이 모두 알려진 요소일 때만 분리한다. 라틴 표기의 장단음과 o/u 혼용은 사전과 같은 기준으로 본다.
+const 앞요소 = new Set([
+  'амин', 'ариун', 'оюун', 'энх', 'мөнх', 'бат', 'ган', 'номин', 'нандин', 'наран', 'алтан', 'отгон', 'цэцэг', 'болор', 'сувд',
+  'дөлгөөн', 'саран', 'ууган', 'төгс', 'баяр', 'амар', 'есөн', 'анх', 'цолмон', 'гэрэл', 'түвшин', 'билгүүн', 'сүх', 'дорж',
+  'сүрэн', 'тунгалаг', 'хүслэн', 'мягмар', 'бямба', 'пүрэв', 'ням', 'лхагва', 'очир',
+  ...Object.keys(정본사전).filter((k) => !k.includes('-') && /[бвгджзклмнпрстфхцчшщ]$/.test(k)).map((k) => k.toLowerCase()),
+]);
+const 뒤요소 = new Set(['эрдэнэ', 'үжин', 'ужин', 'очир', 'амар', 'алдар', 'амгалан', 'оргил', 'эрдэм', 'энх', 'ундрах', 'уянга', 'од']);
+const 라틴앞요소 = new Map([...앞요소].map((w) => [느슨키(w), w]));
+const 라틴뒤요소 = new Map([...뒤요소].map((w) => [느슨키(w), w]));
+function 이름부분(이름, 라틴입력) {
+  if (이름.includes('-')) return 이름.split('-');
+  const s = 이름.toLowerCase();
+  for (let i = 2; i <= s.length - 2; i++) {
+    if (!/[аэиоуөүыяеёю]/.test(s[i])) continue;
+    const 앞 = s.slice(0, i), 뒤 = s.slice(i);
+    if (앞요소.has(앞) && 뒤요소.has(뒤)) return [앞, 뒤];
+    if (라틴입력) {
+      const a = 라틴앞요소.get(느슨키(앞)), b = 라틴뒤요소.get(느슨키(뒤));
+      if (a && b) return [a, b];
+    }
+  }
+  return [이름];
+}
+
 /** 키릴 이름 → 정본 사전 키(없으면 null). 기본은 정확한 키만, 이름게시물 모드는 하이픈 무시 · (라틴 입력이면) 너그러운 꼴까지 */
 function 사전찾기(키릴이름, { 이름게시물 = false, 라틴 = false } = {}) {
   const 정확 = 사전색인.get(사전키(키릴이름));
@@ -582,7 +636,7 @@ function 변환하기(원문, { 이름게시물 = false } = {}) {
     출처 = '사전';
   } else {
     // 하이픈 부분이 사전에 있으면 부분 사전값을 이어 붙인다(Бат-Энх 등)
-    const 부분 = 키릴이름.split('-').map((p) => {
+    const 부분 = 이름부분(키릴이름, 라틴글자.test(뽑은)).map((p) => {
       const k = 사전찾기(p, { 이름게시물, 라틴: 라틴글자.test(판.뽑은) });
       if (k) { const v = 정본사전[k]; return Array.isArray(v) ? v[0] : v; }
       return 규칙변환(p).join('');
@@ -603,4 +657,4 @@ function 답글문구(결과) {
   return `${결과.원래이름} → ${후보.slice(0, 2).join(' / ')} ✍️`;
 }
 
-module.exports = { 변환하기, 이름뽑기, 답글문구, 안전검사, 정본사전, 음절분해, 규칙변환, 이름꼴, 정규화, 라틴을키릴로, 영어비이름 };
+module.exports = { 변환하기, 한국이름인가, 이름뽑기, 답글문구, 안전검사, 정본사전, 음절분해, 규칙변환, 이름꼴, 정규화, 라틴을키릴로, 영어비이름 };

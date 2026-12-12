@@ -1178,11 +1178,9 @@ test('12-09 틱톡 30종 통일: 공용 30종 문구를 쓰고 최근 20건 답�
   const r2 = 공용.몽골이름답글만들기({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근21, config: { ...doc.defaults, recentRepliesWindow: undefined }, keyHash: '00000000' });
   const 쓴번호2 = 공용.몽골이름지문목록.findIndex((parts) => 공용.지문일치(검증정규(r2.replyText), parts));
   assert.equal(쓴번호2, 0, `GB7: 21번째 항목(템플릿 0)은 기본 창 20 밖이므로 허용된다(고른 번호 ${쓴번호2})`);
-  // 틱톡은 「목록에 적었다」는 0번을 고르지 않으므로(E6) 같은 창 경계를 1번 템플릿으로 본다
-  const 최근21틱톡 = [...공용.몽골이름문구.slice(2, 22), 공용.몽골이름문구[1]].map((fn) => fn(다른이름));
-  const r3 = 소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근21틱톡, config: { ...doc.defaults, recentRepliesWindow: undefined }, keyHash: '00000000' });
-  assert.equal(공용.몽골이름지문목록.findIndex((parts) => 공용.지문일치(검증정규(r3.replyText), parts)), 1, 'GB7: 틱톡도 21번째 항목은 기본 창 20 밖이라 허용된다');
-  assert.deepEqual(공용.몽골이름문구.map((_, i) => i).filter((i) => 소통.목록약속_RE.test(공용.몽골이름문구[i](다른이름))), [0, 6, 13, 24], '30종 가운데 틱톡에서 빼는 약속 문구');
+  const r3 = 소통.몽골이름틱톡답글({ persona: mn, row: { author: 'u', text: 'Анужин' }, recentReplies: 최근21, config: { ...doc.defaults, recentRepliesWindow: undefined }, keyHash: '00000000' });
+  assert.equal(공용.몽골이름지문목록.findIndex((parts) => 공용.지문일치(검증정규(r3.replyText), parts)), 0, 'GB7: 틱톡도 21번째 항목은 기본 창 20 밖이라 허용된다');
+  assert.deepEqual(공용.몽골이름문구.map((_, i) => i).filter((i) => 소통.목록약속_RE.test(공용.몽골이름문구[i](다른이름))), [], '몽골어 30종에는 목록 약속이 없다');
 });
 const 검증정규 = (s) => require('../tools/sns댓글소통/lib/검증.js').normalize(s);
 
@@ -1556,4 +1554,15 @@ test('병합 회귀 — 거절 · 마감 캡션 영상은 5개국 이름 답글�
   assert.equal(report.counts.sent, 1, JSON.stringify(report.items));
   assert.ok(report.items.some((x) => x.action === 'sent' && x.reason === 'multilingual_name_auto'));
   assert.equal(Object.values(원장(d).items)[0].model, 'deterministic:multilingual_name_auto');
+});
+
+test('틱톡 한국 이름 찾기 영상은 몽골 이름 자동 변환을 끄고 콘텐츠 요청을 한국어로 표시한다', () => {
+  const persona = doc.personas.find((p) => p.id === 'lab-mn');
+  for (const extra of [{ post: { koreanNamePost: true } }, { post: { title: '한국 이름 찾기' } },
+    { post: { text: 'Төрсөн өдрөөрөө солонгос нэрээ олоорой', nameRequestPost: true } },
+    { videoDesc: '생일로 한국 이름' }, { postCaption: 'Солонгос нэрээ шалгаарай' }]) {
+    assert.equal(소통.이름틱톡답글({ persona, row: { text: 'Анужин', ...extra }, config: doc.defaults }), null);
+  }
+  const 카드 = 소통.카드글({ persona, profile: { handle: 'sample' }, row: { text: 'Бичлэг' }, decision: { category: 'content_request' } });
+  assert.match(카드, /콘텐츠 제작 요청/);
 });

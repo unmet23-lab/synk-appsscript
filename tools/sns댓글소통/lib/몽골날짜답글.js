@@ -132,13 +132,13 @@ const 몽골날짜문구 = Object.freeze([
   (r) => `${r.month} сарын ${r.day} 🌿 Солонгосоор «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг шүү.`,
   (r) => `«${r.표기}» → «${r.한글읽기}» (${r.몽골발음}) ✨ Солонгосоор энэ огноог яг ингэж дууддаг юм.`,
   (r) => `Солонгосоор «${r.표기}» гэж бичнэ, дуудлага нь «${r.한글읽기}» (${r.몽골발음}) 😊`,
-  (r) => `Гоё огноо байна шүү 🌸 Хангылаар «${r.표기}» буюу «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг.`,
+  (r) => `Гоё өдөр байна шүү 🌸 Солонгосоор «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг.`,
   (r) => `«${r.month} сарын ${r.day}» солонгосоор «${r.표기}» буюу «${r.한글읽기}» (${r.몽골발음}) гэж хэлдэг ✍️`,
   (r) => `«${r.표기}» буюу «${r.한글읽기}» (${r.몽골발음}) 💛 Чангаар нэг давтаад хэлж үзээрэй.`,
   (r) => `Энэ огноог солонгосоор «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг юм шүү ✨`,
   (r) => `«${r.표기}» → «${r.한글읽기}» (${r.몽골발음}) 🌼 Солонгос найздаа огноо хэлэхдээ ингэж хэлээрэй.`,
   (r) => `Хангылаар «${r.표기}» гэж бичдэг, уншихдаа «${r.한글읽기}» (${r.몽골발음}) гэнэ 😊`,
-  (r) => `${r.month} сарын ${r.day} юм байна! Солонгосоор «${r.표기}», уншлага нь «${r.한글읽기}» (${r.몽골발음}) 🌿`,
+  (r) => `${r.month} сарын ${r.day} юм байна! Солонгосоор «${r.표기}», дуудлага нь «${r.한글읽기}» (${r.몽골발음}) 🌿`,
   (r) => `«${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж дуудна ✍️ Хадгалаад нэг дагаж уншаарай.`,
   (r) => `Солонгос хэлээр «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж дууддаг шүү 🌸`,
 ]);
@@ -220,8 +220,44 @@ function 몽골날짜답글만들기({ persona, row, recentReplies = [], dmKeywo
   };
 }
 
+// 생일 이름표에서 댓글에 해당하는 두 칸만 사용한다. 표에 없는 이름이나 발음은 추측하지 않는다.
+function 생일표이름(table, { month, day }) {
+  const 칸찾기 = (부분, 키) => 부분 && typeof 부분 === 'object' && !Array.isArray(부분) && Object.hasOwn(부분, 키) ? 부분[키] : null;
+  const 성 = 칸찾기(table?.months, month);
+  const 이름 = 칸찾기(table?.days, day) ?? 칸찾기(table?.lastDigits, day % 10);
+  const 유효칸 = (칸) => typeof 칸?.ko === 'string' && /^[가-힣]{1,2}$/.test(칸.ko)
+    && (칸.mn === undefined || (typeof 칸.mn === 'string' && /^[а-яёөү]{1,16}$/iu.test(칸.mn)));
+  return 유효칸(성) && 유효칸(이름) ? { 성, 이름 } : null;
+}
+
+function 생일한국이름답글만들기({ persona, row, table = row?.post?.birthdayKoreanNameTable, 표들 = [], recentReplies = [], dmKeywords = [], config = {} } = {}) {
+  if (persona?.id !== 'lab-mn' || 검증.languageKey(persona.language) !== 'mn') return null;
+  const parsed = 단독날짜댓글파싱(row?.text, { 날짜게시물: true });
+  if (!parsed) return null;
+  // 현재 행을 먼저 보고, 유효한 두 칸이 없으면 같은 게시물의 다른 표를 찾는다. 표끼리 섞지 않는다.
+  let 결과 = 생일표이름(table, parsed);
+  for (const 후보 of 표들) {
+    if (결과) break;
+    if (후보 !== table) 결과 = 생일표이름(후보, parsed);
+  }
+  if (!결과) return null;
+  const { 성, 이름 } = 결과;
+  const ko = 성.ko + 이름.ko;
+  const 발음 = 성.mn && 이름.mn ? ' (' + 성.mn + ' ' + 이름.mn + ')' : '';
+  const replyText = `Хүснэгтээр бол чиний солонгос нэр «${ko}»${발음} байна 🌸`;
+  const q = 검증.checkReplyQuality(replyText, {
+    persona, comment: { text: row.text, author: row.author || '' }, replyLanguage: 'mn', recentReplies, dmKeywords, config,
+  });
+  if (!q.ok) return null;
+  return {
+    action: 'reply', reason: 'korean_birthday_name_auto', source: 'korean_birthday_name_auto',
+    model: 'deterministic:korean_birthday_name_auto', replyText, replyLanguage: 'mn', detectedLanguage: parsed.lang,
+    commentKo: '생일로 찾은 한국 이름 ' + ko, reasonKo: '게시물의 생일표에 따른 이름 안내', confidence: 1,
+  };
+}
+
 module.exports = {
   달최대일, 유효월일, 앞뒤안전이모지걷기, 단독날짜댓글파싱, 날짜게시물거절메타인가,
   월한글, 월몽골발음, 일한글, 일몽골발음, 한국어날짜읽기,
-  몽골날짜문구, 몽골날짜지문목록, 몽골날짜답글만들기,
+  몽골날짜문구, 몽골날짜지문목록, 몽골날짜답글만들기, 생일한국이름답글만들기,
 };

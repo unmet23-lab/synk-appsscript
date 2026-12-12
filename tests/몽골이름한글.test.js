@@ -940,3 +940,61 @@ test('F1 — CLI 「변환 <이름>」은 이름 게시물 모드가 기본이�
   assert.equal(JSON.parse(있게.stdout).답글수, 1);
   assert.deepEqual(JSON.parse(fs.readFileSync(장부(2), 'utf8')).후보.map((x) => x.한글), ['홍고르줄']);
 });
+
+test('비이름, 동사 활용, 자판 난타와 약어를 거르고 명시적 쓰기 요청과 사전 이름은 보존한다', () => {
+  const 거절 = [
+    'Тиймээ', 'өвс', 'Бичлэг оруулаад өгөөч гуйж байна 😢', 'Яаж', 'App', 'Taiwan', 'Hvselt', 'Asfbbchcfhdfe', 'Чекист', 'Batman', 'ECY',
+    'тиймэ', 'яаж', 'яагаад', 'хаана', 'хүмүүс', 'хүн', 'үгүй', 'өдөр', 'хүсэлт', 'ойлголоо', 'мэдэхгүй', 'хоол', 'цаг',
+    'оруулаад', 'сурмаар', 'бичээч', 'явмаар', 'хэлээрэй', 'Undrahkstesteg', 'USA', 'ABC', 'Huselt', 'Khuselt', 'Tiimee', 'yaaj',
+    'Japan', 'China', 'Russia', 'America', 'Mongol', 'Superman', 'Spiderman', 'Ironman', 'hezee', 'haana', 'ovs', 'Chekist',
+  ];
+  for (const 이름게시물 of [false, true]) {
+    const opts = { 이름게시물 };
+    for (const 글 of 거절) assert.equal(이름.변환하기(글, opts).허용, false, 글);
+    for (const 글 of ['Анужин бичиж өгөөч', 'Миний нэр Анужин, солонгосоор бичээд өгөөч', 'Анужин бичээд өгөөч']) {
+      assert.equal(이름.변환하기(글, opts).한글, '아누진', 글);
+    }
+    for (const k of Object.keys(이름.정본사전)) assert.equal(이름.변환하기(k, opts).허용, true, k);
+  }
+  for (const 글 of ['Enkhchimeg', 'Munkhbold', 'Anxchimeg', 'Anhnym']) assert.ok(이름.변환하기(글, { 이름게시물: true }).허용, 글);
+});
+
+test('이름 게시물에서 x와 자음 사이 y를 읽고 기존 모음 뒤 y는 유지한다', () => {
+  const 기대 = {
+    Xulan: '훌란', Xvslen: '후슬렌', Anxchimeg: '앙흐치메그', monxsvld: '몽흐술드', Munxsoyl: '뭉흐소일', Monxsaruul: '몽흐사룰',
+    Mygmar: '먀그마르', Mygmartsetseg: '먀그마르체체그', Mygmarsuren: '먀그마르수렌', Bymba: '뱜바', Bymbadorj: '뱜바도르지',
+    Bymbasvren: '뱜바수렌', Anhnym: '앙흐냠', Baljinnym: '발진냠', Nymsvren: '냠수렌', Purewnym: '푸레브냠',
+  };
+  for (const [글, 한글] of Object.entries(기대)) assert.equal(이름.변환하기(글, { 이름게시물: true }).한글, 한글, 글);
+  for (const [글, 키릴] of Object.entries({ Ym: 'ям', Bayar: 'баяр', Oyuna: 'оюна', Baysgalan: 'байсгалан', Soyol: 'соёл' })) {
+    assert.equal(이름.라틴을키릴로(글), 키릴, 글);
+  }
+});
+
+test('정본을 우선하고 알려진 합성 이름의 경계와 дарь, лх 표기를 지킨다', () => {
+  const 기대 = {
+    'Aminerdene Аминэрдэнэ': '아민에르데네', 'Ariunerdene Ариунэрдэнэ': '아리운에르데네', 'Oyunerdene Оюунэрдэнэ': '오윤에르데네',
+    'Enkhujin Энхүжин': '엥흐우진', 'Monkhujin Munkhujin Мөнхүжин': '뭉흐우진', 'Bat-Erdene Baterdene': '바트에르데네',
+    'Анужин': '아누진', 'Намуундарь': '나문다리', 'Ариундарь': '아리운다리', 'Оюундарь': '오윤다리', 'Энхдарь': '엥흐다리', 'Анударь': '아누다리',
+    'Бүжинлхам': '부진르함', 'Янжинлхам': '얀진르함', 'Гүнжилхам': '군지르함', 'Мичидлхам': '미치드르함', 'Лхагва': '르하그바',
+  };
+  for (const [표기, 한글] of Object.entries(기대)) {
+    for (const 글 of 표기.split(' ')) assert.equal(이름.변환하기(글, { 이름게시물: true }).한글, 한글, 글);
+  }
+  assert.equal(이름.변환하기('Анужин').출처, '사전');
+  assert.equal(이름.변환하기('Оюун-Эрдэнэ').사유, '유명인 · 정치인');
+  assert.equal(이름.규칙변환('Бүжинлхам').join(''), '부진르함');
+  assert.equal(이름.규칙변환('Анударь').join(''), '아누다리');
+});
+
+test('한국 이름 조합만 제외하고 성처럼 시작하는 몽골 인명은 허용한다', () => {
+  for (const 이름게시물 of [false, true]) {
+    for (const 글 of ['Чойжиан', 'ЧойЖиан', 'Паксөюүн', 'Чойсуа', 'Исүа', 'Июна', 'Хансүа', 'Ижуй', 'Кимжихо', 'Hayeoni', 'Чой Южин',
+      'hayeon', 'kimjiho', 'choijian', 'parkseoyoon', 'parkseoyun', 'choisua', 'leeyuna', 'hansua', 'hanminjae', 'Кимжихо бичиж өгөөч']) {
+      assert.deepEqual(이름.변환하기(글, { 이름게시물 }), { 허용: false, 사유: '한국 이름(몽골 이름 변환 제외)' }, 글);
+    }
+    for (const 글 of ['Чойжил', 'Чойням', 'Чойжамц', 'Хангай', 'Ханхүү', 'Идэр', 'Ирмүүн', 'Ивээл', 'Солонго', 'Сондор']) {
+      assert.equal(이름.변환하기(글, { 이름게시물 }).허용, true, 글);
+    }
+  }
+});

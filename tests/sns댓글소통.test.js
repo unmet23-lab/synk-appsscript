@@ -5200,11 +5200,14 @@ test('12-11 몽골날짜답글: 12종 문구는 비날짜 품질 탈락 0 · 표
     }
   }
   for (const parts of 날짜답글.몽골날짜지문목록) assert.ok(parts.length > 0);
-  // 최근 답글 지문 회피: 같은 시작점에서 11개 문구를 차례로 쌓아도 매번 새 템플릿을 고른다
+  // 같은 날짜를 반복하면 0번과 3, 6번의 표기·발음까지 같아서 최근 10건 유사도 검사에 걸린다.
+  // 이때는 유사한 답글을 강행하지 않고, 다른 날짜에서는 남은 지문을 이어서 사용한다.
   const 최근 = [];
   const 고른 = new Set();
   for (let i = 0; i < 12; i += 1) {
-    const r = 날짜답글.몽골날짜답글만들기({ persona: p, row: { text: '9/25', author: `v${i}` }, recentReplies: 최근, config: cfg, keyHash: '00000000', 날짜게시물: true });
+    const 시도 = (text) => 날짜답글.몽골날짜답글만들기({ persona: p, row: { text, author: `v${i}` }, recentReplies: 최근, config: cfg, keyHash: '00000000', 날짜게시물: true });
+    if (i === 10) assert.equal(시도('9/25'), null);
+    const r = 시도(i < 10 ? '9/25' : i === 10 ? '6/6' : '3/15');
     assert.ok(r, `${i}번째`);
     const idx = 날짜답글.몽골날짜문구.findIndex((fn) => fn(r.dateInfo) === r.replyText);
     assert.ok(!고른.has(idx), `${i}번째가 최근 문구(${idx})를 다시 골랐다`);
@@ -5616,4 +5619,166 @@ test('12-11 GA4: 번역 · 위험 확인 요청의 system과 페르소나 프롬
   const 글 = JSON.stringify(프롬프트);
   assert.ok(글.includes('АНУ дарь') && 글.includes('Amingoo-Амингоо'));
   assert.ok(!글.includes('6сарын6'), '날짜 LLM 프롬프트 줄은 없다(무LLM 모듈 전담)');
+});
+
+test('이름 8종과 날짜 2종의 확정 문구, 고유 지문과 과거 안내 인식을 확인한다', () => {
+  const 공용 = require('../tools/sns댓글소통/lib/몽골이름답글.js');
+  const 샘플 = { 이름: 'Анужин', 한글: '아누진' };
+  const 문구 = {
+    0: 'Анужин → 아누진 ✨ Нэрээ үлдээсэнд баярлалаа!',
+    4: 'Анужин → 아누진 ✍️ Хадгалж аваад өөрөө бичээд үзээрэй.',
+    6: 'Анужин → 아누진 ✨ Гараараа нэг бичээд үзээрэй, амархан шүү!',
+    13: 'Анужин → 아누진 📝 Сайхан нэр байна, баярлалаа!',
+    16: 'Нэр чинь хангылаар их цэвэрхэн харагддаг юм байна, Анужин → 아누진 ✨',
+    23: 'Анужин → 아누진 😊 Чангаар нэг уншаад үзээрэй, монгол дуудлагатай нь их төстэй сонсогдоно.',
+    24: 'Нэрээ бичсэнд баярлалаа! Анужин → 아누진 🌿 Дэвтэртээ нэг бичээд үзээрэй.',
+    28: 'Ийм гоё нэр болохоор бичиж үзэхэд ч сайхан байна шүү, Анужин → 아누진 💛',
+  };
+  for (const [i, text] of Object.entries(문구)) assert.equal(공용.몽골이름문구[i](샘플), text);
+  const 지문 = 공용.몽골이름지문목록;
+  assert.equal(지문.length, 30);
+  assert.ok(지문.every((parts) => parts.length && parts.every(Boolean)));
+  assert.equal(new Set(지문.map((parts) => JSON.stringify(parts))).size, 30);
+  const 과거 = [
+    'Анужин → 아누진 ✨ Нэрсийн жагсаалтдаа тэмдэглээд авлаа!',
+    'Анужин → 아누진 ✍️ Хадгалаад аваад өөрөө бичээд үзээрэй.',
+    'Анужин → 아누진 ✨ Дараа гар бичмэлээр хийх санаанд орууллаа!',
+    'Анужин → 아누진 📝 Нэрээ үлдээсэнд баярлалаа, тэмдэглэлдээ авлаа.',
+    'Нэр чинь хангылаар их цэвэрхэн буудаг юм байна, Анужин → 아누진 ✨',
+    'Анужин → 아누진 😊 Чангаар нэг дуудаж үзээрэй, өөрийнх чинь нэртэй яг ойрхон сонсогдоно.',
+    'Нэрээ бичсэнд баярлалаа! Анужин → 아누진 🌿 Гар бичмэлийн санаандаа нэмлээ.',
+    'Ийм гоё нэрийг бичиж үзэх гоё шүү, Анужин → 아누진 💛',
+  ];
+  assert.equal(공용.과거몽골이름지문목록.length, 과거.length);
+  for (const text of 과거) {
+    assert.ok(공용.과거몽골이름지문목록.some((p) => 공용.지문일치(검증.normalize(text), p)), text);
+    const rows = [text, 문구[4]].map((t) => 날짜행(t, { isAccountReply: true }));
+    assert.ok(실행.이름게시물인가(날짜행('Анужин'), rows), text);
+  }
+  const d = 날짜답글.한국어날짜읽기(6, 6);
+  assert.equal(날짜답글.몽골날짜문구[3](d), 'Гоё өдөр байна шүү 🌸 Солонгосоор «6월 6일» гэж бичээд «유월 육일» (юуол югиль) гэж уншдаг.');
+  assert.equal(날짜답글.몽골날짜문구[9](d), '6 сарын 6 юм байна! Солонгосоор «6월 6일», дуудлага нь «유월 육일» (юуол югиль) 🌿');
+});
+
+test('한국 이름 게시물은 명시 거절, 명시 지정, 캡션과 서로 다른 작성자의 결과 순으로 판별한다', () => {
+  const row = 날짜행('Анужин');
+  const 형제 = (meta) => 날짜행('본문', { post: { ...row.post, ...meta } });
+  const 판별 = (rows) => 실행.한국이름게시물인가(row, rows, new Map());
+  for (const text of ['Төрсөн өдрөөрөө өөрийн солонгос нэр', 'Солонгос нэрээ олоорой', 'Солонгос нэр олно уу',
+    'солонгос нэрээ шалгаарай', 'солонгос нэрээ мэдээрэй', '생일로 한국 이름', '한국 이름 찾기']) {
+    assert.ok(실행.한국이름게시물인가(형제({ title: text })), text);
+    assert.ok(판별([형제({ text })]), text);
+    assert.equal(실행.이름답글시도({ persona: P('lab-mn'), row, rows: [형제({ text })], 이름게시물: true }), null);
+  }
+  const 켬 = 형제({ koreanNamePost: true }), 끔 = 형제({ koreanNamePost: false });
+  assert.ok(판별([켬]));
+  assert.equal(판별([켬, 끔, 형제({ text: '한국 이름 찾기' })]), false);
+  assert.equal(실행.한국이름게시물인가(켬, [끔]), false);
+  const cache = new Map();
+  const rows = [켬, row, 끔];
+  for (const r of rows) assert.equal(실행.한국이름게시물인가(r, rows, cache), false);
+  assert.ok(실행.한국이름게시물인가(row, [켬], cache));
+  assert.equal(실행.한국이름게시물인가(끔, [켬]), false);
+  const a = 날짜행('이유나', { authorExternalId: 'A' });
+  for (const text of ['김지안', '최유진', 'Чой Южин', 'Чойжиан', 'Паксөюүн', 'Хансүа', 'ParkSeoyun']) {
+    const b = 날짜행(text, { authorExternalId: 'B' });
+    assert.ok(판별([a, b]), text);
+    for (const 변경 of [{ id: a.id }, { authorExternalId: 'A' }, { parentExternalId: 'p' }, { isOwnComment: true },
+      { isAccountReply: true }, { post: { id: 'elsewhere' } }]) assert.equal(판별([a, { ...b, ...변경 }]), false, text);
+  }
+  assert.ok(판별([날짜행('김지안'), 날짜행('최유진')]));
+  assert.equal(판별([날짜행('Чой Южин'), 날짜행('чойюжин')]), false);
+  assert.equal(판별([a, 날짜행('이 유나')]), false);
+  assert.equal(판별([날짜행('Чойжил'), 날짜행('Хангай')]), false);
+  assert.equal(실행.한국이름게시물인가({ post: {} }, [켬, a, 날짜행('최유진')]), false);
+  assert.equal(실행.이름답글시도({ persona: P('lab-mn'), row, rows: [a, 날짜행('김지안')] }), null);
+});
+
+test('한국 이름 찾기에서는 날짜 읽기를 막고 검증된 생일표의 날짜 또는 끝자리로만 이름을 답한다', () => {
+  const persona = P('lab-mn');
+  const 표 = { months: { 6: { ko: '김', mn: 'Ким' } }, lastDigits: { 6: { ko: '지안', mn: 'Жиан' } } };
+  const 행 = (text, meta) => 날짜행(text, { post: { id: 'fb-reel', ...meta } });
+  const opts = { persona, config: doc.defaults, 날짜게시물: true };
+  const 시도 = (row, rows = [], extra = {}) => 실행.몽골날짜답글시도({ ...opts, row, rows, ...extra });
+  const 형제 = 행('이유나', { koreanNamePost: true, birthdayKoreanNameTable: 표 });
+  for (const text of ['6/16', '0616', '6 сарын 16', '6월 16일']) {
+    const row = 행(text, { dateRequestPost: true });
+    assert.equal(시도(row, [행('글', { title: '생일로 한국 이름' })]), null);
+    assert.equal(시도(row, [날짜행('최유진'), 날짜행('김지안')]), null);
+    const r = 시도(row, [형제], { 날짜게시물: false });
+    assert.equal(r?.source, 'korean_birthday_name_auto');
+    assert.match(r.replyText, /김지안.*Ким Жиан/);
+    assert.ok(검증.checkReplyQuality(r.replyText, { persona, comment: row, replyLanguage: 'mn', config: doc.defaults }).ok);
+    assert.equal(검증.unverifiedPromise(r.replyText, [], { language: 'mn' }), null);
+    assert.equal(시도(row, [형제], { recentReplies: [r.replyText] }), null);
+  }
+  const 불완전 = 행('6/16', { koreanNamePost: true, birthdayKoreanNameTable: { months: 표.months } });
+  assert.match(시도(불완전, [형제]).replyText, /김지안/);
+  assert.equal(시도(불완전, [행('글', { birthdayKoreanNameTable: { lastDigits: 표.lastDigits } })]), null);
+  const 날짜표 = { months: 표.months, days: { 16: { ko: '유진' } } };
+  const 직접 = (text, table) => 시도(행(text, { koreanNamePost: true, birthdayKoreanNameTable: table }));
+  assert.match(직접('6/16', 날짜표).replyText, /김유진/);
+  for (const table of [null, {}, [], { months: 표.months }, { ...표, lastDigits: Array(10).fill({ ko: '지안' }) }, { ...표, lastDigits: { 6: { ko: 'hello' } } },
+    { ...표, days: { 16: { ko: '유진', mn: '!!' } } }]) assert.equal(직접('6/16', table), null);
+  for (const text of ['6/31', '6/15', '7/16', '6/16 хүсэлт']) assert.equal(직접(text, 표), null);
+  assert.equal(시도(행('6/16', { koreanNamePost: true }), [{ ...형제, post: { ...형제.post, id: 'other' } }]), null);
+});
+
+test('발행 스냅샷과 요약에서 한국 이름 표시와 객체인 표만 전달하고 실제 답글에 적용한다', async (t) => {
+  const 표 = { months: { 3: { ko: '박' } }, lastDigits: { 0: { ko: '유나' } } };
+  const meta = { koreanNamePost: true, birthdayKoreanNameTable: 표 };
+  const 서버 = 목서버({ rows: [몽골댓글행(1, '3/20', { postId: 'p-birth' })], channels: [몽골채널] });
+  const client = 서버.client(), ws = await client.getWorkspace();
+  const 작업본 = (handoff, contentSummary) => ({
+    ...ws, posts: [{ id: 'p-birth', ...meta }],
+    jobs: [{ postId: 'p-birth', channelId: 'ch-mn', status: 'published', handoff, contentSummary }],
+  });
+  for (const [handoff, summary, expected] of [[meta, {}, true], [{}, meta, true], [{ koreanNamePost: false }, meta, false],
+    [{ koreanNamePost: 'true', birthdayKoreanNameTable: [] }, {}, undefined], [{}, { birthdayKoreanNameTable: 'bad' }, undefined]]) {
+    const [r] = 워크.normalizeRows(작업본(handoff, summary));
+    assert.equal(r.post.koreanNamePost, expected);
+    assert.deepEqual(r.post.birthdayKoreanNameTable, expected === undefined ? undefined : 표);
+  }
+  client.getWorkspace = async () => 작업본(meta, {});
+  const d = 임시(t), call = 모의클로드(() => ({ decision: 'skip' }));
+  const { code, report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+    stateDir: d, client, notifyImpl: async () => ({ ok: true }), callClaudeImpl: call,
+    now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { replyDelayMs: 0 },
+    nameExportDir: path.join(d, 'name-queue'), env: { NODE_TEST_CONTEXT: 'child-v8' },
+  });
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.equal(서버.보낸수(), 1);
+  assert.equal(call.calls.length, 0);
+  assert.equal(report.counts.date_auto_replied, 1);
+});
+
+test('콘텐츠 요청 규칙과 분류, 선택적 nameHint를 실제 생성 프롬프트에 반영한다', async () => {
+  const persona = P('lab-mn');
+  const { system, data } = 페르소나.buildPromptPayload({ persona, comment: { text: '안녕' } });
+  assert.equal(Object.hasOwn(data, 'nameHint'), false);
+  for (const 문구 of ['하지 않았거나 할 수 없는 일', 'content_request(영상·콘텐츠 제작 요청)', 'content_error(내용·글자 오류 지적)',
+    'Бүжинлхам → 부진르함', '틀렸다고 고쳐 주지 말고', '@멘션으로 친구를 태그', 'decision을 skip']) assert.ok(system.includes(문구), 문구);
+  assert.match(페르소나.OUTPUT_SCHEMA.escalationCategory, /content_error \| content_request \| needs_video_visual/);
+  const 생성힌트 = async (text, extra = {}) => {
+    const call = 모의클로드(({ 용도 }) => 용도 === 'sns-comment-translate'
+      ? { commentKo: '이름을 써 주세요', detectedLanguage: 'mn', risk: [] }
+      : 답글('', { decision: 'escalate', escalationCategory: 'content_request', reasonKo: '제작 요청' }));
+    const r = await 생성.generateReply({ persona, comment: { text }, callClaudeImpl: call, allowedLanguages: doc.autoAllowedLanguages,
+      config: doc.defaults, skipSystem1Triage: true, ...extra });
+    assert.equal(r.action, 'escalate', JSON.stringify(r));
+    assert.equal(r.category, 'content_request');
+    assert.match(실행.카드글({ persona, row: 날짜행(text), decision: r }), /콘텐츠 제작 요청/);
+    return call.calls.find((x) => x.용도 === 'sns-comment-reply').data.nameHint;
+  };
+  assert.deepEqual(await 생성힌트('Анужин'), { original: 'Анужин', name: 'Анужин', hangul: '아누진', candidates: ['아누진'] });
+  assert.equal((await 생성힌트('Mygmar', { isNamePost: true })).hangul, '먀그마르');
+  assert.equal(await 생성힌트('Mygmar'), undefined);
+  assert.deepEqual((await 생성힌트('Бүжинлхам яаж бичих вэ?')).hints.map((h) => h.hangul), ['부진르함']);
+  assert.deepEqual((await 생성힌트('Dulguun goy bna')).hints.map((h) => h.name), ['Дөлгөөн']);
+  assert.deepEqual((await 생성힌트('Янжинлхам Ариундарь Анужин')).hints.map((h) => h.hangul), ['얀진르함', '아리운다리']);
+  assert.deepEqual(await 생성힌트('Бүжинлхам 부진람'), { viewerWroteHangul: true });
+  assert.deepEqual(await 생성힌트('Чойжиан'), { viewerWroteHangul: false });
+  assert.equal(await 생성힌트('Анужин', { persona: P('lab-us') }), undefined);
+  const custom = { hangul: '노민' };
+  assert.deepEqual(await 생성힌트('Анужин', { nameHint: custom }), custom);
 });
