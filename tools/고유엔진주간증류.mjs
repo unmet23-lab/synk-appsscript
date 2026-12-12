@@ -27,7 +27,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadSupabaseConfig, recordToRpcCalls } from './원장드레인.mjs';
+import { loadSupabaseConfig, parseSpoolForReport, recordToRpcCalls } from './원장드레인.mjs';
+import { assertNoSymlinkChain as checkChain, formatKstDate, readJsonSafeSync, writeJsonAtomicSync } from './lib/cortex-common.mjs';
 import { ENGINES, MIN_EFFECTIVE_SAMPLES, BUNDLE_PREFIX, isOwnBundle, isBundleExpired } from './고유엔진증류팩.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -100,7 +101,7 @@ export function parseArgs(argv) {
 }
 
 /** 서울 날짜(YYYY-MM-DD) */
-export const seoulDate = (nowMs) => new Date(nowMs + 9 * 3600_000).toISOString().slice(0, 10);
+export const seoulDate = formatKstDate;
 
 /** 시그니처 · 사업부 → 엔진 */
 export function engineOf(signature, businessUnit) {
@@ -194,11 +195,9 @@ export function scanSpool(spoolDir) {
         text = fs.readFileSync(file, 'utf8');
       } catch { out.skippedEntries++; continue; }
       out.segments[bucket]++;
-      const lines = text.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
-      if (lines[0]?.startsWith('{"_spoolHold":')) lines.shift();
-      for (const line of lines) {
-        let record;
-        try { record = JSON.parse(line); } catch { out.unreadableLines++; continue; }
+      const { items, corrupt } = parseSpoolForReport(text);
+      out.unreadableLines += corrupt.length;
+      for (const record of items) {
         out.records[bucket]++;
         const c = classifyRecord(record);
         bump(out.byKind, c.kind);
@@ -324,7 +323,7 @@ export function purgeStep({ bundleDir, dryRun, env, homeDir, nowMs, run = runNod
       try {
         const f = path.join(dir, n);
         if (!fs.lstatSync(f).isFile()) continue;
-        const b = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const b = readJsonSafeSync(f);
         if (isOwnBundle(b) && isBundleExpired(b, nowMs)) wouldRemove++;
       } catch { /* 번들인지 모르는 파일은 세지 않는다 */ }
     }
@@ -342,19 +341,13 @@ export function purgeStep({ bundleDir, dryRun, env, homeDir, nowMs, run = runNod
 
 const rejected = (code) => Object.assign(new Error(code), { code });
 
-/**
- * 대상 경로 자신과 루트까지의 모든 조상을 lstat으로 걸어, 심볼릭 링크 · 정션이 하나라도 있으면 던진다.
- * 없는 말단(예: link/reports의 reports)은 건너뛰고 존재하는 가장 가까운 조상부터 루트까지 본다 — mkdirSync 전에 부른다.
- */
+/** mkdir 전에도 루트부터 존재하는 조상과 대상까지 정션을 확인한다. */
 export function assertNoSymlinkChain(targetPath) {
-  let cur = path.resolve(targetPath);
-  for (;;) {
-    let st;
-    try { st = fs.lstatSync(cur, { throwIfNoEntry: false }); } catch (e) { throw rejected(`OUTPUT_UNREADABLE_${errorCode(e)}`); }
-    if (st?.isSymbolicLink()) throw rejected('OUTPUT_SYMLINK_REJECTED');
-    const parent = path.dirname(cur);
-    if (parent === cur) return;
-    cur = parent;
+  const abs = path.resolve(targetPath);
+  try {
+    checkChain(path.parse(abs).root, abs);
+  } catch (e) {
+    throw rejected(e.code === 'SYMLINK_REJECTED' ? 'OUTPUT_SYMLINK_REJECTED' : `OUTPUT_UNREADABLE_${errorCode(e)}`);
   }
 }
 
@@ -386,12 +379,12 @@ export function writeJsonAtomic(dir, name, value) {
   const abs = safeOutputDir(dir);
   const file = path.join(abs, name);
   preflightOutput(abs, [name]);
-  const tmp = path.join(abs, `.${name}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
-  const fd = fs.openSync(tmp, 'wx', 0o600);
   try {
-    try { fs.writeFileSync(fd, `${JSON.stringify(value, null, 2)}\n`, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    fs.renameSync(tmp, file);
-  } finally { fs.rmSync(tmp, { force: true }); }
+    writeJsonAtomicSync(file, value, { rootDir: abs });
+  } catch (e) {
+    if (e.code === 'SYMLINK_REJECTED') throw rejected('OUTPUT_SYMLINK_REJECTED');
+    throw e;
+  }
   return file;
 }
 

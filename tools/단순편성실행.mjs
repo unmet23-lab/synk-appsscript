@@ -24,6 +24,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { createSha256, formatKstDate, KST_OFFSET_MS, readJsonSafeSync, writeFileAtomicSync } from './lib/cortex-common.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -32,8 +33,8 @@ const CODE_ROOT = path.resolve(HERE, '..');
 export const JOBS = Object.freeze(['contest-stall-watch', 'synk-beginner-collect', 'synk-monday-trend-scan-2', 'synk-daily-publish', 'synk-daily-threads', 'origin-autonomy', 'ledger-drain']);
 const ALIAS = Object.freeze({ 'synk-contest-stall-watch': 'contest-stall-watch' });
 
-export const kstDate = (ms = Date.now()) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 10);
-export const kstHour = (ms = Date.now()) => Number(new Date(ms).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(11, 13));
+export const kstDate = (ms = Date.now()) => formatKstDate(new Date(ms).getTime());
+export const kstHour = (ms = Date.now()) => new Date(new Date(ms).getTime() + KST_OFFSET_MS).getUTCHours();
 
 export function normalizeJob(id) {
   const j = ALIAS[id] || id;
@@ -45,7 +46,7 @@ function defaultRepo() {
 }
 
 const exists = (p) => { try { return fs.statSync(p).isFile() && fs.statSync(p).size > 0; } catch { return false; } };
-const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return undefined; } };
+const readJson = (p) => { try { return readJsonSafeSync(p); } catch { return undefined; } };
 
 export function paths(repo, date) {
   const scan = path.join(repo, '.tmp', '수요스캔', date);
@@ -145,8 +146,7 @@ function markTarget({ repo, job, o, nowMs, date, round }) {
 }
 function writeAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+  writeFileAtomicSync(file, text, { mode: 0o666 });
 }
 
 /** 회차 원천 파일 — 완료 표시가 묶이는 인계(초보 수집: 릴스 · 카본 · 도구 인기, 수요 스캔: 기획인계). */
@@ -159,7 +159,7 @@ function sourceFilesOf(job, repo, date, round) {
 
 /** 회차 인계 해시 — 원천 파일 이름과 내용(없으면 「없음」)의 SHA-256. */
 export function sourceHash(job, repo, date, round) {
-  const h = crypto.createHash('sha256');
+  const h = createSha256();
   for (const f of sourceFilesOf(job, repo, date, round)) {
     h.update(path.basename(f)).update('\0');
     try { h.update(fs.readFileSync(f)); } catch { h.update('<없음>'); }
@@ -273,7 +273,8 @@ export const BASE_ENV_KEYS = Object.freeze(['PATH', 'PATHEXT', 'SystemRoot', 'SY
 export const JOB_ENV_KEYS = Object.freeze({
   'origin-autonomy': Object.freeze(['SYNK_ORIGIN_AUTONOMY_V3', 'SYNK_AGENT_LOOP_V1', 'SYNK_ORIGIN_LEDGER_PATH', 'SYNK_ORIGIN_AUTONOMY_LEDGER']),
   'ledger-drain': Object.freeze(['SYNK_TIER4_TRACE_V1', 'SYNK_AGENT_LOOP_V1', 'SYNK_LEARNING_SPOOL_DIR', 'SYNK_LEARNING_LOCAL_SALT']),
-  'ledger-drain-live': Object.freeze(['SYNK_TIER4_TRACE_V1', 'SYNK_AGENT_LOOP_V1', 'SYNK_LEARNING_SPOOL_DIR', 'SYNK_LEARNING_LOCAL_SALT', 'SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']),
+  'ledger-drain-live': Object.freeze(['SYNK_TIER4_TRACE_V1', 'SYNK_AGENT_LOOP_V1', 'SYNK_LEARNING_SPOOL_DIR', 'SYNK_LEARNING_LOCAL_SALT',
+    'SYNK_SUPABASE_ALLOWED_REFS', 'SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']),
 });
 
 /** 원천 env에서 기본 키와 허용 키만 골라 새 객체로 만든다(값이 문자열인 것만). */

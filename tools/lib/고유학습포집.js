@@ -10,6 +10,7 @@
  * 시험(node --test 또는 *.test.mjs 직접 실행) 안에서는 spoolDir을 직접 주거나 SYNK_SPOOL_IN_TEST=1과 SYNK_LEARNING_SPOOL_DIR을 함께 줄 때만 쓴다.
  */
 const { createHash } = require('node:crypto');
+const { sha256Hex } = require('./cortex-common.cjs');
 
 const SCHEMA = 'synk-learning-capture/v1';
 // 고정 이름공간(UUID v5 방식) — 바꾸면 이미 보낸 기록과 멱등 키가 어긋난다
@@ -39,7 +40,7 @@ function signatureSlug(text) {
     if (Object.hasOwn(낱말, raw)) return 낱말[raw];
     const ascii = raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
     if (ascii && ascii === raw.toLowerCase()) return ascii;
-    return `${ascii ? `${ascii}_` : ''}x${createHash('sha256').update(raw).digest('hex').slice(0, 8)}`;
+    return `${ascii ? `${ascii}_` : ''}x${sha256Hex(raw).slice(0, 8)}`;
   }).filter(Boolean);
   let slug = parts.join('.') || 'task.other';
   if (!/^[a-z]/.test(slug)) slug = `t.${slug}`;

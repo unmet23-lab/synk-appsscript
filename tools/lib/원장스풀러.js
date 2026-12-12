@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
+const { timingSafeEqual } = require('node:crypto');
+const { createDeadline, sha256Digest, sha256Hex, stripUtf8Bom, writeFileAtomicSync } = require('./cortex-common.cjs');
 
 const DEFAULT_SPOOL_DIR = path.join(os.homedir(), 'SYNK_보안', '원장스풀');
 const MAX_LINE_BYTES = 262_144;
@@ -24,7 +25,6 @@ const DISPOSITION_CODE = new RegExp(`\\b(${[...PERMANENT_CODES, DEFERRED, QUARAN
 const switchOff = () => process.env.SYNK_AGENT_LOOP_V1 === 'off' || process.env.SYNK_TIER4_TRACE_V1 === 'off';
 const skipped = () => ({ ok: true, skipped: true, reason: 'switch_off' });
 const fail = code => Object.assign(new Error(code), { code });
-const sha256 = value => createHash('sha256').update(value).digest();
 
 // Expand the JSON wire spelling and round ties away from zero, matching PostgreSQL numeric.
 function numericText(value, places) {
@@ -65,10 +65,10 @@ function spoolField(record, snake) {
 function computeCanonicalPayloadSha256(record) {
   const normalized = JSON.parse(JSON.stringify(record));
   const payload = normalized?.rpcArgs ?? normalized?.payload ?? normalized;
-  if (payload === null || typeof payload !== 'object') return sha256(canonicalJson(normalized)).toString('hex');
+  if (payload === null || typeof payload !== 'object') return sha256Hex(canonicalJson(normalized));
   const get = field => spoolField(payload, field);
   const businessUnit = get('business_unit');
-  if (businessUnit === undefined) return sha256(canonicalJson(normalized)).toString('hex');
+  if (businessUnit === undefined) return sha256Hex(canonicalJson(normalized));
 
   const optionalNumber = (key, precision) => get(key) == null ? '' : numericText(get(key), precision);
   const requiredText = ['business_unit', 'engine_source', 'task_signature', 'execution_layer', 'model_provider_id'];
@@ -89,7 +89,7 @@ function computeCanonicalPayloadSha256(record) {
     optionalNumber('confidence', 6), optionalNumber('entropy', 6), numericText(get('risk_weight') ?? 0, 4),
     get('escalated_reason') ?? '', latency, numericText(get('cost_usd') ?? 0, 8),
   ];
-  return sha256(fields.join('|')).toString('hex');
+  return sha256Hex(fields.join('|'));
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -107,7 +107,7 @@ function createSpoolAuthProof({ gatewayKey, traceId, payloadSha256, synkUserId, 
   const domain = `spool_trace:${traceId.toLowerCase()}:${payloadSha256.toLowerCase()}`;
   const subjects = [synkUserId, authUserId, authSessionId].map(id => id.toLowerCase());
   const payloadBytes = Buffer.from(`:${[domain, ...subjects, ...timestamps].join(':')}`, 'utf8');
-  return sha256(Buffer.concat([gatewayKey, payloadBytes]));
+  return sha256Digest(Buffer.concat([gatewayKey, payloadBytes]));
 }
 
 function verifySpoolAuthProof(args, proof = args?.proof) {
@@ -183,18 +183,11 @@ function regularFile(file) {
 
 function atomicWrite(file, contents) {
   regularFile(file);
-  const temp = path.join(path.dirname(file), `.spool-tmp-${process.pid}-${randomUUID()}`);
-  const fd = fs.openSync(temp, 'wx', 0o600);
   try {
-    try {
-      fs.writeFileSync(fd, contents, 'utf8');
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(temp, file);
-  } finally {
-    if (lstat(temp)) fs.unlinkSync(temp);
+    writeFileAtomicSync(file, contents, { rootDir: path.parse(path.resolve(file)).root });
+  } catch (error) {
+    if (error.code === 'SYMLINK_REJECTED') throw fail('SPOOL_SYMLINK_REJECTED');
+    throw error;
   }
 }
 
@@ -245,13 +238,13 @@ function acquireLock(root, name) {
 
 function withStorageLock(root, operation) {
   safeDirectory(root);
-  const deadline = performance.now() + LOCK_WAIT_MS;
+  const deadline = createDeadline(LOCK_WAIT_MS);
   let release;
   while (!release) {
     try {
       release = acquireLock(root, '.storage.lock');
     } catch (error) {
-      const remaining = deadline - performance.now();
+      const remaining = deadline.remainingMs();
       if (error.code !== 'SPOOL_BUSY' || remaining <= 0) throw error;
       Atomics.wait(lockWait, 0, 0, Math.min(LOCK_RETRY_MS, remaining));
     }
@@ -292,7 +285,8 @@ function readSegment(segment) {
   const stat = regularFile(file);
   if (!stat) return null;
   if (stat.size > MAX_SPOOL_BYTES) throw fail('SPOOL_CORRUPT_SEGMENT');
-  const body = fs.readFileSync(file, 'utf8');
+  // 복구 인덱스와 원문 바이트가 묶여 있어 손상 줄을 건너뛰거나 재직렬화하지 않는다.
+  const body = stripUtf8Bom(fs.readFileSync(file, 'utf8'));
   const lines = body.trimEnd().split('\n');
   let hold = null;
   let move = null;

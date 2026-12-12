@@ -14,7 +14,8 @@
 // 끝 코드: 0 됨 · 2 쓰는 법 · 출력 자리(조상 포함)가 심볼릭 링크 · 1 그 밖의 오류(판 · 수집함 폴더를 못 읽거나 둘 다 없음 포함 — 호출자가 상태 조회로 물러난다).
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import { assertNoSymlinkChain, formatKstDate, kstWindowStartDate, parseJsonlLines,
+  readJsonSafeSync, sha256Hex, stripUtf8Bom, writeFileAtomicSync } from './lib/cortex-common.mjs';
 import { fileURLToPath } from 'node:url';
 
 export const SCHEMA = 'synk-origin-autonomy-feed/v1';
@@ -26,9 +27,6 @@ export const PLANNED_MAX = 10;
 export const INBOX_DAYS = 14;
 const DAY_MS = 86_400_000;
 const SIZES = new Set(['작음', '중간', '큼']);
-
-const kstDay = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
-const dayMinus = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
 
 /** 심볼릭 링크가 아닌 보통 폴더인가(없으면 false). */
 function plainDir(dir) {
@@ -66,7 +64,7 @@ function plainFiles(dir, ok) {
     try { const st = fs.lstatSync(path.join(dir, n)); return !st.isSymbolicLink() && st.isFile(); } catch { return false; }
   });
 }
-const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+const readText = (f) => { try { return stripUtf8Bom(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 // ── ① 판 ──
 
@@ -115,7 +113,7 @@ export function targetFilesOf(text, head) {
 
 // A2 · GA2 · GA4: 판 장 ID는 정본 꼴이어도 영문 이름(kim-garam) · 대문자 이름(KIMGARAM) · 전화번호가 섞일 수 있으니
 // 원문을 한 바이트도 옮기지 않고 언제나 비개인 결정론 해시(card-<sha256 앞 12자>)로 바꾼다
-const sha12 = (t) => crypto.createHash('sha256').update(t, 'utf8').digest('hex').slice(0, 12);
+const sha12 = (t) => sha256Hex(t).slice(0, 12);
 export const safeCardId = (raw) => {
   const id = String(raw ?? '').normalize('NFC');
   return `card-${sha12(id)}`;
@@ -175,7 +173,7 @@ export function rsiMetrics(rsiDir) {
   const latest = files.at(-1);
   if (!latest) return out;
   let j;
-  try { j = JSON.parse(fs.readFileSync(path.join(rsiDir, latest), 'utf8')); } catch { return out; }
+  try { j = readJsonSafeSync(path.join(rsiDir, latest)); } catch { return out; }
   if (!j || typeof j !== 'object') return out;
   const day = /^\d{4}-\d{2}-\d{2}$/.test(j['기준날'] || '') ? j['기준날'] : latest.slice(0, 10);
   const windowHours = Number.isInteger(j['일수']) && j['일수'] > 0 && j['일수'] <= 90 ? j['일수'] * 24 : 24;
@@ -207,17 +205,15 @@ export function rsiMetrics(rsiDir) {
 /** 부서별 최근 14일 「확인됨」 카드 건수 · 평균 사전점수(원문 · 제목 · 주소는 읽고 버린다). */
 export function inboxSummary(repo, nowMs) {
   const dir = path.join(repo, 'docs', '오리진', '수집함');
-  const today = kstDay(nowMs);
-  const from = dayMinus(today, INBOX_DAYS - 1);
+  const today = formatKstDate(nowMs);
+  const from = kstWindowStartDate(nowMs, INBOX_DAYS);
   const listed = sourceFiles(dir, (n) => n.endsWith('.jsonl'));
   const ok = new Set(listed || []);
   const out = {};
   for (const dept of DEPARTMENTS) {
     let confirmed = 0, scoreSum = 0, scored = 0;
     const text = ok.has(`${dept}.jsonl`) ? readText(path.join(dir, `${dept}.jsonl`)) : null;
-    for (const line of (text || '').split(/\r?\n/)) {
-      if (!line.trim()) continue;
-      let r; try { r = JSON.parse(line); } catch { continue; }
+    for (const r of parseJsonlLines(text || '').items) {
       if (!r || r['근거상태'] !== '확인됨' || typeof r['날짜'] !== 'string') continue;
       const d = r['날짜'].slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < from || d > today) continue;
@@ -254,35 +250,18 @@ export function buildFeed({ repo, rsiDir = null, now = Date.now() }) {
   };
 }
 
-class LinkError extends Error { constructor(where) { super(`심볼릭 링크를 따라가지 않는다: ${where}`); this.code = 'SYMLINK_REJECTED'; } }
-
-/**
- * A2: dir부터 루트까지 있는 경로를 모두 lstat으로 본다. 링크(정션 포함)거나 폴더가 아닌 것이 하나라도 있으면 LinkError.
- * 아직 없는 아래 칸은 건너뛴다(ENOENT). 그 밖의 오류는 그대로 던진다.
- */
-function assertNoLinkedAncestor(dir) {
-  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
-    let st = null;
-    try { st = fs.lstatSync(d); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
-    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new LinkError(d);
-    if (path.dirname(d) === d) return;
-  }
-}
-
-/** 출력 파일과 그 모든 조상 폴더가 링크가 아닌지 보고(만들기 전 · 후 두 번) 같은 폴더의 임시 파일에 쓴 뒤 renameSync로 원자 저장한다. */
+/** mkdir 전후에 루트부터 확인한다. 폴더가 아닌 조상도 예전과 같이 SYMLINK_REJECTED로 보고한다. */
 export function writeAtomic(dest, value) {
-  const dir = path.dirname(path.resolve(dest));
-  assertNoLinkedAncestor(dir); // 만들기 전에: 링크 너머에 폴더를 만들지 않는다
-  fs.mkdirSync(dir, { recursive: true });
-  assertNoLinkedAncestor(dir); // 만든 뒤 말단까지 다시
-  const st = fs.lstatSync(dir);
-  if (st.isSymbolicLink() || !st.isDirectory()) throw new LinkError(dir);
-  try { if (fs.lstatSync(dest).isSymbolicLink()) throw new LinkError(dest); } catch (e) { if (e instanceof LinkError) throw e; if (e?.code !== 'ENOENT') throw e; }
-  const tmp = path.join(dir, `.${path.basename(dest)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
+  const file = path.resolve(dest);
+  const rootDir = path.parse(file).root;
   try {
-    fs.writeFileSync(tmp, `${JSON.stringify(value, null, 1)}\n`, { flag: 'wx', mode: 0o640 });
-    fs.renameSync(tmp, dest);
-  } finally { fs.rmSync(tmp, { force: true }); }
+    assertNoSymlinkChain(rootDir, file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeFileAtomicSync(file, `${JSON.stringify(value, null, 1)}\n`, { rootDir, mode: 0o640 });
+  } catch (e) {
+    if (e.code === 'ENOTDIR') throw Object.assign(new Error(`심볼릭 링크를 따라가지 않는다: ${e.path}`), { code: 'SYMLINK_REJECTED' });
+    throw e;
+  }
 }
 
 export function main(argv, { log = console.log, err = console.error } = {}) {
@@ -303,7 +282,7 @@ export function main(argv, { log = console.log, err = console.error } = {}) {
   const out = val('--출력');
   if (!out) { log(JSON.stringify(feed, null, argv.includes('--json') ? 0 : 1)); return 0; }
   try { writeAtomic(path.resolve(out), feed); } catch (e) {
-    if (e instanceof LinkError) { err(e.message); return 2; }
+    if (e.code === 'SYMLINK_REJECTED') { err(e.message); return 2; }
     throw e;
   }
   if (argv.includes('--json')) log(JSON.stringify({ ok: true, schema: SCHEMA, output: path.resolve(out), summary: feed.summary }));

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:synk:cortex:spool-record:v1",
+  "title": "SYNK Cortex local spool record v1",
+  "description": "Canonical v1 record. Existing flat capture and direct RPC lines are defined in #/$defs/capture and #/$defs/rpc and are never rewritten during validation.",
+  "type": "object",
+  "required": ["recordKind", "traceId", "createdAt", "payload"],
+  "properties": {
+    "_spoolHold": false,
+    "schema": { "const": "synk-cortex-spool-record/v1" },
+    "recordKind": { "type": "string", "minLength": 1 },
+    "traceId": { "type": "string", "format": "uuid" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "payload": { "type": "object" },
+    "payloadSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "source": { "type": "string" },
+    "seed": { "type": "string" },
+    "critical": { "type": "boolean" },
+    "nonCritical": { "type": "boolean" },
+    "expiresAt": { "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "format": "date-time" }] }
+  },
+  "$defs": {
+    "capture": {
+      "type": "object",
+      "required": ["schema", "recordKind", "trace_id", "capturedAt", "seed"],
+      "properties": {
+        "_spoolHold": false,
+        "schema": { "const": "synk-learning-capture/v1" },
+        "recordKind": { "enum": ["decision_trace", "taste_human_diff", "delayed_reward"] },
+        "trace_id": { "type": "string", "format": "uuid" },
+        "capturedAt": { "type": "string", "format": "date-time" },
+        "seed": { "type": "string", "minLength": 1 }
+      },
+      "oneOf": [
+        {
+          "required": ["chosenAction", "executionLayer", "provider"],
+          "properties": {
+            "recordKind": { "const": "decision_trace" },
+            "chosenAction": { "type": "object" },
+            "executionLayer": { "type": "string" },
+            "provider": { "type": "string" }
+          }
+        },
+        {
+          "required": ["diff_id", "aiDraftPayload", "humanFinalPayload"],
+          "properties": {
+            "recordKind": { "const": "taste_human_diff" },
+            "diff_id": { "type": "string", "format": "uuid" },
+            "aiDraftPayload": { "type": "object" },
+            "humanFinalPayload": { "type": "object" }
+          }
+        },
+        {
+          "required": ["reward_id", "rewardHorizon", "rawOutcomeValue"],
+          "properties": {
+            "recordKind": { "const": "delayed_reward" },
+            "reward_id": { "type": "string", "format": "uuid" },
+            "rewardHorizon": { "type": "string" },
+            "rawOutcomeValue": { "type": ["number", "null"] }
+          }
+        }
+      ]
+    },
+    "rpc": {
+      "type": "object",
+      "required": ["rpcName", "rpcArgs"],
+      "properties": {
+        "_spoolHold": false,
+        "rpcName": {
+          "enum": [
+            "ingest_anon_decision_trace", "ingest_anon_micro_signal", "ingest_anon_human_diff",
+            "system_ingest_user_spooled_trace", "system_ingest_user_spooled_micro_signal",
+            "system_ingest_user_spooled_human_diff", "system_ingest_delayed_reward"
+          ]
+        },
+        "rpcArgs": { "type": "object" }
+      }
+    }
+  }
+}

@@ -1,0 +1,212 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { assertNoSymlinkChain, nowMonotonicMs, readJsonSafeSync, sha256FileSync } = require('./cortex-common.cjs');
+
+const DEFAULT_PINS = path.join(__dirname, '..', 'cortex-native', 'pins.json');
+const PIN_SCHEMA = 'synk-cortex-native-pins/v1';
+const BINARY_NAME = /^synk-cortex-([0-9a-f]{12})(?:\.exe)?$/;
+
+function parseNativeMode(env = process.env) {
+  const mode = String(env.SYNK_CORTEX_NATIVE ?? '').trim().toLowerCase() || 'auto';
+  if (['auto', 'off', 'require'].includes(mode)) return mode;
+  throw Object.assign(new Error('CORTEX_NATIVE_MODE_INVALID'), { code: 'CORTEX_NATIVE_MODE_INVALID' });
+}
+
+function platformKey(platform = process.platform, arch = process.arch) {
+  return `${platform}-${arch}`;
+}
+
+function defaultNativeBinDir({ env = process.env, platform = process.platform, homeDir = os.homedir() } = {}) {
+  if (platform === 'win32') {
+    return path.join(env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local'), 'SYNK', 'cortex-native', 'bin');
+  }
+  return env.SYNK_CORTEX_BIN_DIR || '/srv/synk-auto/bin';
+}
+
+function hashedBinaryName(sha256, platform = process.platform) {
+  return `synk-cortex-${sha256.slice(0, 12).toLowerCase()}${platform === 'win32' ? '.exe' : ''}`;
+}
+
+function verifyPinnedBinary({
+  pinsPath = DEFAULT_PINS, platform = process.platform, arch = process.arch, binDir = defaultNativeBinDir({ platform }),
+} = {}) {
+  let pins;
+  try {
+    pins = readJsonSafeSync(pinsPath);
+  } catch (error) {
+    return { available: false, reason: error.code === 'ENOENT' ? 'PINS_NOT_FOUND' : 'PINS_INVALID' };
+  }
+  if (pins?.schema !== PIN_SCHEMA || !Number.isInteger(pins.protocolVersion) || pins.protocolVersion < 1 ||
+      !pins.binaries || typeof pins.binaries !== 'object' || Array.isArray(pins.binaries)) {
+    return { available: false, reason: 'PINS_INVALID' };
+  }
+  const { protocolVersion } = pins;
+  const unavailable = reason => ({ available: false, reason, protocolVersion });
+  const pin = pins.binaries[platformKey(platform, arch)];
+  if (pin == null) return unavailable('PIN_NOT_CONFIGURED');
+  if (typeof pin.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(pin.sha256) ||
+      !Number.isSafeInteger(pin.size) || pin.size < 0) return unavailable('PIN_INVALID');
+
+  const sha256 = pin.sha256.toLowerCase();
+  // 상대 경로 '.'를 받더라도 spawn이 PATH에서 같은 이름의 다른 파일을 찾지 않게 한다.
+  const binPath = path.resolve(binDir, hashedBinaryName(sha256, platform));
+  try {
+    assertNoSymlinkChain(binDir, binPath);
+    const st = fs.lstatSync(binPath);
+    if (st.isSymbolicLink() || !st.isFile()) return unavailable('BINARY_SYMLINK_OR_NOT_FILE');
+    if (st.size !== pin.size) return unavailable('BINARY_SIZE_MISMATCH');
+    if (sha256FileSync(binPath) !== sha256) return unavailable('BINARY_HASH_MISMATCH');
+    return { available: true, binPath, sha256, size: st.size, protocolVersion };
+  } catch (error) {
+    if (error.code === 'ENOENT') return unavailable('BINARY_NOT_FOUND');
+    if (error.code === 'SYMLINK_REJECTED' || error.code === 'ENOTDIR') return unavailable('BINARY_SYMLINK_OR_NOT_FILE');
+    return unavailable('BINARY_UNREADABLE');
+  }
+}
+
+function pruneOldNativeBinaries({
+  binDir = defaultNativeBinDir(), activeHashes = [], nowMs = Date.now(), retentionDays = 14, keepLatest = 3,
+} = {}) {
+  const counts = { kept: 0, removed: 0, skippedLocked: 0 };
+  if (!Number.isFinite(nowMs) || !Number.isFinite(retentionDays) || retentionDays < 0 ||
+      !Number.isSafeInteger(keepLatest) || keepLatest < 0) throw new RangeError('INVALID_RETENTION');
+  const active = new Set(Array.from(activeHashes, hash => hash.slice(0, 12).toLowerCase()));
+  const cutoff = nowMs - retentionDays * 86400_000;
+  const recent = st => Math.max(st.mtimeMs, st.atimeMs || 0) >= cutoff;
+  const dir = fs.lstatSync(binDir, { throwIfNoEntry: false });
+  if (!dir || !dir.isDirectory() || dir.isSymbolicLink()) return counts;
+  const binaries = [];
+  for (const name of fs.readdirSync(binDir)) {
+    const match = BINARY_NAME.exec(name);
+    if (!match) continue;
+    const file = path.join(binDir, name);
+    const st = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (st?.isFile() && !st.isSymbolicLink()) binaries.push({ file, hash: match[1], st });
+  }
+  binaries.sort((a, b) => b.st.mtimeMs - a.st.mtimeMs || a.file.localeCompare(b.file));
+  for (const [index, { file, hash, st }] of binaries.entries()) {
+    if (index < keepLatest || active.has(hash) || recent(st)) {
+      counts.kept++;
+      continue;
+    }
+    try {
+      // 후보를 모은 사이에 교체하거나 사용한 판은 남긴다.
+      const current = fs.lstatSync(file);
+      if (!current.isFile() || current.dev !== st.dev || current.ino !== st.ino ||
+          current.mtimeMs !== st.mtimeMs || recent(current)) {
+        counts.kept++;
+        continue;
+      }
+      fs.unlinkSync(file);
+      counts.removed++;
+    } catch (error) {
+      if (error.code === 'EBUSY' || error.code === 'EPERM') counts.skippedLocked++;
+      else if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  return counts;
+}
+
+function normalizeParityOutput(envelope) {
+  return { ok: Boolean(envelope.ok), exitCode: envelope.exitCode, result: envelope.result ?? null };
+}
+
+async function fallback(jsFallback, payload, reason) {
+  const output = await jsFallback(payload);
+  const meta = { engine: 'js', reason };
+  if (typeof output?.ok === 'boolean' && Number.isInteger(output.exitCode) && Object.hasOwn(output, 'result')) {
+    return { ...normalizeParityOutput(output), meta, ...(output.error !== undefined ? { error: output.error } : {}) };
+  }
+  return { ok: true, exitCode: 0, meta, result: output };
+}
+
+// close까지 기다려 마지막 stdout 조각과 프로세스 종료 상태를 함께 확인한다.
+function exchange(binPath, request, spawnImpl, env) {
+  const input = JSON.stringify(request) + '\n';
+  return new Promise((resolve, reject) => {
+    const child = spawnImpl(binPath, [request.cmd, '--stdio-json'], {
+      env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    const chunks = [];
+    let done = false;
+    const timer = setTimeout(() => fail(new Error('CORTEX_NATIVE_TIMEOUT')), request.timeoutMs);
+    function fail(error) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { child.kill('SIGKILL'); } catch { /* 이미 종료됨 */ }
+      reject(error);
+    }
+    child.once('error', fail);
+    child.stdin.on('error', fail);
+    child.stdout.on('error', fail);
+    child.stdout.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    child.once('close', (code, signal) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (signal || code == null) return reject(new Error('CORTEX_NATIVE_SIGNAL'));
+      try {
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+        const response = JSON.parse(text);
+        if (response?.requestId !== request.requestId || typeof response.ok !== 'boolean') {
+          throw new Error('CORTEX_NATIVE_RESPONSE_INVALID');
+        }
+        if (code !== 0 && (response.ok || response.exitCode !== code)) throw new Error('CORTEX_NATIVE_EXIT');
+        resolve(response);
+      } catch (error) {
+        reject(error);
+      }
+    });
+    try { child.stdin.end(input); } catch (error) { fail(error); }
+  });
+}
+
+async function runNativeCommand({
+  cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
+  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawn, onWarn,
+} = {}) {
+  const mode = parseNativeMode(env);
+  if (mode === 'off') return fallback(jsFallback, payload, 'mode_off');
+  const v = verifyPinnedBinary({ pinsPath, binDir });
+  if (!v.available) {
+    if (mode === 'require') {
+      const code = 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE';
+      throw Object.assign(new Error(`${code}: ${v.reason}`), { code, reason: v.reason });
+    }
+    onWarn?.(v.reason);
+    return fallback(jsFallback, payload, v.reason);
+  }
+
+  const request = { requestId: randomUUID(), workspaceRoot, cmd, timeoutMs, payload };
+  const started = nowMonotonicMs();
+  try {
+    const resp = await exchange(v.binPath, request, spawnImpl, env);
+    if (resp.meta?.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
+    return {
+      ok: Boolean(resp.ok),
+      exitCode: Number.isInteger(resp.exitCode) ? resp.exitCode : (resp.ok ? 0 : 1),
+      meta: { engine: 'rust', protocolVersion: v.protocolVersion, elapsedMs: nowMonotonicMs() - started },
+      result: resp.result ?? null, error: resp.error ?? null,
+    };
+  } catch (cause) {
+    // 요청을 보낸 뒤에는 실제 변경 여부를 알 수 없다. 복구 전에 절대 재실행하지 않는다.
+    if (isMutating) {
+      const code = 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED';
+      throw Object.assign(new Error(code, { cause }), { code });
+    }
+    if (mode === 'require') throw cause;
+    onWarn?.('native_runtime_fallback');
+    return fallback(jsFallback, payload, 'native_runtime_fallback');
+  }
+}
+
+module.exports = {
+  parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
+  pruneOldNativeBinaries, runNativeCommand, normalizeParityOutput,
+};

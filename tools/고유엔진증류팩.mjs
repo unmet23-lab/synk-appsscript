@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { readJsonSafeSync, writeFileAtomicSync } from './lib/cortex-common.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -227,11 +228,9 @@ export function writeBundleAtomic(file, bundle, { lockWaitMs = 10_000 } = {}) {
   return withBundleDirLock(path.dirname(file), () => writeBundleAtomicLocked(file, bundle), lockWaitMs);
 }
 function writeBundleAtomicLocked(file, bundle) {
-  const tmpFile = path.join(path.dirname(file), `${PART_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}.part`);
-  try {
-    fs.writeFileSync(tmpFile, JSON.stringify(bundle) + '\n');
-    fs.renameSync(tmpFile, file);
-  } catch (e) { fs.rmSync(tmpFile, { force: true }); throw e; }
+  writeFileAtomicSync(file, JSON.stringify(bundle) + '\n', {
+    mode: 0o666, tempName: `${PART_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}.part`,
+  });
 }
 
 /**
@@ -251,16 +250,13 @@ function purgeExpiredBundlesLocked(dir, nowMs) {
   names = all.filter((n) => n.startsWith(BUNDLE_PREFIX) && n.endsWith('.json'));
   for (const n of names) {
     const f = path.join(dir, n);
-    const st = gone(() => fs.statSync(f)), text = st?.isFile() ? gone(() => fs.readFileSync(f, 'utf8')) : undefined;
-    let b = null;
-    try { b = JSON.parse(text); } catch { continue; }
+    if (!gone(() => fs.statSync(f))?.isFile()) continue;
+    const b = readJsonSafeSync(f, null);
     // GA2 — 정상 파싱되고 소유 표식 · 만료가 확인된 번들만 지운다. 깨진 JSON은 출처를 알 수 없으니 남긴다
     // (끊긴 원자 쓰기 찌꺼기는 .tmp-distill-*.part로만 생기므로 아래에서 따로 청소한다)
     if (!isOwnBundle(b) || !isBundleExpired(b, nowMs)) continue;
     // GC3 — 삭제 직전에 다시 읽어 만료 재확인
-    const again = gone(() => fs.readFileSync(f, 'utf8'));
-    let b2 = null;
-    try { b2 = JSON.parse(again); } catch { continue; }
+    const b2 = readJsonSafeSync(f, null);
     if (isOwnBundle(b2) && isBundleExpired(b2, nowMs) && gone(() => { fs.unlinkSync(f); return true; })) removed.push(n);
   }
   // 끊긴 쓰기의 오래된 임시 파일
@@ -602,13 +598,13 @@ export async function main(argv, { log = console.log, nowMs = Date.now() } = {})
   if (argv.includes('--약관결정원장') && (!val('--약관결정원장') || val('--약관결정원장').startsWith('--'))) { log('--약관결정원장 뒤에 파일이 없다'); return 2; }
   // GA11 — 이름 목록(--약관검증출처)은 약관 결정이 아니다. 외부 궤적은 --약관결정원장의 공급자 · 모델 · 판본 결정으로만 받는다
   if (argv.includes('--약관검증출처')) { log('--약관검증출처는 더 받지 않는다 — --약관결정원장 <공급자 · 모델 · 판본 결정 JSON>을 쓴다'); return 2; }
-  const led = val('--약관결정원장') ? JSON.parse(fs.readFileSync(val('--약관결정원장'), 'utf8')) : null, ledList = led === null ? [] : Array.isArray(led) ? led : led?.decisions ?? led?.records ?? [];
+  const led = val('--약관결정원장') ? readJsonSafeSync(val('--약관결정원장')) : null, ledList = led === null ? [] : Array.isArray(led) ? led : led?.decisions ?? led?.records ?? [];
   if (!Array.isArray(ledList)) { log('--약관결정원장 모양이 틀렸다'); return 2; }
   if (cmd === '스테이징') {
     const engine = val('--엔진');
     const input = val('--입력');
     if (!engine || !input) { log('스테이징에는 --엔진과 --입력이 있어야 한다'); return 2; }
-    const j = JSON.parse(fs.readFileSync(input, 'utf8'));
+    const j = readJsonSafeSync(input);
     const b = stageExtractionBatch({ engine, samples: Array.isArray(j) ? j : j.samples, nowMs, verifiedLicenseSources: ledList });
     const dir = bundleDir(val('--출력'));
     const file = b.included.length ? path.join(dir, bundleFileName(b.batch_id)) : null; // GD2 — 빈 번들은 쓰지 않는다
@@ -624,7 +620,7 @@ export async function main(argv, { log = console.log, nowMs = Date.now() } = {})
   if (cmd === 'snips') {
     const input = val('--입력');
     if (!input) { log('snips에는 --입력이 있어야 한다'); return 2; }
-    const j = JSON.parse(fs.readFileSync(input, 'utf8'));
+    const j = readJsonSafeSync(input);
     const r = clippedSnips(Array.isArray(j) ? j : j.samples);
     log(json ? JSON.stringify(r) : `${r.pass ? '통과' : '미달'} · N_eff ${r.nEff.toFixed(1)} · lift ${r.snipsLift.toFixed(4)} · 하한 ${r.snipsLowerCi.toFixed(4)}`);
     return r.pass ? 0 : 3;

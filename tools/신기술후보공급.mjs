@@ -15,6 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assertNoSymlinkChain, formatKstDate, kstWindowStartDate, parseJsonlLines,
+  sha256Hex, stripUtf8Bom, writeFileAtomicSync } from './lib/cortex-common.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA = 'synk-frontier-feed/v1';
@@ -24,7 +26,6 @@ export const MIN_SCORE = 70;
 export const DEFAULT_MAX = 10;
 export const HARD_MAX = 20;
 export const SEEN_MAX = 5000;
-const DAY_MS = 86_400_000;
 
 // 관문의 정본 자산을 그대로 쓴다(값이 어긋나면 Stage 2가 MISSING_PROVEN_METHOD_ANCHOR로 막는다)
 let anchorsCache = null;
@@ -33,9 +34,7 @@ export async function provenAnchors() {
   return anchorsCache;
 }
 
-const kstDay = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
-const dayMinus = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
-export const radarKey = (source, canonicalId) => crypto.createHash('sha256').update(`${source}|${canonicalId}`, 'utf8').digest('hex').slice(0, 24);
+export const radarKey = (source, canonicalId) => sha256Hex(`${source}|${canonicalId}`).slice(0, 24);
 
 // ── 낱말 판정 ──
 
@@ -92,17 +91,15 @@ function plainFiles(dir, ok) {
     try { const st = fs.lstatSync(path.join(dir, n)); return !st.isSymbolicLink() && st.isFile(); } catch { return false; }
   });
 }
-const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+const readText = (f) => { try { return stripUtf8Bom(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 /** 수집함 → 원천 항목 [{ source, canonicalId, day, score, title, url, dept, hay, hardwareHay }] — 자유 서술(칭찬 등)은 판정용 hay에만 쓴다 */
 export function inboxItems(repo, nowMs) {
   const dir = path.join(repo, 'docs', '오리진', '수집함');
-  const today = kstDay(nowMs), from = dayMinus(today, WINDOW_DAYS - 1);
+  const today = formatKstDate(nowMs), from = kstWindowStartDate(nowMs, WINDOW_DAYS);
   const out = [];
   for (const n of plainFiles(dir, (x) => x.endsWith('.jsonl'))) {
-    for (const line of (readText(path.join(dir, n)) || '').split(/\r?\n/)) {
-      if (!line.trim()) continue;
-      let r; try { r = JSON.parse(line); } catch { continue; }
+    for (const r of parseJsonlLines(readText(path.join(dir, n)) || '').items) {
       if (!r || typeof r !== 'object' || r['근거상태'] !== '확인됨') continue;
       const score = r['사전점수'];
       if (typeof score !== 'number' || !Number.isFinite(score) || score < MIN_SCORE) continue;
@@ -139,7 +136,7 @@ const CARD_KINDS = new Set(['도구·서비스', 'AI 작업 팁']);
 /** 참고 카드 → 원천 항목 */
 export function refCardItems(repo, nowMs) {
   const dir = path.join(repo, 'docs', '참고카드', '카드');
-  const today = kstDay(nowMs), from = dayMinus(today, WINDOW_DAYS - 1);
+  const today = formatKstDate(nowMs), from = kstWindowStartDate(nowMs, WINDOW_DAYS);
   const out = [];
   for (const n of plainFiles(dir, (x) => /^\d{4}-\d{2}-\d{2}_.+\.md$/.test(x))) {
     const day = n.slice(0, 10);
@@ -190,16 +187,21 @@ export function toCandidate(item, key, yyyymmdd, anchors) {
 class LinkError extends Error { constructor(where) { super(`심볼릭 링크를 따라가지 않는다: ${where}`); this.code = 'SYMLINK_REJECTED'; } }
 class SeenError extends Error { constructor(msg, code) { super(msg); this.code = code; } }
 
-/** 폴더(와 그 바로 위 폴더)가 링크가 아닌 보통 폴더인지 본다. 없으면 만든다. */
+/** mkdir 전후에 조상까지 검사해 링크 너머에 후보나 이력을 쓰지 않는다. */
 export function ensurePlainDir(dir) {
   const abs = path.resolve(dir);
-  for (const d of [path.dirname(abs), abs]) {
-    let st = null;
-    try { st = fs.lstatSync(d); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
-    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new LinkError(d);
+  const root = path.parse(abs).root;
+  try {
+    assertNoSymlinkChain(root, abs);
+    const st = fs.lstatSync(abs, { throwIfNoEntry: false });
+    if (st && !st.isDirectory()) throw new LinkError(abs);
+    fs.mkdirSync(abs, { recursive: true, mode: 0o750 });
+    assertNoSymlinkChain(root, abs);
+    if (!fs.lstatSync(abs).isDirectory()) throw new LinkError(abs);
+  } catch (e) {
+    if (e.code === 'ENOTDIR') throw new LinkError(e.path);
+    throw e;
   }
-  fs.mkdirSync(abs, { recursive: true, mode: 0o750 });
-  for (const d of [path.dirname(abs), abs]) { const st = fs.lstatSync(d); if (st.isSymbolicLink() || !st.isDirectory()) throw new LinkError(d); }
   return abs;
 }
 
@@ -214,7 +216,7 @@ export function readSeen(file, nowMs) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) { throw new SeenError(`이력을 읽지 못해 멈춘다(${e?.code || 'ERROR'}): ${file}`, 'SEEN_READ_ERROR'); }
   try {
-    const j = JSON.parse(text);
+    const j = JSON.parse(stripUtf8Bom(text));
     if (j && typeof j === 'object' && j.seen && typeof j.seen === 'object' && !Array.isArray(j.seen)) return { seen: j.seen, warning: null };
   } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
   // 문법이 깨졌거나 꼴이 틀린 이력만 옆에 비켜 두고 빈 이력으로 시작한다. 비켜 두지 못하면 덮지 않고 멈춘다
@@ -224,16 +226,9 @@ export function readSeen(file, nowMs) {
 }
 
 function writeSeen(file, seen) {
-  const dir = path.dirname(path.resolve(file));
-  const st = fs.lstatSync(dir);
-  if (st.isSymbolicLink() || !st.isDirectory()) throw new LinkError(dir);
-  try { if (fs.lstatSync(file).isSymbolicLink()) throw new LinkError(file); } catch (e) { if (e instanceof LinkError) throw e; if (e?.code !== 'ENOENT') throw e; }
   const entries = Object.entries(seen).sort((a, b) => String(a[1]?.at ?? '').localeCompare(String(b[1]?.at ?? ''))).slice(-SEEN_MAX);
-  const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
-  try {
-    fs.writeFileSync(tmp, `${JSON.stringify({ schema: SEEN_SCHEMA, seen: Object.fromEntries(entries) }, null, 1)}\n`, { flag: 'wx', mode: 0o640 });
-    fs.renameSync(tmp, file);
-  } finally { fs.rmSync(tmp, { force: true }); }
+  writeFileAtomicSync(file, `${JSON.stringify({ schema: SEEN_SCHEMA, seen: Object.fromEntries(entries) }, null, 1)}\n`,
+    { rootDir: path.parse(path.resolve(file)).root, mode: 0o640 });
 }
 
 /** 덮지 않고 원자로 만든다 → 'created' | 'exists'. 임시 파일(.json이 아닌 숨김 이름)을 다 쓴 뒤 하드 링크로 건다. */
@@ -266,7 +261,7 @@ export async function feed({ repo, candidatesDir, seenFile = null, max = DEFAULT
   const dir = ensurePlainDir(candidatesDir);
   if (seenFile) ensurePlainDir(path.dirname(path.resolve(seenFile)));
   const { seen, warning } = readSeen(seenFile, now);
-  const today = kstDay(now), yyyymmdd = today.replace(/-/g, '');
+  const today = formatKstDate(now), yyyymmdd = today.replace(/-/g, '');
   const inbox = inboxItems(repo, now), cards = refCardItems(repo, now);
   // 새 날짜부터, 같은 날이면 사전점수 높은 것 · 키 순
   const all = [...inbox, ...cards].map((it) => ({ ...it, key: radarKey(it.source, it.canonicalId) }))
@@ -314,7 +309,7 @@ export async function main(argv, { log = console.log, err = console.error } = {}
   try {
     r = await feed({ repo: path.resolve(val('--저장소')), candidatesDir: val('--후보방'), seenFile: val('--이력') ? path.resolve(val('--이력')) : null, max: Math.min(max, HARD_MAX), now });
   } catch (e) {
-    if (e instanceof LinkError) { err(e.message); return 2; }
+    if (e.code === 'SYMLINK_REJECTED') { err(e.message); return 2; }
     if (e instanceof SeenError) { err(e.message); return 1; }
     throw e;
   }

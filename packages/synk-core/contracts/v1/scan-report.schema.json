@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:synk:cortex:scan-report:v1",
+  "title": "SYNK Cortex isolation and denylist scan report v1",
+  "type": "object",
+  "required": ["schema", "ok", "exitCode", "scannedFiles", "violations"],
+  "properties": {
+    "schema": { "const": "synk-cortex-scan-report/v1" },
+    "ok": { "type": "boolean" },
+    "exitCode": { "type": "integer" },
+    "scannedFiles": { "type": "integer", "minimum": 0 },
+    "violations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "file", "detail", "target"],
+        "properties": {
+          "rule": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "detail": { "type": "string" },
+          "target": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

@@ -22,6 +22,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createDeadline, formatKstDate, readJsonSafeSync, sha256Hex, stripUtf8Bom, writeFileAtomicSync } from './lib/cortex-common.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -43,7 +44,7 @@ export function autonomyMode(env = process.env) {
   return off(env.SYNK_AGENT_LOOP_V1) || off(env.SYNK_ORIGIN_AUTONOMY_V3) ? 'manual_paused' : 'autonomous';
 }
 
-export const kstDay = (ms = Date.now()) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 10);
+export const kstDay = (ms = Date.now()) => formatKstDate(new Date(ms).getTime());
 
 // ── 원장(하루 상한) ──
 
@@ -121,7 +122,7 @@ function lockTimeOf(f, staleMs) {
 /** GC11 — 회수와 원장 교체(rename)를 직렬화하는 배타 디렉터리 가드. 못 쥐면 { busy: true }. */
 // GA13 · GA31 — 가드는 만든 쪽이 소유 표식(owner.json)을 넣는다. 오래된 가드도 소유 표식 하나만 든 가드만 치우고, 표식 없는 빈 폴더 · 내용물이 든 폴더는 남의 것으로 두고 건드리지 않는다
 const GUARD_OWNER = 'owner.json', GUARD_KIND = 'synk-origin-reap-guard/v1';
-const guardOwner = (g) => { try { const j = JSON.parse(fs.readFileSync(path.join(g, GUARD_OWNER), 'utf8')); return j && j.kind === GUARD_KIND && typeof j.token === 'string' ? j.token : null; } catch { return null; } };
+const guardOwner = (g) => { try { const j = readJsonSafeSync(path.join(g, GUARD_OWNER)); return j && j.kind === GUARD_KIND && typeof j.token === 'string' ? j.token : null; } catch { return null; } };
 const dropGuard = (g, token = null) => {
   let names;
   try { names = fs.readdirSync(g); } catch { return false; }
@@ -131,13 +132,13 @@ const dropGuard = (g, token = null) => {
 };
 function withReapGuard(lockFile, staleMs, fn, waitMs = 0) {
   const g = `${lockFile}.reap.d`;
-  const until = Date.now() + waitMs;
+  const deadline = createDeadline(waitMs);
   const token = `${process.pid}-${crypto.randomUUID()}`;
   for (;;) {
     try { fs.mkdirSync(g); break; } catch (e) {
       if (!e || e.code !== 'EEXIST') return { busy: true };
       try { if (Date.now() - fs.statSync(g).mtimeMs > staleMs && dropGuard(g)) continue; } catch { /* 이미 없다 */ }
-      if (Date.now() >= until) return { busy: true };
+      if (deadline.expired()) return { busy: true };
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
     }
   }
@@ -186,10 +187,10 @@ export function createFileStore(file, { lockWaitMs = 10_000, staleMs = 60_000 } 
   const readText = () => { try { return fs.readFileSync(file, 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } };
   let seenText = null;
   const read = () => {
-    let text;
-    try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return emptyLedger(); throw e; }
+    const text = readText();
+    if (text === null) return emptyLedger();
     let j;
-    try { j = JSON.parse(text); } catch (e) { throw corruptLedger(file, `JSON 파싱 실패: ${e.message}`); }
+    try { j = JSON.parse(stripUtf8Bom(text)); } catch (e) { throw corruptLedger(file, `JSON 파싱 실패: ${e.message}`); }
     if (!j || typeof j !== 'object' || !j.days || typeof j.days !== 'object' || Array.isArray(j.days)) throw corruptLedger(file, 'days 칸이 없다');
     // GE22 — 날짜 칸은 plain object, 카운터 버킷은 문자열 배열이어야 한다
     for (const [d, v] of Object.entries(j.days)) {
@@ -205,23 +206,33 @@ export function createFileStore(file, { lockWaitMs = 10_000, staleMs = 60_000 } 
     if (!held || lockTokenNow(lockFile) !== held || Date.now() - heldSince > staleMs * 0.8) throw Object.assign(new Error(`AUTONOMY_LEDGER_LOCK_LOST: ${lockFile}`), { code: 'AUTONOMY_LEDGER_LOCK_LOST' });
   };
   const write = (ledger) => {
-    const tmp = `${file}.${process.pid}.${Date.now()}.${crypto.randomBytes(3).toString('hex')}.tmp`;
-    try {
-      fs.writeFileSync(tmp, JSON.stringify(ledger, null, 1) + '\n');
-      const g = withReapGuard(lockFile, staleMs, () => withOsLock(file, lockWaitMs, () => { assertHeld(); if (readText() !== seenText) return false; fs.renameSync(tmp, file); seenText = JSON.stringify(ledger, null, 1) + '\n'; return true; }), Math.max(50, staleMs * 0.1));
-      if (g.busy || g.value.busy || !g.value.value) throw Object.assign(new Error(`AUTONOMY_LEDGER_LOCK_LOST: ${lockFile}`), { code: 'AUTONOMY_LEDGER_LOCK_LOST' });
-    } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+    const next = JSON.stringify(ledger, null, 1) + '\n';
+    writeFileAtomicSync(file, next, {
+      mode: 0o666,
+      commit(rename) {
+        const g = withReapGuard(lockFile, staleMs, () => withOsLock(file, lockWaitMs, () => {
+          assertHeld();
+          if (readText() !== seenText) return false;
+          rename();
+          seenText = next;
+          return true;
+        }), Math.max(50, staleMs * 0.1));
+        if (g.busy || g.value.busy || !g.value.value) {
+          throw Object.assign(new Error(`AUTONOMY_LEDGER_LOCK_LOST: ${lockFile}`), { code: 'AUTONOMY_LEDGER_LOCK_LOST' });
+        }
+      },
+    });
   };
   const withLock = (fn) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const until = Date.now() + lockWaitMs;
+    const deadline = createDeadline(lockWaitMs);
     // GA70 — 고유 토큰을 시각 다음 줄에 적는다(첫 줄은 시각이라 옛 꼴과 호환)
     const token = `${process.pid}-${crypto.randomUUID()}`;
     for (;;) {
       try { const fd = fs.openSync(lockFile, 'wx'); try { heldSince = Date.now(); fs.writeSync(fd, `${heldSince}\n${token}`); } finally { fs.closeSync(fd); } break; } catch (e) {
         if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e; // EPERM — Windows 삭제 대기 중인 잠금
         if (reclaimStaleLock(lockFile, staleMs, lockWaitMs)) continue;
-        if (Date.now() > until) throw Object.assign(new Error('AUTONOMY_LEDGER_LOCK_BUSY'), { code: 'AUTONOMY_LEDGER_LOCK_BUSY' });
+        if (deadline.expired()) throw Object.assign(new Error('AUTONOMY_LEDGER_LOCK_BUSY'), { code: 'AUTONOMY_LEDGER_LOCK_BUSY' });
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
       }
     }
@@ -340,7 +351,7 @@ export const RUNTIME_FIELDS = Object.freeze(['status', 'approval_bundle_sha256',
 export function approvalBundleSha256(proposal) {
   const rest = {};
   for (const [k, v] of Object.entries(proposal || {})) if (!RUNTIME_FIELDS.includes(k) && v !== undefined) rest[k] = v;
-  return crypto.createHash('sha256').update(canonical(rest), 'utf8').digest('hex');
+  return sha256Hex(canonical(rest));
 }
 
 /** 승인이 필요한 발의인가. */
@@ -361,7 +372,7 @@ export function charterReasons(p) {
 // ── 세 사이클 발의 ──
 
 // GE14 — key에는 날짜를 넣지 않는다. 발의 날짜와 예약 날짜가 자정에 갈려도 같은 작업은 같은 key라 당일 원장에서 중복으로 잡힌다
-const keyOf = (...parts) => crypto.createHash('sha256').update(parts.join('|'), 'utf8').digest('hex').slice(0, 16);
+const keyOf = (...parts) => sha256Hex(parts.join('|')).slice(0, 16);
 
 /** DEPT_UPGRADE — 부서별 내부 지표에서 에스컬레이션 비율 ≥ 20% 또는 P95 > 목표인 작업을 겨냥. */
 export function planDeptUpgrade({ metrics, departments = DEPARTMENTS, p95TargetMs = 2000 }) {
@@ -526,14 +537,14 @@ export function validComprehension(raw) {
 
 /** GE21 — 카드 스펙 지문(대상 · 새 파일 · 요약 · 제목 포함). 이해도 점수 맵은 이 지문이 같을 때만 점수를 인정한다. */
 export function cardSpecSha256(p, repo = REPO) {
-  return crypto.createHash('sha256').update(canonical({
+  return sha256Hex(canonical({
     cycle: p.cycle, key: p.key, cardId: p.cardId ?? null, title: p.title ?? null, summary: p.summary ?? null, targetFiles: p.targetFiles ?? null, newFiles: p.newFiles ?? null,
     // GA69 — 같은 key · 제목 · 대상이라도 행동 · 부서 · 크기 · 시그니처 · 검증 명령이 다르면 다른 스펙이다
     action: p.action ?? null, dept: p.dept ?? null, size: p.size ?? null, signature: p.signature ?? null, verificationCommands: p.verificationCommands ?? null,
     requiredSymbols: p.requiredSymbols ?? null, forbiddenPatterns: p.forbiddenPatterns ?? null,
     // GD3
     signatures: Array.isArray(p.signatures) ? [...p.signatures].sort() : p.signatures ?? null, resolved: scopePaths(p).map((f) => resolveTargetRealRel(f, repo).realRel),
-  }), 'utf8').digest('hex');
+  }));
 }
 
 const deepFreeze = (v) => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };
@@ -782,7 +793,7 @@ export async function main(argv, { log = console.log, env = process.env, now = D
   }
   if (cmd !== '돌리기') { log('사용: node tools/오리진자율엔진.mjs 돌리기 [--입력 <json>] [--드라이런] [--json] · 상태 [--json]'); return 2; }
   if (ii >= 0 && (!argv[ii + 1] || argv[ii + 1].startsWith('--'))) { log('--입력 뒤에 파일이 없다'); return 2; }
-  const input = ii >= 0 ? JSON.parse(fs.readFileSync(argv[ii + 1], 'utf8')) : {};
+  const input = ii >= 0 ? readJsonSafeSync(argv[ii + 1]) : {};
   const fileStore = createFileStore(ledgerPath(repo, env));
   const store = dry ? createMemoryStore(fileStore.snapshot()) : fileStore;
   const logDir = path.join(repo, '.tmp', '오리진', '자율엔진');

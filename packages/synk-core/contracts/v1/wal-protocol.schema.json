@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:synk:cortex:wal:v1",
+  "title": "SYNK Cortex shared recovery journal entry v1",
+  "type": "object",
+  "required": [
+    "schema", "runId", "seq", "step", "targetRelPath", "baseStartHash", "postImportHash",
+    "fileId", "stageOldPath", "stagedNewPath", "rollbackStagePath"
+  ],
+  "properties": {
+    "schema": { "const": "synk-cortex-wal/v1" },
+    "runId": { "type": "string", "minLength": 1 },
+    "seq": { "type": "integer", "minimum": 0 },
+    "step": { "enum": ["NEW_INTENT", "NEW_LINKED", "STEP1_ISOLATING", "STEP2_ISOLATED", "STEP3_LINKED", "STEP3_DELETED", "RB_ISOLATED", "RB_RESTORED"] },
+    "targetRelPath": { "type": "string", "minLength": 1, "pattern": "^(?![\\\\/]|[a-zA-Z]:)(?!.*(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$))[^\\x00\\r\\n]+$" },
+    "baseStartHash": { "$ref": "#/$defs/nullableHash" },
+    "postImportHash": { "$ref": "#/$defs/nullableHash" },
+    "fileId": { "type": ["string", "null"], "minLength": 1, "description": "Lossless file identity, e.g. volume:fileIndex." },
+    "stageOldPath": { "$ref": "#/$defs/stagePath" },
+    "stagedNewPath": { "$ref": "#/$defs/stagePath" },
+    "rollbackStagePath": { "$ref": "#/$defs/stagePath" }
+  },
+  "$defs": {
+    "nullableHash": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{64}$" },
+    "stagePath": { "type": ["string", "null"], "minLength": 1 }
+  },
+  "if": { "properties": { "step": { "enum": ["NEW_LINKED", "STEP3_LINKED"] } } },
+  "then": { "properties": { "fileId": { "type": "string" }, "postImportHash": { "type": "string" } } }
+}

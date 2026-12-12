@@ -1610,7 +1610,9 @@ async function ledgerDrain(c) {
   if (!자격값) return { status: 'skipped', code: 'NO_DRAIN_CREDENTIALS', detail: { segments } };
   const tool = c.drainTool;
   if (!tool || !fs.existsSync(tool)) return { status: 'skipped', code: 'NO_DRAIN_SCRIPT', detail: { segments } };
-  const drainEnv = { SYNK_SUPABASE_URL: 자격값.url, SYNK_SUPABASE_SERVICE_ROLE_KEY: 자격값.serviceRoleKey, ...(c.env.SYNK_AGENT_LOOP_V1 ? { SYNK_AGENT_LOOP_V1: c.env.SYNK_AGENT_LOOP_V1 } : {}) };
+  const drainEnv = { SYNK_SUPABASE_URL: 자격값.url, SYNK_SUPABASE_SERVICE_ROLE_KEY: 자격값.serviceRoleKey };
+  if (c.env.SYNK_AGENT_LOOP_V1) drainEnv.SYNK_AGENT_LOOP_V1 = c.env.SYNK_AGENT_LOOP_V1;
+  if (typeof c.env.SYNK_SUPABASE_ALLOWED_REFS === 'string') drainEnv.SYNK_SUPABASE_ALLOWED_REFS = c.env.SYNK_SUPABASE_ALLOWED_REFS;
   const args = ['--스풀', spoolDir, '--json'];
   const r = await c.run(c.node, [tool, ...args], { env: c.childEnv(drainEnv), cwd: path.dirname(tool), timeoutMs: 시한(c, 8, 1) });
   c.log(`[원장드레인 ${args.slice(0, 2).join(' ')}] 끝 코드 ${r.code}${r.timedOut ? ' (시간 넘김)' : ''}\n${가린끝(r.out, 1200)}${r.err ? `\n${가린끝(r.err, 600)}` : ''}`);

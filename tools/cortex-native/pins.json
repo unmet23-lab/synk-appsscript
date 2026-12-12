@@ -1,0 +1,8 @@
+{
+  "schema": "synk-cortex-native-pins/v1",
+  "protocolVersion": 1,
+  "binaries": {
+    "win32-x64": null,
+    "linux-x64": null
+  }
+}

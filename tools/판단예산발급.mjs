@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { formatKstDate } from './lib/cortex-common.mjs';
 
 export const PROVIDER_HARD_CAP_USD = 3;
 export const MONTHLY_CAP_USD = 2.75;
@@ -41,7 +42,7 @@ function inputs(opts) {
   const now = opts.nowMs ?? Date.now();
   requireThat(Number.isSafeInteger(now) && now >= 0 && now <= 253_402_268_399_999);
   // 원장 발급과 누적은 같은 KST 월을 사용한다.
-  const month = new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 7);
+  const month = formatKstDate(now).slice(0, 7);
   return { dir, identity, now, month, flag: path.join(dir, '판단멈춤.json') };
 }
 

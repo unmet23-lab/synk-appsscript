@@ -11,6 +11,7 @@
 // 지키는 것(Fail-Closed):
 //   · 허용 RPC 7개 밖은 부르지 않고 그 줄을 quarantine/으로 보낸다(IDEMPOTENCY_PAYLOAD_MISMATCH).
 //   · https://<ref>.supabase.co 밖의 호스트는 거부한다. fetch는 redirect: 'error' — 다른 곳으로 튕겨 데이터가 새지 않는다.
+//   · 실전에서는 운영 및 리허설 두 프로젝트만 허용한다. SYNK_SUPABASE_ALLOWED_REFS로 명시한 경우 그 목록만 쓴다.
 //   · 운영 DB는 engine 스키마를 PostgREST에 열지 않는다(406 PGRST106). 그 응답일 때만 같은 origin의 Edge Function
 //     /functions/v1/tier4-drain/<rpc>로 한 번 다시 보내고, 같은 드레인의 다음 RPC부터는 곧장 Edge로 보낸다. 다른 406 · 오류는 돌리지 않는다.
 //   · 잠금 · 64MiB · 14일 TTL · 격리 · 보류 · 삭제 처분은 tools/lib/원장스풀러.js drainSpoolSegments가 그대로 한다.
@@ -19,7 +20,8 @@
 //       · 429 · 5xx(본문 무시) · 23503 · TRACE_NOT_FOUND · 네트워크 · 시간 초과 · 그 밖 → 남겨 두고 다음 주기에 다시.
 //       처분 코드는 유효한 JSON 객체 본문의 code가 P0001이고 message가 「코드」 또는 「코드:…」 · 「코드 …」일 때만 본다(평문 본문은 처분하지 않는다).
 // 시험: node --test tests/원장드레인_및_스풀배선.test.mjs
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { createDeadline, parseJsonlLines, readJsonSafeSync, sha256Hex, stripUtf8Bom } from './lib/cortex-common.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -56,17 +58,42 @@ const TIMEOUT_MS = 15_000;
 const MAX_BODY = 8_192;
 
 const TEST_PROCESS_SALT = randomBytes(32).toString('hex');   // 시험 맥락에서 실제 홈을 피할 때 이 프로세스 안에서는 늘 같은 솔트
-const sha256hex = value => createHash('sha256').update(String(value), 'utf8').digest('hex');
 const quarantine = reason => Object.assign(new Error(`IDEMPOTENCY_PAYLOAD_MISMATCH: ${reason}`), { code: 'IDEMPOTENCY_PAYLOAD_MISMATCH' });
 
-/** 드레인 대상 주소를 검사해 origin만 돌려준다 — https://<ref>.supabase.co(시험 주입 allowLocalhost일 때만 http://127.0.0.1) */
-export function assertSupabaseUrl(url, { allowLocalhost = false } = {}) {
+export const DEFAULT_ALLOWED_SUPABASE_REFS = Object.freeze(['qiwxeddwwnzkwalpsuty', 'baasvefzinrxaryksayl']);
+
+export function resolveAllowedSupabaseRefs(env = process.env, { allowedRefs, hasCustomFetch = false } = {}) {
+  if (allowedRefs !== undefined) return allowedRefs;
+  const value = env.SYNK_SUPABASE_ALLOWED_REFS;
+  if (typeof value === 'string' && value.trim()) {
+    const refs = value.split(',').map(ref => ref.trim());
+    if (!refs.every(ref => /^[a-z0-9-]{3,40}$/i.test(ref))) {
+      throw Object.assign(new Error('SUPABASE_ALLOWED_REFS_INVALID'), { code: 'SUPABASE_ALLOWED_REFS_INVALID' });
+    }
+    return refs.map(ref => ref.toLowerCase());
+  }
+  return hasCustomFetch || env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT ? null : DEFAULT_ALLOWED_SUPABASE_REFS;
+}
+
+function refsFor(env, allowedRefs, fetchImpl) {
+  return resolveAllowedSupabaseRefs(env, { allowedRefs, hasCustomFetch: typeof fetchImpl === 'function' && fetchImpl !== globalThis.fetch });
+}
+
+/** 주소 형식을 먼저 확인하고 허용한 프로젝트의 origin만 돌려준다. */
+export function assertSupabaseUrl(url, { allowLocalhost = false, allowedRefs = null } = {}) {
   let u;
   try { u = new URL(String(url)); } catch { throw new Error('SUPABASE_URL_INVALID'); }
   if (u.username || u.password) throw new Error('SUPABASE_URL_REJECTED: 주소에 자격 증명을 넣지 않는다');
   const local = allowLocalhost === true && u.protocol === 'http:' && u.hostname === '127.0.0.1';
   if (!local && !(u.protocol === 'https:' && SUPABASE_HOST.test(u.hostname) && (u.port === '' || u.port === '443'))) {
     throw new Error(`SUPABASE_URL_REJECTED: ${u.protocol}//${u.hostname} — https://<ref>.supabase.co만 받는다`);
+  }
+  if (!local && allowedRefs !== null) {
+    const ref = u.hostname.toLowerCase().slice(0, -'.supabase.co'.length);
+    const refs = Array.isArray(allowedRefs) || allowedRefs instanceof Set ? Array.from(allowedRefs) : [];
+    if (refs.includes('*') || !refs.some(value => typeof value === 'string' && value.toLowerCase() === ref)) {
+      throw new Error('SUPABASE_URL_REJECTED: 허용되지 않은 Supabase 프로젝트 ref다');
+    }
   }
   return u.origin;
 }
@@ -83,7 +110,7 @@ export function loadSupabaseConfig(env = process.env, { homeDir = os.homedir() }
   const file = path.join(homeDir, 'SYNK_보안', 'supabase-tier4-drain.json');
   let fileUrl = null; let fileKey = null;
   try {
-    const j = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    const j = readJsonSafeSync(file);
     if (j && typeof j === 'object') {
       fileUrl = j.url ?? j.supabaseUrl ?? j.SUPABASE_URL ?? null;
       fileKey = j.serviceRoleKey ?? j.service_role_key ?? j.SUPABASE_SERVICE_ROLE_KEY ?? j.key ?? null;
@@ -110,10 +137,10 @@ export function resolveLocalSalt({ env = process.env, homeDir = os.homedir(), cr
     if (fromEnv.length < 32) throw new Error('LOCAL_SALT_TOO_SHORT');
     return fromEnv;
   }
-  if (env.NODE_TEST_CONTEXT && homeDir === os.homedir()) return TEST_PROCESS_SALT;
+  if ((env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT) && homeDir === os.homedir()) return TEST_PROCESS_SALT;
   const file = path.join(homeDir, 'SYNK_보안', '원장솔트.key');
   const read = () => {
-    const v = fs.readFileSync(file, 'utf8').replace(/^﻿/, '').trim();
+    const v = stripUtf8Bom(fs.readFileSync(file, 'utf8')).trim();
     if (!SALT_HEX.test(v)) throw new Error('LOCAL_SALT_INVALID');
     return v.toLowerCase();
   };
@@ -166,8 +193,8 @@ const uuid = (value, name) => {
  *  솔트가 없으면 사건 ID만으로 claim_secret을 역산할 수 있으므로 받지 않는다 */
 export function anonSessionOf(seed, salt) {
   if (typeof salt !== 'string' || salt.length < 32) throw new Error('LOCAL_SALT_REQUIRED');
-  const claimSecret = sha256hex(`claim:${salt}:${seed}`);
-  return { p_anonymous_session_id: `anon_${sha256hex(claimSecret).slice(0, 32)}`, p_claim_secret: claimSecret };
+  const claimSecret = sha256Hex(`claim:${salt}:${seed}`);
+  return { p_anonymous_session_id: `anon_${sha256Hex(claimSecret).slice(0, 32)}`, p_claim_secret: claimSecret };
 }
 
 function traceCall(record, salt, { engineSourceTag, taskSignature, stateSnapshot, candidateActions, chosenAction, executionLayer, provider }) {
@@ -280,16 +307,18 @@ export function recordToRpcCalls(record, { salt } = {}) {
 /** RPC 한 번 — 성공이면 {ok:true}, 재시도면 {ok:false, retry:true}, 처분 코드면 그 코드를 실은 오류를 던진다.
  *  useEdge면 바로 Edge Function(tier4-drain)으로, 아니면 PostgREST로 보내고 406 PGRST106(engine 스키마 비공개)일 때만 Edge로 정확히 한 번 다시 보낸다.
  *  PGRST106은 함수를 실행하기 전에 거절한 응답이라 다시 보내도 두 번 적히지 않는다. 두 길의 응답은 똑같이 판정한다 */
-export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetch, allowLocalhost = false, timeoutMs = TIMEOUT_MS, useEdge = false, onEdgeFallback }) {
+export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetch, allowLocalhost = false,
+  timeoutMs = TIMEOUT_MS, useEdge = false, onEdgeFallback, monotonicClock, env = process.env, allowedRefs }) {
   if (!ALLOWED_RPCS.has(rpc)) throw quarantine(`RPC_NOT_ALLOWED ${rpc}`);
-  const origin = assertSupabaseUrl(url, { allowLocalhost });
-  const deadline = Date.now() + timeoutMs;
+  const origin = assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refsFor(env, allowedRefs, fetchImpl) });
+  const deadline = createDeadline(timeoutMs, monotonicClock);
+  const networkFailure = { ok: false, retry: true, reason: 'NETWORK' };
   let res;
   let text = null;
   try {
     const bodyText = JSON.stringify(args);
     const post = edge => {
-      const remainingMs = Math.max(0, deadline - Date.now());
+      const remainingMs = Math.ceil(deadline.remainingMs());
       if (remainingMs <= 0) throw new Error('TIMEOUT');
       return fetchImpl(edge ? `${origin}/functions/v1/tier4-drain/${rpc}` : `${origin}/rest/v1/rpc/${rpc}`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(remainingMs),
@@ -301,16 +330,19 @@ export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetc
       });
     };
     res = await post(useEdge === true);
+    if (deadline.expired()) { cancelBody(res); return networkFailure; }
     if (useEdge !== true && res.status === 406) {
       text = await readBodyLimited(res);
+      if (deadline.expired()) return networkFailure;
       if (isSchemaNotExposed(text)) {
         onEdgeFallback?.();
         text = null;
         res = await post(true);
+        if (deadline.expired()) { cancelBody(res); return networkFailure; }
       }
     }
   } catch {
-    return { ok: false, retry: true, reason: 'NETWORK' };
+    return networkFailure;
   }
   if (res.status >= 200 && res.status <= 204) return { ok: true };
   // 429 · 5xx는 본문에 무엇이 적혀 있든 처분하지 않고 다시 한다(본문을 읽기 전에 판정)
@@ -319,6 +351,7 @@ export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetc
     return { ok: false, retry: true, reason: `HTTP_${res.status}` };
   }
   text ??= await readBodyLimited(res);
+  if (deadline.expired()) return networkFailure;
   let body = null;
   let jsonOk = false;
   try { body = JSON.parse(text); jsonOk = true; } catch { body = null; }
@@ -373,8 +406,10 @@ export async function readBodyLimited(res, limit = MAX_BODY) {
 }
 
 /** 스풀 한 줄을 보내는 transport — drainSpoolSegments에 그대로 넘긴다. 한 번 Edge로 돌아서면 이 transport의 다음 RPC는 곧장 Edge로 간다 */
-export function createTransport({ url, key, salt, fetchImpl, allowLocalhost = false, timeoutMs, useEdge = false } = {}) {
-  assertSupabaseUrl(url, { allowLocalhost });
+export function createTransport({ url, key, salt, fetchImpl, allowLocalhost = false, timeoutMs, useEdge = false,
+  monotonicClock, env = process.env, allowedRefs } = {}) {
+  const refs = refsFor(env, allowedRefs, fetchImpl);
+  assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refs });
   if (typeof key !== 'string' || !key) throw new Error('SUPABASE_KEY_MISSING');
   if (typeof salt !== 'string' || salt.length < 32) throw new Error('LOCAL_SALT_REQUIRED');
   let edgeActive = Boolean(useEdge);
@@ -382,7 +417,8 @@ export function createTransport({ url, key, salt, fetchImpl, allowLocalhost = fa
     const calls = recordToRpcCalls(record, { salt });
     for (const { rpc, args } of calls) {
       const result = await callRpc({
-        url, key, rpc, args, fetchImpl, allowLocalhost, timeoutMs, useEdge: edgeActive, onEdgeFallback: () => { edgeActive = true; },
+        url, key, rpc, args, fetchImpl, allowLocalhost, timeoutMs, monotonicClock, env, allowedRefs: refs,
+        useEdge: edgeActive, onEdgeFallback: () => { edgeActive = true; },
       });
       if (!result.ok) return result;
     }
@@ -403,15 +439,20 @@ export function spoolDirProblem(spoolDir) {
   return null;
 }
 
+/** 진단용으로만 보류 헤더를 제외한다. 실제 이동 시에는 스풀러가 원래 줄과 인덱스를 지킨다. */
+export function parseSpoolForReport(text) {
+  return parseJsonlLines(stripUtf8Bom(text).replace(/^(?:\r?\n)*\{"_spoolHold":[^\n]*/, ''));
+}
+
 /** 드라이런 — 네트워크도 스풀 변경도 없이 변환만 검사하고 건수를 센다(quarantine/은 보내지 않으니 세지 않는다) */
-export function dryRun({ spoolDir, salt, homeDir = os.homedir() }) {
-  if (switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
+export function dryRun({ spoolDir, salt, env = process.env, homeDir = os.homedir() }) {
+  if (switchOff(env) || switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
   const problem = spoolDirProblem(spoolDir);
   if (problem) return { ok: false, dryRun: true, reason: problem };
   // 드라이런은 디스크에 솔트를 쓰지 않는다(create: false) — 있으면 읽기만 하고, 없거나 못 읽으면 임시 솔트로 변환만 검사한다
   let dryRunSalt = typeof salt === 'string' && salt.length >= 32 ? salt : null;
   if (!dryRunSalt) {
-    try { dryRunSalt = resolveLocalSalt({ homeDir, create: false }); } catch { dryRunSalt = randomBytes(32).toString('hex'); }
+    try { dryRunSalt = resolveLocalSalt({ env, homeDir, create: false }); } catch { dryRunSalt = randomBytes(32).toString('hex'); }
   }
   const summary = { ok: true, dryRun: true, records: 0, rpcCalls: 0, wouldQuarantine: 0, unreadable: 0, byKind: {} };
   for (const folder of ['', 'deferred']) {
@@ -423,16 +464,15 @@ export function dryRun({ spoolDir, salt, homeDir = os.homedir() }) {
     }
     for (const name of names) {
       const file = path.join(dir, name);
-      let lines;
+      let text;
       try {
         const st = fs.lstatSync(file);
         if (!st.isFile()) continue;
-        lines = fs.readFileSync(file, 'utf8').trimEnd().split('\n').filter(Boolean);
+        text = fs.readFileSync(file, 'utf8');
       } catch { summary.unreadable++; continue; }
-      if (lines[0]?.startsWith('{"_spoolHold":')) lines.shift();
-      for (const line of lines) {
-        let record;
-        try { record = JSON.parse(line); } catch { summary.unreadable++; continue; }
+      const { items, corrupt } = parseSpoolForReport(text);
+      summary.unreadable += corrupt.length;
+      for (const record of items) {
         summary.records++;
         const kind = record?.recordKind ?? (record?.rpcName ? 'rpc' : 'unknown');
         summary.byKind[kind] = (summary.byKind[kind] ?? 0) + 1;
@@ -444,13 +484,17 @@ export function dryRun({ spoolDir, salt, homeDir = os.homedir() }) {
 }
 
 /** 실제 드레인 — 스풀러의 잠금 · 처분 · 삭제를 그대로 쓴다 */
-export async function drain({ spoolDir, url, key, salt, fetchImpl, allowLocalhost = false, nowMs, timeoutMs } = {}) {
-  if (switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
+export async function drain({ spoolDir, url, key, salt, fetchImpl, allowLocalhost = false, nowMs, timeoutMs,
+  monotonicClock, env = process.env, allowedRefs } = {}) {
+  if (switchOff(env) || switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
   if (spoolDir) {
     const problem = spoolDirProblem(spoolDir);
     if (problem) return { ok: false, reason: problem, sent: 0, dropped: 0, deferred: 0, quarantined: 0, expired: 0, retained: 0 };
   }
-  const transport = createTransport({ url, key, salt: salt ?? resolveLocalSalt(), fetchImpl, allowLocalhost, timeoutMs });
+  const refs = refsFor(env, allowedRefs, fetchImpl);
+  assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refs });
+  const transport = createTransport({ url, key, salt: salt ?? resolveLocalSalt({ env }), fetchImpl, allowLocalhost,
+    timeoutMs, monotonicClock, env, allowedRefs: refs });
   return spooler.drainSpoolSegments({ ...(spoolDir ? { spoolDir } : {}), transport, ...(nowMs !== undefined ? { nowMs } : {}) });
 }
 
@@ -475,7 +519,8 @@ function parseArgs(argv) {
   return o;
 }
 
-export async function main(argv = process.argv.slice(2), { env = process.env, homeDir = os.homedir(), log = console.log, err = console.error, fetchImpl } = {}) {
+export async function main(argv = process.argv.slice(2), { env = process.env, homeDir = os.homedir(),
+  log = console.log, err = console.error, fetchImpl, allowedRefs, monotonicClock, timeoutMs } = {}) {
   let o;
   try { o = parseArgs(argv); } catch (e) { err(`받지 않음: ${e.message}`); return 1; }
   // 스풀 자리는 고유학습포집.js와 같은 규칙 — --스풀 → SYNK_LEARNING_SPOOL_DIR → ~/SYNK_보안/원장스풀
@@ -484,7 +529,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
   // 스위치가 꺼져 있으면 자격 증명이 없어도 조용히 끝낸다
   if (switchOff(env) || switchOff()) { print({ ok: true, skipped: true, reason: 'switch_off' }, '건너뜀(스위치 꺼짐)'); return 0; }
   if (o.dryRun) {
-    const r = dryRun({ spoolDir, homeDir });
+    const r = dryRun({ spoolDir, env, homeDir });
     if (!r.ok) { print(r, `받지 않음: ${r.reason}`); return 1; }
     print(r, r.skipped ? '건너뜀(스위치 꺼짐)' : `드라이런: 줄 ${r.records} · 보낼 RPC ${r.rpcCalls} · 격리될 줄 ${r.wouldQuarantine} · 읽지 못한 줄 ${r.unreadable}`);
     return 0;
@@ -500,10 +545,14 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
   }
   const url = o.url ?? config?.url;
   if (!url || !config?.key) { err('받지 않음: Supabase 주소나 서비스 키가 없다(SYNK_SUPABASE_URL · SYNK_SUPABASE_SERVICE_ROLE_KEY 또는 ~/SYNK_보안/supabase-tier4-drain.json)'); return 1; }
-  try { assertSupabaseUrl(url); } catch (e) { err(`받지 않음: ${e.message}`); return 1; }
+  let refs;
+  try {
+    refs = refsFor(env, allowedRefs, fetchImpl);
+    assertSupabaseUrl(url, { allowedRefs: refs });
+  } catch (e) { err(`받지 않음: ${e.message}`); return 1; }
   let salt;
   try { salt = resolveLocalSalt({ env, homeDir }); } catch (e) { err(`받지 않음: ${e.message}`); return 1; }
-  const r = await drain({ spoolDir, url, key: config.key, salt, fetchImpl });
+  const r = await drain({ spoolDir, url, key: config.key, salt, fetchImpl, env, allowedRefs: refs, monotonicClock, timeoutMs });
   print(r, r.skipped ? '건너뜀(스위치 꺼짐)'
     : `드레인 ${r.ok ? '끝' : `일부 실패(${r.reason})`}: 보냄 ${r.sent} · 파기 ${r.dropped} · 보류 ${r.deferred} · 격리 ${r.quarantined} · 만료 ${r.expired} · 남김 ${r.retained}`);
   return r.ok ? 0 : 1;

@@ -805,7 +805,7 @@ test('Edge 폴백: REST 응답 전에 인자가 바뀌어도 처음 보낸 본�
 
 test('Edge 폴백: REST에서 120ms를 쓰면 200ms 중 남은 80ms만 Edge에 준다', async (t) => {
   let now = 1000;
-  t.mock.method(Date, 'now', () => now);
+  t.mock.method(performance, 'now', () => now);
   const timeout = t.mock.method(AbortSignal, 'timeout');
   const { calls, fetchImpl } = 갈래fetch({ rest: () => { now += 120; return 비공개; } });
   assert.deepEqual(await 한RPC(fetchImpl, { timeoutMs: 200 }), { ok: true });
@@ -816,7 +816,7 @@ test('Edge 폴백: REST에서 120ms를 쓰면 200ms 중 남은 80ms만 Edge에 �
 
 test('Edge 폴백: REST에서 제한 시간을 다 쓰면 Edge 요청 없이 NETWORK로 재시도한다', async (t) => {
   let now = 1000;
-  t.mock.method(Date, 'now', () => now);
+  t.mock.method(performance, 'now', () => now);
   const { calls, fetchImpl } = 갈래fetch({ rest: () => { now += 200; return 비공개; } });
   assert.deepEqual(await 한RPC(fetchImpl, { timeoutMs: 200 }), { ok: false, retry: true, reason: 'NETWORK' });
   assert.deepEqual(calls.map(c => c.길), ['rest']);

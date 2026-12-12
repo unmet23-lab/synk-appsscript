@@ -23,6 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readJsonSafeSync, sha256Hex as sha256, stripUtf8Bom } from './lib/cortex-common.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -47,7 +48,6 @@ const canonical = (v) => {
   if (v && typeof v === 'object') return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
   return JSON.stringify(v ?? null);
 };
-const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 async function sanctuaryCheck() {
   const m = await import(pathToFileURL(path.join(REPO, 'packages', 'origin-kernel', 'src', 'board-bridge.mjs')).href);
@@ -218,7 +218,7 @@ export function signApprovalRecord(record, key) {
 export function verifySanctuaryApproval(spec, touched, { repo = REPO, approvalKey = null } = {}) {
   let rec = spec.ownerApproval && typeof spec.ownerApproval === 'object' ? spec.ownerApproval : null;
   if (!rec && typeof spec.ownerApprovalFile === 'string' && spec.ownerApprovalFile.trim()) {
-    try { rec = JSON.parse(fs.readFileSync(path.resolve(repo, spec.ownerApprovalFile), 'utf8')); } catch { return { ok: false, why: '승인 기록 파일을 읽지 못함' }; }
+    try { rec = readJsonSafeSync(path.resolve(repo, spec.ownerApprovalFile)); } catch { return { ok: false, why: '승인 기록 파일을 읽지 못함' }; }
   }
   if (!rec || typeof rec !== 'object') return { ok: false, why: '서명된 승인 기록 없음(64자 해시만으로는 승인이 아니다)' };
   const key = approvalKeyOf(approvalKey);
@@ -703,7 +703,7 @@ function packageScriptDefined(cmd, repo) {
   if (!m) return true;
   const dir = new RegExp(`(?:--prefix|--dir|--cwd)(?:=|\s+)${ARG}`).exec(cmd);
   try {
-    const { scripts } = JSON.parse(fs.readFileSync(path.resolve(repo, dir ? unquote(dir[1]) : '.', 'package.json'), 'utf8'));
+    const { scripts } = readJsonSafeSync(path.resolve(repo, dir ? unquote(dir[1]) : '.', 'package.json'));
     if (m[2] && !(scripts && typeof scripts.test === 'string')) return true;
     const call = innerScriptCall(dir ? cmd.replace(dir[0], ' ') : cmd, scripts);
     return !!call && !!scripts && scriptRuns(scripts, call.name, new Set(), 0, call.extra);
@@ -894,7 +894,7 @@ export async function main(argv, { log = console.log } = {}) {
   const file = args.filter((a, i) => !a.startsWith('--') && (ri < 0 || i !== ri + 1))[0];
   if (!file) return fail(2, 'BAD_ARGS', '사용: node tools/이해도검문.mjs <스펙.json|기획장.md> [--저장소 <경로>] [--json]');
   let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return fail(1, 'READ_FAILED', `스펙 파일을 읽지 못했다: ${file} (${e.code || e.message})`); }
+  try { text = stripUtf8Bom(fs.readFileSync(file, 'utf8')); } catch (e) { return fail(1, 'READ_FAILED', `스펙 파일을 읽지 못했다: ${file} (${e.code || e.message})`); }
   let spec;
   if (/\.json$/i.test(file)) {
     try { spec = JSON.parse(text); } catch (e) { spec = { specError: INVALID_SPEC_JSON, specErrorDetail: e.message }; }

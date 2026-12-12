@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:synk:cortex:ipc-ndjson:v1",
+  "title": "SYNK Cortex CLI or serve-stdio frame v1",
+  "type": "object",
+  "oneOf": [
+    {
+      "title": "Request",
+      "type": "object",
+      "required": ["requestId", "workspaceRoot", "cmd", "timeoutMs", "payload"],
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1 },
+        "workspaceRoot": { "type": "string", "minLength": 1 },
+        "cmd": { "type": "string", "minLength": 1 },
+        "timeoutMs": { "type": "integer", "minimum": 0 },
+        "payload": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "Response",
+      "type": "object",
+      "required": ["requestId", "ok", "exitCode", "meta", "result", "error"],
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1 },
+        "ok": { "type": "boolean" },
+        "exitCode": { "type": "integer" },
+        "meta": {
+          "type": "object",
+          "required": ["engine", "protocolVersion", "elapsedMs"],
+          "properties": {
+            "engine": { "enum": ["rust", "js"] },
+            "protocolVersion": { "const": 1 },
+            "elapsedMs": { "type": "number", "minimum": 0 }
+          }
+        },
+        "result": {},
+        "error": { "oneOf": [{ "type": "object" }, { "type": "string" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

@@ -22,6 +22,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { parseJsonlLines, stripUtf8Bom } = require('./cortex-common.cjs');
 
 const CARD_ID_RE = /^[A-Za-z0-9가-힣_.-]{1,120}$/;
 const SANCTUARY_PREFIX = '승인 없는 성역 수정';
@@ -107,16 +108,13 @@ const openFail = (warning, extra = {}) => ({ ran: false, hardBlocked: false, war
 function parseGateJson(stdout) {
   const text = String(stdout || '').slice(0, MAX_STDOUT).trim();
   if (!text) return null;
-  const asObj = (s) => {
-    try {
-      const j = JSON.parse(s);
-      return j && typeof j === 'object' && !Array.isArray(j) ? j : null;
-    } catch { return null; }
-  };
-  const whole = asObj(text);
-  if (whole) return whole;
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  return lines.length ? asObj(lines[lines.length - 1]) : null;
+  let result;
+  try { result = JSON.parse(text); } catch {
+    // 마지막 줄이 손상된 경우 앞선 로그의 JSON을 판정으로 오인하면 안 된다.
+    const last = text.slice(text.lastIndexOf('\n') + 1).trim();
+    [result] = parseJsonlLines(last).items;
+  }
+  return result && typeof result === 'object' && !Array.isArray(result) ? result : null;
 }
 
 /**
@@ -125,7 +123,7 @@ function parseGateJson(stdout) {
  * 닫히지 않은 ```json 블록(검문은 INVALID_SPEC_JSON)도 뒤 원문의 키 위치에 스펙 키가 보이면 정형이다.
  */
 function isStructuredCard(text) {
-  const src = String(text || '');
+  const src = stripUtf8Bom(String(text || ''));
   const re = /```json\s*\n([\s\S]*?)```/gi;
   let m;
   let lastEnd = 0;

@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const { createDeadline, readJsonSafeSync } = require('./cortex-common.cjs');
 const os = require('node:os');
 const path = require('node:path');
 const { createHmac, randomUUID } = require('node:crypto');
@@ -333,7 +333,7 @@ function manifestModel(input, nowMs) {
   if (manifest === undefined && !process.env.NODE_TEST_CONTEXT) {
     try {
       const file = process.env.SYNK_SOVEREIGN_MANIFEST_PATH ?? path.join(os.homedir(), 'SYNK_보안', '고유엔진_매니페스트.json');
-      manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+      manifest = readJsonSafeSync(file);
     } catch { return null; }
   }
   const syncedMs = manifest?.syncedAt;
@@ -379,7 +379,7 @@ async function sovereign(input, request, now, reqId) {
   if (typeof input.inProcessRunner === 'function') {
     const controller = new AbortController();
     const timeoutMs = timeoutFor(input.timeoutMs, inProcessOnly ? 150 : 10_000);
-    const started = performance.now();
+    const deadline = createDeadline(timeoutMs);
     const { state, questions } = request;
     let timer;
     try {
@@ -390,7 +390,7 @@ async function sovereign(input, request, now, reqId) {
         }, timeoutMs);
       });
       const output = await Promise.race([timeout, input.inProcessRunner({ state, questions, model, signal: controller.signal })]);
-      if (performance.now() - started >= timeoutMs || !modelStillCurrent(input, now, model)) return fallback();
+      if (deadline.expired() || !modelStillCurrent(input, now, model)) return fallback();
       return result(output, request, SOVEREIGN, reqId);
     } catch { return fallback(); }
     finally { clearTimeout(timer); }

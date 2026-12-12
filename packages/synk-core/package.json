@@ -7,6 +7,9 @@
     ".": "./src/index.mjs",
     "./trace": "./src/trace.mjs",
     "./state": "./src/state.mjs",
-    "./reward": "./src/reward.mjs"
+    "./reward": "./src/reward.mjs",
+    "./monotonic": "./src/monotonic.mjs",
+    "./kst-clock": "./src/kst-clock.mjs",
+    "./jsonl": "./src/jsonl.mjs"
   }
 }
