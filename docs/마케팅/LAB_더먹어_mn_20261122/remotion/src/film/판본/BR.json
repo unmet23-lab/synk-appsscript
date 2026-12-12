@@ -153,11 +153,11 @@
   "lang": "pt-BR",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "Falei “배불러요”…\ne a tia pôs mais arroz!",
+  "head": "Falei “tô cheia”…\ne veio mais arroz!",
   "headSize": 60,
   "pills": [
-    "✗ Pra tia, é timidez",
-    "✓ Fim da refeição"
+    "✗ A tia acha que\nvocê tá com vergonha",
+    "✓ Avisa que acabou"
   ],
   "reads": [
     "deo meo-geo~",
@@ -172,16 +172,16 @@
     "geu-reom gwa-il meo-geo~"
   ],
   "means": [
-    "Come mais~",
-    "Tô satisfeita, tia~",
-    "Imagina~ come mais!",
-    "Tô cheia mesmo, tia!",
-    "Só mais um pouquinho~",
+    "Come mais!",
+    "Tô cheia, tia!",
+    "Imagina, come mais!",
+    "Tô cheia mesmo!",
+    "Só mais um pouquinho!",
     "Fala “잘 먹었습니다”!",
-    "Obrigada pela comida!",
-    "Tá bom, tá bom~",
-    "Ufa~ escapei",
-    "Então come uma fruta~"
+    "Terminei, obrigada!",
+    "Tá bom, tá bom...",
+    "Ufa!",
+    "Então come uma fruta!"
   ],
   "meanSizes": [
     56,
@@ -211,25 +211,26 @@
   "endSize": 54,
   "ask": "",
   "askSize": 44,
-  "coverAt": 8.4,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 9.65,
+  "hello": "Deomeogeo,",
+  "helloName": "브라질!",
+  "helloRead": "beu-ra-jil",
+  "helloVo": "더 먹어, 브라질!",
+  "helloSec": 1.25,
   "_원문": {
-    "head": "「배불러요」라고 했는데…\n아주머니가 밥을 더 얹어 줬다!",
-    "pills.0": "✗ 아주머니에겐 (그 말이) 수줍어서 하는 말",
-    "pills.1": "✓ 식사 끝(을 알리는 말)",
+    "head": "「배불러요(tô cheia)」라고 했는데…\n밥이 더 왔다!",
+    "pills.0": "✗ 아주머니는 네가\n쑥스러워한다고 생각한다",
+    "pills.1": "✓ 다 먹었다고 알리는 말",
     "means.0": "더 먹어~",
-    "means.1": "충분히 먹었어요, 아주머니~",
+    "means.1": "배불러요, 아주머니~",
     "means.2": "무슨 소리~ 더 먹어!",
-    "means.3": "진짜 배불러요, 아주머니!",
+    "means.3": "진짜 배불러요!",
     "means.4": "딱 조금만 더~",
     "means.5": "「잘 먹었습니다」라고 말해!",
-    "means.6": "음식 감사합니다!",
+    "means.6": "다 먹었어요, 고맙습니다!",
     "means.7": "그래그래, 알았어~",
-    "means.8": "휴~ 빠져나왔다",
-    "means.9": "그럼 과일 하나 먹어~"
+    "means.8": "휴!",
+    "means.9": "그럼 과일 하나 먹어~",
+    "hello": "더 먹어 — 이 편의 낱말"
   }
 }
