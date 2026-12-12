@@ -158,7 +158,7 @@ const STYLE = `<style>
 </style>`;
 
 // 소리는 누를 때만 받는다. 한 번에 한 소리만 낸다.
-const SCRIPT = `<script>(function(){var a=null,on=null;document.querySelectorAll('button[data-say]').forEach(function(b){b.addEventListener('click',function(){if(a){a.pause();a.currentTime=0;}if(on){on.setAttribute('aria-pressed','false');}if(on===b){on=null;return;}a=new Audio(b.getAttribute('data-say'));on=b;b.setAttribute('aria-pressed','true');a.addEventListener('ended',function(){b.setAttribute('aria-pressed','false');if(on===b)on=null;});a.play().catch(function(){b.setAttribute('aria-pressed','false');on=null;});});});})();</script>`;
+const SCRIPT = `<script>(function(){var a=null,on=null;document.querySelectorAll('button[data-say]').forEach(function(b){b.addEventListener('click',function(){if(a){a.pause();a.currentTime=0;}if(on){on.setAttribute('aria-pressed','false');}if(on===b){on=null;return;}a=new Audio(b.getAttribute('data-say'));on=b;b.setAttribute('aria-pressed','true');a.addEventListener('ended',function(){b.setAttribute('aria-pressed','false');if(on===b)on=null;});a.play().catch(function(){b.setAttribute('aria-pressed','false');if(on===b)on=null;});});});})();</script>`;
 
 function head({ title, description, route, ogImage, headCommon, graph, ogType }) {
   const url = SITE + route;
