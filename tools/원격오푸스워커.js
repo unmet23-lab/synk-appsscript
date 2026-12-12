@@ -5,7 +5,8 @@
  *
  *   node tools/원격오푸스워커.js [--점검 [--json]] [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함]
  *                                [--로컬대체] [--유지] [--시간한도 <초>] [--슬롯 <N> | --슬롯범위 <시작-끝>] [-- <claude 인자...>]
- *                                [--크레딧 | --구독만] [--크레딧임박일 <0..31>]
+ *                                [--크레딧 | --구독만] [--크레딧임박일 <0..31>] [--기억안함]
+ *   --기억안함: 지시문 앞에 현장 기억 카드를 붙이지 않는다(기본은 이 PC 진입점에서 한 번 붙여 서버로 보낸다 · 180ms 상한 · 실패 시 원본).
  *   --슬롯범위: 8슬롯 서버에서 그 범위(예: 1-2 · 3-4 · 5-8) 안의 슬롯만 잡는다. 범위 안이 모두 쓰는 중이면 다른 범위를 침범하지 않고 기다리다 끝낸다.
  *              주지 않으면 SYNK_REMOTE_SLOT_RANGE가 기본이다(--슬롯과 함께 주거나 같은 옵션을 두 번 주면 종료 2). --시간한도를 주지 않으면 SYNK_REMOTE_TIMEOUT_SEC가 기본이다.
  *              SYNK_REMOTE_ALLOWED_SLOT_RANGE(2트랙 예약이 건다)가 있으면 그 범위가 강제 상한이다 — 밖의 --슬롯 · --슬롯범위는 종료 2, 인자를 빼면 그 범위다.
@@ -73,6 +74,7 @@ const 기본오푸스 = require('./오푸스워커.js');
 const { 셸따옴, 안전상대경로 } = require('./일꾼렌더.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
+const 워커기억주입 = require('./lib/워커기억주입.js');
 let 원격고속엔진 = null;
 try { 원격고속엔진 = require('./lib/원격고속엔진.cjs'); } catch { /* 부분 사본 · 미설치 시 기존 Node 경로로 폴백 */ }
 
@@ -472,7 +474,7 @@ const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--
 
 function 인자읽기(argv) {
   const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null, 슬롯범위: null,
-    크레딧: false, 구독만: false, 크레딧임박일: null, 동기화경로: [] };
+    크레딧: false, 구독만: false, 크레딧임박일: null, 동기화경로: [], 기억안함: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
@@ -484,6 +486,7 @@ function 인자읽기(argv) {
     else if (a === '--점검') 옵션.점검 = true;
     else if (a === '--json') 옵션.json = true;
     else if (a === '--로컬대체') 옵션.로컬대체 = true;
+    else if (a === '--기억안함') 옵션.기억안함 = true;
     else if (a === '--유지') 옵션.유지 = true;
     else if (a === '--시간한도') {
       const 초 = Number(값());
@@ -583,9 +586,21 @@ function 시간한도정하기(옵션, env = process.env) {
   return { ...옵션, 시간한도: 초 };
 }
 
+/**
+ * 진짜 전달 경계 `--`의 자리. 앞에서부터 차례로 읽어 값을 받는 인자의 값(예: `--지시문 --`)은 경계로 보지 않는다. 없으면 -1.
+ * 덧값인자는 이 파일 밖(오푸스워커)에서만 값을 받는 인자다(로컬실행이 받는 인자에 --로컬사유가 들어 있다).
+ */
+function 전달경계(argv, 덧값인자 = []) {
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--') return i;
+    if (값받는인자.has(argv[i]) || 덧값인자.includes(argv[i])) i += 1;
+  }
+  return -1;
+}
+
 /** 이 PC에서 대신 돌 때 넘길 인자 — 원격에만 뜻이 있는 것을 뺀다(값을 받는 인자는 값까지). `--` 뒤는 그대로 둔다. */
 function 로컬인자(argv) {
-  const 끝 = argv.indexOf('--');
+  const 끝 = 전달경계(argv);
   const 앞 = 끝 < 0 ? argv : argv.slice(0, 끝);
   const 남김 = [];
   for (let i = 0; i < 앞.length; i++) {
@@ -596,12 +611,26 @@ function 로컬인자(argv) {
   return [...남김, ...(끝 < 0 ? [] : argv.slice(끝))];
 }
 
+/** `--` 앞의 --지시문 <파일>을 뺀다 — 카드가 실린 글을 임시 파일로 넘길 때 원본 파일이 다시 읽히지 않게. */
+function 지시문인자빼기(argv) {
+  const 끝 = 전달경계(argv);
+  const 앞 = 끝 < 0 ? argv : argv.slice(0, 끝);
+  const 남김 = [];
+  for (let i = 0; i < 앞.length; i++) {
+    if (앞[i] === '--지시문') { i += 1; continue; }
+    const 조각 = 값받는인자.has(앞[i]) ? 앞.slice(i, i + 2) : [앞[i]];
+    남김.push(...조각);
+    i += 조각.length - 1;
+  }
+  return [...남김, ...(끝 < 0 ? [] : argv.slice(끝))];
+}
+
 /** 이 PC의 오푸스워커로 대신 돈다. stdin은 이미 읽었으므로 그 글을 나만 읽는 임시 파일로 넘기고 끝나면 지운다. */
 async function 로컬실행(argv, env, { 원래글, 지시문파일 = null, 오푸스 = 기본오푸스, 요청모드덧 = null, 시작ms덧 = null }) {
   // 이 PC에서 대신 돌 때는 오푸스워커가 다시 서버로 보내지 않게 로컬로 못 박는다(무한 재귀 방지).
   const 로컬env = { ...env, SYNK_OPUS_LOCAL: '1' };
   // 라우팅 장부에 원격→로컬 대체로 남게 사유를 CLI 플래그로 붙인다(환경변수로는 넘기지 않는다 · CA2 · CA3). `--` 앞에만 붙인다.
-  const 끝 = argv.indexOf('--');
+  const 끝 = 전달경계(argv, ['--로컬사유']);
   if (!(끝 < 0 ? argv : argv.slice(0, 끝)).includes('--로컬사유')) argv = ['--로컬사유', 'fallback', ...argv];
   // 직접 원격오푸스워커 호출의 폴백은 장부 한 줄에 요청 모드(remote-direct)와 원격 대기까지 합친 시간을 남기게 덧으로 넘긴다(GB14 · 환경변수 아님).
   const 장부덧 = 요청모드덧 ? { 요청모드덧, ...(Number.isFinite(시작ms덧) ? { 시작ms덧 } : {}) } : null;
@@ -3544,6 +3573,12 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   let 원래;
   try { 원래 = 덧.원래글 != null ? 덧.원래글 : fs.readFileSync(옵션.지시문 || 0, 'utf8').replace(/^﻿/, ''); } catch (e) { 알림(`지시문을 읽지 못했다(${e?.code || e?.message})`); return 2; }
   if (!원래.trim()) { 알림('지시문이 비었다'); return 2; }
+  // 현장 기억 카드는 이 PC 진입점에서 단 한 번 붙여 서버로 보낸다(서버 안에서는 다시 붙이지 않는다). 오푸스워커가 위임하며 이미 붙였으면
+  // SYNK_WORKER_MEMORY_INJECTED=1이 와서 건너뛴다. 어떤 실패도 원본 그대로 간다(Fail-Open · 180ms 상한).
+  const 기억 = await 워커기억주입.prepareWorkerPrompt({ prompt: 원래, command: 'remote-opus-worker', files: 옵션.동기화경로 || [], env,
+    disable: 옵션.기억안함, force: Boolean(덧.기억주입강제), ...(덧.기억주입덧 || {}) });
+  if (기억.injected) { 원래 = 기억.prompt; 알림(`현장 기억 카드 ${기억.cardIds.length}장 주입 (${기억.elapsedMs}ms · ${기억.cardIds.join(', ')})`); }
+  if (env && env.SYNK_WORKER_MEMORY_INJECTED != null) { env = { ...env }; delete env.SYNK_WORKER_MEMORY_INJECTED; }
   const 흐름 = { 지시문시도: false, 기준머리: 처음저장소.머리, 기준지문: 처음저장소.지문 };
   // 직접 원격오푸스워커를 호출한 실행도 원격 성공 · 실패를 PC 공용 장부에 1줄 남긴다(오푸스워커 위임은 장부생략: true · 폴백 시는 오푸스워커가
   // requestedMode remote-direct · local/fallback 한 줄로 기록). 시험 맥락(NODE_TEST_CONTEXT · SYNK_CLAUDE_BIN · 시험 실행기 안 · 가짜 ssh실행/실행로컬을
@@ -3567,7 +3602,12 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     if (지금헤드지문(폴더) !== 흐름.기준지문) { 알림(`🔴 서버를 쓰지 못했고, 그 사이 이 PC의 HEAD가 바뀌어 이 PC에서 대신 돌지도 않는다 · ${까닭}`); 종료코드 = 1; return 1; }
     알림(`서버를 쓰지 못해 이 PC에서 돈다 · ${까닭}`);
     로컬폴백됨 = true;
-    return (덧.로컬실행 || 로컬실행)(로컬인자(argv), env, { 원래글: 원래, 지시문파일: 옵션.지시문, ...(덧.로컬실행 ? {} : { 오푸스, 요청모드덧: 'remote-direct', 시작ms덧: 시작ms }) });
+    // 이 진입점이 주입 판단을 이미 한 번 했다(붙임 · 카드 0건 · 타임아웃 · 오류 · 이미 주입 · 끄기 불문). 이 PC 오푸스워커가 같은 지시문에
+    // 다시 시도하고 180ms를 또 기다리지 않게 표식은 언제나 싣는다(GA1 · A1). 카드가 실렸든 아니든 --지시문 원본 파일은 다시 읽지 않는다 —
+    // 처음 읽은 스냅샷(원본 또는 카드 주입본)을 임시 파일로 넘겨, 서버를 기다리는 사이 p.md가 바뀌어도 처음 글 그대로 돈다(r2 GA1).
+    const 폴백env = { ...env, SYNK_WORKER_MEMORY_INJECTED: '1' };
+    const 폴백인자 = 지시문인자빼기(로컬인자(argv));
+    return (덧.로컬실행 || 로컬실행)(폴백인자, 폴백env, { 원래글: 원래, 지시문파일: null, ...(덧.로컬실행 ? {} : { 오푸스, 요청모드덧: 'remote-direct', 시작ms덧: 시작ms }) });
   } finally {
     if (장부씀 && !로컬폴백됨) {
       // 지시문이 서버에 한 번도 나가지 않은 실패(열쇠 없음 · 서버 꺼짐 · 준비 실패 · 이 PC 상태)는 원격 실행도 로컬 실행도 아니다(r2 GA12).
@@ -3589,7 +3629,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   }
 }
 
-module.exports = { 실행, 인자읽기, 인증확인비동기, 대소문자쌍, 실제이름있음, 로컬인증확인, 로컬인자, 비밀경로, 받을경로검사, 부모걸림, 저장소자리, 로컬스냅샷, 충돌찾기, 묶음검사, 보존하기, 반영하기,
+module.exports = { 실행, 인자읽기, 전달경계, 지시문인자빼기, 인증확인비동기, 대소문자쌍, 실제이름있음, 로컬인증확인, 로컬인자, 비밀경로, 받을경로검사, 부모걸림, 저장소자리, 로컬스냅샷, 충돌찾기, 묶음검사, 보존하기, 반영하기,
   로그인읽기, 로그인역동기화, 원격명령, 공개주소, 클로드명령, 준비명령, 회수글,
   로컬실행, 이어하기지시문, 비울환경, 고정일치, 원자고정저장, 고정표만들기, 원자교체, 보관자리, 커밋묶음, 원격ssh인자, 인증뿌리,
   잠금명령, 멈추기명령, 로그인쓰기명령, 크레딧키쓰기명령, 크레딧키쓰기조각, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,

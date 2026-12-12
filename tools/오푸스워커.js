@@ -5,7 +5,8 @@
  *
  *   node tools/오푸스워커.js [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함] [--로컬 | --원격]
  *                            [--크레딧(--크레딧만) | --구독만(--크레딧안씀)] [--크레딧임박일 <0..31>]
- *                            [--로컬사유 <코드>] [--동기화경로 <경로[,경로...]>]... [-- <claude에 그대로 넘길 인자...>]
+ *                            [--로컬사유 <코드>] [--동기화경로 <경로[,경로...]>]... [--기억안함] [-- <claude에 그대로 넘길 인자...>]
+ *   --기억안함: 지시문 앞에 현장 기억 카드(tools/lib/워커기억주입.js · 180ms 상한)를 붙이지 않는다.
  *
  * 무료 API 크레딧 3단계(2026-12-06 · tools/lib/오푸스워커크레딧.js)
  * - 1단계: 결제 수단 없음이 확인된 무료 키(~/SYNK_보안/클로드_키목록.json 「키」 · 결제수단없음확인 40일 · 키지문 일치)를
@@ -117,6 +118,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
+const 워커기억주입 = require('./lib/워커기억주입.js');
 const { 가드꺼짐 } = 라우팅장부;
 
 const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도|reached your .*limit|weekly limit|5-hour limit|Fable limit)/im;
@@ -175,7 +177,7 @@ function 넘길인자검사(넘길) {
 }
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false, 크레딧: false, 구독만: false, 크레딧임박일: null, 로컬사유: null, 동기화경로: [] };
+  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false, 크레딧: false, 구독만: false, 크레딧임박일: null, 로컬사유: null, 동기화경로: [], 기억안함: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
@@ -191,6 +193,7 @@ function 인자읽기(argv) {
     else if (a === '--지시문') 옵션.지시문 = 값();
     else if (a === '--작업폴더') 옵션.작업폴더 = 값();
     else if (a === '--100포함') 옵션.소진포함 = true;
+    else if (a === '--기억안함') 옵션.기억안함 = true;
     else if (a === '--로컬') 옵션.로컬 = true;
     else if (a === '--원격') 옵션.원격 = true;
     else if (a === '--크레딧' || a === '--크레딧만') 옵션.크레딧 = true;
@@ -227,7 +230,7 @@ function 원격모드판정(옵션, env = process.env) {
 /** 원격오푸스워커에 넘길 인자 — --로컬 · --원격 · --로컬사유는 뺀다(--동기화경로는 넘긴다). */
 function 기본인자조립(옵션) {
   return ['--model', 옵션.model, ...(옵션.지시문 ? ['--지시문', 옵션.지시문] : []), ...(옵션.작업폴더 ? ['--작업폴더', 옵션.작업폴더] : []),
-    ...(옵션.소진포함 ? ['--100포함'] : []), ...(옵션.크레딧 ? ['--크레딧'] : []), ...(옵션.구독만 ? ['--구독만'] : []),
+    ...(옵션.소진포함 ? ['--100포함'] : []), ...(옵션.기억안함 ? ['--기억안함'] : []), ...(옵션.크레딧 ? ['--크레딧'] : []), ...(옵션.구독만 ? ['--구독만'] : []),
     ...(옵션.크레딧임박일 != null ? ['--크레딧임박일', String(옵션.크레딧임박일)] : []),
     ...(옵션.동기화경로 || []).flatMap(p => ['--동기화경로', p]), ...(옵션.넘길.length ? ['--', ...옵션.넘길] : [])];
 }
@@ -1093,8 +1096,17 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   try { 옵션 = 인자읽기(argv); 무료크레딧.크레딧모드검사(옵션, env); }
   catch (e) { process.stderr.write(`[오푸스워커] ${e?.message || e}\n`); return e?.종료 || 2; }
   // stdin은 여기서 한 번만 읽는다 — 원격 위임과 이 PC 대체 모두 이 글을 쓴다.
-  const 원래 = 덧.원래글 != null ? String(덧.원래글) : (옵션.지시문 ? fs.readFileSync(옵션.지시문, 'utf8').replace(/^﻿/, '') : fs.readFileSync(0, 'utf8'));
-  if (!원래.trim()) throw new Error('지시문이 비었다');
+  const 원본지시 = 덧.원래글 != null ? String(덧.원래글) : (옵션.지시문 ? fs.readFileSync(옵션.지시문, 'utf8').replace(/^﻿/, '') : fs.readFileSync(0, 'utf8'));
+  if (!원본지시.trim()) throw new Error('지시문이 비었다');
+  // 현장 기억 카드는 이 진입점에서 단 한 번 붙인다(원격 위임 · 폴백보다 먼저). 어떤 실패도 원본 그대로 간다(Fail-Open · 180ms 상한).
+  // 표식(SYNK_WORKER_MEMORY_INJECTED)은 판정에만 쓰고 이 뒤의 env에서 지운다 — claude 자식이 부르는 다음 워커까지 주입을 막지 않게.
+  const 기억 = await 워커기억주입.prepareWorkerPrompt({ prompt: 원본지시, command: 'opus-worker', files: 옵션.동기화경로 || [], env,
+    disable: 옵션.기억안함, force: Boolean(덧.기억주입강제), ...(덧.기억주입덧 || {}) });
+  const 원래 = 기억.injected ? 기억.prompt : 원본지시;
+  if (기억.injected) process.stderr.write(`[오푸스워커] 현장 기억 카드 ${기억.cardIds.length}장 주입 (${기억.elapsedMs}ms · ${기억.cardIds.join(', ')})\n`);
+  if (env && env.SYNK_WORKER_MEMORY_INJECTED != null) { env = { ...env }; delete env.SYNK_WORKER_MEMORY_INJECTED; }
+  // 원격오푸스워커에 넘길 env — 이미 붙였다는 표식을 실어 원격 쪽과 그 폴백이 다시 붙이지 않게 한다.
+  const 위임env = () => ({ ...env, SYNK_WORKER_MEMORY_INJECTED: '1' });
   const 모드 = 원격모드판정(옵션, env);
   // 경고 · 장부를 낼지는 local 분기보다 먼저 정한다(CA4 · A6). 시험 맥락은 env · 시험 실행기(process.env)의 NODE_TEST_CONTEXT · SYNK_CLAUDE_BIN과,
   // 가짜 실행로컬 · ssh실행을 장부파일 없이 넣은 호출이다 — 이때는 경고 · 장부를 모두 생략한다. 장부를 시험하려면 덧.장부강제: true와 함께 덧.장부파일을 준다(CB4).
@@ -1141,14 +1153,15 @@ async function 실행(argv, env = process.env, 덧 = {}) {
       최종타깃 = 'remote';
       최종사유 = 'remote-forced';
       const 원격 = 덧.원격 || require('./원격오푸스워커.js');
-      return await 원격.실행(기본인자조립(옵션), env, { 원래글: 원래, 장부생략: true, ...(덧.원격덧 || {}) });
+      return await 원격.실행(기본인자조립(옵션), 위임env(), { 원래글: 원래, 장부생략: true, ...(덧.원격덧 || {}) });
     }
     // 시험 안에서는 기존 스위트와 stderr를 그대로 두려고 말없이 이 PC에서 돈다.
     if (!덧.원격 && (env.NODE_TEST_CONTEXT || env.SYNK_CLAUDE_BIN)) { 최종타깃 = 'local'; 최종사유 = 'test'; return 로컬(); }
     // 지시문을 보내기 전의 사전 확인 · 모듈 읽기 예외는 auto에서 종료 2로 죽지 않고 이 PC로 넘긴다(로컬 실행 자체는 try 밖에서 부른다).
     let 확인, 일꾼서버;
     try {
-      확인 = 원격전확인(옵션, env, 덧, 원래);
+      // 큰 파일 언급 판정은 주입 전 원본 지시문으로 한다 — 현장 카드 속 예시 경로가 10 MiB 미디어 예외를 막지 않게.
+      확인 = 원격전확인(옵션, env, 덧, 원본지시);
       if (typeof 확인 !== 'string') 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
     } catch (e) { 확인 = `원격 사전 확인 실패(${짧게(e?.message || e, 120)}) · 이 PC에서 실행한다`; }
     if (typeof 확인 === 'string') {
@@ -1171,7 +1184,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     // 장부는 미리 remote로 적지 않는다 — 콜백이 불리면 실제 타깃은 이 PC(fallback)다(CA2 · GA10).
     최종타깃 = 'remote';
     최종사유 = 'remote';
-    return await 원격.실행(['--로컬대체', ...기본인자조립(옵션)], env, {
+    return await 원격.실행(['--로컬대체', ...기본인자조립(옵션)], 위임env(), {
       원래글: 원래,
       일꾼서버: { ...일꾼서버, 주소얻기: async () => 주소 },
       잠금대기초: 덧.잠금대기초 ?? (가드끔 ? 5 : 30),

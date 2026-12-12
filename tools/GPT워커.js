@@ -30,7 +30,8 @@
  *
  * 사용법:
  *   node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 sol|astra] [--수준 <low|medium|high|xhigh|max>]
- *                         [--허용경로 <접두어1,접두어2>] [--사유 "<r3 진단 사유>"] [--점검]
+ *                         [--허용경로 <접두어1,접두어2>] [--사유 "<r3 진단 사유>"] [--기억안함] [--점검]
+ *   --기억안함: 지시문 앞에 현장 기억 카드(tools/lib/워커기억주입.js · 180ms 상한 · 실패 시 원본)를 붙이지 않는다.
  *
  * 종료 코드:
  *   0 성공 · 1 실행/환경 오류 · 2 인자 오류 · 3 계정/한도 불가 · 4 스마트 가드/무단 커밋 차단(본 폴더 금지 변경 0건) · 5 동시 수정 충돌
@@ -43,6 +44,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { candidatePaths, commandFor, codexWindows } = require('../desktop/src/ai-subscriptions.cjs');
 const codex계정 = require('./codex계정.js');
+const 워커기억주입 = require('./lib/워커기억주입.js');
 
 const 모델표 = Object.freeze({
   sol: { 모델: 'gpt-6.2-sol', 기본수준: 'high', 기본제한분: 25 },
@@ -197,12 +199,14 @@ function 인자읽기(argv) {
     제한분: null,
     점검: false,
     도움: false,
+    기억안함: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const 값 = () => { if (i + 1 >= argv.length) throw new 인자오류(`${a} 뒤에 값이 없다`); return argv[++i]; };
     if (a === '--도움' || a === '-h' || a === '--help') o.도움 = true;
     else if (a === '--점검') o.점검 = true;
+    else if (a === '--기억안함') o.기억안함 = true;
     else if (a === '--모델') o.모델키 = 값().trim().toLowerCase();
     else if (a === '--수준') o.수준 = 값().trim().toLowerCase();
     else if (a === '--지시문') o.지시문 = 값();
@@ -1443,14 +1447,14 @@ function 표준입력읽기() {
   });
 }
 
-async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = null, 샌드박스본자리 = undefined } = {}) {
+async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = null, 샌드박스본자리 = undefined, 기억주입강제 = false, 기억주입덧 = null } = {}) {
   let 옵션;
   try { 옵션 = 인자읽기(argv); } catch (e) {
     console.error(`[GPT워커] ${e.message}`);
     return e.종료 || 2;
   }
   if (옵션.도움) {
-    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 sol|astra] [--수준 <low|medium|high|xhigh|max>] [--허용경로 <접두어,…>] [--사유 "<r3 진단 사유>"] [--점검]');
+    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 sol|astra] [--수준 <low|medium|high|xhigh|max>] [--허용경로 <접두어,…>] [--사유 "<r3 진단 사유>"] [--기억안함] [--점검]');
     return 0;
   }
 
@@ -1541,7 +1545,12 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       }
     }
     const 전git지문 = 본git지문(본뿌리);
-    const 전체프롬프트 = `${기본금지안내(옵션.허용경로)}\n\n${원지시문}`;
+    // 현장 기억 카드는 기본 금지 안내 뒤 · 원 지시문 앞에 한 번 붙인다(180ms 상한 · 어떤 실패도 원 지시문 그대로).
+    const 기억 = await 워커기억주입.prepareWorkerPrompt({ prompt: 원지시문, command: 'gpt-worker', files: 옵션.허용경로 || [], env: process.env,
+      disable: 옵션.기억안함, force: Boolean(기억주입강제), ...(기억주입덧 || {}) });
+    const 주입된지시문 = 기억.injected ? 기억.prompt : 원지시문;
+    if (기억.injected) console.error(`[GPT워커] 현장 기억 카드 ${기억.cardIds.length}장 주입 (${기억.elapsedMs}ms · ${기억.cardIds.join(', ')})`);
+    const 전체프롬프트 = `${기본금지안내(옵션.허용경로)}\n\n${주입된지시문}`;
     console.error(`[GPT워커] 시작(격리 사본) · 모델 ${옵션.모델}-${옵션.수준} · 계정 ${선택.이름}(주간 ${선택.주간사용 ?? '?'}%)${옵션.허용경로 ? ` · 병렬 허용 ${옵션.허용경로.join(',')}` : ' · 단독 백엔드 스마트 가드'}${옵션.사유 ? ` · 사유: ${옵션.사유}` : ''}`);
 
     const r = await codexExec호출({
