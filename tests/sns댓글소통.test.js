@@ -5657,7 +5657,7 @@ test('이름 8종과 날짜 2종의 확정 문구, 고유 지문과 과거 안�
   const d = 날짜답글.한국어날짜읽기(6, 6);
   assert.equal(날짜답글.몽골날짜문구[3](d), 'Гоё өдөр байна шүү 🌸 «6월 6일» гэдгийг «유월 육일» (юуол югиль) гэж дууддаг.');
   assert.equal(날짜답글.몽골날짜문구[4](d), '6 сарын 6 нь солонгосоор «6월 6일» бөгөөд «유월 육일» (юуол югиль) гэж уншдаг ✍️');
-  assert.equal(날짜답글.몽골날짜문구[8](d), '«6월 6일» нь «유월 육일» (юуол югиль) гэж уншигддаг шүү 😊');
+  assert.equal(날짜답글.몽골날짜문구[8](d), '«6월 6일» гэдгийг уншихдаа «유월 육일» (юуол югиль) гэж хэлнэ 😊');
   assert.equal(날짜답글.몽골날짜문구[9](d), '6 сарын 6 юм байна! Солонгосоор «6월 6일», дуудлага нь «유월 육일» (юуол югиль) 🌿');
 });
 
@@ -5731,30 +5731,69 @@ test('한국 이름 찾기에서는 날짜 읽기를 막고 검증된 생일표�
   assert.equal(시도(행('6/16', { koreanNamePost: true }), [{ ...형제, post: { ...형제.post, id: 'other' } }]), null);
 });
 
-test('날짜 읽기를 꺼도 생일표로 같은 이름에 다른 문구를 고르고 중복 품질 검사를 지킨다', () => {
+test('생일 한국 이름 문구 12종은 지문이 고유하고 같은 이름의 발음 유무와 관계없이 서로 유사도가 0.65 미만이다', () => {
+  const { 생일한국이름문구, 생일한국이름지문목록 } = 날짜답글;
+  assert.equal(생일한국이름문구.length, 12);
+  assert.equal(생일한국이름지문목록.length, 12);
+  assert.ok(생일한국이름지문목록.every((parts) => parts.length > 0));
+  assert.equal(new Set(생일한국이름지문목록.map((parts) => JSON.stringify(parts))).size, 12);
+  for (const 발음 of [' (Ким Жиан)', '']) {
+    const 문구 = 생일한국이름문구.map((fn) => fn({ ko: '김지안', 발음 }));
+    for (let i = 0; i < 문구.length; i += 1) {
+      for (let j = 0; j < i; j += 1) {
+        const 유사도 = 검증.jaccard(문구[i], 문구[j]);
+        assert.ok(유사도 < 0.65, `김지안${발음} 문구 ${i}, ${j} 유사도 ${유사도}`);
+      }
+    }
+  }
+});
+
+test('날짜 읽기를 꺼도 같은 생일표 이름에 12종을 모두 쓰고 최근 10건을 피해 15회 연속 답한다', () => {
   const persona = P('lab-mn'), config = doc.defaults;
   const 표 = { months: { 6: { ko: '김', mn: 'Ким' } }, lastDigits: { 6: { ko: '지안', mn: 'Жиан' } } };
   const post = { id: 'birth', koreanNamePost: true, dateRequestPost: false, birthdayKoreanNameTable: 표 };
   const recentReplies = [];
   const opts = { persona, config, recentReplies, keyHash: '00000005', 날짜게시물: false };
   const 문구 = 날짜답글.생일한국이름문구.map((fn) => fn({ ko: '김지안', 발음: ' (Ким Жиан)' }));
-  assert.equal(new Set(문구).size, 6);
-  assert.equal(날짜답글.생일한국이름지문목록.length, 6);
-  for (const text of ['6/16', '6/26', '6/06', '6/16', '6/26', '6/06']) {
+  const 생일 = ['6/16', '6/26', '6/06'];
+  for (let i = 0; i < 15; i += 1) {
+    const text = 생일[i % 생일.length];
     const row = 날짜행(text, { post });
     const r = 실행.몽골날짜답글시도({ ...opts, row });
-    assert.equal(r?.source, 'korean_birthday_name_auto', text);
-    assert.equal(r.replyText, 문구[(5 + recentReplies.length) % 6]);
+    assert.equal(r?.source, 'korean_birthday_name_auto', `${i + 1}회 ${text}`);
+    if (i < 12) assert.equal(r.replyText, 문구[(5 + i) % 12]);
+    else assert.ok(recentReplies.slice(10).includes(r.replyText), `${i + 1}회 창 밖 문구 재사용`);
+    assert.ok(!recentReplies.slice(0, 10).includes(r.replyText), `${i + 1}회 최근 문구 중복`);
     assert.match(r.replyText, /«김지안» \(Ким Жиан\)/);
     assert.ok(검증.checkReplyQuality(r.replyText, { persona, comment: row, replyLanguage: 'mn', recentReplies, config }).ok);
     recentReplies.unshift(r.replyText);
   }
   const row = 날짜행('6/16', { post });
-  assert.equal(실행.몽골날짜답글시도({ ...opts, row }), null);
   const 이전 = 문구.map((t) => t.replace('김지안', '박유나').replace('Ким Жиан', 'Пак Юна'));
-  assert.equal(실행.몽골날짜답글시도({ ...opts, row, recentReplies: [이전[5]] }).replyText, 문구[0]);
-  assert.equal(실행.몽골날짜답글시도({ ...opts, row, recentReplies: [...Array(10).fill('안녕'), ...이전] }).replyText, 문구[5]);
+  assert.equal(실행.몽골날짜답글시도({ ...opts, row, recentReplies: [이전[5]] }).replyText, 문구[6]);
+  // 지문 검사 20건 안에 12종이 모두 있고, 시작 문구(5번)는 유사도 검사 10건 밖에 둔다.
+  const 전체지문 = [...Array(config.recentRepliesWindow - 이전.length).fill('안녕'), ...이전];
+  assert.equal(실행.몽골날짜답글시도({ ...opts, row, recentReplies: 전체지문 }).replyText, 문구[5]);
   assert.equal(실행.몽골날짜답글시도({ ...opts, row: 날짜행('6/16', { post: { ...post, birthdayKoreanNameTable: null } }), recentReplies: [] }), null);
+});
+
+test('생일한국이름답글만들기는 발음 없는 표에서 서로 다른 생일과 이름에 15회 연속 답한다', () => {
+  const 이름들 = ['지안', '유나', '서준', '지우', '민준', '하윤', '도윤', '하린', '수아', '유진', '시우', '연우', '지호', '예린', '서아'];
+  const table = {
+    months: { 6: { ko: '김' } },
+    days: Object.fromEntries(이름들.map((ko, i) => [i + 1, { ko }])),
+  };
+  const recentReplies = [];
+  const persona = P('lab-mn'), config = doc.defaults;
+  for (const [i, 이름] of 이름들.entries()) {
+    const row = 날짜행(`6/${i + 1}`);
+    const r = 날짜답글.생일한국이름답글만들기({ persona, row, table, recentReplies, config, keyHash: '00000000' });
+    assert.ok(r, row.text);
+    assert.ok(r.replyText.includes(`«김${이름}»`), row.text);
+    assert.doesNotMatch(r.replyText, /[()]/);
+    assert.ok(검증.checkReplyQuality(r.replyText, { persona, comment: row, replyLanguage: 'mn', recentReplies, config }).ok, row.text);
+    recentReplies.unshift(r.replyText);
+  }
 });
 
 test('발행 스냅샷과 요약에서 한국 이름 표시와 객체인 표만 전달하고 실제 답글에 적용한다', async (t) => {
