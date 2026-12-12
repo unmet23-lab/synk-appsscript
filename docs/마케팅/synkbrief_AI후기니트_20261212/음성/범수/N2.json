@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "상세페이지를 다시 보니, 그 착용 사진이 AI로 만든 거였죠.",
+ "dur": 3.142,
+ "words": [
+  {
+   "text": "상세페이지를",
+   "start": 0.02,
+   "end": 0.633
+  },
+  {
+   "text": "다시",
+   "start": 0.675,
+   "end": 0.846
+  },
+  {
+   "text": "보니,",
+   "start": 0.889,
+   "end": 1.074
+  },
+  {
+   "text": "그",
+   "start": 1.259,
+   "end": 1.316
+  },
+  {
+   "text": "착용",
+   "start": 1.373,
+   "end": 1.629
+  },
+  {
+   "text": "사진이",
+   "start": 1.672,
+   "end": 1.929
+  },
+  {
+   "text": "AI로",
+   "start": 2.042,
+   "end": 2.37
+  },
+  {
+   "text": "만든",
+   "start": 2.413,
+   "end": 2.641
+  },
+  {
+   "text": "거였죠.",
+   "start": 2.683,
+   "end": 3.142
+  }
+ ],
+ "source": {
+  "key": "96bc54474560b543178d8d0faf730d46",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 150
+ }
+}

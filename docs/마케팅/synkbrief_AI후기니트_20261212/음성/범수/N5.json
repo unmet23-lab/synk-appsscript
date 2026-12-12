@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "AI 광고나 후기를 보고 샀다가 불만이나 피해를 겪은 사람이, 네 명 중 한 명이래요.",
+ "dur": 4.505,
+ "words": [
+  {
+   "text": "AI",
+   "start": 0.03,
+   "end": 0.315
+  },
+  {
+   "text": "광고나",
+   "start": 0.369,
+   "end": 0.722
+  },
+  {
+   "text": "후기를",
+   "start": 0.803,
+   "end": 1.075
+  },
+  {
+   "text": "보고",
+   "start": 1.116,
+   "end": 1.265
+  },
+  {
+   "text": "샀다가",
+   "start": 1.306,
+   "end": 1.659
+  },
+  {
+   "text": "불만이나",
+   "start": 1.917,
+   "end": 2.324
+  },
+  {
+   "text": "피해를",
+   "start": 2.378,
+   "end": 2.623
+  },
+  {
+   "text": "겪은",
+   "start": 2.663,
+   "end": 2.867
+  },
+  {
+   "text": "사람이,",
+   "start": 2.908,
+   "end": 3.166
+  },
+  {
+   "text": "네",
+   "start": 3.424,
+   "end": 3.491
+  },
+  {
+   "text": "명",
+   "start": 3.546,
+   "end": 3.668
+  },
+  {
+   "text": "중",
+   "start": 3.709,
+   "end": 3.804
+  },
+  {
+   "text": "한",
+   "start": 3.844,
+   "end": 3.912
+  },
+  {
+   "text": "명이래요.",
+   "start": 3.953,
+   "end": 4.505
+  }
+ ],
+ "source": {
+  "key": "0a3dbac7d6d601c5ada8b93162ff6f54",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 175
+ }
+}

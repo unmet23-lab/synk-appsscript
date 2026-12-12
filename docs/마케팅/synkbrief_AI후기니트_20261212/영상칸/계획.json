@@ -1,0 +1,30 @@
+{
+ "_예산": 120,
+ "o_hook": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_hook",
+  "key": "from 0 s the right hand gives the limp flat cardigan a small"
+ },
+ "o_unbox": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_unbox",
+  "key": "from 0 s both hands pull the grey mailer bag open wider; at "
+ },
+ "o_check": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_check",
+  "key": "from 0 s the thumb slowly scrolls the grid of small buyer ph"
+ }
+}

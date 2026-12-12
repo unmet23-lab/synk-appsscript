@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1212,
+  "lufs": -17
+ },
+ "made": "2026-12-12T06:53:53.529Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "사진 보고 산 가디건, 받아 보니 사진이랑 달랐어요.",
+   "dur": 2.992,
+   "syllablesPerSec": 6.68,
+   "src": "N1.wav",
+   "key": "1dea38a343ce1818b5581d2465160a11",
+   "words": 8
+  },
+  {
+   "id": "N2",
+   "text": "상세페이지를 다시 보니, 그 착용 사진이 AI로 만든 거였죠.",
+   "dur": 3.142,
+   "syllablesPerSec": 7,
+   "src": "N2.wav",
+   "key": "96bc54474560b543178d8d0faf730d46",
+   "words": 9
+  },
+  {
+   "id": "N3",
+   "text": "주름이랑 세부 디자인이, 사진과 미묘하게 달랐거든요.",
+   "dur": 3.071,
+   "syllablesPerSec": 7.16,
+   "src": "N3.wav",
+   "key": "feaa334a0538a91795aaabbbff1fa811",
+   "words": 6
+  },
+  {
+   "id": "N4",
+   "text": "12월 기사에 실린, 30대의 실제 사례예요.",
+   "dur": 2.389,
+   "syllablesPerSec": 5.86,
+   "src": "N4.wav",
+   "key": "74f72b3e52205f5db68ab9c89dd5496a",
+   "words": 6
+  },
+  {
+   "id": "N5",
+   "text": "AI 광고나 후기를 보고 샀다가 불만이나 피해를 겪은 사람이, 네 명 중 한 명이래요.",
+   "dur": 4.505,
+   "syllablesPerSec": 6.88,
+   "src": "N5.wav",
+   "key": "0a3dbac7d6d601c5ada8b93162ff6f54",
+   "words": 14
+  },
+  {
+   "id": "N6",
+   "text": "옷은 사기 전에, 구매자가 직접 찍은 사진부터 보세요. AI 생성 표시도 꼭 확인하고요.",
+   "dur": 5.337,
+   "syllablesPerSec": 6,
+   "src": "N6.wav",
+   "key": "15bd1109445c0a71cfabe31d56ed8b56",
+   "words": 13
+  },
+  {
+   "id": "N7",
+   "text": "인터넷으로 옷 사는 엄마나 언니에게, 바로 보내 두세요.",
+   "dur": 2.814,
+   "syllablesPerSec": 7.82,
+   "src": "N7.wav",
+   "key": "26d1759cfb5bc742f33eaf9b9c8ad983",
+   "words": 8
+  }
+ ]
+}

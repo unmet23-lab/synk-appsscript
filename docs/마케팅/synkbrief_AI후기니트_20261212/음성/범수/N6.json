@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "옷은 사기 전에, 구매자가 직접 찍은 사진부터 보세요. AI 생성 표시도 꼭 확인하고요.",
+ "dur": 5.337,
+ "words": [
+  {
+   "text": "옷은",
+   "start": 0.02,
+   "end": 0.216
+  },
+  {
+   "text": "사기",
+   "start": 0.281,
+   "end": 0.46
+  },
+  {
+   "text": "전에,",
+   "start": 0.509,
+   "end": 0.721
+  },
+  {
+   "text": "구매자가",
+   "start": 1.276,
+   "end": 1.651
+  },
+  {
+   "text": "직접",
+   "start": 1.7,
+   "end": 1.944
+  },
+  {
+   "text": "찍은",
+   "start": 1.993,
+   "end": 2.173
+  },
+  {
+   "text": "사진부터",
+   "start": 2.222,
+   "end": 2.58
+  },
+  {
+   "text": "보세요.",
+   "start": 2.646,
+   "end": 2.89
+  },
+  {
+   "text": "AI",
+   "start": 3.657,
+   "end": 3.901
+  },
+  {
+   "text": "생성",
+   "start": 3.95,
+   "end": 4.178
+  },
+  {
+   "text": "표시도",
+   "start": 4.227,
+   "end": 4.456
+  },
+  {
+   "text": "꼭",
+   "start": 4.504,
+   "end": 4.602
+  },
+  {
+   "text": "확인하고요.",
+   "start": 4.668,
+   "end": 5.337
+  }
+ ],
+ "source": {
+  "key": "15bd1109445c0a71cfabe31d56ed8b56",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 159
+ }
+}

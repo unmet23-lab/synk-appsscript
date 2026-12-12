@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "주름이랑 세부 디자인이, 사진과 미묘하게 달랐거든요.",
+ "dur": 3.071,
+ "words": [
+  {
+   "text": "주름이랑",
+   "start": 0.02,
+   "end": 0.468
+  },
+  {
+   "text": "세부",
+   "start": 0.517,
+   "end": 0.716
+  },
+  {
+   "text": "디자인이,",
+   "start": 0.766,
+   "end": 1.147
+  },
+  {
+   "text": "사진과",
+   "start": 1.511,
+   "end": 1.876
+  },
+  {
+   "text": "미묘하게",
+   "start": 1.926,
+   "end": 2.29
+  },
+  {
+   "text": "달랐거든요.",
+   "start": 2.34,
+   "end": 3.071
+  }
+ ],
+ "source": {
+  "key": "feaa334a0538a91795aaabbbff1fa811",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 156
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "12월 기사에 실린, 30대의 실제 사례예요.",
+ "dur": 2.389,
+ "words": [
+  {
+   "text": "12월",
+   "start": 0.02,
+   "end": 0.315
+  },
+  {
+   "text": "기사에",
+   "start": 0.393,
+   "end": 0.641
+  },
+  {
+   "text": "실린,",
+   "start": 0.688,
+   "end": 0.968
+  },
+  {
+   "text": "30대의",
+   "start": 1.045,
+   "end": 1.48
+  },
+  {
+   "text": "실제",
+   "start": 1.527,
+   "end": 1.745
+  },
+  {
+   "text": "사례예요.",
+   "start": 1.791,
+   "end": 2.389
+  }
+ ],
+ "source": {
+  "key": "74f72b3e52205f5db68ab9c89dd5496a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 168
+ }
+}

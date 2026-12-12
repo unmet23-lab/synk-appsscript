@@ -1,0 +1,17 @@
+{
+ "공통": "One continuous shot, no cuts, about 4 seconds. The camera is locked off exactly as in the start frame unless the ACTION says it pushes in: no pan, no tilt, no shake. Keep the exact photorealistic cinematic look, light, colours and every object of the start frame to the last frame. Hands keep exactly the same skin, age and navy sleeves from the first to the last frame, each hand always has exactly five fingers. No faces ever appear; no new people come in. The garments keep exactly their knit, buttons and colour from the start frame. Any phone screen keeps exactly its picture and shows no readable words. Only small, natural, believable movement, as written in ACTION. Nobody speaks. No text, no letters, no numbers, no logos, no subtitles. No music.",
+ "클립": [
+  {
+   "id": "o_hook",
+   "prompt": "ACTION: from 0 s the right hand gives the limp flat cardigan a small shake so it swings and its thin fabric folds sag; the left hand holds the phone perfectly still beside it, the chunky cable cardigan on the screen stays sharp; at 2 s the right hand lifts the flat cardigan a little higher next to the phone so both are level."
+  },
+  {
+   "id": "o_unbox",
+   "prompt": "ACTION: from 0 s both hands pull the grey mailer bag open wider; at 1.2 s the right hand lifts the folded flat cream cardigan with the small shiny plastic buttons out of the bag and up toward the camera; at 2.8 s it unfolds and hangs limp."
+  },
+  {
+   "id": "o_check",
+   "prompt": "ACTION: from 0 s the thumb slowly scrolls the grid of small buyer photos upward on the phone screen; at 1.8 s the thumb stops and taps one small photo; at 2.4 s the camera pushes in slowly toward the phone screen. The folded cardigan on the sofa stays still."
+  }
+ ]
+}
