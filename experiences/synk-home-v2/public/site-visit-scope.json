@@ -25,7 +25,6 @@
     "/entertainment/",
     "/entertainment/artist/",
     "/entertainment/contents/",
-    "/entertainment/academy/",
     "/entertainment/life/",
     "/entertainment/marketing/",
     "/shift/",
@@ -39,7 +38,6 @@
     "/en/studio/fit/",
     "/en/entertainment/artist/",
     "/en/entertainment/contents/",
-    "/en/entertainment/academy/",
     "/en/entertainment/life/",
     "/en/entertainment/marketing/",
     "/guides/",
@@ -93,7 +91,9 @@
     "/brief/skills/",
     "/builds/",
     "/classroom/",
-    "/en/classroom/"
+    "/en/classroom/",
+    "/entertainment/academy/",
+    "/en/entertainment/academy/"
   ],
   "retiredMeasured": [
     {
@@ -139,6 +139,14 @@
     {
       "path": "/en/classroom/",
       "until": "2026-12-12T10:03:44.000Z"
+    },
+    {
+      "path": "/entertainment/academy/",
+      "until": "2026-12-12T15:02:18.000Z"
+    },
+    {
+      "path": "/en/entertainment/academy/",
+      "until": "2026-12-12T15:02:18.000Z"
     }
   ]
 }

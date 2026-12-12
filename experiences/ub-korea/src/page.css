@@ -2,7 +2,7 @@
  * 원본: SYNK-appsscript/experiences/ub-korea/src/page.css
  * build.mjs가 docs/마케팅/맞춤도구/core/signal.css(싱ㅋ 시그널) 뒤에 붙여 app.css 하나로 싣는다.
  * 문법은 시그널 그대로: 근사 검정 판, 사업 색 포스터 + 큰 한글 + 펠트 물건 하나, 흰 알약 주 단추, 1px 선, 작은 영문 모노 라벨.
- * 사업 색: 페이지는 PATH 초록(한국 유학), 학원 갈래 카드만 LAB 코랄 — 두 갈래를 색으로 가른다(body.biz-path · .ub-branch.biz-lab).
+ * 사업 색: 페이지는 PATH 초록(한국 유학). 12-12에 학원 갈래(LAB 코랄 카드)를 닫아 갈래 카드는 유학 상담 하나다(body.biz-path).
  * 글자: 큰 제목 680 · 카드 제목 650 · 강조 600 · 라벨 550 · 본문 450, 한글 13px 이상, 한글·몽골어 문장은 모노로 쓰지 않는다.
  */
 
@@ -65,16 +65,16 @@
 .ub-note{margin:16px 0 0;font-size:14px;line-height:1.6;color:var(--ink-3)}
 .ub-note a{color:var(--ink-2);font-weight:550}
 
-/* 두 갈래 카드: 위에 사업 색 포스터(학원 코랄 · 상담 초록), 아래 글과 선 알약. 흰 알약은 화면에 하나라 여기는 선 알약이다 */
-.ub-branches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.ub-branch{display:flex;flex-direction:column;min-width:0;border-radius:var(--r-lg);background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+/* 갈래 카드(12-12부터 유학 상담 하나): 넓은 화면은 사업 색 포스터와 글을 나란히, 휴대폰은 위아래로. 흰 알약은 화면에 하나라 여기는 선 알약이다 */
+.ub-branches{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.ub-branch{display:flex;flex-direction:row;min-width:0;border-radius:var(--r-lg);background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 /* 카드 안의 작은 글자 사업 색은 그 카드의 실(학원은 코랄 실) */
 .ub-branch{--tint:var(--tint-night)}
 :root[data-theme=day] .ub-branch{--tint:var(--tint-day)}
 @media (prefers-color-scheme:light){:root[data-theme=system] .ub-branch{--tint:var(--tint-day)}}
-.ub-poster-branch{min-height:0;height:236px;border-radius:0;--word-scale:46cqw;--word-max:7rem}
+.ub-poster-branch{flex:0 0 42%;min-height:248px;height:auto;border-radius:0;--word-scale:46cqw;--word-max:7rem}
 .ub-poster-branch .cut{top:9%;right:7%;width:auto;height:56%;max-width:58%}
-.ub-branch-text{display:flex;flex-direction:column;flex:1;padding:16px 18px 18px}
+.ub-branch-text{display:flex;flex-direction:column;flex:1;min-width:0;padding:22px 24px 22px}
 .ub-k{margin:0 0 4px;font-size:13px;font-weight:550;color:var(--tint)}
 .ub-branch h3{margin:0 0 8px;font-size:17px;font-weight:650;line-height:1.35;letter-spacing:-.01em}
 .ub-d{flex:1;margin:0 0 16px;font-size:15.5px;line-height:1.62;color:var(--ink-2)}
@@ -184,7 +184,9 @@ html:not(.js) .ub-fallback{display:block}
   .ub-facts li{flex-direction:row;align-items:baseline;gap:12px}
   .ub-facts b{flex:none;min-width:88px;font-size:20px}
   .ub-branches,.ub-terms,.ub-free{grid-template-columns:minmax(0,1fr)}
-  .ub-poster-branch{height:200px}
+  .ub-branch{flex-direction:column}
+  .ub-poster-branch{flex:none;min-height:0;height:200px}
+  .ub-branch-text{padding:16px 18px 18px}
   .ub-poster-branch .cut{height:62%}
   .ub-lead{font-size:16px}
   .ub h1{font-size:clamp(28px,7.6vw,38px)}

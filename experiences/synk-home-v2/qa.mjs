@@ -1,9 +1,9 @@
 // synk.im SYNK 2.0 전수 점검. node experiences/synk-home-v2/qa.mjs
-// 1단계(정적, 항상): 45쪽(한국어 24, 영어 21)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
+// 1단계(정적, 항상): 43쪽(한국어 23, 영어 20)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 45쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
 //   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
@@ -21,14 +21,16 @@ const ARGS = new Set(process.argv.slice(2));
 const SHOT_DIR = path.join(REPO, '.tmp/v2-qa-shots');
 
 // /classroom/ · /en/classroom/은 2026-12-12 몽골 오프라인 학원 미노출로 /korean/ · /en/korean/ 넘김 쪽이 되어 뺐다.
+// /entertainment/academy/ · /en/entertainment/academy/도 2026-12-12 아카데미를 SHIFT로 옮기며 검색 제외 안내 쪽이 되어 뺐다
+// (방문 측정 제외, 사이트맵 제외. handoff.test.mjs 「옛 아카데미 주소」가 지킨다).
 const ROUTES = [
-  '/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/academy/', '/entertainment/life/',
+  '/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/life/',
   '/entertainment/marketing/', '/ai/', '/korean/', '/study-abroad/', '/job/', '/community/', '/studio/',
   '/shift/', '/shift/solio/', '/shift/shortform/', '/shift/motif/', '/founder/',
   '/guides/', '/guides/ai-video-ad-cost/', '/guides/company-ai-training/', '/guides/solo-ai-automation/', '/guides/korea-study-cost-checklist/', '/guides/topik-4-study-roadmap/',
   '/en/', '/en/entertainment/', '/en/shift/', '/en/founder/', '/en/studio/', '/en/ai/',
   '/en/korean/', '/en/study-abroad/', '/en/job/', '/en/community/',
-  '/en/entertainment/artist/', '/en/entertainment/contents/', '/en/entertainment/academy/', '/en/entertainment/life/', '/en/entertainment/marketing/',
+  '/en/entertainment/artist/', '/en/entertainment/contents/', '/en/entertainment/life/', '/en/entertainment/marketing/',
   '/en/guides/', '/en/guides/ai-video-ad-cost/', '/en/guides/company-ai-training/', '/en/guides/solo-ai-automation/', '/en/guides/korea-study-cost-checklist/', '/en/guides/topik-4-study-roadmap/',
 ];
 const PAIRS = {
@@ -36,7 +38,7 @@ const PAIRS = {
   '/studio/': '/en/studio/', '/ai/': '/en/ai/', '/korean/': '/en/korean/',
   '/study-abroad/': '/en/study-abroad/', '/job/': '/en/job/', '/community/': '/en/community/',
   '/entertainment/artist/': '/en/entertainment/artist/', '/entertainment/contents/': '/en/entertainment/contents/',
-  '/entertainment/academy/': '/en/entertainment/academy/', '/entertainment/life/': '/en/entertainment/life/',
+  '/entertainment/life/': '/en/entertainment/life/',
   '/entertainment/marketing/': '/en/entertainment/marketing/',
   '/guides/': '/en/guides/', '/guides/ai-video-ad-cost/': '/en/guides/ai-video-ad-cost/',
   '/guides/company-ai-training/': '/en/guides/company-ai-training/', '/guides/solo-ai-automation/': '/en/guides/solo-ai-automation/',
@@ -86,7 +88,7 @@ for (const r of ROUTES) {
 }
 if (Object.keys(html).length === ROUTES.length) ok(`한국어 ${ROUTES.filter((r) => !r.startsWith('/en/')).length}쪽과 영어 ${ROUTES.filter((r) => r.startsWith('/en/')).length}쪽, 모두 ${ROUTES.length}쪽 있음`);
 
-// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 45쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
+// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 43쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
 const rules = publicRules();
 const textFiles = [];
 (function walk(dir) {
@@ -425,7 +427,8 @@ const DEVIATE = new Map([
     chk(JSON.stringify(seen.map((m) => [plain(m[2]), plain(m[3])])) === JSON.stringify(page[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text])), `${r}: 보이는 FAQ와 FAQPage JSON-LD 글자가 다름`);
     chk(seen.length && seen[0][1] && seen.slice(1).every((m) => !m[1]), `${r}: FAQ는 첫 항목만 펼쳐 둔다`);
   }
-  chk(faqs === 24, `FAQPage가 있는 쪽 ${faqs}곳(24곳이어야 함)`);
+  // 2026-12-12 영문 아카데미 쪽이 안내 쪽이 되어 FAQ가 있는 쪽이 24곳에서 23곳이 되었다.
+  chk(faqs === 23, `FAQPage가 있는 쪽 ${faqs}곳(23곳이어야 함)`);
   const raw = (f) => fs.readFileSync(path.join(PUBLIC, f), 'utf8');
   const llms = raw('llms.txt'), map = raw('sitemap.xml');
   chk(llms.startsWith('# SYNK') && !map.startsWith('\ufeff'), 'llms.txt, sitemap.xml 첫머리 또는 BOM');
@@ -615,29 +618,31 @@ try {
     const bad = [];
     const visible = () => page.$$eval('.cur-row', (rs) => rs.filter((r) => !r.parentNode.hidden).map((r) => r.dataset.id));
     const title = () => page.$eval('#curStageTitle', (e) => e.textContent);
-    if ((await visible()).length !== 8) bad.push('처음 과정 8개가 다 보이지 않음');
-    await page.click('#cur-tab-school');
-    const school = await visible();
-    if (school.join() !== 'literacy,pilot') bad.push('학교 거르기 결과 ' + school.join());
-    if ((await title()) !== 'AI 리터러시와 진로') bad.push('학교 거르기 뒤 상세가 첫 과정으로 안 바뀜');
-    if ((await page.getAttribute('#cur-tab-school', 'aria-selected')) !== 'true') bad.push('aria-selected 안 바뀜');
+    // 2026-12-12 학교 과정 둘(리터러시, 중고등 워크숍)과 학교 탭을 내려 6개 과정, 탭은 전체, 기업, 기관, 1인 사장님이다.
+    if ((await visible()).length !== 6) bad.push('처음 과정 6개가 다 보이지 않음');
+    if (await page.$('#cur-tab-school')) bad.push('내린 학교 탭이 남아 있음');
     await page.click('#cur-tab-shop');
-    if ((await visible()).join() !== 'automation,maker,video,promo') bad.push('소상공인 거르기 결과 ' + (await visible()).join());
+    const shop = await visible();
+    if (shop.join() !== 'automation,maker,video,promo') bad.push('1인 사장님 거르기 결과 ' + shop.join());
+    if ((await title()) !== 'AI 업무 자동화 입문') bad.push('1인 사장님 거르기 뒤 상세가 첫 과정으로 안 바뀜');
+    if ((await page.getAttribute('#cur-tab-shop', 'aria-selected')) !== 'true') bad.push('aria-selected 안 바뀜');
+    await page.click('#cur-tab-public');
+    if ((await visible()).join() !== 'talk,report,promo') bad.push('기관 거르기 결과 ' + (await visible()).join());
     await page.click('#cur-tab-all');
-    await page.click('.cur-row[data-id="pilot"]');
-    if ((await title()) !== '중고등 AI 창작 워크숍') bad.push('과정 고르기 뒤 상세가 안 바뀜');
+    await page.click('.cur-row[data-id="promo"]');
+    if ((await title()) !== '소상공인 AI 마케팅 콘텐츠 제작') bad.push('과정 고르기 뒤 상세가 안 바뀜');
     await page.click('#curStage .cur-more summary');
     if (!(await page.$eval('#curStage .cur-more', (d) => d.open))) bad.push('세부 진행 순서가 안 펼쳐짐');
     await page.click('#curStage .cur-go');
     await page.waitForTimeout(250);
     const c1 = await page.evaluate(() => ({ hidden: document.querySelector('#mailCtx').hidden, text: document.querySelector('#mailCtxText').textContent, href: document.querySelector('#mailBtn').href, q: location.search, inView: document.querySelector('#ask').getBoundingClientRect().top < innerHeight }));
-    if (c1.hidden || c1.text !== '선택한 과정: 중고등 AI 창작 워크숍') bad.push('#ask 선택 바 ' + JSON.stringify(c1.text));
-    if (!c1.href.includes(encodeURIComponent('AI 출강 문의: 중고등 AI 창작 워크숍'))) bad.push('메일 제목에 과정이 안 들어감');
+    if (c1.hidden || c1.text !== '선택한 과정: 소상공인 AI 마케팅 콘텐츠 제작') bad.push('#ask 선택 바 ' + JSON.stringify(c1.text));
+    if (!c1.href.includes(encodeURIComponent('AI 출강 문의: 소상공인 AI 마케팅 콘텐츠 제작'))) bad.push('메일 제목에 과정이 안 들어감');
     if (!c1.q.includes('askKind=')) bad.push('주소에 askKind가 안 남음');
     if (!c1.inView) bad.push('#ask로 이동하지 않음');
     await page.click('#mailCtxClear');
     const c2 = await page.evaluate(() => ({ hidden: document.querySelector('#mailCtx').hidden, href: document.querySelector('#mailBtn').getAttribute('href') }));
-    if (!c2.hidden || c2.href.includes(encodeURIComponent('워크숍'))) bad.push('선택 해제가 안 됨');
+    if (!c2.hidden || c2.href.includes(encodeURIComponent('마케팅 콘텐츠'))) bad.push('선택 해제가 안 됨');
     await page.click('#formats [data-ask-label="실무 집중 워크숍"]');
     await page.waitForTimeout(250);
     if ((await page.textContent('#mailCtxText')) !== '선택한 출강 과정: 실무 집중 워크숍') bad.push('출강 과정 단추가 #ask에 안 이어짐');
@@ -650,7 +655,7 @@ try {
     if (!/복사했습니다|직접 복사/.test(copied)) bad.push('메일 주소 복사 단추 반응 없음');
     if (w === 1440) await page.screenshot({ path: path.join(SHOT_DIR, 'ai-ask-selected-1440.png') });
     bad.push(...errs);
-    if (bad.length) bad.forEach((b) => fail(`/ai/ ${w}: ${b}`)); else ok(`/ai/ ${w}: 대상 거르기(학교 2, 소상공인 4, 전체 8), 상세 전환, 세부 펼침, #ask 선택 바와 메일 제목, 선택 해제, 출강 과정 단추, 새로 고침 복원, 주소 복사`);
+    if (bad.length) bad.forEach((b) => fail(`/ai/ ${w}: ${b}`)); else ok(`/ai/ ${w}: 대상 거르기(1인 사장님 4, 기관 3, 전체 6), 상세 전환, 세부 펼침, #ask 선택 바와 메일 제목, 선택 해제, 출강 과정 단추, 새로 고침 복원, 주소 복사`);
     await ctx.close();
   }
 
@@ -660,16 +665,17 @@ try {
     const bad = [];
     const visible = () => page.$$eval('.cur-row', (rs) => rs.filter((r) => !r.parentNode.hidden).map((r) => r.dataset.id));
     const title = () => page.$eval('#curStageTitle', (e) => e.textContent);
-    if ((await visible()).length !== 8) bad.push('처음 과정 8개가 다 보이지 않음');
-    await page.click('#cur-tab-school');
-    if ((await visible()).join() !== 'literacy,pilot') bad.push('학교 거르기 결과 ' + (await visible()).join());
-    if ((await title()) !== 'AI Literacy and Career Paths') bad.push('학교 거르기 뒤 상세가 안 바뀜');
+    if ((await visible()).length !== 6) bad.push('처음 과정 6개가 다 보이지 않음');
+    if (await page.$('#cur-tab-school')) bad.push('내린 학교 탭이 남아 있음');
+    await page.click('#cur-tab-shop');
+    if ((await visible()).join() !== 'automation,maker,video,promo') bad.push('1인 사장님 거르기 결과 ' + (await visible()).join());
+    if ((await title()) !== 'Intro to AI Work Automation') bad.push('1인 사장님 거르기 뒤 상세가 안 바뀜');
     await page.click('#cur-tab-all');
-    await page.click('.cur-row[data-id="pilot"]');
+    await page.click('.cur-row[data-id="promo"]');
     await page.click('#curStage .cur-go');
     await page.waitForTimeout(200);
     const c1 = await page.evaluate(() => ({ hidden: document.querySelector('#mailCtx').hidden, text: document.querySelector('#mailCtxText').textContent, href: document.querySelector('#mailBtn').href }));
-    if (c1.hidden || !c1.text.includes('Middle & High School AI Creative Workshop')) bad.push('#ask 선택 바 ' + JSON.stringify(c1.text));
+    if (c1.hidden || !c1.text.includes('Small Business AI Marketing Content')) bad.push('#ask 선택 바 ' + JSON.stringify(c1.text));
     if (!c1.href.includes('AI%20Lecture%20Inquiry')) bad.push('영문 메일 제목 누락');
     bad.push(...errs);
     if (bad.length) bad.forEach((b) => fail(`/en/ai/ ${w}: ${b}`)); else ok(`/en/ai/ ${w}: 영문 커리큘럼 거르기, 상세 전환, #ask 문의 연동`);

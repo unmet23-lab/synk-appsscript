@@ -399,7 +399,19 @@ test('카본 검수 반영(B1, B2, B3, B5, B6): 6종 확정 오류 문구, 예�
 const page = (route) => fs.readFileSync(path.join(PUBLIC, route.replace(/^\//, ''), 'index.html'), 'utf8');
 const ldGraph = (s) => [...s.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => JSON.parse(m[1])['@graph']);
 const sectionOf = (s, id) => { const i = s.indexOf(`id="${id}"`); assert.ok(i > 0, id + ' 구역 없음'); const a = s.lastIndexOf('<section', i); return s.slice(a, s.indexOf('</section>', i) + 10); };
-const W4_ROUTES = ['/studio/', '/ai/', '/shift/solio/', '/entertainment/marketing/', '/entertainment/academy/', '/en/studio/', '/en/ai/', '/en/shift/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/life/'];
+// /entertainment/academy/는 2026-12-12 아카데미를 SHIFT로 옮기며 검색 제외 안내 쪽이 되어 뺐다(아래 「옛 아카데미 주소」 시험이 지킨다).
+const W4_ROUTES = ['/studio/', '/ai/', '/shift/solio/', '/entertainment/marketing/', '/en/studio/', '/en/ai/', '/en/shift/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/life/'];
+
+test('옛 아카데미 주소: 지우지 않고 검색 제외 안내 쪽으로 남아 SHIFT 아카데미와 라이프 어학 준비로 잇는다', () => {
+  for (const [r, ai, ko] of [['/entertainment/academy/', '/ai/', '/korean/'], ['/en/entertainment/academy/', '/en/ai/', '/en/korean/']]) {
+    const s = page(r);
+    assert.match(s, /<meta name="robots" content="noindex">/, r + ' noindex');
+    assert.match(s, /<meta name="synk-visit-scope" content="excluded">/, r + ' 방문 측정 제외');
+    assert.ok(!s.includes('visit-count.js') && !s.includes('application/ld+json'), r + ' 측정 태그와 구조화 데이터 없음');
+    const btns = s.slice(s.indexOf('<div class="btns">'), s.indexOf('</div>', s.indexOf('<div class="btns">')));
+    assert.deepEqual([...btns.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), [ai, ko], r + ' 두 갈래');
+  }
+});
 
 test('Wave 4B JSON-LD 11쪽: JSON.parse 통과, inLanguage는 WebPage, FAQPage, SoftwareApplication에만, Service와 EducationalOrganization에는 inLanguage와 hasPart 없음', () => {
   for (const r of W4_ROUTES) {
@@ -435,7 +447,7 @@ test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가,
   assert.equal(by('/en/studio/', 'FAQPage').length, 1);
   const [edu] = by('/en/ai/', 'EducationalOrganization');
   assert.equal(edu['@id'], 'https://synk.im/en/ai/#academy');
-  assert.equal(edu.name, 'SYNK Academy AI Training');
+  assert.equal(edu.name, 'SYNK SHIFT Academy AI Training');
   assert.equal(edu.url, 'https://synk.im/en/ai/');
   assert.deepEqual(edu.parentOrganization, { '@id': 'https://synk.im/#org' });
   assert.equal(edu.hasOfferCatalog.itemListElement.length, 4);
@@ -495,10 +507,10 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
   assert.ok(f72.includes('<div class="arch text-only" style="--c:4">'));
   assert.equal((f72.match(/<span class="no">0\d<\/span>/g) || []).length, 4);
   assert.ok(f72.includes('href="/path/app/#arrival72"') && f72.includes('href="/study-abroad/check/"'));
+  // 12-12: 영문 SHIFT의 「AI training」 띠는 넷째 아카데미 구역과 사장님 세 단계 길(배우기, SOLIO로 직접 하기, 마케팅에 맡기기)이 되었다.
   const shift = page('/en/shift/');
-  const at = shift.indexOf('aria-label="AI training"');
-  const slim = shift.slice(at, shift.indexOf('</section>', at));
-  assert.deepEqual([...slim.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/', '#platform', '/shift/ai-one-task/']);
+  const academy = sectionOf(shift, 'academy');
+  assert.deepEqual([...academy.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/', '/shift/ai-one-task/', '/en/ai/', '#platform', '/en/entertainment/marketing/']);
   assert.ok(page('/community/').includes('<a class="btn ghost" href="/path/app/">PATH 앱 열기 <i aria-hidden="true">→</i></a><a class="btn ghost" href="/path/app/#arrival72">첫 72시간 체크리스트 <i aria-hidden="true">→</i></a>'));
 });
 

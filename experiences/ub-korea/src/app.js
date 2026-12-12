@@ -48,6 +48,8 @@
   const noteText = s => clip(String(s || '').replace(/\s*[\r\n]+\s*/g, ' / '), 300);
   const pick = (list, id) => list.find(x => x.id === id);
   const branch = id => pick(C.BRANCHES, id);
+  // 화면에서 고를 수 있는 갈래. 닫은 갈래(12-12 학원)는 옛 등록을 읽기 위해 정의만 남는다.
+  const OPEN = C.OPEN || C.BRANCHES;
 
   /** 고른 갈래 — 화면에 늘어놓은 순서(학원 → 유학 상담)로, 모르는 값은 버린다. */
   function selectedBranches(v) {
@@ -131,7 +133,7 @@
 
   /** 완료 판 글의 갈래 키 — 하나면 그 갈래, 둘이면 both. */
   function doneKey(selected) {
-    return selected.length > 1 ? 'both' : (selected[0] || 'academy');
+    return selected.length > 1 ? 'both' : (selected[0] || OPEN[0].id);
   }
 
   /** 친구에게 보낼 주소 — 들어온 곳은 friend로 바꾸고 화면 언어는 그대로. */
@@ -190,7 +192,7 @@
     $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === state.lang)));
 
     $('#facts').innerHTML = t.facts.map(([b, s]) => `<li><b>${keepDots(b)}</b><span>${keepDots(s)}</span></li>`).join('');
-    C.BRANCHES.forEach(b => {
+    OPEN.forEach(b => {
       const w = t.what[b.id];
       const card = $(`[data-branch-card="${b.id}"]`);
       if (!card) return;
@@ -207,13 +209,22 @@
     // 선택지는 언어가 바뀌어도 고른 값을 지킨다.
     const keep = {};
     ['interest', 'who', 'level', 'when', 'times', 'study'].forEach(n => { keep[n] = $$(`input[name="${n}"]:checked`).map(c => c.value); });
-    $('#opt-interest').innerHTML = choices('checkbox', 'interest', C.BRANCHES);
+    $('#opt-interest').innerHTML = choices('checkbox', 'interest', OPEN);
     $('#opt-who').innerHTML = choices('radio', 'who', C.WHO);
     $('#opt-level').innerHTML = choices('radio', 'level', C.LEVELS);
     $('#opt-when').innerHTML = choices('radio', 'when', C.WHEN);
-    $('#opt-times').innerHTML = choices('checkbox', 'times', C.TIMES);
+    const optTimes = $('#opt-times');
+    if (optTimes) optTimes.innerHTML = choices('checkbox', 'times', C.TIMES);
     $('#opt-study').innerHTML = choices('radio', 'study', C.STUDY);
     Object.entries(keep).forEach(([n, vals]) => vals.forEach(v => { const el = $(`input[name="${n}"][value="${v}"]`); if (el) el.checked = true; }));
+    // 열린 갈래가 하나뿐이면 「관심 있는 것」을 묻지 않고 그 갈래로 등록한다.
+    // 이 칸은 index.html에서 처음부터 숨겨 두고(스크립트 전에 두 갈래 안내가 비치지 않게), 갈래가 둘 이상일 때만 보인다.
+    const interestField = $('[data-field="interest"]');
+    if (OPEN.length === 1) {
+      const only = $(`input[name="interest"][value="${OPEN[0].id}"]`);
+      if (only) only.checked = true;
+      if (interestField) interestField.hidden = true;
+    } else if (interestField) interestField.hidden = false;
     syncBranchFields();
     markChecked();
     showErrors();
@@ -266,7 +277,9 @@
     const v = state.done;
     const name = clip(v.name, 40);
     $('#done-title').textContent = name ? t.doneTitleNamed.replace('{name}', name) : t.doneTitle;
-    $('#done-body').textContent = t.doneBody[doneKey(v.selected)].replace('{email}', String(v.email || '').trim());
+    // 닫은 갈래(12-12 학원)의 완료 글은 없다. 화면에서 고를 수 없지만, 남은 상태가 있어도 열린 갈래 글로 보인다.
+    const body = t.doneBody[doneKey(v.selected)] || t.doneBody[OPEN[0].id];
+    $('#done-body').textContent = body.replace('{email}', String(v.email || '').trim());
   }
 
   async function submit(e) {

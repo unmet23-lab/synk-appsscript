@@ -1,11 +1,11 @@
 {
   "app.css": {
-    "bytes": 84156,
-    "sha256": "28c8fd0008215abf17f8c5cd7bf354597433171e218f70513b08fcb4e4a41550"
+    "bytes": 84301,
+    "sha256": "96792ffcbe8fb6f4394eb72c851c25f909c1f37dd78256f498d74d15f480c1a0"
   },
   "app.js": {
-    "bytes": 23945,
-    "sha256": "28ddde00c1afbddd6f76804493841ce8efd8ceaa9d2a869392810f722e69e47e"
+    "bytes": 24936,
+    "sha256": "4b5bb8a7750200c4f7eb6eb35123441d8a8a169848e888c7e89858743644b960"
   },
   "assets/DMMono-400.woff2": {
     "bytes": 5896,
@@ -28,8 +28,8 @@
     "sha256": "a1f8ef8722cee826313d0b56816757e4afef9bf37d77a1a8eb42055792a137ac"
   },
   "assets/SUIT-subset.woff2": {
-    "bytes": 102416,
-    "sha256": "da566df28eba9c21a26ce4a6e4f03318449de2f8b9cc7e7f61856e727b821d90"
+    "bytes": 103052,
+    "sha256": "0462a274b62f9f852ff9c19a289dfdbafe855f282175dd7fc1bfd300b25d14d3"
   },
   "assets/favicon-32.png": {
     "bytes": 1534,
@@ -52,15 +52,15 @@
     "sha256": "bc36599de82539b7ddea7e75c4c114f2217b736ff0c41b07adc8d9165818cca8"
   },
   "copy.js": {
-    "bytes": 23990,
-    "sha256": "c37453ee466b0a9e014729a87139b1c39f318fe44829c9946c9b1e55b3ef0fe6"
+    "bytes": 22461,
+    "sha256": "90515fbbd14bc7aeced1e4f94d589d604c75cb826819aac66099054d5cd2d15d"
   },
   "index.html": {
-    "bytes": 16686,
-    "sha256": "045cd276baa63c7924bddf278933e7a789bcab48365d2eeb3261e85cbd9829b8"
+    "bytes": 15475,
+    "sha256": "bf890a2c6d5806fa2eb82d78b9eac8dcb8f73739c48f8d4ecd1dfbf068ffd12a"
   },
   "og.png": {
-    "bytes": 129084,
-    "sha256": "1f2eb6195a51ad0cde8c893553bfb7801066065d1324faa08501dc78dc14b1c0"
+    "bytes": 112773,
+    "sha256": "ab858aed3fc7b595c6367d0ee8106352a462e93d5e104fd79bf48cedb9093d52"
   }
 }

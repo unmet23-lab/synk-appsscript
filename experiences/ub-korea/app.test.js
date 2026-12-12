@@ -172,8 +172,9 @@ test('꼭 고를 칸은 fieldset의 aria-required로 알리고, 입력에 requir
   assert.match(html, /id="f-consent"[^>]*aria-required="true"/);
   assert.doesNotMatch(html, /<input[^>]*\srequired[\s>]/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'src/app.js'), 'utf8'), /' required'/);
-  // 갈래에 딸린 칸은 「관심 있는 것」 바로 아래(고르면 그 자리에 나타난다)
-  const order = ['interest', 'times', 'study', 'who', 'level', 'when'].map(f => html.indexOf(`data-field="${f}"`));
+  // 갈래에 딸린 칸은 「관심 있는 것」 바로 아래(고르면 그 자리에 나타난다). 학원의 「다니기 좋은 때」는 12-12에 닫았다.
+  assert.doesNotMatch(html, /data-field="times"/);
+  const order = ['interest', 'study', 'who', 'level', 'when'].map(f => html.indexOf(`data-field="${f}"`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
@@ -196,7 +197,21 @@ test('두 언어의 글 키·목록 길이가 같다', () => {
   assert.deepEqual(shape(C.mn), shape(C.ko));
   for (const k of Object.keys(C.ko.what)) assert.deepEqual(Object.keys(C.mn.what[k]).sort(), Object.keys(C.ko.what[k]).sort(), k);
   for (const L of [C.BRANCHES, C.WHO, C.LEVELS, C.WHEN, C.TIMES, C.STUDY]) for (const o of L) assert.ok(o.ko && o.mn && o.record && o.id, JSON.stringify(o));
-  assert.deepEqual(Object.keys(C.ko.what).sort(), C.BRANCHES.map(b => b.id).sort());
+  assert.deepEqual(Object.keys(C.ko.what).sort(), C.OPEN.map(b => b.id).sort());
+  assert.deepEqual(Object.keys(C.ko.doneBody).sort(), C.OPEN.map(b => b.id).sort());
+});
+
+test('12-12: 학원 갈래는 닫혀 화면에 나오지 않고, 옛 학원 등록은 그대로 읽는다', () => {
+  assert.deepEqual(C.OPEN.map(b => b.id), ['consult']);
+  assert.equal(C.BRANCHES.find(b => b.id === 'academy').closed, true);
+  const html = fs.readFileSync(path.join(__dirname, 'src/index.html'), 'utf8');
+  assert.doesNotMatch(html, /data-branch-card="academy"|data-pick="academy"|сургалтын төв/);
+  // 여는 갈래가 하나라 「관심 있는 것」 칸은 스크립트 전에도 그려지지 않는다(두 갈래 안내 「Аль алийг нь сонгож болно」가 비치지 않게).
+  assert.match(html, /<fieldset [^>]*data-field="interest"[^>]*\shidden>/);
+  assert.doesNotMatch(JSON.stringify(C.ko), /학원/);
+  assert.doesNotMatch(JSON.stringify(C.mn), /сургалтын төв/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'src/og.html'), 'utf8'), /학원|сургалтын төв/);
+  assert.equal(A.doneKey([]), 'consult');
 });
 
 test('화면 글 약속: 여는 날짜·값·합격·비자를 약속하지 않고, 돈을 받지 않으며, AI 도구 이름이 없다', () => {
@@ -223,7 +238,7 @@ test('화면 글 약속: 여는 날짜·값·합격·비자를 약속하지 않�
 test('빌드 원고: 화면이 쓰는 그림이 원고 폴더에 있고, 크기 속성이 실제 그림과 같다', () => {
   const html = fs.readFileSync(path.join(__dirname, 'src/index.html'), 'utf8');
   const seen = [...html.matchAll(/<img class="cut" src="assets\/(ub-art-[\w-]+\.webp)" width="(\d+)" height="(\d+)"/g)];
-  assert.equal(seen.length, 4);
+  assert.equal(seen.length, 3);
   for (const [, file, w, h] of seen) {
     const p = path.join(__dirname, 'src/art', file);
     assert.ok(fs.existsSync(p), file);

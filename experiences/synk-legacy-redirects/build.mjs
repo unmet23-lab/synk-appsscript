@@ -20,7 +20,7 @@ const REDIRECTS = [
     title: 'TOPIK 4급 관리 · SYNK',
     heading: 'SYNK 한국어',
     linkText: '한국어 페이지로 이동 →',
-    hashMap: { '#world': '/world/', '#drama': '/classroom/' },
+    hashMap: { '#world': '/world/', '#drama': '/korean/' },
   },
   {
     src: 'en/lab/index.html',
@@ -30,7 +30,7 @@ const REDIRECTS = [
     title: 'TOPIK Level 4 · SYNK',
     heading: 'SYNK Korean',
     linkText: 'Go to Korean learning page →',
-    hashMap: { '#world': '/world/?lang=en', '#drama': '/en/classroom/' },
+    hashMap: { '#world': '/world/?lang=en', '#drama': '/en/korean/' },
   },
   {
     src: 'lab/topik4/index.html',
