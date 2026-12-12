@@ -198,6 +198,10 @@ export function createCrmHubService({
     return user;
   }
 
+  // 답장이 필요 없는 관심 등록(사전예약 「대기만」)은 응답 대기 · 긴급 · 지연으로 세지 않는다(2026-12-12 유호님 「응, 고쳐줘」).
+  // 「문의 접수」의 관심 등록 집계에서만 센다. 메모가 있거나 다시 낸 등록(사람이 읽을 등록)과 검토 중으로 옮긴 줄은 그대로 센다.
+  const waitlistOnlyInquiry = row => row?.status === 'new' && row?.registration?.waitlistOnly === true;
+
   function safeInquiries(user) {
     if (!websiteInquiries || user.role !== 'admin') return [];
     try {
@@ -1742,7 +1746,7 @@ export function createCrmHubService({
         href: item.href,
       });
       bumpActivity(entry, row.updatedAt || row.createdAt);
-      if (['new', 'reviewing'].includes(row.status)) bumpWaiting(entry, row.createdAt);
+      if (['new', 'reviewing'].includes(row.status) && !waitlistOnlyInquiry(row)) bumpWaiting(entry, row.createdAt);
     }
 
     // 2) PULSE / 마케팅 프로젝트
@@ -2257,7 +2261,7 @@ export function createCrmHubService({
 
     // 2) 홈페이지 문의 24시간+ 미답변
     for (const row of safeInquiries(user)) {
-      if (!['new', 'reviewing'].includes(row.status)) continue;
+      if (!['new', 'reviewing'].includes(row.status) || waitlistOnlyInquiry(row)) continue;
       const waitH = hoursSince(row.createdAt, nowMs);
       if (waitH < 24) continue;
       const id = `inquiry-overdue:${row.id}`;
@@ -2343,7 +2347,7 @@ export function createCrmHubService({
 
     // 1) 홈페이지 신규·검토중 문의 / 솔리오 앱 피드백 (관리자)
     for (const row of safeInquiries(user)) {
-      if (!['new', 'reviewing'].includes(row.status)) continue;
+      if (!['new', 'reviewing'].includes(row.status) || waitlistOnlyInquiry(row)) continue;
       const waitH = hoursSince(row.createdAt, nowMs);
       const isSolio = row.source === 'solio-app';
       const label = row.classification?.label || row.type || '고객 문의';

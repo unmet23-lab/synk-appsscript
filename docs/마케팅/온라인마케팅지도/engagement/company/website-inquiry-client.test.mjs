@@ -274,15 +274,34 @@ test('GA1: an AI manual pre-order shows the waitlist badge and its card filters 
 });
 
 test('waitlist details avoid false task promises, preserve existing tasks and identify resubmissions for manual review',async()=>{
-  const f=fixture(),view=registrationView();f.context.api=async()=>view;await f.api.load();let html=f.api.panel();
+  const f=fixture(),view=registrationView();f.context.api=async()=>view;await f.api.load();f.api.select('registration');let html=f.api.panel();
   assert.match(html,/관심 등록 · 대기/);assert.match(html,/안내를 기다리는 등록이에요/);assert.doesNotMatch(html,/후속 할 일을 잇는 중이에요/);
   view.items[0].task={state:'linked',href:'/?tab=messenger&panel=tasks&channelId=room&messageId=1'};html=f.api.panel();assert.match(html,/내 할 일에서 열기/);
   Object.assign(view.items[0].registration,{resubmitted:true,waitlistOnly:false,manualReviewRequired:true});html=f.api.panel();assert.match(html,/재등록 · 수동 확인/);assert.match(html,/이메일이 바뀌었어도 자동으로 합치지 않아요/);assert.match(html,/관심 등록 · 답장 검토/);
   view.items[0].status='closed';html=f.api.panel();assert.match(html,/종결되어 집계에서 빠져요/);assert.doesNotMatch(html,/안내를 기다리는 등록이에요/);
 });
 
+test('waitlist-only pre-orders stay out of new inquiries, the open list and the menu count, and show under all',async()=>{
+  const f=fixture(),view={...ready(),registrations:registrations(),items:[registered('reserve-a','app-reserve'),registered('reserve-b','app-reserve'),registered('note','app-reserve',{registration:{productId:'app-reserve',label:'SYNK 사전예약',source:'direct',language:'mn',hasNote:true,resubmitted:false,waitlistOnly:false,manualReviewRequired:true}}),inquiry('ordinary','new')]};
+  f.context.api=async()=>view;await f.api.load();
+  assert.equal(f.api.state.selected,'note','the first selected row is one that needs a person, never a waitlist-only pre-order');
+  assert.equal(f.api.navCount().value,2,'menu count: the ordinary inquiry and the pre-order with a note');
+  let html=f.api.panel();
+  assert.match(html,/<span>새 문의<\/span><strong>2<small>건/);assert.match(html,/<span>사전예약 대기<\/span><strong>2<small>건/);
+  assert.deepEqual([...html.matchAll(/data-wi-open="([^"]+)"/g)].map(m=>m[1]).sort(),['note','ordinary'],'처리 중 lists only rows that need a reply');
+  assert.match(html,/처리 중 <b>2<\/b>/);assert.match(html,/답장이 필요 없는 사전예약 대기 2건/);
+  f.api.state.scope='all';html=f.api.panel();
+  assert.match(html,/data-wi-group="waitlist"/);assert.match(html,/사전예약 대기 <b>2<\/b>/);assert.match(html,/data-wi-open="reserve-a"/);
+  f.api.state.scope='open';await productClick(f,'app-reserve');html=f.api.panel();
+  assert.equal(f.api.state.scope,'all');assert.deepEqual([...html.matchAll(/data-wi-open="([^"]+)"/g)].map(m=>m[1]).sort(),['note','reserve-a','reserve-b'],'the product card still lists every active registration');
+  f.api.state.scope='open';html=f.api.panel();assert.match(html,/처리 중 <b>1<\/b>/);assert.deepEqual([...html.matchAll(/data-wi-open="([^"]+)"/g)].map(m=>m[1]),['note'],'GA1: 처리 중 inside a product filter matches its count');
+  assert.match(html,/답장이 필요 없는 사전예약 대기 2건은 「모두」에서 봐요/);assert.equal(html.match(/mt-list-foot">([^<]*)</)?.[1],'답장이 필요 없는 사전예약 대기 2건은 「모두」에서 봐요.','r2 GA1: the foot names only rows this filtered list really hides');
+  view.items[0].status='reviewing';await productClick(f,'');f.api.state.scope='open';html=f.api.panel();assert.equal(f.api.navCount().value,2);assert.match(html,/처리 중 <b>3<\/b>/,'a pre-order moved to reviewing counts as work again');
+  f.api.select('reserve-a');html=f.api.panel();assert.doesNotMatch(html,/안내를 기다리는 등록이에요/,'GA2: a reviewing pre-order shows the reply steps');assert.match(html,/다듬은 초안을 메일로 보내요/);assert.match(html,/data-wi-action="copy"/);
+});
+
 test('saving reloads registration totals and preserves a different draft edited while GET is pending',async()=>{
-  const f=fixture(),view=registrationView(),pending=[];f.context.api=async()=>view;await f.api.load();
+  const f=fixture(),view=registrationView(),pending=[];f.context.api=async()=>view;await f.api.load();f.api.select('registration');
   f.context.FormData=class{get(key){return key==='status'?'reviewing':'새 초안';}};
   f.context.api=(path,body)=>new Promise((resolve,reject)=>pending.push({path,body,resolve,reject}));
   const saving=f.listeners.submit({target:{matches:selector=>selector==='[data-wi-form]'},preventDefault(){}});await settle();assert.equal(pending[0].path,'/api/website-inquiries/registration');
@@ -308,11 +327,11 @@ test('late responses cannot replace registration totals after a view change or a
 
 test('erasing a registration refreshes the summary instead of subtracting locally',async()=>{
   const f=fixture(),click=press(f);let view=registrationView();f.context.api=async(path)=>{if(path.endsWith('/erase-check'))return {erasure:confirmation({id:'registration',task:null})};if(path.endsWith('/erase')){view={...view,items:[view.items[1]],registrations:registrations(0)};return {erased:{id:'registration',task:'none'}};}return view;};
-  await f.api.load();await click('erase-check');await click('erase');assert.equal(f.api.state.data.registrations.products[0].records,0);assert.equal(f.api.state.registrationStale,false);assert.equal(f.api.state.selected,'ordinary');assert.doesNotMatch(f.api.panel(),/data-wi-open="registration"/);
+  await f.api.load();f.api.select('registration');await click('erase-check');await click('erase');assert.equal(f.api.state.data.registrations.products[0].records,0);assert.equal(f.api.state.registrationStale,false);assert.equal(f.api.state.selected,'ordinary');assert.doesNotMatch(f.api.panel(),/data-wi-open="registration"/);
 });
 
 test('returning after an off-screen save rereads server status and totals',async()=>{
-  const f=fixture(),view=registrationView(),pending=[];f.context.api=async()=>view;await f.api.load();
+  const f=fixture(),view=registrationView(),pending=[];f.context.api=async()=>view;await f.api.load();f.api.select('registration');
   f.api.state.draft.status='closed';f.api.state.dirty=true;
   f.context.api=(path)=>new Promise(resolve=>pending.push({path,resolve}));const saving=f.api.mutate('registration',{status:'closed'});
   f.context.makerTools.view='other';const closed={...view.items[0],status:'closed',revision:2};pending.shift().resolve({item:closed});assert.equal(await saving,null);

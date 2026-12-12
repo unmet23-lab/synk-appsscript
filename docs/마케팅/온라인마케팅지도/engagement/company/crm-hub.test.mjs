@@ -9,7 +9,7 @@ import { customerKeyFor, createCrmHubService } from './crm-hub.mjs';
 import { recordWorkspaceOwner } from './workspace-owner.mjs';
 import { createClientProjectsService } from './client-projects.mjs';
 
-async function fixture(t, { mailFetch = null } = {}) {
+async function fixture(t, { mailFetch = null, extraResponses = [] } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'synk-crm-hub-'));
   let nowMs = Date.now();
   let nowIso = new Date(nowMs).toISOString();
@@ -39,6 +39,12 @@ async function fixture(t, { mailFetch = null } = {}) {
             createdAt: isoShift(-4),
             submittedAt: isoShift(-4),
           },
+          ...extraResponses.map(row => ({
+            consent: '위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.',
+            ...row,
+            createdAt: isoShift(row.hoursAgo ? -row.hoursAgo : -1),
+            submittedAt: isoShift(row.hoursAgo ? -row.hoursAgo : -1),
+          })),
         ],
         nextPageToken: null,
       };
@@ -231,6 +237,45 @@ test('통합 고객 360도 프로필 병합, 메모/브랜드킷 저장, 권한 
   assert.equal(detail.data.customer.brandKit.brandName, '한옥베이커리');
   assert.ok(detail.data.customer.timeline.length >= 3);
   assert.ok(createdProj.project.id);
+});
+
+test('답장이 필요 없는 사전예약 대기 등록은 긴급 큐 · 지연 리마인더 · 고객 응답 대기에 오르지 않고, 메모가 있는 등록은 그대로 오른다', async t => {
+  const f = await fixture(t, {
+    extraResponses: [
+      { responseId: 'resp-reserve-wait', hoursAgo: 72, email: 'wait@reserve.example.test', type: '출시 소식 문의', message: '[SYNK 사전예약]\n관심: 몽글 앱\n들어온 곳: ig-synkmn · 화면 언어 몽골어' },
+      { responseId: 'resp-reserve-note', hoursAgo: 72, email: 'note@reserve.example.test', type: '출시 소식 문의', message: '[SYNK 사전예약]\n관심: SYNK WORLD\n들어온 곳: ig-synkmn · 화면 언어 몽골어\n궁금한 점: 언제 나와요?' },
+    ],
+  });
+  await f.req('/api/website-inquiries/configure', { body: { enabled: true, revision: 0 } });
+  await f.req('/api/website-inquiries/collect', { body: {} });
+  const rows = (await f.req('/api/website-inquiries')).data.items;
+  const wait = rows.find(row => row.email === 'wait@reserve.example.test');
+  const note = rows.find(row => row.email === 'note@reserve.example.test');
+  assert.equal(wait.status, 'new');
+  assert.equal(wait.registration.waitlistOnly, true, '시험 전제: 질문 없는 사전예약은 대기만');
+  assert.equal(note.registration.waitlistOnly, false, '시험 전제: 궁금한 점을 적은 사전예약은 사람이 읽는다');
+
+  const urgentIds = (await f.req('/api/crm/urgent-queue')).data.items.map(row => row.id);
+  assert.equal(urgentIds.includes('crm-inq:' + wait.id), false, '대기만 사전예약은 긴급 큐에 오르지 않는다');
+  assert.ok(urgentIds.includes('crm-inq:' + note.id), '메모가 있는 사전예약은 긴급 큐에 남는다');
+  assert.ok(urgentIds.some(id => id.startsWith('crm-inq:') && id !== 'crm-inq:' + note.id), '일반 문의도 그대로 오른다');
+
+  const reminderIds = (await f.req('/api/crm/reminders')).data.items.map(row => row.id);
+  assert.equal(reminderIds.includes('inquiry-overdue:' + wait.id), false, '대기만 사전예약은 답변 지연 리마인더가 없다');
+  assert.ok(reminderIds.includes('inquiry-overdue:' + note.id), '메모가 있는 사전예약은 72시간 지연 리마인더가 있다');
+
+  const customers = (await f.req('/api/crm/customers')).data.items;
+  const waitCustomer = customers.find(row => row.key === f.customerId({ email: 'wait@reserve.example.test' }));
+  const noteCustomer = customers.find(row => row.key === f.customerId({ email: 'note@reserve.example.test' }));
+  assert.ok(waitCustomer, '대기만 사전예약도 통합 고객에는 남는다');
+  assert.equal(waitCustomer.waitingSince, null, '대기만 사전예약은 응답 대기로 세지 않는다');
+  assert.equal(waitCustomer.counts.inquiries, 1);
+  assert.ok(noteCustomer.waitingHours >= 72, '메모가 있는 사전예약은 응답 대기로 센다');
+
+  await f.req('/api/website-inquiries/' + encodeURIComponent(wait.id), { body: { status: 'reviewing', replyDraft: wait.replyDraft || '', revision: wait.revision } });
+  const moved = (await f.req('/api/website-inquiries')).data.items.find(row => row.id === wait.id);
+  assert.equal(moved.status, 'reviewing', '시험 전제: 검토 중으로 옮겨졌다');
+  assert.ok((await f.req('/api/crm/urgent-queue')).data.items.some(row => row.id === 'crm-inq:' + wait.id), '사람이 검토 중으로 옮긴 사전예약은 다시 일로 센다');
 });
 
 test('홈페이지 문의 직접 메일 발송(중계 꺼짐 vs 켜짐), 솔리오 거절, 원클릭 전환 및 멱등성을 검증한다', async t => {
