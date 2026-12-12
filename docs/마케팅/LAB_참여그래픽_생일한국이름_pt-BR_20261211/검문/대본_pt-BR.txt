@@ -1,0 +1,6 @@
+# 참여그래픽 대본 초안(브라질 · pt-BR · 생일한국이름) — 원어민 검문 전 · 문구는 확정 문구표 그대로
+
+[훅] Descubra seu nome coreano pela data
+[보조] Mês + Dia = Seu nome coreano
+[예시] 12 · 18 → 서유진 (Seo Yujin · Tesouro)
+[끝] Comente qual nome saiu pra você

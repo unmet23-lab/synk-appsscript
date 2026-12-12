@@ -1,0 +1,6 @@
+# 참여그래픽 대본 초안(베트남 · vi · 생일한국이름) — 원어민 검문 전 · 문구는 확정 문구표 그대로
+
+[훅] Tìm tên tiếng Hàn theo ngày sinh của bạn
+[보조] Tháng sinh + Ngày sinh = Tên Hàn
+[예시] 12 · 18 → 서유진 (Seo Yujin · Quý giá)
+[끝] Bình luận tên tiếng Hàn của bạn

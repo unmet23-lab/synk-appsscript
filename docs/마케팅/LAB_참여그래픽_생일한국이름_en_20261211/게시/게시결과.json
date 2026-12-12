@@ -1,0 +1,16 @@
+{
+    "판":  [
+              {
+                  "방법":  "ego",
+                  "상태":  "예약됨",
+                  "주소":  "https://www.youtube.com/shorts/nQeuPq1WeuE",
+                  "게시물ID":  "nQeuPq1WeuE",
+                  "기록시각":  "2026-12-11T14:39:20.457Z",
+                  "시각":  "2026-12-18T21:00:00-05:00",
+                  "계정":  "lab-us-youtube",
+                  "지문":  "ebb59549082d28c411d0bd5cd230a0ea458296caeefc9ba7ba5f8c4ddbc72534",
+                  "게시글지문":  "92532643a785c08ef03835dc30ef80423812a5ef74b17a130eb2c46eded279e5",
+                  "확인":  "YouTube Studio(Profile 7 · @synklabusa · UCWpKsFuvNi0LfUeYirNrRww) 2026. 12. 19. 오전 11:00 KST(2026-12-18 21:00 EST) 예약됨 확인(AI 변형 예 · 아동용 아님 · 영상 지문 ebb59549)"
+              }
+          ]
+}

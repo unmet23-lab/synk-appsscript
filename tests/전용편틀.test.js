@@ -2276,7 +2276,7 @@ test('참여그래픽틀 승격 ② — 생일한국이름은 config.ts에 month
     assert.deepEqual(줄('days'), [...날표]);
     assert.ok(fs.readFileSync(path.join(편, '검문', `대본_${언어}.txt`), 'utf8').includes('[예시] '));
     assert.ok(fs.readFileSync(path.join(편, '기획.md'), 'utf8').includes('## 생일 표'));
-    assert.equal(r.남은일.some((x) => x.startsWith('생일 표 읽기 · 뜻은 초안')), 언어 !== 'mn');
+    assert.equal(r.남은일.some((x) => x.startsWith('생일 표 읽기 · 뜻은 초안')), false, '6개국 모두 정본이라 초안 경고가 없다');
   }
   // 다른 포맷은 생일 표를 찍지 않고 vo도 예전 네 칸
   const 편2 = path.join(마케팅, 'LAB_참여그래픽_mn_20261217');

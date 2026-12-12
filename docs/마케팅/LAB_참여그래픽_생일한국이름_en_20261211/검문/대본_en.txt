@@ -1,0 +1,6 @@
+# 참여그래픽 대본 초안(미국 · en · 생일한국이름) — 원어민 검문 전 · 문구는 확정 문구표 그대로
+
+[훅] Find your Korean name by birthday
+[보조] Birth Month + Day = Korean Name
+[예시] 12 · 18 → 서유진 (Seo Yujin · Treasure)
+[끝] Comment the name you got below

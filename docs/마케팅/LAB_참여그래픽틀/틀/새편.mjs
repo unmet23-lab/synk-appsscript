@@ -84,16 +84,16 @@ export const 끝자리이름표 = Object.freeze(['지우', '서윤', '지안', '
 export const 생일읽기표 = Object.freeze({
   mn: { 검수: '카본 검수 정본(2026-12-10 첫 편)', 성: ['Хан', 'Ким', 'И', 'Пак', 'Чой', 'Сө'],
     이름: [['Жиү', 'Ухаантай'], ['Сөюн', 'Гэрэлт'], ['Жиан', 'Амар'], ['Дохён', 'Цэцэн'], ['Шиү', 'Ивээлт'], ['Юна', 'Энх'], ['Жихо', 'Уужим'], ['Южин', 'Үнэт'], ['Минжэ', 'Авьяаслаг'], ['Сүа', 'Үзэсгэлэнт']] },
-  vi: { 검수: '초안', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
-    이름: [['Jiwoo', 'Thông minh'], ['Seoyun', 'Tỏa sáng'], ['Jian', 'Bình yên'], ['Dohyun', 'Khôn ngoan'], ['Siwoo', 'Phúc lành'], ['Yuna', 'Hòa bình'], ['Jiho', 'Bao dung'], ['Yujin', 'Quý giá'], ['Minjae', 'Tài năng'], ['Sua', 'Xinh đẹp']] },
-  ja: { 검수: '초안', 성: ['ハン', 'キム', 'イ', 'パク', 'チェ', 'ソ'],
-    이름: [['ジウ', '知恵'], ['ソユン', '光'], ['ジアン', '安らぎ'], ['ドヒョン', '聡明'], ['シウ', '祝福'], ['ユナ', '平和'], ['ジホ', '寛大'], ['ユジン', '宝物'], ['ミンジェ', '才能'], ['スア', '美しさ']] },
-  uz: { 검수: '초안', 성: ['Han', 'Kim', 'Li', 'Pak', 'Choy', 'So'],
-    이름: [['Jiu', 'Donolik'], ['Soyun', 'Nur'], ['Jian', 'Osoyishtalik'], ['Dohyon', 'Zakovat'], ['Shiu', 'Baraka'], ['Yuna', 'Tinchlik'], ['Jiho', 'Bagʻrikenglik'], ['Yujin', 'Qadr'], ['Minje', 'Isteʼdod'], ['Sua', 'Goʻzallik']] },
-  'pt-BR': { 검수: '초안', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
-    이름: [['Jiwoo', 'Sabedoria'], ['Seoyun', 'Luz'], ['Jian', 'Calma'], ['Dohyun', 'Inteligência'], ['Siwoo', 'Bênção'], ['Yuna', 'Paz'], ['Jiho', 'Generosidade'], ['Yujin', 'Tesouro'], ['Minjae', 'Talento'], ['Sua', 'Beleza']] },
-  en: { 검수: '초안', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
-    이름: [['Jiwoo', 'Wisdom'], ['Seoyun', 'Light'], ['Jian', 'Calm'], ['Dohyun', 'Brilliance'], ['Siwoo', 'Blessing'], ['Yuna', 'Peace'], ['Jiho', 'Generosity'], ['Yujin', 'Treasure'], ['Minjae', 'Talent'], ['Sua', 'Beauty']] },
+  vi: { 검수: '원어민 독립 검수 정본(2026-12-11)', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
+    이름: [['Jiwoo', 'Trí tuệ'], ['Seoyun', 'Tỏa sáng'], ['Jian', 'Bình yên'], ['Dohyun', 'Thông tuệ'], ['Siwoo', 'Phúc lành'], ['Yuna', 'Dịu dàng'], ['Jiho', 'Bao dung'], ['Yujin', 'Quý giá'], ['Minjae', 'Tài năng'], ['Sua', 'Xinh đẹp']] },
+  ja: { 검수: '원어민 독립 검수 정본(2026-12-11)', 성: ['ハン', 'キム', 'イ', 'パク', 'チェ', 'ソ'],
+    이름: [['ジウ', '知恵'], ['ソユン', '光'], ['ジアン', '安らぎ'], ['ドヒョン', '聡明'], ['シウ', '祝福'], ['ユナ', '穏やかさ'], ['ジホ', '寛大'], ['ユジン', '宝物'], ['ミンジェ', '才能'], ['スア', '美しさ']] },
+  uz: { 검수: '원어민 독립 검수 정본(2026-12-11)', 성: ['Han', 'Kim', 'Li', 'Pak', 'Chve', 'So'],
+    이름: [['Jiu', 'Donolik'], ['Soyun', 'Nur'], ['Jian', 'Sokinlik'], ['Dohyon', 'Zakovat'], ['Shiu', 'Baraka'], ['Yuna', 'Nafosat'], ['Jiho', 'Bagʻrikenglik'], ['Yujin', 'Xazina'], ['Minje', 'Isteʼdod'], ['Sua', 'Goʻzallik']] },
+  'pt-BR': { 검수: '원어민 독립 검수 정본(2026-12-11)', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
+    이름: [['Jiwoo', 'Sabedoria'], ['Seoyun', 'Luz'], ['Jian', 'Serenidade'], ['Dohyun', 'Inteligência'], ['Siwoo', 'Bênção'], ['Yuna', 'Paz'], ['Jiho', 'Generosidade'], ['Yujin', 'Tesouro'], ['Minjae', 'Talento'], ['Su-a', 'Beleza']] },
+  en: { 검수: '원어민 독립 검수 정본(2026-12-11)', 성: ['Han', 'Kim', 'Lee', 'Park', 'Choi', 'Seo'],
+    이름: [['Jiwoo', 'Wisdom'], ['Seoyun', 'Light'], ['Jian', 'Serenity'], ['Dohyun', 'Brilliance'], ['Siwoo', 'Blessing'], ['Yuna', 'Grace'], ['Jiho', 'Generosity'], ['Yujin', 'Treasure'], ['Minjae', 'Talent'], ['Sua', 'Beauty']] },
 });
 /** 생일(월 · 일) → 2달 묶음 · 끝자리 화면 이름(monthPairs · dayDigits) */
 export const 생일짝이름 = (월, 일) => `${짝성표[(월 - 1) % 짝성표.length]}${끝자리이름표[(일 + 9) % 10]}`;
@@ -610,7 +610,7 @@ function 편세우기안(opts) {
   if (획.모르는자모.length || 획.없는꼴.length) 남은일.push(`렌더 전 엔진 확장 — 획이 없는 자모 ${획.모르는자모.join(' · ') || '없음'} · 아래 모음 + 받침 꼴 ${획.없는꼴.join(' · ') || '없음'}`);
   if (언어 === 'ja') 남은일.push('일본어 문구 — 틀 글꼴(SUIT · Inter Tight)에 가나 · 한자 글리프가 없으면 렌더 PC의 시스템 글꼴로 대체된다 — 렌더 전 화면 확인');
   남은일.push(`node_modules: node tools/새편.js 부품 --실행 뒤 이 편 remotion/에 잇는다(npx remotion render play-${언어})`);
-  if (포맷 === '생일한국이름' && 언어 !== 'mn') 남은일.push(`생일 표 읽기 · 뜻은 초안 — 원어민 대본 검문에서 기획.md 「생일 표」를 함께 보고 고친다`);
+  if (포맷 === '생일한국이름' && 생일읽기표[언어].검수 === '초안') 남은일.push(`생일 표 읽기 · 뜻은 초안 — 원어민 대본 검문에서 기획.md 「생일 표」를 함께 보고 고친다`);
   남은일.push(`원어민 대본 검문 → (선택) 소리 파일 · config.ts 「vo」 → 렌더 → 표지(npx remotion still src/index.ts cover-${언어}) → 올리기전검사`);
   if (실행 && !기준건너뜀) {
     const 기준 = 기준impl || ((dir) => require(path.join(뿌리, 'tools', '영상기준.js')).main([dir]));
