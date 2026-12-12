@@ -12,7 +12,7 @@
  *      별 · 좋아요 · 라이선스 · 마지막 올림은 여기서 읽은 값만 보고서에 쓴다. 조사관이 말한 숫자는 쓰지 않는다.
  *   2. 조사: 같은 요청문(오픈소스요청문.md) + 우리 일(오픈소스_우리일.md) + 후보를 조사관에게 보낸다.
  *      부르는 길은 공모 찾기(공모찾기.js)와 같다. 카본은 `agy -p`(구독, 웹 검색), GPT는 `tools/codex계정.js exec`
- *      (Codex 구독, 읽기 전용, 웹 검색 live, 모델과 추론은 tools/수집/모델.js의 SOL — 6.2 SOL · max). 유료 API 키는 쓰지 않는다.
+ *      (Codex 구독, 읽기 전용, 웹 검색 live, 모델과 추론은 tools/수집/모델.js의 SOL — gpt-6.3-astra · high). 유료 API 키는 쓰지 않는다.
  *   3. 보고: 두 답을 합쳐 「우리가 쓸 만한 것」과 「지금 뜨는 열 가지」를 한 장으로 쓴다. 후보에 없는 id는 버린다.
  *
  *   node tools/수집/오픈소스조사.js 전부 [--시간분 45] [--다시] [--알림] [--워크스페이스]
@@ -43,7 +43,7 @@ const 모으개 = require('../../desktop/src/oss-collect.cjs');
 
 const 여기 = __dirname;
 const 뿌리 = path.resolve(여기, '..', '..');
-// 수집 모델은 tools/수집/모델.js 한 곳에서 정한다(12-01). 검수 모델(GPT검수)이 바뀌어도 수집은 SOL MAX 그대로다.
+// 수집 모델은 tools/수집/모델.js 한 곳에서 정한다(12-01). 검수 모델(GPT검수)과 독립적으로 수집 모델(tools/수집/모델.js)을 따른다(2026-12-12 gpt-6.3-astra · high).
 const 수집모델 = require('./모델.js');
 const 조사관들 = Object.freeze({
   carbon: { 이름: '카본', 모델: 수집모델.카본.모델 },

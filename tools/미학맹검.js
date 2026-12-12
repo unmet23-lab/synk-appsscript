@@ -1248,7 +1248,7 @@ async function 적중시험(o, 손 = {}) {
   const 경로들 = [...new Set(받은길.map(x => x.경로))];
   const API조직 = [...new Set(받은길.filter(x => x.API크레딧?.조직).map(x => x.API크레딧.조직))];
   j.눈[o.눈] = { 잰날: KST시각().slice(0, 10), ...점수, 시각대체: true, 지시문: 기준 ? '유호님 기준 붙임' : '11-08과 같은 맨 지시문',
-    모델: `${경로들.map(p => (p === 구독길 ? 구독길 : (API조직.length ? `${p}(${API조직.join('·')})` : p))).join(' + ') || 구독길} · ${GPT검수.모델} · ${GPT검수.추론}`,   // 11-18 「싹다 6.2 SOL MAX로」
+    모델: `${경로들.map(p => (p === 구독길 ? 구독길 : (API조직.length ? `${p}(${API조직.join('·')})` : p))).join(' + ') || 구독길} · ${GPT검수.모델} · ${GPT검수.추론}`,   // 2026-12-12 「싹다 6.3 아스트라로」 — gpt-6.3-astra · high
     경로들, ...(API조직.length ? { API조직 } : {}),
     묶음: '한 대화 4장 · 쌍은 같은 대화' };
   delete j.눈[o.눈].답없음; delete j.눈[o.눈].쌍수;
