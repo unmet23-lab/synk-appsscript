@@ -218,7 +218,8 @@ function 이름틱톡답글(opts = {}) {
   const { persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = opts;
   const 언어 = 이름답글.이름페르소나언어[persona?.id];
   if (!언어) return null;
-  if (row?.post?.koreanNamePost === true || 한국이름캡션인가(row)) return null;
+  const 한국이름거절 = row?.post?.koreanNamePost === false || row?.koreanNamePost === false;
+  if (!한국이름거절 && (row?.post?.koreanNamePost === true || row?.koreanNamePost === true || 한국이름캡션인가(row))) return null;
   // GE3: 문서 허용 언어(doc.autoAllowedLanguages → config.autoAllowedLanguages) 밖이면 무LLM 이름 답글을 쓰지 않는다
   if (!이름답글.자동허용언어인가(config, 언어)) return null;
   // GG7: 금지 캡션 영상이면 사전 이름에도 무LLM 이름 답글을 쓰지 않는다

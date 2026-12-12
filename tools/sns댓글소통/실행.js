@@ -421,6 +421,8 @@ const 이름모델 = (g) => g?.model || 'deterministic:mongolian_name_auto';
 function 몽골날짜답글시도(opts = {}) {
   const { persona, row, rows = null, config = {}, 게시물캐시 = null } = opts;
   if (persona?.id !== 'lab-mn' || !이름답글.자동허용언어인가(config, 'mn')) return null;
+  const { 활성, 표들 } = 한국이름게시물정보(row, rows, opts.한국이름캐시);
+  if (활성) return 생일한국이름답글만들기({ ...opts, 표들 });
   // Fable 5.2 조건 4: 거절 메타(false · "FALSE" · 0 · off · no)는 명시적 날짜(「6сарын6」)까지 막는다
   if (날짜게시물거절메타인가(row?.post?.dateRequestPost)) return null;
   const pk = 게시물열쇠(row);
@@ -432,8 +434,6 @@ function 몽골날짜답글시도(opts = {}) {
       return null;
     }
   }
-  const { 활성, 표들 } = 한국이름게시물정보(row, rows, opts.한국이름캐시);
-  if (활성) return 생일한국이름답글만들기({ ...opts, 표들 });
   return 몽골날짜답글만들기({ ...opts, 날짜게시물: opts.날짜게시물 === true });
 }
 

@@ -132,22 +132,30 @@ const 몽골날짜문구 = Object.freeze([
   (r) => `${r.month} сарын ${r.day} 🌿 Солонгосоор «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг шүү.`,
   (r) => `«${r.표기}» → «${r.한글읽기}» (${r.몽골발음}) ✨ Солонгосоор энэ огноог яг ингэж дууддаг юм.`,
   (r) => `Солонгосоор «${r.표기}» гэж бичнэ, дуудлага нь «${r.한글읽기}» (${r.몽골발음}) 😊`,
-  (r) => `Гоё өдөр байна шүү 🌸 Солонгосоор «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг.`,
-  (r) => `«${r.month} сарын ${r.day}» солонгосоор «${r.표기}» буюу «${r.한글읽기}» (${r.몽골발음}) гэж хэлдэг ✍️`,
+  (r) => `Гоё өдөр байна шүү 🌸 «${r.표기}» гэдгийг «${r.한글읽기}» (${r.몽골발음}) гэж дууддаг.`,
+  (r) => `${r.month} сарын ${r.day} нь солонгосоор «${r.표기}» бөгөөд «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг ✍️`,
   (r) => `«${r.표기}» буюу «${r.한글읽기}» (${r.몽골발음}) 💛 Чангаар нэг давтаад хэлж үзээрэй.`,
   (r) => `Энэ огноог солонгосоор «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж уншдаг юм шүү ✨`,
   (r) => `«${r.표기}» → «${r.한글읽기}» (${r.몽골발음}) 🌼 Солонгос найздаа огноо хэлэхдээ ингэж хэлээрэй.`,
-  (r) => `Хангылаар «${r.표기}» гэж бичдэг, уншихдаа «${r.한글읽기}» (${r.몽골발음}) гэнэ 😊`,
+  (r) => `«${r.표기}» нь «${r.한글읽기}» (${r.몽골발음}) гэж уншигддаг шүү 😊`,
   (r) => `${r.month} сарын ${r.day} юм байна! Солонгосоор «${r.표기}», дуудлага нь «${r.한글읽기}» (${r.몽골발음}) 🌿`,
   (r) => `«${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж дуудна ✍️ Хадгалаад нэг дагаж уншаарай.`,
   (r) => `Солонгос хэлээр «${r.표기}» гэж бичээд «${r.한글읽기}» (${r.몽골발음}) гэж дууддаг шүү 🌸`,
 ]);
-// 각 템플릿의 고정 본문 지문(동적 자리 기준으로 나눈 정규화 조각 배열) — 몽골이름지문목록과 같은 꼴
-const 동적자리_RE = /@@(?:M|D|표기|한글|발음)@@/u;
-const 몽골날짜지문목록 = Object.freeze(몽골날짜문구.map((fn) => {
-  const sample = fn({ month: '@@M@@', day: '@@D@@', 표기: '@@표기@@', 한글읽기: '@@한글@@', 몽골발음: '@@발음@@' });
-  return Object.freeze(sample.split(동적자리_RE).map((part) => 검증.normalize(part)).filter(Boolean));
-}));
+const 생일한국이름문구 = Object.freeze([
+  (r) => `Хүснэгтээр харвал чиний солонгос нэр «${r.ko}»${r.발음} гэж гарч байна 🌸`,
+  (r) => `Энэ хүснэгтээр чиний солонгос нэр «${r.ko}»${r.발음} юм байна ✨`,
+  (r) => `Төрсөн өдрөөрөө харвал «${r.ko}»${r.발음} гэдэг солонгос нэртэй боллоо 😊`,
+  (r) => `Чиний солонгос нэр «${r.ko}»${r.발음} гарлаа шүү 💛`,
+  (r) => `Хөөх, хүснэгтийн дагуу «${r.ko}»${r.발음} гэдэг гоё солонгос нэр таарлаа 🌿`,
+  (r) => `Солонгос нэр чинь «${r.ko}»${r.발음} гэж таарч байна шүү 🙌`,
+]);
+// 날짜와 이름, 발음 자리를 빼고 고정 본문만 지문으로 쓴다.
+function 지문목록(문구, 자리) {
+  return Object.freeze(문구.map((fn) => Object.freeze(fn(자리).split('@@').map((part) => 검증.normalize(part)).filter(Boolean))));
+}
+const 몽골날짜지문목록 = 지문목록(몽골날짜문구, { month: '@@', day: '@@', 표기: '@@', 한글읽기: '@@', 몽골발음: '@@' });
+const 생일한국이름지문목록 = 지문목록(생일한국이름문구, { ko: '@@', 발음: '@@' });
 const 지문일치 = (normReply, parts) => {
   if (!parts?.length) return false;
   let pos = 0;
@@ -159,50 +167,52 @@ const 지문일치 = (normReply, parts) => {
   return true;
 };
 
-/**
- * lab-mn 생일 · 날짜만 적은 댓글을 12종 문구 중 품질 검사를 통과한 하나로 결정적으로 바꾼다.
- * 1패스는 최근 답글(recentRepliesWindow, 기본 20건)과 지문이 겹치지 않는 템플릿만, 2패스는 지문 제한을 푼다.
- * 날짜 댓글이 아니거나 모든 후보가 떨어지면 null.
- */
+// 최근 지문을 먼저 피하고, 새 문구가 모두 탈락하면 지문 제한만 푼다.
+function* 문구후보(문구, 지문들, keyHash, recentReplies, config) {
+  const seed = Number.parseInt(String(keyHash || '0').slice(0, 8), 16);
+  const start = Number.isFinite(seed) ? Math.abs(seed) % 문구.length : 0;
+  const 창 = Number(config?.recentRepliesWindow);
+  const recentWindow = Number.isFinite(창) && 창 > 0 ? 창 : 20;
+  const 최근정규 = (recentReplies || []).slice(0, recentWindow).map((t) => 검증.normalize(t));
+  for (const pass of ['fresh', 'fallback']) {
+    for (let i = 0; i < 문구.length; i += 1) {
+      const idx = (start + i) % 문구.length;
+      if (pass === 'fresh' && 최근정규.some((r) => 지문일치(r, 지문들[idx]))) continue;
+      yield 문구[idx];
+    }
+  }
+}
+
+/** lab-mn 날짜 댓글을 품질 검사를 통과한 12종 문구 중 하나로 바꾼다. */
 function 몽골날짜답글만들기({ persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 날짜게시물 = false } = {}) {
   if (persona?.id !== 'lab-mn' || 검증.languageKey(persona?.language) !== 'mn') return null;
   const parsed = 단독날짜댓글파싱(row?.text, { 날짜게시물: 날짜게시물 === true });
   if (!parsed) return null;
   const info = 한국어날짜읽기(parsed.month, parsed.day);
   if (!info) return null;
-  const seed = Number.parseInt(String(keyHash || '0').slice(0, 8), 16);
-  const start = Number.isFinite(seed) ? Math.abs(seed) % 몽골날짜문구.length : 0;
-  const 창 = Number(config?.recentRepliesWindow);
-  const recentWindow = Number.isFinite(창) && 창 > 0 ? 창 : 20;
-  const 최근정규 = (recentReplies || []).slice(0, recentWindow).map((t) => 검증.normalize(t));
   let chosen = null;
-  for (const pass of ['fresh', 'fallback']) {
-    for (let i = 0; i < 몽골날짜문구.length; i += 1) {
-      const idx = (start + i) % 몽골날짜문구.length;
-      if (pass === 'fresh' && 최근정규.some((r) => 지문일치(r, 몽골날짜지문목록[idx]))) continue;
-      const text = 몽골날짜문구[idx](info);
-      const q = 검증.checkReplyQuality(text, {
-        persona,
-        comment: { text: row?.text || '', author: row?.author || '' },
-        replyLanguage: 'mn',
-        recentReplies,
-        dmKeywords,
-        config,
-      });
-      // 생성한 달력 표기가 내는 date_promise 말고는 어떤 품질 탈락도 받지 않는다
-      if (q.issues.some((x) => x !== 'date_promise')) continue;
-      // 생성된 한국어 달력 표기(「6월 6일」)는 정확히 한 번, 몽골어 표기(「6 сарын 6」)는 0~1번만 허용하고,
-      // 둘을 뺀 나머지에는 다른 날짜 표현 · 상대 날짜 · 가격 · 할인이 하나도 없어야 한다(GA3)
-      if (text.split(info.표기).length !== 2) continue;
-      const 몽골표기 = `${info.month} сарын ${info.day}`;
-      if (text.split(몽골표기).length > 2) continue;
-      const 나머지 = text.replace(info.표기, '').replace(몽골표기, '');
-      if (/\d{1,2}\s*(?:월\s*\d{1,2}\s*일|сар(?:ын|ийн)?\s*\d{1,2})/i.test(나머지)) continue;
-      if (검증.unverifiedPromise(나머지, persona?.verifiedFacts || [], { language: 'mn', currencyLanguage: persona?.language }) !== null) continue;
-      chosen = text;
-      break;
-    }
-    if (chosen) break;
+  for (const fn of 문구후보(몽골날짜문구, 몽골날짜지문목록, keyHash, recentReplies, config)) {
+    const text = fn(info);
+    const q = 검증.checkReplyQuality(text, {
+      persona,
+      comment: { text: row?.text || '', author: row?.author || '' },
+      replyLanguage: 'mn',
+      recentReplies,
+      dmKeywords,
+      config,
+    });
+    // 생성한 달력 표기가 내는 date_promise 말고는 어떤 품질 탈락도 받지 않는다
+    if (q.issues.some((x) => x !== 'date_promise')) continue;
+    // 생성된 한국어 달력 표기(「6월 6일」)는 정확히 한 번, 몽골어 표기(「6 сарын 6」)는 0~1번만 허용하고,
+    // 둘을 뺀 나머지에는 다른 날짜 표현 · 상대 날짜 · 가격 · 할인이 하나도 없어야 한다(GA3)
+    if (text.split(info.표기).length !== 2) continue;
+    const 몽골표기 = `${info.month} сарын ${info.day}`;
+    if (text.split(몽골표기).length > 2) continue;
+    const 나머지 = text.replace(info.표기, '').replace(몽골표기, '');
+    if (/\d{1,2}\s*(?:월\s*\d{1,2}\s*일|сар(?:ын|ийн)?\s*\d{1,2})/i.test(나머지)) continue;
+    if (검증.unverifiedPromise(나머지, persona?.verifiedFacts || [], { language: 'mn', currencyLanguage: persona?.language }) !== null) continue;
+    chosen = text;
+    break;
   }
   if (!chosen) return null;
   return {
@@ -230,7 +240,7 @@ function 생일표이름(table, { month, day }) {
   return 유효칸(성) && 유효칸(이름) ? { 성, 이름 } : null;
 }
 
-function 생일한국이름답글만들기({ persona, row, table = row?.post?.birthdayKoreanNameTable, 표들 = [], recentReplies = [], dmKeywords = [], config = {} } = {}) {
+function 생일한국이름답글만들기({ persona, row, table = row?.post?.birthdayKoreanNameTable, 표들 = [], recentReplies = [], dmKeywords = [], config = {}, keyHash = '' } = {}) {
   if (persona?.id !== 'lab-mn' || 검증.languageKey(persona.language) !== 'mn') return null;
   const parsed = 단독날짜댓글파싱(row?.text, { 날짜게시물: true });
   if (!parsed) return null;
@@ -244,11 +254,17 @@ function 생일한국이름답글만들기({ persona, row, table = row?.post?.bi
   const { 성, 이름 } = 결과;
   const ko = 성.ko + 이름.ko;
   const 발음 = 성.mn && 이름.mn ? ' (' + 성.mn + ' ' + 이름.mn + ')' : '';
-  const replyText = `Хүснэгтээр бол чиний солонгос нэр «${ko}»${발음} байна 🌸`;
-  const q = 검증.checkReplyQuality(replyText, {
-    persona, comment: { text: row.text, author: row.author || '' }, replyLanguage: 'mn', recentReplies, dmKeywords, config,
-  });
-  if (!q.ok) return null;
+  let replyText = null;
+  for (const fn of 문구후보(생일한국이름문구, 생일한국이름지문목록, keyHash, recentReplies, config)) {
+    const text = fn({ ko, 발음 });
+    const q = 검증.checkReplyQuality(text, {
+      persona, comment: { text: row.text, author: row.author || '' }, replyLanguage: 'mn', recentReplies, dmKeywords, config,
+    });
+    if (!q.ok) continue;
+    replyText = text;
+    break;
+  }
+  if (!replyText) return null;
   return {
     action: 'reply', reason: 'korean_birthday_name_auto', source: 'korean_birthday_name_auto',
     model: 'deterministic:korean_birthday_name_auto', replyText, replyLanguage: 'mn', detectedLanguage: parsed.lang,
@@ -259,5 +275,6 @@ function 생일한국이름답글만들기({ persona, row, table = row?.post?.bi
 module.exports = {
   달최대일, 유효월일, 앞뒤안전이모지걷기, 단독날짜댓글파싱, 날짜게시물거절메타인가,
   월한글, 월몽골발음, 일한글, 일몽골발음, 한국어날짜읽기,
-  몽골날짜문구, 몽골날짜지문목록, 몽골날짜답글만들기, 생일한국이름답글만들기,
+  몽골날짜문구, 몽골날짜지문목록, 몽골날짜답글만들기,
+  생일한국이름문구, 생일한국이름지문목록, 생일한국이름답글만들기,
 };

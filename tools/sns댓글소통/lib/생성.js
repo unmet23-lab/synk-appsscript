@@ -14,16 +14,19 @@ const { maskPii, detectHardEscalation, validateReplyOutput, hasNonHangulLetters,
 
 function 몽골이름힌트찾기(text, isNamePost = false) {
   const viewerWroteHangul = /[가-힣]/.test(text);
-  if (viewerWroteHangul || 한국이름인가(text)) return { viewerWroteHangul };
+  if (viewerWroteHangul) return /[\p{Script=Latin}\p{Script=Cyrillic}]/u.test(text) ? { viewerWroteHangul } : null;
+  if (한국이름인가(text)) return { viewerWroteHangul };
   const 표기 = (r) => ({ original: r.원래이름, name: r.이름, hangul: r.한글, candidates: r.후보 });
-  const 결과 = 변환하기(text, { 이름게시물: isNamePost === true });
-  if (결과.허용) return 표기(결과);
   const 토큰들 = 정규화(text).split(' ');
+  const 라틴표기 = /lkh|lh|lx|dari/iu;
+  const 단독라틴 = 토큰들.length === 1 && 라틴표기.test(text);
+  const 결과 = 변환하기(text, { 이름게시물: isNamePost === true || 단독라틴 });
+  if (결과.허용) return 표기(결과);
   if (토큰들.length < 2) return null;
   const hints = [];
   for (const tok of new Set(토큰들)) {
     const r = 변환하기(tok, { 이름게시물: true });
-    if (r.허용 && (r.출처 === '사전' || /лх|lkh|дарь/iu.test(tok))) hints.push(표기(r));
+    if (r.허용 && (r.출처 === '사전' || /лх|дарь/iu.test(r.이름) || 라틴표기.test(tok))) hints.push(표기(r));
     if (hints.length === 2) break;
   }
   return hints.length ? { hints } : null;

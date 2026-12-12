@@ -1558,10 +1558,16 @@ test('병합 회귀 — 거절 · 마감 캡션 영상은 5개국 이름 답글�
 
 test('틱톡 한국 이름 찾기 영상은 몽골 이름 자동 변환을 끄고 콘텐츠 요청을 한국어로 표시한다', () => {
   const persona = doc.personas.find((p) => p.id === 'lab-mn');
-  for (const extra of [{ post: { koreanNamePost: true } }, { post: { title: '한국 이름 찾기' } },
+  for (const extra of [{ post: { koreanNamePost: true } }, { koreanNamePost: true }, { post: { title: '한국 이름 찾기' } },
     { post: { text: 'Төрсөн өдрөөрөө солонгос нэрээ олоорой', nameRequestPost: true } },
     { videoDesc: '생일로 한국 이름' }, { postCaption: 'Солонгос нэрээ шалгаарай' }]) {
     assert.equal(소통.이름틱톡답글({ persona, row: { text: 'Анужин', ...extra }, config: doc.defaults }), null);
+  }
+  const post = { title: '한국 이름 찾기', nameRequestPost: true };
+  for (const extra of [{ post: { ...post, koreanNamePost: false } }, { post, koreanNamePost: false }]) {
+    const r = 소통.이름틱톡답글({ persona, row: { text: 'Анужин', ...extra }, config: doc.defaults });
+    assert.equal(r?.source, 'mongolian_name_auto');
+    assert.match(r.replyText, /아누진/);
   }
   const 카드 = 소통.카드글({ persona, profile: { handle: 'sample' }, row: { text: 'Бичлэг' }, decision: { category: 'content_request' } });
   assert.match(카드, /콘텐츠 제작 요청/);
