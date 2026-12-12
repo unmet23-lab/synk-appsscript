@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 13 · 타이머 · 경로)를 만든다. PC에서만 쓴다.
+// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 16 · 타이머 · 경로)를 만든다. PC에서만 쓴다.
 // paused: true인 단위(12-06 앱 · 서버 중복 정리)는 .service만 남기고 .timer · .path를 만들지 않는다 — 서버준비.sh의 remove_stale_units가
 // 서버에 남은 그 타이머를 끄고 지운다. 손으로 돌릴 때만 `실행.mjs <id> --강제`로 돈다(lib/작업.mjs 실행()).
 // 파일은 늘 LF로 쓴다(설치.mjs가 tools/자동화서버/ 안의 CRLF를 막는다).
@@ -31,7 +31,19 @@ export const 쓰기자리 = {
   'nightly-qa': ['repo', 'exports/qa'],
   // SNS 댓글 자동 소통은 state/sns-comment-auto(state/는 늘 열려 있다), 리포(c.sync()), 익명 이름 후보 내보내기(exports/name-queue)를 쓴다(GC12)
   'sns-comment-auto': ['repo', 'exports/name-queue'],
+  // 무비용 Node 단위 3종(트랙 5, 12-12). 자율 엔진 · 기술 흡수는 c.sync()가 공용 리포를 맞추므로 repo를 연다. 고객 원문 자리는 없다.
+  'origin-autonomy': ['repo', 'data/autonomy', 'exports/autonomy'],
+  'frontier-radar': ['repo', 'data/frontier', 'exports/frontier'],
+  // 드레인은 자격을 들고 앱 묶음 도구만 돌린다 — 공용 리포를 맞추지도 쓰지도 않는다(GA2)
+  'ledger-drain': ['data/ledger-spool'],
   health: [],
+};
+
+// 무비용 단위 셋(트랙 5)이 서로 막는 data 칸(GA1)
+export const 서로막기 = {
+  'origin-autonomy': ['frontier', 'ledger-spool'],
+  'frontier-radar': ['autonomy', 'ledger-spool'],
+  'ledger-drain': ['autonomy', 'frontier'],
 };
 
 const 비밀환경 = 'OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN SYNK_ALLOW_PAID_API';
@@ -95,6 +107,8 @@ export function 서비스글(u) {
     'InaccessiblePaths=-/etc/synk-auto/secrets',
     // GA2: Claude가 도는 사용자는 메일 요약과 메일 상태를 운영체제 수준에서 볼 수 없다.
     ...(u.user === AGENT ? [`InaccessiblePaths=${R}/exports/mail-sweep ${R}/state/mail`] : []),
+    // GA1: 무비용 단위 셋은 서로의 data 칸을 읽지 못한다
+    ...(서로막기[u.id] ? [`InaccessiblePaths=${서로막기[u.id].map((x) => `-${R}/data/${x}`).join(' ')}`] : []),
     '',
   ].join('\n');
 }

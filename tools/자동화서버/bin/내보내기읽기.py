@@ -12,7 +12,7 @@ import stat
 import sys
 
 ROOT = os.environ.get('SYNK_AUTO_EXPORTS_DIR') or '/srv/synk-auto/exports'
-DIRS = {'patches': 2, 'design': 2, 'mail-sweep': 1, 'rsi': 1, 'qa': 1, 'name-queue': 1}
+DIRS = {'patches': 2, 'design': 2, 'mail-sweep': 1, 'rsi': 1, 'qa': 1, 'name-queue': 1, 'autonomy': 1, 'frontier': 1}
 DIRFLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
 FLAGS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
 DIR_FD = os.open in os.supports_dir_fd and os.listdir in os.supports_fd
@@ -44,8 +44,8 @@ def name_queue_name(n):
     return n == 'requests.json'
 
 
-# 이름까지 엄격히 정한 칸.
-NAMES = {'qa': qa_name, 'name-queue': name_queue_name}
+# 이름까지 엄격히 정한 칸. ORIGIN v3 판정(autonomy)과 기술 흡수 관문(frontier)도 QA처럼 latest.json과 <YYYY-MM-DD>.json만 내보낸다.
+NAMES = {'qa': qa_name, 'name-queue': name_queue_name, 'autonomy': qa_name, 'frontier': qa_name}
 
 
 def name_ok(parts):

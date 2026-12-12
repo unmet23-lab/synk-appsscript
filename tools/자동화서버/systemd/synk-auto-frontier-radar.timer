@@ -1,0 +1,12 @@
+# 최신 기술 흡수 관문(0-Hour Radar · 6축 판정): KST 매일 06:15
+[Unit]
+Description=SYNK auto frontier-radar timer
+
+[Timer]
+OnCalendar=*-*-* 06:15:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-frontier-radar.service
+
+[Install]
+WantedBy=timers.target

@@ -1,4 +1,4 @@
-// 자동화 서버의 12개 작업(bin/실행.mjs가 부른다). 작업마다 { status, code, detail, error }를 돌려준다.
+// 자동화 서버의 15개 작업(bin/실행.mjs가 부른다. nightly-qa는 실행.mjs가 바로 잇는다). 작업마다 { status, code, detail, error }를 돌려준다.
 // 돈이 드는 일(Claude)은 「할 일이 있나 → 이미 했나 → 대기 패치가 있나」를 AI 없이 먼저 본다.
 // 시험은 맥락(c)의 run · runSync · sync · send · claude · 만들기 등을 바꿔 끼운다.
 import fs from 'node:fs';
@@ -43,6 +43,8 @@ export function 맥락(deps = {}) {
     메일: deps.메일 || 메일훑기,
     sys: deps.sys || 기계상태,
     heavyWaitMs: deps.heavyWaitMs,
+    // 원장 드레인은 앱 묶음의 도구만 쓴다(시험만 바꿔 끼운다, GA2)
+    drainTool: deps.drainTool === undefined ? 원장드레인도구 : deps.drainTool,
     childEnv: (더할 = {}) => { const e = 자식환경({ LANG: 'C.UTF-8', TZ: 'Asia/Seoul', ...더할 }, env); delete e.CREDENTIALS_DIRECTORY; return e; },
     py: env.SYNK_TIP_PYTHON || '/opt/synk-auto/venv/bin/python',
   };
@@ -1020,6 +1022,494 @@ async function snsCommentAuto(c) {
   });
 }
 
+// ---------- 무비용 Node 단위 3종(트랙 5, 12-12) ----------
+// 셋 모두 AI · 유료 API 없이 리포의 결정론 도구만 자식 프로세스로 부른다(설치.mjs는 tools/자동화서버 · tools/lib 밖 정적 import를 막는다).
+// 고객 원문은 읽지 않는다: 자율 엔진은 집계 입력(data/autonomy/input.json)만, 기술 흡수 관문은 후보 JSON만, 드레인은 스풀 세그먼트만 본다.
+
+const 꺼짐값 = (v) => String(v || '').trim().toLowerCase() === 'off';
+
+// 원장 드레인 도구는 root만 고치는 앱 묶음의 것만 쓴다. 공용 리포(synk-auto가 쓸 수 있는 자리)의 스크립트는 드레인 자격과 함께 실행하지 않는다(GA2).
+export const 원장드레인도구 = path.resolve(HERE, '../../원장드레인.mjs');
+
+class 링크오류 extends Error { constructor(where) { super(`심볼릭 링크를 따라가지 않는다: ${where}`); this.code = 'SYMLINK_REJECTED'; } }
+
+/**
+ * 뿌리(뿌리 자체는 systemd가 만든 자리) 아래 dir까지 이어지는 폴더들이 심볼릭 링크가 아닌지 본다(GA1).
+ * → 'ok' | 'missing'. 링크이거나 폴더가 아니면 링크오류를 던진다. 다른 I/O 오류는 그대로 던진다.
+ */
+function 링크없는폴더(뿌리, dir) {
+  const rel = path.relative(뿌리, dir);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new 링크오류(dir);
+  let cur = 뿌리;
+  for (const part of ['', ...rel.split(path.sep).filter(Boolean)]) {
+    cur = part ? path.join(cur, part) : cur;
+    let st;
+    try { st = fs.lstatSync(cur); } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return 'missing'; throw e; }
+    if (st.isSymbolicLink() || !st.isDirectory()) throw new 링크오류(path.relative(뿌리, cur) || '.');
+  }
+  return 'ok';
+}
+
+/** 링크 아닌 폴더를 만든다(이미 있으면 링크가 아닌지 다시 본다). */
+function 링크없이만들기(뿌리, dir, mode = 0o750) {
+  fs.mkdirSync(dir, { recursive: true, mode });
+  링크없는폴더(뿌리, dir);
+  return dir;
+}
+
+/** 값을 PrivateTmp에 먼저 쓰고 dest로 원자 복사한다. */
+function 원자내보내기(dest, 값, 칸) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `synk-auto-${칸}-`));
+  try {
+    const tmp = path.join(dir, 'out.json');
+    fs.writeFileSync(tmp, JSON.stringify(값, null, 1) + '\n', { mode: 0o600 });
+    원자복사(tmp, dest, 0o640);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** exports/<칸> 폴더를 링크 아닌 폴더로 만든다 → 폴더 경로 */
+function 내보낼방(c, 칸) {
+  const dest = path.join(c.p.exports, 칸);
+  fs.mkdirSync(dest, { recursive: true, mode: 0o750 });
+  링크없는폴더(c.p.exports, dest);
+  return dest;
+}
+
+/**
+ * exports/<칸>/<날>.json을 링크를 따르지 않고 읽는다. 없으면 null.
+ * 있는데 링크 · 폴더이거나 못 풀면 지우지 않고 <날>.json.broken-<시각>-<랜덤>으로 비켜 두고 null(앞 회차 원문을 덮어 잃지 않는다).
+ */
+function 날판정읽기(c, 칸, 날) {
+  const dir = path.join(c.p.exports, 칸);
+  if (링크없는폴더(c.p.exports, dir) !== 'ok') return null;
+  const file = path.join(dir, `${날}.json`);
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) { if (e?.code === 'ENOENT') return null; throw e; }
+  if (st.isFile()) {
+    try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object' && !Array.isArray(j)) return j; } catch { /* 아래에서 비켜 둔다 */ }
+  }
+  fs.renameSync(file, path.join(dir, `${날}.json.broken-${시각꼴(c.now())}-${crypto.randomBytes(4).toString('hex')}`));
+  return null;
+}
+
+/** 보통 파일만(심볼릭 링크 · 폴더 제외) 이름순으로 고른다. 폴더가 없으면 빈 목록, 폴더 자체가 링크면 빈 목록이다(GA1). */
+function 보통파일들(dir, 맞나) {
+  try { const st = fs.lstatSync(dir); if (st.isSymbolicLink() || !st.isDirectory()) return []; } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return []; throw e; }
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (e) { if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return []; throw e; }
+  return names.filter((n) => 맞나(n) && !n.startsWith('.')).sort().filter((n) => { try { return fs.lstatSync(path.join(dir, n)).isFile(); } catch { return false; } });
+}
+
+const 시각꼴 = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+/** UTF-8 바이트 기준으로 글자를 깨지 않고 max 바이트 이하로 자른다. */
+export function 바이트자르기(s, max) {
+  const t = String(s);
+  if (Buffer.byteLength(t, 'utf8') <= max) return t;
+  let out = '', n = 0;
+  for (const ch of t) { const l = Buffer.byteLength(ch, 'utf8'); if (n + l > max) break; out += ch; n += l; }
+  return out;
+}
+export const 보관줄기최대 = 160;
+/**
+ * 겹치지 않는 보관 · 선점 이름 <base>-<시각>-<랜덤 8hex>.json(r3 GA4 — 순번 한도가 없다).
+ * r4 GA6: base를 UTF-8 160바이트 이하로 잘라 뒤 31바이트를 붙여도 191바이트 이하(255바이트 ENAMETOOLONG 원천 차단)다.
+ */
+export const 보관이름 = (base, ms) => `${바이트자르기(base, 보관줄기최대) || 'candidate'}-${시각꼴(ms)}-${crypto.randomBytes(4).toString('hex')}.json`;
+/** 보관 · 선점 이름에서 원래 후보 이름을 되찾는다(<줄기>-<시각>-<8hex>.json → <줄기>.json). */
+const 원래이름 = (n) => String(n).replace(/-\d{8}T\d{6}Z-[0-9a-f]{8}\.json$/i, '.json');
+const 줄기 = (이름) => String(이름).replace(/\.json$/i, '');
+const 안전이름 = (이름) => 줄기(이름).replace(/[^\p{L}\p{N}._-]/gu, '_').slice(0, 120) || 'candidate';
+
+/** 덮어쓰지 않고 옮긴다: 하드 링크를 만들고 원본을 지운다(dest 자리에 이미 파일이 있으면 EEXIST로 실패한다). */
+function 덮지않고옮기기(src, dest) {
+  fs.linkSync(src, dest);
+  fs.unlinkSync(src);
+}
+
+/** 파일 하나를 같은 파일 시스템의 보관 폴더로 덮어쓰지 않고 옮긴다 → 옮긴 이름(<base>-<시각>-<랜덤>.json). 랜덤이 겹치면 새로 뽑는다(r3 GA4). */
+export function 보관하기(src, destDir, base, ms) {
+  for (;;) {
+    const n = 보관이름(base, ms);
+    try { 덮지않고옮기기(src, path.join(destDir, n)); return n; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
+  }
+}
+
+/** 미리 정한 이름으로 옮기되, 그 자리가 이미 차 있으면 새 보관 이름으로 옮긴다 → 실제 이름 */
+function 정한자리로(src, destDir, n, base, ms) {
+  try { 덮지않고옮기기(src, path.join(destDir, n)); return n; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
+  return 보관하기(src, destDir, base, ms);
+}
+
+/** 선점 뒤 링크로 바뀐 파일(링크 자체)을 failed/로 비켜 둔다. 링크 너머는 읽지도 옮기지도 않는다. */
+function 링크비켜두기(c, 칸, claimed, base) {
+  const 실패방 = 링크없이만들기(c.p.data, path.join(칸, 'failed'));
+  fs.renameSync(claimed, path.join(실패방, `${보관이름(base, c.now())}.symlink`));
+}
+
+// ---------- origin-autonomy ----------
+
+/** 돌리기 판정에 엔진이 늘 내는 핵심 키(mode 문자열 · decisions 배열)가 있나(r3 GA6). 상태 판정은 { mode, day, caps }다. */
+const 자율판정맞나 = (j) => !!j && typeof j === 'object' && !Array.isArray(j) && typeof j.mode === 'string' && j.mode.trim() !== '' && Array.isArray(j.decisions);
+
+/** r4 GA5 · GA11: mode가 없는 구형 회차는 command로 추론한다(돌리기 → run, 그 밖 → status). */
+const 자율모드 = (x) => (typeof x?.mode === 'string' && x.mode ? x.mode : x?.command === '돌리기' ? 'run' : 'status');
+/** 같은 runId 회차는 덧붙이지 않고 그 자리를 갱신한다(r4 GA3 · GA8). runId가 없는 구형 회차는 그대로 둔다. */
+function 회차넣기(runs, entry) {
+  const i = runs.findIndex((x) => x && x.runId && x.runId === entry.runId);
+  if (i < 0) return [...runs, entry];
+  const out = [...runs];
+  out[i] = entry;
+  return out;
+}
+
+/** 앞 날짜 파일을 회차 목록으로 올린다: 신형 { runs } 그대로, 구형 단일 { ranAt, command, mode, result, lastStatusCheck? }는 회차 1~2개로(r3 GA5 · GA11). */
+function 자율회차들(앞) {
+  if (!앞) return [];
+  if (Array.isArray(앞.runs)) return 앞.runs.filter((x) => x && typeof x === 'object').map((x) => (typeof x.mode === 'string' && x.mode ? x : { ...x, mode: 자율모드(x) }));
+  const out = [];
+  if (앞.result !== undefined || 앞.mode || 앞.command) out.push({ ranAt: 앞.ranAt ?? null, command: 앞.command ?? null, mode: 자율모드(앞), result: 앞.result ?? null, archived: 앞.archived ?? null });
+  if (앞.lastStatusCheck && typeof 앞.lastStatusCheck === 'object') out.push({ ranAt: 앞.lastStatusCheck.checkedAt ?? null, command: '상태', mode: 'status', result: 앞.lastStatusCheck.statusPayload ?? null, archived: null });
+  return out;
+}
+
+/** 엔진이 실패한 선점 입력: input.json 자리가 비어 있으면 그 자리로 되돌리고(덮지 않는다), 새 입력이 이미 있으면 failed/로 격리한다. */
+function 자율입력되돌리기(c, 방, claimed, inputPath) {
+  try { 덮지않고옮기기(claimed, inputPath); return 'input.json'; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
+  return 자율입력격리(c, 방, claimed);
+}
+function 자율입력격리(c, 방, claimed) {
+  return `failed/${보관하기(claimed, 링크없이만들기(c.p.data, path.join(방, 'failed')), 'input', c.now())}`;
+}
+
+async function originAutonomy(c) {
+  if (꺼짐값(c.env.SYNK_ORIGIN_AUTONOMY_V3)) return { status: 'ok', code: 'MANUAL_PAUSED', detail: { pausedByEnv: true, mode: 'manual_paused' } };
+  const 방 = path.join(c.p.data, 'autonomy');
+  const inputPath = path.join(방, 'input.json');
+  let 입력있음 = false;
+  try {
+    if (링크없는폴더(c.p.data, 방) === 'ok') {
+      let st = null;
+      try { st = fs.lstatSync(inputPath); } catch (e) {
+        // GA12: 없음(ENOENT)만 「입력 없음」이다. 권한 · 디스크 오류는 숨기지 않는다
+        if (e?.code !== 'ENOENT') return { status: 'failed', code: 'INPUT_STAT_ERROR', error: 가리기(e?.code || e?.message || 'ERROR', 80), detail: { input: 'input.json' } };
+      }
+      if (st?.isSymbolicLink()) throw new 링크오류('autonomy/input.json');
+      입력있음 = !!st?.isFile();
+    }
+  } catch (e) { if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message }; throw e; }
+  const sync = c.sync();
+  // GA9: 엔진 도구가 리포에 아직 없으면 실패 대신 조용히 건너뛴다
+  if (!fs.existsSync(도구(c.p.repo, 'tools/오리진자율엔진.mjs'))) return { status: 'skipped', code: 'NO_ORIGIN_SCRIPT', detail: { repo: sync.head || null } };
+  // r3 GA2 · GA9: 엔진을 부르기 전에 input.json을 processing/<고유 이름>으로 원자 선점한다. 실행 중 생산자가 새 input.json을 써도 그것은 남고, 선점한 것만 판정한다
+  let claimed = null;
+  if (입력있음) {
+    try {
+      링크없는폴더(c.p.data, 방);
+      const st = fs.lstatSync(inputPath);
+      if (st.isSymbolicLink() || !st.isFile()) throw new 링크오류('autonomy/input.json');
+      const 처리방 = 링크없이만들기(c.p.data, path.join(방, 'processing'));
+      const dest = path.join(처리방, 보관이름('input', c.now()));
+      fs.renameSync(inputPath, dest);
+      const st2 = fs.lstatSync(dest);
+      if (st2.isSymbolicLink() || !st2.isFile()) { 링크비켜두기(c, 방, dest, 'input'); throw new 링크오류('autonomy/input.json'); }
+      claimed = dest;
+    } catch (e) {
+      if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message };
+      if (e?.code !== 'ENOENT') throw e; // 그새 다른 회차가 가져갔으면 상태만 본다
+    }
+  }
+  // r4 GA4: 단위 잠금 안에서 시작했는데 processing/에 보통 .json이 남아 있으면 앞 회차가 선점 직후 비정상 종료한 입력이다.
+  // input.json이 없을 때 가장 오래된 잔여 입력을 이어서 돌린다(링크는 따라가지 않는다)
+  let 이어받음 = false;
+  if (!claimed) {
+    try {
+      if (링크없는폴더(c.p.data, 방) === 'ok') {
+        const 처리방 = path.join(방, 'processing');
+        if (링크없는폴더(c.p.data, 처리방) === 'ok') {
+          const 남은 = 보통파일들(처리방, (n) => n.endsWith('.json'));
+          if (남은.length) { claimed = path.join(처리방, 남은[0]); 이어받음 = true; }
+        }
+      }
+    } catch (e) { if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message }; throw e; }
+  }
+  const mode = claimed ? 'run' : 'status';
+  const args = claimed ? ['돌리기', '--입력', claimed, '--json'] : ['상태', '--json'];
+  // 원장은 공용 리포(.git) 대신 이 단위의 data 칸에 둔다(리포 맞추기와 섞이지 않게)
+  const env = {
+    SYNK_ORIGIN_AUTONOMY_LEDGER: path.join(방, '자율엔진_원장.json'),
+    ...(c.env.SYNK_AGENT_LOOP_V1 ? { SYNK_AGENT_LOOP_V1: c.env.SYNK_AGENT_LOOP_V1 } : {}),
+    ...(c.env.SYNK_ORIGIN_AUTONOMY_V3 ? { SYNK_ORIGIN_AUTONOMY_V3: c.env.SYNK_ORIGIN_AUTONOMY_V3 } : {}),
+  };
+  const r = await 노드(c, c.p.repo, 'tools/오리진자율엔진.mjs', args, { env, timeoutMs: 시한(c, 8, 1) });
+  const extra = { command: args[0], mode, repo: sync.head || null, syncWarning: sync.warning || null, ...(이어받음 ? { recoveredFromProcessing: true } : {}) };
+  if (r.code !== 0) {
+    const 결과 = 결과로(r, extra);
+    if (claimed) 결과.detail.input = 자율입력되돌리기(c, 방, claimed, inputPath);
+    return 결과;
+  }
+  const j = JSON풀기(r.out);
+  if (!j || typeof j !== 'object' || Array.isArray(j)) {
+    return { status: 'failed', code: 'BAD_OUTPUT', error: 가린끝(r.out, 200) || '판정 JSON이 없다', detail: { ...extra, ...(claimed ? { input: 자율입력격리(c, 방, claimed) } : {}) } };
+  }
+  // r3 GA6: 돌리기가 끝 코드 0으로 {} 같은 빈 판정을 내면 성공으로 치지 않고, 선점 입력은 processed/가 아니라 failed/로 격리한다(엔진이 이미 반영했을 수 있어 자동 재시도하지 않는다)
+  if (mode === 'run' && !자율판정맞나(j)) {
+    return { status: 'failed', code: 'INVALID_ORIGIN_OUTPUT', error: '돌리기 판정에 mode · decisions가 없다', detail: { ...extra, input: 자율입력격리(c, 방, claimed) } };
+  }
+  const ranAt = new Date(c.now()).toISOString();
+  const 날 = 서울날(c.now());
+  // 선점 이름은 이미 고유하니 processed/에도 같은 이름으로 옮긴다(내보내기에 미리 적는다)
+  const archived = claimed ? path.basename(claimed) : null;
+  // r3 GA5 · GA11: <날>.json은 그날 모든 회차(06시 돌리기 · 18시 돌리기 · 상태 조회)를 runs에 쌓고, latest.json은 가장 최신 회차만 가리킨다
+  // r4 GA3 · GA8: 돌리기 회차의 runId는 선점 이름으로 정한다 — 앞 회차가 <날>.json을 쓴 뒤 processed/로 옮기기 전에 멈춰 잔여 입력을 다시 돌려도 같은 회차를 갱신할 뿐 두 번 쌓지 않는다
+  const runId = archived ? `run:${archived}` : `status:${시각꼴(c.now())}-${crypto.randomBytes(4).toString('hex')}`;
+  const entry = { runId, ranAt, command: args[0], mode, result: j, archived, ...(이어받음 ? { recoveredFromProcessing: true } : {}) };
+  const dest = 내보낼방(c, 'autonomy');
+  const runs = 회차넣기(자율회차들(날판정읽기(c, 'autonomy', 날)), entry);
+  const lastRun = [...runs].reverse().find((x) => x.mode === 'run') || null;
+  const 스키마 = 'synk-auto-origin-autonomy/v2';
+  원자내보내기(path.join(dest, `${날}.json`), { schema: 스키마, date: 날, ...entry, runCount: runs.length, lastRun, runs }, 'autonomy');
+  // A6 · r4 GA8: 돌리기를 마친 입력은 <날>.json에 판정이 남은 뒤 processed/로 옮겨 다음 회차에 다시 적용되지 않게 한다.
+  // latest.json이 실패해도 이미 기록한 입력은 되돌리지 않는다(되돌리면 엔진이 같은 입력을 두 번 적용한다)
+  let 보관 = archived;
+  if (claimed) 보관 = 정한자리로(claimed, 링크없이만들기(c.p.data, path.join(방, 'processed')), archived, 'input', c.now());
+  원자내보내기(path.join(dest, 'latest.json'), { schema: 스키마, ...entry, todayDate: 날, todayRunCount: runs.length }, 'autonomy');
+  return { status: 'ok', code: j.mode === 'manual_paused' ? 'MANUAL_PAUSED' : null, detail: { ...extra, engineMode: j.mode || null, decisions: Array.isArray(j.decisions) ? j.decisions.length : null, day: 날, runCount: runs.length, ...(보관 ? { archived: 보관 } : {}) } };
+}
+
+// ---------- frontier-radar ----------
+
+export const 후보최대 = 20;
+export const 후보오류최대 = 3;
+
+/** 관문 출력의 판정값(GA4): status · decision · verdict 가운데 비어 있지 않은 문자열이 하나는 있어야 한다. */
+function 판정키(j) {
+  if (!j || typeof j !== 'object') return null;
+  for (const k of ['status', 'decision', 'verdict']) if (typeof j[k] === 'string' && j[k].trim()) return j[k].trim();
+  return null;
+}
+
+/**
+ * 끝 코드 0으로만 나올 수 있는 진행 · 통과 판정(r3 GA1 · GA10). 앞 넷은 tools/기술흡수관문.mjs가 실제로 끝 코드 0으로 내는 값이고,
+ * 나머지는 다른 판본 관문의 통과 계열 이름이다. 관문은 이 밖의 모든 판정(REJECTED_WITH_REOPEN · BLOCKED · APPROVAL_REQUIRED · ROLLED_BACK · FROZEN_DROP …)을 끝 코드 3으로 낸다.
+ */
+export const 통과판정 = Object.freeze(['SANDBOX_BENCHMARKING', 'CANARY_ASSIMILATED', 'CANARY_DRAINING', 'ACTIVE_ASSIMILATED', 'PASS', 'PASSED', 'APPROVED', 'CANARY', 'AUTO_ADOPTED', 'OBSERVE', 'SHADOW', 'ADOPT', 'ADOPTED']);
+
+/**
+ * 끝 코드 3으로만 나올 수 있는 정상 거절 · 보류 · 멈춤 판정(r4 GA1 · GA7 · GA10). 앞 여덟은 tools/기술흡수관문.mjs가 실제로 끝 코드 3으로 내는 값
+ * (REJECTED_WITH_REOPEN · REJECTED · FROZEN_DROP · BENCHMARK_APPROVAL_REQUIRED · APPROVAL_REQUIRED · BLOCKED · CANARY_STATE_INVALID · ROLLED_BACK)이고,
+ * 나머지는 다른 판본 관문의 거절 계열 이름이다. 이 목록 밖의 값(SUCCESS 등)이 끝 코드 3으로 오면 모순으로 보고 오류로 다시 시도한다.
+ */
+export const 거절판정 = Object.freeze([
+  'REJECTED_WITH_REOPEN', 'REJECTED', 'FROZEN_DROP', 'BENCHMARK_APPROVAL_REQUIRED', 'APPROVAL_REQUIRED', 'BLOCKED', 'CANARY_STATE_INVALID', 'ROLLED_BACK',
+  'REJECT', 'DENIED', 'HOLD', 'PAUSED', 'MANUAL_REVIEW', 'FAILED', 'STOP', 'VETOED', 'DEFERRED', 'FROZEN_REJECTED', 'BENCHMARK_FAILED',
+]);
+const 승인지문맞나 = (v) => typeof v === 'string' && /^[a-f0-9]{64}$/i.test(v);
+
+/** 끝 코드와 판정값을 함께 본다 → 정상 판정 { status, reason, … } 또는 { status: 'ERROR', reason } */
+function 관문판정(r, j) {
+  if (r.timedOut) return { status: 'ERROR', reason: 'TIMEOUT' };
+  if (r.code !== 0 && r.code !== 3) return { status: 'ERROR', reason: `EXIT_${r.code}` };
+  const 값 = 판정키(j);
+  if (!값) return { status: 'ERROR', reason: 'NO_VERDICT' };
+  const 큰 = 값.toUpperCase();
+  if (큰 === 'ERROR') return { status: 'ERROR', reason: 'GATE_ERROR', gateStatus: 값 };
+  // 끝 코드 0은 통과 목록만, 끝 코드 3은 거절 목록만 정상이다. 어긋나거나 어느 목록에도 없으면 모순이라 오류로 다시 시도한다
+  if (!(r.code === 0 ? 통과판정 : 거절판정).includes(큰)) return { status: 'ERROR', reason: 'EXIT_VERDICT_MISMATCH', gateStatus: 값 };
+  // r4 GA7: 승인 대기 판정은 64자 hex 승인 지문이 꼭 있어야 하고, 다른 판정도 지문 칸이 있으면 같은 형식이어야 한다(true · 빈 값 · 짧은 값은 오류)
+  const 지문있음 = j.approval_bundle_sha256 !== undefined && j.approval_bundle_sha256 !== null;
+  if ((큰 === 'APPROVAL_REQUIRED' || 지문있음) && !승인지문맞나(j.approval_bundle_sha256)) return { status: 'ERROR', reason: 'INVALID_APPROVAL_SHA256', gateStatus: 값 };
+  return { status: 값, reason: j.reason || null, assimilation_id: j.assimilation_id || null, ...(지문있음 ? { approval_bundle_sha256: j.approval_bundle_sha256.toLowerCase() } : {}) };
+}
+
+/** 앞 날짜 파일을 회차 목록으로 올린다: 신형 { runs } 그대로, 구형 단일 판정({ verdicts } 또는 { items })은 회차 하나로(r3 GA3). */
+function 레이더회차들(앞) {
+  if (!앞) return [];
+  if (Array.isArray(앞.runs)) return 앞.runs.filter((x) => x && typeof x === 'object');
+  const 목록 = Array.isArray(앞.verdicts) ? 앞.verdicts : Array.isArray(앞.items) ? 앞.items : null;
+  if (!목록) return [];
+  const { schema: _s, items: _i, ...rest } = 앞;
+  return [{ ...rest, verdicts: 목록, processed: Number.isFinite(앞.processed) ? 앞.processed : 목록.length }];
+}
+
+/**
+ * 선점 · 보관 파일을 candidates/<이름>으로 되돌린다(r4 GA2 · GA9). 되돌리기 직전에 data/frontier/candidates까지 링크가 아닌지 다시 보고,
+ * 링크이거나 폴더가 없거나 같은 이름 자리가 이미 차 있으면(링크 포함) candidates/에 쓰지 않고 data/frontier/failed/로 격리한다 → 'candidates/<이름>' | 'failed/<보관 이름>'
+ */
+function 후보로되돌리기(c, 칸, 후보방, src, 이름, ms) {
+  try {
+    if (링크없는폴더(c.p.data, 후보방) === 'ok') {
+      const dest = path.join(후보방, 이름);
+      let 빔 = false;
+      try { fs.lstatSync(dest); } catch (e) { if (e?.code === 'ENOENT') 빔 = true; else throw e; }
+      if (빔) { 덮지않고옮기기(src, dest); return `candidates/${이름}`; }
+    }
+  } catch (e) { if (!(e instanceof 링크오류) && e?.code !== 'EEXIST' && e?.code !== 'ENOENT') throw e; }
+  return `failed/${보관하기(src, 링크없이만들기(c.p.data, path.join(칸, 'failed')), 줄기(이름), ms)}`;
+}
+
+async function frontierRadar(c) {
+  const 칸 = path.join(c.p.data, 'frontier');
+  const 후보방 = path.join(칸, 'candidates');
+  const 처리방경로 = path.join(칸, 'processing');
+  const 링크실패 = (e) => ({ status: 'failed', code: e.code, error: e.message });
+  let 잔여 = [];
+  try {
+    링크없는폴더(c.p.data, 후보방);
+    // r4 GA4: 단위 잠금 안에서 시작했는데 processing/에 남은 보통 .json은 앞 회차가 선점 직후 비정상 종료하며 남긴 후보다. 링크는 따라가지 않는다
+    if (링크없는폴더(c.p.data, 처리방경로) === 'ok') 잔여 = 보통파일들(처리방경로, (n) => n.endsWith('.json'));
+  } catch (e) { if (e instanceof 링크오류) return 링크실패(e); throw e; }
+  const 전체 = 보통파일들(후보방, (n) => n.endsWith('.json'));
+  const 찾음 = 전체.length + 잔여.length;
+  // GA11: 후보가 없으면 리포를 맞추지 않고 바로 끝낸다(잔여 후보가 있으면 끝내지 않는다)
+  if (!찾음) return { status: 'ok', code: 'NO_CANDIDATES', detail: { count: 0 } };
+  const sync = c.sync();
+  if (!fs.existsSync(도구(c.p.repo, 'tools/기술흡수관문.mjs'))) return { status: 'skipped', code: 'NO_FRONTIER_SCRIPT', detail: { totalFound: 찾음, repo: sync.head || null } };
+  // GA3 · A3: 오류 이력(errors.json)이 없는 후보를 먼저, 오류 난 후보는 적게 실패한 것부터 고른다 — 앞쪽 실패 후보가 뒤를 영구히 막지 않는다
+  const 이력파일 = path.join(칸, 'errors.json');
+  const 이력 = (() => { try { return fs.lstatSync(이력파일).isFile() ? (JSON읽기(이력파일, {}) || {}) : {}; } catch { return {}; } })();
+  const 오류수 = (n) => Number(이력[n]?.count) || 0;
+  // r4 GA4: 잔여 후보를 예산(후보최대) 안에서 먼저 넣는다
+  const 고른잔여 = 잔여.slice(0, 후보최대);
+  const 고름 = [...전체].sort((a, b) => 오류수(a) - 오류수(b) || (a < b ? -1 : a > b ? 1 : 0)).slice(0, 후보최대 - 고른잔여.length);
+  let 처리방;
+  try { 처리방 = 링크없이만들기(c.p.data, 처리방경로); } catch (e) { if (e instanceof 링크오류) return 링크실패(e); throw e; }
+  const 판정 = [];
+  let 멈춤 = null, 사라짐 = 0;
+  const 대상 = [...고른잔여.map((n) => ({ n, 잔여: true })), ...고름.map((n) => ({ n, 잔여: false }))];
+  for (const { n: 원, 잔여: 이어 } of 대상) {
+    // r3 GA2 · GA9: 실행 직전마다 data/frontier · candidates · 대상 파일이 링크가 아닌지 다시 보고, processing/<고유 이름>으로 원자 선점한다.
+    // 관문에는 선점한 불변 파일만 넘긴다(실행 중 candidates를 링크로 바꾸거나 같은 이름으로 덮어써도 판정 대상이 바뀌지 않는다)
+    const n = 이어 ? 원래이름(원) : 원;
+    let claimed;
+    try {
+      링크없는폴더(c.p.data, 후보방);
+      링크없는폴더(c.p.data, 처리방);
+      if (이어) {
+        claimed = path.join(처리방, 원);
+        const st = fs.lstatSync(claimed);
+        if (st.isSymbolicLink() || !st.isFile()) { 사라짐 += 1; continue; }
+      } else {
+        const src = path.join(후보방, n);
+        const st = fs.lstatSync(src);
+        if (st.isSymbolicLink() || !st.isFile()) { 사라짐 += 1; continue; } // 링크 파일은 따라가지도 옮기지도 않는다
+        claimed = path.join(처리방, 보관이름(안전이름(n), c.now()));
+        fs.renameSync(src, claimed);
+        const st2 = fs.lstatSync(claimed);
+        if (st2.isSymbolicLink() || !st2.isFile()) { 링크비켜두기(c, 칸, claimed, 안전이름(n)); throw new 링크오류(`frontier/candidates/${n}`); }
+      }
+    } catch (e) {
+      if (e?.code === 'ENOENT') { 사라짐 += 1; continue; } // 그새 다른 곳으로 옮겨졌다
+      if (e instanceof 링크오류) { 멈춤 = e; break; }
+      throw e;
+    }
+    const r = await 노드(c, c.p.repo, 'tools/기술흡수관문.mjs', [claimed, '--카나리원장', path.join(칸, '활성카나리.json'), '--json'], { timeoutMs: 시한(c, 8, 1) });
+    판정.push({ file: n, exit: r.code, ...관문판정(r, JSON풀기(r.out)), ...(이어 ? { recoveredFromProcessing: true } : {}), claimed });
+  }
+  if (!판정.length) return 멈춤 ? 링크실패(멈춤) : { status: 'ok', code: 'NO_CANDIDATES', detail: { count: 0, totalFound: 찾음, vanished: 사라짐 } };
+  const now = c.now(), ranAt = new Date(now).toISOString();
+  const 되돌리기 = (src, 이름) => 후보로되돌리기(c, 칸, 후보방, src, 이름, now);
+  // r3 GA3 · r4 GA8: 내보낼 자리와 앞 회차를 먼저 준비한다. 여기서 실패하면 아무것도 옮기지 않았으니 선점 후보를 모두 candidates/로(링크면 failed/로) 되돌린다
+  let 날, dest, 앞회차;
+  try {
+    날 = 서울날(now);
+    dest = 내보낼방(c, 'frontier');
+    앞회차 = 레이더회차들(날판정읽기(c, 'frontier', 날));
+  } catch (e) {
+    for (const v of 판정) { try { 되돌리기(v.claimed, v.file); } catch { /* processing/에 남으면 다음 회차가 이어받는다 */ } }
+    throw e;
+  }
+  // r4 GA8: 정상 판정 후보는 먼저 done/으로 옮겨 실제로 안착한 이름을 적는다. 옮기기가 실패한 후보만 ERROR(ARCHIVE_FAILED)로 바꾼다
+  const 끝방 = 링크없이만들기(c.p.data, path.join(칸, 'done'));
+  const 끝 = [];
+  for (const v of 판정) {
+    if (v.status === 'ERROR') continue;
+    try {
+      const 이름 = 보관하기(v.claimed, 끝방, 줄기(v.file), now);
+      v.archived = `done/${이름}`;
+      끝.push({ v, at: path.join(끝방, 이름) });
+    } catch (e) {
+      Object.assign(v, { status: 'ERROR', reason: 'ARCHIVE_FAILED', archiveError: 가리기(e?.code || e?.message || 'ERROR', 80) });
+    }
+  }
+  // 오류 후보는 done/으로 보내지 않는다: 후보오류최대번 쌓이면 failed/로(<날>.json을 쓴 뒤 옮긴다), 아니면 candidates/로 되돌려 다시 시도한다
+  const 새이력 = { ...이력 };
+  const 실패로 = [];
+  for (const v of 판정) {
+    if (v.status !== 'ERROR') { delete 새이력[v.file]; continue; }
+    v.errorCode = v.reason;
+    const count = 오류수(v.file) + 1;
+    if (count < 후보오류최대) {
+      v.archived = 되돌리기(v.claimed, v.file);
+      if (v.archived.startsWith('candidates/')) { 새이력[v.file] = { count, lastAt: ranAt, lastReason: v.reason }; continue; }
+      delete 새이력[v.file];
+      continue;
+    }
+    v.archived = `failed/${보관이름(줄기(v.file), now)}`;
+    실패로.push(v);
+    delete 새이력[v.file];
+  }
+  const 오류 = 판정.filter((x) => x.status === 'ERROR').length;
+  const 옮김 = 판정.filter((x) => !String(x.archived || '').startsWith('candidates/')).length;
+  const remaining = Math.max(0, 찾음 - 옮김 - 사라짐);
+  const 요약 = { totalFound: 찾음, totalPending: 찾음, processed: 판정.length, remaining, truncated: 찾음 > 후보최대, ...(고른잔여.length ? { recoveredFromProcessing: 고른잔여.length } : {}) };
+  const 남길 = 판정.map(({ claimed: _c, ...v }) => v);
+  const runId = `${시각꼴(now)}-${crypto.randomBytes(4).toString('hex')}`;
+  const 이번 = { runId, ranAt, count: 판정.length, errors: 오류, ...요약, ...(멈춤 ? { stoppedBy: 멈춤.code } : {}), verdicts: 남길 };
+  const runs = 회차넣기(앞회차, 이번);
+  const totalDayProcessed = runs.reduce((s, x) => s + (Number(x.processed) || (Array.isArray(x.verdicts) ? x.verdicts.length : 0)), 0);
+  const 스키마 = 'synk-auto-frontier-radar/v2';
+  // <날>.json을 원자 저장한다. 실패하면 done/에 옮긴 후보와 failed/로 갈 후보를 candidates/로(링크면 failed/로) 되돌려 판정을 잃지 않는다
+  try {
+    원자내보내기(path.join(dest, `${날}.json`), { schema: 스키마, date: 날, ...이번, totalDayProcessed, runCount: runs.length, runs }, 'frontier');
+  } catch (e) {
+    for (const { v, at } of 끝) { try { 되돌리기(at, v.file); } catch { /* done/에 남는다 */ } }
+    for (const v of 실패로) { try { 되돌리기(v.claimed, v.file); } catch { /* processing/에 남으면 다음 회차가 이어받는다 */ } }
+    throw e;
+  }
+  // r4 GA8: <날>.json에 기록한 뒤에는 되돌리지 않는다. 오류 이력 · 마지막 오류 후보의 failed/ 이동을 마치고 latest.json을 쓴다(실패하면 오류만 전파한다)
+  for (const n of Object.keys(새이력)) if (!전체.includes(n)) delete 새이력[n];
+  원자JSON(이력파일, 새이력, 0o640);
+  const 실패방 = 실패로.length ? 링크없이만들기(c.p.data, path.join(칸, 'failed')) : null;
+  for (const v of 실패로) v.archived = `failed/${정한자리로(v.claimed, 실패방, v.archived.slice('failed/'.length), 줄기(v.file), now)}`;
+  원자내보내기(path.join(dest, 'latest.json'), { schema: 스키마, ...이번, todayDate: 날, todayRunCount: runs.length, totalDayProcessed }, 'frontier');
+  const detail = { runId, count: 판정.length, errors: 오류, ...요약, day: 날, repo: sync.head || null, syncWarning: sync.warning || null };
+  if (멈춤) return { ...링크실패(멈춤), detail };
+  if (오류 === 판정.length) return { status: 'failed', code: 'ALL_CANDIDATES_FAILED', detail };
+  // GA10: 일부만 실패한 회차는 운영 상태에서 따로 보이게 한다
+  return { status: 'ok', code: 오류 > 0 ? 'PARTIAL_ERRORS' : null, detail };
+}
+
+/** 드레인 자격: 환경(SYNK_SUPABASE_URL + SYNK_SUPABASE_SERVICE_ROLE_KEY) 또는 LoadCredential 자리의 tier4-drain.json. 비밀 폴더(InaccessiblePaths)는 직접 읽지 않는다. */
+export function 드레인자격(c) {
+  const url = String(c.env.SYNK_SUPABASE_URL || '').trim(), key = String(c.env.SYNK_SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (url && key) return { url, serviceRoleKey: key };
+  if (!c.p.cred) return null;
+  const j = JSON읽기(path.join(c.p.cred, 'tier4-drain.json'), null);
+  return j && typeof j.url === 'string' && j.url.trim() && typeof j.serviceRoleKey === 'string' && j.serviceRoleKey.trim() ? { url: j.url.trim(), serviceRoleKey: j.serviceRoleKey.trim() } : null;
+}
+
+/**
+ * 원장 드레인: 공용 리포를 맞추지도(c.sync) 실행하지도 않는다(GA2). root 소유 앱 묶음의 원장드레인도구(c.drainTool)가 있을 때만 돈다.
+ * 자격 · 도구가 없으면 skipped(건강 판정에서 정상 가동으로 센다, A5).
+ */
+async function ledgerDrain(c) {
+  if (꺼짐값(c.env.SYNK_TIER4_TRACE_V1)) return { status: 'ok', code: 'MANUAL_PAUSED', detail: { pausedByEnv: true } };
+  const spoolDir = path.join(c.p.data, 'ledger-spool');
+  try { 링크없는폴더(c.p.data, spoolDir); } catch (e) { if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message }; throw e; }
+  const segments = 보통파일들(spoolDir, (n) => /^seg-.*\.jsonl$/.test(n)).length;
+  if (!segments) return { status: 'ok', code: 'EMPTY_SPOOL', detail: { segments: 0 } };
+  const 자격값 = 드레인자격(c);
+  if (!자격값) return { status: 'skipped', code: 'NO_DRAIN_CREDENTIALS', detail: { segments } };
+  const tool = c.drainTool;
+  if (!tool || !fs.existsSync(tool)) return { status: 'skipped', code: 'NO_DRAIN_SCRIPT', detail: { segments } };
+  const drainEnv = { SYNK_SUPABASE_URL: 자격값.url, SYNK_SUPABASE_SERVICE_ROLE_KEY: 자격값.serviceRoleKey, ...(c.env.SYNK_AGENT_LOOP_V1 ? { SYNK_AGENT_LOOP_V1: c.env.SYNK_AGENT_LOOP_V1 } : {}) };
+  const args = ['--스풀', spoolDir, '--json'];
+  const r = await c.run(c.node, [tool, ...args], { env: c.childEnv(drainEnv), cwd: path.dirname(tool), timeoutMs: 시한(c, 8, 1) });
+  c.log(`[원장드레인 ${args.slice(0, 2).join(' ')}] 끝 코드 ${r.code}${r.timedOut ? ' (시간 넘김)' : ''}\n${가린끝(r.out, 1200)}${r.err ? `\n${가린끝(r.err, 600)}` : ''}`);
+  const j = JSON풀기(r.out);
+  return 결과로(r, { segments, drained: j?.drained ?? null });
+}
+
 async function health(c) {
   const file = path.join(c.p.state, 'health.json');
   const old = JSON읽기(file, {}) || {};
@@ -1033,6 +1523,7 @@ async function health(c) {
 export const 작업표 = Object.freeze({
   'tip-sync': tipSync, 'tip-judge': tipJudge, 'design-ref': designRef, 'rsi-health': rsiHealth, 'seoul-day': seoulDay,
   'origin-plan': originPlan, 'origin-chief': originChief, 'origin-build': originBuild, 'path-refresh': pathRefresh, 'mail-sweep': mailSweep, 'sns-comment-auto': snsCommentAuto, health,
+  'origin-autonomy': originAutonomy, 'frontier-radar': frontierRadar, 'ledger-drain': ledgerDrain,
 });
 
 /**

@@ -1,0 +1,12 @@
+# 고유 엔진 학습 원장 스풀 DB 드레인: KST 매시 50분(:50)
+[Unit]
+Description=SYNK auto ledger-drain timer
+
+[Timer]
+OnCalendar=*:50:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-ledger-drain.service
+
+[Install]
+WantedBy=timers.target

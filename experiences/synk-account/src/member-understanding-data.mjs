@@ -1,5 +1,6 @@
 import Contract from '../../../atlas/member-understanding-contract.js';
 import Statement from './member-statement-contract.cjs';
+import { PERSONA_AXES, PACKET_INTENTS, COMPARTMENTS, SENSITIVITY_TAGS } from '../../../packages/motif/src/constants.mjs';
 
 // Explicit member confirmations/corrections only. Observed app/learning data and
 // the older member-insight document remain independently authorized resources.
@@ -99,4 +100,101 @@ export function updateMemberUnderstanding(value, action, now = Date.now()) {
   if (existing) { if (JSON.stringify(existing) !== JSON.stringify(row)) invalid();return current; }
   return validateMemberUnderstanding({ ...current, [key]: [...current[key].filter(item => item.facetId !== row.facetId), row]
     .sort((a, b) => a.facetId.localeCompare(b.facetId, 'en')) }, { now, enforceTime: true });
+}
+// ---------- packages/motif bridge (synk-cortex-motif-bridge/v1) ----------
+// The web member-understanding store stays the source of explicit member
+// confirmations. These adapters only project validated rows onto the motif
+// vocabulary (PERSONA_AXES, PACKET_INTENTS, COMPARTMENTS) so both sides read one
+// schema. Notes and statement text/quotes are never copied into a signal: they
+// stay display-only and can never become a rule, topic or model instruction.
+export const MEMBER_MOTIF_SCHEMA_VERSION = 'synk-cortex-motif-bridge/v1';
+// Explicit interest/support confirmations are everyday taste, never sensitive raw data.
+const BRIDGE_SENSITIVITY = SENSITIVITY_TAGS.includes('daily_taste') ? 'daily_taste' : invalid();
+const MOTIF_SUBJECT = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+const TOPIC_INTENTS = Object.freeze({
+  'travel-planning': 'routine_life', 'travel-food': 'routine_life', 'travel-stay': 'routine_life',
+  'career-interview': 'work_biz', 'career-planning': 'work_biz', 'content-video': 'writing_shortform',
+  'content-design': 'writing_shortform', 'ai-tools': 'work_biz', 'work-collaboration': 'work_biz',
+  'reading-books': 'study', music: 'routine_life', exercise: 'routine_life', cooking: 'routine_life',
+  photography: 'routine_life', games: 'routine_life', nature: 'routine_life',
+});
+const STATEMENT_FIELD_INTENTS = Object.freeze({
+  support: 'study', explanation: 'study', 'explanation-detail': 'study', 'practice-mode': 'study',
+  topic: 'routine_life', communication: 'relation_philosophy', decision: 'relation_philosophy', 'work-style': 'work_biz',
+});
+const FACET_INTENTS = Object.freeze({
+  'usage-repeat': 'routine_life', 'practice-mode': 'study', 'practice-response': 'study',
+  'learning-topic': 'study', support: 'study', explanation: 'study',
+});
+// Majority vote with PACKET_INTENTS order as the deterministic tie-break.
+function pickIntent(intents, fallback) {
+  const counts = new Map();
+  for (const intent of intents) if (PACKET_INTENTS.includes(intent)) counts.set(intent, (counts.get(intent) || 0) + 1);
+  let best = null;
+  for (const intent of PACKET_INTENTS) if (counts.has(intent) && (best === null || counts.get(intent) > counts.get(best))) best = intent;
+  return best || fallback;
+}
+function facetIntent(facetId, values) {
+  if (facetId === 'topics') return pickIntent(values.map(value => TOPIC_INTENTS[value]), 'routine_life');
+  return FACET_INTENTS[facetId.startsWith('learning-topic:') ? 'learning-topic' : facetId] || 'study';
+}
+function bridgeCompartment(compartmentId) {
+  if (!COMPARTMENTS.includes(compartmentId)) invalid();
+  return compartmentId;
+}
+const bySignal = (a, b) => a.sourceKind.localeCompare(b.sourceKind, 'en') || a.facetId.localeCompare(b.facetId, 'en') || a.id.localeCompare(b.id, 'en');
+
+export function memberUnderstandingToMotifBridge(understanding, { subjectId = 'local-subject', compartmentId = 'personal' } = {}) {
+  if (typeof subjectId !== 'string' || !MOTIF_SUBJECT.test(subjectId)) invalid();
+  const compartment = bridgeCompartment(compartmentId);
+  const current = validateMemberUnderstanding(understanding);
+  const signals = [
+    ...current.reviews.map(row => ({
+      id: row.id, sourceKind: 'review', facetId: row.facetId,
+      intent: facetIntent(row.facetId, [row.claim.reference]),
+      // Keep both the reviewed reference and its value so motif consumers do not lose the detail (empty values dropped, duplicates removed).
+      values: [...new Set([row.claim.reference, row.claim.value].filter(v => v !== undefined && v !== null && v !== '').map(String))],
+      verdict: row.verdict, confirmedAt: row.at,
+    })),
+    ...current.overrides.map(row => ({
+      id: row.id, sourceKind: 'override', facetId: row.facetId,
+      intent: facetIntent(row.facetId, row.values),
+      values: [...row.values], verdict: 'override', confirmedAt: row.at,
+    })),
+    ...(current.statements || []).map(row => {
+      // Only the parsed, closed-vocabulary meaning survives. text and evidence quotes stay behind.
+      const values = row.meanings.map(m => `${m.field}=${m.value}:${m.polarity}${m.condition ? `@${m.condition}` : ''}`).sort();
+      return {
+        id: row.id, sourceKind: 'statement', facetId: `statement:${row.parserVersion}`,
+        intent: pickIntent(row.meanings.map(m => STATEMENT_FIELD_INTENTS[m.field]), 'study'),
+        values, verdict: 'confirmed', confirmedAt: row.confirmedAt,
+      };
+    }),
+  ].sort(bySignal);
+  return {
+    schema: MEMBER_MOTIF_SCHEMA_VERSION, sourceVersion: current.version, subjectId, compartmentId: compartment,
+    sensitivityTag: BRIDGE_SENSITIVITY, supportedAxes: [...PERSONA_AXES], supportedIntents: [...PACKET_INTENTS], signals,
+  };
+}
+
+const finiteAxis = value => typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : null;
+export function projectMotifFoldToUnderstandingSummary(foldedMotif, understanding = emptyMemberUnderstanding()) {
+  if (!object(foldedMotif)) invalid();
+  const current = validateMemberUnderstanding(understanding);
+  // foldLedger() state uses snake_case (persona.p_core, compartment_id, blocked_topics); a pre-projected
+  // { axes, activeCategory, blockedTopics, compartmentId } view is accepted as well.
+  const persona = object(foldedMotif.persona) ? foldedMotif.persona : {};
+  const rawAxes = object(foldedMotif.axes) ? foldedMotif.axes : object(persona.p_core) ? persona.p_core : {};
+  const axes = {};
+  for (const axis of PERSONA_AXES) { const value = finiteAxis(Object.hasOwn(rawAxes, axis) ? rawAxes[axis] : null); if (value !== null) axes[axis] = value; }
+  const category = foldedMotif.activeCategory ?? persona.active_chat_category_id ?? null;
+  const rawBlocked = Array.isArray(foldedMotif.blockedTopics) ? foldedMotif.blockedTopics
+    : object(foldedMotif.blocked_topics) ? Object.keys(foldedMotif.blocked_topics) : [];
+  const blockedTopics = [...new Set(rawBlocked.filter(topic => typeof topic === 'string' && topic.trim()).map(topic => topic.trim()))].sort();
+  return {
+    schema: MEMBER_MOTIF_SCHEMA_VERSION,
+    compartmentId: bridgeCompartment(foldedMotif.compartmentId ?? foldedMotif.compartment_id ?? 'personal'),
+    axes, activeCategory: typeof category === 'string' && category ? category : null, blockedTopics,
+    confirmedCounts: { reviews: current.reviews.length, overrides: current.overrides.length, statements: (current.statements || []).length },
+  };
 }
