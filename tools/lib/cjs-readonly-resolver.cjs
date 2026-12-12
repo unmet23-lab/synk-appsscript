@@ -316,10 +316,49 @@ function install() {
 }
 
 /** Windows 큰따옴표 안 역슬래시 소실을 막은 NODE_OPTIONS 조립. */
+/**
+ * 역슬래시가 섞인 절대경로를 `/` 구분 절대경로로 만든다.
+ * POSIX의 path.resolve는 `\`를 파일명 문자로 보아 `C:\a` 나 `\home\x`를 cwd 아래 상대경로로 붙이므로,
+ * 드라이브 절대경로(`C:\`)와 역슬래시 루트 절대경로(`\x`, UNC `\\` 제외)는 resolve 전에 먼저 `/`로 바꾼다.
+ */
+function toPosixAbsolute(p) {
+  let s = String(p);
+  // CA3: UNC(`\\host\share\…` 또는 `//host/share/…`)는 어느 OS에서든 `//host/share/…`로 정규화한다
+  if (/^\\\\[^\\]/.test(s) || /^\/\/[^/]/.test(s)) {
+    return '/' + path.posix.normalize('/' + s.replace(/\\/g, '/').replace(/^\/+/, ''));
+  }
+  if (/^[A-Za-z]:\\/.test(s) || (process.platform !== 'win32' && /^\\[^\\]/.test(s))) s = s.replace(/\\/g, '/');
+  if (/^[A-Za-z]:\//.test(s)) return path.win32.resolve(s).replace(/\\/g, '/');
+  return path.resolve(s).replace(/\\/g, '/');
+}
+
+/**
+ * GA5·CA6: toPosixAbsolute 결과(`/` 구분 절대경로)를 file URL로 만든다 — 다시 path.resolve에 넣지 않는다.
+ * 드라이브 절대경로(`C:/…`)는 POSIX에서 돌아도 cwd를 붙이지 않고 Windows 드라이브 URL(`file:///C:/…`)을 직접 짓는다.
+ * 세그먼트 인코딩은 Windows의 pathToFileURL과 같다(encodeURIComponent에서 @ $ & + , ; = :만 되살린다 — 공백 %20, 한글 UTF-8 등).
+ */
+const KEEP_IN_FILE_URL = /%(40|24|26|2B|2C|3B|3D|3A)/g;
+function encodeFileUrlSegment(seg) {
+  return encodeURIComponent(seg).replace(KEEP_IN_FILE_URL, (m) => decodeURIComponent(m)).replace(/~/g, '%7E');
+}
+function toSafeFileUrl(posixAbs) {
+  const s = String(posixAbs);
+  if (/^[A-Za-z]:\//.test(s)) return `file:///${s.split('/').map(encodeFileUrlSegment).join('/')}`;
+  // CA3: UNC `//host/share/…`를 pathToFileURL에 넘기면 빈 호스트(`file:////host/…`)가 된다 — Windows와 같은 `file://host/share/…`를 직접 짓는다
+  const unc = /^\/\/([^/]+)(\/.*)?$/.exec(s);
+  if (unc) {
+    const host = new URL(`file://${unc[1]}`).host;
+    const segs = unc[2] ? unc[2].split('/').slice(1) : [];
+    return `file://${host}${segs.length ? `/${segs.map(encodeFileUrlSegment).join('/')}` : ''}`;
+  }
+  if (s.startsWith('/')) return pathToFileURL(s).href;
+  throw new TypeError(`절대경로가 아니다: ${s}`);
+}
+
 function buildSafeNodeOptions({ existingNodeOptions = '', cjsResolverPath, esmResolverPath } = {}) {
   if (!cjsResolverPath || !esmResolverPath) throw new TypeError('cjsResolverPath·esmResolverPath가 필요하다');
-  const safeCjs = path.resolve(cjsResolverPath).replace(/\\/g, '/');
-  const esmUrl = pathToFileURL(path.resolve(esmResolverPath)).href;
+  const safeCjs = toPosixAbsolute(cjsResolverPath);
+  const esmUrl = toSafeFileUrl(toPosixAbsolute(esmResolverPath));
   if (safeCjs.includes('"') || esmUrl.includes('"')) throw new Error('리졸버 경로에 큰따옴표를 쓸 수 없다');
   const extra = `--require "${safeCjs}" --import "${esmUrl}"`;
   const base = String(existingNodeOptions || '').trim();
@@ -330,6 +369,7 @@ install();
 
 module.exports = {
   buildSafeNodeOptions,
+  toSafeFileUrl,
   resolveRequest,
   resolveInPackageDir,
   normalizeConditions,

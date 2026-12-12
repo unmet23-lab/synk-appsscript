@@ -2233,6 +2233,8 @@ const bench = seal({ sampleCount: 120, challenger: good6(0.95), champion: good6(
 const ev = (c, o = {}) => 흡수.evaluateCandidate(c, { bench, currentChampionId: 'champ-1', ...C1, now: T0, ...o });
 const tag = (obs, sid) => obs.map((o) => ({ ...o, canary_session_id: sid }));
 const link = (t, at) => { try { fs.symlinkSync(t, at, 'junction'); return true; } catch { return false; } };
+// Windows 정션은 rmdir, Linux 심볼릭 링크는 unlink로 지운다(ENOTDIR 방지).
+const unlinkJ = (at) => { try { fs.unlinkSync(at); } catch { fs.rmdirSync(at); } };
 const w = (f, v) => fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v));
 const ic = cand({ baseline_champion_id: 'INITIAL_BASELINE' }), ib = seal(bench, 'fa-1', 'INITIAL_BASELINE');
 
@@ -2277,7 +2279,7 @@ test('[GA14 · GA18 · A2 · A6 · A7] 흡수 — 미생성 링크 · 저장소 
     const fp = () => [흡수.benchmarkApprovalFingerprint(c, dir), 흡수.approvalBundleSha256(c, bench, gate, dir)];
     link(p('src', 'a'), p('work', 'sw'));
     const before = fp();
-    fs.rmdirSync(p('work', 'sw')); link(p('src', 'b'), p('work', 'sw'));
+    unlinkJ(p('work', 'sw')); link(p('src', 'b'), p('work', 'sw'));
     fp().forEach((v, i) => assert.notEqual(v, before[i]));
   } finally { rm(dir); rm(out); }
 });
@@ -2408,6 +2410,8 @@ const bench = seal({ sampleCount: 120, challenger: good6(0.95), champion: good6(
 const ev = (c, o = {}) => 흡수.evaluateCandidate(c, { bench, currentChampionId: 'champ-1', ...C1, now: T0, ...o });
 const tag = (obs, sid) => obs.map((o) => ({ ...o, canary_session_id: sid }));
 const link = (t, at) => { try { fs.symlinkSync(t, at, 'junction'); return true; } catch { return false; } };
+// Windows 정션은 rmdir, Linux 심볼릭 링크는 unlink로 지운다(ENOTDIR 방지).
+const unlinkJ = (at) => { try { fs.unlinkSync(at); } catch { fs.rmdirSync(at); } };
 const w = (f, v) => fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v));
 const inDir = async (pre, fn) => { const d = tmp(pre); try { return await fn(d, (...x) => path.join(d, ...x)); } finally { rm(d); } };
 const ic = cand({ baseline_champion_id: INIT }), ib = seal(bench, 'fa-1', INIT), FAIL5 = ordOf(5, [0, 1, 2, 3, 4]);
@@ -2456,9 +2460,9 @@ test('[r3 GA2 · GA34 · r4 GA5] 대기 건 지문은 적용 저장소의 지금
       const go = (o = { repoRoot: dir }, pd = saved) => 흡수.verifyPendingApproval(pd, { currentChampionId: 'champ-1', ...C1, approvedBundleSha256: pd.approval_bundle_sha256, ownerApproval: ownerOk(pd), ownerSecret: 'owner', now: T0, ...o });
       assert.equal(go().status, 'CANARY_ASSIMILATED');
       assert.equal(go({}, { ...saved, approval_bundle_input: { ...saved.approval_bundle_input, repo_root: dir } }).reason, L);
-      fs.rmdirSync(p('work', 'sw')); link(p('docs', '오리진', 'B'), p('work', 'sw'));
+      unlinkJ(p('work', 'sw')); link(p('docs', '오리진', 'B'), p('work', 'sw'));
       assert.deepEqual([go().status, go().reason], ['APPROVAL_REQUIRED', L]);
-      fs.rmdirSync(p('work', 'sw')); link(out, p('work', 'sw'));
+      unlinkJ(p('work', 'sw')); link(out, p('work', 'sw'));
       assert.equal(go().reason, L);
       const { approval_bundle_input: _, ...bare } = saved;
       assert.equal(go(undefined, bare).reason, L);

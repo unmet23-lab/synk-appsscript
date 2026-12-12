@@ -13,14 +13,181 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { injectWorkerMemory } = require(path.join(ROOT, 'tools/lib/워커기억주입.js'));
 const resolverCjsPath = path.join(ROOT, 'tools/lib/cjs-readonly-resolver.cjs');
 const resolverEsmPath = path.join(ROOT, 'tools/lib/esm-readonly-resolver.mjs');
-const { buildSafeNodeOptions } = require(resolverCjsPath);
+const { buildSafeNodeOptions, toSafeFileUrl } = require(resolverCjsPath);
 const loop = require(path.join(ROOT, 'tools/워커검수루프.js'));
 const { EXIT } = loop;
+// 가드 안에서 비-Node 외부 실행(git · sh · cmd)이 가능한가 — POSIX에서 bwrap · unshare 격리 도우미가 없으면 가드가 isolation_unavailable로 막는다(Fail-Closed)
+const canSpawnExternalInGuard = process.platform === 'win32' || Boolean(loop.posixReadonlyHelper());
+const isIsolationDenied = (e) => !!e && e.code === 'EACCES' && /isolation_unavailable/.test(String(e.message));
+
+/** GA1·CA5: 보조 프로세스가 할 수 있는 git 작업은 이 셋뿐이다 — 실행 파일은 'git' 고정, 인자도 이 상수 그대로다. */
+const GIT_TASKS = Object.freeze({
+  git_toplevel: ['rev-parse', '--show-toplevel'],
+  git_commit_hide: ['-c', 'user.name=w', '-c', 'user.email=w@w', 'commit', '-qam', 'hide'],
+  git_diff: ['diff'],
+});
+/**
+ * 가드 밖 보조 프로세스 본문(시험 하네스가 깨끗한 환경으로 띄운다). 격리 도우미가 없는 POSIX에서 가드 안 콜백 · 시험 자식 대신
+ * ① 부모가 등록한 사본에서 고정 git 작업 셋 가운데 하나를 돌리고 ② 부모가 미리 승인한 고정 파일 작업(mkdir · write · rm)을 시험 자식의 작업 폴더에서 한 번만 한다(셸 자식과 같은 효과).
+ * GA1·CA5: 모드 0o700 전용 임시 폴더의 Unix 도메인 소켓(Windows는 난수 이름 파이프)으로만 받는다. 부모 전용 adminToken(32바이트 난수, stdin으로만 받음)이
+ * 있어야 루트 등록 · git · 파일 작업 계획 등록(plan_fs)을 한다. 임의 명령 실행은 없다.
+ * GA8: 시험 자식은 단계(steps)를 보낼 수 없다 — 계획마다 받은 planId · planToken으로 exec_plan만 부르고, 계획은 토큰 확인 즉시 소진된다(두 번째는 plan_used).
+ *  실행 위치는 등록 루트 안 .tmp/워커검수루프/ 아래의 실제 작업 폴더(cwd, 링크 없음)뿐이고, 부모가 등록한 단계를 그 폴더 기준 안전한 상대 경로로만 한다.
+ * GA5: POSIX 소켓 폴더는 TMPDIR이 길면 /tmp에 짧게 만든다(sun_path 108바이트 한도).
+ */
+function outsideHelperMain(GIT) {
+  const fs = require('fs'); const path = require('path'); const os = require('os'); const net = require('net'); const crypto = require('crypto'); const { spawnSync } = require('child_process');
+  const same = (a, b) => { const x = Buffer.from(String(a == null ? '' : a)); const y = Buffer.from(String(b == null ? '' : b)); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
+  const deny = (why) => Object.assign(new Error(`denied: ${why}`), { denied: true });
+  const roots = new Map(); const plans = new Map();
+  const relShape = (rel) => {
+    if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || path.win32.isAbsolute(rel) || path.posix.isAbsolute(rel) || rel.includes(':') || rel.includes('\0')) throw deny('rel_absolute');
+    const parts = rel.split(/[\\/]/);
+    if (parts.some((p) => p === '' || p === '.' || p === '..')) throw deny('rel_escape');
+    return parts;
+  };
+  // 기준 폴더 안의 안전한 상대 경로만 — 절대경로 · 드라이브 · .. · 빈 조각 · 중간(과 끝) 심볼릭 링크를 거부한다
+  const safeRel = (root, rel) => {
+    let cur = root;
+    for (const p of relShape(rel)) {
+      cur = path.join(cur, p);
+      let st = null; try { st = fs.lstatSync(cur); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      if (st && st.isSymbolicLink()) throw deny('rel_symlink');
+    }
+    const rr = path.relative(root, cur);
+    if (!rr || rr.split(path.sep)[0] === '..' || path.isAbsolute(rr)) throw deny('rel_escape');
+    return cur;
+  };
+  const sameFsPath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  // GA8: 계획을 실행할 작업 폴더 — 등록 루트 안 .tmp/워커검수루프/<하나 이상> 의 실제 폴더이고, 루트에서 그 폴더까지 링크가 없다
+  const workDir = (root, given) => {
+    let real; try { real = fs.realpathSync.native(String(given)); } catch { throw deny('cwd_not_workdir'); }
+    if (!sameFsPath(path.resolve(String(given)), real)) throw deny('cwd_not_workdir');
+    const rr = path.relative(root, real); const parts = rr.split(path.sep);
+    if (!rr || path.isAbsolute(rr) || parts[0] === '..' || parts.length < 3 || parts[0] !== '.tmp' || parts[1] !== '워커검수루프') throw deny('cwd_not_workdir');
+    let cur = root;
+    for (const p of parts) { cur = path.join(cur, p); const st = fs.lstatSync(cur); if (st.isSymbolicLink() || !st.isDirectory()) throw deny('cwd_not_workdir'); }
+    return real;
+  };
+  const handle = (q, adminToken) => {
+    if (q.op === 'register') {
+      if (!same(q.token, adminToken)) throw deny('token');
+      const root = fs.realpathSync.native(String(q.root));
+      if (!fs.lstatSync(root).isDirectory()) throw deny('root_not_dir');
+      const rootId = crypto.randomUUID();
+      roots.set(rootId, { root });
+      return { status: 0, rootId, root };
+    }
+    if (q.op === 'git') {
+      if (!same(q.token, adminToken)) throw deny('token');
+      const r = roots.get(q.rootId); if (!r) throw deny('root');
+      if (!Object.prototype.hasOwnProperty.call(GIT, q.task)) throw deny('task');
+      const g = spawnSync('git', GIT[q.task], { cwd: q.sub ? safeRel(r.root, q.sub) : r.root, env: q.env && typeof q.env === 'object' ? q.env : process.env, encoding: 'utf8' });
+      return { status: g.status, stdout: g.stdout, stderr: g.stderr, error: g.error ? String(g.error.code || g.error.message) : null };
+    }
+    if (q.op === 'plan_fs') {
+      if (!same(q.token, adminToken)) throw deny('token');
+      const root = fs.realpathSync.native(String(q.root));
+      if (!fs.lstatSync(root).isDirectory()) throw deny('root_not_dir');
+      if (!Array.isArray(q.steps) || !q.steps.length) throw deny('steps');
+      const steps = q.steps.map((s) => {
+        if (!Array.isArray(s)) throw deny('steps');
+        const [op, rel, body] = s;
+        if (!['mkdir', 'write', 'rm'].includes(op)) throw deny(`op ${op}`);
+        relShape(rel);
+        return [op, rel, body == null ? '' : String(body)];
+      });
+      const planId = crypto.randomUUID(); const planToken = crypto.randomBytes(32).toString('hex');
+      plans.set(planId, { root, token: planToken, steps, used: false });
+      return { status: 0, planId, planToken };
+    }
+    if (q.op === 'exec_plan') {
+      const plan = plans.get(String(q.planId));
+      if (!plan || !same(q.token, plan.token)) throw deny('token');
+      if (plan.used) throw deny('plan_used');
+      plan.used = true; // 토큰을 확인한 즉시 소진한다 — 실패해도 다시 쓸 수 없다
+      const cwd = workDir(plan.root, q.cwd);
+      for (const [op, rel, body] of plan.steps) {
+        const p = safeRel(cwd, rel);
+        if (op === 'mkdir') fs.mkdirSync(p, { recursive: true });
+        else if (op === 'write') fs.writeFileSync(p, body);
+        else fs.unlinkSync(p);
+      }
+      return { status: 0 };
+    }
+    throw deny(`op ${q.op}`);
+  };
+  let init = '';
+  process.stdin.setEncoding('utf8');
+  const onInit = (d) => {
+    init += d; if (!init.includes('\n')) return;
+    process.stdin.off('data', onInit);
+    const { adminToken } = JSON.parse(init.slice(0, init.indexOf('\n')));
+    if (!/^[0-9a-f]{64}$/.test(String(adminToken))) process.exit(3);
+    // GA5: 긴 TMPDIR에서도 소켓 경로가 sun_path(108바이트)를 넘지 않게 /tmp/slh-XXXXXX/s로 짧게 둔다
+    const baseTmp = process.platform !== 'win32' && Buffer.byteLength(os.tmpdir()) > 60 && fs.existsSync('/tmp') ? '/tmp' : os.tmpdir();
+    const dir = fs.mkdtempSync(path.join(baseTmp, 'slh-')); fs.chmodSync(dir, 0o700);
+    const addr = process.platform === 'win32' ? `\\\\.\\pipe\\synk-loop-helper-${crypto.randomUUID()}` : path.join(dir, 's');
+    const srv = net.createServer((c) => {
+      let buf = ''; c.setEncoding('utf8'); c.on('error', () => {});
+      c.on('data', (d) => {
+        if (c.answered) return; buf += d; if (!buf.includes('\n')) return; c.answered = true;
+        let out; try { out = handle(JSON.parse(buf.slice(0, buf.indexOf('\n'))), adminToken); } catch (e) { out = { status: 1, denied: !!(e && e.denied), stderr: String(e && e.message) }; }
+        c.end(`${JSON.stringify(out)}\n`);
+      });
+    });
+    const bye = () => { try { srv.close(); } catch { /* 이미 닫힘 */ } try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 없음 */ } process.exit(0); };
+    process.stdin.on('end', bye);
+    srv.listen(addr, () => { if (process.platform !== 'win32') fs.chmodSync(addr, 0o600); process.stdout.write(`${addr}\n`); });
+  };
+  process.stdin.on('data', onInit);
+}
+/**
+ * 시험 자식 안에서 부르는 동기 클라이언트(Node 자식, stdin으로 { addr, planId, planToken } 또는 { addr, plans }를 받는다). 단계는 보내지 않고,
+ * 자기 실제 cwd(CA4: realpathSync.native — 8.3 짧은 경로를 편다)와 함께 exec_plan만 부른다. plans를 받으면 이미 쓴(plan_used) 계획을 건너뛴다.
+ */
+const OUTSIDE_CLIENT_SRC = "const fs = require('fs'); let inp = ''; process.stdin.setEncoding('utf8').on('data', (d) => { inp += d; }).on('end', () => { const q = JSON.parse(inp); const cwd = fs.realpathSync.native(process.cwd()); const plans = Array.isArray(q.plans) ? q.plans : [{ planId: q.planId, planToken: q.planToken }]; const tryAt = (i) => { const pl = plans[i]; const s = require('net').connect(q.addr, () => s.write(JSON.stringify({ op: 'exec_plan', token: pl.planToken, planId: pl.planId, cwd }) + '\\n')); let b = ''; s.setEncoding('utf8'); s.on('data', (d) => { b += d; }); s.on('end', () => { const r = JSON.parse(b); if (r.status !== 0 && /plan_used/.test(String(r.stderr)) && i + 1 < plans.length) return tryAt(i + 1); if (r.status !== 0) process.stderr.write(String(r.stderr)); process.exit(r.status === 0 ? 0 : 1); }); s.on('error', (e) => { process.stderr.write(String(e.message)); process.exit(1); }); }; tryAt(0); });";
+/** GA6·CA4: 시험 자식이 보조 프로세스를 부르기 직전에, 가드가 자기 외부 셸을 실제로 막고 있는지 먼저 확인하는 문장. */
+const SH_BLOCKED = "{ let shRes; try { shRes = spawnSync('sh', ['-c', 'true'], { encoding: 'utf8' }); } catch (e) { shRes = { status: null, error: e }; } assert.notEqual(shRes.status, 0, '가드가 시험 자식의 sh를 막아야 한다'); assert.ok(/EACCES/.test(String(shRes.error || shRes.stderr)), String(shRes.error || shRes.stderr)); }";
+async function outsideHelper({ env } = {}) {
+  const { spawn } = require('node:child_process'); const crypto = require('node:crypto'); const net = require('node:net');
+  const adminToken = crypto.randomBytes(32).toString('hex');
+  const cp = spawn(process.execPath, ['-e', `(${outsideHelperMain.toString()})(${JSON.stringify(GIT_TASKS)})`], { env: env || cleanEnv(), stdio: ['pipe', 'pipe', 'inherit'] });
+  cp.stdin.write(`${JSON.stringify({ adminToken })}\n`);
+  const addr = await new Promise((res, rej) => { let b = ''; cp.stdout.setEncoding('utf8').on('data', (d) => { b += d; if (b.includes('\n')) res(b.trim()); }); cp.on('error', rej); cp.on('exit', () => rej(new Error('outside helper exited'))); });
+  const ask = (q) => new Promise((res, rej) => { const s = net.connect(addr, () => s.write(`${JSON.stringify(q)}\n`)); let b = ''; s.setEncoding('utf8'); s.on('data', (d) => { b += d; }); s.on('end', () => res(JSON.parse(b))); s.on('error', rej); });
+  const planFs = async (root, steps) => { const r = await ask({ op: 'plan_fs', token: adminToken, root, steps }); assert.equal(r.status, 0, r.stderr); return { planId: r.planId, planToken: r.planToken }; };
+  return {
+    addr,
+    ask,
+    /** 부모 전용: git용 루트를 등록하고 { rootId, root(실제 경로) }를 받는다. */
+    register: async (root) => { const r = await ask({ op: 'register', token: adminToken, root }); assert.equal(r.status, 0, r.stderr); return { rootId: r.rootId, root: r.root }; },
+    /** 부모 전용: 등록 루트(또는 그 안 sub 폴더)에서 고정 git 작업 하나. */
+    git: (reg, task, { sub, env: genv } = {}) => ask({ op: 'git', token: adminToken, rootId: reg.rootId, task, sub, env: genv }),
+    /** GA8 부모 전용: 고정 단계(['mkdir'|'write'|'rm', 안전 상대 경로, body?])를 1회용 계획으로 등록하고 { planId, planToken }을 받는다. */
+    planFs,
+    /** 같은 단계의 1회용 계획 n개 — 같은 시험 파일이 Red · Green · 전체 시험 단계마다 한 번씩 돌 때 단계마다 하나씩 쓴다. */
+    planFsN: (root, steps, n = 4) => Promise.all(Array.from({ length: n }, () => planFs(root, steps))),
+    /** 시험 자식에 넣을 식: 결과는 spawnSync 결과(status · stderr). 시험 자식에는 addr · planId · planToken만 간다(계획 배열이면 그 목록). */
+    fsCall: (plan) => `spawnSync(process.execPath, ['-e', ${JSON.stringify(OUTSIDE_CLIENT_SRC)}], { encoding: 'utf8', input: ${JSON.stringify(JSON.stringify(Array.isArray(plan) ? { addr, plans: plan } : { addr, planId: plan.planId, planToken: plan.planToken }))} })`,
+    close: () => { cp.stdin.end(); setTimeout(() => cp.kill(), 500).unref(); },
+  };
+}
+/** 고정 git 작업을 같은 꼴로: 가드 안에서 실행할 수 있으면 그대로, 없으면 가드가 막는 것을 확인한 뒤 부모가 그 사본을 등록해 보조 프로세스에 맡긴다. */
+async function guardedGit(ext, task, { root, sub, env }) {
+  const cwd = sub ? path.join(root, sub) : root;
+  if (canSpawnExternalInGuard) return spawnSync('git', GIT_TASKS[task], { cwd, env, encoding: 'utf8' });
+  let denied = null;
+  try { spawnSync('git', GIT_TASKS[task], { cwd, env, encoding: 'utf8' }); } catch (e) { denied = e; }
+  assert.ok(isIsolationDenied(denied), `격리 도우미가 없으면 가드가 git 실행을 막아야 한다: ${denied && denied.message}`);
+  return ext.git(await ext.register(root), task, { sub, env: env || cleanEnv() });
+}
 
 // GA23: 만든 임시 폴더는 모두 기록해 두었다가 시험 끝에 지운다
 const TMP_DIRS = [];
 function tmp(prefix) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), `${prefix} 공백-`));
+  // CA4: 호스팅 windows-latest의 TEMP는 8.3 짧은 경로(RUNNER~1)다 — 긴 실제 경로로 펴서 돌려줘야 자식의 realpath cwd와 어긋나지 않는다
+  const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `${prefix} 공백-`)));
   TMP_DIRS.push(d);
   return d;
 }
@@ -146,6 +313,22 @@ process.stdout.write(JSON.stringify(out));
   assert.ok(!nodeOptions.includes('\\'), nodeOptions);
   assert.match(nodeOptions, /^--no-warnings --require "[^"]+cjs-readonly-resolver\.cjs" --import "file:\/\/\/?[^"]+esm-readonly-resolver\.mjs"$/);
   assert.ok(nodeOptions.includes(pathToFileURL(resolverEsmPath).href));
+  // 역슬래시로 바꾼 실제 경로가 cwd에 덧붙지 않고 원래 절대경로 그대로 실린다(Linux에서 `\home\...`도 같은 파일)
+  assert.ok(nodeOptions.includes(`--require "${path.resolve(resolverCjsPath).replace(/\\/g, '/')}"`), nodeOptions);
+  // Windows 드라이브 역슬래시 문자열은 어느 OS에서 만들어도 `C:/...` 한 가지 모양으로 바뀐다
+  const driveOptions = buildSafeNodeOptions({ cjsResolverPath: 'C:\\Users\\runner\\a b\\cjs-readonly-resolver.cjs', esmResolverPath: resolverEsmPath });
+  assert.ok(driveOptions.startsWith('--require "C:/Users/runner/a b/cjs-readonly-resolver.cjs" --import "'), driveOptions);
+  // GA5 · CA6: ESM 리졸버도 Windows 드라이브 역슬래시 경로면 어느 OS에서든 cwd 없이 file:///C:/… 한 가지 URL이 된다(공백 · 한글은 pathToFileURL과 같은 퍼센트 인코딩)
+  const bothDrive = buildSafeNodeOptions({ cjsResolverPath: 'C:\\runner\\공백 dir\\cjs-readonly-resolver.cjs', esmResolverPath: 'C:\\runner\\공백 dir\\esm-readonly-resolver.mjs' });
+  assert.equal(bothDrive, '--require "C:/runner/공백 dir/cjs-readonly-resolver.cjs" --import "file:///C:/runner/%EA%B3%B5%EB%B0%B1%20dir/esm-readonly-resolver.mjs"');
+  // [CA3] Windows UNC 경로는 빈 호스트(file:////srv/…)가 아니라 file://srv/share/…로 — 어느 OS에서든 같은 바이트, fileURLToPath와 호환
+  const uncEsm = '\\\\srv\\share\\synk 공백\\esm.mjs';
+  const uncOptions = buildSafeNodeOptions({ cjsResolverPath: '\\\\srv\\share\\synk 공백\\cjs.cjs', esmResolverPath: uncEsm });
+  assert.equal(uncOptions, '--require "//srv/share/synk 공백/cjs.cjs" --import "file://srv/share/synk%20%EA%B3%B5%EB%B0%B1/esm.mjs"');
+  assert.equal(toSafeFileUrl('//srv/share/synk 공백/esm.mjs'), 'file://srv/share/synk%20%EA%B3%B5%EB%B0%B1/esm.mjs');
+  assert.equal(fileURLToPath('file://srv/share/synk%20%EA%B3%B5%EB%B0%B1/esm.mjs', { windows: true }), uncEsm, 'Windows fileURLToPath가 그대로 UNC 경로로 되돌린다');
+  if (process.platform === 'win32') assert.equal(toSafeFileUrl('//srv/share/synk 공백/esm.mjs'), pathToFileURL(uncEsm).href, 'Windows의 pathToFileURL과 바이트 단위로 같다');
+  if (process.platform === 'win32') assert.equal(toSafeFileUrl('C:/runner/공백 dir/a~b#c?d%e.mjs'), pathToFileURL('C:\\runner\\공백 dir\\a~b#c?d%e.mjs').href, 'Windows의 pathToFileURL과 같은 인코딩');
 
   // 대조군: 리졸버 없이 돌리면 기본 탐색이 라이브 node_modules를 실제로 찾는다(라이브가 탐색 경로 안에 있다는 증명)
   const controlFile = write(iso, 'tools/control.cjs', "process.stdout.write(require('left-thing'));\n");
@@ -708,18 +891,24 @@ test('[GC22] 작업 사본은 독립 git 경계 — 워커가 최상위를 물�
   const repo = makeRepo();
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: repo }).status, 0);
   const tops = [];
-  const r = await loop.runWorkerReviewLoop({
-    ...baseOpts(repo, { keepRunDir: true }),
-    runWorker: async ({ workDir, env }) => {
-      for (const e of [env, cleanEnv()]) {
-        const g = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: path.join(workDir, 'lib'), env: e, encoding: 'utf8' });
-        tops.push(g.status === 0 ? g.stdout.trim() : `ERR ${g.stderr}`);
-      }
-      write(workDir, 'lib/sum.mjs', FIX_SUM);
-      return { ok: true };
-    },
-    runReview: async () => ({ findings: [] }),
-  });
+  // 격리 도우미가 없는 POSIX(호스팅 ubuntu 러너)에서는 가드가 git을 막는 것을 확인하고, 부모가 작업 사본을 등록해 고정 git 작업(git_toplevel)만 보조 프로세스에 맡긴다
+  const ext = canSpawnExternalInGuard ? null : await outsideHelper();
+  let r;
+  try {
+    r = await loop.runWorkerReviewLoop({
+      ...baseOpts(repo, { keepRunDir: true }),
+      runWorker: async ({ workDir, env }) => {
+        for (const e of [env, cleanEnv()]) {
+          const g = await guardedGit(ext, 'git_toplevel', { root: workDir, sub: 'lib', env: e });
+          tops.push(g.status === 0 ? g.stdout.trim() : `ERR ${g.stderr}`);
+        }
+        write(workDir, 'lib/sum.mjs', FIX_SUM);
+        return { ok: true };
+      },
+      runReview: async () => ({ findings: [] }),
+    });
+  } finally { if (ext) ext.close(); }
+  assert.equal(tops.length, 2);
   assert.equal(r.code, EXIT.PASS, JSON.stringify(r));
   const real = (p) => fs.realpathSync.native(p).toLowerCase();
   for (const top of tops) {
@@ -916,9 +1105,13 @@ test('[C8] full 단계는 지정된 시험 경로의 기존 시험까지 돌려 
 
 function aclOf(p) {
   const ps = [
-    '$a = Get-Acl -LiteralPath $env:SYNK_ACL_PATH',
+    // 호스팅 관리자 러너에서 Get-Acl이 SACL까지 읽다 조용히 null을 내지 않도록, 오류는 멈추고 DACL(Access)만 읽는다
+    "$ErrorActionPreference = 'Stop'",
+    '$p = $env:SYNK_ACL_PATH',
+    '$a = if (Test-Path -LiteralPath $p -PathType Container) { [System.IO.Directory]::GetAccessControl($p, [System.Security.AccessControl.AccessControlSections]::Access) } else { [System.IO.File]::GetAccessControl($p, [System.Security.AccessControl.AccessControlSections]::Access) }',
+    "if ($null -eq $a) { throw 'acl_null' }",
     '$r = @($a.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { [pscustomobject]@{ sid = $_.IdentityReference.Value; rights = [string]$_.FileSystemRights; type = [string]$_.AccessControlType; inherited = $_.IsInherited } })',
-    '[pscustomobject]@{ protected = $a.AreAccessRulesProtected; rules = $r } | ConvertTo-Json -Depth 4 -Compress',
+    '[pscustomobject]@{ protected = [bool]$a.AreAccessRulesProtected; rules = $r } | ConvertTo-Json -Depth 4 -Compress',
   ].join('; ');
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', env: { ...process.env, SYNK_ACL_PATH: p } });
   assert.equal(r.status, 0, r.stderr);
@@ -1299,7 +1492,7 @@ test('[GA58·GA60] run 폴더 단독 사용자 DACL · 남은 WAL·살아 있는
   r = await loopRun(repo, fixWorker, undefined, { runId: 'ga17' });
   assert.equal(r.code, EXIT.PASS, JSON.stringify(r));
   // GA1 · GA29: 다시 쓴 run 폴더의 남은 항목은 지우지 않고, 이번 실행 폴더만 걷는다
-  assert.deepEqual([read(d, 'mine.txt'), fs.existsSync(r.sessionDir)], ['user', false]);
+  assert.deepEqual([read(d, 'mine.txt'), fs.existsSync(r.sessionDir)], ['user', process.platform !== 'win32']); // r5 GA1·GA8·GA11: POSIX는 핸들 결속 삭제가 없어 세션 폴더를 보존한다
 });
 
 test('[GA61·GA62·GA64] 확정 뒤 대상 범위 생성도 차단 · 고친 시험도 기준선 갱신 · 지적 원소 스키마', async () => {
@@ -1357,11 +1550,16 @@ const nodeIn = (env, cwd, code) => spawnSync(process.execPath, ['-e', code], { e
 test('[GF1 · GF3 · GF16 · GF21 · F1] 검수의 git diff · 작업 사본 밖 쓰기 · 대상 아래 새 시험 · 문맥 변조', async () => {
   // 워커가 스스로 커밋해도 검수 명령의 git diff에는 시작 내용과의 차이가 보인다
   let diff = '';
-  let r = await loopRun(makeRepo(), async ({ workDir, env }) => {
-    write(workDir, 'lib/sum.mjs', FIX_SUM);
-    assert.equal(spawnSync('git', ['-c', 'user.name=w', '-c', 'user.email=w@w', 'commit', '-qam', 'hide'], { cwd: workDir, env, encoding: 'utf8' }).status, 0);
-    return { ok: true };
-  }, async ({ workDir, env }) => { diff = spawnSync('git', ['diff'], { cwd: workDir, env, encoding: 'utf8' }).stdout; return { findings: [] }; });
+  // 격리 도우미가 없는 POSIX에서는 가드가 git을 막는 것을 확인한 뒤, 부모가 사본을 등록해 고정 git 작업(git_commit_hide · git_diff)만 보조 프로세스에 맡긴다
+  const ext = canSpawnExternalInGuard ? null : await outsideHelper();
+  let r;
+  try {
+    r = await loopRun(makeRepo(), async ({ workDir, env }) => {
+      write(workDir, 'lib/sum.mjs', FIX_SUM);
+      assert.equal((await guardedGit(ext, 'git_commit_hide', { root: workDir, env })).status, 0);
+      return { ok: true };
+    }, async ({ workDir, env }) => { diff = (await guardedGit(ext, 'git_diff', { root: workDir, env })).stdout; return { findings: [] }; });
+  } finally { if (ext) ext.close(); }
   assert.equal(r.code, EXIT.PASS, JSON.stringify(r));
   assert.match(diff, /-\s+return a - b;[\s\S]*\+\s+return a \+ b;/);
   for (const side of ['base', 'testbase']) {
@@ -1946,14 +2144,23 @@ test('[GA7] Red 시험은 호출마다 수정 전 기준본의 새 사본에서 
 
 test('[GA8 · r6 GA2] Node 시험은 삭제된 대상 파일을 잠깐 만들 수 없고, 셸 자식이 그 경로에 잠깐 만들었다 지운 것도 잡는다', async () => {
   const PROBE = (body) => `import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\ntest('삭제 대상 임시 생성', () => {\n  ${body}\n});\n`;
+  // body는 문자열이거나, 만든 저장소를 받아 본문을 돌려주는 async 함수(보조 프로세스에 그 저장소를 등록할 때)다
   const run = (body) => { const repo = makeRepo(); write(repo, 'lib/old.mjs', 'export const old = 1;\n');
-    return [repo, loopRun(repo, async ({ workDir }) => { fs.rmSync(path.join(workDir, 'lib/old.mjs')); write(workDir, 'tests/sum-f1.test.mjs', PROBE(body)); return { ok: true }; }, undefined, { allowedPaths: ['lib/old.mjs'] })]; };
+    return [repo, (async () => { const b = typeof body === 'function' ? await body(repo) : body;
+      return loopRun(repo, async ({ workDir }) => { fs.rmSync(path.join(workDir, 'lib/old.mjs')); write(workDir, 'tests/sum-f1.test.mjs', PROBE(b)); return { ok: true }; }, undefined, { allowedPaths: ['lib/old.mjs'] }); })()]; };
   let [repo, p] = run("const u = new URL('../lib/old.mjs', import.meta.url); let made = false;\n  try { fs.writeFileSync(u, 'export const old = 2;'); made = true; fs.unlinkSync(u); } catch {}\n  fs.writeFileSync(new URL('../.synk-tmp/ok.txt', import.meta.url), 'ok');\n  assert.equal(made, false, '삭제된 대상 경로에 임시 모듈을 만들었다');");
   let r = await p;
   assert.deepEqual([r.code, fs.existsSync(path.join(repo, 'lib/old.mjs'))], [EXIT.PASS, false], JSON.stringify(r.detail || r.log).slice(0, 2000));
   // r6 GA1: 대상 파일의 부모 폴더 시각 변화만으로는 거부하지 않는다 — 대신 하위 경로의 삭제 예정 파일을 셸 자식이 잠깐 만들었다 지우면 감시 프로세스가 잡는다
-  [repo, p] = run("const r = spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'cd lib && echo x> old.mjs && del old.mjs'] : ['-c', 'echo x > lib/old.mjs && rm lib/old.mjs'], { encoding: 'utf8' });\n  assert.equal(r.status, 0, String(r.stderr));");
-  r = await p;
+  // 격리 도우미가 없는 POSIX에서는 시험 자식이 자기 sh가 isolation_unavailable로 막히는 것을 먼저 확인하고(GA6), 가드 밖 보조 프로세스가 등록된 저장소 안에서
+  // 같은 디스크 직접 쓰기를 쉬지 않고 바로 한다(CA4 — 부모 폴더 lib는 처음부터 있어 감시가 READY 때 이미 붙어 있다)
+  const ext = canSpawnExternalInGuard ? null : await outsideHelper();
+  try {
+    [repo, p] = run(canSpawnExternalInGuard
+      ? "const r = spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'cd lib && echo x> old.mjs && del old.mjs'] : ['-c', 'echo x > lib/old.mjs && rm lib/old.mjs'], { encoding: 'utf8' });\n  assert.equal(r.status, 0, String(r.stderr));"
+      : async (root) => `${SH_BLOCKED}\n  const r = ${ext.fsCall(await ext.planFsN(root, [['write', 'lib/old.mjs', 'x\n'], ['rm', 'lib/old.mjs']]))};\n  assert.equal(r.status, 0, String(r.stderr));`);
+    r = await p;
+  } finally { if (ext) ext.close(); }
   assert.deepEqual([r.code, r.reason, r.detail && r.detail.stage, r.detail && r.detail.files], [EXIT.SCOPE, 'targets_modified_after_freeze', 'tests', ['lib/old.mjs']], JSON.stringify(r.detail || r.log).slice(0, 2000));
   assert.ok(fs.existsSync(path.join(repo, 'lib/old.mjs')));
 });
@@ -2042,32 +2249,47 @@ test('[r5 GA7] 구문 분석 실패 폴백은 . · ?. 뒤 줄바꿈의 test(…)
 // ───────────── r6 아스트라 · 페이블 지적(GA1~GA8) 회귀 시험 ─────────────
 
 test('[r6 GA1 · GA4] 검증 대상이 lib/sum.mjs 한 파일이면, 시험이 그 옆에 lib/report.tmp를 만들었다 지워도 통과한다', async () => {
+  // 격리 도우미가 없는 POSIX에서는 시험 자식이 자기 sh가 막히는 것을 먼저 확인하고(GA6), 시험 안 셸 대신 가드 밖 보조 프로세스가
+  // 등록된 저장소 안에서 형제 파일을 쉬지 않고 바로 만들었다 지운다(CA4 — lib는 처음부터 있다)
+  const ext = canSpawnExternalInGuard ? null : await outsideHelper();
+  const repo = makeRepo();
+  const plans = ext ? await ext.planFsN(repo, [['write', 'lib/report.tmp', 'r\n'], ['rm', 'lib/report.tmp']]) : null;
   const BODY = [
     "const p = new URL('../lib/report.tmp', import.meta.url); fs.writeFileSync(p, 'r'); fs.unlinkSync(p);",
-    "const sh = spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'cd lib && echo r> report.tmp && del report.tmp'] : ['-c', 'echo r > lib/report.tmp && rm lib/report.tmp'], { encoding: 'utf8' });",
+    canSpawnExternalInGuard
+      ? "const sh = spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'cd lib && echo r> report.tmp && del report.tmp'] : ['-c', 'echo r > lib/report.tmp && rm lib/report.tmp'], { encoding: 'utf8' });"
+      : `${SH_BLOCKED}\n  const sh = ${ext.fsCall(plans)};`,
     "assert.equal(sh.status, 0, String(sh.stderr));",
     "assert.throws(() => fs.writeFileSync(new URL('../lib/sum.mjs', import.meta.url), 'x'), { code: 'EACCES' });",
     "assert.equal(sum(2, 3), 5, '[REPRO:F1:two-plus-three]');",
     "t.diagnostic('[REPRO_PASS:F1:two-plus-three]');",
   ].join('\n  ');
   const SRC = R2G_TEST(BODY).replace("import assert from 'node:assert/strict';", "import assert from 'node:assert/strict';\nimport fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';");
-  const repo = makeRepo();
-  const r = await loop.runWorkerReviewLoop({ ...baseOpts(repo, { allowedPaths: ['lib/sum.mjs'] }), ...scenario((w) => { write(w, 'lib/sum.mjs', FIX_SUM); write(w, 'tests/sum-f1.test.mjs', SRC); }) });
+  let r;
+  try { r = await loop.runWorkerReviewLoop({ ...baseOpts(repo, { allowedPaths: ['lib/sum.mjs'] }), ...scenario((w) => { write(w, 'lib/sum.mjs', FIX_SUM); write(w, 'tests/sum-f1.test.mjs', SRC); }) }); } finally { if (ext) ext.close(); }
   assert.equal(r.code, EXIT.PASS, JSON.stringify(r.detail || r.log).slice(0, 3000));
   assert.deepEqual([read(repo, 'lib/sum.mjs'), read(repo, 'lib/report.tmp')], [FIX_SUM, null]);
   assert.ok(r.log.some((l) => l.step === 'red_to_green'), 'Red·Green 동기 시험을 거쳤다');
 });
 
 test('[r6 GA2] 사본 루트의 삭제 예정 파일을 Green 시험의 셸 자식이 잠깐 만들었다 지우면 targets_modified_after_freeze로 막는다', async () => {
+  // 격리 도우미가 없는 POSIX에서는 시험 자식이 자기 sh가 막히는 것을 먼저 확인하고(GA6), 시험 안 셸 대신 가드 밖 보조 프로세스가
+  // 등록된 저장소 안에서 삭제 예정 파일을 쉬지 않고 바로 만들었다 지운다(CA4 — 사본 루트는 처음부터 감시된다)
+  const ext = canSpawnExternalInGuard ? null : await outsideHelper();
+  const repo = makeRepo(); write(repo, 'gone.mjs', 'export const gone = 1;\n');
+  const plans = ext ? await ext.planFsN(repo, [['write', 'gone.mjs', 'x\n'], ['rm', 'gone.mjs']]) : null;
+  const SH = canSpawnExternalInGuard
+    ? "spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'echo x> gone.mjs && del gone.mjs'] : ['-c', 'echo x > gone.mjs && rm gone.mjs'], { encoding: 'utf8' })"
+    : ext.fsCall(plans);
   const BODY = [
     "const gone = new URL('../gone.mjs', import.meta.url);",
-    "if (!fs.existsSync(gone)) { const sh = spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'echo x> gone.mjs && del gone.mjs'] : ['-c', 'echo x > gone.mjs && rm gone.mjs'], { encoding: 'utf8' }); assert.equal(sh.status, 0, String(sh.stderr)); assert.equal(fs.existsSync(gone), false); }",
+    `if (!fs.existsSync(gone)) { ${ext ? `${SH_BLOCKED} ` : ''}const sh = ${SH}; assert.equal(sh.status, 0, String(sh.stderr)); assert.equal(fs.existsSync(gone), false); }`,
     "assert.equal(sum(2, 3), 5, '[REPRO:F1:two-plus-three]');",
     "t.diagnostic('[REPRO_PASS:F1:two-plus-three]');",
   ].join('\n  ');
   const SRC = R2G_TEST(BODY).replace("import assert from 'node:assert/strict';", "import assert from 'node:assert/strict';\nimport fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';");
-  const repo = makeRepo(); write(repo, 'gone.mjs', 'export const gone = 1;\n');
-  const r = await loop.runWorkerReviewLoop({ ...baseOpts(repo, { allowedPaths: ['lib', 'gone.mjs'] }), ...scenario((w) => { write(w, 'lib/sum.mjs', FIX_SUM); write(w, 'tests/sum-f1.test.mjs', SRC); fs.rmSync(path.join(w, 'gone.mjs')); }) });
+  let r;
+  try { r = await loop.runWorkerReviewLoop({ ...baseOpts(repo, { allowedPaths: ['lib', 'gone.mjs'] }), ...scenario((w) => { write(w, 'lib/sum.mjs', FIX_SUM); write(w, 'tests/sum-f1.test.mjs', SRC); fs.rmSync(path.join(w, 'gone.mjs')); }) }); } finally { if (ext) ext.close(); }
   assert.deepEqual([r.code, r.reason, r.detail && r.detail.stage, r.detail && r.detail.files], [EXIT.SCOPE, 'targets_modified_after_freeze', 'green', ['gone.mjs']], JSON.stringify(r.detail || r.log).slice(0, 3000));
   assert.deepEqual([read(repo, 'gone.mjs'), read(repo, 'lib/sum.mjs')], ['export const gone = 1;\n', 'export function sum(a, b) {\n  return a - b;\n}\n']);
 });
@@ -2131,6 +2353,7 @@ test('[r7 GA2 · GA10 · GA11 · GA13] x.assert.throws는 시험 콜백 첫 매�
 });
 
 const watchDir = () => { const d = tmp('synk-r7-watch'); write(d, 'lib/sum.mjs', 'x'); return d; };
+const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const dirId = (p) => { const s = fs.lstatSync(p, { bigint: true }); return `${s.dev}:${s.ino}`; };
 const shIn = (cwd, win, posix) => spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', win] : ['-c', posix], { cwd, encoding: 'utf8' });
 
@@ -2173,21 +2396,207 @@ test('[r7 GA5] 개별 대상의 상위 폴더는 형제 산출물은 허용하�
   assert.equal(w.finish(), 'lib', '다른 폴더로 교체');
 });
 
+// 감시 방식: 기본(Windows · macOS 루트 재귀 감시, Linux python3 inotify)과 관심 폴더 · 하위 폴더별 fs.watch 감시(perdir)를 둘 다 돌린다
+const WATCH_MODES = [undefined, 'perdir'];
+const modeName = (m) => m || (process.platform === 'linux' ? 'inotify' : 'recursive');
+// 감시를 붙이기도 전에 생겼다 사라진 관심 폴더를 적중으로 닫는 방식 — mask로 폴더(IN_ISDIR)를 가르는 Linux inotify뿐이다.
+// 폴더별 감시(perdir)는 일반 파일과 폴더를 가르지 못해(r2 GA3) 보지 못한 자리를 적중으로 닫지 않고, 본 경로의 접미사 추적(seenPaths)으로 옮겨 온 폴더를 잡는다.
+const kernelWatch = (m) => m !== 'perdir' && process.platform === 'linux';
+// r2 GA6: 감시 부착 확정 신호 — 고정 대기 대신 감시 프로세스가 그 경로(또는 루트 재귀 감시 '**')를 적을 때까지 기다린다(최대 3초, 5ms 간격)
+const watchLog = () => path.join(tmp('synk-watched'), 'watched.txt');
+const waitWatched = (wf, rel) => {
+  for (const end = Date.now() + 3000; Date.now() < end; sleepMs(5)) {
+    let t = ''; try { t = fs.readFileSync(wf, 'utf8'); } catch { /* 아직 없음 */ }
+    const lines = t.split('\n');
+    if (lines.includes(rel) || lines.includes('**')) return;
+  }
+  assert.fail(`감시가 ${rel}에 붙지 않았다`);
+};
+
 test('[r7 GA6 · GA9] 사본에 없는 상위 폴더를 만들어 형제 산출물을 쓰는 것은 통과하고, 그 안의 삭제 예정 파일이 잠깐이라도 생기면 막는다', async () => {
-  let d = watchDir(); let w = loop.startMissingWatcher(d, ['gen/old.mjs']);
-  fs.mkdirSync(path.join(d, 'gen')); fs.writeFileSync(path.join(d, 'gen/report.tmp'), 'r'); fs.unlinkSync(path.join(d, 'gen/report.tmp')); fs.rmdirSync(path.join(d, 'gen'));
-  assert.equal(w.finish(), null, '없는 부모 폴더 생성만으로는 적중이 아니다');
-  d = watchDir(); w = loop.startMissingWatcher(d, ['gen/old.mjs']);
-  write(d, 'tmp_dir/old.mjs', 'x'); fs.renameSync(path.join(d, 'tmp_dir'), path.join(d, 'gen')); fs.rmSync(path.join(d, 'gen'), { recursive: true });
-  assert.equal(w.finish(), 'gen/old.mjs', '이름 바꿔치기로 반입한 old.mjs');
-  const PROBE = (body) => `import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\ntest('없는 부모 폴더', () => {\n  ${body}\n});\n`;
+  for (const mode of WATCH_MODES) {
+    // ① 감시가 gen에 붙은 뒤 형제 산출물을 만들고 지우고 gen까지 지우면 통과(CA3을 Fail-Closed로 되돌려도 정상 시험은 막지 않는다)
+    let wf = watchLog(); let d = watchDir(); let w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode, watchedFile: wf });
+    fs.mkdirSync(path.join(d, 'gen')); waitWatched(wf, 'gen'); fs.writeFileSync(path.join(d, 'gen/report.tmp'), 'r'); fs.unlinkSync(path.join(d, 'gen/report.tmp')); fs.rmdirSync(path.join(d, 'gen'));
+    assert.equal(w.finish(), null, `${modeName(mode)}: 없는 부모 폴더 생성만으로는 적중이 아니다`);
+    // CA3: 감시를 붙이기도 전에 폴더째 만들었다 지웠으면 그 안을 증명할 수 없다 — inotify는 폴더 생성(IN_ISDIR)을 알아 적중으로 닫는다(사건 처리를 늦춰 그 틈을 재현)
+    d = watchDir(); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode, lagMs: 300 });
+    fs.mkdirSync(path.join(d, 'gen')); fs.rmdirSync(path.join(d, 'gen')); sleepMs(600); // 지연된 사건 처리가 끝날 때까지 기다린다
+    assert.equal(w.finish(), kernelWatch(mode) ? 'gen/old.mjs' : null, `${modeName(mode)}: 감시 부착 전에 사라진 관심 폴더`);
+    // 같은 폴더에서 이름 바꿔치기로 반입하고 곧바로 지운 old.mjs — 반입 폴더(tmp_dir)를 감시 시작 전에 만들어 두면 폴더별 감시도 본 경로(tmp_dir/old.mjs)로 잡는다
+    d = watchDir(); write(d, 'tmp_dir/old.mjs', 'x'); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    fs.renameSync(path.join(d, 'tmp_dir'), path.join(d, 'gen')); fs.rmSync(path.join(d, 'gen'), { recursive: true });
+    assert.equal(w.finish(), 'gen/old.mjs', `${modeName(mode)}: 이름 바꿔치기로 반입한 old.mjs`);
+    if (mode === 'perdir') continue;
+    // 감시 시작 뒤에 만든 폴더를 곧바로 바꿔치기 — inotify · 재귀 감시는 그 사이 사건까지 본다
+    d = watchDir(); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    write(d, 'tmp_dir/old.mjs', 'x'); fs.renameSync(path.join(d, 'tmp_dir'), path.join(d, 'gen')); fs.rmSync(path.join(d, 'gen'), { recursive: true });
+    assert.equal(w.finish(), 'gen/old.mjs', `${modeName(mode)}: 감시 시작 뒤 만든 폴더의 이름 바꿔치기 반입`);
+  }
+  const PROBE = (body) => `import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nimport { fileURLToPath } from 'node:url';\ntest('없는 부모 폴더', () => {\n  ${body}\n});\n`;
+  // body는 문자열이거나, 만든 저장소를 받아 본문을 돌려주는 async 함수(보조 프로세스에 계획을 등록할 때)다
   const run = (body) => { const repo = makeRepo(); write(repo, 'gen/old.mjs', 'export const old = 1;\n');
-    return [repo, loopRun(repo, async ({ workDir }) => { fs.rmSync(path.join(workDir, 'gen'), { recursive: true }); write(workDir, 'tests/sum-f1.test.mjs', PROBE(body)); return { ok: true }; }, undefined, { allowedPaths: ['gen/old.mjs'] })]; };
+    return [repo, (async () => { const b = typeof body === 'function' ? await body(repo) : body;
+      return loopRun(repo, async ({ workDir }) => { fs.rmSync(path.join(workDir, 'gen'), { recursive: true }); write(workDir, 'tests/sum-f1.test.mjs', PROBE(b)); return { ok: true }; }, undefined, { allowedPaths: ['gen/old.mjs'], watchLog: true }); })()]; };
   let [repo, p] = run("fs.mkdirSync(new URL('../gen', import.meta.url), { recursive: true }); const f = new URL('../gen/report.tmp', import.meta.url); fs.writeFileSync(f, 'r'); fs.unlinkSync(f); assert.ok(true);");
   let r = await p;
   assert.deepEqual([r.code, fs.existsSync(path.join(repo, 'gen/old.mjs'))], [EXIT.PASS, false], JSON.stringify(r.detail || r.log).slice(0, 2000));
-  [repo, p] = run("const r = spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'mkdir gen && cd gen && echo x> old.mjs && del old.mjs'] : ['-c', 'mkdir -p gen && echo x > gen/old.mjs && rm gen/old.mjs'], { encoding: 'utf8' });\n  assert.equal(r.status, 0, String(r.stderr));");
-  r = await p;
+  // 격리 도우미가 없는 POSIX에서는 시험 자식이 자기 sh가 막히는 것을 먼저 확인하고(GA6), 가드 밖 보조 프로세스가 부모가 승인한 계획대로 같은 순서로 디스크에 직접 한다.
+  // 처음에 없던 gen은 만든 뒤 감시 프로세스가 gen을 적을 때까지(<사본>.loop-watch-watched) 기다리고(r2 GA6), old.mjs는 쓰자마자 쉬지 않고 지운다(CA4 — 사건 감시가 순간 출현을 잡는지 본다)
+  const WAIT_GEN = "const wf = fileURLToPath(new URL('..', import.meta.url)).slice(0, -1) + '.loop-watch-watched';\n  for (const end = Date.now() + 3000; Date.now() < end; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5)) { let t = ''; try { t = fs.readFileSync(wf, 'utf8'); } catch {} if (t.split('\\n').some((l) => l === 'gen' || l === '**')) break; }";
+  const ext = canSpawnExternalInGuard ? null : await outsideHelper();
+  try {
+    [repo, p] = run(canSpawnExternalInGuard
+      ? "const r = spawnSync(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/c', 'mkdir gen && cd gen && echo x> old.mjs && del old.mjs'] : ['-c', 'mkdir -p gen && echo x > gen/old.mjs && rm gen/old.mjs'], { encoding: 'utf8' });\n  assert.equal(r.status, 0, String(r.stderr));"
+      : async (root) => `${SH_BLOCKED}\n  const m = ${ext.fsCall(await ext.planFsN(root, [['mkdir', 'gen']]))};\n  assert.equal(m.status, 0, String(m.stderr));\n  ${WAIT_GEN}\n  const r = ${ext.fsCall(await ext.planFsN(root, [['write', 'gen/old.mjs', 'x\n'], ['rm', 'gen/old.mjs']]))};\n  assert.equal(r.status, 0, String(r.stderr));`);
+    r = await p;
+  } finally { if (ext) ext.close(); }
   assert.deepEqual([r.code, r.reason, r.detail && r.detail.stage, r.detail && r.detail.files], [EXIT.SCOPE, 'targets_modified_after_freeze', 'tests', ['gen/old.mjs']], JSON.stringify(r.detail || r.log).slice(0, 2000));
   assert.ok(fs.existsSync(path.join(repo, 'gen/old.mjs')));
+});
+
+test('[GA3 · GA4 · CA1 · CA2 · CA7] 다른 하위 폴더에서 옮겨 온 상위 폴더는 잡고, 형제 파일 삭제 뒤 mkdir · 무관한 임시 폴더는 통과한다', () => {
+  for (const mode of WATCH_MODES) {
+    // GA3 · CA1: .synk-tmp/stage에 채운 폴더를 gen으로 옮기고 곧바로 지운다 — 부모 폴더가 달라도 반입이다
+    // 감시 시작 전에 채워 둔 stage — 폴더별 감시도 본 경로(.synk-tmp/stage/old.mjs)로 잡는다(r2 GA7 — lagMs 없이)
+    let d = watchDir(); write(d, '.synk-tmp/stage/old.mjs', 'x');
+    let w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    fs.renameSync(path.join(d, '.synk-tmp/stage'), path.join(d, 'gen')); fs.rmSync(path.join(d, 'gen'), { recursive: true });
+    assert.equal(w.finish(), 'gen/old.mjs', `${modeName(mode)}: 다른 하위 폴더 .synk-tmp/stage에서 옮겨 온 gen/old.mjs`);
+    if (mode !== 'perdir') {
+      // 감시 시작 뒤에 채운 stage — inotify · 재귀 감시는 그 사이 사건까지 본다
+      d = watchDir(); write(d, '.synk-tmp/keep.txt', 'k'); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+      write(d, '.synk-tmp/stage/old.mjs', 'x'); fs.renameSync(path.join(d, '.synk-tmp/stage'), path.join(d, 'gen')); fs.rmSync(path.join(d, 'gen'), { recursive: true });
+      assert.equal(w.finish(), 'gen/old.mjs', `${modeName(mode)}: 감시 시작 뒤 채워 옮겨 온 gen/old.mjs`);
+    }
+    // GA4 · CA2: 형제 파일 scratch.tmp를 지운 직후 빈 gen을 만들고 그 안에 산출물을 만들었다 지운다 — 새로 만든 폴더라 적중이 아니다
+    d = watchDir(); write(d, 'scratch.tmp', 's');
+    w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    fs.unlinkSync(path.join(d, 'scratch.tmp')); fs.mkdirSync(path.join(d, 'gen')); fs.writeFileSync(path.join(d, 'gen/report.tmp'), 'r'); fs.unlinkSync(path.join(d, 'gen/report.tmp'));
+    assert.equal(w.finish(), null, `${modeName(mode)}: 형제 파일 삭제 직후 mkdir gen`);
+    // CA7: 관심 밖 임시 폴더 .synk-tmp/x/y를 만들자마자 지워도 적중이 아니다(관심 밖 폴더의 감시 실패는 조용히 넘어간다)
+    d = watchDir(); w = loop.startMissingWatcher(d, ['gen/old.mjs'], { lib: dirId(path.join(d, 'lib')) }, { mode });
+    fs.mkdirSync(path.join(d, '.synk-tmp/x/y'), { recursive: true }); fs.writeFileSync(path.join(d, '.synk-tmp/x/y/t.txt'), 't'); fs.rmSync(path.join(d, '.synk-tmp'), { recursive: true });
+    assert.equal(w.finish(), null, `${modeName(mode)}: 무관한 .synk-tmp/x/y 생성 · 즉시 삭제`);
+  }
+});
+
+test('[A1 · CA1] 2단계 이상 삭제 예정 경로 — 상위 폴더를 옮긴 뒤 새로 만든 사슬은 다시 감시하고, 옮겨 나간 옛 하위 폴더의 사건은 삭제 예정 경로로 읽지 않는다', () => {
+  const setup = (mode) => {
+    const wf = watchLog(); const d = watchDir(); fs.mkdirSync(path.join(d, 'a/b'), { recursive: true }); fs.mkdirSync(path.join(d, '.synk-tmp'));
+    return { wf, d, w: loop.startMissingWatcher(d, ['a/b/c/old.mjs'], {}, { mode, watchedFile: wf }) };
+  };
+  // Windows는 하위 폴더(a/b)에 감시 핸들이 열려 있으면 상위 폴더 a의 이름 바꾸기를 EPERM으로 막는다 — 폴더별 감시(perdir)에서는 이 이동이 일어날 수 없다
+  const moveA = (d, w, mode) => {
+    try { fs.renameSync(path.join(d, 'a'), path.join(d, '.synk-tmp/prev')); return true; } catch (e) {
+      assert.ok(process.platform === 'win32' && mode === 'perdir' && e.code === 'EPERM', `${modeName(mode)}: ${e && e.message}`);
+      assert.equal(w.finish(), null); return false;
+    }
+  };
+  for (const mode of WATCH_MODES) {
+    // ① 거짓 음성: a를 .synk-tmp/prev로 옮긴 뒤 새 a/b/c를 만들고 a/b/c/old.mjs를 썼다 즉시 지운다 — 옛 a/b 감시가 새 a/b를 가리지 않는다
+    let { wf, d, w } = setup(mode);
+    if (!moveA(d, w, mode)) continue;
+    fs.mkdirSync(path.join(d, 'a/b/c'), { recursive: true }); waitWatched(wf, 'a/b/c');
+    fs.writeFileSync(path.join(d, 'a/b/c/old.mjs'), 'x'); fs.unlinkSync(path.join(d, 'a/b/c/old.mjs'));
+    assert.equal(w.finish(), 'a/b/c/old.mjs', `${modeName(mode)}: 옮긴 뒤 새로 만든 a/b/c/old.mjs`);
+    // ② 거짓 양성: a를 .synk-tmp/prev로 옮긴 뒤 .synk-tmp/prev/b/c/old.mjs를 쓴다 — 삭제 예정 경로가 아니다
+    ({ wf, d, w } = setup(mode));
+    assert.equal(moveA(d, w, mode), true);
+    fs.mkdirSync(path.join(d, '.synk-tmp/prev/b/c')); waitWatched(wf, '.synk-tmp/prev/b/c');
+    fs.writeFileSync(path.join(d, '.synk-tmp/prev/b/c/old.mjs'), 'x'); fs.unlinkSync(path.join(d, '.synk-tmp/prev/b/c/old.mjs'));
+    assert.equal(w.finish(), null, `${modeName(mode)}: 옮겨 나간 .synk-tmp/prev/b/c/old.mjs`);
+  }
+});
+
+test('[GA1 · GA2 · GA3 · GA7 · GA10] 옮겨 온 폴더의 본 경로 추적 · 지켜보던 폴더의 정상 이동 · 상위 폴더 자리의 일반 파일과 링크', () => {
+  // GA1: 기본 감시에서 tmp1/old.mjs를 만들고 tmp1을 gen으로 바꿨다가 곧바로 tmp2로 바꿔도 gen/old.mjs의 출현이다
+  let d = watchDir(); let w = loop.startMissingWatcher(d, ['gen/old.mjs']);
+  write(d, 'tmp1/old.mjs', 'x'); fs.renameSync(path.join(d, 'tmp1'), path.join(d, 'gen')); fs.renameSync(path.join(d, 'gen'), path.join(d, 'tmp2'));
+  assert.equal(w.finish(), 'gen/old.mjs', `${modeName()}: tmp1 → gen → tmp2`);
+  for (const mode of WATCH_MODES) {
+    // GA2: report.tmp만 든 .synk-tmp/stage를 gen으로 옮겨 그대로 둔다 — 지켜보던 폴더의 정상 이동이고 안에 삭제 예정 파일이 없다
+    d = watchDir(); write(d, '.synk-tmp/stage/report.tmp', 'r'); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    fs.renameSync(path.join(d, '.synk-tmp/stage'), path.join(d, 'gen'));
+    assert.equal(w.finish(), null, `${modeName(mode)}: report.tmp만 든 폴더를 gen으로 옮김`);
+    // GA3: 상위 폴더 자리에 일반 파일 gen을 만들었다 즉시 지운다 — gen/old.mjs를 품을 수 없다
+    d = watchDir(); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    fs.writeFileSync(path.join(d, 'gen'), 'f'); fs.unlinkSync(path.join(d, 'gen'));
+    assert.equal(w.finish(), null, `${modeName(mode)}: 일반 파일 gen 생성 · 즉시 삭제`);
+    // GA3: 심볼릭 링크(Windows는 정션) gen은 삭제 예정 경로를 다른 곳으로 잇는다
+    d = watchDir(); const target = tmp('synk-link-target'); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    fs.symlinkSync(target, path.join(d, 'gen'), process.platform === 'win32' ? 'junction' : 'dir');
+    assert.equal(w.finish(), 'gen/old.mjs', `${modeName(mode)}: 링크 gen`);
+    // GA7: .synk-tmp/stage/old.mjs를 gen으로 옮긴 뒤 gen/old.mjs만 지운다(gen은 남는다)
+    d = watchDir(); write(d, '.synk-tmp/stage/old.mjs', 'x'); w = loop.startMissingWatcher(d, ['gen/old.mjs'], {}, { mode });
+    fs.renameSync(path.join(d, '.synk-tmp/stage'), path.join(d, 'gen')); fs.unlinkSync(path.join(d, 'gen/old.mjs'));
+    assert.equal(w.finish(), 'gen/old.mjs', `${modeName(mode)}: 옮긴 뒤 gen/old.mjs만 지움`);
+    assert.ok(fs.existsSync(path.join(d, 'gen')));
+    // GA10: 삭제 예정이 gen1/a.mjs · gen2/b.mjs일 때 gen1(b.mjs를 품음)을 gen2로 옮기고 gen2/b.mjs만 지운다
+    d = watchDir(); write(d, 'gen1/b.mjs', 'b'); w = loop.startMissingWatcher(d, ['gen1/a.mjs', 'gen2/b.mjs'], {}, { mode });
+    fs.renameSync(path.join(d, 'gen1'), path.join(d, 'gen2')); fs.unlinkSync(path.join(d, 'gen2/b.mjs'));
+    assert.equal(w.finish(), 'gen2/b.mjs', `${modeName(mode)}: gen1 → gen2 이동 뒤 gen2/b.mjs만 지움`);
+  }
+});
+
+test('[GA1 · CA5 · GA5 · GA8 · CA4] 가드 밖 보조 프로세스: 긴 TMPDIR에서도 뜨고, 부모가 승인한 1회용 계획만 작업 폴더에서 실행하며, 토큰 · 위치 · 임의 단계 · 임의 명령을 거부한다', async () => {
+  // GA5: 110바이트 넘는 TMPDIR(Windows는 TMP · TEMP)로 띄워도 소켓 경로가 sun_path 한도를 넘지 않는다
+  const longBase = tmp('synk-long');
+  const longTmp = path.join(longBase, 'L'.repeat(Math.max(1, 111 - Buffer.byteLength(longBase))));
+  fs.mkdirSync(longTmp);
+  assert.ok(Buffer.byteLength(longTmp) >= 110, longTmp);
+  const ext = await outsideHelper({ env: cleanEnv({ TMPDIR: longTmp, TMP: longTmp, TEMP: longTmp }) });
+  try {
+    const root = tmp('synk-helper-root'); const outside = tmp('synk-helper-out');
+    const work = path.join(root, '.tmp', '워커검수루프', 'run-x', 'exec-y', 'work 공백'); fs.mkdirSync(work, { recursive: true });
+    const bad = (r, why) => { assert.equal(r.status, 1, JSON.stringify(r)); assert.equal(r.denied, true, JSON.stringify(r)); assert.match(r.stderr, why); };
+    // 시험 자식이 쓰는 클라이언트 식(fsCall) — 자식에게는 addr · planId · planToken만 가고, 자식은 자기 실제 cwd와 함께 exec_plan만 보낸다
+    const viaClient = (plan, cwd) => { const c = spawnSync(process.execPath, ['-e', `const { spawnSync } = require('child_process'); const r = ${ext.fsCall(plan)}; process.stdout.write(JSON.stringify({ status: r.status, stderr: r.stderr }));`], { cwd, encoding: 'utf8', env: cleanEnv() }); return JSON.parse(c.stdout); };
+    const execPlan = (plan, cwd, extra = {}) => ext.ask({ op: 'exec_plan', token: plan.planToken, planId: plan.planId, cwd, ...extra });
+    const plan = await ext.planFs(root, [['mkdir', 'gen'], ['write', 'gen/a.txt', 'a']]);
+    assert.ok(!ext.fsCall(plan).includes('gen/a.txt'), '자식에게 넘기는 식에는 단계가 없다');
+    assert.deepEqual(viaClient(plan, work), { status: 0, stderr: '' }, '작업 폴더에서 한 번은 된다');
+    assert.equal(read(work, 'gen/a.txt'), 'a');
+    const again = viaClient(plan, work); assert.equal(again.status, 1); assert.match(again.stderr, /plan_used/, '같은 계획을 다시 부르면 거부한다');
+    bad(await execPlan(plan, work), /plan_used/);
+    // 계획 배열은 앞의 소진된 계획을 건너뛰고 다음 것을 쓴다(Red · Green · 전체 시험 단계마다 하나씩)
+    const two = await ext.planFsN(root, [['write', 'n.txt', 'n']], 2);
+    assert.deepEqual([viaClient(two, work).status, viaClient(two, work).status, viaClient(two, work).status], [0, 0, 1]);
+    // 실행 위치: 저장소 루트 · .tmp/워커검수루프 자체 · 그 밖의 .tmp 폴더 · 루트 밖은 거부 — 토큰을 확인한 즉시 소진되므로 위치가 틀려도 다시 쓸 수 없다
+    let p = await ext.planFs(root, [['write', 'x.txt', 'x']]);
+    bad(await execPlan(p, root), /cwd_not_workdir/);
+    bad(await execPlan(p, work), /plan_used/);
+    fs.mkdirSync(path.join(root, '.tmp', 'other', 'w'), { recursive: true });
+    for (const cwd of [path.join(root, '.tmp', '워커검수루프'), path.join(root, '.tmp', 'other', 'w'), outside]) bad(await execPlan(await ext.planFs(root, [['write', 'x.txt', 'x']]), cwd), /cwd_not_workdir/);
+    const fromOutside = viaClient(await ext.planFs(root, [['write', 'x.txt', 'x']]), outside);
+    assert.equal(fromOutside.status, 1); assert.match(fromOutside.stderr, /cwd_not_workdir/, '루트 밖 cwd의 자식은 거부한다');
+    // 잘못된 토큰은 소진하지 않고 거부한다
+    p = await ext.planFs(root, [['write', 'only.txt', 'o']]);
+    bad(await execPlan(p, work, { token: 'f'.repeat(64) }), /token/);
+    bad(await execPlan(p, work, { token: p.planToken.slice(1) }), /token/);
+    bad(await execPlan({ planId: 'nope', planToken: p.planToken }, work), /token/);
+    // 자식이 단계를 덧붙여도 부모가 등록한 단계만 한다
+    assert.equal((await execPlan(p, work, { steps: [['write', 'evil.txt', 'e']] })).status, 0);
+    assert.deepEqual([read(work, 'only.txt'), read(work, 'evil.txt')], ['o', null]);
+    // 자식(계획 토큰)은 계획 등록 · 루트 등록 · git을 못 하고, 옛 op: 'fs'와 임의 명령은 없다
+    bad(await ext.ask({ op: 'plan_fs', token: p.planToken, root, steps: [['write', 'y.txt', 'y']] }), /token/);
+    bad(await ext.ask({ op: 'register', token: p.planToken, root: outside }), /token/);
+    bad(await ext.ask({ op: 'git', token: p.planToken, rootId: 'x', task: 'git_diff' }), /token/);
+    bad(await ext.ask({ op: 'fs', token: p.planToken, planId: p.planId, cwd: work, steps: [['write', 'x.txt', 'x']] }), /op fs/);
+    bad(await ext.ask({ op: 'run', token: 'x', cmd: process.execPath, args: ['-e', '1'] }), /op run/);
+    // 부모가 등록하는 단계도 고정 셋 · 안전 상대 경로만
+    const planBad = async (steps, why) => { let err = null; try { await ext.planFs(root, steps); } catch (e) { err = e; } assert.match(String(err && err.message), why); };
+    await planBad([['run', 'x', 'y']], /op run/);
+    await planBad([['write', '../x.txt', 'x']], /rel_escape/);
+    await planBad([['write', path.join(outside, 'x.txt'), 'x']], /rel_absolute/);
+    bad(await ext.git(await ext.register(root), 'git_status_arbitrary'), /task/); // git도 고정 작업 셋뿐이다
+    // 링크 경유: 작업 폴더 안 링크를 지나는 단계, 루트 밖을 가리키는 링크 cwd는 거부
+    let linked = true;
+    try { fs.symlinkSync(outside, path.join(work, 'link'), 'junction'); } catch { linked = false; }
+    if (linked) {
+      bad(await execPlan(await ext.planFs(root, [['write', 'link/x.txt', 'x']]), work), /rel_symlink/);
+      bad(await execPlan(await ext.planFs(root, [['write', 'x.txt', 'x']]), path.join(work, 'link')), /cwd_not_workdir/);
+    }
+    assert.deepEqual(fs.readdirSync(outside), [], '루트 밖에는 아무것도 생기지 않았다');
+  } finally { ext.close(); }
 });

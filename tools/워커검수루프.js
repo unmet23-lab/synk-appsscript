@@ -1978,75 +1978,342 @@ function protectRunDir(dir, platform = process.platform) {
 
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /**
- * 감시 프로세스 본문 — argv: 사본 폴더, 적중 파일, 준비 파일, 설정 JSON { missing: 삭제 예정 상대 경로[], guard: { 지킬 폴더 상대 경로: 'dev:ino' } }.
+ * GA3·GA4·CA1·CA2: Linux 커널 inotify 감시기(python3 ctypes, 표준 라이브러리만). Node fs.watch는 커널 mask를 버려 새로 만들기(IN_CREATE)와
+ * 이름 바꿔 들여오기(IN_MOVED_TO)를 똑같이 'rename'으로 주므로, inotify_add_watch를 직접 걸고 사건마다 mask를 JSONL로 넘긴다.
+ * argv: 사본 폴더, { interest: 관심 폴더[], required: 반드시 붙일 폴더[], failWatch, lagMs, watchedFile }.
+ * 출력: ready · fail · unavailable · overflow · ev{rel, mask, self?, add?, trackedMove?, lnk?}.
+ * r2 GA2: .git · node_modules를 뺀 사본 안 모든 실제 폴더에 감시를 건다(관심 폴더가 아닌 곳의 등록 실패는 무시 — CA7). 폴더 이동은 cookie로 짝을 맞춰,
+ *  사본 안에서 지켜보던 폴더가 옮겨 오면(trackedMove) 다음 사건을 읽기 전에 그 폴더와 하위 감시의 경로를 새 자리로 바꾼다 — 옮긴 직후 안에서 지운 파일도 새 경로로 읽힌다.
+ * r2 A1·CA1: 폴더가 사라지거나(IN_IGNORED) 짝 없이 나가면(IN_MOVE_SELF · 남은 MOVED_FROM) 그 경로 아래의 하위 감시 가운데 지금 디스크의 폴더(dev, ino)와
+ *  맞지 않는 것을 모두 뗀다. 감시 여부는 경로 문자열이 아니라 (경로, dev, ino)로 대조한다.
+ * r2 GA3: 관심 경로에 폴더가 아닌 것이 생기면 그 자리에서 lstat해 심볼릭 링크인지(lnk)만 싣는다.
+ * stdin이 닫히면(감시 프로세스가 끝나면) 함께 끝난다.
+ */
+const INOTIFY_WATCH_PY = String.raw`import ctypes, errno, json, os, select, stat, struct, sys, time
+root = sys.argv[1]; spec = json.loads(sys.argv[2])
+def out(o):
+    sys.stdout.write(json.dumps(o) + '\n'); sys.stdout.flush()
+try:
+    libc = ctypes.CDLL('libc.so.6', use_errno=True)
+    init1 = libc.inotify_init1; init1.argtypes = [ctypes.c_int]; init1.restype = ctypes.c_int
+    addw = libc.inotify_add_watch; addw.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]; addw.restype = ctypes.c_int
+    rmw = libc.inotify_rm_watch; rmw.argtypes = [ctypes.c_int, ctypes.c_int]; rmw.restype = ctypes.c_int
+    fd = init1(0o4000 | 0o2000000)
+    if fd < 0: raise OSError(ctypes.get_errno(), 'inotify_init1')
+except Exception as e:
+    out({'t': 'unavailable', 'err': str(e)}); sys.exit(0)
+IN_MOVED_FROM, IN_MOVED_TO, IN_CREATE, IN_MOVE_SELF, IN_Q_OVERFLOW, IN_IGNORED, IN_ISDIR = 0x40, 0x80, 0x100, 0x800, 0x4000, 0x8000, 0x40000000
+MASK = 0x2 | 0x4 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800
+FLAGS = 0x01000000 | 0x02000000
+interest = set(spec['interest']); required = spec['required']; wf = spec.get('watchedFile')
+wds = {}; byid = {}; moved = {}; remapped = set()
+def absof(rel): return root if rel == '.' else os.path.join(root, *rel.split('/'))
+def join(base, name): return name if base == '.' else base + '/' + name
+def depth(rel): return -1 if rel == '.' else rel.count('/')
+def skip(rel): return rel.rsplit('/', 1)[-1] in ('.git', 'node_modules') and rel not in interest
+def dirid(rel):
+    try: st = os.lstat(absof(rel))
+    except OSError: return None
+    return (st.st_dev, st.st_ino) if stat.S_ISDIR(st.st_mode) else None
+def lnk(rel):
+    try: return stat.S_ISLNK(os.lstat(absof(rel)).st_mode)
+    except OSError: return False
+def note(rel):
+    if not wf: return
+    try:
+        with open(wf, 'a') as f: f.write(rel + '\n')
+    except OSError: pass
+def drop(w):
+    v = wds.pop(w, None)
+    if v is not None and byid.get(v[1]) == w: byid.pop(v[1], None)
+    remapped.discard(w); rmw(fd, w)
+def add(rel):
+    if spec.get('failWatch'): return 'ENOSPC'
+    wd = addw(fd, os.fsencode(absof(rel)), MASK | FLAGS)
+    if wd < 0: return errno.errorcode.get(ctypes.get_errno(), 'EUNKNOWN')
+    di = dirid(rel); old = wds.get(wd)
+    if old is not None and byid.get(old[1]) == wd: byid.pop(old[1], None)
+    wds[wd] = [rel, di]
+    if di is not None: byid[di] = wd
+    note(rel); return 'ok'
+def watching(rel):
+    di = dirid(rel); w = byid.get(di) if di is not None else None
+    return w is not None and w in wds and wds[w][0] == rel
+def attach(rel): return 'ok' if watching(rel) else add(rel)
+def walk(rel, boot):
+    try: names = sorted(os.listdir(absof(rel)))
+    except OSError: return False
+    for n in names:
+        c = join(rel, n)
+        if dirid(c) is None:
+            if not boot and c in interest: out({'t': 'ev', 'rel': c, 'mask': IN_CREATE, 'scan': True, 'lnk': lnk(c)})
+            continue
+        if skip(c): continue
+        r = attach(c)
+        if c in interest:
+            if boot and r not in ('ok', 'ENOENT', 'ENOTDIR'): out({'t': 'fail', 'err': r + ' ' + c}); sys.exit(2)
+            if not boot: out({'t': 'ev', 'rel': c, 'mask': IN_CREATE | IN_ISDIR, 'add': r, 'scan': True})
+        if r == 'ok': walk(c, boot)
+    return True
+def purge(w, base):
+    for x, v in list(wds.items()):
+        if x == w or ((v[0] == base or v[0].startswith(base + '/')) and dirid(v[0]) != v[1]): drop(x)
+def remap(old, new):
+    top = None
+    for x, v in list(wds.items()):
+        if v[0] != old and not v[0].startswith(old + '/'): continue
+        np = new + v[0][len(old):]
+        if v[1] is not None and dirid(np) == v[1]:
+            v[0] = np; note(np)
+            if np == new: top = x
+        else: drop(x)
+    return top
+def sweep():
+    for ck in list(moved): purge(None, moved.pop(ck))
+for rel in sorted(required, key=depth):
+    if watching(rel): continue
+    r = add(rel)
+    if r != 'ok': out({'t': 'fail', 'err': r + ' ' + rel}); sys.exit(2)
+walk('.', True)
+for rel in sorted(interest, key=depth):
+    if dirid(rel) is None or watching(rel): continue
+    r = add(rel)
+    if r not in ('ok', 'ENOENT', 'ENOTDIR'): out({'t': 'fail', 'err': r + ' ' + rel}); sys.exit(2)
+    if r == 'ok': walk(rel, True)
+out({'t': 'ready'})
+if spec.get('lagMs'): time.sleep(spec['lagMs'] / 1000.0)
+stdin = sys.stdin.fileno()
+while True:
+    rs = select.select([fd, stdin], [], [], 0.05 if moved else None)[0]
+    if stdin in rs and not os.read(stdin, 4096): sys.exit(0)
+    if fd not in rs:
+        sweep(); continue
+    try: data = os.read(fd, 65536)
+    except BlockingIOError: continue
+    i = 0
+    while i + 16 <= len(data):
+        wd, mask, cookie, ln = struct.unpack_from('iIII', data, i)
+        name = data[i + 16:i + 16 + ln].split(b'\0', 1)[0]; i += 16 + ln
+        if mask & IN_Q_OVERFLOW: out({'t': 'overflow'}); continue
+        v = wds.get(wd)
+        if v is None: continue
+        base = v[0]
+        if not name:
+            if (mask & IN_MOVE_SELF) and wd in remapped: remapped.discard(wd)
+            elif mask & (IN_MOVE_SELF | IN_IGNORED): purge(wd, base)
+            out({'t': 'ev', 'rel': base, 'mask': mask, 'self': True}); continue
+        rel = join(base, os.fsdecode(name)); ev = {'t': 'ev', 'rel': rel, 'mask': mask}
+        if mask & IN_ISDIR:
+            if mask & IN_MOVED_FROM: moved[cookie] = rel
+            if mask & (IN_CREATE | IN_MOVED_TO):
+                if mask & IN_MOVED_TO:
+                    old = moved.pop(cookie, None)
+                    top = remap(old, rel) if old is not None else None
+                    if top is not None: remapped.add(top)
+                    ev['trackedMove'] = top is not None
+                r = 'skip' if skip(rel) else attach(rel)
+                # 감시를 붙였어도 안을 읽기 전에 다시 사라졌으면 그 사이 안을 볼 수 없었다 — 관심 폴더는 실패(ENOENT)로 싣는다(CA3)
+                if r == 'ok' and not walk(rel, False): r = 'ENOENT'
+                if rel in interest: ev['add'] = r
+                out(ev)
+                continue
+        elif (mask & (IN_CREATE | IN_MOVED_TO)) and rel in interest: ev['lnk'] = lnk(rel)
+        out(ev)
+`;
+/**
+ * 감시 프로세스 본문 — argv: 사본 폴더, 적중 파일, 준비 파일, 설정 JSON { missing: 삭제 예정 상대 경로[], guard: { 지킬 폴더 상대 경로: 'dev:ino' }, py?, mode?, watchedFile? }.
  * r7 GA3: Windows는 대소문자를 가리지 않으므로 경로를 소문자 키로 대조한다(GONE.MJS도 gone.mjs의 출현).
- * r7 GA4·GA7·GA9: 루트 재귀 감시(안 되는 플랫폼은 모든 폴더 개별 감시 + 새 폴더 즉시 부착)와 상위 폴더 감시 가운데 하나라도 등록에 실패하면 READY 없이 끝낸다(2).
+ * r7 GA4·GA7·GA9: 감시 등록이 하나라도 실패하면 READY 없이 끝낸다(2).
  * r7 GA5: 지킬 폴더(개별 대상의 상위 폴더 · 폴더 대상)가 이름 바뀜 · 삭제 사건을 받거나 dev:ino가 달라지면 적중이다 — 안의 형제 파일 생성 · 삭제는 아니다.
  * r7 GA6: 적중은 삭제 예정 경로와 그 하위만이다. 없던 상위 폴더가 새로 생기면 즉시 감시를 붙이고 그 안에 삭제 예정 경로가 이미 있는지 바로 본다.
+ * 방식: Windows · macOS는 루트 재귀 감시 하나만 건다(하위 폴더에 핸들을 따로 열면 Windows가 그 상위 폴더의 이름 바꾸기를 EPERM으로 막는다).
+ *  Linux는 python3 inotify 감시기이고, 그것을 쓸 수 없으면 조용히 내려가지 않고 linux_inotify_unavailable로 끝낸다(r2 CA2, Fail-Closed).
+ *  perdir(fs.watch 폴더별 감시)는 시험이 명시하거나 재귀 감시를 지원하지 않는 플랫폼에서만 쓴다 — .git · node_modules를 뺀 모든 실제 폴더에 붙이고(관심 밖 폴더의 실패는 무시 — CA7),
+ *  붙일 때 안의 항목을 읽어 둔다. 사라지거나 다른 폴더로 바뀐 자리의 감시는 하위까지 닫고(r2 A1), 그 낡은 감시의 사건은 경로를 믿지 않는다.
+ * r2 GA1·GA7·GA10: 재귀 · 폴더별 감시는 본 경로를 모두 seenPaths에 적어 두고, 삭제 예정 경로의 상위 폴더 r에 이름 바뀜 사건이 오면
+ *  나머지 경로(rest)를 품었던 폴더 D(D/rest를 본 적 있음)가 지금 사라졌는지 본다 — 사라졌으면 D가 r 자리로 옮겨 온 것이므로 적중이다.
+ * r2 GA3: 상위 폴더 자리에 생긴 일반 파일은 삭제 예정 경로를 품을 수 없으므로 통과하고, 심볼릭 링크 · 정션이면 적중이다.
  */
-const MISSING_WATCH_SCRIPT = String.raw`const fs = require('fs'); const path = require('path');
+const MISSING_WATCH_SCRIPT = String.raw`const fs = require('fs'); const path = require('path'); const { spawn } = require('child_process');
 const [dir, hitFile, readyFile, raw] = process.argv.slice(1); const cfg = JSON.parse(raw);
 const win = process.platform === 'win32'; const key = (s) => (win ? s.toLowerCase() : s);
 if (cfg.failWatch) fs.watch = () => { throw Object.assign(new Error('watch 자원 없음(시험 주입)'), { code: 'ENOSPC' }); };
 const missing = new Map(cfg.missing.map((r) => [key(r), r]));
 const guard = new Map(Object.entries(cfg.guard || {}).map(([r, id]) => [key(r), { rel: r, id }]));
-let ready = false; let done = false;
+let done = false;
 const hit = (r) => { if (done) return; done = true; try { fs.writeFileSync(hitFile, JSON.stringify({ rel: r })); } catch {} };
 const fail = (e) => { try { fs.writeFileSync(hitFile + '.err', String((e && (e.code || e.message)) || e)); } catch {} process.exit(2); };
 const abs = (rel) => (rel === '.' ? dir : path.join(dir, ...rel.split('/')));
-const has = (rel) => { try { fs.lstatSync(abs(rel)); return true; } catch { return false; } };
-const isDir = (rel) => { try { return fs.lstatSync(abs(rel)).isDirectory(); } catch { return false; } };
+const lst = (rel) => { try { return fs.lstatSync(abs(rel)); } catch { return null; } };
+const has = (rel) => !!lst(rel);
+const isDir = (rel) => { const st = lst(rel); return !!st && st.isDirectory(); };
 const idOf = (rel) => { try { const st = fs.lstatSync(abs(rel), { bigint: true }); return st.isDirectory() ? st.dev + ':' + st.ino : null; } catch { return null; } };
-const watched = new Map(); let fallback = false;
+// r2 GA6: 시험용 감시 부착 확정 신호 — 감시를 붙인 상대 경로를 한 줄씩 적는다(루트 재귀 감시는 '**' 한 줄)
+const note = (rel) => { if (!cfg.watchedFile) return; try { fs.appendFileSync(cfg.watchedFile, rel + '\n'); } catch {} };
+// CA7: 관심 폴더 — 루트, 삭제 예정 경로의 상위 폴더 사슬과 그 경로 자체(upOf: 그 폴더가 품을 수 있는 삭제 예정 경로), 지킬 폴더와 그 부모
+const interest = new Map([['.', '.']]); const upOf = new Map();
+for (const [mk, rel] of missing) {
+  interest.set(mk, rel); upOf.set(mk, rel);
+  for (let p = path.posix.dirname(rel); p !== '.'; p = path.posix.dirname(p)) { interest.set(key(p), p); if (!upOf.has(key(p))) upOf.set(key(p), rel); }
+}
+for (const [k, g] of guard) { interest.set(k, g.rel); const pr = path.posix.dirname(g.rel); interest.set(key(pr), pr); }
+const depth = (rel) => (rel === '.' ? -1 : rel.split('/').length);
+const nearest = (rel) => { let p = path.posix.dirname(rel); while (p !== '.' && !isDir(p)) p = path.posix.dirname(p); return p; };
+const required = [...new Set(['.', ...[...guard.values()].flatMap((g) => [g.rel, path.posix.dirname(g.rel)]), ...[...missing.values()].map(nearest)])].sort((a, b) => depth(a) - depth(b));
+const requiredKeys = new Set(required.map(key));
+let mode = 'recursive';
+// r2 GA1·GA7·GA10: 재귀 · 폴더별 감시가 본 모든 경로(키)
+const seenPaths = new Set();
 const check = (r, type) => {
   const k = key(r);
+  if (mode !== 'kernel') seenPaths.add(k);
   for (const [mk, rel] of missing) if (k === mk || k.startsWith(mk + '/')) return hit(rel);
-  if (type === 'rename' && guard.has(k)) hit(guard.get(k).rel);
+  if (type !== 'rename') return;
+  if (guard.has(k)) return hit(guard.get(k).rel);
+  if (mode === 'kernel' || k === '.') return; // inotify는 mask · cookie로 직접 가른다(onKernel)
+  const up = upOf.get(k); const st = up ? lst(r) : null;
+  if (st && st.isSymbolicLink()) return hit(up); // GA3: 상위 폴더 자리의 링크 · 정션은 삭제 예정 경로를 다른 곳으로 잇는다
+  for (const [mk, rel] of missing) {
+    if (!mk.startsWith(k + '/')) continue;
+    if (has(rel)) return hit(rel);
+    const rest = '/' + mk.slice(k.length + 1);
+    for (const sp of seenPaths) if (sp.length > rest.length && sp.endsWith(rest) && !isDir(sp.slice(0, sp.length - rest.length))) return hit(rel);
+  }
 };
 const poll = () => {
   for (const [, rel] of missing) if (has(rel)) hit(rel);
   for (const [, g] of guard) if (idOf(g.rel) !== g.id) hit(g.rel);
 };
-const watchDir = (rel, onFail) => {
-  const k = key(rel); if (watched.has(k)) return;
-  let w;
-  try { w = fs.watch(abs(rel), (type, f) => seen(rel, type, f)); } catch (e) { return onFail(e); }
-  w.on('error', () => { watched.delete(k); try { w.close(); } catch {} if (guard.has(k)) hit(guard.get(k).rel); poll(); });
-  watched.set(k, w);
+// 사건을 잃었으면(커널 대기열 넘침 · 루트 감시 오류) 무엇이 생겼다 사라졌는지 보증할 수 없다
+const lost = () => { for (const [, rel] of missing) return hit(rel); for (const [, g] of guard) return hit(g.rel); };
+const watched = new Map();
+// r2 A1: 그 자리(와 하위)의 감시 가운데 지금 디스크의 폴더와 dev:ino가 맞지 않는 것(사라짐 · 옮겨 나감 · 바뀜)을 닫는다
+const unwatch = (k) => { for (const [wk, c] of [...watched]) if ((wk === k || wk.startsWith(k + '/')) && idOf(c.rel) !== c.id) { watched.delete(wk); try { c.w.close(); } catch {} } };
+const skipDir = (rel) => { const n = path.posix.basename(rel); return (n === '.git' || n === 'node_modules') && !interest.has(key(rel)); };
+let booting = true;
+const attachFailed = (rel, e) => {
+  const k = key(rel);
+  if (booting) { if (requiredKeys.has(k) || (interest.has(k) && !(e && ['ENOENT', 'ENOTDIR'].includes(e.code)))) fail(e); return; }
+  if (!interest.has(k)) return; // CA7: 관심 밖 폴더는 감시를 못 붙여도 조용히 넘어간다
+  const up = upOf.get(k); if (up) hit(up); else poll(); // CA3: 새 관심 폴더에 감시를 못 붙였다 — 그 안을 볼 수 없었다
 };
-const walkWatch = (rel, onFail) => {
-  if (!isDir(rel)) return; watchDir(rel, onFail);
-  let es = []; try { es = fs.readdirSync(abs(rel), { withFileTypes: true }); } catch {}
-  for (const e of es) if (e.isDirectory() && e.name !== '.git' && e.name !== 'node_modules') walkWatch(rel === '.' ? e.name : rel + '/' + e.name, onFail);
+// 폴더별 감시: 그 폴더에 감시를 붙이고(dev:ino가 같으면 그대로), 안의 항목을 seenPaths에 적고, 하위 실제 폴더에도 붙인다
+const attach = (rel) => {
+  const k = key(rel); const id = idOf(rel); const cur = watched.get(k);
+  if (!cur || cur.id !== id) {
+    if (cur) unwatch(k);
+    let w;
+    try {
+      if (!id) throw Object.assign(new Error('폴더가 아니다: ' + rel), { code: 'ENOENT' });
+      w = fs.watch(abs(rel), (type, f) => seen(rel, type, f, w));
+    } catch (e) { attachFailed(rel, e); return; }
+    w.on('error', () => { const c = watched.get(k); if (c && c.w === w) watched.delete(k); try { w.close(); } catch {} if (guard.has(k)) hit(guard.get(k).rel); poll(); });
+    watched.set(k, { w, id, rel }); note(rel);
+  }
+  let ents = []; try { ents = fs.readdirSync(abs(rel), { withFileTypes: true }); } catch {}
+  for (const ent of ents) {
+    const c = rel === '.' ? ent.name : rel + '/' + ent.name;
+    seenPaths.add(key(c));
+    if (ent.isDirectory() && !skipDir(c)) attach(c);
+  }
 };
-const late = (rel) => () => hit(rel); // READY 뒤 감시를 못 붙이면 그 경로를 지킬 수 없으므로 적중으로 닫는다
-const attach = (onFail) => {
-  for (const [, rel] of missing) { let p = path.posix.dirname(rel); while (p !== '.' && !isDir(p)) p = path.posix.dirname(p); watchDir(p, onFail || late(rel)); }
-};
-function seen(base, type, f) {
+// 시험 전용 lagMs: 첫 사건 처리를 늦춰 '감시를 붙이기 전에 생겼다 사라진 폴더'를 흔들림 없이 재현한다(닫히는 쪽으로만 작동)
+let lagged = !cfg.lagMs;
+const lag = () => { if (lagged) return; lagged = true; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cfg.lagMs); };
+const rel2 = (base, f) => path.posix.normalize(path.posix.join(base, String(f).replace(/\\/g, '/')));
+function seen(base, type, f, w) {
+  lag();
+  if (mode === 'perdir') {
+    const bk = key(base); const c = watched.get(bk);
+    const absF = f != null && (path.isAbsolute(String(f)) || /^\\\\[?.]\\/.test(String(f)));
+    if (!c || c.w !== w || absF || idOf(base) !== c.id) {
+      // 낡은 감시: 이 폴더가 사라졌거나 옮겨 나갔다 — 사건 이름은 더는 base 아래가 아니다. 지운 폴더의 마지막 사건일 수 있어 삭제 예정 경로의 직접 출몰만 본다
+      if (c && c.w === w) unwatch(bk); else { try { w.close(); } catch {} }
+      if (f != null && !absF) { const k = key(rel2(base, f)); for (const [mk, rel] of missing) if (k === mk || k.startsWith(mk + '/')) { hit(rel); break; } }
+      poll(); return;
+    }
+  }
   if (f == null) { poll(); return; }
-  const r = path.posix.normalize(path.posix.join(base, String(f).replace(/\\/g, '/')));
+  const r = rel2(base, f);
   check(r, type);
-  if (fallback && type === 'rename' && isDir(r)) walkWatch(r, late(r));
-  if (type === 'rename') { attach(); poll(); }
+  const k = key(r);
+  if (mode === 'perdir' && type === 'rename' && k !== '.') {
+    unwatch(k); // r2 A1: 사라졌거나 바뀐 폴더와 그 하위의 낡은 감시를 닫는다
+    const st = lst(r);
+    if (st && st.isDirectory() && !skipDir(r)) attach(r);
+  }
+  poll();
 }
-try { fs.watch(dir, { recursive: true }, (type, f) => seen('.', type, f)); }
-catch (e) { if (e.code !== 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM') fail(e); fallback = true; walkWatch('.', fail); }
-attach(fail);
-for (const [, g] of guard) { watchDir(g.rel, fail); watchDir(path.posix.dirname(g.rel), fail); }
-setInterval(poll, 5); poll();
-ready = true;
-fs.writeFileSync(readyFile, 'READY'); process.stdout.write('READY\n');`;
+const IN = { MOVED_FROM: 0x40, MOVED_TO: 0x80, CREATE: 0x100, DELETE: 0x200, DELETE_SELF: 0x400, MOVE_SELF: 0x800, IGNORED: 0x8000, ISDIR: 0x40000000 };
+const onKernel = (e) => {
+  if (e.t === 'overflow') { lost(); return; }
+  if (e.t !== 'ev') return;
+  const r = e.rel; const k = key(r); const m = e.mask;
+  if (e.self) { if ((m & (IN.DELETE_SELF | IN.MOVE_SELF | IN.IGNORED)) && guard.has(k)) hit(guard.get(k).rel); poll(); return; }
+  check(r, m & (IN.CREATE | IN.MOVED_TO | IN.MOVED_FROM | IN.DELETE) ? 'rename' : 'change');
+  const up = k !== '.' ? upOf.get(k) : null;
+  if (up && (m & (IN.MOVED_TO | IN.CREATE))) {
+    const st = lst(r);
+    // r2 GA3: 폴더가 아닌 것 — 링크일 때만 적중(일반 파일 gen은 삭제 예정 경로를 품을 수 없다. 만들자마자 지워 lstat이 없어도 통과)
+    if (!(m & IN.ISDIR)) { if (e.lnk || (st && st.isSymbolicLink())) return hit(up); }
+    // r2 GA2: 사본 밖 · 지켜보지 않던 곳에서 옮겨 온 폴더나 감시를 못 붙인 폴더는 안을 볼 수 없었다. 지켜보던 폴더의 이동은 바뀐 경로로 이어지는 하위 사건에 맡긴다
+    else if (m & IN.MOVED_TO) { if (!e.trackedMove || e.add !== 'ok') return hit(up); }
+    // GA4·CA2: IN_CREATE는 빈 폴더 생성 — 감시기가 그 자리에서 감시를 붙였다. 못 붙였으면(ENOENT 포함) 안을 볼 수 없었으므로 적중(CA3)
+    else if (e.add !== 'ok') return hit(up);
+  }
+  poll();
+};
+const finishSetup = () => { booting = false; setInterval(poll, 5); poll(); fs.writeFileSync(readyFile, 'READY'); process.stdout.write('READY\n'); };
+const startPerDir = () => {
+  mode = 'perdir';
+  attach('.');
+  for (const rel of required) if (!watched.has(key(rel))) attach(rel);
+  for (const rel of interest.values()) if (isDir(rel) && !watched.has(key(rel))) attach(rel);
+  finishSetup();
+};
+const startKernel = () => {
+  mode = 'kernel';
+  let phase = 'starting'; let buf = '';
+  // r2 CA2: 커널 감시기를 쓸 수 없으면(python3 없음 · inotify 없음 · READY 전 종료) 폴더별 감시로 조용히 내려가지 않고 시험하지 않는다
+  const unavailable = () => { if (phase !== 'starting') return; phase = 'failed'; fail('linux_inotify_unavailable'); };
+  let py;
+  try { py = spawn('python3', ['-I', '-c', cfg.py, dir, JSON.stringify({ interest: [...interest.values()], required, failWatch: !!cfg.failWatch, lagMs: cfg.lagMs || 0, watchedFile: cfg.watchedFile || null })], { stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return unavailable(); }
+  py.on('error', () => (phase === 'starting' ? unavailable() : fail('inotify_helper_error')));
+  py.on('close', (code) => { if (phase === 'kernel') fail('inotify_helper_exit_' + code); else unavailable(); }); // stdout을 다 읽은 뒤에 온다
+  py.stdout.setEncoding('utf8').on('data', (d) => {
+    buf += d; let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1); let e; try { e = JSON.parse(line); } catch { continue; }
+      if (e.t === 'ready' && phase === 'starting') { phase = 'kernel'; finishSetup(); }
+      else if (e.t === 'fail') fail(e.err);
+      else if (e.t === 'unavailable') unavailable();
+      else if (phase === 'kernel') onKernel(e);
+    }
+  });
+};
+if (cfg.mode === 'perdir') startPerDir();
+else if (process.platform === 'linux') { if (cfg.py) startKernel(); else fail('linux_inotify_unavailable'); }
+else if (!win && process.platform !== 'darwin') startPerDir();
+else {
+  let rw = null;
+  try { rw = fs.watch(dir, { recursive: true }, (type, f) => seen('.', type, f)); }
+  catch (e) { if (e.code !== 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM') fail(e); mode = 'perdir'; }
+  if (mode === 'perdir') startPerDir();
+  else { rw.on('error', () => { lost(); poll(); }); note('**'); finishSetup(); }
+}`;
 /**
  * 사본 밖(형제 파일)에 적중 · 준비 파일을 두어 시험이 지우거나 위조할 수 없게 한다. 준비될 때까지 동기로 기다리고, 못 띄우거나 감시 등록에 실패하면 시험하지 않는다(Fail-Closed).
  * missing: 삭제 예정 상대 경로, guard: 지킬 폴더 상대 경로 → 'dev:ino'. opts.failWatch는 시험용 감시 등록 실패 주입이다(닫히는 쪽으로만 작동).
+ * opts.lagMs는 시험 전용 사건 처리 지연(닫히는 쪽으로만 작동), opts.mode === 'perdir'은 시험 전용으로 fs.watch 폴더별 감시를 어느 OS에서든 그대로 돌려 본다.
+ * r2 GA6: opts.watchedFile을 주면 감시를 붙인 상대 경로를 그 파일에 한 줄씩 적는다(루트 재귀 감시는 '**') — 시험이 고정 대기 대신 부착을 확인한다.
  * finish(): 늦게 닿는 파일 통지를 위해 120ms 기다린 뒤 감시를 끝내고 적중 경로(없으면 null)를 돌려준다.
  */
 function startMissingWatcher(execDir, missing, guard = {}, opts = {}) {
   const hitFile = `${execDir}.loop-watch-hit.json`; const readyFile = `${execDir}.loop-watch-ready`; const errFile = `${hitFile}.err`;
   for (const f of [hitFile, readyFile, errFile]) fs.rmSync(f, { force: true });
+  if (opts.watchedFile) fs.rmSync(opts.watchedFile, { force: true });
   const env = { ...process.env }; delete env.NODE_OPTIONS;
-  const cfg = JSON.stringify({ missing, guard, ...(opts.failWatch ? { failWatch: true } : {}) });
+  const cfg = JSON.stringify({ missing, guard, ...(opts.failWatch ? { failWatch: true } : {}), ...(opts.mode === 'perdir' ? { mode: 'perdir' } : {}), ...(opts.lagMs ? { lagMs: Number(opts.lagMs) } : {}), ...(opts.watchedFile ? { watchedFile: path.resolve(String(opts.watchedFile)) } : {}), ...(process.platform === 'linux' ? { py: INOTIFY_WATCH_PY } : {}) });
   const child = spawn(process.execPath, ['-e', MISSING_WATCH_SCRIPT, execDir, hitFile, readyFile, cfg], { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true, env });
   child.unref();
   const deadline = Date.now() + 5000;
@@ -3074,7 +3341,8 @@ async function runWorkerReviewLoop(o = {}) {
         // r7 GA5: 개별 대상 파일의 있는 상위 폴더와 폴더 대상 자체는 dev:ino를 고정한다(시각은 보지 않아 형제 산출물은 허용) — 시험 전후 대조 + 감시 프로세스의 이름 바뀜 · 삭제 사건
         const guard = testStage ? targetDirIds(execDir) : new Map();
         // r6 GA2: 동기 시험(spawnSync) 중에는 이 프로세스의 감시 콜백이 돌 수 없으므로 별도 Node 감시 프로세스가 지켜보고 사본 밖 파일에 적는다
-        const watch = missing.size || guard.size ? startMissingWatcher(execDir, [...missing], Object.fromEntries(guard)) : null;
+        // r2 GA6: o.watchLog(시험용)이면 감시를 붙인 경로를 사본 밖 형제 파일 <execDir>.loop-watch-watched에 적는다 — 시험이 고정 대기 대신 부착을 확인한다
+        const watch = missing.size || guard.size ? startMissingWatcher(execDir, [...missing], Object.fromEntries(guard), o.watchLog === true ? { watchedFile: `${execDir}.loop-watch-watched` } : {}) : null;
         const sig = (rel) => { const p = path.join(execDir, rel); const s = fs.lstatSync(p, { bigint: true }); return `${s.dev}:${s.ino}:${s.ctimeNs}:${s.mtimeNs}:${s.size}:${sha256File(p)}`; };
         const before = new Map(listFiles(execDir).filter(inTargets).map((rel) => [rel, sig(rel)]));
         const dirsBefore = dirStamps(execDir, testStage);
@@ -3302,6 +3570,7 @@ module.exports = {
   planFrozenChanges,
   splitShellWords,
   posixWrapArgv,
+  posixReadonlyHelper,
   bridgeSpec,
   bridgeManifestOk,
   compileBridgeBytes,
