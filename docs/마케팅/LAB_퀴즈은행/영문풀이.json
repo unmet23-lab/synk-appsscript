@@ -13,7 +13,7 @@
       "roman": "geurimui tteok",
       "meaning": "Something you really want but cannot have or use.",
       "literal": "Rice cake in a picture.",
-      "example": "Those sneakers are so expensive that they're just pie in the sky for me."
+      "example": "Those sneakers are so expensive that they are out of my reach; all I can do is look."
     },
     "수박 겉 핥기": {
       "slug": "subak-geot-halgi",
@@ -125,7 +125,7 @@
       "roman": "soni maepda",
       "meaning": "Even a light slap from this person really hurts.",
       "literal": "One's hands are spicy, like chili pepper.",
-      "example": "My sister only tapped me on the back, but it still stings. She really has a heavy hand."
+      "example": "My sister only tapped me on the back, but it still stings. Her hand really packs a sting."
     },
     "손에 땀을 쥐다": {
       "slug": "sone-ttameul-jwida",
@@ -158,7 +158,7 @@
     "발 벗고 나서다": {
       "slug": "bal-beotgo-naseoda",
       "roman": "bal beotgo naseoda",
-      "meaning": "To step in eagerly and help with all one's effort.",
+      "meaning": "To step forward and throw oneself into something actively, often to help.",
       "literal": "To take off one's shoes and step forward barefoot.",
       "example": "There was a lot to clean up after the festival, and even the kids from the class next door jumped in to help."
     },
@@ -221,7 +221,7 @@
     "귀가 번쩍 뜨이다": {
       "slug": "gwiga-beonjjeok-tteuida",
       "roman": "gwiga beonjjeok tteuida",
-      "meaning": "To have one's ears perk up at something one hears.",
+      "meaning": "To be instantly drawn to something one hears; to perk up at tempting news.",
       "literal": "One's closed ears suddenly fly open.",
       "example": "My ears perked up when I heard that my favorite band was coming to our school."
     },
@@ -390,7 +390,7 @@
       "slug": "harutgangaji-beom-museoun-jul-moreunda",
       "roman": "harutgangaji beom museoun jul moreunda",
       "meaning": "To rashly take on something far beyond you, out of inexperience.",
-      "literal": "A day-old puppy doesn't know to fear a tiger.",
+      "literal": "A young puppy doesn't know to fear a tiger.",
       "example": "After learning table tennis for one day, I challenged the school champion and didn't win a single point. Fools rush in, and that fool was me."
     },
     "가재는 게 편": {
@@ -412,21 +412,21 @@
       "roman": "gaecheoneseo yong nanda",
       "meaning": "A great person rises from a humble or poor background.",
       "literal": "A dragon comes out of a small stream.",
-      "example": "An older student who couldn't even afford a cram school won an international piano competition. People said a dragon came out of a small stream."
+      "example": "I heard that an older student who couldn't even afford lessons won an international piano competition. People said a dragon came out of a small stream."
     },
     "낮말은 새가 듣고 밤말은 쥐가 듣는다": {
       "slug": "nanmareun-saega-deutgo-bammareun-jwiga-deunneunda",
       "roman": "nanmareun saega deutgo bammareun jwiga deunneunda",
       "meaning": "Be careful what you say, even when you think no one is listening.",
       "literal": "Birds hear words spoken by day, and mice hear words spoken by night.",
-      "example": "We thought we were alone in the classroom and talked about the surprise party, but the birthday friend heard it all from the hallway. Walls have ears, so I need to be careful."
+      "example": "We thought we were alone in the classroom and talked about the surprise party, but the friend whose birthday it was heard it all from the hallway. Walls have ears, so I need to be careful."
     },
     "백지장도 맞들면 낫다": {
       "slug": "baekjijangdo-matdeulmyeon-natda",
       "roman": "baekjijangdo matdeulmyeon natda",
       "meaning": "Even an easy job goes better when people work together.",
       "literal": "Even a sheet of white paper is easier to lift with two people.",
-      "example": "Folding the flyers with my friend was done much faster than doing it alone. That must be why they say many hands make light work."
+      "example": "Folding the notices with my friend went much faster than doing it alone. That must be why they say many hands make light work."
     },
     "입에 침이 마르다": {
       "slug": "ibe-chimi-mareuda",
@@ -482,7 +482,7 @@
       "roman": "soni keuda",
       "meaning": "To be generous and spend or give freely.",
       "literal": "One's hands are bigger than usual.",
-      "example": "My sister is so generous that when even two friends come over, she orders three pizzas."
+      "example": "My sister is so generous that even when just two friends come over, she orders three whole pizzas."
     },
     "발이 넓다": {
       "slug": "bari-neolda",
@@ -517,7 +517,7 @@
       "roman": "miyeokgugeul meokda",
       "meaning": "To fail an exam.",
       "literal": "To eat seaweed soup.",
-      "example": "My name isn't on the list of people who passed the certificate exam. I failed again this time."
+      "example": "My name isn't on the list of people who passed the certification exam. I failed again this time."
     },
     "식은 죽 먹기": {
       "slug": "sigeun-juk-meokgi",
@@ -594,7 +594,7 @@
       "roman": "haega seojjogeseo tteuda",
       "meaning": "Something so unexpected that it seems impossible.",
       "literal": "The sun rises in the west.",
-      "example": "My little brother, who never does the dishes, says he'll do them first. The sun must have risen in the west today."
+      "example": "My little brother, who never does the dishes, offered to do them without being asked. The sun must have risen in the west today."
     },
     "물에 빠진 생쥐": {
       "slug": "mure-ppajin-saengjwi",
