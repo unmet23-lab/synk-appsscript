@@ -1,0 +1,9 @@
+# LAB_참여그래픽_한국드라마역할_uz_20261212 — 원어민 검수 확정 정본 (c779a872 통과 반영)
+TITLE: Koreys dramasida qaysi rolni o'ynardingiz?
+SUB: Tug'ilgan oy + Sevimli rang
+VO1: Koreys dramasida siz qaysi rolni o'ynagan bo'lardingiz? Tug'ilgan oyingiz va sevimli rangingizni birlashtirib toping!
+VO2: Avval tug'ilgan oyingizga qarang. Yanvardan martgacha sovuqqon, apreldan iyungacha mehribon, iyuldan sentabrgacha g'ayrioddiy va hazilkash, oktabrdan dekabrgacha xarizmatik.
+VO3: Endi sevimli rangingizni tanlang. Qora bo'lsa boy merosxo'r, oq bo'lsa shifokor, ko'k bo'lsa detektiv, qizil bo'lsa aktyor.
+VO4: Masalan, aprel va qora rang mehribon boy merosxo'r, noyabr va ko'k rang esa xarizmatik detektiv bo'ladi!
+VO5: Sizga qaysi rol tushdi? Izohda yozing va do'stingizga ham yuboring!
+CTA: Rolingizni izohda yozib qoldiring! / Do'stingizga yuborib, uning rolini ham ko'ring!
