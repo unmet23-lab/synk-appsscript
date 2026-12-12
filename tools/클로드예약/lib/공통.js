@@ -161,6 +161,7 @@ function trackGuideLines(task, { remoteEnabled = true } = {}) {
     }
     lines.push(`- 이 회차는 얇은 지휘관이다. 장의 구현 몫은 \`node tools/원격오푸스워커.js --슬롯범위 ${task.remoteSlotRange} --시간한도 ${sec} --지시문 <파일>\`로 synk-worker-1의 이 줄기 슬롯(${task.remoteSlotRange})에만 맡긴다(SYNK_REMOTE_SLOT_RANGE=${task.remoteSlotRange} · SYNK_REMOTE_TIMEOUT_SEC=${sec}가 걸려 있어 인자를 빼도 같은 범위이고, SYNK_REMOTE_ALLOWED_SLOT_RANGE=${task.remoteSlotRange}가 강제 상한이라 범위 밖 슬롯은 종료 2로 거절된다). 다른 범위의 슬롯은 실시간 대화(5-8)와 짝 줄기 몫이라 쓰지 않는다.`);
     lines.push(`- 원격 회차가 스팟 중단 · 회수 · 시간 초과로 끝나거나 범위 안 슬롯이 모두 바빠 맡기지 못하면, 이어서 할 수 있게 체크포인트를 남긴다: \`node tools/오리진판.js 적기 <id> --놓음 --글 "<어디까지 했는지, 다음에 할 첫 일, 이어받을 자리>" --누가 "구현 · <회차 이름>"\`로 장을 놓고 올린다. 다음 회차가 바로 이어받는다.`);
+    lines.push('- 원격 워커는 5분마다 서버의 중간 결과를 받아 둔다. 서버가 끊겨 「🟡 서버에서 결과를 되받지 못했지만, <자리>에 받아 둔 중간 결과가 있다」가 나오면 그 자리(공용 작업본의 `.tmp/원격오푸스워커_중간/…`, manifest.json과 files/)를 놓음 글의 「이어받을 자리」에 그대로 적는다. 이 PC에 자동으로 반영되지 않으니, 같은 회차에서 다시 맡길 때는 지시문에 그 자리를 주고 거기서부터 잇게 한다.');
     lines.push('- 원격 워커가 SELF_PARENT_LEASE_DEADLOCK으로 곧바로 끝나면(남은 계정이 이 회차의 것뿐이다) 다시 부르지 말고 이 세션 안에서 직접 진행한다.');
   }
   return lines;

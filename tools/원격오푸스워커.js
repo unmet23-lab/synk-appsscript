@@ -1153,7 +1153,7 @@ function 묶음검사(묶음, { 금지키들 = [] } = {}) {
  * 결과와 백업을 둘 자리 — <뿌리>/.tmp/원격오푸스워커/<이름>. 그 길에 링크나 정션(또는 폴더가 아닌 것)이 있으면 따라가지 않고
  * 임시 폴더의 synk-remote-opus-conflicts/<이름>으로 간다. 그 길도 믿을 수 없으면 새로 만든 임시 폴더를 쓴다.
  */
-function 보관자리(뿌리, 이름) {
+function 보관자리(뿌리, 이름, 칸 = '원격오푸스워커') {
   const 만들기 = (바탕, 칸들) => {
     let 자리 = 바탕;
     for (const s of 칸들) {
@@ -1165,7 +1165,7 @@ function 보관자리(뿌리, 이름) {
     }
     return 자리;
   };
-  return 만들기(뿌리, ['.tmp', '원격오푸스워커', 이름])
+  return 만들기(뿌리, ['.tmp', 칸, 이름])
     || 만들기(os.tmpdir(), ['synk-remote-opus-conflicts', 이름])
     || fs.mkdtempSync(path.join(os.tmpdir(), 'synk-remote-opus-conflicts-'));
 }
@@ -1183,8 +1183,8 @@ function 보관쓰기(자리, rel, 쓰기) {
 }
 
 /** 반영하지 못한 결과를 보관 자리에 남기고 그 자리를 돌려준다. */
-function 보존하기(뿌리, 작업ID, 항목들, { 머리, 충돌 = [], 결과 = null } = {}) {
-  const 자리 = 보관자리(뿌리, 작업ID);
+function 보존하기(뿌리, 작업ID, 항목들, { 머리, 충돌 = [], 결과 = null, 칸 } = {}) {
+  const 자리 = 보관자리(뿌리, 작업ID, 칸);
   const 놓기 = (rel, 값) => 보관쓰기(자리, rel, p => fs.writeFileSync(p, 값));
   for (const f of 항목들) if (f.buf) 놓기(`files/${f.path}`, f.buf);
   const files = 항목들.map(({ path: p, status, sha256, size, mode }) => ({ path: p, status, sha256, size, mode }));
@@ -2234,6 +2234,17 @@ const 회수명령 = (작업ID, 자리 = {}) => ['set -u', 원격PATH줄, 작업
   `cd / && exec ${내려가기만들기(실행자(자리))} SYNK_JOB_DIR="$JOB_DIR" node -`].join('\n');
 
 /**
+ * 중간 회수 명령 — claude가 도는 동안 멈추지 않고 작업 폴더의 지금 모습을 모은다(서버가 끊겨도 이 PC에 중간 결과가 남게).
+ * 회수명령과 같이 runner가 잠금을 확인한 뒤 claude-worker로 내려가 회수글(엿보기)을 돌린다. 다른 점은 셋이다.
+ * ① synk_stop을 부르지 않는다. ② 확인한 뒤 공유 잠금(fd 8)을 닫는다(클로드명령과 같이 — 끝 정리의 배타 잠금이 이 명령을 기다리지 않게).
+ * ③ 따로 쓰는 색인($JOB_DIR/.peek-index)에 기준 인덱스를 베껴 stat 캐시로 쓴다(.collect-index와 claude의 .git/index는 건드리지 않는다).
+ */
+const 중간회수명령 = (작업ID, 자리 = {}) => ['set -u', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 'exec 8>&-',
+  `cd / && sudo -n rm -f "$JOB_DIR/.peek-index" </dev/null; X=${기준인덱스(작업ID)}`,
+  `if [ -f "$X" ] && [ ! -L "$X" ]; then ${내려가기만들기(실행자(자리))} /bin/sh -c 'umask 077; cat > "$1"' sh "$JOB_DIR/.peek-index" < "$X" || sudo -n rm -f "$JOB_DIR/.peek-index" </dev/null; fi`,
+  `cd / && exec ${내려가기만들기(실행자(자리))} SYNK_JOB_DIR="$JOB_DIR" node -`].join('\n');
+
+/**
  * 바뀐 파일을 모아 내는 서버 쪽 node 글(stdin으로 보낸다 — claude-worker로 돈다). claude가 커밋했든 안 했든 작업 폴더의 지금 모습을 기준 커밋과 견준다.
  * 작업 폴더는 $HOME이 아니라 runner가 넘긴 SYNK_JOB_DIR이고, 그 이름이 이 작업 ID여야 한다.
  * git이 지웠다(D)고 해도 작업 폴더에 보통 파일이 그대로 있으면(git rm --cached로 추적만 푼 무시 파일) 지운 것으로 내지 않는다 —
@@ -2243,10 +2254,15 @@ const 회수명령 = (작업ID, 자리 = {}) => ['set -u', 원격PATH줄, 작업
  * 회수명령이 기준 인덱스를 .collect-index로 베껴 두었으면 그 stat 캐시를 그대로 쓰고(claude가 커밋해 HEAD가 기준과 다르면 reset --mixed로 HEAD 트리에 맞춘다),
  * 없거나 맞추지 못하면 HEAD에서 새로 읽는다(read-tree). 어느 쪽이든 인덱스는 HEAD 트리와 같아 결과가 같다.
  */
-function 회수글({ 작업ID, 기준 }) {
+function 회수글({ 작업ID, 기준, 엿보기 = false }) {
   ID확인(작업ID);
+  if (!/^[0-9a-f]{40,64}$/.test(String(기준))) throw new Error('기준 커밋 꼴이 다르다');
+  // 엿보기(중간 회수): claude가 도는 중이라 따로 쓰는 색인(.peek-index)을 쓰고, HEAD가 기준과 다르면 reset(ORIG_HEAD를 쓴다) 대신
+  // 한 나무 read-tree -m으로 맞춘다 — claude의 .git/index와 참조를 하나도 건드리지 않는다. 결과의 꼴은 끝 회수와 같다.
+  const 색인 = 엿보기 ? '.peek-index' : '.collect-index';
+  const 맞추기 = 엿보기 ? 'git("read-tree","-m","HEAD")' : 'git("reset","--mixed","-q","HEAD")';
   return `const fs=require("fs"),path=require("path"),cp=require("child_process"),crypto=require("crypto");
-const J=process.env.SYNK_JOB_DIR||"",W=J+"/work",I=J+"/.collect-index",BASE="${기준}";
+const J=process.env.SYNK_JOB_DIR||"",W=J+"/work",I=J+"/${색인}",BASE="${기준}";
 const env={...process.env,GIT_INDEX_FILE:I};
 const git=(...a)=>{const r=cp.spawnSync("git",["-C",W,"-c","core.quotePath=false","-c","core.fsmonitor=false","-c","core.hooksPath=/dev/null",...a],{env,maxBuffer:268435456});if(r.status!==0)throw Error("git "+a[0]+": "+String(r.error||r.stderr).slice(0,300));return r.stdout};
 const out=o=>console.log("@@SYNK "+JSON.stringify(o));
@@ -2254,7 +2270,7 @@ try{
 if(!J||path.basename(J)!=="${작업ID}")throw Error("job dir");
 const fresh=()=>{fs.rmSync(I,{force:true});git("read-tree","HEAD")},addAll=()=>git("add","-A","--",".",...${JSON.stringify(제외경로들)});
 let seeded=false;try{if(fs.lstatSync(I).isFile())seeded=true}catch(e){}
-if(seeded){try{if(git("rev-parse","HEAD").toString("utf8").trim()!==BASE)git("reset","--mixed","-q","HEAD")}catch(e){seeded=false}}
+if(seeded){try{if(git("rev-parse","HEAD").toString("utf8").trim()!==BASE)${맞추기}}catch(e){seeded=false}}
 if(!seeded)fresh();
 try{addAll()}catch(e){if(!seeded)throw e;fresh();addAll()}
 const s=git("diff-index","--cached","--raw","-z","--no-renames","--no-abbrev",BASE,"--",".",...${JSON.stringify(제외경로들)}).toString("utf8").split("\\0");
@@ -2299,6 +2315,105 @@ function 답읽기(stdout) {
   try { return m ? JSON.parse(m[1]) : null; } catch { return null; }
 }
 const 준비됨 = r => /^@@READY\r?$/m.test(String(r.stdout || ''));
+
+// ── 중간 회수(12-12) ─────────────────────────────────────────────────
+// 원격 일꾼은 끝날 때 한꺼번에 결과를 되받는다. 서버가 도중에 내려가면(스팟 회수 · 연결 끊김) 그때까지 고친 것이 모두 사라졌다
+// (12-12 오리진 구현 세 회차가 45~50분씩 일하고 되받은 파일 0). 도는 동안 몇 분마다 지금 모습을 엿봐 이 PC에 남겨 둔다.
+const 기본중간회수초 = 300;
+const 중간회수시간ms = 240000;
+const 중간회수최대바이트 = 90 * MiB;
+const 중간칸 = '원격오푸스워커_중간';
+
+/** 중간 회수 간격(ms) — SYNK_REMOTE_CHECKPOINT_SEC(0이면 끔, 1~21600초). 비었거나 이상한 값이면 기본 5분이다. 끄면 null. */
+function 중간회수간격ms(env = process.env) {
+  const v = env?.SYNK_REMOTE_CHECKPOINT_SEC;
+  if (v == null || String(v).trim() === '') return 기본중간회수초 * 1000;
+  const 초 = Number(String(v).trim());
+  if (!Number.isInteger(초) || 초 < 0 || 초 > 21600) return 기본중간회수초 * 1000;
+  return 초 === 0 ? null : 초 * 1000;
+}
+
+/**
+ * 중간 결과를 둘 뿌리 — 워크트리면 그 저장소의 공용 작업본(git common dir의 부모)이다. 예약 회차의 워크트리는 끝나면 지워지므로
+ * 회차 사본 안에 두면 중간 결과도 함께 사라진다. 공용 작업본을 못 찾으면 작업 저장소 뿌리를 쓴다.
+ */
+function 중간저장뿌리(뿌리) {
+  try {
+    const c = git(뿌리, ['rev-parse', '--path-format=absolute', '--git-common-dir'], { 허용실패: true })?.trim();
+    if (c && path.basename(c) === '.git') {
+      const 위 = path.dirname(c);
+      if (fs.statSync(위).isDirectory()) return 위;
+    }
+  } catch { /* 아래로 */ }
+  return 뿌리;
+}
+
+/**
+ * 중간 회수 한 번 — 본 실행을 막지 않게 비동기 SSH로 돈다. 받은 묶음은 끝 회수와 같은 묶음검사(보낸 API 키 포함)를 거친 것만
+ * <저장뿌리>/.tmp/원격오푸스워커_중간/<작업ID>-<번호>에 남기고(이 PC의 작업 파일에는 반영하지 않는다) 앞 번호의 자리는 지운다.
+ * 바뀐 것이 없거나 어떤 실패든 null이다 — 본 실행의 성패에 영향을 주지 않는다.
+ */
+function 중간회수한번({ ssh, 주소, 작업ID, 자리 = {}, 기준, 저장뿌리, 머리, 금지키들 = [], 번호 = 1, 앞자리 = null, 시간ms = 중간회수시간ms, 자식받기 = () => {} }) {
+  return new Promise(resolve => {
+    let child;
+    try {
+      const 글 = 회수글({ 작업ID, 기준, 엿보기: true });
+      child = ssh.ssh스폰(주소, 원격명령(중간회수명령(작업ID, 자리)), ['pipe', 'pipe', 'pipe']);
+      자식받기(child);
+      child.stdin.on('error', () => {});
+      child.stdin.end(글);
+    } catch { 자식끄기(child); resolve(null); return; }
+    const 조각 = [];
+    let 크기 = 0, 넘침 = false;
+    const 시계 = setTimeout(() => 자식끄기(child), 시간ms);
+    child.stdout.on('data', d => {
+      if (넘침) return;
+      크기 += d.length;
+      if (크기 > 중간회수최대바이트) { 넘침 = true; 자식끄기(child); return; }
+      조각.push(d);
+    });
+    child.stderr?.on('data', () => {});
+    child.on('error', () => {});
+    child.once('close', code => {
+      clearTimeout(시계);
+      자식받기(null);
+      if (code !== 0 || 넘침) { resolve(null); return; }
+      try {
+        const 답 = 답읽기(Buffer.concat(조각).toString('utf8'));
+        if (!답 || 답.error) { resolve(null); return; }
+        const 항목들 = 묶음검사(답, { 금지키들 });
+        if (!항목들.length) { resolve(null); return; }
+        const 받은때 = new Date().toISOString();
+        const 새자리 = 보존하기(저장뿌리, `${작업ID}-${번호}`, 항목들, { 머리, 칸: 중간칸,
+          결과: `중간 결과 · ${받은때}에 서버가 일하던 모습을 받아 두었다 · 이 PC에 반영하지 않았다 · 지운 파일은 manifest.json의 status D` });
+        if (앞자리 && 앞자리 !== 새자리) { try { fs.rmSync(앞자리, { recursive: true, force: true }); } catch { /* 다음에 */ } }
+        resolve({ 자리: 새자리, 개수: 항목들.length, 받은때 });
+      } catch { resolve(null); }
+    });
+  });
+}
+
+/** 7일 넘은 중간 결과 자리를 치운다(실패 회차가 남긴 것). 어떤 실패도 삼킨다. */
+function 오래된중간치우기(저장뿌리, 지금ms = Date.now()) {
+  const 칸자리 = path.join(저장뿌리, '.tmp', 중간칸);
+  let 이름들 = [];
+  try { 이름들 = fs.readdirSync(칸자리, { withFileTypes: true }); } catch { return; }
+  for (const e of 이름들) {
+    if (!e.isDirectory() || !/^c-\d+-[0-9a-f]{8}-\d+$/.test(e.name)) continue;
+    const p = path.join(칸자리, e.name);
+    try { if (지금ms - fs.statSync(p).mtimeMs > 7 * 24 * 3600_000) fs.rmSync(p, { recursive: true, force: true }); } catch { /* 넘어간다 */ }
+  }
+}
+
+/**
+ * 예약 실행기에 원격 결과를 알린다 — SYNK_SCHED_REMOTE_REPORT(예약 실행기가 회차마다 만든 상태 폴더의 remote-report-*.jsonl)에 한 줄 덧붙인다.
+ * 지시문을 보낸 뒤 결과 없이 끝난 원격 실행을 예약 실행기가 「정상 종료」로 적지 않게 한다. 꼴이 다른 경로면 쓰지 않는다. 쓰기 실패는 삼킨다.
+ */
+function 예약보고쓰기(env, 기록) {
+  const p = env?.SYNK_SCHED_REMOTE_REPORT;
+  if (typeof p !== 'string' || !p || !path.isAbsolute(p) || !/^remote-report-[A-Za-z0-9._-]+\.jsonl$/.test(path.basename(p))) return false;
+  try { fs.appendFileSync(p, `${JSON.stringify(기록)}\n`, { mode: 0o600 }); return true; } catch { return false; }
+}
 
 // ── SSH ──────────────────────────────────────────────────────────────
 /** 원격 코딩 워커의 SSH 인자 — 늘 runner다(claude-worker는 SSH로 들어오지 못한다). */
@@ -3210,6 +3325,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
   잠금.끊김때 = () => 자식끄기(지금자식);
 
   흐름.정리확인 = false;
+  흐름.중간 = { 번호: 0, 자리: null, 개수: 0, 받은때: null };
   try {
     // 1) 저장소 — 서버 미러에 기준 커밋이 없을 때만 없는 만큼 보낸다.
     const 준비 = 부르기('원격 준비', 준비명령({ 작업ID, 머리, 원본주소: 공개주소(git(뿌리, ['remote', 'get-url', 'origin'], { 허용실패: true })), ...자리 }), { timeout: 600000 });
@@ -3252,6 +3368,37 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
     const 보낸비밀들 = new Set();
     // 1단계에서 보낸 키는 뒤의 구독 시도 · 결과 · 실패 알림에서도 가린다(GC3).
     const 키가림 = 글 => (보낸비밀들.size ? 무료크레딧.가리기(글, [...보낸비밀들]) : 글);
+    // 중간 회수 — 계정 시도마다 claude가 도는 동안만 켠다. 받은 자리는 흐름.중간에 남아 끝(finally)과 예약 보고가 읽는다.
+    const 중간간격 = 중간회수간격ms(env);
+    const 중간저장 = 중간간격 ? 중간저장뿌리(뿌리) : null;
+    if (중간저장) 오래된중간치우기(중간저장);
+    const 중간고리 = { 멈춤: true, 시계: null, 도는중: null, 자식: null };
+    const 중간시작 = () => {
+      if (!중간간격) return;
+      중간고리.멈춤 = false;
+      const 다음 = () => {
+        if (중간고리.멈춤) return;
+        중간고리.시계 = setTimeout(() => {
+          if (중간고리.멈춤) return;
+          흐름.중간.번호 += 1;
+          중간고리.도는중 = 중간회수한번({ ssh, 주소, 작업ID, 자리, 기준, 저장뿌리: 중간저장, 머리, 금지키들: [...보낸비밀들], 번호: 흐름.중간.번호,
+            앞자리: 흐름.중간.자리, 자식받기: c => { 중간고리.자식 = c; } })
+            .then(v => {
+              if (!v) return;
+              흐름.중간 = { ...흐름.중간, ...v };
+              알림(`중간 결과를 받아 두었다 · 바뀐 파일 ${v.개수}개 · ${v.자리}`);
+            }, () => {})
+            .finally(() => { 중간고리.도는중 = null; 다음(); });
+        }, 중간간격);
+        중간고리.시계.unref?.();
+      };
+      다음();
+    };
+    const 중간멈추기 = async () => {
+      중간고리.멈춤 = true;
+      clearTimeout(중간고리.시계);
+      if (중간고리.도는중) { 자식끄기(중간고리.자식); await 중간고리.도는중; }
+    };
     // 계정마다 임대를 쥔 채로 돈다 — 다음 계정으로 넘어갈 때는 로그인을 거둔 뒤 놓고, 남은 후보 가운데 아무도 빌리지 않은 계정을 새로 빌린다.
     const 남은 = [...차례];
     // 3단계(나머지 키)는 모드 only가 아니면 구독 차례를 모두 시도했고 구독 쪽 걸림이 모두 확실한 막힘(한도 · 종량제 · 인증 · 로그인)일 때만 연다.
@@ -3373,7 +3520,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
             흐름.지시문시도 = true;
             return null;
           };
-          try { r = await 무료크레딧.한번돌리기크레딧({ 띄우기, 지시문, 옵션, 후보: 띄울후보, 지시문보내기직전, 비밀들: [...보낸비밀들] }); } finally { clearTimeout(시계); 지금자식 = null; }
+          try { 중간시작(); r = await 무료크레딧.한번돌리기크레딧({ 띄우기, 지시문, 옵션, 후보: 띄울후보, 지시문보내기직전, 비밀들: [...보낸비밀들] }); } finally { clearTimeout(시계); 지금자식 = null; await 중간멈추기(); }
           if (r.지시문시도) 흐름.지시문시도 = true;
           if (r.지시문보냄 || r.비용USD != null) {
             const 기록됨 = 무료크레딧.크레딧비용기록(계획.경로, { 키이름: 계정.크레딧.이름, 키지문: 계정.크레딧.지문, model: 옵션.model, 비용USD: r.비용USD, 어디: 'remote', ...(실행ID ? { 실행ID } : {}) });
@@ -3481,7 +3628,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
             const { 새로, 고정: 지금고정 } = 원자고정저장(고정파일, 계정, 오푸스);
             if (새로) { 시도고정 = 지금고정; 알림(`고정 계정 설정: ${계정.이름}`); } else if (지금고정?.pinId !== 시도고정?.pinId) 시도고정 = null;
           };
-          try { r = await 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전, 지시문보냄직후, 비밀들: [...보낸비밀들] }); } finally { clearTimeout(시계); 지금자식 = null; }
+          try { 중간시작(); r = await 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전, 지시문보냄직후, 비밀들: [...보낸비밀들] }); } finally { clearTimeout(시계); 지금자식 = null; await 중간멈추기(); }
           if (r.지시문시도) 흐름.지시문시도 = true;
         } finally {
           const 문제 = 로그인거두기();
@@ -3592,6 +3739,11 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
   } finally {
     process.removeListener('SIGINT', 신호);
     process.removeListener('SIGTERM', 신호);
+    // 끝 회수로 결과를 반영했거나 이 PC에 남겼으면 중간 결과는 더 쓸 데가 없다. 못 받았으면 남기고 자리를 알린다.
+    if (흐름.중간?.자리) {
+      if (마무리) { try { fs.rmSync(흐름.중간.자리, { recursive: true, force: true }); } catch { /* 7일 뒤 치운다 */ } 흐름.중간.자리 = null; }
+      else 알림(`🟡 서버에서 결과를 되받지 못했지만, ${흐름.중간.받은때}에 받아 둔 중간 결과가 있다 · 바뀐 파일 ${흐름.중간.개수}개 · ${흐름.중간.자리}\n  이 PC에는 반영하지 않았다. manifest.json에 파일 목록(status D는 지운 파일), files/ 아래에 내용이 있다. 이어서 할 때 여기서부터 시작한다.`);
+    }
     정리();
   }
 }
@@ -3736,12 +3888,19 @@ async function 실행(argv, env = process.env, 덧 = {}) {
         });
       } catch { /* 장부 쓰기 실패는 워커 종료 코드를 바꾸지 않는다 */ }
     }
+    // 예약 실행기(origin-build 지휘관 회차)가 넘긴 보고 자리에 원격 결과 한 줄 — 시험 맥락이어도 그 자리를 준 때만 쓴다.
+    if (!로컬폴백됨) {
+      예약보고쓰기(env, { ts: new Date().toISOString(), exitCode: 종료코드, dispatched: Boolean(흐름.지시문시도),
+        checkpoint: 흐름.중간?.자리 || null, checkpointFiles: 흐름.중간?.자리 ? 흐름.중간.개수 : 0 });
+    }
   }
 }
 
 module.exports = { 실행, 인자읽기, 전달경계, 지시문인자빼기, 인증확인비동기, 대소문자쌍, 실제이름있음, 로컬인증확인, 로컬인자, 비밀경로, 받을경로검사, 부모걸림, 저장소자리, 로컬스냅샷, 충돌찾기, 묶음검사, 보존하기, 반영하기,
   로그인읽기, 로그인역동기화, 로컬토큰사전갱신, 로컬토큰재발급, 만료순보조, 원격명령, 공개주소, 클로드명령, 준비명령, 회수글,
   로컬실행, 이어하기지시문, 비울환경, 고정일치, 원자고정저장, 고정표만들기, 원자교체, 보관자리, 커밋묶음, 원격ssh인자, 인증뿌리,
+  // 중간 회수(12-12)
+  중간회수명령, 중간회수한번, 중간회수간격ms, 중간저장뿌리, 오래된중간치우기, 예약보고쓰기, 중간칸,
   잠금명령, 멈추기명령, 로그인쓰기명령, 크레딧키쓰기명령, 크레딧키쓰기조각, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,
   잠금뿌리, 잠금루트확인, 잠금확인줄, 지금헤드지문, 멈추기함수, 작업뿌리, 미러뿌리, 노드캐시뿌리, 실행사용자, 원격사용자, 회수명령, 동기화명령, 변경쓰기명령, 점검글,
   // 8슬롯 · 계정 임대

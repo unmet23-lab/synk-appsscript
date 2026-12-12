@@ -614,7 +614,9 @@ function 클로드예약건강점검({ 상태파일, 지금 = new Date(), 목록
     .filter(([id, t]) => !끈작업(id, t) && (최근한도(t) || Number(t.consecutiveFailures) >= 2))
     .map(([id, t]) => (최근한도(t)
       ? `클로드 예약 ${id}: 구독 계정이 모두 한도`
-      : `클로드 예약 ${id}: ${t.consecutiveFailures}번 연속 실패(종료 ${t.lastFailExitCode ?? t.lastExitCode})`));
+      : t.lastStatus === 'remote_failed'
+        ? `클로드 예약 ${id}: ${t.consecutiveFailures}번 연속 실패(원격 서버에 맡긴 일이 결과 없이 끊김${t.lastRemoteLost?.checkpoint ? ' · 중간 결과 남음' : ''})`
+        : `클로드 예약 ${id}: ${t.consecutiveFailures}번 연속 실패(종료 ${t.lastFailExitCode ?? t.lastExitCode})`));
   // 목록의 켜진 local-rotate 작업이 한동안 안 돌았는지 — 한 번이라도 돈 기록(lastRunAt)이 있는 것만 본다.
   const 카탈로그 = 목록 === undefined ? 클로드예약목록읽기() : 목록;
   if (!꺼짐 && 카탈로그 && Array.isArray(카탈로그.tasks)) {

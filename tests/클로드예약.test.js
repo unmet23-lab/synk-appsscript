@@ -26,6 +26,8 @@ const argv = process.argv.slice(2); const get = (k) => argv[argv.indexOf(k) + 1]
 const wd = get('--작업폴더');
 if (process.env.FAKE_ARGS_OUT) fs.writeFileSync(process.env.FAKE_ARGS_OUT, JSON.stringify({ argv, prompt: fs.readFileSync(get('--지시문'), 'utf8'), cwd: process.cwd(), lightOff: process.env.SYNK_LIGHT_OFF || null }));
 if (process.env.FAKE_TIMES_OUT) fs.appendFileSync(process.env.FAKE_TIMES_OUT, 'start ' + Date.now() + '\\n');
+if (process.env.FAKE_REMOTE_ENV_OUT) fs.writeFileSync(process.env.FAKE_REMOTE_ENV_OUT, JSON.stringify({ report: process.env.SYNK_SCHED_REMOTE_REPORT || null }));
+if (process.env.FAKE_REMOTE_LINES && process.env.SYNK_SCHED_REMOTE_REPORT) fs.writeFileSync(process.env.SYNK_SCHED_REMOTE_REPORT, process.env.FAKE_REMOTE_LINES);
 if (process.env.FAKE_LS_OUT) fs.writeFileSync(process.env.FAKE_LS_OUT, JSON.stringify(fs.readdirSync(wd, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(wd, path.join(e.parentPath || e.path, e.name)).split(path.sep).join('/')).filter((p) => !p.startsWith('.git'))));
 const mode = process.env.FAKE_MODE || 'ok';
 const g = (...a) => cp.execFileSync('git', ['-C', wd, ...a]);
@@ -2654,4 +2656,75 @@ test('r2 GA3 workerEnvWithLeaseWait: Windows에서 빈 대문자 키와 소문�
   // 단일 키면 예전처럼 그대로
   const 하나 = { synk_opus_lease_wait_sec: '0' };
   assert.equal(workerEnvWithLeaseWait(하나, 5400_000, { platform: 'win32' }), 하나);
+});
+
+// ───────────────────────── 원격 결과 유실(12-12) ─────────────────────────
+// 12-12 오리진 구현 세 회차가 원격 서버 끊김으로 결과를 모두 잃었는데도 「ok」로 적혀 아침 점검이 잡지 못했다.
+
+test('원격 유실: 원격 줄기 회차는 보고 자리를 받고, 지시문을 보낸 원격 실행이 결과 없이 끝났으면 remote_failed로 적고 보고 파일을 지운다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('origin-build');
+    const envOut = f.out('remote-env.json');
+    const 중간 = path.join(f.dir, 'ck', 'c-1-aaaaaaaa-3');
+    const 줄 = `${JSON.stringify({ ts: 't', exitCode: 1, dispatched: true, checkpoint: 중간, checkpointFiles: 4 })}\n`;
+    const r = await f.run('origin-build-shift', { workDir: f.ext, skipPrecheck: true, env: { FAKE_REMOTE_ENV_OUT: envOut, FAKE_REMOTE_LINES: 줄 } });
+    assert.equal(r.status, 'remote_failed');
+    assert.equal(r.exitCode, 0, '지휘관 워커의 종료 코드는 그대로 둔다');
+    const { report } = JSON.parse(fs.readFileSync(envOut, 'utf8'));
+    assert.match(path.basename(report), /^remote-report-origin-build-shift-\d+-\d+\.jsonl$/);
+    assert.equal(path.dirname(report), path.join(f.stateDir, 'tmp'));
+    assert.equal(fs.existsSync(report), false, '보고 파일은 회차가 끝나면 지운다');
+    const t = C.readState(f.stateDir).tasks['origin-build-shift'];
+    assert.equal(t.lastStatus, 'remote_failed');
+    assert.equal(t.consecutiveFailures, 1);
+    assert.deepEqual({ ...t.lastRemoteLost, at: 'x' }, { at: 'x', exitCode: 1, checkpoint: 중간, checkpointFiles: 4 });
+    const log = fs.readFileSync(t.lastLogFile, 'utf8');
+    assert.match(log, /원격 일꾼이 지시문을 받은 뒤 결과 없이 끝났다\(마지막 원격 종료 1 · 받아 둔 중간 결과 파일 4개: /);
+    // 두 번째도 잃으면 연속 2회 — 아침 점검이 「원격 서버에 맡긴 일이 결과 없이 끊김」으로 알린다.
+    await f.run('origin-build-shift', { workDir: f.ext, skipPrecheck: true, env: { FAKE_REMOTE_LINES: 줄 } });
+    const 문제 = 아침점검.클로드예약건강점검({ 상태파일: path.join(f.stateDir, 'state.json'), 목록: null });
+    assert.ok(문제.some((x) => /origin-build-shift: 2번 연속 실패\(원격 서버에 맡긴 일이 결과 없이 끊김 · 중간 결과 남음\)/.test(x)), JSON.stringify(문제));
+  } finally { f.cleanup(); }
+});
+
+test('원격 유실: 뒤에 원격이 성공했거나 지시문을 보내지 못한 실행뿐이면 ok · 보고가 없으면 예전처럼 워커 종료 코드만 본다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('origin-build');
+    const 줄들 = (...xs) => xs.map((x) => JSON.stringify(x)).join('\n') + '\n';
+    let r = await f.run('origin-build-enter', { workDir: f.ext, skipPrecheck: true, env: { FAKE_REMOTE_LINES: 줄들({ exitCode: 1, dispatched: true }, { exitCode: 0, dispatched: true }) } });
+    assert.equal(r.status, 'ok', '같은 회차에서 다시 맡겨 성공했다');
+    r = await f.run('origin-build-enter', { workDir: f.ext, skipPrecheck: true, env: { FAKE_REMOTE_LINES: 줄들({ exitCode: 1, dispatched: false }) } });
+    assert.equal(r.status, 'ok', '지시문을 보내기 전 실패는 원격이 일한 것이 아니다');
+    r = await f.run('origin-build-enter', { workDir: f.ext, skipPrecheck: true, env: { FAKE_REMOTE_LINES: '깨진 줄\n' } });
+    assert.equal(r.status, 'ok');
+    r = await f.run('origin-build-enter', { workDir: f.ext, skipPrecheck: true });
+    assert.equal(r.status, 'ok', '원격을 부르지 않은 회차');
+    r = await f.run('origin-build-enter', { workDir: f.ext, skipPrecheck: true, env: { FAKE_MODE: 'fail', FAKE_REMOTE_LINES: 줄들({ exitCode: 1, dispatched: true }) } });
+    assert.equal(r.status, 'failed', '워커가 실패했으면 그 실패가 먼저다');
+  } finally { f.cleanup(); }
+});
+
+test('원격 유실: 원격 줄기가 아닌 예약은 보고 자리를 받지 않고, 부모가 준 값도 물려주지 않는다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-threads');
+    const envOut = f.out('remote-env.json');
+    const r = await f.run('synk-daily-threads', { workDir: f.ext, env: { FAKE_REMOTE_ENV_OUT: envOut, SYNK_SCHED_REMOTE_REPORT: path.join(f.dir, 'remote-report-x.jsonl') } });
+    assert.equal(r.status, 'ok');
+    assert.deepEqual(JSON.parse(fs.readFileSync(envOut, 'utf8')), { report: null });
+  } finally { f.cleanup(); }
+});
+
+test('원격 유실: readRemoteReport와 알림 글', () => {
+  const { readRemoteReport, alertText, FAIL_STATUSES } = require('../tools/클로드예약/실행.js');
+  assert.equal(readRemoteReport(path.join(os.tmpdir(), `없음-${process.pid}.jsonl`)), null);
+  const 읽기 = (글) => readRemoteReport('x', () => 글);
+  assert.deepEqual(읽기(''), { dispatchedCount: 0, lost: false, last: null });
+  assert.equal(읽기('{"exitCode":2,"dispatched":true}\n[1]\nnull\n{"exitCode":0,"dispatched":false}\n').lost, true);
+  assert.equal(읽기('{"exitCode":0,"dispatched":true}\n').lost, false);
+  assert.ok(FAIL_STATUSES.has('remote_failed'));
+  assert.match(alertText('origin-build-shift', 'remote_failed', 0, 2, null), /원격 서버에 맡긴 일이 결과 없이 끊긴 회차가 2번 이어졌어요/);
+  assert.match(alertText('x', 'failed', 1, 2, null), /2번 연속으로 실패했어요\(마지막 종료 코드 1\)/);
 });

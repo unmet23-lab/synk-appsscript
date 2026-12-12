@@ -28,7 +28,8 @@ const C = require('./lib/공통.js');
 const 이해도연결 = require('../lib/이해도연결.js');
 const 시험약화점검 = require('../lib/시험약화점검.js');
 
-const FAIL_STATUSES = new Set(['failed', 'all_limited', 'timeout', 'stub_or_missing', 'not_migrated', 'read_error', 'app_not_stopped', 'app_read_error', 'worktree_failed']);
+// remote_failed(12-12): 지휘관 워커는 0으로 끝났지만 원격 일꾼이 지시문을 받은 뒤 결과 없이 끝났다(서버 끊김 · 스팟 회수 등) — 만든 것이 없으니 실패로 센다.
+const FAIL_STATUSES = new Set(['failed', 'all_limited', 'timeout', 'stub_or_missing', 'not_migrated', 'read_error', 'app_not_stopped', 'app_read_error', 'worktree_failed', 'remote_failed']);
 const SKILL_ERROR_STATUS = { NOT_MIGRATED: 'not_migrated', STUB_OR_MISSING: 'stub_or_missing', READ_ERROR: 'read_error', APP_NOT_STOPPED: 'app_not_stopped', APP_READ_ERROR: 'app_read_error' };
 const CLOSE_GRACE_MS = 5000;
 const PRESERVED_KEEP = 10;
@@ -469,13 +470,18 @@ function mergePreserved(t, latest, existsImpl = fs.existsSync) {
  * 상태를 적고, 알림이 필요한지만 판정한다(쿨다운 시각은 아직 쓰지 않는다 — 발송이 성공한 뒤 maybeNotify가 쓴다).
  * 쿨다운은 「전부 한도」(lastAllLimitedAlertAt)와 「연속 실패」(lastFailAlertAt)를 따로 센다. 성공 회차는 연속 실패만 0으로 하고 쿨다운은 남긴다.
  */
-function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preservedWorktree, noNotify, slotAcquired, testWeakening }) {
+function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preservedWorktree, noNotify, slotAcquired, testWeakening, remoteLost }) {
   let alert = null;
   updateTaskState(stateDir, id, nowIso, (t) => {
     t.lastRunAt = nowIso;
     t.lastExitCode = exitCode;
     t.lastStatus = status;
     if (logFile !== undefined) t.lastLogFile = logFile;
+    // 원격 결과 유실 — 마지막 원격 종료 코드와 중간 결과 자리(있으면)만 남긴다.
+    if (remoteLost && typeof remoteLost === 'object') {
+      t.lastRemoteLost = { at: nowIso, exitCode: Number.isInteger(remoteLost.exitCode) ? remoteLost.exitCode : null,
+        checkpoint: typeof remoteLost.checkpoint === 'string' ? remoteLost.checkpoint : null, checkpointFiles: Number(remoteLost.checkpointFiles) || 0 };
+    }
     if (preservedWorktree !== undefined) mergePreserved(t, preservedWorktree);
     // GA9 — 시험 약화 · 점검 잘림 이력을 상태 파일에 남긴다(요약만).
     if (testWeakening && typeof testWeakening === 'object') {
@@ -516,13 +522,34 @@ function updateTaskState(stateDir, id, nowIso, fn) {
 function alertText(id, status, exitCode, n, logFile) {
   const why = status === 'all_limited'
     ? 'Claude 구독 계정이 모두 한도라 이번 회차를 돌리지 못했어요'
-    : `${n}번 연속으로 실패했어요(마지막 종료 코드 ${exitCode})`;
+    : status === 'remote_failed'
+      ? `원격 서버에 맡긴 일이 결과 없이 끊긴 회차가 ${n}번 이어졌어요(받아 둔 중간 결과가 있으면 로그에 자리가 있어요)`
+      : `${n}번 연속으로 실패했어요(마지막 종료 코드 ${exitCode})`;
   return [
     `[SYNK 클로드 예약] ${id}`,
     why,
     logFile ? `로그: ${path.basename(logFile)}` : '',
     `잠시 끄려면 node tools/클로드예약/이관.js --끄기 ${id}`,
   ].filter(Boolean).join('\n');
+}
+
+/**
+ * 원격 일꾼 보고(remote-report-*.jsonl, tools/원격오푸스워커.js의 예약보고쓰기) 판정 — 지시문을 보낸 원격 실행 가운데 마지막 것이
+ * 0이 아닌 코드로 끝났으면 유실이다. 뒤에 같은 회차의 원격 실행이 성공했으면 유실이 아니다.
+ * 파일이 없거나 못 읽으면 null(판정하지 않는다 — 예전처럼 워커 종료 코드만 본다). 깨진 줄은 건너뛴다.
+ */
+function readRemoteReport(file, readImpl = fs.readFileSync) {
+  let text;
+  try { text = readImpl(file, 'utf8'); } catch { return null; }
+  const rows = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try { const v = JSON.parse(line); if (v && typeof v === 'object' && !Array.isArray(v)) rows.push(v); } catch { /* 깨진 줄 */ }
+  }
+  const sent = rows.filter((x) => x.dispatched === true);
+  if (!sent.length) return { dispatchedCount: 0, lost: false, last: null };
+  const last = sent[sent.length - 1];
+  return { dispatchedCount: sent.length, lost: last.exitCode !== 0, last };
 }
 
 /** `예약사본.js 끝 --json` 출력에서 결과 객체를 꺼낸다. JSON이 없으면 null — 이때는 지우지 않는다(fail-closed). */
@@ -732,6 +759,7 @@ async function runScheduledTask(o = {}) {
   let slot = null;
   let logStream = null;
   let promptFile = null;
+  let remoteReport = null;
   try {
     const skill = readSkill({ promptPath: o.promptPath, stateDir, appTasksDir, id, skillId: C.skillIdOf(task) });
     if (skill.error) {
@@ -850,6 +878,8 @@ async function runScheduledTask(o = {}) {
       if (v === undefined || v === null || v === '') delete env[k];
       else env[k] = String(v);
     }
+    // 원격 보고 자리는 이 회차가 워커를 띄울 때만 새로 준다 — 부모 값을 물려주지 않는다.
+    delete env.SYNK_SCHED_REMOTE_REPORT;
 
     let wt = null;
     let workDir = o.workDir ? path.resolve(o.workDir) : null;
@@ -996,12 +1026,21 @@ async function runScheduledTask(o = {}) {
     const headBefore = runSync(spawnSyncImpl, 'git', ['-C', workDir, 'rev-parse', '--verify', 'HEAD'], { env, timeout: 10_000 });
     const workerBaseRef = headBefore.status === 0 && /^[0-9a-f]{40,64}$/.test(String(headBefore.stdout || '').trim()) ? String(headBefore.stdout).trim() : null;
 
+    // 원격 2단 위임 회차는 원격 일꾼이 결과를 한 줄씩 적을 자리를 준다(지시문을 보낸 뒤 결과 없이 끝난 원격 실행을 「정상」으로 적지 않게).
+    if (task.remoteSlotRange && remoteEnabled) remoteReport = path.join(stateDir, 'tmp', `remote-report-${id}-${process.pid}-${d.getTime()}.jsonl`);
+    const leaseEnv = workerEnvWithLeaseWait(env, budget, { platform });
     const worker = await runWorker({
-      spawnImpl, spawnSyncImpl, nodeBin, platform, env: workerEnvWithLeaseWait(env, budget, { platform }), logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
+      spawnImpl, spawnSyncImpl, nodeBin, platform, env: remoteReport ? { ...leaseEnv, SYNK_SCHED_REMOTE_REPORT: remoteReport } : leaseEnv, logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
       timeoutMs: budget,
       args: [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir, '--로컬사유', 'scheduler'],
     });
     say(`오푸스워커 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
+    const remote = remoteReport ? readRemoteReport(remoteReport) : null;
+    const remoteLost = worker.code === 0 && remote?.lost ? remote.last : null;
+    if (remoteLost) {
+      say(`원격 일꾼이 지시문을 받은 뒤 결과 없이 끝났다(마지막 원격 종료 ${remoteLost.exitCode}${remoteLost.checkpoint
+        ? ` · 받아 둔 중간 결과 파일 ${Number(remoteLost.checkpointFiles) || 0}개: ${remoteLost.checkpoint}` : ' · 받아 둔 중간 결과 없음'}) — 이 회차를 실패(remote_failed)로 적는다`);
+    }
 
     // 시험 약화 점검(SYNK CORTEX 트랙 1) — 워커가 성공으로 끝났을 때 워크트리를 정리하기 전에 tests/의 .skip · .only 추가와 단언 순감소를 본다.
     // 기록 · 경고만 하고 상태 · 끝 코드 · 정리는 바꾸지 않는다. 비교 기준은 워커 직전 HEAD(없으면 origin/master)이고 실패하면 Fail-Open.
@@ -1019,14 +1058,15 @@ async function runScheduledTask(o = {}) {
     let preserved = null;
     if (wt) preserved = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
 
-    const status = worker.code === 0 ? 'ok' : worker.code === 3 ? 'all_limited' : worker.code === 124 ? 'timeout' : 'failed';
+    const status = worker.code === 0 ? (remoteLost ? 'remote_failed' : 'ok') : worker.code === 3 ? 'all_limited' : worker.code === 124 ? 'timeout' : 'failed';
     await closeStream(logStream); logStream = null;
-    const r = finish(status, worker.code, { logFile, preservedWorktree: preserved, ...(testWeakening ? { testWeakening } : {}) });
+    const r = finish(status, worker.code, { logFile, preservedWorktree: preserved, ...(testWeakening ? { testWeakening } : {}), ...(remoteLost ? { remoteLost } : {}) });
     C.pruneOldLogs(logsDir, 14, nowMs());
     await maybeNotify(r, logFile);
     return r;
   } finally {
     if (promptFile) { try { fs.unlinkSync(promptFile); } catch { /* 없음 */ } }
+    if (remoteReport) { try { fs.unlinkSync(remoteReport); } catch { /* 없음 */ } }
     if (logStream) await closeStream(logStream);
     if (slot) slot.lock.풀기();
     if (taskLock) taskLock.풀기();
@@ -1182,5 +1222,5 @@ module.exports = {
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
   OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS, checkResourceBackpressure, readResourceLedger, countActiveSiblings, decideAccountHeadroom,
   WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,
-  warmWorktreeOf, refreshWarmWorktree, runL0Gate, parseL0Verdict,
+  warmWorktreeOf, refreshWarmWorktree, runL0Gate, parseL0Verdict, readRemoteReport, alertText,
 };
