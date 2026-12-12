@@ -77,7 +77,11 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
   function campaigns(user){user=current(user);return store.all('socialCampaigns').filter(c=>readableCampaign(user,c)).map(c=>({...c,canEdit:user.role!=='viewer'&&c.channelIds.every(id=>canWriteChannel(user,store.get('channels',id)))}));}
   function saveCampaign(user,input={},id){user=current(user,true);const old=id?readCampaign(user,id,true):null;if(old&&input.revision!==old.revision)throw fail('다른 사람이 캠페인을 먼저 수정했어요. 새로고침해 주세요.',409);const ids=input.channelIds??old?.channelIds??[];if(!Array.isArray(ids)||ids.length>100)throw fail('캠페인 계정 목록을 확인해 주세요.');const channelIds=[...new Set(ids)];channelIds.forEach(id=>channel(user,id,true));const name=clean(input.name??old?.name,120);if(!name)throw fail('캠페인 이름을 입력해 주세요.');const startAt=date(input.startAt??old?.startAt),endAt=date(input.endAt??old?.endAt);if(startAt&&endAt&&Date.parse(startAt)>Date.parse(endAt))throw fail('캠페인 종료일은 시작일 이후로 정해 주세요.');const row={id:old?.id||randomUUID(),revision:(old?.revision||0)+1,ownerId:old?.ownerId||user.id,name,goal:clean(input.goal??old?.goal,1000),channelIds,startAt,endAt,language:clean(input.language??old?.language,30),purpose:clean(input.purpose??old?.purpose,300),createdAt:old?.createdAt||clock(),updatedAt:clock()};store.put('socialCampaigns',row.id,row);return {campaign:row};}
   function inboxView(row){
-    if(row.source!=='website-inquiry')return row;
+    if(!row||typeof row!=='object')return row;
+    if(row.source!=='website-inquiry'){
+      const {metaPostProof:_metaPostProof,...publicRow}=row;
+      return publicRow;
+    }
     if(!directView)throw fail('문의 기록을 찾을 수 없어요.',404);
     return directView(store,row,clock);
   }

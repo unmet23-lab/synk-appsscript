@@ -999,6 +999,16 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         const currentHiddenProof=hiddenAccountReply&&!(parent?.metaReplyCompleteAt>observedAt);
         const metaAccountReply=currentAuthorProof||currentHiddenProof?{...(old?.metaAccountReply||{}),connectionVersion:channel.connectionVersion||0,[lane+'ScanId']:task.scanId,confirmed:!currentHiddenProof,hidden:currentHiddenProof===true}:old?.metaAccountReply||null;
         const row={...old,...item,id:key,channelId:channel.id,postId,collectorPostId:collector?.id||null,kind:'comment',source:'api:'+channel.platform,sourceAccountId:accountId,revision:(old?.revision||0)+(same?0:1),status:old?.status||'open',assigneeId:old?.assigneeId||initial.user.id,replyDraft:old?.replyDraft||'',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||at,updatedAt:same?old.updatedAt:at,importedAt:old?.importedAt||at,lastCollectedAt:observedAt,metaAccountReply};
+        if(channel.platform==='facebook'){
+          const validEdgeProof=task.fromPostCommentsEdge===true&&task.sourcePostId===item.nativePostId&&item.nativePostId.startsWith(accountId+'_');
+          const prior=old?.metaPostProof;
+          row.metaPostProof=validEdgeProof?{
+            source:'meta-post-comments',channelId:channel.id,sourceAccountId:accountId,nativePostId:item.nativePostId,
+            externalId:item.externalId,parentExternalId:item.parentExternalId||null,connectionVersion:channel.connectionVersion||0,observedAt
+          }:prior?.source==='meta-post-comments'&&prior.channelId===channel.id&&prior.sourceAccountId===accountId&&
+            prior.nativePostId===item.nativePostId&&prior.externalId===item.externalId&&
+            (prior.parentExternalId??null)===(item.parentExternalId??null)?prior:null;
+        }
         store.put(ROWS,key,row);if(!old&&row.parentExternalId)addChild(row);if(!old)imported++;else if(!same)updated++;else unchanged++;
         if(currentAuthorProof||currentHiddenProof)updateEvidence(item.parentExternalId,item.nativePostId,lane,task.scanId,false,observedAt,task.startedAt||observedAt);
         if(!item.parentExternalId&&!old?.externalReplyEvidence)updateEvidence(item.externalId,item.nativePostId,lane,null,false,at);
@@ -1033,6 +1043,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
           if(task.kind==='item'){limited(lane+'-post-limit');break;}
           if(task.kind!=='posts'&&!posts.has(task.post.id)){if(posts.size>=postLimit){limited(lane+'-post-limit');break;}posts.add(task.post.id);counts[lane+'Posts']++;}
           if(task.kind==='posts'&&posts.size>=postLimit){limited(lane+'-post-limit');break;}
+          if(channel.platform==='facebook'&&task.kind==='comments'&&!task.post?.id?.startsWith(accountId+'_'))throw fail('ACCOUNT_MISMATCH','연결한 계정의 게시물인지 확인할 수 없어요.');
           const path=task.kind==='posts'?accountId+(channel.platform==='instagram'?'/media':'/posts'):task.kind==='comments'?task.post.id+'/comments':task.parentId+'/replies';
           const params=task.kind==='posts'?{fields:channel.platform==='instagram'?'id,permalink,timestamp':'id,permalink_url,created_time',limit:Math.min(25,postLimit-posts.size)}:{fields:task.kind==='replies'?replyFields:fields,limit:Math.min(50,commentLimit-comments),...(channel.platform==='facebook'&&task.kind==='comments'?{filter:'stream',order:'reverse_chronological'}:{})};
           // observedAt is the request start: a slow response must not look newer than a reply preview read meanwhile.
@@ -1046,7 +1057,8 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
             for(const comment of result.data){
               const scanId=task.scanId||randomUUID(),scanLane=task.scanLane||(seedHistory?'history':lane),startedAt=task.startedAt||observedAt,item=normalize(comment,task.post,task.kind==='replies'?task.parentId:null);
               if(task.kind==='replies'&&!item.authorKnown)identityComplete=false;
-              expanded.push({kind:'item',item,scanId,scanLane,observedAt,startedAt});
+              expanded.push({kind:'item',item,scanId,scanLane,observedAt,startedAt,
+                ...(channel.platform==='facebook'&&task.kind==='comments'?{fromPostCommentsEdge:true,sourcePostId:task.post.id}:{})});
               if(task.kind==='comments'&&channel.platform==='instagram'&&!item.parentExternalId){
                 // Meta leaves `replies` out when a comment has none (10-14 live scan: 1 post, 6 comments, 14 GETs, one empty
                 // /replies lookup per comment). A missing field is an empty, complete list unless the comment had replies

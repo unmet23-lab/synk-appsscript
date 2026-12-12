@@ -6,6 +6,25 @@ import {join,dirname,resolve} from 'node:path';
 import {Store} from './store.mjs';
 import {createSocialMarketingService} from './social-marketing.mjs';
 
+test('inbox responses hide post proof and saving cannot create or overwrite it',t=>{
+  const f=fixture(t),channel=f.store.get('channels','a');
+  f.store.put('channels','a',{...channel,platform:'facebook',externalId:'100'});
+  const forged={source:'client'},manual=f.service.saveInbox(f.user,{channelId:'a',text:'문의',metaPostProof:forged}).item;
+  const assertHidden=row=>assert.equal(Object.hasOwn(row,'metaPostProof'),false);
+  assertHidden(manual);
+  assertHidden(f.store.get('socialInbox',manual.id));
+  const imported={...manual,id:'collected',source:'api:facebook',sourceAccountId:'100',nativePostId:'100_200',externalId:'200_300'};
+  f.store.put('socialInbox',imported.id,imported);
+  const edited=f.service.saveInbox(f.user,{revision:1,metaPostProof:forged},imported.id).item;
+  assertHidden(edited);
+  assertHidden(f.store.get('socialInbox',imported.id));
+  const trusted={source:'meta-post-comments',channelId:'a',sourceAccountId:'100',nativePostId:'100_200',externalId:'200_300',parentExternalId:null,connectionVersion:0,observedAt:manual.createdAt};
+  f.store.put('socialInbox',imported.id,{...edited,metaPostProof:trusted});
+  f.service.inbox(f.user).forEach(assertHidden);
+  assertHidden(f.service.saveInbox(f.user,{revision:edited.revision,replyDraft:'새 초안',metaPostProof:forged},imported.id).item);
+  assert.deepEqual(f.store.get('socialInbox',imported.id).metaPostProof,trusted);
+});
+
 function fixture(t){const directory=mkdtempSync(join(tmpdir(),'synk-social-marketing-')),store=new Store(directory);t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});const user=store.createUser({email:'owner@example.test',name:'담당자',role:'member',teamId:'a'}),other=store.createUser({email:'other@example.test',name:'다른 담당자',role:'member',teamId:'b'}),admin=store.createUser({email:'admin@example.test',name:'관리자',role:'admin'});store.put('channels','a',{id:'a',platform:'instagram',displayName:'합성 IG',handle:'test',ownerIds:[user.id],teamId:'a',active:true});store.put('channels','b',{id:'b',platform:'youtube',displayName:'합성 YT',ownerIds:[other.id],teamId:'b',active:true});const performance={list:()=>({entries:[],metricDefinitions:[]})};const service=createSocialMarketingService({store,performance,clock:()=> '2026-10-13T00:00:00.000Z'});return {store,user,other,admin,service,performance};}
 test('account metadata persists without changing account ownership or OAuth',t=>{const f=fixture(t);f.store.setSecret('channel:a',{secret:'private'});f.service.saveAccount(f.user,'a',{brand:'SYNK LAB',language:'en',timeZone:'America/New_York'});assert.equal(f.store.get('channels','a').brandId,'SYNK LAB');assert.deepEqual(f.store.get('channels','a').ownerIds,[f.user.id]);assert.deepEqual(f.store.secret('channel:a'),{secret:'private'});assert.throws(()=>f.service.saveAccount(f.other,'a',{brand:'bad'}),{status:403});assert.throws(()=>f.service.saveAccount(f.user,'a',{timeZone:'invalid'}));assert.doesNotMatch(JSON.stringify(f.service.accounts(f.user)),/private|합성 YT/);});
 test('campaigns follow live channel permission, reject stale edits and invalid spans',t=>{const f=fixture(t),c=f.service.saveCampaign(f.user,{name:'테스트 캠페인',channelIds:['a'],startAt:'2026-10-13',endAt:'2026-11-01'}).campaign;assert.equal(f.service.workspace(f.other,{posts:[],jobs:[]}).campaigns.length,0);assert.throws(()=>f.service.saveCampaign(f.user,{name:'stale'},c.id),{status:409});assert.throws(()=>f.service.saveCampaign(f.user,{name:'bad',startAt:'2027-01-01',endAt:'2026-01-01'}));f.store.put('channels','a',{...f.store.get('channels','a'),ownerIds:[]});assert.throws(()=>f.service.readCampaign(f.user,c.id),{status:403});});

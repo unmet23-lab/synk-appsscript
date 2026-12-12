@@ -43,6 +43,136 @@ test('Facebook object omission proves the original on every page of its owned po
   const preview=await f.preview();assert.equal(lists,2);assert.ok(f.calls.every(c=>c.init.method==='GET'));assert.equal((await f.send(preview)).attempt.status,'sent');assert.equal(lists,4);assert.equal(f.calls.filter(c=>c.init.method==='POST').length,1);
 });
 
+const facebookPostProof=row=>({
+  source:'meta-post-comments',channelId:row.channelId,sourceAccountId:row.sourceAccountId,
+  nativePostId:row.nativePostId,externalId:row.externalId,parentExternalId:row.parentExternalId,
+  connectionVersion:1,observedAt:row.importedAt
+});
+const facebookComment=(row,extra={})=>({id:row.externalId,message:row.text,from:{id:'900'},can_comment:true,...extra});
+const postCommentReads=(f,post=f.row.nativePostId)=>f.calls.filter(call=>call.init.method==='GET'&&new URL(call.url).pathname.endsWith('/'+post+'/comments')).length;
+
+test('Facebook collected post proof replaces missing object for preview, send, reconcile and recheck',async t=>{
+  for(const action of ['send','reconcile','recheck'])await t.test(action,async t=>{
+    const f=fixture(t,{platform:'facebook'}),{row}=f;
+    f.store.put('socialInbox',row.id,{...row,metaPostProof:facebookPostProof(row)});
+    const reply={id:'400',message:'최종 답장',parent:{id:row.externalId},from:{id:'100'},created_time:row.importedAt};
+    let listed=false;
+    f.setHandler((path,url,init)=>{
+      if(path===row.externalId)return json(facebookComment(row));
+      if(path===row.nativePostId){
+        assert.equal(url.searchParams.get('fields'),'id,from,comments.limit(0).summary(true)');
+        return json({id:path,from:{id:'100'},comments:{summary:{total_count:250}}});
+      }
+      if(path===row.externalId+'/comments'){
+        if(init.method==='POST'&&action!=='send')throw Error('lost');
+        if(init.method==='GET'&&listed)return json({data:[reply]});
+      }
+      if(path===reply.id)return json(reply);
+    });
+    const result=await f.send(await f.preview());
+    if(action==='send')assert.equal(result.attempt.status,'sent');
+    else{
+      assert.equal(result.attempt.status,'unknown');
+      f.advance(11*60000);listed=true;
+      const input={attemptId:result.attempt.id,remoteReplyId:reply.id};
+      const checked=await f.service[action](f.member,input);
+      assert.equal(checked.attempt.status,'sent');
+      assert.equal(checked.attempt.remoteReplyId,reply.id);
+    }
+    assert.equal(postCommentReads(f),0);
+  });
+});
+
+test('Facebook post proof still requires live comment and post checks',async t=>{
+  const f=fixture(t,{platform:'facebook'}),{row}=f;
+  f.store.put('socialInbox',row.id,{...row,metaPostProof:facebookPostProof(row)});
+  for(const [change,code] of [
+    [{object:{id:'100_999'}},'COMMENT_MISMATCH'],[{message:'수정'},'COMMENT_CHANGED'],
+    [{is_hidden:true},'COMMENT_UNAVAILABLE'],[{is_private:true},'COMMENT_UNAVAILABLE'],
+    [{can_comment:false},'COMMENT_UNAVAILABLE'],[{parent:{id:'200_999'}},'COMMENT_MISMATCH']
+  ]){
+    f.setHandler(path=>path===row.externalId?json(facebookComment(row,change)):null);
+    await assert.rejects(f.preview(),{code});
+  }
+  f.setHandler(path=>path===row.externalId?json(facebookComment(row)):path===row.nativePostId?json({id:path,from:{id:'101'}}):null);
+  await assert.rejects(f.preview(),{code:'ACCOUNT_MISMATCH'});
+  assert.equal(postCommentReads(f),0);
+});
+
+test('Facebook post proof survives same-Page reconnection and falls back after a Page change',async t=>{
+  const f=fixture(t,{platform:'facebook'}),row={...f.row,metaPostProof:facebookPostProof(f.row)};
+  f.store.put('socialInbox',row.id,row);
+  f.store.put('channels','channel',{...f.channel,connectionVersion:2});
+  f.setHandler(path=>path===row.externalId?json(facebookComment(row)):null);
+  assert.ok((await f.preview()).preview);
+  assert.equal(postCommentReads(f),0);
+  const moved={...row,sourceAccountId:'101',nativePostId:'101_200'};
+  f.store.put('channels','channel',{...f.channel,externalId:'101',connectionVersion:3});
+  f.store.put('socialInbox',row.id,moved);
+  f.setHandler(path=>{
+    if(path==='me'||path==='101')return json({id:'101',username:'synk'});
+    if(path===moved.externalId)return json(facebookComment(moved));
+    if(path===moved.nativePostId)return json({id:path,from:{id:'101'}});
+    if(path===moved.nativePostId+'/comments')return json({data:[facebookComment(moved)]});
+  });
+  assert.ok((await f.preview()).preview);
+  assert.equal(postCommentReads(f,moved.nativePostId),1);
+});
+
+test('each malformed Facebook post proof falls back to a complete membership scan',async t=>{
+  const f=fixture(t,{platform:'facebook'}),{row}=f,proof=facebookPostProof(row);
+  f.setHandler(path=>path===row.externalId?json(facebookComment(row)):path===row.nativePostId+'/comments'?json({data:[facebookComment(row)]}):null);
+  const malformed={
+    source:'manual',channelId:'different',sourceAccountId:'101',nativePostId:'100_201',
+    externalId:'200_301',parentExternalId:'200_301',connectionVersion:-1,observedAt:'bad-date'
+  };
+  const badProofs=[...Object.entries(malformed).map(([key,value])=>({...proof,[key]:value})),true,[],null];
+  for(const bad of badProofs){
+    const before=postCommentReads(f);
+    f.store.put('socialInbox',row.id,{...row,metaPostProof:bad});
+    assert.ok((await f.preview()).preview);
+    assert.equal(postCommentReads(f),before+1);
+  }
+  f.store.put('socialInbox',row.id,{...row,metaPostProof:{...proof,connectionVersion:undefined}});
+  assert.ok((await f.preview()).preview);
+  assert.equal(postCommentReads(f),badProofs.length);
+});
+
+test('a large Facebook post summary blocks the fallback before reading any comment pages',async t=>{
+  const f=fixture(t,{platform:'facebook'}),{row}=f;
+  f.setHandler(path=>path===row.externalId?json(facebookComment(row)):path===row.nativePostId?
+    json({id:path,from:{id:'100'},comments:{summary:{total_count:1910}}}):null);
+  await assert.rejects(f.preview(),{status:409,code:'COMMENT_PROOF_INCOMPLETE'});
+  assert.equal(postCommentReads(f),0);
+});
+
+test('Facebook membership overflow blocks only fallback reads and expires in five minutes',async t=>{
+  const f=fixture(t,{platform:'facebook'}),{row}=f;
+  const second={...row,id:'second',externalId:'200_301'},proven={...row,id:'proven',externalId:'200_302'};
+  f.store.put('socialInbox',second.id,second);
+  f.store.put('socialInbox',proven.id,{...proven,metaPostProof:facebookPostProof(proven)});
+  f.setHandler((path,url)=>{
+    const found=[row,second,proven].find(item=>item.externalId===path);
+    if(found)return json(facebookComment(found));
+    if(path===row.nativePostId+'/comments'){
+      const page=Number(url.searchParams.get('after')||0)+1;
+      return json({data:[],paging:{next:'https://graph.facebook.com/unused',cursors:{after:String(page)}}});
+    }
+    if(path===second.externalId+'/comments'||path===proven.externalId+'/comments')return json({data:[]});
+  });
+  const preview=item=>f.service.preview(f.member,{inboxId:item.id,revision:item.revision,text:'최종 답장'});
+  const incomplete={status:409,code:'COMMENT_PROOF_INCOMPLETE'};
+  await assert.rejects(preview(row),incomplete);
+  assert.equal(postCommentReads(f),4);
+  f.advance(5*60000-1);
+  await assert.rejects(preview(second),incomplete);
+  assert.ok((await preview(proven)).preview);
+  assert.equal(postCommentReads(f),4);
+  f.advance(1);
+  await assert.rejects(preview(second),incomplete);
+  assert.equal(postCommentReads(f),8);
+});
+
 test('Facebook reply preview and send use exempt Page scopes after data access time passes',async t=>{
   for(const authType of ['facebook-page','facebook-user'])await t.test(authType,async t=>{
     const f=fixture(t,{platform:'facebook',authType});f.store.setSecret('channel:channel',{...f.credentials,dataAccessExpiresAt:'2020-01-01T00:00:00Z',scope:f.credentials.scope+' email'});

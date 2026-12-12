@@ -65,6 +65,7 @@ const sameTextNormalized=(a,b)=>typeof a==='string'&&typeof b==='string'&&normal
 const sameText=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.replace(/\r\n?/g,'\n').trim()===b.replace(/\r\n?/g,'\n').trim();
 const fail=(code,message,status=409,extra={})=>Object.assign(new Error(message),{code,status,replySafe:true,...extra});
 const HOUR=3600000,MINUTE=60000,SETTLE=10*MINUTE,ACTIVE=new Set(['preparing','submitting','sent','unknown']);
+const OVERFLOW_CACHE_MS=5*MINUTE;
 const credentialIdentity=c=>[c?.accessToken,c?.authType,c?.scope,c?.expiresAt,c?.dataAccessExpiresAt,c?.accountId,c?.appScopedId,c?.apiVersion,c?.metaIdentityVersion,c?.capabilityVerification];
 const fieldsOf=row=>[row.id,row.channelId,row.kind,row.source,row.externalId,row.sourceAccountId,row.nativePostId,row.parentExternalId,row.text,row.author,row.url];
 const replyFields=channel=>channel.platform==='threads'?'id,text,username,timestamp,is_reply_owned_by_me,hide_status,replied_to,root_post,media_type':channel.platform==='instagram'?'id,text,parent_id,media,user,from,timestamp,hidden':'id,message,parent,object,from,created_time,is_hidden,is_private';
@@ -74,7 +75,7 @@ function scopesFor(channel,credentials,reply=false){if(channel.platform==='youtu
 const defaultWait=(ms,signal)=>new Promise((resolve,reject)=>{if(signal?.aborted)return reject(fail('REPLY_CANCELLED','답장 요청이 중단됐어요.',409));const timer=setTimeout(resolve,ms);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(fail('REPLY_CANCELLED','답장 요청이 중단됐어요.',409));},{once:true});});
 export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString(),waitImpl=defaultWait}={}){
   if(!store)throw new TypeError('store is required');const now=()=>new Date(clock()).toISOString(),stamp=()=>Date.parse(now());
-  const pending=new Set(),controllers=new Set(),healthRuns=new Map(),verifiedAccounts=new Map(),verifiedPosts=new Map(),moderating=new Set();let closed=false,scanTask=null;
+  const pending=new Set(),controllers=new Set(),healthRuns=new Map(),verifiedAccounts=new Map(),verifiedPosts=new Map(),facebookMembershipOverflow=new Map(),moderating=new Set();let closed=false,scanTask=null;
   function actor(user,channelId,context={},write=true){
     const authorized=context.authorize?.(),live=store.get('users',user?.id),channel=store.get('channels',channelId);
     if(!live?.active||authorized?.id&&authorized.id!==live.id)throw fail('AUTH_REQUIRED','현재 로그인 상태를 확인해 주세요.',401);
@@ -511,11 +512,12 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
   // forDelete (deleteComment only): a nested reply is proven in the post's full comment stream (filter=stream: same id, same
   // parent, same text, exactly once); an original comment uses the same top-level scan, but a hidden or private spam comment
   // still counts as a member of the post and the text compares like the deletion's own comment read (sameText).
-  async function inspectFacebookPostMembership(session,row,{forDelete=false}={}){
-    // Meta can omit Comment.object even when the field is requested (2026-10-15
-    // live Page test). Only a complete bounded scan of this owned post can replace
-    // that missing relationship; an explicit different object is never replaced.
+  async function inspectFacebookPostMembership(session,row,{forDelete=false,postInfo=null,channelId=null}={}){
     const nested=forDelete&&!!row.parentExternalId,cursors=new Set(),seenIds=new Set();let after,matches=0;
+    const overflow=()=>fail('COMMENT_PROOF_INCOMPLETE','게시물의 원댓글이 많아 확인 범위를 넘었어요. 댓글을 다시 수집하거나 SNS 원문에서 확인해 주세요.');
+    if(postInfo?.topLevelCount!=null&&postInfo.topLevelCount>200)throw overflow();
+    const overflowKey=channelId&&session.generation?channelId+'|'+session.generation+'|'+row.nativePostId+'|'+(nested?'stream':'toplevel'):null;
+    if(overflowKey&&cached(facebookMembershipOverflow,overflowKey))throw overflow();
     for(let page=0;page<4;page++){
       const result=await session.api(row.nativePostId+'/comments',{fields:'id,message,parent,is_hidden,is_private',filter:nested?'stream':'toplevel',order:'reverse_chronological',limit:50,after});
       if(!Array.isArray(result.data)||result.data.length>50)throw fail('COMMENT_PROOF_INCOMPLETE','게시물의 원댓글 목록을 확인하지 못했어요. SNS 원문을 확인해 주세요.');
@@ -530,18 +532,33 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
       if(typeof cursor!=='string'||!cursor||cursor.length>2000||/[\s\u0000-\u001f\u007f]/.test(cursor)||cursors.has(cursor))throw fail('COMMENT_PROOF_INCOMPLETE','게시물의 원댓글 목록을 끝까지 확인하지 못했어요. SNS 원문을 확인해 주세요.');
       cursors.add(cursor);after=cursor;
     }
-    throw fail('COMMENT_PROOF_INCOMPLETE','게시물의 원댓글이 많아 확인 범위를 넘었어요. SNS 원문에서 확인해 주세요.');
+    if(overflowKey)remember(facebookMembershipOverflow,overflowKey,{expiresAt:stamp()+OVERFLOW_CACHE_MS});
+    throw overflow();
   }
   // The post must belong to the sending account. useCache (quickSend / deleteComment only) reuses an ownership GET of the
   // same channel, binding and post for 30 minutes; the local Page-post id check runs every time.
   async function verifyPostOwnership(session,row,channel,useCache=false){
     const ig=channel.platform==='instagram',key=channel.id+'|'+session.generation+'|'+row.nativePostId;
     const pageMismatch=!ig&&!row.nativePostId.startsWith(channel.externalId+'_'),hit=useCache&&session.generation?cached(verifiedPosts,key):null;
-    if(hit&&hit.accountId===session.account.id&&!pageMismatch)return;
-    const post=await session.api(row.nativePostId,{fields:ig?'id,owner':'id,from'}),owner=ig?post.owner?.id:post.from?.id;
+    if(hit&&hit.accountId===session.account.id&&!pageMismatch)return {topLevelCount:hit.topLevelCount??null};
+    const post=await session.api(row.nativePostId,{fields:ig?'id,owner':'id,from,comments.limit(0).summary(true)'}),owner=ig?post.owner?.id:post.from?.id;
     const owned=owner===session.account.id||ig&&session.account.appScopedId&&owner===session.account.appScopedId;
     if(post.id!==row.nativePostId||!owned||pageMismatch)throw fail('ACCOUNT_MISMATCH','발신 계정의 게시물인지 확인할 수 없어요.');
-    if(session.generation)remember(verifiedPosts,key,{accountId:session.account.id,expiresAt:stamp()+POST_CACHE_MS});
+    const count=post?.comments?.summary?.total_count;
+    const topLevelCount=!ig&&Number.isSafeInteger(count)&&count>=0?count:null;
+    if(session.generation)remember(verifiedPosts,key,{accountId:session.account.id,topLevelCount,expiresAt:stamp()+POST_CACHE_MS});
+    return {topLevelCount};
+  }
+  function hasValidFacebookPostProof(row,channel){
+    const proof=row?.metaPostProof;
+    return !!proof&&typeof proof==='object'&&!Array.isArray(proof)&&
+      channel?.platform==='facebook'&&row.source==='api:facebook'&&proof.source==='meta-post-comments'&&
+      proof.channelId===channel.id&&row.channelId===channel.id&&
+      !!id(channel.externalId)&&proof.sourceAccountId===channel.externalId&&row.sourceAccountId===channel.externalId&&
+      !!id(row.nativePostId)&&row.nativePostId.startsWith(channel.externalId+'_')&&proof.nativePostId===row.nativePostId&&
+      !!id(row.externalId)&&proof.externalId===row.externalId&&(proof.parentExternalId??null)===(row.parentExternalId??null)&&
+      (proof.connectionVersion===undefined||Number.isSafeInteger(proof.connectionVersion)&&proof.connectionVersion>=0)&&
+      typeof proof.observedAt==='string'&&Number.isFinite(Date.parse(proof.observedAt));
   }
   async function inspectComment(session,row,channel,{allowReadOnly=false,useCache=false}={}){
     if(channel.platform==='youtube')return inspectYouTubeComment(session,row,channel,{allowReadOnly});
@@ -551,8 +568,8 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     const missingFacebookObject=!ig&&comment.object==null;
     if(comment.parent_id||comment.parent?.id||!missingFacebookObject&&String(ig?comment.media?.id:comment.object?.id)!==row.nativePostId)throw fail('COMMENT_MISMATCH','원댓글이 달린 게시물이나 댓글 구조가 바뀌었어요. 댓글을 다시 수집해 주세요.');
     const remoteText=ig?comment.text:comment.message;if(typeof remoteText!=='string'||remoteText.trim()!==row.text)throw fail('COMMENT_CHANGED','원댓글 내용이 달라졌어요. 댓글을 다시 수집한 뒤 답장해 주세요.');
-    await verifyPostOwnership(session,row,channel,useCache);
-    if(missingFacebookObject)await inspectFacebookPostMembership(session,row);session.check();return {comment,verifiedPostId:row.nativePostId,verifiedAccountId:session.account.id};
+    const postInfo=await verifyPostOwnership(session,row,channel,useCache);
+    if(missingFacebookObject&&!hasValidFacebookPostProof(row,channel))await inspectFacebookPostMembership(session,row,{postInfo,channelId:channel.id});session.check();return {comment,verifiedPostId:row.nativePostId,verifiedAccountId:session.account.id};
   }
   // One page of Meta replies: only replies whose author ids all belong to the sending account count as own replies.
   function absorbMetaReplies(data,ig,row,owners,replies,own){
@@ -946,9 +963,9 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     if(!sameText(ig?comment.text:comment.message,row.text))throw changed();
     const parent=ig?comment.parent_id:comment.parent?.id,postId=ig?comment.media?.id:comment.object?.id;
     if((parent||null)!==(row.parentExternalId||null)||postId!=null&&String(postId)!==row.nativePostId)throw mismatch(true);
-    try{await verifyPostOwnership(session,row,channel,true);}catch(error){if(error.code==='COMMENT_UNAVAILABLE')throw fail('POST_UNAVAILABLE','게시물을 이 계정 권한으로 확인하지 못해 삭제하지 않았어요. 권한을 확인해 주세요.',409);throw error;}
-    // Meta can omit Comment.object: the post's comment list must then prove the comment belongs to the collected post.
-    if(!ig&&comment.object==null)await inspectFacebookPostMembership(session,row,{forDelete:true});
+    let postInfo=null;
+    try{postInfo=await verifyPostOwnership(session,row,channel,true);}catch(error){if(error.code==='COMMENT_UNAVAILABLE')throw fail('POST_UNAVAILABLE','게시물을 이 계정 권한으로 확인하지 못해 삭제하지 않았어요. 권한을 확인해 주세요.',409);throw error;}
+    if(!ig&&comment.object==null&&!hasValidFacebookPostProof(row,channel))await inspectFacebookPostMembership(session,row,{forDelete:true,postInfo,channelId:channel.id});
     session.check();return {comment};
   }
   // GA2: before deleting an original comment, the platform's replies are read again: a public reply of the

@@ -55,6 +55,62 @@ test('reimport is idempotent and preserves local assignee, resolved state, draft
   f.setHandler(path=>path==='200/comments'?json({data:[{id:'300',text:'수정된 질문',timestamp:'2026-10-13T00:00:00Z',username:'reader'}]}):null);const updated=await f.sync();assert.equal(updated.updated,1);const row=f.store.get('socialInbox',old.id);assert.equal(row.text,'수정된 질문');assert.equal(row.status,'resolved');assert.equal(row.revision,6);assert.equal(f.store.all('socialInbox').length,2);
 });
 
+test('Facebook stream collection proves originals and replies, and backfills legacy rows without a revision change',async t=>{
+  const ig=fixture(t);ig.enable();await ig.sync();
+  assert.ok(ig.store.all('socialInbox').every(row=>!Object.hasOwn(row,'metaPostProof')));
+  const f=fixture(t,{platform:'facebook'}),created='2026-10-13T00:00:00.000Z';
+  f.setHandler(path=>path==='100_200/comments'?json({data:[
+    {id:'200_300',message:'질문',created_time:created,from:{id:'900'}},
+    {id:'200_301',message:'답글',created_time:created,parent:{id:'200_300'},from:{id:'901'}}
+  ]}):null);
+  f.enable();await f.sync();
+  const proofFor=(externalId,parentExternalId,observedAt=created)=>({
+    source:'meta-post-comments',channelId:'channel',sourceAccountId:'100',nativePostId:'100_200',
+    externalId,parentExternalId,connectionVersion:1,observedAt
+  });
+  const [original,reply]=f.store.all('socialInbox');
+  assert.deepEqual(original.metaPostProof,proofFor('200_300',null));
+  assert.deepEqual(reply.metaPostProof,proofFor('200_301','200_300'));
+  const {metaPostProof,...legacy}=original,autoTriage={status:'needs_human'};
+  f.store.put('socialInbox',legacy.id,{...legacy,revision:3,replyDraft:'보관한 초안',autoTriage});
+  f.advance(1000);
+  assert.equal((await f.sync()).updated,0);
+  const current=f.store.get('socialInbox',legacy.id);
+  assert.deepEqual(current.metaPostProof,proofFor('200_300',null,'2026-10-13T00:00:01.000Z'));
+  assert.equal(current.revision,3);
+  assert.equal(current.updatedAt,legacy.updatedAt);
+  assert.equal(current.replyDraft,'보관한 초안');
+  assert.deepEqual(current.autoTriage,autoTriage);
+});
+
+test('legacy Facebook queue items preserve only a matching saved post proof',async t=>{
+  const f=fixture(t,{platform:'facebook'}),options={maxComments:1};f.enable();
+  await f.sync(f.member,options);
+  const initial=f.store.get('socialInboxConnections','channel'),queued=initial.progress.history.find(task=>task.kind==='item');
+  assert.equal(queued.fromPostCommentsEdge,true);
+  assert.equal(queued.sourcePostId,'100_200');
+  await f.sync(f.member,options);
+  const row=f.store.all('socialInbox').find(item=>item.externalId===queued.item.externalId);
+  const {fromPostCommentsEdge,sourcePostId,...legacy}=queued;
+  for(const [prior,expected] of [[row.metaPostProof,row.metaPostProof],[{...row.metaPostProof,parentExternalId:'999'},null],[undefined,null]]){
+    const settings=f.store.get('socialInboxConnections','channel');
+    f.store.put('socialInboxConnections','channel',{...settings,progress:{...initial.progress,revision:settings.progress.revision,history:[legacy]}});
+    f.store.put('socialInbox',row.id,{...row,metaPostProof:prior});
+    await f.sync(f.member,options);
+    assert.deepEqual(f.store.get('socialInbox',row.id).metaPostProof,expected);
+  }
+});
+
+test('a resumed Facebook comments edge must belong to the connected Page',async t=>{
+  const f=fixture(t,{platform:'facebook'});f.enable();await f.sync();
+  const settings=f.store.get('socialInboxConnections','channel');
+  const task={kind:'comments',post:{id:'999_200',url:''},after:null,cursors:[]};
+  f.store.put('socialInboxConnections','channel',{...settings,progress:{...settings.progress,smallTurn:'history',history:[task]}});
+  const start=f.calls.length;
+  await assert.rejects(f.sync(f.member,{maxPosts:1}),{code:'ACCOUNT_MISMATCH'});
+  assert.ok(f.calls.slice(start).every(call=>!new URL(call.url).pathname.endsWith('/comments')));
+});
+
 test('reimport preserves a confirmed outbound reply and its original attempt association',async t=>{
   const f=fixture(t);f.enable();await f.sync();const old=f.store.all('socialInbox')[0];f.store.put('socialInbox',old.id,{...old,outboundSent:true,outboundAttemptId:'sent-attempt',outboundSentAt:'2026-10-13T00:01:00Z',replyDraft:'다음 검토 초안',revision:2});
   await f.sync();const same=f.store.get('socialInbox',old.id);assert.equal(same.outboundSent,true);assert.equal(same.outboundAttemptId,'sent-attempt');assert.equal(same.outboundSentAt,'2026-10-13T00:01:00Z');assert.equal(same.replyDraft,'다음 검토 초안');assert.equal(same.revision,2);
@@ -410,6 +466,22 @@ test('Meta progress item validation accepts optional numeric authorExternalId an
   assert.equal(loadInboxProgress(wrap({...base,authorExternalId:null,isOwnComment:true}),'b',at).resetReason,undefined);
   assert.equal(loadInboxProgress(wrap({...base,authorExternalId:'not-numeric',isOwnComment:false}),'b',at).resetReason,'invalid-progress');
   assert.equal(loadInboxProgress(wrap({...base,authorExternalId:'777',isOwnComment:'yes'}),'b',at).resetReason,'invalid-progress');
+});
+
+test('progress accepts post-edge provenance only on matching Meta items',()=>{
+  const at='2026-12-07T00:00:00.000Z';
+  const item={externalId:'300',nativePostId:'100_200',text:'hi',accountReply:false,hiddenAccountReply:false,authorKnown:true};
+  const task={kind:'item',item,scanId:'s',scanLane:'recent',startedAt:at,observedAt:at,fromPostCommentsEdge:true,sourcePostId:'100_200'};
+  const load=entry=>loadInboxProgress({schema:1,binding:'b',history:[entry]},'b',at);
+  assert.equal(load(task).resetReason,undefined);
+  const youtubeItem={...item,externalId:'Ugz1234567890abc',nativePostId:'dQw4w9WgXcQ'};
+  for(const invalid of [
+    {...task,sourcePostId:'100_201'},{...task,sourcePostId:undefined},{...task,fromPostCommentsEdge:'true'},
+    {...task,fromPostCommentsEdge:false},{...task,fromPostCommentsEdge:undefined},
+    {...task,platform:'youtube',item:youtubeItem,sourcePostId:youtubeItem.nativePostId},
+    {kind:'posts',after:null,cursors:[],fromPostCommentsEdge:false},
+    {kind:'comments',post:{id:'100_200',url:''},after:null,cursors:[],sourcePostId:'100_200'}
+  ])assert.equal(load(invalid).resetReason,'invalid-progress');
 });
 
 test('Meta progress tasks keep strict numeric ids and YouTube tasks must say they are YouTube',()=>{

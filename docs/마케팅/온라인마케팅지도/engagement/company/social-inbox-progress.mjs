@@ -23,7 +23,14 @@ function validTask(task,at){
   if(['item','reply-end','replies'].includes(task.kind)&&(!validTime(task.startedAt,at)||!['recent','history'].includes(task.scanLane)))return false;
   if(['item','reply-end'].includes(task.kind)&&(!validTime(task.observedAt,at)||task.startedAt>task.observedAt))return false;
   const ids=remoteIds(task.platform);if(task.platform!==undefined&&task.platform!=='youtube')return false;
-  if(task.kind==='item')return ids.comment(task.item?.externalId)&&ids.post(task.item?.nativePostId)&&(!task.item.parentExternalId||ids.comment(task.item.parentExternalId))&&(task.item.authorExternalId==null||ids.author(task.item.authorExternalId))&&(task.item.isOwnComment===undefined||typeof task.item.isOwnComment==='boolean')&&typeof task.item.text==='string'&&task.item.text.length<=10000&&typeof task.item.accountReply==='boolean'&&typeof task.item.hiddenAccountReply==='boolean'&&typeof task.item.authorKnown==='boolean'&&typeof task.scanId==='string'&&task.scanId.length<=80;
+  if(task.kind==='item'){
+    if(task.fromPostCommentsEdge!==undefined&&typeof task.fromPostCommentsEdge!=='boolean')return false;
+    if(task.fromPostCommentsEdge===true){
+      if(task.platform!==undefined||!ids.post(task.sourcePostId)||task.sourcePostId!==task.item?.nativePostId)return false;
+    }else if(task.sourcePostId!==undefined)return false;
+    return ids.comment(task.item?.externalId)&&ids.post(task.item?.nativePostId)&&(!task.item.parentExternalId||ids.comment(task.item.parentExternalId))&&(task.item.authorExternalId==null||ids.author(task.item.authorExternalId))&&(task.item.isOwnComment===undefined||typeof task.item.isOwnComment==='boolean')&&typeof task.item.text==='string'&&task.item.text.length<=10000&&typeof task.item.accountReply==='boolean'&&typeof task.item.hiddenAccountReply==='boolean'&&typeof task.item.authorKnown==='boolean'&&typeof task.scanId==='string'&&task.scanId.length<=80;
+  }
+  if(task.fromPostCommentsEdge!==undefined||task.sourcePostId!==undefined)return false;
   if(task.kind==='reply-end')return ids.comment(task.parentId)&&ids.post(task.postId)&&typeof task.scanId==='string'&&task.scanId.length<=80&&typeof task.complete==='boolean';
   if(!['posts','comments','replies'].includes(task.kind)||task.after!==null&&!validInboxCursor(task.after)||!Array.isArray(task.cursors)||task.cursors.length>100||task.cursors.some(x=>typeof x!=='string'||!/^[a-f0-9]{64}$/.test(x)))return false;
   if(task.kind!=='posts'&&(!ids.post(task.post?.id)||typeof task.post?.url!=='string'||task.post.url.length>4096))return false;

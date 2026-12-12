@@ -7,6 +7,7 @@ import {Store} from './store.mjs';
 import {createSocialReplies} from './social-replies.mjs';
 import {createSocialRoutes} from './social-routes.mjs';
 import {createSocialMarketingService} from './social-marketing.mjs';
+import {createSocialInboxProvider} from './social-inbox-provider.mjs';
 
 // quickSend (one-step reply with cached account / post checks) and deleteComment (spam deletion with an audit ledger).
 const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json',...headers}});
@@ -32,11 +33,11 @@ function fixture(t,{platform='instagram',authType=platform==='instagram'?'instag
     if(replyPath&&init.method==='GET')return json({data:comments[replyPath[1]]?.replies||[]});
     throw Error('Unexpected fake endpoint '+init.method+' '+path);
   };
-  const service=createSocialReplies({store,fetchImpl,clock:()=>at});
+  const clock=()=>at,service=createSocialReplies({store,fetchImpl,clock});
   const quick=(id,extra={},user=member)=>service.quickSend(user,{inboxId:'inbox-'+id,revision:store.get('socialInbox','inbox-'+id).revision,text:'고마워요 '+id,...extra});
   const remove=(id,extra={},user=member)=>service.deleteComment(user,{inboxId:'inbox-'+id,revision:store.get('socialInbox','inbox-'+id).revision,reason:'광고 댓글',...extra});
   const since=start=>calls.slice(start);
-  return {store,member,other,channel,credentials,comments,add,calls,service,quick,remove,since,setHandler:value=>handler=value,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
+  return {store,member,other,channel,credentials,comments,add,calls,service,quick,remove,since,fetchImpl,clock,setHandler:value=>handler=value,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
 }
 
 test('Instagram quickSend: after the cache warms one reply costs exactly 1 GET and 1 POST, with the same attempt contract as send',async t=>{
@@ -323,6 +324,81 @@ test('GB2 Facebook deletion without Comment.object proves post membership: anoth
   assert.equal((await f.remove('302')).moderation.status,'deleted','a reply under the A post original is proven in the stream list');
   assert.equal((await f.remove('301')).moderation.status,'deleted','a hidden A post original spam comment still counts as a member');
   assert.deepEqual(f.calls.filter(c=>c.method==='DELETE').map(c=>c.path),['200_302','200_301']);
+});
+
+test('Facebook deletes the proven original or nested reply and rechecks an unknown delete without listing the post',async t=>{
+  const f=fixture(t,{platform:'facebook'}),post='100_200';
+  const prove=row=>{
+    const proof={source:'meta-post-comments',channelId:row.channelId,sourceAccountId:row.sourceAccountId,nativePostId:row.nativePostId,
+      externalId:row.externalId,parentExternalId:row.parentExternalId,connectionVersion:1,observedAt:f.clock()};
+    f.store.put('socialInbox',row.id,{...row,metaPostProof:proof});
+    return proof;
+  };
+  const original=f.add('301'),child=f.add('302',{parentExternalId:original.externalId}),lost=f.add('303');
+  const originalProof=prove(original);prove(child);prove(lost);
+  let invalidObject=false;
+  f.setHandler((path,url,init)=>{
+    if(path===lost.externalId&&init.method==='DELETE')throw Error('lost');
+    const row=[original,child,lost].find(item=>item.externalId===path);
+    if(row&&init.method==='GET')return json({id:path,message:row.text,from:{id:'900'},
+      ...(row.parentExternalId?{parent:{id:row.parentExternalId}}:{}),...(invalidObject?{object:{id:'100_999'}}:{})});
+    if(path===post+'/comments')return json({data:[]});
+  });
+  invalidObject=true;
+  await assert.rejects(f.remove('302'),{code:'COMMENT_MISMATCH'});
+  invalidObject=false;
+  const trustedChild=f.store.get('socialInbox',child.id);
+  f.store.put('socialInbox',child.id,{...trustedChild,metaPostProof:{...originalProof,parentExternalId:child.parentExternalId}});
+  await assert.rejects(f.remove('302'),{code:'COMMENT_MISMATCH'});
+  assert.deepEqual(f.calls.filter(c=>c.path===post+'/comments').map(c=>new URL(c.url).searchParams.get('filter')),['stream']);
+  const start=f.calls.length;
+  f.store.put('socialInbox',child.id,trustedChild);
+  assert.equal((await f.remove('302')).moderation.status,'deleted');
+  assert.equal((await f.remove('301')).moderation.status,'deleted');
+  assert.equal((await f.remove('303',{idempotencyKey:'lost-delete'})).moderation.status,'unknown');
+  f.advance(11*60000);
+  const rechecked=await f.remove('303',{idempotencyKey:'lost-delete',recheckOnly:true});
+  assert.equal(rechecked.moderation.errorCode,'DELETE_NOT_APPLIED');
+  assert.equal(rechecked.moderation.status,'failed');
+  assert.ok(f.since(start).every(c=>c.path!==post+'/comments'));
+  assert.deepEqual(f.calls.filter(c=>c.method==='DELETE').map(c=>c.path),[child.externalId,original.externalId,lost.externalId]);
+});
+
+test('Facebook collection on a 250-comment post supports quick reply and deletion without a membership scan',async t=>{
+  const f=fixture(t,{platform:'facebook'}),post='100_200',admin={id:'admin',active:true,role:'admin'};
+  f.store.put('users',admin.id,admin);
+  const collector=createSocialInboxProvider({store:f.store,fetchImpl:f.fetchImpl,clock:f.clock});
+  collector.configure(admin,{channelId:f.channel.id,enabled:true});
+  const comments=Array.from({length:250},(_,index)=>({id:'200_'+(300+index),message:'질문 '+index,from:{id:'900'},created_time:f.clock()}));
+  let collecting=true;
+  f.setHandler((path,url,init)=>{
+    if(path==='100/posts')return json({data:[{id:post,permalink_url:'https://www.facebook.com/100/posts/200'}]});
+    if(path===post+'/comments'&&collecting){
+      assert.equal(url.searchParams.get('filter'),'stream');
+      const start=Number(url.searchParams.get('after')||0),end=start+50;
+      return json({data:comments.slice(start,end),...(end<comments.length?{paging:{next:'https://graph.facebook.com/unused',cursors:{after:String(end)}}}:{})});
+    }
+    if(path===post)return json({id:post,from:{id:'100'},comments:{summary:{total_count:250}}});
+    if(init.method==='GET'){
+      const comment=comments.find(item=>item.id===path);
+      if(comment)return json({...comment,can_comment:true});
+    }
+  });
+  assert.equal((await collector.sync(f.member,{channelId:f.channel.id,maxComments:300})).imported,250);
+  const [replyTo,remove]=f.store.all('socialInbox'),start=f.calls.length;
+  collecting=false;
+  const sent=await f.service.quickSend(f.member,{inboxId:replyTo.id,revision:replyTo.revision,text:'확인했습니다'});
+  assert.equal(sent.attempt.status,'sent');
+  const deleted=await f.service.deleteComment(f.member,{inboxId:remove.id,revision:remove.revision,reason:'광고 댓글'});
+  assert.equal(deleted.moderation.status,'deleted');
+  assert.ok(f.since(start).every(c=>c.path!==post+'/comments'));
+  assert.equal(f.since(start).filter(c=>c.path===post).length,1);
+  const legacy=f.store.all('socialInbox').find(row=>row.id!==replyTo.id&&row.id!==remove.id);
+  f.store.put('socialInbox',legacy.id,{...legacy,metaPostProof:null});
+  const cached=f.calls.length;
+  await assert.rejects(f.service.quickSend(f.member,{inboxId:legacy.id,revision:legacy.revision,text:'확인했습니다'}),
+    {status:409,code:'COMMENT_PROOF_INCOMPLETE'});
+  assert.ok(f.since(cached).every(c=>c.path!==post&&c.path!==post+'/comments'));
 });
 
 // GB4: the channel is rechecked right before the answer, so a caller who lost it meanwhile never sees the original text or author.
