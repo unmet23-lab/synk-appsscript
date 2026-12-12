@@ -468,3 +468,26 @@ test('편목록 — 마케팅 폴더를 여럿 주면 같은 이름의 편은 �
     assert.deepEqual(멈춤.편목록(공용).length, 2, '폴더 하나도 그대로 받는다');
   } finally { fs.rmSync(뿌리, { recursive: true, force: true }); }
 });
+
+test('자동 이어서 회차가 사용량 한도로 끊긴 것은 알리지 않는다 — 다음 회차가 잇는다. 오류로 끊긴 회차는 알린다(12-12)', () => {
+  const p = 판();
+  정의쓰기(p, [{ id: 'synk-auto-resume', cronExpression: '*/30 * * * *', 텔레그램: false, createdAt: KST('2026-10-22T07:20:00') }]);
+  const 한도글 = "You've hit your session limit · resets 12:10pm (Asia/Seoul)";
+  const 가 = KST('2026-10-22T07:31:00');
+  실행쓰기(p, 'synk-auto-resume', 가, [줄.사용자(가, '지시문'), 줄.한도(가 + 분, 한도글)],
+    { lastActivityAt: 가 + 분, error: 한도글, errorAt: 가 + 분, lastTurnCutShort: true });
+  const 지금 = KST('2026-10-22T07:50:00');
+  const x = 읽기(p, 지금).회차들.find((y) => y.세션);
+  assert.equal(x.판정.종류, '끝남');
+  assert.match(x.판정.까닭, /다음 회차가 잇는다/);
+  assert.equal(알리기(p, 지금).결과, '바뀐 것 없음');
+  assert.deepEqual(보낸것(p), []);
+  // 같은 예약이라도 오류로 끊긴 회차는 다른 작업처럼 바로 알린다
+  const 나 = KST('2026-10-22T08:01:00');
+  const 오류글 = 'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}';
+  실행쓰기(p, 'synk-auto-resume', 나, [줄.사용자(나, '지시문'), 줄.한도(나 + 분, 오류글)],
+    { lastActivityAt: 나 + 분, error: 오류글, errorAt: 나 + 분 });
+  assert.equal(알리기(p, KST('2026-10-22T08:20:00')).결과, '보냄');
+  assert.match(보낸것(p)[0], /10-22 08:00 회차 · 멈춤 · 오류로 끊김/);
+  assert.doesNotMatch(보낸것(p)[0], /07:30 회차/);
+});

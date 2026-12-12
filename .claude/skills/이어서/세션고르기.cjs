@@ -7,7 +7,7 @@
  * 계정이 바뀐 뒤 듣지 않는다(10-16~20 대화 원문: 한도 끊김 359번, 뒤이은 글 「이어서 해」 111번·「다시 시도」 82번).
  * 세션마다 치던 「이어서 해」를 한 번에 보내되, 유호님 승인·고르기를 기다리는 세션과 일부러 멈춘 세션은 가른다.
  *
- * 아무것도 쓰지 않고 읽기만 한다:
+ * 읽기만 한다(--자동만 자동상태 파일 하나를 쓴다):
  *   - 앱 세션 기록  <앱 데이터>/claude-code-sessions/<계정>/<조직>/local_*.json
  *                   (lastTurnCutShort·error·errorAt·postTurnSummary·turnWrapUp·spawnedFrom·lineageDetached·interruptedByQuitAt·
  *                   permissionMode·worktreePath·isStarred)
@@ -25,9 +25,27 @@
  * --받았나(4단계)는 보낸 글을 받지 못한(undelivered) 세션만 본다. 보낸 뒤의 앱 로그 줄(CLI가 떴는지·차례가 돌았는지·묶였는지),
  * 대화 원문의 대기열(queue-operation)·user·assistant 줄, 세션 기록(보관됐는지)을 3초마다 다시 읽고, 아무것도 쓰지 않는다.
  *
+ * 자동 이어서(12-12): 앱 예약 작업 「synk-auto-resume」이 30분마다 --자동으로 부른다. 사용량 한도가 풀리거나 앱이 다시 켜진 뒤
+ * 유호님이 세션마다 치던 「이어서 해」를 없애려고 만들었다(12-01~12 유호님이 직접 친 말 897줄 가운데 「이어서·계속」으로 시작하는
+ * 말 132줄, 앱 오류 뒤 「다시 시도」 37줄. 그 앞 원문을 보면 앱 재시작 45번·사용량 한도 41번·API 오류 14번이었다).
+ * 판정은 사람이 치는 /이어서와 같고, 그 위에서 자동거르기가 한도·오류·앱 재시작으로 끊긴 세션만 남긴다. 승인·업로드 검토·
+ * 고르기를 기다리는 세션과 Stop·Esc로 멈춘 세션은 같은 판정으로 빠진다. 끊기지 않은 세션과 바로 보관은 사람이 칠 때 맡는다.
+ *   - --self를 안 주면 이 예약의 가장 늦은 회차를, --busy를 안 주면 ~/.claude/sessions/<pid>.json에서 차례를 도는 살아 있는
+ *     CLI(SYNK_CLAUDE_REGISTRY로 폴더를 바꿈)를, --내모드를 안 주면 회차 기록의 권한 모드를 쓴다. 예약 회차가 list_sessions·
+ *     get_session을 부르지 않고 명령 한 번으로 고르게 한다. 앱이 켜진 지 1분이 안 됐으면 1분을 채우고 고른다.
+ *   - 한도로 끊긴 세션은 원문의 초기화 시각(apiErrorParams.rate_limit_info.resetsAt) + 2분이 지나야 보낸다. 끊긴 때와 다른
+ *     계정으로 바꿨으면(앱 로그의 로그인 줄) 바로 보낸다. 초기화 시각을 못 읽으면 끊긴 지 1시간 뒤에 보낸다.
+ *   - 구독·로그인 오류는 계정을 바꿨을 때만, 대화 길이 같은 요청 오류는 보내지 않는다(오류갈래).
+ *   - 같은 끊김(lastActivityAt이 그대로)에는 두 번까지 보내고 한 번만 알린다. 한도 아닌 끊김은 하루 네 번까지만 보낸다.
+ *     자동상태 파일(<CLAUDE_CONFIG_DIR 또는 ~/.claude>/이어서_자동.json, SYNK_이어서_자동상태로 바꿈)에 적는다. --보기만이면 적지 않는다.
+ *   - 출력 칸이 다르다: 깨울(보냄 수)·보냄·직접입력·보관(이 예약의 지난 회차 가운데 한도·오류로 시작하자마자 끊긴 것만)·
+ *     한도대기·보낸뒤그대로·알린뒤그대로, 그리고 다루지 않은 세션의 칸별 수(그대로).
+ *
  *   node 세션고르기.cjs --self <local_…> --busy <id,id,…> [--전부] [--내모드 <모드>]
  *   node 세션고르기.cjs --self <local_…> --받았나 <id,id,…> --보낸때 <ISO 시각> [--다시보낸뒤] [--상한 <초>] [--내모드 <모드>]
  *                        (4단계 — undelivered 세션이 받았는지 가르고, CLI는 떴는데 글이 들어가지 않은 세션을 다시보냄에 둔다)
+ *   node 세션고르기.cjs --자동 [--self <local_…>] [--busy <id,id,…>] [--내모드 <모드>] [--보기만]
+ *                        (자동 이어서 예약 회차 — 위 「자동 이어서」)
  *   node 세션고르기.cjs … --기록 <계정/조직 폴더> --원문 <projects 폴더> --로그 <logs 폴더> --지금 <ISO 시각>
  *                        (시험·점검용 — 받았나에 --지금을 주면 기다리지 않고 그 시각에 한 번만 가른다)
  *
@@ -142,6 +160,16 @@ function 도구기다림말(글) {
 }
 
 const 우회모드 = 'bypassPermissions';
+/* 자동 이어서(12-12): 앱 예약 작업 「synk-auto-resume」이 30분마다 --자동으로 부른다. 12-01~12 유호님이 Claude 세션에 직접 친 말 897줄 가운데
+ * 「이어서·계속」이 132줄, 「다시 시도해 주세요」가 37줄이었고 12-05 02:23~02:25에는 스물네 세션에 몇 초 간격으로 「이어서 해」를 치셨다.
+ * 자동 회차는 한도·오류·앱 재시작으로 끊긴 세션만 깨운다 — 끊김 없이 쉬는 세션과 바로 보관할 세션은 사람이 /이어서를 칠 때만 다룬다.
+ * 한도로 끊긴 세션은 원문의 초기화 시각(apiErrorParams.rate_limit_info.resetsAt)이 지나야 깨운다. 그 뒤에 앱에 다시 로그인했으면
+ * (계정 전환) 바로 깨운다. 같은 끊김(앱 기록의 lastActivityAt이 그대로)에는 한 번만 보내고 한 번만 알린다(자동상태 파일). */
+const 자동예약 = 'synk-auto-resume';
+const 한도여유 = 2 * 분;
+/* 초기화 시각을 원문에서 못 읽은 한도 끊김은 이만큼 지난 뒤에 깨운다(아직 한도면 받은 세션이 곧바로 다시 끊기고, 같은 끊김으로 보지 않아 다음 회차가 또 보낸다). */
+const 모르는한도기다림 = 60 * 분;
+const 자동상태보관 = 8 * 24 * 60 * 분;
 /* 바로 보관은 확실할 때만 한다(유호님 10-20 「품질이 제일 우선」 — 잘못 보관하는 쪽이 깨우는 쪽보다 나쁘다).
  * 앱 분류가 completed여도 마지막 보고에 남은 일이 적힌 세션이 많았다. 10-20 완료 세션 56개의 마지막 보고를 읽어 보니
  * 「CI 미확인」 「로그인 작업 미완료 — 유호님 몫으로 남겼습니다」 「공개는 아직 하지 않았습니다」 「후속 세션이 아직 작업 중」
@@ -360,6 +388,8 @@ function 로그시각(글) {
  *   차례 중간에 글을 보내는 것은 이 줄들을 남기지 않는다(10-20 이 세션 실측). 10-16~20 로그: 앱 종료 534·Esc 7·Stop 14.
  *   거절들 — 세션마다 다른 세션 글을 마지막으로 받지 않은 시각(「CLI refused input … for local_… without running it」).
  *     같은 글이 45초 뒤 「undelivered」, 몇 분 뒤 「refused」로 두 번 찍힌다. 늦게라도 들어갈 수 있는 앞의 것은 세지 않는다.
+ *   로그인들 — 로그인 줄 이력 [{ 계정, 시각ms }](오래된 것부터). 앱을 켤 때마다 같은 계정으로도 찍히므로, 자동 회차는 한도로
+ *     끊긴 때의 계정과 지금 계정을 견줘 계정을 바꿨는지 가린다.
  *   모드들 — 세션마다 마지막으로 띄울 때의 권한 모드 { 모드, 시각 }(「[permissionMode] spawn local_… mode=…」).
  *     세션 기록에 permissionMode가 없을 때만 쓴다(차례 중간에 바꾼 모드는 기록에만 남는다).
  */
@@ -374,6 +404,7 @@ function 로그읽기(로그파일들) {
     [/^Stopping session (local_[0-9a-f-]+)/, '멈춤'],
   ];
   let 로그인 = null;
+  const 로그인들 = [];
   const 멈춤들 = new Map();
   const 거절들 = new Map();
   const 모드들 = new Map();
@@ -392,6 +423,7 @@ function 로그읽기(로그파일들) {
       const 시각 = 로그시각(m[1]);
       const 글 = m[2];
       const 로그인줄 = 글.match(로그인꼴);
+      if (로그인줄) 로그인들.push({ 계정: 로그인줄[1], 시각ms: 시각 });
       if (로그인줄 && (!로그인 || 시각 >= 로그인.시각ms)) 로그인 = { 계정: 로그인줄[1], 조직: 로그인줄[2], 시각: m[1], 시각ms: 시각 };
       const 거절 = 글.match(거절꼴);
       if (거절) {
@@ -426,7 +458,8 @@ function 로그읽기(로그파일들) {
       }
     }
   }
-  return { 로그인, 멈춤들, 거절들, 모드들 };
+  로그인들.sort((a, b) => a.시각ms - b.시각ms);
+  return { 로그인, 로그인들, 멈춤들, 거절들, 모드들 };
 }
 
 /** 앱 로그들의 마지막 로그인 → { 계정, 조직, 시각 } (없으면 null). */
@@ -476,15 +509,35 @@ function 기록한개(파일) {
 }
 
 /**
+ * 앱이 그 폴더에 두는 보관 목록(archived-sessions.idx, {"v":1,"archived":[local_…]}) — { ids, 때: 그 파일을 쓴 시각 }.
+ * 못 읽거나 모양이 다르면 null(모든 기록을 읽는다).
+ */
+function 보관목록(폴더) {
+  const 파일 = path.join(폴더, 'archived-sessions.idx');
+  try {
+    const 때 = fs.statSync(파일).mtimeMs;
+    const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    if (!j || !Array.isArray(j.archived)) return null;
+    return { ids: new Set(j.archived.filter((x) => typeof x === 'string')), 때 };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 보관되지 않은 세션 기록만 읽는다. 보관된 것은 파싱 전에 거른다(기록 하나가 100KB를 넘기도 한다).
+ * 앱의 보관 목록에 있고 그 목록보다 먼저 바뀐 기록은 열지도 않는다 — 12-12 이 PC는 기록 2,749개 가운데 2,715개가 보관된
+ * 것이었고, 바쁜 디스크에서 파일 하나에 5초까지 걸려 고르기가 8~11분 걸렸다. 목록 뒤에 바뀐 기록(보관을 푼 것 등)은 읽어서 본다.
  * 앱·미러가 쓰는 중인 파일은 깨져 보일 수 있어 한 번 더 읽는다. 그래도 깨진 수는 「깨짐」으로 돌려준다 —
  * 곁 세션 관계가 빠졌을 수 있으니 부르는 쪽은 바로 보관을 하지 않는다.
  */
 function 기록읽기(폴더) {
   const 기록들 = [];
   const 실패 = [];
+  const 보관 = 보관목록(폴더);
   for (const f of 목록(폴더)) {
     if (!/^local_[0-9a-f-]+\.json$/i.test(f)) continue;
+    if (보관 && 보관.ids.has(f.slice(0, -'.json'.length)) && 바뀐시각(path.join(폴더, f)) <= 보관.때) continue;
     try {
       const r = 기록한개(path.join(폴더, f));
       if (r.기록 && !r.기록.isArchived) 기록들.push(r.기록);
@@ -641,6 +694,23 @@ function 문맥크기(메시지) {
     if (합 > 0) return 합;
   }
   return 0;
+}
+
+/**
+ * 원문 끝의 마지막 사용량 한도 응답 — 언제 끊겼고(시각) 언제 풀리는지(초기화, 못 읽으면 0), 어떤 한도인지(종류: five_hour·seven_day…).
+ * Claude Code는 한도 응답 줄에 apiErrorParams.rate_limit_info(초 단위 resetsAt)와 quotaLimits를 함께 적는다(12-07 2.1.33x 원문).
+ * 한도 응답이 없으면 null. 자동 회차가 「아직 한도인 세션」을 미리 깨우지 않게 쓴다.
+ */
+function 한도정보(메시지) {
+  for (let i = 메시지.length - 1; i >= 0; i--) {
+    const m = 메시지[i];
+    if (m.type !== 'assistant' || !(m.isApiErrorMessage || m.error)) continue;
+    if (!(m.error === 'rate_limit' || m.apiError === 'usage_limit_reached' || 한도문구.test(글만(m)))) continue;
+    const 정보 = (m.apiErrorParams && m.apiErrorParams.rate_limit_info) || m.quotaLimits || {};
+    const 초 = Number(정보.resetsAt);
+    return { 시각: Date.parse(m.timestamp) || 0, 초기화: Number.isFinite(초) && 초 > 0 ? 초 * 1000 : 0, 종류: 정보.rateLimitType || '' };
+  }
+  return null;
 }
 
 /**
@@ -847,6 +917,193 @@ function 시각표시(ms) {
   return new Date(ms + 9 * 60 * 분).toISOString().slice(11, 19);
 }
 
+/* 오류로 끊긴 세션의 갈래 — 계정(구독·결제·로그인 문제라 다른 계정으로 바꿔야 풀림), 요청(대화가 너무 길거나 요청 자체가 막혀
+ * 깨워도 같은 오류), 일시(과부하·연결 끊김 같은 그 밖의 오류라 다음 회차에 깨움). 12-01~12 「다시 시도」 앞의 API 오류 14번은
+ * 모두 계정 갈래(oauth_org_not_allowed, 결제 밀림)였다. */
+const 계정오류문구 = /oauth_org_not_allowed|can't use your Claude subscription|payment is past due|authentication_error|invalid (?:api key|x-api-key)|OAuth token|please run \/login|not logged in|credit balance/i;
+const 요청오류문구 = /prompt is too long|request_too_large|request too large|too many tokens|exceeds? (?:the )?(?:maximum|context)|context (?:window|length)|invalid_request_error/i;
+
+function 오류갈래(글) {
+  const s = String(글 || '');
+  if (계정오류문구.test(s)) return '계정';
+  if (요청오류문구.test(s)) return '요청';
+  return '일시';
+}
+
+/**
+ * 자동 회차(--자동)의 거르기 — 사람이 치는 /이어서와 같은 판정 위에서 끊긴 세션만 남긴다(머리말 「자동 이어서」).
+ *   보냄·직접입력 가운데 끊기지 않은 세션(끊김 없이 쉼·완료로 보이지만 애매·도구 응답 기다림)과 바로 보관 칸 → 그대로.
+ *     사람이 /이어서를 칠 때 다룬다. 자동 회차가 일을 끝낸 세션을 30분마다 찌르지 않게 한다.
+ *   한도로 끊겼는데 초기화 시각 + 2분이 안 지났고 그 뒤 다른 계정으로 바꾸지도 않았음 → 한도대기.
+ *     초기화 시각을 못 읽었으면 끊긴 지 1시간이 지나야 보낸다.
+ *   오류로 끊겼는데 구독·로그인 문제(계정 갈래)이고 그 뒤 계정을 바꾸지 않았음 → 한도대기. 대화 길이·요청 문제(요청 갈래) → 그대로.
+ *   같은 끊김(앱 기록의 lastActivityAt이 그대로)에 앞 회차가 이미 직접 치시라고 알렸으면 → 알린뒤그대로.
+ *   같은 끊김에 두 번 보냈으면 → 보낸뒤그대로. 한 번 보냈으면 한 번 더 보낸다(다시 표시) — 받은 세션은 차례를 돌아
+ *     lastActivityAt이 바뀌므로, 그대로면 전달되지 않았거나 앞 회차가 보내기 전에 끊긴 것이다. 다른 세션 글을 받지 않는
+ *     세션이면 앱 로그의 거절 줄로 직접입력에 든다.
+ *   한도가 아닌 끊김(오류·재시작)으로 하루에 네 번 깨웠는데 또 끊겼으면 → 보낸뒤그대로. 같은 까닭으로 곧바로 다시 끊기는
+ *     세션을 30분마다 깨우며 큰 대화를 다시 읽히지 않는다.
+ * 자동 이어서 예약의 지난 회차 가운데 시작하자마자 끊긴 것만 보관 칸(자동회차 표시)에 남는다.
+ */
+function 자동거르기(판정, 기록맵, 옵션, 지금) {
+  const 한도들 = 옵션.한도들 || new Map();
+  const 로그인들 = 옵션.로그인들 || [];
+  const 지금계정 = 로그인들.length ? 로그인들[로그인들.length - 1].계정 : '';
+  const 상태 = 옵션.자동상태 || { 보냄: {}, 알림: {} };
+  /* 끊긴 때 쓰던 계정(그 앞의 마지막 로그인 줄)과 지금 계정이 다르면 계정을 바꾼 것이다. 로그인 줄은 앱을 켤 때마다 같은 계정으로도
+   * 찍히므로 시각만 보지 않는다. 끊긴 때가 로그보다 오래되어 그때 계정을 모르면 바꾸지 않은 것으로 본다. */
+  const 계정바뀜 = (끊긴때) => {
+    let 그때 = null;
+    for (const l of 로그인들) if (끊긴때 && l.시각ms <= 끊긴때) 그때 = l;
+    return Boolean(그때 && 지금계정 && 그때.계정 !== 지금계정);
+  };
+  for (const [id, 판] of 판정) {
+    if (판.칸 === '보관' && !판.자동회차) {
+      판정.set(id, { ...판, 칸: '그대로', 이유: `${판.이유} — 바로 보관은 사람이 /이어서를 칠 때만` });
+      continue;
+    }
+    if (판.칸 !== '보냄' && 판.칸 !== '직접입력') continue;
+    if (!판.끊김) {
+      판정.set(id, { ...판, 칸: '그대로', 이유: `${판.이유 || '끊김 없이 쉬는 중'} — 자동 회차는 끊긴 세션만 깨움` });
+      continue;
+    }
+    const r = 기록맵.get(id) || {};
+    const h = 한도들.get(id);
+    /* 끊긴 때: 원문의 한도 응답 줄, 원문 끝 줄(오류·재시작), 앱 기록의 오류 시각(앱만 적고 원문에는 없을 때), 마지막 활동 차례로. */
+    const 끊긴때 = (h && h.시각) || 판._시각 || Number(r.errorAt) || Number(r.lastActivityAt) || 0;
+    if (판._종류 === '한도' && !계정바뀜(끊긴때)) {
+      if (h && h.초기화 && 지금 < h.초기화 + 한도여유) {
+        판정.set(id, { ...판, 칸: '한도대기', 풀림: new Date(h.초기화).toISOString(), ...(h.종류 ? { 한도종류: h.종류 } : {}) });
+        continue;
+      }
+      if ((!h || !h.초기화) && 지금 - 끊긴때 < 모르는한도기다림) {
+        판정.set(id, { ...판, 칸: '한도대기', 이유: `${판.이유} — 초기화 시각을 못 읽어 끊긴 지 1시간 뒤에 깨움` });
+        continue;
+      }
+    }
+    if (판._종류 === '오류') {
+      const 갈래 = 오류갈래(판.근거 || r.error);
+      if (갈래 === '요청') {
+        판정.set(id, { ...판, 칸: '그대로', 이유: `${판.이유} — 깨워도 같은 오류(대화 길이·요청 문제)라 열어서 봐 주세요` });
+        continue;
+      }
+      if (갈래 === '계정' && !계정바뀜(끊긴때)) {
+        판정.set(id, { ...판, 칸: '한도대기', 이유: `${판.이유} — 구독·로그인 문제라 다른 계정으로 바꾸면 깨움` });
+        continue;
+      }
+    }
+    const 활동 = Number(r.lastActivityAt) || 0;
+    const 앞 = (판.칸 === '보냄' ? 상태.보냄 : 상태.알림)[id];
+    const 같은끊김 = Boolean(앞 && Number(앞.활동) === 활동);
+    const 앞때 = 앞 ? new Date(Number(앞.때) || 0).toISOString() : undefined;
+    if (판.칸 === '직접입력') {
+      if (같은끊김) 판정.set(id, { ...판, 칸: '알린뒤그대로', 앞때 });
+      continue;
+    }
+    if (같은끊김 && (Number(앞.횟수) || 1) >= 2) {
+      판정.set(id, { ...판, 칸: '보낸뒤그대로', 이유: `${판.이유} — 두 번 보냈는데 움직임이 없음`, 앞때 });
+      continue;
+    }
+    const 하루 = (앞 && Array.isArray(앞.때들) ? 앞.때들 : []).filter((t) => 지금 - Number(t) < 24 * 60 * 분);
+    if (!같은끊김 && 판._종류 !== '한도' && 하루.length >= 4) {
+      판정.set(id, {
+        ...판,
+        칸: '보낸뒤그대로',
+        이유: `${판.이유} — 하루에 네 번 깨웠는데 또 끊김, 열어서 까닭을 봐 주세요`,
+        앞때: new Date(Number(하루[하루.length - 1])).toISOString(),
+      });
+      continue;
+    }
+    if (같은끊김) 판정.set(id, { ...판, 다시: true });
+  }
+}
+
+/** 자동 회차가 보내고 알린 끊김(세션 id → { 활동: lastActivityAt, 때, 횟수: 같은 끊김에 보낸 번, 때들: 하루 안에 보낸 때 }). 공용 저장소 밖(~/.claude)에 둔다. */
+function 자동상태경로(env = process.env) {
+  return env.SYNK_이어서_자동상태 || path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), '이어서_자동.json');
+}
+
+function 자동상태읽기(파일) {
+  try {
+    const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    return { 보냄: (j && j.보냄) || {}, 알림: (j && j.알림) || {} };
+  } catch {
+    return { 보냄: {}, 알림: {} };
+  }
+}
+
+/** 이번 회차가 보낼 세션과 알릴 세션을 적는다. 8일 지난 줄은 지운다. 쓰지 못하면 알림 글을 돌려준다(판정은 그대로 쓴다). */
+function 자동상태쓰기(파일, 상태, 칸들, 기록맵, 지금) {
+  const 새 = { 판: 1, 보냄: {}, 알림: {} };
+  for (const 쪽 of ['보냄', '알림']) {
+    for (const [id, v] of Object.entries(상태[쪽] || {})) if (v && 지금 - Number(v.때) < 자동상태보관) 새[쪽][id] = v;
+  }
+  const 적기 = (쪽, 목록값) => {
+    for (const s of 목록값) {
+      const r = 기록맵.get(s.id);
+      const 활동 = Number(r && r.lastActivityAt) || 0;
+      const 앞 = 새[쪽][s.id];
+      const 같은끊김 = Boolean(앞 && Number(앞.활동) === 활동);
+      const 때들 = [...((앞 && Array.isArray(앞.때들) && 앞.때들) || []), 지금].filter((t) => 지금 - Number(t) < 24 * 60 * 분).slice(-8);
+      새[쪽][s.id] = { 활동, 때: 지금, 횟수: 같은끊김 ? (Number(앞.횟수) || 1) + 1 : 1, 때들 };
+    }
+  };
+  적기('보냄', 칸들.보냄);
+  적기('알림', 칸들.직접입력);
+  try {
+    fs.mkdirSync(path.dirname(파일), { recursive: true });
+    fs.writeFileSync(`${파일}.tmp`, JSON.stringify(새, null, 1));
+    fs.renameSync(`${파일}.tmp`, 파일);
+    return '';
+  } catch (e) {
+    return `자동상태 파일을 쓰지 못해 다음 회차가 같은 세션에 다시 보낼 수 있습니다: ${짧게(e && e.message, 80)}`;
+  }
+}
+
+/* 자동 회차가 보내는 글의 둘째 줄 — 나머지는 SKILL.md 「보낼 글」과 한 글자도 다르지 않다(규칙 원문을 한 곳에만 둔다). */
+const 자동둘째줄 = '(자동 이어서 예약이 사용량 한도가 풀리거나 앱이 다시 켜진 뒤, 한도·오류·재시작으로 끊긴 세션에 보낸 글이다. 유호님이 이 세션의 내용을 보고 쓴 답이 아니다.)';
+
+/** SKILL.md 「보낼 글」 절의 첫 코드 블록에서 둘째 줄만 자동 회차 것으로 바꾼 글. 못 읽으면 ''. */
+function 자동보낼글(스킬파일 = path.join(__dirname, 'SKILL.md')) {
+  let 글;
+  try {
+    글 = fs.readFileSync(스킬파일, 'utf8').replace(/\r\n/g, '\n');
+  } catch {
+    return '';
+  }
+  const 절 = 글.indexOf('\n## 보낼 글');
+  if (절 < 0) return '';
+  const m = 글.slice(절).match(/\n```[^\n]*\n([\s\S]*?)\n```/);
+  if (!m) return '';
+  const 줄들 = m[1].split('\n');
+  if (줄들.length < 4 || !줄들[0].startsWith('이어서 해') || !줄들[1].startsWith('(')) return '';
+  줄들[1] = 자동둘째줄;
+  return 줄들.join('\n');
+}
+
+/** 살아서 차례를 도는 CLI의 앱 세션 id(~/.claude/sessions/<pid>.json의 status busy). 자동 회차는 list_sessions 없이 이것으로 바쁜 세션을 뺀다. */
+function 바쁜세션(env = process.env) {
+  const 폴더 = env.SYNK_CLAUDE_REGISTRY || path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'sessions');
+  const 결과 = [];
+  for (const f of 목록(폴더)) {
+    if (!/^\d+\.json$/.test(f)) continue;
+    let j;
+    try {
+      j = JSON.parse(fs.readFileSync(path.join(폴더, f), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!j || typeof j.hostSessionId !== 'string' || j.status !== 'busy') continue;
+    try {
+      process.kill(Number(j.pid), 0);
+    } catch (e) {
+      if (!e || e.code !== 'EPERM') continue;
+    }
+    결과.push(j.hostSessionId);
+  }
+  return 결과;
+}
+
 /**
  * 세션마다 칸을 정한다.
  * @param {object[]} 기록들 보관되지 않은 세션 기록(이 세션 포함)
@@ -916,6 +1173,14 @@ function 나누기(기록들, 끝들, 옵션) {
     }
     const 끝 = 끝들.get(id);
     const k = 끊김(r, 끝, 지금, 옵션.멈춤들 && 옵션.멈춤들.get(id));
+    /* 자동 이어서 예약의 지난 회차는 깨우지 않는다 — 다음 회차가 같은 일을 처음부터 다시 한다. 한도·오류로 시작하자마자 끊긴 회차는
+     * 한 일이 없어 보관한다(바로 보관이 켜졌을 때만). 유호님께 남긴 보고(직접 쳐야 함·전달 안 됨)로 끝난 회차는 그대로 둔다. */
+    if (r.scheduledTaskId === 자동예약) {
+      const 시작못함 = Boolean(k && (k.종류 === '한도' || k.종류 === '오류'));
+      if (시작못함 && 바로보관) 판정.set(id, { ...기본, 칸: '보관', 이유: '자동 이어서 회차가 한도·오류로 끊김 — 다음 회차가 이어받음', 자동회차: true });
+      else 판정.set(id, { ...기본, 칸: '자동회차', 이유: 시작못함 ? '자동 이어서 회차가 한도·오류로 끊김' : '자동 이어서 지난 회차 — 남긴 보고가 있으면 유호님이 보심' });
+      continue;
+    }
     const s = 상태(r);
     if (s.도구기다림) 기본.도구기다림 = s.기다림;
     /* 승인·최종 업로드 검토·고르기 대기는 끊김보다 먼저 지킨다. 「이어서 해」를 승인으로 오해할 틈을 아예 주지 않는다. */
@@ -933,7 +1198,7 @@ function 나누기(기록들, 끝들, 옵션) {
     }
     if (k && k.종류 !== '멈춤' && k.종류 !== '불명') {
       if (오래됨 && !전부) 판정.set(id, { ...기본, 칸: '오래쉼', 이유: 이유문구[k.종류] });
-      else 판정.set(id, { ...기본, 칸: '보냄', 이유: 이유문구[k.종류], ...(k.글 ? { 근거: k.글 } : {}), 끊김: true });
+      else 판정.set(id, { ...기본, 칸: '보냄', 이유: 이유문구[k.종류], ...(k.글 ? { 근거: k.글 } : {}), 끊김: true, _종류: k.종류, _시각: k.시각 || 0 });
       continue;
     }
     if (k && (k.종류 === '멈춤' || k.종류 === '불명')) {
@@ -962,6 +1227,11 @@ function 나누기(기록들, 끝들, 옵션) {
      * (보관하면 워크트리가 지워진다). 곁 세션은 아래에서 따로 본다. 하나라도 애매하거나 못 읽으면 지금처럼 깨운다.
      * 도구 응답을 기다린다는 요약이 있으면 보고가 깨끗해 보여도 끝난 일이 아니라 깨운다. */
     if (s.상태 === 'completed' && !쪽지남음 && !s.도구기다림) {
+      /* 자동 회차는 끊기지 않은 세션을 깨우지도 보관하지도 않는다 — 워크트리 git·마지막 보고 검사를 건너뛴다(세션 수백 개면 몇 분). */
+      if (옵션.자동) {
+        판정.set(id, { ...기본, 칸: '그대로', 이유: '완료로 끝남 — 자동 회차는 끊긴 세션만 깨움' });
+        continue;
+      }
       let 막힘 = 바로보관 ? '' : 옵션.바로보관막힘 || '바로 보관을 끔';
       let 뒤회차 = false;
       /* 앱의 비활성 자동 보관에서 빼 둔 세션(autoArchiveExempt)은 유호님이 남겨 둔 것이라 보관하지 않는다(10-20 Fable). */
@@ -1067,10 +1337,14 @@ function 나누기(기록들, 끝들, 옵션) {
     else if (모드 === 우회모드 && !내가우회) 판정.set(id, { ...판, 우회곁: true });
   }
 
-  const 칸들 = { 보냄: [], 직접입력: [], 보관: [], 일하는중: [], 유호님차례: [], 고정: [], 직접멈춤: [], 곁세션대기: [], 방금끝남: [], 오래쉼: [] };
+  if (옵션.자동) 자동거르기(판정, 기록맵, 옵션, 지금);
+
+  const 칸들 = { 보냄: [], 직접입력: [], 보관: [], 일하는중: [], 유호님차례: [], 고정: [], 직접멈춤: [], 곁세션대기: [], 방금끝남: [], 오래쉼: [], 자동회차: [] };
+  if (옵션.자동) Object.assign(칸들, { 한도대기: [], 보낸뒤그대로: [], 알린뒤그대로: [], 그대로: [] });
   const 마감 = new Set();
   for (const 판 of 판정.values()) {
-    const { 칸, 끊김: _끊김, ...남김 } = 판;
+    const { 칸, 끊김: _끊김, _종류, _시각, ...남김 } = 판;
+    if (옵션.자동 && _종류) 남김.끊긴종류 = _종류;
     if (남김.이유 === undefined) delete 남김.이유;
     if (칸 === '보냄' || 칸 === '직접입력') {
       const r = 기록맵.get(판.id);
@@ -1448,6 +1722,8 @@ function 인자읽기(argv) {
       옵션[값인자[a]] = v === undefined || v.startsWith('--') ? '' : 다음();
     } else if (a === '--다시보낸뒤') 옵션.다시보낸뒤 = true;
     else if (a === '--전부' || a === '--all') 옵션.전부 = true;
+    else if (a === '--자동') 옵션.자동 = true;
+    else if (a === '--보기만') 옵션.보기만 = true;
     else if (a === '--기록') 옵션.기록 = 다음();
     else if (a === '--원문') 옵션.원문 = 다음();
     else if (a === '--로그') 옵션.로그 = 다음();
@@ -1466,16 +1742,21 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
       도움말: [
         '세션고르기.cjs --self <local_…> --busy <id,id,…> [--전부] [--내모드 <권한 모드>]',
         '세션고르기.cjs --self <local_…> --받았나 <id,id,…> --보낸때 <ISO 시각> [--다시보낸뒤] [--상한 <초>] [--내모드 <권한 모드>]',
+        '세션고르기.cjs --자동 [--self <local_…>] [--busy <id,id,…>] [--내모드 <권한 모드>] [--보기만]   (자동 이어서 예약 회차)',
       ].join('\n'),
     };
   }
-  if (!옵션.self) return { ok: false, 까닭: '--self(이 세션 id)가 없습니다. get_session("self")의 sessionId를 넘기세요.' };
+  /* 자동 회차는 --self를 안 주면 이 예약의 가장 늦은 회차를 쓴다(아래). 받았나는 늘 --self가 있어야 한다. */
+  if (!옵션.self && (!옵션.자동 || 옵션.받았나 !== undefined)) {
+    return { ok: false, 까닭: '--self(이 세션 id)가 없습니다. get_session("self")의 sessionId를 넘기세요.' };
+  }
   if (옵션.받았나 !== undefined) return 받았나실행(옵션, env);
-  if (옵션.busy === undefined) {
+  if (옵션.busy === undefined && !옵션.자동) {
     return { ok: false, 까닭: '--busy가 없습니다. 지금 일하는 세션을 모르면 고르지 않습니다. 없으면 --busy ""로 넘기세요.' };
   }
-  const busy = 옵션.busy.split(/[\s,]+/).filter(Boolean);
-  const 지금 = 옵션.지금 ? Date.parse(옵션.지금) : Date.now();
+  /* 자동 회차가 --busy를 안 주면 ~/.claude/sessions에서 차례를 도는 살아 있는 CLI를 읽는다(list_sessions의 isRunning 대신). */
+  const busy = 옵션.busy !== undefined ? 옵션.busy.split(/[\s,]+/).filter(Boolean) : 바쁜세션(env);
+  let 지금 = 옵션.지금 ? Date.parse(옵션.지금) : Date.now();
   if (!Number.isFinite(지금)) return { ok: false, 까닭: `--지금 값을 시각으로 읽지 못했습니다: ${옵션.지금}` };
 
   /* 앱 로그는 한 번만 읽는다 — 지금 계정(로그인 줄), 세션별 마지막 멈춤 원인(Esc·앱 종료), 띄울 때의 권한 모드, 받지 않은 글. */
@@ -1484,7 +1765,16 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
     : 옵션.기록
       ? []
       : 로그후보(env);
-  const 로그 = 로그읽기(로그파일들);
+  let 로그 = 로그읽기(로그파일들);
+  /* 앱은 켠 직후 10초쯤 뒤에 스스로 재개를 한 번 돌린다(아래 알림). 자동 회차는 사람처럼 다시 칠 수 없으니 1분을 채우고 다시 읽는다. */
+  if (옵션.자동 && !옵션.지금 && 로그.로그인) {
+    const 켜진지 = 지금 - 로그.로그인.시각ms;
+    if (켜진지 >= 0 && 켜진지 < 분) {
+      잠깐(분 - 켜진지);
+      지금 = Date.now();
+      로그 = 로그읽기(로그파일들);
+    }
+  }
 
   let 폴더 = 옵션.기록;
   let 근거 = '--기록으로 지정';
@@ -1500,7 +1790,14 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
   if (!기록들.some((r) => 'lastActivityAt' in r && 'cliSessionId' in r)) {
     return { ok: false, 까닭: '세션 기록의 모양이 예상과 다릅니다(lastActivityAt·cliSessionId 없음). 앱이 바뀌었을 수 있습니다.' };
   }
-  const self = 아이디(옵션.self);
+  let self = 아이디(옵션.self);
+  if (!self) {
+    const 회차들 = 기록들
+      .filter((r) => r.scheduledTaskId === 자동예약 && !r.isArchived)
+      .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    if (!회차들.length) return { ok: false, 까닭: `자동 이어서 예약(${자동예약})의 회차 기록이 없습니다. --self로 이 세션 id를 넘기세요.` };
+    self = 회차들[0].sessionId;
+  }
   if (!기록들.some((r) => r.sessionId === self)) {
     return { ok: false, 까닭: `이 세션(${self})의 기록이 고른 폴더에 없습니다. 다른 계정 폴더를 읽었을 수 있습니다: ${폴더}` };
   }
@@ -1509,10 +1806,15 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
   const 끝들 = new Map();
   const 문맥들 = new Map();
   const 보고들 = new Map();
+  const 한도들 = new Map();
+  const 바쁨판 = 일하나판(busy);
   let 원문없음 = 0;
   let 메시지없음 = 0;
   for (const r of 기록들) {
     if (r.sessionId === self) continue;
+    /* 자동 회차: 보관된 세션과 7일 넘게 쉰 세션은 깨우지 않으니(오래쉼) 원문을 읽지 않는다. */
+    if (옵션.자동 && (r.isArchived || 지금 - (Number(r.lastActivityAt) || 0) > 오래기준)) continue;
+    if (옵션.자동 && (바쁨판.맞나(r.sessionId) || (r.pendingLoopWakeup !== undefined && r.pendingLoopWakeup !== null))) continue;
     const 파일 = 원문찾기(원문뿌리, r);
     if (!파일) {
       원문없음++;
@@ -1525,9 +1827,13 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
       끝들.set(r.sessionId, 판);
       const 문맥 = 문맥크기(메시지);
       if (문맥) 문맥들.set(r.sessionId, 문맥);
+      if (옵션.자동) {
+        const h = 한도정보(메시지);
+        if (h) 한도들.set(r.sessionId, h);
+      }
       /* 완료로 끝난 세션은 바로 보관을 따지므로 마지막 차례를 처음부터 다 읽는다(끝 몇 줄만으로는 앞 보고가 잘린다). */
       let 보고 = 마지막보고(메시지);
-      if (!보고.온전 && r.postTurnSummary && r.postTurnSummary.status_category === 'completed') 보고 = 마지막보고(원문끝메시지(파일, 400));
+      if (!옵션.자동 && !보고.온전 && r.postTurnSummary && r.postTurnSummary.status_category === 'completed') 보고 = 마지막보고(원문끝메시지(파일, 400));
       보고들.set(r.sessionId, 보고);
     } catch {
       원문없음++;
@@ -1535,6 +1841,9 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
   }
 
   const 바로보관막힘 = 깨짐 ? `기록 ${깨짐}개를 읽지 못해` : !확실 ? '지금 계정을 앱 로그로 확인하지 못해' : '';
+  const 내기록 = 기록들.find((r) => r.sessionId === self) || {};
+  const 상태파일 = 자동상태경로(env);
+  const 자동상태 = 옵션.자동 ? 자동상태읽기(상태파일) : null;
   const 칸들 = 나누기(기록들, 끝들, {
     self,
     busy,
@@ -1547,7 +1856,12 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
     모드들: 로그.모드들,
     문맥들,
     보고들,
-    내모드: 옵션.내모드,
+    /* 자동 회차는 모드를 안 넘기면 회차 기록의 권한 모드를 쓴다(예약에 저장된 모드). */
+    내모드: 옵션.자동 && !옵션.내모드 ? 내기록.permissionMode || '' : 옵션.내모드,
+    자동: Boolean(옵션.자동),
+    한도들,
+    로그인들: 로그.로그인들,
+    자동상태,
   });
   const 알림 = [];
   if (옵션.한도 !== undefined || 옵션.한도풀림 !== undefined) {
@@ -1577,6 +1891,36 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
   if (메시지없음) 알림.push(`대화 원문 끝 32MB 안에서 메시지를 못 찾은 세션 ${메시지없음}개는 앱 기록만으로 판정했습니다.`);
   const 모르는busy = 일하나판(busy).목록.filter((b) => !기록들.some((r) => r.sessionId === b || r.sessionId.startsWith(b)));
   if (모르는busy.length) 알림.push(`--busy에 있지만 기록에 없는 세션 ${모르는busy.length}개(보관됐거나 다른 계정 폴더).`);
+  if (옵션.자동) {
+    if (!옵션.보기만) {
+      const 못씀 = 자동상태쓰기(상태파일, 자동상태, 칸들, new Map(기록들.map((r) => [r.sessionId, r])), 지금);
+      if (못씀) 알림.push(못씀);
+    }
+    const 그대로 = {};
+    for (const 칸 of ['일하는중', '유호님차례', '고정', '직접멈춤', '곁세션대기', '방금끝남', '오래쉼', '자동회차', '그대로']) {
+      if (칸들[칸].length) 그대로[칸] = 칸들[칸].length;
+    }
+    const 보낼글 = 칸들.보냄.length ? 자동보낼글(옵션.스킬 || undefined) : '';
+    if (칸들.보냄.length && !보낼글) 알림.push('SKILL.md 「보낼 글」을 읽지 못해 보낼 글이 비었습니다 — 보내지 말고 이 알림을 보고하세요.');
+    return {
+      ok: true,
+      자동: true,
+      지금: new Date(지금).toISOString(),
+      self,
+      기록폴더: 폴더,
+      세션수: 기록들.length - 1,
+      깨울: 칸들.보냄.length,
+      보냄: 칸들.보냄,
+      직접입력: 칸들.직접입력,
+      보관: 칸들.보관,
+      한도대기: 칸들.한도대기,
+      보낸뒤그대로: 칸들.보낸뒤그대로,
+      알린뒤그대로: 칸들.알린뒤그대로,
+      그대로,
+      ...(칸들.보냄.length ? { 보낼글 } : {}),
+      알림,
+    };
+  }
   return {
     ok: true,
     지금: new Date(지금).toISOString(),
@@ -1602,6 +1946,15 @@ if (require.main === module) {
 
 module.exports = {
   나누기,
+  자동거르기,
+  오류갈래,
+  한도정보,
+  자동상태경로,
+  자동상태읽기,
+  자동상태쓰기,
+  자동보낼글,
+  바쁜세션,
+  자동예약,
   끝판정,
   끊김,
   상태,

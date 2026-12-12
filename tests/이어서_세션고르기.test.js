@@ -1504,3 +1504,228 @@ test('받았나기다리기: CLI가 뜨기를 기다렸다가 다시 보낼 세�
   assert.equal(옛.get(안뜸).판, '안뜸');
   assert.equal(시각, 지금 + 30 * 분, '기다리지 않는다');
 });
+
+/* ── 자동 이어서(--자동, 앱 예약 synk-auto-resume) ─────────────────────── */
+
+/* Claude Code 2.1.33x가 사용량 한도 응답에 적는 줄 모양(12-07 원문). resetsAt은 초 단위다. */
+const 한도응답 = (시각, 덧 = {}) =>
+  답("You've hit your weekly limit · resets 7pm (Asia/Seoul)", 시각, {
+    isApiErrorMessage: true,
+    error: 'rate_limit',
+    apiError: 'usage_limit_reached',
+    apiErrorStatus: 429,
+    ...덧,
+  });
+const 초기화정보 = (ms, 종류 = 'seven_day') => ({ apiErrorParams: { rate_limit_info: { status: 'rejected', resetsAt: Math.floor(ms / 1000), rateLimitType: 종류 } } });
+const 계정A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const 계정B = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+const 조직 = 'cccccccc-3333-4333-8333-cccccccccccc';
+const 로그인줄 = (ms, 계정) => `${로그때(ms)} [info] [LocalSessionManager] Initialization succeeded — accountId=${계정}, orgId=${조직}, existingSessions=0`;
+
+test('한도정보: 한도 응답 줄의 초기화 시각(초)과 한도 종류를 읽고, 없으면 초기화 0, 한도 응답이 없으면 null', () => {
+  const 풀림 = 지금 + 3 * 60 * 분;
+  const h = 고르기.한도정보([사람('해 줘'), 한도응답(지금 - 5 * 분, 초기화정보(풀림))]);
+  assert.equal(h.시각, 지금 - 5 * 분);
+  assert.equal(h.초기화, Math.floor(풀림 / 1000) * 1000);
+  assert.equal(h.종류, 'seven_day');
+  assert.deepEqual(고르기.한도정보([답("You've hit your session limit", 지금, { isApiErrorMessage: true })]), { 시각: 지금, 초기화: 0, 종류: '' });
+  assert.equal(고르기.한도정보([사람('해 줘'), 답('다 했습니다.')]), null);
+  assert.equal(고르기.한도정보([답('API Error: 500', 지금, { isApiErrorMessage: true })]), null, '한도가 아닌 오류는 아니다');
+});
+
+test('오류갈래: 구독·로그인 문제는 계정, 대화 길이 같은 요청 문제는 요청, 그 밖은 일시', () => {
+  assert.equal(고르기.오류갈래("oauth_org_not_allowed Claude Code can't use your Claude subscription, usually because a payment is past due"), '계정');
+  assert.equal(고르기.오류갈래('API Error: 401 authentication_error · Please run /login'), '계정');
+  assert.equal(고르기.오류갈래('API Error: 400 Prompt is too long'), '요청');
+  assert.equal(고르기.오류갈래('API Error: 529 Overloaded'), '일시');
+  assert.equal(고르기.오류갈래(''), '일시');
+});
+
+function 자동바탕(t) {
+  const 바탕 = 임시폴더();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 기록폴더 = path.join(바탕, 'sessions', 'acct', 'org');
+  const 원문뿌리 = path.join(바탕, 'projects');
+  const 로그폴더 = path.join(바탕, 'logs');
+  const 레지스트리 = path.join(바탕, 'registry');
+  for (const p of [기록폴더, 원문뿌리, 로그폴더, 레지스트리]) fs.mkdirSync(p, { recursive: true });
+  const 상태파일 = path.join(바탕, '이어서_자동.json');
+  const env = { SYNK_이어서_자동상태: 상태파일, SYNK_CLAUDE_REGISTRY: 레지스트리 };
+  const 쓰기 = (...기록들) => {
+    for (const r of 기록들) fs.writeFileSync(path.join(기록폴더, `${r.sessionId}.json`), JSON.stringify(r));
+  };
+  const 돌리기 = (때 = 지금, 덧 = []) =>
+    고르기.실행(['--자동', '--기록', 기록폴더, '--원문', 원문뿌리, '--로그', 로그폴더, '--지금', new Date(때).toISOString(), ...덧], env);
+  return { 바탕, 기록폴더, 원문뿌리, 로그폴더, 레지스트리, 상태파일, env, 쓰기, 돌리기 };
+}
+
+test('실행 --자동: 한도·오류·재시작으로 끊긴 세션만 깨우고, 한도는 초기화 뒤에, 쉬는 세션·완료·승인 대기·Stop은 그대로 둔다', (t) => {
+  const 판 = 자동바탕(t);
+  const 회차 = 기록({ title: '자동 이어서', scheduledTaskId: 고르기.자동예약, createdAt: 지금 - 분, lastActivityAt: 지금 - 분, permissionMode: 'auto' });
+  const 지난실패 = 기록({ title: '지난 회차(한도)', scheduledTaskId: 고르기.자동예약, createdAt: 지금 - 31 * 분, lastActivityAt: 지금 - 31 * 분 });
+  const 지난성공 = 기록({ title: '지난 회차', scheduledTaskId: 고르기.자동예약, createdAt: 지금 - 61 * 분, postTurnSummary: { status_category: 'completed' } });
+  const 한도풀림 = 기록({ title: '한도 풀림' });
+  const 한도남음 = 기록({ title: '한도 남음' });
+  const 한도모름 = 기록({ title: '한도 시각 모름' });
+  const 재시작 = 기록({ title: '재시작' });
+  const 쉬는중 = 기록({ title: '쉬는 중' });
+  const 완료 = 기록({ title: '완료', scheduledTaskId: 'tip', postTurnSummary: { status_category: 'completed', summarizes_uuid: 'u-완료' } });
+  const 승인 = 기록({ title: '승인 대기', postTurnSummary: { status_category: 'blocked', needs_action: '최종 업로드 검토' } });
+  const 멈춤 = 기록({ title: 'Stop', lastTurnCutShort: true });
+  const 결제 = 기록({ title: '결제 오류' });
+  const 길이 = 기록({ title: '대화 길이 오류' });
+  const 우회 = 기록({ title: '최상위 우회', permissionMode: 'bypassPermissions' });
+  const 일함 = 기록({ title: '일하는 중' });
+  판.쓰기(회차, 지난실패, 지난성공, 한도풀림, 한도남음, 한도모름, 재시작, 쉬는중, 완료, 승인, 멈춤, 결제, 길이, 우회, 일함);
+  const 풀림 = 지금 + 3 * 60 * 분;
+  원문쓰기(판.원문뿌리, 지난실패, [사람('예약 실행'), 한도응답(지금 - 31 * 분, 초기화정보(지금 - 20 * 분))]);
+  원문쓰기(판.원문뿌리, 지난성공, [사람('예약 실행'), 답('깨울 세션이 없습니다.')]);
+  원문쓰기(판.원문뿌리, 한도풀림, [사람('해 줘'), 한도응답(지금 - 5 * 60 * 분, 초기화정보(지금 - 10 * 분))]);
+  원문쓰기(판.원문뿌리, 한도남음, [사람('해 줘'), 한도응답(지금 - 40 * 분, 초기화정보(풀림))]);
+  원문쓰기(판.원문뿌리, 한도모름, [사람('해 줘'), 답("You've hit your session limit", 지금 - 20 * 분, { isApiErrorMessage: true })]);
+  원문쓰기(판.원문뿌리, 재시작, [도구부름(), 도구결과(보정), 답('No response requested.')]);
+  원문쓰기(판.원문뿌리, 쉬는중, [사람('해 줘'), 답('다 했습니다.')]);
+  원문쓰기(판.원문뿌리, 완료, [사람('예약 실행'), { ...답('적용안을 쓸 줄이 없어서 그대로 끝냈습니다.'), uuid: 'u-완료' }]);
+  원문쓰기(판.원문뿌리, 승인, [사람('해 줘'), 한도응답(지금 - 5 * 60 * 분, 초기화정보(지금 - 10 * 분))]);
+  원문쓰기(판.원문뿌리, 멈춤, [도구부름(), 사람('[Request interrupted by user]')]);
+  원문쓰기(판.원문뿌리, 결제, [사람('해 줘'), 답("oauth_org_not_allowed Claude Code can't use your Claude subscription, usually because a payment is past due", 지금 - 30 * 분, { isApiErrorMessage: true })]);
+  원문쓰기(판.원문뿌리, 길이, [사람('해 줘'), 답('API Error: 400 Prompt is too long', 지금 - 30 * 분, { isApiErrorMessage: true })]);
+  원문쓰기(판.원문뿌리, 우회, [도구부름(), 도구결과(보정), 답('No response requested.')]);
+  원문쓰기(판.원문뿌리, 일함, [도구부름(), 도구결과(보정), 답('No response requested.')]);
+  /* 차례를 도는 살아 있는 CLI(이 시험 프로세스)와 죽은 CLI의 기록 — 죽은 것은 바쁘지 않다. */
+  fs.writeFileSync(path.join(판.레지스트리, `${process.pid}.json`), JSON.stringify({ pid: process.pid, hostSessionId: 일함.sessionId, status: 'busy' }));
+  fs.writeFileSync(path.join(판.레지스트리, '999999.json'), JSON.stringify({ pid: 999999, hostSessionId: 쉬는중.sessionId, status: 'busy' }));
+  fs.writeFileSync(path.join(판.레지스트리, '1.json'), JSON.stringify({ pid: process.pid, hostSessionId: 재시작.sessionId, status: 'idle' }));
+
+  const 제목들 = (목록) => 목록.map((s) => s.제목).sort();
+  const 첫 = 판.돌리기();
+  assert.equal(첫.ok, true, JSON.stringify(첫));
+  assert.equal(첫.자동, true);
+  assert.equal(첫.self, 회차.sessionId, '--self 없이 이 예약의 가장 늦은 회차를 이 세션으로 삼는다');
+  assert.deepEqual(제목들(첫.보냄), ['재시작', '한도 풀림']);
+  assert.equal(첫.깨울, 2);
+  assert.equal(첫.보냄.find((s) => s.제목 === '한도 풀림').끊긴종류, '한도');
+  assert.deepEqual(제목들(첫.한도대기), ['결제 오류', '한도 남음', '한도 시각 모름']);
+  assert.equal(첫.한도대기.find((s) => s.제목 === '한도 남음').풀림, new Date(Math.floor(풀림 / 1000) * 1000).toISOString());
+  assert.equal(첫.한도대기.find((s) => s.제목 === '한도 남음').한도종류, 'seven_day');
+  assert.match(첫.한도대기.find((s) => s.제목 === '결제 오류').이유, /다른 계정으로 바꾸면 깨움/);
+  assert.deepEqual(첫.직접입력.map((s) => s.제목), ['최상위 우회'], '회차 기록의 권한 모드(auto)로 받지 않을 세션을 가른다');
+  assert.deepEqual(첫.보관.map((s) => [s.제목, s.자동회차]), [['지난 회차(한도)', true]], '바로 보관은 이 예약의 시작하자마자 끊긴 회차만');
+  assert.deepEqual(첫.그대로, { 일하는중: 1, 유호님차례: 1, 직접멈춤: 1, 자동회차: 1, 그대로: 3 });
+  const 상태1 = JSON.parse(fs.readFileSync(판.상태파일, 'utf8'));
+  assert.deepEqual(Object.keys(상태1.보냄).sort(), [한도풀림.sessionId, 재시작.sessionId].sort());
+  assert.equal(상태1.보냄[재시작.sessionId].횟수, 1);
+  assert.equal(상태1.보냄[재시작.sessionId].활동, 재시작.lastActivityAt);
+  assert.deepEqual(Object.keys(상태1.알림), [우회.sessionId]);
+
+  /* 다음 회차: 받은 세션은 움직여 lastActivityAt이 바뀐다. 그대로면 한 번 더 보내고, 알린 세션은 다시 알리지 않는다. */
+  const 둘 = 판.돌리기(지금 + 30 * 분);
+  assert.deepEqual(제목들(둘.보냄), ['재시작', '한도 풀림']);
+  assert.ok(둘.보냄.every((s) => s.다시 === true), JSON.stringify(둘.보냄));
+  assert.deepEqual(둘.알린뒤그대로.map((s) => s.제목), ['최상위 우회']);
+  assert.deepEqual(둘.직접입력, []);
+  assert.equal(JSON.parse(fs.readFileSync(판.상태파일, 'utf8')).보냄[재시작.sessionId].횟수, 2);
+
+  /* 두 번 보내도 그대로면 더 보내지 않는다. 한도 시각을 모르는 세션은 끊긴 지 1시간이 지나 깨운다. */
+  const 셋 = 판.돌리기(지금 + 60 * 분);
+  assert.deepEqual(제목들(셋.보낸뒤그대로), ['재시작', '한도 풀림']);
+  assert.match(셋.보낸뒤그대로[0].이유, /두 번 보냈는데 움직임이 없음/);
+  assert.deepEqual(제목들(셋.보냄), ['한도 시각 모름']);
+
+  /* 세션이 움직였다가 또 끊기면 새 끊김이라 다시 보낸다. */
+  판.쓰기({ ...재시작, lastActivityAt: 지금 + 70 * 분 });
+  const 넷 = 판.돌리기(지금 + 90 * 분);
+  assert.ok(넷.보냄.some((s) => s.제목 === '재시작' && !s.다시), JSON.stringify(넷.보냄));
+  assert.equal(JSON.parse(fs.readFileSync(판.상태파일, 'utf8')).보냄[재시작.sessionId].횟수, 1);
+
+  /* --보기만은 상태 파일을 쓰지 않는다. */
+  const 앞상태 = fs.readFileSync(판.상태파일, 'utf8');
+  판.쓰기({ ...재시작, lastActivityAt: 지금 + 100 * 분 });
+  assert.ok(판.돌리기(지금 + 120 * 분, ['--보기만']).보냄.some((s) => s.제목 === '재시작'));
+  assert.equal(fs.readFileSync(판.상태파일, 'utf8'), 앞상태);
+});
+
+test('실행 --자동: 오류·재시작 끊김은 하루에 네 번까지만 깨운다(곧바로 다시 끊기는 세션)', (t) => {
+  const 판 = 자동바탕(t);
+  const 회차 = 기록({ title: '자동 이어서', scheduledTaskId: 고르기.자동예약, createdAt: 지금 - 분, permissionMode: 'auto' });
+  const 오류 = 기록({ title: '일시 오류' });
+  판.쓰기(회차, 오류);
+  원문쓰기(판.원문뿌리, 오류, [사람('해 줘'), 답('API Error: 529 Overloaded', 지금 - 30 * 분, { isApiErrorMessage: true })]);
+  for (let i = 0; i < 4; i++) {
+    판.쓰기({ ...오류, lastActivityAt: 지금 + i * 30 * 분 });
+    const 결과 = 판.돌리기(지금 + i * 30 * 분 + 분);
+    assert.deepEqual(결과.보냄.map((s) => s.제목), ['일시 오류'], `${i + 1}번째`);
+  }
+  판.쓰기({ ...오류, lastActivityAt: 지금 + 4 * 30 * 분 });
+  const 다섯 = 판.돌리기(지금 + 4 * 30 * 분 + 분);
+  assert.deepEqual(다섯.보냄, []);
+  assert.match(다섯.보낸뒤그대로[0].이유, /하루에 네 번 깨웠는데 또 끊김/);
+  /* 하루가 지나면 다시 깨운다. */
+  판.쓰기({ ...오류, lastActivityAt: 지금 + 30 * 60 * 분 });
+  assert.deepEqual(판.돌리기(지금 + 30 * 60 * 분 + 분).보냄.map((s) => s.제목), ['일시 오류']);
+});
+
+test('실행 --자동: 한도로 끊긴 뒤 다른 계정으로 바꿨으면 초기화 전에도 깨우고, 같은 계정으로 앱만 다시 켰으면 기다린다', (t) => {
+  const 판 = 자동바탕(t);
+  const 회차 = 기록({ title: '자동 이어서', scheduledTaskId: 고르기.자동예약, createdAt: 지금 - 분, permissionMode: 'auto' });
+  const 한도 = 기록({ title: '한도' });
+  const 결제 = 기록({ title: '결제 오류' });
+  판.쓰기(회차, 한도, 결제);
+  원문쓰기(판.원문뿌리, 한도, [사람('해 줘'), 한도응답(지금 - 2 * 60 * 분, 초기화정보(지금 + 3 * 60 * 분))]);
+  원문쓰기(판.원문뿌리, 결제, [사람('해 줘'), 답("oauth_org_not_allowed Claude Code can't use your Claude subscription", 지금 - 2 * 60 * 분, { isApiErrorMessage: true })]);
+  const 로그 = (...줄) => fs.writeFileSync(path.join(판.로그폴더, 'main.log'), [...줄, ''].join('\r\n'));
+  const 깨움 = () =>
+    판
+      .돌리기(지금, ['--보기만'])
+      .보냄.map((s) => s.제목)
+      .sort();
+
+  로그(로그인줄(지금 - 5 * 60 * 분, 계정A), 로그인줄(지금 - 60 * 분, 계정A));
+  assert.deepEqual(깨움(), [], '같은 계정으로 앱만 다시 켰으면 초기화를 기다린다');
+  로그(로그인줄(지금 - 5 * 60 * 분, 계정A), 로그인줄(지금 - 60 * 분, 계정B));
+  assert.deepEqual(깨움(), ['결제 오류', '한도'], '다른 계정으로 바꿨으면 바로 깨운다');
+  로그(로그인줄(지금 - 5 * 60 * 분, 계정A), 로그인줄(지금 - 90 * 분, 계정B), 로그인줄(지금 - 60 * 분, 계정A));
+  assert.deepEqual(깨움(), [], '끊긴 계정으로 돌아왔으면 다시 기다린다');
+  로그(로그인줄(지금 - 60 * 분, 계정B));
+  assert.deepEqual(깨움(), [], '끊긴 때가 로그보다 오래되어 그때 계정을 모르면 기다린다');
+});
+
+test('실행 --자동: 이 예약의 회차 기록이 없으면 고르지 않고, --self·--busy를 주면 그것을 쓴다', (t) => {
+  const 판 = 자동바탕(t);
+  const 나 = 기록({ title: '사람이 친 자동 시험' });
+  const 재시작 = 기록({ title: '재시작' });
+  판.쓰기(나, 재시작);
+  원문쓰기(판.원문뿌리, 재시작, [도구부름(), 도구결과(보정), 답('No response requested.')]);
+  const 없음 = 판.돌리기();
+  assert.equal(없음.ok, false);
+  assert.match(없음.까닭, /회차 기록이 없습니다/);
+  const 직접 = 판.돌리기(지금, ['--self', 나.sessionId, '--busy', '', '--보기만']);
+  assert.equal(직접.ok, true, JSON.stringify(직접));
+  assert.deepEqual(직접.보냄.map((s) => s.제목), ['재시작']);
+  const 바쁨 = 판.돌리기(지금, ['--self', 나.sessionId, '--busy', 재시작.sessionId, '--보기만']);
+  assert.deepEqual(바쁨.보냄, []);
+  assert.equal(바쁨.그대로.일하는중, 1);
+  assert.equal(고르기.실행(['--자동', '--받았나', 재시작.sessionId, '--보낸때', new Date(지금).toISOString()], 판.env).ok, false, '받았나는 --self가 있어야 한다');
+});
+
+test('기록읽기: 앱 보관 목록에 있고 그보다 먼저 바뀐 기록은 열지 않고, 목록 뒤에 바뀐 기록과 목록에 없는 기록은 읽는다', (t) => {
+  const 바탕 = 임시폴더();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 옛보관 = 'local_aaaaaaaa-0000-4000-8000-000000000001';
+  const 풀린 = 'local_aaaaaaaa-0000-4000-8000-000000000002';
+  const 새것 = 'local_aaaaaaaa-0000-4000-8000-000000000003';
+  fs.writeFileSync(path.join(바탕, `${옛보관}.json`), '{'); // 열면 깨짐으로 센다
+  fs.writeFileSync(path.join(바탕, `${풀린}.json`), JSON.stringify({ sessionId: 풀린, isArchived: false }));
+  fs.writeFileSync(path.join(바탕, `${새것}.json`), JSON.stringify({ sessionId: 새것 }));
+  const 목록파일 = path.join(바탕, 'archived-sessions.idx');
+  fs.writeFileSync(목록파일, JSON.stringify({ v: 1, archived: [옛보관, 풀린] }));
+  const 때 = Date.now() / 1000;
+  fs.utimesSync(목록파일, 때 - 100, 때 - 100);
+  fs.utimesSync(path.join(바탕, `${옛보관}.json`), 때 - 200, 때 - 200);
+  fs.utimesSync(path.join(바탕, `${풀린}.json`), 때 - 10, 때 - 10);
+  const { 기록들, 깨짐 } = 고르기.기록읽기(바탕);
+  assert.deepEqual(기록들.map((r) => r.sessionId).sort(), [풀린, 새것].sort(), '보관 목록 뒤에 바뀐 기록(보관을 푼 것)은 읽는다');
+  assert.equal(깨짐, 0, '목록보다 먼저 바뀐 보관 기록은 열지 않는다');
+  fs.writeFileSync(목록파일, 'x');
+  assert.equal(고르기.기록읽기(바탕).깨짐, 1, '목록을 못 읽으면 모든 기록을 연다');
+});
