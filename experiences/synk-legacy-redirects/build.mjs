@@ -129,6 +129,16 @@ const REDIRECTS = [
     heading: 'SYNK Atlas',
     linkText: 'Go to Founder page →',
   },
+  // 2026-12-12 살생부 1단계: experiences/korean-study 폐기 후 옛 주소를 한국어 페이지로 잇는다.
+  {
+    src: 'korean-study/index.html',
+    lang: 'ko',
+    dest: '/korean/',
+    canonical: 'https://synk.im/korean/',
+    title: 'SYNK 한국어',
+    heading: 'SYNK 한국어',
+    linkText: '한국어 페이지로 이동 →',
+  },
 ];
 
 function renderStandard(item) {

@@ -124,19 +124,3 @@ test('검수 용도가 더해져도 받아쓰기(말하기) 키 차례 · 「안
   assert.notEqual(검수몫파일(), path.join(폴더, '몫.json'));
   assert.notEqual(검수장부파일(), path.join(폴더, '장부.jsonl'));
 });
-
-test('상황극 키 통로: 키차례 + 키읽기로 바로 불러도 값을 내주지 않는다', async (t) => {
-  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '크레딧길-'));
-  const 파일 = path.join(폴더, '키.txt');
-  fs.writeFileSync(파일, `sk-${'x'.repeat(24)}\n`);
-  const 원래 = process.env.SYNK_OPENAI_BASE;
-  t.after(() => {
-    fs.rmSync(폴더, { recursive: true, force: true });
-    if (원래 === undefined) delete process.env.SYNK_OPENAI_BASE; else process.env.SYNK_OPENAI_BASE = 원래;
-  });
-  const { 키읽기 } = await import(pathToFileURL(path.join(저장소, 'experiences/realtime-roleplay/lib/오픈AI키.mjs')).href);
-  delete process.env.SYNK_OPENAI_BASE;
-  assert.throws(() => 키읽기({ 이름: '시험', 파일 }), /받아 적기에만/);
-  process.env.SYNK_OPENAI_BASE = 'http://127.0.0.1:9/v1';
-  assert.equal(키읽기({ 이름: '시험', 파일 }), `sk-${'x'.repeat(24)}`); // 가짜 서버 시험은 그대로 돈다
-});

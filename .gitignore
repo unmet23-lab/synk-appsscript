@@ -283,11 +283,10 @@ docs/_ops/qa/atlas-*/**/*.png
 **/qa-output/**/*.[wW][eE][bB][pP]
 **/qa-output/**/*.[aA][vV][iI][fF]
 **/qa-output/**/*.[gG][iI][fF]
-# 이 네 파일은 이름과 달리 실제 런처/카드 제작 입력이다.
+# 이 세 파일은 이름과 달리 실제 런처/카드 제작 입력이다.
 !experiences/korean-racing/qa/ui-refinement-playing-20261002.jpg
 !experiences/korean-runner/qa/v6-run-blossom-mobile.jpg
 !experiences/korean-rhythm/qa/listening-20261001/play-desktop.jpg
-!experiences/loom-living/qa/grass-contour.png
 # 승인 정본과 같은 출력 사본·재생성 가능한 작은 검수판만 제외한다.
 /docs/캐릭터/표정교정_20261011/*_4K.png
 /docs/캐릭터/표정교정_20261011/*_480.png

@@ -93,7 +93,6 @@ export const LEGACY_SHARED_TOOL_REFS = Object.freeze([
   ['experiences/teacher-world/course-writing.mjs', 'tools/lib/prism계약.js'],
   // GC9 실측(2026-12-11): server.mjs가 부르는 dev-host가 개발 플래그 뒤에서 쓰는 기존 공유 모듈
   ['experiences/synk-world-app/speaking-dev-host.mjs', 'tools/lib/말하기호출.mjs'],
-  ['experiences/realtime-roleplay/lib/공급사.mjs', 'tools/모델정책.js'],
   ['experiences/solo-backup-rust/server/tools/backup-bucket-rule.mjs', 'tools/모델정책.js'],
 ].map(([a, b]) => `${a.normalize('NFC')}=>${b.normalize('NFC')}`));
 const LEGACY_SET = new Set(LEGACY_SHARED_TOOL_REFS);

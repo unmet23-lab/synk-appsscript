@@ -20,9 +20,9 @@ const WORLD_BUNDLES = Object.freeze([
   { label: 'WORLD life bundle', build: 'tools/build-world-life.mjs', output: 'experiences/brand-opening/content/life-standalone.mjs' },
   { label: 'WORLD account bundle', build: 'tools/build-world-account.mjs', output: 'experiences/synk-world-app/world-account.bundle.mjs' },
 ]);
-const PRODUCT_BUNDLES = Object.freeze([
-  { label: 'Study learning bundle', build: 'experiences/korean-study/build.mjs', output: 'experiences/korean-study/dist/study/app.js' },
-]);
+// 2026-12-12: the only product bundle (experiences/korean-study) was retired; /korean-study/ now redirects via
+// experiences/synk-legacy-redirects. Keep the empty registry so callers of atlas.PRODUCT_BUNDLES stay compatible.
+const PRODUCT_BUNDLES = Object.freeze([]);
 // Product modules whose canonical source lives in the product, not in atlas/. They keep an Atlas-style
 // global for stored records, so the marker scan would otherwise report them as copies.
 const PRODUCT_OWNED = Object.freeze([
