@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "c3",
+ "text": "삼만 이천 원이에요!",
+ "dur": 1.348,
+ "words": [
+  {
+   "text": "삼만",
+   "start": 0.03,
+   "end": 0.392
+  },
+  {
+   "text": "이천",
+   "start": 0.453,
+   "end": 0.654
+  },
+  {
+   "text": "원이에요!",
+   "start": 0.714,
+   "end": 1.348
+  }
+ ],
+ "source": {
+  "key": "1221afd7d7e8fadbf4f158dd8800cedc",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3384,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "친절한 우체국 직원이 저울을 확인하고 밝고 상냥하게 요금을 알려 준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 454
+ }
+}

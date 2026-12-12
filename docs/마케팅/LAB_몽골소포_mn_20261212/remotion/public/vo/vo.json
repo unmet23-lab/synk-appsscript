@@ -1,0 +1,111 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 1284,
+  "lufs": -16
+ },
+ "made": "2026-12-12T11:53:30.403Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "엄마한테 선물 보내야지!",
+   "dur": 1.52,
+   "syllablesPerSec": 6.58,
+   "src": "m1.wav",
+   "key": "5654c775a44cbd6cdc0943fcc1ce8054",
+   "words": 3
+  },
+  {
+   "id": "m2",
+   "text": "몽골로 보내려고요.",
+   "dur": 1.378,
+   "syllablesPerSec": 5.81,
+   "src": "m2.wav",
+   "key": "a0da7b4d6147e7cf3085d3c0496f25ec",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "얼마예요?",
+   "dur": 0.814,
+   "syllablesPerSec": 4.91,
+   "src": "m3.wav",
+   "key": "5a6dace405bb6caa396ec2a54d9e047d",
+   "words": 1
+  },
+  {
+   "id": "c3",
+   "text": "삼만 이천 원이에요!",
+   "dur": 1.348,
+   "syllablesPerSec": 5.93,
+   "src": "c3.wav",
+   "key": "1221afd7d7e8fadbf4f158dd8800cedc",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "며칠 걸려요?",
+   "dur": 1.133,
+   "syllablesPerSec": 4.41,
+   "src": "m4.wav",
+   "key": "a01bfece7c44d4e48b17b9b29de8212b",
+   "words": 2
+  },
+  {
+   "id": "c4",
+   "text": "일주일쯤 걸려요!",
+   "dur": 1.122,
+   "syllablesPerSec": 6.24,
+   "src": "c4.wav",
+   "key": "72fa62fcf59431e7e177d99f99ab7bf9",
+   "words": 2
+  },
+  {
+   "id": "m5",
+   "text": "깨지기 쉬워요!",
+   "dur": 1.004,
+   "syllablesPerSec": 5.98,
+   "src": "m5.wav",
+   "key": "b7e1a303c9477a7bbdad62f711d9ecca",
+   "words": 2
+  },
+  {
+   "id": "c5",
+   "text": "네, 꼼꼼히 포장해 드릴게요!",
+   "dur": 1.761,
+   "syllablesPerSec": 6.25,
+   "src": "c5.wav",
+   "key": "4f38873c66364cec65ab61caac29f8ff",
+   "words": 4
+  },
+  {
+   "id": "c6",
+   "text": "안전하게 잘 보낼게요~",
+   "dur": 1.472,
+   "syllablesPerSec": 6.11,
+   "src": "c6.wav",
+   "key": "f461e8b7ebc4ac18f4fa3ff6e30c4ea0",
+   "words": 3
+  },
+  {
+   "id": "m8",
+   "text": "엄마, 따뜻하게 지내세요.",
+   "dur": 2.121,
+   "syllablesPerSec": 4.71,
+   "src": "m8.wav",
+   "key": "8b239c909c55d8750660f1e056e60d84",
+   "words": 3
+  }
+ ]
+}

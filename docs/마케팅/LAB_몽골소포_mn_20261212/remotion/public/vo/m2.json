@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "몽골로 보내려고요.",
+ "dur": 1.378,
+ "words": [
+  {
+   "text": "몽골로",
+   "start": 0.02,
+   "end": 0.484
+  },
+  {
+   "text": "보내려고요.",
+   "start": 0.565,
+   "end": 1.378
+  }
+ ],
+ "source": {
+  "key": "a0da7b4d6147e7cf3085d3c0496f25ec",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2284,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "한국 우체국 창구에서 소포 상자를 올려 두고 직원을 향해 또렷하고 공손하게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 459
+ }
+}

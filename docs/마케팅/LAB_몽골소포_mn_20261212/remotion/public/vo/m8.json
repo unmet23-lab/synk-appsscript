@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m8",
+ "text": "엄마, 따뜻하게 지내세요.",
+ "dur": 2.121,
+ "words": [
+  {
+   "text": "엄마,",
+   "start": 0.02,
+   "end": 0.3
+  },
+  {
+   "text": "따뜻하게",
+   "start": 0.561,
+   "end": 1.142
+  },
+  {
+   "text": "지내세요.",
+   "start": 1.203,
+   "end": 2.121
+  }
+ ],
+ "source": {
+  "key": "8b239c909c55d8750660f1e056e60d84",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.75,
+   "tempo": 0.95,
+   "seed": 8284,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 467
+ }
+}

@@ -1,0 +1,129 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "몽골로 보내려고요",
+      "한글": "몽골로 보내려고요.",
+      "읽기": "монголло бонэрёгоё.",
+      "뜻": "Монгол руу илгээх гэсэн юм.",
+      "초": 3.1,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "얼마예요",
+      "한글": "얼마예요?",
+      "읽기": "өлмаеё?",
+      "뜻": "Хэдэн вон болох вэ?",
+      "초": 3.4,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m3"
+      ]
+    },
+    {
+      "말": "며칠 걸려요",
+      "한글": "며칠 걸려요?",
+      "읽기": "мёчил гөллёё?",
+      "뜻": "Хэд хонох вэ?",
+      "초": 3.4,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "m4"
+      ]
+    },
+    {
+      "말": "깨지기 쉬워요",
+      "한글": "깨지기 쉬워요!",
+      "읽기": "ккэжиги шүйвоё!",
+      "뜻": "Амархан хагарах зүйл шүү!",
+      "초": 3.8,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "gently pull and loosen the cream cotton string tied around the kraft-brown felt parcel box"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "gently stretching slightly taller and leaning slightly forward with bright glossy black bead eyes"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "the small red felt needle on the blank scale dial tilts slightly once and settles"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "gently touches the side of the small felt globe with one felt hand, nodding reassuringly"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "stays calmly seated on the counter keeping its exact solid teardrop silhouette"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "gently squashing slightly down and bouncing happily upright twice in place with blissful closed curved arc eyes"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "the cream wool-felt airplane glides smoothly and gently forward slightly to the right across the soft blue felt sky"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "tilting her head gently with a deeply moved, tender smile"
+  }
+}

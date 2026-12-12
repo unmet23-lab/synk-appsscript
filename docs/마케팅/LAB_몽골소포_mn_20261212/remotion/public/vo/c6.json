@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "c6",
+ "text": "안전하게 잘 보낼게요~",
+ "dur": 1.472,
+ "words": [
+  {
+   "text": "안전하게",
+   "start": 0.02,
+   "end": 0.426
+  },
+  {
+   "text": "잘",
+   "start": 0.487,
+   "end": 0.649
+  },
+  {
+   "text": "보낼게요~",
+   "start": 0.71,
+   "end": 1.472
+  }
+ ],
+ "source": {
+  "key": "f461e8b7ebc4ac18f4fa3ff6e30c4ea0",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 6284,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "우체국 직원이 포장을 마친 소포를 받아 들며 따뜻하게 인사한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 501
+ }
+}

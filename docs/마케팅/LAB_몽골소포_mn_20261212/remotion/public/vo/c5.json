@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "c5",
+ "text": "네, 꼼꼼히 포장해 드릴게요!",
+ "dur": 1.761,
+ "words": [
+  {
+   "text": "네,",
+   "start": 0.02,
+   "end": 0.12
+  },
+  {
+   "text": "꼼꼼히",
+   "start": 0.281,
+   "end": 0.762
+  },
+  {
+   "text": "포장해",
+   "start": 0.823,
+   "end": 1.144
+  },
+  {
+   "text": "드릴게요!",
+   "start": 1.204,
+   "end": 1.761
+  }
+ ],
+ "source": {
+  "key": "4f38873c66364cec65ab61caac29f8ff",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 0.85,
+   "tempo": 0.95,
+   "seed": 5484,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "우체국 직원이 상자 안에 완충재를 꼼꼼히 채워 포장하며 따뜻하게 안심시킨다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 483
+ }
+}

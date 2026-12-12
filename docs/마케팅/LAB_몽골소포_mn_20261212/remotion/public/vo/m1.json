@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "엄마한테 선물 보내야지!",
+ "dur": 1.52,
+ "words": [
+  {
+   "text": "엄마한테",
+   "start": 0.02,
+   "end": 0.441
+  },
+  {
+   "text": "선물",
+   "start": 0.502,
+   "end": 0.722
+  },
+  {
+   "text": "보내야지!",
+   "start": 0.803,
+   "end": 1.52
+  }
+ ],
+ "source": {
+  "key": "5654c775a44cbd6cdc0943fcc1ce8054",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1284,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "겨울을 맞아 고향 엄마께 보낼 선물을 준비하며 설레고 기쁜 목소리로 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 506
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "며칠 걸려요?",
+ "dur": 1.133,
+ "words": [
+  {
+   "text": "며칠",
+   "start": 0.2,
+   "end": 0.522
+  },
+  {
+   "text": "걸려요?",
+   "start": 0.622,
+   "end": 1.133
+  }
+ ],
+ "source": {
+  "key": "a01bfece7c44d4e48b17b9b29de8212b",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 4284,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "소포가 고향까지 며칠이나 걸려 도착하는지 기대하며 또렷하게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 479
+ }
+}
