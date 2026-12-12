@@ -5,6 +5,8 @@ const {randomUUID,createHmac,createHash}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
 const {hashPrompt}=require('./office-task-claude-hook.cjs');
 const exec=require('node:util').promisify(require('node:child_process').execFile);
+const {existsSync}=require('node:fs');
+const {acquireAuthLock,acquireActiveSession,readClaudeCredentials}=require('./claude-auth-lock.cjs');
 // 회원이 고른 실행 권한(12-04). 「실행 전 확인」이거나 고르지 않았으면 기본값으로 묻는다
 const PERMISSION_FLAG=Object.freeze({readonly:'plan',auto_scoped:'acceptEdits'});
 const fail = code=>Object.assign(new Error(code),{code});
@@ -14,7 +16,13 @@ async function runClaude(spec,hooks,tools) {
   if(!await hooks.checkpoint()) throw fail('CANCELLED');
   const sessionId=spec.sessionId || randomUUID();
   const dir=await fs.mkdtemp(path.join(base,'claude-'+(tools.mark||'')));
-  let terminal=null,closed=false;
+  let terminal=null,closed=false,sessionLock=null;
+  // 이 실행이 쓰는 Claude 계정 폴더. 시험(node --test)은 명시한 폴더가 없으면 실제 사용자 홈의 ~/.claude를 건드리지 않는다.
+  // 기본 폴더(~/.claude)는 폴더가 있으면 잠근다. macOS Keychain처럼 .credentials.json 없이 폴더만 있어도 배타 세션 보호가 빠지지 않게 한다.
+  const defaultAuthDir=!process.env.NODE_TEST_CONTEXT?path.join(os.homedir(),'.claude'):null;
+  const authDir=tools.authLock===false?null
+    :tools.authLockDir||tools.env?.CLAUDE_CONFIG_DIR||(defaultAuthDir&&existsSync(defaultAuthDir)?defaultAuthDir:null);
+  const lockOptions=tools.authLockOptions||{};
   try {
     const dest=path.join(dir,'settings.json');
     const profileDir=path.join(dir,'console-profiles');
@@ -28,7 +36,31 @@ async function runClaude(spec,hooks,tools) {
       nativeHooks[name]=[{hooks:[command]}];
     }
     await fs.writeFile(dest,JSON.stringify({env:{ANTHROPIC_CONFIG_DIR:profileDir},hooks:nativeHooks}),{flag:'wx',mode:0o600});
-    const subscriber=await tools.auth(file,hooks.signal,dest);
+    // 12-12 설계: accessToken이 5분 안에 끝나면 실행 전에 공용 갱신 락 안에서 한 번만 갱신해 둔다(다른 읽기 · 워커와 refreshToken을 동시에 보내지 않게).
+    // 락을 못 잡으면(다른 갱신 · 활성 세션) 잠그지 않은 채 갱신으로 넘어가지 않고 멈춘다.
+    let preSubscriber;
+    if(authDir){
+      const creds=readClaudeCredentials(authDir);
+      if(creds.hasFile&&(!creds.accessToken||!Number.isFinite(creds.expiresAt)||creds.expiresAt<=Date.now()+5*60_000)){
+        const lock=await acquireAuthLock(authDir,{purpose:'office-pre-refresh',waitForSessions:false,signal:hooks.signal,...lockOptions});
+        if(!lock.ok){
+          if(lock.reason==='aborted')throw fail('CANCELLED');
+          throw fail('PROVIDER');
+        }
+        try{
+          if(tools.preRefresh)await tools.preRefresh(file,hooks.signal,dest);
+          else preSubscriber=await tools.auth(file,hooks.signal,dest);
+        }finally{await lock.release();}
+      }
+      // 원본 계정 폴더를 쓰는 구간(로그인 확인 · init 확인부터 창이 닫힐 때까지)은 배타 활성 세션으로 올려,
+      // 그동안 솔리오 읽기 · 카나리 · 다른 워커가 같은 폴더의 refreshToken을 건드리지 않게 한다(12-12 설계 공통 B).
+      sessionLock=await acquireActiveSession(authDir,{purpose:'office-task',exclusive:true,signal:hooks.signal,...lockOptions});
+      if(!sessionLock.ok){
+        const reason=sessionLock.reason;sessionLock=null;
+        throw fail(reason==='aborted'||hooks.signal?.aborted?'CANCELLED':'PROVIDER');
+      }
+    }
+    const subscriber=preSubscriber!==undefined?preSubscriber:await tools.auth(file,hooks.signal,dest);
     if(!subscriber)throw fail('LOGIN');
     const providerTag=createHmac('sha256',spec.providerSalt || spec.id).update(String(subscriber)).digest('hex');
     if(spec.sessionId){
@@ -129,7 +161,8 @@ async function runClaude(spec,hooks,tools) {
       await delay(250,undefined,{signal:hooks.signal}).catch(()=>{throw fail('CANCELLED');});
     }
   } finally {
-    if(terminal) {terminal.stop();await terminal.closed;}
+    try{if(terminal) {terminal.stop();await terminal.closed;}}
+    finally{if(sessionLock)await sessionLock.release();}
     // This randomly created, immediate child of base only contains our private hook settings and receipts.
     if(path.dirname(path.resolve(dir))===path.resolve(base)) await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});
   }

@@ -183,7 +183,8 @@ test('manage room: the middle of an account line follows its state, and the brig
   assert.equal(line('lo').more[0][0], 'say');
   assert.equal(line('lo').more[0][2], 'fix');
   assert.equal(line('ok').more[0][2], '');
-  assert.equal(line('er').mid, '읽지 못했습니다');
+  // 12-12 설계 A3: 못 읽은 줄도 마지막으로 읽은 값(0% 사용 → 100% 남음)을 함께 보인다
+  assert.equal(line('er').mid, '읽지 못함 · 마지막 100% 남음');
   assert.equal(line('aw').mid, '지금 이 PC에 로그인되어 있지 않습니다');
   assert.equal(line('un').mid, '아직 읽지 않았습니다');
   assert.equal(line('ou').mid, '다 썼습니다 · 09:55에 읽음');
@@ -1329,4 +1330,34 @@ test('settings room (Fable 설계 행렬 불변식 · v4 A2 · A3 · CA1 · CA2 
   assert.deepEqual(accOf(chkRow).find(a => a[1] === 'update-all'), ['지금 업데이트', 'update-all', 'off']);
   // v4 CA5: INSTALL_OPEN_FAILED Windows 문구도 새 단추 이름 「앱 끄고 설치」를 쓴다
   assert.match(updateWords({ state: 'error', code: 'INSTALL_OPEN_FAILED' }, 'win32'), /「앱 끄고 설치」를 다시 눌러 주세요\./);
+});
+
+// 12-12 설계 A3 네온 확정 문구표: 형식 변경 · 다른 작업 중 · 일반 오류를 마지막 확인 값이 있을 때와 없을 때로 나눠 보인다.
+test('manage room: an unread account line says why, with its last good value when there is one', () => {
+  const live = { readAt: NOW - 5 * 60e3, weekly: { usedPercent: 58, resetsAt: NOW + D } };
+  const rows = [
+    weekly('pf', 'claude', 0, NOW + D, { state: 'error', errorKind: 'parse-format', live }),
+    weekly('pn', 'claude', 0, NOW + D, { state: 'error', errorKind: 'parse-format', live: null }),
+    weekly('bz', 'claude', 0, NOW + D, { state: 'error', errorKind: 'busy', live }),
+    weekly('bn', 'claude', 0, NOW + D, { state: 'error', errorKind: 'busy', live: null }),
+    weekly('er', 'claude', 0, NOW + D, { state: 'error', errorKind: 'transient', live }),
+    weekly('en', 'claude', 0, NOW + D, { state: 'error', errorKind: 'timeout', live: null }),
+  ];
+  const m = manageRoom(snap(rows), st(), NOW);
+  const line = id => m.rows.find(r => r.key === 'a:' + id);
+  const say = id => line(id).more.find(x => x[0] === 'say')[1];
+  assert.equal(line('pf').mid, '형식 변경 · 마지막 42% 남음');
+  assert.equal(line('pn').mid, '형식 변경 · 앱 업데이트 필요');
+  assert.equal(line('bz').mid, '작업 중 · 마지막 42% 남음');
+  assert.equal(line('bn').mid, '다른 작업 중');
+  assert.equal(line('er').mid, '읽지 못함 · 마지막 42% 남음');
+  assert.equal(line('en').mid, '읽지 못했습니다');
+  assert.equal(say('pf'), 'Claude pf 계정은 로그인은 유지되어 있지만 Claude Code 사용량 형식을 읽지 못했습니다. 마지막 확인 값(42% 남음)을 보입니다.');
+  assert.equal(say('pn'), 'Claude pn 계정은 로그인은 유지되어 있지만 Claude Code 사용량 형식을 읽지 못했습니다.');
+  assert.equal(say('bz'), 'Claude bz 계정은 다른 작업이 이 계정을 사용 중이라 잠시 뒤 다시 읽습니다. 마지막 확인 값(42% 남음)을 보입니다.');
+  assert.equal(say('bn'), 'Claude bn 계정은 다른 작업이 이 계정을 사용 중이라 잠시 뒤 다시 읽습니다.');
+  assert.equal(say('er'), 'Claude er 계정은 방금 사용량을 새로 읽지 못했습니다. 마지막 확인 값(42% 남음)을 보입니다.');
+  assert.equal(say('en'), 'Claude en 계정은 방금 사용량을 새로 읽지 못했습니다. 이 계정만 다시 읽어 볼 수 있습니다.');
+  // 못 읽은 줄은 그대로 손볼 줄(fix)이다.
+  for (const id of ['pf', 'pn', 'bz', 'bn', 'er', 'en']) assert.equal(line(id).fix, true, id);
 });

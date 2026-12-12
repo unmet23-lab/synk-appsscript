@@ -136,7 +136,18 @@ export function accountState(row, now, checkAt = null) {
   const auto = row?.source === 'auto', readAt = row?.live?.readAt || 0;
   if (auto && row.state === 'elsewhere') return { ...accountState({ ...row, state: 'ok' }, now, null), away: true, readAt };
   if (auto && row.state === 'needs-login') return { state: 'login' };
-  if (auto && (row.state === 'error' || (readAt && checkAt && checkAt - readAt > OLD_READ_MS))) return { state: 'error', readAt };
+  // 못 읽었어도 마지막으로 읽은 정상 게이지는 버리지 않는다(12-12 설계 A3). g는 비워 두어 바로 쓸 계정 · 추천 분류에는 넣지 않는다.
+  if (auto && (row.state === 'error' || (readAt && checkAt && checkAt - readAt > OLD_READ_MS))) {
+    // 마지막으로 실제 읽은 시각 기준으로 계산한다. resetsAt이 지났다고 확인한 적 없는 추정 100%를 「마지막 확인 값」으로 보이지 않는다.
+    const prevG = row?.kind === 'weekly' ? limitGauge(row, readAt || now) : null;
+    const errorKind = row.state === 'error' ? (row.errorKind || 'transient') : 'stale';
+    return {
+      state: 'error',
+      readAt,
+      errorKind,
+      ...(prevG ? { lastGauge: prevG, lastLeft: prevG.left } : {}),
+    };
+  }
   if (row?.kind === 'credit') {
     const b = balance(row);
     return b ? { state: isLow(row) ? 'low' : 'ok', credits: b.value } : { state: auto ? 'unknown' : 'manual' };

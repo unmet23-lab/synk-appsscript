@@ -1496,3 +1496,40 @@ test('클로드 로그인 갱신은 수동 확인, 10일 초과, 연속 실패, 
     assert.equal(횟수, 1);
   } finally { 환경.지우기(); }
 });
+
+test('CLI 파서 카나리: 정상이면 조용하고, 형식 변경은 맨 앞에 싣고, 마른실행과 지금 시각을 그대로 넘기며, 깨져도 아침 점검은 끝까지 간다(12-12 설계 A3)', async () => {
+  const 환경 = 임시장환경('2026-12-12T00:00:00.000Z');
+  try {
+    const sent = [], 받음 = [];
+    const 공통 = { ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true };
+    // 정상: 알림 없음, 마른실행 · 지금 전파
+    const 정상 = await 아침점검.실행({ ...공통, cliCanaryCheck: async a => { 받음.push(a); return { status: 'ok', usedPercent: 10, cliVersion: '2.1.346' }; } });
+    assert.ok(['ok', 'dryrun'].includes(정상.status), 정상.status);
+    assert.ok(!정상.attentionIds.some(id => id.startsWith('cli-parser-canary')), 정상.attentionIds.join());
+    assert.equal(받음.length, 1);
+    assert.equal(받음[0].dryRun, true);
+    assert.equal(new Date(받음[0].지금).getTime(), 환경.now.getTime());
+    // 형식 변경: 최우선으로 맨 앞에 싣는다.
+    const 깨짐 = await 아침점검.실행({ ...공통,
+      expiryCheck: () => [{ 글: 'acct1 무료 크레딧 D-7(2026-12-19)', 짧은글: 'acct1 D-7(12-19)', 별칭: 'acct1', 만료일: '2026-12-19', 표시: 'D-7' }],
+      cliCanaryCheck: async () => ({ status: 'format-broken', reason: 'usage-parser', cliVersion: '2.1.400', snippet: 'Current week (all models): ten percent' }) });
+    assert.ok(깨짐.attentionIds.includes('cli-parser-canary'), 깨짐.attentionIds.join());
+    // 최우선 묶음(만료 D-7 다음)에 실려 8건 자르기에 묻히지 않는다.
+    assert.deepEqual(깨짐.attentionIds.slice(0, 2), ['expiry-watch', 'cli-parser-canary'], 깨짐.attentionIds.join());
+    assert.match(깨짐.text, /Claude CLI \/usage 출력 형식 변경 감지/);
+    assert.match(깨짐.text, /2\.1\.400/);
+    // 연속 3일 건너뜀은 제목과 본문 일수가 같다.
+    const 건너뜀 = await 아침점검.실행({ ...공통, cliCanaryCheck: async () => ({ status: 'skipped', reason: 'all-busy', consecutiveSkipped: 3, alertSkipped: true }) });
+    assert.ok(건너뜀.attentionIds.includes('cli-parser-canary-skipped'));
+    assert.match(건너뜀.text, /연속 3일 건너뜀/);
+    // 끄기 옵션 · 예외는 조용히 넘어간다.
+    const 끔 = await 아침점검.실행({ ...공통, skipCliCanaryCheck: true, cliCanaryCheck: async () => ({ status: 'format-broken', reason: 'usage-parser' }) });
+    assert.ok(!끔.attentionIds.includes('cli-parser-canary'));
+    const 예외 = await 아침점검.실행({ ...공통, cliCanaryCheck: async () => { throw new Error('깨짐'); } });
+    assert.ok(['ok', 'dryrun'].includes(예외.status), 예외.status);
+    assert.ok(!예외.attentionIds.some(id => id.startsWith('cli-parser-canary')));
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});

@@ -458,7 +458,11 @@ function stateMid(row, a, now) {
   const withRead = t => [t, read].filter(Boolean).join(' · ');
   if (a.away) return '지금 이 PC에 로그인되어 있지 않습니다';
   if (a.state === 'login') return '다시 로그인해야 합니다';
-  if (a.state === 'error') return '읽지 못했습니다';
+  if (a.state === 'error') {
+    if (a.errorKind === 'parse-format') return a.lastLeft != null ? '형식 변경 · 마지막 ' + a.lastLeft + '% 남음' : '형식 변경 · 앱 업데이트 필요';
+    if (a.errorKind === 'busy') return a.lastLeft != null ? '작업 중 · 마지막 ' + a.lastLeft + '% 남음' : '다른 작업 중';
+    return a.lastLeft != null ? '읽지 못함 · 마지막 ' + a.lastLeft + '% 남음' : '읽지 못했습니다';
+  }
   if (a.state === 'unknown') return '아직 읽지 않았습니다';
   if (a.projected) return withRead('다시 찼을 것입니다');
   if (a.state === 'out') return withRead('다 썼습니다');
@@ -471,7 +475,11 @@ function stateSay(row, a, now) {
   if (row.source !== 'auto') return isUsedUp(row, now) ? neun(who) + ' 다 썼다고 표시했습니다.' : '직접 넣은 구독입니다. 한도는 읽지 않고, 넣은 요금과 결제일만 셉니다.';
   if (a.away) return neun(who) + ' 지금 이 PC에 로그인되어 있지 않습니다. 마지막으로 읽은 값을 보입니다.';
   if (a.state === 'login') return neun(who) + ' 로그인이 풀렸습니다. 다시 로그인하면 이어서 읽습니다.';
-  if (a.state === 'error') return neun(who) + ' 읽지 못했습니다. 이 계정만 다시 읽어 볼 수 있습니다.';
+  if (a.state === 'error') {
+    if (a.errorKind === 'parse-format') return neun(who) + ' 로그인은 유지되어 있지만 Claude Code 사용량 형식을 읽지 못했습니다.' + (a.lastLeft != null ? ' 마지막 확인 값(' + a.lastLeft + '% 남음)을 보입니다.' : '');
+    if (a.errorKind === 'busy') return neun(who) + ' 다른 작업이 이 계정을 사용 중이라 잠시 뒤 다시 읽습니다.' + (a.lastLeft != null ? ' 마지막 확인 값(' + a.lastLeft + '% 남음)을 보입니다.' : '');
+    return neun(who) + ' 방금 사용량을 새로 읽지 못했습니다.' + (a.lastLeft != null ? ' 마지막 확인 값(' + a.lastLeft + '% 남음)을 보입니다.' : ' 이 계정만 다시 읽어 볼 수 있습니다.');
+  }
   if (a.state === 'unknown') return neun(who) + ' 아직 읽지 않았습니다.';
   if (a.projected) return neun(who) + ' 초기화 시각이 지나 다시 찼을 것입니다. 다시 읽으면 확인됩니다.';
   if (a.state === 'out') return neun(who) + ' 다 썼습니다.' + (a.unblock ? ' ' + dayTime(a.unblock, now) + '에 다시 열립니다.' : '');

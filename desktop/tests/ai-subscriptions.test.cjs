@@ -83,8 +83,9 @@ test('reads reset segments in Claude usage rows and limit messages',()=>{
   }
   assert.deepEqual(parseClaudeUsage('Current session: 5% used-resets 2pm (UTC-5)',now).session,
     {usedPercent:5,resetsAt:new Date(2026,11,12,14).getTime()});
+  // 1차 정밀 파서는 꼬리가 낯선 줄을 받지 않는다. 그 뒤 2차 안전망(12-12 설계 A3)이 전체 주간 사용률만 건지고, 모르는 꼬리에서 시각은 짓지 않는다.
   assert.deepEqual(parseClaudeUsage("You've reached your weekly limit bogus\nCurrent week (all models): 10% used bogus",now),
-    {session:null,weekly:null,models:[]});
+    {session:null,weekly:{usedPercent:10,resetsAt:null},models:[]});
 });
 
 test('sorts Codex windows by length, not by primary or secondary order',()=>{
@@ -134,7 +135,7 @@ test('npm shims run through cmd with fixed quoted arguments and executables run 
 });
 
 /* ---------- 가짜 공식 프로그램 ---------- */
-function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=null,withNpm=true}={}){
+function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=null,withNpm=true,authLockOptions=null}={}){
   const root=makeTmp('synk-subs-');
   const home=path.join(root,'home'),bin=path.join(home,'.local','bin'),npm=path.join(root,'npm'),agyBin=path.join(root,'local','agy','bin');
   fs.mkdirSync(bin,{recursive:true});fs.mkdirSync(npm,{recursive:true});fs.mkdirSync(agyBin,{recursive:true});
@@ -154,6 +155,9 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
     const reply=(out,code=0,delay=0)=>(delay?fn=>setTimeout(fn,delay):setImmediate)(()=>{if(out)child.stdout.emit('data',out);child.emit('close',code);});
     child.kill=()=>setImmediate(()=>child.emit('close',null));child.unref=()=>{};
     child.stdin={write(text){stdinWrites.push(text);if(child.onInput)child.onInput(text);return true;},end(text){if(text!=null)stdinWrites.push(text);child.stdinEnded=true;}};
+    // onSpawn: 시험이 부른 순간의 환경을 보거나(격리 폴더 내용 등) 답을 바꿔 넣는다. {out,code}를 돌려주면 그 답으로 끝낸다.
+    const hooked=state.onSpawn?.({command,argv,options,joined});
+    if(hooked){reply(hooked.out,hooked.code??0);return child;}
     if(command==='powershell.exe'&&argv.includes('-EncodedCommand')){
       // 런처: 창의 PID를 한 줄 찍고, WaitForExit면 창이 닫힐 때까지(시험이 닫을 때까지) 살아 있다.
       const script=Buffer.from(argv[argv.indexOf('-EncodedCommand')+1],'base64').toString('utf16le');
@@ -221,7 +225,7 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
   // 「로그인 필요」 뒤 인터넷이 닿는지 보는 고정 주소는 여기서 답한다(시험은 실제 망에 나가지 않는다). 나머지는 넘겨받은 가짜로.
   const reach=new Set(['https://api.anthropic.com/','https://auth.openai.com/','https://higgsfield.ai/','https://oauth2.googleapis.com/']);
   const fakeFetch=async(url,options)=>{if(reach.has(url)){state.reachCalls.push(url);if(!state.online)throw new TypeError('fetch failed');return {ok:true,status:200};}return fetch?fetch(url,options):{ok:false,status:404,json:async()=>({})};};
-  const service=createAiSubscriptions({root:path.join(root,'data'),platform:'win32',env:{PATH:npm,APPDATA:path.join(root,'appdata'),LOCALAPPDATA:path.join(root,'local'),ComSpec:'cmd.exe',CLAUDECODE:'1',CLAUDE_CONFIG_DIR:'X'},home,spawn,fetch:fakeFetch,retryDelay:0,...(secrets?{secrets}:{}),now:()=>state.clock??NOW,openExternal:async url=>opened.push(url),onChange:s=>changes.push(s)});
+  const service=createAiSubscriptions({root:path.join(root,'data'),platform:'win32',env:{PATH:npm,APPDATA:path.join(root,'appdata'),LOCALAPPDATA:path.join(root,'local'),ComSpec:'cmd.exe',CLAUDECODE:'1',CLAUDE_CONFIG_DIR:'X'},home,spawn,fetch:fakeFetch,retryDelay:0,...(secrets?{secrets}:{}),now:()=>state.clock??NOW,openExternal:async url=>opened.push(url),onChange:s=>changes.push(s),...(authLockOptions?{authLockOptions}:{})});
   return {root,service,calls,stdinWrites,changes,opened,state,get loginChild(){return loginChild;}};
 }
 
@@ -1423,7 +1427,14 @@ test('a Claude login that is really gone is told apart from a usage screen that 
   f.state.claudeUsageOverride='You are currently using your subscription to power your Claude Code usage\n\nCould not load usage data.\n';
   f.state.claudeAuthOverride=JSON.stringify({loggedIn:true,email:f.state.claudeEmail,subscriptionType:'max'});
   row=(await f.service.check()).rows.find(r=>r.service==='claude');
-  assert.equal(row.state,'error');assert.match(row.stateMessage,/사용량 화면을 읽지 못했습니다/);
+  // 「Could not load usage data.」는 조회가 실패했다는 명시적 안내라 형식 변경이 아니라 일시 실패(transient)다(아스트라 GA6).
+  assert.equal(row.state,'error');assert.equal(row.errorKind,'transient');assert.match(row.stateMessage,/사용량 화면을 읽지 못했습니다/);
+  // 12-12 설계 A3: 정상 종료 · 사용량 줄 머리 · 로그인 유지 · 요금제가 모두 맞는데 숫자가 없으면 형식 변경(parse-format)으로 나눈다.
+  f.state.claudeUsageOverride='You are currently using your subscription to power your Claude Code usage\n\nCurrent week (all models): ten percent\n';
+  row=(await f.service.check()).rows.find(r=>r.service==='claude');
+  assert.equal(row.state,'error');assert.equal(row.errorKind,'parse-format');
+  assert.equal(row.stateMessage,'로그인은 유지되어 있으나 Claude Code 사용량 형식을 읽지 못했습니다. 앱 업데이트 후 다시 확인해 주세요.');
+  f.state.claudeUsageOverride='You are currently using your subscription to power your Claude Code usage\n\nCould not load usage data.\n';
   // auth status를 못 읽었어도 그 첫 줄이면 구독이 있는 것이다. 다른 글이 구독·요금제를 말하면 예전처럼 구독 없음으로 본다.
   f.state.claudeAuthOverride='garbled';
   row=(await f.service.check()).rows.find(r=>r.service==='claude');
@@ -2257,4 +2268,388 @@ test('a re-login of an expired row approved as another connected account is refu
     }
     await settleChecks(g.service);
   }
+});
+
+/* ---------- 12-12 설계 A1 · A3: 격리 읽기 · 공용 락 · 오류 갈래 ---------- */
+const {acquireActiveSession}=require('../src/claude-auth-lock.cjs');
+const {DatabaseSync}=require('node:sqlite');
+const HOUR=3600e3;
+const BUSY_SAY='다른 작업이 이 계정을 사용 중이라 잠시 뒤 다시 확인합니다.';
+const PARSE_SAY='로그인은 유지되어 있으나 Claude Code 사용량 형식을 읽지 못했습니다. 앱 업데이트 후 다시 확인해 주세요.';
+const EXPIRED_SAY='OAuth token has expired. Please obtain a new token or refresh your existing token.\n';
+const isEph=options=>String(options.env?.CLAUDE_CONFIG_DIR||'').includes('.ephemeral-read');
+function writeCreds(dir,{accessToken='AT-1',expiresAt=NOW+2*HOUR,refreshTokenExpiresAt=NOW+20*24*HOUR,accountUuid='uuid-1'}={}){
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'.credentials.json'),JSON.stringify({claudeAiOauth:{accessToken,refreshToken:'RT-original',expiresAt,refreshTokenExpiresAt,accountUuid,scopes:['user:inference','user:profile']}}));
+}
+// 기본 로그인(~/.claude)을 가진 Claude 줄 하나. 계정 메일은 ~/.claude.json의 oauthAccount와 같다.
+async function claudeHome(opts={}){
+  const f=fakeSystem(opts);
+  await f.service.useExisting('claude');
+  // 연결 직후 도는 확인을 끝낸 뒤부터 센다(그 확인은 로그인 파일을 쓰기 전의 기본 로그인을 읽는다).
+  await f.service.check();
+  const base=f.calls.length;
+  const home=path.join(f.root,'home'),dir=path.join(home,'.claude');
+  fs.writeFileSync(path.join(home,'.claude.json'),JSON.stringify({oauthAccount:{emailAddress:f.state.claudeEmail,accountUuid:'uuid-1'}}));
+  const claudeRow=async()=>(await f.service.check()).rows.find(r=>r.service==='claude');
+  const usageCalls=()=>f.calls.slice(base).filter(c=>c.argv.includes('/usage'));
+  const locksHeld=()=>{
+    const db=new DatabaseSync(path.join(dir,'.synk-auth-locks','claude-auth-state.sqlite'),{readOnly:true});
+    try{return db.prepare('SELECT COUNT(*) AS n FROM auth_locks').get().n;}finally{db.close();}
+  };
+  return {f,home,dir,claudeRow,usageCalls,locksHeld,ephRoot:path.join(f.root,'data','.ephemeral-read')};
+}
+
+test('A1: a live access token is read in a throwaway folder without the refresh token, the original stays byte for byte, and old leftovers are swept',async()=>{
+  const {f,dir,claudeRow,ephRoot}=await claudeHome();
+  writeCreds(dir);
+  const credsFile=path.join(dir,'.credentials.json'),original=fs.readFileSync(credsFile);
+  // 10분 넘게 남은 고아 격리 폴더는 지우고, 막 만든 것은 둔다.
+  const old=path.join(ephRoot,'claude-read-old'),young=path.join(ephRoot,'claude-read-young');
+  fs.mkdirSync(old,{recursive:true});fs.mkdirSync(young);
+  fs.utimesSync(old,new Date(NOW-11*60e3),new Date(NOW-11*60e3));fs.utimesSync(young,new Date(NOW-60e3),new Date(NOW-60e3));
+  const seen=[];
+  f.state.onSpawn=({options,joined})=>{
+    if(!joined.includes('/usage')&&!joined.includes('auth status'))return;
+    const d=options.env.CLAUDE_CONFIG_DIR;
+    seen.push({dir:d,usage:joined.includes('/usage'),creds:d?JSON.parse(fs.readFileSync(path.join(d,'.credentials.json'),'utf8')).claudeAiOauth:null});
+  };
+  const row=await claudeRow();
+  assert.equal(row.state,'ok');assert.equal(row.errorKind,null);assert.equal(row.live.weekly.usedPercent,31);
+  // 격리 폴더의 auth status는 loginExpiresAt이 비어, 원본의 refreshTokenExpiresAt으로 로그인 기한을 채운다.
+  assert.equal(row.loginUntil,NOW+20*24*HOUR);
+  assert.ok(seen.some(s=>s.usage)&&seen.some(s=>!s.usage));
+  for(const s of seen){
+    assert.ok(s.dir&&path.resolve(s.dir).startsWith(path.resolve(ephRoot)),'every call runs in the throwaway folder');
+    assert.equal(s.creds.refreshToken,'');assert.equal(s.creds.accessToken,'AT-1');
+    assert.equal(fs.existsSync(s.dir),false,'the throwaway folder is removed after the read');
+  }
+  assert.ok(fs.readFileSync(credsFile).equals(original));
+  assert.equal(fs.existsSync(old),false);assert.equal(fs.existsSync(young),true);
+  // 원본 자료끼리 계정이 어긋나면 기한을 채우지 않고 알던 기한을 지킨다.
+  writeCreds(dir,{accountUuid:'uuid-other',refreshTokenExpiresAt:NOW+27*24*HOUR});
+  const again=await claudeRow();
+  assert.equal(again.state,'ok');assert.equal(again.loginUntil,NOW+20*24*HOUR);
+});
+
+test('A1: an isolated read that finds the token revoked falls back to one refresh in the original folder under the shared lock',async()=>{
+  const {f,dir,claudeRow,usageCalls,locksHeld}=await claudeHome();
+  writeCreds(dir);
+  const held=[];
+  f.state.onSpawn=({options,joined})=>{
+    if(!joined.includes('/usage'))return;
+    if(isEph(options))return {out:EXPIRED_SAY,code:1};
+    held.push(locksHeld());
+  };
+  const row=await claudeRow();
+  assert.equal(row.state,'ok');assert.equal(row.live.weekly.usedPercent,31);
+  // 같은 지문이면 락을 쥔 채 원본 폴더로 꼭 한 번 갱신 읽기를 한다.
+  assert.deepEqual(held,[1]);
+  assert.equal(usageCalls().filter(c=>!isEph(c.options)).length,1);
+  assert.equal(usageCalls().find(c=>!isEph(c.options)).options.env.CLAUDE_CONFIG_DIR,undefined);
+  assert.equal(locksHeld(),0);
+});
+
+test('A1: when another program already renewed the token while the lock was awaited, the read retries in a fresh throwaway folder instead of refreshing again',async()=>{
+  const {f,dir,claudeRow,usageCalls}=await claudeHome();
+  writeCreds(dir);
+  const ephCreds=[];let first=true;
+  f.state.onSpawn=({options,joined})=>{
+    if(!joined.includes('/usage'))return;
+    if(!isEph(options))throw new Error('the original folder must not be used');
+    ephCreds.push(JSON.parse(fs.readFileSync(path.join(options.env.CLAUDE_CONFIG_DIR,'.credentials.json'),'utf8')).claudeAiOauth);
+    if(first){first=false;writeCreds(dir,{accessToken:'AT-2',expiresAt:NOW+8*HOUR});return {out:EXPIRED_SAY,code:1};}
+  };
+  const row=await claudeRow();
+  assert.equal(row.state,'ok');assert.equal(row.live.weekly.usedPercent,31);
+  assert.deepEqual(ephCreds.map(c=>[c.accessToken,c.refreshToken]),[['AT-1',''],['AT-2','']]);
+  assert.equal(usageCalls().filter(c=>!isEph(c.options)).length,0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'.credentials.json'),'utf8')).claudeAiOauth.refreshToken,'RT-original');
+});
+
+test('A2: a token about to expire is refreshed only under the lock, and a live session on the account makes the read step aside as busy',async()=>{
+  const {f,dir,claudeRow,usageCalls}=await claudeHome();
+  writeCreds(dir,{expiresAt:NOW+60e3});
+  let row=await claudeRow();
+  assert.equal(row.state,'ok');assert.equal(usageCalls().at(-1).options.env.CLAUDE_CONFIG_DIR,undefined);
+  const session=await acquireActiveSession(dir,{purpose:'test-session'});
+  assert.equal(session.ok,true);
+  const before=usageCalls().length;
+  try{
+    row=await claudeRow();
+    assert.equal(row.state,'error');assert.equal(row.errorKind,'busy');assert.equal(row.stateMessage,BUSY_SAY);
+    // 원본은 부르지 않고, 마지막 정상값은 그대로 남는다.
+    assert.equal(usageCalls().length,before);assert.equal(row.live.weekly.usedPercent,31);
+  }finally{await session.release();}
+  row=await claudeRow();
+  assert.equal(row.state,'ok');assert.equal(row.errorKind,null);
+  void f;
+});
+
+test('A2: without a credentials file (macOS Keychain) the read yields to a live session and reads the original only under the lock',async()=>{
+  const {dir,claudeRow,usageCalls,f,locksHeld}=await claudeHome();
+  fs.mkdirSync(dir,{recursive:true});
+  // 락 DB를 먼저 만든다(첫 읽기).
+  await claudeRow();
+  const session=await acquireActiveSession(dir,{purpose:'test-session'});
+  const before=usageCalls().length;
+  try{
+    const row=await claudeRow();
+    assert.deepEqual([row.state,row.errorKind,row.stateMessage],['error','busy',BUSY_SAY]);
+    assert.equal(usageCalls().length,before);
+  }finally{await session.release();}
+  const held=[];
+  f.state.onSpawn=({joined})=>{if(joined.includes('/usage'))held.push(locksHeld());};
+  const row=await claudeRow();
+  assert.equal(row.state,'ok');assert.deepEqual(held,[1]);
+  assert.equal(usageCalls().at(-1).options.env.CLAUDE_CONFIG_DIR,undefined);
+});
+
+test('A3: only a normal subscription answer that cannot be parsed is a format change; offline, 5xx, 429 and empty output are transient, and every read overwrites the kind',async()=>{
+  const f=fakeSystem();
+  await f.service.useExisting('claude');
+  const read=async()=>(await f.service.check()).rows.find(r=>r.service==='claude');
+  const answer=(out,code)=>{f.state.onSpawn=({joined})=>joined.includes('/usage')?{out,code}:undefined;};
+  answer('API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}\n',1);
+  let row=await read();
+  assert.deepEqual([row.state,row.errorKind,row.stateMessage],['error','transient','Claude Code의 사용량 화면을 읽지 못했습니다.']);
+  answer('API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}\n',1);
+  assert.equal((await read()).errorKind,'transient');
+  answer('',0);
+  assert.equal((await read()).errorKind,'transient');
+  // 정상 종료 · 구독 응답 표지 · 로그인 · 요금제가 모두 맞는데 숫자가 없을 때만 형식 변경이다.
+  answer('You are currently using your subscription to power your Claude Code usage\n\nCurrent week (all models) — 일주일 · 알 수 없는 꼴\n',0);
+  row=await read();
+  assert.deepEqual([row.state,row.errorKind,row.stateMessage],['error','parse-format',PARSE_SAY]);
+  // 저장했다가 다시 읽어도 갈래가 남는다.
+  const reread=createAiSubscriptions({root:path.join(f.root,'data'),platform:'win32',env:{},home:path.join(f.root,'home'),spawn:()=>{throw new Error('no spawn');},now:()=>NOW});
+  assert.equal((await reread.save({settings:{usdKrw:1380}})).rows.find(r=>r.service==='claude').errorKind,'parse-format');
+  // 같은 꼴이어도 비정상 종료면 형식 변경이 아니다.
+  answer('You are currently using your subscription to power your Claude Code usage\n\nCurrent week (all models) — 알 수 없는 꼴\n',1);
+  assert.equal((await read()).errorKind,'transient');
+  // 형식 변경 다음 회차가 인터넷 끊김(갈래 없는 오류)이면 일시 오류로 덮어쓴다.
+  answer('You are currently using your subscription to power your Claude Code usage\n\nCurrent week (all models) — 알 수 없는 꼴\n',0);
+  assert.equal((await read()).errorKind,'parse-format');
+  f.state.online=false;
+  row=await read();
+  assert.equal(row.errorKind,'transient');assert.match(row.stateMessage,/인터넷에 연결되지 않아/);
+  f.state.online=true;f.state.onSpawn=null;
+  row=await read();
+  assert.equal(row.state,'ok');assert.equal(row.errorKind,null);
+});
+
+test('A3: the adapter itself reports a timeout as timeout and a missing plan as transient',async()=>{
+  const adapter=require('../src/subscription-adapters/claude.cjs');
+  const helpers=require('../src/subscription-common.cjs');
+  const root=makeTmp('synk-claude-kind-');
+  const make=reply=>adapter.create({runtime:{runTool:async(_file,args)=>reply(args),tools:{claude:{path:'claude'}}},
+    accounts:{accountsDir:path.join(root,'accounts'),home:path.join(root,'home'),homeEnv:()=>({}),rows:()=>[],claudeRunCwd:()=>undefined},system:{},now:()=>NOW,helpers});
+  const timeout=await make(()=>({code:-2,out:'',err:''})).read({service:'claude',folder:null});
+  assert.deepEqual([timeout.state,timeout.errorKind,timeout.message],['error','timeout','Claude Code가 제때 답하지 않았습니다. 잠시 뒤 다시 확인해 주세요.']);
+  const noPlan=await make(args=>args.includes('auth')?{code:0,out:JSON.stringify({loggedIn:true,email:'a@example.com',subscriptionType:null}),err:''}:{code:0,out:'Total cost: $0\n',err:''}).read({service:'claude',folder:null});
+  assert.deepEqual([noPlan.errorKind,noPlan.message],['transient','이 계정은 Claude Pro·Max 구독 한도가 없습니다.']);
+  assert.equal(adapter.PARSE_FORMAT_MESSAGE,PARSE_SAY);assert.equal(adapter.BUSY_MESSAGE,BUSY_SAY);
+});
+
+test('A2: moving a Claude row to a new login folder waits for work on the old folder and leaves everything as it was when the lock never frees',async()=>{
+  const f=fakeSystem({claudeLoggedIn:false,authLockOptions:{timeoutMs:300}});
+  const login=async(email,replace,during)=>{
+    const started=await f.service.startLogin('claude',{email,replace});assert.equal(started.ok,true);
+    const folder=f.calls.filter(c=>c.argv.includes('login')).at(-1).options.env.CLAUDE_CONFIG_DIR;
+    await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+    f.service.submitCode(started.id,'abcDEF123456#state');
+    if(during)await during();
+    for(let i=0;i<300&&!['done','error'].includes(f.changes.at(-1)?.login?.stage);i++)await new Promise(r=>setTimeout(r,10));
+    return {folder,last:f.changes.at(-1).login};
+  };
+  const one=await login('member@example.com');assert.equal(one.last.stage,'done');
+  const rowId=(await f.service.snapshot()).rows.find(r=>r.service==='claude').id;
+  // 옛 폴더를 쓰는 작업이 끝나지 않으면 교체하지 않는다. 줄과 옛 폴더는 그대로, 새 폴더는 치운다.
+  const session=await acquireActiveSession(one.folder,{purpose:'test-session'});
+  const two=await login('member@example.com',rowId);
+  assert.equal(two.last.stage,'error');
+  assert.equal(two.last.message,'다른 작업이 이 계정을 사용 중이라 로그인 교체를 마치지 못했습니다. 작업이 끝난 뒤 다시 시도해 주세요.');
+  assert.ok(fs.existsSync(one.folder));assert.equal(fs.existsSync(two.folder),false);
+  // 작업이 기다리는 사이 끝나면 교체를 마친다(waitForSessions).
+  const three=await login('member@example.com',rowId,async()=>{await new Promise(r=>setTimeout(r,50));await session.release();});
+  assert.equal(three.last.stage,'done');
+  assert.ok(fs.existsSync(three.folder));
+  for(let i=0;i<50&&fs.existsSync(one.folder);i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(fs.existsSync(one.folder),false);
+});
+
+/* ---------- 트랙 A r2: 아스트라 GA6 · GA7 · GA8 · GA10 · 카본 A2 · A6 ---------- */
+const USAGE_OK='You are currently using your subscription to power your Claude Code usage\n\nCurrent session: 12% used · resets 1pm (Asia/Seoul)\nCurrent week (all models): 10% used · resets Dec 17, 11am (Asia/Seoul)\n';
+// 어댑터를 바로 만든다. reply(args,env)가 runTool의 답을 정한다.
+function claudeAdapter(reply,{adapter=require('../src/subscription-adapters/claude.cjs')}={}){
+  const root=makeTmp('synk-claude-r2-'),accountsDir=path.join(root,'accounts');
+  const homeEnv=(_svc,folder)=>folder?{CLAUDE_CONFIG_DIR:path.join(accountsDir,folder)}:{};
+  const made=adapter.create({runtime:{runTool:async(_file,args,{extraEnv}={})=>reply(args,extraEnv||{}),tools:{claude:{path:'claude'}}},
+    accounts:{accountsDir,home:path.join(root,'home'),homeEnv,rows:()=>[],claudeRunCwd:()=>undefined},system:{},now:()=>NOW,helpers:require('../src/subscription-common.cjs')});
+  return {...made,root,accountsDir};
+}
+const authOk=(extra={})=>({code:0,out:JSON.stringify({loggedIn:true,email:'a@example.com',subscriptionType:'max',...extra}),err:''});
+
+test('GA7: a /usage read that timed out after printing part of the numbers is a timeout, not a fresh value',async()=>{
+  const a=claudeAdapter(args=>args.includes('/usage')?{code:-2,out:USAGE_OK,err:''}:authOk());
+  const r=await a.read({service:'claude',folder:null});
+  assert.deepEqual([r.state,r.errorKind,r.message],['error','timeout','Claude Code가 제때 답하지 않았습니다. 잠시 뒤 다시 확인해 주세요.']);
+  assert.equal(r.live,undefined);
+  assert.match(r.detail,/using your subscription/);
+});
+
+test('GA6: an explicit "could not load usage" answer stays transient even when a usage header is printed',async()=>{
+  const a=claudeAdapter(args=>args.includes('/usage')?{code:0,out:'You are currently using your subscription\n\nCurrent week (all models)\nCould not load usage data.\n',err:''}:authOk());
+  const r=await a.read({service:'claude',folder:null});
+  assert.deepEqual([r.state,r.errorKind,r.message],['error','transient','Claude Code의 사용량 화면을 읽지 못했습니다.']);
+  const b=claudeAdapter(args=>args.includes('/usage')?{code:0,out:'You are currently using your subscription\n\nCurrent week (all models): ten percent\n',err:''}:authOk());
+  assert.equal((await b.read({service:'claude',folder:null})).errorKind,'parse-format');
+});
+
+test('GA8: a per-model weekly header whose model name wraps onto the next line is never taken as the all-models week',()=>{
+  const now=new Date(NOW);
+  const boxed='│ Current session: 12% used · resets 1pm (Asia/Seoul) │\n│ Current week │\n│ (Fable): 7% used │\n';
+  const u=parseClaudeUsage(boxed,now);
+  assert.equal(u.session.usedPercent,12);
+  assert.equal(u.weekly,null);
+  // all models가 다음 줄에 오면 전체 주간으로 받는다.
+  const all=parseClaudeUsage('│ Current session: 12% used │\n│ Current week │\n│ (all models): 9% used │\n',now);
+  assert.equal(all.weekly.usedPercent,9);
+});
+
+test('A6: verify falls back to the original folder under the lock when the throwaway check says signed out',async()=>{
+  const seen=[];
+  const a=claudeAdapter((args,env)=>{
+    const eph=String(env.CLAUDE_CONFIG_DIR||'').includes('.ephemeral-read');
+    seen.push(eph?'eph':'orig');
+    return eph?{code:0,out:JSON.stringify({loggedIn:false}),err:''}:authOk({loginExpiresAt:new Date(NOW+9*24*HOUR).toISOString()});
+  });
+  const folder='claude-abcdefgh';
+  writeCreds(path.join(a.accountsDir,folder));
+  const v=await a.verify(folder);
+  assert.deepEqual(seen,['eph','orig']);
+  // 원본으로 다시 봤으니 원본 응답의 기한을 쓴다(격리 기한 채우기 아님).
+  assert.deepEqual([v.ok,v.email,v.plan,v.loginUntil],[true,'a@example.com','max',NOW+9*24*HOUR]);
+});
+
+test('GA10: when another program renewed the token during the lock wait, the lock is released exactly once and the retry runs outside it',async()=>{
+  const lockModule=require('../src/claude-auth-lock.cjs');
+  const adapterPath=require.resolve('../src/subscription-adapters/claude.cjs');
+  const realAcquire=lockModule.acquireAuthLock;
+  const releases=[];let holding=0;const heldDuringRetry=[];
+  lockModule.acquireAuthLock=async(...args)=>{
+    const lock=await realAcquire(...args);
+    if(!lock.ok)return lock;
+    holding++;const i=releases.push(0)-1;
+    return {...lock,release:async()=>{releases[i]++;if(releases[i]===1)holding--;return lock.release();}};
+  };
+  delete require.cache[adapterPath];
+  try{
+    const adapter=require(adapterPath);
+    const folder='claude-dclretry';
+    let usage=0,dir=null;
+    const a=claudeAdapter((args,env)=>{
+      if(!args.includes('/usage'))return authOk();
+      usage++;
+      if(usage===1){writeCreds(dir,{accessToken:'AT-2',expiresAt:NOW+8*HOUR});return {code:1,out:EXPIRED_SAY,err:''};}
+      heldDuringRetry.push(holding);
+      assert.ok(String(env.CLAUDE_CONFIG_DIR||'').includes('.ephemeral-read'),'the retry reads in a throwaway folder');
+      return {code:0,out:USAGE_OK,err:''};
+    },{adapter});
+    dir=path.join(a.accountsDir,folder);
+    writeCreds(dir);
+    const r=await a.read({service:'claude',folder});
+    assert.equal(r.state,'ok');assert.equal(r.live.weekly.usedPercent,10);
+    assert.deepEqual(releases,[1]);
+    assert.deepEqual(heldDuringRetry,[0]);
+  }finally{
+    lockModule.acquireAuthLock=realAcquire;
+    delete require.cache[adapterPath];
+  }
+});
+
+// ── 트랙 A r3: 아스트라 GA1 · GA2 · GA3 · GA7 · GA8 ──
+test('GA1 r3: a timed-out read whose partial output says the token expired is a timeout and never falls back to the original folder',async()=>{
+  const seen=[];
+  const a=claudeAdapter((args,env)=>{
+    if(!args.includes('/usage'))return authOk();
+    seen.push(String(env.CLAUDE_CONFIG_DIR||'').includes('.ephemeral-read')?'eph':'orig');
+    return {code:-2,out:'OAuth token has expired.\n',err:''};
+  });
+  const folder='claude-timeoutx';
+  writeCreds(path.join(a.accountsDir,folder));
+  const r=await a.read({service:'claude',folder});
+  assert.deepEqual([r.state,r.errorKind,r.message],['error','timeout','Claude Code가 제때 답하지 않았습니다. 잠시 뒤 다시 확인해 주세요.']);
+  assert.deepEqual(seen,['eph']);
+  // 원본 폴더 읽기도 같다(로그인 필요가 아니다).
+  const b=claudeAdapter(args=>args.includes('/usage')?{code:-2,out:'OAuth token has expired.\n',err:''}:authOk());
+  const o=await b.read({service:'claude',folder:null});
+  assert.deepEqual([o.state,o.errorKind],['error','timeout']);
+});
+
+test('GA2 r3: verify does not accept a timed-out or failed auth status that still printed loggedIn true',async()=>{
+  const seen=[];
+  const a=claudeAdapter((args,env)=>{
+    const eph=String(env.CLAUDE_CONFIG_DIR||'').includes('.ephemeral-read');
+    seen.push(eph?'eph':'orig');
+    return eph?{code:-2,out:JSON.stringify({loggedIn:true,email:'a@example.com',subscriptionType:'max'}),err:''}:authOk({loginExpiresAt:new Date(NOW+9*24*HOUR).toISOString()});
+  });
+  const folder='claude-verifyto';
+  writeCreds(path.join(a.accountsDir,folder));
+  const v=await a.verify(folder);
+  // 격리 확인이 시간 초과면 원본 폴더로 다시 본다.
+  assert.deepEqual(seen,['eph','orig']);
+  assert.deepEqual([v.ok,v.loginUntil],[true,NOW+9*24*HOUR]);
+  // 원본도 비정상 종료면 성공으로 인정하지 않는다.
+  const b=claudeAdapter(()=>({code:1,out:JSON.stringify({loggedIn:true,email:'a@example.com',subscriptionType:'max'}),err:''}));
+  const folder2='claude-verifyfl';
+  writeCreds(path.join(b.accountsDir,folder2));
+  assert.deepEqual(await b.verify(folder2),{ok:false});
+  const c=claudeAdapter(()=>({code:-2,out:JSON.stringify({loggedIn:true}),err:''}));
+  assert.deepEqual(await c.verify(null),{ok:false});
+});
+
+test('GA3 r3: a partial session number next to an explicit load failure is transient, not a fresh value',async()=>{
+  const a=claudeAdapter(args=>args.includes('/usage')?{code:0,out:'Current session: 12% used\nCurrent week (all models)\nCould not load usage data.\n',err:''}:authOk());
+  const r=await a.read({service:'claude',folder:null});
+  assert.deepEqual([r.state,r.errorKind,r.message],['error','transient','Claude Code의 사용량 화면을 읽지 못했습니다.']);
+  assert.equal(r.live,undefined);
+});
+
+test('GA7 · GA8 r3: the fallback parser takes only an exact all-models week and stops at a load failure or another usage item',()=>{
+  const now=new Date(NOW);
+  const small=parseClaudeUsage('│ Current week │\n│ (small models): 7% used │\n',now);
+  assert.equal(small.weekly,null);
+  const sameLine=parseClaudeUsage('│ Current week (small models) │\n│ 7% used │\n',now);
+  assert.equal(sameLine.weekly,null);
+  const failed=parseClaudeUsage('│ Current week (all models) │\n│ Could not load usage data. │\n│ Extra usage: 80% used │\n',now);
+  assert.equal(failed.weekly,null);
+  const extra=parseClaudeUsage('│ Current week (all models) │\n│ Extra usage: 80% used │\n',now);
+  assert.equal(extra.weekly,null);
+  // 초기화 줄은 블록에 남는다.
+  const ok=parseClaudeUsage('│ Current week (all  Models) │\n│ 40% used │\n│ Resets 9:30pm │\n',now);
+  assert.equal(ok.weekly.usedPercent,40);
+});
+
+/* ---------- 트랙 A v2-r3: 아스트라 v2-r2 GA2 ---------- */
+test('GA2: a byok pre-check auth status that timed out with loggedIn:false is a timeout, never needs-login',async()=>{
+  const usage=[];
+  const a=claudeAdapter(args=>{
+    if(args.includes('/usage')){usage.push(args);return {code:0,out:USAGE_OK,err:''};}
+    return {code:-2,out:'{"loggedIn":false}',err:''};
+  });
+  const r=await a.read({service:'claude',folder:null,byokRead:true});
+  assert.deepEqual([r.state,r.errorKind,r.message],['error','timeout','Claude Code가 제때 답하지 않았습니다. 잠시 뒤 다시 확인해 주세요.']);
+  assert.equal(usage.length,0,'사전 확인이 끝나지 않았으면 /usage를 부르지 않는다');
+  // 실제 CLI는 로그인이 없으면 loggedIn:false와 함께 종료 코드 1을 낸다(12-13 실측). 이 답은 제때 온 분명한 답이라 로그인 필요다.
+  const out=claudeAdapter(args=>args.includes('/usage')?{code:0,out:USAGE_OK,err:''}:{code:1,out:'{"loggedIn":false,"authMethod":"none"}',err:''});
+  assert.equal((await out.read({service:'claude',folder:null,byokRead:true})).state,'needs-login');
+  // 읽지 못한 답(빈 출력 · 비정상 종료)은 일시 실패다.
+  const garbled=claudeAdapter(args=>args.includes('/usage')?{code:0,out:USAGE_OK,err:''}:{code:-1,out:'',err:'spawn ENOENT'});
+  const g=await garbled.read({service:'claude',folder:null,byokRead:true});
+  assert.deepEqual([g.state,g.errorKind],['error','transient']);
+  // 숫자를 못 읽은 /usage 뒤의 auth status가 시간 초과로 loggedIn:false를 섞어 내도 로그인 필요로 단정하지 않는다.
+  const late=claudeAdapter(args=>args.includes('/usage')?{code:0,out:'Total cost: $0\n',err:''}:{code:-2,out:'{"loggedIn":false}',err:''});
+  const l=await late.read({service:'claude',folder:null});
+  assert.deepEqual([l.state,l.errorKind],['error','timeout']);
 });

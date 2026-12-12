@@ -78,6 +78,8 @@ import { 생성물명세읽기, 생성물해시, 생성물해시다시, 생성�
 import { 가리기 as 오픈AI가리기 } from './lib/오픈AI키.mjs';
 
 const require = createRequire(import.meta.url);
+// 같은 Claude 계정 폴더를 쓰는 모든 주체의 refreshToken 동시 갱신을 막는 공용 락 · 격리 폴더(12-12 설계 공통 B).
+const 인증락 = require('../desktop/src/claude-auth-lock.cjs');
 const { 클로드구독계정조회, 클로드무료API검수 } = require('./lib/클로드구독계정.js');
 export { CLAUDE한도생략문장, ARGON한도생략문장 };
 /** 그 검수자의 몫을 한도 생략으로 칠 막힘 증거인가 — 잣대는 검수증명.mjs에 있고, 다른 회사의 생략 문장으로는 통과하지 않는다. */
@@ -1823,22 +1825,53 @@ async function CLAUDE인증확인(임시, timeoutMs, configDir = null) {
   }
   return 상태;
 }
-async function CLAUDE단건부르기({ 모델, 추론, prompt, schema, timeoutMs, configDir = null, 계정이름 = null, 관리정책검사 = CLAUDE관리정책검사 }) {
-  let 임시 = null, invocationStarted = false;
+export async function CLAUDE단건부르기({ 모델, 추론, prompt, schema, timeoutMs, configDir = null, 계정이름 = null, 관리정책검사 = CLAUDE관리정책검사, 인증옵션 = null }) {
+  let 임시 = null, invocationStarted = false, 격리 = null, 세션 = null;
   const selectedModel = `${모델}-${추론}`;
   try {
     임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-claude-review-'));
     // 1) CLAUDE_BIN 여부와 무관하게 항상 OS 관리 정책(파일 · Windows 레지스트리 Settings · macOS MDM)을 먼저 검증해 전송 전 닫힌 기본값으로 차단한다.
     관리정책검사();
+    // 1-1) 12-12 설계: 계정 폴더가 있으면, 로그인 파일의 accessToken이 이번 검수 시간 + 1분 넘게 남았을 때 refreshToken을 비운 격리 폴더로 돌리고(병렬 그대로),
+    //      로그인 파일이 없거나(macOS Keychain) 끝나 가거나 격리할 수 없으면 원본 폴더를 배타 활성 세션으로 올린 동안만 쓴다.
+    //      못 올리면 이 계정은 비켜 서고(계정점유) 다음 계정으로 넘어간다. CLAUDE_BIN을 바꿔도 실제 계정 폴더 보호는 그대로다.
+    //      시험(node --test)은 폴더를 넘기지 않으면 이 PC의 ~/.claude를 건드리지 않는다.
+    let 실행폴더 = configDir;
+    const 실제대상폴더 = configDir || (!process.env.NODE_TEST_CONTEXT ? path.join(os.homedir(), '.claude') : null);
+    if (실제대상폴더 && fs.existsSync(실제대상폴더) && fs.statSync(실제대상폴더).isDirectory()) {
+      const 격리여유ms = Math.max(5 * 60_000, (Number(timeoutMs) || 0) + 60_000);
+      const 로그인 = 인증락.readClaudeCredentials(실제대상폴더);
+      if (로그인.hasFile && 로그인.accessToken && Number.isFinite(로그인.expiresAt) && 로그인.expiresAt > Date.now() + 격리여유ms) {
+        const 만든것 = 인증락.createEphemeralClaudeDir(실제대상폴더, { minRemainingMs: 격리여유ms });
+        if (만든것.ok) { 격리 = 만든것; 실행폴더 = 만든것.dir; }
+      }
+      if (!격리) {
+        const 받음 = await 인증락.acquireActiveSession(실제대상폴더, { purpose: 'review', exclusive: true, ...(인증옵션 || {}) });
+        if (!받음.ok) throw Object.assign(new Error(`Claude 계정 폴더 점유 중 — 이 계정 폴더를 다른 작업이 쓰고 있어 비켜 섰다(${받음.reason}) — 어느 자료도 보내지 않았다`), { 계정점유: true });
+        세션 = 받음;
+      }
+    }
     // 2) 자료를 보내기 전에 실제 호출과 같은 설정 원천(--safe-mode --setting-sources '')으로 claude.ai firstParty 구독 로그인을 검증한다.
-    await CLAUDE인증확인(임시, timeoutMs, configDir);
+    //    격리 폴더 확인이 조기 철회 · 토큰 만료 같은 로그인 오류로 끝나면 격리 폴더를 지우고, 원본 폴더를 배타 활성 세션으로 올린 뒤 한 번만 다시 확인한다.
+    try {
+      await CLAUDE인증확인(임시, timeoutMs, 실행폴더);
+    } catch (e) {
+      const 로그인오류 = (e instanceof Error && 막힘증거('Claude', e.message)?.종류 === '로그인') || /login|loggedIn=false|expired|401|authentication_error/i.test(e?.message || '');
+      if (격리 == null || !로그인오류) throw e;
+      격리.cleanup(); 격리 = null;
+      const 받음 = await 인증락.acquireActiveSession(실제대상폴더, { purpose: 'review', exclusive: true, ...(인증옵션 || {}) });
+      if (!받음.ok) throw Object.assign(new Error(`Claude 계정 폴더 점유 중 — 이 계정 폴더를 다른 작업이 쓰고 있어 비켜 섰다(${받음.reason}) — 어느 자료도 보내지 않았다`), { 계정점유: true });
+      세션 = 받음;
+      실행폴더 = configDir;
+      await CLAUDE인증확인(임시, timeoutMs, 실행폴더);
+    }
     // --safe-mode + --setting-sources '' + --strict-mcp-config + --tools '' 조합으로 내장 도구·MCP 커넥터·사용자/프로젝트/로컬 설정·훅·CLAUDE.md를 차단한다.
     const r = await claude실행([
       '-p', '--model', 모델, '--effort', 추론,
       '--safe-mode', '--setting-sources', '', '--strict-mcp-config',
       '--tools', '', '--disable-slash-commands', '--no-session-persistence',
       '--output-format', 'json', '--json-schema', JSON.stringify(schema),
-    ], prompt, timeoutMs, 임시, configDir);
+    ], prompt, timeoutMs, 임시, 실행폴더);
     invocationStarted = r.invocationStarted;
     if (r.시간초과) throw new Error(`claude -p 시간 초과(${Math.round(timeoutMs / 60_000)}분)`);
     let envelope = null;
@@ -1892,6 +1925,8 @@ async function CLAUDE단건부르기({ 모델, 추론, prompt, schema, timeoutMs
     }
     throw e;
   } finally {
+    격리?.cleanup();
+    if (세션) { try { await 세션.release(); } catch { /* 하트비트가 끊기면 다음 획득이 정리한다 */ } }
     if (임시) {
       try { fs.rmSync(임시, { recursive: true, force: true, maxRetries: 3 }); }
       catch (error) { console.error(`Claude 검수 임시 폴더 정리 실패 (${error.code || 'UNKNOWN'})`); }
@@ -1934,6 +1969,8 @@ export async function CLAUDE부르기({ prompt, schema, thinking = null, model =
     try {
       return 표시(await 실행({ 모델: cfg.모델, 추론: cfg.추론, prompt, schema, timeoutMs, configDir: 계정.configDir ?? null, 계정이름: 계정.이름, 관리정책검사 }), 계정);
     } catch (e) {
+      // 계정 폴더 점유(다른 작업이 쓰는 중)는 한도가 아니다 — 로그인 막힘과 같이 몫을 모르는 계정으로 두고(한도 생략 · 무료 API 전환 근거가 되지 않는다) 다음 계정으로 넘어간다.
+      if (e?.계정점유 === true) { 로그인계정.push(계정); 첫로그인 ??= e; 알리기(`Claude 계정 점유 중(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
       const 종류 = 막힘종류(e);
       if (종류 === '한도') { 한도계정.push(계정); 첫한도 ??= e; 끝한도 = e; if (여럿) 알리기(`Claude ${cfg.모델} 한도(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
       if (종류 === '로그인') { 로그인계정.push(계정); 첫로그인 ??= e; if (여럿) 알리기(`Claude 로그인 막힘(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
@@ -1953,6 +1990,7 @@ export async function CLAUDE부르기({ prompt, schema, thinking = null, model =
         const r2 = await 실행({ 모델: CLAUDE검수.대체모델, 추론: cfg.추론, prompt, schema, timeoutMs, configDir: 계정.configDir ?? null, 계정이름: 계정.이름, 관리정책검사 });
         return 표시({ ...r2, selectedModel: `${r2.selectedModel} (Opus 5.5 대체 검수 · 한도 근거: ${근거})` }, 계정);
       } catch (e) {
+        if (e?.계정점유 === true) { opus로그인실패.push(계정); 첫opus로그인 ??= e; 알리기(`Claude 계정 점유 중(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
         const 종류 = 막힘종류(e);
         if (종류 === '한도') { 끝한도 = e; opus한도계정.push(계정); if (여럿) 알리기(`Claude ${CLAUDE검수.대체모델} 한도(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }
         if (종류 === '로그인') { opus로그인실패.push(계정); 첫opus로그인 ??= e; if (여럿) 알리기(`Claude 로그인 막힘(${계정.이름}) — 다음 구독 계정으로 넘어간다`); continue; }

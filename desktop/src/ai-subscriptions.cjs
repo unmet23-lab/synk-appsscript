@@ -27,11 +27,12 @@ const {PRICES_URL,DEFAULT_PRICES,validatePrices,mergePrices,readCapped}=require(
 const {
   AGY_LOG, AGY_LOG_STALE, SERVICES, serviceSpec, API_KEY, KINDS, INSTALLERS, MAC_INSTALLERS, HELP_LINKS, AUTO_EVERY, PRE_RESET, BILL_HOUR, DAY_MS, TIP_KEY, PRICE_EVERY, PRICE_TIMEOUT, GOALS, FOLDER, EMAIL, clampNumber, cleanText, randomId, parseResetText, parseClaudeUsage, claudeNeedsLogin, codexWindows, codexResets, parseAgyUsage, loginUrl, candidatePaths, commandFor,
 }=require('./subscription-common.cjs');
+const ERROR_KINDS=['parse-format','busy','timeout','transient'];
 
 // secrets: {available(),encrypt(text)->Buffer,decrypt(Buffer)->text} — 데스크톱 본체가 safeStorage로 넘긴다. 없으면 키를 받지 않는다.
 // retryDelay: 「로그인 필요」로 읽힌 줄을 다시 읽기 전에 기다리는 시간(ms).
 // priceFetch: 요금표 갱신본을 받는 fetch(3차). 데스크톱 본체만 넘긴다 — 없으면 앱 기본 사본만 쓰고 밖으로 아무것도 묻지 않는다(시험이 인터넷에 닿지 않게).
-function createAiSubscriptions({root,platform=process.platform,env=process.env,home,spawn=nodeSpawn,fetch:fetchImpl=globalThis.fetch,priceFetch=null,secrets=null,openExternal=async()=>{},now=()=>Date.now(),onChange=()=>{},onTokens=()=>{},retryDelay=3000,creditPortal=readCreditPortal,getByokContext=()=>null}){
+function createAiSubscriptions({root,platform=process.platform,env=process.env,home,spawn=nodeSpawn,fetch:fetchImpl=globalThis.fetch,priceFetch=null,secrets=null,openExternal=async()=>{},now=()=>Date.now(),onChange=()=>{},onTokens=()=>{},retryDelay=3000,creditPortal=readCreditPortal,getByokContext=()=>null,authLockOptions=null}){
   if(!root)throw new TypeError('root is required');
   const accountsDir=path.join(root,'accounts'),pricesFile=path.join(root,'prices.json');
   // checkQuiet: 자동 읽기처럼 회원이 누르지 않은 확인. 화면에는 「확인 중」·진행 수를 보이지 않고, 알림에 quiet를 달아 숫자를 굴리지 않게 한다.
@@ -105,6 +106,8 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
       // 로그인 기한(Claude 11-16): 공식 프로그램이 알려 준 이 로그인의 끝 시각. 지나면 다시 로그인해야 한다. 화면은 7일 전부터 알린다.
       loginUntil:source==='auto'?clampNumber(row.loginUntil,0,9e15):null,
       state,awayReason:state==='elsewhere'&&row.awayReason==='none'?'none':null,stateMessage:cleanText(row.stateMessage,200),stateAt:clampNumber(row.stateAt,0,9e15),
+      // 못 읽은 갈래(12-12 설계 A3): 형식 변경 · 다른 작업 중 · 시간 초과 · 일시 오류. 오류 줄에만 두고 저장 뒤 다시 읽어도 지킨다.
+      errorKind:state==='error'&&ERROR_KINDS.includes(row.errorKind)?row.errorKind:null,
     };
   }
   // seq: 화면은 알림(send)과 응답(invoke)을 따로 받아 도착 순서가 바뀔 수 있다. 번호가 작은 옛 스냅숏은 버리게 한다.
@@ -134,7 +137,8 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
   const runtime=createSubscriptionRuntime({platform,env,spawn,now,home});
   const {refreshPath,detectTools,childEnv,openWindowsConsole,psEncoded}=runtime;
   const rows=()=>load().rows;
-  const system={platform,env,spawn,fetch:fetchImpl};
+  // authLockOptions: 공용 Claude 인증 락(claude-auth-lock.cjs)에 덧붙일 설정. 시험이 프로세스 조회 같은 것을 바꿔 넣을 때만 쓴다.
+  const system={platform,env,spawn,fetch:fetchImpl,...(authLockOptions?{authLockOptions}:{})};
   const accounts={accountsDir,home,homeEnv,rows,root,agyCwd,claudeRunCwd,secrets};
   // 모델별 토큰(11-15): 이 PC의 AI 도구 기록에서 모델별 토큰을 센다(ai-tokens.cjs). 계정판이 연결한 Claude 계정 폴더의 기록도 함께 본다.
   // 세기는 일꾼 스레드에서 돈다(첫 세기에 주 프로세스가 1초 넘게 서던 것 — ai-tokens.cjs 「일꾼 스레드」). 처음 부를 때 띄운다.
@@ -154,6 +158,8 @@ function createAiSubscriptions({root,platform=process.platform,env=process.env,h
     if(!result)return;
     // 읽은 결과가 들어오면 그 줄은 더는 「지금 로그인 안 됨」이 아니다(awayReason은 elsewhere 줄에만 둔다).
     row.state=result.state;row.awayReason=null;row.stateMessage=result.state==='ok'?'':cleanText(result.message,200);row.stateAt=now();
+    // 갈래는 읽을 때마다 덮어쓴다. 갈래 없이 온 오류(연결 끊김 등)는 일시 오류라 지난 「형식 변경」이 남지 않는다.
+    row.errorKind=result.state==='error'?(ERROR_KINDS.includes(result.errorKind)?result.errorKind:'transient'):null;
     if(result.email){
       const email=cleanText(result.email,254);
       // 같은 줄에 다른 계정이 로그인됐으면(이 PC의 기본 로그인을 바꾼 경우 등) 앞 계정을 보고 넣은 초기화권·API 크레딧은 비운다(10-28 설계 검토 P3-9).

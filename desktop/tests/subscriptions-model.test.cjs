@@ -562,3 +562,46 @@ test('Flow credits: typed count until the refill time, one projected refill to t
   // 요금표를 안 주면(옛 부름) Flow 일정은 넣은 값의 때만 — 한 달 양 없이.
   assert.deepEqual(plan([gem('s',{flowCredit:300,flowCreditUntil:soon.getTime(),flowCreditAt:NOW})],null).map(i=>[i.type,i.amount]),[['flow',null]]);
 });
+
+// 12-12 설계 A3: 못 읽은 줄은 errorKind와 마지막 정상 게이지(lastGauge · lastLeft)를 함께 돌려주고, g는 비워 분류에 넣지 않는다.
+test('an unread row keeps its error kind and last good gauge without joining the usable lists',async()=>{
+  const {accountState,serviceGroups,upcoming}=await model;
+  const live={readAt:NOW-H,weekly:{usedPercent:30,resetsAt:NOW+2*D}};
+  const parse=row({id:'pf',state:'error',errorKind:'parse-format',live});
+  const busy=row({id:'bz',state:'error',errorKind:'busy',live,email:'bz@example.com'});
+  const plain=row({id:'pl',state:'error',live,email:'pl@example.com'});
+  const empty=row({id:'em',state:'error',errorKind:'busy',live:null,email:'em@example.com'});
+  const fine=row({id:'ok',live,email:'ok@example.com'});
+  const a=accountState(parse,NOW);
+  assert.equal(a.state,'error');assert.equal(a.errorKind,'parse-format');assert.equal(a.g,undefined);assert.equal(a.left,undefined);
+  assert.equal(a.lastLeft,70);assert.equal(a.lastGauge.weekly.left,70);assert.equal(a.readAt,NOW-H);
+  assert.equal(accountState(busy,NOW).errorKind,'busy');
+  // 갈래 없이 저장된 옛 오류 줄은 일시 오류로 본다.
+  assert.equal(accountState(plain,NOW).errorKind,'transient');
+  // 읽은 값이 없으면 마지막 값 칸을 만들지 않는다.
+  const none=accountState(empty,NOW);
+  assert.equal(none.errorKind,'busy');assert.equal('lastLeft' in none,false);assert.equal('lastGauge' in none,false);
+  // 너무 오래된 정상 읽기는 stale 갈래로 마지막 값을 함께 둔다.
+  const stale=accountState(fine,NOW+3*D,NOW+3*D);
+  assert.equal(stale.state,'error');assert.equal(stale.errorKind,'stale');assert.equal(stale.g,undefined);
+  // 직접 넣은 줄과 크레딧 줄은 그대로다.
+  assert.equal(accountState(row({source:'manual',state:'error',kind:'plan'}),NOW).state,'manual');
+  // 분류: 못 읽은 줄은 error 묶음에만 들고 바로 쓸 · 추천 · 일정에는 빠진다.
+  const [g]=serviceGroups([parse,busy,plain,empty,fine],NOW);
+  assert.deepEqual(g.error.map(x=>x.row.id).sort(),['bz','em','pf','pl']);
+  assert.deepEqual(g.usable.map(x=>x.row.id),['ok']);
+  assert.deepEqual(g.ready.map(x=>x.row.id),['ok']);
+  assert.equal(g.best.row.id,'ok');
+  assert.deepEqual(upcoming([parse,busy,plain,fine],NOW).filter(i=>i.type==='reset').map(i=>i.row.id),['ok']);
+});
+
+// 카본 UI A4: resetsAt이 지난 뒤의 못 읽은 줄은 확인한 적 없는 추정 100%가 아니라, 마지막으로 실제 읽은 시각(readAt) 기준의 남은 %를 지킨다.
+test('an unread row whose reset already passed keeps the remaining percent it actually last read, not a guessed 100%',async()=>{
+  const {accountState}=await model;
+  const live={readAt:NOW-2*D,weekly:{usedPercent:80,resetsAt:NOW-D}};
+  const err=accountState(row({id:'er',state:'error',errorKind:'transient',live}),NOW);
+  assert.equal(err.state,'error');assert.equal(err.lastLeft,20);assert.equal(err.lastGauge.weekly.guess,undefined);
+  // 오래된 정상 읽기(stale)도 같다.
+  const stale=accountState(row({id:'st',live}),NOW,NOW);
+  assert.deepEqual([stale.state,stale.errorKind,stale.lastLeft],['error','stale',20]);
+});

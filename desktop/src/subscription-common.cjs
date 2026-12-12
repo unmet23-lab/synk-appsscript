@@ -71,7 +71,8 @@ const randomId=()=>Array.from({length:8},()=>'abcdefghijklmnopqrstuvwxyz01234567
 /* ---------- 공식 출력 해석 ---------- */
 function parseResetText(text,now=new Date()){
   // "Oct 22, 10:59am (Asia/Seoul)" — Claude Code는 PC의 지역 시간대로 보여 준다.
-  const m=/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(String(text||''));
+  // 「Dec 18 at 9am」처럼 날짜와 시각 사이에 at이 오는 꼴도 읽는다(12-12 설계 A3).
+  const m=/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(String(text||''));
   if(!m||!Object.hasOwn(MONTHS,m[1].toLowerCase())){
     // 날짜 없이 시각만(「resets 8:20pm」 — 오늘 풀리는 한도 한 줄)은 다가오는 그 시각이다(tools/크레딧실행.js 한도읽기와 같은 규칙, 10-29 검수 P2).
     const t=/(?:^|\s)(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(String(text||''));
@@ -114,7 +115,47 @@ function parseClaudeUsage(output,now=new Date()){
     if(m[1].toLowerCase()==='session')result.session=window;
     else if(!m[2]||m[2].trim().toLowerCase()==='all models')result.weekly=window;
   }
+  // 2차 안전망(12-12 설계 A3): 1차가 창 하나라도 못 잡았을 때만, 헤더 줄과 바로 뒤 두 줄까지 묶어 빠진 창만 채운다.
+  // 박스 테두리·불릿을 걷어 내고, 「12,5% used」의 5% 같은 숫자 조각은 받지 않는다.
+  if(!result.session||!result.weekly)fillClaudeFallback(output,now,result);
   return result;
+}
+// 괄호 안이 정확히 「all models」일 때만 전체 주간이다(「small models」 같은 부분 일치를 받지 않는다).
+const isAllModels=paren=>String(paren).trim().replace(/\s+/g,' ').toLowerCase()==='all models';
+const FALLBACK_LOAD_FAILED=/could not load|failed to load|unable to load|temporarily unavailable/i;
+const FALLBACK_OTHER_ITEM=/^(?:extra\s+usage|total\s+cost|spent|budget|plan|model)\b/i;
+const FALLBACK_OTHER_LABEL=/^[A-Za-z][A-Za-z0-9\s()-]{0,28}:\s*\S/;
+function fillClaudeFallback(output,now,result){
+  const lines=stripAnsi(output).split(/\r?\n/).map(line=>line.replace(/^[\s│┃┆║•·\-*]+|[\s│┃┆║]+$/g,''));
+  const header=/^Current\s+(session|week)(?:\s*\(([^)]+)\))?\b/i;
+  for(let i=0;i<lines.length;i++){
+    const m=header.exec(lines[i]);
+    if(!m)continue;
+    const kind=m[1].toLowerCase();
+    // 주간 헤더의 괄호는 all models만 전체 주간이다(모델별 Fable·Opus·Sonnet 줄은 읽지 않는다). session 괄호((5h) 등)는 받는다.
+    // 괄호가 줄 끝에 붙으면 \b 때문에 괄호 없이 맞춘 것으로 나오므로, 맞춘 자리 바로 뒤의 괄호도 같은 괄호로 본다.
+    const paren=m[2]!==undefined?m[2]:/^\s*\(([^)]+)\)/.exec(lines[i].slice(m[0].length))?.[1];
+    if(kind==='week'&&paren!==undefined&&!isAllModels(paren))continue;
+    const key=kind==='session'?'session':'weekly';
+    if(result[key])continue;
+    const parts=[lines[i]];
+    for(let j=i+1;j<lines.length&&j<=i+2;j++){
+      // 빈 줄 · 다음 헤더 · 명시적 조회 실패 · 다른 사용량 항목(Extra usage: 등) 줄에서 블록을 끊는다. 초기화 줄(Resets …)은 블록에 둔다.
+      if(!lines[j]||header.test(lines[j])||FALLBACK_LOAD_FAILED.test(lines[j]))break;
+      if(!/^resets?\b/i.test(lines[j])&&(FALLBACK_OTHER_ITEM.test(lines[j])||FALLBACK_OTHER_LABEL.test(lines[j])))break;
+      parts.push(lines[j]);
+    }
+    const block=parts.join('\n');
+    // 「│ Current week │」 다음 줄에 「(Fable): 7% used」처럼 괄호 모델명이 줄바꿈 뒤에 오는 꼴도 모델별 주간이다(줄바꿈 포함해 헤더 바로 뒤 괄호를 본다).
+    if(kind==='week'){
+      const blockParen=/^Current\s+week\s*\(([^)]+)\)/i.exec(block);
+      if(blockParen&&!isAllModels(blockParen[1]))continue;
+    }
+    const pm=/(?<![\d.,])(\d+(?:\.\d+)?)\s*%\s*used\b/i.exec(block);
+    if(!pm||!(Number(pm[1])>=0&&Number(pm[1])<=100))continue;
+    const rm=/(?:^|[\s·•|—–-])resets?\s+([^·•|—–\r\n]+?)(?=\s*(?:[·•|—–]|\s+-|-\s+)|$)/im.exec(block);
+    result[key]={usedPercent:Number(pm[1]),resetsAt:rm?parseResetText(rm[1].trim(),now):null};
+  }
 }
 function claudeNeedsLogin(text){return /not logged in|please run \/login|invalid api key|oauth token (has )?expired|authentication_error|please (log|sign) ?in/i.test(stripAnsi(text));}
 function parseJson(text){try{return JSON.parse(stripAnsi(text).trim());}catch{const m=/\{[\s\S]*\}/.exec(stripAnsi(text));if(!m)return null;try{return JSON.parse(m[0]);}catch{return null;}}}

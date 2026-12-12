@@ -18,6 +18,7 @@
  * - 12-07: 레이더 후속 처리(tools/레이더후속처리.js)를 돌려 새 PULSE 수주 브리프(영문 제안 초안 준비)와 새 AI 영상 엔진 공식 속보가
  *   있을 때만 한 줄씩 싣는다(0건이면 싣지 않는다). 마른실행이면 초안 · 큐 · 상태를 쓰지 않는다.
  * - 12-09: 같은 처리에서 나온 SHIFT 해외 B2B 리드(링크 없는 영문 콜드메일 초안, 발송 전)가 있으면 한 줄(shift-b2b-lead-radar)을 더 싣는다.
+ * - 12-12: Claude CLI /usage 파서 카나리(tools/lib/CLI파서카나리.js)가 형식 변경을 보거나 연속 2일 건너뛰면 맨 앞에 한 줄 싣는다.
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -36,6 +37,7 @@ const 기록닫기 = require('./기록닫기.js');
 const 현장노트닫기 = require('./현장노트닫기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
+const cli파서카나리 = require('./lib/CLI파서카나리.js');
 const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클로드로그인갱신.js');
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
@@ -1206,6 +1208,18 @@ async function 실행(옵션 = {}) {
         });
       }
     } catch { /* 앱 계정 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
+  // Claude CLI /usage 형식 변경 카나리(12-12 설계 A3). 정상 응답을 못 읽을 때와 연속 2일 건너뛸 때만 맨 앞에 싣는다.
+  // 시험에서는 함수를 넘겼을 때만 본다(이 PC의 Claude 계정을 건드리지 않게). 실패해도 아침 점검을 막지 않는다.
+  if (옵션.skipCliCanaryCheck !== true && (옵션.cliCanaryCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 결과 = 옵션.cliCanaryCheck
+        ? await 옵션.cliCanaryCheck({ 지금: now, dryRun })
+        : await cli파서카나리.실행({ 지금: now, dryRun });
+      const 이벤트 = cli파서카나리.아침점검이벤트(결과);
+      if (이벤트) 최우선이벤트.push(이벤트);
+    } catch { /* 카나리 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
   // 24시간 넘게 답하지 않은 고객 문의는 맨 앞으로 올린다(Wave 3C). 시험에서는 함수를 넘겼을 때만 본다.

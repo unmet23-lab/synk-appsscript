@@ -3496,3 +3496,161 @@ test('CA2(r2) Claude 단독 자리(Gemini 화면 페이블생략 · Claude 단�
   assert.equal(집계y.배포조건충족, false);
   assert.ok(집계y.조건.includes(api.검수자없음사유), 집계y.조건.join(' / '));
 });
+
+// ── 트랙 A r2: 아스트라 GA3 · 카본 A3 · A5 · A9 — Claude 검수의 계정 폴더 격리 · 배타 세션 · 점유 분리 ──
+test('Claude 단건 검수: 수명이 넉넉하면 refreshToken 없는 격리 폴더, 검수 시간보다 짧거나 로그인 파일이 없으면 배타 세션, 점유 중이면 계정점유로 비켜 선다', async t => {
+  const api = await tool();
+  const { acquireAuthLock, acquireActiveSession } = require('../desktop/src/claude-auth-lock.cjs');
+  const 저장bin = process.env.CLAUDE_BIN;
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-claude-lock-review-'));
+  t.after(() => {
+    if (저장bin === undefined) delete process.env.CLAUDE_BIN; else process.env.CLAUDE_BIN = 저장bin;
+    fs.rmSync(임시, { recursive: true, force: true });
+  });
+  const 기록 = path.join(임시, 'log.jsonl');
+  const 가짜 = path.join(임시, 'fake-claude.cjs');
+  fs.writeFileSync(가짜, `
+const fs = require('node:fs'), path = require('node:path');
+const args = process.argv.slice(2);
+const dir = process.env.CLAUDE_CONFIG_DIR || null;
+let creds = null;
+try { creds = JSON.parse(fs.readFileSync(path.join(dir, '.credentials.json'), 'utf8')).claudeAiOauth; } catch {}
+const auth = args.includes('auth');
+fs.appendFileSync(${JSON.stringify(기록)}, JSON.stringify({ cmd: auth ? 'auth' : 'print', dir, refreshToken: creds ? creds.refreshToken : null }) + '\\n');
+if (auth) { process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' })); return; }
+const model = args[args.indexOf('--model') + 1];
+process.stdin.resume();
+process.stdin.on('end', () => process.stdout.write(JSON.stringify({ is_error: false, modelUsage: { [model]: { inputTokens: 1, outputTokens: 1 } }, structured_output: { ok: true } })));
+`);
+  process.env.CLAUDE_BIN = 가짜;
+  const 기록읽기 = () => { const 줄 = fs.existsSync(기록) ? fs.readFileSync(기록, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; fs.rmSync(기록, { force: true }); return 줄; };
+  const 계정폴더 = (이름, 남은ms) => {
+    const dir = path.join(임시, 이름);
+    fs.mkdirSync(dir, { recursive: true });
+    if (남은ms != null) fs.writeFileSync(path.join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'AT', refreshToken: 'RT-원본', expiresAt: Date.now() + 남은ms } }));
+    return dir;
+  };
+  const 락비었나 = async dir => { const l = await acquireAuthLock(dir, { purpose: 'probe', waitForSessions: false, timeoutMs: 200 }); if (l.ok) await l.release(); return l.ok; };
+  const 부르기 = (configDir, timeoutMs, 인증옵션 = null) => api.CLAUDE단건부르기({ 모델: 'claude-opus-5-5', 추론: 'high', prompt: '자료', schema: api.답꼴, timeoutMs, configDir, 관리정책검사: () => {}, 인증옵션 });
+
+  // 1) 수명 2시간 · 검수 1분 → 격리 폴더(refreshToken 빈 값)로만 돌고 원본은 그대로다.
+  const 넉넉 = 계정폴더('넉넉', 2 * 3600e3);
+  await 부르기(넉넉, 60_000);
+  let 줄 = 기록읽기();
+  assert.equal(줄.length, 2);
+  assert.ok(줄.every(x => x.dir !== 넉넉 && x.refreshToken === ''), JSON.stringify(줄));
+  assert.ok(줄.every(x => !fs.existsSync(x.dir)), '격리 폴더는 끝나면 지운다');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(넉넉, '.credentials.json'), 'utf8')).claudeAiOauth.refreshToken, 'RT-원본');
+
+  // 2) 같은 계정이어도 검수 시간(3시간)이 남은 수명보다 길면 격리하지 않고 원본 폴더를 배타 세션으로 쓴 뒤 놓는다.
+  await 부르기(넉넉, 3 * 3600e3);
+  줄 = 기록읽기();
+  assert.ok(줄.length === 2 && 줄.every(x => x.dir === 넉넉 && x.refreshToken === 'RT-원본'), JSON.stringify(줄));
+  assert.ok(fs.existsSync(path.join(넉넉, '.synk-auth-locks')), '배타 세션을 공용 락 DB에 올렸다');
+  assert.equal(await 락비었나(넉넉), true);
+
+  // 3) 로그인 파일이 없는 폴더(macOS Keychain)도 배타 세션으로 등록하고 놓는다.
+  const 키체인 = 계정폴더('키체인', null);
+  await 부르기(키체인, 60_000);
+  줄 = 기록읽기();
+  assert.ok(줄.length === 2 && 줄.every(x => x.dir === 키체인), JSON.stringify(줄));
+  assert.ok(fs.existsSync(path.join(키체인, '.synk-auth-locks')));
+  assert.equal(await 락비었나(키체인), true);
+
+  // 4) 다른 작업이 배타 세션을 쥐고 있으면 아무것도 부르지 않고 계정점유로 비켜 선다(로그인 필요가 아니다).
+  const 남 = await acquireActiveSession(키체인, { purpose: 'other-task', exclusive: true });
+  try {
+    await assert.rejects(부르기(키체인, 60_000, { timeoutMs: 300 }), e => e.계정점유 === true && /계정 폴더 점유 중/.test(e.message) && !/login 필요/.test(e.message));
+    assert.equal(기록읽기().length, 0);
+  } finally { await 남.release(); }
+});
+
+test('Claude 검수 순환: 계정점유는 한도 생략도 무료 API 전환도 아니고 다음 구독 계정으로 넘긴다', async () => {
+  const api = await tool();
+  const 꼴 = api.답꼴, 글 = '자료 끝 표식: END_X', 설정 = api.CLAUDE검수설정();
+  const 점유 = () => Object.assign(new Error('Claude 계정 폴더 점유 중 — 이 계정 폴더를 다른 작업이 쓰고 있어 비켜 섰다(busy) — 어느 자료도 보내지 않았다'), { 계정점유: true });
+  const 표 = 점유표 => {
+    const 부름 = [];
+    const 실행 = async a => {
+      부름.push(`${a.계정이름}:${a.모델}`);
+      const 할것 = 점유표[`${a.계정이름}:${a.모델}`] || 점유표[a.계정이름] || 'ok';
+      if (할것 === '점유') throw 점유();
+      if (할것 === '한도') throw Claude한도();
+      return { ...(await 답하기()(a)), selectedModel: `${a.모델}-${a.추론}`, invocationStarted: true };
+    };
+    return { 실행, 부름 };
+  };
+  // acc1 점유 → acc2 Fable 성공, 알림은 점유로 구분한다.
+  let c = 표({ acc1: '점유' }); const 알림 = [];
+  const r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, 알리기: m => 알림.push(m) });
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2']);
+  assert.equal(r.selectedModel, 'claude-fable-5-2-high · acc2');
+  assert.ok(알림.includes('Claude 계정 점유 중(acc1) — 다음 구독 계정으로 넘어간다'), JSON.stringify(알림));
+  // 모두 점유면 한도 생략이 아니라 점유 오류 그대로 끝나고 무료 API는 부르지 않는다.
+  c = 표({ acc1: '점유', acc2: '점유' }); let A = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 }),
+    e => e.계정점유 === true && !e.message.includes(api.CLAUDE한도생략문장));
+  assert.equal(A.부름.length, 0);
+  // Opus 대체 단계에서 점유된 계정도 몫을 모르는 계정으로 두어 무료 API로 넘기지 않는다.
+  c = 표({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '한도', 'acc2:claude-opus-5-5': '점유' }); A = API가짜();
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 }),
+    e => e.계정점유 === true);
+  assert.equal(A.부름.length, 0);
+});
+
+// ── 트랙 A r3: 카본 A3 — 격리 폴더 인증 확인이 조기 철회로 실패하면 원본 폴더 배타 세션으로 한 번 다시 확인한다 ──
+test('Claude 단건 검수: 격리 폴더 auth status가 로그인 오류로 끝나면 격리 폴더를 지우고 배타 세션을 잡아 원본 폴더로 한 번 폴백해 통과한다', async t => {
+  const api = await tool();
+  const { acquireAuthLock, acquireActiveSession } = require('../desktop/src/claude-auth-lock.cjs');
+  const 저장bin = process.env.CLAUDE_BIN;
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-claude-revoke-review-'));
+  t.after(() => {
+    if (저장bin === undefined) delete process.env.CLAUDE_BIN; else process.env.CLAUDE_BIN = 저장bin;
+    fs.rmSync(임시, { recursive: true, force: true });
+  });
+  const 기록 = path.join(임시, 'log.jsonl');
+  const 가짜 = path.join(임시, 'fake-claude.cjs');
+  // 격리 폴더(refreshToken 빈 값)의 auth status는 조기 철회로 로그인 없음, 원본 폴더는 로그인돼 있다.
+  fs.writeFileSync(가짜, `
+const fs = require('node:fs'), path = require('node:path');
+const args = process.argv.slice(2);
+const dir = process.env.CLAUDE_CONFIG_DIR || null;
+let creds = null;
+try { creds = JSON.parse(fs.readFileSync(path.join(dir, '.credentials.json'), 'utf8')).claudeAiOauth; } catch {}
+const auth = args.includes('auth');
+fs.appendFileSync(${JSON.stringify(기록)}, JSON.stringify({ cmd: auth ? 'auth' : 'print', dir, refreshToken: creds ? creds.refreshToken : null }) + '\\n');
+if (auth) {
+  const 격리 = !creds || creds.refreshToken === '';
+  process.stdout.write(JSON.stringify(격리 ? { loggedIn: false } : { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' }));
+  return;
+}
+const model = args[args.indexOf('--model') + 1];
+process.stdin.resume();
+process.stdin.on('end', () => process.stdout.write(JSON.stringify({ is_error: false, modelUsage: { [model]: { inputTokens: 1, outputTokens: 1 } }, structured_output: { ok: true } })));
+`);
+  process.env.CLAUDE_BIN = 가짜;
+  const dir = path.join(임시, '계정');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'AT', refreshToken: 'RT-원본', expiresAt: Date.now() + 2 * 3600e3 } }));
+  const 부르기 = (인증옵션 = null) => api.CLAUDE단건부르기({ 모델: 'claude-opus-5-5', 추론: 'high', prompt: '자료', schema: api.답꼴, timeoutMs: 60_000, configDir: dir, 관리정책검사: () => {}, 인증옵션 });
+  const 기록읽기 = () => { const 줄 = fs.existsSync(기록) ? fs.readFileSync(기록, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; fs.rmSync(기록, { force: true }); return 줄; };
+
+  const r = await 부르기();
+  assert.equal(JSON.parse(r.text).ok, true);
+  const 줄 = 기록읽기();
+  assert.deepEqual(줄.map(x => x.cmd), ['auth', 'auth', 'print'], JSON.stringify(줄));
+  assert.ok(줄[0].dir !== dir && 줄[0].refreshToken === '', '첫 확인은 격리 폴더');
+  assert.equal(fs.existsSync(줄[0].dir), false, '격리 폴더는 폴백 전에 지운다');
+  assert.ok(줄.slice(1).every(x => x.dir === dir && x.refreshToken === 'RT-원본'), '폴백 확인과 실제 호출은 원본 폴더');
+  assert.ok(fs.existsSync(path.join(dir, '.synk-auth-locks')), '원본 폴더는 배타 세션으로 올렸다');
+  const l = await acquireAuthLock(dir, { purpose: 'probe', waitForSessions: false, timeoutMs: 200 });
+  assert.equal(l.ok, true, '끝나면 배타 세션을 놓는다');
+  await l.release();
+
+  // 다른 작업이 원본 폴더를 쥐고 있으면 폴백하지 않고 계정점유로 비켜 서며 claude -p는 부르지 않는다.
+  const 남 = await acquireActiveSession(dir, { purpose: 'other-task', exclusive: true });
+  try {
+    await assert.rejects(부르기({ timeoutMs: 300 }), e => e.계정점유 === true && /계정 폴더 점유 중/.test(e.message));
+    assert.deepEqual(기록읽기().map(x => x.cmd), ['auth']);
+  } finally { await 남.release(); }
+});

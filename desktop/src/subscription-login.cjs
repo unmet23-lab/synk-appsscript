@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const {EMAIL,randomId,commandFor,OUTPUT_LIMIT,loginUrl,LOGIN_TIMEOUT}=require('./subscription-common.cjs');
+const {acquireAuthLock}=require('./claude-auth-lock.cjs');
 // 로그인 한 회차의 프로세스·타이머·취소를 소유한다. 공급자는 명령/확인, 계정 포트는 연결/정리만 담당한다.
 function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange:emit,openExternal}) {
   const {detectTools,spawnMacTerminal,openWindowsConsole,stopProcess,childEnv}=runtime;
@@ -195,7 +196,7 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
       if(current.pid)current.child.on('close',async()=>{
         if(login!==current||['done','error','cancelled'].includes(current.stage))return;
         const v=await verifyLogin(service,folder);
-        if(v.ok)connected(current,v);else finishLogin(current,'error','검은 창이 닫혔는데 로그인이 확인되지 않았습니다. 다시 시도해 주세요.');
+        if(v.ok)await connected(current,v);else finishLogin(current,'error','검은 창이 닫혔는데 로그인이 확인되지 않았습니다. 다시 시도해 주세요.');
       });
       else{
         current.child.unref?.();
@@ -225,7 +226,7 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
         if(current.stage==='cancelled'||current.stage==='error'||current.stage==='done')return;
         current.stage='verifying';current.message='연결을 확인하고 있습니다.';emit();
         const v=await verifyLogin(service,folder);
-        if(v.ok)connected(current,v);
+        if(v.ok)await connected(current,v);
         else finishLogin(current,'error',code===0?'로그인을 확인하지 못했습니다. 브라우저에서 연결할 계정이 맞는지 보고 다시 시도해 주세요.':'로그인을 마치지 못했습니다. 계정 관리의 「막혔을 때」를 확인해 주세요.');
       });
     }
@@ -233,7 +234,7 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
     // 창은 회원이 agy를 쓰는 중일 수 있어 닫지 않는다(10-22 검수 P3-2). 로그인이 없을 때만 지금처럼 창을 닫고 알린다.
     current.timer=setTimeout(async()=>{
       if(['done','error','cancelled'].includes(current.stage))return;
-      if(behavior.acceptAtTimeout){const v=await verifyLogin(service,folder).catch(()=>({ok:false}));if(v.ok){connected(current,v);return;}if(['done','error','cancelled'].includes(current.stage))return;}
+      if(behavior.acceptAtTimeout){const v=await verifyLogin(service,folder).catch(()=>({ok:false}));if(v.ok){await connected(current,v);return;}if(['done','error','cancelled'].includes(current.stage))return;}
       stopLogin(current);finishLogin(current,'error','10분 동안 로그인이 끝나지 않아 멈췄습니다. 다시 시도해 주세요.');
     },LOGIN_TIMEOUT);
     emit();
@@ -263,23 +264,29 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
       if(pid&&owner(current)==='gone'){
         const v=await verifyLogin(current.service,current.folder).catch(()=>({ok:false}));
         if(login!==current||ended(current))return;
-        if(v.ok){connected(current,v);return;}
+        if(v.ok){await connected(current,v);return;}
         stopLogin(current);
         finishLogin(current,'error','Terminal 창이 닫혔는데 로그인이 확인되지 않았습니다. 다시 시도해 주세요.');
         return;
       }
       const v=await verifyLogin(current.service,current.folder);
       if(!v.ok&&v.state==='needs-login')current.sawLogout=true;
-      if(v.ok&&await switched(current,v)){connected(current,v);return;}
+      if(v.ok&&await switched(current,v)){await connected(current,v);return;}
       if(login!==current||['done','error','cancelled'].includes(current.stage))return;
       current.poll=setTimeout(tick,4000);
     };
     current.poll=setTimeout(tick,6000);
   }
   // 이메일을 미리 채워도 브라우저에 이미 로그인된 계정으로 승인될 수 있다. 다르면 알려 준다(연결된 계정은 그대로 둔다).
-  function connected(current,v){
+  async function connected(current,v){
     // 확인을 기다리는 사이에 취소·시간 초과로 끝났으면 줄을 더하지 않는다(그 계정 폴더는 이미 지워졌다).
     if(login!==current||['done','error','cancelled'].includes(current.stage))return;
+    // 창 닫힘 · 기다리는 확인 · 10분 시계가 겹쳐 불러도 한 번만 잇는다(12-12 설계: Claude 폴더 교체는 락을 기다릴 수 있다).
+    if(current.connecting)return;
+    current.connecting=true;
+    try{await connectOnce(current,v);}finally{current.connecting=false;}
+  }
+  async function connectOnce(current,v){
     try{rows();}catch{finishLogin(current,'error','AI 구독 관리 파일을 잠깐 열지 못했습니다. 잠시 뒤 다시 연결해 주세요.');return;}
     // 새 폴더로 로그인했는데 이미 잘 읽히던 계정이 또 붙었다면, 브라우저에 남은 로그인으로 승인된 것이다. 겹쳐 넣지 않고 알린다.
     // 다만 그 계정으로 로그인하겠다고 메일을 넣고 시작했으면(줄의 「다시 로그인」) 로그인 기한을 새로 받는 일이다(Claude 11-16 — 기한 전에 미리 다시 로그인).
@@ -314,10 +321,30 @@ function createSubscriptionLogin({runtime,providers,accounts,system,now,onChange
       &&String(row.email||'').toLowerCase()===signedIn
     );
     // 목록에 있지만 지금 로그인이 필요한 줄(needs-login 등)도 막는다. 막지 않으면 그 줄의 폴더를 덮어쓰고 지운다(아스트라 r2 GA3)
-    if(dup){finishLogin(current,'error',dup.state==='ok'
+    if(dup){finishLogin(current,'error',(dup.state==='ok'||(dup.state==='error'&&dup.errorKind==='busy'))
       ?`이미 연결된 ${v.email} 계정으로 다시 로그인됐습니다. 다른 계정을 더하려면 「주소 복사」로 로그인 주소를 시크릿 창에 붙여 넣고 그 계정으로 로그인해 주세요.`
       :`이미 목록에 있는 ${v.email} 계정으로 로그인됐습니다. 이 계정을 다시 연결하려면 목록에서 ${v.email} 줄의 「다시 로그인」을 눌러 주세요.`);return;}
-    const row=addRow(current.service,current.folder,v);
+    // Claude 줄을 새 폴더로 옮기면(addRow가 옛 폴더를 지운다) 그 옛 폴더를 쓰는 작업 · 갱신이 끝나기를 공용 락으로 기다린 뒤에 바꾼다.
+    // 락을 못 얻으면 줄과 옛 폴더를 그대로 두고 그만둔다(12-12 설계 A2, refreshToken 동시 갱신 경합 차단).
+    let lock=null;
+    if(current.service==='claude'){
+      const old=current.replace
+        ?rows().find(row=>row.id===current.replace&&row.source==='auto'&&row.service===current.service)
+        :signedIn?rows().find(row=>row.source==='auto'&&row.service===current.service&&String(row.email||'').toLowerCase()===signedIn):null;
+      const oldFolder=old?.folder||null;
+      if(oldFolder&&oldFolder!==current.folder){
+        lock=await acquireAuthLock(path.join(accountsDir,oldFolder),{purpose:'login-replace',waitForSessions:true,now,...(system.authLockOptions||{})});
+        if(!lock.ok){
+          if(login===current&&!ended(current))finishLogin(current,'error','다른 작업이 이 계정을 사용 중이라 로그인 교체를 마치지 못했습니다. 작업이 끝난 뒤 다시 시도해 주세요.');
+          return;
+        }
+        // 락을 기다리는 사이 이 로그인이 바뀌거나 끝났으면 아무것도 바꾸지 않는다.
+        if(login!==current||ended(current)){await lock.release();return;}
+      }
+    }
+    let row;
+    try{row=addRow(current.service,current.folder,v);}
+    finally{if(lock)await lock.release();}
     if(wanted&&got&&wanted!==got)finishLogin(current,'error',`${current.email} 대신 브라우저에 로그인되어 있던 ${v.email} 계정으로 연결됐습니다. ${current.email} 계정을 연결하려면 브라우저에서 그 계정으로 바꾼 뒤 다시 시도해 주세요.`);
     else finishLogin(current,'done',`${v.email||providers.get(current.service).spec.label} 계정을 연결했습니다.`);
     check({ids:[row.id],fresh:true}).catch(()=>{});

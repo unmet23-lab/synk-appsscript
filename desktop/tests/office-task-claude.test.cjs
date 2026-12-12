@@ -68,6 +68,8 @@ async function fixture(t, opts={}) {
       return {closed:done.promise,focus:opened.focus,stop:opened.stop};
     }
   };
+  // 시험이 계정 폴더 잠금(authLockDir · authLockOptions · preRefresh)을 넘길 때만 더한다.
+  Object.assign(tools,opts.tools||{});
   function start(prompt,properties={}) {
     const spec={id:randomUUID(),provider:'claude',prompt,cwd:base,role:'',sessionId:null,previousId:null,...properties};
     const job=runClaude(spec,hooks,tools);
@@ -818,4 +820,81 @@ test('the chosen permission becomes the Claude permission mode',async t=>{
     assert.equal(opened.args[opened.args.indexOf('--permission-mode')+1],flag,String(permissionMode));
     f.controller.abort();
   }
+});
+
+/* ---------- 트랙 A r2: 아스트라 GA1 · GA2 · 카본 A1 · A3 — 사전 갱신 락과 배타 세션 ---------- */
+const {acquireAuthLock,acquireActiveSession}=require('../src/claude-auth-lock.cjs');
+async function accountDir(t,{expiresAt}={}){
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'office-claude-account-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}).catch(()=>{}));
+  if(expiresAt!==undefined)await fs.writeFile(path.join(dir,'.credentials.json'),JSON.stringify({claudeAiOauth:{accessToken:'AT-1',refreshToken:'RT-1',expiresAt}}));
+  return dir;
+}
+// 그 순간 다른 주체가 이 폴더의 갱신 락을 잡을 수 있는지(잡히면 바로 놓는다).
+async function lockFree(dir){
+  const lock=await acquireAuthLock(dir,{purpose:'probe',waitForSessions:false,timeoutMs:200});
+  if(lock.ok)await lock.release();
+  return lock.ok;
+}
+
+test('an expiring token is refreshed once under the shared lock and the run reuses that answer instead of a second unlocked check',async t=>{
+  const dir=await accountDir(t,{expiresAt:Date.now()+60e3});
+  const during=[];
+  let authCalls=0;
+  const f=await fixture(t,{auth:async()=>{authCalls++;during.push(await lockFree(dir));return true;},tools:{authLockDir:dir,authLockOptions:{timeoutMs:500}}});
+  const job=f.start('일');
+  await f.opening(0);
+  // 갱신 겸 확인은 락 안에서 한 번뿐이고, 창이 열린 동안은 배타 세션이라 다른 갱신이 끼어들지 못한다.
+  assert.equal(authCalls,1);assert.deepEqual(during,[false]);
+  assert.equal(await lockFree(dir),false);
+  f.controller.abort();
+  await assert.rejects(job,{code:'CANCELLED'});
+  assert.equal(await lockFree(dir),true);
+});
+
+test('a busy pre-refresh lock stops the run before any unlocked login check, and a cancelled wait is a cancel',async t=>{
+  const dir=await accountDir(t,{expiresAt:Date.now()+60e3});
+  const held=await acquireAuthLock(dir,{purpose:'other-refresh'});
+  assert.equal(held.ok,true);
+  let authCalls=0;
+  try{
+    const f=await fixture(t,{auth:async()=>{authCalls++;return true;},tools:{authLockDir:dir,authLockOptions:{timeoutMs:300}}});
+    await assert.rejects(f.start('일'),{code:'PROVIDER'});
+    assert.equal(authCalls,0);assert.equal(f.calls.length,0);
+  }finally{await held.release();}
+  // 다른 주체가 실제로 락을 쥔 동안 시작해 락을 기다리는 중에 취소하면, 로그인 확인 없이 취소로 끝난다.
+  const holder=await acquireAuthLock(dir,{purpose:'other-refresh'});
+  assert.equal(holder.ok,true);
+  try{
+    const g=await fixture(t,{auth:async()=>{authCalls++;return true;},tools:{authLockDir:dir,authLockOptions:{timeoutMs:10_000}}});
+    const job=g.start('일');
+    job.catch(()=>{});
+    await new Promise(r=>setTimeout(r,150));
+    assert.equal(authCalls,0,'락을 기다리는 중이라 아직 로그인 확인 전이다');
+    g.controller.abort();
+    await assert.rejects(job,{code:'CANCELLED'});
+    assert.equal(authCalls,0);assert.equal(g.calls.length,0);
+  }finally{await holder.release();}
+  assert.equal(authCalls,0);
+});
+
+test('a default folder without a login file (macOS Keychain) still holds an exclusive session for the whole run and releases it',async t=>{
+  const dir=await accountDir(t);
+  const during=[];
+  const f=await fixture(t,{auth:async()=>{during.push(await lockFree(dir));return true;},tools:{authLockDir:dir,authLockOptions:{timeoutMs:300}}});
+  const job=f.start('일');
+  await f.opening(0);
+  // 로그인 확인부터 창이 열린 동안까지 배타 세션이 잡혀 있다.
+  assert.deepEqual(during,[false]);assert.equal(await lockFree(dir),false);
+  f.controller.abort();
+  await assert.rejects(job,{code:'CANCELLED'});
+  assert.equal(await lockFree(dir),true);
+  // 다른 작업이 이미 배타 세션을 쥐고 있으면 로그인 확인도 하지 않고 멈춘다.
+  const other=await acquireActiveSession(dir,{purpose:'other-task',exclusive:true});
+  let authCalls=0;
+  try{
+    const g=await fixture(t,{auth:async()=>{authCalls++;return true;},tools:{authLockDir:dir,authLockOptions:{timeoutMs:300}}});
+    await assert.rejects(g.start('일'),{code:'PROVIDER'});
+    assert.equal(authCalls,0);assert.equal(g.calls.length,0);
+  }finally{await other.release();}
 });
