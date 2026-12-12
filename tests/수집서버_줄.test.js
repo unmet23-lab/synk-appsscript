@@ -205,9 +205,9 @@ test('gpt 줄: 처음 깨면 지난 회차를 소급하지 않고, 다음 회차
   const i = x.argv.indexOf('--ignore-user-config');
   assert.ok(i > 0, '도구 끄기 인자가 실린다');
   assert.deepEqual(x.argv.slice(i, i + 도구끄기.length), 도구끄기);
-  for (const 낱 of ['exec', '--skip-git-repo-check', '--ephemeral', '--json', 'model_reasoning_effort="max"', 'web_search="live"', '-']) assert.ok(x.argv.includes(낱), 낱);
+  for (const 낱 of ['exec', '--skip-git-repo-check', '--ephemeral', '--json', 'model_reasoning_effort="high"', 'web_search="live"', '-']) assert.ok(x.argv.includes(낱), 낱);
   assert.equal(x.argv[x.argv.indexOf('-s') + 1], 'read-only');
-  assert.equal(x.argv[x.argv.indexOf('-m') + 1], 'gpt-6.2-sol');
+  assert.equal(x.argv[x.argv.indexOf('-m') + 1], 'gpt-6.3-astra');
   assert.ok(x.argv[x.argv.indexOf('--output-schema') + 1].endsWith('카드스키마.json'));
   assert.equal(x.codexHome, fs.realpathSync.native(path.join(p.바닥, 'accounts', 'real-bake1')), 'CODEX_HOME은 <HOME>/.codex-bake1의 실제 경로다');
   assert.equal(x.home, p.홈);
@@ -219,7 +219,7 @@ test('gpt 줄: 처음 깨면 지난 회차를 소급하지 않고, 다음 회차
   const 편지 = p.편지(name);
   assert.equal(편지.schema, 'synk-collect-raw/v1');
   assert.equal(편지.who, 'gpt');
-  assert.equal(편지.model, 'gpt-6.2-sol');
+  assert.equal(편지.model, 'gpt-6.3-astra');
   assert.equal(편지.slot, new Date(p.b.서울에서('2026-12-03', '10:30')).toISOString());
   assert.equal(편지.status, 'ok');
   assert.equal(편지.cards.length, 2);

@@ -19,7 +19,7 @@ const ok = {ok:true};
 const LEVEL_MODELS=Object.freeze({
   1:Object.freeze({claude:Object.freeze({model:'claude-haiku-5-5'}),codex:Object.freeze({model:'gpt-6-luna',effort:'low'})}),
   2:Object.freeze({claude:Object.freeze({}),codex:Object.freeze({effort:'medium'})}),
-  3:Object.freeze({claude:Object.freeze({model:'claude-opus-5-5'}),codex:Object.freeze({model:'gpt-6.2-sol',effort:'max'})}),
+  3:Object.freeze({claude:Object.freeze({model:'claude-opus-5-5'}),codex:Object.freeze({model:'gpt-6.3-astra',effort:'high'})}),
 });
 // 가장 깊은 모델은 한 페이지에 더 오래 걸린다. 전체 20분 한도는 그대로다
 const TURN_MS=Object.freeze({1:90_000,2:90_000,3:180_000});

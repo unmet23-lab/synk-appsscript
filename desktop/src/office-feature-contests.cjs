@@ -30,7 +30,7 @@ const LIMIT = Object.freeze({about: 400, sources: 10, label: 80, hidden: 500, re
 const LEVEL_MODELS = Object.freeze({
   1: Object.freeze({claude: Object.freeze({model: 'haiku'}), codex: Object.freeze({model: 'gpt-6-luna', effort: 'low'})}),
   2: Object.freeze({claude: Object.freeze({}), codex: Object.freeze({effort: 'medium'})}),
-  3: Object.freeze({claude: Object.freeze({model: 'claude-opus-5-5'}), codex: Object.freeze({model: 'gpt-6.2-sol', effort: 'max'})}),
+  3: Object.freeze({claude: Object.freeze({model: 'claude-opus-5-5'}), codex: Object.freeze({model: 'gpt-6.3-astra', effort: 'high'})}),
 });
 /* 워크플로우 지도의 「공모전과 지원사업 수집」에 손님이 고른 모델을 이 부서의 도구(Claude · Codex)가 부르는 이름으로 옮긴다.
    옮김표는 solio-workflow-config.cjs의 WORKFLOW_CLI 한 곳이다. 고르지 않았거나 다른 회사 모델이면 단계별 기본 모델이다 */

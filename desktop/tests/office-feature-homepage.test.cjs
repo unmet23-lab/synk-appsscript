@@ -842,7 +842,7 @@ test('워크플로우 지도: 초안과 고치기 모두 작성과 구현(writer
     [{collectDesign: 'claude-fable-5-2', writer: 'claude-opus-5-5'}, {model: 'claude-opus-5-5'}],
     [{writer: 'claude-haiku-5-5'}, {model: 'haiku'}],
     [{collectDesign: 'claude-fable-5-2'}, {}],
-    [{collectDesign: 'gpt-6.2-sol-max', writer: 'claude-opus-5-5'}, {model: 'claude-opus-5-5'}],
+    [{collectDesign: 'gpt-6.3-astra-xhigh', writer: 'claude-opus-5-5'}, {model: 'claude-opus-5-5'}],
     [{collectDesign: 'gemini-4-carbon-high'}, {}],
     [{}, {}],
   ]) {
@@ -867,16 +867,16 @@ test('워크플로우 지도: 초안과 고치기 모두 작성과 구현(writer
   }
 });
 
-test('WFCLI-R2 P1-1: collectDesign=GPT 6 Luna, writer=GPT 6.2 SOL MAX면 초안 HTML 생성은 SOL MAX(gpt-6.2-sol · max)로 부른다', async () => {
+test('WFCLI-R2 P1-1: collectDesign=GPT 6 Luna, writer=GPT 6.3 Astra XHigh면 초안 HTML 생성은 Astra XHigh(gpt-6.3-astra · xhigh)로 부른다', async () => {
   const strip = ({timeoutMs, signal, ...rest}) => rest;
   const asked = [], calls = [];
-  const map = {collectDesign: 'gpt-6-luna', writer: 'gpt-6.2-sol-max'};
+  const map = {collectDesign: 'gpt-6-luna', writer: 'gpt-6.3-astra-xhigh'};
   const workflowModel = async (account, nodeId) => { asked.push(nodeId); return map[nodeId] ?? null; };
   const o = fixture({turn: say({}, calls), workflowModel});
   const made = await o.act('generate', {}, 'plan01');
   assert.ok(made.draftRun, JSON.stringify(made));
   assert.equal(calls.length, 1);
-  assert.deepEqual(strip(calls[0].opts), {model: 'gpt-6.2-sol', effort: 'max'});
+  assert.deepEqual(strip(calls[0].opts), {model: 'gpt-6.3-astra', effort: 'xhigh'});
   assert.notEqual(calls[0].opts.model, 'gpt-6-luna');
   assert.deepEqual(asked, ['writer']);
 });

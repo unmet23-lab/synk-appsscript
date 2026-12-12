@@ -725,7 +725,7 @@ test('RSS가 바뀌거나 링크에 캐시 방지·이메일 쿼리가 붙어도
 });
 
 test('단계마다 정해진 모델로 부르고 Claude는 별칭이 아닌 정식 이름을 쓴다',async t=>{
-  const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-5'},codex:{model:'gpt-6.2-sol',effort:'max'}}};
+  const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-5'},codex:{model:'gpt-6.3-astra',effort:'high'}}};
   for(const level of [undefined,1,2,3])for(const provider of ['claude','codex']){
     const f=await setup(t);
     await f.act('page-add',{url:'https://shop.example/delivery',kind:'shipping'});
@@ -789,7 +789,7 @@ test('REM-B1 P1-8: 단계는 정해진 칸만 덮고 받은 나머지 옵션을 
   assert.deepEqual(feature.turnOptions({level:2},'claude',base),{timeoutMs:90_000,...base});
   assert.deepEqual(feature.turnOptions({level:2},'codex',{allow}),{effort:'medium',timeoutMs:90_000,allow});
   assert.deepEqual(feature.turnOptions({level:1},'claude',base),{...base,model:'claude-haiku-5-5',timeoutMs:90_000});
-  assert.deepEqual(feature.turnOptions({level:3},'codex',base),{...base,model:'gpt-6.2-sol',effort:'max',timeoutMs:180_000});
+  assert.deepEqual(feature.turnOptions({level:3},'codex',base),{...base,model:'gpt-6.3-astra',effort:'high',timeoutMs:180_000});
   const f=await setup(t);await f.act('page-add',{url:'https://shop.example/delivery',kind:'shipping'});
   let seen;
   const office=createOfficeFeatures({userData:f.root,departments:async()=>[f.ctx.dept],fetcher:{newRun:()=>({read:url=>html(url,'<p>배송비 3,000원</p>')})}});

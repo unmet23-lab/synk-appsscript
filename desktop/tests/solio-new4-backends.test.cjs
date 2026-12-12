@@ -192,16 +192,16 @@ test('workflow: the catalog, six nodes and four presets are frozen, and the defa
   assert.ok(Object.isFrozen(WORKFLOW_NODES) && Object.isFrozen(WORKFLOW_PRESETS));
   assert.deepEqual(WORKFLOW_MODELS.map(m => [m.id, m.vendor, m.tier]), [
     ['claude-opus-5-5', 'claude', 'high'], ['claude-fable-5-2', 'claude', 'high'], ['claude-haiku-5-5', 'claude', 'light'],
-    ['gpt-6.2-sol-max', 'gpt', 'high'], ['gpt-6.3-astra', 'gpt', 'high'], ['gpt-6-luna', 'gpt', 'light'],
+    ['gpt-6.3-astra-xhigh', 'gpt', 'high'], ['gpt-6.3-astra', 'gpt', 'high'], ['gpt-6-luna', 'gpt', 'light'],
     ['gemini-4-neon', 'gemini', 'high'], ['gemini-4-carbon-high', 'gemini', 'high']]);
   assert.deepEqual(WORKFLOW_NODES.map(n => [n.id, n.group, n.defaultModel, n.fallback]), [
-    ['writer', 'work', 'claude-opus-5-5', 'gpt-6.3-astra'], ['reviewPrimary', 'review', 'gpt-6.2-sol-max', 'gemini-4-carbon-high'],
-    ['reviewFinal', 'review', 'claude-fable-5-2', 'claude-opus-5-5'], ['collectDesign', 'collect', 'gpt-6.2-sol-max', 'gemini-4-carbon-high'],
-    ['collectOss', 'collect', 'gemini-4-carbon-high', 'gpt-6.2-sol-max'], ['collectContests', 'collect', 'gpt-6.2-sol-max', 'gemini-4-neon']]);
+    ['writer', 'work', 'claude-opus-5-5', 'gpt-6.3-astra'], ['reviewPrimary', 'review', 'gpt-6.3-astra-xhigh', 'gemini-4-carbon-high'],
+    ['reviewFinal', 'review', 'claude-fable-5-2', 'claude-opus-5-5'], ['collectDesign', 'collect', 'gpt-6.3-astra', 'gemini-4-carbon-high'],
+    ['collectOss', 'collect', 'gemini-4-carbon-high', 'gpt-6.3-astra'], ['collectContests', 'collect', 'gpt-6.3-astra', 'gemini-4-neon']]);
   assert.deepEqual(WORKFLOW_PRESETS.map(p => p.id), ['solio_recommended', 'speed_saving', 'gpt_lead', 'claude_lead']);
   const byId = Object.fromEntries(WORKFLOW_PRESETS.map(p => [p.id, p.assignments]));
   assert.deepEqual([byId.gpt_lead.writer, byId.gpt_lead.reviewPrimary, byId.gpt_lead.reviewFinal], ['gpt-6.3-astra', 'claude-fable-5-2', 'gemini-4-carbon-high']);
-  assert.deepEqual([byId.claude_lead.writer, byId.claude_lead.reviewPrimary, byId.claude_lead.reviewFinal], ['claude-opus-5-5', 'gpt-6.2-sol-max', 'gemini-4-carbon-high']);
+  assert.deepEqual([byId.claude_lead.writer, byId.claude_lead.reviewPrimary, byId.claude_lead.reviewFinal], ['claude-opus-5-5', 'gpt-6.3-astra-xhigh', 'gemini-4-carbon-high']);
   assert.ok(Object.values(byId.speed_saving).every(m => WORKFLOW_MODELS.find(x => x.id === m).tier === 'light'), 'the saving preset uses light models');
   const userData = temp(), a = auth();
   const wf = createSolioWorkflowConfig({userData, getAuthState: a.get, getSubscriptions: async () => ({claude: true, gpt: true, gemini: true, email: 'x@example.com'})});
@@ -333,7 +333,7 @@ test('contests: level 1, 2 and 3 use their own models and depth, and only verifi
   const o = contestFixture({fetchContests: async brief => { asked.push(brief); return CONTESTS; }, turn: turnFor(calls)});
   seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
   const kept = [CID(CONTESTS[0].url), CID(CONTESTS[1].url)];
-  for (const [level, provider, model] of [[1, 'claude', {model: 'haiku'}], [2, 'codex', {effort: 'medium'}], [3, 'codex', {model: 'gpt-6.2-sol', effort: 'max'}], [3, 'claude', {model: 'claude-opus-5-5'}]]) {
+  for (const [level, provider, model] of [[1, 'claude', {model: 'haiku'}], [2, 'codex', {effort: 'medium'}], [3, 'codex', {model: 'gpt-6.3-astra', effort: 'high'}], [3, 'claude', {model: 'claude-opus-5-5'}]]) {
     assert.deepEqual(await o.act('level', {level}), {ok: true, level});
     const r = await o.act('scan', {provider});
     assert.equal(r.ok, true, JSON.stringify(r));
@@ -864,7 +864,7 @@ test('N1-P1-3: a member without access cannot read or change the workflow map', 
   assert.equal(fs.existsSync(wf.root), false);
   ok = true;
   assert.equal((await wf.applyPreset('gpt_lead')).ok, true);
-  assert.equal(await wf.assignedModel(held(), 'collectContests'), 'gpt-6.2-sol-max');
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), 'gpt-6.3-astra');
   ok = false;
   assert.equal(await wf.assignedModel(held(), 'collectContests'), null);
   const broken = createSolioWorkflowConfig({userData, getAuthState: a.get, allowed: async () => { throw Error('x'); }});
@@ -879,13 +879,13 @@ test('N1-P1-2: only a model the member picked for contests changes the scan, and
   assert.equal(await wf.assignedModel(held(), 'collectContests'), null, 'the recommended default is not a choice');
   await wf.setAssignment({nodeId: 'writer', modelId: 'gpt-6-luna'});
   assert.equal(await wf.assignedModel(held(), 'collectContests'), null);
-  await wf.setAssignment({nodeId: 'collectContests', modelId: 'gpt-6.2-sol-max'});
-  assert.equal(await wf.assignedModel(held(), 'collectContests'), 'gpt-6.2-sol-max');
+  await wf.setAssignment({nodeId: 'collectContests', modelId: 'gpt-6.3-astra-xhigh'});
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), 'gpt-6.3-astra-xhigh');
   assert.equal(await wf.assignedModel(held(OTHER), 'collectContests'), null);
   await wf.reset();
   assert.equal(await wf.assignedModel(held(), 'collectContests'), null);
   for (const [model, provider, want] of [['claude-opus-5-5', 'claude', {model: 'claude-opus-5-5'}], ['claude-fable-5-2', 'claude', {model: 'claude-fable-5-2'}], ['claude-haiku-5-5', 'claude', {model: 'haiku'}],
-    ['gpt-6.2-sol-max', 'codex', {model: 'gpt-6.2-sol', effort: 'max'}], ['gpt-6.3-astra', 'codex', {model: 'gpt-6.3-astra', effort: 'high'}], ['gpt-6-luna', 'codex', {model: 'gpt-6-luna', effort: 'low'}],
+    ['gpt-6.3-astra-xhigh', 'codex', {model: 'gpt-6.3-astra', effort: 'xhigh'}], ['gpt-6.3-astra', 'codex', {model: 'gpt-6.3-astra', effort: 'high'}], ['gpt-6-luna', 'codex', {model: 'gpt-6-luna', effort: 'low'}],
     ['gemini-4-neon', 'codex', {effort: 'medium'}], ['claude-opus-5-5', 'codex', {effort: 'medium'}], ['gpt-6-luna', 'claude', {}], [null, 'codex', {effort: 'medium'}]]) {
     const calls = [], asked = [];
     const o = contestFixture({fetchContests: async () => CONTESTS, turn: turnFor(calls), workflowModel: async (account, node) => { asked.push([account.synk_user_id, node]); return model; }});
@@ -1234,7 +1234,7 @@ test('R2-N1a P1-2 and P1-3: access taken away while the temp file is written sto
   const applied = await wf.applyPreset('solio_recommended');
   assert.deepEqual([applied.preset, applied.overrideActive], ['solio_recommended', true]);
   const again = () => createSolioWorkflowConfig({userData, getAuthState: a.get});
-  assert.deepEqual([await both(wf), await both(again())], [[true, 'gpt-6.2-sol-max'], [true, 'gpt-6.2-sol-max']]);
+  assert.deepEqual([await both(wf), await both(again())], [[true, 'gpt-6.3-astra'], [true, 'gpt-6.3-astra']]);
   assert.equal((await wf.reset()).overrideActive, false);
   assert.deepEqual([await both(wf), await both(again())], [[false, null], [false, null]]);
 });
@@ -1512,7 +1512,7 @@ test('workflow CLI: one shared table maps the six Claude and GPT models, and Gem
   assert.ok(Object.isFrozen(workflowCfg.WORKFLOW_CLI));
   assert.deepEqual(plain(workflowCfg.WORKFLOW_CLI), {
     'claude-opus-5-5': {provider: 'claude', opts: {model: 'claude-opus-5-5'}}, 'claude-fable-5-2': {provider: 'claude', opts: {model: 'claude-fable-5-2'}}, 'claude-haiku-5-5': {provider: 'claude', opts: {model: 'haiku'}},
-    'gpt-6.2-sol-max': {provider: 'codex', opts: {model: 'gpt-6.2-sol', effort: 'max'}}, 'gpt-6.3-astra': {provider: 'codex', opts: {model: 'gpt-6.3-astra', effort: 'high'}}, 'gpt-6-luna': {provider: 'codex', opts: {model: 'gpt-6-luna', effort: 'low'}}});
+    'gpt-6.3-astra-xhigh': {provider: 'codex', opts: {model: 'gpt-6.3-astra', effort: 'xhigh'}}, 'gpt-6.3-astra': {provider: 'codex', opts: {model: 'gpt-6.3-astra', effort: 'high'}}, 'gpt-6-luna': {provider: 'codex', opts: {model: 'gpt-6-luna', effort: 'low'}}});
   const r = workflowCfg.resolveWorkflowTurnOptions;
   const asked = [];
   assert.deepEqual(await r(async n => { asked.push(n); return 'gpt-6.3-astra'; }, 'collectOss', 'codex', {effort: 'medium'}), {model: 'gpt-6.3-astra', effort: 'high'});
@@ -1524,9 +1524,9 @@ test('workflow CLI: one shared table maps the six Claude and GPT models, and Gem
     assert.deepEqual(got, fallback);
     assert.notEqual(got, fallback, 'a copy, never the caller object');
   }
-  const out = await r(async () => 'gpt-6.2-sol-max', 'collectContests', 'codex');
+  const out = await r(async () => 'gpt-6.3-astra-xhigh', 'collectContests', 'codex');
   out.model = 'changed';
-  assert.equal(workflowCfg.WORKFLOW_CLI['gpt-6.2-sol-max'].opts.model, 'gpt-6.2-sol', 'the shared table cannot be changed through a result');
+  assert.equal(workflowCfg.WORKFLOW_CLI['gpt-6.3-astra-xhigh'].opts.model, 'gpt-6.3-astra', 'the shared table cannot be changed through a result');
   assert.equal(require('../src/office-feature-contests.cjs').WORKFLOW_CLI, undefined, 'contests keeps no copy of its own');
 });
 
@@ -1555,11 +1555,13 @@ test('Astra 6.3: a member file saved with the old gpt-6.2-astra is promoted to g
   assert.equal((await seed2.applyPreset('gpt_lead')).ok, true);
   const file2 = memberFile(seed2.root, YUHO.synk_user_id);
   const disk2 = JSON.parse(fs.readFileSync(file2, 'utf8'));
-  disk2.assignments.writer = 'gpt-6.2-astra';
+  // 옛 판이 실제로 저장한 값: writer = gpt-6.2-astra, 수집 3자리 = gpt-6.2-sol-max
+  Object.assign(disk2.assignments, {writer: 'gpt-6.2-astra', collectDesign: 'gpt-6.2-sol-max', collectOss: 'gpt-6.2-sol-max', collectContests: 'gpt-6.2-sol-max'});
   fs.writeFileSync(file2, JSON.stringify(disk2));
   const {wf: w2} = await liveWf({userData: two});
   const snap2 = await w2.snapshot();
   assert.deepEqual([snap2.preset, snap2.assignments.writer, snap2.warnings.some(w => w.code === 'SAME_VENDOR_REVIEW')], ['gpt_lead', 'gpt-6.3-astra', false]);
+  assert.deepEqual([snap2.assignments.collectDesign, snap2.assignments.collectOss, snap2.assignments.collectContests], ['gpt-6.3-astra', 'gpt-6.3-astra', 'gpt-6.3-astra']);
   await w2.accountChanged();
   assert.equal(w2.liveSnapshot().assignments.writer, 'gpt-6.3-astra');
   // 3) 새 저장 입력은 정본만 받는다
@@ -1580,6 +1582,78 @@ test('Astra 6.3: resolveWorkflowTurnOptions maps both the current and the old As
     const got = await r(async () => id, 'writer', 'claude', fallback);
     assert.deepEqual(got, fallback, id + ' on claude');
     assert.notEqual(got, fallback);
+  }
+});
+
+test('Astra 6.3 XHigh: a member file saved with the old gpt-6.2-sol-max is promoted to gpt-6.3-astra-xhigh on read, and new saves of the old id are refused', async () => {
+  assert.ok(!workflowCfg.WORKFLOW_MODELS.some(m => m.id === 'gpt-6.2-sol-max' || m.id === 'gpt-6.2-astra'));
+  assert.equal(workflowCfg.WORKFLOW_MODELS.length, 8);
+  // 1) 옛 claude_lead 프리셋 그대로 저장된 지도(reviewPrimary = gpt-6.2-sol-max)
+  const one = temp();
+  const seed = createSolioWorkflowConfig({userData: one, getAuthState: auth().get, startIpc: false});
+  assert.equal((await seed.applyPreset('claude_lead')).ok, true);
+  const file1 = memberFile(seed.root, YUHO.synk_user_id);
+  const disk1 = JSON.parse(fs.readFileSync(file1, 'utf8'));
+  assert.equal(disk1.assignments.reviewPrimary, 'gpt-6.3-astra-xhigh');
+  disk1.assignments.reviewPrimary = 'gpt-6.2-sol-max';
+  fs.writeFileSync(file1, JSON.stringify(disk1));
+  assert.equal(workflowCfg.normalise(disk1).assignments.reviewPrimary, 'gpt-6.3-astra-xhigh', 'normalise promotes the old id');
+  const {wf: w1} = await liveWf({userData: one});
+  const snap1 = await w1.snapshot();
+  assert.deepEqual([snap1.preset, snap1.assignments.reviewPrimary, snap1.warnings.some(w => w.code === 'SAME_VENDOR_REVIEW')], ['claude_lead', 'gpt-6.3-astra-xhigh', false]);
+  await w1.accountChanged();
+  assert.equal(w1.liveSnapshot().assignments.reviewPrimary, 'gpt-6.3-astra-xhigh');
+  assert.ok(!JSON.stringify(w1.liveSnapshot()).includes('gpt-6.2-sol'), 'the CLI is served only the current id');
+  // 2) 개별 수집 자리에 고른 gpt-6.2-sol-max도 고른 값으로 남는다
+  const two = temp();
+  const seed2 = createSolioWorkflowConfig({userData: two, getAuthState: auth().get, startIpc: false});
+  assert.equal((await seed2.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6.3-astra-xhigh'})).ok, true);
+  const file2 = memberFile(seed2.root, YUHO.synk_user_id);
+  const disk2 = JSON.parse(fs.readFileSync(file2, 'utf8'));
+  disk2.assignments.collectOss = 'gpt-6.2-sol-max';
+  fs.writeFileSync(file2, JSON.stringify(disk2));
+  assert.deepEqual(workflowCfg.normalise(disk2).chosen, ['collectOss'], 'the member choice survives the promotion');
+  const {wf: w2} = await liveWf({userData: two});
+  assert.equal((await w2.snapshot()).assignments.collectOss, 'gpt-6.3-astra-xhigh');
+  assert.equal(await w2.assignedModel(held(), 'collectOss'), 'gpt-6.3-astra-xhigh');
+  // 2-1) 옛 판에서 reset()한 지도: 고른 자리가 없으니 옛 기본값 대신 지금 추천 값을 쓴다
+  const three = temp();
+  const seed3 = createSolioWorkflowConfig({userData: three, getAuthState: auth().get, startIpc: false});
+  assert.equal((await seed3.setAssignment({nodeId: 'writer', modelId: 'gpt-6.3-astra'})).ok, true);
+  assert.equal((await seed3.reset()).ok, true);
+  const file3 = memberFile(seed3.root, YUHO.synk_user_id);
+  const disk3 = JSON.parse(fs.readFileSync(file3, 'utf8'));
+  assert.deepEqual(disk3.chosen, []);
+  Object.assign(disk3.assignments, {reviewPrimary: 'gpt-6.2-sol-max', collectDesign: 'gpt-6.2-sol-max', collectContests: 'gpt-6.2-sol-max'});
+  fs.writeFileSync(file3, JSON.stringify(disk3));
+  const {wf: w3} = await liveWf({userData: three});
+  const snap3 = await w3.snapshot();
+  assert.deepEqual([snap3.overrideActive, snap3.preset, snap3.assignments.reviewPrimary, snap3.assignments.collectDesign, snap3.assignments.collectContests],
+    [false, 'solio_recommended', 'gpt-6.3-astra-xhigh', 'gpt-6.3-astra', 'gpt-6.3-astra']);
+  // 2-2) 옛 판의 applyPreset('solio_recommended') 지도: 6자리를 다 골랐어도 지금 추천 프리셋으로 옮긴다
+  const four = temp();
+  const seed4 = createSolioWorkflowConfig({userData: four, getAuthState: auth().get, startIpc: false});
+  assert.equal((await seed4.applyPreset('solio_recommended')).ok, true);
+  const file4 = memberFile(seed4.root, YUHO.synk_user_id);
+  const disk4 = JSON.parse(fs.readFileSync(file4, 'utf8'));
+  assert.equal(disk4.chosen.length, 6);
+  Object.assign(disk4.assignments, {reviewPrimary: 'gpt-6.2-sol-max', collectDesign: 'gpt-6.2-sol-max', collectContests: 'gpt-6.2-sol-max'});
+  fs.writeFileSync(file4, JSON.stringify(disk4));
+  const {wf: w4} = await liveWf({userData: four});
+  const snap4 = await w4.snapshot();
+  assert.deepEqual([snap4.preset, snap4.assignments.reviewPrimary, snap4.assignments.collectDesign, snap4.assignments.collectContests],
+    ['solio_recommended', 'gpt-6.3-astra-xhigh', 'gpt-6.3-astra', 'gpt-6.3-astra']);
+  // 3) 새 저장 입력은 정본만 받는다
+  assert.deepEqual(await w2.setAssignment({nodeId: 'reviewPrimary', modelId: 'gpt-6.2-sol-max'}), {ok: false, code: 'VALUE'});
+  const {api, calls} = loadPreload();
+  const n = calls.length;
+  assert.deepEqual(plain(await api.solioWorkflow.setAssignment({nodeId: 'reviewPrimary', modelId: 'gpt-6.2-sol-max'})), {ok: false, code: 'VALUE'});
+  assert.equal(calls.length, n, 'the old id never crosses the bridge');
+  await api.solioWorkflow.setAssignment({nodeId: 'reviewPrimary', modelId: 'gpt-6.3-astra-xhigh'});
+  assert.deepEqual(plain(calls.at(-1)), ['synk:solio-workflow-set', {nodeId: 'reviewPrimary', modelId: 'gpt-6.3-astra-xhigh'}]);
+  // 4) 차례 옵션: 옛 번호와 새 번호 모두 Codex의 gpt-6.3-astra · xhigh
+  for (const id of ['gpt-6.3-astra-xhigh', 'gpt-6.2-sol-max']) {
+    assert.deepEqual(await workflowCfg.resolveWorkflowTurnOptions(async () => id, 'reviewPrimary', 'codex', {effort: 'medium'}), {model: 'gpt-6.3-astra', effort: 'xhigh'}, id);
   }
 });
 

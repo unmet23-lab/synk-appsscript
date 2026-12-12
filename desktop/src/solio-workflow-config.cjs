@@ -18,37 +18,37 @@ const WORKFLOW_MODELS = Object.freeze([
   model('claude-opus-5-5', 'Claude Opus 5.5', 'claude', 'high', '복잡한 구현과 긴 문서 작성에 강합니다'),
   model('claude-fable-5-2', 'Claude Fable 5.2', 'claude', 'high', '설계 검토와 최종 품질 검수에 강합니다'),
   model('claude-haiku-5-5', 'Claude Haiku 5.5', 'claude', 'light', '빠르고 가벼운 1단계 분류에 맞습니다'),
-  model('gpt-6.2-sol-max', 'GPT 6.2 SOL MAX', 'gpt', 'high', '독립 교차 검수와 웹 수집 조사에 강합니다'),
-  model('gpt-6.3-astra', 'GPT 6.3 Astra', 'gpt', 'high', '백엔드 구조 점검과 정밀 분석에 강합니다'),
+  model('gpt-6.3-astra-xhigh', 'GPT 6.3 Astra XHigh', 'gpt', 'high', '독립 교차 검수와 핵심 구조 점검에 강합니다'),
+  model('gpt-6.3-astra', 'GPT 6.3 Astra', 'gpt', 'high', '일반 구현과 웹 수집 조사에 강합니다'),
   model('gpt-6-luna', 'GPT 6 Luna', 'gpt', 'light', '낮은 비용으로 빠른 1차 탐색을 맡습니다'),
   model('gemini-4-neon', 'Gemini 4 Neon', 'gemini', 'high', '전체 기획 조율과 심층 리서치에 강합니다'),
   model('gemini-4-carbon-high', 'Gemini 4 Carbon', 'gemini', 'high', '화면 점검과 오픈소스와 디자인 수집에 강합니다'),
 ]);
 const MODEL_BY_ID = new Map(WORKFLOW_MODELS.map(m => [m.id, m]));
 // 예전 판이 디스크에 남긴 모델 번호를 지금 정본으로 올린다. 새 저장 입력(setAssignment)은 정본만 받는다
-const LEGACY_MODEL_ALIASES = Object.freeze({'gpt-6.2-astra': 'gpt-6.3-astra'});
+const LEGACY_MODEL_ALIASES = Object.freeze({'gpt-6.2-astra': 'gpt-6.3-astra', 'gpt-6.2-sol-max': 'gpt-6.3-astra-xhigh'});
 const canonicalModelId = id => (typeof id === 'string' && Object.hasOwn(LEGACY_MODEL_ALIASES, id) ? LEGACY_MODEL_ALIASES[id] : id);
 const node = (id, group, name, defaultModel, fallback) => Object.freeze({id, group, name, defaultModel, fallback});
 const WORKFLOW_NODES = Object.freeze([
   node('writer', 'work', '작성과 구현', 'claude-opus-5-5', 'gpt-6.3-astra'),
-  node('reviewPrimary', 'review', '1차 교차 검수', 'gpt-6.2-sol-max', 'gemini-4-carbon-high'),
+  node('reviewPrimary', 'review', '1차 교차 검수', 'gpt-6.3-astra-xhigh', 'gemini-4-carbon-high'),
   node('reviewFinal', 'review', '2차 최종 검수', 'claude-fable-5-2', 'claude-opus-5-5'),
-  node('collectDesign', 'collect', '디자인 참고 수집', 'gpt-6.2-sol-max', 'gemini-4-carbon-high'),
-  node('collectOss', 'collect', 'GitHub와 허깅페이스 수집', 'gemini-4-carbon-high', 'gpt-6.2-sol-max'),
-  node('collectContests', 'collect', '공모전과 지원사업 수집', 'gpt-6.2-sol-max', 'gemini-4-neon'),
+  node('collectDesign', 'collect', '디자인 참고 수집', 'gpt-6.3-astra', 'gemini-4-carbon-high'),
+  node('collectOss', 'collect', 'GitHub와 허깅페이스 수집', 'gemini-4-carbon-high', 'gpt-6.3-astra'),
+  node('collectContests', 'collect', '공모전과 지원사업 수집', 'gpt-6.3-astra', 'gemini-4-neon'),
 ]);
 const NODE_IDS = Object.freeze(WORKFLOW_NODES.map(n => n.id));
 const DEFAULT_ASSIGNMENTS = Object.freeze(Object.fromEntries(WORKFLOW_NODES.map(n => [n.id, n.defaultModel])));
 const preset = (id, name, description, assignments) => Object.freeze({id, name, description, assignments: Object.freeze(assignments)});
 const WORKFLOW_PRESETS = Object.freeze([
-  preset('solio_recommended', '솔리오 추천 균형 구성', '작성은 Claude Opus 5.5, 1차 검수는 GPT 6.2 SOL MAX, 2차 검수는 Claude Fable 5.2, 수집은 GPT와 Gemini가 나눠 맡습니다.',
+  preset('solio_recommended', '솔리오 추천 균형 구성', '작성은 Claude Opus 5.5, 1차 검수는 GPT 6.3 Astra XHigh, 2차 검수는 Claude Fable 5.2, 수집은 GPT와 Gemini가 나눠 맡습니다.',
     {...DEFAULT_ASSIGNMENTS}),
   preset('speed_saving', '토큰 절약 빠른 구성', '가벼운 모델을 먼저 써서 빠르고 적은 사용량으로 돌립니다.',
     {writer: 'claude-haiku-5-5', reviewPrimary: 'gpt-6-luna', reviewFinal: 'claude-haiku-5-5', collectDesign: 'gpt-6-luna', collectOss: 'gpt-6-luna', collectContests: 'gpt-6-luna'}),
   preset('gpt_lead', 'GPT 중심 구성', '작성은 GPT 6.3 Astra, 1차 검수는 Claude Fable 5.2, 2차 검수는 Gemini 4 Carbon이 맡습니다.',
-    {writer: 'gpt-6.3-astra', reviewPrimary: 'claude-fable-5-2', reviewFinal: 'gemini-4-carbon-high', collectDesign: 'gpt-6.2-sol-max', collectOss: 'gpt-6.2-sol-max', collectContests: 'gpt-6.2-sol-max'}),
-  preset('claude_lead', 'Claude 중심 구성', '작성은 Claude Opus 5.5, 1차 검수는 GPT 6.2 SOL MAX, 2차 검수는 Gemini 4 Carbon이 맡습니다.',
-    {writer: 'claude-opus-5-5', reviewPrimary: 'gpt-6.2-sol-max', reviewFinal: 'gemini-4-carbon-high', collectDesign: 'gemini-4-carbon-high', collectOss: 'gemini-4-carbon-high', collectContests: 'gemini-4-neon'}),
+    {writer: 'gpt-6.3-astra', reviewPrimary: 'claude-fable-5-2', reviewFinal: 'gemini-4-carbon-high', collectDesign: 'gpt-6.3-astra', collectOss: 'gpt-6.3-astra', collectContests: 'gpt-6.3-astra'}),
+  preset('claude_lead', 'Claude 중심 구성', '작성은 Claude Opus 5.5, 1차 검수는 GPT 6.3 Astra XHigh, 2차 검수는 Gemini 4 Carbon이 맡습니다.',
+    {writer: 'claude-opus-5-5', reviewPrimary: 'gpt-6.3-astra-xhigh', reviewFinal: 'gemini-4-carbon-high', collectDesign: 'gemini-4-carbon-high', collectOss: 'gemini-4-carbon-high', collectContests: 'gemini-4-neon'}),
 ]);
 const PRESET_BY_ID = new Map(WORKFLOW_PRESETS.map(p => [p.id, p]));
 const VENDORS = Object.freeze(['claude', 'gpt', 'gemini']);
@@ -57,7 +57,7 @@ const VENDORS = Object.freeze(['claude', 'gpt', 'gemini']);
 const cli = (provider, opts) => Object.freeze({provider, opts: Object.freeze(opts)});
 const WORKFLOW_CLI = Object.freeze({
   'claude-opus-5-5': cli('claude', {model: 'claude-opus-5-5'}), 'claude-fable-5-2': cli('claude', {model: 'claude-fable-5-2'}), 'claude-haiku-5-5': cli('claude', {model: 'haiku'}),
-  'gpt-6.2-sol-max': cli('codex', {model: 'gpt-6.2-sol', effort: 'max'}), 'gpt-6.3-astra': cli('codex', {model: 'gpt-6.3-astra', effort: 'high'}), 'gpt-6-luna': cli('codex', {model: 'gpt-6-luna', effort: 'low'}),
+  'gpt-6.3-astra-xhigh': cli('codex', {model: 'gpt-6.3-astra', effort: 'xhigh'}), 'gpt-6.3-astra': cli('codex', {model: 'gpt-6.3-astra', effort: 'high'}), 'gpt-6-luna': cli('codex', {model: 'gpt-6-luna', effort: 'low'}),
 });
 /* workflowModel(nodeId)이 손님이 그 자리에 고른 모델 번호를 돌려준다. 그 모델이 provider의 도구로 부를 수 있으면 그 옵션을,
    고르지 않았거나 다른 회사 · Gemini 모델이거나 읽다 실패하면 fallback의 사본을 돌려준다 */
@@ -68,12 +68,27 @@ async function resolveWorkflowTurnOptions(workflowModel, nodeId, provider, fallb
   const hit = typeof chosen === 'string' && Object.hasOwn(WORKFLOW_CLI, chosen) ? WORKFLOW_CLI[chosen] : null;
   return hit && hit.provider === provider ? {...hit.opts} : {...fallback};
 }
+/* 예전 판의 프리셋을 그대로 저장한 6자리 스냅샷. 6자리가 모두 같을 때만 지금 프리셋으로 옮긴다
+   (gpt-6.2-sol-max를 자리마다 XHigh로 올리면 수집 자리가 지금 프리셋과 어긋나기 때문이다) */
+const LEGACY_PRESET_SNAPSHOTS = Object.freeze([
+  {to: 'solio_recommended', match: {writer: ['claude-opus-5-5'], reviewPrimary: ['gpt-6.2-sol-max'], reviewFinal: ['claude-fable-5-2'],
+    collectDesign: ['gpt-6.2-sol-max'], collectOss: ['gemini-4-carbon-high'], collectContests: ['gpt-6.2-sol-max']}},
+  {to: 'gpt_lead', match: {writer: ['gpt-6.2-astra', 'gpt-6.3-astra'], reviewPrimary: ['claude-fable-5-2'], reviewFinal: ['gemini-4-carbon-high'],
+    collectDesign: ['gpt-6.2-sol-max'], collectOss: ['gpt-6.2-sol-max'], collectContests: ['gpt-6.2-sol-max']}},
+]);
+const legacyPresetOf = src => LEGACY_PRESET_SNAPSHOTS.find(s => NODE_IDS.every(id => s.match[id].includes(src[id])))?.to ?? null;
 function normalise(raw) {
   const assignments = {...DEFAULT_ASSIGNMENTS};
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) && raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {};
-  for (const id of NODE_IDS) { const value = canonicalModelId(src[id]); if (typeof value === 'string' && MODEL_BY_ID.has(value)) assignments[id] = value; }
+  const hasChosen = Array.isArray(raw?.chosen);
+  const chosenSet = new Set(hasChosen ? raw.chosen.filter(id => NODE_IDS.includes(id)) : NODE_IDS);
+  // 6자리를 모두 읽는 경우(옛 chosen 없는 파일이거나 6자리를 다 고른 파일)에만 옛 프리셋 스냅샷을 지금 프리셋으로 옮긴다
+  const legacy = chosenSet.size === NODE_IDS.length ? legacyPresetOf(src) : null;
+  if (legacy) Object.assign(assignments, PRESET_BY_ID.get(legacy).assignments);
+  // 손님이 고르지 않은 자리는 디스크 값과 상관없이 지금 추천 값을 쓴다
+  else for (const id of chosenSet) { const value = canonicalModelId(src[id]); if (typeof value === 'string' && MODEL_BY_ID.has(value)) assignments[id] = value; }
   // 손님이 직접 고른 자리. 나머지 자리는 추천 값을 보여 줄 뿐 실제 일의 모델을 바꾸지 않는다
-  const chosen = NODE_IDS.filter(id => (Array.isArray(raw?.chosen) ? raw.chosen.includes(id) : assignments[id] !== DEFAULT_ASSIGNMENTS[id]));
+  const chosen = NODE_IDS.filter(id => (hasChosen ? chosenSet.has(id) : assignments[id] !== DEFAULT_ASSIGNMENTS[id]));
   // 고른 자리가 하나도 없으면 초기화한 상태다
   const updatedAt = chosen.length && Number.isSafeInteger(raw?.updatedAt) && raw.updatedAt > 0 ? raw.updatedAt : null;
   return {v: 1, assignments, chosen, updatedAt};

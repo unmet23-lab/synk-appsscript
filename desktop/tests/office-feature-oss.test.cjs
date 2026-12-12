@@ -929,7 +929,7 @@ test('워크플로우 지도: collectOss에 고른 같은 회사 모델만 조�
   assert.deepEqual(log[0].options, { model: 'gpt-6-luna', effort: 'low', timeoutMs: 300000 });
 });
 
-test('WFCLI-R3 P1-1: office-features 경유 oss 실행에서 워크플로우 지도의 Codex gpt-6.2-sol-max가 1단계 · 2단계 기본 모델을 덮어 실제 차례에 실린다', async () => {
+test('WFCLI-R3 P1-1: office-features 경유 oss 실행에서 워크플로우 지도의 Codex gpt-6.3-astra-xhigh가 1단계 · 2단계 기본 모델을 덮어 실제 차례에 실린다', async () => {
   const { createSolioWorkflowConfig } = require('../src/solio-workflow-config.cjs');
   for (const [level, base] of [[1, { model: 'gpt-6-luna', effort: 'low' }], [2, { effort: 'medium' }]]) {
     // 실제 워크플로우 지도 서비스의 assignedModel을 본체(main.cjs)와 같은 꼴로 잇는다
@@ -946,15 +946,15 @@ test('WFCLI-R3 P1-1: office-features 경유 oss 실행에서 워크플로우 지
     await s.features.run(spec(s, 'codex'), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log: before }), httpGet: s.net.get, now: () => NOW });
     assert.ok(before.length >= 1);
     for (const call of before) { const { timeoutMs, ...opts } = call.options; assert.deepEqual(opts, base, `level ${level} default`); }
-    // collectOss에 GPT 6.2 SOL MAX를 고르면 그 단계의 기본 모델을 덮는다
-    assert.equal((await wf.setAssignment({ nodeId: 'collectOss', modelId: 'gpt-6.2-sol-max' })).ok, true);
+    // collectOss에 GPT 6.3 Astra XHigh를 고르면 그 단계의 기본 모델을 덮는다
+    assert.equal((await wf.setAssignment({ nodeId: 'collectOss', modelId: 'gpt-6.3-astra-xhigh' })).ok, true);
     s = await setup({ workflowModel: (account, nodeId) => wf.assignedModel(account, nodeId) });
     await act(s, 'about-save', ABOUT);
     await act(s, 'level', { level });
     const log = [];
     await s.features.run(spec(s, 'codex'), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log }), httpGet: s.net.get, now: () => NOW });
     assert.ok(log.length >= 1, `level ${level}`);
-    for (const call of log) { const { timeoutMs, ...opts } = call.options; assert.deepEqual(opts, { model: 'gpt-6.2-sol', effort: 'max' }, `level ${level}`); }
+    for (const call of log) { const { timeoutMs, ...opts } = call.options; assert.deepEqual(opts, { model: 'gpt-6.3-astra', effort: 'xhigh' }, `level ${level}`); }
     // 다른 회원의 업무 줄에는 이 회원의 고름이 실리지 않는다
     const other = await setup({ workflowModel: (account, nodeId) => wf.assignedModel({ ...account, synk_user_id: 'someone-else' }, nodeId) });
     await act(other, 'about-save', ABOUT);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { WF_COLUMNS, WF_NODE_NAMES, wfMapScene, wfHeadline, createWorkflowMap } from '../renderer/solio-workflow-map-model.mjs';
+import { WF_COLUMNS, WF_NODE_NAMES, WF_MODEL_STRENGTH, wfMapScene, wfHeadline, createWorkflowMap } from '../renderer/solio-workflow-map-model.mjs';
 
 const require = createRequire(import.meta.url);
 const { WORKFLOW_MODELS, WORKFLOW_NODES, WORKFLOW_PRESETS, warningsFor, presetOf } = require('../src/solio-workflow-config.cjs');
@@ -40,9 +40,13 @@ test('지도: 3열(기획과 작성 → 검수 시스템 → 수집 시스템)�
   assert.deepEqual(sc.presets.map(p => [p.label, p.on]), [['솔리오 추천', true], ['속도 절약', false], ['Claude 중심', false], ['GPT 중심', false]]);
   assert.equal(sc.picker.title, '1차 교차 검수 담당 모델 고르기');
   assert.equal(sc.picker.models.length, 8);
-  assert.deepEqual(sc.picker.models.find(m => m.on).id, 'gpt-6.2-sol-max');
-  assert.equal(sc.picker.models.find(m => m.id === 'gpt-6.3-astra').strength, '구조 점검과 정밀 분석에 강합니다');
-  assert.equal(sc.picker.models.some(m => m.id === 'gpt-6.2-astra'), false);
+  assert.deepEqual(sc.picker.models.find(m => m.on).id, 'gpt-6.3-astra-xhigh');
+  assert.equal(sc.picker.models.find(m => m.id === 'gpt-6.3-astra').strength, '일반 구현과 웹 조사에 강합니다');
+  assert.equal(sc.picker.models.find(m => m.id === 'gpt-6.3-astra-xhigh').strength, '독립 교차 검수와 정밀 구조 점검에 강합니다');
+  assert.equal(sc.picker.models.find(m => m.on).name, 'GPT 6.3 Astra XHigh');
+  assert.equal(sc.picker.models.some(m => m.id === 'gpt-6.2-astra' || m.id === 'gpt-6.2-sol-max'), false);
+  assert.equal(Object.hasOwn(WF_MODEL_STRENGTH, 'gpt-6.2-sol-max'), false);
+  assert.deepEqual(Object.keys(WF_MODEL_STRENGTH).sort(), sc.picker.models.map(m => m.id).sort(), 'every catalog model has its own strength line');
   assert.deepEqual(Object.keys(sc.picker.models[0]).sort(), ['conn', 'id', 'name', 'on', 'strength', 'tier', 'vendor']);
   assert.equal(WF_COLUMNS.length, 3);
 });
@@ -122,7 +126,7 @@ test('세대 가드: 계정이 바뀌거나 로그아웃한 뒤 늦게 온 판�
   give(view({ ...DEFAULT, reviewPrimary: 'gemini-4-neon' }));
   assert.equal(await p, false);
   await flush();
-  assert.equal(m.scene().columns[1].cards[0].model, 'GPT 6.2 SOL MAX', '앞 계정의 저장 답이 새 계정의 지도를 바꾸지 않는다');
+  assert.equal(m.scene().columns[1].cards[0].model, 'GPT 6.3 Astra XHigh', '앞 계정의 저장 답이 새 계정의 지도를 바꾸지 않는다');
   m.sync(null);
   assert.equal(m.scene().stage, 'loading');
   assert.equal(await m.handle('wf-model', 'gemini-4-neon'), false, '로그아웃 뒤에는 보내지 않는다');

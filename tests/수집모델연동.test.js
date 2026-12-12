@@ -112,7 +112,7 @@ const 오픈소스답 = JSON.stringify({ hot: [], fit: [] });
 const 옛클로드답 = (모델 = 'claude-opus-5-5') => JSON.stringify({ 결과: '받음', 고른답: { hot: [], fit: [], extra: [], a1: { when: '옛 세션', take: '옛 답', skip: '' } }, 모델, 추론: null, 초: 1 });
 
 test('기존 SOL · 카본 · 네온 값과 허용표 · 수집 노드는 그대로 얼어 있다', () => {
-  assert.deepEqual({ ...수집모델.SOL }, { 이름: 'SOL', 모델: 'gpt-6.2-sol', 추론: 'max' });
+  assert.deepEqual({ ...수집모델.SOL }, { 이름: 'SOL', 모델: 'gpt-6.3-astra', 추론: 'high' });
   assert.deepEqual({ ...수집모델.카본 }, { 이름: '카본', 모델: 'gemini-4-carbon-high' });
   assert.deepEqual({ ...수집모델.네온 }, { 이름: '네온', 웹모델: 'Neon', 수준: '기본' });
   for (const v of [수집모델.SOL, 수집모델.카본, 수집모델.네온, 수집모델.허용모델, 수집모델.수집노드]) assert.ok(Object.isFrozen(v));
@@ -176,7 +176,7 @@ test('서버가 없거나 닫혔으면 예외 없이 null이고 기본값으로 
   const t0 = Date.now();
   assert.equal(await 수집모델.워크플로우읽기({ 엔드포인트: 없음 }), null);
   assert.deepEqual(await 수집모델.노드모델('collectContests', 'sol', { 기본: 공모.누가들.sol, 엔드포인트: 없음 }),
-    { 이름: 'Sol', 모델: 'gpt-6.2-sol', 추론: 'max', 출처: '기본', 선택모델ID: null });
+    { 이름: 'Sol', 모델: 'gpt-6.3-astra', 추론: 'high', 출처: '기본', 선택모델ID: null });
   assert.equal((await 수집모델.노드모델('collectOss', 'carbon', { 기본: 조사.조사관들.carbon, env: { SOLIO_WORKFLOW_ENDPOINT: 없음 } })).출처, '기본');
   const 서버 = await 시험서버(활성({ collectOss: 'gpt-6-luna' }));
   assert.equal((await 수집모델.노드모델('collectOss', 'sol', { 엔드포인트: 서버.엔드포인트 })).모델, 'gpt-6-luna');
@@ -230,6 +230,19 @@ test('과도기 구버전 Solio 앱이 보낸 gpt-6.2-astra는 정본 gpt-6.3-as
   assert.equal(await 수집모델.워크플로우읽기({ 엔드포인트: 밖만.엔드포인트 }), null, '별칭에 없는 옛 번호');
 });
 
+test('6.3 Astra 전환: 구버전 Solio 앱이 보낸 gpt-6.2-sol-max는 데스크톱 별칭과 같은 gpt-6.3-astra-xhigh로 올리고, 허용표에서 옛 SOL은 빠진다', async () => {
+  assert.equal(Object.hasOwn(수집모델.허용모델, 'gpt-6.2-sol-max'), false);
+  assert.deepEqual({ ...수집모델.허용모델['gpt-6.3-astra-xhigh'] }, { vendor: 'gpt', 모델: 'gpt-6.3-astra', 추론: 'xhigh' });
+  assert.deepEqual({ ...수집모델.허용모델['gpt-6.3-astra'] }, { vendor: 'gpt', 모델: 'gpt-6.3-astra', 추론: 'high' });
+  assert.deepEqual(await 데스크톱.resolveWorkflowTurnOptions(async () => 'gpt-6.2-sol-max', 'collectOss', 'codex'), { model: 'gpt-6.3-astra', effort: 'xhigh' }, '데스크톱 본체와 1:1로 같은 승격');
+  const s = await 시험서버(활성({ collectOss: 'gpt-6.2-sol-max', collectContests: 'gpt-6.2-astra' }));
+  const 읽음 = await 수집모델.워크플로우읽기({ 엔드포인트: s.엔드포인트 });
+  assert.deepEqual(읽음.assignments, { collectOss: 'gpt-6.3-astra-xhigh', collectContests: 'gpt-6.3-astra' });
+  assert.deepEqual(await 수집모델.노드모델('collectOss', 'sol', { 기본: 수집모델.SOL, 엔드포인트: s.엔드포인트 }),
+    { ...수집모델.SOL, 모델: 'gpt-6.3-astra', 추론: 'xhigh', 출처: 'solio', 선택모델ID: 'gpt-6.3-astra-xhigh', 세션ID: 세션A });
+  assert.equal((await 수집모델.노드모델('collectOss', 'carbon', { 기본: 수집모델.카본, 엔드포인트: s.엔드포인트 })).출처, '기본', '승격한 GPT 배정도 agy에 넣지 않는다');
+});
+
 test('실물 데스크톱 서비스: 공모찾기 · 오픈소스조사 · 디자인참고가 collectContests · collectOss · collectDesign 배정으로 Codex · agy · Claude를 부른다', async () => {
   const { wf } = await 데스크톱회원();
   const 엔드포인트 = wf.ipcEndpoint;
@@ -255,7 +268,7 @@ test('실물 데스크톱 서비스: 공모찾기 · 오픈소스조사 · 디�
     assert.equal(r.모델출처, 'solio');
     a = 받아적기();
     await 공모.부르기('sol', '요청', 60_000, { 엔드포인트, 실행: a.실행 });
-    assert.equal(값(a.부름[0].인자들, '-m'), 'gpt-6.2-sol', 'Gemini 배정은 Codex에 넣지 않는다');
+    assert.equal(값(a.부름[0].인자들, '-m'), 'gpt-6.3-astra', 'Gemini 배정은 Codex에 넣지 않는다');
     // 오픈소스조사: collectOss → sol · carbon · claude, 노드를 주면 그 자리
     assert.equal((await wf.setAssignment({ nodeId: 'collectOss', modelId: 'gpt-6-luna' })).ok, true);
     assert.equal((await wf.setAssignment({ nodeId: 'collectDesign', modelId: 'gemini-4-neon' })).ok, true);
@@ -302,32 +315,34 @@ test('실물 데스크톱 서비스: 공모찾기 · 오픈소스조사 · 디�
 
 test('R8 P0-2 공모찾기: 모델을 고른 뒤 띄우기 직전에 로그아웃 · 계정 전환이 있으면 옛 회원 모델이 아니라 최신 모델로 부르고 요약도 그 값이다', async () => {
   const 돌려 = async (바꿈) => {
-    const 서버 = await 시험서버(활성({ collectContests: 'gpt-6.3-astra' }));
+    // 회원 A는 기본값(gpt-6.3-astra · high)과 실행 인자가 갈리는 XHigh를 골랐다
+    const 서버 = await 시험서버(활성({ collectContests: 'gpt-6.3-astra-xhigh' }));
     const a = 받아적기('');
     const 부르기 = async (누가, 글내용, 시간ms, 옵션) => { 바꿈(서버); return 공모.부르기(누가, 글내용, 시간ms, { ...옵션, 실행: a.실행 }); };
     const 줄들 = await 받아찍기(() => 공모.main(['sol', '--보관함', 방(), '--시간분', '1'], { 부르기, 엔드포인트: 서버.엔드포인트 }));
     return { 요약: JSON.parse(줄들.at(-1)), 인자: a.부름.map((x) => [값(x.인자들, '-m'), 추론값(x.인자들)]) };
   };
-  // 대조: 그대로면 고른 Astra
+  // 대조: 그대로면 고른 Astra XHigh
   let r = await 돌려(() => {});
-  assert.deepEqual(r.인자, [['gpt-6.3-astra', 'model_reasoning_effort="high"']]);
+  assert.deepEqual(r.인자, [['gpt-6.3-astra', 'model_reasoning_effort="xhigh"']]);
   assert.deepEqual([r.요약.입력출처, r.요약.모델, r.요약.모델출처], ['ai', 'gpt-6.3-astra', 'solio']);
-  // 로그아웃 → 기본 SOL MAX
+  // 로그아웃 → 기본 6.3 Astra high
   r = await 돌려((s) => s.바꾸기(꺼짐));
-  assert.deepEqual(r.인자, [['gpt-6.2-sol', 'model_reasoning_effort="max"']]);
-  assert.deepEqual([r.요약.모델, r.요약.모델출처], ['gpt-6.2-sol', '기본']);
+  assert.deepEqual(r.인자, [['gpt-6.3-astra', 'model_reasoning_effort="high"']]);
+  assert.deepEqual([r.요약.모델, r.요약.모델출처], ['gpt-6.3-astra', '기본']);
   // B 회원으로 전환(B는 Luna) → Luna
   r = await 돌려((s) => s.바꾸기(활성({ collectContests: 'gpt-6-luna' }, { sessionId: 세션B })));
   assert.deepEqual(r.인자, [['gpt-6-luna', 'model_reasoning_effort="low"']]);
   assert.deepEqual([r.요약.모델, r.요약.모델출처], ['gpt-6-luna', 'solio']);
   // 앱이 꺼짐 → 기본
   r = await 돌려((s) => s.닫기());
-  assert.deepEqual([r.인자[0][0], r.요약.모델출처], ['gpt-6.2-sol', '기본']);
+  assert.deepEqual(r.인자, [['gpt-6.3-astra', 'model_reasoning_effort="high"']]);
+  assert.deepEqual([r.요약.모델, r.요약.모델출처], ['gpt-6.3-astra', '기본']);
   // 외부에서 넘긴 선택모델도 띄우기 직전 값이 이긴다
   const 서버 = await 시험서버(꺼짐);
   const a = 받아적기();
-  const 결과 = await 공모.부르기('sol', '요청', 60_000, { 선택모델: { 이름: 'Sol', 모델: 'gpt-6.3-astra', 추론: 'high', 출처: 'solio', 세션ID: 세션A }, 엔드포인트: 서버.엔드포인트, 실행: a.실행 });
-  assert.deepEqual([값(a.부름[0].인자들, '-m'), 결과.사용모델, 결과.모델출처], ['gpt-6.2-sol', 'gpt-6.2-sol', '기본']);
+  const 결과 = await 공모.부르기('sol', '요청', 60_000, { 선택모델: { 이름: 'Sol', 모델: 'gpt-6.3-astra', 추론: 'xhigh', 출처: 'solio', 선택모델ID: 'gpt-6.3-astra-xhigh', 세션ID: 세션A }, 엔드포인트: 서버.엔드포인트, 실행: a.실행 });
+  assert.deepEqual([값(a.부름[0].인자들, '-m'), 추론값(a.부름[0].인자들), 결과.사용모델, 결과.모델출처], ['gpt-6.3-astra', 'model_reasoning_effort="high"', 'gpt-6.3-astra', '기본']);
   // --답 재처리는 AI를 부르지 않으니 입력출처: 파일만
   const 답 = path.join(방(), '답.txt');
   fs.writeFileSync(답, '이건 JSON이 아니다');
@@ -389,17 +404,17 @@ test('R8 P0-2 · P1-4 오픈소스조사: 띄우기 직전 세션이 바뀌면 �
   assert.doesNotMatch(fs.readFileSync(path.join(날폴더, '보고.md'), 'utf8'), /Claude/);
 });
 
-test('R8 P1-3 오픈소스조사: 같은 날 SOL에서 Astra로 바꾸면 오늘 답_sol.json을 다시 쓰지 않고 새로 부르며, 모델 기록 없는 옛 답은 기본일 때만 쓴다', async () => {
+test('R8 P1-3 오픈소스조사: 같은 날 Astra XHigh에서 Astra로 바꾸면 오늘 답_sol.json을 다시 쓰지 않고 새로 부르며, 모델 기록 없는 옛 답은 기본일 때만 쓴다', async () => {
   const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
   const 답파일 = path.join(날폴더, '답_sol.json');
-  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-sol-max' }));
+  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra-xhigh' }));
   const 돌려 = async () => {
     const a = 받아적기(오픈소스답);
     await 조용히(() => 조사.main(['조사', 'sol', '--보관함', 보관함, '--날짜', 날짜], { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: 서버.엔드포인트 }));
     return a.부름.map((x) => [값(x.인자들, '-m'), 추론값(x.인자들)]);
   };
-  assert.deepEqual(await 돌려(), [['gpt-6.2-sol', 'model_reasoning_effort="max"']]);
-  assert.deepEqual([읽기(답파일).결과, 읽기(답파일).모델, 읽기(답파일).추론], ['받음', 'gpt-6.2-sol', 'max']);
+  assert.deepEqual(await 돌려(), [['gpt-6.3-astra', 'model_reasoning_effort="xhigh"']]);
+  assert.deepEqual([읽기(답파일).결과, 읽기(답파일).모델, 읽기(답파일).추론], ['받음', 'gpt-6.3-astra', 'xhigh']);
   assert.deepEqual(await 돌려(), [], '같은 모델 · 추론이면 오늘 답을 다시 쓴다');
   서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }));
   assert.deepEqual(await 돌려(), [['gpt-6.3-astra', 'model_reasoning_effort="high"']]);
@@ -596,8 +611,8 @@ test('R9 P0-2 오픈소스조사: 전부는 겹친 회차가 디스크 답을 �
   서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }));
   assert.equal(await 돌려(), 1, '다른 회원 세션이면 같은 모델이어도 새로 부른다');
   assert.equal(읽기(path.join(날폴더, '답_sol.json')).세션ID, 세션B);
-  assert.equal(조사.답재사용({ 모델: 'gpt-6.2-sol', 추론: 'max', 모델출처: 'solio', 세션ID: 세션A }, { 모델: 'gpt-6.2-sol', 추론: 'max', 출처: '기본' }), false, '로그아웃 뒤 기본 모델이어도 옛 회원 답은 쓰지 않는다');
-  assert.equal(조사.답재사용({ 모델: 'gpt-6.2-sol', 추론: 'max', 모델출처: '기본' }, { 모델: 'gpt-6.2-sol', 추론: 'max', 출처: '기본' }), true);
+  assert.equal(조사.답재사용({ 모델: 'gpt-6.3-astra', 추론: 'high', 모델출처: 'solio', 세션ID: 세션A }, { 모델: 'gpt-6.3-astra', 추론: 'high', 출처: '기본' }), false, '로그아웃 뒤 기본 모델이어도 옛 회원 답은 쓰지 않는다');
+  assert.equal(조사.답재사용({ 모델: 'gpt-6.3-astra', 추론: 'high', 모델출처: '기본' }, { 모델: 'gpt-6.3-astra', 추론: 'high', 출처: '기본' }), true);
 });
 function 읽기안전(f) { try { return 읽기(f); } catch { return null; } }
 
@@ -677,13 +692,13 @@ test('R9 P2-2 엔드포인트: 빈 엔드포인트도 사전 조회와 실행 �
     await 조용히(() => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, { 부르기: async (누가, 글, ms, 옵션) => { 받음.push({ 누가, 옵션 }); return { 막힘: '실패', 까닭: '시험' }; }, 엔드포인트: '', 설정env }));
     assert.deepEqual(받음.map((x) => x.누가).sort(), ['carbon', 'sol']);
     assert.ok(받음.every((x) => Object.hasOwn(x.옵션, '엔드포인트') && x.옵션.엔드포인트 === ''));
-    // 오픈소스조사: 사전 조회 · 실행 직전 조회 모두 ''를 받아 SOL은 기본 SOL MAX
+    // 오픈소스조사: 사전 조회 · 실행 직전 조회 모두 ''를 받아 SOL은 기본 6.3 Astra high
     await 바이너리(async () => {
       const o = 오픈소스보관함();
       const a = 받아적기(오픈소스답);
       본것.length = 0;
       await 조용히(() => 조사.main(['전부', '--보관함', o.보관함, '--날짜', o.날짜], { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: '', 설정env }));
-      assert.deepEqual(a.부름.filter((x) => x.인자들.includes('-m')).map((x) => 값(x.인자들, '-m')), ['gpt-6.2-sol']);
+      assert.deepEqual(a.부름.filter((x) => x.인자들.includes('-m')).map((x) => 값(x.인자들, '-m')), ['gpt-6.3-astra']);
       assert.ok(본것.length >= 3, JSON.stringify(본것));
       assert.ok(본것.every(([, , e]) => e === ''), JSON.stringify(본것));
     });
@@ -717,7 +732,7 @@ test('R10 P0-1 오픈소스 보고 단독: A의 솔리오 답이 남은 날 B로
 test('R10 P0-1 디자인참고: SYNK_DESIGN_REVIEWERS=none이면 하루줄들 · 디자인판 · main 판에 남은 답_sol.json이 섞이지 않고, 솔리오 답은 지금 세션 것만 싣는다', async () => {
   const { 보관함, 날짜 } = 디자인보관함();
   const 고른답 = { a1: { when: '옛 회차', take: '옛 답', skip: '' } };
-  fs.writeFileSync(path.join(보관함, 날짜, '답_sol.json'), JSON.stringify({ 결과: '받음', 고른답, 모델: 'gpt-6.2-sol', 추론: 'max', 모델출처: '기본', 초: 1 }));
+  fs.writeFileSync(path.join(보관함, 날짜, '답_sol.json'), JSON.stringify({ 결과: '받음', 고른답, 모델: 'gpt-6.3-astra', 추론: 'high', 모델출처: '기본', 초: 1 }));
   assert.deepEqual(디.하루줄들(보관함, 날짜, {})[0].reviewers, ['SOL'], '대조: 허용조사관이 없으면 읽는다');
   assert.deepEqual(디.하루줄들(보관함, 날짜, {}, { 허용조사관: [] })[0].reviewers, []);
   assert.deepEqual(디.디자인판(보관함, { 오늘: 날짜, 허용조사관: [] })[0].reviewers, []);

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { 실행, 명령꼴 } from './실행.mjs';
 
-export const GPT모델 = 'gpt-6.2-sol';
+export const GPT모델 = 'gpt-6.3-astra';
 export const 도구끄기 = Object.freeze(['--ignore-user-config', '--ignore-rules', '--disable', 'shell_tool', '--disable', 'apps', '--disable', 'plugins',
   '--disable', 'memories', '--disable', 'browser_use', '--disable', 'computer_use', '--disable', 'in_app_browser']);
 /** 주간 몫 문턱(설계 6-10, 벤치마킹은 오리진 RSI v2 1.2에서 85 → 90): 벤치마킹 90, 수집 95, 판정 98. */
@@ -34,7 +34,7 @@ export function 환경(홈, codexHome) {
 
 export function 인자({ 빈곳, 스키마, 답파일, 판정 = false }) {
   return ['exec', '--skip-git-repo-check', '--ephemeral', '--json', '-s', 'read-only', '-C', 빈곳,
-    '-m', GPT모델, '-c', `model_reasoning_effort="${판정 ? 'medium' : 'max'}"`, '-c', `web_search="${판정 ? 'disabled' : 'live'}"`,
+    '-m', GPT모델, '-c', `model_reasoning_effort="${판정 ? 'medium' : 'high'}"`, '-c', `web_search="${판정 ? 'disabled' : 'live'}"`,
     ...도구끄기, '--output-schema', 스키마, '-o', 답파일, '-'];
 }
 

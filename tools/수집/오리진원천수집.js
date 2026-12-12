@@ -2,7 +2,7 @@
 'use strict';
 /**
  * 오리진 원천 수집(2026-12-02). 유호님이 오리진을 총괄 · 수집 · 기획 · 구현으로 나누신 날의 수집 역할이다(docs/오리진/역할/수집.md,
- * 「수집은 수집을 잘하는 AI가, 고르는 것은 Claude가」). 부서 하나의 「모을 인정 지표」를 GPT SOL MAX와 카본에 같은 요청문으로 동시에 묻고,
+ * 「수집은 수집을 잘하는 AI가, 고르는 것은 Claude가」). 부서 하나의 「모을 인정 지표」를 GPT 6.3 Astra high와 카본에 같은 요청문으로 동시에 묻고,
  * 받은 줄을 저장소 밖에 쌓는다. 고르고 저장소(docs/오리진/수집함/)에 넣는 일은 기획 회차가 한다.
  * Windows 「SYNK 수집」(tools/수집/돌리기.js)이 목록.json의 「오리진원천-<부서>」 줄로 부른다. AI 세션 없이 돈다.
  *
@@ -110,7 +110,7 @@ function 카본모델() {
   const m = String(수집모델.카본.모델).match(/^(.+)-(low|medium|high|xhigh)$/);
   return m ? { 모델: m[1], 수준: m[2] } : { 모델: String(수집모델.카본.모델), 수준: 'high' };
 }
-/** 줄의 「수집」 칸 — 수집함/ACADEMY.jsonl과 같은 꼴(「gpt-6.2-sol max」 · 「gemini-4-carbon high」). */
+/** 줄의 「수집」 칸 — 수집함/ACADEMY.jsonl과 같은 꼴(「gpt-6.3-astra high」 · 「gemini-4-carbon high」). */
 function 수집이름(담당) {
   if (담당 === 'SOL') return `${수집모델.SOL.모델} ${수집모델.SOL.추론}`;
   const c = 카본모델();

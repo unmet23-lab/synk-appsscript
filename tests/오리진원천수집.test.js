@@ -264,7 +264,7 @@ test('카본 답: agy JSON 끝 줄의 response 칸을 풀어 줄을 건진다', 
 });
 
 test('줄 맞추기와 거르기: 출처 없는 줄 · 이미 모은 출처 · 회차 안 겹친 주소를 빼고 센다', () => {
-  const 맞 = (o) => 수.줄맞추기(o, { 날짜, 부서: 'PULSE', 수집: 'gpt-6.2-sol max' });
+  const 맞 = (o) => 수.줄맞추기(o, { 날짜, 부서: 'PULSE', 수집: 'gpt-6.3-astra high' });
   const a = 맞({ title: 'English 키', source: 'see [here](https://e.example.com/post/1).', 지표: ['3%', '5%'] });
   assert.deepEqual(Object.keys(a), ['날짜', '부서', '수집', '제목', '출처', '대상', '칭찬', '불만', '지표', '시험']);
   assert.equal(a.출처, 'https://e.example.com/post/1');
