@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 360,
+  "expectedCount": 362,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2882,6 +2882,22 @@
       "id": "S360",
       "file": "tests/워커기억_검수루프.test.mjs",
       "name": "[r7 GA3 · GA7] 감시는 Windows에서 대소문자를 가리지 않는다 — GONE.MJS의 잠깐 출현도 gone.mjs 적중",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S361",
+      "file": "tests/고유엔진주간증류_및_서버드레인.test.mjs",
+      "name": "코텍스원장예약설치.ps1 GA8 실행: 도구가 하나라도 없는 저장소면 아무 예약도 등록하지 않고 오류로 끝난다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S362",
+      "file": "tests/고유엔진주간증류_및_서버드레인.test.mjs",
+      "name": "코텍스원장예약설치.ps1: Windows PowerShell 5.1 파서 오류 0건",
       "group": "Windows 전용",
       "route": "windows",
       "profile": "default"
