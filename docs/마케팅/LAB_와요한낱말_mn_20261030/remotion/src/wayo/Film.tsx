@@ -249,7 +249,7 @@ const EndCard: React.FC<{ p: LocPack }> = ({ p }) => {
       <div style={{ fontFamily: p.font, fontWeight: 800, fontSize: p.endHeadSize, color: C.brown, maxWidth: 820, textAlign: 'center', whiteSpace: 'pre-line' }}>{p.endHead}</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 22, marginTop: 30, width: 700 }}>
         {p.verbs.map((v, k) => (
-          <div key={k} style={{ background: '#EFE4D2', borderRadius: 24, padding: '14px 0 16px', textAlign: 'center', opacity: fadeIn(f, T.card + 0.08 * k, 0.3) }}>
+          <div key={k} style={{ background: '#EFE4D2', borderRadius: 24, padding: '14px 0 16px', textAlign: 'center', opacity: fadeIn(f, T.cells[k] ?? T.cells[T.cells.length - 1], 0.3) }}>
             <div style={{ fontFamily: p.font, fontWeight: 800, fontSize: p.verbSize, color: C.brown, lineHeight: 1.1 }}>{v}</div>
             <div style={{ fontFamily: p.font, fontWeight: 700, fontSize: p.nounSize, color: C.brown, opacity: 0.7, marginTop: 4 }}>{p.nouns[k]}</div>
           </div>
