@@ -137,7 +137,8 @@ const EXPECTED_CREDS = {
   'sns-comment-auto': ['claude-keys.json', 'workspace.json', 'telegram.env'],
   'origin-autonomy': [],
   'frontier-radar': [],
-  'ledger-drain': [],
+  // 트랙 3(12-12): 원장 드레인 자격(없으면 서버준비.sh가 빈 객체 {}를 두고 작업은 NO_DRAIN_CREDENTIALS로 건너뛴다)
+  'ledger-drain': ['tier4-drain.json'],
   health: ['telegram.env'],
 };
 const 성공 = { code: 0, out: '', err: '', ms: 1, timedOut: false };
@@ -183,7 +184,7 @@ test('단위 목록은 설계 표 그대로다(시각 · 시한 · 자격 · 기
     'tip-sync': ['*:05,35:00', 15, 3, 2], 'tip-judge': ['*:20:00', 45, 5, 4], 'design-ref': ['*-*-* 06:30:00', 30, 1, 48], 'rsi-health': ['*-*-* 03:40:00', 45, 3, 36],
     'seoul-day': ['*-*-* 10:30:00', 60, 2, 36], 'origin-plan': ['*-*-* 05:20:00', 75, 2, 36], 'origin-chief': ['*-*-* 21:10:00', 45, 2, 36], 'origin-build': ['*-*-* 02,10,18:40:00', 90, 2, 36],
     'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], 'sns-comment-auto': ['*:00/5:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
-    'origin-autonomy': ['*-*-* 06,18:00:00', 10, 0, 24], 'frontier-radar': ['*-*-* 06:15:00', 10, 0, 36], 'ledger-drain': ['*:50:00', 10, 0, 4],
+    'origin-autonomy': ['*-*-* 06,18:00:00', 10, 0, 24], 'frontier-radar': ['*-*-* 06:15:00', 10, 0, 36], 'ledger-drain': ['*:50:00', 10, 1, 4],
   };
   for (const [id, [cal, min, creds, age]] of Object.entries(표)) assert.deepEqual([u[id].calendar[0], u[id].timeoutMin, u[id].credentials.length, u[id].maxAgeHours], [`${cal} Asia/Seoul`, min, creds, age], id);
   for (const x of Object.values(u)) assert.deepEqual(x.credentials, EXPECTED_CREDS[x.id], x.id);
@@ -1524,6 +1525,7 @@ test('설치 자격: 정한 칸만 뽑고, 카드 조직 · 한도키는 빼며,
   write(path.join(local, 'synk', 'tip-ledger.json'), JSON.stringify({ url: 'https://x', token: 'T', extra: 'NOPE' }));
   write(path.join(d, 'SYNK_보안', '클로드_키목록.json'), JSON.stringify({ 키: [{ 이름: 'A', 키파일: 'a.txt', 갱신일: 1, 메모: 'NOPE' }, { 이름: 'L', 키파일: 'l.txt', 한도USD: 5 }, { 이름: 'M', 키파일: '없음.txt' }], 한도키: [{ 이름: '카드', 키파일: 'card.txt', 한도USD: 100 }] }));
   for (const f of ['a', 'l', 'card']) write(path.join(d, 'SYNK_보안', `${f}.txt`), 가짜키(f));
+  write(path.join(d, 'SYNK_보안', 'supabase-tier4-drain.json'), JSON.stringify({ url: 'https://abcdefgh.supabase.co', serviceRoleKey: 'svc-key', memo: 'NOPE' }));
   const 칸 = { 'SYNK/SNS/workspace-automation': { email: 'e', password: 'p', x: 'NOPE' }, 'SYNK/SNS/tip-ledger-status': { token: 'S', x: 'NOPE' }, 'SYNK/RSI/workspace-upload-token': { origin: 'https://o', token: 'R' } };
   const 물은 = [];
   const { payload, 목록 } = m.credsPayload({ home: d, local, store: (n) => { 물은.push(n); return 칸[n] ?? null; }, mail: () => ({ schema: 'synk-auto-mail-accounts/v1', client: null, accounts: [] }) });
@@ -1602,7 +1604,9 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   const files = m.collectFiles();
   for (const f of ['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', '메일연결.mjs', '노드.mjs', '단위만들기.mjs', 'README.md']) assert.ok(!files.includes(`tools/자동화서버/${f}`), f);
   assert.ok(files.includes('tools/자동화서버/bin/내보내기읽기.py') && files.includes('tools/lib/텔레그램보내기.js') && files.includes('tools/lib/클로드키.js') && files.includes('tools/자동화서버/bin/실행.mjs'));
-  assert.ok(files.every((f) => /^tools\/(자동화서버|lib)\//.test(f)));
+  // 트랙 3(12-12): 원장 드레인 도구 하나만 tools 바로 아래에서 함께 간다(서버의 BAD_PATH 검사도 같은 하나만 받는다)
+  assert.ok(files.every((f) => /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$)/.test(f)));
+  assert.ok(files.includes('tools/원장드레인.mjs') && files.includes('tools/lib/원장스풀러.js'));
   const b = JSON.parse(m.buildBundle(files, REPO, 'a'.repeat(40)));
   for (const f of b.files) { const buf = Buffer.from(f.b64, 'base64'); assert.equal(sha(buf), f.sha256); assert.ok(!buf.includes(13), f.path); }
   // 묶음만으로 서버에서 실제로 불러진다

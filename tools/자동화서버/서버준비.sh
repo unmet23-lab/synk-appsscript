@@ -23,7 +23,7 @@ SECRETS=$ETC/secrets
 NEW_TIMERS=/run/synk-auto-new-timers
 REPO_URL=https://github.com/unmet23-lab/synk-appsscript.git
 NODE_MAJOR=v24
-CRED_NAMES=(workspace.json telegram.env tip-ledger.json tip-ledger-status.json rsi-upload-token.json claude-keys.json mail-accounts.json)
+CRED_NAMES=(workspace.json telegram.env tip-ledger.json tip-ledger-status.json rsi-upload-token.json claude-keys.json mail-accounts.json tier4-drain.json)
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'ERROR %s\n' "$*" >&2; exit 1; }
@@ -138,6 +138,8 @@ EOF
   for n in "${CRED_NAMES[@]}"; do [ -e "$SECRETS/$n" ] && { chown root:root "$SECRETS/$n"; chmod 0600 "$SECRETS/$n"; }; done
   # 메일을 아직 연결하지 않아도 단위가 시작되어 NO_ACCOUNTS로 조용히 끝나게 빈 목록을 둔다.
   [ -s "$SECRETS/mail-accounts.json" ] || { printf '{"schema":"synk-auto-mail-accounts/v1","accounts":[]}\n' > "$SECRETS/mail-accounts.json"; chmod 0600 "$SECRETS/mail-accounts.json"; }
+  # 원장 드레인 자격을 아직 올리지 않아도 LoadCredential=tier4-drain.json이 실패하지 않게 빈 객체를 둔다(작업은 NO_DRAIN_CREDENTIALS로 건너뛴다).
+  [ -s "$SECRETS/tier4-drain.json" ] || { printf '{}\n' > "$SECRETS/tier4-drain.json"; chmod 0600 "$SECRETS/tier4-drain.json"; }
   local o; for o in off off.install; do [ -e "$ETC/$o" ] && { chown root:root "$ETC/$o"; chmod 0644 "$ETC/$o"; }; done
   # SNS 댓글 실제 게시 스위치(GC1 · CC4). root만 고칠 수 있게 둔다 — 서비스 사용자가 공개 답글을 켜지 못한다.
   [ -e "$ETC/sns-comment-mode" ] && { chown root:root "$ETC/sns-comment-mode"; chmod 0644 "$ETC/sns-comment-mode"; }
@@ -772,7 +774,7 @@ install_app() {
       if (j.schema !== "synk-auto-bundle/v1" || !Array.isArray(j.files) || !j.files.length) throw Error("BUNDLE_SHAPE");
       if (commit && j.commit !== commit) throw Error("BUNDLE_COMMIT " + j.commit);
       for (const f of j.files) {
-        if (typeof f.path !== "string" || f.path.split("/").some((x) => x === ".." || x === "" || x === ".") || !/^tools\/(자동화서버|lib)\//.test(f.path)) throw Error("BAD_PATH " + f.path);
+        if (typeof f.path !== "string" || f.path.split("/").some((x) => x === ".." || x === "" || x === ".") || !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$)/.test(f.path)) throw Error("BAD_PATH " + f.path);
         const buf = Buffer.from(f.b64, "base64");
         if (crypto.createHash("sha256").update(buf).digest("hex") !== f.sha256) throw Error("FILE_SHA " + f.path);
         const out = path.join(dest, f.path);
@@ -932,6 +934,7 @@ const SHAPES = {
   "rsi-upload-token.json": (v) => str(v.token),
   "claude-keys.json": (v) => v.schema === "synk-claude-keys-bundle/v1" && v.list && Array.isArray(v.list["키"]) && v.list["키"].length > 0 && v.list["한도키"] === undefined && v.list["키"].every((k) => k && k["한도USD"] == null) && v.keys && typeof v.keys === "object" && !Array.isArray(v.keys)
     && v.list["키"].every((k) => { const n = k["키파일"], b = typeof n === "string" && Object.hasOwn(v.keys, n) ? v.keys[n] : null; return str(b) && /^[A-Za-z0-9+\/]+={0,2}$/.test(b) && /^\s*sk-ant-\S+\s*$/.test(Buffer.from(b, "base64").toString("utf8").replace(/^\uFEFF/, "")); }),
+  "tier4-drain.json": (v) => str(v.url) && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(v.url) && str(v.serviceRoleKey) && !/\s/.test(v.serviceRoleKey),
   "mail-accounts.json": (v) => v.schema === "synk-auto-mail-accounts/v1" && Array.isArray(v.accounts) && v.accounts.every((a) => a && str(a.email) && str(a.refreshToken)) && (!v.accounts.length || (v.client && str(v.client.id))),
 };
 const plan = [];

@@ -19,6 +19,7 @@ Environment=SYNK_AUTO_ROOT=/srv/synk-auto
 Environment=SYNK_AUTO_ETC=/etc/synk-auto
 Environment=PATH=/opt/synk-auto/bin:/opt/synk-auto/venv/bin:/usr/local/bin:/usr/bin:/bin
 UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN SYNK_ALLOW_PAID_API
+LoadCredential=tier4-drain.json:/etc/synk-auto/secrets/tier4-drain.json
 UMask=0007
 ExecStart=/opt/synk-auto/bin/node /opt/synk-auto/app/tools/자동화서버/bin/실행.mjs ledger-drain
 ExecStopPost=-/opt/synk-auto/bin/node /opt/synk-auto/app/tools/자동화서버/bin/실행.mjs ledger-drain --정리

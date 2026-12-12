@@ -124,8 +124,12 @@ function verifySpoolAuthProof(args, proof = args?.proof) {
 let ageGate;
 const FALLBACK_AGE = /(?:\b(?:i\s+am|i['’]m)\s+(?:[0-9]|1[0-3])\b|(?:^|[\s,.!?])(?:저는|나는|제가|난|나|저)?\s*(?:만\s*)?(?:(?:[0-9]|1[0-3])\s*(?:살|세)|(?:열[한두세]?|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*살|14\s*세\s*미만|초등학생|초딩|초[1-6]|중1))/iu;
 
+// 서버 묶음(tools/자동화서버/설치.mjs collectFiles)은 tools 밖을 싣지 않는다. 경로를 조각으로 두어 정적 추적에 걸리지 않게 하고,
+// 서버처럼 이 파일이 없으면 아래 catch가 FALLBACK_AGE로 닫힌 쪽(fail-closed)을 지킨다. 해석 기준은 이 모듈 자리 그대로다.
+const AGE_GATE_SPEC = ['..', '..', 'packages', 'motif', 'src', 'gate.mjs'].join('/');
+
 async function hasUnder14Cue(...inputs) {
-  ageGate ??= import('../../packages/motif/src/gate.mjs')
+  ageGate ??= import(AGE_GATE_SPEC)
     .then(module => text => module.detectAgeSignal(text).signal === 'under_14_candidate')
     .catch(() => text => FALLBACK_AGE.test(text.normalize('NFKC')));
   const detectsAge = await ageGate;

@@ -28,8 +28,10 @@ const CODE_EXT = /\.(c|m)?js$/;
 const MAX_BUNDLE = 12 * 1024 * 1024;
 const MAX_CREDS = 8 * 1024 * 1024;
 const PREP_REL = 'tools/자동화서버/서버준비.sh';
-// 상대 경로로 부르지 않지만 서버가 자식 프로세스로 돌리는 공용 도구(CD3).
-const EXTRA = ['tools/lib/텔레그램보내기.js'];
+// 상대 경로로 부르지 않지만 서버가 자식 프로세스로 돌리는 공용 도구(CD3). 원장 드레인(ledger-drain)은 앱 묶음의 tools/원장드레인.mjs만 돌린다(GA2).
+const EXTRA = ['tools/lib/텔레그램보내기.js', 'tools/원장드레인.mjs'];
+/** Windows 사본에서 CRLF일 수 있어 서버에는 LF로 보내는 공용 파일(tools/lib · EXTRA의 tools 바로 아래 도구). tools/자동화서버/ 안은 늘 LF여야 한다. */
+export const LF로맞춤 = (rel) => /^tools\/lib\//.test(rel) || rel === 'tools/원장드레인.mjs';
 
 // ---------- 올릴 파일 고르기(시험이 부른다) ----------
 
@@ -89,8 +91,8 @@ export function buildBundle(files, repo = REPO, commit = null, { buffers = null 
     let buf = buffers ? buffers.get(rel) : fs.readFileSync(path.join(repo, ...rel.split('/')));
     if (!buf) throw Error(`검증하지 않은 파일은 묶지 않는다: ${rel}`);
     if (/^tools\/자동화서버\//.test(rel) && buf.includes(13)) throw Error(`CRLF가 섞였다: ${rel}`);
-    // tools/lib의 공용 파일은 Windows 사본에서 CRLF일 수 있다. 서버에는 저장소와 같은 LF로 보낸다.
-    if (/^tools\/lib\//.test(rel)) buf = Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'));
+    // tools/lib의 공용 파일과 원장드레인.mjs는 Windows 사본에서 CRLF일 수 있다. 서버에는 저장소와 같은 LF로 보낸다.
+    if (LF로맞춤(rel)) buf = Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'));
     out.files.push({ path: rel, mode: 0o644, sha256: crypto.createHash('sha256').update(buf).digest('hex'), b64: buf.toString('base64') });
   }
   const text = JSON.stringify(out);
@@ -183,8 +185,8 @@ export function 검증된파일(묶을, { repo = REPO, git = null, readFile = nu
     let buf = null;
     try { buf = read(f); } catch { /* 아래에서 걸림 */ }
     const algo = want?.length === 64 ? 'sha256' : 'sha1';
-    // 줄끝만 다른 tools/lib 파일은 같은 것으로 본다(묶음도 LF로 만든다).
-    const 같음 = want && buf && (깃blob(buf, algo) === want || (f.startsWith('tools/lib/') && 깃blob(Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')), algo) === want));
+    // 줄끝만 다른 tools/lib 파일 · 원장드레인.mjs는 같은 것으로 본다(묶음도 LF로 만든다).
+    const 같음 = want && buf && (깃blob(buf, algo) === want || (LF로맞춤(f) && 깃blob(Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')), algo) === want));
     if (같음) 버퍼.set(f, buf); else 걸림.push(f);
   }
   return { 걸림: [...new Set(걸림)].sort(), 버퍼 };
@@ -325,11 +327,31 @@ export function credsPayload({ home = os.homedir(), local = process.env.LOCALAPP
   add('claude-keys.json', claudeKeysBundle(path.join(home, 'SYNK_보안', '클로드_키목록.json')));
   const m = mail();
   add('mail-accounts.json', m ? Buffer.from(JSON.stringify(m)) : null);
+  // 원장 드레인 자격(선택) — 파일이 있고 url · serviceRoleKey가 모두 있을 때만 그 두 칸만 싣는다. 없으면 0바이트로 건너뛴다.
+  add('tier4-drain.json', tier4DrainMinimal(있으면(path.join(home, 'SYNK_보안', 'supabase-tier4-drain.json'))));
   const designSeed = 디자인씨앗({ home, now });
   if (designSeed) 목록.push([`디자인 자료 ${designSeed.files.length}개(서버에 없을 때만)`, designSeed.files.reduce((s, f) => s + Buffer.byteLength(f.b64, 'base64'), 0)]);
   const payload = Buffer.from(JSON.stringify({ schema: 'synk-auto-creds/v1', issuedAt, etc, ...(designSeed ? { designSeed } : {}) }));
   if (payload.length > MAX_CREDS) throw Error('자격 묶음이 너무 크다');
   return { payload, 목록 };
+}
+
+/**
+ * ~/SYNK_보안/supabase-tier4-drain.json에서 서버 드레인에 필요한 { url, serviceRoleKey } 두 칸만 뽑는다.
+ * url은 https://<ref>.supabase.co(자격 증명 · 경로 없음)만 받는다. 키 · 주소가 비었거나 꼴이 틀리거나 깨졌으면 null(건너뜀) — 값은 찍지 않는다.
+ */
+export function tier4DrainMinimal(buf) {
+  if (!buf || !buf.length) return null;
+  let j;
+  try { j = JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, '')); } catch { return null; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+  const url = typeof j.url === 'string' ? j.url.trim() : '';
+  const key = typeof j.serviceRoleKey === 'string' ? j.serviceRoleKey.trim() : '';
+  if (!url || !key || /[\s]/.test(key) || key.length > 4096) return null;
+  let u;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || !/^[a-z0-9-]+\.supabase\.co$/i.test(u.hostname) || (u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) return null;
+  return Buffer.from(JSON.stringify({ url: u.origin, serviceRoleKey: key }));
 }
 
 /** --지금실행 시한: 그 단위 timeoutMin + 3분. */

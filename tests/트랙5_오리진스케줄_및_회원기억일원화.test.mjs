@@ -41,7 +41,7 @@ test('목록.json 16단위와 systemd 파일이 같고, 새 단위 3종은 무�
   for (const id of NEW) {
     const u = 목록.units.find((x) => x.id === id);
     assert.ok(u, id);
-    assert.deepEqual([u.unit, u.user, u.calendar, u.timeoutMin, u.memoryMax, u.credentials, u.maxAgeHours, u.replaces, u.paused], [`synk-auto-${id}`, 'synk-auto', [기대[id][0]], 10, '512M', [], 기대[id][1], [], undefined], id);
+    assert.deepEqual([u.unit, u.user, u.calendar, u.timeoutMin, u.memoryMax, u.credentials, u.maxAgeHours, u.replaces, u.paused], [`synk-auto-${id}`, 'synk-auto', [기대[id][0]], 10, '512M', id === 'ledger-drain' ? ['tier4-drain.json'] : [], 기대[id][1], [], undefined], id);
     assert.deepEqual(쓰기자리[id], 기대[id][2]);
     const s = files[`${u.unit}.service`], tm = files[`${u.unit}.timer`];
     assert.ok(s && tm, `${id} 서비스 · 타이머`);
@@ -49,7 +49,9 @@ test('목록.json 16단위와 systemd 파일이 같고, 새 단위 3종은 무�
     assert.equal(fs.readFileSync(path.join(AUTO, 'systemd', `${u.unit}.timer`), 'utf8'), tm);
     for (const k of ['ProtectHome=yes', 'NoNewPrivileges=yes', 'CapabilityBoundingSet=', 'PrivateTmp=yes', 'ProtectSystem=strict', 'User=synk-auto', 'InaccessiblePaths=-/etc/synk-auto/secrets', 'ProtectKernelTunables=yes']) assert.ok(s.includes(`\n${k}\n`), `${id} ${k}`);
     assert.match(s, /^UnsetEnvironment=.*\bANTHROPIC_API_KEY\b.*\bSYNK_ALLOW_PAID_API\b/m);
-    assert.doesNotMatch(s, /^LoadCredential=/m, '자격 파일을 싣지 않는다');
+    // 트랙 3(12-12): 드레인만 자기 자격 한 파일(tier4-drain.json)을 싣는다 — 다른 둘은 자격이 없다
+    if (id === 'ledger-drain') assert.deepEqual([...s.matchAll(/^LoadCredential=(.+)$/gm)].map((m) => m[1]), ['tier4-drain.json:/etc/synk-auto/secrets/tier4-drain.json']);
+    else assert.doesNotMatch(s, /^LoadCredential=/m, '자격 파일을 싣지 않는다');
     assert.match(s, new RegExp(`^ReadWritePaths=/srv/synk-auto/state ${기대[id][2].map((x) => `/srv/synk-auto/${x}`).join(' ')}$`, 'm'));
     assert.doesNotMatch(s, /mail/);
     assert.ok(s.includes(`\n${막음[id]}\n`), `${id} 서로 막기`);

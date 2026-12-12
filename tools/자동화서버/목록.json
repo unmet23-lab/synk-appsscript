@@ -16,7 +16,7 @@
     {"id":"sns-comment-auto","unit":"synk-auto-sns-comment","title":"전 채널 SNS 댓글 자동 소통","user":"synk-auto","kst":"5분마다(:00~:55)","calendar":["*:00/5:00 Asia/Seoul"],"timeoutMin":10,"memoryMax":"768M","credentials":["claude-keys.json","workspace.json","telegram.env"],"maxAgeHours":2,"exports":["name-queue/"],"replaces":[]},
     {"id":"origin-autonomy","unit":"synk-auto-origin-autonomy","title":"ORIGIN v3 자율 엔진 판정(집계 전용 · 무원문)","user":"synk-auto","kst":"매일 06:00 · 18:00","calendar":["*-*-* 06,18:00:00 Asia/Seoul"],"timeoutMin":10,"memoryMax":"512M","credentials":[],"maxAgeHours":24,"exports":["autonomy/"],"replaces":[]},
     {"id":"frontier-radar","unit":"synk-auto-frontier-radar","title":"최신 기술 흡수 관문(0-Hour Radar · 6축 판정)","user":"synk-auto","kst":"매일 06:15","calendar":["*-*-* 06:15:00 Asia/Seoul"],"timeoutMin":10,"memoryMax":"512M","credentials":[],"maxAgeHours":36,"exports":["frontier/"],"replaces":[]},
-    {"id":"ledger-drain","unit":"synk-auto-ledger-drain","title":"고유 엔진 학습 원장 스풀 DB 드레인","user":"synk-auto","kst":"매시 50분(:50)","calendar":["*:50:00 Asia/Seoul"],"timeoutMin":10,"memoryMax":"512M","credentials":[],"maxAgeHours":4,"exports":[],"replaces":[]},
+    {"id":"ledger-drain","unit":"synk-auto-ledger-drain","title":"고유 엔진 학습 원장 스풀 DB 드레인","user":"synk-auto","kst":"매시 50분(:50)","calendar":["*:50:00 Asia/Seoul"],"timeoutMin":10,"memoryMax":"512M","credentials":["tier4-drain.json"],"maxAgeHours":4,"exports":[],"replaces":[]},
     {"id":"health","unit":"synk-auto-health","title":"건강 점검(문제 있을 때만 알림)","user":"synk-auto","kst":"매일 09:10","calendar":["*-*-* 09:10:00 Asia/Seoul"],"timeoutMin":5,"memoryMax":"256M","credentials":["telegram.env"],"maxAgeHours":36,"exports":[],"replaces":[]}
   ]
 }
