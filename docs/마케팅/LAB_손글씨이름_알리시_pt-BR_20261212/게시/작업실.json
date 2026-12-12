@@ -1,0 +1,21 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-12T09:22:29.839Z",
+  "자산": {
+    "docs/마케팅/LAB_손글씨이름_알리시_pt-BR_20261212/게시/01-pt-BR/video.mp4": "5a8da6a9-d9e8-4fec-ba96-994c7cd1b0af"
+  },
+  "판": [
+    {
+      "계정": "lab-br-youtube",
+      "채널": "b3216d11-e6a9-42e6-bdb7-aa654261aa0c",
+      "작업": "925fd707a5a8f9cbfd5025b38a51dbdc2e8edfcf80ff102d154fce13123e8bd5",
+      "시각": "2026-12-16T13:00:00-03:00",
+      "영상": "docs/마케팅/LAB_손글씨이름_알리시_pt-BR_20261212/게시/01-pt-BR/video.mp4",
+      "지문": "0c3eb74d58b54f03aada89978a0efa9cb507ccbf8445ba9be6986d6350f970e6"
+    }
+  ],
+  "postId": "55c4e681-71e2-4523-80db-89034d0c77d8",
+  "자동게시": true,
+  "끝": "2026-12-12T09:22:32.832Z"
+}
