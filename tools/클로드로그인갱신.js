@@ -7,6 +7,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { setTimeout: sleep } = require('node:timers/promises');
+const { acquireAuthLock } = require('../desktop/src/claude-auth-lock.cjs');
 const { 기본구독폴더 } = require('./lib/클로드구독계정.js');
 const { OS잠금 } = require('./lib/OS잠금.js');
 const { ego실행감싸기 } = require('./lib/ego차례.js');
@@ -777,7 +778,7 @@ const 사유 = new Set(['captcha', 'password', 'two_factor', 'reauth_required', 
   'gmail_not_logged_in', 'mail_timeout', 'untrusted_link', 'switch_timeout', 'magic_failed', 'approval_unavailable',
   'success_missing', 'auth_mismatch', 'board_changed', 'capture_build_failed', 'capture_failed', 'browser_failed',
   'login_failed', 'status_failed', 'invalid_account', 'board_write_failed', 'backup_failed',
-  'expiry_not_extended', 'time_budget_exceeded']);
+  'expiry_not_extended', 'time_budget_exceeded', 'account_busy', 'auth_lock_failed']);
 
 function 계정목록(env, opts) {
   const subs = 기본구독폴더(env);
@@ -834,8 +835,12 @@ async function 계정처리(opts, deps, env, stateDir, now, deadline) {
     if (failures) summary.status = failures === rows.length ? 'error' : 'partial';
     return { ...summary, dryRun: true, targets: targets.length };
   }
+  let busyCount = 0;
   if (targets.length) {
     const accountReserveMs = deps.accountReserveMs ?? 240_000;
+    const authLockImpl = deps.authLockImpl || acquireAuthLock;
+    const authLockTimeoutMs = Number.isSafeInteger(deps.authLockTimeoutMs) && deps.authLockTimeoutMs >= 0
+      ? deps.authLockTimeoutMs : 5_000;
     const emails = targets.map(t => lower(t.row.email));
     const gmail = Gmail캐시(stateDir, emails);
     const session = { profileId: opts.profileId, emails, cache: gmail.cache };
@@ -850,9 +855,19 @@ async function 계정처리(opts, deps, env, stateDir, now, deadline) {
             break;
           }
           const { row, entry, beforeExpMs } = ctx;
-          let backup;
+          let authLock, backup;
           try {
             if (!/^[^\s@]+@[^\s@]+$/.test(lower(row.email))) fail('invalid_account');
+            try {
+              authLock = await authLockImpl(ctx.folderPath, { purpose: 'login-replace', timeoutMs: authLockTimeoutMs, now });
+            } catch { fail('auth_lock_failed'); }
+            if (!authLock?.ok) {
+              if (authLock?.reason !== 'busy' && authLock?.reason !== 'timeout') fail('auth_lock_failed');
+              Object.assign(entry, { status: 'skipped', daysLeftAfter: entry.daysLeftBefore, reason: 'account_busy' });
+              summary.skipped++;
+              busyCount++;
+              continue;
+            }
             backup = 자격백업(ctx.folderPath);
             const result = await (deps.renewImpl || 계정로그인)({ ...ctx, session,
               spawnImpl: deps.spawnImpl, captureHelperImpl: deps.captureHelperImpl });
@@ -884,6 +899,9 @@ async function 계정처리(opts, deps, env, stateDir, now, deadline) {
                 } catch { entry.status = 'error'; entry.reason = 'restore_failed'; }
               }
             }
+            if (authLock?.ok && typeof authLock.release === 'function') {
+              try { await authLock.release(); } catch {}
+            }
           }
         }
       } finally {
@@ -895,7 +913,10 @@ async function 계정처리(opts, deps, env, stateDir, now, deadline) {
       }
     });
   }
-  const { status: overall, needsManualAliases } = 계정집계(accounts, summary.reason);
+  const { status: overall, needsManualAliases, hasErrors } = 계정집계(accounts, summary.reason);
+  if (targets.length && busyCount === targets.length && !hasErrors && !needsManualAliases.length) {
+    return { ...summary, status: 'busy', reason: 'account_busy', needsManualAliases: [] };
+  }
   return { ...summary, status: overall, needsManualAliases };
 }
 
@@ -937,7 +958,9 @@ async function 실행(options = {}, deps = {}) {
       result = { status: 'error', reason: 보드오류(e) };
     }
     const state = 상태저장(file, prev => 상태갱신계산(prev, result, now(), opts.accounts.length > 0));
-    if (!opts.silent && (!test || deps.notifyImpl)) await 알림검사(file, state, now(), deps.notifyImpl || 기본알림);
+    if (result.status !== 'busy' && !opts.silent && (!test || deps.notifyImpl)) {
+      await 알림검사(file, state, now(), deps.notifyImpl || 기본알림);
+    }
     return result;
   } finally { lock.풀기(); }
 }

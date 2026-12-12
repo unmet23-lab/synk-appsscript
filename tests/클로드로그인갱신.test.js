@@ -8,6 +8,7 @@ const { createHash } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
+const { acquireActiveSession, acquireAuthLock } = require('../desktop/src/claude-auth-lock.cjs');
 const { OS잠금 } = require('../tools/lib/OS잠금.js');
 const { 갱신대상선별, 보드줄갱신, 매직링크검증, 이메일별칭, 상태갱신계산, 인자파싱, 실행,
   OAuth주소검증, CLI환경, ego원고, ego스크립트, 화면, 메일시각 } = require('../tools/클로드로그인갱신.js');
@@ -432,6 +433,153 @@ test('첫 계정 수동 확인 후 두 번째만 갱신하며 도중에 바뀐 �
   await run(['--강제']);
   assert.equal(calls.alerts.length, 1);
   assert.equal(read(state).consecutiveFailures, 0);
+});
+
+function 원본계정(root, row) {
+  const folder = path.join(root, 'accounts', row.folder);
+  fs.mkdirSync(folder, { recursive: true });
+  const credentials = path.join(folder, '.credentials.json');
+  const original = Buffer.from('\uFEFF{ "dummy": true }\r\n');
+  fs.writeFileSync(credentials, original);
+  return { folder, credentials, original };
+}
+
+test('활성 세션이 유일한 대상을 쓰면 자격 파일을 백업하지 않고 회차 전체를 양보한다', async t => {
+  const { root, state, calls, run } = fixture(t, [alice]);
+  const { folder, credentials, original } = 원본계정(root, alice);
+  // 백업을 먼저 시도하면 디렉터리를 파일로 읽다가 backup_failed가 된다.
+  fs.mkdirSync(path.join(folder, '.claude.json'));
+  const session = await acquireActiveSession(folder);
+  assert.ok(session.ok);
+  try {
+    const result = await run();
+    assert.equal(result.status, 'busy');
+    assert.equal(result.reason, 'account_busy');
+    assert.equal(result.skipped, 1);
+    assert.equal(result.renewed, 0);
+    assert.deepEqual(result.needsManualAliases, []);
+    assert.deepEqual(result.accounts.alice, { folder: alice.folder, status: 'skipped', reason: 'account_busy',
+      daysLeftBefore: 5, daysLeftAfter: 5, loginExpiresAt: date(5) });
+    assert.deepEqual(fs.readFileSync(credentials), original);
+    assert.deepEqual(calls, { ego: 1, renew: [], auth: 1, alerts: [] });
+    const saved = read(state);
+    assert.equal(saved.lastSuccessAt, null);
+    assert.equal(saved.consecutiveFailures, 0);
+    assert.equal(saved.lastSkippedAt, date(0));
+    assert.equal(saved.lastSkipReason, 'busy');
+  } finally { await session.release(); }
+});
+
+test('alice의 사전 상태 조회가 실패하면 유일한 갱신 대상 bob이 사용 중이어도 실패로 기록한다', async t => {
+  const { root, state, deps, run } = fixture(t);
+  deps.statusImpl = ({ row }) => {
+    if (row.folder === alice.folder) throw new Error('status');
+    return auth(5, row);
+  };
+  const { folder } = 원본계정(root, bob);
+  const session = await acquireActiveSession(folder);
+  assert.ok(session.ok);
+  try {
+    const result = await run();
+    assert.equal(result.status, 'error');
+    assert.equal(result.accounts.alice.status, 'error');
+    assert.equal(result.accounts.alice.reason, 'status_failed');
+    assert.equal(result.accounts.bob.status, 'skipped');
+    assert.equal(result.accounts.bob.reason, 'account_busy');
+    const saved = read(state);
+    assert.equal(saved.status, 'error');
+    assert.equal(saved.consecutiveFailures, 1);
+  } finally { await session.release(); }
+});
+
+test('다른 인증 작업으로 대기 시간이 끝나면 이전 실패 이력은 보존하고 알림은 보내지 않는다', async t => {
+  const { root, dir, state, calls, deps, run } = fixture(t, [alice]);
+  const { folder, credentials, original } = 원본계정(root, alice);
+  fs.mkdirSync(dir);
+  const old = 상태갱신계산({ lastSuccessAt: date(-3), consecutiveFailures: 1 }, { status: 'error' }, now - day);
+  write(state, old);
+  deps.authLockTimeoutMs = 0;
+  const lock = await acquireAuthLock(folder, { purpose: 'usage', now: deps.nowImpl });
+  assert.ok(lock.ok);
+  try {
+    const result = await run();
+    assert.equal(result.status, 'busy');
+    assert.equal(result.accounts.alice.reason, 'account_busy');
+    assert.deepEqual(read(state), { ...old, lastSkippedAt: date(0), lastSkipReason: 'busy' });
+    assert.deepEqual(calls.renew, []);
+    assert.deepEqual(calls.alerts, []);
+    assert.deepEqual(fs.readFileSync(credentials), original);
+  } finally { await lock.release(); }
+});
+
+test('활성 세션이 쓰는 alice만 양보하고 bob은 갱신한다', async t => {
+  const { root, board, state, calls, run } = fixture(t);
+  const { folder, credentials, original } = 원본계정(root, alice);
+  const session = await acquireActiveSession(folder);
+  assert.ok(session.ok);
+  try {
+    const result = await run();
+    assert.equal(result.status, 'ok');
+    assert.equal(result.skipped, 1);
+    assert.equal(result.renewed, 1);
+    assert.equal(result.accounts.alice.status, 'skipped');
+    assert.equal(result.accounts.alice.reason, 'account_busy');
+    assert.equal(result.accounts.bob.status, 'ok');
+    assert.deepEqual(fs.readFileSync(credentials), original);
+    assert.deepEqual(read(board).rows[0], alice);
+    assert.equal(read(state).lastSuccessAt, date(0));
+    assert.deepEqual(calls, { ego: 1, renew: [bob.folder], auth: 3, alerts: [] });
+  } finally { await session.release(); }
+});
+
+test('로그인 실패 시 두 파일의 원본 바이트를 복원한 뒤 인증 잠금을 반납한다', async t => {
+  const { root, deps, run } = fixture(t, [alice]);
+  const { folder, credentials, original } = 원본계정(root, alice);
+  const config = path.join(folder, '.claude.json');
+  const settings = Buffer.from('{\n  "local": "원본"\n}\n');
+  fs.writeFileSync(config, settings);
+  let atRelease, duringLogin, options;
+  deps.authLockImpl = async (dir, opts) => {
+    options = opts;
+    const lock = await acquireAuthLock(dir, opts);
+    if (!lock.ok) return lock;
+    return { ...lock, async release() {
+      try { atRelease = [fs.readFileSync(credentials), fs.readFileSync(config)]; }
+      finally { await lock.release(); }
+    } };
+  };
+  deps.renewImpl = async () => {
+    duringLogin = await acquireAuthLock(folder, { timeoutMs: 0, now: deps.nowImpl });
+    if (duringLogin.ok) await duringLogin.release();
+    fs.writeFileSync(credentials, 'broken');
+    fs.unlinkSync(config);
+    throw new Error('interrupted');
+  };
+  const result = await run();
+  assert.equal(result.accounts.alice.reason, 'login_failed');
+  assert.deepEqual(duringLogin, { ok: false, reason: 'timeout' });
+  assert.equal(options.purpose, 'login-replace');
+  assert.equal(options.timeoutMs, 5_000);
+  assert.equal(options.now(), now);
+  assert.deepEqual(atRelease, [original, settings]);
+  const next = await acquireAuthLock(folder, { timeoutMs: 0, now: deps.nowImpl });
+  assert.ok(next.ok);
+  await next.release();
+});
+
+test('인증 잠금 예외와 비정상 거절은 양보하지 않고 auth_lock_failed로 기록한다', async t => {
+  for (const acquire of [() => { throw new Error('sqlite'); }, async () => ({ ok: false, reason: 'unsafe-root' })]) {
+    const { deps, run, calls, state } = fixture(t, [alice]);
+    deps.authLockImpl = acquire;
+    const result = await run();
+    assert.equal(result.status, 'error');
+    assert.equal(result.skipped, 0);
+    assert.equal(result.accounts.alice.status, 'error');
+    assert.equal(result.accounts.alice.reason, 'auth_lock_failed');
+    assert.equal(read(state).accounts.alice.reason, 'auth_lock_failed');
+    assert.equal(read(state).consecutiveFailures, 1);
+    assert.deepEqual(calls.renew, []);
+  }
 });
 
 test('기존 로그인 파일은 갱신과 사후 검증에 성공했을 때만 교체된 채 남는다', async t => {
