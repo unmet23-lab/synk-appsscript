@@ -214,7 +214,7 @@ test('1) 인자 검사(--아스트라하한 제거 포함) 및 확장 블랙리�
   assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
   const okAst = api.인자읽기(['--모델', 'astra', '--사유', 'r3 구현 역량 부족 모듈']);
   assert.equal(Object.hasOwn(okAst, '아스트라하한'), false, '하한 옵션 칸이 남지 않는다');
-  assert.equal(okAst.모델, 'gpt-6.2-astra');
+  assert.equal(okAst.모델, 'gpt-6.3-astra');
   assert.equal(okAst.수준, 'xhigh');
   assert.throws(() => api.인자읽기(['--허용경로', '../etc']), /상위 경로/);
 
@@ -445,7 +445,7 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
   ]);
 
   // 7a) bake2 100%면 sol · astra 모두 bake1(주간 81%, 예전 40% 하한에 걸리던 잔여 19%)을 쓴다. bake3(굽기우선)는 열려 있어도 쓰지 않는다.
-  for (const [모델인자, 모델이름] of [[[], 'gpt-6.2-sol'], [['--모델', 'astra', '--사유', 'r3 진단'], 'gpt-6.2-astra']]) {
+  for (const [모델인자, 모델이름] of [[[], 'gpt-6.2-sol'], [['--모델', 'astra', '--사유', 'r3 진단'], 'gpt-6.3-astra']]) {
     fs.rmSync(logFile, { force: true });
     fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
       accounts: {
