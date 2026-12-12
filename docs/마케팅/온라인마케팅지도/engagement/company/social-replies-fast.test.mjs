@@ -88,9 +88,27 @@ test('quickSend writes stop at 150 an hour and reads at 450 an hour for IG/FB, w
   const f=fixture(t);f.add('301');f.add('302');await f.quick('301');const now=Date.parse('2026-10-13T00:00:00Z');
   f.store.put('socialReplyRequests','channel',{times:Array(150).fill(now-60000),retryAt:null});const start=f.calls.length;
   await assert.rejects(f.quick('302'),{code:'META_RATE_LIMIT',status:429});assert.equal(f.since(start).filter(c=>c.method==='POST').length,0);assert.equal(f.store.all('socialReplyAttempts').length,1);
-  f.store.put('socialReplyRequests','channel',{times:Array(149).fill(now-60000),retryAt:null});f.store.put('socialInboxRequests','channel',{times:Array(450).fill(now-60000),retryAt:null});
-  await assert.rejects(f.quick('302'),{code:'META_RATE_LIMIT'});
-  f.store.put('socialInboxRequests','channel',{times:Array(449).fill(now-60000),retryAt:null});assert.equal((await f.quick('302')).attempt.status,'sent');assert.equal(f.store.get('socialReplyRequests','channel').times.length,150);
+  f.store.put('socialReplyRequests','channel',{times:Array(149).fill(now-60000),retryAt:null});
+  const readLimit={code:'META_RATE_LIMIT',status:429,localBudgetLimit:true,budgetScope:'read'};
+  f.store.put('socialInboxRequests','channel',{times:[],replyTimes:Array(450).fill(now-60000)});
+  await assert.rejects(f.quick('302'),readLimit);
+  f.store.put('socialInboxRequests','channel',{times:[],replyTimes:Array(449).fill(now-60000)});
+  assert.equal((await f.quick('302')).attempt.status,'sent');
+  assert.equal(f.store.get('socialReplyRequests','channel').times.length,150);
+  assert.deepEqual(f.store.get('socialInboxRequests','channel').replyTimes,[...Array(449).fill(now-60000),now]);
+
+  f.store.put('socialReplyRequests','channel',{times:[]});
+  const times=Array(300).fill(now-60000);
+  f.add('303');f.add('304');
+  f.store.put('socialInboxRequests','channel',{times,replyTimes:Array(300).fill(now-60000)});
+  await assert.rejects(f.quick('303'),readLimit);
+  for(const [id,used] of [['303',299],['304',0]]){
+    const replyTimes=Array(used).fill(now-60000);
+    f.store.put('socialInboxRequests','channel',{times,replyTimes});
+    assert.equal((await f.quick(id)).attempt.status,'sent');
+    const saved=f.store.get('socialInboxRequests','channel');
+    assert.deepEqual(saved.times,times);assert.deepEqual(saved.replyTimes,[...replyTimes,now]);
+  }
   // GA7 · CA3: Threads (no real-time Meta usage throttle) stays capped at 60 writes / 200 reads per hour.
   f.store.put('channels','th',{id:'th',platform:'threads',externalId:'700',handle:'synk_th',canonicalUrl:'https://www.threads.net/@synk_th',displayName:'Threads',ownerIds:[f.member.id],active:true});
   f.store.setSecret('channel:th',{accessToken:'th-tok',authType:'threads-login',accountId:'700',scope:'threads_basic,threads_read_replies,threads_manage_replies,threads_content_publish',expiresAt:'2099-01-01T00:00:00.000Z',capabilityVerification:{comments:{verifiedRead:true,writeStatus:'verified'}}});

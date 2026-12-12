@@ -1592,14 +1592,57 @@ test('GA6 (r4): a reply cursor carrying an older listing start time loads withou
   assert.equal(inboxReplyState(parent,f.store.get('channels','yt')).alreadyAnswered,false);
 });
 
+for(const platform of ['instagram','facebook']){
+  test(platform+' collects manually and on schedule with all 450 reply reads used',async t=>{
+    const now=Date.parse('2026-10-13T00:00:00Z'),replyTimes=Array(450).fill(now-60000);
+    for(const scheduled of [false,true]){
+      const f=fixture(t,{platform});f.enable();
+      f.store.put('socialInboxRequests','channel',{times:[],replyTimes});
+      const result=scheduled?await f.provider.scanDue():await f.sync();
+      if(scheduled){assert.equal(result.checked,1);assert.equal(result.failed,0);}
+      assert.ok(result.imported>0);
+      const saved=f.store.get('socialInboxRequests','channel');
+      assert.deepEqual(saved.replyTimes,replyTimes);assert.equal(saved.times.length,f.calls.length);
+      assert.equal(f.store.get('socialInboxConnections','channel').coverage.requestsLimit,50);
+    }
+  });
+
+  test(platform+' skips scheduled collection at 600 reads and retries at the oldest combined expiry',async t=>{
+    const f=fixture(t,{platform}),now=Date.parse('2026-10-13T00:00:00Z');f.enable();
+    const times=Array(150).fill(now-60000),replyTimes=Array(450).fill(now-60000);
+    replyTimes[100]=now-120000;
+    f.store.put('socialInboxRequests','channel',{times,replyTimes});
+    assert.equal((await f.provider.scanDue()).checked,0);
+    await assert.rejects(f.sync(),{code:'RATE_LIMIT',status:429,localCollectionLimit:true,nextRetryAt:new Date(now-120000+3600000).toISOString()});
+    assert.equal(f.calls.length,0);
+  });
+}
+
+test('Meta collection preserves both read histories when usage headers and a remote 429 arrive together',async t=>{
+  const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();
+  const times=Array(100).fill(now-60000),replyTimes=Array(450).fill(now-60000);
+  f.store.put('socialInboxRequests','channel',{times,replyTimes});
+  f.setHandler(()=>json({error:{code:4}},429,{'x-app-usage':'{"call_count":35}'}));
+  await assert.rejects(f.sync(),{code:'RATE_LIMIT',status:429});
+  const saved=f.store.get('socialInboxRequests','channel');
+  assert.equal(saved.metaUsage.pct,35);assert.equal(saved.retryAt,now+3600000);
+  assert.deepEqual(saved.times,[...times,now]);assert.deepEqual(saved.replyTimes,replyTimes);
+});
+
 // GA8: a scheduled scan plans only the requests still left this hour and stops there as a saved partial result.
 test('GA8 scanDue scans within the remaining hourly budget and saves a partial result instead of failing with RATE_LIMIT',async t=>{
-  for(const used of [275,285]){
-    const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();f.store.put('socialInboxRequests','channel',{times:Array(used).fill(now-60000),retryAt:null});let serial=0;
+  for(const [used,replies,limit] of [[275,0,25],[285,0,15],[135,450,15]]){
+    const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();
+    const replyTimes=Array(replies).fill(now-60000);
+    f.store.put('socialInboxRequests','channel',{times:Array(used).fill(now-60000),...(replies?{replyTimes}:{}),retryAt:null});let serial=0;
     f.setHandler((path,url)=>{if(path==='100/media')return json({data:Array.from({length:10},(_,i)=>({id:String(200+i),permalink:'https://www.instagram.com/p/P'+i+'/',timestamp:'2026-10-13T00:00:00Z'}))});
       const match=path.match(/^(2\d\d)\/comments$/);if(match){serial++;return json({data:[{id:String(5000+serial),text:'댓글 '+serial,timestamp:'2026-10-13T00:00:00Z',username:'reader',from:{id:'900'}}],paging:{next:'https://graph.instagram.com/next',cursors:{after:'cursor-'+serial}}});}return null;});
     const result=await f.provider.scanDue();assert.equal(result.checked,1,String(used));assert.equal(result.failed,0,'no RATE_LIMIT failure in the middle of a scan');assert.ok(result.imported>0);
-    const saved=f.store.get('socialInboxConnections','channel'),limit=Math.min(50,300-used);
+    const saved=f.store.get('socialInboxConnections','channel');
+    const budget=f.store.get('socialInboxRequests','channel');
+    assert.deepEqual(budget.replyTimes||[],replyTimes);
+    assert.equal(budget.times.length,used+f.calls.length);
+    assert.ok(budget.times.length+replies<=600);
     assert.equal(saved.lastStatus,'partial');assert.ok(saved.coverage.partialReasons.includes('budget-headroom'),JSON.stringify(saved.coverage.partialReasons));assert.equal(saved.coverage.requestsLimit,limit);assert.ok(saved.coverage.requestsUsed<=limit);
     assert.ok(f.store.get('socialInboxRequests','channel').times.length<=300);assert.equal(f.calls.length,saved.coverage.requestsUsed);assert.ok(saved.progress?.revision>0,'the cursor is saved');
   }

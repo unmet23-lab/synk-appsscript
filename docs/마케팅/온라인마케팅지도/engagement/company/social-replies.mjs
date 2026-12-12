@@ -24,9 +24,10 @@ import {THREADS_BASIC_SCOPE,THREADS_READ_REPLIES_SCOPE,THREADS_MANAGE_REPLIES_SC
 // threads_content_publish next to threads_manage_replies. Text is at most 500 characters. SYNK sends at most 100 replies
 // per account in a rolling 24 hours (Threads allows 1,000), and never repeats a publish whose result is unknown.
 const K={previews:'socialReplyPreviews',attempts:'socialReplyAttempts',dedupe:'socialReplyDedupe',health:'socialNativeHealth',budget:'socialInboxRequests',writes:'socialReplyRequests',youtubeWrites:'socialReplyYouTubeWrites',threadsWrites:'socialReplyThreadsWrites',moderations:'socialModerationRequests',moderationAttempts:'socialModerationAttempts'};
-// Meta IG/FB (protected by real-time X-App-Usage/X-Business-Use-Case-Usage throttling): 150 writes & 450 reads/hour.
+// IG/FB: 150 writes/hour. Collection uses times (300), reply reads use replyTimes (450).
+// The 600 hourly read cap leaves room for both under real-time Meta usage throttling.
 // YouTube & Threads (no real-time Meta usage throttle / shared YouTube daily quota): keep conservative 60 writes & 200 reads/hour.
-const META_WRITE_HOURLY_LIMIT=150,META_READ_HOURLY_LIMIT=450,DEFAULT_WRITE_HOURLY_LIMIT=60,DEFAULT_READ_HOURLY_LIMIT=200,MODERATION_HOURLY_LIMIT=30,ACCOUNT_CACHE_MS=10*60000,POST_CACHE_MS=30*60000;
+const META_WRITE_HOURLY_LIMIT=150,META_READ_HOURLY_LIMIT=450,META_TOTAL_READ_LIMIT=600,DEFAULT_WRITE_HOURLY_LIMIT=60,DEFAULT_READ_HOURLY_LIMIT=200,MODERATION_HOURLY_LIMIT=30,ACCOUNT_CACHE_MS=10*60000,POST_CACHE_MS=30*60000;
 const isMetaThrottledPlatform=platform=>platform==='instagram'||platform==='facebook';
 const THREADS_DAILY_WRITES=100,THREADS_MAX_CHARS=500;
 // hide_status allowlist: only NOT_HUSHED / UNHUSHED (or no status) is public; every other value counts as hidden.
@@ -215,7 +216,18 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     if(t.level==='pause')throw fail('META_USAGE_THROTTLED','Meta API 사용량이 높아 답장과 삭제를 잠시 쉬고 있어요. 잠시 후 다시 시도해 주세요.',429,{retryable:true,preAttempt:true,metaThrottle:metaThrottleSummary(channel)});
   }
   function hourlyLimitFor(channelId,write){const platform=store.get('channels',channelId)?.platform;return isMetaThrottledPlatform(platform)?(write?META_WRITE_HOURLY_LIMIT:META_READ_HOURLY_LIMIT):(write?DEFAULT_WRITE_HOURLY_LIMIT:DEFAULT_READ_HOURLY_LIMIT);}
-  function reserve(channelId,write=false,youtube=false,threadsReply=false){store.transaction(()=>{const table=write?K.writes:K.budget,row=store.get(table,channelId)||{},times=(row.times||[]).filter(at=>at>stamp()-HOUR);if(row.retryAt>stamp())throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localCooldown:true});if(times.length>=hourlyLimitFor(channelId,write))throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localBudgetLimit:true,budgetScope:write?'write':'read'});
+  function reserve(channelId,write=false,youtube=false,threadsReply=false){store.transaction(()=>{
+    if(!write&&isMetaThrottledPlatform(store.get('channels',channelId)?.platform)){
+      const row=store.get(K.budget,channelId)||{},nowMs=stamp();
+      const times=(Array.isArray(row.times)?row.times:[]).filter(at=>Number.isFinite(at)&&at>nowMs-HOUR);
+      const replyTimes=(Array.isArray(row.replyTimes)?row.replyTimes:[]).filter(at=>Number.isFinite(at)&&at>nowMs-HOUR);
+      if(row.retryAt>nowMs)throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localCooldown:true});
+      if(replyTimes.length>=META_READ_HOURLY_LIMIT||times.length+replyTimes.length>=META_TOTAL_READ_LIMIT)
+        throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localBudgetLimit:true,budgetScope:'read'});
+      store.put(K.budget,channelId,{times,replyTimes:[...replyTimes,nowMs],retryAt:row.retryAt||null,...(row.metaUsage?{metaUsage:row.metaUsage}:{})});
+      return;
+    }
+    const table=write?K.writes:K.budget,row=store.get(table,channelId)||{},times=(row.times||[]).filter(at=>at>stamp()-HOUR);if(row.retryAt>stamp())throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localCooldown:true});if(times.length>=hourlyLimitFor(channelId,write))throw fail('META_RATE_LIMIT','댓글 API 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,localBudgetLimit:true,budgetScope:write?'write':'read'});
     let daily=null,project=null;if(youtube&&write){
       const saved=store.get(K.youtubeWrites,channelId)||{},shared=store.get(K.youtubeWrites,YOUTUBE_GLOBAL)||{};const today=youtubeQuotaDay(stamp()),sameDay=at=>Number.isFinite(at)&&youtubeQuotaDay(at)===today;daily=(saved.times||[]).filter(sameDay);project=(shared.times||[]).filter(sameDay);
       if(daily.length>=YOUTUBE_DAILY_WRITES)throw fail('YOUTUBE_DAILY_LIMIT','이 YouTube 채널의 오늘 답장 한도(30건)를 다 썼어요. 내일 다시 보낼 수 있어요.',429,{retryable:true});
