@@ -485,6 +485,44 @@ const FIT_EN_H1 = '60-Second Ad Quote Check';
   if (fails.length === before) ok(`${FIT_EN}: 원본 파일, <h1>, 미리보기 연결, 공개 사본 실빌드(정적 <h1>, 방문 측정, 전환 송신, 필수 자산) 후 임시 자리 정리${offline ? '' : ', 라이브 200'}`);
 }
 
+// 1-관용구. 검색에 내는 관용구 말 쪽 88개와 목록 쪽(/en/korean/idioms/w/). ROUTES · PAIRS · 확정문구표에는 넣지 않고 따로 본다.
+// 경로는 영문풀이.json에서 tools/build-idiom-pages.js가 정하는 그대로 읽는다(장 261212-MARKETING-idiom-pages-search-door).
+const IDIOM = { routes: [], shots: [] };
+{
+  const before = fails.length;
+  try {
+    const { loadEntries, LIST_ROUTE } = require(path.join(REPO, 'tools/build-idiom-pages.js'));
+    const entries = loadEntries();
+    IDIOM.routes = [LIST_ROUTE, ...entries.map((e) => e.route)];
+    // 캡처는 가장 긴 말 둘, 가장 짧은 말, 따옴표 든 예문(국수를 먹다), 첫 말과 목록 쪽
+    const bySize = [...entries].sort((a, b) => b.idiom.length - a.idiom.length);
+    const pickIds = [bySize[0].id, '하늘이 무너져도 솟아날 구멍이 있다', bySize[bySize.length - 1].id, '국수를 먹다', entries[0].id];
+    IDIOM.shots = [...new Set(pickIds)].map((id) => entries.find((e) => e.id === id)?.route).filter(Boolean);
+    while (IDIOM.shots.length < 5) IDIOM.shots.push(entries.find((e) => !IDIOM.shots.includes(e.route)).route);
+    IDIOM.shots.push(LIST_ROUTE);
+    const scope = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'site-visit-scope.json'), 'utf8'));
+    const locs = new Set([...fs.readFileSync(path.join(PUBLIC, 'sitemap.xml'), 'utf8').matchAll(/<loc>https:\/\/synk\.im([^<]*)<\/loc>/g)].map((m) => m[1]));
+    for (const r of IDIOM.routes) {
+      const s = fs.existsSync(fileOf(r)) ? fs.readFileSync(fileOf(r), 'utf8') : '';
+      if (!s) { fail(`${r} 파일 없음`); continue; }
+      const head = (s.match(/<head>([\s\S]*?)<\/head>/) || [, ''])[1];
+      const url = 'https://synk.im' + r;
+      const bad = [];
+      if (counterInstallation(s) !== 'installed') bad.push(`방문 측정 태그 판정 ${counterInstallation(s)}`);
+      if (!head.includes(`<link rel="canonical" href="${url}">`)) bad.push('canonical');
+      const alts = [...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map((m) => `${m[1]} ${m[2]}`).join('|');
+      if (alts !== `en ${url}|x-default ${url}`) bad.push('hreflang은 자기 주소의 en과 x-default 둘 ' + alts);
+      if (!head.includes(`<meta property="og:url" content="${url}">`)) bad.push('og:url');
+      for (const p of ['og:title', 'og:description', 'og:image']) if (!new RegExp(`<meta property="${p}" content="[^"]+">`).test(head)) bad.push(p);
+      if (!s.includes('<html lang="en">')) bad.push('html lang');
+      if (!locs.has(r)) bad.push('sitemap.xml에 없음');
+      if (!scope.measured.includes(r)) bad.push('site-visit-scope.json measured에 없음');
+      bad.forEach((b) => fail(`${r}: ${b}`));
+    }
+  } catch (e) { fail(`관용구 말 쪽: ${e.message}`); }
+  if (fails.length === before) ok(`관용구 말 쪽 ${IDIOM.routes.length}쪽: 방문 측정 1회, canonical, hreflang(en, x-default), OG, html lang, 사이트맵과 measured 등재`);
+}
+
 const staticFails = fails.length;
 console.log(staticFails ? `1단계 실패 ${staticFails}건` : `1단계 통과${warns.length ? `(알림 ${warns.length}건)` : ''}`);
 if (ARGS.has('--static')) process.exit(staticFails ? 1 : 0);
@@ -736,6 +774,26 @@ try {
     await page.screenshot({ path: path.join(SHOT_DIR, `${slug(FIT_EN)}-${w}-full.png`), fullPage: true });
     bad.push(...errs);
     if (bad.length) bad.forEach((b) => fail(`${FIT_EN} ${w}×${h}: ${b}`)); else ok(`${FIT_EN} ${w}×${h}: HTTP 200, 오류 0건, 가로 넘침 0건, 정적 <h1>, 첫 물음 선택지 4개`);
+    await ctx.close();
+  }
+  // 관용구 말 쪽 다섯과 목록 쪽: 넘침, 오류, 390 첫 화면에 표제 · 로마자 · 뜻 · 글자 그대로
+  for (const r of IDIOM.shots) for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const { ctx, page, errs } = await open(r, w, h);
+    const bad = [];
+    const m = await measure(page);
+    if (m.broken.length) bad.push('깨진 그림 ' + m.broken.join(', '));
+    if (m.sw > m.cw || m.bsw > m.cw) bad.push(`가로 넘침 scrollWidth ${Math.max(m.sw, m.bsw)} > ${m.cw}`);
+    if (m.wide.length) bad.push('화면 밖으로 나간 요소 ' + m.wide.join(', '));
+    if (w === 390 && r !== IDIOM.routes[0]) {
+      const off = await page.evaluate(() => ['h1', '.roman', '.idiom-def .mean dd', '.idiom-def div:not(.mean) dd']
+        .filter((q) => { const el = document.querySelector(q); const b = el && el.getBoundingClientRect(); return !b || b.height === 0 || b.bottom > innerHeight; }));
+      if (off.length) bad.push('첫 화면 밖 ' + off.join(', '));
+    }
+    const name = `idiom-${r.split('/').filter(Boolean).pop()}-${w}`;
+    await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
+    await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full.png`), fullPage: true });
+    bad.push(...errs);
+    if (bad.length) bad.forEach((b) => fail(`${r} ${w}: ${b}`)); else ok(`${r} ${w}: 오류 0건, 가로 넘침 0건${w === 390 && r !== IDIOM.routes[0] ? ', 첫 화면에 표제와 로마자와 뜻 둘' : ''}`);
     await ctx.close();
   }
   console.log(fails.length ? `2단계 포함 실패 ${fails.length}건` : `2단계 통과, 캡처 ${path.relative(REPO, SHOT_DIR)}/`);

@@ -89,6 +89,7 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
 - 내 업무 3분 웹 체험: https://synk.im/shift/ai-one-task/
 - 60초 유학 자격과 첫해 비용 확인: https://synk.im/study-abroad/check/
 - 하루 세 문제 한국어 관용구(원어민 음성과 말하기 비교): https://synk.im/korean/idioms/
+- 한국어 관용구 88개의 영어 뜻, 글자 그대로의 뜻, 예문과 원어민 음성, 표준국어대사전 뜻(English): https://synk.im/en/korean/idioms/w/
 - 무료 실무 프롬프트 모음: https://synk.im/prompts/
 - SYNK WORLD 한국어 연습과 게임: https://synk.im/world/
 
