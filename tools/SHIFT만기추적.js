@@ -725,7 +725,7 @@ function 전이판정(v, o, 으로, 근거 = {}, 오늘 = 오늘KST()) {
     const 빠짐 = 본질잣대.filter((k) => 잣대[k] !== true);
     if (빠짐.length) 까닭.push(`본질 기각 잣대 미통과: ${빠짐.join(', ')}`);
     const 부서 = 부서정의.부서정규화(글(근거.엔터첫손님부서));
-    if (!부서 || !부서정의.줄기목록.enter.includes(부서)) 까닭.push('엔터 첫 손님 부서(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING)가 지정되지 않았다');
+    if (!부서 || !부서정의.줄기목록.enter.includes(부서)) 까닭.push(`엔터 첫 손님 부서(${부서정의.줄기목록.enter.join(' · ')})가 지정되지 않았다`);
     // 정제 뒤의 유효 항목으로 센다(검수 r3 신규 P1-C): 안전URL이 거절한 주소만 있으면 0건이다.
     const 바깥 = 유효바깥손님근거(근거.바깥손님근거);
     if (!바깥.length) 까닭.push('동종 바깥 손님 근거가 1건 이상 있어야 한다(정제 뒤 url이나 출처유형 · 조직 · 날짜가 남은 것)');

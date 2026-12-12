@@ -3,7 +3,8 @@
  * SYNK 2.0 부서 정본(2026-12-07 Wave 2A). 오리진 도구(판 · RSI · 수집연계 · 매일동기화 · 원천수집)와 수집 서버(오리진스냅샷 · 오리진연계)가
  * 이 파일 하나만 본다. 순수 CommonJS이고 외부 패키지와 파일 읽기가 없어 서버와 PC가 같은 파일을 쓴다(설치.mjs가 묶음에 자동으로 싣는다).
  *
- *   부서들        엔터 5부서(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING)와 SHIFT, 모두 6영문 키.
+ *   부서들        6영문 키. 엔터 4부서(ARTIST · CONTENTS · LIFE · MARKETING)와 SHIFT 줄기의 SHIFT · ACADEMY.
+ *                 ACADEMY(AI 교육)는 2026-12-12 유호님 「응, SHIFT로」로 엔터에서 SHIFT 줄기로 옮겼다(키는 그대로).
  *   내부키        ALL. 도구 · 운영처럼 한 부서에 매이지 않는 판의 장(옛 「전체」).
  *   옛부서들      Wave 1 전의 4키(LAB · SHIFT · PULSE · PATH). v1 스냅샷과 옛 기록을 읽을 때만 쓴다.
  *   동결판정      장기 하드웨어(frozen_drop)를 걸러 낸다. 휴대폰 · PC 음성 대화 소프트웨어는 걸지 않는다.
@@ -17,8 +18,8 @@ const 판부서목록 = Object.freeze([...부서들, 내부키]);
 const 옛부서들 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']);
 const 한글이름 = Object.freeze({ ARTIST: '아티스트', CONTENTS: '콘텐츠', ACADEMY: '아카데미', LIFE: '라이프', MARKETING: '마케팅', SHIFT: 'SHIFT', ALL: '전체' });
 const 줄기목록 = Object.freeze({
-  shift: Object.freeze(['SHIFT', 'ALL']),
-  enter: Object.freeze(['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING']),
+  shift: Object.freeze(['SHIFT', 'ACADEMY', 'ALL']),
+  enter: Object.freeze(['ARTIST', 'CONTENTS', 'LIFE', 'MARKETING']),
 });
 /** 옛 키 가운데 한 부서로 바로 옮길 수 있는 것. PULSE는 ARTIST · CONTENTS · MARKETING으로 갈려 글을 봐야 한다(PULSE좁히기). */
 const 옛키바로 = Object.freeze({ LAB: 'ACADEMY', PATH: 'LIFE', SHIFT: 'SHIFT' });

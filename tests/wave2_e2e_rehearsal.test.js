@@ -250,7 +250,8 @@ test('E2E 줄기 · 상한: --줄기 shift는 SHIFT · ALL만, enter는 엔터 �
   const 다음 = (...a) => { const r = p.실행(폴더, '다음', '--수', '20', '--json', ...a); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
   const 시프트 = 다음('--줄기', 'shift'), 엔터 = 다음('--줄기', 'enter'), 전부 = 다음();
   const ids = (r) => r.장.map((x) => x.id);
-  assert.ok(시프트.장.every((x) => ['SHIFT', 'ALL'].includes(x.부서)), ids(시프트).join());
+  assert.ok(시프트.장.every((x) => 부서정의.줄기목록.shift.includes(x.부서)), ids(시프트).join());
+  assert.ok(시프트.장.some((x) => x.부서 === 'ACADEMY'), 'ACADEMY(AI 교육)는 2026-12-12부터 SHIFT 줄기다');
   assert.ok(엔터.장.every((x) => 부서정의.줄기목록.enter.includes(x.부서)), ids(엔터).join());
   assert.deepEqual(ids(시프트).filter((id) => ids(엔터).includes(id)), [], '두 줄기가 겹치지 않는다');
   assert.deepEqual([...ids(시프트), ...ids(엔터)].sort(), [...ids(전부)].sort());
