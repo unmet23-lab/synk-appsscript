@@ -16,6 +16,8 @@
 //   입력과 결과 폴더가 git 작업본 밖(비공개 보관함)이어야 한다. 카본은 국외처리동의에 Google이 있고 메타 「카본경로확인」(구독 경로의
 //   데이터 처리와 18세 미만 약관을 확인한 근거)이 있을 때만 쓴다. 출처 칸은 스스로 적는 값이라, 실제 학생 말을 「합성」으로 적으면 이 관문이 모두 빠진다.
 //   --미리: API를 부르지 않고 코치 판정과 보낼 글만 만들어 본다.
+//   --전체LLM: L0 · L1 선확정(12-12 트랙 3B) 없이 예전처럼 모든 줄을 Claude로 채점한다. 기본은 코치가 확실한 통과(sure)인 줄과 L1이 확신한 경계 줄을
+//   Claude 없이 확정하고 그 수를 보고에 적는다(그 줄은 일치율을 부풀린다 — 합격선 판단은 --전체LLM 결과로).
 // 결과: <밖>/결과.json(줄마다 코치 · 채점 · 맞댐 · 확인, 셈, 합격선, 토큰), <밖>/보고.md. 채점 답은 <밖>/중간.jsonl에 하나씩 남아, 키가 바닥나 멈춘 뒤
 //   같은 --밖으로 다시 돌리면 받은 답은 다시 사지 않는다(모델 · 노력 · 보낸 글이 같을 때만).
 // 키: tools/lib/클로드키.js(키 값은 ~/SYNK_보안, 출력 · 기록하지 않음). 서버 쪽 대체 모델(fallbacks)은 이 통로가 베타 머리글을 넘기지 않아 쓰지 않고, 거절은 줄마다 「채점없음」으로 남긴다.
@@ -86,7 +88,7 @@ function 양의정수(이름, v) {
 }
 
 function 인자(argv) {
-  const o = { 입력: null, 밖: null, 모델: 'claude-opus-5-5', 노력: 'high', 둘째: '카본', 동시: 4, 몇: null, 미리: false };
+  const o = { 입력: null, 밖: null, 모델: 'claude-opus-5-5', 노력: 'high', 둘째: '카본', 동시: 4, 몇: null, 미리: false, 전체LLM: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], 값 = () => { const v = argv[++i]; if (v == null) throw new Error(`${a} 뒤에 값이 없다`); return v; };
     if (a === '--밖') o.밖 = 값();
@@ -96,11 +98,12 @@ function 인자(argv) {
     else if (a === '--동시') o.동시 = 양의정수(a, 값());
     else if (a === '--몇') o.몇 = 양의정수(a, 값());
     else if (a === '--미리') o.미리 = true;
+    else if (a === '--전체LLM') o.전체LLM = true;
     else if (a.startsWith('--')) throw new Error(`모르는 인자 ${a}`);
     else if (!o.입력) o.입력 = a;
     else throw new Error(`입력은 하나만 받는다: ${a}`);
   }
-  if (!o.입력) throw new Error('쓰기: node tools/대표노트채점.mjs <입력.jsonl> [--밖 <폴더>] [--모델 …] [--노력 high] [--둘째 카본|없음] [--미리]');
+  if (!o.입력) throw new Error('쓰기: node tools/대표노트채점.mjs <입력.jsonl> [--밖 <폴더>] [--모델 …] [--노력 high] [--둘째 카본|없음] [--미리] [--전체LLM]');
   if (!['카본', '없음'].includes(o.둘째)) throw new Error('--둘째는 카본이나 없음');
   return o;
 }
@@ -338,6 +341,109 @@ async function 카본채점(줄들, 밖) {
   return 모음;
 }
 
+/*
+ * 트랙 3B #12(12-12): L0 · L1 선확정. 기본 모드에서 Claude(Opus) 채점을 부르기 전에
+ *   1. L0 — 코치 판정(judgeLine)이 sure: true(모든 칸이 확실한 통과)면 그 판정을 「노트 없음 · 확신 높음」 답꼴로 바로 쓴다(by: L0_드라마판정).
+ *   2. L1 — sure: false인 경계 줄만 판단모델연결.tryDecideChoice로 4분류(없음 · 끝맺음 · 길이 · 빠진말)를 한 번 묻는다. 확신 0.85 이상이고
+ *      답꼴을 채울 수 있을 때만(없음 · 길이, 또는 코치와 같은 갈래라 끝맺음 · 빠진말의 대상을 코치에서 가져올 수 있을 때) 확정한다.
+ *   3. 그 밖(L1 미가용 · 확신 모자람 · 대상을 못 채움)은 { resolved: false, fallback: true } — 기존 Claude 채점으로 간다.
+ * 개인정보: 메타 출처가 「합성」일 때만 public_non_pii다. 그 밖(동의녹음 · 출처 모름 · 메타 없음)은 모두 user_or_sensitive라 무료 티어로 가지 않고,
+ *   메타 국외처리동의에 판단모델 공급자(snap)가 명시된 때만 consentVerified: true로 L1을 부른다. 아니면 consent_not_verified로 L1을 부르지 않는다.
+ * L0 · L1로 확정한 줄은 코치 판정을 근거로 한 답이라 코치와의 일치율을 부풀린다 — 결과.json의 합격선은 Claude가 직접 채점한 독립 줄(독립셈)만으로
+ *   판정하고, 선확정 수는 선확정 칸에 따로 적는다(--전체LLM이면 모든 줄이 독립 채점이다).
+ */
+const L1노트설명 = Object.freeze({
+  없음: '고칠 것 없음(노트 없음)',
+  끝맺음: '끝맺음 · 높임 — 상대에게 맞는 말투로 끝내지 않았다',
+  길이: '길이 — 대사를 짧은 선보다 적게 끝냈다',
+  빠진말: '빠진말 — 핵심 말이 말에 없거나 다른 말로 바뀌었다',
+});
+const L1확신문턱 = 0.85;
+const 판단연결 = createRequire(import.meta.url)('./lib/판단모델연결.js');
+
+export async function L0L1채점보조(항목, spec, 맥 = {}, { 코치결과 = null, 메타 = null, decide, env = process.env } = {}) {
+  const 판정 = 코치결과 ?? judgeLine(spec, { transcript: 항목?.받아적은글, seconds: 항목?.초, speechSeconds: 항목?.말한초 });
+  if (!판정 || (판정.status && 판정.status !== 'ok')) return { resolved: false, fallback: false, reason: 'gate' };
+  // 1단계 L0 — 결정론으로 확실한 통과
+  if (판정.sure === true || 판정.확신 === '높음') {
+    return { resolved: true, by: 'L0_드라마판정',
+      답: { 노트: '없음', 끝맺음_바랄것: '해당없음', 빠진말: '', 확신: '높음', 까닭: 'L0 드라마판정: 끝맺음 · 길이 · 핵심 말이 모두 확실한 통과', 기준밖: '' } };
+  }
+  // 2단계 L1 — 경계 줄만, 출처에 따라 dataClass를 닫힌 쪽으로 고른다
+  const 합성 = 메타?.출처 === '합성';
+  const dataClass = 합성 ? 판단연결.PUBLIC : 판단연결.SENSITIVE;
+  let consentVerified = false;
+  if (!합성) {
+    // 합성이 아니면(동의녹음 · 출처 모름 · 메타 없음) 메타 국외처리동의에 이번 공급자가 명시된 때만 보낸다.
+    const 동의 = (Array.isArray(메타?.국외처리동의) ? 메타.국외처리동의 : []).map((x) => String(x).toLowerCase());
+    const 길 = 판단연결.resolveDecisionRoute({ dataClass, consentVerified: true, env });
+    if (!길.available) return { resolved: false, fallback: true, reason: 길.reason, dataClass };
+    if (!동의.includes(String(길.provider).toLowerCase())) return { resolved: false, fallback: true, reason: 'consent_not_verified', dataClass };
+    consentVerified = true;
+  }
+  const 코치 = 코치결정(판정);
+  const 답 = await 판단연결.tryDecideChoice({
+    dataClass, consentVerified, state: 줄글(spec, 맥 ?? {}, 항목?.받아적은글 ?? ''), decisionFn: decide, env,
+    question: '대표가 세운 기준(노트는 끝맺음 · 길이 · 빠진말 셋, 확신이 없으면 노트 없음)으로 이 학생 말에서 딱 하나만 고친다면 어느 갈래인가',
+    choices: { ...L1노트설명 },
+  });
+  if (!답?.ok) return { resolved: false, fallback: true, reason: 답?.reason || 'decision_unavailable', dataClass };
+  const 고름 = 답.choice ?? 답.answers?.decision?.choice;
+  const 확신 = 답.answers?.decision?.confidence;
+  if (!Object.hasOwn(L1노트설명, 고름) || typeof 확신 !== 'number' || 확신 < L1확신문턱) {
+    return { resolved: false, fallback: true, reason: 'low_confidence', L1: { 노트: 고름 ?? null, confidence: 확신 ?? null }, dataClass };
+  }
+  let 끝맺음 = '해당없음', 빠진말 = '';
+  if (고름 === '끝맺음') {
+    if (코치.노트 === '끝맺음' && 코치.끝맺음) 끝맺음 = 코치.끝맺음;
+    else {
+      // 코치가 끝맺음을 짚지 않았는데 바랄 끝맺음이 여럿이면 하나를 짐작하지 않고 System 2(Claude)에 넘긴다.
+      const 허용 = allowedEndings(spec) || [];
+      if (허용.length > 1) return { resolved: false, fallback: true, reason: 'ambiguous_ending', dataClass };
+      끝맺음 = 끝맺음말[허용[0]] ?? null;
+    }
+    if (!끝맺음) return { resolved: false, fallback: true, reason: 'details_unknown', dataClass };
+  }
+  if (고름 === '빠진말') {
+    if (코치.노트 !== '빠진말' || !코치.빠진말) return { resolved: false, fallback: true, reason: 'details_unknown', dataClass };
+    빠진말 = 코치.빠진말;
+  }
+  return { resolved: true, by: 'L1_판단모델', provider: 답.provider ?? null, dataClass,
+    답: { 노트: 고름, 끝맺음_바랄것: 끝맺음, 빠진말, 확신: '높음', 까닭: `L1 판단모델 4분류(확신 ${확신})`, 기준밖: '' } };
+}
+
+/**
+ * 눈가림 채점 루프. 기본 모드는 줄마다 중간장부를 먼저 보고(재개 때 이미 받은 Claude 채점을 L1이 덮지 않게), 없으면 L0 · L1 선확정,
+ * 그래도 못 하면 Claude에 묻는다. --전체LLM이면 선확정 없이 모두 Claude. → 선확정 셈 { L0, L1, LLM }.
+ */
+export async function 채점돌리기(채점할, { o, 장부, 메타, 보조함수 = L0L1채점보조, 묻기함수 = 묻기 }) {
+  const 선확정 = { L0: 0, L1: 0, LLM: 0 };
+  await 나눠돌리기(채점할, o.동시 ?? 1, async (r) => {
+    const 저장됨 = !!장부.찾기(장부.열쇠(o, '대표노트-채점', 답꼴, r.글));
+    const 보조 = o.전체LLM || 저장됨 ? null : await 보조함수(r, r.spec, r.맥, { 코치결과: r.코치판정, 메타 }).catch(() => null);
+    if (보조?.resolved) {
+      r.채점 = 채점결정(보조.답); r.채점출처 = 보조.by; 선확정[보조.by === 'L0_드라마판정' ? 'L0' : 'L1'] += 1;
+      r.맞댐 = 맞대기(r.코치, r.채점, r.spec);
+      return;
+    }
+    선확정.LLM += 1;
+    const { 답, 오류 } = await 묻기함수(o, 장부, r.글, 답꼴, '대표노트-채점', (a) => !!채점결정(a));
+    r.채점 = 답 ? 채점결정(답) : null;
+    if (!r.채점) r.채점오류 = 오류 ?? '답 꼴이 다름';
+    r.맞댐 = 맞대기(r.코치, r.채점, r.spec);
+  });
+  return 선확정;
+}
+
+/** 전체 셈과, 선확정(L0 · L1) 줄을 뺀 Claude 독립 채점 줄만의 셈. 합격선은 독립셈으로만 판정한다(선확정이 합격선을 부풀리지 않게). */
+export function 결과셈(줄들) {
+  const 셈 = 세기(줄들);
+  const 독립셈 = 세기(줄들.filter((r) => !r.채점출처));
+  return { 셈, 독립셈, 합격선: 합격선(독립셈) };
+}
+
+export { 중간장부 };
+
 const 칸 = (v) => String(v ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '/');
 const 퍼 = (v) => (v == null ? '-' : `${Math.round(v * 1000) / 10}%`);
 export function 보고글(결과) {
@@ -347,7 +453,10 @@ export function 보고글(결과) {
   if (결과.메타.출처 === '합성') 줄.push('> 합성 말은 채점기가 제대로 도는지 보는 시험이다. 합성 말과 채점 AI가 같은 회사 AI라 숫자가 부풀 수 있어, 아래 합격선은 실제 학생 말의 합격으로 읽지 않는다.', '');
   줄.push(`- 만든 때: ${결과.만든때}. 채점 AI: ${결과.판.채점모델}(노력 ${결과.판.노력}), 둘째 채점: ${결과.판.둘째}. 코치 판정 ${결과.판.판정판}, 대사 판 ${결과.판.대사판}${결과.판.대사검수판 ? ' (검수 당시 ' + 결과.판.대사검수판 + ')' : ''}.`);
   줄.push(`- 세는 표본은 ${s.센표본}개다(소리 관문 ${s.관문}개, 채점하지 못한 줄 ${s.채점없음}개는 뺐다).`);
-  줄.push(`- 일치: ${s.일치}개(${퍼(s.일치율)}). 합격선은 80%(50개 중 40개)이고 ${h.일치 ? '넘었다' : '넘지 못했다'}. 일치 가운데 ${s.둘다없음}개는 둘 다 노트 없음이고, ${s.노트일치}개는 같은 노트(끝맺음은 높임 · 반말 갈래까지, 빠진 말은 같은 핵심 말까지)다.`);
+  // r3 GB19: 선확정 줄이 있으면 전체 일치율과 합격 판단(독립셈)이 다를 수 있어, 합격선 옆에 판단에 쓴 독립셈 일치율 · 표본 수를 함께 적는다.
+  const 선확정있음 = !!(결과.독립셈 && 결과.선확정 && (결과.선확정.L0 || 결과.선확정.L1));
+  const 판단셈 = 선확정있음 ? `Claude 독립 채점 ${결과.독립셈.센표본}개 중 ${결과.독립셈.일치}개(${퍼(결과.독립셈.일치율)}) 기준으로 ` : '';
+  줄.push(`- 일치: ${s.일치}개(${퍼(s.일치율)}${선확정있음 ? ', 선확정 줄 포함 전체' : ''}). 합격선은 80%(50개 중 40개)이고 ${판단셈}${h.일치 ? '넘었다' : '넘지 못했다'}. 일치 가운데 ${s.둘다없음}개는 둘 다 노트 없음이고, ${s.노트일치}개는 같은 노트(끝맺음은 높임 · 반말 갈래까지, 빠진 말은 같은 핵심 말까지)다.`);
   줄.push(`- 노트 쪽으로 보면: 채점이 노트를 준 ${s.채점노트수}개 가운데 코치도 같은 노트를 준 줄은 ${s.노트일치}개(${퍼(s.채점노트중코치같음)})다. 코치가 준 노트 ${s.코치노트수}개 가운데 채점과 같은 것은 ${s.노트일치}개(${퍼(s.코치노트중일치)})다.`);
   const 오 = h.오노트 == null ? '확인하지 못한 노트가 있거나 센 표본이 없어 판정하지 않았다' : h.오노트 ? (h.오노트애매포함 ? '지켰다' : `지켰지만, 애매 ${s.애매}개를 모두 틀린 지적으로 보면 넘는다`) : '넘었다';
   줄.push(`- 코치가 준 노트는 ${s.코치노트수}개이고, 그 가운데 틀린 노트(오노트)는 ${s.오노트}개(${퍼(s.오노트율)})다. 애매는 ${s.애매}개다. 합격선은 50개 중 2개 이하이고 ${오}.`);
@@ -357,7 +466,12 @@ export function 보고글(결과) {
   if (결과.카본) 줄.push(`- 둘째 채점(카본): 보낸 ${결과.카본.보낸수}줄 가운데 ${결과.카본.받은수}줄의 답을 받았고 ${결과.카본.쓸수있음 ?? 결과.카본.받은수}줄을 쓸 수 있었다${결과.카본.겹침.length ? `(번호가 겹쳐 버린 줄 ${결과.카본.겹침.length}개)` : ''}${결과.카본.실패묶음.length ? `. 실패한 묶음: ${결과.카본.실패묶음.join(' · ')}` : ''}.`);
   if (s.두채점) 줄.push(`- 두 채점(Claude · 카본)이 같은 노트를 고른 줄: ${s.두채점.견준줄}개 중 ${s.두채점.같음}개.`);
   if (s.의도견줌) 줄.push(`- 합성 말의 만든 의도와 Claude 채점이 같은 줄: ${s.의도견줌.견준줄}개 중 ${s.의도견줌.같음}개(채점기가 도는지 보는 점검이지 대표 기준과 맞는다는 근거가 아니다).`);
+  if (결과.독립셈 && 결과.선확정 && (결과.선확정.L0 || 결과.선확정.L1)) {
+    const d = 결과.독립셈;
+    줄.push(`- 합격선은 선확정 줄을 빼고 Claude가 직접 채점한 독립 ${d.센표본}개(일치 ${d.일치}개, ${퍼(d.일치율)} · 오노트 ${d.오노트}개)만으로 판정했다.`);
+  }
   if (h.표본모자람) 줄.push('- 표본이 50개보다 적어 합격선은 참고로만 본다.');
+  if (결과.선확정 && (결과.선확정.L0 || 결과.선확정.L1)) 줄.push(`- 선확정: 코치가 확실히 통과시킨 줄 ${결과.선확정.L0}개(L0)와 판단모델이 확신한 경계 줄 ${결과.선확정.L1}개(L1)는 Claude 채점 없이 확정했고, Claude는 ${결과.선확정.LLM}줄을 채점했다. 선확정 줄은 코치 판정을 근거로 해 일치율을 부풀리므로 합격선에서는 뺐다(모든 줄을 독립 채점하려면 --전체LLM).`);
   줄.push(`- 토큰: 호출 ${결과.토큰.호출}번(중간 저장에서 다시 쓴 답 ${결과.토큰.다시씀}개), 입력 ${결과.토큰.입력}, 캐시 읽기 ${결과.토큰.캐시읽기}, 캐시 쓰기 ${결과.토큰.캐시쓰기}, 출력 ${결과.토큰.출력}. 어림 비용 약 ${결과.어림USD}달러.`, '');
   줄.push('## 코치와 Claude 채점이 일치하지 않은 줄', '', '| id | 학생 말 | 코치 | Claude 채점 | 맞댐 | 코치 노트 확인 | 카본 |', '|---|---|---|---|---|---|---|');
   for (const r of 결과.줄들.filter((r) => r.맞댐 !== '일치')) {
@@ -393,10 +507,10 @@ async function main() {
     const 줄 = 채점할대사(은행, h);
     const 코치판정 = judgeLine(줄.spec, { transcript: h.받아적은글, seconds: h.초, speechSeconds: h.말한초 });
     const 코치 = 코치결정(코치판정);
-    return { id: h.id, 줄: h.줄, 받아적은글: h.받아적은글, 의도: h.의도 ?? null, spec: 줄.spec, 코치, 코치노트: 코치.노트, 코치판정: { status: 코치판정.status, verdict: 코치판정.verdict, note: 코치판정.note, sure: 코치판정.sure }, 글: 줄글(줄.spec, 맥락.get(h.줄) ?? {}, h.받아적은글) };
+    return { id: h.id, 줄: h.줄, 받아적은글: h.받아적은글, 초: h.초, 말한초: h.말한초, 맥: 맥락.get(h.줄) ?? {}, 의도: h.의도 ?? null, spec: 줄.spec, 코치, 코치노트: 코치.노트, 코치판정: { status: 코치판정.status, verdict: 코치판정.verdict, note: 코치판정.note, sure: 코치판정.sure }, 글: 줄글(줄.spec, 맥락.get(h.줄) ?? {}, h.받아적은글) };
   });
   if (o.미리) {
-    fs.writeFileSync(path.join(밖, '미리.json'), JSON.stringify(줄들.map(({ spec, ...r }) => r), null, 1));
+    fs.writeFileSync(path.join(밖, '미리.json'), JSON.stringify(줄들.map(({ spec, 맥, 초, 말한초, ...r }) => r), null, 1));
     console.log(`[대표노트] 미리 보기 ${줄들.length}줄 → ${path.join(밖, '미리.json')}`);
     return;
   }
@@ -405,12 +519,7 @@ async function main() {
   // 2. 눈가림 채점 — 코치 노트를 보지 않는다. 소리 관문에 걸린 줄은 세지 않으므로 채점 AI에 보내지 않는다(실제 학생 말을 쓸데없이 내보내지 않는다).
   for (const r of 줄들) if (r.코치.갈래 === '관문') r.맞댐 = '관문';
   const 채점할 = 줄들.filter((r) => r.맞댐 !== '관문');
-  await 나눠돌리기(채점할, o.동시, async (r) => {
-    const { 답, 오류 } = await 묻기(o, 장부, r.글, 답꼴, '대표노트-채점', (a) => !!채점결정(a));
-    r.채점 = 답 ? 채점결정(답) : null;
-    if (!r.채점) r.채점오류 = 오류 ?? '답 꼴이 다름';
-    r.맞댐 = 맞대기(r.코치, r.채점, r.spec);
-  });
+  const 선확정 = await 채점돌리기(채점할, { o, 장부, 메타 });
   // 3. 코치가 노트를 줬는데 채점과 다른 줄만 — 첫 채점과 코치 노트를 보여 주고 학생 말에 실제로 있는 문제인지 묻는다.
   const 확인할 = 줄들.filter((r) => ['다른노트', '코치만노트'].includes(r.맞댐));
   await 나눠돌리기(확인할, o.동시, async (r) => {
@@ -434,18 +543,18 @@ async function main() {
   }
   for (const r of 줄들) r.채점노트 = r.채점?.노트 ?? null;
 
-  const 셈 = 세기(줄들);
+  const { 셈, 독립셈, 합격선: 합격 } = 결과셈(줄들);
   const 어림USD = Math.round(토큰.어림USD * 100) / 100;
   const 결과 = {
     만든때: 지금.toISOString(), 메타: { ...메타, 입력: path.basename(o.입력) },
     판: { 채점모델: o.모델, 노력: o.노력, 둘째: o.둘째, 판정판: DRAMA_JUDGE_VERSION, 대사판: 지문, 대사검수판, 맥락지문 },
-    셈, 합격선: 합격선(셈), 토큰, 어림USD,
+    셈, 독립셈, 합격선: 합격, 토큰, 어림USD, 선확정: o.전체LLM ? null : 선확정,
     카본: 카본판 && { 보낸수: 카본판.보낸수, 받은수: 카본판.받은수, 쓸수있음: 카본판.쓸수있음, 겹침: 카본판.겹침, 빠짐: 카본판.빠짐, 실패묶음: 카본판.실패묶음 },
-    줄들: 줄들.map(({ spec, 글, ...r }) => r),
+    줄들: 줄들.map(({ spec, 글, 맥, 초, 말한초, ...r }) => r),
   };
   fs.writeFileSync(path.join(밖, '결과.json'), JSON.stringify(결과, null, 1));
   fs.writeFileSync(path.join(밖, '보고.md'), 보고글(결과));
-  console.log(`[대표노트] ${셈.센표본}개 · 일치 ${셈.일치}(${Math.round((셈.일치율 ?? 0) * 100)}%, 둘 다 없음 ${셈.둘다없음}) · 채점 노트 ${셈.채점노트수} 중 코치 같음 ${셈.노트일치} · 코치 노트 ${셈.코치노트수} · 오노트 ${셈.오노트} · 애매 ${셈.애매} · 놓침 ${셈.놓침}${셈.두채점 ? ` · 두 채점 같음 ${셈.두채점.같음}/${셈.두채점.견준줄}` : ''}${셈.의도견줌 ? ` · 의도와 같음 ${셈.의도견줌.같음}/${셈.의도견줌.견준줄}` : ''} · 약 $${어림USD}`);
+  console.log(`[대표노트] ${셈.센표본}개 · 일치 ${셈.일치}(${Math.round((셈.일치율 ?? 0) * 100)}%, 둘 다 없음 ${셈.둘다없음}) · 채점 노트 ${셈.채점노트수} 중 코치 같음 ${셈.노트일치} · 코치 노트 ${셈.코치노트수} · 오노트 ${셈.오노트} · 애매 ${셈.애매} · 놓침 ${셈.놓침}${셈.두채점 ? ` · 두 채점 같음 ${셈.두채점.같음}/${셈.두채점.견준줄}` : ''}${셈.의도견줌 ? ` · 의도와 같음 ${셈.의도견줌.같음}/${셈.의도견줌.견준줄}` : ''}${o.전체LLM ? ' · 전체 LLM' : ` · 선확정 L0 ${선확정.L0} · L1 ${선확정.L1} · Claude ${선확정.LLM}`} · 약 $${어림USD}`);
   console.log(`[대표노트] → ${path.join(밖, '보고.md')}`);
 }
 

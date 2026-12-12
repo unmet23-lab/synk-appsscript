@@ -11,7 +11,7 @@
       돌리기`)로 뗀다. --남에게보내도됨을 주면 남의 공개 Space인 허깅페이스 BS-RoFormer를 먼저 부른다. 경로에 실존 인물 · 고객 · 학생
       낱말이 있는 곡은 어느 쪽이든 로컬로만 뗀다. 목소리 갈래가 −32dBFS 아래로 비고 바탕이 −25dBFS 넘게 소리 나는 곡은 로컬로 다시 뗀다.
       --로컬만 또는 SYNK_HF_DISABLE=1이면 늘 로컬. `재기`도 같은 깃발을 받는다.
-  python -X utf8 tools/노래검수.py 재기 <곡> --후보 <후보.json> --밖 <폴더> [--목소리 <wav> --바탕 <wav>] [--귀 scribe,gemini]
+  python -X utf8 tools/노래검수.py 재기 <곡> --후보 <후보.json> --밖 <폴더> [--목소리 <wav> --바탕 <wav>] [--귀 scribe(기본) | scribe,gemini]
                                        [--구간 <시작초> <끝초>] [--이름 <보고 이름>] [--끊어 <줄 번호…>]
       한 곡을 잰다 → <밖>/<이름>.검수.json · <이름>.보고.md. 목소리 · 바탕을 안 주면 <밖>/떼기/에서 찾고 없으면 떼기부터 한다.
       후보.json = Suno 곡 정보 {"id", "title", "prompt"(넣은 가사), "aligned": {"aligned_words", "hoot_cer"}} — 받기 전에도 읽힌다
@@ -22,8 +22,10 @@
 재는 것(방법은 첫 인사 때 vocal_onsets.py · beat_probe.py와 11-11 가사 노래 대체 시험의 재기.py를 옮겨 일반화했다):
   ① 박자 눈금 — 바탕 갈래의 타악 성분 흐름이 가장 잘 맞는 빠르기 · 첫 박.
   ② 음절 시작 — 목소리 갈래 150~6000Hz 스펙트럼 흐름 봉우리(소리 덩어리 첫머리 포함), 음절 길이 = 다음 시작 또는 덩어리 끝까지.
-  ③ 받아 적기 — 목소리 덩어리(1~7초)마다 따로, **가사를 주지 않고**. 일레븐 Scribe v2(언어 kor)와 Gemini Flash(무료 키, 모델마다 하루
-     20번 — 429면 다음 모델, 다 막히면 「못 들음」으로 적고 판정은 남은 귀로). 덩어리를 묶어 한 번에 보내지 않는다 — 앞 조각에 끌려간다
+  ③ 받아 적기 — 목소리 덩어리(1~7초)마다 따로, **가사를 주지 않고**. 기본은 일레븐 Scribe v2(언어 kor) 귀 하나다(12-12 트랙 3B: Gemini 귀는
+     기본에서 뺐고 --귀 scribe,gemini로만 켠다 — 무료 키, 모델마다 하루 20번, 429면 다음 모델, 다 막히면 「못 들음」으로 적고 판정은 남은 귀로).
+     기본 단일 귀로 잰 결과는 검수.json에 single_ear_default: true로 적는다(귀 과반 판정이 귀 하나의 판정이라는 표시).
+     Scribe 전사 전체와 넣은 가사의 자모 일치율(decompose_jamo · jamo_similarity, 0~100)을 「jamo_pronunciation_score」로 함께 낸다. 덩어리를 묶어 한 번에 보내지 않는다 — 앞 조각에 끌려간다
      (11-11 대체 시험). 받아 적기 결과는 <밖>/귀/에 소리 지문으로 저장해 다시 부르지 않는다.
   ④ 대조 — 귀마다 들은 음절열 전체를 가사 음절열에 맞댄다(한글 자모 거리로 바꿈 · 끼움 · 빠짐). 가사 음절마다 귀들이 들은 소리 · 시작 ·
      길이 · 판정, 가사 사이에 끼어든 소리는 「가사에 없는 소리」(앞뒤 가사 음절과 같으면 「두 번 부름」).
@@ -447,6 +449,48 @@ def jamo(s):
     return CHO[c // 588], JUNG[(c % 588) // 28], (c % 28)
 
 
+# 결정론 발음 일치율(12-12 트랙 3B #11) — tools/lib/드라마판정.mjs jamo()와 같은 분해: 초성 19 · 중성 21 · 종성 28(겹받침은 둘로),
+# 소리 없는 첫 ㅇ은 빼고(「있어서」 = 「이써서」), 받아 적기가 자주 바꿔 쓰는 ㅔ→ㅐ · ㅖ→ㅒ · ㅚ·ㅞ→ㅙ는 같게 본다. 한글 · 숫자 · 로마자 밖은 버린다.
+_DJ_JUNG = ['ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅐ', 'ㅕ', 'ㅒ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅙ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅙ', 'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ']
+_DJ_JONG = ['', 'ㄱ', 'ㄲ', 'ㄱㅅ', 'ㄴ', 'ㄴㅈ', 'ㄴㅎ', 'ㄷ', 'ㄹ', 'ㄹㄱ', 'ㄹㅁ', 'ㄹㅂ', 'ㄹㅅ', 'ㄹㅌ', 'ㄹㅍ', 'ㄹㅎ', 'ㅁ', 'ㅂ', 'ㅂㅅ', 'ㅅ', 'ㅆ', 'ㅇ',
+            'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ']
+
+
+def decompose_jamo(text):
+    """글 → 소리 대조용 자모 줄(드라마판정.mjs jamo()와 같은 결과). 유니코드 0xAC00..0xD7A3 음절만 풀고 숫자 · 로마자는 소문자로 둔다."""
+    out = []
+    for ch in str(text or ''):
+        c = ord(ch) - 0xAC00
+        if 0 <= c <= 11171:
+            cho = CHO[c // 588]
+            out.append(('' if cho == 'ㅇ' else cho) + _DJ_JUNG[(c % 588) // 28] + _DJ_JONG[c % 28])
+        elif ch.isascii() and ch.isalnum():
+            out.append(ch.lower())
+    return ''.join(out)
+
+
+def _levenshtein(a, b):
+    if len(a) < len(b):
+        a, b = b, a
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, y in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y))
+        prev = cur
+    return prev[-1]
+
+
+def jamo_similarity(expected, heard):
+    """원가사와 받아 적은 글의 자모 일치율(0.0~1.0) = 1 − 자모 편집 거리 ÷ 긴 쪽 자모 수. 둘 다 비면 1.0, 한쪽만 비면 0.0."""
+    a, b = decompose_jamo(expected), decompose_jamo(heard)
+    if not a and not b:
+        return 1.0
+    if not a or not b:
+        return 0.0
+    return max(0.0, 1.0 - _levenshtein(a, b) / max(len(a), len(b)))
+
+
 def sub_cost(a, b):
     if a == b:
         return 0.0
@@ -583,7 +627,7 @@ EARS = {'scribe': ear_scribe, 'gemini': ear_gemini}
 
 # ── 재기 ──────────────────────────────────────────────────────────────
 
-def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe', 'gemini'), span=None, name=None, chopped_lines=None,
+def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe',), span=None, name=None, chopped_lines=None,
             local_only=False, allow_external=False):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -738,7 +782,16 @@ def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe', 'gemini'), 
     summary['알아듣기 어려운 조각'] = sum(1 for r in piece_counts if r.get('판정') == '알아듣기 어려움')
     ratios = [r['알아들은비율'] for r in piece_counts if r.get('알아들은비율') is not None]
     summary['알아들은 비율 중앙'] = round(float(np.median(ratios)), 2) if ratios else None
-    result = {'분리엔진': summary['분리엔진'], '요약': summary, '음절': rows, '가사에 없는 소리': extras, '조각': piece_rows, '조각 셈': piece_counts, '음절 시작': onsets, '덩어리': merged}
+    # 결정론 발음 일치율(12-12): Scribe가 받아 적은 글 전체 ↔ 넣은 가사 전체의 자모 일치율(0~100). Gemini 귀를 부르지 않고도 발음 정확도를 센다.
+    jamo_score = None
+    if 'scribe' in live:
+        heard_text = ''.join(r.get('scribe') or '' for r in piece_rows)
+        jamo_score = round(jamo_similarity(''.join(lyr_toks), heard_text) * 100, 1)
+    summary['자모 발음 일치율'] = jamo_score
+    # 기본 단일 귀(scribe 하나)로 잰 결과인지 밝힌다 — 이 때 「귀 과반」은 귀 하나의 판정이다(머리말 ③).
+    single_ear_default = tuple(ears) == ('scribe',)
+    summary['단일 귀 기본'] = single_ear_default
+    result = {'분리엔진': summary['분리엔진'], 'jamo_pronunciation_score': jamo_score, 'single_ear_default': single_ear_default, '요약': summary, '음절': rows, '가사에 없는 소리': extras, '조각': piece_rows, '조각 셈': piece_counts, '음절 시작': onsets, '덩어리': merged}
     (out_dir / f'{name}.검수.json').write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')
     (out_dir / f'{name}.보고.md').write_text(report_md(result), encoding='utf-8')
     return result
@@ -895,7 +948,7 @@ def main():
     p.add_argument('--밖', required=True)
     p.add_argument('--목소리')
     p.add_argument('--바탕')
-    p.add_argument('--귀', default='scribe,gemini')
+    p.add_argument('--귀', default='scribe')
     p.add_argument('--구간', nargs=2, type=float)
     p.add_argument('--이름')
     p.add_argument('--끊어', nargs='*', type=int)
@@ -909,7 +962,7 @@ def main():
     p = sub.add_parser('맞혀보기')
     p.add_argument('--정답', required=True)
     p.add_argument('--밖', required=True)
-    p.add_argument('--귀', default='scribe,gemini')
+    p.add_argument('--귀', default='scribe')
     a = ap.parse_args()
     external = getattr(a, '남에게보내도됨', False)
     if a.cmd == '떼기':

@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JSON, 폴더, 서울날 } from './바탕.mjs';
 import { 가리기 } from './가리기.mjs';
-import { 공식근거인가, 전날 } from './거르기.mjs';
+import { 공식근거인가, 전날, 마감인용 } from './거르기.mjs';
+import 판단연결 from '../../lib/판단모델연결.js';
 
 export const 묶음크기 = 20;
 export const 판정스키마파일 = path.join(코드자리, '판정스키마.json');
@@ -111,4 +112,152 @@ export function 판정답맞추기(답, batch) {
     results.push({ id: r.id, verdict: r.verdict, reason: 한줄(가리기(r.reason).글, 200) || '', dupOf });
   }
   return results;
+}
+
+// ---------- 트랙 3A: L0 결정론 선필터 + L1 판단모델 적합도 판정(2026-12-12) ----------
+// L0은 확정된 것만 거른다: 공식 원문에서 확인한 접수 마감이 지났거나, 같은 주소 · 거의 같은 제목인 중복. 애매하면 남겨 판정에 넘긴다.
+// L1은 남은 카드를 판단모델 한 번에 묻고, 못 쓰면(꺼짐 · 키 없음 · 오류 · 민감 꼴) 기존 GPT 판정프롬프트로 넘기게 fallbackNeeded를 돌려준다.
+const 엄격날 = /^\d{4}-\d{2}-\d{2}$/;
+// 달력에 없는 날('2026-13-01' · '9999-99-99')도 RangeError 없이 거짓으로 끝난다.
+const 실제날 = (d) => {
+  if (typeof d !== 'string' || !엄격날.test(d)) return false;
+  const ms = Date.parse(d + 'T00:00:00Z');
+  return Number.isFinite(ms) && new Date(ms).toISOString().startsWith(d);
+};
+
+// 같은 공고를 가리키지 않는 추적 · 유입 꼬리표. 공고 식별 쿼리(id · pbancSn · ix · seq · no …)는 남긴다.
+const 추적쿼리 = /^(?:utm_.*|fbclid|gclid|yclid|mc_cid|mc_eid|ref|from|source)$/i;
+// 쿼리 없이 이것만 있는 주소는 사이트 첫 화면 · 목록이라 한 공고를 가리키지 않는다(주소 단독 중복에서 뺀다).
+const 목록끝 = /^(?:index|list|board|notice|main|default)(?:\.[a-z0-9]+)?$/i;
+
+/**
+ * 비교용 주소: 조각 · 끝 슬래시를 떼고 호스트와 경로는 소문자로, 쿼리는 추적 꼬리표만 지운 뒤 나머지를 키 이름순으로 남긴다.
+ * 주소 꼴이 아니면 빈 글.
+ */
+export function 주소정규(url) {
+  if (typeof url !== 'string' || !url.trim()) return '';
+  let u;
+  try { u = new URL(url.trim()); } catch { return ''; }
+  if (!/^https?:$/.test(u.protocol)) return '';
+  const 쌍 = [...u.searchParams.entries()].filter(([k]) => !추적쿼리.test(k))
+    .sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0));
+  const 쿼리 = 쌍.length ? '?' + new URLSearchParams(쌍).toString() : '';
+  // r3 GB14: 호스트만 소문자로 맞추고 경로는 대소문자를 그대로 둔다(/apply/AbC와 /apply/aBc는 다른 공고일 수 있다).
+  return `${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}` + 쿼리;
+}
+
+// r3 B2 · GB13: 쿼리가 있어도 게시판 목록 꼴이고 개별 게시글 식별 쿼리가 없으면 목록 주소다.
+const 게시판목록꼴 = /\/bbs\/board|selectboardlist|\/notice\/list|[?&]bo_table=|[?&]page=/i;
+const 게시글쿼리 = new Set(['id', 'pbancsn', 'ix', 'seq', 'no', 'wr_id', 'nttid', 'articleid', 'boardseq']);
+
+/**
+ * 정규 주소가 한 공고가 아닌 첫 화면 · 목록인가. 쿼리 없음 + 루트 또는 /list · /board · /notice · /index.html 꼴이거나,
+ * 쿼리가 있어도 게시판 목록 꼴(/bbs/board · selectBoardList · /notice/list · bo_table= · page=)이면서 개별 게시글 쿼리
+ * (id · pbancSn · ix · seq · no · wr_id · nttId · articleId · boardSeq)가 없는 주소.
+ */
+export function 목록주소인가(정규) {
+  if (!정규) return false;
+  const 물음 = 정규.indexOf('?');
+  if (물음 >= 0) {
+    if (!게시판목록꼴.test(정규)) return false;
+    const 키들 = [...new URLSearchParams(정규.slice(물음 + 1)).keys()].map((k) => k.toLowerCase());
+    return !키들.some((k) => 게시글쿼리.has(k));
+  }
+  const 빗금 = 정규.indexOf('/');
+  if (빗금 < 0) return true;
+  const 끝 = 정규.slice(빗금).split('/').filter(Boolean).pop() || '';
+  return !끝 || 목록끝.test(끝);
+}
+
+/** 주소의 호스트(www. 뗀 소문자). 주소 꼴이 아니면 빈 글. */
+function 호스트(url) {
+  const 정규 = 주소정규(url);
+  return 정규 ? 정규.split(/[/?]/)[0] : '';
+}
+
+/** 제목 낱말 묶음(NFKC · 소문자 · 글자와 숫자만). */
+export function 제목낱말(title) {
+  return new Set(String(title || '').normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+}
+
+export function 자카드(a, b) {
+  if (!a.size || !b.size) return 0;
+  let 같음 = 0;
+  for (const x of a) if (b.has(x)) 같음 += 1;
+  return 같음 / (a.size + b.size - 같음);
+}
+
+/** 주소 단독 중복에 쓰는 카드 주소들(첫 화면 · 목록 주소는 뺀다). */
+const 공고주소들 = (c) => [주소정규(c?.url), 주소정규(c?.officialUrl)].filter((u) => u && !목록주소인가(u));
+const 호스트들 = (c) => [...new Set([호스트(c?.url), 호스트(c?.officialUrl)].filter(Boolean))];
+
+/** 확정 마감 경과: 엄격한 날짜이고, 공식 원문에서 확인한 마감 인용이 그 날짜의 접수 마감일 때만 참. */
+function 확정마감지남(card, 지금) {
+  if (!실제날(card?.deadline)) return false;
+  if (!(card.deadline < 전날(서울날(지금)))) return false;
+  const 마감들 = (card.facts || []).filter((f) => f?.name === '마감');
+  return 마감들.some((f) => f.official === true && typeof f.quote === 'string' && 마감인용(f.quote, card.deadline));
+}
+
+/**
+ * L0 사전 판정 → { resolved: [{ id, verdict: 'filtered', reason, dupOf, by: 'L0' }], remaining: [카드…] }.
+ * 확정 마감 경과와 결정론 중복(같은 정규 주소, 또는 같은 호스트 안에서 낱말 셋 이상인 제목의 자카드 ≥ 0.85)만 거른다.
+ * 첫 화면 · 목록 주소는 주소 단독 중복으로 보지 않고, 다른 기관 사이트의 같은 이름 공고는 제목만으로 묶지 않는다.
+ */
+export function L0사전판정(batch, 지금 = Date.now()) {
+  const resolved = [], remaining = [];
+  const 기준들 = (batch?.live || []).filter((c) => c && typeof c.id === 'string')
+    .map((c) => ({ id: c.id, 주소들: 공고주소들(c), 호스트들: 호스트들(c), 낱말: 제목낱말(c.title) }));
+  for (const card of Array.isArray(batch?.cards) ? batch.cards : []) {
+    if (!card || typeof card.id !== 'string') continue;
+    if (확정마감지남(card, 지금)) {
+      resolved.push({ id: card.id, verdict: 'filtered', reason: 'L0: 접수 마감일이 지남', dupOf: null, by: 'L0' });
+      continue;
+    }
+    const 주소들 = 공고주소들(card);
+    const 호스트 = 호스트들(card);
+    const 낱말 = 제목낱말(card.title);
+    const 같은것 = 기준들.find((b) => b.id !== card.id && (
+      주소들.some((u) => b.주소들.includes(u)) ||
+      (낱말.size >= 3 && b.낱말.size >= 3 && 호스트.some((h) => b.호스트들.includes(h)) && 자카드(낱말, b.낱말) >= 0.85)));
+    if (같은것) {
+      resolved.push({ id: card.id, verdict: 'filtered', reason: 'L0: 이미 있는 카드와 같은 공고', dupOf: 같은것.id, by: 'L0' });
+      continue;
+    }
+    remaining.push(card);
+    기준들.push({ id: card.id, 주소들, 호스트들: 호스트, 낱말 });
+  }
+  return { resolved, remaining };
+}
+
+const L1선택지 = Object.freeze({ pass: '조건표에 맞고 유익함', filtered: '조건표에 맞지 않거나 무관함' });
+const L1최소확신 = 0.6;
+
+/**
+ * L0 다음 L1 판단모델로 남은 카드를 판정한다. 남은 카드는 카드마다 질문 하나로 한 번에 묻는다(dataClass: public_non_pii).
+ * 실패 · 미가용이면 { ok: false, results: L0 확정분, remaining, fallbackNeeded: true, reason } — 부르는 쪽은 remaining만 기존 판정프롬프트로 넘긴다.
+ * 확신이 낮거나 없는 답(confidence 누락 · null · NaN · < 0.6)은 판정하지 않고 remaining에 남긴다.
+ */
+export async function 판정모델로판정(batch, { 지금 = Date.now(), decide, env = process.env } = {}) {
+  const { resolved, remaining } = L0사전판정(batch, 지금);
+  if (!remaining.length) return { ok: true, results: resolved, l0Count: resolved.length, l1Count: 0, fallbackNeeded: false };
+  const 열쇠들 = remaining.map((_, i) => `c${i}`);
+  const questions = Object.fromEntries(remaining.map((card, i) => [열쇠들[i], {
+    instructions: `이 카드가 칸 「${batch.section || ''}」의 조건표에 맞고 유익한가. 카드: ${JSON.stringify(판단연결.날짜풀어쓰기(card))}`,
+    criteria: { ...L1선택지 },
+  }]));
+  // 날짜는 풀어 써서 보낸다(판단모델의 개인정보 감지가 「2026-12-30」을 계좌번호 꼴로 본다, 판단모델연결.날짜풀어쓰기).
+  const state = 판단연결.날짜풀어쓰기({ 칸: batch.section || '', 오늘: 서울날(지금), 조건표: batch.criteria || '(조건표 없음)',
+    잘못거른예: (batch.cases || []).map((c) => ({ title: c.title, reason: c.reason, status: c.status })) });
+  const 답 = await 판단연결.tryDecideChoice({ dataClass: 'public_non_pii', state, questions, decisionFn: decide, env });
+  if (!답?.ok) return { ok: false, results: resolved, remaining, fallbackNeeded: true, reason: 답?.reason || 'decision_unavailable' };
+  const results = [...resolved], 남음 = [];
+  remaining.forEach((card, i) => {
+    const a = 답.answers?.[열쇠들[i]];
+    // 확신이 없거나(누락 · null · NaN) 모자라면 확정하지 않고 GPT 판정으로 넘긴다.
+    if (!a || !Object.hasOwn(L1선택지, a.choice) || typeof a.confidence !== 'number' || !Number.isFinite(a.confidence) || a.confidence < L1최소확신) { 남음.push(card); return; }
+    results.push({ id: card.id, verdict: a.choice, reason: a.choice === 'pass' ? 'L1: 조건표에 맞음' : 'L1: 조건표에 맞지 않음', dupOf: null, by: 'L1' });
+  });
+  return { ok: true, results, l0Count: resolved.length, l1Count: results.length - resolved.length,
+    fallbackNeeded: 남음.length > 0, ...(남음.length ? { remaining: 남음 } : {}) };
 }

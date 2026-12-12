@@ -1005,4 +1005,49 @@ if (require.main === module) {
   );
 }
 
-module.exports = { 예약세션선택, main, gpt실행, 재료만들기, 채점하기, 앞회차옮기기, 앞회차답, 채점답옮기기, 요약견주기, 웃음견주기, 핵심묶음, 답읽기, 줄기, 넷판단, 시험관모자람, 받은때셈, 지난기록, 문자갈래, 기본시험관, 넷시험관 };
+/**
+ * 트랙 3B #9(12-12): 객관식 퀴즈 보기 선택을 L1 판단모델 한 번(choice 묶음)으로 미리 풀어 본다.
+ * 고비용 시험관(Opus · GPT) 앞의 거름망이다 — 일치하지 않은 문제만 「정답 오류 · 모호 보기 의심」으로 먼저 보이고, 시험관 판정을 대신하지 않는다.
+ * 보내는 것은 판본의 화면 글(공개 카피)과 보기 글뿐이다. 한국어 원문 · 관용구 · 정답은 보내지 않는다(시험관과 같은 전제: 이 글만 보고 고른다).
+ * 재료.퀴즈 = [{ 문제, 보기: [줄 번호], 보기id: [줄 id], 정답(1부터), 관용구? }], 화면 글은 재료.줄[].글 → 없으면 재료.글(판본 글.json)에서 읽는다.
+ * → { ok: true, items: [{ 문제, 고른보기, 정답, 일치, confidence }], provider } · 판단모델 미가용 · 실패 · 퀴즈 없음은 { ok: false, fallback: true, reason }.
+ */
+async function L1퀴즈보기판정(재료, { decide, env = process.env, 글자료 = null } = {}) {
+  try {
+    const 퀴즈 = Array.isArray(재료?.퀴즈) ? 재료.퀴즈 : [];
+    if (!퀴즈.length) return { ok: false, fallback: true, reason: 'no_quiz' };
+    let 판 = 글자료;
+    if (!판 && 재료?.글 && fs.existsSync(재료.글)) { try { 판 = 판본글.readJson(재료.글); } catch { 판 = null; } }
+    const 글표 = new Map();
+    // 메모리의 재료.줄(고친 글)을 먼저 올리고, 디스크 판본 글(판.줄)은 빈 자리만 채운다(옛 문구가 고친 글을 덮지 않게).
+    for (const z of [].concat(재료?.줄 || [], 판?.줄 || [])) if (z?.id != null && typeof z.글 === 'string' && z.글.trim() && !글표.has(String(z.id))) 글표.set(String(z.id), z);
+    const 화면 = (Array.isArray(재료?.줄) && 재료.줄.length ? 재료.줄 : 판?.줄 || [])
+      .map((z) => (z?.id != null ? 글표.get(String(z.id)) : undefined))
+      .filter((z) => z && !판본글.한국어칸.has(z.칸))
+      .map((z) => String(z.글).replace(/\n/g, ' / '));
+    const questions = {};
+    for (const q of 퀴즈) {
+      const 보기 = (q.보기id || []).map((id) => (id != null ? 글표.get(String(id))?.글 : undefined));
+      if (!Number.isInteger(Number(q.문제)) || 보기.length < 2 || 보기.some((g) => typeof g !== 'string' || !g.trim())) return { ok: false, fallback: true, reason: 'quiz_option_text_missing' };
+      // r3 GB17: 한국어 관용구 원문은 싣지 않는다(정답 스포일러) — L1은 화면 현지어 글만으로 푼다.
+      // r3 B5: 판단모델.js(prepare)의 문항 계약 키는 criteria다(choices · options는 옛 별칭) — 계약 키 그대로 넘긴다.
+      questions[`q${Number(q.문제)}`] = {
+        instructions: `이 영상의 퀴즈 문제 ${Number(q.문제)}: 영상 화면 글로 보아 진짜 뜻에 맞는 보기 하나를 고른다.`,
+        criteria: Object.fromEntries(보기.map((g, k) => [String.fromCharCode(65 + k), String(g).replace(/\n/g, ' / ')])),
+      };
+    }
+    const 연결 = require('./lib/판단모델연결.js');
+    const 답 = await 연결.tryDecideChoice({ dataClass: 연결.PUBLIC, state: 화면.join('\n'), questions, decisionFn: decide, env });
+    if (!답?.ok) return { ok: false, fallback: true, reason: 답?.reason || 'decision_unavailable' };
+    const items = 퀴즈.map((q) => {
+      const a = 답.answers?.[`q${Number(q.문제)}`];
+      const 고른보기 = typeof a?.choice === 'string' && /^[A-Z]$/.test(a.choice) ? a.choice.charCodeAt(0) - 64 : null;
+      return { 문제: q.문제, 고른보기, 정답: q.정답, 일치: 고른보기 !== null && 고른보기 === Number(q.정답), confidence: typeof a?.confidence === 'number' ? a.confidence : null };
+    });
+    return { ok: true, fallback: false, items, provider: 답.provider || null };
+  } catch (e) {
+    return { ok: false, fallback: true, reason: 'l1_quiz_error' };
+  }
+}
+
+module.exports = { L1퀴즈보기판정, 예약세션선택, main, gpt실행, 재료만들기, 채점하기, 앞회차옮기기, 앞회차답, 채점답옮기기, 요약견주기, 웃음견주기, 핵심묶음, 답읽기, 줄기, 넷판단, 시험관모자람, 받은때셈, 지난기록, 문자갈래, 기본시험관, 넷시험관 };

@@ -35,6 +35,8 @@
 //   최종본 판은 영상 상대 경로 칸에 영상 SHA-256. 두 판 모두 쓴 기준 wav 묶음 지문(「기준지문」 — 기준마다 이름 · 정상/불량 · SHA-256)도 같아야 한다.
 //   같은 지문 · 같은 기준 · 같은 모델 · 같은 스키마 판이면 남긴 판정을 다시 쓴다. 답에서 판정이 빠진 파일이 있는 회차는 걸림만 내리고 남기지 않는다
 //   (빠진 파일은 듣지 못한 것이라 다음 검사에서 다시 듣는다).
+// LLM 귀 기본 끔(12-12 트랙 3B #10): 네온 귀는 SYNK_AUDIO_LLM_EAR=1 · useLlmEar: true · 시험 주입(runAgy · 가짜 agy .js)일 때만 부른다. 그 밖에는 synk-media-gate
+//   L0 음향 신호(voice-check · audio-rms)로 무음 · 엉킴만 재고, 실행기가 없으면 통과가 아니라 「건너뜀(확인할 것)」이다. L0 판은 캐시에 남기지 않는다.
 // 끄기: 올리기전검사 --오디오청취건너뛰기 · 환경 변수 SYNK_오디오청취=끔. node --test 안에서는 listen이나 runAgy를 주입하지 않으면 바깥을 부르지 않는다.
 //
 // 단독 진단: node tools/lib/오디오청취관문.js <편 폴더 | 파일.wav · .mp3 · .mp4> [--대본 <파일>] [--json]
@@ -529,9 +531,11 @@ async function 한판듣기({ 구독, agy계정, 고른, selectedModel, model, t
  * 비밀 환경 걷기, 자동 업데이트 끄기, 계정 폴더면 이 호출만의 --log-file로 로그인 메일 대조와 확인 뒤 로그인 바뀜 차단, 실패 때 몫 기억 지우기.
  * 다만 이 호출은 read_file로 소리를 들어야 하므로 「도구 없이 답하라」 머리말은 붙이지 않는다.
  * 시험은 runAgy(agy받기와 같은 꼴) · 계정 · 고르기 · extract · refFiles를 바꿔 끼운다. */
-async function defaultListen({ target = null, videoPath = null, scriptText = '', extract = null, runAgy = null, 계정 = null, 고르기 = null, model = 모델, thinking = 사고, timeoutMs = 기다림Ms, refFiles = null, batchSize = BATCH_SIZE, unreliableRetries = 재시도기본 } = {}) {
+async function defaultListen({ target = null, videoPath = null, scriptText = '', extract = null, runAgy = null, 계정 = null, 고르기 = null, model = 모델, thinking = 사고, timeoutMs = 기다림Ms, refFiles = null, batchSize = BATCH_SIZE, unreliableRetries = 재시도기본, useLlmEar = false, env = process.env, gateBin = null, spawnFn = spawnSync } = {}) {
   const t = target || (videoPath ? { mode: 'video', file: videoPath, rel: path.basename(videoPath) } : null);
   if (!t || (t.mode !== 'vo' && t.mode !== 'video')) return { error: '들을 대상이 없다' };
+  // 트랙 3B #10(12-12): LLM 귀는 기본으로 끈다 — 켜는 길(환경 · 옵션 · 시험 주입)이 아니면 L0 음향 신호만 재고 네온을 부르지 않는다.
+  if (!LLM귀켜짐({ useLlmEar, runAgy, env })) return L0만듣기(t, { gateBin, spawnFn, env, timeoutMs });
   let 구독;
   let 추출방 = null;
   try {
@@ -680,12 +684,128 @@ async function defaultListen({ target = null, videoPath = null, scriptText = '',
   }
 }
 
+/* ── 트랙 3B #10(12-12): L0 음향 신호(synk-media-gate) · LLM 귀 기본 끔 ──
+ * 네온 귀(한판듣기)는 편마다 agy 구독 호출을 두세 번 쓴다. 기본은 synk-media-gate(media-gate-rs, Rust)로 무음 · 엉킴만 결정론으로 재고,
+ * LLM 귀는 SYNK_AUDIO_LLM_EAR=1 · useLlmEar: true · 시험의 runAgy 주입(또는 가짜 agy .js)일 때만 켠다.
+ * 실행기가 없거나 실패하면 「통과」로 치지 않는다 — { available: false, fallback: true }이고, 청취 진입점은 그것을 skipped(확인할 것)로 돌린다.
+ * Rust 소스는 고치지 않고 설치된 실행기의 기존 서브커맨드(voice-check · audio-rms)만 부른다. */
+const L0문턱 = Object.freeze({ 엉킴: 0.35, 엉킨비율: 15, 엉킴최소기본음: 165, 무음dB: -50, 무음비율: 0.9 });
+
+/** 설치된 synk-media-gate 실행 파일 자리(tools/lib/바탕소리관문.js mediaGateBin과 같은 규칙). */
+function resolveMediaGateBin(env = process.env) {
+  env = env || {};
+  if (env.SYNK_MEDIA_GATE_BIN) return path.resolve(env.SYNK_MEDIA_GATE_BIN);
+  if (process.platform === 'win32') {
+    const base = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(base, 'SYNK', 'media-gate-rs', 'synk-media-gate.exe');
+  }
+  const xdg = env.XDG_DATA_HOME && path.isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : path.join(os.homedir(), '.local', 'share');
+  return path.join(xdg, 'synk', 'media-gate-rs', 'synk-media-gate');
+}
+
+const 가짜agy = (bin) => /\.[cm]?js$/i.test(String(bin || ''));
+const 시험환경 = (env) => Boolean((env && env.NODE_TEST_CONTEXT) || process.env.NODE_TEST_CONTEXT);
+/**
+ * LLM 귀를 켤까 — 환경 SYNK_AUDIO_LLM_EAR=1, 옵션 useLlmEar: true, 시험이 runAgy를 넣은 경우, 또는 node --test 안에서 가짜 agy(.js)를
+ * SYNK_AGY_BIN에 준 경우. 운영의 agy가 .js 래퍼(C:/bin/agy.js)여도 시험 밖에서는 확장자만으로 켜지 않고, SYNK_AUDIO_LLM_EAR=0이면 가짜 agy로도 켜지 않는다.
+ */
+function LLM귀켜짐({ useLlmEar = false, runAgy = null, env = process.env } = {}) {
+  if (useLlmEar === true || typeof runAgy === 'function') return true;
+  if (env && env.SYNK_AUDIO_LLM_EAR === '1') return true;
+  if (env && env.SYNK_AUDIO_LLM_EAR === '0') return false;
+  return 시험환경(env) && 가짜agy(env && env.SYNK_AGY_BIN);
+}
+
+const 유한 = (v) => typeof v === 'number' && Number.isFinite(v);
+const L0못씀 = (reason, 더 = {}) => ({ available: false, fallback: true, reason, ...더 });
+
+/**
+ * L0 음향 신호 판정. target = { mode: 'vo', files: [{ id, path, rel }] } | { mode: 'video', file, rel }.
+ * vo: voice-check --문턱 0.35 -- <wav들> — 모음 없음(무음 · 말 없음) 또는 엉킨비율 15% 초과(중앙 기본음 165Hz 이상)면 불합격.
+ * video: audio-rms -- <file> — 0.25초 칸 dB 가운데 -50dB 아래가 90% 넘으면 무음 불합격.
+ * 목소리가 목소리상한보다 많으면 그 크기씩 나눠 모든 파일을 잰다(한 묶음이라도 못 재면 전체를 못 쓴 것으로 본다).
+ * timeoutMs는 실행기 한 번의 제한 시간이다.
+ * → { available: true, 판정: '통과' | '불합격', 결과: [...], 요약, 엔진 } | { available: false, fallback: true, reason }
+ */
+function L0음향신호판정(target, { gateBin = null, spawnFn = spawnSync, env = process.env, timeoutMs = 600000 } = {}) {
+  try {
+    const t = target && typeof target === 'object' ? target : null;
+    if (!t || (t.mode !== 'vo' && t.mode !== 'video')) return L0못씀('no_target');
+    const bin = gateBin || resolveMediaGateBin(env);
+    if (!gateBin && !fs.existsSync(bin)) return L0못씀('media_gate_not_installed');
+    const 실행 = (args) => {
+      const 제한 = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0 ? Math.floor(Number(timeoutMs)) : 600000;
+      const r = spawnFn(bin, args, { encoding: 'utf8', windowsHide: true, timeout: 제한, maxBuffer: 16 * 1024 * 1024, env });
+      if (!r || r.error) return { 실패: `실행 실패(${(r && r.error && (r.error.code || r.error.message)) || '답 없음'})` };
+      if (r.status !== 0) return { 실패: `종료 ${r.status}` };
+      try { return { 값: JSON.parse(String(r.stdout || '').trim()) }; } catch { return { 실패: 'JSON 아님' }; }
+    };
+    if (t.mode === 'vo') {
+      const 모두 = Array.isArray(t.files) ? t.files : [];
+      if (!모두.length) return L0못씀('no_voice_files');
+      const 결과 = [];
+      // 목소리상한 크기씩 나눠 끝까지 잰다(앞 묶음만 재고 전체 통과로 치지 않는다).
+      for (let 시작 = 0; 시작 < 모두.length; 시작 += 목소리상한) {
+        const files = 모두.slice(시작, 시작 + 목소리상한);
+        const r = 실행(['voice-check', '--문턱', String(L0문턱.엉킴), '--', ...files.map((f) => f.path)]);
+        if (r.실패) return L0못씀(`media_gate_error: ${r.실패}`);
+        const list = r.값;
+        if (!Array.isArray(list) || list.length !== files.length) return L0못씀('media_gate_bad_output');
+        for (let i = 0; i < files.length; i += 1) {
+          const m = list[i];
+          const id = files[i].id || path.basename(files[i].path);
+          if (!m || typeof m !== 'object' || m.파일 !== files[i].path) return L0못씀('media_gate_bad_output');
+          if (m.모음없음 === true) { 결과.push({ id, rel: files[i].rel || null, 판정: '불합격', 이유: '말소리(모음)가 잡히지 않는다 — 무음이거나 깨진 소리' }); continue; }
+          // 물리 범위: 프레임은 양의 정수, 엉킨비율은 0~100(%), 중앙 기본음은 양수(Hz). 벗어나면 깨진 출력이라 통과로 치지 않는다.
+          if (!(Number.isInteger(m.프레임) && m.프레임 > 0) || !유한(m.엉킨비율) || m.엉킨비율 < 0 || m.엉킨비율 > 100
+            || !유한(m.중앙기본음) || m.중앙기본음 <= 0) return L0못씀('media_gate_bad_output');
+          const 엉킴 = m.엉킨비율 > L0문턱.엉킨비율 && m.중앙기본음 >= L0문턱.엉킴최소기본음;
+          결과.push({ id, rel: files[i].rel || null, 판정: 엉킴 ? '불합격' : '통과', 엉킨비율: m.엉킨비율, 중앙기본음: m.중앙기본음,
+            ...(엉킴 ? { 이유: `엉킨 프레임 ${m.엉킨비율}%(문턱 ${L0문턱.엉킨비율}%)` } : {}) });
+        }
+      }
+      const 나쁜 = 결과.filter((x) => x.판정 === '불합격');
+      return { available: true, 판정: 나쁜.length ? '불합격' : '통과', 결과, 엔진: 'synk-media-gate voice-check',
+        요약: 나쁜.length ? `L0 음향 신호: ${나쁜.map((x) => `${x.id} ${x.이유}`).join(' · ')}` : `L0 음향 신호: 목소리 ${결과.length}개 무음 · 엉킴 없음` };
+    }
+    const r = 실행(['audio-rms', '--', t.file]);
+    if (r.실패) return L0못씀(`media_gate_error: ${r.실패}`);
+    // r3 GB24: 소리 줄기가 없는 정상 MP4(무음 판본)는 audio-rms가 {"db": null}을 낸다 — 깨진 출력이 아니라 「소리 없음」으로 듣지 않고 넘긴다.
+    if (r.값 && typeof r.값 === 'object' && Object.hasOwn(r.값, 'db') && r.값.db === null) {
+      return { available: true, noAudio: true, 판정: '통과', 엔진: 'synk-media-gate audio-rms', 결과: [], 요약: 'L0 음향 신호: 소리 줄기 없음' };
+    }
+    const db = r.값 && Array.isArray(r.값.db) ? r.값.db : null;
+    if (!db || !db.length || !db.every(유한)) return L0못씀('media_gate_bad_output');
+    const 조용 = db.filter((v) => v < L0문턱.무음dB).length / db.length;
+    const 무음 = 조용 > L0문턱.무음비율;
+    return { available: true, 판정: 무음 ? '불합격' : '통과', 엔진: 'synk-media-gate audio-rms',
+      결과: [{ id: '최종본', rel: t.rel || null, 판정: 무음 ? '불합격' : '통과', 조용비율: Math.round(조용 * 1000) / 1000 }],
+      요약: 무음 ? `L0 음향 신호: 소리 칸 ${Math.round(조용 * 100)}%가 ${L0문턱.무음dB}dB 아래(무음)` : 'L0 음향 신호: 소리 있음' };
+  } catch (e) {
+    return L0못씀(`media_gate_error: ${String((e && e.message) || e).slice(0, 160)}`);
+  }
+}
+
+/** LLM 귀를 끈 청취 — L0을 쓸 수 있으면 그 판정, 못 쓰면 skipped(확인할 것)로 돌린다. 통과로 꾸미지 않는다. */
+function L0만듣기(t, opts) {
+  const L0 = L0음향신호판정(t, opts);
+  const 꼬리 = { llmEarSkipped: true, reason: 'llm_ear_off_by_default' };
+  if (!L0.available) return { skipped: `LLM 귀는 기본으로 꺼져 있고 L0 음향 신호(synk-media-gate)를 못 썼다(${L0.reason})`, L0, ...꼬리 };
+  if (L0.noAudio) return { noAudio: true, L0, ...꼬리 };
+  // L0은 음량 · 무음(영상) · 무음 · 엉킴(목소리)만 잰다. 감속 · 기계음 왜곡은 재지 않았으니 「없음(false)」이 아니라 미검사(null)로 적는다.
+  const 미검사글 = t && t.mode === 'vo' ? 'L0 무음·엉킴만 확인(감속·왜곡은 LLM 귀 꺼짐으로 미검사)' : 'L0 음량·무음만 확인(감속·왜곡은 LLM 귀 꺼짐으로 미검사)';
+  return { 판정: L0.판정, 요약: `${L0.요약} · ${미검사글}`, 결과: L0.결과, 과도한_감속: null, 기계음_왜곡: null, 감속왜곡미검사: true,
+    발음_깨짐_잡음: L0.판정 === '불합격', 문제구간: [], modelVersion: L0.엔진, L0, ...꼬리 };
+}
+
 function 정리(r) {
-  const 구간 = Array.isArray(r.문제구간) ? r.문제구간 : [];
+  const 구간 =Array.isArray(r.문제구간) ? r.문제구간 : [];
   return {
     판정: r.판정,
-    기계음_왜곡: r.기계음_왜곡 === true,
-    과도한_감속: r.과도한_감속 === true,
+    // L0만 잰 판은 감속 · 왜곡을 재지 않았다 — false(없음)로 바꾸지 않고 null(미검사)로 남긴다.
+    기계음_왜곡: r.감속왜곡미검사 === true ? null : r.기계음_왜곡 === true,
+    과도한_감속: r.감속왜곡미검사 === true ? null : r.과도한_감속 === true,
+    ...(r.감속왜곡미검사 === true ? { 감속왜곡미검사: true, llmEarSkipped: true } : {}),
     발음_깨짐_잡음: r.발음_깨짐_잡음 === true,
     요약: String(r.요약 || '').replace(/\s+/g, ' ').trim().slice(0, 400),
     문제구간: 구간.filter((x) => x && typeof x === 'object').slice(0, 목소리상한).map((x) => ({ 시각: String(x.시각 || '').slice(0, 40), 종류: String(x.종류 || '').slice(0, 40), 설명: String(x.설명 || '').slice(0, 200) })),
@@ -774,7 +894,8 @@ async function audioAuditFindings(bundle, videoFiles, opts = {}) {
       audit = hit;
     } else {
       let r;
-      try { r = await 듣기({ target, videoPath: vo ? null : target.file, scriptText, brand, extract, runAgy, 계정, model, refFiles: refs.map((x) => ({ path: x.path, expect: x.expect })) }); } catch (e) { r = { error: String((e && e.message) || e) }; }
+      // r3 GB9: 부르는 쪽의 useLlmEar를 듣기에 그대로 넘긴다(켠 회차가 기본 끔 L0으로 떨어지지 않게).
+      try { r = await 듣기({ target, videoPath: vo ? null : target.file, scriptText, brand, extract, runAgy, 계정, model, useLlmEar: opts.useLlmEar === true, refFiles: refs.map((x) => ({ path: x.path, expect: x.expect })) }); } catch (e) { r = { error: String((e && e.message) || e) }; }
       if (r && r.noAudio) continue;
       if (r && r.skipped) {
         findings.push({ level: LOOK, code: 'audio-audit-skipped', where, message: `AI 오디오 청취를 건너뛰었다(${String(r.skipped).slice(0, 160)}) — 목소리가 물먹은 기계음 · 지나친 감속 · 깨짐 없이 들리는지 귀로 듣는다` });
@@ -793,7 +914,8 @@ async function audioAuditFindings(bundle, videoFiles, opts = {}) {
       audit = 정리(r);
       // 답에서 판정이 빠진 파일이 있으면 그 파일은 듣지 못한 것이다 — 이번 걸림은 내리되 남기지 않아 다음 검사에서 다시 듣는다
       const 빠진파일 = [...(Array.isArray(r.결과) ? r.결과 : []), ...(Array.isArray(r.기준결과) ? r.기준결과 : [])].some((x) => x && x.빠짐);
-      if (!빠진파일) 바뀐칸[key] = { sha256: sha, 기준지문: 기준, model, schemaVersion: SCHEMA_VERSION, mode: target.mode, ...(vo ? { 대상: target.files.map((f) => f.rel) } : {}), 기준: refs.map((x) => x.rel), 시각: kst(), ...audit };
+      // L0만 잰 판(LLM 귀 꺼짐)은 남기지 않는다 — 같은 지문 · 모델 칸에 남기면 LLM 귀를 켰을 때 네온 판정 대신 L0 판정을 다시 쓴다
+      if (!빠진파일 && !r.llmEarSkipped) 바뀐칸[key] = { sha256: sha, 기준지문: 기준, model, schemaVersion: SCHEMA_VERSION, mode: target.mode, ...(vo ? { 대상: target.files.map((f) => f.rel) } : {}), 기준: refs.map((x) => x.rel), 시각: kst(), ...audit };
     }
     const f = findingFromAudit(bundle, audit, { where, mode: target.mode });
     if (f) findings.push(f);
@@ -901,6 +1023,7 @@ async function main(argv, { listen = defaultListen } = {}) {
 module.exports = {
   audioAuditFindings, findingFromAudit, defaultListen, collectAudioTargets, summarizeClipResults, extractAudioWav, 지시문, sha256, 목소리지문, main,
   defaultRefFiles, 기준준비, 기준지문, 기준검증, 블라인드순서, 청취준비, 한판듣기,
+  resolveMediaGateBin, L0음향신호판정, LLM귀켜짐, L0문턱,
   FIX_FROM, BRANDS, SCHEMA_VERSION, BATCH_SIZE, REF_NAMES, REF_SPECS, CACHE_NAME, VO_KEY, RESPONSE_SCHEMA, 기본모델,
 };
 

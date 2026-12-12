@@ -157,20 +157,57 @@ async function 제미나이묻기(q, { 부르기 = require('../lib/제미나이�
 const 서비스들 = Object.freeze({ Claude: 클로드묻기, Gemini: 제미나이묻기 });
 const 서비스설명 = Object.freeze({ Claude: '웹 검색을 켠 답', Gemini: '검색 없이 기억으로 답한 값' });
 
+const 글해시 = (글) => require('crypto').createHash('sha256').update(String(글 ?? ''), 'utf8').digest('hex').slice(0, 16);
+const 하루ms = 24 * 60 * 60 * 1000;
+
+/**
+ * 직전 회차에서 다시 묻지 않고 이월할 판정을 찾는다(트랙 3B #7, 2026-12-12).
+ * 같은 서비스 · 같은 q.id · 같은 질문 글(해시)이고, 답을 받았으며(답없음 false), TTL 안이고,
+ * 문항이 정적(q.정적 === true 또는 q.변동없음 === true)일 때만 이월한다. q.정적 === false(동적 문항)는 언제나 다시 묻고,
+ * 부르는 쪽이 정적문항스킵: false를 넘기면 이월 전체를 끈다. 그 밖에는 null이라 기존처럼 묻는다.
+ * 이월한 판정은 처음 잰 시각(잰시각)을 그대로 지녀, 매 회차 이월해도 TTL이 늘어나지 않는다.
+ * 브랜드 여부나 묶음이 직전과 다르면 이월하지 않고, 이월한 판정의 사용량(토큰 · 검색)은 0으로 둔다(r3 GB20 · GB21).
+ */
+function 이월판정(이전결과, 이름, q, { 정적TTL일, 현재시각, 정적문항스킵 }) {
+  if (q?.정적 === false) return null;
+  if (정적문항스킵 === false) return null;
+  if (!이전결과 || typeof 이전결과 !== 'object') return null;
+  if (!(q?.정적 === true || q?.변동없음 === true)) return null;
+  const 서비스 = (Array.isArray(이전결과.서비스) ? 이전결과.서비스 : []).find((s) => s?.이름 === 이름);
+  const 앞 = (Array.isArray(서비스?.판정들) ? 서비스.판정들 : []).find((p) => p?.질문 === q.id);
+  if (!앞 || 앞.답없음 !== false || 앞.오류 || 앞.글해시 !== 글해시(q.글)) return null;
+  // r3 GB21: 같은 q.id라도 브랜드 여부나 묶음이 바뀌면 셈 갈래가 달라지므로 이월하지 않는다.
+  if (앞.브랜드 !== 브랜드인가(q) || (앞.묶음 ?? null) !== (q.묶음 ?? null)) return null;
+  const 잰때 = Number.isFinite(Date.parse(앞.잰시각)) ? Date.parse(앞.잰시각) : Date.parse(이전결과.날);
+  const ttl = Number(정적TTL일);
+  if (!Number.isFinite(잰때) || !Number.isFinite(ttl) || ttl <= 0) return null;
+  const 경과일 = (Number(현재시각) - 잰때) / 하루ms;
+  if (!(경과일 >= 0 && 경과일 < ttl)) return null;
+  // r3 GB20: 이월한 판정은 이번 회차에 토큰 · 검색을 쓰지 않았다 — 앞 회차의 사용량을 다시 더하지 않게 0으로 둔다.
+  return { ...앞, 사용: { 입력: 0, 출력: 0, 검색: 0 }, 잰시각: new Date(잰때).toISOString(), 재사용: true };
+}
+
 /**
  * 한 회차를 잰다. 서비스마다 질문을 차례로 묻고, 한 서비스가 연달아 세 번 실패하면 그 서비스만 멈춘다(우회하지 않는다).
+ * 이전결과(직전 회차의 결과 객체)를 넘기면 정적 문항은 TTL(정적TTL일) 안에서 다시 묻지 않고 직전 판정을 「재사용: true」로 이월한다
+ * (정적문항스킵 기본 true, false를 넘기면 이월하지 않는다).
+ * 이전결과를 넘기지 않으면 예전과 같이 모든 질문을 묻는다.
  * @returns { 날, 질문세트판, 서비스: [셈…], 멈춤: {서비스: 까닭} }
  */
-async function 회차재기({ 날, 질문들, 묻기 = 서비스들, 원문쓰기 = null, 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms)), 사이ms = 1500 }) {
+async function 회차재기({ 날, 질문들, 묻기 = 서비스들, 원문쓰기 = null, 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms)), 사이ms = 1500,
+  이전결과 = null, 정적TTL일 = 7, 현재시각 = Date.now(), 정적문항스킵 = true }) {
   const 결과 = { 날, 서비스: [], 멈춤: {} };
+  const 잰시각 = new Date(Number.isFinite(Number(현재시각)) ? Number(현재시각) : Date.now()).toISOString();
   // 서비스끼리는 함께, 한 서비스 안에서는 질문을 차례로 묻는다(속도 제한을 건드리지 않게).
   const 한서비스 = async ([이름, 묻기함수]) => {
     const 판정들 = [];
-    let 연달아 = 0;
+    let 연달아 = 0, 재사용수 = 0;
     for (const q of 질문들) {
+      const 이월 = 이월판정(이전결과, 이름, q, { 정적TTL일, 현재시각, 정적문항스킵 });
+      if (이월) { 판정들.push(이월); 재사용수 += 1; continue; }
       try {
         const 읽음 = await 묻기함수(q);
-        판정들.push(판정(q, 읽음));
+        판정들.push({ ...판정(q, 읽음), 글해시: 글해시(q.글), 묶음: q.묶음 ?? null, 잰시각 });
         if (원문쓰기) 원문쓰기(이름, q, 읽음);
         연달아 = 0;
       } catch (e) {
@@ -180,7 +217,7 @@ async function 회차재기({ 날, 질문들, 묻기 = 서비스들, 원문쓰�
       }
       await 쉬기(사이ms);
     }
-    return { ...셈(이름, 판정들), 설명: 서비스설명[이름] || null, 판정들 };
+    return { ...셈(이름, 판정들), 설명: 서비스설명[이름] || null, ...(이전결과 ? { 재사용: 재사용수 } : {}), 판정들 };
   };
   결과.서비스 = await Promise.all(Object.entries(묻기).map(한서비스));
   return 결과;
@@ -196,4 +233,4 @@ function 원문쓰기만들기(날) {
   };
 }
 
-module.exports = { 질문세트자리, 질문세트읽기, 기준선폴더, 클로드모델, 제미나이모델, 클로드읽기, 제미나이읽기, 판정, 셈, 회차재기, 원문쓰기만들기, 서비스들, 서비스설명, 언급식, 언급됨, 정규화, 제미나이꼬리 };
+module.exports = { 질문세트자리, 질문세트읽기, 기준선폴더, 클로드모델, 제미나이모델, 클로드읽기, 제미나이읽기, 판정, 셈, 회차재기, 원문쓰기만들기, 서비스들, 서비스설명, 언급식, 언급됨, 정규화, 제미나이꼬리, 글해시 };

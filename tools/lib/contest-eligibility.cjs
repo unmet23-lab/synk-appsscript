@@ -204,7 +204,7 @@ function 자격문장(text) {
 }
 
 // 조기 마감 · 접수 종료 낱말을 맨 앞에 둔다. 조각 합이 3,200자를 넘으면 뒤 낱말은 못 보는데, 이미 닫힌 공고를 놓치는 것이 가장 비싸다(12-08).
-const 조기마감낱말 = ['조기 마감', '조기마감', '선착순', '접수 마감', '접수마감', '접수 종료', '접수종료', '모집 완료', '모집완료', '모집 마감', '모집마감',
+const 조기마감낱말 = ['선착순', '접수 마감', '접수마감', '접수 종료', '접수종료', '모집 완료', '모집완료', '모집 마감', '모집마감',
   '신청 마감', '신청마감', '마감되었습니다', '종료되었습니다'];
 const 공고낱말 = [...조기마감낱말, '마감', '접수기간', '접수 기간', '공모기간', '공모 기간', '응모기간', '응모 기간', '제출기간', '제출 기간', '시상식', '참석', '본선', '발표회',
   '오프라인', '서명', '날인', '인감', '1인', '1팀', '작품 수', '편 이내', '점 이내', '상금', '시상금', '시상 내역', '주최', '주관', '유선', '전화',
@@ -395,12 +395,14 @@ function 한도또는로그인오류(msg) {
   return null;
 }
 
-async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기 } = {}) {
+async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기, useDecisionLayer } = {}) {
   // 웹 쪽은 최대 batchSize(기본 두 건)씩 함께 읽고, 묶음이 차는 대로 바로 카본에 묻는다. 카본에는 두 건 · 글 합 7,000자까지만 묶어 묻는다.
   // 크게 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 여섯 건 묶음 23건 실패, 12-08 네 건 · 9,000자 묶음 셋 중 둘 실패).
   const 조건 = 조건읽기(folder);
   if (!조건) return { checked: 0, skipped: '신청자조건.json이 없습니다.' };
   if (!fetchPage) fetchPage = require('./공개쪽읽기.js').읽기;
+  // 트랙 3A: 카본을 바꿔 끼우지 않은 운영 회차(또는 useDecisionLayer: true)만 L0 자격 선추출로 확정 건의 카본 호출을 건너뛴다.
+  const L0켜짐 = useDecisionLayer === true || (useDecisionLayer !== false && !carbon);
   if (!carbon) carbon = require('./제미나이구독호출.js').부르기;
   if (!첨부읽기) 첨부읽기 = require('./공고첨부.cjs').첨부글읽기;
   const until = Date.now() + budgetMs;
@@ -481,7 +483,11 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
       if (공고문장(본글)) url = 읽은쪽[0].u;
       else 본글 = '';
     }
-    if (본글) text = [text, 공고문장(본글, text)].filter(Boolean).join('\n…\n').slice(0, 6500);
+    let 이은글 = '';
+    if (본글) {
+      이은글 = [text, 공고문장(본글, text)].filter(Boolean).join('\n…\n');
+      text = 이은글.slice(0, 6500);
+    }
     if (!text) {
       const reason = !읽은쪽.length ? '공고를 읽지 못했다'
         : 첨부본.length ? `공고 글과 첨부 ${첨부본.length}개에서 자격 문장을 찾지 못했다`
@@ -489,7 +495,38 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
       못봄(job, reason);
       return null;
     }
-    return { ...job, url, 모음: 모음사이트.test(사이트(url)), 첨부출처, id: job.key, text };
+    // 카본에 보낼 text는 자격 · 공고 문장 발췌다. L0 단독 확정이 놓친 단서를 보도록 원문 전체(fullText)와 자름 여부를 함께 둔다(r3 GA2).
+    const 원문전체 = 본글 || '';
+    return { ...job, url, 모음: 모음사이트.test(사이트(url)), 첨부출처, id: job.key, text,
+      ...(원문전체 && 원문전체.length > text.length ? { fullText: 원문전체 } : {}), ...(이은글.length > text.length ? { trimmed: true } : {}) };
+  }
+
+  /**
+   * L0으로 자격이 확정된 공고는 카본에 묻지 않고 바로 적는다 → 적었으면 true. 운영 조건(조기 마감 · 현장 · 유료 · 서명)이 걸릴 낱말이나
+   * L0이 채우지 못하는 운영 메타(확인 전화 · 서명 · 날인 · 방문 · 현장 · 마감 · 문의)의 단서가 보이거나
+   * 첨부 · 모음 사이트에서 읽은 글이면 카본에 넘긴다. 공고 칸은 L0 표시만 두어 7일 주기로 다시 본다.
+   */
+  let L0수 = 0;
+  function L0바로기록(job) {
+    if (job.모음 || job.첨부출처 || L0운영위험.test(job.text) || L0운영메타.test(job.text)) return false;
+    // r3 GA2: 잘린 발췌본이면 원문 전체에서도 예외 · 운영 위험 · 운영 메타를 본다. 원문 전체가 없으면 L0 단독 확정을 포기한다.
+    const 전체 = typeof job.fullText === 'string' ? job.fullText : '';
+    const 잘림 = job.trimmed === true || 전체.length > String(job.text || '').length;
+    if (잘림) {
+      if (!전체) return false;
+      const 펼친 = 전체.normalize('NFKC');
+      if (L0예외.test(펼친) || L0운영위험.test(펼친) || L0운영메타.test(펼친)) return false;
+    }
+    // r3 GA5: 카본 · 사람이 이미 확인한 공고 메타(마감 · 상금 · 현장 등)가 있으면 빈 L0 메타로 덮지 않고 카본에 다시 맡긴다.
+    const 앞 = 판정.items[job.key];
+    if (앞 && (앞.by === '수동' || (앞.by !== 'L0규칙' && 앞.공고 && 앞.공고.L0 !== true))) return false;
+    const l0 = L0자격선추출(job.text);
+    if (!l0.확신 || !l0.quote || !job.text.normalize('NFKC').replace(/\s+/g, ' ').includes(l0.quote.replace(/\s+/g, ' '))) return false;
+    const 공고 = { 마감: '', 현장참석: false, 확인전화: false, 서명날인: false, 작품수상한: null, 상금합계만원: null, 주최종류: '모름', L0: true };
+    기록(job.key, job.제목, { ...판정하기(l0.제한, 조건, 공고), quote: l0.quote, url: job.url, 제한: l0.제한, 공고, by: 'L0규칙' });
+    판정저장(folder, 판정);
+    L0수++;
+    return true;
   }
 
   /** 읽은 공고 묶음을 카본에 묻고 기록한다. 시간이 모자라거나 한도 · 로그인 오류가 연달아 나서 그쳐야 하면 false. */
@@ -554,6 +591,7 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     const 읽은것 = await Promise.all(조각.map(job => 읽기(job)));
     for (const r of 읽은것) {
       if (!r) continue;
+      if (L0켜짐 && L0바로기록(r)) continue;
       if (대기.length && 대기.reduce((n, x) => n + x.text.length, 0) + r.text.length > 글한도) {
         if (중단됨 || !(await 묻기(대기.splice(0)))) break 바퀴;
       }
@@ -566,7 +604,115 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   }
   if (대기.length && !중단됨) await 묻기(대기.splice(0));
   판정저장(folder, 판정);
-  return { due: 할것.length, checked: 본수, asked: 물음, ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
+  return { due: 할것.length, checked: 본수, asked: 물음, ...(L0수 && { l0: L0수 }), ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
+}
+
+// ---------- 트랙 3A: L0 자격 선추출 + L1 모호 슬롯 보조(2026-12-12) ----------
+// L0은 원문에 단정적인 자격 문구 하나만 있고 예외 · 단서 · 다른 제한 낱말이 전혀 없을 때만 확신한다. 조금이라도 애매하면 { 확신: false }로
+// 카본(System 2)에 넘긴다(오탐으로 「됨」을 내지 않게). 운영 조건이 걸릴 낱말(조기 마감 · 현장 · 유료 · 서명)이 보이면 자격확인본이 카본에 넘긴다.
+const L0예외 = /단\s*[,，:]|단서|제외|우선|가산점|별도|다만|※|\*/;
+const L0다른제한 = /전공|졸업|경력|보유|등록|자격증|작가|크리에이터|유튜버|대학생|대학원|청소년|어린이|아동|시민|도민|군민|구민|주민|거주|소재|재학|재직|직장|근무|임직원|소속|회원|수강|가입|구독|학부모|교사|교직원|법인|기업|단체|기관|사업자|팀|외국인|국적|만\s*\d{1,2}\s*세|\d{1,2}\s*세\s*(?:이상|이하|미만|초과)|\d{4}\s*년\s*(?:이후|이전)?\s*출생|출생자|학년|성인|미성년/;
+// r3 A1 · GA3: 전 국민 · 무제한이 명시된 표현만 받는다. 단독 「누구나」는 「서울 청년 누구나」 · 「여성 누구나」 · 「소상공인 누구나」 ·
+// 「현역 장병 누구나」처럼 특정군 한정을 덮으므로 잡지 않는다(그런 공고는 카본에 넘긴다).
+const L0누구나 = /대한민국\s*국민\s*누구나|전\s*국민\s*누구나|국민\s*누구나|연령\s*[·ㆍ,/]?\s*지역\s*제한\s*없음|제한\s*없이\s*누구나|성별\s*[·ㆍ,/]?\s*연령\s*[·ㆍ,/]?\s*국적\s*제한\s*없음/;
+// 「만 19세 이상 34세 이하」 · 「만 18세~39세」(물결 · 줄표 구간은 끝말 없이도). 끝이 미만 · 초과면 경계가 달라 잡지 않는다.
+const L0나이 = /만\s*(\d{1,2})\s*세\s*(?:이상\s*(?:~|∼|-|–|부터)?\s*(?:만\s*)?(\d{1,2})\s*세\s*(?:이하|까지)|(?:~|∼|-|–)\s*(?:만\s*)?(\d{1,2})\s*세(?:\s*(?:이하|까지))?(?!\s*(?:미만|초과)))/;
+// r3 GA4: 나이 구간 앞뒤 20자 안에 이 낱말이 있으면 신청자 나이가 아니라 독자 · 관람 · 시청 등급이나 특별상 조건이다.
+const L0나이밖맥락 = /독자|권장|관람|시청|이용|특별상|시청가|등급/;
+const L0나이제한외 = /전공|졸업|경력|보유|등록|자격증|대학생|대학원|청소년|어린이|아동|시민|도민|군민|구민|주민|거주|소재|재학|재직|직장|근무|임직원|소속|회원|수강|가입|구독|학부모|교사|교직원|법인|기업|단체|기관|사업자|외국인|국적|학년|학생|누구나/;
+const L0학생 = /초\s*[·ㆍ,]\s*중\s*[·ㆍ,]\s*고등?\s*학생|대학\s*\(\s*원\s*\)\s*생\s*대상|재학생\s*한정/;
+const L0학생제한외 = /전공|졸업|경력|보유|등록|자격증|학교|대학교|시민|도민|군민|구민|주민|거주|소재|재직|직장|근무|임직원|회원|수강|가입|구독|법인|기업|단체|기관|사업자|외국인|국적|일반인|누구나|성인|및|또는|혹은|포함|만\s*\d{1,2}\s*세|\d{1,2}\s*세\s*(?:이상|이하|미만|초과)|학년|출생/;
+// 부문 · 분야가 여럿이거나 일반부 · 성인부가 함께 있는 공고: 학생 · 나이 제한이 한 부문에만 걸린 것일 수 있어 L0이 확정하지 않는다.
+const L0혼재 = /일반부|일반인|성인|전\s*연령|부문|분야|트랙|및|또는|\//;
+// 「누구나」가 응모 자격이 아니라 투표 · 관람 · 참관 · 방문 · 구독 · 다운로드를 말하거나, 따로 특정군 한정이 보이면 보류한다.
+const L0누구나밖 = /투표|관람|참관|방문|구독|다운로드|한정|전용|대상자\s*만|자격자\s*만/;
+// 학교급이 정해진 학생 제한(초 · 중 · 고, 대학(원)생)은 학생만 하나로 뭉뚱그리지 않고 카본에 넘긴다.
+const L0학교급 = /초\s*[·ㆍ,]\s*중|고등?\s*학생|대학\s*\(\s*원\s*\)\s*생|대학생|대학원생|중학생|초등학생/;
+// L0이 채우지 않는 운영 메타(확인 전화 · 서명 날인 · 방문 · 현장 · 마감 · 문의)의 단서가 보이면 L0 단독으로 적지 않는다.
+// r3 GA5: 접수 기간 · 상금 · 작품 · 1인 N편 · 시상처럼 공고 메타 칸(마감 · 작품 수 상한 · 상금 합계)을 채워야 하는 단서도 카본에 넘긴다.
+const L0운영메타 = /전화|문의|확인|서명|날인|방문|현장|마감|접수\s*기간|상금|작품|1인\s*\d|시상/;
+// 평범한 「접수 마감」은 막지 않고, 이미 닫혔거나 닫힐 수 있다는 신호만 본다.
+// r3 GA1: 취소 · 중단 · 연기 · 보류 · 조기 종료 · 폐지도 이미 닫혔거나 바뀐 공고의 신호다.
+const L0운영위험 = new RegExp(['취소', '중단', '연기', '보류', '폐지', '조기 종료', '조기종료', '조기마감', '조기 마감', '선착순', '모집 완료', '모집완료', '접수 종료', '접수종료', '마감되었습니다', '종료되었습니다', '현장', '참석', '오프라인', '본선', '발표회', '교육', '유료', '결제', '참가비', '구독', '이용권', '크레딧', '서명', '날인', '인감'].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
+
+function L0빈제한() {
+  return { 누구나: false, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 소속만: '', 소속종류: '', 최소나이: null, 최대나이: null, 현장지역: [] };
+}
+
+/** 맞은 자리를 품은 문장 하나(원문 그대로의 부분 글). 문장이 길면 맞은 자리 앞뒤 200자 안으로 자르되 맞은 문구는 늘 들어간다. */
+function L0문장(t, i, 길이) {
+  const 앞 = Math.max(t.lastIndexOf('.', i), t.lastIndexOf('\n', i), t.lastIndexOf('…', i), t.lastIndexOf('。', i)) + 1;
+  const 뒤들 = ['.', '\n', '…', '。'].map((c) => t.indexOf(c, i + 길이)).filter((x) => x >= 0);
+  const 끝 = 뒤들.length ? Math.min(...뒤들) : t.length;
+  return t.slice(Math.max(앞, i - 200), Math.min(끝, i + 길이 + 200)).trim();
+}
+
+/**
+ * 원문에서 단정적인 자격 문구만 결정론으로 뽑는다 → { 확신: true, 제한, quote } 또는 { 확신: false }.
+ * 누구나(다른 제한 낱말 · 투표 같은 다른 맥락 · 특정군 한정이 없을 때) · 만 나이 구간 하나(소속 · 지역 제한과 부문 혼재가 없을 때) ·
+ * 학교급을 특정하지 않은 학생 한정(다른 제한 · 부문 혼재가 없을 때)만 다룬다.
+ */
+function L0자격선추출(text) {
+  const t = String(text || '').normalize('NFKC').replace(/[ \t]+/g, ' ');
+  const 보류 = { 확신: false };
+  if (!t.trim() || L0예외.test(t)) return 보류;
+  const 누 = L0누구나.exec(t), 나 = L0나이.exec(t), 학 = L0학생.exec(t);
+  // 두 갈래 이상이 함께 잡히면 복합 조건이다.
+  if ([누, 나, 학].filter(Boolean).length !== 1) return 보류;
+  const 제한 = L0빈제한();
+  if (누) {
+    // 맞은 무제한 문구 자체(「성별·연령·국적 제한 없음」의 국적 등)는 빼고 나머지 글에서 다른 제한을 찾는다.
+    const 나머지 = t.slice(0, 누.index) + ' ' + t.slice(누.index + 누[0].length);
+    if (L0다른제한.test(나머지) || /학생/.test(나머지) || L0누구나밖.test(나머지)) return 보류;
+    제한.누구나 = true;
+    return { 확신: true, 제한, quote: L0문장(t, 누.index, 누[0].length) };
+  }
+  if (나) {
+    const 최소 = Number(나[1]), 최대 = Number(나[2] ?? 나[3]);
+    if (!(최소 >= 0 && 최대 < 150 && 최소 <= 최대)) return 보류;
+    if (L0나이밖맥락.test(t.slice(Math.max(0, 나.index - 20), 나.index + 나[0].length + 20))) return 보류;
+    if (L0나이제한외.test(t) || L0혼재.test(t)) return 보류;
+    // 나이 구간은 하나뿐이어야 한다.
+    if ((t.match(/\d{1,2}\s*세/g) || []).length !== 2) return 보류;
+    제한.최소나이 = 최소; 제한.최대나이 = 최대;
+    return { 확신: true, 제한, quote: L0문장(t, 나.index, 나[0].length) };
+  }
+  if (L0학생제한외.test(t) || L0혼재.test(t) || L0학교급.test(t)) return 보류;
+  if ((t.match(/학생|재학생|대학\s*\(\s*원\s*\)\s*생/g) || []).length !== 1) return 보류;
+  제한.학생만 = true;
+  return { 확신: true, 제한, quote: L0문장(t, 학.index, 학[0].length) };
+}
+
+const L1자격슬롯 = Object.freeze({
+  누구나: '이 공고는 응모자를 한정하지 않고 누구나 응모할 수 있다',
+  학생만: '이 공고는 학생(재학생 · 휴학생)만 응모할 수 있다',
+  직장인만: '이 공고는 재직자(직장인)만 응모할 수 있다',
+  단체만: '이 공고는 법인 · 기업 · 기관 · 단체만 응모할 수 있다',
+  유료툴필수: '이 공고는 참가비 · 출품료나 지정 유료 도구 결제가 반드시 필요하다',
+});
+
+/**
+ * L0이 확신하지 못한 공개 공고 글의 핵심 슬롯을 판단모델 예/아니오 묶음으로 보조 확인한다.
+ * → { ok: true, 확정: { 슬롯: true|false }, 불확실: [슬롯…] } 또는 { ok: false, fallback: true, reason }(던지지 않는다).
+ * noul ≥ 0.85는 참, ≤ 0.15는 거짓으로 확정하고 그 사이는 불확실로 둔다. 글에 개인정보 꼴이 있으면 브리지가 무료 티어로 보내지 않는다.
+ */
+async function L1자격보조판정(item, { decide, env = process.env } = {}) {
+  const 판단연결 = require('./판단모델연결.js');
+  const 글 = 판단연결.날짜풀어쓰기(String(item?.text ?? item?.quote ?? '').replace(/\s+/g, ' ').trim().slice(0, 4000));
+  if (!글) return { ok: false, fallback: true, reason: 'empty_text' };
+  const 답 = await 판단연결.tryDecideYesNoBatch({
+    dataClass: 'public_non_pii', state: 글, decisionFn: decide, env,
+    questions: Object.entries(L1자격슬롯).map(([id, instructions]) => ({ id, instructions })),
+  });
+  if (!답?.ok) return { ok: false, fallback: true, reason: 답?.reason || 'decision_unavailable' };
+  const 확정 = {}, 불확실 = [];
+  for (const 슬롯 of Object.keys(L1자격슬롯)) {
+    const n = 답.answers?.[슬롯]?.noul;
+    if (typeof n === 'number' && n >= 0.85) 확정[슬롯] = true;
+    else if (typeof n === 'number' && n <= 0.15) 확정[슬롯] = false;
+    else 불확실.push(슬롯);
+  }
+  return { ok: true, 확정, 불확실, provider: 답.provider };
 }
 
 /** 사람이 직접 「안 됨」을 넣는다. 제목 조각(정규화한 4자 이상)으로 맞춘다. */
@@ -580,4 +726,4 @@ function 수동제외(folder, 제목조각, 까닭, 지금 = new Date()) {
   return 판정.items[k];
 }
 
-module.exports = { 한도또는로그인오류, 열쇠, 조건읽기, 판정읽기, 판정찾기, 판정하기, 다시판정, 조기마감판정, 접수재개됨, 조기마감해제, 자격문장, 공고문장, 답읽기, 자격확인, 수동제외, 지역맞음, 첫주소 };
+module.exports = { 한도또는로그인오류, 열쇠, 조건읽기, 판정읽기, 판정찾기, 판정하기, 다시판정, 조기마감판정, 접수재개됨, 조기마감해제, 자격문장, 공고문장, 답읽기, 자격확인, 수동제외, 지역맞음, 첫주소, L0자격선추출, L1자격보조판정 };

@@ -500,5 +500,21 @@ async function main(rawArgv) {
   if (eligible(run, c, Date.now())) await recover(c, run, fs.realpathSync(공용작업본(repo)), options);
 }
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 1; });
-module.exports = { publishGrade, earlierExamBusy, recoverItem, copyPreviousExam, judgeQuota, eligible, inWindow, readyVersions, activeFolders, verifyInput, validAnswer, examine };
+/**
+ * 트랙 3B #9(12-12): 재료.json에 퀴즈가 있으면 고비용 시험관(Opus · GPT)을 부르기 전에 L1 판단모델 한 번으로 보기를 풀어 본다.
+ * 일치하지 않은 문제는 「의심」으로 돌려 먼저 보이게 하고, 시험관 호출 여부 · 판정은 부르는 쪽이 정한다(여기서 막거나 통과시키지 않는다).
+ * → { ok, skipped?, fallback?, reason?, items, 의심: [문제 번호…] }
+ */
+async function l1QuizPrecheck(folder, opts = {}) {
+  const mat = path.join(folder, '재료.json');
+  let material;
+  try { material = readJson(mat); } catch { return { ok: false, fallback: true, reason: 'material_unreadable', items: [], 의심: [] }; }
+  if (!Array.isArray(material?.퀴즈) || !material.퀴즈.length) return { ok: true, skipped: true, items: [], 의심: [] };
+  const { L1퀴즈보기판정 } = require('./뜻검사.js');
+  const r = await L1퀴즈보기판정(material, opts);
+  if (!r.ok) return { ...r, items: [], 의심: [] };
+  return { ...r, 의심: r.items.filter((x) => !x.일치).map((x) => x.문제) };
+}
+
+module.exports = { l1QuizPrecheck, publishGrade, earlierExamBusy, recoverItem, copyPreviousExam, judgeQuota, eligible, inWindow, readyVersions, activeFolders, verifyInput, validAnswer, examine };
 
