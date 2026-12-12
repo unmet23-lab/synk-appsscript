@@ -596,7 +596,7 @@ function splitFrontmatter(text) {
 }
 
 /** 앱 예약 지시문 앞에 CLI 실행 안내 머리말을 붙인다(frontmatter는 뺀다). */
-function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString(), remoteEnabled = true }) {
+function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString(), remoteEnabled = true, comprehensionBrief = '' }) {
   const { body } = splitFrontmatter(skillText);
   const where = worktreePath || '(지정된 작업 폴더)';
   const head = [
@@ -608,6 +608,8 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
     '- 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라. 워크트리 정리는 실행기가 깨끗할 때만 한다.',
     '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
     ...trackGuideLines(task, { remoteEnabled }),
+    // 착수 전 이해도 검문 안내(tools/lib/이해도연결.js) — 비어 있으면 줄을 더하지 않아 기존 지시문과 바이트 단위로 같다.
+    ...(typeof comprehensionBrief === 'string' && comprehensionBrief.trim() ? [comprehensionBrief.replace(/\s+$/, '')] : []),
     '',
     '---',
     '',

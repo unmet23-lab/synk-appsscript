@@ -25,6 +25,8 @@ const { spawn, spawnSync } = require('node:child_process');
 const { OS잠금 } = require('../lib/OS잠금.js');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 const C = require('./lib/공통.js');
+const 이해도연결 = require('../lib/이해도연결.js');
+const 시험약화점검 = require('../lib/시험약화점검.js');
 
 const FAIL_STATUSES = new Set(['failed', 'all_limited', 'timeout', 'stub_or_missing', 'not_migrated', 'read_error', 'app_not_stopped', 'app_read_error', 'worktree_failed']);
 const SKILL_ERROR_STATUS = { NOT_MIGRATED: 'not_migrated', STUB_OR_MISSING: 'stub_or_missing', READ_ERROR: 'read_error', APP_NOT_STOPPED: 'app_not_stopped', APP_READ_ERROR: 'app_read_error' };
@@ -467,7 +469,7 @@ function mergePreserved(t, latest, existsImpl = fs.existsSync) {
  * 상태를 적고, 알림이 필요한지만 판정한다(쿨다운 시각은 아직 쓰지 않는다 — 발송이 성공한 뒤 maybeNotify가 쓴다).
  * 쿨다운은 「전부 한도」(lastAllLimitedAlertAt)와 「연속 실패」(lastFailAlertAt)를 따로 센다. 성공 회차는 연속 실패만 0으로 하고 쿨다운은 남긴다.
  */
-function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preservedWorktree, noNotify, slotAcquired }) {
+function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preservedWorktree, noNotify, slotAcquired, testWeakening }) {
   let alert = null;
   updateTaskState(stateDir, id, nowIso, (t) => {
     t.lastRunAt = nowIso;
@@ -475,6 +477,10 @@ function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preserv
     t.lastStatus = status;
     if (logFile !== undefined) t.lastLogFile = logFile;
     if (preservedWorktree !== undefined) mergePreserved(t, preservedWorktree);
+    // GA9 — 시험 약화 · 점검 잘림 이력을 상태 파일에 남긴다(요약만).
+    if (testWeakening && typeof testWeakening === 'object') {
+      t.lastTestWeakening = { at: nowIso, weakened: testWeakening.weakened === true, truncated: testWeakening.truncated === true, count: Number(testWeakening.count) || 0 };
+    }
     if (status === 'skipped_slot_busy') t.consecutiveSlotSkips = (Number(t.consecutiveSlotSkips) || 0) + 1;
     else if (slotAcquired) t.consecutiveSlotSkips = 0;
     if ('lastAlertAt' in t) {
@@ -769,6 +775,7 @@ async function runScheduledTask(o = {}) {
     }
 
     let ledger = null;
+    let comprehensionBrief = '';
     if (task.precheck === 'origin-board-next' && !o.skipPrecheck) {
       // 뺀 장 가운데 만드는중 · 검수중이 있으면 이어서 끝낼 일이 있어 건너뛰지 않는다. JSON이 깨졌거나 비0 종료면 그냥 돈다(GB6).
       // 줄기(track)가 있는 2트랙 회차는 그 줄기 장만 보고(--줄기 shift|enter), ALL 25% 상한을 넘는 ALL 장은 뺀다(--강제상한 · 회차 안내와 같다).
@@ -776,8 +783,21 @@ async function runScheduledTask(o = {}) {
       const r = runSync(spawnSyncImpl, nodeBin, boardArgs, { cwd: mainRepo, env: baseEnv, timeout: 30_000 });
       let j = null;
       try { j = r.status === 0 ? JSON.parse(r.stdout) : null; } catch { j = null; }
-      if (j && Array.isArray(j.장) && j.장.length === 0 && Array.isArray(j.뺀것)
-        && !j.뺀것.some((x) => x && (x.상태 === '만드는중' || x.상태 === '검수중'))) return finish('skipped_no_work', 0);
+      const hasInFlight = Boolean(j && Array.isArray(j.뺀것) && j.뺀것.some((x) => x && (x.상태 === '만드는중' || x.상태 === '검수중')));
+      if (j && Array.isArray(j.장) && j.장.length === 0 && Array.isArray(j.뺀것) && !hasInFlight) return finish('skipped_no_work', 0);
+      // 착수 전 이해도 검문(SYNK CORTEX 트랙 1) — 첫 장이 차단 대상이면 슬롯 · 워크트리 · 워커 없이 0토큰으로 끝낸다.
+      // 정형 스펙 장 · enforce는 기준 미달도 차단, 구식 장은 권고, 검문 오류 · 장 파일 문제는 Fail-Open이다(tools/lib/이해도연결.js).
+      // A1 · GA1 — 뺀 장에 만드는중 · 검수중이 있어도 예외가 없다: 워커를 띄우면 막힌 첫 장을 집어 실행할 수 있다.
+      // --수 1은 그대로 둔다: 워커가 판에서 장을 스스로 고르므로 실행기가 뒤 후보를 더 봐도 워커가 만들 장은 바뀌지 않는다.
+      const firstCardId = j && Array.isArray(j.장) && j.장[0] && typeof j.장[0] === 'object' ? j.장[0].id : null;
+      if (firstCardId) {
+        const comprehension = 이해도연결.inspectBoardCard({ mainRepo, cardId: firstCardId, nodeBin, env: baseEnv, spawnSyncImpl, enforce: task.comprehensionGate === 'enforce' });
+        if (comprehension.hardBlocked === true) return finish('skipped_comprehension_blocked', 0, { comprehension });
+        if (comprehension.ran === true) {
+          precheckNotes.push(comprehension.summaryLine);
+          comprehensionBrief = 이해도연결.formatComprehensionBrief(comprehension);
+        } else if (comprehension.warning) precheckNotes.push(`이해도 검문 건너뜀(Fail-Open) · ${firstCardId} · ${comprehension.warning}`);
+      }
       // 0토큰 자원 장부의 build_pause — 실제로 읽고 판정한 것(verified)만 막는다. 장부를 못 읽으면 경고만 남기고 그대로 돈다(권고는 fail-open).
       const res = checkResourceBackpressure({ spawnSyncImpl, nodeBin, repoRoot, env: baseEnv });
       ledger = res.ledger || null;
@@ -970,7 +990,11 @@ async function runScheduledTask(o = {}) {
 
     promptFile = path.join(stateDir, 'tmp', `prompt-${id}-${process.pid}-${d.getTime()}.md`);
     C.ensurePrivateDir(path.dirname(promptFile));
-    C.writeFileAtomic(promptFile, buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled }), { mode: 0o600 });
+    C.writeFileAtomic(promptFile, buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled, comprehensionBrief }), { mode: 0o600 });
+
+    // 시험 약화 점검의 비교 기준 — 워커가 push까지 마치면 origin/master가 HEAD와 같아져 diff가 비므로 워커 직전 HEAD를 잡아 둔다.
+    const headBefore = runSync(spawnSyncImpl, 'git', ['-C', workDir, 'rev-parse', '--verify', 'HEAD'], { env, timeout: 10_000 });
+    const workerBaseRef = headBefore.status === 0 && /^[0-9a-f]{40,64}$/.test(String(headBefore.stdout || '').trim()) ? String(headBefore.stdout).trim() : null;
 
     const worker = await runWorker({
       spawnImpl, spawnSyncImpl, nodeBin, platform, env: workerEnvWithLeaseWait(env, budget, { platform }), logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
@@ -979,12 +1003,25 @@ async function runScheduledTask(o = {}) {
     });
     say(`오푸스워커 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
 
+    // 시험 약화 점검(SYNK CORTEX 트랙 1) — 워커가 성공으로 끝났을 때 워크트리를 정리하기 전에 tests/의 .skip · .only 추가와 단언 순감소를 본다.
+    // 기록 · 경고만 하고 상태 · 끝 코드 · 정리는 바꾸지 않는다. 비교 기준은 워커 직전 HEAD(없으면 origin/master)이고 실패하면 Fail-Open.
+    let testWeakening = null;
+    if (worker.code === 0 && workDir) {
+      const tw = 시험약화점검.inspectTestWeakening({ workDir, ...(workerBaseRef ? { baseRef: workerBaseRef } : {}), env, spawnSyncImpl });
+      if (tw.weakened === true || tw.truncated === true) {
+        const findings = Array.isArray(tw.findings) ? tw.findings : [];
+        if (tw.weakened === true) say(`경고: 시험 약화 의심 ${findings.length}건 — ${findings.slice(0, 5).map((x) => `${x.file} ${x.kind}`).join(', ')}`);
+        if (tw.truncated === true) say('경고: 시험 약화 점검이 일부만 봤다(diff 512KB 초과 또는 미추적 시험 파일 한도 초과로 일부 생략)');
+        testWeakening = { weakened: tw.weakened === true, truncated: Boolean(tw.truncated), count: findings.length, findings: findings.slice(0, 10) };
+      }
+    }
+
     let preserved = null;
     if (wt) preserved = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
 
     const status = worker.code === 0 ? 'ok' : worker.code === 3 ? 'all_limited' : worker.code === 124 ? 'timeout' : 'failed';
     await closeStream(logStream); logStream = null;
-    const r = finish(status, worker.code, { logFile, preservedWorktree: preserved });
+    const r = finish(status, worker.code, { logFile, preservedWorktree: preserved, ...(testWeakening ? { testWeakening } : {}) });
     C.pruneOldLogs(logsDir, 14, nowMs());
     await maybeNotify(r, logFile);
     return r;
@@ -1091,8 +1128,8 @@ function decideAccountHeadroom({ ledger, activeSiblings, mySlot }) {
   return { skip: false, remoteEnabled: true, freeCount, activeSiblings, why: `빌릴 수 있는 Claude 계정 ${freeCount}개 · 짝 줄기 ${activeSiblings}개 — 원격 2단 위임(SYNK_ORIGIN_REMOTE_ENABLED=1)` };
 }
 
-function buildAdapterPrompt(task, skillText, worktreePath, nowIso, { remoteEnabled = true } = {}) {
-  return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso, remoteEnabled });
+function buildAdapterPrompt(task, skillText, worktreePath, nowIso, { remoteEnabled = true, comprehensionBrief = '' } = {}) {
+  return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso, remoteEnabled, comprehensionBrief });
 }
 
 function parseArgs(argv) {
