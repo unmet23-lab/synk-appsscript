@@ -17,7 +17,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { judgeLine as 지금판정, DRAMA_JUDGE_VERSION as 지금판 } from '../../../../tools/lib/드라마판정.mjs';
-import { 은행읽기 } from '../../../../tools/대표노트채점.mjs';
+import { 은행읽기 } from '../../../../tools/lib/대표노트은행.mjs';
 import { 코치결정, 맞대기, 세기, 합격선 } from '../../../../tools/lib/대표노트비교.mjs';
 
 const 여기 = path.dirname(fileURLToPath(import.meta.url));
