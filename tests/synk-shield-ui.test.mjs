@@ -1336,7 +1336,8 @@ test('bridge 검사: 다른 칸의 검사는 엔진에 취소를 넘기지 않�
     run: q => (q.op === 'vault-list' ? { ok: true, items: vault, otherCompartments: 0 } : undefined),
     scan: async q => {
       if (q.op === 'vuln-secrets') { await new Promise(r => { release = r; }); return undefined; }
-      if (q.op === 'scan-path') return { ok: true, items: [{ status: 'danger', code: 'MALWARE_SUSPECT', name: 'bad.exe', path: 'C:\\x\\bad.exe', identity: { fullSha256: hash } }] };
+      // 엔진은 실제로 이 기계의 경로를 준다(Windows면 C:\x\bad.exe). bridge가 path.basename으로 이름을 대조하므로 리눅스 CI에서도 기계 경로 꼴로 준다
+      if (q.op === 'scan-path') return { ok: true, items: [{ status: 'danger', code: 'MALWARE_SUSPECT', name: 'bad.exe', path: path.join(path.parse(process.cwd()).root, 'x', 'bad.exe'), identity: { fullSha256: hash } }] };
       if (q.op === 'quarantine') { vault.push(...afterTimeout); throw Object.assign(new Error('t'), { code: 'TIMEOUT' }); }
       return undefined;
     },

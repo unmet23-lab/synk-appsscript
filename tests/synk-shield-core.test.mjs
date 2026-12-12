@@ -1256,7 +1256,8 @@ test('관문: 링크를 거쳐 실행해도 직접 실행으로 보고, 작업 �
   assert.equal(gates.isDirectRun(path.join(link, 'check-shield-gates.mjs'), url), true);
   assert.equal(gates.isDirectRun(fileURLToPath(import.meta.url), url), false);
   assert.equal(gates.isDirectRun(undefined, url), false);
-  fs.rmdirSync(link);
+  // 링크만 지운다(대상 tools는 그대로). Windows 정션은 rmdir로, 다른 곳의 심볼릭 링크는 unlink로 지운다 — 리눅스에서 rmdir은 ENOTDIR이다.
+  if (process.platform === 'win32') fs.rmdirSync(link); else fs.unlinkSync(link);
   const pkg = (id, source) => ({ id, name: id, version: '1.0.0', source, manifest_path: `D:\\${id}\\Cargo.toml`, license: 'MIT', dependencies: [] });
   const meta = { workspace_members: ['in'], packages: [pkg('in', null), pkg('out', null), pkg('reg', 'registry+https://github.com/rust-lang/crates.io-index')] };
   assert.deepEqual(gates.outsidePathPackages(meta).map(p => p.id), ['out']);

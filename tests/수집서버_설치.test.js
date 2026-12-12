@@ -2172,14 +2172,35 @@ const 에이지틀림 = [
   ['stopPct 49', { stopPct: 49 }], ['stopPct 101', { stopPct: 101 }], ['stopPct 소수', { stopPct: 90.5 }], ['stopPct 글', { stopPct: '95' }],
 ];
 
+// 설정 꼴 시험(아래 둘)은 CONFIG_CHECK_JS를 잘 준비된 서버처럼 보이는 가짜 lstat으로 돌린다(/ · /opt · /usr 갈래는 root 0755 폴더, agy는 아직 안 깔림).
+// agy.bin 사슬 검사는 POSIX에서 이 기계의 실제 폴더를 읽어서, / 나 /opt가 root 0755가 아닌 기계에서는 꼴이 맞는 설정도 6으로 거절된다
+// (12-12 CI ubuntu-24.04 러너에서 /opt/synk-argon-77yuhbs/bin/agy가 그렇게 깨졌다). 플랫폼도 linux로 두어 Windows와 CI가 같은 길을 돈다.
+// 사슬 검사 자체(링크 · 쓰기 권한 · 소유자)는 아래 「agy.bin 파일시스템 검사」가 표로 줄 코드와 1:1로 견준다.
+function 서버꼴앞실행(tmp) {
+  const 앞 = path.join(tmp, 'server-fs.cjs');
+  const 표 = Object.fromEntries(['/', '/opt', '/usr', '/usr/bin', '/usr/local', '/usr/local/bin'].map((p) => [p, { uid: 0, mode: 0o040755 }]));
+  fs.writeFileSync(앞, `
+const fs = require('fs');
+const 표 = ${JSON.stringify(표)};
+Object.defineProperty(process, 'platform', { value: 'linux' });
+fs.lstatSync = (p) => {
+  const e = 표[p];
+  if (!e) throw Object.assign(new Error('ENOENT ' + p), { code: 'ENOENT' });
+  return { uid: e.uid, mode: e.mode, isSymbolicLink: () => false, isFile: () => (e.mode & 0o170000) === 0o100000, isDirectory: () => (e.mode & 0o170000) === 0o040000 };
+};
+`);
+  return 앞;
+}
+
 test('agy 설정 검사: 서버준비.sh CONFIG_CHECK_JS와 줄 코드(부르기agy.설정풀기)가 같은 꼴을 받고 같은 꼴을 거절한다', async () => {
   const m = /^CONFIG_CHECK_JS='\n([\s\S]*?)\n'$/m.exec(준비글());
   const { 설정풀기 } = await import(pathToFileURL(path.join(__dirname, '../tools/수집서버/lib/부르기agy.mjs')).href);
   const tmp = 임시('config-agy');
+  const 앞 = 서버꼴앞실행(tmp);
   const 서버 = (body) => {
     const f = path.join(tmp, `c-${crypto.randomBytes(4).toString('hex')}.json`);
     fs.writeFileSync(f, JSON.stringify(body));
-    return spawnSync(process.execPath, ['-e', m[1], f], { encoding: 'utf8', windowsHide: true }).status;
+    return spawnSync(process.execPath, ['-r', 앞, '-e', m[1], f], { encoding: 'utf8', windowsHide: true }).status;
   };
   try {
     const 바탕 = { accounts: ['77yuhbs', 'unmet25'], model: 'gemini-4-hydrogen-high', bin: '/opt/synk-argon-77yuhbs/bin/agy', stopPct: 95 };
@@ -2204,10 +2225,11 @@ test('서버 준비 스크립트: 설정은 허용한 키와 값 꼴만 받는�
   assert.ok(m, 'CONFIG_CHECK_JS가 없다');
   assert.ok(/"\$OPT\/bin\/node" -e "\$CONFIG_CHECK_JS" "\$src"\) \|\| rc=\$\?/.test(함수('install_config')));
   const tmp = 임시('config');
+  const 앞 = 서버꼴앞실행(tmp);
   const 검사 = (body) => {
     const f = path.join(tmp, `c-${crypto.randomBytes(4).toString('hex')}.json`);
     fs.writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body));
-    const r = spawnSync(process.execPath, ['-e', m[1], f], { encoding: 'utf8', windowsHide: true });
+    const r = spawnSync(process.execPath, ['-r', 앞, '-e', m[1], f], { encoding: 'utf8', windowsHide: true });
     return { code: r.status, err: r.stderr };
   };
   try {
