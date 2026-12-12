@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHIFT 솔리오 | 시안 5 제품이 주인공인 쪽</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="shared.css">
+<style>
+/* 시안 5. SHIFT 01 솔리오 — 제품이 주인공인 쪽(흰 첫 화면, 솔리오 노랑은 한 번만)
+   레퍼런스: Apple 제품 쪽(apple.com) 가운데 정렬 큰 제목 아래 제품 사진을 화면 폭 그대로 까는 첫 화면
+            Linear(linear.app) 실제 제품 화면을 크게 두는 짜임, Ramp(ramp.com) 숫자와 실제 화면으로 이득을 먼저 보이는 기능 줄
+            Linear와 Ramp는 유호님이 헤르메스로 보내 주신 사이트이며 참고 장부 1절 「가장 먼저 본다」에 있다.
+   12-12 2차와 3차 맹검이 연달아 검은 바탕에 회색 선 상자만 놓인 AI 다크모드 틀이라 했고, 다른 쪽과 같은 왼쪽 제목, 오른쪽 그림 틀이며
+   앱 안 낱말(사무실에서 보기, 견적부)이 설명 없이 보인다고 해, 흰 바탕 가운데 정렬로 바꾸고 솔리오 구 제품 사진을 폭 그대로 깔고
+   실제 앱 할 일 카드에서 제목과 본문만 잘라 사진 왼쪽 빈 벽에 얹었다.
+   가져오지 않은 것: 빛나는 그러데이션 배경, 유리 질감 카드, 3D 기울기, 숫자 자동 증가 연출. */
+
+.hero{padding:112px 0 0;text-align:center;overflow:hidden}
+.hero .label{margin-bottom:18px}
+.hero h1{font-size:clamp(44px,5vw,76px)}
+.hero .lede{max-width:36em;margin:22px auto 0;color:#444;text-wrap:balance}
+.hero .btns{justify-content:center;margin:26px auto 0}
+/* 제품 사진: 구가 가운데 오게 자르고, 왼쪽 빈 벽에 실제 앱 할 일 카드를 얹는다 */
+.scene{position:relative;height:clamp(320px,30.6vw,480px);margin:40px 0 0;overflow:hidden;background:#e9e7e3}
+.scene .orb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 43%}
+.scene .note{position:absolute;left:var(--pad);bottom:48px;width:clamp(300px,34vw,500px);margin:0;text-align:left}
+.scene .note img{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 22px 60px rgba(10,10,10,.22)}
+/* 출처 한 줄은 카드 위 밝은 벽에 둔다(바닥의 회색 위에서는 읽히지 않는다) */
+.scene .note .cap{display:block;margin:0 0 10px;font-size:13px;font-weight:600;color:#333}
+
+/* 노랑 한 번: 견적 답장 초안 */
+.draft{background:var(--solio);color:#0b0b0b;padding:104px 0 0;overflow:hidden}
+.draft h2{max-width:14em;font-size:clamp(32px,3.6vw,56px);font-weight:800;line-height:1.14;letter-spacing:-.05em}
+.draft .pic{max-width:calc(var(--max) + var(--pad) * 2);margin:48px auto 0;padding:0 var(--pad)}
+.draft .pic img{width:100%;aspect-ratio:1440/700;object-fit:cover;object-position:50% 0}
+
+/* 여섯 기능: 헤어라인 격자 */
+.feat{padding:112px 0 0}
+.feat .top-row{display:flex;justify-content:space-between;align-items:flex-end;gap:20px 48px;flex-wrap:wrap}
+.grid6{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:52px;border-top:1px solid var(--hl-d);border-left:1px solid var(--hl-d)}
+.grid6 article{border-right:1px solid var(--hl-d);border-bottom:1px solid var(--hl-d);padding:28px 28px 32px;display:flex;flex-direction:column}
+.grid6 i{font-family:var(--mix);font-size:13px;font-weight:700;color:#6f6f6f}
+.grid6 h3{margin-top:10px;font-size:21px;font-weight:800;letter-spacing:-.035em}
+.grid6 p{margin-top:8px;font-size:15px;font-weight:500;line-height:1.55;color:#a8a8a8;min-height:3.1em}
+.grid6 .ui{margin-top:24px;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.1);background:#000}
+.grid6 .ui img{width:100%;aspect-ratio:16/10;object-fit:cover}
+.feat .fine{padding:18px 0 0;font-size:13px;color:#8a8a8a}
+
+/* 약속: 흰 바탕 큰 글 */
+.promise{padding:120px 0 120px}
+.promise .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px 80px;align-items:start}
+.promise h2{font-size:clamp(36px,4.4vw,68px);font-weight:800;line-height:1.1;letter-spacing:-.05em}
+.promise .lede{margin-top:22px;color:#444}
+.lane{border-top:1px solid var(--ink)}
+.lane li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:baseline;gap:12px;padding:20px 0;border-bottom:1px solid var(--hl-l)}
+.lane i{font-family:var(--mix);font-size:14px;font-weight:700;color:#8a8a8a}
+.lane b{font-size:20px;font-weight:800;letter-spacing:-.03em}
+.lane span{font-size:14px;font-weight:700;color:#555}
+.lane li.me b{font-weight:800}
+.lane li.me span{color:var(--ink)}
+
+/* 내려받기 */
+.get{padding:112px 0 112px}
+.get .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:40px 80px;align-items:end}
+.get .lede{margin-top:18px;color:#a8a8a8}
+.plats{border-top:1px solid var(--hl-d)}
+.plats a{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px 0;border-bottom:1px solid var(--hl-d);transition:opacity .25s}
+.plats a b{font-size:19px;font-weight:800;letter-spacing:-.03em}
+.plats a small{display:block;margin-top:4px;font-family:var(--mix);font-size:13px;font-weight:600;color:#8a8a8a}
+.plats a i{font-size:22px;transition:transform .3s var(--ease)}
+@media (hover:hover){.plats:hover a{opacity:.45}.plats a:hover{opacity:1}.plats a:hover i{transform:translateY(3px)}}
+.get .more{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:22px;font-size:15px;font-weight:700}
+
+
+@media (max-width:1100px){.grid6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){
+  .hero{padding:100px 0 0}
+  .hero h1{font-size:min(10.6vw,46px)}
+  .scene{height:auto;margin-top:32px;background:none;overflow:visible}
+  .scene .orb{position:relative;inset:auto;display:block;height:300px;object-position:62% 44%}
+  .scene .note{position:relative;left:auto;bottom:auto;display:flex;flex-direction:column-reverse;width:calc(100% - 44px);margin:-44px auto 0}
+  .scene .note img{box-shadow:0 16px 40px rgba(10,10,10,.24)}
+  .scene .note .cap{margin:12px 0 0;text-align:center;color:#555}
+  .draft{padding-top:72px}
+  .draft .pic{margin-top:32px}
+  .draft .pic img{aspect-ratio:6/5;object-position:26% 0}
+  .feat{padding-top:72px}
+  .grid6{grid-template-columns:minmax(0,1fr);margin-top:32px}
+  .grid6 article{padding:22px 18px 26px}
+  .grid6 p{min-height:0}
+  .promise,.get{padding:80px 0}
+  .promise .wrap,.get .wrap{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+<main>
+<section class="hero wh" aria-labelledby="h1">
+  <header class="top light">
+    <a class="logo" href="/"><img class="lg-white" width="109" height="27" src="/assets/v13/img/synk-master-white.svg" alt="SYNK"><img class="lg-dark" width="109" height="27" src="/assets/v13/img/synk-master-dark.svg" alt="SYNK"></a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="gnb">메뉴</button>
+    <nav id="gnb" aria-label="주 메뉴"><a href="/entertainment/">엔터테인먼트</a><a href="/shift/" aria-current="true">SHIFT</a><a href="/founder/">회사 소개</a><span class="lang"><b aria-current="true">한글</b><a href="/en/shift/solio/" hreflang="en" lang="en">ENG</a></span></nav>
+  </header>
+  <div class="wrap">
+    <span class="label">SOLIO</span>
+    <h1 id="h1" class="duo"><span class="l1" data-k="P5.h1_가는줄">출근해 화면을 켜면</span> <span class="l2" data-k="P5.h1_굵은줄">할 일 초안이 기다립니다</span></h1>
+    <p class="lede" data-k="P5.받침">혼자 또는 작은 팀으로 가게와 회사를 꾸리는 사장님을 위한 업무용 AI&nbsp;PC&nbsp;앱입니다</p>
+    <div class="btns"><a class="btn" href="#get">PC 앱 내려받기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="/shift/ai-one-task/">내 업무 3분 웹 체험 <i aria-hidden="true">→</i></a></div>
+  </div>
+  <figure class="scene">
+    <img class="orb" src="media/solio-orb.webp" alt="햇빛 드는 방의 흰 받침대 위에 떠 있는 검은 구 모양 솔리오" width="1400" height="788" fetchpriority="high">
+    <figcaption class="note"><span class="cap">실제 솔리오 PC 앱의 할 일 카드 중에서</span><img src="media/solio-draft-note.webp" alt="솔리오 할 일 카드. 고객의 견적 문의에 보낼 답장 초안이 있습니다. 「12월 행사 촬영 견적」, 초안을 복사해 메일에서 보내 주세요." width="932" height="333"></figcaption>
+  </figure>
+</section>
+
+<section class="draft" aria-labelledby="df-t">
+  <div class="wrap">
+    <h2 id="df-t" data-k="P5.큰숫자_머리">견적 문의 답장까지 먼저 써 두는 솔리오</h2>
+  </div>
+  <div class="pic"><img src="/assets/v11/solio-tour-todo-20261127.webp" alt="겹쳐 쌓인 할 일 카드 맨 위에 한가람님의 견적 문의에 보낼 답장 초안이 있다는 카드" width="1440" height="820" loading="lazy"></div>
+</section>
+
+<section class="feat dk" aria-labelledby="ft-t">
+  <div class="wrap">
+    <div class="top-row">
+      <h2 id="ft-t" class="h2">실제 화면으로 보는 여섯 기능</h2>
+      <a class="tlink" href="/shift/ai-one-task/">설치 전에 웹에서 해 보기 <i aria-hidden="true">→</i></a>
+    </div>
+    <div class="grid6">
+      <article><i>01</i><h3 data-k="P5.기능.0.이름">한 번에 처리</h3><p data-k="P5.기능.0.한줄">급한 순으로 줄 세우고 단추 하나로 1순위부터 한 장씩 끝냅니다</p><div class="ui"><img src="/assets/v13/img/solio-todo-real.webp" alt="" width="1680" height="1128" loading="lazy" style="object-position:30% 20%"></div></article>
+      <article><i>02</i><h3 data-k="P5.기능.1.이름">사무실</h3><p data-k="P5.기능.1.한줄">부서마다 AI&nbsp;직원이 무엇을 하고 있는지 한눈에 살핍니다</p><div class="ui"><img src="/assets/v11/solio-tour-office-20261127.webp" alt="" width="1440" height="820" loading="lazy" style="object-position:0 0"></div></article>
+      <article><i>03</i><h3 data-k="P5.기능.2.이름">사업계획서 심사</h3><p data-k="P5.기능.2.한줄">위원 셋이 항목별 점수를 매겨 가장 약한 곳부터 고치게 돕습니다</p><div class="ui"><img src="/assets/v13/img/solio-plan-real.webp" alt="" width="1440" height="900" loading="lazy" style="object-position:50% 10%"></div></article>
+      <article><i>04</i><h3 data-k="P5.기능.3.이름">원클릭 백업</h3><p data-k="P5.기능.3.한줄">Windows에서 복원 대조, 비울 공간, 업데이트를 확인합니다</p><div class="ui"><img src="/assets/v11/solio-tour-backup-20261127.webp" alt="" width="1440" height="820" loading="lazy" style="object-position:0 0"></div></article>
+      <article><i>05</i><h3 data-k="P5.기능.4.이름">보안</h3><p data-k="P5.기능.4.한줄">API 키는 PC에만 암호화하고 내 정보도 밖으로 보내지 않습니다</p><div class="ui"><img src="/assets/v11/solio-tour-safe-20261127.webp" alt="" width="1440" height="820" loading="lazy" style="object-position:0 0"></div></article>
+      <article><i>06</i><h3 data-k="P5.기능.5.이름">구독 관리</h3><p data-k="P5.기능.5.한줄">남은 양과 다시 차는 때를 모아 지금 쓸 계정을 골라 줍니다</p><div class="ui"><img src="/assets/v11/solio-tour-subs-20261127.webp" alt="" width="1440" height="820" loading="lazy" style="object-position:0 0"></div></article>
+    </div>
+    <p class="fine">실제 화면과 개발 중인 화면을 함께 담았습니다. 카드 속 이름과 숫자는 예시입니다.</p>
+  </div>
+</section>
+
+<section class="promise wh" aria-labelledby="pm-t">
+  <div class="wrap">
+    <div>
+      <h2 id="pm-t" data-k="P5.약속_머리">최종 승인을 거친 뒤에만 실행하는 원칙</h2>
+      <p class="lede" data-k="P5.약속_받침">일감 정리는 해 두되 대외 발송과 중요한 결정은 사람이 검토한 뒤 진행합니다</p>
+    </div>
+    <ol class="lane" aria-label="솔리오와 사장님이 나눠 맡는 일">
+      <li><i>01</i><b>할 일 정리와 초안</b><span>솔리오</span></li>
+      <li class="me"><i>02</i><b>내용 확인과 승인</b><span>사장님</span></li>
+      <li><i>03</i><b>발송과 마무리</b><span>승인 뒤 솔리오</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="get dk" id="get" aria-labelledby="gt-t">
+  <div class="wrap">
+    <div>
+      <span class="label">SOLIO PC APP</span>
+      <h2 id="gt-t" class="h2" style="margin-top:14px" data-k="P5.받기_머리">회원 무료 미리보기판 다운로드</h2>
+      <p class="lede" data-k="P5.받기_받침">Windows 64비트, macOS 13 이상용이며 2027년 2월 정식 출시합니다</p>
+    </div>
+    <div>
+      <div class="plats">
+        <a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-win-x64.exe"><span><b>Windows용 내려받기</b><small>Preview 0.5.47</small></span><i aria-hidden="true">↓</i></a>
+        <a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-mac-arm64.dmg"><span><b>Mac용 Apple Silicon</b><small>Preview 0.5.47</small></span><i aria-hidden="true">↓</i></a>
+        <a href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-mac-x64.dmg"><span><b>Mac용 Intel</b><small>Preview 0.5.47</small></span><i aria-hidden="true">↓</i></a>
+      </div>
+      <p class="more"><a href="/account/platform.html#home">웹에서 열기 →</a><a href="/reserve/solio/?lang=ko&amp;from=solio">2027년 2월 출시 사전예약 →</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="end wh" aria-labelledby="end-t">
+  <div class="wrap">
+    <div>
+      <h2 id="end-t" data-k="P5.끝_머리">로그인 없이 3분 웹 체험</h2>
+      <p class="lede" data-k="P5.끝_받침">설치 전에 평소 하던 일 하나를 골라 직접 줄여 봅니다</p>
+    </div>
+    <div class="btns"><a class="btn" href="/shift/ai-one-task/">내 업무 3분 웹 체험 <i aria-hidden="true">→</i></a><a class="btn ghost" href="#get">PC 앱 내려받기 <i aria-hidden="true">↑</i></a></div>
+  </div>
+</section>
+
+<a class="next" href="/shift/shortform/"><small>다음</small><b>SHIFT 숏폼 <i aria-hidden="true">→</i></b><p>가게 이야기로 짧은 영상을 만드는 도구</p></a>
+</main>
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="/diagnosis/">60초 맞춤 진단</a><a href="/reserve/">사전예약</a><a href="/account/platform.html#home">내 홈</a></div></div>
+  <div class="small"><a href="/entertainment/">엔터테인먼트</a><a href="/shift/">SHIFT</a><a href="/founder/">회사 소개</a><a href="/guides/">실무 가이드</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a><a href="/data-deletion/">데이터 삭제</a><span>© 2026 SYNK</span></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+<script src="shared.js"></script>
+</body>
+</html>
