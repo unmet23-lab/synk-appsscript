@@ -20,8 +20,16 @@ Object.assign(process.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.j
 
 const 답꼴 = (prompt, 덧 = {}) => JSON.stringify({ findings: [], seen: [...prompt.matchAll(/^### \[([^\]]+)\]/gm)].map(m => m[1]),
   coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: /자료 끝 표식: (\S+)\s*$/.exec(prompt)[1], ...덧 });
-const 답하기 = (지적 = []) => async ({ prompt }) => ({ text: 답꼴(prompt, { findings: 지적 }) });
-const 다시답하기 = (지적 = []) => async ({ prompt }) => ({ text: 답꼴(prompt, { findings: 지적, targets: [...prompt.matchAll(/^- \[(Q\d+)\]/gm)].map(m => ({ id: m[1], resolved: true, note: '고친 diff에서 확인' })) }) });
+// 정책 판 11부터 정본 아스트라 GPT 답은 실제 응답 모델과 공식 CLI 배너로 증명돼야 통과한다(검수묶음.mjs 일상아스트라위반사유, 6d3f129 12-12).
+// 관문이 아스트라를 청한 호출에만 실제 codex 답처럼 청한 모델 · 추론과 배너를 돌려준다(검수판11_이원화 답하기와 같은 꼴). 아르곤 호출은 그대로다.
+const 아스트라답 = (a = {}) => {
+  const 모델 = a.설정?.모델 || a.model;
+  if (!/^gpt-6\.3-astra$/i.test(String(모델 || ''))) return {};
+  const 추론 = a.설정?.추론 || a.thinking || 'high';
+  return { selectedModel: `${모델}-${추론} · 본 계정(~/.codex)`, 모델확인: 'cli-banner', 모델배너: `model: ${모델}\nreasoning effort: ${추론}` };
+};
+const 답하기 = (지적 = []) => async a => ({ text: 답꼴(a.prompt, { findings: 지적 }), ...아스트라답(a) });
+const 다시답하기 = (지적 = []) => async a => ({ text: 답꼴(a.prompt, { findings: 지적, targets: [...a.prompt.matchAll(/^- \[(Q\d+)\]/gm)].map(m => ({ id: m[1], resolved: true, note: '고친 diff에서 확인' })) }), ...아스트라답(a) });
 const 몫충분 = () => ({ 주간: 0.9 });
 const 지적하나 = (location, grade = 'P1') => ({ grade, location, quote: 'a', problem: '부르는 곳이 옛 값을 기대한다', fix: '부르는 곳도 고친다' });
 /** 스무 줄 파일 — 바꿀 줄 번호(0부터) → 새 줄. 바꾼 줄끼리 두 줄 넘게 떨어져 있으면 git이 깨끗이 합친다. */
