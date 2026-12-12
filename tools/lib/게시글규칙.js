@@ -13,6 +13,7 @@
 const FIX = '고칠 것';
 const LOOK = '확인할 것';
 const FIRST = 125;
+const FB_EXTERNAL_URL_FIX_FROM = '20261212';
 
 const URL = /\bhttps?:\/\/[^\s)>\]」』"']+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:im|com|net|org|kr|me|io|co|ly|gg|app|dev|page)(?:\/[^\s)>\]」』"']*)?/gi;
 // 숫자만인 「#5」(퀴즈 번호)는 해시태그가 아니다.
@@ -156,7 +157,7 @@ function checkText(text, { where, brand, language, platform, article = false }) 
 }
 
 // 판 하나의 글 묶음 검사. texts = { title, caption, firstComment, pinnedComment }.
-function checkPlate(texts, { brand, language, platform }) {
+function checkPlate(texts, { brand, language, platform, dateYmd, allowFbExternalUrl }) {
   const out = [];
   const ctx = { brand, language, platform };
   const add = (level, code, where, message) => out.push({ level, code, where, message });
@@ -174,6 +175,14 @@ function checkPlate(texts, { brand, language, platform }) {
     if (platform === 'instagram' && n > 5) add(FIX, 'hashtag-count', '캡션+첫 댓글', `해시태그 ${n}개 — 인스타는 캡션과 첫 댓글 합쳐 5개(07시 지시문)`);
     if ([...caption].length > 2200) add(FIX, 'caption-length', '캡션', `캡션 ${[...caption].length}자 — 인스타 한도 2,200자`);
     if (hashtags(caption).length > 30) add(FIX, 'hashtag-limit', '캡션', '해시태그 30개 넘음 — 인스타가 거절한다');
+  }
+  if (platform === 'facebook') {
+    const fbUrls = urls(caption);
+    if (fbUrls.length) {
+      const earlier = dateYmd && dateYmd < FB_EXTERNAL_URL_FIX_FROM;
+      add(allowFbExternalUrl || earlier ? LOOK : FIX, 'fb-external-url', '캡션',
+        `페이스북 캡션 본문에 외부 링크(${fbUrls[0]})가 들어 있다 — 페이스북 노출이 크게 줄어드니 본문에서 빼고 필요하면 첫 댓글에 둔다(예외 사유는 준비.json 「외부링크판단」)`);
+    }
   }
   if (platform === 'tiktok') {
     if ([...caption].length > 4000) add(FIX, 'caption-length', '캡션', `캡션 ${[...caption].length}자 — 틱톡 한도 4,000자`);

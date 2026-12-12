@@ -643,12 +643,13 @@ function trialAccounts(items, accounts, now) {
   });
 }
 
-// 같은 날 같은 계정에 두 편(블로그 · 보류 판은 뺀다) — 계정마다 하루 한 편(결정 10-23 ①).
+// 취소된 원고도 칸에는 「만듦」으로 남기되, 거둔 판은 중복 경고에서만 뺀다.
+const NOT_BOOKED = new Set([...WITHDRAWN, '취소됨', '취소', '삭제됨']);
 function doubleBookings(accountList) {
   const out = [];
   for (const row of accountList) {
     for (const [day, list] of Object.entries(row.byDay)) {
-      const folders = [...new Set(list.filter((p) => p.state !== '보류').map((p) => p.folder))];
+      const folders = [...new Set(list.filter((p) => !NOT_BOOKED.has(p.state)).map((p) => p.folder))];
       // 하루 두 칸 계정은 칸마다 따로 센다 — 같은 칸(시각)에 두 편일 때만
       if (folders.length > 1 && !/(naverblog|tistory)$/.test(row.account)) out.push(`같은 ${row.slot ? `칸(${row.slot})` : '날'} 두 편: ${row.account} · ${day} · ${folders.join(', ')}`);
     }

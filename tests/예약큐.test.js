@@ -853,6 +853,23 @@ test('12-07 교차 검수 GC7 · GC8 — 빈 칸 글은 날마다 그날 시간�
   assert.deepEqual(line.timesByDay['2026-12-08'], { 'lab-x 손글씨이름': '손글씨이름', 'lab-x': '이야기' });
 });
 
+test('같은 칸의 취소와 삭제 기록은 중복에서 빼고 실제 예약 두 편만 경고한다', () => {
+  const account = 'lab-youtube';
+  const entry = (name, day, state) => [name, 한편('LAB', day, [account]), 결과([[account, state]])];
+  const base = 매일판('취소중복', [
+    ...['보류', '취소됨', '취소', '지움', '삭제됨'].map((state) => entry('old-' + state, '2026-10-22', state)),
+    entry('new', '2026-10-22', '예약됨'),
+    entry('old', '2026-10-23', '취소됨'),
+    entry('live-a', '2026-10-23', '예약됨'),
+    entry('live-b', '2026-10-23', '예약됨'),
+    entry('draft', '2026-10-24', '취소됨'),
+  ]);
+  const r = 매일큐(base, ['--오늘', '2026-10-21']);
+  assert.deepEqual(r.warnings.filter((w) => w.includes('두 편:')), ['같은 날 두 편: lab-youtube · 2026-10-23 · live-a, live-b']);
+  const line = r.lines.find((l) => l.line === 'LAB 영어');
+  assert.equal(line.byDay['2026-10-24'].cells[account], '만듦');
+});
+
 test('한 계정에 줄이 여럿이면 걸려 있는 줄로 읽는다 — 예약됨 뒤에 다른 작업의 취소됨이 와도 빈 칸이 아니다(11-10 게시 장부 rowOf와 같은 읽기)', () => {
   const base = 매일판('여러줄', [
     ['en-22', 한편('LAB', '2026-10-22', ['lab-youtube']), { 판: [{ 계정: 'lab-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-a' }, { 계정: 'lab-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-b' }] }],

@@ -23,6 +23,37 @@ test('첫 125자 안의 해시태그·링크·인사는 고칠 것, 뒤쪽은 �
   assert.ok(codes(규칙.checkPlate({ caption: '안녕하세요! 오늘은…' }, { brand: 'synkbrief', language: 'ko', platform: 'instagram' })).includes('고칠 것:first125-greeting'));
 });
 
+test('페이스북 캡션은 12월 12일 편부터 외부 링크를 막고 이전 편과 외부링크판단이 있는 편은 확인만 한다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-url-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'tools'));
+  const mkt = path.join(root, 'docs', '마케팅');
+  fs.mkdirSync(mkt, { recursive: true });
+  fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-facebook': { platform: 'facebook' } } }));
+  const url = 'https://synk.im/brief/';
+  const caption = '가'.repeat(130) + '\n' + url;
+  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+  for (const [name, extra, expected] of [
+    ['LAB_기준일_20261212', {}, 규칙.FIX],
+    ['LAB_이전_20261211', {}, 규칙.LOOK],
+    ['LAB_예외_20261213', { 외부링크판단: '신청 주소를 본문에 남긴다' }, 규칙.LOOK],
+    ['LAB_슬롯기준', {}, 규칙.FIX],
+  ]) {
+    const dir = 편만들기(root, name, {
+      브랜드: 'LAB', 슬롯: '2026-12-13', ...extra,
+      판: [{ 계정: 'lab-facebook', 파일: '게시/01/video.mp4', 시각: '2026-12-13T14:00:00+09:00', 게시글: '게시/01/캡션.txt' }],
+    }, { '게시/01/캡션.txt': caption });
+    const { findings } = await 검사.run(dir, opts);
+    const hits = findings.filter((f) => f.code === 'fb-external-url');
+    assert.deepEqual(hits.map((f) => f.level), [expected], name);
+    assert.ok(hits[0].message.includes(url));
+  }
+  const ctx = { platform: 'facebook', dateYmd: '20261212' };
+  assert.deepEqual(codes(규칙.checkPlate({ caption: '본문', firstComment: url }, ctx)), []);
+  assert.deepEqual(codes(규칙.checkPlate({ caption }, { ...ctx, platform: 'instagram' })), []);
+  assert.ok(codes(규칙.checkPlate({ caption: url }, { ...ctx, allowFbExternalUrl: true })).includes('고칠 것:first125-link'));
+});
+
 test('인스타 해시태그는 캡션과 첫 댓글을 합쳐 다섯까지, 숫자만인 #5는 해시태그가 아니다', () => {
   const ok = 규칙.checkPlate({ caption: '훅 문장\n\n#가 #나 #다', firstComment: '질문? #라 #마' }, { brand: 'yuhobuilds', language: 'ko', platform: 'instagram' });
   assert.ok(!codes(ok).includes('고칠 것:hashtag-count'));

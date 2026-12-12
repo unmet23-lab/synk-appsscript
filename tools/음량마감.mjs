@@ -8,6 +8,7 @@
 //   ④ 올림 마스터(짧은 변 1080 이상)의 실제 AAC가 스테레오 320k·모노 128k 미만이면 원래 렌더에서 품질 모드로 최대 두 번 다시 굽는다.
 //   ⑤ 끝내 비트레이트가 미달이면 별도 검토 폴더에 마지막 후보를 남기고 종료 코드 1. 저용량을 직접 지정한 판과 휴대폰 판은 올림 비트레이트 대상에서 뺀다.
 // 기본값(가장 나중의 고침): 목표 −14.5 LUFS, 리미터 0.84(−1.5 dBFS)·attack 1·release 60, AAC 384kbps·48kHz(10-19 올림 화질).
+//   리미터를 지정하지 않으면 마감본의 봉우리가 상한을 넘을 때만 0.78, 0.72 순으로 낮춰 원본에서 다시 굽는다.
 //   휴대폰 판(30MiB 아래 보내기용)은 렌더 원본에서 같은 크기로 다시 굽는다: libx264 crf 28, AAC 96k, 리미터 0.82(96k는 봉우리가 솟는다).
 //   옛 회차를 그대로 다시 만들 때는 그 회차 값을 준다: 예) 10-13~10-18 마감.mjs = --목표 -14 --다시맞춤 0 --통과 -15,-14 --소리 256k --표본율 원본
 // 옵션: --목표 -14.5 · --허용 0.5 · --통과 낮은,높은 · --봉우리 -1.2 · --리미터 0.84 · --어택 1 · --릴리스 60 · --다시맞춤 0.3(0이면 한 번만)
@@ -109,6 +110,7 @@ export function sameFile(a, b) {
 }
 export async function finish(src, out, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
+  if (opts.limit === undefined) o.limit = DEFAULTS.limit;
   if (!Number.isSafeInteger(o.maxPasses) || o.maxPasses < 1) throw Error('음량 보정 횟수는 1 이상의 정수여야 합니다.');
   src = path.resolve(src); out = path.resolve(out || src.replace(/(\.[^.]+)$/, '_final$1'));
   const phone = o.phone && path.resolve(o.phone);
@@ -123,7 +125,18 @@ export async function finish(src, out, opts = {}) {
   const rateArgs = o.rate === 'source' ? [] : ['-ar', String(o.rate)];
   const stage = stagingPath(out), phoneStage = phone && stagingPath(phone);
   try {
-    const { attempts, after, info, gain, bitrate } = await masterPasses(src, stage, before, rateArgs, o);
+    let master = await masterPasses(src, stage, before, rateArgs, o);
+    const attempts = master.attempts;
+    if (opts.limit === undefined && opts.autoLimit !== false) {
+      for (const limit of [0.78, 0.72]) {
+        if (master.after.peak > o.ceiling && limit < o.limit) {
+          o.limit = limit;
+          master = await masterPasses(src, stage, before, rateArgs, o);
+          attempts.push(...master.attempts);
+        }
+      }
+    }
+    const { after, info, gain, bitrate } = master;
     const report = { src, out, before, gain, passes: attempts, after, bitrate, ok: bitrate.ok && passes(after, o), written: false,
       target: o.target, window: o.window || [o.target - o.tolerance, o.target + o.tolerance], ceiling: o.ceiling,
       settings: { limit: o.limit, attack: o.attack, release: o.release, bitrate: o.bitrate, rate: o.rate },

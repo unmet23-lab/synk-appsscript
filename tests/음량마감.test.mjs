@@ -12,17 +12,19 @@ import { finish, parseEbur128, nextGain, passes, DEFAULTS, main, sameFile, audio
 import { uploadAudioBitrateFloor } from '../tools/영상사전검사.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+const ffmpeg = process.env.SYNK_FFMPEG_EXE || 'ffmpeg';
+const ffprobe = process.env.SYNK_FFPROBE_EXE || 'ffprobe';
+const hasFfmpeg = (() => { try { execFileSync(ffmpeg, ['-version'], { stdio: 'ignore' }); execFileSync(ffprobe, ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 const dirs = [];
 after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
 const temp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-finish-test-')); dirs.push(d); return d; };
 const md5 = (file) => crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex');
-const streamMd5 = (file, sel) => crypto.createHash('md5').update(execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', sel, '-c', 'copy', '-f', 'data', '-'], { maxBuffer: 1 << 28 })).digest('hex');
+const streamMd5 = (file, sel) => crypto.createHash('md5').update(execFileSync(ffmpeg, ['-v', 'error', '-i', file, '-map', sel, '-c', 'copy', '-f', 'data', '-'], { maxBuffer: 1 << 28 })).digest('hex');
 
 // 6초 합성 렌더: 작은 소리 위에 띄엄띄엄 큰 딸깍(효과음처럼 봉우리가 큰 믹스)
 function syntheticRender(dir) {
   const file = path.join(dir, 'render.mp4');
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x223344:s=320x240:r=30:d=6',
+  execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x223344:s=320x240:r=30:d=6',
     '-f', 'lavfi', '-i', "aevalsrc='0.04*sin(2*PI*220*t)+0.9*sin(2*PI*1200*t)*lt(mod(t\\,1.5)\\,0.04)':s=48000:d=6",
     '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-shortest', file]);
   return file;
@@ -55,7 +57,7 @@ test('합성 렌더: 영상은 그대로, 소리는 −14.5±0.5 LUFS·최대 �
   assert.equal(streamMd5(src, '0:v:0'), streamMd5(r.out, '0:v:0'), '영상 스트림은 복사');
   assert.equal(r.duration.outVideo, r.duration.srcVideo);
   assert.ok(Math.abs(r.duration.outAudio - r.duration.srcAudio) < 0.03);
-  const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate', '-of', 'json', r.out]).toString()).streams[0];
+  const probe = JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate', '-of', 'json', r.out]).toString()).streams[0];
   assert.deepEqual([probe.codec_name, probe.sample_rate], ['aac', '48000']);
   assert.ok(r.phone.underLimit && r.phone.peak <= -1.0, JSON.stringify(r.phone));
   assert.equal(r.bitrate.enforced, false, '작은 미리보기에는 올림용 최저 비트레이트가 없다');
@@ -80,9 +82,44 @@ test('합성 렌더: 영상은 그대로, 소리는 −14.5±0.5 LUFS·최대 �
   assert.ok(fs.existsSync(path.join(dir, 'strict.mp4')), '음량만 벗어난 새 출력은 기존 규약대로 남긴다');
 });
 
+test('봉우리가 상한을 넘을 때만 0.78, 0.72 순으로 다시 굽고 상한에 닿으면 멈춘다', { skip: !hasFfmpeg, timeout: 120000 }, async () => {
+  const dir = temp(), src = syntheticRender(dir);
+  // 합성 렌더의 짧은 효과음이 리미터에 걸리도록 목표를 높인다.
+  const options = { target: -8, correct: 0, ceiling: -50 };
+  const r = await finish(src, path.join(dir, 'strict.mp4'), options);
+  assert.equal(r.passes.length, 3);
+  assert.equal(r.settings.limit, 0.72);
+  assert.equal(r.after.peak, r.passes[2].peak);
+  assert.equal(r.ok, false);
+  assert.ok(r.passes[0].peak > r.passes[1].peak, JSON.stringify(r.passes));
+  const atLimit = await finish(src, path.join(dir, 'matched.mp4'), { ...options, ceiling: r.passes[1].peak });
+  assert.equal(atLimit.settings.limit, 0.78);
+  assert.deepEqual(atLimit.passes, r.passes.slice(0, 2));
+  const low = await finish(src, path.join(dir, 'low.mp4'), { ...options, ceiling: r.passes[0].peak, window: [-5, -4] });
+  assert.equal(low.ok, false, '통합 음량만 벗어나면 리미터를 낮추지 않는다');
+  assert.equal(low.settings.limit, DEFAULTS.limit);
+  assert.equal(low.passes.length, 1);
+});
+
+test('명시한 --리미터와 opts.limit, autoLimit=false는 봉우리가 높아도 유지한다', { skip: !hasFfmpeg, timeout: 120000 }, async () => {
+  const dir = temp(), src = syntheticRender(dir);
+  const cli = spawnSync(process.execPath, [path.join(REPO, 'tools', '음량마감.mjs'), src, path.join(dir, 'cli.mp4'),
+    '--리미터', '0.84', '--봉우리', '-50', '--다시맞춤', '0', '--json'], { encoding: 'utf8', windowsHide: true });
+  assert.equal(cli.status, 1, cli.stderr);
+  const explicit = JSON.parse(cli.stdout);
+  assert.equal(explicit.settings.limit, 0.84);
+  assert.equal(explicit.passes.length, 1);
+  for (const opts of [{ limit: 0.8, autoLimit: true }, { autoLimit: false }]) {
+    const r = await finish(src, path.join(dir, `api-${opts.autoLimit}.mp4`), { ...opts, ceiling: -50, correct: 0 });
+    assert.ok(r.after.peak > r.ceiling);
+    assert.equal(r.settings.limit, opts.limit ?? DEFAULTS.limit);
+    assert.equal(r.passes.length, 1);
+  }
+});
+
 function uploadFixture(dir, audio, seconds = 3) {
   const src = path.join(dir, '1080-render.mkv');
-  execFileSync('ffmpeg', ['-v','error','-nostdin','-f','lavfi','-i','color=size=1080x1080:rate=4',
+  execFileSync(ffmpeg, ['-v','error','-nostdin','-f','lavfi','-i','color=size=1080x1080:rate=4',
     '-f','lavfi','-i',audio,'-t',String(seconds),'-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','pcm_s16le',src]);
   return src;
 }
@@ -94,8 +131,8 @@ test('각 AAC 후보는 실패한 AAC 대신 렌더 원본에서 만들고, 실�
   const reference = path.join(dir, 'audio.m4a'), rates = [];
   // AAC 판마다 실제 비트레이트가 다를 수 있다. 동일한 소스에서 직접 인코딩한 첫 통과 스트림과 비교한다.
   for (const args of [['-b:a','384k'], ['-aac_coder','twoloop','-q:a','3.5'], ['-aac_coder','fast','-q:a','8']]) {
-    execFileSync('ffmpeg', ['-v','error','-nostdin','-y','-i',src,'-map','0:a:0','-af',audioFilter(r.gain,DEFAULTS.limit,DEFAULTS),'-c:a','aac',...args,'-ar','48000',reference]);
-    const bps = Number(execFileSync('ffprobe', ['-v','error','-select_streams','a:0','-show_entries','stream=bit_rate','-of','csv=p=0',reference]));
+    execFileSync(ffmpeg, ['-v','error','-nostdin','-y','-i',src,'-map','0:a:0','-af',audioFilter(r.gain,DEFAULTS.limit,DEFAULTS),'-c:a','aac',...args,'-ar','48000',reference]);
+    const bps = Number(execFileSync(ffprobe, ['-v','error','-select_streams','a:0','-show_entries','stream=bit_rate','-of','csv=p=0',reference]));
     rates.push(bps);
     if (bps >= 320000) break;
   }
@@ -155,7 +192,7 @@ test('1080 모노 MKV의 실제 비트레이트를 AAC 패킷으로 재고 명�
   assert.equal(r.bitrate.minimumBps, 128000);
   assert.equal(r.bitrate.measurement, 'packets');
   assert.ok(r.written && r.ok && r.bitrate.enforced && r.bitrate.actualBps >= 128000, JSON.stringify(r));
-  const packets = JSON.parse(execFileSync('ffprobe', ['-v','error','-select_streams','a:0','-show_packets','-show_entries','packet=size,pts_time,duration_time','-of','json',r.out])).packets;
+  const packets = JSON.parse(execFileSync(ffprobe, ['-v','error','-select_streams','a:0','-show_packets','-show_entries','packet=size,pts_time,duration_time','-of','json',r.out])).packets;
   const bytes = packets.reduce((n,p) => n + Number(p.size), 0);
   const span = Number(packets.at(-1).pts_time) + Number(packets.at(-1).duration_time) - Number(packets[0].pts_time);
   assert.equal(r.bitrate.actualBps, Math.floor(8 * bytes / span));
