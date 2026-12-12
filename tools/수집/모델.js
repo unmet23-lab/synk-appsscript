@@ -39,7 +39,7 @@ const 모든노드 = Object.freeze(['writer', 'reviewPrimary', 'reviewFinal', 'c
 const 도구회사 = Object.freeze({ sol: 'gpt', codex: 'gpt', carbon: 'gemini', gemini: 'gemini', opus: 'claude', claude: 'claude' });
 const 허용 = Object.freeze({
   'gpt-6.2-sol-max': Object.freeze({ vendor: 'gpt', 모델: 'gpt-6.2-sol', 추론: 'max' }),
-  'gpt-6.2-astra': Object.freeze({ vendor: 'gpt', 모델: 'gpt-6.2-astra', 추론: 'high' }),
+  'gpt-6.3-astra': Object.freeze({ vendor: 'gpt', 모델: 'gpt-6.3-astra', 추론: 'high' }),
   'gpt-6-luna': Object.freeze({ vendor: 'gpt', 모델: 'gpt-6-luna', 추론: 'low' }),
   'gemini-4-carbon-high': Object.freeze({ vendor: 'gemini', 모델: 'gemini-4-carbon-high' }),
   'gemini-4-neon': Object.freeze({ vendor: 'gemini', 모델: 'gemini-4-neon' }),
@@ -47,6 +47,8 @@ const 허용 = Object.freeze({
   'claude-fable-5-2': Object.freeze({ vendor: 'claude', 모델: 'claude-fable-5-2' }),
   'claude-haiku-5-5': Object.freeze({ vendor: 'claude', 모델: 'claude-haiku-5-5' }),
 });
+/* 과도기에 구버전 Solio 앱이 IPC로 보내는 옛 모델 번호를 정본으로 올린다 */
+const 구형모델별칭 = Object.freeze({ 'gpt-6.2-astra': 'gpt-6.3-astra' });
 const 해시 = (글) => crypto.createHash('sha256').update(글).digest('hex').slice(0, 16);
 const 내uid = () => (typeof process.getuid === 'function' ? process.getuid() : -1);
 const 객체 = (j) => !!j && typeof j === 'object' && !Array.isArray(j);
@@ -145,7 +147,8 @@ function 다듬기(j) {
   const assignments = {};
   for (const id of 모든노드) {
     const 값 = j.assignments[id];
-    if (typeof 값 === 'string' && Object.hasOwn(허용, 값)) assignments[id] = 값;
+    const 정규화 = typeof 값 === 'string' && Object.hasOwn(구형모델별칭, 값) ? 구형모델별칭[값] : 값;
+    if (typeof 정규화 === 'string' && Object.hasOwn(허용, 정규화)) assignments[id] = 정규화;
   }
   const chosen = 모든노드.filter((id) => j.chosen.includes(id) && Object.hasOwn(assignments, id));
   if (!chosen.length) return null;

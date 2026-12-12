@@ -33,7 +33,7 @@ test('지도: 3열(기획과 작성 → 검수 시스템 → 수집 시스템)�
   const sc = wfMapScene(view(DEFAULT), { sel: 'reviewPrimary' });
   assert.deepEqual(sc.columns.map(c => [c.title, c.cards.map(k => k.id)]), [['기획과 작성', ['writer']], ['검수 시스템', ['reviewPrimary', 'reviewFinal']], ['수집 시스템', ['collectDesign', 'collectOss', 'collectContests']]]);
   const writer = sc.columns[0].cards[0];
-  assert.deepEqual([writer.name, writer.model, writer.vendor, writer.conn, writer.fallback], ['작성과 구현', 'Claude Opus 5.5', 'Anthropic', '연결됨', 'GPT 6.2 Astra']);
+  assert.deepEqual([writer.name, writer.model, writer.vendor, writer.conn, writer.fallback], ['작성과 구현', 'Claude Opus 5.5', 'Anthropic', '연결됨', 'GPT 6.3 Astra']);
   assert.equal(sc.columns[1].cards[0].sel, true);
   assert.equal(sc.columns[2].cards[1].name, 'GitHub와 허깅페이스 수집');
   assert.equal(sc.columns[2].cards[1].conn, '미연결', 'Gemini 구독이 없으면 미연결');
@@ -41,6 +41,8 @@ test('지도: 3열(기획과 작성 → 검수 시스템 → 수집 시스템)�
   assert.equal(sc.picker.title, '1차 교차 검수 담당 모델 고르기');
   assert.equal(sc.picker.models.length, 8);
   assert.deepEqual(sc.picker.models.find(m => m.on).id, 'gpt-6.2-sol-max');
+  assert.equal(sc.picker.models.find(m => m.id === 'gpt-6.3-astra').strength, '구조 점검과 정밀 분석에 강합니다');
+  assert.equal(sc.picker.models.some(m => m.id === 'gpt-6.2-astra'), false);
   assert.deepEqual(Object.keys(sc.picker.models[0]).sort(), ['conn', 'id', 'name', 'on', 'strength', 'tier', 'vendor']);
   assert.equal(WF_COLUMNS.length, 3);
 });

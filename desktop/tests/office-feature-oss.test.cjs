@@ -902,7 +902,7 @@ test('둘째 판: 계획서를 따르던 칸은 더 새 계획서에 그 칸이 
 
 test('워크플로우 지도: collectOss에 고른 같은 회사 모델만 조사관 차례에 실리고, 고르지 않았거나 다른 회사면 단계 기본값이다', async () => {
   for (const [chosen, provider, level, want] of [
-    ['gpt-6.2-astra', 'codex', 1, { model: 'gpt-6.2-astra', effort: 'high' }],
+    ['gpt-6.3-astra', 'codex', 1, { model: 'gpt-6.3-astra', effort: 'high' }],
     ['claude-fable-5-2', 'claude', 1, { model: 'claude-fable-5-2' }],
     ['claude-haiku-5-5', 'claude', 2, { model: 'haiku' }],
     ['gemini-4-carbon-high', 'codex', 1, { model: 'gpt-6-luna', effort: 'low' }],

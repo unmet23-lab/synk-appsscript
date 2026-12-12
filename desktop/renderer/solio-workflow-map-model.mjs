@@ -31,7 +31,7 @@ export const WF_MODEL_STRENGTH = Object.freeze({
   'claude-fable-5-2': '설계 검토와 최종 품질 검수에 강합니다',
   'claude-haiku-5-5': '빠르고 가벼운 첫 분류에 맞습니다',
   'gpt-6.2-sol-max': '독립 교차 검수와 웹 조사에 강합니다',
-  'gpt-6.2-astra': '구조 점검과 정밀 분석에 강합니다',
+  'gpt-6.3-astra': '구조 점검과 정밀 분석에 강합니다',
   'gpt-6-luna': '적은 사용량으로 빠른 첫 탐색을 맡습니다',
   'gemini-4-neon': '전체 기획 조율과 깊은 조사에 강합니다',
   'gemini-4-carbon-high': '화면 점검과 디자인, 오픈소스 수집에 강합니다',

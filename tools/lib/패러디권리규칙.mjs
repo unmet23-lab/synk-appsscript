@@ -679,7 +679,7 @@ export const AI_TOOL_NAMES = Object.freeze([
   'Seedance', 'Dreamina', 'Midjourney', 'Runway', 'Suno', 'Kling', 'Hailuo', 'ElevenLabs',
   'Claude', 'ChatGPT', 'GPT-4', 'GPT-5', 'Gemini',
   // 현재 SYNK 내부 모델 · 도구 이름. 일상 영단어(Fable · Opus · Sonnet · Carbon · Neon)는 단독으로 넣지 않고 전체 이름으로만 잡는다.
-  'GPT-6', 'GPT-6.2', 'gpt-6.2-sol', 'gpt-6.2-astra',
+  'GPT-6', 'GPT-6.2', 'GPT-6.3', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.3-astra',
   'Claude Fable', 'Claude Opus', 'Claude Sonnet', 'Fable 5.2', 'Opus 5.5', 'Sonnet 5.5',
   'Gemini Carbon', 'Gemini Neon', 'HappyWan', '해피완',
 ]);

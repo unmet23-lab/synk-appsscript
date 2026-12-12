@@ -202,7 +202,7 @@ test('16KB 초과 · 시간 초과 · 깨진 JSON · 비활성 · 세션 번호 
   assert.equal(await 읽어(JSON.stringify({ v: 1, active: true, assignments: { collectOss: 'gpt-6-luna' }, chosen: ['collectOss'] }) + '\n'), null, '세션 번호 없음');
   assert.equal(await 읽어(활성({ collectOss: 'gpt-9-made-up' })), null, '허용표 밖만 있으면 고른 자리가 없다');
   // 개행 뒤의 글은 보지 않고, 줄 하나만 믿는다
-  const 두줄 = await 읽어(활성({ collectOss: 'gpt-6-luna' }) + 활성({ collectOss: 'gpt-6.2-astra' }));
+  const 두줄 = await 읽어(활성({ collectOss: 'gpt-6-luna' }) + 활성({ collectOss: 'gpt-6.3-astra' }));
   assert.equal(두줄.assignments.collectOss, 'gpt-6-luna');
   // 허용표의 자리 · 모델만 다시 골라 담고 나머지 키는 버린다
   const 다듬음 = await 읽어(활성({ collectOss: 'gpt-6-luna', collectDesign: 'rm -rf /', bogus: 'gpt-6-luna' }, { chosen: ['collectOss', 'collectDesign', 'bogus', 'toString'], 더: { memberId: 'member-a', email: 'a@b.c' } }));
@@ -218,19 +218,31 @@ test('16KB 초과 · 시간 초과 · 깨진 JSON · 비활성 · 세션 번호 
   assert.deepEqual(await 노('collectOss', 'codex'), { 모델: 'gpt-6-luna', 추론: 'low', 출처: 'solio', 선택모델ID: 'gpt-6-luna', 세션ID: 세션A });
 });
 
+test('과도기 구버전 Solio 앱이 보낸 gpt-6.2-astra는 정본 gpt-6.3-astra로 올리고, 허용표 밖 번호는 그대로 거절한다', async () => {
+  const s = await 시험서버(활성({ collectOss: 'gpt-6.2-astra', collectDesign: 'gpt-9-made-up', collectContests: 'rm -rf /' }));
+  const 읽음 = await 수집모델.워크플로우읽기({ 엔드포인트: s.엔드포인트 });
+  assert.deepEqual(읽음, { v: 1, active: true, sessionId: 세션A, assignments: { collectOss: 'gpt-6.3-astra' }, chosen: ['collectOss'], updatedAt: 1 });
+  assert.deepEqual(await 수집모델.노드모델('collectOss', 'sol', { 기본: 수집모델.SOL, 엔드포인트: s.엔드포인트 }),
+    { ...수집모델.SOL, 모델: 'gpt-6.3-astra', 추론: 'high', 출처: 'solio', 선택모델ID: 'gpt-6.3-astra', 세션ID: 세션A });
+  assert.equal((await 수집모델.노드모델('collectDesign', 'sol', { 기본: 수집모델.SOL, 엔드포인트: s.엔드포인트 })).출처, '기본', '미등록 모델 번호');
+  assert.equal((await 수집모델.노드모델('collectContests', 'sol', { 기본: 수집모델.SOL, 엔드포인트: s.엔드포인트 })).출처, '기본');
+  const 밖만 = await 시험서버(활성({ collectOss: 'gpt-6.1-astra' }));
+  assert.equal(await 수집모델.워크플로우읽기({ 엔드포인트: 밖만.엔드포인트 }), null, '별칭에 없는 옛 번호');
+});
+
 test('실물 데스크톱 서비스: 공모찾기 · 오픈소스조사 · 디자인참고가 collectContests · collectOss · collectDesign 배정으로 Codex · agy · Claude를 부른다', async () => {
   const { wf } = await 데스크톱회원();
   const 엔드포인트 = wf.ipcEndpoint;
-  assert.equal((await wf.setAssignment({ nodeId: 'collectContests', modelId: 'gpt-6.2-astra' })).ok, true);
+  assert.equal((await wf.setAssignment({ nodeId: 'collectContests', modelId: 'gpt-6.3-astra' })).ok, true);
   await 바이너리(async () => {
     // 공모찾기: Codex
     let a = 받아적기();
     let r = await 공모.부르기('sol', '요청', 60_000, { 엔드포인트, 실행: a.실행 });
-    assert.deepEqual([값(a.부름[0].인자들, '-m'), 추론값(a.부름[0].인자들)], ['gpt-6.2-astra', 'model_reasoning_effort="high"']);
-    assert.deepEqual([r.답글, r.사용모델, r.사용추론, r.모델출처], ['{"ok":true}', 'gpt-6.2-astra', 'high', 'solio']);
-    assert.equal((await 공모.모델고르기('sol', { 엔드포인트 })).선택모델ID, 'gpt-6.2-astra');
+    assert.deepEqual([값(a.부름[0].인자들, '-m'), 추론값(a.부름[0].인자들)], ['gpt-6.3-astra', 'model_reasoning_effort="high"']);
+    assert.deepEqual([r.답글, r.사용모델, r.사용추론, r.모델출처], ['{"ok":true}', 'gpt-6.3-astra', 'high', 'solio']);
+    assert.equal((await 공모.모델고르기('sol', { 엔드포인트 })).선택모델ID, 'gpt-6.3-astra');
     // userData로도 같은 서버를 찾는다
-    assert.equal((await 공모.모델고르기('sol', { userData: path.dirname(wf.root) })).선택모델ID, 'gpt-6.2-astra');
+    assert.equal((await 공모.모델고르기('sol', { userData: path.dirname(wf.root) })).선택모델ID, 'gpt-6.3-astra');
     // 공모찾기: Claude · agy
     assert.equal((await wf.setAssignment({ nodeId: 'collectContests', modelId: 'claude-fable-5-2' })).ok, true);
     a = 받아적기();
@@ -290,7 +302,7 @@ test('실물 데스크톱 서비스: 공모찾기 · 오픈소스조사 · 디�
 
 test('R8 P0-2 공모찾기: 모델을 고른 뒤 띄우기 직전에 로그아웃 · 계정 전환이 있으면 옛 회원 모델이 아니라 최신 모델로 부르고 요약도 그 값이다', async () => {
   const 돌려 = async (바꿈) => {
-    const 서버 = await 시험서버(활성({ collectContests: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectContests: 'gpt-6.3-astra' }));
     const a = 받아적기('');
     const 부르기 = async (누가, 글내용, 시간ms, 옵션) => { 바꿈(서버); return 공모.부르기(누가, 글내용, 시간ms, { ...옵션, 실행: a.실행 }); };
     const 줄들 = await 받아찍기(() => 공모.main(['sol', '--보관함', 방(), '--시간분', '1'], { 부르기, 엔드포인트: 서버.엔드포인트 }));
@@ -298,8 +310,8 @@ test('R8 P0-2 공모찾기: 모델을 고른 뒤 띄우기 직전에 로그아�
   };
   // 대조: 그대로면 고른 Astra
   let r = await 돌려(() => {});
-  assert.deepEqual(r.인자, [['gpt-6.2-astra', 'model_reasoning_effort="high"']]);
-  assert.deepEqual([r.요약.입력출처, r.요약.모델, r.요약.모델출처], ['ai', 'gpt-6.2-astra', 'solio']);
+  assert.deepEqual(r.인자, [['gpt-6.3-astra', 'model_reasoning_effort="high"']]);
+  assert.deepEqual([r.요약.입력출처, r.요약.모델, r.요약.모델출처], ['ai', 'gpt-6.3-astra', 'solio']);
   // 로그아웃 → 기본 SOL MAX
   r = await 돌려((s) => s.바꾸기(꺼짐));
   assert.deepEqual(r.인자, [['gpt-6.2-sol', 'model_reasoning_effort="max"']]);
@@ -314,7 +326,7 @@ test('R8 P0-2 공모찾기: 모델을 고른 뒤 띄우기 직전에 로그아�
   // 외부에서 넘긴 선택모델도 띄우기 직전 값이 이긴다
   const 서버 = await 시험서버(꺼짐);
   const a = 받아적기();
-  const 결과 = await 공모.부르기('sol', '요청', 60_000, { 선택모델: { 이름: 'Sol', 모델: 'gpt-6.2-astra', 추론: 'high', 출처: 'solio', 세션ID: 세션A }, 엔드포인트: 서버.엔드포인트, 실행: a.실행 });
+  const 결과 = await 공모.부르기('sol', '요청', 60_000, { 선택모델: { 이름: 'Sol', 모델: 'gpt-6.3-astra', 추론: 'high', 출처: 'solio', 세션ID: 세션A }, 엔드포인트: 서버.엔드포인트, 실행: a.실행 });
   assert.deepEqual([값(a.부름[0].인자들, '-m'), 결과.사용모델, 결과.모델출처], ['gpt-6.2-sol', 'gpt-6.2-sol', '기본']);
   // --답 재처리는 AI를 부르지 않으니 입력출처: 파일만
   const 답 = path.join(방(), '답.txt');
@@ -365,8 +377,8 @@ test('R8 P0-2 · P1-4 오픈소스조사: 띄우기 직전 세션이 바뀌면 �
     r = await 돌려((s) => s.바꾸기(활성({ collectOss: 'claude-haiku-5-5' })));
     assert.deepEqual(r.claude, []);
     // 같은 세션에서 GPT 배정으로 바뀌면 SOL이 그 최신 모델로 불린다(자동 Claude는 건너뜀)
-    r = await 돌려((s) => s.바꾸기(활성({ collectOss: 'gpt-6.2-astra' })));
-    assert.deepEqual([r.claude, r.sol], [[], ['gpt-6.2-astra']]);
+    r = await 돌려((s) => s.바꾸기(활성({ collectOss: 'gpt-6.3-astra' })));
+    assert.deepEqual([r.claude, r.sol], [[], ['gpt-6.3-astra']]);
   });
   // 이번 회차 조사관에 Claude가 없으면(배정 없음) 오늘 남은 답_claude.json을 보고에 합치지 않는다
   const 서버 = await 시험서버(꺼짐);
@@ -389,14 +401,14 @@ test('R8 P1-3 오픈소스조사: 같은 날 SOL에서 Astra로 바꾸면 오늘
   assert.deepEqual(await 돌려(), [['gpt-6.2-sol', 'model_reasoning_effort="max"']]);
   assert.deepEqual([읽기(답파일).결과, 읽기(답파일).모델, 읽기(답파일).추론], ['받음', 'gpt-6.2-sol', 'max']);
   assert.deepEqual(await 돌려(), [], '같은 모델 · 추론이면 오늘 답을 다시 쓴다');
-  서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }));
-  assert.deepEqual(await 돌려(), [['gpt-6.2-astra', 'model_reasoning_effort="high"']]);
-  assert.deepEqual([읽기(답파일).모델, 읽기(답파일).추론], ['gpt-6.2-astra', 'high']);
+  서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }));
+  assert.deepEqual(await 돌려(), [['gpt-6.3-astra', 'model_reasoning_effort="high"']]);
+  assert.deepEqual([읽기(답파일).모델, 읽기(답파일).추론], ['gpt-6.3-astra', 'high']);
   assert.deepEqual(await 돌려(), []);
   // 모델 기록 없는 옛 답: 솔리오 배정이 있으면 새로, 기본이면 다시 쓴다
   const 옛 = () => { const j = 읽기(답파일); delete j.모델; delete j.추론; fs.writeFileSync(답파일, JSON.stringify(j)); };
   옛();
-  assert.deepEqual(await 돌려(), [['gpt-6.2-astra', 'model_reasoning_effort="high"']]);
+  assert.deepEqual(await 돌려(), [['gpt-6.3-astra', 'model_reasoning_effort="high"']]);
   옛();
   서버.바꾸기(꺼짐);
   assert.deepEqual(await 돌려(), [], '기본 모델이면 옛 답을 다시 쓴다');
@@ -515,13 +527,13 @@ function 도중바꿈(답, 바꿈) {
 
 test('R9 P0-1 · P0-2 실행 중 솔리오 세션이 바뀌면 오픈소스조사 · 공모찾기 · 디자인참고 모두 그 답을 쓰지도 집계하지도 않는다', async () => {
   await 바이너리(async () => {
-    for (const 바꿈 of [(s) => s.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐), (s) => s.닫기()]) {
+    for (const 바꿈 of [(s) => s.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐), (s) => s.닫기()]) {
       // 오픈소스조사 전부: SOL은 솔리오 Astra로 띄웠지만 끝나기 전에 세션이 바뀐다. 카본은 기본 모델이라 그대로 받는다
-      const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+      const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
       const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
       const a = 도중바꿈(오픈소스답, async (인자들) => { if (인자들.includes('-m')) await 바꿈(서버); });
       const 줄들 = await 받아찍기(() => 조사.main(['전부', '--보관함', 보관함, '--날짜', 날짜], { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: 서버.엔드포인트 }));
-      assert.deepEqual(a.부름.filter((x) => x.인자들.includes('-m')).map((x) => 값(x.인자들, '-m')), ['gpt-6.2-astra'], '띄우기는 했다');
+      assert.deepEqual(a.부름.filter((x) => x.인자들.includes('-m')).map((x) => 값(x.인자들, '-m')), ['gpt-6.3-astra'], '띄우기는 했다');
       assert.equal(fs.existsSync(path.join(날폴더, '답_sol.json')), false, '옛 회원의 답 파일에 쓰지 않는다');
       assert.equal(읽기(path.join(날폴더, '답_carbon.json')).결과, '받음');
       const 보고 = fs.readFileSync(path.join(날폴더, '보고.md'), 'utf8');
@@ -530,9 +542,9 @@ test('R9 P0-1 · P0-2 실행 중 솔리오 세션이 바뀌면 오픈소스조�
       assert.ok(줄들.some((l) => l.includes('실행 중 솔리오 세션이 바뀌어 결과를 저장하지 않음')));
     }
     // 공모찾기: 원본 파일을 남기지 않고 요약은 건너뜀
-    const 서버 = await 시험서버(활성({ collectContests: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectContests: 'gpt-6.3-astra' }));
     const 보관함 = 방();
-    const a = 도중바꿈('{"items":[]}', async () => 서버.바꾸기(활성({ collectContests: 'gpt-6.2-astra' }, { sessionId: 세션B })));
+    const a = 도중바꿈('{"items":[]}', async () => 서버.바꾸기(활성({ collectContests: 'gpt-6.3-astra' }, { sessionId: 세션B })));
     let 코드;
     const 줄들 = await 받아찍기(async () => { 코드 = await 공모.main(['sol', '--보관함', 보관함, '--시간분', '1'], { 부르기: (누가, 글, ms, 옵션) => 공모.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: 서버.엔드포인트 }); });
     const 요약 = JSON.parse(줄들.at(-1));
@@ -571,7 +583,7 @@ test('R9 P0-2 오픈소스조사: 전부는 겹친 회차가 디스크 답을 �
   });
   // 솔리오 출처 답 파일에는 출처와 세션 번호가 남고, 같은 세션 · 같은 모델일 때만 다시 쓴다
   const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
-  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
   const 돌려 = async () => {
     const a = 받아적기(오픈소스답);
     await 조용히(() => 조사.main(['조사', 'sol', '--보관함', 보관함, '--날짜', 날짜], { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: 서버.엔드포인트 }));
@@ -579,9 +591,9 @@ test('R9 P0-2 오픈소스조사: 전부는 겹친 회차가 디스크 답을 �
   };
   assert.equal(await 돌려(), 1);
   const 답 = 읽기(path.join(날폴더, '답_sol.json'));
-  assert.deepEqual([답.모델, 답.모델출처, 답.세션ID], ['gpt-6.2-astra', 'solio', 세션A]);
+  assert.deepEqual([답.모델, 답.모델출처, 답.세션ID], ['gpt-6.3-astra', 'solio', 세션A]);
   assert.equal(await 돌려(), 0, '같은 세션 · 같은 모델이면 다시 쓴다');
-  서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B }));
+  서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }));
   assert.equal(await 돌려(), 1, '다른 회원 세션이면 같은 모델이어도 새로 부른다');
   assert.equal(읽기(path.join(날폴더, '답_sol.json')).세션ID, 세션B);
   assert.equal(조사.답재사용({ 모델: 'gpt-6.2-sol', 추론: 'max', 모델출처: 'solio', 세션ID: 세션A }, { 모델: 'gpt-6.2-sol', 추론: 'max', 출처: '기본' }), false, '로그아웃 뒤 기본 모델이어도 옛 회원 답은 쓰지 않는다');
@@ -600,7 +612,7 @@ test('R9 P1-4 실물 데스크톱: collectDesign에 Fable을 배정한 뒤 write
     const 부르기 = async (누가, 글내용, 시간ms, 옵션) => {
       if (누가 !== 'claude') return { 막힘: '실패', 까닭: '시험' };
       assert.equal(옵션.선택모델.자동추가, true);
-      assert.equal((await wf.setAssignment({ nodeId: 'writer', modelId: 'gpt-6.2-astra' })).ok, true);
+      assert.equal((await wf.setAssignment({ nodeId: 'writer', modelId: 'gpt-6.3-astra' })).ok, true);
       return 조사.부르기(누가, 글내용, 시간ms, { ...옵션, 실행: a.실행 });
     };
     await 조용히(() => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, { 부르기, 엔드포인트, 설정env: {} }));
@@ -653,7 +665,7 @@ test('R9 P2-1 공모찾기: 실행 파일이 없어 프로세스를 띄우지 �
 });
 
 test('R9 P2-2 엔드포인트: 빈 엔드포인트도 사전 조회와 실행 직전 조회에 똑같이 전해져 기본 엔드포인트로 새지 않는다', async () => {
-  const 서버 = await 시험서버(활성({ collectDesign: 'claude-fable-5-2', collectOss: 'gpt-6.2-astra' }));
+  const 서버 = await 시험서버(활성({ collectDesign: 'claude-fable-5-2', collectOss: 'gpt-6.3-astra' }));
   const 설정env = { SOLIO_WORKFLOW_ENDPOINT: 서버.엔드포인트 };
   const 원래 = 수집모델.노드모델;
   const 본것 = [];
@@ -679,7 +691,7 @@ test('R9 P2-2 엔드포인트: 빈 엔드포인트도 사전 조회와 실행 �
 });
 
 /* ── GPT 6.2 SOL MAX 10차 검수(WFCLI-R10) ── */
-const 솔리오답 = (세션ID, 고른답 = { hot: [], fit: [], extra: [] }) => JSON.stringify({ 결과: '받음', 고른답, 모델: 'gpt-6.2-astra', 추론: 'high', 모델출처: 'solio', 세션ID, 초: 1 });
+const 솔리오답 = (세션ID, 고른답 = { hot: [], fit: [], extra: [] }) => JSON.stringify({ 결과: '받음', 고른답, 모델: 'gpt-6.3-astra', 추론: 'high', 모델출처: 'solio', 세션ID, 초: 1 });
 /* 파일이 그 꼴이 될 때까지 기다린다(병렬 조사관 차례 맞추기) */
 async function 기다림(f, 맞음) { for (let i = 0; i < 300 && !맞음(읽기안전(f)); i++) await new Promise((r) => setTimeout(r, 10)); }
 
@@ -687,11 +699,11 @@ test('R10 P0-1 오픈소스 보고 단독: A의 솔리오 답이 남은 날 B로
   const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
   fs.writeFileSync(path.join(날폴더, '답_sol.json'), 솔리오답(세션A));
   fs.writeFileSync(path.join(날폴더, '답_carbon.json'), JSON.stringify({ 결과: '받음', 고른답: { hot: [], fit: [], extra: [] }, 모델: 'gemini-4-carbon-high', 추론: null, 모델출처: '기본', 초: 1 }));
-  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
   const 보고 = async () => { await 조용히(() => 조사.main(['보고', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트 })); return fs.readFileSync(path.join(날폴더, '보고.md'), 'utf8'); };
   // 대조: 같은 세션이면 실린다
   assert.match(await 보고(), /GPT\(받음/);
-  for (const 바꿈 of [활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B }), 꺼짐]) {
+  for (const 바꿈 of [활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }), 꺼짐]) {
     서버.바꾸기(바꿈);
     const 글 = await 보고();
     assert.doesNotMatch(글, /GPT\(/, 'A의 답은 싣지 않는다');
@@ -718,9 +730,9 @@ test('R10 P0-1 디자인참고: SYNK_DESIGN_REVIEWERS=none이면 하루줄들 ·
   assert.deepEqual(await 판('올리기', { SYNK_DESIGN_REVIEWERS: 'none' }), []);
   // 솔리오 출처 답: A 세션 답은 B 세션에서 판에 싣지 않는다
   fs.writeFileSync(path.join(보관함, 날짜, '답_sol.json'), 솔리오답(세션A, 고른답));
-  서버.바꾸기(활성({ collectDesign: 'gpt-6.2-astra' }));
+  서버.바꾸기(활성({ collectDesign: 'gpt-6.3-astra' }));
   assert.deepEqual(await 판('올리기', {}), ['SOL'], '대조: 같은 세션');
-  서버.바꾸기(활성({ collectDesign: 'gpt-6.2-astra' }, { sessionId: 세션B }));
+  서버.바꾸기(활성({ collectDesign: 'gpt-6.3-astra' }, { sessionId: 세션B }));
   assert.deepEqual(await 판('올리기', {}), []);
   assert.deepEqual(디.하루줄들(보관함, 날짜, {}, { 허용세션ID: 세션B })[0].reviewers, []);
   assert.deepEqual(디.하루줄들(보관함, 날짜, {}, { 허용세션ID: 세션A })[0].reviewers, ['SOL']);
@@ -729,11 +741,11 @@ test('R10 P0-1 디자인참고: SYNK_DESIGN_REVIEWERS=none이면 하루줄들 ·
 test('R10 P0-2 병렬 수집: 첫 조사관이 끝난 뒤 두 번째가 끝나기 전에 B로 바뀌면 첫 조사관의 A 답도 집계 · 반환에서 뺀다', async () => {
   await 바이너리(async () => {
     // 오픈소스조사 전부: SOL(솔리오 Astra)이 먼저 끝나 답을 쓰고, 카본(기본)이 끝나기 전에 B로 바뀐다
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
     const a = 받아적기(오픈소스답);
     const 실행 = async (파일, 인자들, 옵션) => {
-      if (!인자들.includes('-m')) { await 기다림(path.join(날폴더, '답_sol.json'), (j) => j?.결과 === '받음'); 서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B })); }
+      if (!인자들.includes('-m')) { await 기다림(path.join(날폴더, '답_sol.json'), (j) => j?.결과 === '받음'); 서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B })); }
       return a.실행(파일, 인자들, 옵션);
     };
     const 줄들 = await 받아찍기(() => 조사.main(['전부', '--보관함', 보관함, '--날짜', 날짜], { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행 }), 엔드포인트: 서버.엔드포인트 }));
@@ -745,7 +757,7 @@ test('R10 P0-2 병렬 수집: 첫 조사관이 끝난 뒤 두 번째가 끝나�
     assert.doesNotMatch(보고, /GPT\(/, '최종 집계에서 A 답을 뺀다');
     assert.match(보고, /카본\(받음/);
     // 디자인참고 읽기단계: 같은 차례
-    const 디서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+    const 디서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
     const { 보관함: 디보관함, 날짜: 디날짜 } = 디자인보관함();
     const d = 받아적기(디자인답);
     const 디실행 = async (파일, 인자들, 옵션) => {
@@ -761,20 +773,20 @@ test('R10 P0-2 병렬 수집: 첫 조사관이 끝난 뒤 두 번째가 끝나�
 test('R10 P1-1 건너뜀: B가 저장한 오늘 답을 늦게 끝난 A 회차가 덮어쓰지 않는다', async () => {
   await 바이너리(async () => {
     // 오픈소스조사
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
     const 답파일 = path.join(날폴더, '답_sol.json');
     const B답 = 솔리오답(세션B);
-    const a = 도중바꿈(오픈소스답, async () => { fs.writeFileSync(답파일, B답); 서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B })); });
+    const a = 도중바꿈(오픈소스답, async () => { fs.writeFileSync(답파일, B답); 서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B })); });
     const 줄들 = await 받아찍기(() => 조사.main(['조사', 'sol', '--보관함', 보관함, '--날짜', 날짜], { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: 서버.엔드포인트 }));
     assert.ok(줄들.some((l) => l.includes('건너뜀')));
     assert.equal(fs.readFileSync(답파일, 'utf8'), B답, 'B의 답 파일 그대로');
     // 디자인참고
-    const 디서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+    const 디서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
     const { 보관함: 디보관함, 날짜: 디날짜 } = 디자인보관함();
     const 디파일 = path.join(디보관함, 디날짜, '답_sol.json');
     const 디B답 = 솔리오답(세션B, { a1: { when: 'B', take: 'B 답', skip: '' } });
-    const d = 도중바꿈(디자인답, async () => { fs.writeFileSync(디파일, 디B답); 디서버.바꾸기(활성({ collectDesign: 'gpt-6.2-astra' }, { sessionId: 세션B })); });
+    const d = 도중바꿈(디자인답, async () => { fs.writeFileSync(디파일, 디B답); 디서버.바꾸기(활성({ collectDesign: 'gpt-6.3-astra' }, { sessionId: 세션B })); });
     const 답들 = await 조용히(() => 디.읽기단계({ 보관함: 디보관함, 날짜: 디날짜, 시간분: 1 }, { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: d.실행 }), 엔드포인트: 디서버.엔드포인트, 설정env: { SYNK_DESIGN_REVIEWERS: 'sol' } }));
     assert.deepEqual(답들, {});
     assert.equal(fs.readFileSync(디파일, 'utf8'), 디B답, 'B의 답 파일 그대로');
@@ -782,10 +794,10 @@ test('R10 P1-1 건너뜀: B가 저장한 오늘 답을 늦게 끝난 A 회차가
 });
 
 test('R10 P1-5 세션그대로: 같은 세션에서 그 자리를 다른 회사 모델로 바꿔도 끝난 답을 버리지 않고, 세션이 바뀌면 거짓이다', async () => {
-  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
   const a = 도중바꿈(오픈소스답, async () => 서버.바꾸기(활성({ collectOss: 'gemini-4-neon' })));
   const r = await 조사.부르기('sol', '요청', 60_000, { 엔드포인트: 서버.엔드포인트, 실행: a.실행 });
-  assert.deepEqual([r.건너뜀, r.답글, r.사용모델, r.모델출처, r.세션ID], [undefined, 오픈소스답, 'gpt-6.2-astra', 'solio', 세션A]);
+  assert.deepEqual([r.건너뜀, r.답글, r.사용모델, r.모델출처, r.세션ID], [undefined, 오픈소스답, 'gpt-6.3-astra', 'solio', 세션A]);
   assert.equal(await 수집모델.세션그대로(세션A, { 엔드포인트: 서버.엔드포인트 }), true);
   assert.equal(await 수집모델.세션그대로(세션B, { 엔드포인트: 서버.엔드포인트 }), false);
   assert.equal(await 수집모델.세션그대로(null, { 엔드포인트: 서버.엔드포인트 }), false);
@@ -825,7 +837,7 @@ async function 현재세션감싸기(일, { 앞, 뒤 } = {}) {
 test('R11 P0-1 디자인참고: 읽기단계가 A의 답을 돌려준 뒤 판을 짓기 직전 B로 바뀌면 메모리로 넘어온 A의 답도 판.json에 싣지 않는다', async () => {
   await 바이너리(async () => {
     const 돌려 = async (바꿈) => {
-      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
       const { 보관함, 날짜 } = 디자인보관함();
       const a = 받아적기(디자인답);
       // 첫 현재세션 조회는 읽기단계의 마지막 확인(A)이다. 그 뒤 · main이 판을 짓기 직전에 바꾼다
@@ -837,13 +849,13 @@ test('R11 P0-1 디자인참고: 읽기단계가 A의 답을 돌려준 뒤 판을
     // 대조: 그대로면 A의 SOL 답이 판에 실린다
     let r = await 돌려(() => {});
     assert.deepEqual([r.조회, r.부름, r.답.세션ID, r.판], [2, 1, 세션A, ['SOL']]);
-    for (const 바꿈 of [(s) => s.바꾸기(활성({ collectDesign: 'gpt-6.2-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐)]) {
+    for (const 바꿈 of [(s) => s.바꾸기(활성({ collectDesign: 'gpt-6.3-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐)]) {
       r = await 돌려(바꿈);
       assert.deepEqual([r.조회, r.부름, r.답.세션ID], [2, 1, 세션A], '읽기단계는 A일 때 끝났다');
       assert.deepEqual(r.판, [], '판을 짓기 직전 세션으로 메모리 답도 거른다');
     }
     // 함수로: 읽기단계가 돌려준 답들은 예전 꼴 그대로이고, 세션 기록은 열거되지 않는 심볼로 따라간다
-    const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
     const { 보관함, 날짜 } = 디자인보관함();
     const a = 받아적기(디자인답);
     const 답들 = await 조용히(() => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: 서버.엔드포인트, 설정env: { SYNK_DESIGN_REVIEWERS: 'sol' } }));
@@ -861,7 +873,7 @@ test('R11 P0-2 오픈소스 보고: 밖확인을 기다리는 사이 A→B로 �
     const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
     fs.writeFileSync(path.join(날폴더, '답_sol.json'), 솔리오답(세션A));
     fs.writeFileSync(path.join(날폴더, '답_carbon.json'), 기본카본답());
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     let 확인 = 0;
     const 밖확인 = async (extra) => { 확인 += 1; 바꿈(서버); return extra; };
     const 줄들 = await 받아찍기(() => 조사.main(['보고', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트, 밖확인 }));
@@ -872,7 +884,7 @@ test('R11 P0-2 오픈소스 보고: 밖확인을 기다리는 사이 A→B로 �
   assert.equal(r.확인, 1);
   assert.match(r.보고, /GPT\(받음/);
   assert.deepEqual(r.합침.답세션, [{ 누가: 'carbon', 결과: '받음', 모델출처: '기본', 세션ID: null }, { 누가: 'sol', 결과: '받음', 모델출처: 'solio', 세션ID: 세션A }]);
-  for (const 바꿈 of [(s) => s.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐)]) {
+  for (const 바꿈 of [(s) => s.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐)]) {
     r = await 돌려(바꿈);
     assert.equal(r.확인, 2, '만료된 답을 빼고 다시 집계했다');
     assert.doesNotMatch(r.보고, /GPT\(/, 'A의 답은 보고에 없다');
@@ -887,7 +899,7 @@ test('R11 P0-3 오픈소스 올리기 --알림: A가 만든 보고를 B 세션�
     const o = 오픈소스보관함();
     fs.writeFileSync(path.join(o.날폴더, '답_sol.json'), 솔리오답(세션A));
     fs.writeFileSync(path.join(o.날폴더, '답_carbon.json'), 기본카본답());
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     await 조용히(() => 조사.main(['보고', '--보관함', o.보관함, '--날짜', o.날짜], { 엔드포인트: 서버.엔드포인트 }));
     assert.deepEqual(읽기(path.join(o.날폴더, '합침.json')).답세션.map((x) => x.세션ID), [null, 세션A], 'A의 보고');
     return { ...o, 서버 };
@@ -906,7 +918,7 @@ test('R11 P0-3 오픈소스 올리기 --알림: A가 만든 보고를 B 세션�
   assert.equal(r.코드, 0);
   assert.deepEqual(받은사람(r.보냄[0]), ['carbon', 'sol']);
   assert.equal(fs.statSync(path.join(o.날폴더, '보고.md')).mtimeMs, 보고앞, '다시 집계하지 않았다');
-  for (const 바꿈 of [활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B }), 꺼짐]) {
+  for (const 바꿈 of [활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }), 꺼짐]) {
     o = await 준비();
     o.서버.바꾸기(바꿈);
     r = await 올려(o);
@@ -919,20 +931,20 @@ test('R11 P0-3 오픈소스 올리기 --알림: A가 만든 보고를 B 세션�
   }
   // 디스크에 지금 세션의 새 솔리오 답이 생겼으면(B가 다시 조사) 옛 보고 대신 그 답으로 다시 집계한다
   o = await 준비();
-  o.서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B }));
+  o.서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }));
   fs.writeFileSync(path.join(o.날폴더, '답_sol.json'), 솔리오답(세션B));
   r = await 올려(o);
   assert.deepEqual(r.보냄[0].합침.답세션.find((x) => x.누가 === 'sol'), { 누가: 'sol', 결과: '받음', 모델출처: 'solio', 세션ID: 세션B });
   // 전부: 보고를 쓴 뒤 알림 바로 앞에서 B로 바뀌면 이번 회차 A 답을 빼고 다시 집계해 보낸다
   await 바이너리(async () => {
     const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     const a = 받아적기(오픈소스답);
     const 보냄 = [];
     let 바뀜 = false;
     await 현재세션감싸기(() => 조용히(() => 조사.main(['전부', '--알림', '--보관함', 보관함, '--날짜', 날짜], {
       부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: a.실행 }), 엔드포인트: 서버.엔드포인트, 알리기: (o2, r2) => { 보냄.push(r2); return '보냄'; } })),
-    { 앞: () => { if (!바뀜 && fs.existsSync(path.join(날폴더, '보고.md'))) { 바뀜 = true; 서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B })); } } });
+    { 앞: () => { if (!바뀜 && fs.existsSync(path.join(날폴더, '보고.md'))) { 바뀜 = true; 서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B })); } } });
     assert.equal(바뀜, true);
     assert.deepEqual(받은사람(보냄[0]), ['carbon']);
     assert.ok(!보냄[0].합침.답세션.some((x) => x.모델출처 === 'solio'));
@@ -953,7 +965,7 @@ test('R12 P0-1 오픈소스 전부 · 올리기: 워크스페이스 응답을 �
     const o = 오픈소스보관함();
     fs.writeFileSync(path.join(o.날폴더, '답_sol.json'), 솔리오답(세션A));
     fs.writeFileSync(path.join(o.날폴더, '답_carbon.json'), 기본카본답());
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     await 조용히(() => 조사.main(['보고', '--보관함', o.보관함, '--날짜', o.날짜], { 엔드포인트: 서버.엔드포인트 }));
     const 보냄 = [];
     let 올림 = 0, 코드;
@@ -963,7 +975,7 @@ test('R12 P0-1 오픈소스 전부 · 올리기: 워크스페이스 응답을 �
   };
   let r = await 올려(() => {});
   assert.deepEqual([r.코드, r.올림, 받은사람(r.보냄[0])], [0, 1, ['carbon', 'sol']], '대조: 그대로면 저장한 보고를 보낸다');
-  for (const 바꿈 of [(s) => s.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐)]) {
+  for (const 바꿈 of [(s) => s.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐)]) {
     r = await 올려(바꿈);
     assert.deepEqual([r.코드, r.올림, r.보냄.length], [0, 1, 1]);
     assert.deepEqual(받은사람(r.보냄[0]), ['carbon'], 'A의 답 없이 보낸다');
@@ -972,9 +984,9 @@ test('R12 P0-1 오픈소스 전부 · 올리기: 워크스페이스 응답을 �
   }
   // 전부 --워크스페이스 --알림
   await 바이너리(async () => {
-    for (const [대조, 바꿈] of [[true, () => {}], [false, (s) => s.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B }))]]) {
+    for (const [대조, 바꿈] of [[true, () => {}], [false, (s) => s.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }))]]) {
       const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
-      const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+      const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
       const a = 받아적기(오픈소스답);
       const 보냄 = [];
       let 올림 = 0;
@@ -999,7 +1011,7 @@ test('R12 P0-2 디자인참고: 디자인판을 지은 뒤 판.json 쓰기 · �
     const 돌려 = async (바꿈) => {
       const { 보관함, 날짜 } = 디자인보관함();
       fs.writeFileSync(path.join(보관함, 날짜, '답_sol.json'), 솔리오답(세션A, { a1: { when: 'A', take: 'A 답', skip: '' } }));
-      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
       올린.length = 0;
       // 첫 현재세션 조회(A)로 판을 지은 직후 · 판.json을 쓰기 전에 바꾼다
       await 현재세션감싸기(() => 조용히(() => 디.main(['올리기', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트, 설정env: {} })),
@@ -1007,7 +1019,7 @@ test('R12 P0-2 디자인참고: 디자인판을 지은 뒤 판.json 쓰기 · �
       return { 판: 읽기(path.join(보관함, 날짜, '판.json'))[0].reviewers, 올린: 올린.map((x) => x.rows[0].reviewers) };
     };
     assert.deepEqual(await 돌려(() => {}), { 판: ['SOL'], 올린: [['SOL']] }, '대조: 그대로면 A의 답이 실린다');
-    for (const 바꿈 of [(s) => s.바꾸기(꺼짐), (s) => s.바꾸기(활성({ collectDesign: 'gpt-6.2-astra' }, { sessionId: 세션B }))]) {
+    for (const 바꿈 of [(s) => s.바꾸기(꺼짐), (s) => s.바꾸기(활성({ collectDesign: 'gpt-6.3-astra' }, { sessionId: 세션B }))]) {
       assert.deepEqual(await 돌려(바꿈), { 판: [], 올린: [[]] }, '다시 지은 판을 저장하고 올린다');
     }
     // 계속 바뀌면 두 번 다시 지은 뒤 솔리오 답을 모두 뺀다
@@ -1017,7 +1029,7 @@ test('R12 P0-2 디자인참고: 디자인판을 지은 뒤 판.json 쓰기 · �
     try {
       const { 보관함, 날짜 } = 디자인보관함();
       fs.writeFileSync(path.join(보관함, 날짜, '답_sol.json'), 솔리오답(세션A, { a1: { when: 'A', take: 'A 답', skip: '' } }));
-      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
       await 조용히(() => 디.main(['올리기', '--보관함', 보관함, '--날짜', 날짜, '--올리지않음'], { 엔드포인트: 서버.엔드포인트, 설정env: {} }));
       assert.equal(읽음, 3, '처음 확인과 두 번의 다시 확인');
       assert.deepEqual(읽기(path.join(보관함, 날짜, '판.json'))[0].reviewers, []);
@@ -1028,7 +1040,7 @@ test('R12 P0-2 디자인참고: 디자인판을 지은 뒤 판.json 쓰기 · �
 test('R12 P0-3 오픈소스: A의 솔리오 호출이 못 부름으로 끝난 날 B로 바꿔 올리기를 돌리면 A의 실패 사유가 담긴 보고를 다시 쓰지 않고 다시 집계한다', async () => {
   await 바이너리(async () => {
     const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     const 실패실행 = async () => ({ code: 1, out: '', err: 'A 회원 SOL 실패 까닭', 초: 1 });
     await 조용히(() => 조사.main(['조사', 'sol', '--보관함', 보관함, '--날짜', 날짜], { 부르기: (누가, 글, ms, 옵션) => 조사.부르기(누가, 글, ms, { ...옵션, 실행: 실패실행 }), 엔드포인트: 서버.엔드포인트 }));
     const 기록 = 읽기(path.join(날폴더, '답_sol.json'));
@@ -1037,7 +1049,7 @@ test('R12 P0-3 오픈소스: A의 솔리오 호출이 못 부름으로 끝난 �
     await 조용히(() => 조사.main(['보고', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트 }));
     assert.match(fs.readFileSync(path.join(날폴더, '보고.md'), 'utf8'), /A 회원 SOL 실패 까닭/, '대조: A 세션의 보고에는 실린다');
     assert.deepEqual(읽기(path.join(날폴더, '합침.json')).답세션.find((x) => x.누가 === 'sol'), { 누가: 'sol', 결과: '못 부름', 모델출처: 'solio', 세션ID: 세션A });
-    서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B }));
+    서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }));
     const 보냄 = [];
     await 조용히(() => 조사.main(['올리기', '--알림', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트, 알리기: (o, r) => { 보냄.push(r); return '보냄'; } }));
     assert.equal(보냄.length, 1);
@@ -1058,25 +1070,25 @@ test('R12 P1-4 겹친 회차: 같은 로그인에서 먼저 시작한 회차가 
   const 솔리오결과 = (모델, 답글) => ({ 답글, 초: 1, 사용모델: 모델, 사용추론: 'high', 모델출처: 'solio', 세션ID: 세션A });
   // 오픈소스조사
   {
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
     const o = { 보관함, 날짜, 시간분: 1 };
     const 문 = (() => { let 열기; const p = new Promise((r) => { 열기 = r; }); return { p, 열기 }; })();
     const 첫 = 조용히(() => 조사.명령_조사(o, 'sol', { 엔드포인트: 서버.엔드포인트, 선택모델: { 모델: 'gpt-6-luna' }, 부르기: async () => { await 문.p; return 솔리오결과('gpt-6-luna', 오픈소스답); } }));
     await 쉼(5);
-    const 둘 = await 조용히(() => 조사.명령_조사(o, 'sol', { 엔드포인트: 서버.엔드포인트, 선택모델: { 모델: 'gpt-6.2-astra' }, 부르기: async () => 솔리오결과('gpt-6.2-astra', 오픈소스답) }));
-    assert.equal(읽기(path.join(날폴더, '답_sol.json')).모델, 'gpt-6.2-astra');
+    const 둘 = await 조용히(() => 조사.명령_조사(o, 'sol', { 엔드포인트: 서버.엔드포인트, 선택모델: { 모델: 'gpt-6.3-astra' }, 부르기: async () => 솔리오결과('gpt-6.3-astra', 오픈소스답) }));
+    assert.equal(읽기(path.join(날폴더, '답_sol.json')).모델, 'gpt-6.3-astra');
     문.열기();
     const 첫결과 = await 첫;
     assert.equal(첫결과.모델, 'gpt-6-luna', '옛 회차의 결과는 메모리로만 돌려준다');
     const 파일 = 읽기(path.join(날폴더, '답_sol.json'));
-    assert.equal(파일.모델, 'gpt-6.2-astra', '새 모델 답 파일 그대로');
+    assert.equal(파일.모델, 'gpt-6.3-astra', '새 모델 답 파일 그대로');
     assert.equal(파일.시작시각, 둘.시작시각);
     assert.ok(Number.isFinite(파일.시작시각) && 파일.시작시각 > 첫결과.시작시각);
   }
   // 디자인참고
   {
-    const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
     const { 보관함, 날짜 } = 디자인보관함();
     const 파일 = path.join(보관함, 날짜, '답_sol.json');
     const 문 = (() => { let 열기; const p = new Promise((r) => { 열기 = r; }); return { p, 열기 }; })();
@@ -1084,12 +1096,12 @@ test('R12 P1-4 겹친 회차: 같은 로그인에서 먼저 시작한 회차가 
     const 찾기 = { 엔드포인트: 서버.엔드포인트, 설정env: { SYNK_DESIGN_REVIEWERS: 'sol' } };
     const 첫 = 조용히(() => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, { ...찾기, 부르기: async () => { await 문.p; return 솔리오결과('gpt-6-luna', 옛답); } }));
     await 쉼(5);
-    await 조용히(() => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, { ...찾기, 부르기: async () => 솔리오결과('gpt-6.2-astra', 디자인답) }));
-    assert.equal(읽기(파일).모델, 'gpt-6.2-astra');
+    await 조용히(() => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, { ...찾기, 부르기: async () => 솔리오결과('gpt-6.3-astra', 디자인답) }));
+    assert.equal(읽기(파일).모델, 'gpt-6.3-astra');
     문.열기();
     const 첫답들 = await 첫;
     assert.equal(첫답들.sol.a1.take, '옛 모델 답', '옛 회차의 답은 그 회차 메모리로만 남는다');
-    assert.equal(읽기(파일).모델, 'gpt-6.2-astra', '새 모델 답 파일 그대로');
+    assert.equal(읽기(파일).모델, 'gpt-6.3-astra', '새 모델 답 파일 그대로');
     assert.equal(읽기(파일).고른답.a1.take, '큰 글씨 머리');
   }
 });
@@ -1122,7 +1134,7 @@ test('R12 P0-4 CLI 실물: 그룹 · 기타 쓰기가 열린 non-sticky 조상 �
   const 아래 = path.join(열린, 's');
   fs.mkdirSync(아래, { mode: 0o700 });
   const 끝점 = path.join(아래, 'w.sock');
-  const 서버 = net.createServer((s) => s.end(활성({ collectOss: 'gpt-6.2-astra' })));
+  const 서버 = net.createServer((s) => s.end(활성({ collectOss: 'gpt-6.3-astra' })));
   await new Promise((res, rej) => { 서버.once('error', rej); 서버.listen(끝점, res); });
   서버.unref(); 서버들.push(서버);
   fs.chmodSync(끝점, 0o600);
@@ -1150,7 +1162,7 @@ test('R13 P1-5 오픈소스 보고 --알림(워크스페이스 없음): 보고�
   for (const 명령 of ['보고', '올리기']) {
     const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
     fs.writeFileSync(path.join(날폴더, '답_carbon.json'), 기본카본답());
-    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+    const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
     if (명령 === '올리기') await 조용히(() => 조사.main(['보고', '--보관함', 보관함, '--날짜', 날짜], { 엔드포인트: 서버.엔드포인트 }));
     const 보냄 = [];
     let 넣음 = false;
@@ -1166,11 +1178,11 @@ test('R13 P1-5 오픈소스 보고 --알림(워크스페이스 없음): 보고�
 test('R13 P1-6 오픈소스: 합침.json에 지정조사관을 남기고, 올리기의 다시 집계가 그 목록을 지켜 다른 조사관을 더하지 않는다', async () => {
   const { 보관함, 날짜, 날폴더 } = 오픈소스보관함();
   fs.writeFileSync(path.join(날폴더, '답_sol.json'), 솔리오답(세션A));
-  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.2-astra' }));
+  const 서버 = await 시험서버(활성({ collectOss: 'gpt-6.3-astra' }));
   await 조용히(() => 조사.명령_보고({ 보관함, 날짜 }, { 조사관목록: ['sol'], 엔드포인트: 서버.엔드포인트, 밖확인: async (x) => x }));
   assert.deepEqual(읽기(path.join(날폴더, '합침.json')).지정조사관, ['sol']);
   // B로 바뀐 뒤 sol과 claude의 B 세션 답이 디스크에 생겼다
-  서버.바꾸기(활성({ collectOss: 'gpt-6.2-astra' }, { sessionId: 세션B }));
+  서버.바꾸기(활성({ collectOss: 'gpt-6.3-astra' }, { sessionId: 세션B }));
   fs.writeFileSync(path.join(날폴더, '답_sol.json'), 솔리오답(세션B));
   fs.writeFileSync(path.join(날폴더, '답_claude.json'), 솔리오답(세션B));
   const 보냄 = [];
@@ -1186,10 +1198,10 @@ test('GPT 6.2 SOL MAX GI1 · GI2 · GI3 디자인참고: 409 재시도로 판을
   올모듈.판단쓰기 = () => {};
   try {
     // GI1: 선조회 뒤 첫 판은 A, 409를 받고 다시 짓기 직전 B(또는 로그아웃)로 바뀌면 두 번째 판에서 A의 답이 빠진다
-    for (const 바꿈 of [null, (s) => s.바꾸기(꺼짐), (s) => s.바꾸기(활성({ collectDesign: 'gpt-6.2-astra' }, { sessionId: 세션B }))]) {
+    for (const 바꿈 of [null, (s) => s.바꾸기(꺼짐), (s) => s.바꾸기(활성({ collectDesign: 'gpt-6.3-astra' }, { sessionId: 세션B }))]) {
       const { 보관함, 날짜 } = 디자인보관함();
       fs.writeFileSync(path.join(보관함, 날짜, '답_sol.json'), 솔리오답(세션A, { a1: { when: 'A', take: 'A 답', skip: '' } }));
-      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.2-astra' }));
+      const 서버 = await 시험서버(활성({ collectDesign: 'gpt-6.3-astra' }));
       const 지은 = [];
       올모듈.디자인올리기 = async (짓기) => {
         지은.push((await 짓기(new Set()))[0].reviewers);

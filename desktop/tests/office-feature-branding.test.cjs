@@ -621,7 +621,9 @@ test('워크플로우 지도: 작성과 구현(writer)에 고른 같은 회사 �
   for (const [chosen, tool, want] of [
     ['claude-opus-5-5', 'claude', {model: 'claude-opus-5-5'}],
     ['claude-haiku-5-5', 'claude', {model: 'haiku'}],
-    ['gpt-6.2-astra', 'codex', {model: 'gpt-6.2-astra', effort: 'high'}],
+    ['gpt-6.3-astra', 'codex', {model: 'gpt-6.3-astra', effort: 'high'}],
+    ['gpt-6.3-astra', 'claude', {}],
+    ['gpt-6.2-astra', 'codex', {model: 'gpt-6.3-astra', effort: 'high'}],
     ['gpt-6.2-astra', 'claude', {}],
     ['gemini-4-neon', 'codex', {effort: 'medium'}],
     [null, 'claude', {}],

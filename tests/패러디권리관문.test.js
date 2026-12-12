@@ -852,13 +852,13 @@ test('r2 GB9: 「로제/와인」은 안전 합성어로 걷지 않고 로제로
 });
 
 test('r2 GB10: 3층은 현재 SYNK 내부 모델 · 도구 이름을 빈 거둔말 목록에서도 막고 일상 영단어는 두지 않는다', () => {
-  for (const t of ['gpt-6.2-astra로 만든 대본', 'gpt-6.2-sol 요약', 'GPT-6 대본', 'GPT-6.2 번역', 'Claude Fable이 쓴 글', 'Claude Opus 초안', 'Claude Sonnet 검수',
+  for (const t of ['gpt-6.2-astra로 만든 대본', 'gpt-6.2-sol 요약', 'GPT-6 대본', 'GPT-6.2 번역', 'gpt-6.3-astra로 만든 대본', 'GPT-6.3 번역', 'Claude Fable이 쓴 글', 'Claude Opus 초안', 'Claude Sonnet 검수',
     'Fable 5.2 결과', 'Opus 5.5 결과', 'Gemini Carbon 카피', 'Gemini Neon 카피', 'HappyWan 영상', '해피완으로 만든 영상', '#happywan']) {
     assert.ok(hitTools(t).length > 0, t);
     const r = R.evaluateRights(goodMeta({ title: t }), { banned: { 말: [] }, now: NOW });
     assert.ok(r.violations.some((x) => x.layer === '금칙어및도구명'), t);
   }
-  for (const t of ['이솝 우화(fable) 같은 이야기', 'magnum opus를 꿈꾸다', '셰익스피어 sonnet 낭독', 'carbon neutral 매장', 'neon sign 간판', 'Fable 동화책', 'GPT-60 아님', 'GPT-620 아님']) {
+  for (const t of ['이솝 우화(fable) 같은 이야기', 'magnum opus를 꿈꾸다', '셰익스피어 sonnet 낭독', 'carbon neutral 매장', 'neon sign 간판', 'Fable 동화책', 'GPT-60 아님', 'GPT-620 아님', 'GPT-630 아님']) {
     assert.deepEqual(hitTools(t), [], t);
   }
 });
