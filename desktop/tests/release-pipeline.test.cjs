@@ -4,7 +4,14 @@ const {freeze,inventory}=require('../tools/freeze-platform-release.cjs');
 const {validateSnapshot,verifySignalPackage,sha,command}=require('../tools/build-platform-release.cjs');
 // 숏폼 준비는 조상 링크를 거절한다(GA7). macOS /var → /private/var 같은 시스템 링크를 피하려고 실제 경로의 임시 폴더를 쓴다
 const realTmp=()=>fs.realpathSync(os.tmpdir());
-function fixture(t){const root=fs.mkdtempSync(path.join(realTmp(),'synk-release-contract-')),source=path.join(root,'desktop'),output=path.join(root,'frozen');for(const dir of ['src','renderer','assets']){fs.mkdirSync(path.join(source,dir),{recursive:true});fs.writeFileSync(path.join(source,dir,'synthetic.txt'),dir+' source');}t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return {source,output,definition:{schemaVersion:1,product:'platform',channel:'preview',version:'0.4.4',releaseId:'platform-preview-0.4.4',buildId:'20261014.1',manifestUrl:'https://synk.im/desktop/releases/preview.json'}};}
+// 맥 흉내(asDarwin) 빌드의 경로 검사(normalizeOsRootSymlink)는 /tmp · /var · /etc 아래를 맥처럼 /private/...로 읽는다.
+// 진짜 맥의 임시 폴더 실경로는 이미 /private/var/...라 그대로이고 Windows는 해당이 없지만, 리눅스 CI의 임시 폴더는 /tmp라
+// 흉내 빌드가 없는 /private/tmp를 찾다 멈춘다(12-12 GG2 · GG3). 맥이 아닌 POSIX에서만 그 밖의 자리(러너 임시 폴더나 홈)에 만든다.
+const macRootLinked=p=>/^\/(?:tmp|var|etc)(?:\/|$)/.test(p);
+const darwinBuildTmp=()=>{const tmp=realTmp();if(process.platform==='win32'||process.platform==='darwin'||!macRootLinked(tmp))return tmp;
+  const runner=process.env.RUNNER_TEMP,dir=path.join(runner&&path.isAbsolute(runner)&&!macRootLinked(runner)?runner:os.homedir(),'.synk-release-darwin-tmp');
+  fs.mkdirSync(dir,{recursive:true});const real=fs.realpathSync(dir);assert(!macRootLinked(real),'맥 흉내 빌드 준비물 자리가 /tmp · /var · /etc 아래다: '+real);return real;};
+function fixture(t,base=realTmp()){const root=fs.mkdtempSync(path.join(base,'synk-release-contract-')),source=path.join(root,'desktop'),output=path.join(root,'frozen');for(const dir of ['src','renderer','assets']){fs.mkdirSync(path.join(source,dir),{recursive:true});fs.writeFileSync(path.join(source,dir,'synthetic.txt'),dir+' source');}t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return {source,output,definition:{schemaVersion:1,product:'platform',channel:'preview',version:'0.4.4',releaseId:'platform-preview-0.4.4',buildId:'20261014.1',manifestUrl:'https://synk.im/desktop/releases/preview.json'}};}
 test('freeze is immutable and validates actual source bytes',t=>{const f=fixture(t),report=freeze(f);assert.equal(report.sourceFiles,3);assert.equal(validateSnapshot(f.output).sourceHash,report.sourceHash);assert.throws(()=>freeze(f),/Preserve/);fs.appendFileSync(path.join(f.output,'source/renderer/synthetic.txt'),'changed');assert.throws(()=>validateSnapshot(f.output),/Frozen source changed/);});
 test('freeze does not include unrelated files and rejects credential content',t=>{const f=fixture(t);fs.writeFileSync(path.join(f.source,'private.txt'),'outside product roots');freeze(f);assert.equal(fs.existsSync(path.join(f.output,'source/private.txt')),false);const next={...f,output:f.output+'-bad'};fs.writeFileSync(path.join(f.source,'src/token.js'),'const key="sb_secret_syntheticOnly";');assert.throws(()=>freeze(next),/Private source content/);});
 test('release identity cannot reuse a version with a mismatched release id',t=>{const f=fixture(t);f.definition.releaseId='platform-preview-0.4.3';assert.throws(()=>freeze(f),/identity mismatch/);});
@@ -132,7 +139,7 @@ function syntheticNodeArchive(version,platform,arch){
 // buildTarget은 원래 macOS · Windows 호스트에서만 돈다. 시험 동안만 process.platform을 darwin으로 보이게 한다
 async function asDarwin(fn){const original=Object.getOwnPropertyDescriptor(process,'platform');Object.defineProperty(process,'platform',{...original,value:'darwin'});try{return await fn();}finally{Object.defineProperty(process,'platform',original);}}
 function frozenBuildFixture(t){
-  const f=fixture(t),version='v24.99.0',node=syntheticNodeArchive(version,'darwin',process.arch);
+  const f=fixture(t,darwinBuildTmp()),version='v24.99.0',node=syntheticNodeArchive(version,'darwin',process.arch);
   fs.writeFileSync(path.join(f.source,'src','motif-node-pins.cjs'),"'use strict';\nmodule.exports={MOTIF_NODE_VERSION:"+JSON.stringify(version)+",MOTIF_NODE_ARCHIVE_PINS:"+JSON.stringify(node.pins)+"};\n");
   // macOS 2단계: darwin 빌드도 동결본 숏폼 FFmpeg 핀을 읽는다(합성 darwin 아카이브 · 핀)
   const ff=sfMacArchive(t,process.arch==='arm64'?'arm64':'x64');

@@ -362,10 +362,20 @@ test('timeout also terminates a long-running child launched by the check', async
       throw error;
     }
   };
+  // On Unix the check sends SIGKILL to the whole process group and returns at once; on a busy CI runner the kernel
+  // can take a few milliseconds to tear the grandchild down after run() resolves (12-12 wide desktop flake), so poll briefly.
+  const goneWithin = async ms => {
+    const end = Date.now() + ms;
+    while (alive()) {
+      if (Date.now() > end) return false;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return true;
+  };
   try {
     assert.equal(check.timedOut, true);
     assert.equal(check.stoppedTree, true);
-    assert.equal(alive(), false, 'the timed-out descendant should have stopped');
+    assert.equal(await goneWithin(3000), true, 'the timed-out descendant should have stopped');
   } finally {
     if (alive()) process.kill(pid, 'SIGKILL');
   }
