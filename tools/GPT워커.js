@@ -30,7 +30,9 @@
  *
  * 사용법:
  *   node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 astra|sol] [--수준 <low|medium|high|xhigh|max|ultra>]
- *                         [--허용경로 <접두어1,접두어2>] [--사유 "<선택 기록 사유>"] [--기억안함] [--점검]
+ *                         [--허용경로 <접두어1,접두어2>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--점검]
+ *   --제한분: 전체 벽시계 제한(0이면 무제한). 기본은 수준별(high 이하 모델 기본 · xhigh 90 · max/ultra 0).
+ *   --무응답분: 출력이 이 시간 동안 없으면 끊는 무응답 감시(1~120, 끌 수 없음). 기본 high 이하 15 · xhigh 20 · max/ultra 30.
  *   --기억안함: 지시문 앞에 현장 기억 카드(tools/lib/워커기억주입.js · 180ms 상한 · 실패 시 원본)를 붙이지 않는다.
  *
  * 종료 코드:
@@ -47,9 +49,20 @@ const codex계정 = require('./codex계정.js');
 const 워커기억주입 = require('./lib/워커기억주입.js');
 
 const 모델표 = Object.freeze({
-  astra: { 모델: 'gpt-6.3-astra', 기본수준: 'high', 기본제한분: 40 },
+  astra: { 모델: 'gpt-6.3-astra', 기본수준: 'high', 기본제한분: 60 },
   sol: { 모델: 'gpt-6.2-sol', 기본수준: 'high', 기본제한분: 25 },
 });
+
+/**
+ * 추론 수준별 기본 시간(2026-12-12 유호님 확정 3단 추론). 명시한 --제한분 · --무응답분이 없을 때만 쓴다.
+ * low · medium · high는 모델 기본 제한분(astra 60 · sol 25)과 무응답 15분, xhigh는 90분 · 20분,
+ * max · ultra는 대규모 리팩터링이 도중에 끊기지 않게 벽시계 제한을 풀고(0) 무응답 30분 감시만 건다.
+ */
+function 수준별기본시간(수준, 스펙) {
+  if (수준 === 'max' || 수준 === 'ultra') return { 제한분: 0, 무응답분: 30 };
+  if (수준 === 'xhigh') return { 제한분: 90, 무응답분: 20 };
+  return { 제한분: 스펙.기본제한분, 무응답분: 15 };
+}
 const 허용수준들 = new Set(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 const 이름꼴 = /^[a-z0-9-]{1,24}$/;
 
@@ -197,6 +210,7 @@ function 인자읽기(argv) {
     허용경로: null,
     사유: '',
     제한분: null,
+    무응답분: null,
     점검: false,
     도움: false,
     기억안함: false,
@@ -207,8 +221,15 @@ function 인자읽기(argv) {
     if (a === '--도움' || a === '-h' || a === '--help') o.도움 = true;
     else if (a === '--점검') o.점검 = true;
     else if (a === '--기억안함') o.기억안함 = true;
-    else if (a === '--모델') o.모델키 = 값().trim().toLowerCase();
-    else if (a === '--수준') o.수준 = 값().trim().toLowerCase();
+    else if (a === '--모델') {
+      const v = 값().trim().toLowerCase();
+      if (!v) throw new 인자오류('--모델에 빈 값을 줄 수 없다(astra|sol)');
+      o.모델키 = v;
+    } else if (a === '--수준') {
+      const v = 값().trim().toLowerCase();
+      if (!v) throw new 인자오류(`--수준에 빈 값을 줄 수 없다(${[...허용수준들].join('|')})`);
+      o.수준 = v;
+    }
     else if (a === '--지시문') o.지시문 = 값();
     else if (a === '--작업폴더') o.작업폴더 = path.resolve(값());
     else if (a === '--허용경로') {
@@ -220,17 +241,26 @@ function 인자읽기(argv) {
       o.허용경로 = 목록;
     } else if (a === '--사유') o.사유 = 값().trim();
     else if (a === '--제한분') {
-      const n = Number(값());
-      if (!Number.isFinite(n) || n < 1 || n > 180) throw new 인자오류('--제한분은 1~180 숫자다');
+      const 원문 = 값().trim();
+      const n = Number(원문);
+      if (!원문 || !Number.isFinite(n) || (n !== 0 && (n < 1 || n > 360))) throw new 인자오류('--제한분은 0(무제한) 또는 1~360 숫자다');
       o.제한분 = n;
+    } else if (a === '--무응답분') {
+      // 무응답 감시는 끌 수 없다(0 금지) — 전체 무제한과 겹쳐도 멈춘 codex가 영구 좀비로 남지 않게 하는 불변식.
+      const 원문 = 값().trim();
+      const n = Number(원문);
+      if (!원문 || !Number.isFinite(n) || n < 1 || n > 120) throw new 인자오류('--무응답분은 1~120 숫자다');
+      o.무응답분 = n;
     } else throw new 인자오류(`모르는 인자: ${a}`);
   }
   if (!Object.hasOwn(모델표, o.모델키)) throw new 인자오류(`--모델은 astra|sol 가운데 하나다(받음: ${o.모델키})`);
   const 스펙 = 모델표[o.모델키];
   o.모델 = 스펙.모델;
   o.수준 = o.수준 || 스펙.기본수준;
-  o.제한분 = o.제한분 ?? 스펙.기본제한분;
   if (!허용수준들.has(o.수준)) throw new 인자오류(`--수준은 ${[...허용수준들].join('|')} 가운데 하나다(받음: ${o.수준})`);
+  const 기본시간 = 수준별기본시간(o.수준, 스펙);
+  o.제한분 = o.제한분 ?? 기본시간.제한분;
+  o.무응답분 = o.무응답분 ?? 기본시간.무응답분;
   return o;
 }
 
@@ -1355,7 +1385,7 @@ function 윈도우샌드박스준비(home, { 본자리 = undefined, 플랫폼 = 
   }
 }
 
-function codexExec호출({ 작업폴더, 모델, 수준, home, 프롬프트, 제한ms }) {
+function codexExec호출({ 작업폴더, 모델, 수준, home, 프롬프트, 제한ms, 무응답ms }) {
   return new Promise((resolve) => {
     const args = codexExec인자({ 작업폴더, 모델, 수준, 플랫폼: process.platform });
     const { command, argv, verbatim } = codex명령(args);
@@ -1364,21 +1394,57 @@ function codexExec호출({ 작업폴더, 모델, 수준, home, 프롬프트, 제
     if (home) env.CODEX_HOME = home;
     else delete env.CODEX_HOME;
 
-    let 출력 = '', 오류 = '', 시간초과 = false;
+    let 출력 = '', 오류 = '';
+    let 종료됨 = false, 결정됨 = false, 시간초과 = false, 초과종류 = null;
+    let 전체시계 = null, 무응답시계 = null;
+    const 무응답켬 = Number.isFinite(무응답ms) && 무응답ms > 0;
     const child = spawn(command, argv, {
       cwd: 작업폴더, env, windowsVerbatimArguments: verbatim, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    const 시계 = setTimeout(() => {
+
+    const 시계정리 = () => {
+      if (전체시계) clearTimeout(전체시계);
+      if (무응답시계) clearTimeout(무응답시계);
+      전체시계 = null;
+      무응답시계 = null;
+    };
+    const 강제종료 = (종류) => {
+      if (종료됨 || 시간초과) return;
       시간초과 = true;
-      if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-      else child.kill('SIGTERM');
-    }, 제한ms);
-    child.stdout.on('data', (d) => { 출력 += d; process.stdout.write(d); });
-    child.stderr.on('data', (d) => { 오류 += d; process.stderr.write(d); });
-    child.on('error', (e) => { clearTimeout(시계); resolve({ code: -1, 출력, 오류: `${오류}\n${e.message}`, 시간초과 }); });
-    child.on('close', (code) => { clearTimeout(시계); resolve({ code: code ?? 1, 출력, 오류, 시간초과 }); });
+      초과종류 = 종류;
+      시계정리();
+      if (!child.pid) return;
+      if (process.platform === 'win32') {
+        try {
+          const 킬 = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          킬.on('error', () => {});
+        } catch {}
+      } else {
+        try { child.kill('SIGTERM'); } catch {}
+      }
+    };
+    // 출력이 올 때마다 무응답 시계를 다시 잰다. 이미 끝났거나 끊긴 뒤에는 절대 다시 걸지 않는다.
+    const 무응답다시재기 = () => {
+      if (종료됨 || 시간초과 || !무응답켬) return;
+      if (무응답시계) clearTimeout(무응답시계);
+      무응답시계 = setTimeout(() => 강제종료('무응답'), 무응답ms);
+    };
+    const 끝내기 = (결과) => {
+      if (결정됨) return;
+      결정됨 = true;
+      종료됨 = true;
+      시계정리();
+      resolve(결과);
+    };
+
+    if (Number.isFinite(제한ms) && 제한ms > 0) 전체시계 = setTimeout(() => 강제종료('전체'), 제한ms);
+    무응답다시재기();
+    child.stdout.on('data', (d) => { 출력 += d; process.stdout.write(d); if (d && d.length > 0) 무응답다시재기(); });
+    child.stderr.on('data', (d) => { 오류 += d; process.stderr.write(d); if (d && d.length > 0) 무응답다시재기(); });
+    child.on('error', (e) => 끝내기({ code: -1, 출력, 오류: `${오류}\n${e.message}`, 시간초과, 초과종류 }));
+    child.on('close', (code) => 끝내기({ code: code ?? 1, 출력, 오류, 시간초과, 초과종류 }));
     child.stdin.on('error', () => {});
     child.stdin.end(프롬프트);
   });
@@ -1451,7 +1517,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     return e.종료 || 2;
   }
   if (옵션.도움) {
-    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 astra|sol] [--수준 <low|medium|high|xhigh|max|ultra>] [--허용경로 <접두어,…>] [--사유 "<선택 기록 사유>"] [--기억안함] [--점검]');
+    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 astra|sol] [--수준 <low|medium|high|xhigh|max|ultra>] [--허용경로 <접두어,…>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--점검]');
     return 0;
   }
 
@@ -1548,7 +1614,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     const 주입된지시문 = 기억.injected ? 기억.prompt : 원지시문;
     if (기억.injected) console.error(`[GPT워커] 현장 기억 카드 ${기억.cardIds.length}장 주입 (${기억.elapsedMs}ms · ${기억.cardIds.join(', ')})`);
     const 전체프롬프트 = `${기본금지안내(옵션.허용경로)}\n\n${주입된지시문}`;
-    console.error(`[GPT워커] 시작(격리 사본) · 모델 ${옵션.모델}-${옵션.수준} · 계정 ${선택.이름}(주간 ${선택.주간사용 ?? '?'}%)${옵션.허용경로 ? ` · 병렬 허용 ${옵션.허용경로.join(',')}` : ' · 단독 백엔드 스마트 가드'}${옵션.사유 ? ` · 사유: ${옵션.사유}` : ''}`);
+    console.error(`[GPT워커] 시작(격리 사본) · 모델 ${옵션.모델}-${옵션.수준} · 계정 ${선택.이름}(주간 ${선택.주간사용 ?? '?'}%)${옵션.허용경로 ? ` · 병렬 허용 ${옵션.허용경로.join(',')}` : ' · 단독 백엔드 스마트 가드'}${옵션.사유 ? ` · 사유: ${옵션.사유}` : ''} · 제한 ${옵션.제한분 === 0 ? '무제한' : `${옵션.제한분}분`} · 무응답 ${옵션.무응답분}분`);
 
     const r = await codexExec호출({
       작업폴더: 사본작업폴더,
@@ -1556,7 +1622,8 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       수준: 옵션.수준,
       home: 선택.home,
       프롬프트: 전체프롬프트,
-      제한ms: 옵션.제한분 * 60_000,
+      제한ms: 옵션.제한분 > 0 ? 옵션.제한분 * 60_000 : 0,
+      무응답ms: 옵션.무응답분 * 60_000,
     });
 
     const 본git그대로 = () => 본git지문같음(전git지문, 본git지문(본뿌리));
@@ -1579,7 +1646,8 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       return 4;
     }
     if (r.시간초과) {
-      console.error(`[GPT워커] 시간 초과(${옵션.제한분}분) — 반쪽 변경 반입을 막기 위해 격리 사본을 폐기했다`);
+      if (r.초과종류 === '무응답') console.error(`[GPT워커] 무응답 시간 초과(${옵션.무응답분}분 동안 출력 없음) — 반쪽 변경 반입을 막기 위해 격리 사본을 폐기했다`);
+      else console.error(`[GPT워커] 전체 시간 초과(${옵션.제한분}분) — 반쪽 변경 반입을 막기 위해 격리 사본을 폐기했다`);
       return 1;
     }
     const 끝오류 = r.code !== 0 ? codex계정.코덱스오류(r).pop() : null;
@@ -1626,6 +1694,7 @@ module.exports = {
   격리사본만들기, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
   codexExec인자, 본초기기준찍기, 본초기기준보강, 본git지문, 본git지문같음, 샌드박스차단사유, 윈도우샌드박스준비,
   윈도우제한ACL적용, 샌드박스세그먼트확인, whoamiSID해석, 상위경로링크검사,
+  codexExec호출, 수준별기본시간,
 };
 
 if (require.main === module) {

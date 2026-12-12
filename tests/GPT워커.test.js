@@ -216,7 +216,41 @@ test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 �
   assert.equal(기본.모델, 'gpt-6.3-astra');
   assert.equal(기본.수준, 'high');
   assert.equal(기본.사유, '');
-  assert.equal(기본.제한분, 40);
+  assert.equal(기본.제한분, 60);
+  assert.equal(기본.무응답분, 15);
+  // 3단 추론별 기본 시간(2026-12-12): xhigh 90/20, max·ultra는 벽시계 무제한(0) + 무응답 30.
+  const 중급 = api.인자읽기(['--수준', 'xhigh']);
+  assert.equal(중급.제한분, 90);
+  assert.equal(중급.무응답분, 20);
+  for (const 수준 of ['max', 'ultra']) {
+    const 대형 = api.인자읽기(['--수준', 수준]);
+    assert.equal(대형.제한분, 0, `${수준}은 벽시계 무제한`);
+    assert.equal(대형.무응답분, 30);
+  }
+  assert.equal(api.인자읽기(['--수준', 'low']).제한분, 60);
+  assert.equal(api.인자읽기(['--수준', 'medium']).무응답분, 15);
+  // 경계값과 빈 값 방어.
+  assert.equal(api.인자읽기(['--제한분', '0']).제한분, 0);
+  assert.equal(api.인자읽기(['--제한분', '360']).제한분, 360);
+  for (const 나쁜값 of ['361', '-1', '', ' ', '0.5', 'abc']) {
+    assert.throws(() => api.인자읽기(['--제한분', 나쁜값]), /--제한분은 0\(무제한\) 또는 1~360 숫자다/, `--제한분 ${JSON.stringify(나쁜값)} 거절`);
+  }
+  assert.equal(api.인자읽기(['--무응답분', '1']).무응답분, 1);
+  assert.equal(api.인자읽기(['--무응답분', '120']).무응답분, 120);
+  for (const 나쁜값 of ['0', '121', '', ' ', '-5']) {
+    assert.throws(() => api.인자읽기(['--무응답분', 나쁜값]), /--무응답분은 1~120 숫자다/, `--무응답분 ${JSON.stringify(나쁜값)} 거절`);
+  }
+  assert.throws(() => api.인자읽기(['--수준', ' ']), /--수준에 빈 값/);
+  assert.throws(() => api.인자읽기(['--모델', ' ']), /--모델에 빈 값/);
+  assert.throws(() => api.인자읽기(['--모델', '']), /--모델에 빈 값/);
+  // 명시한 값은 추론 수준 기본값보다 우선한다.
+  const 명시 = api.인자읽기(['--수준', 'max', '--제한분', '120', '--무응답분', '25']);
+  assert.equal(명시.제한분, 120);
+  assert.equal(명시.무응답분, 25);
+  const 명시2 = api.인자읽기(['--제한분', '120', '--무응답분', '25']);
+  assert.equal(명시2.제한분, 120);
+  assert.equal(명시2.무응답분, 25);
+  assert.deepEqual(api.수준별기본시간('high', { 기본제한분: 60 }), { 제한분: 60, 무응답분: 15 });
   // --모델 astra는 --사유 없이도 성공하고, 주면 선택 기록으로 보존된다.
   const 사유없음 = api.인자읽기(['--모델', 'astra']);
   assert.equal(사유없음.모델, 'gpt-6.3-astra');
@@ -234,6 +268,10 @@ test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 �
   assert.equal(sol.모델, 'gpt-6.2-sol');
   assert.equal(sol.수준, 'high');
   assert.equal(sol.제한분, 25);
+  assert.equal(sol.무응답분, 15);
+  const sol대형 = api.인자읽기(['--모델', 'sol', '--수준', 'max']);
+  assert.equal(sol대형.제한분, 0);
+  assert.equal(sol대형.무응답분, 30);
   assert.throws(() => api.인자읽기(['--모델', 'gpt5']), /--모델은 astra\|sol/);
   assert.throws(() => api.인자읽기(['--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
   assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
@@ -2415,4 +2453,45 @@ test('52) r3 GA4: 스테이징 폴더 · 임시 파일이 바꿔치기되면 예
     assert.equal(재귀삭제, 0, '스테이징 폴더를 재귀 삭제하지 않는다');
     assert.equal(임시남음(틀.home), false);
   });
+});
+
+test('14) codexExec호출 2중 타이머: 무응답 끊기 · 출력 활동 중 무제한 완주 · 전체 벽시계 끊기', async (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-idle-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true, maxRetries: 5 }));
+  const 가짜 = (이름, body) => {
+    const f = path.join(뿌리, `${이름}.js`);
+    fs.writeFileSync(f, `process.stdin.resume(); process.stdin.on('error', () => {});\n${body}\n`);
+    return f;
+  };
+  const 원BIN = process.env.CODEX_BIN;
+  t.after(() => { if (원BIN === undefined) delete process.env.CODEX_BIN; else process.env.CODEX_BIN = 원BIN; });
+  const 부르기 = (bin, 제한ms, 무응답ms) => {
+    process.env.CODEX_BIN = bin;
+    return api.codexExec호출({ 작업폴더: 뿌리, 모델: 'gpt-6.3-astra', 수준: 'high', home: null, 프롬프트: 'x', 제한ms, 무응답ms });
+  };
+
+  // (a) 출력 없이 멈춘 프로세스는 무응답 감시로 끊긴다(벽시계 무제한이어도).
+  const 침묵 = 가짜('silent', 'setTimeout(() => process.exit(0), 30000);');
+  let 시작 = Date.now();
+  const a = await 부르기(침묵, 0, 250);
+  assert.equal(a.시간초과, true);
+  assert.equal(a.초과종류, '무응답');
+  assert.ok(Date.now() - 시작 < 10000, '무응답 감시가 빨리 끊는다');
+
+  // (b) 출력이 이어지는 동안은 무응답 시간(350ms)을 넘겨도 끊지 않고 완주한다.
+  const 활동 = 가짜('active', "let n = 0; const h = setInterval(() => { process.stdout.write('tick\\n'); n += 1; if (n >= 4) { clearInterval(h); process.exit(0); } }, 120);");
+  시작 = Date.now();
+  const b = await 부르기(활동, 0, 350);
+  assert.equal(b.시간초과, false);
+  assert.equal(b.초과종류, null);
+  assert.equal(b.code, 0);
+  assert.equal((b.출력.match(/tick/g) || []).length, 4);
+
+  // (c) 출력이 계속 있어도 전체 벽시계 제한에서 끊긴다.
+  const 수다 = 가짜('chatty', "setInterval(() => process.stdout.write('.'), 100); setTimeout(() => process.exit(0), 30000);");
+  시작 = Date.now();
+  const c = await 부르기(수다, 350, 2000);
+  assert.equal(c.시간초과, true);
+  assert.equal(c.초과종류, '전체');
+  assert.ok(Date.now() - 시작 < 10000, '전체 시계가 빨리 끊는다');
 });
