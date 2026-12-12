@@ -1,4 +1,5 @@
-"""PC 상태 기록 — Windows 예약 작업 「SYNK PC 상태 기록」이 1분마다 pythonw로 부른다(AI 없음, 2026-11-14).
+"""PC 상태 기록 — Windows 예약 작업 「SYNK PC 상태 기록」이 40분마다 pythonw로 부른다(AI 없음, 2026-11-14 · 1분 → 12-02 10분 →
+12-12 유호님 「40분에 한번씩으로 바꿔」로 40분).
 
 왜: 11-14 07:42~17:23에 이 PC가 켜진 채 9시간 40분쯤 응답하지 않았다. 그동안 예약이 하나도 돌지 못했는데,
 무엇이 PC를 굶겼는지 남은 기록이 없어 원인을 짐작으로만 말했다(메모리 고갈 이벤트는 없었다).
@@ -6,7 +7,7 @@
 
   pythonw.exe -X utf8 -B tools/PC상태기록/기록.py            한 줄 남긴다
   python -X utf8 tools/PC상태기록/기록.py --보기 [줄 수]      최근 줄을 읽기 좋게 보인다(기본 30줄)
-  python -X utf8 tools/PC상태기록/기록.py --끊김 [분]         줄 사이가 그 분(기본 5분)보다 벌어진 구간을 보인다
+  python -X utf8 tools/PC상태기록/기록.py --끊김 [분]         줄 사이가 그 분(기본 60분, 간격 40분)보다 벌어진 구간을 보인다
 
 남기는 곳: %LOCALAPPDATA%\\synk\\pc-state\\YYYY-MM-DD.tsv (git 밖, 14일 지나면 지운다).
 한 줄의 칸: 시각 · 늦음(초, 정각 분에서 얼마나 늦게 떴나) · CPU % · 메모리 쓴 GB/전체 GB · 커밋 쓴 GB/한도 GB ·
@@ -399,7 +400,7 @@ def main(argv):
         return 보기(int(argv[i + 1]) if len(argv) > i + 1 and argv[i + 1].isdigit() else 30)
     if "--끊김" in argv:
         i = argv.index("--끊김")
-        return 끊김(int(argv[i + 1]) if len(argv) > i + 1 and argv[i + 1].isdigit() else 5)
+        return 끊김(int(argv[i + 1]) if len(argv) > i + 1 and argv[i + 1].isdigit() else 60)
     return 기록()
 
 

@@ -4,7 +4,8 @@ param(
     [switch]$Remove
 )
 
-# Registers the PC state logger (tools/<pc state folder>/<logger>.py) as a hidden Windows task that runs every minute.
+# Registers the PC state logger (tools/<pc state folder>/<logger>.py) as a hidden Windows task that runs every 40 minutes
+# (2026-12-12 owner request; was every minute, then 10 minutes from 12-02).
 # No AI and no network: it appends one line (CPU, memory, commit, process count, disk write time, top memory programs)
 # to %LOCALAPPDATA%\synk\pc-state\YYYY-MM-DD.tsv so the minutes before a freeze can be read afterwards.
 # Run it from the ops copy so the task points at the ops copy's code:
@@ -29,9 +30,9 @@ if (!(Test-Path -LiteralPath $pythonw)) { throw "pythonw missing: $pythonw" }
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute $pythonw -Argument $arguments -WorkingDirectory (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $start = (Get-Date).Date.AddHours((Get-Date).Hour).AddMinutes((Get-Date).Minute + 2)
-$trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Minutes 1)
+$trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Minutes 40)
 $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -Priority 4 -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
-$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'SYNK PC state log every minute. No AI, no network: one line of CPU, memory, commit, process count and disk write time, kept 14 days.'
+$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'SYNK PC state log every 40 minutes. No AI, no network: one line of CPU, memory, commit, process count and disk write time, kept 14 days.'
 Register-ScheduledTask -TaskName $TaskName -InputObject $task -Force:$([bool]$existing) -ErrorAction Stop | Out-Null
-Write-Output "Installed: $TaskName (every minute, current interactive user, no elevation)"
+Write-Output "Installed: $TaskName (every 40 minutes, current interactive user, no elevation)"
