@@ -23,12 +23,13 @@ export const SCENE_PLAN: Record<string, ScenePlan[]> = {
     { kind: 'countdown', sec: 3.0 },
     { kind: 'cta', sec: 4.8 },
   ],
+  // 12-13 이 편: 훅 3.0 · 물음 3.0 · 획순 5.5 · 풀이 4.5(12.8초 핵심 답) · 끝 4.5 = 20.5초
   댓글사연풀이: [
     { kind: 'hook', sec: 3.0 },
     { kind: 'quote', sec: 3.0 },
     { kind: 'write', sec: 5.5 },
-    { kind: 'note', sec: 3.0 },
-    { kind: 'cta', sec: 3.5 },
+    { kind: 'note', sec: 4.5 },
+    { kind: 'cta', sec: 4.5 },
   ],
   참여한글퀴즈: [
     { kind: 'hook', sec: 3.0 },

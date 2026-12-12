@@ -30,7 +30,7 @@ export const INTERACTIVE_COPY: Record<PlayFormat, Record<Lang, PlayCopy>> = {
     en: { hook: '3-second Korean ear test', sub: 'Which pronunciation matches the word?', cta: 'Comment 1, 2, or 3 below ↓' },
   },
   댓글사연풀이: {
-    mn: { hook: 'Солонгос хэлний талаарх таны асуулт', sub: 'Яагаад ингэж хэлдэг вэ?', cta: 'Өөр асуух зүйл байвал доор бичээрэй ↓' }, // 12-12 이 편만: 카본 · Opus 역번역이 эргэлзээ(의심 · 망설임)를 궁금증으로 쓰면 어색하다고 짚어 고침(틀 원천은 그대로 — 트랙에 남김)
+    mn: { hook: 'Өдөр бүр хамгийн их асуудаг солонгос үг', sub: 'Яагаад ингэж хэлдэг вэ?', cta: 'Дараагийн дугаарт ямар үг мэдмээр байна вэ? Доор бичээрэй ↓' }, // 12-13 이 편만: 최종 확인 미흡 판정 뒤 네온 확정 문구표(카본 몽골어 대조 통과, 지문 47de685d7f2f) 그대로(틀 원천은 그대로)
     vi: { hook: 'Giải đáp thắc mắc từ bình luận', sub: 'Vì sao người Hàn lại nói như vậy?', cta: 'Còn câu hỏi nào bình luận bên dưới ↓' },
     ja: { hook: 'コメントの疑問をすっきり解決', sub: 'なぜ韓国語ではこう言うの？', cta: '気になる疑問をコメントで送ってね ↓' },
     uz: { hook: 'Izohdagi savolga aniq javob', sub: 'Nega koreyschada shunday aytiladi?', cta: 'Savolingiz boʻlsa izohda yozing ↓' },

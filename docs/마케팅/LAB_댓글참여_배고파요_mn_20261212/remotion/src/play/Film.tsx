@@ -9,7 +9,7 @@ import React from 'react';
 import { AbsoluteFill, Audio, Easing, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { fr } from '../film/timeline';
 import { KO, LATIN, MONO } from '../lib/fonts';
-import { CONFIG } from './config';
+import { BGM_HIGH, BGM_LOW, CONFIG } from './config';
 import { ACCENT, COL, COPY, DAY_DIGITS, DRIFT, EXAMPLE, EXAMPLE_DATE, INK, KOREAN_TEXT, markAt, MONTH_PAIRS, PAPER, SAFE, SCENES, sceneOf, TOTAL, WHITE, WRITE, WRITE_DONE } from './timeline';
 import type { Scene } from './timeline';
 
@@ -27,6 +27,9 @@ const units = (text: string) => [...text].reduce((n, c) => n + (WIDE.test(c) ? 1
 /** 글자 수로 크기를 정한다 — 줄 수(lines) 안에 폭 maxW로 들어가게, base ~ min 사이 */
 export const fit = (text: string, base: number, min: number, lines = 1, maxW = COL) => Math.max(min, Math.min(base, Math.floor((maxW * lines * 0.9) / Math.max(1, units(text)))));
 const LOCAL = CONFIG.lang === 'ja' ? KO : LATIN; // 현지어 글 서체(일본어는 SUIT 줄, 그 밖은 Inter Tight 줄)
+// 댓글사연풀이(12-13 최종 확인 미흡 8항목 반영) — 장면마다 배울 말을 크게 다시 보이고, 풀이는 핵심 답 한 줄로 닫는다
+const SAYEON = CONFIG.format === '댓글사연풀이';
+const READING = [CONFIG.romaji.trim(), (CONFIG.meaningShort ?? '').trim()].filter(Boolean).join(' · ');
 const BALANCE = { textWrap: 'balance' } as React.CSSProperties;
 
 type Tone = { bg: string; fg: string; hair: string };
@@ -34,8 +37,10 @@ const toneOf = (s: Scene): Tone => (s.dark ? { bg: INK, fg: WHITE, hair: 'rgba(2
 
 // 글 층 — 장면 가운데 때에 제 자리를 지나도록 일정한 빠르기로 위로 흐른다(선 · 칸 표시는 밖에 두어 제자리).
 // will-change와 아주 작은 회전이 있어야 크롬이 글 자리를 정수 px로 맞추지 않아 움직임이 뚝뚝 끊기지 않는다.
+// 댓글사연풀이는 장면 끝 때에 제 자리에 닿는다 — 적어 둔 y가 가장 높은 자리라 위 안전선(285)을 넘지 않고, 아래로는 장면 길이 × 빠르기(최대 83px)만 내려와 있다
+const driftAnchor = (s: Scene) => (SAYEON ? s.to : (s.from + s.to) / 2);
 const Drift: React.FC<{ s: Scene; t: number; children: React.ReactNode }> = ({ s, t, children }) => (
-  <AbsoluteFill style={{ willChange: 'transform', transform: `translateY(${((s.from + s.to) / 2 - t) * DRIFT[s.kind]}px) rotate(0.01deg)` }}>{children}</AbsoluteFill>
+  <AbsoluteFill style={{ willChange: 'transform', transform: `translateY(${(driftAnchor(s) - t) * DRIFT[s.kind]}px) rotate(0.01deg)` }}>{children}</AbsoluteFill>
 );
 // 자리 잡기 — 글이 적은 장면(인용 · 획순 앞)이 멈춰 보이지 않게, 글 덩이가 d px 아래에서 점점 느리게 올라와 자리를 잡는다(첫 편 예시 장면과 같은 셈)
 const Settle: React.FC<{ t: number; from: number; to: number; d?: number; children: React.ReactNode }> = ({ t, from, to, d = 48, children }) => (
@@ -43,7 +48,7 @@ const Settle: React.FC<{ t: number; from: number; to: number; d?: number; childr
 );
 // 머리글 — 인용 · 획순 장면 위에 훅 문구를 작게 둔다(잡지 머리 제목). 짧은 댓글 원문에서도 장면이 비어 멈춰 보이지 않는다
 const RunningHead: React.FC<{ s: Scene; t: number; maxH?: number }> = ({ s, t, maxH = 120 }) => (
-  <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: 270, maxHeight: maxH, overflow: 'hidden', fontFamily: LOCAL, fontWeight: 300, fontSize: fit(COPY.hook, 46, 32, 2), lineHeight: 1.2, letterSpacing: '-0.01em', color: toneOf(s).fg, ...BALANCE, ...rise(t, s.from + 0.05) }}>{COPY.hook}</div>
+  <div data-synk-line="head" style={{ position: 'absolute', left: SAFE.left, width: COL, top: SAYEON ? 295 : 270, maxHeight: maxH, overflow: 'hidden', fontFamily: LOCAL, fontWeight: SAYEON ? 400 : 300, fontSize: fit(COPY.hook, 46, 32, 2), lineHeight: 1.2, letterSpacing: '-0.01em', color: toneOf(s).fg, ...BALANCE, ...rise(t, s.from + 0.05) }}>{COPY.hook}</div>
 );
 const BIRTH = CONFIG.format === '생일한국이름';
 // 생일한국이름 예시 「07 · 15 → 한시우」 — 숫자는 DM Mono, 한글은 SUIT(DM Mono에 없는 글자가 다른 서체로 새지 않게)
@@ -74,8 +79,24 @@ const Chrome: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
   );
 };
 
+// 훅(댓글사연풀이) — 위 훅 문구, 1px 선, 가운데 배울 말 미리보기(한국어 + 읽기 · 뜻), 1px 선, 아래 물음. 첫 3초에 무엇을 배우는지 보인다
+const SayeonHook: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
+  const tone = toneOf(s);
+  return (
+    <>
+      <div data-synk-line="hook" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 310, fontFamily: LOCAL, fontWeight: 800, fontSize: fit(COPY.hook, 76, 52, 2), lineHeight: 1.06, letterSpacing: '-0.02em', color: tone.fg, ...BALANCE, ...rise(t, s.from + 0.05) }}>{COPY.hook}</div>
+      <Hair top={590} tone={tone} t={t} t0={s.from + 0.25} />
+      {KOREAN_TEXT ? <div data-synk-line="hook-ko" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 760, fontFamily: KO, fontWeight: 800, fontSize: fit(KOREAN_TEXT, 132, 80, 1), lineHeight: 1, letterSpacing: '-0.03em', color: tone.fg, ...rise(t, s.from + 0.05) }}>{KOREAN_TEXT}</div> : null}
+      {READING ? <div data-synk-line="hook-reading" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 940, fontFamily: LOCAL, fontWeight: 600, fontSize: fit(READING, 46, 34, 1), lineHeight: 1.15, letterSpacing: '-0.01em', color: tone.fg, ...rise(t, s.from + 0.05) }}>{READING}</div> : null}
+      <Hair top={1160} tone={tone} t={t} t0={s.from + 0.25} />
+      <div data-synk-line="hook-sub" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 1240, fontFamily: LOCAL, fontWeight: 400, fontSize: fit(COPY.sub, 56, 36, 1), lineHeight: 1.15, letterSpacing: '-0.01em', color: tone.fg, ...rise(t, s.from + 0.05) }}>{COPY.sub}</div>
+    </>
+  );
+};
+
 const Hook: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
   const tone = toneOf(s);
+  if (SAYEON) return <SayeonHook s={s} t={t} />;
   return (
     <>
     {BIRTH && EXAMPLE.name ? <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: 310, fontSize: 40, lineHeight: 1, color: tone.fg, whiteSpace: 'pre', ...rise(t, s.from + 0.05) }}><Preview arrow="→" size={40} /></div> : null}
@@ -89,7 +110,7 @@ const Hook: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
 };
 
 const Header: React.FC<{ s: Scene; t: number; text: string }> = ({ s, t, text }) => (
-  <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: 260, fontFamily: LOCAL, fontWeight: 300, fontSize: fit(text, 46, 32, 1), lineHeight: 1.15, color: toneOf(s).fg, ...rise(t, s.from + 0.05) }}>{text}</div>
+  <div data-synk-line="header" style={{ position: 'absolute', left: SAFE.left, width: COL, top: SAYEON ? 295 : 260, fontFamily: LOCAL, fontWeight: SAYEON ? 400 : 300, fontSize: fit(text, 46, 32, 1), lineHeight: 1.15, color: toneOf(s).fg, ...rise(t, s.from + 0.05) }}>{text}</div>
 );
 
 // 생일한국이름 격자 — 칸 사이는 1px 선만(카드 없음). 선과 예시 칸 표시(옅은 바탕 + 왼쪽 포인트 막대)는 제자리, 글만 글 층에서 흐른다.
@@ -224,6 +245,19 @@ const Example: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
 const Quote: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
   const tone = toneOf(s);
   const text = CONFIG.local.trim();
+  if (SAYEON) {
+    // 실제 물음을 가운데(580~1240)에 크게, 아래 1px 마감선과 물음(왜 그렇게 말할까)으로 화면 아래 절반까지 채운다
+    return (
+      <Settle t={t} from={s.from} to={s.to}>
+        <RunningHead s={s} t={t} />
+        <div style={{ position: 'absolute', left: SAFE.left, top: 440, fontFamily: LATIN, fontWeight: 800, fontSize: 160, lineHeight: 1, color: tone.fg, ...rise(t, s.from + 0.05) }}>“</div>
+        <div style={{ position: 'absolute', left: SAFE.left, top: 600, width: 1, height: 640, background: tone.hair }} />
+        {text ? <div data-synk-line="quote" style={{ position: 'absolute', left: SAFE.left + 44, width: COL - 44, top: 620, fontFamily: LOCAL, fontWeight: 500, fontSize: fit(text, 92, 44, 4, COL - 44), lineHeight: 1.16, letterSpacing: '-0.01em', color: tone.fg, ...BALANCE, ...rise(t, s.from + 0.25) }}>{text}</div> : null}
+        <Hair top={1290} tone={tone} t={t} t0={s.from + 0.5} />
+        <div data-synk-line="quote-sub" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 1320, fontFamily: LOCAL, fontWeight: 300, fontSize: fit(COPY.sub, 48, 34, 1), lineHeight: 1.15, color: tone.fg, ...rise(t, s.from + 0.7) }}>{COPY.sub}</div>
+      </Settle>
+    );
+  }
   return (
     <Settle t={t} from={s.from} to={s.to}>
       <RunningHead s={s} t={t} />
@@ -238,20 +272,27 @@ const Quote: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
 const Write: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
   const tone = toneOf(s);
   const rom = CONFIG.romaji.trim();
-  const after = (WRITE?.end ?? s.from) + 0.15;
+  // 댓글사연풀이는 다 쓴 글귀 · 읽기 · 뜻이 곧바로(0.05초 간격) 떠 장면 끝까지 2초 넘게 머문다
+  const after = (WRITE?.end ?? s.from) + (SAYEON ? 0.05 : 0.15);
   const koSize = KOREAN_TEXT ? fit(KOREAN_TEXT, 64, 40, 1) : 0;
   const romTop = inkBottom() + 100 + (KOREAN_TEXT ? koSize * 1.1 + 28 : 0);
+  const romSize = SAYEON ? fit(rom, 64, 40, 1) : fit(rom, 52, 30, 1);
+  const mean = SAYEON ? (CONFIG.meaningShort ?? '').trim() : '';
   // 머리글 — 쓰기 장면이 빈 화면으로 시작하지 않게 훅 문구를 위에 두고, 획이 시작될 때까지 자리를 잡는다
   const inkTop = WRITE ? Math.min(...WRITE.sylY) - WRITE.s / 2 : 700;
   return (
     <>
       <Settle t={t} from={s.from} to={WRITE?.end ?? s.to}>
-        <RunningHead s={s} t={t} maxH={Math.max(60, inkTop - 310)} />
+        <RunningHead s={s} t={t} maxH={Math.max(60, inkTop - (SAYEON ? 335 : 310))} />
       </Settle>
       <Ink t={t} color={tone.fg} />
       <Hair top={inkBottom() + 60} tone={tone} t={t} t0={after} />
-      {KOREAN_TEXT ? <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: inkBottom() + 100, textAlign: 'center', fontFamily: KO, fontWeight: 800, fontSize: koSize, letterSpacing: '-0.02em', lineHeight: 1.1, color: tone.fg, ...rise(t, after) }}>{KOREAN_TEXT}</div> : null}
-      {rom ? <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: romTop, textAlign: 'center', fontFamily: MONO, fontWeight: 300, fontSize: fit(rom, 52, 30, 1), letterSpacing: 2, lineHeight: 1.1, color: tone.fg, ...rise(t, after + 0.1) }}>{rom}</div> : null}
+      {KOREAN_TEXT ? <div data-synk-line="write-ko" style={{ position: 'absolute', left: SAFE.left, width: COL, top: inkBottom() + 100, textAlign: 'center', fontFamily: KO, fontWeight: 800, fontSize: koSize, letterSpacing: '-0.02em', lineHeight: 1.1, color: tone.fg, ...rise(t, after) }}>{KOREAN_TEXT}</div> : null}
+      {rom ? (SAYEON
+        // 키릴 읽기는 크고 선명하게(Inter Tight 700 · 64px · 불투명), 그 아래 뜻 한 토막
+        ? <div data-synk-line="write-reading" style={{ position: 'absolute', left: SAFE.left, width: COL, top: romTop, textAlign: 'center', fontFamily: LOCAL, fontWeight: 700, fontSize: romSize, letterSpacing: '-0.01em', lineHeight: 1.1, color: tone.fg, ...rise(t, after + 0.05) }}>{rom}</div>
+        : <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: romTop, textAlign: 'center', fontFamily: MONO, fontWeight: 300, fontSize: romSize, letterSpacing: 2, lineHeight: 1.1, color: tone.fg, ...rise(t, after + 0.1) }}>{rom}</div>) : null}
+      {mean ? <div data-synk-line="write-meaning" style={{ position: 'absolute', left: SAFE.left, width: COL, top: romTop + romSize * 1.1 + 22, textAlign: 'center', fontFamily: LOCAL, fontWeight: 400, fontSize: fit(mean, 44, 30, 1), lineHeight: 1.15, color: tone.fg, opacity: 0.85 }}><div style={rise(t, after + 0.05)}>{mean}</div></div> : null}
     </>
   );
 };
@@ -303,6 +344,35 @@ const Note: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
   const tone = toneOf(s);
   const note = CONFIG.note.trim();
   const ko = KOREAN_TEXT; // 문장부호까지 원문 그대로(GB8)
+  if (SAYEON) {
+    // 물음 머리글 → 한국어 + 키릴 읽기 다시 보이기 → 1px 선 → 낱말 분해 두 줄 → (장면 1.3초 뒤 = 12.8초) 둘을 합친 핵심 답 한 줄
+    const lines = note.split('\n');
+    const noteSize = Math.min(...lines.map((l) => fit(l, 72, 44, 1)));
+    const answer = (CONFIG.answerLine ?? '').trim();
+    const answerAt = s.from + 1.3;
+    const on = interpolate(t, [answerAt, answerAt + 0.3], [0, 1], { ...clamp, easing: EASE });
+    return (
+      <>
+        <Header s={s} t={t} text={COPY.sub} />
+        {ko ? (
+          <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: 400, display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 36, color: tone.fg }}>
+            <div data-synk-line="note-ko" style={{ fontFamily: KO, fontWeight: 800, fontSize: fit(ko, 116, 64, 1, COL - 300), lineHeight: 1, letterSpacing: '-0.03em', ...rise(t, s.from + 0.15) }}>{ko}</div>
+            {CONFIG.romaji.trim() ? <div data-synk-line="note-reading" style={{ fontFamily: LOCAL, fontWeight: 700, fontSize: 52, lineHeight: 1, letterSpacing: '-0.01em', ...rise(t, s.from + 0.25) }}>{CONFIG.romaji.trim()}</div> : null}
+          </div>
+        ) : null}
+        <Hair top={620} tone={tone} t={t} t0={s.from + 0.3} />
+        {note ? <div data-synk-line="note" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 670, fontFamily: LOCAL, fontWeight: 800, fontSize: noteSize, lineHeight: 1.22, letterSpacing: '-0.015em', color: tone.fg, whiteSpace: 'pre-line', ...rise(t, s.from + 0.4) }}>{note}</div> : null}
+        {answer ? (
+          <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: 980, height: 400, display: 'flex', alignItems: 'center' }}>
+            <div style={{ position: 'relative', width: '100%', padding: '56px 44px 56px 52px', background: `rgba(225,29,72,${(s.dark ? 0.14 : 0.08) * on})` }}>
+              <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: ACCENT, transformOrigin: 'center top', transform: `scaleY(${on})` }} />
+              <div data-synk-line="note-answer" style={{ fontFamily: LOCAL, fontWeight: 800, fontSize: fit(answer, 64, 56, 3, COL - 96), lineHeight: 1.12, letterSpacing: '-0.015em', color: tone.fg, ...BALANCE, ...rise(t, answerAt) }}>{answer}</div>
+            </div>
+          </div>
+        ) : null}
+      </>
+    );
+  }
   return (
     <>
       <Header s={s} t={t} text={COPY.sub} />
@@ -318,6 +388,20 @@ const Cta: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
   const tone = toneOf(s);
   const m = /^([\s\S]*?)(\s*)(↓)$/.exec(COPY.cta);
   const breath = Math.sin((t - s.from) * Math.PI * 1.6) * 6;
+  const arrowLine = m ? <>{m[1]}{m[2]}<span style={{ display: 'inline-block', transform: `translateY(${breath}px)` }}>{m[3]}</span></> : COPY.cta;
+  if (SAYEON) {
+    // 끝 — 위 기억 칸(16.05초: 배고파요 + 읽기 · 뜻 + 써 보라는 한 줄, 16.25초 소진 「배고파요.」) · 1px 선(930) · 아래 댓글 부탁(같은 카드로 16.05초에 함께, 화살표 숨쉬기)
+    const sub = (CONFIG.ctaSub ?? '').trim();
+    return (
+      <>
+        {KOREAN_TEXT ? <div data-synk-line="cta-ko" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 440, fontFamily: KO, fontWeight: 800, fontSize: fit(KOREAN_TEXT, 136, 80, 1), lineHeight: 1, letterSpacing: '-0.03em', color: tone.fg, ...rise(t, s.from + 0.05) }}>{KOREAN_TEXT}</div> : null}
+        {READING ? <div data-synk-line="cta-reading" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 616, fontFamily: LOCAL, fontWeight: 600, fontSize: fit(READING, 46, 34, 1), lineHeight: 1.15, letterSpacing: '-0.01em', color: tone.fg, ...rise(t, s.from + 0.15) }}>{READING}</div> : null}
+        {sub ? <div data-synk-line="cta-sub" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 700, fontFamily: LOCAL, fontWeight: 400, fontSize: fit(sub, 38, 30, 1), lineHeight: 1.2, color: tone.fg, ...rise(t, s.from + 0.25) }}>{sub}</div> : null}
+        <Hair top={930} tone={tone} t={t} t0={s.from + 0.55} />
+        <div data-synk-line="cta" style={{ position: 'absolute', left: SAFE.left, width: COL, top: 990, fontFamily: LOCAL, fontWeight: 800, fontSize: fit(COPY.cta, 84, 60, 4), lineHeight: 1.08, letterSpacing: '-0.02em', color: tone.fg, ...BALANCE, ...rise(t, s.from + 0.05) }}>{arrowLine}</div>
+      </>
+    );
+  }
   return (
     <>
       {BIRTH && EXAMPLE.name ? (
@@ -328,7 +412,7 @@ const Cta: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
       ) : null}
       <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: 600 }}>
         <div style={{ fontFamily: LOCAL, fontWeight: 800, fontSize: fit(COPY.cta, 112, 64, 3), lineHeight: 1.04, letterSpacing: '-0.02em', color: tone.fg, ...BALANCE, ...rise(t, s.from + 0.05) }}>
-          {m ? <>{m[1]}{m[2]}<span style={{ display: 'inline-block', transform: `translateY(${breath}px)` }}>{m[3]}</span></> : COPY.cta}
+          {arrowLine}
         </div>
         <div style={{ position: 'relative', height: 1, marginTop: 64 }}><Hair top={0} left={0} tone={tone} t={t} t0={s.from + 0.35} /></div>
       </div>
@@ -360,9 +444,9 @@ const SceneView: React.FC<{ s: Scene; t: number }> = ({ s, t }) => {
 
 const Vo: React.FC<{ file: string; at: number; vol?: number }> = ({ file, at, vol = 1 }) => (file ? <Sequence from={fr(at)} layout="none"><Audio src={staticFile(file)} volume={vol} /></Sequence> : null);
 
-// 배경음 크기 — duckWindows(말 없는 읽기 구간)에서만 0.48로 올라갔다 내려오고(오르내림 0.2초는 구간 안), 나머지는 0.30, 마지막 0.8초에 0으로 잦아든다
-export const BGM_LOW = 0.3;
-export const BGM_HIGH = 0.48;
+// 배경음 크기 — duckWindows(말 없는 읽기 구간)에서만 BGM_HIGH(0.42)로 올라갔다 내려오고(오르내림 0.2초는 구간 안), 나머지는 BGM_LOW(0.14), 마지막 0.8초에 0으로 잦아든다
+// 두 값은 config.ts에 둔다(12-13: 0.30 → 0.14로 낮춰 말과 배경음 바닥 차 10dB 이상)
+export { BGM_HIGH, BGM_LOW };
 export const BGM_RAMP = 0.2;
 export const BGM_FADE = 0.8;
 const bgmVolume = (frame: number) => {

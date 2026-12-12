@@ -146,7 +146,8 @@ export const KOREAN_TEXT = CONFIG.korean.trim();
 const writeScene = sceneOf('write') ?? sceneOf('example');
 const writeText = CONFIG.format === '생일한국이름' ? EXAMPLE.name : CONFIG.korean;
 const BIRTH = CONFIG.format === '생일한국이름';
-export const WRITE = writeScene ? phrase(writeText, BIRTH ? 900 : 860, writeScene.from + (BIRTH ? 1.0 : 0.45), Math.max(1, writeScene.to - writeScene.from - (BIRTH ? 2.6 : 1.6)), BIRTH ? 250 : 180) : null;
+// 12-13: 획순 가운데 780 · 0.3초에 시작 · 예산 장면 길이 - 2.6초(≈ 2.9초, 끝 ≈ 9.2초) — 다 쓴 글귀 · 읽기 · 뜻이 장면 끝까지 2초 넘게 머문다(화면글검사 2.0초 기준)
+export const WRITE = writeScene ? phrase(writeText, BIRTH ? 900 : 780, writeScene.from + (BIRTH ? 1.0 : 0.3), Math.max(1, writeScene.to - writeScene.from - 2.6), BIRTH ? 250 : 180) : null;
 // 이름(글귀)을 다 쓴 때 — 읽기 · 뜻이 뜨고 소리가 붙는 기준
 export const WRITE_DONE = WRITE ? WRITE.end + 0.05 : 0;
 // 정지 0% 미세 흐름 — 글 층은 장면 가운데 때에 제 자리를 지나도록 일정한 빠르기(초당 px)로 위로 흐른다.

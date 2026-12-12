@@ -55,9 +55,48 @@ const Middle: React.FC = () => {
   );
 };
 
+// 댓글사연풀이 표지(12-13) — 훅 문구 · 「배고파요 · Бэгопаё」 · 핵심 답 한 줄 · 물음. 글은 모두 y 285~1520 안(위 브랜드 줄만 기존 자리)
+const SayeonBody: React.FC = () => {
+  const rom = CONFIG.romaji.trim();
+  const answer = (CONFIG.answerLine ?? '').trim();
+  return (
+    <>
+      <Row top={330} style={{ fontFamily: LOCAL, fontWeight: 800, fontSize: fit(COPY.hook, 96, 64, 3), lineHeight: 1.05, letterSpacing: '-0.02em', textWrap: 'balance' } as React.CSSProperties}>{COPY.hook}</Row>
+      <Line top={720} />
+      {KOREAN_TEXT ? (
+        <Row top={790} style={{ lineHeight: 1, whiteSpace: 'nowrap' }}>
+          <span style={{ fontFamily: KO, fontWeight: 800, fontSize: fit(KOREAN_TEXT, 148, 80, 1, COL - 320), letterSpacing: '-0.03em' }}>{KOREAN_TEXT}</span>
+          {rom ? <span style={{ fontFamily: LOCAL, fontWeight: 700, fontSize: 60, letterSpacing: '-0.01em' }}>{`  ·  ${rom}`}</span> : null}
+        </Row>
+      ) : null}
+      {answer ? (
+        <div style={{ position: 'absolute', left: SAFE.left, width: COL, top: 1010 }}>
+          <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: ACCENT }} />
+          <div style={{ paddingLeft: 40, fontFamily: LOCAL, fontWeight: 800, fontSize: fit(answer, 60, 44, 3, COL - 40), lineHeight: 1.12, letterSpacing: '-0.015em', textWrap: 'balance' } as React.CSSProperties}>{answer}</div>
+        </div>
+      ) : null}
+      <Line top={1330} />
+      <Row top={1366} style={{ fontFamily: LOCAL, fontWeight: 300, fontSize: fit(COPY.sub, 40, 28, 1), lineHeight: 1.2, whiteSpace: 'nowrap' }}>{COPY.sub}</Row>
+    </>
+  );
+};
+
 export const Cover: React.FC = () => {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(CONFIG.slotDate);
   const right = CONFIG.format === '생일한국이름' ? EXAMPLE_DATE : m ? `${m[1]} · ${m[2]}` : `${pad2(1)} · ${pad2(1)}`;
+  if (CONFIG.format === '댓글사연풀이') {
+    return (
+      <AbsoluteFill style={{ backgroundColor: INK, color: WHITE }}>
+        <Row top={170} style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontWeight: 300, fontSize: 30, lineHeight: 1, letterSpacing: 4, whiteSpace: 'pre' }}>
+          <div>SYNK LAB</div>
+          <div style={{ marginRight: -4 }}>{right}</div>
+        </Row>
+        <Line top={228} />
+        <div style={{ position: 'absolute', left: SAFE.left, top: 227, width: 240, height: 2, background: ACCENT }} />
+        <SayeonBody />
+      </AbsoluteFill>
+    );
+  }
   return (
     <AbsoluteFill style={{ backgroundColor: INK, color: WHITE }}>
       <Row top={170} style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontWeight: 300, fontSize: 30, lineHeight: 1, letterSpacing: 4, whiteSpace: 'pre' }}>
