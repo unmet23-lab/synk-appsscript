@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "몇 시에 열어요?",
+ "dur": 1.342,
+ "words": [
+  {
+   "text": "몇",
+   "start": 0.29,
+   "end": 0.473
+  },
+  {
+   "text": "시에",
+   "start": 0.534,
+   "end": 0.656
+  },
+  {
+   "text": "열어요?",
+   "start": 0.737,
+   "end": 1.342
+  }
+ ],
+ "source": {
+  "key": "a85c544e3406f898e30406c4648677e0",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 5288,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 학생이 식당이 몇 시에 다시 여는지 궁금해하며 또렷하게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 480
+ }
+}

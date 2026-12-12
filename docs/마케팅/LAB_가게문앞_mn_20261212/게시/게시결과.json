@@ -1,0 +1,31 @@
+{
+  "업데이트": "2026-12-12T20:42:00+09:00",
+  "판": [
+    {
+      "계정": "lab-instagram",
+      "상태": "예약됨",
+      "시각": "2026-12-18T21:00:00+09:00",
+      "방식": "meta-business-suite (Profile 5)",
+      "증거": "C:/Users/q1212/ego/book-20261212-14-story/bs-c-m88-ig.png",
+      "비고": "릴스 예약됨 · 2026년 12월 18일 오후 9:00 · 표지 cover.png · AI표시 false · 캡션 10/10줄 일치"
+    },
+    {
+      "계정": "lab-facebook",
+      "상태": "예약됨",
+      "시각": "2026-12-18T21:00:00+09:00",
+      "방식": "meta-business-suite (Profile 5)",
+      "증거": "C:/Users/q1212/ego/book-20261212-14-story/bs-c-m88-fb.png",
+      "비고": "릴스 예약됨 · 2026년 12월 18일 오후 9:00 · 표지 cover.png · AI표시 false · 캡션 10/10줄 일치"
+    },
+    {
+      "계정": "lab-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-18T21:00:00+09:00",
+      "방식": "tiktok-studio (Profile 8)",
+      "주소": "https://www.tiktok.com/@synk.mn/video/7718381017442159873",
+      "영상ID": "7718381017442159873",
+      "증거": "C:/Users/q1212/ego/book-20261212-14-story/tk-m88-c.png",
+      "비고": "Dec 18, 9:00 PM (GMT+9) · 표지 cover.png (차이 0.6) · AI표시 false · Content check lite 이상 없음"
+    }
+  ]
+}

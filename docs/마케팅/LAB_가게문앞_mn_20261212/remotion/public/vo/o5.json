@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "o5",
+ "text": "다섯 시요.",
+ "dur": 0.707,
+ "words": [
+  {
+   "text": "다섯",
+   "start": 0.02,
+   "end": 0.328
+  },
+  {
+   "text": "시요.",
+   "start": 0.39,
+   "end": 0.707
+  }
+ ],
+ "source": {
+  "key": "e5861f86593c63dfe997aa3f72c9653d",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 0.75,
+   "tempo": 0.92,
+   "seed": 5411,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "식당 사장님이 손가락 다섯 개를 펼쳐 보이며 차분하고 친절하게 대답한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

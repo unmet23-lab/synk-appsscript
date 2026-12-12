@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "몇 시까지 해요?",
+ "dur": 1.189,
+ "words": [
+  {
+   "text": "몇",
+   "start": 0.03,
+   "end": 0.193
+  },
+  {
+   "text": "시까지",
+   "start": 0.253,
+   "end": 0.639
+  },
+  {
+   "text": "해요?",
+   "start": 0.74,
+   "end": 1.189
+  }
+ ],
+ "source": {
+  "key": "ad9af546cc669cc436fd7e00b89a734d",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.65,
+   "tempo": 0.88,
+   "seed": 1211,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 422
+ }
+}

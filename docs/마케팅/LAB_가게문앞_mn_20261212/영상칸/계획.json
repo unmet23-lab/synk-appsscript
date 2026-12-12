@@ -1,0 +1,116 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "지금 식사 돼요",
+      "한글": "지금 식사 돼요?",
+      "읽기": "жигым шикса двэё?",
+      "뜻": "Одоо хоол идэж болох уу?",
+      "초": 3.9,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "m4"
+      ]
+    },
+    {
+      "말": "몇 시에 열어요",
+      "한글": "몇 시에 열어요?",
+      "읽기": "мёт щиэ ёрөё?",
+      "뜻": "Хэдэн цагт нээх вэ?",
+      "초": 3.4,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "몇 시까지 해요",
+      "한글": "몇 시까지 해요?",
+      "읽기": "мёт щиккажи хэё?",
+      "뜻": "Хэд хүртэл ажиллах вэ?",
+      "초": 3.8,
+      "칸": [
+        "s6"
+      ],
+      "음성": [
+        "m6"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "gently squashing slightly down once and stretching upright in place"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "gently gesturing with her open right felt hand toward the blank wooden door sign while speaking warmly"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "softly patting and brushing tiny felt snow flakes off the top of Mongle's smooth coral dome"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "leaning its whole soft dome slightly forward and bouncing gently upward once in eager curiosity"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "lifts her right felt hand slightly higher keeping all five distinct felt fingers clearly spread open"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "tilts her head warmly with a welcoming smile, making a gentle open-palm reassuring motion"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "gently bouncing happily up and down twice in place with blissful closed curved arc eyes"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "holds the warm ceramic soup bowl carefully in both felt hands, nodding warmly twice in welcome"
+  }
+}

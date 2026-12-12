@@ -1,0 +1,67 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "o8",
+ "text": "어서 와요! 오늘은 눈사람 안 됐네~",
+ "dur": 2.388,
+ "words": [
+  {
+   "text": "어서",
+   "start": 0.17,
+   "end": 0.371
+  },
+  {
+   "text": "와요!",
+   "start": 0.431,
+   "end": 0.571
+  },
+  {
+   "text": "오늘은",
+   "start": 0.912,
+   "end": 1.193
+  },
+  {
+   "text": "눈사람",
+   "start": 1.253,
+   "end": 1.614
+  },
+  {
+   "text": "안",
+   "start": 1.674,
+   "end": 1.754
+  },
+  {
+   "text": "됐네~",
+   "start": 1.815,
+   "end": 2.388
+  }
+ ],
+ "source": {
+  "key": "3703de9ba82629af9acbe47caf1763cd",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 8288,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "식당 사장님이 따뜻한 국그릇을 들고 문을 활짝 열며 반갑고 유쾌하게 맞이한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 496
+ }
+}

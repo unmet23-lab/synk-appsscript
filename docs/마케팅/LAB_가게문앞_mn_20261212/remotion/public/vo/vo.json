@@ -1,0 +1,111 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 0.75,
+  "tempo": 0.95,
+  "seed": 1288,
+  "lufs": -16
+ },
+ "made": "2026-12-12T10:15:05.860Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "곧 열리겠지…",
+   "dur": 1.1,
+   "syllablesPerSec": 4.55,
+   "src": "m1.wav",
+   "key": "846d66015761aa564dcbf9a771ff3d27",
+   "words": 2
+  },
+  {
+   "id": "o2",
+   "text": "어머, 지금 브레이크 타임이에요.",
+   "dur": 2.123,
+   "syllablesPerSec": 6.12,
+   "src": "o2.wav",
+   "key": "c2f129035ed89e5f284a79319eb2936c",
+   "words": 4
+  },
+  {
+   "id": "f3",
+   "text": "문 앞에선 이 세 마디를 물어봐!",
+   "dur": 2.157,
+   "syllablesPerSec": 5.56,
+   "src": "f3.wav",
+   "key": "cb28fc8346b24e2ae4923a47b7d28923",
+   "words": 6
+  },
+  {
+   "id": "m4",
+   "text": "지금 식사 돼요?",
+   "dur": 1.212,
+   "syllablesPerSec": 4.95,
+   "src": "m4.wav",
+   "key": "33544208276d2f4bf3ee7780caa4480f",
+   "words": 3
+  },
+  {
+   "id": "m5",
+   "text": "몇 시에 열어요?",
+   "dur": 1.342,
+   "syllablesPerSec": 4.47,
+   "src": "m5.wav",
+   "key": "a85c544e3406f898e30406c4648677e0",
+   "words": 3
+  },
+  {
+   "id": "o5",
+   "text": "다섯 시요.",
+   "dur": 0.707,
+   "syllablesPerSec": 5.66,
+   "src": "o5.wav",
+   "key": "e5861f86593c63dfe997aa3f72c9653d",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "몇 시까지 해요?",
+   "dur": 1.189,
+   "syllablesPerSec": 5.05,
+   "src": "m6.wav",
+   "key": "ad9af546cc669cc436fd7e00b89a734d",
+   "words": 3
+  },
+  {
+   "id": "o6",
+   "text": "밤 열 시까지요!",
+   "dur": 1.05,
+   "syllablesPerSec": 5.71,
+   "src": "o6.wav",
+   "key": "59682c587c73951f41066b565e2aaa5a",
+   "words": 3
+  },
+  {
+   "id": "m7",
+   "text": "다섯 시 딱 맞춰 왔어요!",
+   "dur": 1.706,
+   "syllablesPerSec": 5.28,
+   "src": "m7.wav",
+   "key": "4be093795b82267e26b030e57fada252",
+   "words": 5
+  },
+  {
+   "id": "o8",
+   "text": "어서 와요! 오늘은 눈사람 안 됐네~",
+   "dur": 2.388,
+   "syllablesPerSec": 5.44,
+   "src": "o8.wav",
+   "key": "3703de9ba82629af9acbe47caf1763cd",
+   "words": 6
+  }
+ ]
+}

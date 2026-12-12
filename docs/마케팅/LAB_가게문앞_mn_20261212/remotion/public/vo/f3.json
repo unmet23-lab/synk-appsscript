@@ -1,0 +1,67 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f3",
+ "text": "문 앞에선 이 세 마디를 물어봐!",
+ "dur": 2.157,
+ "words": [
+  {
+   "text": "문",
+   "start": 0.02,
+   "end": 0.14
+  },
+  {
+   "text": "앞에선",
+   "start": 0.201,
+   "end": 0.563
+  },
+  {
+   "text": "이",
+   "start": 0.644,
+   "end": 0.664
+  },
+  {
+   "text": "세",
+   "start": 0.744,
+   "end": 0.865
+  },
+  {
+   "text": "마디를",
+   "start": 0.926,
+   "end": 1.248
+  },
+  {
+   "text": "물어봐!",
+   "start": 1.308,
+   "end": 2.157
+  }
+ ],
+ "source": {
+  "key": "cb28fc8346b24e2ae4923a47b7d28923",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 0.8,
+   "tempo": 0.95,
+   "seed": 3311,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "한국 친구가 눈을 털어 주며 식당 문 앞에서 먼저 물어볼 세 가지 표현을 또박또박 친절하게 알려 준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 218
+ }
+}
