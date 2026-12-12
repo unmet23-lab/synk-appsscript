@@ -1,0 +1,621 @@
+{
+  "version": 1,
+  "items": {
+    "파김치가 되다": {
+      "slug": "pagimchiga-doeda",
+      "roman": "pagimchiga doeda",
+      "meaning": "To be completely worn out, with no energy left.",
+      "literal": "To become green-onion kimchi.",
+      "example": "I ran for so long in P.E. class that I was totally wiped out."
+    },
+    "그림의 떡": {
+      "slug": "geurimui-tteok",
+      "roman": "geurimui tteok",
+      "meaning": "Something you really want but cannot have or use.",
+      "literal": "Rice cake in a picture.",
+      "example": "Those sneakers are so expensive that they're just pie in the sky for me."
+    },
+    "수박 겉 핥기": {
+      "slug": "subak-geot-halgi",
+      "roman": "subak geot halgi",
+      "meaning": "Dealing with only the surface of something without understanding what is inside.",
+      "literal": "Licking the outside of a watermelon.",
+      "example": "My test prep only scratched the surface."
+    },
+    "비행기를 태우다": {
+      "slug": "bihaenggireul-taeuda",
+      "roman": "bihaenggireul taeuda",
+      "meaning": "To praise someone far too much.",
+      "literal": "To put someone on an airplane.",
+      "example": "My friends saw my drawing and praised it to the skies."
+    },
+    "바가지를 쓰다": {
+      "slug": "bagajireul-sseuda",
+      "roman": "bagajireul sseuda",
+      "meaning": "To be overcharged; to pay far more than something is worth.",
+      "literal": "To wear a gourd bowl (on your head).",
+      "example": "I bought tteokbokki at the festival and got ripped off."
+    },
+    "바람을 넣다": {
+      "slug": "barameul-neota",
+      "roman": "barameul neota",
+      "meaning": "To egg someone on until they want to do something.",
+      "literal": "To blow air into something.",
+      "example": "My friend talked me into it, so I bought a new game console."
+    },
+    "사공이 많으면 배가 산으로 간다": {
+      "slug": "sagongi-maneumyeon-baega-saneuro-ganda",
+      "roman": "sagongi maneumyeon baega saneuro ganda",
+      "meaning": "When everyone insists on their own way and no one leads, nothing gets done right.",
+      "literal": "When there are many boatmen, the boat goes up the mountain.",
+      "example": "In our group project everyone only pushed their own ideas, so the whole thing went off the rails."
+    },
+    "오지랖이 넓다": {
+      "slug": "ojirapi-neolda",
+      "roman": "ojirapi neolda",
+      "meaning": "To meddle in everything, even what is none of your business.",
+      "literal": "The front flap of one's coat is wide.",
+      "example": "My desk partner is such a busybody that she pokes into all our classmates' business."
+    },
+    "엉덩이가 무겁다": {
+      "slug": "eongdeongiga-mugeopda",
+      "roman": "eongdeongiga mugeopda",
+      "meaning": "Once seated, to hardly ever get up.",
+      "literal": "One's bottom is heavy.",
+      "example": "My older brother really sticks to his seat; once he sits down, he studies for hours."
+    },
+    "원숭이도 나무에서 떨어진다": {
+      "slug": "wonsungido-namueseo-tteoreojinda",
+      "roman": "wonsungido namueseo tteoreojinda",
+      "meaning": "Even someone skilled and experienced makes a mistake now and then.",
+      "literal": "Even monkeys fall from trees.",
+      "example": "Even the top student can make mistakes. Even monkeys fall from trees, right?"
+    },
+    "고래 싸움에 새우 등 터진다": {
+      "slug": "gorae-ssaume-saeu-deung-teojinda",
+      "roman": "gorae ssaume saeu deung teojinda",
+      "meaning": "When the strong fight each other, an innocent weaker party gets hurt in the middle.",
+      "literal": "When whales fight, the shrimp's back bursts.",
+      "example": "My older brothers were fighting, but I'm the one who got scolded. I was the shrimp caught between whales."
+    },
+    "도토리 키 재기": {
+      "slug": "dotori-ki-jaegi",
+      "roman": "dotori ki jaegi",
+      "meaning": "Comparing things that are all so similar there is no point in comparing.",
+      "literal": "Acorns measuring their heights.",
+      "example": "Everyone's math scores in our class are pretty much the same; it's acorns comparing heights."
+    },
+    "등잔 밑이 어둡다": {
+      "slug": "deungjan-michi-eodupda",
+      "roman": "deungjan michi eodupda",
+      "meaning": "The thing closest to you is often the hardest to notice or know.",
+      "literal": "It is dark right under the oil lamp.",
+      "example": "The phone I was looking for was right next to me. It's always darkest right under the lamp."
+    },
+    "찬물을 끼얹다": {
+      "slug": "chanmureul-kkieonda",
+      "roman": "chanmureul kkieonda",
+      "meaning": "To spoil a good mood or something that is going well.",
+      "literal": "To pour cold water over something.",
+      "example": "Everyone was excited, but my little brother threw cold water on it by bringing up homework."
+    },
+    "깨가 쏟아지다": {
+      "slug": "kkaega-ssodajida",
+      "roman": "kkaega ssodajida",
+      "meaning": "To be delightfully happy and sweet together, like a loving couple.",
+      "literal": "Sesame seeds pour out.",
+      "example": "My uncle and his wife are newlyweds, so they're always lovey-dovey."
+    },
+    "국수를 먹다": {
+      "slug": "guksureul-meokda",
+      "roman": "guksureul meokda",
+      "meaning": "To get married (noodles are traditionally served at wedding feasts).",
+      "literal": "To eat a bowl of noodles.",
+      "example": "My aunt said she's getting married, so I asked for the date: \"So when are you going to treat us to noodles?\""
+    },
+    "손을 씻다": {
+      "slug": "soneul-ssitda",
+      "roman": "soneul ssitda",
+      "meaning": "To cut ties with something wrong or shady and quit for good.",
+      "literal": "To wash one's hands with water.",
+      "example": "My brother used to cheat people by claiming to sell game items, but now he has completely washed his hands of it."
+    },
+    "손이 맵다": {
+      "slug": "soni-maepda",
+      "roman": "soni maepda",
+      "meaning": "Even a light slap from this person really hurts.",
+      "literal": "One's hands are spicy, like chili pepper.",
+      "example": "My sister only tapped me on the back, but it still stings. She really has a heavy hand."
+    },
+    "손에 땀을 쥐다": {
+      "slug": "sone-ttameul-jwida",
+      "roman": "sone ttameul jwida",
+      "meaning": "To be on the edge of your seat with tension and suspense.",
+      "literal": "To clutch sweat in one's hands.",
+      "example": "The final was tied right up until the end, so I watched with sweaty palms."
+    },
+    "입이 짧다": {
+      "slug": "ibi-jjalda",
+      "roman": "ibi jjalda",
+      "meaning": "To be a picky or very light eater.",
+      "literal": "One's mouth is short.",
+      "example": "My little brother is such a picky eater that he only eats two dumplings, even though he likes them."
+    },
+    "입을 모으다": {
+      "slug": "ibeul-moeuda",
+      "roman": "ibeul moeuda",
+      "meaning": "When many people say the same thing; to agree with one voice.",
+      "literal": "To gather many people's mouths together.",
+      "example": "My classmates all agreed that the band performance was the best part of the festival."
+    },
+    "배가 아프다": {
+      "slug": "baega-apeuda",
+      "roman": "baega apeuda",
+      "meaning": "To feel jealous when someone else does well.",
+      "literal": "One's stomach hurts.",
+      "example": "Only my friend got picked, and even while congratulating him, I secretly felt jealous."
+    },
+    "발 벗고 나서다": {
+      "slug": "bal-beotgo-naseoda",
+      "roman": "bal beotgo naseoda",
+      "meaning": "To step in eagerly and help with all one's effort.",
+      "literal": "To take off one's shoes and step forward barefoot.",
+      "example": "There was a lot to clean up after the festival, and even the kids from the class next door jumped in to help."
+    },
+    "발이 묶이다": {
+      "slug": "bari-mukkida",
+      "roman": "bari mukkida",
+      "meaning": "To be stuck somewhere and unable to move or act.",
+      "literal": "One's feet are tied with a rope.",
+      "example": "Every flight was canceled because of the snow, so I was stranded at the airport."
+    },
+    "머리를 맞대다": {
+      "slug": "meorireul-matdaeda",
+      "roman": "meorireul matdaeda",
+      "meaning": "To put heads together to discuss or decide something.",
+      "literal": "To bring heads close together.",
+      "example": "My friends and I put our heads together to decide what to sell at our festival booth."
+    },
+    "눈코 뜰 사이 없다": {
+      "slug": "nunko-tteul-sai-eopda",
+      "roman": "nunko tteul sai eopda",
+      "meaning": "To be extremely busy, without a moment to spare.",
+      "literal": "To have no time even to open one's eyes and nose.",
+      "example": "At the festival booth I was taking orders and handling payments, so I didn't have a moment to breathe."
+    },
+    "눈에 불을 켜다": {
+      "slug": "nune-bureul-kyeoda",
+      "roman": "nune bureul kyeoda",
+      "meaning": "To want something badly or pay intense attention to it.",
+      "literal": "To light fires in one's eyes.",
+      "example": "I wanted that one limited-edition sticker so much that I searched everywhere for it with eagle eyes."
+    },
+    "눈 가리고 아웅": {
+      "slug": "nun-garigo-aung",
+      "roman": "nun garigo aung",
+      "meaning": "A clumsy, obvious attempt to fool someone.",
+      "literal": "Covering one's eyes and going \"meow\" like a cat.",
+      "example": "He copied the answers, changed only the ink color, and pretended he solved them himself. Who does he think he's fooling?"
+    },
+    "코가 납작해지다": {
+      "slug": "koga-napjakaejida",
+      "roman": "koga napjakaejida",
+      "meaning": "To be humbled; to lose face after being shown up.",
+      "literal": "One's nose gets pressed flat.",
+      "example": "I bragged that I was the fastest and then came in last, so I was really put in my place."
+    },
+    "콧대가 높다": {
+      "slug": "kotdaega-nopda",
+      "roman": "kotdaega nopda",
+      "meaning": "To be stuck-up and full of oneself.",
+      "literal": "The bridge of one's nose is high.",
+      "example": "My brother says he's the best at games and won't play with beginners. He's so stuck-up."
+    },
+    "귀가 따갑다": {
+      "slug": "gwiga-ttagapda",
+      "roman": "gwiga ttagapda",
+      "meaning": "A sound is so sharp and loud that it hurts to listen to.",
+      "literal": "One's ears sting as if pricked by a needle.",
+      "example": "The speaker in the auditorium let out a loud beep, and it hurt my ears."
+    },
+    "귀가 번쩍 뜨이다": {
+      "slug": "gwiga-beonjjeok-tteuida",
+      "roman": "gwiga beonjjeok tteuida",
+      "meaning": "To have one's ears perk up at something one hears.",
+      "literal": "One's closed ears suddenly fly open.",
+      "example": "My ears perked up when I heard that my favorite band was coming to our school."
+    },
+    "발목을 잡다": {
+      "slug": "balmogeul-japda",
+      "roman": "balmogeul japda",
+      "meaning": "To hold someone back so they cannot get free of something.",
+      "literal": "To grab someone by the ankle.",
+      "example": "I wanted to go out with my friends, but my overdue homework held me back."
+    },
+    "발등에 불이 떨어지다": {
+      "slug": "baldeunge-buri-tteoreojida",
+      "roman": "baldeunge buri tteoreojida",
+      "meaning": "For something urgent to suddenly be right on top of you.",
+      "literal": "A ball of fire drops onto the top of one's foot.",
+      "example": "I haven't even started the assignment due tomorrow morning, so now I'm in a real crunch."
+    },
+    "어깨가 무겁다": {
+      "slug": "eokkaega-mugeopda",
+      "roman": "eokkaega mugeopda",
+      "meaning": "To feel the weight of a heavy responsibility.",
+      "literal": "One's shoulders feel heavy, as if something were placed on them.",
+      "example": "It's my first time being class representative, and wanting to do well weighs heavily on my shoulders."
+    },
+    "허리띠를 졸라매다": {
+      "slug": "heorittireul-jollamaeda",
+      "roman": "heorittireul jollamaeda",
+      "meaning": "To live frugally and cut back on spending.",
+      "literal": "To pull one's belt tight around the body.",
+      "example": "I spent too much of my allowance, so this month I have to tighten my belt."
+    },
+    "혀를 내두르다": {
+      "slug": "hyeoreul-naedureuda",
+      "roman": "hyeoreul naedureuda",
+      "meaning": "To be so amazed or stunned that one is left speechless.",
+      "literal": "To stick out one's tongue and wag it around.",
+      "example": "My friend opened his hand, and the coin he'd been holding had vanished without a trace. Everyone was speechless."
+    },
+    "머리털이 곤두서다": {
+      "slug": "meoriteori-gonduseoda",
+      "roman": "meoriteori gonduseoda",
+      "meaning": "To be tense with fear or shock; to have one's hair stand on end.",
+      "literal": "One's hair stands straight up.",
+      "example": "I suddenly heard footsteps in the dark hallway, and my hair stood on end."
+    },
+    "가슴에 손을 얹다": {
+      "slug": "gaseume-soneul-eonda",
+      "roman": "gaseume soneul eonda",
+      "meaning": "To look honestly into one's own conscience.",
+      "literal": "To place one's palm on one's chest.",
+      "example": "Before blaming my friend, I put my hand on my heart and asked myself whether I had teased him first."
+    },
+    "손발이 맞다": {
+      "slug": "sonbari-matda",
+      "roman": "sonbari matda",
+      "meaning": "To work well together, in sync in thinking and in how things are done.",
+      "literal": "One's hands and feet move in step.",
+      "example": "When my friend spreads jam on the bread, I wrap it right away. We work together really well."
+    },
+    "눈독을 들이다": {
+      "slug": "nundogeul-deurida",
+      "roman": "nundogeul deurida",
+      "meaning": "To eye something greedily, wanting it.",
+      "literal": "To put a fierce, poisonous force into one's gaze.",
+      "example": "I've had my eye on the last strawberry bun at the school store since this morning."
+    },
+    "꼬리를 내리다": {
+      "slug": "kkorireul-naerida",
+      "roman": "kkorireul naerida",
+      "meaning": "To back down after losing one's nerve.",
+      "literal": "To lower a raised tail.",
+      "example": "My brother bragged he could beat anyone, but when he saw last year's champion, he backed down."
+    },
+    "골탕을 먹다": {
+      "slug": "goltangeul-meokda",
+      "roman": "goltangeul meokda",
+      "meaning": "To suffer a big loss or get into a real mess all at once.",
+      "literal": "Read as a food name: to eat a bowl of bone-marrow soup.",
+      "example": "My friend told me the wrong departure time, so I missed the train. I was the only one who got burned."
+    },
+    "뜸을 들이다": {
+      "slug": "tteumeul-deurida",
+      "roman": "tteumeul deurida",
+      "meaning": "To pause and take one's time before saying or doing something.",
+      "literal": "To let rice finish cooking with the heat left in the pot.",
+      "example": "My friend didn't say right away who won and kept us waiting for a long time."
+    },
+    "국물도 없다": {
+      "slug": "gungmuldo-eopda",
+      "roman": "gungmuldo eopda",
+      "meaning": "To get no share or benefit at all.",
+      "literal": "There isn't a single drop of broth in the bowl.",
+      "example": "We agreed to split the money we earned together, but my brother took it all. I didn't get a thing."
+    },
+    "호박씨를 까다": {
+      "slug": "hobakssireul-kkada",
+      "roman": "hobakssireul kkada",
+      "meaning": "To act innocent while secretly doing something else.",
+      "literal": "To shell pumpkin seeds.",
+      "example": "My friend said he wasn't interested in games, but he practiced in secret and entered a tournament. He was sneaky behind our backs."
+    },
+    "쥐도 새도 모르게": {
+      "slug": "jwido-saedo-moreuge",
+      "roman": "jwido saedo moreuge",
+      "meaning": "So secretly that nobody knows how it happened or where it went.",
+      "literal": "Without even the mice or the birds noticing.",
+      "example": "The snack on my desk vanished without a trace. Nobody knows who took it."
+    },
+    "쥐구멍에도 볕 들 날 있다": {
+      "slug": "jwigumeongedo-byeot-deul-nal-itda",
+      "roman": "jwigumeongedo byeot deul nal itda",
+      "meaning": "Even a hard life will one day get its stroke of good luck.",
+      "literal": "Even a mouse hole will have a day when sunlight shines in.",
+      "example": "I lost every competition I entered, but I finally won a prize. Every dog has its day."
+    },
+    "개구리 올챙이 적 생각 못 한다": {
+      "slug": "gaeguri-olchaengi-jeok-saenggak-mot-handa",
+      "roman": "gaeguri olchaengi jeok saenggak mot handa",
+      "meaning": "Someone whose situation has improved forgets their humble beginnings and acts superior.",
+      "literal": "The frog forgets it was once a tadpole.",
+      "example": "At first I couldn't catch the ball either, but now that I'm a bit better, I asked a new member why he couldn't even do that. The frog forgets it was a tadpole; that's me."
+    },
+    "낫 놓고 기역 자도 모른다": {
+      "slug": "nat-noko-giyeok-jado-moreunda",
+      "roman": "nat noko giyeok jado moreunda",
+      "meaning": "To be completely ignorant about something.",
+      "literal": "To see a sickle and still not recognize the letter ㄱ that it looks like.",
+      "example": "While watching baseball I kept asking my friend what a strike and an out were. When it comes to baseball, I don't know the first thing."
+    },
+    "꿩 먹고 알 먹는다": {
+      "slug": "kkwong-meokgo-al-meongneunda",
+      "roman": "kkwong meokgo al meongneunda",
+      "meaning": "To get two or more benefits from doing one thing.",
+      "literal": "To eat the pheasant and its eggs too.",
+      "example": "If I ride my bike to school, I get exercise and save on bus fare. It's like killing two birds with one stone."
+    },
+    "하늘이 노랗다": {
+      "slug": "haneuri-norata",
+      "roman": "haneuri norata",
+      "meaning": "To feel dizzy from a sudden shock.",
+      "literal": "The sky turns yellow.",
+      "example": "When I heard the video I'd spent two months on had been deleted, my world spun. I was so shocked I just stood there in a daze for a while."
+    },
+    "하늘이 무너져도 솟아날 구멍이 있다": {
+      "slug": "haneuri-muneojyeodo-sosanal-gumeongi-itda",
+      "roman": "haneuri muneojyeodo sosanal gumeongi itda",
+      "meaning": "No matter how bad things get, there is always a way out.",
+      "literal": "Even if the sky falls, there is a hole to climb out through.",
+      "example": "My presentation file disappeared, but I had sent a copy to a friend. They say there's always a way out even if the sky falls, and it's true."
+    },
+    "티끌 모아 태산": {
+      "slug": "tikkeul-moa-taesan",
+      "roman": "tikkeul moa taesan",
+      "meaning": "Even tiny things add up to something big if you keep collecting them.",
+      "literal": "Gather specks of dust and make a great mountain.",
+      "example": "I saved 500 won every day and was able to buy the bike I wanted. Every little bit really does add up."
+    },
+    "소 잃고 외양간 고친다": {
+      "slug": "so-ilko-oeyanggan-gochinda",
+      "roman": "so ilko oeyanggan gochinda",
+      "meaning": "Acting only after the damage is done, when it is already too late.",
+      "literal": "Fixing the cowshed after losing the cow.",
+      "example": "I turned on autosave only after losing my homework file. It's like locking the barn door after the horse has bolted."
+    },
+    "하룻강아지 범 무서운 줄 모른다": {
+      "slug": "harutgangaji-beom-museoun-jul-moreunda",
+      "roman": "harutgangaji beom museoun jul moreunda",
+      "meaning": "To rashly take on something far beyond you, out of inexperience.",
+      "literal": "A day-old puppy doesn't know to fear a tiger.",
+      "example": "After learning table tennis for one day, I challenged the school champion and didn't win a single point. Fools rush in, and that fool was me."
+    },
+    "가재는 게 편": {
+      "slug": "gajaeneun-ge-pyeon",
+      "roman": "gajaeneun ge pyeon",
+      "meaning": "People who are alike or connected tend to side with and cover for each other.",
+      "literal": "The crayfish takes the crab's side.",
+      "example": "The referee only let his club friend's fouls slide. Birds of a feather stick together, I guess."
+    },
+    "금강산도 식후경": {
+      "slug": "geumgangsando-sikugyeong",
+      "roman": "geumgangsando sikugyeong",
+      "meaning": "Nothing is fun on an empty stomach, so eat first.",
+      "literal": "Even Mount Geumgang is for sightseeing after a meal.",
+      "example": "We're at the amusement park, but I'm so hungry I don't want to ride anything. They say even Mount Geumgang comes after a meal. Let's eat first."
+    },
+    "개천에서 용 난다": {
+      "slug": "gaecheoneseo-yong-nanda",
+      "roman": "gaecheoneseo yong nanda",
+      "meaning": "A great person rises from a humble or poor background.",
+      "literal": "A dragon comes out of a small stream.",
+      "example": "An older student who couldn't even afford a cram school won an international piano competition. People said a dragon came out of a small stream."
+    },
+    "낮말은 새가 듣고 밤말은 쥐가 듣는다": {
+      "slug": "nanmareun-saega-deutgo-bammareun-jwiga-deunneunda",
+      "roman": "nanmareun saega deutgo bammareun jwiga deunneunda",
+      "meaning": "Be careful what you say, even when you think no one is listening.",
+      "literal": "Birds hear words spoken by day, and mice hear words spoken by night.",
+      "example": "We thought we were alone in the classroom and talked about the surprise party, but the birthday friend heard it all from the hallway. Walls have ears, so I need to be careful."
+    },
+    "백지장도 맞들면 낫다": {
+      "slug": "baekjijangdo-matdeulmyeon-natda",
+      "roman": "baekjijangdo matdeulmyeon natda",
+      "meaning": "Even an easy job goes better when people work together.",
+      "literal": "Even a sheet of white paper is easier to lift with two people.",
+      "example": "Folding the flyers with my friend was done much faster than doing it alone. That must be why they say many hands make light work."
+    },
+    "입에 침이 마르다": {
+      "slug": "ibe-chimi-mareuda",
+      "roman": "ibe chimi mareuda",
+      "meaning": "To say something again and again, especially in praise.",
+      "literal": "The spit in one's mouth dries up.",
+      "example": "Every time we meet, my sister raves on and on about that singer's voice."
+    },
+    "빛 좋은 개살구": {
+      "slug": "bit-joeun-gaesalgu",
+      "roman": "bit joeun gaesalgu",
+      "meaning": "Something that looks good on the outside but has no real substance.",
+      "literal": "A wild apricot with a lovely color.",
+      "example": "My new pencil case is shiny and pretty, but it can't even fit two pencils. All show and no substance."
+    },
+    "쇠귀에 경 읽기": {
+      "slug": "soegwie-gyeong-ilgi",
+      "roman": "soegwie gyeong ilgi",
+      "meaning": "No matter how often you tell someone, they don't listen or understand.",
+      "literal": "Reading scripture into a cow's ear.",
+      "example": "I've told my little brother many times not to open my diary, but he opens it anyway. It's like talking to a brick wall."
+    },
+    "얼굴이 두껍다": {
+      "slug": "eolguri-dukkeopda",
+      "roman": "eolguri dukkeopda",
+      "meaning": "To be shameless, with no sense of embarrassment.",
+      "literal": "One's face is thick.",
+      "example": "He still hasn't paid back the money he borrowed last time, and now he wants to borrow more. He's really shameless."
+    },
+    "날개 돋친 듯이 팔리다": {
+      "slug": "nalgae-dotchin-deusi-pallida",
+      "roman": "nalgae dotchin deusi pallida",
+      "meaning": "To sell very fast; to fly off the shelves.",
+      "literal": "To sell as if the goods had sprouted wings.",
+      "example": "The cookies our class made flew off the shelves at the festival. They sold out in less than an hour."
+    },
+    "우물을 파도 한 우물을 파라": {
+      "slug": "umureul-pado-han-umureul-para",
+      "roman": "umureul pado han umureul para",
+      "meaning": "Stick with one thing until the end; spreading yourself thin gets you nowhere.",
+      "literal": "Even when you dig a well, dig in only one spot.",
+      "example": "I learned a little piano and a little guitar and quit both, so I can't play a single song properly. They say to dig one well, so this time I'm going to stick with guitar."
+    },
+    "간에 기별도 안 가다": {
+      "slug": "gane-gibyeoldo-an-gada",
+      "roman": "gane gibyeoldo an gada",
+      "meaning": "To have eaten so little that it hardly counts.",
+      "literal": "The food one ate doesn't even send word to one's liver.",
+      "example": "After practice I had just one bite of tteokbokki, and it barely made a dent. I'm still hungry."
+    },
+    "손이 크다": {
+      "slug": "soni-keuda",
+      "roman": "soni keuda",
+      "meaning": "To be generous and spend or give freely.",
+      "literal": "One's hands are bigger than usual.",
+      "example": "My sister is so generous that when even two friends come over, she orders three pizzas."
+    },
+    "발이 넓다": {
+      "slug": "bari-neolda",
+      "roman": "bari neolda",
+      "meaning": "To know a lot of people and get around widely.",
+      "literal": "One's feet are wide.",
+      "example": "My sister knows so many people that even at another school's festival she runs into lots of friends."
+    },
+    "눈이 높다": {
+      "slug": "nuni-nopda",
+      "roman": "nuni nopda",
+      "meaning": "To have high standards and want only the very best.",
+      "literal": "One's eyes sit up high.",
+      "example": "My little brother has such high standards that when we shop for sneakers, he calls most of them meh and picks only the expensive, pretty ones."
+    },
+    "귀가 얇다": {
+      "slug": "gwiga-yalda",
+      "roman": "gwiga yalda",
+      "meaning": "To be easily swayed by what others say.",
+      "literal": "One's ears are thin.",
+      "example": "I'm so easily swayed that whenever a friend says something is good, I want to buy it too."
+    },
+    "배꼽이 빠지다": {
+      "slug": "baekkobi-ppajida",
+      "roman": "baekkobi ppajida",
+      "meaning": "To be hilariously funny.",
+      "literal": "One's belly button pops out.",
+      "example": "My friend imitated our teacher's way of talking, and I laughed my head off."
+    },
+    "미역국을 먹다": {
+      "slug": "miyeokgugeul-meokda",
+      "roman": "miyeokgugeul meokda",
+      "meaning": "To fail an exam.",
+      "literal": "To eat seaweed soup.",
+      "example": "My name isn't on the list of people who passed the certificate exam. I failed again this time."
+    },
+    "식은 죽 먹기": {
+      "slug": "sigeun-juk-meokgi",
+      "roman": "sigeun juk meokgi",
+      "meaning": "Something very easy to do.",
+      "literal": "Eating porridge that has cooled down.",
+      "example": "For my sister, who won a Rubik's Cube contest, solving one side of a cube is a piece of cake."
+    },
+    "김칫국부터 마시다": {
+      "slug": "gimchitgukbuteo-masida",
+      "roman": "gimchitgukbuteo masida",
+      "meaning": "To act as if something is settled before the other person has even agreed.",
+      "literal": "To drink the kimchi broth first, before anything else.",
+      "example": "My friend never said she'd go with me, but I've already picked a destination for our trip. I counted my chickens before they hatched."
+    },
+    "간이 콩알만 해지다": {
+      "slug": "gani-kongalman-haejida",
+      "roman": "gani kongalman haejida",
+      "meaning": "To become very scared.",
+      "literal": "One's liver shrinks to the size of a bean.",
+      "example": "Strange noises kept coming from the classroom where I'd been left alone, and I was scared stiff."
+    },
+    "간 떨어지다": {
+      "slug": "gan-tteoreojida",
+      "roman": "gan tteoreojida",
+      "meaning": "To be badly startled.",
+      "literal": "One's liver drops down.",
+      "example": "I was reading when my little brother suddenly yelled behind me, and I nearly jumped out of my skin."
+    },
+    "간이 크다": {
+      "slug": "gani-keuda",
+      "roman": "gani keuda",
+      "meaning": "To be fearless and very bold.",
+      "literal": "One's liver is bigger than usual.",
+      "example": "I'm too scared to go on it, but my little brother rides that tall ride all by himself. He's really fearless."
+    },
+    "파리 날리다": {
+      "slug": "pari-nallida",
+      "roman": "pari nallida",
+      "meaning": "For a business to have no customers and be dead quiet.",
+      "literal": "To let flies fly around.",
+      "example": "At the school festival, only the stall from the class next door was packed, and ours was dead all morning."
+    },
+    "우물 안 개구리": {
+      "slug": "umul-an-gaeguri",
+      "roman": "umul an gaeguri",
+      "meaning": "Someone with a narrow view who doesn't know the wider world.",
+      "literal": "A frog in a well.",
+      "example": "I was the fastest runner at our school, so I thought I was the fastest anywhere. At the national meet there were many kids faster than me. I was a frog in a well."
+    },
+    "고양이 세수하듯": {
+      "slug": "goyangi-sesuhadeut",
+      "roman": "goyangi sesuhadeut",
+      "meaning": "Washing so quickly and lightly that it hardly counts.",
+      "literal": "Like a cat washing its face.",
+      "example": "I overslept, so I barely washed. I just splashed some water on my face and ran out."
+    },
+    "바람맞다": {
+      "slug": "barammatda",
+      "roman": "barammatda",
+      "meaning": "To be stood up by someone who doesn't show up as promised.",
+      "literal": "To be hit by the wind.",
+      "example": "We were supposed to see a movie together, but my friend never came. I got stood up today."
+    },
+    "하늘의 별 따기": {
+      "slug": "haneurui-byeol-ttagi",
+      "roman": "haneurui byeol ttagi",
+      "meaning": "Something extremely hard to get or achieve.",
+      "literal": "Picking a star from the sky.",
+      "example": "Tickets sell out the moment they're released, so getting a ticket to that singer's concert is nearly impossible."
+    },
+    "해가 서쪽에서 뜨다": {
+      "slug": "haega-seojjogeseo-tteuda",
+      "roman": "haega seojjogeseo tteuda",
+      "meaning": "Something so unexpected that it seems impossible.",
+      "literal": "The sun rises in the west.",
+      "example": "My little brother, who never does the dishes, says he'll do them first. The sun must have risen in the west today."
+    },
+    "물에 빠진 생쥐": {
+      "slug": "mure-ppajin-saengjwi",
+      "roman": "mure ppajin saengjwi",
+      "meaning": "Looking soaked to the skin and miserable.",
+      "literal": "A little mouse that fell into the water.",
+      "example": "I got caught in a downpour without an umbrella, and my clothes are stuck to me. I look like a drowned rat."
+    },
+    "불 보듯 뻔하다": {
+      "slug": "bul-bodeut-ppeonhada",
+      "roman": "bul bodeut ppeonhada",
+      "meaning": "So obvious that there is no doubt what will happen.",
+      "literal": "As clear as looking at fire.",
+      "example": "It takes an hour to get to the stadium, so if we take the 7:30 bus, it's obvious we'll be late for the 8 o'clock game."
+    },
+    "물 건너가다": {
+      "slug": "mul-geonneogada",
+      "roman": "mul geonneogada",
+      "meaning": "For a chance to be gone, with nothing more you can do.",
+      "literal": "To cross the water to the other side.",
+      "example": "They said sign-ups ended yesterday. My chance to perform at the school festival this year is gone."
+    }
+  }
+}
