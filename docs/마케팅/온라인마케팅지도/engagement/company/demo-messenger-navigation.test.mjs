@@ -69,6 +69,7 @@ test('workroom entries exit demo and reload the real account before personal wor
 test('the actual demo shell exposes an enabled messenger entry with its real-account transition explained',()=>{
   const f=fixture();f.installShell();f.run("shell('<p>demo graph</p>')");
   const messenger=f.app.innerHTML.match(/<button\b[^>]*data-tab="messenger"[^>]*>/)?.[0];assert.ok(messenger);assert.doesNotMatch(messenger,/\bdisabled(?:\s|=|>)/);assert.match(f.app.innerHTML,/<section\b[^>]*data-tools-group="primary" aria-label="실제 공간으로 이동">(?:(?!<\/section>)[\s\S])*data-tab="messenger"/);assert.match(f.app.innerHTML,/실제 공간으로 나가기/);
+  assert.doesNotMatch(f.app.innerHTML,/data-tab="handbook"/,'오프라인 한국어 교육 보관(12-12): 데모의 실제 공간으로 나가기에도 회사 안내가 없다');
 });
 
 test('a fresh messenger page loads the real authenticated user and state before rendering its workspace',async()=>{

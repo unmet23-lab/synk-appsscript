@@ -43,7 +43,10 @@ async function screenshot(name){const path=join(out,name);await page.screenshot(
 async function fit(width,frame,label){await page.setViewportSize({width,height:960});await page.waitForTimeout(120);const outer=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));const child=frame?await frame.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})):null;check(label+' fits '+width,outer.scroll<=outer.width&&(!child||child.scroll<=child.width),{outer,child});}
 async function teacherFrame(){const handle=page.locator('#teacher-workspace iframe');await handle.waitFor();const frame=await handle.elementHandle().then(e=>e.contentFrame());await frame.waitForFunction(()=>document.documentElement.dataset.ready==='true');return frame;}
 async function chooseClass(classId){await page.locator('.teacher-class-controls select').selectOption(classId);return teacherFrame();}
-async function chooseCompanyTab(tab){if(await page.locator('.ws-side').isVisible()){await page.locator(`.ws-side [data-tab="${tab}"]`).first().click();return;}await page.locator('#ws-tools-toggle').click();await page.locator(`#ws-tools-drawer [data-tab="${tab}"]`).click();}
+// 오프라인 한국어 교육 보관(12-12): 수업은 메뉴와 더보기에서 빠지고, 학생 관리의 「반에서 출결 찍기」(students-view.js) 같은 앱 안 링크로만 열린다.
+// 보관 중이면 그 링크와 같은 꼴(a[data-action=tab][data-tab=teaching])을 눌러 새로고침 없이 연다. 되살리면 예전처럼 메뉴 단추를 누른다.
+async function teachingArchived(){return page.evaluate(()=>typeof waEntryArchived==='function'&&waEntryArchived('teaching'));}
+async function chooseCompanyTab(tab){if(tab==='teaching'&&await teachingArchived()){await page.evaluate(()=>{const a=document.createElement('a');a.href='/?tab=teaching';a.dataset.action='tab';a.dataset.tab='teaching';a.hidden=true;document.body.append(a);a.click();a.remove();});return;}if(await page.locator('.ws-side').isVisible()){await page.locator(`.ws-side [data-tab="${tab}"]`).first().click();return;}await page.locator('#ws-tools-toggle').click();await page.locator(`#ws-tools-drawer [data-tab="${tab}"]`).click();}
 async function refreshTeacher(frame){await frame.locator('#refresh').click();await frame.waitForFunction(()=>document.documentElement.dataset.ready==='true');}
 async function currentState(){return classroom.state();}
 async function localCompanyLink(user){
@@ -93,19 +96,33 @@ try{
     }
     report.unexpectedRequests.push(url.href);return route.abort();
   });
-  await page.goto(base+'/?tab=teaching');await page.locator('#connect').waitFor({state:'visible'});
-  check('teacher-only entry offers SYNK ID without a company password form',await page.locator('[data-form=auth]').count()===0);
-  check('teacher-only entry exposes no company menu',await page.locator('.workspace-rail').count()===0&&await page.locator('[data-action=tab]').count()===0);
-  await page.locator('#connect').click();await page.waitForURL(base+'/?tab=teaching');await page.locator('.teacher-class-controls select').waitFor();
-  check('teacher-only login leaves company account authority absent',await page.evaluate(async()=>(await fetch('/api/me').then(r=>r.json())).user===null));
+  await page.goto(base+'/?tab=teaching');
+  // 오프라인 한국어 교육 보관(12-12): 교사 전용 입장은 닫혀 회사 로그인으로 간다. 보관 중에는 그것을 확인하고, 아래 교실 검사는 회사 교사로 로그인해서 한다.
+  const entryArchived=await teachingArchived(),who=entryArchived?'company-teacher':'teacher-only';
+  async function companyTeacherLogin(){await page.goto(base+'/');await page.locator('[name=email]').fill(staff.email);await page.locator('[name=password]').fill(password);await page.locator('[data-form=auth] button[type=submit]').click();await page.locator('.ws-side').waitFor();await localCompanyLink(staff);}
+  if(entryArchived){
+    await page.locator('[data-form=auth]').waitFor({state:'attached'});
+    check('archived teacher-only entry shows the company login instead of the SYNK ID connect button',await page.locator('#connect').count()===0);
+    report.skipped=[...(report.skipped||[]),'teacher-only entry archived on 2026-12-12: classroom checks run as the company teacher'];
+    // 수업 세션은 회사 로그인과 다른 쿠키라, 회사 로그인 뒤 수업 화면의 SYNK ID 연결을 눌러야 반 고르기가 열린다.
+    await companyTeacherLogin();await page.goto(base+'/?tab=teaching');await page.locator('.teacher-class-controls select:visible, #connect:visible').first().waitFor();
+    if(await page.locator('#connect').isVisible()){await page.locator('#connect').click();await page.waitForURL(base+'/?tab=teaching');}
+    await page.locator('.teacher-class-controls select').waitFor();
+  }else{
+    await page.locator('#connect').waitFor({state:'visible'});
+    check('teacher-only entry offers SYNK ID without a company password form',await page.locator('[data-form=auth]').count()===0);
+    check('teacher-only entry exposes no company menu',await page.locator('.workspace-rail').count()===0&&await page.locator('[data-action=tab]').count()===0);
+    await page.locator('#connect').click();await page.waitForURL(base+'/?tab=teaching');await page.locator('.teacher-class-controls select').waitFor();
+    check('teacher-only login leaves company account authority absent',await page.evaluate(async()=>(await fetch('/api/me').then(r=>r.json())).user===null));
+  }
   check('assigned class picker uses the real classroom service',await page.locator('.teacher-class-controls select option').count()===3);
   let frame=await chooseClass(classroom.cls.class_id);
   check('teacher sees shared learner evidence from actual fixture responses',(await frame.locator('#student-detail .evidence-title h3').textContent())==='문항 기록'&&(await frame.locator('.skill-number').allTextContents()).some(value=>value.includes('3 / 3')));
   check('teacher iframe has scoped classroom methods and no native bridge or tokens',await frame.evaluate(()=>typeof synkDesktop==='undefined'&&typeof synkTeacher==='undefined'&&Object.keys(parent.SYNKClassroomHost).every(key=>!/(token|auth|learning|memory)/i.test(key))));
-  for(const width of [1440,390,320]){await fit(width,frame,'teacher-only student detail');await screenshot('teacher-only-students-'+width+'.png');}
+  for(const width of [1440,390,320]){await fit(width,frame,who+' student detail');await screenshot(who+'-students-'+width+'.png');}
   await page.setViewportSize({width:1440,height:960});
   await frame.locator('#assign').click();await frame.locator('#content-select').selectOption('reading-condition');await frame.locator('#assignment-title').fill('합성 UI 과제');await frame.locator('textarea[name=instructions]').fill('합성 검증용 조건 안내를 직접 읽고 확인하세요.');
-  for(const width of [390,320]){await fit(width,frame,'teacher assignment dialog');await screenshot('teacher-only-assignment-dialog-'+width+'.png');}
+  for(const width of [390,320]){await fit(width,frame,'teacher assignment dialog');await screenshot(who+'-assignment-dialog-'+width+'.png');}
   await page.setViewportSize({width:1440,height:960});await frame.locator('#assignment-form button[type=submit]').click();await frame.locator('#assignment-dialog').waitFor({state:'hidden'});
   const state=await currentState(),assignment=state.assignments.find(a=>a.title==='합성 UI 과제');check('teacher UI creates a canonical PostgreSQL assignment',assignment?.contentId==='reading-condition');
   await frame.locator(`[data-edit="${assignment.id}"]`).click();await frame.locator('#assignment-title').fill('합성 UI 수정 과제');await frame.locator('textarea[name=instructions]').fill('합성 수정 안내: 신청 조건 두 가지를 확인하세요.');await frame.locator('#assignment-form button[type=submit]').click();await frame.locator('#assignment-dialog').waitFor({state:'hidden'});
@@ -116,9 +133,9 @@ try{
   check('teacher UI observation is retained separately from scored evidence',(await frame.locator('#observations').textContent()).includes('합성 관찰')&&(await currentState()).observations.length===1);
   const second=await chooseClass(secondClass.class_id);check('changing the assigned class removes prior learner and assignment context',await second.locator('.student-row').count()===0&&!(await second.locator('#assignments').textContent()).includes('합성 UI 수정 과제'));
   frame=await chooseClass(classroom.cls.class_id);check('returning to the original class restores canonical history',(await frame.locator('#assignments').textContent()).includes('합성 UI 수정 과제'));
-  await page.goto(base+'/');await page.locator('[name=email]').fill(staff.email);await page.locator('[name=password]').fill(password);await page.locator('[data-form=auth] button[type=submit]').click();await page.locator('.ws-side').waitFor();await localCompanyLink(staff);
+  if(!entryArchived)await companyTeacherLogin();
   await page.goto(base+'/?tab=teaching');await page.locator('.teacher-class-controls select').waitFor();frame=await chooseClass(classroom.cls.class_id);
-  check('company teacher uses the same integrated shell and classroom',await page.locator('#ws-tools-drawer [data-tab=teaching]').count()===1&&(await frame.locator('#class-title').textContent()).includes('합성 검증 수업'));
+  check('company teacher uses the same integrated shell and classroom',await page.locator('#ws-tools-drawer [data-tab=teaching]').count()===(await teachingArchived()?0:1)&&(await frame.locator('#class-title').textContent()).includes('합성 검증 수업'));
   await frame.locator('#assign').click();await frame.locator('textarea[name=instructions]').fill('왕복해도 남아야 하는 교사 과제 초안');const beforeFrame=frame;await frame.evaluate(()=>window.__qaDraftIdentity='persisted-draft');
   await chooseCompanyTab('messenger');const messengerHandle=page.locator('#workspace-messenger iframe');await messengerHandle.waitFor();const messenger=await messengerHandle.elementHandle().then(e=>e.contentFrame());await messenger.locator('#composer-input').waitFor();
   const composer=messenger.locator('#composer-input');await composer.fill('왕복해도 남아야 하는 메신저 초안');

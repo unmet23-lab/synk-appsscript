@@ -54,7 +54,7 @@ const StudentsView=(()=>{
   }
   function inner(vm){
     if(vm.phase==='loading')return head('학생 관리')+notice(vm.notice)+'<p class="st-empty" role="status">학생 관리를 여는 중이에요.</p>';
-    if(vm.phase==='signin')return head('SYNK ID로 로그인해 주세요','학생 기록은 「LAB 한국어 수업」과 같은 로그인으로 열어요. 반에 배정된 선생님과 원장만, 계정을 잇고 공유를 켠 학생만 볼 수 있어요.')+notice(vm.notice)
+    if(vm.phase==='signin')return head('SYNK ID로 로그인해 주세요','학생 기록은 선생님 SYNK ID로 로그인하면 열려요. 반에 배정된 선생님과 원장만, 계정을 잇고 공유를 켠 학생만 볼 수 있어요.')+notice(vm.notice)
       +`<div class="st-signin">${vm.signin.message?`<p class="st-muted">${esc(vm.signin.message)}</p>`:''}<button type="button" class="st-primary" data-st-action="sign-in" data-st-focus="sign-in" ${vm.signin.restoring?'disabled':''}>${vm.signin.restoring?'로그인을 확인하는 중이에요':'SYNK ID로 로그인'}</button>${vm.signin.restoring?' <button type="button" class="st-secondary" data-st-action="reload" data-st-focus="reload">다시 확인</button>':''}</div>`;
     if(vm.phase==='empty')return head('학생 관리')+notice(vm.notice)+(vm.canReload?'<button type="button" class="st-secondary" data-st-action="reload" data-st-focus="reload">다시 불러오기</button>':'');
     // 다시 불러오는 동안 단추가 그렇다고 보인다(Fable 다시 검수 FA3).

@@ -542,7 +542,9 @@ function wsSourceMark(item){return item.kind==='client'?workspaceCompanyMark('PU
 // 뒤 카드를 누르면 맨 앞으로 온다. 방 선반의 오브제를 누르면 그 방의 카드만 남는다.
 // 움직임(넘긴 카드가 내려가고 다음 카드가 드러남, 끝낸 카드 줄에 구슬이 붙음, 장수 굴림)은 workspace-jelly.js가 맡고, 여기는 그릴 글만 만든다.
 const WS_DECK_BACK=3;
-function wsOfficeRoom(){return WS_ROOMS.some(room=>room.id===wsOffice.room)?wsOffice.room:'';}
+// 사무실의 「아카데미」 방은 오프라인 한국어 교육 보관(12-12)으로 숨긴다. 그 방에 모이던 LAB 문의와 SNS 일은 전체 줄에 그대로 남는다.
+function wsOfficeRooms(){return WS_ROOMS.filter(room=>!(room.id==='lab'&&typeof waEntryArchived==='function'&&waEntryArchived('teaching')));}
+function wsOfficeRoom(){return wsOfficeRooms().some(room=>room.id===wsOffice.room)?wsOffice.room:'';}
 function wsDeckItems(model){
   const room=wsOfficeRoom(),list=room?model.items.filter(item=>item.room===room):model.items.slice();
   const at=wsOffice.pin?list.findIndex(item=>item.key===wsOffice.pin):-1;
@@ -728,7 +730,7 @@ function wsRoomWait(model,room,enabled=true){
 }
 function wsOfficeRoomsHtml(model=workspaceTurnModel()){
   const sel=wsOfficeRoom();
-  return WS_ROOMS.map(room=>{
+  return wsOfficeRooms().map(room=>{
     const enabled=wsRoomEnabled(room),n=enabled?wsRoomCount(model,room.id):0,wait=wsRoomWait(model,room,enabled);
     return `<button type="button" class="wj-room${sel===room.id?' is-sel':''}" data-room="${room.id}" data-wj="room" aria-pressed="${sel===room.id}"${enabled?'':' disabled'} aria-label="${escape(wsRoomLabel(room,enabled,n,wait))}"><span class="wj-lb" aria-hidden="true"><i class="wj-dot"></i><span class="wj-lb-name">${escape(room.job)}</span><b>${n&&!wait?`${n}장`:''}</b></span></button>`;
   }).join('');

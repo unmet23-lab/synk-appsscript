@@ -1381,13 +1381,13 @@ function adminWorkCardMarkup(extra) {
               : '<span class="admin-cell-sub">다시 지정할 검토 배정 0건</span>'}
           </div>
         </div>
-        <div class="admin-work-box is-wide">
+        ${typeof waEntryArchived==='function'&&waEntryArchived('teaching')?'':`<div class="admin-work-box is-wide">
           <h4>SYNK LAB 수업</h4>
           <p class="admin-cell-sub">LAB 수업과 학급 수치는 아직 이 화면에 연결되지 않았습니다. 학급과 수업 진행 현황은 기존 수업 화면에서 확인해 주세요.</p>
           <div class="admin-row-actions">
             <button type="button" class="btn small" data-action="tab" data-tab="teaching">수업 화면으로 이동</button>
           </div>
-        </div>
+        </div>`}
       </div>
     </section>
   `;

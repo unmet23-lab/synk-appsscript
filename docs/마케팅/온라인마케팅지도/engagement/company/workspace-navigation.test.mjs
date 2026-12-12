@@ -299,8 +299,9 @@ test('resize before the app state script loads does not break workspace initiali
 });
 
 test('people remains available within the server member scope for every signed-in role',()=>{
-  for(const [role,count] of [['admin',4],['manager',1],['member',1],['viewer',1]]){
-    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','teaching','students']);
+  // 오프라인 한국어 교육 보관(12-12): 「아카데미 한국어 수업」과 「회사 안내」는 메뉴에서 빠진다(workspace-access.js WA_ARCHIVED_ENTRIES).
+  for(const [role,count] of [['admin',3],['manager',0],['member',0],['viewer',0]]){
+    const f=fixture(role);assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','students']);
     assert.equal(f.run('workspaceUtilityTabs().length'),count);
     f.run("selectWorkspaceView('members');syncWorkspaceLocation()");
     assert.equal(f.state.tab,'members');assert.equal(f.location.searchParams.get('tab'),'members');
@@ -321,8 +322,22 @@ test('the shared posts screen opens only for admins and keeps its address',()=>{
 
 test('server computed admin access includes all company tabs',()=>{
   const f=fixture('admin');f.state.user.workspaceAccess=workspaceAccess({...f.state.user,active:true});
-  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','teaching','path','students','lectures']);
-  assert.deepEqual(Array.from(f.run('workspaceUtilityTabs().map(row=>row[0])')),['handbook','admin','ops-health','settings']);
+  assert.deepEqual(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','path','students','lectures']);
+  assert.deepEqual(Array.from(f.run('workspaceUtilityTabs().map(row=>row[0])')),['admin','ops-health','settings']);
+  // 보관한 탭도 열 수 있는 목록(이동 허용과 제목 찾기)에는 그대로 남는다.
+  assert.deepEqual(Array.from(f.run('workspaceOpenableTabs().map(row=>row[0])')),['home','crm','messenger','workroom','social','members','research','teaching','path','students','lectures']);
+  assert.deepEqual(Array.from(f.run('workspaceUtilityTabsAll().map(row=>row[0])')),['handbook','admin','ops-health','settings']);
+});
+
+test('archived offline classroom leaves the menus but still opens from student care for staff who use classes',()=>{
+  for(const role of ['admin','member']){
+    const f=fixture(role);
+    assert.equal(f.run("waEntryArchived('teaching')"),true);
+    assert.equal(Array.from(f.run('workspaceAvailableTabs().map(row=>row[0])')).includes('teaching'),false);
+    assert.equal(f.run("waViewAllowed('teaching')"),true);
+    f.run("selectWorkspaceView('students');selectWorkspaceView('teaching');syncWorkspaceLocation()");
+    assert.equal(f.state.tab,'teaching');assert.equal(f.location.searchParams.get('tab'),'teaching');
+  }
 });
 
 test('teaching has a canonical direct entry without leaking marketing filters into classroom links',()=>{
@@ -334,13 +349,14 @@ test('teaching has a canonical direct entry without leaking marketing filters in
   assert.equal(f.location.searchParams.get('tab'),'teaching');
 });
 
-test('company guidance is accessible through settings for every role and retains its direct URL without a sidebar',()=>{
+test('archived company guidance leaves the menus for every role but keeps its direct URL without a sidebar',()=>{
   const f=fixture('viewer');f.state.workspaceSidebarOpen=true;f.run("selectWorkspaceView('handbook');syncWorkspaceLocation()");
   assert.equal(f.state.tab,'handbook');assert.equal(f.state.workspaceSidebarOpen,false);assert.equal(f.location.searchParams.get('tab'),'handbook');assert.equal(f.location.searchParams.has('section'),false);
   assert.equal(f.run('workspacePrimaryView()'),'handbook');
   assert.equal(f.run('workspaceHasContextMenu()'),false);
   for(const role of ['admin','manager','member','viewer']){
-    const crew=fixture(role);assert.ok(crew.run("workspaceUtilityTabs().some(row=>row[0]==='handbook')"));
+    const crew=fixture(role);assert.equal(crew.run("workspaceUtilityTabs().some(row=>row[0]==='handbook')"),false);
+    assert.ok(crew.run("workspaceUtilityTabsAll().some(row=>row[0]==='handbook')"));
     crew.run("selectWorkspaceView('handbook')");assert.equal(crew.state.tab,'handbook');
   }
 });
@@ -646,6 +662,24 @@ test('GB8 · GC11~GC16: 새 통합 탭에서도 자동 갱신과 새로고침이
   ctx.state.tab='workflow-board';
   assert.ok(vm.runInContext('wfbVisibleTabs().map(([id])=>id)',ctx).includes('guide'));
   assert.match(wfb,/const ids=wfbVisibleTabs\(\)\.map/);
+});
+
+test('오프라인 한국어 교육 보관(12-12): 명령창은 회사 안내 갈래와 결과를 빼고, 보관을 풀면 돌아온다',()=>{
+  const src=rel129Source('workspace-command.js');
+  for(const archived of [true,false]){
+    const shown=[],host={innerHTML:'',contains:()=>false,querySelectorAll:()=>[]};
+    const ctx=vm.createContext({
+      waEntryArchived:id=>archived&&id==='handbook',modal:(title,sub,html)=>shown.push({title,sub,html}),escape:value=>String(value),
+      document:{activeElement:null,addEventListener(){},querySelector:sel=>sel.includes('data-wscmd-results')?host:null},clearTimeout(){},setTimeout(){},
+    });
+    vm.runInContext(src,ctx);vm.runInContext('openWorkspaceCommand()',ctx);
+    assert.equal(/data-wscmd-kind="guide"/.test(shown[0].html),!archived,'회사 안내 갈래 단추');
+    assert.equal(shown[0].sub.includes('회사 안내'),!archived,'창 머리 안내 글');
+    vm.runInContext("wscmdState.query='안내';wscmdState.serverItems=[{kind:'guide',title:'크루 핸드북',href:'/?tab=handbook'},{kind:'member',title:'검증 동료',href:'/?tab=members'}];wscmdRenderResults()",ctx);
+    assert.equal(host.innerHTML.includes('크루 핸드북'),!archived,'서버가 돌려준 회사 안내 결과');assert.ok(host.innerHTML.includes('검증 동료'));
+    vm.runInContext("wscmdState.serverItems=[{kind:'guide',title:'크루 핸드북',href:'/?tab=handbook'}];wscmdRenderResults()",ctx);
+    assert.equal(/일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요/.test(host.innerHTML),archived,'회사 안내뿐이면 결과 없음으로 보인다');
+  }
 });
 
 // ── 판 129 최종 검수(ws-overhaul-rel129) GB7·GA1·GA2 / GC1·GC5·GC6·GC10 회귀 시험 ──

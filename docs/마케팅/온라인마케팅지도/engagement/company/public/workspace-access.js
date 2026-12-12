@@ -107,7 +107,15 @@ function waViewAllowed(view,section=''){
   if(view==='members')return Boolean(state.user);if(view==='settings')return isAdmin();
   return true;
 }
-function workspaceAvailableTabs(){return workspacePrimaryTabs.filter(([id])=>waViewAllowed(id));}
+// 오프라인 한국어 교육(LAB 아카데미)은 2026-12-12부터 보관한다(유호님 「원래 오프라인 한국어 교육관련한것들은 지금은 보관처리해줘」).
+// 메뉴, 명령창, 계정 창, 사무실 방, 교사 전용 입장처럼 들어가는 문만 닫고 화면과 서버 기능, 반과 출결 자료는 그대로 둔다.
+// 「회사 안내」에 남은 문서도 모두 LAB 학원 크루 핸드북과 커리큘럼, 학부모 안내라 함께 넣는다.
+// 학생 관리는 유학생 관리로 남기므로(결정 12-12) 그 화면의 「반에서 출결 찍기」는 지금처럼 수업 화면을 연다. 되살릴 때는 이 목록에서 빼면 된다.
+const WA_ARCHIVED_ENTRIES=Object.freeze(['teaching','handbook']);
+function waEntryArchived(id){return WA_ARCHIVED_ENTRIES.includes(id);}
+// 열 수 있는 탭(이동 허용과 제목 찾기)과 메뉴에 보이는 탭을 나눈다. 보관한 탭은 열 수는 있어도 메뉴에는 없다.
+function workspaceOpenableTabs(){return workspacePrimaryTabs.filter(([id])=>waViewAllowed(id));}
+function workspaceAvailableTabs(){return workspaceOpenableTabs().filter(([id])=>!waEntryArchived(id));}
 function waNavigationAllowed(view,section=''){
   if(waViewAllowed(view,section))return true;
   // A permitted source link may belong to another concurrently held company.
@@ -214,7 +222,7 @@ function waMemberModal(id){
   const member=(state.data?.members||[]).find(row=>row.id===id);if(!member||!isAdmin())return;
   const access=member.workspaceAccess||{memberships:[],duties:[],revision:0};
   const stoppedNote=member.active===false?'<div class="note-box warn"><div><strong>현재 이용 중지된 계정이에요.</strong>배정 내용은 명부에 저장되지만, 이용을 다시 허용하기 전까지 실제 접근 권한은 열리지 않아요.</div></div>':'';
-  modal('회사·직무·담당 업무',escape(member.name),`<form data-form="wa-member" data-id="${escape(id)}" data-revision="${access.revision||0}" class="form-stack"><div class="form-error" role="alert"></div>${stoppedNote}${waFields(access)}<p class="notice">저장하면 이 직원의 다른 기기 로그인은 정리되고 새 권한이 적용돼요. 모든 소속과 담당을 해제하면 전사 공통 도구(오늘·메신저·사람·회사 안내)만 남아요.</p><div class="modal-actions">${button('취소','close-modal')}<button type="submit" class="btn primary">배정 저장</button></div></form>`,true);
+  modal('회사·직무·담당 업무',escape(member.name),`<form data-form="wa-member" data-id="${escape(id)}" data-revision="${access.revision||0}" class="form-stack"><div class="form-error" role="alert"></div>${stoppedNote}${waFields(access)}<p class="notice">저장하면 이 직원의 다른 기기 로그인은 정리되고 새 권한이 적용돼요. 모든 소속과 담당을 해제하면 ${waEntryArchived('handbook')?'사무실, 메신저, 사람':'사무실, 메신저, 사람, 회사 안내'} 같은 전사 공통 도구만 남아요.</p><div class="modal-actions">${button('취소','close-modal')}<button type="submit" class="btn primary">배정 저장</button></div></form>`,true);
 }
 async function waInvites(){
   if(!state.user)return;
@@ -546,7 +554,7 @@ function waWorkPage(){
   const title=isPath?'상담·정착 업무':'강의 일정';
   const subtitle=isPath
     ?'유학·정착 상담 일정과 지원할 내용을 기록하고 PATH 책임자와 공유해요.'
-    :'SHIFT 강의 일정과 준비 내용을 관리해요. 어학당 학급 수업은 LAB 내 수업에서 다뤄요.';
+    :'SHIFT 강의 일정과 준비 내용을 관리해요.';
   const key=state.user.id+':'+company;
   if(wa.workKey!==key||wa.workConflictKey===key){wa.workConflictKey='';wa.workKey=key;wa.work=null;wa.workError='';wa.workLoading=false;wa.request++;}
   const activeTarget=wa.workTarget&&wa.workTarget.userId===state.user.id&&wa.workTarget.company===company&&wa.workTarget.tab===state.tab?wa.workTarget:null;

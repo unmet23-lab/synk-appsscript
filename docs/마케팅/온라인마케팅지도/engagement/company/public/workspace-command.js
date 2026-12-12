@@ -25,6 +25,12 @@ const WSCMD_KIND_LABELS = {
   guide: '회사 안내',
 };
 
+// 회사 안내 문서는 모두 LAB 학원 핸드북과 커리큘럼이라 오프라인 한국어 교육 보관(2026-12-12)과 함께 명령창에서도 뺀다.
+// 주소(?tab=handbook)로는 그대로 열린다. 되살릴 때는 workspace-access.js의 보관 목록에서 handbook을 빼면 여기도 돌아온다.
+function wscmdGuideArchived() {
+  return typeof waEntryArchived === 'function' && waEntryArchived('handbook');
+}
+
 function wscmdQuickActions() {
   const list = [];
   list.push({ id: 'daily-wrapup', title: '오늘 하루 마감 10초 요약', subtitle: '오늘 완료한 일과 내일 최우선 3건을 한 장으로 정리해요', badge: '실행' });
@@ -132,13 +138,14 @@ function wscmdRenderResults() {
   }
 
   if (q.length >= 1 && kind !== 'action') {
+    const serverItems = wscmdState.serverItems.filter(item => !(item.kind === 'guide' && wscmdGuideArchived()));
     if (wscmdState.loading) {
       sections.push('<p class="wscmd-empty" role="status">워크스페이스 전체에서 찾고 있어요…</p>');
     } else if (wscmdState.error) {
       sections.push(`<p class="wscmd-empty" role="alert" data-ws-state="error">${escape(wscmdState.error)}</p>`);
-    } else if (wscmdState.serverItems.length) {
+    } else if (serverItems.length) {
       const grouped = new Map();
-      for (const item of wscmdState.serverItems) {
+      for (const item of serverItems) {
         if (!grouped.has(item.kind)) grouped.set(item.kind, []);
         grouped.get(item.kind).push(item);
       }
@@ -211,9 +218,9 @@ function openWorkspaceCommand() {
     ['member', '사람'],
     ['channel', '채널'],
     ['guide', '회사 안내'],
-  ];
+  ].filter(([id]) => !(id === 'guide' && wscmdGuideArchived()));
 
-  modal('통합 빠른 검색', '고객, 프로젝트, 문의, 동료, 회사 안내, 빠른 실행을 한 번에 찾아요.', `<div class="wscmd-wrap">
+  modal('통합 빠른 검색', wscmdGuideArchived() ? '고객, 프로젝트, 문의, 동료, 빠른 실행을 한 번에 찾아요.' : '고객, 프로젝트, 문의, 동료, 회사 안내, 빠른 실행을 한 번에 찾아요.', `<div class="wscmd-wrap">
     <label class="wscmd-input">${typeof searchIcon === 'function' ? searchIcon() : ''}<input type="search" data-wscmd-input aria-label="전사 통합 검색" placeholder="고객 이름, 이메일, 프로젝트, 동료, 메뉴 검색…" autocomplete="off"></label>
     <div class="wscmd-filters" role="group" aria-label="검색 범위">${filterTabs.map(([id, label]) => `<button type="button" class="wscmd-pill${id === 'all' ? ' is-on' : ''}" aria-pressed="${id === 'all'}" data-wscmd-kind="${id}">${label}</button>`).join('')}</div>
     <div class="wscmd-results" data-wscmd-results aria-live="polite"></div>

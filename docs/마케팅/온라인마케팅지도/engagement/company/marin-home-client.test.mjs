@@ -157,14 +157,14 @@ test('weekly summary action is fixed and exact task deep links survive a fresh w
   assert.equal(await home.run('dispatchMarinAction(0,0)'),true);assert.equal(home.location.href,'http://localhost:4191/?tab=social&section=results','주간 정리는 SNS 성과로(10-24)');assert.equal(home.requests.length,0);
 });
 
-test('a home refresh preserves the focused prompt and caret with teaching and guidance reachable in Tools',()=>{
+test('a home refresh preserves the focused prompt and caret with the archived classroom and guidance left out of Tools',()=>{
   const f=fixture();f.run("ensureMarinSession();marinHome.draft='성과를 확인하고 싶어요'");const input=f.nodes.get('marin-input');input.value=f.home.draft;input.selectionStart=3;input.selectionEnd=5;input.focus();
   let markup='';const app={get innerHTML(){return markup;},set innerHTML(value){markup=value;const replacement=f.element('textarea');replacement.id='marin-input';f.nodes.set('marin-input',replacement);f.document.activeElement=null;},querySelectorAll:()=>[],contains:()=>true,querySelector:()=>null};
   Object.assign(f.context,{app,renderedTab:'home'});f.run(appSource.slice(appSource.indexOf('function shell('),appSource.indexOf('function render()')));f.run('shell(marinHomePage())');
   assert.equal(f.document.activeElement,f.nodes.get('marin-input'));assert.equal(f.nodes.get('marin-input').value,f.home.draft);assert.equal(f.nodes.get('marin-input').selectionStart,3);assert.equal(f.nodes.get('marin-input').selectionEnd,5);
   const tools=markup.match(/<aside class="ws-tools-drawer"[\s\S]*?<\/aside>/)?.[0]||'';
   // The same permitted destinations live in Tools; refresh still preserves IME and selection.
-  assert.equal((tools.match(/<button[^>]*data-action="tab"/g)||[]).length,10);assert.equal((tools.match(/data-tab="students"/g)||[]).length,1,'학생 관리 is reachable in Tools for teaching or PATH staff');assert.match(tools,/data-tab="home"[\s\S]*data-tab="crm"[\s\S]*data-tab="messenger"[\s\S]*data-tab="workroom"[\s\S]*data-tab="social"[\s\S]*data-tab="members"[\s\S]*data-tab="research"[\s\S]*data-tab="teaching"/);assert.match(tools,/data-action="command"/);assert.equal((tools.match(/data-tab="handbook"/g)||[]).length,1,'the shared handbook remains reachable in Tools');assert.doesNotMatch(markup,/id="workspace-sidebar(?:-toggle)?"|class="workspace-rail"|class="home-workspaces"|class="home-resume"|class="rail-account"|class="workspace-appbar"/);assert.equal((markup.match(/data-action="marin-account"/g)||[]).length,1);assert.doesNotMatch(markup,/data-tab="settings"/);assert.equal(f.requests.length,0);
+  assert.equal((tools.match(/<button[^>]*data-action="tab"/g)||[]).length,8);assert.equal((tools.match(/data-tab="students"/g)||[]).length,1,'학생 관리 is reachable in Tools for teaching or PATH staff');assert.match(tools,/data-tab="home"[\s\S]*data-tab="crm"[\s\S]*data-tab="messenger"[\s\S]*data-tab="workroom"[\s\S]*data-tab="social"[\s\S]*data-tab="members"[\s\S]*data-tab="research"/);assert.doesNotMatch(tools,/data-tab="teaching"/,'오프라인 한국어 교육 보관(12-12): 수업은 Tools에서 빠진다');assert.match(tools,/data-action="command"/);assert.equal((tools.match(/data-tab="handbook"/g)||[]).length,0,'오프라인 한국어 교육 보관(12-12): 회사 안내(LAB 학원 문서)도 Tools에서 빠진다');assert.doesNotMatch(markup,/id="workspace-sidebar(?:-toggle)?"|class="workspace-rail"|class="home-workspaces"|class="home-resume"|class="rail-account"|class="workspace-appbar"/);assert.equal((markup.match(/data-action="marin-account"/g)||[]).length,1);assert.doesNotMatch(markup,/data-tab="settings"/);assert.equal(f.requests.length,0);
   const composing=f.nodes.get('marin-input');f.dispatch('compositionstart',composing);f.run('shell(marinHomePage())');assert.equal(f.nodes.get('marin-input'),composing,'an ongoing IME composition cannot be replaced by a background refresh');assert.equal(f.document.activeElement,composing);
 });
 
@@ -742,19 +742,19 @@ function shellDestinations(html){
 const shellTabs=set=>[...set].filter(key=>key.startsWith('tab:')).sort();
 // 2026-12-07 통합 개편: 고객(crm), 수집함(research), 운영 현황(ops-health) 허브와 로그인 전원 내 글감(workroom/stories)이 서랍과 사이드바에 동일하게 반영된다.
 const FROZEN_DRAWER={
-  "관리자":["account-login-info","command","device-notifications-open","href:/trial-feedback/","invite","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:admin","tab:crm","tab:handbook","tab:home","tab:lectures","tab:members","tab:messenger","tab:ops-health","tab:path","tab:research","tab:settings","tab:social","tab:students","tab:teaching","tab:workroom","wa-invites","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
-  "미지정":["account-login-info","command","device-notifications-open","href:/trial-feedback/","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:crm","tab:handbook","tab:home","tab:members","tab:messenger","tab:research","tab:social","tab:students","tab:teaching","tab:workroom","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
-  "LAB 교사":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:handbook","tab:home","tab:members","tab:messenger","tab:students","tab:teaching","tab:workroom"],
-  "LAB 운영":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:handbook","tab:home","tab:members","tab:messenger","tab:workroom"],
-  "PATH 상담":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:handbook","tab:home","tab:members","tab:messenger","tab:path","tab:workroom"],
-  "SHIFT 강사":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:handbook","tab:home","tab:lectures","tab:members","tab:messenger","tab:workroom"],
-  "SHIFT 자동화":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:handbook","tab:home","tab:members","tab:messenger","tab:workroom"],
-  "PULSE 제작":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:handbook","tab:home","tab:members","tab:messenger","tab:research","tab:workroom","workroom:desk","workroom:tools","workroom:trends"],
-  "SNS 담당":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:crm","tab:handbook","tab:home","tab:members","tab:messenger","tab:research","tab:social","tab:students","tab:teaching","tab:workroom","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
-  "겸임 · 모두":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:handbook","tab:home","tab:lectures","tab:members","tab:messenger","tab:research","tab:workroom","workroom:desk","workroom:tools","workroom:trends"],
-  "겸임 · SHIFT":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:handbook","tab:home","tab:lectures","tab:members","tab:messenger","tab:workroom"],
-  "겸임 · PULSE":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:handbook","tab:home","tab:members","tab:messenger","tab:research","tab:workroom","workroom:desk","workroom:tools","workroom:trends"],
-  "보기 전용":["account-login-info","command","device-notifications-open","href:/trial-feedback/","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:crm","tab:handbook","tab:home","tab:members","tab:messenger","tab:research","tab:social","tab:students","tab:teaching","tab:workroom","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
+  "관리자":["account-login-info","command","device-notifications-open","href:/trial-feedback/","invite","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:admin","tab:crm","tab:home","tab:lectures","tab:members","tab:messenger","tab:ops-health","tab:path","tab:research","tab:settings","tab:social","tab:students","tab:workroom","wa-invites","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
+  "미지정":["account-login-info","command","device-notifications-open","href:/trial-feedback/","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:crm","tab:home","tab:members","tab:messenger","tab:research","tab:social","tab:students","tab:workroom","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
+  "LAB 교사":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:home","tab:members","tab:messenger","tab:students","tab:workroom"],
+  "LAB 운영":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:home","tab:members","tab:messenger","tab:workroom"],
+  "PATH 상담":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:home","tab:members","tab:messenger","tab:path","tab:workroom"],
+  "SHIFT 강사":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:home","tab:lectures","tab:members","tab:messenger","tab:workroom"],
+  "SHIFT 자동화":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:home","tab:members","tab:messenger","tab:workroom"],
+  "PULSE 제작":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:home","tab:members","tab:messenger","tab:research","tab:workroom","workroom:desk","workroom:tools","workroom:trends"],
+  "SNS 담당":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:crm","tab:home","tab:members","tab:messenger","tab:research","tab:social","tab:students","tab:workroom","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
+  "겸임 · 모두":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:home","tab:lectures","tab:members","tab:messenger","tab:research","tab:workroom","workroom:desk","workroom:tools","workroom:trends"],
+  "겸임 · SHIFT":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:home","tab:lectures","tab:members","tab:messenger","tab:workroom"],
+  "겸임 · PULSE":["account-login-info","command","device-notifications-open","logout","panel:saved","panel:tasks","synk-id-account","tab:crm","tab:home","tab:members","tab:messenger","tab:research","tab:workroom","workroom:desk","workroom:tools","workroom:trends"],
+  "보기 전용":["account-login-info","command","device-notifications-open","href:/trial-feedback/","logout","panel:saved","panel:tasks","social:map","social:today","synk-id-account","tab:crm","tab:home","tab:members","tab:messenger","tab:research","tab:social","tab:students","tab:workroom","workroom:desk","workroom:pages","workroom:tools","workroom:trends"],
 };
 
 test('every membership reaches exactly the frozen drawer destinations: 1440 through the side menu and account menu, 390 through the bottom tabs and the more sheet',()=>{
@@ -763,6 +763,8 @@ test('every membership reaches exactly the frozen drawer destinations: 1440 thro
     const f=shellFixture(row);f.state.tab='home';
     const drawer=shellDestinations(f.run('workspaceToolsDrawer(false)'));drawers[name]=[...drawer].sort();
     assert.deepEqual(drawers[name],FROZEN_DRAWER[name],name+': the more sheet keeps the frozen drawer');
+    const utilityGroup=/<section class="ws-tools-group" data-tools-group="utility"[\s\S]*?<\/section>/.exec(f.run('workspaceToolsDrawer(false)'))?.[0]||'';
+    assert.ok(!utilityGroup||/data-tab="/.test(utilityGroup),name+': 오프라인 한국어 교육 보관(12-12): 회사와 관리 묶음은 단추가 있을 때만 그린다');
     // 1440: 메뉴(사무실 · 만들기 · SNS를 골랐을 때의 하위 줄까지) ∪ 계정 메뉴
     const side=new Set();
     for(const view of ['home','workroom','social']){f.state.tab=view;for(const key of shellDestinations(f.run('workspaceSideNav(false)')))side.add(key);}
@@ -783,8 +785,8 @@ test('every membership reaches exactly the frozen drawer destinations: 1440 thro
   assert.match(admin.run('workspaceSideNav(false)'),/<p class="ws-side-head">관리<\/p>[\s\S]*data-tab="admin"[\s\S]*data-tab="ops-health"[\s\S]*data-tab="settings"/);
   assert.doesNotMatch(member.run('workspaceSideNav(false)'),/data-tab="admin"|data-tab="ops-health"/);
   assert.match(admin.dialog(),/data-action="invite"[\s\S]*data-action="wa-invites"/);assert.doesNotMatch(member.dialog(),/data-action="invite"|data-action="wa-invites"/);
-  // 회사 안내는 모든 직원에게, 관리 묶음 밖에.
-  assert.match(member.run('workspaceSideNav(false)'),/<div class="ws-side-foot"[^>]*><ul class="ws-side-list"><li><a class="ws-side-link" href="\/\?tab=handbook"/);
+  // 회사 안내(LAB 학원 문서)는 오프라인 한국어 교육 보관(12-12)으로 사이드바에서 빠지고 주소로만 열린다.
+  assert.doesNotMatch(member.run('workspaceSideNav(false)'),/data-tab="handbook"/);assert.doesNotMatch(admin.run('workspaceSideNav(false)'),/data-tab="handbook"|data-tab="teaching"/);
 });
 
 test('account menu 내 할 일 and 저장한 메시지 close the dialog and operate the messenger',()=>{
