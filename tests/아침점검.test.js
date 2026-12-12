@@ -1446,3 +1446,53 @@ test('오푸스라우팅점검: unspecified_local 3건 이상이면 화이트리
     assert.match(r과거.event.detail, /user-dir\(3\), dir-1234abcd\(1\)/);
   } finally { 옛.지우기(); 새.지우기(); 과거.지우기(); 빡빡.지우기(); }
 });
+
+test('클로드 로그인 갱신은 수동 확인, 10일 초과, 연속 실패, 상태 손상을 구분한다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    const 상태파일 = path.join(환경.dir, 'renew.json');
+    const 지금 = new Date(환경.now);
+    const 전 = h => new Date(+지금 - h * 3600_000).toISOString();
+    const 읽기 = () => 아침점검.클로드로그인갱신건강점검({ 상태파일, 지금 });
+    const 점검 = 값 => { fs.writeFileSync(상태파일, JSON.stringify(값)); return 읽기(); };
+    assert.deepEqual(읽기(), []);
+    fs.writeFileSync(상태파일, '{');
+    assert.deepEqual(읽기(), ['클로드 로그인 자동 갱신 상태 파일을 읽지 못함']);
+    for (const 오류 of [
+      { schema: 'unknown' }, { status: 'unknown' }, { accounts: [] }, { accounts: { alice: null } },
+      { accounts: { bob: [] } }, { status: 'disabled', lastRunAt: 0 }, { lastSuccessAt: 'invalid' },
+      { lastAlertAt: false }, { lastSkippedAt: 'invalid' }, { firstSeenAt: {} },
+      { needsManualAliases: null }, { needsManualAliases: [1] }, { needsManualAliases: ['a@b'] },
+      { needsManualAliases: ['alice\nbob'] }, { consecutiveFailures: -1 }, { consecutiveFailures: '1' },
+      { consecutiveFailures: 1.5 }, { consecutiveFailures: Number.MAX_SAFE_INTEGER + 1 },
+    ]) {
+      assert.deepEqual(점검({ lastSuccessAt: 전(1), ...오류 }), ['클로드 로그인 갱신 상태 파일이 손상됨']);
+    }
+    assert.deepEqual(점검({ status: 'disabled', consecutiveFailures: 3 }), []);
+    assert.deepEqual(점검({ status: 'ok', lastSuccessAt: 전(240) }), []);
+    assert.deepEqual(점검({ status: 'busy', firstSeenAt: 전(24) }), []);
+    assert.match(점검({ status: 'busy', firstSeenAt: 전(25), lastSkippedAt: 전(1) })[0], /성공 기록 없음/);
+    assert.match(점검({ lastSuccessAt: 전(241) })[0], /241시간/);
+    for (const value of ['off', '0', 'false', '끔', ' OFF ']) {
+      const env = { SYNK_CLAUDE_RENEW_ENABLED: value };
+      assert.deepEqual(아침점검.클로드로그인갱신건강점검({ 상태파일, 지금, env }), []);
+    }
+    assert.match(점검({ lastSuccessAt: 전(1), consecutiveFailures: 2 })[0], /연속 실패 2회/);
+    assert.deepEqual(점검({ status: 'needs_manual', needsManualAliases: ['alice', 'bob'], lastSuccessAt: 전(10) }),
+      ['클로드 로그인 수동 확인 필요(alice, bob). 조치 후 --계정 <별칭> 재실행']);
+    assert.deepEqual(점검({ status: 'needs_manual', needsManualAliases: ['alice', 'bob'],
+      lastRunAt: '2026-12-11T19:20:00Z', lastSuccessAt: 전(10) }),
+      ['클로드 로그인 수동 확인 필요(alice, bob). 마지막 확인 12-12 04:20 KST. 조치 후 --계정 <별칭> 재실행']);
+    const sent = [];
+    const 옵션 = { ...계기판공통(환경, sent), skipWorkflowBoardSync: true, claudeRenewStateFile: 상태파일 };
+    const 결과 = await 아침점검.실행(옵션);
+    assert.deepEqual(결과.attentionIds, ['claude-login-renew-health']);
+    assert.match(sent[0].text, /수동 확인 필요\(alice, bob\)/);
+    assert.match(sent[0].text, /마지막 확인 12-12 04:20 KST.*조치 후 --계정 <별칭> 재실행/);
+    let 횟수 = 0;
+    const claudeRenewCheck = () => { 횟수++; return []; };
+    await 아침점검.실행({ ...옵션, claudeRenewCheck });
+    await 아침점검.실행({ ...옵션, claudeRenewCheck, skipClaudeRenewCheck: true });
+    assert.equal(횟수, 1);
+  } finally { 환경.지우기(); }
+});

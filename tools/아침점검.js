@@ -36,6 +36,7 @@ const 기록닫기 = require('./기록닫기.js');
 const 현장노트닫기 = require('./현장노트닫기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
+const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클로드로그인갱신.js');
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
 const 레이더후속 = require('./레이더후속처리.js');
@@ -532,6 +533,38 @@ function 클로드예약폴더() {
 /** 티스토리 세션 유지 상태 폴더 — SYNK_TISTORY_KEEPALIVE_DIR > %LOCALAPPDATA%\synk\tistory-keepalive */
 function 티스토리세션폴더() {
   return process.env.SYNK_TISTORY_KEEPALIVE_DIR ? path.resolve(process.env.SYNK_TISTORY_KEEPALIVE_DIR) : path.join(로컬앱폴더(), 'synk', 'tistory-keepalive');
+}
+
+function 클로드로그인갱신폴더() {
+  return process.env.SYNK_CLAUDE_RENEW_DIR ? path.resolve(process.env.SYNK_CLAUDE_RENEW_DIR) : path.join(로컬앱폴더(), 'synk', 'claude-login-renew');
+}
+
+function 클로드로그인갱신건강점검({ 상태파일, 지금 = new Date(), env = process.env } = {}) {
+  if (/^(off|0|false|끔)$/i.test(env.SYNK_CLAUDE_RENEW_ENABLED?.trim())) return [];
+  const 파일 = 상태파일 || path.join(클로드로그인갱신폴더(), 'state.json');
+  let 값;
+  try { 값 = JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, '')); }
+  catch (e) { return e.code === 'ENOENT' ? [] : ['클로드 로그인 자동 갱신 상태 파일을 읽지 못함']; }
+  if (!클로드갱신상태유효검사(값)) return ['클로드 로그인 갱신 상태 파일이 손상됨'];
+  if (값.status === 'disabled') return [];
+  const 별칭들 = 값.needsManualAliases ?? [];
+  const 문제 = [];
+  if (별칭들.length) {
+    const 시각 = 값.lastRunAt ? new Date(Date.parse(값.lastRunAt) + 9 * 3600_000).toISOString().slice(5, 16).replace('T', ' ') : '';
+    const 확인 = 시각 ? ` 마지막 확인 ${시각} KST.` : '';
+    문제.push(`클로드 로그인 수동 확인 필요(${별칭들.join(', ')}).${확인} 조치 후 --계정 <별칭> 재실행`);
+  }
+  const 성공 = Date.parse(값.lastSuccessAt);
+  const 경과 = Number.isFinite(성공) ? (지금.getTime() - 성공) / 3600_000 : Infinity;
+  const 실패 = Number(값.consecutiveFailures) || 0;
+  const 양보 = 값.status === 'busy' || (!값.status && 값.lastSkipReason === 'busy');
+  const 처음 = Date.parse(값.firstSeenAt || 값.lastRunAt || 값.lastSkippedAt);
+  if (!Number.isFinite(성공) && !실패 && 양보 && 지금.getTime() - 처음 <= 24 * 3600_000) return 문제;
+  if (경과 > 240 || 실패 >= 2) {
+    const 언제 = Number.isFinite(경과) ? `마지막 성공 후 ${Math.floor(경과)}시간 경과` : '성공 기록 없음';
+    문제.push(`클로드 로그인 자동 갱신 ${언제}(연속 실패 ${실패}회)`);
+  }
+  return 문제;
 }
 
 /** 클로드 예약 목록(tools/클로드예약/목록.json) — 못 읽으면 null(미실행 감지만 건너뛴다). */
@@ -1042,6 +1075,7 @@ async function 실행(옵션 = {}) {
   // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 · 클라우드 야간 QA · 2차 GCS 암호 백업 · 인스타 릴스 로그아웃 일시정지 (미설치/미실행 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
   for (const 점검 of [
     { 끔: 옵션.skipClaudeSchedCheck, 함수: 옵션.claudeSchedCheck, 파일: 옵션.claudeSchedStateFile, 기본: 클로드예약건강점검, id: 'claude-sched-health', kind: 'claude_sched', 이름: '클로드 예약 자동 순환' },
+    { 끔: 옵션.skipClaudeRenewCheck, 함수: 옵션.claudeRenewCheck, 파일: 옵션.claudeRenewStateFile, 기본: 클로드로그인갱신건강점검, id: 'claude-login-renew-health', kind: 'claude_login_renew', 이름: '클로드 로그인 자동 갱신' },
     { 끔: 옵션.skipTistoryKeepaliveCheck, 함수: 옵션.tistoryKeepaliveCheck, 파일: 옵션.tistoryKeepaliveStateFile, 기본: 티스토리세션건강점검, id: 'tistory-keepalive-health', kind: 'tistory_keepalive', 이름: '티스토리 세션 유지' },
     { 끔: 옵션.skipNightlyQaCheck, 함수: 옵션.nightlyQaCheck, 파일: 옵션.nightlyQaFile, 기본: ({ 상태파일, 지금 }) => 야간QA점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'nightly-qa-health', kind: 'nightly_qa', 이름: '클라우드 야간 QA' },
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
@@ -1328,7 +1362,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, radarNotified, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 오푸스라우팅점검, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, 오푸스라우팅점검, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 클로드로그인갱신건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
