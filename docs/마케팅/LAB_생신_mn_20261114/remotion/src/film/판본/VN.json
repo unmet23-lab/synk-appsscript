@@ -158,6 +158,7 @@
   "scene": "Hôm nay sinh nhật bà!",
   "sceneSize": 40,
   "level": "Mức kính ngữ {n}",
+  "levelMax": "TỐI ĐA",
   "reads": [
     "saeng-il chu-ka-hae",
     "saeng-il chu-ka-hae-yo",
@@ -185,8 +186,8 @@
   ],
   "tags": [
     "Với bạn bè",
-    "Với anh chị",
-    "Đổi cả từ “sinh nhật”",
+    "Với bề trên",
+    "Đổi 생일 thành 생신\n(kính ngữ)",
     "Nói thì đúng, cúi rạp thì lố!",
     "",
     "",
@@ -197,12 +198,12 @@
   "endSize": 38,
   "ask": "",
   "askSize": 36,
-  "coverAt": 10.3,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 11.65,
+  "hello": "Saeng-sin,",
+  "helloName": "베트남!",
+  "helloRead": "be-teu-nam",
+  "helloVo": "생신, 베트남!",
+  "helloSec": 1.35,
   "_원문": {
     "scene": "오늘은 할머니 생일이야!",
     "level": "높임말 단계 {n}",
@@ -215,13 +216,15 @@
     "means.6": "후우!(촛불 부는 소리)",
     "means.7": "케이크도 내 거야!(친구끼리 쓰는 「나(tớ)」)",
     "tags.0": "친구에게",
-    "tags.1": "손위 형 · 언니뻘에게",
-    "tags.2": "「생일」이라는 낱말까지 바꾼다",
+    "tags.1": "웃어른에게",
+    "tags.2": "생일을 생신으로 바꾼다\n(높임말)",
     "tags.3": "말은 맞는데, 납작 엎드리는 건 오버야!",
     "tags.5": "",
     "tags.7": "할머니는 웃어넘기시지만, 그렇게 말하는 건 버릇없는 거야!",
     "tags.4": "",
     "tags.6": "",
-    "endCard": "친구에게 → 생일 축하해\n할머니께 → 생신 축하드려요"
+    "endCard": "친구에게 → 생일 축하해\n할머니께 → 생신 축하드려요",
+    "hello": "생신 — 이 편의 낱말",
+    "levelMax": "최고(맨 위 단계)"
   }
 }

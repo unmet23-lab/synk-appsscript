@@ -226,8 +226,8 @@
     {
       "id": "ngPill",
       "칸": "진행",
-      "글": "Kattalarga bunday\ndeyilmaydi",
-      "원문": "어른에게는 이렇게\n말하지 않는다",
+      "글": "Kattalarga\nqoʻpol eshitiladi",
+      "원문": "어른에게는\n무례하게 들린다",
       "초": [
         5.28,
         6.8
@@ -293,8 +293,8 @@
     {
       "id": "okPill.1",
       "칸": "뜻",
-      "글": "Odobli rad",
-      "원문": "공손한 거절",
+      "글": "Odob bilan rad etish",
+      "원문": "예의 바르게 거절하기",
       "초": [
         7.3,
         9.2
@@ -323,8 +323,8 @@
     {
       "id": "means.8",
       "칸": "뜻",
-      "글": "Hafta oxiri togʻga!",
-      "원문": "주말에 산에 가자!",
+      "글": "Togʻga chiqaylik!",
+      "원문": "산에 가자!",
       "초": [
         9.25,
         10.6
@@ -563,7 +563,7 @@
     {
       "id": "means.4",
       "칸": "뜻",
-      "글": "Niyatingiz uchun rahmat",
+      "글": "Mehringiz uchun rahmat",
       "원문": "마음 써 주셔서 고마워요",
       "초": [
         16.75,
@@ -659,8 +659,8 @@
     {
       "id": "means.6",
       "칸": "뜻",
-      "글": "Keyingi safar",
-      "원문": "다음번에요",
+      "글": "Keyingi safar~",
+      "원문": "다음번에요~",
       "초": [
         19.9,
         21
@@ -767,8 +767,8 @@
     {
       "id": "end",
       "칸": "끝",
-      "글": "Ikki marta\n«keyingi safar»\n= «yoʻq» degani",
-      "원문": "두 번\n「다음번에요」\n= 「아니요」라는 뜻",
+      "글": "Ikki marta\n«keyingi safar»\n= «yoʻq»",
+      "원문": "두 번\n「다음번에요」\n= 「아니요」",
       "초": [
         23,
         25.6
@@ -795,7 +795,7 @@
     {
       "id": "게시글.instagram.본문.2",
       "칸": "게시글",
-      "글": "Koreyada boshliq yoki kattalarga toʻgʻridan-toʻgʻri 싫어요 (si-reo-yo, «xohlamayman») deyish odobsizlik hisoblanadi.",
+      "글": "Koreyada boshliq yoki kattalarga toʻgʻridan toʻgʻri 싫어요 (si-reo-yo, «xohlamayman») deyish odobsizlik hisoblanadi.",
       "원문": "한국에서는 상사나 어른에게 바로 싫어요(si-reo-yo, 「싫어요」)라고 하면 무례한 것으로 여겨진다."
     },
     {
@@ -819,13 +819,13 @@
     {
       "id": "게시글.instagram.본문.6",
       "칸": "게시글",
-      "글": "좀 생각해 볼게요 (jom saeng-ga-kae bol-ge-yo) = Oʻylab koʻraman — sizni kimgadir bilan tanishtirmoqchi yoki biror narsa sotmoqchi boʻlishganda",
+      "글": "좀 생각해 볼게요 (jom saeng-ga-kae bol-ge-yo) = Oʻylab koʻraman — sizni kimdir bilan tanishtirmoqchi yoki sizga biror narsa sotmoqchi boʻlishganda",
       "원문": "좀 생각해 볼게요(jom saeng-ga-kae bol-ge-yo) = 생각해 볼게요 — 누구를 소개해 주려 하거나 무언가를 팔려고 할 때"
     },
     {
       "id": "게시글.instagram.본문.7",
       "칸": "게시글",
-      "글": "마음만 받을게요 (ma-eum-man ba-deul-ge-yo) = Niyatingiz uchun rahmat — sovgʻa yoki pul berishganda, olish noqulay boʻlsa",
+      "글": "마음만 받을게요 (ma-eum-man ba-deul-ge-yo) = Mehringiz uchun rahmat — sovgʻa yoki pul berishganda, olish noqulay boʻlsa",
       "원문": "마음만 받을게요(ma-eum-man ba-deul-ge-yo) = 마음 써 주셔서 고마워요 — 선물이나 돈을 주는데 받기 거북할 때"
     },
     {
