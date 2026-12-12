@@ -897,7 +897,7 @@ def gpt검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1, 
         print(f"지시문검수판: {변조후}", file=sys.stderr)
         return None, None, 1
     답글 = 답경로.read_text(encoding="utf-8") if 답경로.is_file() else str(메타.get("답") or "")
-    return 답글, str(메타.get("모델") or "gpt-6.2-sol"), 0
+    return 답글, str(메타.get("모델") or "gpt-6.3-astra"), 0
 
 
 def claude검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=1, api_allowed=True):

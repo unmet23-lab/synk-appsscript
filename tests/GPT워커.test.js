@@ -263,16 +263,18 @@ test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 �
   assert.equal(api.인자읽기(['--모델', 'astra', '--수준', 'xhigh']).수준, 'xhigh');
   assert.equal(api.인자읽기(['--모델', 'astra', '--수준', 'ultra']).수준, 'ultra');
   assert.throws(() => api.인자읽기(['--수준', 'turbo']), /--수준은 low\|medium\|high\|xhigh\|max\|ultra/);
-  // sol은 선택 보조 옵션으로 그대로 남는다.
-  const sol = api.인자읽기(['--모델', 'sol']);
-  assert.equal(sol.모델, 'gpt-6.2-sol');
-  assert.equal(sol.수준, 'high');
-  assert.equal(sol.제한분, 25);
-  assert.equal(sol.무응답분, 15);
-  const sol대형 = api.인자읽기(['--모델', 'sol', '--수준', 'max']);
-  assert.equal(sol대형.제한분, 0);
-  assert.equal(sol대형.무응답분, 30);
-  assert.throws(() => api.인자읽기(['--모델', 'gpt5']), /--모델은 astra\|sol/);
+  // 2026-12-12 전면 6.3 아스트라 전환: astra 단일 모델 — 3단 추론별 기본 시간(high 60/15 · xhigh 90/20 · max/ultra 0/30)
+  for (const [수준, 제한분, 무응답분] of [[null, 60, 15], ['high', 60, 15], ['xhigh', 90, 20], ['max', 0, 30], ['ultra', 0, 30]]) {
+    const 수준별 = api.인자읽기(['--모델', 'astra', ...(수준 ? ['--수준', 수준] : [])]);
+    assert.equal(수준별.모델, 'gpt-6.3-astra', String(수준));
+    assert.equal(수준별.수준, 수준 || 'high');
+    assert.equal(수준별.제한분, 제한분, `${수준} 제한분`);
+    assert.equal(수준별.무응답분, 무응답분, `${수준} 무응답분`);
+  }
+  // sol 보조 옵션은 없어졌다 — 인자 오류(종료 2)로 거절한다.
+  for (const 나쁜모델 of ['sol', 'gpt5']) {
+    assert.throws(() => api.인자읽기(['--모델', 나쁜모델]), (e) => /--모델은 astra만 지원한다/.test(e.message) && e.종료 === 2, 나쁜모델);
+  }
   assert.throws(() => api.인자읽기(['--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
   assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
   assert.throws(() => api.인자읽기(['--허용경로', '../etc']), /상위 경로/);
@@ -503,8 +505,8 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
     { 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true },
   ]);
 
-  // 7a) bake2 100%면 기본(astra) · sol · astra xhigh 모두 bake1(주간 81%, 예전 40% 하한에 걸리던 잔여 19%)을 쓴다. bake3(굽기우선)는 열려 있어도 쓰지 않는다.
-  for (const [모델인자, 모델이름] of [[[], 'gpt-6.3-astra'], [['--모델', 'sol'], 'gpt-6.2-sol'], [['--모델', 'astra', '--수준', 'xhigh'], 'gpt-6.3-astra']]) {
+  // 7a) bake2 100%면 기본(astra) · astra xhigh · astra max 모두 bake1(주간 81%, 예전 40% 하한에 걸리던 잔여 19%)을 쓴다. bake3(굽기우선)는 열려 있어도 쓰지 않는다.
+  for (const [모델인자, 모델이름] of [[[], 'gpt-6.3-astra'], [['--모델', 'astra', '--수준', 'xhigh'], 'gpt-6.3-astra'], [['--모델', 'astra', '--수준', 'max'], 'gpt-6.3-astra']]) {
     fs.rmSync(logFile, { force: true });
     fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
       accounts: {
@@ -566,15 +568,22 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
     },
     actions: [],
   }));
-  const blockedSol = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
-  assert.equal(blockedSol.status, 3, 'weeklyNull · sessionNull · Plus · free 계정 모두 차단되어 종료 3');
-  assert.match(blockedSol.stderr, /liveplus: Pro 계열 전용\(현재 plus\)/);
-  assert.match(blockedSol.stderr, /freeacct: Pro 계열 전용\(현재 free\)/);
+  const blockedAll = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
+  assert.equal(blockedAll.status, 3, 'weeklyNull · sessionNull · Plus · free 계정 모두 차단되어 종료 3');
+  assert.match(blockedAll.stderr, /liveplus: Pro 계열 전용\(현재 plus\)/);
+  assert.match(blockedAll.stderr, /freeacct: Pro 계열 전용\(현재 free\)/);
 
   // 7e) --아스트라하한은 없앤 인자라 모르는 인자(종료 2)로 거절
   const 옛하한 = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'astra', '--사유', 'r3 진단', '--아스트라하한', '40']);
   assert.equal(옛하한.status, 2);
   assert.match(옛하한.stderr, /모르는 인자: --아스트라하한/);
+
+  // 7e-2) 6.2 Sol 보조 옵션은 없앴다(2026-12-12) — --모델 sol은 codex를 부르지 않고 종료 2
+  fs.rmSync(logFile, { force: true });
+  const 옛sol = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--모델', 'sol']);
+  assert.equal(옛sol.status, 2);
+  assert.match(옛sol.stderr, /--모델은 astra만 지원한다\(받음: sol\)/);
+  assert.equal(fs.existsSync(logFile), false, '--모델 sol은 codex exec를 부르지 않는다');
 
   // 7f) 계정고르기 직접 호출 — 굽기우선 · 장부 Plus 제외, prolite 허용, 잔여 많은 계정 우선, 같으면 5시간 사용이 적은 계정
   const prevBake = process.env.CODEX_BAKE_DIR;
@@ -600,7 +609,7 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
       bake2: { email: 'sub2@example.com', plan: 'prolite', weekly: 30 },
       bake1: { email: 'pro1@example.com', plan: 'pro', weekly: 81 },
     };
-    const 둘다 = await api.계정고르기({ 모델키: 'sol', 장부: 장부들, 묻기함수: 실시간(기본표) });
+    const 둘다 = await api.계정고르기({ 모델키: 'astra', 장부: 장부들, 묻기함수: 실시간(기본표) });
     assert.equal(둘다.선택?.이름, 'bake2', 'bake1 81% · bake2 30%면 잔여가 많은 bake2(prolite)');
     assert.match(둘다.점검목록.find((a) => a.이름 === 'bake3').까닭, /굽기우선/);
     assert.equal(둘다.점검목록.find((a) => a.이름 === 'plusled').가능, false);
@@ -1020,7 +1029,7 @@ test('13) 본git지문 단위: 무커밋은 head null · detached는 branch null
   assert.throws(() => api.본git지문(r.bake), /본 저장소 .* 조회 실패/);
 });
 
-const 배너 = (샌드박스) => `OpenAI Codex v0.172.0\n--------\nworkdir: C:\\\\tmp\\\\sb\nmodel: gpt-6.2-sol\napproval: never\nsandbox: ${샌드박스}\nreasoning effort: high\n--------\n`;
+const 배너 = (샌드박스) => `OpenAI Codex v0.172.0\n--------\nworkdir: C:\\\\tmp\\\\sb\nmodel: gpt-6.3-astra\napproval: never\nsandbox: ${샌드박스}\nreasoning effort: high\n--------\n`;
 const 복호화오류 = '2026-12-09T03:21:10.123456Z ERROR codex_core::tools::router: error=exec_command failed: CryptUnprotectData failed: 2148073483\n';
 
 test('14) 샌드박스차단사유 단위: 맨 앞 공식 배너와 codex 오류 로그만 판정하고 본문 문구는 오탐하지 않는다', () => {

@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { GPT검수 } = require('./GPT검수모델.js');
+const { GPT검수, GPT아스트라검수, 아스트라모델인가, 아스트라계열인가 } = require('./GPT검수모델.js');
 const { 구독키지우기 } = require('../codex계정.js');
 
 const 구독경로 = '기존 GPT 구독';
@@ -100,13 +100,19 @@ function 구독부르기({ 질문, tree, 제한ms, 알림, 검수설정 }) {
  */
 async function gpt시험관부르기({ 질문, tree, 제한ms = 30 * 60 * 1000, API제한ms, API크레딧허용 = true, 메모 = '나라 판본 뜻검사', 알림 = () => {}, 보내기전, 물음간격ms, 검수설정 = GPT검수 } = {}) {
   if (typeof 질문 !== 'string' || !질문.trim()) throw Object.assign(new Error('gpt 시험관에게 줄 질문이 비었다'), { 코드: 2, 보내기전: true });
+  /* 받은 검수설정을 불변 사본으로 고정한다 — 비동기 실행 중 호출자가 원본을 바꿔도 모든 단계가 같은 값을 쓴다(GA2) */
+  const 고정설정 = Object.freeze({ 모델: String(검수설정?.모델 ?? GPT검수.모델), 추론: String(검수설정?.추론 ?? GPT검수.추론) });
+  /* 옛 · 비정본 아스트라는 구독도 부르지 않고 실행 전에 거절한다(GA1) */
+  if (아스트라계열인가(고정설정.모델) && !아스트라모델인가(고정설정.모델)) {
+    throw Object.assign(new Error(`옛·비정본 아스트라 모델(${고정설정.모델})은 쓸 수 없다 — 정본 아스트라 모델은 ${GPT아스트라검수.모델}이다`), { 코드: 2, 보내기전: true });
+  }
 
   /* 1단계 — 기존 GPT 구독 3계정 */
   await 보내기전?.('구독');
-  const 구독 = await 구독부르기({ 질문, tree, 제한ms, 알림, 검수설정 });
+  const 구독 = await 구독부르기({ 질문, tree, 제한ms, 알림, 검수설정: 고정설정 });
   if (구독.종료코드 === 0) {
     if (!구독.답글 || !구독.답글.trim()) throw Object.assign(new Error('GPT 구독 시험관이 끝났지만 답 파일이 없거나 비었다'), { 코드: 1, 종료코드: 0 });
-    return { 답글: 구독.답글, 경로: 구독경로, 메타: { 모델: 검수설정.모델, 추론: 검수설정.추론, 경로: 구독경로 } };
+    return { 답글: 구독.답글, 경로: 구독경로, 메타: { 모델: 고정설정.모델, 추론: 고정설정.추론, 경로: 구독경로 } };
   }
   if (구독.종료코드 !== 3) {
     throw Object.assign(new Error(`GPT 구독 시험관이 실패했다(종료 ${구독.종료코드}) — 한도 소진이 아니라 API 크레딧으로 잇지 않는다${구독.오류끝 ? `: ${구독.오류끝}` : ''}`), { 코드: 1, 종료코드: 구독.종료코드 });
@@ -120,12 +126,16 @@ async function gpt시험관부르기({ 질문, tree, 제한ms = 30 * 60 * 1000, 
     throw Object.assign(new Error('GPT 구독 계정이 한도 소진이 아닌 까닭(로그인 필요 등)으로 막혀 API 크레딧으로 잇지 않는다 — node tools/codex계정.js로 로그인 상태를 확인한다'), { 코드: 3, 보내기전: true, 종료코드: 3 });
   }
   if (!API크레딧허용) throw Object.assign(new Error('GPT 구독 계정이 모두 한도(종료 3)이고 API 크레딧 연결이 꺼져 있다(--API크레딧안씀)'), { 코드: 3, 보내기전: true });
+  // 아스트라 모델은 Pro 구독 전용 — 무료 OpenAI API 크레딧으로 잇지 않는다(GA1, 그림눈.js와 같은 기준)
+  if (아스트라모델인가(고정설정.모델) || 아스트라계열인가(고정설정.모델)) {
+    throw Object.assign(new Error(`GPT 구독 계정이 모두 한도(종료 3)이며 아스트라 모델(${고정설정.모델})은 Pro 구독 전용이라 무료 OpenAI API 크레딧으로 잇지 않는다`), { 코드: 3, 보내기전: true, 종료코드: 3, 한도소진: true });
+  }
   알림('GPT 구독 계정이 모두 한도(종료 3) — 허용된 무료 OpenAI API 크레딧(용도 「검수」)으로 이어간다');
   try { await 보내기전?.('API'); } catch (e) { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { API호출: true, 보내기전: true }); }
   const { 차례로부르기, 바탕주소, 가리기, 검수용도 } = await import('./오픈AI키.mjs');
   const 몸 = JSON.stringify({
-    model: 검수설정.모델,
-    reasoning: { effort: 검수설정.추론 },
+    model: 고정설정.모델,
+    reasoning: { effort: 고정설정.추론 },
     input: [{ role: 'user', content: [{ type: 'input_text', text: 질문 }] }],
     text: { format: { type: 'text' } },
   });
@@ -144,8 +154,8 @@ async function gpt시험관부르기({ 질문, tree, 제한ms = 30 * 60 * 1000, 
     답글: text,
     경로: API경로,
     메타: {
-      모델: 검수설정.모델,
-      추론: 검수설정.추론,
+      모델: 고정설정.모델,
+      추론: 고정설정.추론,
       경로: API경로,
       조직: r.쓴키,
       어림USD: r.USD ?? r.어림USD,

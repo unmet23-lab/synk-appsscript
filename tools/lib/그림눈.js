@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
-const { GPT검수, codex모델인자 } = require('./GPT검수모델.js');
+const { GPT검수, GPT아스트라검수, 아스트라모델인가, 아스트라계열인가, codex모델인자 } = require('./GPT검수모델.js');
 
 const 뿌리 = path.resolve(__dirname, '..', '..');
 const 도구머리 = 'Do not run any shell commands, do not open, create or edit any files and do not use any tools. Answer only from the text and images in this message.';
@@ -200,13 +200,28 @@ function 구독모두한도(로그) {
   return /\(모두 한도\)/.test(판정글) && !/로그인\s*필요|이번에 실패/.test(판정글);
 }
 
-/** 2단계 — 무료 OpenAI API 크레딧으로 같은 글과 그림을 한 번 보낸다. 허용 목록 · 조직 상한 · 장부 · 조직 돌림은 오픈AI키.mjs의 문이 맡는다. */
-async function API묻기({ 그림들, 입력, 답파일, 남은시간, 시작, 메모, 물음간격ms, 알림 }) {
+/** 아스트라 모델은 Pro 구독 전용이라 무료 API 크레딧 2단계를 타지 않는다 — 막힘 결과를 돌려준다(GA1). */
+const 아스트라API막힘 = (검수설정) => 아스트라모델인가(검수설정?.모델) || 아스트라계열인가(검수설정?.모델);
+/** 받은 검수설정을 입구에서 불변 사본으로 고정한다 — 비동기 실행 중 호출자가 원본을 바꿔도 구독 · 한도 판정 · API 본문이 흔들리지 않는다(GA2). */
+const 설정고정 = (검수설정) => Object.freeze({ 모델: String(검수설정?.모델 ?? GPT검수.모델), 추론: String(검수설정?.추론 ?? GPT검수.추론) });
+/** 옛 · 비정본 아스트라(gpt-6.2-astra 따위)는 구독 · API 어느 쪽도 부르지 않고 실행 전에 거절한다(GA1). */
+const 비정본아스트라인가 = (고정설정) => 아스트라계열인가(고정설정.모델) && !아스트라모델인가(고정설정.모델);
+const 비정본아스트라결과 = (고정설정) => ({ 결과: '막힘', 답: '', 꼴: '부르기 실패', 첫줄: `옛·비정본 아스트라 모델(${고정설정.모델})은 쓸 수 없다 — 정본 아스트라 모델은 ${GPT아스트라검수.모델}이다`, 초: 0, 코드: 2 });
+const 아스트라API막힘결과 = (시작) => ({ 결과: '막힘', 답: '', 꼴: '계정 없음', 첫줄: '구독 모두 한도 · 아스트라 모델은 Pro 구독 전용이라 무료 API 크레딧을 쓰지 않는다', 초: Math.round((Date.now() - 시작) / 1000), 코드: 3 });
+
+/**
+ * 2단계 — 무료 OpenAI API 크레딧으로 같은 글과 그림을 한 번 보낸다. 허용 목록 · 조직 상한 · 장부 · 조직 돌림은 오픈AI키.mjs의 문이 맡는다.
+ * 아스트라 모델은 Pro 구독 전용이라 무료 API 크레딧 2단계를 타지 않으며, 비아스트라 모델만 2단계를 탄다.
+ */
+async function API묻기({ 그림들, 입력, 답파일, 남은시간, 시작, 메모, 물음간격ms, 알림, 검수설정 = GPT검수 }) {
+  const 고정설정 = 설정고정(검수설정);
+  if (비정본아스트라인가(고정설정)) return 비정본아스트라결과(고정설정);
+  if (아스트라API막힘(고정설정)) return 아스트라API막힘결과(시작);
   const { 차례로부르기, 바탕주소, 가리기, 검수용도 } = await import('./오픈AI키.mjs');
   const 초 = () => Math.round((Date.now() - 시작) / 1000);
   try {
     const content = [{ type: 'input_text', text: 입력 }, ...그림들.map((f) => ({ type: 'input_image', image_url: 그림자료(f), detail: 'high' }))];
-    const 몸 = JSON.stringify({ model: GPT검수.모델, reasoning: { effort: GPT검수.추론 }, input: [{ role: 'user', content }], text: { format: { type: 'text' } } });
+    const 몸 = JSON.stringify({ model: 고정설정.모델, reasoning: { effort: 고정설정.추론 }, input: [{ role: 'user', content }], text: { format: { type: 'text' } } });
     알림('GPT 구독 계정이 모두 한도 — 허용된 무료 OpenAI API 크레딧(용도 「검수」)으로 이어간다');
     const r = await 차례로부르기(() => ({ 주소: `${바탕주소()}/responses`, 몸, json: true }), {
       용도: 검수용도, 제한ms: 남은시간, 메모, 알림: (m) => 알림(가리기(m)), ...(물음간격ms != null ? { 물음간격ms } : {}),
@@ -224,33 +239,39 @@ async function API묻기({ 그림들, 입력, 답파일, 남은시간, 시작, �
 /**
  * GPT에게 그림 몇 장 + 글을 보여 답 글을 받는다. 1단계는 구독 Codex(돈 안 나감)이고, 구독 계정이 모두 한도일 때만 2단계로 무료 API 크레딧을 쓴다
  * (API크레딧허용: false나 SYNK_GPT_NO_API_CREDIT=1이면 쓰지 않는다). 로그인 필요나 다른 실패가 섞이면 잇지 않는다.
- * 모델과 추론은 GPT 검수와 같은 값(lib/GPT검수모델.js — 11-18 「싹다 6.2 SOL MAX로」)을 -m · -c로 넘긴다. 넘기지 않으면 굽기 계정의 그림 굽기 설정을 탄다.
+ * 모델과 추론은 GPT 검수와 같은 값(lib/GPT검수모델.js — 2026-12-12 「싹다 6.3 아스트라로」 — gpt-6.3-astra · high, 검수설정으로 바꿀 수 있다)을 -m · -c로 넘긴다. 넘기지 않으면 굽기 계정의 그림 굽기 설정을 탄다.
+ * 아스트라 모델은 Pro 구독 전용이라 무료 API 크레딧 2단계를 타지 않으며, 비아스트라 모델만 2단계를 탄다.
  * → { 결과: '받음' | '막힘', 답, 꼴?, 첫줄?, 초, 코드, 경로?, API크레딧? }(뒤의 둘은 2단계로 받았을 때만). 꼴: 계정 없음(종료 3 — 굽기 계정이 모두 막힘 · 로그인 필요) · 답 없음 · 부르기 실패.
  */
-async function GPT묻기({ 그림들 = [], 글, 답파일, 시간 = 15 * 60 * 1000, API크레딧허용 = true, 메모 = '그림눈 GPT 검수', 물음간격ms, 알림 = () => {} }) {
+async function GPT묻기({ 그림들 = [], 글, 답파일, 시간 = 15 * 60 * 1000, API크레딧허용 = true, 메모 = '그림눈 GPT 검수', 물음간격ms, 알림 = () => {}, 검수설정 = GPT검수 }) {
+  const 고정설정 = 설정고정(검수설정);
+  // 옛 · 비정본 아스트라는 답파일을 지우거나 구독을 부르기 전에 거절한다(GA1)
+  if (비정본아스트라인가(고정설정)) return 비정본아스트라결과(고정설정);
   const 입력 = `${도구머리}\n\n(첨부 그림은 이 순서로 붙였다: ${그림들.map((f) => path.basename(f)).join(', ') || '없음'})\n\n${글}`;
   const 시작 = Date.now();
-  const { 로그, ...구독 } = await 구독묻기({ 그림들, 입력, 답파일, 시간, 시작 });
+  const { 로그, ...구독 } = await 구독묻기({ 그림들, 입력, 답파일, 시간, 시작, 검수설정: 고정설정 });
   if (구독.코드 !== 3 || !API크레딧허용 || process.env.SYNK_GPT_NO_API_CREDIT === '1' || !구독모두한도(로그)) return 구독;
   // 가짜 OpenAI 서버를 주지 않은 시험은 실제 보안 폴더를 건드리지 않고 구독 결과로 끝낸다
   if (process.env.NODE_TEST_CONTEXT && !process.env.SYNK_OPENAI_BASE) return 구독;
+  // 아스트라 모델은 Pro 구독 전용 — 무료 OpenAI API 크레딧(차례로부르기)을 절대 부르지 않는다(GA1)
+  if (아스트라API막힘(고정설정)) return 아스트라API막힘결과(시작);
   // 구독 돌림이 시간을 거의 다 썼으면 새 시간을 임의로 주지 않는다 — API를 부르지 않고 시간 넘김으로 끝낸다(12-03 GA5)
   const 남은시간 = 시간 - (Date.now() - 시작);
   if (남은시간 <= API최소남은시간ms) {
     return { 결과: '막힘', 답: '', 꼴: '답 없음', 첫줄: '시간 넘김(구독 한도 뒤 API 대체 시간 부족)', 초: Math.round((Date.now() - 시작) / 1000), 코드: 3 };
   }
-  return API묻기({ 그림들, 입력, 답파일, 남은시간, 시작, 메모, 물음간격ms, 알림 });
+  return API묻기({ 그림들, 입력, 답파일, 남은시간, 시작, 메모, 물음간격ms, 알림, 검수설정: 고정설정 });
 }
 const API최소남은시간ms = 5_000;
 
 /** 1단계 — 구독 계정 돌림으로 한 번 부른다. GPT묻기의 결과에 codex계정 출력의 끝(로그)을 붙여 돌려준다. */
-function 구독묻기({ 그림들, 입력, 답파일, 시간, 시작 }) {
+function 구독묻기({ 그림들, 입력, 답파일, 시간, 시작, 검수설정 = GPT검수 }) {
   const { 구독키지우기 } = require('../codex계정.js');
   const 돌림 = process.env.SYNK_CODEX_ROTATE || path.join(뿌리, 'tools', 'codex계정.js');
   const 작업 = fs.mkdtempSync(path.join(os.tmpdir(), 'gpt-eye-'));
   fs.mkdirSync(path.dirname(답파일), { recursive: true });
   try { fs.rmSync(답파일, { force: true }); } catch { /* 없다 */ }
-  const 인자 = [돌림, 'exec', '--skip-git-repo-check', '-C', 작업, '-s', 'read-only', ...codex모델인자(), ...그림들.flatMap((f) => ['-i', path.resolve(f)]), '-o', 답파일, '-'];
+  const 인자 = [돌림, 'exec', '--skip-git-repo-check', '-C', 작업, '-s', 'read-only', ...codex모델인자(검수설정), ...그림들.flatMap((f) => ['-i', path.resolve(f)]), '-o', 답파일, '-'];
   return new Promise((resolve) => {
     const c = spawn(process.execPath, 인자, { windowsHide: true, env: 구독키지우기({ ...process.env }) });
     let 로그 = '', 끝남 = false;

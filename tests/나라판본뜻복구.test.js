@@ -4,6 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+// 2단계 무료 API 크레딧 메커니즘은 비아스트라 모델(gpt-6-luna)로 시험한다 — 기본 GPT검수(아스트라)는 Pro 구독 전용이라 2단계를 타지 않는다(GA1).
+// examine은 검수설정을 받지 않으므로, 나라판본뜻복구가 읽기 전에 gpt시험관부르기를 감싸 시험 판마다 검수설정을 넣는다(null이면 기본 GPT검수).
+const 뜻검사GPT = require('../tools/lib/뜻검사GPT.js');
+const 원래시험관부르기 = 뜻검사GPT.gpt시험관부르기;
+let 시험검수설정 = null;
+뜻검사GPT.gpt시험관부르기 = (옵션 = {}) => 원래시험관부르기(시험검수설정 && !옵션.검수설정 ? { ...옵션, 검수설정: 시험검수설정 } : 옵션);
+const 루나 = Object.freeze({ 모델: 'gpt-6-luna', 추론: 'high' });
 const { publishGrade, earlierExamBusy, recoverItem, copyPreviousExam, judgeQuota, eligible, inWindow, readyVersions, validAnswer, verifyInput } = require('../tools/나라판본뜻복구');
 const { sha256 } = require('../tools/lib/판본글');
 const { 보내기 } = require('../tools/lib/클로드키');
@@ -197,14 +204,14 @@ async function 이어가기판(t) {
   const 몫 = path.join(root, '몫.json');
   // 허용 목록은 문의 넷째 판 꼴이다(문판 2 · 검수조직, 12-03). 문은 청구 조직 표를 아는(등록한) 키로만 보내므로 장부에 조직표 줄을 미리 적어 둔다
   fs.writeFileSync(몫, JSON.stringify({ 문판: 2, 검수조직: [{ 이름: 'synk.yuh', 키지문: 해시(키).slice(0, 16), '31일상한USD': 50, 하루상한USD: 10,
-    결제수단없음확인: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) }], 단가: { [GPT검수.모델]: { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
+    결제수단없음확인: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) }], 단가: { [GPT검수.모델]: { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 }, [루나.모델]: { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
   fs.writeFileSync(path.join(root, '장부.jsonl'), JSON.stringify({ 때: new Date().toISOString(), 조직: 'synk.yuh', 단계: '조직표', 키지문: 해시(키).slice(0, 16), 조직표: 'testorg00001' }) + '\n');
   const 서버 = { 처리: 잘받음, 받은: [] };
   const s = http.createServer((req, res) => {
     let 글 = '';
     req.on('data', d => { 글 += d; });
     req.on('end', () => {
-      const r = { 방법: req.method, url: req.url };
+      const r = { 방법: req.method, url: req.url, 몸: (() => { try { return 글 ? JSON.parse(글) : null; } catch { return null; } })() };
       서버.받은.push(r);
       const 답 = 서버.처리(r);
       // 글: JSON이 아닌 몸(앞단 프록시의 HTML 오류 쪽 같은 것)을 그대로 보낸다
@@ -217,12 +224,14 @@ async function 이어가기판(t) {
   await new Promise(resolve => s.listen(0, '127.0.0.1', resolve));
   const env = { SYNK_CODEX_ROTATE: path.join(root, 'fake-rotate.js'), SYNK_OPENAI_BASE: `http://127.0.0.1:${s.address().port}/v1`,
     SYNK_OPENAI_KEYLIST: path.join(root, '키목록.json'), SYNK_OPENAI_REVIEW_BUDGET: 몫, SYNK_OPENAI_REVIEW_LEDGER: path.join(root, '장부.jsonl') };
-  const 돌리기 = async (c = {}, 옵션 = {}) => {
+  const 돌리기 = async (c = {}, 옵션 = {}, { 검수설정 = 루나 } = {}) => {
     const 옛 = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
     Object.assign(process.env, env);
     const 원래 = console.error;
     console.error = () => {};
+    시험검수설정 = 검수설정;
     try { return await examine(root, out, c, 'gpt', () => {}, out, 옵션); } finally {
+      시험검수설정 = null;
       console.error = 원래;
       for (const [k, v] of Object.entries(옛)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     }
@@ -234,7 +243,7 @@ async function 이어가기판(t) {
   };
   const 보낸수 = () => 서버.받은.filter(r => r.방법 === 'POST').length;
   const 돌림바꾸기 = 글 => fs.writeFileSync(path.join(root, 'fake-rotate.js'), 글);
-  return { out, q, 몫, 서버, 돌리기, 호출기록, 보낸수, 돌림바꾸기, 답: path.join(out, '답_gpt.md'), 영수증: path.join(out, '호출_gpt.json') };
+  return { root, env, out, q, 몫, 서버, 돌리기, 호출기록, 보낸수, 돌림바꾸기, 답: path.join(out, '답_gpt.md'), 영수증: path.join(out, '호출_gpt.json') };
 }
 
 test('gpt 시험관 — 구독이 모두 한도(종료 3)면 허용된 무료 API 크레딧으로 이어가 답과 호출 기록(OpenAI API 크레딧)을 남기고 「받음」으로 적는다', async t => {
@@ -242,7 +251,7 @@ test('gpt 시험관 — 구독이 모두 한도(종료 3)면 허용된 무료 AP
   await 판.돌리기();
   assert.equal(fs.readFileSync(판.답, 'utf8'), API답);
   const 영수증 = JSON.parse(fs.readFileSync(판.영수증, 'utf8'));
-  assert.deepEqual([영수증.경로, 영수증.조직, 영수증.모델, 영수증.정산], ['OpenAI API 크레딧', 'synk.yuh', GPT검수.모델, true]);
+  assert.deepEqual([영수증.경로, 영수증.조직, 영수증.모델, 영수증.정산], ['OpenAI API 크레딧', 'synk.yuh', 루나.모델, true]);
   assert.equal(영수증.질문지문, sha256(판.q));
   assert.equal(영수증.답지문, sha256(판.답));
   const 기록 = 판.호출기록();
@@ -250,6 +259,67 @@ test('gpt 시험관 — 구독이 모두 한도(종료 3)면 허용된 무료 AP
   assert.equal(기록.응답.경로, 'OpenAI API 크레딧');
   assert.equal(기록.답, API답);
   assert.equal(판.보낸수(), 1);
+});
+
+test('GA1 gpt 시험관 — 기본 GPT검수(아스트라)는 구독이 모두 한도여도 무료 API 크레딧을 부르지 않고 보내기 전 막힘(코드 3)으로 「거절」을 적는다', async t => {
+  const 판 = await 이어가기판(t);
+  assert.equal(GPT검수.모델, 'gpt-6.3-astra');
+  await assert.rejects(판.돌리기({}, {}, { 검수설정: null }), /Pro 구독 전용/);
+  assert.equal(판.호출기록().상태, '거절', '값이 나가지 않았으니 「거절」이다');
+  assert.ok(!fs.existsSync(판.답));
+  assert.equal(판.보낸수(), 0, 'API 서버에 아무것도 보내지 않는다');
+
+  /* 직접 부를 때도 기본값(GPT검수) · 옛 아스트라 모두 보내기 전에 막힌다 */
+  const 옛 = Object.fromEntries(Object.keys(판.env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, 판.env);
+  try {
+    const 보내기전 = [];
+    // GA3 · A1: 거절 글에 구독 한도 소진(모두 한도 · 종료 3) 사실을 함께 적는다
+    await assert.rejects(원래시험관부르기({ 질문: '뜻을 말해 줘', tree: 판.root, 제한ms: 60000, 보내기전: (단계) => { 보내기전.push(단계); } }),
+      e => e.코드 === 3 && e.보내기전 === true && e.종료코드 === 3 && e.한도소진 === true && /Pro 구독 전용/.test(e.message) && /모두 한도/.test(e.message) && /종료 3/.test(e.message));
+    assert.deepEqual(보내기전, ['구독'], 'API 단계의 보내기전에도 닿지 않는다');
+  } finally {
+    for (const [k, v] of Object.entries(옛)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  assert.equal(판.보낸수(), 0);
+});
+
+test('GA1 gpt 시험관 — 옛·비정본 아스트라(gpt-6.2-astra)는 구독도 API도 부르지 않고 실행 전에 코드 2로 거절한다', async t => {
+  const 판 = await 이어가기판(t);
+  const 표시 = path.join(판.root, '구독불림.txt');
+  판.돌림바꾸기(`require('fs').writeFileSync(${JSON.stringify(표시)}, '불림'); process.exit(3);`);
+  const 옛 = Object.fromEntries(Object.keys(판.env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, 판.env);
+  try {
+    const 보내기전 = [];
+    await assert.rejects(원래시험관부르기({ 질문: '뜻을 말해 줘', tree: 판.root, 제한ms: 60000, 검수설정: { 모델: 'gpt-6.2-astra', 추론: 'xhigh' }, 보내기전: (단계) => { 보내기전.push(단계); } }),
+      e => e.코드 === 2 && e.보내기전 === true && /옛·비정본 아스트라 모델\(gpt-6\.2-astra\)/.test(e.message) && /gpt-6\.3-astra/.test(e.message));
+    assert.deepEqual(보내기전, [], '구독 단계의 보내기전에도 닿지 않는다');
+  } finally {
+    for (const [k, v] of Object.entries(옛)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  assert.equal(fs.existsSync(표시), false, '구독 돌림을 띄우지 않는다');
+  assert.equal(판.보낸수(), 0, 'API 서버에 아무것도 보내지 않는다');
+});
+
+test('GA2 gpt 시험관 — 실행 중 호출자가 검수설정을 바꿔도 입구에서 고정한 모델 · 추론으로 끝까지 부른다', async t => {
+  const 판 = await 이어가기판(t);
+  const 옛 = Object.fromEntries(Object.keys(판.env).map(k => [k, process.env[k]]));
+  Object.assign(process.env, 판.env);
+  let 결과;
+  try {
+    const 설정 = { 모델: 'gpt-6-luna', 추론: 'high' };
+    const 약속 = 원래시험관부르기({ 질문: '뜻을 말해 줘', tree: 판.root, 제한ms: 60000, 검수설정: 설정 });
+    설정.모델 = 'gpt-6.3-astra'; 설정.추론 = 'low';   // 바뀐 값을 따랐다면 아스트라 차단으로 던졌을 것이다
+    결과 = await 약속;
+  } finally {
+    for (const [k, v] of Object.entries(옛)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  assert.equal(결과.경로, 'OpenAI API 크레딧');
+  assert.deepEqual([결과.메타.모델, 결과.메타.추론], ['gpt-6-luna', 'high']);
+  const 보낸 = 판.서버.받은.filter(r => r.방법 === 'POST');
+  assert.equal(보낸.length, 1);
+  assert.deepEqual([보낸[0].몸.model, 보낸[0].몸.reasoning.effort], ['gpt-6-luna', 'high']);
 });
 
 test('gpt 시험관 — API에 보낸 뒤 실패(500)는 「요청중」으로 남겨 같은 회차를 두 번 결제하지 않는다', async t => {

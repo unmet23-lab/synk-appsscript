@@ -990,10 +990,16 @@ test('긴 쪽 캡처: 배율 2로 그림이 16,384화소를 넘는 쪽은 나눠
 });
 
 // ── GPT 2차 검수(2026-10-22): 백엔드는 아르곤과 GPT가 같은 묶음을 함께 본다 ──
-const 답하기 = (지적 = []) => async ({ prompt }) => {
+// GA2: 정본 아스트라(gpt-6.3-astra) GPT 호출은 공식 CLI 시작 배너(cli-banner)로 실제 모델을 증명한다 — 가짜 call도 같은 증거를 돌려준다(다른 검수자 · 비아스트라는 그대로)
+const 공식배너덧 = ({ model, thinking, 설정 } = {}) => {
+  const m = 설정?.모델 || model, e = 설정?.추론 || thinking || 'high';
+  return /^gpt-6\.3-astra$/i.test(String(m || '')) ? { 모델확인: 'cli-banner', 모델배너: `model: ${m}\nreasoning effort: ${e}` } : {};
+};
+const 답하기 = (지적 = []) => async a => {
+  const { prompt } = a;
   const 표식 = /자료 끝 표식: (\S+)\s*$/.exec(prompt)[1];
   const seen = [...prompt.matchAll(/^### \[([^\]]+)\]/gm)].map(m => m[1]);
-  return { text: JSON.stringify({ findings: 지적, seen, coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }) };
+  return { text: JSON.stringify({ findings: 지적, seen, coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }), ...공식배너덧(a) };
 };
 const 지적하나 = (location, grade = 'P1') => ({ grade, location, quote: 'b = 3', problem: '부르는 곳이 2를 기대한다', fix: '부르는 곳도 고친다' });
 
@@ -1319,8 +1325,8 @@ test('GPT 보내기: 아르곤과 같은 묶음·대조로 GPT-<묶음>.json과 
   const gpt = async a => { 받은.push(a); return 답하기([지적하나('src/app.js:1'), 지적하나('src/app.js:1', 'P2')])(a); };
   // 둘을 함께 띄워도 지적표에 두 검수자 지적이 다 남는다
   await Promise.all([아르곤보내기(폴더, 목록, { call: 답하기([지적하나('src/app.js:1')]), 몫 }), GPT보내기(폴더, 목록, { call: gpt, 몫 })]);
-  assert.equal(받은[0].thinking, 'max', '수준을 안 주면 GPT검수의 추론(max) — 앱 설정을 따르지 않는다');
-  assert.equal(받은[0].model, 'gpt-6.2-sol');
+  assert.equal(받은[0].thinking, 'high', '수준을 안 주면 GPT검수의 추론(high) — 앱 설정을 따르지 않는다');
+  assert.equal(받은[0].model, 'gpt-6.3-astra');
   assert.equal(받은[0].prompt, fs.readFileSync(path.join(폴더, 목록.묶음[0].파일), 'utf8'), 'GPT도 아르곤과 같은 바이트');
   assert.ok(fs.existsSync(path.join(폴더, `GPT-${목록.묶음[0].이름}.json`)));
   const 표 = 지적표읽기(폴더);
@@ -1334,7 +1340,7 @@ test('GPT 보내기: 아르곤과 같은 묶음·대조로 GPT-<묶음>.json과 
   const s = 집계하기(목록, [결과], 지적표읽기(폴더), [G결과]);
   assert.equal(s.한줄, '아르곤 1건(반영 1) · GPT 2건(반영 1)');
   assert.equal(s.배포조건충족, true);
-  await assert.rejects(GPT보내기(폴더, 목록, { call: gpt, 몫, 수준: 'huge', 다시: true }), /--수준은[^]*빼면 max/);
+  await assert.rejects(GPT보내기(폴더, 목록, { call: gpt, 몫, 수준: 'huge', 다시: true }), /--수준은[^]*빼면 high/);
   // fable.md 2단계는 두 검수자의 지적표를 다 가리킨다
   const { 페이블하기 } = await tool();
   const 페 = fs.readFileSync(await 페이블하기(폴더, { 시험: false, 캡처: false }), 'utf8');
@@ -1404,6 +1410,11 @@ if (a[0] === 'app-server') {
     const seen = [...입력.matchAll(/^### \\[([^\\]]+)\\]/gm)].map(m => m[1]);
     fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ findings: [], seen: seen.length ? seen : ['D01-aaaa'], coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }));
     process.stdout.write(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 12, output_tokens: 3 } }) + '\\n');
+    // GA2: 정본 아스트라는 --json 없이 부르고 공식 CLI 시작 배너(stderr)로 실제 model · reasoning effort를 알린다
+    if (!a.includes('--json')) {
+      const 추론 = (a.find(x => x.startsWith('model_reasoning_effort=')) || '').replace(/^model_reasoning_effort=["']?|["']?$/g, '');
+      process.stderr.write(['OpenAI Codex v0.177.3', '--------', 'workdir: /tmp', 'model: ' + a[a.indexOf('-m') + 1], 'reasoning effort: ' + 추론, '--------', 'user', '(prompt)', 'tokens used', '15', ''].join('\\n'));
+    }
   });
 }`);
   const 옛 = Object.fromEntries(['CODEX_BIN', 'CODEX_HOME', 'CODEX_BAKE_DIR', 'FAKE_CODEX', 'FAKE_USED', 'SYNK_GPT_REVIEW_MODEL'].map(k => [k, process.env[k]]));
@@ -1421,36 +1432,42 @@ if (a[0] === 'app-server') {
 test('GPT 부르기: codex exec를 본 계정·읽기 전용·빈 폴더·답 꼴로 한 번 부르고, 한도·로그인 오류는 막힘으로 읽힌다', async t => {
   const { GPT부르기, GPT검수, 답꼴 } = await tool();
   // 11-11 유호님 「응, sol max로」, 11-15 「바로 바꿔줘」로 astra high, 11-18 「싹다 6.2 SOL MAX로 바꿔」로 6.2 sol max: 모델·추론은 검수 도구에 고정 — 앱 기본값이 바뀌어도 검수 강도가 따라 바뀌지 않는다
-  assert.deepEqual({ ...GPT검수 }, { 모델: 'gpt-6.2-sol', 추론: 'max' });
+  assert.deepEqual({ ...GPT검수 }, { 모델: 'gpt-6.3-astra', 추론: 'high' });
   assert.ok(Object.isFrozen(GPT검수));
   const 가짜 = 가짜코덱스(t);
   const 굽기계정 = { 이름: 'bake3', home: path.join(가짜.뿌리, 'bake3') };
   const r = await GPT부르기({ prompt: '묶음 글\n자료 끝 표식: END_X\n', schema: 답꼴, thinking: 'xhigh', timeoutMs: 60_000, 계정: 굽기계정 });
   assert.equal(JSON.parse(r.text).endMarker, 'END_X');
-  assert.deepEqual(r.usage, { input_tokens: 12, output_tokens: 3 });
-  assert.equal(r.selectedModel, 'gpt-6.2-sol-xhigh · 굽기 장부 bake3');
+  // GA2: 정본 아스트라는 --json 없이 공식 CLI 배너로 실제 모델을 증명하고, 사용량은 stderr 끝의 tokens used에서 읽는다
+  assert.deepEqual(r.usage, { total_tokens: 15 });
+  assert.equal(r.selectedModel, 'gpt-6.3-astra-xhigh · 굽기 장부 bake3');
+  assert.equal(r.모델확인, 'cli-banner');
+  assert.match(r.모델배너, /^model: gpt-6\.3-astra$/m);
   const 본 = 가짜.읽기();
   assert.equal(본.home, 굽기계정.home, '고른 계정의 CODEX_HOME으로');
   assert.equal(본.입력, '묶음 글\n자료 끝 표식: END_X\n', '묶음은 표준입력으로');
   assert.deepEqual(본.꼴.required, 답꼴.required);
-  for (const 칸 of ['exec', '--ephemeral', '--skip-git-repo-check', 'read-only', '--json', 'model_reasoning_effort="xhigh"']) assert.ok(본.a.includes(칸), 칸);
-  assert.equal(본.a[본.a.indexOf('-m') + 1], 'gpt-6.2-sol', '모델은 늘 -m으로 — 계정 폴더 config.toml의 옛 값을 타지 않게');
+  for (const 칸 of ['exec', '--ephemeral', '--skip-git-repo-check', 'read-only', 'model_reasoning_effort="xhigh"']) assert.ok(본.a.includes(칸), 칸);
+  assert.ok(!본.a.includes('--json'), 'GA2: 정본 아스트라는 --json 사건 대신 공식 배너 경로로 부른다');
+  assert.equal(본.a[본.a.indexOf('-m') + 1], 'gpt-6.3-astra', '모델은 늘 -m으로 — 계정 폴더 config.toml의 옛 값을 타지 않게');
   const 빈 = 본.a[본.a.indexOf('-C') + 1];
   assert.match(빈, /synk-gpt-review-[^\\/]+[\\/]empty$/, '-C는 저장소가 아니라 빈 임시 폴더(읽기 전용 실행은 파일 읽기도 거절한다)');
   assert.ok(!fs.existsSync(빈), '끝나면 임시 폴더를 지운다');
   await GPT부르기({ prompt: 'x\n자료 끝 표식: END_X\n', schema: 답꼴, timeoutMs: 60_000 });
   const 기본 = 가짜.읽기();
   assert.equal(기본.home, null, '계정을 안 주면 본 계정(~/.codex) — 밖의 CODEX_HOME을 따르지 않는다');
-  assert.ok(기본.a.includes('model_reasoning_effort="max"'), '수준을 안 주면 GPT검수의 추론(max)');
-  assert.equal(기본.a[기본.a.indexOf('-m') + 1], 'gpt-6.2-sol');
+  assert.ok(기본.a.includes('model_reasoning_effort="high"'), '수준을 안 주면 GPT검수의 추론(high)');
+  assert.equal(기본.a[기본.a.indexOf('-m') + 1], 'gpt-6.3-astra');
   // 환경변수 SYNK_GPT_REVIEW_MODEL이 있는 동안(한 회차 뒤 저절로 풀리지 않는다) — 부른 모델이 -m과 결과의 모델 칸에 그대로 남고, 기본값은 바뀌지 않는다
   process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna';
   const 바꿈 = await GPT부르기({ prompt: 'x\n자료 끝 표식: END_X\n', schema: 답꼴, timeoutMs: 60_000 });
-  assert.equal(바꿈.selectedModel, 'gpt-6-luna-max · 본 계정(~/.codex)');
+  assert.equal(바꿈.selectedModel, 'gpt-6-luna-high · 본 계정(~/.codex)');
   assert.equal(가짜.부른것().모델, 'gpt-6-luna');
-  // 부른 뒤 실패해도 오류에 실제로 부른 모델·추론·계정이 붙는다 — 검수보내기가 기본 모델(gpt-6.2-sol-null)을 적지 않게
+  assert.ok(가짜.읽기().a.includes('--json'), '비아스트라 모델은 --json 사건 경로 그대로');
+  assert.deepEqual(바꿈.usage, { input_tokens: 12, output_tokens: 3 }, '--json 경로의 사용량은 turn.completed 사건에서 읽는다');
+  // 부른 뒤 실패해도 오류에 실제로 부른 모델·추론·계정이 붙는다 — 검수보내기가 기본 모델(gpt-6.3-astra-null)을 적지 않게
   process.env.FAKE_CODEX = 'limit';
-  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000 }), e => /quota/.test(e.message) && e.selectedModel === 'gpt-6-luna-max · 본 계정(~/.codex)');
+  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000 }), e => /quota/.test(e.message) && e.selectedModel === 'gpt-6-luna-high · 본 계정(~/.codex)');
   assert.equal(가짜.부른것().모델, 'gpt-6-luna', '한도로 끝난 그 부름도 luna였다');
   delete process.env.FAKE_CODEX;
   // 이름 꼴이 아니면 codex를 띄우지 않고 멈춘다 — 부르지 않았으니 오류에 모델이 붙지 않는다
@@ -1459,12 +1476,12 @@ test('GPT 부르기: codex exec를 본 계정·읽기 전용·빈 폴더·답 �
   await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000 }), e => /모델 이름 꼴이 아니다/.test(e.message) && !('selectedModel' in e));
   assert.equal(가짜.부름수(), 부름앞, '이름 꼴이 아니면 codex를 띄우지 않는다');
   delete process.env.SYNK_GPT_REVIEW_MODEL;
-  assert.deepEqual({ ...GPT검수 }, { 모델: 'gpt-6.2-sol', 추론: 'max' }, '기본값은 그대로다');
+  assert.deepEqual({ ...GPT검수 }, { 모델: 'gpt-6.3-astra', 추론: 'high' }, '기본값은 그대로다');
   process.env.FAKE_CODEX = 'limit';
-  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000 }), e => /quota/.test(e.message) && e.selectedModel === 'gpt-6.2-sol-max · 본 계정(~/.codex)');
+  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000 }), e => /quota/.test(e.message) && e.selectedModel === 'gpt-6.3-astra-high · 본 계정(~/.codex)');
   process.env.FAKE_CODEX = 'login';
-  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000 }), e => /login/.test(e.message) && e.selectedModel === 'gpt-6.2-sol-max · 본 계정(~/.codex)');
-  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, thinking: 'xhigh', timeoutMs: 60_000, 계정: 굽기계정 }), e => /login/.test(e.message) && e.selectedModel === 'gpt-6.2-sol-xhigh · 굽기 장부 bake3');
+  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000 }), e => /login/.test(e.message) && e.selectedModel === 'gpt-6.3-astra-high · 본 계정(~/.codex)');
+  await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, thinking: 'xhigh', timeoutMs: 60_000, 계정: 굽기계정 }), e => /login/.test(e.message) && e.selectedModel === 'gpt-6.3-astra-xhigh · 굽기 장부 bake3');
   부름앞 = 가짜.부름수();
   await assert.rejects(GPT부르기({ prompt: 'x', schema: 답꼴, timeoutMs: 60_000, 계정: null }), e => /GPT 계정 없음/.test(e.message) && !('selectedModel' in e));
   assert.equal(가짜.부름수(), 부름앞, '계정이 없으면 부르지 않는다');
@@ -1487,18 +1504,18 @@ test('GPT 모델·추론 한 곳(11-14 후속): 공식 GPT보내기 → GPT부�
   // ① 기본값: 6.2 sol · max — 수준을 안 줘도 결과의 수준은 실제로 넘긴 max, 보내기 안내에는 「기본 모델」
   const 기본 = await 준비('기본');
   const d = await 보내기(기본);
-  assert.deepEqual(가짜.부른것(), { 모델: 'gpt-6.2-sol', 추론: 'model_reasoning_effort="max"' });
+  assert.deepEqual(가짜.부른것(), { 모델: 'gpt-6.3-astra', 추론: 'model_reasoning_effort="high"' });
   assert.equal(d.결과.상태, '읽음');
-  assert.equal(d.결과.모델, `gpt-6.2-sol-max · ${본계정}`);
-  assert.equal(d.결과.수준, 'max');
-  assert.deepEqual(d.결과.모델설정, { 모델: 'gpt-6.2-sol', 추론: 'max', 환경바꿈: false });
+  assert.equal(d.결과.모델, `gpt-6.3-astra-high · ${본계정}`);
+  assert.equal(d.결과.수준, 'high');
+  assert.deepEqual(d.결과.모델설정, { 모델: 'gpt-6.3-astra', 추론: 'high', 환경바꿈: false });
   assert.equal(d.보냄.length, 1);
-  assert.match(d.보냄[0], /gpt-6.2-sol-max · 기본 모델/);
+  assert.match(d.보냄[0], /gpt-6.3-astra-high · 기본 모델/);
   assert.doesNotMatch(d.보냄[0], /적용/);
   // ② 명시한 --수준은 그대로 -c와 결과에
   const h = await 보내기(await 준비('높음'), { 수준: 'xhigh' });
   assert.equal(가짜.부른것().추론, 'model_reasoning_effort="xhigh"');
-  assert.equal(h.결과.모델, `gpt-6.2-sol-xhigh · ${본계정}`);
+  assert.equal(h.결과.모델, `gpt-6.3-astra-xhigh · ${본계정}`);
   assert.equal(h.결과.수준, 'xhigh');
   // ③ 환경 모델: 이름이 다른 두 검수를 이어 보내도 둘 다 바꾼 모델로 가고, 보내기 안내·결과에 바꿈이 보이며, 도구는 환경을 지우지 않는다
   process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna';
@@ -1506,35 +1523,35 @@ test('GPT 모델·추론 한 곳(11-14 후속): 공식 GPT보내기 → GPT부�
     const s = await 보내기(await 준비(이름));
     assert.equal(가짜.부른것().모델, 'gpt-6-luna', 이름);
     assert.equal(s.결과.상태, '읽음', 이름);
-    assert.equal(s.결과.모델, `gpt-6-luna-max · ${본계정}`, 이름);
-    assert.deepEqual(s.결과.모델설정, { 모델: 'gpt-6-luna', 추론: 'max', 환경바꿈: true }, 이름);
-    assert.match(s.보냄[0], /gpt-6-luna-max · 환경변수 SYNK_GPT_REVIEW_MODEL 적용\(기본 gpt-6.2-sol 아님/, 이름);
+    assert.equal(s.결과.모델, `gpt-6-luna-high · ${본계정}`, 이름);
+    assert.deepEqual(s.결과.모델설정, { 모델: 'gpt-6-luna', 추론: 'high', 환경바꿈: true }, 이름);
+    assert.match(s.보냄[0], /gpt-6-luna-high · 환경변수 SYNK_GPT_REVIEW_MODEL 적용\(기본 gpt-6.3-astra 아님/, 이름);
     assert.equal(process.env.SYNK_GPT_REVIEW_MODEL, 'gpt-6-luna', `${이름}: 한 회차 뒤에도 환경은 그대로다`);
   }
-  // ④ 바꾼 모델로 부른 뒤 한도(11-14 재현: 수준 null · quota 종료) — 결과는 기본 gpt-6.2-sol-null이 아니라 실제로 부른 luna · high · 계정
+  // ④ 바꾼 모델로 부른 뒤 한도(11-14 재현: 수준 null · quota 종료) — 결과는 기본 gpt-6.3-astra-null이 아니라 실제로 부른 luna · high · 계정
   process.env.FAKE_CODEX = 'limit';
   const q = await 보내기(await 준비('바꿈-한도'));
   assert.equal(가짜.부른것().모델, 'gpt-6-luna');
   assert.equal(q.결과.상태, '막힘');
   assert.equal(q.결과.차단증거?.종류, '한도');
-  assert.equal(q.결과.모델, `gpt-6-luna-max · ${본계정}`);
-  assert.equal(q.결과.수준, 'max');
+  assert.equal(q.결과.모델, `gpt-6-luna-high · ${본계정}`);
+  assert.equal(q.결과.수준, 'high');
   assert.equal(q.결과.모델설정.환경바꿈, true);
-  // 읽은 답이 있는 묶음을 다시 보내다 막히면 앞 답(기본 6.2 sol)과 그 모델은 그대로 두고, 실패들에는 이번에 부른 모델(luna)을 적는다
+  // 읽은 답이 있는 묶음을 다시 보내다 막히면 앞 답(기본 6.3 아스트라)과 그 모델은 그대로 두고, 실패들에는 이번에 부른 모델(luna)을 적는다
   const 다시 = await 보내기(기본, { 다시: true });
   assert.equal(다시.결과.상태, '읽음');
-  assert.equal(다시.결과.모델, `gpt-6.2-sol-max · ${본계정}`);
+  assert.equal(다시.결과.모델, `gpt-6.3-astra-high · ${본계정}`);
   assert.deepEqual(다시.결과.답, d.결과.답);
   assert.equal(다시.결과.모델설정.환경바꿈, false, '남긴 답의 설정은 그 답을 낸 기본 모델 그대로');
   const 실패 = 다시.결과.실패들.at(-1);
   assert.deepEqual({ 상태: 실패.상태, 모델: 실패.모델, 수준: 실패.수준, 모델설정: 실패.모델설정 },
-    { 상태: '막힘', 모델: `gpt-6-luna-max · ${본계정}`, 수준: 'max', 모델설정: { 모델: 'gpt-6-luna', 추론: 'max', 환경바꿈: true } });
+    { 상태: '막힘', 모델: `gpt-6-luna-high · ${본계정}`, 수준: 'high', 모델설정: { 모델: 'gpt-6-luna', 추론: 'high', 환경바꿈: true } });
   // ⑤ 로그인
   process.env.FAKE_CODEX = 'login';
   const l = await 보내기(await 준비('바꿈-로그인'));
   assert.equal(l.결과.상태, '막힘');
   assert.equal(l.결과.차단증거?.종류, '로그인');
-  assert.equal(l.결과.모델, `gpt-6-luna-max · ${본계정}`);
+  assert.equal(l.결과.모델, `gpt-6-luna-high · ${본계정}`);
   delete process.env.FAKE_CODEX;
   // ⑥ 이름 꼴이 아닌 환경 모델: codex를 띄우지 않고, 결과·보내는 중 표시를 하나도 쓰지 않은 채 멈춘다(앞 결과가 있으면 그대로)
   process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna; rm -rf x';
@@ -1545,7 +1562,7 @@ test('GPT 모델·추론 한 곳(11-14 후속): 공식 GPT보내기 → GPT부�
   assert.equal(가짜.부름수(), 부름앞, '부르기 전에 멈춘다');
   assert.deepEqual(fs.readdirSync(틀림.폴더).filter(f => f.startsWith('GPT-')), [], '부르지 않은 모델을 결과에 남기지 않는다');
   assert.deepEqual(fs.readFileSync(path.join(기본.폴더, 'GPT-A.json')), 기본앞, '앞 결과도 건드리지 않는다');
-  assert.deepEqual({ ...GPT검수 }, { 모델: 'gpt-6.2-sol', 추론: 'max' });
+  assert.deepEqual({ ...GPT검수 }, { 모델: 'gpt-6.3-astra', 추론: 'high' });
 });
 
 test('GPT 후속 GA1: 몫 조회 중 환경이 바뀌어도 처음 정한 설정으로 실제 가짜 CLI를 부른다', async t => {
@@ -1556,7 +1573,7 @@ test('GPT 후속 GA1: 몫 조회 중 환경이 바뀌어도 처음 정한 설정
   process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna';
   const 알림 = [];
   const [결과] = await GPT보내기(x.폴더, x.목록, { 수준: 'max',
-    몫: () => { process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.2-sol'; return null; },
+    몫: () => { process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.3-astra'; return null; },
     call: a => GPT부르기(a), 알리기: m => 알림.push(m) });
   assert.equal(결과.상태, '읽음');
   assert.equal(결과.호출시작, true);
@@ -1630,7 +1647,7 @@ test('GPT 후속 GA3: 임시 폴더 정리 실패는 원래 실패·미호출 �
     const [성공] = await 보내기(다음);
     assert.equal(성공.상태, '읽음');
     assert.equal(성공.호출시작, true);
-    assert.match(성공.모델, /^gpt-6.2-sol-max · /);
+    assert.match(성공.모델, /^gpt-6.3-astra-high · /);
     assert.equal(가짜.부름수(), 1);
     assert.deepEqual(알림, Array(2).fill('GPT 검수 임시 폴더 정리 실패 (EBUSY)'));
     assert.ok(남은폴더.every(dir => !알림.join('\n').includes(dir)), '진단에는 임시 경로·입력 본문을 넣지 않는다');
@@ -1649,7 +1666,7 @@ test('GPT 후속 GA3: 기본 모델과 같은 환경값은 적용 사실만 알�
   assert.match(글, /지울 때까지 GPT 검수마다/);
   assert.doesNotMatch(글, /아님/);
   process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna';
-  assert.match(GPT설정글(GPT검수설정()), /기본 gpt-6.2-sol 아님/);
+  assert.match(GPT설정글(GPT검수설정()), /기본 gpt-6.3-astra 아님/);
 });
 
 test('GPT 후속 GA2: 프로세스 시작 실패·계정 없음·사전 한도는 미호출이며 CLI의 로그인 실패와 구분한다', async t => {
@@ -1677,7 +1694,7 @@ test('GPT 후속 GA2: 프로세스 시작 실패·계정 없음·사전 한도�
   const [로그인] = await GPT보내기(l.폴더, l.목록, { 몫: () => null, call: a => GPT부르기(a) });
   assert.equal(로그인.상태, '막힘');
   assert.equal(로그인.호출시작, true, 'CLI는 시작됐지만 원격 모델 응답은 아니다');
-  assert.match(로그인.모델, /^gpt-6.2-sol-max · /);
+  assert.match(로그인.모델, /^gpt-6.3-astra-high · /);
   assert.equal(가짜.부름수(), 1);
 });
 
@@ -1697,7 +1714,7 @@ test('GPT 시간 초과: 기본 모델이 같은 묶음에서 시간 초과로 �
     if (오류) { const e = new Error(오류); e.selectedModel = 모델글; throw e; }
     const 표식 = (/자료 끝 표식: (\S+)\s*$/.exec(a.prompt) || [])[1];
     const seen = [...a.prompt.matchAll(/^### \[([^\]]+)\]/gm)].map(m => m[1]);
-    return { text: JSON.stringify({ findings: [], seen, coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }), selectedModel: 모델글 };
+    return { text: JSON.stringify({ findings: [], seen, coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }), selectedModel: 모델글, ...공식배너덧(a) };
   };
   const 시간초과 = () => 'codex exec 시간 초과(45분)';
   const 나눔 = /시간 초과로 2번 끝났다 — 같은 묶음을 또 보내지 말고 준비 --크기를 줄여 묶음을 나눈 뒤 다시 보낸다/;
@@ -1710,8 +1727,8 @@ test('GPT 시간 초과: 기본 모델이 같은 묶음에서 시간 초과로 �
   // ① 한 번째 시간 초과: 기본 6.2 sol · max로 불렀고 1로 쌓인다, 아직 나누라는 안내 없음
   const 묶 = await 준비('초과');
   const 첫 = await 보내기(묶, 시간초과);
-  assert.equal(부름들.at(-1).model, 'gpt-6.2-sol');
-  assert.deepEqual(부름들.at(-1).설정, { 모델: 'gpt-6.2-sol', 추론: 'max', 환경바꿈: false });
+  assert.equal(부름들.at(-1).model, 'gpt-6.3-astra');
+  assert.deepEqual(부름들.at(-1).설정, { 모델: 'gpt-6.3-astra', 추론: 'high', 환경바꿈: false });
   assert.equal(첫.결과.상태, '실패');
   assert.equal(첫.결과.기본시간초과, 1);
   assert.equal(첫.알림.some(m => 나눔.test(m)), false, '한 번째 시간 초과에는 나누라고 하지 않는다');
@@ -1721,15 +1738,15 @@ test('GPT 시간 초과: 기본 모델이 같은 묶음에서 시간 초과로 �
   assert.equal(부름들.length, 앞수, '실패한 묶음을 저절로 다시 부르지 않는다');
   // ② 두 번째 시간 초과(--묶음 A): 모델은 그대로 기본, 2로 쌓이고 묶음을 나누라고 알린다
   const 둘 = await 보내기(묶, 시간초과, { 고른: ['A'] });
-  assert.equal(부름들.at(-1).model, 'gpt-6.2-sol');
+  assert.equal(부름들.at(-1).model, 'gpt-6.3-astra');
   assert.equal(둘.결과.기본시간초과, 2);
   assert.ok(둘.알림.some(m => 나눔.test(m)), 둘.알림.join('\n'));
   // ③ 다음 보내기도 기본 모델이고, 쓸 만한 답이 오면 횟수는 0으로
   const 셋 = await 보내기(묶, () => null, { 고른: ['A'] });
-  assert.equal(부름들.at(-1).model, 'gpt-6.2-sol');
+  assert.equal(부름들.at(-1).model, 'gpt-6.3-astra');
   assert.equal(셋.결과.상태, '읽음');
-  assert.equal(셋.결과.모델, 'gpt-6.2-sol-max · 가짜');
-  assert.equal(셋.결과.모델설정.모델, 'gpt-6.2-sol');
+  assert.equal(셋.결과.모델, 'gpt-6.3-astra-high · 가짜');
+  assert.equal(셋.결과.모델설정.모델, 'gpt-6.3-astra');
   assert.equal(셋.결과.기본시간초과, 0);
   // ④ 시간 초과가 아닌 실패는 세지 않는다
   const 묶3 = await 준비('다른실패');
@@ -1752,7 +1769,7 @@ test('GPT 시간 초과: 기본 모델이 같은 묶음에서 시간 초과로 �
   const 다시1 = await 보내기(묶5, 시간초과, { 다시: true });
   assert.equal(다시1.결과.상태, '읽음');
   assert.equal(다시1.결과.기본시간초과, 1);
-  assert.equal(다시1.결과.실패들.at(-1).모델설정.모델, 'gpt-6.2-sol');
+  assert.equal(다시1.결과.실패들.at(-1).모델설정.모델, 'gpt-6.3-astra');
   const 다시2 = await 보내기(묶5, 시간초과, { 다시: true });
   assert.equal(다시2.결과.기본시간초과, 2);
   assert.ok(다시2.알림.some(m => 나눔.test(m)), 다시2.알림.join('\n'));
@@ -1784,10 +1801,10 @@ test('GPT 명령(11-14 후속): 계정·보내기·완료 안내에 이번 모�
   const 기본 = GPT명령(await 준비('명령-기본'));
   assert.equal(기본.종료, 0, 기본.알림);
   assert.match(줄(기본.알림, /GPT 계정: /), /→ 본 계정\(~\/\.codex\)/);
-  for (const l of 세안내(기본)) { assert.match(l, /gpt-6.2-sol-max · 기본 모델/, l); assert.doesNotMatch(l, /적용/, l); }
-  assert.equal(기본.결과.모델, 'gpt-6.2-sol-max · 본 계정(~/.codex)');
+  for (const l of 세안내(기본)) { assert.match(l, /gpt-6.3-astra-high · 기본 모델/, l); assert.doesNotMatch(l, /적용/, l); }
+  assert.equal(기본.결과.모델, 'gpt-6.3-astra-high · 본 계정(~/.codex)');
   // 기본값과 같은 명시적 환경 모델도 계정·보내기·완료 안내에서 적용 사실을 유지한다.
-  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.2-sol';
+  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.3-astra';
   const 같은환경 = GPT명령(await 준비('명령-같은환경'));
   assert.equal(같은환경.종료, 0, 같은환경.알림);
   for (const l of 세안내(같은환경)) { assert.match(l, /환경변수 SYNK_GPT_REVIEW_MODEL 적용\(기본 모델과 같음/); assert.doesNotMatch(l, /아님/); }
@@ -1797,10 +1814,10 @@ test('GPT 명령(11-14 후속): 계정·보내기·완료 안내에 이번 모�
   for (const 이름 of ['명령-바꿈-1', '명령-바꿈-2']) {
     const s = GPT명령(await 준비(이름));
     assert.equal(s.종료, 0, s.알림);
-    for (const l of 세안내(s)) assert.match(l, /gpt-6-luna-max · 환경변수 SYNK_GPT_REVIEW_MODEL 적용/, `${이름}: ${l}`);
+    for (const l of 세안내(s)) assert.match(l, /gpt-6-luna-high · 환경변수 SYNK_GPT_REVIEW_MODEL 적용/, `${이름}: ${l}`);
     assert.equal(가짜.부른것().모델, 'gpt-6-luna', 이름);
-    assert.equal(s.결과.모델, 'gpt-6-luna-max · 본 계정(~/.codex)', 이름);
-    assert.deepEqual(s.결과.모델설정, { 모델: 'gpt-6-luna', 추론: 'max', 환경바꿈: true }, 이름);
+    assert.equal(s.결과.모델, 'gpt-6-luna-high · 본 계정(~/.codex)', 이름);
+    assert.deepEqual(s.결과.모델설정, { 모델: 'gpt-6-luna', 추론: 'high', 환경바꿈: true }, 이름);
   }
   // 이름 꼴이 아니면 계정 읽기(app-server)도 codex exec도 띄우지 않고 종료 2 — 결과를 쓰지 않는다
   process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna; rm -rf x';
@@ -1893,12 +1910,13 @@ test('2차 검수 고침: 표시는 결과·지적표를 다 쓴 뒤 지우고, 
 });
 
 // ── 다시 검수(2026-10-24 다섯 가지 ②·⑤): 고친 diff와 그 지적만, 사슬은 해시로 처음 검수까지 ──
-const 다시답하기 = (지적 = [], 풀림 = {}) => async ({ prompt }) => {
+const 다시답하기 = (지적 = [], 풀림 = {}) => async a => {
+  const { prompt } = a;
   const 표식 = /자료 끝 표식: (\S+)\s*$/.exec(prompt)[1];
   const seen = [...prompt.matchAll(/^### \[([^\]]+)\]/gm)].map(m => m[1]);
   const 대상 = [...prompt.matchAll(/^- \[(Q\d+)\]/gm)].map(m => m[1]);
   return { text: JSON.stringify({ findings: 지적, targets: 대상.map(id => ({ id, resolved: 풀림[id] ?? true, note: '고친 diff에서 확인' })), seen,
-    coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }) };
+    coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }), ...공식배너덧(a) };
 };
 
 test('추가 검수자의 유효한 재확인도 집계하되 필수 검수와 입력 대조는 유지한다', async t => {
@@ -2698,11 +2716,14 @@ test('판 9 내부도구 예외(--예외 내부도구): 허용/차단 경로와 
 // 실제 OpenAI는 부르지 않는다: 골라부르기는 가짜 API부르기, 명령 끝까지 시험은 가짜 codex(FAKE_USED=100) + 이 프로세스의 가짜 OpenAI 서버
 // (SYNK_OPENAI_BASE) + 임시 키 목록 · 허용 목록 · 장부(SYNK_OPENAI_KEYLIST · SYNK_OPENAI_REVIEW_BUDGET · _LEDGER). 키 값은 지어낸 시험 값이다.
 const API키A = 'sk-test-gptreview-alpha-0123456789abcd', API키B = 'sk-test-gptreview-bravo-0123456789abcd';
-const API결과 = (조직 = 'synk.yuh', 어림USD = 0.4213) => ({ selectedModel: `gpt-6.2-sol-max · API 크레딧 ${조직}`, invocationStarted: true, usage: { input_tokens: 1200, output_tokens: 3400 },
+const API결과 = (조직 = 'synk.yuh', 어림USD = 0.4213) => ({ selectedModel: `gpt-6-luna-high · API 크레딧 ${조직}`, invocationStarted: true, usage: { input_tokens: 1200, output_tokens: 3400 },
   API크레딧: { 조직, 어림USD, 예약USD: 0.9, 정산: true, 초: 3 } });
 
-test('GPT 골라부르기 · API 크레딧 길(12-02): 모든 Pro 계정이 100%일 때만 타고, 몫이 남은 계정이 하나라도 있으면 타지 않는다 · 답을 못 받으면 생략 증거에 까닭을 덧붙인다', async () => {
+test('GPT 골라부르기 · API 크레딧 길(12-02): 모든 Pro 계정이 100%일 때만 타고, 몫이 남은 계정이 하나라도 있으면 타지 않는다 · 답을 못 받으면 생략 증거에 까닭을 덧붙인다', async t => {
   const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  // 2026-12-12: 기본 gpt-6.3-astra는 Pro 구독 전용이라 API 크레딧 길을 타지 않는다 — 길 자체의 회귀는 비아스트라 모델(gpt-6-luna)로 본다
+  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna';
+  t.after(() => { delete process.env.SYNK_GPT_REVIEW_MODEL; });
   const 계정 = (이름, 주간사용, 덧 = {}) => ({ 이름, home: 이름, 요금제: 'pro', 주간사용, 다섯시간사용: 0, 응답: true, ...덧 });
   const 생략 = 글 => 증명.한도생략증거(증명.막힘증거('GPT', 글));
   const 던짐 = p => p.then(() => assert.fail('던져야 한다'), e => e);
@@ -2741,11 +2762,11 @@ test('GPT 골라부르기 · API 크레딧 길(12-02): 모든 Pro 계정이 100%
   assert.equal(w4.읽은수(), 1, '보내기 전 실패는 계정을 다시 읽지 않는다'); assert.equal(길4.실패, true);
   assert.deepEqual(e4.몫, { 앞: null, 뒤: null }); assert.equal(e4.invocationStarted, false);
   // 5: 보낸 뒤 실패(시간 초과) — 계정을 다시 읽어 여전히 모두 100%면 생략 증거 + 까닭, 부른 모델 글을 남긴다
-  const 보낸실패 = async () => { throw Object.assign(new Error('API 크레딧 길: 검수 API 시간 초과(45분, synk.yuh)'), { invocationStarted: true, selectedModel: 'gpt-6.2-sol-max · API 크레딧' }); };
+  const 보낸실패 = async () => { throw Object.assign(new Error('API 크레딧 길: 검수 API 시간 초과(45분, synk.yuh)'), { invocationStarted: true, selectedModel: 'gpt-6-luna-high · API 크레딧' }); };
   const w5 = 세계([다참, 다참], { API: 보낸실패 });
   const e5 = await 던짐(api.GPT골라부르기({}, { ...w5.덧, API길: { 실패: false } }));
   assert.equal(생략(e5.message), true, e5.message); assert.match(e5.message, /시간 초과/); assert.doesNotMatch(e5.message, /다시 읽은 사진/);
-  assert.equal(w5.읽은수(), 2); assert.equal(e5.invocationStarted, true); assert.equal(e5.selectedModel, 'gpt-6.2-sol-max · API 크레딧');
+  assert.equal(w5.읽은수(), 2); assert.equal(e5.invocationStarted, true); assert.equal(e5.selectedModel, 'gpt-6-luna-high · API 크레딧');
   // 6: 다시 읽은 사진에 몫이 돌아온 계정이 있으면 그 계정(구독)으로 받는다
   const w6 = 세계([다참, [계정('bake2', 100), 계정('bake3', 20)]], { API: 보낸실패 });
   const r6 = await api.GPT골라부르기({}, { ...w6.덧, API길: { 실패: false } });
@@ -2777,12 +2798,25 @@ test('API 크레딧 길의 결과(12-02): 성공한 묶음은 몫 칸이 비어 
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
   const 준비 = (이름, 덧 = {}) => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10, ...덧 });
   const API답 = async x => ({ ...(await 답하기()(x)), ...API결과(), 몫: { 앞: null, 뒤: null } });
+  // 기본 아스트라(gpt-6.3-astra · high)는 Pro 구독 전용 — API 크레딧 응답이 들어오면 저장 전 실패로 막고 확인 · 집계도 통과시키지 않는다(GA2)
+  const 막힘 = await 준비('api-astra-default-block');
+  const g막 = await api.GPT보내기(막힘.폴더, 막힘.목록, { 몫: async () => null, call: API답 });
+  assert.equal(g막[0].상태, '실패'); assert.match(g막[0].오류, /아스트라 응답은 무료 API 크레딧 경로를 허용하지 않는다/);
+  assert.equal(api.검수확인(막힘.폴더).통과, false);
+  fs.writeFileSync(path.join(막힘.폴더, 'GPT-A.json'), JSON.stringify({ ...g막[0], 상태: '읽음', 오류: null, 실패원문: null, 검증오류: undefined }));
+  assert.equal(api.묶음상태들(막힘.폴더, 막힘.목록, 'GPT')[0].상태, '아스트라 API 위반', '저장본을 읽음으로 바꿔도 막는다');
+  assert.equal(api.검수확인(막힘.폴더).통과, false);
+  assert.equal(api.집계하기(막힘.목록, [], api.지적표읽기(막힘.폴더), api.결과들읽기(막힘.폴더, 막힘.목록, 'GPT')).배포조건충족, false);
+  // 아래 API 크레딧 길 동작은 비아스트라 모델(SYNK_GPT_REVIEW_MODEL=gpt-6-luna)로 본다 — 아스트라는 이 길을 타지 않는다
+  const 옛모델 = process.env.SYNK_GPT_REVIEW_MODEL;
+  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6-luna';
+  t.after(() => { if (옛모델 === undefined) delete process.env.SYNK_GPT_REVIEW_MODEL; else process.env.SYNK_GPT_REVIEW_MODEL = 옛모델; });
   // 성공
   const a = await 준비('api-ok');
   const 알림 = [];
   const ga = await api.GPT보내기(a.폴더, a.목록, { 몫: async () => null, 알리기: m => 알림.push(m), call: API답 });
   assert.equal(ga[0].상태, '읽음'); assert.equal(ga[0].차단증거, null); assert.deepEqual(ga[0].몫, { 앞: null, 뒤: null });
-  assert.equal(ga[0].검수자, 'GPT(API 크레딧 · synk.yuh)'); assert.equal(ga[0].API크레딧.어림USD, 0.4213); assert.equal(ga[0].모델, 'gpt-6.2-sol-max · API 크레딧 synk.yuh');
+  assert.equal(ga[0].검수자, 'GPT(API 크레딧 · synk.yuh)'); assert.equal(ga[0].API크레딧.어림USD, 0.4213); assert.equal(ga[0].모델, 'gpt-6-luna-high · API 크레딧 synk.yuh');
   assert.ok(알림.some(m => /GPT\(API 크레딧 · synk\.yuh\) 어림 \$0\.42/.test(m)), 알림.join('\n'));
   assert.deepEqual(api.검수확인(a.폴더).사유, []);
   const 집a = api.집계하기(a.목록, [], api.지적표읽기(a.폴더), api.결과들읽기(a.폴더, a.목록, 'GPT'));
@@ -2817,7 +2851,7 @@ async function 가짜오픈AI(t, 처리, { 조직들 = ['synk.yuh'] } = {}) {
   // 승인은 키에 묶인다(12-02 GPT 검수 GA3) — 키지문 = 키 값 sha256 hex의 앞 16자. 허용 목록은 문판 2 꼴(검수조직 칸)이다
   const 키지문 = 값 => crypto.createHash('sha256').update(값).digest('hex').slice(0, 16);
   fs.writeFileSync(path.join(자리, '몫.json'), JSON.stringify({ 문판: 2, 검수조직: 조직들.map(이름 => ({ 이름, 키지문: 키지문(키값[이름]), '31일상한USD': 20, 하루상한USD: 5, 결제수단없음확인: 오늘 })),
-    단가: { 'gpt-6.2-sol': { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
+    단가: { 'gpt-6-luna': { 입력: 2, 캐시입력: 0.5, 캐시쓰기: 2.5, 출력: 10 } } }));
   // 검수 흐름은 청구 조직 표를 아는 키로만 보낸다(넷째 판) — 등록을 마친 키처럼 조직표 줄을 장부에 미리 적는다
   const 조직표 = 이름 => crypto.createHash('sha256').update(`org-test-${이름}`).digest('hex').slice(0, 12);
   fs.writeFileSync(path.join(자리, '장부.jsonl'), 조직들.map(이름 => `${JSON.stringify({ 때: new Date(Date.now() - 864e5).toISOString(), 조직: 이름, 단계: '조직표', 키지문: 키지문(키값[이름]), 조직표: 조직표(이름) })}\n`).join(''));
@@ -2867,15 +2901,16 @@ test('GPT 명령 끝까지(12-02): 모든 Pro 계정이 100%면 API 크레딧 �
   const o = await 가짜오픈AI(t, q => (q.방법 === 'POST' && q.url === '/v1/responses' ? { 머리: 조직머리, json: 묶음답응답(q.몸) } : { 머리: 조직머리, json: { deleted: true } }));
   const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' }); r.쓰기('a.js', 'export const a = 2;\n');
   const x = await api.준비하기({ 이름: 'api-e2e', 폴더: path.join(r.뿌리, 'api-e2e'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
-  const p = await 검수명령(['GPT', x.폴더], { ...o.env, FAKE_USED: '100', OPENAI_API_KEY: 'sk-test-envleak-0123456789', CODEX_API_KEY: 'sk-test-envleak2-0123456789' });
+  // 2026-12-12: API 크레딧 길 자체의 회귀는 비아스트라 모델(gpt-6-luna)로 본다 — 기본 gpt-6.3-astra는 아래 끝에서 이 길을 타지 않음을 본다
+  const p = await 검수명령(['GPT', x.폴더], { ...o.env, SYNK_GPT_REVIEW_MODEL: 'gpt-6-luna', FAKE_USED: '100', OPENAI_API_KEY: 'sk-test-envleak-0123456789', CODEX_API_KEY: 'sk-test-envleak2-0123456789' });
   assert.equal(p.종료, 0, p.알림);
   assert.match(p.알림, /API 크레딧 길\(허용 목록 조직\)로 받아 본다/);
   const 결과 = JSON.parse(fs.readFileSync(path.join(x.폴더, 'GPT-A.json'), 'utf8'));
   assert.equal(결과.상태, '읽음'); assert.equal(결과.검수자, 'GPT(API 크레딧 · synk.yuh)'); assert.deepEqual(결과.몫, { 앞: null, 뒤: null }); assert.equal(결과.차단증거, null);
-  assert.equal(결과.모델, 'gpt-6.2-sol-max · API 크레딧 synk.yuh'); assert.equal(결과.API크레딧.정산, true);
+  assert.equal(결과.모델, 'gpt-6-luna-high · API 크레딧 synk.yuh'); assert.equal(결과.API크레딧.정산, true);
   const 만들기 = o.받은.find(q => q.방법 === 'POST' && q.url === '/v1/responses');
   assert.equal(만들기.키, API키A);
-  assert.equal(만들기.몸.model, 'gpt-6.2-sol'); assert.deepEqual(만들기.몸.reasoning, { effort: 'max' });
+  assert.equal(만들기.몸.model, 'gpt-6-luna'); assert.deepEqual(만들기.몸.reasoning, { effort: 'high' });
   assert.deepEqual(만들기.몸.text.format, { type: 'json_schema', name: 'synk_review', strict: true, schema: api.답꼴 });
   assert.equal(만들기.몸.input[0].content[0].text, fs.readFileSync(path.join(x.폴더, x.목록.묶음[0].파일), 'utf8'), '구독 검수와 같은 바이트');
   assert.equal(만들기.몸.background, true); assert.equal(만들기.몸.max_output_tokens, 48000);
@@ -2902,7 +2937,27 @@ test('GPT 명령 끝까지(12-02): 모든 Pro 계정이 100%면 API 크레딧 �
   assert.equal(s.종료, 0, s.알림);
   assert.equal(o.받은.length, 앞, '서버를 부르지 않는다');
   const 구독결과 = JSON.parse(fs.readFileSync(path.join(y.폴더, 'GPT-A.json'), 'utf8'));
-  assert.equal(구독결과.모델, 'gpt-6.2-sol-max · 본 계정(~/.codex)'); assert.equal(구독결과.API크레딧, undefined);
+  assert.equal(구독결과.모델, 'gpt-6.3-astra-high · 본 계정(~/.codex)'); assert.equal(구독결과.API크레딧, undefined);
+  // 기본 gpt-6.3-astra(일상 high)는 모든 Pro 계정이 100%여도 API 크레딧 길을 타지 않는다 — 서버를 부르지 않고 한도 생략 증거(막힘)로 남겨 판정표의 대체 규칙을 따른다
+  const 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  const z = await api.준비하기({ 이름: 'api-e2e-astra-default', 폴더: path.join(r.뿌리, 'api-e2e-astra-default'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  const 앞2 = o.받은.length;
+  const u = await 검수명령(['GPT', z.폴더], { ...o.env, FAKE_USED: '100' });
+  assert.equal(o.받은.length, 앞2, '기본 아스트라는 API 크레딧 서버를 부르지 않는다');
+  assert.match(u.알림, /아스트라 Pro 구독 전용\(API 크레딧 미사용\)/);
+  const 아스트라결과 = JSON.parse(fs.readFileSync(path.join(z.폴더, 'GPT-A.json'), 'utf8'));
+  assert.equal(아스트라결과.상태, '막힘'); assert.equal(아스트라결과.API크레딧, undefined);
+  assert.equal(증명.한도생략증거(아스트라결과.차단증거), true, '일상 아스트라 한도는 핵심 봉인과 달리 한도 생략 증거다');
+  assert.match(아스트라결과.실패원문, /Pro 구독 전용이라 무료 API 크레딧 길을 타지 않았다/);
+  // A1: 한도 생략 뒤 카본(아르곤) 대체 검수를 채우면 확인을 통과하고 집계도 배포 조건 충족이다(일상 아스트라 한도 → 판정표 대체 규칙)
+  await api.아르곤보내기(z.폴더, z.목록, { call: 답하기(), 몫: 몫충분 });
+  const 확인z = api.검수확인(z.폴더);
+  assert.deepEqual(확인z.사유, []); assert.equal(확인z.통과, true);
+  const 확인z명령 = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '확인', z.폴더], { encoding: 'utf8', timeout: 120_000, windowsHide: true });
+  assert.equal(확인z명령.status, 0, 확인z명령.stdout); assert.equal(JSON.parse(확인z명령.stdout).통과, true, '검수묶음.mjs 확인을 통과한다');
+  const 집z = api.집계하기(z.목록, api.결과들읽기(z.폴더, z.목록, '아르곤'), api.지적표읽기(z.폴더), api.결과들읽기(z.폴더, z.목록, 'GPT'), [], []);
+  assert.equal(집z.배포조건충족, true, '카본 대체 검수로 배포 조건 충족');
+  assert.equal(o.받은.length, 앞2, '끝까지 API 크레딧 서버를 부르지 않았다');
 });
 
 test('GPT 명령 끝까지(12-02): API 크레딧 길이 답을 못 받으면 생략(한도 없음)으로 끝나 확인을 통과하고, 키 조각 · 조직 ID는 결과 · 출력 · 지적표 · 장부에 남지 않는다 · --API크레딧안씀이면 이 길을 타지 않는다', async t => {
@@ -2910,10 +2965,10 @@ test('GPT 명령 끝까지(12-02): API 크레딧 길이 답을 못 받으면 생
   가짜코덱스(t);
   const o = await 가짜오픈AI(t, q => (q.키 === API키A
     ? { 상태: 401, json: { error: { code: 'invalid_api_key', message: `Incorrect API key provided: sk-test-****************WXYZ. You can find your API key at https://platform.openai.com/account/api-keys. ${API키A}` } } }
-    : { 상태: 429, json: { error: { code: 'rate_limit_exceeded', message: `Rate limit reached for gpt-6.2-sol in organization org-FAKEORG1234567890abcd on tokens per min. ${API키B}` } } }), { 조직들: ['synk.yuh', 'bake1'] });
+    : { 상태: 429, json: { error: { code: 'rate_limit_exceeded', message: `Rate limit reached for gpt-6-luna in organization org-FAKEORG1234567890abcd on tokens per min. ${API키B}` } } }), { 조직들: ['synk.yuh', 'bake1'] });
   const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' }); r.쓰기('a.js', 'export const a = 2;\n');
   const x = await api.준비하기({ 이름: 'api-e2e-fail', 폴더: path.join(r.뿌리, 'api-e2e-fail'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 정책판: 10 });
-  const p = await 검수명령(['GPT', x.폴더], { ...o.env, FAKE_USED: '100' });
+  const p = await 검수명령(['GPT', x.폴더], { ...o.env, SYNK_GPT_REVIEW_MODEL: 'gpt-6-luna', FAKE_USED: '100' });
   assert.equal(p.종료, 1, p.알림);
   const 결과 = JSON.parse(fs.readFileSync(path.join(x.폴더, 'GPT-A.json'), 'utf8'));
   assert.equal(결과.상태, '막힘'); assert.equal(증명.한도생략증거(결과.차단증거), true); assert.match(결과.실패원문, /API 크레딧 길도 답을 받지 못했다/);
@@ -2926,7 +2981,7 @@ test('GPT 명령 끝까지(12-02): API 크레딧 길이 답을 못 받으면 생
   // --API크레딧안씀: 서버를 부르지 않고 지금과 같은 생략 증거 그대로
   const y = await api.준비하기({ 이름: 'api-off', 폴더: path.join(r.뿌리, 'api-off'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
   const 앞 = o.받은.length;
-  const q = await 검수명령(['GPT', y.폴더, '--API크레딧안씀'], { ...o.env, FAKE_USED: '100' });
+  const q = await 검수명령(['GPT', y.폴더, '--API크레딧안씀'], { ...o.env, SYNK_GPT_REVIEW_MODEL: 'gpt-6-luna', FAKE_USED: '100' });
   assert.equal(q.종료, 1, q.알림);
   assert.equal(o.받은.length, 앞, '서버를 부르지 않는다');
   assert.match(q.알림, /API 크레딧 길은 끔/);
