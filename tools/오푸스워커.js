@@ -113,6 +113,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('node:crypto');
 const 계정임대 = require('./lib/계정임대.cjs');
+const 인증보호 = require('../desktop/src/claude-auth-lock.cjs');
 const { spawn, spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
@@ -125,6 +126,11 @@ const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage lim
 // 서비스 쪽 일시 제한은 계정 한도가 아니다 — 다른 계정으로 돌려도 똑같이 막히므로 한도로 세지 않는다.
 const 서비스제한문구 = /(?:not your usage limit|temporarily limiting requests)/i;
 const 로그인문구 = /(?:not logged in|failed to authenticate|\/login\b|login required|please run.*login|OAuth.*expired|invalid (?:oauth|access|refresh) token)/i;
+const 인증만료 = /(?:http(?:\s+status)?|status|error|api\s+error)[^0-9\n]{0,16}401\b|\b401\s+(?:unauthorized|authentication_error)\b|authentication_error|(?:oauth|access)\s+token\s+(?:has\s+)?expired|token\s+(?:has\s+)?expired|invalid\s+(?:oauth|access)\s+token|구독\s*토큰\s*만료|needs-login/i;
+const 토큰만료인가 = r => (r.is_error || r.code !== 0 || r.막힘 === '인증')
+  && 인증만료.test([r.결과, r.오류배열, r.남은글, r.막힘사유].filter(Boolean).join('\n'));
+const 확정인증실패 = reason => reason === 'needs-login' || reason === '토큰 지문 불변' || /^재발급 상한/.test(reason);
+const 로컬재발급상한 = 2;
 const 이어하기머리말 = '앞 워커가 계정 한도로 중간에 멈췄다. 먼저 `git status`와 `git diff`로 이미 바뀐 것을 확인하고, 아래 원래 지시를 끝까지 이어서 완료하라. 이미 한 일을 되돌리거나 처음부터 다시 하지 마라.';
 const 앞글최대 = 4000;
 
@@ -861,13 +867,164 @@ function 다시인증점검(다시, 계정) {
   return null;
 }
 
+// 갱신 출력에는 인증 정보가 섞일 수 있다. 결과 상태만 호출자에게 넘긴다.
+function 사용량으로갱신(folder, { env = process.env, cwd = process.cwd(), timeoutMs = 60_000 } = {}) {
+  return new Promise(resolve => {
+    const 실패 = reason => resolve({ ok: false, reason });
+    let child;
+    try {
+      const { command, argv, verbatim } = claude명령(['-p', '/usage'], env);
+      child = 자식등록(spawn(command, argv, {
+        env: 자식환경(env, folder), cwd, stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true, windowsVerbatimArguments: Boolean(verbatim),
+      }));
+    } catch { 실패('refresh-error'); return; }
+    let 출력 = '', 시간초과 = false;
+    const 읽기 = chunk => { 출력 = (출력 + chunk).slice(-32768); };
+    child.stdout.on('data', 읽기);
+    child.stderr.on('data', 읽기);
+    const timer = setTimeout(() => {
+      시간초과 = true;
+      if (process.platform === 'win32') 자식끄기(child);
+      else child.kill('SIGKILL');
+    }, timeoutMs);
+    child.once('error', () => { clearTimeout(timer); 실패('refresh-error'); });
+    child.once('close', code => {
+      clearTimeout(timer);
+      if (시간초과) return 실패('refresh-timeout');
+      if (code === 0 && !로그인문구.test(출력)) return resolve({ ok: true });
+      실패(로그인문구.test(출력) || 인증만료.test(출력) ? 'needs-login' : 'refresh-error');
+    });
+  });
+}
+
+// 양쪽 projects 아래의 일반 파일만 옮긴다. 재발급 때는 이 실행에서 보존한 파일만 새 사본에 돌려놓는다.
+function 세션기록동기화(출발, 도착, { 복원, 기존 = new Set() } = {}) {
+  const 기록 = new Set();
+  const 복원경로 = new Set(복원);
+  for (const 파일 of 복원 || []) {
+    for (let dir = path.dirname(파일); dir !== '.'; dir = path.dirname(dir)) 복원경로.add(dir);
+  }
+  function 복사(상대) {
+    if (복원 && !복원경로.has(상대)) return;
+    const 원본 = path.join(출발, 상대), 대상 = path.join(도착, 상대);
+    const stat = fs.lstatSync(원본);
+    const 앞 = fs.lstatSync(대상, { throwIfNoEntry: false });
+    if (stat.isSymbolicLink() || 앞?.isSymbolicLink()) return;
+    if (stat.isDirectory()) {
+      if (앞 && !앞.isDirectory()) return;
+      if (!앞) fs.mkdirSync(대상, { mode: 0o700 });
+      for (const 이름 of fs.readdirSync(원본)) {
+        if (/^\.(?:credentials|claude)\.json$/i.test(이름)) continue;
+        try { 복사(path.join(상대, 이름)); } catch { /* 다른 세션 파일은 계속 보존한다. */ }
+      }
+    } else if (stat.isFile() && stat.nlink === 1 && (!복원 || 복원.has(상대))) {
+      if (앞 && (!기존.has(상대) || !앞.isFile() || 앞.nlink !== 1)) return;
+      if (!앞) fs.copyFileSync(원본, 대상, fs.constants.COPYFILE_EXCL);
+      else {
+        // 이어 쓴 대화의 복사가 실패해도 직전까지 보존한 원본은 그대로 둔다.
+        const 임시 = path.join(path.dirname(대상), `.synk-${crypto.randomUUID()}.tmp`);
+        fs.copyFileSync(원본, 임시, fs.constants.COPYFILE_EXCL);
+        try { fs.renameSync(임시, 대상); } finally { fs.rmSync(임시, { force: true }); }
+      }
+      기록.add(상대);
+    }
+  }
+  try { 복사('projects'); } catch { /* 기록이 없거나 잠겨도 본 실행의 결과를 유지한다. */ }
+  return 기록;
+}
+
+const 사용자홈 = env => env.USERPROFILE || env.HOME || os.homedir();
+const 계정폴더 = (계정, env) => 계정.configDir && 계정.configDir !== 'default' ? 계정.configDir : path.join(사용자홈(env), '.claude');
+const 자격파일있음 = folder => fs.existsSync(path.join(folder, '.credentials.json'));
+
+// 만료 응답 뒤에는 같은 토큰의 만료 시각만 연장된 경우도 다시 보내지 않는다.
+async function 격리준비(folder, 인증옵션, 실행옵션, 이전지문 = null) {
+  const 재발급 = 이전지문 != null;
+  const now = 인증옵션.now || Date.now;
+  function 준비확인() {
+    const { accessHash, expiresAt } = 인증보호.readClaudeCredentials(folder, 인증옵션);
+    if (재발급 && accessHash === 이전지문) return { ok: false, reason: '토큰 지문 불변' };
+    if (!accessHash || !(expiresAt > now() + 5 * 60_000)) return { ok: false, reason: '유효 기간 부족' };
+    const 사본 = 인증보호.createEphemeralClaudeDir(folder, 인증옵션);
+    if (사본.ok && 사본.accessHash === 이전지문) {
+      사본.cleanup();
+      return { ok: false, reason: '토큰 지문 불변' };
+    }
+    return 사본;
+  }
+  const 갱신필요 = r => r.reason === '유효 기간 부족' || r.reason === '토큰 지문 불변';
+  try {
+    const 처음 = 준비확인();
+    if (!갱신필요(처음)) return 처음;
+    const lock = await 인증보호.acquireAuthLock(folder, {
+      ...인증옵션, purpose: 재발급 ? 'opus-reissue' : 'opus-pre-refresh', waitForSessions: false,
+    });
+    if (!lock.ok) return lock;
+    try {
+      const 지금 = 준비확인();
+      if (!갱신필요(지금)) return 지금;
+      const 갱신 = await 사용량으로갱신(folder, 실행옵션);
+      return 갱신.ok ? 준비확인() : 갱신;
+    } finally { await lock.release(); }
+  } catch { return { ok: false, reason: '로컬 갱신 오류' }; }
+}
+
+// 명시적인 세션 재개는 원본을 배타 사용한다. 실행 도중 재발급할 때는 다시 격리한다.
+async function 한번돌리기(요청) {
+  const { 계정, 옵션, env } = 요청;
+  const folder = 계정폴더(계정, env);
+  const 파일있음 = 자격파일있음(folder);
+  if (!요청.인증옵션 && !파일있음) return 구독실행(요청);
+  const ownLeaseId = [].concat(요청.인증옵션?.ownLeaseId, env.SYNK_OPUS_PARENT_LEASE_ID).filter(Boolean);
+  const 인증옵션 = { ...요청.인증옵션, home: 사용자홈(env), ownLeaseId };
+  let 도구수 = 0, 마지막글 = '', session_id = null, 지시문보냄 = false;
+  const 양보 = reason => ({ code: 1, 막힘: 확정인증실패(reason) ? '인증' : '확인실패',
+    막힘사유: `계정 인증을 준비하지 못했다(${reason})`, 지시문보냄, 도구수, 마지막글, session_id });
+  const 재개 = 옵션.세션 || 옵션.넘길.some(arg => /^(--resume|-r|--continue|-c)(=|$)/.test(arg));
+  const 비밀 = new Set(요청.비밀들);
+  const 실행 = (configDir, 지시문 = 요청.지시문, 넘길 = 옵션.넘길) => {
+    const { accessToken, rawOauth } = 인증보호.readClaudeCredentials(configDir || folder, 인증옵션);
+    if (accessToken) 비밀.add(accessToken);
+    if (rawOauth?.refreshToken) 비밀.add(rawOauth.refreshToken);
+    return 구독실행({ ...요청, 계정: { ...계정, configDir }, 지시문, 옵션: { ...옵션, 넘길 }, 비밀들: [...비밀] });
+  };
+  if (재개 || !파일있음) {
+    const 세션 = await 인증보호.acquireActiveSession(folder, { ...인증옵션, purpose: 'opus-worker', exclusive: true });
+    if (!세션.ok) return 양보(세션.reason);
+    try { return await 실행(계정.configDir === 'default' ? null : 계정.configDir); } finally { await 세션.release(); }
+  }
+  let 이전지문 = null, 기록 = new Set();
+  for (let 재발급수 = 0; ; 재발급수++) {
+    const 격리 = await 격리준비(folder, 인증옵션, { env, cwd: 옵션.작업폴더 }, 이전지문);
+    if (!격리.ok) return 양보(격리.reason);
+    let r;
+    try {
+      const 복원 = 기록.size ? 세션기록동기화(folder, 격리.dir, { 복원: 기록 }) : new Set();
+      const 이어갈세션 = typeof session_id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(session_id) && !session_id.includes('..')
+        && 세션있음(격리.dir, session_id);
+      const 넘길 = 이어갈세션 ? [...옵션.넘길, '--resume', session_id] : 옵션.넘길;
+      const 지시문 = 도구수 > 0 ? 이어하기지시문(요청.지시문, 마지막글) : 요청.지시문;
+      r = await 실행(격리.dir, 지시문, 넘길);
+      기록 = 세션기록동기화(격리.dir, folder, { 기존: 복원 });
+    } finally { 격리.cleanup(); }
+    도구수 += r.도구수;
+    마지막글 = r.마지막글 || 마지막글;
+    session_id = r.session_id || session_id;
+    지시문보냄 ||= r.지시문보냄;
+    if (!토큰만료인가(r)) return { ...r, 도구수, 마지막글, session_id, 지시문보냄 };
+    if (재발급수 >= 로컬재발급상한) return 양보(`재발급 상한 ${로컬재발급상한}회 도달`);
+    이전지문 = 격리.accessHash;
+  }
+}
+
 /**
  * 한 계정으로 한 번 돌린다 — { code, 결과, is_error, 오류배열, 도구수, 마지막글, session_id, 남은글, 막힘, 막힘사유, 지시문보냄 }.
  * desktop/src/office-schema-turn.cjs와 같이 --input-format stream-json으로 띄워, 지시문을 보내기 전에 initialize → get_usage →
  * auth status 다시 보기를 차례로 확인한다. 어긋나면 지시문 없이 자식을 끄고 막힘을 채운다.
  */
-function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후 = null, 비밀들 = [] }) {
-  // 비밀들: 앞 단계(크레딧 시도)에서 넘긴 API 키 — 구독 시도의 진행 글 · 결과 · 남은 글에서도 가린다(GC3).
+function 구독실행({ 계정, 지시문, 옵션, env, 지시문보냄직후 = null, 비밀들 = [] }) {
+  // 앞 단계의 API 키와 이번 실행의 구독 토큰은 진행 글과 결과, 오류에서 모두 가린다.
   const 가림 = 글 => (비밀들.length ? 무료크레딧.가리기(글, 비밀들) : 글);
   // 이 회차를 띄운 임대의 자식 집합을 지금 잡는다(검수 r5 P1-3): 뒤늦게 뜨는 재인증 자식이 다음 계정 임대로 새지 않게.
   const 임대자식들 = 현재임대자식들;
@@ -960,7 +1117,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후
       if (m.type === 'assistant' && Array.isArray(m.message?.content)) {
         const 글들 = [];
         for (const b of m.message.content) {
-          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${가림(짧게(b.text))}\n`); }
+          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${짧게(가림(b.text))}\n`); }
           else if (b?.type === 'tool_use') { 상태.도구수++; process.stderr.write(`  ┊ [도구] ${가림(b.name)}\n`); }
         }
         if (글들.length) 상태.마지막글 = 가림(글들.join('\n'));
@@ -1505,7 +1662,12 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
     } : null;
     // 확실한 막힘(한도 · 종량제 · 인증 · 로그인)에서만 고정을 비운다 — 비워졌을 때만 다음 후보가 새로 고정된다.
     const 고정비우기 = 종류 => { if (고정파일 && 막힌종류.has(종류) && 시도고정) 고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
-    const r = await 한번돌리기({ 계정, 지시문, 옵션, env: 임대.자식환경(env), 지시문보냄직후, 비밀들: [...보낸크레딧키들] });
+    const r = await 한번돌리기({
+      계정, 지시문, 옵션, env: 임대.자식환경(env), 지시문보냄직후, 비밀들: [...보낸크레딧키들],
+      인증옵션: 자격파일있음(계정폴더(계정, env)) ? {
+        ownLeaseId: [임대.지금?.leaseId, env.SYNK_OPUS_PARENT_LEASE_ID].filter(Boolean), legacyLeaseDbPath: 임대.db,
+      } : undefined,
+    });
     if (임대.신호종료중) return 1;
     if (r.session_id) process.stderr.write(`[오푸스워커] session_id ${r.session_id}\n`);
     if (r.막힘 && !r.지시문보냄) {
@@ -1718,6 +1880,8 @@ function 로컬임대준비(db, env = process.env) {
   }
   return {
     작업ID,
+    db,
+    get 지금() { return 지금; },
     종료정리,
     놓기확인,
     /** 종료 신호를 받았나(검수 r3 P1-5). */
@@ -1801,7 +1965,10 @@ function 로컬임대준비(db, env = process.env) {
   };
 }
 
-module.exports = { 실행, 실행로컬, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
+module.exports = { 실행, 실행로컬, 한번돌리기, 사용량으로갱신, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
+
+module.exports.토큰만료인가 = 토큰만료인가;
+module.exports.확정인증실패 = 확정인증실패;
 
 if (require.main === module) {
   실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {

@@ -199,7 +199,7 @@ test('GA7 · 갈아 끼우기가 EPERM으로 기다리는 사이 파일이 바�
 
   const 폴더 = 방(t, 'cred7'), 파일 = path.join(폴더, '.credentials.json');
   fs.writeFileSync(파일, JSON.stringify({ claudeAiOauth: { accessToken: 'old', refreshToken: 'r', expiresAt: 1 } }));
-  const 로그인 = 원격.로그인읽기({ configDir: 폴더 });
+  const 로그인 = 원격.로그인읽기({ configDir: 폴더 }, { home: 폴더, 원격갱신허용: true });
   const 받은 = Buffer.from(JSON.stringify({ claudeAiOauth: { accessToken: 'remote', refreshToken: 'r2', expiresAt: 999 } }));
   const 새글 = JSON.stringify({ claudeAiOauth: { accessToken: 'local', refreshToken: 'r3', expiresAt: 2 } });
   assert.equal(첫EPERM(() => fs.writeFileSync(파일, 새글), () => 원격.로그인역동기화(로그인, 받은)), '로컬이새것');

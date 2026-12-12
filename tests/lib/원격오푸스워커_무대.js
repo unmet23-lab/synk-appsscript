@@ -106,7 +106,7 @@ async function 나올때까지(얻기, 표시, ms = 윈도우 ? 60000 : 30000) {
 
 const 가짜claude = `
 const fs = require('fs'), path = require('path');
-const auth = process.env.CLAUDE_CONFIG_DIR;
+const auth = process.env.CLAUDE_CONFIG_DIR || path.join(require('os').homedir(), '.claude');
 const cred = JSON.parse(fs.readFileSync(path.join(auth, '.credentials.json'), 'utf8'));
 const who = cred.claudeAiOauth.accessToken.split('-')[1];
 const planText = process.env.FAKE_PLAN || (process.env.FAKE_PLAN_FILE && fs.existsSync(process.env.FAKE_PLAN_FILE) ? fs.readFileSync(process.env.FAKE_PLAN_FILE, 'utf8') : '') || '{}';
@@ -142,6 +142,16 @@ function got(m) {
     return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
   }
   log({ prompt: m.message.content, dir: auth });
+  if (plan.session) {
+    const project = path.join(auth, 'projects', 'workspace');
+    const file = path.join(project, 's-' + who + '.jsonl');
+    const resume = args.indexOf('--resume');
+    if (resume !== -1 && (args[resume + 1] !== 's-' + who || !fs.existsSync(file))) throw Error('missing session');
+    fs.mkdirSync(project, { recursive: true });
+    fs.appendFileSync(file, JSON.stringify({ resumed: resume !== -1 }) + '\\n');
+    if (plan.link && resume === -1) fs.symlinkSync(plan.link, path.join(project, 'alias'), 'junction');
+    log({ session: true, dir: auth, refresh: Boolean(cred.claudeAiOauth.refreshToken), resumed: resume !== -1 });
+  }
   out({ type: 'system', subtype: 'init', apiKeySource: 'none', permissionMode: 'auto', session_id: 's-' + who });
   // 계획의 git 일이 실패하면 조용히 넘어가지 않고 터진다 — 시험이 하려던 일을 실제로 했는지 확인한다(GB6).
   const g = a => { const r = require('child_process').spawnSync('git', a, { encoding: 'utf8' }); if (r.status !== 0) throw new Error('fake git ' + a.join(' ') + ': ' + (r.error || r.stderr)); return String(r.stdout).trim(); };
@@ -157,9 +167,13 @@ function got(m) {
   if (plan.local) for (const [f, v] of Object.entries(plan.local)) fs.writeFileSync(f, v);
   if (plan.refresh) fs.writeFileSync(path.join(auth, '.credentials.json'), JSON.stringify({ claudeAiOauth: { ...cred.claudeAiOauth, accessToken: cred.claudeAiOauth.accessToken + '-new', expiresAt: plan.refresh } }));
   // say: 진행 글 · 결과 글에 그대로 섞어 낼 글(앞 단계 키 원문이 새는지 보는 시험용).
-  out({ type: 'assistant', message: { content: [{ type: 'text', text: who + ' works' + (plan.say ? ' ' + plan.say : '') }, { type: 'tool_use', name: 'Edit', input: {} }] } });
+  out({ type: 'assistant', message: { content: [{ type: 'text', text: who + ' works' + (plan.say ? ' ' + plan.say : '') }, ...(plan.noTools ? [] : [{ type: 'tool_use', name: 'Edit', input: {} }])] } });
   if (plan.overage) { out({ type: 'rate_limit_event', rate_limit_info: { isUsingOverage: true } }); setTimeout(() => process.exit(0), 300); return; }
-  const bad = plan.limit ? "You've hit your weekly limit" : plan.rateNotUsage ? 'API Error: 429 rate_limit_error\\nThis is not your usage limit.' : plan.rate ? 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}' : plan.error ? 'something broke' : null;
+  const attempts = fs.readFileSync(process.env.FAKE_LOG, 'utf8').trim().split('\\n').filter(l => {
+    const row = JSON.parse(l);
+    return row.who === who && row.prompt;
+  }).length;
+  const bad = attempts <= plan.expiredAttempts ? 'API Error: 401 authentication_error OAuth token expired' : plan.limit ? "You've hit your weekly limit" : plan.rateNotUsage ? 'API Error: 429 rate_limit_error\\nThis is not your usage limit.' : plan.rate ? 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}' : plan.error ? 'something broke' : null;
   out({ type: 'result', subtype: 'success', is_error: Boolean(bad), result: (bad || 'done:' + who) + (plan.say ? ' ' + plan.say : '') });
   process.exitCode = bad ? 4 : 0;
   process.stdin.destroy();
@@ -309,7 +323,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
   const 계정방 = 방(t, 'accounts');
   const 계정들 = ['aaa', 'bbb'].map((n, i) => {
     const configDir = path.join(계정방, n);
-    쓰기(configDir, '.credentials.json', JSON.stringify({ claudeAiOauth: { accessToken: `tok-${n}`, refreshToken: `ref-${n}`, expiresAt: 100 } }));
+    쓰기(configDir, '.credentials.json', JSON.stringify({ claudeAiOauth: { accessToken: `tok-${n}`, refreshToken: `ref-${n}`, expiresAt: Date.now() + 6 * 3600_000 } }));
     쓰기(configDir, '.claude.json', JSON.stringify({ oauthAccount: { emailAddress: `${n}@example.com` }, primaryApiKey: 'sk-no' }));
     return { 이름: n, configDir, folder: `claude-${n}`, 사용률: 10 * (i + 1), 세션사용률: null, email: `${n}@example.com`, orgId: `org-${n}`, orgName: n, 상태: 'ok', 사유: null };
   });
@@ -377,6 +391,17 @@ function 무대(t, { 서버저장소 = true } = {}) {
       테스트인증루트: 판.인증루트, 테스트잠금루트: 판.잠금루트, 테스트작업루트: 판.작업루트, 테스트미러루트: 판.미러루트, 테스트노드캐시: 판.노드캐시,
       테스트슬롯잠금루트: 판.덧.슬롯잠금루트, 테스트슬롯작업루트: 판.덧.슬롯작업루트, 테스트슬롯인증루트: 판.덧.슬롯인증루트, 테스트슬롯준비표식: 판.덧.슬롯준비표식,
       오푸스: { 계정검사: () => 계정들.map(a => ({ ...a })) },
+      // 서버 갱신을 명시한 기존 모의 계획만 구버전 역동기화 경로를 시험한다.
+      원격갱신허용: Object.values(계획 || {}).some(p => Boolean(p?.refresh)),
+      // 임대 대기 중 만료된 모의 계정도 실사용 CLI를 호출하지 않는다.
+      사용량으로갱신: 폴더 => {
+        const 파일 = path.join(폴더, '.credentials.json');
+        const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
+        j.claudeAiOauth.accessToken += '-renewed';
+        j.claudeAiOauth.expiresAt = Date.now() + 6 * 3600_000;
+        fs.writeFileSync(파일, JSON.stringify(j));
+        return { ok: true };
+      },
       ssh실행: (주소, 명령, { input, timeout, maxBuffer = 128 << 20 } = {}) => {
         명령들.push({ 명령, input: input == null ? '' : String(input) });
         const 막 = 판.끼우기?.(명령, 판);

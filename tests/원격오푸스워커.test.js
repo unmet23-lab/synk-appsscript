@@ -398,6 +398,21 @@ test('반영 · 부모가 정션이나 링크면 막고, 중간에 어긋나면 
 });
 
 // ── 로그인 역동기화 ──────────────────────────────────────────────────
+test('기본 계정의 로그인도 명시적으로 허용한 경우에만 역동기화한다', t => {
+  const home = 방(t, 'default-login');
+  const 원본 = JSON.stringify({ claudeAiOauth: { accessToken: 'old', refreshToken: 'private', expiresAt: 1 } });
+  쓰기(home, '.claude/.credentials.json', 원본);
+  const 계정 = { configDir: null };
+  const 기본 = 원격.로그인읽기(계정, { home });
+  const 받은 = Buffer.from(JSON.stringify({ claudeAiOauth: { accessToken: 'new', refreshToken: 'next', expiresAt: 2 } }));
+  assert.equal(JSON.parse(기본.파일들['.credentials.json']).claudeAiOauth.refreshToken, '');
+  assert.equal(원격.로그인역동기화(기본, 받은), '무전송생략');
+  assert.equal(fs.readFileSync(기본.파일, 'utf8'), 원본);
+  const 호환 = 원격.로그인읽기(계정, { home, 원격갱신허용: true });
+  assert.equal(원격.로그인역동기화(호환, 받은), '반영');
+  assert.equal(fs.readFileSync(기본.파일, 'utf8'), 받은.toString());
+});
+
 test('로그인 · 구독 로그인과 계정 표시 칸만 보내고, 갱신분은 이 PC가 그대로거나 같은 로그인에 서버가 더 새것일 때만 반영한다', t => {
   const 폴더 = 방(t, 'cred');
   const 파일 = path.join(폴더, '.credentials.json');
@@ -407,7 +422,17 @@ test('로그인 · 구독 로그인과 계정 표시 칸만 보내고, 갱신분
   const 지금 = () => JSON.parse(fs.readFileSync(파일, 'utf8'));
   놓기('old', 100);
   fs.writeFileSync(path.join(폴더, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'a' }, primaryApiKey: 'sk', mcpServers: { x: 1 }, projects: { y: 1 } }));
-  const 로그인 = 원격.로그인읽기({ configDir: 폴더 });
+  const 원본 = fs.readFileSync(파일);
+  const 기본 = 원격.로그인읽기({ configDir: 폴더 });
+  assert.equal(기본.원격갱신없음, true);
+  assert.equal(JSON.parse(기본.파일들['.credentials.json']).claudeAiOauth.refreshToken, '');
+  assert.equal(원격.로그인역동기화(기본, 받음('new', 200)), '무전송생략');
+  assert.deepEqual(fs.readFileSync(파일), 원본);
+
+  const 로그인 = 원격.로그인읽기({ configDir: 폴더 }, { 원격갱신허용: true });
+  assert.equal(로그인.원격갱신없음, false);
+  assert.equal(JSON.parse(로그인.파일들['.credentials.json']).claudeAiOauth.refreshToken, 'r-old');
+  assert.equal(원격.로그인역동기화(로그인, Buffer.from(기본.파일들['.credentials.json'])), '못씀');
   assert.ok(!/mcpOAuth/.test(로그인.파일들['.credentials.json']));
   assert.deepEqual(JSON.parse(로그인.파일들['.claude.json']), { oauthAccount: { emailAddress: 'a' } });
 
@@ -442,7 +467,7 @@ test('로그인 · 구독 로그인과 계정 표시 칸만 보내고, 갱신분
   }
   // 보낸 쪽에도 refreshToken이 없었으면 같은 로그인이라고 볼 근거가 없다
   fs.writeFileSync(파일, JSON.stringify({ claudeAiOauth: { accessToken: 'old', expiresAt: 100 } }));
-  const 토큰없는로그인 = 원격.로그인읽기({ configDir: 폴더 });
+  const 토큰없는로그인 = 원격.로그인읽기({ configDir: 폴더 }, { 원격갱신허용: true });
   assert.equal(토큰없는로그인.갱신토큰지문, null);
   fs.writeFileSync(파일, JSON.stringify({ claudeAiOauth: { accessToken: 'old', expiresAt: 100 }, x: 1 }));
   assert.equal(원격.로그인역동기화(토큰없는로그인, 받음('remote', 9999)), '로컬이새것');
@@ -463,7 +488,7 @@ test('로그인 · 구독 로그인과 계정 표시 칸만 보내고, 갱신분
 test('위임 · --로컬대체는 stdin 지시문을 기존 오푸스워커에 넘겨 끝까지 돌고, 임시 파일을 남기지 않는다', t => {
   const d = 저장소(t);
   const 계정방 = 방(t, 'acct'), 임시 = 방(t, 'tmp');
-  쓰기(계정방, 'cfg/.credentials.json', JSON.stringify({ claudeAiOauth: { accessToken: 'tok-aaa' } }));
+  쓰기(계정방, 'cfg/.credentials.json', JSON.stringify({ claudeAiOauth: { accessToken: 'tok-aaa', expiresAt: Date.now() + 6 * 3600_000 } }));
   쓰기(계정방, 'fake.js', 가짜claude);
   const 로그 = path.join(계정방, 'fake.jsonl');
   const env = { ...process.env, SYNK_일꾼: '끔', SYNK_CLAUDE_BIN: path.join(계정방, 'fake.js'), SYNK_CLAUDE_SUBS_DIR: path.join(계정방, 'subs'), SYNK_CLAUDE_NO_ROTATE: '1',
@@ -502,9 +527,9 @@ test('위임 · 오푸스워커가 던져도 임시 지시문을 지운다', asy
   assert.ok(!fs.existsSync(path.dirname(본[1])));
 });
 
-test('위임 · 오푸스워커의 기존 공개 함수만 쓰고, 비울환경이 오푸스워커와 같다', () => {
+test('위임 · 오푸스워커의 공개 함수만 쓰고, 비울환경이 오푸스워커와 같다', () => {
   const 글 = f => fs.readFileSync(path.join(__dirname, '..', 'tools', f), 'utf8');
-  const 허용 = new Set('실행 계정차례 계정검사 막힘종류 이어하기머리말 자식환경 claude명령 넘길인자검사 사용량점검 초기화점검 다시인증점검 끝코드 고정파일경로 고정계정읽기 고정계정저장 고정계정지우기 계정지문 임대DB경로결정'.split(' '));
+  const 허용 = new Set('실행 계정차례 계정검사 막힘종류 이어하기머리말 자식환경 claude명령 넘길인자검사 사용량점검 초기화점검 다시인증점검 끝코드 고정파일경로 고정계정읽기 고정계정저장 고정계정지우기 계정지문 임대DB경로결정 사용량으로갱신'.split(' '));
   const 쓴것 = [...new Set([...글('원격오푸스워커.js').matchAll(/오푸스\.([가-힣A-Za-z]+)/g)].map(m => m[1]))];
   assert.ok(쓴것.length > 5);
   // 인증확인은 오푸스워커가 내보내지 않는다 — 운영에서는 이 워커의 로컬인증확인이 채운다(v3 GD2).

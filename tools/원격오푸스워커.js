@@ -25,7 +25,7 @@
  * 시도가 끝나면 OAuth 되받기 없이 멈추기 뒤 $AUTH_DIR를 지운다(--유지여도). --점검 --json은 무료API크레딧 요약(이름 · 남은 날 · 건너뛴 까닭)을 낸다.
  *
  * 차례: 이 PC의 구독 계정 검사 → 서버 켜기 → 전용 저장소 동기화 → 이 PC의 미커밋 변경 보내기 → 계정마다 [로그인 보내기 → 0토큰 점검 →
- *   지시문 → 로그인 갱신분 되받기 → 로그인 지우기] → 바뀐 파일 되받기 → 이 PC에 반영.
+ *   지시문 → 로그인 지우기 → 필요하면 이 PC에서 재발급 후 이어하기] → 바뀐 파일 되받기 → 이 PC에 반영.
  *
  * 경계
  * - 통제면은 모두 runner다. 모든 SSH는 runner로 들어가고, 잠금 · 미러 · 작업 폴더 준비 · 멈추기 · 로그인 자리 관리도 runner가 한다.
@@ -43,7 +43,8 @@
  *   이 PC가 정리를 마치지 못하고 끊기면 잠금 명령이 잠금을 놓기 전에 claude-worker를 모두 멈추고 이 작업의 로그인을 지운다.
  *   그 전에 coding.op.lock을 배타로 쥐어, 이미 확인을 통과해 도는 이 작업의 통제 명령(공유 잠금을 끝까지 쥔다)이 모두 끝나기를 기다린다 — 놓은 뒤에 뒤늦게 도는 명령이 없다.
  * - 로그인 파일은 SSH stdin으로만 보내 RAM(tmpfs) /dev/shm/synk-claude-auth/<작업ID>-<시도>(claude-worker 것 0700, 파일 0600)에 두고, 시도가 끝날 때마다 지운다(--유지여도 지운다).
- *   뿌리(runner 것 711)가 tmpfs인지 쓰기 직전에 보고 아니면 멈춘다(서버 환경변수로 자리를 바꿀 수 없다). 처음과 되받을 때 서버의 auth status가 같은 계정이고
+ *   뿌리(runner 것 711)가 tmpfs인지 쓰기 직전에 보고 아니면 멈춘다(서버 환경변수로 자리를 바꿀 수 없다). 기본으로 갱신 토큰을 빼고 보낸다.
+ *   구버전 호환 모드에서만 처음과 되받을 때 서버의 auth status가 같은 계정이고
  *   조직이 같을 때만(양쪽 orgId가 있으면 orgId로, 둘 다 없으면 orgName으로) 갱신분을 이 PC에 되돌린다. 되받기는 한 SSH 안에서 확인 · 읽기를 잇따라 하고,
  *   응답을 받아 판정한 뒤에 따로 지운다(되받기 응답이 끊겨도 다시 받을 수 있다).
  * - 멈추기는 예외가 없다 — runner가 sudo로 claude-worker의 사용자 slice를 멈추고 crontab을 지운 뒤 pkill -TERM/-KILL -u claude-worker로 이름 · cgroup과 상관없이 모두 죽인다.
@@ -71,6 +72,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const 기본오푸스 = require('./오푸스워커.js');
+const 인증보호 = require('../desktop/src/claude-auth-lock.cjs');
 const { 셸따옴, 안전상대경로 } = require('./일꾼렌더.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
@@ -343,7 +345,7 @@ const 로컬인증확인 = (계정, env, { cwd = process.cwd() } = {}) => 인증
  * 지시문보내기직전()이 까닭 글을 돌려주거나 던지면 지시문을 보내지 않고 막힘 '차단'으로 끝낸다(지시문시도는 거짓 그대로).
  */
 function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전 = () => {}, 지시문보냄직후 = () => {}, 비밀들 = [] }) {
-  // 비밀들: 앞 단계(크레딧 시도)에서 서버로 보낸 API 키 — 구독 시도의 진행 글 · 결과 · 남은 글에서도 가린다(GC3).
+  // 앞 단계의 API 키와 이번 실행의 구독 토큰은 진행 글과 결과, 오류에서 모두 가린다.
   const 가림 = 글 => (비밀들.length ? 무료크레딧.가리기(글, 비밀들) : 글);
   return new Promise(resolve => {
     const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
@@ -390,6 +392,8 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
       if (m.type === 'system' && m.subtype === 'init' && m.apiKeySource && m.apiKeySource !== 'none') { 막기('인증', `API 키로 돈다(apiKeySource ${m.apiKeySource})`); return; }
       if (m.type === 'system' && m.subtype === 'init' && m.permissionMode != null && m.permissionMode !== 'auto') { 막기('권한', `권한 모드가 auto가 아니다(${m.permissionMode})`); return; }
       if (기다림) {
+        if ((m.type === 'control_response' && m.response?.subtype === 'error' || m.type === 'result' && m.is_error)
+            && 인증만료.test(line)) { 막기('인증', '구독 토큰 만료'); return; }
         if (m.type === 'system' || m.type === 'rate_limit_event') return; // 훅 · 상태 알림은 제어 응답보다 먼저 올 수 있다
         if (기다림 === '재인증' || m.type !== 'control_response' || m.response?.request_id !== 기다림) { 막기('확인실패', `제어 응답 대신 ${m.type || '알 수 없는'} 줄이 왔다`); return; }
         if (기다림 === initId) {
@@ -437,7 +441,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
       if (m.type === 'assistant' && Array.isArray(m.message?.content)) {
         const 글들 = [];
         for (const b of m.message.content) {
-          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${가림(짧게(b.text))}\n`); }
+          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${짧게(가림(b.text))}\n`); }
           else if (b?.type === 'tool_use') { 상태.도구수++; process.stderr.write(`  ┊ [도구] ${가림(b.name)}\n`); }
         }
         if (글들.length) 상태.마지막글 = 가림(글들.join('\n'));
@@ -1423,14 +1427,15 @@ const 갱신토큰지문 = oauth => (typeof oauth?.refreshToken === 'string' && 
 const JSON읽기 = 글 => JSON.parse(String(글).replace(/^﻿/, ''));
 
 /** 이 PC의 계정 폴더에서 보낼 로그인 파일을 읽는다 — { 파일, 원래해시, 보낸해시, 갱신토큰지문, 파일들 }. 갱신토큰지문은 refreshToken의 SHA-256이다(원문은 남기지 않는다). */
-function 로그인읽기(계정, { home = os.homedir() } = {}) {
+function 로그인읽기(계정, { home = os.homedir(), 원격갱신허용 = false } = {}) {
   const 폴더 = 계정.configDir || path.join(home, '.claude');
   const 파일 = path.join(폴더, '.credentials.json');
   const 원글 = fs.readFileSync(파일);
   let j;
   try { j = JSON읽기(원글); } catch { throw new Error('.credentials.json이 깨졌다'); }
-  if (typeof j?.claudeAiOauth?.accessToken !== 'string' || !j.claudeAiOauth.accessToken) throw new Error('.credentials.json에 구독 로그인이 없다');
-  const 보낼글 = JSON.stringify({ claudeAiOauth: j.claudeAiOauth });
+  if (typeof j?.claudeAiOauth?.accessToken !== 'string' || !j.claudeAiOauth.accessToken.trim()) throw new Error('.credentials.json에 구독 로그인이 없다');
+  const oauth = j.claudeAiOauth;
+  const 보낼글 = JSON.stringify({ claudeAiOauth: 원격갱신허용 === true ? oauth : { ...oauth, refreshToken: '' } });
   const 파일들 = { '.credentials.json': 보낼글 };
   for (const p of [path.join(폴더, '.claude.json'), ...(계정.configDir ? [] : [path.join(home, '.claude.json')])]) {
     try {
@@ -1439,20 +1444,88 @@ function 로그인읽기(계정, { home = os.homedir() } = {}) {
       break;
     } catch { /* 없거나 못 읽으면 보내지 않는다 */ }
   }
-  return { 파일, 원래해시: 해시(원글), 보낸해시: 해시(Buffer.from(보낼글)), 갱신토큰지문: 갱신토큰지문(j.claudeAiOauth), 파일들 };
+  return { 파일, 원래해시: 해시(원글), 보낸해시: 해시(Buffer.from(보낼글)), 갱신토큰지문: 갱신토큰지문(oauth), 파일들,
+    원격갱신없음: 원격갱신허용 !== true, 보낸토큰지문: 해시(oauth.accessToken), 만료시각: Number.isFinite(oauth.expiresAt) ? oauth.expiresAt : null };
+}
+
+const 재발급상한 = 2;
+const { 토큰만료인가, 확정인증실패 } = 기본오푸스;
+const 유효로그인 = (로그인, now) => 로그인.만료시각 != null && 로그인.만료시각 > now() + 5 * 60_000;
+
+// 앞서 갱신된 토큰은 락 대기 전과 획득 직후 모두 확인한다. 실패한 CLI의 출력은 남기지 않는다.
+async function 로컬갱신(계정, 이전지문, {
+  home = os.homedir(), now = Date.now, env = process.env, cwd, ownLeaseId, legacyLeaseDbPath, 원격갱신허용 = false,
+  acquireAuthLock = 인증보호.acquireAuthLock, 사용량으로갱신 = 기본오푸스.사용량으로갱신,
+} = {}) {
+  const 재발급 = 이전지문 != null;
+  const 폴더 = 계정.configDir || path.join(home, '.claude');
+  const 읽기 = () => 로그인읽기(계정, { home, 원격갱신허용: !재발급 && 원격갱신허용 });
+  const 쓸수있음 = 지금 => 유효로그인(지금, now) && 지금.보낸토큰지문 !== 이전지문;
+  try {
+    if (재발급) {
+      const 지금 = 읽기();
+      if (쓸수있음(지금)) return { ok: true, 로그인: 지금 };
+    }
+    const lock = await acquireAuthLock(폴더, {
+      purpose: 재발급 ? 'remote-reissue' : 'remote-pre-refresh', waitForSessions: false, ownLeaseId, legacyLeaseDbPath,
+    });
+    if (!lock.ok) return lock;
+    try {
+      const 지금 = 읽기();
+      if (쓸수있음(지금)) return { ok: true, 로그인: 지금 };
+      const 결과 = await 사용량으로갱신(폴더, { env, cwd, timeoutMs: 60_000 });
+      if (결과.state === 'needs-login') return { ok: false, reason: 'needs-login' };
+      if (!결과.ok) return { ok: false, reason: 결과.reason || 'refresh-error' };
+      const 새 = 읽기();
+      if (쓸수있음(새)) return { ok: true, 로그인: 새 };
+      return { ok: false, reason: 새.보낸토큰지문 === 이전지문 ? '토큰 지문 불변' : '유효 기간 부족' };
+    } finally { await lock.release(); }
+  } catch { return { ok: false, reason: '로컬 갱신 오류' }; }
+}
+
+async function 로컬토큰사전갱신(계정, 로그인, 옵션 = {}) {
+  if (유효로그인(로그인, 옵션.now || Date.now)) return { ok: true, 로그인 };
+  return 로컬갱신(계정, null, 옵션);
+}
+
+function 로컬토큰재발급(계정, 이전보낸토큰지문, 옵션 = {}) {
+  return 로컬갱신(계정, 이전보낸토큰지문, 옵션);
+}
+
+// 고정 계정과 보드 소진 여부에 따른 묶음을 유지하고, 같은 주간 사용률 안에서만 긴 토큰을 우선한다.
+function 만료순보조(차례, 고정, home = os.homedir()) {
+  const 소진 = a => a.사용률 >= 100 || a.세션사용률 >= 100;
+  const 결과 = 차례.slice();
+  let 시작 = 고정일치(고정, 차례[0]) ? 1 : 0;
+  while (시작 < 차례.length) {
+    const 첫 = 차례[시작];
+    let 끝 = 시작 + 1;
+    while (끝 < 차례.length && Number.isFinite(첫.사용률) && 차례[끝].사용률 === 첫.사용률
+        && 소진(차례[끝]) === 소진(첫)) 끝++;
+    if (끝 > 시작 + 1) {
+      const 동률 = 차례.slice(시작, 끝).map(계정 => ({
+        계정, 만료: 인증보호.readClaudeCredentials(계정.configDir || path.join(home, '.claude')).expiresAt ?? 0,
+      }));
+      동률.sort((a, b) => b.만료 - a.만료);
+      동률.forEach(({ 계정 }, i) => { 결과[시작 + i] = 계정; });
+    }
+    시작 = 끝;
+  }
+  return 결과;
 }
 
 /**
- * 서버에서 갱신된 로그인을 이 PC에 되돌린다 — '같음' | '반영' | '로컬이새것' | '못씀'.
+ * 무전송은 '무전송생략'으로 끝낸다. 호환 모드에서 서버에서 갱신된 로그인을 이 PC에 되돌린다 — '같음' | '반영' | '로컬이새것' | '못씀'.
  * 이 PC의 파일이 보낼 때 그대로이거나, refreshToken이 보낸 것과 같고(다른 칸만 바뀜) 서버 것의 만료 시각이 확실히 더 뒤일 때만 바꾼다.
  * refreshToken이 없거나 다르면 이 PC에서 갱신했거나 다른 계정으로 로그인한 것이라 만료 시각과 상관없이 덮지 않는다. claudeAiOauth 말고 다른 칸은 그대로 둔다.
  */
 function 로그인역동기화(로그인, 받은) {
+  if (로그인?.원격갱신없음 === true) return '무전송생략';
   if (!Buffer.isBuffer(받은) || !받은.length) return '못씀';
-  if (해시(받은) === 로그인.보낸해시) return '같음';
   let 새;
   try { 새 = JSON읽기(받은).claudeAiOauth; } catch { return '못씀'; }
-  if (typeof 새?.accessToken !== 'string' || !새.accessToken || typeof 새.refreshToken !== 'string' || !새.refreshToken) return '못씀';
+  if (typeof 새?.accessToken !== 'string' || !새.accessToken || typeof 새.refreshToken !== 'string' || !새.refreshToken.trim()) return '못씀';
+  if (해시(받은) === 로그인.보낸해시) return '같음';
   let 원글, 지금;
   try { 원글 = fs.readFileSync(로그인.파일); 지금 = JSON읽기(원글); } catch { return '로컬이새것'; } // 그 사이 로그아웃했거나 쓰는 중이다
   const 때 = v => (Number.isFinite(v?.expiresAt) ? v.expiresAt : null);
@@ -2804,7 +2877,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
       const 후보 = 검사.find(a => 고정자리일치(고정, a));
       if (고정낡음(고정, 후보, 검사.후보사유)) { 오푸스.고정계정지우기(고정파일, 후보, { 앞고정: 고정 }); 고정 = null; }
     }
-    구독차례 = 오푸스.계정차례(env, { 검사, 고정 });
+    구독차례 = 만료순보조(오푸스.계정차례(env, { 검사, 고정 }), 고정, 도구.home);
   }
   const 차례 = [...임박후보, ...구독차례, ...나머지후보];
   // 3단계 키는 구독이 모두 막혔다고 확인된 뒤에만 빌린다 — 다른 슬롯이 구독 계정을 쓰는 동안 3단계 키를 먼저 잡지 않고 구독을 기다린다.
@@ -3080,7 +3153,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         if (!두번시켜보기(멈추기명령(작업ID, 자리), { timeout: 60000 }, r => /^@@STOPPED_OK\r?$/m.test(String(r.stdout || '')))) {
           문제 = '서버의 claude가 멈췄는지 확인하지 못했다';
           알림(`${이름} · 서버의 로그인을 되받지 않는다(${문제})`);
-        } else if (보냄.초기인증통과 && !보냄.크레딧) {
+        } else if (보냄.초기인증통과 && !보냄.크레딧 && !보냄.로그인.원격갱신없음) {
           let 답 = null, 걸림 = null, 인증오류 = null;
           for (let i = 0; i < 2 && !답; i++) {
             const r = 시켜보기(로그인회수명령(작업ID, { 시도: 보냄.시도, ...자리 }), { timeout: 90000 });
@@ -3175,10 +3248,10 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
 
     // 3) 계정 돌리기
     let 일했음 = false, 앞글 = '', 성공 = null;
-    // 이번 실행이 서버 RAM으로 보낸 크레딧 API 키 값 — 회수한 파일에 하나라도 들어 있으면 반영하지 않는다(이 PC 안에서만 쓰고 출력하지 않는다).
-    const 보낸크레딧키들 = new Set();
+    // 이번 실행이 서버 RAM으로 보낸 API 키와 구독 토큰 — 회수한 파일에 하나라도 들어 있으면 반영하지 않는다(이 PC 안에서만 쓰고 출력하지 않는다).
+    const 보낸비밀들 = new Set();
     // 1단계에서 보낸 키는 뒤의 구독 시도 · 결과 · 실패 알림에서도 가린다(GC3).
-    const 키가림 = 글 => (보낸크레딧키들.size ? 무료크레딧.가리기(글, [...보낸크레딧키들]) : 글);
+    const 키가림 = 글 => (보낸비밀들.size ? 무료크레딧.가리기(글, [...보낸비밀들]) : 글);
     // 계정마다 임대를 쥔 채로 돈다 — 다음 계정으로 넘어갈 때는 로그인을 거둔 뒤 놓고, 남은 후보 가운데 아무도 빌리지 않은 계정을 새로 빌린다.
     const 남은 = [...차례];
     // 3단계(나머지 키)는 모드 only가 아니면 구독 차례를 모두 시도했고 구독 쪽 걸림이 모두 확실한 막힘(한도 · 종량제 · 인증 · 로그인)일 때만 연다.
@@ -3209,7 +3282,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       for (const a of 옛) 남은.splice(남은.indexOf(a), 1);
       남은.push(...새.map(k => 크레딧후보(k, 3)));
     };
-    for (let i = 0; 남은.length; i++) {
+    다음계정: for (let i = 0; 남은.length; i++) {
       삼단계갱신();
       if (!남은.length) break;
       const 후보들 = 빌릴후보();
@@ -3238,15 +3311,20 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       남은.splice(남은.indexOf(계정), 1);
       const 앞걸림수 = 걸림들.length;
       try {
-      const 지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
+      let 지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
       알림(`${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${일했음 ? ' · 이어하기' : ''}${자리.슬롯 ? ` · 서버 슬롯 ${자리.슬롯}` : ''}`);
       // 크레딧 후보는 구독 고정을 읽지도 쓰지도 지우지도 않는다.
       let 시도고정 = 계정.크레딧 ? null : 같은고정(고정, 계정);
       const 고정비우기 = 종류 => { if (!계정.크레딧 && 고정파일 && 막힌종류.has(종류) && 시도고정) 오푸스.고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
-      const 건너뜀 = (종류, 사유) => {
-        알림(`계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${종류}(${사유})`);
+      const 건너뜀 = (종류, 사유, 보냄 = false) => {
+        알림(`계정 ${계정.이름} 건너뜀 · ${보냄 ? '실행 중' : '지시문을 보내기 전'} ${종류}(${사유})`);
         걸림들.push({ 이름: 계정.이름, 종류, 사유 });
-        고정비우기(종류);
+        if (막힌종류.has(종류)) 고정비우기(종류);
+      };
+      const 갱신실패 = (단계, reason, 보냄) => {
+        const 확정 = 확정인증실패(reason);
+        건너뜀(확정 ? '인증' : '확인실패',
+          `로컬 ${단계}(${reason})${확정 ? ' 재인증이 필요하다' : ' 이번에는 이 계정을 건너뛴다'}`, 보냄);
       };
       // 이 계정을 쓰던 앞 작업이 비정상으로 끝나 임대를 회수당했으면(Fable P1 #3), 그 작업의 서버 슬롯이 정리를 마칠 때까지 기다린다 — 두 곳에서 같은 토큰을 갱신하지 않게.
       // 확인하면 그 이력(같은 marked_at)만 지운다. 확인하지 못하면 이력을 남긴 채 건너뛴다(GB4 · CB3 — 임대를 놓는 것만으로는 이력을 지우지 않는다).
@@ -3267,11 +3345,11 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         let 시간초과 = false;
         try {
           await 잠금.확인();
-          지금시도 = i + 1;
+          지금시도++;
           // 보내기가 시간 초과로 끊겨도 finally의 로그인거두기가 멈추기 뒤 $AUTH_DIR를 확실히 지우게 먼저 적는다(CC2).
           로그인있음 = true; 지금로그인 = { 계정, 로그인: null, 크레딧: true, 시도: 지금시도, 처음: null, 초기인증통과: false, 임대: null };
           let 씀;
-          보낸크레딧키들.add(확인.값); // 보내기가 실패해도 서버에 닿았을 수 있다 — 보내기 전에 센다
+          보낸비밀들.add(확인.값); // 보내기가 실패해도 서버에 닿았을 수 있다 — 보내기 전에 센다
           try { 씀 = 부르기('API 키 보내기', 크레딧키쓰기명령(작업ID, { 시도: 지금시도, ...자리 }), { input: JSON.stringify({ key: 확인.값 }), timeout: 60000 }); }
           catch (e) { throw 무료크레딧.오류가리기(e, [확인.값]); } // 원래 오류 객체(원격차단오류 등 · 붙은 속성)를 그대로 두고 글만 가린다
           if (!준비됨(씀)) throw new Error('API 키 보내기를 확인하지 못했다');
@@ -3295,7 +3373,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
             흐름.지시문시도 = true;
             return null;
           };
-          try { r = await 무료크레딧.한번돌리기크레딧({ 띄우기, 지시문, 옵션, 후보: 띄울후보, 지시문보내기직전, 비밀들: [...보낸크레딧키들] }); } finally { clearTimeout(시계); 지금자식 = null; }
+          try { r = await 무료크레딧.한번돌리기크레딧({ 띄우기, 지시문, 옵션, 후보: 띄울후보, 지시문보내기직전, 비밀들: [...보낸비밀들] }); } finally { clearTimeout(시계); 지금자식 = null; }
           if (r.지시문시도) 흐름.지시문시도 = true;
           if (r.지시문보냄 || r.비용USD != null) {
             const 기록됨 = 무료크레딧.크레딧비용기록(계획.경로, { 키이름: 계정.크레딧.이름, 키지문: 계정.크레딧.지문, model: 옵션.model, 비용USD: r.비용USD, 어디: 'remote', ...(실행ID ? { 실행ID } : {}) });
@@ -3312,7 +3390,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
           }
         }
         if (r.막힘 === '차단') throw new 원격차단오류(r.막힘사유);
-        if (r.session_id) 알림(`session_id ${r.session_id}`);
+        if (r.session_id) 알림(`session_id ${키가림(r.session_id)}`);
         if (시간초과) {
           if (!흐름.지시문시도) throw new Error('지시문을 보내기 전에 시간 한도를 넘겼다');
           알림(`시간 한도 ${옵션.시간한도}초를 넘겨 멈췄다 · 다음 계정으로 넘기지 않는다`);
@@ -3341,85 +3419,115 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         continue;
       }
       // 로그인 파일은 앞 작업의 정리를 기다린 뒤에 읽는다 — 기다리는 사이 이 PC에서 다시 로그인했으면 새 파일을 보낸다(GB7).
+      const 인증옵션 = { ...도구.인증옵션, home, env, cwd: 뿌리, ownLeaseId: 임대.지금?.leaseId, legacyLeaseDbPath: 임대.db };
       let 로그인;
-      try { 로그인 = 로그인읽기(계정, { home }); } catch (e) { 건너뜀('확인실패', `이 PC의 로그인 파일을 쓸 수 없다(${e?.code || e.message})`); continue; }
-      // 서버에 보내기 직전에 읽은 그 계정 폴더가 지금도 같은 email · 같은 조직의 로그인인지 이 PC에서 다시 보고, 그 사이 파일이 바뀌지 않았는지 해시까지 본다
-      // — 잠금을 기다리는 동안 다른 조직으로 다시 로그인한 토큰을 서버에 보내지 않는다(v3 GPT GD2).
-      if (typeof 오푸스.인증확인 === 'function') {
-        const 지금인증 = await 오푸스.인증확인(계정, env, { cwd: 뿌리 });
-        const 걸림 = 오푸스.다시인증점검(지금인증, 계정) || (조직같음(계정, 지금인증) ? null : { 종류: '인증', 사유: '조직 정보가 비었거나 처음 계정과 다르다' });
-        if (걸림) { 건너뜀(걸림.종류, `이 PC에서 ${걸림.사유}`); continue; }
-        let 그대로 = false;
-        try { 그대로 = 해시(fs.readFileSync(로그인.파일)) === 로그인.원래해시; } catch { /* 그 사이 로그아웃했다 */ }
-        if (!그대로) { 건너뜀('확인실패', '이 PC의 로그인 파일이 확인하는 사이 바뀌었다'); continue; }
+      try { 로그인 = 로그인읽기(계정, 인증옵션); } catch (e) { 건너뜀('확인실패', `이 PC의 로그인 파일을 쓸 수 없다(${e?.code || e.message})`); continue; }
+      const 준비로그인 = await 로컬토큰사전갱신(계정, 로그인, 인증옵션);
+      if (!준비로그인.ok) {
+        갱신실패('사전 갱신 실패', 준비로그인.reason);
+        continue;
       }
-      let r = null;
-      let 시간초과 = false;
-      try {
-        await 잠금.확인();
-        지금시도 = i + 1;
-        로그인있음 = true;
-        const 씀 = 부르기('로그인 보내기', 로그인쓰기명령(작업ID, { 시도: 지금시도, ...자리 }), { input: JSON.stringify(로그인.파일들), timeout: 60000 });
-        if (!준비됨(씀)) throw new Error('로그인 보내기를 확인하지 못했다');
-        지금로그인 = { 계정, 로그인, 시도: 지금시도, 처음: null, 초기인증통과: false, 임대: 임대.db && 임대.지금 ? { db: 임대.db, 열쇠: 임대.지금.열쇠, leaseId: 임대.지금.leaseId } : null };
-        let 시계 = null;
-        const 띄우기 = (args, stdio) => {
-          const 본실행 = args[0] === '-p';
-          const child = ssh.ssh스폰(주소, 원격명령(클로드명령({ 작업ID, 앞길, args, 한도초: 본실행 ? 옵션.시간한도 + 60 : null, 시도: 지금시도, ...자리 })), stdio);
-          if (본실행) 지금자식 = child;
-          if (본실행) 시계 = setTimeout(() => { 시간초과 = true; 자식끄기(child); }, 옵션.시간한도 * 1000);
-          return child;
-        };
-        let 인증자식 = null;
-        const 처음 = await 인증확인비동기(띄우기, { 자식받기: c => { 인증자식 = c; } });
-        if (인증자식?.exitCode === 255) throw new Error('SSH 연결이 끊겼다');
-        const 걸림 = 오푸스.다시인증점검(처음, 계정);
-        if (걸림) { 건너뜀(걸림.종류, `서버에서 ${걸림.사유}`); continue; }
-        지금로그인.처음 = 처음;
-        지금로그인.초기인증통과 = true;
-        await 잠금.확인();
-        // 인증을 다시 보는 사이 이 PC의 HEAD나 브랜치가 바뀌었으면 지시문을 보내지 않는다(까닭을 돌려주면 한번돌리기가 차단으로 끝낸다).
-        const 지시문보내기직전 = () => {
-          if (!머리그대로()) return '지시문을 보내기 직전에 이 PC의 HEAD가 바뀌었다';
-          흐름.지시문시도 = true;
-          return null;
-        };
-        const 지시문보냄직후 = () => {
-          if (!고정파일) return;
-          // 내가 넣은 것이 확실할 때만 내 고정이다. 남이 먼저 적었으면(세대가 다르면) 한도에 걸려도 지우지 않는다.
-          const { 새로, 고정: 지금고정 } = 원자고정저장(고정파일, 계정, 오푸스);
-          if (새로) { 시도고정 = 지금고정; 알림(`고정 계정 설정: ${계정.이름}`); } else if (지금고정?.pinId !== 시도고정?.pinId) 시도고정 = null;
-        };
-        try { r = await 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전, 지시문보냄직후, 비밀들: [...보낸크레딧키들] }); } finally { clearTimeout(시계); 지금자식 = null; }
-        if (r.지시문시도) 흐름.지시문시도 = true;
-      } finally {
-        const 문제 = 로그인거두기();
-        // 슬롯 없는 예전 이력은 이번 실행이 로그인을 문제없이 거뒀을 때 지운다(GB4 — 그 밖의 경로에서는 남는다).
-        if (!문제 && 임대.지금?.계정 === 계정) {
-          for (const 이력 of 이력들.filter(x => x.last_slot == null)) {
-            try { 이력지우기(임대.db, 임대.지금.열쇠, 이력.marked_at, 이력.last_job_id); } catch { /* 다음 작업이 다시 본다 */ }
+      로그인 = 준비로그인.로그인;
+      let r;
+      // 슬롯과 계정 임대, 원격 작업 폴더는 유지한다. 매 시도의 자식과 로그인만 먼저 거둔다.
+      for (let 재발급수 = 0; ; 재발급수++) {
+        // 서버에 보내기 직전에 읽은 그 계정 폴더가 지금도 같은 email · 같은 조직의 로그인인지 이 PC에서 다시 보고, 그 사이 파일이 바뀌지 않았는지 해시까지 본다
+        // — 잠금을 기다리는 동안 다른 조직으로 다시 로그인한 토큰을 서버에 보내지 않는다(v3 GPT GD2).
+        if (typeof 오푸스.인증확인 === 'function') {
+          const 지금인증 = await 오푸스.인증확인(계정, env, { cwd: 뿌리 });
+          const 걸림 = 오푸스.다시인증점검(지금인증, 계정) || (조직같음(계정, 지금인증) ? null : { 종류: '인증', 사유: '조직 정보가 비었거나 처음 계정과 다르다' });
+          if (걸림) { 건너뜀(걸림.종류, `이 PC에서 ${걸림.사유}`); continue 다음계정; }
+          let 그대로 = false;
+          try { 그대로 = 해시(fs.readFileSync(로그인.파일)) === 로그인.원래해시; } catch { /* 그 사이 로그아웃했다 */ }
+          if (!그대로) { 건너뜀('확인실패', '이 PC의 로그인 파일이 확인하는 사이 바뀌었다'); continue 다음계정; }
+        }
+        r = null;
+        let 시간초과 = false;
+        try {
+          await 잠금.확인();
+          지금시도++;
+          const 보낼인증 = JSON읽기(로그인.파일들['.credentials.json']).claudeAiOauth;
+          보낸비밀들.add(보낼인증.accessToken);
+          if (보낼인증.refreshToken) 보낸비밀들.add(보낼인증.refreshToken);
+          로그인있음 = true;
+          const 씀 = 부르기('로그인 보내기', 로그인쓰기명령(작업ID, { 시도: 지금시도, ...자리 }), { input: JSON.stringify(로그인.파일들), timeout: 60000 });
+          if (!준비됨(씀)) throw new Error('로그인 보내기를 확인하지 못했다');
+          지금로그인 = { 계정, 로그인, 시도: 지금시도, 처음: null, 초기인증통과: false, 임대: 임대.db && 임대.지금 ? { db: 임대.db, 열쇠: 임대.지금.열쇠, leaseId: 임대.지금.leaseId } : null };
+          let 시계 = null;
+          const 띄우기 = (args, stdio) => {
+            const 본실행 = args[0] === '-p';
+            const child = ssh.ssh스폰(주소, 원격명령(클로드명령({ 작업ID, 앞길, args, 한도초: 본실행 ? 옵션.시간한도 + 60 : null, 시도: 지금시도, ...자리 })), stdio);
+            if (본실행) 지금자식 = child;
+            if (본실행) 시계 = setTimeout(() => { 시간초과 = true; 자식끄기(child); }, 옵션.시간한도 * 1000);
+            return child;
+          };
+          let 인증자식 = null;
+          const 처음 = await 인증확인비동기(띄우기, { 자식받기: c => { 인증자식 = c; } });
+          if (인증자식?.exitCode === 255) throw new Error('SSH 연결이 끊겼다');
+          const 걸림 = 오푸스.다시인증점검(처음, 계정);
+          if (걸림) { 건너뜀(걸림.종류, `서버에서 ${걸림.사유}`); continue 다음계정; }
+          지금로그인.처음 = 처음;
+          지금로그인.초기인증통과 = true;
+          await 잠금.확인();
+          // 인증을 다시 보는 사이 이 PC의 HEAD나 브랜치가 바뀌었으면 지시문을 보내지 않는다(까닭을 돌려주면 한번돌리기가 차단으로 끝낸다).
+          const 지시문보내기직전 = () => {
+            if (!머리그대로()) return '지시문을 보내기 직전에 이 PC의 HEAD가 바뀌었다';
+            흐름.지시문시도 = true;
+            return null;
+          };
+          const 지시문보냄직후 = () => {
+            if (!고정파일) return;
+            // 내가 넣은 것이 확실할 때만 내 고정이다. 남이 먼저 적었으면(세대가 다르면) 한도에 걸려도 지우지 않는다.
+            const { 새로, 고정: 지금고정 } = 원자고정저장(고정파일, 계정, 오푸스);
+            if (새로) { 시도고정 = 지금고정; 알림(`고정 계정 설정: ${계정.이름}`); } else if (지금고정?.pinId !== 시도고정?.pinId) 시도고정 = null;
+          };
+          try { r = await 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전, 지시문보냄직후, 비밀들: [...보낸비밀들] }); } finally { clearTimeout(시계); 지금자식 = null; }
+          if (r.지시문시도) 흐름.지시문시도 = true;
+        } finally {
+          const 문제 = 로그인거두기();
+          // 슬롯 없는 예전 이력은 이번 실행이 로그인을 문제없이 거뒀을 때 지운다(GB4 — 그 밖의 경로에서는 남는다).
+          if (!문제 && 임대.지금?.계정 === 계정) {
+            for (const 이력 of 이력들.filter(x => x.last_slot == null)) {
+              try { 이력지우기(임대.db, 임대.지금.열쇠, 이력.marked_at, 이력.last_job_id); } catch { /* 다음 작업이 다시 본다 */ }
+            }
+          }
+          // 살아 있을지 모르는 앞 프로세스가 작업 파일이나 다음 로그인에 닿지 않게 여기서 끝낸다.
+          if (문제) {
+            if (임대.지금) 임대.지금.비정상 = true; // 서버의 로그인 정리를 확인하지 못했다 — 다음 작업이 이 슬롯의 정리를 먼저 확인하게 남긴다
+            if (r?.결과 != null) 알림(`[claude의 마지막 글]\n${키가림(r.결과)}`);
+            // 잠금이 끊겼으면 서버의 잠금 명령이 놓기 전에 멈추기와 로그인 지우기를 맡는다(잠금 없는 이 작업의 명령은 서버가 거절한다).
+            const 글 = `${r?.막힘 === '차단' ? `${r.막힘사유} · ` : ''}${잠금.끊김 ? '서버의 작업 잠금이 끊겼다 · ' : ''}${문제} · 다음 계정으로 넘어가지 않는다`;
+            throw r?.막힘 === '차단' ? new 원격차단오류(글) : new Error(글); // eslint-disable-line no-unsafe-finally
           }
         }
-        // 살아 있을지 모르는 앞 프로세스가 작업 파일이나 다음 로그인에 닿지 않게 여기서 끝낸다.
-        if (문제) {
-          if (임대.지금) 임대.지금.비정상 = true; // 서버의 로그인 정리를 확인하지 못했다 — 다음 작업이 이 슬롯의 정리를 먼저 확인하게 남긴다
-          if (r?.결과 != null) 알림(`[claude의 마지막 글]\n${키가림(r.결과)}`);
-          // 잠금이 끊겼으면 서버의 잠금 명령이 놓기 전에 멈추기와 로그인 지우기를 맡는다(잠금 없는 이 작업의 명령은 서버가 거절한다).
-          const 글 = `${r?.막힘 === '차단' ? `${r.막힘사유} · ` : ''}${잠금.끊김 ? '서버의 작업 잠금이 끊겼다 · ' : ''}${문제} · 다음 계정으로 넘어가지 않는다`;
-          throw r?.막힘 === '차단' ? new 원격차단오류(글) : new Error(글); // eslint-disable-line no-unsafe-finally
+        // 이 PC의 상태 때문에 지시문을 보내지 않았다 — 다른 계정이나 이 PC에서 대신 돌지 않는다.
+        if (r.막힘 === '차단') throw new 원격차단오류(r.막힘사유);
+        if (r.session_id) 알림(`session_id ${키가림(r.session_id)}`);
+        if (시간초과) {
+          if (!흐름.지시문시도) throw new Error('지시문을 보내기 전에 시간 한도를 넘겼다');
+          알림(`시간 한도 ${옵션.시간한도}초를 넘겨 멈췄다 · 다음 계정으로 넘기지 않는다`);
+          return 1;
         }
+        if (잠금.끊김 && !(r.code === 0 && r.결과 != null)) throw new Error('서버의 작업 잠금이 끊겼다');
+        if (r.code === 255 && !r.지시문시도) throw new Error('SSH 연결이 끊겼다');
+        if (!토큰만료인가(r)) break;
+        if (r.도구수 > 0) { 일했음 = true; if (r.마지막글) 앞글 = r.마지막글; }
+        if (임대.지금 && !임대유효확인(임대.db, 임대.지금.열쇠, 임대.지금.leaseId)) {
+          건너뜀('확인실패', '재발급 전에 이 작업의 계정 임대가 바뀌었다');
+          continue 다음계정;
+        }
+        const 재발급 = 재발급수 >= 재발급상한
+          ? { ok: false, reason: `재발급 상한 ${재발급상한}회 도달` }
+          : await 로컬토큰재발급(계정, 로그인.보낸토큰지문, 인증옵션);
+        if (!재발급.ok) {
+          갱신실패('재발급 중단', 재발급.reason, r.지시문보냄);
+          continue 다음계정;
+        }
+        로그인 = 재발급.로그인;
+        지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
+        알림(`계정 ${계정.이름} 로컬 재발급 ${재발급수 + 1}/${재발급상한}회 성공. 같은 작업 폴더에서 ${일했음 ? '이어하기' : '다시 시도'}`);
       }
-      // 이 PC의 상태 때문에 지시문을 보내지 않았다 — 다른 계정이나 이 PC에서 대신 돌지 않는다.
-      if (r.막힘 === '차단') throw new 원격차단오류(r.막힘사유);
-      if (r.session_id) 알림(`session_id ${r.session_id}`);
-      if (시간초과) {
-        if (!흐름.지시문시도) throw new Error('지시문을 보내기 전에 시간 한도를 넘겼다');
-        알림(`시간 한도 ${옵션.시간한도}초를 넘겨 멈췄다 · 다음 계정으로 넘기지 않는다`);
-        return 1;
-      }
-      if (잠금.끊김 && !(r.code === 0 && r.결과 != null)) throw new Error('서버의 작업 잠금이 끊겼다');
       if (r.막힘 && !r.지시문보냄) {
-        if (!r.지시문시도 && r.code === 255) throw new Error('SSH 연결이 끊겼다');
         건너뜀(r.막힘, r.막힘사유);
         continue;
       }
@@ -3456,7 +3564,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       const 답 = 두번시켜보기(회수명령(작업ID, 자리), { input: 회수글({ 작업ID, 기준 }), timeout: 600000 }, r => 답읽기(r.stdout));
       if (!답) throw new Error('서버에서 결과를 되받지 못했다');
       if (답.error) throw new Error(`서버가 결과를 묶지 못했다(${짧게(답.error, 300)})`);
-      항목들 = 묶음검사(답, { 금지키들: [...보낸크레딧키들] });
+      항목들 = 묶음검사(답, { 금지키들: [...보낸비밀들] });
     } catch (e) {
       // 키가 든 결과는 --유지여도 서버에 남기지 않는다 — 아래 정리가 작업 폴더를 곧바로 지운다(GC2).
       if (e?.금지키) 키노출폐기 = true;
@@ -3563,6 +3671,8 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     }
   } catch (e) { 알림(e?.message || e); return 2; }
   const 도구 = { 일꾼서버, 오푸스, 자리, home: 덧.home || os.homedir(), 열쇠있음: 덧.열쇠있음 || 기본열쇠있음, 잠금대기초: 덧.잠금대기초 ?? (옵션.로컬대체 ? 로컬대체잠금대기초 : 잠금대기초), // 지시문 전송 전 대기 예산(계정 · 슬롯 · 임대가 함께 쓴다)
+    인증옵션: { acquireAuthLock: 덧.acquireAuthLock, 사용량으로갱신: 덧.사용량으로갱신, now: 덧.now,
+      원격갱신허용: 덧.원격갱신허용 === true },
     전송후임대대기초: 덧.전송후임대대기초 ?? 잠금대기초, // 지시문을 보낸 뒤에는 로컬로 넘어갈 수 없으니 --로컬대체나 덧.잠금대기초(auto의 30초)의 짧은 예산을 쓰지 않는다(GB1)
     임대간격ms: 덧.임대간격ms || 3000, 비정상대기ms: 덧.비정상대기ms || 150000, fetch: 덧.fetch || null,
     ssh: { ssh실행: 덧.ssh실행 || 본ssh.ssh실행, ssh스폰: 덧.ssh스폰 || 본ssh.ssh스폰 } };
@@ -3630,7 +3740,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
 }
 
 module.exports = { 실행, 인자읽기, 전달경계, 지시문인자빼기, 인증확인비동기, 대소문자쌍, 실제이름있음, 로컬인증확인, 로컬인자, 비밀경로, 받을경로검사, 부모걸림, 저장소자리, 로컬스냅샷, 충돌찾기, 묶음검사, 보존하기, 반영하기,
-  로그인읽기, 로그인역동기화, 원격명령, 공개주소, 클로드명령, 준비명령, 회수글,
+  로그인읽기, 로그인역동기화, 로컬토큰사전갱신, 로컬토큰재발급, 만료순보조, 원격명령, 공개주소, 클로드명령, 준비명령, 회수글,
   로컬실행, 이어하기지시문, 비울환경, 고정일치, 원자고정저장, 고정표만들기, 원자교체, 보관자리, 커밋묶음, 원격ssh인자, 인증뿌리,
   잠금명령, 멈추기명령, 로그인쓰기명령, 크레딧키쓰기명령, 크레딧키쓰기조각, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,
   잠금뿌리, 잠금루트확인, 잠금확인줄, 지금헤드지문, 멈추기함수, 작업뿌리, 미러뿌리, 노드캐시뿌리, 실행사용자, 원격사용자, 회수명령, 동기화명령, 변경쓰기명령, 점검글,
