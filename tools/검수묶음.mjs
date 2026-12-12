@@ -10,7 +10,7 @@
 //     (Gemini 검수자의 보이는 이름은 「카본」이다. 옛 이름 「아르곤」의 명령과 --검수자 값도 같게 받는다. 정책 · 지적표 · 기록의 키와 파일 이름은
 //      옛 이름 그대로이고, 화면과 md로 나가는 글만 보이는이름()이 카본으로 바꾼다)
 //   node tools/검수묶음.mjs GPT <이름> [--아스트라] [--수준 high|xhigh…] [--묶음 A …] [--다시] [--API크레딧안씀]   백엔드 검수 — 카본과 같은 묶음·같은 대조
-//     (모델 · 추론은 tools/lib/GPT검수모델.js 한 곳에서 정한다. 기본은 gpt-6.2-sol · max, --아스트라(또는 준비 --아스트라)는 gpt-6.2-astra · xhigh.
+//     (모델 · 추론은 tools/lib/GPT검수모델.js 한 곳에서 정한다. 기본은 gpt-6.2-sol · max, --아스트라(또는 준비 --아스트라)는 gpt-6.3-astra · xhigh.
 //      --수준은 추론만 바꾼다. --아스트라는 Pro 구독 전용이라 무료 API 크레딧을 쓰지 않고, 준비 --아스트라로 봉인한 묶음은 재검수까지 자동 승계되며 한도 생략을 허용하지 않는다.
 //      환경변수 SYNK_GPT_REVIEW_MODEL=gpt-…가 있으면 그 모델 — --아스트라와 다른 모델이면 충돌로 멈춘다.
 //      기본 모델이 같은 묶음에서 시간 초과로 두 번 끝났으면 묶음을 작게 나누라고 알린다)
@@ -55,7 +55,7 @@
 //   준비 옵션: --끝 <커밋>(기본 작업본) · --저장소 <git 폴더>(기본 이 저장소) · --경로 <경로…> · --배경 <파일> · --곁 <경로[:시작-끝]>…
 //     --시험 <파일·글롭…> | --시험결과 <tap> · --화면 [<이름>=]<주소·저장소 경로>[|<후 주소>]… · --장면 <파일.mjs> · --주소뿌리 <주소>=<저장소 경로>…
 //     --시각 <ISO> · --캡처 <폴더> · --뺌 <glob…> · --넣음 <glob…> · --크기 <바이트>(기본 150000) · --폴더 <출력>
-//     --작성자 Claude|GPT|카본|네온|Gemini(기본 Claude, 판 10: 실제 구현 모델 기준 — 오푸스 워커 구현물은 Claude, 네온/Gemini 직접 구현은 화면 카본+Fable · 백엔드 GPT+Claude+카본, 카본 직접 구현은 화면 GPT+Fable · 백엔드 GPT+Claude로 자기 검수 차단) · --아스트라(판 10: 큰 설계·핵심 아키텍처·T2 묶음에 gpt-6.2-astra 필수 봉인, Pro 구독 전용) · --GPT구독 유지|종료(종료는 --사유 필요) · --배포후보 <후보.json이 있는 폴더>
+//     --작성자 Claude|GPT|카본|네온|Gemini(기본 Claude, 판 10: 실제 구현 모델 기준 — 오푸스 워커 구현물은 Claude, 네온/Gemini 직접 구현은 화면 카본+Fable · 백엔드 GPT+Claude+카본, 카본 직접 구현은 화면 GPT+Fable · 백엔드 GPT+Claude로 자기 검수 차단) · --아스트라(판 10: 큰 설계·핵심 아키텍처·T2 묶음에 gpt-6.3-astra 필수 봉인, Pro 구독 전용) · --GPT구독 유지|종료(종료는 --사유 필요) · --배포후보 <후보.json이 있는 폴더>
 //       (배포 후보가 있으면 「전」 캡처는 후보가 아는 파일을 지금 공개본(.앞판, 새 파일은 404)으로 끼운다 — 바탕 커밋의 낡은 dist가 아니라)
 //     --생성물 <명세.json> (--배포후보와 함께, 2026-11-21): 명세에 적힌 후보 파일(묶음 · 지도 같은 빌더 결과)은 본문 대신 원천 쪽 증거를 본다.
 //       도구가 명세의 원천 커밋을 임시 사본으로 꺼내 되돌림 · 준비 대본과 빌더를 돌려 다시 짓고, sha256이 후보와 다르면 준비를 멈춘다. 명세 · 대본은
@@ -1223,11 +1223,12 @@ const require코덱스 = () => require('./codex계정.js');
 // 끝난 뒤 직접 지운다(PowerShell: Remove-Item Env:SYNK_GPT_REVIEW_MODEL). 켜져 있는지는 계정·보내기·완료 안내와 결과의 「모델설정」에 보인다.
 // 모델·추론은 GPT검수설정 한 곳에서 정해 codex exec의 -m·-c와 성공·실패 결과의 「모델」·「수준」 칸이 같은 값을 쓰고,
 // 모델 이름 꼴이 아니면 계정도 읽지 않고 어느 모델도 부르지 않은 채 멈춘다(결과 파일을 쓰지 않는다).
-export const { GPT검수, GPT아스트라검수, 아스트라지정인가, 아스트라모델인가, 아스트라봉인충족인가 } = require('./lib/GPT검수모델.js');
-const 추론들 = ['minimal', 'low', 'medium', 'high', 'xhigh', 'ultra', 'max'];
+export const { GPT검수, GPT아스트라검수, 아스트라지정인가, 아스트라계열인가, 아스트라모델인가, 아스트라봉인충족인가, 구아스트라봉인충족인가 } = require('./lib/GPT검수모델.js');
+const { 추론수준순: 추론들 } = require('./lib/GPT검수모델.js');
 const GPT모델환경 = 'SYNK_GPT_REVIEW_MODEL';
-/** GPT 검수가 부를 모델·추론. --아스트라(또는 정책.아스트라)면 GPT아스트라검수(gpt-6.2-astra · xhigh), 아니면 GPT검수(gpt-6.2-sol · max).
- *  --아스트라와 SYNK_GPT_REVIEW_MODEL이 서로 다른 모델이면 조용히 덮어쓰지 않고 충돌 오류로 멈춘다. */
+/** GPT 검수가 부를 모델·추론. --아스트라(또는 정책.아스트라)면 GPT아스트라검수(gpt-6.3-astra · xhigh), 아니면 GPT검수(gpt-6.2-sol · max).
+ *  --아스트라와 SYNK_GPT_REVIEW_MODEL이 서로 다른 모델이면 조용히 덮어쓰지 않고 충돌 오류로 멈춘다.
+ *  환경변수가 옛·비정본 아스트라 모델이면 일반 모델처럼 부르지 않고 멈춘다. */
 export function GPT검수설정(thinking = null, { 아스트라 = false } = {}) {
   const 바꿈모델 = (process.env[GPT모델환경] || '').trim();
   if (바꿈모델 && !/^gpt-[a-z0-9][a-z0-9.-]{0,40}$/.test(바꿈모델)) throw new Error(`${GPT모델환경}이 모델 이름 꼴이 아니다: ${JSON.stringify(바꿈모델.slice(0, 60))} — 어느 모델도 부르지 않았다`);
@@ -1235,6 +1236,9 @@ export function GPT검수설정(thinking = null, { 아스트라 = false } = {}) 
     throw new Error(`--아스트라(${GPT아스트라검수.모델})와 환경변수 ${GPT모델환경}=${바꿈모델}이 충돌한다 — 환경변수를 지우거나 --아스트라를 빼고 다시 실행한다`);
   }
   if (아스트라) return { 모델: GPT아스트라검수.모델, 추론: thinking || GPT아스트라검수.추론, 환경바꿈: false, 아스트라: true };
+  if (아스트라계열인가(바꿈모델) && 바꿈모델.toLowerCase() !== GPT아스트라검수.모델.toLowerCase()) {
+    throw new Error(`옛·비정본 아스트라 모델(${바꿈모델})은 검수에 쓸 수 없다 — 정본 아스트라 모델은 ${GPT아스트라검수.모델}이다 — 어느 모델도 부르지 않았다`);
+  }
   const 모델 = 바꿈모델 || GPT검수.모델;
   const 추론 = thinking || (아스트라모델인가(모델) ? GPT아스트라검수.추론 : GPT검수.추론);
   return { 모델, 추론, 환경바꿈: Boolean(바꿈모델), ...(아스트라모델인가(모델) ? { 아스트라: true } : {}) };
@@ -1324,7 +1328,8 @@ export async function GPT골라부르기(인자, { 읽기 = GPT계정들읽기, 
     if (!계정 || 부른수 >= 최대) {
       const 사진글 = 계정 ? null : GPT계정없음글(사진);
       const 실행설정 = 인자?.설정 || GPT검수설정(인자?.thinking || null);
-      const 아스트라호출 = 아스트라모델인가(인자?.model || 실행설정.모델);
+      const 부를모델 = 인자?.model || 실행설정.모델;
+      const 아스트라호출 = 아스트라모델인가(부를모델) || 아스트라계열인가(부를모델);   // 옛 아스트라도 무료 API 크레딧 길로 넘기지 않는다
       if (!계정 && 사진글 === GPT한도생략문장 && 아스트라호출) {
         알리기('GPT 아스트라: Pro 구독 전용 모델이라 무료 API 크레딧 길을 쓰지 않는다');
       }
@@ -1469,15 +1474,22 @@ export async function GPT부르기({ prompt, schema, thinking = null, timeoutMs 
     // codex exec는 --json을 뺄 때 stderr 시작부(user 프롬프트 이전)의 공식 OpenAI Codex 머리표(-------- … --------)에 실제 model · reasoning effort를 출력한다.
     // user 경계 앞의 공식 CLI 머리표만 파싱해 장문 stderr 유실과 프롬프트 본문 인용 배너 오염을 모두 차단한다.
     const 머리앞 = 무색오류머리.split(/^user\r?$/m)[0] || '';
-    const 머리표 = /^(?:[^\r\n]*\r?\n){0,8}OpenAI Codex[^\r\n]*\r?\n--------\r?\n([\s\S]*?)\r?\n--------/i.exec(머리앞)?.[1] || '';
-    if (!보고모델 && 머리표) {
-      const bm = /^model:\s*([^\r\n]+)$/mi.exec(머리표);
-      if (bm && bm[1].trim()) { 보고모델 = bm[1].trim(); 모델확인 = 'cli-banner'; }
+    // GA1: 머리앞의 공식 배너를 한 번만 모두 찾고, 첫 배너 앞이 0~12줄일 때만 그 첫 배너를 머리표로 쓴다(탐욕 반복이 두 번째 배너를 고르고 첫 배너를 후속 검사에서 빠뜨리던 틈 차단).
+    const 머리앞배너매치 = [...머리앞.matchAll(/^OpenAI Codex[^\r\n]*\r?\n--------\r?\n([\s\S]*?)\r?\n--------(?=\r?\n|$)/gmi)];
+    const 첫배너 = 머리앞배너매치[0];
+    const 머리표 = 첫배너 && /^(?:[^\r\n]*\r?\n){0,12}$/.test(머리앞.slice(0, 첫배너.index)) ? 첫배너[1] : '';
+    // GA1(r2): 닫는 구분선 없이 다음 배너의 여는 구분선을 삼킨 중첩·미종결 배너는 본문에 OpenAI Codex 줄이 남거나, 시작행 수가 정상 매치 수와 어긋난다 — 아스트라 호출에서 바로 멈춘다.
+    // 첫 배너 앞줄이 12줄을 넘어 머리표가 빈 경우는 배너 자체가 닫혀 있으면 여기서 걸리지 않고 아래 앞줄 초과 단서 오류로 간다.
+    const 중첩배너오류 = 'codex exec stderr에 중첩되거나 닫히지 않은 OpenAI Codex 배너가 감지되었다 — 아스트라 봉인 확인 불가';
+    if (아스트라호출) {
+      if (머리앞배너매치.some(x => /^OpenAI Codex/mi.test(x[1]))) throw new Error(중첩배너오류);
+      if ((머리앞.match(/^OpenAI Codex/gmi) || []).length !== 머리앞배너매치.length) throw new Error(중첩배너오류);
     }
-    if (!보고추론 && 머리표) {
-      const be = /^reasoning effort:\s*([^\r\n]+)$/mi.exec(머리표);
-      if (be && be[1].trim()) 보고추론 = be[1].trim();
-    }
+    // GA2: 시작 배너와 후속 배너는 저장본 검사와 같은 단일 파서(공식CLI배너파싱)로 읽고, 한 배너 안의 model · reasoning effort 중복은 아스트라 호출에서 바로 멈춘다.
+    const 머리파싱 = 머리표 ? 공식CLI배너파싱(머리표) : null;
+    if (아스트라호출 && 머리파싱?.충돌) throw new Error(`codex exec 시작 배너가 모순이다(${머리파싱.사유}) — 아스트라 봉인 확인 불가`);
+    if (!보고모델 && 머리파싱?.모델) { 보고모델 = 머리파싱.모델; 모델확인 = 'cli-banner'; }
+    if (!보고추론 && 머리파싱?.추론) 보고추론 = 머리파싱.추론;
     // GE5 · Q13: 아스트라 호출 시 프롬프트 에코와 최종 답 JSON을 제외한 stderr 전 구간(시작부·실행 중·모든 codex 구간)에서 후속 배너 및 모델 전환 알림을 대조한다.
     const 답본문 = fs.readFileSync(답파일, 'utf8');
     if (아스트라호출) {
@@ -1507,12 +1519,17 @@ export async function GPT부르기({ prompt, schema, thinking = null, timeoutMs 
         실행구간 = 오류줄들.slice(i).join('\n');
       }
       if (정규답 && 실행구간.includes(정규답)) 실행구간 = 실행구간.replace(정규답, '');
-      const 머리앞배너들 = [...머리앞.matchAll(/OpenAI Codex[^\r\n]*\r?\n--------\r?\n([\s\S]*?)\r?\n--------/gi)].map(x => x[1]);
-      const 실행배너들 = 실행구간 ? [...실행구간.matchAll(/^OpenAI Codex[^\n]*\n--------\n([\s\S]*?)\n--------/gmi)].map(x => x[1]) : [];
-      const 전체후속배너 = [...머리앞배너들.slice(1), ...실행배너들];
+      const 실행배너매치 = 실행구간 ? [...실행구간.matchAll(/^OpenAI Codex[^\n]*\n--------\n([\s\S]*?)\n--------/gmi)] : [];
+      if ((실행구간.match(/^OpenAI Codex/gmi) || []).length !== 실행배너매치.length) throw new Error(중첩배너오류);
+      const 실행배너들 = 실행배너매치.map(x => x[1]);
+      const 전체후속배너 = [...머리앞배너매치.slice(1).map(x => x[1]), ...실행배너들];
       for (const 배너 of 전체후속배너) {
-        const fm = /^model:\s*([^\r\n]+)$/mi.exec(배너)?.[1]?.trim() || null;
-        const fe = /^reasoning effort:\s*([^\r\n]+)$/mi.exec(배너)?.[1]?.trim() || null;
+        if (/^OpenAI Codex/mi.test(배너)) throw new Error(중첩배너오류);
+        const 후속 = 공식CLI배너파싱(배너);
+        if (후속.충돌) throw new Error(`codex exec 실행 중 후속 배너가 모순이다(${후속.사유}) — 아스트라 봉인 확인 불가`);
+        const fm = 후속.모델, fe = 후속.추론;
+        // GA2(r2): 후속 배너의 model · reasoning effort가 빠지거나 비면(값이 다음 줄로 밀린 경우 포함) 검사를 건너뛰지 않고 바로 멈춘다.
+        if (후속.충돌 || !fm || !fe) throw new Error(`codex exec 실행 중 후속 배너의 모델·추론 필드가 누락되거나 중복되었다(모델: ${fm || '없음'}, 추론: ${fe || '없음'}) — 아스트라 봉인 확인 불가`);
         if (fm && (!아스트라모델인가(fm) || (보고모델 && fm.toLowerCase() !== 보고모델.toLowerCase()))) {
           throw new Error(`codex exec 실행 중 후속 배너의 모델 전환이 감지되었다(시작: ${보고모델 || '없음'}, 후속: ${fm}) — 아스트라 봉인 확인 불가`);
         }
@@ -1540,7 +1557,8 @@ export async function GPT부르기({ prompt, schema, thinking = null, timeoutMs 
       if (tu) usage = { total_tokens: Number(tu[1].replace(/,/g, '')) };
     }
     if (아스트라호출 && (!보고모델 || !보고추론)) {
-      throw new Error(`codex exec가 실제 응답 모델·추론 수준을 보고하지 않았다(모델: ${보고모델 || '없음'}, 추론: ${보고추론 || '없음'}) — 아스트라 봉인 확인 불가`);
+      const 단서 = !머리표 && /^OpenAI Codex/mi.test(머리앞) ? ' · 머리표 앞 경고 줄이 허용치(12줄)를 넘었을 수 있다' : '';
+      throw new Error(`codex exec가 실제 응답 모델·추론 수준을 보고하지 않았다(모델: ${보고모델 || '없음'}, 추론: ${보고추론 || '없음'}) — 아스트라 봉인 확인 불가${단서}`);
     }
     const 실모델 = 보고모델 || 모델;
     const 실추론 = 보고추론 || 추론;
@@ -1580,7 +1598,7 @@ function API응답글(답) {
 export async function GPT_API부르기({ prompt, schema, thinking = null, timeoutMs = GPT제한분 * 60_000, 설정 = null, 알리기 = () => {}, 물음간격ms } = {}) {
   const { 모델, 추론 } = 설정 || GPT검수설정(thinking);
   if (!/^gpt-[a-z0-9][a-z0-9.-]{0,40}$/.test(모델) || !추론들.includes(추론)) throw Object.assign(new Error(`GPT 검수 설정이 모델·추론 꼴이 아니다: ${JSON.stringify({ 모델, 추론 }).slice(0, 120)} — 어느 모델도 부르지 않았다`), { 보내기전: true, invocationStarted: false });
-  if (아스트라모델인가(모델)) throw Object.assign(new Error(`GPT 아스트라(${모델})는 Pro 구독 전용이라 무료 API 크레딧 길을 쓰지 않는다 — 어느 모델도 부르지 않았다`), { 보내기전: true, invocationStarted: false });
+  if (아스트라모델인가(모델) || 아스트라계열인가(모델)) throw Object.assign(new Error(`GPT 아스트라(${모델})는 Pro 구독 전용이라 무료 API 크레딧 길을 쓰지 않는다 — 어느 모델도 부르지 않았다`), { 보내기전: true, invocationStarted: false });
   const { 차례로부르기, 바탕주소 } = await import('./lib/오픈AI키.mjs');
   const 몸 = JSON.stringify({ model: 모델, reasoning: { effort: 추론 }, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
     text: { format: { type: 'json_schema', name: 'synk_review', strict: true, schema } } });
@@ -2039,22 +2057,22 @@ export async function 검수보내기(누구, 폴더, 목록, { 수준, 모델 =
   const 아스트라요청 = 누구 === 'GPT' && Boolean(아스트라 || 목록?.정책?.아스트라);
   const 일상클로드 = 누구 === 'Claude' && 일상백엔드정책(목록?.정책);
   const 핵심클로드 = 누구 === 'Claude' && 핵심백엔드정책(목록?.정책);
-  // GPT · Claude처럼 자.설정이 있는 검수자는 수준 미지정 시 null을 넘겨 환경변수 모델(예: SYNK_GPT_REVIEW_MODEL=gpt-6.2-astra)에 맞는 기본 추론을 고른다.
+  // GPT · Claude처럼 자.설정이 있는 검수자는 수준 미지정 시 null을 넘겨 환경변수 모델(예: SYNK_GPT_REVIEW_MODEL=gpt-6.3-astra)에 맞는 기본 추론을 고른다.
   const 요청수준 = 자.설정 ? (수준 ?? null) : (수준 === undefined ? 자.기본수준(목록.종류) : 수준);
   자.수준검사(요청수준);
   // GPT · Claude: 부를 모델·추론을 여기서 한 번 정해 보내기 안내·call 인자·성공·실패 결과에 같이 쓴다. 설정이 이름 꼴이 아니면
   // 표시·결과를 하나도 쓰지 않고 여기서 멈춘다 — 부르지 않은 모델을 부른 것처럼 남기지 않게. 아르곤은 설정이 없어 그대로다.
   const 설정 = 자.설정 ? 자.설정(요청수준, 모델, { 아스트라: 아스트라요청, 일상백엔드: 일상클로드, 핵심백엔드: 핵심클로드 }) : null;
   수준 = 설정 ? 설정.추론 : 요청수준;
-  // 플래그·정책뿐 아니라 SYNK_GPT_REVIEW_MODEL=gpt-6.2-astra 환경변수 지정까지 최종 선택 모델 기준으로 통일한다(GC3 · CC3).
+  // 플래그·정책뿐 아니라 SYNK_GPT_REVIEW_MODEL=gpt-6.3-astra 환경변수 지정까지 최종 선택 모델 기준으로 통일한다(GC3 · CC3).
   const 아스트라켜짐 = 누구 === 'GPT' && Boolean(아스트라요청 || 아스트라모델인가(설정?.모델));
   if (누구 === 'GPT' && 아스트라켜짐 && !아스트라봉인충족인가(설정?.모델, 수준)) {
-    throw new Error(`아스트라 검수는 ${GPT아스트라검수.모델} 추론 xhigh 이상만 허용한다(받음: ${설정?.모델}-${수준}) — 어느 모델도 부르지 않았다`);
+    throw new Error(`아스트라 검수는 ${GPT아스트라검수.모델} 추론 xhigh 이상만 허용한다(xhigh · max · ultra, 받음: ${설정?.모델}-${수준}) — 어느 모델도 부르지 않았다`);
   }
   const 부를모델 = 설정 ? 설정.모델 : 자.모델;
   const 시간초과추적 = 누구 === 'GPT' && Boolean(설정);
   몫 ||= 자.몫;
-  const 결과들 = [], 내표시들 = [], 비울묶음들 = new Set();
+  const 결과들 = [], 내표시들 = [], 비울묶음들 = new Set(), 보존묶음들 = new Set();
   try {
   for (const 묶음 of 목록.묶음) {
     if (고른 && !고른.includes(묶음.이름)) continue;
@@ -2150,8 +2168,17 @@ export async function 검수보내기(누구, 폴더, 목록, { 수준, 모델 =
     // 다시 보낸 답이 못 쓰는 것(잘림·실패·막힘)이거나, 앞 답이 「읽음」인데 새 답이 부분 응답(덜 읽음)이면 입력 SHA가 같은 앞의 유효한 답·원문·사용량·지적을 그대로 두고 이번 시도만 실패들에 적는다(GC1).
     // — 아스트라 봉인 묶음이거나 아스트라 설정으로 받은 앞 답 자체가 단일 허용 검증(아스트라응답위반사유)을 못 넘으면 보존하지 않고 덮어쓰며 지적표도 함께 비운다(CC5 · Q14).
     const 쓸만한앞 = 쓸만한가(앞결과) && 앞결과?.입력sha256 === 입력sha && !(누구 === 'GPT' && 아스트라검사필요(목록, 앞결과) && Boolean(아스트라응답위반사유(앞결과)));
-    const 새답충분 = 앞결과?.상태 === '읽음' && 쓸만한앞 ? (쓸만한가(r) && r.상태 === '읽음') : 쓸만한가(r);
-    if (!새답충분 && 쓸만한앞) {
+    // GA3: 진행 중 묶음의 옛 아스트라(6.2) 응답은 정본이 아니라 통과로 치지 않지만, 6.3 재시도가 실패하거나 부분 응답(덜 읽음)이면 그 원문과 지적 처리 이력을 지우지 않는다.
+    const 구아스트라보존 = !쓸만한앞 && 누구 === 'GPT' && 구아스트라보존대상(목록, 앞결과, 입력sha);
+    const 새답충분 = 앞결과?.상태 === '읽음' && (쓸만한앞 || 구아스트라보존) ? (쓸만한가(r) && r.상태 === '읽음') : 쓸만한가(r);
+    if (!새답충분 && 구아스트라보존) {
+      const 둠 = { ...앞결과, 실패들: [...(앞결과.실패들 || []), { 보낸때: r.보낸때, 초: r.초, 수준: 결과수준, 상태: r.상태, 오류: r.오류, 빠진항목: r.빠진항목, ...(r.원문 != null ? { 원문: r.원문 } : {}), ...(r.답 ? { 답: r.답 } : {}), ...(설정 ? { 모델: r.모델, 모델설정: 설정, 호출시작: r.호출시작 } : {}) }] };
+      writeJson(파일, 둠);
+      알리기(`묶음 ${묶음.이름}: 정본 ${GPT아스트라검수.모델}로 다시 보낸 답이 ${r.상태}라 구 아스트라 응답과 지적·처리 이력을 보존한다(정본 ${GPT아스트라검수.모델} 통과 전까지 배포 불가)`);
+      결과들.push(둠);
+      보존묶음들.add(묶음.이름);
+      시도기록?.push({ 묶음: 묶음.이름, 상태: r.상태, 보존됨: true, 실패: true });
+    } else if (!새답충분 && 쓸만한앞) {
       // 실패·부분 응답한 이번 시도의 모델·설정·원문·답도 실패들에 영구 기록하고, 시도기록에도 명시적 결과를 남겨 종료 코드가 복사·직렬화·병렬 실행과 무관하게 반영되게 한다(Q12).
       const 둠 = { ...앞결과, 실패들: [...(앞결과.실패들 || []), { 보낸때: r.보낸때, 초: r.초, 수준: 결과수준, 상태: r.상태, 오류: r.오류, 빠진항목: r.빠진항목, ...(r.원문 != null ? { 원문: r.원문 } : {}), ...(r.답 ? { 답: r.답 } : {}), ...(설정 ? { 모델: r.모델, 모델설정: 설정, 호출시작: r.호출시작 } : {}) }], ...(시간초과추적 ? { 기본시간초과: r.기본시간초과 } : {}) };
       writeJson(파일, 둠);
@@ -2167,10 +2194,13 @@ export async function 검수보내기(누구, 폴더, 목록, { 수준, 모델 =
       시도기록?.push({ 묶음: 묶음.이름, 상태: r.상태, 보존됨: false, 실패: r.상태 !== '읽음' });
     }
     // GPT: 다시 보낸 시도가 막혀도 앞의 쓸 만한 답이 남으면 그 묶음의 검수는 그 답이다 — 생략이라고 알리지 않는다
-    if (r.상태 === '막힘') { 알리기(자.출처 === 'GPT' && 쓸만한앞 ? `GPT 묶음 ${묶음.이름}: 다시 보낸 시도가 막혔다 — 앞의 ${앞결과.상태} 답이 이 묶음의 검수로 남는다. 남은 묶음은 보내지 않는다`
+    if (r.상태 === '막힘') { 알리기(자.출처 === 'GPT' && 구아스트라보존 ? `GPT 묶음 ${묶음.이름}: 다시 보낸 시도가 막혔다 — 구 아스트라 응답과 지적·처리 이력을 보존한다(정본 ${GPT아스트라검수.모델} 통과 전까지 배포 불가). 남은 묶음은 보내지 않는다`
+      : 자.출처 === 'GPT' && 쓸만한앞 ? `GPT 묶음 ${묶음.이름}: 다시 보낸 시도가 막혔다 — 앞의 ${앞결과.상태} 답이 이 묶음의 검수로 남는다. 남은 묶음은 보내지 않는다`
       : typeof 자.막힘말 === 'function' ? 자.막힘말(목록, r) : 자.막힘말); break; }
     if (누구 === 'GPT' && 아스트라한도오류인가(r)) {
-      알리기(쓸만한앞
+      알리기(구아스트라보존
+        ? `GPT 묶음 ${묶음.이름}: 정본 아스트라 시도가 Pro 한도로 실패했다 — 구 아스트라 응답과 지적·처리 이력을 보존한다(정본 ${GPT아스트라검수.모델} 통과 전까지 배포 불가). 남은 묶음은 보내지 않는다`
+        : 쓸만한앞
         ? `GPT 묶음 ${묶음.이름}: 다시 보낸 아스트라 시도가 Pro 한도로 실패했다 — 앞의 ${앞결과.상태} 답이 이 묶음의 검수로 남는다. 남은 묶음은 보내지 않는다`
         : 'GPT 아스트라 Pro 계정이 모두 한도에 찼다 — 무료 API 크레딧 · 한도 생략 · 타 모델 대체를 쓰지 않으므로 남은 묶음은 보내지 않는다. 구독 한도 초기화 후 다시 실행한다');
       break;
@@ -2180,6 +2210,7 @@ export async function 검수보내기(누구, 폴더, 목록, { 수준, 모델 =
   // 앞 답을 버리고 실패로 덮은 묶음(비울묶음들)은 유령 지적이 남지 않도록 빈 목록으로 비운다(CC5).
   지적표고치기(폴더, 표 => {
     for (const r of 결과들) {
+      if (보존묶음들.has(r.묶음)) continue;   // GA3: 보존한 구 아스트라 묶음의 지적 · 처리 · 이유 · 재확인 · 승인 이력은 건드리지 않는다
       if (쓸만한가(r)) 검수자지적넣기(표, 자.출처, r.묶음, 답지적들(목록, r.답));
       else if (비울묶음들.has(r.묶음)) 검수자지적넣기(표, 자.출처, r.묶음, []);
     }
@@ -2699,7 +2730,20 @@ function 아르곤확인시각유효(r, 지금ms = Date.now()) {
 }
 /** 아스트라 필수 묶음에 API 크레딧 경로가 섞였는지 판별한다. */
 const 아스트라API경로인가 = r => Boolean(r?.API크레딧) || /API\s*크레딧/i.test(String(r?.모델 || '')) || /API\s*크레딧/i.test(String(r?.검수자 || ''));
-const 아스트라검사필요 = (목록, r) => Boolean(목록?.정책?.아스트라 === true || r?.모델설정?.아스트라 === true || 아스트라지정인가(r?.모델설정?.모델));
+// GA4: 아스트라 표시가 빠진 저장본이라도 모델설정 · 응답 모델이 아스트라 계열(옛 6.2 포함)이면 봉인 검사를 건너뛰지 않는다.
+const 아스트라검사필요 = (목록, r) => Boolean(목록?.정책?.아스트라 === true || r?.모델설정?.아스트라 === true || 아스트라지정인가(r?.모델설정?.모델) || 아스트라계열인가(r?.모델설정?.모델) || 아스트라계열인가(r?.모델));
+/**
+ * 공식 CLI 머리표(-------- 사이) 하나를 읽는 단일 파서(GA2). GPT부르기의 시작 · 후속 배너와 저장본 검사(cli-banner)가 모두 이것을 쓴다.
+ * 한 배너에 model 또는 reasoning effort 줄이 둘 이상이면 값이 같든 다르든 모순(충돌)으로 본다. 빈 값 하나는 누락(null), 둘 이상은 충돌이다.
+ */
+export function 공식CLI배너파싱(배너글) {
+  const 본문 = typeof 배너글 === 'string' ? 배너글 : '';
+  const 모델줄 = [...본문.matchAll(/^model:[ \t]*([^\r\n]*)$/gmi)].map(x => x[1].trim());
+  const 추론줄 = [...본문.matchAll(/^reasoning effort:[ \t]*([^\r\n]*)$/gmi)].map(x => x[1].trim());
+  if (모델줄.length > 1) return { 모델: null, 추론: null, 충돌: true, 사유: '배너에 model 필드가 중복되었다' };
+  if (추론줄.length > 1) return { 모델: null, 추론: null, 충돌: true, 사유: '배너에 reasoning effort 필드가 중복되었다' };
+  return { 모델: 모델줄[0] || null, 추론: 추론줄[0] || null, 충돌: false };
+}
 const 공식CLI사건표 = Object.freeze(Object.assign(Object.create(null), {
   'session.started': ['session', 'config'],
   'session.configured': ['session', 'config'],
@@ -2744,8 +2788,9 @@ export function 아스트라응답위반사유(r) {
     if (typeof r.모델배너 !== 'string' || !r.모델배너.trim()) {
       return `아스트라 필수 묶음인데 CLI 배너 원문이 저장되지 않았다(${실모델 || '미확인'})`;
     }
-    const bm = /^model:\s*([^\r\n]+)$/mi.exec(r.모델배너)?.[1]?.trim() || '';
-    const be = /^reasoning effort:\s*([^\r\n]+)$/mi.exec(r.모델배너)?.[1]?.trim() || '';
+    const 배너 = 공식CLI배너파싱(r.모델배너);
+    if (배너.충돌) return `아스트라 필수 묶음인데 저장된 CLI 배너 원문이 모순이다(${배너.사유})`;
+    const bm = 배너.모델 || '', be = 배너.추론 || '';
     if (!아스트라봉인충족인가(bm, be)) {
       return `아스트라 필수 묶음인데 저장된 CLI 배너 원문이 아스트라(xhigh 이상)가 아니다(${bm || '모델 없음'}/${be || '추론 없음'})`;
     }
@@ -2764,6 +2809,26 @@ export function 아스트라응답위반사유(r) {
     return `아스트라 필수 묶음인데 아스트라 모델(xhigh 이상) 응답이 아니다(${실모델 || '모델 없음'}${r.수준 ? ` / 수준 ${r.수준}` : ''})`;
   }
   return null;
+}
+/**
+ * GA3: 정본 상향(6.2→6.3) 재시도가 실패했을 때 지우지 않고 보존할 옛 아스트라 응답인지 본다. 같은 입력의 쓸 만한 답이고,
+ * Pro 구독 CLI(배너 · 사건 원문)로 옛 아스트라 계열이 허용 추론으로 응답한 기록일 때만 참이다 — Sol · API 크레딧 · 배너 누락 · 위조는 거짓이라
+ * 앞 답을 덮고 유령 지적을 비우는 기존 동작(CC5)을 그대로 탄다. 보존해도 통과 판정은 아스트라응답위반사유가 계속 막는다.
+ */
+function 구아스트라보존대상(목록, 앞결과, 입력sha) {
+  if (!(쓸만한가(앞결과) && 앞결과?.입력sha256 === 입력sha && 아스트라검사필요(목록, 앞결과) && !아스트라API경로인가(앞결과))) return false;
+  let 파싱 = null;
+  if (앞결과.모델확인 === 'cli-banner') {
+    if (typeof 앞결과.모델배너 !== 'string' || !앞결과.모델배너.trim()) return false;
+    파싱 = 공식CLI배너파싱(앞결과.모델배너);
+  } else if (앞결과.모델확인 === 'cli-event') {
+    if (typeof 앞결과.모델사건 !== 'string' || !앞결과.모델사건.trim()) return false;
+    let ev = null;
+    try { ev = JSON.parse(앞결과.모델사건); } catch { return false; }
+    파싱 = 공식CLI사건파싱(ev);
+  } else return false;
+  if (!파싱 || 파싱.충돌 || !구아스트라봉인충족인가(파싱.모델, 파싱.추론)) return false;
+  return 구아스트라봉인충족인가(앞결과.모델, 앞결과.수준);
 }
 /** 검수자마다 묶음 답을 읽어 끝까지 읽혔는지(valid)·한도·로그인 막힘 증거(blocked)·문제·쓸 답·원문 지적을 모은다. 어느 검수가 필요한지는 부르는 쪽이 정한다. */
 function 검수자판정(폴더, 목록, 결과, 사유) {
@@ -4125,7 +4190,7 @@ async function main(argv) {
       검수자들.GPT.수준검사(o.수준 || null);
       설정 = GPT검수설정(o.수준 || null, { 아스트라: 아스트라요청 });
       if ((아스트라요청 || 아스트라모델인가(설정.모델)) && !아스트라봉인충족인가(설정.모델, 설정.추론)) {
-        throw new Error(`아스트라 검수는 ${GPT아스트라검수.모델} 추론 xhigh 이상만 허용한다(받음: ${설정.모델}-${설정.추론}) — 어느 모델도 부르지 않았다`);
+        throw new Error(`아스트라 검수는 ${GPT아스트라검수.모델} 추론 xhigh 이상만 허용한다(xhigh · max · ultra, 받음: ${설정.모델}-${설정.추론}) — 어느 모델도 부르지 않았다`);
       }
     } catch (e) { 틀림(e.message); return 2; }
     const 아스트라켜짐 = Boolean(아스트라요청 || 아스트라모델인가(설정.모델));
@@ -4133,7 +4198,7 @@ async function main(argv) {
     const 계정들 = await GPT계정들읽기();
     const 계정 = GPT계정가리기(계정들);
     // API 크레딧 길: 아스트라 모델은 Pro 구독 전용이라 무료 API 크레딧을 쓰지 않는다.
-    const API길 = (o.API크레딧안씀 || 아스트라모델인가(설정.모델)) ? null : { 실패: false, 까닭: null };
+    const API길 = (o.API크레딧안씀 || 아스트라모델인가(설정.모델) || 아스트라계열인가(설정.모델)) ? null : { 실패: false, 까닭: null };
     const 없음글 = 계정 ? null : GPT계정없음글(계정들);
     알리기(`GPT 계정: ${계정들.map(a => `${계정말(a)} ${a.요금제 || '?'} 주간 ${a.주간사용 ?? '?'}%${a.다섯시간사용 != null ? ` · 5시간 ${a.다섯시간사용}%` : ''}`).join(' · ')} → ${계정 ? 계정말(계정) : `없음(${없음글})${없음글 === GPT한도생략문장 ? (아스트라모델인가(설정.모델) ? ' — 아스트라 Pro 구독 전용(API 크레딧 미사용)' : API길 ? ' — API 크레딧 길(허용 목록 조직)로 받아 본다' : ' — API 크레딧 길은 끔(--API크레딧안씀)') : ''}`} · 모델 ${GPT설정글(설정)} · 묶음마다 다시 읽어 고른다`);
     const 이번시도들 = [];

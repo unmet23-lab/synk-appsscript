@@ -37,7 +37,7 @@ function 임시저장소(t, files) {
 }
 
 function 답하기(findings = [], { selectedModel = null, 모델확인, 모델배너 } = {}) {
-  const 자동배너 = selectedModel && /gpt-6\.2-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
+  const 자동배너 = selectedModel && /gpt-6\.3-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
   return async ({ prompt }) => {
     const seen = [...prompt.matchAll(/^### \[([^\]\s]+)\]/gm)].map(m => m[1]);
     const 표식 = /자료 끝 표식: (END_OF_REVIEW_\S+)/.exec(prompt)[1];
@@ -49,7 +49,7 @@ function 답하기(findings = [], { selectedModel = null, 모델확인, 모델�
         endMarker: 표식,
       }),
       ...(selectedModel ? { selectedModel } : {}),
-      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-astra\nreasoning effort: xhigh' } : {}),
+      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.3-astra\nreasoning effort: xhigh' } : {}),
       ...(모델확인 !== undefined ? { 모델확인 } : {}),
       ...(모델배너 !== undefined ? { 모델배너 } : {}),
       invocationStarted: true,
@@ -59,7 +59,7 @@ function 답하기(findings = [], { selectedModel = null, 모델확인, 모델�
 }
 
 function 다시답하기({ findings = [], resolved = true, selectedModel = null, 모델확인, 모델배너 } = {}) {
-  const 자동배너 = selectedModel && /gpt-6\.2-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
+  const 자동배너 = selectedModel && /gpt-6\.3-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
   return async ({ prompt }) => {
     const seen = [...prompt.matchAll(/^### \[([^\]\s]+)\]/gm)].map(m => m[1]);
     const 표식 = /자료 끝 표식: (END_OF_REVIEW_\S+)/.exec(prompt)[1];
@@ -73,7 +73,7 @@ function 다시답하기({ findings = [], resolved = true, selectedModel = null,
         endMarker: 표식,
       }),
       ...(selectedModel ? { selectedModel } : {}),
-      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-astra\nreasoning effort: xhigh' } : {}),
+      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.3-astra\nreasoning effort: xhigh' } : {}),
       ...(모델확인 !== undefined ? { 모델확인 } : {}),
       ...(모델배너 !== undefined ? { 모델배너 } : {}),
       invocationStarted: true,
@@ -274,7 +274,7 @@ test('5) 핵심 백엔드(--등급 핵심): GPT 작성 Fable 5.2+카본 · Claud
   const clCore = await api.준비하기({ 이름: 'v11-cl-core', 폴더: path.join(r.뿌리, 'v11-cl-core'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 등급: '핵심', 바탕: r.바탕 });
   assert.equal(clCore.목록.정책.아스트라, true);
   assert.deepEqual(clCore.목록.정책.필수, ['GPT', '아르곤']);
-  await api.GPT보내기(clCore.폴더, clCore.목록, { call: 답하기([], { selectedModel: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
+  await api.GPT보내기(clCore.폴더, clCore.목록, { call: 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
   assert.equal(api.검수확인(clCore.폴더).통과, false, '핵심 백엔드는 아스트라 완료 후에도 카본 미완료 시 차단');
   await api.아르곤보내기(clCore.폴더, clCore.목록, { call: 답하기(), 몫: 몫충분 });
   assert.deepEqual(api.검수확인(clCore.폴더).사유, []);

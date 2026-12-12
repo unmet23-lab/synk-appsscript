@@ -2,9 +2,9 @@
 /**
  * GPT가 검수와 검사로 보는 모든 자리의 모델과 추론을 이 한 곳에서 정한다.
  *
- * 2026-12-07 유호님 확정(이원화):
+ * 2026-12-07 유호님 확정(이원화), 2026-12-12 유호님 확정(아스트라 6.3 상향 — 옛 `gpt-6-astra` · `gpt-6.2-astra`는 정본으로 인정하지 않는다(검수 한정 — 구현 워커 `tools/GPT워커.js`와 수집 모델 표는 범위 밖)):
  * - 일상 코드·백엔드 검수 및 그림·글 검사 눈(`GPT검수`): `gpt-6.2-sol` · `max` (필요 시 재검수 `--수준 xhigh`)
- * - 큰 기능 사전 설계 검토·핵심 아키텍처·결제/보안(T2)·대규모 개편 검수(`GPT아스트라검수`, `--아스트라`): `gpt-6.2-astra` · `xhigh` (Pro 구독 전용)
+ * - 큰 기능 사전 설계 검토·핵심 아키텍처·결제/보안(T2)·대규모 개편 검수(`GPT아스트라검수`, `--아스트라`): `gpt-6.3-astra` · `xhigh` (Pro 구독 전용)
  *
  * 이 값을 쓰는 곳:
  * - tools/검수묶음.mjs GPT — 일상 백엔드 검수(`GPT검수`) 및 `--아스트라` 설계·핵심 검수(`GPT아스트라검수`)
@@ -15,36 +15,51 @@
  * 낯선 사람 이해 시험의 GPT 시험관(tools/GPT시험관.mjs)은 검수자가 아니라 처음 보는 시청자 역할이라 이 값을 쓰지 않는다.
  */
 const GPT검수 = Object.freeze({ 모델: 'gpt-6.2-sol', 추론: 'max' });
-const GPT아스트라검수 = Object.freeze({ 모델: 'gpt-6.2-astra', 추론: 'xhigh' });
+const GPT아스트라검수 = Object.freeze({ 모델: 'gpt-6.3-astra', 추론: 'xhigh' });
 
-/** 아스트라 정본 모델(`gpt-6.2-astra`)인지 첫 모델 토큰만 떼어 엄격히 판별한다(옛 `gpt-6-astra` · 계정명 스푸핑 차단). */
-const 추론수준순 = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'ultra', 'max']);
+/** 추론 수준 정본(codex-cli 0.177.3 models_cache.json의 공식 순서). 검수묶음의 --수준 검사도 이 목록을 쓴다.
+ *  끝의 `persistent`는 추론 깊이가 아니라 실행 방식("Keep working on long-running tasks")이라 순서로 높낮이를 견주지 않는다. */
+const 추론수준순 = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']);
 const 추론패턴 = 추론수준순.join('|');
 const 추론단어 = new RegExp(`^(${추론패턴})$`, 'i');
-const 하향추론토큰 = /\b(minimal|low|medium|high)\b/i;
-const 아스트라최소인덱스 = 추론수준순.indexOf('xhigh');
-const 아스트라추론허용인가 = (lvl) => 추론수준순.indexOf(String(lvl || '').toLowerCase()) >= 아스트라최소인덱스;
+/** 아스트라 봉인이 받는 추론 수준. 위치 비교가 아니라 이 명시 집합으로만 정한다. */
+const 아스트라허용추론 = Object.freeze(['xhigh', 'max', 'ultra']);
+const 아스트라허용추론집합 = new Set(아스트라허용추론);
+const 아스트라추론허용인가 = (lvl) => 아스트라허용추론집합.has(String(lvl || '').toLowerCase());
+/** 아스트라 봉인에서 하향 · 비허용으로 막는 추론 토큰(허용 집합 밖 전부). */
+const 하향추론토큰 = new RegExp(`\\b(${추론수준순.filter((lvl) => !아스트라허용추론집합.has(lvl)).join('|')})\\b`, 'i');
+/** 아스트라 정본 모델(`gpt-6.3-astra`)인지 첫 모델 토큰만 떼어 엄격히 판별한다(2026-12-12 기준 옛 `gpt-6-astra` · `gpt-6.2-astra` · 계정명 스푸핑 차단). */
 const 아스트라정규식 = new RegExp(`^${GPT아스트라검수.모델.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:-(${추론패턴}))?$`, 'i');
-/** 봉인 검사 대상 판별용: 첫 모델 토큰이 정본 아스트라인지 본다('gpt-6.2-astra · gpt-6.2-sol' 같은 변조 기록이 봉인 검사 대상에서 빠지지 않게 한다). */
+/** 봉인 검사 대상 판별용: 첫 모델 토큰이 정본 아스트라인지 본다('gpt-6.3-astra · gpt-6.2-sol' 같은 변조 기록이 봉인 검사 대상에서 빠지지 않게 한다). */
 const 아스트라지정인가 = (모델) => {
   const 첫토큰 = String(모델 ?? '').trim().split(/[\s·(（]/)[0];
   return 아스트라정규식.test(첫토큰);
 };
+/** 판올림과 상관없이 아스트라 계열(`gpt-6-astra` · `gpt-6.2-astra` · `gpt-6.3-astra` …)인지 첫 모델 토큰만 본다. 정본 판별이 아니라 막는 자리
+ *  (옛 모델의 환경변수 지정 · 무료 API 크레딧 길)에만 쓴다. 전각 변형도 잡히게 NFKC로 맞춘 뒤 견주고, 뒤 칸의 계정명(`· astra-pro`)은 보지 않는다. */
+const 아스트라계열정규식 = new RegExp(`^gpt-[a-z0-9.]+-astra(?:-(?:${추론패턴}))?$`, 'i');
+const 아스트라계열인가 = (모델) => {
+  const 첫토큰 = String(모델 ?? '').normalize('NFKC').trim().split(/[\s·(（]/)[0];
+  return 아스트라계열정규식.test(첫토큰);
+};
 
 /**
  * 모델 표시 문자열 단일 파서(계약: 거부되는 미지 형태는 한계, 통과되는 미지 형태는 결함).
- * 허용 문법: `<gpt-6.2-astra[-수준]> [수준] [(설명)] [· <순수 수준 또는 계정 설명> ...]`
+ * 허용 문법: `<gpt-6.3-astra[-수준]> [수준] [(설명)] [· <순수 수준 또는 계정 설명> ...]`
  */
-const 아스트라해석 = (모델) => {
+/** 옛 아스트라 계열(정본 `gpt-6.3-astra`가 아닌 `gpt-6.2-astra` 따위) 첫 모델 토큰 판별용 — 진행 중 묶음의 옛 응답 보존 판별에만 쓴다(통과 판정에는 쓰지 않는다). */
+const 구아스트라정규식 = new RegExp(`^gpt-[a-z0-9.]+-astra(?:-(${추론패턴}))?$`, 'i');
+const 아스트라해석 = (모델, 정규식 = 아스트라정규식) => {
   // 위 첨자('²') 등이 치환되지 않도록 NFKC는 쓰지 않고 전각 괄호만 ASCII 괄호로 맞춘다.
   const 원문 = String(모델 ?? '').replace(/（/g, '(').replace(/）/g, ')').trim();
   if (!원문) return null;
   const 원시칸들 = 원문.split('·').map((c) => c.trim());
   if (원시칸들.some((c) => !c)) return null;
-  // 원문 첫 위치에서 정본 Astra 모델 토큰과 그 경계를 먼저 검증한다('(' 선행 · 'gpt-6.²-astra' · 'x(a)high' 차단).
+  // 원문 첫 위치에서 정본 Astra 모델 토큰과 그 경계를 먼저 검증한다('(' 선행 · 'gpt-6.³-astra' · 'x(a)high' 차단).
   const 첫토큰원문 = 원시칸들[0].split(/[\s(]/)[0] || '';
-  const m = 아스트라정규식.exec(첫토큰원문);
+  const m = 정규식.exec(첫토큰원문);
   if (!m) return null;
+  if (정규식 !== 아스트라정규식 && 아스트라정규식.test(첫토큰원문)) return null;
   const 첫칸꼬리 = 원시칸들[0].slice(첫토큰원문.length);
   const 꼬리위험인가 = (s) => {
     const 정규 = s.normalize('NFKC');
@@ -92,9 +107,23 @@ const 아스트라해석 = (모델) => {
   return { 추론들 };
 };
 const 아스트라모델인가 = (모델) => 아스트라해석(모델) !== null;
-/** 아스트라 필수 봉인 묶음에서 모델과 추론 수준(`xhigh` 이상)을 모두 충족하는지 판별한다. */
+/** 아스트라 필수 봉인 묶음에서 모델과 추론 수준(`아스트라허용추론`)을 모두 충족하는지 판별한다. */
 const 아스트라봉인충족인가 = (모델, 수준 = null) => {
   const 해석 = 아스트라해석(모델);
+  if (!해석) return false;
+  const 찾은추론들 = [...해석.추론들];
+  const 인자추론 = 수준 ? String(수준).trim().toLowerCase() : null;
+  if (인자추론) 찾은추론들.push(인자추론);
+  if (!찾은추론들.length) return false;
+  return 찾은추론들.every((lvl) => 아스트라추론허용인가(lvl));
+};
+
+/**
+ * 옛 아스트라(`gpt-6.2-astra` 따위, 정본 제외)가 정본과 같은 문법 · 하향 · 괄호 · 후속 모델 검사를 모두 넘고 추론도 허용 집합인지 본다.
+ * 6.3 상향 재시도가 실패했을 때 진행 중 묶음의 옛 응답과 지적 처리 이력을 지울지 말지만 가른다 — 통과 판정은 여전히 정본만 받는다(GA3).
+ */
+const 구아스트라봉인충족인가 = (모델, 수준 = null) => {
+  const 해석 = 아스트라해석(모델, 구아스트라정규식);
   if (!해석) return false;
   const 찾은추론들 = [...해석.추론들];
   const 인자추론 = 수준 ? String(수준).trim().toLowerCase() : null;
@@ -106,4 +135,4 @@ const 아스트라봉인충족인가 = (모델, 수준 = null) => {
 /** codex exec에 붙일 모델 · 추론 인자. */
 const codex모델인자 = (설정 = GPT검수) => ['-m', 설정.모델, '-c', `model_reasoning_effort="${설정.추론}"`];
 
-module.exports = { GPT검수, GPT아스트라검수, 아스트라지정인가, 아스트라모델인가, 아스트라봉인충족인가, codex모델인자 };
+module.exports = { GPT검수, GPT아스트라검수, 추론수준순, 아스트라허용추론, 아스트라추론허용인가, 아스트라지정인가, 아스트라계열인가, 아스트라모델인가, 아스트라봉인충족인가, 구아스트라봉인충족인가, codex모델인자 };

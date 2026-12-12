@@ -40,7 +40,7 @@ function 임시저장소(t, files) {
 }
 
 function 답하기(findings = [], { selectedModel = null, 모델확인, 모델배너 } = {}) {
-  const 자동배너 = selectedModel && /gpt-6\.2-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
+  const 자동배너 = selectedModel && /gpt-6\.3-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
   return async ({ prompt }) => {
     const seen = [...prompt.matchAll(/^### \[([^\]\s]+)\]/gm)].map(m => m[1]);
     const 표식 = /자료 끝 표식: (END_OF_REVIEW_\S+)/.exec(prompt)[1];
@@ -52,7 +52,7 @@ function 답하기(findings = [], { selectedModel = null, 모델확인, 모델�
         endMarker: 표식,
       }),
       ...(selectedModel ? { selectedModel } : {}),
-      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-astra\nreasoning effort: xhigh' } : {}),
+      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.3-astra\nreasoning effort: xhigh' } : {}),
       ...(모델확인 !== undefined ? { 모델확인 } : {}),
       ...(모델배너 !== undefined ? { 모델배너 } : {}),
       invocationStarted: true,
@@ -62,7 +62,7 @@ function 답하기(findings = [], { selectedModel = null, 모델확인, 모델�
 }
 
 function 다시답하기({ findings = [], resolved = true, selectedModel = null, 모델확인, 모델배너 } = {}) {
-  const 자동배너 = selectedModel && /gpt-6\.2-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
+  const 자동배너 = selectedModel && /gpt-6\.3-astra/i.test(selectedModel) && !/API\s*크레딧/i.test(selectedModel) && 모델확인 === undefined;
   return async ({ prompt }) => {
     const seen = [...prompt.matchAll(/^### \[([^\]\s]+)\]/gm)].map(m => m[1]);
     const 표식 = /자료 끝 표식: (END_OF_REVIEW_\S+)/.exec(prompt)[1];
@@ -76,7 +76,7 @@ function 다시답하기({ findings = [], resolved = true, selectedModel = null,
         endMarker: 표식,
       }),
       ...(selectedModel ? { selectedModel } : {}),
-      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-astra\nreasoning effort: xhigh' } : {}),
+      ...(자동배너 ? { 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.3-astra\nreasoning effort: xhigh' } : {}),
       ...(모델확인 !== undefined ? { 모델확인 } : {}),
       ...(모델배너 !== undefined ? { 모델배너 } : {}),
       invocationStarted: true,
@@ -104,42 +104,42 @@ test('1) GPT검수모델 이원화 · GPT검수설정 · 환경변수 충돌 차
   t.after(() => { if (saved === undefined) delete process.env.SYNK_GPT_REVIEW_MODEL; else process.env.SYNK_GPT_REVIEW_MODEL = saved; });
 
   assert.deepEqual(GPT검수, { 모델: 'gpt-6.2-sol', 추론: 'max' });
-  assert.deepEqual(GPT아스트라검수, { 모델: 'gpt-6.2-astra', 추론: 'xhigh' });
-  assert.equal(아스트라모델인가('gpt-6.2-astra'), true);
-  assert.equal(아스트라모델인가('gpt-6.2-astra-xhigh · 본 계정(~/.codex)'), true);
+  assert.deepEqual(GPT아스트라검수, { 모델: 'gpt-6.3-astra', 추론: 'xhigh' });
+  assert.equal(아스트라모델인가('gpt-6.3-astra'), true);
+  assert.equal(아스트라모델인가('gpt-6.3-astra-xhigh · 본 계정(~/.codex)'), true);
   assert.equal(아스트라모델인가('gpt-6.2-sol-max · 본 계정(~/.codex)'), false);
   assert.equal(아스트라모델인가('gpt-6.2-sol-max · astra-pro(~/.codex)'), false, '계정명 astra 스푸핑 차단');
   assert.equal(아스트라모델인가('gpt-6-astra-high · 본 계정(~/.codex)'), false, '옛 gpt-6-astra 모델 차단');
   assert.equal(아스트라모델인가(''), false);
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh · 본 계정'), true);
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-high · 본 계정'), false, '봉인 아스트라 추론 하향 차단');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra · 본 계정', 'xhigh'), true);
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra · 본 계정', 'high'), false);
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra · low', 'xhigh'), false, '공백·가운뎃점 구분 낮은 추론 표기 차단(GD5)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra low', 'xhigh'), false, '공백 구분 낮은 추론 표기 차단(GD5)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh · low', 'xhigh'), false, '접미사와 가운뎃점 추론 충돌 차단(Q9)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra · max 계정', null), false, '계정 설명 첫 단어 max를 추론 수준으로 오인하지 않는다(r2 P1)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra low (본 계정)', 'xhigh'), false, '괄호 설명이 붙은 첫 칸 낮은 추론 차단(r3 GA4)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra (low)', 'xhigh'), false, '괄호 안 순수 추론 하향 차단(Fable 설계)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-x(a)high', null), false, '괄호 제거 토큰 융합 차단(Fable 설계)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh · gpt-6.2-sol', null), false, '후속 칸 다른 모델 표기 차단(Fable 설계)');
-  assert.equal(아스트라봉인충족인가('· gpt-6.2-astra-xhigh', null), false, '빈 첫 칸 거절(r3 GA5)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh · ', null), false, '빈 끝 칸 거절(Fable 설계)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh (본 계정', null), false, '짝 안 맞는 괄호 거절(Fable 설계)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra (본 계정)', 'xhigh'), true, '정상 괄호 설명 허용');
-  assert.equal(아스트라봉인충족인가('(gpt-6.2-sol) gpt-6.2-astra-xhigh', null), false, '괄호 선행 다른 모델 거절(r4 GA3)');
-  assert.equal(아스트라봉인충족인가('gpt-6.²-astra-xhigh', null), false, '유니코드 위 첨자 모델명 거절(r4 GA3)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra · 본 계정 (max)', null), false, '후속 계정 설명 괄호 (max)를 추론 근거로 채택하지 않는다(r4 CA2/A2)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra · 계정명(max)', null), false, '계정명(max) 괄호를 추론 근거로 채택하지 않는다(r4 GA4)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh (gpt-6.2-sol)', null), false, '첫 칸 괄호 안 다른 모델 표기 거절(r4 A2)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra (low, 본 계정)', 'xhigh'), false, '첫 칸 괄호 안 하향 추론 + 설명 거절(r4 A2)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra (effort: low)', 'xhigh'), false, '첫 칸 괄호 안 effort: low 거절(r4 A2)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra · 본 계정 (low)', 'xhigh'), false, '후속 칸 괄호 안 하향 추론 거절(r4 A2)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh · ｌｏｗ', null), false, '후속 칸 전각 하향 수준 거절(r5 GA1)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh · ｇｐｔ－６．２－ｓｏｌ', null), false, '후속 칸 전각 다른 모델 거절(r5 GA1)');
-  assert.equal(아스트라봉인충족인가('gpt-6.2-astra-xhigh · effort: low', null), false, '후속 칸 혼합 하향 수준 서술 거절(r5 GA7)');
-  assert.equal(api.아스트라지정인가('gpt-6.2-astra · gpt-6.2-sol'), true, '변조된 첫 토큰 아스트라 기록도 봉인 검사 대상으로 식별(r4 GA2)');
-  assert.equal(아스트라모델인가('gpt-6.2-astra · gpt-6.2-sol'), false, '변조된 아스트라 기록은 유효 모델로는 거절(r4 GA2)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh · 본 계정'), true);
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-high · 본 계정'), false, '봉인 아스트라 추론 하향 차단');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra · 본 계정', 'xhigh'), true);
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra · 본 계정', 'high'), false);
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra · low', 'xhigh'), false, '공백·가운뎃점 구분 낮은 추론 표기 차단(GD5)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra low', 'xhigh'), false, '공백 구분 낮은 추론 표기 차단(GD5)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh · low', 'xhigh'), false, '접미사와 가운뎃점 추론 충돌 차단(Q9)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra · max 계정', null), false, '계정 설명 첫 단어 max를 추론 수준으로 오인하지 않는다(r2 P1)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra low (본 계정)', 'xhigh'), false, '괄호 설명이 붙은 첫 칸 낮은 추론 차단(r3 GA4)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra (low)', 'xhigh'), false, '괄호 안 순수 추론 하향 차단(Fable 설계)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-x(a)high', null), false, '괄호 제거 토큰 융합 차단(Fable 설계)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh · gpt-6.2-sol', null), false, '후속 칸 다른 모델 표기 차단(Fable 설계)');
+  assert.equal(아스트라봉인충족인가('· gpt-6.3-astra-xhigh', null), false, '빈 첫 칸 거절(r3 GA5)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh · ', null), false, '빈 끝 칸 거절(Fable 설계)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh (본 계정', null), false, '짝 안 맞는 괄호 거절(Fable 설계)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra (본 계정)', 'xhigh'), true, '정상 괄호 설명 허용');
+  assert.equal(아스트라봉인충족인가('(gpt-6.2-sol) gpt-6.3-astra-xhigh', null), false, '괄호 선행 다른 모델 거절(r4 GA3)');
+  assert.equal(아스트라봉인충족인가('gpt-6.³-astra-xhigh', null), false, '유니코드 위 첨자 모델명 거절(r4 GA3)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra · 본 계정 (max)', null), false, '후속 계정 설명 괄호 (max)를 추론 근거로 채택하지 않는다(r4 CA2/A2)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra · 계정명(max)', null), false, '계정명(max) 괄호를 추론 근거로 채택하지 않는다(r4 GA4)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh (gpt-6.2-sol)', null), false, '첫 칸 괄호 안 다른 모델 표기 거절(r4 A2)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra (low, 본 계정)', 'xhigh'), false, '첫 칸 괄호 안 하향 추론 + 설명 거절(r4 A2)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra (effort: low)', 'xhigh'), false, '첫 칸 괄호 안 effort: low 거절(r4 A2)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra · 본 계정 (low)', 'xhigh'), false, '후속 칸 괄호 안 하향 추론 거절(r4 A2)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh · ｌｏｗ', null), false, '후속 칸 전각 하향 수준 거절(r5 GA1)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh · ｇｐｔ－６．２－ｓｏｌ', null), false, '후속 칸 전각 다른 모델 거절(r5 GA1)');
+  assert.equal(아스트라봉인충족인가('gpt-6.3-astra-xhigh · effort: low', null), false, '후속 칸 혼합 하향 수준 서술 거절(r5 GA7)');
+  assert.equal(api.아스트라지정인가('gpt-6.3-astra · gpt-6.2-sol'), true, '변조된 첫 토큰 아스트라 기록도 봉인 검사 대상으로 식별(r4 GA2)');
+  assert.equal(아스트라모델인가('gpt-6.3-astra · gpt-6.2-sol'), false, '변조된 아스트라 기록은 유효 모델로는 거절(r4 GA2)');
 
   const 기본 = api.GPT검수설정();
   assert.equal(기본.모델, 'gpt-6.2-sol');
@@ -147,24 +147,90 @@ test('1) GPT검수모델 이원화 · GPT검수설정 · 환경변수 충돌 차
   assert.equal(기본.아스트라, undefined);
 
   const 아스트라 = api.GPT검수설정(null, { 아스트라: true });
-  assert.equal(아스트라.모델, 'gpt-6.2-astra');
+  assert.equal(아스트라.모델, 'gpt-6.3-astra');
   assert.equal(아스트라.추론, 'xhigh');
   assert.equal(아스트라.아스트라, true);
-  assert.match(api.GPT설정글(아스트라), /gpt-6\.2-astra-xhigh.*Pro 구독 전용/);
+  assert.match(api.GPT설정글(아스트라), /gpt-6\.3-astra-xhigh.*Pro 구독 전용/);
 
   const 수준변경 = api.GPT검수설정('high', { 아스트라: true });
   assert.equal(수준변경.추론, 'high');
-  assert.match(api.GPT설정글(수준변경), /^gpt-6\.2-astra-high/);
+  assert.match(api.GPT설정글(수준변경), /^gpt-6\.3-astra-high/);
 
   process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.2-sol';
   assert.throws(() => api.GPT검수설정(null, { 아스트라: true }), /충돌/);
 
-  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.2-astra';
+  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.3-astra';
   const 환경아스트라 = api.GPT검수설정();
-  assert.equal(환경아스트라.모델, 'gpt-6.2-astra');
+  assert.equal(환경아스트라.모델, 'gpt-6.3-astra');
   assert.equal(환경아스트라.추론, 'xhigh');
   assert.equal(환경아스트라.아스트라, true);
   assert.equal(환경아스트라.환경바꿈, true);
+});
+
+test('1-b) 아스트라 6.3 상향(2026-12-12): 옛 아스트라 차단 · 허용 추론 명시 집합(persistent 제외) · 무료 API 호출 전 차단', async t => {
+  const api = await tool();
+  const { 추론수준순, 아스트라허용추론, 아스트라추론허용인가, 아스트라지정인가, 아스트라계열인가, 아스트라모델인가, 아스트라봉인충족인가 } = gptModelMod();
+  const saved = process.env.SYNK_GPT_REVIEW_MODEL;
+  delete process.env.SYNK_GPT_REVIEW_MODEL;
+  t.after(() => { if (saved === undefined) delete process.env.SYNK_GPT_REVIEW_MODEL; else process.env.SYNK_GPT_REVIEW_MODEL = saved; });
+
+  // a) 옛 6.2 아스트라는 모델 표시와 배너 어느 쪽에 있어도 거절한다
+  const 옛 = 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 새 = 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)';
+  const 배너 = 모델 => `model: ${모델}\nreasoning effort: xhigh`;
+  for (const 모델 of ['gpt-6.2-astra', 옛]) {
+    assert.equal(아스트라지정인가(모델), false, 모델);
+    assert.equal(아스트라모델인가(모델), false, 모델);
+    assert.equal(아스트라봉인충족인가(모델, 'xhigh'), false, 모델);
+  }
+  const 응답 = (모델, 배너모델) => api.아스트라응답위반사유({ 모델, 수준: 'xhigh', 모델확인: 'cli-banner', 모델배너: 배너(배너모델) });
+  assert.equal(응답(새, 'gpt-6.3-astra'), null);
+  assert.match(응답(옛, 'gpt-6.2-astra'), /배너 원문이 아스트라/);
+  assert.match(응답(새, 'gpt-6.2-astra'), /배너 원문이 아스트라/);
+  assert.match(응답(옛, 'gpt-6.3-astra'), /아스트라 모델\(xhigh 이상\) 응답이 아니다/);
+
+  // a-2) 계열 판별은 판올림과 상관없이 첫 모델 토큰만 본다(계정명 스푸핑 제외)
+  assert.equal(api.아스트라계열인가, 아스트라계열인가);
+  for (const 모델 of ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra', 'GPT-6.3-ASTRA', 'gpt-6.2-astra-xhigh', 'gpt-6.3-astra-persistent', 옛, 새, 'gpt-6.2-astra（본 계정）', 'ｇｐｔ－６．２－ａｓｔｒａ']) {
+    assert.equal(아스트라계열인가(모델), true, 모델);
+  }
+  for (const 모델 of ['gpt-6.2-sol', 'gpt-6.2-sol-max · astra-pro', 'gpt-6.2-sol (gpt-6.2-astra)', 'astra-pro', '', null, undefined]) {
+    assert.equal(아스트라계열인가(모델), false, String(모델));
+  }
+
+  // a-3) 환경변수의 옛·비정본 아스트라는 --아스트라 없이도 일반 모델로 빠지지 않고 멈춘다
+  for (const 모델 of ['gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.3-astra-xhigh']) {
+    process.env.SYNK_GPT_REVIEW_MODEL = 모델;
+    assert.throws(() => api.GPT검수설정(), e => e.message.startsWith(`옛·비정본 아스트라 모델(${모델})은 검수에 쓸 수 없다`) && /정본 아스트라 모델은 gpt-6\.3-astra이다 — 어느 모델도 부르지 않았다$/.test(e.message), 모델);
+    assert.throws(() => api.GPT검수설정(null, { 아스트라: true }), /충돌/, 모델);
+  }
+  process.env.SYNK_GPT_REVIEW_MODEL = 'GPT-6.3-ASTRA';
+  for (const 아스트라 of [false, true]) assert.throws(() => api.GPT검수설정(null, { 아스트라 }), /모델 이름 꼴이 아니다/, '대문자 모델명은 어느 길에서도 받지 않는다');
+  delete process.env.SYNK_GPT_REVIEW_MODEL;
+
+  // b) 허용 추론은 명시 집합이다 — persistent는 실행 방식이라 CLI 수준으로는 받되 아스트라 봉인은 채우지 못한다
+  assert.deepEqual(추론수준순, ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']);
+  assert.deepEqual(아스트라허용추론, ['xhigh', 'max', 'ultra']);
+  assert.doesNotThrow(() => api.검수자들.GPT.수준검사('persistent'));
+  for (const 수준 of 추론수준순) {
+    const 허용 = 아스트라허용추론.includes(수준);
+    assert.equal(아스트라추론허용인가(수준), 허용, 수준);
+    assert.equal(아스트라봉인충족인가(`gpt-6.3-astra-${수준} · 본 계정`), 허용, 수준);
+    assert.equal(아스트라봉인충족인가('gpt-6.3-astra · 본 계정', 수준), 허용, 수준);
+    assert.equal(아스트라봉인충족인가(`gpt-6.3-astra-xhigh · ${수준}`), 허용, 수준);
+    assert.equal(아스트라봉인충족인가(`gpt-6.3-astra-xhigh · effort: ${수준}`), 허용, 수준);
+  }
+
+  // d) 무료 API 크레딧 길은 요청을 보내기 전에 닫힌다
+  const 전원100 = async () => [{ 이름: null, home: null, 응답: true, 요금제: 'pro', 주간사용: 100, 다섯시간사용: 50, 주간초기화: null }];
+  for (const 모델 of ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra']) {
+    const 설정 = { 모델, 추론: 'xhigh', 환경바꿈: false };
+    await assert.rejects(() => api.GPT_API부르기({ prompt: 'p', schema: api.답꼴, 설정 }),
+      e => e.message.includes(`GPT 아스트라(${모델})는 Pro 구독 전용`) && e.보내기전 === true && e.invocationStarted === false, 모델);
+    let api호출 = 0;   // GA5: 무료 API 길 호출 0회를 명시적으로 센다
+    await assert.rejects(() => api.GPT골라부르기({ prompt: 'p', schema: api.답꼴, 설정 }, { 읽기: 전원100, 부르기: async () => assert.fail('안 부름'), API길: { 실패: false, 까닭: null }, API부르기: async () => { api호출++; throw new Error('API 길을 타면 안 된다'); } }),
+      /Pro 구독 전용/, 모델);
+    assert.equal(api호출, 0, `${모델}: 무료 API 크레딧 길을 한 번도 부르지 않는다(GA5)`);
+  }
 });
 
 test('2) 정책 판 10 계약 · 판 9/미지정 봉인 재생 · 카본검수금지인가 fail-closed 검증', async () => {
@@ -447,7 +513,7 @@ test('6) --아스트라 Pro 구독 전용(API 폴백 금지) · Sol 응답 거�
   assert.equal(집계한도.검수자별.find(x => x.이름 === 'GPT').생략, false);
 
   // Astra 모델로 P1 지적을 받고 고쳐 다시 검수 → 정책.아스트라 자동 승계 검증
-  await api.GPT보내기(a.폴더, a.목록, { 다시: true, call: 답하기([지적하나('a.js:1', '아스트라 설계 P1')], { selectedModel: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
+  await api.GPT보내기(a.폴더, a.목록, { 다시: true, call: 답하기([지적하나('a.js:1', '아스트라 설계 P1')], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
   const G번호 = api.지적표읽기(a.폴더).지적.find(x => x.출처 === 'GPT').번호;
   api.지적표고치기(a.폴더, s => api.처리하기(s, [`${G번호}=반영`]));
   r.쓰기('a.js', 'a=3\n');
@@ -460,7 +526,7 @@ test('6) --아스트라 Pro 구독 전용(API 폴백 금지) · Sol 응답 거�
   await api.GPT보내기(다시.폴더, 다시.목록, { 다시: true, 몫: async () => null, call: async () => { throw Object.assign(new Error(증명.GPT한도생략문장), { invocationStarted: false, 몫: { 앞: null, 뒤: null } }); } });
   assert.match(api.검수확인(다시.폴더).사유.join(' / '), /아스트라 필수 다시 검수는 Pro 한도 소진 시 생략으로 통과하지 않는다/);
   // Astra 모델 응답으로 깔끔히 통과
-  await api.GPT보내기(다시.폴더, 다시.목록, { 다시: true, call: 다시답하기({ selectedModel: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
+  await api.GPT보내기(다시.폴더, 다시.목록, { 다시: true, call: 다시답하기({ selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
   assert.deepEqual(api.검수확인(다시.폴더).사유, []);
 });
 
@@ -478,7 +544,7 @@ test('7) CLI --검수자 카본 정규화 · 준비 --아스트라 화면 필수
   const proof = JSON.parse(fs.readFileSync(path.join(ui.폴더, '페이블자료.json'), 'utf8')).증명;
   api.페이블받기(ui.폴더, final답(proof));
   assert.match(api.검수확인(ui.폴더).사유.join(' / '), /아스트라 필수 GPT 검수 미완료/);
-  await api.GPT보내기(ui.폴더, ui.목록, { call: 답하기([], { selectedModel: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
+  await api.GPT보내기(ui.폴더, ui.목록, { call: 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)' }), 몫: 몫충분 });
   assert.deepEqual(api.검수확인(ui.폴더).사유, []);
 
   // CLI 검수받기 --검수자 카본이 아르곤으로 정규화돼 네온 묶음을 수신한다
@@ -503,8 +569,8 @@ test('8) 사후 교차 검수 회귀: 아스트라 환경변수 폴백·selected
   delete process.env.SYNK_GPT_REVIEW_MODEL;
   t.after(() => { if (saved === undefined) delete process.env.SYNK_GPT_REVIEW_MODEL; else process.env.SYNK_GPT_REVIEW_MODEL = saved; });
 
-  // 8a) GD5: SYNK_GPT_REVIEW_MODEL=gpt-6.2-astra 환경변수만 있고 설정 인자가 비어도 GPT골라부르기 · GPT_API부르기 모두 무료 API 폴백 차단
-  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.2-astra';
+  // 8a) GD5: SYNK_GPT_REVIEW_MODEL=gpt-6.3-astra 환경변수만 있고 설정 인자가 비어도 GPT골라부르기 · GPT_API부르기 모두 무료 API 폴백 차단
+  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.3-astra';
   let api불림 = 0;
   const 전원100 = async () => [{ 이름: null, home: null, 응답: true, 요금제: 'pro', 주간사용: 100, 다섯시간사용: 50, 주간초기화: null }];
   await assert.rejects(
@@ -514,12 +580,12 @@ test('8) 사후 교차 검수 회귀: 아스트라 환경변수 폴백·selected
   assert.equal(api불림, 0);
   await assert.rejects(() => api.GPT_API부르기({ prompt: 'p', schema: api.답꼴 }), /Pro 구독 전용/);
 
-  // 8b) CD3/GD14: SYNK_GPT_REVIEW_MODEL=gpt-6.2-astra만 두고 수준 미지정 GPT보내기 시 max가 아니라 xhigh로 호출
+  // 8b) CD3/GD14: SYNK_GPT_REVIEW_MODEL=gpt-6.3-astra만 두고 수준 미지정 GPT보내기 시 max가 아니라 xhigh로 호출
   const r = 임시저장소(t, { 'a.js': 'a=1\n', 'ui.html': '<p>1</p>\n' });
   r.쓰기('a.js', 'a=2\n'); r.쓰기('ui.html', '<p>2</p>\n');
   const envB = await api.준비하기({ 이름: 'env-astra-effort', 폴더: path.join(r.뿌리, 'env-astra-effort'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 바탕: r.바탕 });
   let 받은추론 = null;
-  await api.GPT보내기(envB.폴더, envB.목록, { call: async a => { 받은추론 = a.thinking; return 답하기([], { selectedModel: 'gpt-6.2-astra-xhigh · 본 계정' })(a); }, 몫: 몫충분 });
+  await api.GPT보내기(envB.폴더, envB.목록, { call: async a => { 받은추론 = a.thinking; return 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정' })(a); }, 몫: 몫충분 });
   assert.equal(받은추론, 'xhigh');
   delete process.env.SYNK_GPT_REVIEW_MODEL;
 
@@ -643,7 +709,7 @@ test('9) 2차 교차 검수 회귀: 다시검수자들 아스트라 강제(CB1/G
   const ast = await api.준비하기({ 이름: 'astra-no-api', 폴더: path.join(r.뿌리, 'astra-no-api'), 저장소: r.저장소, 종류: '백엔드', 작성자: '네온', 바탕: r.바탕, 아스트라: true });
   await api.Claude보내기(ast.폴더, ast.목록, { call: 답하기() });
   await api.아르곤보내기(ast.폴더, ast.목록, { call: 답하기(), 몫: 몫충분 });
-  await api.GPT보내기(ast.폴더, ast.목록, { call: async a => ({ ...(await 답하기([], { selectedModel: 'gpt-6.2-astra-xhigh · API 크레딧' })(a)), API크레딧: { 조직: 'fake-org', 어림USD: 1.5, 정산: true } }), 몫: 몫충분 });
+  await api.GPT보내기(ast.폴더, ast.목록, { call: async a => ({ ...(await 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · API 크레딧' })(a)), API크레딧: { 조직: 'fake-org', 어림USD: 1.5, 정산: true } }), 몫: 몫충분 });
   assert.match(api.검수확인(ast.폴더).사유.join(' / '), /API 크레딧 응답을 허용하지 않는다/);
   // 디스크에 상태 '읽음'으로 위조해도 확인·집계 모두 차단
   const gA = path.join(ast.폴더, 'GPT-A.json');
@@ -672,13 +738,13 @@ test('9) 2차 교차 검수 회귀: 다시검수자들 아스트라 강제(CB1/G
   // 9i) Q11/Fable A1/r3 P1#1: 단일 허용 검증(아스트라응답위반사유) — 모델확인 누락·배너 원문 누락·위조 API·위조 배너·미지 태그 전부 거절
   assert.equal(api.묶음상태들(ast.폴더, ast.목록, 'GPT')[0].상태, '아스트라 API 위반');
   let 재호출됨 = 0;
-  await api.GPT보내기(ast.폴더, ast.목록, { call: async a => { 재호출됨++; return 답하기([], { selectedModel: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-astra\nreasoning effort: xhigh' })(a); }, 몫: 몫충분 });
+  await api.GPT보내기(ast.폴더, ast.목록, { call: async a => { 재호출됨++; return 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)', 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.3-astra\nreasoning effort: xhigh' })(a); }, 몫: 몫충분 });
   assert.equal(재호출됨, 1, 'API 크레딧 위조 답은 --다시 없이도 건너뛰지 않는다');
   assert.equal(api.묶음상태들(ast.폴더, ast.목록, 'GPT')[0].상태, '읽음');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh' }), '모델확인 칸 자체가 없으면 거절');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-banner' }), 'cli-banner인데 모델배너 원문이 없으면 거절');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-sol\nreasoning effort: max' }), '저장된 배너 원문과 불일치 시 거절');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'unknown-tag' }), '허용 목록 밖 모델확인 값 거절');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh' }), '모델확인 칸 자체가 없으면 거절');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-banner' }), 'cli-banner인데 모델배너 원문이 없으면 거절');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-sol\nreasoning effort: max' }), '저장된 배너 원문과 불일치 시 거절');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'unknown-tag' }), '허용 목록 밖 모델확인 값 거절');
 
   // 9j) Q12/GB8/GC2/GC10: 아스트라 GPT부르기 실프로세스 모의 — 실제 argv(-m·model_reasoning_effort) 대조, stdout JSON 위조 무시, 프롬프트 배너·tokens used 오염 차단
   const fakeCodex = path.join(r.뿌리, 'fake-codex-astra.mjs');
@@ -694,21 +760,50 @@ if (args.includes('--json')) { process.stderr.write('ERROR: astra must not pass 
 if (mode === 'ok') {
   if (!gotModel || !gotEff) { process.stderr.write('ERROR: missing -m or effort\\n'); process.exit(3); }
   process.stderr.write('Reading prompt from stdin...\\nOpenAI Codex v0.172.0\\n--------\\nworkdir: /tmp\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nuser\\nmodel: gpt-6.2-sol\\ntokens used\\n17\\n' + 'x'.repeat(1200) + '\\ncodex\\n{"findings":[]}\\ntokens used\\n1,234\\n');
+} else if (mode === 'cli-0177' || mode === 'cli-0177-old-astra') {
+  const 보고 = mode === 'cli-0177' ? gotModel : 'gpt-6.2-astra';
+  process.stderr.write(['Reading prompt from stdin...',
+    'WARNING: This thread is configured to ask a human for approval when needed,',
+    'WARNING: but codex exec runs without a human to answer.',
+    'WARNING: Approval requests will be declined automatically.',
+    'WARNING: Change the approval policy to silence this message.',
+    'OpenAI Codex v0.177.3', '--------', 'workdir: /tmp', 'model: ' + 보고, 'provider: openai', 'approval: on-request', 'sandbox: read-only',
+    'reasoning effort: ' + gotEff, 'reasoning summaries: none', '--------', 'user', 'p', 'codex', '{"findings":[]}', 'tokens used', '2,345', ''].join('\\n'));
+} else if (mode === 'ga1-two-banners') {
+  process.stderr.write(['WARNING: a', 'WARNING: b', 'WARNING: c', 'WARNING: d',
+    'OpenAI Codex v0.177.3', '--------', 'workdir: /tmp', 'model: gpt-6.2-astra', 'provider: openai', 'approval: on-request', 'reasoning effort: xhigh', '--------',
+    'OpenAI Codex v0.177.3', '--------', 'model: ' + gotModel, 'reasoning effort: ' + gotEff, '--------',
+    'user', 'p', 'codex', '{"findings":[]}', 'tokens used', '100', ''].join('\\n'));
+} else if (mode === 'ga2-dup-effort' || mode === 'ga2-dup-model') {
+  const 줄들 = mode === 'ga2-dup-effort' ? ['model: ' + gotModel, 'reasoning effort: ' + gotEff, 'reasoning effort: persistent'] : ['model: ' + gotModel, 'model: gpt-6.2-sol', 'reasoning effort: ' + gotEff];
+  process.stderr.write(['OpenAI Codex v0.177.3', '--------', ...줄들, '--------', 'user', 'p', 'codex', '{"findings":[]}', 'tokens used', '100', ''].join('\\n'));
+} else if (mode === 'ga2-dup-later') {
+  process.stderr.write(['OpenAI Codex v0.177.3', '--------', 'model: ' + gotModel, 'reasoning effort: ' + gotEff, '--------', 'user', 'p',
+    'OpenAI Codex v0.177.3', '--------', 'model: ' + gotModel, 'reasoning effort: ' + gotEff, 'reasoning effort: low', '--------', 'codex', '{"findings":[]}', 'tokens used', '100', ''].join('\\n'));
+} else if (mode === 'ga1-unclosed-then-old') {
+  process.stderr.write(['OpenAI Codex v0.177.3', '--------', 'model: ' + gotModel, 'reasoning effort: ' + gotEff,
+    'OpenAI Codex v0.177.3', '--------', 'model: gpt-6.2-astra', 'reasoning effort: xhigh', '--------',
+    'user', 'p', 'codex', '{"findings":[]}', 'tokens used', '100', ''].join('\\n'));
+} else if (mode === 'ga2-later-empty-effort') {
+  process.stderr.write(['OpenAI Codex v0.177.3', '--------', 'model: ' + gotModel, 'reasoning effort: ' + gotEff, '--------', 'user', 'p',
+    'OpenAI Codex v0.177.3', '--------', 'model: gpt-6.3-astra', 'reasoning effort:', 'persistent', '--------', 'codex', '{"findings":[]}', 'tokens used', '100', ''].join('\\n'));
+} else if (mode === 'head-12' || mode === 'head-13') {
+  process.stderr.write('WARNING: filler\\n'.repeat(Number(mode.slice(5))) + 'OpenAI Codex v0.177.3\\n--------\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nuser\\np\\ncodex\\n{"findings":[]}\\ntokens used\\n100\\n');
 } else if (mode === 'sol-downgrade') {
   process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: gpt-6.2-sol\\nreasoning effort: max\\n--------\\n');
 } else if (mode === 'spoof-stdout-and-prompt') {
-  process.stdout.write(JSON.stringify({ model: 'gpt-6.2-astra', model_reasoning_effort: 'xhigh' }) + '\\n');
-  process.stderr.write('user\\n--------\\nmodel: gpt-6.2-astra\\nreasoning effort: xhigh\\n--------\\ntokens used\\n7,450\\nmore body text\\n');
+  process.stdout.write(JSON.stringify({ model: 'gpt-6.3-astra', model_reasoning_effort: 'xhigh' }) + '\\n');
+  process.stderr.write('user\\n--------\\nmodel: gpt-6.3-astra\\nreasoning effort: xhigh\\n--------\\ntokens used\\n7,450\\nmore body text\\n');
 } else if (mode === 'no-summary-tokens') {
   process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nuser\\ntokens used\\n7,450\\ntrailing prompt line without summary\\n');
 } else if (mode === 'mid-fallback') {
   process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nuser\\np\\nwarning: switched to gpt-6.2-sol\\ncodex\\n{"findings":[]}\\ntokens used\\n100\\n');
 } else if (mode === 'double-switch') {
-  process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nuser\\np\\nnotice: switched model to gpt-6.2-astra\\ncodex\\n{"findings":[]}\\nwarning: switched to gpt-6.2-sol\\ntokens used\\n100\\n');
+  process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nuser\\np\\nnotice: switched model to gpt-6.3-astra\\ncodex\\n{"findings":[]}\\nwarning: switched to gpt-6.2-sol\\ntokens used\\n100\\n');
 } else if (mode === 'head-switch') {
   process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nwarning: falling back to gpt-6.2-sol\\nuser\\np\\ncodex\\n{"findings":[]}\\ntokens used\\n100\\n');
 } else if (mode === 'banner-low-no-init-eff') {
-  process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: gpt-6.2-astra-xhigh\\n--------\\nuser\\np\\nOpenAI Codex v0.172.0\\n--------\\nmodel: gpt-6.2-astra-xhigh\\nreasoning effort: low\\n--------\\ncodex\\n{"findings":[]}\\ntokens used\\n100\\n');
+  process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: gpt-6.3-astra-xhigh\\n--------\\nuser\\np\\nOpenAI Codex v0.172.0\\n--------\\nmodel: gpt-6.3-astra-xhigh\\nreasoning effort: low\\n--------\\ncodex\\n{"findings":[]}\\ntokens used\\n100\\n');
 } else if (mode === 'prompt-quoted-warning') {
   process.stderr.write('OpenAI Codex v0.172.0\\n--------\\nmodel: ' + gotModel + '\\nreasoning effort: ' + gotEff + '\\n--------\\nuser\\nwarning: switched to gpt-6.2-sol\\n(echo trimmed)\\ncodex\\n{"findings":[]}\\ntokens used\\n100\\n');
 } else if (mode === 'truncated-echo-real-fallback') {
@@ -725,8 +820,51 @@ fs.writeFileSync(args[outIdx + 1], JSON.stringify({ findings: [], seen: ['D01'],
     process.env.FAKE_ASTRA_MODE = 'ok';
     const okRes = await api.GPT부르기({ prompt: 'model: fake', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 });
     assert.equal(okRes.모델확인, 'cli-banner');
-    assert.match(okRes.selectedModel, /^gpt-6\.2-astra-xhigh/);
+    assert.match(okRes.selectedModel, /^gpt-6\.3-astra-xhigh/);
     assert.equal(okRes.usage?.total_tokens, 1234);
+
+    // 2026-12-12: codex-cli 0.177.3은 머리표 앞에 WARNING 네 줄을 붙인다
+    process.env.FAKE_ASTRA_MODE = 'cli-0177';
+    for (const 수준 of [null, 'max', 'ultra']) {
+      const 새판 = await api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(수준, { 아스트라: true }), timeoutMs: 30_000 });
+      const 추론 = 수준 || 'xhigh';
+      assert.equal(새판.모델확인, 'cli-banner');
+      assert.ok(새판.selectedModel.startsWith(`gpt-6.3-astra-${추론} · `), 새판.selectedModel);
+      assert.equal(새판.수준, 추론);
+      assert.equal(새판.usage?.total_tokens, 2345);
+      assert.match(새판.모델배너, /^model: gpt-6\.3-astra$/m);
+      assert.equal(api.아스트라응답위반사유({ ...새판, 모델: 새판.selectedModel }), null, 'WARNING 머리말 뒤 실기 배너는 봉인 검사를 통과한다');
+    }
+    const 지속 = await api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정('persistent', { 아스트라: true }), timeoutMs: 30_000 });
+    assert.ok(api.아스트라응답위반사유({ ...지속, 모델: 지속.selectedModel }), 'persistent 배너는 봉인 검사에서 거절');
+
+    // 머리표 앞 12줄까지 읽고, 넘으면 모델 미보고 오류에 단서를 붙인다
+    process.env.FAKE_ASTRA_MODE = 'head-12';
+    assert.equal((await api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 })).모델확인, 'cli-banner');
+    process.env.FAKE_ASTRA_MODE = 'head-13';
+    await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /보고하지 않았다.*머리표 앞 경고 줄이 허용치\(12줄\)를 넘었을 수 있다/);
+
+    // GA1: 경고 4줄 + 본문 5줄짜리 6.2 배너(8줄) + 6.3 배너 + 6.3 배너면 탐욕 반복이 두 번째 배너를 고르던 틈 — 첫 배너(6.2)를 머리표로 잡아 후속 6.3 배너와의 전환으로 거절한다
+    process.env.FAKE_ASTRA_MODE = 'ga1-two-banners';
+    await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /모델 전환이 감지되었다\(시작: gpt-6\.2-astra, 후속: gpt-6\.3-astra\)/, '첫 6.2 배너를 건너뛰지 않는다(GA1)');
+    // GA2: 한 배너 안의 reasoning effort · model 중복은 시작 · 후속 배너 모두 실행 시점에 거절한다
+    process.env.FAKE_ASTRA_MODE = 'ga2-dup-effort';
+    await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /시작 배너가 모순이다\(배너에 reasoning effort 필드가 중복되었다\)/, 'xhigh + persistent 중복 배너 거절(GA2)');
+    process.env.FAKE_ASTRA_MODE = 'ga2-dup-model';
+    await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /시작 배너가 모순이다\(배너에 model 필드가 중복되었다\)/, 'model 중복 배너 거절(GA2)');
+    process.env.FAKE_ASTRA_MODE = 'ga2-dup-later';
+    await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /후속 배너가 모순이다/, '후속 배너의 중복 필드 거절(GA2)');
+    // r2 GA1: 닫는 구분선 없는 6.3 시작 배너 바로 뒤에 6.2 배너가 이어 붙으면 첫 매치가 둘째 배너의 여는 구분선을 삼킨다 — 중첩·미종결로 거절
+    process.env.FAKE_ASTRA_MODE = 'ga1-unclosed-then-old';
+    await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /중첩되거나 닫히지 않은 OpenAI Codex 배너가 감지되었다/, '미종결 6.3 배너 뒤 6.2 배너 거절(r2 GA1)');
+    // r2 GA2: 후속 배너의 reasoning effort 값이 비고 다음 줄로 밀리면(누락) 건너뛰지 않고 거절
+    process.env.FAKE_ASTRA_MODE = 'ga2-later-empty-effort';
+    await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /후속 배너의 모델·추론 필드가 누락되거나 중복되었다\(모델: gpt-6\.3-astra, 추론: 없음\)/, '후속 배너 빈 추론 거절(r2 GA2)');
+
+    process.env.FAKE_ASTRA_MODE = 'cli-0177-old-astra';
+    const 옛배너 = await api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 });
+    assert.match(옛배너.selectedModel, /^gpt-6\.2-astra-xhigh/);
+    assert.ok(api.아스트라응답위반사유({ ...옛배너, 모델: 옛배너.selectedModel }), '실제 응답이 옛 6.2 아스트라면 봉인 검사에서 거절');
 
     process.env.FAKE_ASTRA_MODE = 'no-banner';
     await assert.rejects(() => api.GPT부르기({ prompt: 'p', schema: api.답꼴, 설정: api.GPT검수설정(null, { 아스트라: true }), timeoutMs: 30_000 }), /실제 응답 모델·추론 수준을 보고하지 않았다/);
@@ -768,7 +906,7 @@ fs.writeFileSync(args[outIdx + 1], JSON.stringify({ findings: [], seen: ['D01'],
     if (savedBin === undefined) delete process.env.CODEX_BIN; else process.env.CODEX_BIN = savedBin;
     if (savedMode === undefined) delete process.env.FAKE_ASTRA_MODE; else process.env.FAKE_ASTRA_MODE = savedMode;
   }
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event' }), 'cli-event인데 모델사건 원문 누락 시 거절(GC2)');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event' }), 'cli-event인데 모델사건 원문 누락 시 거절(GC2)');
   // cli-args만 적힌 아스트라 결과는 검수확인·집계 모두 거절
   const cliArgsRec = JSON.parse(fs.readFileSync(gA, 'utf8'));
   cliArgsRec.모델확인 = 'cli-args';
@@ -844,8 +982,8 @@ test('10) v10pass 사후 교차 검수 회귀: 비봉인 아스트라 무생략(
   assert.equal(api.검수확인(unsealed.폴더).통과, false, '옛 저장본 아스트라 Pro 한도 막힘 기록도 카본 대체 차단(Q2)');
   assert.equal(api.집계하기(unsealed.목록, api.결과들읽기(unsealed.폴더, unsealed.목록, '아르곤'), api.지적표읽기(unsealed.폴더), api.결과들읽기(unsealed.폴더, unsealed.목록, 'GPT'), [], []).배포조건충족, false, '집계에서도 옛 저장본 아스트라 Pro 한도 막힘 차단(Q2)');
 
-  // 10b) GC3/CC3/GC9/Q14: SYNK_GPT_REVIEW_MODEL=gpt-6.2-astra 환경변수 지정 시 비봉인 묶음에서도 사전 수준 검사 + 저장 전·판정·집계 아스트라 응답 검증 적용
-  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.2-astra';
+  // 10b) GC3/CC3/GC9/Q14: SYNK_GPT_REVIEW_MODEL=gpt-6.3-astra 환경변수 지정 시 비봉인 묶음에서도 사전 수준 검사 + 저장 전·판정·집계 아스트라 응답 검증 적용
+  process.env.SYNK_GPT_REVIEW_MODEL = 'gpt-6.3-astra';
   const envAst = await api.준비하기({ 이름: 'env-ast-gc3', 폴더: path.join(r.뿌리, 'env-ast-gc3'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 바탕: r.바탕 });
   await assert.rejects(() => api.GPT보내기(envAst.폴더, envAst.목록, { 수준: 'high', call: async () => assert.fail('호출 전 차단'), 몫: 몫충분 }), /추론 xhigh 이상만 허용/);
   await api.GPT보내기(envAst.폴더, envAst.목록, { call: 답하기([], { selectedModel: 'gpt-6.2-sol-high · 본 계정', 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-sol\nreasoning effort: high' }), 몫: 몫충분 });
@@ -885,15 +1023,15 @@ test('10) v10pass 사후 교차 검수 회귀: 비봉인 아스트라 무생략(
   assert.equal(api.지적표읽기(p1Keep.폴더).지적.filter(x => x.출처 === 'GPT').length, 1, '기존 P1 지적이 빈 목록으로 지워지지 않는다(GC1)');
   assert.deepEqual(시도1.map(x => ({ 묶음: x.묶음, 실패: x.실패, 보존됨: x.보존됨 })), [{ 묶음: 'A', 실패: true, 보존됨: true }], '시도기록이 보존된 재시도 실패를 명시적으로 반환한다(GC4/C3/GC8)');
   // Q13/GE6: cli-event는 정확한 소문자 공식 사건(프로토타입 키·대문자·충돌 수준 모두 거절)만 허용
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ model: 'gpt-6.2-astra', model_reasoning_effort: 'xhigh' }) }), '공식 type 없는 cli-event 거절(Q13)');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.unknown', model: 'gpt-6.2-astra', model_reasoning_effort: 'xhigh' }) }), '미정의 사건 type 거절(GE6)');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'TURN.COMPLETED', model: 'gpt-6.2-astra', model_reasoning_effort: 'xhigh' }) }), '대문자 변형 사건 type 거절(Q14)');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: ' turn.completed ', model: 'gpt-6.2-astra', model_reasoning_effort: 'xhigh' }) }), '공백 포함 사건 type 거절(r3 GA18)');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'constructor', model: 'gpt-6.2-astra', model_reasoning_effort: 'xhigh' }) }), '프로토타입 키 constructor 거절(TypeError 없음)');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.completed', model_reasoning_effort: 'xhigh', turn: { model: 'gpt-6.2-astra', model_reasoning_effort: 'low' } }) }), '최상위 xhigh와 중첩 turn.low 충돌 거절(Q14)');
-  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.completed', model_reasoning_effort: 'xhigh', turn: { model: 'gpt-6.2-astra' } }) }), '서로 다른 위치의 모델·추론 결합 거절(r3 GA13)');
-  assert.equal(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'session.configured', model: 'gpt-6.2-astra', model_reasoning_effort: 'xhigh' }) }), null, '공식 type 포함 cli-event 허용(Q13)');
-  assert.equal(api.아스트라응답위반사유({ 모델: 'gpt-6.2-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.completed', turn: { model: 'gpt-6.2-astra', reasoning_effort: 'xhigh' } }) }), null, '같은 중첩 객체 한 쌍 cli-event 허용');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ model: 'gpt-6.3-astra', model_reasoning_effort: 'xhigh' }) }), '공식 type 없는 cli-event 거절(Q13)');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.unknown', model: 'gpt-6.3-astra', model_reasoning_effort: 'xhigh' }) }), '미정의 사건 type 거절(GE6)');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'TURN.COMPLETED', model: 'gpt-6.3-astra', model_reasoning_effort: 'xhigh' }) }), '대문자 변형 사건 type 거절(Q14)');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: ' turn.completed ', model: 'gpt-6.3-astra', model_reasoning_effort: 'xhigh' }) }), '공백 포함 사건 type 거절(r3 GA18)');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'constructor', model: 'gpt-6.3-astra', model_reasoning_effort: 'xhigh' }) }), '프로토타입 키 constructor 거절(TypeError 없음)');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.completed', model_reasoning_effort: 'xhigh', turn: { model: 'gpt-6.3-astra', model_reasoning_effort: 'low' } }) }), '최상위 xhigh와 중첩 turn.low 충돌 거절(Q14)');
+  assert.ok(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.completed', model_reasoning_effort: 'xhigh', turn: { model: 'gpt-6.3-astra' } }) }), '서로 다른 위치의 모델·추론 결합 거절(r3 GA13)');
+  assert.equal(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'session.configured', model: 'gpt-6.3-astra', model_reasoning_effort: 'xhigh' }) }), null, '공식 type 포함 cli-event 허용(Q13)');
+  assert.equal(api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh', 수준: 'xhigh', 모델확인: 'cli-event', 모델사건: JSON.stringify({ type: 'turn.completed', turn: { model: 'gpt-6.3-astra', reasoning_effort: 'xhigh' } }) }), null, '같은 중첩 객체 한 쌍 cli-event 허용');
   // GE2: 읽음 → 다시(덜 읽음) → 다시(읽음) 순으로 덮어써도 앞선 실패들 이력이 유지된다
   await api.GPT보내기(p1Keep.폴더, p1Keep.목록, { 다시: true, call: 답하기([]), 몫: 몫충분 });
   const 덮은결과 = api.결과들읽기(p1Keep.폴더, p1Keep.목록, 'GPT')[0];
@@ -904,7 +1042,7 @@ test('10) v10pass 사후 교차 검수 회귀: 비봉인 아스트라 무생략(
   await api.GPT보내기(astRetry.폴더, astRetry.목록, { 몫: async () => null, call: a => api.GPT골라부르기(a, { 읽기: 전원100, 부르기: async () => assert.fail('안 부름'), API길: null }) });
   assert.equal(api.결과들읽기(astRetry.폴더, astRetry.목록, 'GPT')[0].상태, '실패');
   let 한도뒤재전송 = 0;
-  await api.GPT보내기(astRetry.폴더, astRetry.목록, { call: async a => { 한도뒤재전송++; return 답하기([], { selectedModel: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)' })(a); }, 몫: 몫충분 });
+  await api.GPT보내기(astRetry.폴더, astRetry.목록, { call: async a => { 한도뒤재전송++; return 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)' })(a); }, 몫: 몫충분 });
   assert.equal(한도뒤재전송, 1, '아스트라 Pro 한도 실패 묶음은 한도 복구 뒤 --다시 없이 재전송된다(E2)');
   // GE3/E1: 카본 작성 화면 --페이블생략에서 GPT 단일 계정 한도만 있으면 Fable 답이 있어도 통과 불가
   const cbSingleQuota = await api.준비하기({ 이름: 'cb-ui-single-quota', 폴더: path.join(r.뿌리, 'cb-ui-single-quota'), 저장소: r.저장소, 종류: '화면', 작성자: '카본', 바탕: r.바탕, 페이블생략: '문구 수정' });
@@ -948,4 +1086,118 @@ test('10) v10pass 사후 교차 검수 회귀: 비봉인 아스트라 무생략(
   await api.아르곤보내기(clAst.폴더, clAst.목록, { call: 답하기(), 몫: 몫충분 });
   assert.equal(api.검수확인(clAst.폴더).통과, false, '아스트라 봉인 백엔드는 GPT 로그인 막힘 시 카본으로 대체 통과 불가(CC1)');
   assert.match(api.검수확인(clAst.폴더).사유.join(' / '), /아스트라 필수 GPT 검수 미완료/);
+});
+
+test('11) 아스트라 r1 교차 검수 회귀: 저장본 배너 중복 필드(GA2) · 구 6.2 아스트라 응답·처리 이력 보존(GA3) · 아스트라 표시 누락 저장본(GA4)', async t => {
+  const api = await tool();
+  const 증명 = await proofMod();
+  const saved = process.env.SYNK_GPT_REVIEW_MODEL;
+  delete process.env.SYNK_GPT_REVIEW_MODEL;
+  t.after(() => { if (saved === undefined) delete process.env.SYNK_GPT_REVIEW_MODEL; else process.env.SYNK_GPT_REVIEW_MODEL = saved; });
+  const { 구아스트라봉인충족인가 } = gptModelMod();
+  const r = 임시저장소(t, { 'a.js': 'a=1\n' });
+  r.쓰기('a.js', 'a=2\n');
+  const 전원100 = async () => [{ 이름: null, home: null, 응답: true, 요금제: 'pro', 주간사용: 100, 다섯시간사용: 50, 주간초기화: null }];
+  const 집계 = 판 => api.집계하기(판.목록, api.결과들읽기(판.폴더, 판.목록, '아르곤'), api.지적표읽기(판.폴더), api.결과들읽기(판.폴더, 판.목록, 'GPT'), api.결과들읽기(판.폴더, 판.목록, 'Claude'), []);
+
+  // GA2: 공용 배너 파서와 저장본 검사 — 한 배너 안의 model · reasoning effort 중복은 값과 상관없이 거절
+  assert.deepEqual(api.공식CLI배너파싱('model: gpt-6.3-astra\nreasoning effort: xhigh'), { 모델: 'gpt-6.3-astra', 추론: 'xhigh', 충돌: false });
+  assert.deepEqual(api.공식CLI배너파싱('model: gpt-6.3-astra\nreasoning effort: '), { 모델: 'gpt-6.3-astra', 추론: null, 충돌: false }, '빈 값 하나는 누락');
+  assert.equal(api.공식CLI배너파싱('model: gpt-6.3-astra\nreasoning effort:\nreasoning effort: xhigh').충돌, true, '빈 값을 포함한 둘 이상은 충돌');
+  assert.equal(api.공식CLI배너파싱('model: gpt-6.3-astra\nmodel: gpt-6.3-astra\nreasoning effort: xhigh').충돌, true, '같은 값의 model 중복도 충돌');
+  const 저장 = 배너 => api.아스트라응답위반사유({ 모델: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)', 수준: 'xhigh', 모델확인: 'cli-banner', 모델배너: 배너 });
+  assert.equal(저장('model: gpt-6.3-astra\nreasoning effort: xhigh'), null);
+  assert.match(저장('model: gpt-6.3-astra\nreasoning effort: xhigh\nreasoning effort: persistent'), /배너 원문이 모순이다\(배너에 reasoning effort 필드가 중복되었다\)/);
+  assert.match(저장('model: gpt-6.3-astra\nreasoning effort: xhigh\nmodel: gpt-6.2-sol'), /배너 원문이 모순이다\(배너에 model 필드가 중복되었다\)/);
+
+  // GA3 바탕: 옛 아스트라 판별은 정본 문법 검사를 그대로 쓰고 정본·Sol·하향·persistent·후속 다른 모델은 거절한다
+  for (const [모델, 수준] of [['gpt-6.2-astra', 'xhigh'], ['gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 'xhigh'], ['gpt-6-astra-max', null]]) assert.equal(구아스트라봉인충족인가(모델, 수준), true, 모델);
+  for (const [모델, 수준] of [['gpt-6.3-astra', 'xhigh'], ['gpt-6.2-sol', 'max'], ['gpt-6.2-astra', 'persistent'], ['gpt-6.2-astra', 'high'], ['gpt-6.2-astra (low)', 'xhigh'], ['gpt-6.2-astra · gpt-6.2-sol', 'xhigh'], ['gpt-6.2-astra', null]]) assert.equal(구아스트라봉인충족인가(모델, 수준), false, `${모델}/${수준}`);
+
+  // GA3: 진행 중 봉인 묶음의 유효 6.2 아스트라 응답 + P1 처리 기록이 있을 때 6.3 재시도가 Pro 한도로 실패해도 원문·지적·처리 이력이 1바이트도 바뀌지 않는다
+  const keep = await api.준비하기({ 이름: 'old-astra-keep', 폴더: path.join(r.뿌리, 'old-astra-keep'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 바탕: r.바탕, 아스트라: true });
+  const kb = keep.목록.묶음[0];
+  const kA = path.join(keep.폴더, 'GPT-A.json');
+  const 옛답 = { findings: [지적하나('a.js:1', '옛 아스트라 P1')], seen: kb.항목, coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker: kb.표식 };
+  fs.writeFileSync(kA, JSON.stringify({ 묶음: 'A', 입력sha256: kb.sha256, 표식: kb.표식, 상태: '읽음', 수준: 'xhigh', 모델: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 모델설정: { 모델: 'gpt-6.2-astra', 추론: 'xhigh', 아스트라: true }, 호출시작: true, 모델확인: 'cli-banner', 모델배너: 'workdir: /tmp\nmodel: gpt-6.2-astra\nreasoning effort: xhigh', 원문: JSON.stringify(옛답), 답: 옛답, 빠진항목: [], 표식맞음: true }));
+  api.지적표고치기(keep.폴더, 표 => { api.검수자지적넣기(표, 'GPT', 'A', 옛답.findings); 표.지적[0].처리 = '반영'; 표.지적[0].이유 = '고침'; 표.지적[0].재확인 = { 묶음: 'r2', 닫힘: true }; 표.지적[0].승인 = { 누가: '유호님', 때: '2026-12-12' }; });
+  const 앞원본 = JSON.parse(fs.readFileSync(kA, 'utf8'));
+  const 앞지적표 = fs.readFileSync(path.join(keep.폴더, '지적표.json'), 'utf8');
+  assert.ok(api.아스트라응답위반사유(앞원본), '옛 6.2 아스트라 응답은 정본 검사에서 위반이다');
+  const 시도 = [];
+  await api.GPT보내기(keep.폴더, keep.목록, { 몫: async () => null, 시도기록: 시도, call: a => api.GPT골라부르기(a, { 읽기: 전원100, 부르기: async () => assert.fail('안 부름'), API길: null }) });
+  const 보존 = JSON.parse(fs.readFileSync(kA, 'utf8'));
+  const { 실패들, ...보존본체 } = 보존;
+  assert.deepEqual(보존본체, 앞원본, '6.2 응답 원문·답·배너가 그대로 남는다(GA3)');
+  assert.equal(실패들?.length, 1, '이번 6.3 실패 시도만 실패들에 1건 덧붙는다(GA3)');
+  assert.match(실패들[0].오류, /Pro 구독 전용/);
+  assert.equal(fs.readFileSync(path.join(keep.폴더, '지적표.json'), 'utf8'), 앞지적표, '지적표의 P1 처리(반영 · 고침) · 재확인 · 승인 이력이 바이트 그대로 남는다(GA3)');
+  assert.deepEqual(시도.map(x => ({ 보존됨: x.보존됨, 실패: x.실패 })), [{ 보존됨: true, 실패: true }]);
+  await api.아르곤보내기(keep.폴더, keep.목록, { call: 답하기(), 몫: 몫충분 });
+  assert.equal(api.묶음상태들(keep.폴더, keep.목록, 'GPT')[0].상태, '아스트라 불일치');
+  assert.equal(api.검수확인(keep.폴더).통과, false, '보존한 6.2 응답으로는 검수확인을 통과하지 못한다(GA3)');
+  assert.equal(집계(keep).배포조건충족, false, '보존한 6.2 응답으로는 집계도 배포 불가(GA3)');
+  // 다음 실행은 --다시 없이 6.3을 다시 부르고, 성공하면 정상 통과한다
+  let 재호출 = 0;
+  await api.GPT보내기(keep.폴더, keep.목록, { call: async a => { 재호출++; return 답하기([], { selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)' })(a); }, 몫: 몫충분 });
+  assert.equal(재호출, 1, '보존된 6.2 묶음은 --다시 없이 6.3으로 다시 보낸다(GA3)');
+  const 새 = api.결과들읽기(keep.폴더, keep.목록, 'GPT')[0];
+  assert.equal(api.아스트라응답위반사유(새), null);
+  assert.equal(새.실패들?.length, 1, '앞선 실패 이력은 승계한다');
+  assert.equal(api.묶음상태들(keep.폴더, keep.목록, 'GPT')[0].상태, '읽음');
+  assert.deepEqual(api.검수확인(keep.폴더).사유, [], '6.3 성공 뒤 정상 통과(GA3)');
+  assert.equal(api.검수확인(keep.폴더).통과, true);
+  assert.equal(집계(keep).배포조건충족, true);
+
+  // r2 GA3: 같은 6.2 응답 + P1 처리 이력 묶음(모델설정에 아스트라 표시 없음)에서 6.3 재시도가 부분 응답(덜 읽음)이면 덮지 않고 보존한다
+  const part = await api.준비하기({ 이름: 'old-astra-partial', 폴더: path.join(r.뿌리, 'old-astra-partial'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 바탕: r.바탕, 아스트라: true });
+  const pb = part.목록.묶음[0];
+  const pA = path.join(part.폴더, 'GPT-A.json');
+  const 옛답P = { ...옛답, seen: pb.항목, endMarker: pb.표식 };
+  fs.writeFileSync(pA, JSON.stringify({ 묶음: 'A', 입력sha256: pb.sha256, 표식: pb.표식, 상태: '읽음', 수준: 'xhigh', 모델: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 모델설정: { 모델: 'gpt-6.2-astra', 추론: 'xhigh' }, 호출시작: true, 모델확인: 'cli-banner', 모델배너: 'workdir: /tmp\nmodel: gpt-6.2-astra\nreasoning effort: xhigh', 원문: JSON.stringify(옛답P), 답: 옛답P, 빠진항목: [], 표식맞음: true }));
+  api.지적표고치기(part.폴더, 표 => { api.검수자지적넣기(표, 'GPT', 'A', 옛답P.findings); 표.지적[0].처리 = '반영'; 표.지적[0].이유 = '고침'; 표.지적[0].재확인 = { 묶음: 'r2', 닫힘: true }; });
+  const 앞원본P = JSON.parse(fs.readFileSync(pA, 'utf8'));
+  const 앞지적표P = fs.readFileSync(path.join(part.폴더, '지적표.json'), 'utf8');
+  const 시도P = [];
+  await api.GPT보내기(part.폴더, part.목록, { 몫: 몫충분, 시도기록: 시도P, call: async ({ prompt }) => {
+    const 표식 = /자료 끝 표식: (END_OF_REVIEW_\S+)/.exec(prompt)[1];
+    return { text: JSON.stringify({ findings: [], seen: ['D01-partial'], coverage: { reviewed: '일부', limitations: '', complete: true, missing: [] }, endMarker: 표식 }), selectedModel: 'gpt-6.3-astra-xhigh · 본 계정(~/.codex)', 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.3-astra\nreasoning effort: xhigh', invocationStarted: true };
+  } });
+  const 보존P = JSON.parse(fs.readFileSync(pA, 'utf8'));
+  const { 실패들: 실패들P, ...보존본체P } = 보존P;
+  assert.deepEqual(보존본체P, 앞원본P, '6.3 부분 응답이 6.2 응답 원문·답을 덮지 못한다(r2 GA3)');
+  assert.equal(실패들P?.length, 1, '6.3 부분 응답 시도만 실패들에 기록된다(r2 GA3)');
+  assert.equal(실패들P[0].상태, '덜 읽음');
+  assert.deepEqual(실패들P[0].답?.seen, ['D01-partial']);
+  assert.equal(fs.readFileSync(path.join(part.폴더, '지적표.json'), 'utf8'), 앞지적표P, 'P1 처리 · 재확인 이력이 그대로 남는다(r2 GA3)');
+  assert.deepEqual(시도P.map(x => ({ 보존됨: x.보존됨, 실패: x.실패 })), [{ 보존됨: true, 실패: true }]);
+
+  // GA3 경계: 배너가 위조(모델 줄 중복)이거나 API 크레딧인 옛 아스트라 응답은 보존하지 않고 기존처럼 덮고 지적을 비운다
+  for (const [이름, 덧] of [['old-astra-dup', { 모델배너: 'model: gpt-6.2-astra\nmodel: gpt-6.3-astra\nreasoning effort: xhigh' }], ['old-astra-api', { API크레딧: { 조직: 'org-x' }, 검수자: 'GPT(API 크레딧 · org-x)' }], ['old-astra-nobanner', { 모델확인: 'cli-args', 모델배너: undefined }]]) {
+    const g = await api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 바탕: r.바탕, 아스트라: true });
+    const gb = g.목록.묶음[0];
+    fs.writeFileSync(path.join(g.폴더, 'GPT-A.json'), JSON.stringify({ 묶음: 'A', 입력sha256: gb.sha256, 표식: gb.표식, 상태: '읽음', 수준: 'xhigh', 모델: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 모델확인: 'cli-banner', 모델배너: 'model: gpt-6.2-astra\nreasoning effort: xhigh', 원문: '{}', 답: { ...옛답, seen: gb.항목, endMarker: gb.표식 }, ...덧 }));
+    api.지적표고치기(g.폴더, 표 => { api.검수자지적넣기(표, 'GPT', 'A', 옛답.findings); });
+    await api.GPT보내기(g.폴더, g.목록, { call: async () => { throw new Error('network error'); }, 몫: 몫충분 });
+    assert.equal(api.결과들읽기(g.폴더, g.목록, 'GPT')[0].상태, '실패', `${이름}: 보존하지 않고 실패로 덮는다`);
+    assert.equal(api.지적표읽기(g.폴더).지적.filter(x => x.출처 === 'GPT').length, 0, `${이름}: 유령 지적을 비운다`);
+  }
+
+  // GA4: 비봉인 일상 묶음인데 모델설정이 옛 아스트라(아스트라 표시 누락)인 저장본 — 배너 누락 · API 크레딧 둘 다 아스트라 위반으로 거절
+  const 일상 = await api.준비하기({ 이름: 'ga4-unsealed', 폴더: path.join(r.뿌리, 'ga4-unsealed'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Claude', 바탕: r.바탕 });
+  await api.GPT보내기(일상.폴더, 일상.목록, { call: 답하기([], { selectedModel: 'gpt-6.2-sol-max · 본 계정(~/.codex)' }), 몫: 몫충분 });
+  await api.아르곤보내기(일상.폴더, 일상.목록, { call: 답하기(), 몫: 몫충분 });
+  assert.equal(api.검수확인(일상.폴더).통과, true, '대조군: 정상 Sol 응답이면 통과');
+  const uA = path.join(일상.폴더, 'GPT-A.json');
+  const 정상 = JSON.parse(fs.readFileSync(uA, 'utf8'));
+  for (const [뜻, 덧] of [['배너 누락', { 모델확인: 'cli-args' }], ['API 크레딧', { 모델확인: 'cli-args', API크레딧: { 조직: 'org-x' }, 검수자: 'GPT(API 크레딧 · org-x)' }]]) {
+    fs.writeFileSync(uA, JSON.stringify({ ...정상, 모델: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 수준: 'xhigh', 모델설정: { 모델: 'gpt-6.2-astra', 추론: 'xhigh' }, 모델배너: undefined, ...덧 }));
+    assert.notEqual(api.묶음상태들(일상.폴더, 일상.목록, 'GPT')[0].상태, '읽음', `${뜻}: 묶음상태 아스트라 위반(GA4)`);
+    assert.equal(api.검수확인(일상.폴더).통과, false, `${뜻}: 검수확인 거절(GA4)`);
+    assert.equal(집계(일상).배포조건충족, false, `${뜻}: 집계 거절(GA4)`);
+  }
+  // 모델설정 없이 응답 모델만 옛 아스트라여도 같은 검사를 탄다
+  fs.writeFileSync(uA, JSON.stringify({ ...정상, 모델: 'gpt-6.2-astra-xhigh · 본 계정(~/.codex)', 수준: 'xhigh', 모델설정: undefined }));
+  assert.equal(api.검수확인(일상.폴더).통과, false, '응답 모델만 옛 아스트라여도 거절(GA4)');
+  void 증명;
 });
