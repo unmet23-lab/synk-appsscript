@@ -622,11 +622,11 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
       assert.deepEqual(a.dailyFormats, ['참여그래픽', 'PULSE실사', '이야기'], `${key}: 몽골 하루 3편(12-15 요일별 개편)`);
       assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08', PULSE실사: '2026-12-08', 참여그래픽: '2026-12-11', 댓글참여: '2026-12-15' }, `${key}: 손글씨이름 · PULSE실사는 12-08, 참여그래픽은 12-11, 댓글참여는 12-15부터`);
       // 12-07까지는 옛 시간표(dailyHistory — 울란바토르 12:00 이야기 · 20:00 노래)라 그날의 두 칸이 그대로 열린다(12-07 GA1 · GB1)
-      assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']], ['2026-12-11', ['08:00', '13:00', '20:00'], ['손글씨이름', 'PULSE실사', '이야기']], ['2026-12-15', ['08:00', '13:00', '20:00'], ['참여그래픽', 'PULSE실사', '이야기']]], `${key}: 옛 시간표 이력`);
+      assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']], ['2026-12-11', ['08:00', '13:00', '20:00'], ['손글씨이름', 'PULSE실사', '이야기']], ['2026-12-13', ['08:00', '13:00', '20:00'], ['참여그래픽', 'PULSE실사', '이야기']], ['2026-12-18', ['08:00', '13:00', '20:00'], ['참여그래픽', '참여그래픽', '이야기']]], `${key}: 옛 시간표 이력`);
       assert.deepEqual(T.slotsOn(a, '2026-12-11').map((s) => s.format), ['참여그래픽', 'PULSE실사', '이야기'], `${key}: 12-11(금) 08:00 참여그래픽 전환`);
-      assert.deepEqual(T.slotsOn(a, '2026-12-15').map((s) => s.format), ['참여그래픽', 'PULSE실사', '이야기'], `${key}: 12-15(화) 요일별 칸`);
+      assert.deepEqual(T.slotsOn(a, '2026-12-15').map((s) => s.format), ['참여그래픽', '참여그래픽', '이야기'], `${key}: 12-15(화) 요일별 칸`); // 12-12 확정으로 12-13~17 13:00은 참여그래픽으로 전환
       assert.deepEqual(T.slotsOn(a, '2026-12-16').map((s) => s.format), ['손글씨이름', '참여그래픽', '이야기'], `${key}: 12-16(수) 손글씨이름 주 1회`);
-      assert.deepEqual(T.slotsOn(a, '2026-12-17').map((s) => s.format), ['참여그래픽', 'PULSE실사', '댓글참여'], `${key}: 12-17(목) 요일별 칸`);
+      assert.deepEqual(T.slotsOn(a, '2026-12-17').map((s) => s.format), ['참여그래픽', '참여그래픽', '댓글참여'], `${key}: 12-17(목) 요일별 칸`);
       assert.deepEqual(T.slotsOn(a, '2026-12-07').map((s) => `${s.time} ${s.format}`), ['12:00 이야기', '20:00 노래'], `${key}: 12-07은 옛 두 칸`);
       assert.equal(T.slotFor('2026-12-07T13:00:00+09:00', a).time, '12:00', `${key}: 12-07 한국 13시 판은 12:00 칸`);
       assert.deepEqual(T.slotsOn(a, '2026-12-08').map((s) => s.format), ['손글씨이름', 'PULSE실사', '이야기'], `${key}: 12-08부터 세 칸`);
