@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "마린은 떡볶이를 받았고, 십팔 번 까몽은, 아직 기다려요.",
+ "dur": 2.826,
+ "words": [
+  {
+   "text": "마린은",
+   "start": 0.02,
+   "end": 0.315
+  },
+  {
+   "text": "떡볶이를",
+   "start": 0.354,
+   "end": 0.74
+  },
+  {
+   "text": "받았고,",
+   "start": 0.779,
+   "end": 1.076
+  },
+  {
+   "text": "십팔",
+   "start": 1.32,
+   "end": 1.526
+  },
+  {
+   "text": "번",
+   "start": 1.564,
+   "end": 1.641
+  },
+  {
+   "text": "까몽은,",
+   "start": 1.68,
+   "end": 2.04
+  },
+  {
+   "text": "아직",
+   "start": 2.182,
+   "end": 2.311
+  },
+  {
+   "text": "기다려요.",
+   "start": 2.35,
+   "end": 2.826
+  }
+ ],
+ "source": {
+  "key": "152c76e8ff6ffb56f5d0d96dcbc86083",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

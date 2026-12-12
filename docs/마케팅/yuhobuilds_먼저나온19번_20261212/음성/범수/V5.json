@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "십구 번을 누르니까, 바로 십구 번. 새 대화 세 번 다, 십구 번을 불렀어요.",
+ "dur": 3.806,
+ "words": [
+  {
+   "text": "십구",
+   "start": 0.02,
+   "end": 0.209
+  },
+  {
+   "text": "번을",
+   "start": 0.249,
+   "end": 0.425
+  },
+  {
+   "text": "누르니까,",
+   "start": 0.465,
+   "end": 0.789
+  },
+  {
+   "text": "바로",
+   "start": 1.086,
+   "end": 1.275
+  },
+  {
+   "text": "십구",
+   "start": 1.328,
+   "end": 1.49
+  },
+  {
+   "text": "번.",
+   "start": 1.544,
+   "end": 1.679
+  },
+  {
+   "text": "새",
+   "start": 1.976,
+   "end": 2.057
+  },
+  {
+   "text": "대화",
+   "start": 2.111,
+   "end": 2.273
+  },
+  {
+   "text": "세",
+   "start": 2.326,
+   "end": 2.394
+  },
+  {
+   "text": "번",
+   "start": 2.435,
+   "end": 2.542
+  },
+  {
+   "text": "다,",
+   "start": 2.583,
+   "end": 2.651
+  },
+  {
+   "text": "십구",
+   "start": 2.988,
+   "end": 3.15
+  },
+  {
+   "text": "번을",
+   "start": 3.19,
+   "end": 3.339
+  },
+  {
+   "text": "불렀어요.",
+   "start": 3.379,
+   "end": 3.806
+  }
+ ],
+ "source": {
+  "key": "3da147c8d104510bb46af43db27179a6",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 156
+ }
+}

@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "에이아이한테 한 줄 적었더니, 누르면 다음 번호가 떠요. 딩동 소리는 시키지도 않았는데 넣어 줬고요.",
+ "dur": 4.644,
+ "words": [
+  {
+   "text": "에이아이한테",
+   "start": 0.02,
+   "end": 0.502
+  },
+  {
+   "text": "한",
+   "start": 0.551,
+   "end": 0.624
+  },
+  {
+   "text": "줄",
+   "start": 0.66,
+   "end": 0.756
+  },
+  {
+   "text": "적었더니,",
+   "start": 0.792,
+   "end": 1.178
+  },
+  {
+   "text": "누르면",
+   "start": 1.48,
+   "end": 1.746
+  },
+  {
+   "text": "다음",
+   "start": 1.782,
+   "end": 1.987
+  },
+  {
+   "text": "번호가",
+   "start": 2.023,
+   "end": 2.228
+  },
+  {
+   "text": "떠요.",
+   "start": 2.264,
+   "end": 2.481
+  },
+  {
+   "text": "딩동",
+   "start": 2.819,
+   "end": 3.061
+  },
+  {
+   "text": "소리는",
+   "start": 3.109,
+   "end": 3.326
+  },
+  {
+   "text": "시키지도",
+   "start": 3.363,
+   "end": 3.651
+  },
+  {
+   "text": "않았는데",
+   "start": 3.688,
+   "end": 3.989
+  },
+  {
+   "text": "넣어",
+   "start": 4.038,
+   "end": 4.183
+  },
+  {
+   "text": "줬고요.",
+   "start": 4.219,
+   "end": 4.644
+  }
+ ],
+ "source": {
+  "key": "18128e3bab65a3bd3f60a914c9281bdf",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 178
+ }
+}

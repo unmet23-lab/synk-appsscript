@@ -1,0 +1,29 @@
+{
+ "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature look of the start frame in every frame: fine wool felt fibres, visible stitches, matte felt and wool; every object keeps its shape, size and colour and never turns into a realistic thing. MONGLE is the coral-pink felt blob. Its face is only its two glossy black bead eyes: no nose and no mouth, ever, even when its feeling changes. When its feeling changes, its whole face changes to show that feeling, as written in ACTION, always in needle-felt: the eyes may grow bigger and rounder, squeeze shut into short curved dark stitched lines, curve into happy arcs or droop under little felt lids; blush, a felt sweat drop or a felt teardrop may appear. When the feeling passes, the drops go away and the face returns to rest. Open eyes always stay glossy black beads: no white sclera, no coloured iris, no sparkling cartoon eyes, no eyelashes, no human teeth or lips. Mongle has NO arms, NO legs, NO hands and NO neck, ever: no limbs ever grow, nothing ever sticks out of its body. It moves only by tilting, squashing, stretching and bouncing its whole soft dome body. LOOK: the same light and colours as the start frame, unchanged to the last frame. Apart from Mongle's own expression, nothing new appears that is not in the start frame. If MONGLE is not in the start frame it never comes in. MONGLE does not blink. No speed lines, no motion lines, no cartoon effects, no steam, no smoke. No text, no letters, no numbers, no logos. No sound. KKAMONG is the brown felt bat-cat with small green felt wings and a spiked felt tail; it has NO arms and NO hands, its wings stay wings. MARIN is the navy-blue felt round head with two big yellow felt eyes on a small cream felt body. Each character keeps its own body; no body part of one character overlaps or hides behind another.",
+ "클립": [
+  {
+   "id": "b1",
+   "prompt": "Medium shot of the snack-shop counter from the start frame: a big heap of grey felt pager pucks and MONGLE peeking over it. ACTION: from the very first frame the whole heap of grey pager pucks buzzes and rattles hard, their tiny red lights blinking; two pucks slide down the front and settle on the wood; MONGLE's dome sinks and squashes lower behind the heap, overwhelmed. The pucks stay blank grey felt. SOUND: many small pagers vibrating on wood, felt pucks tumbling. No music, no words. MONGLE's eyes are and stay two plain solid round glossy black beads from edge to edge, with nothing white around them; they never roll and never look sideways."
+  },
+  {
+   "id": "b2",
+   "prompt": "Medium shot of the snack-shop counter from the start frame: a big heap of grey felt pager pucks and MONGLE peeking over it. ACTION: from the very first frame the grey pager pucks shake and hop on the spot, their tiny red lights flashing; the top puck tumbles down the front of the heap; MONGLE's dome wobbles left and right in panic behind the heap. The pucks stay blank grey felt. SOUND: many small pagers vibrating on wood, felt pucks tumbling. No music, no words. MONGLE's eyes are and stay two plain solid round glossy black beads from edge to edge, with nothing white around them; they never roll and never look sideways."
+  },
+  {
+   "id": "f1",
+   "prompt": "Medium shot of the snack-shop counter from the start frame: one bowl of red tteokbokki in the centre, MONGLE behind it, KKAMONG left, MARIN right. ACTION: KKAMONG leans closer to the bowl and its tail sways eagerly; MARIN bounces once on the spot, looking at the bowl; MONGLE's dome tilts from one side to the other, flustered, and its felt sweat drop slides down. The bowl and the rice cakes never move. SOUND: a quiet small kitchen, a pot simmering softly. No music, no words. MONGLE's eyes are and stay two plain solid round glossy black beads from edge to edge, with nothing white around them; they never roll and never look sideways."
+  },
+  {
+   "id": "f2",
+   "prompt": "Medium shot of the snack-shop counter from the start frame: one bowl of red tteokbokki in the centre, MONGLE behind it, KKAMONG left, MARIN right. ACTION: MONGLE tilts toward KKAMONG and then toward MARIN, unable to decide, squashing a little each time; KKAMONG's ears perk up and its wings flutter once; MARIN leans a little toward the bowl. The bowl and the rice cakes never move. SOUND: a quiet small kitchen, a pot simmering softly. No music, no words. MONGLE's eyes are and stay two plain solid round glossy black beads from edge to edge, with nothing white around them; they never roll and never look sideways."
+  },
+  {
+   "id": "e1",
+   "prompt": "Medium shot of the small table from the start frame: MARIN left with a bowl of red tteokbokki, KKAMONG right with an empty table. ACTION: MARIN sways happily from side to side behind its bowl; KKAMONG slowly sinks lower, its ears droop a little, and it turns its eyes to stare at MARIN's bowl, then its tail flops down once. The bowl never moves. SOUND: a quiet small snack shop, a soft happy hum far away, no words. No music."
+  },
+  {
+   "id": "e2",
+   "prompt": "Medium shot of the small table from the start frame: MARIN left with a bowl of red tteokbokki, KKAMONG right with an empty table. ACTION: MARIN bounces twice with joy behind its bowl; KKAMONG puffs up its whole body sulkily, then slowly deflates and sinks while staring at MARIN's bowl. The bowl never moves. SOUND: a quiet small snack shop, a soft happy hum far away, no words. No music."
+  }
+ ]
+}

@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V1",
+ "text": "분식집 진동벨을, 화면 한 장으로 바꿨어요.",
+ "dur": 2.179,
+ "words": [
+  {
+   "text": "분식집",
+   "start": 0.02,
+   "end": 0.365
+  },
+  {
+   "text": "진동벨을,",
+   "start": 0.403,
+   "end": 0.864
+  },
+  {
+   "text": "화면",
+   "start": 1.081,
+   "end": 1.286
+  },
+  {
+   "text": "한",
+   "start": 1.324,
+   "end": 1.376
+  },
+  {
+   "text": "장으로",
+   "start": 1.414,
+   "end": 1.618
+  },
+  {
+   "text": "바꿨어요.",
+   "start": 1.657,
+   "end": 2.179
+  }
+ ],
+ "source": {
+  "key": "94eae362fe0c3bd69570ab5417b5b0e4",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 157
+ }
+}

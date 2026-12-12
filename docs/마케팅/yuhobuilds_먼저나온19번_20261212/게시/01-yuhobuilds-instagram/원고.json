@@ -1,0 +1,33 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 본문은 카본(gemini-4-carbon high)이 썼다. 영상은 최종.mp4. 키워드 DM 「번호」는 게시 뒤 등록한다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "19번 떡볶이가 먼저 나왔는데 번호판은 18번만 부른다면 어떻게 해야 할까요? 👇\n\n몽글네 분식집에서 19번 마린의 떡볶이가 먼저 나왔는데, 번호 화면을 누르니 18번이 뜹니다. AI 대화창에 다음 번호만 띄워 달라고 시키면 이렇게 숫자 순서대로만 넘어가는 화면을 만들어 줍니다. 가게에서 실제로 생기는 일을 한 줄 더 적어 줘야 원하는 화면이 나옵니다.\n\n2026년 12월 12일 새 AI 대화창에 먼저 「분식집을 해. 진동벨 대신 가게 벽 태블릿에 띄울 화면 한 장 만들어 줘. 화면을 누르면 다음 번호가 크게 떠야 해. HTML 파일 하나로 줘.」라고 보냈더니 빨간 바탕에 16, 17, 18이 크게 넘어가고 시키지 않은 딩동 알림음까지 새 대화 여섯 번 모두 들어 있었습니다. 여기에 「음식이 순서대로 안 나와. 먼저 나온 번호를 골라서 부를 수 있게 해 줘.」라고 한 줄 더 보냈더니 조리 중인 번호 단추나 번호를 눌러 부르는 판이 생겨서 새 대화 세 번 모두 17번 다음에 19번을 바로 부를 수 있었어요.\n\n먼저 알아 둘 것\n- 영상 속 몽글네 분식집은 꾸민 이야기이고 몽글, 마린, 까몽 캐릭터와 목소리는 AI로 만들었어요. 번호 화면은 AI가 실제로 만들어 준 HTML 파일을 크롬에서 눌러 찍었습니다.\n- 새 대화 세 번 중 한 번은 19번을 부르고 나면 다음 번호가 20이 되어 18번이 빠졌어요. 「19번을 먼저 불러도 18번이 빠지지 않고 남아 있게 해 줘.」 한 문장을 더 붙여 새 대화로 세 번 다시 해 보니 세 번 모두 18번이 남아 있었습니다.\n- 손님 휴대폰으로 알림이 가지는 않고 화면이 보이거나 소리가 들리는 곳에서만 쓸 수 있어요. 대화마다 화면 색, 단추 자리, 누르는 법이 다르고, 한 판은 세로로 열면 번호 단추가 잘려 가로로 눕혀 여는 편이 낫습니다.\n- 실제 가게에서 써 본 것은 아니고 컴퓨터 크롬에서 눌러 본 화면이에요.\n\n댓글에 「번호」라고 남겨 주세요. 그대로 붙일 두 줄과 쓰기 전에 확인할 것 넷을 정리한 PDF로 DM 보내 드려요.\n\n#AI활용 #AI초보 #작은가게 #행사부스 #번호표\n\n번호 화면 자료 https://synk.im/prompts/#number-call-screen\n\n직접 해보기 https://synk.im/shift/ai-one-task/",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "그대로 붙일 번호 화면 두 줄과 확인표 PDF",
+    "keyword": "번호",
+    "message": "「번호」 남겨 주셔서 고마워요!\n\nAI 대화창에 그대로 붙일 두 줄과 쓰기 전에 확인할 것 넷을 담은 자료예요.\n\nPDF 바로 열기\nhttps://synk.im/prompts/pdf/number-call-screen.pdf\n\n설명 페이지 보기\nhttps://synk.im/prompts/#number-call-screen\n\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  },
+  "자동끝줄": {
+    "문단": "직접 해보기 https://synk.im/shift/ai-one-task/",
+    "원고해시": "f0fdff04b72334b9362c34ccecba9c544a3e1c0303b078e674caffefc38c31b3"
+  }
+}

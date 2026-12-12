@@ -1,0 +1,57 @@
+{
+ "_예산": 360,
+ "b1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bells",
+  "key": "the whole heap of grey pager pucks buzzes and rattles hard, their tiny red lights blinking"
+ },
+ "b2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bells",
+  "key": "the grey pager pucks shake and hop on the spot, their tiny red lights flashing"
+ },
+ "f1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_first",
+  "key": "KKAMONG leans closer to the bowl and its tail sways eagerly"
+ },
+ "f2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_first",
+  "key": "MONGLE tilts toward KKAMONG and then toward MARIN"
+ },
+ "e1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_eat",
+  "key": "MARIN sways happily from side to side behind its bowl"
+ },
+ "e2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_eat",
+  "key": "MARIN bounces twice with joy behind its bowl"
+ }
+}

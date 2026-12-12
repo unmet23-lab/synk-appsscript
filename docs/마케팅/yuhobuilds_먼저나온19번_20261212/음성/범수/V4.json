@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "그래서 한 줄 더 적었어요. 먼저 나온 번호를 골라서 부르게 해 줘.",
+ "dur": 2.872,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.211
+  },
+  {
+   "text": "한",
+   "start": 0.244,
+   "end": 0.334
+  },
+  {
+   "text": "줄",
+   "start": 0.367,
+   "end": 0.434
+  },
+  {
+   "text": "더",
+   "start": 0.468,
+   "end": 0.524
+  },
+  {
+   "text": "적었어요.",
+   "start": 0.568,
+   "end": 0.904
+  },
+  {
+   "text": "먼저",
+   "start": 1.296,
+   "end": 1.519
+  },
+  {
+   "text": "나온",
+   "start": 1.553,
+   "end": 1.688
+  },
+  {
+   "text": "번호를",
+   "start": 1.721,
+   "end": 1.978
+  },
+  {
+   "text": "골라서",
+   "start": 2.012,
+   "end": 2.291
+  },
+  {
+   "text": "부르게",
+   "start": 2.359,
+   "end": 2.549
+  },
+  {
+   "text": "해",
+   "start": 2.582,
+   "end": 2.616
+  },
+  {
+   "text": "줘.",
+   "start": 2.65,
+   "end": 2.872
+  }
+ ],
+ "source": {
+  "key": "fa0a2b476224e0c9fe118a22b0756a7f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 125
+ }
+}

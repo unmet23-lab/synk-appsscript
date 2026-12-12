@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1212,
+  "lufs": -17
+ },
+ "made": "2026-12-12T08:06:16.081Z",
+ "lines": [
+  {
+   "id": "V1",
+   "text": "분식집 진동벨을, 화면 한 장으로 바꿨어요.",
+   "dur": 2.179,
+   "syllablesPerSec": 7.8,
+   "src": "V1.wav",
+   "key": "94eae362fe0c3bd69570ab5417b5b0e4",
+   "words": 6
+  },
+  {
+   "id": "V2",
+   "text": "에이아이한테 한 줄 적었더니, 누르면 다음 번호가 떠요. 딩동 소리는 시키지도 않았는데 넣어 줬고요.",
+   "dur": 4.644,
+   "syllablesPerSec": 8.61,
+   "src": "V2.wav",
+   "key": "18128e3bab65a3bd3f60a914c9281bdf",
+   "words": 14
+  },
+  {
+   "id": "V3",
+   "text": "그런데 떡볶이는 십구 번이 먼저 나왔는데, 누르면 십팔 번이 떠요.",
+   "dur": 3.346,
+   "syllablesPerSec": 7.77,
+   "src": "V3.wav",
+   "key": "e93a07474648c47ea56e22d06f1634d8",
+   "words": 10
+  },
+  {
+   "id": "V4",
+   "text": "그래서 한 줄 더 적었어요. 먼저 나온 번호를 골라서 부르게 해 줘.",
+   "dur": 2.872,
+   "syllablesPerSec": 8.7,
+   "src": "V4.wav",
+   "key": "fa0a2b476224e0c9fe118a22b0756a7f",
+   "words": 12
+  },
+  {
+   "id": "V5",
+   "text": "십구 번을 누르니까, 바로 십구 번. 새 대화 세 번 다, 십구 번을 불렀어요.",
+   "dur": 3.806,
+   "syllablesPerSec": 7.09,
+   "src": "V5.wav",
+   "key": "3da147c8d104510bb46af43db27179a6",
+   "words": 14
+  },
+  {
+   "id": "V6",
+   "text": "마린은 떡볶이를 받았고, 십팔 번 까몽은, 아직 기다려요.",
+   "dur": 2.826,
+   "syllablesPerSec": 7.78,
+   "src": "V6.wav",
+   "key": "152c76e8ff6ffb56f5d0d96dcbc86083",
+   "words": 8
+  },
+  {
+   "id": "P2",
+   "text": "이 두 줄, 저장해 두세요. 댓글에 번호 남기시면 그대로 붙일 글을 보내 드려요.",
+   "dur": 3.855,
+   "syllablesPerSec": 7.78,
+   "src": "P2.wav",
+   "key": "b8f1bc8c61ef87132714633cf44de8cc",
+   "words": 13
+  },
+  {
+   "id": "P2G",
+   "text": "이 두 줄, 저장해 두세요. 그대로 붙일 글은 게시글 주소에 올려 뒀어요.",
+   "dur": 3.641,
+   "syllablesPerSec": 7.42,
+   "src": "P2G.wav",
+   "key": "1d05ef9788c86d0b8871779ceae03b83",
+   "words": 12
+  }
+ ]
+}
