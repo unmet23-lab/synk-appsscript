@@ -15,6 +15,8 @@
  *   rsi/<날짜>.json        → %LOCALAPPDATA%\synk\rsi\snapshots\ (없을 때만)
  *   rsi/workspace-decisions.json → 자기개선동기.js의 잠금 안에서 PC 판단과 합친다
  *   qa/latest.json · qa/<날짜>.json → %LOCALAPPDATA%\synk\nightly-qa\ (git 밖. 서버가 더 새로울 때 원자적으로 바꾼다 — 아침 점검이 latest.json을 읽는다)
+ *   autonomy/latest.json · autonomy/<날짜>.json → %LOCALAPPDATA%\synk\origin-autonomy\ (자율 두뇌 판정. QA와 같이 서버가 새로우면 원자적으로 바꾼다)
+ *   frontier/latest.json · frontier/<날짜>.json → %LOCALAPPDATA%\synk\frontier-radar\ (신기술 레이더 관문 판정. 같은 규칙)
  *   patches/<patchId>/     → 글만 바꾸는 auto-doc 패치는 임시 작업본에 적용해 바로올리기로 올린다. 패치 속 코드는 한 줄도 실행하지 않는다.
  *                            코드가 든 staged-review 패치는 .tmp/자동화서버/대기패치/에 두기만 한다(적용 · 실행 안 함).
  *                            네트워크처럼 잠깐의 실패는 다음 회차에 다시 하고(연속 세 번까지), 못 올린 패치는 .tmp/자동화서버/충돌/에 두고 텔레그램 무음 한 통을 한 번만 보낸다.
@@ -54,8 +56,12 @@ const 디자인칸 = /^design\/(\d{4}-\d{2}-\d{2})\/(모음\.json|실측\.json|�
 const 메일칸 = /^mail-sweep\/(\d{4}-\d{2}-\d{2}\.md)$/;
 const RSI칸 = /^rsi\/(\d{4}-\d{2}-\d{2}\.json|workspace-decisions\.json)$/;
 const QA칸 = /^qa\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
+const 자율칸 = /^autonomy\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
+const 신기술칸 = /^frontier\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
+/** 서버가 새로우면 원자적으로 바꾸는 판정 칸(야간 QA · 자율 두뇌 · 신기술 레이더). */
+const 덮어쓸칸 = (rel) => QA칸.test(rel) || 자율칸.test(rel) || 신기술칸.test(rel);
 const 이름칸 = /^name-queue\/(requests\.json)$/;
-const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸, QA칸, 이름칸].some((r) => r.test(rel));
+const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸, QA칸, 자율칸, 신기술칸, 이름칸].some((r) => r.test(rel));
 
 /**
  * 서버의 강제 명령(bin/내보내기읽기.py)에 보낼 JSON 글(순수). 코드도 뿌리 경로도 보내지 않는다(GC2 · GE1).
@@ -76,6 +82,7 @@ function 설정(옵션 = {}) {
     잠금: 옵션.잠금 || path.join(방, '받기.lock'),
     자리: {
       디자인: path.join(집, 'Documents', 'SYNK-보관함', '디자인수집'), 메일: path.join(로컬, 'synk', 'mail-sweep'), RSI: path.join(로컬, 'synk', 'rsi'), QA: path.join(로컬, 'synk', 'nightly-qa'),
+      자율: path.join(로컬, 'synk', 'origin-autonomy'), 신기술: path.join(로컬, 'synk', 'frontier-radar'),
       재시도: path.join(방, '재시도'), 로그: path.join(방, '로그'), 적용: path.join(방, '적용'), 충돌: path.join(방, '충돌'), 대기: path.join(방, '대기패치'), 거절: path.join(방, '거절'), 사본: path.join(방, '사본'), 판단지문: path.join(방, 'rsi-판단.json'),
       이름지문: path.join(방, 'name-queue-지문.json'), 이름이력: path.join(로컬, 'synk', 'sns-comment-auto', 'name-import-seen.json'),
     },
@@ -174,6 +181,29 @@ function 보존쓰기(file, buf) {
 }
 
 const 있으면 = (f) => { try { return fs.readFileSync(f); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } };
+
+/**
+ * A4 · GA10: 판정 칸(autonomy/ · frontier/) 수신 자리를 쓰기 직전에 본다. 대상 파일과 수신 폴더, 그 위 모든 조상(루트까지)을 lstat으로 걸어
+ * 심볼릭 링크 · 정션이거나(폴더 자리가) 폴더가 아니면 SYMLINK_REJECTED로 거부한다. 수신 폴더가 없으면 링크 검사 뒤에 만들고 말단까지 다시 본다.
+ */
+function 링크없는받기자리(폴더, 파일, 만들기 = true) {
+  const 거부 = (d) => Object.assign(new Error(`심볼릭 링크를 따라가지 않는다: ${path.basename(d)}`), { code: 'SYMLINK_REJECTED' });
+  const 조상보기 = () => {
+    for (let d = path.resolve(폴더); ; d = path.dirname(d)) {
+      let st = null;
+      try { st = fs.lstatSync(d); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      if (st && (st.isSymbolicLink() || !st.isDirectory())) throw 거부(d);
+      if (path.dirname(d) === d) return;
+    }
+  };
+  if (path.dirname(path.resolve(파일)) !== path.resolve(폴더)) throw 거부(파일);
+  조상보기();
+  if (만들기) fs.mkdirSync(폴더, { recursive: true });
+  조상보기();
+  let st = null;
+  try { st = fs.lstatSync(파일); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (st && (st.isSymbolicLink() || !st.isFile())) throw 거부(파일);
+}
 const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return null; } };
 const JSON글 = (v) => Buffer.from(JSON.stringify(v, null, 1) + '\n');
 const JSON파일 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -189,12 +219,14 @@ function PC자리(rel, c) {
   if ((m = 메일칸.exec(rel))) return path.join(c.자리.메일, m[1]);
   if ((m = RSI칸.exec(rel)) && m[1] !== 'workspace-decisions.json') return path.join(c.자리.RSI, 'snapshots', m[1]);
   if ((m = QA칸.exec(rel))) return path.join(c.자리.QA, m[1]);
+  if ((m = 자율칸.exec(rel))) return path.join(c.자리.자율, m[1]);
+  if ((m = 신기술칸.exec(rel))) return path.join(c.자리.신기술, m[1]);
   return null;
 }
 
-/** 받을 순서(패치 → 메일 → 건강 → 야간 QA → 이름 후보 → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
+/** 받을 순서(패치 → 메일 → 건강 → 야간 QA → 자율 두뇌 → 신기술 레이더 → 이름 후보 → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
 function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 = 기본.상한바이트, 파일수상한 = 기본.파일수상한 } = {}) {
-  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'qa/', 'name-queue/', 'design/'].findIndex((x) => r.startsWith(x));
+  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'qa/', 'autonomy/', 'frontier/', 'name-queue/', 'design/'].findIndex((x) => r.startsWith(x));
   const list = entries.filter((e) => e && 받을칸인가(e.rel) && Number.isSafeInteger(e.size) && e.size >= 0)
     .sort((a, b) => 순위(a.rel) - 순위(b.rel) || (a.rel.startsWith('patches/') ? (a.rel < b.rel ? -1 : 1) : (a.rel < b.rel ? 1 : -1)));
   const 짝수 = new Map();
@@ -662,13 +694,18 @@ async function 자료하나(c, rel, buf, 때, 요약) {
     return;
   }
   const 자리 = PC자리(rel, c);
+  // A4 · GA10: 판정 칸은 읽기 · 쓰기 전에 수신 폴더(조상 포함)와 대상 파일이 링크가 아닌지 본다(던진 오류는 받기가 실패 칸에 적는다)
+  if (자율칸.test(rel)) 링크없는받기자리(c.자리.자율, 자리, !c.미리보기);
+  else if (신기술칸.test(rel)) 링크없는받기자리(c.자리.신기술, 자리, !c.미리보기);
   const 지금 = 있으면(자리);
   if (지금 && (지금.equals(buf) || RSI칸.test(rel) || 때 <= (mtime(자리) || 0))) { 요약.그대로 += 1; return; }
   if (!c.미리보기) {
-    if (!지금 && !메일칸.test(rel) && !QA칸.test(rel)) { if (!보존쓰기(자리, buf)) { 요약.그대로 += 1; return; } } else if (디자인칸.test(rel)) { if (!디자인잠금에서(c, () => 새것만쓰기(자리, buf, 지금, 때, c.직전))) { 요약.그대로 += 1; return; } } else 원자쓰기(자리, buf);
+    if (!지금 && !메일칸.test(rel) && !덮어쓸칸(rel)) { if (!보존쓰기(자리, buf)) { 요약.그대로 += 1; return; } } else if (디자인칸.test(rel)) { if (!디자인잠금에서(c, () => 새것만쓰기(자리, buf, 지금, 때, c.직전))) { 요약.그대로 += 1; return; } } else 원자쓰기(자리, buf);
     const t = new Date(때); try { fs.utimesSync(자리, t, t); } catch { /* 시각만 */ }
   }
   요약.바꿈.push({ rel, 자리, 할일: 지금 ? '바꿈' : '둠' });
+  const 판정칸 = 자율칸.test(rel) ? '자율' : 신기술칸.test(rel) ? '신기술' : null;
+  if (판정칸) { 요약.판정받음 = 요약.판정받음 || { 자율: 0, 신기술: 0 }; 요약.판정받음[판정칸] += 1; }
 }
 
 /** 받기 한 번 → { 코드, 요약, 알림 }. 옵션은 시험이 바꿔 끼운다. */
@@ -907,7 +944,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 이름칸, 이름내보내기검증, 기본이름합치기, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
+module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 자율칸, 신기술칸, 이름칸, 이름내보내기검증, 기본이름합치기, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

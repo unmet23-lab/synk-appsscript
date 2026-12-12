@@ -1232,6 +1232,35 @@ async function originAutonomy(c) {
       }
     } catch (e) { if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message }; throw e; }
   }
+  // 트랙 2(12-12): 수동 input.json도 processing/ 잔여도 없을 때만, 리포에 공급기(tools/오리진자율공급.mjs)가 있으면 공개 · 집계 원천으로 입력을 만들어 돌린다.
+  // 공급 파일은 processing/<auto-feed-…>.json에 바로 만들어 선점 입력과 같은 길(processed/ · failed/)을 탄다. 공급기가 실패하면 상태 조회로 물러난다(Fail-Open)
+  let 자동공급 = false, 공급실패 = null;
+  if (!claimed && fs.existsSync(도구(c.p.repo, 'tools/오리진자율공급.mjs'))) {
+    let feedDest = null;
+    try {
+      const 처리방 = 링크없이만들기(c.p.data, path.join(방, 'processing'));
+      feedDest = path.join(처리방, 보관이름('auto-feed', c.now()));
+      // A1 · GA7: 이 단위가 읽을 수 있는 RSI 스냅샷 폴더(data/rsi/snapshots, 링크 아닌 보통 폴더)가 있으면 운영 지표 원천으로 넘긴다. 못 읽으면(서버 0750 등) 건너뛴다
+      const rsiSnapDir = path.join(c.p.data, 'rsi', 'snapshots');
+      const rsi인자 = (() => {
+        try {
+          if (링크없는폴더(c.p.data, rsiSnapDir) !== 'ok') return [];
+          fs.accessSync(rsiSnapDir, fs.constants.R_OK);
+          return ['--rsi', rsiSnapDir];
+        } catch { return []; }
+      })();
+      const fr = await 노드(c, c.p.repo, 'tools/오리진자율공급.mjs', ['--저장소', c.p.repo, '--출력', feedDest, '--현재', String(c.now()), '--json', ...rsi인자], { timeoutMs: 시한(c, 3, 1) });
+      let st = null;
+      try { st = fs.lstatSync(feedDest); } catch { /* 안 생겼다 */ }
+      if (fr.code === 0 && !fr.timedOut && st && !st.isSymbolicLink() && st.isFile()) { claimed = feedDest; 자동공급 = true; }
+      else 공급실패 = fr.timedOut ? 'TIMEOUT' : fr.code !== 0 ? `EXIT_${fr.code}` : st ? 'NOT_REGULAR_FILE' : 'NO_OUTPUT';
+    } catch (e) {
+      if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message };
+      공급실패 = 가리기(e?.code || e?.message || 'ERROR', 80);
+    }
+    if (!자동공급 && feedDest) { try { fs.rmSync(feedDest, { force: true }); } catch { /* 다음 회차가 잔여로 보지 않게 지우려 했다 */ } }
+    if (공급실패) c.log(`[origin-autonomy] 자동 공급 실패(${공급실패}) — 상태 조회로 물러난다`);
+  }
   const mode = claimed ? 'run' : 'status';
   const args = claimed ? ['돌리기', '--입력', claimed, '--json'] : ['상태', '--json'];
   // 원장은 공용 리포(.git) 대신 이 단위의 data 칸에 둔다(리포 맞추기와 섞이지 않게)
@@ -1241,10 +1270,11 @@ async function originAutonomy(c) {
     ...(c.env.SYNK_ORIGIN_AUTONOMY_V3 ? { SYNK_ORIGIN_AUTONOMY_V3: c.env.SYNK_ORIGIN_AUTONOMY_V3 } : {}),
   };
   const r = await 노드(c, c.p.repo, 'tools/오리진자율엔진.mjs', args, { env, timeoutMs: 시한(c, 8, 1) });
-  const extra = { command: args[0], mode, repo: sync.head || null, syncWarning: sync.warning || null, ...(이어받음 ? { recoveredFromProcessing: true } : {}) };
+  const extra = { command: args[0], mode, repo: sync.head || null, syncWarning: sync.warning || null, ...(이어받음 ? { recoveredFromProcessing: true } : {}), ...(자동공급 ? { autoFed: true } : {}), ...(공급실패 ? { autoFeedError: 공급실패 } : {}) };
   if (r.code !== 0) {
     const 결과 = 결과로(r, extra);
-    if (claimed) 결과.detail.input = 자율입력되돌리기(c, 방, claimed, inputPath);
+    // 자동 공급 입력은 수동 input.json 자리로 되돌리지 않고 failed/로 격리한다(다음 회차가 새로 공급한다)
+    if (claimed) 결과.detail.input = 자동공급 || path.basename(claimed).startsWith('auto-feed-') ? 자율입력격리(c, 방, claimed) : 자율입력되돌리기(c, 방, claimed, inputPath);
     return 결과;
   }
   const j = JSON풀기(r.out);
@@ -1347,6 +1377,23 @@ function 후보로되돌리기(c, 칸, 후보방, src, 이름, ms) {
   return `failed/${보관하기(src, 링크없이만들기(c.p.data, path.join(칸, 'failed')), 줄기(이름), ms)}`;
 }
 
+/**
+ * GA5: 공급기가 성공한 회차의 리포 머리 · 날을 feeder-seen.json에 덧붙인다(공급기가 쓴 seen은 그대로 둔다).
+ * 이력이 링크 · 깨짐이면 손대지 않는다(다음 회차가 그냥 다시 훑는다). 같은 폴더 임시 파일 → rename으로 원자 저장한다.
+ */
+function 공급머리적기(c, 파일, head, day) {
+  try {
+    if (!fs.lstatSync(파일).isFile()) return;
+    const j = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    if (!j || typeof j !== 'object' || !j.seen || typeof j.seen !== 'object') return;
+    const tmp = path.join(path.dirname(파일), `.feeder-seen.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
+    try {
+      fs.writeFileSync(tmp, `${JSON.stringify({ ...j, lastSyncedRepoHead: String(head).slice(0, 80), lastFedDay: day }, null, 1)}\n`, { flag: 'wx', mode: 0o640 });
+      fs.renameSync(tmp, 파일);
+    } finally { fs.rmSync(tmp, { force: true }); }
+  } catch (e) { c.log(`[frontier-radar] 공급 머리 기록 건너뜀(${가리기(e?.code || 'ERROR', 40)})`); }
+}
+
 async function frontierRadar(c) {
   const 칸 = path.join(c.p.data, 'frontier');
   const 후보방 = path.join(칸, 'candidates');
@@ -1358,12 +1405,50 @@ async function frontierRadar(c) {
     // r4 GA4: 단위 잠금 안에서 시작했는데 processing/에 남은 보통 .json은 앞 회차가 선점 직후 비정상 종료하며 남긴 후보다. 링크는 따라가지 않는다
     if (링크없는폴더(c.p.data, 처리방경로) === 'ok') 잔여 = 보통파일들(처리방경로, (n) => n.endsWith('.json'));
   } catch (e) { if (e instanceof 링크오류) return 링크실패(e); throw e; }
-  const 전체 = 보통파일들(후보방, (n) => n.endsWith('.json'));
-  const 찾음 = 전체.length + 잔여.length;
-  // GA11: 후보가 없으면 리포를 맞추지 않고 바로 끝낸다(잔여 후보가 있으면 끝내지 않는다)
-  if (!찾음) return { status: 'ok', code: 'NO_CANDIDATES', detail: { count: 0 } };
+  let 전체 = 보통파일들(후보방, (n) => n.endsWith('.json'));
+  let 찾음 = 전체.length + 잔여.length;
+  const 공급기 = () => fs.existsSync(도구(c.p.repo, 'tools/신기술후보공급.mjs'));
+  // GA11: 후보가 없고 공급기(tools/신기술후보공급.mjs)도 없으면 리포를 맞추지 않고 바로 끝낸다(잔여 후보가 있으면 끝내지 않는다)
+  if (!찾음 && !공급기()) return { status: 'ok', code: 'NO_CANDIDATES', detail: { count: 0 } };
   const sync = c.sync();
   if (!fs.existsSync(도구(c.p.repo, 'tools/기술흡수관문.mjs'))) return { status: 'skipped', code: 'NO_FRONTIER_SCRIPT', detail: { totalFound: 찾음, repo: sync.head || null } };
+  // 트랙 2(12-12): 공급기가 있으면 공개 원천의 새 후보를 candidates/에 덧붙인다(이미 공급한 항목은 feeder-seen.json으로 거른다).
+  // 공급기 오류는 로그만 남기고(Fail-Open) 이미 있는 후보 심사를 이어 간다. 링크 폴더는 기존 규율대로 거부한다
+  let autoFedCount = 0, 공급경고 = null, 공급함 = false, 공급생략 = false;
+  if (공급기()) {
+    공급함 = true;
+    const 이력자리 = path.join(칸, 'feeder-seen.json');
+    const 오늘 = new Date(c.now() + 9 * 3600_000).toISOString().slice(0, 10);
+    // GA5: 리포 머리와 날이 앞 회차 공급 때와 같고 후보도 없으면 공개 원천이 그대로이니 다시 훑지 않는다(머리가 바뀌거나 모르면 늘 훑는다)
+    if (!찾음 && sync.head) {
+      const 앞 = (() => { try { return fs.lstatSync(이력자리).isFile() ? JSON읽기(이력자리, null) : null; } catch { return null; } })();
+      공급생략 = 앞?.lastSyncedRepoHead === sync.head && 앞?.lastFedDay === 오늘;
+    }
+    // GA4: 공급 전에 이미 있던 후보 이름을 기억한다. 공급기가 실패하면(비0 · 시한) 그새 생긴 후보는 이번 회차에 심사하지 않는다
+    const 기존후보 = new Set(전체);
+    if (!공급생략) {
+      try {
+        링크없이만들기(c.p.data, 후보방);
+        const fr = await 노드(c, c.p.repo, 'tools/신기술후보공급.mjs', ['--저장소', c.p.repo, '--후보방', 후보방, '--이력', 이력자리, '--최대', '10', '--현재', String(c.now()), '--json'], { timeoutMs: 시한(c, 3, 1) });
+        if (fr.code === 0 && !fr.timedOut) {
+          const fOut = JSON풀기(fr.out);
+          autoFedCount = Math.max(0, Math.trunc(Number(fOut?.written) || 0));
+          // A1 · GA2: 상한(--최대 10)에 걸려 못 쓴 후보가 남았으면 머리 · 날을 적지 않는다(다음 회차가 같은 머리 · 같은 날에도 11번째부터 이어 공급한다)
+          const 소진 = !!fOut && fOut.truncated !== true && !(Number(fOut.remaining) > 0) && autoFedCount < 10;
+          if (sync.head && 소진) 공급머리적기(c, 이력자리, sync.head, 오늘);
+        } else 공급경고 = fr.timedOut ? 'TIMEOUT' : `EXIT_${fr.code}`;
+      } catch (e) {
+        if (e instanceof 링크오류) return 링크실패(e);
+        공급경고 = 가리기(e?.code || e?.message || 'ERROR', 80);
+      }
+    }
+    if (공급경고) c.log(`[frontier-radar] 후보 자동 공급 실패(${공급경고}) — 공급 전부터 있던 후보만 심사한다`);
+    전체 = 보통파일들(후보방, (n) => n.endsWith('.json'));
+    if (공급경고) 전체 = 전체.filter((n) => 기존후보.has(n));
+    찾음 = 전체.length + 잔여.length;
+    if (!찾음) return { status: 'ok', code: 'NO_CANDIDATES', detail: { count: 0, autoFedCount, ...(공급경고 ? { autoFeedError: 공급경고, feederError: 공급경고 } : {}), ...(공급생략 ? { feederSkipped: 'SAME_REPO_HEAD' } : {}), repo: sync.head || null } };
+  }
+  const 공급표시 = 공급함 ? { autoFedCount, ...(공급경고 ? { autoFeedError: 공급경고, feederError: 공급경고 } : {}) } : {};
   // GA3 · A3: 오류 이력(errors.json)이 없는 후보를 먼저, 오류 난 후보는 적게 실패한 것부터 고른다 — 앞쪽 실패 후보가 뒤를 영구히 막지 않는다
   const 이력파일 = path.join(칸, 'errors.json');
   const 이력 = (() => { try { return fs.lstatSync(이력파일).isFile() ? (JSON읽기(이력파일, {}) || {}) : {}; } catch { return {}; } })();
@@ -1405,7 +1490,7 @@ async function frontierRadar(c) {
     const r = await 노드(c, c.p.repo, 'tools/기술흡수관문.mjs', [claimed, '--카나리원장', path.join(칸, '활성카나리.json'), '--json'], { timeoutMs: 시한(c, 8, 1) });
     판정.push({ file: n, exit: r.code, ...관문판정(r, JSON풀기(r.out)), ...(이어 ? { recoveredFromProcessing: true } : {}), claimed });
   }
-  if (!판정.length) return 멈춤 ? 링크실패(멈춤) : { status: 'ok', code: 'NO_CANDIDATES', detail: { count: 0, totalFound: 찾음, vanished: 사라짐 } };
+  if (!판정.length) return 멈춤 ? 링크실패(멈춤) : { status: 'ok', code: 'NO_CANDIDATES', detail: { count: 0, totalFound: 찾음, vanished: 사라짐, ...공급표시 } };
   const now = c.now(), ranAt = new Date(now).toISOString();
   const 되돌리기 = (src, 이름) => 후보로되돌리기(c, 칸, 후보방, src, 이름, now);
   // r3 GA3 · r4 GA8: 내보낼 자리와 앞 회차를 먼저 준비한다. 여기서 실패하면 아무것도 옮기지 않았으니 선점 후보를 모두 candidates/로(링크면 failed/로) 되돌린다
@@ -1454,7 +1539,7 @@ async function frontierRadar(c) {
   const 요약 = { totalFound: 찾음, totalPending: 찾음, processed: 판정.length, remaining, truncated: 찾음 > 후보최대, ...(고른잔여.length ? { recoveredFromProcessing: 고른잔여.length } : {}) };
   const 남길 = 판정.map(({ claimed: _c, ...v }) => v);
   const runId = `${시각꼴(now)}-${crypto.randomBytes(4).toString('hex')}`;
-  const 이번 = { runId, ranAt, count: 판정.length, errors: 오류, ...요약, ...(멈춤 ? { stoppedBy: 멈춤.code } : {}), verdicts: 남길 };
+  const 이번 = { runId, ranAt, count: 판정.length, errors: 오류, ...요약, ...공급표시, ...(멈춤 ? { stoppedBy: 멈춤.code } : {}), verdicts: 남길 };
   const runs = 회차넣기(앞회차, 이번);
   const totalDayProcessed = runs.reduce((s, x) => s + (Number(x.processed) || (Array.isArray(x.verdicts) ? x.verdicts.length : 0)), 0);
   const 스키마 = 'synk-auto-frontier-radar/v2';
@@ -1472,7 +1557,7 @@ async function frontierRadar(c) {
   const 실패방 = 실패로.length ? 링크없이만들기(c.p.data, path.join(칸, 'failed')) : null;
   for (const v of 실패로) v.archived = `failed/${정한자리로(v.claimed, 실패방, v.archived.slice('failed/'.length), 줄기(v.file), now)}`;
   원자내보내기(path.join(dest, 'latest.json'), { schema: 스키마, ...이번, todayDate: 날, todayRunCount: runs.length, totalDayProcessed }, 'frontier');
-  const detail = { runId, count: 판정.length, errors: 오류, ...요약, day: 날, repo: sync.head || null, syncWarning: sync.warning || null };
+  const detail = { runId, count: 판정.length, errors: 오류, ...요약, day: 날, repo: sync.head || null, syncWarning: sync.warning || null, ...공급표시 };
   if (멈춤) return { ...링크실패(멈춤), detail };
   if (오류 === 판정.length) return { status: 'failed', code: 'ALL_CANDIDATES_FAILED', detail };
   // GA10: 일부만 실패한 회차는 운영 상태에서 따로 보이게 한다
