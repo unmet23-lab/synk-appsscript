@@ -209,13 +209,34 @@ function 워커실행(env, args, input = '백엔드 리팩터링해줘') {
   });
 }
 
-test('1) 인자 검사(--아스트라하한 제거 포함) 및 확장 블랙리스트 경로 규칙 단위 검증', () => {
-  assert.throws(() => api.인자읽기(['--모델', 'astra']), /--사유/);
-  assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
-  const okAst = api.인자읽기(['--모델', 'astra', '--사유', 'r3 구현 역량 부족 모듈']);
+test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 제거 포함) 및 확장 블랙리스트 경로 규칙 단위 검증', () => {
+  // 기본 호출은 astra 주력(gpt-6.3-astra · high)이고 --사유는 빈 선택 기록이다(2026-12-12).
+  const 기본 = api.인자읽기([]);
+  assert.equal(기본.모델키, 'astra');
+  assert.equal(기본.모델, 'gpt-6.3-astra');
+  assert.equal(기본.수준, 'high');
+  assert.equal(기본.사유, '');
+  assert.equal(기본.제한분, 40);
+  // --모델 astra는 --사유 없이도 성공하고, 주면 선택 기록으로 보존된다.
+  const 사유없음 = api.인자읽기(['--모델', 'astra']);
+  assert.equal(사유없음.모델, 'gpt-6.3-astra');
+  assert.equal(사유없음.수준, 'high');
+  assert.equal(사유없음.사유, '');
+  const okAst = api.인자읽기(['--모델', 'astra', '--사유', '핵심 리팩터링']);
   assert.equal(Object.hasOwn(okAst, '아스트라하한'), false, '하한 옵션 칸이 남지 않는다');
   assert.equal(okAst.모델, 'gpt-6.3-astra');
-  assert.equal(okAst.수준, 'xhigh');
+  assert.equal(okAst.사유, '핵심 리팩터링');
+  assert.equal(api.인자읽기(['--모델', 'astra', '--수준', 'xhigh']).수준, 'xhigh');
+  assert.equal(api.인자읽기(['--모델', 'astra', '--수준', 'ultra']).수준, 'ultra');
+  assert.throws(() => api.인자읽기(['--수준', 'turbo']), /--수준은 low\|medium\|high\|xhigh\|max\|ultra/);
+  // sol은 선택 보조 옵션으로 그대로 남는다.
+  const sol = api.인자읽기(['--모델', 'sol']);
+  assert.equal(sol.모델, 'gpt-6.2-sol');
+  assert.equal(sol.수준, 'high');
+  assert.equal(sol.제한분, 25);
+  assert.throws(() => api.인자읽기(['--모델', 'gpt5']), /--모델은 astra\|sol/);
+  assert.throws(() => api.인자읽기(['--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
+  assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
   assert.throws(() => api.인자읽기(['--허용경로', '../etc']), /상위 경로/);
 
   assert.deepEqual(api.경로검사(['tools/새유틸.js', 'tools/lib/도우미.mjs', 'tests/새유틸.test.js', 'tests/public/fixture.js', 'lib/api/handler.js']), []);
@@ -444,8 +465,8 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
     { 이름: 'bake1', 메일: 'pro1@example.com', 검수전용: true },
   ]);
 
-  // 7a) bake2 100%면 sol · astra 모두 bake1(주간 81%, 예전 40% 하한에 걸리던 잔여 19%)을 쓴다. bake3(굽기우선)는 열려 있어도 쓰지 않는다.
-  for (const [모델인자, 모델이름] of [[[], 'gpt-6.2-sol'], [['--모델', 'astra', '--사유', 'r3 진단'], 'gpt-6.3-astra']]) {
+  // 7a) bake2 100%면 기본(astra) · sol · astra xhigh 모두 bake1(주간 81%, 예전 40% 하한에 걸리던 잔여 19%)을 쓴다. bake3(굽기우선)는 열려 있어도 쓰지 않는다.
+  for (const [모델인자, 모델이름] of [[[], 'gpt-6.3-astra'], [['--모델', 'sol'], 'gpt-6.2-sol'], [['--모델', 'astra', '--수준', 'xhigh'], 'gpt-6.3-astra']]) {
     fs.rmSync(logFile, { force: true });
     fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
       accounts: {
