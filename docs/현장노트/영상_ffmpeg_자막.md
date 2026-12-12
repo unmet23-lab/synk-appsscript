@@ -494,6 +494,7 @@
 - 11-14 덧(Claude · synkbrief B47): 음악층이 결과(`게시/음악층.json`)를 쓴 뒤 끝정리에서 `EPERM, Permission denied: …/Temp/synk-음악층/<편>`으로 멈추고 사본이 남았다(두 번). 남은 사본은 다음 실행 첫머리의 같은 지우기에서 또 막힌다. 원인: 사본의 `node_modules`는 공용 부품 폴더(`%LOCALAPPDATA%/synk/remotion-parts/…/node_modules`)로 이은 junction인데, Node 26의 통째 `fs.rmSync(사본, {recursive})`가 그 junction에서 EPERM을 낸다(같은 사본에서 `fs.rmdirSync(node_modules)`로 junction만 먼저 끊으면 나머지 rmSync가 지나감 — 부품 폴더는 그대로). 고침: `tools/음악층.js` 「사본지우기」가 junction을 rmdir로 먼저 끊고 지운다(처음 · 끝 두 자리). 다시 확인: 음악층을 돌린 뒤 `%TEMP%/synk-음악층/<편>`이 없고, 부품 폴더의 `.bin/remotion.cmd`가 남아 있다(11-14 고친 뒤 B47로 확인). 같은 날 저녁 junction을 끊은 뒤에도 끝정리가 한 번 더 EPERM — 렌더 직후 파일 손잡이가 잠깐 남은 것이라 몇 초 뒤엔 그냥 지워졌다 → `fs.rmSync`에 `maxRetries: 10, retryDelay: 500`을 더했다.
 ode_modules`)로 이은 junction인데, Node 26의 통째 `fs.rmSync(사본, {recursive})`가 그 junction에서 EPERM을 낸다(같은 사본에서 `fs.rmdirSync(node_modules)`로 junction만 먼저 끊으면 나머지 rmSync가 지나감 — 부품 폴더는 그대로). 고침: `tools/음악층.js` 「사본지우기」가 junction을 rmdir로 먼저 끊고 지운다(처음 · 끝 두 자리). 다시 확인: 음악층을 돌린 뒤 `%TEMP%synk-음악층<편>`이 없고, 부품 폴더의 `.bin
 emotion.cmd`가 남아 있다.
+- 12-12 덧(Claude · yuhobuilds Y110): 백그라운드 음악층을 멈춘 뒤 다시 돌리면 같은 EPERM이 났다. 원인: 작업만 멈추고 그 자식 `remotion render`가 살아 사본 폴더를 잡고 있었다. 고침: 명령줄에 `synk-음악층/<편>`이 든 내 프로세스 나무만 끝내고 다시 돌린다. 다시 확인: 그 명령줄의 프로세스가 0이고 음악층이 `게시/음악층.json`을 쓴다.
 
 ### 회차 사본(D:)에서 올리기 전 검사 ⑲가 「음악층을 잰 뒤 소리 입력이 바뀌었다」로 걸리는데, 절반은 사본에 git 밖 입력 파일이 없어서다 (2026-12-03 Claude · 오늘 편 게시 회차)
 - 증상: 12-03 19:30 게시 회차가 걸 판이 있는 편 열셋의 검사를 다시 돌리자 병원에서 · 연말할일 · 계란달걀 · 피곤할때 · 거절 · 내립시다 · 배경지우기 일곱 편이 이 한 줄로 「고칠 것」이 됐다. 영상은 그대로였다.

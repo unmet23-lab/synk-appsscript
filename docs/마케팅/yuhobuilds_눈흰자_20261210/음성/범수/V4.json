@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "눈 연기 말을 다 지우고, 두 눈은 끝까지 까만 구슬 그대로, 한 줄만 뒀더니,",
+ "dur": 3.87,
+ "words": [
+  {
+   "text": "눈",
+   "start": 0.03,
+   "end": 0.149
+  },
+  {
+   "text": "연기",
+   "start": 0.201,
+   "end": 0.411
+  },
+  {
+   "text": "말을",
+   "start": 0.451,
+   "end": 0.609
+  },
+  {
+   "text": "다",
+   "start": 0.648,
+   "end": 0.714
+  },
+  {
+   "text": "지우고,",
+   "start": 0.767,
+   "end": 1.042
+  },
+  {
+   "text": "두",
+   "start": 1.385,
+   "end": 1.451
+  },
+  {
+   "text": "눈은",
+   "start": 1.517,
+   "end": 1.714
+  },
+  {
+   "text": "끝까지",
+   "start": 1.753,
+   "end": 2.042
+  },
+  {
+   "text": "까만",
+   "start": 2.082,
+   "end": 2.306
+  },
+  {
+   "text": "구슬",
+   "start": 2.345,
+   "end": 2.517
+  },
+  {
+   "text": "그대로,",
+   "start": 2.556,
+   "end": 2.792
+  },
+  {
+   "text": "한",
+   "start": 3.016,
+   "end": 3.109
+  },
+  {
+   "text": "줄만",
+   "start": 3.148,
+   "end": 3.345
+  },
+  {
+   "text": "뒀더니,",
+   "start": 3.384,
+   "end": 3.87
+  }
+ ],
+ "source": {
+  "key": "627a6c359af5f0e24ad24bfbbab5da86",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1210,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}

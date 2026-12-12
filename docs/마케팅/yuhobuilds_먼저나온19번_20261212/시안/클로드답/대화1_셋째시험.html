@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>호출 번호</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: #fff3d6; color: #3b1d0e; overflow: hidden;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  #wrap { height: 100%; display: flex; flex-direction: column; }
+  #big { flex: 1 1 55%; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; min-height: 0; }
+  .label { font-size: 4.5vmin; font-weight: 700; color: #c2410c; letter-spacing: .1em; }
+  #num { font-size: 30vmin; font-weight: 900; line-height: 1; color: #d62828; font-variant-numeric: tabular-nums; margin: .5vmin 0 1vmin; }
+  #num.pop { animation: pop .45s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: .2 } 60% { transform: scale(1.1) } 100% { transform: scale(1); opacity: 1 } }
+  .msg { font-size: 4vmin; font-weight: 700; }
+  .ctrl { position: absolute; top: 2vmin; right: 2vmin; display: flex; gap: 1.5vmin; opacity: .5; }
+  .ctrl button { font: inherit; font-size: 2.6vmin; padding: 1vmin 2vmin; border: 2px solid #b08968; background: transparent; color: #7c4a2d; border-radius: 2vmin; }
+  #recent { position: absolute; top: 2vmin; left: 2vmin; font-size: 2.8vmin; color: #7c4a2d; }
+  #recent b { margin-left: 1vmin; color: #9a6b4a; }
+  #pend { flex: 0 0 auto; background: #ffe2a8; border-top: .6vmin solid #e0a84a; padding: 1.5vmin 2vmin 2vmin; }
+  #pend h2 { font-size: 2.8vmin; margin-bottom: 1vmin; color: #7c4a2d; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13vmin, 1fr)); gap: 1.3vmin; }
+  .chip { font: inherit; font-size: 6vmin; font-weight: 900; height: 12vmin; border-radius: 2.2vmin; border: .5vmin solid #c2410c; background: #fff; color: #c2410c; }
+  .chip:active { transform: scale(.94); }
+  .chip.old { background: #c2410c; color: #fff; }   /* 뒤 번호가 먼저 나간 밀린 번호 */
+  .chip.fut { border-color: #c9ad86; color: #8a6a47; border-style: dashed; }
+  #empty { font-size: 3.2vmin; color: #7c4a2d; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="big">
+    <div id="recent"></div>
+    <div class="ctrl">
+      <button id="back">◀ 되돌리기</button>
+      <button id="reset">처음부터</button>
+    </div>
+    <div class="label">번 호 출 력</div>
+    <div id="num">-</div>
+    <div class="msg">번 손님, 음식 받아가세요!</div>
+  </div>
+  <div id="pend">
+    <h2>아직 안 나간 번호 — 눌러서 호출 (위 큰 화면을 누르면 가장 빠른 번호 호출 · 길게 누르면 건너뛰기)</h2>
+    <div id="grid"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var KEY = "bunsik-call-v2", MAX = 99, AHEAD = 6;
+  var st = { hist: [], skipped: [] };            // hist: 호출한 순서대로 번호 기록
+  try { st = Object.assign(st, JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+  var numEl = document.getElementById("num"), grid = document.getElementById("grid"), recent = document.getElementById("recent");
+  var ac;
+
+  function beep() {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1320].forEach(function (f, i) {
+        var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.18;
+        o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+        g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        o.start(t); o.stop(t + 0.3);
+      });
+    } catch (e) {}
+  }
+
+  function done(n) { return st.hist.indexOf(n) >= 0 || st.skipped.indexOf(n) >= 0; }
+  function maxCalled() { return st.hist.length ? Math.max.apply(null, st.hist) : 0; }
+  function pending() {
+    var end = Math.min(MAX, maxCalled() + AHEAD), out = [];
+    for (var n = 1; n <= end; n++) if (!done(n)) out.push(n);
+    return out;
+  }
+
+  function render(animate) {
+    var cur = st.hist.length ? st.hist[st.hist.length - 1] : 0;
+    numEl.textContent = cur || "-";
+    var p = st.hist.slice(-5, -1).reverse();
+    recent.innerHTML = p.length ? "앞서 호출:" + p.map(function (n) { return "<b>" + n + "</b>"; }).join("") : "";
+    var mc = maxCalled(), list = pending();
+    grid.innerHTML = "";
+    list.forEach(function (n) {
+      var b = document.createElement("button");
+      b.className = "chip " + (n < mc ? "old" : "fut");
+      b.textContent = n;
+      var timer, long = false;
+      b.addEventListener("pointerdown", function () {
+        long = false;
+        timer = setTimeout(function () {
+          long = true;
+          if (confirm(n + "번을 호출 없이 목록에서 뺄까요? (취소·결번)")) { st.skipped.push(n); render(false); }
+        }, 700);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { b.addEventListener(ev, function () { clearTimeout(timer); }); });
+      b.addEventListener("click", function () { if (!long) call(n); });
+      grid.appendChild(b);
+    });
+    localStorage.setItem(KEY, JSON.stringify(st));
+    if (animate) { numEl.classList.remove("pop"); void numEl.offsetWidth; numEl.classList.add("pop"); }
+  }
+
+  function call(n) { st.hist.push(n); render(true); beep(); }
+
+  document.getElementById("big").addEventListener("click", function () {
+    var p = pending();
+    if (p.length) call(p[0]);
+  });
+  document.getElementById("back").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (st.hist.length) { st.hist.pop(); render(true); }
+  });
+  document.getElementById("reset").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (confirm("번호를 처음(1번)부터 다시 시작할까요?")) { st = { hist: [], skipped: [] }; render(false); }
+  });
+  render(false);
+})();
+</script>
+</body>
+</html>

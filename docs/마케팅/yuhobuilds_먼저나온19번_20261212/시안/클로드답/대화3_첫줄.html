@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>번호 호출</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff4e0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  #screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ff5a36; color: #fff; cursor: pointer; transition: background .25s; }
+  #screen.flash { background: #ffb400; }
+  .label { font-size: 5vmin; font-weight: 700; letter-spacing: .1em; opacity: .9; }
+  #num { font-size: 48vmin; font-weight: 900; line-height: 1; margin: 1vmin 0; font-variant-numeric: tabular-nums; }
+  #num.pop { animation: pop .45s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .msg { font-size: 6vmin; font-weight: 700; }
+  #recent { position: absolute; left: 0; right: 0; bottom: 3vmin; text-align: center; font-size: 4vmin; opacity: .85; }
+  #recent b { margin: 0 1.5vmin; font-weight: 700; }
+  .ctl { position: absolute; top: 2vmin; right: 2vmin; display: flex; gap: 1.5vmin; opacity: .35; }
+  .ctl button { font: inherit; font-size: 3vmin; padding: 1vmin 2vmin; border: 2px solid #fff; background: transparent; color: #fff; border-radius: 2vmin; }
+  #hint { position: absolute; top: 2vmin; left: 3vmin; font-size: 3vmin; opacity: .6; }
+</style>
+</head>
+<body>
+<div id="screen">
+  <div id="hint">화면을 누르면 다음 번호</div>
+  <div class="ctl">
+    <button id="undo" type="button">이전</button>
+    <button id="reset" type="button">처음부터</button>
+  </div>
+  <div class="label">호출 번호</div>
+  <div id="num">0</div>
+  <div class="msg">번 손님, 음식 나왔어요!</div>
+  <div id="recent"></div>
+</div>
+<script>
+(function () {
+  var KEY = 'bell-call-state';
+  var screen = document.getElementById('screen');
+  var numEl = document.getElementById('num');
+  var recentEl = document.getElementById('recent');
+  var state = { n: 0, history: [] };
+  try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s.n === 'number') state = s; } catch (e) {}
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  function render(animate) {
+    numEl.textContent = state.n;
+    var prev = state.history.slice(-3).reverse();
+    recentEl.innerHTML = prev.length ? '이전 호출 ' + prev.map(function (x) { return '<b>' + x + '</b>'; }).join('') : '';
+    if (animate) {
+      numEl.classList.remove('pop'); void numEl.offsetWidth; numEl.classList.add('pop');
+      screen.classList.add('flash'); setTimeout(function () { screen.classList.remove('flash'); }, 250);
+    }
+  }
+
+  var ctx;
+  function chime() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1175].forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.18;
+        o.frequency.value = f; o.type = 'sine';
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.5);
+      });
+    } catch (e) {}
+  }
+
+  var last = 0;
+  screen.addEventListener('click', function () {
+    var now = Date.now();
+    if (now - last < 400) return; // 실수로 두 번 눌러도 한 번만
+    last = now;
+    if (state.n > 0) state.history.push(state.n);
+    state.history = state.history.slice(-10);
+    state.n += 1;
+    save(); render(true); chime();
+  });
+
+  document.getElementById('undo').addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (state.n <= 0) return;
+    state.n = state.history.length ? state.history.pop() : Math.max(0, state.n - 1);
+    save(); render(false);
+  });
+  document.getElementById('reset').addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (confirm('번호를 0으로 되돌릴까요?')) { state = { n: 0, history: [] }; save(); render(false); }
+  });
+
+  // 화면 꺼짐 방지
+  function keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); }
+  keepAwake();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) keepAwake(); });
+
+  render(false);
+})();
+</script>
+</body>
+</html>

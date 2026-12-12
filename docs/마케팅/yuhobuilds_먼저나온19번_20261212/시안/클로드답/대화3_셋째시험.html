@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>호출 번호</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b3261e; color: #fff;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  #app { height: 100%; display: flex; flex-direction: column; }
+
+  /* 위: 지금 부르는 번호 (누르면 가장 오래 기다린 번호 호출) */
+  #call { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+  .label { font-size: 5.5vmin; font-weight: 700; letter-spacing: .1em; opacity: .9; }
+  #num { font-size: 40vmin; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; margin: .5vmin 0; }
+  #num.pop { animation: pop .45s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .msg { font-size: 4.5vmin; font-weight: 600; }
+
+  /* 아래: 대기 번호 */
+  #bar { background: rgba(0,0,0,.28); padding: 1.5vmin 2vmin 2vmin; }
+  .bar-head { display: flex; align-items: center; justify-content: space-between; font-size: 3.2vmin; margin-bottom: 1vmin; }
+  .bar-head .title { font-weight: 700; }
+  .bar-head .sub { opacity: .7; font-size: 2.6vmin; margin-left: 1.5vmin; font-weight: 400; }
+  .btns { display: flex; gap: 1vmin; }
+  .btns button { font: inherit; font-size: 3vmin; color: #fff; background: rgba(255,255,255,.18); border: 0;
+    border-radius: 1.5vmin; padding: 1.2vmin 2.4vmin; }
+  .btns button.add { background: #fff; color: #b3261e; font-weight: 800; }
+  .btns button.faint { opacity: .45; }
+  .btns button:active { opacity: .6; }
+  #chips { display: flex; flex-wrap: wrap; gap: 1.2vmin; min-height: 11vmin; max-height: 26vh; overflow-y: auto; align-content: flex-start; }
+  .chip { font: inherit; font-size: 5.5vmin; font-weight: 800; min-width: 12vmin; height: 11vmin; padding: 0 2vmin;
+    color: #b3261e; background: #fff; border: 0; border-radius: 2vmin; font-variant-numeric: tabular-nums; }
+  .chip:active { transform: scale(.93); }
+  .empty { font-size: 3.4vmin; opacity: .7; align-self: center; }
+  #flash { position: absolute; top: 2vmin; left: 0; right: 0; text-align: center; font-size: 3.4vmin; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #flash.show { opacity: .9; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="call">
+    <div class="label">호출 번호</div>
+    <div id="num">0</div>
+    <div class="msg">번 손님, 음식 받아가세요!</div>
+  </div>
+  <div id="bar">
+    <div class="bar-head">
+      <div><span class="title">기다리는 번호</span><span class="sub">번호를 누르면 그 번호를 호출 · 위 큰 화면을 누르면 가장 먼저 접수된 번호 호출</span></div>
+      <div class="btns">
+        <button id="undo" class="faint">↩ 호출 취소</button>
+        <button id="reset" class="faint">처음부터 (길게)</button>
+        <button id="add" class="add">＋ 주문 접수</button>
+      </div>
+    </div>
+    <div id="chips"></div>
+  </div>
+</div>
+<div id="flash"></div>
+
+<script>
+(function () {
+  var MAX = 99;                         // 이 번호 다음엔 1번으로 돌아감
+  var KEY = "bunsik-bell-v2";
+  var s = { issued: 0, waiting: [], current: 0, called: [] };
+  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.waiting) s = saved; } catch (e) {}
+
+  var numEl = document.getElementById("num");
+  var chipsEl = document.getElementById("chips");
+  var flashEl = document.getElementById("flash");
+
+  function save() { localStorage.setItem(KEY, JSON.stringify(s)); }
+
+  function render(animate) {
+    numEl.textContent = s.current;
+    chipsEl.innerHTML = "";
+    if (!s.waiting.length) {
+      var e = document.createElement("div");
+      e.className = "empty"; e.textContent = "기다리는 번호가 없어요. ＋ 주문 접수로 번호를 추가하세요.";
+      chipsEl.appendChild(e);
+    }
+    s.waiting.forEach(function (n) {
+      var b = document.createElement("button");
+      b.className = "chip"; b.textContent = n;
+      b.addEventListener("click", function (ev) { ev.stopPropagation(); callNumber(n); });
+      chipsEl.appendChild(b);
+    });
+    save();
+    if (animate) { numEl.classList.remove("pop"); void numEl.offsetWidth; numEl.classList.add("pop"); }
+  }
+
+  var ft;
+  function flash(t) { flashEl.textContent = t; flashEl.classList.add("show"); clearTimeout(ft); ft = setTimeout(function () { flashEl.classList.remove("show"); }, 1800); }
+
+  var ctx;
+  function chime() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1320].forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.18;
+        o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        o.start(t); o.stop(t + 0.5);
+      });
+    } catch (e) {}
+  }
+
+  // 새 주문 접수: 다음 번호를 대기 목록 맨 뒤에 추가 (번호표는 순서대로 나가므로)
+  function addOrder() {
+    var n = s.issued, tries = 0;
+    do { n = n >= MAX ? 1 : n + 1; tries++; } while ((s.waiting.indexOf(n) >= 0 || n === s.current) && tries <= MAX);
+    s.issued = n;
+    s.waiting.push(n);
+    render(false);
+    flash(n + "번 접수");
+  }
+
+  // 원하는 번호 호출 — 다른 대기 번호는 그대로 남음
+  function callNumber(n) {
+    var i = s.waiting.indexOf(n);
+    if (i < 0) return;
+    s.waiting.splice(i, 1);
+    if (s.current) s.called.push(s.current);
+    s.current = n;
+    render(true); chime();
+  }
+
+  // 큰 화면 탭: 가장 먼저 접수된(= 가장 오래 기다린) 번호 호출
+  document.getElementById("call").addEventListener("click", function () {
+    if (!s.waiting.length) { flash("기다리는 번호가 없어요"); return; }
+    callNumber(s.waiting[0]);
+  });
+
+  document.getElementById("add").addEventListener("click", function (e) { e.stopPropagation(); addOrder(); });
+
+  // 잘못 호출했을 때: 지금 번호를 대기 목록 제자리로 되돌리고 직전 호출 번호를 다시 표시
+  document.getElementById("undo").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!s.current) return;
+    var n = s.current;
+    s.waiting.push(n);
+    s.waiting.sort(function (a, b) { return a - b; });   // 번호표 순서대로 정렬
+    s.current = s.called.length ? s.called.pop() : 0;
+    render(true);
+    flash(n + "번을 다시 대기로 돌렸어요");
+  });
+
+  var timer, resetBtn = document.getElementById("reset");
+  resetBtn.addEventListener("click", function (e) { e.stopPropagation(); });
+  resetBtn.addEventListener("pointerdown", function (e) {
+    e.stopPropagation();
+    timer = setTimeout(function () { s = { issued: 0, waiting: [], current: 0, called: [] }; render(true); flash("처음부터 시작합니다"); }, 1200);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { resetBtn.addEventListener(ev, function () { clearTimeout(timer); }); });
+
+  // 화면 꺼짐 방지
+  function keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () {}); }
+  keepAwake();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) keepAwake(); });
+
+  render(false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "눈 대신 쓸 몸 동작 표는, 댓글에 눈 남기시면 PDF로 드려요.",
+ "dur": 3.259,
+ "words": [
+  {
+   "text": "눈",
+   "start": 0.02,
+   "end": 0.122
+  },
+  {
+   "text": "대신",
+   "start": 0.159,
+   "end": 0.363
+  },
+  {
+   "text": "쓸",
+   "start": 0.4,
+   "end": 0.541
+  },
+  {
+   "text": "몸",
+   "start": 0.578,
+   "end": 0.667
+  },
+  {
+   "text": "동작",
+   "start": 0.705,
+   "end": 0.933
+  },
+  {
+   "text": "표는,",
+   "start": 0.972,
+   "end": 1.199
+  },
+  {
+   "text": "댓글에",
+   "start": 1.365,
+   "end": 1.618
+  },
+  {
+   "text": "눈",
+   "start": 1.669,
+   "end": 1.757
+  },
+  {
+   "text": "남기시면",
+   "start": 1.796,
+   "end": 2.291
+  },
+  {
+   "text": "PDF로",
+   "start": 2.405,
+   "end": 2.81
+  },
+  {
+   "text": "드려요.",
+   "start": 2.849,
+   "end": 3.259
+  }
+ ],
+ "source": {
+  "key": "0a262ad904552c0f47e06dabcea715ef",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1210,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 163
+ }
+}

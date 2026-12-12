@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>번호 호출</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: #ffd84d; color: #2b1a0e;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    display: flex; flex-direction: column; text-align: center;
+    transition: background .2s;
+  }
+  body.flash { background: #ff6b3d; }
+
+  /* 위: 지금 호출 번호 (누르면 가장 오래 기다린 번호를 호출) */
+  #main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+  .label { font-size: 4.5vmin; font-weight: 700; letter-spacing: .05em; }
+  #num { font-size: 36vmin; font-weight: 900; line-height: 1; margin: 1vmin 0; font-variant-numeric: tabular-nums; }
+  body.flash #num { animation: pop .35s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  .msg { font-size: 3.8vmin; font-weight: 700; }
+
+  /* 아래: 아직 안 나간 주문들 */
+  #panel { flex: 0 0 38%; background: #fff4c2; border-top: .8vmin solid #2b1a0e; display: flex; flex-direction: column; padding: 1.5vmin 2vmin; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1vmin; }
+  .panel-head h2 { margin: 0; font-size: 3.2vmin; }
+  .panel-head h2 small { font-size: 2.3vmin; font-weight: 400; opacity: .65; margin-left: 1vmin; }
+  button {
+    font: inherit; color: inherit; cursor: pointer; background: transparent;
+    border: .35vmin solid #2b1a0e; border-radius: 1.2vmin;
+  }
+  #add { font-size: 3vmin; font-weight: 700; padding: 1vmin 2.5vmin; background: #2b1a0e; color: #ffd84d; }
+  #chips { flex: 1; overflow-y: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 1.2vmin; }
+  .chip { font-size: 5.5vmin; font-weight: 900; min-width: 11vmin; padding: 1vmin 2vmin; background: #fff; }
+  .chip:active { background: #ff6b3d; }
+  .chip.first { background: #ffd84d; }
+  .empty { font-size: 3vmin; opacity: .55; align-self: center; width: 100%; }
+
+  .tools { position: fixed; top: 1.5vmin; right: 1.5vmin; display: flex; gap: 1vmin; opacity: .3; }
+  .tools:hover, .tools:active { opacity: 1; }
+  .tools button { font-size: 2.3vmin; padding: .9vmin 1.6vmin; }
+</style>
+</head>
+<body>
+  <div id="main">
+    <div class="label">지금 호출 번호</div>
+    <div id="num">-</div>
+    <div class="msg">번호가 불리면 카운터로 오세요</div>
+  </div>
+
+  <div id="panel">
+    <div class="panel-head">
+      <h2>준비 중인 주문 <span id="count"></span><small>번호를 누르면 그 번호를 호출해요</small></h2>
+      <button id="add">+ 주문 추가</button>
+    </div>
+    <div id="chips"></div>
+  </div>
+
+  <div class="tools">
+    <button id="undo">↩ 되돌리기</button>
+    <button id="reset">처음부터</button>
+  </div>
+
+<script>
+(() => {
+  const KEY = "bunsik-call-v2";
+  const $ = id => document.getElementById(id);
+  // issued: 지금까지 받은 주문 번호(1~issued), called: 호출한 번호 목록(호출 순서)
+  let s = { issued: 0, called: [] };
+  try { s = Object.assign(s, JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+  let lastTap = 0;
+
+  const waiting = () => {
+    const done = new Set(s.called), w = [];
+    for (let i = 1; i <= s.issued; i++) if (!done.has(i)) w.push(i);
+    return w;
+  };
+  const save = () => localStorage.setItem(KEY, JSON.stringify(s));
+
+  function render() {
+    const cur = s.called[s.called.length - 1];
+    $("num").textContent = cur ?? "-";
+    const w = waiting();
+    $("count").textContent = w.length ? `(${w.length})` : "";
+    const box = $("chips");
+    box.innerHTML = "";
+    if (!w.length) {
+      box.innerHTML = '<div class="empty">기다리는 주문이 없어요. 새 주문이 들어오면 "+ 주문 추가"를 누르세요.</div>';
+    }
+    w.forEach((n, i) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (i === 0 ? " first" : "");
+      b.textContent = n;
+      b.onclick = e => { e.stopPropagation(); call(n); };
+      box.appendChild(b);
+    });
+    save();
+  }
+
+  function call(n) {
+    const now = Date.now();
+    if (now - lastTap < 400) return;      // 연타 방지
+    lastTap = now;
+    if (s.called.includes(n)) return;
+    s.called.push(n);
+    render();
+    flash();
+  }
+
+  function flash() {
+    document.body.classList.remove("flash");
+    void document.body.offsetWidth;
+    document.body.classList.add("flash");
+    setTimeout(() => document.body.classList.remove("flash"), 600);
+    chime();
+  }
+
+  function chime() {
+    try {
+      const ctx = chime.ctx || (chime.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      [880, 1175].forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+        const t = ctx.currentTime + i * 0.18;
+        g.gain.setValueAtTime(0.25, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        o.start(t); o.stop(t + 0.4);
+      });
+    } catch (e) {}
+  }
+
+  // 위쪽 큰 화면을 누르면: 가장 오래 기다린 번호 호출 (없으면 새 번호를 하나 받아서 호출)
+  $("main").onclick = () => {
+    const w = waiting();
+    if (w.length) return call(w[0]);
+    s.issued++;
+    call(s.issued);
+  };
+
+  $("add").onclick = () => { s.issued++; render(); };
+
+  // 마지막 호출을 취소하고 다시 대기 목록으로
+  $("undo").onclick = () => { s.called.pop(); render(); };
+
+  $("reset").onclick = () => {
+    if (confirm("모든 번호를 지우고 처음부터 시작할까요?")) { s = { issued: 0, called: [] }; render(); }
+  };
+
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch (e) {}
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "세 번 다 구슬 눈 그대로. 캐릭터 눈은 연기시키지 마세요.",
+ "dur": 2.993,
+ "words": [
+  {
+   "text": "세",
+   "start": 0.02,
+   "end": 0.092
+  },
+  {
+   "text": "번",
+   "start": 0.15,
+   "end": 0.266
+  },
+  {
+   "text": "다",
+   "start": 0.309,
+   "end": 0.367
+  },
+  {
+   "text": "구슬",
+   "start": 0.424,
+   "end": 0.599
+  },
+  {
+   "text": "눈",
+   "start": 0.641,
+   "end": 0.743
+  },
+  {
+   "text": "그대로.",
+   "start": 0.786,
+   "end": 1.047
+  },
+  {
+   "text": "캐릭터",
+   "start": 1.596,
+   "end": 1.842
+  },
+  {
+   "text": "눈은",
+   "start": 1.885,
+   "end": 2.059
+  },
+  {
+   "text": "연기시키지",
+   "start": 2.102,
+   "end": 2.493
+  },
+  {
+   "text": "마세요.",
+   "start": 2.536,
+   "end": 2.993
+  }
+ ],
+ "source": {
+  "key": "51572a98c014e3a7aa563585b690c885",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1210,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 149
+ }
+}

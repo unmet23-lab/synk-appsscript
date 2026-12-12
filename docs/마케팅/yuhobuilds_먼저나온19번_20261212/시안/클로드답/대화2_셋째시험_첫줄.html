@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>번호 호출</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: #ffd84d;
+    color: #2b1a0e;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; cursor: pointer;
+    transition: background .2s;
+  }
+  body.flash { background: #ff6b3d; }
+  .label { font-size: 5vmin; font-weight: 700; letter-spacing: .05em; }
+  #num {
+    font-size: 48vmin; font-weight: 900; line-height: 1;
+    font-variant-numeric: tabular-nums; margin: 2vmin 0;
+  }
+  body.flash #num { animation: pop .35s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  .msg { font-size: 4.5vmin; font-weight: 700; }
+  .hint { position: fixed; bottom: 2.5vmin; width: 100%; font-size: 2.6vmin; opacity: .55; }
+  .tools { position: fixed; top: 1.5vmin; right: 1.5vmin; display: flex; gap: 1vmin; opacity: .25; }
+  .tools:hover, .tools:active { opacity: 1; }
+  .tools button {
+    font: inherit; font-size: 2.4vmin; padding: 1vmin 1.8vmin; border: 2px solid #2b1a0e;
+    background: transparent; color: inherit; border-radius: 1vmin; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+  <div class="label">지금 호출 번호</div>
+  <div id="num">0</div>
+  <div class="msg">번호가 불리면 카운터로 오세요</div>
+  <div class="hint">화면을 누르면 다음 번호</div>
+  <div class="tools">
+    <button id="back">◀ 이전</button>
+    <button id="reset">처음부터</button>
+  </div>
+
+<script>
+(() => {
+  const MAX = 99;                       // 이 번호 다음엔 1번으로 돌아감
+  const KEY = "bunsik-call-number";
+  const numEl = document.getElementById("num");
+  let n = parseInt(localStorage.getItem(KEY), 10) || 0;
+  let lastTap = 0;
+
+  function show(flash) {
+    numEl.textContent = n;
+    localStorage.setItem(KEY, n);
+    if (flash) {
+      document.body.classList.remove("flash");
+      void document.body.offsetWidth;   // 애니메이션 재시작
+      document.body.classList.add("flash");
+      setTimeout(() => document.body.classList.remove("flash"), 600);
+      chime();
+    }
+  }
+
+  function chime() {
+    try {
+      const ctx = chime.ctx || (chime.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      [880, 1175].forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+        const t = ctx.currentTime + i * 0.18;
+        g.gain.setValueAtTime(0.25, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        o.start(t); o.stop(t + 0.4);
+      });
+    } catch (e) {}
+  }
+
+  // 화면 아무 곳이나 누르면 다음 번호 (0.4초 안의 연타는 무시)
+  document.body.addEventListener("click", () => {
+    const now = Date.now();
+    if (now - lastTap < 400) return;
+    lastTap = now;
+    n = n >= MAX ? 1 : n + 1;
+    show(true);
+  });
+
+  document.getElementById("back").addEventListener("click", e => {
+    e.stopPropagation();
+    n = n <= 1 ? MAX : n - 1;
+    show(false);
+  });
+  document.getElementById("reset").addEventListener("click", e => {
+    e.stopPropagation();
+    if (confirm("번호를 0번으로 되돌릴까요?")) { n = 0; show(false); }
+  });
+
+  // 태블릿 화면이 꺼지지 않게
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch (e) {}
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
+
+  show(false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "눈 대신 쓸 몸 동작 표는, 게시글 주소에서 PDF로 받으세요.",
+ "dur": 3.222,
+ "words": [
+  {
+   "text": "눈",
+   "start": 0.02,
+   "end": 0.128
+  },
+  {
+   "text": "대신",
+   "start": 0.169,
+   "end": 0.427
+  },
+  {
+   "text": "쓸",
+   "start": 0.467,
+   "end": 0.59
+  },
+  {
+   "text": "몸",
+   "start": 0.644,
+   "end": 0.739
+  },
+  {
+   "text": "동작",
+   "start": 0.78,
+   "end": 0.997
+  },
+  {
+   "text": "표는,",
+   "start": 1.037,
+   "end": 1.267
+  },
+  {
+   "text": "게시글",
+   "start": 1.62,
+   "end": 1.891
+  },
+  {
+   "text": "주소에서",
+   "start": 1.932,
+   "end": 2.271
+  },
+  {
+   "text": "PDF로",
+   "start": 2.325,
+   "end": 2.691
+  },
+  {
+   "text": "받으세요.",
+   "start": 2.732,
+   "end": 3.221
+  }
+ ],
+ "source": {
+  "key": "4159aaf727e06d9e7cc58327787ed8eb",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1210,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 173
+ }
+}

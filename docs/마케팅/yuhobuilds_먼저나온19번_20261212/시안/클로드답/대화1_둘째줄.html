@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>주문 호출</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { height: 100%; overflow: hidden; background: #222; color: #fff;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  button { font-family: inherit; color: inherit; border: 0; cursor: pointer; }
+  #app { height: 100%; display: grid; grid-template-columns: 3fr 2fr; }
+  @media (orientation: portrait) { #app { grid-template-columns: 1fr; grid-template-rows: 3fr 2fr; } }
+
+  /* 손님용 호출 화면 */
+  #show { background: #b3261e; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1vmin; min-height: 0; }
+  .label { font-size: clamp(24px, 5vmin, 64px); font-weight: 700; letter-spacing: .05em; opacity: .9; }
+  #num { font-size: clamp(120px, 45vmin, 800px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; margin: .05em 0; }
+  #num.pop { animation: pop .5s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  .sub { font-size: clamp(20px, 3.8vmin, 48px); opacity: .95; }
+  #recent { margin-top: 3vmin; font-size: clamp(18px, 3.2vmin, 40px); opacity: .8; min-height: 1.4em; }
+  #recent b { margin: 0 .35em; font-weight: 700; }
+
+  /* 사장님 조작판 */
+  #panel { background: #2d2d2d; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .title { font-size: 16px; opacity: .7; }
+  #waiting { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; background: #1d1d1d; border-radius: 12px; padding: 10px; }
+  .chip { background: #f2b705; color: #222; font-size: clamp(24px, 4.5vmin, 44px); font-weight: 800; min-width: 3.2em; padding: .35em .5em; border-radius: 12px; }
+  .chip:active { background: #fff; }
+  .empty { opacity: .45; font-size: 18px; align-self: center; margin: auto; }
+  #add { background: #2e7d32; font-size: 20px; font-weight: 700; padding: 14px 18px; border-radius: 12px; flex: 1; }
+  #add:active { background: #43a047; }
+  #pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #entry { grid-column: span 4; background: #1d1d1d; border-radius: 10px; font-size: 32px; font-weight: 800; text-align: right; padding: 6px 14px; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+  #pad button { background: #444; font-size: 24px; font-weight: 700; padding: 12px 0; border-radius: 10px; }
+  #pad button:active { background: #666; }
+  #pad .go { background: #b3261e; grid-row: span 2; grid-column: 4; }
+  #pad .go:active { background: #d9362b; }
+  .small { background: #444; font-size: 15px; padding: 10px 14px; border-radius: 10px; }
+  .small:active { background: #666; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="show">
+    <div class="label">주문번호</div>
+    <div id="num">-</div>
+    <div class="sub">음식이 나왔어요! 🍢</div>
+    <div id="recent"></div>
+  </div>
+
+  <div id="panel">
+    <div class="row">
+      <div class="title">조리 중 (눌러서 호출)</div>
+    </div>
+    <div id="waiting"></div>
+    <div class="row">
+      <button id="add">＋ 주문 접수</button>
+    </div>
+    <div id="pad">
+      <div id="entry"></div>
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button class="go" id="go">호출</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button id="del">지움</button>
+      <button data-k="0">0</button>
+    </div>
+    <div class="row">
+      <button class="small" id="undo">↩ 호출 취소</button>
+      <button class="small" id="mute">🔔 소리</button>
+      <button class="small" id="reset">초기화</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var KEY = "callState2", MUTE = "callMute";
+  var s = { issued: 0, waiting: [], history: [] }; // history: {n, was} 최근 호출 순서
+  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.waiting) s = saved; } catch (e) {}
+  var muted = localStorage.getItem(MUTE) === "1";
+  var entry = "", ctx;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function save() { localStorage.setItem(KEY, JSON.stringify(s)); }
+  function chime() {
+    if (muted) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1320].forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.18;
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.65);
+      });
+    } catch (e) {}
+  }
+
+  function render(animate) {
+    var cur = s.history.length ? s.history[s.history.length - 1].n : "-";
+    $("num").textContent = cur;
+    if (animate) { $("num").classList.remove("pop"); void $("num").offsetWidth; $("num").classList.add("pop"); }
+
+    // 직전에 호출한 번호들 (현재 번호 제외, 중복 제거)
+    var seen = {}, prev = [];
+    for (var i = s.history.length - 2; i >= 0 && prev.length < 4; i--) {
+      var n = s.history[i].n;
+      if (n !== cur && !seen[n]) { seen[n] = 1; prev.push(n); }
+    }
+    $("recent").innerHTML = prev.length ? "이전 호출 " + prev.map(function (n) { return "<b>" + n + "</b>"; }).join("") : "";
+
+    var w = $("waiting");
+    w.innerHTML = "";
+    if (!s.waiting.length) { w.innerHTML = '<div class="empty">조리 중인 주문이 없어요<br>주문을 받으면 ＋ 주문 접수</div>'; }
+    s.waiting.forEach(function (n) {
+      var b = document.createElement("button");
+      b.className = "chip"; b.textContent = n;
+      b.onclick = function () { call(n); };
+      w.appendChild(b);
+    });
+    $("entry").textContent = entry;
+    save();
+  }
+
+  function call(n) {
+    var idx = s.waiting.indexOf(n);
+    var was = idx !== -1;
+    if (was) s.waiting.splice(idx, 1);
+    s.history.push({ n: n, was: was });
+    if (s.history.length > 50) s.history.shift();
+    entry = "";
+    chime(); render(true);
+  }
+
+  $("add").onclick = function () { s.issued++; s.waiting.push(s.issued); render(); };
+  document.querySelectorAll("#pad [data-k]").forEach(function (b) {
+    b.onclick = function () { if (entry.length < 3) { entry += b.dataset.k; $("entry").textContent = entry; } };
+  });
+  $("del").onclick = function () { entry = entry.slice(0, -1); $("entry").textContent = entry; };
+  $("go").onclick = function () { var n = parseInt(entry, 10); if (n > 0) call(n); };
+
+  $("undo").onclick = function () {
+    var h = s.history.pop();
+    if (!h) return;
+    if (h.was && s.waiting.indexOf(h.n) === -1) { s.waiting.push(h.n); s.waiting.sort(function (a, b) { return a - b; }); }
+    render(true);
+  };
+  $("reset").onclick = function () {
+    if (confirm("번호와 대기 목록을 모두 지우고 처음부터 시작할까요?")) { s = { issued: 0, waiting: [], history: [] }; entry = ""; render(true); }
+  };
+  function renderMute() { $("mute").textContent = muted ? "🔕 무음" : "🔔 소리"; }
+  $("mute").onclick = function () { muted = !muted; localStorage.setItem(MUTE, muted ? "1" : "0"); renderMute(); };
+
+  // 화면 꺼짐 방지
+  function keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () {}); }
+  keepAwake();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) keepAwake(); });
+
+  renderMute(); render(false);
+})();
+</script>
+</body>
+</html>

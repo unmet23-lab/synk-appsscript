@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>호출 번호</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b3261e; color: #fff;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  #screen { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; padding: 2vmin; }
+  .label { font-size: 7vmin; font-weight: 700; letter-spacing: .1em; opacity: .9; }
+  #num { font-size: 52vmin; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; margin: 1vmin 0; }
+  #num.pop { animation: pop .45s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .msg { font-size: 5vmin; font-weight: 600; }
+  #prev { position: absolute; left: 0; right: 0; bottom: 3vmin; text-align: center; font-size: 4vmin; opacity: .75; }
+  #prev b { margin: 0 1.5vmin; font-weight: 700; }
+  .tools { position: absolute; top: 1.5vmin; right: 1.5vmin; display: flex; gap: 1vmin; opacity: .25; }
+  .tools button { font: inherit; font-size: 3.5vmin; color: #fff; background: rgba(0,0,0,.3); border: 0;
+    border-radius: 1.5vmin; padding: 1.2vmin 2.5vmin; }
+  .tools button:active { opacity: .6; }
+  #hint { position: absolute; top: 2vmin; left: 0; right: 0; text-align: center; font-size: 3vmin; opacity: .5; }
+</style>
+</head>
+<body>
+<div id="screen">
+  <div class="label">호출 번호</div>
+  <div id="num">0</div>
+  <div class="msg">번 손님, 음식 받아가세요!</div>
+  <div id="prev"></div>
+</div>
+<div id="hint">화면을 누르면 다음 번호</div>
+<div class="tools">
+  <button id="back">◀ 이전</button>
+  <button id="reset">처음부터 (길게)</button>
+</div>
+
+<script>
+(function () {
+  var MAX = 99;                       // 이 번호 다음엔 1번으로 돌아감
+  var KEY = "bunsik-bell-number";
+  var n = parseInt(localStorage.getItem(KEY), 10) || 0;
+  var history = [];
+
+  var numEl = document.getElementById("num");
+  var prevEl = document.getElementById("prev");
+  var hintEl = document.getElementById("hint");
+
+  function render(animate) {
+    numEl.textContent = n;
+    prevEl.innerHTML = history.length
+      ? "앞서 호출: " + history.slice(-3).reverse().map(function (x) { return "<b>" + x + "</b>"; }).join("")
+      : "";
+    localStorage.setItem(KEY, n);
+    if (animate) { numEl.classList.remove("pop"); void numEl.offsetWidth; numEl.classList.add("pop"); }
+  }
+
+  var ctx;
+  function chime() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1320].forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.18;
+        o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        o.start(t); o.stop(t + 0.5);
+      });
+    } catch (e) {}
+  }
+
+  function next() {
+    if (n > 0) history.push(n);
+    n = n >= MAX ? 1 : n + 1;
+    render(true); chime();
+    hintEl.style.display = "none";
+  }
+
+  document.getElementById("screen").addEventListener("click", next);
+
+  document.getElementById("back").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (n > 0) { n = history.length ? history.pop() : Math.max(0, n - 1); render(true); }
+  });
+
+  var timer;
+  var resetBtn = document.getElementById("reset");
+  resetBtn.addEventListener("click", function (e) { e.stopPropagation(); });
+  function startHold(e) { e.stopPropagation(); timer = setTimeout(function () { n = 0; history = []; render(true); }, 1200); }
+  function endHold() { clearTimeout(timer); }
+  resetBtn.addEventListener("pointerdown", startHold);
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { resetBtn.addEventListener(ev, endHold); });
+
+  // 화면 꺼짐 방지
+  function keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () {}); }
+  keepAwake();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) keepAwake(); });
+
+  render(false);
+})();
+</script>
+</body>
+</html>

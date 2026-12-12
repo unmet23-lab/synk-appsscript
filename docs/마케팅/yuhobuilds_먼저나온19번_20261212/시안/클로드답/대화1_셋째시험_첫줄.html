@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>호출 번호</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: #fff3d6; color: #3b1d0e; overflow: hidden;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  #screen { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+  .label { font-size: 6vmin; font-weight: 700; color: #c2410c; letter-spacing: .1em; }
+  #num {
+    font-size: 48vmin; font-weight: 900; line-height: 1; color: #d62828;
+    font-variant-numeric: tabular-nums; margin: 1vmin 0 2vmin;
+  }
+  #num.pop { animation: pop .45s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: .2 } 60% { transform: scale(1.1) } 100% { transform: scale(1); opacity: 1 } }
+  .msg { font-size: 5vmin; font-weight: 700; }
+  #prev { position: absolute; left: 0; right: 0; bottom: 6vmin; text-align: center; font-size: 4vmin; color: #7c4a2d; }
+  #prev b { margin: 0 1.2vmin; font-size: 5vmin; color: #9a6b4a; }
+  .hint { position: absolute; top: 3vmin; width: 100%; text-align: center; font-size: 3vmin; color: #b08968; }
+  .ctrl { position: absolute; top: 2vmin; right: 2vmin; display: flex; gap: 1.5vmin; opacity: .45; }
+  .ctrl button {
+    font: inherit; font-size: 3vmin; padding: 1.2vmin 2.4vmin; border: 2px solid #b08968;
+    background: transparent; color: #7c4a2d; border-radius: 2vmin;
+  }
+</style>
+</head>
+<body>
+<div id="screen">
+  <div class="hint">화면을 누르면 다음 번호</div>
+  <div class="ctrl">
+    <button id="back">◀ 이전</button>
+    <button id="reset">처음부터</button>
+  </div>
+  <div class="label">번 호 출 력</div>
+  <div id="num">-</div>
+  <div class="msg">번 손님, 음식 받아가세요!</div>
+  <div id="prev"></div>
+</div>
+<script>
+(function () {
+  var KEY = "bunsik-call-number";
+  var MAX = 99;                       // 이 번호 다음엔 1번으로 돌아감
+  var cur = parseInt(localStorage.getItem(KEY), 10) || 0;
+  var hist = [];
+  var numEl = document.getElementById("num");
+  var prevEl = document.getElementById("prev");
+  var ac;
+
+  function beep() {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1320].forEach(function (f, i) {
+        var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.18;
+        o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+        g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        o.start(t); o.stop(t + 0.3);
+      });
+    } catch (e) {}
+  }
+
+  function render(animate) {
+    numEl.textContent = cur || "-";
+    var p = hist.slice(-4).reverse();
+    prevEl.innerHTML = p.length ? "앞서 호출: " + p.map(function (n) { return "<b>" + n + "</b>"; }).join("") : "";
+    localStorage.setItem(KEY, cur);
+    if (animate) { numEl.classList.remove("pop"); void numEl.offsetWidth; numEl.classList.add("pop"); }
+  }
+
+  function next() {
+    if (cur) hist.push(cur);
+    cur = cur >= MAX ? 1 : cur + 1;
+    render(true); beep();
+  }
+
+  document.getElementById("screen").addEventListener("click", next);
+  document.getElementById("back").addEventListener("click", function (e) {
+    e.stopPropagation();
+    cur = hist.length ? hist.pop() : Math.max(0, cur - 1);
+    render(true);
+  });
+  document.getElementById("reset").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (confirm("번호를 처음(1번)부터 다시 시작할까요?")) { cur = 0; hist = []; render(false); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.code === "Enter" || e.code === "ArrowRight") { e.preventDefault(); next(); }
+  });
+  render(false);
+})();
+</script>
+</body>
+</html>

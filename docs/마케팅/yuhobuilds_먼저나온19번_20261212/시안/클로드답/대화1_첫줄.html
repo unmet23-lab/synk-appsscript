@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>주문 호출</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { height: 100%; overflow: hidden; background: #b3261e; color: #fff;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  #screen { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; text-align: center; }
+  .label { font-size: clamp(28px, 6vw, 72px); font-weight: 700; letter-spacing: .05em; opacity: .9; }
+  #num { font-size: clamp(160px, 52vmin, 900px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; margin: .05em 0; }
+  #num.pop { animation: pop .5s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  .sub { font-size: clamp(22px, 4.5vw, 56px); font-weight: 500; opacity: .95; }
+  .hint { position: absolute; bottom: 14px; left: 0; right: 0; font-size: clamp(14px, 2vw, 22px); opacity: .55; }
+  #tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; opacity: .35; }
+  #tools:hover, #tools:focus-within { opacity: 1; }
+  #tools button { background: rgba(0,0,0,.35); color: #fff; border: 0; border-radius: 10px; padding: 10px 14px; font-size: 16px; font-family: inherit; }
+  #tools button:active { background: rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<div id="screen">
+  <div class="label">주문번호</div>
+  <div id="num">0</div>
+  <div class="sub">음식이 나왔어요! 🍢</div>
+  <div class="hint">화면을 누르면 다음 번호</div>
+  <div id="tools">
+    <button id="back">◀ 이전</button>
+    <button id="mute">🔔 소리</button>
+    <button id="reset">초기화</button>
+  </div>
+</div>
+<script>
+(function () {
+  var KEY = "callNumber", MUTE = "callMute", MAX = 999;
+  var numEl = document.getElementById("num");
+  var n = parseInt(localStorage.getItem(KEY), 10) || 0;
+  var muted = localStorage.getItem(MUTE) === "1";
+  var ctx;
+
+  function render(animate) {
+    numEl.textContent = n;
+    if (animate) { numEl.classList.remove("pop"); void numEl.offsetWidth; numEl.classList.add("pop"); }
+    localStorage.setItem(KEY, n);
+  }
+  function chime() {
+    if (muted) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1320].forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.18;
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.65);
+      });
+    } catch (e) {}
+  }
+  function next() { n = n >= MAX ? 1 : n + 1; render(true); chime(); }
+  function prev() { n = n <= 1 ? 0 : n - 1; render(true); }
+
+  document.getElementById("screen").addEventListener("click", next);
+  function tool(id, fn) {
+    document.getElementById(id).addEventListener("click", function (e) { e.stopPropagation(); fn(); });
+  }
+  tool("back", prev);
+  tool("reset", function () { if (confirm("번호를 0으로 초기화할까요?")) { n = 0; render(true); } });
+  var muteBtn = document.getElementById("mute");
+  function renderMute() { muteBtn.textContent = muted ? "🔕 무음" : "🔔 소리"; }
+  tool("mute", function () { muted = !muted; localStorage.setItem(MUTE, muted ? "1" : "0"); renderMute(); });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === " " || e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); next(); }
+    else if (e.key === "ArrowLeft") prev();
+  });
+
+  // 화면이 꺼지지 않도록 유지
+  function keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () {}); }
+  keepAwake();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) keepAwake(); });
+
+  renderMute(); render(false);
+})();
+</script>
+</body>
+</html>
