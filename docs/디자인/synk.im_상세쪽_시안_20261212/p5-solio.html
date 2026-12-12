@@ -9,26 +9,31 @@
 <link rel="stylesheet" href="shared.css">
 <style>
 /* 시안 5. SHIFT 01 솔리오 — 제품이 주인공인 쪽(흰 첫 화면, 솔리오 노랑은 한 번만)
-   레퍼런스: Apple 제품 쪽(apple.com) 가운데 정렬 큰 제목 아래 제품 사진을 화면 폭 그대로 까는 첫 화면
+   레퍼런스: Apple 제품 쪽(apple.com) 가운데 정렬 제목 아래 제품을 크게 두는 첫 화면
             Linear(linear.app) 실제 제품 화면을 크게 두는 짜임, Ramp(ramp.com) 숫자와 실제 화면으로 이득을 먼저 보이는 기능 줄
             Linear와 Ramp는 유호님이 헤르메스로 보내 주신 사이트이며 참고 장부 1절 「가장 먼저 본다」에 있다.
-   12-12 2차와 3차 맹검이 연달아 검은 바탕에 회색 선 상자만 놓인 AI 다크모드 틀이라 했고, 다른 쪽과 같은 왼쪽 제목, 오른쪽 그림 틀이며
-   앱 안 낱말(사무실에서 보기, 견적부)이 설명 없이 보인다고 해, 흰 바탕 가운데 정렬로 바꾸고 솔리오 구 제품 사진을 폭 그대로 깔고
-   실제 앱 할 일 카드에서 제목과 본문만 잘라 사진 왼쪽 빈 벽에 얹었다.
+   12-12 4차 맹검이 PC 앱 소개인데 실제 앱 화면 대신 검은 구 사진이 아래 절반을 덮어 하드웨어로 오해하게 하고,
+   잘라 낸 카드에는 초안 복사 단추도 없다고 해, 구 사진을 첫 화면에서 빼고 실제 솔리오 PC 앱의 할 일 화면 한 장을
+   위 막대(솔리오 표시와 탭)와 초안 복사 단추까지 자르지 않고 가운데에 창처럼 둔다. 제목은 한 줄로 줄여 화면 자리를 앱에 준다.
+   5차 맹검에서 처음 보는 사람이 모르는 낱말(점검실, 사무실 원클릭, 견적부)과 두 줄 탭, 거듭 붙은 견적부 표시가 보이고
+   창 틀과 깊이 없이 검은 상자만 놓였다는 지적을 받아, 6차에서 같은 실제 화면의 1순위 카드(답장 초안)만 크게 잘라
+   PC 창 한 벌(솔리오 표시와 창 단추가 있는 제목 막대, 1px 선, 바닥 그림자 두 겹)에 담았다. 카드 머리의 분류 표시는 지웠다.
    가져오지 않은 것: 빛나는 그러데이션 배경, 유리 질감 카드, 3D 기울기, 숫자 자동 증가 연출. */
 
-.hero{padding:112px 0 0;text-align:center;overflow:hidden}
-.hero .label{margin-bottom:18px}
-.hero h1{font-size:clamp(44px,5vw,76px)}
-.hero .lede{max-width:36em;margin:22px auto 0;color:#444;text-wrap:balance}
-.hero .btns{justify-content:center;margin:26px auto 0}
-/* 제품 사진: 구가 가운데 오게 자르고, 왼쪽 빈 벽에 실제 앱 할 일 카드를 얹는다 */
-.scene{position:relative;height:clamp(320px,30.6vw,480px);margin:40px 0 0;overflow:hidden;background:#e9e7e3}
-.scene .orb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 43%}
-.scene .note{position:absolute;left:var(--pad);bottom:48px;width:clamp(300px,34vw,500px);margin:0;text-align:left}
-.scene .note img{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 22px 60px rgba(10,10,10,.22)}
-/* 출처 한 줄은 카드 위 밝은 벽에 둔다(바닥의 회색 위에서는 읽히지 않는다) */
-.scene .note .cap{display:block;margin:0 0 10px;font-size:13px;font-weight:600;color:#333}
+.hero{padding:100px 0 28px;text-align:center;overflow:hidden}
+.hero .label{margin-bottom:14px}
+.hero h1{font-size:clamp(34px,3.4vw,50px);line-height:1.12}
+.hero h1 span{display:inline}
+.hero .lede{max-width:46em;margin:14px auto 0;color:#444;text-wrap:balance}
+.hero .btns{justify-content:center;margin:22px auto 0}
+/* 실제 솔리오 PC 앱의 1순위 카드 한 장을 PC 창에 담는다: 제목 막대(솔리오 표시, 창 단추) + 카드.
+   창 높이는 첫 화면 안에 다 들어오게 화면 높이에 맞춘다(카드 비율 1367:779, 막대 44, 안쪽 여백 20) */
+.app{width:min(calc(100% - var(--pad) * 2), 900px, calc((100vh - 434px) * 1.755 + 40px));margin:30px auto 0;border-radius:14px;overflow:hidden;background:#010101;text-align:left;box-shadow:0 0 0 1px rgba(10,10,10,.9),0 56px 90px -44px rgba(10,10,10,.6),0 18px 34px -20px rgba(10,10,10,.4)}
+.app .bar{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 18px 0 12px;background:#010101;border-bottom:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+.app .bar img{display:block;width:auto;height:30px}
+.app .bar svg{display:block;color:#8a8a8a}
+.app .body{padding:20px}
+.app .body img{display:block;width:100%;height:auto}
 
 /* 노랑 한 번: 견적 답장 초안 */
 .draft{background:var(--solio);color:#0b0b0b;padding:104px 0 0;overflow:hidden}
@@ -78,11 +83,12 @@
 @media (max-width:860px){
   .hero{padding:100px 0 0}
   .hero h1{font-size:min(10.6vw,46px)}
-  .scene{height:auto;margin-top:32px;background:none;overflow:visible}
-  .scene .orb{position:relative;inset:auto;display:block;height:300px;object-position:62% 44%}
-  .scene .note{position:relative;left:auto;bottom:auto;display:flex;flex-direction:column-reverse;width:calc(100% - 44px);margin:-44px auto 0}
-  .scene .note img{box-shadow:0 16px 40px rgba(10,10,10,.24)}
-  .scene .note .cap{margin:12px 0 0;text-align:center;color:#555}
+  .hero h1 span{display:block}
+  .app{width:calc(100% - 44px);margin-top:30px;border-radius:12px;box-shadow:0 0 0 1px rgba(10,10,10,.9),0 26px 44px -24px rgba(10,10,10,.55)}
+  .app .bar{height:36px;padding:0 12px 0 10px}
+  .app .bar img{height:20px}
+  .app .bar svg{width:72px}
+  .app .body{padding:10px}
   .draft{padding-top:72px}
   .draft .pic{margin-top:32px}
   .draft .pic img{aspect-ratio:6/5;object-position:26% 0}
@@ -109,9 +115,9 @@
     <p class="lede" data-k="P5.받침">혼자 또는 작은 팀으로 가게와 회사를 꾸리는 사장님을 위한 업무용 AI&nbsp;PC&nbsp;앱입니다</p>
     <div class="btns"><a class="btn" href="#get">PC 앱 내려받기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="/shift/ai-one-task/">내 업무 3분 웹 체험 <i aria-hidden="true">→</i></a></div>
   </div>
-  <figure class="scene">
-    <img class="orb" src="media/solio-orb.webp" alt="햇빛 드는 방의 흰 받침대 위에 떠 있는 검은 구 모양 솔리오" width="1400" height="788" fetchpriority="high">
-    <figcaption class="note"><span class="cap">실제 솔리오 PC 앱의 할 일 카드 중에서</span><img src="media/solio-draft-note.webp" alt="솔리오 할 일 카드. 고객의 견적 문의에 보낼 답장 초안이 있습니다. 「12월 행사 촬영 견적」, 초안을 복사해 메일에서 보내 주세요." width="932" height="333"></figcaption>
+  <figure class="app">
+    <div class="bar"><img src="media/solio-app-mark.webp" alt="" width="176" height="69"><svg width="92" height="14" viewBox="0 0 92 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M1 7.5h12"/><rect x="40.6" y="1.6" width="10.8" height="10.8"/><path d="M79 1.5l11 11M90 1.5l-11 11"/></svg></div>
+    <div class="body"><img src="media/solio-todo-card.webp" alt="실제 솔리오 PC 앱의 할 일 화면 가운데 1순위 카드. 고객의 견적 문의에 보낼 답장 초안이 있다고 적혀 있고 초안 복사 단추가 있습니다." width="1367" height="779" fetchpriority="high"></div>
   </figure>
 </section>
 

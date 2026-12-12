@@ -9,28 +9,40 @@
 <link rel="stylesheet" href="shared.css">
 <style>
 /* 시안 4. 엔터 04 마케팅 — 작품이 먼저 말하는 스튜디오(검정 첫 화면, 흰 작품 목록)
-   레퍼런스: Lama Lama(Awwwards 이달의 사이트 2026-07, 오늘의 사이트 2026-07-20 7.51) 굵은 세 줄 선언과
-            작품을 이름과 꼬리표는 왼쪽, 장면은 오른쪽에 둔 줄 목록으로 보여 주는 짜임
-   12-12 3차 맹검에서 단체 화보만으로는 광고를 만든다는 증거가 없고, 「오팔린」이 설명 없이 쓰였으며, 인물 위 어둠막이 촌스럽다는 지적을 받아
-   첫 화면을 반으로 나눠 오른쪽에 실제 광고(깨노니 CM송 가요제 출품작에서 제품을 든 장면)를 원본 크기(720×836) 그대로 세우고,
-   그 아래에 재생 단추와 작품 이름을 담은 검은 막대를 둔다. 어둠막은 쓰지 않는다.
+   레퍼런스: Lama Lama(Awwwards 이달의 사이트 2026-07, 오늘의 사이트 2026-07-20 7.51) 대표작이 먼저 화면을 채우고
+            굵은 선언이 뒤따르는 짜임, 작품을 이름과 꼬리표는 왼쪽, 장면은 오른쪽에 둔 줄 목록
+   12-12 4차 맹검에서 깨노니 장면의 제품 포장 글자가 뭉개진 가짜 한글이라 「제품의 이름이 선명히 남습니다」와 어긋나고,
+   왼쪽 위 빈 검정이 크다는 지적을 받아, 글자가 없는 실제 작품인 가상 기업 홍보영상(도담중공업 「이 아이를 보냅니다」, 도담중공업은 지어낸 회사)을 썼다.
+   5차 맹검에서 화면 폭으로 키운 터빈 장면이 뭉개진 기계 그림과 낮은 화질로 보이고 재생 장치가 없다는 지적이 4차에 이어 두 번 나와
+   6차에서 첫 화면을 다시 짰다. 원본(1280×720)보다 크게 키우지 않는 재생기 하나에 사람이 중심인 장면을 표지로 걸고,
+   누르면 실제 1분 1초 영상이 그 자리에서 재생된다. 기계가 빽빽한 장면은 표지로 쓰지 않는다. 어둠막과 그러데이션은 쓰지 않는다.
    가져오지 않은 것: 소리 나는 자동 재생, 커서를 따라다니는 미리보기, 화면 전체를 덮는 전환 효과. */
 
-.hero{position:relative;min-height:max(100vh,720px);display:flex;flex-direction:column;padding-top:88px;overflow:hidden}
-.hero .split{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.hero .copy{display:flex;flex-direction:column;justify-content:space-between;gap:40px;padding:12px 64px 52px var(--pad)}
-.hero h1{font-size:clamp(44px,5.6vw,84px);line-height:1.04;letter-spacing:-.055em}
+/* 첫 화면: 왼쪽 세 줄 선언과 단추, 오른쪽 재생기 하나와 작품 이름 줄 */
+.hero{padding:104px 0 60px}
+.hero .crumb{margin-bottom:28px}
+.hero .row{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:0 56px;align-items:stretch}
+.hero .copy{display:flex;flex-direction:column;justify-content:space-between;gap:36px;min-width:0}
+.hero h1{font-size:clamp(40px,4.15vw,60px);line-height:1.06;letter-spacing:-.05em}
 .hero h1 span{display:block}
 .hero h1 .l1{font-weight:300}
 .hero h1 .l2{font-weight:800}
-.hero .lede{margin-top:28px;color:#a8a8a8;max-width:26em;text-wrap:balance}
-.hero .btns{margin-top:24px}
-/* 실제 광고 한 장면: 원본 너비 그대로, 아래 검은 막대에 재생과 작품 이름 */
-.film{position:relative;margin:0;min-height:520px;background:#141414}
-.film img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
-.film figcaption{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:baseline;gap:14px;padding:18px 24px 20px;background:#0b0b0b;border-top:1px solid var(--hl-d);font-size:13px;font-weight:600;color:#8a8a8a}
-.film figcaption b{color:#fff;font-weight:700}
-.film .tc{font-family:var(--mix);font-weight:700;color:#fff}
+.hero .lede{color:#a8a8a8;max-width:22em;text-wrap:balance}
+.hero .btns{margin-top:22px}
+/* 재생기: 원본보다 작게 걸어 선명하고, 흰 원 재생 단추가 한눈에 보인다. 누르면 그 자리에서 재생과 조작 막대가 나온다 */
+.reel{margin:0;min-width:0}
+.reel .screen{position:relative;aspect-ratio:1280/636;border-radius:6px;overflow:hidden;background:#141414;box-shadow:0 0 0 1px var(--hl-d)}
+.reel img,.reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.reel video{opacity:0;transition:opacity .4s}
+.reel.playing video{opacity:1}
+.reel .play{position:absolute;left:6.5%;top:50%;z-index:2;display:grid;place-items:center;width:88px;height:88px;padding:0;border:0;border-radius:50%;background:#fff;cursor:pointer;transform:translateY(-50%);transition:transform .3s var(--ease),opacity .3s}
+.reel .play i{display:block;width:0;height:0;margin-left:6px;border-style:solid;border-width:14px 0 14px 23px;border-color:transparent transparent transparent #0b0b0b}
+.reel .play:hover{transform:translateY(-50%) scale(1.06)}
+.reel .play:focus-visible{outline:2px solid #fff;outline-offset:4px}
+.reel.playing .play{opacity:0;pointer-events:none}
+.reel figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding-top:16px;font-size:14px;font-weight:600;color:#8a8a8a}
+.reel figcaption b{color:#fff;font-weight:700}
+.reel figcaption .tc{font-family:var(--mix);font-weight:700;color:#fff}
 
 /* 작품 줄 목록 */
 .works{padding:112px 0 104px}
@@ -79,12 +91,15 @@
   .list .pic{grid-column:3;grid-row:1/3}
 }
 @media (max-width:860px){
-  .hero{min-height:0;padding-top:76px}
-  .hero .split{grid-template-columns:minmax(0,1fr)}
-  .hero .copy{gap:28px;padding:16px 22px 36px}
-  .hero h1{font-size:min(12vw,50px)}
-  .film{min-height:0;aspect-ratio:720/836}
-  .film figcaption{flex-wrap:wrap;gap:4px 10px;padding:14px 16px 16px}
+  .hero{padding:96px 0 44px}
+  .hero .crumb{margin-bottom:22px}
+  .hero .row{grid-template-columns:minmax(0,1fr);gap:28px}
+  .hero .copy{gap:22px}
+  .hero h1{font-size:min(10.4vw,44px)}
+  .reel .play{left:21%;width:68px;height:68px;transform:translate(-50%,-50%)}
+  .reel .play:hover{transform:translate(-50%,-50%) scale(1.06)}
+  .reel .play i{margin-left:5px;border-width:11px 0 11px 18px}
+  .reel figcaption{gap:4px 10px;padding-top:12px;font-size:13px}
   .works{padding:72px 0}
   .list a{grid-template-columns:34px minmax(0,1fr);gap:0 10px;padding:20px 0}
   .list h3{font-size:22px}
@@ -108,19 +123,25 @@
     <button class="menu" type="button" aria-expanded="false" aria-controls="gnb">메뉴</button>
     <nav id="gnb" aria-label="주 메뉴"><a href="/entertainment/" aria-current="true">엔터테인먼트</a><a href="/shift/">SHIFT</a><a href="/founder/">회사 소개</a><span class="lang"><b aria-current="true">한글</b><a href="/en/entertainment/marketing/" hreflang="en" lang="en">ENG</a></span></nav>
   </header>
-  <div class="split">
-    <div class="copy">
-      <nav class="crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/entertainment/">엔터테인먼트</a> <span aria-hidden="true">/</span> <span aria-current="page">마케팅</span></nav>
-      <div>
-        <h1 id="h1"><span class="l1" data-k="P4.h1.0">이야기 끝에서</span><span class="l1" data-k="P4.h1.1">제품의 이름이</span><span class="l2" data-k="P4.h1.2">선명히 남습니다</span></h1>
-        <p class="lede" data-k="P4.받침">엔터테인먼트 현장 10년 경력의 대표가 AI&nbsp;모델을 직접 연출해 시선을 끄는 한 편을 만듭니다</p>
-        <div class="btns"><a class="btn" href="/studio/fit/">60초 광고 견적 진단 <i aria-hidden="true">→</i></a><a class="btn ghost" href="#works">대표작 보기 <i aria-hidden="true">↓</i></a></div>
+  <div class="wrap">
+    <nav class="crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/entertainment/">엔터테인먼트</a> <span aria-hidden="true">/</span> <span aria-current="page">마케팅</span></nav>
+    <div class="row">
+      <div class="copy">
+        <h1 id="h1"><span class="l1" data-k="P4.h1.0">이야기 끝에서</span> <span class="l1" data-k="P4.h1.1">제품의 이름이</span> <span class="l2" data-k="P4.h1.2">선명히 남습니다</span></h1>
+        <div>
+          <p class="lede" data-k="P4.받침">엔터테인먼트 현장 10년 경력의 대표가 AI&nbsp;모델을 직접 연출해 시선을 끄는 한 편을 만듭니다</p>
+          <div class="btns"><a class="btn" href="/studio/fit/">60초 광고 견적 진단 <i aria-hidden="true">→</i></a><a class="btn ghost" href="#works">대표작 보기 <i aria-hidden="true">↓</i></a></div>
+        </div>
       </div>
+      <figure class="reel" data-src="https://cdn.synk.im/site/v1/studio/d0f862393b02c5fd/pulse-film-dodam-20261109c.mp4">
+        <div class="screen">
+          <img src="media/dodam-poster.webp" alt="노을빛 공장 마당에서 먼 곳을 바라보는 기술자" width="1280" height="636" fetchpriority="high">
+          <video playsinline preload="none" aria-label="도담중공업 「이 아이를 보냅니다」 영상"></video>
+          <button class="play" type="button" aria-label="도담중공업 「이 아이를 보냅니다」 영상 재생"><i aria-hidden="true"></i></button>
+        </div>
+        <figcaption><span class="tc">▶ 1분 1초 영상</span><b>도담중공업 「이 아이를 보냅니다」</b><span>가상 기업 홍보영상</span></figcaption>
+      </figure>
     </div>
-    <figure class="film">
-      <img src="media/kkenoni-office.webp" alt="햇살 드는 사무실에서 직원 두 사람이 깨노니 제품을 들어 보이며 웃는 광고 장면" width="720" height="836" fetchpriority="high">
-      <figcaption><span class="tc">▶ 25초 영상</span><b>깨노니 「깨노니로 깨어나라」</b><span>CM송 가요제 출품작</span></figcaption>
-    </figure>
   </div>
 </section>
 
@@ -197,5 +218,21 @@
   <div class="word" aria-hidden="true">synk</div>
 </footer>
 <script src="shared.js"></script>
+<script>
+// 재생 단추를 누를 때만 실제 영상을 불러 그 자리에서 소리와 함께 재생한다(자동 재생 없음)
+(() => {
+  const r = document.querySelector('.reel');
+  if (!r) return;
+  const v = r.querySelector('video');
+  r.querySelector('.play').addEventListener('click', () => {
+    if (!v.src) v.src = r.dataset.src;
+    v.controls = true;
+    r.classList.add('playing');
+    const p = v.play();
+    if (p && p.catch) p.catch(() => r.classList.remove('playing'));
+    v.focus();
+  });
+})();
+</script>
 </body>
 </html>

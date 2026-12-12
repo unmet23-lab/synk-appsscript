@@ -17,21 +17,23 @@
    로고, 멤버, 제목, 설명을 같은 네 칸 격자에 맞췄다. 사람 사이로 로고가 이어져 읽힌다.
    가져오지 않은 것: 마우스를 따라오는 사진, 가로 스크롤 갤러리, 자동으로 넘어가는 첫 화면. */
 
-/* 첫 화면: 흰 바탕에 팀 로고가 폭을 채우고, 오려 낸 네 멤버가 그 앞에 선다 */
-.hero{position:relative;min-height:max(100vh,760px);display:flex;flex-direction:column;padding:104px 0 40px;overflow:hidden}
+/* 첫 화면: 흰 바탕에 글자 로고(RIVET)가 폭을 채우고, 오려 낸 네 멤버가 그 앞에 선다.
+   머리는 글자 높이의 아래 절반에 겹치고, 글자 획이 머리로 꽂히지 않는 빈 자리(R 안, I와 V 사이, E 앞, T 가로대 아래)에 선다 */
+.hero{position:relative;min-height:max(100vh,760px);display:flex;flex-direction:column;padding:100px 0 36px;overflow:hidden}
 .hero > .wrap{flex:1;display:flex;flex-direction:column;width:100%}
 .hero .crumb{position:relative;z-index:3}
-.stage{position:relative;flex:1;display:flex;flex-direction:column;justify-content:flex-end;min-height:420px;margin-top:22px}
-.stage .mark{position:absolute;left:0;right:0;top:0;z-index:1;margin:0}
+.stage{position:relative;margin-top:16px}
+.stage .mark{position:relative;z-index:1;margin:0}
 .stage .mark img{display:block;width:100%;height:auto}
-.lineup{position:relative;z-index:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--ink)}
-.lineup li{position:relative;display:flex;justify-content:center;align-items:flex-end}
-.lineup figure{margin:0}
-.lineup img{display:block;width:auto;height:min(40vh,360px)}
-.lineup figcaption{position:absolute;left:0;bottom:12px;display:flex;gap:8px;align-items:baseline;font-family:var(--mix);font-size:13px;font-weight:600;color:#8a8a8a}
+.lineup{position:relative;z-index:2;height:min(37.5vh,340px);margin:-13.1% 0 0;border-bottom:1px solid var(--ink)}
+.lineup li{position:absolute;bottom:0;left:var(--x);transform:translateX(-50%)}
+.lineup figure{position:relative;margin:0}
+/* 6차: 왼쪽 끝 기준 칸이 좁아 보니만 가로로 눌리던 것을 막고(max-width), 루이는 머리가 뒤 E 획에 묻히지 않게 조금만 낮춘다(--s) */
+.lineup img{display:block;width:auto;max-width:none;height:calc(min(37.5vh,340px) * var(--s,1))}
+.lineup figcaption{position:absolute;left:50%;top:calc(100% + 12px);transform:translateX(-50%);display:flex;gap:6px;align-items:baseline;white-space:nowrap;font-family:var(--mix);font-size:13px;font-weight:600;color:#8a8a8a}
 .lineup figcaption b{color:var(--ink);font-weight:700}
-.hero .foot-row{position:relative;z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 0;align-items:end;margin-top:28px}
-.hero .foot-row h1{grid-column:1/3;font-size:clamp(40px,4vw,58px)}
+.hero .foot-row{position:relative;z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 0;align-items:end;margin-top:auto;padding-top:44px}
+.hero .foot-row h1{grid-column:1/3;font-size:clamp(38px,3.6vw,52px)}
 .hero .foot-row > div{grid-column:3/5}
 .hero .lede{color:#444;max-width:30em;text-wrap:balance}
 .hero .btns{margin-top:22px}
@@ -120,12 +122,12 @@
 }
 @media (max-width:860px){
   .hero{min-height:0;padding:96px 0 40px}
-  .stage{flex:none;min-height:0;margin-top:22px;padding-top:15vw}
-  .lineup{column-gap:6px}
-  .lineup li{flex-direction:column;justify-content:flex-end;align-items:stretch}
+  .stage{margin-top:22px}
+  .lineup{height:auto;margin:6px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:6px}
+  .lineup li{position:static;transform:none;display:flex;flex-direction:column;justify-content:flex-end}
   .lineup img{width:100%;height:auto}
-  .lineup figcaption{position:static;margin:8px 0 10px;font-size:12px}
-  .hero .foot-row{grid-template-columns:minmax(0,1fr);margin-top:26px}
+  .lineup figcaption{position:static;transform:none;justify-content:center;margin:8px 0 10px;font-size:12px}
+  .hero .foot-row{grid-template-columns:minmax(0,1fr);margin-top:0;padding-top:26px}
   .hero .foot-row h1,.hero .foot-row > div{grid-column:1}
   .hero h1{font-size:min(9.6vw,42px)}
   .roster{padding:28px 0 72px}
@@ -167,12 +169,12 @@
   <div class="wrap">
     <nav class="crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/entertainment/">엔터테인먼트</a> <span aria-hidden="true">/</span> <span aria-current="page">아티스트</span></nav>
     <div class="stage">
-      <p class="mark"><img src="/assets/v13/img/logo-rivet-dark.svg" alt="RIVET" width="630" height="150"></p>
+      <p class="mark"><img src="media/rivet-wordmark.svg" alt="RIVET" width="390" height="102"></p>
       <ul class="lineup" aria-label="RIVET 멤버 네 명">
-        <li><figure><img src="media/rivet-karin.webp" alt="검은 가죽 재킷을 입은 RIVET 카린" width="445" height="906" fetchpriority="high"><figcaption><span>01</span><b>카린</b></figcaption></figure></li>
-        <li><figure><img src="media/rivet-lea.webp" alt="가죽 재킷에 흰 민소매를 입은 RIVET 레아" width="467" height="953" fetchpriority="high"><figcaption><span>02</span><b>레아</b></figcaption></figure></li>
-        <li><figure><img src="media/rivet-rui.webp" alt="짙은 데님 재킷을 입은 RIVET 루이" width="472" height="924" fetchpriority="high"><figcaption><span>03</span><b>루이</b></figcaption></figure></li>
-        <li><figure><img src="media/rivet-bonnie.webp" alt="줄무늬 셔츠에 데님 재킷, 헤드폰을 건 RIVET 보니" width="501" height="914" fetchpriority="high"><figcaption><span>04</span><b>보니</b></figcaption></figure></li>
+        <li style="--x:11%"><figure><img src="media/rivet-karin.webp" alt="검은 가죽 재킷을 입은 RIVET 카린" width="445" height="906" fetchpriority="high"><figcaption><span>01</span><b>카린</b></figcaption></figure></li>
+        <li style="--x:36%"><figure><img src="media/rivet-lea.webp" alt="가죽 재킷에 흰 민소매를 입은 RIVET 레아" width="467" height="953" fetchpriority="high"><figcaption><span>02</span><b>레아</b></figcaption></figure></li>
+        <li style="--x:66%;--s:.93"><figure><img src="media/rivet-rui.webp" alt="짙은 데님 재킷을 입은 RIVET 루이" width="472" height="924" fetchpriority="high"><figcaption><span>03</span><b>루이</b></figcaption></figure></li>
+        <li style="--x:93%"><figure><img src="media/rivet-bonnie.webp" alt="줄무늬 셔츠에 데님 재킷, 헤드폰을 건 RIVET 보니" width="501" height="914" fetchpriority="high"><figcaption><span>04</span><b>보니</b></figcaption></figure></li>
       </ul>
     </div>
     <div class="foot-row">

@@ -13,35 +13,37 @@
             United Carriers(Awwwards 오늘의 사이트 2026-09-06, 7.28) 여정을 구간으로 나눠 한 줄에 보이는 첫 화면
    12-12 맹검 1~3차에서 작은 화면 여러 장을 한 줄에 세우면 글자가 뭉개지고 화풍이 제각각이며, 세 단계에서 끊으면 「졸업 뒤까지」 약속을
    증명하지 못한다는 지적이 이어져, 실제 PATH 화면 한 대만 크게 세우고 다섯 구간은 그림 없이 글로 한 줄에 둔다(지금 구간만 진하게).
-   가져오지 않은 것: 스크롤을 붙잡는 장면 전환, 3D, 마우스를 따라오는 그림. 아래 단계 목록은 sticky만 쓴다. */
+   가져오지 않은 것: 스크롤을 붙잡는 장면 전환, 3D, 마우스를 따라오는 그림. 아래 단계 목록은 sticky만 쓴다.
+   12-12 5차 맹검(4차 판이 5차 판보다 낫다는 쌍 판정)에서 4차 판의 약점으로 좁은 휴대폰 틀이 면접 연습 화면을 축소해 가두고
+   맨 아래 「연습할 대학」이 구분선에 잘린다, 제목·단추와 떠 있는 조회 수, 카드, 단계 줄이 흩어진다, 강조한 03 단계와 카드가 어긋난다는
+   지적을 받아 6차에서 휴대폰 틀을 버렸다. 지금 synk.im에 걸린 면접 연습 화면(데스크톱)을 창 하나로 온전히 보이고,
+   제목 위끝과 창 위끝, 조회 기록 아래끝과 창 아래끝을 한 격자에 맞췄다. 첫 화면 단계 줄은 강조 없이 여정 전체를 보인다. */
 
-/* 첫 화면: 왼쪽 큰 두 줄 제목과 설명, 오른쪽 실제 PATH 화면 한 대, 아래 다섯 구간 한 줄 */
+/* 첫 화면: 왼쪽 제목, 설명, 단추, 조회 기록 한 줄. 오른쪽 실제 PATH 화면 창. 아래 다섯 구간 한 줄 */
 .hero{padding:104px 0 0}
-.hero .row{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:0 64px}
-.hero .copy{display:flex;flex-direction:column;min-width:0;padding-bottom:32px}
-.hero .crumb{margin-bottom:26px}
-.hero .label{margin-bottom:18px}
+.hero .row{display:grid;grid-template-columns:minmax(0,4.8fr) minmax(0,7.2fr);grid-template-rows:auto auto 1fr auto;column-gap:56px;padding-bottom:44px}
+.hero .crumb{grid-column:1;grid-row:1;margin-bottom:24px}
+.hero .label{grid-column:1;grid-row:2;margin-bottom:18px}
 .hero .label em{margin-left:14px;font-family:var(--kr);font-style:normal;font-weight:600;letter-spacing:-.01em;color:#555}
-.hero h1{font-size:clamp(44px,5vw,72px)}
-.hero .lede{max-width:31em;margin-top:26px;color:#444;text-wrap:balance}
+.hero .copy{grid-column:1;grid-row:3;min-width:0}
+.hero h1{font-size:clamp(40px,4.3vw,62px)}
+.hero .lede{max-width:24em;margin-top:24px;color:#444;text-wrap:balance}
 .hero .btns{margin-top:26px}
-.hero .copy .stat{margin-top:auto;padding-top:32px}
-/* 실제 화면 한 대: 위 모서리만 둥글게, 아래는 구간 줄의 선에 닿게 자른다 */
-.device{justify-self:center;align-self:end;width:min(100%,340px);height:clamp(460px,calc(100vh - 300px),640px);margin:0;overflow:hidden;border-radius:34px 34px 0 0;box-shadow:0 0 0 1px rgba(10,10,10,.14)}
-.device img{display:block;width:100%;height:auto}
-/* 다섯 구간: 그림 없이 번호, 이름, 한 줄. 지금 구간만 위 선이 굵고 글이 진하다 */
-.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--hl-l)}
-.road li{margin-top:-1px;border-top:2px solid transparent}
-.road li.on{border-top-color:var(--ink)}
+/* 조회 기록: 떠 있지 않게 헤어라인 한 줄 위에 숫자와 뜻을 나란히, 아래끝은 창 아래끝과 같다 */
+.stat{grid-column:1;grid-row:4;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 16px;margin:36px 0 0;padding-top:18px;border-top:1px solid var(--hl-l)}
+.stat b{font-family:var(--mix);font-size:clamp(44px,3.9vw,56px);font-weight:800;line-height:.9;letter-spacing:-.055em}
+.stat b small{font-family:var(--kr);font-size:.4em;font-weight:700;letter-spacing:-.03em;margin-left:.1em}
+.stat span{font-size:15px;font-weight:600;color:#555;letter-spacing:-.01em}
+/* 실제 화면 창: 잘림 없이 네 모서리를 다 보이고, 1px 선과 낮은 그림자 하나로 바닥에서 띄운다 */
+.app{grid-column:2;grid-row:3/5;align-self:start;margin:0;min-width:0;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(10,10,10,.12),0 34px 60px -34px rgba(10,10,10,.38)}
+.app img{display:block;width:100%;height:auto}
+/* 다섯 구간: 그림 없이 번호, 이름, 한 줄. 첫 화면에서는 어느 구간도 따로 강조하지 않는다 */
+.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--ink)}
 .road a{display:block;height:100%;padding:16px 24px 26px 0;color:#6f6f6f;transition:color .25s}
-.road li.on a,.road a:hover{color:var(--ink)}
+.road a:hover{color:var(--ink)}
 .road .n{font-family:var(--mix);font-size:13px;font-weight:700}
-.road b{display:block;margin-top:6px;font-size:17px;font-weight:800;letter-spacing:-.03em}
+.road b{display:block;margin-top:6px;font-size:17px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
 .road .t{display:block;margin-top:6px;font-size:14px;font-weight:500;line-height:1.5;letter-spacing:-.01em}
-.stat{margin:0}
-.stat b{display:block;font-family:var(--mix);font-size:clamp(56px,6vw,88px);font-weight:800;line-height:.95;letter-spacing:-.06em}
-.stat b small{font-family:var(--kr);font-size:.36em;font-weight:700;letter-spacing:-.03em;margin-left:.12em}
-.stat span{display:block;margin-top:12px;font-size:15px;font-weight:600;color:#555;letter-spacing:-.01em}
 
 
 
@@ -105,12 +107,12 @@
   .hero{padding-top:100px}
   .hero h1{font-size:min(10.4vw,46px);text-wrap:balance}
   .hero .label em{display:block;margin:8px 0 0}
-  .hero .row{grid-template-columns:minmax(0,1fr)}
-  .hero .copy{padding-bottom:28px}
-  .device{width:74%;height:auto;max-height:480px;border-radius:26px 26px 0 0}
+  .hero .row{display:flex;flex-direction:column;padding-bottom:36px}
+  .stat{margin-top:30px}
+  .stat b{font-size:44px}
+  .app{margin-top:28px;border-radius:14px}
   .road{grid-template-columns:minmax(0,1fr)}
-  .road li{margin:0;border-top:0;border-bottom:1px solid var(--hl-l)}
-  .road li.on{border-bottom-color:var(--ink)}
+  .road li{border-bottom:1px solid var(--hl-l)}
   .road a{display:grid;grid-template-columns:34px minmax(0,1fr);padding:14px 0}
   .road b{margin-top:0}
   .road .t{grid-column:2}
@@ -147,20 +149,20 @@
   </header>
   <div class="wrap">
     <div class="row">
+      <nav class="crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/entertainment/">엔터테인먼트</a> <span aria-hidden="true">/</span> <span aria-current="page">라이프</span></nav>
+      <span class="label">SYNK PATH<em>몽골 학생의 한국 유학 관리</em></span>
       <div class="copy">
-        <nav class="crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/entertainment/">엔터테인먼트</a> <span aria-hidden="true">/</span> <span aria-current="page">라이프</span></nav>
-        <span class="label">SYNK PATH<em>몽골 학생의 한국 유학 관리</em></span>
         <h1 id="h1" class="duo"><span class="l1" data-k="P1.h1_가는줄">보내고 끝나는 대신</span> <span class="l2" data-k="P1.h1_굵은줄">졸업 뒤까지 챙깁니다</span></h1>
         <p class="lede" data-k="P1.받침">숏폼에서 한국어 앱, 유학 관리로 이어져 학생이 단계마다 혼자 헤매지 않습니다</p>
         <div class="btns"><a class="btn" href="/path/app/">PATH 앱 열기 <i aria-hidden="true">→</i></a><a class="btn ghost" href="/study-abroad/check/">60초 자격과 비용 확인 <i aria-hidden="true">→</i></a></div>
-        <p class="stat"><b class="num">122만<small>회</small></b><span data-k="P3.숫자_머리">몽골어 세 채널이 쌓아 온 조회 기록</span></p>
       </div>
-      <figure class="device"><img src="media/path-interview.webp" alt="PATH 앱의 대학 입학 면접 연습 화면. 면접관 세 사람 사진 아래 여섯 질문에 한국어로 답해 보라는 안내" width="430" height="872" fetchpriority="high"></figure>
+      <p class="stat"><b class="num">122만<small>회</small></b><span data-k="P3.숫자_머리">몽골어 세 채널이 쌓아 온 조회 기록</span></p>
+      <figure class="app"><picture><source media="(max-width:860px)" srcset="media/path-interview-phone.webp" width="692" height="1408"><img src="media/path-interview-desk.webp" alt="PATH 앱의 대학 입학 면접 연습 화면. 연습용 가상 면접관 두 사람 그림 옆에 6개 핵심 질문에 한국어로 직접 답하라는 안내와 연습할 대학 고르기" width="1494" height="862" fetchpriority="high"></picture></figure>
     </div>
     <ol class="road" aria-label="숏폼에서 졸업 뒤까지 이어지는 다섯 구간">
       <li><a href="#s1"><span class="n">01</span><b data-k="P1.단계.0.이름">만나기</b><span class="t" data-k="P1.단계.0.한줄">모국어 짧은 영상으로 매일 한국어를 접합니다</span></a></li>
       <li><a href="#s2"><span class="n">02</span><b data-k="P1.단계.1.이름">어학 준비</b><span class="t" data-k="P1.단계.1.한줄">드라마 장면에서 직접 말하며 실력을 다집니다</span></a></li>
-      <li class="on"><a href="#s3" aria-current="step"><span class="n">03</span><b data-k="P1.단계.2.이름">대학 선택</b><span class="t" data-k="P1.단계.2.한줄">등록금과 한국어 기준에 맞는 학교를 고릅니다</span></a></li>
+      <li><a href="#s3"><span class="n">03</span><b data-k="P1.단계.2.이름">대학 선택</b><span class="t" data-k="P1.단계.2.한줄">등록금과 한국어 기준에 맞는 학교를 고릅니다</span></a></li>
       <li><a href="#s4"><span class="n">04</span><b data-k="P1.단계.3.이름">현지 생활</b><span class="t" data-k="P1.단계.3.한줄">출결과 체류 기한, 멘토 면담을 함께 봅니다</span></a></li>
       <li><a href="#s5"><span class="n">05</span><b data-k="P1.단계.4.이름">취업 대비</b><span class="t" data-k="P1.단계.4.한줄">공식 창구 기준으로 오늘 할 일을 정리합니다</span></a></li>
     </ol>
