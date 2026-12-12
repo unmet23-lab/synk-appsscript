@@ -16,6 +16,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 export const SCHEMA = 'synk-pairwise-tournament/v1';
@@ -240,7 +241,32 @@ export function recordVote({ outDir, matchId, judge, winnerSymbol, axisWinners, 
   const vote = { ...(key.bracketId ? { bracketId: key.bracketId } : {}), matchId, judge: normalizeJudge(judge), winnerSymbol: winner, axisWinners: axes, ...guards, at: new Date().toISOString() };
   fs.mkdirSync(outDir, { recursive: true });
   fs.appendFileSync(path.join(outDir, VOTES_FILE), `${JSON.stringify(vote)}\n`, 'utf8');
+  // 사람(오너) 투표만 human_diff로 남긴다 — AI 심사자 투표는 L3_HUMAN 학습원이 아니다
+  if (isOwner(vote.judge)) tasteCapture(key, match, vote);
   return vote;
+}
+
+/** 고유 엔진 학습 스풀(2026-12-12 트랙 4) — 이긴 안 · 진 안과 보호 3줄을 남긴다. 실패해도 투표 기록에는 영향이 없다(Fail-Open) */
+function tasteCapture(key, match, vote) {
+  try {
+    const winnerId = match[vote.winnerSymbol];
+    const loserId = match[vote.winnerSymbol === 'A' ? 'B' : 'A'];
+    const bracketId = key.bracketId ?? null;
+    createRequire(import.meta.url)('./lib/고유학습포집.js').captureTasteDiff({
+      source: 'pairwise_tournament', businessUnit: 'CONTENTS', taskSignature: 'taste.pairwise.vote',
+      stateSnapshot: { bracketId, matchId: vote.matchId, candidates: [match.A, match.B] },
+      aiDraftPayload: { candidateId: loserId, bracketId, matchId: vote.matchId, judge: vote.judge },
+      humanFinalPayload: { candidateId: winnerId, axisWinners: vote.axisWinners, weakestMoment: vote.weakestMoment,
+        preserveStrength: vote.preserveStrength, singleNextUpgrade: vote.singleNextUpgrade },
+      rejectedAlternatives: [loserId],
+      // 결정 당시 대결한 두 후보 식별자(심사평 제외)
+      candidateActions: [match.A, match.B],
+      tags: [isOwner(vote.judge) ? 'owner_vote' : 'ai_judge_vote', ...Object.keys(vote.axisWinners)],
+      // 대결 후보 쌍 · 투표 시각까지 넣는다 — bracketId 없는 두 토너먼트의 같은 matchId도 후보가 다르면 다른 id.
+      // 투표 시각까지 넣는다 — 같은 오너가 나중에 선택을 바꿔 다시 투표하면 새 trace_id · diff_id(같은 투표 객체 재처리는 멱등)
+      seed: `pairwise:${bracketId}:${vote.matchId}:${match?.A ?? ''}:${match?.B ?? ''}:${vote.judge}:${vote.at || ''}`,
+    });
+  } catch { /* Fail-Open */ }
 }
 
 const expected = (ra, rb) => 1 / (1 + 10 ** ((rb - ra) / 400));

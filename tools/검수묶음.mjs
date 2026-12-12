@@ -3190,14 +3190,104 @@ const 다시요약 = 고리들 => 고리들.filter(g => g.델타).map(g => ({ �
   const v = g.대상판정.get(대상열쇠(t.고리, t.번호));
   return { 아이디: t.아이디, 번호: t.번호, 출처: t.출처, 등급: t.등급, 풀림: v ? v.풀림 : null, 메모: v?.메모 ?? '', 누구: v?.누구 ?? null };
 }) }));
-/** 저장된 통과 문자열을 믿지 않고 원문 답·입력·정책·현재 파일을 읽는 배포 공통 API. 다시 검수 묶음을 주면 처음 검수까지 사슬을 따라 보고, 사슬 끝 후보를 증명으로 낸다. */
-export function 검수확인(folderOrId, { 저장소 = null } = {}) {
+/** 검수확인과 같은 판정에 사슬 고리들을 곁들인다 — 확인 CLI의 학습 스풀만 고리들을 쓴다(결과 객체 모양은 검수확인과 같다). */
+function 검수확인고리포함(folderOrId, { 저장소 = null } = {}) {
   try {
     const r = 사슬판정(폴더찾기(folderOrId), { 저장소 });
     const 통과 = r.사유.length === 0;
     const 카본전체판확인 = 통과 && r.고리들.length === 1 && r.고리들[0].카본전체판확인;
-    return { 통과, 사유: r.사유, 증명: r.증명, ...(카본전체판확인 ? { 카본전체판확인 } : {}), ...(r.고리들.length > 1 ? { 다시: 다시요약(r.고리들) } : {}) };
-  } catch (e) { return { 통과: false, 사유: [e.message], 증명: null }; }
+    return { 결과: { 통과, 사유: r.사유, 증명: r.증명, ...(카본전체판확인 ? { 카본전체판확인 } : {}), ...(r.고리들.length > 1 ? { 다시: 다시요약(r.고리들) } : {}) }, 고리들: r.고리들 };
+  } catch (e) { return { 결과: { 통과: false, 사유: [e.message], 증명: null }, 고리들: [] }; }
+}
+/** 저장된 통과 문자열을 믿지 않고 원문 답·입력·정책·현재 파일을 읽는 배포 공통 API. 다시 검수 묶음을 주면 처음 검수까지 사슬을 따라 보고, 사슬 끝 후보를 증명으로 낸다. */
+export function 검수확인(folderOrId, { 저장소 = null } = {}) {
+  return 검수확인고리포함(folderOrId, { 저장소 }).결과;
+}
+
+// ── 학습 스풀(2026-12-12 트랙 4B · SYNK-Guard-1 학습원) ─────────────────────
+// 다시 검수 사슬이 통과했고 그 사이 P0·P1 지적이 풀림으로 닫혔으면, 「AI 검수 지적 → 고쳐서 통과한 최종」을 결정 trace(L2) 한 건으로 남긴다.
+// AI 검수만 통과한 것은 사람(유호님)의 직접 선택이 아니다 — human_diff(L3_HUMAN)로 보내 사람 정답 원장을 오염시키지 않는다.
+// Fail-Open: 어떤 실패도 던지지 않고 판정 결과 · 종료 코드 · 증명을 바꾸지 않는다. 파일 원문은 싣지 않고 경로와 SHA256만 싣는다.
+const 고리이름 = g => (typeof g === 'string' ? g : g?.이름 ?? null);
+const 최종파일상한 = 40;
+const 최종파일바이트예산 = 12_000;   // chosen_action 16,384바이트 한도에서 끝고리 · 해시 · 요약 몫을 남긴다
+const 경로상한 = 300;
+/** 긴 경로는 앞 130자 + 전체 해시 12자리 + 끝 130자로 줄인다 — 끝 파일명만 다른 두 경로가 같은 값으로 겹치지 않는다 */
+export function 경로줄이기(경로) {
+  const 전체 = String(경로 ?? '');
+  const 글자 = Array.from(전체);   // 서로게이트 쌍을 반으로 자르지 않게 코드 포인트로 센다
+  if (글자.length <= 경로상한) return 전체;
+  const 해시 = crypto.createHash('sha256').update(전체, 'utf8').digest('hex').slice(0, 12);
+  return `${글자.slice(0, 130).join('')}…#${해시}…${글자.slice(-130).join('')}`;
+}
+const 고리입력해시 = g => (g && typeof g === 'object' ? g.최종?.검토입력해시 ?? g.검토입력해시 ?? null : null);
+/** 스풀에 남길 한 쌍을 만든다 — 조건이 안 맞으면 null(순수 함수, 던지지 않는다) */
+export function 통과패치포집거리(결과, 고리들) {
+  try {
+    if (!결과 || 결과.통과 !== true || !Array.isArray(고리들) || 고리들.length <= 1) return null;
+    const 증명 = 결과.증명;
+    if (!증명 || typeof 증명.검토입력해시 !== 'string' || !증명.검토입력해시) return null;
+    const 풀린 = (Array.isArray(결과.다시) ? 결과.다시 : []).flatMap(g => (Array.isArray(g?.대상) ? g.대상 : []))
+      .filter(t => t && ['P0', 'P1'].includes(t.등급) && t.풀림 === true)
+      // 자유 글 메모는 싣지 않는다 — 소스 인용이 학습 원장으로 새지 않게 구조 정보만 남긴다
+      .map(t => ({ 아이디: t.아이디 ?? null, 번호: t.번호 ?? null, 출처: t.출처 ?? null, 등급: t.등급, 풀림: true }));
+    if (!풀린.length) return null;
+    const 끝고리이름 = (v => (v == null ? null : String(v).slice(0, 200)))(고리이름(고리들[고리들.length - 1]));
+    if (!끝고리이름) return null;
+    const 정책 = 증명.정책 || {};
+    const 고유등급들 = [...new Set(풀린.map(t => t.등급))];
+    const 전체파일 = Array.isArray(증명.최종파일) ? 증명.최종파일 : [];
+    // 앞 40개까지, 그리고 바이트 예산 안에서만 싣는다. 원본 경로가 예산에 들어가면 그대로 싣고,
+    // 그 한 항목만으로 예산을 넘을 때만 경로줄이기로 줄인다. 줄였거나 빠진 파일이 있으면 잘림: true
+    // (잘림이 false면 모든 파일의 원본 경로가 손실 없이 실려 있다)
+    const 실을파일 = [];
+    let 바이트 = 0;
+    let 손실 = 전체파일.length > 최종파일상한;
+    const 항목만들기 = (f, 경로) => ({ 경로, sha256: typeof f?.sha256 === 'string' ? f.sha256.slice(0, 64) : null, 역할: typeof f?.역할 === 'string' ? f.역할.slice(0, 40) : null });
+    const 크기재기 = 항목 => Buffer.byteLength(JSON.stringify(항목)) + 1;
+    for (const f of 전체파일.slice(0, 최종파일상한)) {
+      let 항목 = 항목만들기(f, String(f?.경로 ?? ''));
+      if (바이트 + 크기재기(항목) > 최종파일바이트예산) {
+        손실 = true;
+        // 앞 파일들로 예산이 찼으면 멈춘다 — 원본 한 항목이 예산 전체를 넘을 때만 줄여 싣는다
+        if (크기재기(항목) <= 최종파일바이트예산) break;
+        항목 = 항목만들기(f, 경로줄이기(f?.경로));
+        if (바이트 + 크기재기(항목) > 최종파일바이트예산) break;
+      }
+      실을파일.push(항목);
+      바이트 += 크기재기(항목);
+    }
+    return {
+      source: 'review_patch_resolved',
+      businessUnit: 'CORE_OPS',
+      taskSignature: 고유등급들.includes('P0') ? 'guard.review.p0_resolved' : 'guard.review.p1_resolved',
+      stateSnapshot: { 앞고리들: 고리들.slice(0, -1).map(g => ({ 이름: 고리이름(g), 검토입력해시: 고리입력해시(g) })) },
+      // 결정 당시 후보 — 이번 사슬에서 풀려 닫힌 P0·P1 지적들(구조 정보만)
+      candidateActions: 풀린,
+      chosenAction: {
+        끝고리: 끝고리이름, 검토입력해시: 증명.검토입력해시,
+        // chosen_action 16KiB 한도 — 파일은 앞 40개만 싣고 전체 수와 잘림 여부를 함께 남긴다
+        최종파일: 실을파일,
+        총파일수: 전체파일.length,
+        잘림: 손실 || 실을파일.length < 전체파일.length,
+        verifiedByReview: true,
+      },
+      tags: [정책.종류, 정책.등급, ...고유등급들].filter(Boolean),
+      seed: `review_resolved:${끝고리이름}:${증명.검토입력해시}`,
+    };
+  } catch { return null; }
+}
+/** 통과한 P0·P1 고침을 결정 trace로 학습 스풀에 남긴다(Fail-Open — 늘 풀리는 Promise, 결과 객체는 건드리지 않는다) */
+export async function 스풀기록_통과패치(결과, 고리들, opts = {}) {
+  try {
+    if (process.env.SYNK_AGENT_LOOP_V1 === 'off' || process.env.SYNK_TIER4_TRACE_V1 === 'off') return { ok: true, skipped: true, reason: 'switch_off' };
+    const 거리 = 통과패치포집거리(결과, 고리들);
+    if (!거리) return { ok: true, skipped: true, reason: 'not_eligible' };
+    const { captureDecisionTrace } = (opts.포집 || require('./lib/고유학습포집.js'));
+    return await captureDecisionTrace({ ...거리, executionLayer: 'L2_LLM', provider: 'internal-review-capture', ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}) });
+  } catch (e) {
+    return { ok: false, reason: e?.code ?? 'CAPTURE_FAILED' };
+  }
 }
 
 // ── 다시 검수(고친 diff만) ─────────────────────────────────────────────
@@ -3971,7 +4061,14 @@ async function main(argv) {
   if (!fs.existsSync(path.join(폴더, '묶음.json'))) { 틀림(`묶음이 없다: ${폴더}`); return 2; }
   const 목록 = readJson(path.join(폴더, '묶음.json'));
   if (목록.갈래 === '합침' && !['확인', '집계'].includes(o.명령)) { 틀림(`${목록.이름}은 합침 고리다 — 검수자를 부르지 않는 기계 대조라 ${o.명령}을 하지 않는다(확인 · 집계만). 고침이 있으면 다시 <새 이름> --앞 ${목록.이름}`); return 2; }
-  if (o.명령 === '확인') { const r = 검수확인(폴더, { 저장소: o.저장소 }); console.log(JSON.stringify(r, null, 2)); return r.통과 ? 0 : 1; }
+  if (o.명령 === '확인') {
+    const { 결과: r, 고리들 } = 검수확인고리포함(폴더, { 저장소: o.저장소 });
+    console.log(JSON.stringify(r, null, 2));
+    const 코드 = r.통과 ? 0 : 1;
+    // 학습 스풀은 판정 · 출력 · 종료 코드가 정해진 뒤에만, 실패해도 무시한다(Fail-Open)
+    try { await 스풀기록_통과패치(r, 고리들); } catch { /* 무시 */ }
+    return 코드;
+  }
   if (o.명령 === '검수받기') {
     if (!o.남은[0] || !o.검수자 || o.묶음?.length !== 1) throw new Error('검수받기 <이름> <답파일> --검수자 Claude|GPT|아르곤(다시 검수 묶음은 Fable도) --묶음 A');
     const r = 검수받기(폴더, o.검수자, o.묶음[0], fs.readFileSync(path.resolve(o.남은[0]), 'utf8'));

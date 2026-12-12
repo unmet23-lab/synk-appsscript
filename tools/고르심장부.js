@@ -193,9 +193,29 @@ function 고르심안(o, 장부, 참고사건) {
   if (!지금 || !지금.후보.length) throw new 받지않음(`묶음 ${o.묶음}이 장부에 없다 — 보이기 전에 예측부터 적는다(예측 없이 보여 드렸으면 그 묶음은 적지 않는다)`);
   if (!o.말씀 || !o.말씀.trim()) throw new 받지않음('--말씀이 없다(유호님 말씀을 그대로 적는다)');
   const 고름 = 고름풀기(o.고름, 지금.후보.map((c) => c.이름), '고름');
-  덧붙이기(장부, { 때: o.때 || new Date().toISOString(), 묶음: o.묶음, 종류: '고르심', 고름, 말씀: o.말씀.trim(), ...(o.출처id ? { 출처id: String(o.출처id) } : {}) });
+  const 사건 = { 때: o.때 || new Date().toISOString(), 묶음: o.묶음, 종류: '고르심', 고름, 말씀: o.말씀.trim(), ...(o.출처id ? { 출처id: String(o.출처id) } : {}) };
+  덧붙이기(장부, 사건);
+  취향포집(o, 지금, 사건);
   const 줄 = 맞힘표(묶음들([...(Array.isArray(참고사건) ? 참고사건 : []), ...읽기(장부)]).get(o.묶음)).map((x) => `${x.누가} ${x.맞힘 ? '맞힘' : '빗나감'}(${x.예측.length ? x.예측.join(', ') : '없음'})`);
   return `고르심 적음 — ${o.묶음} → ${고름.length ? 고름.join(', ') : '없음'} · ${줄.join(' · ') || '센 예측 없음'}`;
+}
+
+/** 고유 엔진 학습 스풀(2026-12-12 트랙 4) — 직전 AI 예측과 유호님 고르심의 차이를 남긴다. 실패해도 고르심 기록에는 영향이 없다(Fail-Open) */
+function 취향포집(o, 지금, 사건) {
+  try {
+    const 예측 = 지금.예측.at(-1);
+    require('./lib/고유학습포집.js').captureTasteDiff({
+      source: 'goreusim', businessUnit: 'CONTENTS', taskSignature: `taste.goreusim.${지금.단계 || '기타'}`,
+      stateSnapshot: { 묶음: o.묶음, 편: 지금.편 || '', 단계: 지금.단계 || '', 장르: 지금.장르 || '', 후보: 지금.후보.map((c) => c.이름) },
+      aiDraftPayload: 예측 ? { 누가: 예측.누가, 고름: 예측.고름 || [], 순위: 예측.순위 || [], 까닭: 예측.까닭 ?? null } : { 누가: null, 고름: [], 순위: [], 까닭: null },
+      humanFinalPayload: { 고름: 사건.고름, 말씀: 사건.말씀 },
+      rejectedAlternatives: 지금.후보.map((c) => c.이름).filter((이름) => !사건.고름.includes(이름)),
+      // 결정 당시 실제 후보 이름 — 고른 안과 탈락안을 합친 순수 식별자(응답 객체는 섞지 않는다)
+      candidateActions: [...new Set([...사건.고름, ...지금.후보.map((c) => c.이름)])],
+      tags: [지금.단계, 지금.장르].filter(Boolean),
+      seed: `goreusim:${o.묶음}:${사건.때}`,
+    });
+  } catch { /* Fail-Open */ }
 }
 
 /** 예측 사건 원본 배열을 대상 장부에 건별로 되살린다 — (때, 누가, Boolean(뒤늦게), 고름, 까닭)이 같은 예측이 장부에 없을 때만 필드 그대로 덧붙인다.

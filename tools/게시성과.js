@@ -98,6 +98,37 @@ function appendLines(file, lines) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const eol = fs.existsSync(file) ? eolOf(fs.readFileSync(file, 'utf8').slice(0, 4096)) : '\n';
   fs.appendFileSync(file, lines.map(l => JSON.stringify(l)).join(eol) + eol, 'utf8');
+  for (const line of lines) 성과보상포집(line);
+}
+
+/** 72시간 · 7일 판정 줄 → 0..1 기본 점수(판정 이름과 평소 대비 배수를 섞는다) */
+function 성과점수(line) {
+  const byVerdict = ['상위 25%', '잘됨'].includes(line.verdict) ? 1.0 : line.verdict === '보통' ? 0.5 : 0.1;
+  const m = Number(line.multiple?.value);
+  // 배수 0도 실제 관측값이다 — 결측(null · 비수)만 판정 이름으로 대신한다. 배수가 커지면 점수도 줄지 않는다
+  const hasMultiple = line.multiple?.value != null && Number.isFinite(m) && m >= 0;
+  const score = hasMultiple ? (byVerdict + Math.min(1, m / 2)) / 2 : byVerdict;
+  return Math.max(0, Math.min(1, score));
+}
+
+/** 고유 엔진 학습 스풀(2026-12-12 트랙 4) — 새 72h 판정 줄을 지연 보상으로 남긴다. 실패해도 장부 기록에는 영향이 없다(Fail-Open).
+ *  c19 DDL은 AD_WATCH_72H만 받으므로 7d 줄은 격리를 만들지 않게 건너뛴다. rawOutcomeValue는 평소 대비 배수 한 단위만 쓰고, 배수가 없으면 남기지 않는다 */
+function 성과보상포집(line, opts = {}) {
+  try {
+    if (!line || line.kind !== '판정' || line.point !== '72h') return null;
+    const m = line.multiple?.value;
+    // c19는 p_raw_outcome_value IS NULL을 INVALID_DELAYED_REWARD_ARGS로 거절한다 — 배수를 못 잰 72h 줄은 7d처럼 조용히 건너뛴다
+    if (m == null || !Number.isFinite(Number(m)) || Number(m) < 0) return null;
+    const raw = Number(m);
+    return require('./lib/고유학습포집.js').captureDelayedReward({
+      source: 'post_perf', businessUnit: 'MARKETING', rewardHorizon: 'AD_WATCH_72H',
+      postKey: line.post, rawOutcomeValue: raw, baseUnhintedScore: 성과점수(line), penaltyScore: 0,
+      meta: { channel: line.channel ?? null, platform: line.platform ?? null, format: line.format ?? null, brand: line.brand ?? null,
+        folder: line.folder ?? null, hook: line.hook ?? null, verdict: line.verdict ?? null, multiple: line.multiple?.value ?? null },
+      seed: `post_perf:${line.post}:${line.point}`,
+      ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}),
+    });
+  } catch { return null; }
 }
 
 /** 요약을 쓴다 — 줄끝만 다르면 쓰지 않는다. 바뀌었으면 true */
@@ -949,4 +980,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 인자, 화면값, run, 실사학습갱신, 실사학습파일, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };
+module.exports = { appendLines, 성과점수, 성과보상포집, 인자, 화면값, run, 실사학습갱신, 실사학습파일, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };

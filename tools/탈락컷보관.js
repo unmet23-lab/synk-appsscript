@@ -195,6 +195,24 @@ function markUsed(bank, { id, 쇼츠 }) {
   return item;
 }
 
+/** 고유 엔진 학습 스풀(2026-12-12 트랙 4) — 탈락 컷과 살린 컷의 쌍을 남긴다. 실패해도 은행 등록에는 영향이 없다(Fail-Open) */
+function 취향포집(item, opts = {}) {
+  try {
+    return require('./lib/고유학습포집.js').captureTasteDiff({
+      source: 'rejected_cut_bank', businessUnit: 'CONTENTS', taskSignature: `taste.rejected_cut.${item.결함}`,
+      stateSnapshot: { id: item.id, 편: item.편, 결함: item.결함, 목적: item.목적, 출처: item.출처 },
+      aiDraftPayload: { beforePath: item.이전, defect: item.결함, piece: item.편 },
+      humanFinalPayload: { afterPath: item.이후, directionNote: item.연출메모, purpose: item.목적 },
+      rejectedAlternatives: [item.이전],
+      // 결정 당시 후보 컷 — 탈락 컷과 살린 컷의 경로
+      candidateActions: [item.이전, item.이후].filter(Boolean),
+      tags: [item.결함, item.목적, item.출처],
+      seed: `rejected_cut:${item.id}`,
+      ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}),
+    });
+  } catch { return Promise.resolve({ ok: false, reason: 'CAPTURE_FAILED' }); }
+}
+
 const HELP = `탈락 컷 보관 — 전후 비교 소재 은행
   추가     --편 <이름> --이전 <상대경로> --이후 <상대경로> --결함 <${DEFECTS.join('|')}> --연출메모 "<한 줄>"
            (--자체작 | --공개동의 "<동의 근거>") [--목적 pulse|manual]
@@ -217,6 +235,7 @@ function main(argv, io = { out: (s) => process.stdout.write(s + '\n'), err: (s) 
         writeBank(bankFile, bank);
         return added;
       });
+      취향포집(item);
       io.out(`등록: ${item.id} [${item.결함}] ${item.편} (${item.출처})`);
       return 0;
     }

@@ -1,0 +1,176 @@
+'use strict';
+/* 고유 학습 포집 — 제작 · 성과 도구가 한 줄로 부르는 Fail-Open 스풀 기록기(2026-12-12 트랙 4).
+ *
+ * tools/lib/원장스풀러.js의 appendSpoolRecord를 감싼다. 보안 · 잠금 · 64MiB 상한 · 14일 TTL · 만 14세 미만 차단 · 원자 이동은
+ * 스풀러가 그대로 지키고, 여기서는 (1) 꺼짐 스위치와 시험 맥락에서 바로 건너뛰고 (2) 같은 사건이 늘 같은 trace_id · diff_id ·
+ * reward_id를 받게 결정론 UUID를 만들고 (3) 어떤 실패도 부른 쪽으로 던지지 않는다(본 업무 무영향).
+ * 보낸 기록은 tools/원장드레인.mjs가 Supabase c19 RPC로 옮긴다.
+ *
+ * 스풀 자리: opts.spoolDir → SYNK_LEARNING_SPOOL_DIR → 스풀러 기본(~/SYNK_보안/원장스풀).
+ * 시험(node --test 또는 *.test.mjs 직접 실행) 안에서는 spoolDir을 직접 주거나 SYNK_SPOOL_IN_TEST=1과 SYNK_LEARNING_SPOOL_DIR을 함께 줄 때만 쓴다.
+ */
+const { createHash } = require('node:crypto');
+
+const SCHEMA = 'synk-learning-capture/v1';
+// 고정 이름공간(UUID v5 방식) — 바꾸면 이미 보낸 기록과 멱등 키가 어긋난다
+const NAMESPACE = 'c19e4a52-7d3b-5f0e-9a61-5eed0f7a1d42';
+// 프로토타입 없는 사전 — 'constructor' · 'toString' · '__proto__'가 함수로 바뀌지 않게
+const 낱말 = Object.freeze(Object.assign(Object.create(null), {
+  기획: 'planning', 콘티: 'storyboard', 이미지: 'image', 영상: 'video', 글자: 'text', 소리: 'audio',
+  모델: 'model', 화면: 'screen', 기타: 'other', 시선: 'gaze', 손: 'hand', 로고: 'logo', 비율: 'ratio', 빛: 'light',
+}));
+
+const pending = new Set();
+
+function deterministicUuid(namespace, seed) {
+  if (seed === undefined) { seed = namespace; namespace = NAMESPACE; }
+  const ns = Buffer.from(String(namespace).replace(/-/g, ''), 'hex');
+  const bytes = createHash('sha1').update(Buffer.concat([ns.length === 16 ? ns : Buffer.from(String(namespace)), Buffer.from(String(seed), 'utf8')])).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** task_signature를 서버 규칙(^[a-z][a-z0-9_.-]{2,119}$)에 맞춘다 — 아는 한국어 낱말은 영어로, 나머지 비ASCII는 짧은 해시로 */
+function signatureSlug(text) {
+  const parts = String(text ?? '').split('.').map((part) => {
+    const raw = part.trim();
+    if (Object.hasOwn(낱말, raw)) return 낱말[raw];
+    const ascii = raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+    if (ascii && ascii === raw.toLowerCase()) return ascii;
+    return `${ascii ? `${ascii}_` : ''}x${createHash('sha256').update(raw).digest('hex').slice(0, 8)}`;
+  }).filter(Boolean);
+  let slug = parts.join('.') || 'task.other';
+  if (!/^[a-z]/.test(slug)) slug = `t.${slug}`;
+  return slug.slice(0, 120).padEnd(3, '_');
+}
+
+const switchOff = () => process.env.SYNK_AGENT_LOOP_V1 === 'off' || process.env.SYNK_TIER4_TRACE_V1 === 'off';
+
+/** node --test 안이거나 *.test.js · *.test.mjs · *.test.cjs를 엔트리로 직접 실행 중이면 시험 맥락 — 실제 홈 스풀을 건드리지 않는다 */
+// 실행 엔트리(process.argv[1])만 본다 — `node review.mjs tests/a.test.mjs`처럼 시험 파일을 인자로 받는 일반 도구는 오탐하지 않는다
+const inTestContext = () => Boolean(process.env.NODE_TEST_CONTEXT) || /\.test\.[cm]?js$/.test(String(process.argv[1] || ''));
+
+/** 어디에 쓸지 — 건너뛰면 { skip } */
+function resolveTarget(opts = {}) {
+  if (switchOff()) return { skip: { ok: true, skipped: true, reason: 'switch_off' } };
+  const envDir = process.env.SYNK_LEARNING_SPOOL_DIR || null;
+  if (inTestContext() && !opts.spoolDir && (process.env.SYNK_SPOOL_IN_TEST !== '1' || !envDir)) {
+    return { skip: { ok: true, skipped: true, reason: 'test_context' } };
+  }
+  return { spoolDir: opts.spoolDir || envDir || undefined };
+}
+
+function track(promise) {
+  const p = Promise.resolve(promise).catch((error) => ({ ok: false, reason: error?.code ?? 'SPOOL_WRITE_FAILED' }));
+  pending.add(p);
+  p.finally(() => pending.delete(p));
+  return p;
+}
+
+function append(record, spoolDir) {
+  const { appendSpoolRecord } = require('./원장스풀러.js');
+  return appendSpoolRecord(record, spoolDir ? { spoolDir } : {});
+}
+
+const plain = (value, fallback) => {
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined ? fallback : JSON.parse(json);
+  } catch { return fallback; }
+};
+const asObject = (value) => {
+  const v = plain(value, null);
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : { value: v };
+};
+
+const tagList = (tags) => [...new Set((Array.isArray(tags) ? tags : [tags]).filter((t) => t != null && String(t).trim()).map((t) => String(t).trim()))];
+/** 후보 목록 — 순수 JSON 값만, null 빼고, 같은 값은 한 번만 */
+function candidateList(list) {
+  if (list == null) return [];
+  const seen = new Set();
+  return plain(Array.isArray(list) ? list : [list], []).filter((x) => {
+    if (x == null) return false;
+    const k = JSON.stringify(x);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** 사람 최종 판정과 AI 초안의 차이 한 건 → 스풀(Fail-Open, 던지지 않는다) */
+function captureTasteDiff({ source, businessUnit = 'CONTENTS', taskSignature, stateSnapshot = {}, aiDraftPayload, humanFinalPayload,
+  rejectedAlternatives = [], candidateActions, tags = [], seed, spoolDir } = {}) {
+  try {
+    const target = resolveTarget({ spoolDir });
+    if (target.skip) return Promise.resolve(target.skip);
+    if (!seed) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
+    const record = {
+      schema: SCHEMA, recordKind: 'taste_human_diff', capturedAt: new Date().toISOString(),
+      source: String(source || 'unknown'), businessUnit, taskSignature: signatureSlug(taskSignature), seed: String(seed),
+      trace_id: deterministicUuid(`trace:${seed}`), diff_id: deterministicUuid(`diff:${seed}`),
+      stateSnapshot: asObject(stateSnapshot), aiDraftPayload: asObject(aiDraftPayload), humanFinalPayload: asObject(humanFinalPayload),
+      rejectedAlternatives: plain(Array.isArray(rejectedAlternatives) ? rejectedAlternatives : [rejectedAlternatives], []).filter((x) => x != null),
+      // 결정 당시 실제로 고를 수 있었던 후보 식별자 — 드레인이 p_candidate_actions로 그대로 쓴다(없으면 탈락안으로 대신)
+      candidateActions: candidateList(candidateActions),
+      tags: tagList(tags),
+    };
+    return track(append(record, target.spoolDir));
+  } catch (error) {
+    return Promise.resolve({ ok: false, reason: error?.code ?? 'CAPTURE_FAILED' });
+  }
+}
+
+/** 사람이 고르지 않은 결정(AI 검수 통과 등) 한 건 → 스풀(Fail-Open, 던지지 않는다).
+ *  human_diff가 아니므로 드레인은 ingest_anon_decision_trace 하나만 부른다 — 사람 정답 원장을 오염시키지 않는다 */
+function captureDecisionTrace({ source, businessUnit = 'CORE_OPS', taskSignature, executionLayer = 'L2_LLM', provider = 'internal-review-capture',
+  stateSnapshot = {}, candidateActions = [], chosenAction, tags = [], seed, spoolDir } = {}) {
+  try {
+    const target = resolveTarget({ spoolDir });
+    if (target.skip) return Promise.resolve(target.skip);
+    if (!seed) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
+    const record = {
+      schema: SCHEMA, recordKind: 'decision_trace', capturedAt: new Date().toISOString(),
+      source: String(source || 'unknown'), businessUnit, taskSignature: signatureSlug(taskSignature), seed: String(seed),
+      trace_id: deterministicUuid(`trace:${seed}`),
+      executionLayer: String(executionLayer), provider: String(provider),
+      stateSnapshot: asObject(stateSnapshot), candidateActions: candidateList(candidateActions), chosenAction: asObject(chosenAction),
+      tags: tagList(tags),
+    };
+    return track(append(record, target.spoolDir));
+  } catch (error) {
+    return Promise.resolve({ ok: false, reason: error?.code ?? 'CAPTURE_FAILED' });
+  }
+}
+
+/** 늦게 오는 성과(게시 72시간 · 7일 등) 한 건 → 스풀(Fail-Open, 던지지 않는다) */
+function captureDelayedReward({ source = 'post_perf', businessUnit = 'MARKETING', rewardHorizon, postKey, seed, traceSeed,
+  rawOutcomeValue, baseUnhintedScore, penaltyScore = 0, meta = {}, spoolDir } = {}) {
+  try {
+    const target = resolveTarget({ spoolDir });
+    if (target.skip) return Promise.resolve(target.skip);
+    const rewardSeed = seed || traceSeed;
+    if (!rewardSeed || !rewardHorizon) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
+    const finite = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+    const record = {
+      schema: SCHEMA, recordKind: 'delayed_reward', capturedAt: new Date().toISOString(),
+      source: String(source), businessUnit, rewardHorizon: String(rewardHorizon), postKey: postKey == null ? null : String(postKey),
+      seed: String(rewardSeed), traceSeed: String(traceSeed || rewardSeed),
+      trace_id: deterministicUuid(`trace:${traceSeed || rewardSeed}`), reward_id: deterministicUuid(`reward:${rewardSeed}`),
+      // 비교 기준이 없으면 null — 0으로 채우면 「성과 0」과 「모름」이 섞인다
+      rawOutcomeValue: rawOutcomeValue == null ? null : finite(rawOutcomeValue, null), baseUnhintedScore: Math.max(0, Math.min(10, finite(baseUnhintedScore, 0))),
+      penaltyScore: Math.max(0, Math.min(10, finite(penaltyScore, 0))), meta: asObject(meta),
+    };
+    return track(append(record, target.spoolDir));
+  } catch (error) {
+    return Promise.resolve({ ok: false, reason: error?.code ?? 'CAPTURE_FAILED' });
+  }
+}
+
+/** 시험 · 짧게 끝나는 CLI용 — 아직 쓰는 중인 포집을 모두 기다린다(던지지 않는다) */
+async function flushLearningCaptures() {
+  while (pending.size) await Promise.allSettled([...pending]);
+}
+
+module.exports = { captureTasteDiff, captureDecisionTrace, captureDelayedReward, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };
