@@ -616,6 +616,49 @@ test('A1 · GA7: data/rsi/snapshots가 읽을 수 있는 보통 폴더면 작업
   assert.equal(l.부른[0].args.includes('--rsi'), false);
 });
 
+test('RSI 경로: exports/rsi가 먼저고, 비었거나 링크면 data/rsi/snapshots로 넘어가며, 링크 너머는 읽지 않는다', async (t) => {
+  const 담기 = (dir, 날짜들 = ['2026-12-11.json', '2026-12-12.json']) => { const 원본 = rsi폴더(t); for (const n of 날짜들) fs.cpSync(path.join(원본, n), path.join(dir, n)); };
+  const 내보냄 = (w) => path.join(w.p.exports, 'rsi');
+  const 원본방 = (w) => path.join(w.p.data, 'rsi', 'snapshots');
+  const 돌리기 = async (w) => {
+    const r = await w.작업표['origin-autonomy'](w.c);
+    assert.equal(r.status, 'ok', JSON.stringify(r));
+    assert.equal(r.detail.autoFed, true);
+    const a = w.부른[0].args, i = a.indexOf('--rsi');
+    const 입력 = JSON.parse(fs.readFileSync(path.join(w.p.data, 'autonomy', 'processed', r.detail.archived), 'utf8'));
+    return { rsi: i < 0 ? null : a[i + 1], 지표수: 입력.summary.rsiMetricsCount, 스냅샷: 입력.sources.rsiSnapshot };
+  };
+
+  // 둘 다 있으면 exports/rsi가 먼저다(원본은 옛 날짜만 둬서 어느 쪽을 읽었는지 가른다)
+  const w = await 서버(t);
+  담기(내보냄(w)); 담기(원본방(w), ['2026-12-11.json']);
+  assert.deepEqual(await 돌리기(w), { rsi: 내보냄(w), 지표수: 3, 스냅샷: '2026-12-12.json' });
+
+  // exports/rsi에 날짜 스냅샷이 하나도 없으면(빈 폴더 · 다른 파일 · 날짜 이름의 폴더) 원본으로 넘어간다
+  for (const 채우기 of [() => {}, (d) => { 쓰기(path.join(d, 'workspace-decisions.json'), '{}'); fs.mkdirSync(path.join(d, '2026-12-12.json')); }]) {
+    const e = await 서버(t);
+    fs.mkdirSync(내보냄(e), { recursive: true }); 채우기(내보냄(e));
+    담기(원본방(e));
+    assert.deepEqual(await 돌리기(e), { rsi: 원본방(e), 지표수: 3, 스냅샷: '2026-12-12.json' });
+  }
+
+  // 둘 다 비었으면 넘기지 않는다
+  const n = await 서버(t);
+  for (const d of [내보냄(n), 원본방(n)]) fs.mkdirSync(d, { recursive: true });
+  assert.equal((await 돌리기(n)).rsi, null);
+
+  // exports/rsi가 링크(정션)면 그 너머에 스냅샷이 있어도 따라가지 않는다: 원본이 있으면 원본, 없으면 넘기지 않는다
+  for (const 원본있음 of [true, false]) {
+    const l = await 서버(t);
+    폴더링크(rsi폴더(t), 내보냄(l));
+    if (원본있음) 담기(원본방(l), ['2026-12-11.json']);
+    const r = await 돌리기(l);
+    assert.equal(r.rsi, 원본있음 ? 원본방(l) : null);
+    assert.equal(r.스냅샷 ?? null, 원본있음 ? '2026-12-11.json' : null);
+    if (!원본있음) assert.equal(r.지표수, 0);
+  }
+});
+
 const 수동후보 = { assimilation_id: 'manual-1', tech_domain: 'coding', proven_method_anchor: '워커기억주입', candidate_name: 'M', category: 'software_model_or_tool', license_and_tos_verified: false, distillation_allowed: false, requires_paid_benchmark: false, requires_paid_contract: false, touches_sanctuary: false, sends_user_data_external: false };
 
 test('GA4: 공급기가 비0 · 시한으로 실패하면 그새 생긴 후보는 심사하지 않고 공급 전부터 있던 후보만 심사한다(feederError 기록)', async (t) => {

@@ -1240,14 +1240,17 @@ async function originAutonomy(c) {
     try {
       const 처리방 = 링크없이만들기(c.p.data, path.join(방, 'processing'));
       feedDest = path.join(처리방, 보관이름('auto-feed', c.now()));
-      // A1 · GA7: 이 단위가 읽을 수 있는 RSI 스냅샷 폴더(data/rsi/snapshots, 링크 아닌 보통 폴더)가 있으면 운영 지표 원천으로 넘긴다. 못 읽으면(서버 0750 등) 건너뛴다
-      const rsiSnapDir = path.join(c.p.data, 'rsi', 'snapshots');
+      // A1 · GA7: 이 단위가 읽을 수 있는 RSI 스냅샷 폴더를 운영 지표 원천으로 넘긴다. rsi-health가 공유 그룹으로 내보낸 exports/rsi가 먼저고,
+      // 원본 data/rsi/snapshots(서버에서는 0750 synk-auto-agent라 못 읽는다)가 다음이다. 링크 · 못 읽음 · 날짜 스냅샷 없음이면 다음 후보로 넘어간다
       const rsi인자 = (() => {
-        try {
-          if (링크없는폴더(c.p.data, rsiSnapDir) !== 'ok') return [];
-          fs.accessSync(rsiSnapDir, fs.constants.R_OK);
-          return ['--rsi', rsiSnapDir];
-        } catch { return []; }
+        for (const [root, dir] of [[c.p.exports, path.join(c.p.exports, 'rsi')], [c.p.data, path.join(c.p.data, 'rsi', 'snapshots')]]) {
+          try {
+            if (링크없는폴더(root, dir) !== 'ok') continue;
+            fs.accessSync(dir, fs.constants.R_OK);
+            if (보통파일들(dir, (n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).length > 0) return ['--rsi', dir];
+          } catch { /* 다음 후보 */ }
+        }
+        return [];
       })();
       const fr = await 노드(c, c.p.repo, 'tools/오리진자율공급.mjs', ['--저장소', c.p.repo, '--출력', feedDest, '--현재', String(c.now()), '--json', ...rsi인자], { timeoutMs: 시한(c, 3, 1) });
       let st = null;

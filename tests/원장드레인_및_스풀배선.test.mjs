@@ -750,3 +750,119 @@ test('GA5 · GA6(r4): bracketId 없는 두 토너먼트의 같은 시각 M01 오
   assert.notEqual(rs[0].trace_id, rs[1].trace_id);
   assert.notEqual(rs[0].diff_id, rs[1].diff_id);
 });
+
+// ── Edge Function(tier4-drain) 폴백 — 운영은 engine 스키마를 PostgREST에 열지 않는다 ──────────────
+const 비공개 = { status: 406, body: { code: 'PGRST106', message: 'Invalid schema: engine', details: null, hint: null } };
+const REST = `${URL_OK}/rest/v1/rpc/`;
+const EDGE = `${URL_OK}/functions/v1/tier4-drain/`;
+/** REST와 Edge 응답을 따로 정하는 주입 fetch */
+function 갈래fetch({ rest = () => 비공개, edge = () => ({ status: 204, body: '' }) } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const u = String(url);
+    const 길 = u.startsWith(EDGE) ? 'edge' : u.startsWith(REST) ? 'rest' : `뜻밖의 주소 ${u}`;
+    calls.push({ url: u, 길, rpc: u.split('/').pop(), init });
+    const r = 길 === 'edge' ? edge() : rest();
+    if (r instanceof Error) throw r;
+    return new Response(r.status === 204 ? null : typeof r.body === 'string' ? r.body : JSON.stringify(r.body), { status: r.status });
+  };
+  return { calls, fetchImpl };
+}
+const 한RPC = (fetchImpl, 더 = {}) => 드레인.callRpc({ url: URL_OK, key: KEY, rpc: 'ingest_anon_micro_signal', args: { p: 1 }, fetchImpl, ...더 });
+
+test('Edge 폴백: 406 PGRST106이면 tier4-drain으로 한 번 다시 보내고, 같은 드레인의 다음 RPC · 레코드는 REST를 거치지 않는다', async (t) => {
+  const spool = await 두레코드스풀(t);
+  const { calls, fetchImpl } = 갈래fetch();
+  const r = await 드레인.drain({ spoolDir: spool, url: URL_OK, key: KEY, fetchImpl });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.sent, 2);
+  assert.equal(세그먼트(spool).length, 0);
+  assert.deepEqual(calls.map((c) => [c.길, c.rpc]), [
+    ['rest', 'ingest_anon_decision_trace'], ['edge', 'ingest_anon_decision_trace'], ['edge', 'ingest_anon_human_diff'],
+    ['edge', 'ingest_anon_decision_trace'], ['edge', 'system_ingest_delayed_reward']]);
+  assert.equal(calls[1].init.body, calls[0].init.body, '같은 본문을 그대로 다시 보낸다');
+  for (const c of calls) {
+    assert.equal(c.init.method, 'POST');
+    assert.equal(c.init.redirect, 'error');
+    assert.ok(c.init.signal instanceof AbortSignal);
+    if (c.길 === 'edge') assert.deepEqual(c.init.headers, { 'Content-Type': 'application/json', Accept: 'application/json', apikey: KEY, Authorization: `Bearer ${KEY}` });
+  }
+});
+
+test('Edge 폴백: useEdge면 처음부터 Edge로 보내고, 폴백 콜백은 실제로 돌아설 때만 한 번 부른다', async () => {
+  let 돌아섬 = 0;
+  const onEdgeFallback = () => { 돌아섬 += 1; };
+  let f = 갈래fetch();
+  assert.deepEqual(await 한RPC(f.fetchImpl, { useEdge: true, onEdgeFallback }), { ok: true });
+  assert.deepEqual([f.calls.map((c) => c.길), 돌아섬], [['edge'], 0]);
+  f = 갈래fetch();
+  const transport = 드레인.createTransport({ url: URL_OK, key: KEY, salt: 'a'.repeat(64), fetchImpl: f.fetchImpl, useEdge: true });
+  assert.deepEqual(await transport({ rpcName: 'ingest_anon_micro_signal', rpcArgs: { p: 1 } }), { ok: true });
+  assert.deepEqual(f.calls.map((c) => c.길), ['edge']);
+  f = 갈래fetch();
+  assert.deepEqual(await 한RPC(f.fetchImpl, { onEdgeFallback }), { ok: true });
+  assert.deepEqual([f.calls.map((c) => c.길), 돌아섬], [['rest', 'edge'], 1]);
+  // Edge가 다시 PGRST106을 줘도 더 돌지 않는다
+  f = 갈래fetch({ edge: () => 비공개 });
+  assert.deepEqual(await 한RPC(f.fetchImpl), { ok: false, retry: true, reason: 'HTTP_406' });
+  assert.equal(f.calls.length, 2);
+});
+
+test('Edge 폴백: Edge 응답도 처분(파기 · 보류) · 재시도 · 격리를 REST와 똑같이 판정한다', async (t) => {
+  for (const [label, edge, expect, folder] of [
+    ['파기', () => ({ status: 400, body: { code: 'P0001', message: 'ACCOUNT_DELETED_WRITE_BLOCKED' } }), 'dropped', null],
+    ['보류', () => ({ status: 400, body: { code: 'P0001', message: 'AGE_CONSENT_UNVERIFIED_DEFERRED' } }), 'deferred', 'deferred'],
+    ['23503', () => ({ status: 409, body: { code: '23503', message: 'violates foreign key constraint' } }), 'retained', ''],
+    ['22P02', () => ({ status: 400, body: { code: '22P02', message: 'invalid input syntax for type uuid' } }), 'quarantined', 'quarantine'],
+    ['429', () => ({ status: 429, body: '' }), 'retained', ''],
+    ['503 본문 무시', () => ({ status: 503, body: { code: 'P0001', message: 'ACCOUNT_DELETED_WRITE_BLOCKED' } }), 'retained', ''],
+    ['네트워크', () => new TypeError('fetch failed'), 'retained', ''],
+  ]) {
+    const spool = 임시(t); 스풀켜기(t, spool);
+    await 포집.captureTasteDiff({ source: 'goreusim', taskSignature: 'taste.x', aiDraftPayload: { a: 1 }, humanFinalPayload: { b: 2 }, seed: `edge:${label}` });
+    const { calls, fetchImpl } = 갈래fetch({ edge });
+    const r = await 드레인.drain({ spoolDir: spool, url: URL_OK, key: KEY, fetchImpl });
+    assert.deepEqual(calls.map((c) => c.길), ['rest', 'edge'], label);
+    for (const k of ['sent', 'dropped', 'deferred', 'quarantined', 'retained']) assert.equal(r[k], k === expect ? 1 : 0, `${label} ${k}: ${JSON.stringify(r)}`);
+    for (const f of ['', 'deferred', 'quarantine']) assert.equal(세그먼트(path.join(spool, f)).length, f === folder ? 1 : 0, `${label}: ${f || '본 스풀'}`);
+  }
+});
+
+test('Edge 폴백: PGRST106이 아닌 406과 406이 아닌 PGRST106은 Edge로 보내지 않고 다시 할 일로 남긴다', async () => {
+  for (const [status, body] of [
+    [406, { code: 'PGRST116', message: 'no rows' }], [406, { message: 'PGRST106' }], [406, 'PGRST106'], [406, ''], [406, 'null'], [406, [{ code: 'PGRST106' }]],
+    [404, { code: 'PGRST106' }], [400, { code: 'PGRST106' }], [503, { code: 'PGRST106' }],
+  ]) {
+    let 돌아섬 = 0;
+    const { calls, fetchImpl } = 갈래fetch({ rest: () => ({ status, body }) });
+    const r = await 한RPC(fetchImpl, { onEdgeFallback: () => { 돌아섬 += 1; } });
+    assert.deepEqual(r, { ok: false, retry: true, reason: `HTTP_${status}` }, JSON.stringify(body));
+    assert.deepEqual([calls.map((c) => c.길), 돌아섬], [['rest'], 0], JSON.stringify(body));
+  }
+});
+
+test('Edge 폴백: Edge 길에서도 supabase.co 밖의 호스트 · 허용 밖 RPC는 요청 없이 거부하고, 리디렉션은 따라가지 않는다', async () => {
+  const { calls, fetchImpl } = 갈래fetch();
+  for (const url of ['https://evil.example.com', 'http://abc.supabase.co', 'https://abc.supabase.co.evil.com']) {
+    await assert.rejects(한RPC(fetchImpl, { url, useEdge: true }), /SUPABASE_URL_REJECTED/, url);
+    assert.throws(() => 드레인.createTransport({ url, key: KEY, salt: 'a'.repeat(64), fetchImpl, useEdge: true }), /SUPABASE_URL_REJECTED/, url);
+  }
+  await assert.rejects(한RPC(fetchImpl, { rpc: 'exec_sql', useEdge: true }), /RPC_NOT_ALLOWED/);
+  assert.equal(calls.length, 0);
+
+  // 진짜 fetch로 로컬 서버가 Edge 길에서 302를 줘도 튕긴 자리에 키 · 자료가 가지 않는다
+  const http = await import('node:http');
+  const 받음 = [];
+  const server = http.createServer((req, res) => {
+    받음.push(req.url);
+    req.resume();
+    if (req.url.startsWith('/rest/')) { res.writeHead(406, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(비공개.body)); }
+    else { res.writeHead(302, { Location: '/stolen' }); res.end(); }
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  try {
+    const r = await 드레인.callRpc({ url: `http://127.0.0.1:${server.address().port}`, key: KEY, rpc: 'ingest_anon_micro_signal', args: { p: 1 }, allowLocalhost: true });
+    assert.deepEqual(r, { ok: false, retry: true, reason: 'NETWORK' });
+    assert.deepEqual(받음, ['/rest/v1/rpc/ingest_anon_micro_signal', '/functions/v1/tier4-drain/ingest_anon_micro_signal']);
+  } finally { server.closeAllConnections(); await new Promise((ok) => server.close(ok)); }
+});

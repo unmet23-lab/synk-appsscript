@@ -11,6 +11,8 @@
 // 지키는 것(Fail-Closed):
 //   · 허용 RPC 7개 밖은 부르지 않고 그 줄을 quarantine/으로 보낸다(IDEMPOTENCY_PAYLOAD_MISMATCH).
 //   · https://<ref>.supabase.co 밖의 호스트는 거부한다. fetch는 redirect: 'error' — 다른 곳으로 튕겨 데이터가 새지 않는다.
+//   · 운영 DB는 engine 스키마를 PostgREST에 열지 않는다(406 PGRST106). 그 응답일 때만 같은 origin의 Edge Function
+//     /functions/v1/tier4-drain/<rpc>로 한 번 다시 보내고, 같은 드레인의 다음 RPC부터는 곧장 Edge로 보낸다. 다른 406 · 오류는 돌리지 않는다.
 //   · 잠금 · 64MiB · 14일 TTL · 격리 · 보류 · 삭제 처분은 tools/lib/원장스풀러.js drainSpoolSegments가 그대로 한다.
 // 처분: 200~204 → 보냄(세그먼트가 비면 스풀러가 지운다) · 계정 삭제 · 미동의 아동 · 세션 위조 → 바로 파기
 //       · AGE_CONSENT_UNVERIFIED_DEFERRED → deferred/ · IDEMPOTENCY_PAYLOAD_MISMATCH · 영구 자료 오류(22xxx · 23503 밖 23xxx) → quarantine/
@@ -275,20 +277,32 @@ export function recordToRpcCalls(record, { salt } = {}) {
   throw quarantine(`모르는 recordKind ${String(record.recordKind).slice(0, 40)}`);
 }
 
-/** RPC 한 번 — 성공이면 {ok:true}, 재시도면 {ok:false, retry:true}, 처분 코드면 그 코드를 실은 오류를 던진다 */
-export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetch, allowLocalhost = false, timeoutMs = TIMEOUT_MS }) {
+/** RPC 한 번 — 성공이면 {ok:true}, 재시도면 {ok:false, retry:true}, 처분 코드면 그 코드를 실은 오류를 던진다.
+ *  useEdge면 바로 Edge Function(tier4-drain)으로, 아니면 PostgREST로 보내고 406 PGRST106(engine 스키마 비공개)일 때만 Edge로 정확히 한 번 다시 보낸다.
+ *  PGRST106은 함수를 실행하기 전에 거절한 응답이라 다시 보내도 두 번 적히지 않는다. 두 길의 응답은 똑같이 판정한다 */
+export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetch, allowLocalhost = false, timeoutMs = TIMEOUT_MS, useEdge = false, onEdgeFallback }) {
   if (!ALLOWED_RPCS.has(rpc)) throw quarantine(`RPC_NOT_ALLOWED ${rpc}`);
   const origin = assertSupabaseUrl(url, { allowLocalhost });
+  const post = edge => fetchImpl(edge ? `${origin}/functions/v1/tier4-drain/${rpc}` : `${origin}/rest/v1/rpc/${rpc}`, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+    headers: {
+      'Content-Type': 'application/json', Accept: 'application/json', ...(edge ? {} : { 'Accept-Profile': 'engine', 'Content-Profile': 'engine' }),
+      apikey: key, Authorization: `Bearer ${key}`,
+    },
+    body: JSON.stringify(args),
+  });
   let res;
+  let text = null;
   try {
-    res = await fetchImpl(`${origin}/rest/v1/rpc/${rpc}`, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        'Content-Type': 'application/json', Accept: 'application/json', 'Accept-Profile': 'engine', 'Content-Profile': 'engine',
-        apikey: key, Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify(args),
-    });
+    res = await post(useEdge === true);
+    if (useEdge !== true && res.status === 406) {
+      text = await readBodyLimited(res);
+      if (isSchemaNotExposed(text)) {
+        onEdgeFallback?.();
+        text = null;
+        res = await post(true);
+      }
+    }
   } catch {
     return { ok: false, retry: true, reason: 'NETWORK' };
   }
@@ -298,7 +312,7 @@ export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetc
     cancelBody(res);
     return { ok: false, retry: true, reason: `HTTP_${res.status}` };
   }
-  const text = await readBodyLimited(res);
+  text ??= await readBodyLimited(res);
   let body = null;
   let jsonOk = false;
   try { body = JSON.parse(text); jsonOk = true; } catch { body = null; }
@@ -316,6 +330,11 @@ export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetc
   if (/^2[23][0-9A-Z]{3}$/.test(sqlstate)) throw quarantine(`SQLSTATE ${sqlstate} ${rpc}`);
   // TRACE_NOT_FOUND 같은 나머지는 남겨 두고 다음 주기에 다시
   return { ok: false, retry: true, reason: `HTTP_${res.status}` };
+}
+
+/** PostgREST가 engine 스키마를 열지 않았다는 응답 본문인지 — JSON의 code가 정확히 PGRST106일 때만 */
+function isSchemaNotExposed(text) {
+  try { return JSON.parse(text)?.code === 'PGRST106'; } catch { return false; }
 }
 
 function cancelBody(res) {
@@ -347,15 +366,18 @@ export async function readBodyLimited(res, limit = MAX_BODY) {
   return '';
 }
 
-/** 스풀 한 줄을 보내는 transport — drainSpoolSegments에 그대로 넘긴다 */
-export function createTransport({ url, key, salt, fetchImpl, allowLocalhost = false, timeoutMs } = {}) {
+/** 스풀 한 줄을 보내는 transport — drainSpoolSegments에 그대로 넘긴다. 한 번 Edge로 돌아서면 이 transport의 다음 RPC는 곧장 Edge로 간다 */
+export function createTransport({ url, key, salt, fetchImpl, allowLocalhost = false, timeoutMs, useEdge = false } = {}) {
   assertSupabaseUrl(url, { allowLocalhost });
   if (typeof key !== 'string' || !key) throw new Error('SUPABASE_KEY_MISSING');
   if (typeof salt !== 'string' || salt.length < 32) throw new Error('LOCAL_SALT_REQUIRED');
+  let edgeActive = Boolean(useEdge);
   return async record => {
     const calls = recordToRpcCalls(record, { salt });
     for (const { rpc, args } of calls) {
-      const result = await callRpc({ url, key, rpc, args, fetchImpl, allowLocalhost, timeoutMs });
+      const result = await callRpc({
+        url, key, rpc, args, fetchImpl, allowLocalhost, timeoutMs, useEdge: edgeActive, onEdgeFallback: () => { edgeActive = true; },
+      });
       if (!result.ok) return result;
     }
     return { ok: true };
