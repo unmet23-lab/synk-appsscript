@@ -36,8 +36,9 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
   // 방을 닫았다 다시 열어도 남는 것: 결과물 방을 연 시각(수정 후 사용 시간)과 새 목표로 넘긴 실행(그때의 상태. 상태가 바뀌면 다시 보인다)
   const openedAt = new Map();
   const dismissedRuns = new Map();
+  const editedRuns = new Set(); // 「수정 후 사용」을 적은 실행(본체 snapshot은 채택만 돌려준다)
   let st = fresh();
-  function fresh() { return { compartment: 'company', snapshot: null, run: null, auth: false, busy: false, deciding: false, error: '', notice: '', wipeOpen: false, loading: true, approved: false, dismissed: null }; }
+  function fresh() { return { compartment: 'company', snapshot: null, run: null, auth: false, busy: false, deciding: false, error: '', notice: '', wipeOpen: false, loading: true, approved: false, dismissed: null, editedRuns }; }
 
   const kit = createFeatureKit(shell, e => void act(e), doc);
   const { el, btn } = kit;
@@ -134,8 +135,8 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (sc.notice) out.push(el('p', 'sc-notice', sc.notice));
     if (sc.caution) out.push(el('p', 'sc-notice', CHIEF_TEXT.caution));
     switch (sc.state) {
-      case 'loading': out.push(el('p', 'sc-k', CHIEF_TEXT.loading)); break;
-      case 'auth': out.push(el('h3', 'sc-h2', CHIEF_TEXT.authTitle), el('p', 'sc-note', CHIEF_TEXT.authLead)); break;
+      case 'loading': out.push(section(el('p', 'sc-k', CHIEF_TEXT.loading))); break;
+      case 'auth': out.push(section(el('h3', 'sc-h2', CHIEF_TEXT.authTitle), el('p', 'sc-note', CHIEF_TEXT.authLead))); break;
       case 'empty': out.push(goalForm(sc)); break;
       case 'plan': {
         const sec = el('section', 'sc-sec');
@@ -155,16 +156,13 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         const row = el('div', 'sc-row'); row.append(ghost(CHIEF_TEXT.cancel, 'cancel', '', sc.busy || sc.deciding)); out.push(row);
         break;
       }
-      case 'waiting': out.push(el('h3', 'sc-h2', CHIEF_TEXT.waiting), el('p', 'sc-note', CHIEF_TEXT.waitingLead), stepList(sc), rowNew(sc)); break;
-      case 'interrupted': {
-        out.push(el('h3', 'sc-h2', CHIEF_TEXT.interrupted), el('p', 'sc-note', CHIEF_TEXT.interruptedLead), stepList(sc));
-        if (sc.partial.length) out.push(el('p', 'sc-k', CHIEF_TEXT.partialArtifacts), links(sc.partial));
-        out.push(rowNew(sc));
+      case 'waiting': out.push(section(el('h3', 'sc-h2', CHIEF_TEXT.waiting), el('p', 'sc-note', CHIEF_TEXT.waitingLead), stepList(sc), rowNew(sc))); break;
+      case 'interrupted':
+        out.push(section(el('h3', 'sc-h2', CHIEF_TEXT.interrupted), el('p', 'sc-note', CHIEF_TEXT.interruptedLead), stepList(sc), ...partials(sc), rowNew(sc)));
         break;
-      }
       case 'outcome_unknown': {
-        out.push(el('h3', 'sc-h2', sc.unknownTitle || CHIEF_TEXT.unknownAnyTitle), el('p', 'sc-note', sc.unknownLead || CHIEF_TEXT.unknownAnyLead), stepList(sc));
-        const row = el('div', 'sc-row'); row.append(pill(CHIEF_TEXT.acknowledge, 'ack', '', sc.busy)); out.push(row);
+        const row = el('div', 'sc-row'); row.append(pill(CHIEF_TEXT.acknowledge, 'ack', '', sc.busy));
+        out.push(section(el('h3', 'sc-h2', sc.unknownTitle), el('p', 'sc-note', sc.unknownLead), stepList(sc), row));
         break;
       }
       case 'completed': {
@@ -176,29 +174,27 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         sec.append(el('h3', 'sc-h2', CHIEF_TEXT.completedTitle), ...(meta.childNodes.length ? [meta] : []), el('p', 'sc-k', CHIEF_TEXT.conclusion), el('p', 'sc-conclusion', sc.brief?.conclusion || ''));
         if (sc.brief?.artifacts.length) sec.append(el('p', 'sc-k', CHIEF_TEXT.artifacts), links(sc.brief.artifacts));
         if (sc.brief?.checklist.length) { sec.append(el('p', 'sc-k', CHIEF_TEXT.checklist)); const ul = el('ul', 'sc-check'); for (const c of sc.brief.checklist) ul.append(el('li', '', c)); sec.append(ul); }
-        const row = el('div', 'sc-row');
-        if (!sc.adopted) row.append(ghost(CHIEF_TEXT.edited, 'edited', '', sc.busy), pill(CHIEF_TEXT.adopt, 'adopt', '', sc.busy));
-        else row.append(el('span', 'sc-k', CHIEF_TEXT.adopted));
-        sec.append(row);
+        // 주 단추는 하나: 쓰기를 적기 전에는 「그대로 쓰기」, 적은 뒤에는 「새 목표」
+        if (sc.recorded) { const p = el('p', 'sc-notice', sc.recorded); p.tabIndex = -1; p.dataset.scRecorded = ''; sec.append(p, rowNew(sc)); }
+        else { const row = rowNew(sc, ghost); row.append(ghost(CHIEF_TEXT.edited, 'edited', '', sc.busy), pill(CHIEF_TEXT.adopt, 'adopt', '', sc.busy)); sec.append(row); }
         if (sc.canExport) { const adv = el('div', 'sc-row sc-adv'); adv.append(btn(CHIEF_TEXT.exportLabel, 'export', '', 'sc-link', sc.busy)); sec.append(adv); }
-        out.push(sec, rowNew(sc));
+        out.push(sec);
         break;
       }
       case 'failed': case 'cancelled': case 'acknowledged': {
         const title = sc.state === 'failed' ? CHIEF_TEXT.failedTitle : sc.state === 'cancelled' ? CHIEF_TEXT.cancelledTitle : CHIEF_TEXT.acknowledgedTitle;
-        out.push(el('h3', 'sc-h2', title));
-        if (sc.state === 'failed') out.push(el('p', 'sc-note', CHIEF_TEXT.failedLead));
-        if (sc.note) out.push(el('p', 'sc-note', sc.note));
-        out.push(stepList(sc));
-        if (sc.partial.length) out.push(el('p', 'sc-k', CHIEF_TEXT.partialArtifacts), links(sc.partial));
-        out.push(rowNew(sc));
+        out.push(section(el('h3', 'sc-h2', title), ...(sc.state === 'failed' ? [el('p', 'sc-note', CHIEF_TEXT.failedLead)] : []),
+          ...(sc.note ? [el('p', 'sc-note', sc.note)] : []), stepList(sc), ...partials(sc), rowNew(sc)));
         break;
       }
       default: break;
     }
     return out;
   }
-  function rowNew(sc) { const row = el('div', 'sc-row'); row.append(pill(CHIEF_TEXT.newGoal, 'new', '', sc.busy)); return row; }
+  function rowNew(sc, kind = pill) { const row = el('div', 'sc-row'); row.append(kind(CHIEF_TEXT.newGoal, 'new', '', sc.busy)); return row; }
+  // 모든 상태의 본문은 작업 영역 아래 같은 구분선(sc-sec)에서 시작한다
+  function section(...nodes) { const sec = el('section', 'sc-sec'); sec.append(...nodes); return sec; }
+  const partials = sc => (sc.partial.length ? [el('p', 'sc-k', CHIEF_TEXT.partialArtifacts), links(sc.partial)] : []);
   function foot(sc) {
     const f = el('div', 'sc-foot');
     f.append(el('span', 'sc-k fx-num', sc.foot.aggregates));
@@ -267,11 +263,12 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     paint();
     if (shouldPoll(st.run, st.approved) && !poll) schedulePoll();
   }
-  async function call(name, input, after = 'refresh') {
+  async function call(name, input, after = 'refresh', onOk = null) {
     if (st.busy) return null;
     st.busy = true; st.error = ''; st.notice = ''; paint();
     const g = gen;
     const res = await safeCall(api, name, { compartment: st.compartment, requestId: rid(), ...input });
+    if (res?.ok) onOk?.(); // 기다리는 사이 방을 닫았어도 본체는 받았다
     if (g !== gen || !openFlag) return null;
     st.busy = false;
     apply(res);
@@ -352,8 +349,8 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         return;
       }
       // 그대로 쓰기는 고치지 않고 쓴 것이라 사람 수정 시간은 0분이다(읽은 시간이나 누른 시각은 세지 않는다)
-      case 'adopt': if (st.run) await call('recordReviewMetrics', { runId: st.run.runId, event: 'adopted_without_edit', humanEditMinutes: 0 }); return;
-      case 'edited': if (st.run) await call('recordReviewMetrics', { runId: st.run.runId, event: 'edited', humanEditMinutes: editedMinutes(st.run.runId) }); return;
+      case 'adopt': await record('adopted_without_edit', () => 0); return;
+      case 'edited': await record('edited', editedMinutes); return;
       case 'export': {
         if (!st.run) return;
         const r = await call('exportBenchmarkDraft', { runId: st.run.runId }, null);
@@ -371,12 +368,20 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         const r = await call('wipe', { scope: arg === 'member' ? 'member' : 'compartment', confirmToken: token }, null);
         st.wipeOpen = false;
         if (r?.ok) { activity = []; openedAt.clear(); st.fieldSeq = (st.fieldSeq || 0) + 1; st.run = null; st.notice = r.message ? CHIEF_TEXT.wiped + ' ' + r.message : CHIEF_TEXT.wiped; }
+        else if (typeof r?.message === 'string' && r.message) st.notice = r.message; // 일부만 지워졌어도 이미 넘긴 건수는 알린다(GC9)
         paint();
         if (!st.auth) await load('refresh');
         return;
       }
       default: return;
     }
+  }
+  /* 쓰기는 실행마다 한 번만 적는다(거듭 눌러 수정 시간을 덮어쓰지 않는다). 본체가 받았을 때만 적은 것으로 보이고, 초점을 그 알림으로 옮긴다 */
+  async function record(event, minutesOf) {
+    const runId = st.run?.runId;
+    if (!runId || st.busy || buildChiefScene(st).recorded) return;
+    const res = await call('recordReviewMetrics', { runId, event, humanEditMinutes: minutesOf(runId) }, 'refresh', () => { if (event === 'edited') editedRuns.add(runId); });
+    if (res?.ok) shell.querySelector('[data-sc-recorded]')?.focus();
   }
   /* 수정 후 사용의 사람 수정 시간: 60초 넘는 무입력을 뺀 실제 편집 활동 구간. 결과물 방에 다녀온 시간은 활동 한 구간(최대 1분)으로만 센다(최소 0.01분, 하루 이내) */
   function editedMinutes(runId) {

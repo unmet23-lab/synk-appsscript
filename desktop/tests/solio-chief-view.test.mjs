@@ -180,7 +180,7 @@ test('장면: 빈 상태 · 계획 · 진행 · 결과 기다리는 중 · 중�
   assert.equal(buildChiefScene({ ...STATES.plan, approved: true }).state, 'progress', '이대로 실행을 누른 뒤에는 진행 장면');
   const unknown = buildChiefScene(STATES.outcome_unknown);
   assert.equal(unknown.canAcknowledge, true);
-  assert.equal(unknown.steps[0].error, CHIEF_STEP_ERROR.OUTCOME_UNKNOWN_MAIL, '메일 발송 단계는 보낸편지함 안내');
+  assert.deepEqual([unknown.unknownLead, unknown.steps[0].error], ['보낸편지함에서 직접 확인해 주세요.', ''], '보낸편지함 안내는 한 번만');
   const done = buildChiefScene(STATES.completed);
   assert.equal(done.canExport, true);
   assert.deepEqual(done.brief.artifacts.map(a => a.label), ['자동 답장 비서 방 열기', '공모전 조사관 방 열기']);
@@ -493,14 +493,14 @@ test('문구: 수정 후 사용 단추 · 파일 정리 진행과 미확정 안�
   assert.equal(stepStatusSay('dispatching', 'harness-clean'), '정리하는 중');
   const mailOnly = [mailCard({ status: 'outcome_unknown', error: 'OUTCOME_UNKNOWN', approval: null })];
   const filesOnly = [{ ...filesCard(), status: 'outcome_unknown', error: 'OUTCOME_UNKNOWN', approval: null }];
-  assert.deepEqual(unknownSay(mailOnly), { title: '보냈는지 확인하지 못했습니다', lead: '메일을 보냈는지 확인하지 못했습니다. 보낸편지함에서 직접 확인해 주세요.' });
-  assert.deepEqual(unknownSay(filesOnly), { title: '정리했는지 확인하지 못했습니다', lead: '파일을 정리했는지 확인하지 못했습니다. 대상 폴더에서 직접 확인해 주세요.' });
-  assert.deepEqual(unknownSay([...mailOnly, ...filesOnly]), { title: '실행 결과를 확인하지 못했습니다', lead: '작업이 완료되었는지 확인하지 못했습니다. 해당 서비스에서 직접 확인해 주세요.' });
+  assert.deepEqual(unknownSay(mailOnly), { title: '보냈는지 확인하지 못했습니다', lead: '보낸편지함에서 직접 확인해 주세요.' });
+  assert.deepEqual(unknownSay(filesOnly), { title: '정리했는지 확인하지 못했습니다', lead: '대상 폴더에서 직접 확인해 주세요.' });
+  assert.deepEqual(unknownSay([...mailOnly, ...filesOnly]), { title: '실행 결과를 확인하지 못했습니다', lead: '해당 서비스에서 직접 확인해 주세요.' });
   assert.deepEqual(unknownSay([step({ status: 'outcome_unknown' })]).title, '실행 결과를 확인하지 못했습니다');
   assert.equal(stepErrorSay('OUTCOME_UNKNOWN', 'harness-clean'), '정리했는지 확인하지 못했습니다. 대상 폴더에서 직접 확인해 주세요.');
   assert.equal(stepErrorSay('OUTCOME_UNKNOWN', 'auto-reply'), CHIEF_STEP_ERROR.OUTCOME_UNKNOWN_MAIL);
   const sc = buildChiefScene({ snapshot: SNAP(), run: run('outcome_unknown', filesOnly, { canAcknowledge: true }) });
-  assert.deepEqual([sc.unknownTitle, sc.steps[0].error], ['정리했는지 확인하지 못했습니다', '정리했는지 확인하지 못했습니다. 대상 폴더에서 직접 확인해 주세요.']);
+  assert.deepEqual([sc.unknownTitle, sc.unknownLead, sc.steps[0].error], ['정리했는지 확인하지 못했습니다', '대상 폴더에서 직접 확인해 주세요.', '']);
   const going = buildChiefScene({ snapshot: SNAP(), run: run('running', [{ ...filesCard(), status: 'dispatching', approval: null }]) });
   assert.equal(going.steps[0].statusLabel, '정리하는 중');
   for (const t of [...sceneTexts(sc), ...sceneTexts(going), CHIEF_TEXT.edited, CHIEF_TEXT.unknownFilesLead, CHIEF_TEXT.unknownAnyLead]) clean(t, 'new texts');
@@ -638,7 +638,7 @@ test('문구: 넘기는 중과 결과 미확정은 초안 · 파일 정리 · �
   assert.equal(stepErrorSay('OUTCOME_UNKNOWN', 'auto-reply', 'draft'), CHIEF_CODE_TEXT.OUTCOME_UNKNOWN, '초안은 일반 안내');
   assert.equal(stepErrorSay('OUTCOME_UNKNOWN', 'competitors', 'read'), CHIEF_CODE_TEXT.OUTCOME_UNKNOWN);
   const draftUnknown = [{ ...draftCard(), status: 'outcome_unknown', error: 'OUTCOME_UNKNOWN', approval: null }];
-  assert.deepEqual(unknownSay(draftUnknown), { title: '실행 결과를 확인하지 못했습니다', lead: '작업이 완료되었는지 확인하지 못했습니다. 해당 서비스에서 직접 확인해 주세요.' }, '자동 답장 초안도 메일 발송 문구를 쓰지 않는다');
+  assert.deepEqual(unknownSay(draftUnknown), { title: '실행 결과를 확인하지 못했습니다', lead: '해당 서비스에서 직접 확인해 주세요.' }, '자동 답장 초안도 메일 발송 문구를 쓰지 않는다');
   const going = buildChiefScene({ snapshot: SNAP(), run: run('running', [{ ...draftCard(), status: 'dispatching', approval: null }]) });
   assert.equal(going.steps[0].statusLabel, '초안 만드는 중');
   for (const t of [CHIEF_TEXT.dispatchingDraft, CHIEF_STEP_ERROR.OUTCOME_UNKNOWN_MAIL, ...sceneTexts(going)]) clean(t, 'dispatch texts');
@@ -1051,4 +1051,114 @@ test('카본 A3: 제품 안내의 「칸」은 뒤에 어떤 조사 · 접미사
     assert.equal(got, want, input);
     assert.ok(!/(?<![가-힣])칸/u.test(got), input);
   }
+});
+
+/* ════════════ 261208-SHIFT-solio-chief-core 화면 검수(F1 · F2 · F3 · F4) 회귀 ════════════ */
+/* 본체처럼 「수정 후 사용」은 채택으로 돌려주지 않는다(adopted는 거짓 그대로) */
+const recordedCalls = (api, event) => api.calls.filter(c => c[0] === 'recordReviewMetrics' && c[1].event === event);
+
+test('화면 F1: 「수정 후 사용」은 한 번만 적고, 쉬운 알림과 「새 목표」로 바뀌며, 거듭 눌러도 · 닫았다 다시 열어도 이어진다', async t => {
+  let release;
+  const api = fakeApi(STATES.completed.run, { recordReviewMetrics: input => { api.calls.push(['recordReviewMetrics', input]); return new Promise(r => { release = () => r({ ok: true, counted: false, run: STATES.completed.run }); }); } });
+  const m = await mount(t, api);
+  const button = m.byText('수정 후 사용');
+  button.click(); button.click(); m.byText('수정 후 사용')?.click(); m.byText('그대로 쓰기')?.click();
+  await flush();
+  assert.equal(api.count('recordReviewMetrics'), 1, '답을 기다리는 동안 거듭 눌러도 한 번');
+  release();
+  await flush();
+  const said = () => m.host.querySelector('[data-sc-recorded]');
+  assert.equal(said()?.textContent, '고쳐서 쓰는 것으로 기록했습니다.');
+  assert.equal(m.document.activeElement, said(), '초점이 알림으로 간다');
+  assert.deepEqual([m.byText('수정 후 사용'), m.byText('그대로 쓰기')], [null, null], '다시 누를 단추가 없다');
+  assert.ok(m.byText('새 목표'));
+  await m.room.refresh();
+  assert.ok(said(), '다시 읽어도 그대로');
+  m.room.close(); m.room.open();
+  await flush();
+  assert.ok(said() && !m.byText('수정 후 사용'), '닫았다 다시 열어도 그대로');
+  assert.equal(recordedCalls(api, 'edited').length, 1, '수정 시간을 덮어쓰지 않는다');
+  clean(m.text(), 'edited');
+});
+
+test('화면 F1: 답을 기다리는 사이 방을 닫았어도 적힌 실행은 다시 적지 않고, 본체가 거절하면 단추가 남는다', async t => {
+  let release;
+  const api = fakeApi(STATES.completed.run, { recordReviewMetrics: input => { api.calls.push(['recordReviewMetrics', input]); return new Promise(r => { release = r; }); } });
+  const m = await mount(t, api);
+  m.byText('수정 후 사용').click();
+  await flush(2);
+  m.room.close();
+  release({ ok: true });
+  await flush(2);
+  m.room.open();
+  await flush();
+  assert.ok(m.host.querySelector('[data-sc-recorded]') && !m.byText('수정 후 사용'));
+  const bad = fakeApi(STATES.completed.run, { recordReviewMetrics: async input => { bad.calls.push(['recordReviewMetrics', input]); return { ok: false, code: 'STORAGE' }; } });
+  const m2 = await mount(t, bad);
+  m2.byText('수정 후 사용').click();
+  await flush();
+  assert.equal(m2.host.querySelector('[data-sc-recorded]'), null, '적지 못했으면 적었다고 하지 않는다');
+  assert.ok(m2.byText('수정 후 사용') && m2.host.querySelector('.sc-alert'));
+});
+
+test('화면 F1: 본체 snapshot의 기록(채택 · 고쳐 씀)을 쉬운 말로 보이고, 다른 실행에는 번지지 않는다', () => {
+  const say = (metrics, over = {}) => buildChiefScene({ snapshot: SNAP(), run: { ...STATES.completed.run, metrics }, ...over }).recorded;
+  assert.equal(say({ adopted: false }), '');
+  assert.equal(say({ adopted: true }), '그대로 쓰는 것으로 기록했습니다.');
+  assert.equal(say({ adopted: true, edited: true }), '고쳐서 쓰는 것으로 기록했습니다.', '한 번이라도 고쳤으면 고쳐 쓴 것이다');
+  assert.equal(say({ adopted: false }, { editedRuns: new Set([RUN_ID]) }), CHIEF_TEXT.editedDone);
+  assert.equal(say({ adopted: false }, { editedRuns: new Set(['다른 실행']) }), '');
+});
+
+test('화면 F2: 「실행 전 확인」 꼬리표는 아직 확인이 남은 단계(대기 · 확인 필요)에만 붙는다', async t => {
+  for (const status of Object.keys(CHIEF_STEP_STATUS)) {
+    const sc = buildChiefScene({ snapshot: SNAP(), run: run('running', [mailCard({ status, approval: null })]) });
+    assert.equal(sc.steps[0].approval, ['planning', 'awaiting_approval'].includes(status), status);
+  }
+  const m = await mount(t, fakeApi(STATES.outcome_unknown.run));
+  assert.equal(m.host.querySelector('.sc-tag-strong'), null, '이미 넘긴 단계');
+  const plan = await mount(t, fakeApi(STATES.plan.run));
+  assert.equal(plan.host.querySelectorAll('.sc-tag-strong').length, 1);
+});
+
+test('화면 F3: 결과 미확정 화면은 같은 문장을 되풀이하지 않고, 종류가 섞이면 단계마다 확인할 곳만 적는다', async t => {
+  const lost = o => ({ status: 'outcome_unknown', error: 'OUTCOME_UNKNOWN', approval: null, ...o });
+  const files = { ...filesCard(), ...lost({ stepId: 's9' }) };
+  const sentences = m => [...m.host.querySelectorAll('.sc-sec h3, .sc-sec .sc-note, .sc-err')].flatMap(n => n.textContent.split(/(?<=\.)\s+/)).filter(Boolean);
+  for (const steps of [[mailCard(lost())], [files], [step(lost())], [mailCard(lost()), files]]) {
+    const m = await mount(t, fakeApi(run('outcome_unknown', steps, { canAcknowledge: true })));
+    const said = sentences(m);
+    assert.equal(new Set(said).size, said.length, said.join(' / '));
+    assert.equal(said.filter(x => /못했습니다/.test(x)).length, 1, said.join(' / '));
+  }
+  const mixed = buildChiefScene({ snapshot: SNAP(), run: run('outcome_unknown', [mailCard(lost()), files, step({ stepId: 's3', status: 'failed', error: 'CHIEF_RECIPIENT_MISMATCH' })]) });
+  assert.deepEqual(mixed.steps.map(s => s.error), ['보낸편지함에서 직접 확인해 주세요.', '대상 폴더에서 직접 확인해 주세요.', CHIEF_CODE_TEXT.CHIEF_RECIPIENT_MISMATCH]);
+  // 다른 화면(확인 카드가 먼저 선 실행)에서는 제목이 없으니 무엇을 모르는지까지 온전히 적는다
+  const active = buildChiefScene({ snapshot: SNAP(), run: run('awaiting_approval', [mailCard(lost({ stepId: 's1' })), mailCard()]) });
+  assert.equal(active.steps[0].error, CHIEF_STEP_ERROR.OUTCOME_UNKNOWN_MAIL);
+});
+
+test('화면 F4: 모든 상태에서 주 단추는 하나 이하이고, 본문은 같은 구분선(sc-sec · sc-brief) 안에서 시작한다', async t => {
+  const extra = { cancelled: { run: run('cancelled', [step({ status: 'cancelled' })]) }, acknowledged: { run: run('outcome_acknowledged', [step({ status: 'outcome_acknowledged' })]) },
+    recorded: { run: { ...STATES.completed.run, metrics: { adopted: true } } } };
+  for (const [name, st] of Object.entries({ ...STATES, ...extra })) {
+    if (name === 'auth') continue;
+    const m = await mount(t, fakeApi(st.run || null));
+    const pills = [...m.host.querySelectorAll('.sc-pill')].map(b => b.textContent);
+    assert.ok(pills.length <= 1, name + ': ' + pills.join(', '));
+    if (name === 'completed') assert.deepEqual(pills, ['그대로 쓰기']);
+    if (name === 'recorded') assert.deepEqual(pills, ['새 목표']);
+    assert.match(m.host.querySelector('.sc-area').nextSibling.className, /^sc-(?:sec|brief)$/, name);
+    m.room.close();
+  }
+  const auth = await mount(t, fakeApi(null, { snapshot: async () => ({ ok: false, code: 'AUTH_CHANGED' }) }));
+  assert.equal(auth.host.querySelector('.sc-area').nextSibling.className, 'sc-sec');
+});
+
+test('화면 F4: 「닫기」는 줄을 바꾸지 않고, 스크롤 막대 자리를 늘 비워 둔다', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-chief.css', import.meta.url), 'utf8');
+  const rule = sel => css.slice(css.indexOf('\n' + sel + '{'), css.indexOf('}', css.indexOf('\n' + sel + '{')));
+  assert.doesNotMatch(rule('.sc .sc-head'), /wrap/);
+  assert.match(rule('.sc .sc-head>.sc-ghost'), /flex:none/);
+  assert.match(rule('.sc .sc-shell'), /scrollbar-gutter:stable/);
 });

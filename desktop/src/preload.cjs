@@ -1172,7 +1172,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
     const COMPS=['personal','company'];
     const RID=/^[A-Za-z0-9_-]{8,80}$/,RUN=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,STEP=/^[A-Za-z0-9_-]{1,32}$/;
-    const TEMPLATES=['ch-morning-triage','ch-inquiry-draft','ch-research-brief'];
+    const TEMPLATES=['ch-morning-triage','ch-inquiry-draft','ch-research-brief','ch-brand-homepage'];
     const pick=(input,keys)=>{
       if(!input||typeof input!=='object'||Array.isArray(input)||!COMPS.includes(input.compartment))return null;
       const out={compartment:input.compartment};

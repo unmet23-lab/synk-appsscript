@@ -116,6 +116,13 @@ jobs:
             !/docs/마케팅/PATH_*/**/*.[mM]4[aA]
             /docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**
             /docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**
+      # desktop 묶음의 금지 파일 경계 시험(solio-chief-host.test.cjs)은 커밋 이력으로 판정하고 얕은 사본에서는 실패한다(12-13).
+      # 그 묶음만 이 커밋과 master의 이력을 이어 받는다. 파일 내용은 받지 않는다(blob:none, 실측 약 12초 · 36MB 추가).
+      - name: fetch commit history for the desktop boundary test
+        if: matrix.bundle == 'desktop'
+        run: |
+          git fetch --no-tags --unshallow --filter=blob:none origin "$GITHUB_SHA" +refs/heads/master:refs/remotes/origin/master
+          test "$(git rev-parse --is-shallow-repository)" = false
       # 형제 저장소 SYNK-talk에서 시험이 읽는 파일만 받는다(syntax-check.yml과 같은 읽기 열쇠, 2026-10-22). 형제를 쓰는 시험은
       # 저마다 특정 파일이 있을 때만 켜진다. WORLD · 교사 앱 실제 브라우저 시험(11-03)이 읽는 파일까지 넣었다 — 목록은 SYNK-talk origin/master 판으로 시험을 돌려 실제 require · 읽기를 재서 정했고,
       # lib/world-v1-server.js 등 켜짐 조건 파일을 더하면 그 조건을 보는 다른 시험도 함께 켜지니 더하기 전에 찾는다(현장노트 시험_화면확인).

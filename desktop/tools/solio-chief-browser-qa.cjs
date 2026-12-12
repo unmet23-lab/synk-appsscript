@@ -102,6 +102,8 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     fakeCalls.push(name);
     if (name === 'snapshot') return SNAP(SCENES[scene] || null);
     if (name === 'decideGate') return { ok: true, run: SCENES.approval };
+    // 본체처럼 「수정 후 사용」은 채택(adopted)으로 돌려주지 않는다
+    if (name === 'recordReviewMetrics') return { ok: true, counted: false, run: SCENES.brief };
     return { ok: false, code: 'NOT_AVAILABLE' };
   });
 
@@ -279,6 +281,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     /* ① 핵심 4상태 · ② 키보드 */
     async function scenes(name, width, height) {
       const win = newWindow(width, height);
+      const closeAt = {}; // 대화 창 오른쪽 위에서 잰 「닫기」 자리(상태마다 같아야 한다)
       for (const s of ['plan', 'approval', 'unknown', 'brief']) {
         scene = s;
         await openFresh(win, 'fake');
@@ -286,6 +289,19 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
           brief: ['결과 한 장', '핵심 결론', '다음 할 일', '성능 측정 초안 저장'] }[s];
         const m = await readMetrics(win);
         await shot(win, `chief-${name}-${s}.png`);
+        closeAt[s] = await js(win, `(() => { const d = document.querySelector('dialog.sc').getBoundingClientRect(), b = document.querySelector('dialog.sc [data-fx-act="close"]').getBoundingClientRect(); return [Math.round(d.right - b.right), Math.round(b.top - d.top + document.querySelector('dialog.sc .sc-shell').scrollTop)].join(','); })()`);
+        if (s === 'brief') {
+          // 아래 끝의 단추 줄과, 「수정 후 사용」을 거듭 눌렀을 때 바뀐 화면을 본다
+          await js(win, `(() => { const p = document.querySelector('dialog.sc .sc-shell'); p.scrollTop = p.scrollHeight; return true; })()`);
+          await shot(win, `chief-${name}-brief-end.png`);
+          const before = fakeCalls.filter(n => n === 'recordReviewMetrics').length;
+          await js(win, `(() => { const b = document.querySelector('dialog.sc [data-fx-act="edited"]'); b.click(); b.click(); return true; })()`);
+          const said = await until(win, `!!document.querySelector('dialog.sc [data-sc-recorded]') && document.activeElement === document.querySelector('dialog.sc [data-sc-recorded]')`);
+          const em = await readMetrics(win);
+          await shot(win, `chief-${name}-brief-edited.png`);
+          const seen = await js(win, `(() => { const n = document.querySelector('dialog.sc [data-sc-recorded]'), f = document.querySelector('dialog.sc .sc-foot'); if (!n) return null; const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, foot: f.getBoundingClientRect().top, again: !!document.querySelector('dialog.sc [data-fx-act="edited"]') }; })()`);
+          checks.push({ name: `${name}:brief-edited`, ok: said && layoutOk(em) && fakeCalls.filter(n => n === 'recordReviewMetrics').length - before === 1 && !!seen && seen.top >= 0 && seen.bottom <= seen.foot && !seen.again, detail: { said, ...seen, clipped: em.clipped } });
+        }
         if (s === 'approval') {
           // 실제로 굴려 보고 움직였는지 본다(넘치기만 하고 굴러가지 않는 상자를 통과시키지 않는다)
           const pos = await js(win, `(() => { const p = document.querySelector('dialog.sc .sc-pre'); if (!p) return null; p.scrollTop = 0; p.scrollTop = 60; const top = p.scrollTop; p.scrollTop = 0; return { sh: p.scrollHeight, ch: p.clientHeight, top }; })()`);
@@ -297,6 +313,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
           detail: { ...m, text: undefined, missing: expect.filter(t => !m.text.includes(t)) },
         });
       }
+      checks.push({ name: `${name}:close-place`, ok: new Set(Object.values(closeAt)).size === 1, detail: closeAt });
       // 키보드: 기본 초점은 「이번엔 건너뛰기」, Tab은 긍정 단추로, Escape는 닫고 연 단추로 초점을 돌려준다
       scene = 'approval';
       await openFresh(win, 'fake');

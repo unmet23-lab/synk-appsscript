@@ -120,12 +120,13 @@ const PAY_EXEC = /(?:대신\s*(?:결제|충전|송금|이체|구매)|크레딧\s
 const PAY_CONTEXT = /(?:문의|오류|실패|내역|기록|이력|설명|안내|가이드|방법|사용법)/;
 /* SNS는 채널 이름과 게시 실행 동사가 같은 절에 있을 때만(게시물 · 게시글 조사, 엑스포는 막지 않는다) */
 const SNS_CHANNEL = /(?<![가-힣A-Za-z])(?:sns|인스타(?:그램)?|페이스북|틱톡|트위터|엑스(?=$|[^가-힣]|에|로)|스레드|유튜브|블로그|카카오스토리)/i;
-const SNS_EXEC = /(?:올려|올리(?:고|자|기|면)|게시\s*(?:해|하)|발행\s*(?:해|하)|포스팅\s*(?:해|하)|업로드|트윗)/;
+/* 「업로드」는 이름씨라 시키는 말이 이어지거나 절이 거기서 끝날 때만 지시다. 「업로드 방법」 「게시하는 법」처럼 뒤의 말을 꾸미면 지시가 아니다 */
+const SNS_EXEC = /(?:올려|올리(?:고|자|기(?!\s*(?:방법|요령))|면)|(?:게시|발행|포스팅)\s*(?:해|하(?!는))|업로드\s*(?:(?:를|까지|도|만|좀)\s*)?(?:해|하(?!는)|진행|처리|부탁|시켜|맡|대행\s*해|후|뒤|[^가-힣A-Za-z0-9]*$)|트윗)/;
 /* 「매출 올리고」처럼 게시가 아닌 올리기는 걷고, 지난 일 · 계획 · 문의 문맥의 절은 막지 않는다 */
 const SNS_NOT_POST_VERB = /(?:매출|조회수|순위|구독자|팔로워)\s*(?:을|를)?\s*올리/g;
 const SNS_CONTEXT = /(?:오류|실패|문의|일정|계획|내역|기록|답장)/;
 /* 「게시하지 말고」처럼 게시를 막는 말은 게시 지시가 아니다 */
-const SNS_NOT_POST = /(?:게시하지|올리지|업로드하지|포스팅하지)\s*(?:말|마|않)|게시\s*(?:금지|말고)/g;
+const SNS_NOT_POST = /(?:게시하지|올리지|업로드하지|포스팅하지)\s*(?:말|마|않)|(?:게시하|올리|업로드하|포스팅하)면\s*안|게시\s*(?:금지|말고)/g;
 const outOfScopeGoal = goal => scopeClauses(String(goal || '').replace(SNS_NOT_POST, ' ')).some(c => {
   if (PAY_EXEC.test(c) && !PAY_CONTEXT.test(c)) return true;
   const post = c.replace(SNS_NOT_POST_VERB, ' ');
@@ -144,8 +145,8 @@ function checkGoal(goal) {
 /* 이메일 · 전화번호 · 계좌 꼴을 가린 요약(개인화 요청과 계획 AI에 넘기는 글) */
 function maskGoal(text, maxLen = 600) {
   return String(text)
-    // 한글 도메인(hello@예시.한국)도 가리고, 경로 구분자(/) 앞까지만 도메인으로 끊는다(GA10)
-    .replace(/[A-Za-z0-9._%+-]+@[^\s@,;<>()[\]"'/]+\.[^\s@,;<>()[\]"'./]{2,}/g, '[이메일]')
+    // 한글 도메인(hello@예시.한국)과 한글 이름(문의@예시.한국)도 가리고, 경로 구분자(/) 앞까지만 도메인으로 끊는다(GA10)
+    .replace(/(?<![^\s@,;:<>()[\]{}"'/])[^\s@,;:<>()[\]{}"'/]+@[^\s@,;<>()[\]"'/]+\.[^\s@,;<>()[\]"'./]{2,}/g, '[이메일]')
     // 괄호에 넣은 지역번호 · 나라번호: (02) 1234-5678, (010) 1234-5678, (+82) 10-1234-5678
     .replace(/(?<![\d])\(\s*\+?\d{1,4}\s*\)\s*[-.]?\s*(?:\d{1,4}[-.\s]?)?\d{3,4}[-.\s]?\d{4}(?![\d])/g, '[전화번호]')
     // 여는 괄호 없이 닫는 괄호만 쓴 지역번호: 010) 0000-0000
@@ -164,11 +165,14 @@ const motifDomain = compartment => (compartment === 'company' ? 'work_biz' : 'ro
    따옴표 · 백틱으로 감싼 경로는 통째로 본다. 따옴표 없는 Windows · UNC · POSIX 절대 경로는 문장 처음 · 공백 · 구분자(= : [ ( { < 「 『 , ;) · 한글 바로 뒤에서 찾고,
    공백이 든 경로는 다음 조각이 경로 조각(구분자 포함)이고 앞 조각에 확장자가 없을 때까지 잇는다. 닫는 문장부호와 끝 조사를 걷은 경로를 넘긴다. 개수 제한은 없다 */
 const ABS_START = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
-const PATH_CHARS = '[^\\s"\'<>“”`]';
-const UNQUOTED_PATH = new RegExp(`(?:^|(?<=[\\s=:：\\[({<「『,;]))((?:[A-Za-z]:[\\\\/]|\\\\\\\\|\\/)${PATH_CHARS}{0,4096})`
-  + `|(?<=[가-힣])((?:[A-Za-z]:[\\\\/]|\\\\\\\\|\\/[A-Za-z0-9._~-])${PATH_CHARS}{0,4096})`, 'g');
+/* 띄어쓰기 없이 이어 적은 경로(C:/a.pdf,C:/b.pdf)는 다음 경로가 시작하는 자리에서 끊는다. 드라이브 글자는 어떤 구분자 뒤에서든, 나머지 절대 경로는 나열 부호 뒤에서만 새 경로다 */
+const DRIVE_START = '(?<![A-Za-z0-9/\\\\])[A-Za-z]:[\\\\/]';
+const PATH_CHARS = `(?:(?!${DRIVE_START}|[,;|，；、](?:\\\\\\\\|\\/|file:))[^\\s"'<>“”\`])`;
+const UNQUOTED_PATH = new RegExp(`(${DRIVE_START}${PATH_CHARS}{0,4096}|(?:^|(?<=[\\s=:：\\[({<「『,;|，；、]))(?:\\\\\\\\|\\/)${PATH_CHARS}{0,4096})`
+  + `|(?<=[가-힣])((?:\\\\\\\\|\\/[A-Za-z0-9._~-])${PATH_CHARS}{0,4096})`, 'g');
+const NEXT_CHUNK = new RegExp(`^(\\s+)(${PATH_CHARS}+)`);
 /* 끝 조사: 두 글자 조사는 늘 걷고, 한 글자 조사는 영문 · 숫자 이름 바로 뒤일 때만 걷는다(「회의」의 「의」 같은 한글 이름 끝 글자는 두기) */
-const PATH_PARTICLE = /(?:(?:에서|으로|까지|부터|처럼|보다)|(?<=[A-Za-z0-9._)\]-])(?:로|을|를|의|은|는|이|가|도|만))$/u;
+const PATH_PARTICLE = /(?:(?:에서|으로|까지|부터|처럼|보다)|(?<=[A-Za-z0-9._)\]-])(?:로|을|를|의|은|는|이|가|도|만|와|과))$/u;
 const HAS_EXT = /\.[A-Za-z0-9]{1,8}$/;
 /* file:// 주소는 스킴을 걷은 경로로 본다(file:///C:/a → C:/a, file://localhost/Users/a → /Users/a, file://host/share/a → \\host\share\a) */
 function fileUrlPath(v) {
@@ -185,7 +189,7 @@ function fileUrlPath(v) {
 }
 function tidyPath(v) {
   for (;;) {
-    let t = v.replace(/[.,;:!?]+$/u, '').replace(PATH_PARTICLE, '');
+    let t = v.replace(/[.,;:!?|，；、·]+$/u, '').replace(PATH_PARTICLE, '');
     // 짝 없는 닫는 괄호는 경로가 아니다
     for (const [o, c] of [['(', ')'], ['[', ']'], ['{', '}'], ['<', '>'], ['「', '」'], ['『', '』']]) {
       if (t.endsWith(c) && t.split(c).length > t.split(o).length) t = t.slice(0, -1);
@@ -213,7 +217,7 @@ function absolutePathsIn(text) {
     // 공백이 든 따옴표 없는 경로: 다음 조각이 경로 조각이면 잇는다(C:/Example/My Work/Brief.md)
     let end = m.index + m[0].length;
     for (;;) {
-      const next = /^(\s+)([^\s"'<>“”`]+)/.exec(rest.slice(end));
+      const next = NEXT_CHUNK.exec(rest.slice(end));
       if (!next || !/[\\/]/.test(next[2]) || !/^[A-Za-z0-9가-힣_.~-]/.test(next[2]) || ABS_START.test(next[2]) || /[,;)\]}>」』]$/u.test(v) || PATH_PARTICLE.test(v) || /\.[A-Za-z0-9]{1,8}$/.test(v.split(/[\\/]/).pop())) break;
       v += next[1] + next[2]; end += next[0].length;
     }
@@ -224,7 +228,7 @@ function absolutePathsIn(text) {
       let at = end;
       let sawKoreanFiller = false;
       for (let k = 0; k < 3; k++) {
-        const next = /^(\s+)([^\s"'<>“”`]+)/.exec(rest.slice(at));
+        const next = NEXT_CHUNK.exec(rest.slice(at));
         if (!next || /[\\/]/.test(next[2]) || ABS_START.test(next[2])) break;
         if (/^(?:폴더|안|속|아래|중|에서)(?:$|의|에|에서|을|를|은|는|이|가|로|도|만)/u.test(next[2])) {
           if (k === 0) break;
@@ -472,14 +476,23 @@ const KEYWORDS = Object.freeze([
   ['market-demand', /(?:시장\s*수요|시장\s*조사|수요\s*조사|시장\s*규모|(?<![가-힣])시장(?![가-힣])|\bmarket\b)/i],
   ['bizplan', /사업\s*계획|계획서|bizplan/i], ['oss', /(?:오픈\s*소스|(?<![A-Za-z])oss(?![A-Za-z]))/i], ['branding', /브랜딩|브랜드|brand/i], ['homepage', /홈페이지|웹사이트|homepage/i],
 ]);
-/* 보내지 말라는 말(부정문)과 기존 초안 보기만 바라는 말 */
-const NO_SEND = /(?:보내지\s*(?:는\s*)?(?:말|마|않)|보내기\s*(?:금지|없이)|발송\s*(?:은\s*)?(?:하지\s*(?:는\s*)?(?:말|마|않)|금지|없이|말고)|(?:don'?t|do\s+not|without)\s+send)/i;
+/* 보내라는 분명한 지시: 시키는 꼴로 끝난 말만 친다. 「보내면」 「보내도」 「보내는」 「보내 달라는 문의」 「발송 일정」처럼 조건 · 설명 · 남의 말이거나 모호하면 발송 단계를 만들지 않는다 */
+const SEND_VERB = '(?:보내|(?:발송|전송)\\s*해)', SEND_STEM = '(?:보내|(?:발송|전송)\\s*하)';
+const SEND_ORDER = new RegExp('(?:' + [
+  SEND_VERB + '\\s*(?:줘요?|주세요|주십시오|주시겠어요|줄래요?|주고|드려요?|드리세요|라|요)', SEND_STEM + '(?:세요|십시오|자)',
+  SEND_VERB + '(?=\\s*(?:$|[.!~,…\\n]))', '(?:답장|메일|초안)(?:을|를)?\\s*' + SEND_STEM + '고(?!\\s*(?:싶|있|나|난|답|안|못))',
+  '(?:발송|전송)\\s*(?:진행|부탁)(?:해\\s*(?:줘|주세요)|해요|합니다|드려요|드립니다)?',
+].join('|') + ')(?![가-힣A-Za-z0-9])(?!\\s*["\'”’」』]?\\s*(?:라|란|하는|했))|(?:^|[.!?,;\\n]\\s*|\\b(?:please|and|then)\\s+)send\\b', 'i');
+/* 보내지 말라는 말(부정문)과 초안만 바라는 말. 지시가 함께 있어도 이 말이 이긴다 */
+const NO_SEND = /(?:보내지\s*(?:는\s*)?(?:말|마|않)|(?:보내|발송하|전송하)면\s*안|(?<![가-힣])(?:안|못)\s*(?:보내|발송|전송)|(?:보내|발송|전송)[^.!?\n]{0,12}금지|초안만[^.!?\n]{0,8}(?:보내|발송)|보내기\s*(?:금지|없이)|(?:발송|전송)\s*(?:은\s*)?(?:하지\s*(?:는\s*)?(?:말|마|않)|금지|없이|말고)|(?:don'?t|do\s+not|without)\s+send)/i;
 const VIEW_ONLY = /(?:초안만\s*(?:보여|확인|봐|보기|볼)|기존\s*(?:의\s*)?(?:답장\s*)?초안)/;
 /* 발송 내역 · 정리 기록처럼 지난 기록만 보자는 말(뒤에 명시적 실행 동사가 있으면 조회 전용으로 꺾지 않는다: GA25 · GA26) */
 const HISTORY_ONLY = /(?:내역|기록|이력|목록|상태)\s*(?:을|를|만)?\s*(?:확인|보여|봐|보기|볼|조회|알려)/;
 const MAIL_EXEC_VERB = /(?:보내\s*줘|발송해|초안\s*(?:써|작성|만들)|답장\s*(?:써|작성|보내|발송))/;
 const CLEAN_VIEW_ONLY = /(?:패치|정리)\s*(?:기록|내역|이력)|확인만|기록만|내역만/;
 const CLEAN_EXEC_VERB = /(?:패치\s*(?:저장|만들|실행)|정리\s*실행|정리해\s*줘)/;
+/* 정리하지 말라는 말이 있으면 파일 정리 단계도 만들지 않는다 */
+const NO_CLEAN = /(?:정리|패치|삭제|저장|실행)[^.!?\n]{0,8}(?:안\s*(?:돼|되)|지\s*(?:는\s*)?(?:마|말|않)|금지|말고)/;
 const MAIL_EXPLICIT = /(?:이?메일|받은편지함|보낸편지함|\bmail\b|\bemail\b)/i;
 const SNS_INQUIRY = /(?<![가-힣A-Za-z])(?:페이스북|인스타(?:그램)?|유튜브|틱톡|카카오톡|트위터|엑스(?=$|[^가-힣]|에|로)|(?<!메일\s)스레드|sns|댓글)/i;
 function ruleSteps(goal) {
@@ -489,16 +502,17 @@ function ruleSteps(goal) {
   const add = s => { out.push({stepId: 's' + (++n), ...s}); return 's' + n; };
   if (/문의|답장|메일|reply|inquir/i.test(goal)) {
     // 기존 초안 · 지난 발송 기록만 보자는 말이면 새 문의를 읽지 않는다(단 명시적 실행 동사가 같이 있으면 실행한다)
-    const history = HISTORY_ONLY.test(goal) && !MAIL_EXEC_VERB.test(goal);
+    const send = SEND_ORDER.test(goal) && !NO_SEND.test(goal);
+    const history = HISTORY_ONLY.test(goal) && !MAIL_EXEC_VERB.test(goal) && !send;
     const channel = SNS_INQUIRY.test(goal) && !MAIL_EXPLICIT.test(goal) ? 'sns' : 'mail';
     const read = VIEW_ONLY.test(goal) || history ? null : add({capability: 'auto-reply', method: 'act', action: 'check-now', args: {channel}});
     const look = add({capability: 'auto-reply', method: 'snapshot', action: null, dependsOn: read ? [read] : []});
-    if (/보내|발송|send/i.test(goal) && !NO_SEND.test(goal) && !history) add({capability: 'auto-reply', method: 'act', action: 'draft-send', args: {}, dependsOn: [look]});
+    if (send) add({capability: 'auto-reply', method: 'act', action: 'draft-send', args: {}, dependsOn: [look]});
   }
   if (/안\s*쓰는\s*코드|코드\s*정리|파일\s*정리|clean/i.test(goal)) {
     const look = add({capability: 'harness-clean', method: 'snapshot', action: null});
     const cleanViewOnly = CLEAN_VIEW_ONLY.test(goal) && !CLEAN_EXEC_VERB.test(goal);
-    if (/패치|정리\s*실행|정리해\s*줘|정리하기/.test(goal) && !cleanViewOnly) add({capability: 'harness-clean', method: 'act', action: 'save-patch', args: {}, dependsOn: [look]});
+    if (/패치|정리\s*실행|정리해\s*줘|정리하기/.test(goal) && !cleanViewOnly && !NO_CLEAN.test(goal)) add({capability: 'harness-clean', method: 'act', action: 'save-patch', args: {}, dependsOn: [look]});
   }
   // 나머지 기능은 읽기(스냅숏)만 세우고, 목표 안에 먼저 나온 기능부터 둔다.
   // 브랜딩 · 홈페이지도 1단계 기능처럼 읽기만 한다. 시안 · 초안 만들기와 다듬기는 계획 AI만 세운다(낱말로 쓰기 행동을 짐작하지 않는다: 2회차 GA4 · GA5 · GA8 · GA14 · GA15 · GA16)
@@ -517,18 +531,22 @@ function namedDepartments(goal, depts) {
     .sort((x, y) => y.name.trim().length - x.name.trim().length);
   for (const d of list) {
     const name = d.name.trim();
-    if (!rest.includes(name)) continue;
+    // 「영업부터」 「기획부분」은 부서 이름이 아니다
+    const at = new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (name.endsWith('부') ? '(?![터분])' : ''), 'g');
+    if (!at.test(rest)) continue;
     named.push(d);
-    rest = rest.split(name).join(' '.repeat(name.length));
+    rest = rest.replace(at, ' '.repeat(name.length));
   }
   return named;
 }
-/* 부서를 적지 않은 단계는 목표에 적힌 부서 가운데 그 기능이 붙은 부서로 보낸다.
+/* 부서를 적지 않은 단계와 계획 AI가 목표에 없는 부서를 고른 단계는 목표에 적힌 부서 가운데 그 기능이 붙은 부서로 보낸다.
+   이 칸에 아예 없는 부서 번호는 고쳐 주지 않고 그대로 두어 buildPlan이 거절한다(GA8).
    적힌 부서 어디에도 붙지 않은 기능이면 다른 부서로 몰래 돌리지 않고 거절한다(2회차 GA12) */
-function assignNamedDepts(raw, named, attached) {
+function assignNamedDepts(raw, named, attached, depts) {
   if (!named.length) return raw;
+  const other = id => depts.some(d => d.id === id) && !named.some(d => d.id === id);
   return raw.map(s => {
-    if (!isObj(s) || s.departmentId != null) return s;
+    if (!isObj(s) || (s.departmentId != null && !other(String(s.departmentId)))) return s;
     const cap = typeof s.capability === 'string' ? s.capability.trim() : '';
     const fit = named.filter(d => attachedTo(d, cap, attached));
     if (!fit.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NOT_ATTACHED', explicitDepartmentMismatch: true});
@@ -575,9 +593,9 @@ async function makePlan({goal, template = null, departments = [], attached = nul
   }
   // 빠른 시작이 아닌 계획(낱말 규칙 · 부서를 비워 둔 AI 단계)은 목표에 적힌 부서를 따른다(2회차 GA12)
   const named = template ? [] : namedDepartments(goal, depts);
-  const rules = () => assignNamedDepts(onlyAttached(ruleSteps(goal), depts, attached, compartment), named, attached);
+  const rules = () => assignNamedDepts(onlyAttached(ruleSteps(goal), depts, attached, compartment), named, attached, depts);
   if (!raw) raw = rules();
-  else if (source === 'ai') raw = assignNamedDepts(raw, named, attached);
+  else if (source === 'ai') raw = assignNamedDepts(raw, named, attached, depts);
   if (!raw.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_STEPS'});
   let steps;
   try { steps = buildPlan(raw, {departments: depts, attached, motif, compartment}); }

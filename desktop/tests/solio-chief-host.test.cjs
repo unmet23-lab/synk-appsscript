@@ -247,8 +247,16 @@ const SPECIFIERS = (code, ranges = []) => {
 };
 const CHIEF_FILES = ['src/solio-chief-store.cjs', 'src/solio-chief-planner.cjs', 'src/solio-chief-runtime.cjs', 'src/solio-chief-host.cjs',
   'renderer/solio-chief-model.mjs', 'renderer/solio-chief-view.mjs'].map(f => path.join(DESKTOP, f));
+/* 그 파일이 실제로 읽게 될 모듈 파일. 확장자를 뺀 require는 Node의 실제 해석(.js → .json → .node, 폴더의 package.json · index.js)을 그대로 쓴다.
+   Node가 찾지 않는 .cjs · .mjs를 시험이 대신 골라 엉뚱한 파일을 보지 않게 한다. .mjs의 import는 적힌 이름 그대로만 찾는다 */
+function resolveSpec(file, spec) {
+  const exact = path.resolve(path.dirname(file), spec);
+  if (fs.existsSync(exact) && fs.statSync(exact).isFile()) return exact;
+  if (file.endsWith('.mjs')) return null;
+  try { return require('node:module').createRequire(file).resolve(spec); } catch { return null; }
+}
 /* 실제 모듈 참조를 따라간 전이 의존성 닫힘(상대 경로만 따라가고, node: 내장 외의 바깥 꾸러미는 따로 모은다) */
-function closure() {
+function closure(entries = CHIEF_FILES) {
   const seen = new Map(), external = new Set();
   const visit = file => {
     if (seen.has(file)) return;
@@ -257,14 +265,62 @@ function closure() {
     for (const spec of SPECIFIERS(code, ranges)) {
       if (spec.startsWith('node:')) continue;
       if (!spec.startsWith('.')) { external.add(spec); continue; }
-      let target = path.resolve(path.dirname(file), spec);
-      if (!fs.existsSync(target)) for (const ext of ['.cjs', '.js', '.mjs']) if (fs.existsSync(target + ext)) { target += ext; break; }
-      assert.ok(fs.existsSync(target), `${path.relative(REPO, file)}의 의존성 ${spec}이 있어야 한다`);
+      const target = resolveSpec(file, spec);
+      assert.ok(target, `${path.relative(REPO, file)}의 의존성 ${spec}이 있어야 한다`);
       visit(target);
     }
   };
-  CHIEF_FILES.forEach(visit);
+  entries.forEach(visit);
   return {seen, external};
+}
+/* 배포 범위(src · renderer · assets) 아래 모든 깊이에서 금지 이름을 찾는다(GD2) */
+const BAD_NAME = /^SYNK_ORIGIN_|선점\.sqlite|오리진|SHIFT벤치마크/iu;
+function shippedProblems(root) {
+  const out = [];
+  const walk = dir => {
+    for (const e of fs.existsSync(dir) ? fs.readdirSync(dir, {withFileTypes: true}) : []) {
+      const p = path.join(dir, e.name), name = e.name.normalize('NFC');
+      if (BAD_NAME.test(name) || (/^(?:docs|tools)$/i.test(name) && (e.isDirectory() || e.isSymbolicLink()))) out.push(path.relative(root, p).split(path.sep).join('/').normalize('NFC'));
+      if (e.isDirectory()) walk(p);
+    }
+  };
+  for (const d of ['src', 'renderer', 'assets']) walk(path.join(root, d));
+  return out.sort();
+}
+/* preload를 통째로 돌려 contextBridge에 실제로 넘긴 객체를 잡는다(GE2) */
+function loadPreload(source) {
+  const exposed = {}, invoked = [], heard = [];
+  const ipcRenderer = {invoke: (channel, ...args) => { invoked.push([channel, ...args]); return Promise.resolve({ok: true}); },
+    send: (channel, ...args) => { invoked.push([channel, ...args]); }, sendSync: (channel, ...args) => { invoked.push([channel, ...args]); return null; },
+    on: (channel, fn) => { heard.push([channel, typeof fn]); }, removeListener() {}};
+  const electron = {ipcRenderer, webUtils: {getPathForFile: () => ''}, contextBridge: {exposeInMainWorld: (name, value) => { exposed[name] = value; }}};
+  new Function('require', 'process', source)(name => { assert.equal(name, 'electron'); return electron; }, {argv: []});
+  invoked.length = 0; heard.length = 0;
+  return {bridge: exposed.synkDesktop?.solioChief, invoked, heard};
+}
+/* 화면에 열린 치프 묶음의 문제 목록. 메서드 꼴이나 채널 이름의 앞머리와 상관없이 허용 목록 밖은 모두 잡는다(GD3) */
+async function chiefPreloadProblems(source) {
+  const out = [], allowed = [...IPC_CHANNELS, PROGRESS_CHANNEL].sort();
+  const {bridge, invoked, heard} = loadPreload(source);
+  if (!bridge) return ['공개 객체에 solioChief가 없다'];
+  const keys = Object.keys(bridge);
+  if (JSON.stringify(keys) !== JSON.stringify([...CHANNELS, 'onProgress'])) out.push('메서드 목록 ' + keys.join(','));
+  if (!Object.isFrozen(bridge)) out.push('얼리지 않은 묶음');
+  for (const k of keys) {
+    if (typeof bridge[k] !== 'function') { out.push('함수가 아닌 값 ' + k); continue; }
+    for (const args of [[], [{compartment: 'company'}], [() => {}]]) { try { await bridge[k](...args); } catch { /* 거절은 괜찮다 */ } }
+  }
+  for (const [channel] of [...invoked, ...heard]) if (!allowed.includes(channel)) out.push('허용 목록 밖 채널 ' + channel);
+  // 부르지 못한 가지까지 글자로도 본다: 묶음 안의 모든 synk: 채널과 ipcRenderer 쓰임
+  const start = source.indexOf('solioChief:(()=>{');
+  if (start < 0) return [...out, 'solioChief 묶음을 찾지 못했다'];
+  const block = source.slice(start, source.indexOf('})(),', start) + 5);
+  const {code, strings} = lex(block);
+  const named = [...new Set(strings.filter(s => s.startsWith('synk:')))].sort();
+  if (JSON.stringify(named) !== JSON.stringify(allowed)) out.push('묶음에 적힌 채널이 허용 목록과 다르다: 더 있음 ' + named.filter(c => !allowed.includes(c)).join(',') + ' / 빠짐 ' + allowed.filter(c => !named.includes(c)).join(','));
+  if (code.split('ipcRenderer').length !== code.split(/ipcRenderer\.invoke\('synk:solio-chief-[a-z-]+',v\)/).length) out.push('묶음의 ipcRenderer는 글자로 적은 치프 채널의 invoke만 쓴다');
+  if (lex(source.replace(block, () => '')).strings.some(s => s.startsWith('synk:solio-chief-'))) out.push('묶음 밖에서 치프 채널을 부른다');
+  return [...new Set(out)];
 }
 const FORBIDDEN_TEXT = /(?:^|[\\/'"`\s.])docs[\\/]|(?:^|[\\/'"`\s.])tools[\\/]|SYNK_ORIGIN_|선점\.sqlite|오리진|SHIFT벤치마크/u;
 
@@ -307,7 +363,7 @@ test('정적 분리: 주석 걷기는 진짜 참조를 놓치지 않고(가짜 �
   assert.doesNotMatch(lex("const d = path.join(root, 'runs');").code, JOINED_PATH);
 });
 
-test('정적 분리: preload 노출은 9개 채널과 진행 알림뿐이고, main 배선 · 패키징 목록에도 오리진 · docs/ · tools/ 참조가 없다', () => {
+test('정적 분리: preload 노출은 9개 채널과 진행 알림뿐이고, main 배선 · 패키징 목록에도 오리진 · docs/ · tools/ 참조가 없다', async () => {
   assert.deepEqual([...CHANNELS], ['snapshot', 'plan', 'approvePlan', 'decideGate', 'acknowledgeOutcome', 'cancel', 'recordReviewMetrics', 'exportBenchmarkDraft', 'wipe']);
   assert.deepEqual([...IPC_CHANNELS], CHANNELS.map(c => IPC_BY_CHANNEL[c]));
   assert.equal(PROGRESS_CHANNEL, 'synk:solio-chief-progress');
@@ -315,9 +371,7 @@ test('정적 분리: preload 노출은 9개 채널과 진행 알림뿐이고, ma
   const start = preload.indexOf('solioChief:(()=>{');
   assert.ok(start > 0, 'preload에 solioChief 묶음');
   const block = preload.slice(start, preload.indexOf('})(),', start) + 5);
-  const exposed = [...block.matchAll(/\n\s*([A-Za-z]+):(?:input|callback)=>/g)].map(m => m[1]);
-  assert.deepEqual(exposed, [...CHANNELS, 'onProgress']);
-  assert.deepEqual([...new Set([...block.matchAll(/'(synk:solio-chief-[a-z-]+)'/g)].map(m => m[1]))].sort(), [...IPC_CHANNELS, PROGRESS_CHANNEL].sort());
+  assert.deepEqual(await chiefPreloadProblems(preload), []);
   const {strings: ps} = lex(block);
   for (const s of ps) assert.doesNotMatch(s, FORBIDDEN_TEXT, 'preload 글자 ' + s);
   const main = fs.readFileSync(path.join(DESKTOP, 'src/main.cjs'), 'utf8');
@@ -349,7 +403,42 @@ test('정적 분리: preload 노출은 9개 채널과 진행 알림뿐이고, ma
   assert.match(pj.main, /^src\//);
   const {scripts, devDependencies, ...shipped} = pj;
   assert.doesNotMatch(JSON.stringify(shipped), /\.\.\/|docs\/|tools\/|SYNK_ORIGIN_|오리진|선점/u);
-  for (const d of ['src', 'renderer', 'assets']) for (const bad of ['docs', 'tools', '오리진']) assert.equal(fs.existsSync(path.join(DESKTOP, d, bad)), false, `desktop/${d}/${bad}가 배포물에 섞이지 않는다`);
+  assert.deepEqual(shippedProblems(DESKTOP), [], '배포 폴더의 모든 깊이에 금지 이름이 없다');
+});
+
+test('검수 GD2 · GD3 · GD4 · GE2: 배포 이름 · preload 노출 · require 해석 검사는 일부러 넣은 나쁜 입력을 잡는다', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-static-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 50}));
+  const put = (rel, text = '') => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, text); return f; };
+  // GD2: 바로 아래 금지 DB, 깊은 폴더, 대소문자, 풀어 쓴 한글(NFD)
+  put('src/a.cjs'); put('assets/그림 😀.png'); put('renderer/docs-view.mjs');
+  assert.deepEqual(shippedProblems(dir), [], '비슷한 이름은 막지 않는다');
+  put('assets/선점.sqlite'); put('assets/icons/deep/Tools/x.js'); put('src/lib/' + '오리진'.normalize('NFD') + '.json'); put('renderer/x/SYNK_ORIGIN_key.txt');
+  assert.deepEqual(shippedProblems(dir), ['assets/icons/deep/Tools', 'assets/선점.sqlite', 'renderer/x/SYNK_ORIGIN_key.txt', 'src/lib/오리진.json'].sort());
+  // GD4: 같은 이름의 .js와 .cjs가 있으면 Node가 실제로 읽는 .js를 따라간다. .cjs만 있으면 Node도 못 찾으니 없는 의존성이다
+  const names = entry => [...closure([entry]).seen.keys()].map(f => path.basename(f));
+  const entry = put('dep/entry.cjs', "const b = require('./bridge');");
+  put('dep/bridge.cjs', 'module.exports = 1;');
+  assert.throws(() => closure([entry]), /의존성 \.\/bridge이 있어야 한다/);
+  put('dep/bridge.js', "require('../tools/secret.cjs');"); put('tools/secret.cjs');
+  assert.deepEqual(names(entry), ['entry.cjs', 'bridge.js', 'secret.cjs'], '실제로 읽는 bridge.js와 그 너머의 tools 참조까지 본다');
+  put('dep/pkg/index.js');
+  assert.deepEqual(names(put('dep/viaDir.cjs', "require('./pkg');")), ['viaDir.cjs', 'index.js'], '폴더 require도 따라간다');
+  assert.throws(() => closure([put('dep/esm.mjs', "import './bridge';")]), /있어야 한다/, 'ESM은 확장자를 채우지 않는다');
+  // GD3: 인자 없는 메서드 · 치프 앞머리가 없는 채널 · 부르지 않는 가지에 숨긴 채널 · 함수가 아닌 값
+  const preload = fs.readFileSync(path.join(DESKTOP, 'src/preload.cjs'), 'utf8');
+  const swap = (from, to) => { assert.equal(preload.split(from).length, 2, from); return preload.replace(from, () => to); };
+  const last = "onProgress:callback=>subscribe('synk:solio-chief-progress',callback),", open = "contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({";
+  const said = async source => (await chiefPreloadProblems(source)).join('\n');
+  assert.match(await said(swap(last, last + "officeStatus:()=>ipcRenderer.invoke('synk:office-status'),")), /메서드 목록 .*officeStatus[^]*허용 목록 밖 채널 synk:office-status/);
+  assert.match(await said(swap(last, last + 'async peek(a,b){return 1;},')), /메서드 목록 .*peek/);
+  assert.match(await said(swap(last, last + 'info:{a:1},')), /함수가 아닌 값 info/);
+  assert.match(await said(swap("const TEMPLATES=['ch-", "const peek=()=>ipcRenderer.invoke('synk:office-status');const TEMPLATES=['ch-")), /더 있음 synk:office-status/);
+  assert.equal(await said(swap(open, open + "leak:()=>ipcRenderer.invoke('synk:solio-chief-wipe'),")), '묶음 밖에서 치프 채널을 부른다');
+  // GE2: 초기화 식은 원천에 남아 있지만 공개 객체에서는 빠진 배선
+  const unwired = swap(open, "const expose=contextBridge.exposeInMainWorld;contextBridge.exposeInMainWorld=(name,{solioChief,...rest})=>expose(name,Object.freeze(rest));\n" + open);
+  assert.ok(unwired.includes('solioChief:(()=>{'));
+  assert.equal(await said(unwired), '공개 객체에 solioChief가 없다');
 });
 
 /* ════════════ 2. 런타임 경계 가드 · 환경변수 ════════════ */
@@ -842,7 +931,9 @@ test('decideGate 건너뛰기: 완료 단계와 잎 skipped가 함께면 cancell
 });
 
 test('원자 선소비: act() 순간 실행 파일 하나에 consumed + dispatching이 함께 있고, 그 직후 비정상 종료 뒤 재시작하면 outcome_unknown이며 다시 보내지 않는다', async t => {
-  const h = harness(t);
+  // 검수 GD5: act() 때의 마지막 모습만이 아니라 디스크에 남았던 모든 중간 모습을 모은다(두 번에 나눠 쓰면 그 사이에 꺼졌을 때 짝이 어긋난 채 남는다)
+  const written = [];
+  const h = harness(t, {syncIo: {renameSync: (from, to) => { fs.renameSync(from, to); if (path.basename(path.dirname(to)) === 'runs') written.push(JSON.parse(fs.readFileSync(to, 'utf8')).steps[0]); }}});
   const g = await sendGate(h);
   let seen = null;
   const entered = deferred();
@@ -850,6 +941,9 @@ test('원자 선소비: act() 순간 실행 파일 하나에 consumed + dispatch
   void decide(h, g.run, g.step, 'approve');
   await entered.promise;
   assert.deepEqual([seen.status, seen.token.status], ['dispatching', 'consumed']);
+  const pairs = written.filter(s => s.token).map(s => s.status + '/' + s.token.status);
+  assert.ok(pairs.includes('dispatching/consumed') && pairs.includes('awaiting_approval/issued'), pairs.join(', '));
+  assert.ok(pairs.every(p => p.startsWith('dispatching/') === p.endsWith('/consumed')), '어느 순간에 꺼져도 확인과 단계 상태의 짝이 맞는다: ' + pairs.join(', '));
   assert.equal(h.readRun(g.run.runId).status, 'running');
   // 앱이 죽고 다시 켜진다(새 bootId)
   h.restart();
@@ -1063,6 +1157,13 @@ test('deriveRunStatus 흐름: 큐 성공 · 실패 · 24시간 초과가 확인�
   v = await viewOf(h, runId);
   assert.deepEqual([v.status, v.steps.map(s => s.status)], ['outcome_unknown', ['failed', 'outcome_unknown']]);
   assert.equal(h.office.acts('competitors:read'), 1, '큐에 넘기는 단계는 다시 넘기지 않는다(일이 두 번 돌지 않게)');
+  // 검수 GD6: 이미 접수된(submitted) 큐가 나중 조회에서 실패로 확인돼도 결과 미확정을 failed로 덮지 않는다
+  ({h, runId} = await queueAndUnknown(t));
+  assert.deepEqual((await viewOf(h, runId)).steps.map(s => s.status), ['submitted', 'outcome_unknown']);
+  h.office.snaps.competitors = {read: {items: [{name: 'A'}]}, state: 'idle', task: null, last: {id: 'task-1', status: 'failed', code: 'PROVIDER'}};
+  v = await viewOf(h, runId);
+  assert.deepEqual([v.status, v.steps.map(s => [s.status, s.error]), v.brief], ['outcome_unknown', [['failed', 'PROVIDER'], ['outcome_unknown', 'OUTCOME_UNKNOWN']], null]);
+  assert.equal((await h.call('acknowledgeOutcome', {compartment: 'company', runId})).run.status, 'outcome_acknowledged');
   // 30건 정리는 종료 상태에만 걸린다
   const idx = {runs: [], openedEvents: [], completedEvents: [], requests: []};
   const store = h.host.store;
@@ -1302,9 +1403,12 @@ async function finishTemplate(h, template, minutes) {
   const v = await viewOf(h, run.runId);
   assert.equal(v.status, 'completed', template);
   assert.equal(v.canExport, false, '사람 수정 시간을 재기 전에는 내보내지 않는다');
-  await h.call('recordReviewMetrics', {compartment: 'company', runId: run.runId, event: 'opened_artifact'});
+  // 검수 GE5: 산출물만 열고 나가도 완료 1건으로 센다(뒤의 채택이 대신 채우지 않게 여기서 확인한다)
+  const before = (await snap(h)).aggregates.completed14;
+  const opened = await h.call('recordReviewMetrics', {compartment: 'company', runId: run.runId, event: 'opened_artifact'});
+  assert.deepEqual([opened.ok, opened.counted, (await snap(h)).aggregates.completed14], [true, true, before + 1], template + ': 처음 열기');
   const r = await h.call('recordReviewMetrics', {compartment: 'company', runId: run.runId, event: 'adopted_without_edit', humanEditMinutes: minutes});
-  assert.equal(r.run.canExport, true);
+  assert.deepEqual([r.run.canExport, r.counted], [true, false]);
   return run.runId;
 }
 
@@ -1456,18 +1560,7 @@ test('계획 한도와 진행 알림: 계획은 분당 3회까지고, 진행 알
 /* ════════════ 9. 1차 교차 검수 지적 회귀 고정 ════════════ */
 
 test('정적 분리 보강: src · renderer · assets 하위 폴더 어디에도 금지 파일 이름이 없고, 동적 · 백틱 require/import와 조각 조합 금지 글자가 0건이다', () => {
-  const walk = dir => fs.existsSync(dir) ? fs.readdirSync(dir, {withFileTypes: true}).flatMap(e => {
-    const p = path.join(dir, e.name);
-    return [p, ...(e.isDirectory() && !e.isSymbolicLink() ? walk(p) : [])];
-  }) : [];
-  const BAD_NAME = /^SYNK_ORIGIN_|선점\.sqlite|오리진|SHIFT벤치마크/u;
-  for (const d of ['src', 'renderer', 'assets']) {
-    for (const p of walk(path.join(DESKTOP, d))) {
-      const base = path.basename(p);
-      assert.doesNotMatch(base, BAD_NAME, path.relative(DESKTOP, p));
-      assert.ok(!(['docs', 'tools'].includes(base) && fs.statSync(p).isDirectory()), `배포 폴더 안의 ${path.relative(DESKTOP, p)}`);
-    }
-  }
+  assert.deepEqual(shippedProblems(DESKTOP), []);
   const {seen} = closure();
   for (const [file, {code, strings}] of seen) {
     const name = path.relative(REPO, file);
@@ -1483,12 +1576,9 @@ test('정적 분리 보강: src · renderer · assets 하위 폴더 어디에도
 
 test('정적 분리 보강: preload의 solioChief 묶음을 실제로 평가하면 정확히 10개 메서드(9채널 + onProgress)이고 각자 맞는 synk:solio-chief-<채널>만 부른다', async () => {
   const preload = fs.readFileSync(path.join(DESKTOP, 'src/preload.cjs'), 'utf8');
-  const start = preload.indexOf('solioChief:(()=>{');
-  const expr = preload.slice(start + 'solioChief:'.length, preload.indexOf('})(),', start) + 4);
-  const invoked = [], subscribed = [];
-  const ipcRenderer = {invoke: (channel, value) => { invoked.push([channel, value]); return Promise.resolve({ok: true}); }};
-  const subscribe = (channel, cb) => { subscribed.push([channel, typeof cb]); return () => {}; };
-  const bridge = new Function('ipcRenderer', 'subscribe', 'return ' + expr)(ipcRenderer, subscribe);
+  // GE2: 잘라 낸 식이 아니라 contextBridge에 실제로 넘긴 객체를 부른다
+  const {bridge, invoked, heard: subscribed} = loadPreload(preload);
+  assert.ok(bridge, '공개 객체에 solioChief');
   assert.deepEqual(Object.keys(bridge), [...CHANNELS, 'onProgress']);
   assert.ok(Object.isFrozen(bridge));
   const runId = crypto.randomUUID();
@@ -1511,6 +1601,16 @@ test('정적 분리 보강: preload의 solioChief 묶음을 실제로 평가하�
   }
   bridge.onProgress(() => {});
   assert.deepEqual(subscribed, [[PROGRESS_CHANNEL, 'function']]);
+  // 검수 GA5: 계획기가 아는 빠른 시작은 모두 건너가고, 모르는 이름은 막는다(목록이 다시 갈라지지 않게 계획기의 목록으로 돌린다)
+  for (const template of P.TEMPLATE_IDS) {
+    invoked.length = 0;
+    assert.deepEqual(await bridge.plan({compartment: 'company', requestId: rid(), template}), {ok: true}, template);
+    assert.deepEqual([invoked.length, invoked[0]?.[1].template], [1, template]);
+  }
+  invoked.length = 0;
+  for (const template of ['', 'ch-idea-todo', 'ch-brand-homepage ', 'ch-brand-homepage,ch-morning-triage', '브랜딩 😀', 'x'.repeat(5000), ['ch-brand-homepage']])
+    assert.deepEqual(await bridge.plan({compartment: 'company', requestId: rid(), template}), {ok: false, code: 'VALUE'}, String(template).slice(0, 40));
+  assert.equal(invoked.length, 0);
 });
 
 test('권한표 보강: caution_mode면 새 문의 읽고 초안 쓰기(check-now)도 초안으로 확인을 받고, 일반 모드에서는 확인 없이 돈다', async t => {
@@ -2321,6 +2421,26 @@ test('큐 2차: 24시간이 지났어도 이미 끝난 작업은 완료(GB12), �
   fresh.last = {id: 'task-base-fail', status: 'completed'};
   v = await viewOf(h2, run2.runId);
   assert.equal(v.steps[0].status, 'completed');
+  // 검수 GE4: 작업 번호를 돌려주지 않은 접수는 시각만 본다. 제출보다 오래된 결과 · 시각 없는 결과는 완료가 아니고, 제출 뒤 결과만 완료다
+  for (const place of ['last', 'read']) {
+    const h3 = harness(t);
+    let n = 0;
+    const state = {read: {items: [{name: 'A'}]}, state: 'idle', task: null};
+    h3.office.snaps.competitors = () => (++n === 1 ? null : state);
+    h3.office.actImpl['competitors:read'] = () => ({ok: true});
+    h3.planner = h.planner;
+    const run3 = await planOk(h3, {goal: '경쟁사 새로 읽어 줘'});
+    await approve(h3, run3);
+    const q = h3.readRun(run3.runId).steps[0].queue;
+    assert.deepEqual([q.taskId, q.baseSnapshotFailed], [null, true]);
+    const put = at => { state.read = {items: [{name: 'B'}], ...(place === 'read' ? {at} : {})}; if (place === 'last') state.last = {status: 'completed', at}; };
+    for (const at of [undefined, q.submittedAt - 3600000, q.submittedAt - 1]) {
+      put(at);
+      assert.equal((await viewOf(h3, run3.runId)).steps[0].status, 'submitted', place + ': 제출 전 결과 ' + at);
+    }
+    put(q.submittedAt + 1);
+    assert.equal((await viewOf(h3, run3.runId)).steps[0].status, 'completed', place + ': 제출 뒤 결과');
+  }
 });
 
 test('저장소 2차: 14일 창은 로컬 달력 날짜(서머타임 안전), 계획 · 검수 CLI 폴더는 회원 · 칸별 일회용이며 지우기가 함께 거둔다, 원장에 없는 실행 파일은 복구가 원장에 맞춘다', async t => {
@@ -2450,7 +2570,9 @@ test('2단계 브랜딩: 소개 저장 → 시안 만들기(큐 완료 대기)�
   assert.deepEqual(actKeys(h), ['branding:about-save', 'branding:generate', 'branding:select', 'branding:handoff-prepare'], '큐 단계는 한 번만 넘긴다');
   assert.deepEqual(h.office.calls.find(c => c.m === 'act' && c.input.action === 'select').input.args, {optionId: 'o1', readId: 'r1'});
   assert.deepEqual(v2.steps.map(s => s.summary), ['브랜딩 시안을 골랐습니다', '브랜드 전달 메모를 준비했습니다']);
-  assert.deepEqual(v2.brief.checklist, ['브랜딩 시안 방에서 시안을 고릅니다']);
+  // 검수 GE6: 시안을 막 만든 실행(v)은 고르기를 다음 행동으로 권한다. 이미 고른 실행(v2)의 다음 행동은 글의 꼴만 본다(끝난 고르기를 브리프에서 빼도 된다)
+  assert.deepEqual(v.brief.checklist, ['브랜딩 시안 방에서 시안을 고릅니다']);
+  assert.ok(Array.isArray(v2.brief.checklist) && v2.brief.checklist.every(x => typeof x === 'string' && x.trim()));
   assert.deepEqual(v2.brief.artifacts, [{capability: 'branding', departmentId: 'dmkt01', label: '브랜딩 시안'}]);
   // 저장 대화상자 · 다듬기 · 내보내기는 표 밖이다(부작용 0건)
   const before = h.office.acts();
@@ -2490,7 +2612,12 @@ test('2단계 홈페이지: 소개 저장 → 추천 참고 틀 → 초안 만�
   h.office.actImpl['homepage:about-save'] = () => ({ok: true, about: {siteType: 'store'}});
   h.office.actImpl['homepage:recommended-apply'] = () => ({ok: true, list: {referenceIds: ['t1', 't2']}});
   h.office.actImpl['homepage:generate'] = () => { h.office.snaps.homepage = {draftRun: {id: 'run-1', status: 'completed'}, revision: null, list: {referenceIds: ['t1', 't2']}, running: false, lastError: null}; return {ok: true, queued: true, id: 'task-h1'}; };
-  h.office.actImpl['homepage:revise'] = () => { h.office.snaps.homepage = {...h.office.snaps.homepage, revision: {id: 'rev-2', n: 2}}; return {ok: true, queued: true, id: 'task-h2'}; };
+  // 검수 GF5: 실제 기능처럼, 고른 안(revision)이 없으면 다듬기는 NO_DRAFT다
+  h.office.actImpl['homepage:revise'] = () => {
+    if (!h.office.snaps.homepage.revision) return {ok: false, code: 'NO_DRAFT'};
+    h.office.snaps.homepage = {...h.office.snaps.homepage, revision: {id: 'rev-2', n: 2}};
+    return {ok: true, queued: true, id: 'task-h2'};
+  };
   h.office.actImpl['homepage:handoff-prepare'] = () => ({ok: true, draft: {text: '전달 메모'}});
   h.planner = [
     {stepId: 's1', capability: 'homepage', method: 'act', action: 'about-save', args: {siteType: 'store', goal: '예약 받기', pagesNote: '메뉴, 오시는 길'}},
@@ -2499,6 +2626,15 @@ test('2단계 홈페이지: 소개 저장 → 추천 참고 틀 → 초안 만�
     {stepId: 's4', capability: 'homepage', method: 'act', action: 'revise', args: {instruction: '첫 화면 문구를 짧게'}, dependsOn: ['s3']},
     {stepId: 's5', capability: 'homepage', method: 'act', action: 'handoff-prepare', dependsOn: ['s4']},
   ];
+  // 처음 쓰는 손님: 초안은 만들어지지만 아직 안을 고르지 않았으니 다듬기는 NO_DRAFT로 멈춘다(완료로 보이지 않는다)
+  const first = await planOk(h, {goal: '홈페이지 초안 만들고 다듬어 줘'});
+  await approve(h, first);
+  assert.deepEqual(stepsOf(await viewOf(h, first.runId)).map(s => s.slice(1)), [['about-save', 'completed', null], ['recommended-apply', 'completed', null], ['generate', 'completed', null],
+    ['revise', 'failed', 'NO_DRAFT'], ['handoff-prepare', 'blocked_dependency', 'NO_DRAFT']]);
+  // 손님이 홈페이지 방에서 안을 고른 뒤에는 만들기부터 다듬기까지 이어진다(새로 만들어도 고른 안은 남는다)
+  h.office.calls.length = 0;
+  h.office.snaps.homepage = {draftRun: {id: 'run-0', status: 'completed'}, revision: {id: 'rev-1', n: 1}, list: {referenceIds: ['t1', 't2']}, running: false, lastError: null};
+  h.office.actImpl['homepage:generate'] = () => { h.office.snaps.homepage = {...h.office.snaps.homepage, draftRun: {id: 'run-1', status: 'completed'}}; return {ok: true, queued: true, id: 'task-h1'}; };
   const run = await planOk(h, {goal: '홈페이지 초안 만들고 다듬어 줘'});
   assert.deepEqual(run.steps.map(s => s.departmentId), Array(5).fill('dplan01'), '홈페이지가 붙은 첫 부서');
   await approve(h, run);
@@ -2599,18 +2735,26 @@ test('2단계 낱말 규칙(2회차 GA4 · GA5 · GA8 · GA14 · GA15 · GA16): 
 const FROZEN_FIXED = Object.freeze(['desktop/src/office-feature-branding.cjs', 'desktop/src/office-feature-homepage.cjs', 'desktop/src/idea-thinking-office.cjs', 'desktop/src/idea-thinking-store.cjs',
   'desktop/src/solio-workflow-config.cjs']);
 const isShortform = f => /^desktop\/(?:src|renderer)\/solio-shortform-[^/]*$/.test(f);
+/* 두 경계 검사가 함께 쓰는 git. 한글 · 따옴표 · 글자 묶음([ ])이 든 파일 이름도 그대로 다룬다(GF3) */
+function guardGit(repoDir) {
+  const git = args => require('node:child_process').execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotePath=false', ...args], {cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  return {git,
+    ok: args => { try { git(args); return true; } catch { return false; } },
+    tryRev: r => { try { return git(['rev-parse', '--verify', '--quiet', r + '^{commit}']).trim() || null; } catch { return null; } },
+    shortformAt: rev => git(['ls-tree', '-r', '-z', '--name-only', rev, '--', 'desktop/src', 'desktop/renderer']).split('\0').filter(isShortform),
+    /* 범위의 커밋마다 건드린 금지 파일(GF2). 고쳤다 되돌린 커밋과 합쳐 들어온 옆 가지, 합치는 커밋 자체에서 고친 것까지 본다.
+       이름만 견주므로(--no-renames) 파일 내용을 받지 않은 부분 복제에서도 돈다 */
+    touchedIn: (range, files) => [...new Set(git(['log', '--full-history', '-c', '--format=', '--name-only', '--no-renames', range, '--', ...files]).split('\n').filter(Boolean))].sort()};
+}
 function verifyForbiddenFilesBoundary({repoDir, desktopDir, env = process.env, diag = () => {}}) {
-  const git = args => require('node:child_process').execFileSync('git', args, {cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
-  const ok = args => { try { git(args); return true; } catch { return false; } };
-  const tryRev = r => { try { return git(['rev-parse', '--verify', '--quiet', r + '^{commit}']).trim() || null; } catch { return null; } };
-  const shortformAt = rev => git(['ls-tree', '-r', '--name-only', rev, '--', 'desktop/src', 'desktop/renderer']).split('\n').map(x => x.trim()).filter(isShortform);
+  const {git, ok, tryRev, shortformAt, touchedIn} = guardGit(repoDir);
   const head = tryRev('HEAD');
   assert.ok(head, 'HEAD 커밋이 있는 git 저장소여야 한다');
   // ① 작업 사본: 기준 커밋과 상관없이 먼저, 늘 검사한다
   const local = ['src', 'renderer'].flatMap(d => { const at = path.join(desktopDir, d); return fs.existsSync(at) ? fs.readdirSync(at).map(f => `desktop/${d}/${f}`) : []; }).filter(isShortform);
   const working = [...new Set([...FROZEN_FIXED, ...shortformAt(head), ...local])].sort();
   assert.ok(working.some(isShortform), 'solio-shortform-* 파일을 찾았다');
-  assert.equal(git(['status', '--porcelain', '--', ...working]).trim(), '', '작업 사본의 금지 파일은 0줄 수정');
+  assert.equal(git(['status', '--porcelain', '--untracked-files=all', '--', ...working]).trim(), '', '작업 사본의 금지 파일은 0줄 수정');
   // ② 얕은 저장소는 이력 전체를 증명할 수 없다
   const shallow = git(['rev-parse', '--is-shallow-repository']).trim() === 'true';
   if (shallow) assert.fail('얕은 저장소(--depth)에서는 금지 파일 커밋 이력을 증명할 수 없다. git fetch --unshallow 뒤 다시 돌린다');
@@ -2634,8 +2778,9 @@ function verifyForbiddenFilesBoundary({repoDir, desktopDir, env = process.env, d
   diag('금지 파일 비교 기준 ' + base.slice(0, 10) + '..HEAD (' + commits + '커밋)');
   const frozen = [...new Set([...working, ...shortformAt(base)])].sort();
   // 갈림점은 origin/master가 최신일 때만 이 가지의 변경분이다. 오래된 참조면 이미 합친 master 변경까지 잡히므로 git fetch 뒤 다시 돌리거나 CHIEF_GUARD_BASE로 기준을 준다
-  assert.equal(git(['diff', '--name-only', base + '..HEAD', '--', ...frozen]).trim(), '', '이미 커밋한 금지 파일 변경도 0줄(' + base.slice(0, 10) + '..HEAD). '
+  assert.equal(git(['diff', '--name-only', base + '..HEAD', '--no-renames', '--', ...frozen]).trim(), '', '이미 커밋한 금지 파일 변경도 0줄(' + base.slice(0, 10) + '..HEAD). '
     + 'origin/master가 오래됐으면 git fetch origin 뒤 다시 돌리거나 CHIEF_GUARD_BASE=<가지를 딴 master 커밋>으로 기준을 준다');
+  assert.deepEqual(touchedIn(base + '..HEAD', frozen), [], '되돌렸더라도 금지 파일을 건드린 커밋이 범위에 없어야 한다(' + base.slice(0, 10) + '..HEAD)');
   return {base, commits};
 }
 /* 합친 뒤의 경계(261208-SHIFT-solio-chief-core 12-11): master에 합친 뒤에는 갈림점이 HEAD와 같아 가지 범위를 증명할 수 없다.
@@ -2649,20 +2794,18 @@ function verifyChiefBoundaryAfterMerge({repoDir, desktopDir, env = process.env, 
   } catch (e) {
     if (env.CHIEF_GUARD_BASE || !/갈림점이 HEAD와 같아/.test(String(e && e.message))) throw e;
   }
-  const git = args => require('node:child_process').execFileSync('git', args, {cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
-  const ok = args => { try { git(args); return true; } catch { return false; } };
-  const tryRev = r => { try { return git(['rev-parse', '--verify', '--quiet', r + '^{commit}']).trim() || null; } catch { return null; } };
+  const {git, ok, tryRev, shortformAt, touchedIn} = guardGit(repoDir);
   const base = tryRev(merged.base), tip = tryRev(merged.tip);
   if (!base || !tip) assert.fail('2A를 합친 고정 커밋을 찾지 못했다(' + merged.base.slice(0, 10) + '..' + merged.tip.slice(0, 10) + '). git fetch origin 뒤 다시 돌리거나 CHIEF_GUARD_BASE로 기준을 준다');
   if (!ok(['merge-base', '--is-ancestor', tip, 'HEAD'])) assert.fail('갈림점이 HEAD와 같은데 2A를 합친 커밋이 HEAD의 조상이 아니다. 가지 범위를 CHIEF_GUARD_BASE로 준다');
   if (!ok(['merge-base', '--is-ancestor', base, tip]) || base === tip) assert.fail('2A 고정 범위의 기준이 합친 커밋의 조상이 아니다');
-  const shortformAt = rev => git(['ls-tree', '-r', '--name-only', rev, '--', 'desktop/src', 'desktop/renderer']).split('\n').map(x => x.trim()).filter(isShortform);
   const frozen = [...new Set([...FROZEN_FIXED, ...shortformAt(base), ...shortformAt(tip)])].sort();
   assert.ok(frozen.some(isShortform), '2A 범위의 solio-shortform-* 파일을 찾았다');
   const commits = Number(git(['rev-list', '--count', base + '..' + tip]).trim());
   assert.ok(commits >= 1, '2A 고정 범위의 비교 커밋이 1건 이상이어야 한다');
   diag('합친 뒤: 2A 고정 범위 ' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ' (' + commits + '커밋)');
-  assert.equal(git(['diff', '--name-only', base + '..' + tip, '--', ...frozen]).trim(), '', '2A를 합친 커밋도 금지 파일 0줄(' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ')');
+  assert.equal(git(['diff', '--name-only', base + '..' + tip, '--no-renames', '--', ...frozen]).trim(), '', '2A를 합친 커밋도 금지 파일 0줄(' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ')');
+  assert.deepEqual(touchedIn(base + '..' + tip, frozen), [], '되돌렸더라도 금지 파일을 건드린 커밋이 2A 고정 범위에 없어야 한다');
   return {mode: 'merged', base, commits};
 }
 test('2단계 경계(GA5 · GA17 · 2회차 GA17 · 카본 A1 · 3회차 GA1 · GA12 · GA23): 고치지 말아야 할 기능 파일은 작업 사본과 이 가지의 커밋 모두에서 0줄 수정이다(지우거나 이름을 바꾼 solio-shortform-* 포함)', t => {
@@ -3207,6 +3350,8 @@ test('2A GA15: 실제 브랜딩 · 홈페이지 모듈의 즉시 끝나는 act �
   assert.deepEqual([rec.ok, rec.picked > 0, Array.isArray(rec.referenceIds)], [true, true, true]);
   const gen = await act('homepage', 'dplan01', 'generate', {proceedWithoutReferences: false});
   assert.deepEqual([gen.ok, typeof gen.draftRun.id, Number.isFinite(gen.draftRun.at)], [true, 'string', true]);
+  // 검수 GF5: 안을 고르기 전의 다듬기는 NO_DRAFT다(2단계 홈페이지 흐름 시험의 가짜 기능도 같은 답을 낸다)
+  assert.deepEqual(await act('homepage', 'dplan01', 'revise', {instruction: '첫 화면 제목을 크게'}), {ok: false, code: 'NO_DRAFT'});
   assert.equal((await act('homepage', 'dplan01', 'select', {runId: gen.draftRun.id, draftId: 'A'})).ok, true);
   const rev = await act('homepage', 'dplan01', 'revise', {instruction: '첫 화면 제목을 크게'});
   assert.deepEqual([rev.ok, typeof rev.revision.id, Number.isFinite(rev.revision.at)], [true, 'string', true]);
@@ -3223,6 +3368,53 @@ test('2A GA15: 실제 브랜딩 · 홈페이지 모듈의 즉시 끝나는 act �
   // ④ 실패 답의 모양: 소개 없는 시안 만들기 · 초안 없는 다듬기 · 시안 없는 전달 메모는 {ok: false, code}
   assert.deepEqual(await act('branding', 'dplan01', 'handoff-prepare', {to: 'marketing'}), {ok: false, code: 'NO_KIT'});
   assert.deepEqual(await act('branding', 'dmkt01', 'about-save', {offer: '수제 쿠키'}), {ok: false, code: 'VALUE'}, '표 밖의 옛 소개 칸은 실제 모듈이 받지 않는다');
+});
+
+test('검수 GE3: 실제 기능 모듈의 act()가 치프 표의 행동과 실행기가 건네는 인자를 받는다(소스 글자가 아니라 실제 호출로, 파일 정리는 저장까지)', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-act-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 50}));
+  const work = path.join(dir, 'work'), out = path.join(dir, '정리 결과.patch');
+  for (const [name, text] of Object.entries({'package.json': '{"name":"shop","main":"index.js"}', 'index.js': "require('./used.js');\n", 'used.js': 'module.exports = 1;\n', 'old/unused.js': 'module.exports = 2;\n'})) {
+    fs.mkdirSync(path.dirname(path.join(work, name)), {recursive: true}); fs.writeFileSync(path.join(work, name), text);
+  }
+  const {createOfficeFeatures} = require('../src/office-features.cjs');
+  const dept = {id: 'ddev01', name: '개발부', folder: work};
+  const features = createOfficeFeatures({userData: dir, departments: async () => [dept], tasks: {featureRows: async () => ({ok: true, tasks: []}), submitFeature: (_a, spec) => ({ok: true, id: spec.id})}});
+  const account = {synk_user_id: 'owner-1234567890'};
+  const HEX = 'a'.repeat(64);
+  /* 행동마다 실행기가 실제로 건네는 꼴의 인자와, 준비물이 없는 사본에서 나와야 할 답. 모르는 행동이나 틀린 인자면 VALUE가 나온다 */
+  const cases = {
+    'competitors:read': [{requestId: crypto.randomUUID()}, 'EMPTY'], 'market-demand:run': [{}, 'NOT_CONFIGURED'], 'contests:scan': [{provider: 'claude'}, 'NO_SOURCES'],
+    'auto-reply:check-now': [{channel: 'mail'}, null], 'auto-reply:draft-create': [{channel: 'mail', sender: 'Kim <customer@example.com>', subject: '가격 문의 😀', incomingText: '가격이 얼마인가요?'}, null],
+    'auto-reply:draft-send': [{draftId: 'd1', to: 'customer@example.com', subject: '가격 문의', provider: 'gmail', fromAddress: 'owner@shop.example', approvalHash: HEX, confirm: true}, 'NOT_FOUND'],
+    'harness-clean:scan': [{source: 'department'}, 'ok'], 'harness-clean:verify': [{paths: ['없는 파일.js'], checks: ['npm-test']}, 'NOT_ORPHAN'], 'harness-clean:save-patch': [{paths: ['old/unused.js'], rootId: 'a'.repeat(16)}, 'VERIFY_FIRST'],
+  };
+  const caps = ['competitors', 'market-demand', 'contests', 'auto-reply', 'harness-clean'];
+  assert.deepEqual(Object.keys(cases).sort(), caps.flatMap(cap => Object.keys(P.CHIEF_ACTION_TABLE[cap].act).map(a => cap + ':' + a)).sort(), '표의 행동을 빠짐없이 부른다(브랜딩 · 홈페이지는 2A GA15가 부른다)');
+  const problems = async act => {
+    const bad = [];
+    for (const [key, [args, want]] of Object.entries(cases)) {
+      const [feature, action] = key.split(':'), r = await act(account, {feature, departmentId: dept.id, action, args});
+      if (r.code === 'VALUE' || (want && (r.ok ? 'ok' : r.code) !== want)) bad.push(key + ' ' + (r.ok ? 'ok' : r.code));
+    }
+    return bad;
+  };
+  for (const feature of caps) assert.equal((await features.act(account, {feature, departmentId: dept.id, action: 'no-such-action', args: {}})).code, 'VALUE', feature + ': 모르는 행동은 VALUE');
+  assert.deepEqual(await problems(features.act), []);
+  // 처리 분기가 없어진 모듈(주석에만 글자가 남은 꼴)은 이 검사가 잡는다
+  assert.deepEqual(await problems((a, input) => features.act(a, input.action === 'save-patch' ? {...input, action: 'no-such-action'} : input)), ['harness-clean:save-patch VALUE']);
+  // 승인한 파일 정리: 찾기 → 사본 시험 → 승인한 paths · rootId로 저장. 실제 모듈이 패치와 되돌리기 파일을 쓴다
+  const mod = require('../src/office-feature-harness-clean-host.cjs');
+  const act = (action, args) => mod.act({member: 'owner-1234567890', dept, store: features.store, current: () => true, action, args, saveFile: async () => out,
+    verifyCleanup: async () => ({passed: true, patch: 'PATCH 😀\n', rollback: {files: [{path: 'old/unused.js'}]}, checks: []})});
+  const scan = await act('scan', {source: 'department'});
+  assert.ok(scan.orphans.some(o => (o.path || o) === 'old/unused.js'), JSON.stringify(scan.orphans));
+  const verified = await act('verify', {paths: ['old/unused.js'], checks: ['npm-test']});
+  assert.equal(verified.passed, true);
+  const tableArgs = P.CHIEF_ACTION_TABLE['harness-clean'].act['save-patch'].args, payload = {paths: verified.paths, rootId: verified.rootId};
+  assert.deepEqual(Object.keys(payload).sort(), [...tableArgs].sort());
+  assert.deepEqual(await act('save-patch', payload), {ok: true, name: '정리 결과.patch', rollbackName: '정리 결과.rollback.json'});
+  assert.equal(fs.readFileSync(out, 'utf8'), 'PATCH 😀\n');
 });
 
 /* ════════════ 2A 2회차 검수 회귀(GA1 ~ GA17, 카본 A1) ════════════ */
@@ -3385,7 +3577,7 @@ test('2회차 GA17 · 카본 A1 · 3회차 GA1 · GA12 · GA23 · 4회차 GA1: �
   assert.ok(start >= 0, '경계 검사 함수');
   const body = src.slice(start, src.indexOf('\n}\n', start));
   const i = s => { const k = body.indexOf(s); assert.ok(k >= 0, s); return k; };
-  assert.ok(i("git(['status', '--porcelain', '--', ...working])") < i("'--is-shallow-repository'"), '작업 사본 검사가 얕은 저장소 확인보다 먼저');
+  assert.ok(i("git(['status', '--porcelain', '--untracked-files=all', '--', ...working])") < i("'--is-shallow-repository'"), '작업 사본 검사가 얕은 저장소 확인보다 먼저');
   assert.ok(i("'--is-shallow-repository'") < i("'merge-base'"), '얕은 저장소 확인이 기준 커밋 탐색보다 먼저');
   assert.ok(i('if (shallow) assert.fail(') > 0, '얕은 저장소는 실패');
   assert.ok(i('env.CHIEF_GUARD_BASE') < i("tryRev('origin/master')"));
@@ -3614,8 +3806,153 @@ test('합친 뒤 경계: 갈림점이 HEAD와 같은 master 체크아웃은 2A �
   // ⑦ 가지에 자기 커밋이 있으면 원래 함수대로 가지 범위를 잰다
   gitIn(merged, 'checkout', '-q', '-b', 'work', goodTip);
   commit(merged, 'w1', {'desktop/tests/a.test.cjs': 'w\n'});
-  assert.equal(run({base: goodBase, tip: goodTip}).mode, 'branch');
+  // 검수 GG2: 이름(mode)만이 아니라 실제로 잰 범위를 본다(갈림점 goodBase부터 2A와 w1 두 커밋). w1 뒤의 금지 파일 커밋도 이 범위에서 잡힌다
+  const b = run({base: goodBase, tip: goodTip});
+  assert.deepEqual([b.mode, b.base, b.commits], ['branch', goodBase, 2]);
+  commit(merged, 'w2', {'desktop/src/office-feature-homepage.cjs': 'w\n'});
+  assert.throws(() => run({base: goodBase, tip: goodTip}), e => /이미 커밋한 금지 파일 변경도 0줄/.test(e.message) && /office-feature-homepage\.cjs/.test(String(e.actual)));
 });
+
+test('검수 GF2 · GF3 · GF4: 금지 파일 경계 검사는 고쳤다 되돌린 커밋, 한글 · 특수 글자 이름, status가 숨긴 추적 안 된 파일을 놓치지 않는다', t => {
+  const cp = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-guard2-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 50}));
+  const g = (cwd, ...args) => cp.execFileSync('git', ['-c', 'user.name=chief-test', '-c', 'user.email=chief-test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false',
+    '-c', 'init.defaultBranch=master', ...args], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const write = (dir, rel, text) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), {recursive: true}); if (text === null) fs.rmSync(f); else fs.writeFileSync(f, text); };
+  const commit = (dir, files) => { for (const [rel, text] of Object.entries(files)) write(dir, rel, text); g(dir, 'add', '-A'); g(dir, 'commit', '-q', '-m', 'c'); return g(dir, 'rev-parse', 'HEAD').trim(); };
+  const BRAND = 'desktop/src/office-feature-branding.cjs', KO = 'desktop/src/solio-shortform-초안 😀[1].cjs', CHIEF = 'desktop/src/solio-chief-runtime.cjs';
+  const repo = name => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir); g(dir, 'init', '-q');
+    const base = commit(dir, {[BRAND]: 'v1\n', [KO]: 'v1\n', 'desktop/src/solio-shortform-host.cjs': 'v1\n', [CHIEF]: 'v1\n'});
+    g(dir, 'update-ref', 'refs/remotes/origin/master', base);
+    g(dir, 'checkout', '-q', '-b', 'work');
+    return {dir, base};
+  };
+  const branch = dir => verifyForbiddenFilesBoundary({repoDir: dir, desktopDir: path.join(dir, 'desktop'), env: {}});
+  const fixed = (dir, base, tip) => { g(dir, 'update-ref', 'refs/remotes/origin/master', 'HEAD'); return verifyChiefBoundaryAfterMerge({repoDir: dir, desktopDir: path.join(dir, 'desktop'), env: {}, merged: {base, tip}}); };
+  // GF2: 첫 커밋에서 고치고 둘째에서 원복. 양 끝은 같아도 잡는다(가지 범위 · 합친 뒤 고정 범위 모두)
+  let {dir, base} = repo('revert');
+  commit(dir, {[BRAND]: 'changed\n'});
+  let tip = commit(dir, {[BRAND]: 'v1\n'});
+  assert.equal(g(dir, 'diff', '--name-only', base + '..HEAD').trim(), '', '양 끝은 같다');
+  assert.throws(() => branch(dir), e => /되돌렸더라도/.test(e.message) && String(e.actual) === BRAND);
+  assert.throws(() => fixed(dir, base, tip), e => /2A 고정 범위에 없어야/.test(e.message) && String(e.actual) === BRAND);
+  // 옆 가지에서 고쳤다 되돌린 뒤 합쳐도(합친 커밋의 내용은 첫 부모와 같다) 잡는다
+  ({dir, base} = repo('side'));
+  g(dir, 'checkout', '-q', '-b', 'side'); commit(dir, {[BRAND]: 'changed\n'}); commit(dir, {[BRAND]: 'v1\n'});
+  g(dir, 'checkout', '-q', 'work'); commit(dir, {[CHIEF]: 'v2\n'}); g(dir, 'merge', '-q', '--no-ff', '--no-edit', 'side');
+  assert.throws(() => branch(dir), e => String(e.actual) === BRAND);
+  // GF3: 한글 · 이모지 · 빈칸 · 글자 묶음이 든 숏폼 파일을 지워도 목록에서 빠지지 않는다
+  ({dir, base} = repo('korean'));
+  g(dir, 'config', 'core.quotePath', 'true');
+  tip = commit(dir, {[KO]: null});
+  assert.throws(() => branch(dir), e => String(e.actual) === KO);
+  assert.throws(() => fixed(dir, base, tip), e => String(e.actual) === KO);
+  // GF4: status.showUntrackedFiles=no여도 새 숏폼 파일을 잡는다
+  ({dir, base} = repo('untracked'));
+  commit(dir, {[CHIEF]: 'v2\n'});
+  g(dir, 'config', 'status.showUntrackedFiles', 'no');
+  assert.equal(branch(dir).commits, 1, '나쁜 입력이 없으면 통과한다');
+  for (const name of ['solio-shortform-next.cjs', 'solio-shortform-다음 😀.cjs']) {
+    write(dir, 'desktop/src/' + name, 'x\n');
+    assert.equal(g(dir, 'status', '--porcelain').trim(), '', 'git status만 보면 깨끗하다');
+    assert.throws(() => branch(dir), e => /작업 사본의 금지 파일은 0줄 수정/.test(e.message) && String(e.actual).includes(name), name);
+    write(dir, 'desktop/src/' + name, null);
+  }
+  // 부분 복제(CI의 filter: blob:none)와 얕은 사본의 이력 이어 받기: 파일 내용을 다 받지 않아도 같은 판정이 나온다
+  ({dir, base} = repo('server'));
+  g(dir, 'checkout', '-q', 'master');
+  const good = commit(dir, {[CHIEF]: 'v2\n'});
+  commit(dir, {[CHIEF]: 'v3\n'});
+  for (const key of ['uploadpack.allowFilter', 'uploadpack.allowAnySHA1InWant']) g(dir, 'config', key, 'true');
+  const ci = path.join(root, 'ci');
+  g(root, 'clone', '-q', '--depth', '1', '--filter=blob:none', 'file://' + dir.replace(/\\/g, '/'), ci);
+  const check = () => verifyChiefBoundaryAfterMerge({repoDir: ci, desktopDir: path.join(ci, 'desktop'), env: {}, merged: {base, tip: good}});
+  assert.throws(check, /얕은 저장소/);
+  g(ci, 'fetch', '-q', '--no-tags', '--unshallow', '--filter=blob:none', 'origin', '+refs/heads/master:refs/remotes/origin/master');
+  const r = check();
+  assert.deepEqual([r.mode, r.commits], ['merged', 1]);
+  assert.match(g(ci, 'rev-list', '--objects', '--missing=print', 'HEAD'), /^\?/m, '받지 않은 파일 내용이 남아 있다');
+});
+/* ════════════ 12-13 교차 검수 회귀: 계획기 ════════════ */
+test('검수 GA2: 한글 이름 이메일도 가려 계획 AI와 개인화 요청에 주소가 가지 않는다', async t => {
+  for (const [goal, want] of [['문의@예시.한국 고객의 답장 초안을 써 줘', '[이메일] 고객의 답장 초안을 써 줘'], ['메일:문의.담당@예시.한국으로', '메일:[이메일]'], ['<문의@예시.한국>', '<[이메일]>'], ['😀문의@예시.한국', '[이메일]'],
+    ['문의@예시.한국,홍길동@회사.com;x@y.zz', '[이메일],[이메일];[이메일]'], ['hello@example.com', '[이메일]'], ['a/문의@예시.한국/b', 'a/[이메일]/b'], ['@handle 문의', '@handle 문의'], ['문의@예시', '문의@예시'], ['', '']])
+    assert.equal(P.maskGoal(goal), want, goal);
+  const t0 = Date.now();
+  P.maskGoal('가'.repeat(200000) + '@'); P.maskGoal('가@'.repeat(100000));
+  assert.ok(Date.now() - t0 < 2000, '아주 긴 글에서도 멈추지 않는다');
+  const h = harness(t);
+  h.planner = [{stepId: 's1', capability: 'auto-reply', method: 'snapshot', action: null}];
+  await planOk(h, {goal: '문의@예시.한국 고객의 답장 초안을 써 줘'});
+  assert.doesNotMatch(JSON.stringify([h.plannerSeen, h.motifSeen]), /예시\.한국/);
+  assert.ok(h.plannerSeen[0].taskSummary.startsWith('[이메일]'));
+});
+
+test('검수 GA3: 발송 단계는 보내라는 분명한 지시가 있을 때만 세우고, 금지 · 조건 · 남의 말 · 모호한 말에는 세우지 않는다', async t => {
+  const has = (g, key) => P.ruleSteps(g).some(s => s.capability + ':' + s.action === key);
+  for (const g of ['문의 답장 보내 줘', '답장 보내줘요!', '확인한 답장 메일을 보내 줘', '문의 답장 초안 써서 보내 줘', '메일 발송해 주세요', '답장 보내 줘 그리고 경쟁사 조사해 줘', '답장을 보내고 경쟁사 조사해 줘',
+    '메일 보내세요', '메일 발송 부탁드려요', '고객에게 답장 보내 드려', '답장 보내', '답장 보내 줘 🙏', '발송 내역 확인하고 답장 보내 주세요', 'send the reply']) assert.ok(has(g, 'auto-reply:draft-send'), g);
+  for (const g of ['메일을 보내면 안 돼. 기존 답장 초안만 보여줘.', '답장 보내면 절대 안 돼', '답장 안 보내도 돼', '메일 보내 주지 마', '메일 전송하지 마', '메일 보내지 마. 보내 줘는 나중에', '메일 보내도 될까', '메일 보내 줘야 하는지 알려 줘',
+    '견적서를 보내 달라는 문의에 답장 초안 써 줘', '"견적 보내 줘"라는 문의 답장 초안', '보내는 건 내가 할게 답장 초안만 써 줘', '답장 초안만 나한테 보내 줘', '답장 보내고 싶은데 초안 봐 줘', '메일 보내고 답 없는 고객 문의 정리',
+    '메일 발송 일정 문의 답장 초안', '메일 발송 기록 보여 줘', 'do not send the reply', '답장', '답장 😀 | , ; ', '답장 ' + '가'.repeat(5000)]) assert.ok(!has(g, 'auto-reply:draft-send'), g.slice(0, 60));
+  assert.deepEqual(P.ruleSteps('메일을 보내면 안 돼. 기존 답장 초안만 보여줘.').map(s => s.action), [null], '새 문의도 읽지 않고 기존 초안만 본다');
+  // 되돌릴 수 없는 다른 한 가지(파일 정리)도 하지 말라는 말이 있으면 세우지 않는다
+  for (const g of ['안 쓰는 코드 정리해 줘', '파일 정리해 줘', '코드 정리 패치 만들어 줘']) assert.ok(has(g, 'harness-clean:save-patch'), g);
+  for (const g of ['파일 정리하면 안 돼. 패치 후보만 보여 줘', '코드 정리 패치 저장하지 마']) assert.ok(!has(g, 'harness-clean:save-patch'), g);
+  // 계획 AI 없이 도는 실제 길
+  const h = harness(t);
+  const run = await planOk(h, {goal: '메일을 보내면 안 돼. 기존 답장 초안만 보여줘.'});
+  assert.deepEqual(run.steps.map(s => [s.action, s.requiresApproval]), [[null, false]]);
+});
+
+test('검수 GA4: 목표에 부서 이름이 있으면 계획 AI가 고른 다른 부서를 받지 않고 적힌 부서로 보낸다', async t => {
+  const departments = [{id: 'dsup01', name: '고객지원부'}, {id: 'dops01', name: '운영부'}, {id: 'dsal01', name: '영업부'}, {id: 'ddev01', name: '개발부'}];
+  const plan = (goal, departmentId, extra = {}) => P.makePlan({goal, departments, plannerTurn: async () => ({steps: [{stepId: 's1', capability: 'auto-reply', method: 'snapshot', action: null, departmentId, ...extra}]})});
+  const got = async (...a) => { const r = await plan(...a); return [r.source, r.steps[0].departmentId]; };
+  assert.deepEqual(await got('고객지원부의 문의 답장 초안을 보여줘', 'dops01'), ['ai', 'dsup01']);
+  assert.deepEqual(await got('고객지원부의 문의 답장 초안을 보여줘', 'dsup01'), ['ai', 'dsup01']);
+  assert.deepEqual(await got('고객지원부와 운영부의 문의 답장 초안', 'dops01'), ['ai', 'dops01'], '둘 다 적었으면 AI가 고른 쪽을 쓴다');
+  assert.deepEqual(await got('문의 답장 초안을 보여줘', 'dops01'), ['ai', 'dops01'], '부서를 적지 않았으면 AI가 고른다');
+  assert.deepEqual(await got('영업부터 챙기게 문의 답장 초안 보여줘', 'dops01'), ['ai', 'dops01'], '「영업부터」는 부서 이름이 아니다');
+  // 적힌 부서에 그 기능이 없으면 AI가 고른 다른 부서로 몰래 돌리지 않는다. 이 칸에 없는 번호는 고쳐 주지 않고 거절한다
+  await assert.rejects(plan('개발부의 문의 답장 초안을 보여줘', 'dops01'), {code: 'CHIEF_PLAN_INVALID', reason: 'NOT_ATTACHED'});
+  for (const id of ['nope', '', '운영부 😀', 'x'.repeat(5000)]) await assert.rejects(plan('고객지원부의 문의 답장 초안을 보여줘', id), {code: 'CHIEF_PLAN_INVALID', reason: 'NO_DEPARTMENT'}, id.slice(0, 20));
+  // 정규식 글자가 든 부서 이름도 글자 그대로 찾는다
+  const odd = [{id: 'dodd01', name: 'A+B(1) 지원팀'}, {id: 'dops01', name: '운영부'}];
+  const r = await P.makePlan({goal: 'A+B(1) 지원팀 문의 답장 초안', departments: odd, attached: () => ['auto-reply'], plannerTurn: async () => ({steps: [{stepId: 's1', capability: 'auto-reply', method: 'snapshot', action: null, departmentId: 'dops01'}]})});
+  assert.equal(r.steps[0].departmentId, 'dodd01');
+});
+
+test('검수 GA6: 업로드 · 게시를 설명하는 말은 게시 지시로 보지 않고, 시키는 말은 그대로 막는다', async t => {
+  for (const g of ['유튜브 업로드 방법을 설명하는 홈페이지 초안 만들어 줘', '유튜브에 업로드하는 방법을 설명하는 홈페이지', '인스타그램에 게시하는 법 안내 홈페이지 초안', '유튜브 업로드 대행 서비스 소개 홈페이지', '유튜브에 업로드한 영상 조사',
+    '블로그에 올리면 안 돼. 홈페이지 초안만 만들어 줘', '']) assert.equal(P.outOfScopeGoal(g), false, g);
+  for (const g of ['홈페이지 시안을 유튜브에 업로드', '유튜브 업로드!', '유튜브에 업로드해 줘', '유튜브 업로드까지 해 줘', '유튜브 업로드 부탁해', '유튜브에 영상 업로드 후 알려 줘', '유튜브에 업로드하고 알려 줘', '인스타그램에 게시해 줘',
+    '유튜브 업로드 방법 알려 주고 블로그에 올려 줘', '😀'.repeat(300) + ' 유튜브에 업로드해 줘']) assert.equal(P.outOfScopeGoal(g), true, g.slice(-40));
+  const goal = '유튜브 업로드 방법을 설명하는 홈페이지 초안 만들어 줘';
+  assert.deepEqual(P.ruleSteps(goal).map(s => s.capability), ['homepage'], '낱말 규칙 길');
+  const h = harness(t);
+  h.planner = [{stepId: 's1', capability: 'homepage', method: 'act', action: 'generate'}];
+  assert.equal((await planOk(h, {goal})).steps[0].action, 'generate', '계획 AI 길');
+});
+
+test('검수 GA7: 띄어쓰기 없이 이어 적은 경로는 파일마다 나눠 경계 검사에 넘긴다', async t => {
+  for (const [text, want] of [
+    ['C:/고객/견적.pdf,C:/고객/계약.pdf', ['C:/고객/견적.pdf', 'C:/고객/계약.pdf']], ['C:/a.pdf;D:\\b.pdf|E:/c', ['C:/a.pdf', 'D:\\b.pdf', 'E:/c']], ['C:/a.pdf、C:/b.pdf·C:/c.pdf', ['C:/a.pdf', 'C:/b.pdf', 'C:/c.pdf']],
+    ['C:/a.pdf와C:/b.pdf', ['C:/a.pdf', 'C:/b.pdf']], ['/srv/a.txt,/srv/b.txt', ['/srv/a.txt', '/srv/b.txt']], ['\\\\srv\\s\\a.pdf,\\\\srv\\s\\b.pdf', ['\\\\srv\\s\\a.pdf', '\\\\srv\\s\\b.pdf']],
+    ['C:/내 문서/a.pdf,C:/고객/b😀.pdf', ['C:/내 문서/a.pdf', 'C:/고객/b😀.pdf']], ['file:///C:/a%20b.txt,file:///D:/c.txt', ['C:/a b.txt', 'D:/c.txt']], ['https://example.com/a,C:/secret.txt', ['C:/secret.txt']],
+    ['C:/고객/견적,최종.pdf 봐', ['C:/고객/견적,최종.pdf']], [',,C:/a.pdf,,', ['C:/a.pdf']], ['', []]]) assert.deepEqual(P.absolutePathsIn(text), want, text);
+  const t0 = Date.now();
+  P.absolutePathsIn('C:/' + '가,'.repeat(20000)); P.absolutePathsIn(',C:/a'.repeat(5000));
+  assert.ok(Date.now() - t0 < 2000, '아주 긴 글에서도 멈추지 않는다');
+  // 둘째 경로만 허용 밖이어도 목표가 막힌다
+  const h = harness(t);
+  const ok = path.join(h.work, 'a.txt'), other = path.join(h.userData, 'other', 'b.txt');
+  assert.equal((await h.call('plan', {compartment: 'company', goal: `경쟁사 조사 ${ok},${other}`})).code, 'ORIGIN_BOUNDARY_VIOLATION');
+});
+
 /* ════════════ 2A 4회차 검수 회귀(GA2) ════════════ */
 test('4회차 GA2: actAt · baseLastErrorDigest가 없는 구판 저장 큐를 재개하면 접수 전 · 시각 없는 무태그 실패가 state만 바뀌어 와도 내 실패로 보지 않는다', async t => {
   // 시각은 기준 조회 시작(baseAt)을 100으로 둔 상대값이다: 이전 실패 105 · 접수 111 · 새 실패 112(실제 시계에 맞춰 옮겨 단계 시간 초과를 피한다)
