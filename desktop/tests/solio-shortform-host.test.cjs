@@ -866,7 +866,8 @@ test('deleteAsset: 단일 삭제 토큰은 회원 · 가게 · 종류 · 자산 
   assert.ok(fs.existsSync(path.join(h.storeDir(), 'runs', v.runId, 'output.mp4')), '완성본 보존');
   // 지운 자산을 쓴 완성본: 저장은 되고 글자 고치기는 막힌다
   h.dialogs.save.push(path.join(h.out, 'kept.mp4'));
-  assert.equal((await h.call('exportVideo', {storeId: h.storeId, runId: v.runId, version: v.version})).ok, true);
+  const exp = await h.call('exportVideo', {storeId: h.storeId, runId: v.runId, version: v.version});
+  assert.equal(exp.ok, true, JSON.stringify(exp));
   assert.equal((await h.call('reviseText', {storeId: h.storeId, runId: v.runId, baseVersion: v.version, edits: {accent: '#FFFFFF'}})).code, 'SHORTFORM_ASSET_DELETED');
   // 진행 중인 합성이 그 자산을 쓰면 그 합성만 취소한다
   const w = await planOk(h);
@@ -875,11 +876,11 @@ test('deleteAsset: 단일 삭제 토큰은 회원 · 가게 · 종류 · 자산 
   await hold.started;
   s = await h.call('snapshot', {storeId: h.storeId});
   const p1b = s.assets.find(a => a.assetId === p1.assetId);
-  const del2 = h.call('deleteAsset', {storeId: h.storeId, kind: 'store_photo', assetId: p1b.assetId, expectedVersion: s.rev, confirmToken: p1b.deleteToken});
-  await tick();
+  // deleteAsset은 beforeCompose에 멈춘 합성을 기다리지 않고 취소한 뒤 바로 지우므로, 삭제를 끝까지 받은 다음에 멈춤을 푼다(시간 경합 없음)
+  const d2 = await h.call('deleteAsset', {storeId: h.storeId, kind: 'store_photo', assetId: p1b.assetId, expectedVersion: s.rev, confirmToken: p1b.deleteToken});
   hold.off();
-  const [d2, rr] = await Promise.all([del2, going]);
-  assert.equal(d2.ok, true);
+  const rr = await going;
+  assert.equal(d2.ok, true, JSON.stringify(d2));
   assert.deepEqual(d2.cancelledRuns, [w.runId]);
   assert.ok(['SHORTFORM_ASSET_DELETED', 'SHORTFORM_CANCELLED'].includes(rr.code), rr.code);
   assert.equal(runRow(h, w.runId).status, 'cancelled');

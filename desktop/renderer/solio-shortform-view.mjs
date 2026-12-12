@@ -3,7 +3,7 @@
    글은 모두 textContent로 넣고 화면 문구는 solio-shortform-model.mjs의 고정 문구만 쓴다.
    영상은 자동 재생하지 않는다(autoplay 없음, 누를 때만 재생). 파일 경로는 본체로 보내지 않는다(본체가 대화상자를 연다) */
 
-import { SF_TEXT, PRESETS, buildShortformScene, sfCodeSay, createEditClock } from './solio-shortform-model.mjs';
+import { SF_TEXT, PRESETS, buildShortformScene, sfCodeSay, createEditClock, noticeFileName } from './solio-shortform-model.mjs';
 
 const rid = () => {
   const c = globalThis.crypto;
@@ -74,7 +74,9 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
   function head(sc) {
     const h = el('div', 'ssf-head');
     const left = el('div', 'ssf-head-left');
-    left.append(el('p', 'ssf-say', sc.title), el('p', 'ssf-then', sc.lead));
+    const title = el('h2', 'ssf-say', sc.title);
+    title.setAttribute('tabindex', '-1');
+    left.append(title, el('p', 'ssf-then', sc.lead));
     h.append(left, ghost(SF_TEXT.close, 'close'));
     return h;
   }
@@ -253,27 +255,37 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     s.append(adv);
     return s;
   }
-  function keptBlock(list, title, completedOnly = list.length > 0 && list.every(k => k.completed === true), { dismissible = false, incompleteNote = SF_TEXT.kept } = {}) {
-    const s = section(title, 'ssf-kept');
+  function keptBlock(list, title, completedOnly = list.length > 0 && list.every(k => k.completed === true), { dismissible = false, incompleteNote = SF_TEXT.kept, showNewName = incompleteNote !== SF_TEXT.keptVolumeUnsupported } = {}) {
+    const s = section('', 'ssf-kept');
+    const h = el('h3', 'ssf-h2', title);
+    h.setAttribute('tabindex', '-1');
+    s.append(h);
     s.append(el('p', 'ssf-note', completedOnly ? SF_TEXT.keptLockOnly : incompleteNote));
     const ul = el('ul', 'ssf-kept-list');
     for (const k of list) {
       const li = el('li', 'ssf-kept-row');
       li.append(el('span', 'ssf-k', k.kind), el('span', 'ssf-path', k.path));
       if (k.lockHint) li.append(el('span', 'ssf-note ssf-lock-hint', k.lockHint));
-      if (k.newName) li.append(el('span', 'ssf-k', `${SF_TEXT.newName} ${k.newName}`));
+      // 다른 폴더를 고르라는 안내(볼륨 미지원 중단)에는 새 이름 예시를 붙이지 않는다
+      if (showNewName && k.newName) li.append(el('span', 'ssf-k', `${SF_TEXT.newName} ${k.newName}`));
       // 방에 남은 안내만 닫을 수 있다. 경로 대신 안내 번호만 본체로 보낸다(닫기 통로가 없으면 누를 수 없는 단추를 그리지 않는다)
-      if (dismissible && k.noticeId && typeof api?.dismissNotice === 'function') li.append(btn(SF_TEXT.dismissNotice, 'dismiss-notice', k.noticeId, 'ssf-ghost ssf-kept-dismiss', local.busy));
+      if (dismissible && k.noticeId && typeof api?.dismissNotice === 'function') {
+        const b = btn(SF_TEXT.dismissNotice, 'dismiss-notice', k.noticeId, 'ssf-ghost ssf-kept-dismiss', local.busy);
+        // 읽기 프로그램에는 어느 파일의 안내인지 파일 이름만 붙여 알린다(폴더 경로는 싣지 않는다)
+        const leaf = noticeFileName(k.path);
+        b.setAttribute('aria-label', leaf ? `${leaf} ${SF_TEXT.dismissNotice}` : SF_TEXT.dismissNotice);
+        li.append(b);
+      }
       ul.append(li);
     }
     s.append(ul);
     return s;
   }
   // 미완성 파일과 잠금이 남은 완성 파일이 섞이면 두 블록으로 나눠 각자 맞는 제목과 안내를 보인다(카본 A1)
-  function appendKeptBlocks(parent, list, incompleteTitle, completedOnlyTitle, { dismissible = false, incompleteNote = SF_TEXT.kept } = {}) {
+  function appendKeptBlocks(parent, list, incompleteTitle, completedOnlyTitle, { dismissible = false, incompleteNote = SF_TEXT.kept, showNewName = incompleteNote !== SF_TEXT.keptVolumeUnsupported } = {}) {
     const incomplete = list.filter(k => k.completed !== true);
     const completed = list.filter(k => k.completed === true);
-    if (incomplete.length) parent.append(keptBlock(incomplete, incompleteTitle, false, { dismissible, incompleteNote }));
+    if (incomplete.length) parent.append(keptBlock(incomplete, incompleteTitle, false, { dismissible, incompleteNote, showNewName }));
     if (completed.length) parent.append(keptBlock(completed, incomplete.length ? SF_TEXT.lockNoticeTitle : completedOnlyTitle, true, { dismissible }));
   }
   function wipeBlock(sc) {
@@ -289,9 +301,11 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     return s;
   }
 
-  function draw() {
+  function draw({ focusAfterDismiss = null } = {}) {
     // 다시 그리기 전에 지금 초점이 놓인 입력·단추를 기억해 DOM 교체 뒤 복구한다(CA2 · CA11)
     const ae = doc.activeElement;
+    // 안내 닫기 뒤 초점 이동은 기다리는 동안 사용자가 다른 입력 칸 · 다른 단추 · 방 밖으로 초점을 옮기지 않았을 때만 한다
+    const allowDismissFocus = !ae || ae === doc.body || ae === doc.documentElement || ae === frame || ae === shell || (shell.contains(ae) && ae.dataset?.act === 'dismiss-notice');
     const focusInfo = ae && shell.contains(ae) ? {
       field: ae.dataset?.field || '', act: ae.dataset?.act || '', arg: ae.dataset?.arg || '',
       start: typeof ae.selectionStart === 'number' ? ae.selectionStart : null, end: typeof ae.selectionEnd === 'number' ? ae.selectionEnd : null,
@@ -329,7 +343,23 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     }
     if (sc.state !== 'progress') body.append(wipeBlock(sc));
     shell.replaceChildren(body);
-    if (focusInfo) {
+    // 안내를 닫은 뒤에는 남은 다음 닫기 버튼, 없으면 안내 제목이나 방 제목으로 이 그리기 한 번만 초점을 옮긴다(기억한 초점보다 먼저).
+    // 닫기에 실패했으면 방금 누른 그 버튼으로 되돌린다
+    let moved = false;
+    if (focusAfterDismiss && allowDismissFocus && !local.busy) {
+      const fd = focusAfterDismiss;
+      const remaining = [...shell.querySelectorAll('button[data-act="dismiss-notice"]')].filter(b => !b.disabled);
+      const heading = () => shell.querySelector('.ssf-kept h3[tabindex="-1"]') || shell.querySelector('.ssf-head h2[tabindex="-1"]');
+      const near = remaining.length ? remaining[Math.min(fd.idx, remaining.length - 1)] : null;
+      const target = fd.ok === false
+        ? (remaining.find(b => (b.dataset.arg || '') === fd.noticeId) || near || heading())
+        : (near || heading());
+      if (target && typeof target.focus === 'function') {
+        try { target.focus({ preventScroll: true }); } catch { target.focus(); }
+        moved = true;
+      }
+    }
+    if (focusInfo && !moved) {
       let next = null;
       if (focusInfo.field) next = shell.querySelector(`[data-field="${focusInfo.field}"]`);
       else if (focusInfo.act) next = [...shell.querySelectorAll('button[data-act]')].find(b => b.dataset.act === focusInfo.act && (b.dataset.arg || '') === focusInfo.arg) || null;
@@ -387,7 +417,7 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
 
   /* ── 동작 ── */
   const storeId = () => snap?.storeId || pendingStoreId;
-  async function refresh(reason = 'refresh') {
+  async function refresh(reason = 'refresh', opts = null) {
     if (!api?.snapshot || !openFlag) return;
     const seq = storeSeq;
     const input = { reason };
@@ -407,7 +437,7 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
     } else if (poll) {
       clearInterval(poll); poll = null;
     }
-    draw();
+    draw({ focusAfterDismiss: opts?.focusAfterDismiss || null });
   }
   const latestRun = () => (snap?.runs || []).find(r => r.status === 'completed') || null;
   async function act(name, arg, target) {
@@ -560,12 +590,17 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
       }
       case 'dismiss-notice': {
         if (!arg || !sid || typeof api?.dismissNotice !== 'function') break;
+        const idx = Math.max(0, [...shell.querySelectorAll('button[data-act="dismiss-notice"]')].findIndex(b => (b.dataset.arg || '') === arg));
         local.busy = true; draw();
         const r = await api.dismissNotice({ storeId: sid, noticeId: arg, requestId: rid() });
         if (!stillHere()) return;
         local.busy = false;
-        if (!r?.ok) done(r); else local.error = '';
-        await refresh(); return;
+        if (r?.ok === true) {
+          local.error = ''; local.notice = SF_TEXT.dismissNoticeDone;
+          await refresh('refresh', { focusAfterDismiss: { ok: true, noticeId: arg, idx } }); return;
+        }
+        done(r);
+        await refresh('refresh', { focusAfterDismiss: { ok: false, noticeId: arg, idx } }); return;
       }
       case 'wipe': local.wiping = true; break;
       case 'wipe-no': local.wiping = false; break;
@@ -619,7 +654,14 @@ export function mountSolioShortform({ doc = globalThis.document, api = null, onC
       draw();
     }
   }
+  // 안내 닫기 단추에서 Enter · Space를 꾹 눌러 생기는 반복 keydown은 막아 남은 안내가 줄줄이 닫히지 않게 한다(새로 누른 Enter는 그대로)
+  function onKeydown(e) {
+    if (e.repeat !== true || !(e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar')) return;
+    const b = e.target?.closest?.('button[data-act="dismiss-notice"]');
+    if (b && shell.contains(b)) e.preventDefault?.();
+  }
   shell.addEventListener('click', onClick);
+  shell.addEventListener('keydown', onKeydown);
   shell.addEventListener('input', onInput);
   frame.addEventListener('keydown', e => { if (e.key === 'Escape' && !inRoom) { e.preventDefault?.(); close(); } });
   // A2 · CA2: 모달 dialog의 네이티브 Escape(cancel)와 close 이벤트를 받아 openFlag · 폴링 · 리스너를 빠짐없이 정리한다

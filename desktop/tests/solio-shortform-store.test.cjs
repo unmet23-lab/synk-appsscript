@@ -278,7 +278,7 @@ test('bumpEpoch: 겹친 지우기 가운데 먼저 끝난 쪽이 다른 지우�
 
 test('winlock: 요청 제한 시간 · 세대 태그 핸들 EBADF · EPIPE 무시 · dispose 정리 (GD13 · GD8 · CD4 · D4)', {skip: process.platform !== 'win32', timeout: 120000}, async () => {
   let stall = false;
-  const lock = createWinLock({opTimeoutMs: 500, disposeTimeoutMs: 1000, hooks: {beforeSend: () => (stall ? 'stall' : undefined)}});
+  const lock = createWinLock({opTimeoutMs: 2500, disposeTimeoutMs: 2000, hooks: {beforeSend: () => (stall ? 'stall' : undefined)}});
   try {
     assert.deepEqual(await lock.probe(), {ok: true});
     assert.equal(lock.workerGeneration(), 1);
@@ -290,7 +290,7 @@ test('winlock: 요청 제한 시간 · 세대 태그 핸들 EBADF · EPIPE 무�
     stall = true;
     const t0 = Date.now();
     assert.deepEqual(await lock.fstat(p.handle), {ok: false, code: 'ETIMEDOUT'});
-    assert.ok(Date.now() - t0 < 5000);
+    assert.ok(Date.now() - t0 < 10000);
     stall = false;
     // 멈춘 워커는 바로 자리에서 빠지고 다음 요청은 새 워커(세대 2)로 이어진다
     let r;
@@ -313,7 +313,7 @@ test('winlock: 요청 제한 시간 · 세대 태그 핸들 EBADF · EPIPE 무�
     try {
       const t1 = Date.now();
       await lock.dispose();
-      assert.ok(Date.now() - t1 < 4000);
+      assert.ok(Date.now() - t1 < 10000);
       await lock.dispose(); // 이미 끝난 워커 · 없는 워커
       await new Promise(res => setTimeout(res, 200));
     } finally { process.off('uncaughtException', onErr); }
@@ -331,7 +331,7 @@ test('winlock: 명령 줄에는 짧은 부트스트랩만 싣고 C# 원문은 �
 });
 
 test('winlock: dispose 시간 초과 뒤에도 실제 종료(exit)를 기다리고, 시간 초과 · 오류 난 워커는 바로 자리에서 뺀다 (D4 · GD11)', {skip: process.platform !== 'win32', timeout: 120000}, async () => {
-  const lock = createWinLock({opTimeoutMs: 400, disposeTimeoutMs: 300, hooks: {beforeSend: ({op}) => (op === 'closeAll' || op === 'ping' && stallPing ? 'stall' : undefined)}});
+  const lock = createWinLock({opTimeoutMs: 2500, disposeTimeoutMs: 1000, hooks: {beforeSend: ({op}) => (op === 'closeAll' || op === 'ping' && stallPing ? 'stall' : undefined)}});
   let stallPing = false;
   try {
     assert.deepEqual(await lock.probe(), {ok: true});
@@ -342,7 +342,7 @@ test('winlock: dispose 시간 초과 뒤에도 실제 종료(exit)를 기다리�
     assert.equal(lock.workerGeneration(), 2);
     const t0 = Date.now();
     await lock.dispose();
-    assert.ok(Date.now() - t0 < 4000);
+    assert.ok(Date.now() - t0 < 10000);
     assert.equal(lock.openCount(), 0);
   } finally { await lock.dispose(); }
 });

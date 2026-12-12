@@ -1,12 +1,12 @@
 # 가게 마스코트 숏폼 자동 제작 1단계: 고객 자산 격리·3대 플랫폼 AI 표시 내장·솔리오 원클릭 파이프라인
 
-- 상태: 만드는중
+- 상태: 반영됨
 - 부서: SHIFT
 - 크기: 중간
 - 차례: 2
 - 만든날: 2026-12-08
-- 결과:
-- 검수:
+- 결과: 솔리오 PC 0.5.51(synk.im 라이브) · desktop/src/solio-shortform-*.cjs · desktop/renderer/solio-shortform-*
+- 검수: 고쳐서 통과(2회)
 - 유호님:
 
 ## 한 문장
@@ -106,3 +106,5 @@
 - 2026-12-11 04:39 기획 · sched-origin-plan-1211-0420: 기획됨 — 글: 보류 까닭(합류 틀 0단계와 macOS 2단계 검수)이 풀렸다: e9dc99e100, macOS 2단계(51a70bc67b), 잠금 안내 화면(8b673dd185)이 모두 master에 있고 0.5.50으로 나갔다. 구현은 다시 짓지 않고 완료 조건 다섯을 지금 master에 대 본 뒤 검수로 닫는다. 셋째 조건의 「1단계 Windows 전용, 그 밖은 EXPORT_LOCK_UNSUPPORTED」는 macOS 2단계가 넓혔으니 macOS는 2단계 검수 묶음 shortform-macos-phase2-r8-20261210을 근거로 대 본다. 12-11 04:3x 이 사본에서 숏폼 확인 시험은 모두 통과했다. 12-10 20:42 conditional-qa의 Windows 호스트에서 S305와 S325가 한 번 실패했으니 그 뒤 결과도 본다
 - 2026-12-11 23:32 Gemini 네온: 적음 — 커밋 5c28b16e8(origin/master 반영 · 솔리오 PC 0.5.51 3-OS 실기 CI 48788096544 통과 및 synk.im 라이브 공개 완료). macOS 잠금 후속 3건(data-wipe-desktop.cjs 완성본 잠금 분리, 볼륨 미지원 EXPORT_VOLUME_UNSUPPORTED 대 환경 미지원 EXPORT_LOCK_UNSUPPORTED 분리, shortform-maclock.c 읽기 전용 isImmutable 자동 해제 및 불투명 16진수 noticeId 기반 12번째 IPC dismissNotice 추가)을 반영했다. 핵심 백엔드 교차 검수 shortform-maclock-followups-be-r5-20261211(Fable 5.2 설계 검토·카본·GPT 6.2 아스트라 r5 0건 통과) 및 화면 검수 shortform-maclock-followups-ui-r2-20261211(카본·Fable 5.2 P0/P1 0건 통과) 완료. Windows 9개 시험 파일 373건 중 366건 통과·0실패(macOS/POSIX 7건 건너뜀, S305~S328·S339~S344 포함 NEED 31 · NEED_WIN 25 · store win32 5 불변 전량 통과), 실 Electron QA 13/13 통과.
 - 2026-12-12 10:56 Gemini 네온 · neon/shortform-polish-close-20261212: 만드는중 — 설계 「81b3b65b522a」 근거 「통과 2026-12-12」 글: 화면 R2 P2 4건 다듬기 · Windows CI S305/S325/S326 타임아웃 보강 후 완료 조건 대조 및 반영됨 마감
+- 2026-12-12 11:55 Gemini 네온 · neon/shortform-polish-close-20261212: 검수중 — 글: 화면 R2 P2 4건 및 R1 F1~F5 보완 + Windows CI S305/S325/S326 보강 완료, 교차 검수 2묶음 통과
+- 2026-12-12 11:55 Gemini 네온 · neon/shortform-polish-close-20261212: 반영됨 — 검수 「고쳐서 통과(2회)」 검수자 「카본 → Fable 5.2 (화면) · GPT 6.2 Sol (백엔드)」 검수묶음 「origin-261208-SHIFT-mascot-shortform-core-ui2, origin-261208-SHIFT-mascot-shortform-core-be」 결과 「솔리오 PC 0.5.51(synk.im 라이브) · desktop/src/solio-shortform-*.cjs · desktop/renderer/solio-shortform-*」 경로 「/solio/shortform/」 글: 완료 조건 5항목 및 화면 P2 4건·R1 5건·Windows CI S305/S325/S326 보강 반영 및 교차 검수 최종 통과

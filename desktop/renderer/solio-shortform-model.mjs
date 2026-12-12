@@ -84,6 +84,7 @@ export const SF_TEXT = Object.freeze({
   noticeTitle: '끝까지 저장되지 못한 파일이 있습니다',
   lockNoticeTitle: '저장한 파일에 잠금이 남아 있을 수 있습니다',
   dismissNotice: '안내 닫기',
+  dismissNoticeDone: '안내를 닫았습니다.',
   keptLockOnly: '이미 저장을 마친 파일은 그대로 두었습니다. 다시 저장할 필요는 없으며 수정이나 삭제가 안 될 때만 잠금을 해제해 주세요.',
   keptCompletedLock: '저장을 마친 완성 파일',
   keptLockHint: '잠금이 남아 있을 수 있습니다. Mac Finder에서 파일 정보 가져오기를 열어 잠금 체크를 해제해 주세요.',
@@ -150,7 +151,7 @@ export const SF_CODE_TEXT = Object.freeze({
   SHORTFORM_NOT_CANCELLABLE: '이미 끝난 영상은 그만둘 수 없습니다.',
   STALE_VERSION: '그 사이 영상이 바뀌었습니다. 새 영상을 확인한 뒤 다시 저장해 주세요.',
   SHORTFORM_MANIFEST_STALE: '그 사이 표시 확인 내용이 바뀌었습니다. 최신 상태를 확인한 뒤 다시 저장해 주세요.',
-  EXPORT_LOCK_UNSUPPORTED: '지금 사용하는 컴퓨터나 앱 환경에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 지원되는 Windows나 Mac 정식 앱에서 다시 시도해 주세요.',
+  EXPORT_LOCK_UNSUPPORTED: '안전 저장 기능을 켜지 못해 저장하지 않았습니다. 다시 눌러 보고, 계속 안 되면 앱을 다시 설치해 주세요.',
   EXPORT_VOLUME_UNSUPPORTED: '고른 드라이브나 폴더에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.',
   EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE: '고른 드라이브나 폴더에서는 안전 저장을 끝까지 마칠 수 없어 중단했습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.',
   SHORTFORM_EXPORT_BUSY: '같은 영상을 저장하는 중입니다. 끝난 뒤 다시 눌러 주세요.',
@@ -180,6 +181,12 @@ export function disclosureView(d) {
       { platform: 'Instagram', fact: instaFact, action: '올릴 때: AI 정보 표시를 켜세요.' },
     ],
   };
+}
+/* 경로의 마지막 파일 이름만 꺼낸다(POSIX / 와 Windows \ 모두, 끝 구분자는 버린다). 화면 읽기 이름표에 폴더 경로를 싣지 않는다 */
+export function noticeFileName(path) {
+  if (typeof path !== 'string') return '';
+  const parts = path.replace(/[\\/]+$/, '').split(/[\\/]/);
+  return (parts[parts.length - 1] || '').trim();
 }
 /* 보존 안내(고객 폴더의 파일은 지우지 않는다) */
 export function keptView(list) {

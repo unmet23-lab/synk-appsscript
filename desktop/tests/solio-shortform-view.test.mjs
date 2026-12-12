@@ -5,9 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { SF_BANNED, SF_STATES, SF_TEXT, SF_CODE_TEXT, PRESETS, sfCodeSay, disclosureView, keptView, createEditClock, buildShortformScene, sceneTexts } from '../renderer/solio-shortform-model.mjs';
+import { SF_BANNED, SF_STATES, SF_TEXT, SF_CODE_TEXT, PRESETS, sfCodeSay, disclosureView, keptView, noticeFileName, createEditClock, buildShortformScene, sceneTexts } from '../renderer/solio-shortform-model.mjs';
 import { mountSolioShortform } from '../renderer/solio-shortform-view.mjs';
-import { createMiniWindow } from './fixtures/mini-dom.mjs';
+import { createMiniWindow, MiniKeyboardEvent } from './fixtures/mini-dom.mjs';
 
 const require = createRequire(import.meta.url);
 const { ERROR_CODES } = require('../src/solio-shortform-host.cjs');
@@ -353,18 +353,20 @@ const INTERNAL = ['LOCK_CTIME_MISSING', 'VOLUME_MISSING'];
 
 test('저장 안전 장치 오류: 환경 미지원과 고른 드라이브 미지원을 서로 다른 문구로 안내하고 예전 Windows 전용 문구가 없다', () => {
   const env = SF_CODE_TEXT.EXPORT_LOCK_UNSUPPORTED, vol = SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED;
-  assert.equal(env, '지금 사용하는 컴퓨터나 앱 환경에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. 지원되는 Windows나 Mac 정식 앱에서 다시 시도해 주세요.');
+  assert.equal(env, '안전 저장 기능을 켜지 못해 저장하지 않았습니다. 다시 눌러 보고, 계속 안 되면 앱을 다시 설치해 주세요.');
   assert.equal(vol, '고른 드라이브나 폴더에서는 안전 저장을 쓸 수 없어 저장하지 않았습니다. USB나 네트워크 폴더 대신 내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더를 골라 다시 저장해 주세요.');
   assert.notEqual(env, vol);
   assert.ok(!env.includes('폴더를 골라'), '환경 미지원은 폴더를 바꾸라고 하지 않는다');
   assert.ok(vol.includes('내 문서나 바탕 화면처럼 이 컴퓨터 안의 폴더'), '드라이브 미지원은 저장 위치 변경 안내');
-  assert.ok(env.includes('Windows나 Mac 정식 앱'), '환경 미지원은 지원 환경 안내');
+  assert.ok(env.includes('앱을 다시 설치해 주세요'), '환경 미지원은 다시 누르고 안 되면 앱을 다시 설치하라고 안내');
+  assert.ok(!env.includes('이 PC'), '컴퓨터 지칭 통일');
   for (const v of Object.values(SF_CODE_TEXT)) assert.ok(!v.includes('지금은 Windows PC에서만'));
   for (const [k, v] of [['EXPORT_LOCK_UNSUPPORTED', env], ['EXPORT_VOLUME_UNSUPPORTED', vol]]) {
     clean(v, k); assert.doesNotMatch(v, SF_BANNED, k); assert.ok(!v.includes('이 PC'), k);
     assert.equal(sfCodeSay(k), v); assert.ok(ERROR_CODES.includes(k), '본체 오류 목록에 있다: ' + k);
   }
   assert.equal(SF_TEXT.dismissNotice, '안내 닫기'); clean(SF_TEXT.dismissNotice, 'SF_TEXT.dismissNotice');
+  assert.equal(SF_TEXT.dismissNoticeDone, '안내를 닫았습니다.'); clean(SF_TEXT.dismissNoticeDone, 'SF_TEXT.dismissNoticeDone');
   for (const k of ['lockNoticeTitle', 'keptLockOnly', 'keptCompletedLock', 'keptLockHint']) { assert.equal(typeof SF_TEXT[k], 'string'); clean(SF_TEXT[k], 'SF_TEXT.' + k); }
 });
 
@@ -497,6 +499,8 @@ test('DOM: 파일을 만든 뒤 드라이브가 안전 저장을 못 한다고 �
     assert.ok(!t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED), kind + ': 사전 차단 문구(저장하지 않았습니다)와 구분');
     const block = textOf(room.frame.querySelector('.ssf-kept'));
     assert.ok(block.includes(SF_TEXT.keptVolumeUnsupported), kind + ': 보존 블록은 다른 폴더를 고르라고 안내');
+    assert.ok(!block.includes(SF_TEXT.newName) && !t.includes(SF_TEXT.newName), kind + ': 다른 폴더를 고르라는 안내에는 새 이름 예시를 붙이지 않는다');
+    assert.ok(!block.includes(LOCK_INCOMPLETE.suggestedName), kind + ': 새 이름 예시 값도 보이지 않는다');
     assert.ok(!t.includes('저장하지 않았습니다') && !t.includes('새 이름으로'), kind + ': 이미 만든 파일이 있는데 저장하지 않았다거나 새 이름을 권하지 않는다');
     assert.doesNotMatch(t, SF_BANNED, kind);
     assert.ok(!t.includes(SF_CODE_TEXT.EXPORT_INCOMPLETE), kind + ': 일반 미완성 안내로 덮지 않는다');
@@ -515,6 +519,18 @@ test('DOM: 파일을 만든 뒤 드라이브가 안전 저장을 못 한다고 �
     room.frame.querySelector('button[data-act="save-video"]').click(); await settle();
     const t = textOf(room.frame);
     assert.ok(t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED) && !t.includes(SF_CODE_TEXT.EXPORT_VOLUME_UNSUPPORTED_INCOMPLETE), '빈 보존 목록');
+    room.close();
+  }
+  // 일반 미완성(EXPORT_INCOMPLETE, 볼륨 사유 없음)은 새 이름으로 다시 저장하라는 안내와 새 이름 예시를 그대로 보인다
+  {
+    const snapshot = snap(FULL, [run('completed', NO_AI)]);
+    const api = fakeApi(snapshot);
+    api.exportVideo = async input => { api.calls.push(['exportVideo', input]); return { ok: false, code: 'EXPORT_INCOMPLETE', preserved: [LOCK_INCOMPLETE] }; };
+    const { room } = await mountWith(snapshot, api);
+    room.frame.querySelector('button[data-act="save-video"]').click(); await settle();
+    const block = textOf(room.frame.querySelector('.ssf-kept'));
+    assert.ok(block.includes(SF_TEXT.kept), '일반 보존 안내');
+    assert.ok(block.includes(`${SF_TEXT.newName} ${LOCK_INCOMPLETE.suggestedName}`), '일반 미완성에는 새 이름 예시가 보인다');
     room.close();
   }
   // 파일을 만들기 전에 멈춘 경우와 환경 미지원은 각자 코드대로 보인다
@@ -579,6 +595,218 @@ test('DOM: 안내 닫기가 실패하면 오류 안내를 보이고, 닫기 통�
   assert.equal(api2.calls.filter(c => c[0] === 'dismissNotice').length, 0);
   assert.equal(api2.calls.filter(c => c[0] !== 'snapshot').length, api2.calls.slice(0, before).filter(c => c[0] !== 'snapshot').length, '다른 호출도 보내지 않는다');
   room2.close();
+});
+
+test('noticeFileName: POSIX와 Windows 경로에서 마지막 파일 이름만 꺼내고 끝 구분자는 버린다', () => {
+  assert.equal(noticeFileName('/Users/boss/Movies/완성 영상.mp4'), '완성 영상.mp4');
+  assert.equal(noticeFileName('C:\\Users\\사장님\\Videos\\우리 가게 영상.mp4'), '우리 가게 영상.mp4');
+  assert.equal(noticeFileName('D:\\영상\\모음/섞인 경로.mp4'), '섞인 경로.mp4');
+  assert.equal(noticeFileName('/Users/boss/Movies/'), 'Movies');
+  assert.equal(noticeFileName('C:\\Users\\사장님\\'), '사장님');
+  for (const empty of ['', '/', '\\', '//', null, undefined, 12]) assert.equal(noticeFileName(empty), '', String(empty));
+});
+
+/* 닫기 응답을 시험이 직접 풀어 주는 지연 약속 */
+const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+/* 닫으면 실제로 안내 목록에서 빠지는 가짜 본체 */
+function dismissingApi(snapshot) {
+  const api = fakeApi(snapshot);
+  api.pending = [];
+  api.dismissNotice = input => {
+    api.calls.push(['dismissNotice', input]);
+    const d = deferred();
+    api.pending.push(d);
+    return d.promise.then(r => { if (r?.ok) snapshot.notices = snapshot.notices.filter(n => n.noticeId !== input.noticeId); return r; });
+  };
+  return api;
+}
+
+test('DOM: 안내 닫기는 파일 이름만 읽어 주고, 기다리는 동안 버튼을 끄며, 닫은 뒤 안내가 사라지고 상태 알림과 함께 다음 닫기 버튼, 마지막에는 제목으로 초점을 옮긴다', async () => {
+  const idA = '0123456789abcdef', idB = 'fedcba9876543210', idC = 'abcdefabcdef0123';
+  const WIN = { path: 'C:\\Users\\사장님\\Videos\\가게 소개.mp4', classification: 'exported_completed_lock_pending', lockMayRemain: true };
+  const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: [{ ...LOCK_INCOMPLETE, noticeId: idA }, { ...LOCK_COMPLETED, noticeId: idB }, { ...WIN, noticeId: idC }] });
+  const api = dismissingApi(snapshot);
+  const { room } = await mountWith(snapshot, api);
+  const doc = room.frame.ownerDocument;
+  const byArg = id => room.frame.querySelector(`button[data-act="dismiss-notice"][data-arg="${id}"]`);
+  const labels = { [idA]: '우리 가게 영상.mp4 안내 닫기', [idB]: '완성 영상.mp4 안내 닫기', [idC]: '가게 소개.mp4 안내 닫기' };
+  for (const [id, want] of Object.entries(labels)) {
+    const b = byArg(id);
+    assert.ok(b, id);
+    assert.equal(b.getAttribute('aria-label'), want, 'POSIX와 Windows 경로 모두 파일 이름만');
+    assert.equal(b.textContent, SF_TEXT.dismissNotice, '보이는 글자는 그대로');
+    for (const dir of ['/Users', 'Movies', 'C:', '\\', '/', 'Videos', '사장님']) assert.ok(!b.getAttribute('aria-label').includes(dir), '폴더 경로를 싣지 않는다: ' + dir);
+  }
+  // 제목은 탭 순서에 들지 않고 프로그램으로만 초점을 받는다
+  assert.equal(room.frame.querySelector('.ssf-head h2').getAttribute('tabindex'), '-1');
+  for (const h of room.frame.querySelectorAll('.ssf-kept h3')) assert.equal(h.getAttribute('tabindex'), '-1');
+
+  // 가운데(완성 영상, 두 번째 버튼)를 닫는다
+  const order = [...room.frame.querySelectorAll('button[data-act="dismiss-notice"]')].map(b => b.dataset.arg);
+  const mid = order[1];
+  byArg(mid).focus();
+  byArg(mid).click(); await settle();
+  assert.equal(api.pending.length, 1);
+  for (const b of room.frame.querySelectorAll('button[data-act="dismiss-notice"]')) assert.equal(b.disabled, true, '응답을 기다리는 동안 닫기 버튼을 끈다');
+  api.pending[0].resolve({ ok: true, dismissed: true }); await settle();
+  assert.equal(byArg(mid), null, '닫은 안내의 버튼이 사라진다');
+  const gonePath = [LOCK_INCOMPLETE, LOCK_COMPLETED, WIN][[idA, idB, idC].indexOf(mid)].path;
+  assert.ok(!textOf(room.frame).includes(gonePath), '닫은 안내의 경로가 사라진다');
+  const status = room.frame.querySelector('[role="status"]');
+  assert.ok(status && status.textContent.includes(SF_TEXT.dismissNoticeDone), '상태 알림');
+  const left = [...room.frame.querySelectorAll('button[data-act="dismiss-notice"]')];
+  assert.equal(left.length, 2);
+  for (const b of left) assert.equal(b.disabled, false);
+  assert.equal(doc.activeElement, left[Math.min(1, left.length - 1)], '같은 자리의 다음 닫기 버튼으로 초점이 간다');
+
+  // 남은 둘을 차례로 닫는다
+  for (let i = 0; i < 2; i++) {
+    const b = room.frame.querySelector('button[data-act="dismiss-notice"]');
+    b.click(); await settle();
+    api.pending[api.pending.length - 1].resolve({ ok: true, dismissed: true }); await settle();
+  }
+  assert.equal(room.frame.querySelectorAll('button[data-act="dismiss-notice"]').length, 0, '안내가 모두 사라진다');
+  const t = textOf(room.frame);
+  for (const k of [LOCK_INCOMPLETE, LOCK_COMPLETED, WIN]) assert.ok(!t.includes(k.path), '경로가 남지 않는다');
+  assert.ok(!t.includes(SF_TEXT.noticeTitle) && !t.includes(SF_TEXT.lockNoticeTitle), '안내 제목도 사라진다');
+  assert.ok(room.frame.querySelector('[role="status"]')?.textContent.includes(SF_TEXT.dismissNoticeDone));
+  assert.notEqual(doc.activeElement, doc.body, '초점이 몸통으로 떨어지지 않는다');
+  assert.ok(['H2', 'H3'].includes(String(doc.activeElement.tagName || doc.activeElement.localName).toUpperCase()), '초점이 제목으로 간다');
+  assert.equal(api.calls.filter(c => c[0] === 'dismissNotice').length, 3);
+  room.close();
+});
+
+test('DOM: 저장 실패(export_failed) 화면에서도 위쪽 남은 안내는 닫히고, 실패 상태와 아래 보존 목록(닫기 버튼 없음)은 그대로다', async () => {
+  const id = '0123456789abcdef';
+  const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: [{ ...LOCK_COMPLETED, noticeId: id }] });
+  const api = dismissingApi(snapshot);
+  api.exportVideo = async input => { api.calls.push(['exportVideo', input]); return { ok: false, code: 'EXPORT_INCOMPLETE', preserved: [{ ...LOCK_INCOMPLETE, noticeId: 'a1b2c3d4e5f60718' }] }; };
+  const { room } = await mountWith(snapshot, api);
+  room.frame.querySelector('button[data-act="save-video"]').click(); await settle();
+  assert.equal(room.sceneNow().state, 'export_failed');
+  const buttons = [...room.frame.querySelectorAll('button[data-act="dismiss-notice"]')];
+  assert.equal(buttons.length, 1, '위쪽 안내만 닫기 버튼이 있다');
+  assert.equal(buttons[0].dataset.arg, id);
+  buttons[0].click(); await settle();
+  assert.equal(room.frame.querySelector('button[data-act="dismiss-notice"]').disabled, true, '응답을 기다리는 동안 닫기 버튼을 끈다');
+  api.pending[0].resolve({ ok: true, dismissed: true }); await settle();
+  assert.equal(room.sceneNow().state, 'export_failed', '실패 상태를 유지한다');
+  const t = textOf(room.frame);
+  assert.ok(!t.includes(LOCK_COMPLETED.path), '위쪽 안내가 사라진다');
+  assert.ok(t.includes(SF_CODE_TEXT.EXPORT_INCOMPLETE), '실패 안내 유지');
+  assert.ok(t.includes(LOCK_INCOMPLETE.path) && t.includes(SF_TEXT.keptTitle), '아래 보존 목록 유지');
+  assert.equal(room.frame.querySelectorAll('button[data-act="dismiss-notice"]').length, 0, '보존 목록에는 닫기 버튼이 없다');
+  assert.ok(room.frame.querySelector('[role="status"]')?.textContent.includes(SF_TEXT.dismissNoticeDone));
+  assert.notEqual(room.frame.ownerDocument.activeElement, room.frame.ownerDocument.body);
+  room.close();
+});
+
+/* 화면 검수 R1(F1~F5 · A1): 안내 닫기 뒤 초점과 반복 키 */
+const THREE = () => [{ ...LOCK_INCOMPLETE, noticeId: '0123456789abcdef' }, { ...LOCK_COMPLETED, noticeId: 'fedcba9876543210' }, { ...LOCK_COMPLETED, path: '/Users/me/Movies/셋째.mp4', noticeId: 'abcdefabcdef0123' }];
+const dismissButtons = room => [...room.frame.querySelectorAll('button[data-act="dismiss-notice"]')];
+const enter = (target, repeat) => target.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+
+test('DOM(F1): 닫기 버튼에서 꾹 눌러 생긴 반복 Enter는 다음 안내를 닫지 않고, 새로 누른 Enter는 닫는다', async () => {
+  const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: THREE() });
+  const api = dismissingApi(snapshot);
+  const { room } = await mountWith(snapshot, api);
+  const doc = room.frame.ownerDocument;
+  const first = dismissButtons(room)[0];
+  first.focus();
+  enter(first, false); await settle();
+  assert.equal(api.pending.length, 1, '새 Enter는 닫기를 부른다');
+  api.pending[0].resolve({ ok: true, dismissed: true }); await settle();
+  const left = dismissButtons(room);
+  assert.equal(left.length, 2);
+  assert.equal(doc.activeElement, left[0], '초점이 다음 닫기 버튼으로 옮겨 간다');
+  const calls = () => api.calls.filter(c => c[0] === 'dismissNotice').length;
+  for (let i = 0; i < 3; i++) { const ev = enter(doc.activeElement, true); assert.equal(ev, false, '반복 keydown의 기본 동작을 막는다'); await settle(); }
+  assert.equal(calls(), 1, '반복 Enter로 닫기를 더 부르지 않는다');
+  assert.equal(dismissButtons(room).length, 2, '두 번째 안내가 그대로 남는다');
+  enter(doc.activeElement, false); await settle();
+  assert.equal(calls(), 2, '새로 누른 Enter는 정상 동작한다');
+  api.pending[1].resolve({ ok: true, dismissed: true }); await settle();
+  assert.equal(dismissButtons(room).length, 1);
+  room.close();
+});
+
+test('DOM(F2): 닫기 응답을 기다리는 동안 사용자가 옮긴 초점(방 안 입력 칸 · 방 밖 단추)을 빼앗지 않는다', async () => {
+  for (const where of ['inside', 'outside']) {
+    const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: THREE() });
+    const api = dismissingApi(snapshot);
+    const { room } = await mountWith(snapshot, api);
+    const doc = room.frame.ownerDocument;
+    const b = dismissButtons(room)[0];
+    b.focus(); b.click(); await settle();
+    assert.equal(api.pending.length, 1);
+    let moveTo;
+    if (where === 'inside') {
+      moveTo = room.frame.querySelector('input[data-field],textarea[data-field]');
+      assert.ok(moveTo, '방 안 입력 칸');
+    } else {
+      moveTo = doc.createElement('button'); moveTo.textContent = '바깥'; doc.body.append(moveTo);
+    }
+    moveTo.focus();
+    assert.equal(doc.activeElement, moveTo);
+    api.pending[0].resolve({ ok: true, dismissed: true }); await settle();
+    assert.equal(dismissButtons(room).length, 2, where + ': 안내는 닫힌다');
+    const now = where === 'inside' ? room.frame.querySelector(`[data-field="${moveTo.dataset.field}"]`) : moveTo;
+    assert.equal(doc.activeElement, now, where + ': 사용자가 옮긴 자리에 초점이 머문다');
+    assert.notEqual(doc.activeElement.dataset?.act, 'dismiss-notice', where + ': 닫기 버튼으로 빼앗기지 않는다');
+    room.close();
+  }
+});
+
+test('DOM(F3 · A1): 닫기가 실패하면 오류 안내를 보이고 방금 누른 그 닫기 버튼으로 초점이 돌아온다', async () => {
+  const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: THREE() });
+  const api = dismissingApi(snapshot);
+  const { room } = await mountWith(snapshot, api);
+  const doc = room.frame.ownerDocument;
+  const mid = dismissButtons(room)[1];
+  const arg = mid.dataset.arg;
+  mid.focus(); mid.click(); await settle();
+  assert.equal(doc.activeElement, doc.body, '기다리는 동안 버튼이 꺼져 초점이 잠시 빠진다');
+  api.pending[0].resolve({ ok: false, code: 'STORAGE' }); await settle();
+  assert.ok(textOf(room.frame).includes(SF_CODE_TEXT.STORAGE), '오류 안내');
+  assert.equal(dismissButtons(room).length, 3, '안내는 그대로');
+  assert.equal(doc.activeElement?.dataset?.act, 'dismiss-notice');
+  assert.equal(doc.activeElement.dataset.arg, arg, '방금 누른 그 버튼으로 돌아온다');
+  room.close();
+});
+
+test('DOM(F4): 닫기 응답 전에 먼저 도착한 다시 읽기(poll)가 초점 이동을 미리 쓰지 않고, 닫기 뒤 다시 읽기에서 다음 버튼으로 옮긴다', async () => {
+  const snapshot = snap(FULL, [run('completed', NO_AI)], { notices: THREE() });
+  const api = dismissingApi(snapshot);
+  const { room } = await mountWith(snapshot, api);
+  const doc = room.frame.ownerDocument;
+  const first = dismissButtons(room)[0];
+  first.focus(); first.click(); await settle();
+  await room.refresh('poll'); await settle();
+  assert.equal(doc.activeElement, doc.body, 'poll은 초점을 옮기지 않는다');
+  for (const b of dismissButtons(room)) assert.equal(b.disabled, true, '응답 전에는 여전히 꺼져 있다');
+  api.pending[0].resolve({ ok: true, dismissed: true });
+  void room.refresh('poll');
+  await settle();
+  const left = dismissButtons(room);
+  assert.equal(left.length, 2);
+  assert.equal(doc.activeElement, left[0], '닫기 뒤 다시 읽기에서 같은 자리의 다음 버튼으로 옮긴다');
+  // 이후의 poll은 초점을 다시 옮기지 않는다
+  const outside = doc.createElement('button'); doc.body.append(outside); outside.focus();
+  await room.refresh('poll'); await settle();
+  assert.equal(doc.activeElement, outside, '남은 초점 지시가 없다');
+  room.close();
+});
+
+test('CSS(F5): 제목의 초점 테두리를 단추와 같게 두고 큰 안내 글의 색을 밝힌다', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-shortform.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const focus = /([^{}]*\.ssf button:focus-visible[^{}]*)\{([^}]*)\}/.exec(css);
+  assert.ok(focus, '초점 규칙');
+  assert.ok(focus[1].includes('.ssf h2[tabindex="-1"]:focus-visible'), 'h2 제목');
+  assert.ok(focus[1].includes('.ssf h3[tabindex="-1"]:focus-visible'), 'h3 제목');
+  assert.match(focus[2], /outline:1px solid/);
+  const say = /\.ssf \.ssf-say\{([^}]*)\}/.exec(css);
+  assert.ok(say);
+  assert.match(say[1], /color:var\(--paper\)/);
 });
 
 test('CSS: 안내 닫기 버튼은 1px 헤어라인 고스트 알약이고 행 안에서 넘치지 않는다', () => {
