@@ -12,7 +12,11 @@
 한 줄의 칸: 시각 · 늦음(초, 정각 분에서 얼마나 늦게 떴나) · CPU % · 메모리 쓴 GB/전체 GB · 커밋 쓴 GB/한도 GB ·
 프로세스 수 · 스레드 수 · 핸들 수 · C: 쓰기 ms(작은 파일을 쓰고 디스크에 내리는 데 걸린 시간) · C: 여유 GB · D: 여유 GB ·
 메모리 큰 프로그램 다섯(이름 × 개수 = GB) · 커널 비페이징 풀 GB · 비페이징 풀을 가장 많이 쓴 태그 셋(태그=MB) ·
-NVIDIA GPU의 엔진별 사용률과 그 GPU를 많이 쓴 프로그램 셋(엔진=% / 프로그램=%, 쉬면 「-」, 못 재면 「?」).
+NVIDIA GPU의 엔진별 사용률과 그 GPU를 많이 쓴 프로그램 셋(엔진=% / 프로그램=%, 쉬면 「-」, 못 재면 「?」) ·
+NVIDIA GPU 온도와 전력(「61C 45W」, 엔진 칸이 쉬면 「-」, 못 재면 「?」).
+온도 칸은 2026-12-12에 더했다. 유호님이 노트북을 24시간 켜 두기로 하셨는데 열을 남기는 곳이 없었다. 엔진 칸이 일할 때만
+nvidia-smi로 읽는다. 쉬는 외장 GPU는 꺼져 있을 수 있어 nvidia-smi가 깨우면 열과 전기를 더 쓰기 때문이다. CPU 온도는
+관리자 권한이 있어야 읽혀 넣지 않았다(리전 노트북은 CPU와 GPU가 방열판을 나눠 써서, 일하는 동안의 GPU 온도가 본체 열을 함께 보인다).
 비페이징 칸과 태그 칸은 2026-11-16에 더했다. 그날 아침 두 번의 멈춤 직전에 커밋이 1분에 24~36GB 늘었지만, 칸이 없어 누가
 가져갔는지 바로 가리지 못했다. 같은 날 08:45에 따로 재 보니 커널 비페이징 풀이 1분 만에 20GB 넘게 불어 있었다.
 저녁에 같은 조건으로 세 번 다시 일으켜 보려 했지만 일어나지 않아 드라이버를 정하지 못했다. 그래서 다음에 또 불면
@@ -28,11 +32,13 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import time
 from ctypes import wintypes
 
 보관일 = 14
+CREATE_NO_WINDOW = 0x08000000  # pythonw 예약에서 nvidia-smi가 검은 창을 띄우지 않게
 
 
 class MEMORYSTATUSEX(ctypes.Structure):
@@ -171,6 +177,32 @@ def GPU엔진끝(시작, 프로그램수=3):
     return 엔진글 + (f" / {프로그램글}" if 프로그램글 else "")
 
 
+def 엔비디아온도(gpu글):
+    """NVIDIA GPU가 일하는 중(엔진 칸이 「-」 · 「?」가 아님)일 때만 nvidia-smi로 온도와 전력을 「61C 45W」 꼴로 읽는다.
+    쉬면 「-」(꺼져 있을 수 있는 GPU를 깨우지 않으려고), NVIDIA GPU가 없거나 못 읽으면 「?」다."""
+    if gpu글 in ("-", "?"):
+        return gpu글
+    실행 = shutil.which("nvidia-smi") or r"C:\Windows\System32\nvidia-smi.exe"
+    try:
+        r = subprocess.run([실행, "--query-gpu=temperature.gpu,power.draw", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return "?"
+    줄 = (r.stdout or "").strip().splitlines()
+    if r.returncode != 0 or not 줄:
+        return "?"
+    칸 = [x.strip() for x in 줄[0].split(",")]
+    try:
+        글 = f"{float(칸[0]):.0f}C"
+    except (ValueError, IndexError):
+        return "?"
+    try:
+        글 += f" {float(칸[1]):.0f}W"
+    except (ValueError, IndexError):
+        pass  # 전력을 못 읽는 판([N/A])이면 온도만 남긴다
+    return 글
+
+
 def 큰풀태그(개수=3):
     """비페이징 풀을 가장 많이 쓴 태그(「태그=MB」를 띄어 씀). 관리자 권한 없이 읽힌다(NtQuerySystemInformation 22).
     읽지 못하면 빈 글을 돌려 한 줄 남기기를 막지 않는다."""
@@ -295,7 +327,7 @@ def 한줄(자리):
     return "\t".join([
         뜬때.strftime("%Y-%m-%d %H:%M:%S"), f"{늦음:.1f}", f"{cpu:.0f}", f"{m['쓴']:.1f}/{m['전체']:.1f}", f"{m['커밋']:.1f}/{m['커밋한도']:.1f}",
         str(m["프로세스"]), str(m["스레드"]), str(m["핸들"]), f"{쓰기:.0f}", f"{여유('C:/'):.1f}", f"{여유('D:/'):.1f}", 큰,
-        f"{m['비페이징']:.1f}", 큰풀태그(), gpu글,
+        f"{m['비페이징']:.1f}", 큰풀태그(), gpu글, 엔비디아온도(gpu글),
     ])
 
 
@@ -334,7 +366,7 @@ def 줄들(자리, 날수=3):
 
 
 def 보기(수):
-    제목 = "시각\t늦음초\tCPU%\t메모리GB\t커밋GB\t프로세스\t스레드\t핸들\tC쓰기ms\tC여유\tD여유\t메모리 큰 프로그램\t비페이징GB\t큰 비페이징 태그(MB)\tNVIDIA 엔진%(/ 프로그램%)"
+    제목 = "시각\t늦음초\tCPU%\t메모리GB\t커밋GB\t프로세스\t스레드\t핸들\tC쓰기ms\tC여유\tD여유\t메모리 큰 프로그램\t비페이징GB\t큰 비페이징 태그(MB)\tNVIDIA 엔진%(/ 프로그램%)\tNVIDIA 온도·전력"
     print(제목)
     for 줄 in 줄들(폴더())[-수:]:
         print(줄)
