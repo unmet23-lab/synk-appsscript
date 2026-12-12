@@ -1127,33 +1127,53 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     }
   }
   /* ── 계정판(11-24 유호님 「어떤 계정이 남아있는지 먼저」, 솔리오 구독 비서 설계 11절) ──
-     Claude · Codex마다 머리(지금 쓸 수 있는 계정 / 이 PC 계정)와 계정 줄. 금색 막대는 지금 쓸 수 있는 남은 양뿐이다.
-     다 쓴 계정은 한 줄로 접고 누르면 그 자리에서 펼친다. 펼친 서비스는 앱을 켜 둔 동안 기억한다. 계정 이름과 글은 textContent로만 넣는다 */
+     12-12부터 Claude 설정 → 사용량 화면의 짜임이다(유호님 「훨씬 시안성이랑 이해가 좋네」). 머리는 이름 · 요금제와 한 문장 요약,
+     계정 줄은 왼쪽에 이름과 초기화 때, 가운데에 이번 주에 쓴 양의 막대와 「현재: 7일 중 n일째」 눈금, 오른쪽에 쓴 %다.
+     다 쓴 계정은 한 줄로 접고 누르면 그 자리에서 가지 선으로 펼친다. 펼친 서비스는 앱을 켜 둔 동안 기억한다. 계정 이름과 글은 textContent로만 넣는다 */
   const boardOpen = new Set();
   let boardData = null;
   const boardKey = () => JSON.stringify([boardData, [...boardOpen]]);
   function boardRowEl(r) {
-    const li = el('li', 'b-row b-' + r.tone + (r.first ? ' b-first' : ''));
+    const used = r.bar === null || r.bar === undefined ? null : Math.max(0, Math.min(100, Number(r.bar) || 0));
+    // 이번 주를 거의 다 쓴 계정(90% 이상, 모델의 「주의」와 같은 기준)은 막대와 %를 붉게 쓴다
+    const li = el('li', 'b-row b-' + r.tone + (r.first ? ' b-first' : '') + (r.tone === 'open' && used !== null && used >= 90 ? ' b-hot' : '') + (r.pace ? ' b-paced' : ''));
+    const track = el('span', 'b-track');
+    track.setAttribute('aria-hidden', 'true');
     const bar = el('span', 'b-bar');
-    bar.setAttribute('aria-hidden', 'true');
-    if (r.bar !== null && r.bar !== undefined) { const f = el('i'); f.style.setProperty('--v', String(Math.max(0, Math.min(100, Number(r.bar) || 0)) / 100)); bar.append(f); }
+    // 쓴 양이 조금이라도 있으면 둥근 끝이 보이게 6px은 채운다(Claude 막대와 같다)
+    if (used !== null) { const f = el('i'); f.style.setProperty('--v', String(used / 100)); if (used > 0) f.classList.add('some'); bar.append(f); }
+    track.append(bar);
+    if (r.pace && used !== null) {
+      const at = Math.max(0, Math.min(1, Number(r.pace.at) || 0));
+      // 빈칸 비율은 0.5~99.5%로 묶는다. 정확히 0이나 100이면 한쪽 빈칸이 줄어들지 못해 글이 막대 끝을 넘었다(검수 P3)
+      const pct = Math.max(0.5, Math.min(99.5, Math.round(at * 1e4) / 100));
+      const now = el('span', 'b-now');
+      now.style.setProperty('--at', String(at));
+      // 「현재」 글은 눈금 바로 아래 가운데에 두되 막대 양 끝을 넘지 않는다. 양쪽 빈칸이 같은 만큼 줄어들도록 줄어드는 비율을 맞바꾼다
+      const cap = el('span', 'b-pace'), lead = el('i'), tail = el('i');
+      lead.style.flex = '0 ' + (100 - pct) + ' ' + pct + '%';
+      tail.style.flex = '0 ' + pct + ' ' + (100 - pct) + '%';
+      cap.append(lead, el('span', '', '현재: ' + r.pace.of + '일 중 ' + r.pace.day + '일째'), tail);
+      track.append(now, cap);
+    }
     const note = el('span', 'b-note', r.note);
     if (r.first) note.append(el('em', 'b-go', '먼저 쓰세요'));
-    li.append(el('span', 'b-name', r.name), bar, el('span', 'b-pct', r.pct), note);
+    // 막대와 「현재」 글은 aria-hidden이라 화면 읽기에는 지금 자리를 따로 붙인다(검수 P3)
+    if (r.pace && used !== null) note.append(el('span', 'sr', ', 7일 중 ' + r.pace.day + '일째'));
+    li.append(el('span', 'b-name', r.name), note, track, el('span', 'b-pct', r.pct));
     return li;
   }
   function boardColEl(c) {
     const col = el('section', 'b-col' + (c.urgent ? ' b-urgent' : '') + (c.flow ? ' b-flow' : ''));
     col.setAttribute('aria-label', c.label);
-    // 숫자(천 단위 쉼표 포함)가 아닌 큰 글은 상태 글(붉은 「막힘」 · 「다 씀」)이다. 읽기 전 · 다른 계정 로그인 중인 「–」는 막힘이 아니라 붉게 쓰지 않는다(quiet)
-    const big = el('p', 'b-big' + (/^[\d,]+$/.test(c.big.value) || c.big.quiet ? '' : ' b-word'));
-    big.append(el('b', '', c.big.value));
-    if (c.big.unit) big.append(el('small', '', c.big.unit));
-    const sub = el('p', 'b-sub', c.sub);
-    if (c.alarm) { if (c.sub) sub.append(' · '); sub.append(el('em', 'b-alarm', c.alarm)); }
+    // 이름 옆의 작은 글이 요금제(「사용량 Ultra」처럼), 그 아래가 한 문장 요약이다. 요약이 이미 막혔다고 붉게 말하면 붉은 말을 겹쳐 쓰지 않는다
+    const svc = el('p', 'b-svc', c.name);
+    if (c.sub) svc.append(el('small', 'b-sub', c.sub));
+    const say = el('p', 'b-say' + (c.hot ? ' b-hot' : ''), c.say || '');
+    if (c.alarm && !c.hot) { if (c.say) say.append(' '); say.append(el('em', 'b-alarm', c.alarm)); }
     const head = el('div', 'b-head');
     head.setAttribute('aria-hidden', 'true');
-    head.append(el('p', 'b-svc', c.name), big, sub, el('p', 'b-cap', c.big.label));
+    head.append(svc, say);
     // 제목(지금 사용량) 아래 약한 소제목: 무료 API 크레딧, Gemini는 Flow 크레딧(11-26 유호님, 설계 11.10)
     if (c.credit) head.append(el('p', 'b-credit', c.credit));
     const rows = el('ol', 'b-rows');

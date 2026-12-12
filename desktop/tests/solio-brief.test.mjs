@@ -4,7 +4,7 @@
 // 무작위 맞대기처럼 갈래를 나눠야 하면 갈래마다 걸린 수도 단언한다(구조 다시 보기 4절 P2-6).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solioBrief, briefHead, briefSoon, briefDiag, briefDial, briefBoard, briefGroups, REPORT_SHOWN, poolRunout, poolSay, dailyDiag, diagWhen, briefLive, tokSample, todayOut, recentOut, soonWhen, SOON_SHOWN, RECENT_MS, DIAL_MS } from '../renderer/solio-brief.mjs';
+import { solioBrief, briefHead, briefSoon, briefDiag, briefDial, briefBoard, briefGroups, paceOf, REPORT_SHOWN, poolRunout, poolSay, dailyDiag, diagWhen, briefLive, tokSample, todayOut, recentOut, soonWhen, SOON_SHOWN, RECENT_MS, DIAL_MS } from '../renderer/solio-brief.mjs';
 import { tokenSummary } from '../renderer/subscriptions-tokens.mjs';
 import { solioToday } from '../renderer/solio-today.mjs';
 import { serviceFacts, serviceGroups, poolTimeline, POOL_SHORT, flowCreditOf, officialPrice } from '../renderer/subscriptions-model.mjs';
@@ -67,7 +67,7 @@ test('a pool that lasts past the week says how many are used up, never 「넉넉
   assert.equal(h.then, '지금 속도면 이번 주는 모두 막히지는 않습니다.');
   // 화면의 첫 줄은 계정판이 이미 말하는 개수(3 / 10) 대신 이번 주 전망이다(11-24 설계 검토 6)
   assert.deepEqual([b.head.say, b.head.then], ['지금 속도면 Claude는 이번 주 내내 쓸 계정이 남습니다.', '']);
-  assert.deepEqual(b.board.cols[0].big, { value: '3', unit: '/10', label: '지금 쓸 수 있는 계정' });
+  assert.equal(b.board.cols[0].say, '계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 71%를 사용했습니다.');
   const today = solioToday({ snapshot: s }, NOW), claude = today.rows.find(x => x.name === 'Claude');
   // 줄도 가장 좋은 계정 하나가 아니라 합친 몫이다(「100% 남음」이 일곱 개 다 쓴 것을 가렸다)
   assert.deepEqual([claude.sub, claude.val], ['계정 10개 · 7개 다 씀', '합쳐서 29% 남음']);
@@ -918,43 +918,47 @@ const codexShut = () => {
   const held = row({ service: 'gpt', label: 'gpt', plan: 'plus', email: 'gheld@example.com', live: { readAt: NOW - 5 * 60e3, session: { usedPercent: 100, resetsAt: NOW + 2 * H }, weekly: { usedPercent: 33, resetsAt: NOW + 6 * D } } });
   return [p1, p2, held];
 };
-test('board: every Claude account with room is a gold row, the used-up seven fold under one line, the head counts open of all', () => {
+test('board: every Claude account with room is a row of what it used this week, the used-up seven fold under one line, the head says open of all in one sentence', () => {
   const { rows, stats } = sevenOfTen();
   const b = brief(snap(rows, stats)), c = b.board.cols[0];
   assert.equal(b.board.cols.length, 1);
-  assert.deepEqual([c.key, c.name, c.sub, c.alarm], ['claude', 'Claude', 'Ultra 계정 10개 · 합쳐서 29% 남음', '']);
-  assert.deepEqual(c.big, { value: '3', unit: '/10', label: '지금 쓸 수 있는 계정' });
-  assert.deepEqual(c.rows.map(r => [r.name, r.tone, r.pct]), [['fresh1', 'open', '100%'], ['fresh3', 'open', '100%'], ['fresh2', 'open', '99%']]);
+  assert.deepEqual([c.key, c.name, c.sub, c.alarm], ['claude', 'Claude', 'Ultra 계정 10개', '']);
+  // 12-12부터 머리는 큰 숫자 대신 Claude 사용량 화면처럼 한 문장이고, 합친 몫도 쓴 양으로 말한다
+  assert.deepEqual([c.say, c.hot, c.big], ['계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 71%를 사용했습니다.', false, undefined]);
+  assert.deepEqual(c.rows.map(r => [r.name, r.tone, r.pct]), [['fresh1', 'open', '0%'], ['fresh3', 'open', '0%'], ['fresh2', 'open', '1%']]);
   assert.equal(c.rows[0].note, '수요일 03:00 초기화');
   assert.equal(c.fold.label, '다 쓴 7개 · 오늘 09:00에 out0부터 열림');
   assert.deepEqual(c.fold.rows.map(r => [r.name, r.tone, r.bar, r.note]).slice(0, 2), [['out0', 'out', null, '오늘 09:00 열림'], ['out1', 'out', null, '내일 19:00 열림']]);
-  assert.equal(c.label, 'Claude 계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 29% 남음. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
+  assert.equal(c.label, 'Claude 계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 71% 사용. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
   // 요금표에 API 크레딧 금액이 없어도 Max는 받는 요금제라 「있음」이다(11-26 소제목)
   assert.equal(c.credit, '무료 API 크레딧 확인 전 · 금액은 공식 화면에서 확인');
 });
 
-test('board: a 5-hour block is a dim weekly share with a red when, mixed Codex plans never pool, all shut is said in red', () => {
+test('board: a 5-hour block is a dim weekly use with a red when, mixed Codex plans never pool, all shut is said in red', () => {
   const rows = codexShut(), s = snap(rows, Object.fromEntries(rows.map(r => [r.id, 10]))), c = brief(s).board.cols[0];
   assert.deepEqual([c.name, c.sub, c.alarm], ['Codex', 'ChatGPT 구독 · 계정 3개', '지금 모두 막힘']);
-  assert.deepEqual(c.big, { value: '0', unit: '/3', label: '지금 쓸 수 있는 계정' });
+  // 모두 막혔으면 요약 문장이 그 말을 붉게 하고, 화면은 붉은 말을 겹쳐 쓰지 않는다
+  assert.deepEqual([c.say, c.hot], ['계정 3개가 지금 모두 막혀 있습니다.', true]);
   // 쓸 계정이 없으면 막힌 계정을 접지 않고 바로 보인다. 5시간 한도로 막힌 계정이 가장 먼저 풀린다
   assert.equal(c.fold, null);
   assert.deepEqual(c.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note]), [
-    ['gheld', 'held', 67, '주간 67%', '5시간 한도 · 오늘 05:00 풀림'], ['gp1', 'out', null, '', '다 씀 · 월요일 03:00 열림'], ['gp2', 'out', null, '', '다 씀 · 화요일 03:00 열림']]);
+    ['gheld', 'held', 33, '주간 33%', '5시간 한도 · 오늘 05:00 풀림'], ['gp1', 'out', null, '', '다 씀 · 월요일 03:00 열림'], ['gp2', 'out', null, '', '다 씀 · 화요일 03:00 열림']]);
 });
 
 test('board: a service of one account says its state before a number (설계 검토 3)', () => {
   const one = r => brief(snap([r], { [r.id]: 5 })).board.cols[0];
-  assert.deepEqual(one(weekly('claude', 38, NOW + 5 * D)).big, { value: '62', unit: '%', label: '남음' });
+  const o = one(weekly('claude', 38, NOW + 5 * D));
+  // 이름표는 화면 읽기용이라 눈금 자리(「7일 중 n일째」)까지 말한다(검수 P3)
+  assert.deepEqual([o.say, o.hot, o.label.split('.')[0]], ['주간 한도의 38%를 사용했습니다.', false, 'Claude 주간 한도의 38% 사용, 수요일 03:00 초기화, 7일 중 3일째']);
   const held = row({ live: { readAt: NOW - 5 * 60e3, session: { usedPercent: 100, resetsAt: NOW + 2 * H }, weekly: { usedPercent: 33, resetsAt: NOW + 5 * D } } });
   const h = one(held);
-  assert.deepEqual(h.big, { value: '막힘', unit: '', label: '주간 67% 남음' });
+  assert.deepEqual([h.say, h.hot, h.rows[0].pct], ['5시간 한도로 잠깐 막혔습니다.', true, '주간 33%']);
   assert.equal(h.sub, 'Ultra 계정 1개');
-  assert.equal(h.label, 'Claude 막힘, 5시간 한도 · 오늘 05:00 풀림. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
-  assert.deepEqual(one(weekly('claude', 100, NOW + 2 * D)).big, { value: '다 씀', unit: '', label: '' });
+  assert.equal(h.label, 'Claude 막힘, 5시간 한도 · 오늘 05:00 풀림, 7일 중 3일째. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
+  assert.deepEqual([one(weekly('claude', 100, NOW + 2 * D)).say, one(weekly('claude', 100, NOW + 2 * D)).hot], ['이번 주 한도를 다 썼습니다.', true]);
 });
 
-test('board: an account read before a reset is 100% only when the weekly window passed; a passed 5-hour window keeps the weekly share (설계 검토 1)', () => {
+test('board: an account read before a reset is 0% used only when the weekly window passed; a passed 5-hour window keeps the weekly use (설계 검토 1)', () => {
   const read = NOW - 3 * H;
   const fiveOnly = row({ email: 'five@example.com', live: { readAt: read, session: { usedPercent: 90, resetsAt: NOW - H }, weekly: { usedPercent: 70, resetsAt: NOW + 4 * D } } });
   const weekPassed = row({ email: 'week@example.com', live: { readAt: read, weekly: { usedPercent: 80, resetsAt: NOW - H } } });
@@ -962,20 +966,23 @@ test('board: an account read before a reset is 100% only when the weekly window 
   const s = snap([fiveOnly, weekPassed, other]), b = briefBoard(s, briefGroups(s, NOW), NOW);
   const byName = Object.fromEntries(b.cols[0].rows.map(r => [r.name, [r.bar, r.note]]));
   // 읽을 때 5시간 창이 막혀 있지 않았으면 「풀림」이 아니라 「초기화됨」이다(Fable 최종 F5)
-  assert.deepEqual(byName.five, [30, '5시간 창 초기화됨']);
-  assert.deepEqual(byName.week, [100, '주간 초기화됨 · 다시 읽으면 확인']);
+  assert.deepEqual(byName.five, [70, '5시간 창 초기화됨']);
+  assert.deepEqual(byName.week, [0, '주간 초기화됨 · 다시 읽으면 확인']);
   assert.deepEqual(byName.other, [50, '수요일 03:00 초기화']);
+  // 지난 주간은 7일 가운데 자리를 모르니 눈금을 두지 않는다. 읽은 주간은 둔다
+  assert.deepEqual(b.cols[0].rows.map(r => [r.name, r.pace?.day ?? null]), [['week', null], ['other', 3], ['five', 4]]);
 });
 
-test('board: a passed 5-hour block says 「풀림」, and a passed week with a tight 5-hour window is still a full bar with that window in the note (Fable 최종 F5)', () => {
+test('board: a passed 5-hour block says 「풀림」, and a passed week with a tight 5-hour window is still an empty bar with that window in the note (Fable 최종 F5)', () => {
   const read = NOW - 2 * H;
   const freed = row({ email: 'freed@example.com', live: { readAt: read, session: { usedPercent: 100, resetsAt: NOW - H }, weekly: { usedPercent: 40, resetsAt: NOW + 4 * D } } });
-  // 주간 초기화는 지났고 5시간 창(30% 남음)은 아직이다. 주간이 다시 찼으니 막대는 100이다
+  // 주간 초기화는 지났고 5시간 창(30% 남음)은 아직이다. 주간이 다시 찼으니 쓴 양 막대는 0이다
   const week = row({ email: 'week@example.com', live: { readAt: read, session: { usedPercent: 70, resetsAt: NOW + 2 * H }, weekly: { usedPercent: 90, resetsAt: NOW - H } } });
   const s = snap([freed, week]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
   const byName = Object.fromEntries(c.rows.map(r => [r.name, [r.tone, r.bar, r.note]]));
-  assert.deepEqual(byName.freed, ['open', 60, '5시간 한도 풀림']);
-  assert.deepEqual(byName.week, ['open', 100, '주간 초기화됨 · 5시간 창 30% 남음']);
+  assert.deepEqual(byName.freed, ['open', 40, '5시간 한도 풀림']);
+  // 막대와 같은 방향으로 5시간 창도 쓴 양으로 말한다(12-12)
+  assert.deepEqual(byName.week, ['open', 0, '주간 초기화됨 · 5시간 창 70% 사용']);
   assert.deepEqual(c.rows.map(r => r.name), ['week', 'freed']);
 });
 
@@ -983,7 +990,7 @@ test('report: a low 5-hour window names its limit, so it never fights the weekly
   const a = row({ email: 'tight@example.com', live: { readAt: NOW - 5 * 60e3, session: { usedPercent: 92, resetsAt: NOW + 2 * H }, weekly: { usedPercent: 40, resetsAt: NOW + 4 * D } } });
   const s = snap([a], { [a.id]: 5 }), b = brief(s);
   assert.equal(briefHead(s, briefGroups(s, NOW), NOW).kind, 'low');
-  assert.deepEqual(b.board.cols[0].big, { value: '60', unit: '%', label: '남음' });
+  assert.equal(b.board.cols[0].say, '주간 한도의 40%를 사용했습니다.');
   assert.equal(b.head.say, 'Claude는 5시간 한도가 8%만 남았습니다.');
   const w = weekly('claude', 93, NOW + 2 * D, { email: 'week@example.com' }), s2 = snap([w]);
   assert.equal(brief(s2).head.say, 'Claude는 7%만 남았습니다.');
@@ -1000,6 +1007,31 @@ test('report: urgent lines come first and the overflow is counted for the screen
   assert.deepEqual(tones, [...tones].sort((x, y) => ({ now: 0, plan: 1 }[x] ?? 2) - ({ now: 0, plan: 1 }[y] ?? 2)), JSON.stringify(b.report.items.map(i => [i.key, i.tone])));
   assert.equal(b.report.shown[0].tone, 'now');
   assert.equal(b.report.more, b.report.items.length - REPORT_SHOWN);
+});
+
+test('board: the now mark sits where this moment falls in the 7-day week, like Claude\'s 「현재: 7일 중 n일째」 (12-12 유호님)', () => {
+  // 초기화까지 6일 12시간이면 한 주의 반나절이 지났다. 첫날이고 막대 왼쪽 끝에서 7% 자리다
+  assert.deepEqual(paceOf({ used: 9, left: 91, resetsAt: NOW + 6 * D + 12 * H }, NOW), { at: 0.0714, day: 1, of: 7 });
+  assert.deepEqual(paceOf({ used: 9, left: 91, resetsAt: NOW + H }, NOW).day, 7);
+  // 어림 주간, 지난 때, 7일보다 먼 때, 때를 모르는 주간은 자리를 모르니 눈금이 없다
+  for (const w of [{ used: 0, left: 100, resetsAt: null, guess: true }, { used: 9, left: 91, resetsAt: NOW - H }, { used: 9, left: 91, resetsAt: NOW + 8 * D }, { used: 9, left: 91, resetsAt: null }, null]) assert.equal(paceOf(w, NOW), null);
+  // 계정 하나가 새 주 첫날이면 Claude처럼 「새로운 한 주입니다.」로 연다
+  const a = weekly('claude', 9, NOW + 6 * D + 12 * H, { email: 'fresh@example.com' }), s = snap([a]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
+  assert.deepEqual([c.say, c.rows[0].bar, c.rows[0].pct, c.rows[0].pace.day], ['새로운 한 주입니다. 주간 한도의 9%를 사용했습니다.', 9, '9%', 1]);
+  // 자리는 한 시간 단위다. 같은 한 시간 안에서는 값이 그대로라 계정판을 분마다 다시 짓지 않는다(검수 P3)
+  const end = NOW + 3 * D + 30 * 60e3;
+  assert.equal(paceOf({ used: 9, left: 91, resetsAt: end }, NOW).at, paceOf({ used: 9, left: 91, resetsAt: end }, NOW + 20 * 60e3).at);
+});
+
+test('board: an account read without a weekly window says which limit its bar is, and one account to sign in again is said in red (검수 P2 · P3)', () => {
+  const one = r => { const s = snap([r], { [r.id]: 5 }); return briefBoard(s, briefGroups(s, NOW), NOW).cols[0]; };
+  // 주간 창을 못 읽은 계정의 막대는 5시간 창에서 쓴 양이다. 「주간 한도의 40%」라고 말하지 않고 눈금도 없다
+  const five = one(row({ live: { readAt: NOW - 5 * 60e3, session: { usedPercent: 40, resetsAt: NOW + 2 * H } } }));
+  assert.deepEqual([five.say, five.rows[0].pct, five.rows[0].note, five.rows[0].pace ?? null], ['5시간 한도의 40%를 사용했습니다.', '40%', '오늘 05:00 초기화', null]);
+  assert.match(five.label, /^Claude 5시간 한도의 40% 사용/);
+  // 계정 하나가 다시 로그인을 기다리면 그 말이 붉다. 계정이 여럿일 때 붉은 「다시 로그인」과 같다
+  const gone = one(row({ email: 'gone@example.com', state: 'needs-login' }));
+  assert.deepEqual([gone.say, gone.hot], ['다시 로그인해야 합니다.', true]);
 });
 
 test('board: one used-up account is read once, not 「다 씀, 다 씀」 (Fable 최종 F6)', () => {
@@ -1027,7 +1059,8 @@ test('board: shut plus one to sign in again is not 「모두 막힘」 but says 
   const c = row({ email: 'c@example.com', state: 'needs-login' });
   const s = snap([a, b, c], { [a.id]: 5, [b.id]: 5 }), col = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
   assert.equal(col.alarm, '2개 다 씀 · 1개 다시 로그인');
-  assert.deepEqual(col.big, { value: '0', unit: '/3', label: '지금 쓸 수 있는 계정' });
+  // 손볼 계정이 섞였으면 「모두 막힘」이 아니니 문장은 담담하고, 붉은 말이 까닭을 잇는다
+  assert.deepEqual([col.say, col.hot], ['지금 쓸 수 있는 계정이 없습니다.', false]);
 });
 
 test('board: stands while values are old; the report waits for a full read (설계 검토 2)', () => {
@@ -1035,7 +1068,7 @@ test('board: stands while values are old; the report waits for a full read (설�
   const stale = snap(rows, stats, { checkAt: NOW - 7 * H });
   const sb = solioBrief({ today: solioToday({ snapshot: stale }, NOW), snapshot: stale }, NOW);
   assert.equal(sb.report, null);
-  assert.deepEqual(sb.board.cols[0].big, { value: '3', unit: '/10', label: '지금 쓸 수 있는 계정' });
+  assert.equal(sb.board.cols[0].say, '계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 71%를 사용했습니다.');
 });
 
 test('report: with one service shut and another open, the first line says what to do instead of repeating the board (설계 검토 6)', () => {
@@ -1159,10 +1192,10 @@ test('board: Gemini stands third with its Antigravity limit as the title, the ot
   assert.deepEqual(c.map(x => x.key), ['claude', 'gpt', 'gemini']);
   const g = c[2];
   assert.deepEqual([g.name, g.sub, g.alarm, g.urgent, g.fold, g.flow], ['Gemini', 'Antigravity 한도 · Ultra 20x 계정 2개', '', false, null, true]);
-  // 큰 글은 지금 쓸 수 있는 계정 수다. 다른 계정이 로그인되어 있는 계정은 쓸 수 있는 계정으로 세지 않고, 몫을 합치지 않는다
-  assert.deepEqual(g.big, { value: '1', unit: '/2', label: '지금 쓸 수 있는 계정' });
+  // 요약 문장은 지금 쓸 수 있는 계정 수다. 다른 계정이 로그인되어 있는 계정은 쓸 수 있는 계정으로 세지 않고, 몫을 합치지 않는다
+  assert.equal(g.say, '계정 2개 가운데 1개를 지금 쓸 수 있습니다.');
   assert.deepEqual(g.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note]), [
-    ['gma', 'open', 63, '63%', '화요일 03:00 초기화'],
+    ['gma', 'open', 37, '37%', '화요일 03:00 초기화'],
     ['gmb', 'idle', null, '', '다른 계정 로그인 중 · 아직 읽지 않음']]);
   // 소제목은 기입한 Flow 크레딧의 합이다. Cloud 크레딧과 칸 아래 줄(foot)은 없다
   assert.equal(g.credit, 'Flow 크레딧 30,973개 남음');
@@ -1176,8 +1209,10 @@ test('board: a Gemini account read before another signed in keeps its last weekl
   assert.deepEqual(bd.cols.map(x => x.key), ['gemini']);
   const g = bd.cols[0];
   assert.deepEqual(g.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note]), [
-    ['gma', 'open', 90, '90%', '화요일 03:00 초기화'],
-    ['gmb', 'away', 80, '80%', '다른 계정 로그인 중 · 11월 18일 값']]);
+    ['gma', 'open', 10, '10%', '화요일 03:00 초기화'],
+    ['gmb', 'away', 20, '20%', '다른 계정 로그인 중 · 11월 18일 값']]);
+  // 다른 계정 로그인 중인 계정의 값은 이틀 전 것이라 지금 자리 눈금을 두지 않는다
+  assert.deepEqual(g.rows.map(r => Boolean(r.pace)), [true, false]);
   // 받는 요금제인데 기입한 Flow 크레딧이 없으면 「기입 전」이다
   assert.equal(g.credit, 'Flow 크레딧 기입 전');
   // 마지막으로 읽은 뒤 주간 초기화 때가 지났으면 그때의 %를 쓰지 않는다
@@ -1192,7 +1227,7 @@ test('board: with an account signed in elsewhere the Gemini head counts what it 
   const away = gemRow('gmb@example.com', null, { state: 'elsewhere' });
   const col = list => { const s = snap(list, {}, { prices: GEM_PRICES }); return briefBoard(s, briefGroups(s, NOW), NOW).cols[0]; };
   const out = col([gemRow('gma@example.com', 100, { live: { readAt: NOW - 5 * 60e3, weekly: { usedPercent: 100, resetsAt: NOW + 4 * D } } }), away]);
-  assert.deepEqual([out.big.value + out.big.unit, out.alarm], ['0/2', '1개 다 씀']);
+  assert.deepEqual([out.say, out.hot, out.alarm], ['지금 쓸 수 있는 계정이 없습니다.', false, '1개 다 씀']);
   assert.equal(out.label, 'Gemini 계정 2개 가운데 0개를 지금 쓸 수 있습니다. 1개 다 씀. 1개는 다른 계정이 로그인되어 있습니다. Flow 크레딧 기입 전.');
   assert.equal(col([gemRow('gma@example.com', 30, { state: 'needs-login' }), away]).alarm, '1개 다시 로그인');
   // 다른 계정 로그인 중인 계정이 없으면 옛 말 그대로다
@@ -1202,7 +1237,7 @@ test('board: with an account signed in elsewhere the Gemini head counts what it 
   const lone = snap([gemRow('gmz@example.com', 20, { state: 'elsewhere', live: { readAt: NOW - 6 * D, weekly: { usedPercent: 20, resetsAt: NOW - D } } })], {}, { prices: GEM_PRICES });
   assert.equal(briefBoard(lone, briefGroups(lone, NOW), NOW), null);
   const one = briefBoard(lone, serviceGroups(lone.rows, NOW, lone.check.at), NOW).cols[0];
-  assert.deepEqual(one.big, { value: '–', unit: '', label: '다른 계정 로그인 중', quiet: true });
+  assert.deepEqual([one.say, one.hot], ['다른 계정이 로그인되어 있습니다.', false]);
   assert.equal(one.rows[0].note, '다른 계정 로그인 중 · 그 뒤 주간 초기화됨');
 });
 
@@ -1212,7 +1247,7 @@ test('board: the Gemini subtitle sums only Flow values still true, says how many
   const g = brief(snap([...rows, past, fresh, blank], stats, { prices: GEM_PRICES })).board.cols[2];
   // 다시 차는 때가 지나 한 달 양으로 굴린 값은 숫자로 쓰지 않는다. 받는 계정 셋 가운데 넣은 값이 맞는 계정은 하나다
   assert.equal(g.credit, 'Flow 크레딧 25,050개 남음 · 계정 1개에 넣은 값');
-  assert.deepEqual(g.big, { value: '1', unit: '/3', label: '지금 쓸 수 있는 계정' });
+  assert.equal(g.say, '계정 3개 가운데 1개를 지금 쓸 수 있습니다.');
   const line = list => { const s = snap(list, {}, { prices: GEM_PRICES }); return briefBoard(s, briefGroups(s, NOW), NOW).cols[0].credit; };
   // 넣은 값이 모두 다시 차는 때를 지났으면 「기입 전」이 아니라 다시 기입하라고 쓴다
   assert.equal(line([gemRow('old@example.com', 30, typedFlow(4000, NOW - H))]), 'Flow 크레딧 다시 차는 때 지남 · 새로 기입');

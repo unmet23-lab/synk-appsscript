@@ -498,16 +498,28 @@ export function briefDial(snapshot, groups, now, focusService = null) {
 }
 
 /* ── 계정판(11-24 유호님 「어떤 계정이 남아있는지 먼저」, 설계 11절 · 설계 검토 11.8) ──
-   자동으로 읽는 한도형 서비스(Claude, Codex, Gemini)마다 머리(쓸 수 있는 계정 수 / 이 PC 계정 수)와 계정 줄을 만든다.
-   계정 줄의 막대는 그 계정의 주간 남은 양(shareOf)이다. 금색은 지금 쓸 수 있는 계정에만 쓴다(tone open).
+   자동으로 읽는 한도형 서비스(Claude, Codex, Gemini)마다 머리(이름 · 요금제, 한 문장 요약)와 계정 줄을 만든다.
+   12-12 유호님 「클로드 업데이트 된 사용량 프론트로 바꿔줄래? 훨씬 시안성이랑 이해가 좋네」: Claude 설정 → 사용량 화면처럼
+   머리는 큰 숫자 대신 한 문장(say)이고, 계정 줄의 막대와 %는 그 계정이 이번 주에 쓴 양(bar · pct)이다. 막대 위의 눈금(pace)은
+   주간 한도 7일 가운데 지금이 어디인지다. 막대가 눈금보다 짧으면 이번 주를 넉넉하게 쓰고 있다는 뜻이다(10-18 유호님 「꽉 차면 더 못 쓰는 쪽」과 같은 방향).
    쓸 수 있는 계정과 손볼 계정은 접지 않는다. 접는 것은 다 쓴 계정 한 가지다(설계 검토 9).
-   머리의 큰 글이 지금 사용량이고, 그 아래 약한 소제목 한 줄(credit)이 무료 크레딧이다(11-26 유호님 「제목,소제목처럼 아래 약하게 소제목으로」, 설계 11.10).
+   머리 아래 약한 소제목 한 줄(credit)이 무료 크레딧이다(11-26 유호님 「제목,소제목처럼 아래 약하게 소제목으로」, 설계 11.10).
    Claude · Codex는 무료 API 크레딧이 있는지와 남은 금액, Gemini는 Flow 크레딧이다. Gemini의 Cloud 크레딧은 계정 관리의 「API 크레딧」 줄에 있다 */
 export const BOARD_ROWS = 4;
 const BOARD_SUB = Object.freeze({ gpt: 'ChatGPT 구독', gemini: 'Antigravity 한도' });
 const ORDER_OF = g => ['claude', 'gpt', 'gemini'].indexOf(g.service);
-// 막대: 주간 초기화가 지나 다시 찼을 계정은 100이다. shareOf는 어림 주간을 버리고 5시간 창으로 떨어진다(Fable 최종 F5)
+const WEEK_MS = 7 * DAY_MS;
+// 남은 몫: 주간 초기화가 지나 다시 찼을 계정은 100이다. shareOf는 어림 주간을 버리고 5시간 창으로 떨어진다(Fable 최종 F5). 막대는 100에서 뺀 쓴 양이다
 const barOf = (a, prices) => (a.projected && a.g?.weekly?.guess ? 100 : shareOf(a, prices) ?? 0);
+/* 주간 한도 7일 가운데 지금 자리(Claude 사용량 화면의 「현재: 7일 중 2일째」). 초기화 때를 읽은 주간 창에만 둔다.
+   어림 주간(초기화가 지나 다시 찼을 것)이나 이미 지난 때, 7일보다 먼 때는 자리를 모르니 그리지 않는다.
+   자리는 한 시간 단위로 끊는다. 분마다 값이 바뀌면 계정판이 분마다 통째로 다시 지어져 마우스와 화면 읽기 자리가 끊겼다(검수 P3) */
+export function paceOf(week, now) {
+  const end = num(week?.resetsAt);
+  if (!week || week.guess || !end || end <= now || end - now > WEEK_MS) return null;
+  const gone = now - (end - WEEK_MS);
+  return { at: Math.round((Math.round(gone / HOUR) / (WEEK_MS / HOUR)) * 1e4) / 1e4, day: Math.min(7, Math.floor(gone / DAY_MS) + 1), of: 7 };
+}
 const monthDay = t => { const d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; };
 const usd = n => '$' + (Math.round(Number(n) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 function boardRow(a, g, prices, now) {
@@ -518,8 +530,8 @@ function boardRow(a, g, prices, now) {
   if (a.state === 'unknown') return { ...base, tone: 'idle', bar: null, pct: '', note: '아직 읽지 않았습니다' };
   if (a.state === 'out') {
     const when = a.unblock ? soonWhen(a.unblock, now) : '';
-    // 5시간 한도로 잠깐 막힌 계정은 주간 남은 양을 흐린 막대와 「주간 n%」로 둔다. 쓸 수 있는 양으로 읽히지 않게 %를 흐리게 쓴다(설계 검토 10)
-    if (a.focus === 'session') return { ...base, tone: 'held', bar: week ? week.left : null, pct: week ? '주간 ' + week.left + '%' : '', note: '5시간 한도' + (when ? ' · ' + when + ' 풀림' : '') };
+    // 5시간 한도로 잠깐 막힌 계정은 주간에 쓴 양을 흐린 막대와 「주간 n%」로 둔다. 쓸 수 있는 양으로 읽히지 않게 %를 흐리게 쓴다(설계 검토 10)
+    if (a.focus === 'session') return { ...base, tone: 'held', bar: week ? 100 - week.left : null, pct: week ? '주간 ' + (100 - week.left) + '%' : '', note: '5시간 한도' + (when ? ' · ' + when + ' 풀림' : ''), pace: paceOf(week, now) };
     return { ...base, tone: 'out', bar: null, pct: '', note: '다 씀' + (when ? ' · ' + when + ' 열림' : '') };
   }
   const v = barOf(a, prices), first = g.today?.row?.id === a.row.id;
@@ -528,11 +540,17 @@ function boardRow(a, g, prices, now) {
   // 주간이 지났으면 「주간 초기화됨」(5시간 창이 덜 남았으면 그 양도), 5시간 창만 지났으면 읽을 때 막혀 있던 계정만 「5시간 한도 풀림」
   if (a.projected) {
     const s = a.g?.session;
-    note = a.g?.weekly?.guess ? '주간 초기화됨 · ' + (s && !s.guess && s.left < 100 ? '5시간 창 ' + s.left + '% 남음' : '다시 읽으면 확인')
+    note = a.g?.weekly?.guess ? '주간 초기화됨 · ' + (s && !s.guess && s.left < 100 ? '5시간 창 ' + (100 - s.left) + '% 사용' : '다시 읽으면 확인')
       : Number(a.row.live?.session?.usedPercent) >= 100 ? '5시간 한도 풀림' : '5시간 창 초기화됨';
-  } else if (a.focus === 'session' && a.g?.session) note = '5시간 창 ' + a.g.session.left + '% 남음' + (a.g.session.resetsAt ? ' · ' + soonWhen(a.g.session.resetsAt, now) + ' 초기화' : '');
+  } else if (a.focus === 'session' && a.g?.session) {
+    // 12-12부터 막대와 %가 쓴 양이라 작은 글도 쓴 양으로 말한다. 주간 창이 없으면 막대가 곧 5시간 창이니 초기화 때만 쓴다
+    const s = a.g.session, at = s.resetsAt ? soonWhen(s.resetsAt, now) + ' 초기화' : '';
+    note = week ? '5시간 창 ' + (100 - s.left) + '% 사용' + (at ? ' · ' + at : '') : at;
+  }
   else note = week?.resetsAt ? soonWhen(week.resetsAt, now) + ' 초기화' : week && week.used === 0 ? '이번 주 아직 쓰지 않음' : '';
-  return { ...base, tone: 'open', bar: v, pct: v + '%', note, first };
+  // 막대가 어느 한도에서 쓴 양인지: 주간 창을 못 읽은 계정은 shareOf가 5시간 창으로 떨어지니 「주간」이라고 못 박지 않는다(검수 P2)
+  const scope = week || (a.projected && a.g?.weekly?.guess) ? '주간 한도' : a.g?.session && !a.g.session.guess ? '5시간 한도' : '한도';
+  return { ...base, tone: 'open', bar: 100 - v, pct: (100 - v) + '%', note, first, scope, pace: paceOf(week, now) };
 }
 /* 지금 이 PC의 Antigravity에 다른 계정이 로그인되어 있는 Gemini 계정(본체 state 'elsewhere'). Antigravity는 한 번에 한 계정만 로그인된다.
    마지막으로 읽은 주간 남은 양을 흐린 막대와 흐린 %로 두고 읽은 날을 쓴다. 금색으로 쓰지 않고 쓸 수 있는 계정으로 세지 않는다 */
@@ -540,7 +558,7 @@ function awayRow(a) {
   const base = { id: a.row.id, name: a.name || '이름 없는 계정' }, at = num(a.row.live?.readAt), week = a.g?.weekly;
   if (!at || !week) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 아직 읽지 않음' };
   if (week.guess) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 그 뒤 주간 초기화됨' };
-  return { ...base, away: true, tone: 'away', bar: week.left, pct: week.left + '%', note: '다른 계정 로그인 중 · ' + monthDay(at) + ' 값' };
+  return { ...base, away: true, tone: 'away', bar: 100 - week.left, pct: (100 - week.left) + '%', note: '다른 계정 로그인 중 · ' + monthDay(at) + ' 값' };
 }
 /* 서비스 머리의 붉은 말. serviceFacts의 판정 하나만 읽는다(설계 검토 4) */
 function boardAlarm(f) {
@@ -639,23 +657,32 @@ export function briefBoard(snapshot, groups, now, focus = null) {
     // 「Ultra 10개」만으로는 무엇이 열 개인지 몰랐다. 요금제 이름 뒤에 「계정」을 붙인다(쌍 맹검 11-24)
     const plans = new Set(all.map(a => planKey(a.row.plan)));
     const plan = plans.size === 1 && all[0].row.plan ? planName(all[0].row.plan, g.service) + ' 계정 ' + all.length + '개' : '계정 ' + all.length + '개';
-    const share = !one && !away.length && f.share !== null ? '합쳐서 ' + f.share + '% 남음' : '';
-    // 계정 하나면 큰 글과 그 이름표가 상태를 말한다. 머리의 붉은 말을 겹쳐 쓰지 않는다(카본 B4)
+    // 합친 몫은 쓴 양으로 말한다(막대와 같은 방향). 합칠 수 없으면(요금제가 섞임, 다른 계정 로그인 중) 말하지 않는다
+    const pooledUsed = !one && !away.length && f.share !== null ? 100 - f.share : null;
+    const share = pooledUsed === null ? '' : '합쳐서 ' + pooledUsed + '% 사용';
+    // 계정 하나면 요약 문장과 그 이름표가 상태를 말한다. 머리의 붉은 말을 겹쳐 쓰지 않는다(카본 B4)
     const alarm = one ? '' : away.length ? countAlarm(f) : boardAlarm(f);
-    let big, label;
+    // say: Claude 사용량 화면의 맨 위 한 문장(「새로운 한 주입니다. 주간 한도의 9%를 사용했습니다.」). hot이면 붉게 쓴다
+    let say, hot = false, label;
     if (one) {
-      // 계정 하나: 상태를 먼저 가른다. 막혔으면 큰 글이 「막힘」이고 주간 남은 양은 작은 글이다(설계 검토 3)
-      const r = row(rows[0]);
-      big = r.tone === 'open' ? { value: String(r.bar), unit: '%', label: '남음' }
-        : r.tone === 'held' ? { value: '막힘', unit: '', label: r.pct ? r.pct + ' 남음' : '' }
-        : r.tone === 'out' ? { value: '다 씀', unit: '', label: '' }
-        : { value: '–', unit: '', label: r.away ? '다른 계정 로그인 중' : r.note, ...(r.tone === 'idle' || r.tone === 'away' ? { quiet: true } : {}) };
-      // 읽기 전 · 다른 계정 로그인 중인 계정의 「–」는 손볼 일이 아니라 붉게 쓰지 않는다(quiet). 다른 계정 로그인 중이면 이름표는 짧게, 자세한 말은 줄에(카본 A5)
-      // 큰 글과 작은 글이 같은 말로 시작하면 작은 글만 읽는다(「다 씀, 다 씀 · …」가 되지 않게, Fable 최종 F6)
-      const dup = big.value === '–' || String(r.note || '').startsWith(big.value);
-      label = name + ' ' + [r.tone === 'open' ? r.pct + ' 남음' : dup ? '' : big.value, r.note].filter(Boolean).join(', ') + '.';
+      // 계정 하나: 상태를 먼저 가른다. 막혔으면 막혔다는 말이 먼저이고 주간에 쓴 양은 줄에 있다(설계 검토 3)
+      const a0 = rows[0], r = row(a0);
+      if (r.tone === 'open') say = a0.projected && a0.g?.weekly?.guess ? '주간 한도 초기화 시각이 지났습니다.' : (r.pace?.day === 1 ? '새로운 한 주입니다. ' : '') + r.scope + '의 ' + r.pct + '를 사용했습니다.';
+      else if (r.tone === 'held') { say = '5시간 한도로 잠깐 막혔습니다.'; hot = true; }
+      else if (r.tone === 'out') { say = '이번 주 한도를 다 썼습니다.'; hot = true; }
+      // 다시 로그인 · 못 읽음은 손볼 일이라 붉게 쓴다. 계정이 여럿일 때 붉은 「다시 로그인」과 같은 색이다(검수 P3)
+      else { say = r.away ? '다른 계정이 로그인되어 있습니다.' : r.note ? r.note + '.' : ''; hot = r.tone === 'fix'; }
+      // 읽기 전 · 다른 계정 로그인 중인 계정은 손볼 일이 아니라 붉게 쓰지 않는다. 상태 말과 줄 글이 같은 말로 시작하면 줄 글만 읽는다(「다 씀, 다 씀 · …」가 되지 않게, Fable 최종 F6)
+      const word = r.tone === 'held' ? '막힘' : r.tone === 'out' ? '다 씀' : '';
+      const dup = !word || String(r.note || '').startsWith(word);
+      // 화면 읽기에도 「현재: 7일 중 n일째」를 읽힌다. 막대와 눈금은 aria-hidden이라 이름표가 대신 말한다(검수 P3)
+      const pace = r.pace ? '7일 중 ' + r.pace.day + '일째' : '';
+      label = name + ' ' + [r.tone === 'open' ? r.scope + '의 ' + r.pct + ' 사용' : dup ? '' : word, r.note, pace].filter(Boolean).join(', ') + '.';
     } else {
-      big = { value: String(open.length), unit: '/' + all.length, label: '지금 쓸 수 있는 계정' };
+      // 계정 여럿: 지금 쓸 수 있는 계정 수가 먼저다. 모두 막혔으면 그 말을 붉게 쓰고, 손볼 계정이 섞였으면 붉은 말이 까닭을 잇는다(설계 검토 4)
+      if (open.length) say = '계정 ' + all.length + '개 가운데 ' + open.length + '개를 지금 쓸 수 있습니다.' + (pooledUsed === null ? '' : ' 합쳐서 ' + pooledUsed + '%를 사용했습니다.');
+      else if (f.kind === 'allOut' && !away.length) { say = '계정 ' + all.length + '개가 지금 모두 막혀 있습니다.'; hot = true; }
+      else say = '지금 쓸 수 있는 계정이 없습니다.';
       label = name + ' 계정 ' + all.length + '개 가운데 ' + open.length + '개를 지금 쓸 수 있습니다.' + (share ? ' ' + share + '.' : '') + (alarm ? ' ' + alarm + '.' : '')
         + (away.length ? ' ' + away.length + '개는 다른 계정이 로그인되어 있습니다.' : '');
     }
@@ -663,7 +690,8 @@ export function briefBoard(snapshot, groups, now, focus = null) {
     // 쓸 계정이 없어 다 쓴 계정 넷이 바로 보이는 칸에서는 빼지 않는다. 같은 칸에서 같은 상태가 두 꼴로 서지 않게(Fable 다시 검수 P2)
     const foldRows = folded.map(row).map(r => (r.tone === 'out' && open.length > 0 && foldLabel.startsWith('다 쓴') && r.note.startsWith('다 씀 · ') ? { ...r, note: r.note.replace('다 씀 · ', '') } : r));
     const credit = g.service === 'gemini' ? geminiCreditLine(prices, all.map(a => a.row), now) : apiCreditLine(prices, all.map(a => a.row), now);
-    cols.push({ key: g.service, name, sub: [BOARD_SUB[g.service], plan, share].filter(Boolean).join(' · '), alarm, big, credit, label: label + ' ' + credit.replace(/ · /g, ', ') + '.', urgent: g.service === focus,
+    // sub는 이름 옆의 작은 글(Claude 사용량 화면의 「사용량 Ultra」)이고, 합친 몫은 요약 문장(say)이 말한다
+    cols.push({ key: g.service, name, sub: [BOARD_SUB[g.service], plan].filter(Boolean).join(' · '), alarm, say, hot, credit, label: label + ' ' + credit.replace(/ · /g, ', ') + '.', urgent: g.service === focus,
       rows: rows.map(row), fold: folded.length ? { label: foldLabel, rows: foldRows } : null, ...(g.service === 'gemini' ? { flow: true } : {}) });
   }
   return cols.length ? { cols } : null;
