@@ -1,0 +1,102 @@
+diff --git a/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/Film.tsx b/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/Film.tsx
+index f59d4cfe63..650eb12a4f 100644
+--- a/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/Film.tsx
++++ b/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/Film.tsx
+@@ -195,7 +195,7 @@ const Hook: React.FC<{ L: LocPack }> = ({ L }) => {
+   );
+ };
+ 
+-// 위 벽 카드 — 「이모」(엄마의 자매) 한 줄, 그 아래 두 나라의 식당 부름을 나란히(v3: = 꼴 대신, 글자 키움)
++// 위 벽 카드 — 「이모」(엄마의 자매) 한 줄(+ 12-12 원본 고침: 판본 글 cardUse가 있으면 그 아래 「쓰임」 한 줄 42px · 줄 바꿈 없음 — 두 줄이면 ⑥ 「아니~」 말풍선과 겹친다), 그 아래 두 나라의 식당 부름을 나란히(v3: = 꼴 대신, 글자 키움)
+ const Card: React.FC<{ L: LocPack }> = ({ L }) => {
+   const frame = useCurrentFrame();
+   const t = frame / FPS;
+@@ -217,7 +217,10 @@ const Card: React.FC<{ L: LocPack }> = ({ L }) => {
+           <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 52, color: READ, marginLeft: 16 }}>{L.cardRead}</span>
+         </div>
+         <div style={{ fontFamily: L.font, fontWeight: 800, fontSize: 62, color: CARD_MEAN, lineHeight: 1.2, marginTop: 2 }}>{L.cardMean}</div>
+-        <div style={{ display: 'flex', gap: 16, marginTop: 14, opacity: second }}>
++        {L.cardUse && L.cardUse.trim() ? (
++          <div style={{ fontFamily: L.font, fontWeight: 700, fontSize: 42, color: READ, lineHeight: 1.2, marginTop: 2, whiteSpace: 'nowrap' }}>{L.cardUse}</div>
++        ) : null}
++        <div style={{ display: 'flex', gap: 16, marginTop: L.cardUse && L.cardUse.trim() ? 8 : 14, opacity: second }}>
+           {col(L.cardLeft, <span style={{ fontFamily: L.font, color: LOCAL }}>{L.localCall}</span>, LOCAL)}
+           {col(L.cardRight, <span style={{ fontFamily: KO }}>이모~!</span>, MEAN)}
+         </div>
+diff --git a/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/판본.ts b/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/판본.ts
+index b792676d88..8584d00e76 100644
+--- a/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/판본.ts
++++ b/docs/마케팅/LAB_이모_mn_20261118/remotion/src/film/판본.ts
+@@ -11,6 +11,7 @@ export type LocPack = {
+   localCall: string; // 몽글이 그 나라 식으로 식당 직원을 부르는 말(날아가는 말 — 몽골판 «Эгч ээ!»)
+   cardRead: string; // 카드 「이모」 읽는 법
+   cardMean: string; // 카드 「이모」 뜻(엄마의 자매)
++  cardUse?: string; // (선택, 12-12 원본 고침) 카드 뜻 줄 아래 「쓰임」 한 줄 — 식당에서 아주머니를 부르는 말. 없거나 빈 글이면 줄 없이 옛 카드 그대로
+   cardLeft: string; // 카드 왼쪽 칸 머리 — 「그 나라에서」(아래에 localCall)
+   cardRight: string; // 카드 오른쪽 칸 머리 — 「한국에서」(아래에 「이모~!」)
+   means: string[]; // 말풍선 줄마다 뜻(data.ts LINES와 같은 번호 열, 9개)
+@@ -28,7 +29,7 @@ export type LocPack = {
+ 
+ // ── 아래는 판본 틀 편들이 같은 꼴로 쓴다(편마다 칸 표만 다르다) ──
+ type 칸 = '글' | '글?' | '수' | '참거짓' | { 글들: number; 선택?: boolean } | { 수들: number };
+-const 칸표: Record<keyof LocPack, 칸> = {
++const 칸표: Record<Exclude<keyof LocPack, 'cardUse'>, 칸> = {
+   lang: '글', font: '글', lineH: '수', hook: '글', localCall: '글', cardRead: '글', cardMean: '글', cardLeft: '글', cardRight: '글',
+   means: { 글들: 9 }, meanSize: '수', reads: { 글들: 9 }, readSize: '수',
+   coverAt: '수',
+@@ -56,6 +57,7 @@ export const 빈칸 = (p: Record<string, unknown>): string[] => {
+         else if (!kind.선택 && !x.trim()) out.push(`${k}[${i}]: 빈 글`);
+       });
+   }
++  if (p.cardUse !== undefined && typeof p.cardUse !== 'string') out.push('cardUse: 글이 아님');
+   if (typeof p.hello === 'string' && p.hello.trim()) {
+     for (const k of ['helloName', 'helloRead', 'helloVo']) if (typeof p[k] !== 'string' || !(p[k] as string).trim()) out.push(`${k}: 빈 글(인사가 켜진 판본)`);
+     if (!(typeof p.helloSec === 'number' && p.helloSec > 0 && p.helloSec <= 3)) out.push('helloSec: 0~3초의 수가 아님');
+@@ -76,4 +78,4 @@ const 키들: string[] = [...new Set(ctx.keys().map((k: string) => k.replace(/^.
+ export const 판본들: { key: string; pack: LocPack }[] = 키들
+   .map((key) => ({ key, raw: ctx(`./${key}.json`) as Record<string, unknown> }))
+   .filter(({ raw }) => 빈칸(raw).length === 0)
+-  .map(({ key, raw }) => ({ key, pack: Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack }));
++  .map(({ key, raw }) => ({ key, pack: Object.fromEntries([...Object.keys(칸표), 'cardUse'].filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])) as LocPack }));
+diff --git a/docs/마케팅/LAB_이모_mn_20261118/판본지도.json b/docs/마케팅/LAB_이모_mn_20261118/판본지도.json
+index a02d2b1bd7..4f9f185c1b 100644
+--- a/docs/마케팅/LAB_이모_mn_20261118/판본지도.json
++++ b/docs/마케팅/LAB_이모_mn_20261118/판본지도.json
+@@ -463,7 +463,7 @@
+         9.3,
+         12.2
+       ],
+-      "장면": "9.3초 화면 위 벽에 크림색 카드(검은 테 · 둥근 모서리, 반짝 소리)가 뜬다 — 맨 윗줄 큰 검은 한글 「이모」와 그 오른쪽 작은 짙은 갈색 읽는 법, 그 아래 산호색 큰 뜻 줄. 9.8초부터 그 아래에 연베이지 칸 둘이 나란히 나타난다 — 왼쪽 칸은 짙은 갈색 「그 나라에서」 아래 파란 큰 글자로 그 나라 식 부름(0초에 몽글이 외친 말), 오른쪽 칸은 「한국에서」 아래 산호색 큰 한글 「이모~!」. 두 나라에서 식당 아주머니를 부르는 말을 나란히 보인다(틀림 · 맞음 표시가 아니다). 카드 아래로는 넓은 칸에서 이모가 반찬을 채우고, 11.65초부터는 몽글 가까이 칸이 된다. 카드는 12.2초에 사라진다"
++      "장면": "9.3초 화면 위 벽에 크림색 카드(검은 테 · 둥근 모서리, 반짝 소리)가 뜬다 — 맨 윗줄 큰 검은 한글 「이모」와 그 오른쪽 작은 짙은 갈색 읽는 법, 그 아래 산호색 큰 뜻 줄(판본 글 cardUse가 있는 판본은 그 아래 짙은 갈색 작은 「쓰임」 한 줄이 더 있고, 아래 두 칸이 약 46px 내려온다). 9.8초부터 그 아래에 연베이지 칸 둘이 나란히 나타난다 — 왼쪽 칸은 짙은 갈색 「그 나라에서」 아래 파란 큰 글자로 그 나라 식 부름(0초에 몽글이 외친 말), 오른쪽 칸은 「한국에서」 아래 산호색 큰 한글 「이모~!」. 두 나라에서 식당 아주머니를 부르는 말을 나란히 보인다(틀림 · 맞음 표시가 아니다). 카드 아래로는 넓은 칸에서 이모가 반찬을 채우고, 11.65초부터는 몽글 가까이 칸이 된다. 카드는 12.2초에 사라진다"
+     },
+     {
+       "id": "card.read",
+@@ -502,6 +502,28 @@
+         "y": 404
+       }
+     },
++    {
++      "id": "card.use",
++      "칸": "뜻",
++      "값": "cardUse",
++      "선택": true,
++      "원문": "식당에서 아주머니 직원을 부르는 말(쓰임)",
++      "초": [
++        9.3,
++        12.2
++      ],
++      "상자": {
++        "폭": 786,
++        "글자크기": 42,
++        "굵기": 700,
++        "줄높이": 1.2,
++        "최대줄": 1,
++        "줄바꿈": "nowrap",
++        "가운데": true,
++        "x": 107,
++        "y": 478
++      }
++    },
+     {
+       "id": "card.left",
+       "칸": "진행",
