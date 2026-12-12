@@ -283,17 +283,23 @@ export function recordToRpcCalls(record, { salt } = {}) {
 export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetch, allowLocalhost = false, timeoutMs = TIMEOUT_MS, useEdge = false, onEdgeFallback }) {
   if (!ALLOWED_RPCS.has(rpc)) throw quarantine(`RPC_NOT_ALLOWED ${rpc}`);
   const origin = assertSupabaseUrl(url, { allowLocalhost });
-  const post = edge => fetchImpl(edge ? `${origin}/functions/v1/tier4-drain/${rpc}` : `${origin}/rest/v1/rpc/${rpc}`, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      'Content-Type': 'application/json', Accept: 'application/json', ...(edge ? {} : { 'Accept-Profile': 'engine', 'Content-Profile': 'engine' }),
-      apikey: key, Authorization: `Bearer ${key}`,
-    },
-    body: JSON.stringify(args),
-  });
+  const deadline = Date.now() + timeoutMs;
   let res;
   let text = null;
   try {
+    const bodyText = JSON.stringify(args);
+    const post = edge => {
+      const remainingMs = Math.max(0, deadline - Date.now());
+      if (remainingMs <= 0) throw new Error('TIMEOUT');
+      return fetchImpl(edge ? `${origin}/functions/v1/tier4-drain/${rpc}` : `${origin}/rest/v1/rpc/${rpc}`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(remainingMs),
+        headers: {
+          'Content-Type': 'application/json', Accept: 'application/json', ...(edge ? {} : { 'Accept-Profile': 'engine', 'Content-Profile': 'engine' }),
+          apikey: key, Authorization: `Bearer ${key}`,
+        },
+        body: bodyText,
+      });
+    };
     res = await post(useEdge === true);
     if (useEdge !== true && res.status === 406) {
       text = await readBodyLimited(res);

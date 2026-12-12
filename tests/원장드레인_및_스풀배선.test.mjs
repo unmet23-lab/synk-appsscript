@@ -789,6 +789,39 @@ test('Edge 폴백: 406 PGRST106이면 tier4-drain으로 한 번 다시 보내고
   }
 });
 
+test('Edge 폴백: REST 응답 전에 인자가 바뀌어도 처음 보낸 본문을 그대로 보낸다', async () => {
+  const args = { p_trace_id: 'trace-1', payload: { label: '처음' } };
+  const 원문 = JSON.stringify(args);
+  const { calls, fetchImpl } = 갈래fetch({ rest: () => {
+    args.p_trace_id = 'trace-2';
+    args.payload.label = '변경';
+    return 비공개;
+  } });
+  assert.deepEqual(await 한RPC(fetchImpl, { args }), { ok: true });
+  assert.deepEqual(calls.map(c => c.길), ['rest', 'edge']);
+  assert.equal(calls[0].init.body, 원문);
+  assert.equal(calls[1].init.body, calls[0].init.body);
+});
+
+test('Edge 폴백: REST에서 120ms를 쓰면 200ms 중 남은 80ms만 Edge에 준다', async (t) => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  const timeout = t.mock.method(AbortSignal, 'timeout');
+  const { calls, fetchImpl } = 갈래fetch({ rest: () => { now += 120; return 비공개; } });
+  assert.deepEqual(await 한RPC(fetchImpl, { timeoutMs: 200 }), { ok: true });
+  assert.deepEqual(calls.map(c => c.길), ['rest', 'edge']);
+  assert.deepEqual(timeout.mock.calls.map(c => c.arguments[0]), [200, 80]);
+  assert.equal(calls[1].init.signal, timeout.mock.calls[1].result);
+});
+
+test('Edge 폴백: REST에서 제한 시간을 다 쓰면 Edge 요청 없이 NETWORK로 재시도한다', async (t) => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  const { calls, fetchImpl } = 갈래fetch({ rest: () => { now += 200; return 비공개; } });
+  assert.deepEqual(await 한RPC(fetchImpl, { timeoutMs: 200 }), { ok: false, retry: true, reason: 'NETWORK' });
+  assert.deepEqual(calls.map(c => c.길), ['rest']);
+});
+
 test('Edge 폴백: useEdge면 처음부터 Edge로 보내고, 폴백 콜백은 실제로 돌아설 때만 한 번 부른다', async () => {
   let 돌아섬 = 0;
   const onEdgeFallback = () => { 돌아섬 += 1; };

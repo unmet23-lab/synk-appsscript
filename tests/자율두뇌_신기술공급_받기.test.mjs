@@ -698,6 +698,32 @@ test('RSI 경로 rsi-snapshots: 순수 POSIX 공유 칸 data/rsi-snapshots가 �
   assert.ok(로그.some((x) => x.includes('[origin-autonomy] RSI 후보 건너뜀(rsi-snapshots:SYMLINK_REJECTED)')), 로그.join('\n'));
 });
 
+test('originAutonomy: rsi-snapshots 읽기가 EACCES로 거부되면 오류를 기록하고 exports/rsi를 쓴다', async (t) => {
+  const w = await 서버(t);
+  const 공유방 = path.join(w.p.data, 'rsi-snapshots');
+  const 내보냄 = path.join(w.p.exports, 'rsi');
+  const 원본 = rsi폴더(t);
+  fs.cpSync(path.join(원본, '2026-12-12.json'), path.join(공유방, '2026-12-12.json'));
+  fs.cpSync(path.join(원본, '2026-12-11.json'), path.join(내보냄, '2026-12-11.json'));
+  const 원래접근 = fs.accessSync;
+  let r;
+  try {
+    fs.accessSync = (dir, mode) => {
+      if (dir === 공유방 && mode === fs.constants.R_OK) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return 원래접근(dir, mode);
+    };
+    r = await w.작업표['origin-autonomy'](w.c);
+  } finally {
+    fs.accessSync = 원래접근;
+  }
+  assert.equal(r.status, 'ok', JSON.stringify(r));
+  assert.deepEqual(r.detail.rsiCandidateErrors, ['rsi-snapshots:EACCES']);
+  const args = w.부른[0].args;
+  assert.equal(args[args.indexOf('--rsi') + 1], 내보냄);
+  const 입력 = JSON.parse(fs.readFileSync(path.join(w.p.data, 'autonomy', 'processed', r.detail.archived), 'utf8'));
+  assert.equal(입력.sources.rsiSnapshot, '2026-12-11.json');
+});
+
 /** rsiHealth만 돌리는 맥락: 시스템건강.js 흉내는 --저장 자리에 오늘 스냅샷을, 자기개선동기.js 흉내는 workspace-decisions.json을 쓴다. */
 async function 건강서버(t, { 공유칸 = true } = {}) {
   const { 맥락, 작업표 } = await imp(path.join(REPO, 'tools', '자동화서버', 'lib', '작업.mjs'));
