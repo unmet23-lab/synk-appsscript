@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m8",
+ "text": "이걸 언제 다 들고 가지…",
+ "dur": 1.762,
+ "words": [
+  {
+   "text": "이걸",
+   "start": 0.29,
+   "end": 0.533
+  },
+  {
+   "text": "언제",
+   "start": 0.593,
+   "end": 0.836
+  },
+  {
+   "text": "다",
+   "start": 0.896,
+   "end": 0.957
+  },
+  {
+   "text": "들고",
+   "start": 1.018,
+   "end": 1.22
+  },
+  {
+   "text": "가지…",
+   "start": 1.28,
+   "end": 1.762
+  }
+ ],
+ "source": {
+  "key": "fea7b0c204f07008ad0dea4b2488ffbb",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.85,
+   "tempo": 0.98,
+   "seed": 12239,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 422
+ }
+}

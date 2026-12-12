@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p5",
+ "text": "자, 시험은 지금이에요!",
+ "dur": 1.536,
+ "words": [
+  {
+   "text": "자,",
+   "start": 0.02,
+   "end": 0.142
+  },
+  {
+   "text": "시험은",
+   "start": 0.566,
+   "end": 0.869
+  },
+  {
+   "text": "지금이에요!",
+   "start": 0.929,
+   "end": 1.536
+  }
+ ],
+ "source": {
+  "key": "a797df0f7816de3b69c89ed808707251",
+  "voice": {
+   "id": "tc_66d000ee0742c43c93a0ada1",
+   "name": "도현"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.95,
+   "tempo": 0.98,
+   "seed": 12139,
+   "lufs": -16,
+   "voiceId": "tc_66d000ee0742c43c93a0ada1"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 123
+ }
+}

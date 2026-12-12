@@ -1,0 +1,102 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 0.9,
+  "tempo": 0.98,
+  "seed": 12231,
+  "lufs": -16
+ },
+ "made": "2026-12-12T19:02:05.779Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "괜찮아요!",
+   "dur": 0.935,
+   "syllablesPerSec": 4.28,
+   "src": "m1.wav",
+   "key": "e3d63873563f8d4990d0603645ae47b2",
+   "words": 1
+  },
+  {
+   "id": "g2",
+   "text": "그럼 하나 더 가져가~",
+   "dur": 1.392,
+   "syllablesPerSec": 5.75,
+   "src": "g2.wav",
+   "key": "95d905d0b2ba675d292b9759c860f6ab",
+   "words": 4
+  },
+  {
+   "id": "m3",
+   "text": "너무 많아요!",
+   "dur": 1.004,
+   "syllablesPerSec": 4.98,
+   "src": "m3.wav",
+   "key": "e945aaf25b4742a953b8cfb6decb076c",
+   "words": 2
+  },
+  {
+   "id": "g3",
+   "text": "많이 먹어야지~",
+   "dur": 1.29,
+   "syllablesPerSec": 4.65,
+   "src": "g3.wav",
+   "key": "a7a915c33db22063f06b83a6658e09a5",
+   "words": 2
+  },
+  {
+   "id": "f4",
+   "text": "사양하면 더 주셔! 고맙게 인사해!",
+   "dur": 2.608,
+   "syllablesPerSec": 4.98,
+   "src": "f4.wav",
+   "key": "0aa000ff1a6663d91d181e1836a30ace",
+   "words": 5
+  },
+  {
+   "id": "m5",
+   "text": "잘 먹을게요!",
+   "dur": 1.202,
+   "syllablesPerSec": 4.16,
+   "src": "m5.wav",
+   "key": "25869aac8b1de49f4acc36262994cf6c",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "감사히 먹을게요!",
+   "dur": 1.444,
+   "syllablesPerSec": 4.85,
+   "src": "m6.wav",
+   "key": "584e9f2214be9db30ef8a32f55f70b46",
+   "words": 2
+  },
+  {
+   "id": "m7",
+   "text": "다음에 또 올게요!",
+   "dur": 1.16,
+   "syllablesPerSec": 6.03,
+   "src": "m7.wav",
+   "key": "cd04710c8dc1b72335cdb933a3b66bcc",
+   "words": 3
+  },
+  {
+   "id": "m8",
+   "text": "이걸 언제 다 들고 가지…",
+   "dur": 1.762,
+   "syllablesPerSec": 5.11,
+   "src": "m8.wav",
+   "key": "fea7b0c204f07008ad0dea4b2488ffbb",
+   "words": 5
+  }
+ ]
+}

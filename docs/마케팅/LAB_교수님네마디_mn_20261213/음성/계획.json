@@ -1,0 +1,151 @@
+{
+  "note": "LAB 몽골 M86 「기말 전에 교수님께 네 마디」(2026-12-13 제작 · 슬롯 12-22 화 21:00) — 몽글 소진(ssfm-v30 · smart), 교수님 도현. 배우는 말 4개 자연 속도 한 번(tempo 0.95), speed 감속 없음.",
+  "voice": {
+    "id": "tc_666a9871abcf27a5169850d0",
+    "name": "소진"
+  },
+  "defaults": {
+    "model": "ssfm-v30",
+    "lang": "ko",
+    "emotion": "smart",
+    "intensity": 1,
+    "tempo": 1,
+    "seed": 1213,
+    "lufs": -16
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "m1",
+      "text": "시험 범위가 어디까지예요?",
+      "prev": "기말시험 준비를 하려는 외국인 대학생이 교수님께 시험 범위를 또렷하고 공손하게 여쭤본다.",
+      "next": "교수님이 3장부터 7장까지라고 답하신다.",
+      "emotion": "normal",
+      "intensity": 0.9,
+      "tempo": 0.95,
+      "seed": 12131
+    },
+    {
+      "id": "p1",
+      "voice": {
+        "id": "tc_66d000ee0742c43c93a0ada1",
+        "name": "도현"
+      },
+      "text": "삼 장부터 칠 장까지예요.",
+      "prev": "학생이 시험 범위를 물었다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.85,
+      "tempo": 1.0,
+      "seed": 12132
+    },
+    {
+      "id": "m2",
+      "text": "과제는 언제까지 내요?",
+      "prev": "이번엔 과제 마감 기한을 밝고 또렷하게 여쭤본다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.9,
+      "tempo": 0.95,
+      "seed": 12133
+    },
+    {
+      "id": "p2",
+      "voice": {
+        "id": "tc_66d000ee0742c43c93a0ada1",
+        "name": "도현"
+      },
+      "text": "오늘 자정까지예요.",
+      "prev": "교수님이 차분하게 과제 마감을 알려 준다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.85,
+      "tempo": 1.0,
+      "seed": 12134
+    },
+    {
+      "id": "m3",
+      "text": "메일로 내도 돼요?",
+      "prev": "과제를 이메일로 제출해도 되는지 공손하게 묻는다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.9,
+      "tempo": 0.95,
+      "seed": 12135
+    },
+    {
+      "id": "p3",
+      "voice": {
+        "id": "tc_66d000ee0742c43c93a0ada1",
+        "name": "도현"
+      },
+      "text": "네, 메일로 보내세요.",
+      "prev": "교수님이 다정하게 허락한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.85,
+      "tempo": 1.0,
+      "seed": 12136
+    },
+    {
+      "id": "m4",
+      "text": "오픈북이에요?",
+      "prev": "시험 때 책을 봐도 되는지 기대에 차서 묻는다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.95,
+      "tempo": 0.95,
+      "seed": 12137
+    },
+    {
+      "id": "p4",
+      "voice": {
+        "id": "tc_66d000ee0742c43c93a0ada1",
+        "name": "도현"
+      },
+      "text": "아니요, 책 덮어요.",
+      "prev": "교수님이 단호하지만 부드럽게 말한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.85,
+      "tempo": 1.0,
+      "seed": 12138
+    },
+    {
+      "id": "p5",
+      "voice": {
+        "id": "tc_66d000ee0742c43c93a0ada1",
+        "name": "도현"
+      },
+      "text": "자, 시험은 지금이에요!",
+      "prev": "교수님이 시험지 묶음을 내밀며 미소 짓는다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.95,
+      "tempo": 0.98,
+      "seed": 12139
+    },
+    {
+      "id": "m6",
+      "text": "어? 지금요?",
+      "prev": "오늘이 시험 날인 줄 몰랐던 학생이 깜짝 놀란다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.8,
+      "tempo": 0.95,
+      "seed": 86081,
+      "pitch": 0
+    },
+    {
+      "id": "m8",
+      "text": "교수님, 잠깐만요!",
+      "prev": "맨 앞자리에서 시험지를 받고 당황해서 교수님을 부른다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 1.0,
+      "tempo": 0.98,
+      "seed": 12141
+    }
+  ]
+}

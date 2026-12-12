@@ -870,6 +870,40 @@ test('같은 칸의 취소와 삭제 기록은 중복에서 빼고 실제 예약
   assert.equal(line.byDay['2026-10-24'].cells[account], '만듦');
 });
 
+test('작업실 서버가 cancelled · canceled로 본 작업은 실패가 아니라 취소됨 — 실패 셈과 같은 칸 두 편 경고에서 빠진다(12-13 거둔 몽골 아이돌 편 4편)', () => {
+  const account = 'lab-youtube';
+  const ws = (상태, 작업) => ({ 판: [{ 계정: account, 상태, 방법: '작업실', 작업 }] });
+  const base = 매일판('서버취소', [
+    // 게시결과는 아직 예약됨인데 서버에서 거둔 작업(cancelled), 게시결과도 취소됨인 작업(canceled — 미국식 철자)
+    ['old-cancelled', 한편('LAB', '2026-10-22', [account]), ws('예약됨', 'job-c1')],
+    ['old-canceled', 한편('LAB', '2026-10-23', [account]), ws('취소됨', 'job-c2')],
+    // 같은 칸에 새로 건 편
+    ['new-22', 한편('LAB', '2026-10-22', [account]), ws('예약됨', 'job-n1')],
+    ['new-23', 한편('LAB', '2026-10-23', [account]), ws('예약됨', 'job-n2')],
+  ]);
+  const cache = path.join(base, '서버.json');
+  fs.writeFileSync(cache, JSON.stringify({ checkedAt: '2026-10-21T02:00:00Z', channels: [{ id: 'x', platform: 'youtube' }], posts: [], jobs: [
+    { id: 'job-c1', channelId: 'x', status: 'cancelled', scheduledAt: '2026-10-22T12:00:00Z' },
+    { id: 'job-c2', channelId: 'x', status: 'canceled', scheduledAt: '2026-10-23T12:00:00Z' },
+    { id: 'job-n1', channelId: 'x', status: 'scheduled', scheduledAt: '2026-10-22T12:00:00Z' },
+    { id: 'job-n2', channelId: 'x', status: 'scheduled', scheduledAt: '2026-10-23T12:00:00Z' },
+  ] }));
+  const r = 매일큐(base, ['--오늘', '2026-10-21', '--서버캐시', cache]);
+  const pieces = Object.values(r.brands.LAB.byDay).flat();
+  for (const folder of ['old-cancelled', 'old-canceled']) {
+    const x = pieces.find((p) => p.folder === folder);
+    assert.ok(x, folder);
+    assert.equal(x.plates[0].state, '취소됨', folder);
+    assert.equal(x.failed, 0, `${folder}는 실패로 세지 않는다`);
+  }
+  assert.deepEqual(r.warnings.filter((w) => w.includes('두 편:')), [], r.warnings.join('\n'));
+  const row = r.accounts.find((x) => x.account === account);
+  assert.deepEqual(row.byDay['2026-10-22'].map((p) => p.state).sort(), ['예약됨', '취소됨']);
+  // 새 편이 칸을 채운다
+  const line = r.lines.find((l) => l.line === 'LAB 영어');
+  assert.deepEqual(['2026-10-22', '2026-10-23'].map((d) => line.byDay[d].cells[account]), ['채움', '채움']);
+});
+
 test('한 계정에 줄이 여럿이면 걸려 있는 줄로 읽는다 — 예약됨 뒤에 다른 작업의 취소됨이 와도 빈 칸이 아니다(11-10 게시 장부 rowOf와 같은 읽기)', () => {
   const base = 매일판('여러줄', [
     ['en-22', 한편('LAB', '2026-10-22', ['lab-youtube']), { 판: [{ 계정: 'lab-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-a' }, { 계정: 'lab-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-b' }] }],

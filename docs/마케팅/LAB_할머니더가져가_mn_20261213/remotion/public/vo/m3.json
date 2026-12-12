@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3",
+ "text": "너무 많아요!",
+ "dur": 1.004,
+ "words": [
+  {
+   "text": "너무",
+   "start": 0.03,
+   "end": 0.251
+  },
+  {
+   "text": "많아요!",
+   "start": 0.432,
+   "end": 1.004
+  }
+ ],
+ "source": {
+  "key": "e945aaf25b4742a953b8cfb6decb076c",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 0.75,
+   "tempo": 0.98,
+   "seed": 12533,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "김치통이 세 개로 쌓이자 당황해서 사양한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 426
+ }
+}

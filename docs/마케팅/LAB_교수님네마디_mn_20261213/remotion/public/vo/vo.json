@@ -1,0 +1,120 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 0.9,
+  "tempo": 0.95,
+  "seed": 12131,
+  "lufs": -16
+ },
+ "made": "2026-12-12T19:05:17.475Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "시험 범위가 어디까지예요?",
+   "dur": 1.683,
+   "syllablesPerSec": 6.54,
+   "src": "m1.wav",
+   "key": "90d1659749d7d67617971d54d8a43644",
+   "words": 3
+  },
+  {
+   "id": "p1",
+   "text": "삼 장부터 칠 장까지예요.",
+   "dur": 1.624,
+   "syllablesPerSec": 6.16,
+   "src": "p1.wav",
+   "key": "faef7f76ff56ffaa134d1e1dd1a16cb7",
+   "words": 4
+  },
+  {
+   "id": "m2",
+   "text": "과제는 언제까지 내요?",
+   "dur": 1.571,
+   "syllablesPerSec": 5.73,
+   "src": "m2.wav",
+   "key": "d174b4607ce342dfafc6e4f183f5a238",
+   "words": 3
+  },
+  {
+   "id": "p2",
+   "text": "오늘 자정까지예요.",
+   "dur": 1.071,
+   "syllablesPerSec": 7.47,
+   "src": "p2.wav",
+   "key": "04918a0ae596d97d7cd524acf3adfe29",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "메일로 내도 돼요?",
+   "dur": 1.208,
+   "syllablesPerSec": 5.79,
+   "src": "m3.wav",
+   "key": "23f0df8e2c3e60510e2b24db4e7607d2",
+   "words": 3
+  },
+  {
+   "id": "p3",
+   "text": "네, 메일로 보내세요.",
+   "dur": 1.167,
+   "syllablesPerSec": 6.86,
+   "src": "p3.wav",
+   "key": "55b77257c37b679f94d0fdb1719588bd",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "오픈북이에요?",
+   "dur": 1.334,
+   "syllablesPerSec": 4.5,
+   "src": "m4.wav",
+   "key": "2c75acb95a678a5d96eb8e4f4477a912",
+   "words": 1
+  },
+  {
+   "id": "p4",
+   "text": "아니요, 책 덮어요.",
+   "dur": 1.117,
+   "syllablesPerSec": 6.27,
+   "src": "p4.wav",
+   "key": "ca908297703cd98926328361582d94f6",
+   "words": 3
+  },
+  {
+   "id": "p5",
+   "text": "자, 시험은 지금이에요!",
+   "dur": 1.536,
+   "syllablesPerSec": 5.86,
+   "src": "p5.wav",
+   "key": "a797df0f7816de3b69c89ed808707251",
+   "words": 3
+  },
+  {
+   "id": "m6",
+   "text": "어? 지금요?",
+   "dur": 1.032,
+   "syllablesPerSec": 3.88,
+   "src": "m6.wav",
+   "key": "1f33ae32c1b6ef09bddc73f070bcbafb",
+   "words": 2
+  },
+  {
+   "id": "m8",
+   "text": "교수님, 잠깐만요!",
+   "dur": 1.411,
+   "syllablesPerSec": 4.96,
+   "src": "m8.wav",
+   "key": "5bacbbda2ceab005530371693e932507",
+   "words": 2
+  }
+ ]
+}

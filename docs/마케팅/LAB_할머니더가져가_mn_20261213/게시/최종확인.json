@@ -1,0 +1,45 @@
+{
+  "도구": "tools/최종확인.js",
+  "결과": "통과",
+  "시각": "2026-12-12T21:34:01.509Z",
+  "메모": "M89 4K 8컷(26.97초, -14.0 LUFS, 383kbps AAC, 한 구성 3.75초) 직접 시청 및 독립 맹검 P0 0/P1 0 통과",
+  "검수": "Gemini 네온 + Opus 5.5",
+  "독립검수": "Opus 5.5 (session c5af407a) P0 0 / P1 0",
+  "파일": [
+    {
+      "경로": "docs/마케팅/LAB_할머니더가져가_mn_20261213/게시/01-ig-fb-mn/video.mp4",
+      "바이트": 31354971,
+      "sha256": "345d7f0bf7e07704f76f0db5dee90078af9b34cf0209fbc7c0b08e87163af37c"
+    }
+  ],
+  "보조자산": [
+    {
+      "종류": "표지",
+      "판": "lab-instagram",
+      "경로": "docs/마케팅/LAB_할머니더가져가_mn_20261213/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2367877,
+      "sha256": "c8de1128d0bd8c61c55d24e637b254c25e5fce1f49cf663df00fcadbfe896122"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-facebook",
+      "경로": "docs/마케팅/LAB_할머니더가져가_mn_20261213/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2367877,
+      "sha256": "c8de1128d0bd8c61c55d24e637b254c25e5fce1f49cf663df00fcadbfe896122"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-tiktok",
+      "경로": "docs/마케팅/LAB_할머니더가져가_mn_20261213/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2367877,
+      "sha256": "c8de1128d0bd8c61c55d24e637b254c25e5fce1f49cf663df00fcadbfe896122"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-youtube",
+      "경로": "docs/마케팅/LAB_할머니더가져가_mn_20261213/게시/01-ig-fb-mn/cover.png",
+      "바이트": 2367877,
+      "sha256": "c8de1128d0bd8c61c55d24e637b254c25e5fce1f49cf663df00fcadbfe896122"
+    }
+  ]
+}

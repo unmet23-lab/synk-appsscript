@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "감사히 먹을게요!",
+ "dur": 1.444,
+ "words": [
+  {
+   "text": "감사히",
+   "start": 0.07,
+   "end": 0.493
+  },
+  {
+   "text": "먹을게요!",
+   "start": 0.574,
+   "end": 1.444
+  }
+ ],
+ "source": {
+  "key": "584e9f2214be9db30ef8a32f55f70b46",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 0.75,
+   "tempo": 0.95,
+   "seed": 12537,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "정중하고 기쁜 마음으로 두 번째 인사말을 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 434
+ }
+}

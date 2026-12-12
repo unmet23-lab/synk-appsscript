@@ -1,0 +1,62 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f4",
+ "text": "사양하면 더 주셔! 고맙게 인사해!",
+ "dur": 2.608,
+ "words": [
+  {
+   "text": "사양하면",
+   "start": 0.02,
+   "end": 0.503
+  },
+  {
+   "text": "더",
+   "start": 0.564,
+   "end": 0.624
+  },
+  {
+   "text": "주셔!",
+   "start": 0.684,
+   "end": 0.946
+  },
+  {
+   "text": "고맙게",
+   "start": 1.389,
+   "end": 1.751
+  },
+  {
+   "text": "인사해!",
+   "start": 1.811,
+   "end": 2.608
+  }
+ ],
+ "source": {
+  "key": "0aa000ff1a6663d91d181e1836a30ace",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 0.8,
+   "tempo": 0.95,
+   "seed": 3389,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "한국 친구가 웃으며 귓속말로 알려 준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 202
+ }
+}

@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p3",
+ "text": "네, 메일로 보내세요.",
+ "dur": 1.167,
+ "words": [
+  {
+   "text": "네,",
+   "start": 0.03,
+   "end": 0.131
+  },
+  {
+   "text": "메일로",
+   "start": 0.251,
+   "end": 0.574
+  },
+  {
+   "text": "보내세요.",
+   "start": 0.634,
+   "end": 1.167
+  }
+ ],
+ "source": {
+  "key": "55b77257c37b679f94d0fdb1719588bd",
+  "voice": {
+   "id": "tc_66d000ee0742c43c93a0ada1",
+   "name": "도현"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.85,
+   "tempo": 1,
+   "seed": 12136,
+   "lufs": -16,
+   "voiceId": "tc_66d000ee0742c43c93a0ada1"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 125
+ }
+}

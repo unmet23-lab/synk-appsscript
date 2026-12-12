@@ -1,0 +1,116 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "잘 먹을게요",
+      "한글": "잘 먹을게요!",
+      "읽기": "жал могылккэё!",
+      "뜻": "Сайхан иднэ ээ!",
+      "초": 3.3,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "감사히 먹을게요",
+      "한글": "감사히 먹을게요!",
+      "읽기": "гамсахи могылккэё!",
+      "뜻": "Баярлалаа, сайхан иднэ!",
+      "초": 3.9,
+      "칸": [
+        "s6"
+      ],
+      "음성": [
+        "m6"
+      ]
+    },
+    {
+      "말": "다음에 또 올게요",
+      "한글": "다음에 또 올게요!",
+      "읽기": "даымэ тто олккэё!",
+      "뜻": "Дараа дахиад ирнэ ээ!",
+      "초": 3.8,
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "m7"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "grandmother warmly holds out the red-lid kimchi container while Mongle politely shifts back slightly"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "grandmother beams and gently settles the second red-lid kimchi container onto the first"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "grandmother happily settles the third red-lid container atop the stack while sweating Mongle looks up"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "Korean friend leans close whispering warmly behind his hand while Mongle listens attentively"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "smooth round coral Mongle stays seated on the wooden table nodding slightly forward once as grandmother clasps her hands smiling warmly"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "grandmother lovingly folds the cream cotton cloth over the stacked containers while smooth round Mongle stays resting on the wooden table gently squashing slightly in place"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "grandmother waves warmly goodbye from the sunlit wooden doorway while Mongle and friend smile back"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "snowflakes gently fall as the 5-container tower sways slightly in the sweating friend's arms beside bewildered Mongle"
+  }
+}

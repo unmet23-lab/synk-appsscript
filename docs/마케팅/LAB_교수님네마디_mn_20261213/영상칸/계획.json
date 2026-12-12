@@ -1,0 +1,129 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "시험 범위가 어디까지예요",
+      "한글": "시험 범위가 어디까지예요?",
+      "읽기": "сихом бомвига одиккажиэё?",
+      "뜻": "Шалгалтад хаана хүртэл орох вэ?",
+      "초": 5.6,
+      "칸": [
+        "s1"
+      ],
+      "음성": [
+        "m1"
+      ]
+    },
+    {
+      "말": "과제는 언제까지 내요",
+      "한글": "과제는 언제까지 내요?",
+      "읽기": "гважэнын онжэккажи нэё?",
+      "뜻": "Даалгавраа хэзээ хүртэл өгөх вэ?",
+      "초": 5.3,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "메일로 내도 돼요",
+      "한글": "메일로 내도 돼요?",
+      "읽기": "мэилло нэдо двэё?",
+      "뜻": "Мэйлээр илгээж болох уу?",
+      "초": 4.2,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m3"
+      ]
+    },
+    {
+      "말": "오픈북이에요",
+      "한글": "오픈북이에요?",
+      "읽기": "опынбугиэё?",
+      "뜻": "Ном харж бичиж болох уу?",
+      "초": 3.6,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "m4"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "18",
+    "dur": "6초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "Mongle gently leans forward attentively while the elderly professor nods warmly"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "18",
+    "dur": "6초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "Mongle perks up gently on the desk as the professor smiles kindly and nods"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "professor gently taps beside the small wool laptop with a reassuring smile"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "professor gently pats the closed burgundy textbook and shakes his head softly"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "professor slides the neat stack of blank white felt exam papers gently forward with a kind mischievous smile"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "four checked yellow sticky notes gently flutter and tumble downward in sunlit air around startled Mongle"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "quietly seated felt students gently sketch and write with tiny pencils on blank exam sheets while the elderly professor observes calmly"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "professor gently taps his wristwatch with a warm smile while Mongle trembles slightly beside the blank exam sheet"
+  }
+}

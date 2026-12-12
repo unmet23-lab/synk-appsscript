@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p4",
+ "text": "아니요, 책 덮어요.",
+ "dur": 1.117,
+ "words": [
+  {
+   "text": "아니요,",
+   "start": 0.02,
+   "end": 0.282
+  },
+  {
+   "text": "책",
+   "start": 0.423,
+   "end": 0.564
+  },
+  {
+   "text": "덮어요.",
+   "start": 0.624,
+   "end": 1.117
+  }
+ ],
+ "source": {
+  "key": "ca908297703cd98926328361582d94f6",
+  "voice": {
+   "id": "tc_66d000ee0742c43c93a0ada1",
+   "name": "도현"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.85,
+   "tempo": 1,
+   "seed": 12138,
+   "lufs": -16,
+   "voiceId": "tc_66d000ee0742c43c93a0ada1"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "오픈북이에요?",
+ "dur": 1.334,
+ "words": [
+  {
+   "text": "오픈북이에요?",
+   "start": 0.02,
+   "end": 1.334
+  }
+ ],
+ "source": {
+  "key": "2c75acb95a678a5d96eb8e4f4477a912",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.95,
+   "tempo": 0.95,
+   "seed": 12137,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 447
+ }
+}

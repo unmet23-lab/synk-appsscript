@@ -1,0 +1,125 @@
+{
+  "note": "LAB 몽골 M89 「할머니가 '더 가져가' 할 때 세 마디」(2026-12-13 제작 · 슬롯 12-23 수 21:00) — 몽글 소진(ssfm-v30 · smart), 할머니 미선, 한국 친구 범수. 배우는 말 3개 자연 속도 한 번(tempo 0.95), speed 감속 없음.",
+  "voice": {
+    "id": "tc_666a9871abcf27a5169850d0",
+    "name": "소진"
+  },
+  "defaults": {
+    "model": "ssfm-v30",
+    "lang": "ko",
+    "emotion": "smart",
+    "intensity": 1,
+    "tempo": 1,
+    "seed": 1223,
+    "lufs": -16
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "m1",
+      "text": "괜찮아요!",
+      "prev": "할머니가 김치통을 챙겨 주시자 예의 바르게 사양한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.9,
+      "tempo": 0.98,
+      "seed": 12231
+    },
+    {
+      "id": "g2",
+      "voice": {
+        "id": "tc_65a8c7e1915a6295614f775b",
+        "name": "미선"
+      },
+      "text": "그럼 하나 더 가져가~",
+      "prev": "할머니가 환하게 웃으며 반찬통을 하나 더 얹어 준다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.9,
+      "tempo": 0.98,
+      "seed": 12232
+    },
+    {
+      "id": "m3",
+      "text": "너무 많아요!",
+      "prev": "김치통이 세 개로 쌓이자 당황해서 사양한다.",
+      "next": "",
+      "emotion": "smart",
+      "intensity": 0.75,
+      "tempo": 0.98,
+      "seed": 12533
+    },
+    {
+      "id": "g3",
+      "voice": {
+        "id": "tc_65a8c7e1915a6295614f775b",
+        "name": "미선"
+      },
+      "text": "많이 먹어야지~",
+      "prev": "할머니가 정겹게 웃으며 또 챙겨 준다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.9,
+      "tempo": 0.98,
+      "seed": 12234
+    },
+    {
+      "id": "f4",
+      "voice": {
+        "id": "tc_5c3c52cb5827e00008dd7f3b",
+        "name": "범수"
+      },
+      "text": "사양하면 더 주셔! 고맙게 인사해!",
+      "prev": "한국 친구가 웃으며 귓속말로 알려 준다.",
+      "next": "",
+      "emotion": "smart",
+      "intensity": 0.8,
+      "tempo": 0.95,
+      "seed": 3389,
+      "pitch": 2
+    },
+    {
+      "id": "m5",
+      "text": "잘 먹을게요!",
+      "prev": "사양 대신 환하게 웃으며 할머니께 또렷하게 인사한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.65,
+      "tempo": 0.95,
+      "seed": 13036,
+      "pitch": -1
+    },
+    {
+      "id": "m6",
+      "text": "감사히 먹을게요!",
+      "prev": "정중하고 기쁜 마음으로 두 번째 인사말을 말한다.",
+      "next": "",
+      "emotion": "smart",
+      "intensity": 0.75,
+      "tempo": 0.95,
+      "seed": 12537
+    },
+    {
+      "id": "m7",
+      "text": "다음에 또 올게요!",
+      "prev": "현관에서 배웅하는 할머니께 밝게 인사한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.65,
+      "tempo": 0.95,
+      "seed": 13038,
+      "pitch": -1
+    },
+    {
+      "id": "m8",
+      "text": "이걸 언제 다 들고 가지…",
+      "prev": "지하철 계단 앞에서 김치통 다섯 개 탑을 보며 한숨 쉰다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.85,
+      "tempo": 0.98,
+      "seed": 12239
+    }
+  ]
+}

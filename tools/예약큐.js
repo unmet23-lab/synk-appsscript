@@ -285,6 +285,8 @@ function serverState(job) {
   if (job.status === 'published') return '게시됨';
   if (job.status === 'unknown') return '확인 필요';
   if (job.status === 'manual') return '손으로';
+  // 작업실에서 거둔 작업(12-13) — 실패가 아니다. 게시결과의 「취소됨」 줄과 같은 말로 읽어야 실패 셈과 같은 칸 중복 경고(NOT_BOOKED)에서 빠진다.
+  if (job.status === 'cancelled' || job.status === 'canceled') return '취소됨';
   return '실패';
 }
 
