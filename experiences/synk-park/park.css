@@ -1,0 +1,158 @@
+/* SYNK PARK 입구 시안(2026-12-12): 대표 홈페이지 시안의 바닥선(흑백, 1px 머리카락 선, 굵기 대비)을 VR 무대 위에 그대로 얹는다 */
+@font-face{font-family:'SYNK Sans';src:url(assets/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(assets/fonts/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'SYNK Latin';src:url(assets/fonts/SYNKLatin-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
+
+:root{
+  --ink:#0a0a0a;--paper:#fff;
+  --hair:rgba(255,255,255,.16);--hair-strong:rgba(255,255,255,.28);
+  --glass:rgba(11,11,11,.7);
+  --dim:rgba(255,255,255,.74);
+  --solio:#fed027;
+  --kr:'SYNK Sans','SUIT','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --mix:'Inter Tight','SYNK Sans','SUIT',system-ui,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --gut:40px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--ink);color:var(--paper);font-family:var(--kr);-webkit-font-smoothing:antialiased;word-break:keep-all;overflow:hidden;overscroll-behavior:none}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
+
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#stage.is-dragging{cursor:grabbing}
+#stage.is-hot{cursor:pointer}
+
+/* 머리줄: 이름, 분위기 셋, 시안 설명 */
+.top{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px var(--gut);pointer-events:none}
+.top>*{pointer-events:auto}
+/* 흰 하늘(C 결)에서도 흰 글자가 읽히도록 사진 위에 옅은 그늘을 깐다. 상자가 아니라 사진 보정이다 */
+.top::before,.hud::before{content:"";position:absolute;left:0;right:0;z-index:-1;pointer-events:none}
+.top::before{top:0;height:170px;background:linear-gradient(180deg,rgba(10,10,10,.5),rgba(10,10,10,.26) 55%,rgba(10,10,10,0))}
+.hud::before{bottom:0;height:190px;background:linear-gradient(0deg,rgba(10,10,10,.5),rgba(10,10,10,0))}
+.brand{position:relative}
+.brand-line{position:absolute;left:0;top:calc(100% + 10px);font-size:13px;font-weight:600;letter-spacing:-.01em;line-height:1.3;white-space:nowrap;color:rgba(255,255,255,.94);text-shadow:0 1px 10px rgba(0,0,0,.55)}
+.mark{display:flex;align-items:center;gap:2px}
+.mark img{display:block;width:96px;height:auto}
+.mark span{font-family:var(--mix);font-weight:300;font-size:22px;letter-spacing:-.02em;line-height:1;transform:translateY(1px)}
+.brief-link{font-size:15px;font-weight:600;letter-spacing:-.01em;padding:10px 0;transition:opacity .2s}
+.brief-link:hover{opacity:.6}
+
+/* 장면 위 조작은 모두 회색 홈 하나에 고른 칸만 젤리 알약(만족 사례 11-27): 위의 분위기 줄과 아래의 구역 줄이 같은 꼴이다.
+   읽는 판(구역 안내)은 홈페이지 시안의 각진 순수 흑 판으로 둔다 */
+.groove{position:relative;isolation:isolate;display:inline-flex;gap:2px;padding:5px;border-radius:999px;background:rgba(11,11,11,.5);box-shadow:inset 0 1px 2px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(12px) saturate(.3);backdrop-filter:blur(12px) saturate(.3)}
+.groove button{position:relative;z-index:1;display:flex;align-items:center;font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1;border-radius:999px;color:var(--dim);transition:color .25s var(--ease)}
+.groove button:hover{color:var(--paper)}
+.groove button[aria-checked="true"],.groove button[aria-current="true"]{color:var(--ink)}
+.looks button{padding:11px 16px}
+.looks:not(.on) button[aria-checked="true"]{background:var(--paper)}
+.jelly{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:999px;pointer-events:none;transition:opacity .2s;
+  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f0eee9 100%);
+  box-shadow:0 1px 1px rgba(0,0,0,.18),0 10px 18px -10px rgba(0,0,0,.6),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.08)}
+.jelly::before{content:"";position:absolute;left:10px;right:10px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+.jelly.is-off{opacity:0}
+.looks:not(.on) .jelly{display:none}
+
+/* 장면 속 이름표: 1px 선 하나로 건물에 닿는다 */
+.tags{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden}
+.tag,.bubble{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform}
+.tag{pointer-events:auto;color:var(--paper)}
+.tag[hidden],.bubble[hidden]{display:none}
+.tag-box{display:block;padding:10px 14px 11px;text-align:left;background:var(--glass);border:1px solid var(--hair-strong);-webkit-backdrop-filter:blur(8px) saturate(.3);backdrop-filter:blur(8px) saturate(.3);transition:background .2s,color .2s}
+.tag-box b{display:block;font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.tag-box small{display:block;margin-top:3px;font-size:12px;font-weight:400;line-height:1.3;color:var(--dim);white-space:nowrap;transition:color .2s}
+.tag-line{display:block;width:1px;height:26px;background:rgba(255,255,255,.72)}
+.tag:hover .tag-box,.tag:focus-visible .tag-box,.tag.is-open .tag-box{background:var(--paper);color:var(--ink)}
+.tag:hover small,.tag:focus-visible small{color:#444}
+.tag.is-open{visibility:hidden}
+.bubble{pointer-events:none;transition:opacity .3s}
+.bubble.is-gone{opacity:0}
+.bubble b{display:block;padding:8px 13px 9px;background:var(--paper);color:var(--ink);font-size:16px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.bubble i{display:block;width:1px;height:16px;background:var(--paper)}
+
+/* 구역 안내 */
+.card{position:fixed;right:var(--gut);top:112px;z-index:15;width:384px;display:flex;flex-direction:column;max-height:calc(100dvh - 232px);background:#0b0b0b;border:1px solid var(--hair)}
+.card-in:focus{outline:none}
+.card[hidden]{display:none}
+/* 닫기 단추는 판에 붙어 있고 글만 밀린다. 더 읽을 것이 남으면 끝을 흐리게 접는다 */
+.card-in{min-height:0;overflow:auto;padding:28px 28px 26px;scrollbar-width:thin;overscroll-behavior:contain}
+.card.is-more .card-in{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 72px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 72px),transparent)}
+.card-x{position:absolute;z-index:1;right:12px;top:12px;width:40px;height:40px;display:grid;place-items:center;transition:opacity .2s}
+.card-x svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;fill:none}
+.card-x:hover{opacity:.6}
+.card-no{font-family:var(--mix);font-weight:300;font-size:13px;letter-spacing:.02em;color:var(--dim)}
+.card-title{margin:8px 0 10px;font-size:34px;font-weight:800;letter-spacing:-.045em;line-height:1.05}
+.card-line{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.card-body{margin-top:14px;font-size:15px;font-weight:400;line-height:1.65;color:var(--dim)}
+.card-now{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair);font-size:14px;font-weight:600;line-height:1.5}
+.card-extra:empty{display:none}
+.card-extra{margin-top:18px}
+/* 일터와 친구 목록: 사진 카드 대신 1px 선 한 줄씩(이름은 굵게, 할 일은 흰 글과 화살표로) */
+.rowlist{border-top:1px solid var(--hair)}
+.rowlist>a,.rowlist>button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:46px;padding:11px 0;border-bottom:1px solid var(--hair);font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.3;text-align:left}
+.rowlist span{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--paper);transition:color .2s}
+.rowlist svg{width:11px;height:11px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rowlist>a:hover span,.rowlist>button:hover span{color:var(--solio)}
+
+/* 아래 줄: 길잡이, 네 구역, VR */
+.hud{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:16px;padding:0 var(--gut) max(30px,env(safe-area-inset-bottom));pointer-events:none}
+.hud>*{pointer-events:auto}
+.hint{max-width:20em;font-size:13px;font-weight:600;line-height:1.5;color:rgba(255,255,255,.94);text-shadow:0 1px 10px rgba(0,0,0,.6);transition:opacity .5s}
+.hint.is-off{opacity:0;pointer-events:none}
+.lands button{gap:8px;height:38px;padding:0 17px;white-space:nowrap}
+.lands button svg{width:12px;height:12px;flex:none;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.vr-wrap{justify-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.vr{height:48px;padding:0 24px;border-radius:999px;background:var(--paper);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.01em;box-shadow:0 10px 18px -10px rgba(0,0,0,.6);transition:background .2s}
+.vr:hover{background:var(--solio)}
+.vr-note{max-width:17em;font-size:12px;font-weight:500;line-height:1.5;color:rgba(255,255,255,.86);text-align:right;text-shadow:0 1px 10px rgba(0,0,0,.5)}
+.vr-note[hidden]{display:none}
+
+/* 장면을 바꿀 때 검은 막으로 한 번 덮는다(움직이며 바꾸지 않는다: 멀미) */
+.fade{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:var(--ink);opacity:0;pointer-events:none;transition:opacity .26s ease}
+/* 덮인 동안에는 보이지 않는 단추가 눌리지 않게 막는다 */
+.fade.is-on{opacity:1;pointer-events:auto}
+.fade-text{max-width:22em;padding:0 24px;font-size:14px;font-weight:500;letter-spacing:-.01em;line-height:1.6;text-align:center;color:var(--dim);opacity:0}
+/* 첫 장면이 0.6초 안에 열리면 글은 보이지 않고, 늦어질 때만 떠오른다 */
+.fade.is-loading .fade-text{animation:fade-text .3s .6s both}
+@keyframes fade-text{from{opacity:0}to{opacity:1}}
+
+/* 짧은 알림: 장면은 그대로 두고 아래 줄 위에 잠깐 뜬다 */
+.toast{position:fixed;left:50%;bottom:104px;z-index:30;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:12px 18px;background:#0b0b0b;border:1px solid var(--hair-strong);font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1.45;text-align:center}
+.toast[hidden]{display:none}
+
+body.in-vr .top,body.in-vr .tags,body.in-vr .card,body.in-vr .hud{display:none}
+
+@media (max-width:900px){
+  .card{width:340px}
+  .lands button{padding:0 13px}
+}
+@media (max-width:760px){
+  :root{--gut:16px}
+  .top{flex-wrap:wrap;row-gap:12px;padding:14px var(--gut) 0}
+  .mark img{width:80px}
+  .mark span{font-size:18px}
+  .top{align-items:flex-start}
+  .brand-line{position:static;margin-top:7px;font-size:12px}
+  .brief-link{margin-top:-5px}
+  .looks{order:3;width:100%}
+  .looks button{flex:1;justify-content:center;gap:5px;padding:11px 4px;font-size:13px}
+  .hud{grid-template-columns:1fr;padding:0 12px max(14px,env(safe-area-inset-bottom));gap:10px}
+  /* 폰에도 끌어 볼 수 있다는 한 줄을 구역 줄 위에 둔다(처음 끌면 사라진다) */
+  .hint{max-width:none;font-size:12.5px;text-align:center}
+  .lands{order:2;width:100%}
+  .lands button{flex:1;justify-content:center;gap:5px;height:38px;padding:0 4px;font-size:12.5px}
+  .lands button svg{width:10px;height:10px}
+  .vr-wrap{order:1;align-items:flex-end}
+  .vr-wrap:not(.is-ok){display:none}
+  .card{left:12px;right:12px;top:auto;bottom:calc(72px + env(safe-area-inset-bottom));width:auto;max-height:52dvh}
+  .card-in{padding:22px 20px 20px}
+  .card-title{font-size:28px}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .tag-box{padding:8px 11px 9px}
+  .tag-box b{font-size:14px}
+  .tag-box small{display:none}
+  .tag-line{height:18px}
+}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important;animation-duration:.01ms !important}}

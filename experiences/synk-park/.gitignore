@@ -1,0 +1,4 @@
+# 깊이 모델(허깅페이스 Space)이 돌려준 원값. depth.bin을 다시 구울 때만 쓰고, 깊이굽기.py로 언제든 다시 받는다
+assets/looks/*/_원본/
+# 깊이를 눈으로 확인하는 미리보기 그림(검수용 파생본)
+assets/looks/*/depth_preview.png

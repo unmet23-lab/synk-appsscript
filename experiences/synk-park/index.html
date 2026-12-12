@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0a0a">
+<title>SYNK PARK 입구 시안</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="park.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="stage" aria-label="SYNK PARK 입구 광장을 360도로 둘러보는 장면"></canvas>
+
+<header class="top">
+  <div class="brand">
+    <a class="mark" href="./" aria-label="SYNK PARK 처음으로">
+      <img src="assets/synk-wordmark-white.svg" alt="SYNK" width="96" height="30"><span>PARK</span>
+    </a>
+    <p class="brand-line">다섯 친구가 맞아 주는 서울 테마파크</p>
+  </div>
+  <div class="looks groove" role="radiogroup" aria-label="분위기 고르기">
+    <span class="jelly" aria-hidden="true"></span>
+    <button type="button" role="radio" data-look="A" aria-checked="true">볕 드는 공원</button>
+    <button type="button" role="radio" data-look="B" aria-checked="false">서울 밤거리</button>
+    <button type="button" role="radio" data-look="C" aria-checked="false">흰 전시관</button>
+  </div>
+  <a class="brief-link" href="brief.html">공원 계획</a>
+</header>
+
+<div id="tags" class="tags"></div>
+
+<aside id="card" class="card" hidden aria-labelledby="card-title">
+  <button type="button" class="card-x" aria-label="안내 닫기"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+  <div class="card-in" tabindex="-1">
+    <p class="card-no"></p>
+    <h2 class="card-title" id="card-title"></h2>
+    <p class="card-line"></p>
+    <p class="card-body"></p>
+    <p class="card-now"></p>
+    <div class="card-extra"></div>
+  </div>
+</aside>
+
+<footer class="hud">
+  <p class="hint" id="hint">끌어서 둘러보세요. 이름표나 캐릭터를 누르면 반응합니다.</p>
+  <nav class="lands groove" id="lands" aria-label="구역으로 가기"><span class="jelly is-off" aria-hidden="true"></span></nav>
+  <div class="vr-wrap">
+    <button type="button" class="vr" id="vr">VR로 들어가기</button>
+    <p class="vr-note" id="vr-note" hidden>VR 기기의 브라우저에서 이 주소를 열면 이 단추로 바로 들어갑니다.</p>
+  </div>
+</footer>
+
+<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+
+<div id="fade" class="fade is-on is-loading" aria-hidden="true">
+  <p class="fade-text" id="fade-text">입구를 여는 중입니다</p>
+</div>
+
+<script type="module" src="src/park.mjs"></script>
+</body>
+</html>

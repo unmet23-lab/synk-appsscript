@@ -1,0 +1,17 @@
+Create one seamless 360-degree equirectangular panorama photograph (exactly 2:1 width to height, the left and right edges must join perfectly, horizon exactly at the vertical middle, correct spherical projection so it can be wrapped around a viewer in VR).
+
+The viewer stands in the middle of the plaza at eye height 1.6 m. In front (center of the image): the park gate about 14 m away and, through it, a path into a small village with the Seoul skyline and Namsan Tower on its hill far away. The five characters stand about 7 m in front of the viewer as a welcoming group. 90 degrees to the left: the stage pavilion. 90 degrees to the right: a lane of shopfronts (a small hotel lobby, a cafe counter, an airport check-in desk). Behind the viewer (both far edges of the image): the open plaza continuing to a row of young trees and the Han-river boardwalk with a small rest pavilion by the water. Straight down: plain paving. Straight up: open sky.
+
+CHARACTERS — Images 1 to 5 show the exact look of five characters. Copy only the characters, never the backgrounds of those photos.
+- Image 1 MONGLE: coral wool-felt bell shape, two glossy black bead eyes, wavy hem with cream hand stitches. No mouth, no nose, no arms, no legs.
+- Image 2 SOLIO: a perfect matte satin-black sphere floating in the air, two small eyes made of warm white LED dots. No mouth, no limbs.
+- Image 3 NOYA: slender seated cat spirit in midnight-indigo short velvet, half-closed amber glass eyes, tail curled around the body with a cream tip. No mouth drawn.
+- Image 4 YUZU: a small spirit fully covered by a yellow chunky ribbed cashmere knit hood-cape; inside the dark hood, two warm honey-gold crescent eyes glow. No face, no mouth.
+- Image 5 BITO: small astronaut in matte steel-blue suit, black visor showing two ice-blue rectangular screen eyes, coral capsule backpack, black boots and gloves.
+Keep each shape, material, color and eye design exactly as in its reference. Do not add mouths, noses, eyebrows or extra limbs.
+
+SCALE — they are life-size park hosts, keeping these height ratios: MONGLE 1.1 m, SOLIO a 1.05 m sphere floating with its top at 1.5 m, NOYA 1.5 m, YUZU 1.3 m, BITO 1.2 m.
+
+No people. No text, letters, numbers, logos or signs anywhere.
+
+LOOK C — WHITE PAVILION PARK: bright soft overcast daylight, a contemporary architecture campus made only of white surfaces and thin black lines, like a black-and-white architectural photograph. The five characters are the only colours in the whole scene. Crisp, airy, high-key, calm. No glow effects, no gradient skies, no fog, no reflections that look like chrome.
