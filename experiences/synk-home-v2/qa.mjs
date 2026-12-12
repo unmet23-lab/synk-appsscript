@@ -1,9 +1,9 @@
 // synk.im SYNK 2.0 전수 점검. node experiences/synk-home-v2/qa.mjs
-// 1단계(정적, 항상): 47쪽(한국어 25, 영어 22)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
+// 1단계(정적, 항상): 45쪽(한국어 24, 영어 21)과 공용 자산의 금지 문자, tools/공개.js의 AI 이름과 표현, 내부 경로, 거둔 말, 외부 글꼴,
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 47쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 45쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
 //   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
@@ -20,19 +20,20 @@ const require = createRequire(import.meta.url);
 const ARGS = new Set(process.argv.slice(2));
 const SHOT_DIR = path.join(REPO, '.tmp/v2-qa-shots');
 
+// /classroom/ · /en/classroom/은 2026-12-12 몽골 오프라인 학원 미노출로 /korean/ · /en/korean/ 넘김 쪽이 되어 뺐다.
 const ROUTES = [
   '/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/academy/', '/entertainment/life/',
-  '/entertainment/marketing/', '/ai/', '/korean/', '/classroom/', '/study-abroad/', '/job/', '/community/', '/studio/',
+  '/entertainment/marketing/', '/ai/', '/korean/', '/study-abroad/', '/job/', '/community/', '/studio/',
   '/shift/', '/shift/solio/', '/shift/shortform/', '/shift/motif/', '/founder/',
   '/guides/', '/guides/ai-video-ad-cost/', '/guides/company-ai-training/', '/guides/solo-ai-automation/', '/guides/korea-study-cost-checklist/', '/guides/topik-4-study-roadmap/',
   '/en/', '/en/entertainment/', '/en/shift/', '/en/founder/', '/en/studio/', '/en/ai/',
-  '/en/korean/', '/en/classroom/', '/en/study-abroad/', '/en/job/', '/en/community/',
+  '/en/korean/', '/en/study-abroad/', '/en/job/', '/en/community/',
   '/en/entertainment/artist/', '/en/entertainment/contents/', '/en/entertainment/academy/', '/en/entertainment/life/', '/en/entertainment/marketing/',
   '/en/guides/', '/en/guides/ai-video-ad-cost/', '/en/guides/company-ai-training/', '/en/guides/solo-ai-automation/', '/en/guides/korea-study-cost-checklist/', '/en/guides/topik-4-study-roadmap/',
 ];
 const PAIRS = {
   '/': '/en/', '/entertainment/': '/en/entertainment/', '/shift/': '/en/shift/', '/founder/': '/en/founder/',
-  '/studio/': '/en/studio/', '/ai/': '/en/ai/', '/korean/': '/en/korean/', '/classroom/': '/en/classroom/',
+  '/studio/': '/en/studio/', '/ai/': '/en/ai/', '/korean/': '/en/korean/',
   '/study-abroad/': '/en/study-abroad/', '/job/': '/en/job/', '/community/': '/en/community/',
   '/entertainment/artist/': '/en/entertainment/artist/', '/entertainment/contents/': '/en/entertainment/contents/',
   '/entertainment/academy/': '/en/entertainment/academy/', '/entertainment/life/': '/en/entertainment/life/',
@@ -85,7 +86,7 @@ for (const r of ROUTES) {
 }
 if (Object.keys(html).length === ROUTES.length) ok(`한국어 ${ROUTES.filter((r) => !r.startsWith('/en/')).length}쪽과 영어 ${ROUTES.filter((r) => r.startsWith('/en/')).length}쪽, 모두 ${ROUTES.length}쪽 있음`);
 
-// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 47쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
+// 1-1. 금지 문자, AI 이름과 표현, 내부 경로, 거둔 말: 45쪽과 public/ 안 모든 글 파일(css, js, svg, json…)
 const rules = publicRules();
 const textFiles = [];
 (function walk(dir) {
@@ -177,13 +178,13 @@ for (const [r, s] of Object.entries(html)) {
   if (PAIRS[ko]) need(r, head.includes(`hreflang="ko" href="https://synk.im${ko}"`) && head.includes(`hreflang="en" href="https://synk.im${PAIRS[ko]}"`) && head.includes('hreflang="x-default"'), 'hreflang ko, en, x-default');
   need(r, /<footer class="foot">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-09">2026\.12\.09<\/time><\/span>/.test(s), '바닥 foot-bottom 기준일 2026.12.09');
   need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-white\.svg" alt="SYNK"/.test(s), '상단 로고');
-  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) && s.includes('href="/ub/?lang=mn"'), '휴대폰 메뉴 단추와 MN');
+  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추와 MN');
   const gnb = (s.match(/<nav id="gnb"[^>]*>[\s\S]*?<\/nav>/) || [''])[0];
   need(r, gnb && !/href="\/(?:en\/)?diagnosis\/"/.test(gnb), '상단 메뉴(gnb)에는 60초 진단 링크가 없어야 함');
   if (r === '/korean/' || r === '/en/korean/') need(r, s.includes(`src="/assets/v11/d/senior-taeo.webp?v=${taeoHash}"`), `권태오 사진 캐시 버전 ?v=${taeoHash}`);
   const isHome = r === '/' || r === '/en/';
   if (isHome) {
-    need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/classroom/'") && s.includes("'#founder':a+'/founder/#who'"), '해시 넘김 스크립트');
+    need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/korean/'") && s.includes("'#founder':a+'/founder/#who'"), '해시 넘김 스크립트');
     need(r, s.includes("'#platform':a?'/en/shift/#platform':'/shift/solio/#platform'") && s.includes("'#platform-get':a?'/en/shift/#platform':'/shift/solio/#platform'"), "해시 넘김 '#platform', '#platform-get'");
     need(r, !s.includes('/desktop/releases/client.js'), '홈에는 client.js가 없어야 함');
   }

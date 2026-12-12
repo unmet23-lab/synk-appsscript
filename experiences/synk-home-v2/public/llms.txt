@@ -27,11 +27,10 @@
   - 콘텐츠 허브: https://synk.im/entertainment/contents/ , English: https://synk.im/en/entertainment/contents/
 - **03 아카데미 (한국어 교육 및 AI 전문 교육)**: 끝까지 하게 만드는 한국어 교육과 얕은 입문을 버린 전문 AI 실무 교육을 운영합니다.
   - 한국어 교육: 한글 첫걸음 앱 미리 서울(Miri Seoul, 출시 준비 중), 드라마 회화 앱 나의 서울 드라마(SYNK WORLD, 지금 웹 미리보기 이용 가능), 로그인 없는 하루 세 문제 관용구(https://synk.im/korean/idioms/), TOPIK 4급 목표 정규 과정(2027년 2월 정식 출시, 사전예약 https://synk.im/reserve/).
-  - 한국어 교육 세부: 한글 기초부터 TOPIK 4급까지 이어지는 몽글 앱, 생활 한국어와 TOPIK I, II 듣기, 읽기, 쓰기 첨삭을 제공하는 SYNK WORLD(지금 이용), 로그인 없이 원어민 소리를 듣고 따라 말하며 3일 복습과 결과 카드 저장까지 지원하는 오늘의 관용구 세 문제(지금 이용), 울란바토르 교실과 자체 교재 시냅스 8권(준비 중).
+  - 한국어 교육 세부: 한글 기초부터 TOPIK 4급까지 이어지는 몽글 앱, 생활 한국어와 TOPIK I, II 듣기, 읽기, 쓰기 첨삭을 제공하는 SYNK WORLD(지금 이용), 로그인 없이 원어민 소리를 듣고 따라 말하며 3일 복습과 결과 카드 저장까지 지원하는 오늘의 관용구 세 문제(지금 이용).
   - AI 전문 교육: 기업, 공공기관, 학교, 소상공인 대상 4가지 출강 형태(단일 특별강의 90분~2시간, 실무 집중 워크숍 4시간, 하루 마스터 7시간, 기관 맞춤 및 4주 과정)와 7개 대표 커리큘럼(2027년 2월 출강 시작). 1호 도서 『실전 AI & 바이브 코딩 매뉴얼』(https://synk.im/ai/book/)과 로그인 없는 3분 업무 체험(https://synk.im/shift/ai-one-task/)을 제공합니다.
   - 아카데미 허브: https://synk.im/entertainment/academy/ , https://synk.im/ai/ , https://synk.im/korean/ , English: https://synk.im/en/entertainment/academy/
   - 독자 전용 매주 업데이트 웹북: https://synk.im/ai/manual/
-  - 울란바토르 교실: https://synk.im/classroom/ , English: https://synk.im/en/classroom/
 - **04 라이프 (SYNK PATH 유학, 일터 체험, 정착)**: 입국 전 설렘이 한국에서의 안전한 정착으로 이어지도록 돕습니다.
   - 대학 공개 요강과 비자 재정 기준을 60초 안에 대조하는 유학 자격 확인(https://synk.im/study-abroad/check/), 도착 첫 72시간 4단계 체크리스트(https://synk.im/path/app/#arrival72)와 90일 정착 동행 PATH 앱(https://synk.im/path/app/), 7개 실사 일터 VR 체험(호텔 프런트, 무역 오피스, 병원 코디네이터, K뷰티 숍, 스페셜티 카페, IT 스타트업, 인천공항 체크인, 6개국어 지원, https://synk.im/path/vr/), 입학 및 요양보호사 면접 연습, 서울 하루 여행 일정 체험(https://synk.im/try/travel/), 대학과 어학당, 유학원용 기관 도입 안내(https://synk.im/path/partners/)를 제공합니다. 여권번호와 외국인등록번호는 입력받지 않으며 입학, 비자, 취업, 체류 결과를 보장하지 않습니다.
   - 라이프 허브: https://synk.im/entertainment/life/ , https://synk.im/study-abroad/ , English: https://synk.im/en/entertainment/life/ , https://synk.im/en/study-abroad/
@@ -110,7 +109,7 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
 
 ## 주요 페이지 색인
 
-- 홈: https://synk.im/ | English: https://synk.im/en/ | Монгол: https://synk.im/ub/?lang=mn
+- 홈: https://synk.im/ | English: https://synk.im/en/ | Монгол: https://synk.im/reserve/?lang=mn
 - 60초 맞춤 진단: https://synk.im/diagnosis/ | English: https://synk.im/en/diagnosis/
 - SYNK 엔터테인먼트: https://synk.im/entertainment/ | English: https://synk.im/en/entertainment/
 - 엔터테인먼트 5개 부서(English): https://synk.im/en/entertainment/artist/ , https://synk.im/en/entertainment/contents/ , https://synk.im/en/entertainment/academy/ , https://synk.im/en/entertainment/life/ , https://synk.im/en/entertainment/marketing/
@@ -119,11 +118,9 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
 - AI 전문 교육: https://synk.im/ai/ | English: https://synk.im/en/ai/
 - 광고 스튜디오 PULSE: https://synk.im/studio/ | English: https://synk.im/en/studio/
 - 한국어 교육: https://synk.im/korean/ | English: https://synk.im/en/korean/
-- 교실: https://synk.im/classroom/ | English: https://synk.im/en/classroom/
 - 유학 안내: https://synk.im/study-abroad/ | English: https://synk.im/en/study-abroad/
 - 취업 준비: https://synk.im/job/ | English: https://synk.im/en/job/
 - 정착 모임: https://synk.im/community/ | English: https://synk.im/en/community/
-- 울란바토르 유학, 한국어 사전안내 (몽골어): https://synk.im/ub/?lang=mn
 - SYNK 플랫폼 열기: https://synk.im/account/platform.html#home
 - 2027년 2월 출시 사전예약: https://synk.im/reserve/
 - 개인정보처리방침: https://synk.im/privacy/
@@ -138,7 +135,7 @@ Everyone gets stuck somewhere different. SYNK builds AI that starts right there.
 - **SYNK Entertainment** (https://synk.im/en/entertainment/):
   - **Artist & PULSE Advertising Studio** (https://synk.im/en/entertainment/artist/ , https://synk.im/en/studio/ , https://synk.im/en/pulse/casting/ , https://synk.im/en/pulse/casting/proposal/): Actor-directed AI commercial video production led by founder Yuho Yang. Roster includes 2 virtual idol groups (8 members: RIVET and NOCTIN), 3 exclusive solo models (Yunseul, Noah, Siwoo), and 5 original characters (Mongle, Solio, Noya, Yuzu, Bito), plus bespoke brand models with trained LoRA file delivery and 10 commercial perks. Fixed pricing starts at KRW 99,000 for 5 product photos, KRW 290,000 for a 15s vertical ad, KRW 590,000 for a 30s ad with edits, KRW 1,490,000 for a 60s brand film, and KRW 2,500,000 for a corporate film. Original product and logo files are preserved without redrawing, and every scene image is approved before video production.
   - **Contents** (https://synk.im/en/entertainment/contents/): Daily multilingual Korean short-form stories, virtual idol debut teasers and series, web dramas, AI briefing radio, and live streams produced with in-house original audio and visuals (without third-party tracks or clips) and transparent AI disclosure.
-  - **Academy** (https://synk.im/en/entertainment/academy/ , https://synk.im/en/ai/ , https://synk.im/en/korean/): Practical hands-on AI lectures (four formats from 90-minute talks to 4-week cohorts starting February 2027), 3-minute AI one-task workshop (https://synk.im/shift/ai-one-task/), SYNK Book No.01 "Practical AI & Vibe Coding Manual" (https://synk.im/ai/book/en/), and Korean language programs from Hangul to TOPIK Level 4 including SYNK WORLD (https://synk.im/world/), daily 3-question idioms with voice shadowing and 3-day review (https://synk.im/korean/idioms/), and the Ulaanbaatar classroom (https://synk.im/en/classroom/).
+  - **Academy** (https://synk.im/en/entertainment/academy/ , https://synk.im/en/ai/ , https://synk.im/en/korean/): Practical hands-on AI lectures (four formats from 90-minute talks to 4-week cohorts starting February 2027), 3-minute AI one-task workshop (https://synk.im/shift/ai-one-task/), SYNK Book No.01 "Practical AI & Vibe Coding Manual" (https://synk.im/ai/book/en/), and Korean language programs from Hangul to TOPIK Level 4 including SYNK WORLD (https://synk.im/world/) and daily 3-question idioms with voice shadowing and 3-day review (https://synk.im/korean/idioms/).
   - **Life / SYNK PATH** (https://synk.im/en/entertainment/life/ , https://synk.im/en/study-abroad/ , https://synk.im/path/app/ , https://synk.im/path/vr/): Study-in-Korea eligibility and first-year cost check in 60 seconds (https://synk.im/study-abroad/check/), PATH settlement app with first-72-hours arrival checklist and 90-day roadmap (https://synk.im/path/app/#arrival72), 7 live-action workplace VR experiences in six languages, institutional guide for universities and agencies (https://synk.im/path/partners/), and A Day in Seoul (https://synk.im/try/travel/). Does not guarantee admission, visas, jobs, or residence, and does not collect passport or alien registration numbers.
   - **Marketing** (https://synk.im/en/entertainment/marketing/ , https://synk.im/en/studio/): SYNK PULSE ad film studio with before-and-after showcases, 60-second ad quote check (https://synk.im/studio/fit/), still-image approval before video production, original product and logo overlay without distortion, and starting price guide (5 product photos from KRW 99,000, 15s vertical ad from KRW 290,000, 30s ad from KRW 590,000, 60s brand film or 3-part series from KRW 1,490,000, enterprise campaign from KRW 2,500,000).
 - **SYNK SHIFT** (https://synk.im/en/shift/):

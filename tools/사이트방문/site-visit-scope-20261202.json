@@ -7,14 +7,12 @@
     "/en/founder/",
     "/korean/",
     "/korean/idioms/",
-    "/classroom/",
     "/study-abroad/",
     "/job/",
     "/community/",
     "/ai/",
     "/studio/",
     "/en/korean/",
-    "/en/classroom/",
     "/en/study-abroad/",
     "/en/job/",
     "/en/community/",
@@ -49,7 +47,9 @@
     "/data-deletion/",
     "/solio/community/",
     "/id/",
-    "/account/platform.html"
+    "/account/platform.html",
+    "/classroom/",
+    "/en/classroom/"
   ],
   "retiredMeasured": [
     {
@@ -95,6 +95,14 @@
     {
       "path": "/mn/",
       "until": "2026-11-30T07:50:51.000Z"
+    },
+    {
+      "path": "/classroom/",
+      "until": "2026-12-12T10:03:44.000Z"
+    },
+    {
+      "path": "/en/classroom/",
+      "until": "2026-12-12T10:03:44.000Z"
     }
   ]
 }
