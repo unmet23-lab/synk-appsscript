@@ -943,6 +943,29 @@ test('클로드 예약 · 티스토리 세션: 이상이 있을 때만 아침 �
   }
 });
 
+test('SYNK 예약 연속 실패(12-12): 연달아 실패한 예약만 알림 한 줄로 싣고, 없으면 조용하며, 점검이 던져도 막히지 않는다 · 주입 없는 시험 실행에서는 보지 않는다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    let sent = [];
+    const 줄 = 'SYNK 서버 자동화 받기: 5회 연속 실패(종료 1, 12-12 21:23부터) — 게시 성과 요약을 다시 만들지 못했습니다';
+    let r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, schedTaskCheck: () => [줄] });
+    assert.equal(r.status, 'sent');
+    assert.deepEqual(r.attentionIds, ['sched-task-failures']);
+    assert.match(sent[0].text, /손볼 SYNK 예약 1건/);
+    assert.ok(sent[0].text.includes('SYNK 서버 자동화 받기: 5회 연속 실패'), sent[0].text);
+    sent = [];
+    r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, schedTaskCheck: () => [] });
+    assert.deepEqual(r.attentionIds, []);
+    r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, schedTaskCheck: () => { throw new Error('x'); } });
+    assert.equal(r.status, 'ok');
+    r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, schedTaskCheck: () => [줄], skipSchedTaskCheck: true });
+    assert.deepEqual(r.attentionIds, [], '끄기 옵션');
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
 test('만료 임박 5건이면 다섯째 항목의 별칭과 만료일까지 아침 점검 글에서 잘리지 않는다(12-06 GA10)', async () => {
   const 환경 = 임시장환경('2026-12-20T00:00:00.000Z'); // KST 12-20 09:00
   try {

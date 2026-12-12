@@ -22,6 +22,8 @@
  *   공통: --json · --캐시 <서버 읽기 JSON>(시험·다시 보기) · --저장소 <폴더>(기본: 이 도구가 든 저장소) · --쇼츠안읽음
  *   node tools/게시성과.js --지문분석 [--시점 72h] [--최소표본 30] [--json]  장부와 편 폴더 미디어 지문(게시/미디어지문.json)을 이어 상위 · 하위 25%의 지문 차이를 본다(가설용, 읽기만)
  *   --안올림(또는 SYNK_POST_PERF_NO_PUSH=1): --실행이라도 장부·요약·편 성과.json만 쓰고 git push(장부올리기)는 하지 않는다(서버 자동화)
+ *   --안따라감: --실행 앞의 따라가기(공용 작업본)·운영 사본 갱신을 건너뛴다(서버 자동화 받기 — 바탕은 받기가 맞춘다, 12-12)
+ *   잠금(output/게시성과/잠금)을 다른 살아 있는 실행이 쥐고 있으면 건너뛰고 종료 75로 끝난다(12-12 — 전에는 0이었다)
  *
  * 장부 = docs/_ops/게시성과.jsonl (한 줄 = 판정 하나 또는 화면 읽기 하나 · 바뀐 판정만 덧붙인다 · 고치지 않는다)
  * 요약 = docs/마케팅/게시성과.md (07시 제작·월요일 스캔·금요일 판정이 읽는다 · 이 도구가 다시 만든다)
@@ -620,6 +622,7 @@ function 인자(argv) {
     else if (a === '--요약') o.요약 = true;
     else if (a === '--쇼츠안읽음') o.쇼츠안읽음 = true;
     else if (a === '--안올림') o.안올림 = true;
+    else if (a === '--안따라감') o.안따라감 = true;
     else if (a === '--나이') o.나이 = Number(argv[++i]);
     else if (a === '--지문분석') o.지문분석 = true;
     else if (a === '--시점') o.시점 = argv[++i];
@@ -910,19 +913,21 @@ async function main(argv) {
   }
   const lockDir = path.join(repo, 'output', '게시성과');
   const lock = path.join(lockDir, '잠금');
-  const token = `${process.pid}:${Date.now()}`;
+  let 잠금 = null;
   if (o.실행) {
-    fs.mkdirSync(lockDir, { recursive: true });
-    // 잠금은 만들기(wx)로 잡는다. 이미 있으면 두 시간 넘은 것만 치우고 한 번 더 잡아 본다 — 못 잡으면 이번 회차는 건너뛴다.
-    const take = () => { try { fs.writeFileSync(lock, token, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } };
-    let held = take();
-    if (!held) {
-      try { if (Date.now() - fs.statSync(lock).mtimeMs >= 2 * 3_600_000) { fs.unlinkSync(lock); held = take(); } } catch { /* 그새 다른 실행이 치웠다 */ }
-    }
-    if (!held) { console.log('다른 판정 실행이 돌고 있다(잠금) — 이번은 건너뛴다'); return; }
+    // 잠금은 OS가 쥐고 OS가 푼다(lib/게시성과잠금.js — Windows 배타 열기 · 리눅스 flock, 12-13). 쥔 실행이 죽으면 저절로 풀려 치울 것이 없다.
+    // 못 잡으면 이번 회차는 건너뛰되 종료 75로 알린다 — 12-12 전에는 0으로 끝나 서버자동화 받기가 요약을 「다시 만듦」으로 잘못 적었다.
+    // 잠금이 걸리지 않거나 EPERM 같은 오류면 던져 0도 75도 아닌 실패로 끝난다.
+    // 서버자동화 받기가 부르면 받기가 넘긴 잠금 손잡이(fd 3 · SYNK_POST_PERF_LOCK=3)를 이어 쓴다(받기가 바탕 맞추기부터 쥐고 있다가 푼다, 12-12 GPT GA6).
+    const 잠금모듈 = require('./lib/게시성과잠금.js');
+    const 물려받음 = process.env[잠금모듈.물려받음환경] || null;
+    delete process.env[잠금모듈.물려받음환경];
+    잠금 = 잠금모듈.잡기(lock, { 물려받음 });
+    if (!잠금) { console.error('다른 판정 실행이 돌고 있다(잠금) — 이번은 건너뛴다(종료 75)'); process.exitCode = 75; return; }
   }
   try {
-    if (o.실행 && !o.캐시) {
+    // --안따라감: 부른 쪽(서버자동화 받기)이 생성물 바탕을 이미 맞췄고 시간 한도가 있어 따라가기를 건너뛴다(12-12 — 따라가기까지 180초 한도를 넘겼다)
+    if (o.실행 && !o.캐시 && !o.안따라감) {
       const { 공용작업본인가 } = require('./lib/장부올리기.js');
       if (공용작업본인가(repo)) {
         try { await require('./바로올리기.js').따라가기({ 저장소: repo, 실행: true }); } catch { /* 따라가지 못해도 지금 판으로 판정한다 */ }
@@ -961,7 +966,7 @@ async function main(argv) {
     if (o.실행) fs.writeFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), ...report }, null, 2), 'utf8');
   } finally {
     // 내가 잡은 잠금만 치운다
-    if (o.실행) try { if (fs.readFileSync(lock, 'utf8') === token) fs.unlinkSync(lock); } catch {}
+    if (잠금) 잠금.풀기();
   }
 }
 

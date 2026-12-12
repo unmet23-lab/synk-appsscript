@@ -2100,3 +2100,13 @@ test('CA4 — approvePlan은 UTF-8 BOM이 붙은 계획도 읽어 승인한다',
   assert(plan.items[0].approval);
   assert(read(planFile).items[0].approval);
 });
+
+test('준비표 없이 손으로 올린 편은 DM 후보 점검에서 조용히 넘긴다 — 매 회차 ENOENT를 사람 몫으로 내지 않는다(12-12)', t => {
+  const { inspectEpisode } = require('../tools/lib/릴스DM후보');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-dm-noprep-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const dir = path.join(repo, 'docs', '마케팅', 'ORIG5_손게시_20261210', '게시');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'pulse-instagram', 상태: '게시됨', 주소: 'https://www.instagram.com/reel/DgABCDEFGHI/', 방법: 'ego' }] }));
+  assert.deepEqual(inspectEpisode(repo, 'ORIG5_손게시_20261210', { mediaFallbackRoot: null }), { candidates: [], issues: [] });
+});

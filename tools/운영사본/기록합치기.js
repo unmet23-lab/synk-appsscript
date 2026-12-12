@@ -56,6 +56,12 @@ function 셋중(b, w, t) {
 const 상태순위 = { 게시됨: 50, 예약됨: 40, '승인 대기': 30, '거는 중': 20 };
 const 순위 = (s) => (Object.prototype.hasOwnProperty.call(상태순위, s) ? 상태순위[s] : null);
 
+// 같은 사실을 두 사본이 따로 적으며 남긴 기록 시각 칸(12-12). 운영 사본 갱신이 게시결과 일곱 파일에서 다른 칸은 같고 「기록시각」만
+// 26~48ms 다르다는 까닭으로 멈춰 48커밋 뒤에서 옛 코드로 돌았다. 두 값이 모두 시각으로 읽히면 상태를 고른 쪽의 값을, 상태가 겹치지 않았으면
+// 늦은 값을 고른다. 시각으로 읽히지 않으면 지금처럼 멈춘다.
+const 기록시각칸 = '기록시각';
+const 시각값 = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) ? Date.parse(v) : NaN);
+
 function 줄합치기(b, w, t, 열쇠) {
   if (같은값(w, t)) return { 줄: w };
   if (!w) return { 줄: t };
@@ -63,16 +69,26 @@ function 줄합치기(b, w, t, 열쇠) {
   const 기 = b || {};
   const 줄 = {};
   const 고름 = [];
+  let 시각겹침 = false, 상태고름 = null;
   // 칸 차례: origin 판 칸 차례 뒤에 운영 사본에만 있는 칸
   for (const k of [...new Set([...Object.keys(t), ...Object.keys(w)])]) {
     const r = 셋중(기[k], w[k], t[k]);
     let v = r.값;
-    if (r.겹침) {
+    if (r.겹침 && k === 기록시각칸 && Number.isFinite(시각값(w[k])) && Number.isFinite(시각값(t[k]))) {
+      시각겹침 = true;
+      v = t[k]; // 자리만 잡아 두고 아래에서 고른다(칸 차례 유지)
+    } else if (r.겹침) {
       if (k !== '상태' || 순위(w[k]) === null || 순위(t[k]) === null || 순위(w[k]) === 순위(t[k])) return { 문제: `${열쇠} 줄의 「${k}」 칸을 두 판이 다르게 고쳤다` };
       v = 순위(w[k]) > 순위(t[k]) ? w[k] : t[k];
+      상태고름 = v === w[k] ? w : t;
       고름.push(`${열쇠} 상태 ${t[k]}·${w[k]} → ${v}`);
     }
     if (v !== undefined) 줄[k] = v;
+  }
+  if (시각겹침) {
+    const 쪽 = 상태고름 || (시각값(w[기록시각칸]) >= 시각값(t[기록시각칸]) ? w : t);
+    줄[기록시각칸] = 쪽[기록시각칸];
+    고름.push(`${열쇠} 기록시각 ${t[기록시각칸]}·${w[기록시각칸]} → ${쪽[기록시각칸]}`);
   }
   return { 줄, 고름 };
 }

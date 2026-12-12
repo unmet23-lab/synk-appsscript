@@ -1378,24 +1378,29 @@ test('GA6 받기: post-perf delta를 게시성과.js 잠금 안에서 공용 작
   assert.ok(미리.요약.바꿈.some((x) => x.rel === 'post-perf/delta.jsonl' && x.더함 === 2));
   assert.equal(요약들.length, 0, '미리 보기는 요약을 만들지 않는다');
   assert.ok(!fs.readFileSync(ledger, 'utf8').includes('서버새'), '미리 보기는 쓰지 않는다');
-  // 게시성과.js가 돌고 있으면(잠금) 미룬다
-  const 잠금 = write(path.join(작업본, 'output', '게시성과', '잠금'), 'other');
-  const 막힘 = await 받기.받기(옵션);
+  // 게시성과.js가 돌고 있으면(잠금) 미룬다 — 잠금은 OS가 쥔다(12-13, lib/게시성과잠금.js). 남은 잠금 글만으로는 막히지 않는다
+  const 게시잠금자리 = path.join(작업본, 'output', '게시성과', '잠금');
+  write(게시잠금자리, 'other');
+  const 판정잠금 = require('../tools/lib/게시성과잠금.js').잡기(게시잠금자리, { 누가: '판정' });
+  assert.ok(판정잠금);
+  let 막힘;
+  try { 막힘 = await 받기.받기(옵션); } finally { 판정잠금.풀기(); }
   assert.ok(막힘.요약.미룸.some((x) => x.startsWith('post-perf/delta.jsonl')));
   assert.equal(요약들.length, 0);
-  fs.rmSync(잠금);
   const r = await 받기.받기(옵션);
   assert.equal(r.코드, 0, r.알림.join(' '));
   assert.deepEqual(fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l).verdict), ['1', '서버옛', 'PC최신', '서버새']);
   assert.deepEqual(요약들, [작업본], '새 줄이 들어오면 게시성과.js --요약을 부른다');
   assert.equal(r.요약.게시성과요약, '다시 만듦');
-  assert.deepEqual(올림, [[작업본, ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md']]], 'PC 판정 예약이 하던 올리기를 대신한다(그 두 경로만)');
+  assert.deepEqual(올림, [[작업본, ['docs/_ops/게시성과.jsonl']], [작업본, ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md']]], 'PC 판정 예약이 하던 올리기를 대신한다 — 장부부터 따로 올리고(12-12) 그다음 그 두 경로만');
   assert.equal(r.요약.장부올리기, '올림');
-  assert.equal(fs.existsSync(path.join(작업본, 'output', '게시성과', '잠금')), false);
+  const 풀린잠금 = require('../tools/lib/게시성과잠금.js').잡기(게시잠금자리, { 다시: 1 });
+  assert.ok(풀린잠금, '받기는 잡은 잠금을 풀고 끝난다');
+  풀린잠금.풀기();
   assert.equal(fs.readFileSync(path.join(작업본, '.tmp', '서버자동화', '게시성과_서버.md'), 'utf8'), '# 서버 요약\n');
   const 또 = await 받기.받기(옵션);
   assert.equal(요약들.length, 1, '새 줄이 없으면 다시 만들지 않는다');
-  assert.equal(올림.length, 1);
+  assert.equal(올림.length, 2);
   assert.equal(또.코드, 0);
   // README의 PC 예약 전환 정책
   const readme = fs.readFileSync(path.join(OPS, 'README.md'), 'utf8');
@@ -1778,29 +1783,35 @@ test('v2 GC9 · GC10 · GC13 받기: PC 파일 읽기 오류는 덮지 않고 �
     올리기: async (root, 경로들) => { 올림.push(경로들); return { 결과: 올림결과, 이유: 'push rejected' }; },
   };
   const 대기 = path.join(작업본, '.tmp', '서버자동화', 'post-perf-pending.json');
-  // 1회차: 장부는 썼지만 올리기가 실패 → 1, 남은 표시(요약은 됨, 올리기 남음)
+  // 1회차: 장부는 썼지만 장부 올리기가 실패 → 1, 남은 표시(요약 · 올리기 남음 — 12-12부터 장부를 먼저 따로 올리고 요약은 그 뒤에 만든다)
   const r1 = await 받기.받기(옵션);
   assert.equal(r1.코드, 1, r1.알림.join(' '));
-  assert.equal(JSON.parse(fs.readFileSync(대기, 'utf8')).summaryPending, false);
+  assert.equal(JSON.parse(fs.readFileSync(대기, 'utf8')).summaryPending, true);
   assert.equal(JSON.parse(fs.readFileSync(대기, 'utf8')).pushPending, true);
-  // 2회차: 새 줄이 없어도(장부더함 0) 올리기를 다시 한다 → 성공하면 표시를 지운다
+  assert.deepEqual(올림, [['docs/_ops/게시성과.jsonl']], '장부부터 따로 올린다');
+  assert.equal(요약들.length, 0);
+  // 2회차: 새 줄이 없어도(장부더함 0) 올리기를 다시 한다 → 장부 · 요약 · 두 경로 올리기가 되면 표시를 지운다
   올림결과 = '올림';
   const r2 = await 받기.받기(옵션);
   assert.equal(r2.코드, 0, r2.알림.join(' '));
-  assert.equal(올림.length, 2, '남은 올리기를 다시 한다');
-  assert.equal(요약들.length, 1, '이미 된 요약은 다시 만들지 않는다');
+  assert.equal(올림.length, 3, '남은 올리기를 다시 한다');
+  assert.deepEqual(올림.slice(1), [['docs/_ops/게시성과.jsonl'], ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md']]);
+  assert.equal(요약들.length, 1);
   assert.equal(fs.existsSync(대기), false);
   // 요약이 실패하면 올리기 전에 멈추고 다음 회차가 요약부터 다시 한다
   files = { 'post-perf/delta.jsonl': `${L('2026-12-02T00:00:00Z', '서버')}\n${L('2026-12-03T00:00:00Z', '서버2')}\n` };
   요약됨 = false;
   const r3 = await 받기.받기(옵션);
   assert.equal(r3.코드, 1);
-  assert.equal(올림.length, 2, '요약이 안 되면 올리지 않는다');
+  assert.equal(올림.length, 4, '요약이 안 되면 요약은 올리지 않는다 — 장부만 먼저 올린다');
+  assert.deepEqual(올림.at(-1), ['docs/_ops/게시성과.jsonl']);
   assert.equal(JSON.parse(fs.readFileSync(대기, 'utf8')).summaryPending, true);
+  assert.equal(JSON.parse(fs.readFileSync(대기, 'utf8')).ledgerPushed, true);
   요약됨 = true;
   const r4 = await 받기.받기(옵션);
   assert.equal(r4.코드, 0, r4.알림.join(' '));
-  assert.equal(올림.length, 3);
+  assert.equal(올림.length, 5, '이미 올린 장부는 따로 다시 올리지 않는다');
+  assert.deepEqual(올림.at(-1), ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md']);
   assert.equal(fs.existsSync(대기), false);
   // 미리 보기는 남은 일을 하지 않는다
   write(대기, JSON.stringify({ summaryPending: true, pushPending: true }));
@@ -2124,14 +2135,144 @@ test('v3 GB4 받기: 장부를 바꾸기 직전에 남은 일 표시를 먼저 �
   fs.renameSync = rename;
   assert.equal(교체때표시?.summaryPending, true);
   assert.equal(교체때표시?.pushPending, true);
-  assert.equal(fs.existsSync(path.join(작업본, 'output', '게시성과', '잠금')), false, '잠금은 풀린다');
+  const 풀린잠금 = require('../tools/lib/게시성과잠금.js').잡기(path.join(작업본, 'output', '게시성과', '잠금'), { 다시: 1 });
+  assert.ok(풀린잠금, '잠금은 풀린다');
+  풀린잠금.풀기();
   // 다음 회차(받을 것 없음)가 표시를 보고 요약 · 올리기를 다시 한다
   const 요약들 = [], 올림 = [];
   const r = await 받기.받기({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 읽기: 원격본({}), 요약다시: (root) => { 요약들.push(root); return { ok: true }; }, 올리기: async (root) => { 올림.push(root); return { 결과: '올림' }; } });
   assert.equal(r.코드, 0);
   assert.deepEqual(요약들, [작업본]);
-  assert.deepEqual(올림, [작업본]);
+  assert.deepEqual(올림, [작업본, 작업본], '장부를 먼저 따로 올리고 요약과 함께 한 번 더(12-12)');
   assert.equal(fs.existsSync(대기), false);
+});
+
+test('12-12 받기 남은일: 장부부터 따로 올리고, 생성물 바탕을 origin 판으로 맞추면 요약을 다시 만들어 올린다 · 못 맞추면 장부만 올리고 멈춘다 · 요약 잠김을 알린다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const d = tmp(t, 'recv-ledger-first');
+  const 작업본 = path.join(d, 'repo');
+  write(path.join(작업본, 'docs', '_ops', '게시성과.jsonl'), '');
+  const 올림 = [], 요약들 = [], 맞춤 = [], 요약때 = [];
+  let 맞춤결과 = { 결과: '바쁨', 바꿈: [], 건너뜀: [] };
+  let 요약결과 = { ok: true };
+  let 올림결과 = '올림';
+  // 잠금은 OS가 쥔다(12-13) — 같은 프로세스가 한 번 더 잡아 보면 받기가 쥐었는지 안다
+  const 잠금모듈 = require('../tools/lib/게시성과잠금.js');
+  const 잠겼나 = () => { const l = 잠금모듈.잡기(c.자리.게시잠금, { 다시: 1 }); if (!l) return true; l.풀기(); return false; };
+  const c = 받기.설정({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'),
+    요약다시: (root, 덧) => { 요약들.push(root); 요약때.push({ 넘김: 덧?.잠금 ?? null, 잠김: 잠겼나() }); return 요약결과; },
+    올리기: async (root, 경로들) => { 올림.push(경로들); return { 결과: 올림결과, 이유: 'origin 위에 얹지 못한 경로가 있다' }; },
+    바탕맞추기: (root, 경로들, 지킬것) => { 맞춤.push({ root, 경로들, 지킬것, 잠금있음: 잠겼나() }); return 맞춤결과; } });
+  const 장부 = ['docs/_ops/게시성과.jsonl'];
+  const 두경로 = ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md'];
+  const 실사 = 'docs/마케팅/제작양식/PULSE_실사학습.json';
+  const 표시 = () => 받기.대기읽기(c.자리.게시대기);
+  // 1) 장부 올리기가 실패하면 바탕 맞추기 · 요약까지 가지 않는다
+  write(c.자리.게시대기, JSON.stringify({ summaryPending: false, pushPending: true, lines: 3 }));
+  올림결과 = '멈춤';
+  let 요약 = {}, 알림 = [];
+  assert.equal(await 받기.남은일(c, 요약, 알림, 0), false);
+  assert.deepEqual([올림, 맞춤.length, 요약들.length], [[장부], 0, 0]);
+  assert.match(알림.join(' '), /게시 성과 장부를 origin에 올리지 못했습니다\(멈춤\(origin 위에 얹지 못한 경로가 있다\)\)/);
+  assert.equal(표시().ledgerPushed, undefined);
+  // 2) 장부는 올렸는데 바탕 맞추기가 바쁨 — 표시에 장부 올림을 적고 멈춘다(요약 · 생성물은 다음 회차)
+  올림결과 = '올림';
+  요약 = {}; 알림 = [];
+  assert.equal(await 받기.남은일(c, 요약, 알림, 0), false);
+  assert.deepEqual(올림, [장부, 장부]);
+  assert.equal(맞춤.length, 1);
+  assert.equal(맞춤[0].root, 작업본);
+  assert.deepEqual(맞춤[0].경로들, ['docs/마케팅/게시성과.md', 실사]);
+  assert.equal(맞춤[0].지킬것('docs/마케팅/게시성과.md', Buffer.from('x')), false, '요약은 늘 도구 몫');
+  assert.equal(맞춤[0].지킬것(실사, Buffer.from('x')), true, '도구가 쓴 기록이 없는 실사 학습은 지킨다');
+  assert.equal(맞춤[0].잠금있음, true, '바탕은 게시 성과 잠금 안에서 맞춘다(GPT GA1 · 카본 A1)');
+  assert.equal(잠겼나(), false, '맞춘 뒤 잠금을 푼다');
+  assert.equal(요약들.length, 0);
+  assert.equal(표시().ledgerPushed, true);
+  assert.equal(표시().summaryPending, true, '장부를 올렸으면 요약을 다시 만들 일로 적는다(GPT GA4)');
+  assert.match(알림.join(' '), /바탕을 origin 판으로 맞추지 못했습니다\(바쁨\)/);
+  // 3) 다음 회차: 장부는 따로 다시 올리지 않고, 바탕을 맞춰 바뀐 생성물이 있으면 요약이 이미 됐어도 다시 만든 뒤 올린다
+  맞춤결과 = { 결과: '맞춤', 바꿈: ['docs/마케팅/게시성과.md'], 건너뜀: [] };
+  요약 = {}; 알림 = [];
+  assert.equal(await 받기.남은일(c, 요약, 알림, 0), true, 알림.join(' '));
+  assert.deepEqual(올림, [장부, 장부, 두경로]);
+  assert.deepEqual(요약들, [작업본], '옛 바탕 위에서 만든 요약을 origin 판 위에서 다시 만든다');
+  assert.equal(요약.생성물바탕, '맞춤(docs/마케팅/게시성과.md)');
+  assert.equal(표시(), null);
+  // 바탕 맞추기부터 요약 다시 만들기까지 잠금 하나를 쥐고, 그 잠금(손잡이)을 자식에게 넘긴다(GPT GA6 — 사이에 풀면 남이 잡아 자식이 75로 끝났다)
+  assert.match(String(요약때[0].넘김?.token), new RegExp(`^${process.pid}:\\d+:받기$`));
+  assert.ok(Number.isInteger(요약때[0].넘김?.fd), '자식에게 넘길 손잡이');
+  assert.equal(요약때[0].잠김, true, '요약을 만드는 동안 받기의 잠금이 그대로 있다');
+  assert.equal(요약때[0].넘김.열림, false, '끝나면 받기가 잠금을 푼다');
+  assert.equal(잠겼나(), false, '끝나면 잠금을 푼다');
+  // 4) 요약이 잠금으로 건너뛰면(게시성과.js 종료 75 → LOCKED) 요약 · 생성물은 올리지 않고 잠김을 알린다 · 표시는 남는다
+  맞춤결과 = { 결과: '그대로', 바꿈: [], 건너뜀: [] };
+  요약결과 = { ok: false, error: 'LOCKED' };
+  write(c.자리.게시대기, JSON.stringify({ summaryPending: true, pushPending: true, lines: 1 }));
+  요약 = {}; 알림 = [];
+  assert.equal(await 받기.남은일(c, 요약, 알림, 1), false);
+  assert.deepEqual(올림, [장부, 장부, 두경로, 장부]);
+  assert.match(요약.게시성과요약, /잠김/);
+  assert.match(알림.join(' '), /요약을 다시 만들지 못했습니다\(잠김/);
+  assert.equal(표시().summaryPending, true);
+  // 6) 옛 판이 잠김을 「다시 만듦」으로 적고 남긴 표시({ summaryPending: false, pushPending: true })는 바탕이 이미 origin 판이어도
+  //    장부를 올린 뒤 요약을 다시 만들어 올린다(GPT GA4 — 12-12 23:23 실제 표시가 이 꼴이었다)
+  요약결과 = { ok: true };
+  맞춤결과 = { 결과: '그대로', 바꿈: [], 건너뜀: [] };
+  write(c.자리.게시대기, JSON.stringify({ summaryPending: false, pushPending: true, lines: 907, summaryAt: '2026-12-12T14:23:54.968Z' }));
+  올림.length = 0; 요약들.length = 0;
+  요약 = {}; 알림 = [];
+  assert.equal(await 받기.남은일(c, 요약, 알림, 0), true, 알림.join(' '));
+  assert.deepEqual(올림, [장부, 두경로]);
+  assert.deepEqual(요약들, [작업본]);
+  assert.equal(표시(), null);
+  // 7) 다른 판정 실행이 게시 성과 잠금을 쥐고 있으면 바탕을 맞추지 않고(생성물을 덮지 않고) 바쁨으로 멈춘다(GPT GA1 · 카본 A1)
+  write(c.자리.게시대기, JSON.stringify({ summaryPending: true, pushPending: true, lines: 1, ledgerPushed: true }));
+  const 남의잠금 = 잠금모듈.잡기(c.자리.게시잠금, { 누가: '판정' });
+  assert.ok(남의잠금);
+  try {
+    const 앞맞춤 = 맞춤.length;
+    요약 = {}; 알림 = [];
+    assert.equal(await 받기.남은일(c, 요약, 알림, 0), false);
+    assert.equal(맞춤.length, 앞맞춤, '잠금을 못 잡으면 바탕 맞추기를 부르지 않는다');
+    assert.match(요약.생성물바탕, /^바쁨/);
+    assert.match(알림.join(' '), /바탕을 origin 판으로 맞추지 못했습니다\(바쁨/);
+    assert.equal(남의잠금.열림, true);
+    assert.equal(잠겼나(), true, '남의 잠금은 그대로');
+    // 8) 요약만 남았을 때(올리기는 끝남)도 잠금을 못 잡으면 요약을 부르지 않고 잠김으로 멈춘다
+    write(c.자리.게시대기, JSON.stringify({ summaryPending: true, pushPending: false, lines: 1 }));
+    const 앞요약 = 요약들.length;
+    요약 = {}; 알림 = [];
+    assert.equal(await 받기.남은일(c, 요약, 알림, 0), false);
+    assert.equal(요약들.length, 앞요약, '잠금을 못 잡으면 요약을 부르지 않는다');
+    assert.match(요약.게시성과요약, /^못 만듦\(잠김/);
+    assert.match(알림.join(' '), /요약을 다시 만들지 못했습니다\(잠김/);
+    assert.equal(표시().summaryPending, true);
+  } finally { 남의잠금.풀기(); }
+  // 5) 채널 성과는 예전 흐름 그대로(장부를 따로 올리지 않고 바탕도 맞추지 않는다)
+  const 채널올림 = [];
+  const c2 = 받기.설정({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 채널요약다시: () => ({ ok: true }),
+    올리기: async (root, 경로들) => { 채널올림.push(경로들); return { 결과: '올림' }; }, 바탕맞추기: () => { throw new Error('부르면 안 된다'); } });
+  write(c2.자리.채널대기, JSON.stringify({ summaryPending: true, pushPending: true, lines: 1 }));
+  assert.equal(await 받기.채널남은일(c2, {}, [], 1), true);
+  assert.deepEqual(채널올림, [['docs/_ops/채널성과.jsonl', 'docs/마케팅/채널성과.md']]);
+});
+
+test('12-12 받기 생성물바탕맞추기 기본값: 공용 작업본이 아니거나 origin이 없으면 해당 없음, 게시성과요약은 운영 사본(받기와 같은 판)의 도구를 --안따라감으로 부르고 종료 75를 LOCKED로 본다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const d = tmp(t, 'recv-genbase-default');
+  const 작업본 = path.join(d, 'repo');
+  fs.mkdirSync(작업본, { recursive: true });
+  const c = 받기.설정({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local') });
+  assert.deepEqual(c.바탕맞추기(작업본, ['docs/마케팅/게시성과.md']), { 결과: '해당 없음', 바꿈: [], 건너뜀: [] }, 'git 저장소가 아니다');
+  const g = (...args) => { const r = spawnSync('git', args, { cwd: 작업본, encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); };
+  g('init', '-q');
+  assert.deepEqual(c.바탕맞추기(작업본, ['docs/마케팅/게시성과.md']), { 결과: '해당 없음', 바꿈: [], 건너뜀: [] }, 'origin이 없다');
+  const src = fs.readFileSync(path.join(REPO, 'tools', '서버자동화', '받기.cjs'), 'utf8');
+  assert.match(src, /const 같은판 = path\.join\(저장소, 'tools', '게시성과\.js'\)/, '받기와 같은 판(운영 사본)의 도구를 먼저 쓴다');
+  assert.match(src, /\.\.\.\(tool === 같은판 \? \['--안따라감'\] : \[\]\)/);
+  assert.match(src, /if \(r\.status === 75\) return \{ ok: false, error: 'LOCKED' \}/);
+  assert.match(src, /if \(원격\.error \|\| 원격\.status === null\) return \{ 결과: '실패'/, 'origin 주소를 못 읽으면(시간 초과) 해당 없음으로 넘기지 않는다(GPT GA11)');
 });
 
 test('v3 GB5 · GB6 받기: 깨진 PC 자격판정.json은 LOCAL_JSON_CORRUPT로 덮지 않고, 보존 파일은 그새 생긴 PC 파일을 덮지 않는다', async (t) => {

@@ -534,8 +534,10 @@ async function 갱신(옵션 = {}) {
   const 남기기 = (값) => {
     if (!옵션.실행) return 값;
     const 멈춤값 = 값.결과 === '멈춤' || 값.결과 === '실패';
-    // 같은 까닭으로 계속 멈춰 있으면 처음 본 시각을 이어 간다 — 감시가 30분 넘게 이어진 것만 알린다
-    const 이어서 = 멈춤값 && 이전 && ['stopped', 'failed'].includes(이전.state) && 이전.reasonKey === 값.까닭;
+    // 멈춘 채로 이어지면 처음 멈춘 시각을 이어 간다 — 감시가 30분 넘게 이어진 것만 알린다. 12-12 전에는 까닭이 바뀔 때마다(「기록 쓰는 중」 ↔
+    // 「겹친다」) 다시 0이 되어, 운영 사본이 12-11부터 따라가지 못하는데도 30분 경보가 거의 울리지 않았다. 까닭별 시각은 reasonSince에 둔다.
+    const 이어서 = 멈춤값 && 이전 && ['stopped', 'failed'].includes(이전.state);
+    const 같은까닭 = 이어서 && 이전.reasonKey === 값.까닭;
     // 안올림을 모르는 회차(fetch 실패 같은 예외)는 지난 목록·처음 본 시각을 이어 간다 — 6시간 알림 시계가 다시 0이 되지 않게
     const 안올림 = 값.안올림 || 이전?.unpushed || [];
     // 처음 본 때는 경로마다 잇는다. 앞 기록이 올라가고 다른 기록이 남으면 그 시각을 물려받지 않는다(11-26, 03:42에 남은 기록 11개가 11-23부터로 적혔다)
@@ -546,6 +548,7 @@ async function 갱신(옵션 = {}) {
       checkedAt: 지금, state: 멈춤값 ? (값.결과 === '멈춤' ? 'stopped' : 'failed') : 'ok',
       head: 값.머리 || null, origin: 값.origin || null, behind: Number.isSafeInteger(값.뒤짐) ? 값.뒤짐 : null,
       stoppedSince: 멈춤값 ? (이어서 && 이전.stoppedSince ? 이전.stoppedSince : 지금) : null,
+      reasonSince: 멈춤값 ? (같은까닭 && (이전.reasonSince || 이전.stoppedSince) ? (이전.reasonSince || 이전.stoppedSince) : 지금) : null,
       reasonKey: 멈춤값 ? 값.까닭 : null, reason: 값.이유 || null, paths: (값.걸림 || []).slice(0, 10),
       // 운영 도구가 쓰고 아직 origin에 없는 기록 — 6시간 넘게 남으면 감시가 알린다
       unpushedSince: 처음본 ? 처음본[0]?.[1] || null : 안올림.length ? (이전?.unpushedSince || 지금) : null, unpushed: 안올림.slice(0, 50),

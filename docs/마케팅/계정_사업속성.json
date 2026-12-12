@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-19",
+  "updatedAt": "2026-12-12",
   "definition": "business는 주 홍보 사업, contentTrack은 콘텐츠 이름. SYNK는 회사 공통 계정이며 보조 사업에 중복 합산하지 않는다. 새 계정은 목적·근거를 적기 전 지도 생성이 실패한다.",
   "accounts": {
     "lab-youtube": {
@@ -400,58 +400,58 @@
       ]
     },
     "yuhokorean-youtube": {
-      "business": "LAB",
+      "business": "SHIFT",
       "secondaryBusinesses": [],
-      "contentTrack": "yuhokorean",
-      "purpose": "유호의 글로벌 한국어 학습 콘텐츠를 통한 LAB 교육 유입",
-      "classificationBasis": "한국어 교육 소개 및 YouTube·Instagram·Facebook 교육 카테고리 설정 기록에 따른 LAB 배정. 취업·정착 목적의 PATH 전용 계정이라는 근거는 없음.",
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 yuhokorean 전환)",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 yuhokorean 5종을 SYNK SHIFT 글로벌 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/새브랜드_계정세팅_20261103.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "yuhokorean-instagram": {
-      "business": "LAB",
+      "business": "SHIFT",
       "secondaryBusinesses": [],
-      "contentTrack": "yuhokorean",
-      "purpose": "유호의 글로벌 한국어 학습 콘텐츠를 통한 LAB 교육 유입",
-      "classificationBasis": "한국어 교육 소개 및 YouTube·Instagram·Facebook 교육 카테고리 설정 기록에 따른 LAB 배정. 취업·정착 목적의 PATH 전용 계정이라는 근거는 없음.",
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 yuhokorean 전환)",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 yuhokorean 5종을 SYNK SHIFT 글로벌 채널로 전환했다. Instagram @synkshift 사용 불가로 예비 핸들 @synkshift_ai 적용.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/새브랜드_계정세팅_20261103.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "yuhokorean-tiktok": {
-      "business": "LAB",
+      "business": "SHIFT",
       "secondaryBusinesses": [],
-      "contentTrack": "yuhokorean",
-      "purpose": "유호의 글로벌 한국어 학습 콘텐츠를 통한 LAB 교육 유입",
-      "classificationBasis": "한국어 교육 소개 및 YouTube·Instagram·Facebook 교육 카테고리 설정 기록에 따른 LAB 배정. 취업·정착 목적의 PATH 전용 계정이라는 근거는 없음.",
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 yuhokorean 전환)",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 yuhokorean 5종을 SYNK SHIFT 글로벌 채널로 전환했다. TikTok @synkshift 사용 불가로 예비 핸들 @synkshift_ai 적용.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/새브랜드_계정세팅_20261103.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "yuhokorean-facebook": {
-      "business": "LAB",
+      "business": "SHIFT",
       "secondaryBusinesses": [],
-      "contentTrack": "yuhokorean",
-      "purpose": "유호의 글로벌 한국어 학습 콘텐츠를 통한 LAB 교육 유입",
-      "classificationBasis": "한국어 교육 소개 및 YouTube·Instagram·Facebook 교육 카테고리 설정 기록에 따른 LAB 배정. 취업·정착 목적의 PATH 전용 계정이라는 근거는 없음.",
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 yuhokorean 전환)",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 yuhokorean 5종을 SYNK SHIFT 글로벌 채널로 전환했다. 프로필 사진·커버·영문 소개·웹사이트/SNS 링크·페이지 이름(SYNK SHIFT)·사용자 이름(synkshift) 반영 완료.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/새브랜드_계정세팅_20261103.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "yuhokorean-threads": {
-      "business": "LAB",
+      "business": "SHIFT",
       "secondaryBusinesses": [],
-      "contentTrack": "yuhokorean",
-      "purpose": "유호의 글로벌 한국어 학습 콘텐츠를 통한 LAB 교육 유입",
-      "classificationBasis": "한국어 교육 소개 및 YouTube·Instagram·Facebook 교육 카테고리 설정 기록에 따른 LAB 배정. 취업·정착 목적의 PATH 전용 계정이라는 근거는 없음.",
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 yuhokorean 전환)",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 yuhokorean 5종을 SYNK SHIFT 글로벌 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/새브랜드_계정세팅_20261103.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "shift-class-naverblog": {
@@ -477,25 +477,25 @@
       ]
     },
     "politics-youtube": {
-      "business": "PULSE",
+      "business": "SHIFT",
       "secondaryBusinesses": [],
-      "contentTrack": "몽글몽글",
-      "purpose": "몽글몽글 정치 채널",
-      "classificationBasis": "몽글몽글 정치 채널. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT Korea 한국어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 몽글몽글 전환)",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 몽글몽글 2종을 SYNK SHIFT Korea 한국어 채널로 전환했다. YouTube @synkshift.kr 사용 불가로 예비 핸들 @synkshift_kr 적용.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/새브랜드_계정세팅_20261103.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "politics-facebook": {
-      "business": "PULSE",
+      "business": "SHIFT",
       "secondaryBusinesses": [],
-      "contentTrack": "몽글몽글",
-      "purpose": "몽글몽글 정치 채널",
-      "classificationBasis": "몽글몽글 정치 채널. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT Korea 한국어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 몽글몽글 전환)",
+      "classificationBasis": "2026-12-09 유호님 확정으로 게시글 0건 상태의 몽글몽글 2종을 SYNK SHIFT Korea 한국어 채널로 전환했다. 프로필 사진·커버·한국어 소개·웹사이트 링크·페이지 이름(SYNK SHIFT Korea)·사용자 이름(synkshift.kr) 반영 완료.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/새브랜드_계정세팅_20261103.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "shift-brunch": {
@@ -507,6 +507,17 @@
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
         "docs/마케팅/채널과_발행.md"
+      ]
+    },
+    "shift-x": {
+      "business": "SHIFT",
+      "secondaryBusinesses": [],
+      "contentTrack": "SHIFT",
+      "purpose": "SYNK SHIFT 글로벌 영어 실전 AI 제품·실무 데모(솔리오·모티프·숏폼 자동 제작, 2026-12-09 신규 개설)",
+      "classificationBasis": "2026-12-09 유호님 신규 가입 및 배너·프로필·영문 소개·웹사이트 공개 확인 완료.",
+      "classificationSourcePaths": [
+        "docs/마케팅_정본.md",
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "lab-vn-tiktok": {
@@ -917,14 +928,14 @@
       ]
     },
     "lab-au-youtube": {
-      "business": "LAB",
+      "business": "PULSE",
       "secondaryBusinesses": [],
-      "contentTrack": "LAB",
-      "purpose": "현지 한국어 학습 콘텐츠",
-      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "PULSE",
+      "purpose": "SYNK 엔터테인먼트 걸그룹 RIVET 공식 유튜브 채널(2026-12-09 휴면 LAB 호주 전환)",
+      "classificationBasis": "2026-12-09 유호님 승인으로 구독자 0명의 휴면 LAB 호주 유튜브를 RIVET Official(@rivet_synk) 공식 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/채널과_발행.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "lab-au-tiktok": {
@@ -961,14 +972,14 @@
       ]
     },
     "lab-nz-youtube": {
-      "business": "LAB",
+      "business": "PULSE",
       "secondaryBusinesses": [],
-      "contentTrack": "LAB",
-      "purpose": "현지 한국어 학습 콘텐츠",
-      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "PULSE",
+      "purpose": "SYNK 엔터테인먼트 오리지널 캐릭터 5종 전용 유튜브 채널(2026-12-09 휴면 LAB 뉴질랜드 전환)",
+      "classificationBasis": "2026-12-09 유호님 승인으로 구독자 0명의 휴면 LAB 뉴질랜드 유튜브를 SYNK Originals(@synkoriginals) 공식 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/채널과_발행.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "lab-nz-instagram": {
@@ -1005,14 +1016,14 @@
       ]
     },
     "lab-ca-youtube": {
-      "business": "LAB",
+      "business": "PULSE",
       "secondaryBusinesses": [],
-      "contentTrack": "LAB",
-      "purpose": "현지 한국어 학습 콘텐츠",
-      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "contentTrack": "PULSE",
+      "purpose": "SYNK 엔터테인먼트 보이그룹 NOCTIN 공식 유튜브 채널(2026-12-09 휴면 LAB 캐나다 전환)",
+      "classificationBasis": "2026-12-09 유호님 승인으로 구독자 0명의 휴면 LAB 캐나다 유튜브를 NOCTIN(@noctin_synk) 공식 채널로 전환했다.",
       "classificationSourcePaths": [
         "docs/마케팅_정본.md",
-        "docs/마케팅/채널과_발행.md"
+        "docs/마케팅/sns-계정.json"
       ]
     },
     "lab-ca-instagram": {

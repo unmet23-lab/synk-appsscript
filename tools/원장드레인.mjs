@@ -439,6 +439,21 @@ export function spoolDirProblem(spoolDir) {
   return null;
 }
 
+/**
+ * 보낼 조각 수 — 스풀 뿌리와 deferred/의 seg-*.jsonl. 폴더가 없으면 0으로 센다. 뿌리나 deferred/를 그 밖의 까닭(권한 · 입출력 · 폴더 아님)으로
+ * 못 읽으면 null이다 — 셀 수 없는 스풀을 빈 스풀로 보고 조용히 건너뛰지 않게 한다(12-12 GPT GA12 · 카본 A4).
+ */
+export function pendingSegments(spoolDir) {
+  let count = 0;
+  for (const folder of ['', 'deferred']) {
+    try { count += fs.readdirSync(path.join(path.resolve(spoolDir), folder)).filter(n => SEGMENT.test(n)).length; } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      return null;
+    }
+  }
+  return count;
+}
+
 /** 진단용으로만 보류 헤더를 제외한다. 실제 이동 시에는 스풀러가 원래 줄과 인덱스를 지킨다. */
 export function parseSpoolForReport(text) {
   return parseJsonlLines(stripUtf8Bom(text).replace(/^(?:\r?\n)*\{"_spoolHold":[^\n]*/, ''));
@@ -534,8 +549,17 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
     print(r, r.skipped ? '건너뜀(스위치 꺼짐)' : `드라이런: 줄 ${r.records} · 보낼 RPC ${r.rpcCalls} · 격리될 줄 ${r.wouldQuarantine} · 읽지 못한 줄 ${r.unreadable}`);
     return 0;
   }
+  // 정기 작업(매시 55분)은 보낼 것이 없거나 자격이 없으면 조용히 0으로 건너뛴다(12-12 — 자격이 없는 PC에서 매시간 종료 1로 끝나
+  // 예약 결과가 늘 실패로 보였다). 스풀이 남았는데 자격이 없으면 그 수만 알린다(아침 점검이 본다). 자격 값은 저장소에 두지 않는다.
+  // --url을 손으로 준 실행은 지금처럼 주소부터 검사해 틀리면 1로 끝낸다(건너뛰기는 정기 작업 꼴인 --url 없는 실행만).
+  const pending = spoolDirProblem(spoolDir) ? null : pendingSegments(spoolDir);
+  if (pending === 0 && !o.url) { print({ ok: true, skipped: true, reason: 'empty_spool', pending: 0 }, '건너뜀(보낼 스풀 없음)'); return 0; }
   const config = loadSupabaseConfig(env, { homeDir });
   if (config?.mismatch) { err('받지 않음: URL_KEY_ORIGIN_MISMATCH — 서비스 키와 같은 출처의 Supabase 주소가 아니다'); return 1; }
+  if (pending !== null && !o.url && !(config?.url && config?.key)) {
+    print({ ok: true, skipped: true, reason: 'no_credentials', pending }, `건너뜀(자격 없음 — 보낼 스풀 조각 ${pending}개가 남아 있다)`);
+    return 0;
+  }
   if (o.url && config?.key) {
     // --url이 설정의 프로젝트와 다르면 그 키를 남의 프로젝트로 보내지 않는다
     let a; let b;

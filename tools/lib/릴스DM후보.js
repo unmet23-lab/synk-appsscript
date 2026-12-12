@@ -181,7 +181,11 @@ function inspectEpisode(repo, episode, { now = Date.now(), mediaFallbackRoot = M
       (row.플랫폼 === 'instagram' || /-instagram$/.test(row.계정)) &&
       !hidden.some(other => other.계정 === row.계정 && (other.주소 === row.주소 || (row.게시물ID && other.게시물ID === row.게시물ID))));
     if (!published.length) return { candidates, issues };
-    const prep = readJson(path.join(folder, '게시', '준비.json'));
+    // 준비표 없이 손으로 올린 편(ORIG5 · PULSE 티저처럼 게시결과만 있는 편)은 DM 원고(원고.json) 판이 없어 고를 것이 없다(12-12 —
+    // 매 회차 ENOENT를 「⚠ 점검」으로 내 예약큐 회차가 사람 몫으로 끝났다). 준비표가 있는데 판이 안 맞는 경우는 아래에서 그대로 알린다.
+    const prepFile = path.join(folder, '게시', '준비.json');
+    if (!fs.existsSync(prepFile)) return { candidates, issues };
+    const prep = readJson(prepFile);
     requireMatch(Array.isArray(prep.판), '준비표에 판 목록이 없습니다.');
     const config = loadAccounts(path.join(repo, 'docs/마케팅/sns-계정.json'));
     for (const account of new Set(published.map(row => row.계정))) {

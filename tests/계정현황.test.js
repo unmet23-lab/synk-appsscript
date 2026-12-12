@@ -39,3 +39,18 @@ test('새 계정은 홍보 사업과 근거를 먼저 정해야 원장에 들어
  assert.throws(()=>classification({accounts:{}},'new'),/계정 사업 속성이 빠졌습니다/);
  assert.equal(classification({accounts:{new:{business:'LAB',contentTrack:'yuhokorean',purpose:'한국어 학습',classificationBasis:'채널 개설 원문',classificationSourcePaths:['docs/source.md']}}},'new').business,'LAB');
 });
+test('실제 계정 원장 · 회사 카탈로그의 모든 계정은 사업 속성 짝을 함께 갖고 카탈로그와 같은 분류다',()=>{
+ // 12-12: 12-09에 shift-x를 sns-계정.json과 카탈로그에만 넣고 계정_사업속성.json에는 넣지 않아, 예약큐의 「편 요약 보내기」가
+ // 매번 「계정 사업 속성이 빠졌습니다: shift-x」로 멈췄다. 같은 날 바꾼 열 계정(yuhokorean 5종 · 몽글몽글 2종 · 휴면 LAB 유튜브 3종)도
+ // 카탈로그만 고쳐서, 지도를 다시 만들면 12-09 전환이 되돌아갈 뻔했다. 계정을 더하거나 바꿀 때는 세 파일을 함께 고친다.
+ const fs=require('node:fs'),path=require('node:path'),root=path.join(__dirname,'..');
+ const read=f=>JSON.parse(fs.readFileSync(path.join(root,f),'utf8').replace(/^\uFEFF/,''));
+ const registry=read('docs/마케팅/sns-계정.json'),assignments=read('docs/마케팅/계정_사업속성.json');
+ const catalog=read('docs/마케팅/온라인마케팅지도/engagement/company/account-catalog.json');
+ const ids=[...new Set([...Object.keys(registry.accounts),...catalog.accounts.map(row=>row.id)])];
+ const missing=ids.filter(id=>{try{classification(assignments,id);return false;}catch{return true;}});
+ assert.deepEqual(missing,[],'계정을 더할 때 계정_사업속성.json에도 목적과 근거를 함께 넣는다');
+ const keys=['business','secondaryBusinesses','contentTrack','purpose','classificationBasis','classificationSourcePaths'];
+ const differ=catalog.accounts.filter(row=>keys.some(k=>JSON.stringify(classification(assignments,row.id)[k])!==JSON.stringify(row[k]))).map(row=>row.id);
+ assert.deepEqual(differ,[],'카탈로그는 계정_사업속성.json으로 만든다(build-map.mjs) — 카탈로그만 고치면 다음 지도 생성 때 되돌아간다');
+});

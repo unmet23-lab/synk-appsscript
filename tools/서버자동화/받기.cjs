@@ -114,14 +114,16 @@ function 설정(옵션 = {}) {
     미리보기: 옵션.미리보기 === true,
     잠금: 옵션.잠금 || path.join(작업본, '.tmp', '서버자동화', '받기.lock'),
     작업본,
-    // 게시 성과 요약 다시 만들기(시험이 바꿔 끼운다) → { ok, error }
-    요약다시: 옵션.요약다시 || ((root) => 게시성과요약(root)),
+    // 게시 성과 요약 다시 만들기(시험이 바꿔 끼운다) → { ok, error }. 덧.잠금: 받기가 쥔 게시 성과 잠금(손잡이를 넘겨 자식이 이어 쓴다)
+    요약다시: 옵션.요약다시 || ((root, 덧) => 게시성과요약(root, 덧)),
     // 채널 성과 요약 다시 만들기(시험이 바꿔 끼운다) → { ok, error }
     채널요약다시: 옵션.채널요약다시 || ((root) => 채널성과요약(root)),
     // 채널 장부 공용 잠금(<작업본>/output/채널성과/잠금 — 채널성과.js 장부잠금과 같은 것). 잡혀 있으면 채널잠금기다림ms(기본 30초)까지 기다린다.
     채널잠금: 옵션.채널잠금 || (() => require('../채널성과.js').장부잠금(작업본, { 기다림ms: Number.isFinite(옵션.채널잠금기다림ms) ? 옵션.채널잠금기다림ms : 30_000 })),
     // 장부 · 요약을 origin에 올리기(공용 작업본 · 운영 사본에서만 실제로 올린다 — tools/lib/장부올리기.js). 시험이 바꿔 끼운다.
     올리기: 옵션.올리기 || ((root, 경로들, 메시지) => require('../lib/장부올리기.js').장부올리기(경로들, 메시지, { 저장소: root })),
+    // 생성물(요약 · 실사 학습)의 바탕을 origin 판으로 맞추기(12-12). 시험이 바꿔 끼운다. → { 결과, 바꿈, 건너뜀 }
+    바탕맞추기: 옵션.바탕맞추기 || 생성물바탕맞추기,
     자리: {
       방문요약: path.join(로컬, 'synk', 'site-visits', 'summary.json'),
       건강요약: path.join(로컬, 'synk', 'sns-health', 'summary.json'),
@@ -599,17 +601,15 @@ function 자격쓰기(자리, 서버buf) {
   } finally { 풀기(); }
 }
 
-/** 게시성과.js와 같은 잠금(output/게시성과/잠금, 두 시간 넘으면 낡음). → 풀기 | null */
-function 게시잠금(file, 지금 = Date.now()) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const token = `${process.pid}:${지금}:받기`;
-  const take = () => { try { fs.writeFileSync(file, token, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } };
-  let held = take();
-  if (!held) {
-    try { if (지금 - fs.statSync(file).mtimeMs >= 2 * 3_600_000) { fs.unlinkSync(file); held = take(); } } catch { held = false; }
-  }
-  if (!held) return null;
-  return () => { try { if (fs.readFileSync(file, 'utf8') === token) fs.unlinkSync(file); } catch { /* 이미 없음 */ } };
+/** 게시성과.js와 같은 잠금(output/게시성과/잠금 — OS가 쥐고 OS가 푼다, lib/게시성과잠금.js). → { token, fd, 풀기 } | null(남이 쥠) */
+function 게시잠금잡기(file) {
+  return require('../lib/게시성과잠금.js').잡기(file, { 누가: '받기' });
+}
+
+/** 게시잠금잡기의 풀기만 → 풀기 | null */
+function 게시잠금(file) {
+  const 잠금 = 게시잠금잡기(file);
+  return 잠금 ? () => 잠금.풀기() : null;
 }
 
 /**
@@ -697,12 +697,38 @@ function 채널성과요약(root) {
   return r.status === 0 ? { ok: true } : { ok: false, error: `EXIT_${r.status ?? 'SPAWN'}` };
 }
 
-/** 공용 작업본에서 node tools/게시성과.js --요약 --실행 --저장소 <작업본> → { ok, error } */
-function 게시성과요약(root) {
-  const tool = [path.join(root, 'tools', '게시성과.js'), path.join(저장소, 'tools', '게시성과.js')].find((f) => fs.existsSync(f));
+/**
+ * 공용 작업본에서 node tools/게시성과.js --요약 --실행 --안따라감 --저장소 <작업본> → { ok, error }
+ * 도구는 이 받기와 같은 판(운영 사본 — origin을 따라간다)을 먼저 쓴다(12-12 — 공용 작업본의 도구는 남의 미커밋이나 옛 판일 수 있다).
+ * 바탕은 받기가 맞추므로 따라가기를 건너뛴다(--안따라감 — 따라가기까지 하면 180초 한도를 넘겼다). 잠금으로 건너뛰면(종료 75) LOCKED.
+ * 잠금: 받기가 쥔 게시 성과 잠금 — 그 손잡이를 stdio 3으로 넘기고 SYNK_POST_PERF_LOCK=3을 줘 자식이 그 잠금을 이어 쓴다(풀기는 받기가 한다,
+ * 12-12 GPT GA6 · 12-13 OS 잠금). 넘긴 손잡이는 자식이 끝날 때까지 잠금을 지킨다. 손잡이가 다른 자식에게 새지 않게 spawnSync만 쓴다.
+ */
+function 게시성과요약(root, { 잠금 = null } = {}) {
+  const 같은판 = path.join(저장소, 'tools', '게시성과.js');
+  const tool = [같은판, path.join(root, 'tools', '게시성과.js')].find((f) => fs.existsSync(f));
   if (!tool) return { ok: false, error: 'TOOL_MISSING' };
-  const r = spawnSync(process.execPath, [tool, '--요약', '--실행', '--저장소', root], { cwd: root, encoding: 'utf8', timeout: 180000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
-  return r.status === 0 ? { ok: true } : { ok: false, error: `EXIT_${r.status ?? 'SPAWN'}` };
+  const { env, stdio } = require('../lib/게시성과잠금.js').물려줄설정(잠금);
+  const r = spawnSync(process.execPath, [tool, '--요약', '--실행', ...(tool === 같은판 ? ['--안따라감'] : []), '--저장소', root], { cwd: root, encoding: 'utf8', timeout: 300000, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env, stdio });
+  if (r.status === 75) return { ok: false, error: 'LOCKED' };
+  return r.status === 0 ? { ok: true } : { ok: false, error: `EXIT_${r.status ?? (r.error && r.error.code === 'ETIMEDOUT' ? 'TIMEOUT' : 'SPAWN')}` };
+}
+
+/**
+ * 공용 작업본의 생성물 바탕을 origin 판으로(lib/git-publish-core.cjs 생성물바탕맞추기). 공용 작업본이 아니거나 origin이 없으면 맞출 판이 없다(해당 없음).
+ * 시험은 설정의 바탕맞추기를 바꿔 끼운다.
+ */
+function 생성물바탕맞추기(root, 경로들, 지킬것) {
+  const 없음 = { 결과: '해당 없음', 바꿈: [], 건너뜀: [] };
+  if (!require('../lib/장부올리기.js').공용작업본인가(root)) return 없음;
+  const 원격 = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  // origin 주소를 못 읽었으면(시간 초과 · 실행 실패) 맞출 판이 없는 것과 다르다 — 해당 없음으로 넘기지 않고 실패로 멈춘다(12-12 GPT GA11)
+  if (원격.error || 원격.status === null) return { 결과: '실패', 바꿈: [], 건너뜀: [], 이유: `origin 주소를 읽지 못했다(${원격.error?.code || 원격.signal || '끊김'})` };
+  if (원격.status !== 0) return 없음;
+  const r = require('../lib/git-publish-core.cjs').생성물바탕맞추기({ 저장소: root, 경로들, 지킬것 });
+  // origin 판으로 되돌린 실사 학습 한 장은 도구 몫으로 적는다 — 공용 작업본 HEAD가 origin보다 뒤여도 바로 다시 만들 수 있게(그 판은 origin에 있다)
+  if (r.바꿈.includes(실사학습경로)) try { require('../lib/실사학습상태.js').마지막쓰기기록(root, 실사학습경로); } catch { /* 다음 따라가기 뒤 다시 만든다 */ }
+  return r;
 }
 
 /** 남은 게시 성과 일 표시 읽기. 없으면 null, 깨졌으면 둘 다 남은 것으로 본다(읽기 권한 오류 등은 던진다). */
@@ -727,7 +753,18 @@ async function 남은일(c, 요약, 알림, 장부더함) {
     file: c.자리.게시대기, 요약다시: c.요약다시, 요약칸: '게시성과요약', 올리기칸: '장부올리기', 이름: '게시 성과',
     경로들: () => [...게시성과경로들, ...(실사학습도구변경인가(c.작업본) ? [실사학습경로] : [])],
     메시지: (n) => `chore(게시 성과): 서버 판정 ${n}줄 받음(서버자동화 받기)`,
+    // 12-12 — 장부부터 올리고, 생성물(요약 · 실사 학습)은 origin 판 위에서 다시 만든다. 실사 학습은 도구가 쓴 그대로일 때만 바꾼다(사람 손 변경은 지킨다).
+    장부경로: 게시성과경로들[0], 바탕칸: '생성물바탕',
+    바탕맞추기: () => c.바탕맞추기(c.작업본, [게시성과경로들[1], 실사학습경로], (p) => p === 실사학습경로 && !실사학습도구판인가(c.작업본)),
+    // 바탕 맞추기부터 요약 다시 만들기까지 게시성과.js와 같은 잠금 하나를 쥔다 — 다른 판정 실행이 요약 · 실사 학습을 쓰는 동안 그 파일을
+    // origin 판으로 바꾸지 않고(GPT GA1 · 카본 A1), 바꾼 뒤 풀었다가 남에게 잠금을 넘겨 요약을 못 만든 채 끝나지 않게(GPT GA6)
+    생성물잠금: () => 게시잠금잡기(c.자리.게시잠금),
   });
+}
+
+/** 실사 학습 한 장이 도구가 마지막으로 쓴 그대로인가(사람이 고쳤으면 false — 바탕을 맞추지 않고 지킨다). 못 읽으면 false */
+function 실사학습도구판인가(작업본) {
+  try { return require('../lib/실사학습상태.js').도구가쓴그대로인가(작업본, 실사학습경로) === true; } catch { return false; }
 }
 
 // 12-07 v2 확인 검수 GC5 · CA6 · CC7 — 게시성과.js --요약 --실행(PC)이 PULSE_실사학습.json을 다시 만들면 그 변경도 함께 올린다.
@@ -755,23 +792,70 @@ async function 대기잇기(c, 요약, 알림, 장부더함, o) {
   const file = o.file;
   let v = 대기읽기(file);
   if (!v) return true;
-  if (v.summaryPending) {
-    const r = o.요약다시(c.작업본);
-    요약[o.요약칸] = r.ok ? '다시 만듦' : `못 만듦(${r.error || '까닭 모름'})`;
-    if (!r.ok) { 알림.push(`${o.이름} 요약을 다시 만들지 못했습니다(${r.error || '까닭 모름'}) — 다음 회차에 다시 합니다.`); return false; }
-    v = { ...v, summaryPending: false, summaryAt: new Date().toISOString() };
+  const 메시지 = o.메시지(장부더함 || Number(v.lines) || 0);
+  const 올려보기 = async (경로들) => {
+    let u;
+    try { u = await c.올리기(c.작업본, 경로들, 메시지); } catch (e) { u = { 결과: '실패', 이유: String(e?.message || '').split(/\s/)[0] }; }
+    const 결과 = u?.결과 || '모름';
+    const 됨 = ['올림', '올릴 것 없음'].includes(결과);
+    요약[o.올리기칸] = 됨 ? 결과 : `${결과 === '실패' ? '실패' : 결과}${u?.이유 ? `(${String(u.이유).slice(0, 80)})` : ''}`;
+    return 됨;
+  };
+  // ① 장부 먼저(12-12) — 장부(jsonl)는 줄 덧붙임이라 origin 위에 늘 얹힌다. 생성물이 옛 바탕 때문에 막혀도 장부까지 묶여 멈추지 않게 따로 올린다
+  //   (12-08 ~ 12-12 요약 하나가 막혀 장부 900여 줄이 공용 작업본에만 남았다). 새 줄을 쓰면 장부쓰기가 표시를 새로 적어 다시 올린다.
+  if (v.pushPending && o.장부경로 && !v.ledgerPushed) {
+    if (!(await 올려보기([o.장부경로]))) {
+      알림.push(`${o.이름} 장부를 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
+      return false;
+    }
+    // 올린 장부로 요약을 다시 만든다 — 옛 판이 잠김을 「다시 만듦」으로 적고 남긴 표시({ summaryPending: false, pushPending: true })도
+    // 바탕이 이미 origin 판이라 ②가 바꾼 것이 없더라도 요약을 다시 만들게 한다(12-12 GPT GA4).
+    v = { ...v, ledgerPushed: true, ledgerPushedAt: new Date().toISOString(), summaryPending: true };
     대기쓰기(file, v);
   }
+  // ② 생성물 바탕을 origin 판으로(12-12) — 옛 바탕 위에서 만든 생성물은 합치지 않고 origin 판으로 되돌린 뒤 ③에서 다시 만든다.
+  //   게시 성과는 ②부터 ③까지 게시성과.js와 같은 잠금 하나를 쥐고, ③의 자식(게시성과.js)은 그 잠금을 이어 쓴다(12-12 GPT GA6 — 사이에 풀면
+  //   다른 판정 실행이 잡아 자식이 75로 끝나고, origin 판으로 바꾼 생성물만 남았다).
+  const 바탕할일 = v.pushPending && typeof o.바탕맞추기 === 'function';
+  let 잠금 = null;
+  if ((바탕할일 || v.summaryPending) && typeof o.생성물잠금 === 'function') {
+    잠금 = o.생성물잠금();
+    if (!잠금) {
+      const 까닭 = '다른 판정 실행이 게시 성과 잠금을 쥐고 있다';
+      if (바탕할일) {
+        요약[o.바탕칸] = `바쁨(${까닭})`;
+        알림.push(`${o.이름} 생성물의 바탕을 origin 판으로 맞추지 못했습니다(${요약[o.바탕칸]}) — 장부는 올렸고, 생성물은 다음 회차에 다시 만듭니다.`);
+      } else {
+        요약[o.요약칸] = `못 만듦(잠김 — ${까닭})`;
+        알림.push(`${o.이름} 요약을 다시 만들지 못했습니다(잠김 — ${까닭}) — 다음 회차에 다시 합니다.`);
+      }
+      return false;
+    }
+  }
+  try {
+    if (바탕할일) {
+      let r;
+      try { r = o.바탕맞추기(); } catch (e) { r = { 결과: '실패', 이유: String(e?.message || e).split('\n')[0].slice(0, 120) }; }
+      const 바꿈 = Array.isArray(r?.바꿈) ? r.바꿈 : [];
+      요약[o.바탕칸] = `${r?.결과 || '모름'}${바꿈.length ? `(${바꿈.join(', ')})` : ''}${r?.이유 ? `(${r.이유})` : ''}`;
+      if (['실패', '바쁨'].includes(r?.결과)) {
+        알림.push(`${o.이름} 생성물의 바탕을 origin 판으로 맞추지 못했습니다(${요약[o.바탕칸]}) — 장부는 올렸고, 생성물은 다음 회차에 다시 만듭니다.`);
+        return false;
+      }
+      if (바꿈.length && !v.summaryPending) { v = { ...v, summaryPending: true }; 대기쓰기(file, v); }
+    }
+    if (v.summaryPending) {
+      const r = o.요약다시(c.작업본, { 잠금 });
+      요약[o.요약칸] = r.ok ? '다시 만듦' : `못 만듦(${r.error === 'LOCKED' ? '잠김 — 다른 판정 실행이 쥐고 있다' : r.error || '까닭 모름'})`;
+      if (!r.ok) { 알림.push(`${o.이름} 요약을 다시 만들지 못했습니다(${요약[o.요약칸].replace(/^못 만듦\(|\)$/g, '')}) — 다음 회차에 다시 합니다.`); return false; }
+      v = { ...v, summaryPending: false, summaryAt: new Date().toISOString() };
+      대기쓰기(file, v);
+    }
+  } finally { 잠금?.풀기(); }
   if (v.pushPending) {
-    // PC 「SYNK 게시 성과 판정」 예약이 하던 올리기를 대신한다: 그 두 경로만 origin에 올린다(서버 extra.jsonl은 origin에 들어간 줄만 걷는다).
-    let u;
-    try {
-      u = await c.올리기(c.작업본, typeof o.경로들 === 'function' ? o.경로들() : o.경로들, o.메시지(장부더함 || Number(v.lines) || 0));
-    } catch (e) { u = { 결과: '실패', 이유: String(e?.message || '').split(/\s/)[0] }; }
-    const 결과 = u?.결과 || '모름';
-    요약[o.올리기칸] = ['올림', '올릴 것 없음'].includes(결과) ? 결과 : `${결과 === '실패' ? '실패' : 결과}${u?.이유 ? `(${String(u.이유).slice(0, 80)})` : ''}`;
-    if (!['올림', '올릴 것 없음'].includes(결과)) {
-      알림.push(`${o.이름} 장부 · 요약을 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
+    // PC 「SYNK 게시 성과 판정」 예약이 하던 올리기를 대신한다: 그 경로만 origin에 올린다(서버 extra.jsonl은 origin에 들어간 줄만 걷는다).
+    if (!(await 올려보기(typeof o.경로들 === 'function' ? o.경로들() : o.경로들))) {
+      알림.push(`${o.이름} ${v.ledgerPushed ? '요약' : '장부 · 요약'}을 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
       return false;
     }
   }
@@ -932,7 +1016,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 남은일, 채널남은일, 실사학습도구변경인가, 채널장부쓰기, 채널델타온전, 대기읽기, 보존쓰기, 로컬JSON, 원격요청, ssh인자, 설정, 채널서버중복빼기, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본, 자동화노드, 자동화노드주소, KEY, PULL_KEY, PULL_USER, KNOWN, ALIAS };
+module.exports = { 받기, 남은일, 채널남은일, 실사학습도구변경인가, 채널장부쓰기, 채널델타온전, 대기읽기, 보존쓰기, 로컬JSON, 원격요청, ssh인자, 설정, 채널서버중복빼기, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 게시잠금잡기, 게시성과요약, 장부쓰기, 기본, 자동화노드, 자동화노드주소, KEY, PULL_KEY, PULL_USER, KNOWN, ALIAS };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

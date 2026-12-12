@@ -899,3 +899,27 @@ test('Edge 폴백: Edge 길에서도 supabase.co 밖의 호스트 · 허용 밖 
     assert.deepEqual(받음, ['/rest/v1/rpc/ingest_anon_micro_signal', '/functions/v1/tier4-drain/ingest_anon_micro_signal']);
   } finally { server.closeAllConnections(); await new Promise((ok) => server.close(ok)); }
 });
+
+test('정기 실행(--url 없음)은 보낼 스풀이 없거나 자격이 없으면 조용히 0으로 건너뛰고, 남은 조각 수만 알린다(12-12)', async (t) => {
+  // 12-12 — 자격이 없는 PC에서 「SYNK 코텍스 원장드레인」이 매시간 「Supabase 주소나 서비스 키가 없다」로 종료 1을 냈다.
+  const 글 = [];
+  const io = { env: {}, homeDir: 임시(t, 'h-skip'), log: (s) => 글.push(s), err: (s) => 글.push(s) };
+  const 빈 = 임시(t, 'empty-spool');
+  assert.equal(await 드레인.main(['--스풀', 빈, '--json'], io), 0);
+  assert.deepEqual(JSON.parse(글.at(-1)), { ok: true, skipped: true, reason: 'empty_spool', pending: 0 });
+  assert.equal(await 드레인.main(['--스풀', path.join(빈, '없는자리'), '--json'], io), 0, '스풀 폴더가 아직 없어도 빈 스풀');
+  const spool = await 한줄스풀(t);
+  assert.equal(await 드레인.main(['--스풀', spool, '--json'], io), 0);
+  const 남음 = JSON.parse(글.at(-1));
+  assert.deepEqual([남음.ok, 남음.skipped, 남음.reason], [true, true, 'no_credentials']);
+  assert.ok(남음.pending >= 1);
+  assert.equal(세그먼트(spool).length >= 1, true, '자격이 없으면 스풀을 건드리지 않는다');
+  // 손으로 --url을 준 실행은 지금처럼 자격이 없으면 1이다
+  assert.equal(await 드레인.main(['--스풀', spool, '--url', URL_OK], io), 1);
+  // deferred/를 읽지 못하면(여기서는 폴더 자리에 파일 — ENOTDIR) 셀 수 없는 스풀이라 빈 스풀로 건너뛰지 않고 1로 알린다(GPT GA12 · 카본 A4)
+  const 막힘 = 임시(t, 'deferred-unreadable');
+  fs.writeFileSync(path.join(막힘, 'deferred'), 'x');
+  assert.equal(드레인.pendingSegments(막힘), null);
+  assert.equal(await 드레인.main(['--스풀', 막힘, '--json'], io), 1);
+  assert.equal(드레인.pendingSegments(path.join(막힘, '없는자리')), 0, '폴더가 없으면 0');
+});

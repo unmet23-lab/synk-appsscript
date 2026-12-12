@@ -6,7 +6,7 @@ param(
 )
 
 # SYNK CORTEX 고유 엔진 학습 원장 예약 두 개를 등록 · 조회 · 제거한다(트랙 3, 2026-12-12).
-#   SYNK 코텍스 원장드레인  매시간 :55   node tools/원장드레인.mjs --json         (자격이 없으면 그 도구가 받지 않음으로 끝난다)
+#   SYNK 코텍스 원장드레인  매시간 :55   node tools/원장드레인.mjs --json         (보낼 스풀이나 자격이 없으면 조용히 0으로 건너뛴다, 12-12)
 #   SYNK 코텍스 주간증류    매주 일요일 04:00   node tools/고유엔진주간증류.mjs --json  (자격이 없으면 드라이런으로 집계만)
 # 콘솔 창이 뜨지 않게 pythonw + tools/숨김실행.py로 부른다(허깅페이스예약설치.ps1 · 티스토리세션예약설치.ps1과 같은 방식).
 # pythonw나 C:\Program Files\nodejs\node.exe가 없으면 conhost --headless + PATH의 node.exe로 넘어간다.

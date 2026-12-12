@@ -137,6 +137,24 @@ test('그 계정 줄 뒤에 거둔 줄(보류 · 지움)이 있으면 쓰지 않
   assert.equal(f.raw(dir), before);
 });
 
+test('거둔 줄이 서버가 게시한 바로 그 게시물을 적고 있으면 사람이 이미 거둔 것이라 알리지도 쓰지도 않는다(12-12)', async t => {
+  // 12-08 오팔린 몽골 유튜브 — 서버 게시 뒤 스튜디오에서 비공개로 돌리고 「보류」 줄에 그 주소를 적었다. 이 줄이 매 회차 「사람이 본다」로
+  // 예약큐를 종료 1로 끝냈다. 다른 게시물을 적은 거둔 줄과 주소 없는 거둔 줄은 그대로 알린다(위 시험 7).
+  const f = fixture(t);
+  const same = f.episode('synkbrief_게시뒤보류_20261113', [igRow(), { 계정: 'synkbrief-instagram', 상태: '보류', 주소: URL_IG, 확인: '게시 뒤 비공개로 돌림' }]);
+  const before = f.raw(same);
+  const r = await f.예약.fillPublished(f.repo, f.cache, { run: true });
+  assert.deepEqual([r.고침, r.막힘], [[], []]);
+  assert.equal(f.raw(same), before);
+  fs.rmSync(same, { recursive: true });
+  const other = f.episode('synkbrief_다른게시물보류_20261113', [igRow(), { 계정: 'synkbrief-instagram', 상태: '보류', 주소: 'https://www.instagram.com/reel/OTHERPOST1/' }]);
+  const otherBefore = f.raw(other);
+  const r2 = await f.예약.fillPublished(f.repo, f.cache, { run: true });
+  assert.deepEqual(r2.고침, []);
+  assert.match(r2.막힘[0]?.까닭 || '', /「보류」\(거둔 판\)/, '다른 게시물을 적은 거둔 줄은 그대로 알린다');
+  assert.equal(f.raw(other), otherBefore);
+});
+
 test('주소 없이 다른 게시물ID만 있는 줄은 덮지 않는다 — 게시주소와 상태 --캐시 길 모두(8 · 15 · GA1)', async t => {
   const f = fixture(t);
   const dir = f.episode('synkbrief_게시물ID만_20261113', [igRow({ 게시물ID: 'OTHERPOST1', 플랫폼: 'instagram' }), ytRow()]);

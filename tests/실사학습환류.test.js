@@ -197,6 +197,15 @@ test('GB4 — 공모전 사례는 머리글이 아니라 본문에만 출품 · 
   }
 });
 
+test('12-10에 지운 옛 스톡모델 사례(S21 · S25)는 장부에 남아 있어도 다시 넣지 않는다 — 서버자동화 받기가 다시 만들 때 12-10 결정을 지킨다(12-12)', (t) => {
+  const p = 판(t);
+  fs.mkdirSync(p.폴더, { recursive: true });
+  fs.writeFileSync(p.사례, '## 사례\n\n### S20 · 10-16 · PULSE 실사 첫 컷\n\n### S21 · 10-17 · PULSE 실사 학습 장면\n\n### S25 · 10-19 · PULSE 실사 색보정\n\n### S31 · 10-23 · OPALIN 실사 광고\n');
+  assert.deepEqual(환류.사례읽기(p.사례).map((x) => x.사례), ['S20', 'S31']);
+  const 실제 = path.join(__dirname, '..', 'docs', '마케팅', '제작양식', '만족사례_장부.md');
+  if (fs.existsSync(실제)) assert.deepEqual(환류.사례읽기(실제).filter((x) => ['S21', 'S25'].includes(x.사례)), []);
+});
+
 test('GB8 · GB9 · B2 — 지문 없는 성과 편은 지문표본 · 좋음 후보에 안 들고, 지문해시는 확정 영상, 결함 편은 좋음에서 빠지며 좋음 12 · 나쁨 8로 나눈다', (t) => {
   const p = 판(t);
   const 줄 = [];

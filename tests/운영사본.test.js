@@ -174,7 +174,17 @@ test('갱신: 운영 사본에서 코드를 고쳤으면 따라가지 않고 멈
   await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
   const 둘째 = 판.상태();
   assert.equal(둘째.stoppedSince, 처음.stoppedSince, '같은 까닭이면 처음 본 시각을 이어 간다');
+  assert.equal(둘째.reasonSince, 처음.reasonSince);
   assert.notEqual(둘째.checkedAt, 처음.checkedAt);
+  // 12-12 — 까닭이 바뀌어도 멈춘 채면 처음 멈춘 시각은 이어 가고, 까닭별 시각(reasonSince)만 새로 잡는다(전에는 까닭이 바뀔 때마다 0이 되어 30분 경보가 안 울렸다)
+  const 옛멈춤 = '2026-12-11T14:22:00.000Z';
+  fs.writeFileSync(path.join(판.상태폴더, '상태.json'), JSON.stringify({ ...둘째, reasonKey: '기록 쓰는 중', stoppedSince: 옛멈춤, reasonSince: 옛멈춤 }));
+  await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
+  const 셋째 = 판.상태();
+  assert.equal(셋째.state, 'stopped');
+  assert.equal(셋째.stoppedSince, 옛멈춤, '까닭이 바뀌어도 처음 멈춘 시각을 이어 간다');
+  assert.notEqual(셋째.reasonKey, '기록 쓰는 중');
+  assert.ok(셋째.reasonSince > 옛멈춤, '까닭별 시각은 새로 잡는다');
   판.운영.g('checkout', '--', 'tools/a.js');
   const 다시 = await 도구.갱신({ 저장소: 판.공용.폴더, 상태폴더: 판.상태폴더, 실행: true, 헤르메스 });
   assert.equal(다시.결과, '따라감', JSON.stringify(다시));

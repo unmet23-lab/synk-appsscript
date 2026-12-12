@@ -116,6 +116,69 @@ test('남김: 남긴 코드 파일을 통째로 올리면 겹침은 올리기가
   assert.equal(판.공용.머리(), r.머리);
 });
 
+test('생성물 바탕 맞추기(12-12): 옛 바탕 위에서 다시 만든 생성물이 겹쳐 올리기가 막히면 origin 판으로 되돌리고 바탕을 origin으로 적어, 다시 만든 판이 올라간다 · 지킬 파일과 워크트리는 그대로', async (t) => {
+  const core = require('../tools/lib/git-publish-core.cjs');
+  const 판 = 새판(t, { 파일: { '요약.md': '# 요약\n판정 1\n끝\n', '학습.json': '{"a":1}\n' } });
+  // 서버자동화 받기가 공용 작업본에서 요약을 다시 만든 사이 origin도 같은 줄을 다시 만들었다(12-08) — 따라가기가 남기고 올리기는 멈춘다
+  판.공용.쓰기('요약.md', '# 요약\n판정 2 작업본\n끝\n');
+  판.공용.쓰기('학습.json', '{"a":1,"손":1}\n');
+  const O = 판.남push({ '요약.md': '# 요약\n판정 2 원격\n끝\n', '학습.json': '{"a":2}\n' });
+  남겼다(await 도구.따라가기({ 저장소: 판.공용.폴더, 실행: true }));
+  assert.deepEqual(Object.keys(남김기록(판)).sort(), ['요약.md', '학습.json']);
+  const 막힘 = await 도구.올리기({ 저장소: 판.공용.폴더, 경로들: ['요약.md'], 메시지: '요약', 실행: true, 시험건너뜀: '시험 안' });
+  assert.equal(막힘.결과, '멈춤', JSON.stringify(막힘));
+  // 워크트리(공용 아님)에서는 하지 않는다
+  const 세션 = 판.워크트리('gen-base');
+  세션.쓰기('요약.md', '# 요약\n세션\n끝\n');
+  assert.equal(core.생성물바탕맞추기({ 저장소: 세션.폴더, 경로들: ['요약.md'] }).결과, '해당 없음');
+  assert.equal(세션.읽기('요약.md'), '# 요약\n세션\n끝\n');
+  // 요약은 origin 판으로, 사람 손으로 보이는 학습은 지킨다, origin에 없는 경로는 건너뛴다
+  const r = core.생성물바탕맞추기({ 저장소: 판.공용.폴더, 경로들: ['요약.md', '학습.json', '없음.md'], 지킬것: (p) => p === '학습.json' });
+  assert.equal(r.결과, '맞춤', JSON.stringify(r));
+  assert.deepEqual(r.바꿈, ['요약.md']);
+  assert.deepEqual(r.건너뜀.map((x) => x.경로).sort(), ['없음.md', '학습.json']);
+  assert.equal(판.공용.읽기('요약.md'), '# 요약\n판정 2 원격\n끝\n');
+  assert.equal(판.공용.읽기('학습.json'), '{"a":1,"손":1}\n', '지킨 파일은 바이트 그대로');
+  assert.equal(남김기록(판)['요약.md'].바탕, 깃(판.원격)('rev-parse', 'master:요약.md').trim());
+  assert.equal(남김기록(판)['요약.md'].커밋, O);
+  assert.ok(남김기록(판)['학습.json'], '지킨 파일의 남김은 그대로');
+  assert.equal(core.생성물바탕맞추기({ 저장소: 판.공용.폴더, 경로들: ['요약.md'] }).결과, '그대로', '이미 origin 판 위면 건드리지 않는다');
+  // 그 위에서 다시 만든 판은 origin 위에 얹혀 올라가고 남긴 경로에서 빠진다
+  판.공용.쓰기('요약.md', '# 요약\n판정 3 다시 만듦\n끝\n');
+  const 올림 = await 도구.올리기({ 저장소: 판.공용.폴더, 경로들: ['요약.md'], 메시지: '요약 다시', 실행: true, 시험건너뜀: '시험 안' });
+  assert.equal(올림.결과, '올림', JSON.stringify(올림));
+  assert.equal(깃(판.원격)('show', 'master:요약.md'), '# 요약\n판정 3 다시 만듦\n끝\n');
+  assert.equal(깃(판.원격)('show', 'master:학습.json'), '{"a":2}\n', '지킨 파일은 올리지 않는다');
+  assert.equal(남김기록(판)['요약.md'], undefined);
+  // 다른 세션이 따라가기를 쥐고 있으면 기다리다 바쁨으로 돌아온다(그사이 아무것도 쓰지 않는다)
+  const 잠금 = core.따라가기잠금(core.맥락({ 저장소: 판.공용.폴더 }));
+  try {
+    판.공용.쓰기('요약.md', '# 요약\n또 옛 바탕\n끝\n');
+    const 남 = 판.남push({ '요약.md': '# 요약\n판정 4 원격\n끝\n' });
+    assert.ok(남);
+    const 바쁨 = core.생성물바탕맞추기({ 저장소: 판.공용.폴더, 경로들: ['요약.md'], 기다림ms: 0 });
+    assert.equal(바쁨.결과, '바쁨');
+    assert.equal(판.공용.읽기('요약.md'), '# 요약\n또 옛 바탕\n끝\n');
+  } finally { 잠금.풀기(); }
+  // 작업본에 없는 생성물은 되살리지 않는다 — 사람이 지운 것일 수 있다(GPT GA3)
+  fs.rmSync(path.join(판.공용.폴더, '요약.md'));
+  const 없음 = core.생성물바탕맞추기({ 저장소: 판.공용.폴더, 경로들: ['요약.md'] });
+  assert.equal(없음.결과, '그대로', JSON.stringify(없음));
+  assert.match(없음.건너뜀[0].이유, /작업본에 파일이 없다/);
+  assert.equal(fs.existsSync(path.join(판.공용.폴더, '요약.md')), false);
+  // 지킬것을 본 뒤 쓰기 전에 저장된 변경은 덮지 않는다(GPT GA3)
+  판.공용.쓰기('요약.md', '# 요약\n또 옛 바탕\n끝\n');
+  const 그사이 = core.생성물바탕맞추기({ 저장소: 판.공용.폴더, 경로들: ['요약.md'], 지킬것: (p) => { 판.공용.쓰기(p, '# 요약\n사람이 막 저장\n끝\n'); return false; } });
+  assert.equal(그사이.결과, '그대로', JSON.stringify(그사이));
+  assert.match(그사이.건너뜀[0].이유, /바뀌었다/);
+  assert.equal(판.공용.읽기('요약.md'), '# 요약\n사람이 막 저장\n끝\n');
+  // 뒤 경로에서 멈춰도 앞에서 origin 판으로 바꾼 파일의 바탕은 남김에 적어 둔다(GPT GA10)
+  판.공용.쓰기('요약.md', '# 요약\n또 옛 바탕\n끝\n');
+  assert.throws(() => core.생성물바탕맞추기({ 저장소: 판.공용.폴더, 경로들: ['요약.md', '학습.json'], 지킬것: (p) => { if (p === '학습.json') throw new Error('읽기 실패'); return false; } }), /읽기 실패/);
+  assert.equal(판.공용.읽기('요약.md'), '# 요약\n판정 4 원격\n끝\n');
+  assert.equal(남김기록(판)['요약.md'].바탕, 깃(판.원격)('rev-parse', 'master:요약.md').trim());
+});
+
 test('남김: 방금 저장된 파일은 합치지도 쓰지도 않고 남겼다가 시간이 지나면 합친다', async (t) => {
   const 판 = 새판(t, { 파일: { 'a.txt': '1\n', 'c.txt': 'c1\nc2\nc3\nc4\n' } });
   판.공용.쓰기('c.txt', 'c1 세션\nc2\nc3\nc4\n');

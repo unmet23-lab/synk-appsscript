@@ -904,6 +904,9 @@ function publishedPlan(bundle, cache, { 같은원고 = () => 1 } = {}) {
     if (!채울상태.has(row.상태)) { out.막힘.push(`${plate.계정}: 작업 줄이 「${row.상태 || '상태 없음'}」이라 게시됨으로 바꾸지 않는다`); continue; }
     if ((row.주소 || row.게시물ID) && !sameAs(row, id)) { out.막힘.push(`${plate.계정}: 작업 줄에 다른 게시물이 적혀 있다 — 주소가 달라 건드리지 않았다`); continue; }
     const cur = rowOf(판, plate.계정);
+    // 거둔 줄이 서버가 게시한 바로 그 게시물을 적고 있으면 사람이 게시 뒤에 이미 거둔 것이다(12-12 — 오팔린 몽골 유튜브는 12-08 게시 뒤
+    // 스튜디오에서 비공개로 돌리고 「보류」 줄에 그 주소를 적었는데, 이 줄이 매 회차 「사람이 본다」로 예약큐를 종료 1로 끝냈다). 쓰지 않고 넘어간다.
+    if (cur && WITHDRAWN.has(cur.상태) && (cur.주소 || cur.게시물ID) && sameAs(cur, id)) continue;
     if (cur && WITHDRAWN.has(cur.상태)) { out.막힘.push(`${plate.계정}: 그 계정 줄이 「${cur.상태}」(거둔 판)인데 서버는 게시됨이다 — 사람이 본다`); continue; }
     out.rows.push({ 계정: plate.계정, 상태: '게시됨', 작업: job.id, 주소: job.publicationUrl, ...(job.publishedAt ? { 게시관측시각: job.publishedAt } : {}) });
     if (all.some((r) => r !== row && r.계정 === plate.계정 && !r.작업 && sameAs(r, id))) out.중복.push(`${plate.계정}: 같은 게시물이 작업ID 없는 줄에도 있다 — 중복 정리 필요`);
