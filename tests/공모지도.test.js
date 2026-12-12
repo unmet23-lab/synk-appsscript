@@ -357,6 +357,7 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
   let pinned;
   const publishedFileNames = new Set();
   const tomorrow = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Seoul' }).format(Date.now() + 86400000);
+  const reset = tomorrow + ', 12pm (Asia/Seoul)';
   t.mock.method(childProcess, 'spawnSync', (_cli, args, { env }) => {
     assert.deepStrictEqual(args, ['auth', 'status', '--json']);
     assert([profile, editor.profile].includes(env.CLAUDE_CONFIG_DIR));
@@ -394,7 +395,8 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
       calls.push([identity, usage ? 'usage' : 'publish']);
       queueMicrotask(() => {
         let result = 'OK';
-        if (usage) result = 'using your subscription to power your Claude Code usage\nCurrent week (all models): ' + (limited ? 100 : 2) + '% used · resets ' + tomorrow + ', 12pm (Asia/Seoul)';
+        if (usage) result = 'using your subscription to power your Claude Code usage\nCurrent week (all models): ' +
+          (limited ? '100% used · day 5 of 7 · resets ' : '2.5% used · resets ') + reset;
         else {
           assert.equal(args[args.indexOf('--tools') + 1], 'Artifact,Read');
           assert.equal(env.SYNK_CONTEST_ARTIFACT_URL, config.artifact_url);
@@ -464,11 +466,14 @@ test('소유자 한도 대기 뒤 지정 편집자로 게시하고 다시 소유
   delete require.cache[modulePath];
   t.after(() => { require.cache[modulePath] = original; });
   const { 클로드지도갱신 } = require(modulePath);
-  assert.equal((await 클로드지도갱신(config, map)).status, 'deferred');
+  assert.deepStrictEqual(await 클로드지도갱신(config, map), { status: 'deferred', reset });
   assert.equal(stoppedAfterResult, true);
   const cache = JSON.parse(fs.readFileSync(path.join(folder, '그록공모전', '웹게시한도.json')));
   assert.equal(cache.key, createHash('sha256').update(JSON.stringify([config.artifact_url, profile, config.artifact_sync.owner])).digest('hex'));
+  assert.equal(cache.reset, reset);
   assert.deepStrictEqual(calls.splice(0), [['owner', 'auth'], ['owner', 'read'], ['owner', 'usage']]);
+  assert.deepStrictEqual(await 클로드지도갱신(config, map), { status: 'deferred', reset, usageCheck: 'cached' });
+  assert.deepStrictEqual(calls.splice(0), [['owner', 'auth'], ['owner', 'read']]);
   limited = false; config.artifact_sync.editor = editor;
   const observed = [];
   assert.deepStrictEqual(await 클로드지도갱신(config, map, (html, ver) => observed.push([ver, html === source])), { status: 'updated', version: '124-bcde' });

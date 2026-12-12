@@ -51,6 +51,42 @@ test('reads the official Claude Code usage text without touching credentials',()
   assert.deepEqual([soon.session?.usedPercent,soon.weekly,far.session,far.weekly?.usedPercent],[100,null,null,100]);
 });
 
+test('reads the Claude Code 2.1.346 weekly usage output',()=>{
+  const output=[
+    'You are currently using your subscription to power your Claude Code usage',
+    '',
+    'Current week (all models): 10% used · day 3 of 7 · resets Dec 17, 11am (Asia/Seoul)',
+    'Current week (Fable): 7% used · resets Dec 17, 11am (Asia/Seoul)',
+    '',
+    "What's contributing to your usage?",
+    'Approximate · sessions on this machine only · shares overlap',
+  ].join('\n');
+  assert.deepEqual(parseClaudeUsage(output,new Date(2026,11,12)),{
+    session:null,
+    weekly:{usedPercent:10,resetsAt:new Date(2026,11,17,11).getTime()},
+    models:[],
+  });
+});
+
+test('reads reset segments in Claude usage rows and limit messages',()=>{
+  const now=new Date(2026,11,12,10);
+  const session='Current session: 12.5% used - day 1 of 7 • sample | resets 1pm (America/Port-au-Prince) - another item';
+  const hit="You've hit your weekly limit · day 5 of 7 · resets Dec 14, 7pm (Asia/Seoul)";
+  assert.deepEqual(parseClaudeUsage(session+'\n'+hit,now),{
+    session:{usedPercent:12.5,resetsAt:new Date(2026,11,12,13).getTime()},
+    weekly:{usedPercent:100,resetsAt:new Date(2026,11,14,19).getTime()},
+    models:[],
+  });
+  const week='Current week (all models): 10% used · day 3 of 7';
+  for(const output of [hit+'\n'+week,week+'\n'+hit]){
+    assert.deepEqual(parseClaudeUsage(output,now).weekly,{usedPercent:10,resetsAt:null});
+  }
+  assert.deepEqual(parseClaudeUsage('Current session: 5% used-resets 2pm (UTC-5)',now).session,
+    {usedPercent:5,resetsAt:new Date(2026,11,12,14).getTime()});
+  assert.deepEqual(parseClaudeUsage("You've reached your weekly limit bogus\nCurrent week (all models): 10% used bogus",now),
+    {session:null,weekly:null,models:[]});
+});
+
 test('sorts Codex windows by length, not by primary or secondary order',()=>{
   const w=codexWindows({primary:{usedPercent:100,windowDurationMins:10080,resetsAt:1792742616},secondary:null});
   assert.equal(w.weekly.usedPercent,100);assert.equal(w.session,null);assert.equal(w.weekly.resetsAt,1792742616000);

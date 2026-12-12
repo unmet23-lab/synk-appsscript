@@ -209,11 +209,15 @@ async function 구독확인(cli, env, cwd) {
     '-p', '/usage', '--strict-mcp-config', '--no-session-persistence',
   ], env, cwd, 확인한도);
   const message = typeof parsed.result === 'string' ? parsed.result : '';
-  const week = /^Current week \(all models\): (\d+)% used(?: · resets ([^\r\n]+))?/m.exec(message);
+  const week = /^Current week \(all models\): (\d+(?:\.\d+)?)% used(?:[ \t]*[·•|-](.*))?[ \t]*$/m.exec(message);
   if (!ok || !message.includes('using your subscription to power your Claude Code usage') || !week) {
     throw Error('Claude 구독과 주간 사용량을 확인하지 못했습니다.');
   }
-  return Number(week[1]) >= 100 ? { status: 'deferred', reset: week[2] || '다음 주간 초기화' } : null;
+  if (Number(week[1]) < 100) return null;
+  const reset = week[2]?.split(/[·•|]|\s+-|-\s+/)
+    .map(segment => /^resets?\s+(.+)$/i.exec(segment.trim()))
+    .find(Boolean);
+  return { status: 'deferred', reset: reset?.[1] || '다음 주간 초기화' };
 }
 
 function 한도초기화시각(label, now) {

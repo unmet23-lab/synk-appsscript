@@ -85,6 +85,14 @@ function parseResetText(text,now=new Date()){
   if(date.getTime()<now.getTime()-2*864e5)date.setFullYear(date.getFullYear()+1);
   return date.getTime();
 }
+function extractClaudeReset(tail=''){
+  // 꼬리 안에서 공백 없는 하이픈은 타임존 이름이나 오프셋의 일부일 수 있다.
+  for(const segment of tail.split(/[·•|]|\s+-|-\s+/)){
+    const reset=/^resets?\s+(.+)$/i.exec(segment.trim());
+    if(reset)return reset[1];
+  }
+  return null;
+}
 // 모델별 주간 줄(「Current week (Fable)」 등)은 읽지 않는다 — 계정판은 전체 주간·5시간만 본다(2026-10-22 유호님). models는 Gemini와 모양을 맞춘 빈 목록.
 function parseClaudeUsage(output,now=new Date()){
   const lines=stripAnsi(output).split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
@@ -93,18 +101,18 @@ function parseClaudeUsage(output,now=new Date()){
     // 한도를 다 쓴 계정은 가끔 표 대신 한 줄만 낸다 — 「You've hit your weekly limit · resets Nov 2, 12pm (Asia/Seoul)」(10-28 이 PC 실측).
     // 그 창을 100% 쓴 것으로 읽는다(표가 같이 오면 앞뒤 어느 쪽이든 표 값을 쓴다). session·5-hour는 5시간 창이다.
     // 창 이름 없이 「You've hit your limit · resets 3pm」만 오면 풀리는 때로 고른다 — 5시간(+10분) 안이면 5시간 창, 그보다 멀면 주간, 모르면 5시간 창(검수 A1).
-    const hit=/^You['’]ve (?:hit|reached) your (?:(weekly|session|5-hour) )?limit(?:\s*[·•|-]\s*resets?\s+(.+))?$/i.exec(line);
+    const hit=/^You['’]ve (?:hit|reached) your (?:(weekly|session|5-hour) )?limit(?:\s*[·•|-](.*))?$/i.exec(line);
     if(hit){
-      const window={usedPercent:100,resetsAt:parseResetText(hit[2],now)};
+      const window={usedPercent:100,resetsAt:parseResetText(extractClaudeReset(hit[2]),now)};
       const weekly=hit[1]?hit[1].toLowerCase()==='weekly':window.resetsAt!==null&&window.resetsAt-now.getTime()>5*3600e3+10*60e3;
       if(weekly)result.weekly=result.weekly||window;else result.session=result.session||window;
       continue;
     }
-    const m=/^Current (session|week)(?:\s*\(([^)]+)\))?\s*:\s*(\d+(?:\.\d+)?)\s*%\s*used(?:\s*[·•|-]\s*resets?\s+(.+))?$/i.exec(line);
+    const m=/^Current (session|week)(?:\s*\(([^)]+)\))?\s*:\s*(\d+(?:\.\d+)?)\s*%\s*used(?:\s*[·•|-](.*))?$/i.exec(line);
     if(!m)continue;
-    const window={usedPercent:Number(m[3]),resetsAt:parseResetText(m[4],now)};
+    const window={usedPercent:Number(m[3]),resetsAt:parseResetText(extractClaudeReset(m[4]),now)};
     if(m[1].toLowerCase()==='session')result.session=window;
-    else if(!m[2]||/all models/i.test(m[2]))result.weekly=window;
+    else if(!m[2]||m[2].trim().toLowerCase()==='all models')result.weekly=window;
   }
   return result;
 }
