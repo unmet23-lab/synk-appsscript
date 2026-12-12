@@ -17,7 +17,7 @@ const DATA = require(path.join(ROOT, 'experiences', 'idiom-daily', 'data.json'))
 const GLOSS_FILE = path.join(ROOT, 'docs', '마케팅', 'LAB_퀴즈은행', '영문풀이.json');
 
 const fileOf = (route) => path.join(PUBLIC, route.replace(/^\//, ''), 'index.html');
-const read = (route) => fs.readFileSync(fileOf(route), 'utf8');
+const read = (route) => fs.readFileSync(fileOf(route), 'utf8').replace(/\r\n/g, '\n'); // 작업본이 CRLF로 받아도 같은 판정
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 // 스크립트와 스타일과 head를 뺀, 자바스크립트 없이 읽히는 글
 const bodyText = (html) => decode(html.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
