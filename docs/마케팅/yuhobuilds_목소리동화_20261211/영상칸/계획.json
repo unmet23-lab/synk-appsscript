@@ -1,0 +1,75 @@
+{
+ "_예산": 360,
+ "sleep_a": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its eyes slowly close into two soft curved dark stitched lines"
+ },
+ "sleep_b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its eyelids droop and then shut into two curved stitched lines"
+ },
+ "wake_a": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its eyes pop wide open into big round glossy black beads"
+ },
+ "wake_b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its whole dome jolts up and its eyes grow big and round"
+ },
+ "sleep_c": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its eyes close slowly into two short curved dark stitched lines"
+ },
+ "wake_c": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its whole dome jolts straight up off the pillow"
+ },
+ "wake_d": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its whole dome bounces up once in surprise"
+ },
+ "sleep_d": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_bed",
+  "key": "its eyes close gently into two short curved dark stitched lines"
+ }
+}

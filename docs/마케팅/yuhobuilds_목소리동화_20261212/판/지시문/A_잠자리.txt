@@ -1,0 +1,10 @@
+Make one vertical photo, 1080x1920 (9:16), of a handmade needle-felted miniature diorama, shot like a real macro photo with a 50mm lens, shallow depth of field, cozy night lighting: a soft warm bedside lamp glow from the left and deep blue moonlight from a small window behind.
+
+Scene: a tiny cozy felt bedroom at bedtime. A small wooden bed with a thick cream knitted felt blanket and a fluffy white felt pillow. On the pillow, right next to the character, lies a small needle-felted toy smartphone, face up: its body is grey wool felt with soft rounded felt edges and visible stitches (no glass, no metal, no shiny plastic), and its screen is a flat panel of pale cream felt that glows softly warm white with nothing on it (no text, no icons, no numbers). Faint felt stars hang on threads near the window.
+
+Character (match the reference images exactly — shape, colour, felt texture, eyes):
+- MONGLE from the reference images: a coral-red wool felt bell-shaped blob (#E66E56) with a wavy hem with cream hand stitching, and two glossy round black bead eyes. MONGLE has NO arms, NO hands, NO legs, NO nose and NO mouth — the face is only the two eyes. MONGLE is tucked into the bed under the blanket up to the middle of its body, its head resting on the pillow next to the glowing phone, turned slightly toward the phone as if listening. Its eyes are drowsy: both eyes are soft half-closed felt lids (sleepy), calm and content, a little pink blush on the cheeks.
+
+Composition: MONGLE's head, the pillow and the glowing phone sit in the MIDDLE band of the frame (between 38% and 66% of the height from the top), large and sharp. The top 24% is a calm dark blue wall with the small window and soft bokeh stars (room for a headline later). The bottom 26% is the out-of-focus near edge of the knitted blanket with nothing important on it.
+
+Strict: no text, no letters, no numbers, no logos, no icons anywhere. No humans. No other characters. No arms, hands or mouth on MONGLE.

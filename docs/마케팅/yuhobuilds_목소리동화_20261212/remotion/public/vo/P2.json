@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "녹음 잘 하는 법, PDF 한 장에 담았어요. 댓글에 동화 남겨 주세요.",
+ "dur": 3.366,
+ "words": [
+  {
+   "text": "녹음",
+   "start": 0.03,
+   "end": 0.219
+  },
+  {
+   "text": "잘",
+   "start": 0.257,
+   "end": 0.345
+  },
+  {
+   "text": "하는",
+   "start": 0.396,
+   "end": 0.56
+  },
+  {
+   "text": "법,",
+   "start": 0.598,
+   "end": 0.761
+  },
+  {
+   "text": "PDF",
+   "start": 0.963,
+   "end": 1.291
+  },
+  {
+   "text": "한",
+   "start": 1.329,
+   "end": 1.379
+  },
+  {
+   "text": "장에",
+   "start": 1.417,
+   "end": 1.544
+  },
+  {
+   "text": "담았어요.",
+   "start": 1.581,
+   "end": 1.985
+  },
+  {
+   "text": "댓글에",
+   "start": 2.249,
+   "end": 2.502
+  },
+  {
+   "text": "동화",
+   "start": 2.565,
+   "end": 2.729
+  },
+  {
+   "text": "남겨",
+   "start": 2.767,
+   "end": 2.944
+  },
+  {
+   "text": "주세요.",
+   "start": 2.982,
+   "end": 3.366
+  }
+ ],
+ "source": {
+  "key": "c24b8988b7527dfc5e6d30bb677e7a2f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 167
+ }
+}

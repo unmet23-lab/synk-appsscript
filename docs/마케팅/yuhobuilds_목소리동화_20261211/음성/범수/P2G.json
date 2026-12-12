@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "녹음 요령이랑 동화 글 예시는 게시글 주소에 올려 뒀어요.",
+ "dur": 2.943,
+ "words": [
+  {
+   "text": "녹음",
+   "start": 0.02,
+   "end": 0.229
+  },
+  {
+   "text": "요령이랑",
+   "start": 0.294,
+   "end": 0.661
+  },
+  {
+   "text": "동화",
+   "start": 0.713,
+   "end": 0.896
+  },
+  {
+   "text": "글",
+   "start": 0.935,
+   "end": 1.026
+  },
+  {
+   "text": "예시는",
+   "start": 1.078,
+   "end": 1.418
+  },
+  {
+   "text": "게시글",
+   "start": 1.667,
+   "end": 1.994
+  },
+  {
+   "text": "주소에",
+   "start": 2.033,
+   "end": 2.281
+  },
+  {
+   "text": "올려",
+   "start": 2.334,
+   "end": 2.451
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.49,
+   "end": 2.943
+  }
+ ],
+ "source": {
+  "key": "310e24634bfaacbff00c4dc568da0498",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 156
+ }
+}

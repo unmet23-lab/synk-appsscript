@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1211,
+  "lufs": -17
+ },
+ "made": "2026-12-11T01:00:41.778Z",
+ "lines": [
+  {
+   "id": "V1",
+   "text": "아빠 목소리 십 초면, 동화 한 편을 아빠 목소리로 읽어 줘요.",
+   "dur": 3.012,
+   "syllablesPerSec": 7.64,
+   "src": "V1.wav",
+   "key": "de183ecfb474995e59bd5ff1a39d5709",
+   "words": 11
+  },
+  {
+   "id": "V2",
+   "text": "무료 웹 도구에 동화 글이랑 녹음 십 초를 넣고 누르면,",
+   "dur": 2.713,
+   "syllablesPerSec": 7.74,
+   "src": "V2.wav",
+   "key": "27d1d1e7007ce06631804485deebcfb7",
+   "words": 10
+  },
+  {
+   "id": "V3",
+   "text": "사십구 초짜리 아빠 목소리 동화가 나와요.",
+   "dur": 2.042,
+   "syllablesPerSec": 8.33,
+   "src": "V3.wav",
+   "key": "e94015d8fd1eb36a896b88cfad7855d1",
+   "words": 6
+  },
+  {
+   "id": "V4",
+   "text": "다만 선풍기 도는 방에서 녹음하면, 동화에도 선풍기 소리가 따라와요.",
+   "dur": 3.306,
+   "syllablesPerSec": 8.47,
+   "src": "V4.wav",
+   "key": "8b6c78f2f0d5a3e37adf34ac696c1254",
+   "words": 9
+  },
+  {
+   "id": "V5",
+   "text": "조용한 데서, 꼭 내 목소리로만 하세요.",
+   "dur": 2.236,
+   "syllablesPerSec": 6.71,
+   "src": "V5.wav",
+   "key": "21da69600ae7fe16ae1108fe24210a18",
+   "words": 6
+  },
+  {
+   "id": "P2",
+   "text": "녹음 요령이랑 동화 글 예시, 댓글에 동화라고 쓰면 보내 드려요.",
+   "dur": 3.196,
+   "syllablesPerSec": 7.82,
+   "src": "P2.wav",
+   "key": "bec57ccffbdddb283140fc5240ebebee",
+   "words": 10
+  },
+  {
+   "id": "P2G",
+   "text": "녹음 요령이랑 동화 글 예시는 게시글 주소에 올려 뒀어요.",
+   "dur": 2.943,
+   "syllablesPerSec": 7.82,
+   "src": "P2G.wav",
+   "key": "310e24634bfaacbff00c4dc568da0498",
+   "words": 9
+  }
+ ]
+}

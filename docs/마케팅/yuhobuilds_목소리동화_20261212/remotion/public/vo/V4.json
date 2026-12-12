@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "아이는 그 목소리로 동화를 듣다 잠들어요.",
+ "dur": 2.292,
+ "words": [
+  {
+   "text": "아이는",
+   "start": 0.02,
+   "end": 0.272
+  },
+  {
+   "text": "그",
+   "start": 0.316,
+   "end": 0.376
+  },
+  {
+   "text": "목소리로",
+   "start": 0.435,
+   "end": 0.79
+  },
+  {
+   "text": "동화를",
+   "start": 1.087,
+   "end": 1.353
+  },
+  {
+   "text": "듣다",
+   "start": 1.398,
+   "end": 1.531
+  },
+  {
+   "text": "잠들어요.",
+   "start": 1.576,
+   "end": 2.273
+  }
+ ],
+ "source": {
+  "key": "53687571b7be707a7b437dabc4c30489",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 151
+ }
+}

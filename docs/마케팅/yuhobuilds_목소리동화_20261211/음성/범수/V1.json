@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V1",
+ "text": "아빠 목소리 십 초면, 동화 한 편을 아빠 목소리로 읽어 줘요.",
+ "dur": 3.012,
+ "words": [
+  {
+   "text": "아빠",
+   "start": 0.02,
+   "end": 0.179
+  },
+  {
+   "text": "목소리",
+   "start": 0.232,
+   "end": 0.484
+  },
+  {
+   "text": "십",
+   "start": 0.524,
+   "end": 0.603
+  },
+  {
+   "text": "초면,",
+   "start": 0.643,
+   "end": 0.948
+  },
+  {
+   "text": "동화",
+   "start": 1.346,
+   "end": 1.531
+  },
+  {
+   "text": "한",
+   "start": 1.571,
+   "end": 1.638
+  },
+  {
+   "text": "편을",
+   "start": 1.677,
+   "end": 1.876
+  },
+  {
+   "text": "아빠",
+   "start": 1.929,
+   "end": 2.062
+  },
+  {
+   "text": "목소리로",
+   "start": 2.114,
+   "end": 2.419
+  },
+  {
+   "text": "읽어",
+   "start": 2.473,
+   "end": 2.618
+  },
+  {
+   "text": "줘요.",
+   "start": 2.658,
+   "end": 3.012
+  }
+ ],
+ "source": {
+  "key": "de183ecfb474995e59bd5ff1a39d5709",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 139
+ }
+}

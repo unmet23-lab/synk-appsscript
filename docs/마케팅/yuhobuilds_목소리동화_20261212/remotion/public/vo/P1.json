@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "목소리 8초 넣었더니, 동화를 2분 40초 읽어 줘요.",
+ "dur": 2.539,
+ "words": [
+  {
+   "text": "목소리",
+   "start": 0.03,
+   "end": 0.288
+  },
+  {
+   "text": "8초",
+   "start": 0.324,
+   "end": 0.546
+  },
+  {
+   "text": "넣었더니,",
+   "start": 0.595,
+   "end": 0.938
+  },
+  {
+   "text": "동화를",
+   "start": 1.184,
+   "end": 1.453
+  },
+  {
+   "text": "2분",
+   "start": 1.515,
+   "end": 1.649
+  },
+  {
+   "text": "40초",
+   "start": 1.686,
+   "end": 1.981
+  },
+  {
+   "text": "읽어",
+   "start": 2.018,
+   "end": 2.165
+  },
+  {
+   "text": "줘요.",
+   "start": 2.202,
+   "end": 2.539
+  }
+ ],
+ "source": {
+  "key": "c267a0935a6a02e4bceea518ab460b45",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 137
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "사십구 초짜리 아빠 목소리 동화가 나와요.",
+ "dur": 2.042,
+ "words": [
+  {
+   "text": "사십구",
+   "start": 0.03,
+   "end": 0.376
+  },
+  {
+   "text": "초짜리",
+   "start": 0.418,
+   "end": 0.71
+  },
+  {
+   "text": "아빠",
+   "start": 0.751,
+   "end": 0.89
+  },
+  {
+   "text": "목소리",
+   "start": 0.946,
+   "end": 1.209
+  },
+  {
+   "text": "동화가",
+   "start": 1.25,
+   "end": 1.528
+  },
+  {
+   "text": "나와요.",
+   "start": 1.57,
+   "end": 2.042
+  }
+ ],
+ "source": {
+  "key": "e94015d8fd1eb36a896b88cfad7855d1",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 135
+ }
+}

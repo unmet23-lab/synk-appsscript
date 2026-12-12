@@ -1,0 +1,48 @@
+{
+ "_예산": 360,
+ "s1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_sleep",
+  "key": "MONGLE's droopy felt lids slowly lower until both eyes close into soft curved stitched lines, asleep"
+ },
+ "s1b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_sleep",
+  "key": "MONGLE's sleepy lids sink shut into two calm curved stitched lines as it drifts off"
+ },
+ "s2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_wake",
+  "key": "MONGLE's whole dome jolts up higher and quivers once, startled awake"
+ },
+ "s2b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_wake",
+  "key": "MONGLE bounces up stiffly once and stays stretched tall, wide awake and alarmed"
+ },
+ "s1c": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_sleep",
+  "key": "MONGLE's droopy felt lids slowly sink shut into two short curved stitched lines, asleep, with no mouth appearing at all"
+ }
+}

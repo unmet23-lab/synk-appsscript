@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "설치 없는 무료 웹 데모, 옴니보이스예요.",
+ "dur": 2.18,
+ "words": [
+  {
+   "text": "설치",
+   "start": 0.02,
+   "end": 0.226
+  },
+  {
+   "text": "없는",
+   "start": 0.3,
+   "end": 0.487
+  },
+  {
+   "text": "무료",
+   "start": 0.542,
+   "end": 0.692
+  },
+  {
+   "text": "웹",
+   "start": 0.748,
+   "end": 0.841
+  },
+  {
+   "text": "데모,",
+   "start": 0.898,
+   "end": 1.065
+  },
+  {
+   "text": "옴니보이스예요.",
+   "start": 1.42,
+   "end": 2.18
+  }
+ ],
+ "source": {
+  "key": "4a0772c1d323b22de96ee68cd77efcbd",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

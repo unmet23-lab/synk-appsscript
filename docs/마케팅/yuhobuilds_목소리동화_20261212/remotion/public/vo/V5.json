@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "다만 TV를 켜고 녹음하면, 웅웅 소리까지 따라와요.",
+ "dur": 2.759,
+ "words": [
+  {
+   "text": "다만",
+   "start": 0.02,
+   "end": 0.238
+  },
+  {
+   "text": "TV를",
+   "start": 0.28,
+   "end": 0.541
+  },
+  {
+   "text": "켜고",
+   "start": 0.585,
+   "end": 0.758
+  },
+  {
+   "text": "녹음하면,",
+   "start": 0.801,
+   "end": 1.264
+  },
+  {
+   "text": "웅웅",
+   "start": 1.64,
+   "end": 1.843
+  },
+  {
+   "text": "소리까지",
+   "start": 1.901,
+   "end": 2.19
+  },
+  {
+   "text": "따라와요.",
+   "start": 2.234,
+   "end": 2.759
+  }
+ ],
+ "source": {
+  "key": "95c16b8d4a288eed977f184319616f6f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

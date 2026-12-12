@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "읽을 글을 붙이고, 목소리를 올리고, 누르면 끝.",
+ "dur": 2.72,
+ "words": [
+  {
+   "text": "읽을",
+   "start": 0.02,
+   "end": 0.224
+  },
+  {
+   "text": "글을",
+   "start": 0.28,
+   "end": 0.447
+  },
+  {
+   "text": "붙이고,",
+   "start": 0.502,
+   "end": 0.78
+  },
+  {
+   "text": "목소리를",
+   "start": 1.04,
+   "end": 1.449
+  },
+  {
+   "text": "올리고,",
+   "start": 1.504,
+   "end": 1.745
+  },
+  {
+   "text": "누르면",
+   "start": 2.079,
+   "end": 2.394
+  },
+  {
+   "text": "끝.",
+   "start": 2.45,
+   "end": 2.72
+  }
+ ],
+ "source": {
+  "key": "617a40dcc9c52dbb424e56acda1362ba",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1212,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

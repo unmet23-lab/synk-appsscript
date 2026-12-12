@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "녹음 요령이랑 동화 글 예시, 댓글에 동화라고 쓰면 보내 드려요.",
+ "dur": 3.196,
+ "words": [
+  {
+   "text": "녹음",
+   "start": 0.02,
+   "end": 0.231
+  },
+  {
+   "text": "요령이랑",
+   "start": 0.306,
+   "end": 0.679
+  },
+  {
+   "text": "동화",
+   "start": 0.716,
+   "end": 0.89
+  },
+  {
+   "text": "글",
+   "start": 0.927,
+   "end": 1.027
+  },
+  {
+   "text": "예시,",
+   "start": 1.076,
+   "end": 1.301
+  },
+  {
+   "text": "댓글에",
+   "start": 1.649,
+   "end": 1.935
+  },
+  {
+   "text": "동화라고",
+   "start": 1.985,
+   "end": 2.308
+  },
+  {
+   "text": "쓰면",
+   "start": 2.345,
+   "end": 2.544
+  },
+  {
+   "text": "보내",
+   "start": 2.581,
+   "end": 2.743
+  },
+  {
+   "text": "드려요.",
+   "start": 2.78,
+   "end": 3.196
+  }
+ ],
+ "source": {
+  "key": "bec57ccffbdddb283140fc5240ebebee",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}

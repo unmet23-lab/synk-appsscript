@@ -1,0 +1,33 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본은 게시/01-yuhobuilds-instagram/원고.json. 영상은 최종.mp4(자료 안내 말 「녹음 잘 하는 법, PDF 한 장에 담았어요. 댓글에 동화 남겨 주세요.」). 키워드 DM 「동화」는 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다. 본문은 카본(gemini-4-carbon-high, agy)이 썼다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "목소리 8초만 있으면 2분 40초짜리 잠자리 동화 한 편을 읽어 줄 수 있어요.\n\n2026년 12월 12일 PC 크롬에서 프로그램 설치 없이 웹에서 쓰는 허깅페이스 무료 웹 데모 OmniVoice로 직접 해 봤어요. Voice Clone 탭에 직접 쓴 2,915자 창작 동화 「구름 몽실이」와 8.48초짜리 아빠 역할 AI 목소리를 넣고 Generate를 눌렀더니, 세 번 재어 13.7초에서 15.6초 만에 2분 40초 동화 한 편이 한 번에 나왔어요. 결과를 받아쓰기 프로그램으로 원고와 대조해 보니 한글 843자 가운데 98.9%가 같았어요.\n\n다만 같은 8초 목소리에 TV 소리를 섞어 넣었더니 말과 말 사이에 웅웅거리는 소리가 깔렸고, 말 사이 바닥 소리가 조용한 판(−53dB)보다 16dB 높은 −37dB로 나왔어요. 로그인하지 않은 요청은 이 PC에서 한도 0초로 막혀 허깅페이스에 로그인한 계정으로 썼습니다. 또 공식 안내에 따르면 모델 가중치는 비상업용(CC BY-NC) 조건이고 허락받지 않은 남의 목소리를 흉내 내면 안 되니, 꼭 조용한 방에서 내 목소리로만 녹음해 써 보세요.\n\n이번 영상에는 사람이 나오지 않고 목소리는 AI입니다.\n\n댓글에 「동화」라고 남겨 주시면 녹음 잘 하는 법과 동화 글 예시, 내 목소리로만 쓰는 약속을 정리한 한 장 PDF와 안내 주소를 DM으로 보내 드릴게요.\n\n#OmniVoice #목소리동화 #잠자리동화 #창작동화\n\n목소리 동화 자료 https://synk.im/prompts/#voice-bedtime-story\n\n직접 해보기 https://synk.im/shift/ai-one-task/",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "목소리 동화 만들기 한 장 자료",
+    "keyword": "동화",
+    "message": "「동화」 남겨 주셔서 고마워요! 조용한 방에서 녹음하는 법과 동화 글 예시, 내 목소리로만 쓰는 약속을 정리한 자료예요.\n\n한 장 PDF https://synk.im/prompts/pdf/voice-bedtime-story.pdf\n목소리 동화 자료 https://synk.im/prompts/#voice-bedtime-story\n\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 목소리 동화 한 장 PDF와 안내 주소를 보내 드렸어요! 메시지함을 확인해 주세요."
+  },
+  "자동끝줄": {
+    "문단": "직접 해보기 https://synk.im/shift/ai-one-task/",
+    "원고해시": "8eba6a8685e3cb05524a0f843d4e5215b42fd125522ab477a0ceaf2805966773"
+  }
+}

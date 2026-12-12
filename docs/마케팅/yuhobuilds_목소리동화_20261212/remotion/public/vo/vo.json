@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1212,
+  "lufs": -17
+ },
+ "made": "2026-12-11T22:42:20.934Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "목소리 8초 넣었더니, 동화를 2분 40초 읽어 줘요.",
+   "dur": 2.539,
+   "syllablesPerSec": 6.7,
+   "src": "P1.wav",
+   "key": "c267a0935a6a02e4bceea518ab460b45",
+   "words": 8
+  },
+  {
+   "id": "V2",
+   "text": "설치 없는 무료 웹 데모, 옴니보이스예요.",
+   "dur": 2.18,
+   "syllablesPerSec": 7.34,
+   "src": "V2.wav",
+   "key": "4a0772c1d323b22de96ee68cd77efcbd",
+   "words": 6
+  },
+  {
+   "id": "V3",
+   "text": "읽을 글을 붙이고, 목소리를 올리고, 누르면 끝.",
+   "dur": 2.72,
+   "syllablesPerSec": 6.62,
+   "src": "V3.wav",
+   "key": "617a40dcc9c52dbb424e56acda1362ba",
+   "words": 7
+  },
+  {
+   "id": "V4",
+   "text": "아이는 그 목소리로 동화를 듣다 잠들어요.",
+   "dur": 2.292,
+   "syllablesPerSec": 7.42,
+   "src": "V4.wav",
+   "key": "53687571b7be707a7b437dabc4c30489",
+   "words": 6
+  },
+  {
+   "id": "V5",
+   "text": "다만 TV를 켜고 녹음하면, 웅웅 소리까지 따라와요.",
+   "dur": 2.759,
+   "syllablesPerSec": 6.89,
+   "src": "V5.wav",
+   "key": "95c16b8d4a288eed977f184319616f6f",
+   "words": 7
+  },
+  {
+   "id": "V6",
+   "text": "조용한 방에서, 내 목소리로만 쓰세요.",
+   "dur": 2.215,
+   "syllablesPerSec": 6.77,
+   "src": "V6.wav",
+   "key": "e7d3cfa729e16c81dc8b7a89a61a609f",
+   "words": 5
+  },
+  {
+   "id": "P2",
+   "text": "녹음 잘 하는 법, PDF 한 장에 담았어요. 댓글에 동화 남겨 주세요.",
+   "dur": 3.366,
+   "syllablesPerSec": 6.83,
+   "src": "P2.wav",
+   "key": "c24b8988b7527dfc5e6d30bb677e7a2f",
+   "words": 12
+  },
+  {
+   "id": "P2G",
+   "text": "녹음 잘 하는 법, PDF 한 장에 담았어요. 게시글 주소에서 받아 가세요.",
+   "dur": 4.025,
+   "syllablesPerSec": 6.21,
+   "src": "P2G.wav",
+   "key": "142f69ccd8a6facb4e532bab32c60fd1",
+   "words": 12
+  }
+ ]
+}

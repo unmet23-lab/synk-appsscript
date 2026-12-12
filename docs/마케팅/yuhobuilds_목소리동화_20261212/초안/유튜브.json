@@ -1,0 +1,15 @@
+{
+  "id": "02-yuhobuilds-youtube",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본은 게시/02-yuhobuilds-youtube/원고.json. 키워드 DM 없음 — 설명란과 고정 댓글의 주소. 영상은 최종_게시글판.mp4. 본문은 카본(gemini-4-carbon-high, agy)이 썼다.",
+  "platform": "youtube",
+  "account": "@yuhobuilds",
+  "format": "shorts",
+  "title": "목소리 8초로 2분 40초 잠자리 동화 만들기 (무료 웹 데모 OmniVoice 써 본 결과) #Shorts",
+  "caption": "2026년 12월 12일 PC 크롬에서 설치 없이 웹에서 쓰는 허깅페이스 무료 웹 데모 OmniVoice로 잠자리 동화를 만들어 봤어요. Voice Clone 탭에 8.48초 길이의 아빠 역할 AI 목소리와 직접 쓴 공백 포함 2,915자 창작 동화 「구름 몽실이」를 넣고 Generate를 눌렀더니, 세 번 재어 13.7초, 14.0초, 15.6초 만에 2분 40초(159.99초) 동화 한 편이 한 번에 나왔어요. 받아쓰기 프로그램으로 원고와 대조해 보니 한글 843자 가운데 98.9%가 같았고, 다르게 적힌 곳은 「네 인사」가 「내 인사」로 들린 것처럼 받아쓰기가 헷갈리기 쉬운 자리였어요.\n\n먼저 알아 둘 것도 있어요. 직접 재 보니 같은 8초 목소리에 TV 소리를 섞어 넣으면 말과 말 사이 조용해야 할 자리에 웅웅 소리가 깔리고, 바닥 소리가 조용한 판(−53dB)보다 16dB 높은 −37dB로 나와서 반드시 조용한 방에서 녹음해야 해요. 또 로그인하지 않은 요청은 이 PC에서 한도 0초로 막혀 허깅페이스 로그인이 필요했어요. 공식 안내에 따르면 권장 목소리 길이는 3초에서 10초이고, 하루 ZeroGPU 사용 몫은 로그인 없음 2분, 무료 계정 5분, PRO 40분이며 한 번 누를 때 최대 60초를 잡아 두어요. 또한 공식 안내에 따르면 코드는 Apache-2.0이지만 모델 가중치는 비상업용(CC BY-NC) 조건이고 허락받지 않은 남의 목소리를 흉내 내면 안 되므로 내 목소리로만 쓰고 가족 목소리는 본인 허락을 받고 써야 해요.\n\n목소리 동화 자료 https://synk.im/prompts/#voice-bedtime-story\n한 장 PDF https://synk.im/prompts/pdf/voice-bedtime-story.pdf\n직접 해보기 https://synk.im/shift/ai-one-task/\n\n이번 영상에는 사람이 나오지 않으며, 안내 목소리와 동화 목소리, 펠트 인형 캐릭터 몽글은 모두 AI로 만들었습니다.",
+  "pinnedComment": "조용한 방에서 녹음하는 법과 동화 글 예시, 내 목소리로만 쓰는 약속을 한 장 PDF와 안내 글로 정리해 두었어요.\n목소리 동화 자료 https://synk.im/prompts/#voice-bedtime-story\n직접 해보기 https://synk.im/shift/ai-one-task/"
+}

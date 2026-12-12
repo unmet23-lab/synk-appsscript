@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "조용한 데서, 꼭 내 목소리로만 하세요.",
+ "dur": 2.236,
+ "words": [
+  {
+   "text": "조용한",
+   "start": 0.02,
+   "end": 0.338
+  },
+  {
+   "text": "데서,",
+   "start": 0.394,
+   "end": 0.58
+  },
+  {
+   "text": "꼭",
+   "start": 0.935,
+   "end": 1.14
+  },
+  {
+   "text": "내",
+   "start": 1.196,
+   "end": 1.271
+  },
+  {
+   "text": "목소리로만",
+   "start": 1.327,
+   "end": 1.775
+  },
+  {
+   "text": "하세요.",
+   "start": 1.831,
+   "end": 2.236
+  }
+ ],
+ "source": {
+  "key": "21da69600ae7fe16ae1108fe24210a18",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1211,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 157
+ }
+}

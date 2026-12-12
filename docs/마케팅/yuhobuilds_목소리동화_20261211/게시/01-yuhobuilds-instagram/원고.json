@@ -1,0 +1,29 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「녹음 잘 하는 법, PDF 한 장에 담았어요. 댓글에 동화 남겨 주세요.」). 키워드 DM 「동화」는 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다. 본문은 카본(gemini-4-carbon-high, agy)이 썼다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "목소리 10초와 동화 글만 넣었더니 7초 만에 똑같은 목소리로 읽어 주는 49초짜리 잠자리 동화가 나왔습니다 👇\n\n출장으로 집을 비운 부모가 잠들기 전 아이에게 자기 목소리로 동화를 남겨 주면 어떨까 싶어 무료 웹 데모 OmniVoice를 PC 브라우저에서 직접 돌려 봤습니다. 설치나 로그인 없이 세 번 연달아 바로 쓸 수 있었고, 600개 넘는 말을 다루는데 한국어도 자연스럽게 읽습니다. 화면 안내에서 녹음은 3~10초를 권하고 있어서 10.24초 녹음과 397자 동화 글을 넣고 눌렀더니, 7초 만에 49초짜리 동화가 만들어졌습니다.\n\n완성된 동화를 받아쓰기로 확인해 보니 넣은 글과 한 글자도 다르지 않았고, 녹음과 동화의 목소리 높이도 각각 151Hz와 149Hz로 거의 같았습니다. 조금 더 긴 이야기도 되는지 보려고 1,194자 긴 글을 넣어 봤더니 끊기지 않고 한 번에 2분 28초로 나왔습니다. 다만 하루에 쓸 수 있는 양이 정해져 있어서 많이 쓰면 오류가 납니다.\n\n직접 돌려 보며 확인한 가장 큰 한계는 녹음할 때 섞이는 방 안의 주변 소리입니다. 천장 선풍기가 도는 방의 실제 녹음을 섞은 녹음으로 만들어 봤더니, 화면에서 잡음 지우기 칸을 켠 채였는데도 동화 말 사이사이에 선풍기 소리가 들렸고 바닥 소리가 17dB 커졌습니다. 아이가 듣다가 깨지 않게 하려면 처음 10초를 꼭 조용한 곳에서 녹음해야 합니다.\n\n모델 설명서가 허락 없는 남의 목소리 흉내를 금하고 있고 비상업 조건으로 공개된 모델이라, 집에서 아이에게 들려주는 용도로만 꼭 내 목소리로만 써야 합니다. 이 영상의 아빠 목소리는 실제 사람이 아니라 같은 도구의 목소리 만들기 기능으로 만든 AI 예시 목소리입니다. 이번 영상에는 사람이 나오지 않고 목소리는 AI입니다.\n\n조용하게 녹음 잘 하는 법과 바로 넣어 볼 수 있는 동화 글 예시, 쓰는 차례를 PDF 한 장에 정리해 두었습니다. 댓글에 「동화」를 남겨 주시면 DM으로 한 장 요약 PDF를 바로 보내 드릴게요.\n\n#AI동화 #육아꿀팁 #잠자리동화 #OmniVoice\n잠자리 동화 자료 https://synk.im/prompts/#bedtime-voice-story\n\n직접 해보기 https://synk.im/shift/ai-one-task/",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "잠자리 동화 만들기 한 장 요약 PDF",
+    "keyword": "동화",
+    "message": "「동화」 남겨 주셔서 고마워요! 녹음 잘 하는 법과 동화 글 예시, 무료 웹 데모 쓰는 차례를 한 장에 담은 자료예요.\n\n한 장 요약 PDF 바로 열기\nhttps://synk.im/prompts/pdf/bedtime-voice-story.pdf\n\n따라 하기 항목 페이지 보기\nhttps://synk.im/prompts/#bedtime-voice-story\n\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  }
+}
