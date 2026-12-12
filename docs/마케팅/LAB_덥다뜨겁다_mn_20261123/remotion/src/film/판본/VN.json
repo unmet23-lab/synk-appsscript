@@ -145,9 +145,9 @@
     "means.6": "앗! 뜨거!!",
     "boxSubs.0": "방이 더워, 날씨가 더워",
     "boxSubs.1": "닿으면 뜨거워",
-    "wrong": "계란은 더운 걸 못 느껴!",
-    "endA": "방이 더워,\n날씨가 더워",
-    "endB": "닿으면\n뜨거워"
+    "wrong": "계란은 더위 같은 거 모른다니까!",
+    "endA": "날씨, 공기가\n덥다",
+    "endB": "만지면\n뜨겁게 느껴진다"
   },
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
@@ -184,10 +184,10 @@
     "tteu-geo-wo"
   ],
   "readSize": 60,
-  "wrong": "Trứng đâu biết nóng!",
+  "wrong": "Trứng đâu có biết nóng!",
   "wrongSize": 64,
-  "endA": "Phòng nóng,\ntrời nóng",
-  "endB": "Chạm vào\nthì nóng",
+  "endA": "Trời, không khí\nnóng",
+  "endB": "Chạm vào\nthấy nóng",
   "endSize": 50,
   "coverAt": 12.75,
   "hello": "Tteugeowo,",
