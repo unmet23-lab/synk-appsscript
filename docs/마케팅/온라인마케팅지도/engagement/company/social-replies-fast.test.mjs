@@ -40,6 +40,57 @@ function fixture(t,{platform='instagram',authType=platform==='instagram'?'instag
   return {store,member,other,channel,credentials,comments,add,calls,service,quick,remove,since,fetchImpl,clock,setHandler:value=>handler=value,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
 }
 
+test('Facebook quickSend allows omitted authors but protects matching text, Instagram and deletion',async t=>{
+  const f=fixture(t,{platform:'facebook'});
+  for(const id of ['301','302','303']){
+    const row=f.add(id);
+    f.comments[row.externalId].replies=[{id:'701',message:id==='302'?' 고마워요 302 ':'다른 의견'}];
+  }
+  const {attempt}=await f.quick('301');
+  assert.equal(attempt.status,'sent');
+  assert.deepEqual(f.store.get('socialReplyAttempts',attempt.id).priorOwnReplyIds,['701']);
+  const evidence=f.store.get('socialInbox','inbox-301').externalReplyEvidence;
+  assert.equal(evidence.complete,false);
+  assert.equal(evidence.unattributedCount,1);
+  await assert.rejects(f.quick('302'),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  await assert.rejects(f.remove('303',{allowFacebookUnattributed:true}),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  assert.deepEqual(f.calls.filter(c=>c.method!=='GET').map(c=>c.path),['200_301/comments']);
+  const ig=fixture(t);ig.add('301');ig.comments['301'].replies=[{id:'702'}];
+  await assert.rejects(ig.quick('301',{allowFacebookUnattributed:true}),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  assert.ok(ig.calls.every(c=>c.method==='GET'));
+});
+
+test('Meta reply usage and remote 429 preserve both read histories and each other in either order',async t=>{
+  for(const usageFirst of [true,false]){
+    const f=fixture(t),now=Date.parse(f.clock()),times=[now-10000],replyTimes=[now-5000];
+    f.add('301');f.add('302');
+    f.store.put('socialInboxRequests','channel',{times,replyTimes});
+    const usage={'x-app-usage':'{"call_count":35}'};
+    const limit=()=>json({error:{code:4}},429,{'retry-after':'60',...(usageFirst?usage:{})});
+    if(usageFirst){
+      // A single 429 with headers saves usage before processing the response body.
+      f.setHandler(limit);
+      await assert.rejects(f.quick('301'),{code:'META_RATE_LIMIT',status:429});
+    }else{
+      // Hold a previously reserved read in flight until the other request has saved the cooldown.
+      const started=Promise.withResolvers(),late=Promise.withResolvers();
+      f.setHandler(()=>{started.resolve();return late.promise;});
+      const pending=assert.rejects(f.quick('301'),{code:'META_RATE_LIMIT',localCooldown:true});
+      await started.promise;
+      f.setHandler(limit);
+      await assert.rejects(f.quick('302'),{code:'META_RATE_LIMIT',status:429});
+      assert.equal(f.store.get('socialInboxRequests','channel').retryAt,now+60000);
+      late.resolve(json({id:'100',username:'synk'},200,usage));
+      await pending;
+    }
+    const saved=f.store.get('socialInboxRequests','channel');
+    assert.deepEqual(saved.times,times);
+    assert.deepEqual(saved.replyTimes,[...replyTimes,...(usageFirst?[now]:[now,now])]);
+    assert.equal(saved.metaUsage.pct,35);
+    assert.equal(saved.retryAt,now+60000);
+  }
+});
+
 test('Instagram quickSend: after the cache warms one reply costs exactly 1 GET and 1 POST, with the same attempt contract as send',async t=>{
   const f=fixture(t);f.add('301');f.add('302');
   const first=await f.quick('301');assert.equal(first.attempt.status,'sent');assert.equal(first.attempt.text,'고마워요 301');

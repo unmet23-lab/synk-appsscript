@@ -159,8 +159,12 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       const replyTimes=meta?(Array.isArray(row.replyTimes)?row.replyTimes:[]).filter(t=>Number.isFinite(t)&&t>at-3600000):[];
       const collectionBlocked=times.length>=limit,totalBlocked=meta&&times.length+replyTimes.length>=META_TOTAL_READ_LIMIT;
       if(row.retryAt>at||collectionBlocked||totalBlocked){
-        const collectionNext=collectionBlocked?(times.length?Math.min(...times):at)+3600000:0;
-        const totalNext=totalBlocked?((times.length||replyTimes.length)?Math.min(...times,...replyTimes):at)+3600000:0;
+        const expireAt=(list,cap)=>{
+          const sorted=[...list].sort((a,b)=>a-b),idx=sorted.length-cap;
+          return (idx>=0?sorted[idx]:at)+3600000;
+        };
+        const collectionNext=collectionBlocked?expireAt(times,limit):0;
+        const totalNext=totalBlocked?expireAt([...times,...replyTimes],META_TOTAL_READ_LIMIT):0;
         const nextMs=Math.max(row.retryAt||0,collectionNext,totalNext);
         throw fail('RATE_LIMIT','댓글 조회 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,nextRetryAt:new Date(nextMs).toISOString(),...(row.retryAt>at?{}:{localCollectionLimit:true})});
       }

@@ -92,6 +92,7 @@ test('legacy Facebook queue items preserve only a matching saved post proof',asy
   await f.sync(f.member,options);
   const row=f.store.all('socialInbox').find(item=>item.externalId===queued.item.externalId);
   const {fromPostCommentsEdge,sourcePostId,...legacy}=queued;
+  assert.ok(row.metaPostProof&&row.metaPostProof.source==='meta-post-comments');
   for(const [prior,expected] of [[row.metaPostProof,row.metaPostProof],[{...row.metaPostProof,parentExternalId:'999'},null],[undefined,null]]){
     const settings=f.store.get('socialInboxConnections','channel');
     f.store.put('socialInboxConnections','channel',{...settings,progress:{...initial.progress,revision:settings.progress.revision,history:[legacy]}});
@@ -1617,6 +1618,38 @@ for(const platform of ['instagram','facebook']){
     assert.equal(f.calls.length,0);
   });
 }
+
+test('nextRetryAt is the first millisecond a collection request can be reserved',async t=>{
+  // Expiry offsets in ms. Several requests can expire together, and stored reads can be out of order.
+  const full=cap=>Array(cap).fill(4000);
+  const over=cap=>[3000,...full(cap),1000,2000];
+  const cases=[
+    ['instagram',full(300),[],0,4000],
+    ['facebook',over(300),[],0,4000],
+    ['threads',full(160),[],0,4000],
+    ['threads',over(160),[],0,4000],
+    ['youtube',over(160),[],0,4000],
+    ['youtube',[...Array(40).fill(1000),...full(160)],[],0,4000],
+    ['instagram',full(300),Array(300).fill(2000),0,4000],
+    ['facebook',[4000,1000,3000,2000,...Array(299).fill(10000)],Array(305).fill(6000),5000,6000],
+    ['instagram',over(300),Array(301).fill(6000),8000,8000],
+  ];
+  for(const [platform,reads,replies,cooldown,expected] of cases){
+    const f=platform==='threads'?threadsFixture(t):platform==='youtube'?youtubeFixture(t):fixture(t,{platform});
+    f.enable();
+    const now=Date.parse(f.now?.()??'2026-10-13T00:00:00Z'),at=offset=>now-3600000+offset;
+    f.store.put('socialInboxRequests',f.channel.id,{times:[at(0),...reads.map(at)],replyTimes:replies.map(at),retryAt:cooldown?now+cooldown:null});
+    const blocked={code:'RATE_LIMIT',status:429,nextRetryAt:new Date(now+expected).toISOString()};
+    await assert.rejects(f.sync(),blocked,platform);
+    f.advance(expected-1);
+    await assert.rejects(f.sync(),blocked,platform);
+    assert.equal(f.calls.length,0,platform);
+    f.advance(1);
+    await f.sync();
+    assert.ok(f.calls.length>0,platform);
+    assert.ok(f.store.get('socialInboxRequests',f.channel.id).times.includes(now+expected),platform);
+  }
+});
 
 test('Meta collection preserves both read histories when usage headers and a remote 429 arrive together',async t=>{
   const f=fixture(t),now=Date.parse('2026-10-13T00:00:00Z');f.enable();

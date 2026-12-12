@@ -245,13 +245,15 @@ function postIndex(ws) {
   }
   return { posts, byUrl, jobByUrl, jobByNativeId, jobByPostChannel };
 }
-/** 발행 완료 작업의 공개 스냅샷(서버 jobView의 handoff = 발행 당시 snapshot.variant의 title · text · nameRequestPost) */
+/** 발행 완료 작업의 공개 스냅샷(서버 jobView의 handoff = 발행 당시 제목, 본문과 요청 게시물 표시) */
 function 공개스냅샷(job) {
   const h = job && job.status === 'published' && job.handoff && typeof job.handoff === 'object' ? job.handoff : null;
   if (!h) return null;
   const title = String(h.title || ''), text = String(h.text || '');
   const nameRequestPost = typeof h.nameRequestPost === 'boolean' ? h.nameRequestPost : null;
-  return title.trim() || text.trim() || nameRequestPost !== null ? { title, text, nameRequestPost } : null;
+  const dateRequestPost = typeof h.dateRequestPost === 'boolean' ? h.dateRequestPost : null;
+  return title.trim() || text.trim() || nameRequestPost !== null || dateRequestPost !== null
+    ? { title, text, nameRequestPost, dateRequestPost } : null;
 }
 function publicPost(r, idx) {
   let post = r.postId ? idx.posts.get(r.postId) : null;
@@ -294,12 +296,13 @@ function publicPost(r, idx) {
     } else text = String(post.body || '');
   }
   // GB4 · Fable 5.2 P1-2: 발행 완료 작업(job)을 찾았을 때만 그 발행 스냅샷/contentSummary의 고정 플래그를 쓴다.
-  // 발행 작업을 못 찾은 댓글 행에 사후 수정 가능한 초안(post.nameRequestPost)을 소급 적용하지 않는다(null → 레거시 휴리스틱).
-  const nameRequestPost = job
-    ? (typeof snap?.nameRequestPost === 'boolean' ? snap.nameRequestPost
-      : typeof job.contentSummary?.nameRequestPost === 'boolean' ? job.contentSummary.nameRequestPost : null)
-    : null;
-  return { id: r.nativePostId || null, postId: r.postId || '', url: r.url || '', title, text, ...(nameRequestPost !== null ? { nameRequestPost } : {}) };
+  // 발행 작업이 없는 행에는 나중에 바뀔 수 있는 초안의 표시를 소급 적용하지 않는다.
+  const flags = {};
+  for (const key of ['nameRequestPost', 'dateRequestPost']) {
+    const value = snap?.[key] ?? job?.contentSummary?.[key];
+    if (typeof value === 'boolean') flags[key] = value;
+  }
+  return { id: r.nativePostId || null, postId: r.postId || '', url: r.url || '', title, text, ...flags };
 }
 
 /** 수신함 행(API로 모은 댓글만) → 내부 꼴 */

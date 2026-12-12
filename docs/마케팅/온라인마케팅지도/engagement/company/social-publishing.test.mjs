@@ -416,6 +416,31 @@ test('a slot that comes due while a long scheduler pass runs is published by the
   await f.service.tick();assert.equal(f.store.get('socialPublishJobs',late.id).status,'published','a 400 s pass is the scheduler itself, not an outage');
 });
 
+test('dateRequestPost is optional, versioned and frozen in both public job views',async t=>{
+  const f=await fixture(t);
+  const legacy=f.create({title:'일반 게시물'});
+  assert.equal(Object.hasOwn(legacy,'dateRequestPost'),false);
+  for(const bad of ['true',null]){
+    assert.throws(()=>f.create({dateRequestPost:bad}),{status:400});
+    assert.throws(()=>f.service.savePost(f.users.writer,{revision:legacy.revision,dateRequestPost:bad},legacy.id),{status:400});
+  }
+  for(const value of [true,false]){
+    const post=f.approve(f.create({title:'날짜 '+value,dateRequestPost:value}));
+    const [job]=f.schedule(post);
+    assert.equal(f.store.get('socialPublishJobs',job.id).snapshot.post.dateRequestPost,value);
+    const before=f.service.get(f.users.manager,post.id);
+    assert.equal(before.post.dateRequestPost,value);
+    const flipped=f.service.savePost(f.users.writer,{revision:post.revision,dateRequestPost:!value},post.id).post;
+    assert.equal(flipped.approval,null);
+    assert.equal(flipped.contentVersion,post.contentVersion+1);
+    const saved=f.service.savePost(f.users.writer,{revision:flipped.revision,title:'수정'},post.id).post;
+    assert.equal(saved.dateRequestPost,!value);
+    const view=f.service.get(f.users.manager,post.id).jobs.find(item=>item.id===job.id);
+    assert.equal(view.contentSummary.dateRequestPost,value);
+    assert.equal(view.handoff.dateRequestPost,value);
+  }
+});
+
 test('nameRequestPost optional boolean persists cleanly, flows to jobView contentSummary/handoff, preserves existing value when omitted, rejects non-boolean including null and preserves legacy approval hash when unset',async t=>{
   const f=await fixture(t);
   // Legacy post without nameRequestPost keeps exact legacy approval hash (without nameRequestPost key)

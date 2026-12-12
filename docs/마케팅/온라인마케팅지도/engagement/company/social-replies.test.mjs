@@ -34,6 +34,134 @@ function fixture(t,{platform='instagram',authType=platform==='instagram'?'instag
   return {store,admin,member,viewer,other,channel,credentials,row,calls,service,create,preview,send,setHandler:value=>handler=value,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString(),enable:()=>store.put('socialInboxConnections','channel',{id:'channel',enabled:true,version:'config-1',updatedBy:'member'})};
 }
 
+test('Facebook preview and send list every reply before allowing omitted authors',async t=>{
+  const f=fixture(t,{platform:'facebook'});
+  f.setHandler((path,url,init)=>{
+    if(path!=='200_300/comments'||init.method!=='GET')return;
+    assert.equal(url.searchParams.get('fields'),'id,from,parent,created_time,is_hidden,is_private,message');
+    return json(url.searchParams.has('after')?{data:[{id:'502',from:{id:'900'}},{id:'503'}]}:
+      {data:[{id:'501',message:'저도 궁금해요'}],paging:{next:'next',cursors:{after:'second'}}});
+  });
+  const p=await f.preview(),evidence=f.store.get('socialInbox','inbox').externalReplyEvidence;
+  assert.equal(evidence.unattributedCount,2);
+  assert.equal(evidence.complete,false);
+  assert.equal(evidence.replyCount,0);
+  assert.equal('listedReplyIds' in evidence,false);
+  assert.equal('listedComplete' in evidence,false);
+  assert.deepEqual(f.store.get('socialReplyPreviews',p.preview.id).priorOwnReplyIds,['501','502','503']);
+  const {attempt}=await f.send(p);
+  assert.equal(attempt.status,'sent');
+  assert.deepEqual(f.store.get('socialReplyAttempts',attempt.id).priorOwnReplyIds,['501','502','503']);
+  assert.equal(f.calls.filter(c=>c.init.method==='POST').length,1);
+});
+
+test('Facebook rejects malformed authors and duplicate wording even when it appears only after preview',async t=>{
+  const f=fixture(t,{platform:'facebook'}),p=await f.preview();
+  for(const reply of [{from:{name:'SYNK'}},{user:{id:'bad'}},{message:'  최종 답장\r\n'}]){
+    f.setHandler(path=>path==='200_300/comments'?json({data:[{id:'501',...reply}]}):null);
+    await assert.rejects(f.preview(),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  }
+  const {attempt}=await f.send(p);
+  assert.equal(attempt.status,'failed');
+  assert.equal(attempt.errorCode,'REPLY_AUTHOR_UNVERIFIED');
+  assert.ok(f.calls.every(c=>c.init.method==='GET'));
+});
+
+test('Facebook rejects any known own id missing its author and keeps alreadyAnswered until deletion',async t=>{
+  const f=fixture(t,{platform:'facebook'});
+  let data=[{id:'501',from:{id:'100'},created_time:f.row.importedAt},{id:'502'}];
+  f.setHandler(path=>path==='200_300/comments'?json({data}):null);
+  await assert.rejects(f.preview(),{code:'EXISTING_REPLY_REQUIRES_CONFIRMATION'});
+  const prior=f.store.get('socialInbox','inbox');
+  assert.equal(prior.externalReplyEvidence.complete,false);
+  assert.equal(inboxReplyState(prior,f.channel).alreadyAnswered,true);
+  data=[{id:'501'},{id:'502'}];
+  await assert.rejects(f.preview(),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  assert.deepEqual(f.store.get('socialInbox','inbox'),prior);
+  assert.equal(f.service.workspace(f.member).items[0].alreadyAnswered,true);
+  data=[{id:'502'}];
+  await f.preview();
+  const after=f.store.get('socialInbox','inbox');
+  assert.deepEqual(after.metaReplyProofIds,[]);
+  assert.equal(inboxReplyState(after,f.channel).alreadyAnswered,false);
+});
+
+test('Facebook checks each local source of own ids independently and scopes prior evidence to the connection',async t=>{
+  const f=fixture(t,{platform:'facebook'}),{row,store}=f;
+  const evidence={sourceAccountId:'100',connectionVersion:1};
+  f.setHandler(path=>path==='200_300/comments'?json({data:[{id:'501'}]}):null);
+  for(const fields of [
+    {externalReplyEvidence:{...evidence,replyIds:['501']}},
+    {externalReplyEvidence:{...evidence,latestReplyExternalId:'501'}},
+    {metaReplyProofIds:['501']},
+  ]){
+    store.put('socialInbox',row.id,{...row,...fields});
+    await assert.rejects(f.preview(),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  }
+  for(const stale of [{connectionVersion:2},{sourceAccountId:'999'}]){
+    store.put('socialInbox',row.id,{...row,externalReplyEvidence:{...evidence,...stale,replyIds:['501']}});
+    await f.preview();
+  }
+  const sent={id:'old',channelId:row.channelId,externalId:row.externalId,status:'sent',remoteReplyId:'501'};
+  store.put('socialReplyAttempts',sent.id,sent);
+  await assert.rejects(f.preview(),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  store.put('socialReplyAttempts',sent.id,{...sent,channelId:'other'});
+  for(const fields of [{isOwnComment:true},{metaAccountReply:{confirmed:true}}]){
+    store.put('socialInbox','child',{id:'child',channelId:row.channelId,parentExternalId:row.externalId,externalId:'501',...fields});
+    await assert.rejects(f.preview(),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  }
+  store.put('socialInbox','child',{id:'child',channelId:row.channelId,parentExternalId:'other',externalId:'501',isOwnComment:true});
+  await f.preview();
+});
+
+test('Facebook never saves incomplete pagination as an observation, even for omitted authors',async t=>{
+  for(const validCursor of [false,true]){
+    const f=fixture(t,{platform:'facebook'});let n=0;
+    f.setHandler(path=>{
+      if(path==='200_300/comments')return json({data:[{id:String(++n)}],paging:{next:'next',cursors:validCursor?{after:'page'+n}:{}}});
+    });
+    await assert.rejects(f.preview(),{code:'REPLY_HISTORY_INCOMPLETE'});
+    assert.equal(n,validCursor?4:1);
+    assert.deepEqual(f.store.get('socialInbox','inbox'),f.row);
+  }
+});
+
+test('Facebook recheck excludes only authorless replies strictly before the five-minute floor',async t=>{
+  for(const [offset,own,code] of [[0,true,'RECHECK_AMBIGUOUS'],[1,true,'RECHECK_AMBIGUOUS'],[null,true,'RECHECK_AMBIGUOUS'],[0,false,'RECHECK_INCOMPLETE'],[-1,true,null]]){
+    const f=fixture(t,{platform:'facebook'});
+    let data=[];
+    f.setHandler((path,url,init)=>{
+      if(path!=='200_300/comments')return;
+      if(init.method==='POST')throw Error('lost');
+      return json({data});
+    });
+    const {attempt}=await f.send(await f.preview());
+    assert.equal(attempt.status,'unknown');
+    f.advance(11*60000);
+    const floor=Date.parse(attempt.createdAt)-5*60000;
+    data=[{id:'501',...(offset===null?{}:{created_time:new Date(floor+offset).toISOString()})}];
+    if(own)data.push({id:'400',from:{id:'100'},created_time:attempt.createdAt});
+    const check=f.service.recheck(f.member,{attemptId:attempt.id});
+    if(code){
+      await assert.rejects(check,{code});
+      assert.equal(f.store.get('socialReplyAttempts',attempt.id).status,'unknown');
+    }else{
+      const result=await check;
+      assert.equal(result.attempt.status,'sent');
+      assert.equal(result.attempt.remoteReplyId,'400');
+    }
+  }
+});
+
+test('Instagram and Threads keep refusing omitted authors even if the client requests Facebook handling',async t=>{
+  const ig=fixture(t),threads=threadsReplies(t);
+  ig.setHandler(path=>path==='300/replies'?json({data:[{id:'501'}]}):null);
+  threads.setCommentReplies([{id:'971',replied_to:{id:'501'},root_post:{id:'401'}}]);
+  for(const f of [ig,threads]){
+    await assert.rejects(f.service.preview(f.member,{inboxId:'inbox',revision:1,text:'답장',allowFacebookUnattributed:true}),{code:'REPLY_AUTHOR_UNVERIFIED'});
+  }
+});
+
 test('Facebook object omission proves the original on every page of its owned post before preview and send',async t=>{
   const f=fixture(t,{platform:'facebook'});let lists=0;
   f.setHandler((path,url)=>{

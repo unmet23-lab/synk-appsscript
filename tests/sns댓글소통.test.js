@@ -5276,6 +5276,36 @@ const 날짜행 = (text, o = {}) => ({ id: `r:${text}`, channelId: 'ch-mn', text
 const 숫자댓글 = ['10/10 🔥', '9/10', '5/5', '9/25', '0326'];
 const 날짜시도 = (row, rows, cache = new Map()) => 실행.몽골날짜답글시도({ persona: P('lab-mn'), row, config: { ...doc.defaults, autoAllowedLanguages: doc.autoAllowedLanguages }, 날짜게시물: 실행.날짜게시물인가(row, rows, cache), 게시물캐시: cache });
 
+test('발행 당시 날짜 요청 표시만 실제 수신함 정규화와 날짜 답글 판정에 반영한다', async (t) => {
+  for (const [text, snapshot, expected] of [
+    ['6сарын6', { handoff: { dateRequestPost: false }, contentSummary: { dateRequestPost: true } }, false],
+    ['9/25', { handoff: { dateRequestPost: true }, contentSummary: { dateRequestPost: false } }, true],
+    ['9/25', { contentSummary: { dateRequestPost: true } }, true],
+    ['9/25', { handoff: {} }, undefined],
+    ['9/25', null, undefined],
+  ]) {
+    const 서버 = 목서버({ rows: [몽골댓글행(1, text, { postId: 'p-date' })], channels: [몽골채널] });
+    const client = 서버.client(), original = client.getWorkspace.bind(client);
+    client.getWorkspace = async () => ({
+      ...(await original()),
+      posts: [{ id: 'p-date', dateRequestPost: expected !== true }],
+      jobs: snapshot ? [{ postId: 'p-date', channelId: 'ch-mn', status: 'published', ...snapshot }] : [],
+    });
+    const [row] = 워크.normalizeRows(await client.getWorkspace());
+    assert.equal(row.post.dateRequestPost, expected);
+    assert.equal(Object.hasOwn(row.post, 'dateRequestPost'), expected !== undefined);
+    const d = 임시(t);
+    const { code, report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+      stateDir: d, client, notifyImpl: async () => ({ ok: true }), callClaudeImpl: 모의클로드(() => ({ decision: 'skip' })),
+      now: NOW, personasDoc: doc, dmIndex: 빈DM, config: { replyDelayMs: 0 },
+      nameExportDir: path.join(d, 'name-queue'), env: { NODE_TEST_CONTEXT: 'child-v8' },
+    });
+    assert.equal(code, 0, JSON.stringify(report));
+    assert.equal(report.counts.date_auto_replied || 0, expected === true ? 1 : 0);
+    assert.equal(서버.보낸수(), expected === true ? 1 : 0);
+  }
+});
+
 test('12-11 몽골날짜답글 통합: 72시간 밖은 무LLM 초안만, draft 모드와 작성자 한도는 게시 없이 보류 초안만 남긴다', async (t) => {
   const claude = 모의클로드(() => { throw new Error('몽골 날짜 댓글에는 Claude를 부르면 안 된다'); });
   const 돌림 = (rows, { mode = 'run', config = {}, 메타 } = {}) => 날짜메타로돌림(메타, async () => {
