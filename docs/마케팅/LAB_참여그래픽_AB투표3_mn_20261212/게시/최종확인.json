@@ -1,0 +1,45 @@
+{
+  "도구": "tools/최종확인.js",
+  "결과": "통과",
+  "시각": "2026-12-12T09:14:01.006Z",
+  "메모": "표지·장면 육안 확인, 음량 -14.5 LUFS, 꺼짐 0, 정지 0%, 올리기전검사 고칠 것 0 통과",
+  "검수": "네온",
+  "독립검수": "원문차단 역번역 + 카본 몽골어대조 정상",
+  "파일": [
+    {
+      "경로": "docs/마케팅/LAB_참여그래픽_AB투표3_mn_20261212/게시/01-ig-fb-mn/video.mp4",
+      "바이트": 40800784,
+      "sha256": "a7aa88a7ca8b0e7c873f5eb68f645844a9250c50a1d73881927eca6c7a3aadeb"
+    }
+  ],
+  "보조자산": [
+    {
+      "종류": "표지",
+      "판": "lab-instagram",
+      "경로": "docs/마케팅/LAB_참여그래픽_AB투표3_mn_20261212/게시/01-ig-fb-mn/cover.png",
+      "바이트": 92018,
+      "sha256": "ac90f83eaaad426ac8cfd4a011fe0d9137a7d87c7f9ce4f5c37c06676cca07db"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-facebook",
+      "경로": "docs/마케팅/LAB_참여그래픽_AB투표3_mn_20261212/게시/01-ig-fb-mn/cover.png",
+      "바이트": 92018,
+      "sha256": "ac90f83eaaad426ac8cfd4a011fe0d9137a7d87c7f9ce4f5c37c06676cca07db"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-tiktok",
+      "경로": "docs/마케팅/LAB_참여그래픽_AB투표3_mn_20261212/게시/01-ig-fb-mn/cover.png",
+      "바이트": 92018,
+      "sha256": "ac90f83eaaad426ac8cfd4a011fe0d9137a7d87c7f9ce4f5c37c06676cca07db"
+    },
+    {
+      "종류": "표지",
+      "판": "lab-youtube",
+      "경로": "docs/마케팅/LAB_참여그래픽_AB투표3_mn_20261212/게시/01-ig-fb-mn/cover.png",
+      "바이트": 92018,
+      "sha256": "ac90f83eaaad426ac8cfd4a011fe0d9137a7d87c7f9ce4f5c37c06676cca07db"
+    }
+  ]
+}

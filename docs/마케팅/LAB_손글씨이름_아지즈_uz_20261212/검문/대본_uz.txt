@@ -1,0 +1,8 @@
+# 손글씨이름 대본 정본(우즈베키스탄 · uz · 변주 단독 · 원어민 독립 검수 완료 2026-12-12)
+# 이름: Aziz → 아지즈
+
+[훅] Ismingiz koreyscha qanday yoziladi?
+[음절] 아 / 지 / 즈
+[전체] 아지즈
+[규칙] Oʻzbekchada ikki boʻgʻin, hangulda esa uch boʻgʻin boʻladi! Oxirgi «z» undoshi alohida boʻgʻin boʻlib yoziladi!
+[끝] Keyingi videoda kimning ismini yozamiz? Ismingizni izohda yozing!

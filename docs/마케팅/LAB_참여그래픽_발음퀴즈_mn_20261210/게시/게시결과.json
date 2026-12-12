@@ -47,6 +47,18 @@
       "확인": "TikTok Studio(@synk.mn) Dec 12, 9:00 AM (GMT+9) Seoul 단독 예약 확인(표지 cover.png · AI 표시 켜짐 · No issues found · 영상 지문 fe44cbd1)",
       "기록시각": "2026-12-10T12:00:29.248Z",
       "공개확인": "2026-12-12 15시 14시 회차가 로그인 없이 읽음: 틱톡 영상 쪽 statusCode 0 · 공개 · 올라간 시각이 예약 시각과 같음"
+    },
+    {
+      "계정": "lab-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-12T09:00:00+09:00",
+      "지문": "fe44cbd149d949fc45eddc2ba263bedf7b5577037920ef117bcfefbf36c70b7c",
+      "게시글지문": "e04503fc0171a8f62e2c353d2ae3817379b3413c9676e7ee46cc1e78638ff0ee",
+      "방법": "ego",
+      "게시물ID": "6C9vrHvccP8",
+      "주소": "https://www.youtube.com/shorts/6C9vrHvccP8",
+      "확인": "YouTube Studio(Profile 7 · @synkkorean) 즉시 공개 및 고정 댓글(@synkkorean님이 고정함) 확인(AI 변형 표시 예 · 아동용 아님 · 영상 지문 fe44cbd1)",
+      "기록시각": "2026-12-12T08:27:27.014Z"
     }
   ]
 }

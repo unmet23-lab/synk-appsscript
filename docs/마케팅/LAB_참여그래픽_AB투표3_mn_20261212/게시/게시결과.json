@@ -26,6 +26,28 @@
         "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
       ],
       "편ID": "LAB_참여그래픽_AB투표3_mn_20261212"
+    },
+    {
+      "계정": "lab-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-22T09:00:00+09:00",
+      "지문": "a7aa88a7ca8b0e7c873f5eb68f645844a9250c50a1d73881927eca6c7a3aadeb",
+      "게시글지문": "8266ed3ac1cab791051d2159a7778ce4cbb72adf8bc06de46bc591da0050b7c6",
+      "방법": "ego",
+      "게시물ID": "7718351031238954247",
+      "주소": "https://www.tiktok.com/@synk.mn/video/7718351031238954247",
+      "확인": "TikTok Studio(@synk.mn) Dec 22, 9:00 AM (GMT+9) Seoul 단독 예약 확인(표지 cover.png · AI 표시 켜짐 · No issues found · 영상 지문 a7aa88a7)",
+      "기록시각": "2026-12-12T09:45:56.708Z"
+    },
+    {
+      "계정": "lab-facebook",
+      "상태": "예약됨",
+      "시각": "2026-12-22T09:00:00+09:00",
+      "지문": "a7aa88a7ca8b0e7c873f5eb68f645844a9250c50a1d73881927eca6c7a3aadeb",
+      "게시글지문": "8266ed3ac1cab791051d2159a7778ce4cbb72adf8bc06de46bc591da0050b7c6",
+      "방법": "ego",
+      "확인": "Meta Business Suite scheduled_posts 2026년 12월 22일 오전 9:00 SYNK(Facebook 단독 · 표지 cover.png) 확인(영상 지문 a7aa88a7)",
+      "기록시각": "2026-12-12T09:58:20.945Z"
     }
   ]
 }

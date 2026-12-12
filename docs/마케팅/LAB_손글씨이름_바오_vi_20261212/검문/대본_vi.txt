@@ -1,0 +1,8 @@
+# 손글씨이름 대본 정본(베트남 · vi · 변주 단독 · 원어민 독립 검수 완료 2026-12-12)
+# 이름: Bảo → 바오
+
+[훅] Tên tiếng Việt của bạn viết bằng chữ Hàn thế nào?
+[음절] 바 / 오
+[전체] 바오
+[규칙] Trong tiếng Việt chỉ có một âm tiết, nhưng viết sang tiếng Hàn lại thành hai chữ, vì âm cuối được tách thành một chữ riêng.
+[끝] Tên bạn viết bằng chữ Hàn sẽ trông như thế nào? Bình luận tên bạn bên dưới nhé!

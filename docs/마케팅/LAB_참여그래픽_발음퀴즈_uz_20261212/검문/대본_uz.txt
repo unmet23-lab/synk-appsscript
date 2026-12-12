@@ -1,0 +1,5 @@
+# 3초발음퀴즈 대본 정본(우즈베키스탄 · uz · 원어민 독립 검수 완료 2026-12-12)
+[훅] Oʻxshash eshitiladigan uchta koreyscha soʻzni tinglab ajrata olasizmi?
+[문제1] 달 (oy) · 딸 (qiz farzand) · 탈 (niqob) → 정답 2 딸
+[문제2] Ikkinchi savol biroz qiyinroq! Diqqat bilan tinglang. — 불 (olov) · 뿔 (shox) · 풀 (maysa)
+[끝] Qaysi soʻzni eshitdingiz? Izohda bir, ikki yoki uch deb yozing!
