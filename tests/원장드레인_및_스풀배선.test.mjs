@@ -923,3 +923,32 @@ test('정기 실행(--url 없음)은 보낼 스풀이 없거나 자격이 없으
   assert.equal(await 드레인.main(['--스풀', 막힘, '--json'], io), 1);
   assert.equal(드레인.pendingSegments(path.join(막힘, '없는자리')), 0, '폴더가 없으면 0');
 });
+
+test('Wave 1 B1, CB1 시험 환경 표시가 있어도 실제 fetch 경로는 미등록 프로젝트를 거부한다', async () => {
+  const env = { NODE_TEST_CONTEXT: '1' };
+  const options = { url: URL_OK, key: KEY, salt: SALT, rpc: 'ingest_anon_micro_signal', args: {}, env, fetchImpl: globalThis.fetch };
+  assert.throws(() => 드레인.createTransport(options), /SUPABASE_URL_REJECTED/);
+  await assert.rejects(드레인.callRpc(options), /SUPABASE_URL_REJECTED/);
+  assert.doesNotThrow(() => 드레인.createTransport({ ...options, allowedRefs: ['abcdefghij'] }));
+});
+
+test('Wave 1 A4, CA1, CA9 스풀 임시 파일과 결과 파일은 같은 폴더에 있고 구판 청소 규칙에 맞는다', async t => {
+  const spoolDir = 임시(t);
+  스풀켜기(t, spoolDir);
+  const { appendSpoolRecord } = require('../tools/lib/원장스풀러.js');
+  const pairs = [];
+  const rename = fs.renameSync;
+  const spy = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (path.dirname(to) === spoolDir) pairs.push([from, to]);
+    return rename(from, to);
+  });
+  const result = await appendSpoolRecord({ rpcName: 'ingest_anon_micro_signal', rpcArgs: {} }, { spoolDir });
+  spy.mock.restore();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(pairs.length, 1);
+  const [[from, to]] = pairs;
+  assert.equal(path.dirname(from), spoolDir);
+  assert.ok(path.basename(from).startsWith('.spool-tmp-' + process.pid + '-'));
+  assert.equal(fs.existsSync(from), false);
+  assert.deepEqual(세그먼트(spoolDir), [to]);
+});

@@ -102,7 +102,8 @@ function assertNoSymlinkChain(rootDir, targetPath) {
     const st = fs.lstatSync(current, { throwIfNoEntry: false });
     if (!st) break;
     if (st.isSymbolicLink()) rejectLink(current);
-    if (current !== target && !st.isDirectory()) {
+    // path.relative은 Windows의 드라이브와 폴더 대소문자 차이를 무시한다.
+    if (path.relative(current, target) !== '' && !st.isDirectory()) {
       throw Object.assign(new Error('ENOTDIR'), { code: 'ENOTDIR', path: current });
     }
   }

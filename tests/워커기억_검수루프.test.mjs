@@ -210,6 +210,7 @@ function cleanEnv(extra = {}) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_OPTIONS;
+  for (const key of Object.keys(env)) if (/^SYNK_LOOP_/i.test(key)) delete env[key];
   return { ...env, ...extra };
 }
 
@@ -250,10 +251,15 @@ test('워커기억주입: 워커가 3000ms 동기 블로킹이어도 250ms 안�
 });
 
 test('워커기억주입: 상한 180ms를 넘는 timeoutMs는 180ms로 잘린다', async () => {
-  const t0 = performance.now();
-  const r = await injectWorkerMemory({ prompt: 'x', timeoutMs: 5000, __testForceHangMs: 3000 });
-  assert.equal(r.timedOut, true);
-  assert.ok(performance.now() - t0 < 250);
+  const delays = [];
+  const original = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...rest) => { delays.push(ms); return original(fn, ms, ...rest); };
+  try {
+    const r = await injectWorkerMemory({ prompt: 'x', timeoutMs: 5000, __testForceHangMs: 220 });
+    assert.equal(r.timedOut, true);
+    assert.equal(delays[0], 180, '스케줄러 지연과 무관하게 설정된 타이머 자체를 검증한다');
+    assert.equal(r.prompt, 'x');
+  } finally { globalThis.setTimeout = original; }
 });
 
 test('워커기억주입: SYNK_AGENT_LOOP_V1=off · SYNK_FIELD_CARDS=off 이면 즉시 끈다', async () => {
@@ -395,11 +401,20 @@ process.stdout.write(JSON.stringify({
 });
 
 test('리졸버: 환경변수가 없으면 아무것도 바꾸지 않는다', () => {
-  const r = spawnSync(process.execPath, ['-e', "console.log(require('node:path').sep.length)"], {
+  const d = tmp('synk-no-resolver');
+  write(d, 'local.cjs', "module.exports = 'local';");
+  write(d, 'node_modules/sample-pkg/package.json', JSON.stringify({ name: 'sample-pkg', main: 'index.js' }));
+  write(d, 'node_modules/sample-pkg/index.js', "module.exports = 'package';");
+  const entry = write(d, 'main.mjs', `import { createRequire } from 'node:module';
+    import local from './local.cjs'; import pkg from 'sample-pkg';
+    const req = createRequire(import.meta.url);
+    console.log([req('node:path').sep.length, local, pkg, req('./local.cjs'), req('sample-pkg')].join(','));`);
+  const r = spawnSync(process.execPath, [entry], {
+    cwd: d,
     encoding: 'utf8', env: cleanEnv({ NODE_OPTIONS: buildSafeNodeOptions({ cjsResolverPath: resolverCjsPath, esmResolverPath: resolverEsmPath }) }),
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), '1');
+  assert.equal(r.stdout.trim(), '1,local,package,local,package');
 });
 
 // ───────────── 워커검수루프 공용 준비 ─────────────
@@ -434,6 +449,63 @@ function scenario(fix, { reviewFindings2 = [] } = {}) {
 // tests 폴더 통째는 성역(tests/GPT워커.test.js 등)을 품은 상위 폴더라 지정할 수 없다(C9) — 시험 파일을 하나씩 준다.
 const TEST_PATHS = ['tests/old.test.mjs', 'tests/sum-f1.test.mjs'];
 const baseOpts = (repo, extra = {}) => ({ repoRoot: repo, allowedPaths: ['lib'], testPaths: TEST_PATHS, injectMemory: false, ...extra });
+
+test('[A2] 기본 기억 주입과 쓰기 감시를 함께 켠 실제 루프에서 카드와 지시를 받는다', async () => {
+  const repoRoot = makeRepo();
+  let received;
+  const r = await loop.runWorkerReviewLoop({
+    repoRoot, allowedPaths: ['lib'], prompt: '원래 지시', memoryCommand: '카본조사', cardsRoot: cardsRoot(),
+    runWorker: async ({ workDir, prompt }) => {
+      received = prompt;
+      write(workDir, 'lib/sum.mjs', FIX_SUM);
+      return { ok: true };
+    },
+    runReview: async () => ({ findings: [] }),
+  });
+  assert.equal(r.code, 0, JSON.stringify(r));
+  assert.equal(r.log.find((e) => e.step === 'memory').injected, true);
+  assert.match(received, /TEST-CARD-01/);
+  assert.ok(received.endsWith('원래 지시'));
+  assert.equal(read(repoRoot, 'lib/sum.mjs'), FIX_SUM);
+});
+
+test('[GA15] 종료 숫자 계약', () => {
+  assert.deepEqual(EXIT, { PASS: 0, ARG: 2, CONFLICT: 5, UNCONVERGED: 12, SCOPE: 13,
+    WEAKENED: 14, BLOAT: 15, STOP: 16, R2G: 17, WORKER: 18 });
+});
+
+test('[A4, GA2] 전체 시험과 Red 및 Green 자식의 실제 출력에서 비밀 환경 변수를 대조한다', async () => {
+  const keys = ['OPENAI_API_KEY', 'DATABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+  const saved = keys.map((key) => process.env[key]);
+  const probe = 'console.log("CHILD_ENV=" + JSON.stringify(' + JSON.stringify(keys) + '.map(k => process.env[k] ?? null)));';
+  const proof = /CHILD_ENV=\[null,null,null\]/;
+  try {
+    for (const key of keys) process.env[key] = 'test-sentinel';
+    const repo = makeRepo();
+    write(repo, 'tests/old.test.mjs', probe + '\nthrow new Error("collect TAP output");\n');
+    const full = await loop.runWorkerReviewLoop({ ...baseOpts(repo),
+      runWorker: async () => ({ ok: true }), runReview: async () => ({ findings: [] }) });
+    assert.equal(full.reason, 'full_suite_failed');
+    assert.match(full.detail.output, proof);
+
+    const pre = makeRepo(); const post = makeRepo();
+    for (const dir of [pre, post]) write(dir, FINDING.testFiles[0], probe + '\n' + R2G_TEST());
+    write(post, 'lib/sum.mjs', FIX_SUM);
+    const outputs = [];
+    const { runNodeTest } = require('../tools/worker-loop/runner.cjs');
+    const result = loop.verifyRedToGreenForFindings({ findings: [FINDING], preFixDir: pre, postFixDir: post,
+      env: { ...process.env }, __runTest(dir, files, opts) {
+        const child = runNodeTest(dir, files, opts);
+        outputs.push([dir, child.status, child.output]);
+        return child;
+      } });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(outputs.map(([d, code]) => [d, code]), [[pre, 1], [post, 0], [post, 0]]);
+    for (const [, , out] of outputs) assert.match(out, proof);
+  } finally {
+    keys.forEach((key, i) => { if (saved[i] === undefined) delete process.env[key]; else process.env[key] = saved[i]; });
+  }
+});
 
 // ───────────── 성역 ─────────────
 
@@ -516,7 +588,12 @@ test('워커검수루프: [ID]별 Red-to-Green 정상 → 종료 0 · WAL 반입
     write(w, 'lib/sum.mjs', FIX_SUM);
     write(w, 'tests/sum-f1.test.mjs', R2G_TEST());
   });
-  const r = await loop.runWorkerReviewLoop({ ...baseOpts(repo), ...sc });
+  let reviewed;
+  const r = await loop.runWorkerReviewLoop({ ...baseOpts(repo), ...sc, runReview: async (ctx) => {
+    if (ctx.round === 2) reviewed = read(ctx.workDir, 'tests/sum-f1.test.mjs');
+    return sc.runReview(ctx);
+  } });
+  assert.equal(reviewed, R2G_TEST(), '검수 사본에서 아직 추적되지 않는 새 시험도 읽힌다');
   assert.equal(r.code, EXIT.PASS, JSON.stringify(r, null, 1));
   assert.equal(fs.readFileSync(path.join(repo, 'lib/sum.mjs'), 'utf8'), FIX_SUM);
   assert.ok(fs.existsSync(path.join(repo, 'tests/sum-f1.test.mjs')));
@@ -704,6 +781,32 @@ function assertGone(repo, rel) {
   assert.throws(() => fs.lstatSync(p), { code: 'ENOENT' });
 }
 
+test('[A3, GA4, GA5] POSIX 원본 mode를 지키고 WAL과 대상 부모를 동기화한다', { skip: process.platform === 'win32' && 'POSIX mode와 디렉터리 fsync 전용' }, () => {
+  const { repo, entries } = walFixture();
+  const wal = path.join(repo, '.tmp/워커검수루프/wal-fsync');
+  const modes = [0o755, 0o600];
+  fs.chmodSync(path.join(repo, 'a.txt'), modes[0]);
+  for (const [i, mode] of modes.entries()) fs.chmodSync(entries[i].sourcePath, mode);
+  const opened = new Map(); const synced = [];
+  const { openSync, fsyncSync } = fs;
+  fs.openSync = (p, ...args) => {
+    const fd = openSync(p, ...args);
+    opened.set(fd, p);
+    return fd;
+  };
+  fs.fsyncSync = (fd) => {
+    if (fs.fstatSync(fd).isDirectory()) synced.push(opened.get(fd));
+    return fsyncSync(fd);
+  };
+  try {
+    const r = loop.commitWithWal({ repoRoot: repo, runId: 'fsync', entries });
+    assert.equal(r.code, EXIT.PASS, JSON.stringify(r));
+    assert.deepEqual(entries.slice(0, 2).map((e) => fs.statSync(path.join(repo, e.rel)).mode & 0o777), modes);
+    for (const dir of [wal, path.dirname(wal), repo, path.join(repo, 'n')]) assert.ok(synced.includes(dir), dir);
+    assert.ok(synced.filter((p) => p === wal).length >= 3);
+  } finally { Object.assign(fs, { openSync, fsyncSync }); }
+});
+
 test('WAL: 6단계 정상 반입(수정·신규·삭제) → 종료 0, 같은 볼륨 wal 폴더 정리', () => {
   const { repo, entries } = walFixture();
   const r = loop.commitWithWal({ repoRoot: repo, runId: 'ok1', entries });
@@ -802,6 +905,8 @@ test('WAL: 반입 직후 사용자 후속 편집·후속 삭제는 100% 보존�
   // 다시 돌려도 같은 결과(멱등)
   const again = loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'cr4' });
   assert.equal(read(repo, 'a.txt'), 'A-user-edit');
+  assertGone(repo, 'n/new.txt');
+  assert.equal(read(repo, 'del.txt'), 'D-old');
   assert.equal(again.code, EXIT.CONFLICT);
 });
 
@@ -928,24 +1033,25 @@ test('[GC23] 사본 안 심볼릭 링크·정션은 조용히 빠져 DELETE로 �
   });
   assert.equal(r.code, EXIT.SCOPE, JSON.stringify(r));
   assert.equal(r.reason, 'irregular_file');
-  // 허용 파일을 파일 심볼릭 링크로 바꿔치기(권한이 없으면 이 부분만 건너뛴다)
+  // Windows 파일 링크 권한이 없으면 같은 위치에 정션을 두어 링크 거부를 검증한다.
   repo = makeRepo();
-  let linked = true;
   r = await loop.runWorkerReviewLoop({
     ...baseOpts(repo),
     runWorker: async ({ workDir }) => {
       const p = path.join(workDir, 'lib/sum.mjs');
       fs.rmSync(p);
-      try { fs.symlinkSync(path.join(outside, 'x.mjs'), p, 'file'); } catch (e) { if (e.code !== 'EPERM') throw e; linked = false; fs.writeFileSync(p, FIX_SUM); }
+      try { fs.symlinkSync(path.join(outside, 'x.mjs'), p, 'file'); }
+      catch (e) {
+        if (process.platform !== 'win32' || e.code !== 'EPERM') throw e;
+        fs.symlinkSync(outside, p, 'junction');
+      }
       return { ok: true };
     },
     runReview: async () => ({ findings: [] }),
   });
-  if (linked) {
-    assert.equal(r.code, EXIT.SCOPE, JSON.stringify(r));
-    assert.equal(r.reason, 'irregular_file');
-    assert.equal(read(repo, 'lib/sum.mjs').includes('a - b'), true, '원본은 지워지지 않는다');
-  }
+  assert.equal(r.code, EXIT.SCOPE, JSON.stringify(r));
+  assert.equal(r.reason, 'irregular_file');
+  assert.equal(read(repo, 'lib/sum.mjs').includes('a - b'), true, '원본은 지워지지 않는다');
 });
 
 test('[GC24] 신규 파일 링크 직후(NEW_LINKED 기록 전) 사망 — 제자리 편집본은 보존(5), 미편집이면 제거(0)', () => {
@@ -1463,7 +1569,7 @@ test('[GA58·GA60] run 폴더 단독 사용자 DACL · 남은 WAL·살아 있는
     const acl = aclOf(r.runDir);
     assert.equal(acl.protected, true);
     assert.ok(acl.rules.length > 0 && acl.rules.every((x) => x.includes(`:${dacl.sid}:`)), JSON.stringify(acl));
-  }
+  } else assert.equal(fs.statSync(r.runDir).mode & 0o777, 0o700);
   assert.equal(fs.existsSync(path.join(r.runDir, 'run.lock')), false, '끝나면 실행 잠금을 놓는다');
 
   repo = makeRepo();
@@ -1613,9 +1719,12 @@ test('[GF5 · GF8 · GF10 · GF12 · GF13 · GF14 · GF22] WAL 정본 자리 · 
 
   let { repo, entries } = walFixture();
   const loopDir = path.join(repo, '.tmp/워커검수루프');
-  for (const bad of [{ op: 'COPY' }, { op: 'MODIFY', baseStartHash: 'ab' }, { op: 'DELETE', baseStartHash: null }, { op: 'CREATE', sourcePath: path.join(repo, '없음') }, { sourceHash: undefined }, { op: 'CREATE', baseStartHash: null, sourceHash: 'zz' }]) {
+  for (const bad of [{ op: 'COPY' }, { op: 'MODIFY', baseStartHash: 'ab' }, { op: 'DELETE', baseStartHash: null }, { sourceHash: undefined }, { op: 'CREATE', baseStartHash: null, sourceHash: 'zz' }]) {
     assert.throws(() => loop.commitWithWal({ repoRoot: repo, runId: 'gf13', entries: [{ ...entries[0], ...bad }] }), (e) => e.exitCode === EXIT.ARG && e.reason === 'bad_entry', JSON.stringify(bad));
   }
+  const missing = { ...entries[1], rel: 'brand-new.txt', targetRelPath: 'brand-new.txt', baseStartHash: null, sourcePath: path.join(repo, '없음') };
+  assert.throws(() => loop.commitWithWal({ repoRoot: repo, runId: 'gf13', entries: [missing] }),
+    (e) => e.exitCode === EXIT.ARG && e.reason === 'bad_entry' && e.detail.field === 'sourcePath');
   assert.equal(fs.existsSync(path.join(loopDir, 'wal-gf13')), false);
   write(loopDir, 'wal-gf10/wal.lock', JSON.stringify({ pid: process.pid, token: 'first' }));
   assert.equal(loop.commitWithWal({ repoRoot: repo, runId: 'gf10', entries }).reason, 'wal_exists');
@@ -1623,12 +1732,27 @@ test('[GF5 · GF8 · GF10 · GF12 · GF13 · GF14 · GF22] WAL 정본 자리 · 
 
   // 상위 폴더 하나가 링크로 바뀌어도 나머지 항목은 되살린다
   assert.throws(() => loop.commitWithWal({ repoRoot: repo, runId: 'gf12', entries, __testCrashAfter: 'STEP3_DELETED:2' }), { code: 'SIMULATED_CRASH' });
-  if (process.platform === 'win32') assert.equal(aclOf(path.join(loopDir, 'wal-gf12')).protected, true);
+  const walDir = path.join(loopDir, 'wal-gf12');
+  if (process.platform === 'win32') {
+    const acl = aclOf(walDir);
+    const user = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
+    assert.equal(user.status, 0, user.stderr);
+    const sid = user.stdout.match(/S-1-[0-9-]+/)[0];
+    assert.equal(acl.protected, true);
+    assert.ok(acl.rules.some((x) => x.startsWith('Allow:' + sid + ':')));
+    assert.deepEqual(acl.rules.filter((x) => ![sid, 'S-1-5-18', 'S-1-5-32-544'].includes(x.split(':')[1])), []);
+  } else assert.equal(fs.statSync(walDir).mode & 0o777, 0o700);
   fs.renameSync(path.join(repo, 'n'), path.join(repo, 'n-moved'));
   fs.symlinkSync(path.join(repo, 'n-moved'), path.join(repo, 'n'), 'junction');
+  const linkedTarget = path.join(repo, 'n-moved/new.txt');
+  const linkedBefore = fs.statSync(linkedTarget, { bigint: true });
   const rec = loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'gf12' });
   assert.equal(rec.code, EXIT.CONFLICT);
   assert.deepEqual(Object.fromEntries(rec.items.map((i) => [i.rel, i.action])), { 'a.txt': 'restored_original', 'n/new.txt': 'blocked_ancestor_changed', 'del.txt': 'restored_original' });
+  assert.equal(read(repo, 'n-moved/new.txt'), 'N-new');
+  assert.equal(fs.statSync(linkedTarget, { bigint: true }).ino, linkedBefore.ino);
+  assert.equal(read(repo, 'del.txt'), 'D-old');
+  assert.equal(read(repo, 'a.txt'), 'A-old');
 
   ({ repo, entries } = walFixture());
   const late = loop.commitWithWal({ repoRoot: repo, runId: 'gf14', entries: [entries[0]], __testAfterCommitted: ({ manifest }) => fs.appendFileSync(manifest.entries[0].stageOldPath, '+late') });
@@ -1638,7 +1762,10 @@ test('[GF5 · GF8 · GF10 · GF12 · GF13 · GF14 · GF22] WAL 정본 자리 · 
 
   const broken = path.join(repo, '.tmp/워커검수루프/wal-gf22');
   write(broken, 'old-0', 'A-old');
-  for (let i = 0; i < 2; i += 1) assert.deepEqual([loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'gf22' }).code, loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'gf22' }).note], [EXIT.CONFLICT, 'corrupt_wal_missing_manifest']);
+  for (let i = 0; i < 2; i++) {
+    const r = loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'gf22' });
+    assert.deepEqual([r.code, r.note], [EXIT.CONFLICT, 'corrupt_wal_missing_manifest']);
+  }
   assert.deepEqual(fs.readdirSync(broken), ['old-0']);
 });
 
@@ -1648,6 +1775,21 @@ test('[GF6] 링크가 된 대상은 따라가 옮기지 않는다', (t) => {
   try { fs.symlinkSync(path.join(d, 'real.txt'), path.join(d, 'link.txt'), 'file'); } catch (e) { if (e.code !== 'EPERM') throw e; t.skip('파일 링크 권한 없음'); return; }
   assert.equal(loop.isolateFile({ path: path.join(d, 'link.txt'), dest: path.join(d, 'out.txt') }).status, process.platform === 'win32' ? 'reparse_point' : 'replaced');
   assert.equal(read(d, 'real.txt'), 'R');
+  assert.equal(fs.lstatSync(path.join(d, 'link.txt')).isSymbolicLink(), true);
+  assertGone(d, 'out.txt');
+  assert.deepEqual(fs.readdirSync(d).sort(), ['link.txt', 'real.txt']);
+  for (const op of ['MODIFY', 'DELETE']) {
+    const { repo, entries } = walFixture();
+    const entry = entries.find((e) => e.op === op);
+    const target = path.join(repo, entry.rel);
+    fs.unlinkSync(target);
+    fs.symlinkSync(path.join(d, 'real.txt'), target, 'file');
+    entry.baseStartHash = sha('R');
+    const r = loop.commitWithWal({ repoRoot: repo, entries: [entry] });
+    assert.equal(r.code, EXIT.CONFLICT);
+    assert.equal(fs.lstatSync(target).isSymbolicLink(), true);
+    assert.equal(read(d, 'real.txt'), 'R');
+  }
 });
 
 test('[GF17 · GF18] kind 대소문자로 Red-to-Green을 비켜 가지 못하고, SKIP · TODO · 남의 블록의 통과 표식은 Green이 아니다', async () => {
@@ -1692,7 +1834,8 @@ test('[F2] 이름공간 · 기본 가져오기 · require 바인딩의 멤버 �
   write(pre, 'lib/a.mjs', 'export const a = 1, b = 2;\nexport * from "./c.mjs";\nexport default { x: 1 };\n// fresh\n');
   write(pre, 'lib/c.mjs', 'export function deep() {}\n');
   write(pre, 'lib/api.cjs', 'const api = { run() {} };\napi.late = 1;\nmodule.exports = api;\n');
-  write(pre, 'lib/dir/index.cjs', 'exports.z = 1;\n');
+  write(pre, 'lib/dir/index.js', 'exports.z = 1;\n');
+  assert.equal(createRequire(path.join(pre, 'tests/x.test.cjs'))('../lib/dir').z, 1);
   const names = (src) => loop.newSymbolImports(src, 'tests/x.test.mjs', pre).map((x) => x.name);
   for (const [src, want] of [
     ["import { a, b, deep } from '../lib/a.mjs'; import api from '../lib/api.cjs'; api.run(); api.late; api.hasOwnProperty('x');", []],
@@ -1807,7 +1950,10 @@ test('[GB7 · GB9 · GB10 · GB11 · GB12] old-* 메타 변화 보존 · 재복�
 
   ({ repo, entries } = walFixture());
   assert.throws(() => loop.commitWithWal({ repoRoot: repo, runId: 'gb9', entries: [entries[0]], __testCrashAfter: 'STEP3_LINKED:0' }), { code: 'SIMULATED_CRASH' });
-  assert.equal(loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'gb9' }).code, EXIT.PASS);
+  const firstRollback = loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'gb9' });
+  assert.equal(firstRollback.code, EXIT.PASS);
+  const resume = (result) => fs.renameSync(result.archiveDir, result.walDir);
+  resume(firstRollback); // 아래에서 완료 전의 디스크 상태를 재현한다.
   const wal = path.join(repo, '.tmp/워커검수루프/wal-gb9/wal.jsonl');
   const walLines = () => fs.readFileSync(wal, 'utf8').trim().split('\n');
   const lines = walLines(); let rec;
@@ -1815,6 +1961,7 @@ test('[GB7 · GB9 · GB10 · GB11 · GB12] old-* 메타 변화 보존 · 재복�
   fs.writeFileSync(wal, `${lines.slice(0, lines.findIndex((l) => l.includes('RB_RESTORED'))).join('\n')}\n`); fs.rmSync(path.join(repo, 'a.txt'));
   rec = loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'gb9' });
   assert.deepEqual([rec.code, rec.items[0].action, read(repo, 'a.txt')], [EXIT.PASS, 'restored_original', 'A-old']);
+  resume(rec);
   assert.ok(walLines().at(-2).includes('"synced":true'));
   // GA7 · GA23: RB_RESTORED 뒤 사라진 파일은 synced 표시가 없는 옛 판 기록이어도 백업을 되살리지 않고 보존 + 충돌
   for (const strip of [true, false]) {
@@ -2006,7 +2153,7 @@ test('[GA8 · GA24 · GA34] 완료 기록(RB_RESTORED)을 보고 반입본을 �
   const rec = loop.recoverOrRollbackWal({ repoRoot: repo, runId: 'ga8' });
   assert.deepEqual([rec.code, rec.items[0].action], [EXIT.PASS, 'removed_new'], JSON.stringify(rec));
   assertGone(repo, 'n/new.txt');
-  const tailRecs = fs.readFileSync(wal, 'utf8').trim().split('\n').slice(-2).map((l) => JSON.parse(l));
+  const tailRecs = fs.readFileSync(path.join(rec.archiveDir, 'wal.jsonl'), 'utf8').trim().split('\n').slice(-2).map((l) => JSON.parse(l));
   assert.deepEqual(tailRecs.map((x) => [x.state, x.synced ?? null]), [['RB_RESTORED', true], ['ROLLED_BACK', null]]);
 });
 
@@ -2331,7 +2478,7 @@ test('[r7 GA1 · GA8 · GA12] 단언 바인딩은 스코프별 — 다른 시험
   }
   assert.equal(info(`${H}test('a', () => { ${chk} { let th = (f, v) => {}; th(() => {}, check); } });`), 0, '블록 let');
   assert.equal(info(`${H}test('a', () => { ${chk} try { throw 1; } catch (th) { th(() => {}, check); } });`), 0, 'catch 매개변수');
-  assert.equal(info(`${H}describe('d', () => { function th() {} test('a', () => { ${chk} th(() => {}, check); }); });`), 0, '바깥 describe의 지역 함수');
+  assert.equal(info(`${H}describe('d', () => { function th() {} test('a', () => { ${chk} th(() => {}, check); }); });`, JSON.stringify(['d', 'a'])), 0, '바깥 describe의 지역 함수');
   assert.equal(info(`test('a', () => { const a = require('node:assert/strict'); const check = () => { a.ok(1); return true; }; a.throws(() => { throw new Error('x'); }, check); });`), 2, '스코프 안 단언 require는 그 스코프의 단언 바인딩');
 });
 
@@ -2591,12 +2738,9 @@ test('[GA1 · CA5 · GA5 · GA8 · CA4] 가드 밖 보조 프로세스: 긴 TMPD
     await planBad([['write', path.join(outside, 'x.txt'), 'x']], /rel_absolute/);
     bad(await ext.git(await ext.register(root), 'git_status_arbitrary'), /task/); // git도 고정 작업 셋뿐이다
     // 링크 경유: 작업 폴더 안 링크를 지나는 단계, 루트 밖을 가리키는 링크 cwd는 거부
-    let linked = true;
-    try { fs.symlinkSync(outside, path.join(work, 'link'), 'junction'); } catch { linked = false; }
-    if (linked) {
-      bad(await execPlan(await ext.planFs(root, [['write', 'link/x.txt', 'x']]), work), /rel_symlink/);
-      bad(await execPlan(await ext.planFs(root, [['write', 'x.txt', 'x']]), path.join(work, 'link')), /cwd_not_workdir/);
-    }
+    fs.symlinkSync(outside, path.join(work, 'link'), 'junction');
+    bad(await execPlan(await ext.planFs(root, [['write', 'link/x.txt', 'x']]), work), /rel_symlink/);
+    bad(await execPlan(await ext.planFs(root, [['write', 'x.txt', 'x']]), path.join(work, 'link')), /cwd_not_workdir/);
     assert.deepEqual(fs.readdirSync(outside), [], '루트 밖에는 아무것도 생기지 않았다');
   } finally { ext.close(); }
 });

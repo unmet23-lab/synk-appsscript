@@ -9,7 +9,12 @@ const { assertNoSymlinkChain, nowMonotonicMs, readJsonSafeSync, sha256FileSync }
 
 const DEFAULT_PINS = path.join(__dirname, '..', 'cortex-native', 'pins.json');
 const PIN_SCHEMA = 'synk-cortex-native-pins/v1';
+const DEFAULT_TIMEOUT_MS = 30_000;
 const BINARY_NAME = /^synk-cortex-([0-9a-f]{12})(?:\.exe)?$/;
+
+const MUTATING_COMMANDS = Object.freeze(new Set([
+  'wal', 'wal-commit', 'wal-recover', 'ledger', 'ledger-drain', 'net', 'vault-encrypt',
+]));
 
 function parseNativeMode(env = process.env) {
   const mode = String(env.SYNK_CORTEX_NATIVE ?? '').trim().toLowerCase() || 'auto';
@@ -70,12 +75,26 @@ function verifyPinnedBinary({
 }
 
 function pruneOldNativeBinaries({
-  binDir = defaultNativeBinDir(), activeHashes = [], nowMs = Date.now(), retentionDays = 14, keepLatest = 3,
+  binDir = defaultNativeBinDir(), pinsPath = DEFAULT_PINS, activeHashes = [], nowMs = Date.now(), retentionDays = 14, keepLatest = 3,
 } = {}) {
   const counts = { kept: 0, removed: 0, skippedLocked: 0 };
   if (!Number.isFinite(nowMs) || !Number.isFinite(retentionDays) || retentionDays < 0 ||
       !Number.isSafeInteger(keepLatest) || keepLatest < 0) throw new RangeError('INVALID_RETENTION');
   const active = new Set(Array.from(activeHashes, hash => hash.slice(0, 12).toLowerCase()));
+  // 호출자가 넘긴 다른 작업본의 핀과 현재 작업본의 핀을 모두 지킨다.
+  let pins;
+  try { pins = readJsonSafeSync(pinsPath); }
+  catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (pins) {
+    if (pins.schema !== PIN_SCHEMA || !pins.binaries || typeof pins.binaries !== 'object' || Array.isArray(pins.binaries)) {
+      throw new Error('PINS_INVALID');
+    }
+    for (const pin of Object.values(pins.binaries)) {
+      if (pin == null) continue;
+      if (!/^[0-9a-f]{64}$/i.test(pin.sha256)) throw new Error('PIN_INVALID');
+      active.add(pin.sha256.slice(0, 12).toLowerCase());
+    }
+  }
   const cutoff = nowMs - retentionDays * 86400_000;
   const recent = st => Math.max(st.mtimeMs, st.atimeMs || 0) >= cutoff;
   const dir = fs.lstatSync(binDir, { throwIfNoEntry: false });
@@ -105,7 +124,7 @@ function pruneOldNativeBinaries({
       fs.unlinkSync(file);
       counts.removed++;
     } catch (error) {
-      if (error.code === 'EBUSY' || error.code === 'EPERM') counts.skippedLocked++;
+      if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) counts.skippedLocked++;
       else if (error.code !== 'ENOENT') throw error;
     }
   }
@@ -125,16 +144,38 @@ async function fallback(jsFallback, payload, reason) {
   return { ok: true, exitCode: 0, meta, result: output };
 }
 
+// 자식에게 요청을 보내기 전에 시작이 실패한 경우만 변경 명령을 다시 실행할 수 있다.
+class NativeStartError extends Error {
+  constructor(cause) {
+    super('CORTEX_NATIVE_START_FAILED', { cause });
+    this.code = cause.code;
+  }
+}
+
+function markUsed(file) {
+  try {
+    const st = fs.lstatSync(file);
+    if (st.isFile()) fs.utimesSync(file, new Date(), st.mtime);
+  } catch { /* 이미지 잠금이나 읽기 전용 볼륨이어도 명령은 계속한다. */ }
+}
+
 // close까지 기다려 마지막 stdout 조각과 프로세스 종료 상태를 함께 확인한다.
 function exchange(binPath, request, spawnImpl, env) {
   const input = JSON.stringify(request) + '\n';
   return new Promise((resolve, reject) => {
-    const child = spawnImpl(binPath, [request.cmd, '--stdio-json'], {
-      env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
-    });
+    let child;
+    try {
+      child = spawnImpl(binPath, [request.cmd, '--stdio-json'], {
+        env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
+      });
+    } catch (e) { reject(new NativeStartError(e)); return; }
+    let started = false;
     const chunks = [];
     let done = false;
-    const timer = setTimeout(() => fail(new Error('CORTEX_NATIVE_TIMEOUT')), request.timeoutMs);
+    const timer = setTimeout(() => {
+      const error = new Error('CORTEX_NATIVE_TIMEOUT');
+      fail(started ? error : new NativeStartError(error));
+    }, request.timeoutMs);
     function fail(error) {
       if (done) return;
       done = true;
@@ -142,7 +183,7 @@ function exchange(binPath, request, spawnImpl, env) {
       try { child.kill('SIGKILL'); } catch { /* 이미 종료됨 */ }
       reject(error);
     }
-    child.once('error', fail);
+    child.once('error', error => fail(started ? error : new NativeStartError(error)));
     child.stdin.on('error', fail);
     child.stdout.on('error', fail);
     child.stdout.on('data', chunk => chunks.push(Buffer.from(chunk)));
@@ -154,7 +195,13 @@ function exchange(binPath, request, spawnImpl, env) {
       try {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         const response = JSON.parse(text);
-        if (response?.requestId !== request.requestId || typeof response.ok !== 'boolean') {
+        // JSON 파싱에 성공해도 일부만 수신한 v1 프레임을 성공으로 복구하지 않는다.
+        const meta = response?.meta;
+        if (response?.requestId !== request.requestId || typeof response.ok !== 'boolean'
+            || !Number.isInteger(response.exitCode) || !Object.hasOwn(response, 'result')
+            || !Object.hasOwn(response, 'error') || Object.keys(response).length !== 6
+            || !['string', 'object'].includes(typeof response.error) || Array.isArray(response.error)
+            || !['rust', 'js'].includes(meta?.engine) || !Number.isFinite(meta.elapsedMs) || meta.elapsedMs < 0) {
           throw new Error('CORTEX_NATIVE_RESPONSE_INVALID');
         }
         if (code !== 0 && (response.ok || response.exitCode !== code)) throw new Error('CORTEX_NATIVE_EXIT');
@@ -163,15 +210,24 @@ function exchange(binPath, request, spawnImpl, env) {
         reject(error);
       }
     });
-    try { child.stdin.end(input); } catch (error) { fail(error); }
+    child.once('spawn', () => {
+      if (done) return;
+      started = true;
+      markUsed(binPath);
+      try { child.stdin.end(input); } catch (error) { fail(error); }
+    });
   });
 }
 
 async function runNativeCommand({
-  cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
+  cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = DEFAULT_TIMEOUT_MS,
   jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawn, onWarn,
 } = {}) {
   const mode = parseNativeMode(env);
+  if (typeof timeoutMs === 'number' && timeoutMs <= 0) throw new RangeError('CORTEX_NATIVE_TIMEOUT_INVALID');
+  // Node 타이머의 범위를 넘긴 값이 1ms로 바뀌지 않게 한다. 전송 값과 실제 타이머는 같은 정수를 쓴다.
+  const budget = Number.isFinite(timeoutMs) && timeoutMs <= 0x7fffffff
+    ? Math.max(1, Math.floor(timeoutMs)) : DEFAULT_TIMEOUT_MS;
   if (mode === 'off') return fallback(jsFallback, payload, 'mode_off');
   const v = verifyPinnedBinary({ pinsPath, binDir });
   if (!v.available) {
@@ -183,20 +239,26 @@ async function runNativeCommand({
     return fallback(jsFallback, payload, v.reason);
   }
 
-  const request = { requestId: randomUUID(), workspaceRoot, cmd, timeoutMs, payload };
+  const request = { requestId: randomUUID(), workspaceRoot, cmd, timeoutMs: budget, payload };
+  const mutating = Boolean(isMutating || MUTATING_COMMANDS.has(cmd));
   const started = nowMonotonicMs();
   try {
     const resp = await exchange(v.binPath, request, spawnImpl, env);
     if (resp.meta?.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
     return {
-      ok: Boolean(resp.ok),
-      exitCode: Number.isInteger(resp.exitCode) ? resp.exitCode : (resp.ok ? 0 : 1),
+      ok: resp.ok,
+      exitCode: resp.exitCode,
       meta: { engine: 'rust', protocolVersion: v.protocolVersion, elapsedMs: nowMonotonicMs() - started },
       result: resp.result ?? null, error: resp.error ?? null,
     };
   } catch (cause) {
     // 요청을 보낸 뒤에는 실제 변경 여부를 알 수 없다. 복구 전에 절대 재실행하지 않는다.
-    if (isMutating) {
+    if (cause instanceof NativeStartError) {
+      if (mode === 'require') throw cause.cause;
+      onWarn?.('native_start_failed');
+      return fallback(jsFallback, payload, 'native_start_failed');
+    }
+    if (mutating) {
       const code = 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED';
       throw Object.assign(new Error(code, { cause }), { code });
     }

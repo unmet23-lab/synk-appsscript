@@ -259,7 +259,9 @@ export function writeAtomic(dest, value) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     writeFileAtomicSync(file, `${JSON.stringify(value, null, 1)}\n`, { rootDir, mode: 0o640 });
   } catch (e) {
-    if (e.code === 'ENOTDIR') throw Object.assign(new Error(`심볼릭 링크를 따라가지 않는다: ${e.path}`), { code: 'SYMLINK_REJECTED' });
+    if (e.code === 'ENOTDIR' || e.code === 'EEXIST') {
+      throw Object.assign(new Error(`출력 폴더로 사용할 수 없는 경로입니다. ${e.path || file}`, { cause: e }), { code: 'SYMLINK_REJECTED' });
+    }
     throw e;
   }
 }

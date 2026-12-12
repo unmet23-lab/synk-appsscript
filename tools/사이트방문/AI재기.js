@@ -2,7 +2,8 @@
 /**
  * AI에게 물으면 SYNK가 나오는가 — 주 1회 재기(설계 4절).
  *
- * 11-16 기준선의 질문 세트(일반 24 · 브랜드 6)를 공식 API 두 곳에 묻는다.
+ * SYNK_SITE_CHECK_MODE=light_search 또는 경량검색 공급자를 쓰면 검색 결과에서 바로 센다.
+ * 기본 설정에서는 11-16 기준선의 질문 세트(일반 24 · 브랜드 6)를 공식 API 두 곳에 묻는다.
  *  - Claude: 웹 검색 도구를 켠 claude-opus-5-5, 결제 수단 없는 조직의 무료 크레딧 키(tools/lib/클로드키.js).
  *    검색 도구는 기본 판 web_search_20250305를 쓴다. 새 판(web_search_20260209, 동적 거르기)은 답 글에 인용을 달지 않아
  *    synk.im이 검색에 걸려도 인용으로 셀 수 없었다(11-17 실측, 브랜드 질문 B01).
@@ -106,10 +107,49 @@ function 제미나이읽기(기록) {
   return { 답, 인용주소: [...new Set(주소)], 검색주소: [], 거절: false, 모델: 기록?.selectedModel || 기록?.modelVersion || null };
 }
 
+/** 검색 제목과 요약, 텍스트 또는 URL 목록에서 직접 센다. 주소는 호스트만 비교한다. */
+function 경량검색읽기(검색결과) {
+  const 글 = [], 주소 = new Set();
+  const 모으기 = (값) => {
+    if (typeof 값 !== 'string' || !값.trim()) return;
+    글.push(값.trim());
+    for (const u of 값.match(/https?:\/\/[^\s)<>\]\["'\x60]+/gi) || []) {
+      const url = u.replace(/[.,;:]+$/, '');
+      if (호스트(url)) 주소.add(url);
+    }
+  };
+  for (const 항목 of Array.isArray(검색결과) ? 검색결과 : [검색결과]) {
+    if (typeof 항목 === 'string') 모으기(항목);
+    else if (항목) {
+      모으기(항목.제목 ?? 항목.title);
+      모으기(항목.요약 ?? 항목.snippet);
+      const url = 항목.주소 ?? 항목.url;
+      if (typeof url === 'string' && /^https?:\/\//i.test(url.trim()) && 호스트(url)) 주소.add(url.trim());
+    }
+  }
+  const 답 = 글.join('\n');
+  const 인용 = [...주소].some((u) => synk주소(호스트(u)));
+  return {
+    답, 검색주소: [...주소], 인용주소: [...주소], 거절: false, 모델: 'light_search',
+    사용: { 입력: 0, 출력: 0, 검색: 1 }, 답없음: !답 && !주소.size,
+    언급: 언급됨(답), 인용, 검색에걸림: 인용,
+  };
+}
+
+// 검색 공급자는 질문 글을 받아 원시 결과만 돌려준다. 이미 모은 결과는 문항의 검색결과로도 넘길 수 있다.
+async function 경량검색묻기(q, { 검색하기 } = {}) {
+  const 결과 = 검색하기 ? await 검색하기(q.글 ?? q, q) : q.검색결과;
+  if (결과 == null) throw new Error('경량 검색 결과가 없습니다. 검색하기 함수나 문항별 검색결과를 지정해 주세요.');
+  // 회차 공급자가 경량검색묻기를 직접 감싸는 경우도 같은 읽기 결과를 사용한다.
+  if (결과.모델 === 'light_search' && Array.isArray(결과.인용주소) && Array.isArray(결과.검색주소)) return 결과;
+  return 경량검색읽기(결과);
+}
+
 /** 한 답을 판정한다 */
 function 판정(q, 읽음) {
   const 본문 = String(읽음.답 || '').split(q.글).join('').split(제미나이꼬리.trim()).join('');
-  const 답없음 = !!읽음.거절 || Buffer.byteLength(본문, 'utf8') < 200;
+  // 검색 결과는 한 줄이나 주소 하나도 유효하다. 생성 답에만 200바이트 기준을 적용한다.
+  const 답없음 = !!읽음.거절 || (읽음.모델 === 'light_search' ? 읽음.답없음 : Buffer.byteLength(본문, 'utf8') < 200);
   const 인용 = 읽음.인용주소.some((u) => synk주소(호스트(u)));
   return {
     질문: q.id, 브랜드: 브랜드인가(q), 답없음,
@@ -155,7 +195,7 @@ async function 제미나이묻기(q, { 부르기 = require('../lib/제미나이�
 
 /** 서비스 이름은 요약과 솔리오에 그대로 보인다 */
 const 서비스들 = Object.freeze({ Claude: 클로드묻기, Gemini: 제미나이묻기 });
-const 서비스설명 = Object.freeze({ Claude: '웹 검색을 켠 답', Gemini: '검색 없이 기억으로 답한 값' });
+const 서비스설명 = Object.freeze({ 경량검색: '검색 결과에서 직접 센 값', Claude: '웹 검색을 켠 답', Gemini: '검색 없이 기억으로 답한 값' });
 
 const 글해시 = (글) => require('crypto').createHash('sha256').update(String(글 ?? ''), 'utf8').digest('hex').slice(0, 16);
 const 하루ms = 24 * 60 * 60 * 1000;
@@ -194,8 +234,13 @@ function 이월판정(이전결과, 이름, q, { 정적TTL일, 현재시각, 정
  * 이전결과를 넘기지 않으면 예전과 같이 모든 질문을 묻는다.
  * @returns { 날, 질문세트판, 서비스: [셈…], 멈춤: {서비스: 까닭} }
  */
-async function 회차재기({ 날, 질문들, 묻기 = 서비스들, 원문쓰기 = null, 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms)), 사이ms = 1500,
+async function 회차재기({ 날, 질문들, 묻기 = 서비스들, 경량검색, 검색하기, 원문쓰기 = null, 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms)), 사이ms,
   이전결과 = null, 정적TTL일 = 7, 현재시각 = Date.now(), 정적문항스킵 = true }) {
+  const 경량공급 = 경량검색 ?? 묻기?.경량검색;
+  const 경량 = process.env.SYNK_SITE_CHECK_MODE === 'light_search' || !!경량공급 || !!검색하기;
+  const 검색 = typeof 경량공급 === 'function' ? (_, q) => 경량공급(q) : 경량공급?.검색하기 ?? 검색하기;
+  const 공급자 = 경량 ? { 경량검색: (q) => 경량검색묻기(q, { 검색하기: 검색 }) } : 묻기;
+  const 간격 = 사이ms ?? (경량 ? 0 : 1500);
   const 결과 = { 날, 서비스: [], 멈춤: {} };
   const 잰시각 = new Date(Number.isFinite(Number(현재시각)) ? Number(현재시각) : Date.now()).toISOString();
   // 서비스끼리는 함께, 한 서비스 안에서는 질문을 차례로 묻는다(속도 제한을 건드리지 않게).
@@ -215,11 +260,11 @@ async function 회차재기({ 날, 질문들, 묻기 = 서비스들, 원문쓰�
         연달아 += 1;
         if (연달아 >= 3 || e.http === 429) { 결과.멈춤[이름] = String(e.message || e).slice(0, 200); break; }
       }
-      await 쉬기(사이ms);
+      if (간격 || !경량) await 쉬기(간격);
     }
     return { ...셈(이름, 판정들), 설명: 서비스설명[이름] || null, ...(이전결과 ? { 재사용: 재사용수 } : {}), 판정들 };
   };
-  결과.서비스 = await Promise.all(Object.entries(묻기).map(한서비스));
+  결과.서비스 = await Promise.all(Object.entries(공급자).map(한서비스));
   return 결과;
 }
 
@@ -229,8 +274,9 @@ function 원문쓰기만들기(날) {
   return (서비스, q, 읽음) => {
     const d = path.join(폴더, 서비스);
     fs.mkdirSync(d, { recursive: true });
-    fs.writeFileSync(path.join(d, `${q.id}.txt`), `# ${q.id} ${q.글}\n# 서비스 ${서비스} · 모델 ${읽음.모델 || '모름'} · 공식 API\n\n${읽음.답}\n\n# 답이 단 출처\n${읽음.인용주소.join('\n')}\n\n# 검색 결과 주소\n${읽음.검색주소.join('\n')}\n`, 'utf8');
+    const 출처 = 읽음.모델 === 'light_search' ? '경량 검색 결과' : `모델 ${읽음.모델 || '모름'} · 공식 API`;
+    fs.writeFileSync(path.join(d, `${q.id}.txt`), `# ${q.id} ${q.글}\n# 서비스 ${서비스} · ${출처}\n\n${읽음.답}\n\n# 답이 단 출처\n${읽음.인용주소.join('\n')}\n\n# 검색 결과 주소\n${읽음.검색주소.join('\n')}\n`, 'utf8');
   };
 }
 
-module.exports = { 질문세트자리, 질문세트읽기, 기준선폴더, 클로드모델, 제미나이모델, 클로드읽기, 제미나이읽기, 판정, 셈, 회차재기, 원문쓰기만들기, 서비스들, 서비스설명, 언급식, 언급됨, 정규화, 제미나이꼬리, 글해시 };
+module.exports = { 질문세트자리, 질문세트읽기, 기준선폴더, 클로드모델, 제미나이모델, 클로드읽기, 제미나이읽기, 경량검색읽기, 경량검색묻기, 판정, 셈, 회차재기, 원문쓰기만들기, 서비스들, 서비스설명, 언급식, 언급됨, 정규화, 제미나이꼬리, 글해시 };

@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { timingSafeEqual } = require('node:crypto');
+const { randomUUID, timingSafeEqual } = require('node:crypto');
 const { createDeadline, sha256Digest, sha256Hex, stripUtf8Bom, writeFileAtomicSync } = require('./cortex-common.cjs');
 
 const DEFAULT_SPOOL_DIR = path.join(os.homedir(), 'SYNK_보안', '원장스풀');
@@ -184,7 +184,10 @@ function regularFile(file) {
 function atomicWrite(file, contents) {
   regularFile(file);
   try {
-    writeFileAtomicSync(file, contents, { rootDir: path.parse(path.resolve(file)).root });
+    writeFileAtomicSync(file, contents, {
+      rootDir: path.dirname(path.resolve(file)),
+      tempName: `.spool-tmp-${process.pid}-${randomUUID()}`,
+    });
   } catch (error) {
     if (error.code === 'SYMLINK_REJECTED') throw fail('SPOOL_SYMLINK_REJECTED');
     throw error;

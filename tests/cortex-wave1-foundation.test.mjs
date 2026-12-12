@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,11 +73,22 @@ test('v1 계약의 필수 필드, WAL 단계, IPC 양방향 프레임과 초기 
 });
 
 test('브라우저 공용 소스의 모든 모듈에서 Node와 tools 의존성을 금지한다', async () => {
+  const builtins = new Set(builtinModules.map(name => name.replace(/^node:/, '')));
+  const { parse } = require('acorn');
+  const visit = (node, file) => {
+    if (!node || typeof node !== 'object') return;
+    const source = node.source ?? (node.type === 'CallExpression' && node.callee.name === 'require' && node.arguments[0]);
+    const spec = source?.value ?? (source?.type === 'TemplateLiteral' && !source.expressions.length && source.quasis[0].value.cooked);
+    if (typeof spec === 'string') assert.ok(!builtins.has(spec.replace(/^node:/, '')), file + ' -> ' + spec);
+    for (const child of Object.values(node)) visit(child, file);
+  };
   const dir = path.join(repo, 'packages/synk-core/src');
   for (const file of fs.readdirSync(dir, { recursive: true })) {
     const full = path.join(dir, file);
     if (!fs.statSync(full).isFile()) continue;
-    assert.doesNotMatch(fs.readFileSync(full, 'utf8'), /node:|['"`](?:\.\.?\/)*tools\//, file);
+    const src = fs.readFileSync(full, 'utf8');
+    assert.doesNotMatch(src, /node:|['"`](?:\.\.?\/)*tools\//, file);
+    if (/\.[cm]?js$/.test(file)) visit(parse(src, { sourceType: 'module', ecmaVersion: 'latest' }), file);
   }
   const pkg = JSON.parse(read('packages/synk-core/package.json'));
   for (const name of ['trace', 'state', 'reward', 'monotonic', 'kst-clock', 'jsonl']) {
@@ -255,6 +266,9 @@ switch (req.payload.behavior) {
       result: ok ? { echo: req.payload, root: req.workspaceRoot } : null,
       error: ok ? null : { code: 'INVALID' },
     };
+    if (req.payload.behavior === 'partial') delete resp.exitCode;
+    if (req.payload.behavior === 'bad-meta') delete resp.meta.elapsedMs;
+    if (req.payload.behavior === 'frames') fs.writeFileSync(req.payload.frames, JSON.stringify([req, resp]));
     process.stdout.write(JSON.stringify(resp) + '\n');
     process.exitCode = resp.exitCode;
   }
@@ -385,7 +399,7 @@ test('쓰기 명령은 크래시, 시그널, 손상 JSON, 프로토콜과 요청
   const f = fixture(t);
   let calls = 0;
   const killed = [];
-  for (const behavior of ['crash', 'signal', 'malformed', 'mismatch', 'wrong-id', 'hang']) {
+  for (const behavior of ['crash', 'signal', 'malformed', 'partial', 'bad-meta', 'mismatch', 'wrong-id', 'hang']) {
     await assert.rejects(bridge.runNativeCommand({
       ...f, cmd: 'wal', env: nativeEnv('auto'), payload: { behavior }, isMutating: true,
       jsFallback() { calls++; }, timeoutMs: behavior === 'hang' ? 250 : 5000,
@@ -403,7 +417,7 @@ test('쓰기 명령은 크래시, 시그널, 손상 JSON, 프로토콜과 요청
 
 test('읽기 명령의 실행 중 장애는 auto에서만 경고한 뒤 JS를 한 번 실행한다', async t => {
   const f = fixture(t);
-  for (const behavior of ['crash', 'malformed', 'mismatch', 'wrong-id', 'hang']) {
+  for (const behavior of ['crash', 'malformed', 'partial', 'bad-meta', 'mismatch', 'wrong-id', 'hang']) {
     const warnings = [];
     let calls = 0;
     const args = {
@@ -436,6 +450,7 @@ test('청소는 활성 전체 해시와 접두어, 최신 3판, 14일 내 접근
   const expired = make('4', 15);
   const busy = make('5', 50);
   const denied = make('6', 60);
+  const mapped = make('8', 80);
   const other = path.join(binDir, 'synk-cortex-123456789abc.exe.bak');
   fs.writeFileSync(other, 'preserve');
   fs.utimesSync(other, 1, 1);
@@ -443,13 +458,14 @@ test('청소는 활성 전체 해시와 접두어, 최신 3판, 14일 내 접근
   fs.symlinkSync(workspace(t), link, 'junction');
   const unlink = fs.unlinkSync;
   const mock = t.mock.method(fs, 'unlinkSync', file => {
+    if (file === mapped) throw Object.assign(new Error(), { code: 'EACCES' });
     if (file === busy || file === denied) throw Object.assign(new Error(), { code: file === busy ? 'EBUSY' : 'EPERM' });
     unlink(file);
   });
   const result = bridge.pruneOldNativeBinaries({ binDir, nowMs, activeHashes: ['A'.repeat(64), 'b'.repeat(12)] });
   mock.mock.restore();
-  assert.deepEqual(result, { kept: 7, removed: 1, skippedLocked: 2 });
-  for (const file of [hash, prefix, recent, boundary, ...latest, busy, denied, other, link]) assert.ok(fs.existsSync(file), file);
+  assert.deepEqual(result, { kept: 7, removed: 1, skippedLocked: 3 });
+  for (const file of [hash, prefix, recent, boundary, ...latest, busy, denied, mapped, other, link]) assert.ok(fs.existsSync(file), file);
   assert.equal(fs.existsSync(expired), false);
 });
 
@@ -489,7 +505,8 @@ test('Supabase ref의 우선순위와 빈 목록 및 잘못된 환경변수의 �
   const refs = new Set(['TENANT-123']);
   assert.equal(resolveAllowedSupabaseRefs(env, { allowedRefs: refs }), refs);
   assert.equal(resolveAllowedSupabaseRefs({}, { hasCustomFetch: true }), null);
-  assert.equal(resolveAllowedSupabaseRefs({ NODE_TEST_CONTEXT: 'child' }), null);
+  assert.equal(resolveAllowedSupabaseRefs({ NODE_TEST_CONTEXT: 'child' }), DEFAULT_ALLOWED_SUPABASE_REFS);
+  assert.equal(resolveAllowedSupabaseRefs({}, { hasCustomFetch: 'true' }), DEFAULT_ALLOWED_SUPABASE_REFS);
   for (const value of ['*', 'tenant-123,*', 'a', 'abc,', 'abc,,def', 'a_b', 'tenant.example', 'a'.repeat(41)]) {
     assert.throws(() => resolveAllowedSupabaseRefs({ SYNK_SUPABASE_ALLOWED_REFS: value }), { code: 'SUPABASE_ALLOWED_REFS_INVALID' });
   }
@@ -516,8 +533,11 @@ test('테스트 주입이 없는 새 프로세스는 운영과 리허설 두 프
     "for (const ref of allowed) assert.deepEqual(await call(ref), { ok: true });",
     "assert.deepEqual(urls.map(url => new URL(url).hostname.split('.')[0]), allowed);",
   ].join('\n');
-  const proc = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env, cwd: repo, encoding: 'utf8' });
-  assert.equal(proc.status, 0, proc.stderr);
+  for (const context of [undefined, '1']) {
+    if (context) env.NODE_TEST_CONTEXT = context;
+    const proc = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env, cwd: repo, encoding: 'utf8' });
+    assert.equal(proc.status, 0, proc.stderr);
+  }
 });
 
 test('callRpc부터 main까지 주입한 ref를 검증하며 거부 시 요청과 스풀 변경은 없다', async t => {
@@ -580,4 +600,181 @@ test('PC 편성기와 자동화 서버는 명시적인 프로젝트 목록을 �
   assert.equal((await 작업표['ledger-drain'](c)).status, 'ok');
   assert.equal(child.SYNK_SUPABASE_ALLOWED_REFS, 'tenant-123');
   assert.equal(child.UNRELATED, undefined);
+});
+
+// 이 계약들이 사용하는 JSON Schema 키워드를 실제 직렬화한 값에 적용한다.
+function conforms(value, schema, root = schema) {
+  if (typeof schema === 'boolean') return schema;
+  const check = s => conforms(value, s, root);
+  if (schema.$ref && !check(schema.$ref.slice(2).split('/').reduce((node, k) => node[k], root))) return false;
+  if (schema.allOf && !schema.allOf.every(check)) return false;
+  if (schema.anyOf && !schema.anyOf.some(check)) return false;
+  if (schema.oneOf && schema.oneOf.filter(check).length !== 1) return false;
+  if (schema.not !== undefined && check(schema.not)) return false;
+  if (schema.if !== undefined) {
+    const branch = check(schema.if) ? schema.then : schema.else;
+    if (branch !== undefined && !check(branch)) return false;
+  }
+  if (Object.hasOwn(schema, 'const') && value !== schema.const) return false;
+  if (schema.enum && !schema.enum.includes(value)) return false;
+  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+  const matches = t => t === 'integer' ? Number.isInteger(value) : type === t;
+  if (schema.type && ![].concat(schema.type).some(matches)) return false;
+  if (type === 'number' && (value < schema.minimum || value > schema.maximum)) return false;
+  if (type === 'array' && schema.items !== undefined && !value.every(item => conforms(item, schema.items, root))) return false;
+  if (type === 'string') {
+    const length = [...value].length;
+    if (length < schema.minLength || length > schema.maxLength || (schema.pattern && !new RegExp(schema.pattern, 'u').test(value))) return false;
+    if (schema.format === 'uuid' && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) return false;
+    if (schema.format === 'date-time' && !Number.isFinite(Date.parse(value))) return false;
+  }
+  if (type === 'object') {
+    if (schema.required?.some(k => !Object.hasOwn(value, k))) return false;
+    for (const [k, v] of Object.entries(value)) {
+      if (Object.hasOwn(schema.properties ?? {}, k)) {
+        if (!conforms(v, schema.properties[k], root)) return false;
+      } else if (schema.additionalProperties === false) return false;
+    }
+  }
+  return true;
+}
+const schemaOf = name => JSON.parse(read('packages/synk-core/contracts/v1/' + name + '.schema.json'));
+
+test('CA3 스키마의 조합, 조건 분기와 배열 원소의 길이 및 상한을 검사한다', () => {
+  const schema = {
+    $defs: { score: { type: 'integer', maximum: 3 } },
+    type: 'array',
+    items: {
+      allOf: [
+        { anyOf: [{ type: 'string' }, { $ref: '#/$defs/score' }] },
+        { not: { const: 0 } },
+      ],
+      if: { type: 'string' }, then: { maxLength: 1 }, else: { minimum: 0 },
+    },
+  };
+  assert.ok(conforms([1, 3, '🎵'], schema));
+  for (const invalid of [false, 4, 0, -1, '🎵a']) assert.equal(conforms([1, invalid], schema), false);
+  assert.equal(conforms([], { items: false }), true);
+  assert.equal(conforms([1], { items: false }), false);
+  assert.equal(conforms(1, { if: false, else: false }), false);
+  const { violations } = schemaOf('scan-report').properties;
+  assert.equal(conforms([{ rule: 'bad' }], violations), false);
+});
+
+test('CA6 포집 세 종류와 원장 스풀의 실제 JSONL 레코드가 계약과 일치한다', async t => {
+  const spoolDir = workspace(t);
+  const capture = require('../tools/lib/고유학습포집.js');
+  const { appendSpoolRecord } = require('../tools/lib/원장스풀러.js');
+  const options = { spoolDir, seed: 'fixture-20261213', taskSignature: 'sample', source: 'loop' };
+  for (const result of [
+    await capture.captureDecisionTrace({ ...options, chosenAction: { score: 2 } }),
+    await capture.captureTasteDiff({ ...options, aiDraftPayload: {}, humanFinalPayload: {} }),
+    await capture.captureDelayedReward({ ...options, rewardHorizon: 'AD_WATCH_7D', rawOutcomeValue: 4 }),
+    await appendSpoolRecord({ schema: 'synk-cortex-spool-record/v1', recordKind: 'decision_trace',
+      traceId: capture.deterministicUuid('sample'), createdAt: new Date().toISOString(), payload: { n: 1 } }, { spoolDir }),
+    await appendSpoolRecord({ rpcName: 'ingest_anon_micro_signal', rpcArgs: {} }, { spoolDir }),
+  ]) assert.equal(result.ok, true, JSON.stringify(result));
+  const records = fs.readdirSync(spoolDir).filter(n => n.endsWith('.jsonl'))
+    .flatMap(n => fs.readFileSync(path.join(spoolDir, n), 'utf8').trim().split('\n').map(line => JSON.parse(line)));
+  const spool = schemaOf('spool-record');
+  assert.equal(records.length, 5);
+  for (const r of records) {
+    const schema = r.trace_id ? spool.$defs.capture : r.rpcName ? spool.$defs.rpc : spool;
+    assert.ok(conforms(r, schema), JSON.stringify(r));
+    const incomplete = { ...r };
+    delete incomplete[schema.required[0]];
+    assert.equal(conforms(incomplete, schema), false);
+  }
+});
+
+test('CA6 실제 WAL 기록과 복구 기록은 같은 v1 형식과 연속 순번을 쓴다', async t => {
+  const wal = await import('../tools/worker-loop/win32-wal-legacy.mjs');
+  const repoRoot = workspace(t); const runId = 'contract';
+  const sourcePath = path.join(repoRoot, 'source');
+  fs.writeFileSync(sourcePath, 'new');
+  for (const name of ['modify', 'delete']) fs.writeFileSync(path.join(repoRoot, name), 'old');
+  const baseStartHash = common.sha256Hex('old'); const sourceHash = common.sha256Hex('new');
+  const entries = [
+    { op: 'CREATE', rel: 'create', baseStartHash: null, sourcePath, sourceHash },
+    { op: 'MODIFY', rel: 'modify', baseStartHash, sourcePath, sourceHash },
+    { op: 'DELETE', rel: 'delete', baseStartHash },
+  ];
+  assert.throws(() => wal.commitWithWal({ repoRoot, runId, entries, __testCrashAfter: 'STEP3_DELETED:2' }),
+    { code: 'SIMULATED_CRASH' });
+  const recovery = wal.recoverOrRollbackWal({ repoRoot, runId });
+  assert.equal(recovery.code, 0, JSON.stringify(recovery));
+  const rows = fs.readFileSync(path.join(recovery.archiveDir, 'wal.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  const schema = schemaOf('wal-protocol');
+  assert.deepEqual(new Set(rows.map(r => r.step)), new Set(schema.properties.step.enum));
+  for (const [i, r] of rows.entries()) {
+    assert.ok(conforms(r, schema), JSON.stringify(r));
+    assert.equal(r.runId, runId);
+    assert.equal(r.seq, i + 1);
+    assert.equal(conforms({ ...r, step: 'INVALID' }, schema), false);
+  }
+
+  // 다른 구현체가 v1 필수 필드만 쓴 경우도 세 연산을 모두 역순 복구한다.
+  assert.throws(() => wal.commitWithWal({ repoRoot, runId, entries, __testCrashAfter: 'STEP3_DELETED:2' }),
+    { code: 'SIMULATED_CRASH' });
+  const journal = path.join(wal.walDirFor(repoRoot, runId), 'wal.jsonl');
+  const minimal = fs.readFileSync(journal, 'utf8').trim().split('\n').map(line => {
+    const row = JSON.parse(line);
+    return Object.fromEntries(schema.required.map(key => [key, row[key]]));
+  });
+  for (const row of minimal) assert.ok(conforms(row, schema), JSON.stringify(row));
+  fs.writeFileSync(journal, minimal.map(row => JSON.stringify(row)).join('\n') + '\n');
+  const recovered = wal.recoverOrRollbackWal({ repoRoot, runId });
+  assert.equal(recovered.code, 0, JSON.stringify(recovered));
+  assert.equal(fs.existsSync(path.join(repoRoot, 'create')), false);
+  for (const name of ['modify', 'delete']) assert.equal(fs.readFileSync(path.join(repoRoot, name), 'utf8'), 'old');
+  const seq = fs.readFileSync(path.join(recovered.archiveDir, 'wal.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line).seq);
+  assert.deepEqual(seq, Array.from({ length: seq.length }, (_, i) => i + 1));
+});
+
+test('A1, CA4, CA6 소수 시간 예산을 정수로 전송하며 실제 IPC 양방향과 사용 시각을 검증한다', async t => {
+  const fixtureArgs = fixture(t);
+  const { binPath, binDir, pinsPath } = fixtureArgs;
+  const frames = path.join(binDir, 'frames.json');
+  const past = new Date(Date.now() - day * 40);
+  fs.utimesSync(binPath, past, past);
+  assert.equal(bridge.pruneOldNativeBinaries({ binDir, pinsPath, keepLatest: 0 }).kept, 1);
+  const result = await bridge.runNativeCommand({ ...fixtureArgs, env: nativeEnv('require'), timeoutMs: 4000.75,
+    payload: { behavior: 'frames', frames }, jsFallback: assert.fail });
+  assert.equal(result.ok, true);
+  const [req, resp] = JSON.parse(fs.readFileSync(frames, 'utf8'));
+  const schema = schemaOf('ipc-ndjson');
+  assert.equal(req.timeoutMs, 4000);
+  assert.equal(req.requestId, resp.requestId);
+  assert.ok(conforms(req, schema) && conforms(resp, schema));
+  assert.equal(conforms({ ...req, timeoutMs: 4000.75 }, schema), false);
+  assert.equal(conforms({ ...resp, meta: { ...resp.meta, engine: 'unknown' } }, schema), false);
+  assert.ok(fs.statSync(binPath).atimeMs > Date.now() - day);
+  fs.unlinkSync(pinsPath);
+  assert.equal(bridge.pruneOldNativeBinaries({ binDir, pinsPath, keepLatest: 0 }).kept, 1);
+});
+
+test('CA2, CA3 기동 실패만 auto로 돌리며 상태 변경 명령은 기동 후 재실행하지 않는다', async t => {
+  const f = fixture(t);
+  let fallbacks = 0;
+  const jsFallback = () => ++fallbacks;
+  const missing = () => spawn(path.join(f.binDir, 'absent'), [], { stdio: ['pipe', 'pipe', 'ignore'] });
+  for (const spawnImpl of [missing, () => { throw Object.assign(new Error('blocked'), { code: 'EACCES' }); }]) {
+    const opts = { ...f, cmd: 'wal-commit', jsFallback, spawnImpl };
+    const r = await bridge.runNativeCommand({ ...opts, env: nativeEnv('auto') });
+    assert.equal(r.meta.reason, 'native_start_failed');
+    await assert.rejects(bridge.runNativeCommand({ ...opts, env: nativeEnv('require') }), /ENOENT|blocked/);
+  }
+  for (const cmd of ['wal', 'wal-commit', 'wal-recover', 'ledger', 'ledger-drain', 'net', 'vault-encrypt']) {
+    await assert.rejects(bridge.runNativeCommand({ ...f, cmd, payload: { behavior: 'crash' }, jsFallback, env: nativeEnv('auto') }),
+      { code: 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED' });
+  }
+  assert.equal(fallbacks, 2);
+});
+
+test('A3 Windows 경로 철자가 달라도 대상 파일을 폴더로 오인하지 않는다', t => {
+  const dir = workspace(t); const file = path.join(dir, 'out.json');
+  fs.writeFileSync(file, 'x');
+  const root = process.platform === 'win32' ? dir.toUpperCase() : dir;
+  assert.doesNotThrow(() => common.assertNoSymlinkChain(root, file));
+  assert.throws(() => common.assertNoSymlinkChain(root, path.join(file, 'child')), { code: 'ENOTDIR' });
 });

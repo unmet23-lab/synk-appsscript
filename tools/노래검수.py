@@ -11,7 +11,7 @@
       돌리기`)로 뗀다. --남에게보내도됨을 주면 남의 공개 Space인 허깅페이스 BS-RoFormer를 먼저 부른다. 경로에 실존 인물 · 고객 · 학생
       낱말이 있는 곡은 어느 쪽이든 로컬로만 뗀다. 목소리 갈래가 −32dBFS 아래로 비고 바탕이 −25dBFS 넘게 소리 나는 곡은 로컬로 다시 뗀다.
       --로컬만 또는 SYNK_HF_DISABLE=1이면 늘 로컬. `재기`도 같은 깃발을 받는다.
-  python -X utf8 tools/노래검수.py 재기 <곡> --후보 <후보.json> --밖 <폴더> [--목소리 <wav> --바탕 <wav>] [--귀 scribe(기본) | scribe,gemini]
+  python -X utf8 tools/노래검수.py 재기 <곡> --후보 <후보.json> --밖 <폴더> [--목소리 <wav> --바탕 <wav>] [--귀 scribe]
                                        [--구간 <시작초> <끝초>] [--이름 <보고 이름>] [--끊어 <줄 번호…>]
       한 곡을 잰다 → <밖>/<이름>.검수.json · <이름>.보고.md. 목소리 · 바탕을 안 주면 <밖>/떼기/에서 찾고 없으면 떼기부터 한다.
       후보.json = Suno 곡 정보 {"id", "title", "prompt"(넣은 가사), "aligned": {"aligned_words", "hoot_cer"}} — 받기 전에도 읽힌다
@@ -22,19 +22,15 @@
 재는 것(방법은 첫 인사 때 vocal_onsets.py · beat_probe.py와 11-11 가사 노래 대체 시험의 재기.py를 옮겨 일반화했다):
   ① 박자 눈금 — 바탕 갈래의 타악 성분 흐름이 가장 잘 맞는 빠르기 · 첫 박.
   ② 음절 시작 — 목소리 갈래 150~6000Hz 스펙트럼 흐름 봉우리(소리 덩어리 첫머리 포함), 음절 길이 = 다음 시작 또는 덩어리 끝까지.
-  ③ 받아 적기 — 목소리 덩어리(1~7초)마다 따로, **가사를 주지 않고**. 기본은 일레븐 Scribe v2(언어 kor) 귀 하나다(12-12 트랙 3B: Gemini 귀는
-     기본에서 뺐고 --귀 scribe,gemini로만 켠다 — 무료 키, 모델마다 하루 20번, 429면 다음 모델, 다 막히면 「못 들음」으로 적고 판정은 남은 귀로).
-     기본 단일 귀로 잰 결과는 검수.json에 single_ear_default: true로 적는다(귀 과반 판정이 귀 하나의 판정이라는 표시).
+  ③ 가사를 주지 않고 목소리 덩어리(1~7초)마다 일레븐 Scribe v2(언어 kor)로 한 번씩 받아 적는다.
+     구판의 --귀 옵션도 Scribe로 처리한다. 단일 귀 결과는 검수.json에 single_ear_default: true로 적는다.
      Scribe 전사 전체와 넣은 가사의 자모 일치율(decompose_jamo · jamo_similarity, 0~100)을 「jamo_pronunciation_score」로 함께 낸다. 덩어리를 묶어 한 번에 보내지 않는다 — 앞 조각에 끌려간다
      (11-11 대체 시험). 받아 적기 결과는 <밖>/귀/에 소리 지문으로 저장해 다시 부르지 않는다.
-  ④ 대조 — 귀마다 들은 음절열 전체를 가사 음절열에 맞댄다(한글 자모 거리로 바꿈 · 끼움 · 빠짐). 가사 음절마다 귀들이 들은 소리 · 시작 ·
-     길이 · 판정, 가사 사이에 끼어든 소리는 「가사에 없는 소리」(앞뒤 가사 음절과 같으면 「두 번 부름」).
-판정: 통과(귀 과반이 그 음절로 들음) · 확인(한 귀만 그 음절로 · 너무 짧음 · 끊어 부르는 줄인데 반 박 아래) · 걸림(어느 귀도 그 음절로 못
-듣거나, 귀 둘 이상이 같은 자리에 가사에 없는 소리를 들음). 귀 하나만 남으면 그 귀가 다르게 들은 음절은 「확인(귀 하나)」이다.
+  ④ 받아 적은 음절을 자모 거리로 가사와 맞대고 시작 시각, 길이, 판정을 적는다.
+     다르게 들린 음절과 너무 짧은 음절은 확인 대상으로 남긴다. 끼어든 소리는 따로 표시한다.
 키 값은 찍지 않는다. 돈이 드는 길(Vertex 유료 · 허깅페이스 Jobs)은 쓰지 않는다.
 """
 import argparse
-import base64
 import contextlib
 import hashlib
 import io
@@ -63,9 +59,6 @@ SR = 22050
 DEMUCS_PY = Path('C:/SYNK-LoRA/tools/demucs/venv/Scripts/python.exe')
 DEMUCS_SCRIPT = Path('C:/SYNK-LoRA/tools/demucs/목소리떼기.py')
 QUEUE = HOME / 'Documents' / 'synk-vendor' / '_공용차례' / '차례.py'
-GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash',
-                 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest']
-# 무료 키는 모델마다 하루 20번이다(현장 노트 AI_CLI 11-01) — 위에서부터 쓰고 429면 다음으로. 답한 모델은 귀 칸 「모델」에 남는다.
 
 
 # ── 소리 ──────────────────────────────────────────────────────────────
@@ -569,66 +562,25 @@ def ear_scribe(data, cache_dir):
             return {'못들음': type(e).__name__}
 
 
-GEMINI_PROMPT = ('이 소리는 노래 한 토막에서 목소리만 떼어 낸 것이다. 들리는 소리를 한글로 그대로 받아 적어라. '
-                 '뜻이 통하게 고치거나 아는 노래로 채우지 말고, 같은 음절을 두 번 부르면 두 번 적고, 알아듣기 어려운 음절도 가장 가깝게 들리는 '
-                 '한글 한 음절로 적어라. 영어 낱말로 들리면 영어로 적는다. 목소리가 없으면 빈 글. '
-                 'JSON으로만 답한다: {"글": "<받아 적은 것>", "또렷함": <0~10 정수>}')
-_gemini_dead = set()
+EARS = {'scribe': ear_scribe}
 
 
-def ear_gemini(data, cache_dir):
-    cf = _cache(cache_dir, 'gemini', data)
-    if cf.exists():
-        return json.loads(cf.read_text(encoding='utf-8'))
-    keyf = Path(os.environ.get('GEMINI_KEY_PATH_FREE', str(HOME / 'SYNK_보안' / '제미나이_무료.txt')))
-    if not keyf.exists():
-        return {'못들음': 'Gemini 무료 열쇠 파일 없음'}
-    toks = [t for t in keyf.read_text(encoding='utf-8').replace('\ufeff', '').split() if re.match(r'^(AIza|AQ\.)', t)]
-    if not toks:
-        return {'못들음': 'Gemini 열쇠 꼴 모름'}
-    body = json.dumps({'contents': [{'role': 'user', 'parts': [{'inline_data': {'mime_type': 'audio/wav', 'data': base64.b64encode(data).decode()}},
-                                                              {'text': GEMINI_PROMPT}]}],
-                       'generationConfig': {'temperature': 0, 'responseMimeType': 'application/json'}}).encode()
-    last = '모델 없음'
-    for model in GEMINI_MODELS:
-        if model in _gemini_dead:
-            continue
-        req = urllib.request.Request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', data=body,
-                                     headers={'x-goog-api-key': toks[0], 'content-type': 'application/json'}, method='POST')
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                j = json.loads(r.read())
-            txt = ''.join(p.get('text', '') for p in j['candidates'][0]['content']['parts'])
-            try:
-                ans = json.loads(txt)
-            except json.JSONDecodeError:
-                ans = {'글': txt}
-            out = {'글': str(ans.get('글', '')).strip(), '또렷함': ans.get('또렷함'), '모델': j.get('modelVersion', model)}
-            cf.write_text(json.dumps(out, ensure_ascii=False), encoding='utf-8')
-            return out
-        except urllib.error.HTTPError as e:
-            last = f'{model} HTTP {e.code}'
-            print(f'  Gemini {last}', file=sys.stderr)
-            if e.code in (404, 429, 400, 403):
-                _gemini_dead.add(model)
-                continue
-            if e.code in (500, 503):
-                time.sleep(4)
-                continue
-        except Exception as e:
-            last = f'{model} {type(e).__name__}'
-            print(f'  Gemini {last}', file=sys.stderr)
-            continue
-    return {'못들음': last}
-
-
-EARS = {'scribe': ear_scribe, 'gemini': ear_gemini}
+def normalize_ears(ears):
+    """구판 옵션의 중복 채점을 없애고 한 조각에 Scribe만 한 번 부른다."""
+    names = ears.split(',') if isinstance(ears, str) else ears
+    requested = {name.strip().lower() for name in names if name.strip()}
+    if requested - {'scribe', 'gemini'}:
+        raise ValueError('지원하는 귀는 scribe입니다.')
+    if 'gemini' in requested:
+        print('구판 귀 옵션은 Scribe 전사와 자모 일치율로 처리합니다.', file=sys.stderr)
+    return ('scribe',) if requested else ()
 
 
 # ── 재기 ──────────────────────────────────────────────────────────────
 
 def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe',), span=None, name=None, chopped_lines=None,
             local_only=False, allow_external=False):
+    ears = normalize_ears(ears)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     name = name or Path(song).stem
@@ -782,7 +734,7 @@ def measure(song, cand, out_dir, voc=None, acc=None, ears=('scribe',), span=None
     summary['알아듣기 어려운 조각'] = sum(1 for r in piece_counts if r.get('판정') == '알아듣기 어려움')
     ratios = [r['알아들은비율'] for r in piece_counts if r.get('알아들은비율') is not None]
     summary['알아들은 비율 중앙'] = round(float(np.median(ratios)), 2) if ratios else None
-    # 결정론 발음 일치율(12-12): Scribe가 받아 적은 글 전체 ↔ 넣은 가사 전체의 자모 일치율(0~100). Gemini 귀를 부르지 않고도 발음 정확도를 센다.
+    # Scribe 전사 전체와 가사 전체의 자모 일치율(0~100).
     jamo_score = None
     if 'scribe' in live:
         heard_text = ''.join(r.get('scribe') or '' for r in piece_rows)

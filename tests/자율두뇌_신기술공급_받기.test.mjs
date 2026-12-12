@@ -556,6 +556,16 @@ test('GA2 · A3: 부서는 정본 7종만(이름이 붙으면 ALL), RSI 이름�
   assert.ok(!글.normalize('NFC').includes('오리진원천') && !글.normalize('NFC').includes('배포'), 'NFD로 쪼갠 성역 낱말도 막는다');
 });
 
+test('CB2 출력 경로의 상위 파일은 종료 2로 거부하고 원본을 보존한다', (t) => {
+  const repo = 원천저장소(t), d = tmp(t, 'blocked');
+  const file = path.join(d, 'file.txt');
+  fs.writeFileSync(file, 'original');
+  const r = 노드([자율공급, '--저장소', repo, '--출력', path.join(file, 'out.json')]);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original');
+  assert.deepEqual(fs.readdirSync(d), ['file.txt']);
+});
+
 test('A2: 정션 폴더 아래 아직 없는 하위 폴더에 --출력을 넘기면 링크 너머에 폴더 · 파일을 만들지 않고 끝 코드 2로 거부한다', (t) => {
   const repo = 원천저장소(t), d = tmp(t, 'out'), 밖 = tmp(t, 'outside');
   폴더링크(밖, path.join(d, '링크방'));

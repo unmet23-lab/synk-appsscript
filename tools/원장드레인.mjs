@@ -72,7 +72,7 @@ export function resolveAllowedSupabaseRefs(env = process.env, { allowedRefs, has
     }
     return refs.map(ref => ref.toLowerCase());
   }
-  return hasCustomFetch || env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT ? null : DEFAULT_ALLOWED_SUPABASE_REFS;
+  return hasCustomFetch === true ? null : DEFAULT_ALLOWED_SUPABASE_REFS;
 }
 
 function refsFor(env, allowedRefs, fetchImpl) {
