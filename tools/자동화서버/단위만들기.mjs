@@ -21,7 +21,8 @@ export const 쓰기자리 = {
   'tip-sync': ['repo', 'data/tip-cache', 'data/tip-sync-state'],
   'tip-judge': ['work', 'data/tip-cache', 'data/tip-sync-state', 'exports/patches'],
   'design-ref': ['repo', 'data/design', 'exports/design'],
-  'rsi-health': ['work', 'data/rsi', 'exports/rsi', 'exports/patches'],
+  // data/rsi-snapshots는 날짜 스냅샷만 담아 synk-auto(origin-autonomy)가 공유 그룹으로 읽는 순수 POSIX 칸이다(ACL 없음)
+  'rsi-health': ['work', 'data/rsi', 'data/rsi-snapshots', 'exports/rsi', 'exports/patches'],
   'seoul-day': ['work', 'exports/patches'],
   'origin-plan': ['work', 'exports/patches'],
   'origin-chief': ['work', 'exports/patches'],

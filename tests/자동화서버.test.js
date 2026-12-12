@@ -2427,6 +2427,37 @@ const 셸함수 = (n) => new RegExp(`^${n}\\(\\) \\{\\n[\\s\\S]*?^\\}`, 'm').exe
 const 셸 = (d, 글) => { const f = write(path.join(d, `t-${crypto.randomBytes(3).toString('hex')}.sh`), `set -euo pipefail\nsay() { printf '%s\\n' "$*"; }\ndie() { printf 'ERROR %s\\n' "$*" >&2; exit 1; }\n${글}\n`); return spawnSync(gitBash(), [f.replaceAll('\\', '/')], { encoding: 'utf8' }); };
 const 길 = (f) => f.replaceAll('\\', '/');
 
+test('서버준비.sh rsi-snapshots: ACL 없이 순수 POSIX 공유 칸(2750 $AGENT $SHARED) 하나만 열고, rsi-health 단위만 그 칸에 쓴다', () => {
+  const 글 = 셸함수('ensure_dirs');
+  assert.ok(글, 'ensure_dirs 함수가 있다');
+  const 줄들 = 글.split('\n');
+  const 공유줄 = 'd $ROOT/data/rsi-snapshots 2750 $AGENT $SHARED -';
+  const i원본 = 줄들.indexOf('d $ROOT/data/rsi 0750 $AGENT $AGENT -'), i공유 = 줄들.indexOf(공유줄);
+  assert.ok(i원본 >= 0, '원본 data/rsi는 0750 $AGENT 그대로다');
+  assert.ok(i공유 >= 0, '공유 칸 줄이 있다');
+  assert.equal(i공유, i원본 + 1, '공유 칸은 data/rsi 바로 아래에 만든다');
+  assert.equal(줄들.filter((x) => x.includes('rsi-snapshots')).length, 1, '공유 칸 지시는 한 줄뿐이다');
+  // tmpfiles의 a/a+/A/A+ (POSIX ACL) 지시문이 서버 준비 전체에 하나도 없다
+  assert.deepEqual(준비글().split('\n').filter((x) => /^\s*[aA]\+?\s/.test(x)), [], 'POSIX ACL 지시문을 쓰지 않는다');
+  // 다른 칸은 공유 그룹에 열리지 않는다
+  for (const 칸 of ['data/rsi ', 'exports/mail-sweep ']) {
+    const 줄 = 줄들.find((x) => x.startsWith(`d $ROOT/${칸}`));
+    assert.ok(줄, 칸);
+    assert.equal(/\$SHARED/.test(줄), false, `${칸.trim()}은 공유 그룹에 열지 않는다`);
+  }
+  const 단위 = (n) => 읽(path.join(AUTO, 'systemd', `${n}.service`));
+  const 쓰기줄 = (n) => 단위(n).split('\n').filter((x) => x.startsWith('ReadWritePaths=')).flatMap((x) => x.slice('ReadWritePaths='.length).split(' '));
+  // A1 · GA4: 목록.json의 모든 단위를 전수로 본다. rsi-health만 공유 칸에 쓰고, 같은 synk-auto-agent 계정 단위(tip-judge · origin-* · path-refresh …)를 포함한 나머지는 모두 쓰지 않는다
+  const 단위들 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
+  assert.ok(단위들.some((u) => u.id === 'rsi-health'), 'rsi-health 단위가 목록에 있다');
+  for (const id of ['tip-judge', 'origin-plan', 'origin-chief', 'origin-build', 'path-refresh', 'origin-autonomy']) assert.ok(단위들.some((u) => u.id === id), `${id}도 전수 검사에 든다`);
+  for (const u of 단위들) {
+    const 있음 = 쓰기줄(u.unit).includes('/srv/synk-auto/data/rsi-snapshots');
+    if (u.id === 'rsi-health') assert.equal(있음, true, 'rsi-health가 공유 칸에 쓴다');
+    else assert.equal(있음, false, `${u.id}은 공유 칸에 쓰지 않는다`);
+  }
+});
+
 test('회귀 GC1 · CC1 · CB5 · GC2: 서버 준비는 폴더를 먼저 만들고 bubblewrap을 깔며, 받기 사용자는 exports 그룹에만 든다', { skip: !gitBash() && 'bash 없음' }, (t) => {
   const s = 준비글(), d = tmp(t, 'prep');
   assert.match(s, /ensure_users; ensure_dirs; ensure_swap; ensure_packages; ensure_node; ensure_tools; ensure_dirs;/);

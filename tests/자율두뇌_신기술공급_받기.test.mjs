@@ -659,6 +659,152 @@ test('RSI 경로: exports/rsi가 먼저고, 비었거나 링크면 data/rsi/snap
   }
 });
 
+test('RSI 경로 rsi-snapshots: 순수 POSIX 공유 칸 data/rsi-snapshots가 최우선이고, 비었거나 링크면 exports/rsi로 넘어간다', async (t) => {
+  const 담기 = (dir, 날짜들) => { const 원본 = rsi폴더(t); for (const n of 날짜들) fs.cpSync(path.join(원본, n), path.join(dir, n)); };
+  const 공유방 = (w) => path.join(w.p.data, 'rsi-snapshots');
+  const 내보냄 = (w) => path.join(w.p.exports, 'rsi');
+  const 원본방 = (w) => path.join(w.p.data, 'rsi', 'snapshots');
+  const 돌리기 = async (w) => {
+    const r = await w.작업표['origin-autonomy'](w.c);
+    assert.equal(r.status, 'ok', JSON.stringify(r));
+    const a = w.부른[0].args, i = a.indexOf('--rsi');
+    const 입력 = JSON.parse(fs.readFileSync(path.join(w.p.data, 'autonomy', 'processed', r.detail.archived), 'utf8'));
+    return { rsi: i < 0 ? null : a[i + 1], 스냅샷: 입력.sources.rsiSnapshot ?? null, 후보오류: r.detail.rsiCandidateErrors };
+  };
+  // 셋 다 있으면 공유 칸이 먼저다(나머지 둘은 옛 날짜만 둬서 어느 쪽을 읽었는지 가른다)
+  const w = await 서버(t);
+  담기(공유방(w), ['2026-12-11.json', '2026-12-12.json']); 담기(내보냄(w), ['2026-12-11.json']); 담기(원본방(w), ['2026-12-11.json']);
+  assert.deepEqual(await 돌리기(w), { rsi: 공유방(w), 스냅샷: '2026-12-12.json', 후보오류: undefined }, '1순위가 통과하면 후보 오류가 쌓이지 않는다');
+  // 공유 칸에 날짜 스냅샷이 없으면(빈 폴더 · 다른 파일만) exports/rsi로 넘어간다
+  const e = await 서버(t);
+  fs.mkdirSync(공유방(e), { recursive: true }); 쓰기(path.join(공유방(e), 'workspace-decisions.json'), '{}');
+  담기(내보냄(e), ['2026-12-11.json', '2026-12-12.json']);
+  assert.deepEqual(await 돌리기(e), { rsi: 내보냄(e), 스냅샷: '2026-12-12.json', 후보오류: undefined });
+  // 공유 칸이 링크(정션)면 그 너머를 읽지 않고 다음 후보로 넘어간다
+  const l = await 서버(t);
+  폴더링크(rsi폴더(t), 공유방(l));
+  담기(원본방(l), ['2026-12-11.json']);
+  const rl = await 돌리기(l);
+  assert.deepEqual([rl.rsi, rl.스냅샷], [원본방(l), '2026-12-11.json']);
+  assert.deepEqual(rl.후보오류, ['rsi-snapshots:SYMLINK_REJECTED']);
+  // GA3: 1순위 공유 칸이 링크로 거부되고 2순위 exports/rsi로 넘어가면, 무음으로 넘어가지 않고 rsiCandidateErrors와 로그에 남긴다
+  const g = await 서버(t);
+  폴더링크(rsi폴더(t), 공유방(g));
+  담기(내보냄(g), ['2026-12-11.json', '2026-12-12.json']);
+  const 로그 = [];
+  const 원래log = g.c.log;
+  g.c.log = (...x) => { 로그.push(x.join(' ')); return 원래log?.(...x); };
+  assert.deepEqual(await 돌리기(g), { rsi: 내보냄(g), 스냅샷: '2026-12-12.json', 후보오류: ['rsi-snapshots:SYMLINK_REJECTED'] });
+  assert.ok(로그.some((x) => x.includes('[origin-autonomy] RSI 후보 건너뜀(rsi-snapshots:SYMLINK_REJECTED)')), 로그.join('\n'));
+});
+
+/** rsiHealth만 돌리는 맥락: 시스템건강.js 흉내는 --저장 자리에 오늘 스냅샷을, 자기개선동기.js 흉내는 workspace-decisions.json을 쓴다. */
+async function 건강서버(t, { 공유칸 = true } = {}) {
+  const { 맥락, 작업표 } = await imp(path.join(REPO, 'tools', '자동화서버', 'lib', '작업.mjs'));
+  const d = tmp(t, 'rsi-health');
+  const p = { root: d, etc: path.join(d, 'etc'), state: path.join(d, 'state'), runs: path.join(d, 'state', 'runs'), history: path.join(d, 'state', 'history.jsonl'), pending: path.join(d, 'state', 'pending.json'), repo: path.join(d, 'repo'), data: path.join(d, 'data'), exports: path.join(d, 'exports'), cred: path.join(d, 'cred') };
+  for (const x of [p.etc, p.state, p.repo, p.data, path.join(p.exports, 'rsi'), path.join(p.data, 'rsi', 'snapshots'), ...(공유칸 ? [path.join(p.data, 'rsi-snapshots')] : [])]) fs.mkdirSync(x, { recursive: true });
+  쓰기(path.join(p.cred, 'rsi-upload-token.json'), '{"token":"t"}');
+  const 일 = path.join(d, 'work');
+  fs.mkdirSync(일, { recursive: true });
+  const c = 맥락({
+    p, env: {}, log: () => {}, now: () => 지금,
+    만들기: () => ({ dir: 일, baseSha: 'abc1234' }), 지우기: () => {},
+    run: async (cmd, args) => {
+      const i = args.indexOf('--저장');
+      if (i > 0) 쓰기(args[i + 1], JSON.stringify({ 기준날: '2026-12-12', 후보: {} }));
+      const j = args.indexOf('--rsi방');
+      if (j > 0) 쓰기(path.join(args[j + 1], 'workspace-decisions.json'), JSON.stringify({ version: 1, 판단: [] }));
+      return { code: 0, out: '', err: '', timedOut: false, ms: 1 };
+    },
+  });
+  return { c, p, 작업표 };
+}
+
+test('rsiHealth rsi-snapshots: 최근 14일 날짜 스냅샷만 data/rsi-snapshots에 복사하고 workspace-decisions.json은 복사하지 않으며, 14일 밖 옛 스냅샷은 지운다', async (t) => {
+  const w = await 건강서버(t);
+  const 원본 = path.join(w.p.data, 'rsi', 'snapshots'), 공유 = path.join(w.p.data, 'rsi-snapshots');
+  // 오늘(12-12) 앞으로 15일치(11-27~12-11)를 원본에 둔다 → 오늘을 더해 최근 14일은 11-29~12-12
+  const 날들 = Array.from({ length: 15 }, (_, k) => 날(15 - k));
+  for (const n of 날들) 쓰기(path.join(원본, `${n}.json`), JSON.stringify({ 기준날: n }));
+  쓰기(path.join(원본, 'note.txt'), 'x');
+  // 공유 칸에 이미 있던 옛 스냅샷(14일 밖)은 지워지고, 날짜 이름이 아닌 파일은 건드리지 않는다(GA5: 공유 칸의 note.txt가 그대로 남는다)
+  쓰기(path.join(공유, '2026-11-01.json'), '{}');
+  쓰기(path.join(공유, 'note.txt'), 'keep');
+  const r = await w.작업표['rsi-health'](w.c);
+  assert.equal(r.status, 'ok', JSON.stringify(r));
+  const 기대 = [...날들, '2026-12-12'].slice(-14).map((n) => `${n}.json`);
+  assert.deepEqual(fs.readdirSync(공유).filter((x) => x !== 'note.txt').sort(), 기대, '날짜 스냅샷 14개만 남는다');
+  assert.equal(fs.readFileSync(path.join(공유, 'note.txt'), 'utf8'), 'keep', '날짜 이름이 아닌 공유 칸 파일은 지우지 않는다');
+  assert.equal(fs.existsSync(path.join(공유, 'workspace-decisions.json')), false, 'workspace-decisions.json은 공유 칸에 복사하지 않는다');
+  assert.ok(fs.existsSync(path.join(w.p.exports, 'rsi', 'workspace-decisions.json')), 'exports/rsi에는 그대로 내보낸다');
+  assert.deepEqual(fs.readFileSync(path.join(공유, '2026-12-12.json'), 'utf8'), fs.readFileSync(path.join(원본, '2026-12-12.json'), 'utf8'));
+  if (process.platform !== 'win32') for (const n of 기대) assert.equal(fs.statSync(path.join(공유, n)).mode & 0o777, 0o640);
+  assert.deepEqual([r.detail.shared, r.detail.sharedError], [14, undefined]);
+
+  // 공유 칸이 링크(정션)면 그 너머에 쓰지 않고 sharedError로 남긴다(작업 자체는 계속)
+  const l = await 건강서버(t, { 공유칸: false });
+  const 밖 = tmp(t, 'rsi-share-outside');
+  폴더링크(밖, path.join(l.p.data, 'rsi-snapshots'));
+  const r2 = await l.작업표['rsi-health'](l.c);
+  assert.equal(r2.status, 'ok', JSON.stringify(r2));
+  assert.deepEqual([r2.detail.shared, r2.detail.sharedError], [0, 'SYMLINK_REJECTED']);
+  assert.deepEqual(fs.readdirSync(밖), [], '링크 너머에 쓰지 않는다');
+  assert.ok(fs.existsSync(path.join(l.p.exports, 'rsi', 'workspace-decisions.json')), '링크여도 workspace-decisions.json 내보내기는 계속된다');
+});
+
+test('rsiHealth GA1: 공유 칸은 파일 수가 아니라 오늘 포함 달력 14일 창(11-29~12-12)만 남긴다 — 11-29가 빠져도 11-28은 들이지 않고 지운다', async (t) => {
+  const w = await 건강서버(t);
+  const 원본 = path.join(w.p.data, 'rsi', 'snapshots'), 공유 = path.join(w.p.data, 'rsi-snapshots');
+  // 원본: 11-28 + 11-30~12-11(12개), 오늘 12-12는 시스템건강 흉내가 쓴다 → 날짜 파일 14개(11-29 누락)
+  const 앞날들 = ['2026-11-28', ...Array.from({ length: 12 }, (_, k) => 날(12 - k))];
+  assert.equal(앞날들[1], '2026-11-30');
+  for (const n of 앞날들) 쓰기(path.join(원본, `${n}.json`), JSON.stringify({ 기준날: n }));
+  쓰기(path.join(공유, '2026-11-28.json'), '{"옛":1}');
+  const r = await w.작업표['rsi-health'](w.c);
+  assert.equal(r.status, 'ok', JSON.stringify(r));
+  assert.equal(fs.readdirSync(원본).filter((x) => /^\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, 14, '원본 날짜 파일은 14개다');
+  const 기대 = [...앞날들.slice(1), '2026-12-12'].map((n) => `${n}.json`);
+  assert.equal(기대.length, 13);
+  assert.deepEqual(fs.readdirSync(공유).sort(), 기대, '11-30~12-12 13개만 남는다');
+  assert.equal(fs.existsSync(path.join(공유, '2026-11-28.json')), false, '창 밖 11-28은 복사하지 않고 있던 것도 지운다');
+  assert.deepEqual([r.detail.shared, r.detail.sharedError], [13, undefined]);
+  // exports/rsi는 기존대로 파일 수 기준 최근 14개(11-28 포함)를 내보낸다
+  assert.ok(fs.existsSync(path.join(w.p.exports, 'rsi', '2026-11-28.json')));
+});
+
+test('rsiHealth GA1/GA2: 원본에 미래 날짜(12-13)가 섞여 15개여도 공유 칸은 11-29~12-12 14개를 모두 복사·보존하고 12-13만 뺀다', async (t) => {
+  const w = await 건강서버(t);
+  const 원본 = path.join(w.p.data, 'rsi', 'snapshots'), 공유 = path.join(w.p.data, 'rsi-snapshots');
+  // 원본: 11-29~12-11(13개) + 미래 12-13, 오늘 12-12는 시스템건강 흉내가 쓴다 → 날짜 파일 15개
+  const 앞날들 = Array.from({ length: 13 }, (_, k) => 날(13 - k));
+  assert.deepEqual([앞날들[0], 앞날들[12]], ['2026-11-29', '2026-12-11']);
+  for (const n of [...앞날들, '2026-12-13']) 쓰기(path.join(원본, `${n}.json`), JSON.stringify({ 기준날: n }));
+  쓰기(path.join(공유, '2026-11-29.json'), '{"옛":1}');
+  const r = await w.작업표['rsi-health'](w.c);
+  assert.equal(r.status, 'ok', JSON.stringify(r));
+  assert.equal(fs.readdirSync(원본).filter((x) => /^\d{4}-\d{2}-\d{2}\.json$/.test(x)).length, 15, '원본 날짜 파일은 15개다');
+  const 기대 = [...앞날들, '2026-12-12'].map((n) => `${n}.json`);
+  assert.equal(기대.length, 14);
+  assert.deepEqual(fs.readdirSync(공유).sort(), 기대, '11-29~12-12 14개가 모두 남는다');
+  assert.equal(fs.readFileSync(path.join(공유, '2026-11-29.json'), 'utf8'), fs.readFileSync(path.join(원본, '2026-11-29.json'), 'utf8'), '11-29는 원본으로 다시 복사된다');
+  assert.equal(fs.existsSync(path.join(공유, '2026-12-13.json')), false, '미래 날짜 12-13은 공유 칸에 들이지 않는다');
+  assert.deepEqual([r.detail.shared, r.detail.sharedError], [14, undefined]);
+});
+
+test('rsiHealth GA2: 공유 칸 쓰기가 I/O 오류로 실패해도 다시 던지지 않고 sharedError로 남기며 workspace-decisions.json 내보내기는 계속된다', async (t) => {
+  const w = await 건강서버(t);
+  const 공유 = path.join(w.p.data, 'rsi-snapshots');
+  // 오늘 스냅샷 자리에 비어 있지 않은 폴더를 둬 원자복사의 rename을 실패시킨다(EISDIR · EPERM · ENOTEMPTY 등)
+  쓰기(path.join(공유, '2026-12-12.json', 'x'), 'x');
+  const r = await w.작업표['rsi-health'](w.c);
+  assert.equal(r.status, 'ok', JSON.stringify(r));
+  assert.equal(typeof r.detail.sharedError, 'string');
+  assert.ok(r.detail.sharedError.length > 0 && r.detail.sharedError !== 'SYMLINK_REJECTED', r.detail.sharedError);
+  assert.ok(fs.existsSync(path.join(w.p.exports, 'rsi', 'workspace-decisions.json')), 'workspace-decisions.json은 그대로 내보낸다');
+  assert.ok(fs.existsSync(path.join(w.p.exports, 'rsi', '2026-12-12.json')), 'exports/rsi 날짜 내보내기도 그대로다');
+});
+
 const 수동후보 = { assimilation_id: 'manual-1', tech_domain: 'coding', proven_method_anchor: '워커기억주입', candidate_name: 'M', category: 'software_model_or_tool', license_and_tos_verified: false, distillation_allowed: false, requires_paid_benchmark: false, requires_paid_contract: false, touches_sanctuary: false, sends_user_data_external: false };
 
 test('GA4: 공급기가 비0 · 시한으로 실패하면 그새 생긴 후보는 심사하지 않고 공급 전부터 있던 후보만 심사한다(feederError 기록)', async (t) => {

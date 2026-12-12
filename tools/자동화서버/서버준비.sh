@@ -104,6 +104,7 @@ d $ROOT/data/tip-cache 2770 $BASE $SHARED -
 d $ROOT/data/tip-sync-state 2770 $BASE $SHARED -
 d $ROOT/data/design 0750 $BASE $BASE -
 d $ROOT/data/rsi 0750 $AGENT $AGENT -
+d $ROOT/data/rsi-snapshots 2750 $AGENT $SHARED -
 d $ROOT/data/path-refresh 0750 $AGENT $AGENT -
 d $ROOT/data/autonomy 0750 $BASE $BASE -
 d $ROOT/data/frontier 0750 $BASE $BASE -
