@@ -1123,7 +1123,7 @@ test('restoring a recovery copy keeps the original post participation and table,
   const bday={id:"pBday",revision:4,title:"생일",body:"생일 축하",canEdit:true,koreanNamePost:true,nameRequestPost:false,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},media:[],variants:[{channelId:"ch",text:"생일 축하",format:"post"}]};
   // same revision: the server copy omits the flags and the table
   let f=fixture();f.context.bday=bday;
-  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"same",postId:"pBday",revision:1,baseRevision:4,draft:{title:"이어 쓴 생일",body:"생일 축하 이어서",variants:[{channelId:"ch",text:"",format:"post"}],media:[]}}]');
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"same",local:false,postId:"pBday",revision:1,baseRevision:4,draft:{title:"이어 쓴 생일",body:"생일 축하 이어서",variants:[{channelId:"ch",text:"",format:"post"}],media:[]}}]');
   let work=f.run('snswRecoveryAction("recovery-restore","same")');
   assert.equal(f.requests[0].path,'/api/social/recovery/check');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
   assert.equal(f.run('socialWorkspaceState.editId'),'pBday');
@@ -1139,10 +1139,33 @@ test('restoring a recovery copy keeps the original post participation and table,
   assert.equal(body.koreanNamePost,true);assert.equal('birthdayKoreanNameTable' in body,false,'the table is still never echoed back');
   // same revision, but the recovery copy carries the user's own choice: that choice wins
   f=fixture();f.context.bday=bday;
-  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"mine",postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"생일",koreanNamePost:false,variants:[],media:[]}}]');
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"mine",local:false,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"생일",koreanNamePost:false,variants:[],media:[]}}]');
   work=f.run('snswRecoveryAction("recovery-restore","mine")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
   assert.equal(draft.koreanNamePost,false);assert.equal(draft.nameRequestPost,false);assert.ok(draft.birthdayKoreanNameTable);
+  // server copy that already turned another kind on: the original's other true kind is not copied beside it
+  f=fixture();f.context.bday=bday;
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"srvdate",local:false,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"생일",dateRequestPost:true,variants:[],media:[]}}]');
+  work=f.run('snswRecoveryAction("recovery-restore","srvdate")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal(draft.dateRequestPost,true);assert.equal('koreanNamePost' in draft,false,'no second true kind from the original');assert.ok(draft.birthdayKoreanNameTable);
+  // device copy where the user cleared the flags back to automatic: the original flags do not come back
+  f=fixture();f.context.bday=bday;
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"autoLocal",local:true,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"자동 판별로 바꿈",variants:[],media:[]}}]');
+  work=f.run('snswRecoveryAction("recovery-restore","autoLocal")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
+  assert.equal(f.run('socialWorkspaceState.editId'),'pBday');
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  for(const k of ['koreanNamePost','nameRequestPost','dateRequestPost'])assert.equal(k in draft,false,`device copy keeps ${k} unset`);
+  assert.deepEqual(draft.birthdayKoreanNameTable,bday.birthdayKoreanNameTable,'the table link stays for a device copy');
+  body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  for(const k of ['koreanNamePost','nameRequestPost','dateRequestPost','birthdayKoreanNameTable'])assert.equal(k in body,false);
+  // device copy where the user switched to another kind and cleared the old one: never two kinds on at once
+  f=fixture();f.context.bday=bday;
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"swapLocal",local:true,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"날짜 요청으로 바꿈",dateRequestPost:true,variants:[],media:[]}}]');
+  work=f.run('snswRecoveryAction("recovery-restore","swapLocal")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal(draft.dateRequestPost,true);assert.equal('koreanNamePost' in draft,false);assert.equal('nameRequestPost' in draft,false);
+  assert.equal(['koreanNamePost','nameRequestPost','dateRequestPost'].filter(k=>draft[k]===true).length,1,'only one kind is on');
   // conflict: restored as a new draft without participation flags or the table
   f=fixture();f.context.bday={...bday,revision:9};
   f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"old",postId:"pBday",revision:0,baseRevision:4,draft:{id:"pBday",revision:4,title:"옛 생일",body:"옛 본문",koreanNamePost:true,nameRequestPost:false,dateRequestPost:false,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},variants:[],media:[]},conflict:true}]');
