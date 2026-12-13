@@ -38,12 +38,13 @@
     },
     {
       "계정": "lab-facebook",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-10T21:00:00+09:00",
       "지문": "0ff3d43e1af80b49ada6bdeec66a2362a18da19afad355564e2bc4549e7efcf5",
       "게시글지문": "84d1a26517b7d5ea82cd2ff80457c9c1f6cb662b45a93378c30fcdd1a9f28659",
       "확인": "Meta Business Suite scheduled_posts 2026년 12월 10일 목요일 오후 9:00 SYNK(story:false, AI표시:false, cover.png, 캡션 11/11줄 일치) 1건 확인(bs-v-m80-found.png)",
-      "기록시각": "2026-12-09T17:52:30.278Z"
+      "기록시각": "2026-12-09T17:52:30.278Z",
+      "공개확인": "2026-12-13 14시 게시 회차 Business Suite SYNK 페이지 게시됨 목록에서 날짜, 시각, 글 첫 줄 확인(글마다 주소는 읽지 않음)"
     },
     {
       "계정": "lab-tiktok",

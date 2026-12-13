@@ -2,21 +2,25 @@
   "판": [
     {
       "계정": "lab-instagram",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-10T09:00:00+09:00",
       "지문": "af8261d7f8baf6c82a5a59b2d9b8d67ffdb50cd488fea384ed2146145d734215",
       "게시글지문": "a1c00eb8691f2b5937d90c7a42ea61aef856731c7c6e901484d3155c367a571b",
       "확인": "Meta Business Suite scheduled_posts 2026년 12월 10일 목요일 9:00 synk.mn 확인(bs-v-nomin.png)",
-      "기록시각": "2026-12-08T20:25:51.911Z"
+      "기록시각": "2026-12-08T20:25:51.911Z",
+      "주소": "https://www.instagram.com/reel/Dgv0SRmF9Sz/",
+      "게시물ID": "Dgv0SRmF9Sz",
+      "공개확인": "2026-12-13 14시 게시 회차 @synk.mn 릴스 목록과 캡션 첫 줄 대조, Business Suite 게시됨 목록의 날짜와 시각 같음"
     },
     {
       "계정": "lab-facebook",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-10T09:00:00+09:00",
       "지문": "af8261d7f8baf6c82a5a59b2d9b8d67ffdb50cd488fea384ed2146145d734215",
       "게시글지문": "a1c00eb8691f2b5937d90c7a42ea61aef856731c7c6e901484d3155c367a571b",
       "확인": "Meta Business Suite scheduled_posts 2026년 12월 10일 목요일 9:00 SYNK(story:false) 확인(bs-v-nomin.png)",
-      "기록시각": "2026-12-08T20:25:52.015Z"
+      "기록시각": "2026-12-08T20:25:52.015Z",
+      "공개확인": "2026-12-13 14시 게시 회차 Business Suite SYNK 페이지 게시됨 목록에서 날짜, 시각, 글 첫 줄 확인(글마다 주소는 읽지 않음)"
     },
     {
       "계정": "lab-tiktok",

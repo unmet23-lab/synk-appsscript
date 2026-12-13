@@ -9,7 +9,7 @@
       "작업": "cbe11a28ec77f42f4d9758c89914cfebbb4a30181c8039d2f30321ca49146a05",
       "지문": "5dbf97ae442bc669b445db6e386aaa78b5c9c89940416c2f3550bd7930561a28",
       "후속": [
-        "고정 댓글은 게시 뒤 손으로(API에 고정 기능 없음)",
+        "고정 댓글 달고 고정함(12-12 21시 스레드 회차)",
         "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
       ],
       "편ID": "LAB_모를때_mn_20261209",
@@ -21,29 +21,33 @@
     },
     {
       "계정": "lab-instagram",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-12T21:00:00+09:00",
       "방법": "ego Profile 5 · Meta Business Suite 릴스 작성기",
       "파일": "docs/마케팅/LAB_모를때_mn_20261209/게시/01-ig-fb-mn/video.mp4",
       "지문": "5dbf97ae442bc669b445db6e386aaa78b5c9c89940416c2f3550bd7930561a28",
       "표지": "docs/마케팅/LAB_모를때_mn_20261209/게시/01-ig-fb-mn/cover.png",
       "확인": "scheduled_posts 예약 목록 확인(2026-12-12 오후 9:00 · synk.mn · 캡션 10/10줄)",
-      "편ID": "LAB_모를때_mn_20261209"
+      "편ID": "LAB_모를때_mn_20261209",
+      "주소": "https://www.instagram.com/reel/Dg2QUv-MPUW/",
+      "게시물ID": "Dg2QUv-MPUW",
+      "공개확인": "2026-12-13 14시 게시 회차 @synk.mn 릴스 목록과 캡션 첫 줄 대조, Business Suite 게시됨 목록의 날짜와 시각 같음"
     },
     {
       "계정": "lab-facebook",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-12T21:00:00+09:00",
       "방법": "ego Profile 5 · Meta Business Suite 릴스 작성기",
       "파일": "docs/마케팅/LAB_모를때_mn_20261209/게시/01-ig-fb-mn/video.mp4",
       "지문": "5dbf97ae442bc669b445db6e386aaa78b5c9c89940416c2f3550bd7930561a28",
       "표지": "docs/마케팅/LAB_모를때_mn_20261209/게시/01-ig-fb-mn/cover.png",
       "확인": "scheduled_posts 예약 목록 확인(2026-12-12 오후 9:00 · SYNK · 캡션 10/10줄)",
-      "편ID": "LAB_모를때_mn_20261209"
+      "편ID": "LAB_모를때_mn_20261209",
+      "공개확인": "2026-12-13 14시 게시 회차 Business Suite SYNK 페이지 게시됨 목록에서 날짜, 시각, 글 첫 줄 확인(글마다 주소는 읽지 않음)"
     },
     {
       "계정": "lab-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-12T21:00:00+09:00",
       "방법": "ego Profile 8 · TikTok Studio",
       "주소": "https://www.tiktok.com/@synk.mn/video/7717329196489461010",
@@ -52,7 +56,8 @@
       "표지": "docs/마케팅/LAB_모를때_mn_20261209/게시/01-ig-fb-mn/cover.png",
       "AI표시": true,
       "확인": "TikTok Studio 예약 목록 확인(Dec 12, 9:00 PM GMT+9 Seoul · Content check lite No issues found · 표지 차이 0.3)",
-      "편ID": "LAB_모를때_mn_20261209"
+      "편ID": "LAB_모를때_mn_20261209",
+      "공개확인": "2026-12-13 14시 게시 회차 로그인 없이 틱톡 oEmbed 응답 있음"
     }
   ]
 }
