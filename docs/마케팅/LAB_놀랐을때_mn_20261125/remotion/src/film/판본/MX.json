@@ -108,19 +108,31 @@
     }
   },
   "_원문": {
-    "hello": "깜짝이야 — 이 편의 낱말"
+    "hello": "깜짝이야 — 이 편의 낱말",
+    "hookTop": "귀신의 집(놀이 시설)",
+    "hook": "깜짝 놀랐어?\n한국어 네 마디",
+    "sits.0": "유령이 국수를 먹고 있어?",
+    "sits.1": "거미 한 마리가 내려왔다!",
+    "sits.2": "문이 안 열려…",
+    "sits.3": "직원이 숨었다\n너를 놀래 주려고…",
+    "means.0": "깜짝이야!(놀랐잖아!)",
+    "means.1": "헐!(어이없을 때 — 멕시코 10대 말)",
+    "means.2": "아이고, 엄마!\n무서울 때",
+    "means.3": "어떡하지?\n일이 다 꼬였을 때",
+    "staffMean": "깜짝이야!(놀랐잖아!)",
+    "end": "그리고 가장 놀란 건\n직원이었다"
   },
   "lang": "es",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "hookTop": "",
-  "hook": "",
+  "hookTop": "Casa del terror",
+  "hook": "¿Te espantaste?\n4 frases en coreano",
   "hookSize": 78,
   "sits": [
-    "",
-    "",
-    "",
-    ""
+    "¿Un fantasma comiendo fideos?",
+    "¡Bajó una araña!",
+    "La puerta no abre…",
+    "El empleado se escondió\npara espantarte…"
   ],
   "sitSize": 50,
   "reads": [
@@ -130,14 +142,14 @@
     "eo-tteo-kae!"
   ],
   "means": [
-    "",
-    "",
-    "",
-    ""
+    "¡Qué susto!",
+    "¡No manches!",
+    "¡Ay, mamá!\ncuando te da miedo",
+    "¿Qué hago?\ncuando todo sale mal"
   ],
   "meanSize": 56,
-  "staffMean": "",
-  "end": "",
+  "staffMean": "¡Qué susto!",
+  "end": "Y el más espantado\nfue el empleado",
   "endSize": 70,
   "coverAt": 3,
   "hello": "¡Kkamjjagiya,",
