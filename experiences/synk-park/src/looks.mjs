@@ -50,14 +50,16 @@ export const LANDS = Object.freeze([
   }
 ]);
 
-// 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳(experiences/path-vr-hub/copy.mjs의 CARDS와 같은 순서, place는 그 한국어 카드의 장소 줄)
+// 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳(place는 experiences/path-vr-hub/copy.mjs 한국어 카드의 장소 줄, 사진은 tools/일터사진.py가 그 카드에서 줄인 것).
+// 안내판은 두 칸씩 사진을 놓으므로, 책상 뒤에 직원이 선 비슷한 사진(호텔 · 무역 · 의료 · 뷰티 · 공항)이 한 줄에 붙지 않게 순서를 섞는다
+// (12-13 처음 사진 칸은 같은 얼굴 넉 장이 나란히 보여 AI 사진처럼 읽혔다). 광장에 가게가 그려진 호텔 · 카페 · 공항이 먼저 온다
 export const WORKPLACES = Object.freeze([
   { id: 'hotel', name: '호텔 프런트', place: '서울 5성급 호텔 로비', href: 'https://synk.im/path/workday/' },
-  { id: 'trade', name: '해외영업과 무역', place: '서울 강남 수출 회사', href: 'https://synk.im/path/trade/' },
-  { id: 'medical', name: '의료 코디네이터', place: '서울 강남 국제진료실', href: 'https://synk.im/path/medical/' },
-  { id: 'kbeauty', name: 'K-뷰티 어드바이저', place: '서울 성수 플래그십 스토어', href: 'https://synk.im/path/kbeauty/' },
   { id: 'cafe', name: '카페 바리스타', place: '서울 연남동 스페셜티 카페', href: 'https://synk.im/path/cafe/' },
-  { id: 'startup', name: 'IT 스타트업 오피스', place: '서울 성수 프로덕트 스튜디오', href: 'https://synk.im/path/startup/' },
   { id: 'airport', name: '인천공항 체크인', place: '인천공항 제2여객터미널', href: 'https://synk.im/path/airport/' },
-  { id: 'care', name: '요양보호사 지원 면접', place: '요양기관 면접실', href: 'https://synk.im/path/interview/film/rehearsal.html' }
+  { id: 'startup', name: 'IT 스타트업 오피스', place: '서울 성수 프로덕트 스튜디오', href: 'https://synk.im/path/startup/' },
+  { id: 'medical', name: '의료 코디네이터', place: '서울 강남 국제진료실', href: 'https://synk.im/path/medical/' },
+  { id: 'care', name: '요양보호사 지원 면접', place: '요양기관 면접실', href: 'https://synk.im/path/interview/film/rehearsal.html' },
+  { id: 'trade', name: '해외영업과 무역', place: '서울 강남 수출 회사', href: 'https://synk.im/path/trade/' },
+  { id: 'kbeauty', name: 'K-뷰티 어드바이저', place: '서울 성수 플래그십 스토어', href: 'https://synk.im/path/kbeauty/' }
 ]);

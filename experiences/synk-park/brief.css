@@ -30,11 +30,11 @@ img{display:block;max-width:100%}
 .say h1>span{display:block;white-space:nowrap}
 .say h1 .l1{font-weight:300}
 .say h1 .l2{font-weight:700}
-.say .lead{max-width:34em;margin:clamp(20px,3.4vh,36px) auto 0;font-size:clamp(17px,1.5vw,21px);font-weight:400;line-height:1.55;letter-spacing:-.02em;color:#a8a8a8;text-wrap:balance}
+.say .lead{max-width:34em;margin:clamp(20px,3.4vh,36px) auto 0;font-size:clamp(17px,1.5vw,21px);font-weight:400;line-height:1.55;letter-spacing:-.02em;color:#c8c8c8;text-wrap:balance}
 .go{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:28px}
 .btn{display:inline-flex;align-items:center;height:52px;padding:0 28px;background:var(--paper);color:var(--ink);font-size:16px;font-weight:700;letter-spacing:-.01em;transition:background .2s,color .2s}
 .btn:hover{background:var(--solio);color:var(--ink)}
-.go small{font-size:14px;color:#8a8a8a}
+.go small{font-size:14px;color:#a8a8a8}
 
 .sec{padding:80px 0;border-bottom:1px solid var(--line)}
 .sec-head{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:baseline;margin-bottom:40px}

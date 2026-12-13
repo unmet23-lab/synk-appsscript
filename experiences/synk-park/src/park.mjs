@@ -784,17 +784,17 @@ function fillCard(id) {
   card.querySelector('.card-now').textContent = land.now;
   const extra = card.querySelector('.card-extra');
   extra.replaceChildren();
-  // 일터와 친구는 사진 카드 대신 글로 적는다(같은 얼굴 사진 넉 장이 AI 사진처럼 보였고, 둘째 줄이 판 아래에서 잘렸다).
-  // 일터는 쇼핑몰 층 안내판처럼 두 칸씩 번호, 이름, 장소를 적고(12-13 카본 맹검: 한 줄 표가 관리자 메뉴판 같았다),
-  // 광장에 가게가 그려진 곳은 칸에 올라가면 장면 속 그 가게 간판이 함께 켜진다
+  // 친구는 글로 적는다(같은 얼굴 사진 넉 장이 AI 사진처럼 보였고, 둘째 줄이 판 아래에서 잘렸다).
+  // 일터는 두 칸씩 실사 VR 현장 스틸, 이름, 장소를 놓는다. 글과 번호, 화살표만 채운 격자는 문서형 표 같았고(12-13 카본 맹검 K47 다섯 판),
+  // 비슷한 사진이 한 줄에 붙지 않게 WORKPLACES 순서를 섞어 두었다. 광장에 가게가 그려진 곳은 칸에 올라가면 장면 속 그 가게 간판이 함께 켜진다
   if (id === 'work') {
     const grid = document.createElement('div'); grid.className = 'workmap';
-    WORKPLACES.forEach((w, k) => {
+    WORKPLACES.forEach((w) => {
       const a = document.createElement('a');
       a.href = w.href; a.target = '_blank'; a.rel = 'noopener'; a.dataset.work = w.id;
       a.setAttribute('aria-label', `${w.name}, ${w.place}: 실사 VR 열기(새 창)`);
-      a.innerHTML = '<span class="wm-top"><span class="wm-no"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5l-7 7"/></svg></span><b></b><small></small>';
-      a.querySelector('.wm-no').textContent = String(k + 1).padStart(2, '0');
+      a.innerHTML = '<span class="wm-ph"><img alt="" width="336" height="189" loading="lazy" decoding="async"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5l-7 7"/></svg></span><b></b><small></small>';
+      a.querySelector('img').src = `assets/work/${w.id}.webp`;
       a.querySelector('b').textContent = w.name;
       a.querySelector('small').textContent = w.place;
       a.classList.toggle('is-on', w.id === cardHere);
