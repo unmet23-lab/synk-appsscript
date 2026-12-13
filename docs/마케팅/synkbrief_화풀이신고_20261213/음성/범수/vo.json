@@ -15,7 +15,7 @@
   "seed": 1213,
   "lufs": -17
  },
- "made": "2026-12-13T07:22:05.593Z",
+ "made": "2026-12-13T07:51:29.950Z",
  "lines": [
   {
    "id": "N1",
@@ -37,11 +37,11 @@
   },
   {
    "id": "N3",
-   "text": "AI 회사는 그 대화를 미국 FBI에 넘겼고, FBI는 한국 경찰에 알렸어요.",
-   "dur": 4.397,
-   "syllablesPerSec": 5.23,
+   "text": "AI 회사는 그 글을 미국 FBI에 넘겼고, FBI는 한국 경찰에 알렸어요.",
+   "dur": 4.248,
+   "syllablesPerSec": 5.18,
    "src": "N3.wav",
-   "key": "6bd12a2f4bc20871203803729077d2c2",
+   "key": "56c2887da8d614a37ce9206ab0b077d4",
    "words": 11
   },
   {
@@ -73,12 +73,12 @@
   },
   {
    "id": "N7",
-   "text": "AI한테 막말하는 친구에게, 바로 보내 두세요.",
-   "dur": 2.692,
-   "syllablesPerSec": 6.32,
+   "text": "화나면 AI한테 막 쓰는 친구에게, 바로 보내 두세요.",
+   "dur": 2.91,
+   "syllablesPerSec": 6.53,
    "src": "N7.wav",
-   "key": "a50ca91bd8eb28b0ac30a1188424a981",
-   "words": 6
+   "key": "90fe291b6d1d8e2e415cd75de3573ca6",
+   "words": 8
   }
  ]
 }

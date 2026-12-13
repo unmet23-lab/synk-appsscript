@@ -1,0 +1,39 @@
+{
+ "_예산": 120,
+ "o_door": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_door",
+  "key": "this is the only hand of the man in the whole shot"
+ },
+ "o_type": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_type",
+  "key": "both thumbs type fast and hard"
+ },
+ "o_hall": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_hall",
+  "key": "the two police officers in the foreground keep walking"
+ },
+ "o_after": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "24",
+  "dur": "8초",
+  "proj": "omni",
+  "start": "i_after",
+  "key": "slowly turns the phone over so it lies face-down"
+ }
+}

@@ -1,42 +1,52 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "N7",
- "text": "AI한테 막말하는 친구에게, 바로 보내 두세요.",
- "dur": 2.692,
+ "text": "화나면 AI한테 막 쓰는 친구에게, 바로 보내 두세요.",
+ "dur": 2.91,
  "words": [
   {
-   "text": "AI한테",
-   "start": 0.02,
-   "end": 0.542
+   "text": "화나면",
+   "start": 0.03,
+   "end": 0.383
   },
   {
-   "text": "막말하는",
-   "start": 0.602,
-   "end": 1.024
+   "text": "AI한테",
+   "start": 0.442,
+   "end": 0.973
+  },
+  {
+   "text": "막",
+   "start": 1.032,
+   "end": 1.149
+  },
+  {
+   "text": "쓰는",
+   "start": 1.194,
+   "end": 1.37
   },
   {
    "text": "친구에게,",
-   "start": 1.084,
-   "end": 1.466
+   "start": 1.415,
+   "end": 1.812
   },
   {
    "text": "바로",
-   "start": 1.807,
-   "end": 1.988
+   "start": 2.078,
+   "end": 2.254
   },
   {
    "text": "보내",
-   "start": 2.049,
-   "end": 2.209
+   "start": 2.298,
+   "end": 2.461
   },
   {
    "text": "두세요.",
-   "start": 2.27,
-   "end": 2.692
+   "start": 2.505,
+   "end": 2.91
   }
  ],
  "source": {
-  "key": "a50ca91bd8eb28b0ac30a1188424a981",
+  "key": "90fe291b6d1d8e2e415cd75de3573ca6",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -60,6 +70,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 160
+  "topPitchHz": 152
  }
 }

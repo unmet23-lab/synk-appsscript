@@ -1,0 +1,21 @@
+{
+ "공통": "One continuous shot, no cuts, for the whole clip. The camera is locked off exactly as in the start frame unless the ACTION says it pushes in: no pan, no tilt, no shake. Keep the exact photorealistic cinematic look, light, colours and every object of the start frame to the last frame. No faces ever appear: heads of all people stay out of frame or turned away for the whole shot; no new people come in. Hands keep exactly the same skin, age and dark grey hoodie sleeves from the first to the last frame, each hand always has exactly five fingers. Police uniforms and reflective vests keep exactly their colours and stay plain with no writing. Any phone screen shows no readable words. Only small, natural, believable movement, as written in ACTION. Nobody speaks. No text, no letters, no numbers, no logos, no subtitles. No music.",
+ "클립": [
+  {
+   "id": "o_door",
+   "prompt": "ACTION: from 0 s the ONE hand on the silver door lever pulls the heavy grey door a little further open, slowly and smoothly; this is the only hand of the man in the whole shot, no second hand ever appears. The two police officers in the bright corridor stand still; one officer's hand on his duty belt moves slightly. The camera stays locked off: no push-in, no tilt. The top edge of the doorway always cuts the officers at the shoulders, their necks, chins and heads never enter the frame. At 3 s the door stops, held open."
+  },
+  {
+   "id": "o_type",
+   "prompt": "ACTION: from 0 s both thumbs type fast and hard on the phone keyboard, short angry jabs, the knuckles tense; at 2.5 s the right thumb stabs down once firmly as if pressing send, then both hands hold the phone still and the screen glow flickers slightly. The blurred chat bubbles stay blurred and unreadable. Very slow push-in toward the phone."
+  },
+  {
+   "id": "o_hall",
+   "prompt": "ACTION: from 0 s the two police officers in the foreground keep walking calmly away from the camera down the corridor toward a door, steady steps, heads staying out of frame above the top edge; at the far end the black-uniformed special unit members stand still waiting by the stairwell, one of them shifts slightly. Slow gentle forward dolly following the officers."
+  },
+  {
+   "id": "o_after",
+   "prompt": "ACTION: from 0 s the man's right hand slowly comes down onto the smartphone lying on the shoe cabinet, hesitates, then at 3 s slowly turns the phone over so it lies face-down, then at 5 s the hand pulls back out of frame to the right and the phone stays face-down on the cabinet. The closed door does not move. Very slow push-in toward the phone. About 8 seconds."
+  }
+ ]
+}

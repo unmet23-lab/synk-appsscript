@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "8일 뒤 오전, 경찰이 그의 집을 찾았고, 특공대까지 대기했죠.",
+ "dur": 3.477,
+ "words": [
+  {
+   "text": "8일",
+   "start": 0.06,
+   "end": 0.3
+  },
+  {
+   "text": "뒤",
+   "start": 0.342,
+   "end": 0.413
+  },
+  {
+   "text": "오전,",
+   "start": 0.512,
+   "end": 0.78
+  },
+  {
+   "text": "경찰이",
+   "start": 1.034,
+   "end": 1.358
+  },
+  {
+   "text": "그의",
+   "start": 1.429,
+   "end": 1.57
+  },
+  {
+   "text": "집을",
+   "start": 1.612,
+   "end": 1.781
+  },
+  {
+   "text": "찾았고,",
+   "start": 1.824,
+   "end": 2.134
+  },
+  {
+   "text": "특공대까지",
+   "start": 2.374,
+   "end": 2.868
+  },
+  {
+   "text": "대기했죠.",
+   "start": 2.91,
+   "end": 3.477
+  }
+ ],
+ "source": {
+  "key": "d4fc93528e18f23ed5c5eebbb725af39",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 162
+ }
+}
