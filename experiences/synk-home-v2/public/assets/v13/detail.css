@@ -629,6 +629,12 @@
 @media (max-width:860px){
   .dp-contents .shelf{padding-right:calc(56vw - 22px)}
 }
+/* 라이프 단계 목차: 휴대폰에서 목차는 숨기되 구역 제목은 화면 읽기 도구에 남긴다(제목 단계 h1, h2, h3 유지) */
+@media (max-width:860px){
+  .dp-life .idx{display:block;position:relative;height:auto}
+  .dp-life .idx .label,.dp-life .idx ol{display:none}
+  .dp-life .idx h2{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+}
 /* 솔리오 여섯 기능: 끝 안내 글이 검정 구역 끝선에 붙지 않게 구역 아래 여백 */
 .dp-solio .feat{padding-bottom:88px}
 @media (max-width:860px){
