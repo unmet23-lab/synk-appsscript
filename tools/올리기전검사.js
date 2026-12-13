@@ -130,6 +130,7 @@ const 같은묶음 = require('./lib/같은언어묶음.js');
 const 규칙 = require('./lib/게시글규칙.js');
 const 정지 = require('./정지구간.js');
 const 한구성 = require('./한구성.js');
+const gate = require('./media-gate-rs/native.cjs');
 const 소리빈자리 = require('./소리빈자리.js');
 const 타입캐스트 = require('./lib/타입캐스트.cjs');
 const 오마주 = require('./오마주.js');
@@ -344,14 +345,28 @@ function plainWhite(gray, w, h, line) {
   return { frac, panel, ringDark, bgMean, bgStd, plain: n >= 20 && ringDark < 0.5 && bgStd >= 25 && bgStd < 60 };
 }
 
-// 0.5초마다(글자 인식과 같은 장면) 540×960 회색 프레임 → { w, h, frame(i) }
-function grayFrames(file) {
-  const w = 540, h = 960;
-  const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', `fps=${1 / FRAME_STEP},scale=${w}:${h},format=gray`, '-f', 'rawvideo', '-'],
-    { windowsHide: true, maxBuffer: 1024 * 1024 * 1024 });
-  if (r.status !== 0) throw new Error('회색 장면 뽑기 실패: ' + String(r.stderr || '').trim().slice(0, 200));
-  const buf = r.stdout;
-  return { w, h, frame: (i) => ((i + 1) * w * h <= buf.length ? buf.subarray(i * w * h, (i + 1) * w * h) : null) };
+// OCR을 마친 뒤 글줄마다 가운데 장면 한 장만 읽는다.
+function whiteMeasurements(file, dir, entries, passData) {
+  const raw = path.join(dir, 'frames.gray');
+  const queries = entries.map(([, one]) => {
+    const { x0, y0, x1, y1 } = one.line;
+    return { x0, y0, x1, y1, frame: Math.round(one.times[Math.floor(one.times.length / 2)] / FRAME_STEP) };
+  });
+  if (!queries.length) return [];
+  if (passData) {
+    const result = gate.invoke('plain-white', raw, { input: JSON.stringify(queries) });
+    if (result) return result.results;
+  } else {
+    const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf',
+      'fps=' + 1 / FRAME_STEP + ',scale=540:960,format=gray', '-f', 'rawvideo', raw], { windowsHide: true });
+    if (r.status !== 0) return [];
+  }
+  const fd = fs.openSync(raw, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(540 * 960);
+    return queries.map(q => fs.readSync(fd, buf, 0, buf.length, q.frame * buf.length) === buf.length
+      ? plainWhite(buf, 540, 960, q) : null);
+  } finally { fs.closeSync(fd); }
 }
 
 function problemsOf(line) {
@@ -383,12 +398,14 @@ function sheet(frames, dir, file) {
 
 // 영상 장면: 0.5초마다 뽑아 읽는다. 같은 글이 같은 자리에 두 장면 넘게(0.5초 넘게) 머문 것만 센다 — 들어오고 나가는 움직임은 뺀다.
 // 결과는 걸린 종류마다 한 줄(몇 군데, 예 둘)과 빨간 상자를 그린 장면표 한 장이다. 화면 속 캡처 그림의 작은 글자도 걸리니 눈으로 가린다.
-function ocrVideo(file, dir, label, { allowHan, repo, sheetFile: sheetPath, shots = { ranges: [], 까닭: '' } }) {
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', `fps=${1 / FRAME_STEP}`, '-q:v', '3', path.join(dir, 'f%04d.jpg')],
-    { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
-  if (r.status !== 0) throw new Error('장면 뽑기 실패: ' + String(r.stderr || '').trim().slice(0, 200));
+function ocrVideo(file, dir, label, { passData, allowHan, repo, sheetFile: sheetPath, shots = { ranges: [], 까닭: '' } }) {
+  if (!passData) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-vf', `fps=${1 / FRAME_STEP}`, '-q:v', '3', path.join(dir, 'f%04d.jpg')],
+      { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+    if (r.status !== 0) throw new Error('장면 뽑기 실패: ' + String(r.stderr || '').trim().slice(0, 200));
+  }
   const images = ocrFolder(dir);
   const seen = new Map();
   const all = new Map(); // 걸리지 않은 줄까지 — 흰 기본 글자는 장면 그림을 봐야 안다
@@ -411,13 +428,10 @@ function ocrVideo(file, dir, label, { allowHan, repo, sheetFile: sheetPath, shot
     }
   }
   const isSteady = (item) => item.times.some((t, i) => i > 0 && Math.abs(t - item.times[i - 1] - FRAME_STEP) < 0.01);
-  let gray = null;
-  try { gray = grayFrames(file); } catch { /* 흰 기본 글자만 못 본다 — 나머지는 그대로 */ }
-  for (const [key, one] of gray ? all : []) {
-    if (!isSteady(one)) continue;
-    // 들어오는 움직임 중간이 아니라 머무는 동안의 가운데 장면으로 잰다
-    const frame = gray.frame(Math.round(one.times[Math.floor(one.times.length / 2)] / FRAME_STEP));
-    const r = frame && plainWhite(frame, gray.w, gray.h, one.line);
+  const candidates = [...all].filter(([, one]) => isSteady(one));
+  const results = whiteMeasurements(file, dir, candidates, passData);
+  for (const [index, [key, one]] of candidates.entries()) {
+    const r = results[index];
     if (!r?.plain) continue;
     let run = 1, best = 1;
     one.times.forEach((t, i) => { run = i > 0 && Math.abs(t - one.times[i - 1] - FRAME_STEP) < 0.01 ? run + 1 : 1; best = Math.max(best, run); });
@@ -500,13 +514,20 @@ function gapFinding(r) {
 // light(11-10): 나라 판본(돌림 판) 영상은 올림 규격 · 음량만 본다 — 그림 · 박자 · 뼈대 · 맹검은 동결한 원본의 검사를 따르고(설계 17 · 20),
 // 조판은 글자 검사 기록이 본다(rotationFindings가 그 기록의 지문을 지금 파일과 맞춘다). 판본 26개에 정지 · 한 구성 · 글자표를 다시 돌리면
 // 원본과 같은 확인할 것이 판본 수만큼 되풀이된다(11-10 모의: 「원본과 뼈대 자리이 다르다」 열 줄).
-async function checkVideo(file, out, { skipOcr, repo, allowHan, label = path.basename(file), homage = null, shots, light = false, framing = null }) {
+async function checkVideo(file, out, opts) {
+  const ocrDir = opts.skipOcr ? undefined : fs.mkdtempSync(path.join(out, '장면_'));
+  try { return await inspectVideo(file, out, { ...opts, ocrDir }); }
+  finally { if (ocrDir) fs.rmSync(ocrDir, { recursive: true, force: true }); }
+}
+
+async function inspectVideo(file, out, { ocrDir, compareHomage, skipOcr, repo, allowHan, label = path.basename(file), homage = null, shots, light = false, framing = null }) {
   const 사전 = await import(pathToFileURL(path.join(__dirname, '영상사전검사.mjs')).href);
   const 음량 = await import(pathToFileURL(path.join(__dirname, '음량마감.mjs')).href);
   const findings = [];
   const add = (level, code, message) => findings.push({ level, code, where: label, message });
   const slug = label.replace(/\.[^.]+$/, '').replace(/[\\/]+/g, '_');
-  const report = await 사전.inspectMedia({ video: file, out: path.join(out, '영상사전검사_' + slug) });
+  let passData;
+  const report = await 사전.inspectMedia({ video: file, ocrDir, onPass: data => { passData = data; }, out: path.join(out, '영상사전검사_' + slug) });
   for (const issue of report.issues) {
     if (['audio-level', 'audio-peak'].includes(issue.code)) continue; // ④에서 공용 기준으로 본다
     const hard = issue.severity === 'error' || ['upload-video-bitrate', 'upload-video-codec', 'upload-pixel-format', 'upload-audio-bitrate'].includes(issue.code);
@@ -531,7 +552,8 @@ async function checkVideo(file, out, { skipOcr, repo, allowHan, label = path.bas
         음량: loud?.integratedLufs ?? null, 봉우리: loud?.truePeakDbfs ?? null, 판본: true,
         사전검사: path.relative(repo, report.reportPath).split(path.sep).join('/') } };
   }
-  const still = 정지.analyze(file);
+  if (compareHomage) homage = compareHomage(passData);
+  const still = 정지.analyze(file, { passData });
   if (!still.pass) {
     const long = still.runs.filter((x) => !x.endCard).map((x) => `${x.start.toFixed(1)}~${x.end.toFixed(1)}초`);
     const 원본도 = homage && stillLikeOriginal(still, homage.orig);
@@ -540,7 +562,7 @@ async function checkVideo(file, out, { skipOcr, repo, allowHan, label = path.bas
   }
   const sf = stutterFinding(still, framing);
   if (sf) add(sf.level, sf.code, sf.message);
-  const 구성 = 한구성.analyze(file);
+  const 구성 = 한구성.analyze(file, { passData });
   for (const s of 구성.long) {
     const 원본도 = homage && compositionLikeOriginal(s, homage.orig, 구성.segments.length ? 구성.segments[구성.segments.length - 1].end : s.end);
     const 판단 = framing && framing.한구성 && framing.한구성.ranges.length && inComposition(s, framing.한구성.ranges) ? framing.한구성.까닭 : '';
@@ -549,7 +571,7 @@ async function checkVideo(file, out, { skipOcr, repo, allowHan, label = path.bas
   }
   let gap = null;
   try {
-    gap = 소리빈자리.analyze(file);
+    gap = 소리빈자리.analyze(file, { passData });
     const f = gapFinding(gap);
     if (f) add(f.level, f.code, f.message);
   } catch (error) {
@@ -559,7 +581,7 @@ async function checkVideo(file, out, { skipOcr, repo, allowHan, label = path.bas
   else if (still.end.length < END_CARD[0] || still.end.length > END_CARD[1]) add(LOOK, 'end-card', `끝 화면 ${still.end.length.toFixed(1)}초(${still.end.start.toFixed(1)}초 컷부터) — v2 §2-4 「4초 안팎」`);
   let ocr = { findings: [], text: '' };
   if (!skipOcr) {
-    try { ocr = ocrVideo(file, path.join(out, '장면_' + slug), label, { allowHan, repo, sheetFile: path.join(out, `글자표_${slug}.jpg`), shots }); } catch (error) {
+    try { ocr = ocrVideo(file, ocrDir, label, { passData, allowHan, repo, sheetFile: path.join(out, `글자표_${slug}.jpg`), shots }); } catch (error) {
       add(LOOK, 'ocr-failed', `글자 인식을 못 했다(${error.message}) — 글자 크기·안전 영역은 눈으로 본다`);
     }
   }
@@ -602,7 +624,7 @@ function homageOf(bundle) {
 }
 
 // → { findings, per: Map(영상 → { orig, 맞음 }) }
-function homageFindings(bundle, videoFiles, { homage = homageOf(bundle), measure = 오마주.measure, probe = 오마주.probe } = {}) {
+function homageFindings(bundle, videoFiles, { homage = homageOf(bundle), measure = 오마주.measure, probe = 오마주.probe, pending } = {}) {
   const findings = [];
   const per = new Map();
   const add = (level, code, where, message) => findings.push({ level, code, where, message });
@@ -627,11 +649,11 @@ function homageFindings(bundle, videoFiles, { homage = homageOf(bundle), measure
     add(LOOK, 'homage-skeleton', '오마주.json', '「뼈대」(훅 · 반전 · 끝이 시작하는 원본 초 — 반전이 없는 원본이면 확정 뒤 null)를 칸을 보고 채우지 않았다');
   }
   const orig = { 길이: Number(원본.길이), 컷: homage.컷, 박자: homage.박자 || homage.컷, 뼈대: homage.뼈대 || null, 긴구성: homage.긴구성 || [], 멈춤: homage.멈춤 || null };
-  for (const file of videoFiles) {
+  function compareFile(file, data) {
     let r;
-    try { r = 오마주.compare(orig, { 길이: probe(file).길이, ...measure(file) }, { 다르게: homage.다르게 }); } catch (error) {
+    try { r = 오마주.compare(orig, { 길이: probe(file).길이, ...measure(file, data) }, { 다르게: homage.다르게 }); } catch (error) {
       add(LOOK, 'homage-failed', path.basename(file), `원본과 나란히 재지 못했다(${error.message}) — node tools/오마주.js 나란히 <편 폴더>`);
-      continue;
+      return null;
     }
     for (const x of r.항목) {
       if (x.맞음) continue;
@@ -640,6 +662,11 @@ function homageFindings(bundle, videoFiles, { homage = homageOf(bundle), measure
     }
     // ② · ⑬ 내림은 「다르게」 없이 모든 항목이 실제로 맞고 원본 컷을 눈으로 확정했을 때만(10-28 Fable P1 — 까닭 글만 적어 E8 꼴이 빠져나갔다)
     per.set(file, { orig, 맞음: r.맞음, 그대로: Boolean(homage.확정) && r.항목.every((x) => x.맞음) });
+    return per.get(file).그대로 ? per.get(file) : null;
+  }
+  for (const file of videoFiles) {
+    if (pending) pending.set(file, data => { pending.delete(file); return compareFile(file, data); });
+    else compareFile(file);
   }
   return { findings, per };
 }
@@ -1737,8 +1764,9 @@ async function run(dir, opts = {}) {
     add(LOOK, 'slot-today', '준비.json', `슬롯이 오늘(${prep.슬롯})이다 — ${prep.브랜드 === 'LAB' ? '5일 앞(D+5 — 11-10 LAB 하루 두 편)' : '4일 앞(D+4)'}에 만들어 승인을 미리 받는 것이 기본(제작 절차 0)`);
   }
 
-  const homage = homageFindings(bundle, [...videos.keys()]);
-  findings.push(...homage.findings);
+  const pending = new Map();
+  const homage = homageFindings(bundle, [...videos.keys()], { pending });
+  const homageIndex = findings.length;
   // 돌림 원본의 나라 판본 영상도 맹검한 영상으로 받는다(⑱ — 11-10 지마: 씨앗이 나간 뒤 저녁 그림을 고쳐 판본을 다시 렌더했다. tools/lib/미학관문.js 바뀐영상)
   const 판본영상 = Object.values(prep.돌림?.판본 || {}).map((v) => v && v.파일 && 미디어경로(path.resolve(bundle.dir, v.파일))).filter(Boolean);
   findings.push(...aestheticFindings(bundle, [...videos.keys()], { 판본영상 }));
@@ -1782,8 +1810,7 @@ async function run(dir, opts = {}) {
       let r;
       if (light) r = await checkVideo(file, out, { skipOcr: true, repo: bundle.repo, allowHan, label, light: true });
       else {
-        const h = homage.per.get(file);
-        r = await checkVideo(file, out, { skipOcr: opts.skipOcr, repo: bundle.repo, allowHan, label, homage: h && h.그대로 ? h : null, shots, framing });
+        r = await checkVideo(file, out, { skipOcr: opts.skipOcr, repo: bundle.repo, allowHan, label, compareHomage: pending.get(file), shots, framing });
         ocrFindings.push(...r.ocrFindings);
         screenTexts.push(r.ocrText);
       }
@@ -1793,6 +1820,9 @@ async function run(dir, opts = {}) {
       add(FIX, 'video-check', path.basename(file), `영상 검사 실패: ${error.message}`);
     }
   }
+  // 이미 나갔거나 사전검사에서 멈춘 파일도 기존 나란히 검사 범위에 남긴다.
+  for (const compare of pending.values()) compare();
+  findings.splice(homageIndex, 0, ...homage.findings);
   if (!opts.skipOcr) {
     // 같은 표지 파일을 여러 판이 쓰면 한 번만 읽고, 한자 허용은 그 판들 가운데 하나라도 중국어·일본어면, 계정은 모두 적는다.
     const covers = new Map();
@@ -1935,7 +1965,7 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
+module.exports = { run, checkVideo, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
   parodyRightsFindings, artistRightsFindings, 패러디권리안전, 인물권리안전, 패러디권리끔, 인물권리끔,

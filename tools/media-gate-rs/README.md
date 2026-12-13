@@ -3,6 +3,16 @@
 SYNK 영상·오디오 0토큰 검사(`tools/모션색연속성.js`, `tools/미디어지문.js`, Wave 4부터 `tools/바탕잡음.py` · `tools/lib/바탕소리관문.js`, `tools/정지구간.js`, `tools/최종본검사.py` 화소, Wave 5부터 `tools/목소리엉킴.py` · `tools/올리기전검사.js` ⑭ 목소리 엉킴)의 핵심 연산을 단일 **Rust + x86_64 SIMD(AVX2/SSE2)** 바이너리로 통합한 실행기다.  
 함께 진행한 라디오 렌더러(`tools/synkbrief-radio-render/src/yuv.rs`) BT.709 RGB24 → YUV420p AVX2/SSE2 SIMD 가속 실측 결과도 아래에 함께 기록한다.
 
+## 올리기 전 검사와 받은 뒤 검사
+
+저장소 루트에서 `node tools/media-gate-rs/install.cjs`로 설치한다. `SYNK_MEDIA_GATE_BIN`으로 실행 파일을 지정하거나 `SYNK_MEDIA_GATE_DIR`로 설치 폴더를 바꿀 수 있다. `SYNK_CORTEX_NATIVE`의 기본값 `auto`는 설치된 실행기를 먼저 시도한다. `off`는 기존 경로를 사용하며 `require`에서는 실행기가 필요하다.
+
+- `prepublish-single-pass <영상>`은 같은 디코더에서 4fps 구성, 10fps 컷과 박자, 원래 시각과 정지, 첫 음성의 무음 구간과 음량을 잰다. 파일 SHA-256은 동시에 청크로 읽는다. 손상이나 시작 시각 오프셋이 있으면 사전검사가 원래 FFprobe 진단을 확인한다. 검토 자료 생성은 별도다.
+- `--ocr-dir <빈 폴더>`를 주면 같은 패스에서 JPEG와 540×960 회색 프레임 파일을 쓴다. `plain-white <frames.gray>`는 표준 입력으로 `[{"frame":0,"x0":0,"y0":0,"x1":1080,"y1":1920}]` 형식의 JSON을 읽는다. 프레임은 0부터 세며 호출자가 임시 폴더를 정리한다.
+- `composition`, `homage`, `audio-gap`은 파일 하나를 받는다. 무음 구간은 FFmpeg의 정수 문턱 절삭을 피하도록 양쪽에서 PCM을 배정밀도로 변환한 다음 잰다. 가장자리와 통과 기준은 기존 JS 판정 함수를 공유한다.
+- `post-receive-check ghost`는 320×180 회색 원자료를 받는다. `perimeter <창 길이> <움직임 문턱> <굳은 비율>`은 각 프레임 쌍마다 높이(u32)와 가로 320인 움직임 및 기울기 평면 두 장(float32)을 작은 바이트 순서로 받는다. OpenCV의 광학 흐름과 자르기는 Python에서 구한다.
+- `stream-sha256 <파일>`은 파일 대신 `-`를 주면 표준 입력을 읽는다. 새 명령 목록은 `--simd-info`의 `extensions`에 있다.
+
 ## 3줄 한계 잣대
 
 1. **막을 위협:** GA8 불변 스냅샷 + 전후 SHA-256 대조 누락 방지, FFmpeg 타임아웃·stderr 드레인 데드락 방지, SIMD와 스칼라 구현 간 결과 불일치 방지, 기존 `모션색연속성.test.mjs` · `미디어지문.test.js` · `synkbrief-radio-render` 테스트 회귀 방지.

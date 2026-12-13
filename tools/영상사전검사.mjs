@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { compareTextJs, normalizeText as normalize } from './lib/text-compare.mjs';
 import audioRates from './lib/upload-audio-bitrate.cjs';
+import gate from './media-gate-rs/native.cjs';
 
 const execute = promisify(execFile);
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -19,13 +20,22 @@ const finite = value => value !== undefined && value !== null && value !== '' &&
 const fraction = value => { const [a, b = 1] = String(value || '').split('/').map(Number); return b && a > 0 ? a / b : null; };
 const escape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-export async function fingerprint(file, limit = 2 * 1024 ** 3) {
+async function checkedInput(file, limit = 2 * 1024 ** 3) {
   const absolute = path.resolve(file), before = await lstat(absolute);
   if (!before.isFile() || before.isSymbolicLink() || before.size <= 0 || before.size > limit) throw new Error('검사 입력은 비어 있지 않은 일반 파일이어야 합니다: ' + absolute);
-  const sha = createHash('sha256');
-  for await (const chunk of createReadStream(absolute)) sha.update(chunk);
+  return { absolute, before };
+}
+
+async function checkUnchanged(absolute, before) {
   const after = await lstat(absolute);
   if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs || before.ino !== after.ino) throw new Error('검사 중 원본이 변경되었습니다. 렌더가 끝난 뒤 다시 검사하세요.');
+}
+
+export async function fingerprint(file, limit) {
+  const { absolute, before } = await checkedInput(file, limit);
+  const sha = createHash('sha256');
+  for await (const chunk of createReadStream(absolute)) sha.update(chunk);
+  await checkUnchanged(absolute, before);
   return { path: absolute, byteSize: before.size, sha256: sha.digest('hex') };
 }
 
@@ -85,6 +95,14 @@ async function run(program, args, timeout = 180000) {
   return result;
 }
 
+function frameReport(values, video, rate, duration, stderr, explicitTimestamps) {
+  const frames = inspectFrameTimes(values, rate);
+  const end = frames.last === null ? null : frames.last + (frames.medianStep || 0);
+  const start = finite(video.start_time) ?? 0;
+  const endMismatch = end !== null && Math.abs(end - start - duration) > Math.max(.15, (frames.medianStep || .04) * 3);
+  return { values, frames, end, endMismatch, stderr, explicitTimestamps };
+}
+
 async function probeVideoFrames(ffprobe, file, video, rate, duration, threads) {
   const scan = async parallel => {
     const options = parallel ? ['-threads', String(threads), '-thread_type', 'frame', '-err_detect', 'explode'] : [];
@@ -97,11 +115,7 @@ async function probeVideoFrames(ffprobe, file, video, rate, duration, threads) {
       if (parallel && time !== estimate) explicitTimestamps = false;
       return time;
     });
-    const frames = inspectFrameTimes(values, rate);
-    const end = frames.last === null ? null : frames.last + (frames.medianStep || 0);
-    const start = finite(video.start_time) ?? 0;
-    const endMismatch = end !== null && Math.abs(end - start - duration) > Math.max(.15, (frames.medianStep || .04) * 3);
-    return { values, frames, end, endMismatch, stderr, explicitTimestamps };
+    return frameReport(values, video, rate, duration, stderr, explicitTimestamps);
   };
   const expected = Number(video.nb_frames), pixels = video.width * video.height;
   if (threads > 1 && video.codec_name === 'h264' && video.field_order === 'progressive' && video.pix_fmt === 'yuv420p' &&
@@ -120,7 +134,8 @@ async function probeVideoFrames(ffprobe, file, video, rate, duration, threads) {
 
 export async function inspectMedia(options = {}) {
   if (!options.video || !options.out) throw new Error('--video와 --out을 지정해 주세요.');
-  const source = await fingerprint(options.video);
+  const { absolute, before } = await checkedInput(options.video);
+  const source = { path: absolute, byteSize: before.size };
   if (!['.mp4', '.webm'].includes(path.extname(source.path).toLowerCase())) throw new Error('MP4·WebM 파일만 검사합니다.');
   const inputs = { video: source }, ffprobe = options.ffprobe || process.env.SYNK_FFPROBE_EXE || 'ffprobe', ffmpeg = options.ffmpeg || process.env.SYNK_FFMPEG_EXE || 'ffmpeg';
   const metadata = await run(ffprobe, ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_streams', '-show_format', '-of', 'json', source.path]);
@@ -130,7 +145,17 @@ export async function inspectMedia(options = {}) {
   if (!duration || duration > 1800) throw new Error('30분 이내의 길이를 확인할 수 있는 영상을 지정해 주세요.');
   const rate = fraction(video.avg_frame_rate) || fraction(video.r_frame_rate);
   const threads = metadata.stderr.trim() ? 1 : Math.min(8, availableParallelism());
-  const frameResult = await probeVideoFrames(ffprobe, source.path, video, rate, duration, threads);
+  const pass = gate.prepublish(source.path, { ffmpeg, ffprobe, ocrDir: options.ocrDir, audio: audio.length > 0 });
+  source.sha256 = pass?.sha256 ?? (await fingerprint(source.path)).sha256;
+  await checkUnchanged(absolute, before);
+  options.onPass?.(pass);
+  // FFmpeg normalizes the time origin. For shifted streams and damaged
+  // packets retain the serial ffprobe evidence and its original diagnostics.
+  const direct = pass && !pass.errors && pass.times.length && !pass.times.includes(null)
+    && !Number(video.start_time) && !Number(raw.format?.start_time)
+    && (!Number(video.nb_frames) || Number(video.nb_frames) === pass.times.length);
+  const frameResult = direct ? frameReport(pass.times, video, rate, duration, '', true)
+    : await probeVideoFrames(ffprobe, source.path, video, rate, duration, threads);
   const { values: frameValues, frames, end: decodedEnd } = frameResult, issues = [...frames.issues];
   const add = (code, severity, at, message) => issues.push({ code, severity, at: at === null ? null : Math.max(0, at ?? 0), message });
   if (frameResult.stderr.trim() || metadata.stderr.trim()) add('decode-error', 'error', null, 'FFprobe가 영상 읽기·디코드 오류를 보고했습니다: ' + (frameResult.stderr || metadata.stderr).trim().slice(0, 500));
@@ -147,7 +172,7 @@ export async function inspectMedia(options = {}) {
     if (audioDuration !== null && Math.abs((finite(stream.start_time) ?? 0) + audioDuration - streamStart - duration) > .25) add('av-duration', 'warning', Math.min(audioDuration, duration), `음성 ${stream.index}의 끝과 영상 끝이 ${Math.abs((finite(stream.start_time) ?? 0) + audioDuration - streamStart - duration).toFixed(3)}초 다릅니다.`);
   }
   if (audio.length) {
-    const measured = await run(ffmpeg, ['-hide_banner', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', source.path, '-map', '0:a:0', '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-']);
+    const measured = pass ? { stderr: pass.summary } : await run(ffmpeg, ['-hide_banner', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', source.path, '-map', '0:a:0', '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-']);
     const summary = measured.stderr.slice(measured.stderr.lastIndexOf('Summary:'));
     const integrated = /I:\s*(-?[\d.]+)\s*LUFS/.exec(summary), peak = /Peak:\s*(-?[\d.]+)\s*dBFS/.exec(summary);
     loudness = { stream: audio[0].index, integratedLufs: integrated ? Number(integrated[1]) : null, truePeakDbfs: peak ? Number(peak[1]) : null };
@@ -211,7 +236,7 @@ export async function inspectMedia(options = {}) {
   await writeFile(path.join(output, '검토.html'), `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>영상 사전검사</title><style>body{max-width:920px;margin:40px auto;padding:0 20px;font:17px/1.65 system-ui;background:#f6f3ee;color:#182331}video,img{max-width:100%;max-height:600px}article{padding:20px;margin:20px 0;background:white;border-radius:16px}small{color:#586574}</style><h1>영상 사전검사 · ${escape(report.status)}</h1><p>${escape(path.basename(source.path))} · ${duration.toFixed(2)}초 · 확인할 항목 ${issues.length}개</p><p>${report.limits.map(escape).join('<br>')}</p><ol>${issues.map(issue => `<li><b>${issue.at === null ? '전체 파일' : issue.at.toFixed(3) + '초'} · ${escape(issue.code)}</b> ${escape(issue.message)}</li>`).join('')}</ol>${artifacts.map(item => `<article><h2>${item.at.toFixed(3)}초 주변</h2><video controls preload="metadata" src="${item.clip}"></video><br><img src="${item.still}" alt="${item.frame}번 프레임"><p><small>검토 클립 ${item.start.toFixed(3)}~${item.end.toFixed(3)}초 · 원본 ${item.frame}번 프레임</small></p></article>`).join('')}</html>`, { flag: 'wx' });
   // Publish the completed report only after every review artifact is available.
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
-  return { ...report, reportPath, reviewPath: path.join(output, '검토.html') };
+  return { ...report, engine: pass?.engine ?? 'js', reportPath, reviewPath: path.join(output, '검토.html') };
 }
 
 export function parseInspectionArgs(argv) {

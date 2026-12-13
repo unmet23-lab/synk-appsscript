@@ -74,6 +74,9 @@ function install(opts = {}) {
     throw new Error(`설치 확인 실패(--simd-info 종료 ${check.status}): ${String(check.stderr || '').trim()}`);
   }
   const info = JSON.parse(String(check.stdout || '{}').trim());
+  for (const cmd of ['prepublish-single-pass', 'post-receive-check', 'stream-sha256']) {
+    if (!info.extensions?.includes(cmd)) throw Error('설치한 실행 파일에 ' + cmd + ' 명령이 없습니다.');
+  }
   return { dest, sizeBytes: fs.statSync(dest).size, info };
 }
 

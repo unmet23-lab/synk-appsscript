@@ -1,5 +1,6 @@
 // Rust 렌더러(tools/synkbrief-radio-render)를 직접 부른다. CLI 계약은 그 폴더의 README.md를 따른다.
 import cargo from '../../lib/cargo-artifact.cjs';
+import installer from '../../synkbrief-radio-render/install.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -25,7 +26,13 @@ export const BUILD_COMMAND = 'cargo build --release --locked --manifest-path too
 /** 실행 파일: 인자 → SYNK_RADIO_RENDER_BIN → 저장소의 release 빌드. 직접 지정한 파일이 없으면 다른 것으로 넘어가지 않는다. */
 export function findRenderBinary({ bin, repoRoot = REPO_ROOT } = {}) {
   const exe = process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render';
-  const file = path.resolve(bin || process.env.SYNK_RADIO_RENDER_BIN || cargo.releasePath(path.join(repoRoot, 'tools', 'synkbrief-radio-render'), exe));
+  // 다른 사본을 명시했을 때 현재 사본의 공용 Cargo 산출물을 잘못 고르지 않는다.
+  const local = path.resolve(repoRoot) === path.resolve(REPO_ROOT);
+  const crate = path.join(repoRoot, 'tools', 'synkbrief-radio-render');
+  const built = local ? cargo.releasePath(crate, exe) :
+    [path.join(repoRoot, 'tools', 'target', 'release', exe), path.join(crate, 'target', 'release', exe)].find(p => fs.existsSync(p));
+  const fallback = local ? installer.defaultInstallPath() : path.join(crate, 'target', 'release', exe);
+  const file = path.resolve(bin || process.env.SYNK_RADIO_RENDER_BIN || (built && fs.existsSync(built) ? built : fallback));
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Error(`렌더러 실행 파일이 없습니다: ${file}\n먼저 빌드하세요: ${BUILD_COMMAND}`);
   return file;
 }

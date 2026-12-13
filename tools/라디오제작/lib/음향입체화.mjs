@@ -2,6 +2,11 @@
 // 16-bit PCM WAV(모노 · 스테레오)를 48,000샘플 조각으로 두 번 훑는다(1차: 화자별 RMS 측정, 2차: 패닝 · 게인 적용 + tanh 리미터).
 // 35분 넘는 큰 WAV는 resolveRadioWorkDir() 아래 고유 실행 폴더에서 만들고, 끝나면 finally에서 그 폴더를 지운다.
 import fs from 'node:fs';
+import dsp from '../../synkbrief-radio-render/native.cjs';
+
+function bounds(segs, rate) {
+  return segs.map(s => ({ start: Math.round(s.startSec * rate), end: Math.round(s.endSec * rate) }));
+}
 import os from 'node:os';
 import path from 'node:path';
 import { readWavInfo, wavHeader, writeFully, sha256File, renameWithRetry } from './공용.mjs';
@@ -148,9 +153,10 @@ export function measureSpeakerBalance(wavPath, segments, { pans = null } = {}) {
   const segs = normalizeSegments(segments);
   const at = speakerCursor(segs, info.sampleRate);
   const frameLen = Math.max(1, Math.round(info.sampleRate * MEASURE_FRAME_SEC));
-  const segAcc = segs.map(() => ({ n: 0, sl: 0, sr: 0, sm: 0 }));
+  const native = dsp('wav-balance', wavPath, { ...info, segments: bounds(segs, info.sampleRate) });
+  const segAcc = native?.acc ?? segs.map(() => ({ n: 0, sl: 0, sr: 0, sm: 0 }));
   const ch = info.channels;
-  forEachChunk(wavPath, info, (buf, first, frames) => {
+  if (!native) forEachChunk(wavPath, info, (buf, first, frames) => {
     for (let f0 = 0; f0 < frames; f0 += frameLen) {
       const n = Math.min(frameLen, frames - f0);
       const hit = at(first + f0 + (n >> 1));
@@ -195,7 +201,7 @@ export function measureSpeakerBalance(wavPath, segments, { pans = null } = {}) {
   const levels = Object.values(speakers).map((s) => s.rmsDb).filter((x) => x != null);
   return {
     sampleRate: info.sampleRate, channels: info.channels, totalSamples: info.totalSamples, durationSec: round(info.durationSec, 3), speakers,
-    segmentPanSources,
+    engine: native?.engine ?? 'js', segmentPanSources,
     imbalanceDb: levels.length >= 2 ? round(Math.max(...levels) - Math.min(...levels)) : 0,
   };
 }
@@ -237,10 +243,18 @@ export function spatializeRadioAudio({ wavPath, segments, outPath, panAmount = D
       : { pan: 0, gain: id && pans[id] !== undefined ? 10 ** ((gainsDb[id] ?? 0) / 20) : 1, src: prevSrc };
   };
 
-  const base = resolveRadioWorkDir(workDir);
-  fs.mkdirSync(base, { recursive: true });
-  cleanStaleRunDirs(base);
-  const runDir = fs.mkdtempSync(path.join(base, `run-${process.pid}-${Date.now()}-`));
+  function createRunDir(base) {
+    fs.mkdirSync(base, { recursive: true });
+    const run = fs.mkdtempSync(path.join(base, `run-${process.pid}-${Date.now()}-`));
+    cleanStaleRunDirs(base);
+    return run;
+  }
+  let runDir;
+  try { runDir = createRunDir(resolveRadioWorkDir(workDir)); }
+  catch (error) {
+    if (workDir || !['EPERM', 'EACCES', 'EROFS'].includes(error.code)) throw error;
+    runDir = createRunDir(path.join(os.tmpdir(), 'synk-radio-work'));
+  }
   fs.writeFileSync(path.join(runDir, WORK_MARKER), `${process.pid}\n`);
   const out = path.resolve(outPath);
   let workDirCleaned = false, result = null;
@@ -248,61 +262,70 @@ export function spatializeRadioAudio({ wavPath, segments, outPath, panAmount = D
     const stage = path.join(runDir, 'spatial_stage.wav');
     const at = speakerCursor(segs, info.sampleRate);
     const fadeSamples = Math.max(1, Math.round(info.sampleRate * fadeMs / 1000));
-    const ch = info.channels;
-    // 램프 상태: from → to로 fadeSamples 동안 옮긴다(구간마다 소스가 바뀔 때도 부드럽게 이어진다).
-    const firstHit = at(0);
-    let cur = target(firstHit), from = cur, to = cur, pos = fadeSamples, curKey = firstHit ? `${firstHit.index}:${firstHit.speaker}` : '';
-    let [gl, gr] = panGains(cur.pan);
-    let peak = 0;
-    const fd = fs.openSync(stage, 'w');
-    try {
-      writeFully(fd, wavHeader(info.totalSamples * 4, { sampleRate: info.sampleRate, channels: 2, bits: 16 }));
-      const outBuf = Buffer.allocUnsafe(CHUNK_FRAMES * 4);
-      forEachChunk(wavPath, info, (buf, first, frames) => {
-        for (let k = 0; k < frames; k += 1) {
-          const hit = at(first + k);
-          const key = hit ? `${hit.index}:${hit.speaker}` : '';
-          if (key !== curKey) {
-            curKey = key;
-            const next = target(hit, cur.src);
-            if (next.pan !== to.pan || next.gain !== to.gain || next.src !== to.src) { from = cur; to = next; pos = 0; }
+    const header = wavHeader(info.totalSamples * 4, { sampleRate: info.sampleRate, channels: 2, bits: 16 });
+    const native = dsp('wav-spatialize', wavPath, {
+      ...info, stage, header: [...header], fade: fadeSamples, amount: panAmount,
+      segments: bounds(segs, info.sampleRate).map((s, index) => ({ ...s, target: target({ index, speaker: segs[index].speaker }) })),
+    });
+    const peak = native ? native.peak : renderJs();
+    function renderJs() {
+      const ch = info.channels;
+      // 램프 상태: from → to로 fadeSamples 동안 옮긴다(구간마다 소스가 바뀔 때도 부드럽게 이어진다).
+      const firstHit = at(0);
+      let cur = target(firstHit), from = cur, to = cur, pos = fadeSamples, curKey = firstHit ? `${firstHit.index}:${firstHit.speaker}` : '';
+      let [gl, gr] = panGains(cur.pan);
+      let peak = 0;
+      const fd = fs.openSync(stage, 'w');
+      try {
+        writeFully(fd, header);
+        const outBuf = Buffer.allocUnsafe(CHUNK_FRAMES * 4);
+        forEachChunk(wavPath, info, (buf, first, frames) => {
+          for (let k = 0; k < frames; k += 1) {
+            const hit = at(first + k);
+            const key = hit ? `${hit.index}:${hit.speaker}` : '';
+            if (key !== curKey) {
+              curKey = key;
+              const next = target(hit, cur.src);
+              if (next.pan !== to.pan || next.gain !== to.gain || next.src !== to.src) { from = cur; to = next; pos = 0; }
+            }
+            if (pos < fadeSamples) {
+              pos += 1;
+              const w = 0.5 - 0.5 * Math.cos(Math.PI * pos / fadeSamples);
+              // 소스는 램프 한가운데서 바꾼다(좌↔우 전환이면 그때 pan≈0이라 소스 비중이 0에 가깝다)
+              cur = { pan: from.pan + (to.pan - from.pan) * w, gain: from.gain + (to.gain - from.gain) * w, src: w < 0.5 ? from.src : to.src };
+              [gl, gr] = panGains(cur.pan);
+            }
+            const o = k * ch * 2;
+            const l = buf.readInt16LE(o) / 32768;
+            const r = ch === 2 ? buf.readInt16LE(o + 2) / 32768 : l;
+            // 패닝이 걸린 구간은 모노 합 m=(L+R)/2(강한 역상이면 큰 채널 하나)를 좌우로 나눠 한쪽 채널에만 담긴 목소리도 자리를 옮긴다.
+            // pan=0이면 원래 스테레오(징글 · 배경감)를 지키고, 전환 램프 동안에는 |pan| 비율로 이어 붙여 튐이 없게 한다.
+            let yl, yr;
+            if (cur.pan === 0) { yl = softLimit(l * cur.gain); yr = softLimit(r * cur.gain); } else {
+              const mono = panSourceSample(cur.src, l, r);
+              const k = panAmount > 0 ? Math.min(1, Math.abs(cur.pan) / panAmount) : 1;
+              const sl = l + (mono - l) * k, sr = r + (mono - r) * k;
+              yl = softLimit(sl * gl * cur.gain); yr = softLimit(sr * gr * cur.gain);
+            }
+            const al = Math.abs(yl), ar = Math.abs(yr);
+            if (al > peak) peak = al;
+            if (ar > peak) peak = ar;
+            outBuf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(yl * 32768))), k * 4);
+            outBuf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(yr * 32768))), k * 4 + 2);
           }
-          if (pos < fadeSamples) {
-            pos += 1;
-            const w = 0.5 - 0.5 * Math.cos(Math.PI * pos / fadeSamples);
-            // 소스는 램프 한가운데서 바꾼다(좌↔우 전환이면 그때 pan≈0이라 소스 비중이 0에 가깝다)
-            cur = { pan: from.pan + (to.pan - from.pan) * w, gain: from.gain + (to.gain - from.gain) * w, src: w < 0.5 ? from.src : to.src };
-            [gl, gr] = panGains(cur.pan);
-          }
-          const o = k * ch * 2;
-          const l = buf.readInt16LE(o) / 32768;
-          const r = ch === 2 ? buf.readInt16LE(o + 2) / 32768 : l;
-          // 패닝이 걸린 구간은 모노 합 m=(L+R)/2(강한 역상이면 큰 채널 하나)를 좌우로 나눠 한쪽 채널에만 담긴 목소리도 자리를 옮긴다.
-          // pan=0이면 원래 스테레오(징글 · 배경감)를 지키고, 전환 램프 동안에는 |pan| 비율로 이어 붙여 튐이 없게 한다.
-          let yl, yr;
-          if (cur.pan === 0) { yl = softLimit(l * cur.gain); yr = softLimit(r * cur.gain); } else {
-            const mono = panSourceSample(cur.src, l, r);
-            const k = panAmount > 0 ? Math.min(1, Math.abs(cur.pan) / panAmount) : 1;
-            const sl = l + (mono - l) * k, sr = r + (mono - r) * k;
-            yl = softLimit(sl * gl * cur.gain); yr = softLimit(sr * gr * cur.gain);
-          }
-          const al = Math.abs(yl), ar = Math.abs(yr);
-          if (al > peak) peak = al;
-          if (ar > peak) peak = ar;
-          outBuf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(yl * 32768))), k * 4);
-          outBuf.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(yr * 32768))), k * 4 + 2);
-        }
-        writeFully(fd, outBuf, frames * 4);
-      });
-      fs.fsyncSync(fd);
-    } finally { fs.closeSync(fd); }
+          writeFully(fd, outBuf, frames * 4);
+        });
+        fs.fsyncSync(fd);
+      } finally { fs.closeSync(fd); }
+      return peak;
+    }
     const after = measureSpeakerBalance(stage, segs);
     // 작업 폴더(D: 등)에서 최종 자리로: 같은 폴더 .tmp에 복사한 뒤 rename(드라이브가 달라도 EXDEV 없음).
     fs.mkdirSync(path.dirname(out), { recursive: true });
     const tmp = `${out}.${process.pid}.tmp`;
     try { fs.copyFileSync(stage, tmp); renameWithRetry(tmp, out); } finally { fs.rmSync(tmp, { force: true }); }
     result = {
-      schema: 'synkbrief-radio-spatial/v1', outFile: path.basename(out), outSha256: sha256File(out), durationSec: round(info.durationSec, 3),
+      schema: 'synkbrief-radio-spatial/v1', outFile: path.basename(out), engine: native?.engine ?? 'js', outSha256: native?.sha256 ?? sha256File(out), durationSec: round(info.durationSec, 3),
       panAmount, maxGainDb, fadeMs, speakerMap, before, after, peakDbfs: round(peak > 0 ? 20 * Math.log10(peak) : -Infinity), workDirCleaned: false,
     };
   } finally {

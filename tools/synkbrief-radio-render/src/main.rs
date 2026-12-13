@@ -452,7 +452,15 @@ fn run() -> Result<(serde_json::Value, bool), String> {
     Ok((report, ok))
 }
 
+mod dsp;
+
 fn main() -> ExitCode {
+    if let Some(cmd) = std::env::args().nth(1).filter(|c| dsp::COMMANDS.contains(&c.as_str())) {
+        return match dsp::run(&cmd) {
+            Ok(result) => { println!("{result}"); ExitCode::SUCCESS }
+            Err(e) => { eprintln!("{e}"); ExitCode::FAILURE }
+        };
+    }
     match run() {
         Ok((report, ok)) => {
             println!("{}", serde_json::to_string_pretty(&report).unwrap());

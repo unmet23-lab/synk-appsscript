@@ -1,6 +1,7 @@
 // 지루함 지도 — 회차 문장(sentences.json)과 선택한 episode_full.wav로 1분마다 늘어짐을 점수로 매기고, 다음 회차 진행 안내로 되먹인다.
 // 진행 안내 문장(pacingRules)에는 아라비아 숫자를 넣지 않는다(브리프의 사실 기준표 숫자와 섞이지 않게). 숫자는 stats 같은 JSON 칸에만 둔다.
 import fs from 'node:fs';
+import dsp from '../../synkbrief-radio-render/native.cjs';
 import path from 'node:path';
 import { readWavInfo } from './공용.mjs';
 
@@ -45,30 +46,33 @@ export function scanWav(wavPath) {
   if (info.audioFormat !== 1 || info.bitsPerSample !== 16) throw new Error(`16-bit PCM WAV만 읽습니다: ${path.basename(wavPath)}`);
   const frameLen = Math.max(1, Math.round(info.sampleRate * WAV_FRAME_SEC));
   const frames = Math.ceil(info.totalSamples / frameLen);
-  const power = new Float64Array(frames);
-  const chunkFrames = frameLen * 600;
-  const buf = Buffer.allocUnsafe(chunkFrames * info.blockAlign);
-  const fd = fs.openSync(wavPath, 'r');
-  try {
-    for (let start = 0; start < info.totalSamples; start += chunkFrames) {
-      const n = Math.min(chunkFrames, info.totalSamples - start);
-      const bytes = n * info.blockAlign;
-      let got = 0;
-      while (got < bytes) {
-        const r = fs.readSync(fd, buf, got, bytes - got, info.dataOffset + start * info.blockAlign + got);
-        if (!r) throw new Error(`PCM 읽기가 일찍 끝났습니다: ${path.basename(wavPath)}`);
-        got += r;
-      }
-      for (let f = 0; f < n; f += frameLen) {
-        const m = Math.min(frameLen, n - f);
-        let sum = 0;
-        for (let k = 0; k < m; k += 1) {
-          for (let c = 0; c < info.channels; c += 1) { const v = buf.readInt16LE(((f + k) * info.channels + c) * 2) / 32768; sum += v * v; }
+  const native = dsp('wav-boredom-map', wavPath, info);
+  const power = new Float64Array(native?.power ?? frames);
+  if (!native) {
+    const chunkFrames = frameLen * 600;
+    const buf = Buffer.allocUnsafe(chunkFrames * info.blockAlign);
+    const fd = fs.openSync(wavPath, 'r');
+    try {
+      for (let start = 0; start < info.totalSamples; start += chunkFrames) {
+        const n = Math.min(chunkFrames, info.totalSamples - start);
+        const bytes = n * info.blockAlign;
+        let got = 0;
+        while (got < bytes) {
+          const r = fs.readSync(fd, buf, got, bytes - got, info.dataOffset + start * info.blockAlign + got);
+          if (!r) throw new Error(`PCM 읽기가 일찍 끝났습니다: ${path.basename(wavPath)}`);
+          got += r;
         }
-        power[(start + f) / frameLen] = sum / (m * info.channels);
+        for (let f = 0; f < n; f += frameLen) {
+          const m = Math.min(frameLen, n - f);
+          let sum = 0;
+          for (let k = 0; k < m; k += 1) {
+            for (let c = 0; c < info.channels; c += 1) { const v = buf.readInt16LE(((f + k) * info.channels + c) * 2) / 32768; sum += v * v; }
+          }
+          power[(start + f) / frameLen] = sum / (m * info.channels);
+        }
       }
-    }
-  } finally { fs.closeSync(fd); }
+    } finally { fs.closeSync(fd); }
+  }
   // 시간축은 실제 프레임 길이(샘플 수 / 샘플레이트)로 잡는다. 11,025 Hz처럼 0.1초가 정수 샘플이 아니면
   // 명목값 0.1초를 곱할 때 35분 동안 누적 드리프트가 생기므로 쓰지 않는다.
   const stepSec = frameLen / info.sampleRate;
@@ -79,7 +83,7 @@ export function scanWav(wavPath) {
     if (quiet && runStart < 0) runStart = i;
     if (!quiet && runStart >= 0) { silences.push([(runStart * frameLen) / info.sampleRate, Math.min(info.durationSec, (i * frameLen) / info.sampleRate)]); runStart = -1; }
   }
-  return { durationSec: info.durationSec, frameSec: stepSec, power, silences };
+  return { engine: native?.engine ?? 'js', durationSec: info.durationSec, frameSec: stepSec, power, silences };
 }
 
 const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
@@ -177,7 +181,7 @@ export function analyzeBoredomMap({ sentences, wavPath = null, windowSec = 60, s
   for (const m of minutes) for (const f of m.flags) flagCounts[f] = (flagCounts[f] || 0) + 1;
   const scores = minutes.map((m) => m.boredomScore);
   return {
-    schema: BOREDOM_SCHEMA, windowSec, silenceThresholdSec, totalSec: round(totalSec, 3), wavFile: wavPath ? path.basename(wavPath) : null,
+    schema: BOREDOM_SCHEMA, engine: wav?.engine ?? 'js', windowSec, silenceThresholdSec, totalSec: round(totalSec, 3), wavFile: wavPath ? path.basename(wavPath) : null,
     overallRmsDb: overallRmsDb == null || !Number.isFinite(overallRmsDb) ? null : round(overallRmsDb), minutes,
     summary: {
       minutes: minutes.length, meanScore: scores.length ? round(scores.reduce((a, b) => a + b, 0) / scores.length, 1) : 0, maxScore: scores.length ? Math.max(...scores) : 0,

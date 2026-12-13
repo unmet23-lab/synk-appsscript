@@ -8,8 +8,13 @@
 //!   synk-media-gate detail-ratio [--] <영상.mp4> --size WxH --fps <f> --idxs <csv> [--detail-min 2.0]   (tools/최종본검사.py 화소)
 //!   synk-media-gate audio-rms [--] <영상.mp4> [--dur <초>] [--rate 16000]   (tools/최종본검사.py audio_rms)
 //!   synk-media-gate voice-check [--문턱 0.35] [--no-pitch] [--] <소리 파일…>   (tools/목소리엉킴.py)
+//!   synk-media-gate prepublish-single-pass <영상> [--ocr-dir <빈 폴더>]
+//!   synk-media-gate post-receive-check ghost | perimeter <n> <motion> <still>
+//!   synk-media-gate stream-sha256 <파일 또는 ->
 //!   synk-media-gate --simd-info
 
+mod prepublish;
+mod post_receive;
 mod bg_noise;
 mod final_check;
 mod freeze_check;
@@ -21,6 +26,9 @@ mod voice_check;
 use std::process::ExitCode;
 
 const SUBCOMMANDS: [&str; 7] = ["motion-color", "media-fp", "bg-noise", "freeze-check", "detail-ratio", "audio-rms", "voice-check"];
+
+// 기존 소비자는 subcommands의 순서와 개수까지 확인한다.
+const EXTENSIONS: &[&str] = &["prepublish-single-pass", "post-receive-check", "stream-sha256", "composition", "homage", "plain-white", "audio-gap"];
 
 /// 새 서브커맨드(bg-noise · freeze-check · detail-ratio · audio-rms)가 함께 쓰는 FFmpeg 실행 · 경로 · 반올림 도구.
 pub(crate) mod common {
@@ -153,7 +161,7 @@ pub(crate) mod common {
                 c.store(true, Ordering::Release);
             }
         };
-        let mut cmd = Command::new("ffmpeg");
+        let mut cmd = Command::new(std::env::var_os("SYNK_FFMPEG_EXE").unwrap_or_else(|| "ffmpeg".into()));
         cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         hide_window(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| {
@@ -342,13 +350,16 @@ fn run_sub(result: Result<i32, String>) -> i32 {
 
 fn run_main() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let usage = SUBCOMMANDS.join(" | ");
+    let usage = [SUBCOMMANDS.as_slice(), EXTENSIONS].concat().join(" | ");
     let Some(sub) = args.first().map(String::as_str) else {
         eprintln!("확인 불가: 서브커맨드가 없다 — {usage} | --simd-info");
         return 2;
     };
 
     match sub {
+        "post-receive-check" => run_sub(post_receive::run(&args[1..])),
+        "prepublish-single-pass" | "composition" | "homage" | "plain-white" | "audio-gap" | "stream-sha256" =>
+            run_sub(prepublish::run(sub, &args[1..])),
         "motion-color" => run_sub(motion_color::run(&args[1..])),
         "media-fp" => run_sub(media_fp::run(&args[1..])),
         "bg-noise" => run_sub(bg_noise::run(&args[1..])),
@@ -357,14 +368,10 @@ fn run_main() -> i32 {
         "audio-rms" => run_sub(final_check::run_audio_rms(&args[1..])),
         "voice-check" => run_sub(voice_check::run(&args[1..])),
         "--simd-info" => {
-            let subs = SUBCOMMANDS.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(",");
-            println!(
-                "{{\"simd\":\"{}\",\"hasSimd\":{},\"version\":\"{}\",\"subcommands\":[{}]}}",
-                simd::active_simd_level(),
-                simd::has_simd(),
-                env!("CARGO_PKG_VERSION"),
-                subs
-            );
+            println!("{}", serde_json::json!({
+                "simd": simd::active_simd_level(), "hasSimd": simd::has_simd(),
+                "version": env!("CARGO_PKG_VERSION"), "subcommands": SUBCOMMANDS, "extensions": EXTENSIONS
+            }));
             0
         }
         other => {

@@ -64,6 +64,7 @@ function parseFrameDiffs(text) {
 
 function mediaGateBin(env = process.env) {
   if (env.SYNK_MEDIA_GATE_BIN) return path.resolve(env.SYNK_MEDIA_GATE_BIN);
+  if (env.SYNK_MEDIA_GATE_DIR) return path.resolve(env.SYNK_MEDIA_GATE_DIR, require('./media-gate-rs/install.cjs').BIN_NAME);
   if (process.platform === 'win32') {
     const base = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     return path.join(base, 'SYNK', 'media-gate-rs', 'synk-media-gate.exe');
@@ -172,7 +173,12 @@ function probeVideoStream(abs, env = process.env) {
 
 // 프레임마다 [시각, 앞 프레임과의 밝기 차이 평균]을 읽는다. 실패하면 오류.
 function frameDiffs(file) {
-  const fast = rustFrameDiffs(file);
+  if (process.env.SYNK_CORTEX_NATIVE === 'require') {
+    const { diffs } = require('./media-gate-rs/native.cjs').prepublish(file, { audio: false });
+    assertComplete(diffs, probeVideoStream(path.resolve(file)));
+    return diffs;
+  }
+  const fast = process.env.SYNK_CORTEX_NATIVE !== 'off' && rustFrameDiffs(file);
   if (fast) return fast;
   // ffmpeg 필터 인자 안의 「C:」 콜론을 피하려고 임시 폴더에서 상대 경로로 쓴다.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '정지구간-'));
@@ -398,8 +404,9 @@ function analyzeFrames(frames, threshold = 0.15) {
     runs: long.map((x) => ({ ...x, endCard: endCard(x) })), pass, allPass: pass && stutter.pass, end, stutter };
 }
 
-function analyze(file, { threshold = 0.15 } = {}) {
-  return { file, ...analyzeFrames(frameDiffs(file), threshold) };
+function analyze(file, { threshold = 0.15, passData } = {}) {
+  if (passData) assertComplete(passData.diffs, probeVideoStream(path.resolve(file)));
+  return { file, ...analyzeFrames(passData?.diffs ?? frameDiffs(file), threshold) };
 }
 
 function main() {

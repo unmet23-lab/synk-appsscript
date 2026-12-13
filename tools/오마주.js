@@ -141,11 +141,13 @@ function beatTimes(list, cuts = cutStarts(list)) {
   return sorted.filter((t, k) => k === 0 || t - sorted[k - 1] >= MIN_GAP);
 }
 
-const cutsOf = (file) => cutStarts(frames(file));
-function measure(file) {
+const cutsOf = (file) => measure(file).컷;
+function measure(file, passData) {
+  const native = passData ?? require('./media-gate-rs/native.cjs').invoke('homage', file);
+  if (native) return { engine: native.engine, ...native.homage };
   const list = frames(file);
   const 컷 = cutStarts(list);
-  return { 컷, 박자: beatTimes(list, 컷) };
+  return { engine: 'js', 컷, 박자: beatTimes(list, 컷) };
 }
 
 // 0.25초마다 소리 크기(dBFS, 소리가 없으면 null)

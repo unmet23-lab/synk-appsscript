@@ -88,6 +88,8 @@ import math
 import os
 import re
 import subprocess
+import tempfile
+import struct
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -359,21 +361,71 @@ def 흐름재기(mp4, 구간, 본, 편몫=None):
     return out
 
 
+def _media_gate():
+    mode = os.environ.get("SYNK_CORTEX_NATIVE", "auto")
+    if mode == "off":
+        return None
+    if os.name == "nt":
+        root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "SYNK"
+    else:
+        root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "synk"
+    folder = Path(os.environ.get("SYNK_MEDIA_GATE_DIR") or root / "media-gate-rs")
+    binary = Path(os.environ.get("SYNK_MEDIA_GATE_BIN") or folder / ("synk-media-gate.exe" if os.name == "nt" else "synk-media-gate"))
+    if binary.is_file():
+        return str(binary.resolve())
+    if mode != "auto":
+        raise FileNotFoundError(binary)
+    return None
+
+
+def _native_result(proc):
+    out, err = proc.communicate(timeout=180)
+    if proc.returncode:
+        raise RuntimeError(err.decode("utf-8", "replace"))
+    result = json.loads(out)
+    if result.get("engine") != "rust":
+        raise RuntimeError("post-receive-check 응답 오류")
+    return result["value"]
+
+
+def _ghost(binary, cmd):
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as frames:
+        with subprocess.Popen([binary, "post-receive-check", "ghost"], stdin=frames.stdout,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            frames.stdout.close()
+            return _native_result(proc)
+
+
 def 잔상재기(mp4, 구간, 본):
     """쓰는 구간이 시작하는 자리마다 「제자리에 선 채 꾸준히 옅어지는 덩어리」를 재어 화면의 몇 %인지 돌려준다.
     생성 영상이 시작 그림의 물체를 지우고 그 자리에 다시 그리면 그 물체가 유령처럼 남았다가 사라진다(11-16 유호님 지적)."""
-    try:
-        import numpy as np
-    except Exception as e:   # noqa: BLE001
-        return {"못잼": f"numpy를 못 불렀다({e})"}
+    binary = _media_gate()
     W, H, 창초 = 320, 180, 0.6
     잰것, 걸림 = [], []
     for a, b, _ in 구간:
         초 = min(창초, b - a, max(0.0, 본["초"] - a))
         if 초 < 0.25:
             continue
-        r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a:.3f}", "-i", str(mp4), "-t", f"{초:.3f}",
-                            "-vf", f"scale={W}:{H}", "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True)
+        cmd = ["ffmpeg", "-v", "error", "-ss", f"{a:.3f}", "-i", str(mp4), "-t", f"{초:.3f}",
+               "-vf", f"scale={W}:{H}", "-pix_fmt", "gray", "-f", "rawvideo", "-"]
+        if binary:
+            try:
+                몫 = _ghost(binary, cmd)
+                if 몫 is not None:
+                    row = {"구간시작": round(a, 2), "몫": 몫}
+                    잰것.append(row)
+                    if 몫 > 잔상문턱:
+                        걸림.append(row)
+                continue
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                if os.environ.get("SYNK_CORTEX_NATIVE") == "require":
+                    raise
+                binary = None
+        try:
+            import numpy as np
+        except ImportError as e:
+            return {"못잼": f"numpy를 못 불렀다({e})"}
+        r = subprocess.run(cmd, capture_output=True)
         buf = np.frombuffer(r.stdout, np.uint8)
         n = len(buf) // (W * H)
         if n < 6:
@@ -390,7 +442,7 @@ def 잔상재기(mp4, 구간, 본):
         잰것.append({"구간시작": round(a, 2), "몫": 몫})
         if 몫 > 잔상문턱:
             걸림.append({"구간시작": round(a, 2), "몫": 몫})
-    return {"구간": 잰것, "걸림": 걸림}
+    return {"engine": "rust" if binary else "python", "구간": 잰것, "걸림": 걸림}
 
 
 def 잔상글(h):
@@ -624,74 +676,121 @@ def 둘레재기(mp4, 구간, 영상초, 편몫=None):
         import cv2
     except ImportError as e:
         return {"못잼": f"numpy · cv2가 없다({e})"}
-    cap = cv2.VideoCapture(str(mp4))
-    장 = []
-    while True:
-        ok, f = cap.read()
-        if not ok:
-            break
-        g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
-        if g.shape[1] > 960:   # 자른 창을 가로 320으로 맞출 만큼만 남긴다(1080p 한 판을 다 들고 있지 않게)
-            g = cv2.resize(g, (960, int(960 * g.shape[0] / g.shape[1])), interpolation=cv2.INTER_AREA)
-        장.append(g)
-    cap.release()
-    if len(장) < 4 or not 영상초:
-        return {"못잼": "영상의 장을 읽지 못했다"}
-    fps = len(장) / 영상초   # 드리미나 파일 머리의 fps(60)는 실제(24장)와 다르다 — 장 수로 정한다
-    H0, W0 = 장[0].shape
+    binary = _media_gate()
+    # 실제 장 수로 fps를 계산하고, 같은 컷을 여러 번 쓰거나 순서를 바꾼 경우에도
+    # 두 장만 보유한다. 압축 영상을 구간마다 다시 풀지 않는다.
+    with tempfile.TemporaryFile() as spool:
+        cap = cv2.VideoCapture(str(mp4))
+        count = 0
+        try:
+            while True:
+                ok, f = cap.read()
+                if not ok:
+                    break
+                g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+                if g.shape[1] > 960:
+                    g = cv2.resize(g, (960, int(960 * g.shape[0] / g.shape[1])), interpolation=cv2.INTER_AREA)
+                if count and shape != g.shape:
+                    return {"못잼": "영상 도중 해상도가 바뀌었다"}
+                shape = g.shape
+                spool.write(g)
+                count += 1
+        finally:
+            cap.release()
+        if count < 4 or not 영상초:
+            return {"못잼": "영상의 장을 읽지 못했다"}
+        from functools import lru_cache
+        size = shape[0] * shape[1]
+
+        @lru_cache(maxsize=2)
+        def frame(i):
+            spool.seek(i * size)
+            return np.frombuffer(spool.read(size), np.uint8).reshape(shape)
+
+        try:
+            return _둘레판정(구간, 영상초, 편몫, count, frame, np, cv2, binary)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+            if not binary or os.environ.get("SYNK_CORTEX_NATIVE") == "require":
+                raise
+            return _둘레판정(구간, 영상초, 편몫, count, frame, np, cv2, None)
+
+
+def _둘레창들(pairs, n, binary, np):
+    if binary:
+        args = [binary, "post-receive-check", "perimeter", str(n), str(둘레굳은칸), str(둘레선장)]
+        with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            for m, grad in pairs:
+                proc.stdin.write(struct.pack("<I", m.shape[0]))
+                proc.stdin.write(np.ascontiguousarray(m, dtype="<f4"))
+                proc.stdin.write(np.ascontiguousarray(grad, dtype="<f4"))
+            return _native_result(proc)
+    움직임, 무늬 = [], []
+    for m, 기울기 in pairs:
+        h, w = m.shape
+        칸 = [(r, c) for r in range(4) for c in range(6) if not (w * 0.33 <= (c + 0.5) * w / 6 <= w * 0.67)]
+        움직임.append([float(m[r*h//4:(r+1)*h//4, c*w//6:(c+1)*w//6].mean()) for r, c in 칸])
+        무늬.append([float(기울기[r*h//4:(r+1)*h//4, c*w//6:(c+1)*w//6].mean()) >= 4 for r, c in 칸])
+    선 = (np.array(움직임) < 둘레굳은칸).astype(np.int32)
+    누적 = np.vstack([np.zeros((1, 선.shape[1]), np.int32), np.cumsum(선, axis=0)])
+    windows = []
+    for k in range(len(선) - n + 1):
+        쓸칸 = np.array(무늬[k])
+        몫칸 = (누적[k+n] - 누적[k]) / n >= 둘레선장
+        windows.append((int(몫칸[쓸칸].sum()), int(쓸칸.sum())))
+    return windows
+
+
+def _둘레판정(구간, 영상초, 편몫, count, frame, np, cv2, binary):
+    fps = count / 영상초   # 드리미나 파일 머리의 fps(60)는 실제(24장)와 다르다 — 장 수로 정한다
+    H0, W0 = frame(0).shape
     창장 = max(3, int(round(둘레창 * fps)))
     걸린, 못잰, 칸수, 가장 = [], [], [], 0.0
     for 컷, a, b, 창 in 구간:
         b = min(b, 영상초); t0 = max(a, 0.5)
-        i0, i1 = int(round(t0 * fps)), min(len(장) - 1, int(round(b * fps)))
+        i0, i1 = int(round(t0 * fps)), min(count - 1, int(round(b * fps)))
         if i1 - i0 < 3:
             못잰.append(f"{컷} {a:g}~{b:g}초 — 0.5초 뒤 쓰는 구간이 너무 짧다"); continue
 
         def 맞춤(i, j):   # i장 자리로 자른(창이 있으면) i · j장을 가로 320으로 — 두 장을 같은 자리로 잘라 창이 옮겨 가는 몫이 움직임으로 섞이지 않게
             if 창:
                 x, y, cw, ch = _둘레창상자(창, a, b, i / fps, W0, H0, 편몫)
-                p, q = 장[i][y:y + ch, x:x + cw], 장[j][y:y + ch, x:x + cw]
+                p, q = frame(i)[y:y + ch, x:x + cw], frame(j)[y:y + ch, x:x + cw]
             else:
-                p, q = 장[i], 장[j]
+                p, q = frame(i), frame(j)
             크기 = (320, max(8, int(320 * p.shape[0] / p.shape[1])))
             return cv2.resize(p, 크기, interpolation=cv2.INTER_AREA), cv2.resize(q, 크기, interpolation=cv2.INTER_AREA)
-        h = w = None
-        움직임, 무늬 = [], []   # 장마다 [칸 움직임], [칸 무늬 있나]
-        for i in range(i0, i1):
-            p, q = 맞춤(i, i + 1)
-            h, w = p.shape
-            칸 = [(r, c) for r in range(4) for c in range(6) if not (w * 0.33 <= (c + 0.5) * w / 6 <= w * 0.67)]
-            fl = cv2.calcOpticalFlowFarneback(p, q, None, 0.5, 3, 15, 3, 5, 1.2, 0)
-            m = np.linalg.norm(fl - np.median(fl.reshape(-1, 2), axis=0), axis=2)
-            기울기 = np.hypot(cv2.Sobel(p, cv2.CV_32F, 1, 0), cv2.Sobel(p, cv2.CV_32F, 0, 1))
-            움직임.append([float(m[r * h // 4:(r + 1) * h // 4, c * w // 6:(c + 1) * w // 6].mean()) for r, c in 칸])
-            무늬.append([float(기울기[r * h // 4:(r + 1) * h // 4, c * w // 6:(c + 1) * w // 6].mean()) >= 4 for r, c in 칸])
-        선 = (np.array(움직임) < 둘레굳은칸).astype(np.int32)   # 장 × 칸
-        누적 = np.vstack([np.zeros((1, 선.shape[1]), np.int32), np.cumsum(선, axis=0)])   # 창마다 선 장 수를 한 번에 센다
+        def pairs():
+            for i in range(i0, i1):
+                p, q = 맞춤(i, i + 1)
+                fl = cv2.calcOpticalFlowFarneback(p, q, None, 0.5, 3, 15, 3, 5, 1.2, 0)
+                m = np.linalg.norm(fl - np.median(fl.reshape(-1, 2), axis=0), axis=2)
+                기울기 = np.hypot(cv2.Sobel(p, cv2.CV_32F, 1, 0), cv2.Sobel(p, cv2.CV_32F, 0, 1))
+                yield m, 기울기
+
         최소 = max(3, int(round(0.5 * fps)) - 1)   # 0.5초 구간은 장이 12장이라도 장 사이는 11쌍이다(파일 끝 구간)
-        n = 창장 if len(선) >= 창장 else (len(선) if len(선) >= 최소 else 0)
+        n = 창장 if (i1 - i0) >= 창장 else ((i1 - i0) if (i1 - i0) >= 최소 else 0)
         if not n:
             못잰.append(f"{컷} {a:g}~{b:g}초 — 0.5초 뒤 쓰는 구간이 0.5초보다 짧다"); continue
         잰창 = 0
-        for k in range(0, len(선) - n + 1):
-            쓸칸 = np.array(무늬[k])   # 무늬 있는 칸은 창마다 그 창 첫 장으로 고른다
-            if 쓸칸.sum() < 4:
+        for k, (frozen, usable) in enumerate(_둘레창들(pairs(), n, binary, np)):
+            if usable < 4:
                 continue
-            몫칸 = (누적[k + n] - 누적[k]) / n >= 둘레선장
-            몫 = float(몫칸[쓸칸].mean()); 잰창 += 1; 칸수.append(int(쓸칸.sum()))
+            몫 = frozen / usable
+            잰창 += 1
+            칸수.append(usable)
             가장 = max(가장, 몫)
             if 몫 >= 둘레문턱:
                 s0, s1 = round((i0 + k) / fps, 2), round((i0 + k + n) / fps, 2)
                 if 걸린 and 걸린[-1][0] == 컷 and 걸린[-1][1] <= s0 <= 걸린[-1][2] + 1e-6:
                     걸린[-1][2] = max(걸린[-1][2], s1)   # 같은 컷을 두 번 쓴 구간이 앞 기록의 끝을 줄이지 않게
-                    if 몫 > 걸린[-1][3]: 걸린[-1][3], 걸린[-1][4] = 몫, int(쓸칸.sum())
+                    if 몫 > 걸린[-1][3]: 걸린[-1][3], 걸린[-1][4] = 몫, usable
                 else:
-                    걸린.append([컷, s0, s1, 몫, int(쓸칸.sum())])
+                    걸린.append([컷, s0, s1, 몫, usable])
         if not 잰창:
             못잰.append(f"{컷} {a:g}~{b:g}초 — 어느 창에서도 둘레에 무늬가 있는 칸이 넷보다 적다(민 하늘 · 민 벽)")
     if not 칸수:
         return {"못잼": " / ".join(못잰) or "무리 컷의 쓰는 구간이 0.5초보다 짧아 재지 않았다"}
-    return {"가장": round(가장, 2), "걸린": [[s0, s1, round(m, 2), 칸] for _, s0, s1, m, 칸 in sorted(걸린, key=lambda x: (x[1], x[2]))], "칸": min(칸수), "못잰": 못잰}
+    return {"engine": "rust" if binary else "python", "가장": round(가장, 2), "걸린": [[s0, s1, round(m, 2), 칸] for _, s0, s1, m, 칸 in sorted(걸린, key=lambda x: (x[1], x[2]))], "칸": min(칸수), "못잰": 못잰}
 
 
 def 둘레글(j):

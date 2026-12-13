@@ -83,8 +83,10 @@ function judge(segments, { limit = LIMIT, endLimit = END_LIMIT } = {}) {
 }
 
 function analyze(file, opts = {}) {
+  const native = opts.passData ?? require('./media-gate-rs/native.cjs').invoke('composition', file);
+  if (native) return { file, engine: native.engine, ...judge(native.segments, opts) };
   const normed = readFrames(file).map(norm);
-  return { file, ...judge(segment(normed), opts) };
+  return { file, engine: 'js', ...judge(segment(normed), opts) };
 }
 
 function main() {

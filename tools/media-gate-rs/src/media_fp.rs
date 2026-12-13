@@ -411,6 +411,10 @@ fn beat_times(list: &[NormFrame], cuts: &[f64]) -> Vec<f64> {
         }
     }
 
+    beats_from_differences(&d, cuts)
+}
+
+pub(crate) fn beats_from_differences(d: &[f64], cuts: &[f64]) -> Vec<f64> {
     let mut out: Vec<f64> = cuts.iter().copied().filter(|&t| t > 0.0).collect();
     let mut last = f64::NEG_INFINITY;
     for i in BEAT_LAG..d.len() {

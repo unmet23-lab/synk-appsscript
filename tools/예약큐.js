@@ -176,7 +176,7 @@ function sameContent(file, sha256) {
   if (!hasInspectionHash(sha256)) return false;
   if (!contentMemo.has(file)) {
     let digest = null;
-    try { digest = require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { /* 못 읽으면 다름 */ }
+    try { digest = require('./media-gate-rs/native.cjs').hash(file); } catch { /* 못 읽으면 다름 */ }
     contentMemo.set(file, digest);
   }
   return contentMemo.get(file) === String(sha256).toLowerCase();

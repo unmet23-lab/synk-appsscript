@@ -57,13 +57,21 @@ function judge(list, { totalLimit = TOTAL_LIMIT, longestLimit = LONGEST_LIMIT } 
 }
 
 function analyze(file, opts = {}) {
-  const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-nostdin', '-i', path.resolve(file), '-map', '0:a:0', '-vn', '-af', `silencedetect=noise=${NOISE_DB}dB:d=${MIN_GAP}`, '-f', 'null', '-'],
+  const native = opts.passData ?? require('./media-gate-rs/native.cjs').invoke('audio-gap', file);
+  if (native) {
+    if (native.audio === null) throw Error('음성 스트림이 없습니다.');
+    const { duration, runs } = native.audio;
+    if (duration === null) throw Error('영상 길이를 읽지 못했다');
+    return { file, engine: native.engine, duration, ...judge(gaps(runs, duration), opts) };
+  }
+  // s16 필터는 문턱을 정수 26으로 잘라 ±26을 소리로 센다. 양쪽 모두 64비트 PCM에서 비교한다.
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-nostdin', '-i', path.resolve(file), '-map', '0:a:0', '-vn', '-af', `aformat=sample_fmts=dbl,silencedetect=noise=${NOISE_DB}dB:d=${MIN_GAP}`, '-f', 'null', '-'],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error('ffmpeg 실패: ' + String(r.stderr || '').trim().split('\n').slice(-2).join(' '));
   const { duration, runs } = parse(r.stderr);
   if (duration === null) throw new Error('영상 길이를 읽지 못했다');
-  return { file, duration, ...judge(gaps(runs, duration), opts) };
+  return { file, engine: 'js', duration, ...judge(gaps(runs, duration), opts) };
 }
 
 function main() {

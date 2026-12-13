@@ -2,6 +2,14 @@
 
 SYNK 브리핑 라디오 영상을 만드는 Rust 렌더러입니다. 녹음된 WAV 하나와 `render_manifest.json` 한 장을 받아, 화자 파형과 챕터 제목, B-roll, 출처 배지를 그린 1080p 30fps MP4를 FFmpeg 파이프로 바로 뽑습니다. 영상 길이는 WAV 샘플 수 하나로만 정해지므로 소리와 화면이 어긋나지 않습니다.
 
+## WAV 처리
+
+저장소 루트에서 `node tools/synkbrief-radio-render/install.cjs`로 설치합니다. `SYNK_RADIO_RENDER_DIR` 또는 `SYNK_RADIO_RENDER_BIN`으로 위치를 지정합니다. `SYNK_CORTEX_NATIVE`는 자동 선택(`auto`), JS 실행(`off`), Rust 필수(`require`)를 지원합니다.
+
+`음향입체화.mjs`와 `지루함지도.mjs`는 기존 RIFF 파서가 확인한 PCM16 위치와 샘플 수를 표준 입력 JSON으로 넘깁니다. `wav-balance`는 20ms 단위로 화자별 에너지를 모으고, `wav-spatialize`는 48,000프레임씩 스테레오 출력을 씁니다. 미디어 실행기도 설치되어 있으면 같은 청크를 `stream-sha256 -`에 보내 출력 해시를 구합니다. `wav-boredom-map`은 샘플 수에 맞춘 0.1초 단위 전력을 반환하며 구간 판정은 JS와 공유합니다.
+
+두 실행기를 설치한 뒤 `node --test tests/cortex-wave6-media-and-radio.test.mjs`로 비교합니다. FFmpeg, FFprobe, Python, NumPy, OpenCV가 필요합니다.
+
 ## 실행
 
 ```bash
