@@ -80,13 +80,25 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
 
   /* 지금 로그인을 잡는다. 지움 세대를 디스크에서 먼저 읽고 로그인을 다시 본 뒤, 요청을 받은 이 순간의 세대를 고정한다.
      실행기 안에서는 이 묶음만 쓰고 세대를 덮어쓰지 않는다(접수와 직렬 큐 진입 사이에 지우기가 끝나면 CHIEF_WIPED로 막힌다) */
+  /* 로그인이 바뀌면(로그아웃 · 다른 회원 · 새 회차) 이전 세션이 기억한 답(원문 포함 가능)을 모두 놓는다 */
+  let seenLogin = null;
+  const forgetIfLoginChanged = login => {
+    const k = login ? login.id + '/' + login.generation : null;
+    if (k !== seenLogin) { answers.clear(); inflight.clear(); seenLogin = k; }
+  };
   async function holdOf(compartment, channel = null) {
     const login = store.login.login();
+    forgetIfLoginChanged(login);
     if (!login) return null;
     const memberHash = memberHashOf(login.id);
+    // 첫 기다림 전에 메모리의 지움 세대(비운 횟수 · 이미 읽은 세대)를 고정한다. 기다리는 사이 지우기가 끝났으면 이 요청은 지우기 전 요청이다(GA1)
+    const cut0 = store.cutNow(memberHash, compartment);
+    const epoch0 = store.epochKnown(memberHash) ? store.epochNow(memberHash, compartment) : null;
     // 깨진 wipe.json은 지우기만 더 큰 새 세대로 잇는다(다른 채널은 STORAGE)
     await store.loadEpochs(memberHash, {recoverBroken: channel === 'wipe'});
     if (!store.login.same({id: login.id, generation: login.generation})) return null;
+    if (channel !== 'wipe' && (store.cutNow(memberHash, compartment) !== cut0
+      || (epoch0 !== null && store.epochNow(memberHash, compartment) !== epoch0))) throw Object.assign(new Error('CHIEF_WIPED'), {code: 'CHIEF_WIPED'});
     let auth = null;
     try { auth = getAuthState(); } catch { auth = null; }
     const account = {...(auth?.account || {}), synk_user_id: login.id, sessionGeneration: login.generation};
@@ -135,7 +147,7 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
     if (channel === 'snapshot' || !value.requestId) return final(await run());
     // 메모리 열쇠에 로그인 회차와 지움 세대를 넣어 세대가 바뀐 뒤 이전 답을 다시 돌려주지 않는다
     const key = channel === 'wipe' ? held.memberHash + '/' + held.generation + '/' + held.compartment + '/' + value.scope + '/wipe/' + value.requestId
-      : held.memberHash + '/' + held.generation + '/' + held.epoch + '/' + held.compartment + '/' + channel + '/' + value.requestId;
+      : held.memberHash + '/' + held.generation + '/' + held.epoch + ':' + held.cut + '/' + held.compartment + '/' + channel + '/' + value.requestId;
     if (inflight.has(key)) return inflight.get(key);
     if (answers.has(key)) return {...answers.get(key), replayed: true};
     const stale = () => (!sameLogin(held) ? {ok: false, code: 'AUTH_CHANGED'} : {ok: false, code: 'CHIEF_WIPED'});
@@ -173,10 +185,7 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
         }
         // 실패한 지우기는 기억하지 않는다(같은 흐름으로 다시 시도할 수 있게)
         if (r?.ok === true && sameLogin(held)) answers.set(key, r);
-      } else if (current(held)) {
-        answers.set(key, r);
       }
-      while (answers.size > 200) answers.delete(answers.keys().next().value);
       if (channel !== 'wipe' && current(held)) {
         try {
           await store.line(held.memberHash + '/' + held.compartment, async () => {
@@ -189,7 +198,10 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
             });
           });
         } catch { /* 기억하지 못해도 답은 그대로다 */ }
+        // 원장에 적는 사이 로그인 · 지움 세대가 바뀌었으면 메모리에도 남기지 않는다(A1)
+        if (current(held)) answers.set(key, r);
       }
+      while (answers.size > 200) answers.delete(answers.keys().next().value);
       return final(r);
     })();
     inflight.set(key, p);
@@ -212,7 +224,13 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
       for (const held of [answers, inflight]) for (const k of [...held.keys()]) { const seg = k.split('/'); if (seg[0] === hash && (!comp || seg[2] === comp || seg[3] === comp)) held.delete(k); }
     },
     /* 저장된 것을 지운 뒤: 회원 삭제와 겹쳐 다시 읽힌 옛 지움 세대를 놓는다 */
-    wipeStored(scope = {}) { if (scope.member && scope.compartment == null && (scope.product == null || scope.product === 'chief')) store.cut(memberHashOf(scope.member)); },
+    wipeStored(scope = {}) {
+      if (!(scope.member && scope.compartment == null && (scope.product == null || scope.product === 'chief'))) return;
+      const hash = memberHashOf(scope.member);
+      store.cut(hash);
+      // 지운 회원의 기억한 답과 기다리던 요청도 놓는다(A1)
+      for (const m of [answers, inflight]) for (const k of [...m.keys()]) if (k.split('/')[0] === hash) m.delete(k);
+    },
     settle: () => runtime.settle(), store, runtime,
     assertCustomerBoundary: (target, opts) => store.assertCustomerBoundary(target, opts), buildWhitelistedEnv: env => store.buildWhitelistedEnv(env)};
 }

@@ -2404,6 +2404,8 @@ test('큐 2차: 24시간이 지났어도 이미 끝난 작업은 완료(GB12), �
   await approve(h, run);
   h.clock.skew += 25 * 3600000;
   changeQueue(h);
+  // 끝난 시각이 작업에 귀속돼 24시간 안이면 늦게 조회해도 완료다. 끝난 시각을 모르면 처음 확인한 시각으로 잰다(GC7)
+  h.office.snaps.competitors.last.at = h.now() - 24 * 3600000;
   let v = await viewOf(h, run.runId);
   assert.deepEqual([v.status, v.steps[0].status], ['completed', 'completed']);
   const h2 = harness(t);
@@ -2736,23 +2738,28 @@ const FROZEN_FIXED = Object.freeze(['desktop/src/office-feature-branding.cjs', '
   'desktop/src/solio-workflow-config.cjs']);
 const isShortform = f => /^desktop\/(?:src|renderer)\/solio-shortform-[^/]*$/.test(f);
 /* 두 경계 검사가 함께 쓰는 git. 한글 · 따옴표 · 글자 묶음([ ])이 든 파일 이름도 그대로 다룬다(GF3) */
+/* 저장소 위치를 바꾸는 호출자의 GIT_* 환경(GIT_DIR · GIT_WORK_TREE · GIT_INDEX_FILE 등)을 지운 git 환경. 시험이 실행 폴더의 저장소만 쓰게 한다(GI1) */
+const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
 function guardGit(repoDir) {
-  const git = args => require('node:child_process').execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotePath=false', ...args], {cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const git = args => require('node:child_process').execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotePath=false', ...args], {cwd: repoDir, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
   return {git,
     ok: args => { try { git(args); return true; } catch { return false; } },
     tryRev: r => { try { return git(['rev-parse', '--verify', '--quiet', r + '^{commit}']).trim() || null; } catch { return null; } },
     shortformAt: rev => git(['ls-tree', '-r', '-z', '--name-only', rev, '--', 'desktop/src', 'desktop/renderer']).split('\0').filter(isShortform),
     /* 범위의 커밋마다 건드린 금지 파일(GF2). 고쳤다 되돌린 커밋과 합쳐 들어온 옆 가지, 합치는 커밋 자체에서 고친 것까지 본다.
        이름만 견주므로(--no-renames) 파일 내용을 받지 않은 부분 복제에서도 돈다 */
-    touchedIn: (range, files) => [...new Set(git(['log', '--full-history', '-c', '--format=', '--name-only', '--no-renames', range, '--', ...files]).split('\n').filter(Boolean))].sort()};
+    /* 범위에서 바뀐 경로 전체를 먼저 모은 뒤 고정 목록과 숏폼 이름으로 거른다. 범위 중간에만 생겼다 사라진 금지 파일도 잡는다(GH1) */
+    touchedIn: (range, files) => { const fixed = new Set(files); return [...new Set(git(['log', '--full-history', '-m', '--format=', '--name-only', '--no-renames', range]).split('\n').filter(f => f && (fixed.has(f) || isShortform(f))))].sort(); },
+    /* 인덱스에만 있는 숏폼 경로(스테이징 뒤 작업 파일만 지운 것 포함: GH2) */
+    shortformIndexed: () => git(['ls-files', '-z', '--', 'desktop/src', 'desktop/renderer']).split('\0').filter(isShortform)};
 }
 function verifyForbiddenFilesBoundary({repoDir, desktopDir, env = process.env, diag = () => {}}) {
-  const {git, ok, tryRev, shortformAt, touchedIn} = guardGit(repoDir);
+  const {git, ok, tryRev, shortformAt, touchedIn, shortformIndexed} = guardGit(repoDir);
   const head = tryRev('HEAD');
   assert.ok(head, 'HEAD 커밋이 있는 git 저장소여야 한다');
   // ① 작업 사본: 기준 커밋과 상관없이 먼저, 늘 검사한다
   const local = ['src', 'renderer'].flatMap(d => { const at = path.join(desktopDir, d); return fs.existsSync(at) ? fs.readdirSync(at).map(f => `desktop/${d}/${f}`) : []; }).filter(isShortform);
-  const working = [...new Set([...FROZEN_FIXED, ...shortformAt(head), ...local])].sort();
+  const working = [...new Set([...FROZEN_FIXED, ...shortformAt(head), ...local, ...shortformIndexed()])].sort();
   assert.ok(working.some(isShortform), 'solio-shortform-* 파일을 찾았다');
   assert.equal(git(['status', '--porcelain', '--untracked-files=all', '--', ...working]).trim(), '', '작업 사본의 금지 파일은 0줄 수정');
   // ② 얕은 저장소는 이력 전체를 증명할 수 없다
@@ -2778,7 +2785,7 @@ function verifyForbiddenFilesBoundary({repoDir, desktopDir, env = process.env, d
   diag('금지 파일 비교 기준 ' + base.slice(0, 10) + '..HEAD (' + commits + '커밋)');
   const frozen = [...new Set([...working, ...shortformAt(base)])].sort();
   // 갈림점은 origin/master가 최신일 때만 이 가지의 변경분이다. 오래된 참조면 이미 합친 master 변경까지 잡히므로 git fetch 뒤 다시 돌리거나 CHIEF_GUARD_BASE로 기준을 준다
-  assert.equal(git(['diff', '--name-only', base + '..HEAD', '--no-renames', '--', ...frozen]).trim(), '', '이미 커밋한 금지 파일 변경도 0줄(' + base.slice(0, 10) + '..HEAD). '
+  assert.equal(git(['diff', '--name-only', base + '..HEAD', '--no-renames']).split('\n').filter(f => f && (frozen.includes(f) || isShortform(f))).join('\n'), '', '이미 커밋한 금지 파일 변경도 0줄(' + base.slice(0, 10) + '..HEAD). '
     + 'origin/master가 오래됐으면 git fetch origin 뒤 다시 돌리거나 CHIEF_GUARD_BASE=<가지를 딴 master 커밋>으로 기준을 준다');
   assert.deepEqual(touchedIn(base + '..HEAD', frozen), [], '되돌렸더라도 금지 파일을 건드린 커밋이 범위에 없어야 한다(' + base.slice(0, 10) + '..HEAD)');
   return {base, commits};
@@ -2804,7 +2811,7 @@ function verifyChiefBoundaryAfterMerge({repoDir, desktopDir, env = process.env, 
   const commits = Number(git(['rev-list', '--count', base + '..' + tip]).trim());
   assert.ok(commits >= 1, '2A 고정 범위의 비교 커밋이 1건 이상이어야 한다');
   diag('합친 뒤: 2A 고정 범위 ' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ' (' + commits + '커밋)');
-  assert.equal(git(['diff', '--name-only', base + '..' + tip, '--no-renames', '--', ...frozen]).trim(), '', '2A를 합친 커밋도 금지 파일 0줄(' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ')');
+  assert.equal(git(['diff', '--name-only', base + '..' + tip, '--no-renames']).split('\n').filter(f => f && (frozen.includes(f) || isShortform(f))).join('\n'), '', '2A를 합친 커밋도 금지 파일 0줄(' + base.slice(0, 10) + '..' + tip.slice(0, 10) + ')');
   assert.deepEqual(touchedIn(base + '..' + tip, frozen), [], '되돌렸더라도 금지 파일을 건드린 커밋이 2A 고정 범위에 없어야 한다');
   return {mode: 'merged', base, commits};
 }
@@ -3076,7 +3083,10 @@ test('r3 GA11: 작업 번호 없는 브랜딩 · 홈페이지 큐는 결과 번�
     const {h, status} = await start('homepage:generate', '홈페이지 새로 만들어 줘');
     h.office.snaps.homepage = {draftRun: {id: 'run-x', at: h.now()}, revision: null, list: [], running: false, lastError: null, completedTaskId: 'task-other'};
     assert.equal((await status()).status, 'submitted');
+    // 남의 완료와 함께 본 run-x는 내 완료 번호가 와도 내 산출물이 아니다(GC1). 내 산출물(run-y)이 와야 완료다
     h.office.snaps.homepage = {...h.office.snaps.homepage, completedTaskId: 'task-mine'};
+    assert.equal((await status()).status, 'submitted');
+    h.office.snaps.homepage = {...h.office.snaps.homepage, draftRun: {id: 'run-y', at: h.now(), status: 'completed'}};
     assert.equal((await status()).status, 'completed');
   }
 });
@@ -3488,7 +3498,7 @@ test('2회차 GA9: 계획 AI는 행동마다 필수 인자(requiredArgs)를 받�
   const caps = Object.fromEntries(h.plannerSeen.at(-1).capabilities.map(c => [c.capability, c]));
   assert.deepEqual(caps.homepage.requiredArgs, {'about-save': [], 'recommended-apply': [], generate: [], revise: ['instruction'], 'handoff-prepare': []});
   assert.deepEqual(caps.branding.requiredArgs, {'about-save': [], generate: [], select: ['readId', 'optionId'], 'handoff-prepare': []});
-  assert.deepEqual(caps['auto-reply'].requiredArgs, {'check-now': [], 'draft-create': ['channel', 'incomingText'], 'draft-send': ['draftId']});
+  assert.deepEqual(caps['auto-reply'].requiredArgs, {'check-now': [], 'draft-create': ['channel', 'incomingText'], 'draft-send': []});
   // 필수 인자는 늘 그 행동의 인자 가운데 하나다
   for (const c of Object.values(caps)) for (const [a, req] of Object.entries(c.requiredArgs)) for (const k of req) assert.ok(c.actionArgs[a].includes(k), a + ':' + k);
   const main = fs.readFileSync(path.join(DESKTOP, 'src/main.cjs'), 'utf8');
@@ -3671,7 +3681,7 @@ test('3회차 GA1 · GA12 · GA23 · A3 · A5 · 4회차 GA1: 금지 파일 경�
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-guard-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const gitIn = (cwd, ...args) => cp.execFileSync('git', ['-c', 'user.name=chief-test', '-c', 'user.email=chief-test@example.invalid', '-c', 'commit.gpgsign=false',
-    '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=master', ...args], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+    '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=master', ...args], {cwd, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
   const write = (dir, rel, text) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, text); };
   const commit = (dir, msg, files) => { for (const [rel, text] of Object.entries(files)) write(dir, rel, text); gitIn(dir, 'add', '-A'); gitIn(dir, 'commit', '-q', '-m', msg); };
   const verify = (dir, env = {}) => verifyForbiddenFilesBoundary({repoDir: dir, desktopDir: path.join(dir, 'desktop'), env});
@@ -3769,7 +3779,7 @@ test('합친 뒤 경계: 갈림점이 HEAD와 같은 master 체크아웃은 2A �
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-merged-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const gitIn = (cwd, ...args) => cp.execFileSync('git', ['-c', 'user.name=chief-test', '-c', 'user.email=chief-test@example.invalid', '-c', 'commit.gpgsign=false',
-    '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=master', ...args], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+    '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=master', ...args], {cwd, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
   const write = (dir, rel, text) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, text); };
   const commit = (dir, msg, files) => { for (const [rel, text] of Object.entries(files)) write(dir, rel, text); gitIn(dir, 'add', '-A'); gitIn(dir, 'commit', '-q', '-m', msg); return gitIn(dir, 'rev-parse', 'HEAD').trim(); };
   const url = p => 'file://' + p.replace(/\\/g, '/');
@@ -3818,7 +3828,7 @@ test('검수 GF2 · GF3 · GF4: 금지 파일 경계 검사는 고쳤다 되돌�
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-guard2-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 50}));
   const g = (cwd, ...args) => cp.execFileSync('git', ['-c', 'user.name=chief-test', '-c', 'user.email=chief-test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false',
-    '-c', 'init.defaultBranch=master', ...args], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+    '-c', 'init.defaultBranch=master', ...args], {cwd, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
   const write = (dir, rel, text) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), {recursive: true}); if (text === null) fs.rmSync(f); else fs.writeFileSync(f, text); };
   const commit = (dir, files) => { for (const [rel, text] of Object.entries(files)) write(dir, rel, text); g(dir, 'add', '-A'); g(dir, 'commit', '-q', '-m', 'c'); return g(dir, 'rev-parse', 'HEAD').trim(); };
   const BRAND = 'desktop/src/office-feature-branding.cjs', KO = 'desktop/src/solio-shortform-초안 😀[1].cjs', CHIEF = 'desktop/src/solio-chief-runtime.cjs';
@@ -4048,4 +4058,46 @@ test('4회차 GA2: 기준 스냅숏을 못 읽은 새 판 큐도 baseLastErrorDi
   assert.equal(q().baseSnapshotFailed, true);
   assert.ok(Object.hasOwn(q(), 'baseLastErrorDigest'));
   assert.equal(q().baseLastErrorDigest, null);
+});
+
+test('GH1 · GH2 · GI1: 범위 중간에만 있던 금지 파일과 인덱스에만 있는 금지 파일을 잡고, 호출자의 GIT_INDEX_FILE · GIT_DIR로 다른 저장소를 건드리지 않는다', t => {
+  const cp = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-guard3-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 50}));
+  // 호출자 환경에 다른 저장소의 인덱스 · git 폴더가 걸려 있어도 시험 저장소만 쓴다(GI1)
+  const decoy = path.join(root, 'decoy-index'), decoyDir = path.join(root, 'decoy.git');
+  const saved = {GIT_INDEX_FILE: process.env.GIT_INDEX_FILE, GIT_DIR: process.env.GIT_DIR};
+  process.env.GIT_INDEX_FILE = decoy; process.env.GIT_DIR = decoyDir;
+  t.after(() => { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  const g = (cwd, ...args) => cp.execFileSync('git', ['-c', 'user.name=chief-test', '-c', 'user.email=chief-test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false',
+    '-c', 'init.defaultBranch=master', ...args], {cwd, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const write = (dir, rel, text) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), {recursive: true}); if (text === null) fs.rmSync(f); else fs.writeFileSync(f, text); };
+  const commit = (dir, files) => { for (const [rel, text] of Object.entries(files)) write(dir, rel, text); g(dir, 'add', '-A'); g(dir, 'commit', '-q', '-m', 'c'); return g(dir, 'rev-parse', 'HEAD').trim(); };
+  const NEW = 'desktop/src/solio-shortform-new.cjs';
+  const make = name => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir);
+    g(dir, 'init', '-q');
+    const base = commit(dir, {'desktop/src/office-feature-branding.cjs': 'v1\n', 'desktop/src/solio-shortform-host.cjs': 'v1\n', 'desktop/tests/a.test.cjs': 'v1\n'});
+    return {dir, base};
+  };
+  const verify = (dir, base) => verifyForbiddenFilesBoundary({repoDir: dir, desktopDir: path.join(dir, 'desktop'), env: {CHIEF_GUARD_BASE: base}});
+  // GH1: 범위 중간에 생겼다 사라진 금지 파일
+  const a = make('mid');
+  commit(a.dir, {[NEW]: 'x\n'});
+  commit(a.dir, {[NEW]: null});
+  commit(a.dir, {'desktop/tests/a.test.cjs': 'v2\n'});
+  assert.throws(() => verify(a.dir, a.base), /금지 파일을 건드린 커밋|금지 파일 변경/);
+  // 이웃: 금지 파일을 건드리지 않은 범위는 통과한다
+  const ok = make('ok');
+  commit(ok.dir, {'desktop/tests/a.test.cjs': 'v2\n'});
+  assert.equal(verify(ok.dir, ok.base).commits, 1);
+  // GH2: 스테이징한 뒤 작업 파일만 지운 새 금지 파일
+  const b = make('staged');
+  commit(b.dir, {'desktop/tests/a.test.cjs': 'v2\n'});
+  write(b.dir, NEW, 'x\n'); g(b.dir, 'add', NEW); fs.rmSync(path.join(b.dir, NEW));
+  assert.throws(() => verify(b.dir, b.base), /작업 사본의 금지 파일은 0줄 수정/);
+  // GI1: 호출자 환경의 인덱스 · git 폴더는 만들어지지도 바뀌지도 않았다
+  assert.equal(fs.existsSync(decoy), false);
+  assert.equal(fs.existsSync(decoyDir), false);
 });

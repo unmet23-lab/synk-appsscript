@@ -100,7 +100,19 @@ const inside = (parent, child, unsure = false, io = fs) => {
  * - ENOENT · ENOTDIR이면 남은 조각을 그대로 붙인다(.. 이동은 받지 않는다). 그 밖의 lstat 오류는 경계 위반이다 */
 const MAX_LINK_HOPS = 40;
 const boundary = () => fail('ORIGIN_BOUNDARY_VIOLATION');
-const stripLongPrefix = p => (/^\\\\[?.]\\UNC\\/i.test(p) ? '\\\\' + p.slice(8) : /^\\\\\?\\/.test(p) ? p.slice(4) : p);
+/* Windows 긴 경로 접두어(\\?\)는 슬래시를 역슬래시로 맞춘 뒤 \\?\<드라이브>:\ 와 \\?\UNC\<서버>\<공유> 두 꼴만 벗긴다(E1) */
+const stripLongPrefix = p => {
+  const raw = String(p), q = raw.replace(/\//g, '\\');
+  if (/^\\\\[?.]\\UNC\\/i.test(q)) return '\\\\' + q.slice(8);
+  if (/^\\\\\?\\[A-Za-z]:\\/.test(q)) return q.slice(4);
+  return raw;
+};
+/* 그 밖의 장치 경로(\\?\Volume{..} · \\?\GLOBALROOT · \\.\C: · \??\)와 드라이브 없는 루트 상대 경로(\Work)는 받지 않는다(E1) */
+const winDevicePath = p => {
+  const q = String(p).replace(/\//g, '\\');
+  if (/^\\\\[?.]\\UNC\\/i.test(q) || /^\\\\\?\\[A-Za-z]:\\/.test(q)) return false;
+  return /^\\\\[?.](?:\\|$)/.test(q) || /^\\\?\?\\/.test(q) || /^\\(?!\\)/.test(q);
+};
 /* 네트워크 공유(\\server\share) 이름. 공유가 아니면 null */
 const shareOf = (p, platform = process.platform) => { const q = stripLongPrefix(p), m = (platform === 'win32' || q.startsWith('\\\\')) && /^[\\/]{2}([^\\/?]+)[\\/]+([^\\/]+)/.exec(q); return m ? (m[1] + '\\' + m[2]).toLowerCase() : null; };
 const nativeRealOf = io => (typeof io?.realpathSync?.native === 'function' ? io.realpathSync.native : syncOf(io, 'realpathSync'));
@@ -109,6 +121,7 @@ function realOf(target, io = fs, hops = null, {platform = process.platform, shar
   // POSIX에서 있는 경로는 커널과 같은 차례로 푸는 realpath를 그대로 쓴다. Windows는 링크가 공유를 가리킬 수 있어 먼저 조각을 따라간다
   if (!win && !hops) { try { return rp(String(target)); } catch (e) { if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') throw boundary(); } }
   const walk = hops || {n: 0, seen: new Set()};
+  if (win && winDevicePath(target)) throw boundary();
   const abs = win ? px.resolve(stripLongPrefix(String(target))) : String(target);
   if (!win && !abs.startsWith('/')) throw boundary();
   const lstat = syncOf(io, 'lstatSync'), readlink = syncOf(io, 'readlinkSync');
@@ -139,6 +152,7 @@ function realOf(target, io = fs, hops = null, {platform = process.platform, shar
       // 드라이브 글자 없이 붙인 로컬 볼륨(마운트 지점)은 글자로 풀 수 없어 실제 자리를 그대로 묻는다
       if (win && /^\\\\\?\\Volume\{/i.test(to)) { try { cur = rp(next); } catch { throw boundary(); } continue; }
       if (!win) return realOf([to.startsWith('/') ? to : cur + '/' + to, ...rest].join('/'), io, walk, {platform, shareOk});
+      if (winDevicePath(to)) throw boundary();
       const dest = px.resolve(px.dirname(next), stripLongPrefix(to));
       const share = shareOf(dest, platform);
       if (share && shareOk && !shareOk(share)) throw boundary();
@@ -313,6 +327,8 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
   const commits = new Map(); // 칸 -> {rev, n}
   const revStamp = (hash, comp) => commits.get(hash + '/' + comp)?.n ?? 0;
   const noteRev = (hash, comp, rev) => { const k = hash + '/' + comp, c = commits.get(k); if (!c || c.rev !== rev) commits.set(k, {rev, n: (c?.n ?? 0) + 1}); };
+  /* 칸을 비우거나 세대를 올리면 원장 판본이 처음부터 다시 세어진다. 같은 rev가 다시 나와도 횟수는 반드시 오르게 기준을 놓는다(E2) */
+  const forgetRev = (hash, comp) => { const k = hash + '/' + comp, c = commits.get(k); commits.set(k, {rev: null, n: (c?.n ?? 0) + 1}); };
   async function writeIndex(hash, comp, index, guard) {
     let text = JSON.stringify(index);
     while (Buffer.byteLength(text, 'utf8') > MAX_INDEX_BYTES && Array.isArray(index.requests) && index.requests.length) {
@@ -383,11 +399,18 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
      recoverBroken(지우기 전용)일 때만 읽을 수 있는 칸은 그대로, 읽을 수 없는 세대는 남은 실행의 세대로 잇는다. 손님이 지우라고 하지 않은 공간은 세대도 지움 대기도 건드리지 않는다(GC3) */
   const epochOk = x => Number.isSafeInteger(x) && x >= 0;
   /* 남은 실행 파일에 적힌 가장 큰 지움 세대(없거나 못 읽으면 0) */
+  /* 실행 목록이나 실행 파일을 읽지 못하면(EIO 등) 0으로 치지 않고 STORAGE로 멈춘다. 복구 쓰기를 하지 않고 기존 기록을 그대로 둔다(GE2).
+     내용이 깨진 실행 파일(BROKEN)만 세대 근거에서 뺀다 */
   async function runEpoch(hash, comp) {
     let max = 0;
-    for (const id of await listRunIds(hash, comp).catch(() => [])) { const r = await readRun(hash, comp, id).catch(() => null); if (epochOk(r?.wipeEpoch)) max = Math.max(max, r.wipeEpoch); }
+    for (const id of await listRunIds(hash, comp)) {
+      let r = null;
+      try { r = await readRun(hash, comp, id); } catch (e) { if (e?.code !== 'BROKEN') throw fail('STORAGE'); }
+      if (epochOk(r?.wipeEpoch)) max = Math.max(max, r.wipeEpoch);
+    }
     return max;
   }
+  const requestOk = r => isObj(r) && typeof r.key === 'string' && Number.isFinite(r.at) && isObj(r.result);
   async function loadEpochs(hash, {recoverBroken = false} = {}) {
     if (epochs.has(hash)) return epochs.get(hash);
     let v;
@@ -399,20 +422,23 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
       if (err?.code !== 'BROKEN' || !recoverBroken) throw err;
       // 확인 토큰 검증·새 wipe.json 확정 전에는 메모리 epochs를 오염시키지 않는다(GA1 · GA37 · CA3)
       const pending = Array.isArray(v?.pending) ? COMPARTMENTS.filter(c => v.pending.includes(c)) : [];
-      return {personal: epochOk(v?.personal) ? v.personal : await runEpoch(hash, 'personal'), company: epochOk(v?.company) ? v.company : await runEpoch(hash, 'company'), pending, requests: [], _recovered: true};
+      // 정상인 지우기 영수증은 하나씩 보고 남긴다. 손상된 항목만 뺀다(GE1)
+      const requests = Array.isArray(v?.requests) ? v.requests.filter(requestOk).slice(-MAX_WIPE_REQUESTS) : [];
+      return {personal: epochOk(v?.personal) ? v.personal : await runEpoch(hash, 'personal'), company: epochOk(v?.company) ? v.company : await runEpoch(hash, 'company'), pending, requests, _recovered: true};
     }
     const e = {personal: v ? v.personal : 0, company: v ? v.company : 0, pending: v ? [...v.pending] : [],
-      requests: Array.isArray(v?.requests) ? v.requests.filter(r => isObj(r) && typeof r.key === 'string' && Number.isFinite(r.at) && isObj(r.result)).slice(-MAX_WIPE_REQUESTS) : []};
+      requests: Array.isArray(v?.requests) ? v.requests.filter(requestOk).slice(-MAX_WIPE_REQUESTS) : []};
     if (!epochs.has(hash)) epochs.set(hash, e);
     return epochs.get(hash);
   }
   const epochNow = (hash, comp) => epochs.get(hash)?.[comp] ?? 0;
+  const epochKnown = hash => epochs.has(hash);
   /* 앱의 삭제 차례(data-wipe.cjs)가 그 칸을 비운 횟수. 디스크의 지움 세대와 달리 이 프로세스에서만 쓴다.
      wipe.json까지 함께 지우는 회원 삭제에서도, 그 전에 받은 요청과 돌던 실행이 멈추게 한다 */
   const cuts = new Map();
   const cutNow = (hash, comp) => cuts.get(hash + '/' + comp) ?? 0;
   function cut(hash, comp = null) {
-    for (const c of comp ? [comp] : COMPARTMENTS) cuts.set(hash + '/' + c, cutNow(hash, c) + 1);
+    for (const c of comp ? [comp] : COMPARTMENTS) { cuts.set(hash + '/' + c, cutNow(hash, c) + 1); forgetRev(hash, c); }
     // 회원 삭제는 wipe.json도 지운다. 메모리에 옛 세대가 남으면 새 실행이 옛 세대로 적혀 앱을 다시 켠 뒤 열리지 않는다
     if (!comp) epochs.delete(hash);
   }
@@ -438,7 +464,7 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
     for (const c of comps) { next[c] += 1; if (!next.pending.includes(c)) next.pending.push(c); }
     guard();
     // 디스크에 확정된 바로 그 순간 메모리 세대도 올린다(그 사이에 다른 쓰기가 옛 세대로 끼지 않게)
-    await writeWipe(hash, next, guard, () => epochs.set(hash, Object.assign(epochs.get(hash) || {}, next)));
+    await writeWipe(hash, next, guard, () => { epochs.set(hash, Object.assign(epochs.get(hash) || {}, next)); for (const c of comps) forgetRev(hash, c); });
     return {...next, pending: [...next.pending]};
   }
   /* receipt({key, result, at})가 있으면 그 지우기의 답을 같은 쓰기에 영수증으로 남긴다 */
@@ -513,6 +539,7 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
       try { await io.rm(f, {recursive: true, force: true, maxRetries: 3, retryDelay: 50}); } catch { throw fail('STORAGE'); }
     }
     await removeOwned(dirReal, ownedCompName, guard);
+    forgetRev(hash, comp);
   }
   /* 계획 · 검수 차례의 CLI가 쓸 회원 · 칸별 일회용 빈 폴더(부른 이가 끝나면 지운다) */
   async function ensureTempRunDir(hash, comp) {
@@ -557,7 +584,7 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
     // Windows가 같은 이름으로 여는 끝 점 · 공백 조각과 NTFS 대체 데이터 스트림(:stream / ::$DATA)은 받지 않는다
     const trailing = p => process.platform === 'win32' && p.split(/[\\/]+/).some(seg => seg && seg !== '.' && seg !== '..' && /[.\s]$/u.test(seg));
     const hasAds = p => process.platform === 'win32' && stripLongPrefix(p).split(/[\\/]+/).some((seg, idx) => seg.includes(':') && !(idx === 0 && /^[A-Za-z]:$/.test(seg)));
-    if (trailing(target) || hasAds(target)) throw fail('ORIGIN_BOUNDARY_VIOLATION');
+    if (trailing(target) || hasAds(target) || (process.platform === 'win32' && winDevicePath(target))) throw fail('ORIGIN_BOUNDARY_VIOLATION');
     // 네트워크 공유(\\server\share)는 같은 공유를 허용한 폴더가 없으면 원격 서버를 조회하기 전에 막는다. 링크가 가리키는 공유도 같다.
     // 손님이 허용한 폴더 자체가 공유로 이어진 링크면 그 공유는 허용한 것이다(직접 적은 공유로 갈리지 않을 때만 푼다)
     const folders = (Array.isArray(allowedFolders) ? allowedFolders : []).filter(f => typeof f === 'string' && path.isAbsolute(f));
@@ -625,9 +652,9 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
   }
 
   return {root, line, login, memberHashOf, readRun, writeRun, listRunIds, removeRun, readIndex, writeIndex, rollIndex, recordOpened, recordCompleted,
-    rolling, upsertRun, requestGet, requestPut, loadEpochs, epochNow, sameEpoch, cutNow, cut, bumpEpoch, clearPending, getWipeRequest, revStamp, wipeCompartment, ensureTempRunDir,
+    rolling, upsertRun, requestGet, requestPut, loadEpochs, epochNow, epochKnown, sameEpoch, cutNow, cut, bumpEpoch, clearPending, getWipeRequest, revStamp, wipeCompartment, ensureTempRunDir,
     issueConfirmToken, verifyConfirmToken, assertCustomerBoundary, buildWhitelistedEnv, compDir, memberDir, existingDir};
 }
 
 module.exports = {createChiefStore, memberHashOf, canonical, digestOf, sha256, buildWhitelistedEnv, segmentDigest, FORBIDDEN_SEGMENT_DIGESTS, ENV_ALLOW,
-  COMPARTMENTS, TERMINAL, HELD, KEEP_RUNS, ROLLING_DAYS, RUN_ID, dateOf, shiftDays, DAY, CONFIRM_TTL, realOf, inside, MAX_RUN_BYTES, MAX_INDEX_BYTES};
+  COMPARTMENTS, TERMINAL, HELD, KEEP_RUNS, ROLLING_DAYS, RUN_ID, dateOf, shiftDays, DAY, CONFIRM_TTL, realOf, inside, stripLongPrefix, winDevicePath, MAX_RUN_BYTES, MAX_INDEX_BYTES};

@@ -193,13 +193,19 @@ const SAY = Object.freeze({
 const joinNouns = list => (list.length < 2 ? list.join('') : josa(list.slice(0, -1).join(', '), '과 ', '와 ') + list[list.length - 1]);
 /* 핵심 결론: 단계 요약을 늘어놓지 않고 「무엇이 있으니 무엇부터 하라」는 한 문장으로 적는다.
    원문 · 이름을 넣지 않고 정해진 말과 셈만 써서 화면 금지 문구가 섞일 길이 없다 */
+/* 셈으로 「있다 · 찾았다 · 썼다」를 말하는 결론. 셈을 확인할 수 없으면 이 결론을 내지 않는다(GC11) */
+const COUNT_CLAIM = new Set(['auto-reply:check-now', 'contests:', 'competitors:', 'harness-clean:', 'oss:']);
 function conclusionOf(done) {
   const found = new Map(), none = new Map();
+  // 같은 기능에서 뒤의 선택까지 마쳤으면 앞 단계의 「고르시라」는 권유는 내지 않는다(GC12)
+  const picked = done.some(s => s.capability === 'branding' && s.action === 'select');
   for (const s of done) {
+    if (picked && s.capability === 'branding' && s.action === 'generate') continue;
     const key = [s.capability + ':' + (s.action ?? 'snapshot'), s.capability + ':'].find(k => Object.hasOwn(SAY, k));
     if (!key) continue;
     const [rank, noun, unit, why, act] = SAY[key];
     const n = Number.isSafeInteger(s.result?.fact?.n) && s.result.fact.n >= 0 ? s.result.fact.n : null;
+    if (n === null && COUNT_CLAIM.has(key)) continue;
     // 같은 기능의 여러 단계는 가장 앞세울 하나로 모은다(초안 쓰기 뒤의 초안 확인을 두 번 말하지 않는다)
     if (n === 0) { none.set(s.capability, noun); continue; }
     const c = n !== null && unit ? ' ' + n + unit : '';
@@ -335,21 +341,30 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     return (await deptsFor(held)).find(d => d?.id === departmentId) || null;
   }
   /* 경로 인자와 부서 폴더는 경계 가드를 먼저 지난다 */
-  async function checkPaths(held, step, args) {
+  /* 부서 폴더 자체가 경계 가드를 지나야 그 폴더를 허용 목록에 넣는다(C1). 기본 허용 폴더가 있으면 그 안이어야 하고,
+     없으면(앱이 따로 주지 않음) 손님이 고른 부서 폴더라도 userData · 앱 트리 · 오리진 조각 같은 금지 경계는 지나야 한다.
+     폴더를 쓰지 않는 단계 · 스냅숏 · 확인 카드 · 큐 확인도 모두 이 검사를 먼저 지난다 */
+  async function deptFolderOpts(held, step) {
     const dept = await deptOf(held, step.departmentId);
-    const allowed = [...(typeof allowedFolders === 'function' ? allowedFolders(held.account) || [] : []), ...(dept?.folder ? [dept.folder] : [])];
-    const opts = {memberHash: held.memberHash, compartment: held.compartment, allowedFolders: allowed};
+    const base = (typeof allowedFolders === 'function' ? allowedFolders(held.account) || [] : []).filter(f => typeof f === 'string' && f);
+    const opts = f => ({memberHash: held.memberHash, compartment: held.compartment, allowedFolders: f});
+    if (dept?.folder != null) {
+      if (typeof dept.folder !== 'string' || !dept.folder) throw fail('ORIGIN_BOUNDARY_VIOLATION');
+      store.assertCustomerBoundary(dept.folder, opts(base.length ? base : [dept.folder]));
+    }
+    return {dept, opts: opts([...base, ...(dept?.folder ? [dept.folder] : [])])};
+  }
+  async function checkPaths(held, step, args) {
+    const {dept, opts} = await deptFolderOpts(held, step);
     const usesFolder = P.ruleOf(step.capability, step.method, step.action)?.usesFolder === true;
+    const entries = (Array.isArray(args?.paths) ? args.paths : []).filter(e => typeof e === 'string' && e);
     // 부서 폴더가 없으면 상대 경로를 풀 기준이 없다
-    if (usesFolder && !dept?.folder && (Array.isArray(args?.paths) ? args.paths : []).some(e => typeof e === 'string' && e && !path.isAbsolute(e))) throw fail('ORIGIN_BOUNDARY_VIOLATION');
-    if (usesFolder && dept?.folder) {
-      store.assertCustomerBoundary(dept.folder, opts);
-      // 파일 경로 목록은 상대 경로면 부서 폴더 기준으로 풀어 본다(../ 로 밖을 가리키면 경계 위반이다)
-      for (const entry of Array.isArray(args?.paths) ? args.paths : []) {
-        if (typeof entry !== 'string' || !entry) continue;
-        // 링크 뒤의 ..를 글자로 접지 않고 그대로 넘긴다(접은 자리와 푼 자리는 가드가 함께 본다: GC4)
-        store.assertCustomerBoundary(path.isAbsolute(entry) ? entry : dept.folder + path.sep + entry, opts);
-      }
+    if (!dept?.folder && entries.some(e => !path.isAbsolute(e))) throw fail('ORIGIN_BOUNDARY_VIOLATION');
+    // 파일 경로 목록의 절대 경로는 부서 폴더 유무 · 단계 종류와 상관없이 하나씩 직접 본다(C1 ③).
+    // 상대 경로는 부서 폴더 기준으로 풀어 본다(../ 로 밖을 가리키면 경계 위반이다). 링크 뒤의 ..를 글자로 접지 않는다(GC4)
+    for (const entry of entries) {
+      if (path.isAbsolute(entry)) store.assertCustomerBoundary(entry, opts);
+      else if (usesFolder || dept?.folder) store.assertCustomerBoundary(dept.folder + path.sep + entry, opts);
     }
     const walk = v => {
       if (typeof v === 'string') { for (const p of P.absolutePathsIn(' ' + v)) store.assertCustomerBoundary(p, opts); }
@@ -358,7 +373,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     walk(args);
   }
   // 칸(scope)은 하위 기능 입력과 따로 건넨다. 본체가 그 칸에 속한 부서인지 한 번 더 본다
-  const callSnapshot = (held, step) => Promise.resolve().then(() => office.snapshot(held.account, {feature: step.capability, departmentId: step.departmentId}, {compartment: held.compartment}));
+  const callSnapshot = (held, step) => Promise.resolve().then(async () => { await deptFolderOpts(held, step); }).then(() => office.snapshot(held.account, {feature: step.capability, departmentId: step.departmentId}, {compartment: held.compartment}));
   function callAct(held, step, args, runId = null) {
     fence(held); // 부작용 직전
     if (runId) { step.dispatched = true; dispatched.add(stepKey(held, runId, step.stepId)); }
@@ -381,8 +396,10 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   };
   async function preview(held, step, planArgs, run = null) {
     const rule = P.ruleOf(step.capability, step.method, step.action);
-    // 폴더를 쓰는 단계는 파일 목록을 읽기 전에 경계 가드부터 지난다(허용 밖 폴더 목록을 확인 카드에 싣지 않는다)
-    if (rule?.usesFolder) await checkPaths(held, step, planArgs || {});
+    // 확인 카드도 실행과 같이 칸 허용 · 최신 부서 · 금지 사항을 먼저 본다. 금지 · 삭제 · 다른 칸으로 옮긴 부서에는 카드를 내지 않는다(C4)
+    await recheckDept(held, step, 'NOT_AVAILABLE');
+    // 파일 목록을 읽기 전에 경계 가드부터 지난다(허용 밖 폴더 목록을 확인 카드에 싣지 않는다). 메일 발송 인자는 경로가 아니라 걷지 않는다
+    await checkPaths(held, step, step.capability === 'auto-reply' && step.action === 'draft-send' ? {} : planArgs || {});
     const snap = await withTimeout(callSnapshot(held, step), T.stepTimeoutMs);
     if (snap?.__timeout) throw fail('APPROVAL_STATE_STALE', {stepCode: 'STEP_TIMEOUT'});
     // 하위 기능의 AUTH_CHANGED라도 로그인이 그대로면 세션 중단이 아니라 이 단계의 거절이다
@@ -401,7 +418,9 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
         // 더 새 초안이 아직 확인 전이거나, 이 실행이 앞 단계에서 새 초안을 만들었는데 확인한 초안이 그 뒤에 갱신되지 않았으면
         // 이전 손님의 오래된 확인 초안을 대신 집지 않는다
         const newer = drafts.some(x => x.channel === 'mail' && ['pending', 'writing'].includes(x.status) && (x.updatedAt || 0) >= (d.updatedAt || 0));
-        const madeHere = !!run && run.steps.some(s => s.capability === 'auto-reply' && ['check-now', 'draft-create'].includes(s.action) && s.stepId !== step.stepId)
+        // 이 발송 단계의 선행 의존 단계 가운데 실제로 끝나 새 초안을 만들었을 수 있는 단계만 본다. 아직 시작하지 않은 뒤 단계는 상관없다(GC10)
+        const before = run ? ancestorsOf(run, step) : new Set();
+        const madeHere = !!run && run.steps.some(s => before.has(s.stepId) && s.status === 'completed' && s.capability === 'auto-reply' && ['check-now', 'draft-create'].includes(s.action))
           && (d.updatedAt || 0) < (run.createdAt || 0);
         if (newer || madeHere) throw fail('APPROVAL_STATE_STALE', {stepCode: 'NO_APPROVED_DRAFT'});
       }
@@ -443,11 +462,15 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   const bindingOf = (held, run, step, argsDigest, previewSnapshotDigest, expiresAt) => ({memberHash: held.memberHash, compartment: held.compartment, sessionGeneration: held.generation,
     runId: run.runId, stepId: step.stepId, planVersion: run.planVersion, action: step.action, argsDigest, previewSnapshotDigest, expiresAt});
   /* 단계 인자. 메일 보내기가 초안을 고르지 않았으면 앞서 끝난 초안 쓰기 단계가 만든 초안을 쓴다(그 초안이 확인 전이면 미리보기가 거절한다) */
+  function ancestorsOf(run, step) {
+    const before = new Set(), queue = [...(step.dependsOn || [])];
+    while (queue.length) { const id = queue.shift(); if (before.has(id)) continue; before.add(id); queue.push(...(stepOf(run, id)?.dependsOn || [])); }
+    return before;
+  }
   function argsFor(held, run, step) {
     const base = memOf(held, run.runId).args.get(step.stepId) ?? step.args ?? {};
     if (step.capability !== 'auto-reply' || step.action !== 'draft-send' || (typeof base?.draftId === 'string' && base.draftId)) return base;
-    const before = new Set(), queue = [...step.dependsOn];
-    while (queue.length) { const id = queue.shift(); if (before.has(id)) continue; before.add(id); queue.push(...(stepOf(run, id)?.dependsOn || [])); }
+    const before = ancestorsOf(run, step);
     const made = [...run.steps].reverse().find(s => before.has(s.stepId) && s.capability === 'auto-reply' && s.action === 'draft-create' && s.status === 'completed' && typeof s.result?.draftId === 'string');
     return made ? {...base, draftId: made.result.draftId} : base;
   }
@@ -528,7 +551,8 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   function applyQueued(run, s, done, seenAt) {
     const from = s.queue?.submittedAt || 0, at = done.state === 'completed' ? doneAtOf(s, done.snap) : null;
     s.finishedAt = now();
-    if (done.state !== 'completed' || (at !== null && at > from + T.featureResultMs)) {
+    // 작업에 귀속된 완료 시각이 없으면 답을 실제로 받은 시각으로 24시간 상한을 본다(GC7)
+    if (done.state !== 'completed' || (at ?? seenAt) > from + T.featureResultMs) {
       s.status = 'failed'; s.error = done.state === 'completed' ? 'STEP_TIMEOUT' : done.error;
       blockDependents(run, s.stepId, s.error);
       return;
@@ -549,7 +573,8 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       for (const s of run.steps) {
         if (s.status !== 'submitted') continue;
         // 24시간이 지났어도 이미 끝난 작업이면 그 결과가 먼저다
-        const seenAt = now(), done = await settleQueued(held, s);
+        // 답을 실제로 받은 시각으로 기한을 잰다(GC8)
+        const done = await settleQueued(held, s), seenAt = now();
         // 남의 산출물 번호를 새로 봤으면 원장에 남긴다(GA1)
         if (done.seenForeignId) changed = true;
         if (done.state === 'pending' && now() - (s.queue?.submittedAt || 0) > T.featureResultMs) { s.status = 'failed'; s.error = 'STEP_TIMEOUT'; s.finishedAt = now(); blockDependents(run, s.stepId, 'STEP_TIMEOUT'); changed = true; continue; }
@@ -603,10 +628,26 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     const done = queueJudge(step, snap);
     return seenForeignId ? {...done, seenForeignId: true} : done;
   }
+  /* 산출물 객체 자체가 알리는 진행 · 실패(GC3). 끝난 산출물만 완료로 친다 */
+  const outRunning = out => isObj(out) && (out.done === false || ['running', 'pending', 'queued', 'writing', 'processing', 'started'].includes(out.status));
+  const outFailed = out => isObj(out) && (out.status === 'failed' || out.ok === false);
+  /* 이 단계의 산출물이 남의 것인가: 남의 작업 번호가 찍혔거나, 남의 것으로 한 번이라도 본 산출물이다(GC1 · GC6) */
+  const foreignOut = (q, taskId, out) => isObj(out) && ((typeof out.taskId === 'string' && !!out.taskId && !!taskId && out.taskId !== taskId)
+    || (out.id != null && Array.isArray(q.foreignResultIds) && q.foreignResultIds.includes(String(out.id))));
+  /* 내 실패로 볼 수 있는 lastError인가: 남의 작업 번호 · 다른 종류의 실패, 제출 전 기준과 같은 실패는 내 것이 아니다(C2 · GC5) */
+  function errMine(step, snap, q, taskId) {
+    const err = snap.lastError;
+    if (err == null || err === '' || err === false) return false;
+    if (isObj(err) && typeof err.taskId === 'string' && err.taskId) return !!taskId && err.taskId === taskId && errorKindMine(step, err);
+    if (!errorKindMine(step, err)) return false;
+    if (q.baseSnapshotFailed !== true && q.baseLastErrorDigest != null && lastErrorDigestOf(snap) === q.baseLastErrorDigest) return false;
+    if (q.baseSnapshotFailed !== true && q.baseLastErrorDigest === undefined && q.baseLastDigest != null && lastDigestOf(snap) === q.baseLastDigest) return false;
+    return true;
+  }
   function queueJudge(step, snap) {
     const rule = P.ruleOf(step.capability, step.method, step.action);
-    if (isRunning(rule, snap)) return {state: 'pending'};
     const q = step.queue || {};
+    const running = isRunning(rule, snap);
     const taskId = typeof q.taskId === 'string' && q.taskId ? q.taskId : null;
     const last = isObj(snap.last) ? snap.last : null;
     const lastId = typeof last?.id === 'string' ? last.id : null;
@@ -615,36 +656,25 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       || (snap.lastError != null && snap.lastError !== '' && snap.lastError !== false);
     const digest = keysDigest(rule, snap);
     const errorOf = () => errCode(last?.reason || last?.code || (isObj(snap.lastError) ? snap.lastError.code : snap.lastError) || snap.error || snap.state?.code);
-    // 2단계 큐(브랜딩 · 홈페이지): 명시적 작업 번호가 없으면 결과 번호와 시각으로만 판정한다(GA11)
+    // 내 작업 번호가 last에 있고 실패면, 다른 작업의 진행 · 완료 표시와 상관없이 먼저 내 실패다(GA5 · GC4)
+    if (taskId && lastId === taskId && lastFailed) return {state: 'failed', error: errorOf()};
+    // 2단계 큐(브랜딩 · 홈페이지)는 다른 칸 · 다른 작업의 번호와 상관없이 언제나 이 단계의 결과 칸 하나로만 판정한다(C2 · GC2 · GC3)
     const resultKey = RESULT_OF[step.capability + ':' + step.action];
-    // 이 단계의 결과 칸(read · draftRun · revision 가운데 하나)에 찍힌 작업 번호만 이 단계의 명시적 번호다(2회차 GA3)
-    const targetOut = resultKey ? snap[resultKey[0]] : null;
-    const targetTask = typeof targetOut?.taskId === 'string' && targetOut.taskId ? targetOut.taskId : null;
-    const explicitTask = (typeof snap.completedTaskId === 'string' && !!snap.completedTaskId) || (typeof snap.read?.taskId === 'string' && !!snap.read.taskId) || !!lastId
-      || (!!taskId && !!targetTask);
-    if (resultKey && !explicitTask) return resultDone(step, snap, q, taskId, resultKey, digest, errorOf);
+    if (resultKey) return resultDone(step, snap, q, taskId, resultKey, digest, errorOf, running);
     if (taskId) {
-      // ① 내 작업 번호가 last에 있고 실패면, completedTaskId가 다른 작업이어도 즉시 내 실패다(GA5 · Carbon R4 #2)
-      if (lastId === taskId && lastFailed) return {state: 'failed', error: errorOf()};
-      // 이 단계의 결과 칸에 내 작업 번호가 찍혔으면 다른 칸(이전 생성의 draftRun 등)의 번호와 상관없이 결과 칸으로 판정한다(2회차 GA3)
-      if (resultKey && targetTask === taskId) return resultDone(step, snap, q, taskId, resultKey, digest, errorOf);
-      // 다른 작업의 완료 번호만 보이면 내 완료가 아니다
-      if (typeof snap.completedTaskId === 'string' && snap.completedTaskId && snap.completedTaskId !== taskId) return {state: 'pending'};
-      // ② 내 작업 번호가 보인다. 다른 작업의 last 실패(lastId && lastId !== taskId)는 내 작업에 덮어씌우지 않는다(GA5)
-      const foreignLastFail = lastFailed && lastId && lastId !== taskId;
-      const myFailed = (lastId === taskId && lastFailed) || (!foreignLastFail && failedMark);
-      if (snap.read?.taskId === taskId || snap.completedTaskId === taskId) {
-        return myFailed ? {state: 'failed', error: errorOf()} : {state: 'completed', snap, digest};
+      // 내 작업의 완료 표시. 산출물(read)이 남의 것이면 완료가 아니다(GC1)
+      const claimDone = snap.read?.taskId === taskId || snap.completedTaskId === taskId
+        || (lastId === taskId && (last?.status === 'completed' || last?.ok === true || (q.baseReadDigest != null && readDigestOf(snap) !== q.baseReadDigest)));
+      if (claimDone) {
+        if (foreignOut(q, taskId, snap.read)) return {state: 'pending'};
+        // 내 완료가 확인된 뒤의 실패는 내 번호의 실패 · 제출 뒤 새로 생긴 같은 종류의 실패만이다(C2 · GC5)
+        return errMine(step, snap, q, taskId) ? {state: 'failed', error: errorOf()} : {state: 'completed', snap, digest};
       }
-      if (lastId === taskId) {
-        if (myFailed) return {state: 'failed', error: errorOf()};
-        // last.id만 같은 빈 객체({id: taskId})가 아니라 완료 표식이나 새 산출물 근거가 있을 때만 완료다(GA31)
-        const explicitOk = last?.status === 'completed' || last?.ok === true || (q.baseReadDigest != null && readDigestOf(snap) !== q.baseReadDigest);
-        return explicitOk ? {state: 'completed', snap, digest} : {state: 'pending'};
-      }
-      // ③ 다른 작업 번호가 보이면 결과 영역이 바뀌었어도 남의 작업이다(내 완료 · 실패로 치지 않는다)
-      if (lastId || (typeof snap.read?.taskId === 'string' && snap.read.taskId) || targetTask) return {state: 'pending'};
+      if (running) return {state: 'pending'};
+      // 다른 작업 번호가 보이면 결과 영역이 바뀌었어도 남의 작업이다(내 완료 · 실패로 치지 않는다)
+      if (lastId || (typeof snap.completedTaskId === 'string' && snap.completedTaskId) || (typeof snap.read?.taskId === 'string' && snap.read.taskId)) return {state: 'pending'};
     }
+    if (running) return {state: 'pending'};
     // 제출 전 스냅숏을 못 읽었으면 「달라졌다」만으로는 판정하지 않는다. 제출 뒤 시각이 적힌 결과 · 실패만 본다
     if (q.baseSnapshotFailed === true) {
       const after = v => Number.isFinite(v) && v >= (q.submittedAt || 0);
@@ -673,7 +703,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     }
     return err.kind === step.action;
   }
-  function resultDone(step, snap, q, taskId, [field, baseField], digest, errorOf) {
+  function resultDone(step, snap, q, taskId, [field, baseField], digest, errorOf, running = false) {
     // 하위 기능은 접수 중(act 안)에 실패 · 결과 시각을 적을 수 있어, 실제 act() 호출 직전 시각(actAt)과 제출 시각 가운데 앞선 쪽부터 본다(3회차 GA13).
     // actAt이 없는 구판 저장본만 기준 스냅숏 조회 시작 시각(baseAt)으로 물러난다
     const marks = Number.isFinite(q.actAt) ? [q.actAt, q.submittedAt].filter(Number.isFinite) : [q.submittedAt, q.baseAt].filter(Number.isFinite);
@@ -712,9 +742,14 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       }
     }
     const out = snap[field];
+    // 산출물이 스스로 진행 중이면 완료가 아니고, 내 산출물이 실패를 알리면 내 실패다(GC3)
+    if (outRunning(out)) return {state: 'pending'};
     // 결과 칸에 내 작업 번호가 찍혔으면 그 자체가 내 완료다(2회차 GA3)
-    if (mineTagged) return {state: 'completed', snap, digest};
+    if (mineTagged) return outFailed(out) ? {state: 'failed', error: errorOf()} : {state: 'completed', snap, digest};
+    // 결과 칸이 내 것으로 찍히지 않았으면 다른 작업의 진행 표시가 있는 동안 기다린다
+    if (running) return {state: 'pending'};
     if (!isObj(out) || out.id == null) return {state: 'pending'};
+    if (foreignOut(q, taskId, out)) return {state: 'pending'};
     // 다른 작업의 결과로 본 적 있는 산출물은 작업 번호가 사라져도 내 완료가 아니다(GA1)
     if (Array.isArray(q.foreignResultIds) && q.foreignResultIds.includes(String(out.id))) return {state: 'pending'};
     // 제출 전 결과 번호를 모르면(제출 전 스냅숏 실패 · 앞 판 실행) 제출 뒤 시각이 적힌 결과만 본다
@@ -800,10 +835,10 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     run.motif = {...(run.motif || {}), caution: true};
   }
   /* 큐에 넘기기 전 스냅숏 기준. 못 읽었으면 그렇다고 적는다 */
-  async function queueBase(held, step, rule) {
+  async function queueBase(held, step, rule, budgetMs = T.stepTimeoutMs) {
     // 기준 시각은 스냅숏을 읽기 시작한 때다. 스냅숏을 못 읽었어도 남겨 접수 도중 적힌 결과를 놓치지 않는다(GA14)
     const baseAt = now();
-    const s = await withTimeout(callSnapshot(held, step), T.stepTimeoutMs);
+    const s = await withTimeout(callSnapshot(held, step), budgetMs);
     // 2단계 결과 영역은 작업 번호가 없어 제출 전 결과 번호(read · draftRun · revision의 id)를 함께 적어 둔다(GA11)
     return s?.ok && !s.__timeout && !s.__thrown ? {baseDigest: keysDigest(rule, s), baseReadDigest: readDigestOf(s), baseLastDigest: lastDigestOf(s),
       baseLastErrorDigest: lastErrorDigestOf(s), baseReadId: s.read?.id ?? null, baseDraftRunId: s.draftRun?.id ?? null, baseRevisionId: s.revision?.id ?? null, baseAt}
@@ -818,6 +853,8 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     return validOutput(done.snap, step) && await reviewOk(held, step, done.snap) ? done : {state: 'failed', error: 'INVALID_OUTPUT'};
   }
   async function execute(held, run, step) {
+    // 단계 하나는 시작부터 하나의 절대 마감을 쓴다(사전 조회 · 큐 기준 · 재시도 모두 포함: GC9)
+    const deadline = now() + T.stepTimeoutMs;
     const m = memOf(held, run.runId);
     const args = m.args.get(step.stepId) ?? step.args ?? {};
     await checkPaths(held, step, args);
@@ -825,14 +862,14 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     if (!rule) throw fail('CHIEF_ACTION_NOT_ALLOWED');
     // 시작하는 순간의 최신 부서 금지 사항을 다시 본다(부서를 읽지 못하면 NOT_AVAILABLE로 멈춘다: GA4)
     await recheckDept(held, step, 'NOT_AVAILABLE');
-    const base = rule.queue ? await queueBase(held, step, rule) : null;
+    const base = rule.queue ? await queueBase(held, step, rule, Math.max(1, deadline - now())) : null;
     // 제출 전 스냅숏을 읽는 사이에 붙은 금지도 막는다(GA3)
     if (rule.queue) await recheckDept(held, step, 'NOT_AVAILABLE');
     // 읽기 · 초안은 검증에 실패하면 한 번만 다시 한다. 큐에 넘기는 단계는 한 번만 넘긴다(두 번 넘기면 일이 두 번 돈다)
     const maxAttempts = rule.queue ? 1 : 2;
     let res = null, actAt;
     // 단계 하나는 act()와 검수, 다시 하기까지 120초 예산 하나를 나눈다
-    const stepStart = now(), left = () => Math.max(1, T.stepTimeoutMs - (now() - stepStart));
+    const left = () => Math.max(1, deadline - now());
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       fence(held);
       // 하위 기능을 부르기 직전마다 최신 부서 금지를 다시 본다(첫 시도 실패 뒤 다시 하기 사이에 붙은 금지 포함: GA3)
@@ -840,6 +877,8 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       const go = await startStep(held, run.runId, step, 'running', () => {
         // 실제 act() 호출 직전 시각. 기준 스냅숏 조회 중에 적힌 이전 작업의 실패를 내 실패로 보지 않는 경계다(3회차 GA13)
         actAt = now();
+        // 하위 호출 직전에 남은 시간이 없으면 부르지 않고 STEP_TIMEOUT으로 닫는다(GC9)
+        if (deadline - actAt <= 0) return Promise.resolve({__timeout: true});
         return withTimeout(step.method === 'snapshot' ? callSnapshot(held, step) : callAct(held, step, args, run.runId), left());
       });
       // 첫 시도 뒤 주의 모드가 켜졌으면 확인 없이 다시 만들지 않고 첫 시도의 실패로 닫는다
@@ -847,12 +886,13 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       if (go.state !== 'go') return {status: 'cancelled', error: 'CANCELLED'};
       res = await go.call;
       step.attempts = attempt + 1;
-      if (res?.__timeout) return {status: 'failed', error: 'STEP_TIMEOUT'};
+      // 큐 접수는 사전 조회 · 하위 호출을 합쳐 절대 마감을 넘겼으면 접수 답이 와도 시간 초과다(GC9). 읽기 · 초안은 아래 재시도 판단이 마감을 본다
+      if (res?.__timeout || (rule.queue && now() > deadline)) return {status: 'failed', error: 'STEP_TIMEOUT'};
       // 하위 기능의 AUTH_CHANGED라도 로그인이 그대로면 이 단계의 거절로 닫는다(running에 갇히지 않게)
       if (res?.code === 'AUTH_CHANGED') { if (!same(held)) throw fail('AUTH_CHANGED'); return {status: 'failed', error: 'NOT_ALLOWED'}; }
       // 큐 접수 답은 최종 결과가 아니라 검수하지 않는다(완료를 확인할 때 검증한다)
       if (validOutput(res, rule.queue ? null : step) && (rule.queue || await reviewOk(held, step, res, left()))) break;
-      if (now() - stepStart >= T.stepTimeoutMs) return {status: 'failed', error: 'STEP_TIMEOUT'};
+      if (now() >= deadline) return {status: 'failed', error: 'STEP_TIMEOUT'};
       if (attempt === maxAttempts - 1) return {status: 'failed', error: typeof res?.code === 'string' ? res.code : 'INVALID_OUTPUT'};
     }
     if (rule.queue) return {status: 'submitted', queue: queueOf(res, base, actAt)};
@@ -939,13 +979,23 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       if (pick.waiting) {
         // 큐에 넘긴 단계의 결과를 공개 snapshot으로 확인할 때까지 뒤 단계를 시작하지 않는다.
         // 기다림은 그 큐 단계를 넘긴 시각부터 잰다(같은 큐 단계에 기대는 뒤 단계들이 같은 기준을 쓴다)
-        const sub = pick.waiting.deps[0];
+        let sub = pick.waiting.deps[0];
+        const subId = sub.stepId;
         const started = Number.isFinite(sub.queue?.submittedAt) ? sub.queue.submittedAt : now();
         const waitMs = queueWaitOf(sub);
         let resolved = false;
+        const slot = driving.get(lineKey(held) + '/' + runId);
+        // 다른 갈래에 지금 시작할 수 있는 단계가 생겼는가(승인 · 다른 단계 완료). 그러면 기다림을 잠깐 놓고 그 단계부터 민다(C3)
+        const otherReady = run => run.steps.some(x => x.status === 'planning' && x.dependsOn.every(d => ['completed', ...BAD_DEP].includes(stepOf(run, d)?.status))
+          && !x.dependsOn.some(d => d === subId));
         // 기다림이 이미 지났어도 한 번은 결과를 확인한다
         do {
-          const seenAt = now(), done = await settleQueued(held, sub);
+          // 조회마다 최신 원장의 큐 기록(남의 산출물 번호 포함)으로 판정한다(GC6)
+          const latest = await load(held, runId).catch(() => null);
+          const ls = latest && stepOf(latest, subId);
+          if (!ls || ls.status !== 'submitted') { resolved = true; break; }
+          sub = ls;
+          const done = await settleQueued(held, sub), seenAt = now(); // 답을 실제로 받은 시각(GC8)
           // 남의 산출물 번호를 새로 봤으면 결과를 기다리는 동안에도 원장에 남긴다(GA1)
           if (done.state === 'pending' && done.seenForeignId) {
             await inLine(held, async () => {
@@ -963,18 +1013,24 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
               const run = await load(held, runId);
               const s = run && stepOf(run, sub.stepId);
               if (!s || s.status !== 'submitted') return;
+              // 완료 확정 직전에 최신 남의 산출물 목록으로 귀속을 다시 본다(GC6)
+              if (done.state === 'completed' && queueJudge(s, done.snap).state !== 'completed') { done.state = 'pending'; return; }
               applyQueued(run, s, done, seenAt);
               await save(held, run);
             }).catch(() => {});
-            resolved = true;
-            break;
+            if (done.state !== 'pending') { resolved = true; break; }
           }
+          // 다른 갈래가 풀렸으면 이 기다림을 놓고 그 단계를 먼저 민다(남은 기다림은 넘긴 시각 기준이라 이어진다: C3)
+          if (slot?.again) { slot.again = false; resolved = true; break; }
+          const cur = await load(held, runId).catch(() => null);
+          if (cur && otherReady(cur)) { resolved = true; break; }
           await sleep(T.pollMs);
           if (!same(held) || !store.sameEpoch(held)) return;
           // 취소 · 다른 길로 결과가 적혔으면 바로 빠져나온다
-          const cur = await load(held, runId).catch(() => null);
-          const cs = cur && stepOf(cur, sub.stepId);
+          const cur2 = await load(held, runId).catch(() => null);
+          const cs = cur2 && stepOf(cur2, subId);
           if (!cs || cs.status !== 'submitted') { resolved = true; break; }
+          if (otherReady(cur2) || slot?.again) { if (slot) slot.again = false; resolved = true; break; }
         } while (now() - started < waitMs);
         if (!resolved) {
           // 그 큐 단계에 기대는 기다리는 단계를 한 번에 닫는다
@@ -1207,6 +1263,17 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       if (!store.sameEpoch(held) || run.wipeEpoch !== held.epoch) throw fail('CHIEF_WIPED');
       if (planVersion !== undefined && planVersion !== run.planVersion) throw fail('STALE_PLAN');
       if (step.token.planVersion !== run.planVersion) throw fail('STALE_PLAN');
+      const m = memOf(held, run.runId), pv = m.previews.get(stepId);
+      if (!pv || pv.hash !== step.token.hash) throw fail('APPROVAL_STATE_STALE');
+      // 실행 인자 · 지금 스냅숏의 해시가 확인 때와 같은가
+      // 기다림이 끝날 때마다 달라질 수 있어, 제한 · 금지 · 경계를 다 본 뒤 확인을 쓰기 바로 앞에서 한 번 더 본다(GB2)
+      const confirmSame = async () => {
+        let fresh;
+        try { fresh = await preview(held, step, argsFor(held, run, step), run); } catch (e) { throw fail(['CHIEF_RECIPIENT_MISMATCH', 'AUTH_CHANGED', 'ORIGIN_BOUNDARY_VIOLATION', 'CHIEF_DEPARTMENT_PROHIBITED', 'CHIEF_ACTION_NOT_ALLOWED'].includes(e.code) ? e.code : 'APPROVAL_STATE_STALE'); }
+        if (digestOf(fresh.payload) !== step.token.argsDigest || digestOf(pv.payload) !== step.token.argsDigest || fresh.snapshotDigest !== step.token.previewSnapshotDigest) throw fail('APPROVAL_STATE_STALE');
+      };
+      // 승인과 건너뛰기 모두 지금 인자 · 스냅숏이 확인 카드와 같을 때만 적용한다(GD1)
+      await confirmSame();
       if (decision === 'skip') {
         // 하위 act()는 부르지 않는다. 확인 폐기와 건너뜀을 한 번에 적는다
         step.token.status = 'skipped'; step.status = 'skipped'; step.finishedAt = now();
@@ -1214,16 +1281,6 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
         await save(held, run, {recordRequest: true});
         return {run, dispatch: false};
       }
-      const m = memOf(held, run.runId), pv = m.previews.get(stepId);
-      if (!pv || pv.hash !== step.token.hash) throw fail('APPROVAL_STATE_STALE');
-      // 실행 인자 · 지금 스냅숏의 해시가 확인 때와 같은가
-      // 기다림이 끝날 때마다 달라질 수 있어, 제한 · 금지 · 경계를 다 본 뒤 확인을 쓰기 바로 앞에서 한 번 더 본다(GB2)
-      const confirmSame = async () => {
-        let fresh;
-        try { fresh = await preview(held, step, argsFor(held, run, step), run); } catch (e) { throw fail(['CHIEF_RECIPIENT_MISMATCH', 'AUTH_CHANGED', 'ORIGIN_BOUNDARY_VIOLATION'].includes(e.code) ? e.code : 'APPROVAL_STATE_STALE'); }
-        if (digestOf(fresh.payload) !== step.token.argsDigest || digestOf(pv.payload) !== step.token.argsDigest || fresh.snapshotDigest !== step.token.previewSnapshotDigest) throw fail('APPROVAL_STATE_STALE');
-      };
-      await confirmSame();
       // 실행 앞 제한 강화(계획 때와 같은 순서)
       const motif = await P.readMotif(motifBrief, {compartment: held.compartment, taskSummary: m.taskSummary ?? run.goalPreview ?? '', account: held.account, timeoutMs: T.motifTimeoutMs});
       // 승인 순간의 고위험 차단 · 주의 모드는 원장에 남긴다(확인 카드를 폐기하고 단계를 닫는다). 이미 큐에 넘긴 submitted 단계는 결과 추적을 보존한다(GA8)
@@ -1324,7 +1381,8 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       let again0 = 'gone', banned = null;
       if (!ok && !res?.__timeout && now() - stepStart < T.stepTimeoutMs) {
         let again = null;
-        try { const r = await startStep(held, runId, step, 'dispatching', () => withTimeout(callAct(held, step, go.payload, runId), left())); again0 = r.state; again = await r.call; }
+        // 기다림 · 재확인 뒤 다시 부르기 직전에 절대 마감을 다시 본다. 남은 시간이 없으면 부르지 않는다(GD3)
+        try { const r = await startStep(held, runId, step, 'dispatching', () => (stepStart + T.stepTimeoutMs - now() <= 0 ? Promise.resolve({__timeout: true}) : withTimeout(callAct(held, step, go.payload, runId), left()))); again0 = r.state; again = await r.call; }
         catch (e) { if (e.code === 'CHIEF_WIPED' || e.code === 'AUTH_CHANGED') return {ok: false, code: e.code}; banned = e.code || 'FAILED'; }
         if (again0 === 'go') {
           step.attempts = 2;
@@ -1341,14 +1399,14 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     }
     // 결과 기록 직전 펜스. 계정이 바뀌었으면 새 회원에게 넘기지 않고 파일은 dispatching 그대로 둔다
     if (!same(held)) return {ok: false, code: 'AUTH_CHANGED'};
-    let after;
+    let after, finalOutcome = outcome;
     try {
       after = await inLine(held, async () => {
         fence(held);
         const run = await load(held, runId);
         const s = run && stepOf(run, stepId);
         if (!s || s.status !== 'dispatching') return run;
-        const finalOutcome = step.actionKind !== 'irreversible' && s.cancelRequested === true ? {status: 'cancelled', error: 'CANCELLED'} : outcome;
+        finalOutcome = step.actionKind !== 'irreversible' && s.cancelRequested === true ? {status: 'cancelled', error: 'CANCELLED'} : outcome;
         Object.assign(s, finalOutcome, {finishedAt: finalOutcome.status === 'submitted' ? null : now(), attempts: step.attempts || 1});
         if (!['completed', 'submitted'].includes(finalOutcome.status)) blockDependents(run, stepId, finalOutcome.error);
         await save(held, run, {recordRequest: finalOutcome.status === 'completed' || finalOutcome.status === 'submitted'});
@@ -1365,8 +1423,9 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     }
     if (!after) return {ok: false, code: same(held) ? 'CHIEF_WIPED' : 'AUTH_CHANGED'};
     void drive(held, runId);
-    if (outcome.status === 'outcome_unknown') return {ok: false, code: 'OUTCOME_UNKNOWN', run: viewOf(held, after)};
-    if (outcome.status === 'failed' && outcome.error === 'STEP_TIMEOUT') return {ok: false, code: 'STEP_TIMEOUT', run: viewOf(held, after)};
+    // 취소를 반영해 실제로 적은 결과로 답한다(GD2)
+    if (finalOutcome.status === 'outcome_unknown') return {ok: false, code: 'OUTCOME_UNKNOWN', run: viewOf(held, after)};
+    if (finalOutcome.status === 'failed' && finalOutcome.error === 'STEP_TIMEOUT') return {ok: false, code: 'STEP_TIMEOUT', run: viewOf(held, after)};
     return {ok: true, run: viewOf(held, after)};
   }
 

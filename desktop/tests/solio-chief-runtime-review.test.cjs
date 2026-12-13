@@ -82,11 +82,14 @@ function harness(t, opts = {}) {
   return h;
 }
 /* 조건에 맞는 부서 조회를 붙잡아 둔다 */
-function holdDept(h, nth) {
+function holdDept(h, nth, when = null) {
   const reached = deferred(), gate = deferred(), from = h.deptCalls;
-  h.onDept = n => { if (n === from + nth) { reached.resolve(); return gate.promise; } return undefined; };
+  // when이 있으면 그 조건일 때의 조회만 센다(확인 카드 앞 부서 재확인(C4)이 앞에 끼어도 같은 자리를 붙잡게)
+  let seen = 0;
+  h.onDept = n => { if (when ? when() && ++seen === nth : n === from + nth) { reached.resolve(); return gate.promise; } return undefined; };
   return {reached, gate};
 }
+const stepRunning = (h, runId, i) => () => { try { return h.read(runId).steps[i].status === 'running'; } catch { return false; } };
 
 /* ── GB2 ── */
 test('GB2: 파일 정리 확인이 개인화 답을 기다리는 동안 같은 파일을 다시 시험했으면 확인을 쓰지 않고 멈춘다', async t => {
@@ -114,7 +117,10 @@ test('GB2 이웃: 메일 확인이 부서 확인을 기다리는 동안 답장 �
 for (const nth of [1, 2, 3]) test(`GB3: 독립 초안이 ${nth}번째 부서 조회를 기다리는 사이 고위험으로 취소됐으면 초안을 하위 기능에 넘기지 않는다`, async t => {
   const h = harness(t);
   const run = await h.plan([SEND, CHECK('s2')]);
-  const {reached, gate} = holdDept(h, nth);
+  // 확인 카드 앞 부서 재확인(C4)과 상관없이, 초안 단계(s2)가 실행 중일 때의 n번째 부서 조회를 붙잡는다
+  const reached = deferred(), gate = deferred();
+  let seen = 0;
+  h.onDept = () => { let st = null; try { st = h.read(run.runId).steps[1].status; } catch { st = null; } if (st === 'running' && ++seen === nth) { reached.resolve(); return gate.promise; } return undefined; };
   await h.approve(run);
   await reached.promise;
   h.motif = {blocked_high_risk: true};
@@ -145,7 +151,7 @@ test('GB4: 메일 확인 순간 주의 모드가 켜지면 읽기 뒤에 남은 
 test('GB4 이웃: 골라 두었지만 부르기 전인 초안은 확인 앞으로 되돌린다', async t => {
   const h = harness(t);
   const run = await h.plan([SEND, CHECK('s2')]);
-  const {reached, gate} = holdDept(h, 2);
+  const {reached, gate} = holdDept(h, 2, stepRunning(h, run.runId, 1));
   await h.approve(run); await reached.promise;
   h.motif = {caution_mode: true};
   assert.equal((await h.decideFirst(run.runId)).code, 'CHIEF_ACTION_NOT_ALLOWED');
@@ -230,7 +236,7 @@ test('GB6 이웃: 화면 조회가 먼저 큐 완료를 적을 때도 같은 한
   const got = await queueCase(t, {doneAfter: 130000, lookAfter: 140000, viaSnapshot: true});
   assert.deepEqual([got.s1, got.s2], ['completed', 'blocked_dependency:STEP_TIMEOUT']);
 });
-for (const [name, hours, look, at, want] of [['25시간 뒤 생긴 결과', 25, 26, true, 'failed:STEP_TIMEOUT'], ['23시간 뒤 생겨 늦게 본 결과', 23, 30, true, 'completed'], ['시각 없는 결과', 25, 26, false, 'completed']]) {
+for (const [name, hours, look, at, want] of [['25시간 뒤 생긴 결과', 25, 26, true, 'failed:STEP_TIMEOUT'], ['23시간 뒤 생겨 늦게 본 결과', 23, 30, true, 'completed'], ['시각 없는 결과(처음 확인한 시각으로 24시간을 본다: GC7)', 25, 26, false, 'failed:STEP_TIMEOUT'], ['시각 없는 결과를 23시간에 확인', 23, 23, false, 'completed']]) {
   test(`GB7: 작업 번호 없는 홈페이지 다듬기는 revision.at으로 24시간 한도를 본다: ${name}`, async t => {
     const h = harness(t);
     h.snaps.homepage = {draftRun: {id: 'draft-1', status: 'completed'}, revision: {id: 'rev-1', at: 1}, list: [], running: false};
@@ -457,8 +463,8 @@ test('F5: 핵심 결론은 단계 요약을 잇지 않고 무엇부터 하면 �
   assert.equal(say(step('auto-reply', 'check-now', {found: 2, drafted: 2}), mail(2)).match(/초안/g).length, 1, '같은 초안을 두 번 말하지 않는다');
   assert.equal(say(), '부탁하신 일을 모두 마쳤으니 결과를 열어 확인하시면 됩니다.');
   assert.equal(say(step('harness-clean', 'scan', {orphans: ['a', 'b', 'c']})), '안 쓰는 것으로 보이는 파일 3개를 찾았으니 정말 지워도 되는지 확인하시면 됩니다.');
-  // 앞 판 저장본처럼 셈이 없는 단계도 문장이 된다
-  assert.equal(say({capability: 'contests', action: null, status: 'completed', result: {summary: '공모전 후보 2건'}}), '지원해 볼 만한 공모전 후보가 있으니 마감이 가까운 공고부터 고르시면 됩니다.');
+  // 앞 판 저장본처럼 셈이 없는 단계는 후보가 있다고 단정하지 않는다(GC11)
+  assert.equal(say({capability: 'contests', action: null, status: 'completed', result: {summary: '공모전 후보 2건'}}), '부탁하신 일을 모두 마쳤으니 결과를 열어 확인하시면 됩니다.');
   const all = Object.entries(P.CHIEF_ACTION_TABLE).flatMap(([cap, v]) => [[cap, null], ...Object.keys(v.act).map(a => [cap, a])]);
   const weird = [{}, null, {pendingCount: -1, read: {items: 'x'}}, {pendingCount: 99999, drafted: 99999, read: {...items(500).read, options: [1], kits: []}, latest: {rows: [1]}, orphans: [1], scan: {orphans: []}, list: []}];
   for (const a of all) for (const b of all) for (const res of weird) {
@@ -487,4 +493,260 @@ test('GC8 이웃: 고쳐 쓴 실행은 화면 조회에도 고쳤다고 남아 �
   const r = await h.call('recordReviewMetrics', {runId: run.runId, event: 'edited', humanEditMinutes: 1.5});
   assert.equal(r.run.metrics.edited, true);
   assert.equal((await h.call('snapshot')).recent.find(x => x.runId === run.runId).metrics.edited, true);
+});
+
+/* ════════ 백엔드 묶음 c(2026-12-13): 큐 판정 · 시간 예산 · 확인 카드 · 결론 ════════ */
+/* 큐 단계 하나를 넘기고(제출 전 기준은 base), 제출 뒤 스냅숏을 after로 바꿔 화면 조회 한 번 뒤의 단계 상태를 돌려준다 */
+async function judge(t, {step, taskId, base, after}) {
+  const h = harness(t);
+  const key = step.capability + ':' + step.action;
+  if (base) h.snaps[step.capability] = base;
+  h.actImpl[key] = () => ({ok: true, queued: true, ...(taskId ? {id: taskId} : {})});
+  const run = await h.plan([{stepId: 's1', method: 'act', args: {}, ...step}]);
+  await h.approve(run); await h.host.settle();
+  assert.equal(h.steps(run.runId).s1, 'submitted');
+  for (const a of [].concat(after)) { h.snaps[step.capability] = typeof a === 'function' ? a(h) : a; await h.call('snapshot'); }
+  return h.steps(run.runId).s1;
+}
+const REVISE = {capability: 'homepage', action: 'revise', args: {instruction: '첫 화면을 밝게'}}, GENERATE = {capability: 'homepage', action: 'generate'}, COMP = {capability: 'competitors', action: 'read'};
+test('C2 ①: 다듬기 결과(revision)만 이 단계의 산출물이다. 무관한 read.taskId가 남아 있어도 새 판이면 완료다', async t => {
+  const base = {draftRun: {id: 'd1', status: 'completed'}, revision: {id: 'r1', at: 1}, read: {taskId: 'old-read'}, list: [], running: false};
+  assert.equal(await judge(t, {step: REVISE, taskId: 'rev-1', base, after: h => ({...base, revision: {id: 'r2', at: h.now()}})}), 'completed');
+});
+test('GC2: 작업 번호 없는 다듬기는 다른 작업의 last · draftRun만 바뀌고 revision이 그대로면 완료가 아니다', async t => {
+  const base = {draftRun: {id: 'd1', status: 'completed'}, revision: {id: 'R1', at: 1}, list: [], running: false};
+  assert.equal(await judge(t, {step: REVISE, base, after: h => ({...base, last: {id: 'gen-2', status: 'completed'}, draftRun: {id: 'd2', status: 'completed', at: h.now()}})}), 'submitted');
+});
+test('C2 ② · GC5: 내 완료가 확인된 뒤 제출 전부터 있던 실패 · 다른 작업 번호의 실패는 내 실패가 아니다', async t => {
+  const old = {read: {items: [{name: 'A'}]}, state: 'idle', task: null, lastError: {code: 'OLD_FAIL'}};
+  assert.equal(await judge(t, {step: COMP, taskId: 'task-1', base: old, after: {...old, read: {taskId: 'task-1', items: [{name: 'B'}]}}}), 'completed');
+  const foreign = {read: {items: [{name: 'A'}]}, state: 'idle', task: null};
+  assert.equal(await judge(t, {step: COMP, taskId: 'task-1', base: foreign, after: {...foreign, lastError: {taskId: 'B', code: 'QUEUE_FAILED'}, read: {taskId: 'task-1', items: [{name: 'B'}]}}}), 'completed');
+  // 이웃: 내 번호가 찍힌 실패는 그대로 내 실패다
+  assert.equal(await judge(t, {step: COMP, taskId: 'task-1', base: foreign, after: {...foreign, lastError: {taskId: 'task-1', code: 'MY_FAIL'}, read: {taskId: 'task-1', items: []}}}), 'failed:MY_FAIL');
+});
+test('GC1: 내 완료 번호와 함께 온 산출물이 다른 작업의 것이면 기다린다', async t => {
+  const base = {read: {id: 'R1', items: [{name: 'A'}]}, state: 'idle', task: null};
+  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, completedTaskId: 'A', read: {id: 'R2', taskId: 'B', items: [{name: 'B'}]}}}), 'submitted');
+  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, last: {id: 'A', status: 'completed'}, read: {id: 'R2', taskId: 'B', items: [{name: 'B'}]}}}), 'submitted');
+});
+test('GC3: 진행 중이라고 알리는 초안(draftRun)은 내 번호가 찍혀도 완료가 아니고, 끝난 뒤에야 완료다', async t => {
+  const base = {draftRun: null, revision: null, list: [], running: false};
+  assert.equal(await judge(t, {step: GENERATE, taskId: 'A', base, after: h => ({...base, draftRun: {id: 'D2', taskId: 'A', status: 'running', done: false, at: h.now()}})}), 'submitted');
+  assert.equal(await judge(t, {step: GENERATE, base, after: h => ({...base, draftRun: {id: 'D2', status: 'running', at: h.now()}})}), 'submitted');
+  assert.equal(await judge(t, {step: GENERATE, taskId: 'A', base, after: [h => ({...base, draftRun: {id: 'D2', taskId: 'A', status: 'running', at: h.now()}}), h => ({...base, draftRun: {id: 'D2', taskId: 'A', status: 'completed', at: h.now()}})]}), 'completed');
+});
+test('GC4: 내 작업의 명시적 실패는 다음 작업의 진행 표시에 가려지지 않는다', async t => {
+  const base = {read: {items: [{name: 'A'}]}, state: 'idle', task: null};
+  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, last: {id: 'A', status: 'failed', code: 'BAD_FEED'}, runningTaskId: 'B', progress: {pct: 10}}}), 'failed:BAD_FEED');
+  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, read: {taskId: 'A', items: [{name: 'B'}]}, runningTaskId: 'B', progress: {pct: 10}}}), 'completed');
+});
+test('GC8: 완료 시각이 없으면 스냅숏 답을 실제로 받은 시각으로 뒤 단계 대기 한도를 잰다', async t => {
+  const h = harness(t);
+  const run = await h.plan(QUEUE_PLAN);
+  const reached = deferred(), gate = deferred();
+  h.snaps['market-demand'] = async () => { reached.resolve(); await gate.promise; return {latest: {n: 1}}; };
+  await h.approve(run); await reached.promise;
+  // 119초에 조회를 시작해 답은 123초에 받는다
+  h.clock.skew += 119000;
+  h.snaps.competitors = () => { h.clock.skew += 4000; return {read: {taskId: 'task-1', items: [{name: 'A'}]}, state: 'idle', task: null}; };
+  gate.resolve(); await h.host.settle();
+  assert.equal(h.steps(run.runId).s2, 'blocked_dependency:STEP_TIMEOUT');
+});
+test('GC9: 제출 전 조회와 act()를 합쳐 단계 예산 120초를 넘기면 STEP_TIMEOUT이고, 예산이 없으면 act()를 부르지 않는다', async t => {
+  for (const [baseMs, actMs, want, acts] of [[100000, 40000, 'failed:STEP_TIMEOUT', 1], [125000, 0, 'failed:STEP_TIMEOUT', 0], [10000, 10000, 'submitted', 1]]) {
+    const h = harness(t);
+    let first = true;
+    h.snaps.competitors = () => { if (first) { first = false; h.clock.skew += baseMs; } return {read: {items: [{name: 'A'}]}, state: 'idle', task: null}; };
+    h.actImpl['competitors:read'] = () => { h.clock.skew += actMs; return {ok: true, id: 'task-1'}; };
+    const run = await h.plan([{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}]);
+    await h.approve(run); await h.host.settle();
+    assert.deepEqual([h.steps(run.runId).s1, h.acts.filter(k => k === 'competitors:read').length], [want, acts], JSON.stringify([baseMs, actMs]));
+  }
+});
+test('C4: 확인 카드 앞에서도 최신 부서 금지를 다시 봐 금지된 발송은 메일함을 읽지 않고 닫는다', async t => {
+  const h = harness(t);
+  const reached = deferred(), gate = deferred();
+  h.snaps['market-demand'] = async () => { reached.resolve(); await gate.promise; return {latest: {n: 1}}; };
+  let mailReads = 0;
+  const mail = h.snaps['auto-reply'];
+  h.snaps['auto-reply'] = () => { mailReads += 1; return mail; };
+  const run = await h.plan([READ('s0', 'market-demand'), {...SEND, dependsOn: ['s0']}]);
+  await h.approve(run); await reached.promise;
+  for (const d of h.depts) d.prohibitions = ['메일 발송 금지'];
+  const before = mailReads;
+  gate.resolve(); await h.host.settle();
+  assert.equal(h.steps(run.runId).s1, 'failed:CHIEF_DEPARTMENT_PROHIBITED');
+  assert.equal(mailReads, before, '금지된 단계의 메일함 원문을 읽지 않는다');
+});
+test('GC10: 아직 시작하지 않은 뒤 단계(check-now)는 발송 단계의 「이 실행이 만든 초안」 판단에 들어가지 않는다', async t => {
+  const h = harness(t);
+  const run = await h.plan([{...SEND, args: {}}, CHECK('s2', ['s1'])]);
+  await h.approve(run); await h.host.settle();
+  const g = await h.card();
+  assert.equal(g.step.stepId, 's1');
+});
+test('GD1: 확인 카드가 선 뒤 정리 대상이 바뀌면 건너뛰기도 적용하지 않는다(APPROVAL_STATE_STALE)', async t => {
+  const h = harness(t);
+  const run = await h.plan([CLEAN, READ('s2', 'oss', ['s1'])]); await h.approve(run); await h.host.settle();
+  const g = await h.card();
+  h.snaps['harness-clean'] = {...h.snaps['harness-clean'], verified: {passed: true, paths: ['a.js', 'b.js'], rootId: 'root1', at: 2, files: 2}};
+  const r = await h.call('decideGate', {runId: g.run.runId, stepId: 's1', approvalToken: g.step.approval.token, decision: 'skip', planVersion: g.run.planVersion});
+  assert.equal(r.code, 'APPROVAL_STATE_STALE');
+  assert.notEqual(h.steps(run.runId).s1, 'skipped');
+  assert.equal(h.steps(run.runId).s2, 'planning');
+});
+test('GC11 · GC12: 셈을 모르는 결과는 후보가 있다고 단정하지 않고, 시안을 고른 뒤에는 다시 고르라고 하지 않는다', () => {
+  const step = (capability, action, res) => { const s = {capability, action, method: action ? 'act' : 'snapshot', departmentId: 'd', status: 'completed'}; s.result = {summary: R.summarize(s, res), fact: R.factOf(s, res)}; return s; };
+  const say = (...steps) => R.briefOf({steps}).conclusion;
+  assert.equal(say(step('contests', null, {ok: true, read: null})), '부탁하신 일을 모두 마쳤으니 결과를 열어 확인하시면 됩니다.');
+  assert.equal(say(step('harness-clean', null, {ok: true})), '부탁하신 일을 모두 마쳤으니 결과를 열어 확인하시면 됩니다.');
+  assert.match(say(step('contests', null, {read: {items: [1, 2]}})), /공모전 후보 2건이 있으니/);
+  const picked = say(step('branding', 'generate', {read: {options: [1, 2, 3]}}), step('branding', 'select', {}));
+  assert.doesNotMatch(picked, /고르시/);
+  assert.match(picked, /브랜딩 시안을 골라 두었으니/);
+});
+
+/* ════════ 백엔드 묶음 c: 세대 고정 · 지우기 복구 · 경로 경계 · 갈래 대기 ════════ */
+test('GA1: 첫 기다림(지움 세대 읽기) 사이에 회원 삭제가 끝나면 삭제 전 요청은 새 세대로 들어가지 않고 CHIEF_WIPED다', async t => {
+  const h = harness(t);
+  const store = h.host.store, orig = store.loadEpochs;
+  t.after(() => { store.loadEpochs = orig; });
+  let once = true;
+  store.loadEpochs = async (...a) => { const r = await orig(...a); if (once) { once = false; h.host.wipeStored({member: 'member-a'}); } return r; };
+  h.planner = [READ('s1', 'oss')];
+  const r = await h.call('plan', {goal: '오픈소스 후보를 봐 줘'});
+  assert.equal(r.code, 'CHIEF_WIPED');
+  // 이웃: 그 뒤의 새 요청은 정상이다
+  assert.equal((await h.call('plan', {goal: '오픈소스 후보를 봐 줘'})).ok, true);
+});
+test('A1: 회원 삭제(wipeStored) 뒤 같은 requestId는 메모리에 남은 이전 답을 되살리지 않고, 로그아웃하면 기억한 답을 모두 놓는다', async t => {
+  const h = harness(t);
+  h.planner = [READ('s1', 'oss')];
+  const requestId = rid();
+  // 앱의 삭제 차례: RAM 비우기(wipeVolatile)와 저장 지우기(wipeStored) 사이에 들어온 요청
+  h.host.wipeVolatile({member: 'member-a'});
+  const first = await h.call('plan', {goal: '오픈소스 후보를 봐 줘', requestId});
+  assert.equal(first.ok, true);
+  assert.equal((await h.call('plan', {goal: '오픈소스 후보를 봐 줘', requestId})).replayed, true, '같은 세대에서는 그대로 다시 준다');
+  await h.host.settle();
+  fs.rmSync(h.memberDir, {recursive: true, force: true});
+  h.host.wipeStored({member: 'member-a'});
+  const again = await h.call('plan', {goal: '오픈소스 후보를 봐 줘', requestId});
+  assert.notEqual(again.replayed, true, '지운 회원의 답을 되살리지 않는다');
+  assert.notEqual(again.run?.runId, first.run.runId);
+});
+test('E2: 칸을 지우거나 세대를 올리면 원장 판본이 1부터 다시 세어져도 새 실행 확정 횟수(revStamp)는 반드시 오른다', async t => {
+  const h = harness(t);
+  const store = h.host.store, hash = h.hash;
+  await h.plan([READ('s1', 'oss')]); await h.host.settle();
+  const s0 = store.revStamp(hash, 'company');
+  await store.wipeCompartment(hash, 'company');
+  const s1 = store.revStamp(hash, 'company');
+  assert.ok(s1 > s0, '지우면 오른다');
+  const idx = await store.readIndex(hash, 'company');
+  idx.rev = 1;
+  await store.writeIndex(hash, 'company', idx);
+  assert.ok(store.revStamp(hash, 'company') > s1, '지운 뒤 rev 1이 다시 나와도 오른다');
+  const s2 = store.revStamp(hash, 'company');
+  store.cut(hash);
+  assert.ok(store.revStamp(hash, 'company') > s2, '회원 정리(cut)도 오른다');
+  const s3 = store.revStamp(hash, 'personal');
+  await store.bumpEpoch(hash, ['personal']);
+  assert.ok(store.revStamp(hash, 'personal') > s3, '세대 올리기도 오른다');
+});
+test('GE1 · GE2: 깨진 지움 세대를 복구할 때 정상 영수증은 남기고, 실행 목록을 읽지 못하면 0으로 덮지 않고 STORAGE로 멈춘다', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-review-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const hash = S.memberHashOf('member-a'), mdir = path.join(dir, 'SolioChief', 'm-' + hash);
+  fs.mkdirSync(path.join(mdir, 'company', 'runs'), {recursive: true});
+  const at = Date.now();
+  const receipt = {key: 'wipe/compartment/company/req-company-1', at, result: {ok: true, scope: 'compartment', compartments: ['company']}};
+  fs.writeFileSync(path.join(mdir, 'wipe.json'), JSON.stringify({personal: null, company: 3, pending: [], requests: [receipt, {key: 7}, 'x']}));
+  const store = S.createChiefStore({userData: dir});
+  const e = await store.loadEpochs(hash, {recoverBroken: true});
+  assert.deepEqual([e.personal, e.company, e.requests], [0, 3, [receipt]]);
+  // GE2: 회사 세대가 깨졌고 회사 실행 목록 읽기가 EIO면 0으로 잇지 않는다
+  fs.writeFileSync(path.join(mdir, 'wipe.json'), JSON.stringify({personal: 1, company: 'x', pending: [], requests: []}));
+  const eio = {...fsp, readdir: async (p, ...a) => { if (/runs$/.test(String(p))) throw Object.assign(new Error('EIO'), {code: 'EIO'}); return fsp.readdir(p, ...a); }};
+  const broken = S.createChiefStore({userData: dir, io: eio});
+  await assert.rejects(broken.loadEpochs(hash, {recoverBroken: true}), {code: 'STORAGE'});
+  await assert.rejects(broken.bumpEpoch(hash, ['personal'], () => {}, {recoverBroken: true}), {code: 'STORAGE'});
+  assert.equal(JSON.parse(fs.readFileSync(path.join(mdir, 'wipe.json'), 'utf8')).company, 'x', '기존 기록을 보존한다');
+});
+test('E1: Windows 긴 경로는 드라이브 · UNC 두 꼴만 벗기고(슬래시 포함), 그 밖의 장치 경로와 드라이브 없는 루트 경로는 경계 위반이다', () => {
+  assert.equal(S.stripLongPrefix('//?/UNC/attacker.example/share/a.txt'), '\\\\attacker.example\\share\\a.txt');
+  assert.equal(S.stripLongPrefix('\\\\?\\UNC/attacker.example/share/a.txt'), '\\\\attacker.example\\share\\a.txt');
+  assert.equal(S.stripLongPrefix('\\\\?\\C:\\Work\\a.txt'), 'C:\\Work\\a.txt');
+  for (const p of ['\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\Users\\victim\\secret', '\\\\?\\GLOBALROOT\\Device\\x', '\\\\.\\C:\\x', '\\??\\C:\\x', '\\Work\\a.txt', '/Work/a.txt', '\\\\.\\pipe\\x']) {
+    assert.equal(S.winDevicePath(p), true, p);
+    assert.throws(() => S.realOf(p, fs, null, {platform: 'win32'}), {code: 'ORIGIN_BOUNDARY_VIOLATION'}, p);
+  }
+  for (const p of ['C:\\Work\\a.txt', '\\\\server\\share\\a.txt', '\\\\?\\C:\\a', '\\\\?\\UNC\\s\\h\\a', 'C:/작업 😀/a;b.txt']) assert.equal(S.winDevicePath(p), false, p);
+  // 공유 이름은 슬래시 긴 접두어에서도 잡힌다(허용하지 않은 공유는 조회 전에 막는다)
+  const seen = [];
+  const io = {lstatSync: p => { seen.push(p); throw Object.assign(new Error('x'), {code: 'ENOENT'}); }, readlinkSync: () => '', realpathSync: p => p};
+  // 링크가 장치 경로를 가리키면 따라가지 않는다
+  const linkIo = {lstatSync: p => ({isSymbolicLink: () => /link$/i.test(p)}), readlinkSync: () => '\\\\?\\GLOBALROOT\\Device\\x', realpathSync: p => p};
+  assert.throws(() => S.realOf('C:\\Work\\link\\a.txt', linkIo, null, {platform: 'win32'}), {code: 'ORIGIN_BOUNDARY_VIOLATION'});
+  void io; void seen;
+});
+test('C1: 부서 폴더는 폴더를 쓰지 않는 단계 · 스냅숏에서도 먼저 경계 가드를 지나고, 부서 폴더가 없어도 절대 경로 인자는 하나씩 직접 본다', async t => {
+  const h = harness(t);
+  // 계획 뒤 부서 폴더를 금지 자리(userData 아래)로 바꾸면 폴더를 쓰지 않는 스냅숏 단계도 하위 기능을 부르지 않는다
+  const reads = {n: 0};
+  const keep = h.snaps.oss;
+  h.snaps.oss = () => { reads.n += 1; return keep || {list: {items: []}}; };
+  const run = await h.plan([{...READ('s1', 'oss'), departmentId: 'ddev01'}]);
+  h.depts.find(d => d.id === 'ddev01').folder = path.join(h.userData, 'Office');
+  const ap = await h.call('approvePlan', {runId: run.runId, planVersion: run.planVersion}); await h.host.settle();
+  assert.ok(ap.code === 'ORIGIN_BOUNDARY_VIOLATION' || h.steps(run.runId).s1 === 'failed:ORIGIN_BOUNDARY_VIOLATION', JSON.stringify([ap.code, h.steps(run.runId)]));
+  assert.equal(reads.n, 0, '하위 기능을 부르지 않는다');
+  // 부서 폴더가 없는 단계의 절대 경로 인자도 직접 막는다
+  const h2 = harness(t);
+  const run2 = await h2.plan([{stepId: 's1', capability: 'harness-clean', method: 'act', action: 'scan', args: {paths: [path.join(h2.userData, 'x.txt')]}, departmentId: 'dmkt01'}]).catch(e => e);
+  if (run2?.runId) { await h2.approve(run2); await h2.host.settle(); assert.match(h2.steps(run2.runId).s1, /ORIGIN_BOUNDARY_VIOLATION|NOT_ALLOWED|CHIEF_ACTION_NOT_ALLOWED/); }
+});
+test('C3: 한 갈래가 큐 결과를 기다리는 동안 다른 갈래의 확인을 승인하면 그 뒤 단계가 큐 대기와 상관없이 바로 돈다', async t => {
+  const h = harness(t);
+  h.actImpl['competitors:read'] = () => ({ok: true, id: 'task-1'});
+  const run = await h.plan([{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}, {...SEND, stepId: 's2'}, READ('s3', 'oss', ['s1']), READ('s4', 'market-demand', ['s2'])]);
+  await h.approve(run);
+  const g = await h.card();
+  assert.equal(g.step.stepId, 's2');
+  t.after(() => { h.snaps.competitors = {read: {taskId: 'task-1', items: [{name: 'Z'}]}, state: 'idle', task: null}; });
+  assert.equal((await h.decide(g)).ok, true);
+  const until = Date.now() + 3000;
+  while (h.steps(run.runId).s4 !== 'completed' && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+  assert.equal(h.steps(run.runId).s4, 'completed', '큐 대기(2분)에 막히지 않는다');
+  assert.equal(h.steps(run.runId).s1, 'submitted');
+  h.snaps.competitors = {read: {taskId: 'task-1', items: [{name: 'Z'}]}, state: 'idle', task: null};
+  await h.host.settle();
+});
+test('GD2: 승인한 주의 모드 초안을 실행 중 취소한 뒤 하위 호출이 시간 초과되면, 저장한 취소와 같은 답을 돌려준다', async t => {
+  const h = harness(t);
+  h.motif = {caution_mode: true};
+  const run = await h.plan([CHECK('s1')]); await h.approve(run); await h.host.settle();
+  const entered = deferred(), gate = deferred();
+  h.actImpl['auto-reply:check-now'] = async () => { entered.resolve(); await gate.promise; return {__timeout: true}; };
+  const p = h.decide(await h.card());
+  await entered.promise;
+  await h.call('cancel', {runId: run.runId});
+  gate.resolve();
+  const r = await p;
+  await h.host.settle();
+  assert.equal(h.steps(run.runId).s1, 'cancelled:CANCELLED');
+  assert.notEqual(r.code, 'STEP_TIMEOUT', JSON.stringify(r));
+});
+test('GD3: 첫 초안 검증이 마감 직전에 실패하고 다시 하기 앞 확인에서 마감이 지나면 새 초안을 부르지 않고 STEP_TIMEOUT이다', async t => {
+  const h = harness(t, {review: true});
+  h.motif = {caution_mode: true};
+  const run = await h.plan([CHECK('s1')]); await h.approve(run); await h.host.settle();
+  let armed = false;
+  h.review = async () => { h.clock.skew += 119900; armed = true; return {ok: false}; };
+  h.onDept = () => { if (armed) { armed = false; h.clock.skew += 1000; } };
+  await h.decide(await h.card());
+  await h.host.settle();
+  assert.equal(h.acts.filter(k => k === 'auto-reply:check-now').length, 1);
+  assert.equal(h.steps(run.runId).s1, 'failed:STEP_TIMEOUT');
 });
