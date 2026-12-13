@@ -222,6 +222,7 @@ function wireWriteGuard(getScope, onBlock, splitWords) {
     if (typeof orig !== 'function') return;
     const guarded = function guarded(...args) {
       if (getScope() && (flagIdx === undefined || isWrite(args[flagIdx]))) {
+        if (name === 'createWriteStream' && args[0] == null && Number.isInteger(args[1]?.fd) && args[1].fd >= 0) return orig.apply(this, args);
         for (const i of idxs) {
           const err = check(args[i], name.replace(/Sync$/, ''), follow, promise);
           if (err && promise) return Promise.reject(err);
@@ -256,16 +257,17 @@ function wireWriteGuard(getScope, onBlock, splitWords) {
     const g = function guardedChild(...a) {
       const sc = getScope(); if (!sc) return orig[name].apply(this, a);
       const cb = typeof a[a.length - 1] === 'function' ? [a.pop()] : [];
-      const [file, args, o] = isExec || !Array.isArray(a[1]) ? [a[0], [], a[1]] : a;
+      const [file, args, o] = !isExec && Array.isArray(a[1]) ? a : [a[0], [], a[1] ?? a[2]];
       const opts = { ...(o && typeof o === 'object' ? o : {}) };
       // GA4·GA21·GA31: 부모 process.env 전체가 아니라 선별한 기본 환경만 물려주고, 넘겨받은 env도 같은 선별을 거친다
       // GA3: 호출자 env의 SYNK_LOOP_* 는 먼저 모두 지우고, 이 문맥이 물려받은 경로 키와 검증한 격리 값만 다시 넣는다(도우미 부재도 부재로 승계)
       const env = sc.filterEnv(opts.env || sc.safeEnv || {});
-      for (const k of Object.keys(env)) if (/^SYNK_LOOP_/i.test(k)) delete env[k];
+      for (const k of Object.keys(env)) if (/^(?:SYNK_LOOP_|GIT_CEILING_DIRECTORIES$)/i.test(k)) delete env[k];
       for (const [k, v] of Object.entries(sc.loopEnv || {})) if (!/^SYNK_LOOP_(?:PROTECT_ROOT|ALLOW_WRITE|PROTECT_BRIDGE|LOWIL_HELPER|POSIX_HELPER|ENV_ALLOW)$/i.test(k)) env[k] = v;
       Object.assign(env, { SYNK_LOOP_PROTECT_ROOT: sc.root, SYNK_LOOP_ALLOW_WRITE: sc.allow });
       for (const [k, v] of [['SYNK_LOOP_PROTECT_BRIDGE', (sc.protect || [])[0]], ['SYNK_LOOP_LOWIL_HELPER', sc.lowil], ['SYNK_LOOP_POSIX_HELPER', sc.posix], ['SYNK_LOOP_ENV_ALLOW', (sc.envAllow || []).join(',')]]) if (v) env[k] = v;
       if (sc.nodeOptions && !String(env.NODE_OPTIONS || '').includes(sc.nodeOptions)) env.NODE_OPTIONS = `${env.NODE_OPTIONS || ''} ${sc.nodeOptions}`.trim();
+      env.GIT_CEILING_DIRECTORIES = path.dirname(path.resolve(sc.allow));
       opts.env = env;
       if (name === 'fork') {
         if (opts.execPath !== undefined) { const n = nodeExe(opts.execPath); if (!n) throw denyChild('fork execPath는 이 node만 허용'); opts.execPath = n; }
@@ -701,7 +703,8 @@ if (-not ('SynkWalBridge' -as [type])) {
 }
 `;
 const BRIDGE_OPS = String.raw`
-$ops = @([IO.File]::ReadAllText($inFile, [Text.Encoding]::UTF8) | ConvertFrom-Json)
+$parsed = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($inFile, [Text.Encoding]::UTF8))
+$ops = @($parsed)
 $res = @(foreach ($o in $ops) {
   if ($o.op -eq 'isolate') { [SynkWalBridge]::Isolate([string]$o.path, [string]$o.dest, [string]$o.expectHash, [string]$o.daclTo) }
   elseif ($o.op -eq 'inherit') { [SynkWalBridge]::Inherit([string]$o.path, [string]$o.sddl, [string]$o.expectFileId) }

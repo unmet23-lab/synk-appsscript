@@ -199,6 +199,7 @@ function safeCleanupOwnedDir(dir, expected, token, tokenFile = 'run-owner.json',
  * @param {string} o.repoRoot
  * @param {string[]} o.allowedPaths 워커가 고칠 수 있는 경로(파일·폴더)
  * @param {string[]} [o.testPaths] 시험 경로(새 [ID] 회귀 시험 허용)
+ * @param {boolean} [o.useWarmPool=true] Git 저장소는 검증한 HEAD 사본에서 격리 작업본을 준비한다.
  * @param {string[]} [o.contextPaths] 격리 사본에 함께 복사할 읽기 문맥(반입 대상 아님)
  * @param {Function} o.runWorker async ({workDir, round, findings, prompt, env}) => {ok:boolean}
  * @param {Function} o.runReview async ({workDir, round}) => {findings:object[]}
@@ -298,7 +299,35 @@ async function runWorkerReviewLoop(o = {}) {
     const initialTargetHashes = targetStateMap(repoRoot, targetScopes);
     const baseModes = new Map();
     const baseIds = new Map();
-    const baseStart = copyWithBaseHashes(repoRoot, [workDir, baseDir], [...new Set([...targetScopes, ...contextPaths])], baseModes, baseIds);
+    const scopes = [...new Set([...targetScopes, ...contextPaths])];
+    // 원본의 파일 ID와 해시는 반드시 같은 핸들에서 잡는다. 공유 .git은 워커에게 노출하지 않는다.
+    const gitRepo = fs.existsSync(path.join(repoRoot, '.git'));
+    const baseStart = copyWithBaseHashes(repoRoot, gitRepo ? [baseDir] : [workDir, baseDir], scopes, baseModes, baseIds);
+    if (gitRepo) {
+      let useBase = true;
+      if (o.useWarmPool !== false && process.env.SYNK_WARM_POOL !== 'off') {
+        try {
+          const { acquireWarmWorktree, releaseWarmWorktree } = await import('../lib/따뜻한사본풀.mjs');
+          const lease = acquireWarmWorktree({ repoRoot, poolDir: o.poolDir, holderId: runId, targetCommit: 'HEAD',
+            fetchRemote: null, reconnectNodeModules: false, lightSparse: false });
+          let local;
+          try {
+            const modes = new Map();
+            const copied = copyWithBaseHashes(lease.slotDir, [workDir], scopes, modes);
+            local = diffStateMaps(baseStart, copied).length > 0 || diffStateMaps(baseModes, modes).length > 0;
+          } finally {
+            const result = releaseWarmWorktree(lease, { reset: false });
+            if (!result.released || result.error) throw new Error(result.error || 'WARM_SLOT_LEASE_LOST');
+          }
+          useBase = local;
+          log.push({ step: 'worktree', fallback: lease.fallback, reused: lease.reused, local, elapsedMs: lease.elapsedMs });
+        } catch (e) {
+          log.push({ step: 'worktree', fallback: true, reason: e.code || e.message });
+        }
+      }
+      // snapshot은 대상을 비운 뒤 복사한다. HEAD에만 있는 삭제 파일과 복사 중단 잔여물도 제거한다.
+      if (useBase) snapshot(baseDir, workDir, mode => mode & 0o777);
+    }
     sealGitBoundary(workDir); // GC22
     const gitBase = path.join(sessionDir, 'git-base'); // 워커가 커밋해도 검수의 git diff가 시작 내용과 대조되게 검수 전에 되돌린다(GF1)
     fs.cpSync(path.join(workDir, '.git'), gitBase, { recursive: true });

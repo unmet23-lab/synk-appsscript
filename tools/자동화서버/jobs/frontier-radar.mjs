@@ -253,7 +253,8 @@ async function frontierRadar(c) {
     throw e;
   }
   // r4 GA8: <날>.json에 기록한 뒤에는 되돌리지 않는다. 오류 이력 · 마지막 오류 후보의 failed/ 이동을 마치고 latest.json을 쓴다(실패하면 오류만 전파한다)
-  for (const n of Object.keys(새이력)) if (!전체.includes(n)) delete 새이력[n];
+  const 전체이름 = new Set([...전체, ...잔여.map(원래이름)]);
+  for (const n of Object.keys(새이력)) if (!전체이름.has(n)) delete 새이력[n];
   원자JSON(이력파일, 새이력, 0o640);
   const 실패방 = 실패로.length ? 링크없이만들기(c.p.data, path.join(칸, 'failed')) : null;
   for (const v of 실패로) v.archived = `failed/${정한자리로(v.claimed, 실패방, v.archived.slice('failed/'.length), 줄기(v.file), now)}`;

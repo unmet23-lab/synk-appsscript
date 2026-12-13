@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { acquireWarmWorktree, releaseWarmWorktree } from './lib/따뜻한사본풀.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createDeadline, formatKstDate, readJsonSafeSync, sha256Hex, stripUtf8Bom, writeFileAtomicSync } from './lib/cortex-common.mjs';
 
@@ -600,7 +601,22 @@ export function ledgerPath(repo = REPO, env = process.env) {
   return path.join(os.homedir(), 'SYNK_보안', '오리진', '자율엔진_원장.json');
 }
 
-export async function runAutonomyCycle({ env = process.env, now: nowIn = Date.now(), store = null, ledgerFile = null, metricsAdapter = null, metrics = null, reactions = [], comprehension = null, departments = DEPARTMENTS, cards = [], originalCards = null, repo = REPO } = {}) {
+// 실제 판정은 고정한 커밋 위에서 한다. 원장과 사전 검사 직후의 재확인은 항상 원본 기준이다.
+export async function runAutonomyCycle(options = {}) {
+  const { repo = REPO, env = process.env, useWarmPool, poolDir } = options;
+  // 저장소를 지정하지 않고 원장만 주입한 순수 판정은 작업본을 만들지 않는다.
+  const isolated = options.isolatedWorktree ?? Boolean(options.repo || poolDir || useWarmPool === true || (!options.store && !options.ledgerFile));
+  if (!isolated || autonomyMode(env) === 'manual_paused' || !fs.existsSync(path.join(repo, '.git'))) return decideCycle(options);
+  const lease = acquireWarmWorktree({ repoRoot: repo, poolDir, env, useWarmPool, lightSparse: false, reconnectNodeModules: false, targetCommit: 'HEAD', fetchRemote: null, holderId: 'origin-' + process.pid });
+  try {
+    return await decideCycle(options, lease.slotDir);
+  } finally {
+    try { releaseWarmWorktree(lease, { reset: false }); }
+    catch (err) { console.warn(`판정 사본 반납 실패 (${lease.slotDir}) ${err.message}`); }
+  }
+}
+
+async function decideCycle({ env = process.env, now: nowIn = Date.now(), store = null, ledgerFile = null, metricsAdapter = null, metrics = null, reactions = [], comprehension = null, departments = DEPARTMENTS, cards = [], originalCards = null, repo = REPO } = {}, workDir = repo) {
   const mode = autonomyMode(env);
   // GE25 — 예약 날짜는 비동기 조회 · 이해도 검사가 끝난 뒤 잠금 직전 시각으로 다시 계산한다(고정 숫자 now는 경과 벽시계를 더한다)
   const t0 = Date.now();
@@ -675,11 +691,11 @@ export async function runAutonomyCycle({ env = process.env, now: nowIn = Date.no
   const sameScopeOf = (p0, resolved) => scopePaths(p0).every((f, i) => resolved[i] === path.posix.normalize(bridge.normalizeRepoPath(f)));
   const entries = proposals.map((p0) => {
     // GD4 — 해석한 실제 경로를 승인 지문 · 브리핑 키에 봉인
-    const resolved = scopePaths(p0).map((f) => resolveTargetRealRel(f, repo).realRel);
+    const resolved = scopePaths(p0).map((f) => resolveTargetRealRel(f, workDir).realRel);
     // GA10 — 해석한 실제 경로(링크 뒤 파일명)도 결정 로그에 남기 전에 개인정보 검사를 한다
     const badScope = rawOrPii(resolved);
     if (badScope) { dropped.push({ kind: 'card', why: badScope }); return null; }
-    const p = { ...p0, touchesSanctuary: sanctuaryTouched(p0, bridge, repo), resolvedScope: resolved };
+    const p = { ...p0, touchesSanctuary: sanctuaryTouched(p0, bridge, workDir) || (workDir !== repo && sanctuaryTouched(p0, bridge, repo)), resolvedScope: resolved };
     for (const k of D14_RISK_FLAGS) if (p[k] !== undefined) p[k] = riskOn(p[k]); // GC5
     const spec = approvalBundleSha256(p);
     // GA11 · CA5 — 예약 키의 스펙 지문은 resolvedScope를 넣기 전 원래 꼴(baseSpec)로 계산해 옛 원장의 완료 기록 · 이월 순위와 이어지게 한다.
@@ -738,7 +754,7 @@ export async function runAutonomyCycle({ env = process.env, now: nowIn = Date.no
     }
     const ent = comprehension && typeof comprehension === 'object' && typeof comprehension !== 'function' ? comprehension[p.key] : undefined;
     // 맵은 { score, specSha256 } 꼴이고 지문이 같을 때만 — key만 같은 다른 스펙에 옛 점수를 쓰지 않는다
-    const raw = typeof comprehension === 'function' ? await comprehension(deepFreezeClone(p)) : ent && typeof ent === 'object' && ent.specSha256 === cardSpecSha256(p, repo) ? ent.score : undefined;
+    const raw = typeof comprehension === 'function' ? await comprehension(deepFreezeClone(p), { workDir }) : ent && typeof ent === 'object' && ent.specSha256 === cardSpecSha256(p, workDir) ? ent.score : undefined;
     const score = validComprehension(raw);
     if (score === null || !(score >= COMPREHENSION_THRESHOLD)) {
       decisions.push({ ...p, status: 'COMPREHENSION_PREFLIGHT_BELOW_THRESHOLD', comprehension_preflight_score: score, ...(score === null && raw !== undefined && raw !== null ? { reason: 'INVALID_COMPREHENSION_SCORE' } : {}), executed: false });
@@ -802,7 +818,7 @@ export async function main(argv, { log = console.log, env = process.env, now = D
     fs.mkdirSync(logDir, { recursive: true });
     fs.closeSync(fs.openSync(path.join(logDir, `${kstDay(now)}.jsonl`), 'a'));
   }
-  const r = await runAutonomyCycle({ env, now, store, metrics: input.metrics || {}, reactions: input.reactions || [], comprehension: input.comprehension || null, departments: input.departments || DEPARTMENTS, cards: input.cards || [], originalCards: input.originalCards ?? null, repo });
+  const r = await runAutonomyCycle({ env, now, store, isolatedWorktree: !dry, metrics: input.metrics || {}, reactions: input.reactions || [], comprehension: input.comprehension || null, departments: input.departments || DEPARTMENTS, cards: input.cards || [], originalCards: input.originalCards ?? null, repo });
   if (!dry && r.mode !== 'manual_paused') {
     fs.appendFileSync(path.join(logDir, `${r.day}.jsonl`), JSON.stringify({ t: new Date(now).toISOString(), ...r }) + '\n');
   }

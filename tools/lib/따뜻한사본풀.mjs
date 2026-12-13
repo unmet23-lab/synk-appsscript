@@ -5,6 +5,9 @@
 //   원자 잠금으로 빌려 바뀐 파일만 맞춘다(fetch → checkout --detach --force → reset --hard → sparse 동기화 → clean -ffdx, 보통 5초 안).
 //
 // 계약:
+//   acquireWarmWorktree({ repoRoot, targetCommit = 'HEAD', ... }) → lease (workDir, fallback, fallbackReason)
+//   releaseWarmWorktree(lease) → 슬롯 반납 또는 일회성 등록과 폴더 제거.
+//   예약 실행기는 onFallback으로 전용 가지를 쓰는 일회성 생성기에 넘길 수 있다.
 //   acquireWarmSlot({ repoRoot, poolDir, slotCount = 4, targetSha, holderId, leaseTtlMs = 3시간, lightSparse = true, gitImpl, nowImpl })
 //     → { slot, slotDir, lockFile, token, holderId, targetSha, tree, reused, initialized, elapsedMs, expiresAt }
 //     - 슬롯 잠금은 <poolDir>/slot-N.slot.lock.json을 'wx'로 만든다. 살아 있는(만료 전) 보유자의 슬롯은 건너뛴다.
@@ -42,16 +45,47 @@ const SHA40 = /^[0-9a-f]{40}$/;
 const MARKER_KIND = 'synk-warm-slot';
 const LIGHT_DEFAULT_EXCLUDE = ['docs/캐릭터', 'docs/홍보물', 'docs/라디오'];
 const LIGHT_DEFAULT_MEDIA = { 폴더: 'docs/마케팅', 확장자: ['wav', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'm4a', 'mp4', 'mov'] };
-/** GA25: node_modules 링크·정션은 늘 뗀다(shareWritableNodeModules는 무시). 떼지 못하면 false. */
-function dropNodeModulesLink(slotDir) {
-  const nm = path.join(slotDir, 'node_modules');
-  let st = null;
-  try { st = fs.lstatSync(nm); } catch { st = null; }
-  if (!st || !st.isSymbolicLink()) return true;
-  // 링크 자체만 지운다(대상 폴더 안으로 들어가지 않는다). Windows 디렉터리 정션은 rmdir로 뗀다
-  try { fs.unlinkSync(nm); } catch { try { fs.rmdirSync(nm); } catch { /* 아래에서 확인 */ } }
-  try { return !fs.lstatSync(nm).isSymbolicLink(); } catch { return true; }
+const { dropNodeModulesLink } = require('./node-modules-link.cjs');
+export { dropNodeModulesLink };
+
+// 예약 사본이 연결한 공용 의존성만 다시 잇는다. 외부로 바뀐 정션은 되살리지 않는다.
+function trustedModules(dir, root) {
+  const link = path.join(dir, 'node_modules');
+  const source = path.join(root, 'node_modules');
+  return fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()
+    && fs.lstatSync(source, { throwIfNoEntry: false })?.isDirectory() && samePath(link, source) ? source : null;
 }
+
+function reconnectModules(dir, source, git) {
+  if (!source || !fs.lstatSync(source, { throwIfNoEntry: false })?.isDirectory()) return;
+  const link = path.join(dir, 'node_modules');
+  if (fs.lstatSync(link, { throwIfNoEntry: false })) return;
+  // POSIX 링크는 Git에서 파일로 취급하므로 디렉터리 전용 규칙으로는 숨겨지지 않는다.
+  const entry = process.platform === 'win32' ? 'node_modules/' : 'node_modules';
+  if (git(['-C', dir, 'check-ignore', '-q', '--', entry], { timeout: 30_000 }).status === 0) {
+    fs.symlinkSync(source, link, process.platform === 'win32' ? 'junction' : 'dir');
+  }
+}
+
+function prepareCleanup(dir) {
+  if (!fs.lstatSync(dir).isDirectory() || !dropNodeModulesLink(dir)) {
+    throw poolError('WARM_SLOT_NODE_MODULES_LINK', '사본 경로나 node_modules 링크를 안전하게 분리하지 못했다');
+  }
+  // Windows Git이 디렉터리로 보는 중첩 정션도 제거한다. 링크 대상은 열지 않는다.
+  if (process.platform !== 'win32') return;
+  const stack = [dir];
+  while (stack.length) {
+    const parent = stack.pop();
+    for (const child of fs.readdirSync(parent, { withFileTypes: true })) {
+      if (child.isDirectory()) stack.push(path.join(parent, child.name));
+      else if (child.isSymbolicLink()) {
+        const link = path.join(parent, child.name);
+        if (fs.lstatSync(link).isSymbolicLink()) fs.unlinkSync(link);
+      }
+    }
+  }
+}
+
 // GC1: 호출 환경의 저장소 지정 변수가 -C 슬롯경로를 덮어 라이브 작업본을 정리하지 않게 지운다
 const GIT_SCRUB_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR'];
 
@@ -87,6 +121,16 @@ function poolError(code, message, extra = {}) {
   e.code = code;
   Object.assign(e, extra);
   return e;
+}
+
+// 전체 대여 시한에서 앞 명령이 쓴 시간도 뺀다.
+function timedGit(run, timeoutMs, gitTimeoutMs) {
+  const deadline = Date.now() + (timeoutMs ?? Infinity);
+  return (args, options = {}) => {
+    const timeout = Math.min(options.timeout ?? 600_000, gitTimeoutMs ?? Infinity, deadline - Date.now());
+    if (timeout <= 0) throw poolError('WARM_SLOT_TIMEOUT', args[2]);
+    return run(args, { ...options, timeout });
+  };
 }
 
 function defaultGit(args, { cwd, input, timeout = 600_000 } = {}) {
@@ -137,6 +181,9 @@ const ACTIVE_LEASES = new Map();
 
 function lockAlive(lock, now) {
   if (lock && lock.token && ACTIVE_LEASES.has(lock.token)) return true; // 같은 프로세스의 활성 임대는 TTL이 지나도 살아 있다
+  if (lock?.host === os.hostname() && Number.isInteger(lock.pid) && lock.pid > 0 && lock.pid !== process.pid) {
+    try { process.kill(lock.pid, 0); } catch (e) { if (e.code === 'ESRCH') return false; }
+  }
   const exp = Number(lock && lock.expiresAt);
   return (Number.isFinite(exp) && exp > now) || holderPidAlive(lock);
 }
@@ -186,7 +233,10 @@ function withSlotMutex(lockFile, fn, { waitMs = 30_000 } = {}) {
     //   여전히 같은 토큰의 낡은 잠금일 때만 지운다 — 잠금 경로를 비워 두는 이동(rename)이 없어 ABA 경합이 없다.
     let st = null;
     try { st = fs.statSync(m); } catch { st = null; }
-    if (!st) continue; // 방금 풀렸다 — 다시 잡아 본다
+    if (!st) {
+      if (Date.now() >= deadline) throw poolError('WARM_POOL_MUTEX_TIMEOUT', m);
+      continue;
+    }
     const rec = readLock(m);
     const ageOf = (r, s) => Date.now() - (r && Number.isFinite(Number(r.at)) ? Number(r.at) : s.mtimeMs);
     const fresh = rec === null && Date.now() - st.mtimeMs < EMPTY_LOCK_GRACE_MS; // 막 만들어져 아직 쓰는 중
@@ -213,7 +263,7 @@ function withSlotMutex(lockFile, fn, { waitMs = 30_000 } = {}) {
         continue;
       }
     }
-    if (Date.now() > deadline) throw poolError('WARM_POOL_MUTEX_TIMEOUT', `보조 잠금을 얻지 못함: ${m}`);
+    if (Date.now() >= deadline) throw poolError('WARM_POOL_MUTEX_TIMEOUT', `보조 잠금을 얻지 못함: ${m}`);
     sleepMs(20);
   }
   try {
@@ -234,27 +284,25 @@ export function tryLockSlot(lockFile, { holderId, leaseTtlMs = DEFAULT_LEASE_TTL
     try { fs.writeFileSync(fd, body()); } finally { fs.closeSync(fd); }
     return { token, expiresAt: now + leaseTtlMs };
   };
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try { return create(); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    // 회수는 보조 잠금 안에서 다시 읽고 판정한다(GB15·GB28)
-    let res;
-    try { res = withSlotMutex(lockFile, () => {
-      let st;
-      try { st = fs.statSync(lockFile); } catch (e) { if (e.code === 'ENOENT') return 'retry'; throw e; }
-      const cur = readLock(lockFile);
-      if (cur) { if (lockAlive(cur, now)) return 'alive'; }
-      else if (Date.now() - st.mtimeMs < EMPTY_LOCK_GRACE_MS) return 'alive'; // 막 만들어져 아직 쓰는 중
-      // GA34: 보조 잠금 안이라 다른 회수자·반납자가 없다. 잠금이 있는 동안은 누구도 'wx'로 새로 만들 수 없으므로
-      //   다시 읽어 같은 잠금일 때만 바로 지우고 새로 만든다(경로를 비워 두는 이동 없음)
-      const again = readLock(lockFile);
-      if (cur ? !again || again.token !== cur.token : again !== null) return 'alive';
-      try { fs.unlinkSync(lockFile); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-      try { return create(); } catch (e) { if (e.code === 'EEXIST') return 'alive'; throw e; }
-    }); } catch (e) { if (e.code === 'WARM_POOL_MUTEX_TIMEOUT') return null; throw e; } // 반납 정리 중인 슬롯은 바쁨으로 본다
-    if (res && typeof res === 'object') return res;
-    if (res === 'alive') return null;
+  // 반납이 진행 중이면 보조 잠금도 대기하지 않는다. 새 임대도 같은 잠금 안에서 발급한다.
+  try {
+    if (lockAlive(readLock(lockFile), now)) return null;
+    return withSlotMutex(lockFile, () => {
+      const st = fs.lstatSync(lockFile, { throwIfNoEntry: false });
+      if (st) {
+        if (!st.isFile()) return null;
+        const cur = readLock(lockFile);
+        if (cur ? lockAlive(cur, now) : Date.now() - st.mtimeMs < EMPTY_LOCK_GRACE_MS) return null;
+        const again = readLock(lockFile);
+        if (cur ? cur.token !== again?.token : again !== null) return null;
+        fs.unlinkSync(lockFile);
+      }
+      return create();
+    }, { waitMs: 0 });
+  } catch (e) {
+    if (['WARM_POOL_MUTEX_TIMEOUT', 'EEXIST', 'EBUSY', 'EACCES', 'EPERM'].includes(e.code)) return null;
+    throw e;
   }
-  return null;
 }
 
 function unlockSlot(lockFile, token) {
@@ -309,23 +357,33 @@ function slotGitDirOf(slotDir, git) {
  * GB1·GB2·GB16·GA32: 표식과 전용 git 폴더의 슬롯 id가 모두 맞을 때만 풀 소유다.
  */
 function isOwnedPoolWorktree(markerFile, slotDir, repoCommon, git) {
+  if (!fs.lstatSync(slotDir, { throwIfNoEntry: false })?.isDirectory()
+      || !fs.lstatSync(path.join(slotDir, '.git'), { throwIfNoEntry: false })?.isFile()) return false;
   const m = readMarker(markerFile);
   if (!m || m.kind !== MARKER_KIND || !samePath(m.repoCommonDir, repoCommon) || !samePath(m.slotDir, slotDir)) return false;
   if (!m.slotGitDir || !m.slotInstanceId) return false;
   const gd = slotGitDirOf(slotDir, git);
   if (!samePath(gd, String(m.slotGitDir)) || !samePath(path.dirname(gd), path.join(repoCommon, 'worktrees'))) return false;
+  if (!fs.lstatSync(path.join(gd, 'gitdir'), { throwIfNoEntry: false })?.isFile()
+      || !samePath(fs.readFileSync(path.join(gd, 'gitdir'), 'utf8').trim(), path.join(slotDir, '.git'))) return false;
+  for (const name of ['index', 'HEAD', 'config.worktree', 'info']) {
+    if (fs.lstatSync(path.join(gd, name), { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+  }
   const id = readSlotId(gd);
   if (!id || id !== String(m.slotInstanceId)) return false;
   return isPoolWorktree(slotDir, repoCommon, git);
 }
 
-function writeMarker(markerFile, slotDir, repoCommon, slotGitDir = null, dotGit = null, slotInstanceId = null) {
+function writeMarker(markerFile, slotDir, repoCommon, slotGitDir = null, dotGit = null, slotInstanceId = null, targetSha = null) {
   fs.mkdirSync(path.dirname(markerFile), { recursive: true });
   const body = { kind: MARKER_KIND, slotDir: path.resolve(slotDir), repoCommonDir: repoCommon, at: new Date().toISOString() };
   if (slotGitDir) body.slotGitDir = slotGitDir;
   if (dotGit) body.dotGit = dotGit;
+  if (targetSha) body.targetSha = targetSha;
   if (slotInstanceId) body.slotInstanceId = slotInstanceId;
-  fs.writeFileSync(markerFile, JSON.stringify(body, null, 2));
+  const tmp = markerFile + '.' + crypto.randomUUID();
+  fs.writeFileSync(tmp, JSON.stringify(body, null, 2), { flag: 'wx' });
+  fs.renameSync(tmp, markerFile);
 }
 
 function must(r, what) {
@@ -346,7 +404,11 @@ function clearStaleGitLocks(slotDir, git) {
   const removed = [];
   for (const name of ['index.lock', 'HEAD.lock', 'shallow.lock', 'sparse-checkout.lock', 'config.worktree.lock']) {
     const p = path.join(gitDir, name === 'sparse-checkout.lock' ? path.join('info', name) : name);
-    try { if (fs.statSync(p).isFile()) { fs.rmSync(p, { force: true }); removed.push(name); } } catch { /* 없음 */ }
+    const st = fs.lstatSync(p, { throwIfNoEntry: false });
+    if (!st) continue;
+    if (!st.isFile() && !st.isSymbolicLink()) throw poolError('WARM_SLOT_GIT_FAILED', name);
+    fs.unlinkSync(p);
+    removed.push(name);
   }
   return removed;
 }
@@ -363,34 +425,95 @@ function slotSparseOn(slotDir, git) {
   return r.status === 0 && r.stdout.trim() === 'true';
 }
 
-/** GB27: 빌릴 때마다 sparse 상태를 요청에 맞춘다. 경량이면 무늬를 다시 쓰고, 전체 요청이면 sparse를 끈다. */
+/** GB27: 기존 무늬와 모드가 일치할 때만 sparse 재설정을 생략한다. */
 function syncSparse(root, slotDir, lightSparse, git) {
   const wcOn = worktreeConfigOn(root, git, lightSparse);
   if (lightSparse) {
-    if (wcOn) must(git(['-C', slotDir, 'sparse-checkout', 'set', '--no-cone', '--stdin'], { input: `${lightSparsePatterns().join('\n')}\n`, timeout: 600_000 }), 'sparse-checkout set');
+    if (!wcOn) return;
+    const input = lightSparsePatterns().join('\n') + '\n';
+    if (slotSparseOn(slotDir, git)) {
+      const gd = slotGitDirOf(slotDir, git);
+      const file = gd && path.join(gd, 'info', 'sparse-checkout');
+      if (file && fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()
+          && fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === input
+          && git(['-C', slotDir, 'config', '--worktree', '--bool', '--get', 'core.sparseCheckoutCone'], { timeout: 30_000 }).stdout.trim() === 'false') return;
+    }
+    must(git(['-C', slotDir, 'sparse-checkout', 'set', '--no-cone', '--stdin'], { input, timeout: 600_000 }), 'sparse-checkout set');
     return;
   }
-  if (!wcOn) return; // 슬롯별 설정이 꺼져 있으면 sparse를 켠 적도 없다
-  if (slotSparseOn(slotDir, git)) must(git(['-C', slotDir, 'sparse-checkout', 'disable'], { timeout: 1_800_000 }), 'sparse-checkout disable');
+  if (!wcOn || !slotSparseOn(slotDir, git)) return;
+  must(git(['-C', slotDir, 'sparse-checkout', 'disable'], { timeout: 1_800_000 }), 'sparse-checkout disable');
   if (slotSparseOn(slotDir, git)) throw poolError('WARM_SLOT_SPARSE_MISMATCH', `전체 작업본을 요청했지만 ${slotDir}의 sparse가 꺼지지 않았다`);
+}
+
+// 저장소까지의 바깥 별칭은 허용하고, 그 아래 풀로 들어가는 링크는 거절한다.
+function canonicalPoolDir(repoRoot, root, poolDir) {
+  const requested = path.resolve(poolDir || defaultPoolDir(repoRoot));
+  let base = path.resolve(repoRoot);
+  const outside = (rel) => path.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + path.sep);
+  if (outside(path.relative(base, requested))) {
+    base = root;
+    if (outside(path.relative(base, requested))) {
+      base = path.dirname(requested);
+      while (!fs.existsSync(base) && base !== path.dirname(base)) base = path.dirname(base);
+    }
+  }
+  let dir = fs.realpathSync.native(base);
+  for (const part of path.relative(base, requested).split(path.sep).filter(Boolean)) {
+    dir = path.join(dir, part);
+    if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw poolError('WARM_SLOT_FOREIGN', dir);
+  }
+  return dir;
+}
+
+// 소유권과 임대를 확인하고 보조 잠금을 잡은 상태에서만 호출한다.
+// 이동 실패 시 표식을 유지해 다음 대여에서도 강제 초기화하지 않는다.
+function recoverPreservedSlot(s, root, git, { keepResults = false } = {}) {
+  const guard = s.markerFile + '.preserve';
+  if (!fs.lstatSync(guard, { throwIfNoEntry: false })) return null;
+  let preserved = null;
+  if (fs.lstatSync(s.slotDir, { throwIfNoEntry: false })) {
+    const base = readMarker(s.markerFile)?.targetSha || resolveCommit(root, 'origin/master', git);
+    const status = git(['-C', s.slotDir, 'status', '--porcelain=v1', '-uall'], { timeout: 30_000 });
+    if (keepResults || status.status !== 0 || status.stdout.trim() || !base || resolveCommit(s.slotDir, 'HEAD', git) !== base) {
+      const dest = path.dirname(s.slotDir) + '-preserved';
+      fs.mkdirSync(dest, { recursive: true });
+      if (!fs.lstatSync(dest).isDirectory()) throw poolError('WARM_SLOT_FOREIGN', dest);
+      if (!dropNodeModulesLink(s.slotDir)) throw poolError('WARM_SLOT_NODE_MODULES_LINK', s.slotDir);
+      preserved = path.join(dest, `slot-${s.slot}-${Date.now()}-${crypto.randomUUID()}`);
+      must(git(['-C', root, 'worktree', 'move', s.slotDir, preserved], { timeout: 60_000 }), 'worktree move');
+    }
+  }
+  fs.unlinkSync(guard);
+  return preserved;
 }
 
 /** 슬롯을 빌려 targetSha에 정확히 맞춘다. */
 export function acquireWarmSlot({
   repoRoot, poolDir, slotCount = DEFAULT_SLOT_COUNT, targetSha, holderId, leaseTtlMs = DEFAULT_LEASE_TTL_MS, lightSparse = true,
-  gitImpl, nowImpl, fetchRemote = 'origin', shareWritableNodeModules = false,
+  gitImpl, nowImpl, fetchRemote = 'origin', reconnectNodeModules = false, timeoutMs, gitTimeoutMs,
 } = {}) {
   if (!repoRoot) throw poolError('WARM_POOL_BAD_ARGS', 'repoRoot가 없다');
   if (!targetSha || typeof targetSha !== 'string') throw poolError('WARM_POOL_BAD_ARGS', 'targetSha가 없다');
   if (!holderId) throw poolError('WARM_POOL_BAD_ARGS', 'holderId가 없다');
-  const git = gitImpl || defaultGit;
+  const runGit = timedGit(gitImpl || defaultGit, timeoutMs, gitTimeoutMs);
   const now = () => (nowImpl ? nowImpl() : Date.now());
-  const root = path.resolve(repoRoot);
+  const root = fs.realpathSync.native(path.resolve(repoRoot));
   const started = Date.now();
   const foreign = [];
   let repoCommon;
 
-  for (const s of slotPaths({ repoRoot: root, poolDir, slotCount })) {
+  const slots = slotPaths({ poolDir: canonicalPoolDir(repoRoot, root, poolDir), slotCount });
+  // 정렬은 힌트일 뿐이다. 실제 임대와 소유권은 아래에서 다시 확인한다.
+  const preferred = [];
+  const others = [];
+  for (const s of slots) {
+    if (lockAlive(readLock(s.lockFile), now())) continue;
+    const match = fs.lstatSync(s.slotDir, { throwIfNoEntry: false })?.isDirectory()
+      && readMarker(s.markerFile)?.kind === MARKER_KIND && slotSparseOn(s.slotDir, runGit) === lightSparse;
+    (match ? preferred : others).push(s);
+  }
+  for (const s of [...preferred, ...others]) {
     const lock = tryLockSlot(s.lockFile, { holderId, leaseTtlMs, now: now() });
     if (!lock) continue;
     const lease = { slot: s.slot, slotDir: s.slotDir, lockFile: s.lockFile, markerFile: s.markerFile, token: lock.token, holderId: String(holderId), expiresAt: lock.expiresAt };
@@ -399,7 +522,7 @@ export function acquireWarmSlot({
       const lost = withSlotMutex(s.lockFile, () => ensureLease(lease, needMs, leaseTtlMs, now()));
       if (lost) throw poolError('WARM_SLOT_LEASE_LOST', `슬롯 ${s.slot} 잠금이 ${lost}(${what})`);
     };
-    const git = (args, o) => { hold(args[2], o.timeout); return (gitImpl || defaultGit)(args, o); }; // GA24: 명령 직전마다 임대 확인·연장
+    const git = (args, o) => { hold(args[2], o.timeout); return runGit(args, o); }; // GA24: 명령 직전마다 임대 확인·연장
     let skipForeign = false;
     try {
       hold('임대 직후');
@@ -409,9 +532,18 @@ export function acquireWarmSlot({
       // GB16·GC2·GA32: 이미 있던 표식이 원본 저장소와 맞는 풀 워크트리(봉인된 슬롯 git 폴더까지 일치)만 풀 소유로 인정한다.
       //   표식 없는 워크트리·비어 있지 않은 일반 폴더는 표식을 새로 쓰거나 지우지 않고 건너뛴 뒤 다음 슬롯을 본다(빈 폴더만 새로 만든다).
       let initialized = false;
-      let exists = fs.existsSync(s.slotDir);
+      let modules = null;
+      let exists = !!fs.lstatSync(s.slotDir, { throwIfNoEntry: false });
       const prev = readMarker(s.markerFile);
-      const isOurs = exists && isOwnedPoolWorktree(s.markerFile, s.slotDir, repoCommon, git);
+      let isOurs = exists && isOwnedPoolWorktree(s.markerFile, s.slotDir, repoCommon, git);
+      if (fs.lstatSync(s.markerFile + '.preserve', { throwIfNoEntry: false })) {
+        if ((exists && !isOurs) || (!exists && prev && !samePath(prev.repoCommonDir, repoCommon))) { foreign.push(s.slotDir); stopLease(lock.token); unlockSlot(s.lockFile, lock.token); continue; }
+        lease.preservedWorktree = withSlotMutex(s.lockFile, () => {
+          if (ensureLease(lease, 120_000, leaseTtlMs, now())) throw poolError('WARM_SLOT_LEASE_LOST', s.slotDir);
+          return recoverPreservedSlot(s, root, runGit);
+        });
+        if (lease.preservedWorktree) exists = isOurs = false;
+      }
       if (exists && !isOurs) {
         let empty = false;
         try { empty = fs.lstatSync(s.slotDir).isDirectory() && fs.readdirSync(s.slotDir).length === 0; } catch { empty = false; }
@@ -437,7 +569,10 @@ export function acquireWarmSlot({
       if (!sha) throw poolError('WARM_SLOT_UNKNOWN_TARGET', `대상 커밋을 찾지 못함: ${targetSha}`);
 
       if (!isOurs) {
-        const adminDir = path.join(repoCommon, 'worktrees', `slot-${s.slot}`);
+        // 이동한 보존본이 기존 등록 이름을 계속 쓰면 Git이 새 슬롯에는 숫자를 덧붙인다.
+        const admins = path.join(repoCommon, 'worktrees');
+        const registered = typeof prev?.slotGitDir === 'string' ? path.basename(prev.slotGitDir) : '';
+        const adminDir = path.join(admins, /^slot-\d+$/.test(registered) ? registered : `slot-${s.slot}`);
         let gitdir = '';
         try { gitdir = fs.readFileSync(path.join(adminDir, 'gitdir'), 'utf8').trim(); } catch { gitdir = ''; }
         if (gitdir && !fs.existsSync(s.slotDir) && sameMissingPath(path.dirname(gitdir), s.slotDir)) {
@@ -445,6 +580,7 @@ export function acquireWarmSlot({
           const mine = !!prev && prev.kind === MARKER_KIND && samePath(prev.repoCommonDir, repoCommon) && prev.slotDir === path.resolve(s.slotDir)
             && !!prev.slotInstanceId && readSlotId(adminDir) === String(prev.slotInstanceId);
           if (!mine) { foreign.push(s.slotDir); stopLease(lock.token); unlockSlot(s.lockFile, lock.token); continue; }
+          if (!fs.lstatSync(adminDir).isDirectory() || !dropNodeModulesLink(adminDir)) throw poolError('WARM_SLOT_FOREIGN', adminDir);
           fs.rmSync(adminDir, { recursive: true, force: true });
         }
         fs.mkdirSync(path.dirname(s.slotDir), { recursive: true });
@@ -458,7 +594,7 @@ export function acquireWarmSlot({
         fs.writeFileSync(path.join(gd, SLOT_ID_FILE), lease.slotInstanceId);
         let dotGit = null;
         try { dotGit = fs.readFileSync(path.join(s.slotDir, '.git'), 'utf8').trim(); } catch { dotGit = null; }
-        writeMarker(s.markerFile, s.slotDir, repoCommon, gd, dotGit, lease.slotInstanceId);
+        writeMarker(s.markerFile, s.slotDir, repoCommon, gd, dotGit, lease.slotInstanceId, sha);
         syncSparse(root, s.slotDir, lightSparse, git);
         hold('첫 체크아웃 전');
         must(git(['-C', s.slotDir, 'checkout', '--detach', '--force', sha], { timeout: 1_800_000 }), '첫 체크아웃');
@@ -466,10 +602,22 @@ export function acquireWarmSlot({
         initialized = true;
       } else {
         lease.slotInstanceId = String(readMarker(s.markerFile).slotInstanceId);
+        if (reconnectNodeModules) modules = trustedModules(s.slotDir, root);
+        prepareCleanup(s.slotDir);
         clearStaleGitLocks(s.slotDir, git);
         hold('checkout 전');
-        must(git(['-C', s.slotDir, 'checkout', '--detach', '--force', sha], { timeout: 600_000 }), 'checkout --detach --force');
-        must(git(['-C', s.slotDir, 'reset', '--hard', sha], { timeout: 600_000 }), 'reset --hard');
+        const checkout = () => git(['-C', s.slotDir, 'checkout', '--detach', '--force', sha], { timeout: 600_000 });
+        let co = checkout();
+        if (co.status !== 0 && /index file (?:corrupt|smaller)|bad (?:index )?(?:signature|version)|index checksum/i.test(co.stderr)) {
+          // 이 슬롯의 봉인과 임대를 다시 확인한 뒤 재생성 가능한 전용 인덱스만 걷는다.
+          const index = path.join(slotGitDirOf(s.slotDir, git), 'index');
+          if (isOwnedPoolWorktree(s.markerFile, s.slotDir, repoCommon, git) && fs.lstatSync(index).isFile()) {
+            hold('인덱스 재생성');
+            fs.unlinkSync(index);
+            co = checkout();
+          }
+        }
+        must(co, 'checkout --detach --force');
         syncSparse(root, s.slotDir, lightSparse, git);
         hold('checkout 뒤');
       }
@@ -478,24 +626,33 @@ export function acquireWarmSlot({
       if (!dropNodeModulesLink(s.slotDir)) throw poolError('WARM_SLOT_NODE_MODULES_LINK', `슬롯 ${s.slot}의 node_modules 링크를 떼지 못했다`);
       must(git(['-C', s.slotDir, 'clean', '-ffdx'], { timeout: 600_000 }), 'clean -ffdx');
       hold('clean 뒤');
+      reconnectModules(s.slotDir, modules, git);
 
       const head = must(git(['-C', s.slotDir, 'rev-parse', 'HEAD^{tree}'], { timeout: 30_000 }), 'HEAD^{tree}').stdout.trim();
-      const want = must(git(['-C', s.slotDir, 'rev-parse', `${sha}^{tree}`], { timeout: 30_000 }), 'target^{tree}').stdout.trim();
+      const want = must(git(['-C', root, 'rev-parse', `${sha}^{tree}`], { timeout: 30_000 }), 'target^{tree}').stdout.trim();
       if (!SHA40.test(head) || !SHA40.test(want) || head !== want) {
         throw poolError('WARM_SLOT_TREE_MISMATCH', `슬롯 ${s.slot} 트리 ${head || '?'} ≠ 대상 ${want || '?'}`);
       }
-      const st = must(git(['-C', s.slotDir, 'status', '--porcelain'], { timeout: 120_000 }), 'status --porcelain');
+      const st = must(git(['-C', s.slotDir, 'status', '--porcelain=v1', '--untracked-files=all'], { timeout: 120_000 }), 'status --porcelain=v1');
       if (st.stdout.trim() !== '') throw poolError('WARM_SLOT_DIRTY', `슬롯 ${s.slot}이 깨끗하지 않다: ${st.stdout.trim().split(/\r?\n/).slice(0, 5).join(' | ')}`);
 
       Object.assign(lease, {
         targetSha: sha, tree: head, reused: !initialized, initialized, elapsedMs: Date.now() - started, lightSparse: !!lightSparse,
         repoRoot: root, repoCommon,
       });
+      hold('검증 완료');
+      const marker = readMarker(s.markerFile);
+      if (marker.targetSha !== sha) writeMarker(s.markerFile, s.slotDir, repoCommon, marker.slotGitDir, marker.dotGit, marker.slotInstanceId, sha);
       if (!renewWarmSlot(lease, leaseTtlMs).renewed) throw poolError('WARM_SLOT_LEASE_LOST', `슬롯 ${s.slot} 잠금을 잃었다(반환 직전)`);
       return lease;
     } catch (e) {
       stopLease(lock.token);
-      unlockSlot(s.lockFile, lock.token); // Fail-Closed — 잠금을 풀고 던진다
+      unlockSlot(s.lockFile, lock.token);
+      // 대피가 막힌 슬롯은 그대로 두고 다른 슬롯부터 쓴다.
+      if (fs.lstatSync(s.markerFile + '.preserve', { throwIfNoEntry: false }) && e.code !== 'WARM_SLOT_TIMEOUT') {
+        foreign.push(s.slotDir);
+        continue;
+      }
       throw e;
     }
   }
@@ -535,7 +692,7 @@ export function renewWarmSlot(lease, ttlMs = DEFAULT_LEASE_TTL_MS) {
 /** 작업 뒤 슬롯을 깨끗이 되돌리고 내 잠금만 반납한다. 남이 빌린 슬롯이면 작업 폴더에 손대지 않는다(GB14).
  *  GC5: 토큰 확인 → reset --hard · clean → 잠금 해제를 보조 잠금 하나 안에서 직렬화해, 같은 임대의 중복 반납이
  *  다음 대여자의 파일을 지우지 못하게 한다. */
-export function releaseWarmSlot(lease, { reset = true, gitImpl } = {}) {
+export function releaseWarmSlot(lease, { reset = true, gitImpl, reservation } = {}) {
   if (!lease || !lease.lockFile || !lease.token) throw poolError('WARM_POOL_BAD_ARGS', 'lease가 없다');
   const git = gitImpl || defaultGit;
   stopLease(lease.token); // GA33: 반납하면 자동 갱신을 멈춘다
@@ -543,20 +700,98 @@ export function releaseWarmSlot(lease, { reset = true, gitImpl } = {}) {
     const cur = readLock(lease.lockFile);
     if (!cur || cur.token !== lease.token) return { released: false, reset: false };
     let didReset = false;
-    if (reset && lease.slotDir && fs.existsSync(lease.slotDir)) {
+    try {
+      const guard = lease.markerFile + '.preserve';
+      const guarded = !!fs.lstatSync(guard, { throwIfNoEntry: false });
+      if (guarded && (!reservation || fs.readFileSync(guard, 'utf8') !== lease.token)) {
+        return { released: true, reset: false, error: 'WARM_SLOT_PRESERVED' };
+      }
+      if (guarded && !fs.lstatSync(lease.slotDir, { throwIfNoEntry: false })) {
+        fs.unlinkSync(guard);
+        return { released: true, reset: false, preserved: null };
+      }
+      if ((!reset && !guarded) || !lease.slotDir || !fs.existsSync(lease.slotDir)) return { released: true, reset: false };
       const gd = slotGitDirOf(lease.slotDir, git);
       const own = !!lease.markerFile && !!lease.slotInstanceId && isOwnedPoolWorktree(lease.markerFile, lease.slotDir, lease.repoCommon, git)
         && !!gd && readSlotId(gd) === lease.slotInstanceId;
-      if (!own) { fs.rmSync(lease.lockFile, { force: true }); return { released: true, reset: false, error: 'WARM_SLOT_NOT_OWNED' }; }
+      if (!own) return { released: true, reset: false, error: 'WARM_SLOT_NOT_OWNED' };
       const alive = () => ensureLease(lease, 600_000, 0, Date.now()) === null;
       const run = (args) => alive() && git(['-C', lease.slotDir, ...args], { timeout: 600_000 }).status === 0;
+      if (!alive()) return { released: false, reset: false };
+      if (guarded) {
+        if (reservation.kept) {
+          fs.unlinkSync(guard);
+          return { released: true, reset: false, preserved: null };
+        }
+        const preserved = recoverPreservedSlot(lease, lease.repoRoot, git, reservation);
+        return { released: true, reset: false, preserved };
+      }
+      const modules = lease.reconnectNodeModules && !temporary.has(lease) && trustedModules(lease.slotDir, lease.repoRoot);
+      prepareCleanup(lease.slotDir);
+      if (temporary.has(lease)) {
+        if (!alive()) return { released: false, reset: false };
+        must(git(['-C', lease.repoRoot, 'worktree', 'remove', '--force', lease.slotDir], { timeout: 600_000 }), 'worktree remove');
+        return { released: true, reset: false, removed: true };
+      }
       const a = run(['reset', '--hard', 'HEAD']);
       didReset = alive() && dropNodeModulesLink(lease.slotDir) && run(['clean', '-ffdx']) && a;
+      if (didReset && alive()) reconnectModules(lease.slotDir, modules, git);
       if (readLock(lease.lockFile)?.token !== lease.token) return { released: false, reset: didReset };
+      return { released: true, reset: didReset };
+    } finally {
+      if (readLock(lease.lockFile)?.token === lease.token) fs.rmSync(lease.lockFile, { force: true });
     }
-    fs.rmSync(lease.lockFile, { force: true });
-    return { released: true, reset: didReset };
   });
+}
+
+// 일회용 경로는 호출자가 넘긴 fallback 플래그가 아닌 실제 발급 기록으로 구별한다.
+const temporary = new WeakSet();
+
+/** 기본 대여 API. 포화, 비활성화, 오염 시 별개의 고유 경로에서 같은 검증을 거친다. */
+export function acquireWarmWorktree(options = {}) {
+  const { targetCommit = options.targetSha ?? 'HEAD', holderId = process.pid, env = process.env } = options;
+  const config = { reconnectNodeModules: true, fetchRemote: null, ...options, targetSha: targetCommit, holderId };
+  let reason = 'WARM_POOL_DISABLED';
+  if (options.useWarmPool !== false && (env.SYNK_WARM_POOL ?? process.env.SYNK_WARM_POOL) !== 'off') {
+    try {
+      const lease = acquireWarmSlot(config);
+      return Object.assign(lease, { fallback: false, workDir: lease.slotDir, reconnectNodeModules: config.reconnectNodeModules });
+    } catch (e) {
+      if (['WARM_POOL_BAD_ARGS', 'WARM_POOL_BAD_SLOT_COUNT', 'WARM_SLOT_UNKNOWN_TARGET', 'WARM_POOL_NOT_A_REPO'].includes(e.code)) throw e;
+      reason = e.code || 'WARM_SLOT_FAILED';
+    }
+  }
+  // 예약 실행기는 가지, 마감, 보존 규칙이 따로 있는 기존 일회성 생성기를 쓴다.
+  if (options.onFallback) return options.onFallback(reason);
+  const poolDir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'synk-once-'));
+  try {
+    const lease = acquireWarmSlot({ ...config, poolDir, slotCount: 1 });
+    temporary.add(lease);
+    return Object.assign(lease, { fallback: true, fallbackReason: reason, workDir: lease.slotDir });
+  } catch (e) {
+    // 준비 중 오류도 봉인된 내 사본만 거둔다.
+    const [s] = slotPaths({ poolDir, slotCount: 1 });
+    const common = options.repoRoot && commonDirOf(options.repoRoot, defaultGit);
+    if (common && isOwnedPoolWorktree(s.markerFile, s.slotDir, common, defaultGit)) {
+      prepareCleanup(s.slotDir);
+      defaultGit(['-C', options.repoRoot, 'worktree', 'remove', '--force', s.slotDir]);
+    }
+    if (!fs.existsSync(s.slotDir)) {
+      fs.rmSync(s.markerFile, { force: true });
+      fs.rmdirSync(poolDir);
+    }
+    throw e;
+  }
+}
+
+export function releaseWarmWorktree(lease, options = {}) {
+  const result = releaseWarmSlot(lease, { ...options, reset: temporary.has(lease) || options.reset !== false });
+  if (result.removed) {
+    fs.unlinkSync(lease.markerFile);
+    fs.rmdirSync(path.dirname(lease.slotDir));
+    temporary.delete(lease);
+  }
+  return result;
 }
 
 /** 풀 상태(시험 · 점검용) — 슬롯마다 워크트리 여부와 잠금 보유자. 빈·깨진 잠금은 '(빈 잠금)'으로 보인다. */

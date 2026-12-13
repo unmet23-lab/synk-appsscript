@@ -112,7 +112,7 @@ function 경량검색읽기(검색결과) {
   const 글 = [], 주소 = new Set();
   const 모으기 = (값) => {
     if (typeof 값 !== 'string' || !값.trim()) return;
-    글.push(값.trim());
+    if (!/^https?:\/\/\S+$/i.test(값.trim())) 글.push(값.trim());
     for (const u of 값.match(/https?:\/\/[^\s)<>\]\["'\x60]+/gi) || []) {
       const url = u.replace(/[.,;:]+$/, '');
       if (호스트(url)) 주소.add(url);
@@ -237,8 +237,8 @@ function 이월판정(이전결과, 이름, q, { 정적TTL일, 현재시각, 정
 async function 회차재기({ 날, 질문들, 묻기 = 서비스들, 경량검색, 검색하기, 원문쓰기 = null, 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms)), 사이ms,
   이전결과 = null, 정적TTL일 = 7, 현재시각 = Date.now(), 정적문항스킵 = true }) {
   const 경량공급 = 경량검색 ?? 묻기?.경량검색;
-  const 경량 = process.env.SYNK_SITE_CHECK_MODE === 'light_search' || !!경량공급 || !!검색하기;
   const 검색 = typeof 경량공급 === 'function' ? (_, q) => 경량공급(q) : 경량공급?.검색하기 ?? 검색하기;
+  const 경량 = typeof 검색 === 'function' || (process.env.SYNK_SITE_CHECK_MODE === 'light_search' && 질문들.length > 0 && 질문들.every((q) => q.검색결과 != null));
   const 공급자 = 경량 ? { 경량검색: (q) => 경량검색묻기(q, { 검색하기: 검색 }) } : 묻기;
   const 간격 = 사이ms ?? (경량 ? 0 : 1500);
   const 결과 = { 날, 서비스: [], 멈춤: {} };

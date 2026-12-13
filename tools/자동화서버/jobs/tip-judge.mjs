@@ -20,6 +20,14 @@ function 카드내보내기(c, w, ctx, 카드들, targetKey) {
   // 목록 도구가 다시 쓴 README는 카드가 아니다. 바탕 판으로 되돌린다.
   if (git(w.dir, ['cat-file', '-e', `${w.baseSha}:${카드README}`]).code === 0 && git(w.dir, ['checkout', '-q', w.baseSha, '--', 카드README]).code !== 0) throw new 작업오류('README_RESTORE');
   for (const k of 카드들) 경로검사('tip-judge', k);
+  // 변경수집은 새 카드만 허용하므로 선택 밖의 기존 카드부터 바탕 판으로 복원한다.
+  const 기존 = git(w.dir, ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=MDT', w.baseSha, '--', 'docs/참고카드/카드/']);
+  if (기존.code !== 0) throw new 작업오류('CARD_DIFF');
+  for (const f of 기존.out.split('\0').filter(Boolean)) {
+    if (카드들.includes(f)) continue;
+    경로검사('tip-judge', f);
+    if (git(w.dir, ['checkout', w.baseSha, '--', f]).code !== 0) throw new 작업오류('CARD_RESTORE');
+  }
   const 새것 = 변경수집(w.dir, 'tip-judge').map((x) => x.path);
   // 이번 답에 쓰이지 않은 새 카드는 내보내지 않는다.
   for (const f of 새것) if (!카드들.includes(f)) fs.rmSync(path.join(w.dir, ...f.split('/')));

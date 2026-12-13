@@ -6,6 +6,7 @@ const {
   BRIDGE_PS1, BRIDGE_OPS, BRIDGE_LOWIL, BRIDGE_PS_HEAD, BRIDGE_PS_ROSLYN, diskRel,
 } = require('./sanctuary.cjs');
 
+const { acquireWalLock, releaseWalLock } = require('./wal-lock.cjs');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -122,10 +123,14 @@ function hashFd(fd) {
 
 function posixIsolate(op) {
   let fd;
-  try { fd = fs.openSync(op.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); }
+  try {
+    if (!fs.lstatSync(op.path).isFile()) return { status: 'replaced' };
+    fd = fs.openSync(op.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  }
   catch (e) { return { status: e.code === 'ELOOP' ? 'replaced' : e.code === 'ENOENT' ? 'enoent' : 'open_failed', error: e.code }; }
   try {
     const st = fs.fstatSync(fd, { bigint: true });
+    if (!st.isFile()) return { status: 'replaced' };
     const hash = hashFd(fd);
     const fileId = `${st.dev}:${st.ino}`;
     if (op.expectHash && op.expectHash !== hash) return { status: 'hash_mismatch', hash, fileId };
@@ -350,8 +355,17 @@ function restoreBackup(m) {
 }
 
 function writeJsonSync(file, data) {
-  const fd = fs.openSync(file, 'w');
-  try { fs.writeSync(fd, JSON.stringify(data, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  const tmp = file + '.' + crypto.randomUUID() + '.tmp';
+  const fd = fs.openSync(tmp, 'wx', 0o600);
+  try {
+    try { fs.writeFileSync(fd, JSON.stringify(data, null, 2)); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, file);
+    fsyncDir(path.dirname(file));
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 const RUN_WAL_STATES = new Set(['COMMITTED', 'COMMITTED_PRESERVED', 'ROLLED_BACK']);
@@ -384,57 +398,6 @@ function readWal(walDir, manifest) {
 class SimulatedCrash extends Error { constructor(at) { super(`simulated crash after ${at}`); this.code = 'SIMULATED_CRASH'; } }
 
 function walDirFor(repoRoot, runId) { return path.join(repoRoot, LOOP_DIR, `wal-${runId}`); }
-
-function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
-
-/**
- * GE8: WAL 폴더 안 배타 잠금(wal.lock, wx). 보유 프로세스가 죽은 낡은 잠금만 원자 이동으로 회수하고,
- * 옮긴 내용이 판정한 내용과 다르면(그 사이 다른 회수자가 새로 잡았으면) 되돌려 놓고 물러난다.
- * GA59: 잡으면 { path, token }을 돌려주고, 해제는 파일의 token이 내 것일 때만 지운다.
- * GF10·GF11: 폴더를 막 만든 쪽과 그 폴더를 발견한 쪽이 겹쳐도, 이 잠금 파일을 만든 하나만 폴더의 주인이다(폴더가 사라졌으면 null).
- * @returns {{path:string, token:string}|null} 못 잡으면 null
- */
-function acquireWalLock(walDir, name = 'wal.lock') {
-  const lock = path.join(walDir, name);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const token = crypto.randomBytes(8).toString('hex');
-    try {
-      const fd = fs.openSync(lock, 'wx');
-      try { fs.writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), token })); } finally { fs.closeSync(fd); }
-      return { path: lock, token };
-    } catch (e) { if (e.code === 'ENOENT') return null; if (e.code !== 'EEXIST') throw e; }
-    let raw = '';
-    try { raw = fs.readFileSync(lock, 'utf8'); } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
-    let pid = null;
-    try { pid = JSON.parse(raw).pid; } catch { pid = null; }
-    const young = (p, ms) => { try { return Date.now() - fs.statSync(p).mtimeMs < ms; } catch { return false; } };
-    if (Number.isInteger(pid) ? pidAlive(pid) : young(lock, 10_000)) return null;
-    if (!fs.existsSync(walDir)) return null;
-    const reap = require('../lib/OS잠금.js').OS잠금(`${lock}.reap.sqlite`, { 기다림ms: 2000 });
-    if (reap.busy) return null;
-    try {
-      let again = null;
-      try { again = fs.readFileSync(lock, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-      if (again === null) continue;
-      if (again !== raw) return null;
-      const grave = `${lock}.stale-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-      try { fs.renameSync(lock, grave); } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
-      let got = null;
-      try { got = fs.readFileSync(grave, 'utf8'); } catch { got = null; }
-      if (got !== raw) { try { fs.linkSync(grave, lock); } catch { /* 이미 새 잠금이 있다 */ } fs.rmSync(grave, { force: true }); return null; }
-      fs.rmSync(grave, { force: true });
-    } finally { reap.풀기(); }
-  }
-  return null;
-}
-function releaseWalLock(lock) {
-  if (!lock || typeof lock !== 'object') return;
-  try {
-    let cur = null;
-    try { cur = JSON.parse(fs.readFileSync(lock.path, 'utf8')).token; } catch { return; } // 없거나 깨졌으면 내 것이 아니다
-    if (cur === lock.token) fs.rmSync(lock.path, { force: true });
-  } catch { /* 폴더째 지워졌을 수 있다 */ }
-}
 
 /** GA54: 저장소 루트부터 대상 부모까지 폴더의 파일 ID 사슬. */
 function ancestorChain(root, rel) {
@@ -495,7 +458,8 @@ function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrash
     if (windows && rel.split('/').some(part => /^\.*(?:git|gi[0-9a-f]{4})~/i.test(part))) {
       throw new LoopExit(EXIT.ARG, 'unsafe_path', { rel, walDir });
     }
-    if (!isSafeRel(rel) || /:|\/$/.test(rel) || seen.has(key) || /^(?:\.git|\.tmp\/워커검수루프)(?:\/|$)/i.test(rel)) {
+    if (seen.has(key)) throw new LoopExit(EXIT.ARG, 'duplicate_path', { rel, walDir });
+    if (!isSafeRel(rel) || /:|\/$/.test(rel) || /^(?:\.git|\.tmp\/워커검수루프)(?:\/|$)/i.test(rel)) {
       throw new LoopExit(EXIT.ARG, 'unsafe_path', { rel });
     }
     if (isSanctuaryPath(rel)) throw new LoopExit(EXIT.ARG, 'sanctuary_path', { rel, rule: sanctuaryMatch(rel) });
@@ -728,6 +692,13 @@ function recoverLegacy(dir, base, platform) {
 
 // 반입기 또는 복구기가 배타 잠금을 소유한 뒤에만 매니페스트를 연다.
 function recoverInDirectory(dir, root, platform) {
+  // 잠금 안에서 중단된 매니페스트 교체의 임시 파일만 거둔다. 격리한 원본은 건드리지 않는다.
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && /^manifest\.json(?:\.[^.]+)?\.tmp$/.test(entry.name)) {
+      fs.unlinkSync(path.join(dir, entry.name));
+      fsyncDir(dir);
+    }
+  }
   const manifestFile = path.join(dir, 'manifest.json');
   if (!fs.existsSync(manifestFile)) {
     const files = walRemnants(dir);
@@ -746,7 +717,7 @@ function recoverInDirectory(dir, root, platform) {
   for (const m of manifest.entries || []) {
     const rel = diskRel(m?.rel ?? m?.targetRelPath);
     if (!m || !Number.isInteger(m.idx) || m.idx < 0 || !isSafeRel(rel) || isSanctuaryPath(rel) || !samePath(String(m.target || ''), path.join(root, rel))) {
-      return { code: EXIT.ARG, walDir: dir, items: [], note: 'manifest_target_rejected', rel: m.rel };
+      return { code: EXIT.ARG, walDir: dir, items: [], note: 'manifest_target_rejected', rel: m?.rel };
     }
     m.rel = rel;
     m.target = path.join(root, rel); // GF12: 링크된 상위 폴더는 recoverLocked가 항목별로 막는다(나머지 항목은 끝까지 복원)

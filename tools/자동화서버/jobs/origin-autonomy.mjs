@@ -125,6 +125,7 @@ async function originAutonomy(c) {
   // 원장은 공용 리포(.git) 대신 이 단위의 data 칸에 둔다(리포 맞추기와 섞이지 않게)
   const env = {
     SYNK_ORIGIN_AUTONOMY_LEDGER: path.join(방, '자율엔진_원장.json'),
+    ...(c.env.SYNK_WARM_POOL ? { SYNK_WARM_POOL: c.env.SYNK_WARM_POOL } : {}),
     ...(c.env.SYNK_AGENT_LOOP_V1 ? { SYNK_AGENT_LOOP_V1: c.env.SYNK_AGENT_LOOP_V1 } : {}),
     ...(c.env.SYNK_ORIGIN_AUTONOMY_V3 ? { SYNK_ORIGIN_AUTONOMY_V3: c.env.SYNK_ORIGIN_AUTONOMY_V3 } : {}),
   };

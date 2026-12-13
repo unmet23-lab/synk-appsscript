@@ -532,6 +532,33 @@ function 팁세상(w, { 새카드 = '---\n머리: x\n---\n', 장부실패 = fals
   return { 순서, 시트, 넘긴환경, 모델, deps: { 팁모듈, run, runSync } };
 }
 
+test('tip-judge는 선택하지 않은 기존 카드를 복원하고 새 카드만 정리한다', async (t) => {
+  const { tipJudge } = await imp('jobs/tip-judge.mjs');
+  const { p } = await 서버폴더(t);
+  const dir = p.repo;
+  fs.mkdirSync(dir, { recursive: true });
+  git(dir, 'init', '-q');
+  const old = write(path.join(dir, 'docs/참고카드/카드/old.md'), 'original');
+  const unused = path.join(dir, 'docs/참고카드/카드/extra.md');
+  write(path.join(dir, '.gitignore'), '.tmp/\n');
+  git(dir, 'add', '-A');
+  const baseSha = git(dir, 'commit-tree', git(dir, 'write-tree'), '-m', 'base');
+  git(dir, 'update-ref', 'HEAD', baseSha);
+  const result = await tipJudge({
+    p, env: {}, now: Date.now, childEnv: () => ({}), 만들기: () => ({ dir, baseSha }), 지우기: () => {},
+    run: () => ({ code: 0, out: '{"rows":[{}]}' }), runSync: () => ({ code: 0, stdout: '[]' }),
+    팁모듈: () => ({
+      사전확인: () => ({ 할일: true, 줄: [{ row: 1, 게시물ID: 'one' }] }), 지시문: () => 'test',
+      사후: async (_, 자료, ctx) => ctx.패치내보내기({ 카드: [] }),
+    }),
+    claude: () => { write(old, 'changed'); write(unused, 'unused'); return { 글: '' }; },
+  });
+  assert.equal(result.status, 'ok');
+  assert.equal(읽(old), 'original');
+  assert.equal(fs.existsSync(unused), false);
+  assert.equal(git(dir, 'status', '--porcelain'), '');
+});
+
 test('tip-judge E2E: 대기 줄이 없으면 비용 0, 있으면 카드 패치가 먼저 나간 뒤에만 시트 · 동기 · 텔레그램이 이어진다(GA7 · CA2)', (t) => 팁판(async () => {
   const { 실행 } = await imp('lib/작업.mjs');
   const w = await 세상(t);
@@ -2316,6 +2343,26 @@ test('회귀 GA12: 카드 머리 정보가 틀리면 패치도 시트 기록도 
   assert.deepEqual([r2.결과.code, b.시트.length, fs.existsSync(path.join(w2.p.exports, 'patches')), fs.existsSync(path.join(w2.p.state, 'tip-judge-review.json'))], ['CARD_INVALID', 0, false, false]);
 }));
 
+test('관련시험은 삭제한 JS를 건너뛰고 옵션처럼 생긴 파일 이름도 문법 검사한다', async (t) => {
+  const { 관련시험 } = await imp('jobs/shared.mjs');
+  const { p } = await 서버폴더(t);
+  fs.mkdirSync(p.repo, { recursive: true });
+  git(p.repo, 'init', '-q');
+  write(path.join(p.repo, '--sample.js'), 'const x = 1;');
+  const calls = [];
+  const c = {
+    p, node: process.execPath, childEnv: () => ({}), selectTests: () => ({ 시험: [] }),
+    sandbox: (cmd, args) => ({ cmd, args }),
+    run: (cmd, args, { cwd }) => {
+      calls.push(args);
+      const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', windowsHide: true });
+      return { code: r.status, err: r.stderr, out: r.stdout };
+    },
+  };
+  assert.equal(await 관련시험(c, { dir: p.repo }, ['deleted.mjs', '--sample.js']), null);
+  assert.deepEqual(calls, [['--check', '--', '--sample.js']]);
+});
+
 test('회귀 GB7: 시험 고르기는 공용 리포 도구로만 하고, 고르지 못하면 실패하며, 시험이 없으면 문법이라도 본다', async (t) => {
   const { 실행, 맥락 } = await imp('lib/작업.mjs');
   const w = await 세상(t, { 'docs/오리진/판/card-a.md': '# 장\n', 'tools/관련시험.js': "module.exports = { 고르기: () => ({ 시험: ['trusted.test.js'], 기록전용: false }) };\n" });
@@ -2332,8 +2379,8 @@ test('회귀 GB7: 시험 고르기는 공용 리포 도구로만 하고, 고르�
   assert.equal((await 해(() => { throw new Error('x'); }))[0], 'TEST_SELECT_FAILED');
   assert.equal((await 해(() => ({ 시험: ['--x'] })))[0], 'TEST_SELECT_FAILED');
   assert.equal((await 해(() => ({ 시험: ['tests/a.test.js'] }), () => ({ ...성공, timedOut: true })))[0], 'TIMEOUT', '코드 0이어도 시간 초과면 실패');
-  const [코드2, 부름2] = await 해(() => ({ 시험: [], 기록전용: false }), (a) => (a[0] === '--check' && a[1] === 'src/n.js' ? { ...성공, code: 1, err: 'SyntaxError' } : 성공));
-  assert.deepEqual([코드2, 부름2.map((x) => x[0])], ['TEST_FAILED', [['--check', 'tools/관련시험.js'], ['--check', 'src/n.js']]]);
+  const [코드2, 부름2] = await 해(() => ({ 시험: [], 기록전용: false }), (a) => (a[0] === '--check' && a[1] === '--' && a[2] === 'src/n.js' ? { ...성공, code: 1, err: 'SyntaxError' } : 성공));
+  assert.deepEqual([코드2, 부름2.map((x) => x[0])], ['TEST_FAILED', [['--check', '--', 'tools/관련시험.js'], ['--check', '--', 'src/n.js']]]);
   const [코드3, 부름3] = await 해(기본고르기);
   assert.equal(코드3, 'PATCH_EXPORTED');
   assert.deepEqual(부름3, [[['--test', 'trusted.test.js'], false, ['.git']]], '모델이 고친 고르기 도구는 쓰이지 않고, 네트워크 없이, .git은 읽기만');

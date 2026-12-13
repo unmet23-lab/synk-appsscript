@@ -20,6 +20,7 @@
  * 종료 코드: 성공 · 건너뜀 · 정지 0, 워커 실패는 그 코드, 전부 한도 3, 시간 초과 124, 인자 · 지시문 · 앱 미정지 문제 2.
  */
 const fs = require('node:fs');
+const { dropNodeModulesLink } = require('../lib/node-modules-link.cjs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { OS잠금 } = require('../lib/OS잠금.js');
@@ -125,7 +126,7 @@ function runL0Gate({ task, repoRoot, mainRepo, workDir = null, nodeBin, env, spa
 
 function runSync(spawnSyncImpl, cmd, args, { cwd, env, timeout = 60_000, input } = {}) {
   try {
-    const opts = { cwd, env, encoding: 'utf8', timeout, windowsHide: true, shell: false };
+    const opts = { cwd, env: cmd === 'git' ? { ...env, LC_ALL: 'C' } : env, encoding: 'utf8', timeout, windowsHide: true, shell: false };
     if (input !== undefined) opts.input = input;
     const r = spawnSyncImpl(cmd, args, opts);
     return { status: r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || ''), error: r.error || null };
@@ -310,7 +311,7 @@ function cleanupFailedWorktree({ wt, mainRepo, wtRoot, existedBefore, branchTake
   try { dirSafe = !existedBefore && C.isDirectChild(wtRoot, wt.dir) && path.basename(wt.dir).startsWith('wsched-'); } catch { dirSafe = false; }
   if (!dirSafe) {
     out.skippedDir = existedBefore ? 'existed_before' : 'unsafe_path';
-  } else if (fs.existsSync(wt.dir) && isLink()) {
+  } else if (fs.existsSync(wt.dir) && (isLink() || !dropNodeModulesLink(wt.dir))) {
     out.skippedDir = 'symlink';
   } else {
     if (fs.existsSync(wt.dir)) {
@@ -657,7 +658,9 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
     : { status: null, stdout: '' };
   let safePath = false;
   try {
-    safePath = C.isDirectChild(wtRoot, wt.dir) && !fs.lstatSync(wt.dir).isSymbolicLink() && path.basename(wt.dir).startsWith('wsched-');
+    safePath = fs.lstatSync(wt.dir).isDirectory() && (wt.poolLease
+      ? wt.dir === wt.poolLease.slotDir && fs.readFileSync(wt.poolLease.markerFile + '.preserve', 'utf8') === wt.poolLease.token
+      : C.isDirectChild(wtRoot, wt.dir) && path.basename(wt.dir).startsWith('wsched-'));
   } catch { safePath = false; }
   const unchecked = ign.status === 0 ? uncheckedIgnored(wt.dir, ign.stdout, { marketingHandled: endOk }) : null;
   const checks = {
@@ -687,11 +690,19 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
     return { removed: false, preserved: wt.dir, checks: late, unchecked: againUnchecked };
   }
   // 데운 사본은 깨끗이 끝났을 때 지우지 않고 다음 회차를 위해 남긴다(링크는 「끝」이 이미 끊었고 다음 「들기」가 다시 잇는다).
+  if (wt.poolLease) {
+    const detach = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'checkout', '--detach'], { env, timeout: 120_000 });
+    if (detach.status !== 0) return { removed: false, preserved: wt.dir, checks };
+    const del = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'update-ref', '-d', 'refs/heads/' + wt.branch, verifiedSha], { env, timeout: 30_000 });
+    if (del.status !== 0) return { removed: false, preserved: wt.dir, checks };
+    return { removed: false, preserved: null, kept: wt.dir, checks };
+  }
   if (wt.warm) {
     say(`데운 사본으로 남긴다(다음 회차가 바뀐 파일만 맞춰 다시 쓴다): ${path.basename(wt.dir)}`);
     return { removed: false, preserved: null, kept: wt.dir, checks };
   }
   // --force 없음: git이 수정 · 추적 안 된 파일이 있으면 거절한다(무시된 파일만 있으면 지운다).
+  if (!dropNodeModulesLink(wt.dir)) return { removed: false, preserved: wt.dir, checks };
   const rm = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'remove', wt.dir], { env, timeout: 300_000 });
   if (rm.status !== 0) {
     say(`worktree remove 실패(종료 ${rm.status}) → 남긴다: ${rm.stderr.trim()}`);
@@ -760,6 +771,8 @@ async function runScheduledTask(o = {}) {
   let logStream = null;
   let promptFile = null;
   let remoteReport = null;
+  let poolLease = null;
+  let releaseWarmWorktree;
   try {
     const skill = readSkill({ promptPath: o.promptPath, stateDir, appTasksDir, id, skillId: C.skillIdOf(task) });
     if (skill.error) {
@@ -891,9 +904,46 @@ async function runScheduledTask(o = {}) {
         return finish('skipped_budget_exhausted', 0, { logFile });
       };
       if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
+      // 명시적으로 지정한 전용 사본 자리는 종전의 이름과 수명 규칙을 유지한다.
+      const usePool = o.useWarmPool ?? (!o.wtRoot || Boolean(o.poolDir));
+      const off = (env.SYNK_WARM_POOL ?? process.env.SYNK_WARM_POOL) === 'off';
+      let poolExhausted = false;
+      if (usePool && !off) {
+        const pool = await import('../lib/따뜻한사본풀.mjs');
+        releaseWarmWorktree = pool.releaseWarmWorktree;
+        const gitBudget = () => Math.max(5_000, budgetLeft() - MIN_WORKER_MS);
+        const fetch = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: Math.min(120_000, gitBudget()) });
+        if (fetch.status !== 0) say('git fetch 실패로 로컬 origin/master를 쓴다');
+        if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
+        const fallback = (why) => { poolExhausted = true; say('일회성 사본으로 진행한다 (' + why + ')'); return null; };
+        try {
+          poolLease = pool.acquireWarmWorktree({
+            repoRoot: mainRepo, poolDir: o.poolDir, env, targetCommit: 'origin/master', fetchRemote: null,
+            timeoutMs: gitBudget(),
+            holderId: 'wsched/' + id, reconnectNodeModules: false, lightSparse: task.worktree === 'light', onFallback: fallback,
+          });
+        } catch (e) { fallback(e.code || e.message); }
+        if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
+        if (poolLease) {
+          if (poolLease.preservedWorktree) say('이전 회차 보존 사본 ' + poolLease.preservedWorktree);
+          const { slotDir: dir, token, markerFile, targetSha } = poolLease;
+          const branch = 'wsched/' + id + '-' + token;
+          // 비정상 종료나 미반영 결과가 남으면 다음 대여가 이 슬롯을 초기화하지 않는다.
+          fs.writeFileSync(markerFile + '.preserve', token, { flag: 'wx' });
+          const co = runSync(spawnSyncImpl, 'git', ['-C', dir, 'checkout', '-b', branch, targetSha], { env, timeout: Math.min(120_000, gitBudget()) });
+          if (co.status === 0) {
+            wt = { dir, branch, warm: true, poolLease };
+            say('격리 슬롯 ' + poolLease.slot + ' 준비 ' + poolLease.elapsedMs + 'ms');
+          } else {
+            releaseWarmWorktree(poolLease, { reset: false, reservation: {} });
+            poolLease = null;
+            fallback('checkout');
+          }
+        }
+      }
       // 데운 사본이 있으면 바뀐 파일만 맞춰 다시 쓴다. 없으면 이번 회차가 그 이름으로 만들고, 어긋나 있으면 손대지 않고 새로 푼다.
       let warmFresh = null;
-      if (task.worktree === 'full' && task.reuseWorktree) {
+      if (!wt && !poolExhausted && task.worktree === 'full' && task.reuseWorktree) {
         const warm = warmWorktreeOf(id, wtRoot);
         if (fs.existsSync(warm.dir)) {
           const warmCoMs = Math.min(WORKTREE_ADD_TIMEOUT_MS, Math.max(60_000, budgetLeft() - MIN_WORKER_MS));
@@ -920,7 +970,7 @@ async function runScheduledTask(o = {}) {
           await closeStream(logStream); logStream = null;
           return finish('disabled', 0, { flag: lockFlag, logFile });
         }
-        const f = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: 120_000 });
+        const f = usePool && !off ? { status: 0 } : runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: 120_000 });
         if (f.status !== 0) say(`git fetch 실패(종료 ${f.status}) — 로컬 origin/master로 간다`);
         fs.mkdirSync(wtRoot, { recursive: true });
         // 남겨 둔 워크트리 · 가지와 이름이 겹치면 꼬리 번호를 붙인다. 50번 모두 겹치면 남의 것을 건드리지 않고 멈춘다(fail-closed).
@@ -998,12 +1048,29 @@ async function runScheduledTask(o = {}) {
       if (t.status !== 0) logStream.write(`${t.stdout}${t.stderr}`);
     }
 
+    const cleanup = () => {
+      const result = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream });
+      if (!wt.poolLease) return result.preserved;
+      const reservation = {
+        kept: result.kept === wt.dir,
+        keepResults: !result.checks.noUncheckedIgnored || result.checks.recheckNoUncheckedIgnored === false || result.checks.recheckMarketingSame === false,
+      };
+      try {
+        const returned = releaseWarmWorktree(poolLease, { reset: false, reservation });
+        if (!returned.released || returned.error) return wt.dir;
+        if (returned.preserved) say('보존 사본 ' + returned.preserved);
+        return returned.preserved ?? null;
+      } catch (err) {
+        say('슬롯 보존을 다음 대여 때 재시도한다 ' + err.message);
+        return wt.dir;
+      } finally { poolLease = null; }
+    };
     // 슬롯 기다림 · 워크트리 준비 사이에 되돌리기(--되돌리기)나 --끄기가 정지 파일을 만들었으면 워커를 띄우지 않는다(GA1).
     const lateFlag = readFlagState(stateDir, id, task);
     if (lateFlag) {
       say(`워커 직전 정지 파일 발견(${lateFlag}) — 워커를 띄우지 않는다`);
       let preservedLate = null;
-      if (wt) preservedLate = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
+      if (wt) preservedLate = cleanup();
       await closeStream(logStream); logStream = null;
       return finish('disabled', 0, { flag: lateFlag, logFile, preservedWorktree: preservedLate });
     }
@@ -1013,7 +1080,7 @@ async function runScheduledTask(o = {}) {
     if (!(budget > 0)) {
       say(`절대 마감까지 남은 몫이 정리 몫(${CLEANUP_RESERVE_MS / 60_000}분) + 1분보다 적어 워커를 띄우지 않는다`);
       let preservedLate = null;
-      if (wt) preservedLate = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
+      if (wt) preservedLate = cleanup();
       await closeStream(logStream); logStream = null;
       return finish('skipped_budget_exhausted', 0, { logFile, preservedWorktree: preservedLate });
     }
@@ -1056,7 +1123,7 @@ async function runScheduledTask(o = {}) {
     }
 
     let preserved = null;
-    if (wt) preserved = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
+    if (wt) preserved = cleanup();
 
     const status = worker.code === 0 ? (remoteLost ? 'remote_failed' : 'ok') : worker.code === 3 ? 'all_limited' : worker.code === 124 ? 'timeout' : 'failed';
     await closeStream(logStream); logStream = null;
@@ -1065,11 +1132,15 @@ async function runScheduledTask(o = {}) {
     await maybeNotify(r, logFile);
     return r;
   } finally {
-    if (promptFile) { try { fs.unlinkSync(promptFile); } catch { /* 없음 */ } }
-    if (remoteReport) { try { fs.unlinkSync(remoteReport); } catch { /* 없음 */ } }
-    if (logStream) await closeStream(logStream);
-    if (slot) slot.lock.풀기();
-    if (taskLock) taskLock.풀기();
+    try {
+      if (poolLease) releaseWarmWorktree(poolLease, { reset: false });
+    } finally {
+      if (promptFile) { try { fs.unlinkSync(promptFile); } catch { /* 없음 */ } }
+      if (remoteReport) { try { fs.unlinkSync(remoteReport); } catch { /* 없음 */ } }
+      if (logStream) await closeStream(logStream);
+      if (slot) slot.lock.풀기();
+      if (taskLock) taskLock.풀기();
+    }
   }
 
   /** 발송 반환값이 정확히 { ok: true }일 때만 상태 잠금 안에서 그 종류의 쿨다운 시각을 쓴다(undefined · {} · { ok: false } · 예외는 실패, CA5). 실패하면 다음 회차가 다시 보낸다. */

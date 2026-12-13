@@ -155,7 +155,8 @@ async function 관련시험(c, w, 파일들) {
   if (!문법.length) return null;
   return 시험사본에서(c, w, async (방) => {
     for (const f of 문법) {
-      const 실패 = 시험판정(await 가둔노드(c, 방, ['--check', f], 분));
+      if (!fs.lstatSync(path.join(방, f), { throwIfNoEntry: false })?.isFile()) continue;
+      const 실패 = 시험판정(await 가둔노드(c, 방, ['--check', '--', f], 분));
       if (실패) return 실패;
     }
     return null;

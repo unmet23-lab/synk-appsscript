@@ -60,9 +60,13 @@ function repoDirtyMap(repoRoot) {
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (!t) continue;
-    if (/^[RC]/.test(t)) i += 1; // 이름 바꾸기의 옛 경로 토큰
-    const rel = diskRel(t.slice(3)).replace(/\/+$/, '');
-    if (!within(rel, '.tmp')) rels.push(rel);
+    // -z에서는 새 경로가 먼저 나오고 원래 경로가 별도 토큰으로 따라온다.
+    const paths = [t.slice(3)];
+    if (/[RC]/.test(t.slice(0, 2))) paths.push(toks[++i]);
+    for (const name of paths) {
+      const rel = diskRel(name).replace(/\/+$/, '');
+      if (rel && !within(rel, '.tmp')) rels.push(rel);
+    }
   }
   const map = targetStateMap(repoRoot, rels);
   for (const rel of rels) if (!map.has(rel)) map.set(rel, 'absent');
@@ -222,6 +226,8 @@ function setFileModes(root, mode) {
  */
 function copyTree(srcRoot, dstRoots, rels, baseModes = new Map(), baseIds) {
   const hashes = new Map();
+  const visited = new Set();
+  dstRoots = [...new Set(dstRoots)];
   const copyFile = (rel, initial) => {
     const mode = Number(initial.mode);
     // Record the ID from the very handle that supplies the baseline bytes.
@@ -246,6 +252,8 @@ function copyTree(srcRoot, dstRoots, rels, baseModes = new Map(), baseIds) {
   };
   const walk = (rel) => {
     const abs = path.join(srcRoot, rel);
+    if (visited.has(abs)) return;
+    visited.add(abs);
     if (isUnderDir(abs, path.join(srcRoot, LOOP_DIR)) || dstRoots.some((dst) => isUnderDir(abs, dst))) return;
     let st;
     try { st = fs.lstatSync(abs, { bigint: true }); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
@@ -293,7 +301,7 @@ function planFrozenChanges(baseMap, frozenMap, baseModes = new Map()) {
   for (const rel of new Set([...baseMap.keys(), ...frozenMap.keys()])) {
     const b = baseMap.get(rel); const f = frozenMap.get(rel);
     if (!f) { out.push({ rel, op: 'DELETE' }); continue; }
-    const modeChanged = process.platform !== 'win32' && baseModes.has(rel) && ((baseModes.get(rel) ^ f.mode) & 0o111) !== 0;
+    const modeChanged = process.platform !== 'win32' && baseModes.has(rel) && ((baseModes.get(rel) ^ (f.sourceMode ?? f.mode)) & 0o111) !== 0;
     if (f.hash !== b || modeChanged) out.push({
       rel, op: b === undefined ? 'CREATE' : 'MODIFY', sourceHash: f.hash, mode: f.sourceMode ?? f.mode,
       ...(modeChanged ? { modeChanged: true } : {}),

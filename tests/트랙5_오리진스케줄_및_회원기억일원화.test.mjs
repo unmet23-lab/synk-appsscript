@@ -91,11 +91,20 @@ test('설치 묶음만으로 새 작업 셋이 작업표에 올라 있고, 핸�
   const { 작업표 } = await imp('tools/자동화서버/lib/작업.mjs');
   for (const id of NEW) assert.equal(typeof 작업표[id], 'function', id);
   assert.equal(Object.keys(작업표).length, 15);
-  const src = fs.readFileSync(path.join(AUTO, 'lib', '작업.mjs'), 'utf8');
-  for (const m of src.matchAll(/^import .* from '([^']+)';$/gm)) assert.ok(m[1].startsWith('node:') || m[1].startsWith('./') || m[1].startsWith('../bin/'), m[1]);
-  const 새몫 = src.slice(src.indexOf('// ---------- 무비용 Node 단위 3종'), src.indexOf('async function health(c)'));
-  assert.ok(새몫.length > 1000 && !새몫.includes('/etc/synk-auto/secrets') && !새몫.includes('c.p.secrets'), 'secrets를 직접 읽지 않는다');
-  assert.doesNotMatch(새몫, /claude|자격\(c,/, 'AI · LoadCredential 자격을 쓰지 않는다');
+  for (const file of ['lib/작업.mjs', ...NEW.map((id) => 'jobs/' + id + '.mjs')]) {
+    const src = fs.readFileSync(path.join(AUTO, file), 'utf8');
+    const imports = /^\s*(?:import\s+(?:[^'";]+?\s+from\s+)?|export\s+(?:\{[^}]*\}|\*)\s+from\s+)['"]([^'"]+)['"]/gm;
+    for (const [, spec] of src.matchAll(imports)) {
+      if (spec.startsWith('node:')) continue;
+      assert.match(spec, /^(?:\.\/|\.\.\/(?:bin|jobs|lib)\/|\.\.\/\.\.\/lib\/)/, file + ' ' + spec);
+      const rel = path.posix.join(path.posix.dirname(file), spec);
+      assert.match(rel, /^(?:lib|jobs|bin|\.\.\/lib)\//, spec);
+    }
+    if (file.startsWith('jobs/')) {
+      assert.ok(src.length > 1000, file);
+      assert.doesNotMatch(src, /\/etc\/synk-auto\/secrets|c\s*\.\s*p\s*\.\s*secrets|claude|자격\s*\(\s*c\s*,/i, file);
+    }
+  }
 });
 
 // ---------- 2. 실행 경로 ----------
@@ -398,6 +407,21 @@ test('GA3 · A3: 후보 25건이면 1회차 20건을 판정해 done/으로 옮�
   assert.equal(w.부른.length, 25, '같은 후보를 두 번 판정하지 않는다');
   const r3 = await w.작업표['frontier-radar'](w.c);
   assert.equal(r3.code, 'NO_CANDIDATES');
+});
+
+test('processing에서 이어받은 후보가 다시 실패해도 원래 이름으로 오류 횟수를 누적한다', async (t) => {
+  const w = await 세상(t);
+  const dir = path.join(w.p.data, 'frontier');
+  fs.mkdirSync(path.join(dir, 'processing'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'candidates'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'processing', 'left-20261211T000000Z-0123abcd.json'), '{}');
+  const history = path.join(dir, 'errors.json');
+  fs.writeFileSync(history, JSON.stringify({ 'left.json': { count: 1 } }));
+  w.답하기(() => ({ code: 1, out: '', err: 'boom' }));
+  await w.작업표['frontier-radar'](w.c);
+  assert.equal(JSON.parse(fs.readFileSync(history, 'utf8'))['left.json'].count, 2);
+  await w.작업표['frontier-radar'](w.c);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'failed')).map(원이름), ['left.json']);
 });
 
 test('GA3: 앞쪽 오류 후보가 뒤 후보를 영구히 막지 않고, 3번 실패하면 failed/로 옮긴다', async (t) => {
