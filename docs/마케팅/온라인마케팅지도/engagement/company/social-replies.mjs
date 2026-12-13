@@ -29,6 +29,14 @@ const K={previews:'socialReplyPreviews',attempts:'socialReplyAttempts',dedupe:'s
 // YouTube & Threads (no real-time Meta usage throttle / shared YouTube daily quota): keep conservative 60 writes & 200 reads/hour.
 const META_WRITE_HOURLY_LIMIT=150,META_READ_HOURLY_LIMIT=450,META_TOTAL_READ_LIMIT=600,DEFAULT_WRITE_HOURLY_LIMIT=60,DEFAULT_READ_HOURLY_LIMIT=200,MODERATION_HOURLY_LIMIT=30,ACCOUNT_CACHE_MS=10*60000,POST_CACHE_MS=30*60000;
 const isMetaThrottledPlatform=platform=>platform==='instagram'||platform==='facebook';
+const isMetaChild=(row,channel)=>isMetaThrottledPlatform(channel.platform)&&Boolean(row.parentExternalId);
+const threadTarget=(row,channel)=>isMetaChild(row,channel)?row.parentExternalId:row.externalId;
+const attemptTarget=a=>a.threadTargetId||a.externalId;
+const activeReply=a=>['preparing','submitting','unknown'].includes(a.status);
+const localOwn=(row,channel)=>row.isOwnComment===true||row.isAccountReply===true||!!row.metaAccountReply||row.authorExternalId===channel.externalId
+  ||channel.platform==='instagram'&&!!channel.handle&&handleKey(row.author)===handleKey(channel.handle);
+const handleKey=value=>String(value||'').trim().replace(/^@/,'').toLowerCase();
+const stripLeadingMention=value=>normalizedText(String(value||'').trim().replace(/^@[A-Za-z0-9._]{1,30}\s+/,''));
 const THREADS_DAILY_WRITES=100,THREADS_MAX_CHARS=500;
 // hide_status allowlist: only NOT_HUSHED / UNHUSHED (or no status) is public; every other value counts as hidden.
 const threadsVisible=value=>value==null||['NOT_HUSHED','UNHUSHED'].includes(value);
@@ -136,13 +144,22 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     if(row.source!=='api:'+channel.platform||row.kind!=='comment'||!row.importedAt)return ['MANUAL_ITEM','여기서는 자동 수집한 원댓글에만 답장할 수 있어요. 직접 기록한 문의와 메시지는 SNS에서 처리해 주세요.'];
     const remote=ids(channel.platform);if(!remote.comment(row.externalId)||!remote.post(row.nativePostId)||!remote.account(row.sourceAccountId)||row.sourceAccountId!==channel.externalId)return ['ACCOUNT_MISMATCH','원댓글과 발신 계정의 ID가 맞지 않아요. 댓글을 다시 수집해 주세요.'];
     if(row.deletedAt||row.deleted||row.hidden||row.unavailable)return ['COMMENT_UNAVAILABLE','삭제됐거나 숨겨진 댓글에는 답장할 수 없어요.'];
-    if(row.parentExternalId)return ['NESTED_REPLY_UNSUPPORTED','여기서는 원댓글에만 공개 답장을 보낼 수 있어요. 답글의 답글은 SNS에서 달아 주세요.'];
+    if(row.parentExternalId){
+      if(!isMetaChild(row,channel)||!id(row.parentExternalId))return ['NESTED_REPLY_UNSUPPORTED','여기서는 이 답글에 답장할 수 없어요.'];
+      if(row.parentExternalId===row.externalId)return ['COMMENT_MISMATCH','원댓글과 답글의 번호가 같아요.'];
+      if(localOwn(row,channel))return ['OWN_COMMENT_PROTECTED','우리 계정이 작성한 답글이에요.'];
+    }
     if(row.contentTruncated)return ['COMMENT_TRUNCATED','원댓글이 너무 길어 일부만 수집됐어요. SNS에서 원문을 보고 답장해 주세요.'];return null;
   }
   function getItem(user,inboxId,context={},write=true){const row=store.get('socialInbox',text(inboxId,150,'댓글 ID',true));if(!row)throw fail('COMMENT_NOT_FOUND','댓글을 찾을 수 없어요. 새로고침해 주세요.',404);return {row,...actor(user,row.channelId,context,write)};}
   function attemptView(row){return Object.fromEntries(['id','inboxId','channelId','text','status','remoteReplyId','message','errorCode','createdAt','submittedAt','sentAt','retryable','observedAt'].map(key=>[key,row[key]??null]));}
   function normalizeLease(row){if(!row||!['preparing','submitting'].includes(row.status)||row.leaseUntil>now())return row;const next={...row,status:row.status==='submitting'?'unknown':'failed',errorCode:row.status==='submitting'?'REPLY_RESULT_UNKNOWN':'PREPARATION_INTERRUPTED',message:row.status==='submitting'?'전송됐는지 알 수 없어요. SNS에서 확인하기 전까지 다시 보내지 않아요.':'보내기 전에 준비가 중단됐어요. 미리보기를 새로 만들어 다시 확인해 주세요.',retryable:row.status==='preparing',updatedAt:now()};store.put(K.attempts,row.id,next);return next;}
-  function blockingAttempt(row){return store.all(K.attempts).filter(a=>a.channelId===row.channelId&&a.sourceAccountId===row.sourceAccountId&&a.externalId===row.externalId).map(normalizeLease).find(a=>['preparing','submitting','unknown'].includes(a.status));}
+  function blockingAttempt(row,channel,{forDelete=false}={}){
+    const threaded=!forDelete&&isMetaThrottledPlatform(channel.platform);
+    return store.all(K.attempts).filter(a=>a.channelId===row.channelId&&(threaded
+      ?a.inboxId===row.id||attemptTarget(a)===threadTarget(row,channel)
+      :a.inboxId===row.id||a.sourceAccountId===row.sourceAccountId&&a.externalId===row.externalId)).map(normalizeLease).find(activeReply);
+  }
   // Deletion records (socialModerationAttempts) carry the same lease: an expired preparing record failed before any remote
   // write, an expired submitting record may have reached the platform and turns unknown.
   function normalizeModerationLease(row){if(!row||!['preparing','submitting'].includes(row.status)||!row.leaseUntil||row.leaseUntil>now())return row;const next={...row,status:row.status==='submitting'?'unknown':'failed',errorCode:row.status==='submitting'?'DELETE_RESULT_UNKNOWN':'PREPARATION_INTERRUPTED',message:row.status==='submitting'?'SNS에서 삭제됐는지 알 수 없어요. SNS에서 댓글 상태를 확인해 주세요.':'삭제 요청을 보내기 전에 준비가 중단됐어요.',leaseUntil:null,updatedAt:now()};store.put(K.moderationAttempts,row.id,next);return next;}
@@ -156,14 +173,14 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
   // Replies and deletions of the same comment exclude each other: a reply never starts while a deletion is preparing, submitting
   // or unknown, and a deletion never starts while a reply is preparing, submitting or unknown.
   function assertUnblocked(row,{forDelete=false,except=null}={}){
-    if(blockingAttempt(row))throw fail('REPLY_PENDING','이 원댓글에 보내는 중이거나 전송 여부를 모르는 답장이 있어요. 그 답장의 결과부터 확인해 주세요.');
+    if(blockingAttempt(row,store.get('channels',row.channelId),{forDelete}))throw fail('REPLY_PENDING','이 원댓글에 보내는 중이거나 전송 여부를 모르는 답장이 있어요. 그 답장의 결과부터 확인해 주세요.');
     if(!forDelete&&moderating.has(row.channelId+'|'+row.externalId)||blockingModeration(row,{includeUnknown:!forDelete,except}))throw fail('DELETE_PENDING','이 댓글을 삭제하고 있거나 삭제 결과를 아직 모르는 요청이 있어요. 삭제 결과부터 확인해 주세요.');
   }
   function workspace(user){
     const live=store.get('users',user?.id);if(!live?.active)return {items:[],attempts:[]};
     // These snapshots live only for this synchronous response. Submission still
     // rechecks current permissions, credentials and every blocking attempt.
-    const channels=new Map(),credentials=new Map(),targets=new Map(),latestByInbox=new Map(),knownByInbox=new Map();
+    const channels=new Map(),credentials=new Map(),targets=new Map(),blockedThreads=new Set(),latestByInbox=new Map(),knownByInbox=new Map();
     const channelFor=id=>{if(!channels.has(id))channels.set(id,store.get('channels',id));return channels.get(id);};
     function target(row,create=false){let accounts=targets.get(row.channelId);if(!accounts&&create)targets.set(row.channelId,accounts=new Map());let comments=accounts?.get(row.sourceAccountId);if(!comments&&create)accounts.set(row.sourceAccountId,comments=new Map());let group=comments?.get(row.externalId);if(!group&&create)comments.set(row.externalId,group={blocked:null});return group;}
     const items=store.all('socialInbox').filter(row=>{const c=channelFor(row.channelId);return c&&c.active!==false&&!c.hidden&&canReadChannel(live,c);});
@@ -172,21 +189,24 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     const youtubeReplies=new Map();for(const child of store.all('socialInbox'))if(child.source==='api:youtube'&&child.parentExternalId){const key=child.channelId+'|'+child.sourceAccountId+'|'+child.parentExternalId;if(!youtubeReplies.has(key))youtubeReplies.set(key,[]);youtubeReplies.get(key).push(child);}
     for(const record of store.all(K.moderationAttempts))if(visible.has(record.inboxId)){if(!moderations.has(record.inboxId))moderations.set(record.inboxId,[]);moderations.get(record.inboxId).push(record);}
     for(const original of store.all(K.attempts)){
-      const group=target(original),isVisible=visible.has(original.inboxId);if(!isVisible&&!group)continue;
+      const group=target(original),isVisible=visible.has(original.inboxId);const meta=isMetaThrottledPlatform(channelFor(original.channelId)?.platform);
+      if(!isVisible&&!group&&!meta)continue;
       const row=normalizeLease(original);
       if(group&&!group.blocked&&['preparing','submitting','unknown'].includes(row.status))group.blocked=row;
+      if(meta&&activeReply(row))blockedThreads.add(row.channelId+'|'+attemptTarget(row));
       if(!isVisible)continue;attempts.push(row);latestByInbox.set(row.inboxId,row);
       if(row.status==='sent'){if(!knownByInbox.has(row.inboxId))knownByInbox.set(row.inboxId,new Set());knownByInbox.get(row.inboxId).add(row.remoteReplyId);}
     }
     return {items:items.map(row=>{
       const c=channelFor(row.channelId);if(!credentials.has(c.id))credentials.set(c.id,credentialsFor(c));const credential=credentials.get(c.id);
       const issue=itemIssue(row,c,credential),blocked=target(row).blocked,latest=latestByInbox.get(row.id),writable=canWriteChannel(live,c);
+      const replyBlocked=blocked||blockedThreads.has(row.channelId+'|'+threadTarget(row,c));
       // Threads reconcile/recheck only read (GET), so a revoked write grant never hides the check of an unknown send.
       // GB6: an unknown Threads send stays checkable after its comment was hidden or deleted (the container may have expired).
       const readIssue=c.platform==='threads'?itemIssue(row,c,credential,false):issue,reconcileIssue=c.platform==='threads'&&blocked?.status==='unknown'&&readIssue?.[0]==='COMMENT_UNAVAILABLE'?null:readIssue;
       const replyState=inboxReplyState(row,c),knownIds=knownByInbox.get(row.id),deleteIssue=deleteItemIssue(row,c,credential,{children:youtubeReplies.get(row.channelId+'|'+row.sourceAccountId+'|'+row.externalId)||[]}),records=(moderations.get(row.id)||[]).map(normalizeModerationLease),history=[...records].sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||'')).slice(0,5).map(moderationView);
       const deleting=records.some(m=>['preparing','submitting','unknown'].includes(m.status)),deletingNow=records.some(m=>['preparing','submitting'].includes(m.status)||m.status==='unknown'&&!deleteSettled(m));
-      return {inboxId:row.id,...replyState,observedReply:replyState.observedReply?{...replyState.observedReply,knownLocal:replyState.observedReply.replyCount===replyState.observedReply.replyIds.length&&replyState.observedReply.replyIds.every(value=>knownIds?.has(value))}:null,canReply:writable&&!issue&&!blocked&&!deleting,canReconcile:writable&&!reconcileIssue&&blocked?.status==='unknown',reason:issue?.[1]||(blocked?'이 원댓글의 기존 전송 결과를 먼저 확인해 주세요.':deleting?'이 댓글의 삭제 결과를 먼저 확인해 주세요.':!writable?'이 계정으로 답장할 권한이 없어요.':null),requiredScopes:scopesFor(c,credential,true),missingScopes:issue?.[2]||[],latestAttempt:latest?attemptView(latest):null,canDelete:writable&&!deleteIssue&&!row.deleted&&!blocked&&!deletingNow,deleteReason:writable&&deleteIssue?deleteIssue[1]:writable&&blocked?'이 댓글에 보내는 중이거나 결과를 모르는 답장이 있어요.':null,moderations:history};
+      return {inboxId:row.id,...replyState,observedReply:replyState.observedReply?{...replyState.observedReply,knownLocal:replyState.observedReply.replyCount===replyState.observedReply.replyIds.length&&replyState.observedReply.replyIds.every(value=>knownIds?.has(value))}:null,canReply:writable&&!issue&&!replyBlocked&&!deleting,canReconcile:writable&&!reconcileIssue&&blocked?.status==='unknown',reason:issue?.[1]||(replyBlocked?'이 원댓글의 기존 전송 결과를 먼저 확인해 주세요.':deleting?'이 댓글의 삭제 결과를 먼저 확인해 주세요.':!writable?'이 계정으로 답장할 권한이 없어요.':null),requiredScopes:scopesFor(c,credential,true),missingScopes:issue?.[2]||[],latestAttempt:latest?attemptView(latest):null,canDelete:writable&&!deleteIssue&&!row.deleted&&!blocked&&!deletingNow,deleteReason:writable&&deleteIssue?deleteIssue[1]:writable&&blocked?'이 댓글에 보내는 중이거나 결과를 모르는 답장이 있어요.':null,moderations:history};
     }),attempts:attempts.map(attemptView)};
   }
   function run(fn,outerSignal){if(closed)return Promise.reject(fail('REPLY_STOPPED','답장 서비스가 멈췄어요. 잠시 후 다시 시도해 주세요.',503));if(pending.size>=8)return Promise.reject(fail('REPLY_BUSY','처리 중인 요청이 많아요. 잠시 후 다시 시도해 주세요.',429));const controller=new AbortController();controllers.add(controller);const signal=outerSignal?AbortSignal.any([outerSignal,controller.signal]):controller.signal;const task=Promise.resolve().then(()=>fn(signal)).finally(()=>{pending.delete(task);controllers.delete(controller);});pending.add(task);return task;}
@@ -277,6 +297,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
         const metaThrottle=metaThrottleSummary(channel);
         throw fail('META_RATE_LIMIT','Meta 요청 한도를 다 썼어요. 잠시 후 다시 확인해 주세요.',429,{retryable:true,...(metaThrottle?{metaThrottle}:{})});
       }
+      if(method==='POST'&&code===368)throw fail('ACTION_BLOCKED','Meta 정책으로 답장 게시가 일시 제한됐어요.',409);
       if([401,403].includes(status)||[102,190,200,283,459].includes(code))throw fail('AUTH_REQUIRED','댓글 토큰 또는 관리 권한을 다시 연결해 주세요.');
       if(status<200||status>=300||data?.error)throw fail('COMMENT_UNAVAILABLE','댓글이 삭제됐거나 이 계정으로는 볼 수 없어요.',409,{httpStatus:status,metaCode:Number.isFinite(code)?code:null,metaSubcode:Number.isFinite(Number(data?.error?.error_subcode))?Number(data.error.error_subcode):null});
       return data;
@@ -462,7 +483,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     add(Array.isArray(evidence?.listedReplyIds)?evidence.listedReplyIds:[]);
     add((Array.isArray(evidence?.ownReplies)?evidence.ownReplies:[]).map(reply=>reply?.id));
     add([...(row.externalReplyEvidence?.replyIds||[]),...(inboxReplyState(row,channel).observedReply?.replyIds||[]),...(Array.isArray(row.metaReplyProofIds)?row.metaReplyProofIds:[])]);
-    if(found.size<500)add(store.all('socialInbox').filter(child=>child.channelId===channel.id&&child.parentExternalId===row.externalId&&child.sourceAccountId===channel.externalId&&child.metaAccountReply&&child.metaAccountReply.deleted!==true).map(child=>child.externalId).sort());
+    if(found.size<500)add(store.all('socialInbox').filter(child=>child.channelId===channel.id&&child.parentExternalId===threadTarget(row,channel)&&child.sourceAccountId===channel.externalId&&child.metaAccountReply&&child.metaAccountReply.deleted!==true).map(child=>child.externalId).sort());
     return [...found];
   }
   // A top-level comment id is also its thread id on YouTube. Collection keys rows by topLevelComment.id, so only that id is
@@ -572,9 +593,72 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
       (proof.connectionVersion===undefined||Number.isSafeInteger(proof.connectionVersion)&&proof.connectionVersion>=0)&&
       typeof proof.observedAt==='string'&&Number.isFinite(Date.parse(proof.observedAt));
   }
+  function metaOwn(comment,channel,session){
+    if(channel.platform==='facebook')return comment.from?.id===channel.externalId;
+    const owners=[channel.externalId,session.account.appScopedId].filter(Boolean);
+    const handle=handleKey(channel.handle||session.account.username);
+    return [comment.from?.id,comment.user?.id].some(value=>owners.includes(value))
+      ||!!handle&&[comment.username,comment.from?.username,comment.user?.username].some(value=>handleKey(value)===handle);
+  }
+
+  async function inspectMetaChild(session,row,channel,useCache){
+    const ig=channel.platform==='instagram',target=threadTarget(row,channel);
+    const fields=ig?'id,text,username,media,parent_id,hidden,user,from,timestamp':'id,message,parent,object,from,created_time,is_hidden,is_private,can_comment,message_tags';
+    const child=await session.api(row.externalId,{fields});
+    const unavailable=(comment,expected)=>comment?.id!==expected||comment.hidden||comment.is_hidden||comment.is_private||(!ig&&comment.can_comment===false);
+    if(unavailable(child,row.externalId))throw fail('COMMENT_UNAVAILABLE','지금은 이 답글에 답장할 수 없어요.');
+    const postId=ig?child.media?.id:child.object?.id;
+    if((ig?child.parent_id:child.parent?.id)!==target||postId!=null&&postId!==row.nativePostId)
+      throw fail('COMMENT_MISMATCH','답글이 다른 원댓글이나 게시물에 달려 있어요.');
+    if(!sameText(ig?child.text:child.message,row.text))throw fail('COMMENT_CHANGED','답글 내용이 달라졌어요.');
+    if(localOwn(row,channel)||metaOwn(child,channel,session))throw fail('OWN_COMMENT_PROTECTED','우리 계정이 작성한 답글이에요.');
+    if(!ig&&!child.from?.id){
+      const known=store.all(K.attempts).some(a=>a.channelId===channel.id&&a.remoteReplyId===row.externalId)
+        ||store.all('socialInbox').some(r=>r.channelId===channel.id&&(
+          r.externalId===target&&Array.isArray(r.metaReplyProofIds)&&r.metaReplyProofIds.includes(row.externalId)
+          ||r.externalId===row.externalId&&localOwn(r,channel)));
+      if(known)throw fail('OWN_COMMENT_PROTECTED','우리 계정의 답장 기록이 있어요.');
+    }
+    if(!ig&&Array.isArray(child.message_tags)&&child.message_tags.some(tag=>tag?.id&&String(tag.id)!==String(channel.externalId)))
+      throw fail('CHILD_MENTIONS_OTHER','다른 사람을 언급한 답글이에요.');
+    const childAtMs=Date.parse(ig?child.timestamp:child.created_time);
+    if(!Number.isFinite(childAtMs))throw fail('CHILD_TIMESTAMP_UNAVAILABLE','답글을 쓴 시각을 확인할 수 없어요.');
+    const parent=await session.api(target,{fields});
+    if(unavailable(parent,target))throw fail('COMMENT_UNAVAILABLE','원댓글에 답장할 수 없어요.');
+    const missingObject=!ig&&parent.object==null;
+    if(parent.parent_id||parent.parent?.id||!missingObject&&(ig?parent.media?.id:parent.object?.id)!==row.nativePostId)
+      throw fail('COMMENT_MISMATCH','원댓글의 게시물이나 구조가 달라졌어요.');
+    const postInfo=await verifyPostOwnership(session,row,channel,useCache);
+    if(missingObject){
+      const stored=store.all('socialInbox').find(r=>r.channelId===channel.id&&r.externalId===target&&r.nativePostId===row.nativePostId&&!r.parentExternalId);
+      if(!hasValidFacebookPostProof(stored,channel)){
+        if(typeof parent.message!=='string')throw fail('COMMENT_MISMATCH','원댓글을 확인하지 못했어요.');
+        await inspectFacebookPostMembership(session,{...row,externalId:target,parentExternalId:null,text:parent.message.trim()},{postInfo,channelId:channel.id});
+      }
+    }
+    session.check();
+    return {comment:child,childAtMs,parentIsOwn:metaOwn(parent,channel,session),verifiedPostId:row.nativePostId,verifiedAccountId:session.account.id};
+  }
+
+  function assertChildReply(row,channel,proof,evidence,message){
+    if(!isMetaChild(row,channel))return;
+    if(evidence.complete!==true||!evidence.listedComplete)throw fail('REPLY_HISTORY_INCOMPLETE','답글을 끝까지 확인할 수 없어요.');
+    const own=evidence.ownReplies,target=threadTarget(row,channel);
+    if(own.some(r=>r.id===row.externalId))throw fail('OWN_COMMENT_PROTECTED','답글 목록에서 우리 계정의 답장으로 확인됐어요.');
+    const sent=store.all(K.attempts).filter(a=>a.channelId===channel.id&&attemptTarget(a)===target&&a.status==='sent');
+    const mergedIds=new Set([...own.map(r=>r.id),...sent.map(a=>a.remoteReplyId).filter(Boolean)]);
+    if(Math.max(mergedIds.size,sent.length)>=2)throw fail('THREAD_REPLY_LIMIT','이 원댓글에 이미 두 번 답했어요.');
+    if(own.some(r=>!r.at))throw fail('CHILD_TIMESTAMP_UNAVAILABLE','기존 답장 시각을 확인할 수 없어요.');
+    if(own.some(r=>Date.parse(r.at)>=proof.childAtMs))throw fail('CHILD_ALREADY_ANSWERED','이 답글 뒤에 이미 답했어요.');
+    if(!proof.parentIsOwn&&!own.some(r=>!r.hidden&&Date.parse(r.at)<proof.childAtMs))
+      throw fail('CHILD_PARENT_UNANSWERED','우리 계정이 참여한 대화가 아니에요.');
+    if(own.some(r=>stripLeadingMention(r.text)===stripLeadingMention(message)))
+      throw fail('DUPLICATE_THREAD_REPLY','이 대화에 같은 답장을 이미 보냈어요.');
+  }
   async function inspectComment(session,row,channel,{allowReadOnly=false,useCache=false}={}){
     if(channel.platform==='youtube')return inspectYouTubeComment(session,row,channel,{allowReadOnly});
     if(channel.platform==='threads')return inspectThreadsComment(session,row,channel,{allowReadOnly});
+    if(isMetaChild(row,channel))return inspectMetaChild(session,row,channel,useCache);
     const ig=channel.platform==='instagram',comment=await session.api(row.externalId,{fields:ig?'id,text,username,media,parent_id,hidden':'id,message,from,parent,object,can_comment,is_hidden,is_private'});
     if(comment.id!==row.externalId||comment.hidden||comment.is_hidden||comment.is_private||!ig&&comment.can_comment!==true)throw fail('COMMENT_UNAVAILABLE','지금은 이 댓글에 답장할 수 없어요. SNS에서 댓글 상태를 확인해 주세요.');
     const missingFacebookObject=!ig&&comment.object==null;
@@ -606,7 +690,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
       if(!id(reply?.id))throw fail('REPLY_HISTORY_INVALID','기존 답장의 식별자를 확인하지 못했어요.');
       const parent=ig?reply.parent_id:reply.parent?.id;if(parent&&parent!==row.externalId)throw fail('REPLY_HISTORY_INVALID','기존 답장이 이 원댓글에 속하는지 확인하지 못했어요.');
       listedReplyIds?.push(reply.id);
-      const authors=[reply.from?.id,reply.user?.id].filter(value=>id(value));
+      const authors=(ig?[reply.from?.id,reply.user?.id]:[reply.from?.id]).filter(value=>id(value));
       if(!authors.length){
         if(!allowFacebookUnattributed||ig||reply.from!=null||reply.user!=null||knownOwnIds.has(reply.id)||(pendingText&&sameText(reply.message,pendingText))){
           throw fail('REPLY_AUTHOR_UNVERIFIED','기존 답장의 발신 계정을 확인하지 못했어요. SNS 원문에서 답장을 확인해 주세요.');
@@ -620,7 +704,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
       }
       if(authors.some(value=>owners.has(value))){
         if(authors.some(value=>!owners.has(value)))throw fail('REPLY_AUTHOR_UNVERIFIED','기존 답장의 발신 계정 정보가 서로 달라요. SNS 원문을 확인해 주세요.');
-        const at=ig?reply.timestamp:reply.created_time,when=Number.isFinite(Date.parse(at))?new Date(at).toISOString():null;own.push({id:reply.id,at:when,hidden:!!(reply.hidden||reply.is_hidden||reply.is_private)});if(!reply.hidden&&!reply.is_hidden&&!reply.is_private)replies.set(reply.id,{id:reply.id,at:when});
+        const at=ig?reply.timestamp:reply.created_time,when=Number.isFinite(Date.parse(at))?new Date(at).toISOString():null;own.push({id:reply.id,text:ig?reply.text:reply.message,at:when,hidden:!!(reply.hidden||reply.is_hidden||reply.is_private)});if(!reply.hidden&&!reply.is_hidden&&!reply.is_private)replies.set(reply.id,{id:reply.id,at:when});
       }
     }
     return {unattributedCount,unverified};
@@ -651,22 +735,29 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
   async function inspectExistingReplies(session,row,channel,{attempt=null,pendingText,allowFacebookUnattributed=false}={}){
     if(channel.platform==='youtube')return inspectYouTubeReplies(session,row,channel,attempt);
     if(channel.platform==='threads')return inspectThreadsReplies(session,row,channel,attempt);
+    const child=isMetaChild(row,channel),target=attempt?attemptTarget(attempt):threadTarget(row,channel);
+    const thread=child?{...row,externalId:target}:row;
     const ig=channel.platform==='instagram',owners=new Set([session.account.id,session.account.appScopedId].filter(Boolean)),replies=new Map(),own=[],cursors=new Set();let after;
-    const allow=allowFacebookUnattributed&&channel.platform==='facebook',listedReplyIds=[];
+    const allow=!child&&allowFacebookUnattributed&&channel.platform==='facebook',listedReplyIds=[];
     const options={allowFacebookUnattributed:allow,knownOwnIds:allow?knownOwnReplyIdsFor(row,channel):null,pendingText,attempt,listedReplyIds};
     let complete=true,unattributedCount=0;
-    for(let page=0;page<4;page++){
-      const result=await session.api(row.externalId+(ig?'/replies':'/comments'),{fields:ig?'id,from,user,parent_id,timestamp,hidden':'id,from,parent,created_time,is_hidden,is_private,message',limit:50,after});
+    for(let page=0;page<(child?10:4);page++){
+      const result=await session.api(target+(ig?'/replies':'/comments'),{fields:ig?'id,from,user,parent_id,timestamp,hidden'+(child?',text':''):'id,from,parent,created_time,is_hidden,is_private,message',limit:50,after});
       if(!Array.isArray(result.data)||result.data.length>50)throw fail('REPLY_HISTORY_INVALID','기존 답장 목록을 확인하지 못했어요. 다시 확인해 주세요.');
-      const observed=absorbMetaReplies(result.data,ig,row,owners,replies,own,options);
+      const observed=absorbMetaReplies(result.data,ig,thread,owners,replies,own,options);
       unattributedCount+=observed.unattributedCount;
       if(observed.unverified)complete=false;
-      if(!result.paging?.next)return metaReplyEvidence(channel,replies,own,{complete,listedReplyIds,listedComplete:true,unattributedCount});
+      if(!result.paging?.next){
+        if(child&&new Set(listedReplyIds).size!==listedReplyIds.length)throw fail('REPLY_HISTORY_INCOMPLETE','답글 목록이 겹쳐 전체 대화를 확인하지 못했어요.');
+        return metaReplyEvidence(channel,replies,own,{complete,listedReplyIds,listedComplete:true,unattributedCount});
+      }
       const cursor=result.paging?.cursors?.after;if(typeof cursor!=='string'||!cursor||cursor.length>2000||/[\u0000-\u001f\u007f]/.test(cursor)||cursors.has(cursor))throw fail('REPLY_HISTORY_INCOMPLETE','기존 답장 목록을 끝까지 확인하지 못했어요. SNS 원문을 확인해 주세요.');after=cursor;cursors.add(cursor);
     }
     throw fail('REPLY_HISTORY_INCOMPLETE','기존 답장이 많아 이번 확인 범위를 넘었어요. SNS 원문에서 확인해 주세요.');
   }
   function recordObservation(user,row,channel,evidence,generation,context){
+    // 부모의 답글 목록을 대댓글 자체의 답장 증거로 저장하지 않는다.
+    if(isMetaChild(row,channel))return row;
     return store.transaction(()=>{actor(user,channel.id,context);const live=store.get('socialInbox',row.id);if(!live||live.revision!==row.revision||hash(fieldsOf(live))!==hash(fieldsOf(row))||binding(channel.id)!==generation)throw fail('PREVIEW_CHANGED','댓글이나 계정이 바뀌었어요. 다시 확인해 주세요.');
       const {verifiedReplyIds,ownReplies,listedReplyIds,listedComplete,...publicEvidence}=evidence,complete=evidence.complete===true;
       // Every reply of the thread was listed (to the last page) even if one author id was unreadable: an id missing from that
@@ -702,15 +793,17 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     // A read-only preview can renew first, then pin the exact token for approval.
     // Sending an existing preview still requires its original full binding.
     generation=await renewBeforeRead(user,channel,context);check();
-    const session=await accountSession(user,channel,context,generation,true);await inspectComment(session,row,channel);check();assertUnblocked(row);
-    const evidence=await inspectExistingReplies(session,row,channel,{allowFacebookUnattributed:channel.platform==='facebook',pendingText:message});check();row=recordObservation(user,row,channel,evidence,generation,context);const observationKey=observedReplyAcknowledgmentKey(row,channel);
+    const session=await accountSession(user,channel,context,generation,true);const proof=await inspectComment(session,row,channel);check();assertUnblocked(row);
+    const evidence=await inspectExistingReplies(session,row,channel,{allowFacebookUnattributed:channel.platform==='facebook',pendingText:message});check();
+    assertChildReply(row,channel,proof,evidence,message);
+    row=recordObservation(user,row,channel,evidence,generation,context);const observationKey=isMetaChild(row,channel)?null:observedReplyAcknowledgmentKey(row,channel);
     if(observationKey&&input.observedReplyAcknowledgmentKey!==observationKey)throw fail('EXISTING_REPLY_REQUIRES_CONFIRMATION','SNS에서 이미 보낸 답장이 있어요. 기존 답장을 확인하고 추가 답장 여부를 선택해 주세요.');
     for(const old of store.all(K.previews))if(old.expiresAt<new Date(stamp()-86400000).toISOString())store.remove(K.previews,old.id);
     if(store.all(K.previews).filter(p=>p.createdBy===user.id&&p.expiresAt>now()).length>=100)throw fail('PREVIEW_LIMIT','열려 있는 답장 미리보기가 너무 많아요. 잠시 후 다시 시도해 주세요.',429);
     const previewId=randomUUID(),raw=randomBytes(32).toString('base64url'),idempotencyKey=randomUUID(),at=now(),publicPreview={id:previewId,inboxId:row.id,revision:row.revision,account:{channelId:channel.id,name:channel.displayName||channel.name||channel.handle||channel.id,platform:channel.platform,profile:channel.handle||channel.url||''},comment:{id:row.externalId,text:row.text,author:row.author||'',url:row.url||'',postId:row.nativePostId},text:message,expiresAt:new Date(stamp()+2*MINUTE).toISOString()};
     publicPreview.observedReply=inboxReplyState(row,channel).observedReply;
     const saved={...publicPreview,createdBy:user.id,createdAt:at,tokenHash:hash(raw),idempotencyKey,generation,sourceHash,observationKey,priorOwnReplyIds:priorOwnReplyIds(row,channel,evidence),sourceAccountId:row.sourceAccountId,deadlineAt:deadlineMs!=null?new Date(deadlineMs).toISOString():null,dedupeKey:hash([channel.platform,row.sourceAccountId,row.externalId,message])};
-    store.transaction(()=>{check();store.put(K.previews,previewId,saved);});return {preview:publicPreview,confirmationToken:raw,idempotencyKey};
+    store.transaction(()=>{check();assertUnblocked(row);assertChildReply(row,channel,proof,evidence,message);store.put(K.previews,previewId,saved);});return {preview:publicPreview,confirmationToken:raw,idempotencyKey};
   },context.signal);}
   function finish(attempt,outcome){
     return store.transaction(()=>{const live=store.get(K.attempts,attempt.id);if(!live||!(['preparing','submitting'].includes(live.status)||live.status==='unknown'&&(outcome.status==='sent'||outcome.status==='failed'&&outcome.verifiedAbsent===true)||live.status==='failed'&&live.errorCode==='REPLY_NOT_POSTED'&&outcome.status==='sent'))return live;const next={...live,...outcome,...(outcome.status==='sent'?{verifiedAbsent:false}:{}),leaseUntil:null,updatedAt:now()};store.put(K.attempts,next.id,next);
@@ -727,14 +820,14 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     if(channel.platform==='threads'&&threadsTextLength(saved.text)>THREADS_MAX_CHARS)throw fail('INVALID_INPUT','Threads 답장은 500자까지 보낼 수 있어요.',400);
     assertMetaUsageAllowed(channel);assertWriteCapacity(channel.id);
     let attempt=store.transaction(()=>{check();const duplicateId=store.get(K.dedupe,saved.dedupeKey)?.attemptId,duplicate=duplicateId?normalizeLease(store.get(K.attempts,duplicateId)):null;if(duplicate&&ACTIVE.has(duplicate.status))return duplicate;assertUnblocked(row);assertMetaUsageAllowed(channel);assertWriteCapacity(channel.id);
-      const value={id:saved.idempotencyKey,inboxId:row.id,channelId:channel.id,platform:channel.platform,sourceAccountId:saved.sourceAccountId,externalId:row.externalId,nativePostId:row.nativePostId,sourceHash:saved.sourceHash,text:saved.text,priorOwnReplyIds:Array.isArray(saved.priorOwnReplyIds)?saved.priorOwnReplyIds:[],status:'preparing',generation:saved.generation,createdBy:user.id,createdAt:now(),updatedAt:now(),leaseUntil:new Date(stamp()+2*MINUTE).toISOString(),retryable:false};store.put(K.attempts,value.id,value);store.put(K.dedupe,saved.dedupeKey,{id:saved.dedupeKey,attemptId:value.id});return value;});
+      const value={id:saved.idempotencyKey,inboxId:row.id,channelId:channel.id,platform:channel.platform,sourceAccountId:saved.sourceAccountId,externalId:row.externalId,threadTargetId:threadTarget(row,channel),parentExternalId:row.parentExternalId||null,nativePostId:row.nativePostId,sourceHash:saved.sourceHash,text:saved.text,priorOwnReplyIds:Array.isArray(saved.priorOwnReplyIds)?saved.priorOwnReplyIds:[],status:'preparing',generation:saved.generation,createdBy:user.id,createdAt:now(),updatedAt:now(),leaseUntil:new Date(stamp()+2*MINUTE).toISOString(),retryable:false};store.put(K.attempts,value.id,value);store.put(K.dedupe,saved.dedupeKey,{id:saved.dedupeKey,attemptId:value.id});return value;});
     if(attempt.id!==saved.idempotencyKey)return {attempt:attemptView(attempt)};
     try{
-      const session=await accountSession(user,channel,context,saved.generation,true);await inspectComment(session,row,channel);check();
+      const session=await accountSession(user,channel,context,saved.generation,true);const proof=await inspectComment(session,row,channel);check();
       const evidence=await inspectExistingReplies(session,row,channel,{allowFacebookUnattributed:channel.platform==='facebook',pendingText:saved.text});check();const observed=recordObservation(user,row,channel,evidence,saved.generation,context);
-      if(observedReplyAcknowledgmentKey(observed,channel)!==(saved.observationKey??null))throw fail('REPLY_HISTORY_CHANGED','미리보기 뒤 SNS의 답장 내역이 달라졌어요. 기존 답장을 확인하고 새로 미리보기를 만들어 주세요.');
+      if(!isMetaChild(row,channel)&&observedReplyAcknowledgmentKey(observed,channel)!==(saved.observationKey??null))throw fail('REPLY_HISTORY_CHANGED','미리보기 뒤 SNS의 답장 내역이 달라졌어요. 기존 답장을 확인하고 새로 미리보기를 만들어 주세요.');
       check();
-      store.transaction(()=>{check();const live=store.get(K.attempts,attempt.id);if(live.status!=='preparing')throw fail('ALREADY_SUBMITTED','이미 처리 중인 답장이에요.');assertMetaUsageAllowed(channel);assertWriteCapacity(channel.id);attempt={...live,status:'submitting',submittedAt:now(),priorOwnReplyIds:[...new Set([...priorOwnReplyIds(observed,channel,evidence),...(live.priorOwnReplyIds||[])])].slice(0,500),leaseUntil:new Date(stamp()+2*MINUTE).toISOString()};store.put(K.attempts,attempt.id,attempt);});
+      store.transaction(()=>{check();assertChildReply(row,channel,proof,evidence,saved.text);const live=store.get(K.attempts,attempt.id);if(live.status!=='preparing')throw fail('ALREADY_SUBMITTED','이미 처리 중인 답장이에요.');assertMetaUsageAllowed(channel);assertWriteCapacity(channel.id);attempt={...live,status:'submitting',submittedAt:now(),priorOwnReplyIds:[...new Set([...priorOwnReplyIds(observed,channel,evidence),...(live.priorOwnReplyIds||[])])].slice(0,500),leaseUntil:new Date(stamp()+2*MINUTE).toISOString()};store.put(K.attempts,attempt.id,attempt);});
       if(session.threads){
         // Step 1 creates the reply container. Nothing is public before threads_publish, so every failure here (network
         // and 5xx included) is a safe, retryable failure: there is no creationId to publish.
@@ -762,7 +855,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
         attempt=finish(attempt,{status:'sent',remoteReplyId:published.id,phase:'published',sentAt:now(),observedAt:now(),retryable:false,message:'Threads가 답장을 게시했다고 응답했어요.',errorCode:null});
         if(attempt.status==='sent')setThreadsWriteStatus(channel,session.token,'verified',{published:true});
       }else{
-      const youtube=channel.platform==='youtube',result=youtube?await session.api('comments',{part:'snippet'},'POST',{snippet:{parentId:row.externalId,textOriginal:saved.text}}):await session.api(row.externalId+(channel.platform==='instagram'?'/replies':'/comments'),{message:saved.text},'POST');if(!(youtube?ids('youtube').comment(result?.id):id(result?.id)))throw fail('REPLY_RESULT_UNKNOWN','답장 접수 ID를 받지 못했어요.',502,{uncertain:true});
+      const youtube=channel.platform==='youtube',result=youtube?await session.api('comments',{part:'snippet'},'POST',{snippet:{parentId:row.externalId,textOriginal:saved.text}}):await session.api(attemptTarget(attempt)+(channel.platform==='instagram'?'/replies':'/comments'),{message:saved.text},'POST');if(!(youtube?ids('youtube').comment(result?.id):id(result?.id)))throw fail('REPLY_RESULT_UNKNOWN','답장 접수 ID를 받지 못했어요.',502,{uncertain:true});
       attempt=finish(attempt,{status:'sent',remoteReplyId:result.id,sentAt:now(),observedAt:now(),retryable:false,message:'SNS가 답장을 등록했다고 응답했어요.',errorCode:null});
       }
     }catch(error){
@@ -788,30 +881,31 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
   function deadlineOf(value){if(value==null)return null;const ms=typeof value==='string'&&ISO_TIME.test(value)?Date.parse(value):NaN;if(!Number.isFinite(ms))throw fail('INVALID_DEADLINE','답장 마감 시각을 확인해 주세요.',400);return ms;}
   function quickSend(user,input={},context={}){return run(async signal=>{
     context={...context,signal};let {row,channel}=getItem(user,input.inboxId,context);
+    if(row.parentExternalId&&!isMetaThrottledPlatform(channel.platform))throw fail('NESTED_REPLY_UNSUPPORTED','이 채널에서는 원댓글에만 답장할 수 있어요.',409,{preAttempt:true});
     if(channel.platform==='threads')throw fail('QUICK_REPLY_UNSUPPORTED','Threads 답장은 미리보기 확인 후 전송해 주세요.',409,{preAttempt:true});
     const deadlineMs=deadlineOf(input.deadlineAt);
     const idempotencyKey=input.idempotencyKey==null?randomUUID():text(input.idempotencyKey,100,'요청 키',true),owned=a=>a.createdBy===user.id&&a.inboxId===row.id&&a.channelId===channel.id;
     const prior=store.get(K.attempts,idempotencyKey);if(prior){if(!owned(prior))throw fail('CONFIRMATION_REQUIRED','이 요청 키는 다른 답장 기록에 쓰였어요. 새 요청으로 다시 보내 주세요.');return {attempt:attemptView(normalizeLease(prior))};}
     if(input.revision!==row.revision)throw fail('COMMENT_CHANGED','댓글이 바뀌었어요. 새로고침해 주세요.');
     const issue=itemIssue(row,channel,credentialsFor(channel));if(issue)throw fail(issue[0],issue[1]);assertUnblocked(row);assertMetaUsageAllowed(channel);const message=text(input.text,2000,'최종 답장',true),sourceHash=hash(fieldsOf(row));
-    let created=false,attempt,evidence,session;
+    let created=false,attempt,evidence,session,proof;
     try{
     const generation=await renewBeforeRead(user,channel,context);
     const check=()=>{const live=getItem(user,row.id,context).row;if(live.revision!==row.revision||hash(fieldsOf(live))!==sourceHash||binding(channel.id)!==generation)throw fail('PREVIEW_CHANGED','댓글·담당·계정 중 바뀐 것이 있어요. 새로고침한 뒤 다시 보내 주세요.');const issue=itemIssue(live,channel,credentialsFor(channel));if(issue)throw fail(issue[0],issue[1]);if(deadlineMs!=null&&stamp()>deadlineMs)throw fail('REPLY_WINDOW_EXPIRED','허용된 답장 시간 창이 지나 답장을 보내지 않았어요.',409);};check();
     session=await accountSession(user,channel,context,generation,true,{useCache:true});
-    if(channel.platform==='instagram'){const quick=await inspectInstagramQuick(session,row,channel);check();evidence=quick.evidence||await inspectExistingReplies(session,row,channel);}
-    else{await inspectComment(session,row,channel,{useCache:true});check();evidence=await inspectExistingReplies(session,row,channel,{allowFacebookUnattributed:channel.platform==='facebook',pendingText:message});}
-    check();row=recordObservation(user,row,channel,evidence,generation,context);const observationKey=observedReplyAcknowledgmentKey(row,channel);
+    if(channel.platform==='instagram'&&!row.parentExternalId){const quick=await inspectInstagramQuick(session,row,channel);check();evidence=quick.evidence||await inspectExistingReplies(session,row,channel);}
+    else{proof=await inspectComment(session,row,channel,{useCache:true});check();evidence=await inspectExistingReplies(session,row,channel,{allowFacebookUnattributed:channel.platform==='facebook',pendingText:message});}
+    check();row=recordObservation(user,row,channel,evidence,generation,context);const observationKey=isMetaChild(row,channel)?null:observedReplyAcknowledgmentKey(row,channel);
     if(observationKey&&input.observedReplyAcknowledgmentKey!==observationKey)throw fail('EXISTING_REPLY_REQUIRES_CONFIRMATION','SNS에서 이미 보낸 답장이 있어요. 기존 답장을 확인하고 추가 답장 여부를 선택해 주세요.');
     const dedupeKey=hash([channel.platform,row.sourceAccountId,row.externalId,message]);
     attempt=store.transaction(()=>{check();const raced=store.get(K.attempts,idempotencyKey);if(raced){if(!owned(raced))throw fail('CONFIRMATION_REQUIRED','이 요청 키는 다른 답장 기록에 쓰였어요. 새 요청으로 다시 보내 주세요.');return normalizeLease(raced);}
-      const duplicateId=store.get(K.dedupe,dedupeKey)?.attemptId,duplicate=duplicateId?normalizeLease(store.get(K.attempts,duplicateId)):null;if(duplicate&&ACTIVE.has(duplicate.status))return duplicate;assertUnblocked(row);assertMetaUsageAllowed(channel);assertWriteCapacity(channel.id);
-      const at=now(),value={id:idempotencyKey,inboxId:row.id,channelId:channel.id,platform:channel.platform,sourceAccountId:row.sourceAccountId,externalId:row.externalId,nativePostId:row.nativePostId,sourceHash,text:message,priorOwnReplyIds:priorOwnReplyIds(row,channel,evidence),status:'preparing',generation,createdBy:user.id,createdAt:at,updatedAt:at,leaseUntil:new Date(stamp()+2*MINUTE).toISOString(),retryable:false,quick:true};
+      const duplicateId=store.get(K.dedupe,dedupeKey)?.attemptId,duplicate=duplicateId?normalizeLease(store.get(K.attempts,duplicateId)):null;if(duplicate&&ACTIVE.has(duplicate.status))return duplicate;assertUnblocked(row);assertChildReply(row,channel,proof,evidence,message);assertMetaUsageAllowed(channel);assertWriteCapacity(channel.id);
+      const at=now(),value={id:idempotencyKey,inboxId:row.id,channelId:channel.id,platform:channel.platform,sourceAccountId:row.sourceAccountId,externalId:row.externalId,threadTargetId:threadTarget(row,channel),parentExternalId:row.parentExternalId||null,nativePostId:row.nativePostId,sourceHash,text:message,priorOwnReplyIds:priorOwnReplyIds(row,channel,evidence),status:'preparing',generation,createdBy:user.id,createdAt:at,updatedAt:at,leaseUntil:new Date(stamp()+2*MINUTE).toISOString(),retryable:false,quick:true};
       const submitting={...value,status:'submitting',submittedAt:at};store.put(K.attempts,value.id,submitting);store.put(K.dedupe,dedupeKey,{id:dedupeKey,attemptId:value.id});created=true;return submitting;});
     }catch(error){const raced=store.get(K.attempts,idempotencyKey);if(raced&&owned(raced)){actor(user,channel.id,context);return {attempt:attemptView(normalizeLease(raced))};}if(error?.replySafe===true&&!created)error.preAttempt=true;throw error;}
     if(!created)return {attempt:attemptView(attempt)};
     try{
-      const youtube=channel.platform==='youtube',result=youtube?await session.api('comments',{part:'snippet'},'POST',{snippet:{parentId:row.externalId,textOriginal:message}}):await session.api(row.externalId+(channel.platform==='instagram'?'/replies':'/comments'),{message},'POST');if(!(youtube?ids('youtube').comment(result?.id):id(result?.id)))throw fail('REPLY_RESULT_UNKNOWN','답장 접수 ID를 받지 못했어요.',502,{uncertain:true});
+      const youtube=channel.platform==='youtube',result=youtube?await session.api('comments',{part:'snippet'},'POST',{snippet:{parentId:row.externalId,textOriginal:message}}):await session.api(attemptTarget(attempt)+(channel.platform==='instagram'?'/replies':'/comments'),{message},'POST');if(!(youtube?ids('youtube').comment(result?.id):id(result?.id)))throw fail('REPLY_RESULT_UNKNOWN','답장 접수 ID를 받지 못했어요.',502,{uncertain:true});
       attempt=finish(attempt,{status:'sent',remoteReplyId:result.id,sentAt:now(),observedAt:now(),retryable:false,message:'SNS가 답장을 등록했다고 응답했어요.',errorCode:null});
     }catch(error){const safe=error.replySafe?error:fail('REPLY_FAILED','답장 요청을 처리하지 못했어요. 계정과 권한을 확인해 주세요.',502),uncertain=safe.uncertain===true||!error.replySafe;attempt=finish(attempt,{status:uncertain?'unknown':'failed',retryable:!uncertain,errorCode:uncertain?'REPLY_RESULT_UNKNOWN':safe.code,message:uncertain?'전송됐는지 알 수 없어요. SNS에서 답장이 올라갔는지 확인하기 전까지 다시 보내지 않아요.':safe.message});}
     actor(user,channel.id,context);const metaThrottle=metaThrottleSummary(channel);return {attempt:attemptView(attempt),...(metaThrottle?{metaThrottle}:{})};
@@ -819,19 +913,22 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
   // A hidden or private own reply with the exact text was still posted; it proves the send and is marked as hidden.
   const hiddenOnPlatform=remote=>remote?.hidden===true||remote?.is_hidden===true||remote?.is_private===true;
   function replyProof(remote,replyId,attempt,session,channel,originalProof){
-    const ig=channel.platform==='instagram',parent=ig?remote.parent_id:remote.parent?.id,owner=ig?(remote.user?.id||remote.from?.id):remote.from?.id,body=ig?remote.text:remote.message,postId=ig?remote.media?.id:remote.object?.id;
-    const owned=owner===session.account.id||ig&&session.account.appScopedId&&owner===session.account.appScopedId;
+    if(!remote||remote.id!==replyId||attempt.priorOwnReplyIds?.includes(replyId))throw fail('REPLY_PROOF_MISMATCH','이번 요청으로 새로 작성된 답글인지 확인할 수 없어요.');
+    const ig=channel.platform==='instagram',parent=ig?remote.parent_id:remote.parent?.id,body=ig?remote.text:remote.message,postId=ig?remote.media?.id:remote.object?.id;
+    const authors=(ig?[remote.user?.id,remote.from?.id]:[remote.from?.id]).filter(Boolean);
+    const owned=authors.length>0&&authors.every(owner=>owner===session.account.id||ig&&owner===session.account.appScopedId);
     const postMatches=postId===attempt.nativePostId||!ig&&remote.object==null&&originalProof?.comment?.id===attempt.externalId&&originalProof.verifiedPostId===attempt.nativePostId&&originalProof.verifiedAccountId===session.account.id;
-    if(remote.id!==replyId||parent!==attempt.externalId||!owned||body!==attempt.text||!postMatches)throw fail('REPLY_PROOF_MISMATCH','SNS 답장의 계정·원댓글·게시물·최종 문구가 전송 기록과 맞지 않아요.');
-    const timestamp=ig?remote.timestamp:remote.created_time,sentAt=Number.isFinite(Date.parse(timestamp))?new Date(timestamp).toISOString():null;if(sentAt&&Date.parse(sentAt)<Date.parse(attempt.createdAt)-5*MINUTE)throw fail('REPLY_PROOF_MISMATCH','이번 전송 요청보다 먼저 작성된 답장이에요.');
-    return sentAt;
+    if(parent!==attemptTarget(attempt)||!owned||!sameText(body,attempt.text)||!postMatches)throw fail('REPLY_PROOF_MISMATCH','SNS 답장의 계정·원댓글·게시물·최종 문구가 전송 기록과 맞지 않아요.');
+    const timestamp=ig?remote.timestamp:remote.created_time,sentMs=Date.parse(timestamp);
+    if(!Number.isFinite(sentMs)||!(sentMs>=Date.parse(attempt.createdAt)-5*MINUTE))throw fail('REPLY_PROOF_MISMATCH','이번 전송 요청의 작성 시각을 확인할 수 없어요.');
+    return new Date(sentMs).toISOString();
   }
   function reconcile(user,input={},context={}){return run(async signal=>{
     context={...context,signal};let attempt=normalizeLease(store.get(K.attempts,text(input.attemptId,100,'답장 기록 ID',true)));if(!attempt)throw fail('REPLY_NOT_FOUND','답장 전송 기록을 찾을 수 없어요.',404);
     const {row,channel}=getItem(user,attempt.inboxId,context),replyId=ids(channel.platform).comment(input.remoteReplyId);if(!replyId)throw fail('INVALID_REPLY_ID','SNS에서 확인한 답장 번호를 넣어 주세요.',400);
     if(attempt.status==='sent'&&attempt.remoteReplyId===replyId)return {attempt:attemptView(attempt)};
     if(store.all(K.attempts).some(other=>other.id!==attempt.id&&other.remoteReplyId===replyId))throw fail('REPLY_ALREADY_RECORDED','이 답장 ID는 다른 전송 기록에 이미 연결돼 있어요.',409);if(attempt.status!=='unknown')throw fail('RECONCILE_NOT_NEEDED','전송 여부를 모르는 답장만 SNS 답장 ID로 확인할 수 있어요.');
-    const generation=await renewBeforeRead(user,channel,context),check=()=>{const current=getItem(user,row.id,context).row;if(binding(channel.id)!==generation||channel.platform!==attempt.platform||current.externalId!==attempt.externalId||current.nativePostId!==attempt.nativePostId||current.sourceAccountId!==attempt.sourceAccountId||current.source!=='api:'+channel.platform)throw fail('CONNECTION_CHANGED','원댓글이나 발신 계정이 바뀌었어요.');};check();
+    const generation=await renewBeforeRead(user,channel,context),check=()=>{const current=getItem(user,row.id,context).row;if(binding(channel.id)!==generation||channel.platform!==attempt.platform||current.externalId!==attempt.externalId||threadTarget(current,channel)!==attemptTarget(attempt)||current.nativePostId!==attempt.nativePostId||current.sourceAccountId!==attempt.sourceAccountId||current.source!=='api:'+channel.platform)throw fail('CONNECTION_CHANGED','원댓글이나 발신 계정이 바뀌었어요.');};check();
     // Threads reconcile only reads (GET), so a write grant revoked since the send never blocks it.
     const session=await accountSession(user,channel,context,generation,channel.platform!=='threads');
     // GB2: a Threads reply id is linked only when this attempt's container was PUBLISHED. Without a container
@@ -854,7 +951,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     context={...context,signal};let attempt=normalizeLease(store.get(K.attempts,text(input.attemptId,100,'답장 기록 ID',true)));if(!attempt)throw fail('REPLY_NOT_FOUND','답장 전송 기록을 찾을 수 없어요.',404);
     const {row,channel}=getItem(user,attempt.inboxId,context);if(attempt.status!=='unknown')throw fail('RECHECK_NOT_NEEDED','전송 여부를 모르는 답장만 SNS에서 다시 확인할 수 있어요.');
     const settledAt=Date.parse(attempt.submittedAt||attempt.createdAt)+SETTLE;if(!(settledAt<=stamp()))throw fail('RECHECK_TOO_EARLY','보낸 뒤 10분이 지나야 SNS에서 다시 확인할 수 있어요. SNS에 늦게 반영될 수 있어서예요.',409,{retryAt:Number.isFinite(settledAt)?new Date(settledAt).toISOString():null});
-    const generation=await renewBeforeRead(user,channel,context),check=()=>{const current=getItem(user,row.id,context).row;if(binding(channel.id)!==generation||channel.platform!==attempt.platform||current.externalId!==attempt.externalId||current.nativePostId!==attempt.nativePostId||current.sourceAccountId!==attempt.sourceAccountId||current.source!=='api:'+channel.platform)throw fail('CONNECTION_CHANGED','원댓글이나 발신 계정이 바뀌었어요.');};check();
+    const generation=await renewBeforeRead(user,channel,context),check=()=>{const current=getItem(user,row.id,context).row;if(binding(channel.id)!==generation||channel.platform!==attempt.platform||current.externalId!==attempt.externalId||threadTarget(current,channel)!==attemptTarget(attempt)||current.nativePostId!==attempt.nativePostId||current.sourceAccountId!==attempt.sourceAccountId||current.source!=='api:'+channel.platform)throw fail('CONNECTION_CHANGED','원댓글이나 발신 계정이 바뀌었어요.');};check();
     const session=await accountSession(user,channel,context,generation,channel.platform!=='threads');
     // GB3 / GB6: a Threads attempt is settled from its container before the comment is read, so a hidden or deleted
     // comment never blocks it. Without a creationId threads_publish was never called: the attempt was not posted.

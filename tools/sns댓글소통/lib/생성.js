@@ -144,11 +144,15 @@ function backtranslateIssue(replyText, replyKo, persona) {
  * 댓글 하나 → { action: reply | escalate | hold | skip | error, reason, replyText?, replyKo?(비한국어 답글의 역번역), category?, urgent?, commentKo?, suggestedReply?, issues?, attempts }
  * 입력의 comment.text · author는 여기서 개인정보를 가린 뒤 모델에 보낸다.
  */
-async function generateReply({ persona, comment, post = {}, recentReplies = [], dmKeywords = [], allowedLanguages = [], config = {}, callClaudeImpl, keyOptions, isNamePost = false, nameHint = null,
+async function generateReply({ persona, comment, post = {}, recentReplies = [], dmKeywords = [], allowedLanguages = [], config = {}, callClaudeImpl, keyOptions, isNamePost = false, nameHint = null, threadContext = null,
   skipSystem1Triage = false, system1TriageImpl = null } = {}) {
   const call = callClaudeImpl || 기본호출(keyOptions);
   const safeComment = { ...comment, text: maskPii(comment?.text), author: maskPii(comment?.author) };
   const safePost = { ...post, title: maskPii(post?.title), text: maskPii(post?.text) };
+  const safeThread = threadContext ? {
+    parentText: maskPii(threadContext.parentText || '').slice(0, 500),
+    ourPriorReply: maskPii(threadContext.ourPriorReply || '').slice(0, 500),
+  } : null;
   // 최근 답글에도 시청자 이름 · 번호가 섞일 수 있다 — 모델에 보내기 전에 가린다(GA1)
   const safeRecent = (recentReplies || []).map((r) => maskPii(r));
   let commentKo = null;
@@ -213,11 +217,11 @@ async function generateReply({ persona, comment, post = {}, recentReplies = [], 
       commentKo = safeComment.text;
       detectedLanguage = 'ko';
     }
-    if (nameHint == null && persona?.id === 'lab-mn') nameHint = 몽골이름힌트찾기(safeComment.text, isNamePost);
+    if (!threadContext && nameHint == null && persona?.id === 'lab-mn') nameHint = 몽골이름힌트찾기(safeComment.text, isNamePost);
     let retryIssues = null;
     let last = null;
     for (let round = 0; round < 2; round += 1) {
-      const { system, user } = buildPromptPayload({ persona, comment: safeComment, post: safePost, recentReplies: safeRecent, dmKeywords, retryIssues, commentKo, nameHint });
+      const { system, user } = buildPromptPayload({ persona, comment: safeComment, post: safePost, recentReplies: safeRecent, dmKeywords, retryIssues, commentKo, nameHint, threadContext: safeThread });
       const out = await 부르기(call, system, user, 'sns-comment-reply');
       attempts += 1;
       if (!out.commentKo && commentKo) out.commentKo = commentKo;

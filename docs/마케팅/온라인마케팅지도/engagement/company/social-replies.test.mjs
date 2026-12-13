@@ -395,8 +395,8 @@ test('Facebook user connection resolves Page MODERATE token and uses comment com
   const f=fixture(t,{platform:'facebook',authType:'facebook-user'}),p=await f.preview();const result=await f.send(p);assert.equal(result.attempt.status,'sent');const post=f.calls.find(c=>c.init.method==='POST');assert.equal(new URL(post.url).pathname,'/v26.0/200_300/comments');assert.equal(post.init.headers.Authorization,'Bearer synthetic-page-secret');assert.ok(f.calls.every(c=>new URL(c.url).origin==='https://graph.facebook.com'));
 });
 
-test('manual records, messages, nested replies, missing write scopes and nonowners never call Meta',async t=>{
-  for(const update of [{source:'manual'},{kind:'dm'},{parentExternalId:'299'},{deleted:true},{contentTruncated:true},{sourceAccountId:'999'}]){const f=fixture(t);f.store.put('socialInbox','inbox',{...f.row,...update});await assert.rejects(f.preview());assert.equal(f.calls.length,0);assert.equal(f.service.workspace(f.member).items[0].canReply,false);}
+test('manual records, messages, invalid nested replies, missing write scopes and nonowners never call Meta',async t=>{
+  for(const update of [{source:'manual'},{kind:'dm'},{parentExternalId:'invalid'},{parentExternalId:'300'},{parentExternalId:'299',isAccountReply:true},{deleted:true},{contentTruncated:true},{sourceAccountId:'999'}]){const f=fixture(t);f.store.put('socialInbox','inbox',{...f.row,...update});await assert.rejects(f.preview());assert.equal(f.calls.length,0);assert.equal(f.service.workspace(f.member).items[0].canReply,false);}
   const f=fixture(t,{platform:'facebook',scope:'pages_read_engagement pages_read_user_content'});await assert.rejects(f.preview(),{code:'SCOPES_REQUIRED'});assert.equal(f.calls.length,0);assert.deepEqual(f.service.workspace(f.member).items[0].missingScopes,['pages_manage_engagement']);
   await assert.rejects(f.preview('문구',f.viewer),{code:'CHANNEL_FORBIDDEN'});await assert.rejects(f.preview('문구',f.other),{code:'CHANNEL_FORBIDDEN'});assert.deepEqual(f.service.workspace(f.other),{items:[],attempts:[]});
 });
@@ -1579,4 +1579,92 @@ test('GC6 HTTP moderation/delete keeps the REPLY_AUTHOR_UNVERIFIED code in the 4
   const f=await httpFixture(t,(path,init)=>path==='304'&&init.method==='GET'?new Response(JSON.stringify({id:'304',text:'원댓글 304',media:{id:'200'},from:{id:'900'},username:'reader',replies:{data:[{id:'801',parent_id:'304'}]}}),{status:200,headers:{'Content-Type':'application/json'}}):null);
   const res=await f.postJson('/api/social/inbox/moderation/delete',{inboxId:'inbox-304',revision:1,reason:'광고'});
   assert.equal(res.status,409);assert.equal(res.body.code,'REPLY_AUTHOR_UNVERIFIED');assert.equal(f.calls.filter(c=>c.startsWith('DELETE')).length,0);
+});
+
+function childFixture(t, platform='instagram'){
+  const f=fixture(t,{platform}),ig=platform==='instagram',target=f.row.externalId;
+  const childId=ig?'301':'200_301',edge=target+(ig?'/replies':'/comments');
+  f.store.put('socialInbox',f.row.id,{...f.row,externalId:childId,parentExternalId:target,remoteCreatedAt:'2026-10-12T23:58:00Z'});
+  const reply=(id,text,at,owner='100')=>ig
+    ?{id,text,from:{id:owner},parent_id:target,media:{id:'200'},timestamp:at}
+    :{id,message:text,from:{id:owner},parent:{id:target},object:{id:'100_200'},created_time:at,can_comment:true};
+  const child=reply(childId,f.row.text,'2026-10-12T23:58:00Z','900');
+  const prior=reply('500','@reader 첫 답장','2026-10-12T23:55:00Z');
+  const result=reply('501','최종 답장','2026-10-13T00:00:00Z');
+  const data=[child,prior];
+  const remote={ [childId]:child,500:prior,501:result };
+  const settings={};
+  f.setHandler((path,url,init)=>{
+    if(path===edge&&init.method==='POST')return settings.unknown?json({},502):json({id:'501'});
+    if(path===edge)return json({data});
+    if(remote[path])return json(remote[path]);
+  });
+  return {...f,child,prior,result,remote,settings,data,edge,target,childId,reply};
+}
+
+for(const platform of ['instagram','facebook']){
+  test(platform+' 대댓글 미리보기와 전송은 원댓글에 쓰고 직전 목록을 보존한다',async t=>{
+    const f=childFixture(t,platform);
+    assert.equal(f.service.workspace(f.member).items[0].canReply,true);
+    const preview=await f.preview();
+    f.data.push(f.reply('502','다른 시청자','2026-10-12T23:59:00Z','901'));
+    const {attempt}=await f.send(preview);
+    assert.equal(attempt.status,'sent');
+    const saved=f.store.get('socialReplyAttempts',attempt.id);
+    assert.equal(saved.externalId,f.childId);
+    assert.equal(saved.threadTargetId,f.target);
+    assert.equal(saved.parentExternalId,f.target);
+    assert.deepEqual(saved.priorOwnReplyIds,[f.childId,'500','502']);
+    assert.equal(f.store.get('socialInbox','inbox').externalReplyEvidence,undefined);
+    assert.deepEqual(f.calls.filter(c=>c.init.method==='POST').map(c=>new URL(c.url).pathname.split('/').slice(-2).join('/')),[f.edge]);
+    for(const key of [f.childId,f.target])assert.equal(f.calls.filter(c=>new URL(c.url).pathname.endsWith('/'+key)).length,2);
+  });
+  test(platform+' 전송 직전 원격 변경은 미리보기 뒤에도 차단한다',async t=>{
+    const f=childFixture(t,platform),preview=await f.preview();
+    f.data.push(f.result);
+    const {attempt}=await f.send(preview);
+    assert.equal(attempt.errorCode,'THREAD_REPLY_LIMIT');
+    assert.equal(f.calls.some(c=>c.init.method==='POST'),false);
+  });
+  test(platform+' 대댓글 수동 확인은 새 ID, 부모, 작성자, 본문, 원격 작성 시각을 모두 검증한다',async t=>{
+    const f=childFixture(t,platform);
+    f.settings.unknown=true;
+    const {attempt}=await f.send(await f.preview());
+    assert.equal(attempt.status,'unknown');
+    const confirm=id=>f.service.reconcile(f.member,{attemptId:attempt.id,remoteReplyId:id});
+    const body=platform==='instagram'?'text':'message',time=platform==='instagram'?'timestamp':'created_time';
+    f.prior[body]=attempt.text;
+    await assert.rejects(confirm('500'),{code:'REPLY_PROOF_MISMATCH'});
+    for(const changes of [{[body]:'사람이 따로 쓴 답장'},{from:{id:'901'}},{[time]:null},{[time]:'2026-10-12T23:54:59Z'},
+      ...(platform==='instagram'?[{user:{id:'100'},from:{id:'901'}}]:[]),
+      platform==='instagram'?{parent_id:f.childId}:{parent:{id:f.childId}}]){
+      f.remote['501']={...f.result,...changes};
+      await assert.rejects(confirm('501'),{code:'REPLY_PROOF_MISMATCH'});
+    }
+    f.remote['501']={...f.result,[body]:'  최종 답장  '};
+    assert.equal((await confirm('501')).attempt.status,'sent');
+  });
+  test(platform+' 재확인은 부모 목록에서 직접 쓴 다른 답장을 제외한다',async t=>{
+    const f=childFixture(t,platform);
+    f.settings.unknown=true;
+    const {attempt}=await f.send(await f.preview());
+    f.advance(11*60000);
+    const manual=f.reply('700','수동 답장','2026-10-13T00:01:00Z');
+    f.remote['700']=manual;
+    f.data.push(manual);
+    const check=()=>f.service.recheck(f.member,{attemptId:attempt.id});
+    await assert.rejects(check(),{code:'RECHECK_AMBIGUOUS'});
+    f.data.push(f.result);
+    assert.equal((await check()).attempt.remoteReplyId,'501');
+    assert.equal(f.calls.filter(c=>c.init.method==='POST').length,1);
+  });
+}
+
+test('Threads와 YouTube 대댓글은 미리보기와 즉시 전송 모두 원격 호출 전에 막는다',async t=>{
+  for(const f of [threadsReplies(t),youtubeReplies(t)]){
+    f.store.put('socialInbox','inbox',{...f.row,parentExternalId:'300'});
+    await assert.rejects(f.preview(),{code:'NESTED_REPLY_UNSUPPORTED'});
+    await assert.rejects(f.service.quickSend(f.member,{inboxId:'inbox',revision:1,text:'답장'}),{code:'NESTED_REPLY_UNSUPPORTED'});
+    assert.equal(f.calls.length,0);
+  }
 });

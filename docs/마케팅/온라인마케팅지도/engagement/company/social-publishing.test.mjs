@@ -36,6 +36,74 @@ test('YouTube 제목·설명 언어·영상 언어·카테고리 옵션은 언�
   for(const good of ['en-US','zh-Hant','zh-Hans-CN','es-419','sr-Latn'])assert.equal(f.create(yt({language:good})).variants[0].options.language,good,good);
 });
 
+const cells=(count,start=1,ko='한')=>Object.fromEntries(Array.from({length:count},(_,i)=>[String(i+start),{ko,mn:'Хан'}]));
+const birthdayTable=()=>({months:cells(12),lastDigits:cells(10,0,'지우')});
+
+test('생일표와 참여 유형은 승인 내용이며 발행 당시 값이 두 조회 경로에 남는다',async t=>{
+  const f=await fixture(t);
+  const save=(p,patch)=>f.service.savePost(f.users.writer,{revision:p.revision,...patch},p.id).post;
+  const legacy=f.approve(f.create());
+  for(const key of ['koreanNamePost','birthdayKoreanNameTable'])assert.equal(Object.hasOwn(legacy,key),false);
+  const flagged=save(legacy,{koreanNamePost:false});
+  assert.equal(flagged.contentVersion,legacy.contentVersion+1);
+  assert.equal(flagged.approval,null);
+  const [disabled]=f.schedule(f.approve(flagged));
+  assert.equal(disabled.contentSummary.koreanNamePost,false);
+  assert.equal(disabled.handoff.koreanNamePost,false);
+  assert.equal(Object.hasOwn(disabled.handoff,'birthdayKoreanNameTable'),false);
+  const table=birthdayTable();
+  let post=f.approve(f.create({koreanNamePost:true,birthdayKoreanNameTable:table}));
+  const [job]=f.schedule(post);
+  await f.service.tick();
+  assert.equal(f.store.get('socialPublishJobs',job.id).status,'published');
+  table.months[1].ko='김';
+  job.contentSummary.birthdayKoreanNameTable.months[1].ko='최';
+  assert.equal(job.handoff.birthdayKoreanNameTable.months[1].ko,'한');
+  const unchanged=save(post,{});
+  assert.deepEqual(unchanged.approval,post.approval);
+  assert.deepEqual(unchanged.birthdayKoreanNameTable,birthdayTable());
+  assert.equal(unchanged.koreanNamePost,true);
+  assert.throws(()=>save(unchanged,{birthdayKoreanNameTable:null}),{status:400});
+  assert.throws(()=>save(unchanged,{nameRequestPost:true}),{status:400});
+  post=save(unchanged,{birthdayKoreanNameTable:table});
+  assert.equal(post.approval,null);
+  assert.equal(post.contentVersion,unchanged.contentVersion+1);
+  assert.deepEqual(post.birthdayKoreanNameTable,table);
+  const off=save(f.approve(post),{koreanNamePost:false});
+  assert.equal(off.approval,null);
+  assert.equal(off.contentVersion,post.contentVersion+1);
+  assert.equal(off.koreanNamePost,false);
+  assert.equal(Object.hasOwn(off,'birthdayKoreanNameTable'),false);
+  const view=f.service.get(f.users.writer,post.id).jobs[0];
+  for(const item of [view.contentSummary,view.handoff,f.store.get('socialPublishJobs',job.id).snapshot.post]){
+    assert.equal(item.koreanNamePost,true);
+    assert.deepEqual(item.birthdayKoreanNameTable,birthdayTable());
+  }
+  const days={days:cells(31),months:cells(12)};
+  days.days[31]={ko:'수아'};
+  const full=save(off,{koreanNamePost:true,birthdayKoreanNameTable:days});
+  assert.deepEqual(Object.keys(full.birthdayKoreanNameTable),['months','days']);
+  assert.equal(Object.hasOwn(save(full,{koreanNamePost:false,birthdayKoreanNameTable:null}),'birthdayKoreanNameTable'),false);
+});
+
+test('생일표의 키, 표기, 참여 유형 조합을 저장 전에 검사한다',async t=>{
+  const f=await fixture(t),table=birthdayTable();
+  for(const bad of [null,undefined,1,'false',{}])assert.throws(()=>f.create({koreanNamePost:bad}),{status:400});
+  for(const bad of [null,undefined,[],new Date(),Object.create(table),{}, {months:cells(12)},
+    {...table,months:cells(11)}, {...table,months:{...cells(11,2),'01':{ko:'김'}}},
+    {...table,lastDigits:{...cells(9),'00':{ko:'김'}}}, {...table,days:cells(31)},
+    {months:cells(12),days:cells(30)}, {months:cells(12),days:{...cells(30,2),'01':{ko:'김'}}},
+    {...table,extra:1}, {...table,lastDigits:cells(11,0)},
+    ...[null,[],Object.create({ko:'김'}),{ko:'가나다'},{ko:'A'},{ko:1},{ko:'김',mn:'Kim'},{ko:'김',mn:null},
+      {ko:'김',mn:'а'.repeat(17)},{ko:'한',other:true}].map(cell=>({...table,months:{...table.months,1:cell}}))
+  ])assert.throws(()=>f.create({koreanNamePost:true,birthdayKoreanNameTable:bad}),{status:400});
+  assert.throws(()=>f.create({koreanNamePost:true}),{status:400});
+  assert.throws(()=>f.create({koreanNamePost:false,birthdayKoreanNameTable:table}),{status:400});
+  assert.throws(()=>f.create({nameRequestPost:true,dateRequestPost:true}),{status:400});
+  for(const key of ['dateRequestPost','nameRequestPost'])
+    assert.throws(()=>f.create({[key]:true,koreanNamePost:true,birthdayKoreanNameTable:table}),{status:400});
+});
+
 test('new drafts canonicalize omitted performance formats and preserve explicit package detail on edits',async t=>{
   const f=await fixture(t);
   for(const [channelId,format,expected] of [['yt','video','youtube-video'],['yt','shorts','youtube-shorts'],['ig','reel','instagram-reels'],['ig','image','image']]){

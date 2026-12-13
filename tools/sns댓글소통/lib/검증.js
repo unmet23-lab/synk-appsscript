@@ -575,6 +575,14 @@ function isDmOwnedComment(row, dmIndex) {
 /** 핸들 비교 열쇠 — 「_」 · 「.」은 남긴다(yuho_builds ≠ @yuhobuilds, GB11) */
 const handleKey = (s) => String(s || '').normalize('NFKC').trim().toLowerCase().replace(/^@/, '');
 
+function extractMentions(text) {
+  return Array.from(String(text ?? '').matchAll(/(?:^|[^\p{L}\p{N}_.])@([A-Za-z0-9._]{1,64})(?![A-Za-z0-9._])/gu), m => m[1]);
+}
+
+function stripLeadingMention(text) {
+  return String(text ?? '').replace(/^@[A-Za-z0-9._]{1,30}\s+/, '');
+}
+
 function isSelfComment(row, { channelHandles = [], officialHandles = [] } = {}) {
   if (row?.isOwnComment === true || row?.isAccountReply === true) return true;
   if (row?.sourceAccountId && row?.authorExternalId) {
@@ -610,7 +618,8 @@ function alreadyTriaged(row) {
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };
-  if (alreadyAnswered(row, ctx.ledgerEntry)) return { action: 'skip', reason: 'already_answered' };
+  const childAllowed = ctx.allowChildReply === true && row?.parentExternalId && ['instagram', 'facebook'].includes(row.platform);
+  if (alreadyAnswered(childAllowed ? { outboundSent: row.outboundSent } : row, ctx.ledgerEntry)) return { action: 'skip', reason: 'already_answered' };
   if (alreadyTriaged(row)) return { action: 'skip', reason: 'already_triaged' };
   // 위험 낱말은 스팸 · 대댓글 · DM 소유보다 먼저 본다(CB2) — 「한줄 안 와요 사기네」를 dm_owned로 숨기지 않고, 위험 댓글은 지우지 않는다.
   // 대댓글은 긴급일 때만 사람에게 올리고, 비긴급 위험 대댓글은 지우지도 답하지도 않는다(증거 보존).
@@ -625,7 +634,7 @@ function preFilterComment(row, ctx = {}) {
     const sp = classifySpam(text, { allowedLinks: ctx.allowedLinks || [] });
     if (sp.deletable) return { action: 'delete_spam', reason: `hard_spam:${sp.spamType}`, spamType: sp.spamType, reasonKo: sp.reasonKo };
   }
-  if (row?.parentExternalId) return { action: 'skip', reason: 'nested_reply' };
+  if (row?.parentExternalId && (!childAllowed || hard)) return { action: 'skip', reason: 'nested_reply' };
   if (!text.trim() || classifySpam(text, { allowedLinks: ctx.allowedLinks || [] }).isSpam) return { action: 'ignore', reason: 'empty_or_spam' };
   const maxAgeHours = Number.isFinite(ctx.maxAgeHours) ? ctx.maxAgeHours : 72;
   // remoteCreatedAt 키가 있으면(값이 null · ''여도) 그것만 믿는다 — 가져온 시각(createdAt)으로 폴백하지 않는다(GB6)
@@ -1116,22 +1125,25 @@ function unverifiedPromise(reply, facts = [], { language, currencyLanguage } = {
  * ctx: { persona, comment:{ text, author }, replyLanguage, recentReplies, dmKeywords, config }
  */
 function checkReplyQuality(replyText, ctx = {}) {
-  const reply = String(replyText ?? '').trim();
+  const fullReply = String(replyText ?? '').trim();
+  const specified = ctx.allowReplyToAuthor !== undefined;
+  const allowed = typeof ctx.allowReplyToAuthor === 'string' && /^[A-Za-z0-9._]{1,30}$/.test(ctx.allowReplyToAuthor);
+  const reply = allowed && fullReply.startsWith('@' + ctx.allowReplyToAuthor + ' ') ? stripLeadingMention(fullReply) : fullReply;
   const cfg = ctx.config || {};
   const issues = [];
   if (!reply) return { ok: false, issues: ['empty'] };
-  const maxChars = cfg.maxReplyChars || 240;
+  const maxChars = Math.min(cfg.maxReplyChars || 240, 240);
   const shortComment = 글자수(ctx.comment?.text) <= (cfg.shortCommentChars || 60);
-  if (글자수(reply) > maxChars || (shortComment && 글자수(reply) > (cfg.shortCommentMaxReplyChars || 200))) issues.push('too_long');
+  if (글자수(fullReply) > maxChars || (shortComment && 글자수(fullReply) > (cfg.shortCommentMaxReplyChars || 200))) issues.push('too_long');
   if (/\*\*|__|##|^\s*[-*]\s/m.test(reply)) issues.push('markdown');
   if ((reply.match(/\p{Extended_Pictographic}/gu) || []).length >= 3) issues.push('too_many_emoji');
   if ((reply.match(/[!！]/g) || []).length >= 3) issues.push('too_many_exclamations');
-  const n = normalize(reply);
+  const n = normalize(stripLeadingMention(reply));
   if (SLOP_PHRASES.some((p) => p && n.includes(p))) issues.push('slop_phrase');
   // 「.」 · 「_」을 남기는 handleKey로 비교한다 — viewer.name에게 @viewername은 남이다(GB9)
   const author = handleKey(ctx.comment?.author);
   const mentions = [...reply.matchAll(/(^|[^\w.])@([\p{L}\p{N}._]+)/gu)].map((m) => handleKey(m[2].replace(/\.+$/, '')));
-  if (mentions.some((m) => m && m !== author)) issues.push('foreign_mention');
+  if (specified ? /[@＠]/u.test(reply) : mentions.some((m) => m && m !== author)) issues.push('foreign_mention');
   if (/(^|\s)#[\p{L}\p{N}_]+/u.test(reply)) issues.push('hashtag');
   if (hasPii(reply)) issues.push('pii_in_reply');
   const urls = findUrls(reply);
@@ -1141,7 +1153,7 @@ function checkReplyQuality(replyText, ctx = {}) {
     if (k && n.includes(k)) { issues.push('dm_keyword'); break; }
   }
   if (scriptMismatch(reply, { persona: ctx.persona, replyLanguage: ctx.replyLanguage, commentText: ctx.comment?.text })) issues.push('script_mismatch');
-  if (tooSimilar(reply, ctx.recentReplies || [], cfg.similarityThreshold || 0.65)) issues.push('too_similar');
+  if (tooSimilar(stripLeadingMention(reply), (ctx.recentReplies || []).map(stripLeadingMention), cfg.similarityThreshold || 0.65)) issues.push('too_similar');
   const promise = unverifiedPromise(reply, ctx.persona?.verifiedFacts || [], { language: ctx.replyLanguage || ctx.persona?.language, currencyLanguage: ctx.persona?.language || ctx.replyLanguage });
   if (promise) issues.push(promise);
   return { ok: issues.length === 0, issues };
@@ -1368,6 +1380,6 @@ function validateReplyOutput(output, ctx = {}) {
 module.exports = {
   normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam, classifySpam, SPAM_TYPES, TRIAGED_STATES,
   postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment,
-  isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
+  handleKey, extractMentions, stripLeadingMention, isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
   SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };

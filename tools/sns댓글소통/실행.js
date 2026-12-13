@@ -185,8 +185,8 @@ const 이름안내답글_RE = 이름답글.몽골이름안내답글_RE;
 // 이름 전용 정규식 밖의 30종 템플릿 지문은 실제 이름 변환 표기(「… → 한글」)가 함께 있을 때만 인정한다.
 const 이름안내답글인가 = (text) => {
   const s = String(text || '');
-  if (이름안내답글_RE.test(s)) return true;
   if (!/\S+\s*→\s*[가-힣]/.test(s)) return false;
+  if (이름안내답글_RE.test(s)) return true;
   const norm = 검증.normalize(s);
   const 일치 = (parts) => 지문일치(norm, parts);
   return 몽골이름지문목록.some(일치) || 과거몽골이름지문목록.some(일치);
@@ -378,7 +378,15 @@ const 금지모집글인가 = (row, cache = null) => {
   const 캐시 = cache && 게시물열쇠(row) ? cache.get(게시물열쇠(row)) : undefined;
   return 캐시 === 'forbidden' || (캐시 === 'rejected' && row?.post?.nameRequestPost !== true);
 };
+const 대댓글반응어 = new Set(['баярлалаа', 'баярлаа', 'баярласан', 'гоё', 'сайхан', 'сайн', 'тийм', 'үгүй', 'за', 'мөн',
+  'thanks', 'thank', 'merci', '감사', '감사합니다', '고마워', '고마워요', 'hello', 'hi', 'ok', 'okay', 'yes', 'no', 'wow', 'nice']);
 function 이름답글시도(opts = {}) {
+  if (opts.row?.parentExternalId) {
+    const text = (opts.strippedText ?? opts.row.text ?? '').trim();
+    const word = text.normalize('NFC').replace(/^[^\p{L}\p{N}@]+|[^\p{L}\p{N}@]+$/gu, '');
+    if (!opts.이름게시물 || !/^\p{L}[\p{L}\p{M}~～〜·•‧・∙‐‑-]*$/u.test(word) || 대댓글반응어.has(word.toLowerCase())) return null;
+    opts = { ...opts, row: { ...opts.row, text } };
+  }
   const { persona, row, recentReplies = [], dmKeywords = [], config = {}, keyHash = '', 이름게시물 = false, 게시물캐시 = null } = opts;
   const 언어 = 이름답글.이름페르소나언어[persona?.id];
   if (!언어) return null;
@@ -422,6 +430,11 @@ function 몽골날짜답글시도(opts = {}) {
   const { persona, row, rows = null, config = {}, 게시물캐시 = null } = opts;
   if (persona?.id !== 'lab-mn' || !이름답글.자동허용언어인가(config, 'mn')) return null;
   const { 활성, 표들 } = 한국이름게시물정보(row, rows, opts.한국이름캐시);
+  if (row?.parentExternalId) {
+    const text = opts.strippedText ?? row.text;
+    if (활성 && (!표들.size || !단독날짜댓글파싱(text, { 날짜게시물: true }))) return null;
+    opts = { ...opts, row: { ...row, text } };
+  }
   if (활성) return 생일한국이름답글만들기({ ...opts, 표들 });
   // Fable 5.2 조건 4: 거절 메타(false · "FALSE" · 0 · off · no)는 명시적 날짜(「6сарын6」)까지 막는다
   if (날짜게시물거절메타인가(row?.post?.dateRequestPost)) return null;
@@ -492,6 +505,67 @@ function 이름후보내보내기(exportDir, nameQueue, now) {
 /** 작성자 한도 열쇠 — 플랫폼 작성자 id가 있으면 그것(동명이인 분리), 없으면 이름, 둘 다 없으면 null(남과 합산하지 않음, GC5) */
 const authorKeyOf = (row) => (row.authorExternalId ? `${row.channelId}|id:${row.authorExternalId}`
   : 검증.normalize(row.author) ? `${row.channelId}|name:${검증.normalize(row.author)}` : null);
+
+const 대댓글종결코드 = new Set(['THREAD_REPLY_LIMIT', 'CHILD_ALREADY_ANSWERED', 'CHILD_PARENT_UNANSWERED',
+  'CHILD_MENTIONS_OTHER', 'DUPLICATE_THREAD_REPLY', 'NESTED_REPLY_UNSUPPORTED', 'OWN_COMMENT_PROTECTED']);
+const 댓글시각값 = r => Date.parse((Object.hasOwn(r, 'remoteCreatedAt') ? r.remoteCreatedAt : r.createdAt) || '');
+
+function 대댓글자격(row, { rows = [], state = {}, channel = {}, doc = {} } = {}) {
+  const 거절 = reason => ({ ok: false, reason });
+  const target = row.parentExternalId;
+  if (!target || target === row.externalId || !['instagram', 'facebook'].includes(row.platform)) return 거절('nested_reply');
+  const parent = rows.find(r => r.channelId === row.channelId && r.externalId === target);
+  if (!parent || parent.deleted || parent.parentExternalId) return 거절('child_parent_unavailable');
+  const childAt = 댓글시각값(row);
+  if (!Number.isFinite(childAt)) return 거절('child_timestamp_unavailable');
+  const handles = [channel.handle, channel.name, ...(doc.officialHandles || [])]
+    .map(검증.handleKey).filter(h => /^[a-z0-9._]{1,64}$/.test(h));
+  const ctx = { channelHandles: handles };
+  if (검증.isSelfComment(row, ctx)) return 거절('self_comment');
+  const siblings = rows.filter(r => r.channelId === row.channelId && r.parentExternalId === target);
+  const own = siblings.filter(r => !r.deleted && 검증.isSelfComment(r, ctx));
+  const ids = new Set(own.map(r => r.externalId));
+  const inboxIds = new Set([parent.id, ...siblings.map(r => r.id)].filter(Boolean));
+  let latestOwnReply = null;
+  const 참고 = r => {
+    if (r.text && 댓글시각값(r) < childAt && (!latestOwnReply || 댓글시각값(r) > 댓글시각값(latestOwnReply))) latestOwnReply = r;
+  };
+  for (const r of own) 참고(r);
+  for (const [key, item] of Object.entries(state.items || {})) {
+    if (item.channelId !== row.channelId || !['sent', 'unknown', 'sending'].includes(item.status)) continue;
+    const thread = item.threadTargetId || item.parentExternalId || item.externalId;
+    if (thread ? thread !== target : !inboxIds.has(item.inboxId) && key !== keyOf(parent)) continue;
+    ids.add(item.remoteReplyId || 'attempt:' + (item.attemptId || key));
+    if (item.status === 'sent') 참고({ text: item.replyText, createdAt: item.sentAt || item.decidedAt, externalId: item.remoteReplyId });
+  }
+  if (ids.size >= 2) return 거절('thread_reply_limit');
+  if (own.some(r => 댓글시각값(r) >= childAt)) return 거절('child_already_answered');
+  const mentions = 검증.extractMentions(row.text);
+  if (mentions.some(m => !handles.includes(검증.handleKey(m)))) return 거절('child_mentions_other');
+  const body = String(row.text || '').trim();
+  const withoutMentions = body.replace(/(^|[^\p{L}\p{N}_.])@[A-Za-z0-9._]{1,64}(?![A-Za-z0-9._])/gu, '$1');
+  if (!/[\p{L}\p{N}👏😍🙌👍💛❤💖💕🥰😊😄😁😀🔥✨🎉💪🌸🙏🫶🤩]/u.test(withoutMentions)) return 거절('empty_mention_only');
+  if (!검증.isSelfComment(parent, ctx)) {
+    if (!own.some(r => 댓글시각값(r) < childAt)) return 거절('child_parent_unanswered');
+    if (!mentions.length) {
+      if (!authorKeyOf(row) || authorKeyOf(row) !== authorKeyOf(parent)) return 거절('child_not_addressed');
+      // 작성자 한도용 열쇠는 구두점을 지우므로 핸들로만 대조할 때는 점과 밑줄도 확인한다.
+      if (!row.authorExternalId && 검증.handleKey(row.author) !== 검증.handleKey(parent.author)) return 거절('child_not_addressed');
+    }
+  }
+  // 공식 계정이 양끝에 있을 때만 이름과 날짜 파서에 넘기는 사본에서 지운다.
+  const strippedText = body.replace(/^(?:@[A-Za-z0-9._]{1,64}(?=\s|$)\s*)+/, '')
+    .replace(/(?:\s+@[A-Za-z0-9._]{1,64})+$/, '').trim();
+  return { ok: true, parent, latestOwnReply, strippedText };
+}
+
+function 대댓글답장검사(g, row, options) {
+  if (!row.parentExternalId || row.platform !== 'instagram' || !/^[A-Za-z0-9._]{1,30}$/.test(row.author || '')) return g;
+  const prefix = '@' + row.author + ' ';
+  const replyText = g.replyText.startsWith(prefix) ? g.replyText : prefix + g.replyText;
+  const quality = 검증.checkReplyQuality(replyText, { ...options, comment: row, replyLanguage: g.replyLanguage, allowReplyToAuthor: row.author });
+  return quality.ok ? { ...g, replyText } : { ...g, action: 'hold', reason: 'child_reply_quality', issues: quality.issues, replyText };
+}
 const 서울날 = (ms) => new Date(ms + 9 * 시간).toISOString().slice(0, 10);
 
 // ───────── 텔레그램 카드 ─────────
@@ -804,7 +878,9 @@ async function run(opts, deps = {}) {
 
     const 기록 = (key, row, persona, fields) => {
       const prev = state.items[key] || {};
-      state.items[key] = { ...prev, key, inboxId: row.id, channelId: row.channelId, authorKey: authorKeyOf(row), personaId: persona?.id || null, model: 생성.MODEL, promptVersion: doc.promptVersion, decidedAt: new Date(nowFn()).toISOString(), ...fields };
+      state.items[key] = { ...prev, key, inboxId: row.id, channelId: row.channelId, externalId: row.externalId,
+        threadTargetId: row.parentExternalId || row.externalId, parentExternalId: row.parentExternalId || null,
+        authorKey: authorKeyOf(row), personaId: persona?.id || null, model: 생성.MODEL, promptVersion: doc.promptVersion, decidedAt: new Date(nowFn()).toISOString(), ...fields };
       저장();
       return state.items[key];
     };
@@ -1019,7 +1095,14 @@ async function run(opts, deps = {}) {
       const 보고 = (action, reason) => { report.items.push({ key, inboxId: row.id, channelId: row.channelId, personaId: persona?.id || null, action, reason }); 세기(action); };
       if (entry && (종결.has(entry.status) || (entry.status === 'failed' && (entry.failures || 0) >= 실패재시도상한))) { 보고('already_processed', entry.status); continue; }
       if (!persona) { 보고('skip', 'no_persona'); continue; }
-      const pre = 검증.preFilterComment(row, { channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, ledgerEntry: entry, now, maxAgeHours: opts.hours, allowedLinks: persona.allowedLinks || [] });
+      const child = row.parentExternalId ? 대댓글자격(row, { rows, state, channel, doc }) : null;
+      const threadContext = child?.ok ? { parentText: child.parent.text, ourPriorReply: child.latestOwnReply?.text || '' } : null;
+      const strippedText = child?.ok ? child.strippedText : undefined;
+      const pre = 검증.preFilterComment(row, { allowChildReply: child?.ok === true, channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, ledgerEntry: entry, now, maxAgeHours: opts.hours, allowedLinks: persona.allowedLinks || [] });
+      if (pre.reason === 'nested_reply' && child?.reason) {
+        pre.reason = child.reason;
+        if (child.reason === 'empty_mention_only') pre.action = 'ignore';
+      }
       if (dry) { 보고(pre.action, pre.reason); continue; }
       // GE7 — 결과를 모르는 삭제(deleting_unknown)는 다시 분류하지 않고 같은 요청 키 재조회(10분 정착 대기 뒤)로만 이어 간다
       if (entry?.status === 'deleting_unknown') {
@@ -1069,9 +1152,9 @@ async function run(opts, deps = {}) {
         // 72시간 넘은 댓글은 자동 게시하지 않고 초안만(텔레그램 0). 무LLM 이름 초안도 회차당 묵은 초안 한도를 지킨다.
         if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); continue; }
         // 무LLM 결정적 초안: 이름 요청이 먼저, 아니면 lab-mn 생일 · 날짜 읽기(12-11)
-        const 규칙초안 = 이름답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 })
+        const 규칙초안 = 이름답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 })
           || (persona?.id === 'lab-mn' && 이름답글.자동허용언어인가(cfg, 'mn')
-            ? 몽골날짜답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
+            ? 몽골날짜답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
             : null);
         if (규칙초안) {
           묵은초안수 += 1;
@@ -1086,7 +1169,7 @@ async function run(opts, deps = {}) {
           보고('defer', 'stale_budget'); continue;
         }
         묵은초안수 += 1;
-        const g = await 생성하기(persona, row, channel);
+        const g = await 생성하기(persona, row, channel, { threadContext });
         // 소진 표시는 행동(error · escalate …)과 상관없이 먼저 반영한다 — 에스컬레이션 안에서 생성을 다시 부르지 않게(GA18)
         if (g && g.keysExhausted) 키소진 = true;
         if (g.action === 'error' && g.keysExhausted) { 보고('defer', 'keys_exhausted'); continue; }
@@ -1131,11 +1214,11 @@ async function run(opts, deps = {}) {
         작성자한도 = Boolean(authorKey) && (state.authors[authorKey] || []).length >= cfg.perAuthorPer24h;
       }
       // lab-mn 몽골어 이름 요청은 Claude 호출 없이 결정적으로 변환한다(키 소진 · 생성 예산 무관, 품질 검사 통과 시만)
-      const 이름결정 = 이름답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
+      const 이름결정 = 이름답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
       // lab-mn 생일 · 날짜만 적은 댓글도 Claude 없이 결정적으로 답한다(12-11). 이름 후보 큐에는 넣지 않는다.
       // 게시물 판별은 행 전체를 훑으므로 lab-mn이고 이름 답글이 없을 때만 부른다(GA6)
       const 날짜결정 = !이름결정 && persona?.id === 'lab-mn' && 이름답글.자동허용언어인가(cfg, 'mn')
-        ? 몽골날짜답글시도({ persona, row, rows, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
+        ? 몽골날짜답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
         : null;
       const 규칙결정 = 이름결정 || 날짜결정;
       // GB5 — 채널 한도(회차 · 시간)에 걸린 댓글:
@@ -1153,7 +1236,7 @@ async function run(opts, deps = {}) {
           if (구제) { await 에스컬레이션(key, row, persona, channel, 구제); 보고('escalate', 구제.reason); continue; }
           보고('defer', 채널한도 || (작성자한도 ? 'per_author_limit' : 키소진 ? 'keys_exhausted' : 'generation_budget')); continue;
         }
-        g = await 생성하기(persona, row, channel);
+        g = await 생성하기(persona, row, channel, { threadContext });
         // 소진 표시는 행동(error · escalate …)과 상관없이 먼저 반영한다 — { action: 'escalate', keysExhausted: true }가 와도
         // 에스컬레이션 안에서 번역 · 추천 답장을 받으려고 생성을 다시 부르지 않게 한다(GA18)
         if (g && g.keysExhausted) 키소진 = true;
@@ -1167,6 +1250,9 @@ async function run(opts, deps = {}) {
       if (g.action === 'skip') { 기록(key, row, persona, { status: 'ignored', reason: g.reason }); 보고('ignore', g.reason); continue; }
       if (g.action === 'escalate') { await 에스컬레이션(key, row, persona, channel, g); 보고('escalate', g.reason); continue; }
       if (g.action === 'delete_spam' || (g.action === 'hold' && g.reason === 'spam_suspect')) { await 스팸처리(key, row, persona, entry, { ...g, source: 'model' }, 보고, g.action !== 'delete_spam'); continue; }
+      if (g.action === 'reply' && child?.ok) {
+        g = 대댓글답장검사(g, row, { persona, config: cfg, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona) });
+      }
       if (g.action === 'hold') {
         const draftText = g.replyText || g.suggestedReply || '';
         const saved = await 초안저장(row, draftText, 분류('hold', persona, g));
@@ -1237,7 +1323,11 @@ async function run(opts, deps = {}) {
         보고('unknown', sendResult.reason || 'unknown'); continue;
       }
       // failed · not_sent — 정책 차단(368) · 반복 429는 채널을 24시간 쉰다
-      const code = String(sendResult.errorCode || sendResult.reason || '');
+      const code = String(sendResult.errorCode || sendResult.code || sendResult.reason || '');
+      if (대댓글종결코드.has(code)) {
+        기록(key, row, persona, { status: 'ignored', reason: code, errorCode: code, attemptId: sendResult.attemptId || null, pendingNameCandidate: undefined });
+        보고('ignore', code); continue;
+      }
       // GB1 — 회차 도중 Meta 사용량 차단(META_USAGE_THROTTLED)은 실패 · 24시간 정지가 아니라 즉시 일시 유예로 전환한다
       if (code === 'META_USAGE_THROTTLED') {
         if (channel) { channel.throttleLevel = 'pause'; 쓰로틀메모(channel, 'pause'); }
@@ -1335,4 +1425,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };
+module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 대댓글자격, 이름안내답글인가, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };

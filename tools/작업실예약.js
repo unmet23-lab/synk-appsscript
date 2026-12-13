@@ -221,15 +221,104 @@ const { handleOf } = 묶음;
 
 // 손글씨 이름 요청 편 여부 — 작업실 게시물 메타(nameRequestPost)로 내려 댓글 자동화가 추측 없이 판별한다.
 // bundle({ name, prep })과 준비.json 객체(prep) 둘 다 받는다.
-// 명시 플래그(nameRequestPost · 댓글이름요청)가 비불리언이면 추론으로 덮지 않고 즉시 거절한다(GB6).
-function assertExplicitNameRequestType(prep) {
+const { validateBirthdayKoreanNameTable } = require('../docs/마케팅/온라인마케팅지도/engagement/company/social-publishing.mjs');
+const invalidPrep = (message) => Object.assign(new Error(message), { code: 'INVALID_PREP' });
+function checkedBirthdayTable(value) {
+  try { return validateBirthdayKoreanNameTable(value); }
+  catch (error) { throw invalidPrep(error.message); }
+}
+
+function assertExplicitPostTypeFlags(prep) {
   if (!prep || typeof prep !== 'object') return;
-  for (const key of ['nameRequestPost', '댓글이름요청']) {
+  for (const key of ['nameRequestPost', '댓글이름요청', 'dateRequestPost', 'koreanNamePost']) {
     if (Object.hasOwn(prep, key) && prep[key] !== undefined && typeof prep[key] !== 'boolean') {
-      throw Object.assign(new Error(`준비.json의 ${key}는 true 또는 false 불리언이어야 한다`), { code: 'INVALID_PREP' });
+      throw invalidPrep(`준비.json의 ${key}는 true 또는 false 불리언이어야 한다`);
     }
   }
+  if (Object.hasOwn(prep, 'birthdayKoreanNameTable')) checkedBirthdayTable(prep.birthdayKoreanNameTable);
+  if ([prep.nameRequestPost === true || prep.댓글이름요청 === true, prep.dateRequestPost, prep.koreanNamePost].filter(v => v === true).length > 1)
+    throw invalidPrep('게시물 참여 유형은 하나만 켤 수 있어요.');
 }
+const assertExplicitNameRequestType = assertExplicitPostTypeFlags;
+
+function isBirthdayKoreanNameBundle(input) {
+  const prep = input?.prep || input || {};
+  assertExplicitPostTypeFlags(prep);
+  if (prep.koreanNamePost === false) return false;
+  const birthday = prep.koreanNamePost === true || /^LAB_참여그래픽_생일한국이름_/.test(input?.name)
+    || prep.포맷 === '생일한국이름' || prep.참여포맷 === '생일한국이름';
+  if (birthday && (prep.dateRequestPost || prep.nameRequestPost || prep.댓글이름요청))
+    throw invalidPrep('생일 한국 이름 편에 다른 참여 유형을 켤 수 없어요.');
+  return birthday;
+}
+
+// 편의 코드는 실행하지 않고 화면에 사용한 배열의 문자열 리터럴만 읽는다.
+function parseBirthdayKoreanNameTableFromBundle(bundleDir, prep) {
+  const invalid = () => invalidPrep('생일 이름표를 읽을 수 없어요. 준비.json 또는 영상의 월과 일 끝자리를 확인해 주세요.');
+  if (prep === undefined && typeof bundleDir === 'string') {
+    const prepFile = path.join(bundleDir, '게시', '준비.json');
+    try { if (fs.existsSync(prepFile)) prep = 묶음.readJson(prepFile); }
+    catch { throw invalid(); }
+  }
+  if (prep && Object.hasOwn(prep, 'birthdayKoreanNameTable')) return checkedBirthdayTable(prep.birthdayKoreanNameTable);
+  if (!bundleDir || typeof bundleDir !== 'string') throw invalid();
+  for (const [file, monthsKey, digitsKey] of [['config.ts', 'monthPairs', 'dayDigits'], ['copy.ts', 'MONTHS', 'DAYS']]) {
+    const sourcePath = path.join(bundleDir, 'remotion', 'src', 'play', file);
+    let source;
+    try { source = fs.readFileSync(sourcePath, 'utf8'); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw invalid(); }
+    source = source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, token => token.startsWith('/') ? ' ' : token);
+    const arrayOf = key => new RegExp(`\\b${key}\\b["']?\\s*(?::\\s*[\\w<>]+(?:\\[\\])?\\s*)?[:=]\\s*\\[([^\\]]*)\\]`).exec(source)?.[1];
+    const monthRows = arrayOf(monthsKey), digitRows = arrayOf(digitsKey);
+    if (monthRows === undefined && digitRows === undefined) continue;
+    function readCells(rows, key) {
+      if (!rows) throw invalid();
+      const cells = {};
+      // 지원하지 않는 표현식이나 중복 필드가 섞이면 일부만 읽어 등록하지 않는다.
+      const entry = /\s*\{([^{}]*)\}\s*(?:,|$)/y;
+      const field = /\s*(?:"(\w+)"|'(\w+)'|(\w+))\s*:\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')\s*(?:,|$)/y;
+      const list = rows.trim();
+      while (entry.lastIndex < list.length) {
+        const match = entry.exec(list);
+        if (!match) throw invalid();
+        const body = match[1].trim(), fields = Object.create(null);
+        field.lastIndex = 0;
+        while (field.lastIndex < body.length) {
+          const part = field.exec(body);
+          if (!part) throw invalid();
+          const name = part[1] || part[2] || part[3];
+          if (Object.hasOwn(fields, name)) throw invalid();
+          fields[name] = part[4] ?? part[5];
+        }
+        const numbers = key === 'label' ? fields.label?.match(/\d+/g) : /^\d$/.test(fields.digit) && [fields.digit];
+        if (!numbers) throw invalid();
+        const mn = [fields.reading, fields.cyrl].find(value => typeof value === 'string' && /^[а-яёөү]{1,16}$/iu.test(value));
+        for (const number of numbers) {
+          const id = String(Number(number));
+          if (Object.hasOwn(cells, id)) throw invalid();
+          cells[id] = { ko: fields.ko, ...(mn ? { mn } : {}) };
+        }
+      }
+      return cells;
+    }
+    return checkedBirthdayTable({ months: readCells(monthRows, 'label'), lastDigits: readCells(digitRows, 'digit') });
+  }
+  throw invalid();
+}
+
+function explicitPostMetaFields(input) {
+  const prep = input?.prep || input || {};
+  if (isBirthdayKoreanNameBundle(input)) {
+    const birthdayKoreanNameTable = parseBirthdayKoreanNameTableFromBundle(input.dir, prep);
+    return { koreanNamePost: true, dateRequestPost: false, birthdayKoreanNameTable,
+      ...(prep.nameRequestPost === false || prep.댓글이름요청 === false ? { nameRequestPost: false } : {}) };
+  }
+  const name = explicitNameRequestField(input);
+  if (name.nameRequestPost && prep.dateRequestPost) throw invalidPrep('이름 요청 편에 날짜 요청을 함께 켤 수 없어요.');
+  return { ...name, ...(typeof prep.dateRequestPost === 'boolean' ? { dateRequestPost: prep.dateRequestPost } : {}),
+    ...(prep.koreanNamePost === false ? { koreanNamePost: false } : {}) };
+}
+
 function isNameRequestBundle(input) {
   if (!input || typeof input !== 'object') return false;
   const prep = input.prep && typeof input.prep === 'object' ? input.prep : input;
@@ -311,8 +400,8 @@ function planBundle(bundle, workspace, opts = {}) {
   const fileChecks = new Map();
   // 11-13 최종 확인(컷 전수) 관문 — SNS 두 브랜드 편(12-04부터 LAB 새 원본도)은 통과 기록이 있고 그 뒤 영상이 그대로여야 등록한다(tools/lib/최종확인.js)
   const finalProblem = 최종확인.problem(bundle);
-  let nameRequestProblem = null;
-  try { assertExplicitNameRequestType(prep); } catch (error) { nameRequestProblem = error.message; }
+  let metaProblem = null;
+  try { explicitPostMetaFields(bundle); } catch (error) { metaProblem = error.message; }
   let results = [], resultsProblem = null;
   try { results = resultRows(bundle); } catch (error) { resultsProblem = error.message; }
   const allPlates = 묶음.plates(bundle);
@@ -327,7 +416,7 @@ function planBundle(bundle, workspace, opts = {}) {
   for (const plate of allPlates) {
     const row = { account: plate.account, platform: plate.platform, time: plate.time, eligible: false, reasons: [], notes: [], plate };
     rows.push(row);
-    if (nameRequestProblem) row.reasons.push(nameRequestProblem);
+    if (metaProblem) row.reasons.push(metaProblem);
     if (!FORMAT[plate.platform]) { row.reasons.push('서버가 받지 않는 판 — 크롬'); continue; }
     // 앞선 등록이 끝난 편에 판을 더 걸 때(11-20) 이미 나간 판 · 다른 길로 걸린 판을 다시 보내지 않는다
     if (resultsProblem) row.reasons.push(resultsProblem);
@@ -571,7 +660,7 @@ async function finishedRegistration(ws, old) {
 async function registerLocked(bundle, ws, rows, opts = {}) {
   const prep = bundle.prep;
   // 업로드 · 작업실.json 생성 전에 명시 플래그 타입을 먼저 검증한다(GB6).
-  const nameRequestField = explicitNameRequestField(bundle);
+  const postMeta = explicitPostMetaFields(bundle);
   if (opts.queue && opts.reviewLink === true) throw Object.assign(new Error('--대기열은 언제나 자동 게시 예약이다 — --검토링크는 편 경로를 준 손 등록에서만 쓴다'), { code: 'USAGE' });
   const eligible = rows.filter((r) => r.eligible);
   if (!eligible.length) throw new Error('서버로 보낼 판이 없다');
@@ -624,7 +713,7 @@ async function registerLocked(bundle, ws, rows, opts = {}) {
   let post;
   try {
     ({ post } = await ws.post('/api/social/posts', { title: (prep.제목 || bundle.name).slice(0, 300), body: '', language: 'ko', purpose: String(prep.역할 || '').slice(0, 2000),
-      category: '1일 1편', campaignId: '', ...nameRequestField, variants: eligible.map((r) => r.variant) }));
+      category: '1일 1편', campaignId: '', ...postMeta, variants: eligible.map((r) => r.variant) }));
     if (!post?.id) throw new Error('응답에 원고 ID가 없다');
   } catch (error) {
     throw Object.assign(new Error(`원고 생성 결과가 불확실하다 — 작업실에서 원고를 확인한다: ${error.message}`), { code: 'UNCERTAIN', cause: error });
@@ -1348,4 +1437,4 @@ if (require.main === module) main().then(() => {
   }
 }).catch((error) => { console.error(error.message); process.exitCode = error.code === 'NO_CREDENTIAL' ? 3 : error.code === 'USAGE' ? 2 : 1; });
 
-module.exports = { Workspace, connect, readCredential, credentialFile, planBundle, register, handleOne, status, cancel, matchChannel, checkedFile, readyFolders, queueFolders, 다른자리등록, sharedBundle, cachedJobs, sendLink, resendPending, notifyFailureOnce, resendFailureNotices, clearFailureNotice, checkFailureTelegram: () => 텔레그램한번.check(TELEGRAM), companions, 명령이름, STATUS, LOCAL_DIR, FAILURE_DIR, mergeResults, jobOf, publishedPlan, applyPublished, fillPublished, 게시주소쓰기자리, isNameRequestBundle, explicitNameRequestField };
+module.exports = { Workspace, connect, readCredential, credentialFile, planBundle, register, handleOne, status, cancel, matchChannel, checkedFile, readyFolders, queueFolders, 다른자리등록, sharedBundle, cachedJobs, sendLink, resendPending, notifyFailureOnce, resendFailureNotices, clearFailureNotice, checkFailureTelegram: () => 텔레그램한번.check(TELEGRAM), companions, 명령이름, STATUS, LOCAL_DIR, FAILURE_DIR, mergeResults, jobOf, publishedPlan, applyPublished, fillPublished, 게시주소쓰기자리, isNameRequestBundle, explicitNameRequestField, assertExplicitNameRequestType, assertExplicitPostTypeFlags, isBirthdayKoreanNameBundle, parseBirthdayKoreanNameTableFromBundle, explicitPostMetaFields };

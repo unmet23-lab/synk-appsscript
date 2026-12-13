@@ -757,3 +757,112 @@ test('GB1 / GA1 / B1 / B2 / B3 / CB4: quickSend, send and deleteComment enforce 
   const rCool=await handle('/api/social/inbox/reply/quick',{inboxId:'inbox-302',revision:1,text:'고마워요'});
   assert.equal(rCool.status,429);assert.equal(rCool.body.code,'META_RATE_LIMIT');assert.equal(rCool.body.localCooldown,true);assert.equal(rCool.body.preAttempt,true);
 });
+
+function fastChild(t,platform='instagram'){
+  const f=fixture(t,{platform}),ig=platform==='instagram';
+  const parent=f.add('300'),target=parent.externalId,edge=target+(ig?'/replies':'/comments');
+  const comment=f.add('301',{parentExternalId:target,remoteCreatedAt:f.clock()});
+  const child=ig?{id:comment.externalId,text:comment.text,parent_id:target,timestamp:f.clock(),from:{id:'900'}}:
+    {id:comment.externalId,message:comment.text,parent:{id:target},from:{id:'900'},created_time:f.clock(),can_comment:true};
+  const prior=ig?{id:'400',from:{id:'100'},text:'@reader 첫 답장',timestamp:'2026-10-12T23:50:00Z',parent_id:target}:
+    {id:'400',from:{id:'100'},message:'@reader 첫 답장',created_time:'2026-10-12T23:50:00Z',parent:{id:target}};
+  const data=[prior],remote={ [comment.externalId]:child },opts={};
+  f.setHandler((path,url,init)=>{
+    if(init.method==='GET'&&remote[path])return json(remote[path]);
+    if(path===edge&&init.method==='GET')return json(opts.page?.(url)||{data});
+    if(path===edge&&init.method==='POST')return opts.post?.();
+  });
+  const ledger=(id,record)=>f.store.put('socialReplyAttempts',id,{id,channelId:'channel',sourceAccountId:'100',externalId:target,status:'sent',...record});
+  return {...f,parent,target,child,edge,prior,remote,data,opts,ledger};
+}
+
+for(const platform of ['instagram','facebook']){
+  test(platform+' 대댓글은 끝 페이지의 답장도 확인하고 원격과 장부의 같은 ID를 한 번만 센다',async t=>{
+    const f=fastChild(t,platform);
+    f.ledger('first',{remoteReplyId:f.prior.id});
+    f.opts.page=url=>url.searchParams.has('after')?{data:[f.prior]}:{data:[f.child],paging:{next:'next',cursors:{after:'cursor'}}};
+    const {attempt}=await f.quick('301');
+    assert.equal(attempt.status,'sent');
+    assert.equal(f.calls.filter(c=>c.path===f.edge&&c.method==='GET').length,2);
+    assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>c.path),[f.edge]);
+    const saved=f.store.get('socialReplyAttempts',attempt.id);
+    assert.equal(saved.threadTargetId,f.target);
+    assert.deepEqual(saved.priorOwnReplyIds,[f.child.id,'400']);
+    await assert.rejects(f.quick('301',{text:'다른 답장'}),{code:'THREAD_REPLY_LIMIT'});
+  });
+  test(platform+' 대댓글은 작성자, 시각, 참여 이력, 문구와 장부를 확인한다',async t=>{
+    const ig=platform==='instagram';
+    const cases=[
+      ['CHILD_TIMESTAMP_UNAVAILABLE',f=>{f.child[ig?'timestamp':'created_time']=null;}],
+      ['COMMENT_CHANGED',f=>{f.child[ig?'text':'message']='수정';}],
+      ['COMMENT_MISMATCH',f=>{f.child[ig?'parent_id':'parent']=ig?'999':{id:'999'};}],
+      ['COMMENT_UNAVAILABLE',f=>{f.child.is_hidden=true;}],
+      ['COMMENT_UNAVAILABLE',f=>{f.remote[f.target]={id:f.target,is_private:true};}],
+      ['COMMENT_MISMATCH',f=>{f.remote[f.target]={id:f.target,media:{id:'999'},object:{id:'999'}};}],
+      ['COMMENT_MISMATCH',f=>{f.remote[f.target]={id:f.target,parent_id:'777',media:{id:'200'},object:{id:'100_200'}};}],
+      ['OWN_COMMENT_PROTECTED',f=>{f.child.from.id='100';}],
+      ['CHILD_PARENT_UNANSWERED',f=>{f.data.length=0;}],
+      ['CHILD_ALREADY_ANSWERED',f=>{f.prior[ig?'timestamp':'created_time']=f.clock();}],
+      ['REPLY_AUTHOR_UNVERIFIED',f=>{f.data.push({id:'999'});}],
+      ['REPLY_HISTORY_INCOMPLETE',f=>{f.opts.page=()=>({data:[],paging:{next:'next',cursors:{after:'same'}}});}],
+      ['THREAD_REPLY_LIMIT',f=>{f.ledger('gone',{remoteReplyId:'999'});}],
+      ['THREAD_REPLY_LIMIT',f=>{f.ledger('a',{});f.ledger('b',{});}],
+      ['DUPLICATE_THREAD_REPLY',()=>{}],
+    ];
+    for(const [code,change] of cases){
+      const f=fastChild(t,platform);change(f);
+      await assert.rejects(f.quick('301',{text:'@other 첫   답장'}),{code,status:409});
+      assert.ok(f.calls.every(c=>c.method==='GET'),code);
+    }
+  });
+}
+
+test('Instagram은 사용자 ID와 계정 이름으로도 본인 답글을 보호한다',async t=>{
+  for(const change of [{username:'SYNK'},{user:{id:'100'}},{from:{username:'synk'}}]){
+    const f=fastChild(t);Object.assign(f.child,change);
+    await assert.rejects(f.quick('301'),{code:'OWN_COMMENT_PROTECTED'});
+  }
+});
+
+test('Facebook은 다른 사람 태그와 작성자 없는 본인 답글 기록을 차단한다',async t=>{
+  for(const change of [
+    f=>f.ledger('prior',{remoteReplyId:f.child.id}),
+    f=>f.add('300',{metaReplyProofIds:[f.child.id]}),
+    f=>f.store.put('socialInbox','other',{id:'other',channelId:'channel',externalId:f.child.id,isAccountReply:true}),
+  ]){
+    const f=fastChild(t,'facebook');delete f.child.from;change(f);
+    await assert.rejects(f.quick('301'),{code:'OWN_COMMENT_PROTECTED'});
+  }
+  const f=fastChild(t,'facebook');
+  f.child.message_tags=[{id:'100'},{id:999}];
+  await assert.rejects(f.quick('301'),{code:'CHILD_MENTIONS_OTHER'});
+  assert.match(new URL(f.calls.find(c=>c.path===f.child.id).url).searchParams.get('fields'),/message_tags/);
+  f.child.message_tags=[{id:100}];delete f.child.from;
+  f.child.can_comment=false;
+  await assert.rejects(f.quick('301'),{code:'COMMENT_UNAVAILABLE'});
+  f.child.can_comment=true;
+  assert.equal((await f.quick('301')).attempt.status,'sent');
+});
+
+test('원댓글과 형제 답글은 한 번에 한 건만 보내며 별개 스팸 삭제는 가능하다',async t=>{
+  const f=fastChild(t),start=Promise.withResolvers(),finish=Promise.withResolvers();
+  f.comments[f.target].author='100';f.data.length=0;
+  f.add('302',{parentExternalId:f.target});
+  f.opts.post=()=>{start.resolve();return finish.promise;};
+  const sending=f.quick('301');
+  await start.promise;
+  try{
+    for(const id of ['300','302'])await assert.rejects(f.quick(id),{code:'REPLY_PENDING'});
+    const sibling=f.service.workspace(f.member).items.find(r=>r.inboxId==='inbox-302');
+    assert.equal(sibling.canReply,false);
+    assert.equal(sibling.canDelete,true);
+    assert.equal((await f.remove('302')).moderation.status,'deleted');
+  }finally{finish.resolve(json({id:'800'}));}
+  assert.equal((await sending).attempt.status,'sent');
+});
+
+test('Meta 정책 368은 채널 중지에 쓰는 코드로 돌려준다',async t=>{
+  const f=fastChild(t);
+  f.opts.post=()=>json({error:{code:368}},403);
+  assert.equal((await f.quick('301')).attempt.errorCode,'ACTION_BLOCKED');
+});

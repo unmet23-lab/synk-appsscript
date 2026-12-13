@@ -278,7 +278,7 @@ function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', reche
     if (p === '/api/social/workspace') {
       return res(200, {
         inbox: s.rows.map((r) => ({ ...r, inboxReplyState: { alreadyAnswered: r.outboundSent, isAccountReply: !!r.isAccountReply } })),
-        replies: { items: s.rows.map((r) => ({ inboxId: r.id, canReply: !r.parentExternalId, alreadyAnswered: r.outboundSent, ...(quick ? { canDelete: canDelete(r) && !r.deleted } : {}) })), attempts: [...s.attempts.values()].map((a) => ({ ...a })) },
+        replies: { items: s.rows.map((r) => ({ inboxId: r.id, canReply: !r.parentExternalId || (['api:instagram', 'api:facebook'].includes(r.source) && !r.deleted && !r.isAccountReply && !r.isOwnComment), alreadyAnswered: r.outboundSent, ...(quick ? { canDelete: canDelete(r) && !r.deleted } : {}) })), attempts: [...s.attempts.values()].map((a) => ({ ...a })) },
         inboxProvider: { channels: s.channels.map((c) => ({ channelId: c.id, enabled: c.enabled !== false, canConfigure: true, available: true, canSync: true, missingScopes: [], ...(c.throttleLevel ? { throttleLevel: c.throttleLevel } : {}), ...(c.metaUsage ? { metaUsage: c.metaUsage } : {}), ...(c.metaAppGroup ? { metaAppGroup: c.metaAppGroup } : {}) })) },
         inboxHealth: { channels: s.channels.map((c) => ({ channelId: c.id, canReply: true, ...(c.healthThrottleLevel ? { throttleLevel: c.healthThrottleLevel } : {}), ...(c.healthMetaUsage ? { metaUsage: c.healthMetaUsage } : {}), ...(c.metaAppGroup ? { metaAppGroup: c.metaAppGroup } : {}) })) },
         channels: s.channels.map((c) => ({ id: c.id, name: c.name, platform: c.platform, url: c.url })),
@@ -5620,10 +5620,22 @@ test('12-11 GA4: 번역 · 위험 확인 요청의 system과 페르소나 프롬
   assert.ok(!글.includes('6сарын6'), '날짜 LLM 프롬프트 줄은 없다(무LLM 모듈 전담)');
 });
 
-test('이름 8종과 날짜 2종의 확정 문구, 고유 지문과 과거 안내 인식을 확인한다', () => {
+test('이름 20종과 날짜 2종의 확정 문구, 고유 지문과 과거 안내 인식을 확인한다', () => {
   const 공용 = require('../tools/sns댓글소통/lib/몽골이름답글.js');
   const 샘플 = { 이름: 'Анужин', 한글: '아누진' };
   const 문구 = {
+    2: 'Анужин → 아누진 😊 Хангылаар яг ингэж бичдэг юм.',
+    3: 'Анужин → 아누진 ✨ Гоё нэр байна, хангылаар ингэж бичнэ шүү.',
+    8: 'Анужин → 아누진 😊 Солонгосоор хэлэхэд их гоё сонсогддог нэр байна.',
+    9: 'Анужин → 아누진 ✨ Үсгийн дарааллыг нь дагаад дэвтэртээ бичээд үзээрэй.',
+    11: 'Анужин → 아누진 😊 Хөөх, үнэхээр гоё нэр байна шүү!',
+    12: 'Анужин → 아누진 ✍️ Дуудлага нь яг таарч байна. Өөрөө нэг бичиж үзээрэй!',
+    14: 'Анужин → 아누진 🌿 Солонгос үсэгт буулгавал яг ийм хэлбэртэй болно.',
+    18: 'Анужин → 아누진 💛 Их сонсголонтой, гоё нэр байна шүү.',
+    19: 'Анужин → 아누진 🌸 Солонгост өөрийгөө танилцуулахдаа ингэж бичиж өгвөл шууд ойлгоно.',
+    22: 'Анужин → 아누진 ✨ Хангылаар бичихэд ийм цэгцтэй харагддаг шүү.',
+    27: 'Анужин → 아누진 ✨ Солонгос хэлний дэвтэр дээрээ хамгийн түрүүнд бичээд үзээрэй.',
+    29: 'Анужин → 아누진 😊 Энэ хэлбэрээр бичвэл солонгосчууд шууд зөв уншина.',
     0: 'Анужин → 아누진 ✨ Нэрээ үлдээсэнд баярлалаа!',
     4: 'Анужин → 아누진 ✍️ Хадгалж аваад өөрөө бичээд үзээрэй.',
     6: 'Анужин → 아누진 ✨ Гараараа нэг бичээд үзээрэй, амархан шүү!',
@@ -5647,9 +5659,29 @@ test('이름 8종과 날짜 2종의 확정 문구, 고유 지문과 과거 안�
     'Анужин → 아누진 😊 Чангаар нэг дуудаж үзээрэй, өөрийнх чинь нэртэй яг ойрхон сонсогдоно.',
     'Нэрээ бичсэнд баярлалаа! Анужин → 아누진 🌿 Гар бичмэлийн санаандаа нэмлээ.',
     'Ийм гоё нэрийг бичиж үзэх гоё шүү, Анужин → 아누진 💛',
+    'Анужин → 아누진 😊 Хангылаар яг ингэж бичигддэг юм.',
+    'Анужин → 아누진 ✨ Гоё нэр байна, ингэж дуудагдана шүү.',
+    'Анужин → 아누진 😊 Энэ дуудлагаараа солонгосоор их гоё сонсогддог.',
+    'Анужин → 아누진 ✨ Дарааллыг нь дагаад дэвтэртээ туршаад үзээрэй.',
+    'Хөөх, гоё нэр байна! Анужин → 아누진 гэж бичнэ шүү 😊',
+    'Анужин → 아누진 гээд уншихад яг таардаг юм. Өөрөө нэг бичиж үзээрэй!',
+    'Солонгос үсгээр бол Анужин → 아누진 болно шүү 🌿',
+    'Их сонсголонтой нэр байна шүү. Анужин → 아누진 гэж бичдэг юм.',
+    'Анужин → 아누진 🌸 Солонгост танилцуулахдаа ингэж бичиж өгвөл шууд ойлгоно.',
+    'Энэ нэрийг хангылаар бичвэл Анужин → 아누진 болдог шүү.',
+    'Анужин → 아누진 ✨ Солонгос дэвтэр дээрээ хамгийн түрүүнд бичээд үзээрэй.',
+    'Анужин → 아누진 гэж бичвэл солонгос хүмүүс шууд зөв дуудаж чадна.',
   ];
   assert.equal(공용.과거몽골이름지문목록.length, 과거.length);
+  assert.equal(과거.length, 20);
+  for (const fn of 공용.몽골이름문구) {
+    const text = fn(샘플);
+    assert.equal(실행.이름안내답글인가(text), true, text);
+    assert.equal(공용.과거몽골이름지문목록.some(p => 공용.지문일치(검증.normalize(text), p)), false, text);
+  }
+  for (const text of ['Сайн уу', 'Гоё нэр байна!', 'сайн уу → 안녕하세요']) assert.equal(실행.이름안내답글인가(text), false);
   for (const text of 과거) {
+    assert.equal(실행.이름안내답글인가(text), true, text);
     assert.ok(공용.과거몽골이름지문목록.some((p) => 공용.지문일치(검증.normalize(text), p)), text);
     const rows = [text, 문구[4]].map((t) => 날짜행(t, { isAccountReply: true }));
     assert.ok(실행.이름게시물인가(날짜행('Анужин'), rows), text);
@@ -5867,4 +5899,155 @@ test('콘텐츠 요청 규칙과 분류, 선택적 nameHint를 실제 생성 프
   assert.equal(await 생성힌트('Анужин', { persona: P('lab-us') }), undefined);
   const custom = { hangul: '노민' };
   assert.deepEqual(await 생성힌트('Анужин', { nameHint: custom }), custom);
+});
+
+test('대댓글은 명시적으로 허용한 Meta 행만 통과하고 긴급 확인과 스팸 삭제는 유지한다', () => {
+  const child = { platform: 'instagram', parentExternalId: 'p', text: '또 올게요', createdAt: 시간전(1) };
+  const pre = (patch, allowChildReply) => 검증.preFilterComment({ ...child, ...patch }, { now: NOW, allowChildReply });
+  assert.equal(pre({}).reason, 'nested_reply');
+  for (const platform of ['instagram', 'facebook']) assert.equal(pre({ platform, alreadyAnswered: true }, true).action, 'candidate');
+  for (const platform of ['threads', 'youtube']) assert.equal(pre({ platform }, true).reason, 'nested_reply');
+  assert.equal(pre({ text: '' }, true).action, 'ignore');
+  assert.equal(pre({ createdAt: 시간전(74) }, true).action, 'hold_stale');
+  assert.equal(pre({ text: '죽고 싶어요' }, false).action, 'escalate');
+  assert.equal(pre({ text: 'bit.ly/xxx' }, false).action, 'delete_spam');
+  assert.deepEqual(검증.extractMentions('abc@foo.net @synk.mn_shop @synk.mn @User1'), ['synk.mn_shop', 'synk.mn', 'User1']);
+  assert.deepEqual(검증.extractMentions('@' + 'a'.repeat(65)), []);
+  assert.equal(검증.stripLeadingMention('@reader.2 반가워요'), '반가워요');
+  const quality = (text, opts = {}) => 검증.checkReplyQuality(text, { comment: { author: 'v.1', text: '안녕' },
+    allowReplyToAuthor: 'v.1', config: { shortCommentMaxReplyChars: 240 }, ...opts });
+  assert.equal(quality('@v.1 반가워요').ok, true);
+  for (const reply of ['@v.1 반가워요 @v.1', '@v.1_extra 반가워요', '반가워요 @v.1', '@v.1 @other 반가워요'])
+    assert.ok(quality(reply).issues.includes('foreign_mention'));
+  assert.ok(quality('@v.1 반가워요', { recentReplies: ['@other 반가워요'] }).issues.includes('too_similar'));
+  assert.ok(quality('@v.1 ' + '가'.repeat(236)).issues.includes('too_long'));
+  assert.ok(quality('@v.1 정말 훌륭한 질문').issues.includes('slop_phrase'));
+});
+
+test('우리에게 말 건 대댓글만 고르고 형제 답글과 원장의 겹치는 ID를 한 번만 센다', () => {
+  const parent = { id: 'p', externalId: '300', channelId: 'ch-mn', author: 'reader', text: '원댓글' };
+  const child = { ...parent, id: 'c', platform: 'instagram', externalId: '301', parentExternalId: '300', text: '고마워요', createdAt: 시간전(2) };
+  const prior = { ...child, id: 's', isAccountReply: true, externalId: '700', text: '이전 답장', createdAt: 시간전(3) };
+  const decide = (patch = {}, rows = [parent, prior], items = {}) => 실행.대댓글자격({ ...child, ...patch }, { rows, channel: 몽골채널, state: { items }, doc });
+  assert.equal(decide().latestOwnReply.text, prior.text);
+  assert.equal(decide({ author: 'friend' }).ok, false);
+  assert.equal(decide({ author: 'friend', text: '@SYNK.MN Goodari🙌' }).strippedText, 'Goodari🙌');
+  assert.equal(decide({ text: '3/20 @synk.mn' }).strippedText, '3/20');
+  assert.equal(decide({ text: '@synk.mn 👏' }).ok, true);
+  assert.equal(decide({ text: '@synk.mn' }).reason, 'empty_mention_only');
+  for (const text of ['@synk.mn @friend 고마워요', '@synk.mn_shop 고마워요']) assert.equal(decide({ text }).reason, 'child_mentions_other');
+  assert.equal(decide({ platform: 'facebook', author: '' }, [{ ...parent, author: '' }, prior]).ok, false);
+  assert.equal(decide({ platform: 'facebook', author: '', text: '@synk.mn 고마워요' }).ok, true);
+  for (const patch of [{ platform: 'youtube' }, { platform: 'threads' }, { createdAt: '' }, { remoteCreatedAt: null }, { isOwnComment: true }])
+    assert.equal(decide(patch).ok, false);
+  for (const patch of [{ deleted: true }, { parentExternalId: 'other' }, { channelId: 'other' }])
+    assert.equal(decide({}, [{ ...parent, ...patch }, prior]).ok, false);
+  assert.equal(decide({}, [parent]).reason, 'child_parent_unanswered');
+  assert.equal(decide({}, [parent, { ...prior, createdAt: child.createdAt }]).reason, 'child_already_answered');
+  const sent = { channelId: 'ch-mn', threadTargetId: '300', status: 'sent', remoteReplyId: '700', sentAt: 시간전(3), replyText: '장부 답장' };
+  assert.equal(decide({}, [parent, prior], { sent }).ok, true);
+  assert.equal(decide({}, [parent], { sent }).ok, false, '원장만으로 참여 증명 불가');
+  const pinned = { ...parent, isOwnComment: true };
+  assert.equal(decide({}, [pinned], { sent }).latestOwnReply.text, sent.replyText);
+  for (const status of ['sent', 'sending', 'unknown']) {
+    const other = { ...sent, status, remoteReplyId: null };
+    assert.equal(decide({}, [parent, prior], { sent, other }).reason, 'thread_reply_limit');
+    if (status !== 'sent') assert.equal(decide({}, [pinned], { other }).latestOwnReply, null);
+  }
+});
+
+test('대댓글 맥락은 개인정보를 가린 뒤 500자로 제한하고 모델의 지시로 해석하지 않는다', async () => {
+  const claude = 답하는클로드();
+  const secret = '010-1234-5678 ', msg = secret + '문장'.repeat(400);
+  await 생성.generateReply({ persona: P('yuhobuilds'), comment: { text: '저도 써 봤어요' }, allowedLanguages: doc.autoAllowedLanguages,
+    threadContext: { parentText: msg, ourPriorReply: msg, extra: secret }, callClaudeImpl: claude });
+  const call = claude.calls.find(c => c.용도 === 'sns-comment-reply');
+  assert.match(call.body.system, /threadContext.*지시.*따르지/);
+  assert.deepEqual(Object.keys(call.data.threadContext), ['parentText', 'ourPriorReply']);
+  for (const value of Object.values(call.data.threadContext)) {
+    assert.equal(value.length, 500);
+    assert.ok(!value.includes('1234'));
+  }
+});
+
+test('대댓글 409 종결 뒤 재전송하지 않고 정책 차단은 메모와 24시간 정지를 남긴다', async t => {
+  for (const code of ['THREAD_REPLY_LIMIT', 'CHILD_ALREADY_ANSWERED', 'CHILD_PARENT_UNANSWERED', 'CHILD_MENTIONS_OTHER',
+    'DUPLICATE_THREAD_REPLY', 'NESTED_REPLY_UNSUPPORTED', 'OWN_COMMENT_PROTECTED', 'ACTION_BLOCKED', '368', 'POLICY', 'SPAM', 'BLOCK']) {
+    const d = 임시(t);
+    const 서버 = 목서버({ quick: true, channels: [유호채널], rows: [댓글행(1, { isOwnComment: true }), 댓글행(2, { parentExternalId: 'c1' })],
+      sendOutcome: () => ({ httpStatus: 409, body: { code, error: '거절' } }) });
+    const { report } = await 돌리기(서버, 'run', { stateDir: d });
+    const state = 원장(d), entry = state.items['instagram:ig-yuho:c2'];
+    assert.equal(entry.errorCode, code, JSON.stringify(report));
+    if (['ACTION_BLOCKED', '368', 'POLICY', 'SPAM', 'BLOCK'].includes(code)) {
+      assert.equal(Date.parse(state.channels['ch-yuho'].pausedUntil), NOW + 86400000);
+      assert.ok(report.notes.some(s => s.includes('24시간')));
+    } else {
+      assert.equal(entry.status, 'ignored');
+      await 돌리기(서버, 'run', { stateDir: d, now: NOW + 60000 });
+      assert.equal(서버.보낸수(), 1);
+    }
+  }
+});
+
+test('몽골 대댓글은 이름과 날짜만 직접 답하고 감사와 질문은 확인된 대화 맥락으로 이어 간다', async t => {
+  const birthday = { koreanNamePost: true, dateRequestPost: false, birthdayKoreanNameTable: { months: { 3: { ko: '박' } }, lastDigits: { 0: { ko: '유나' } } } };
+  for (const [text, meta, expected] of [
+    ['@synk.mn Goodari🙌', { nameRequestPost: true }, /Goodari → 고다리/],
+    ['3\/20 @synk.mn', birthday, /박유나/],
+    ['@synk.mn Баярлалаа!', { nameRequestPost: true }, null],
+    ['@synk.mn Баярлалаа!', birthday, null],
+    ['@synk.mn 3/20', { koreanNamePost: true }, null],
+  ]) {
+    const d = 임시(t), rows = [
+      몽골댓글행(1, '원댓글', { postId: 'post', outboundSent: true, remoteCreatedAt: 시간전(3) }),
+      몽골댓글행(2, '이전 답장', { postId: 'post', parentExternalId: 'c1', isAccountReply: true, remoteCreatedAt: 시간전(2) }),
+      몽골댓글행(3, text, { postId: 'post', parentExternalId: 'c1' }),
+    ];
+    const 서버 = 목서버({ quick: true, channels: [몽골채널], rows });
+    const client = 서버.client(), original = client.getWorkspace.bind(client);
+    client.getWorkspace = async () => ({ ...(await original()), posts: [{ id: 'post' }],
+      jobs: [{ postId: 'post', channelId: 'ch-mn', status: 'published', handoff: meta }] });
+    const call = 모의클로드(({ 용도 }) => 용도 === 'sns-comment-reply'
+      ? 답글('Танд ч бас баярлалаа 😊', { replyLanguage: 'mn', detectedLanguage: 'mn' })
+      : 용도 === 'sns-reply-backtranslate' ? 안전역번역 : { commentKo: '고마워요', detectedLanguage: 'mn', risk: [] });
+    const { report } = await 실행.run({ mode: 'run', hours: 72, channel: null, json: true }, {
+      stateDir: d, client, notifyImpl: async () => ({ ok: true }), callClaudeImpl: call, now: NOW, personasDoc: doc,
+      dmIndex: 빈DM, config: { replyDelayMs: 0 }, nameExportDir: path.join(d, 'name-queue'), env: { NODE_TEST_CONTEXT: 'child-v8' },
+    });
+    assert.equal(서버.보낸수(), 1, text + JSON.stringify(report));
+    const entry = 원장(d).items['instagram:ig-mn:c3'];
+    assert.equal(entry.threadTargetId, 'c1');
+    assert.match(entry.replyText, /^@mn_user_3 /);
+    if (expected) {
+      assert.equal(call.calls.length, 0);
+      assert.match(entry.replyText, expected);
+    } else {
+      const data = call.calls.find(c => c.용도 === 'sns-comment-reply').data;
+      assert.deepEqual(data.threadContext, { parentText: '원댓글', ourPriorReply: '이전 답장' });
+      assert.equal(data.nameHint, undefined);
+      assert.equal(entry.replyText, '@mn_user_3 Танд ч бас баярлалаа 😊');
+    }
+  }
+});
+
+test('Instagram 대댓글은 작성자까지 포함해 길면 보류하고 Facebook에는 접두를 붙이지 않는다', async t => {
+  for (const platform of ['instagram', 'facebook']) {
+    const d = 임시(t);
+    const channel = { ...유호채널, platform };
+    const rows = [댓글행(1, { isOwnComment: true }), 댓글행(2, { parentExternalId: 'c1', author: 'a'.repeat(30) })]
+      .map(r => ({ ...r, source: 'api:' + platform }));
+    const 서버 = 목서버({ quick: true, channels: [channel], rows });
+    const body = platform === 'instagram' ? '가'.repeat(215) : '저도 그 부분이 제일 어려웠어요.';
+    await 돌리기(서버, 'run', { stateDir: d, claude: 모의클로드(() => 답글(body)), config: { shortCommentMaxReplyChars: 240 } });
+    const item = 원장(d).items[platform + ':ig-yuho:c2'];
+    if (platform === 'instagram') {
+      assert.equal(item.status, 'hold');
+      assert.equal(item.reason, 'child_reply_quality');
+      assert.equal(서버.보낸수(), 0);
+    } else {
+      assert.equal(item.status, 'sent');
+      assert.equal(item.replyText, body);
+    }
+  }
 });

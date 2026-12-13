@@ -1061,3 +1061,56 @@ test('Phase 2: 손글씨이름 편은 nameRequestPost: true를 게시물 등록�
     }
   }
 });
+
+test('생일 편은 원고와 같은 표만 등록하고 빠진 칸이나 모순이 있으면 업로드 전에 멈춘다', async t => {
+  const f = await fixture(t, { brand: 'LAB', folder: 'LAB_참여그래픽_생일한국이름_mn_20261210' });
+  const { explicitPostMetaFields: meta, planBundle, register } = f.예약;
+  const bundle = 묶음.load(f.dir), workspace = await f.ws.get('/api/social/workspace');
+  const play = path.join(f.dir, 'remotion', 'src', 'play');
+  fs.mkdirSync(play, { recursive: true });
+  const months = Array.from({ length: 6 }, (_, i) => ({ label: [i + 1, i + 7].map(n => String(n).padStart(2, '0')).join(' · '), ko: '한', cyrl: 'Хан' }));
+  const digits = Array.from({ length: 10 }, (_, i) => ({ digit: String(i), ko: '지우', cyrl: 'Жиү' }));
+  const config = (reading, count = 6) => {
+    const rows = arr => JSON.stringify(arr.map(({ cyrl, ...r }) => ({ ...r, reading: reading || cyrl })));
+    fs.writeFileSync(path.join(play, 'config.ts'), `export const DATA = { monthPairs: ${rows(months.slice(0, count))}, dayDigits: ${rows(digits)} };`);
+  };
+  const invalid = { code: 'INVALID_PREP' };
+  for (const key of ['nameRequestPost', '댓글이름요청', 'dateRequestPost', 'koreanNamePost']) {
+    for (const bad of [null, 'false', 1]) assert.throws(() => meta({ [key]: bad }), invalid);
+  }
+  for (const key of ['dateRequestPost', 'nameRequestPost', '댓글이름요청'])
+    assert.throws(() => meta({ ...bundle, prep: { [key]: true } }), invalid);
+  assert.throws(() => meta({ nameRequestPost: true, dateRequestPost: true }), invalid);
+  assert.throws(() => meta({ birthdayKoreanNameTable: {} }), invalid);
+  assert.deepEqual(meta({ ...bundle, prep: { koreanNamePost: false, dateRequestPost: true } }), { koreanNamePost: false, dateRequestPost: true });
+  for (const missing of [true, false]) {
+    if (!missing) config('', 5);
+    const rows = planBundle(bundle, workspace);
+    assert.ok(rows.length && rows.every(r => !r.eligible && r.reasons.some(reason => reason.includes('생일 이름표'))));
+    await assert.rejects(() => register(bundle, f.ws, rows), invalid);
+    assert.equal(f.app.store.all('socialMedia').length, 0);
+  }
+  fs.writeFileSync(path.join(play, 'copy.ts'), `export const MONTHS: MonthCell[] = ${JSON.stringify(months)}; export const DAYS = ${JSON.stringify(digits)};`);
+  fs.writeFileSync(path.join(play, 'config.ts'), '// 옛 편');
+  const table = meta(bundle).birthdayKoreanNameTable;
+  assert.deepEqual(table.months[7], { ko: '한', mn: 'Хан' });
+  assert.deepEqual(table.lastDigits[0], { ko: '지우', mn: 'Жиү' });
+  config('', 4);
+  assert.throws(() => meta(bundle), invalid, '깨진 config.ts 대신 다른 표를 쓰지 않는다');
+  const prepPath = path.join(f.dir, '게시', '준비.json');
+  fs.writeFileSync(prepPath, JSON.stringify({ ...bundle.prep, birthdayKoreanNameTable: table }));
+  assert.deepEqual(f.예약.parseBirthdayKoreanNameTableFromBundle(f.dir), table);
+  fs.writeFileSync(prepPath, JSON.stringify(bundle.prep));
+  config('Han');
+  assert.deepEqual(meta(bundle).birthdayKoreanNameTable.months[1], { ko: '한' });
+  for (const flag of [{ 포맷: '생일한국이름' }, { 참여포맷: '생일한국이름' }, { koreanNamePost: true }])
+    assert.deepEqual(meta({ ...flag, birthdayKoreanNameTable: table, 댓글이름요청: false }),
+      { koreanNamePost: true, dateRequestPost: false, birthdayKoreanNameTable: table, nameRequestPost: false });
+  config('');
+  const result = await register(bundle, f.ws, planBundle(bundle, workspace));
+  const post = f.app.store.get('socialPosts', result.post.id);
+  assert.equal(post.koreanNamePost, true);
+  assert.equal(post.dateRequestPost, false);
+  assert.deepEqual(post.birthdayKoreanNameTable, table);
+  assert.deepEqual(f.app.store.all('socialPublishJobs')[0].snapshot.post.birthdayKoreanNameTable, table);
+});
