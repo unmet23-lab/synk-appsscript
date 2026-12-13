@@ -226,8 +226,8 @@
     {
       "id": "ngPill",
       "칸": "진행",
-      "글": "Al jefe no se\nle habla así",
-      "원문": "상사에게는\n그렇게 말하지 않는다",
+      "글": "Al jefe no le digas\n“no quiero”",
+      "원문": "상사에게\n「싫어」라고 하지 마",
       "초": [
         5.18,
         6.7

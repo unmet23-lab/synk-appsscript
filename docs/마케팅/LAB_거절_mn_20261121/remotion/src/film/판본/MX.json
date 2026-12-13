@@ -181,7 +181,7 @@
     "¿¡Otra vez!?"
   ],
   "meanSize": 54,
-  "ngPill": "Al jefe no se\nle habla así",
+  "ngPill": "Al jefe no le digas\n“no quiero”",
   "pillSize": 58,
   "okPill": "“No” amable",
   "okPillSize": 46,
@@ -209,7 +209,7 @@
     "means.9": "누구 소개해 줄까?",
     "means.10": "자, 택시비야!",
     "means.11": "또?!",
-    "ngPill": "상사에게는\n그렇게 말하지 않는다",
+    "ngPill": "상사에게\n「싫어」라고 하지 마",
     "okPill": "부드러운 「아니요」",
     "recall": "산에 가자고?\n「다음에요」",
     "end": "두 번\n「다음에요」면\n이미 「아니요」다"
