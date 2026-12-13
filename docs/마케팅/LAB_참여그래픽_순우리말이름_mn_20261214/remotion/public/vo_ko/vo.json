@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획_ko.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 1214,
+  "lufs": -17
+ },
+ "made": "2026-12-13T22:29:06.132Z",
+ "lines": [
+  {
+   "id": "n1",
+   "text": "하늘.",
+   "dur": 0.458,
+   "syllablesPerSec": 4.37,
+   "src": "n1.wav",
+   "key": "71144bf5b41922f65d098bc4aff5d932",
+   "words": 1
+  },
+  {
+   "id": "n2",
+   "text": "바다.",
+   "dur": 0.502,
+   "syllablesPerSec": 3.98,
+   "src": "n2.wav",
+   "key": "944d3a9cb896bc3516a68c954d94163c",
+   "words": 1
+  },
+  {
+   "id": "n3",
+   "text": "한별.",
+   "dur": 0.563,
+   "syllablesPerSec": 3.55,
+   "src": "n3.wav",
+   "key": "8059e55c9327394e774578fe0cfbda96",
+   "words": 1
+  },
+  {
+   "id": "n4",
+   "text": "가을.",
+   "dur": 0.58,
+   "syllablesPerSec": 3.45,
+   "src": "n4.wav",
+   "key": "a86de7695070475fc4b3be6d75c81841",
+   "words": 1
+  },
+  {
+   "id": "ex1",
+   "text": "김한별.",
+   "dur": 0.67,
+   "syllablesPerSec": 4.48,
+   "src": "ex1.wav",
+   "key": "4add01f81f773b7455d15aa942a6a886",
+   "words": 1
+  },
+  {
+   "id": "ex2",
+   "text": "정하늘.",
+   "dur": 0.774,
+   "syllablesPerSec": 3.88,
+   "src": "ex2.wav",
+   "key": "247f192f6ab06a1b487074f91b6d64fa",
+   "words": 1
+  }
+ ]
+}

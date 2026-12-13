@@ -11,6 +11,7 @@ export type LocPack = {
   localCall: string; // 몽글이 그 나라 식으로 식당 직원을 부르는 말(날아가는 말 — 몽골판 «Эгч ээ!»)
   cardRead: string; // 카드 「이모」 읽는 법
   cardMean: string; // 카드 「이모」 뜻(엄마의 자매)
+  cardUse?: string; // (선택, 12-12 원본 고침) 카드 뜻 줄 아래 「쓰임」 한 줄 — 식당에서 아주머니를 부르는 말. 없거나 빈 글이면 줄 없이 옛 카드 그대로
   cardLeft: string; // 카드 왼쪽 칸 머리 — 「그 나라에서」(아래에 localCall)
   cardRight: string; // 카드 오른쪽 칸 머리 — 「한국에서」(아래에 「이모~!」)
   means: string[]; // 말풍선 줄마다 뜻(data.ts LINES와 같은 번호 열, 9개)
@@ -28,7 +29,7 @@ export type LocPack = {
 
 // ── 아래는 판본 틀 편들이 같은 꼴로 쓴다(편마다 칸 표만 다르다) ──
 type 칸 = '글' | '글?' | '수' | '참거짓' | { 글들: number; 선택?: boolean } | { 수들: number };
-const 칸표: Record<keyof LocPack, 칸> = {
+const 칸표: Record<Exclude<keyof LocPack, 'cardUse'>, 칸> = {
   lang: '글', font: '글', lineH: '수', hook: '글', localCall: '글', cardRead: '글', cardMean: '글', cardLeft: '글', cardRight: '글',
   means: { 글들: 9 }, meanSize: '수', reads: { 글들: 9 }, readSize: '수',
   coverAt: '수',
@@ -56,6 +57,7 @@ export const 빈칸 = (p: Record<string, unknown>): string[] => {
         else if (!kind.선택 && !x.trim()) out.push(`${k}[${i}]: 빈 글`);
       });
   }
+  if (p.cardUse !== undefined && typeof p.cardUse !== 'string') out.push('cardUse: 글이 아님');
   if (typeof p.hello === 'string' && p.hello.trim()) {
     for (const k of ['helloName', 'helloRead', 'helloVo']) if (typeof p[k] !== 'string' || !(p[k] as string).trim()) out.push(`${k}: 빈 글(인사가 켜진 판본)`);
     if (!(typeof p.helloSec === 'number' && p.helloSec > 0 && p.helloSec <= 3)) out.push('helloSec: 0~3초의 수가 아님');
@@ -76,4 +78,4 @@ const 키들: string[] = [...new Set(ctx.keys().map((k: string) => k.replace(/^.
 export const 판본들: { key: string; pack: LocPack }[] = 키들
   .map((key) => ({ key, raw: ctx(`./${key}.json`) as Record<string, unknown> }))
   .filter(({ raw }) => 빈칸(raw).length === 0)
-  .map(({ key, raw }) => ({ key, pack: Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack }));
+  .map(({ key, raw }) => ({ key, pack: Object.fromEntries([...Object.keys(칸표), 'cardUse'].filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])) as LocPack }));

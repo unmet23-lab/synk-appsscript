@@ -195,7 +195,7 @@ const Hook: React.FC<{ L: LocPack }> = ({ L }) => {
   );
 };
 
-// 위 벽 카드 — 「이모」(엄마의 자매) 한 줄, 그 아래 두 나라의 식당 부름을 나란히(v3: = 꼴 대신, 글자 키움)
+// 위 벽 카드 — 「이모」(엄마의 자매) 한 줄(+ 12-12 원본 고침: 판본 글 cardUse가 있으면 그 아래 「쓰임」 한 줄 42px · 줄 바꿈 없음 — 두 줄이면 ⑥ 「아니~」 말풍선과 겹친다), 그 아래 두 나라의 식당 부름을 나란히(v3: = 꼴 대신, 글자 키움)
 const Card: React.FC<{ L: LocPack }> = ({ L }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
@@ -217,7 +217,10 @@ const Card: React.FC<{ L: LocPack }> = ({ L }) => {
           <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 52, color: READ, marginLeft: 16 }}>{L.cardRead}</span>
         </div>
         <div style={{ fontFamily: L.font, fontWeight: 800, fontSize: 62, color: CARD_MEAN, lineHeight: 1.2, marginTop: 2 }}>{L.cardMean}</div>
-        <div style={{ display: 'flex', gap: 16, marginTop: 14, opacity: second }}>
+        {L.cardUse && L.cardUse.trim() ? (
+          <div style={{ fontFamily: L.font, fontWeight: 700, fontSize: 42, color: READ, lineHeight: 1.2, marginTop: 2, whiteSpace: 'nowrap' }}>{L.cardUse}</div>
+        ) : null}
+        <div style={{ display: 'flex', gap: 16, marginTop: L.cardUse && L.cardUse.trim() ? 8 : 14, opacity: second }}>
           {col(L.cardLeft, <span style={{ fontFamily: L.font, color: LOCAL }}>{L.localCall}</span>, LOCAL)}
           {col(L.cardRight, <span style={{ fontFamily: KO }}>이모~!</span>, MEAN)}
         </div>

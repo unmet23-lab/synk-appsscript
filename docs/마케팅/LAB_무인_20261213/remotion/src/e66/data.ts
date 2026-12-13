@@ -15,18 +15,19 @@ export type Cut = {
   oy: number;
   크기: '넓게' | '가깝게' | '아주 가깝게';
   일: string;
+  간판?: { x: number; y: number; 크기: number; 돌림: number; 켜짐?: number }; // 빈 나무 간판에 얹는 「무인」(샷 좌표 1080×1920)
 };
 
 // 3초 샷은 2.85초까지만 쓴다(Flow 끝 2프레임 잘림).
 export const CUTS: Cut[] = [
   { at: 0.0, len: 2.2, vid: 's1.mp4', zoom: 1.02, ox: 50, oy: 60, 크기: '넓게', 일: '새벽 골목 라면 가게 앞, 배를 웅크린 몽글' },
-  { at: 2.2, len: 2.1, vid: 's2.mp4', zoom: 1.03, ox: 30, oy: 60, 크기: '가깝게', 일: '빈 가게에 들어와 「저기요~?」' },
-  { at: 4.3, len: 2.0, vid: 's3.mp4', zoom: 1.03, ox: 50, oy: 55, 크기: '아주 가깝게', 일: '더 크게 「저기요~!!」 — 메아리만' },
-  { at: 6.3, len: 2.0, vid: 's4.mp4', zoom: 1.02, ox: 60, oy: 40, 크기: '넓게', 일: 'CCTV가 몽글 쪽으로 돈다, 몽글 얼어붙음' },
-  { at: 8.3, len: 2.3, vid: 's5.mp4', zoom: 1.03, ox: 60, oy: 30, 크기: '가깝게', 일: 'CCTV 옆 간판을 올려다봄 — 「무인」 카드' },
-  { at: 10.6, len: 2.2, vid: 's6.mp4', zoom: 1.03, ox: 60, oy: 55, 크기: '가깝게', 일: '「아~」 알아채고 키오스크 단추를 몸으로 톡' },
+  { at: 2.2, len: 1.6, vid: 's2.mp4', from: 0.3, zoom: 1.12, ox: 28, oy: 85, 크기: '가깝게', 일: '빈 가게에 들어와 「저기요~?」' },
+  { at: 3.8, len: 1.8, vid: 's3.mp4', from: 0.2, zoom: 1.08, ox: 50, oy: 55, 크기: '아주 가깝게', 일: '더 크게 「저기요~!!」 — 메아리만' },
+  { at: 5.6, len: 2.7, vid: 's4.mp4', zoom: 1.1, ox: 72, oy: 88, 크기: '넓게', 일: 'CCTV가 몽글 쪽으로 돈다, 몽글 얼어붙음' },
+  { at: 8.3, len: 2.3, vid: 's5.mp4', zoom: 1.03, ox: 60, oy: 30, 크기: '가깝게', 일: 'CCTV 옆 간판을 올려다봄 — 「무인」 카드', 간판: { x: 612, y: 770, 크기: 118, 돌림: -5, 켜짐: 0.15 } },
+  { at: 10.6, len: 2.2, vid: 's6.mp4', from: 0.65, zoom: 1.03, ox: 60, oy: 55, 크기: '가깝게', 일: '「아~」 알아채고 키오스크 단추를 몸으로 톡', 간판: { x: 588, y: 845, 크기: 112, 돌림: 0 } },
   { at: 12.8, len: 2.2, vid: 's7.mp4', zoom: 1.03, ox: 45, oy: 55, 크기: '아주 가깝게', 일: '반전 — 기계가 혼자 물을 붓고 끓임' },
-  { at: 15.0, len: 2.6, vid: 's8.mp4', zoom: 1.02, ox: 50, oy: 55, 크기: '넓게', 일: '배우는 말 — 기계에 꾸벅 「감사합니다!」' },
+  { at: 15.0, len: 2.6, vid: 's8.mp4', zoom: 1.02, ox: 50, oy: 55, 크기: '넓게', 일: '배우는 말 — 기계에 꾸벅 「감사합니다!」', 간판: { x: 540, y: 800, 크기: 100, 돌림: 0 } },
   { at: 17.6, len: 2.0, vid: 's9.mp4', zoom: 1.03, ox: 55, oy: 45, 크기: '가깝게', 일: '끝 새 사건 — CCTV가 마주 꾸벅' },
   { at: 19.6, len: 2.4, vid: 's10.mp4', zoom: 1.03, ox: 50, oy: 60, 크기: '아주 가깝게', 일: '몽글이 올려다보며 작게 「…저기요?」' },
 ];
@@ -37,8 +38,8 @@ export const SCENE_TO = 8.3;
 
 // 목소리(초 · 파일 · 길이)
 export const VO: [number, string, number][] = [
-  [2.55, 'm2', 0.58],
-  [4.6, 'm3', 0.62],
+  [2.5, 'm2', 0.58],
+  [4.0, 'm3', 0.62],
   [8.75, 'm5', 0.48],
   [15.45, 'm8', 0.92],
   [20.0, 'm10', 0.64],
@@ -48,11 +49,11 @@ export const SFX: [number, string, number][] = [
   [0.35, 'squish.wav', 0.3],
   [1.2, 'squish.wav', 0.25],
   [2.2, 'dingdong.wav', 0.2],
-  [5.3, 'whoosh.wav', 0.12],
-  [6.35, 'stretch.wav', 0.25],
-  [7.6, 'sting.wav', 0.18],
+  [4.85, 'whoosh.wav', 0.12],
+  [5.65, 'stretch.wav', 0.25],
+  [7.3, 'sting.wav', 0.18],
   [8.4, 'paper.wav', 0.22],
-  [11.45, 'beep.wav', 0.3],
+  [12.4, 'beep.wav', 0.3],
   [12.85, 'pour.wav', 0.35],
   [13.9, 'glug.wav', 0.3],
   [14.5, 'plop.wav', 0.25],
@@ -86,11 +87,11 @@ export const RECAP = { at: 21.0, to: 22.0, ko: '무인', mean: 'means no staff' 
 
 // 화면 글 — 한 칸은 중괄호 한 겹 한 줄로 두어야 플로우영상 점검이 at · to를 잰다
 export const SAYS: 말풍선말[] = [
-  { at: 2.5, to: 4.25, speaker: 'Mongle', accent: '#60A5FA', ko: '저기요~?', read: 'jeo-gi-yo', mean: 'Excuse me~?', 꼬리: '아래', 꼬리x: 250, x: 470, 위로: 420 },
-  { at: 4.55, to: 6.25, speaker: 'Mongle', accent: '#60A5FA', ko: '저기요~!!', mean: 'EXCUSE ME~!!', 꼬리: '아래', 꼬리x: 540, x: 540, 위로: 760 },
-  { key: '무인', at: 8.6, to: 10.9, pill: 'Read the sign', accent: '#0A9A66', ko: '무인…?', read: 'mu-in', mean: 'No staff…?', 꼬리: '아래', 꼬리x: 300, x: 520, 위로: 20 },
-  { key: '감사합니다', at: 15.0, to: 17.6, pill: 'Say this', accent: '#0A9A66', ko: '감사합니다!', read: 'gam-sa-ham-ni-da!', mean: 'Thank you!', 꼬리: '아래', 꼬리x: 640, x: 520, 위로: 120 },
-  { at: 19.9, to: 22.0, speaker: 'Mongle', accent: '#60A5FA', ko: '…저기요?', mean: '…Is someone there?', 꼬리: '아래', 꼬리x: 540, x: 540, 위로: 780 },
+  { at: 2.4, to: 3.75, speaker: 'Mongle', accent: '#60A5FA', ko: '저기요~?', read: 'jeo-gi-yo', mean: 'Excuse me~?', 꼬리: '아래', 꼬리x: 250, x: 470, 위로: 420 },
+  { at: 3.95, to: 5.55, speaker: 'Mongle', accent: '#60A5FA', ko: '저기요~!!', mean: 'EXCUSE ME~!!', 꼬리: '아래', 꼬리x: 540, x: 540, 위로: 760 },
+  { key: '무인', at: 8.6, to: 10.6, pill: 'Read the sign', accent: '#0A9A66', ko: '무인…?', read: 'mu-in', mean: 'No staff…?', 꼬리: '아래', 꼬리x: 300, x: 520, 위로: 20 },
+  { key: '감사합니다', at: 15.0, to: 17.6, pill: 'Say this', accent: '#0A9A66', ko: '감사합니다!', read: 'gam-sa-ham-ni-da!', mean: 'Thank you!', 꼬리: '아래', 꼬리x: 640, x: 520, 위로: 248 },
+  { at: 19.9, to: 22.0, speaker: 'Mongle', accent: '#60A5FA', ko: '…저기요?', mean: '…Is someone there?', 꼬리: '아래', 꼬리x: 540, x: 540, 위로: 725 },
 ];
 
 export const COVER = {

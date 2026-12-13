@@ -21,6 +21,9 @@ const CutLayer: React.FC<{ c: Cut }> = ({ c }) => {
   return (
     <AbsoluteFill style={{ transform: `scale(${z})`, transformOrigin: `${c.ox}% ${c.oy}%` }}>
       <OffthreadVideo src={staticFile(`vid/${c.vid}`)} muted startFrom={c.from ? fr(c.from) : 0} playbackRate={c.rate ?? 1} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      {c.간판 ? (
+        <div style={{ position: 'absolute', left: c.간판.x, top: c.간판.y, transform: `translate(-50%, -50%) rotate(${c.간판.돌림}deg)`, fontFamily: KO, fontWeight: 800, fontSize: c.간판.크기, letterSpacing: 14, color: '#5A2E17', whiteSpace: 'nowrap', textShadow: '0 2px 0 rgba(255,236,205,0.7)', opacity: c.간판.켜짐 ? interpolate(frame, [fr(c.간판.켜짐), fr(c.간판.켜짐) + 5], [0, 0.92], clamp) : 0.92 }}>무인</div>
+      ) : null}
     </AbsoluteFill>
   );
 };
@@ -63,7 +66,7 @@ const WordCard: React.FC = () => {
   if (frame < fr(CARD.at) || frame >= fr(CARD.to)) return null;
   const 둘째 = interpolate(frame, [fr(CARD.둘째), fr(CARD.둘째) + 6], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   return (
-    <div style={{ position: 'absolute', left: 68, width: 840, top: 250, boxSizing: 'border-box', background: '#FFF8EC', border: `5px solid ${INK}`, borderRadius: 30, padding: '22px 40px 26px', boxShadow: '0 8px 16px rgba(0,0,0,0.35)', textAlign: 'center', ...드나듦(frame, CARD.at, CARD.to, '50% 0%') }}>
+    <div style={{ position: 'absolute', left: 68, width: 750, top: 250, boxSizing: 'border-box', background: '#FFF8EC', border: `5px solid ${INK}`, borderRadius: 30, padding: '22px 40px 26px', boxShadow: '0 8px 16px rgba(0,0,0,0.35)', textAlign: 'center', ...드나듦(frame, CARD.at, CARD.to, '50% 0%') }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 26 }}>
         <span style={{ fontFamily: KO, fontWeight: 800, fontSize: 110, color: INK, lineHeight: 1.05 }}>{CARD.ko}</span>
         <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 52, color: '#6B5A4E' }}>{CARD.read}</span>
@@ -72,7 +75,7 @@ const WordCard: React.FC = () => {
       <div style={{ height: 3, background: '#E5D3BC', margin: '16px 0' }} />
       <div style={{ opacity: 둘째, transform: `translateY(${(1 - 둘째) * 18}px)` }}>
         {CARD.use.map((t) => (
-          <div key={t} style={{ fontFamily: EN, fontWeight: 700, fontSize: 맞춤(t, 'en', '700', 48, 740), color: INK, lineHeight: 1.3 }}>{t}</div>
+          <div key={t} style={{ fontFamily: EN, fontWeight: 700, fontSize: 맞춤(t, 'en', '700', 48, 650), color: INK, lineHeight: 1.3 }}>{t}</div>
         ))}
       </div>
     </div>
