@@ -311,8 +311,21 @@ function 화면({ action, email, code, since }) {
   if (gmail) {
     const idx = route.match(/^\/mail\/u\/(\d+)\//)?.[1];
     if (action === 'mailbox' && document.title === 'Gmail') return { idx, title: document.title };
-    const account = document.title.match(/([^\s<>]+@[^\s<>]+)\s*[-–]\s*Gmail/i)?.[1] ||
-      document.querySelector('a[href*="accounts.google.com/SignOutOptions"]')?.getAttribute('aria-label')?.match(/[^\s()]+@[^\s()]+/)?.[0];
+    // 스레드 제목에도 주소가 들어가므로 끝의 계정과 서비스 표시만 짝으로 읽는다.
+    const titleAccount = /(?:^|\s[-–]\s)([^\s<>()]+@[^\s<>()]+)\s*[-–]\s*(?:Gmail|[^-–]+?\s*(?:메일|Mail))\s*$/i;
+    const accountLabel = el => el && !el.closest?.('main,[role="main"],tr.zA,tr.zE,div.adn,.a3s')
+      ? el.getAttribute('aria-label') : null;
+    const address = /[^\s()<>]+@[^\s()<>]+/;
+    let account = document.title.match(titleAccount)?.[1] ||
+      accountLabel(document.querySelector('a[href*="accounts.google.com/SignOutOptions"]'))?.match(address)?.[0];
+    if (!account) {
+      for (const el of all('a[aria-label],button[aria-label]')) {
+        const label = accountLabel(el);
+        if (!label || !/^Google\s+(?:계정|Account)\s*:/i.test(label)) continue;
+        account = label.match(address)?.[0];
+        if (account) break;
+      }
+    }
     const mailbox = account?.toLowerCase();
     if (action === 'mailbox' || mailbox !== email) return { mailbox, idx };
     if (action === 'inbox') {
@@ -327,7 +340,8 @@ function 화면({ action, email, code, since }) {
       const rows = all('tr.zE, tr.zA').filter(r => visible(r) &&
         /Claude의 보안 링크|Sign in to Claude|Anthropic/i.test(r.innerText) && fresh(r));
       const row = rows.find(r => r.classList.contains('zE')) || rows[0];
-      row?.click();
+      const clickTarget = row?.querySelector?.('.bog, .y6, td.a4W') || row;
+      clickTarget?.click();
       return { opened: !!row };
     }
     if (action === 'message') {
@@ -505,10 +519,11 @@ async function 브라우저갱신(task, job) {
         await safeGoto(p4, inbox);
       }
       if (!opened) return null;
-      const msg = await poll(5000, async () => {
+      const msg = await poll(8000, async () => {
         const message = await check(p4, 'message');
         return message.links ? message : null;
-      }, 'untrusted_link');
+      });
+      if (!msg) return null;
       const trusted = msg.links.filter(link => 매직링크검증(msg.sender, link));
       if (!trusted.length) manual('untrusted_link');
       const href = trusted.findLast(link => !usedLinks.has(link));

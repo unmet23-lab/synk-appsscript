@@ -80,6 +80,52 @@ test('자동 계정 선별은 23일 미만, 로그아웃, 기한 없음, 강제�
   }
 });
 
+function 메일함화면(title, buttons = [], signOut = null) {
+  const render = new Function('document', 'location', 'return (' + 화면.toString() + ')({ action: "mailbox" })');
+  const document = {
+    title,
+    querySelector: selector => selector === 'a[href*="accounts.google.com/SignOutOptions"]' ? signOut : null,
+    querySelectorAll: selector => selector === 'a[aria-label],button[aria-label]' ? buttons : [],
+  };
+  return render(document, new URL('https://mail.google.com/mail/u/2/'));
+}
+
+test('Gmail과 한영 Workspace 제목 끝에서 로그아웃 링크 없이 메일함 계정을 찾는다', () => {
+  for (const title of [
+    '받은편지함 (121) - founder@example.org - Synk 메일',
+    'Inbox (5) - founder@example.org - Synk Mail',
+    'sender@example.net - Gmail 안내 – Founder@example.org – Gmail',
+  ]) {
+    assert.deepEqual(메일함화면(title), { idx: '2', mailbox: 'founder@example.org' }, title);
+  }
+});
+
+test('제목이 Gmail이면 로딩을 기다리고 스레드에서는 기존 로그아웃 링크를 우선한다', () => {
+  const signOut = { getAttribute: () => '이름 (founder@example.org)' };
+  assert.deepEqual(메일함화면('Gmail', [], signOut), { idx: '2', title: 'Gmail' });
+  const buttons = [{ getAttribute: () => 'Google 계정: 다른 이름 (other@example.org)' }];
+  assert.equal(메일함화면('열린 스레드', buttons, signOut).mailbox, 'founder@example.org');
+});
+
+test('스레드 제목 속 주소를 무시하고 한영 Google 계정 버튼에서 메일함을 찾는다', () => {
+  for (const label of ['Google 계정: 이름\n(founder@example.org)', 'Google Account: Name (Founder@example.org)']) {
+    const buttons = [
+      { getAttribute: () => '받는 사람 (sender@example.net)' },
+      { getAttribute: key => key === 'aria-label' ? label : null },
+    ];
+    assert.equal(메일함화면('문의 sender@example.net - Gmail 관련 답변', buttons).mailbox, 'founder@example.org');
+  }
+});
+
+test('메일 행과 본문의 라벨은 읽지 않고 일반 버튼의 발신자 주소도 계정으로 쓰지 않는다', () => {
+  const buttons = ['tr.zA', '.a3s'].map(area => ({
+    closest: selector => selector.includes(area) ? {} : null,
+    getAttribute: () => assert.fail('메일 영역의 aria-label을 읽음'),
+  }));
+  buttons.push({ getAttribute: () => '보낸 사람: sender@example.net' });
+  assert.deepEqual(메일함화면('문의 sender@example.net - Gmail', buttons), { idx: '2', mailbox: undefined });
+});
+
 test('Gmail 받은 시각은 한국어 오전과 오후, 영어, 숫자 형식을 구분한다', () => {
   assert.equal(메일시각('2026년 12월 12일 (토) 오후 8:01'), +new Date(2026, 11, 12, 20, 1));
   assert.equal(메일시각('2026-12-12 20:01:59'), +new Date(2026, 11, 12, 20, 1, 59));
@@ -740,17 +786,23 @@ test('Windows 설치기 미리보기는 작업 등록 없이 매주 일요일 04
   assert.match(r.stdout, /1800/);
 });
 
-function 모의받은편지함(fn, args, unread = true) {
+function 모의받은편지함(fn, args, unread = true, subjectSelector) {
   // 실제 evaluate처럼 Node의 바깥 변수를 볼 수 없는 곳에서 실행한다.
   const evaluate = new Function('document', 'location', 'getComputedStyle', 'Date', 'args', 'return (' + fn.toString() + ')(args)');
   const since = +new Date(2026, 11, 12, 20, 2, 59);
   class FixedDate extends Date { static now() { return since + 5000; } }
+  const clicks = [];
+  const subject = { click: () => clicks.push('subject') };
   const row = {
     innerText: 'Claude의 보안 링크가 도착했습니다 | 2026-12-12 20:01:58',
     getBoundingClientRect: () => ({ width: 100, height: 60 }),
     classList: { contains: name => name === (unread ? 'zE' : 'zA') },
-    querySelector: () => ({ title: '2026년 12월 12일 (토) 오후 8:01', dataset: { time: String(since - day) } }),
-    click() { this.clicked = true; },
+    querySelector(selector) {
+      if (selector === 'td.xW span[title]') return { title: '2026년 12월 12일 (토) 오후 8:01' };
+      if (selector === '[data-time]') return { dataset: { time: String(since - day) } };
+      return selector.split(/,\s*/).includes(subjectSelector) ? subject : null;
+    },
+    click: () => clicks.push('row'),
   };
   const document = { title: alice.email + ' - Gmail', querySelectorAll: s => s === 'tr.zE, tr.zA' ? [row] : [] };
   const inspect = () => evaluate(document, new URL('https://mail.google.com/mail/u/1/#inbox'),
@@ -758,11 +810,11 @@ function 모의받은편지함(fn, args, unread = true) {
   assert.deepEqual(inspect(), { opened: false });
   row.innerText = 'Claude의 보안 링크가 도착했습니다 | 2026-12-12 20:01:59';
   const result = inspect();
-  assert.equal(row.clicked, true);
+  assert.deepEqual(clicks, [subjectSelector ? 'subject' : 'row'], subjectSelector);
   return result;
 }
 
-async function 모의갱신(branch, session = { emails: [alice.email, bob.email], cache: [] }) {
+async function 모의갱신(branch, session = { emails: [alice.email, bob.email], cache: [] }, subjectSelector) {
   const AsyncFunction = (async () => {}).constructor;
   const events = [];
   const pages = {};
@@ -771,6 +823,7 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
   const visits = [];
   const submissions = [];
   const inboxSince = [];
+  const messageTimes = [];
   const expired = ['expired', 'pwd', 'totp'].includes(branch);
   let checks = 0;
   const retry = ['initial', 'after', 'repeat'].includes(branch);
@@ -853,7 +906,12 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
       if (action === 'inbox') {
         inboxSince.push(args.since);
         if (retry && ++polls <= 3) return { opened: false };
-        return 모의받은편지함(fn, args, branch !== 'consumed' || inboxSince.length !== 2);
+        return 모의받은편지함(fn, args, branch !== 'consumed' || inboxSince.length !== 2, subjectSelector);
+      }
+      if (action === 'message') {
+        messageTimes.push(clock);
+        if (branch === 'messageRetry' && inboxSince.length === 1) return {};
+        if (branch === 'badLink') return { sender: 'login@anthropic.com', links: ['https://example.org/magic-link'] };
       }
       if (branch === 'consumed' && action === 'message') {
         const id = inboxSince.length <= 2 ? 'first' : 'second';
@@ -896,8 +954,33 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
   assert.deepEqual(calls, branch === 'reuse' ? [[2]] :
     branch === 'replace' ? [[2], ['finish', { keep: [] }], create] : [create]);
   assert.doesNotMatch(output, /@|123456|magic-link/);
-  return { ...JSON.parse(output.slice(6)), events, pages, attempts, polls, retry, visits, submissions, inboxSince, checks, clock };
+  return { ...JSON.parse(output.slice(6)), events, pages, attempts, polls, retry, visits, submissions, inboxSince, messageTimes, checks, clock };
 }
+
+test('Gmail 받은편지함에 제목 셀이 있으면 행 대신 제목 셀만 클릭한다', async () => {
+  for (const selector of ['.bog', '.y6', 'td.a4W']) {
+    const { result } = await 모의갱신('redirect', undefined, selector);
+    assert.equal(result.status, 'ok', selector);
+  }
+});
+
+test('Gmail 본문이 8초 동안 열리지 않으면 다음 받은편지함 조회에서 다시 클릭한다', async () => {
+  const { result, submissions, inboxSince, messageTimes } = await 모의갱신('messageRetry');
+  assert.equal(result.status, 'ok');
+  assert.equal(submissions.length, 1);
+  assert.deepEqual(inboxSince, [submissions[0], submissions[0]]);
+  assert.equal(messageTimes.at(-2) - messageTimes[0], 8000);
+});
+
+test('Gmail 본문에서 신뢰할 수 없는 발신자나 링크를 확인하면 재시도 없이 차단한다', async () => {
+  for (const branch of ['untrusted', 'badLink']) {
+    const { result, inboxSince, messageTimes, pages } = await 모의갱신(branch);
+    assert.deepEqual(result, { status: 'needs_manual', reason: 'untrusted_link' });
+    assert.equal(inboxSince.length, 1);
+    assert.equal(messageTimes.length, 1);
+    assert.ok(!pages.p5);
+  }
+});
 
 for (const branch of ['code', 'redirect', 'captcha', 'gmail', 'untrusted', 'initial', 'after', 'repeat',
   'reuse', 'replace', 'gmailTimeout', 'legacyGoto', 'gotoFailure', 'gotoTypeError']) {
