@@ -1,12 +1,12 @@
 # 관용구 88개를 한 말에 한 쪽씩 검색에 내어, 뜻을 찾던 사람이 하루 세 문제로 들어오게 한다
 
-- 상태: 검수중
+- 상태: 반영됨
 - 부서: MARKETING
 - 크기: 중간
 - 차례: 13
 - 만든날: 2026-12-12
-- 결과:
-- 검수:
+- 결과: https://synk.im/en/korean/idioms/w/ (말 쪽 88 + 목록, 공개 커밋 0247757, sitemap · site-visit-scope · llms 반영)
+- 검수: 고쳐서 통과(2회)
 - 유호님:
 
 ## 한 문장
@@ -117,12 +117,12 @@
 
 ## 완료 조건
 
-- [ ] 라이브 `synk.im/en/korean/idioms/w/`와 말 쪽 88개가 모두 200으로 열리고, 자바스크립트를 끈 채로도 쪽마다 한글 표제, 로마자, 영어 뜻, 글자 그대로의 뜻, 예문(한국어와 영어), 표준국어대사전 출처 링크와 이용 조건 표기가 글로 읽힌다. `sitemap.xml`과 측정 범위 목록 둘의 measured에 89개 주소가 다 있고 `node tools/공개.js`의 공개 검사를 그대로 통과했다.
-- [ ] 영어 풀이 88개의 `meaning` · `literal` · `example` · `roman` 네 칸이 모두 `영문풀이_검토.md`에서 쓴 모델과 다른 모델의 대조 「맞음」이고 `slug`가 `roman`과 맞으며, `node --test tests/idiom-pages.test.mjs`와 `node tools/build-idiom-pages.js --check`와 `node experiences/synk-home-v2/qa.mjs`가 통과한다.
-- [ ] 320 · 390 · 1440 너비에서 가로 넘침과 잘린 글이 0이고, 390 너비 첫 화면에 표제와 영어 뜻과 글자 그대로의 뜻이 스크롤 없이 보이며, Listen과 Slow가 그 말의 `example.audio.normal` · `.slow` 소리를 내고 누르기 전에는 소리가 나지 않는다. 콘솔 오류와 실패 요청이 0이다.
-- [ ] 쪽마다 `html lang="en"`이고 한글 표제와 한국어 예문에 `lang="ko"`가 있으며, 하루 세 문제로 가는 단추가 꼭 하나이고 누르면 `/korean/idioms/`가 열린다. 같은 일을 하는 단추나 내려받기 판을 쪽 안에 두 번 두지 않는다.
-- [ ] 겉은 DESIGN 0번 바닥선대로 순수 흑과 순수 백, 1px 헤어라인, SUIT와 Inter Tight의 굵기 대비만 쓰고, 칙칙한 갈색 · 남색 바탕과 샴페인골드 테두리, 네온 글로우, 그라데이션 상자, 카드 안 카드 중첩, 알약 꼬리표 남발이 없다. 취향 장부가 싫어하신다고 적은 밑줄, 형광펜, 쓸데없는 장식, 고리 · 구멍 · 빽빽한 점 무늬, 큰 움직임이 없고, DESIGN 원칙 4대로 대괄호 고정폭 꼬리표와 제목 속 색 낱말, 배울 말의 밑줄 · 형광펜을 쓰지 않는다. 390과 1440 캡처를 대표 홈페이지 시안과 나란히 놓고 `node tools/미학맹검.js`로 본 기록이 있다.
-- [ ] 쪽의 글은 DESIGN 원칙 5대로 처음 보는 학습자의 말로 쓰였고 내부 용어(은행, 빌드, 슬러그, 프로그래매틱)가 화면에 없으며, 장 `261205-ACADEMY-idiom-hear-and-say`의 기록에 반영 직전의 반응 숫자와 문이 난 날을 적은 줄이 있다.
+- [x] 라이브 `synk.im/en/korean/idioms/w/`와 말 쪽 88개가 모두 200으로 열리고, 자바스크립트를 끈 채로도 쪽마다 한글 표제, 로마자, 영어 뜻, 글자 그대로의 뜻, 예문(한국어와 영어), 표준국어대사전 출처 링크와 이용 조건 표기가 글로 읽힌다. `sitemap.xml`과 측정 범위 목록 둘의 measured에 89개 주소가 다 있고 `node tools/공개.js`의 공개 검사를 그대로 통과했다.
+- [x] 영어 풀이 88개의 `meaning` · `literal` · `example` · `roman` 네 칸이 모두 `영문풀이_검토.md`에서 쓴 모델과 다른 모델의 대조 「맞음」이고 `slug`가 `roman`과 맞으며, `node --test tests/idiom-pages.test.mjs`와 `node tools/build-idiom-pages.js --check`와 `node experiences/synk-home-v2/qa.mjs`가 통과한다.
+- [x] 320 · 390 · 1440 너비에서 가로 넘침과 잘린 글이 0이고, 390 너비 첫 화면에 표제와 영어 뜻과 글자 그대로의 뜻이 스크롤 없이 보이며, Listen과 Slow가 그 말의 `example.audio.normal` · `.slow` 소리를 내고 누르기 전에는 소리가 나지 않는다. 콘솔 오류와 실패 요청이 0이다.
+- [x] 쪽마다 `html lang="en"`이고 한글 표제와 한국어 예문에 `lang="ko"`가 있으며, 하루 세 문제로 가는 단추가 꼭 하나이고 누르면 `/korean/idioms/`가 열린다. 같은 일을 하는 단추나 내려받기 판을 쪽 안에 두 번 두지 않는다.
+- [x] 겉은 DESIGN 0번 바닥선대로 순수 흑과 순수 백, 1px 헤어라인, SUIT와 Inter Tight의 굵기 대비만 쓰고, 칙칙한 갈색 · 남색 바탕과 샴페인골드 테두리, 네온 글로우, 그라데이션 상자, 카드 안 카드 중첩, 알약 꼬리표 남발이 없다. 취향 장부가 싫어하신다고 적은 밑줄, 형광펜, 쓸데없는 장식, 고리 · 구멍 · 빽빽한 점 무늬, 큰 움직임이 없고, DESIGN 원칙 4대로 대괄호 고정폭 꼬리표와 제목 속 색 낱말, 배울 말의 밑줄 · 형광펜을 쓰지 않는다. 390과 1440 캡처를 대표 홈페이지 시안과 나란히 놓고 `node tools/미학맹검.js`로 본 기록이 있다.
+- [x] 쪽의 글은 DESIGN 원칙 5대로 처음 보는 학습자의 말로 쓰였고 내부 용어(은행, 빌드, 슬러그, 프로그래매틱)가 화면에 없으며, 장 `261205-ACADEMY-idiom-hear-and-say`의 기록에 반영 직전의 반응 숫자와 문이 난 날을 적은 줄이 있다.
 
 검수 행: 고객 화면
 
@@ -150,3 +150,5 @@
 - 2026-12-13 04:10 구현 · wsched-origin-build-enter-20261213-0230-11348: 적음 — 근거: 영문풀이 88개(de842fe92~430a21007)는 Opus가 쓰고 Fable 5.2가 칸마다 대조해 1차 부분 9 → 고쳐 다시 검토 440칸 맞음(영문풀이_검토.md), 이어 카본 A1(식후경 sikhugyeong)과 Fable F3·F4를 더 고쳤다. 쪽 88+목록은 75b72c83a 이후 master. 시험 idiom-pages 13/13, --check 통과, 사이트방문행동 27/27, qa.mjs 04:30 실행 종료 0(관용구 12줄 포함). 브라우저 점검 6쪽 × 320·390·1440 넘침·잘림·콘솔 오류·실패 요청 0, 390 첫 화면 조건, 누르기 전 소리 요청 0, Listen·Slow가 그 말의 normal·slow 200. 사전 이용 조건은 kdict.korean.go.kr/info/copyright에서 CC BY-SA 2.0 KR 확인(뜻풀이만 옮김). 말 쪽 방문 읽기: node tools/사이트방문/말쪽방문.js [--부터 YYYY-MM-DD]. 미학 맹검 idiom-pages-3(대표 홈페이지 시안과 쌍): 두 쌍 모두 말 쪽이 앞섬, 말 쪽 390 고쳐서 냄 6 · 1440 기각 5(머리·바닥 메뉴 이름과 위아래 폭 어긋남), 폭 어긋남과 겹친 선은 0f910017a에서 고침, 머리·바닥은 장이 그대로 잇게 정한 부분. 앞 장 바탕값(04:00 --초안): 261205-ACADEMY-idiom-hear-and-say 12-06부터 잰 날 6일, 방문 1회, 핵심 행동 0건, 전환율 0%.
 - 2026-12-13 04:10 구현 · wsched-origin-build-enter-20261213-0230-11348: 놓음 — 검수중에서 놓음(회차 2시간). 검수 묶음 origin-261212-MARKETING-idiom-pages-search-door-b: 카본 A1·A2·B1 반영, Fable 최종 P0·P1 없음(F2·F3·F4 반영, F1·F5 후속). 다음 첫 일: Fable 자료를 뜬 뒤 고친 것(0f910017a 뜻 줄 폭·겹친 선 CSS, 430a21007 골탕을 먹다 literal·가재는 게 편 example)을 node tools/검수묶음.mjs 다시 <새 이름> --앞 origin-261212-MARKETING-idiom-pages-search-door-b 로 Fable에게만 보이고 집계. 그다음 반영 --미리 → 장 설계대로 git archive origin/master 깨끗한 사본에서 공용 작업본 node tools/공개.js로 /en/korean/idioms/w/ 89쪽 + sitemap.xml · site-visit-scope.json · llms.txt 공개(--검수없이), 라이브 200 확인, 공개 직전 반응 --초안 숫자를 261205-ACADEMY-idiom-hear-and-say 기록에 「문 89쪽이 난 날 · 이 장 id」와 함께 적고, 고르심장부 예측, 반영됨. 자료 자리: 검수 폴더는 공용 작업본 .tmp/검수/origin-261212-MARKETING-idiom-pages-search-door-b/, 맹검은 .tmp/미학맹검/idiom-pages-3/.
 - 2026-12-13 14:37 구현 · wsched-origin-build-enter-20261213-1430-53828: 이어받음 — 이어받음: 검수중 · Fable 다시 검수부터(묶음 -b 뒤 고친 0f910017a·430a21007)
+- 2026-12-13 15:30 구현 · wsched-origin-build-enter-20261213-1430-53828: 반영됨 — 검수 「고쳐서 통과(2회)」 검수자 「카본 → Fable」 검수묶음 「origin-261212-MARKETING-idiom-pages-search-door-c」 결과 「https://synk.im/en/korean/idioms/w/ (말 쪽 88 + 목록, 공개 커밋 0247757, sitemap · site-visit-scope · llms 반영)」 경로 「/korean/idioms/」
+- 2026-12-13 15:30 구현 · wsched-origin-build-enter-20261213-1430-53828: 적음 — 반영 근거: Fable 다시 검수 -c(0f910017a CSS 폭·겹친 선) 새 지적 0건, 집계 배포 조건 충족. 공개는 공개본 488b65c 위 3방향(기준 75b72c83a^ 판 — llms.txt의 Preview 0.5.54 등 남의 변경 보존), 공개 전 점검 90쪽 통과(axe 치명 0, 새 위반은 link-in-text-block 심각 2곳 알림), synk-policy 0247757 push, 바이트 대조 92/92. 라이브 확인: 목록과 말 쪽 88개 모두 200, sitemap.xml · site-visit-scope.json에 /en/korean/idioms/w/ 89개, 말 쪽 정적 HTML에 Literally · 표준국어대사전 링크 · CC BY-SA 2.0 KR · Try today 단추 1개. 배포 점검 site-check 49074621333은 공개 도구 대기 시간 안에 끝나지 않아 node tools/공개.js 확인 0247757로 다시 볼 수 있다. 말 쪽 방문 읽기: node tools/사이트방문/말쪽방문.js [--부터 2026-12-13]. 앞 장 261205 기록에 바탕값(잰 날 7일, 방문 1, 핵심 행동 0) 적음
