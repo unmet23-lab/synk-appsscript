@@ -1,0 +1,40 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m10",
+ "text": "…저기요?",
+ "dur": 0.643,
+ "words": [
+  {
+   "text": "…저기요?",
+   "start": 0.02,
+   "end": 0.643
+  }
+ ],
+ "source": {
+  "key": "559ae6c4c01aba76e5c73e78a46dc099",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.6,
+   "tempo": 0.95,
+   "seed": 1410,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 412
+ }
+}

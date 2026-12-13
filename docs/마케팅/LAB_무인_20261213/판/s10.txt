@@ -1,0 +1,18 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean). Everything — walls, machines, shelves, cups, props — is needle-felt and wool craft.
+
+MONGLE (keep 100% identical to the attached Mongle reference): the coral-pink needle-felted wool dome-shaped mascot — coral wool colour, fine felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, two glossy black bead eyes with NO whites. Mongle has NO nose and NO mouth, ever, in every emotion. Its feelings show ONLY through its bead eyes (they may grow bigger and rounder, shrink into tiny dots, curve into happy arcs), pink felt blush, light-blue felt sweat drops, and the tilt, squash and stretch of its whole soft dome body. Mongle has NO arms, NO legs, NO hands, NO feet, NO tail and NO neck, ever — its sides are always smooth and round, it NEVER holds anything. Mongle is small: about the height of a ramen cup and a half, sitting on the floor or on the low wooden counter.
+
+SHOP (the same in every panel): a tiny Korean self-service ramen shop at 2 AM, all needle-felt, lit by soft warm-white ceiling light. Left wall: plain wooden felt shelves stacked with plain paper ramen cups in cream, red and orange (no writing). Middle: a low light-wood felt counter with TWO compact silver felt ramen cooker machines side by side — each has a flat round heating plate, a short tap spout above it and ONE big round button; on the left cooker's plate already sits one plain cream paper ramen bowl. Right of the cookers: a small white felt self-order kiosk on a stand with a blank glowing pale-blue screen and one big round green button below it. Upper RIGHT corner of the ceiling: one round white felt CCTV camera on a small wall arm — a soft rounded body, ONE glossy black lens, a tiny red felt light; it has no face, no eyes. Directly LEFT of the CCTV camera, high on the wall: one plain blank light-wood sign board (completely blank). Glass door on the far left, dark navy night outside. Nobody works here; the shop is empty.
+
+The CCTV camera must look cute and harmless (soft white felt, one round black lens, tiny red light), never scary.
+
+LAYOUT: keep the TOP 18% of the image calm and uncluttered — titles and speech bubbles will be added later. Keep important things away from the bottom 15%.
+
+Attached images in order: (1) Mongle reference, (2) the shop interior reference (softly blurred background only).
+
+SCENE:
+EXTREME CLOSE-UP of MONGLE alone in the lower-middle of the frame, its dome tilted back looking UP toward the upper right corner (off-frame camera), bead eyes huge and round in surprise, one light-blue felt sweat drop, pink blush. The warm shop softly blurred behind. No other characters.
+
+Only what is described, nobody else — no people, no hands, no staff. Absolutely no text, letters, numbers, symbols, signs with writing, labels, logos, speech bubbles, emoji or watermarks anywhere (the sign board and the kiosk screen are blank). No real brands. No rings, holes or dense dot patterns anywhere. No steam, no smoke, no cartoon motion lines, no hearts. Mongle's open bead eyes are plain glossy black with no whites; Mongle has NO nose, NO mouth, NO arms, NO hands, NO legs and NO feet.

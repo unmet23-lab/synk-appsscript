@@ -1,0 +1,66 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 0.8,
+  "tempo": 1,
+  "seed": 1402,
+  "lufs": -16
+ },
+ "made": "2026-12-13T07:53:27.599Z",
+ "lines": [
+  {
+   "id": "m2",
+   "text": "저기요~?",
+   "dur": 0.577,
+   "syllablesPerSec": 5.2,
+   "src": "m2.wav",
+   "key": "a9a4efa817a02cd8ef5838efc24bdf29",
+   "words": 1
+  },
+  {
+   "id": "m3",
+   "text": "저기요~!!",
+   "dur": 0.617,
+   "syllablesPerSec": 4.86,
+   "src": "m3.wav",
+   "key": "8839299e333282ab8abfc24230ef5b50",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "무인…?",
+   "dur": 0.477,
+   "syllablesPerSec": 4.19,
+   "src": "m5.wav",
+   "key": "00a263629ca6da5a5c6e2c509ae5f565",
+   "words": 1
+  },
+  {
+   "id": "m8",
+   "text": "감사합니다!",
+   "dur": 0.92,
+   "syllablesPerSec": 5.43,
+   "src": "m8.wav",
+   "key": "95e730262cacdd1bcd31336db076da0f",
+   "words": 1
+  },
+  {
+   "id": "m10",
+   "text": "…저기요?",
+   "dur": 0.643,
+   "syllablesPerSec": 4.67,
+   "src": "m10.wav",
+   "key": "559ae6c4c01aba76e5c73e78a46dc099",
+   "words": 1
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a26e64-081b-7c81-979f-b2871c55bcf5"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"몽글의 특징과 가게 배치를 유지해, CCTV를 보고 납작하게 굳은 순간을 한 장으로 만들겠습니다.\n","phase":"commentary"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"새벽 무인 라면 가게에서 CCTV의 시선에 놀라 납작하게 굳은 몽글입니다.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":94135,"cached_input_tokens":76032,"cache_write_input_tokens":0,"output_tokens":1071,"reasoning_output_tokens":78}}

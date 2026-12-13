@@ -1,0 +1,14 @@
+{
+  "note": "LAB 영어 E66 「무인」(2026-12-13 제작 · 슬롯 12-15 21:00 뉴욕) — 몽글 소진(ssfm-v30). 배우는 말 「무인」 · 「감사합니다」 자연 속도 한 번(tempo 0.95), speed 감속 없음.",
+  "voice": { "id": "tc_666a9871abcf27a5169850d0", "name": "소진" },
+  "defaults": { "model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 0.9, "tempo": 1, "seed": 1315, "lufs": -16 },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    { "id": "m2", "text": "저기요~?", "prev": "새벽 두 시, 배고픈 외국인 학생이 텅 빈 가게에 들어와 직원을 찾으며 조심스럽게 부른다.", "next": "", "emotion": "normal", "intensity": 0.8, "tempo": 1, "seed": 1402 },
+    { "id": "m3", "text": "저기요~!!", "prev": "아무 대답이 없자 학생이 더 크게 가게 안쪽을 향해 부른다.", "next": "", "emotion": "normal", "intensity": 1, "tempo": 1, "seed": 1403 },
+    { "id": "m5", "text": "무인…?", "prev": "학생이 벽의 간판을 올려다보며 처음 보는 낱말을 천천히 소리 내어 읽는다.", "next": "", "emotion": "normal", "intensity": 0.7, "tempo": 0.95, "seed": 1512 },
+    { "id": "m8", "text": "감사합니다!", "prev": "라면이 저절로 끓자 학생이 기계에게 고개 숙여 밝고 공손하게 인사한다.", "next": "", "emotion": "happy", "intensity": 0.9, "tempo": 0.95, "seed": 1408 },
+    { "id": "m10", "text": "…저기요?", "prev": "구석의 카메라가 고개를 숙이자 학생이 놀라서 아주 작게 속삭이듯 묻는다. 정말 아무도 없나?", "next": "", "emotion": "normal", "intensity": 0.6, "tempo": 0.95, "seed": 1410 }
+  ]
+}
