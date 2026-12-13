@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 364,
+  "expectedCount": 365,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2915,6 +2915,14 @@
       "file": "tests/판단모델_배치3B_교체.test.mjs",
       "name": "#11 노래검수.py: measure 결과에 jamo_pronunciation_score를 낸다(Scribe 귀만, Gemini 호출 0회)",
       "group": "노래검수.py 과학 계산 의존(numpy · scipy가 있는 PC 파이썬)",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S365",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "Windows helper v2 preserves 64-bit IDs, missing roots, order, and skips junctions",
+      "group": "로컬 Windows 도우미 (windows-helper v2)",
       "route": "local",
       "profile": "default"
     }
