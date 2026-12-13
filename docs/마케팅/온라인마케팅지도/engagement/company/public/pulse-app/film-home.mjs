@@ -23,8 +23,8 @@ export const arrow='<svg class="sx-arw" viewBox="0 0 40 16" aria-hidden="true"><
 // 글은 승인 원고의 한국어를 그대로 두고(k — 번역 표시만) 그리는 자리에서 그 언어로 옮긴다(다국어 판 2).
 const lines=list=>list.map(text=>`<span class="sx-ln"><span>${esc(t(text))}</span></span>`).join('');
 
-// 끝 쪽 제목(11-07 결정 — 배우 · 현장 경력을 앞에)은 synk.im/pulse와 같은 말, 같은 세 줄이다. 옛 제목 「모든 컷을 먼저 보여 드리는 AI 광고」는 첫 화면에 쓰지 않는다.
-const HERO_TITLE=[k('카메라 앞에서 10년,'),k('배우가 AI 모델을'),k('연출합니다')];
+// 끝 쪽 제목은 현장 경력을 앞에 둔 세 줄이다. 12-14부터 「엔터테인먼트와 제작사에서 10년」이고, 옛 「카메라 앞에서 10년, 배우가」는 쓰지 않는다. 옛 제목 「모든 컷을 먼저 보여 드리는 AI 광고」는 첫 화면에 쓰지 않는다.
+const HERO_TITLE=[k('엔터테인먼트와 제작사에서 10년,'),k('그 눈으로 AI 모델을'),k('연출합니다')];
 const CHECK_LEAD=k('영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 전속 솔로 모델, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.');
 const HERO_NOTE=k('상담은 제품 사진 한 장과 올릴 곳만으로 시작해요.');
 // 1/3은 11-07부터 「방향과 모델」 — 제작사가 방향 두 안과 모델을 함께 내밀고 손님이 고른다(docs/마케팅/PULSE_의뢰흐름_20261104/판1_설계.md).
@@ -244,7 +244,7 @@ const pages=({start,demoHref,paused=null,customPaused=false,resume=false,entryEr
     <ul class="sx-rows sx-glass">${INTRO_PROMISES.map(([title,text,link])=>`<li data-in><h3>${esc(t(title))}</h3><p class="sx-body">${esc(t(text))}${link?` ${link()}`:''}</p></li>`).join('')}</ul>`},
   {layer:'sky',cls:'is-stages',html:`<div class="sx-side"><h2 class="sx-display" data-in>${esc(t('맡기면 이렇게 진행돼요'))}</h2><p class="sx-lead" data-in>${esc(t('맡기신 뒤에는 한 방에서 시안을 보고 의견을 남기고, 최종 파일까지 받아요.'))}</p>${demoOn()?`<a class="sx-pill" href="${esc(demoHref)}" data-entry-demo data-in>${DEMO_LABEL.after}</a>`:''}</div>
     <ol class="sx-rows is-steps sx-glass">${STAGES.map(([title,text],i)=>`<li data-in><span class="sx-step-no" aria-hidden="true">${i+1}</span><h3>${esc(t(title))}</h3><p class="sx-body">${esc(t(text))}</p></li>`).join('')}</ol>`},
-  {layer:'sky',cls:'is-maker',html:`<div class="sx-side sx-maker"><p class="sx-kicker" data-in>${esc(t('만드는 사람'))}</p><h2 class="sx-display" data-in>${esc(t('카메라 앞에 서 본 사람이 AI 모델의 연기를 연출해요'))}</h2><p class="sx-lead" data-in>${esc(t('AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트·광고 업계에서 10년 일한 대표 유호가 연출해요.'))}</p><ul class="sx-maker-credits">${MAKER_CREDITS.map(line=>`<li class="sx-small" data-in>${esc(t(line))}</li>`).join('')}</ul></div>
+  {layer:'sky',cls:'is-maker',html:`<div class="sx-side sx-maker"><p class="sx-kicker" data-in>${esc(t('만드는 사람'))}</p><h2 class="sx-display" data-in>${esc(t('현장 10년의 눈으로 AI 모델의 연기를 연출해요'))}</h2><p class="sx-lead" data-in>${esc(t('AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트와 제작사에서 10년 일한 대표 유호가 연출해요.'))}</p><ul class="sx-maker-credits">${MAKER_CREDITS.map(line=>`<li class="sx-small" data-in>${esc(t(line))}</li>`).join('')}</ul></div>
     <figure class="sx-maker-shot" data-in><img data-src="${A}still-opalin.webp" alt="" width="960" height="1706" decoding="async"><figcaption>${esc(t('뮤직비디오 「시스루」의 한 장면이에요. 노래하고 연기하는 사람도 AI 모델이에요.'))}</figcaption></figure>`},
   {layer:'end',cls:'is-end',html:`<div class="sx-end"><p class="sx-display">${lines(HERO_TITLE)}</p><div class="sx-end-act"><button type="button" class="sx-go is-solid" data-entry="start" data-in${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused)}<p class="sx-small" data-start-note data-in${paused?' hidden':''}>${esc(t(HERO_NOTE))}</p></div>
     <footer class="sx-foot" data-in><p class="sx-small" data-entry-foot>${esc(t(real?FOOT_NOTE_REAL:FOOT_NOTE))}</p><a class="sx-small sx-foot-link" href="?mode=staff">${esc(t('제작자 공간'))}</a></footer></div>`},

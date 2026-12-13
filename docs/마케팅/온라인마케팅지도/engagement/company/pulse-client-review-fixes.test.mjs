@@ -35,7 +35,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   for(const line of [
     // 11-07 제목(결정 표 「… PULSE 제목 …」, synk.im/pulse와 같은 말)은 끝 쪽에 그대로다. 11-24 시안 A로 1쪽이 문 판(「내 광고 방」)이 되어
     // 1쪽에만 있던 공개 이력 소개 줄은 내렸다 — 같은 이력은 「만드는 사람」 쪽의 이력 줄에 있다.
-    '카메라 앞에서 10년, 배우가 AI 모델을 연출합니다',
+    '엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다',
     '내 광고 방','의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.',
     '영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 전속 솔로 모델, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.',
     // 12-08 출연진 3축 · 12-09 2팀 + 전속 솔로 3인 체제(확정 문구표): 1쪽 출연진 · 5쪽 둘째 약속.
@@ -50,8 +50,8 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
     '다음 편도 같은 모델과 같은 자막 규격으로 이어요.',
     '맡기신 뒤에는 한 방에서 시안을 보고 의견을 남기고, 최종 파일까지 받아요.',
     // 만드는 사람
-    '카메라 앞에 서 본 사람이 AI 모델의 연기를 연출해요',
-    'AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트·광고 업계에서 10년 일한 대표 유호가 연출해요.',
+    '현장 10년의 눈으로 AI 모델의 연기를 연출해요',
+    'AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트와 제작사에서 10년 일한 대표 유호가 연출해요.',
     // 11-07 서울로 당선 줄(synk.im/pulse 「만드는 사람」 맨 앞과 같은 말 — 11-10 앱에도).
     '2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」','2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」',
     '2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」(2026년 12월~2027년 2월 서울로미디어캔버스 전시)',
@@ -89,8 +89,8 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   assert.equal(app.split('.sx-invite-alert').length,2,'one place');
   assert.ok(html.includes('href="https://synk.im/pulse/casting/" target="_blank" rel="noopener noreferrer"'));
   const index=readFileSync(new URL('./public/pulse-app/index.html',import.meta.url),'utf8');
-  assert.ok(index.includes('<title>SYNK PULSE — 카메라 앞에서 10년, 배우가 AI 모델을 연출합니다</title>'));
-  assert.equal(JSON.parse(readFileSync(new URL('./public/pulse-app/manifest.webmanifest',import.meta.url),'utf8')).description,'카메라 앞에서 10년, 배우가 AI 모델을 연출합니다');
+  assert.ok(index.includes('<title>SYNK PULSE — 엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다</title>'));
+  assert.equal(JSON.parse(readFileSync(new URL('./public/pulse-app/manifest.webmanifest',import.meta.url),'utf8')).description,'엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다');
   // 옛 제목(11-05 판)은 손님이 보는 어느 자리에도 남지 않는다.
   assert.doesNotMatch(text+index+app,/연기를 가르칩니다/);
   assert.ok(index.includes('<meta name="description" content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 전속 솔로 모델, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.">'));
@@ -103,7 +103,7 @@ test('a customer working in a project sees the board, not the introduction',asyn
   const demo=setup();
   for(const tab of ['overview','direction','films']){
     const html=view(demo,tab);
-    assert.doesNotMatch(html,/sx-promises|sx-maker|sx-prices|카메라 앞에 서 본|[23]9만원부터/,tab);
+    assert.doesNotMatch(html,/sx-promises|sx-maker|sx-prices|현장 10년의 눈으로|[23]9만원부터/,tab);
   }
 });
 

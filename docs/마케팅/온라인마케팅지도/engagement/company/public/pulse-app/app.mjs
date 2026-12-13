@@ -513,7 +513,7 @@ function paintShell(){
   if(skip)skip.textContent=t('본문으로 건너뛰기');
   if(banner)banner.textContent=t('인터넷 연결이 끊겼어요. 쓰던 내용은 이 화면에 그대로 있어요.');
   document.querySelector('.app-header .brand')?.setAttribute('aria-label',t('PULSE 처음으로'));
-  document.title=t('SYNK PULSE — 카메라 앞에서 10년, 배우가 AI 모델을 연출합니다');
+  document.title=t('SYNK PULSE — 엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다');
 }
 // 공개 첫 화면(초대 · 프로젝트 없음)의 허락 언어와 스위치: GET /pulse/api/features 단일 캐시 소유자. 순번으로 늦은 응답·실패가 새 캐시나 호출자(modelsEntry 등)에 옛 값을 돌려주지 않게 하고, 마지막 확인값(publicFeaturesLast)을 함께 갱신한다.
 let publicFeaturesRead=null,publicFeaturesSeq=0,publicFeaturesLast=null,projectFeatures=null,localeScreen=null;

@@ -862,8 +862,8 @@ export default {
   // 판 2 — S2
   // 첫 화면 제목 세 줄(11-11 고른 영어 제목 「AI models can look real. We make them act.」): 한국어 세 줄 키에 앞 문장을 둘로 나눠 얹는다.
   // 줄 길이(9 · 14 · 17자)가 앞 영어 제목(17 · 16 · 9자)과 비슷해 쇼릴 첫 컷을 덮는 넓이가 한국어 제목 안에 든다(캡처로 잰다). synk.im/en/pulse도 같은 줄 나눔.
-  "카메라 앞에서 10년,":"AI models",
-  "배우가 AI 모델을":"can look real.",
+  "엔터테인먼트와 제작사에서 10년,":"AI models",
+  "그 눈으로 AI 모델을":"can look real.",
   "연출합니다":"We make them act.",
   "SYNK PULSE · AI 광고 제작":"SYNK PULSE · AI ad production",
   "상담은 제품 사진 한 장과 올릴 곳만으로 시작해요.":"All it takes to start is one product photo and where the ad will run.",
@@ -911,8 +911,8 @@ export default {
   "장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요.":"Each still image is the first frame of its shot, so small details may change in motion, while your product, logo and text are composited and never change.",
   "맡기면 이렇게 진행돼요":"How it works",
   "만드는 사람":"Who directs",
-  "카메라 앞에 서 본 사람이 AI 모델의 연기를 연출해요":"Directed by someone who’s been on camera",
-  "AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트·광고 업계에서 10년 일한 대표 유호가 연출해요.":"AI ads usually feel off in the expressions, the breathing and the timing at the end of a line. Every SYNK PULSE film is directed by our founder, Yuho, who spent ten years in entertainment and advertising.",
+  "현장 10년의 눈으로 AI 모델의 연기를 연출해요":"Directed with ten years in entertainment and production",
+  "AI 광고가 어색해지는 곳은 대개 표정과 호흡, 말이 끝나는 타이밍이에요. SYNK PULSE는 엔터테인먼트와 제작사에서 10년 일한 대표 유호가 연출해요.":"AI ads usually feel off in the expressions, the breathing and the timing at the end of a line. Every SYNK PULSE film is directed by our founder, Yuho, who spent ten years at entertainment and production companies.",
   "제작자 공간":"Team sign-in",
   "쓰던 의뢰서 이어 쓰기":"Continue your brief",
   "광고 의뢰하기":"Request an ad",
@@ -1417,7 +1417,7 @@ export default {
   "본문으로 건너뛰기":"Skip to content",
   "인터넷 연결이 끊겼어요. 쓰던 내용은 이 화면에 그대로 있어요.":"You’re offline. Anything you’ve written stays on this screen.",
   "PULSE 처음으로":"PULSE home",
-  "SYNK PULSE — 카메라 앞에서 10년, 배우가 AI 모델을 연출합니다":"SYNK PULSE — AI models can look real. We make them act.",
+  "SYNK PULSE — 엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다":"SYNK PULSE — AI models can look real. We make them act.",
   "의견을 보냈어요. 반영한 판을 다시 보내 드릴게요.":"Notes sent. We’ll send you a revised version.",
   "글 콘티를 확인했어요. 장면 이미지를 만들어 보내 드릴게요.":"Script approved. Next, we’ll make the still images and send them to you.",
   "장면 이미지를 확인했어요. 이 컷으로 제작을 시작해요.":"Still images approved. Production starts with these shots.",

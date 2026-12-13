@@ -18,7 +18,7 @@ const appDir=new URL('./public/pulse-app/',import.meta.url),read=name=>readFileS
 registerLocale('en',EN);
 
 // ── 첫 기다림 글(boot-locale.js): 고전 스크립트를 가짜 문서 위에서 돌린다.
-const SHELL_KO={loading:'프로젝트를 확인하고 있어요.',skip:'본문으로 건너뛰기',banner:'인터넷 연결이 끊겼어요. 쓰던 내용은 이 화면에 그대로 있어요.',brand:'PULSE 처음으로',title:'SYNK PULSE — 카메라 앞에서 10년, 배우가 AI 모델을 연출합니다'};
+const SHELL_KO={loading:'프로젝트를 확인하고 있어요.',skip:'본문으로 건너뛰기',banner:'인터넷 연결이 끊겼어요. 쓰던 내용은 이 화면에 그대로 있어요.',brand:'PULSE 처음으로',title:'SYNK PULSE — 엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다'};
 const SHELL_EN=Object.fromEntries(Object.entries(SHELL_KO).map(([key,value])=>[key,EN[value]]));
 function boot({languages=['en-US'],storage={},search='',blocked=false}={}){
   const text={nodeType:3,nodeValue:SHELL_KO.loading},loading={lastChild:text},skip={textContent:SHELL_KO.skip},banner={textContent:SHELL_KO.banner},brand={label:SHELL_KO.brand,setAttribute(name,value){if(name==='aria-label')this.label=value;}};
@@ -222,7 +222,7 @@ test('영어 제목 글꼴 B: 파일 지문 · 영어 화면에서만 쓰는 규
   assert.match(read('sw.js'),/RUNTIME\.push\(BASE\+'assets\/NotoSerifDisplay-Light-latin\.woff2'\);\r?\nconst ALLOWED = new Set\(\[\.\.\.FILES,\.\.\.RUNTIME\]\);/,'셸이 미리 받지 않고 영어 화면이 받을 때 담는다(첫 방문 무게 v41의 RUNTIME)');
   assert.doesNotMatch(read('sw.js'),/FILES\.push\(BASE\+'assets\/NotoSerifDisplay/);
   assert.match(readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),/files\['\/pulse-app\/assets\/NotoSerifDisplay-Light-latin\.woff2'\]=\['public\/pulse-app\/assets\/NotoSerifDisplay-Light-latin\.woff2','font\/woff2'\];/);
-  assert.equal(EN['카메라 앞에서 10년,'],'AI models');assert.equal(EN['배우가 AI 모델을'],'can look real.');assert.equal(EN['연출합니다'],'We make them act.');
+  assert.equal(EN['엔터테인먼트와 제작사에서 10년,'],'AI models');assert.equal(EN['그 눈으로 AI 모델을'],'can look real.');assert.equal(EN['연출합니다'],'We make them act.');
 });
 
 test('다시 검수 Q1: 상태 줄에 초점이 있을 때 누른 Enter는 다음 단계로 넘기지 않는다',()=>{
