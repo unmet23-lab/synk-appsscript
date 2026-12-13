@@ -382,24 +382,36 @@ function 잰다(파일, 경계 = 루트) {
     return 있나;
   };
   const 폴더 = path.dirname(파일);
+  // synk.im에서 /assets는 public 기준이다. 다른 지면의 절대 주소는 계속 따라가지 않는다.
+  const 홈 = path.join(경계, 'experiences', 'synk-home-v2', 'public');
+  const 홈문서 = path.resolve(파일).startsWith(홈 + path.sep);
+  const 홈주소 = (url, 자산) => 홈문서 && url.split(/[?#]/)[0] === '/assets/v13/' + 자산
+    ? path.join(홈, 'assets', 'v13', 자산) : null;
   const 원천 = [{ 글: html, 기준: 폴더 }];
   for (const [태그] of html.matchAll(/<link\b[^>]*>/gi)) {
     if (!/\brel\s*=\s*["']?stylesheet\b/i.test(태그)) continue;
     const href = (태그.match(/\bhref\s*=\s*["']([^"']+)["']/i) || [])[1];
-    const css = href && 안쪽경로(폴더, href, 경계);
+    const 공용 = href && 홈주소(href, 'lando.css');
+    const css = 공용 || (href && 안쪽경로(폴더, href, 경계));
     if (!css || !적기(css, 있는파일(css))) continue;
-    원천.push({ 글: fs.readFileSync(css, 'utf8'), 기준: path.dirname(css) });
+    const 원문 = fs.readFileSync(css, 'utf8');
+    const 글 = 공용 ? 원문.replace(/\/\*[\s\S]*?\*\//g, '') : 원문;
+    // --kr이 없을 때만 쓰는 SUIT 대체 이름을 실제 등록된 이름과 연결한다.
+    const 홈글꼴 = 공용 && /var\(\s*--kr\s*,\s*['"]SUIT['"]/.test(html)
+      && /--kr\s*:\s*['"]SYNK Sans['"]\s*,/.test(글);
+    원천.push({ 글, 기준: path.dirname(css), 홈글꼴 });
   }
-  for (const { 글, 기준 } of 원천) {
+  for (const { 글, 기준, 홈글꼴 } of 원천) {
     for (const [면] of 글.matchAll(/@font-face\s*\{[^}]*\}/gi)) {
-      if (!/font-family\s*:\s*["']?SUIT\b/i.test(면)) continue;
+      const 별칭 = 홈글꼴 && /font-family\s*:\s*['"]SYNK Sans['"]/.test(면);
+      if (!별칭 && !/font-family\s*:\s*["']?SUIT\b/i.test(면)) continue;
       for (const [, url] of 면.matchAll(/url\(\s*["']?([^"')\s]+)["']?\s*\)/gi)) {
         const 데이터 = url.match(/^data:font\/woff2[^,]*;base64,(.+)$/i);
         if (데이터) {                                                                 // ⓑ (지면 안의 data URI 는 ⓐ 가 이미 셌다)
           if (정본인가(Buffer.from(데이터[1], 'base64'))) 실음 = true;
           continue;
         }
-        const 서체 = 안쪽경로(기준, url, 경계);
+        const 서체 = 별칭 ? 홈주소(url, 'fonts/SUIT.woff2') : 안쪽경로(기준, url, 경계);
         if (!서체 || !적기(서체, 있는파일(서체))) continue;
         if (정본인가(fs.readFileSync(서체))) 실음 = true;                               // ⓒ
       }
@@ -508,6 +520,21 @@ test('⑧ «싣나»는 이름만·다른 서체·저장소 밖 파일을 «안 
       이름만: false, 없는파일: '없음', 다른서체: false, 저장소밖: false, 다른서체CSS: false, 빠진CSS: '없음', 키트사본: true, 묶음CSS: true,
       정적사본: true, 잘린정적: false,
     });
+    const 홈 = 'experiences/synk-home-v2/public/';
+    const 문서 = '<link rel="stylesheet" href="/assets/v13/lando.css?v=1"><style>h1{font-family:var(--kr,"SUIT",sans-serif)}</style>';
+    const 쪽 = 쓰기(저장소, 홈 + 'en/job/index.html', 문서);
+    const 공용 = "@font-face{font-family:'SYNK Sans';src:url(/assets/v13/fonts/SUIT.woff2)}:root{--kr:'SYNK Sans','SUIT',sans-serif}";
+    const CSS = 쓰기(저장소, 홈 + 'assets/v13/lando.css', 공용);
+    assert.equal(싣나(쪽, 저장소), '없음');
+    const 사본 = 쓰기(저장소, 홈 + 'assets/v13/fonts/SUIT.woff2', 정본.subarray(1));
+    assert.equal(싣나(쪽, 저장소), false);
+    fs.writeFileSync(사본, 정본);
+    assert.equal(싣나(쪽, 저장소), true);
+    assert.equal(싣나(쓰기(저장소, '다른사이트/index.html', 문서), 저장소), false);
+    fs.writeFileSync(CSS, 공용.replace('--kr:', '--other:'));
+    assert.equal(싣나(쪽, 저장소), false);
+    fs.writeFileSync(CSS, 공용.replace('url(/assets', 'url(https://example.org/assets'));
+    assert.equal(싣나(쪽, 저장소), false);
   } finally {
     fs.rmSync(방, { recursive: true, force: true });
   }

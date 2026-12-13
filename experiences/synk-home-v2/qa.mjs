@@ -4,7 +4,7 @@
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
 // 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
-//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈 선언문 2줄과 받침 1줄, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
+//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈의 두 사진과 세 연결, 서명 가독성, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -179,7 +179,8 @@ for (const [r, s] of Object.entries(html)) {
   const ko = r.startsWith('/en/') ? Object.keys(PAIRS).find((k) => PAIRS[k] === r) : r;
   if (PAIRS[ko]) need(r, head.includes(`hreflang="ko" href="https://synk.im${ko}"`) && head.includes(`hreflang="en" href="https://synk.im${PAIRS[ko]}"`) && head.includes('hreflang="x-default"'), 'hreflang ko, en, x-default');
   need(r, /<footer class="foot">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-09">2026\.12\.09<\/time><\/span>/.test(s), '바닥 foot-bottom 기준일 2026.12.09');
-  need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-white\.svg" alt="SYNK"/.test(s), '상단 로고');
+  const logo = /^\/shift\/motif\/$/.test(r) ? 'dark' : 'white';
+  need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-(white|dark)\.svg" alt="SYNK"/.exec(s)?.[2] === logo, '상단 로고');
   need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추와 MN');
   const gnb = (s.match(/<nav id="gnb"[^>]*>[\s\S]*?<\/nav>/) || [''])[0];
   need(r, gnb && !/href="\/(?:en\/)?diagnosis\/"/.test(gnb), '상단 메뉴(gnb)에는 60초 진단 링크가 없어야 함');
@@ -599,8 +600,18 @@ try {
       const spanMax = Math.max(hb.right, ...[...h2.querySelectorAll('span')].map(textRight));
       return sameRow && spanMax > sb.left - 8 ? [`hof-head(${Math.round(spanMax - sb.left)}px)`] : [];
     });
-    const h1 = document.querySelector('.say h1');
-    return { sw: de.scrollWidth, cw: de.clientWidth, bsw: document.body.scrollWidth, broken, wide: [...wide, ...overlap], l1: lines(document.querySelector('.say h1 .l1')), l2: lines(document.querySelector('.say h1 .l2')), h1: lines(h1), sub: lines(document.querySelector('.say .sub')), h1fs: h1 && getComputedStyle(h1).fontSize };
+    const h1 = document.querySelector('main h1');
+    const links = (selector) => [...document.querySelectorAll(selector)].map((a) => {
+      const box = a.getBoundingClientRect();
+      return {
+        href: a.getAttribute('href'), photo: a.querySelector('img')?.getAttribute('src'),
+        visible: box.width > 0 && box.height > 0 && shown(a) && !!a.innerText.trim(),
+        left: box.left, top: box.top, bottom: box.bottom, right: box.right,
+      };
+    });
+    return { sw: de.scrollWidth, cw: de.clientWidth, bsw: document.body.scrollWidth, broken, wide: [...wide, ...overlap],
+      h1: lines(h1), sub: lines(document.querySelector('.say-sig .sub')), h1fs: h1 && getComputedStyle(h1).fontSize,
+      twins: links('.twins a'), ways: links('nav.ways a') };
   });
 
   const runs = [];
@@ -615,7 +626,18 @@ try {
     if (m.sw > m.cw || m.bsw > m.cw) bad.push(`가로 넘침 scrollWidth ${Math.max(m.sw, m.bsw)} > ${m.cw}`);
     if (m.wide.length) bad.push('화면 밖으로 나간 요소 ' + m.wide.join(', '));
     const home = r === '/' || r === '/en/';
-    if (home && (m.l1 !== 1 || m.l2 !== 1 || m.h1 !== 2 || m.sub !== 1)) bad.push(`홈 선언문 h1 ${m.h1}줄(l1 ${m.l1}, l2 ${m.l2}), 받침 ${m.sub}줄`);
+    if (home) {
+      // 2026-12-13 두 사진에 각각 진입 링크를 두고, 슬로건은 아래 서명으로 옮겼다.
+      const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === r + paths[i]);
+      if (!targets(m.twins, ['entertainment/', 'shift/'])) bad.push('표지의 두 사진과 사업부 연결');
+      if (!targets(m.ways, ['entertainment/life/', 'shift/', 'entertainment/marketing/'])) bad.push('유학, 업무용 AI, 광고 연결');
+      const [a, b] = m.twins;
+      if (a && b) {
+        if (!a.photo?.endsWith('/mongle-studio-169.webp') || !b.photo?.endsWith('/solio-studio-169.webp')) bad.push('표지 사진 순서');
+        if (w > 860 ? a.right > b.left + 1 : a.bottom > b.top + 1) bad.push('표지의 두 사진이 겹침');
+      }
+      if (![1, 2].includes(m.h1) || ![1, 2].includes(m.sub) || !(parseFloat(m.h1fs) >= 13)) bad.push('홈 서명 줄 수 또는 크기 ' + [m.h1, m.sub, m.h1fs].join('/'));
+    }
     if (w <= 860) {
       const menu = await page.evaluate(async () => {
         const b = document.querySelector('.top .menu'), nav = document.querySelector('#gnb');
@@ -640,7 +662,7 @@ try {
       }
     }
     if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`));
-    else ok(`${tag}${home ? ` (선언문 2줄 ${m.h1fs}, 받침 1줄)` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
+    else ok(`${tag}${home ? ` (표지와 링크 5개, 서명 ${m.h1}줄 ${m.h1fs}, 받침 ${m.sub}줄)` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
     const name = `${slug(r)}-${w}`;
     if (h === 568) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
     else {

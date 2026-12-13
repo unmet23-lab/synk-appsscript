@@ -460,8 +460,8 @@ test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가,
   assert.deepEqual(app.offers, { '@type': 'Offer', price: '0', priceCurrency: 'KRW', description: 'Free member preview' });
   assert.ok(!page('/en/shift/').match(/<script type="application\/ld\+json">[^<]*0\.5\.\d+/), 'planSite가 바꾸는 판 번호를 JSON-LD에 넣지 않는다');
   for (const [r, name, list, items] of [
-    ['/entertainment/artist/', '아티스트 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 아티스트 로스터', ['RIVET', 'NOCTIN', '전속 솔로 모델 3인']],
-    ['/entertainment/contents/', '콘텐츠 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 연재 시리즈', ['한국어 이야기 숏폼', '버추얼 아이돌 시리즈', 'SYNK WORLD 드라마 회화', 'AI 브리핑과 실무 라이브']],
+    ['/entertainment/artist/', 'STUDIOS 아티스트 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 아티스트 로스터', ['RIVET', 'NOCTIN', '전속 솔로 모델 3인']],
+    ['/entertainment/contents/', 'STUDIOS 콘텐츠 | SYNK 엔터테인먼트', 'SYNK 엔터테인먼트 연재 시리즈', ['한국어 이야기 숏폼', '버추얼 아이돌 시리즈', 'SYNK WORLD 드라마 회화', 'AI 브리핑과 실무 라이브']],
   ]) {
     const [wp] = by(r, 'WebPage');
     assert.equal(wp['@id'], `https://synk.im${r}#page`);
@@ -474,7 +474,7 @@ test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가,
   }
   const [lp] = by('/entertainment/life/', 'WebPage');
   assert.equal(lp['@id'], 'https://synk.im/entertainment/life/#page');
-  assert.equal(lp.name, '라이프 | SYNK 엔터테인먼트');
+  assert.equal(lp.name, 'LIFE 한국 생활 | SYNK 엔터테인먼트');
   assert.equal(by('/entertainment/life/', 'FAQPage').length, 1);
 });
 
@@ -507,11 +507,15 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
   assert.ok(f72.includes('<div class="arch text-only" style="--c:4">'));
   assert.equal((f72.match(/<span class="no">0\d<\/span>/g) || []).length, 4);
   assert.ok(f72.includes('href="/path/app/#arrival72"') && f72.includes('href="/study-abroad/check/"'));
-  // 12-12: 영문 SHIFT의 「AI training」 띠는 넷째 아카데미 구역과 사장님 세 단계 길(배우기, SOLIO로 직접 하기, 마케팅에 맡기기)이 되었다.
+  // 12월 13일 이후 교육과 제품을 나누고, 광고는 엔터테인먼트에서 안내한다.
   const shift = page('/en/shift/');
   const academy = sectionOf(shift, 'academy');
-  assert.deepEqual([...academy.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/', '/shift/ai-one-task/', '/en/ai/', '#platform', '/en/entertainment/marketing/']);
-  assert.ok(page('/community/').includes('<a class="btn ghost" href="/path/app/">PATH 앱 열기 <i aria-hidden="true">→</i></a><a class="btn ghost" href="/path/app/#arrival72">첫 72시간 체크리스트 <i aria-hidden="true">→</i></a>'));
+  assert.deepEqual([...academy.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/']);
+  assert.ok(shift.includes('href="/shift/ai-one-task/"') && shift.includes('href="#platform"'));
+  assert.ok(page('/en/entertainment/').includes('href="/en/entertainment/marketing/"'));
+  const arrival = page('/community/').match(/<div class="cm-paths">([\s\S]*?)<\/div>/)?.[1] || '';
+  assert.match(arrival, /<a href="\/path\/app\/#arrival72">첫 72시간 체크리스트<\/a>/);
+  assert.match(arrival, /<a href="\/path\/app\/">PATH 앱<\/a>/);
 });
 
 test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 주소는 새 창과 noopener, 다크 칸 대비 규칙', () => {
@@ -555,4 +559,44 @@ test('Wave 4B lando.css 해시: 45쪽 모두 같은 ?v=가 lando.css의 CRLF SHA
   // 45쪽에 2026-12-13 관용구 말 쪽 88개와 목록 쪽 하나(/en/korean/idioms/w/)가 더해져 134쪽이다
   assert.equal(linked.length, 134);
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
+});
+
+test('대표 홈페이지에서 작품과 제품을 따로 열고 회사 소개에서 여섯 부서를 찾는다', () => {
+  for (const base of ['/', '/en/']) {
+    const home = page(base);
+    const twins = [...home.matchAll(/<a class="twin [^"]+" href="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(twins, [base + 'entertainment/', base + 'shift/']);
+    const about = page(base + 'founder/');
+    const teams = [...about.matchAll(/<a href="([^"]+)"[^>]*>\s*<span class="pf-team">([^<]+)<\/span>/g)].map((m) => [m[2], m[1]]);
+    assert.deepEqual(teams, [
+      ['STUDIOS', base + 'entertainment/artist/'], ['PULSE', base + 'entertainment/marketing/'],
+      ['LIFE', base + 'entertainment/life/'], ['PRODUCTS', base === '/' ? '/shift/solio/' : '/en/shift/#platform'],
+      ['LABS', '/shift/motif/'], ['ACADEMY', base + 'ai/'],
+    ]);
+    for (const html of [home, about]) assert.doesNotMatch(html, /href="\/shift\/shortform\/"/);
+  }
+  assert.match(page('/shift/solio/'), /href="\/shift\/shortform\/"/);
+  assert.match(page('/shift/shortform/'), /href="\/shift\/solio\/#platform"/);
+});
+
+test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞은 곳으로 이어진다', () => {
+  for (const base of ['/', '/en/']) {
+    const life = page(base + 'entertainment/life/');
+    const links = [...life.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)];
+    for (const [id, route] of [['s2', 'korean/'], ['s3', 'study-abroad/'], ['s4', 'community/'], ['s5', 'job/']]) {
+      const anchors = links.filter(([a]) => a.includes('id="' + id + '"'));
+      assert.equal(anchors.length, 1, base + '#' + id);
+      assert.equal(anchors[0][1].match(/href="([^"]+)"/)?.[1], base + route);
+    }
+    const jump = page(base + 'entertainment/contents/').match(/<nav class="s-jump"[^>]*>([\s\S]*?)<\/nav>/)[1];
+    const targets = new Map([...jump.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [title, href]));
+    const artist = base + 'entertainment/artist/';
+    for (const name of ['RIVET', 'NOCTIN']) {
+      const id = name.toLowerCase();
+      assert.equal(targets.get(name), artist + '#' + id);
+      assert.ok(page(artist).includes('id="' + id + '"'));
+    }
+    assert.equal(targets.get('SYNK WORLD'), base === '/' ? '/world/' : '/world/?lang=en');
+    assert.ok(page(base + 'entertainment/marketing/').includes('href="' + base + 'pulse/casting/"'));
+  }
 });
