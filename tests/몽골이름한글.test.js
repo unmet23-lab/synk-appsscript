@@ -669,6 +669,22 @@ test('이름게시물:true — 라틴 단독 1어절 이름(이모지 · 하이�
   }
 });
 
+test('이름 게시물에서 짧은 감사와 확인 대댓글은 이름으로 변환하지 않는다', () => {
+  const 댓글 = [
+    'bayrloo', 'bayarloo', 'bayrlo', 'bayarlo', 'bayrla', 'bayrlla', 'byarla', 'byarlaa', 'byrla', 'byrlaa', 'byrllaa', 'byrlalaa', 'byrloo',
+    'za', 'zaa', 'oilgoloo', 'tegye', 'medlee', 'tnx', 'tq', 'ty', 'oki', 'okie',
+    'Ок', 'Оке', 'Окей', 'За', 'Заа', 'Тэгье', 'Баярлалаа', 'Баярлаа', 'Баярлоо', 'Баярллоо', 'Баярлалоо',
+  ];
+  for (const 글 of 댓글) assert.equal(이름.변환하기(글, { 이름게시물: true }).허용, false, 글);
+});
+
+test('감사와 확인 대댓글을 걸러도 몽골 실명은 그대로 허용한다', () => {
+  assert.equal(이름.변환하기('Баяр', { 이름게시물: false }).허용, true);
+  for (const 글 of ['Баяр', 'Заяа', 'Оюун', 'Золбоо', 'Билэгт-Од', 'Bilegt-od', 'Ундак', 'Undak']) {
+    assert.equal(이름.변환하기(글, { 이름게시물: true }).허용, true, 글);
+  }
+});
+
 test('이름게시물:true — 영어 일반 낱말 · 감상어는 거절하고, 나머지 안전 검사도 그대로 건다', () => {
   const 옵 = { 이름게시물: true };
   for (const 글 of ['Nice', 'Thanks', 'Awesome', 'Hello', 'Cool', 'Queen', 'Bro', 'Fire 🔥', 'Mongolia']) {

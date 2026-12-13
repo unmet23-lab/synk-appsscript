@@ -295,6 +295,9 @@ const 영어비이름 = new Set(['hello', 'hi', 'hey', 'nice', 'good', 'great', 
   'fire', 'lit', 'bro', 'sis', 'girl', 'boy', 'man', 'woman', 'friend', 'baby', 'queen', 'king', 'angel', 'heart', 'follow', 'subscribe', 'comment', 'share', 'save', 'check', 'link', 'bio', 'profile',
   'name', 'write', 'read', 'learn', 'study', 'teacher', 'class', 'word', 'words', 'letter', 'letters',
   'thx', 'yay', 'yeah', 'yep', 'nope', 'idk', 'perfect', 'lovely', 'sweet', 'again', 'bye', 'welcome',
+  // 이름 게시물에 달리는 짧은 감사와 확인 대댓글
+  'bayrloo', 'bayarloo', 'bayrlo', 'bayarlo', 'bayrla', 'bayrlla', 'byarla', 'byarlaa', 'byrla', 'byrlaa', 'byrllaa', 'byrlalaa', 'byrloo',
+  'za', 'zaa', 'oilgoloo', 'tegye', 'medlee', 'tnx', 'tq', 'ty', 'oki', 'okie',
   // GB8 — 라틴 자판 몽골어 감상 · 인사 · 조사어와 SNS · 화제 영어 낱말(「I love this tutorial!」의 tutorial)
   'goy', 'goyo', 'bayarlalaa', 'bayarlaa', 'hairtai', 'saikhan', 'saihan', 'mundag', 'zuger', 'zugeer', 'tiim', 'ugui', 'baina', 'shuu', 'shdee', 'hoorhon', 'huurhun', 'amjilt',
   'sainuu', 'bainuu', 'sn', 'snuu', 'ym', 'yum', 'bas', 'bol', 'gej', 'yu', 'yuu', 'hen', 'hehe', 'kaka', 'tutorial', 'example', 'test', 'comment', 'reply', 'post',
@@ -427,6 +430,7 @@ const 감상댓글인가 = (글) => 원문낱말(글).some((w) => 감상말.has(
 // 라틴 자판은 й를 i로 치므로(Gaihaltai → Гаихалтаи) 비교 열쇠에서 й도 и로 맞춘다
 const 비이름열쇠 = (w) => 장모음축약(w).replace(/й/g, 'и');
 const 키릴비이름단어 = new Set([
+  'ок', 'оке', 'окей', 'за', 'заа', 'тэгье', 'баярлалаа', 'баярлаа', 'баярлоо', 'баярллоо', 'баярлалоо',
   'тийм', 'тиймээ', 'үгүй', 'яаж', 'яагаад', 'яах', 'ямар', 'юу', 'юун', 'хэзээ', 'хаана', 'хаашаа', 'хаанаас', 'хэд', 'хэдэн', 'хэн', 'хэний',
   'өвс', 'ус', 'хоол', 'ном', 'гэр', 'цаг', 'өдөр', 'шөнө', 'өглөө', 'орой', 'мөнгө', 'ажил', 'сургууль', 'оюутан', 'хүн', 'хүмүүс', 'дуу',
   'кино', 'зураг', 'үг', 'орон', 'улс', 'хот', 'газар', 'зам', 'машин', 'утас', 'чат', 'хүсэлт', 'санал', 'хариу', 'асуулт', 'тусламж',
