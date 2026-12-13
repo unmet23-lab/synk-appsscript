@@ -30,7 +30,7 @@
  *
  * 사용법:
  *   node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 astra] [--수준 <low|medium|high|xhigh|max|ultra>]
- *                         [--허용경로 <접두어1,접두어2>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--점검]
+ *                         [--허용경로 <접두어1,접두어2>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--로컬대체 | --원격 | --로컬 --로컬사유 <사유>] [--점검]
  *   --제한분: 전체 벽시계 제한(0이면 무제한). 기본은 수준별(high 이하 모델 기본 · xhigh 90 · max/ultra 0).
  *   --무응답분: 출력이 이 시간 동안 없으면 끊는 무응답 감시(1~120, 끌 수 없음). 기본 high 이하 15 · xhigh 20 · max/ultra 30.
  *   --기억안함: 지시문 앞에 현장 기억 카드(tools/lib/워커기억주입.js · 180ms 상한 · 실패 시 원본)를 붙이지 않는다.
@@ -75,6 +75,7 @@ const 프론트금지규칙 = [
 ];
 
 const 보호금지규칙 = [
+  { 이름: '원격 실행·슬롯 감독자', 식: /^tools\/(?:원격GPT워커\.js|일꾼서버\.js|lib\/gpt-(?:slot\.py|worker-setup\.sh))$/i },
   { 이름: 'CI 워크플로(.github/)', 식: /^\.github\//i },
   { 이름: 'Claude 전체 설정·훅·스킬·워크플로(.claude/)', 식: /^\.claude\//i },
   { 이름: 'MCP·Git 설정(.mcp.json · .gitignore · .gitattributes)', 식: /^(?:\.mcp\.json|\.git(?:ignore|attributes))$/i },
@@ -218,6 +219,10 @@ function 인자읽기(argv) {
     const a = argv[i];
     const 값 = () => { if (i + 1 >= argv.length) throw new 인자오류(`${a} 뒤에 값이 없다`); return argv[++i]; };
     if (a === '--도움' || a === '-h' || a === '--help') o.도움 = true;
+    else if (a === '--로컬') o.로컬 = true;
+    else if (a === '--로컬사유') o.로컬사유 = 값().trim();
+    else if (a === '--로컬대체') o.로컬대체 = true;
+    else if (a === '--원격') o.원격 = true;
     else if (a === '--점검') o.점검 = true;
     else if (a === '--기억안함') o.기억안함 = true;
     else if (a === '--모델') {
@@ -252,6 +257,8 @@ function 인자읽기(argv) {
       o.무응답분 = n;
     } else throw new 인자오류(`모르는 인자: ${a}`);
   }
+  if (!!o.로컬 !== !!o.로컬사유 || (o.로컬 && (o.원격 || o.로컬대체)) || (o.원격 && o.로컬대체))
+    throw new 인자오류('--로컬 --로컬사유 <사유> 또는 --로컬대체 또는 --원격을 사용한다');
   if (!Object.hasOwn(모델표, o.모델키)) throw new 인자오류(`--모델은 astra만 지원한다(받음: ${o.모델키})`);
   const 스펙 = 모델표[o.모델키];
   o.모델 = 스펙.모델;
@@ -931,7 +938,7 @@ function 계정폴더실제자리(이름) {
  * 장부 메일이 `워커허용메일` 밖인 계정(제3자 메일로 로그인된 허용 폴더 등)은 GPT 워커로 쓰지 않는다(r2 GA1 · r3 GA6).
  */
 function 장부워커제외사유(a, 허용계정집합 = null, 허용메일집합 = null) {
-  if (a.굽기우선 === true) return '이미지 굽기 고정(굽기우선) 계정이라 GPT 워커에서 제외';
+  if (a.굽기우선 === true || /^synk\.yuh(?:@|$)/i.test(String(a.메일 || '').trim())) return '이미지 굽기 고정(굽기우선) 계정이라 GPT 워커에서 제외';
   if (a.예비 === true) return '예비 계정이라 GPT 워커에서 제외';
   if (a.워커제외 === true) return '워커제외 표시 계정이라 GPT 워커에서 제외';
   if (String(a.요금제 || '').toLowerCase() === 'plus') return 'Plus 요금제 계정이라 GPT 워커에서 제외';
@@ -1622,6 +1629,21 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     return 0;
   }
 
+  const 원격 = require('./원격GPT워커.js');
+  const 시험 = !!(장부 || 묻기함수 !== codex계정.묻기 || process.env.NODE_TEST_CONTEXT || process.env.CODEX_BIN);
+  const 보냄 = 원격.원격대상(옵션, process.env, 시험);
+  const 사유코드 = require('./lib/오푸스라우팅장부.js').로컬사유목록.includes(옵션.로컬사유) ? 옵션.로컬사유 : 'local-forced';
+  const 경로 = { requestedMode: 옵션.로컬 ? 'local' : 옵션.원격 ? 'remote' : 'auto', resolvedTarget: 'aborted',
+    reasonCode: 옵션.로컬 ? 사유코드 : 보냄 ? 'precheck' : 'env-local', fallbackDetail: null };
+  const 시작 = Date.now();
+  let 종료 = 1;
+  try { 종료 = await 본문(); return 종료; }
+  finally {
+    try { if (!시험 && !옵션.점검) 원격.기록(경로, 시작, 종료, 옵션.모델); }
+    catch { console.error('[GPT워커] 실행 장부를 쓰지 못했다'); }
+  }
+
+  async function 본문() {
   const { 선택, 점검목록 } = await 계정고르기({ 모델키: 옵션.모델키, 묻기함수, 장부 });
   if (옵션.점검) {
     console.log(`[GPT워커 점검] 모델=${옵션.모델}(${옵션.수준}) · 선택=${선택 ? 선택.이름 : '없음'}`);
@@ -1629,6 +1651,15 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       console.log(`  - ${a.이름} (${a.요금제 || '?'}) 주간 ${a.주간사용 ?? '?'}% / 5시간 ${a.세션사용 ?? '?'}% → ${a.까닭}`);
     }
     if (!점검목록.length) console.log('  - 등록된 GPT 워커 Pro 계정 없음 — node tools/codex계정.js --추가로 q121235 · lalamerrose 계정을 등록한다');
+    if (선택 && 보냄) {
+      try {
+        const info = await 원격.점검();
+        console.log('[GPT워커 점검] %s %s, 원격 슬롯 %d/%d 사용 가능', info.cli, info.version, info.free, info.slots);
+      } catch {
+        console.error('[GPT워커 점검] 원격 준비 확인 실패' + (옵션.원격 ? '' : ', 로컬 대체 가능'));
+        if (옵션.원격) return 1;
+      }
+    }
     return 선택 ? 0 : 3;
   }
 
@@ -1661,6 +1692,22 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
   const 상대작업폴더 = 정규경로(path.relative(본뿌리, 진짜작업폴더));
   const 앞HEAD응답 = git실행(본뿌리, ['--no-optional-locks', 'rev-parse', '--verify', 'HEAD']);
   const 앞HEAD = 앞HEAD응답.status === 0 ? String(앞HEAD응답.stdout || '').trim() : null;
+  let 준비글;
+  const 프롬프트 = () => 준비글 ||= (async () => {
+    const 기억 = await 워커기억주입.prepareWorkerPrompt({ prompt: 원지시문, command: 'gpt-worker', files: 옵션.허용경로 || [], env: process.env,
+      disable: 옵션.기억안함, force: Boolean(기억주입강제), ...(기억주입덧 || {}) });
+    const 주입된지시문 = 기억.injected ? 기억.prompt : 원지시문;
+    if (기억.injected) console.error(`[GPT워커] 현장 기억 카드 ${기억.cardIds.length}장 주입 (${기억.elapsedMs}ms · ${기억.cardIds.join(', ')})`);
+    return `${기본금지안내(옵션.허용경로)}\n\n${주입된지시문}`;
+  })();
+  if (보냄 && require('./오푸스워커.js').우리저장소인가(git실행(본뿌리, ['remote', 'get-url', 'origin']).stdout)) {
+    const code = await 원격.원격실행({ api: module.exports, 옵션, 선택, 점검목록, 본뿌리, 앞HEAD, 프롬프트, 원지시문, 경로,
+      확인: 후보 => 계정실행직전확인({ 선택: 후보, 묻기함수, 장부 }) });
+    if (code !== null) return code;
+    if (git실행(본뿌리, ['rev-parse', '--verify', 'HEAD']).stdout.trim() !== 앞HEAD) return 5;
+  } else if (옵션.원격 && !require('./lib/오푸스라우팅장부.js').가드꺼짐(process.env)) return 2;
+  else if (보냄) 경로.reasonCode = 'other-repo';
+  경로.resolvedTarget = 'local';
   let 본기준, 사본;
   try {
     본기준 = 본초기기준찍기(본뿌리, 앞HEAD);
@@ -1710,11 +1757,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     }
     const 전git지문 = 본git지문(본뿌리);
     // 현장 기억 카드는 기본 금지 안내 뒤 · 원 지시문 앞에 한 번 붙인다(180ms 상한 · 어떤 실패도 원 지시문 그대로).
-    const 기억 = await 워커기억주입.prepareWorkerPrompt({ prompt: 원지시문, command: 'gpt-worker', files: 옵션.허용경로 || [], env: process.env,
-      disable: 옵션.기억안함, force: Boolean(기억주입강제), ...(기억주입덧 || {}) });
-    const 주입된지시문 = 기억.injected ? 기억.prompt : 원지시문;
-    if (기억.injected) console.error(`[GPT워커] 현장 기억 카드 ${기억.cardIds.length}장 주입 (${기억.elapsedMs}ms · ${기억.cardIds.join(', ')})`);
-    const 전체프롬프트 = `${기본금지안내(옵션.허용경로)}\n\n${주입된지시문}`;
+    const 전체프롬프트 = await 프롬프트();
     console.error(`[GPT워커] 시작(격리 사본) · 모델 ${옵션.모델}-${옵션.수준} · 계정 ${선택.이름}(주간 ${선택.주간사용 ?? '?'}%)${옵션.허용경로 ? ` · 병렬 허용 ${옵션.허용경로.join(',')}` : ' · 단독 백엔드 스마트 가드'}${옵션.사유 ? ` · 사유: ${옵션.사유}` : ''} · 제한 ${옵션.제한분 === 0 ? '무제한' : `${옵션.제한분}분`} · 무응답 ${옵션.무응답분}분`);
 
     const r = await codexExec호출({
@@ -1787,6 +1830,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     return 1;
   } finally {
     격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임, 사본.임대);
+  }
   }
 }
 

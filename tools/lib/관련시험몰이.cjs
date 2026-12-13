@@ -16,6 +16,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
+// Windows 로컬만 제한한다. 일꾼의 동시 수와 명시적으로 더 작은 묶음은 보존한다.
+function 로컬상한(env = process.env, platform = process.platform) {
+  if (platform !== 'win32') return Infinity;
+  const n = Number(env.SYNK_LOCAL_TEST_CONCURRENCY);
+  return Number.isSafeInteger(n) && n >= 1 && n <= 64 ? n : 4;
+}
+function 로컬인자(env = process.env, platform = process.platform) {
+  const n = 로컬상한(env, platform);
+  return Number.isFinite(n) ? ['--test-concurrency=' + n] : [];
+}
+
 /** 번호째 시험 파일을 돌리는 실행기 인자 — TAP은 <폴더>/<번호>.tap에 쓴다. */
 function 자식명령(일, 번호) {
   return [...일.고정, `--test-reporter-destination=${path.join(일.폴더, `${번호}.tap`)}`, 일.시험[번호]];
@@ -25,7 +36,7 @@ function 자식명령(일, 번호) {
 function 몰기(일, { 띄우기 = spawn, 끝기다림ms = 3000 } = {}) {
   const 장부 = path.join(일.폴더, '장부.jsonl');
   const 적기 = (값) => fs.appendFileSync(장부, `${JSON.stringify(값)}\n`);
-  const 수 = 일.시험.length, 동시 = Math.max(1, Math.floor(일.동시) || 1);
+  const 수 = 일.시험.length, 동시 = Math.min(로컬상한(), Math.max(1, Math.floor(일.동시) || 1));
   const 도는 = new Map();
   let 다음 = 0, 끊김 = false, 마침 = false, 한도시계 = null, 끝시계 = null;
   적기({ 몰이판: 1, 수 });
@@ -76,4 +87,4 @@ if (require.main === module) {
   몰기(일).then(() => process.exit(0), (e) => { console.error(e && e.stack || e); process.exit(2); });
 }
 
-module.exports = { 자식명령, 몰기 };
+module.exports = { 자식명령, 몰기, 로컬상한, 로컬인자 };

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Claude 로컬 예약 한 회차를 Windows 작업 스케줄러에서 돌린다 — 앱 단일 계정 대신 tools/오푸스워커.js --로컬(구독 계정 자동 순환).
+ * Windows 예약의 로컬 전용 단계와 일꾼에서 끝낼 수 있는 저장소 전용 단계를 구분한다.
  *
  *   node tools/클로드예약/실행.js <id> [--드라이런] [--지시문 <경로>] [--작업폴더 <경로>] [--무알림] [--건너뜀사전점검] [--json]
  *
@@ -893,6 +893,7 @@ async function runScheduledTask(o = {}) {
     }
     // 원격 보고 자리는 이 회차가 워커를 띄울 때만 새로 준다 — 부모 값을 물려주지 않는다.
     delete env.SYNK_SCHED_REMOTE_REPORT;
+    delete env.SYNK_SCHED_READ_ONLY;
 
     let wt = null;
     let workDir = o.workDir ? path.resolve(o.workDir) : null;
@@ -1087,7 +1088,10 @@ async function runScheduledTask(o = {}) {
 
     promptFile = path.join(stateDir, 'tmp', `prompt-${id}-${process.pid}-${d.getTime()}.md`);
     C.ensurePrivateDir(path.dirname(promptFile));
-    C.writeFileAtomic(promptFile, buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled, comprehensionBrief }), { mode: 0o600 });
+    const route = scheduledRoute(task, skill.text, { env, remoteEnabled, comprehensionBrief });
+    const prompt = route.remote ? route.prompt :
+      buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled, comprehensionBrief }) + route.guide;
+    C.writeFileAtomic(promptFile, prompt, { mode: 0o600 });
 
     // 시험 약화 점검의 비교 기준 — 워커가 push까지 마치면 origin/master가 HEAD와 같아져 diff가 비므로 워커 직전 HEAD를 잡아 둔다.
     const headBefore = runSync(spawnSyncImpl, 'git', ['-C', workDir, 'rev-parse', '--verify', 'HEAD'], { env, timeout: 10_000 });
@@ -1096,10 +1100,13 @@ async function runScheduledTask(o = {}) {
     // 원격 2단 위임 회차는 원격 일꾼이 결과를 한 줄씩 적을 자리를 준다(지시문을 보낸 뒤 결과 없이 끝난 원격 실행을 「정상」으로 적지 않게).
     if (task.remoteSlotRange && remoteEnabled) remoteReport = path.join(stateDir, 'tmp', `remote-report-${id}-${process.pid}-${d.getTime()}.jsonl`);
     const leaseEnv = workerEnvWithLeaseWait(env, budget, { platform });
+    if (route.readOnly) leaseEnv.SYNK_SCHED_READ_ONLY = "1";
     const worker = await runWorker({
       spawnImpl, spawnSyncImpl, nodeBin, platform, env: remoteReport ? { ...leaseEnv, SYNK_SCHED_REMOTE_REPORT: remoteReport } : leaseEnv, logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
       timeoutMs: budget,
-      args: [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir, '--로컬사유', 'scheduler'],
+      args: route.remote
+        ? [path.join(repoRoot, 'tools', '원격오푸스워커.js'), '--로컬대체', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir]
+        : [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir, '--로컬사유', 'scheduler'],
     });
     say(`오푸스워커 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
     const remote = remoteReport ? readRemoteReport(remoteReport) : null;
@@ -1239,6 +1246,24 @@ function decideAccountHeadroom({ ledger, activeSiblings, mySlot }) {
   return { skip: false, remoteEnabled: true, freeCount, activeSiblings, why: `빌릴 수 있는 Claude 계정 ${freeCount}개 · 짝 줄기 ${activeSiblings}개 — 원격 2단 위임(SYNK_ORIGIN_REMOTE_ENABLED=1)` };
 }
 
+// 기존 예약의 PC 전용 마감(로그인, 교차 검수, push, 예약사본 끝)은 남겨 둔다.
+// 보고만 하는 순수 분석은 본문에서 범위를 명시한 경우에만 통째로 위임한다.
+function scheduledRoute(task, skillText, { env = process.env, remoteEnabled = true, comprehensionBrief = '' } = {}) {
+  const local = { remote: false, guide: '' };
+  if (!remoteEnabled || task.remoteSlotRange || env.SYNK_ORIGIN_REMOTE_ENABLED === '0' ||
+    env.SYNK_OPUS_LOCAL === '1' || env.SYNK_일꾼 === '끔' || /^(?:0|false|off)$/i.test(env.SYNK_OPUS_REMOTE || '') ||
+    require('../lib/ego차례.js').가드꺼짐(env)) return local;
+  const body = String(skillText || '').trim();
+  const report = /^(?:저장소 전용|저장소 안에서만|저장소 내)\s*(?:읽기 전용|읽기만)\s*(?:코드|문서|시험|테스트|분석)/.test(body);
+  const edit = /^(?:저장소 전용|저장소 안에서만|저장소 내)\s*(?:코드|문서|시험|테스트)\s*(?:작성|수정|구현|추가)/.test(body);
+  const needsPc = /[a-z]:[\\/]|%[a-z_]+%|[~$]\\?\/|\.claude|\.codex|비밀|비밀번호|토큰|개인정보|로그인|계정|인증|키\s*파일|윈도우|브라우저|발송|예약사본|검수|커밋|올리기|배포|게시|텔레그램|영상|렌더|로컬|작업\s*스케줄러|chrome|powershell|push|windows|https?:|ssh|oauth|api.?key|password|bearer|mcp|ego|sk-[a-z0-9_-]{12}/i;
+  if ((report || edit) && !needsPc.test(body) && !comprehensionBrief && task.concurrencyGroup === 'general') {
+    if (edit) return { remote: true, prompt: '저장소 안에서 지시받은 파일만 수정한다. 커밋하거나 배포하지 말고, 시험과 변경 결과를 보고한다.\n' + body };
+    return { remote: true, readOnly: true, prompt: '격리된 저장소 안에서 읽고 분석만 한다. 파일은 변경하지 말고 보고를 최종 답변으로만 돌려준다.\n' + body };
+  }
+  return { ...local, guide: '\n\n[코딩과 분석 실행 위치]\n저장소의 코드 작성, 문서 정리, 시험, 공개 소스 분석을 별도 워커에 맡길 때는 32코어 일꾼을 우선한다. GPT워커.js는 기본값, 오푸스는 node tools/원격오푸스워커.js --로컬대체 --동기화경로 <각 작업에 필요한 경로 목록> --지시문 <파일>을 쓴다. 모든 입력 경로와 결과 경로를 포함하고, 전송 뒤 실패한 일은 중복 실행하지 마라. Windows 도구, 로그인, 비밀과 비공개 자료를 읽는 일과 교차 검수, 배포, 커밋은 원래의 PC 절차로 마친다. 원래 검수나 에이전트 수를 줄이거나 새로 늘리지 않는다.\n' };
+}
+
 function buildAdapterPrompt(task, skillText, worktreePath, nowIso, { remoteEnabled = true, comprehensionBrief = '' } = {}) {
   return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso, remoteEnabled, comprehensionBrief });
 }
@@ -1289,7 +1314,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, leaseWaitSecForBudget, workerEnvWithLeaseWait, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
+  scheduledRoute, runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, leaseWaitSecForBudget, workerEnvWithLeaseWait, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
   OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS, checkResourceBackpressure, readResourceLedger, countActiveSiblings, decideAccountHeadroom,
   WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,

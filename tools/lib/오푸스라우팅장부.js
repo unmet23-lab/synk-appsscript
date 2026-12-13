@@ -138,4 +138,27 @@ function 출처태그({ 작업폴더, home = os.homedir(), platform = process.pl
   return `dir-${hash}`;
 }
 
-module.exports = { 출처태그, 출처안전정제, 가드꺼짐, 저장소루트, 기본장부파일, 기본장부파일경로, 장부최대, 로컬사유목록, 장부기록, 동기화경로풀기, 동기화경로안 };
+// 예외 원문에는 사용자 경로와 SSH 메시지가 섞인다. 장부에 넣는 값은 아래 상수뿐이다.
+function 대체원인(e) {
+  const msg = String(e?.message || e || '');
+  if (e?.임대시간초과 || /구독 계정을 모두|빌리지 못했다|계정 임대 대기/.test(msg)) return 'account_lease_timeout';
+  if (/다른 코딩 작업이 아직|작업 잠금.*대기 예산 초과/.test(msg)) return 'slot_busy_timeout';
+  if (/100 MiB/.test(msg)) return 'dirty_over_100mb';
+  if (/10 MiB/.test(msg)) return 'file_over_10mb';
+  if (/HEAD가 바뀌/.test(msg)) return 'head_changed';
+  if (/ssh|종료 255|ETIMEDOUT|ECONN|서버가 꺼져|서버를 켜지 못|연결.*끊/i.test(msg)) return 'ssh_error';
+  return 'precheck_fail';
+}
+
+// 미추적 미디어에 한정한다. 파일이나 상위 폴더를 지목했거나 자료 자체를 다루는 작업이면 생략하지 않는다.
+function 별도산출물(p, 표, 글, 범위, env = process.env) {
+  if (!글 || 범위?.length || 가드꺼짐(env) || 표.length !== 1 || 표[0] !== '??') return false;
+  if (!/^(?:docs\/(?:마케팅|디자인)|experiences\/namsan-unreal-art)\//i.test(p)) return false;
+  if (!/\.(?:uasset|umap|wav|m4a|mp3|mp4|mov|webm|png|jpe?g|webp|blend|psd)$/i.test(p)) return false;
+  const q = 글.normalize('NFC').toLowerCase();
+  if (!/(?:코드|백엔드|문서|분석|테스트|시험|\.m?js\b|\.py\b|\.md\b)/i.test(q)
+    || /영상|미디어|이미지|사진|언리얼|렌더|그림|광고|음성|음원|오디오|에셋|asset|unreal|전체 변경|미커밋|미추적/.test(q)) return false;
+  return !p.normalize('NFC').toLowerCase().split('/').some(part => part && q.includes(part));
+}
+
+module.exports = { 대체원인, 별도산출물, 출처태그, 출처안전정제, 가드꺼짐, 저장소루트, 기본장부파일, 기본장부파일경로, 장부최대, 로컬사유목록, 장부기록, 동기화경로풀기, 동기화경로안 };

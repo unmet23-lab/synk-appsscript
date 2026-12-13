@@ -322,6 +322,7 @@ function 미커밋용량초과(뿌리, 원격, { 파일최대 = 10 * MiB, 전체
   for (const [p, 표] of 표들) {
     if (!p || p.endsWith('/')) continue;
     if (!라우팅장부.동기화경로안(p, 동기화경로)) continue;
+    if (라우팅장부.별도산출물(p, 표, 원래글, 동기화경로, env)) continue;
     if (p.toLowerCase().split('/').some(x => 미커밋막은폴더.has(x))) continue;
     if (원격.비밀경로(p)) continue;
     let st;
@@ -1273,6 +1274,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   const runId = crypto.randomUUID();
   const 시작ms = Number.isFinite(덧.시작ms덧) ? 덧.시작ms덧 : Date.now();
   const 장부모드 = typeof 덧.요청모드덧 === 'string' && 덧.요청모드덧 ? 덧.요청모드덧 : 모드;
+  let 대체상세 = 덧.대체상세 || null;
   let 최종타깃 = 'local', 최종사유 = null, 종료코드 = 1;
   const 로컬 = () => (덧.실행로컬 || 실행로컬)(옵션, 원래, env);
   // 장부 source — unspecified_local이 어느 작업 폴더(워크트리)에서 왔는지 아침점검이 보이게. 계정명 · 홈 경로는 남기지 않는다.
@@ -1293,6 +1295,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
         라우팅장부.장부기록(덧.장부파일 || 라우팅장부.기본장부파일경로(env), {
           ts: new Date().toISOString(), runId, requestedMode: 장부모드, resolvedTarget: 최종타깃, reasonCode: 최종사유,
           exitCode: 종료코드, durationMs: Date.now() - 시작ms, model: 옵션.model,
+          ...(대체상세 && 최종타깃 === 'local' ? { fallbackDetail: 대체상세 } : {}),
           ...출처덧(),
         });
       } catch { /* 장부를 못 써도 워커 종료 코드는 바꾸지 않는다 */ }
@@ -1324,6 +1327,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     if (typeof 확인 === 'string') {
       최종타깃 = 'local';
       최종사유 = 옵션.세션 ? 'resume' : 'auto-precheck';
+      if (!옵션.세션) 대체상세 = 라우팅장부.대체원인(확인);
       알림(확인);
       return 로컬();
     }
@@ -1332,6 +1336,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     if (!켜짐.주소) {
       최종타깃 = 'local';
       최종사유 = 'auto-precheck';
+      대체상세 = 'ssh_error';
       알림(`일꾼 서버가 꺼져 있거나 닿지 않아 이 PC에서 실행한다(${켜짐.까닭})`);
       return 로컬();
     }
@@ -1345,6 +1350,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
       원래글: 원래,
       일꾼서버: { ...일꾼서버, 주소얻기: async () => 주소 },
       잠금대기초: 덧.잠금대기초 ?? (가드끔 ? 5 : 30),
+      원인기록: code => { 대체상세 = code; },
       로컬실행: () => { 최종타깃 = 'local'; 최종사유 = 'fallback'; return 로컬(); },
       장부생략: true,
       ...(덧.원격덧 || {}),

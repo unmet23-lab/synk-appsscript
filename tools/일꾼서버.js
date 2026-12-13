@@ -75,6 +75,24 @@ const 열쇠 = path.join(os.homedir(), '.ssh', 'synk_worker');
 const 주소장 = path.join(os.homedir(), '.ssh', 'known_hosts_synk_worker');
 const 별칭 = 'synk-worker';
 
+// --GPT준비는 기존 서비스와 메타데이터를 교체하지 않고 GPT 슬롯만 배치한다.
+const GPT점검명령 = 'sudo -n /usr/bin/python3 -I /opt/synk-worker/gpt-slot.py check';
+function GPT준비글() {
+  const 파일 = n => fs.readFileSync(path.join(__dirname, 'lib', n), 'utf8').replace(/\r\n/g, '\n');
+  return [
+    'set -e', 'cd /opt/synk-worker', 'umask 022',
+    ...['gpt-slot.py', 'gpt-worker-setup.sh'].flatMap(n => [
+      "cat > " + n + ".new <<'SYNK_GPT_END'", 파일(n), 'SYNK_GPT_END',
+      'chmod 755 ' + n + '.new', 'mv -f ' + n + '.new ' + n,
+    ]),
+    "cat > /etc/systemd/system/synk-gpt-ready.service <<'SYNK_GPT_UNIT'",
+    '[Unit]', 'Description=SYNK GPT slots', 'After=network-online.target', '[Service]', 'Type=oneshot',
+    'ExecStart=/bin/bash /opt/synk-worker/gpt-worker-setup.sh', '[Install]', 'WantedBy=multi-user.target',
+    'SYNK_GPT_UNIT', 'systemctl daemon-reload', 'systemctl enable synk-gpt-ready.service',
+    'bash gpt-worker-setup.sh', '/usr/bin/python3 -I /opt/synk-worker/gpt-slot.py check',
+  ].join('\n') + '\n';
+}
+
 /* 켤 때마다 도는 준비 스크립트. 처음 한 번만 깔고, 쉬면 끄는 타이머는 켤 때마다 새로 쓴다. */
 const 시작스크립트 = `#!/bin/bash
 # 쉬면 끄기를 맨 먼저 깐다 — 아래 설치가 실패해도 할 일 없는 서버가 켜진 채 돈을 쓰지 않게(GPT 11-26 GA10)
@@ -582,6 +600,11 @@ setup_claude_user || { echo "클로드 사용자 준비 실패 $(date -Is)" >> /
 if [ ! -f /opt/synk-worker/준비_클로드공용.txt ]; then
   (umask 022; mkdir -p /opt/synk-claude && npm install -g --no-audit --no-fund --prefix /opt/synk-claude @anthropic-ai/claude-code)     && chown -R root:root /opt/synk-claude     && chmod -R u=rwX,go=rX /opt/synk-claude     && ln -sfn /opt/synk-claude/bin/claude /usr/local/bin/claude     && runuser -u ${사용자} -- /usr/local/bin/claude --version     && echo "클로드 준비 끝 $(date -Is)" > /opt/synk-worker/준비_클로드공용.txt     || { echo "클로드 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 fi
+if [ ! -f /etc/systemd/system/synk-gpt-ready.service ]; then
+/bin/bash -se <<'SYNK_GPT_BOOT' || { echo 'GPT 준비 실패' >> /opt/synk-worker/켜짐.log; rc=1; }
+${GPT준비글()}
+SYNK_GPT_BOOT
+fi
 exit $rc
 `;
 
@@ -912,7 +935,7 @@ async function 점검(tok) {
   console.log(`  열쇠 지문: ${fs.existsSync(주소장) ? '고정됨' : '아직'} · 비밀키: ${fs.existsSync(열쇠) ? '있음' : '없음'}`);
   if (v.상태 === 'RUNNING' && v.주소) {
     await 열쇠지문고정(tok, s);
-    const r = spawnSync('ssh', [...ssh인자(v.주소), 'cat /opt/synk-worker/준비.txt 2>/dev/null || echo 준비 중; echo "$(nproc)코어 $(free -g | awk \'/Mem/{print $2}\')GB"; df -h / | tail -1; systemctl is-active synk-idle-stop.timer; echo "@@KEEP $(' + 상시유지읽기명령() + ')"'],
+    const r = spawnSync('ssh', [...ssh인자(v.주소), GPT점검명령 + ' 2>/dev/null || echo GPT-미준비; cat /opt/synk-worker/준비.txt 2>/dev/null || echo 준비 중; echo "$(nproc)코어 $(free -g | awk \'/Mem/{print $2}\')GB"; df -h / | tail -1; systemctl is-active synk-idle-stop.timer; echo "@@KEEP $(' + 상시유지읽기명령() + ')"'],
       { encoding: 'utf8', timeout: 40000, windowsHide: true });
     const 줄들 = String(r.stdout || '').trim().split('\n');
     const 유지줄 = 줄들.find((l) => l.startsWith('@@KEEP'));
@@ -1136,6 +1159,15 @@ if (require.main === module) {
       await 점검(tok);
       return;
     }
+    if (a.includes('--GPT준비')) {
+      const 주소 = await 주소얻기({ 켜기: false });
+      if (!주소) throw new Error('실행 중인 일꾼 서버가 없다');
+      const r = spawnSync('ssh', [...ssh인자(주소), 'sudo -n bash -s'], {
+        input: GPT준비글(), stdio: ['pipe', 'inherit', 'inherit'], timeout: 600000, windowsHide: true,
+      });
+      if (r.status !== 0) throw new Error('GPT 슬롯 준비 실패');
+      return;
+    }
     if (a.includes('--시작글')) {
       const s0 = await 서버찾기(tok);
       if (!s0) { console.log('서버가 없다'); return; }
@@ -1196,6 +1228,6 @@ if (require.main === module) {
   })().catch((e) => { console.error(`\n🔴 ${e.message}\n`); process.exit(1); });
 }
 
-module.exports = { 주소얻기, 잠깐, 토큰, ssh확인, abortError, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
+module.exports = { GPT준비글, GPT점검명령, 주소얻기, 잠깐, 토큰, ssh확인, abortError, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
   클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 슬롯최소여유KB, 시작스크립트, 머신검증,
   상시유지파일, 상시유지최대일, 상시유지초계산, 상시유지판정, 상시유지요약, 상시유지쓰기명령, 상시유지지우기명령, 상시유지읽기명령, 블렌더판, 러스트판 };

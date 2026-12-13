@@ -1728,7 +1728,8 @@ test('36) GA2: 계정 폴더(home) 자체나 본 계정 폴더 자체가 정션 
 /** 파일의 ACL을 SID와 상속 여부로 읽는다(로캘 무관). */
 function ACL읽기(파일) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    "$a = Get-Acl -LiteralPath $env:SYNK_ACL_P; 'protected=' + $a.AreAccessRulesProtected; $a.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value + '|' + $_.IsInherited + '|' + $_.AccessControlType }"],
+    // pwsh에서 물려받은 PSModulePath보다 이 Windows PowerShell 자신의 보안 모듈을 먼저 쓴다.
+    "$ErrorActionPreference='Stop'; Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security'); $a = Get-Acl -LiteralPath $env:SYNK_ACL_P; 'protected=' + $a.AreAccessRulesProtected; $a.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value + '|' + $_.IsInherited + '|' + $_.AccessControlType }"],
   { env: { ...process.env, SYNK_ACL_P: 파일 }, encoding: 'utf8', windowsHide: true });
   assert.equal(r.status, 0, r.stderr);
   const 줄 = r.stdout.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);

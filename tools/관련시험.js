@@ -844,7 +844,7 @@ function 몰이판정({ 장부글, tap, 시험, root = null, 몰이 = {}, 한도
 // 원자적이다) 안에서만 한다 — 버려진 자리를 둘이 같이 보고 하나가 지운 뒤 새로 잡은 남의 자리를 다른 하나가 또 지우거나(아르곤 10-22 P1),
 // 같은 밀리초에 뽑은 표끼리 순서가 뒤바뀌어 자리가 넘치는 일이 없다. 표 이름도 하나뿐이라 치울 때 그 이름만 지운다.
 // 자리를 쥔 표는 그대로 두어 30분(한도의 두 배)이 지나면 멈춘 것으로 본다. 고르다 죽은 프로세스의 전체 잠금은 10초 뒤 치운다.
-// 자리 수는 SYNK_관련시험_자리(기본 2, 「끔」이면 안 잡는다), 한 번에 도는 시험 파일은 CPU의 3분의 1.
+// 자리 수는 SYNK_관련시험_자리(기본 2, 「끔」이면 안 잡는다), 파일 수는 아래 한판돌리기에서 정한다.
 const 기본자리 = 2;
 const 자리낡음ms = 30 * 60e3; // 한도 15분의 두 배 — 이보다 오래 그대로인 표는 주인이 멈춘 것이다
 const 고르는중 = '.고르는중';
@@ -1240,7 +1240,9 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 6
   // CI가 시험마다 붙이는 읽기 기록(tools/ci읽기기록.cjs)을 이 PC에서도 붙인다 — 돌리기가 CI 희소 체크아웃 밖 읽기를 가른다(12-07).
   if (읽기 && 읽기.폴더) Object.assign(env, require('./lib/희소읽기.cjs').기록환경(읽기.폴더, env.NODE_OPTIONS));
   // 한 번에 도는 시험 파일 수 — 기본(CPU-1)이면 자리 둘이 함께 돌 때 CPU를 넘겨 서로 느려진다(현장노트 시험_화면확인 동시 실행).
-  const 동시 = Math.max(2, Math.floor((os.availableParallelism ? os.availableParallelism() : os.cpus().length) / 3));
+  // Windows에서는 두 묶음이 각자 영상 검사와 빌드를 띄워도 화면에 쓸 여유가 남도록 묶음당 네 파일까지만 연다.
+  const 기본동시 = Math.max(2, Math.floor((os.availableParallelism ? os.availableParallelism() : os.cpus().length) / 3));
+  const 동시 = Math.min(require('./lib/관련시험몰이.cjs').로컬상한(env, process.platform), 기본동시);
   const 설정 = 자리설정(root, 자리);
   const 잡음 = 설정 ? 자리잡기(설정.폴더, 설정) : null;
   const 시작 = process.hrtime.bigint();
@@ -1385,6 +1387,11 @@ function main(argv = process.argv.slice(2)) {
   console.log(`관련 시험 ${고름.시험.length}개(지도 ${고름.지도 || '없음 — 글로만 골랐다'})`);
   for (const t of 고름.시험) console.log(`  ${t} — ${고름.까닭[t]}`);
   if (!argv.includes('--돌리기')) return 0;
+  const 서버시험 = require('./일꾼시험.js').개발자동시험(root, 고름.시험);
+  if (서버시험) {
+    process.stdout.write(서버시험.stdout);
+    return 서버시험.status;
+  }
   const g = git(root, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
   const [gd, cd] = (g || '').trim().split('\n');
   const r = 돌리기({ root, 시험: 고름.시험, 워크트리: Boolean(gd && cd && path.resolve(gd) !== path.resolve(cd)) });

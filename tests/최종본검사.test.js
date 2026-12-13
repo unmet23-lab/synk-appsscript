@@ -19,6 +19,37 @@ const ffmpeg = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status ==
 const 없음 = !(그림라이브러리 && ffmpeg) && `${그림라이브러리 ? '' : 'numpy · cv2 '}${ffmpeg ? '' : 'ffmpeg '}없음`;
 const lastJson = (out) => JSON.parse(out.trim().split(/\r?\n/).filter((l) => l.startsWith('{')).pop());
 
+test('최종본 CLI만 계산 스레드 기본값을 두고, import와 지정한 값은 보존한다', { skip: !그림라이브러리 }, () => {
+  const 확인 = String.raw`
+import builtins, json, os, sys, types
+path = sys.argv[1]
+with open(path, "rb") as source:
+    code = compile(source.read(), path, "exec")
+keys = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+class FirstLibrary(Exception):
+    pass
+def probe(platform, name="__main__", given=None):
+    for k in keys:
+        os.environ.pop(k, None)
+    os.environ.update(given or {})
+    # 검사기 본문의 import만 가로채 첫 수치 라이브러리를 읽기 직전에 확인한다.
+    def load(module, *args, **kwargs):
+        if module == "sys":
+            return types.SimpleNamespace(platform=platform)
+        if module in ("cv2", "numpy"):
+            raise FirstLibrary
+        return __import__(module, *args, **kwargs)
+    try:
+        exec(code, {"__name__": name, "__file__": path, "__builtins__": dict(vars(builtins), __import__=load)})
+    except FirstLibrary:
+        return [os.environ.get(k) for k in keys]
+    raise AssertionError("missing import")
+print(json.dumps([probe("win32", "imported"), probe("win32"), probe("win32", given=dict(zip(keys, ["2", "3"]))), probe("linux")]))
+`;
+  const out = execFileSync(py, ['-I', '-X', 'utf8', '-c', 확인, tool], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out.trim()), [[null, null], ['4', '1'], ['2', '3'], [null, null]]);
+});
+
 function synthetic(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '최종본검사-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

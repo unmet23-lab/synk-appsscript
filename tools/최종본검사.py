@@ -118,6 +118,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Windows에서 여러 편을 나란히 검사할 때 rembg의 ONNX 세션까지 매번 모든 코어를 쓰지 않게 한다.
+# 라이브러리를 읽기 전에 이 실행에만 기본값을 둔다. 다른 도구가 import한 경우와 명시한 환경값은 유지한다.
+if __name__ == "__main__" and sys.platform == "win32":
+    os.environ.setdefault("OMP_NUM_THREADS", "4")
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 import cv2
 
 cv2.setNumThreads(4)   # 올리기 전 검사가 여러 편을 함께 돌려도 PC를 다 잡지 않게

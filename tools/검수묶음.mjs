@@ -389,10 +389,12 @@ export function 시험돌리기(대상, { cwd, 폴더, 이름 = '시험' }) {
   delete env.NODE_TEST_CONTEXT; // 이 도구 자체의 시험 안에서도 실제 하위 node --test를 실행한다.
   const 없음 = 대상.filter(t => !/[*?]/.test(t) && !fs.existsSync(path.resolve(cwd, t)));
   const 시작 = Date.now();
-  const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-reporter-destination=${tap}`, ...대상], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 40 * 60 * 1000, windowsHide: true });
+  const 일꾼 = require('./일꾼시험.js').개발자동시험(cwd, 대상, { env: { ...env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT } });
+  if (일꾼) fs.writeFileSync(tap, 일꾼.stdout);
+  const r = 일꾼 || spawnSync(process.execPath, ['--test', ...require('./lib/관련시험몰이.cjs').로컬인자(env), '--test-reporter=tap', `--test-reporter-destination=${tap}`, ...대상], { cwd, env, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 40 * 60 * 1000, windowsHide: true });
   fs.rmSync(임시, { recursive: true, force: true, maxRetries: 3 });
   const 글 = fs.existsSync(tap) ? fs.readFileSync(tap, 'utf8') : '';
-  return { 명령: `node --test ${대상.join(' ')}${env.CI ? '  (CI=1)' : ''}`, 종료: r.status, 초: Math.round((Date.now() - 시작) / 1000), tap: path.basename(tap), 없는파일: 없음,
+  return { 명령: `${일꾼 ? 'node tools/일꾼시험.js --작업본' : 'node --test'} ${대상.join(' ')}${env.CI ? '  (CI=1)' : ''}`, 종료: r.status, 초: Math.round((Date.now() - 시작) / 1000), tap: path.basename(tap), 없는파일: 없음,
     ...(r.error ? { 오류: r.error.message } : {}), ...TAP요약(글) };
 }
 const 시험한줄 = t => `${t.명령} → 종료 ${t.종료 ?? '?'} · 시험 ${t.시험 ?? '?'} · 통과 ${t.통과 ?? '?'} · 실패 ${t.실패 ?? '?'} · 건너뜀 ${t.건너뜀 ?? '?'} · 취소 ${t.취소 ?? '?'}${t.초 != null ? ` · ${t.초}초` : ''}`;

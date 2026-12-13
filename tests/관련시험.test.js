@@ -405,7 +405,8 @@ function 판정(파일들, { 끊김 = false, 끝 = true, 몰이 = { status: 0 },
 const 읽기오류 = (code) => Object.assign(new Error(code), { code });
 
 /** 돌리기를 vm에서 돌리고 몰이(spawnSync)만 흉내 낸다 — 일 파일을 읽어 장부와 TAP을 그 폴더에 쓴다. 걸린 시간은 단조 시계만 민다. */
-function 몰이흉내(t, { 시험 = ['tests/a.test.js'], 한도ms = 900000, 경과 = 0, 응답 = (일) => ({ 장부: 몰이장부(일.시험.map(() => ({ 끝: 끝남 }))), tap: () => 완전보고서() }) } = {}) {
+function 몰이흉내(t, { 시험 = ['tests/a.test.js'], 한도ms = 900000, 경과 = 0, platform = process.platform, 코어,
+  응답 = (일) => ({ 장부: 몰이장부(일.시험.map(() => ({ 끝: 끝남 }))), tap: () => 완전보고서() }) } = {}) {
   const root = 저장소(t, {}), 파일 = require.resolve('../tools/관련시험.js');
   const 안require = require('node:module').createRequire(파일), 모듈 = { exports: {} }, calls = [];
   let monotonic = 0n;
@@ -419,9 +420,9 @@ function 몰이흉내(t, { 시험 = ['tests/a.test.js'], 한도ms = 900000, 경�
       일.시험.forEach((_, i) => { const 글 = 답.tap(i); if (글 !== null) fs.writeFileSync(path.join(일.폴더, `${i}.tap`), 글); });
       monotonic += BigInt(경과) * 1000000n;
       return 답.결과 || { status: 0 };
-    } } : 안require(id),
+    } } : id === 'node:os' && 코어 ? { ...os, availableParallelism: () => 코어 } : 안require(id),
     module: 모듈, __dirname: path.dirname(파일), __filename: 파일,
-    process: { ...process, hrtime: { bigint: () => monotonic } }, Buffer, console,
+    process: { ...process, platform, hrtime: { bigint: () => monotonic } }, Buffer, console,
   });
   return { result: 모듈.exports.돌리기({ root, 시험, 워크트리: true, 새파일: ['tests/new.test.js'], 자리: false, 한도ms }), calls };
 }
@@ -666,6 +667,13 @@ test('돌리기 — 몰이에 시험 목록 · 개별 한도 · 동시 수를 �
   assert.equal(몰이흉내(t, { 한도ms: 0 }).calls[0].options.timeout, 0, '한도 0은 전체 제한 없이 돈다');
   const 없음 = 몰이흉내(t, { 응답: () => ({ 장부: null, tap: () => null, 결과: { status: 2, stderr: '펑' } }) }).result;
   assert.equal(없음.통과함, false); assert.match(없음.TAP오류, /장부가 없다/);
+});
+
+test('Windows에서만 묶음당 최대 네 파일을 돌리고 작은 PC와 Linux 일꾼의 병렬 수는 유지한다', (t) => {
+  for (const [platform, 코어, 기대] of [['win32', 24, 4], ['win32', 9, 3], ['win32', 2, 2], ['linux', 24, 8]]) {
+    const { calls } = 몰이흉내(t, { platform, 코어 });
+    assert.equal(calls[0].일.동시, 기대, platform + ' ' + 코어);
+  }
 });
 
 test('몰이 — 동시 수만큼 띄우고, 한도에 끊김을 먼저 적은 뒤 SIGKILL하며 그 뒤에 끝난 것은 적지 않는다 · 한도 0은 끊지 않는다 · 띄우기 오류를 적는다', async (t) => {

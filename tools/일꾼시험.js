@@ -949,6 +949,9 @@ for i in $(seq 0 15); do
 done
 [ -n "$got" ] || { say "개발 자리 둘이 15초 동안 다 찼다"; exit 202; }
 git -C ~/repo cat-file -e "$BASE^{commit}" 2>/dev/null || { say "서버 미러에 기준 커밋이 아직 없다"; exit 203; }
+# 자리마다 별도 HEAD와 인덱스를 둔다. git ls-files를 쓰는 시험은 희소 밖의 추적 경로도 알아야 한다.
+git clone -q --shared --no-tags --no-checkout ~/repo "$JOBDIR/w" &&
+  git -C "$JOBDIR/w" reset -q --mixed --no-refresh "$BASE" || { say "시험용 Git 인덱스 준비 실패"; exit 204; }
 node -e "$BOOT" "$A" list ~/repo "$BASE" "$JOBDIR/files.list" || { say "꺼낼 목록 실패"; exit 204; }
 xargs -0 -r -s 60000 git --literal-pathspecs -C ~/repo archive --format=tar "$BASE" -- < "$JOBDIR/files.list" | tar -x -i -C "$JOBDIR/w" || { say "기준 커밋 꺼내기 실패"; exit 204; }
 node -e "$BOOT" "$A" apply "$JOBDIR/patch.gz" "$JOBDIR/w" "$JOBDIR/tests.list" || { say "패치 적용 실패"; exit 205; }
@@ -986,14 +989,38 @@ fi
 mapfile -d '' -t T < "$JOBDIR/tests.list"
 cd "$JOBDIR/w" || exit 205
 say "dev-$got 자리 · 기준 \${BASE:0:10} 위 작업본으로 시험 \${#T[@]}개"
-CI=1 timeout ${Math.max(30, Math.floor(한도초))} node --test "\${T[@]}"`;
+CI=1 timeout ${Math.max(30, Math.floor(한도초))} node --test --test-reporter=tap "\${T[@]}"`;
+}
+
+// CLI와 검수 묶음에서만 자동 위임한다. 올리기용 파일별 판정과 읽기 기록은 관련시험의 기존 경로를 따른다.
+function 개발자동시험(root, 시험, { env = process.env, platform = process.platform, 돌림 = spawnSync,
+  환경찾기 = require('./관련시험.js').환경시험 } = {}) {
+  if (platform !== 'win32' || env.NODE_TEST_CONTEXT || env.SYNK_일꾼 === '끔' ||
+    require('./lib/ego차례.js').가드꺼짐(env) || 시험.length < 8 || path.resolve(root) !== path.resolve(__dirname, '..')) return null;
+  if (!시험.every(p => /^tests\/[^:*?"<>|\\]+\.test\.[cm]?js$/.test(p) && !p.split('/').includes('..')
+    && fs.existsSync(path.join(root, p)))) return null;
+  // 20개 경량 시험의 실측은 로컬 1.4초, 원격 준비 포함 37초였다. 짧은 묶음은 PC에서 제한해 실행한다.
+  if (시험.length < 24 && 시험.reduce((n, p) => n + fs.statSync(path.join(root, p)).size, 0) < 512 * 1024) return null;
+  if (환경찾기(root, 시험).length) return null;
+  const r = 돌림(process.execPath, [__filename, '--작업본', '--원격전용', ...시험], {
+    env, cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26, timeout: 21 * 60e3,
+  });
+  // 실제 실패는 그대로 보고한다. 준비 실패 · 불완전 TAP · 건너뜀은 로컬에서 전부 다시 확인한다.
+  const report = require('./관련시험.js').보고서판정(r.stdout || '');
+  const t = report.요약;
+  if (r.error || report.상태 !== '완료' || !t || t.시험 < 시험.length ||
+      t.건너뜀 !== 0 || t.취소 || t.할일 !== 0) return null;
+  if (r.status === 1 && t.실패수 > 0 && report.본실패 > 0) return r;
+  if (r.status !== 0 || report.실패취소단서 || t.시험 !== t.통과 || t.실패수) return null;
+  console.error('[일꾼시험] 작업본으로 원격 시험 %d파일 완료', 시험.length);
+  return r;
 }
 
 /** 이 PC에서 node --test로 돈다 → 종료 코드. */
 function 작업본로컬돌림({ root, 시험, env = process.env }) {
   const 새 = { ...env };
   delete 새.NODE_TEST_CONTEXT;
-  const p = spawnSync(process.execPath, ['--test', ...시험], { cwd: root, env: 새, stdio: 'inherit', windowsHide: true });
+  const p = spawnSync(process.execPath, ['--test', ...require('./lib/관련시험몰이.cjs').로컬인자(env), ...시험], { cwd: root, env: 새, stdio: 'inherit', windowsHide: true });
   return p.status ?? 1;
 }
 
@@ -1074,5 +1101,5 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
+module.exports = { 개발자동시험, 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
   작업본패치수집, 작업본실행, 작업본원격명령, 작업본적용글, 작업본로컬돌림, 패치묶기, 희소무늬맞나, 본문비밀있나 };

@@ -630,14 +630,14 @@ function 지시문인자빼기(argv) {
 }
 
 /** 이 PC의 오푸스워커로 대신 돈다. stdin은 이미 읽었으므로 그 글을 나만 읽는 임시 파일로 넘기고 끝나면 지운다. */
-async function 로컬실행(argv, env, { 원래글, 지시문파일 = null, 오푸스 = 기본오푸스, 요청모드덧 = null, 시작ms덧 = null }) {
+async function 로컬실행(argv, env, { 원래글, 지시문파일 = null, 오푸스 = 기본오푸스, 요청모드덧 = null, 시작ms덧 = null, 대체상세 = null }) {
   // 이 PC에서 대신 돌 때는 오푸스워커가 다시 서버로 보내지 않게 로컬로 못 박는다(무한 재귀 방지).
   const 로컬env = { ...env, SYNK_OPUS_LOCAL: '1' };
   // 라우팅 장부에 원격→로컬 대체로 남게 사유를 CLI 플래그로 붙인다(환경변수로는 넘기지 않는다 · CA2 · CA3). `--` 앞에만 붙인다.
   const 끝 = 전달경계(argv, ['--로컬사유']);
   if (!(끝 < 0 ? argv : argv.slice(0, 끝)).includes('--로컬사유')) argv = ['--로컬사유', 'fallback', ...argv];
   // 직접 원격오푸스워커 호출의 폴백은 장부 한 줄에 요청 모드(remote-direct)와 원격 대기까지 합친 시간을 남기게 덧으로 넘긴다(GB14 · 환경변수 아님).
-  const 장부덧 = 요청모드덧 ? { 요청모드덧, ...(Number.isFinite(시작ms덧) ? { 시작ms덧 } : {}) } : null;
+  const 장부덧 = 요청모드덧 ? { 요청모드덧, ...(대체상세 ? { 대체상세 } : {}), ...(Number.isFinite(시작ms덧) ? { 시작ms덧 } : {}) } : null;
   const 부르기 = (a) => (장부덧 ? 오푸스.실행(a, 로컬env, 장부덧) : 오푸스.실행(a, 로컬env));
   if (지시문파일) return 부르기(argv);
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-prompt-'));
@@ -907,7 +907,7 @@ const 글0나누기 = s => s.split('\0').filter(Boolean);
  * 파일은 링크를 따라가지 않고 열어(O_NOFOLLOW) 연 그 핸들로 확인하고 읽는다 — 확인과 읽기 사이에 링크로 바꿔치기해도 밖을 읽지 않는다.
  * 강제: 인덱스에 새로 올렸지만 .gitignore에 걸리는 파일(git add -f) — 서버의 기준 커밋에도 git add -f로 넣는다.
  */
-function 로컬스냅샷(뿌리, { 동기화경로 = null } = {}) {
+function 로컬스냅샷(뿌리, { 동기화경로 = null, 경로선택 = null, 원래글 = "", env = process.env } = {}) {
   // 호출자가 명시한 --동기화경로 전송 범위 제한은 SYNK_LOAD_GUARD=off여도 유지한다(r2 GA2).
   const 상태들 = new Map();
   const 보낼 = [], 지울 = [], 제외 = [];
@@ -940,6 +940,8 @@ function 로컬스냅샷(뿌리, { 동기화경로 = null } = {}) {
   };
   for (const [p, 표] of 표들) {
     // --동기화경로를 주면 그 밖의 미커밋은 보내지 않고 제외(충돌 보호)에 남긴다(3-2-1 · 미지정이면 그대로).
+    if (라우팅장부.별도산출물(p, 표, 원래글, 동기화경로, env)) { 제외.push({ path: p, 까닭: '다른 작업의 미추적 미디어' }); continue; }
+    if (경로선택 && !경로선택(p)) { 제외.push({ path: p, 까닭: '스마트 가드' }); continue; }
     if (!라우팅장부.동기화경로안(p, 동기화경로)) { 제외.push({ path: p, 까닭: '동기화경로 밖' }); continue; }
     if (막은폴더경로(p)) { 제외.push({ path: p, 까닭: '막은 폴더' }); continue; }
     if (비밀경로(p)) { 제외.push({ path: p, 까닭: '비밀 파일 이름' }); continue; }
@@ -3057,7 +3059,15 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
       if (잠금.슬롯) 알림(`서버 슬롯 ${잠금.슬롯}/${최대슬롯수}을 잡았다`);
       임대.슬롯 = 잠금.슬롯 ?? 0;
       if (지금헤드지문(폴더) !== 흐름.기준지문) throw new 원격차단오류('잠금을 기다리는 동안 이 PC의 HEAD가 바뀌었다');
-      return await 잠근채로({ env, 옵션, 원래, 흐름, 도구: { ...도구, 자리: 슬롯자리만들기(도구.자리, 잠금.슬롯) }, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대, 임대놓기, 계획, 구독초기걸림, 남은전송전초 });
+      // 잠금 뒤 미러 받고 작업본을 푸는 시간은 다른 작업을 기다리는 시간이 아니다.
+      // 첫 계정 임대부터는 남은 예산 하나를 다시 차감해 이후 재시도에도 상한을 지킨다.
+      const 준비시작 = Date.now();
+      let 준비마침 = false;
+      const 임대남은초 = () => {
+        if (!준비마침) { 전송전마감ms += Date.now() - 준비시작; 준비마침 = true; }
+        return 남은전송전초();
+      };
+      return await 잠근채로({ env, 옵션, 원래, 흐름, 도구: { ...도구, 자리: 슬롯자리만들기(도구.자리, 잠금.슬롯) }, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대, 임대놓기, 계획, 구독초기걸림, 남은전송전초: 임대남은초 });
     } finally { await 잠금.풀기({ 깨끗: 흐름.정리확인 !== false }); }
   } finally {
     clearInterval(심장);
@@ -3342,7 +3352,10 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       else 부르기('저장소 동기화', 동기화명령({ 작업ID, 머리, ...자리 }), { input: 묶음, timeout: 600000 });
     }
     // 2) 이 PC의 미커밋 변경 — 빈 폴더를 넘긴 뒤 claude-worker로 내려가 기준 커밋을 만든다.
-    const 스냅샷 = 로컬스냅샷(뿌리, { 동기화경로: 옵션.동기화경로, env });
+    const 스냅샷 = 로컬스냅샷(뿌리, { 동기화경로: 옵션.동기화경로, 원래글: 흐름.원지시, env });
+    if (스냅샷.제외.some(f => f.까닭 === '10 MiB 초과' && (옵션.동기화경로?.length || 흐름.원지시?.includes(path.posix.basename(f.path))))) {
+      throw new Error('지목한 파일이 10 MiB를 넘는다');
+    }
     const 보낼변경 = 스냅샷.보낼.length || 스냅샷.지울.length;
     부르기('작업 폴더 만들기', 작업본명령({ 작업ID, 머리, 앞길, 넘김: !보낼변경 && !슬롯묶음, 꺼냄: !슬롯묶음, ...자리 }), { timeout: 300000 });
     if (슬롯묶음) {
@@ -3718,6 +3731,11 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       알림(`🔴 결과를 반영하지 않았다 · ${키가림(e?.message || e)}\n[claude의 마지막 글]\n${키가림(성공.r.결과)}`);
       return 1;
     }
+    if (env.SYNK_SCHED_READ_ONLY === '1' && 항목들.length) {
+      알림('읽기 전용 예약에서 변경이 생겨 이 PC에 반영하지 않았다');
+      마무리 = true;
+      return 1;
+    }
     const 남기기 = 충돌 => {
       const 자리 = 보존하기(뿌리, 작업ID, 항목들, { 머리, 충돌, 결과: 키가림(성공.r.결과) });
       마무리 = true;
@@ -3850,12 +3868,16 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   const 장부씀 = !덧.장부생략 && !시험맥락 && !가드끔;
   const runId = crypto.randomUUID();
   const 시작ms = Date.now();
+  흐름.원지시 = 원래;
+  let 대체상세 = null;
   let 로컬폴백됨 = false;
   let 종료코드 = 1;
   try {
     종료코드 = await 원격으로(env, 옵션, 원래, 흐름, 도구);
     return 종료코드;
   } catch (e) {
+    대체상세 = 라우팅장부.대체원인(e);
+    덧.원인기록?.(대체상세);
     const 까닭 = 짧게(e?.message || e, 400);
     if (흐름.지시문시도) { 알림(`🔴 지시문을 보낸 뒤 실패했다 · 이 PC에서 다시 돌리지 않는다 · ${까닭}`); 종료코드 = 1; return 1; }
     if (e?.로컬대체불가) { 알림(`🔴 이 PC의 상태 때문에 멈췄다 · 이 PC에서 대신 돌지도 않는다 · ${까닭}`); 종료코드 = 1; return 1; }
@@ -3869,7 +3891,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     // 처음 읽은 스냅샷(원본 또는 카드 주입본)을 임시 파일로 넘겨, 서버를 기다리는 사이 p.md가 바뀌어도 처음 글 그대로 돈다(r2 GA1).
     const 폴백env = { ...env, SYNK_WORKER_MEMORY_INJECTED: '1' };
     const 폴백인자 = 지시문인자빼기(로컬인자(argv));
-    return (덧.로컬실행 || 로컬실행)(폴백인자, 폴백env, { 원래글: 원래, 지시문파일: null, ...(덧.로컬실행 ? {} : { 오푸스, 요청모드덧: 'remote-direct', 시작ms덧: 시작ms }) });
+    return (덧.로컬실행 || 로컬실행)(폴백인자, 폴백env, { 원래글: 원래, 지시문파일: null, ...(덧.로컬실행 ? {} : { 오푸스, 요청모드덧: 'remote-direct', 시작ms덧: 시작ms, 대체상세 }) });
   } finally {
     if (장부씀 && !로컬폴백됨) {
       // 지시문이 서버에 한 번도 나가지 않은 실패(열쇠 없음 · 서버 꺼짐 · 준비 실패 · 이 PC 상태)는 원격 실행도 로컬 실행도 아니다(r2 GA12).
@@ -3879,6 +3901,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
         라우팅장부.장부기록(덧.장부파일 || 라우팅장부.기본장부파일경로(env), {
           ts: new Date().toISOString(), runId, requestedMode: 'remote-direct',
           resolvedTarget: 원격감 ? 'remote' : 'aborted', reasonCode: 원격감 ? 'remote-direct' : 'remote-precheck-failed',
+          ...(대체상세 && !원격감 ? { fallbackDetail: 대체상세 } : {}),
           exitCode: 종료코드, durationMs: Date.now() - 시작ms, model: 옵션.model,
           ...(() => {
             let 출처 = null;
