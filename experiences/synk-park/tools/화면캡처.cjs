@@ -97,6 +97,9 @@ function 재기(page) {
         await page.goto(`${주소}?look=A`, { waitUntil: 'load' });
         await 열림기다리기(page);
         await page.click(`#lands button[data-land="${구역}"]`);
+        // 되돌리기 알림은 6초 뒤 닫힌다. 컴퓨터가 바빠 기다리고 찍는 데 그보다 오래 걸리면 단추를 누르기 전에 닫혔다(12-13 qa13).
+        // 사람이 알림에 손을 올린 것처럼 닫힘 시계를 멈춘다(park.mjs가 pointerenter에서 멈춘다)
+        await page.evaluate(() => { const t = document.getElementById('toast'); if (!t.hidden) t.dispatchEvent(new PointerEvent('pointerenter')); });
         await page.waitForTimeout(700);
         await 열림기다리기(page);
         const 파일 = path.join(출력, `${v.이름}_A_${구역}.png`);

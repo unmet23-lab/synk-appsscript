@@ -603,12 +603,15 @@ function updateOverlay() {
 
 // ───────── 화면 밖 친구 짚기. 폰 세로 화면은 세 친구만 깔끔하게 담는다(양끝을 친구 사이 빈틈에 맞춘다). 머리줄은 「다섯 친구」라고
 // 말하는데 둘이 안 보이니(12-13 카본 맹검 K48), 친구가 하나라도 보이는 동안 양끝 밖의 가장 가까운 친구를 얼굴과 이름으로 그쪽 끝에 붙여 둔다.
-// 이름에 꺾쇠만 달았던 판은 친구 이름인지 구역 이름인지 몰랐고 아래 구역 줄의 방향 표시와 겹쳐 읽혔다(같은 날 맹검). 얼굴은 고해상도굽기.py 얼굴
+// 이름에 꺾쇠만 달았던 판은 친구 이름인지 구역 이름인지 몰랐고 아래 구역 줄의 방향 표시와 겹쳐 읽혔다(같은 날 맹검). 얼굴은 고해상도굽기.py 얼굴.
+// 얼굴만 단 판은 끝에서 12px 떨어져 바로 위 친구의 이름표로 읽혔다(같은 날 여덟째 맹검 K57). 그래서 판을 화면 끝에 붙이고 바깥쪽에 꺾쇠를 단다.
+// 얼굴이 함께 있으니 구역 줄의 세모와 헷갈리지 않는다
 const peekEls = {};
 for (const side of ['l', 'r']) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = `peek is-${side}`; b.hidden = true;
-  b.innerHTML = '<img alt="" width="32" height="32" decoding="async"><span></span>';
+  const chevron = side === 'l' ? 'M6.5 1.5 2 6l4.5 4.5' : 'M1.5 1.5 6 6l-4.5 4.5';
+  b.innerHTML = `<svg viewBox="0 0 8 12" aria-hidden="true"><path d="${chevron}"/></svg><img alt="" width="32" height="32" decoding="async"><span></span>`;
   b.addEventListener('click', () => { if (heldJust() || !b.dataset.char) return; hint(false); meet(b.dataset.char); });
   tagsEl.append(b);
   peekEls[side] = { el: b, id: null, y: -1 };
@@ -786,7 +789,7 @@ function fillCard(id) {
   extra.replaceChildren();
   // 친구는 글로 적는다(같은 얼굴 사진 넉 장이 AI 사진처럼 보였고, 둘째 줄이 판 아래에서 잘렸다).
   // 일터는 두 칸씩 실사 VR 현장 스틸, 이름, 장소를 놓는다. 글과 번호, 화살표만 채운 격자는 문서형 표 같았고(12-13 카본 맹검 K47 다섯 판),
-  // 비슷한 사진이 한 줄에 붙지 않게 WORKPLACES 순서를 섞어 두었다. 광장에 가게가 그려진 곳은 칸에 올라가면 장면 속 그 가게 간판이 함께 켜진다
+  // 사진은 사람 없는 현장이다(직원 정면 사진은 여덟 칸이 같은 얼굴로 보였다, looks.mjs WORKPLACES). 광장에 가게가 그려진 곳은 칸에 올라가면 장면 속 그 가게 간판이 함께 켜진다
   if (id === 'work') {
     const grid = document.createElement('div'); grid.className = 'workmap';
     WORKPLACES.forEach((w) => {

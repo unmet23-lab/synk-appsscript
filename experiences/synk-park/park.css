@@ -87,13 +87,14 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .shop-line{display:block;width:1px;height:12px;background:rgba(255,255,255,.8)}
 .shop-box{display:block;padding:6px 10px 7px;background:var(--plate);border:1px solid var(--plate-line);font-size:12.5px;font-weight:700;letter-spacing:-.02em;line-height:1.2;white-space:nowrap;transition:background .2s,color .2s,border-color .2s}
 .shop:hover .shop-box,.shop:focus-visible .shop-box,.shop.is-on .shop-box{background:var(--paper);color:var(--ink);border-color:var(--paper)}
-/* 화면 밖 친구 짚기: 양끝 안쪽에 붙는 작은 판. 누르면 그 친구 쪽으로 돌아 인사한다 */
-/* 화면 밖 친구: 얼굴 그림과 이름. 꺾쇠는 아래 구역 줄의 방향 표시와 겹쳐 읽혀 뺐다 */
-.peek{position:absolute;top:0;display:flex;align-items:center;gap:8px;height:42px;padding:4px 12px 4px 4px;pointer-events:auto;color:var(--paper);background:var(--plate);border:1px solid var(--plate-line);box-shadow:var(--lift);font-size:13px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;will-change:transform;transition:background .2s,color .2s,border-color .2s}
+/* 화면 밖 친구 짚기: 화면 끝에 붙은 작은 판에 바깥쪽 꺾쇠, 얼굴, 이름. 누르면 그 친구 쪽으로 돌아 인사한다.
+   끝에서 떨어진 판은 바로 위 친구의 이름표로 읽혀서(12-13 여덟째 맹검 K57) 끝에 붙이고 그쪽 선을 뺀다 */
+.peek{position:absolute;top:0;display:flex;align-items:center;gap:8px;height:42px;padding:4px 12px 4px 10px;pointer-events:auto;color:var(--paper);background:var(--plate);border:1px solid var(--plate-line);box-shadow:var(--lift);font-size:13px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;will-change:transform;transition:background .2s,color .2s,border-color .2s}
 .peek[hidden]{display:none}
-.peek.is-l{left:12px}
-.peek.is-r{right:12px;flex-direction:row-reverse;padding:4px 4px 4px 12px}
+.peek.is-l{left:0;border-left:0}
+.peek.is-r{right:0;border-right:0;flex-direction:row-reverse;padding:4px 10px 4px 12px}
 .peek img{width:32px;height:32px;object-fit:cover;background:#1a1a1a}
+.peek svg{width:8px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .peek:hover,.peek:focus-visible{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 .bubble{pointer-events:none;transition:opacity .3s}
 .bubble.is-gone{opacity:0}

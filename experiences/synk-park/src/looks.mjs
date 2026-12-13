@@ -50,9 +50,9 @@ export const LANDS = Object.freeze([
   }
 ]);
 
-// 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳(place는 experiences/path-vr-hub/copy.mjs 한국어 카드의 장소 줄, 사진은 tools/일터사진.py가 그 카드에서 줄인 것).
-// 안내판은 두 칸씩 사진을 놓으므로, 책상 뒤에 직원이 선 비슷한 사진(호텔 · 무역 · 의료 · 뷰티 · 공항)이 한 줄에 붙지 않게 순서를 섞는다
-// (12-13 처음 사진 칸은 같은 얼굴 넉 장이 나란히 보여 AI 사진처럼 읽혔다). 광장에 가게가 그려진 호텔 · 카페 · 공항이 먼저 온다
+// 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳(place는 experiences/path-vr-hub/copy.mjs 한국어 카드의 장소 줄).
+// 안내판 사진은 tools/일터사진.py가 그 체험 안의 사람 없는 현장 사진에서 줄인 것이다. 직원이 정면을 보고 선 카드 사진은 여덟 칸이
+// 같은 얼굴처럼 보였다(12-13 여덟째 맹검 C065). 면접만 면접관 세 사람이 곧 현장이라 그대로 둔다. 광장에 가게가 그려진 호텔 · 카페 · 공항이 먼저 온다
 export const WORKPLACES = Object.freeze([
   { id: 'hotel', name: '호텔 프런트', place: '서울 5성급 호텔 로비', href: 'https://synk.im/path/workday/' },
   { id: 'cafe', name: '카페 바리스타', place: '서울 연남동 스페셜티 카페', href: 'https://synk.im/path/cafe/' },

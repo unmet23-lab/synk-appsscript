@@ -8,7 +8,7 @@
   python -I experiences/synk-park/tools/고해상도굽기.py 합치기 <작업 폴더> [--결 A] [--그림자 해|gpt] [--해방위 -120] [--해고도 48]
   python -I experiences/synk-park/tools/고해상도굽기.py 그림자 <작업 폴더> [--해방위 …]   (합치기가 남긴 중간 자료로 그림자만 다시)
   python -I experiences/synk-park/tools/고해상도굽기.py 상자 <작업 폴더> [--결 A] [--덧 1.5]
-  python -I experiences/synk-park/tools/고해상도굽기.py 설명그림 <360 그림> [--출력 experiences/synk-park/assets/brief]
+  python -I experiences/synk-park/tools/고해상도굽기.py 설명그림 <360 그림> [--위 24.3] [--아래 -42] [--출력 experiences/synk-park/assets/brief]
   python -I experiences/synk-park/tools/고해상도굽기.py 얼굴 <360 그림> [--결 A] [--크기 96]
 
 왜 이렇게 하나
@@ -41,9 +41,9 @@
   얼굴       looks.mjs의 그 결 chars(넓히기 전 상자로 되돌려)에서 친구마다 머리를 담은 정사각 얼굴 그림을 떠
              assets/looks/<결>/friends/<id>.webp로 쓴다. 폰에서 화면 밖 친구를 짚는 판(park.mjs updatePeeks)이 쓴다.
              넓히기 전 상자로 몽글|솔리오, 유주|비토 빈틈의 가운데 경도를 재어 portrait(폰 세로 화면 첫 틀)로 적는다.
-  설명그림   다 된 360도 그림에서 공원 계획 쪽 첫 화면 그림을 메르카토르 투영(가로 160도, 위 28.3도 ~ 아래 45도)으로 뽑는다.
+  설명그림   다 된 360도 그림에서 공원 계획 쪽 첫 화면 그림을 메르카토르 투영(가로 160도, 위 24.3도 ~ 아래 -42도)으로 뽑는다.
              세로선이 곧고, 둥근 것은 둥글게 남는다(원통 원근은 눈높이 아래를 세로로 늘렸다). 폰은 가운데 3:2만 보이니 다섯 친구가 가운데 120도 안에 든다.
-             → park-A.webp(2400×1200), park-A-1200.webp
+             위끝은 대문 들보 바로 아래, 아래끝은 친구들 발끝보다 6도쯤 아래다. → park-A.webp(가로 2400, 높이는 위아래 끝에서), park-A-1200.webp
 
 좌표
   경도는 정면 0도에서 오른쪽이 +, 위도는 눈높이 0도에서 위가 +(looks.mjs와 같다). 등장방형 x = (경도/360 + 0.5)·W.
@@ -808,11 +808,14 @@ def 단계_합치기(a):
 # 바닥에 그려 합친다(물체 그림자 = 단면 그림자의 합). 친구 다섯은 거의 둥근 몸이라 이 근사로 모양이 맞는다.
 # 처음에는 실루엣을 해와 수직인 납작한 판으로 세웠는데, 판 끝이 몸 앞으로 비어져 나와 몽글 앞에 그림자 조각이 생겼다(12-13 둘째 시험).
 # 반그림자는 가림 높이가 높을수록 넓어지고(해 지름 0.53도), 발이 닿는 곳에는 짧은 접지 그늘을 더한다. 그늘 색은 같은 광장 나무 그늘의 비다.
+# 떠 있는 솔리오의 해 그림자는 해 반대쪽(오른쪽 뒤)으로 0.6 남짓 밀려 노야 몸 뒤에 떨어진다. 그래서 바로 밑 바닥이 볕 그대로라
+# 구를 오려 붙인 듯 떠 보였다(12-13 여덟째 맹검 C096). 떠 있는 친구는 단면을 밀지 않고 바로 아래로 떨어뜨린 원을 넓게 흐려
+# 옅은 그늘(떠그늘)을 더한다. 하늘빛 가림만으로는 2% 남짓이라 보이지 않으므로 사진가가 띄운 물건 밑에 두는 그늘처럼 일부러 짙게 둔다
 떠있는캐릭터 = {'solio'}
 
 
 def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수=160):
-    """친구마다 해 그림자 짙기(0~1)와 접지 그늘(0~1). LON · LAT는 블록 경위도(도), 알파들은 {이름: 블록 α}. 눈높이를 1로 둔다."""
+    """친구마다 해 그림자 짙기(0~1), 접지 그늘(0~1), 떠 있는 친구 밑 그늘(0~1). LON · LAT는 블록 경위도(도), 알파들은 {이름: 블록 α}. 눈높이를 1로 둔다."""
     We, He = 판크기_
     y0, y1, x0, x1 = 블록
     h, w = LON.shape
@@ -848,6 +851,7 @@ def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수
                 자리[c]['D'] = float(np.mean([d for _, d in 이웃]))
     짙기 = np.zeros((h, w), np.float32)
     접지 = np.zeros((h, w), np.float32)
+    떠 = np.zeros((h, w), np.float32)
     # 반그림자: 가림 높이 y에서 바닥까지 광선 길이 t = y / sin(고도), 그림자 가장자리 폭은 t · 0.0093(해 지름).
     # 발 거리(1.4 ~ 2)에서 판 화소로 t · 6화소 안팎 — σ는 그 절반 남짓에 그림 자체의 부드러움 1화소를 더한다
     σ단 = [1.0, 1.8, 2.8, 3.9]
@@ -861,6 +865,7 @@ def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수
         꼭대기 = 1 + D * math.tan(math.radians(v['위']))
         바닥높이 = max(0.0, 1 + D * math.tan(math.radians(v['발위도']))) if c in 떠있는캐릭터 else 0.0
         통 = [np.zeros((h, w), np.uint8) for _ in σ단]
+        밑통 = np.zeros((h, w), np.uint8) if c in 떠있는캐릭터 else None
         원수 = 0
         for yk in np.linspace(바닥높이, 꼭대기, 단수):
             줄 = int(round((0.5 - math.degrees(math.atan2(yk - 1, D)) / 180) * He - 0.5 - y0))
@@ -883,11 +888,22 @@ def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수
                 X = (lon_ / 360 + 0.5) * We - 0.5 - x0; Y = (0.5 - lat_ / 180) * He - 0.5 - y0
                 cv2.fillPoly(통[b], [np.round(np.stack([X, Y], -1) * 16).astype(np.int32)], 255, lineType=cv2.LINE_8, shift=4)
                 원수 += 1
+                if 밑통 is not None:  # 같은 단면을 밀지 않고 바로 아래 바닥에
+                    px = Cx + 가 * rx + 반 * np.cos(각); pz = Cz + 가 * rz + 반 * np.sin(각)
+                    lon_ = np.degrees(np.arctan2(px, pz)); lat_ = -np.degrees(np.arctan(1 / np.hypot(px, pz)))
+                    X = (lon_ / 360 + 0.5) * We - 0.5 - x0; Y = (0.5 - lat_ / 180) * He - 0.5 - y0
+                    cv2.fillPoly(밑통, [np.round(np.stack([X, Y], -1) * 16).astype(np.int32)], 255, lineType=cv2.LINE_8, shift=4)
         값 = np.zeros((h, w), np.float32)
         for b, g in enumerate(σ단):
             if 통[b].any():
                 값 = np.maximum(값, cv2.GaussianBlur(통[b].astype(np.float32) / 255, (0, 0), g))
         짙기 = np.maximum(짙기, 값)
+        if 밑통 is not None and 밑통.any():
+            # 떠그늘: 바로 아래 원 덩어리를 그 크기의 절반 σ로 넓게 흐리고 가운데를 1로 맞춘다(가장자리가 보이지 않게)
+            반지름 = math.sqrt(float((밑통 > 0).sum()) / math.pi)
+            흐림 = cv2.GaussianBlur(밑통.astype(np.float32) / 255, (0, 0), max(4.0, 0.5 * 반지름))
+            떠 = np.maximum(떠, 흐림 / max(float(흐림.max()), 1e-6))
+            v['떠그늘반지름'] = round(반지름, 1)
         if c not in 떠있는캐릭터:
             # 접지 그늘: 실루엣 아래 10%를 부드럽게 퍼뜨린다 — 발이 바닥에 닿은 곳만 짙게(몸 위쪽까지 번지지 않게)
             높이 = v['위'] - v['발위도']
@@ -895,7 +911,7 @@ def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수
             접지 = np.maximum(접지, np.clip(cv2.GaussianBlur(밑, (0, 0), 4.0) * 2.4, 0, 1))
         v['단면'] = 원수
         v['그림자화소'] = int((값 > 0.5).sum())
-    return 짙기, 접지, 자리
+    return 짙기, 접지, 떠, 자리
 
 
 def 그림자입히기(a, 빈=None):
@@ -914,11 +930,11 @@ def 그림자입히기(a, 빈=None):
         그늘 = z['그늘'].astype(np.float32)
     else:
         LON, LAT = 블록경위(y0, y1, x0, x1, We, He)
-        짙기, 접지, 자리 = 해그림자(LON, LAT, 알파들, a.해방위, a.해고도, (We, He), (y0, y1, x0, x1))
+        짙기, 접지, 떠, 자리 = 해그림자(LON, LAT, 알파들, a.해방위, a.해고도, (We, He), (y0, y1, x0, x1))
         R = np.array(a.그늘색, np.float32)
-        그늘 = (1 - 짙기[..., None] * (1 - R)) * (1 - a.접지세기 * 접지[..., None])
+        그늘 = (1 - 짙기[..., None] * (1 - R)) * (1 - a.접지세기 * 접지[..., None]) * (1 - a.떠그늘 * 떠[..., None])
         그늘 = np.maximum(그늘, a.해바닥)
-        기록.update({'해방위': a.해방위, '해고도': a.해고도, '그늘색': [float(x) for x in R], '친구': {c: {k: round(v_, 3) if isinstance(v_, float) else v_ for k, v_ in v.items()} for c, v in 자리.items()}})
+        기록.update({'해방위': a.해방위, '해고도': a.해고도, '그늘색': [float(x) for x in R], '떠그늘': a.떠그늘, '친구': {c: {k: round(v_, 3) if isinstance(v_, float) else v_ for k, v_ in v.items()} for c, v in 자리.items()}})
     블 = 블빈 * 그늘
     블 = 블 * (1 - α합[..., None]) + 색합
     판 = 빈.copy()
@@ -1009,16 +1025,18 @@ def 단계_얼굴(a):
 def 단계_설명그림(a):
     eq = 그림읽기(Path(a.그림))
     He, We = eq.shape[:2]
-    W, H, 폭 = 2400, 1200, 160.0
+    W, 폭 = 2400, 160.0
     f = W / math.radians(폭)
     # 세로는 메르카토르로 편다 — 원통 원근(tan)은 눈높이 아래를 세로로 늘려 솔리오 구슬이 달걀처럼 보였다(12-13).
     # 메르카토르는 좁은 곳의 모양을 지켜 둥근 것은 둥글게, 선 것은 곧게 남는다
     메 = lambda 도: math.log(math.tan(math.pi / 4 + math.radians(도) / 2))
     # 위끝은 대문 들보 바로 아래(24.3도)다. 28도에서 자르니 들보와 서까래가 반쯤 잘려 흰 바탕에 맞닿았다(12-13 카본 맹검 C014).
-    # 지붕(34~37.5도)까지 담으면 그림이 길어져 첫 화면에서 친구들 발이 잘린다
-    위끝 = a.위
+    # 지붕(34~37.5도)까지 담으면 그림이 길어져 첫 화면에서 친구들 발이 잘린다.
+    # 아래끝은 친구들 발끝(-35.5도 안팎)보다 6도쯤 아래다. 2:1로 -45도까지 담고 넓은 화면에서 위를 잘라 쓰니 남산타워 허리가 잘렸고
+    # 첫 화면 아래끝은 발 바로 밑에서 끊겼다(12-13 여덟째 맹검 C021). 이제 그림 높이를 위끝과 아래끝으로 정하고 화면은 자르지 않고 담는다
+    위끝, 아래 = a.위, a.아래
     위y = 메(위끝)
-    아래 = math.degrees(2 * math.atan(math.exp(위y - H / f)) - math.pi / 2)
+    H = int(round((위y - 메(아래)) * f))
     xs = (np.arange(W) + 0.5) / W * 폭 - 폭 / 2
     ys = (np.arange(H) + 0.5)
     lat = np.degrees(2 * np.arctan(np.exp(위y - ys / f)) - math.pi / 2)
@@ -1031,8 +1049,8 @@ def 단계_설명그림(a):
     o = Path(a.출력); o.mkdir(parents=True, exist_ok=True)
     im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
     im.save(o / 'park-A.webp', 'WEBP', quality=84, method=6)
-    im.resize((1200, 600), Image.LANCZOS).save(o / 'park-A-1200.webp', 'WEBP', quality=86, method=6)
-    print(f'설명그림: {o / "park-A.webp"} (위 {위끝:.1f}도 ~ 아래 {아래:.1f}도, 가로 {폭:.0f}도)')
+    im.resize((1200, round(H / 2)), Image.LANCZOS).save(o / 'park-A-1200.webp', 'WEBP', quality=86, method=6)
+    print(f'설명그림: {o / "park-A.webp"} {W}×{H} (위 {위끝:.1f}도 ~ 아래 {아래:.1f}도, 가로 {폭:.0f}도, 가로세로 {W / H:.3f})')
 
 
 def main():
@@ -1050,6 +1068,7 @@ def main():
         s.add_argument('--해고도', type=float, default=48.0)
         s.add_argument('--그늘색', type=float, nargs=3, default=[0.56, 0.61, 0.68], help='그림자 속 바닥 / 볕 든 바닥(빨강 초록 파랑) — 같은 광장 나무 그늘에서 잼')
         s.add_argument('--접지세기', type=float, default=0.22)
+        s.add_argument('--떠그늘', type=float, default=0.3, help='떠 있는 친구 바로 밑 바닥을 가운데에서 이만큼 어둡게(0이면 없음)')
         s.add_argument('--해바닥', type=float, default=0.42, help='그림자와 접지 그늘을 겹쳐도 이보다 어둡게 하지 않는다')
     s = sub.add_parser('합치기'); s.add_argument('작업'); s.add_argument('--결', default='A')
     s.add_argument('--그림자세기', type=float, default=0.72); s.add_argument('--그림자바닥', type=float, default=0.5)
@@ -1060,7 +1079,7 @@ def main():
     s.set_defaults(fn=단계_그림자)
     s = sub.add_parser('상자'); s.add_argument('작업'); s.add_argument('--결', default='A'); s.add_argument('--덧', type=float, default=1.5)
     s.set_defaults(fn=단계_상자)
-    s = sub.add_parser('설명그림'); s.add_argument('그림'); s.add_argument("--위", type=float, default=24.3)
+    s = sub.add_parser('설명그림'); s.add_argument('그림'); s.add_argument("--위", type=float, default=24.3); s.add_argument('--아래', type=float, default=-42.0)
     s.add_argument('--출력', default=str(Path(__file__).resolve().parents[1] / 'assets' / 'brief')); s.set_defaults(fn=단계_설명그림)
     s = sub.add_parser('얼굴'); s.add_argument('그림'); s.add_argument('--결', default='A'); s.add_argument('--크기', type=int, default=96)
     s.set_defaults(fn=단계_얼굴)

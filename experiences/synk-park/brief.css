@@ -53,7 +53,11 @@ img{display:block;max-width:100%}
   /* 두 줄 제목이면 1440×900 첫 화면에서 그림이 친구들 머리에서 끊겼다. 한 줄로 두어도 가는 줄과 굵은 줄의 대비는 그대로다 */
   .say h1{font-size:min(4.6vw,8.6vh,68px)}
   .say h1>span{display:inline}
-  .park-img img{aspect-ratio:2.25/1;object-position:50% 100%}
+  .say-in{padding-top:clamp(16px,3vh,40px)}
+  /* 그림은 자르지 않고 첫 화면 높이에 맞춰 담는다. 위를 잘라 쓰니 남산타워 허리가 잘렸고, 아래는 발 바로 밑에서 화면이 끊겼다(12-13 여덟째 맹검 C021).
+     그림 위끝까지 글이 약 420px이라, 남은 높이에 그림 가로세로(2400×1071)를 곱한 너비로 줄인다. 아주 낮은 창에서는 640px 아래로 줄이지 않는다 */
+  .park{width:min(100%,max(640px,calc((100svh - 432px) * 2.241)));margin:28px auto 0}
+  .park-img img{aspect-ratio:2400/1071}
 }
 
 .rows{border-top:1px solid var(--ink)}
@@ -108,7 +112,7 @@ table.cmp{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6}
   .sec{padding:56px 0}
   .park{margin:40px calc(var(--gut) * -1) 0}
   .park-img{border-radius:0;outline:0}
-  .park-img img{aspect-ratio:16/10}
+  .park-img img{aspect-ratio:1.8/1}
   .park figcaption{padding:0 var(--gut)}
   .two{grid-template-columns:1fr}
   .two>div{padding:24px 0}
