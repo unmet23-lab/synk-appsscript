@@ -1139,3 +1139,192 @@ test('main 들기 — 글 출력에 「가볍게:」 줄이 있다', () => 끔�
     assert.ok(fs.existsSync(path.join(사본, 'docs/캐릭터/정본/몽글.png')), '미리 보기는 빼지 않는다');
   } finally { console.log = 앞; t.치우기(); }
 }));
+
+// ── 치우기(12-13 C: 공간): 끝을 거치지 못한 옛 예약 사본 ─────────────────────────────────
+
+const 두자리 = (n) => String(n).padStart(2, '0');
+/** 예약 사본 이름 — 시각은 ms에서 만든다(시험이 날짜에 기대지 않게, GPT GA13) */
+const 예약이름at = (작업, ms) => { const d = new Date(ms); return `sched-${작업}-${두자리(d.getMonth() + 1)}${두자리(d.getDate())}-${두자리(d.getHours())}${두자리(d.getMinutes())}`; };
+const 관리폴더 = (자리) => path.resolve(자리, /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(자리, '.git'), 'utf8'))[1]);
+
+test('치우기 — 만들다 멈춘 사본(locked initializing)은 3시간, 그 밖은 24시간 뒤 깨끗할 때만 치우고, 커밋 · git 밖 파일 · 사람 잠금 · 등록과 다른 저장소는 둔다', () => {
+  const t = 판();
+  try {
+    const g = 깃(t.메인);
+    g('worktree', 'remove', '--force', t.사본);   // 판()의 사본 이름은 날짜가 박혀 있어 이 시험에서는 뺀다
+    const 방 = path.join(t.메인, '.claude', 'worktrees');
+    const 지금 = Date.now();
+    const 이름 = (작업) => 예약이름at(작업, 지금 - 60 * 60_000);
+    const 만들기 = (작업, 가지 = `worktree-${이름(작업)}`) => { const 자리 = path.join(방, 이름(작업)); g('worktree', 'add', '-q', '-b', 가지, 자리, 'origin/master'); return 자리; };
+    const 멈춤 = 만들기('origin-build');
+    fs.writeFileSync(path.join(관리폴더(멈춤), 'locked'), 'initializing');
+    const 깨끗 = 만들기('origin-plan');
+    const 밖 = path.join(t.뿌리, '공용모듈');
+    쓰기(밖, 'index.js', '지키기\n');
+    fs.symlinkSync(밖, path.join(깨끗, 'node_modules'), 'junction');
+    const 손가지 = 만들기('synk-sns-final-check', '손가지');
+    const 남음 = 만들기('origin-chief');
+    쓰기(남음, '.tmp/결과.json', '{}');
+    const 앞섬 = 만들기('session-retro');
+    쓰기(앞섬, '새.md', '새\n');
+    깃(앞섬)('add', '-A'); 깃(앞섬)('commit', '-q', '-m', '올리지 않음');
+    const 사람잠금 = 만들기('synk-daily-lab');
+    g('worktree', 'lock', '--reason', '손으로 보는 중', 사람잠금);
+    // 사람이 initializing으로 시작하는 까닭을 적어 잠근 사본(GA7)
+    const 비슷한잠금 = 만들기('synk-daily-sns');
+    g('worktree', 'lock', '--reason', 'initializing manual review', 비슷한잠금);
+    // 등록된 사본을 옮기고 그 자리에 다른 저장소를 둔 것(GA6) — 그 저장소는 깨끗하고 HEAD가 그 origin에 있다
+    const 옮김 = 만들기('origin-dash');
+    fs.renameSync(옮김, path.join(t.뿌리, '옮긴 사본'));
+    깃(t.뿌리)('clone', '-q', t.원격, 옮김);
+    const 껍데기 = path.join(방, 예약이름at('origin-plan', 지금 - 59 * 60_000));
+    fs.mkdirSync(껍데기);
+    fs.writeFileSync(path.join(껍데기, '.git'), `gitdir: ${path.join(t.메인, '.git', 'worktrees', '없는-관리')}\n`);
+    const 미리 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 5 * 60 * 60_000 });
+    assert.equal(미리.결과, '미리 보기');
+    assert.deepEqual(미리.치움.map((x) => x.이름), [path.basename(멈춤)]);
+    assert.ok(fs.existsSync(멈춤), '미리 보기는 지우지 않는다');
+
+    // 5시간 뒤: 만들다 멈춘 사본만(3시간 한도). 나머지는 24시간이 안 됐다
+    const 다섯 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 5 * 60 * 60_000, 실행: true });
+    assert.deepEqual([다섯.치움.map((x) => x.이름), 다섯.오류], [[path.basename(멈춤)], []]);
+    assert.ok(!fs.existsSync(멈춤));
+    assert.doesNotMatch(g('worktree', 'list', '--porcelain'), new RegExp(path.basename(멈춤)), '등록도 거둔다(prune 없이)');
+    assert.deepEqual(다섯.가지, [`worktree-${path.basename(멈춤)}`], 'origin에 다 든 기본 가지도 지운다');
+    assert.ok(fs.existsSync(껍데기), '껍데기도 24시간 전에는 둔다');
+
+    // 이틀 뒤: 깨끗한 사본 둘과 껍데기를 거두고, 정션 너머는 그대로다. 이 도구가 짓지 않은 가지(손가지)는 둔다
+    const 이틀 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 48 * 60 * 60_000, 실행: true });
+    assert.deepEqual([이틀.치움.map((x) => x.이름).sort(), 이틀.껍데기.map((x) => x.이름), 이틀.오류], [[path.basename(깨끗), path.basename(손가지)].sort(), [path.basename(껍데기)], []]);
+    assert.deepEqual(이틀.가지, [`worktree-${path.basename(깨끗)}`]);
+    assert.ok(!fs.existsSync(깨끗) && !fs.existsSync(껍데기) && !fs.existsSync(손가지));
+    assert.ok(g('branch', '--list', '손가지').trim(), '이 도구가 짓지 않은 가지는 지우지 않는다');
+    assert.equal(fs.readFileSync(path.join(밖, 'index.js'), 'utf8'), '지키기\n', '정션 너머 원본은 그대로');
+    const 둠 = Object.fromEntries(이틀.둠.map((x) => [x.이름, x.까닭]));
+    assert.match(둠[path.basename(남음)], /git 밖 파일/);
+    assert.match(둠[path.basename(앞섬)], /origin에 없는 커밋/);
+    assert.match(둠[path.basename(사람잠금)], /잠가 둠/);
+    assert.match(둠[path.basename(비슷한잠금)], /잠가 둠/);
+    assert.match(둠[path.basename(옮김)], /gitdir 파일이 아니다/);
+    for (const p of [남음, 앞섬, 사람잠금, 비슷한잠금, path.join(옮김, '.git')]) assert.ok(fs.existsSync(p));
+  } finally { t.치우기(); }
+});
+
+test('치우기 — 옮긴 뒤 다시 봐 그 사이 생긴 파일이 있으면 제자리로 되돌리고 잠금도 되돌리며, 확인 전에 멈춘 폴더는 되돌리기만 하고 확인 뒤 멈춘 폴더만 마저 지운다(GPT GA2 · r2 GA1 · GA6 · r3 GA2 · GA3)', () => {
+  const t = 판();
+  try {
+    const g = 깃(t.메인);
+    g('worktree', 'remove', '--force', t.사본);
+    const 방 = path.join(t.메인, '.claude', 'worktrees');
+    const 지금 = Date.now();
+    const 만들기 = (작업) => { const 자리 = path.join(방, 예약이름at(작업, 지금 - 60 * 60_000)); g('worktree', 'add', '-q', '-b', `worktree-${path.basename(자리)}`, 자리, 'origin/master'); return 자리; };
+    const 멈춤 = 만들기('origin-build');
+    fs.writeFileSync(path.join(관리폴더(멈춤), 'locked'), 'initializing');
+    const 새결과 = path.join(멈춤, '방금 만든 결과.md');
+    const r = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 5 * 60 * 60_000, 실행: true, 치우기직전: (자리) => fs.writeFileSync(path.join(자리, '방금 만든 결과.md'), '잃으면 안 됨\n') });
+    assert.deepEqual(r.치움, []);
+    assert.match(r.오류[0].까닭, /치우기 직전에 파일이 생겼다/);
+    assert.equal(fs.readFileSync(새결과, 'utf8'), '잃으면 안 됨\n', '제자리로 되돌렸다');
+    assert.deepEqual(fs.readdirSync(방).filter((n) => n.includes('.치우는중-') || n.includes('.지울것-')), [], '옮긴 이름이 남지 않는다');
+    assert.equal(fs.readFileSync(path.join(관리폴더(멈춤), 'locked'), 'utf8').trim(), 'initializing', '푼 잠금을 되돌린다');
+
+    // 안에서 쓰는 프로세스가 있는 사본(산 세션)은 옮기기가 거절되고, 공용 node_modules 정션도 끊지 않는다(Fable 설계 검토)
+    fs.rmSync(새결과);
+    const 밖 = path.join(t.뿌리, '공용모듈');
+    쓰기(밖, 'index.js', '지키기\n');
+    fs.symlinkSync(밖, path.join(멈춤, 'node_modules'), 'junction');
+    const 산 = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { cwd: 멈춤, stdio: 'ignore' });
+    try {
+      const 산세션 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 5 * 60 * 60_000, 실행: true });
+      assert.deepEqual(산세션.치움, []);
+      assert.match(산세션.오류.map((x) => x.까닭).join(' / '), /쓰는 손이 있어 옮기지 못함/);
+      assert.ok(fs.lstatSync(path.join(멈춤, 'node_modules')).isSymbolicLink(), '산 세션의 정션은 그대로다');
+    } finally { 산.kill(); }
+    for (let i = 0; i < 50 && 산.exitCode === null && 산.signalCode === null; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    fs.unlinkSync(path.join(멈춤, 'node_modules'));
+    쓰기(멈춤, '방금 만든 결과.md', '잃으면 안 됨\n');
+
+    // 사람이 git rm으로 지움을 올려 둔 사본은 미커밋 작업이라 둔다(r2 GA1)
+    fs.rmSync(새결과);
+    깃(멈춤)('rm', '-q', 'docs/마케팅/편A/기획.md');
+    const 지움둠 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 5 * 60 * 60_000, 실행: true });
+    assert.deepEqual(지움둠.치움, []);
+    assert.match(지움둠.둠.find((x) => x.이름 === path.basename(멈춤)).까닭, /미커밋/);
+    깃(멈춤)('reset', '-q', '--hard');
+
+    // 이제 깨끗하다 — 옮겨서 지운다
+    const 뒤 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 5 * 60 * 60_000, 실행: true });
+    assert.deepEqual([뒤.치움.map((x) => x.이름), 뒤.오류], [[path.basename(멈춤)], []]);
+    assert.ok(!fs.existsSync(멈춤));
+    assert.deepEqual(fs.readdirSync(방).filter((n) => n.includes('.치우는중-') || n.includes('.지울것-')), []);
+    assert.doesNotMatch(g('worktree', 'list', '--porcelain'), new RegExp(path.basename(멈춤)), '등록도 거둔다');
+
+    // 옮긴 뒤 확인 전에 멈춘 폴더(치우는중)는 나이와 상관없이 지우지 않는다. 원래 자리가 비었으면 되돌리기만 한다
+    const 확인전 = 만들기('origin-plan');
+    const 확인전이름 = `${path.basename(확인전)}.치우는중-999`;
+    쓰기(확인전, '옮긴 뒤 생긴 결과.md', '잃으면 안 됨\n');
+    fs.renameSync(확인전, path.join(방, 확인전이름));
+    const 미리 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금 });
+    assert.deepEqual([미리.치움, 미리.둠.find((x) => x.이름 === 확인전이름)?.까닭], [[], '옮긴 뒤 확인 전에 멈춤 — 실행하면 원래 자리로 되돌린다']);
+    const 되돌림 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금, 실행: true });
+    assert.deepEqual([되돌림.치움, 되돌림.오류], [[], []]);
+    assert.equal(fs.readFileSync(path.join(확인전, '옮긴 뒤 생긴 결과.md'), 'utf8'), '잃으면 안 됨\n', '원래 자리로 돌아왔다');
+    // 원래 자리가 그새 다시 쓰였으면 되돌리지도 지우지도 않는다
+    fs.renameSync(확인전, path.join(방, 확인전이름));
+    fs.mkdirSync(확인전);
+    const 막힘 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금, 실행: true });
+    assert.match(막힘.오류.map((x) => x.까닭).join(' / '), /원래 자리가 다시 쓰였다/);
+    assert.ok(fs.existsSync(path.join(방, 확인전이름, '옮긴 뒤 생긴 결과.md')));
+    fs.rmdirSync(확인전);
+    fs.renameSync(path.join(방, 확인전이름), 확인전);
+
+    // 확인을 거친 뒤 멈춘 폴더(지울것)는 등록부터 거두고 마저 지운다. 원래 자리에 그새 무엇이 생겼으면 등록도 폴더도 손대지 않는다
+    const 확인뒤 = 만들기('origin-chief');
+    const 확인뒤이름 = `${path.basename(확인뒤)}.지울것-999`;
+    fs.renameSync(확인뒤, path.join(방, 확인뒤이름));
+    fs.mkdirSync(확인뒤);
+    const 다시씀 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금, 실행: true });
+    assert.match(다시씀.오류.map((x) => x.까닭).join(' / '), /등록을 거두지 않음 — 원래 자리에 그새 무엇이 생겼다/);
+    assert.ok(fs.existsSync(path.join(방, 확인뒤이름)) && fs.existsSync(확인뒤));
+    fs.rmdirSync(확인뒤);
+    // 관리 폴더를 옮긴 바로 그 사이에 원래 자리가 다시 생기면(같은 자리 · 같은 id로 다시 만든 사본) 관리 폴더를 제자리로 되돌리고 아무것도 지우지 않는다(r4 GA1)
+    const 관리자리 = 관리폴더(path.join(방, 확인뒤이름));
+    const 사이 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금, 실행: true, 관리옮긴뒤: (원래) => fs.mkdirSync(원래) });
+    assert.match(사이.오류.map((x) => x.까닭).join(' / '), /관리 폴더를 옮긴 사이 원래 자리나 등록이 바뀌었다 — 제자리로 되돌렸다/);
+    assert.ok(fs.existsSync(path.join(관리자리, 'HEAD')) && fs.existsSync(path.join(방, 확인뒤이름)), '관리 폴더도 지울것 폴더도 그대로다');
+    fs.rmdirSync(확인뒤);
+    const 미리2 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금 });
+    assert.deepEqual(미리2.치움.map((x) => [x.이름, x.미리]), [[확인뒤이름, true]]);
+    const 마저 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금, 실행: true });
+    assert.deepEqual([마저.치움.map((x) => x.이름), 마저.오류], [[확인뒤이름], []]);
+    assert.ok(!fs.existsSync(path.join(방, 확인뒤이름)));
+    assert.doesNotMatch(g('worktree', 'list', '--porcelain'), new RegExp(path.basename(확인뒤)), '등록도 거둔다');
+    assert.deepEqual([마저.가지, g('branch', '--list', `worktree-${path.basename(확인뒤)}`).trim()], [[`worktree-${path.basename(확인뒤)}`], ''], 'origin에 다 든 기본 가지도 지운다(Fable 설계 검토)');
+    assert.match(g('worktree', 'list', '--porcelain'), new RegExp(path.basename(확인전)), '되돌린 사본의 등록은 그대로다');
+  } finally { t.치우기(); }
+});
+
+test('치우기 — 들기가 띄우는 자식은 옛 예약 사본이 보일 때만 뜨고 치우기 --실행 --저장소 <들기를 부른 사본>을 부른다(GPT GA10)', () => {
+  const t = 판();
+  try {
+    const 부름 = [];
+    const 가짜 = (exe, args, o) => { 부름.push({ exe, args, o }); return { pid: 1, unref() {} }; };
+    const 방 = path.join(t.메인, '.claude', 'worktrees');
+    fs.rmSync(t.사본, { recursive: true, force: true });   // 날짜가 박힌 판()의 사본 이름은 빼고, 시각을 아는 이름만 둔다
+    const 지금 = Date.now();
+    assert.equal(도구.치우기띄우기(t.사본, t.메인, 지금, 가짜), null, '옛 예약 사본이 없으면 띄우지 않는다');
+    const 옛 = path.join(방, 예약이름at('origin-plan', 지금 - 5 * 60 * 60_000));
+    fs.mkdirSync(옛);
+    const 나 = path.join(방, 예약이름at('origin-build', 지금));
+    const 띄움 = 도구.치우기띄우기(나, t.메인, 지금, 가짜);
+    assert.equal(띄움.띄움, true);
+    assert.deepEqual(부름[0].args.slice(1), ['치우기', '--실행', '--json', '--저장소', 나], '들기를 부른 사본을 넘겨 자식이 그 사본을 「지금 이 사본」으로 뺀다');
+    assert.equal(부름[0].o.detached, true);
+    assert.ok(fs.readFileSync(띄움.로그, 'utf8').includes('치우기 기동'));
+    assert.equal(도구.치우기띄우기(나, t.메인, 지금, 가짜), null, '한 시간 안에 띄웠으면 다시 띄우지 않는다 — 둘 까닭이 있는 사본을 회차마다 훑지 않는다');
+    assert.equal(도구.치우기띄우기(나, t.메인, 지금 + 2 * 60 * 60_000, 가짜).띄움, true);
+    fs.rmSync(옛, { recursive: true, force: true });
+    assert.equal(도구.치우기띄우기(나, t.메인, 지금 + 4 * 60 * 60_000, 가짜), null);
+    assert.equal(부름.length, 2);
+  } finally { t.치우기(); }
+});

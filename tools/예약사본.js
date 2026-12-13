@@ -25,6 +25,9 @@
  *   node tools/예약사본.js 끝 [--실행]          넘기기 → 미커밋 · origin에 없는 커밋 확인 → 없으면 링크 끊기. 「지워도 됨」(종료 0)이면 출력의 → 줄대로 한다
  *   node tools/예약사본.js 남은사본 [--실행]    끝내지 못하고 남은 예약 워크트리(.claude/worktrees · 사본 자리의 sched-<작업>-<MMDD>-<HHmm> · 회차 표시가 있는 앱 사본)와 그 미커밋 파일을 보이고, --실행이면
  *                                               그 git 밖 파일을 공용 작업본으로 넘긴다(지우지 않는다 — 깨어나 이어 갈 회차일 수 있다)
+ *   node tools/예약사본.js 치우기 [--실행]      끝을 거치지 못한 옛 예약 사본(.claude/worktrees의 sched-<작업>-<MMDD>-<HHmm>)을 치운다 — 만들다 멈춘 사본(locked initializing)은 3시간,
+ *                                               그 밖은 24시간 뒤, origin에 없는 커밋 · 미커밋 · git 밖 파일이 하나도 없을 때만(12-13 C: 공간, 아래 옛예약사본치우기).
+ *                                               쓰는 손이 없는지 옮겨 보고 옮긴 뒤 다시 확인해 깨끗할 때만 지운다. 들기 --실행이 그런 사본이 보이면 분리 자식으로 띄운다(출력 .tmp/예약사본/치우기.log)
  *   node tools/예약사본.js 데우기 <origin-plan|origin-chief> [--실행]   공용 작업본 .claude/worktrees에 남겨 둘 사본 sched-<작업>-warm을 한 번 만든다
  *                                              (미디어를 풀지 않는 가벼운 사본 — 실행.js light 무늬). 있으면 상태만 보인다
  *   남겨 둔 사본(sched-origin-plan-warm · sched-origin-chief-warm, 12-10): 들기는 미커밋 · origin에 없는 커밋 · git 밖 파일(링크 빼고 하나라도) ·
@@ -541,7 +544,7 @@ function 검사기록시각(나, 상대) {
 const 소유자만안내 = '남겨 둔 사본은 소유 세션의 `끝`에서만 넘긴다';
 /** 공개 함수(들기 · 끝 · 데우기 · 남은사본 · 넘기기)가 읽는 옵션 열쇠 전부 — 이 밖의 열쇠와 심볼은 읽지 않는다 */
 const 옵션열쇠 = ['저장소', '실행', '지금', '자리', '대상', '명령', 'json', '가볍게실행', '가볍게도구', '가볍게시간한도',
-  '넘긴뒤', '맞추기전', '새자리살피기전', '체크아웃직전', '만들기전', '체크아웃전', '거두기rmdir앞', '남겨둔사본고른뒤'];
+  '넘긴뒤', '맞추기전', '새자리살피기전', '체크아웃직전', '만들기전', '체크아웃전', '거두기rmdir앞', '남겨둔사본고른뒤', '치우기직전', '관리옮긴뒤'];
 /**
  * 공개 함수 진입부에서 옵션을 한 번만 읽어 고정한다(Fable P3-1) — 열쇠마다 딱 한 번 읽어 새 plain 객체(얼림)에 담고, 하위 함수에는 이 객체만 넘긴다.
  * Proxy나 getter가 읽을 때마다 다른 값을 돌려줘도(처음엔 실행 거짓 · 다음엔 참) 잠금 · 소유자 검사를 건너뛰는 판정과 실제 일이 같은 값을 본다.
@@ -1525,13 +1528,16 @@ function 들기몸(나, 메인, 옵션) {
   // 12-04: 비영상 오리진 C: 사본은 미디어 9.3 GB를 쓰지 않는다 — 가볍게로 뺀다. 영상 예약 · D: 앱 사본은 손대지 않는다(11-04)
   const 가볍게결과 = 비영상오리진인가(나, 메인) ? 들기가볍게(나, 옵션) : null;
   const 남은 = 남은사본({ ...옵션, 저장소: 나 });
+  // 끝을 거치지 못한 옛 예약 사본(만들다 멈춘 12GB 사본 등)이 있으면 치우기를 분리 자식으로 띄운다(12-13) — 회차를 붙잡지 않는다.
+  // 시험(NODE_TEST_CONTEXT)과 OS 임시 폴더 아래 작업본에서는 띄우지 않는다
+  const 옛사본 = 옵션.실행 && !process.env.NODE_TEST_CONTEXT && !임시아래인가(메인) ? 치우기띄우기(나, 메인, 옵션.지금 ?? Date.now()) : null;
   // 남은 사본의 영상을 넘긴 뒤에 맞춘다 — 멈춘 회차가 공용 쪽에 넘긴 더 늦은 판까지 받는다.
   // 같은 세션이 -warm 사본에 다시 들어온 것(이어 씀)이면 건너뛴다(GB5) — 이 세션이 쓰던 영상을 공용의 더 늦은 동명 판으로 덮지 않는다
   const 옛판 = 다시씀 && 다시씀.이어씀 ? { 맞춤: [], 못함: [], 건너뜀: '이어 씀' } : 옛판맞추기(나, 메인, 옵션.실행, 옵션.지금 ?? Date.now());
   if (다시씀 && 다시씀.파일 !== undefined) 다시씀.초 = Math.round((Date.now() - 시작) / 100) / 10;
   // 안의 남은사본이 낸 잠금 오류를 삼키지 않는다(GB13) — 들기 결과의 오류와 종료 코드 1로 드러난다
   const 오류 = (남은.오류 || []).map((o) => ({ ...o, 까닭: `남은사본 — ${o.까닭}` }));
-  return { 결과: 옵션.실행 ? '들어옴' : '미리 보기', 워크트리: 나, ...(다시씀 ? { 다시씀 } : {}), node_modules: 연결, 앱사본, 옆링크, ...(가볍게결과 ? { 가볍게: 가볍게결과 } : {}), 옛판, 남은사본: 남은, ...(오류.length ? { 오류 } : {}) };
+  return { 결과: 옵션.실행 ? '들어옴' : '미리 보기', 워크트리: 나, ...(다시씀 ? { 다시씀 } : {}), node_modules: 연결, 앱사본, 옆링크, ...(가볍게결과 ? { 가볍게: 가볍게결과 } : {}), 옛판, 남은사본: 남은, ...(옛사본 ? { 옛사본치우기: 옛사본 } : {}), ...(오류.length ? { 오류 } : {}) };
 }
 
 function 남은사본(받은옵션 = {}) {
@@ -1689,6 +1695,296 @@ function 일꾼() {
   }
 }
 
+/**
+ * 끝을 거치지 못하고 남은 옛 예약 사본 치우기(12-13 C: 공간) — 공용 작업본 .claude/worktrees 바로 아래 sched-<작업>-<MMDD>-<HHmm>만 본다.
+ * 원인: EnterWorktree가 사본을 만드는 git을 한도에 걸려 끊으면 부모 git만 꺼지고 자식(체크아웃)은 끝까지 돌아, 전체(약 12GB) 사본이
+ * 「locked initializing」인 채 남는다. 회차는 그 사본에 들어가지 못해 들기(가볍게)도 끝(지우기)도 거치지 않는다.
+ * 치우는 조건(모두): 이름 시각 · 사본 폴더 · 관리 폴더의 가장 늦은 시각이 한도(잠금 initializing이면 3시간, 잠금 없으면 24시간)보다 오래됐고,
+ * 남겨 둔 사본(-warm)이나 지금 이 사본이 아니며, 다른 까닭의 잠금(git worktree lock)이 없고, HEAD와 기본 가지 worktree-<이름>에 origin에 없는 커밋이 없고,
+ * 미커밋 · git 밖 파일(무시된 것 포함, 링크는 빼고)이 하나도 없다. 하나라도 못 재면 두고 까닭을 적는다.
+ * 치우는 길(12-13 GPT GA2 · r2 GA6 · r3 GA2 · GA3, 두 단계 이름):
+ *   ① 잠겼으면 unlock → 사본 폴더를 <이름>.치우는중-<pid>로 옮긴다. 안에서 쓰는 프로세스(작업 폴더 · 열린 파일)가 있으면 Windows가
+ *      옮기기를 거절하고, 옮긴 뒤에는 옛 경로로 새 파일이 들어올 수 없다. 이 이름은 「확인 전」이라 절대 지우지 않는다.
+ *   ② 옮긴 폴더를 다시 봐 git 밖 파일 · 바뀜이 하나라도 있으면(링크는 빼고) 제자리로 되돌리고 잠금도 되돌린다.
+ *   ③ 깨끗하면 <이름>.지울것-<pid>로 한 번 더 옮긴다. 지우는 것은 이 이름뿐이다. 링크(공용 node_modules 정션 등)는 이 뒤에야 끊는다 —
+ *      옮기기가 거절된 산 세션의 링크를 다치지 않게(12-14 Fable 설계 검토). 지울 때 rmSync도 정션 너머를 따라가지 않는다.
+ *   ④ 등록은 git worktree remove · prune으로 원래 경로를 겨누지 않고(그새 그 자리에 다시 만든 사본을 지울 수 있다), 옮긴 폴더의 .git이 가리키는
+ *      공용 worktrees/<id> 관리 폴더가 원래 자리를 되짚고 원래 자리가 비어 있을 때만 그 관리 폴더를 지운다. 그다음 지울것 폴더를 지운다.
+ *   멈춘 자리는 다음 회차가 잇는다. 치우는중은 원래 자리가 비었으면 되돌리기만 하고(다음 회차가 처음부터 다시 본다), 지울것은 ④부터 마저 하고
+ *   origin에 다 든 worktree-<이름> 가지도 지운다.
+ * 사본의 .git이 공용 저장소의 worktrees/ 관리 폴더를 가리키고 그 관리 폴더가 이 사본을 되짚을 때만 본다(GA6). 지운 뒤 origin에 다 든 가지 worktree-<이름>도 지운다.
+ * 등록이 풀리고 .git 파일만 남은 껍데기(그 .git이 가리키는 관리 폴더가 없음)는 24시간 뒤 .git 하나를 지우고 비재귀 rmdir로 거둔다.
+ * 겹침은 공용 git 폴더의 OS 잠금(synk-warm-sched-sweep)이 막는다. 미리 보기(실행 아님)는 아무것도 지우지 않는다.
+ */
+const 옛사본한도ms = 24 * 60 * 60_000;
+const 치우는중꼴 = /^(sched-.+-\d{4}-\d{4})\.치우는중-\d+$/;   // 옮겼고 아직 확인 전 — 지우지 않고 되돌리기만 한다
+const 지울것꼴 = /^(sched-.+-\d{4}-\d{4})\.지울것-\d+$/;     // 옮긴 뒤 확인을 거쳤다 — 지우는 이름은 이것뿐이다
+const 단계꼴 = (n) => 치우는중꼴.test(n) || 지울것꼴.test(n);
+const 멈춘사본한도ms = 3 * 60 * 60_000;
+function 이름시각(이름, 지금ms) {
+  const m = /-(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(이름);
+  if (!m) return 0;
+  const 해 = new Date(지금ms).getFullYear();
+  for (const y of [해, 해 - 1]) {
+    const t = new Date(y, Number(m[1]) - 1, Number(m[2]), Number(m[3]), Number(m[4])).getTime();
+    if (Number.isFinite(t) && t <= 지금ms + 24 * 60 * 60_000) return t;
+  }
+  return 0;
+}
+function 늦은시각(경로들) {
+  let 늦음 = 0;
+  for (const p of 경로들) { try { 늦음 = Math.max(늦음, fs.lstatSync(p).mtimeMs); } catch {} }
+  return 늦음;
+}
+/** 사본 안 git 밖 항목 가운데 링크가 아닌 것이 있는가 → { 링크: [절대 경로], 남은: [상대 경로] } (status를 못 읽으면 던진다). 추적 파일의 바뀜 · 지움 · 종류 바뀜도 남은이다.
+ *  남은 것이 20개면 더 걷지 않는다 — 어차피 두는 사본이라 무시된 큰 폴더(node_modules 사본 등)를 끝까지 걷지 않는다 */
+function 치울사본git밖(자리) {
+  const r = git(자리, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching']);
+  const 링크 = [], 남은 = [];
+  const 걷기 = (상대, 깊이) => {
+    if (남은.length >= 20) return;
+    const 절대 = path.join(자리, 상대);
+    let st;
+    try { st = fs.lstatSync(절대); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    if (st.isSymbolicLink()) { 링크.push(절대); return; }
+    if (!st.isDirectory()) { 남은.push(상대); return; }
+    if (깊이 > 40) { 남은.push(상대); return; }
+    for (const d of fs.readdirSync(절대)) 걷기(path.join(상대, d), 깊이 + 1);
+  };
+  for (const 줄 of r.split('\0').filter(Boolean)) {
+    if (남은.length >= 20) break;
+    // ??(git 밖) · !!(무시됨)만 안을 걷는다. 그 밖의 줄(추적 파일의 바뀜 · 지움 · 종류 바뀜, 이름 바꿈의 옛 이름 토막까지)은 모두 남은이다(r2 GA1 · GA2)
+    if (!줄.startsWith('?? ') && !줄.startsWith('!! ')) { 남은.push(/^.. /.test(줄) ? 줄.slice(3) : 줄); continue; }
+    const 상대 = 줄.slice(3).replace(/\/$/, '');
+    걷기(상대, 0);
+  }
+  return { 링크, 남은 };
+}
+function origin에없는커밋(메인, 대상) {
+  return git(메인, ['rev-list', '-n', '1', 대상, '--not', '--remotes=origin']).trim();
+}
+function 링크지우기(절대) {
+  try { fs.unlinkSync(절대); } catch { fs.rmdirSync(절대); }
+}
+/**
+ * 옮긴(확인을 거친) 사본의 등록을 거둔다 → 막힌 까닭이나 null. 옮긴 폴더의 .git이 가리키는 관리 폴더가 공용 worktrees/ 바로 아래이고, 그 gitdir이
+ * 원래 자리의 .git을 되짚고, 원래 자리가 비어 있을 때만 거둔다. 원래 경로를 겨누는 git worktree remove · prune은 쓰지 않는다(r3 GA3).
+ * 거둘 때는 관리 폴더를 지우지 않고 지울것 폴더 안(.git-거둔관리)으로 옮긴 뒤 다시 본다. 그새 같은 자리 · 같은 id로 다시 만든 사본이 있으면
+ * (원래 자리가 생겼거나 gitdir이 바뀜) 제자리로 되돌리고 막힘으로 둔다 — 남의 새 등록을 소리 없이 지우지 않는다(r4 GA1). 지우는 것은 지울것 폴더째다.
+ */
+function 옮긴사본등록거두기(옮긴곳, 원래, 관리방, 옵션 = {}) {
+  let 글;
+  try { 글 = fs.readFileSync(path.join(옮긴곳, '.git'), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  const m = /^gitdir:\s*(.+?)\s*$/m.exec(글);
+  if (!m) return '.git 파일에 gitdir이 없다';
+  const 관리 = path.resolve(옮긴곳, m[1]);
+  if (!fs.existsSync(관리)) return null;   // 이미 거뒀다
+  const 안 = path.relative(관리방.toLowerCase(), 관리.toLowerCase());
+  if (!안 || 안.startsWith('..') || path.isAbsolute(안) || /[\\/]/.test(안)) return '관리 폴더가 공용 worktrees/ 바로 아래가 아니다';
+  const 되짚음 = fs.readFileSync(path.join(관리, 'gitdir'), 'utf8').trim();
+  if (path.resolve(관리, 되짚음).toLowerCase() !== path.join(원래, '.git').toLowerCase()) return '관리 폴더가 다른 자리를 가리킨다(그새 다시 만든 사본일 수 있다)';
+  if (fs.existsSync(원래)) return '원래 자리에 그새 무엇이 생겼다';
+  const 거둔곳 = path.join(옮긴곳, '.git-거둔관리');
+  fs.renameSync(관리, 거둔곳);
+  if (옵션.관리옮긴뒤) 옵션.관리옮긴뒤(원래);   // 시험용 — 관리 폴더를 옮긴 바로 뒤
+  let 그대로 = false;
+  try { 그대로 = !fs.existsSync(원래) && path.resolve(관리, fs.readFileSync(path.join(거둔곳, 'gitdir'), 'utf8').trim()).toLowerCase() === path.join(원래, '.git').toLowerCase(); } catch { /* 못 읽으면 바뀐 것으로 본다 */ }
+  if (그대로) return null;
+  let 되돌림 = false;
+  if (!fs.existsSync(관리)) { try { fs.renameSync(거둔곳, 관리); 되돌림 = true; } catch { /* 아래 까닭에 적는다 */ } }
+  return `관리 폴더를 옮긴 사이 원래 자리나 등록이 바뀌었다 — ${되돌림 ? '제자리로 되돌렸다' : `되돌리지 못해 ${path.basename(옮긴곳)}/.git-거둔관리에 둔다, 손으로 본다`}`;
+}
+function 옛예약사본치우기(받은옵션 = {}) {
+  const 옵션 = 옵션굳히기(받은옵션);
+  const 시작 = path.resolve(옵션.저장소 || process.cwd());
+  const 메인 = 공용작업본(뿌리(시작));
+  const 지금ms = 옵션.지금 ?? Date.now();
+  const 방 = path.join(메인, '.claude', 'worktrees');
+  const 결과 = { 결과: 옵션.실행 ? '치움' : '미리 보기', 공용작업본: 메인, 치움: [], 둠: [], 껍데기: [], 가지: [], 오류: [] };
+  let 이름들, 치우는중;
+  try {
+    const 모두 = fs.readdirSync(방);
+    이름들 = 모두.filter((n) => 예약이름.test(n) && !남겨둔사본꼴.test(n));
+    치우는중 = 모두.filter(단계꼴);
+  } catch { return 결과; }
+  if (!이름들.length && !치우는중.length) return 결과;
+  let 잠금 = null;
+  if (옵션.실행) {
+    잠금 = 잠금쥐기시도(메인, 'sched-sweep');
+    if (잠금.오류 || 잠금.거절) { 결과.오류.push({ 폴더: 방, 까닭: 잠금.오류 || 잠금.거절 }); return 결과; }
+  }
+  try {
+    const 내자리 = path.resolve(시작).toLowerCase();
+    const 등록 = new Map(등록사본(메인).map((s) => [path.resolve(s.폴더).toLowerCase(), s]));
+    const 관리방 = path.resolve(메인, git(메인, ['rev-parse', '--git-common-dir']).trim(), 'worktrees');
+    // origin에 다 든 이 도구의 기본 가지만 지운다 — 그사이 앞서 나갔거나 확인하지 못했으면 지우지 않는다(-D 전에 다시 본다, GA11)
+    const 가지거두기 = (b) => {
+      if (git시도(메인, ['rev-parse', '--verify', '-q', `refs/heads/${b}`]).status !== 0) return;
+      const 앞섬 = git시도(메인, ['rev-list', '-n', '1', `refs/heads/${b}`, '--not', '--remotes=origin']);
+      if (앞섬.status !== 0 || 앞섬.stdout.trim()) return;
+      if (git시도(메인, ['branch', '-D', b]).status === 0) 결과.가지.push(b);
+    };
+    // 앞 회차가 멈춘 자리를 잇는다. 치우는중(확인 전)은 지우지 않고 원래 자리로 되돌리기만 하고, 지울것(확인 뒤)만 등록을 거두고 지운다
+    for (const 이름 of 치우는중.sort()) {
+      const 자리 = path.join(방, 이름);
+      const 확인함 = 지울것꼴.test(이름);
+      const 원래 = path.join(방, (확인함 ? 지울것꼴 : 치우는중꼴).exec(이름)[1]);
+      let st;
+      try { st = fs.lstatSync(자리); } catch { continue; }
+      if (st.isSymbolicLink() || !st.isDirectory()) { 결과.둠.push({ 이름, 까닭: '폴더가 아니다(링크 · 파일)' }); continue; }
+      if (!확인함) {
+        if (!옵션.실행) { 결과.둠.push({ 이름, 까닭: '옮긴 뒤 확인 전에 멈춤 — 실행하면 원래 자리로 되돌린다' }); continue; }
+        if (fs.existsSync(원래)) { 결과.오류.push({ 폴더: 자리, 까닭: '옮긴 뒤 확인 전에 멈췄는데 원래 자리가 다시 쓰였다 — 지우지 않는다, 손으로 본다' }); continue; }
+        try { fs.renameSync(자리, 원래); 결과.둠.push({ 이름: path.basename(원래), 까닭: '옮긴 뒤 확인 전에 멈춘 사본을 원래 자리로 되돌림 — 다음 회차가 처음부터 다시 본다' }); }
+        catch (e) { 결과.오류.push({ 폴더: 자리, 까닭: `옮긴 뒤 확인 전에 멈춘 사본을 되돌리지 못함(${e.code || e.message}) — 지우지 않는다` }); }
+        continue;
+      }
+      if (!옵션.실행) { 결과.치움.push({ 이름, 까닭: '확인을 거친 뒤 지우다 멈춘 사본', 미리: true }); continue; }
+      let 막힘;
+      try { 막힘 = 옮긴사본등록거두기(자리, 원래, 관리방, 옵션); } catch (e) { 막힘 = `등록을 재지 못함(${e.code || e.message})`; }
+      if (막힘) { 결과.오류.push({ 폴더: 자리, 까닭: `등록을 거두지 않음 — ${막힘}. 폴더는 그대로 둔다` }); continue; }
+      try { fs.rmSync(자리, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+      catch (e) { 결과.오류.push({ 폴더: 자리, 까닭: `지우다 멈춤(${e.code || e.message}) — 다음 회차가 마저 지운다` }); continue; }
+      결과.치움.push({ 이름, 까닭: '확인을 거친 뒤 지우다 멈춘 사본' });
+      가지거두기(`worktree-${path.basename(원래)}`);
+    }
+    for (const 이름 of 이름들.sort()) {
+      const 자리 = path.join(방, 이름);
+      const 열쇠 = path.resolve(자리).toLowerCase();
+      const 둠 = (까닭) => { 결과.둠.push({ 이름, 까닭 }); };
+      if (내자리 === 열쇠 || 내자리.startsWith(`${열쇠}${path.sep}`)) { 둠('지금 이 사본'); continue; }
+      let st;
+      try { st = fs.lstatSync(자리); } catch { continue; }
+      if (st.isSymbolicLink() || !st.isDirectory()) { 둠('폴더가 아니다(링크 · 파일)'); continue; }
+      const 사본 = 등록.get(열쇠);
+      if (!사본) {
+        // 등록이 풀린 껍데기 — .git 파일 하나만 있고 그 관리 폴더가 없을 때만 거둔다
+        let 안 = [];
+        try { 안 = fs.readdirSync(자리); } catch (e) { 둠(`폴더를 못 읽음 — ${e.code}`); continue; }
+        const 점git = path.join(자리, '.git');
+        let 글 = '';
+        try { if (fs.lstatSync(점git).isFile()) 글 = fs.readFileSync(점git, 'utf8'); } catch {}
+        const m = /^gitdir:\s*(.+?)\s*$/m.exec(글);
+        if (안.length !== 1 || 안[0] !== '.git' || !m) { 둠('등록되지 않은 사본에 .git 말고도 무엇이 있다 — 손으로 본다'); continue; }
+        if (fs.existsSync(path.resolve(자리, m[1]))) { 둠('등록은 없는데 관리 폴더가 남아 있다 — 손으로 본다'); continue; }
+        if (지금ms - Math.max(이름시각(이름, 지금ms), 늦은시각([자리, 점git])) < 옛사본한도ms) { 둠('껍데기지만 24시간이 안 됨'); continue; }
+        if (!옵션.실행) { 결과.껍데기.push({ 이름, 미리: true }); continue; }
+        try { fs.unlinkSync(점git); fs.rmdirSync(자리); 결과.껍데기.push({ 이름 }); }
+        catch (e) {
+          if (!fs.existsSync(점git) && fs.existsSync(자리)) { try { fs.writeFileSync(점git, 글); } catch {} }
+          결과.오류.push({ 폴더: 자리, 까닭: `껍데기를 거두지 못함 — ${e.code || e.message}` });
+        }
+        continue;
+      }
+      // 등록된 자리에 있는 것이 정말 그 사본인가 — .git이 파일이고, 공용 저장소의 worktrees/<이름>을 가리키며, 그 관리 폴더의 gitdir이 이 사본을 되짚는다(GA6)
+      const 점git = path.join(자리, '.git');
+      let 관리;
+      try {
+        if (!fs.lstatSync(점git).isFile()) { 둠('.git이 사본의 gitdir 파일이 아니다(다른 저장소일 수 있다) — 손대지 않는다'); continue; }
+        관리 = git폴더(자리);
+        const 안 = path.relative(관리방.toLowerCase(), path.resolve(관리).toLowerCase());
+        const 되짚음 = fs.readFileSync(path.join(관리, 'gitdir'), 'utf8').trim();
+        if (!안 || 안.startsWith('..') || path.isAbsolute(안) || /[\\/]/.test(안) || path.resolve(관리, 되짚음).toLowerCase() !== path.resolve(점git).toLowerCase()) {
+          둠('이 자리의 사본이 등록과 맞지 않는다(옮겨졌거나 다른 저장소) — 손대지 않는다'); continue;
+        }
+      } catch (e) { 둠(`관리 폴더를 못 찾음 — ${e.code || e.message}`); continue; }
+      let 잠금글 = null;
+      try { 잠금글 = fs.readFileSync(path.join(관리, 'locked'), 'utf8').trim(); } catch (e) { if (e.code !== 'ENOENT') { 둠(`잠금을 못 읽음 — ${e.code}`); continue; } }
+      // git worktree add가 체크아웃 동안 거는 잠금은 글이 정확히 initializing이다 — 사람이 적은 까닭(「initializing manual review」 등)은 보호한다(GA7)
+      const 멈춘사본 = 잠금글 === 'initializing';
+      if (잠금글 !== null && !멈춘사본) { 둠(`누가 잠가 둠(${잠금글.slice(0, 80) || '까닭 없음'}) — 손대지 않는다`); continue; }
+      const 늦음 = Math.max(이름시각(이름, 지금ms), 늦은시각([자리, 관리, ...['HEAD', 'index', 'locked', 'logs/HEAD'].map((f) => path.join(관리, f))]));
+      const 한도 = 멈춘사본 ? 멈춘사본한도ms : 옛사본한도ms;
+      if (지금ms - 늦음 < 한도) { 둠(`${멈춘사본 ? '만들다 멈춘 사본이지만 3시간' : '24시간'}이 안 됨`); continue; }
+      let 밖;
+      try {
+        if (origin에없는커밋(자리, 'HEAD')) { 둠('origin에 없는 커밋이 있다'); continue; }
+        const 가지들 = [...new Set([`worktree-${이름}`, ...(사본.가지 ? [사본.가지] : [])])]
+          .filter((b) => git시도(메인, ['rev-parse', '--verify', '-q', `refs/heads/${b}`]).status === 0);
+        const 앞선가지 = 가지들.find((b) => origin에없는커밋(메인, `refs/heads/${b}`));
+        if (앞선가지) { 둠(`가지 ${앞선가지}에 origin에 없는 커밋이 있다`); continue; }
+        밖 = 치울사본git밖(자리);
+        if (밖.남은.length) { 둠(`미커밋이나 git 밖 파일이 있다(${밖.남은.slice(0, 5).join(', ')}${밖.남은.length > 5 ? ` 외 ${밖.남은.length - 5}개` : ''})`); continue; }
+        밖.가지들 = 가지들.filter((b) => b === `worktree-${이름}`);
+      } catch (e) { 둠(`확인하지 못함 — ${String(e.message || e).split('\n')[0].slice(0, 200)}`); continue; }
+      const 줄 = { 이름, 까닭: 멈춘사본 ? '만들다 멈춘 사본(locked initializing)' : '끝을 거치지 않은 옛 사본', 링크: 밖.링크.length };
+      if (!옵션.실행) { 결과.치움.push({ ...줄, 미리: true }); continue; }
+      let 풀었음 = false, 옮긴곳 = null, 지울곳 = null, 끊을링크 = [];
+      try {
+        if (멈춘사본) 풀었음 = git시도(메인, ['worktree', 'unlock', 자리]).status === 0;
+        if (옵션.치우기직전) 옵션.치우기직전(자리);   // 시험용 — 잠금을 푼 뒤 · 옮기기 바로 앞
+        // 쓰는 손이 없는지 옮겨 본다 — 안에 작업 폴더나 열린 파일이 있으면 Windows가 거절한다. 옮긴 뒤에는 옛 경로로 새 파일이 들어올 수 없다(r2 GA6)
+        const 갈곳 = `${자리}.치우는중-${process.pid}`;
+        try { fs.renameSync(자리, 갈곳); 옮긴곳 = 갈곳; }
+        catch (e) { throw Object.assign(new Error(`쓰는 손이 있어 옮기지 못함(${e.code || e.message})`), { code: e.code }); }
+        // 옮긴 뒤 마지막으로 다시 본다 — 그 사이 생긴 파일이 하나라도 있으면 되돌린다(GA2)
+        const 다시 = 치울사본git밖(옮긴곳);
+        if (다시.남은.length) throw Object.assign(new Error(`치우기 직전에 파일이 생겼다(${다시.남은.slice(0, 5).join(', ')})`), { code: '새파일' });
+        // 확인을 거쳤다 — 지울 이름으로 옮긴다. 이 이름만 지우고, 멈추면 다음 회차가 이 이름을 보고 마저 한다(r3 GA2)
+        const 끝곳 = `${자리}.지울것-${process.pid}`;
+        try { fs.renameSync(옮긴곳, 끝곳); 지울곳 = 끝곳; }
+        catch (e) { throw Object.assign(new Error(`확인 뒤 옮기지 못함(${e.code || e.message})`), { code: e.code }); }
+        끊을링크 = 다시.링크.map((p) => path.join(끝곳, path.relative(옮긴곳, p)));
+      } catch (e) {
+        // 옮겼으면 제자리로, 풀었던 잠금도 되돌려 다음 회차가 같은 조건(3시간)으로 본다
+        if (옮긴곳 && !지울곳 && !fs.existsSync(자리)) { try { fs.renameSync(옮긴곳, 자리); } catch {} }
+        if (풀었음 && fs.existsSync(자리)) git시도(메인, ['worktree', 'lock', '--reason', 'initializing', 자리]);
+        결과.오류.push({ 폴더: 자리, 까닭: `치우지 않음 — ${e.message || e.code}` });
+        continue;
+      }
+      // 지울 것이 정해진 뒤에야 링크를 끊는다(정션 너머는 지우지 않는다). 못 끊어도 rmSync가 링크를 따라가지 않는다
+      for (const p of 끊을링크) { try { 링크지우기(p); } catch { /* rmSync가 링크만 지운다 */ } }
+      // 등록부터 거두고(원래 경로를 겨누지 않는다, r3 GA3) 확인을 거친 지울것 폴더만 지운다. 멈추면 그 이름 그대로 남아 다음 회차가 마저 한다
+      let 막힘;
+      try { 막힘 = 옮긴사본등록거두기(지울곳, 자리, 관리방, 옵션); } catch (e) { 막힘 = `등록을 재지 못함(${e.code || e.message})`; }
+      if (막힘) { 결과.오류.push({ 폴더: 지울곳, 까닭: `등록을 거두지 않음 — ${막힘}. 폴더는 그대로 둔다` }); continue; }
+      try { fs.rmSync(지울곳, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+      catch (e) { 결과.오류.push({ 폴더: 지울곳, 까닭: `지우다 멈춤(${e.code || e.message}) — 다음 회차가 마저 지운다` }); continue; }
+      if (fs.existsSync(지울곳)) { 결과.오류.push({ 폴더: 지울곳, 까닭: '지웠는데 폴더가 남았다 — 다음 회차가 마저 지운다' }); continue; }
+      결과.치움.push(줄);
+      for (const b of 밖.가지들) 가지거두기(b);
+    }
+  } finally { if (잠금) 잠금.풀기(); }
+  return 결과;
+}
+/**
+ * 들기 --실행이 옛 예약 사본이 있을 때만 치우기를 분리 자식으로 띄운다 — 12GB를 지우는 동안 회차를 붙잡지 않는다.
+ * 자식은 지금 이 파일을 `치우기 --실행 --json --저장소 <들기를 부른 사본>`으로 부른다 — 그 사본이 「지금 이 사본」으로 빠진다(GA10).
+ * 출력은 <메인>/.tmp/예약사본/치우기.log에 덧붙인다.
+ * 둘 까닭이 있어 남는 사본이 있으면 회차마다 다시 훑지 않게, 기록이 한 시간 안에 바뀌었으면 띄우지 않는다. 기록이 1MB를 넘으면 .1로 돌린다.
+ */
+function 임시아래인가(폴더) {
+  const 안 = path.relative(path.resolve(os.tmpdir()).toLowerCase(), path.resolve(폴더).toLowerCase());
+  return !안.startsWith('..') && !path.isAbsolute(안);
+}
+function 치우기띄우기(나, 메인, 지금ms, 띄우기 = require('child_process').spawn) {
+  let 이름들 = [];
+  let 치우는중있음 = false;
+  try {
+    const 모두 = fs.readdirSync(path.join(메인, '.claude', 'worktrees'));
+    이름들 = 모두.filter((n) => 예약이름.test(n) && !남겨둔사본꼴.test(n));
+    치우는중있음 = 모두.some(단계꼴);
+  } catch {}
+  if (!치우는중있음 && !이름들.some((n) => 지금ms - 이름시각(n, 지금ms) >= 멈춘사본한도ms)) return null;
+  const 로그방 = path.join(메인, '.tmp', '예약사본');
+  let 로그 = path.join(로그방, '치우기.log');
+  try { const st = fs.statSync(로그); if (지금ms - st.mtimeMs < 60 * 60_000) return null; if (st.size > 1024 * 1024) fs.renameSync(로그, `${로그}.1`); } catch {}
+  let fd = null;
+  try {
+    fs.mkdirSync(로그방, { recursive: true });
+    fd = fs.openSync(로그, 'a');
+    fs.writeSync(fd, `[${new Date().toISOString()}] 치우기 기동 --저장소 ${나}\n`);
+  } catch { if (fd !== null) { try { fs.closeSync(fd); } catch {} } fd = null; 로그 = null; }
+  try {
+    const 자식 = 띄우기(process.execPath, [__filename, '치우기', '--실행', '--json', '--저장소', 나],
+      { cwd: 메인, env: git밖환경(), detached: true, stdio: fd === null ? 'ignore' : ['ignore', fd, fd], windowsHide: true });
+    if (자식 && typeof 자식.unref === 'function') 자식.unref();
+    return { 띄움: true, pid: 자식 && 자식.pid, 로그 };
+  } catch (e) {
+    return { 띄움: false, 까닭: e.code || e.message };
+  } finally { if (fd !== null) { try { fs.closeSync(fd); } catch {} } }
+}
+
 function 인자읽기(argv) {
   const 옵션 = { 명령: null, 실행: false, json: false, 저장소: null };
   for (let i = 0; i < argv.length; i++) {
@@ -1696,11 +1992,11 @@ function 인자읽기(argv) {
     if (a === '--실행') 옵션.실행 = true;
     else if (a === '--json') 옵션.json = true;
     else if (a === '--저장소') 옵션.저장소 = argv[++i];
-    else if (!옵션.명령 && ['들기', '넘기기', '끝', '남은사본', '데우기'].includes(a)) 옵션.명령 = a;
+    else if (!옵션.명령 && ['들기', '넘기기', '끝', '남은사본', '데우기', '치우기'].includes(a)) 옵션.명령 = a;
     else if (옵션.명령 === '데우기' && !옵션.대상 && 남겨둔작업.includes(a)) 옵션.대상 = a;
     else throw new Error(`모르는 인자: ${a}`);
   }
-  if (!옵션.명령) throw new Error('명령: 들기 · 넘기기 · 끝 · 남은사본 · 데우기');
+  if (!옵션.명령) throw new Error('명령: 들기 · 넘기기 · 끝 · 남은사본 · 데우기 · 치우기');
   if (옵션.명령 === '데우기' && !옵션.대상) throw new Error(`데우기 대상: ${남겨둔작업.join(' · ')}`);
   return 옵션;
 }
@@ -1721,10 +2017,11 @@ function 넘김글(r) {
 function main(argv = process.argv.slice(2)) {
   let 옵션;
   try { 옵션 = 인자읽기(argv); } catch (e) {
-    console.error(`${e.message}\n  node tools/예약사본.js 들기|넘기기|끝|남은사본 [--실행]  ·  데우기 origin-plan|origin-chief [--실행]  ·  공통 [--json] [--저장소 <폴더>]`);
+    console.error(`${e.message}\n  node tools/예약사본.js 들기|넘기기|끝|남은사본|치우기 [--실행]  ·  데우기 origin-plan|origin-chief [--실행]  ·  공통 [--json] [--저장소 <폴더>]`);
     return 2;
   }
-  const r = 옵션.명령 === '들기' ? 들기(옵션) : 옵션.명령 === '넘기기' ? 넘기기(옵션) : 옵션.명령 === '끝' ? 끝(옵션) : 옵션.명령 === '데우기' ? 데우기(옵션) : 남은사본(옵션);
+  const r = 옵션.명령 === '들기' ? 들기(옵션) : 옵션.명령 === '넘기기' ? 넘기기(옵션) : 옵션.명령 === '끝' ? 끝(옵션) : 옵션.명령 === '데우기' ? 데우기(옵션)
+    : 옵션.명령 === '치우기' ? 옛예약사본치우기(옵션) : 남은사본(옵션);
   const 사본글 = (x) => [`[${x.결과}] 남은 예약 사본 ${x.사본.length}개${x.끝난그대로 ? ` · 끝난 뒤 그대로인 앱 사본 ${x.끝난그대로}개는 건너뜀` : ''}`,
     ...x.사본.flatMap((s) => [
       `  ${s.이름} — ${s.폴더} · 미커밋 ${s.미커밋 ?? '?'}줄 · git 밖 ${s.넘김.파일 ?? '?'}개${s.남겨둔 ? '' : `(${셈글(s.넘김.셈)})`}${s.넘김.결과.startsWith('못') || s.남겨둔 ? ` · ${s.넘김.결과}` : ''}`,
@@ -1734,6 +2031,14 @@ function main(argv = process.argv.slice(2)) {
     ]),
     ...(x.오류 || []).map((o) => `  ${/^(?:남은사본 — )?사본 잠금/.test(o.까닭) ? '잠금 오류' : '오류'}: ${o.폴더} — ${o.까닭}`)];
   if (옵션.json) { console.log(JSON.stringify(r, null, 2)); }
+  else if (옵션.명령 === '치우기') {
+    console.log([`[${r.결과}] 옛 예약 사본 ${r.치움.length}개 · 껍데기 ${r.껍데기.length}개 · 둔 것 ${r.둠.length}개`,
+      ...r.치움.map((x) => `  ${x.미리 ? '치울 것' : '치움'}: ${x.이름} — ${x.까닭}${x.링크 ? ` · 링크 ${x.링크}개 끊음` : ''}`),
+      ...r.껍데기.map((x) => `  ${x.미리 ? '거둘 것' : '거둠'}(.git만 남은 껍데기): ${x.이름}`),
+      ...r.가지.map((b) => `  가지 지움(origin에 다 있음): ${b}`),
+      ...r.둠.map((x) => `  둠: ${x.이름} — ${x.까닭}`),
+      ...r.오류.map((o) => `  오류: ${o.폴더} — ${o.까닭}`)].join('\n'));
+  }
   else if (옵션.명령 === '들기' && r.결과 === '다시 쓰지 못함') {
     console.log([`[다시 쓰지 못함] ${r.워크트리}`, ...r.까닭.map((x) => `  까닭: ${x}`), ...r.남은파일.map((x) => `  남음: ${x}`),
       '→ 아무것도 맞추지 않았다. 이 사본에서 나와(ExitWorktree keep) 예전대로 EnterWorktree(name sched-<작업 id>-<MMDD>-<HHmm>)로 새 사본을 만들고, 보고 첫 줄에 이 줄을 적는다'].join('\n'));
@@ -1779,11 +2084,11 @@ function main(argv = process.argv.slice(2)) {
   if (옵션.명령 === '들기') return r.결과 === '다시 쓰지 못함' || (r.오류 && r.오류.length) ? 1 : 0;
   if (옵션.명령 === '데우기') return r.결과 === '만들지 못함' ? 1 : 0;
   if (옵션.명령 === '넘기기') return r.결과 === '넘기지 않음' || r.결과 === '잠금 오류' ? 1 : 0;
-  if (옵션.명령 === '남은사본') return r.오류 && r.오류.length ? 1 : 0;
+  if (옵션.명령 === '남은사본' || 옵션.명령 === '치우기') return r.오류 && r.오류.length ? 1 : 0;
   return 0;
 }
 
 if (!isMainThread && workerData && workerData.종류 === 일꾼표) 일꾼();
 else if (require.main === module && isMainThread) process.exitCode = main();
 
-module.exports = { 사본잠금쥐기, 들기, 넘기기, 끝, 남은사본, 데우기, 남겨둔사본인가, 쓰는중한도ms, git밖, 링크끊기, 안넘긴결과물, 하나넘기기, 인자읽기, main, 예약이름, 비영상오리진인가, 가볍게응답읽기 };
+module.exports = { 사본잠금쥐기, 들기, 넘기기, 끝, 남은사본, 데우기, 옛예약사본치우기, 치우기띄우기, 이름시각, 남겨둔사본인가, 쓰는중한도ms, git밖, 링크끊기, 안넘긴결과물, 하나넘기기, 인자읽기, main, 예약이름, 비영상오리진인가, 가볍게응답읽기 };

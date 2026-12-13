@@ -15,7 +15,7 @@ function 시험방(t) {
   const 문서들 = ['트랙.md', '관문_자동화.md', 'AGENTS.md', 'AI_운영원칙.md'].map((이름) => 자리(이름));
   for (const p of 문서들) fs.writeFileSync(p, '');
   const 옵션 = { 임시: 자리('.tmp'), 대기: 자리('대기'), 먼대기: 자리('먼대기'), 장부: 자리('장부', '자동.jsonl'),
-    저장소: 자리('코드'), 문서들, 명령줄들: () => '' };
+    저장소: 자리('코드'), 문서들, 명령줄들: () => '', 다시고르기: 0 };   // 한 번 고른 판의 보류를 본다(다시 고르기는 아래 12-13 시험)
   fs.mkdirSync(옵션.저장소);
   const 옛날 = new Date(Date.now() - 21 * 86400000);
   function 옛폴더(...조각) {
@@ -832,4 +832,72 @@ test('복구 도구가 링크를 분리할 때 원래 링크를 확인한 뒤 �
   assert.deepEqual(결과.끊은, [{ 자리: '이음', 가리킨: 대상 }]);
   assert.ok(결과.뿌리지움);
   assert.equal(fs.readFileSync(path.join(분리위치, 'a.txt'), 'utf8'), '합성 자료');
+});
+
+// ── 12-13 C: 공간 — 바쁜 .tmp에서 보호가 잠깐 바뀌었다고 그날 회차를 통째로 버리지 않는다 ─────────────────
+
+test('집계 중 보호가 바뀌면 처음부터 다시 골라 새로 지킨 폴더는 두고 나머지는 같은 회차에 옮긴다(12-13)', (t) => {
+  const 방 = 시험방(t);
+  let 번 = 0;
+  const 결과 = 실제회차({ ...방.옵션, 다시고르기: undefined, 집계기록: 집계중(() => { 번 += 1; if (번 === 1) fs.writeFileSync(방.문서들[0], '.tmp/old-a'); }) }, 0);
+  assert.equal(결과.멈춤, null);
+  assert.equal(결과.다시고름.length, 1);
+  assert.match(결과.다시고름[0], /바뀌었/);
+  assert.deepEqual(결과.옮김.map((e) => e.이름), ['old-b'], '다시 고른 판의 보호(old-a)는 그대로 지킨다');
+  assert.equal(fs.readFileSync(path.join(방.첫째, 'a.txt'), 'utf8'), '합성 자료');
+  assert.ok(!fs.existsSync(방.둘째));
+});
+
+test('다시 골라도 계속 바뀌면 정한 횟수만큼만 다시 하고 아무것도 옮기지 않는다(12-13)', (t) => {
+  const 방 = 시험방(t);
+  let 번 = 0;
+  const 결과 = 실제회차({ ...방.옵션, 다시고르기: 2, 집계기록: 집계중(() => { 번 += 1; fs.writeFileSync(방.문서들[0], 번 % 2 ? '.tmp/old-a' : '.tmp/old-b'); }) }, 1);
+  assert.equal(결과.다시고름.length, 2);
+  보류확인(방, 결과);
+});
+
+test('고르기에 쓴 시간이 한도를 넘을 것 같으면 다시 고르지 않는다(12-13)', (t) => {
+  const 방 = 시험방(t);
+  let 번 = 0;
+  const 결과 = 실제회차({ ...방.옵션, 다시고르기: 5, 고르기한도분: 1e-9, 집계기록: 집계중(() => { 번 += 1; fs.writeFileSync(방.문서들[0], 번 % 2 ? '.tmp/old-a' : '.tmp/old-b'); }) }, 1);
+  assert.equal(결과.다시고름, undefined);
+  보류확인(방, 결과);
+});
+
+test('잠금 뒤 첫 확인에서 막히면 아무것도 손대지 않았을 때만 다시 고른다(12-13)', (t) => {
+  const 방 = 시험방(t);
+  const 쓰기 = fs.writeFileSync;
+  let 잠금 = 0;
+  t.mock.method(fs, 'writeFileSync', function (p, ...나머지) {
+    const 결과 = 쓰기.call(fs, p, ...나머지);
+    if (p === path.join(path.dirname(방.옵션.장부), '자동.lock') && ++잠금 === 1) 쓰기(방.문서들[3], '다시 확인 .tmp/old-b');
+    return 결과;
+  });
+  const 결과 = 실제회차({ ...방.옵션, 다시고르기: undefined }, 0);
+  assert.equal(결과.다시고름.length, 1);
+  assert.deepEqual(결과.옮김.map((e) => e.이름), ['old-a']);
+  assert.ok(fs.existsSync(방.둘째), '잠금 뒤 새로 지킨 old-b는 남는다');
+});
+
+test('옮기는 중 살아 있는 문서의 글만 바뀌면 지키는 폴더를 다시 재어 잇고, 남은 후보를 새로 지키면 그 앞에서 멈춘다(12-13)', (t) => {
+  for (const [바꿀글, 다옮김] of [['다른 세션의 트랙 메모 한 줄', true], ['이제 .tmp/old-a 와 .tmp/old-b 를 쓴다', false]]) {
+    const 방 = 시험방(t);
+    const 이름바꾸기 = fs.renameSync;
+    let 바꿈 = false;
+    const 가짜 = t.mock.method(fs, 'renameSync', (앞, 뒤) => {
+      이름바꾸기(앞, 뒤);
+      if (!바꿈 && String(앞).startsWith(방.옵션.임시 + path.sep)) { 바꿈 = true; fs.writeFileSync(방.문서들[0], 바꿀글); }
+    });
+    try {
+      const 결과 = 실제회차({ ...방.옵션, 다시고르기: undefined }, 다옮김 ? 0 : 1);
+      if (다옮김) {
+        assert.equal(결과.멈춤, null, 바꿀글);
+        assert.deepEqual(결과.옮김.map((e) => e.이름).sort(), ['old-a', 'old-b']);
+      } else {
+        assert.match(결과.멈춤, /지키는 폴더가 바뀌었다/);
+        assert.equal(결과.옮김.length, 1, '먼저 옮긴 하나만 옮기고 새로 지킨 남은 후보는 둔다');
+        assert.equal([방.첫째, 방.둘째].filter((p) => fs.existsSync(p)).length, 1);
+      }
+    } finally { 가짜.mock.restore(); }
+  }
 });

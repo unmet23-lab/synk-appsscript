@@ -26,6 +26,8 @@
  *     처리 함수를 주입하거나 옵션 대기패치동기: true면 같은 프로세스에서 기다린다(시험).
  *     SYNK_AUTO_STAGE_ENABLED=off · --대기패치안함 · 미리보기면 부르지 않는다. 시험(NODE_TEST_CONTEXT)이나 OS 임시 폴더 아래 작업본 · 호출 위치에서는
  *     옵션 대기패치실행: true 또는 대기패치처리 함수를 줄 때만 부른다(CA6 · GC2). 그 오류는 받기의 끝 코드를 바꾸지 않는다.
+ *   회차 시작 때(잠금 안) 끊긴 앞 회차가 남긴 .tmp/자동화서버/사본/의 임시 작업본(90분 넘은 것)과 짝 잃은 refs/synk-auto-pull/ 참조를 걷는다.
+ *     사본을 못 치워도 ref 지우기와 결과는 막지 않는다(12-13 C: 공간 — 치우기 예외가 finally를 빠져나가 사본 21개 · ref가 쌓였다).
  * 끝 코드: 0 성공 · 2 서버에 못 붙음 · 1 그 밖. 시험: node --test tests/자동화서버.test.js
  */
 const fs = require('node:fs');
@@ -96,6 +98,7 @@ function 설정(옵션 = {}) {
     실행: 옵션.실행 || spawnSync,
     [기본실행표시]: !옵션.실행,
     패치검사: 옵션.패치검사 || null,
+    사본치우기: 옵션.사본치우기 || null, // 시험: 임시 작업본 치우기를 바꿔 끼운다(실패해도 ref가 지워지는지)
     직전: 옵션.직전 || null, // 시험: 디자인 파일을 바꾸기 바로 전에 부른다
   };
 }
@@ -329,10 +332,7 @@ function 문서패치적용(c, m, buf, 파일들) {
   const 머리 = git(c.작업본, ['rev-parse', '--verify', '-q', ref]).out.trim();
   if (!/^[0-9a-f]{40}$/.test(머리)) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_REF' }; }
   const 사본 = path.join(c.자리.사본, m.patchId);
-  const 치우기 = () => {
-    if (git(c.작업본, ['worktree', 'remove', '--force', 사본]).code !== 0) { fs.rmSync(사본, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); git(c.작업본, ['worktree', 'prune']); }
-  };
-  if (fs.existsSync(사본)) 치우기(); // 앞 회차가 중간에 끊긴 사본
+  if (fs.existsSync(사본)) 안전사본치우기(c, 사본); // 앞 회차가 중간에 끊긴 사본
   fs.mkdirSync(c.자리.사본, { recursive: true });
   try {
     if (git(c.작업본, ['worktree', 'add', '-q', '--no-checkout', '--detach', 사본, 머리]).code !== 0) return { 결과: '미룸', 까닭: 'WORKTREE_FAILED' };
@@ -351,7 +351,98 @@ function 문서패치적용(c, m, buf, 파일들) {
     const u = c.올리기(사본, 파일들, m.commitMessage);
     if (!u.ok) return 올리기실패(u.error);
     return { 결과: '올림', 까닭: null };
-  } finally { 치우기(); ref지우기(); }
+  } finally { 안전사본치우기(c, 사본); ref지우기(); }
+}
+
+// ---------- 임시 작업본 치우기(12-13 C: 공간) ----------
+
+// 숨김실행 한도(80분)보다 길게 잡는다. 받기 잠금 안에서 이보다 오래된 사본은 끊긴 앞 회차의 것이다.
+const 옛사본나이ms = 90 * 60000;
+const 사본이름꼴 = new RegExp(`^(?:name-queue-(\\d{13})-[0-9a-f]{8}|${ID})$`);
+
+/**
+ * 임시 작업본 하나를 치운다(던질 수 있다). 사본 안의 심링크 · 정션을 먼저 끊어 링크 너머 원본을 따라가 지우지 않는다.
+ *   git worktree remove가 안 되면 폴더를 지운 뒤 같은 경로로 remove를 한 번 더 불러 등록만 거둔다.
+ *   공용 저장소 전체를 거는 prune은 부르지 않는다(잠시 끊긴 드라이브 사본의 등록까지 지울 수 있다. 예약사본.js와 같은 규칙).
+ */
+function 사본치우기(c, 사본) {
+  let st = null;
+  try { st = fs.lstatSync(사본); } catch { /* 없음 */ }
+  const 폴더 = Boolean(st && st.isDirectory() && !st.isSymbolicLink());
+  if (폴더) require('./대기패치처리.cjs').링크끊기(사본);
+  if (git(c.작업본, ['worktree', 'remove', '--force', 사본]).code === 0) return;
+  if (폴더) fs.rmSync(사본, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  git(c.작업본, ['worktree', 'remove', '--force', 사본]); // 폴더가 없어진 등록을 거둔다. 등록이 없으면 그냥 실패한다
+}
+
+/**
+ * 던지지 않는 치우기 → 폴더가 없어졌으면 true. Windows에서 백신 · 색인기가 파일을 쥐어 지우지 못해도(EBUSY · EPERM)
+ *   뒤의 ref 지우기와 이미 끝난 결과를 막지 않는다. 남은 사본은 다음 회차 시작 때 옛사본치우기가 다시 치운다.
+ */
+function 안전사본치우기(c, 사본) {
+  try { (c.사본치우기 || 사본치우기)(c, 사본); } catch (e) {
+    try { process.stderr.write(`경고: 임시 작업본을 치우지 못했다(${String(e?.code || 'CLEANUP_FAILED').slice(0, 40)}) — ${path.basename(사본)}, 다음 회차 시작 때 다시 치운다\n`); } catch { /* 무시 */ }
+  }
+  return !fs.existsSync(사본);
+}
+
+/**
+ * 사본 방에서 작업본까지(사본 · .tmp/자동화서버 · .tmp) 있는 자리마다 링크가 아닌 진짜 폴더인가 → 막힌 까닭이나 null.
+ * 없는 자리는 건너뛰고 위를 본다 — 위가 끊긴 정션이면 아래는 모두 「없음」으로 나오지만 그 정션 자체는 lstat에 링크로 잡힌다.
+ * 링크면 너머(끊겼으면 잠시 사라진 너머)에 짝 사본이 있을 수 있어 사본도 참조도 치우지 않는다(12-13 GPT GA4 · r2 GA3 · r3 GA1).
+ */
+function 사본방막힘(c) {
+  const 끝 = path.resolve(c.작업본);
+  for (let d = path.resolve(c.자리.사본); ; d = path.dirname(d)) {
+    let st = null;
+    try { st = fs.lstatSync(d); } catch (e) { if (e?.code !== 'ENOENT') return `${path.basename(d)}을 재지 못함(${String(e?.code || 'LSTAT_FAILED').slice(0, 40)})`; }
+    if (st && (st.isSymbolicLink() || !st.isDirectory())) return '사본 방이나 그 위가 링크(정션)거나 폴더가 아니다';
+    if (d === 끝 || path.dirname(d) === d) return null;
+  }
+}
+
+/**
+ * 회차 시작 때(받기 잠금을 쥔 뒤) 끊긴 앞 회차가 남긴 임시 작업본과 짝 잃은 refs/synk-auto-pull/ 참조를 걷는다 → { 사본, ref, 실패, 보류 }.
+ *   이 도구가 짓는 이름(name-queue-<ms>-<8hex> · 패치 ID)이고 90분이 넘은 진짜 폴더만 고른다. 링크와 파일은 건드리지 않고 사본 폴더가 없으면 만들지 않는다.
+ *   사본 방이나 그 위가 링크(끊긴 정션 포함)거나 사본 방을 못 읽었으면 사본이 남았는지 모르니 사본도 참조도 손대지 않고
+ *   보류에 까닭을 적는다(12-13 GPT GA4 · r2 GA3 · GA4 · r3 GA1).
+ *   참조는 같은 이름의 사본이 아직 남아 있으면 두고, 이름 속 시각(name-queue)이나 느슨한 ref 파일 시각(패치)이 90분 넘은 것만 지운다.
+ *   사본 방을 못 읽었거나 시각을 못 잰 참조(묶인 ref 등)는 두는 쪽이다. 던지지 않는다.
+ */
+function 옛사본치우기(c, 지금 = Date.now()) {
+  const r = { 사본: [], ref: [], 실패: [], 보류: null };
+  const 남은 = new Set();
+  const 막힘 = 사본방막힘(c);
+  if (막힘) { r.보류 = 막힘; return r; }
+  let 항목 = [];
+  try { 항목 = fs.readdirSync(c.자리.사본, { withFileTypes: true }); } catch (e) {
+    if (e?.code !== 'ENOENT') { r.보류 = `사본 방을 읽지 못함(${String(e?.code || 'READ_FAILED').slice(0, 40)})`; return r; }
+  }
+  for (const e of 항목) {
+    const m = 사본이름꼴.exec(e.name);
+    if (!m) continue;
+    const p = path.join(c.자리.사본, e.name);
+    남은.add(e.name);
+    let st; try { st = fs.lstatSync(p); } catch { continue; }
+    if (st.isSymbolicLink() || !st.isDirectory()) continue;
+    const 때 = Math.max(st.mtimeMs || 0, st.birthtimeMs || 0, m[1] ? Number(m[1]) : 0);
+    if (지금 - 때 < 옛사본나이ms) continue;
+    if (안전사본치우기(c, p)) { 남은.delete(e.name); r.사본.push(e.name); } else r.실패.push(e.name);
+  }
+  const 목록 = git(c.작업본, ['for-each-ref', '--format=%(refname)', 'refs/synk-auto-pull/']);
+  if (목록.code !== 0) return r;
+  const 공용 = git(c.작업본, ['rev-parse', '--git-common-dir']).out.trim();
+  const 공용git = 공용 ? path.resolve(c.작업본, 공용) : null;
+  for (const ref of 목록.out.split('\n').map((s) => s.trim()).filter(Boolean)) {
+    const 꼬리 = ref.slice('refs/synk-auto-pull/'.length);
+    const m = 사본이름꼴.exec(꼬리);
+    if (!m || 남은.has(꼬리)) continue;
+    let 때 = m[1] ? Number(m[1]) : null;
+    if (때 === null && 공용git) { try { 때 = fs.statSync(path.join(공용git, 'refs', 'synk-auto-pull', 꼬리)).mtimeMs; } catch { /* 묶인 ref — 시각을 모르니 둔다 */ } }
+    if (때 === null || 지금 - 때 < 옛사본나이ms) continue;
+    if (git(c.작업본, ['update-ref', '-d', ref]).code === 0) r.ref.push(꼬리); else r.실패.push(ref);
+  }
+  return r;
 }
 
 function 패치두기(방, id, manifestBuf, buf, 더할 = {}) {
@@ -569,10 +660,7 @@ function 기본이름합치기(c, v) {
     const 머리 = git(c.작업본, ['rev-parse', '--verify', '-q', ref]).out.trim();
     if (!/^[0-9a-f]{40}$/.test(머리)) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_REF' }; }
     const 사본 = path.join(c.자리.사본, id);
-    const 치우기 = () => {
-      if (git(c.작업본, ['worktree', 'remove', '--force', 사본]).code !== 0) { fs.rmSync(사본, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); git(c.작업본, ['worktree', 'prune']); }
-    };
-    if (fs.existsSync(사본)) 치우기();
+    if (fs.existsSync(사본)) 안전사본치우기(c, 사본);
     fs.mkdirSync(c.자리.사본, { recursive: true });
     try {
       if (git(c.작업본, ['worktree', 'add', '-q', '--no-checkout', '--detach', 사본, 머리]).code !== 0) return { 결과: '미룸', 까닭: 'WORKTREE_FAILED' };
@@ -662,7 +750,7 @@ function 기본이름합치기(c, v) {
       }
       원자쓰기(이력파일, JSON글({ schema: 이름이력스키마, updatedAt: new Date().toISOString(), seen: 합이력.slice(-이름이력상한) }));
       return { 결과: 바뀜 ? '합침' : '그대로', 추가수 };
-    } finally { 치우기(); ref지우기(); }
+    } finally { 안전사본치우기(c, 사본); ref지우기(); }
   });
 }
 
@@ -721,6 +809,10 @@ async function 받기(옵션 = {}) {
   }
   let 코드 = 0;
   try {
+    // 끊긴 앞 회차가 남긴 임시 작업본(한 개 2~12GB)과 짝 잃은 참조를 먼저 걷는다. 걸은 게 있을 때만 요약에 남긴다
+    if (!c.미리보기) {
+      try { const 옛 = 옛사본치우기(c); if (옛.사본.length || 옛.ref.length || 옛.실패.length || 옛.보류) 요약.옛사본 = 옛; } catch { /* 치우기는 받기를 막지 않는다 */ }
+    }
     try { 코드 = await 본체(c, 요약, 알림); } catch (e) {
       if (!(e instanceof 받기오류)) throw e;
       알림.push(e.연결 ? `자동화 서버에 붙지 못했습니다(${e.message}).` : `자동화 서버 내보내기를 읽지 못했습니다(${e.message}).`);
@@ -944,7 +1036,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 자율칸, 신기술칸, 이름칸, 이름내보내기검증, 기본이름합치기, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
+module.exports = { 받기, 옛사본치우기, 사본치우기, 옛사본나이ms, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 자율칸, 신기술칸, 이름칸, 이름내보내기검증, 기본이름합치기, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

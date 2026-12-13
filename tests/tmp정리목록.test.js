@@ -56,7 +56,7 @@ test('잠금 후 제외 목록을 읽는 도중 최근 일반 폴더가 사라�
         }
         return 값;
       });
-      const 결과 = 자동.돌기({ ...옵션, 실행: true });
+      const 결과 = 자동.돌기({ ...옵션, 실행: true, 다시고르기: 0 });   // 한 번 고른 판의 보류를 본다 — 다시 고르기는 tmp자동정리-보호문서 시험(12-13)
       사건.mock.restore();
       잠글때.mock.restore();
       assert.equal(바꿈, true);
@@ -96,7 +96,7 @@ test('잠금 후 보존 표식이나 앞고리를 조회하는 동안 추가한 
         }
         return 값;
       });
-      const 결과 = 자동.돌기({ ...옵션, 실행: true });
+      const 결과 = 자동.돌기({ ...옵션, 실행: true, 다시고르기: 0 });   // 한 번 고른 판의 보류를 본다 — 다시 고르기는 tmp자동정리-보호문서 시험(12-13)
       사건.mock.restore();
       assert.ok(편집);
       assert.ok(결과.멈춤, 대상);
@@ -628,6 +628,53 @@ test('_정리제외.txt의 「#! 저장소 언급 놓음」 절 이름은 저장
     fs.writeFileSync(path.join(임시, '_정리제외.txt'), ['#! 저장소 언급 놓음 시작', 'record-only-20261018', '#! 실측 계보 시작', 'done-bake-20261104', '#! 실측 계보 끝', ''].join('\n'));
     const 섞인절 = 정리.목록만들기({ 임시, 대기 });
     assert.ok(!섞인절.후보.some((c) => ['record-only-20261018', 'done-bake-20261104'].includes(c.이름)), '닫힘 절 표식이 먼저 오면 놓음 이름도 남긴다');
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('가벼운 배포 판 줄은 가장 새 두 판만 남기고, 옛 판의 판 · carry 폴더는 배포 사슬(판 · 판 기록)의 언급으로 붙잡지 않되 사슬 밖 최근 작업 · 저장소 코드가 쓰면 남긴다(12-13 C: 공간 · GPT GA9)', () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-tmp-light-'));
+  try {
+    const 임시 = path.join(방, '.tmp'), 대기 = path.join(방, '정리대기');
+    const 쓰기 = (상대, 글) => { const p = path.join(방, 상대); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 글); };
+    const 판 = (n, 묶음) => `company-light${n}-${묶음}`, 짐 = (n, 묶음) => `company-light${n}-carry-${묶음}`;
+    // 각 판은 부모 판과 자기 carry를 적고, 판 기록(문서가 지키는 폴더 몫인 runs)은 모든 판을 적는다
+    const 판들 = [[165, '20261212-1651'], [166, '20261212-1903'], [167, '20261212-2054'], [168, '20261212-2247'], [169, '20261213-0140']];
+    for (const [i, [n, 묶음]] of 판들.entries()) {
+      const 부모 = i ? 판(...판들[i - 1]) : 'company-completed-old-20261201';
+      쓰기(`.tmp/${판(n, 묶음)}/completed-release.json`, JSON.stringify({ parent: { root: `C:\\\\x\\\\.tmp\\\\${부모}` }, carry: `.tmp/${짐(n, 묶음)}/batch-carry.json` }));
+      쓰기(`.tmp/${짐(n, 묶음)}/batch-carry.json`, JSON.stringify({ out: `../${판(n, 묶음)}` }));
+    }
+    쓰기('.tmp/company-light167-20261212-2042/completed-release.json', '{}');   // 같은 판의 앞 묶음(줄 없음)
+    쓰기('.tmp/company-completed-old-20261201/a.json', '{}');
+    쓰기('.tmp/company-release-light/runs/20261213-0140/state.json', JSON.stringify({ roots: [...판들.map((x) => `.tmp/${판(...x)}`), '.tmp/company-light167-20261212-2042'] }));
+    쓰기('.tmp/company-release-light/_보존.txt', '');
+    쓰기('.tmp/company-light1650-20261101-0000/a.json', '{}');   // 판 번호만 앞이 같은 다른 판
+    쓰기('.tmp/company-release-light/runs/20261101-0000/state.json', JSON.stringify({ root: '.tmp/company-light1650-20261101-0000' }));
+    쓰기('tools/x.js', "const 옛짐 = '.tmp/company-light165-carry-20261212-1651';");   // 저장소 코드가 쓰는 옛 판 carry
+    쓰기('.tmp/work-today/config.json', JSON.stringify({ input: '.tmp/company-light167-carry-20261212-2054' }));   // 사슬 밖 오늘 작업이 쓰는 옛 판 carry
+    for (const 이름 of fs.readdirSync(임시)) if (!['company-release-light', 'work-today'].includes(이름)) 옛날로(path.join(임시, 이름), 30);
+    const 줄 = (n, 묶음) => `${판(n, 묶음)}  # 가벼운 배포 판 ${n} 부모 기록(다음 판이 읽는다)`;
+    fs.writeFileSync(path.join(임시, '_정리제외.txt'), ['# 머리', ...판들.map((x) => 줄(...x)), `${판(166, '20261212-1903')}  # 다른 까닭으로 남긴다`, ''].join('\r\n'));
+    const git = (...a) => { const r = spawnSync('git', ['-C', 방, ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+    git('init', '-q');
+    git('add', 'tools');
+
+    const 목록 = 정리.목록만들기({ 임시, 대기 });
+    assert.deepEqual(목록.후보.map((c) => c.이름).sort(), [
+      판(165, '20261212-1651'), 짐(166, '20261212-1903'),
+      'company-light167-20261212-2042', 판(167, '20261212-2054'), 'company-completed-old-20261201',
+    ].sort(), '판 165~167의 판 · carry 폴더는 사슬의 언급만 있으면 후보가 되고(옛 판만 가리키던 폴더도), 보통 줄로도 적힌 166 판 폴더는 남는다');
+    const 남김 = new Map(목록.참조로남김.map((x) => [x.이름, x.가리킨]));
+    for (const 이름 of [짐(168, '20261212-2247'), 짐(169, '20261213-0140'), 'company-light1650-20261101-0000']) assert.ok(남김.has(이름), `${이름}은 언급으로 남는다`);
+    assert.deepEqual(남김.get(짐(167, '20261212-2054')), ['work-today'], '사슬 밖 오늘 작업이 쓰는 옛 carry는 남고, 출처는 그 작업 폴더뿐이다');
+    assert.ok(남김.get(짐(165, '20261212-1651')).some((x) => x.startsWith('저장소:')), '저장소 코드가 쓰는 옛 carry도 남는다');
+    assert.equal(정리.제외읽기(임시).지난판앞말.size, 3);
+
+    // 새 판 170이 오면 168도 옛 판이 된다. 판 번호가 이름에 없는 줄은 남기는 쪽으로 읽는다
+    fs.appendFileSync(path.join(임시, '_정리제외.txt'), ['company-light170-20261214-0900  # 가벼운 배포 판 170 부모 기록(다음 판이 읽는다)', 'odd-name  # 가벼운 배포 판 100 부모 기록', ''].join('\r\n'));
+    const 제외 = 정리.제외읽기(임시);
+    assert.deepEqual([...제외.지난판앞말].sort(), ['company-light165-', 'company-light166-', 'company-light167-', 'company-light168-']);
+    assert.ok(제외.이름들.has('odd-name') && 제외.이름들.has(판(169, '20261213-0140')) && !제외.이름들.has(판(168, '20261212-2247')));
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
 });
 

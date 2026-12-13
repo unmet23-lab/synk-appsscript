@@ -1838,6 +1838,125 @@ test('받기: 올리기가 실패하면 따로 두고, 인터넷이 끊긴 것�
   assert.ok(!fs.existsSync(path.join(pc.방, '사본', id)));
 });
 
+test('받기 사본(12-13 C: 공간): 사본을 못 치워도 ref는 지우고 결과는 그대로이며, 90분 넘은 남은 사본은 다음 회차 치우기가 등록까지 거둔다', async (t) => {
+  const w = await 세상(t);
+  const id = await 냄(w, 'tip-judge', 'docs/참고카드/카드/잠김.md', '글\n');
+  const pc = PC(w, { 사본치우기: () => { throw Object.assign(new Error('잠김'), { code: 'EBUSY' }); } });
+  const r = await pc.받기();
+  assert.deepEqual(r.요약.패치, [{ id, 할일: '올림' }], '치우기 실패가 올린 결과를 덮지 않는다');
+  assert.equal(git(pc.작업본, 'for-each-ref', 'refs/synk-auto-pull'), '', '치우기가 실패해도 임시 ref는 지운다');
+  const 사본 = path.join(pc.방, '사본', id);
+  assert.ok(fs.existsSync(사본), '시험 전제: 치우지 못한 사본이 남았다');
+  assert.match(git(pc.작업본, 'worktree', 'list', '--porcelain'), new RegExp(id));
+  const { 옛사본치우기, 설정, 옛사본나이ms } = 받기모듈();
+  const c = 설정({ 작업본: pc.작업본, 집: pc.옵션.집, 로컬: pc.옵션.로컬 });
+  assert.deepEqual(옛사본치우기(c).사본, [], '90분이 안 된 사본은 둔다');
+  const 옛 = 옛사본치우기(c, Date.now() + 옛사본나이ms + 60000);
+  assert.deepEqual([옛.사본, 옛.실패], [[id], []]);
+  assert.ok(!fs.existsSync(사본));
+  assert.doesNotMatch(git(pc.작업본, 'worktree', 'list', '--porcelain'), new RegExp(id), '등록도 거둔다(prune 없이)');
+});
+
+test('받기 사본(12-13 C: 공간): 회차 시작 때 오래된 사본 · 짝 잃은 ref만 걷고, 젊은 것 · 다른 이름 · 링크는 두며 정션 너머를 따라가지 않는다', async (t) => {
+  const d = tmp(t, 'sweep');
+  const 작업본 = path.join(d, 'repo');
+  fs.mkdirSync(작업본);
+  git(작업본, 'init', '-q', '-b', 'master');
+  write(path.join(작업본, 'a.txt'), 'a\n');
+  git(작업본, 'add', '-A'); git(작업본, 'commit', '-q', '-m', 'a');
+  const { 옛사본치우기, 설정, 옛사본나이ms, 받기 } = 받기모듈();
+  const c = 설정({ 작업본, 집: d, 로컬: d });
+  const 사본방 = c.자리.사본;
+  assert.deepEqual(옛사본치우기(c), { 사본: [], ref: [], 실패: [], 보류: null });
+  assert.ok(!fs.existsSync(사본방), '사본 폴더가 없으면 만들지 않는다');
+  const 지금 = Date.now();
+  const 옛ms = 지금 - 옛사본나이ms - 60000;
+  const 옛이름 = `name-queue-${옛ms}-0aabd55e`, 젊은이름 = `name-queue-${지금}-1234abcd`, 패치이름 = 'tip-judge-20261213010000-89abcdef';
+  // 바깥 원본: 사본 안 정션이 가리킨다. 치워도 살아 있어야 한다
+  const 바깥 = path.join(d, '바깥');
+  write(path.join(바깥, '원본.txt'), '지키기\n');
+  write(path.join(사본방, 옛이름, 'docs', 'x.md'), 'x\n');
+  fs.symlinkSync(바깥, path.join(사본방, 옛이름, 'node_modules'), 'junction');
+  write(path.join(사본방, 패치이름, 'f.txt'), 'f\n');
+  write(path.join(사본방, 젊은이름, 'f.txt'), 'f\n');
+  write(path.join(사본방, '다른이름', 'f.txt'), 'f\n');
+  write(path.join(사본방, `name-queue-${옛ms}-ffffffff`), '파일\n');
+  const 링크이름 = `name-queue-${옛ms}-eeeeeeee`;
+  fs.symlinkSync(바깥, path.join(사본방, 링크이름), 'junction');
+  const 머리 = git(작업본, 'rev-parse', 'HEAD');
+  for (const n of [옛이름, `name-queue-${옛ms}-77777777`, 젊은이름, `name-queue-${지금 - 1000}-88888888`, 'other-ref', 패치이름]) git(작업본, 'update-ref', `refs/synk-auto-pull/${n}`, 머리);
+  const 남은ref = () => git(작업본, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/synk-auto-pull/').split('\n').filter(Boolean).sort();
+  // 10분 뒤: 폴더는 모두 막 만들어져(폴더 시각) 두고, 이름 속 시각이 90분 넘은 짝 잃은 ref만 걷는다. 같은 이름 사본이 남은 ref는 둔다
+  const r = 옛사본치우기(c, 지금 + 10 * 60000);
+  assert.deepEqual([r.사본, r.ref, r.실패], [[], [`name-queue-${옛ms}-77777777`], []]);
+  assert.deepEqual(남은ref(), [옛이름, `name-queue-${지금 - 1000}-88888888`, 젊은이름, 'other-ref', 패치이름].sort());
+  // 90분 뒤: 이 도구 이름의 진짜 폴더와 그 ref를 걷는다(패치 ref는 느슨한 ref 파일 시각). 다른 이름 · 링크 · 파일과 정션 너머는 그대로다
+  const 뒤 = 옛사본치우기(c, 지금 + 옛사본나이ms + 120000);
+  assert.deepEqual([뒤.사본.sort(), 뒤.실패], [[옛이름, 젊은이름, 패치이름].sort(), []]);
+  assert.ok(fs.existsSync(path.join(바깥, '원본.txt')), '정션 너머 원본은 그대로다');
+  assert.ok(fs.existsSync(path.join(사본방, '다른이름')));
+  assert.ok(fs.lstatSync(path.join(사본방, 링크이름)).isSymbolicLink(), '이름이 맞아도 링크는 건드리지 않는다');
+  assert.ok(fs.existsSync(path.join(사본방, `name-queue-${옛ms}-ffffffff`)), '파일은 건드리지 않는다');
+  assert.deepEqual(남은ref(), ['other-ref']);
+  // 받기 회차가 시작 때 부른다: 짝 잃은 옛 ref 하나가 사라지고 요약에 남는다(사본 폴더가 없는 작업본에서도)
+  try { fs.unlinkSync(path.join(사본방, 링크이름)); } catch { fs.rmdirSync(path.join(사본방, 링크이름)); }
+  fs.rmSync(사본방, { recursive: true, force: true });
+  const 끝옛 = `name-queue-${옛ms}-99999999`;
+  git(작업본, 'update-ref', `refs/synk-auto-pull/${끝옛}`, 머리);
+  const 회 = await 받기({ 작업본, 집: d, 로컬: d, 읽기: () => ({ present: false }), 알림: () => ({ ok: true }), 대기패치안함: true });
+  assert.ok(회.요약.옛사본?.ref.includes(끝옛));
+  assert.ok(!남은ref().includes(끝옛));
+  assert.ok(!fs.existsSync(사본방), '받기 회차도 사본 폴더를 새로 만들지 않는다');
+});
+
+test('받기 사본(12-13 GPT GA4 · GA12 · r2 GA3 · GA4 · r3 GA1): 사본 방이나 그 위가 정션이거나 끊긴 정션이면 그 너머도 참조도 치우지 않고 까닭을 남기며, 시각을 모르는 묶인 패치 ref는 둔다', (t) => {
+  const d = tmp(t, 'sweep-guard');
+  const 작업본 = path.join(d, 'repo');
+  fs.mkdirSync(작업본);
+  git(작업본, 'init', '-q', '-b', 'master');
+  write(path.join(작업본, 'a.txt'), 'a\n');
+  git(작업본, 'add', '-A'); git(작업본, 'commit', '-q', '-m', 'a');
+  const { 옛사본치우기, 설정, 옛사본나이ms } = 받기모듈();
+  const c = 설정({ 작업본, 집: d, 로컬: d });
+  const 지금 = Date.now();
+  const 옛ms = 지금 - 옛사본나이ms - 60000;
+  // 사본 방 자체가 바깥 보관 폴더를 가리키는 정션이다 — 바깥의 이름 꼴 폴더는 그대로여야 한다
+  const 바깥 = path.join(d, '바깥 보관');
+  write(path.join(바깥, `name-queue-${옛ms}-0aabd55e`, '원본.txt'), '지키기\n');
+  fs.mkdirSync(path.dirname(c.자리.사본), { recursive: true });
+  fs.symlinkSync(바깥, c.자리.사본, 'junction');
+  const 머리 = git(작업본, 'rev-parse', 'HEAD');
+  git(작업본, 'update-ref', `refs/synk-auto-pull/name-queue-${옛ms}-11111111`, 머리);
+  const r = 옛사본치우기(c, 지금 + 3 * 60 * 60000);
+  const 링크까닭 = '사본 방이나 그 위가 링크(정션)거나 폴더가 아니다';
+  assert.deepEqual(r, { 사본: [], ref: [], 실패: [], 보류: 링크까닭 });
+  assert.equal(fs.readFileSync(path.join(바깥, `name-queue-${옛ms}-0aabd55e`, '원본.txt'), 'utf8'), '지키기\n');
+  // 정션 너머가 잠시 사라져 끊긴 정션이 되어도(짝 사본이 그 너머에 있을 수 있다) 참조를 걷지 않는다
+  fs.renameSync(바깥, `${바깥} 잠시`);
+  const 끊김 = 옛사본치우기(c, 지금 + 3 * 60 * 60000);
+  assert.deepEqual(끊김, { 사본: [], ref: [], 실패: [], 보류: 링크까닭 });
+  assert.match(git(작업본, 'for-each-ref', '--format=%(refname)', 'refs/synk-auto-pull/'), new RegExp(`name-queue-${옛ms}-11111111`));
+  fs.renameSync(`${바깥} 잠시`, 바깥);
+  try { fs.unlinkSync(c.자리.사본); } catch { fs.rmdirSync(c.자리.사본); }
+  // 사본 방 위(.tmp/자동화서버)가 끊긴 정션이면 사본 방은 「없음」으로 나오지만 위 정션이 잡혀 참조를 걷지 않는다
+  const 위 = path.dirname(c.자리.사본);
+  const 위바깥 = path.join(d, '위 바깥');
+  fs.mkdirSync(path.join(위바깥, path.basename(c.자리.사본), `name-queue-${옛ms}-11111111`), { recursive: true });
+  fs.rmSync(위, { recursive: true, force: true });
+  fs.symlinkSync(위바깥, 위, 'junction');
+  fs.renameSync(위바깥, `${위바깥} 잠시`);
+  assert.deepEqual(옛사본치우기(c, 지금 + 3 * 60 * 60000), { 사본: [], ref: [], 실패: [], 보류: 링크까닭 });
+  assert.match(git(작업본, 'for-each-ref', '--format=%(refname)', 'refs/synk-auto-pull/'), new RegExp(`name-queue-${옛ms}-11111111`));
+  fs.renameSync(`${위바깥} 잠시`, 위바깥);
+  try { fs.unlinkSync(위); } catch { fs.rmdirSync(위); }
+  // 묶인(packed) 패치 ref는 시각을 모르니 두고, 느슨한 옛 name-queue ref는 걷는다
+  git(작업본, 'update-ref', 'refs/synk-auto-pull/tip-judge-20261213010000-89abcdef', 머리);
+  git(작업본, 'pack-refs', '--all');
+  const r2 = 옛사본치우기(c, 지금 + 3 * 60 * 60000);
+  assert.deepEqual(r2.ref, [`name-queue-${옛ms}-11111111`]);
+  assert.match(git(작업본, 'for-each-ref', '--format=%(refname)', 'refs/synk-auto-pull/'), /tip-judge-20261213010000-89abcdef/);
+});
+
 test('받기: 검사에서 걸린 패치(허용 밖 · 해시 다름 · 폴더 이름 다름)는 적용하지 않고 막힘으로 두며 알린다', async (t) => {
   const w = await 세상(t);
   const 놓 = (m, buf, id = m.patchId) => { write(path.join(w.p.exports, 'patches', id, 'manifest.json'), JSON.stringify(m)); write(path.join(w.p.exports, 'patches', id, 'patch.diff'), buf); };
