@@ -1166,10 +1166,11 @@ test('restoring a recovery copy keeps the original post participation and table,
   html=f.run('snswComposer()');assert.equal(selected(html,'koreanNamePost'),'false');assert.equal(selected(html,'nameRequestPost'),'false');
   body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
   assert.equal(body.dateRequestPost,true);assert.equal(body.koreanNamePost,false);assert.equal(body.nameRequestPost,false);
-  // device copy that omits the flags: the saved flags come back, matching what the server keeps and what the selects can show
+  // device copy of pBday (booleans saved) whose flag keys are omitted: social-publishing.mjs keeps old.koreanNamePost for an omitted key and rejects null with 400, and the
+  // select hides 자동 판별 for a saved boolean, so the restored draft syncs to the original true instead of falling back to automatic
   f=fixture();f.context.bday=bday;
-  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"autoLocal",local:true,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"자동 판별로 바꿈",variants:[],media:[]}}]');
-  work=f.run('snswRecoveryAction("recovery-restore","autoLocal")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"omittedLocal",local:true,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"플래그 키 생략",variants:[],media:[]}}]');
+  work=f.run('snswRecoveryAction("recovery-restore","omittedLocal")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
   assert.equal(f.run('socialWorkspaceState.editId'),'pBday');
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
   assert.equal(draft.koreanNamePost,true);assert.equal(draft.nameRequestPost,false);assert.equal('dateRequestPost' in draft,false);
@@ -1202,10 +1203,12 @@ test('restoring a recovery copy keeps the original post participation and table,
   assert.deepEqual(flags(draft),{nameRequestPost:true,dateRequestPost:false},'the kind the user newly turned on wins');
   assert.deepEqual(flags(body),{nameRequestPost:true,dateRequestPost:false});
   assert.equal(selected(html,'nameRequestPost'),'true');assert.equal(selected(html,'koreanNamePost'),'');
-  // the same cleanup for a new draft that has no saved post
+  // a new draft without a saved post holding two kinds is ambiguous: no kind is picked arbitrarily, both are cleared so the user chooses
   await restore([],{local:true,postId:null,baseRevision:0,draft:{title:'새 글',body:'새 글',nameRequestPost:true,koreanNamePost:true,variants:[],media:[]}});
-  assert.deepEqual(flags(draft),{nameRequestPost:true});assert.deepEqual(flags(body),{nameRequestPost:true});
-  assert.equal(selected(html,'nameRequestPost'),'true');assert.equal(selected(html,'koreanNamePost'),'');
+  assert.deepEqual(flags(draft),{},'both conflicting kinds are cleared');
+  for(const k of ['nameRequestPost','koreanNamePost'])assert.notEqual(body[k],true,`${k} is not sent as true`);
+  assert.equal(KINDS.filter(k=>body[k]===true).length,0);
+  assert.equal(selected(html,'nameRequestPost'),'');assert.equal(selected(html,'koreanNamePost'),'');
   // a post that never had a saved flag stays on automatic
   await restore([{id:'pPlain',revision:2,title:'일반',body:'본문',canEdit:true,media:[],variants:[]}],{local:true,postId:'pPlain',baseRevision:2,draft:{title:'일반',body:'이어 쓴 본문',variants:[],media:[]}});
   assert.equal(f.run('socialWorkspaceState.editId'),'pPlain');

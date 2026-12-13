@@ -501,8 +501,8 @@ async function snswRecoveryAction(action,key){
     snswRecoveryStart();socialWorkspaceState.draft=snswEditorDraft(record.draft);socialWorkspaceState.editId=conflict?'':record.postId||'';
     if(conflict){const d=socialWorkspaceState.draft;delete d.id;delete d.revision;delete d.nameRequestPost;delete d.koreanNamePost;delete d.dateRequestPost;delete d.birthdayKoreanNameTable;}else{
       const d=socialWorkspaceState.draft,kinds=['nameRequestPost','koreanNamePost','dateRequestPost'],trues=kinds.filter(k=>d[k]===true);
-      // An older copy can hold several kinds at once; keep the one the user newly turned on, because the server rejects more than one.
-      if(trues.length>1){const keep=trues.find(k=>post?.[k]!==true)||trues.find(k=>k==='koreanNamePost')||trues[0];for(const k of trues)if(k!==keep){if(typeof post?.[k]==='boolean')d[k]=false;else delete d[k];}}
+      // An older copy can hold several kinds at once and the server rejects more than one. Keep a kind only when exactly one was newly turned on against the saved post; otherwise the intent is unclear, so clear every conflicting kind and let the user choose.
+      if(trues.length>1){const newly=trues.filter(k=>post?.[k]!==true);const keep=newly.length===1?newly[0]:null;for(const k of trues)if(k!==keep){if(typeof post?.[k]==='boolean')d[k]=false;else delete d[k];}}
       if(post){
         d.revision=checked.currentPostRevision;if(post.birthdayKoreanNameTable)d.birthdayKoreanNameTable=snswClone(post.birthdayKoreanNameTable);
         // The server keeps a saved flag when the key is omitted, so fill it in to show and send the same value.
