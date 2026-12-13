@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1213,
+  "lufs": -17
+ },
+ "made": "2026-12-12T23:53:03.002Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "강아지 사진을 잠금화면에 했더니, 귀는 잘리고 시계가 눈을 가렸어요.",
+   "dur": 3.89,
+   "syllablesPerSec": 7.2,
+   "src": "N1.wav",
+   "key": "ace2d04adca8e141734a02f8106cffd3",
+   "words": 9
+  },
+  {
+   "id": "N2",
+   "text": "챗GPT에 사진 한 장 올리고, 시계 자리가 생기게 위를 넉넉히 이어 그려 달랬더니,",
+   "dur": 4.436,
+   "syllablesPerSec": 6.76,
+   "src": "N2.wav",
+   "key": "b0ec4da9ceb5a038fffa2d4f1e1b412c",
+   "words": 13
+  },
+  {
+   "id": "N3",
+   "text": "잘렸던 귀 끝이 생기고, 머리 위에 빈 벽이 생겼어요.",
+   "dur": 3.118,
+   "syllablesPerSec": 6.41,
+   "src": "N3.wav",
+   "key": "c0430c79c8c8fe1a390a2b6350487936",
+   "words": 9
+  },
+  {
+   "id": "N4",
+   "text": "세 번을 해 봐도, 같은 우리 강아지였고요.",
+   "dur": 2.036,
+   "syllablesPerSec": 7.86,
+   "src": "N4.wav",
+   "key": "4f84555adb963fd2f5ab9c0ff01d9470",
+   "words": 7
+  },
+  {
+   "id": "N5",
+   "text": "다시 잠금화면에 넣으니, 시계는 머리 위 빈 벽에.",
+   "dur": 2.981,
+   "syllablesPerSec": 6.37,
+   "src": "N5.wav",
+   "key": "ed1e6513174473bc1cde1ba0e927e0cd",
+   "words": 8
+  },
+  {
+   "id": "N6",
+   "text": "잠금화면 사진, 이 한 줄이면 꽉 차요.",
+   "dur": 2.436,
+   "syllablesPerSec": 5.75,
+   "src": "N6.wav",
+   "key": "f1529d038a7549e376fb9206f9320b6a",
+   "words": 7
+  },
+  {
+   "id": "N7",
+   "text": "복사할 문장은, 영상 아래 글에 그대로 있어요.",
+   "dur": 2.709,
+   "syllablesPerSec": 6.64,
+   "src": "N7.wav",
+   "key": "6e7be0b119204517bc34799897391c87",
+   "words": 7
+  },
+  {
+   "id": "vo",
+   "text": "AI 활용은, 싱크브리프에서.",
+   "dur": 1.777,
+   "syllablesPerSec": 5.63,
+   "src": "vo.wav",
+   "key": "ca3fc32ffe418ea4e29b178afb2528fe",
+   "words": 3
+  }
+ ]
+}

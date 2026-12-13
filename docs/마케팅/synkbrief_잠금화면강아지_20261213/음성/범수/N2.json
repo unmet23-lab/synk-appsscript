@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "챗GPT에 사진 한 장 올리고, 시계 자리가 생기게 위를 넉넉히 이어 그려 달랬더니,",
+ "dur": 4.436,
+ "words": [
+  {
+   "text": "챗GPT에",
+   "start": 0.05,
+   "end": 0.558
+  },
+  {
+   "text": "사진",
+   "start": 0.614,
+   "end": 0.825
+  },
+  {
+   "text": "한",
+   "start": 0.868,
+   "end": 0.924
+  },
+  {
+   "text": "장",
+   "start": 0.966,
+   "end": 1.079
+  },
+  {
+   "text": "올리고,",
+   "start": 1.135,
+   "end": 1.389
+  },
+  {
+   "text": "시계",
+   "start": 1.783,
+   "end": 1.967
+  },
+  {
+   "text": "자리가",
+   "start": 2.009,
+   "end": 2.248
+  },
+  {
+   "text": "생기게",
+   "start": 2.291,
+   "end": 2.601
+  },
+  {
+   "text": "위를",
+   "start": 2.699,
+   "end": 2.897
+  },
+  {
+   "text": "넉넉히",
+   "start": 2.953,
+   "end": 3.362
+  },
+  {
+   "text": "이어",
+   "start": 3.446,
+   "end": 3.545
+  },
+  {
+   "text": "그려",
+   "start": 3.601,
+   "end": 3.756
+  },
+  {
+   "text": "달랬더니,",
+   "start": 3.798,
+   "end": 4.436
+  }
+ ],
+ "source": {
+  "key": "b0ec4da9ceb5a038fffa2d4f1e1b412c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 171
+ }
+}

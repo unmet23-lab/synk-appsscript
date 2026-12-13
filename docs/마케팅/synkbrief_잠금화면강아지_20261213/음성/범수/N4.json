@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "세 번을 해 봐도, 같은 우리 강아지였고요.",
+ "dur": 2.036,
+ "words": [
+  {
+   "text": "세",
+   "start": 0.02,
+   "end": 0.117
+  },
+  {
+   "text": "번을",
+   "start": 0.172,
+   "end": 0.338
+  },
+  {
+   "text": "해",
+   "start": 0.393,
+   "end": 0.435
+  },
+  {
+   "text": "봐도,",
+   "start": 0.476,
+   "end": 0.642
+  },
+  {
+   "text": "같은",
+   "start": 0.697,
+   "end": 0.932
+  },
+  {
+   "text": "우리",
+   "start": 0.974,
+   "end": 1.084
+  },
+  {
+   "text": "강아지였고요.",
+   "start": 1.126,
+   "end": 2.036
+  }
+ ],
+ "source": {
+  "key": "4f84555adb963fd2f5ab9c0ff01d9470",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 170
+ }
+}

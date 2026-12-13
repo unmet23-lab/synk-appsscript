@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "복사할 문장은, 영상 아래 글에 그대로 있어요.",
+ "dur": 2.709,
+ "words": [
+  {
+   "text": "복사할",
+   "start": 0.02,
+   "end": 0.348
+  },
+  {
+   "text": "문장은,",
+   "start": 0.395,
+   "end": 0.816
+  },
+  {
+   "text": "영상",
+   "start": 1.27,
+   "end": 1.551
+  },
+  {
+   "text": "아래",
+   "start": 1.598,
+   "end": 1.707
+  },
+  {
+   "text": "글에",
+   "start": 1.77,
+   "end": 1.942
+  },
+  {
+   "text": "그대로",
+   "start": 2.02,
+   "end": 2.27
+  },
+  {
+   "text": "있어요.",
+   "start": 2.316,
+   "end": 2.709
+  }
+ ],
+ "source": {
+  "key": "6e7be0b119204517bc34799897391c87",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 129
+ }
+}

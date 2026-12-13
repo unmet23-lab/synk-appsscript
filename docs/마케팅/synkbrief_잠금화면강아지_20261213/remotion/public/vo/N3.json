@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "잘렸던 귀 끝이 생기고, 머리 위에 빈 벽이 생겼어요.",
+ "dur": 3.118,
+ "words": [
+  {
+   "text": "잘렸던",
+   "start": 0.02,
+   "end": 0.407
+  },
+  {
+   "text": "귀",
+   "start": 0.465,
+   "end": 0.536
+  },
+  {
+   "text": "끝이",
+   "start": 0.579,
+   "end": 0.78
+  },
+  {
+   "text": "생기고,",
+   "start": 0.823,
+   "end": 1.153
+  },
+  {
+   "text": "머리",
+   "start": 1.627,
+   "end": 1.828
+  },
+  {
+   "text": "위에",
+   "start": 1.914,
+   "end": 2.072
+  },
+  {
+   "text": "빈",
+   "start": 2.143,
+   "end": 2.287
+  },
+  {
+   "text": "벽이",
+   "start": 2.344,
+   "end": 2.502
+  },
+  {
+   "text": "생겼어요.",
+   "start": 2.545,
+   "end": 3.118
+  }
+ ],
+ "source": {
+  "key": "c0430c79c8c8fe1a390a2b6350487936",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 143
+ }
+}

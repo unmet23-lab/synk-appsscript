@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "잠금화면 사진, 이 한 줄이면 꽉 차요.",
+ "dur": 2.436,
+ "words": [
+  {
+   "text": "잠금화면",
+   "start": 0.02,
+   "end": 0.524
+  },
+  {
+   "text": "사진,",
+   "start": 0.605,
+   "end": 0.827
+  },
+  {
+   "text": "이",
+   "start": 1.331,
+   "end": 1.351
+  },
+  {
+   "text": "한",
+   "start": 1.411,
+   "end": 1.472
+  },
+  {
+   "text": "줄이면",
+   "start": 1.532,
+   "end": 1.815
+  },
+  {
+   "text": "꽉",
+   "start": 1.875,
+   "end": 1.996
+  },
+  {
+   "text": "차요.",
+   "start": 2.077,
+   "end": 2.436
+  }
+ ],
+ "source": {
+  "key": "f1529d038a7549e376fb9206f9320b6a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}

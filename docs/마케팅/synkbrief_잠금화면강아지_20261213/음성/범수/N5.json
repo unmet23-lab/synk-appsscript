@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "다시 잠금화면에 넣으니, 시계는 머리 위 빈 벽에.",
+ "dur": 2.981,
+ "words": [
+  {
+   "text": "다시",
+   "start": 0.02,
+   "end": 0.186
+  },
+  {
+   "text": "잠금화면에",
+   "start": 0.236,
+   "end": 0.785
+  },
+  {
+   "text": "넣으니,",
+   "start": 0.835,
+   "end": 1.101
+  },
+  {
+   "text": "시계는",
+   "start": 1.566,
+   "end": 1.865
+  },
+  {
+   "text": "머리",
+   "start": 1.915,
+   "end": 2.115
+  },
+  {
+   "text": "위",
+   "start": 2.165,
+   "end": 2.231
+  },
+  {
+   "text": "빈",
+   "start": 2.314,
+   "end": 2.48
+  },
+  {
+   "text": "벽에.",
+   "start": 2.563,
+   "end": 2.981
+  }
+ ],
+ "source": {
+  "key": "ed1e6513174473bc1cde1ba0e927e0cd",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

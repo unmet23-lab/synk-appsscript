@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "강아지 사진을 잠금화면에 했더니, 귀는 잘리고 시계가 눈을 가렸어요.",
+ "dur": 3.89,
+ "words": [
+  {
+   "text": "강아지",
+   "start": 0.02,
+   "end": 0.31
+  },
+  {
+   "text": "사진을",
+   "start": 0.354,
+   "end": 0.658
+  },
+  {
+   "text": "잠금화면에",
+   "start": 0.702,
+   "end": 1.195
+  },
+  {
+   "text": "했더니,",
+   "start": 1.238,
+   "end": 1.514
+  },
+  {
+   "text": "귀는",
+   "start": 1.964,
+   "end": 2.196
+  },
+  {
+   "text": "잘리고",
+   "start": 2.239,
+   "end": 2.587
+  },
+  {
+   "text": "시계가",
+   "start": 2.761,
+   "end": 3.052
+  },
+  {
+   "text": "눈을",
+   "start": 3.11,
+   "end": 3.313
+  },
+  {
+   "text": "가렸어요.",
+   "start": 3.356,
+   "end": 3.89
+  }
+ ],
+ "source": {
+  "key": "ace2d04adca8e141734a02f8106cffd3",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 149
+ }
+}
