@@ -141,7 +141,11 @@ function conventionalRoot(name) {
 // options.gitRoot: folder whose .git supplies local hooks (the original project when scanning a copy).
 function scanProject(root, { entryPoints = [], gitRoot } = {}) {
   if (!Array.isArray(entryPoints)) throw new TypeError('entryPoints must be an array');
-  const snapshot = inventory(root);
+  return scanInventory(inventory(root), {entryPoints, gitRoot});
+}
+
+function scanInventory(snapshot, {entryPoints = [], gitRoot} = {}) {
+  if (!Array.isArray(entryPoints)) throw new TypeError('entryPoints must be an array');
   const issues = [...snapshot.issues];
   const unknowns = [];
   const unknownKeys = new Set();
@@ -536,4 +540,8 @@ function scanProject(root, { entryPoints = [], gitRoot } = {}) {
   return { files, graph, issues, uncertainties: unknowns };
 }
 
-module.exports = { scanProject };
+function scanProjectAsync(root, options) {
+  return require('./harness-clean-worker.cjs').runHarness('report', root, options);
+}
+
+module.exports = { scanProject, scanProjectAsync, scanInventory };

@@ -14,13 +14,14 @@ use std::{
     },
     thread,
 };
+use windows_sys::Win32::Foundation::{HANDLE, HMODULE};
 use windows_sys::Win32::System::LibraryLoader::{
-    GetModuleHandleExW, GetModuleHandleW, GetProcAddress,
-    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN,
+    GetModuleHandleExW, GetModuleHandleW, GetProcAddress, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+    GET_MODULE_HANDLE_EX_FLAG_PIN,
 };
 
-type Env = *mut c_void;
-type Value = *mut c_void;
+pub type Env = *mut c_void;
+pub type Value = *mut c_void;
 type Info = *mut c_void;
 type Deferred = *mut c_void;
 type ThreadsafeFunction = *mut c_void;
@@ -34,6 +35,16 @@ type GetArgs =
     unsafe extern "C" fn(Env, Info, *mut usize, *mut Value, *mut Value, *mut *mut c_void) -> i32;
 type ReadString = unsafe extern "C" fn(Env, Value, *mut c_char, usize, *mut usize) -> i32;
 type CreateString = unsafe extern "C" fn(Env, *const c_char, usize, *mut Value) -> i32;
+type CreateNumber = unsafe extern "C" fn(Env, u32, *mut Value) -> i32;
+
+type ReadDouble = unsafe extern "C" fn(Env, Value, *mut f64) -> i32;
+type FileHandle = unsafe extern "C" fn(i32) -> HANDLE;
+
+struct CardApi {
+    double: ReadDouble,
+    os_handle: FileHandle,
+}
+
 type SetProperty = unsafe extern "C" fn(Env, Value, *const c_char, Value) -> i32;
 type CreatePromise = unsafe extern "C" fn(Env, *mut Deferred, *mut Value) -> i32;
 type ResolveDeferred = unsafe extern "C" fn(Env, Deferred, Value) -> i32;
@@ -99,6 +110,8 @@ struct AsyncApi {
 }
 
 struct Api {
+    number: CreateNumber,
+    card: Option<CardApi>,
     create_function: CreateFunction,
     get_cb_info: GetArgs,
     read_utf8: ReadString,
@@ -116,6 +129,15 @@ macro_rules! export {
             )?)
         }
     };
+}
+
+impl CardApi {
+    fn load(host: HMODULE) -> Option<Self> {
+        Some(Self {
+            double: export!(host, "napi_get_value_double", ReadDouble),
+            os_handle: export!(host, "uv_get_osfhandle", FileHandle),
+        })
+    }
 }
 
 impl AsyncApi {
@@ -139,7 +161,7 @@ impl Api {
         let _ = unsafe {
             GetModuleHandleExW(
                 GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                napi_register_module_v1 as *const u16,
+                Self::load as *const u16,
                 &mut self_module,
             )
         };
@@ -148,6 +170,8 @@ impl Api {
             return None;
         }
         Some(Self {
+            number: export!(host, "napi_create_uint32", CreateNumber),
+            card: CardApi::load(host),
             create_function: export!(host, "napi_create_function", CreateFunction),
             get_cb_info: export!(host, "napi_get_cb_info", GetArgs),
             read_utf8: export!(host, "napi_get_value_string_utf8", ReadString),
@@ -157,9 +181,9 @@ impl Api {
         })
     }
 
-    unsafe fn read_arg_string(&self, env: Env, info: Info) -> Option<String> {
-        let mut count = 1usize;
-        let mut arg: Value = ptr::null_mut();
+    unsafe fn argument(&self, env: Env, info: Info) -> Option<Value> {
+        let mut count = 1;
+        let mut arg = ptr::null_mut();
         if (self.get_cb_info)(
             env,
             info,
@@ -172,10 +196,13 @@ impl Api {
         {
             return None;
         }
+        Some(arg)
+    }
+
+    unsafe fn read_arg_string(&self, env: Env, info: Info, limit: usize) -> Option<String> {
+        let arg = self.argument(env, info)?;
         let mut len = 0usize;
-        if (self.read_utf8)(env, arg, ptr::null_mut(), 0, &mut len) != 0
-            || len == 0
-            || len > MAX_INPUT_BYTES
+        if (self.read_utf8)(env, arg, ptr::null_mut(), 0, &mut len) != 0 || len == 0 || len > limit
         {
             return None;
         }
@@ -200,15 +227,23 @@ impl Api {
     }
 }
 
+pub type Job = Box<dyn FnOnce() -> String + Send>;
+struct JsonDispatch {
+    run: fn(&str) -> String,
+    prepare: fn(String) -> Job,
+}
+static JSON: OnceLock<JsonDispatch> = OnceLock::new();
 static API: OnceLock<Option<Api>> = OnceLock::new();
 
 unsafe extern "C" fn dispatch_sync(env: Env, info: Info) -> Value {
     let Some(Some(api)) = API.get() else {
         return ptr::null_mut();
     };
-    let response = match catch_unwind(AssertUnwindSafe(|| match api.read_arg_string(env, info) {
-        Some(input) => super::dispatch_command(&input),
-        None => r#"{"ok":false,"error":"invalid-argument"}"#.to_owned(),
+    let response = match catch_unwind(AssertUnwindSafe(|| {
+        match api.read_arg_string(env, info, MAX_INPUT_BYTES) {
+            Some(input) => (JSON.get().unwrap().run)(&input),
+            None => r#"{"ok":false,"error":"invalid-argument"}"#.to_owned(),
+        }
     })) {
         Ok(json) => json,
         Err(_) => r#"{"ok":false,"error":"internal-panic"}"#.to_owned(),
@@ -269,6 +304,7 @@ unsafe extern "C" fn tsfn_call_js(
 ///   worker from touching `tsfn`) and release the worker's reference right here while the TSFN
 ///   is still alive (`state == kClosing`, before `MaybeDelete` / `EmptyQueueAndDelete`),
 ///   preventing both UAF and the Node 24.21+/26 deferred-delete TSFN leak.
+///
 /// Note: during env teardown/abort, queued items may still be drained to
 /// `tsfn_call_js(env = null, ...)` after finalize; `tsfn_call_js` checks `env.is_null()`
 /// before touching `context`.
@@ -295,7 +331,13 @@ unsafe extern "C" fn tsfn_finalize(
     }
 }
 
-unsafe fn resolve_immediate(api: &Api, async_api: &AsyncApi, env: Env, deferred: Deferred, json: &str) {
+unsafe fn resolve_immediate(
+    api: &Api,
+    async_api: &AsyncApi,
+    env: Env,
+    deferred: Deferred,
+    json: &str,
+) {
     let msg = api.make_string(env, json);
     if !msg.is_null() {
         let _ = (async_api.resolve_deferred)(env, deferred, msg);
@@ -316,20 +358,38 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
         return ptr::null_mut();
     }
 
-    let Some(input) = api.read_arg_string(env, info) else {
-        resolve_immediate(api, async_api, env, deferred, r#"{"ok":false,"error":"invalid-argument"}"#);
+    let Some(input) = api.read_arg_string(env, info, MAX_INPUT_BYTES) else {
+        resolve_immediate(
+            api,
+            async_api,
+            env,
+            deferred,
+            r#"{"ok":false,"error":"invalid-argument"}"#,
+        );
         return promise;
     };
 
     let Some(inflight) = InflightGuard::try_acquire() else {
-        resolve_immediate(api, async_api, env, deferred, r#"{"ok":false,"error":"busy"}"#);
+        resolve_immediate(
+            api,
+            async_api,
+            env,
+            deferred,
+            r#"{"ok":false,"error":"busy"}"#,
+        );
         return promise;
     };
 
     let resource_name = api.make_string(env, "synk_pc_audit_worker");
     if resource_name.is_null() {
         drop(inflight);
-        resolve_immediate(api, async_api, env, deferred, r#"{"ok":false,"error":"async-resource-failed"}"#);
+        resolve_immediate(
+            api,
+            async_api,
+            env,
+            deferred,
+            r#"{"ok":false,"error":"async-resource-failed"}"#,
+        );
         return promise;
     }
 
@@ -359,27 +419,28 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
     {
         drop(Box::from_raw(ctx_ptr));
         drop(inflight);
-        resolve_immediate(api, async_api, env, deferred, r#"{"ok":false,"error":"tsfn-create-failed"}"#);
+        resolve_immediate(
+            api,
+            async_api,
+            env,
+            deferred,
+            r#"{"ok":false,"error":"tsfn-create-failed"}"#,
+        );
         return promise;
     }
     (*ctx_ptr).tsfn = tsfn;
 
     let tsfn_addr = tsfn as usize;
     let worker_closed = closed_gate;
-    let cancel_guard = super::register_cancel_from_input(&input);
+    let job = (JSON.get().unwrap().prepare)(input);
     let spawn_res = thread::Builder::new()
         .name("synk-pc-audit".to_owned())
         .spawn(move || {
             let _inflight = inflight;
-            let cancel_guard = cancel_guard;
-            let cancel_ref = cancel_guard.as_ref().map(|g| &g.flag);
-            let output = match catch_unwind(AssertUnwindSafe(|| {
-                super::dispatch_command_with_cancel(&input, cancel_ref)
-            })) {
+            let output = match catch_unwind(AssertUnwindSafe(job)) {
                 Ok(json) => json,
                 Err(_) => r#"{"ok":false,"error":"internal-panic"}"#.to_owned(),
             };
-            drop(cancel_guard);
             // Hold the shared lifecycle gate across call_tsfn + release_tsfn so
             // tsfn_finalize cannot complete (and Node cannot delete the TSFN) while
             // the worker still holds tsfn_ptr, and late workers exit cleanly after teardown.
@@ -389,11 +450,8 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
                     if let Some(async_api) = &api.async_api {
                         let tsfn_ptr = tsfn_addr as ThreadsafeFunction;
                         let payload_ptr = Box::into_raw(Box::new(output));
-                        let rc = (async_api.call_tsfn)(
-                            tsfn_ptr,
-                            payload_ptr.cast(),
-                            NAPI_TSFN_BLOCKING,
-                        );
+                        let rc =
+                            (async_api.call_tsfn)(tsfn_ptr, payload_ptr.cast(), NAPI_TSFN_BLOCKING);
                         if rc == 0 {
                             let _ = (async_api.release_tsfn)(tsfn_ptr, NAPI_TSFN_RELEASE);
                         } else {
@@ -418,15 +476,28 @@ unsafe extern "C" fn dispatch_async(env: Env, info: Info) -> Value {
             let mut closed = (*ctx_ptr).closed.lock().unwrap_or_else(|e| e.into_inner());
             *closed = true;
         }
-        resolve_immediate(api, async_api, env, deferred, r#"{"ok":false,"error":"thread-spawn-failed"}"#);
+        resolve_immediate(
+            api,
+            async_api,
+            env,
+            deferred,
+            r#"{"ok":false,"error":"thread-spawn-failed"}"#,
+        );
         let _ = (async_api.release_tsfn)(tsfn, NAPI_TSFN_ABORT);
     }
 
     promise
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn napi_register_module_v1(env: Env, exports: Value) -> Value {
+/// # Safety
+/// Called by Node with the current environment and exports during module registration.
+pub unsafe fn register_json(
+    env: Env,
+    exports: Value,
+    run: fn(&str) -> String,
+    prepare: fn(String) -> Job,
+) -> Value {
+    JSON.get_or_init(|| JsonDispatch { run, prepare });
     let Some(api) = API.get_or_init(Api::load) else {
         return exports;
     };
@@ -442,7 +513,7 @@ pub unsafe extern "C" fn napi_register_module_v1(env: Env, exports: Value) -> Va
     ) == 0
     {
         // Preserve `typeof addon === 'function'`, `addon.run`, and attach `addon.runAsync`.
-        let _ = (api.set_named_property)(env, function, b"run\0".as_ptr().cast(), function);
+        let _ = (api.set_named_property)(env, function, c"run".as_ptr(), function);
         if api.async_api.is_some() {
             let mut async_fn: Value = ptr::null_mut();
             let async_label = b"runAsync";
@@ -455,12 +526,110 @@ pub unsafe extern "C" fn napi_register_module_v1(env: Env, exports: Value) -> Va
                 &mut async_fn,
             ) == 0
             {
-                let _ = (api.set_named_property)(
+                let _ = (api.set_named_property)(env, function, c"runAsync".as_ptr(), async_fn);
+            }
+        }
+        function
+    } else {
+        exports
+    }
+}
+
+pub struct NumericDispatch {
+    pub failed: u32,
+    pub command: fn(&str) -> u32,
+    pub drive_type: fn(&str) -> u32,
+    pub local_handle: fn(HANDLE) -> bool,
+}
+static NUMERIC: OnceLock<NumericDispatch> = OnceLock::new();
+
+unsafe extern "C" fn dispatch(env: Env, info: Info) -> Value {
+    let (Some(Some(api)), Some(cmd)) = (API.get(), NUMERIC.get()) else {
+        return ptr::null_mut();
+    };
+    let status = api
+        .read_arg_string(env, info, 8192)
+        .map_or(cmd.failed, |input| (cmd.command)(&input));
+    number(api, env, status)
+}
+
+unsafe fn number(api: &Api, env: Env, status: u32) -> Value {
+    let mut result = ptr::null_mut();
+    if (api.number)(env, status, &mut result) == 0 {
+        result
+    } else {
+        ptr::null_mut()
+    }
+}
+
+unsafe extern "C" fn drive_type(env: Env, info: Info) -> Value {
+    let (Some(Some(api)), Some(cmd)) = (API.get(), NUMERIC.get()) else {
+        return ptr::null_mut();
+    };
+    let kind = api
+        .read_arg_string(env, info, 8192)
+        .map_or(0, |root| (cmd.drive_type)(&root));
+    number(api, env, kind)
+}
+
+unsafe extern "C" fn local_file(env: Env, info: Info) -> Value {
+    let (Some(Some(api)), Some(cmd)) = (API.get(), NUMERIC.get()) else {
+        return ptr::null_mut();
+    };
+    let Some(card) = &api.card else {
+        return number(api, env, 0);
+    };
+    let Some(arg) = api.argument(env, info) else {
+        return number(api, env, 0);
+    };
+    let mut descriptor = -1.0;
+    if (card.double)(env, arg, &mut descriptor) != 0
+        || descriptor.fract() != 0.0
+        || !(0.0..=f64::from(i32::MAX)).contains(&descriptor)
+    {
+        return number(api, env, 0);
+    }
+    // libuv owns the CRT descriptor table in the host. Borrow its live OS handle;
+    // this module never closes the handle or reads the file contents.
+    let handle = (card.os_handle)(descriptor as i32);
+    number(api, env, u32::from((cmd.local_handle)(handle)))
+}
+
+/// # Safety
+/// Called by Node with the current environment and exports during module registration.
+pub unsafe fn register_numeric(env: Env, exports: Value, dispatchers: NumericDispatch) -> Value {
+    NUMERIC.get_or_init(|| dispatchers);
+    let Some(api) = API.get_or_init(Api::load) else {
+        return exports;
+    };
+    let mut function = ptr::null_mut();
+    let label = b"trayMemory";
+    if (api.create_function)(
+        env,
+        label.as_ptr().cast(),
+        label.len(),
+        dispatch,
+        ptr::null_mut(),
+        &mut function,
+    ) == 0
+    {
+        if api.card.is_some() {
+            for (name, callback) in [
+                (b"cardDriveType\0".as_slice(), drive_type as Callback),
+                (b"cardLocalFile\0".as_slice(), local_file as Callback),
+            ] {
+                let mut method = ptr::null_mut();
+                if (api.create_function)(
                     env,
-                    function,
-                    b"runAsync\0".as_ptr().cast(),
-                    async_fn,
-                );
+                    name.as_ptr().cast(),
+                    name.len() - 1,
+                    callback,
+                    ptr::null_mut(),
+                    &mut method,
+                ) == 0
+                {
+                    (api.set_named_property)(env, function, name.as_ptr().cast(), method);
+                }
             }
         }
         function
@@ -479,9 +648,15 @@ mod tests {
         for _ in 0..MAX_INFLIGHT {
             guards.push(InflightGuard::try_acquire().expect("slot should be available"));
         }
-        assert!(InflightGuard::try_acquire().is_none(), "exceeding MAX_INFLIGHT must fail");
+        assert!(
+            InflightGuard::try_acquire().is_none(),
+            "exceeding MAX_INFLIGHT must fail"
+        );
         guards.pop();
-        assert!(InflightGuard::try_acquire().is_some(), "slot must reopen after drop");
+        assert!(
+            InflightGuard::try_acquire().is_some(),
+            "slot must reopen after drop"
+        );
         drop(guards);
         assert_eq!(INFLIGHT.load(Ordering::Acquire), 0);
     }

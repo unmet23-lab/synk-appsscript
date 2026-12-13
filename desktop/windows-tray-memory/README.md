@@ -4,4 +4,4 @@ Windows x64 Platform 창을 트레이로 닫고 30초가 지나면 앱이 Rust �
 
 공식 모듈은 `desktop/src/native/tray-memory-win-x64.node`다. 앱은 로드하기 전에 패키지에 기록된 SHA-256과 파일을 대조한다. Windows의 Electron 실행 파일이 제공하는 Node-API로 모듈을 부른다. 이 판은 Rust 1.99.1, MSVC 도구 모음 14.44.35207, 링커 14.44.35229.0과 Windows SDK 10.0.22621.0에서 빌드했다. C 런타임은 정적으로 연결한다.
 
-Windows PowerShell에서 이 폴더의 `./build.ps1`을 실행하면 모듈과 해시 파일을 갱신한다. `./build.ps1 -Verify`는 재빌드한 모듈의 바이트를 대조하고 MSVC dumpbin으로 필요한 DLL을 검사한다. Node에서 모듈을 실제로 로드한 뒤 일반 Node 프로세스의 메모리 회수가 거절되는지도 확인한다. 의존성은 Cargo.lock을 따른다.
+저장소 루트에서 `node desktop/tools/build-native.cjs`를 실행하면 트레이와 PC 점검 모듈, 두 해시 파일을 함께 갱신한다. `--verify`를 붙이면 다시 빌드한 결과를 배포 파일과 대조하고 Node에서 두 모듈을 불러온다. 기존 `./build.ps1 -Verify`는 여기에 DLL 의존성 검사와 일반 Node 프로세스의 메모리 회수 거부 시험을 추가한다. 두 모듈은 `desktop/Cargo.lock`과 `desktop-napi-common`을 공유한다. `SYNK_DESKTOP_NATIVE=off`로 실행하면 트레이에서 메모리 회수를 요청하지 않는다.

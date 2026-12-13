@@ -2,12 +2,30 @@
 //! Replaces PowerShell subprocess invocations with direct Win32/COM/WinRT calls.
 mod authenticode;
 mod backup;
+mod dacl;
 mod fast_scan;
-mod node_api;
+mod file_handle;
+mod inventory;
 mod profile;
 mod security;
+mod setup;
 mod startup;
+mod verify_children;
 mod win_util;
+mod winlock;
+
+use desktop_napi_common::{self as napi, Env, Value};
+
+/// # Safety
+/// Node supplies the current environment and exports when loading this DLL.
+#[no_mangle]
+pub unsafe extern "C" fn napi_register_module_v1(env: Env, exports: Value) -> Value {
+    napi::register_json(env, exports, dispatch_command, |input| {
+        // Register before launching the thread, so even an immediate abort is observed.
+        let guard = register_cancel_from_input(&input);
+        Box::new(move || dispatch(&input, guard.as_ref().map(|g| &g.flag), true))
+    })
+}
 
 use std::collections::HashMap;
 use std::sync::{
@@ -137,13 +155,10 @@ struct CommandRequest {
 }
 
 pub(crate) fn dispatch_command(input: &str) -> String {
-    dispatch_command_with_cancel(input, None)
+    dispatch(input, None, false)
 }
 
-pub(crate) fn dispatch_command_with_cancel(
-    input: &str,
-    cancel: Option<&Arc<AtomicBool>>,
-) -> String {
+fn dispatch(input: &str, cancel: Option<&Arc<AtomicBool>>, asynchronous: bool) -> String {
     let req: CommandRequest = match serde_json::from_str(input) {
         Ok(r) => r,
         Err(_) => return json!({ "ok": false, "error": "invalid-json" }).to_string(),
@@ -158,7 +173,7 @@ pub(crate) fn dispatch_command_with_cancel(
         };
     }
 
-    if cancel.map_or(false, |c| c.load(Ordering::Acquire)) {
+    if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
         return json!({ "ok": false, "error": "cancelled" }).to_string();
     }
 
@@ -169,7 +184,58 @@ pub(crate) fn dispatch_command_with_cancel(
         return json!({ "ok": false, "error": "timeout" }).to_string();
     }
 
+    // Large scans, access changes, file I/O and installer waits must never
+    // be dispatched on the thread that services the Electron event loop.
+    if !asynchronous
+        && (matches!(
+            req.cmd.as_str(),
+            "harness_fast_inventory" | "dacl_restrict_current_user"
+        ) || (req.cmd.starts_with("winlock_") && req.cmd != "winlock_release"))
+    {
+        return json!({"ok":false, "error":"async-required"}).to_string();
+    }
+
+    if req.cmd == "harness_fast_inventory" {
+        let root = req
+            .extra
+            .get("root")
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default();
+        return match inventory::scan(root, deadline, cancel.map(Arc::as_ref)) {
+            Ok(snapshot) => {
+                let body = serde_json::to_string(&snapshot).expect("serializable inventory");
+                format!(r#"{{"ok":true,"data":{body}}}"#)
+            }
+            Err(error) => json!({"ok":false,"error":error}).to_string(),
+        };
+    }
+
     let outcome: Result<JsonValue, String> = match req.cmd.as_str() {
+        "winlock_acquire" | "winlock_release" | "winlock_write" | "winlock_read"
+        | "winlock_stat" => Ok(winlock::dispatch(&req.cmd, &req.extra)),
+        "winlock_setup_start" => winlock::setup_start(&req.extra),
+        "winlock_setup_wait" => winlock::setup_wait(&req.extra, deadline, cancel.map(Arc::as_ref)),
+        "dacl_restrict_current_user" => {
+            let path = req
+                .extra
+                .get("path")
+                .and_then(JsonValue::as_str)
+                .unwrap_or_default();
+            dacl::restrict_current_user(path)
+                .map(|_| JsonValue::Bool(true))
+                .map_err(str::to_owned)
+        }
+        "harness_verify_job" => verify_children::job(&req.extra),
+        "harness_verify_children" => match (
+            req.extra
+                .get("pid")
+                .and_then(JsonValue::as_u64)
+                .and_then(|n| u32::try_from(n).ok()),
+            req.extra.get("sinceMs").and_then(JsonValue::as_u64),
+        ) {
+            (Some(pid), Some(since)) => verify_children::list(pid, since).map(|pids| json!(pids)),
+            _ => Err("invalid-request".into()),
+        },
         "profile_light" => profile::profile_light(),
         "profile_slow" => profile::profile_slow(),
         "uninstall_key" => match req.key.as_deref() {
@@ -262,10 +328,15 @@ mod tests {
         assert_eq!(missing_key["data"], json!({}));
 
         // verify_authenticode on dynamic System32 notepad.exe + missing file
-        let sys_dir = win_util::system_directory().unwrap_or_else(|| "C:\\Windows\\System32".to_owned());
+        let sys_dir =
+            win_util::system_directory().unwrap_or_else(|| "C:\\Windows\\System32".to_owned());
         let notepad = format!("{}\\notepad.exe", sys_dir.trim_end_matches('\\'));
-        let missing = format!("{}\\__definitely_missing__.exe", sys_dir.trim_end_matches('\\'));
-        let auth_req = json!({ "cmd": "verify_authenticode", "paths": [notepad, missing] }).to_string();
+        let missing = format!(
+            "{}\\__definitely_missing__.exe",
+            sys_dir.trim_end_matches('\\')
+        );
+        let auth_req =
+            json!({ "cmd": "verify_authenticode", "paths": [notepad, missing] }).to_string();
         let auth: JsonValue = serde_json::from_str(&dispatch_command(&auth_req)).unwrap();
         assert_eq!(auth["ok"], true, "auth failed: {auth}");
         let arr = auth["data"].as_array().unwrap();
@@ -273,7 +344,10 @@ mod tests {
         assert_eq!(arr[0]["exists"], true);
         assert_eq!(arr[0]["isReparse"], false);
         assert_eq!(arr[0]["signature"], "signed");
-        assert!(arr[0]["publisher"].as_str().unwrap_or("").contains("Microsoft"));
+        assert!(arr[0]["publisher"]
+            .as_str()
+            .unwrap_or("")
+            .contains("Microsoft"));
         assert_eq!(arr[0]["sha256"].as_str().unwrap_or("").len(), 64);
         assert_eq!(arr[1]["exists"], false);
         assert_eq!(arr[1]["sha256"], JsonValue::Null);

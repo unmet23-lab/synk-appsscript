@@ -50,7 +50,7 @@ const TOKEN_READ_CHUNK: usize = 4 * 1024 * 1024;
 
 #[inline]
 fn is_cancelled(cancel: Option<&Arc<AtomicBool>>) -> bool {
-    cancel.map_or(false, |c| c.load(Ordering::Acquire))
+    cancel.is_some_and(|c| c.load(Ordering::Acquire))
 }
 
 #[inline]
@@ -236,14 +236,13 @@ fn find_subslice_pos(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     let last_start = haystack.len() - needle.len();
     let mut i = 0;
     while i <= last_start {
-        if let Some(rel) = haystack[i..=last_start].iter().position(|&b| b == first) {
+        {
+            let rel = haystack[i..=last_start].iter().position(|&b| b == first)?;
             let pos = i + rel;
             if &haystack[pos..pos + needle.len()] == needle {
                 return Some(pos);
             }
             i = pos + 1;
-        } else {
-            return None;
         }
     }
     None
@@ -260,13 +259,12 @@ fn rfind_subslice_pos(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     let first = needle[0];
     let mut end = haystack.len() - needle.len() + 1;
     while end > 0 {
-        if let Some(pos) = haystack[..end].iter().rposition(|&b| b == first) {
+        {
+            let pos = haystack[..end].iter().rposition(|&b| b == first)?;
             if &haystack[pos..pos + needle.len()] == needle {
                 return Some(pos);
             }
             end = pos;
-        } else {
-            return None;
         }
     }
     None
@@ -404,7 +402,7 @@ fn enumerate_dir(
     let mut iter_count = 0usize;
     loop {
         iter_count += 1;
-        if iter_count % 64 == 0 {
+        if iter_count.is_multiple_of(64) {
             if let Some(reason) = stop_reason(deadline, cancel) {
                 return EnumDirResult::Err(reason.to_owned());
             }
@@ -699,7 +697,7 @@ fn walk_office_dir(ctx: &mut WalkCtx<'_>, dir: &str, depth: usize) -> Result<(),
         }
         ctx.budget -= 1;
         checked += 1;
-        if checked % 64 == 0 {
+        if checked.is_multiple_of(64) {
             if let Some(reason) = stop_reason(ctx.deadline, ctx.cancel) {
                 return Err(reason.to_owned());
             }
@@ -2056,7 +2054,7 @@ fn scan_one_token_file(
         let mut at = 0usize;
         while let Some(rel) = chunk[at..].iter().position(|&b| b == b'\n') {
             lines_checked += 1;
-            if lines_checked % 256 == 0 {
+            if lines_checked.is_multiple_of(256) {
                 if let Some(reason) = stop_reason(deadline, cancel) {
                     return (json!({ "ok": false, "error": reason }), 0);
                 }

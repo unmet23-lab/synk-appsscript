@@ -763,7 +763,7 @@ fn parse_version_block(data: &[u8], pos: usize, limit: usize) -> Option<VersionB
         return None;
     }
     let mut key_u16 = Vec::with_capacity((p - key_at) / 2);
-    for chunk in data[key_at..p].chunks_exact(2) {
+    for chunk in data[key_at..p].as_chunks::<2>().0 {
         key_u16.push(u16::from_le_bytes([chunk[0], chunk[1]]));
     }
     let key = String::from_utf16(&key_u16).ok()?;
@@ -979,7 +979,7 @@ pub fn embedded_image_identity(file: &mut File, file_len: u64) -> Option<PeIdent
         return None;
     }
     let mut u16s = Vec::with_capacity(block.bytes / 2);
-    for chunk in data[block.value..block.value + block.bytes].chunks_exact(2) {
+    for chunk in data[block.value..block.value + block.bytes].as_chunks::<2>().0 {
         u16s.push(u16::from_le_bytes([chunk[0], chunk[1]]));
     }
     let raw_str = String::from_utf16(&u16s).ok()?;

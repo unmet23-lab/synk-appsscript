@@ -400,6 +400,8 @@ fn check_local_policy_modify_state(state: NET_FW_MODIFY_STATE) -> Result<(), Str
     }
 }
 
+type MdmStore = Result<(Option<(u32, u32)>, Result<Vec<String>, u32>), u32>;
+
 /// Fail-closed check for `HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\Mdm`.
 /// Windows 11 consumer machines create `DynamicKeywords` and `HyperVFirewallPolicy` under `Mdm`
 /// (neither controls host Domain/Private/Public `EnableFirewall` profile state). Any root value,
@@ -407,7 +409,7 @@ fn check_local_policy_modify_state(state: NET_FW_MODIFY_STATE) -> Result<(), Str
 /// `Global`, or future Firewall CSP keys), or any query/enumeration error triggers fallback to
 /// PowerShell `ActiveStore`.
 fn check_firewall_mdm_store_absent(
-    open_result: Result<(Option<(u32, u32)>, Result<Vec<String>, u32>), u32>,
+    open_result: MdmStore,
 ) -> Result<(), String> {
     match open_result {
         Err(code) if code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND => Ok(()),

@@ -3,7 +3,8 @@
  * 가게 숏폼 내보내기 전용 Windows 커널 강제 배타 잠금(1단계 지원 환경은 process.platform === 'win32'뿐이다).
  * - 비Windows에서는 어떤 파일도 만들지 않고 모든 호출이 즉시 { ok: false, code: 'EXPORT_LOCK_UNSUPPORTED' }다
  *   (POSIX의 권고 잠금 LOCK_EX는 잠금에 협조하지 않는 다른 프로세스의 교체 · 변조를 막지 못한다).
- * - 외부 네이티브 애드온 없이 고정 시스템 경로의 PowerShell(-NoProfile -NonInteractive -EncodedCommand, 최소 허용 env)에서
+ * - 해시 검증을 거친 네이티브 모듈이 핸들을 보관한다. 한 세대 안에서는 같은 모듈로만 읽고 쓰고 닫는다.
+ * - 모듈을 쓸 수 없을 때는 고정 시스템 경로의 PowerShell(-NoProfile -NonInteractive -EncodedCommand, 최소 허용 env)에서
  *   C# P/Invoke 워커 한 세션을 띄우고, 실제 커널 핸들을 워커 안에 열어 둔 채 번호로만 다룬다.
  *   명령 줄에는 200자 안쪽의 부트스트랩만 싣고, C# 원문은 표준 입력 첫 줄(base64)로 넘겨 Add-Type 한다(명령 줄 32,767자 한도 무관).
  *   바깥 핸들은 「워커 세대:번호」다. 워커가 죽거나 바뀌면 옛 세대 핸들은 새 워커로 보내지 않고 EBADF(close는 조용히 무시)다.
@@ -12,11 +13,12 @@
  *   createRelative : NtCreateFile(RootDirectory = hParent, ObjectName = 단일 파일명, GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE,
  *                 FILE_SHARE_READ, FILE_CREATE, FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT)
  *   fstat · writeFromFileAndSync · writeBytesAndSync · readSha256AndSize · close · dispose
- * - 경로와 파일명은 base64로만 워커에 건넨다(명령 줄 · 스크립트에 사용자 글자를 끼워 넣지 않는다).
+ * - PowerShell에 넘기는 경로와 파일명은 base64로 인코딩한다(명령 줄 · 스크립트에 사용자 글자를 끼워 넣지 않는다).
  */
 const path = require('node:path');
 const os = require('node:os');
 const {spawn} = require('node:child_process');
+const {nativeSession} = require('./pc-audit-native.cjs');
 
 const UNSUPPORTED = Object.freeze({ok: false, code: 'EXPORT_LOCK_UNSUPPORTED'});
 const LEAF_BAD = /[\\/:*?"<>|\u0000-\u001f]/;
@@ -299,8 +301,72 @@ function createWinLock({platform = process.platform, systemRoot = null, hooks = 
     openHandles.clear();
   };
 
+  // Keep the public generation:local-id contract separate from process-wide
+  // native tokens. No operation can borrow a token from another export.
+  function releaseNative(c, id) {
+    const token = c.tokens.get(id);
+    if (!token) return EBADF;
+    const reply = c.session.call({cmd: 'winlock_release', token});
+    c.tokens.delete(id);
+    return reply;
+  }
+
+  function stopNative(c) {
+    forget(c);
+    for (const id of c.tokens.keys()) releaseNative(c, id);
+  }
+
+  async function nativeOperation(c, op, args, limit) {
+    if (c !== child) return EBADF;
+    if (hooks.beforeSend?.({op}) === 'stall') {
+      await new Promise(resolve => setTimeout(resolve, limit));
+      stopNative(c);
+      return {ok: false, code: 'ETIMEDOUT'};
+    }
+    if (op === 'ping') return {ok: true};
+    const [id, data] = args;
+    const token = c.tokens.get(id);
+    if (op !== 'openParent' && !token) return EBADF;
+    if (op === 'close') return releaseNative(c, id);
+    const run = payload => c.session.callAsync(payload, {timeoutMs: limit});
+    if (op === 'openParent' || op === 'create') {
+      const request = op === 'create' ? {kind: 'create', token, leaf: data} : {kind: 'parent', path: id};
+      const result = await run({cmd: 'winlock_acquire', ...request});
+      if (!result.ok) return result;
+      if (c !== child) {
+        c.session.call({cmd: 'winlock_release', token: result.token});
+        return EBADF;
+      }
+      const handle = String(++c.next);
+      c.tokens.set(handle, result.token);
+      return {...result, handle};
+    }
+    if (op === 'fstat') return run({cmd: 'winlock_stat', token});
+    if (op === 'readSha') return run({cmd: 'winlock_read', token});
+    if (op === 'writeFile') return run({cmd: 'winlock_write', token, path: data});
+    if (op === 'writeBytes') {
+      // Bound each input below the addon's JSON limit. Flush only after the last chunk.
+      const chunk = 96 * 1024;
+      for (let offset = 0; ; offset += chunk) {
+        if (c !== child) return EBADF;
+        const more = offset + chunk < data.length;
+        const bytes = data.toString('base64', offset, offset + chunk);
+        const result = await run({cmd: 'winlock_write', token, bytes, more});
+        if (!more || !result.ok) return result;
+      }
+    }
+    return {ok: false, code: 'EINVAL'};
+  }
+
   function start() {
     if (ready) return ready;
+    const session = nativeSession({platform});
+    if (session) {
+      workerGen += 1;
+      child = {session, tokens: new Map(), next: 0, tail: Promise.resolve()};
+      ready = Promise.resolve();
+      return ready;
+    }
     const root = systemRoot || process.env.SystemRoot || 'C:\\Windows';
     const exe = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const env = {SystemRoot: root, windir: root, TEMP: os.tmpdir(), TMP: os.tmpdir()};
@@ -355,9 +421,23 @@ function createWinLock({platform = process.platform, systemRoot = null, hooks = 
   }
   /* 요청 하나를 워커 c에 보낸다. 제한 시간 안에 답이 없으면 그 워커를 끝내고(핸들도 함께 닫힌다) ETIMEDOUT */
   function sendTo(c, opts, op, args) {
+    const limit = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : opTimeoutMs;
+    if (c.session) {
+      // Preserve the old single-writer ordering, including close after write.
+      const job = c.tail.then(() => nativeOperation(c, op, args, limit)).catch(error => {
+        stopNative(c);
+        if (c.session.required) throw error;
+        return {ok: false, code: error.code === 'timeout' ? 'ETIMEDOUT' : 'EIO'};
+      });
+      c.tail = job.catch(() => {});
+      return job;
+    }
+    // Only the line-based PowerShell protocol needs text escaping.
+    if (op === 'openParent') args[0] = b64(args[0]);
+    if (op === 'create' || op === 'writeFile') args[1] = b64(args[1]);
+    if (op === 'writeBytes') args[1] = args[1].toString('base64');
     return new Promise(resolve => {
       const id = ++seq;
-      const limit = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : opTimeoutMs;
       const timer = setTimeout(() => {
         if (!waiting.has(id)) return;
         waiting.delete(id);
@@ -379,7 +459,10 @@ function createWinLock({platform = process.platform, systemRoot = null, hooks = 
   /* 돌려주는 값: { v: 답, c: 보낸 워커, gen: 그 워커의 세대 } */
   async function call(opts, op, ...args) {
     if (!supported) return {v: UNSUPPORTED, c: null, gen: 0};
-    try { await start(); } catch { return {v: UNSUPPORTED, c: null, gen: 0}; }
+    try { await start(); } catch (error) {
+      if (process.env.SYNK_DESKTOP_NATIVE === 'require') throw error;
+      return {v: UNSUPPORTED, c: null, gen: 0};
+    }
     if (!child) return {v: {ok: false, code: 'EIO'}, c: null, gen: 0};
     const c = child, gen = workerGen;
     return {v: await sendTo(c, opts, op, args), c, gen};
@@ -404,13 +487,13 @@ function createWinLock({platform = process.platform, systemRoot = null, hooks = 
     async openParent(dirPath) {
       if (!supported) return UNSUPPORTED;
       if (typeof dirPath !== 'string' || !path.isAbsolute(dirPath) || /\u0000/.test(dirPath)) return {ok: false, code: 'EINVAL'};
-      const {v: r, c, gen} = await call({}, 'openParent', b64(path.resolve(dirPath)));
+      const {v: r, c, gen} = await call({}, 'openParent', path.resolve(dirPath));
       if (!r.ok) return r;
       // 답을 받는 사이 워커가 바뀌었으면(죽음 · 시간 초과) 그 핸들은 이미 닫혔다
       if (child !== c) return {ok: false, code: 'EIO'};
       const handle = `${gen}:${r.handle}`;
       openHandles.add(handle);
-      const out = {ok: true, handle, finalPath: unb64(r.finalPath), reparse: r.reparse === true, dev: r.dev, ino: r.ino};
+      const out = {ok: true, handle, finalPath: c.session ? r.finalPath : unb64(r.finalPath), reparse: r.reparse === true, dev: r.dev, ino: r.ino};
       if (typeof hooks.afterOpenParent === 'function') await hooks.afterOpenParent(out);
       return out;
     },
@@ -423,7 +506,7 @@ function createWinLock({platform = process.platform, systemRoot = null, hooks = 
         const injected = await hooks.beforeCreate({nth, leaf: leafName});
         if (typeof injected === 'string') return {ok: false, code: injected};
       }
-      const {v: r, c, gen} = await callHandle('create', parentHandle, b64(leafName));
+      const {v: r, c, gen} = await callHandle('create', parentHandle, leafName);
       if (r.ok && child !== c) return {ok: false, code: 'EIO'};
       const handle = r.ok ? `${gen}:${r.handle}` : null;
       if (r.ok) openHandles.add(handle);
@@ -436,11 +519,11 @@ function createWinLock({platform = process.platform, systemRoot = null, hooks = 
     },
     async writeFromFileAndSync(handle, stageFilePath) {
       if (typeof hooks.beforeWrite === 'function') { const c = await hooks.beforeWrite({handle, kind: 'file'}); if (typeof c === 'string') return {ok: false, code: c}; }
-      return sendHandle('writeFile', handle, b64(stageFilePath));
+      return sendHandle('writeFile', handle, stageFilePath);
     },
     async writeBytesAndSync(handle, buffer) {
       if (typeof hooks.beforeWrite === 'function') { const c = await hooks.beforeWrite({handle, kind: 'bytes'}); if (typeof c === 'string') return {ok: false, code: c}; }
-      return sendHandle('writeBytes', handle, Buffer.from(buffer).toString('base64'));
+      return sendHandle('writeBytes', handle, Buffer.from(buffer));
     },
     async readSha256AndSize(handle) {
       const r = await sendHandle('readSha', handle);
@@ -458,6 +541,19 @@ function createWinLock({platform = process.platform, systemRoot = null, hooks = 
     async dispose() {
       if (!child) return;
       const c = child;
+      if (c.session) {
+        // Detach this generation before waiting. A pending acquisition then
+        // returns its own token, and queued operations cannot use old handles.
+        forget(c);
+        let timer;
+        try {
+          await Promise.race([c.tail, new Promise(resolve => { timer = setTimeout(resolve, disposeTimeoutMs); })]);
+        } finally {
+          clearTimeout(timer);
+          stopNative(c);
+        }
+        return;
+      }
       const gone = () => c.exitCode !== null || c.signalCode !== null;
       if (gone()) { forget(c); return; }
       try { await sendTo(c, {timeoutMs: disposeTimeoutMs, killOnTimeout: false}, 'closeAll', []); } catch { /* 무시 */ }

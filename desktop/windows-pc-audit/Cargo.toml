@@ -8,10 +8,22 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+desktop-napi-common.workspace = true
+base64 = "0.22.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { workspace = true, features = [
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Wdk_System_Threading",
+    "Win32_Security_Authorization",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Kernel",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -26,7 +38,6 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Environment",
-    "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Power",
     "Win32_System_Registry",
@@ -45,8 +56,3 @@ windows = { version = "=0.62.2", features = [
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
 ] }
-
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true

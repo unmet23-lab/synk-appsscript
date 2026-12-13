@@ -294,18 +294,24 @@ fn is_driver_path(p: &str, system_path: bool, program_files: &str) -> bool {
     false
 }
 
+struct RunInspection<'a> {
+    sys_root: &'a str,
+    program_files: &'a str,
+    cache: HashMap<String, CachedFileSig>,
+    budget: CatalogBudget,
+    deadline: Option<Instant>,
+}
+
 fn build_entry(
     key: String,
     name: String,
     raw_target: Option<&str>,
     enabled: Option<bool>,
     arguments: &str,
-    sys_root: &str,
-    program_files: &str,
-    cache: &mut HashMap<String, CachedFileSig>,
-    budget: &mut CatalogBudget,
-    deadline: Option<Instant>,
+    inspection: &mut RunInspection<'_>,
 ) -> Result<JsonValue, String> {
+    let RunInspection { sys_root, program_files, cache, budget, deadline } = inspection;
+    let deadline = *deadline;
     if deadline_exceeded(deadline) {
         return Err("timeout".to_owned());
     }
@@ -408,8 +414,11 @@ fn read_run_source(
     let mut items: Vec<JsonValue> = Vec::new();
     let mut hit_limit = false;
     let mut reason: Option<&'static str> = None;
-    let mut cache: HashMap<String, CachedFileSig> = HashMap::new();
-    let mut budget = CatalogBudget::new();
+    let mut inspection = RunInspection {
+        sys_root, program_files, deadline,
+        cache: HashMap::new(),
+        budget: CatalogBudget::new(),
+    };
 
     for &(view_name, sam, approved_list) in views {
         if deadline_exceeded(deadline) {
@@ -447,11 +456,7 @@ fn read_run_source(
                         target_opt,
                         enabled,
                         args,
-                        sys_root,
-                        program_files,
-                        &mut cache,
-                        &mut budget,
-                        deadline,
+                        &mut inspection,
                     )?);
                 }
             }

@@ -1,4 +1,21 @@
-mod node_api;
+use desktop_napi_common::{self as napi, Env, Value};
+
+/// # Safety
+/// Node supplies the current environment and exports when loading this DLL.
+#[no_mangle]
+pub unsafe extern "C" fn napi_register_module_v1(env: Env, exports: Value) -> Value {
+    napi::register_numeric(
+        env,
+        exports,
+        napi::NumericDispatch {
+            failed: FAILED,
+            command,
+            drive_type: volume::drive_type,
+            local_handle: volume::local_handle,
+        },
+    )
+}
+
 mod volume;
 use std::cell::RefCell;
 use std::collections::BTreeMap;

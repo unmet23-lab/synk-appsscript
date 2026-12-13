@@ -123,7 +123,7 @@ function removePrivateDirectory(parent, dir) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 }
 
-async function verifyCleanup(root, options = {}) {
+async function verifyCleanup(root, options = {}, execute = runCommand) {
   const checks = [];
   const failure = reason => ({ passed: false, checks, reason, patch: null, rollback: null });
   let parent;
@@ -176,7 +176,7 @@ async function verifyCleanup(root, options = {}) {
       const env = stageEnvironment(home, cwd, directories);
       for (const [index, command] of commands.entries()) {
         directoryIntact(cwd);
-        const check = await runCommand(command, { phase, index, env, cwd, timeoutMs });
+        const check = await execute(command, { phase, index, env, cwd, timeoutMs });
         checks.push(check);
         if (!check.passed) throw new Error(phase + ' command ' + (index + 1) + ' failed');
         if (phase === 'cleaned') checkRemovedPaths(cwd, approvals);

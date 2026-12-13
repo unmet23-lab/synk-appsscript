@@ -203,7 +203,7 @@ fn read_smbios_chassis() -> Vec<u32> {
     // 'RSMB' multi-character constant in Win32 GetSystemFirmwareTable = 0x52534D42.
     let rsmb = u32::from_be_bytes(*b"RSMB");
     let needed = unsafe { GetSystemFirmwareTable(rsmb, 0, ptr::null_mut(), 0) };
-    if needed < 8 || needed > 4 * 1024 * 1024 {
+    if !(8..=4 * 1024 * 1024).contains(&needed) {
         return Vec::new();
     }
     let mut buf = vec![0u8; needed as usize];

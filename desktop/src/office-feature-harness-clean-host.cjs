@@ -9,8 +9,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
-const {scanProject} = require('./harness-clean-scan.cjs');
-const {verifyCleanup} = require('./harness-clean-verify.cjs');
+const {runHarness} = require('./harness-clean-worker.cjs');
+const verifyCleanup = (root, options) => runHarness('verify', root, options);
 
 const id = 'harness-clean';
 const fail = code => Object.assign(new Error(code), {code});
@@ -20,7 +20,7 @@ const CHECKS = Object.freeze({
   'npm-lint': {file: 'npm', args: ['run', 'lint']},
   'node-test': {file: 'node', args: ['--test']},
 });
-const MAX_SHOWN = 500;
+const scans = new Map();
 const memory = new Map(); // member/dept -> {root, report, verified}
 const busy = new Set();
 const keyOf = ctx => ctx.member + '/' + ctx.dept.id;
@@ -112,21 +112,13 @@ function ourRollback(value) {
     relative(f.path) && typeof f.sha256 === 'string' && HEX64.test(f.sha256) && f.expected === 'absent' && f.encoding === 'base64' && typeof f.content === 'string');
 }
 
-function summary(report) {
-  const counts = {};
-  for (const f of report.files) counts[f.category] = (counts[f.category] || 0) + 1;
-  return {counts, orphans: report.files.filter(f => f.category === 'orphan').slice(0, MAX_SHOWN)
-    .map(f => ({path: f.path, sha256: f.sha256, evidence: (f.evidence || []).slice(0, 3).map(e => ({path: e.path, line: e.line, reason: e.reason}))})),
-  uncertainties: report.uncertainties.length, issues: report.issues.length};
-}
-
 async function snapshot(ctx) {
   const saved = await ctx.store.readJson(path.join(files(ctx), 'list.json'), {missing: null});
   const held = memory.get(keyOf(ctx));
   return {folderName: held ? path.basename(held.root) : typeof saved?.folderName === 'string' ? saved.folderName : null,
     source: saved?.source === 'choose' ? 'choose' : 'department', checks: Object.keys(CHECKS), busy: busy.has(keyOf(ctx)),
     rootId: held ? rootIdOf(held.root) : null,
-    scan: held?.report ? summary(held.report) : null,
+    scan: held?.report ? structuredClone(held.report.summary) : null,
     verified: held?.verified ? {passed: true, files: held.verified.rollback.files.length, paths: [...held.verified.paths], checks: [...held.verified.checks], rootId: held.verified.rootId, at: held.verified.at} : null,
     canChoose: typeof ctx.chooseFolder === 'function', canSave: typeof ctx.saveFile === 'function'};
 }
@@ -149,12 +141,16 @@ async function act(ctx) {
     if (busy.has(key)) throw fail('BUSY');
     busy.add(key);
     try {
+      const controller = new AbortController();
+      scans.set(key, controller);
       let report;
-      try { report = scanProject(root); } catch { throw fail('SCAN_FAILED'); }
+      try { report = await runHarness('scan', root, {signal: controller.signal}); }
+      catch { throw fail(controller.signal.aborted || !ctx.current() ? 'AUTH_CHANGED' : 'SCAN_FAILED'); }
+      finally { scans.delete(key); }
       if (!ctx.current()) throw fail('AUTH_CHANGED');
       memory.set(key, {root, report, verified: null});
       await ctx.store.line(ctx.member, () => ctx.store.writeJson(files(ctx), 'list.json', {source, folderName: path.basename(root), at: (ctx.now || Date.now)()}, ctx.current));
-      return {ok: true, folderName: path.basename(root), rootId: rootIdOf(root), ...summary(report)};
+      return {ok: true, folderName: path.basename(root), rootId: rootIdOf(root), ...structuredClone(report.summary)};
     } finally { busy.delete(key); }
   }
   if (action === 'verify') {
@@ -164,12 +160,12 @@ async function act(ctx) {
     if (!Array.isArray(a.paths) || !a.paths.length || a.paths.length > 200 || !a.paths.every(relative) || new Set(a.paths).size !== a.paths.length) throw fail('VALUE');
     if (!Array.isArray(a.checks) || !a.checks.length || a.checks.length > 4 || !a.checks.every(c => Object.hasOwn(CHECKS, c))) throw fail('VALUE');
     // 고른 파일은 마지막 찾기에서 「고아」로 본 것이어야 한다. 그때의 지문으로 승인한다
-    const orphans = new Map(held.report.files.filter(f => f.category === 'orphan').map(f => [f.path, f]));
+    const orphans = held.report.approved;
     if (!a.paths.every(p => orphans.has(p))) throw fail('NOT_ORPHAN');
     if (busy.has(key)) throw fail('BUSY');
     busy.add(key);
     try {
-      const result = await (ctx.verifyCleanup || verifyCleanup)(held.root, {approved: a.paths.map(p => ({path: p, sha256: orphans.get(p).sha256})),
+      const result = await (ctx.verifyCleanup || verifyCleanup)(held.root, {approved: a.paths.map(p => ({path: p, sha256: orphans.get(p)})),
         commands: a.checks.map(c => ({file: CHECKS[c].file, args: [...CHECKS[c].args]}))});
       if (!ctx.current()) throw fail('AUTH_CHANGED');
       // 검증한 결과는 불변 복제로 둔다(P1-6). 저장할 때 이 묶음만 쓴다
@@ -234,6 +230,10 @@ async function act(ctx) {
 async function run() { throw fail('PROVIDER'); }
 
 /* 계정이 바뀌면 지금 회원의 결과만 남긴다(로그아웃이면 모두 비운다). main의 publishAuthState가 부른다 */
-function keepOnly(member) { for (const key of [...memory.keys()]) if (typeof member !== 'string' || !key.startsWith(member + '/')) memory.delete(key); }
+function keepOnly(member) {
+  const drop = key => typeof member !== 'string' || !key.startsWith(member + '/');
+  for (const [key, controller] of scans) if (drop(key)) controller.abort();
+  for (const key of memory.keys()) if (drop(key)) memory.delete(key);
+}
 
 module.exports = {id, name: '안 쓰는 코드 정리', tier: 'free', attach: dept => dept?.name === '개발부', snapshot, act, run, CHECKS, keepOnly, ourRollback, ROLLBACK_KIND};

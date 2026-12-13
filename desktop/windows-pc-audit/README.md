@@ -2,20 +2,21 @@
 
 솔리오 데스크톱 앱(`desktop/src/`)이 Windows에서 PowerShell 프로세스를 띄워 조회하던 PC 진단, 보안 점검, 백업 엔진 설치 확인, 시작프로그램 Run 키·Authenticode 서명 검증을 Win32 / COM / WinRT 직접 호출로 이식한 네이티브 Node-API 애드온입니다.
 
-- 산출물: `desktop/src/native/pc-audit-win-x64.node` (정적 CRT, 852 KB)
+- 산출물: `desktop/src/native/pc-audit-win-x64.node` (정적 CRT)
 - 무결성 핀: `desktop/src/native/pc-audit-win-x64.sha256`
 - 패키징 언팩: `desktop/tools/package.cjs` (`asarUnpack`로 `app.asar.unpacked/src/native/` 배치) · `desktop/tools/build-platform-release.cjs` (언팩·해시 검증)
 - JS 로더: `desktop/src/pc-audit-native.cjs` (`app.asar` → `app.asar.unpacked` 자동 해석 및 로드 전 SHA-256 검증)
 
-## 3줄 한계 잣대
+## 실행 방식
 
-1. **막을 위협:** PowerShell 프로세스 기동과 동적 C# 리플렉션 제거, Win32/COM/WinTrust 핸들·버퍼 누수 방지(RAII 가드), SHA-256 무결성 검증 없는 `.node` 로드 차단, 기존 테스트 주입(`options.runner`, `run`) 100% 보존 및 실패 시 기존 PowerShell 경로 안전 폴백.
-2. **제외 이론 경계:** 관리자 권한 전용 UAC 승격 영역, 동일 로컬 사용자 커널/레지스트리 동시 교체 TOCTOU, macOS/Linux 비Windows 네이티브화(기존 경로 유지).
-3. **실패 동작:** `.node` 파일 누락·해시 불일치·`SYNK_PC_AUDIT_NATIVE=0` 설정·개별 Win32/COM 오류 시 예외를 던지지 않고 `null`을 반환해 각 호출부가 기존 PowerShell 경로(또는 `unknown`/`unavailable`)로 안전 폴백.
+`desktop/Cargo.toml`과 `desktop/Cargo.lock`에서 두 Windows 모듈을 함께 관리합니다. `desktop-napi-common`이 실행 파일에서 Node-API 함수를 찾고, 결과를 V8이 소유한 문자열로 복사합니다. 설치 프로그램의 WebAssembly 해시 모듈은 자체 잠금 파일을 사용합니다.
+
+- `SYNK_DESKTOP_NATIVE=auto`가 기본값입니다. 모듈을 읽거나 검증할 수 없으면 기존 경로를 씁니다. 시작한 파일 쓰기나 권한 변경은 중복 실행하지 않습니다.
+- `off`는 두 모듈을 끕니다. 기존 `SYNK_PC_AUDIT_NATIVE=0`도 PC 점검 모듈을 끕니다. `require`에서 모듈이 꺼져 있거나 로드와 실행에 실패하면 오류를 반환합니다.
+- 스캔, 파일 입출력, 권한 변경, 설치 프로그램 대기는 `runAsync`를 사용합니다. 전용 OS 스레드에서 동시에 최대 8개까지 실행합니다. `run`은 기존 동기 조회와 취소, 핸들 해제에 쓸 수 있습니다.
+- 정리할 코드의 목록 작성과 참조 분석은 두 모드 모두 Node 워커에서 처리합니다. 앱은 화면에 표시할 요약과 검증에 필요한 파일별 해시만 받습니다. 완료한 작업의 결과로 검증할 때는 원래의 파일 식별자와 시각을 다시 대조합니다.
 
 ## 지원 네이티브 명령
-
-모든 명령은 단일 N-API 진입점 `run(commandJsonString) -> resultJsonString` (동기 호환/스모크)과 `runAsync(commandJsonString) -> Promise<string>` (`std::thread` 전용 백그라운드 OS 스레드 + `napi_create_threadsafe_function` + 동시 상한 `MAX_INFLIGHT = 8` + `timeoutMs` 협력 취소 데드라인)으로 노출되며, `std::panic::catch_unwind` 경계 안에서 안전하게 실행됩니다. JS 호출부 4곳은 모두 공용 libuv 스레드풀과 메인 이벤트 루프를 차단하지 않는 `runNativeCommandAsync` 비동기 경로만 사용하며, 동기 폴백을 허용하지 않습니다.
 
 | 명령 (`cmd`) | 연동 호출부 | 사용 Windows API | 개인정보·보안 경계 |
 | :--- | :--- | :--- | :--- |
@@ -32,6 +33,10 @@
 | `startup_run_keys` | `desktop/src/pc-startup-audit.cjs` | HKCU `Default` + HKLM `Registry64`/`Registry32` Run 키, `StartupApproved\Run`/`Run32`, `WinVerifyTrust` + 카탈로그 + PE `RT_VERSION` `OriginalFilename` | `folder-*`(VBS/LNK) 및 `logon-tasks`(COM/DLL/TaskHistory)는 기존 PowerShell 정밀 검사 유지 |
 | `office_scan_jsonl` | `desktop/src/office-records.cjs` | `FindFirstFileExW(FindExInfoBasic, FIND_FIRST_EX_LARGE_FETCH)`(`\\?\` 긴 경로 지원 · `ERROR_NO_MORE_FILES` 오류 구분), `CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT)` + `GetFileInformationByHandleEx(FileBasicInfo / FileStandardInfo)` (Claude·Codex 모두 라이브 `mtime`/`ctime`/`size`), 전 조상 `FILE_ATTRIBUTE_REPARSE_POINT` 검증 | 드라이브 루트~`top` 조상과 하위 모든 리파스 포인트 차단(`top`/조상 리파스 시 `truncated: true`, `missingKnown: []`), 최대 50,000 파일·도우미 500개 상한(최신 수정 순 유지), Unicode 대소문자 통일(`to_uppercase`) `knownFiles` 대조, 64/256항목마다 협력 `timeoutMs`·`cancelId` 취소 확인 |
 | `token_scan_jsonl` | `desktop/src/ai-tokens.cjs` | `CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT)` + `FileBasicInfo` 정규 파일 확인, 4 MB 청크 스트리밍(줄 상한 32 MiB), Claude 최상위 JSON depth-1·쉼표 구조 검증 고속 파서+공백 무관 프리필터+`+0900` ISO-8601 파싱+파일 내 `id` 중복 병합+53비트 UTF-16 `idHash`, Codex 상태 머신 | 드라이브 루트~`root`·중간 디렉터리·최종 파일 전 조상 리파스 차단 및 `canonicalize` 경계 검증(리파스 vs I/O 오류 구분), 조기 EOF(`truncated-eof`) 감지, 배치 512개·파일당 100,000·배치 총 200,000 이벤트 상한, 배치 중 타임아웃·취소 시 앞선 `reparse-path` 결과 보존, 청크·256줄마다 협력 `timeoutMs`·`cancelId` 취소 확인 |
+| `harness_fast_inventory` | `harness-clean-worker-entry.cjs` | 열린 폴더 기준 파일 정보 조회, 항목별 취소 | 프로젝트 5만 개와 의존성 15만 개 상한, 정션과 하드링크 차단 |
+| `harness_verify_job`, `harness_verify_children` | `harness-clean-verify-command.cjs` | Windows 작업 개체와 프로세스 생성 시각 확인 | 검증 명령이 남긴 하위 프로세스 정리 |
+| `winlock_acquire`, `winlock_release` | `solio-shortform-winlock.cjs`, `solio-backup.cjs` | CreateFileW, NtCreateFile | 프로세스 안의 핸들 표에 보관하고 토큰으로 닫음 |
+| `dacl_restrict_current_user` | `solio-design-binder.cjs` | 프로세스 토큰의 사용자 SID, SetNamedSecurityInfoW | 상속을 끄고 현재 사용자에게만 모든 권한 부여 |
 | `cancel` | `desktop/src/pc-audit-native.cjs` | `CANCEL_REGISTRY` 공유 `Arc<AtomicBool>` 즉시 신호 전달 | JS `AbortSignal` 중단 또는 `timeoutMs` 만료 시 실행 중인 백그라운드 Rust 스캔 스레드에 동기 취소 전달 |
 
 ## 빌드 및 검증
@@ -39,16 +44,17 @@
 Rust 1.99.1 (`x86_64-pc-windows-msvc`)과 정적 CRT(`+crt-static`), 재현성 플래그(`/Brepro`, `/PDBALTPATH:%_PDB%`, `--remap-path-prefix`), `lto = true`, `strip = true`로 빌드합니다.
 
 ```powershell
-# 1. 빌드 및 패키징 (pc-audit-win-x64.node + .sha256 갱신)
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop\windows-pc-audit\build.ps1
+# 저장소 루트에서 실행합니다. 두 모듈과 SHA-256을 함께 갱신합니다.
+node desktop/tools/build-native.cjs
+node desktop/tools/build-native.cjs --verify
 
-# 2. 무결성·PE 시스템 DLL 의존성(dumpbin)·Node-API 스모크 검증
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop\windows-pc-audit\build.ps1 -Verify
+# Cargo 산출물은 작업 사본 밖에 둡니다.
+$env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'synk-cargo-target-w8a'
+cargo test --workspace --locked --manifest-path desktop/Cargo.toml
+cargo clippy --workspace --locked --manifest-path desktop/Cargo.toml -- -D warnings
 
-# 3. Rust 단위·라이브 스모크 테스트
-cargo test --release --manifest-path desktop/windows-pc-audit/Cargo.toml
-
-# 4. Node 기존 + 신규 회귀·패리티 테스트
+# SYNK_WAVE8A_STRESS=1을 설정하면 20만 개 항목을 비교합니다.
+node --test tests/cortex-wave8a-desktop.test.mjs
 node --test desktop/tests/pc-profile.test.cjs desktop/tests/pc-security-audit.test.cjs desktop/tests/pc-startup-audit.test.cjs desktop/tests/solio-backup.test.cjs desktop/tests/pc-audit-native.test.cjs
 ```
 

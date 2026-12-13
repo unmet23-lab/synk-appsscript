@@ -1181,6 +1181,16 @@ function getWindowsUserPrincipal() {
 /* GC5: Windows에서 토큰이 담긴 설정 · 백업 파일의 NTFS ACL을 현재 사용자 전용으로 좁힌다 */
 async function restrictWindowsAcl(filePath) {
   if (process.platform !== 'win32') return false;
+  const session = require('./pc-audit-native.cjs').nativeSession();
+  if (session) {
+    try {
+      return await session.callAsync({cmd: 'dacl_restrict_current_user', path: path.resolve(filePath)}, {timeoutMs: 5000}) === true;
+    } catch (error) {
+      if (session.required) throw error;
+      // Never reopen or rewrite an ACL through a second implementation on failure.
+      return false;
+    }
+  }
   const principal = await getWindowsUserPrincipal();
   if (!principal) return false;
   try {

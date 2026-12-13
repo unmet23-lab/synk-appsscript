@@ -209,6 +209,11 @@ function parseWindowsChildren(output, sinceMs) {
 // PID that no longer exists. The creation time guards against an unrelated process that reused the PID.
 async function windowsChildren(pid, sinceMs) {
   const script = windowsChildrenScript(pid);
+  if (!Number.isFinite(sinceMs)) throw new Error('Invalid sinceMs');
+  const native = await require('./pc-audit-native.cjs').runNativeCommandAsync({
+    cmd: 'harness_verify_children', pid: Number(pid), sinceMs: Math.floor(sinceMs),
+  });
+  if (native !== null) return native;
   const output = await execTool(windowsTool('WindowsPowerShell', 'v1.0', 'powershell.exe'),
     ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], 45000);
   return parseWindowsChildren(output, sinceMs);
@@ -303,15 +308,48 @@ async function stopWindowsDescendants(pid, sinceMs, tools = WINDOWS_TOOLS) {
   return true;
 }
 
+// The Windows job is scoped to this direct child. Keep the creation-time
+// check for helpers launched in the short interval before assignment.
+function trackWindowsJob(session, child, sinceMs) {
+  if (!session || !child.pid) return null;
+  const call = op => session.call({cmd: 'harness_verify_job', op, pid: child.pid, sinceMs});
+  try {
+    if (!call('attach')) return null;
+  } catch (error) {
+    if (session.required) throw error;
+    return null;
+  }
+  return {
+    close: () => call('close'),
+    async stop(immediate) {
+      if (!call('active')) return false;
+      if (!immediate) await delay(250);
+      if (!call('active')) return false;
+      if (!call('stop')) throw new Error('Could not stop verification job');
+      for (let i = 0; i < 60; i++) {
+        if (!call('active')) return true;
+        await delay(50);
+      }
+      throw new Error('Verification job did not exit');
+    },
+  };
+}
+
 function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : process.kill,
   stopRemainingTree = WINDOWS ? stopWindowsDescendants : null) {
   const { phase, index, cwd, env, timeoutMs } = options;
   return new Promise(resolve => {
+    const session = WINDOWS && !signalRemainingGroup && stopRemainingTree === stopWindowsDescendants
+      ? require('./pc-audit-native.cjs').nativeSession() : null;
     const spawnedAt = Date.now() - 1000;
     const child = spawn(command.file, command.args, {
       cwd, env, shell: false, windowsHide: true, detached: !WINDOWS, stdio: ['ignore', 'pipe', 'pipe'],
     });
-    trackProcess(child, null, () => stopTree(child));
+    let job;
+    try { job = trackWindowsJob(session, child, spawnedAt); }
+    catch (err) { child.kill(); throw err; }
+    const stop = () => job ? job.stop(true).catch(() => stopTree(child)) : stopTree(child);
+    trackProcess(child, null, stop);
     const stdout = capture(child.stdout);
     const stderr = capture(child.stderr);
     let timedOut = false;
@@ -326,7 +364,7 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      stopping = stopTree(child).then(async stopped => {
+      stopping = stop().then(async stopped => {
         // A descendant orphaned before taskkill reached it is no longer in the tree.
         if (stopRemainingTree && !signalRemainingGroup) {
           await stopRemainingTree(child.pid, spawnedAt).catch(err => { error = err.message; });
@@ -349,7 +387,11 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
         });
       } else if (stopRemainingTree && child.pid && !timedOut) {
         // Normal, failing and pipe-leaking exits all reclaim what the command left behind.
-        stopping = stopRemainingTree(child.pid, spawnedAt).then(stopped => {
+        stopping = (async () => {
+          const stopped = job ? await job.stop(false) : false;
+          if (job && !(await windowsChildren(child.pid, spawnedAt)).some(processRunning)) return stopped;
+          return await stopRemainingTree(child.pid, spawnedAt) || stopped;
+        })().then(stopped => {
           leakedGroup = stopped;
           return stopped || null;
         }).catch(err => {
@@ -364,6 +406,7 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
       clearTimeout(timer);
       clearTimeout(drainTimer);
       const stoppedTree = stopping ? await stopping : null;
+      try { job?.close(); } catch (err) { error = err.message; }
       resolve({
         phase, index, passed: code === 0 && !timedOut && !leakedGroup && !leakedPipes && !error,
         code, signal, timedOut, stoppedTree, leakedGroup, leakedPipes, error, stdout: stdout(), stderr: stderr(),

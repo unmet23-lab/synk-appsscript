@@ -1,0 +1,14 @@
+# Windows x64 Node-API modules. The installer builds its own wasm32 artifact.
+[workspace]
+members = ["desktop-napi-common", "windows-pc-audit", "windows-tray-memory"]
+exclude = ["installer-hash"]
+resolver = "2"
+
+[workspace.dependencies]
+desktop-napi-common = { path = "desktop-napi-common" }
+windows-sys = "=0.61.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
