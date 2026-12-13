@@ -789,7 +789,7 @@ function fillCard(id) {
   extra.replaceChildren();
   // 친구는 글로 적는다(같은 얼굴 사진 넉 장이 AI 사진처럼 보였고, 둘째 줄이 판 아래에서 잘렸다).
   // 일터는 두 칸씩 실사 VR 현장 스틸, 이름, 장소를 놓는다. 글과 번호, 화살표만 채운 격자는 문서형 표 같았고(12-13 카본 맹검 K47 다섯 판),
-  // 사진은 사람 없는 현장이다(직원 정면 사진은 여덟 칸이 같은 얼굴로 보였다, looks.mjs WORKPLACES). 광장에 가게가 그려진 곳은 칸에 올라가면 장면 속 그 가게 간판이 함께 켜진다
+  // 사진은 그 일터에서 마주 보는 사람이다(옆 칸과 생김새가 겹치지 않게 골랐다, looks.mjs WORKPLACES). 광장에 가게가 그려진 곳은 칸에 올라가면 장면 속 그 가게 간판이 함께 켜진다
   if (id === 'work') {
     const grid = document.createElement('div'); grid.className = 'workmap';
     WORKPLACES.forEach((w) => {

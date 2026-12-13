@@ -810,11 +810,13 @@ def 단계_합치기(a):
 # 반그림자는 가림 높이가 높을수록 넓어지고(해 지름 0.53도), 발이 닿는 곳에는 짧은 접지 그늘을 더한다. 그늘 색은 같은 광장 나무 그늘의 비다.
 # 떠 있는 솔리오의 해 그림자는 해 반대쪽(오른쪽 뒤)으로 0.6 남짓 밀려 노야 몸 뒤에 떨어진다. 그래서 바로 밑 바닥이 볕 그대로라
 # 구를 오려 붙인 듯 떠 보였다(12-13 여덟째 맹검 C096). 떠 있는 친구는 단면을 밀지 않고 바로 아래로 떨어뜨린 원을 넓게 흐려
-# 옅은 그늘(떠그늘)을 더한다. 하늘빛 가림만으로는 2% 남짓이라 보이지 않으므로 사진가가 띄운 물건 밑에 두는 그늘처럼 일부러 짙게 둔다
+# 옅은 그늘(떠그늘)을 더한다. 하늘빛 가림만으로는 2% 남짓이라 보이지 않으므로 사진가가 띄운 물건 밑에 두는 그늘처럼 일부러 짙게 둔다.
+# 바로 밑 그늘은 절반이 구 뒤에 가려 구 아래 띠만 보이므로, 0.3에 넓게 흐린 첫 판은 폰 화면에서 여전히 그림자가 없다는 말을 들었다(같은 날 아홉째 맹검).
+# 그래서 짙기 0.5, 번짐은 반지름의 0.33배로 또렷하게 둔다
 떠있는캐릭터 = {'solio'}
 
 
-def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수=160):
+def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수=160, 떠흐림=0.33):
     """친구마다 해 그림자 짙기(0~1), 접지 그늘(0~1), 떠 있는 친구 밑 그늘(0~1). LON · LAT는 블록 경위도(도), 알파들은 {이름: 블록 α}. 눈높이를 1로 둔다."""
     We, He = 판크기_
     y0, y1, x0, x1 = 블록
@@ -899,9 +901,9 @@ def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수
                 값 = np.maximum(값, cv2.GaussianBlur(통[b].astype(np.float32) / 255, (0, 0), g))
         짙기 = np.maximum(짙기, 값)
         if 밑통 is not None and 밑통.any():
-            # 떠그늘: 바로 아래 원 덩어리를 그 크기의 절반 σ로 넓게 흐리고 가운데를 1로 맞춘다(가장자리가 보이지 않게)
+            # 떠그늘: 바로 아래 원 덩어리를 그 반지름의 떠흐림배 σ로 흐리고 가운데를 1로 맞춘다(가장자리가 보이지 않게)
             반지름 = math.sqrt(float((밑통 > 0).sum()) / math.pi)
-            흐림 = cv2.GaussianBlur(밑통.astype(np.float32) / 255, (0, 0), max(4.0, 0.5 * 반지름))
+            흐림 = cv2.GaussianBlur(밑통.astype(np.float32) / 255, (0, 0), max(4.0, 떠흐림 * 반지름))
             떠 = np.maximum(떠, 흐림 / max(float(흐림.max()), 1e-6))
             v['떠그늘반지름'] = round(반지름, 1)
         if c not in 떠있는캐릭터:
@@ -930,11 +932,11 @@ def 그림자입히기(a, 빈=None):
         그늘 = z['그늘'].astype(np.float32)
     else:
         LON, LAT = 블록경위(y0, y1, x0, x1, We, He)
-        짙기, 접지, 떠, 자리 = 해그림자(LON, LAT, 알파들, a.해방위, a.해고도, (We, He), (y0, y1, x0, x1))
+        짙기, 접지, 떠, 자리 = 해그림자(LON, LAT, 알파들, a.해방위, a.해고도, (We, He), (y0, y1, x0, x1), 떠흐림=a.떠그늘흐림)
         R = np.array(a.그늘색, np.float32)
         그늘 = (1 - 짙기[..., None] * (1 - R)) * (1 - a.접지세기 * 접지[..., None]) * (1 - a.떠그늘 * 떠[..., None])
         그늘 = np.maximum(그늘, a.해바닥)
-        기록.update({'해방위': a.해방위, '해고도': a.해고도, '그늘색': [float(x) for x in R], '떠그늘': a.떠그늘, '친구': {c: {k: round(v_, 3) if isinstance(v_, float) else v_ for k, v_ in v.items()} for c, v in 자리.items()}})
+        기록.update({'해방위': a.해방위, '해고도': a.해고도, '그늘색': [float(x) for x in R], '떠그늘': a.떠그늘, '떠그늘흐림': a.떠그늘흐림, '친구': {c: {k: round(v_, 3) if isinstance(v_, float) else v_ for k, v_ in v.items()} for c, v in 자리.items()}})
     블 = 블빈 * 그늘
     블 = 블 * (1 - α합[..., None]) + 색합
     판 = 빈.copy()
@@ -1068,7 +1070,8 @@ def main():
         s.add_argument('--해고도', type=float, default=48.0)
         s.add_argument('--그늘색', type=float, nargs=3, default=[0.56, 0.61, 0.68], help='그림자 속 바닥 / 볕 든 바닥(빨강 초록 파랑) — 같은 광장 나무 그늘에서 잼')
         s.add_argument('--접지세기', type=float, default=0.22)
-        s.add_argument('--떠그늘', type=float, default=0.3, help='떠 있는 친구 바로 밑 바닥을 가운데에서 이만큼 어둡게(0이면 없음)')
+        s.add_argument('--떠그늘', type=float, default=0.5, help='떠 있는 친구 바로 밑 바닥을 가운데에서 이만큼 어둡게(0이면 없음)')
+        s.add_argument('--떠그늘흐림', type=float, default=0.33, help='떠그늘을 흐리는 σ(밑 원 반지름에 대한 배수). 작을수록 또렷하다')
         s.add_argument('--해바닥', type=float, default=0.42, help='그림자와 접지 그늘을 겹쳐도 이보다 어둡게 하지 않는다')
     s = sub.add_parser('합치기'); s.add_argument('작업'); s.add_argument('--결', default='A')
     s.add_argument('--그림자세기', type=float, default=0.72); s.add_argument('--그림자바닥', type=float, default=0.5)
