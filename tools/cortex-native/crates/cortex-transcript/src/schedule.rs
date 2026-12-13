@@ -138,7 +138,18 @@ fn has(line: &[u8], needle: &[u8]) -> bool {
 
 // Match the selector's exact expanding windows. The first partial line is
 // discarded even when its first byte happens to be a record boundary.
-fn tail(file: &mut fs::File, deadline: Deadline) -> io::Result<Option<Vec<Value>>> {
+// `select` is the selector's 필요 count: every message in the window is kept,
+// as 원문끝메시지 does. Without it, stall scans keep their early stop.
+fn tail(
+    file: &mut fs::File,
+    deadline: Deadline,
+    select: Option<usize>,
+) -> io::Result<Option<Vec<Value>>> {
+    let need = select.unwrap_or(6);
+    let message = |line: &[u8], messages: &mut Vec<Value>| match select {
+        None => message(line, messages),
+        Some(_) => selected(line, messages),
+    };
     let size = file.seek(SeekFrom::End(0))?;
     let mut pos = size;
     let mut buf = vec![0u8; CHUNK];
@@ -179,7 +190,7 @@ fn tail(file: &mut fs::File, deadline: Deadline) -> io::Result<Option<Vec<Value>
             }
             break;
         }
-        if messages.len() >= 6 {
+        if messages.len() >= need {
             break;
         }
     }
@@ -240,6 +251,62 @@ fn message(line: &[u8], messages: &mut Vec<Value>) -> Option<bool> {
         // Unpaired surrogate escapes are valid in JSON.parse.
         return None;
     }
+    Some(false)
+}
+
+// 세션고르기 also reads model, usage, uuid and the rate limit fields.
+// Never stop early: 마지막보고 may need the turn's opening user line.
+fn selected(line: &[u8], messages: &mut Vec<Value>) -> Option<bool> {
+    if !has(line, br#""type":"user""#) && !has(line, br#""type":"assistant""#) {
+        return Some(false);
+    }
+    let text = String::from_utf8_lossy(line);
+    let Ok(mut v) = serde_json::from_str::<Value>(&text) else {
+        // Unpaired surrogate escapes are valid in JSON.parse.
+        return if text.contains("\\u") {
+            None
+        } else {
+            Some(false)
+        };
+    };
+    if !matches!(v["type"].as_str(), Some("user" | "assistant"))
+        || !truth(&v["message"])
+        || truth(&v["isMeta"])
+    {
+        return Some(false);
+    }
+    if let Some(blocks) = v
+        .pointer_mut("/message/content")
+        .and_then(Value::as_array_mut)
+    {
+        for obj in blocks.iter_mut().filter_map(Value::as_object_mut) {
+            obj.retain(|key, _| matches!(key.as_str(), "type" | "text" | "content"));
+            if let Some(items) = obj.get_mut("content").and_then(Value::as_array_mut) {
+                for item in items.iter_mut().filter_map(Value::as_object_mut) {
+                    item.retain(|key, _| matches!(key.as_str(), "type" | "text"));
+                }
+            }
+        }
+    }
+    if let Some(obj) = v.get_mut("message").and_then(Value::as_object_mut) {
+        obj.retain(|key, _| matches!(key.as_str(), "content" | "model" | "usage"));
+    }
+    v.as_object_mut().unwrap().retain(|k, _| {
+        matches!(
+            k.as_str(),
+            "type"
+                | "timestamp"
+                | "message"
+                | "origin"
+                | "isApiErrorMessage"
+                | "uuid"
+                | "error"
+                | "apiError"
+                | "apiErrorParams"
+                | "quotaLimits"
+        )
+    });
+    messages.push(v);
     Some(false)
 }
 
@@ -351,7 +418,9 @@ pub fn scan(p: &Value, deadline: Deadline) -> Result<Value, String> {
             let Ok(mut file) = open(path) else {
                 return Ok(Value::Null);
             };
-            let messages = tail(&mut file, deadline).unwrap_or(None);
+            let select =
+                (item["selector"] == true).then(|| item["need"].as_u64().map_or(6, |n| n as usize));
+            let messages = tail(&mut file, deadline, select).unwrap_or(None);
             let sent = if item["telegram"] == true {
                 telegram(&mut file, deadline).ok()
             } else {
@@ -361,4 +430,105 @@ pub fn scan(p: &Value, deadline: Deadline) -> Result<Value, String> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Value::Array(results))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn scan_one(name: &str, body: &str, item: Value) -> Value {
+        let path = std::env::temp_dir().join(format!(
+            "cortex-selector-{}-{name}.jsonl",
+            std::process::id()
+        ));
+        fs::write(&path, body).unwrap();
+        let mut item = item;
+        item["path"] = json!(path.to_string_lossy());
+        let out = scan(
+            &json!({ "files": [item] }),
+            Deadline::new(Instant::now(), 10_000),
+        )
+        .unwrap();
+        fs::remove_file(&path).unwrap();
+        out[0]["messages"].clone()
+    }
+
+    fn lines() -> String {
+        [
+            json!({"type":"user","uuid":"u0","timestamp":"t0","message":{"role":"user","content":"start"}}),
+            json!({"type":"user","isMeta":true,"message":{"content":"meta"}}),
+            json!({"type":"assistant","uuid":"a1","timestamp":"t1","requestId":"r",
+                "message":{"id":"m","model":"claude-x","usage":{"input_tokens":3,"cache_read_input_tokens":40},
+                    "content":[{"type":"thinking","thinking":"secret"},
+                               {"type":"tool_use","id":"tu","name":"Bash","input":{"command":"big"}}]}}),
+            json!({"type":"user","uuid":"u2","timestamp":"t2","message":{"content":[
+                {"type":"tool_result","tool_use_id":"tu","content":[
+                    {"type":"text","text":"done","extra":1},{"type":"image","source":{"data":"AAAA"}}]}]}}),
+            json!({"type":"assistant","uuid":"a3","timestamp":"t3","isApiErrorMessage":true,"error":"rate_limit",
+                "apiError":"usage_limit_reached","apiErrorParams":{"rate_limit_info":{"resetsAt":1765600000,"rateLimitType":"five_hour"}},
+                "quotaLimits":{"resetsAt":1},"cwd":"C:/x",
+                "message":{"model":"<synthetic>","content":[{"type":"text","text":"limit"}]}}),
+        ]
+        .iter()
+        .map(|v| v.to_string() + "\n")
+        .collect()
+    }
+
+    #[test]
+    fn selector_keeps_selector_fields() {
+        let messages = scan_one("keep", &lines(), json!({"selector": true}));
+        let m = messages.as_array().unwrap();
+        assert_eq!(m.len(), 4);
+        assert_eq!(m[0]["uuid"], "u0");
+        assert_eq!(
+            m[1],
+            json!({"type":"assistant","uuid":"a1","timestamp":"t1",
+                "message":{"model":"claude-x","usage":{"input_tokens":3,"cache_read_input_tokens":40},
+                    "content":[{"type":"thinking"},{"type":"tool_use"}]}})
+        );
+        assert_eq!(
+            m[2]["message"]["content"][0],
+            json!({"type":"tool_result","content":[{"type":"text","text":"done"},{"type":"image"}]})
+        );
+        assert_eq!(
+            m[3]["apiErrorParams"]["rate_limit_info"]["resetsAt"],
+            1765600000
+        );
+        assert_eq!(m[3]["error"], "rate_limit");
+        assert_eq!(m[3]["apiError"], "usage_limit_reached");
+        assert_eq!(m[3]["quotaLimits"]["resetsAt"], 1);
+        assert!(m[3].get("cwd").is_none());
+    }
+
+    #[test]
+    fn stall_scan_shape_is_unchanged() {
+        let messages = scan_one("legacy", &lines(), json!({}));
+        let m = messages.as_array().unwrap();
+        assert_eq!(m.len(), 4);
+        assert!(m[1].get("uuid").is_none());
+        assert_eq!(
+            m[1]["message"],
+            json!({"content":[{"type":"thinking"},{"type":"tool_use"}]})
+        );
+        assert!(m[3].get("apiErrorParams").is_none());
+    }
+
+    #[test]
+    fn selector_needs_and_falls_back() {
+        // Ten normal turns would stop a stall scan early; the selector keeps all.
+        let mut body = String::new();
+        for i in 0..10 {
+            body += &json!({"type":"user","message":{"content":format!("q{i}")}}).to_string();
+            body += "\n";
+            body += &json!({"type":"assistant","message":{"content":[{"type":"text","text":format!("a{i}")}]}}).to_string();
+            body += "\n";
+        }
+        let all = scan_one("need", &body, json!({"selector": true, "need": 400}));
+        assert_eq!(all.as_array().unwrap().len(), 20);
+        let early = scan_one("early", &body, json!({}));
+        assert_eq!(early.as_array().unwrap().len(), 7);
+        let lone = "{\"type\":\"user\",\"message\":{\"content\":\"\\ud800\"}}\n";
+        assert!(scan_one("lone", lone, json!({"selector": true})).is_null());
+    }
 }

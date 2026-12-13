@@ -107,6 +107,13 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+/* 원문 끝은 네이티브(cortex-transcript)로 먼저 읽는다. 스킬만 따로 복사한 곳에는 다리가 없으니 JS로만 읽는다. */
+let 네이티브 = null;
+try {
+  네이티브 = require('../../../tools/lib/cortex-native-bridge.cjs');
+} catch {
+  네이티브 = null;
+}
 
 const 분 = 60 * 1000;
 const 일 = 24 * 60 * 분;
@@ -125,6 +132,8 @@ const 재시작문구 = 'the session ended before this call';
 const 답없음문구 = /^No response requested\.?$/;
 /* 원문 끝에서 메시지 줄을 찾을 때까지 읽는 범위를 늘린다. 끝까지 못 찾으면 「모름」. */
 const 읽기단계 = [1, 4, 16, 32].map((mb) => mb * 1024 * 1024);
+/* 네이티브 한 번에 넘기는 원문 수. 보통 한 파일에 수십 KB가 돌아온다(12-13 실측 300개 14.7MB). */
+const 묶음수 = 128;
 const 로그최대 = 32 * 1024 * 1024;
 /* 앱 로그 한 줄 — 「2026-10-20 19:22:00 [info] 글」(시각은 이 PC 시간대, 초 단위). */
 const 로그한줄 = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[\w+\] (.*)$/;
@@ -599,6 +608,49 @@ function 원문끝메시지(파일, 필요 = 6, 단계 = 읽기단계) {
     if (메시지.length >= 필요 || 처음까지) break;
   }
   return 메시지;
+}
+
+/**
+ * 원문끝메시지를 여러 파일에 한 번에 — 네이티브가 같은 읽기 단계로 읽고 큰 도구 입력·그림·생각 글은 빼고 돌려준다.
+ * 네이티브가 못 읽은 파일(꺼짐·없음·오류·짝 없는 \u 이스케이프)은 null이다. 부르는 쪽이 원문끝메시지로 읽는다.
+ * 기본(auto)은 네이티브를 못 쓰거나 실패하면 남은 파일을 모두 JS에 맡기고, SYNK_CORTEX_NATIVE=require면 오류를 그대로 올린다.
+ */
+function 원문끝메시지들(파일들, 필요 = 6, env = process.env) {
+  const 받음 = 파일들.map(() => null);
+  let 방식 = 'off';
+  try {
+    if (네이티브) 방식 = 네이티브.parseNativeMode(env);
+  } catch {
+    방식 = 'off';
+  }
+  if (방식 === 'off') return 받음;
+  /* 다리가 오류를 숨기지 않게 require로 부르고, auto의 JS 폴백은 여기서 한다(출력 상한 초과만 가려 내려고). */
+  const 강제 = { ...env, SYNK_CORTEX_NATIVE: 'require' };
+  const 읽기 = (자리) => {
+    const payload = { files: 자리.map((i) => ({ path: 파일들[i], selector: true, need: 필요 })) };
+    let 결과;
+    try {
+      결과 = 네이티브.nativeResult(
+        네이티브.runNativeCommandSync({ cmd: 'schedule-stall-scan', payload, env: 강제, isMutating: false, jsFallback: () => null }),
+      );
+      if (!Array.isArray(결과) || 결과.length !== 자리.length) throw new Error('CORTEX_NATIVE_RESULT_INVALID');
+    } catch (e) {
+      /* 돌려받는 글이 다리의 출력 상한(64MB)을 넘으면 반씩 나눠 다시 읽는다. */
+      if (e && e.code === 'ENOBUFS' && 자리.length > 1) return 읽기(자리.slice(0, 자리.length >> 1)) && 읽기(자리.slice(자리.length >> 1));
+      if (방식 === 'require') throw e;
+      return false;
+    }
+    자리.forEach((i, k) => {
+      if (결과[k] && Array.isArray(결과[k].messages)) 받음[i] = 결과[k].messages;
+    });
+    return true;
+  };
+  for (let 처음 = 0; 처음 < 파일들.length; 처음 += 묶음수) {
+    const 자리 = [];
+    for (let i = 처음; i < Math.min(파일들.length, 처음 + 묶음수); i++) 자리.push(i);
+    if (!읽기(자리)) break;
+  }
+  return 받음;
 }
 
 function 블록들(항목) {
@@ -1810,6 +1862,7 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
   const 바쁨판 = 일하나판(busy);
   let 원문없음 = 0;
   let 메시지없음 = 0;
+  const 읽을것 = [];
   for (const r of 기록들) {
     if (r.sessionId === self) continue;
     /* 자동 회차: 보관된 세션과 7일 넘게 쉰 세션은 깨우지 않으니(오래쉼) 원문을 읽지 않는다. */
@@ -1820,8 +1873,13 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
       원문없음++;
       continue;
     }
+    읽을것.push({ r, 파일 });
+  }
+  const 미리 = 원문끝메시지들(읽을것.map((x) => x.파일), 6, env);
+  const 다시읽을것 = [];
+  for (const [i, { r, 파일 }] of 읽을것.entries()) {
     try {
-      const 메시지 = 원문끝메시지(파일);
+      const 메시지 = 미리[i] || 원문끝메시지(파일);
       const 판 = 끝판정(메시지);
       if (판.종류 === '모름') 메시지없음++;
       끝들.set(r.sessionId, 판);
@@ -1831,11 +1889,20 @@ function 실행(argv = process.argv.slice(2), env = process.env) {
         const h = 한도정보(메시지);
         if (h) 한도들.set(r.sessionId, h);
       }
-      /* 완료로 끝난 세션은 바로 보관을 따지므로 마지막 차례를 처음부터 다 읽는다(끝 몇 줄만으로는 앞 보고가 잘린다). */
-      let 보고 = 마지막보고(메시지);
-      if (!옵션.자동 && !보고.온전 && r.postTurnSummary && r.postTurnSummary.status_category === 'completed') 보고 = 마지막보고(원문끝메시지(파일, 400));
+      const 보고 = 마지막보고(메시지);
+      if (!옵션.자동 && !보고.온전 && r.postTurnSummary && r.postTurnSummary.status_category === 'completed') 다시읽을것.push({ r, 파일 });
       보고들.set(r.sessionId, 보고);
     } catch {
+      원문없음++;
+    }
+  }
+  /* 완료로 끝난 세션은 바로 보관을 따지므로 마지막 차례를 처음부터 다 읽는다(끝 몇 줄만으로는 앞 보고가 잘린다). */
+  const 길게 = 원문끝메시지들(다시읽을것.map((x) => x.파일), 400, env);
+  for (const [i, { r, 파일 }] of 다시읽을것.entries()) {
+    try {
+      보고들.set(r.sessionId, 마지막보고(길게[i] || 원문끝메시지(파일, 400)));
+    } catch {
+      보고들.delete(r.sessionId);
       원문없음++;
     }
   }
@@ -1964,6 +2031,7 @@ module.exports = {
   보고걸림,
   워크트리상태,
   원문끝메시지,
+  원문끝메시지들,
   원문찾기,
   원문폴더이름,
   기록읽기,

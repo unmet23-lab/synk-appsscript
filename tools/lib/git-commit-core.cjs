@@ -584,6 +584,59 @@ function 줄끝맞추기(바탕글, 새글) {
   return { 글: 줄잇기(결과), 고친줄 };
 }
 
+/** 네이티브 패치 분류 다리. 도구를 골라 복사해 도는 시험 사본에는 없을 수 있어, 없으면 아래 JS로 센다. */
+let 차이다리;
+function 차이다리읽기() {
+  if (차이다리 === undefined) {
+    try { 차이다리 = require('./git-diff-helper-bridge.cjs'); } catch (e) { if (e && e.code === 'MODULE_NOT_FOUND') 차이다리 = null; else throw e; }
+  }
+  return 차이다리;
+}
+
+/**
+ * 경로마다 통합 패치 하나를 받아 덩이, 더한 줄과 뺀 줄, 줄끝(lf·crlf·mixed·none), 끝 줄바꿈 없음, 큰 파일 여부를 센다. 상태 없이 읽기만 한다.
+ * SYNK_CORTEX_NATIVE=off는 JS, require는 네이티브만 쓰고, 기본 auto는 네이티브가 어떤 이유로든 실패하면 바로 JS로 센다.
+ */
+function 패치분류({ files, largeBytes = 10 << 20 }, { env = process.env } = {}) {
+  const 방식 = String(env.SYNK_CORTEX_NATIVE ?? '').trim().toLowerCase() || 'auto';
+  const 다리 = 방식 === 'off' ? null : 차이다리읽기();
+  if (방식 === 'require' && !다리) throw Object.assign(new Error('CORTEX_NATIVE_REQUIRED_UNAVAILABLE: BRIDGE_NOT_FOUND'), { code: 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE' });
+  if (다리) {
+    try { return 다리.classifyGitDiff({ files, largeBytes }, { env }); } catch (e) { if (방식 === 'require') throw e; }
+  }
+  const 크기 = (n) => { if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('GIT_DIFF_INVALID'); return n; };
+  크기(largeBytes);
+  const 입력 = files.map(({ path: p, patch = '', bytes = Buffer.byteLength(patch) }) => {
+    if (typeof p !== 'string' || typeof patch !== 'string') throw new TypeError('GIT_DIFF_INVALID');
+    return { path: p, patch, bytes: 크기(bytes) };
+  });
+  return { files: 입력.map(({ path: p, patch, bytes }) => {
+    const hunks = [];
+    let binary = false, added = 0, removed = 0, lf = 0, crlf = 0, noNewline = false;
+    const 줄들 = patch.split('\n');
+    for (const [i, 줄] of 줄들.entries()) {
+      const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(줄);
+      if (m) {
+        const v = [m[1], m[2] ?? '1', m[3], m[4] ?? '1'].map(Number);
+        if (!v.every(Number.isSafeInteger)) throw new RangeError('GIT_DIFF_INVALID');
+        hunks.push({ oldStart: v[0], oldLines: v[1], newStart: v[2], newLines: v[3] });
+      } else if (줄.startsWith('Binary files ') || 줄 === 'GIT binary patch') {
+        binary = true;
+      } else if (hunks.length) {
+        if (줄.startsWith('\\ No newline at end of file')) noNewline = true;
+        if (줄.startsWith('+')) added++;
+        else if (줄.startsWith('-')) removed++;
+        else continue;
+        if (줄들[i + 1]?.startsWith('\\ No newline at end of file')) continue;
+        if (줄.endsWith('\r')) crlf++;
+        else lf++;
+      }
+    }
+    const eol = crlf ? (lf ? 'mixed' : 'crlf') : (lf ? 'lf' : 'none');
+    return { path: p, bytes, large: bytes >= largeBytes, binary, hunks, added, removed, eol, noNewline };
+  }) };
+}
+
 // 줄 개수 셈(빈 줄은 뺀다)
 function 줄셈(줄들) {
   const m = new Map();
@@ -915,4 +968,4 @@ function 작업본맞추기(c, 새커밋, 줄끝고침, 읽은판) {
 }
 
 
-module.exports = { 공용문서, 맞춰붙일문서, 장부꼴, 차이한도, 겹침찾기한도, 판머리길이, 짝찾기여유, 영, 위치환경, 좋은결과, 멈춤, 사용법오류, 기본환경, 잠깐, git도구, 저장소찾기, 경로맞추기, 별도인덱스, 통째담아대조, 통째바이트대조, 인덱스차이, 날차이읽기, 트리항목들, 블롭읽기, 블롭, 블롭쓰기, 글아닌경로, 조상인가, 꼬리없는공용가지, 바로올리기안내, git버전확인, 글로, 바이트로, 보이게, 이진인가, 줄나누기, 줄잇기, 줄바꿈채우기, 줄차이, 마이어스, 조각나누기, 조각만들기, 고름읽기, 고름맞추기, 조각얹기, 줄끝맞추기, 줄셈, 셈빼기, 셈더하기, 넘는줄, 줄셈검사, 뚜렷한줄, 맞닿은겹침, 더한줄자리, 고친줄걷기, 자리맞춰붙이기, 장부덧붙이기, 판머리, 다른판줄, 갈린곳, 공용문서인가, 조각보기, 메시지만들기, 공용인덱스항목, 남의스테이징, 잠금기다리기, 공용인덱스맞추기, 작업본맞추기 };
+module.exports = { 공용문서, 맞춰붙일문서, 장부꼴, 차이한도, 겹침찾기한도, 판머리길이, 짝찾기여유, 영, 위치환경, 좋은결과, 멈춤, 사용법오류, 기본환경, 잠깐, git도구, 저장소찾기, 경로맞추기, 별도인덱스, 통째담아대조, 통째바이트대조, 인덱스차이, 날차이읽기, 트리항목들, 블롭읽기, 블롭, 블롭쓰기, 글아닌경로, 조상인가, 꼬리없는공용가지, 바로올리기안내, git버전확인, 글로, 바이트로, 보이게, 이진인가, 줄나누기, 줄잇기, 줄바꿈채우기, 줄차이, 마이어스, 조각나누기, 조각만들기, 고름읽기, 고름맞추기, 조각얹기, 줄끝맞추기, 패치분류, 줄셈, 셈빼기, 셈더하기, 넘는줄, 줄셈검사, 뚜렷한줄, 맞닿은겹침, 더한줄자리, 고친줄걷기, 자리맞춰붙이기, 장부덧붙이기, 판머리, 다른판줄, 갈린곳, 공용문서인가, 조각보기, 메시지만들기, 공용인덱스항목, 남의스테이징, 잠금기다리기, 공용인덱스맞추기, 작업본맞추기 };

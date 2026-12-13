@@ -1242,3 +1242,107 @@ test('재현: 남의 미커밋·미푸시가 있는 공용 작업본에서 내 �
   const 잘못 = 명령('커밋', '--모르는인자');
   assert.equal(잘못.status, 2);
 });
+
+// ── 패치 분류(git-diff-helper 선택 호출) ─────────────────────────────────────
+
+const 패치들 = {
+  files: [
+    { path: 'lf.md', patch: '--- a/lf.md\n+++ b/lf.md\n@@ -1,2 +1,3 @@\n a\n-b\n+B\n+c\n' },
+    { path: 'crlf.md', patch: '@@ -1 +1,2 @@\n-a\r\n+a\r\n+b\r\n', bytes: 11 << 20 },
+    { path: 'mixed.md', patch: '@@ -3,0 +4,2 @@ 제목\n+x\r\n+y\n@@ -9 +11 @@\n-z\n\\ No newline at end of file\n+z\n' },
+    { path: 'none.txt', patch: '@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n' },
+    { path: 'logo.png', patch: 'Binary files a/logo.png and b/logo.png differ\n', bytes: 2048 },
+    { path: 'empty.md' },
+  ],
+};
+const 핵심 = require('../tools/lib/git-commit-core.cjs');
+const 다리 = require('../tools/lib/cortex-native-bridge.cjs');
+const 네이티브있음 = () => 다리.verifyPinnedBinary().available;
+const 못쓰는곳 = (t) => {
+  const 곳 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-no-native-'));
+  t.after(() => fs.rmSync(곳, { recursive: true, force: true }));
+  return { LOCALAPPDATA: 곳, SYNK_CORTEX_BIN_DIR: 곳 };
+};
+
+test('패치분류: off(JS) · require(네이티브) · auto가 같은 분류를 내고, 못 쓰는 바이너리면 auto는 JS로, require는 멈춘다', (t) => {
+  const 끔 = 핵심.패치분류(패치들, { env: { SYNK_CORTEX_NATIVE: 'off' } });
+  assert.deepEqual(끔.files.map((f) => [f.path, f.eol, f.large, f.binary, f.noNewline, f.added, f.removed, f.hunks.length]), [
+    ['lf.md', 'lf', false, false, false, 2, 1, 1],
+    ['crlf.md', 'crlf', true, false, false, 2, 1, 1],
+    ['mixed.md', 'mixed', false, false, true, 3, 1, 2],
+    ['none.txt', 'none', false, false, true, 1, 1, 1],
+    ['logo.png', 'none', false, true, false, 0, 0, 0],
+    ['empty.md', 'none', false, false, false, 0, 0, 0],
+  ]);
+  assert.deepEqual(끔.files[2].hunks, [{ oldStart: 3, oldLines: 0, newStart: 4, newLines: 2 }, { oldStart: 9, oldLines: 1, newStart: 11, newLines: 1 }]);
+  assert.deepEqual(핵심.패치분류({ ...패치들, largeBytes: 10 }, { env: { SYNK_CORTEX_NATIVE: 'off' } }).files.map((f) => f.large), [true, true, true, true, true, false]);
+  const 못씀 = 못쓰는곳(t);
+  assert.deepEqual(핵심.패치분류(패치들, { env: { ...못씀, SYNK_CORTEX_NATIVE: 'auto' } }), 끔, 'auto는 바로 JS로 센다');
+  assert.throws(() => 핵심.패치분류(패치들, { env: { ...못씀, SYNK_CORTEX_NATIVE: 'require' } }), /CORTEX_NATIVE_REQUIRED_UNAVAILABLE/);
+  assert.throws(() => 핵심.패치분류({ files: [{ path: 'x', bytes: -1 }] }, { env: { SYNK_CORTEX_NATIVE: 'off' } }), /GIT_DIFF_INVALID/);
+  assert.throws(() => 핵심.패치분류({ files: [{ path: 1 }] }, { env: { ...못씀, SYNK_CORTEX_NATIVE: 'auto' } }), /GIT_DIFF_INVALID/);
+  assert.equal(require('../tools/lib/git-publish-core.cjs').패치분류, 핵심.패치분류, '바로올리기 핵심도 같은 함수를 내보낸다');
+  if (!네이티브있음()) return t.skip('이 PC에 핀과 맞는 synk-cortex 바이너리가 없다');
+  const 켬 = 핵심.패치분류(패치들, { env: { ...process.env, SYNK_CORTEX_NATIVE: 'require' } });
+  assert.equal(켬.engine, 'rust');
+  assert.deepEqual(켬, 끔);
+  assert.deepEqual(핵심.패치분류(패치들, { env: { ...process.env, SYNK_CORTEX_NATIVE: 'auto' } }), 끔);
+});
+
+test('패치분류: 다리 파일 없이 복사한 도구에서도 JS로 세고, require만 멈춘다', (t) => {
+  const Module = require('node:module');
+  const 코어경로 = require.resolve('../tools/lib/git-commit-core.cjs');
+  const 원래load = Module._load;
+  const 원래캐시 = require.cache[코어경로];
+  delete require.cache[코어경로];
+  Module._load = function (요청, ...나머지) {
+    if (요청 === './git-diff-helper-bridge.cjs') throw Object.assign(new Error(`Cannot find module '${요청}'`), { code: 'MODULE_NOT_FOUND' });
+    return 원래load.call(this, 요청, ...나머지);
+  };
+  t.after(() => {
+    Module._load = 원래load;
+    require.cache[코어경로] = 원래캐시;
+  });
+  const 복사본 = require(코어경로);
+  assert.notEqual(복사본, 핵심);
+  const 끔 = 핵심.패치분류(패치들, { env: { SYNK_CORTEX_NATIVE: 'off' } });
+  assert.deepEqual(복사본.패치분류(패치들, { env: {} }), 끔);
+  assert.deepEqual(복사본.패치분류(패치들, { env: { SYNK_CORTEX_NATIVE: 'off' } }), 끔);
+  assert.throws(() => 복사본.패치분류(패치들, { env: { SYNK_CORTEX_NATIVE: 'require' } }), /CORTEX_NATIVE_REQUIRED_UNAVAILABLE: BRIDGE_NOT_FOUND/);
+});
+
+test('커밋 · 올리기: SYNK_CORTEX_NATIVE가 require든 off든 auto(못 쓰는 바이너리)든 줄끝 맞춤과 올린 바이트가 같다', async (t) => {
+  const 모드들 = [{ SYNK_CORTEX_NATIVE: 'off' }, { SYNK_CORTEX_NATIVE: 'auto', ...못쓰는곳(t) }];
+  if (네이티브있음()) 모드들.push({ SYNK_CORTEX_NATIVE: 'require' });
+  const 키들 = ['SYNK_CORTEX_NATIVE', 'LOCALAPPDATA', 'SYNK_CORTEX_BIN_DIR'];
+  const 원래 = Object.fromEntries(키들.map((k) => [k, process.env[k]]));
+  t.after(() => {
+    for (const k of 키들) if (원래[k] === undefined) delete process.env[k]; else process.env[k] = 원래[k];
+  });
+  const 결과들 = [];
+  for (const 모드 of 모드들) {
+    for (const k of 키들) if (k in 모드) process.env[k] = 모드[k]; else if (원래[k] === undefined) delete process.env[k]; else process.env[k] = 원래[k];
+    const 바탕 = { 'crlf.md': 'a\r\nb\r\n', 'lf.md': 'a\nb\nc\n' };
+    const 고침 = (저장) => {
+      저장.쓰기('crlf.md', 'a\r\nb\r\nc\n');
+      저장.쓰기('lf.md', 'a\r\nB\r\nc\r\n');
+    };
+    const 로컬 = 새저장소(t, { 파일: 바탕 });
+    고침(로컬);
+    const 커밋 = await 도구.커밋({ 저장소: 로컬.작업본, 경로들: ['crlf.md', 'lf.md'], 메시지: '줄끝', 실행: true });
+    assert.equal(커밋.결과, '커밋함', 커밋.이유);
+    const 저장 = 새저장소(t, { 원격: true, 파일: 바탕 });
+    고침(저장);
+    저장.git('commit', '-q', '-am', '줄끝(도구 밖)');
+    const 올림 = await 도구.올리기({ 저장소: 저장.작업본, 커밋들: [저장.머리()], 실행: true });
+    assert.equal(올림.결과, '올림', JSON.stringify(올림.문제 || 올림.이유));
+    const 원격블롭 = (p) => execFileSync('git', ['--git-dir', 저장.원격, 'cat-file', 'blob', `master:${p}`]).toString('latin1');
+    결과들.push({
+      줄끝고침: 커밋.줄끝고침, 다시씀: 커밋.작업본.다시씀.sort(), 경로: 올림.경로.map((e) => [e.경로, e.방법]),
+      crlf: 원격블롭('crlf.md'), lf: 원격블롭('lf.md'), 트리: 로컬.git('rev-parse', 'HEAD^{tree}').trim(),
+    });
+  }
+  assert.equal(결과들[0].crlf, 'a\r\nb\r\nc\r\n');
+  assert.equal(결과들[0].lf, 'a\nB\nc\n');
+  for (const r of 결과들.slice(1)) assert.deepEqual(r, 결과들[0]);
+});

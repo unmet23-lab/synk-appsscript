@@ -1729,3 +1729,82 @@ test('기록읽기: 앱 보관 목록에 있고 그보다 먼저 바뀐 기록�
   fs.writeFileSync(목록파일, 'x');
   assert.equal(고르기.기록읽기(바탕).깨짐, 1, '목록을 못 읽으면 모든 기록을 연다');
 });
+
+/* ── 네이티브 원문 읽기(cortex-transcript selector) ───────────────────── */
+
+test('네이티브 원문 읽기: require와 off의 실행 결과가 같고, 못 쓰는 바이너리면 auto는 JS로, require는 실패한다', (t) => {
+  const 다리 = require('../tools/lib/cortex-native-bridge.cjs');
+  if (!다리.verifyPinnedBinary().available) {
+    t.skip('이 PC에 핀과 맞는 synk-cortex 바이너리가 없다');
+    return;
+  }
+  const 바탕 = 임시폴더();
+  t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
+  const 기록폴더 = path.join(바탕, 'sessions', 'acct', 'org');
+  const 원문뿌리 = path.join(바탕, 'projects');
+  fs.mkdirSync(기록폴더, { recursive: true });
+  const 나 = 기록({ title: '이어서 실행' });
+  const 한도 = 기록({ title: '한도' });
+  const 재시작 = 기록({ title: '재시작' });
+  const 긴완료 = 기록({ title: '긴 완료', scheduledTaskId: 'tip', postTurnSummary: { status_category: 'completed', summarizes_uuid: 'u-긴' } });
+  const 짝없음 = 기록({ title: '짝 없는 이스케이프' });
+  const 세션들 = [나, 한도, 재시작, 긴완료, 짝없음];
+  for (const r of 세션들) fs.writeFileSync(path.join(기록폴더, `${r.sessionId}.json`), JSON.stringify(r));
+  const 풀림 = 지금 + 3 * 60 * 분;
+  const 큰입력 = { ...응답(42 * 만, 지금 - 50 * 분), uuid: 'u-응답' };
+  큰입력.message.content = [{ type: 'thinking', thinking: 'x'.repeat(5000) }, { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'y'.repeat(300000) } }];
+  원문쓰기(원문뿌리, 한도, [사람('해 줘'), 큰입력, 도구결과([{ type: 'text', text: '끝' }, { type: 'image', source: { data: 'AAAA' } }]), 한도응답(지금 - 40 * 분, 초기화정보(풀림))]);
+  const 큰꼬리 = `${JSON.stringify({ type: 'attachment', attachment: { type: 'x', content: 'x'.repeat(1000) } })}\n`.repeat(1400);
+  원문쓰기(원문뿌리, 재시작, [사람('해 줘'), 응답(30 * 만, 지금 - 70 * 분), 도구결과(보정), 답('No response requested.')], 큰꼬리);
+  /* 마지막 차례가 1MB 창보다 길다 — 끝 6개로는 차례를 연 글이 안 보여 400개를 다시 읽는다. */
+  const 긴차례 = [사람('예약 실행', 지금 - 90 * 분)];
+  for (let i = 0; i < 10; i++) 긴차례.push(도구부름(지금 - 80 * 분), 도구결과('z'.repeat(200000), 지금 - 80 * 분));
+  긴차례.push({ ...답('남은 일 없이 다 끝냈습니다.', 지금 - 70 * 분), uuid: 'u-긴' });
+  원문쓰기(원문뿌리, 긴완료, 긴차례);
+  /* JSON.parse는 받지만 serde_json은 못 읽는 줄 — 이 파일만 JS로 읽는다. */
+  const 짝없는폴더 = path.join(원문뿌리, 고르기.원문폴더이름(짝없음.cwd));
+  fs.writeFileSync(
+    path.join(짝없는폴더, `${짝없음.cliSessionId}.jsonl`),
+    `${JSON.stringify(사람('해 줘'))}\n{"type":"assistant","timestamp":"${new Date(지금 - 30 * 분).toISOString()}","message":{"content":[{"type":"text","text":"\\ud800 다 했습니다."}]}}\n`,
+  );
+
+  const 일반 = ['--self', 나.sessionId, '--busy', '', '--기록', 기록폴더, '--원문', 원문뿌리, '--지금', new Date(지금).toISOString()];
+  const 자동 = ['--자동', '--보기만', '--self', 나.sessionId, '--busy', '', '--기록', 기록폴더, '--원문', 원문뿌리, '--로그', 바탕, '--지금', new Date(지금).toISOString()];
+  const 상태 = { SYNK_이어서_자동상태: path.join(바탕, '자동.json'), SYNK_CLAUDE_REGISTRY: path.join(바탕, 'registry') };
+  const 돌림 = (인자, 덧) => 고르기.실행(인자, { ...process.env, ...상태, ...덧 });
+
+  const 끔 = 돌림(일반, { SYNK_CORTEX_NATIVE: 'off' });
+  assert.equal(끔.ok, true, JSON.stringify(끔));
+  assert.deepEqual(돌림(일반, { SYNK_CORTEX_NATIVE: 'require' }), 끔);
+  assert.deepEqual(끔.보관.map((s) => s.제목), ['긴 완료'], '400개를 다시 읽어 차례 끝 uuid와 앱 요약을 맞춘다');
+  assert.equal(끔.보냄.find((s) => s.제목 === '한도').문맥, '42만', '큰 도구 입력을 빼도 usage는 남는다(만 토큰)');
+  assert.equal(끔.보냄.find((s) => s.제목 === '재시작').문맥, '30만');
+  assert.ok(끔.보냄.some((s) => s.제목 === '짝 없는 이스케이프'));
+
+  const 자동끔 = 돌림(자동, { SYNK_CORTEX_NATIVE: 'off' });
+  assert.equal(자동끔.ok, true, JSON.stringify(자동끔));
+  assert.deepEqual(돌림(자동, { SYNK_CORTEX_NATIVE: 'require' }), 자동끔);
+  const 한도대기 = 자동끔.한도대기.find((s) => s.제목 === '한도');
+  assert.ok(한도대기, JSON.stringify(자동끔));
+  assert.match(JSON.stringify(한도대기), new RegExp(new Date(Math.floor(풀림 / 1000) * 1000).toISOString().slice(0, 16)), '한도 초기화 시각을 읽었다');
+
+  /* 원문끝메시지들은 네이티브가 읽은 메시지를 그대로 돌려준다(못 읽은 파일만 null). */
+  const 파일들 = [한도, 짝없음].map((r) => path.join(원문뿌리, 고르기.원문폴더이름(r.cwd), `${r.cliSessionId}.jsonl`));
+  const [네이티브한도, 네이티브짝없음] = 고르기.원문끝메시지들(파일들, 6, { ...process.env, SYNK_CORTEX_NATIVE: 'require' });
+  assert.equal(네이티브짝없음, null);
+  assert.equal(네이티브한도[1].uuid, 'u-응답');
+  assert.deepEqual(네이티브한도[1].message.content, [{ type: 'thinking' }, { type: 'tool_use' }]);
+  assert.deepEqual(네이티브한도[2].message.content[0].content, [{ type: 'text', text: '끝' }, { type: 'image' }]);
+  assert.equal(네이티브한도[3].apiErrorParams.rate_limit_info.resetsAt, Math.floor(풀림 / 1000));
+  assert.deepEqual(고르기.원문끝메시지들(파일들, 6, { SYNK_CORTEX_NATIVE: 'off' }), [null, null]);
+  const 긴파일 = path.join(원문뿌리, 고르기.원문폴더이름(긴완료.cwd), `${긴완료.cliSessionId}.jsonl`);
+  assert.equal(고르기.마지막보고(고르기.원문끝메시지(긴파일)).온전, false, '끝 6개로는 차례 처음이 안 보인다');
+  const [긴메시지] = 고르기.원문끝메시지들([긴파일], 400, { ...process.env, SYNK_CORTEX_NATIVE: 'require' });
+  assert.deepEqual(고르기.마지막보고(긴메시지), { 글: '남은 일 없이 다 끝냈습니다.', 온전: true, uuid: 'u-긴' });
+  assert.equal(긴메시지.length, 22);
+
+  const 없는곳 = path.join(바탕, '없는-바이너리');
+  const 못씀 = { LOCALAPPDATA: 없는곳, SYNK_CORTEX_BIN_DIR: 없는곳 };
+  assert.deepEqual(돌림(일반, { ...못씀, SYNK_CORTEX_NATIVE: 'auto' }), 끔, 'auto는 바로 JS로 읽는다');
+  assert.throws(() => 돌림(일반, { ...못씀, SYNK_CORTEX_NATIVE: 'require' }), /CORTEX_NATIVE_REQUIRED_UNAVAILABLE/);
+});
