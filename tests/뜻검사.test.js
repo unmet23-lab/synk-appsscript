@@ -961,27 +961,16 @@ test('gpt — 구독 3계정이 답하면 답_gpt.md · 호출_gpt.json(기존 G
   assert.equal(한번.키, false, '구독 길에는 API 키 변수를 넘기지 않는다');
 });
 
-test('gpt — 구독 3계정이 모두 한도(종료 3)면 허용된 무료 API 크레딧(용도 「검수」)으로 이어가 답과 조직 · 어림 값을 적는다(12-03)', async (t) => {
+test('gpt — 구독 3계정이 모두 한도(종료 3)여도 아스트라 모델은 Pro 구독 전용이라 무료 API 크레딧으로 잇지 않고 3으로 끝낸다(12-12 6.3 아스트라 전환, AI 운영 원칙 GPT 줄)', async (t) => {
   const 판 = await gpt판(t);
   const { 코드, 말 } = await 판.부르기([], { FAKE_ROTATE_MODE: 'limit' });
-  assert.equal(코드, 0, 말);
-  assert.match(말, /허용된 무료 OpenAI API 크레딧\(용도 「검수」\)으로 이어간다/);
+  assert.equal(코드, 3, 말);
+  assert.match(말, new RegExp(`아스트라 모델\\(${GPT검수.모델.replace(/\./g, '\\.')}\\)은 Pro 구독 전용이라 무료 OpenAI API 크레딧으로 잇지 않는다`));
   assert.match(말, /\[codex계정\] 쓸 수 있는 굽기 계정이 없다/, '계정 돌림의 안내 줄을 옮긴다');
-  assert.match(말, /받았다: .*답_gpt\.md · OpenAI API 크레딧 \(synk\.yuh · \$\d+\.\d{4}\)/);
-  assert.equal(fs.readFileSync(판.답경로, 'utf8'), API답글);
-  const 호출 = JSON.parse(fs.readFileSync(판.호출경로, 'utf8'));
-  assert.deepEqual([호출.경로, 호출.모델, 호출.추론, 호출.조직, 호출.정산], ['OpenAI API 크레딧', GPT검수.모델, GPT검수.추론, 'synk.yuh', true]);
-  assert.ok(호출.어림USD > 0 && 호출.예약USD >= 호출.어림USD, JSON.stringify(호출));
-  assert.equal(호출.사용.output_tokens, 1500);
-  assert.equal(호출.답지문, 판본글.sha256(판.답경로));
-  const 보냄 = 판.API.받은.filter((r) => r.방법 === 'POST');
-  assert.equal(보냄.length, 1);
-  assert.equal(보냄[0].url, '/v1/responses');
-  assert.equal(보냄[0].몸.model, GPT검수.모델);
-  assert.deepEqual(보냄[0].몸.reasoning, { effort: GPT검수.추론 });
-  assert.equal(보냄[0].몸.input[0].content[0].text, fs.readFileSync(판.질문경로, 'utf8'));
-  assert.deepEqual(판.장부줄().map((l) => l.단계), ['예약', '끝'], '보내기 전에 예약하고 받은 뒤 실제 값으로 고친다');
-  assert.equal(판.장부줄()[0].메모, '뜻검사/LAB_시험퀴즈_20261110/TH');
+  assert.doesNotMatch(말, /허용된 무료 OpenAI API 크레딧\(용도 「검수」\)으로 이어간다/);
+  assert.equal(판.API.받은.length, 0, 'API 크레딧 서버를 부르지 않는다');
+  assert.equal(판.장부줄().length, 0, '크레딧 예약도 잡지 않는다');
+  assert.ok(!fs.existsSync(판.답경로) && !fs.existsSync(판.호출경로), '답 · 호출 기록을 남기지 않는다');
 });
 
 test('gpt — --API크레딧안씀이면 구독이 모두 한도여도 API를 부르지 않고 3, 한도 밖 오류(종료 1)나 못 읽는 답이면 API 없이 1(12-03)', async (t) => {
@@ -1151,11 +1140,13 @@ test('gpt — 설정 allowOpenAiApiCredit: false(또는 깨진 설정)면 --API�
   assert.equal(판.장부줄().length, 0, '예약도 잡지 않는다');
   assert.ok(!fs.existsSync(판.답경로) && !fs.existsSync(판.호출경로));
 
-  /* 허용이 그대로인 설정이면 전처럼 API 크레딧으로 잇는다 */
+  /* 허용이 그대로인 설정은 꺼짐으로 읽지 않는다 — 다만 아스트라 모델은 Pro 구독 전용이라 그 까닭으로 3이고 API는 부르지 않는다(12-12 6.3 아스트라 전환) */
   fs.writeFileSync(설정, JSON.stringify({ allowOpenAiApiCredit: true, 다른칸: 1 }));
   const 켬 = await 판.부르기([], { FAKE_ROTATE_MODE: 'limit', SYNK_LAB_MEANING_REVIEW_CONFIG: 설정 });
-  assert.equal(켬.코드, 0, 켬.말);
-  assert.equal(판.API.받은.filter((r) => r.방법 === 'POST').length, 1);
+  assert.equal(켬.코드, 3, 켬.말);
+  assert.doesNotMatch(켬.말, /API 크레딧 연결이 꺼져 있다/);
+  assert.match(켬.말, /Pro 구독 전용이라 무료 OpenAI API 크레딧으로 잇지 않는다/);
+  assert.equal(판.API.받은.length, 0, '허용 설정이어도 아스트라는 API 크레딧 서버를 부르지 않는다');
 });
 
 test('gpt — 목록에 없는 옵션(오타 --API크레딧안쑴=true · --없는옵션 값)은 시험관을 부르지 않고 2로 거절한다(12-03 2차 GA7)', async (t) => {
