@@ -4,7 +4,7 @@
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
 // 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
-//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈의 두 사진과 세 연결, 서명 가독성, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
+//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 첫 화면의 철학과 회사 소개, 두 사업부와 각 세 경로, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -604,19 +604,23 @@ try {
     const links = (selector) => [...document.querySelectorAll(selector)].map((a) => {
       const box = a.getBoundingClientRect();
       return {
-        href: a.getAttribute('href'), photo: a.querySelector('img')?.getAttribute('src'),
+        href: a.getAttribute('href'), photos: [...a.querySelectorAll('img')].map(img => img.getAttribute('src') || ''),
         visible: box.width > 0 && box.height > 0 && shown(a) && !!a.innerText.trim(),
         left: box.left, top: box.top, bottom: box.bottom, right: box.right,
       };
     });
     return { sw: de.scrollWidth, cw: de.clientWidth, bsw: document.body.scrollWidth, broken, wide: [...wide, ...overlap],
       h1: lines(h1), sub: lines(document.querySelector('.say-sig .sub')), h1fs: h1 && getComputedStyle(h1).fontSize,
-      twins: links('.twins a'), ways: links('nav.ways a') };
+      twins: links('.twins a'), ways: links('nav.ways a'),
+      clipped: [...document.querySelectorAll('.twin-media img')].filter(img => img.offsetHeight > img.parentElement.clientHeight + 1).map(img => img.getAttribute('src')),
+      motto: h1?.innerText.replace(/\s/g, ''), intro: document.querySelector('.say-sig .sub')?.innerText,
+      titleTop: h1?.getBoundingClientRect().top, menuEnd: document.querySelector('.top')?.getBoundingClientRect().bottom,
+      introEnd: document.querySelector('.say-sig .sub')?.getBoundingClientRect().bottom, viewHeight: innerHeight };
   });
 
   const runs = [];
   for (const r of ROUTES) for (const [w, h] of [[1440, 900], [390, 844]]) runs.push([r, w, h]);
-  runs.push(['/', 320, 568], ['/en/', 320, 568]);
+  for (const r of ['/', '/en/']) runs.push([r, 320, 568], [r, 1366, 657]);
   for (const [r, w, h] of runs) {
     const tag = `${r} ${w}×${h}`;
     const { ctx, page, errs } = await open(r, w, h);
@@ -627,16 +631,25 @@ try {
     if (m.wide.length) bad.push('화면 밖으로 나간 요소 ' + m.wide.join(', '));
     const home = r === '/' || r === '/en/';
     if (home) {
-      // 2026-12-13 두 사진에 각각 진입 링크를 두고, 슬로건은 아래 서명으로 옮겼다.
-      const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === r + paths[i]);
-      if (!targets(m.twins, ['entertainment/', 'shift/'])) bad.push('표지의 두 사진과 사업부 연결');
-      if (!targets(m.ways, ['entertainment/life/', 'shift/', 'entertainment/marketing/'])) bad.push('유학, 업무용 AI, 광고 연결');
+      // 철학과 회사가 하는 일을 첫 화면에 보여주고 두 사업부와 여섯 가지 일을 직접 연결한다.
+      const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === paths[i]);
+      if (!targets(m.twins, [r + 'entertainment/', r + 'shift/'])) bad.push('표지의 두 사업부 연결');
+      const ko = r === '/';
+      const expected = [r + 'entertainment/contents/#shelf', r + 'entertainment/marketing/', r + 'entertainment/life/',
+        ko ? '/shift/solio/' : '/en/shift/#platform', '/shift/motif/', r + 'ai/'];
+      if (!targets(m.ways, expected)) bad.push('사업별 여섯 링크 ' + m.ways.map(l => l.href).join(', '));
+      if (m.clipped.length) bad.push('표지 이미지가 사진 영역 밖으로 밀림 ' + m.clipped.join(', '));
       const [a, b] = m.twins;
       if (a && b) {
-        if (!a.photo?.endsWith('/mongle-studio-169.webp') || !b.photo?.endsWith('/solio-studio-169.webp')) bad.push('표지 사진 순서');
-        if (w > 860 ? a.right > b.left + 1 : a.bottom > b.top + 1) bad.push('표지의 두 사진이 겹침');
+        if (!a.photos.some(f => f.endsWith('/group-rivet.webp')) || !a.photos.some(f => f.endsWith('/mn-kkuljam-b.webp')) ||
+            !b.photos.some(f => f.endsWith('/solio-studio-169.webp'))) bad.push('리벳, 몽글, 솔리오 사진');
+        if (a.right > b.left + 1 && a.bottom > b.top + 1) bad.push('표지 링크가 서로 겹침');
+        if (m.introEnd > a.top + 1) bad.push('회사 소개가 표지를 가림');
       }
-      if (![1, 2].includes(m.h1) || ![1, 2].includes(m.sub) || !(parseFloat(m.h1fs) >= 13)) bad.push('홈 서명 줄 수 또는 크기 ' + [m.h1, m.sub, m.h1fs].join('/'));
+      const slogan = ko ? '즐거울때,가장빠르게흡수됩니다.' : "Whenit'sfun,itsinksinfastest.";
+      if (m.motto !== slogan || m.h1 !== 2 || parseFloat(m.h1fs) < Math.min(w * 0.075, 56)) bad.push('첫 화면 철학 문구와 크기 ' + [m.motto, m.h1, m.h1fs].join('/'));
+      if (!m.intro?.includes('SYNK') || !m.intro.includes('AI') || !/솔리오|SOLIO/i.test(m.intro) || m.sub < 1 || m.sub > 3) bad.push('회사와 제품 소개 ' + m.intro);
+      if (!(m.titleTop >= m.menuEnd - 1 && m.introEnd < m.viewHeight)) bad.push('제목과 소개가 첫 화면을 벗어남');
     }
     if (w <= 860) {
       const menu = await page.evaluate(async () => {
@@ -662,7 +675,7 @@ try {
       }
     }
     if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`));
-    else ok(`${tag}${home ? ` (표지와 링크 5개, 서명 ${m.h1}줄 ${m.h1fs}, 받침 ${m.sub}줄)` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
+    else ok(`${tag}${home ? ` (사업부와 링크 8개, 철학 ${m.h1}줄 ${m.h1fs}, 받침 ${m.sub}줄)` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
     const name = `${slug(r)}-${w}`;
     if (h === 568) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
     else {

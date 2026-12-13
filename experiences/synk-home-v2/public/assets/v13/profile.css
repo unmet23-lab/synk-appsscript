@@ -10,10 +10,10 @@
   display: block;
   min-height: 0;
   height: auto;
-  background: #0b0b0c;
-  color: #f5f4f0;
+  background: #0b0b0b;
+  color: #ffffff;
   text-align: left;
-  padding: clamp(112px, 12vw, 164px) var(--pad, clamp(20px, 5vw, 64px)) clamp(56px, 8vw, 108px);
+  padding: clamp(88px, 7.5vw, 112px) var(--pad, clamp(20px, 5vw, 64px)) clamp(40px, 4.5vw, 60px);
 }
 
 .say.pf-hero::before,
@@ -30,14 +30,14 @@
 
 .say.pf-hero .crumb {
   justify-content: flex-start;
-  margin: 0 0 clamp(28px, 4vw, 48px);
+  margin: 0 0 clamp(16px, 2.2vw, 26px);
   padding: 0;
   font-size: 0.875rem;
-  color: rgba(245, 244, 240, 0.56);
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .say.pf-hero .crumb a {
-  color: rgba(245, 244, 240, 0.72);
+  color: rgba(255, 255, 255, 0.78);
   text-decoration: none;
 }
 
@@ -50,8 +50,8 @@
 
 .pf-hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: clamp(32px, 5vw, 72px);
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: clamp(28px, 4.5vw, 64px);
   align-items: end;
 }
 
@@ -61,21 +61,21 @@
 
 .say.pf-hero h1.pf-brand {
   margin: 0;
-  font-family: "SYNK Latin", "Inter Tight", var(--kr, sans-serif);
-  font-size: clamp(3.25rem, 8.5vw, 7.25rem);
+  font-family: "SYNK Latin", "SUIT", var(--kr, sans-serif);
+  font-size: clamp(2.75rem, 6.4vw, 5.5rem);
   font-weight: 700;
-  line-height: 0.92;
+  line-height: 0.94;
   letter-spacing: -0.04em;
-  color: #f5f4f0;
+  color: #ffffff;
 }
 
 .say.pf-hero p.pf-voice {
-  margin: clamp(20px, 2.8vw, 34px) 0 0;
-  max-width: 25rem;
-  font-size: clamp(1.0625rem, 1.5vw, 1.3125rem);
+  margin: clamp(16px, 2.2vw, 26px) 0 0;
+  max-width: 34rem;
+  font-size: clamp(1rem, 1.25vw, 1.1875rem);
   font-weight: 400;
-  line-height: 1.58;
-  color: rgba(245, 244, 240, 0.84);
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.88);
   word-break: keep-all;
   overflow-wrap: break-word;
 }
@@ -83,7 +83,6 @@
 .pf-scene {
   margin: 0;
   min-width: 0;
-  background: #151517;
 }
 
 .pf-scene img {
@@ -92,12 +91,24 @@
   height: auto;
   aspect-ratio: 16 / 10;
   object-fit: cover;
+  background: #161616;
+}
+
+.pf-figcap {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 1rem;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.78);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .pf-sec {
   background: #ffffff;
-  color: #111111;
-  padding: clamp(64px, 8.5vw, 120px) var(--pad, clamp(20px, 5vw, 64px));
+  color: #0b0b0b;
+  padding: clamp(56px, 7.5vw, 108px) var(--pad, clamp(20px, 5vw, 64px));
 }
 
 .pf-sec.pf-paper {
@@ -109,7 +120,7 @@
 }
 
 .pf-contact-in {
-  border-top: 1px solid rgba(17, 17, 17, 0.14);
+  border-top: 1px solid rgba(11, 11, 11, 0.16);
   padding-top: clamp(44px, 6vw, 72px);
 }
 
@@ -126,26 +137,33 @@
 
 .pf-rel {
   padding-bottom: clamp(44px, 6vw, 76px);
-  border-bottom: 1px solid rgba(17, 17, 17, 0.14);
+  border-bottom: 1px solid rgba(11, 11, 11, 0.16);
 }
 
 .pf-h2 {
   margin: 0;
+  font-family: "SUIT", "SYNK Latin", var(--kr, sans-serif);
   font-size: clamp(1.5rem, 2.4vw, 2.25rem);
   font-weight: 700;
-  line-height: 1.26;
+  line-height: 1.28;
   letter-spacing: -0.025em;
-  color: #111111;
+  color: #0b0b0b;
   word-break: keep-all;
+}
+
+#principle .pf-h2 {
+  font-size: clamp(1.5rem, 2.5vw, 2.375rem);
+  line-height: 1.26;
+  letter-spacing: -0.03em;
 }
 
 .pf-lead,
 .pf-body {
   margin: 0;
   max-width: 40rem;
-  font-size: clamp(1rem, 1.15vw, 1.125rem);
+  font-size: clamp(1rem, 1.2vw, 1.1875rem);
   line-height: 1.72;
-  color: #262624;
+  color: #0b0b0b;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
@@ -172,7 +190,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  color: #111111;
+  color: #0b0b0b;
   text-decoration: none;
 }
 
@@ -186,42 +204,42 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid #111111;
+  border-top: 1px solid #0b0b0b;
 }
 
 .pf-list li {
-  border-bottom: 1px solid rgba(17, 17, 17, 0.12);
+  border-bottom: 1px solid rgba(11, 11, 11, 0.14);
 }
 
 .pf-list a {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  grid-template-columns: 6.75rem minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 12px;
-  padding: 14px 0;
+  gap: 14px;
+  padding: 16px 0;
   color: inherit;
   text-decoration: none;
 }
 
 .pf-team {
-  font-family: "Inter Tight", var(--kr, sans-serif);
-  font-size: 0.9375rem;
+  font-family: "SYNK Latin", "SUIT", var(--kr, sans-serif);
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #111111;
+  letter-spacing: 0.01em;
+  color: #0b0b0b;
 }
 
 .pf-desc {
-  font-size: 0.96875rem;
-  line-height: 1.45;
-  color: #3d3c38;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: #222220;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
 
 .pf-arr {
-  font-size: 0.9375rem;
-  color: #767570;
+  font-size: 1rem;
+  color: #666560;
   transition: transform 0.18s ease, color 0.18s ease;
 }
 
@@ -234,7 +252,7 @@
 .pf-list a:hover .pf-arr,
 .pf-list a:focus-visible .pf-arr {
   transform: translateX(3px);
-  color: #111111;
+  color: #0b0b0b;
 }
 
 .pf-kicker {
@@ -295,16 +313,27 @@
 
 .pf-role {
   margin: 8px 0 0;
-  font-size: 0.96875rem;
-  line-height: 1.5;
-  color: #575651;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: #4a4944;
+  word-break: keep-all;
+}
+
+.pf-bio {
+  margin: 14px 0 0;
+  max-width: 26rem;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: #0b0b0b;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .pf-cv {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid #111111;
+  border-top: 1px solid #0b0b0b;
 }
 
 .pf-cv li {
@@ -312,21 +341,21 @@
   grid-template-columns: 7.5rem minmax(0, 1fr);
   gap: 16px;
   align-items: baseline;
-  padding: 11px 0;
-  border-bottom: 1px solid rgba(17, 17, 17, 0.1);
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.12);
 }
 
 .pf-date {
   font-size: 0.875rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: #666560;
+  color: #575651;
 }
 
 .pf-item {
-  font-size: 0.9375rem;
-  line-height: 1.55;
-  color: #191918;
+  font-size: 1rem;
+  line-height: 1.58;
+  color: #0b0b0b;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
@@ -335,19 +364,19 @@
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
-  color: #575651;
+  color: #4a4944;
 }
 
 .pf-mail {
   display: inline-block;
-  font-family: "SYNK Latin", "Inter Tight", var(--kr, sans-serif);
-  font-size: clamp(1.625rem, 3.6vw, 3rem);
+  font-family: "SYNK Latin", "SUIT", var(--kr, sans-serif);
+  font-size: clamp(1.5rem, 3.6vw, 3rem);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.03em;
-  color: #111111;
+  color: #0b0b0b;
   text-decoration: none;
-  border-bottom: 2px solid #111111;
+  border-bottom: 1px solid #0b0b0b;
   padding-bottom: 4px;
 }
 
@@ -358,9 +387,12 @@
 
 .pf-contact-sub {
   margin: 14px 0 0;
-  font-size: 0.96875rem;
-  line-height: 1.55;
-  color: #4a4944;
+  max-width: 38rem;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: #222220;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .say.pf-hero a:focus-visible,
@@ -369,11 +401,14 @@
   outline-offset: 4px;
 }
 
-@media (max-width: 920px) {
+@media (max-width: 860px) {
   .pf-hero-grid,
   .pf-grid2,
   .pf-org {
     grid-template-columns: 1fr;
+  }
+  .pf-scene {
+    max-width: 36rem;
   }
 }
 
@@ -384,16 +419,29 @@
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .pf-list a {
-    grid-template-columns: 5.5rem minmax(0, 1fr) auto;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+    column-gap: 12px;
   }
   .pf-team {
-    font-size: 0.875rem;
+    grid-column: 1;
   }
   .pf-desc {
-    font-size: 0.9375rem;
+    grid-column: 1;
+  }
+  .pf-arr {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+}
+
+@media (max-width: 359px) {
+  .pf-h2,
+  #principle .pf-h2 {
+    font-size: 1.375rem;
   }
 }
 
