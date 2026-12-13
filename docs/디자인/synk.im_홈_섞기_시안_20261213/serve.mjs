@@ -60,7 +60,7 @@ function send(res, status, type, body, extra = {}) {
   res.end(body);
 }
 
-const ROUTES = { '/now/': path.join(PUBLIC, 'index.html'), '/mix/': path.join(HERE, 'mix.html') };
+const ROUTES = { '/now/': path.join(PUBLIC, 'index.html'), '/mix/': path.join(HERE, 'mix.html'), '/mix1/': path.join(HERE, 'mix-v1.html') };
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -69,7 +69,7 @@ const server = http.createServer(async (req, res) => {
     try { p = decodeURIComponent(u.pathname); } catch { return send(res, 400, 'text/plain', Buffer.from('bad path')); }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'text/plain', Buffer.from('GET only'));
     if (QUIET.test(p)) return send(res, 200, TYPES['.js'], Buffer.from('/* 미리보기에서는 쉰다 */'));
-    if (['/now', '/mix', '/v12'].includes(p)) { res.writeHead(301, { location: p + '/' }); return res.end(); }
+    if (['/now', '/mix', '/mix1', '/v12'].includes(p)) { res.writeHead(301, { location: p + '/' }); return res.end(); }
 
     if (ROUTES[p]) {
       const f = await tryFile(ROUTES[p]);

@@ -1,31 +1,32 @@
 {
-  "_메모": "세 칸 이름은 카본(12-13)이 지금 사업에 맞게 새로 썼다. 앞 판(12-08까지) 글: 끝까지 책임지는 한국 유학 / 실전 AI 활용 강의 / 브랜드를 드라마로 만드는 광고.",
+  "_메모": "세 칸 이름은 카본(12-13)이 지금 사업에 맞게 새로 썼다. 앞 판(12-08까지) 글: 끝까지 책임지는 한국 유학 / 실전 AI 활용 강의 / 브랜드를 드라마로 만드는 광고. 2판(12-13): 유학 사진은 허깅페이스 2배 업스케일 뒤 채도를 조금 낮춘 home-way-study.webp(시안 폴더 assets/v13/img), AI 칸은 더 큰 solio-studio-169.webp에 검은 글자.",
   "doors": [
     {
       "key": "study",
       "href": "/entertainment/life/",
-      "img": "/assets/v13/img/path-campus-hero.webp",
-      "w": 960,
-      "h": 640,
-      "pos": "50% 50%",
+      "img": "/assets/v13/img/home-way-study.webp",
+      "w": 1440,
+      "h": 960,
+      "pos": "60% 50%",
       "kicker": "졸업 뒤까지 챙기는",
       "label": "한국 유학",
-      "pos_m": "50% 62%",
+      "pos_m": "50% 64%",
       "kicker_en": "With you past graduation",
       "label_en": "Study in Korea"
     },
     {
       "key": "ai",
       "href": "/shift/",
-      "img": "/assets/v13/img/shift-solio-studio.webp",
-      "w": 960,
-      "h": 600,
-      "pos": "52% 50%",
+      "img": "/assets/v13/img/solio-studio-169.webp",
+      "w": 1400,
+      "h": 788,
+      "pos": "50% 50%",
       "kicker": "일에 바로 쓰고 배우는",
       "label": "업무용 AI",
-      "pos_m": "52% 48%",
+      "pos_m": "50% 0%",
       "kicker_en": "Ready to use and learn",
-      "label_en": "AI for Work"
+      "label_en": "AI for Work",
+      "tone": "light"
     },
     {
       "key": "ads",
@@ -33,10 +34,10 @@
       "img": "/assets/v13/img/pulse-rivet-f12.webp",
       "w": 1200,
       "h": 1600,
-      "pos": "50% 0%",
+      "pos": "50% 8%",
       "kicker": "브랜드를 선명히 남기는",
       "label": "광고와 모델",
-      "pos_m": "50% 21%",
+      "pos_m": "50% 14%",
       "kicker_en": "Keeping your brand vivid",
       "label_en": "Ads and Models"
     }
