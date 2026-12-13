@@ -400,7 +400,8 @@ function collect(server, accounts, now) {
         if (local.상태 === '거는 중' && now - Date.parse(local.거는중 || 0) > GRACE_MS) {
           warnings.push(`거는 중이 2시간 넘음: ${p.계정} · ${dir.name} — 그 플랫폼 예약 목록부터 읽고 node tools/게시장부.js 끝 · 풀기`);
         }
-        if (Number.isFinite(at) && at + GRACE_MS < now && at > now - LOOKBACK_DAYS * 86400000 && !DONE.has(state) && state !== '보류') {
+        // 보류 · 취소됨은 일부러 거둔 판이라 나가지 않는 게 맞다(12-13 거둔 녹틴괜찮아 편이 슬롯 2시간 뒤 매일 경고로 뜸). 실패 · 서버에 없음 · 미예약은 그대로 알린다.
+        if (Number.isFinite(at) && at + GRACE_MS < now && at > now - LOOKBACK_DAYS * 86400000 && !DONE.has(state) && state !== '보류' && state !== '취소됨') {
           warnings.push(`슬롯이 지났는데 예약도 게시도 안 됨: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`);
         }
         // 링크드인 개인 프로필 판(11-29) — 예약함(share/management)으로는 공개를 알 수 없다. 시각이 지난 판은 최근 활동의 실제 글로 닫는다.

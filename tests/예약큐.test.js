@@ -904,6 +904,34 @@ test('작업실 서버가 cancelled · canceled로 본 작업은 실패가 아�
   assert.deepEqual(['2026-10-22', '2026-10-23'].map((d) => line.byDay[d].cells[account]), ['채움', '채움']);
 });
 
+test('거둔(취소됨) 판은 슬롯 2시간이 지나도 「예약도 게시도 안 됨」 경고가 없고, 실패 · 미예약 · 서버에 없는 판은 그대로 경고한다(12-13 녹틴괜찮아 편)', () => {
+  const account = 'lab-youtube';
+  const ws = (상태, 작업) => ({ 판: [{ 계정: account, 상태, 방법: '작업실', 작업 }] });
+  const base = 매일판('지난취소', [
+    ['past-cancelled', 한편('LAB', '2026-10-20', [account]), ws('예약됨', 'job-p1')], // 서버가 cancelled로 본 판
+    ['past-withdrawn', 한편('LAB', '2026-10-20', [account]), 결과([[account, '취소됨']])], // 게시결과가 취소됨인 판
+    ['past-failed', 한편('LAB', '2026-10-20', [account]), 결과([[account, '실패']])],
+    ['past-unbooked', 한편('LAB', '2026-10-20', [account]), null],
+    ['past-missing', 한편('LAB', '2026-10-20', [account]), ws('예약됨', 'job-missing')], // 서버 jobs에 없는 작업
+  ]);
+  const cache = path.join(base, '서버.json');
+  fs.writeFileSync(cache, JSON.stringify({ checkedAt: '2026-10-22T02:00:00Z', channels: [{ id: 'x', platform: 'youtube' }], posts: [], jobs: [
+    { id: 'job-p1', channelId: 'x', status: 'cancelled', scheduledAt: '2026-10-20T12:00:00Z' },
+  ] }));
+  // 표는 슬롯 날(10-20)부터 뽑아 지난 편의 판 상태까지 보고, 지금 시각은 슬롯이 지난 10-22 정오로 둔다
+  const r = 매일큐(base, ['--오늘', '2026-10-20', '--지금', '2026-10-22T12:00:00+09:00', '--서버캐시', cache]);
+  // 경고가 없는 까닭이 게시결과의 「예약됨」이 아니라 서버 cancelled를 「취소됨」으로 읽어서인지 판 상태로 확인한다
+  const states = Object.fromEntries(r.brands.LAB.byDay['2026-10-20'].map((x) => [x.folder, x.plates[0].state]));
+  assert.deepEqual(states, { 'past-cancelled': '취소됨', 'past-withdrawn': '취소됨', 'past-failed': '실패', 'past-unbooked': null, 'past-missing': '서버에 없음' });
+  const late = r.warnings.filter((w) => w.startsWith('슬롯이 지났는데 예약도 게시도 안 됨:'));
+  assert.deepEqual(late.filter((w) => /past-(cancelled|withdrawn)$/.test(w)), [], late.join('\n'));
+  assert.deepEqual(late.sort(), [
+    `슬롯이 지났는데 예약도 게시도 안 됨: ${account} · 2026-10-20 · past-failed`,
+    `슬롯이 지났는데 예약도 게시도 안 됨: ${account} · 2026-10-20 · past-missing`,
+    `슬롯이 지났는데 예약도 게시도 안 됨: ${account} · 2026-10-20 · past-unbooked`,
+  ]);
+});
+
 test('한 계정에 줄이 여럿이면 걸려 있는 줄로 읽는다 — 예약됨 뒤에 다른 작업의 취소됨이 와도 빈 칸이 아니다(11-10 게시 장부 rowOf와 같은 읽기)', () => {
   const base = 매일판('여러줄', [
     ['en-22', 한편('LAB', '2026-10-22', ['lab-youtube']), { 판: [{ 계정: 'lab-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-a' }, { 계정: 'lab-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-b' }] }],
