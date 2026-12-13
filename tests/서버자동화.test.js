@@ -4185,3 +4185,15 @@ test('agy 다중 계정(12-11): argon 단위는 agy 계정 홈 여섯의 .gemini
   }
   assert.ok(!fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-analytics.service'), 'utf8').includes('synk-argon-unmet25'), 'synk-ops 단위에는 열지 않는다');
 });
+test('받기예약.ps1(12-13): 숨김실행 한도는 올리기 두 번의 관련 시험을 덮고, 예약 한도보다 짧고, 예약 한도는 다음 회차(60분) 전에 끝난다', () => {
+  // 받기는 장부와 생성물을 따로 올리고 올릴 때마다 관련 시험(자리 기다림 2분 · 시험 한도 15분)이 돈다. 12-13 04:23 회차는 요약 올리기의
+  // 시험이 바쁜 PC에서 5분 걸린 뒤 origin이 움직여 다시 쌓다가 540초 한도에 끊겼다(0x7c). 시험 한 번의 한도(17분)보다 넉넉해야 한다.
+  const 글 = fs.readFileSync(path.join(OPS, '받기예약.ps1'), 'utf8');
+  const 한도 = Number((글.match(/-LimitSeconds (\d+)/) || [])[1]);
+  const 예약분 = Number((글.match(/-ExecutionTimeLimit \(New-TimeSpan -Minutes (\d+)\)/) || [])[1]);
+  const 간격분 = Number((글.match(/-RepetitionInterval \(New-TimeSpan -Minutes (\d+)\)/) || [])[1]);
+  assert.ok(한도 >= 2 * (2 + 15) * 60, `숨김실행 한도 ${한도}초 — 올리기 두 번의 관련 시험(자리 2분 + 시험 15분)을 덮어야 한다`);
+  assert.ok(예약분 * 60 > 한도, `예약 한도 ${예약분}분이 숨김실행 한도 ${한도}초보다 길어야 숨김실행이 먼저 끊고 기록을 남긴다`);
+  assert.ok(예약분 < 간격분, `예약 한도 ${예약분}분은 회차 간격 ${간격분}분보다 짧아야 한다`);
+  assert.match(글, /-MultipleInstances IgnoreNew/);
+});
